@@ -601,13 +601,16 @@ let agg_let_def_to_string ad =
     (clause_to_string ~indent:"  " ad.agg_clause)
 
 let top_let_def_to_string td =
-  Printf.sprintf "%stableop let %s(%s) := %s(%s) group_by [%s] over {\n%s\n};"
+  (* [returns] fixes the order of the function's output tuples, which is that
+     of the result variables in the formula, not that of the columns. *)
+  Printf.sprintf "%stableop let %s(%s) := %s(%s) group_by [%s] returns [%s] over {\n%s\n};"
     (label_prefix td.top_label)
     td.top_name
     (typed_params_to_string td.top_columns)
     td.top_fn
     (String.concat ~sep:", " (List.map ~f:term_expr_to_string td.top_args))
     (String.concat ~sep:", " td.top_groups)
+    (String.concat ~sep:", " (List.map ~f:fst td.top_results))
     (clause_to_string ~indent:"  " td.top_clause)
 
 let tfun_decl_to_string t =

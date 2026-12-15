@@ -1,0 +1,2 @@
+@0 speech("x", "hello Alice and Bob");
+@1 speech("y", "nobody here") speech("x", "Carol");

@@ -1,0 +1,10 @@
+[Enforcer] @0 reactively commands:
+Cause:
+mention("hello Alice and Bob", "Alice"), mention("hello Alice and Bob", "Bob")
+OK.
+[Enforcer] @0 nothing to do proactively.
+[Enforcer] @1 reactively commands:
+Cause:
+mention("Carol", "Carol")
+OK.
+[Enforcer] @1 nothing to do proactively.

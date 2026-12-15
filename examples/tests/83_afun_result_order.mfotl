@@ -1,0 +1,1 @@
+ALWAYS (FORALL s, n. (EXISTS mep. speech(mep, s)) AND ([s, n] <- capitalised([s];; EXISTS mep. speech(mep, s))) IMPLIES mention(s, n))

@@ -32,6 +32,7 @@ match {
     "pyinit",
     "group_by",
     "over",
+    "returns",
     "incremental",
     "SUM",
     "AVG",
@@ -253,11 +254,21 @@ TopLetStmt: TopLetDef = {
     <lbl:Label?> "tableop" "let" <name:Ident> "(" <cols:Comma<ColDef>> ")" ":="
         <fname:Ident> "(" <args:Comma<TermExprP>> ")"
         "group_by" "[" <groups:Comma<Ident>> "]"
+        <returns:("returns" "[" <Comma<Ident>> "]")?>
         "over" "{" <clause:ClauseBody> "}" ";" => {
-        let results: Vec<(String, Ty)> = cols.iter()
-            .filter(|(n, _)| !groups.iter().any(|g| g == n))
-            .cloned()
-            .collect();
+        // The function's output tuples follow `returns [...]` when given (the
+        // order of the result variables in the source formula); otherwise the
+        // order of the non-group columns.
+        let results: Vec<(String, Ty)> = match returns {
+            Some(names) => names.iter()
+                .map(|n| cols.iter().find(|(c, _)| c == n).cloned()
+                    .unwrap_or_else(|| panic!("tableop let {}: returned variable '{}' is not a column", name, n)))
+                .collect(),
+            None => cols.iter()
+                .filter(|(n, _)| !groups.iter().any(|g| g == n))
+                .cloned()
+                .collect(),
+        };
         TopLetDef {
             label: lbl, name, columns: cols, fn_name: fname, args, groups,
             results, clause,
@@ -443,6 +454,7 @@ Ident: String = {
     "rule" => "rule".to_string(),
     "delay" => "delay".to_string(),
     "lagged" => "lagged".to_string(),
+    "returns" => "returns".to_string(),
 };
 
 Label: String = {

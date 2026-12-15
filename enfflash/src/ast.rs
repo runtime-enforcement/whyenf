@@ -151,7 +151,12 @@ impl EventInstance {
     /// Produce a JSON representation matching the OCaml `Event.to_json` format:
     /// `{ "name": "...", "args": [ ... ] }`
     pub fn to_json(&self) -> String {
-        let args: Vec<String> = self.args.iter().map(|a| format!("{}", a)).collect();
+        // String values are escaped (quotes, backslashes, control characters),
+        // so that every output line is valid JSON whatever the data.
+        let args: Vec<String> = self.args.iter().map(|a| match a {
+            Value::Str(s) => serde_json::to_string(&**s).unwrap_or_else(|_| format!("\"{}\"", s)),
+            _ => format!("{}", a),
+        }).collect();
         format!("{{ \"name\": \"{}\", \"args\": [ {} ] }}", self.name, args.join(", "))
     }
 }
