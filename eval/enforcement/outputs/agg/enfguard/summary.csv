@@ -1,0 +1,7 @@
+d1,n_ev,n_tp,cau,sup,ins,avg_ev,avg_latency,avg_time,max_time,max_latency,real_time,formula,log
+1000,0,0,0,0,0,0,t.o.,t.o.,t.o.,t.o.,False,p5,medium
+1000,0,0,0,0,0,0,t.o.,t.o.,t.o.,t.o.,False,p6,medium
+1000,0,0,0,0,0,0,t.o.,t.o.,t.o.,t.o.,False,p1,medium
+1000,0,0,0,0,0,0,t.o.,t.o.,t.o.,t.o.,False,p3,medium
+1000,0,0,0,0,0,0,t.o.,t.o.,t.o.,t.o.,False,p2,medium
+1000,0,0,0,0,0,0,t.o.,t.o.,t.o.,t.o.,False,p4,medium

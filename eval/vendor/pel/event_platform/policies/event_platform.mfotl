@@ -1,0 +1,162 @@
+(* ── Shorthands (inlined below) ──────────────────────────────────────────────
+   is_owner(u,e)      = (¬LeftOwner(u,e))      S[0s,∞) BecameOwner(u,e)
+   is_manager(u,e)    = (¬LeftManager(u,e))    S[0s,∞) BecameManager(u,e)
+   is_attendant(u,e)  = (¬LeftAttendant(u,e))  S[0s,∞) BecameAttendant(u,e)
+   is_requester(u,e)  = (¬LeftRequester(u,e))  S[0s,∞) BecameRequester(u,e)
+   cat_mod(u,c)       = (¬LeftModerator(u,c))  S[0s,∞) BecameModerator(u,c)
+   is_sub(u,c)        = (¬LeftSubscriber(u,c)) S[0s,∞) BecameSubscriber(u,c)
+   has_role(u,r)      = (¬LostRole(u,r))       S[0s,∞) HasRole(u,r)
+*)
+
+(* ReadPersonEmail: own OR admin OR (∃cat. catMod(reader,cat) ∧ isSub(owner,cat)) *)
+□(∀r. ∀o.
+  ReadPersonEmail(r, o) →
+  (r = o
+   ∨ (¬LostRole(r, "ADMIN")) S[0s,∞) HasRole(r, "ADMIN")
+   ∨ ∃c. (   ((¬LeftModerator(r, c)) S[0s,∞) BecameModerator(r, c))
+           ∧ ((¬LeftSubscriber(o, c)) S[0s,∞) BecameSubscriber(o, c)))))
+∧
+(* ReadPersonGender: own OR admin *)
+□(∀r. ∀o.
+  ReadPersonGender(r, o) →
+  (r = o ∨ (¬LostRole(r, "ADMIN")) S[0s,∞) HasRole(r, "ADMIN")))
+∧
+(* ReadPersonOwnData: own only (events/attends/manages/requests/subscriptions) *)
+□(∀r. ∀o.
+  ReadPersonOwnData(r, o) → r = o)
+∧
+(* ReadCategorySubscribers: category moderator only *)
+□(∀r. ∀c.
+  ReadCategorySubscribers(r, c) →
+  (¬LeftModerator(r, c)) S[0s,∞) BecameModerator(r, c))
+∧
+(* ReadEventRequesters: event manager only *)
+□(∀r. ∀e.
+  ReadEventRequesters(r, e) →
+  (¬LeftManager(r, e)) S[0s,∞) BecameManager(r, e))
+∧
+(* UpdatePersonName: own only (covers name and surname) *)
+□(∀u. ∀t.
+  UpdatePersonName(u, t) → u = t)
+∧
+(* UpdatePersonRole: admin only *)
+□(∀u. ∀t.
+  UpdatePersonRole(u, t) →
+  (¬LostRole(u, "ADMIN")) S[0s,∞) HasRole(u, "ADMIN"))
+∧
+(* UpdateEventCore: event manager only (title, description) *)
+□(∀u. ∀e.
+  UpdateEventCore(u, e) →
+  (¬LeftManager(u, e)) S[0s,∞) BecameManager(u, e))
+∧
+(* UpdateEventCategories: event manager OR category moderator (add and remove) *)
+□(∀u. ∀e. ∀c.
+  UpdateEventCategories(u, e, c) →
+  (  ((¬LeftManager(u, e)) S[0s,∞) BecameManager(u, e))
+   ∨ ((¬LeftModerator(u, c)) S[0s,∞) BecameModerator(u, c))))
+∧
+(* PromoteManager: owner of event, target is attendant and not yet a manager *)
+□(∀p. ∀t. ∀e.
+  PromoteManager(p, t, e) →
+  (   ((¬LeftOwner(p, e))     S[0s,∞) BecameOwner(p, e))
+    ∧ ((¬LeftAttendant(t, e)) S[0s,∞) BecameAttendant(t, e))
+    ∧ ¬((¬LeftManager(t, e)) S[0s,∞) BecameManager(t, e))))
+∧
+(* DemoteManager: owner of event, target is a manager, cannot demote self *)
+□(∀d. ∀t. ∀e.
+  DemoteManager(d, t, e) →
+  (   ((¬LeftOwner(d, e))    S[0s,∞) BecameOwner(d, e))
+    ∧ ((¬LeftManager(t, e)) S[0s,∞) BecameManager(t, e))
+    ∧ d ≠ t))
+∧
+(* RemoveAttendant: target is attendant and not a manager;
+   remover is either the target (self-leave) or a manager *)
+□(∀r. ∀t. ∀e.
+  RemoveAttendant(r, t, e) →
+  (   ((¬LeftAttendant(t, e)) S[0s,∞) BecameAttendant(t, e))
+    ∧ ¬((¬LeftManager(t, e)) S[0s,∞) BecameManager(t, e))
+    ∧ (r = t ∨ (¬LeftManager(r, e)) S[0s,∞) BecameManager(r, e))))
+∧
+(* AcceptRequest: manager, target has an open join request *)
+□(∀a. ∀t. ∀e.
+  AcceptRequest(a, t, e) →
+  (   ((¬LeftManager(a, e))   S[0s,∞) BecameManager(a, e))
+    ∧ ((¬LeftRequester(t, e)) S[0s,∞) BecameRequester(t, e))))
+∧
+(* RejectRequest: manager, target has an open join request *)
+□(∀r. ∀t. ∀e.
+  RejectRequest(r, t, e) →
+  (   ((¬LeftManager(r, e))   S[0s,∞) BecameManager(r, e))
+    ∧ ((¬LeftRequester(t, e)) S[0s,∞) BecameRequester(t, e))))
+∧
+(* AddModerator: admin; target must hold the moderator role *)
+□(∀a. ∀t. ∀c.
+  AddModerator(a, t, c) →
+  (   ((¬LostRole(a, "ADMIN"))     S[0s,∞) HasRole(a, "ADMIN"))
+    ∧ ((¬LostRole(t, "MODERATOR")) S[0s,∞) HasRole(t, "MODERATOR"))))
+∧
+(* RemoveModerator: self OR (admin AND target holds moderator role) *)
+□(∀r. ∀t. ∀c.
+  RemoveModerator(r, t, c) →
+  (r = t
+   ∨ (   ((¬LostRole(r, "ADMIN"))     S[0s,∞) HasRole(r, "ADMIN"))
+       ∧ ((¬LostRole(t, "MODERATOR")) S[0s,∞) HasRole(t, "MODERATOR")))))
+∧
+(* CreateCategory: admin only *)
+□(∀u.
+  CreateCategory(u) →
+  (¬LostRole(u, "ADMIN")) S[0s,∞) HasRole(u, "ADMIN"))
+∧
+(* DeleteCategory: admin only *)
+□(∀u. ∀c.
+  DeleteCategory(u, c) →
+  (¬LostRole(u, "ADMIN")) S[0s,∞) HasRole(u, "ADMIN"))
+∧
+(* UpdateCategoryName: admin only *)
+□(∀u. ∀c.
+  UpdateCategoryName(u, c) →
+  (¬LostRole(u, "ADMIN")) S[0s,∞) HasRole(u, "ADMIN"))
+∧
+(* CreateAd: admin only *)
+□(∀u.
+  CreateAd(u) →
+  (¬LostRole(u, "ADMIN")) S[0s,∞) HasRole(u, "ADMIN"))
+∧
+(* DeleteAd: admin only *)
+□(∀u. ∀a.
+  DeleteAd(u, a) →
+  (¬LostRole(u, "ADMIN")) S[0s,∞) HasRole(u, "ADMIN"))
+∧
+(* UpdateAdContent: admin only *)
+□(∀u. ∀a.
+  UpdateAdContent(u, a) →
+  (¬LostRole(u, "ADMIN")) S[0s,∞) HasRole(u, "ADMIN"))
+∧
+(* AnalyzeEvent: admin only *)
+□(∀u. ∀e.
+  AnalyzeEvent(u, e) →
+  (¬LostRole(u, "ADMIN")) S[0s,∞) HasRole(u, "ADMIN"))
+∧
+(* RecommendEvents: regular user only *)
+□(∀u.
+  RecommendEvents(u) →
+  (¬LostRole(u, "REGULARUSER")) S[0s,∞) HasRole(u, "REGULARUSER"))
+∧
+(* SendMassAd: sender moderates the category AND target is subscribed to it *)
+□(∀s. ∀t. ∀c.
+  SendMassAd(s, t, c) →
+  (   ((¬LeftModerator(s, c))  S[0s,∞) BecameModerator(s, c))
+    ∧ ((¬LeftSubscriber(t, c)) S[0s,∞) BecameSubscriber(t, c))))
+∧
+(* Privacy – consent-based rules ──────────────────────────────────────────── *)
+□(∀d. ∀ds. ∀a. ∀p. ∀u.
+  Read(d, ds, a, p, u) →
+  (p = "Functional" ∨ (¬Revoke(ds, p)) S[0s,∞) Consent(ds, p)))
+∧
+□(∀a. ∀d. ∀ds. ∀p.
+  Collect(a, d, ds, p) →
+  (p = "Functional" ∨ (¬Revoke(ds, p)) S[0s,∞) Consent(ds, p)))
+∧
+□(∀d. ∀ds. ∀a. ∀p. ∀u.
+  Write(d, ds, a, p, u) →
+  (p = "Functional" ∨ (¬Revoke(ds, p)) S[0s,∞) Consent(ds, p)))

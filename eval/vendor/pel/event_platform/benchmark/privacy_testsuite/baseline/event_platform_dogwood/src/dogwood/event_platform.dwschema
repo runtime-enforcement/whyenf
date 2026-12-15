@@ -1,0 +1,20 @@
+// Event model of the Dogwood baseline.
+//
+//  * `request` (decision): an access-control or privacy check, one per
+//    suppressable MFOTL predicate of policies/event_platform.sig.
+//  * `state` (history only): an observable state change (BecameManager, ...,
+//    Consent, Revoke) that the temporal conditions look back on.
+//
+// No principal pin: the conditions correlate events of different users (e.g.
+// a moderator reading a subscriber's email), so the trace is global.  The
+// MFOTL policy uses unbounded `S[0s,∞)`; Dogwood windows are mandatory, so the
+// cap is raised to 100 years.
+max_window = 36500d
+
+decision event <A>::request {
+    ...inputs(A),
+}
+
+event <A>::state {
+    ...inputs(A),
+}

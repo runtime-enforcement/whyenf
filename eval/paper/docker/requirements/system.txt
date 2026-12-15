@@ -1,0 +1,31 @@
+# The system Python (/usr/bin/python3.12): Table 1 runner, table/figure scripts,
+# EventManager (Flask) and its Cedar/Dogwood baselines (Table 3).
+# Versions as used for the paper.
+numpy==2.4.4
+pandas==3.0.2
+matplotlib==3.10.9
+tqdm==4.67.3
+requests==2.31.0
+lorem-text==3.0
+psutil==7.2.2
+beautifulsoup4==4.12.3
+Flask==2.2.2
+Flask-Cors==3.0.4
+Flask-Login==0.6.3
+Flask-Mail==0.10.0
+Flask-Principal==0.4.0
+Flask-SQLAlchemy==3.0.2
+Flask-User==1.0.2.2
+Flask-WTF==1.2.1
+Werkzeug==2.3.7
+WTForms==3.2.2
+Jinja2==3.1.2
+MarkupSafe==2.1.5
+itsdangerous==2.2.0
+SQLAlchemy==2.0.50
+greenlet==3.5.1
+passlib==1.7.4
+bcrypt==4.0.1
+cryptography==41.0.7
+dnspython==2.6.1
+cedarpy==4.1.0

@@ -1,0 +1,5 @@
+source:  https://gitlab.inf.ethz.ch/skrstic/proactive-enforcement-library
+branch:  enfguard
+commit:  342242ee3aec3a4de7d2dcbc96221c917cd0221b
+date:    2026-10-03
+note:    copied from a working tree with uncommitted changes

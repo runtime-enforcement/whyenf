@@ -1,0 +1,51 @@
+// Generated from policies/event_platform.sig: one action per predicate,
+// its arguments as the `input` record.
+namespace EP {
+  entity User;
+
+  action "ReadPersonEmail" appliesTo { principal: [User], resource: [User], context: { input: { reader: String, owner: String } } };
+  action "ReadPersonGender" appliesTo { principal: [User], resource: [User], context: { input: { reader: String, owner: String } } };
+  action "ReadPersonOwnData" appliesTo { principal: [User], resource: [User], context: { input: { reader: String, owner: String } } };
+  action "ReadCategorySubscribers" appliesTo { principal: [User], resource: [User], context: { input: { reader: String, cat: String } } };
+  action "ReadEventRequesters" appliesTo { principal: [User], resource: [User], context: { input: { reader: String, event: String } } };
+  action "UpdatePersonName" appliesTo { principal: [User], resource: [User], context: { input: { updater: String, target: String } } };
+  action "UpdatePersonRole" appliesTo { principal: [User], resource: [User], context: { input: { updater: String, target: String } } };
+  action "UpdateEventCore" appliesTo { principal: [User], resource: [User], context: { input: { updater: String, event: String } } };
+  action "UpdateEventCategories" appliesTo { principal: [User], resource: [User], context: { input: { updater: String, event: String, cat: String } } };
+  action "PromoteManager" appliesTo { principal: [User], resource: [User], context: { input: { promoter: String, target: String, event: String } } };
+  action "DemoteManager" appliesTo { principal: [User], resource: [User], context: { input: { demoter: String, target: String, event: String } } };
+  action "RemoveAttendant" appliesTo { principal: [User], resource: [User], context: { input: { remover: String, target: String, event: String } } };
+  action "AcceptRequest" appliesTo { principal: [User], resource: [User], context: { input: { accepter: String, target: String, event: String } } };
+  action "RejectRequest" appliesTo { principal: [User], resource: [User], context: { input: { rejecter: String, target: String, event: String } } };
+  action "AddModerator" appliesTo { principal: [User], resource: [User], context: { input: { adder: String, target: String, cat: String } } };
+  action "RemoveModerator" appliesTo { principal: [User], resource: [User], context: { input: { remover: String, target: String, cat: String } } };
+  action "CreateCategory" appliesTo { principal: [User], resource: [User], context: { input: { creator: String } } };
+  action "DeleteCategory" appliesTo { principal: [User], resource: [User], context: { input: { deleter: String, cat: String } } };
+  action "UpdateCategoryName" appliesTo { principal: [User], resource: [User], context: { input: { updater: String, cat: String } } };
+  action "CreateAd" appliesTo { principal: [User], resource: [User], context: { input: { creator: String } } };
+  action "DeleteAd" appliesTo { principal: [User], resource: [User], context: { input: { deleter: String, ad: String } } };
+  action "UpdateAdContent" appliesTo { principal: [User], resource: [User], context: { input: { updater: String, ad: String } } };
+  action "AnalyzeEvent" appliesTo { principal: [User], resource: [User], context: { input: { analyzer: String, event: String } } };
+  action "RecommendEvents" appliesTo { principal: [User], resource: [User], context: { input: { user: String } } };
+  action "SendMassAd" appliesTo { principal: [User], resource: [User], context: { input: { sender: String, target: String, cat: String } } };
+  action "Collect" appliesTo { principal: [User], resource: [User], context: { input: { activity: String, data: String, owner: String, purpose: String } } };
+  action "Consent" appliesTo { principal: [User], resource: [User], context: { input: { user: String, purpose: String } } };
+  action "Read" appliesTo { principal: [User], resource: [User], context: { input: { id: String, owner: String, activity: String, purpose: String, user: String } } };
+  action "Revoke" appliesTo { principal: [User], resource: [User], context: { input: { user: String, purpose: String } } };
+  action "Write" appliesTo { principal: [User], resource: [User], context: { input: { id: String, owner: String, activity: String, purpose: String, user: String } } };
+  action "BecameAttendant" appliesTo { principal: [User], resource: [User], context: { input: { user: String, event: String } } };
+  action "BecameModerator" appliesTo { principal: [User], resource: [User], context: { input: { user: String, cat: String } } };
+  action "BecameOwner" appliesTo { principal: [User], resource: [User], context: { input: { user: String, event: String } } };
+  action "BecameManager" appliesTo { principal: [User], resource: [User], context: { input: { user: String, event: String } } };
+  action "BecameRequester" appliesTo { principal: [User], resource: [User], context: { input: { user: String, event: String } } };
+  action "BecameSubscriber" appliesTo { principal: [User], resource: [User], context: { input: { user: String, cat: String } } };
+  action "HasRole" appliesTo { principal: [User], resource: [User], context: { input: { user: String, role: String } } };
+  action "LeftAttendant" appliesTo { principal: [User], resource: [User], context: { input: { user: String, event: String } } };
+  action "LeftManager" appliesTo { principal: [User], resource: [User], context: { input: { user: String, event: String } } };
+  action "LeftModerator" appliesTo { principal: [User], resource: [User], context: { input: { user: String, cat: String } } };
+  action "LeftOwner" appliesTo { principal: [User], resource: [User], context: { input: { user: String, event: String } } };
+  action "LeftRequester" appliesTo { principal: [User], resource: [User], context: { input: { user: String, event: String } } };
+  action "LeftSubscriber" appliesTo { principal: [User], resource: [User], context: { input: { user: String, cat: String } } };
+  action "LostRole" appliesTo { principal: [User], resource: [User], context: { input: { user: String, role: String } } };
+  action "PersonalData" appliesTo { principal: [User], resource: [User], context: { input: { d: String, ds: String } } };
+}

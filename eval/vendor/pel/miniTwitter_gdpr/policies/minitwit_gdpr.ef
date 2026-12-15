@@ -1,0 +1,4477 @@
+// complexity (per time-point, O(1) events/stamp): |Once114| + |Once136| + |Once345| + |Once376| + |Once392| + |Once412| + |Once417| + |Once424| + |Once431| + |Once438| + |Once445| + |Once452| + |Once460| + |Once468| + |Once475| + |Once49| + |Once52| + |Once529| + |Once64| + |Once143| · (|Once49| + |Once52|) + |Once155| · (|Once114| + |Once136| + |Once143| · (|Once49| + |Once52|)) + |Once161| · (|Once114| + |Once136| + |Once143| · (|Once49| + |Once52|)) + |Once271| · (|Once49| + |Once52| + |Once64|)^2 + |Once340| · |Once40|
+
+event ActivityRecord(str, str, str);
+event Collect(str, str, str, str);
+event Consent(str, str);
+event Contains(str, str);
+event ContainsData(str, str);
+event ContestAccuracy(str, str, str);
+event DailyErasureReview(str);
+event Declaration(str);
+event Delete(str);
+event HasCategory(str, str);
+event HasIntendedRecipient(str, str);
+event HasText(str, str);
+event Inform(str, str, str);
+event IsAdministrativeArrangement(int, int, int);
+event IsConsentRequest(str);
+event IsContractualClauses(int, str, str, str, str, int);
+event IsHealthRelated(str);
+event IsLastResortTransfer(str, str, str, str, int, int, str);
+event IsNecessaryForImportantPublicInterest(str, str);
+event IsNecessaryForJudicialClaims(str);
+event IsNecessaryForLegalObligation(str, str);
+event IsNecessaryForProtectionOfRights(str, str);
+event IsNecessaryForPublicInterest(str, str);
+event IsNecessaryForSpecialMedicalReasons(str);
+event IsNecessaryForSubstantialPublicInterest(str);
+event IsNecessaryForVitalInterests(str, str, str);
+event IsPortabilityRequest(str);
+event IsRestrictionRequest(str, str, str);
+event IsSpecialData(str, str);
+event IsStatutoryContractualRequirement(str, str, str, str);
+event LiftRestriction(str, str, str);
+event NoteCategory(str);
+event NoteCriteria(str);
+event NoteDS(str);
+event NoteData(str);
+event NoteEntity(str);
+event NoteInterest(str);
+event NoteLegalBasis(str);
+event NotePurpose(str);
+event NoteRequest(str);
+event NoteSpan(int);
+event NotifyErasure(str, str);
+event NotifyRectification(str, str, str);
+event NotifyRestriction(str, str, str);
+event PersonalData(str, str);
+event PersonalDataCopy(str, str);
+event Read(str, str, str, str, str);
+event Rectify(str, str);
+event RelatesToCriminalConvictionsOrOffences(str);
+event RequestAccess(str, str);
+event RequestErasure(str, str, str);
+event RequestObjection(str, str, str, str);
+event RequestRecipientInformation(str, str);
+event RequestRectification(str, str, str, str);
+event RequestResponse(str, str, str);
+event Revoke(str, str);
+event Send(str, str);
+event SendFile(str, str);
+event SpecialConsent(str, str, str);
+event SpecialRevoke(str, str, str);
+event SpecifiesNewController(str, str);
+event TP(int);
+event Write(str, str, str, str, str);
+event Cau_Exists185(str, str);
+event Cau_Exists215(str, str);
+event Cau_Exists225(str, str, str, str);
+event Cau_Exists230(str, str, str);
+event Cau_Exists232(str, str, str);
+event Cau_Exists247(str, str);
+event Cau_Exists257(str, str, str, str);
+event Cau_Exists262(str, str, str);
+event Cau_Exists264(str, str, str);
+event Cau_Exists295(str, str);
+event Cau_Exists300(str, str);
+event Cau_Exists305(str, str);
+event Cau_Exists310(str, str, str);
+event Cau_Exists315(str, str, str);
+event Cau_Exists320(str, str, str);
+event Cau_Exists325(str, str, str);
+event Cau_Exists330(str, str);
+event Cau_Exists335(str, str);
+event Cau_Exists349(str, str);
+event Cau_Exists366(str, str);
+event Cau_Exists395(str, str);
+event Cau_Exists406(str, str);
+event Cau_Exists414(str);
+event Cau_Exists421(str, str);
+event Cau_Exists428(str);
+event Cau_Exists435(str, str);
+event Cau_Exists442(str, str);
+event Cau_Exists449(str, str);
+event Cau_Exists456(str, str);
+event Cau_Exists463(str, str);
+event Cau_Exists470(str);
+event Cau_Exists477(str);
+event Cau_Exists482(str, str);
+event Cau_Exists491(str, str);
+event Cau_Exists496(str, str);
+event Cau_Exists501(str, str, str);
+event Cau_Exists510(str, str, str);
+event Cau_Exists515(str, str, str);
+event Cau_Exists520(str, str, str);
+event Cau_Exists526(str, str);
+event Cau_IsAutomatedDecision(str);
+event Cau_IsCategory(str, str);
+event Cau_IsComplaintStatement(str, str);
+event Cau_IsContactDetailsOfDataProtectionOfficer(str, str);
+event Cau_IsDSSource(str, str);
+event Cau_IsDataProcessingNotOngoing(str);
+event Cau_IsDataProcessingOngoing(str);
+event Cau_IsEffectiveRecipient(str, str);
+event Cau_IsIdentityOfControllerOrRepresentative(str, str);
+event Cau_IsLegalBasisOfProcessing(str, str);
+event Cau_IsLegitimateInterest(str, str, str);
+event Cau_IsPurposeOfProcessing(str, str);
+event Cau_IsRecipient(str, str);
+event Cau_IsRecipientCategory(str, str);
+event Cau_IsRightToLodgeComplaint(str);
+event Cau_IsRightToWithdrawConsent(str);
+event Cau_IsRights(str);
+event Cau_IsStorageCriteria(str, str);
+event Cau_IsStoragePeriod(str, int);
+event Cau_Once216(str, str);
+event Cau_Once226(str, str, str, str);
+event Cau_Once231(str, str, str);
+event Cau_Once233(str, str, str);
+event Cau_Once248(str, str);
+event Cau_Once258(str, str, str, str);
+event Cau_Once263(str, str, str);
+event Cau_Once265(str, str, str);
+event Cau_Once296(str, str);
+event Cau_Once301(str, str);
+event Cau_Once306(str, str);
+event Cau_Once311(str, str, str);
+event Cau_Once316(str, str, str);
+event Cau_Once321(str, str, str);
+event Cau_Once326(str, str, str);
+event Cau_Once331(str, str);
+event Cau_Once336(str, str);
+event Cau_Once483(str, str);
+event Cau_Once492(str, str);
+event Cau_Once497(str, str);
+event Cau_Once502(str, str, str);
+event Cau_Once511(str, str, str);
+event Cau_Once516(str, str, str);
+event Cau_Once521(str, str, str);
+event Cau_Once527(str, str);
+event Sup_DataProcessing(str, str, str, str);
+event Sup_Exists10(str, str, str, str);
+event Sup_Exists11(str, str, str, str);
+event Sup_Exists12(str, str);
+event Sup_Exists152(str, str, str);
+event Sup_Exists154();
+event Sup_Exists156();
+event Sup_Exists162();
+event Sup_Exists168();
+event Sup_Exists186();
+event Sup_Exists187(str, str);
+event Sup_Exists188(str, str);
+event Sup_Exists189(str);
+event Sup_Exists2(str, str, str, str);
+event Sup_Exists202();
+event Sup_Exists217();
+event Sup_Exists227();
+event Sup_Exists234();
+event Sup_Exists249();
+event Sup_Exists259();
+event Sup_Exists266();
+event Sup_Exists267(str, str);
+event Sup_Exists268(str, str);
+event Sup_Exists270();
+event Sup_Exists273();
+event Sup_Exists276();
+event Sup_Exists279();
+event Sup_Exists282();
+event Sup_Exists285();
+event Sup_Exists287();
+event Sup_Exists289();
+event Sup_Exists291();
+event Sup_Exists297();
+event Sup_Exists3(str, str, str, str);
+event Sup_Exists302();
+event Sup_Exists307();
+event Sup_Exists312();
+event Sup_Exists317();
+event Sup_Exists322();
+event Sup_Exists327();
+event Sup_Exists332();
+event Sup_Exists337();
+event Sup_Exists339();
+event Sup_Exists341();
+event Sup_Exists343();
+event Sup_Exists350();
+event Sup_Exists357(str, str, str);
+event Sup_Exists358(str, str, str);
+event Sup_Exists361();
+event Sup_Exists362(str, str, str);
+event Sup_Exists363(str);
+event Sup_Exists365();
+event Sup_Exists367();
+event Sup_Exists369(str, str);
+event Sup_Exists370(str, str);
+event Sup_Exists375();
+event Sup_Exists378();
+event Sup_Exists384();
+event Sup_Exists385(str, str, str);
+event Sup_Exists386(str, str, str, str);
+event Sup_Exists390();
+event Sup_Exists396();
+event Sup_Exists4(str, str);
+event Sup_Exists400();
+event Sup_Exists407();
+event Sup_Exists415();
+event Sup_Exists422();
+event Sup_Exists429();
+event Sup_Exists436();
+event Sup_Exists443();
+event Sup_Exists450();
+event Sup_Exists457();
+event Sup_Exists464();
+event Sup_Exists471();
+event Sup_Exists478();
+event Sup_Exists484();
+event Sup_Exists485(str, str);
+event Sup_Exists486(str, str);
+event Sup_Exists488();
+event Sup_Exists493();
+event Sup_Exists498();
+event Sup_Exists503();
+event Sup_Exists504(str, str);
+event Sup_Exists505(str);
+event Sup_Exists507();
+event Sup_Exists512();
+event Sup_Exists517();
+event Sup_Exists522();
+event Sup_Exists523(str, str);
+event Sup_Exists524();
+event Sup_Exists528();
+event Sup_Exists530(str, str);
+event Sup_Exists531(str, str, str);
+event Sup_Exists532();
+event Sup_Exists533(str, str);
+event Sup_Exists534(str, str);
+event Sup_Exists535();
+event Sup_Exists536(str);
+event Sup_Exists537();
+event Sup_Exists539(str, str);
+event Sup_Exists540(str);
+event Sup_Exists542();
+event Sup_Exists6(str, str);
+event Sup_GiveConsent(str, str, str);
+event Sup_HasPurpose(str, str);
+
+fun add(x:int, y:int) : int {
+    return x + y
+}
+fun add_time_span(t:int, s:int) : int {
+    return t + s
+}
+fun conc(x:str, y:str) : str {
+    return x + y
+}
+fun div(x:int, y:int) : int {
+    return x // y
+}
+fun eq(x:int, y:int) : int {
+    return 1 if x == y else 0
+}
+fun fadd(x:float, y:float) : float {
+    return x + y
+}
+fun fdiv(x:float, y:float) : float {
+    return x / y
+}
+fun float_of_int(x:int) : float {
+    return float(x)
+}
+fun fmul(x:float, y:float) : float {
+    return x * y
+}
+fun fpow(x:float, y:float) : float {
+    return x ** y
+}
+fun fsub(x:float, y:float) : float {
+    return x - y
+}
+fun geq(x:int, y:int) : int {
+    return 1 if x >= y else 0
+}
+fun gt(x:int, y:int) : int {
+    return 1 if x > y else 0
+}
+fun int_of_float(x:float) : int {
+    return int(x)
+}
+fun leq(x:int, y:int) : int {
+    return 1 if x <= y else 0
+}
+fun lt(x:int, y:int) : int {
+    return 1 if x < y else 0
+}
+fun match(x:str, r:str) : int {
+    import re
+    return 1 if re.match(r, x) else 0
+}
+fun mul(x:int, y:int) : int {
+    return x * y
+}
+fun neq(x:int, y:int) : int {
+    return 1 if x != y else 0
+}
+fun not(x:int) : int {
+    return 0 if x else 1
+}
+fun pow(x:int, y:int) : int {
+    return x ** y
+}
+fun string_of_category(cat:str) : str {
+    return str(cat)
+}
+fun string_of_country_io(co:int) : str {
+    return str(co)
+}
+fun string_of_criteria(c:str) : str {
+    return str(c)
+}
+fun string_of_data(d:str) : str {
+    return str(d)
+}
+fun string_of_declaration(de:str) : str {
+    return str(de)
+}
+fun string_of_ds(ds:str) : str {
+    return str(ds)
+}
+fun string_of_entity(c:str) : str {
+    return str(c)
+}
+fun string_of_float(x:float) : str {
+    return str(x)
+}
+fun string_of_int(x:int) : str {
+    return str(x)
+}
+fun string_of_interest(i:str) : str {
+    return str(i)
+}
+fun string_of_legal_basis(b:str) : str {
+    return str(b)
+}
+fun string_of_purpose(p:str) : str {
+    return str(p)
+}
+fun string_of_request(c:str) : str {
+    return str(c)
+}
+fun string_of_safeguards(sg:int) : str {
+    return str(sg)
+}
+fun string_of_span(t:int) : str {
+    return str(t)
+}
+fun sub(x:int, y:int) : int {
+    return x - y
+}
+fun substr(x:str, start:int, end:int) : str {
+    return x[start:end]
+}
+fun ufsub(x:float) : float {
+    return -x
+}
+fun usub(x:int) : int {
+    return -x
+}
+
+let Exists0(_p192:str, _p193:str, _p194:str) := {
+  Read(_p193, ds_1_1, _p192, "personalized_ad", _p194)
+   or Write(_p193, ds_1_1, _p192, "personalized_ad", _p194)
+    if (Read(_p193, ds_1_1, _p192, "personalized_ad", _p194) | Write(_p193, ds_1_1, _p192, "personalized_ad", _p194))
+}
+
+let AutomatedDecision(_p192:str, _p193:str, _p194:str, _p195:str) := {
+  Exists0(_p192, _p193, _p194) & _p195 == "We use the content of the page shown to the user to display personalized advertisement"
+}
+
+let Exists1(_p188:str, _p189:str) := {
+  ContestAccuracy(ds_2_1, _p188, _p189)
+}
+
+filter let ContestsAccuracy(_p187:str, _p188:str, _p189:str) := {
+  if _p187 == "" & Exists1(_p188, _p189) & true
+}
+
+let Exists3(_p185:str, _p186:str, ds_3_1:str, p_1_1:str) := {
+  Read(_p186, ds_3_1, _p185, p_1_1, ds__1_1)
+}
+
+let Exists2(_p185:str, _p186:str, ds_3_1:str, p_1_1:str) := {
+  Write(_p186, ds_3_1, _p185, p_1_1, ds__2_1)
+}
+
+let Exists4(_p185:str, _p186:str) := {
+  Exists3(_p185, _p186, ds_3_1, p_1_1)
+   or Exists2(_p185, _p186, ds_3_1, p_1_1)
+   or Collect(_p185, _p186, ds_3_1, p_1_1)
+    if ((Exists3(_p185, _p186, ds_3_1, p_1_1) | Exists2(_p185, _p186, ds_3_1, p_1_1)) | Collect(_p185, _p186, ds_3_1, p_1_1))
+}
+
+let DataProcessing(_p183:str, _p184:str, _p185:str, _p186:str) := {
+  _p183 == "GDPRSocial, Inc." & _p184 == "GDPRSocial, Inc." & Exists4(_p185, _p186)
+}
+
+let DataReview(_p181:str, _p182:str) := {
+  _p181 == "GDPRSocial, Inc." & DailyErasureReview(_p182)
+}
+
+let Exists5(_p179:str, _p180:str) := {
+  Read(_p179, ds_4_1, a_1_1, p_2_1, _p180)
+}
+
+let Exists6(_p176:str, _p177:str) := {
+  SpecialConsent(_p176, _p177, sp_1_1)
+}
+
+let GiveConsent(_p176:str, _p177:str, _p178:str) := {
+  Consent(_p176, _p177) & _p178 == "GDPRSocial, Inc."
+   or Exists6(_p176, _p177) & _p178 == "GDPRSocial, Inc."
+    if (Consent(_p176, _p177) & _p178 == "GDPRSocial, Inc." | Exists6(_p176, _p177) & _p178 == "GDPRSocial, Inc.")
+}
+
+let GiveSpecialConsent(_p172:str, _p173:str, _p174:str, _p175:str) := {
+  _p174 == "GDPRSocial, Inc." & SpecialConsent(_p172, _p173, _p175)
+}
+
+let Exists11(_p156:str, _p157:str, d_1_1:str, ds_8_1:str) := {
+  Read(d_1_1, ds_8_1, _p156, _p157, ds__4_1)
+}
+
+let Exists10(_p156:str, _p157:str, d_1_1:str, ds_8_1:str) := {
+  Write(d_1_1, ds_8_1, _p156, _p157, ds__3_1)
+}
+
+let Exists12(_p156:str, _p157:str) := {
+  Exists11(_p156, _p157, d_1_1, ds_8_1)
+   or Exists10(_p156, _p157, d_1_1, ds_8_1)
+   or Collect(_p156, d_1_1, ds_8_1, _p157)
+    if ((Exists11(_p156, _p157, d_1_1, ds_8_1) | Exists10(_p156, _p157, d_1_1, ds_8_1)) | Collect(_p156, d_1_1, ds_8_1, _p157))
+}
+
+let HasPurpose(_p156:str, _p157:str) := {
+  Exists12(_p156, _p157)
+}
+
+table Once15(_p148:str, _p149:str) :=
+  add {
+    Consent(_p148, _p149)
+  };
+
+table Once14(_p148:str, _p149:str) :=
+  add {
+    SpecialConsent(_p148, _p149, sp_2_1)
+  };
+
+filter let IsAbleToDemonstrateConsent(_p147:str, _p148:str, _p149:str) := {
+  if ((_p147 == "GDPRSocial, Inc." & Once15(_p148, _p149) | _p147 == "GDPRSocial, Inc." & Once14(_p148, _p149))) & ((Once15(_p148, _p149) | Once14(_p148, _p149)))
+}
+
+let Exists16(_p146:str) := {
+  RequestAccess(ds_9_1, _p146)
+}
+
+filter let IsAutomatedDecision(_p143:str) := {
+  if Declaration(_p143) & HasText(_p143, "<h6>Automated decision-making</h6><p>We use the content of your latest posts to display personalized advertisement. No human review is involved in this decision.</p>")
+}
+
+let IsCategory(_p140:str, _p141:str) := {
+  Declaration(_p140) & NoteCategory(_p141) & HasText(_p140, _ep0)
+    if true & _ep0 == conc(conc("<h6>Special categories of personal data</h6><p>Some of the personal data we process belongs to the following special category as defined in Article 9 GDPR: ", string_of_category(_p141)), ".</p>")
+}
+
+let Exists17(_p138:str, _p139:str) := {
+  Collect(_p138, d_2_1, _p139, p_3_1)
+}
+
+let IsCompatibleWithPurpose(_p196:str, _p197:str) := {
+  _p196 == "service" & _p197 == "service"
+   or _p196 == "service" & _p197 == "personalized_ad"
+   or _p196 == "service" & _p197 == "statistics"
+   or _p196 == "personalized_ad" & _p197 == "service"
+   or _p196 == "personalized_ad" & _p197 == "personalized_ad"
+   or _p196 == "personalized_ad" & _p197 == "statistics"
+   or _p196 == "statistics" & _p197 == "service"
+   or _p196 == "statistics" & _p197 == "personalized_ad"
+   or _p196 == "statistics" & _p197 == "statistics"
+    if (((((_p196 == "service" & _p197 == "service" | _p196 == "service" & _p197 == "personalized_ad") | _p196 == "service" & _p197 == "statistics")) & _p197 == "service" | (((_p196 == "personalized_ad" & _p197 == "service" | _p196 == "personalized_ad" & _p197 == "personalized_ad") | _p196 == "personalized_ad" & _p197 == "statistics")) & _p197 == "personalized_ad") | (((_p196 == "statistics" & _p197 == "service" | _p196 == "statistics" & _p197 == "personalized_ad") | _p196 == "statistics" & _p197 == "statistics")) & _p197 == "statistics")
+}
+
+filter let IsComplaintStatement(_p136:str, _p137:str) := {
+  if Declaration(_p136) & NoteRequest(_p137) & HasText(_p136, conc(conc("<h6>Right to lodge a complaint</h6><p>You have the right to lodge a complaint with the competent National Data Protection Authority regarding request ", string_of_request(_p137)), ". You may do so without prejudice to any other administrative or judicial remedy.</p>"))
+}
+
+let IsContactDetailsOfDataProtectionOfficer(_p134:str, _p135:str) := {
+  Declaration(_p134) & NoteEntity(_p135) & HasText(_p134, _ep1)
+    if true & _ep1 == conc(conc("<h6>Contact details of the Data Protection Officer</h6><p>You can contact our Data Protection Officer at: ", string_of_entity(_p135)), ". The DPO can be reached for any queries related to the processing of your personal data or the exercise of your rights.</p>")
+}
+
+filter let IsDSSource(_p132:str, _p133:str) := {
+  if Declaration(_p132) & NoteDS(_p133) & HasText(_p132, conc(conc("<h6>Source of your personal data</h6><p>We have collected this personal data from ", string_of_ds(_p133)), ".</p>"))
+}
+
+filter let IsDataProcessingNotOngoing(_p131:str) := {
+  if Declaration(_p131) & HasText(_p131, "<h6>Processing status</h6><p>We are not currently processing your personal data.</p>")
+}
+
+filter let IsDataProcessingOngoing(_p130:str) := {
+  if Declaration(_p130) & HasText(_p130, "<h6>Processing status</h6><p>We are currently processing your personal data. You may exercise your rights regarding this processing as described in the applicable privacy notice.</p>")
+}
+
+filter let IsEffectiveRecipient(_p123:str, _p124:str) := {
+  if Declaration(_p123) & NoteEntity(_p124) & HasText(_p123, conc(conc("<h6>Recipients of your personal data</h6><p>Your personal data has been shared with the following entity: ", string_of_entity(_p124)), ".</p>"))
+}
+
+filter let IsIdentityOfControllerOrRepresentative(_p121:str, _p122:str) := {
+  if Declaration(_p121) & NoteEntity(_p122) & HasText(_p121, conc(conc("<h6>Identity of the controller</h6><p>The controller responsible for the processing of your personal data is ", string_of_entity(_p122)), ".</p>"))
+}
+
+let Exists19(_p144:str) := {
+  RequestRectification(ds_11_1, _p144, d__2_1, rq_2_1)
+}
+
+let IsLegalBasisOfProcessing(_p119:str, _p120:str) := {
+  Declaration(_p119) & NoteLegalBasis(_p120) & HasText(_p119, _ep2)
+    if true & _ep2 == conc(conc(conc(conc("<h6>Legal basis for the processing: Article ", string_of_legal_basis(_p120)), "</h6><p>We rely on Article "), string_of_legal_basis(_p120)), " of the General Data Protection Regulation (GDPR) as a legal basis to process your personal data.</p>")
+}
+
+filter let IsLegitimate(_p116:str) := {
+  if (((_p116 == "service" | _p116 == "personalized_ad") | _p116 == "statistics")) & (((_p116 == "service" | _p116 == "personalized_ad") | _p116 == "statistics"))
+}
+
+let IsLegitimateInterest(_p113:str, _p114:str, _p115:str) := {
+  Declaration(_p113) & NoteEntity(_p114) & NoteInterest(_p115) & HasText(_p113, _ep3)
+    if true & _ep3 == conc(conc(conc(conc("<h6>Legitimate interest</h6><p>", string_of_entity(_p114)), " relies on the following legitimate interest as the legal basis for processing your personal data: "), string_of_interest(_p115)), ". You have the right to object to processing based on legitimate interest at any time.</p>")
+}
+
+let Exists21(_p110:str, d_3_1:str, ds_12_1:str, p_4_1:str) := {
+  Read(d_3_1, ds_12_1, _p110, p_4_1, ds__6_1)
+}
+
+let Exists20(_p110:str, d_3_1:str, ds_12_1:str, p_4_1:str) := {
+  Write(d_3_1, ds_12_1, _p110, p_4_1, ds__5_1)
+}
+
+let Exists22(_p110:str, p_4_1:str) := {
+  Exists21(_p110, d_3_1, ds_12_1, p_4_1)
+   or Exists20(_p110, d_3_1, ds_12_1, p_4_1)
+   or Collect(_p110, d_3_1, ds_12_1, p_4_1)
+    if ((Exists21(_p110, d_3_1, ds_12_1, p_4_1) | Exists20(_p110, d_3_1, ds_12_1, p_4_1)) | Collect(_p110, d_3_1, ds_12_1, p_4_1))
+}
+
+let Exists23(_p110:str, _p111:str, _p112:str) := {
+  _p111 == "GDPRSocial, Inc." & _p112 == "Providing the service and performing GDPRSocial's normal operations." & Exists22(_p110, p_4_1)
+    if p_4_1 == "service"
+}
+
+let Exists25(_p109:str, a_4_1:str, d_4_1:str, p_5_1:str) := {
+  Read(d_4_1, _p109, a_4_1, p_5_1, ds__8_1)
+}
+
+let Exists24(_p109:str, a_4_1:str, d_4_1:str, p_5_1:str) := {
+  Write(d_4_1, _p109, a_4_1, p_5_1, ds__7_1)
+}
+
+let Exists26(_p109:str, p_5_1:str) := {
+  Exists25(_p109, a_4_1, d_4_1, p_5_1)
+   or Exists24(_p109, a_4_1, d_4_1, p_5_1)
+   or Collect(a_4_1, d_4_1, _p109, p_5_1)
+    if ((Exists25(_p109, a_4_1, d_4_1, p_5_1) | Exists24(_p109, a_4_1, d_4_1, p_5_1)) | Collect(a_4_1, d_4_1, _p109, p_5_1))
+}
+
+let Exists27(_p109:str) := {
+  Exists26(_p109, p_5_1)
+    if !(p_5_1 == "service")
+}
+
+let IsPurposeOfProcessing(_p117:str, _p118:str) := {
+  Declaration(_p117) & NotePurpose(_p118)
+    if ((!(_p118 == "service") | HasText(_p117, "<h6>Processing for strictly necessary purposes</h6><p>We process your data to provide GDPRSocial's essential functionality.</p>"))) & ((!(_p118 == "personalized_ad") | HasText(_p117, "<h6>Processing for advertisement purposes</h6><p>We process your data to show you personalized advertisement.</p>"))) & ((!(_p118 == "statistics") | HasText(_p117, "<h6>Processing for statistical purposes</h6><p>We process your data to generate website statistics and analytics.</p>")))
+}
+
+let IsRecipient(_p105:str, _p106:str) := {
+  Declaration(_p105) & NoteEntity(_p106) & HasText(_p105, _ep4)
+    if true & _ep4 == conc(conc("<h6>Recipients of your personal data</h6><p>We intend to share your personal data with the following entity: ", string_of_entity(_p106)), ".</p>")
+}
+
+let IsRecipientCategory(_p103:str, _p104:str) := {
+  Declaration(_p103) & NoteEntity(_p104) & HasText(_p103, _ep5)
+    if true & _ep5 == conc(conc("<h6>Categories of recipients</h6><p>We intend to share your personal data with the following categories of entities: ", string_of_entity(_p104)), ".</p>")
+}
+
+let Exists28(_p102:str) := {
+  RequestRecipientInformation(ds_13_1, _p102)
+}
+
+filter let IsRightToLodgeComplaint(_p95:str) := {
+  if Declaration(_p95) & HasText(_p95, "<h6>Right to lodge a complaint</h6><p>You have the right to lodge a complaint with the competent National Data Protection Authority if you consider that the processing of your personal data infringes the GDPR, without prejudice to any other administrative or judicial remedy.</p>")
+}
+
+filter let IsRightToWithdrawConsent(_p94:str) := {
+  if Declaration(_p94) & HasText(_p94, "<h6>Right to withdraw consent</h6><p>You have the right to withdraw consent for processing your data at any time.</p>")
+}
+
+filter let IsRights(_p93:str) := {
+  if Declaration(_p93) & HasText(_p93, "<h6>Your rights as a data subject</h6><ul><li>You have the right to request access to, rectification of, or erasure of your personal data, or restriction of processing (Articles 15–18 GDPR).</li><li>You have the right to receive your personal data in a structured, commonly used, and machine-readable format and to transmit it to another controller (right to data portability, Article 20 GDPR).</li><li>You have the right to object to automated decision-making, including profiling (Article 22 GDPR).</li></ul>")
+}
+
+let IsStorageCriteria(_p90:str, _p91:str) := {
+  Declaration(_p90) & NoteCriteria(_p91) & HasText(_p90, _ep7)
+    if true & _ep7 == conc(conc("<h6>Storage criteria</h6><p>The criteria used to determine the period for which your personal data will be stored are: ", string_of_criteria(_p91)), ".</p>")
+}
+
+filter let IsStoragePeriod(_p88:str, _p89:int) := {
+  if Declaration(_p88) & NoteSpan(_p89) & HasText(_p88, conc(conc("<h6>Storage period</h6><p>Your personal data will be stored for the following period: ", string_of_span(_p89)), ".</p>"))
+}
+
+let Exists33(_p99:str) := {
+  ContestAccuracy(_p99, d_7_1, d__4_1)
+}
+
+let Exists32(_p100:str, _p99:str) := {
+  RequestRectification(_p99, d_6_1, d__3_1, _p100)
+}
+
+let Exists31(_p100:str, _p99:str) := {
+  RequestErasure(_p99, d_5_1, _p100)
+}
+
+let Request(_p99:str, _p100:str, _p101:str) := {
+  _p100 == "" & _p101 == "GDPRSocial, Inc." & Exists33(_p99)
+   or Exists32(_p100, _p99) & _p101 == "GDPRSocial, Inc."
+   or Exists31(_p100, _p99) & _p101 == "GDPRSocial, Inc."
+   or RequestAccess(_p99, _p100) & _p101 == "GDPRSocial, Inc."
+   or RequestRecipientInformation(_p99, _p100) & _p101 == "GDPRSocial, Inc."
+    if (((((((((_p100 == "" & _p101 == "GDPRSocial, Inc." & Exists33(_p99) | _p100 == "" & _p101 == "GDPRSocial, Inc." & Exists32(_p100, _p99)) | _p100 == "" & _p101 == "GDPRSocial, Inc." & Exists31(_p100, _p99)) | _p100 == "" & _p101 == "GDPRSocial, Inc." & RequestAccess(_p99, _p100)) | _p100 == "" & _p101 == "GDPRSocial, Inc." & RequestRecipientInformation(_p99, _p100))) & (((((_p101 == "GDPRSocial, Inc." & Exists33(_p99) | _p101 == "GDPRSocial, Inc." & Exists32(_p100, _p99)) | _p101 == "GDPRSocial, Inc." & Exists31(_p100, _p99)) | _p101 == "GDPRSocial, Inc." & RequestAccess(_p99, _p100)) | _p101 == "GDPRSocial, Inc." & RequestRecipientInformation(_p99, _p100))) & Exists33(_p99) | Exists32(_p100, _p99) & _p101 == "GDPRSocial, Inc." & (((((_p101 == "GDPRSocial, Inc." & Exists33(_p99) | _p101 == "GDPRSocial, Inc." & Exists32(_p100, _p99)) | _p101 == "GDPRSocial, Inc." & Exists31(_p100, _p99)) | _p101 == "GDPRSocial, Inc." & RequestAccess(_p99, _p100)) | _p101 == "GDPRSocial, Inc." & RequestRecipientInformation(_p99, _p100)))) | Exists31(_p100, _p99) & _p101 == "GDPRSocial, Inc." & (((((_p101 == "GDPRSocial, Inc." & Exists33(_p99) | _p101 == "GDPRSocial, Inc." & Exists32(_p100, _p99)) | _p101 == "GDPRSocial, Inc." & Exists31(_p100, _p99)) | _p101 == "GDPRSocial, Inc." & RequestAccess(_p99, _p100)) | _p101 == "GDPRSocial, Inc." & RequestRecipientInformation(_p99, _p100)))) | RequestAccess(_p99, _p100) & _p101 == "GDPRSocial, Inc." & (((((_p101 == "GDPRSocial, Inc." & Exists33(_p99) | _p101 == "GDPRSocial, Inc." & Exists32(_p100, _p99)) | _p101 == "GDPRSocial, Inc." & Exists31(_p100, _p99)) | _p101 == "GDPRSocial, Inc." & RequestAccess(_p99, _p100)) | _p101 == "GDPRSocial, Inc." & RequestRecipientInformation(_p99, _p100)))) | RequestRecipientInformation(_p99, _p100) & _p101 == "GDPRSocial, Inc." & (((((_p101 == "GDPRSocial, Inc." & Exists33(_p99) | _p101 == "GDPRSocial, Inc." & Exists32(_p100, _p99)) | _p101 == "GDPRSocial, Inc." & Exists31(_p100, _p99)) | _p101 == "GDPRSocial, Inc." & RequestAccess(_p99, _p100)) | _p101 == "GDPRSocial, Inc." & RequestRecipientInformation(_p99, _p100))))
+}
+
+let Share(_p65:str, _p66:str, _p67:str) := {
+  _p65 == "GDPRSocial, Inc." & Send(_p66, _p67)
+}
+
+let WithdrawSpecialConsent(_p168:str, _p169:str, _p170:str, _p171:str) := {
+  _p170 == "GDPRSocial, Inc." & SpecialRevoke(_p168, _p169, _p171)
+}
+
+filter let Exception38(a_7:str, pi:str) := {
+  if IsNecessaryForPublicInterest(a_7, pi) & IsHealthRelated(pi)
+}
+
+let Exists34(_p36:str, _p37:str) := {
+  DataProcessing(pr_2_1, c_2_1, _p36, _p37)
+}
+
+let Exists35(_p36:str, _p37:str, _p38:str) := {
+  PersonalData(_p37, _p38) & Exists17(_p36, ds__9_1)
+    if Exists34(_p36, _p37) & _p38 != ds__9_1
+}
+
+table Once40(_p42:str, _p43:str, _p44:str, ds_15_1:str, rq_4_1:str) :=
+  add {
+    RequestRectification(ds_14_1, _p43, _p44, rq_4_1) & Request(ds_15_1, rq_4_1, _p42)
+  };
+
+table Once38(_p42:str, ds_15_1:str) :=
+  add {
+    DataProcessing(pr_4_1, _p42, a_11_1, d_8_1) & PersonalData(d_8_1, ds_15_1)
+  };
+
+table Since42(c_4:str, ds_16:str, p_7:str) :=
+  add {
+    GiveConsent(ds_16, p_7, c_4)
+  }
+  remove {
+    Revoke(ds_16, p_7) & c_4 == "GDPRSocial, Inc."
+  };
+
+filter let Scope22(a_13:str, c_4:str, d_10:str, ds_16:str, p_7:str, pr_5:str) := {
+  if PersonalData(d_10, ds_16) & Since42(c_4, ds_16, p_7) & DataProcessing(pr_5, c_4, a_13, d_10) & true
+}
+
+table Since43(c_5:str, ds_18:str, p_8_1:str, sp_3:str) :=
+  add {
+    GiveSpecialConsent(ds_18, p_8_1, c_5, sp_3)
+  }
+  remove {
+    WithdrawSpecialConsent(ds_18, p_8_1, c_5, sp_3)
+  };
+
+filter let Exists44(a_15:str, c_5:str, ds_18:str, sp_3:str) := {
+  HasPurpose(a_15, p_8_1)
+    if !Since43(c_5, ds_18, p_8_1, sp_3)
+}
+
+filter let Exception28(a_15:str, c_5:str, d_11:str, ds_18:str, pr_6:str, sp_3:str) := {
+  if PersonalData(d_11, ds_18) & DataProcessing(pr_6, c_5, a_15, d_11) & IsSpecialData(d_11, sp_3) & !Exists44(a_15, c_5, ds_18, sp_3)
+}
+
+filter let Scope41(a_20:str, c_8:str, d_14:str, pr_8:str) := {
+  if DataProcessing(pr_8, c_8, a_20, d_14) & !RelatesToCriminalConvictionsOrOffences(d_14)
+}
+
+let Exists46(a_24:str) := {
+  IsNecessaryForLegalObligation(a_24, l_1_1)
+}
+
+let Exists45(a_24:str) := {
+  IsNecessaryForPublicInterest(a_24, pi_3_1)
+}
+
+filter let Exception122(a_24:str, c_12:str, d_16:str, pr_10:str) := {
+  if DataProcessing(pr_10, c_12, a_24, d_16) & ((Exists46(a_24) | Exists45(a_24)))
+}
+
+filter let Exception123(a_25:str, c_13:str, d_17:str, pi_4:str, pr_11:str) := {
+  if IsNecessaryForPublicInterest(a_25, pi_4) & DataProcessing(pr_11, c_13, a_25, d_17) & IsHealthRelated(pi_4)
+}
+
+filter let Exception125(a_27:str, c_15:str, d_19:str, pr_13:str) := {
+  if DataProcessing(pr_13, c_15, a_27, d_19) & IsNecessaryForJudicialClaims(a_27)
+}
+
+table Once47(c_17:str, de:str, ds_24:str, p_9:str) :=
+  add {
+    c_17 == "GDPRSocial, Inc." & RequestObjection(ds_24, p_9, de, rq_3_1)
+  };
+
+filter let Exception139(a_29:str, c_17:str, d_20:str, de:str, ds_24:str, p_9:str, pr_14:str) := {
+  if Once47(c_17, de, ds_24, p_9) & HasPurpose(a_29, p_9) & DataProcessing(pr_14, c_17, a_29, d_20) & true
+}
+
+table Once48(c_18:str, de_1:str, ds_25:str, p_10:str) :=
+  add {
+    c_18 == "GDPRSocial, Inc." & RequestObjection(ds_25, p_10, de_1, rq_3_1)
+  };
+
+filter let Exception141(a_30:str, c_18:str, d_21:str, de_1:str, ds_25:str, p_10:str, pr_15:str) := {
+  if Once48(c_18, de_1, ds_25, p_10) & PersonalData(d_21, ds_25) & HasPurpose(a_30, p_10) & DataProcessing(pr_15, c_18, a_30, d_21) & p_10 == "personalized_ad"
+}
+
+filter let Exception145(a_31:str, c_19:str, d_22:str, pi_5:str, pr_16:str) := {
+  if IsNecessaryForPublicInterest(a_31, pi_5) & DataProcessing(pr_16, c_19, a_31, d_22) & true
+}
+
+table Once52(_p47:str, _p48:str, _p50:str) :=
+  add {
+    _p48 == "GDPRSocial, Inc." & RequestObjection(_p47, "Archiving", _p50, rq_3_1)
+  };
+
+let Exists50(_p48:str) := {
+  Exception145(a_36_1, _p48, d_25_1, pi_6_1, pr_19_1)
+}
+
+table Once49(_p47:str, _p48:str, _p49:str, _p50:str) :=
+  add {
+    _p48 == "GDPRSocial, Inc." & RequestObjection(_p47, _p49, _p50, rq_3_1)
+  };
+
+let IsActiveObjection(_p47:str, _p48:str, _p49:str, _p50:str) := {
+  _p49 == "Archiving" & Once52(_p47, _p48, _p50)
+   or Once49(_p47, _p48, _p49, _p50)
+    if (((_p49 == "Archiving" & Once52(_p47, _p48, _p50) | _p49 == "Archiving" & Once49(_p47, _p48, _p49, _p50))) & Once52(_p47, _p48, _p50) & !Exists50(_p48) | Once49(_p47, _p48, _p49, _p50))
+}
+
+let Exists57(a_38:str, d_1_1:str, ds_8_1:str) := {
+  Read(d_1_1, ds_8_1, a_38, "Archiving", ds__4_1)
+}
+
+let Exists56(a_38:str, d_1_1:str, ds_8_1:str) := {
+  Write(d_1_1, ds_8_1, a_38, "Archiving", ds__3_1)
+}
+
+let Exists58(a_38:str) := {
+  Exists57(a_38, d_1_1, ds_8_1)
+   or Exists56(a_38, d_1_1, ds_8_1)
+   or Collect(a_38, d_1_1, ds_8_1, "Archiving")
+    if ((Exists57(a_38, d_1_1, ds_8_1) | Exists56(a_38, d_1_1, ds_8_1)) | Collect(a_38, d_1_1, ds_8_1, "Archiving"))
+}
+
+table Once55(c_23:str, de_3:str, ds_27:str) :=
+  add {
+    c_23 == "GDPRSocial, Inc." & RequestObjection(ds_27, "Archiving", de_3, rq_3_1)
+  };
+
+let Exists53(a_38:str, c_23:str, d_26:str, pr_21:str) := {
+  Exception145(a_38, c_23, d_26, pi_7_1, pr_21)
+}
+
+filter let Exception143(a_38:str, c_23:str, d_26:str, de_3:str, ds_27:str, pr_21:str) := {
+  if Once55(c_23, de_3, ds_27) & PersonalData(d_26, ds_27) & DataProcessing(pr_21, c_23, a_38, d_26) & Exists58(a_38) & !Exists53(a_38, c_23, d_26, pr_21)
+}
+
+filter let Exception163(c_24:str, pr_22:str) := {
+  if c_24 == "GDPRSocial, Inc." & pr_22 == "GDPRSocial, Inc." & true
+}
+
+let Exists70(_p45:str, _p46:str) := {
+  IsActiveObjection(ds_33_1, c_30_1, _p46, de_5_1) & PersonalData(_p45, ds_33_1)
+}
+
+table Since66(c_29_1:str, rq_9_1:str) :=
+  add {
+    Request(ds_32_1, rq_9_1, c_29_1)
+  }
+  remove {
+    LiftRestriction(c_29_1, _p45, rq_9_1)
+  };
+
+filter let Exists67(_p45:str, rq_9_1:str) := {
+  Since66(c_29_1, rq_9_1)
+}
+
+let Exists68(_p45:str, _p46:str) := {
+  IsRestrictionRequest(rq_9_1, _p45, _p46)
+    if Exists67(_p45, rq_9_1)
+}
+
+let Exists63(_p45:str, rq_8_1:str) := {
+  ContestsAccuracy(rq_8_1, _p45, d__7_1)
+}
+
+table Once64(_p45:str, _p46:str, c_28_1:str, ds_31_1:str, rq_8_1:str) :=
+  add {
+    IsRestrictionRequest(rq_8_1, _p45, _p46) & Request(ds_31_1, rq_8_1, c_28_1)
+      if Exists63(_p45, rq_8_1)
+  };
+
+table Since61() :=
+  add {
+    RequestResponse(ds_31_1, rq_8_1, rs_2_1)
+  }
+  remove {
+    Rectify(_p45, d___1_1)
+  };
+
+filter let Exists62(_p45:str, ds_31_1:str, rq_8_1:str) := {
+  if Since61()
+}
+
+table Once59(_p45:str, c_28_1:str, rq_8_1:str) :=
+  add {
+    LiftRestriction(c_28_1, _p45, rq_8_1)
+  };
+
+let Exists65(_p45:str, _p46:str) := {
+  Once64(_p45, _p46, c_28_1, ds_31_1, rq_8_1)
+    if (Exists62(_p45, ds_31_1, rq_8_1) | !Once59(_p45, c_28_1, rq_8_1))
+}
+
+let Restricted(_p45:str, _p46:str) := {
+  Exists70(_p45, _p46)
+   or Exists68(_p45, _p46)
+   or Exists65(_p45, _p46)
+    if ((Exists70(_p45, _p46) | Exists68(_p45, _p46)) | Exists65(_p45, _p46))
+}
+
+let Exists75(d_32:str, ds_36:str) := {
+  Exception139(a_51_1, c_37_1, d_32, de_10_1, ds_36, p_13_1, pr_31_1)
+}
+
+let Exists74(d_32:str, ds_36:str) := {
+  Exception141(a_50_1, c_36_1, d_32, de_9_1, ds_36, p_12_1, pr_30_1)
+}
+
+let Exists73(d_32:str, ds_36:str) := {
+  Exception143(a_49_1, c_35_1, d_32, de_8_1, ds_36, pr_29_1)
+}
+
+let Exists72(d_32:str) := {
+  Scope41(a_48_1, c_34_1, d_32, pr_28_1)
+}
+
+let Exists71(d_32:str) := {
+  DataProcessing(pr_27_1, c_33_1, a_47_1, d_32)
+}
+
+filter let Exception18(d_32:str, ds_36:str, e_2:str, i_3:str) := {
+  PersonalData(d_32, ds_36)
+    if Exists27(ds_36) & !Exists75(d_32, ds_36) & !Exists74(d_32, ds_36) & !Exists73(d_32, ds_36) & Exists72(d_32) & Exists71(d_32)
+}
+
+table Since100(c_46_1:str, ds_47_1:str, p_25_1:str, sp_5_1:str) :=
+  add {
+    GiveSpecialConsent(ds_47_1, p_25_1, c_46_1, sp_5_1)
+  }
+  remove {
+    WithdrawSpecialConsent(ds_47_1, p_25_1, c_46_1, sp_5_1)
+  };
+
+filter let Exists101(_p32:str, c_46_1:str, ds_47_1:str, sp_5_1:str) := {
+  HasPurpose(_p32, p_25_1)
+    if !Since100(c_46_1, ds_47_1, p_25_1, sp_5_1)
+}
+
+let Exists103(_p32:str, _p33:str) := {
+  _p33 == "9(2)(a)" & DataProcessing(pr_39_1, c_46_1, _p32, d_40_1) & PersonalData(d_40_1, ds_47_1) & IsSpecialData(d_40_1, sp_5_1)
+    if !Exists101(_p32, c_46_1, ds_47_1, sp_5_1)
+}
+
+filter let Exists98(d_38_1:str, e_3_1:str, i_4_1:str) := {
+  if Exception18(d_38_1, ds_45_1, e_3_1, i_4_1)
+}
+
+let Exists97(_p32:str, c_44_1:str, d_38_1:str, pr_37_1:str) := {
+  Exception139(_p32, c_44_1, d_38_1, de_24_1, ds_44_1, p_23_1, pr_37_1)
+}
+
+let Exists96(_p32:str, c_44_1:str, d_38_1:str, pr_37_1:str) := {
+  Exception141(_p32, c_44_1, d_38_1, de_23_1, ds_43_1, p_22_1, pr_37_1)
+}
+
+let Exists95(_p32:str, c_44_1:str, d_38_1:str, pr_37_1:str) := {
+  Exception143(_p32, c_44_1, d_38_1, de_22_1, ds_42_1, pr_37_1)
+}
+
+let Exists99(_p32:str, _p33:str) := {
+  _p33 == "6(1)(f)" & Exists23(_p32, e_3_1, i_4_1) & DataProcessing(pr_37_1, c_44_1, _p32, d_38_1)
+    if !Exists98(d_38_1, e_3_1, i_4_1) & !Exists97(_p32, c_44_1, d_38_1, pr_37_1) & !Exists96(_p32, c_44_1, d_38_1, pr_37_1) & !Exists95(_p32, c_44_1, d_38_1, pr_37_1) & Scope41(_p32, c_44_1, d_38_1, pr_37_1)
+}
+
+let Exists93(_p32:str) := {
+  IsNecessaryForPublicInterest(_p32, pi_8_1)
+}
+
+let Exists92(_p32:str, c_43_1:str, d_37_1:str, ds_41_1:str, pr_36_1:str) := {
+  Exception139(_p32, c_43_1, d_37_1, de_21_1, ds_41_1, p_21_1, pr_36_1)
+}
+
+let Exists91(_p32:str, c_43_1:str, d_37_1:str, ds_41_1:str, pr_36_1:str) := {
+  Exception141(_p32, c_43_1, d_37_1, de_20_1, ds_41_1, p_20_1, pr_36_1)
+}
+
+let Exists90(_p32:str, c_43_1:str, d_37_1:str, ds_41_1:str, pr_36_1:str) := {
+  Exception143(_p32, c_43_1, d_37_1, de_19_1, ds_41_1, pr_36_1)
+}
+
+let Exists94(_p32:str, _p33:str) := {
+  _p33 == "6(1)(e)" & PersonalData(d_37_1, ds_41_1) & DataProcessing(pr_36_1, c_43_1, _p32, d_37_1)
+    if Exists93(_p32) & !Exists92(_p32, c_43_1, d_37_1, ds_41_1, pr_36_1) & !Exists91(_p32, c_43_1, d_37_1, ds_41_1, pr_36_1) & !Exists90(_p32, c_43_1, d_37_1, ds_41_1, pr_36_1) & Scope41(_p32, c_43_1, d_37_1, pr_36_1)
+}
+
+let Exists88(_p32:str) := {
+  IsNecessaryForVitalInterests(_p32, ds__14_1, v_2_1)
+}
+
+let Exists87(_p32:str, c_42_1:str, d_36_1:str, ds_40_1:str, pr_35_1:str) := {
+  Exception141(_p32, c_42_1, d_36_1, de_18_1, ds_40_1, p_19_1, pr_35_1)
+}
+
+let Exists86(_p32:str, c_42_1:str, d_36_1:str, ds_40_1:str, pr_35_1:str) := {
+  Exception143(_p32, c_42_1, d_36_1, de_17_1, ds_40_1, pr_35_1)
+}
+
+let Exists89(_p32:str, _p33:str) := {
+  _p33 == "6(1)(d)" & PersonalData(d_36_1, ds_40_1) & DataProcessing(pr_35_1, c_42_1, _p32, d_36_1)
+    if Exists88(_p32) & !Exists87(_p32, c_42_1, d_36_1, ds_40_1, pr_35_1) & !Exists86(_p32, c_42_1, d_36_1, ds_40_1, pr_35_1) & Scope41(_p32, c_42_1, d_36_1, pr_35_1)
+}
+
+let Exists84(_p32:str) := {
+  IsNecessaryForLegalObligation(_p32, l_2_1)
+}
+
+let Exists83(_p32:str, c_41_1:str, d_35_1:str, ds_39_1:str, pr_34_1:str) := {
+  Exception141(_p32, c_41_1, d_35_1, de_16_1, ds_39_1, p_18_1, pr_34_1)
+}
+
+let Exists82(_p32:str, c_41_1:str, d_35_1:str, ds_39_1:str, pr_34_1:str) := {
+  Exception143(_p32, c_41_1, d_35_1, de_15_1, ds_39_1, pr_34_1)
+}
+
+let Exists85(_p32:str, _p33:str) := {
+  _p33 == "6(1)(c)" & PersonalData(d_35_1, ds_39_1) & DataProcessing(pr_34_1, c_41_1, _p32, d_35_1)
+    if Exists84(_p32) & !Exists83(_p32, c_41_1, d_35_1, ds_39_1, pr_34_1) & !Exists82(_p32, c_41_1, d_35_1, ds_39_1, pr_34_1) & Scope41(_p32, c_41_1, d_35_1, pr_34_1)
+}
+
+table Once79(c_39_1:str, ds_37_1:str, p_16_1:str) :=
+  add {
+    GiveConsent(ds_37_1, p_16_1, c_39_1)
+  };
+
+filter let Exists80(_p32:str, c_39_1:str, ds_37_1:str) := {
+  HasPurpose(_p32, p_16_1)
+    if !Once79(c_39_1, ds_37_1, p_16_1)
+}
+
+let Exists78(_p32:str, c_39_1:str, d_33_1:str, ds_37_1:str, pr_32_1:str) := {
+  Exception141(_p32, c_39_1, d_33_1, de_12_1, ds_37_1, p_15_1, pr_32_1)
+}
+
+let Exists77(_p32:str, c_39_1:str, d_33_1:str, ds_37_1:str, pr_32_1:str) := {
+  Exception143(_p32, c_39_1, d_33_1, de_11_1, ds_37_1, pr_32_1)
+}
+
+let Exists76(_p32:str, c_39_1:str, d_33_1:str, ds_37_1:str, pr_32_1:str) := {
+  Scope22(_p32, c_39_1, d_33_1, ds_37_1, p_14_1, pr_32_1)
+}
+
+let Exists81(_p32:str, _p33:str) := {
+  _p33 == "6(1)(a)" & PersonalData(d_33_1, ds_37_1) & DataProcessing(pr_32_1, c_39_1, _p32, d_33_1)
+    if !Exists80(_p32, c_39_1, ds_37_1) & !Exists78(_p32, c_39_1, d_33_1, ds_37_1, pr_32_1) & !Exists77(_p32, c_39_1, d_33_1, ds_37_1, pr_32_1) & Exists76(_p32, c_39_1, d_33_1, ds_37_1, pr_32_1) & Scope41(_p32, c_39_1, d_33_1, pr_32_1)
+}
+
+let IsLawful(_p32:str, _p33:str) := {
+  IsNecessaryForSubstantialPublicInterest(_p32) & _p33 == "9(2)(g)"
+   or Exists103(_p32, _p33)
+   or Exists99(_p32, _p33)
+   or Exists94(_p32, _p33)
+   or Exists89(_p32, _p33)
+   or Exists85(_p32, _p33)
+   or Exists81(_p32, _p33)
+    if (((((((((((((IsNecessaryForSubstantialPublicInterest(_p32) & _p33 == "9(2)(g)" | IsNecessaryForSubstantialPublicInterest(_p32) & Exists103(_p32, _p33)) | IsNecessaryForSubstantialPublicInterest(_p32) & Exists99(_p32, _p33)) | IsNecessaryForSubstantialPublicInterest(_p32) & Exists94(_p32, _p33)) | IsNecessaryForSubstantialPublicInterest(_p32) & Exists89(_p32, _p33)) | IsNecessaryForSubstantialPublicInterest(_p32) & Exists85(_p32, _p33)) | IsNecessaryForSubstantialPublicInterest(_p32) & Exists81(_p32, _p33))) & _p33 == "9(2)(g)" | Exists103(_p32, _p33)) | Exists99(_p32, _p33)) | Exists94(_p32, _p33)) | Exists89(_p32, _p33)) | Exists85(_p32, _p33)) | Exists81(_p32, _p33))
+}
+
+table Once143(_p34:str, _p35:str, ds_54_1:str) :=
+  add {
+    DataProcessing(pr_58_1, _p34, a_74_1, _p35) & PersonalData(_p35, ds_54_1)
+  };
+
+filter let Exists141() := {
+  if false
+}
+
+let Exists140(_p34:str, _p35:str) := {
+  Exception122(a_72_1, _p34, _p35, pr_57_1)
+}
+
+let Exists139(_p34:str, _p35:str) := {
+  Exception123(a_71_1, _p34, _p35, pi_11_1, pr_56_1)
+}
+
+let Exists138(_p34:str, _p35:str) := {
+  Exception125(a_69_1, _p34, _p35, pr_54_1)
+}
+
+let Exists145(_p34:str, _p35:str) := {
+  IsActiveObjection(ds_54_1, _p34, p_28_1, de_25_1) & Once143(_p34, _p35, ds_54_1)
+    if !Exists141() & !Exists140(_p34, _p35) & !Exists139(_p34, _p35) & !Exists138(_p34, _p35)
+}
+
+table Once136(_p34:str, _p35:str, ds_53_1:str) :=
+  add {
+    RequestErasure(ds_10_1, _p35, rq_13_1) & Request(ds_53_1, rq_13_1, _p34)
+  };
+
+let Exists134(ds_53_1:str) := {
+  RequestResponse(ds_53_1, rq_12_1, rs_4_1)
+}
+
+table Since131(_p34:str) :=
+  add {
+    DataProcessing(pr_53_1, _p34, a_68_1, d_42_1)
+  }
+  remove {
+    Revoke(ds_53_1, p_27_1) & _p34 == "GDPRSocial, Inc."
+  };
+
+filter let Exists132(_p34:str, a_68_1:str, d_42_1:str, ds_53_1:str) := {
+  Since131(_p34)
+}
+
+table Once128(c_39_1:str, ds_37_1:str, p_16_1:str) :=
+  add {
+    GiveConsent(ds_37_1, p_16_1, c_39_1)
+  };
+
+filter let Exists129(a_68_1:str, c_39_1:str, ds_37_1:str) := {
+  HasPurpose(a_68_1, p_16_1)
+    if !Once128(c_39_1, ds_37_1, p_16_1)
+}
+
+let Exists127(a_68_1:str, c_39_1:str, d_33_1:str, ds_37_1:str, pr_32_1:str) := {
+  Exception141(a_68_1, c_39_1, d_33_1, de_12_1, ds_37_1, p_15_1, pr_32_1)
+}
+
+let Exists126(a_68_1:str, c_39_1:str, d_33_1:str, ds_37_1:str, pr_32_1:str) := {
+  Exception143(a_68_1, c_39_1, d_33_1, de_11_1, ds_37_1, pr_32_1)
+}
+
+let Exists125(a_68_1:str, c_39_1:str, d_33_1:str, ds_37_1:str, pr_32_1:str) := {
+  Scope22(a_68_1, c_39_1, d_33_1, ds_37_1, p_14_1, pr_32_1)
+}
+
+let Exists130(a_68_1:str) := {
+  PersonalData(d_33_1, ds_37_1) & DataProcessing(pr_32_1, c_39_1, a_68_1, d_33_1)
+    if !Exists129(a_68_1, c_39_1, ds_37_1) & !Exists127(a_68_1, c_39_1, d_33_1, ds_37_1, pr_32_1) & !Exists126(a_68_1, c_39_1, d_33_1, ds_37_1, pr_32_1) & Exists125(a_68_1, c_39_1, d_33_1, ds_37_1, pr_32_1) & Scope41(a_68_1, c_39_1, d_33_1, pr_32_1)
+}
+
+table Since121(c_46_1:str, ds_47_1:str, p_25_1:str, sp_5_1:str) :=
+  add {
+    GiveSpecialConsent(ds_47_1, p_25_1, c_46_1, sp_5_1)
+  }
+  remove {
+    WithdrawSpecialConsent(ds_47_1, p_25_1, c_46_1, sp_5_1)
+  };
+
+filter let Exists122(a_68_1:str, c_46_1:str, ds_47_1:str, sp_5_1:str) := {
+  HasPurpose(a_68_1, p_25_1)
+    if !Since121(c_46_1, ds_47_1, p_25_1, sp_5_1)
+}
+
+let Exists124(a_68_1:str) := {
+  DataProcessing(pr_39_1, c_46_1, a_68_1, d_40_1) & PersonalData(d_40_1, ds_47_1) & IsSpecialData(d_40_1, sp_5_1)
+    if !Exists122(a_68_1, c_46_1, ds_47_1, sp_5_1)
+}
+
+let Exists120(a_68_1:str) := {
+  IsLawful(a_68_1, ba_1_1)
+}
+
+filter let Exists133(_p34:str, ds_53_1:str) := {
+  Exists130(a_68_1) & PersonalData(d_42_1, ds_53_1)
+   or Exists124(a_68_1) & PersonalData(d_42_1, ds_53_1)
+    if Exists132(_p34, a_68_1, d_42_1, ds_53_1) & ((Exists130(a_68_1) & PersonalData(d_42_1, ds_53_1) | Exists124(a_68_1) & PersonalData(d_42_1, ds_53_1))) & !Exists120(a_68_1)
+}
+
+filter let Exists119() := {
+  if false
+}
+
+let Exists118(_p34:str, _p35:str) := {
+  Exception122(a_66_1, _p34, _p35, pr_52_1)
+}
+
+let Exists117(_p34:str, _p35:str) := {
+  Exception123(a_65_1, _p34, _p35, pi_10_1, pr_51_1)
+}
+
+let Exists116(_p34:str, _p35:str) := {
+  Exception125(a_63_1, _p34, _p35, pr_49_1)
+}
+
+let Exists137(_p34:str, _p35:str) := {
+  Exists134(ds_53_1) & Once136(_p34, _p35, ds_53_1)
+   or PersonalData(_p35, ds_53_1) & Once136(_p34, _p35, ds_53_1)
+   or DataReview(_p34, _p35) & PersonalData(_p35, ds_53_1)
+    if ((((Once136(_p34, _p35, ds_53_1) & Exists134(ds_53_1) | Once136(_p34, _p35, ds_53_1) & PersonalData(_p35, ds_53_1))) & ((((Once136(_p34, _p35, ds_53_1) & Exists134(ds_53_1) | Once136(_p34, _p35, ds_53_1) & PersonalData(_p35, ds_53_1))) & Exists134(ds_53_1) | ((Once136(_p34, _p35, ds_53_1) & Exists134(ds_53_1) | Once136(_p34, _p35, ds_53_1) & PersonalData(_p35, ds_53_1))) & PersonalData(_p35, ds_53_1))) & Exists134(ds_53_1) | ((DataReview(_p34, _p35) & Once136(_p34, _p35, ds_53_1) & Exists134(ds_53_1) | DataReview(_p34, _p35) & PersonalData(_p35, ds_53_1))) & PersonalData(_p35, ds_53_1))) & !Exists133(_p34, ds_53_1) & !Exists119() & !Exists118(_p34, _p35) & !Exists117(_p34, _p35) & !Exists116(_p34, _p35)
+}
+
+table Once114(_p34:str, _p35:str, ds_52_1:str) :=
+  add {
+    RequestErasure(ds_10_1, _p35, rq_11_1) & Request(ds_52_1, rq_11_1, _p34)
+  };
+
+let Exists112(ds_52_1:str) := {
+  RequestResponse(ds_52_1, rq_10_1, rs_3_1)
+}
+
+table Once110(_p34:str, d_41_1:str, ds_52_1:str, p_26_1:str) :=
+  add {
+    DataProcessing(pr_48_1, _p34, a_62_1, d_41_1) & PersonalData(d_41_1, ds_52_1) & HasPurpose(a_62_1, p_26_1)
+  };
+
+let Exists111(_p34:str, ds_52_1:str) := {
+  Once110(_p34, d_41_1, ds_52_1, p_26_1)
+}
+
+filter let Exists107() := {
+  if false
+}
+
+let Exists106(_p34:str, _p35:str) := {
+  Exception122(a_60_1, _p34, _p35, pr_47_1)
+}
+
+let Exists105(_p34:str, _p35:str) := {
+  Exception123(a_59_1, _p34, _p35, pi_9_1, pr_46_1)
+}
+
+let Exists104(_p34:str, _p35:str) := {
+  Exception125(a_57_1, _p34, _p35, pr_44_1)
+}
+
+let Exists115(_p34:str, _p35:str) := {
+  Exists112(ds_52_1) & Once114(_p34, _p35, ds_52_1)
+   or PersonalData(_p35, ds_52_1) & Once114(_p34, _p35, ds_52_1)
+   or DataReview(_p34, _p35) & PersonalData(_p35, ds_52_1)
+    if ((((Once114(_p34, _p35, ds_52_1) & Exists112(ds_52_1) | Once114(_p34, _p35, ds_52_1) & PersonalData(_p35, ds_52_1))) & ((((Once114(_p34, _p35, ds_52_1) & Exists112(ds_52_1) | Once114(_p34, _p35, ds_52_1) & PersonalData(_p35, ds_52_1))) & Exists112(ds_52_1) | ((Once114(_p34, _p35, ds_52_1) & Exists112(ds_52_1) | Once114(_p34, _p35, ds_52_1) & PersonalData(_p35, ds_52_1))) & PersonalData(_p35, ds_52_1))) & Exists112(ds_52_1) | ((DataReview(_p34, _p35) & Once114(_p34, _p35, ds_52_1) & Exists112(ds_52_1) | DataReview(_p34, _p35) & PersonalData(_p35, ds_52_1))) & PersonalData(_p35, ds_52_1))) & !Exists111(_p34, ds_52_1) & !Exists107() & !Exists106(_p34, _p35) & !Exists105(_p34, _p35) & !Exists104(_p34, _p35)
+}
+
+let IsObligedToDelete(_p34:str, _p35:str) := {
+  Exists145(_p34, _p35)
+   or Exists137(_p34, _p35)
+   or Exists115(_p34, _p35)
+    if ((Exists145(_p34, _p35) | Exists137(_p34, _p35)) | Exists115(_p34, _p35))
+}
+
+table Since146(c_46_1:str, ds_47_1:str, p_25_1:str, sp_5_1:str) :=
+  add {
+    GiveSpecialConsent(ds_47_1, p_25_1, c_46_1, sp_5_1)
+  }
+  remove {
+    WithdrawSpecialConsent(ds_47_1, p_25_1, c_46_1, sp_5_1)
+  };
+
+filter let Exists147(a_76:str, c_46_1:str, ds_47_1:str, sp_5_1:str) := {
+  HasPurpose(a_76, p_25_1)
+    if !Since146(c_46_1, ds_47_1, p_25_1, sp_5_1)
+}
+
+let Exists149(a_76:str) := {
+  DataProcessing(pr_39_1, c_46_1, a_76, d_40_1) & PersonalData(d_40_1, ds_47_1) & IsSpecialData(d_40_1, sp_5_1)
+    if !Exists147(a_76, c_46_1, ds_47_1, sp_5_1)
+}
+
+filter let Exception150(a_76:str) := {
+  if ((Exists149(a_76) | IsNecessaryForSubstantialPublicInterest(a_76))) & ((Exists149(a_76) | IsNecessaryForSubstantialPublicInterest(a_76)))
+}
+
+table Since150(c_48:str, ds_58:str, p_29:str) :=
+  add {
+    GiveConsent(ds_58, p_29, c_48)
+  }
+  remove {
+    Revoke(ds_58, p_29) & c_48 == "GDPRSocial, Inc."
+  };
+
+filter let Exception148(a_79:str, c_48:str, d_45:str, ds_58:str, p_29:str, pr_61:str) := {
+  if Since150(c_48, ds_58, p_29) & p_29 == "personalized_ad" & DataProcessing(pr_61, c_48, a_79, d_45) & true
+}
+
+let Exists538(d_130:str) := {
+  PersonalData(d_130, ds_137)
+}
+
+let Exists541(a_166:str) := {
+  HasPurpose(a_166, p_51)
+}
+
+let Exists542() := {
+  DataProcessing(pr_144, c_141, a_166, d_130)
+    if !Exists541(a_166) & Exists538(d_130)
+}
+
+let Exists537() := {
+  HasPurpose(a_165, p_50)
+    if !IsLegitimate(p_50)
+}
+
+let Exists535() := {
+  DataProcessing(pr_142, co_21, a_163, d_128) & HasPurpose(a_163, p_48)
+    if Exists19(d_128)
+}
+
+table Once529(c_139:str, ds_135:str, p_46:str) :=
+  add {
+    GiveConsent(ds_135, p_46, c_139)
+  };
+
+let Exists532() := {
+  DataProcessing(pr_141, c_139, a_161, d_126) & PersonalData(d_126, ds_135) & Once529(c_139, ds_135, p_46)
+    if !IsAbleToDemonstrateConsent(c_139, ds_135, p_46)
+}
+
+let Exists526(c_137:str, ds_133:str) := {
+  Inform(c_137, ds_133, de_88) & Contains(de_88, re_42)
+    if IsRightToWithdrawConsent(re_42)
+}
+
+table Once527(c_137:str, ds_133:str) :=
+  add {
+    Exists526(c_137, ds_133)
+  };
+
+let Exists528() := {
+  GiveConsent(ds_133, p_44, c_137)
+    if !Once527(c_137, ds_133)
+}
+
+let Exists524() := {
+  GiveConsent(ds_132, p_43, c_136)
+    if !(c_136 == "GDPRSocial, Inc.")
+}
+
+let Exists520(c__9:str, c_131:str, ds_128:str) := {
+  IsContactDetailsOfDataProtectionOfficer(re_37, c__9) & Inform(c_131, ds_128, de_84) & Contains(de_84, re_37)
+}
+
+table Once521(c__9:str, c_131:str, ds_128:str) :=
+  add {
+    Exists520(c__9, c_131, ds_128)
+  };
+
+let Exists522() := {
+  c_131 == "GDPRSocial, Inc." & c__9 == "dpo@gdprsocial-inc.com" & DataProcessing(pr_139, c_131, a_159, d_124) & Exists17(a_159, ds_128) & PersonalData(d_124, ds_128)
+    if !Once521(c__9, c_131, ds_128)
+}
+
+let Exists515(c_130:str, ds_127:str, e_18:str) := {
+  Inform(c_130, ds_127, de_83) & IsRecipient(re_36, e_18) & Contains(de_83, re_36)
+}
+
+table Once516(c_130:str, ds_127:str, e_18:str) :=
+  add {
+    Exists515(c_130, ds_127, e_18)
+  };
+
+let Exists517() := {
+  DataProcessing(pr_138, c_130, a_158, d_123) & Exists17(a_158, ds_127) & HasIntendedRecipient(d_123, e_18) & PersonalData(d_123, ds_127)
+    if !Once516(c_130, ds_127, e_18)
+}
+
+let Exists510(c_129:str, ds_126:str, rc_1:str) := {
+  Inform(c_129, ds_126, de_82) & IsRecipientCategory(re_35, rc_1) & Contains(de_82, re_35)
+}
+
+table Once511(c_129:str, ds_126:str, rc_1:str) :=
+  add {
+    Exists510(c_129, ds_126, rc_1)
+  };
+
+let Exists512() := {
+  DataProcessing(pr_137, c_129, a_157, d_122) & Exists17(a_157, ds_126) & Collect(a_3_1, d_122, ds_7_1, "statistics") & rc_1 == "Analytics, Inc." & PersonalData(d_122, ds_126)
+    if !Once511(c_129, ds_126, rc_1)
+}
+
+filter let Exists506(d_120:str) := {
+  cr_8 == "Your data is stored until you delete your account"
+}
+
+let Exists507() := {
+  DataProcessing(pr_135, c_127, a_155, d_120) & Exists17(a_155, ds_124) & PersonalData(d_120, ds_124)
+    if !Exists506(d_120)
+}
+
+let Exists501(c_125:str, cr_7:str, ds_122:str) := {
+  IsStorageCriteria(re_31, cr_7) & Inform(c_125, ds_122, de_78) & Contains(de_78, re_31)
+}
+
+table Once502(c_125:str, cr_7:str, ds_122:str) :=
+  add {
+    Exists501(c_125, cr_7, ds_122)
+  };
+
+let Exists503() := {
+  cr_7 == "Your data is stored until you delete your account" & DataProcessing(pr_133, c_125, a_153, d_118) & Exists17(a_153, ds_122) & PersonalData(d_118, ds_122)
+    if !Once502(c_125, cr_7, ds_122)
+}
+
+let Exists496(c_124:str, ds_121:str) := {
+  Inform(c_124, ds_121, de_77) & Contains(de_77, re_30)
+    if IsRights(re_30)
+}
+
+table Once497(c_124:str, ds_121:str) :=
+  add {
+    Exists496(c_124, ds_121)
+  };
+
+let Exists498() := {
+  DataProcessing(pr_132, c_124, a_152, d_117) & Exists17(a_152, ds_121) & PersonalData(d_117, ds_121)
+    if !Once497(c_124, ds_121)
+}
+
+let Exists491(c_123:str, ds_120:str) := {
+  Inform(c_123, ds_120, de_76) & Contains(de_76, re_29)
+    if IsRightToLodgeComplaint(re_29)
+}
+
+table Once492(c_123:str, ds_120:str) :=
+  add {
+    Exists491(c_123, ds_120)
+  };
+
+let Exists493() := {
+  DataProcessing(pr_131, c_123, a_151, d_116) & Exists17(a_151, ds_120) & PersonalData(d_116, ds_120)
+    if !Once492(c_123, ds_120)
+}
+
+let Exists485(a_149:str, d_114:str) := {
+  DataProcessing(pr_129, c_121, a_149, d_114)
+}
+
+table Once487(d_114:str, de_74:str) :=
+  add {
+    Collect(a_2_1, d_114, ds_6_1, "personalized_ad") & de_74 == "We use the content of the page shown to the user to display personalized advertisement"
+  };
+
+let Exists488() := {
+  AutomatedDecision(a_149, d_114, ds_118, de_74) & PersonalData(d_114, ds_118)
+    if !Once487(d_114, de_74) & Exists485(a_149, d_114)
+}
+
+let Exists479(d_113:str) := {
+  Collect(a_2_1, d_113, ds_6_1, "personalized_ad") & de_72 == "We use the content of the page shown to the user to display personalized advertisement"
+}
+
+let Exists482(c_120:str, ds_117:str) := {
+  Inform(c_120, ds_117, de_73) & Contains(de_73, re_27)
+    if IsAutomatedDecision(re_27)
+}
+
+table Once483(c_120:str, ds_117:str) :=
+  add {
+    Exists482(c_120, ds_117)
+  };
+
+let Exists484() := {
+  DataProcessing(pr_128, c_120, a_148, d_113) & Exists17(a_148, ds_117) & PersonalData(d_113, ds_117)
+    if !Once483(c_120, ds_117) & Exists479(d_113)
+}
+
+table Once475(c_119:str, ds_116:str, rq_35:str) :=
+  add {
+    Request(ds_116, rq_35, c_119)
+      if Exists16(rq_35)
+  };
+
+table Once474(c_119:str, ds_116:str) :=
+  add {
+    DataProcessing(pr_127, c_119, a_147, d_112) & PersonalData(d_112, ds_116)
+  };
+
+let Exists477(rs_24:str) := {
+  Contains(rs_24, de_71)
+    if IsDataProcessingOngoing(de_71)
+}
+
+let Exists478() := {
+  RequestResponse(ds_116, rq_35, rs_24) & Once475(c_119, ds_116, rq_35)
+    if !Exists477(rs_24) & Once474(c_119, ds_116)
+}
+
+table Once468(c_118:str, ds_115:str, rq_34:str) :=
+  add {
+    Request(ds_115, rq_34, c_118)
+      if Exists16(rq_34)
+  };
+
+table Once467(c_118:str, ds_115:str) :=
+  add {
+    DataProcessing(pr_126, c_118, a_146, d_111) & PersonalData(d_111, ds_115)
+  };
+
+let Exists470(rs_23:str) := {
+  Contains(rs_23, de_70)
+    if IsDataProcessingNotOngoing(de_70)
+}
+
+let Exists471() := {
+  RequestResponse(ds_115, rq_34, rs_23) & Once468(c_118, ds_115, rq_34)
+    if !Exists470(rs_23) & !Once467(c_118, ds_115)
+}
+
+table Once461(c_117:str, ds_114:str, rq_33:str) :=
+  add {
+    Request(ds_114, rq_33, c_117)
+      if Exists16(rq_33)
+  };
+
+table Once460(c_117:str, ds_114:str, p_42:str) :=
+  add {
+    DataProcessing(pr_125, c_117, a_145, d_110) & PersonalData(d_110, ds_114) & HasPurpose(a_145, p_42)
+  };
+
+let Exists463(p_42:str, rs_22:str) := {
+  IsPurposeOfProcessing(de_69, p_42) & Contains(rs_22, de_69)
+}
+
+let Exists464() := {
+  RequestResponse(ds_114, rq_33, rs_22) & Once460(c_117, ds_114, p_42)
+    if !Exists463(p_42, rs_22) & Once461(c_117, ds_114, rq_33)
+}
+
+table Once454(c_116:str, ds_113:str, rq_32:str) :=
+  add {
+    Request(ds_113, rq_32, c_116)
+      if Exists16(rq_32)
+  };
+
+table Once452(c_116:str, d_109:str) :=
+  add {
+    DataProcessing(pr_124, c_116, a_144, d_109)
+  };
+
+let Exists456(cat_5:str, rs_21:str) := {
+  IsCategory(de_68, cat_5) & Contains(rs_21, de_68)
+}
+
+let Exists457() := {
+  HasCategory(d_109, cat_5) & PersonalData(d_109, ds_113) & RequestResponse(ds_113, rq_32, rs_21) & Once452(c_116, d_109)
+    if !Exists456(cat_5, rs_21) & Once454(c_116, ds_113, rq_32)
+}
+
+table Once447(c_115:str, ds_112:str, rq_31:str) :=
+  add {
+    Request(ds_112, rq_31, c_115)
+      if Exists16(rq_31)
+  };
+
+table Once445(c_115:str, d_108:str) :=
+  add {
+    DataProcessing(pr_123, c_115, a_143, d_108)
+  };
+
+let Exists449(e_17:str, rs_20:str) := {
+  IsRecipient(de_67, e_17) & Contains(rs_20, de_67)
+}
+
+let Exists450() := {
+  PersonalData(d_108, ds_112) & HasIntendedRecipient(d_108, e_17) & RequestResponse(ds_112, rq_31, rs_20) & Once445(c_115, d_108)
+    if !Exists449(e_17, rs_20) & Once447(c_115, ds_112, rq_31)
+}
+
+table Once440(c_114:str, ds_111:str, rq_30:str) :=
+  add {
+    Request(ds_111, rq_30, c_114)
+      if Exists16(rq_30)
+  };
+
+table Once438(c_114:str, d_107:str) :=
+  add {
+    DataProcessing(pr_122, c_114, a_142, d_107)
+  };
+
+let Exists442(cat_4:str, rs_19:str) := {
+  IsRecipientCategory(de_66, cat_4) & Contains(rs_19, de_66)
+}
+
+let Exists443() := {
+  Collect(a_3_1, d_107, ds_7_1, "statistics") & cat_4 == "Analytics, Inc." & PersonalData(d_107, ds_111) & RequestResponse(ds_111, rq_30, rs_19) & Once438(c_114, d_107)
+    if !Exists442(cat_4, rs_19) & Once440(c_114, ds_111, rq_30)
+}
+
+table Once433(c_112:str, ds_109:str, rq_28:str) :=
+  add {
+    Request(ds_109, rq_28, c_112)
+      if Exists16(rq_28)
+  };
+
+table Once431(c_112:str, d_105:str) :=
+  add {
+    DataProcessing(pr_120, c_112, a_140, d_105)
+  };
+
+let Exists435(cr_6:str, rs_17:str) := {
+  IsStorageCriteria(de_64, cr_6) & Contains(rs_17, de_64)
+}
+
+let Exists436() := {
+  cr_6 == "Your data is stored until you delete your account" & PersonalData(d_105, ds_109) & RequestResponse(ds_109, rq_28, rs_17) & Once431(c_112, d_105)
+    if !Exists435(cr_6, rs_17) & Once433(c_112, ds_109, rq_28)
+}
+
+table Once426(c_111:str, ds_108:str, rq_27:str) :=
+  add {
+    Request(ds_108, rq_27, c_111)
+      if Exists16(rq_27)
+  };
+
+table Once424(c_111:str, d_104:str) :=
+  add {
+    DataProcessing(pr_119, c_111, a_139, d_104)
+  };
+
+let Exists428(rs_16:str) := {
+  Contains(rs_16, de_63)
+    if IsRights(de_63)
+}
+
+let Exists429() := {
+  PersonalData(d_104, ds_108) & RequestResponse(ds_108, rq_27, rs_16) & Once424(c_111, d_104)
+    if !Exists428(rs_16) & Once426(c_111, ds_108, rq_27)
+}
+
+table Once419(c_110:str, ds_107:str, rq_26:str) :=
+  add {
+    Request(ds_107, rq_26, c_110)
+      if Exists16(rq_26)
+  };
+
+table Once417(c_110:str, d_103:str) :=
+  add {
+    DataProcessing(pr_118, c_110, a_138, d_103)
+  };
+
+let Exists421(rq_26:str, rs_15:str) := {
+  IsComplaintStatement(de_62, rq_26) & Contains(rs_15, de_62)
+}
+
+let Exists422() := {
+  PersonalData(d_103, ds_107) & RequestResponse(ds_107, rq_26, rs_15) & Once417(c_110, d_103)
+    if !Exists421(rq_26, rs_15) & Once419(c_110, ds_107, rq_26)
+}
+
+table Once412(c_109:str, ds_106:str, rq_25:str) :=
+  add {
+    Request(ds_106, rq_25, c_109)
+      if Exists16(rq_25)
+  };
+
+let Exists408(d_102:str) := {
+  Collect(a_2_1, d_102, ds_6_1, "personalized_ad") & de_60 == "We use the content of the page shown to the user to display personalized advertisement"
+}
+
+table Once411(c_109:str, ds_106:str) :=
+  add {
+    DataProcessing(pr_117, c_109, a_137, d_102) & PersonalData(d_102, ds_106)
+      if Exists408(d_102)
+  };
+
+let Exists414(rs_14:str) := {
+  Contains(rs_14, de_61)
+    if IsAutomatedDecision(de_61)
+}
+
+let Exists415() := {
+  RequestResponse(ds_106, rq_25, rs_14) & Once412(c_109, ds_106, rq_25)
+    if !Exists414(rs_14) & Once411(c_109, ds_106)
+}
+
+table Once404(c_107:str, ds_104:str, rq_23:str) :=
+  add {
+    Request(ds_104, rq_23, c_107)
+      if Exists16(rq_23)
+  };
+
+table Once403(c_107:str, ds_104:str) :=
+  add {
+    DataProcessing(pr_115, c_107, a_135, d_100) & PersonalData(d_100, ds_104)
+  };
+
+let Exists406(ds_104:str, rs_12:str) := {
+  PersonalDataCopy(f_2, ds_104) & ContainsData(rs_12, f_2)
+}
+
+let Exists407() := {
+  RequestResponse(ds_104, rq_23, rs_12) & Once404(c_107, ds_104, rq_23)
+    if !Exists406(ds_104, rs_12) & Once403(c_107, ds_104)
+}
+
+table Once399(c_106:str, d_99:str, rq_22:str) :=
+  add {
+    Inform(c_106, ds_103, de_57) & Declaration(re_26) & NoteData(d_99) & NoteRequest(rq_22) & HasText(re_26, _ep6) & Contains(de_57, re_26)
+      if true & _ep6 == conc(conc(conc(conc("<h6>Lifting of processing restriction</h6><p>The restriction on the processing of data ", string_of_data(d_99)), ", imposed in response to request "), string_of_request(rq_22)), ", is to be lifted. Processing of the concerned data may resume from this point.</p>")
+  };
+
+let Exists400() := {
+  LiftRestriction(c_106, d_99, rq_22)
+    if !Once399(c_106, d_99, rq_22)
+}
+
+table Once393(c_105:str, ds_102:str, rq_21:str) :=
+  add {
+    Request(ds_102, rq_21, c_105)
+      if Exists28(rq_21)
+  };
+
+table Once392(c_105:str, ds_102:str, e_16:str) :=
+  add {
+    PersonalData(d_98, ds_102) & Share(c_105, e_16, d_98)
+  };
+
+let Exists395(e_16:str, rs_11:str) := {
+  IsEffectiveRecipient(de_56, e_16) & Contains(rs_11, de_56)
+}
+
+let Exists396() := {
+  RequestResponse(ds_102, rq_21, rs_11) & Once392(c_105, ds_102, e_16)
+    if !Exists395(e_16, rs_11) & Once393(c_105, ds_102, rq_21)
+}
+
+table Once389(c_104:str, d_97:str, ds_101:str, p_41:str) :=
+  add {
+    DataProcessing(pr__10, c_104, co_18, d_97) & Exists17(co_18, ds_101) & HasPurpose(co_18, p_41)
+  };
+
+let Exists390() := {
+  DataProcessing(pr_114, c_104, a_134, d_97) & PersonalData(d_97, ds_101) & HasPurpose(a_134, p_41)
+    if !Once389(c_104, d_97, ds_101, p_41)
+}
+
+let Exists379(c_103:str) := {
+  Exists17(c_103, ds__20)
+}
+
+table Once382(d_96:str, p_40:str) :=
+  add {
+    DataProcessing(pr_113, co_17, c_103, d_96) & HasPurpose(c_103, p_40)
+      if Exists379(c_103)
+  };
+
+let Exists384() := {
+  Exists19(d_96) & Once382(d_96, p_40)
+    if !Delete(d_96)
+}
+
+table Once376(c__8:str, c_102:str, ds_100:str, rq_20:str) :=
+  add {
+    SpecifiesNewController(rq_20, c__8) & Request(ds_100, rq_20, c_102)
+      if IsPortabilityRequest(rq_20)
+  };
+
+let Exists378() := {
+  ContainsData(rs_10, f_1) & RequestResponse(ds_100, rq_20, rs_10) & Once376(c__8, c_102, ds_100, rq_20)
+    if !SendFile(c__8, f_1)
+}
+
+let Exists368(d_95:str) := {
+  PersonalData(d_95, ds_99)
+}
+
+let Exists371(c_101:str) := {
+  Exists17(c_101, col_ds)
+}
+
+table Once374(d_95:str, p_39:str) :=
+  add {
+    DataProcessing(col_pr, col_co, c_101, d_95) & IsCompatibleWithPurpose(p_39, col_p)
+      if Exists371(c_101) & HasPurpose(c_101, col_p)
+  };
+
+let Exists375() := {
+  DataProcessing(pr_112, co_16, a_133, d_95) & HasPurpose(a_133, p_39)
+    if !Once374(d_95, p_39) & Exists368(d_95)
+}
+
+let Exists366(ds_97:str, rq_19:str) := {
+  RequestResponse(ds_97, rq_19, rs_9)
+}
+
+let Exists367() := {
+  Request(ds_97, rq_19, c_99)
+    if !Exists366(ds_97, rq_19)
+}
+
+filter let Exists364(d_93:str) := {
+  cr_5 == "Your data is stored until you delete your account"
+}
+
+let Exists365() := {
+  DataProcessing(pr_110, c_96, a_131, d_93) & Exists35(a_131, d_93, ds_94)
+    if !Exists364(d_93)
+}
+
+table Once356(c_95:str, d_92:str, ds_93:str) :=
+  add {
+    DataProcessing(pr__9, c_95, co_14, d_92) & Exists35(co_14, d_92, ds_93)
+  };
+
+table Once353(c_95:str, d_92:str, ds_93:str, p_37:str) :=
+  add {
+    DataProcessing(pr__8, c_95, co_13, d_92) & Exists35(co_13, d_92, ds_93) & HasPurpose(co_13, p_37)
+  };
+
+table Once360(c_95:str, ds_93:str) :=
+  add {
+    Inform(c_95, ds_93, de_55) & Contains(de_55, re_25)
+  };
+
+let Exists361() := {
+  DataProcessing(pr_109, c_95, a_130, d_92) & PersonalData(d_92, ds_93) & HasPurpose(a_130, p_37)
+    if !Once360(c_95, ds_93) & Once356(c_95, d_92, ds_93) & !Once353(c_95, d_92, ds_93, p_37)
+}
+
+table Once347(c_93:str, ds_91:str, rq_15:str) :=
+  add {
+    Request(ds_91, rq_15, c_93)
+      if Exists16(rq_15)
+  };
+
+table Once345(a_128:str, c_93:str, d_90:str) :=
+  add {
+    DataProcessing(pr_107, c_93, a_128, d_90)
+  };
+
+let Exists349(ds__18:str, rs_6:str) := {
+  IsDSSource(de_53, ds__18) & Contains(rs_6, de_53)
+}
+
+let Exists350() := {
+  Exists17(a_128, ds__18) & Exists35(a_128, d_90, ds_91) & RequestResponse(ds_91, rq_15, rs_6) & Once345(a_128, c_93, d_90)
+    if !Exists349(ds__18, rs_6) & Once347(c_93, ds_91, rq_15) & ds_91 != ds__18
+}
+
+let Exists343() := {
+  RequestRectification(ds_5_1, d_89, d__1_1, rq_1_1) & RequestResponse(ds_15_1, rq_4_1, rs_1_1) & Once40(c_92, d_89, d__9, ds_15_1, rq_4_1)
+    if !Rectify(d_89, d__9) & Once38(c_92, ds_15_1)
+}
+
+table Once340(c_91:str, d_88:str, e_14:str) :=
+  add {
+    Share(c_91, e_14, d_88)
+  };
+
+let Exists341() := {
+  RequestRectification(ds_5_1, d_88, d__1_1, rq_1_1) & RequestResponse(ds_15_1, rq_4_1, rs_1_1) & Once40(c_91, d_88, d__8, ds_15_1, rq_4_1) & Once340(c_91, d_88, e_14)
+    if !NotifyRectification(e_14, d_88, d__8) & Once38(c_91, ds_15_1)
+}
+
+let Exists338(a_127:str) := {
+  Exception38(a_127, pi_18)
+}
+
+let Exists339() := {
+  PersonalData(d_87, ds_90) & DataProcessing(pr_106, c_90, a_127, d_87) & IsSpecialData(d_87, sp_9)
+    if !Exception28(a_127, c_90, d_87, ds_90, pr_106, sp_9) & !IsNecessaryForJudicialClaims(a_127) & !IsNecessaryForSubstantialPublicInterest(a_127) & !Exists338(a_127)
+}
+
+let Exists335(c_89:str, ds_89:str) := {
+  Inform(c_89, ds_89, de_52) & Contains(de_52, re_24)
+    if IsIdentityOfControllerOrRepresentative(re_24, c_89)
+}
+
+table Once336(c_89:str, ds_89:str) :=
+  add {
+    Exists335(c_89, ds_89)
+  };
+
+let Exists337() := {
+  DataProcessing(pr_105, c_89, a_126, d_86) & Exists35(a_126, d_86, ds_89)
+    if !Once336(c_89, ds_89)
+}
+
+let Exists330(c_88:str, ds_88:str) := {
+  Inform(c_88, ds_88, de_51) & Contains(de_51, re_23)
+    if IsContactDetailsOfDataProtectionOfficer(re_23, c_88)
+}
+
+table Once331(c_88:str, ds_88:str) :=
+  add {
+    Exists330(c_88, ds_88)
+  };
+
+let Exists332() := {
+  DataProcessing(pr_104, c_88, a_125, d_85) & Exists35(a_125, d_85, ds_88)
+    if !Once331(c_88, ds_88)
+}
+
+let Exists325(c_87:str, cat_3:str, ds_87:str) := {
+  IsCategory(re_22, cat_3) & Inform(c_87, ds_87, de_50) & Contains(de_50, re_22)
+}
+
+table Once326(c_87:str, cat_3:str, ds_87:str) :=
+  add {
+    Exists325(c_87, cat_3, ds_87)
+  };
+
+let Exists327() := {
+  DataProcessing(pr_103, c_87, a_124, d_84) & HasCategory(d_84, cat_3) & Exists35(a_124, d_84, ds_87)
+    if !Once326(c_87, cat_3, ds_87)
+}
+
+let Exists320(c_86:str, ds_86:str, e_13:str) := {
+  Inform(c_86, ds_86, de_49) & IsRecipient(re_21, e_13) & Contains(de_49, re_21)
+}
+
+table Once321(c_86:str, ds_86:str, e_13:str) :=
+  add {
+    Exists320(c_86, ds_86, e_13)
+  };
+
+let Exists322() := {
+  DataProcessing(pr_102, c_86, a_123, d_83) & Exists35(a_123, d_83, ds_86) & HasIntendedRecipient(d_83, e_13)
+    if !Once321(c_86, ds_86, e_13)
+}
+
+let Exists315(c_85:str, ds_85:str, rc:str) := {
+  Inform(c_85, ds_85, de_48) & IsRecipientCategory(re_20, rc) & Contains(de_48, re_20)
+}
+
+table Once316(c_85:str, ds_85:str, rc:str) :=
+  add {
+    Exists315(c_85, ds_85, rc)
+  };
+
+let Exists317() := {
+  DataProcessing(pr_101, c_85, a_122, d_82) & Exists35(a_122, d_82, ds_85) & Collect(a_3_1, d_82, ds_7_1, "statistics") & rc == "Analytics, Inc."
+    if !Once316(c_85, ds_85, rc)
+}
+
+let Exists310(c_82:str, cr_4:str, ds_82:str) := {
+  IsStorageCriteria(re_16, cr_4) & Inform(c_82, ds_82, de_44) & Contains(de_44, re_16)
+}
+
+table Once311(c_82:str, cr_4:str, ds_82:str) :=
+  add {
+    Exists310(c_82, cr_4, ds_82)
+  };
+
+let Exists312() := {
+  DataProcessing(pr_98, c_82, a_119, d_79) & cr_4 == "Your data is stored until you delete your account" & Exists35(a_119, d_79, ds_82)
+    if !Once311(c_82, cr_4, ds_82)
+}
+
+let Exists305(c_81:str, ds_81:str) := {
+  Inform(c_81, ds_81, de_43) & Contains(de_43, re_15)
+    if IsRights(re_15)
+}
+
+table Once306(c_81:str, ds_81:str) :=
+  add {
+    Exists305(c_81, ds_81)
+  };
+
+let Exists307() := {
+  DataProcessing(pr_97, c_81, a_118, d_78) & Exists35(a_118, d_78, ds_81)
+    if !Once306(c_81, ds_81)
+}
+
+let Exists300(c_80:str, ds_80:str) := {
+  Inform(c_80, ds_80, de_42) & Contains(de_42, re_14)
+    if IsRightToLodgeComplaint(re_14)
+}
+
+table Once301(c_80:str, ds_80:str) :=
+  add {
+    Exists300(c_80, ds_80)
+  };
+
+let Exists302() := {
+  DataProcessing(pr_96, c_80, a_117, d_77) & Exists35(a_117, d_77, ds_80)
+    if !Once301(c_80, ds_80)
+}
+
+let Exists292(d_74:str) := {
+  Collect(a_2_1, d_74, ds_6_1, "personalized_ad") & de_38 == "We use the content of the page shown to the user to display personalized advertisement"
+}
+
+let Exists295(c_77:str, ds_77:str) := {
+  Inform(c_77, ds_77, de_39) & Contains(de_39, re_11)
+    if IsAutomatedDecision(re_11)
+}
+
+table Once296(c_77:str, ds_77:str) :=
+  add {
+    Exists295(c_77, ds_77)
+  };
+
+let Exists297() := {
+  DataProcessing(pr_93, c_77, a_114, d_74) & Exists35(a_114, d_74, ds_77)
+    if !Once296(c_77, ds_77) & Exists292(d_74)
+}
+
+let Exists291() := {
+  DataProcessing(pr_92, c_76, a_113, d_73)
+    if !((!(!Exception163(c_76, pr_92)) | ActivityRecord(a_113, "Controller", string_of_entity(c_76))))
+}
+
+let Exists289() := {
+  c_73 == "GDPRSocial, Inc." & dpo == "dpo@gdprsocial-inc.com" & DataProcessing(pr_89, c_73, a_110, d_70)
+    if !((!(!Exception163(c_73, pr_89)) | ActivityRecord(a_110, "DPO", string_of_entity(dpo))))
+}
+
+let Exists286(a_109:str, c_72:str, pr_88:str) := {
+  DataProcessing(pr_88, c_72, a_109, d_69)
+}
+
+let Exists287() := {
+  HasPurpose(a_109, p_36) & Exists286(a_109, c_72, pr_88)
+    if !((!(!Exception163(c_72, pr_88)) | ActivityRecord(a_109, "Purpose", string_of_purpose(p_36))))
+}
+
+let Exists283(d_67:str) := {
+  PersonalData(d_67, ds_75)
+}
+
+let Exists285() := {
+  HasCategory(d_67, cat_1) & DataProcessing(pr_86, c_70, a_107, d_67)
+    if !ActivityRecord(a_107, "DataCategory", string_of_category(cat_1)) & Exists283(d_67) & !Exception163(c_70, pr_86)
+}
+
+let Exists280(d_66:str) := {
+  PersonalData(d_66, ds_74)
+}
+
+let Exists282() := {
+  HasIntendedRecipient(d_66, e_10) & DataProcessing(pr_85, c_69, a_106, d_66)
+    if !ActivityRecord(a_106, "Recipient", string_of_entity(e_10)) & Exists280(d_66) & !Exception163(c_69, pr_85)
+}
+
+let Exists277(d_65:str) := {
+  PersonalData(d_65, ds_73)
+}
+
+let Exists279() := {
+  Collect(a_3_1, d_65, ds_7_1, "statistics") & cat == "Analytics, Inc." & DataProcessing(pr_84, c_68, a_105, d_65)
+    if !ActivityRecord(a_105, "RecipientCategory", string_of_entity(cat)) & Exists277(d_65) & !Exception163(c_68, pr_84)
+}
+
+let Exists274(d_62:str) := {
+  PersonalData(d_62, ds_70)
+}
+
+let Exists276() := {
+  de_37 == "GDPRSocial, Inc. implements the following technical and organisational security measures: (1) all web traffic is served over HTTPS/TLS; (2) user passwords are stored using Django's PBKDF2-SHA256 hashing with per-user salts; (3) CSRF protection is enforced on all state-changing requests; (4) access control ensures users can only modify their own data; (5) the proactive GDPR enforcement engine automatically prevents policy-violating data processing at runtime; (6) personal data deletion is available on demand via the right-to-erasure mechanism." & DataProcessing(pr_81, c_65, a_102, d_62)
+    if !ActivityRecord(a_102, "SecurityMeasures", string_of_declaration(de_37)) & Exists274(d_62) & !Exception163(c_65, pr_81)
+}
+
+lagged table Prev272(d_60:str, p_35:str) :=
+  add {
+    Restricted(d_60, p_35)
+  };
+
+table Once271(c_63:str, d_60:str, e_9:str) :=
+  add {
+    Share(c_63, e_9, d_60)
+  };
+
+let Exists273() := {
+  Restricted(d_60, p_35) & Once271(c_63, d_60, e_9)
+    if !((!(!Prev272(d_60, p_35)) | NotifyRestriction(e_9, d_60, p_35)))
+}
+
+let Exists269(a_99:str) := {
+  IsLawful(a_99, b_2)
+}
+
+let Exists270() := {
+  DataProcessing(p_34, c_61, a_99, d_58) & PersonalData(d_58, ds_67)
+    if !Exists269(a_99)
+}
+
+let Exists264(c_60:str, ds_66:str, p_33:str) := {
+  Inform(c_60, ds_66, de_34) & IsPurposeOfProcessing(re_8, p_33) & Contains(de_34, re_8)
+}
+
+table Once265(c_60:str, ds_66:str, p_33:str) :=
+  add {
+    Exists264(c_60, ds_66, p_33)
+  };
+
+let Exists262(b_1:str, c_60:str, ds_66:str) := {
+  IsLegalBasisOfProcessing(re_7, b_1) & Inform(c_60, ds_66, de_33) & Contains(de_33, re_7)
+}
+
+table Once263(b_1:str, c_60:str, ds_66:str) :=
+  add {
+    Exists262(b_1, c_60, ds_66)
+  };
+
+let Exists266() := {
+  IsLawful(a_98, b_1) & DataProcessing(pr_78, c_60, a_98, d_57) & Exists17(a_98, ds_66) & HasPurpose(a_98, p_33) & PersonalData(d_57, ds_66)
+    if !(Once265(c_60, ds_66, p_33) & Once263(b_1, c_60, ds_66))
+}
+
+filter let Exists253(d_38_1:str, e_3_1:str, i_4_1:str) := {
+  if Exception18(d_38_1, ds_45_1, e_3_1, i_4_1)
+}
+
+let Exists252(a_97:str, c_44_1:str, d_38_1:str, pr_37_1:str) := {
+  Exception139(a_97, c_44_1, d_38_1, de_24_1, ds_44_1, p_23_1, pr_37_1)
+}
+
+let Exists251(a_97:str, c_44_1:str, d_38_1:str, pr_37_1:str) := {
+  Exception141(a_97, c_44_1, d_38_1, de_23_1, ds_43_1, p_22_1, pr_37_1)
+}
+
+let Exists250(a_97:str, c_44_1:str, d_38_1:str, pr_37_1:str) := {
+  Exception143(a_97, c_44_1, d_38_1, de_22_1, ds_42_1, pr_37_1)
+}
+
+let Exists254(a_97:str) := {
+  Exists23(a_97, e_3_1, i_4_1) & DataProcessing(pr_37_1, c_44_1, a_97, d_38_1)
+    if !Exists253(d_38_1, e_3_1, i_4_1) & !Exists252(a_97, c_44_1, d_38_1, pr_37_1) & !Exists251(a_97, c_44_1, d_38_1, pr_37_1) & !Exists250(a_97, c_44_1, d_38_1, pr_37_1) & Scope41(a_97, c_44_1, d_38_1, pr_37_1)
+}
+
+let Exists257(c_59:str, ds_65:str, e_8:str, i_6:str) := {
+  Inform(c_59, ds_65, de_32) & IsLegitimateInterest(re_6, e_8, i_6) & Contains(de_32, re_6)
+}
+
+table Once258(c_59:str, ds_65:str, e_8:str, i_6:str) :=
+  add {
+    Exists257(c_59, ds_65, e_8, i_6)
+  };
+
+let Exists259() := {
+  DataProcessing(pr_77, c_59, a_97, d_56) & Exists17(a_97, ds_65) & Exists23(a_97, e_8, i_6) & PersonalData(d_56, ds_65)
+    if !Once258(c_59, ds_65, e_8, i_6) & Exists254(a_97)
+}
+
+table Once242(c_39_1:str, ds_37_1:str, p_16_1:str) :=
+  add {
+    GiveConsent(ds_37_1, p_16_1, c_39_1)
+  };
+
+filter let Exists243(a_96:str, c_39_1:str, ds_37_1:str) := {
+  HasPurpose(a_96, p_16_1)
+    if !Once242(c_39_1, ds_37_1, p_16_1)
+}
+
+let Exists241(a_96:str, c_39_1:str, d_33_1:str, ds_37_1:str, pr_32_1:str) := {
+  Exception141(a_96, c_39_1, d_33_1, de_12_1, ds_37_1, p_15_1, pr_32_1)
+}
+
+let Exists240(a_96:str, c_39_1:str, d_33_1:str, ds_37_1:str, pr_32_1:str) := {
+  Exception143(a_96, c_39_1, d_33_1, de_11_1, ds_37_1, pr_32_1)
+}
+
+let Exists239(a_96:str, c_39_1:str, d_33_1:str, ds_37_1:str, pr_32_1:str) := {
+  Scope22(a_96, c_39_1, d_33_1, ds_37_1, p_14_1, pr_32_1)
+}
+
+let Exists244(a_96:str) := {
+  PersonalData(d_33_1, ds_37_1) & DataProcessing(pr_32_1, c_39_1, a_96, d_33_1)
+    if !Exists243(a_96, c_39_1, ds_37_1) & !Exists241(a_96, c_39_1, d_33_1, ds_37_1, pr_32_1) & !Exists240(a_96, c_39_1, d_33_1, ds_37_1, pr_32_1) & Exists239(a_96, c_39_1, d_33_1, ds_37_1, pr_32_1) & Scope41(a_96, c_39_1, d_33_1, pr_32_1)
+}
+
+table Since235(c_46_1:str, ds_47_1:str, p_25_1:str, sp_5_1:str) :=
+  add {
+    GiveSpecialConsent(ds_47_1, p_25_1, c_46_1, sp_5_1)
+  }
+  remove {
+    WithdrawSpecialConsent(ds_47_1, p_25_1, c_46_1, sp_5_1)
+  };
+
+filter let Exists236(a_96:str, c_46_1:str, ds_47_1:str, sp_5_1:str) := {
+  HasPurpose(a_96, p_25_1)
+    if !Since235(c_46_1, ds_47_1, p_25_1, sp_5_1)
+}
+
+let Exists238(a_96:str) := {
+  DataProcessing(pr_39_1, c_46_1, a_96, d_40_1) & PersonalData(d_40_1, ds_47_1) & IsSpecialData(d_40_1, sp_5_1)
+    if !Exists236(a_96, c_46_1, ds_47_1, sp_5_1)
+}
+
+let Exists247(c_58:str, ds_64:str) := {
+  Inform(c_58, ds_64, de_31) & Contains(de_31, re_5)
+    if IsRightToWithdrawConsent(re_5)
+}
+
+table Once248(c_58:str, ds_64:str) :=
+  add {
+    Exists247(c_58, ds_64)
+  };
+
+let Exists249() := {
+  DataProcessing(pr_76, c_58, a_96, d_55) & Exists17(a_96, ds_64) & PersonalData(d_55, ds_64)
+    if !Once248(c_58, ds_64) & ((Exists244(a_96) | Exists238(a_96)))
+}
+
+let Exists232(c_57:str, ds_63:str, p_32:str) := {
+  Inform(c_57, ds_63, de_30) & IsPurposeOfProcessing(re_4, p_32) & Contains(de_30, re_4)
+}
+
+table Once233(c_57:str, ds_63:str, p_32:str) :=
+  add {
+    Exists232(c_57, ds_63, p_32)
+  };
+
+let Exists230(b:str, c_57:str, ds_63:str) := {
+  IsLegalBasisOfProcessing(re_3, b) & Inform(c_57, ds_63, de_29) & Contains(de_29, re_3)
+}
+
+table Once231(b:str, c_57:str, ds_63:str) :=
+  add {
+    Exists230(b, c_57, ds_63)
+  };
+
+let Exists234() := {
+  IsLawful(a_95, b) & DataProcessing(pr_75, c_57, a_95, d_54) & Exists35(a_95, d_54, ds_63) & HasPurpose(a_95, p_32)
+    if !(Once233(c_57, ds_63, p_32) & Once231(b, c_57, ds_63))
+}
+
+filter let Exists221(d_38_1:str, e_3_1:str, i_4_1:str) := {
+  if Exception18(d_38_1, ds_45_1, e_3_1, i_4_1)
+}
+
+let Exists220(a_94:str, c_44_1:str, d_38_1:str, pr_37_1:str) := {
+  Exception139(a_94, c_44_1, d_38_1, de_24_1, ds_44_1, p_23_1, pr_37_1)
+}
+
+let Exists219(a_94:str, c_44_1:str, d_38_1:str, pr_37_1:str) := {
+  Exception141(a_94, c_44_1, d_38_1, de_23_1, ds_43_1, p_22_1, pr_37_1)
+}
+
+let Exists218(a_94:str, c_44_1:str, d_38_1:str, pr_37_1:str) := {
+  Exception143(a_94, c_44_1, d_38_1, de_22_1, ds_42_1, pr_37_1)
+}
+
+let Exists222(a_94:str) := {
+  Exists23(a_94, e_3_1, i_4_1) & DataProcessing(pr_37_1, c_44_1, a_94, d_38_1)
+    if !Exists221(d_38_1, e_3_1, i_4_1) & !Exists220(a_94, c_44_1, d_38_1, pr_37_1) & !Exists219(a_94, c_44_1, d_38_1, pr_37_1) & !Exists218(a_94, c_44_1, d_38_1, pr_37_1) & Scope41(a_94, c_44_1, d_38_1, pr_37_1)
+}
+
+let Exists225(c_56:str, ds_62:str, e_7:str, i_5:str) := {
+  Inform(c_56, ds_62, de_28) & IsLegitimateInterest(re_2, e_7, i_5) & Contains(de_28, re_2)
+}
+
+table Once226(c_56:str, ds_62:str, e_7:str, i_5:str) :=
+  add {
+    Exists225(c_56, ds_62, e_7, i_5)
+  };
+
+let Exists227() := {
+  DataProcessing(pr_74, c_56, a_94, d_53) & Exists35(a_94, d_53, ds_62) & Exists23(a_94, e_7, i_5)
+    if !Once226(c_56, ds_62, e_7, i_5) & Exists222(a_94)
+}
+
+table Once210(c_39_1:str, ds_37_1:str, p_16_1:str) :=
+  add {
+    GiveConsent(ds_37_1, p_16_1, c_39_1)
+  };
+
+filter let Exists211(a_93:str, c_39_1:str, ds_37_1:str) := {
+  HasPurpose(a_93, p_16_1)
+    if !Once210(c_39_1, ds_37_1, p_16_1)
+}
+
+let Exists209(a_93:str, c_39_1:str, d_33_1:str, ds_37_1:str, pr_32_1:str) := {
+  Exception141(a_93, c_39_1, d_33_1, de_12_1, ds_37_1, p_15_1, pr_32_1)
+}
+
+let Exists208(a_93:str, c_39_1:str, d_33_1:str, ds_37_1:str, pr_32_1:str) := {
+  Exception143(a_93, c_39_1, d_33_1, de_11_1, ds_37_1, pr_32_1)
+}
+
+let Exists207(a_93:str, c_39_1:str, d_33_1:str, ds_37_1:str, pr_32_1:str) := {
+  Scope22(a_93, c_39_1, d_33_1, ds_37_1, p_14_1, pr_32_1)
+}
+
+let Exists212(a_93:str) := {
+  PersonalData(d_33_1, ds_37_1) & DataProcessing(pr_32_1, c_39_1, a_93, d_33_1)
+    if !Exists211(a_93, c_39_1, ds_37_1) & !Exists209(a_93, c_39_1, d_33_1, ds_37_1, pr_32_1) & !Exists208(a_93, c_39_1, d_33_1, ds_37_1, pr_32_1) & Exists207(a_93, c_39_1, d_33_1, ds_37_1, pr_32_1) & Scope41(a_93, c_39_1, d_33_1, pr_32_1)
+}
+
+table Since203(c_46_1:str, ds_47_1:str, p_25_1:str, sp_5_1:str) :=
+  add {
+    GiveSpecialConsent(ds_47_1, p_25_1, c_46_1, sp_5_1)
+  }
+  remove {
+    WithdrawSpecialConsent(ds_47_1, p_25_1, c_46_1, sp_5_1)
+  };
+
+filter let Exists204(a_93:str, c_46_1:str, ds_47_1:str, sp_5_1:str) := {
+  HasPurpose(a_93, p_25_1)
+    if !Since203(c_46_1, ds_47_1, p_25_1, sp_5_1)
+}
+
+let Exists206(a_93:str) := {
+  DataProcessing(pr_39_1, c_46_1, a_93, d_40_1) & PersonalData(d_40_1, ds_47_1) & IsSpecialData(d_40_1, sp_5_1)
+    if !Exists204(a_93, c_46_1, ds_47_1, sp_5_1)
+}
+
+let Exists215(c_55:str, ds_61:str) := {
+  Inform(c_55, ds_61, de_27) & Contains(de_27, re_1)
+    if IsRightToWithdrawConsent(re_1)
+}
+
+table Once216(c_55:str, ds_61:str) :=
+  add {
+    Exists215(c_55, ds_61)
+  };
+
+let Exists217() := {
+  DataProcessing(pr_73, c_55, a_93, d_52) & Exists35(a_93, d_52, ds_61)
+    if !Once216(c_55, ds_61) & ((Exists212(a_93) | Exists206(a_93)))
+}
+
+table Once199(c_39_1:str, ds_37_1:str, p_16_1:str) :=
+  add {
+    GiveConsent(ds_37_1, p_16_1, c_39_1)
+  };
+
+filter let Exists200(a_92:str, c_39_1:str, ds_37_1:str) := {
+  HasPurpose(a_92, p_16_1)
+    if !Once199(c_39_1, ds_37_1, p_16_1)
+}
+
+let Exists198(a_92:str, c_39_1:str, d_33_1:str, ds_37_1:str, pr_32_1:str) := {
+  Exception141(a_92, c_39_1, d_33_1, de_12_1, ds_37_1, p_15_1, pr_32_1)
+}
+
+let Exists197(a_92:str, c_39_1:str, d_33_1:str, ds_37_1:str, pr_32_1:str) := {
+  Exception143(a_92, c_39_1, d_33_1, de_11_1, ds_37_1, pr_32_1)
+}
+
+let Exists196(a_92:str, c_39_1:str, d_33_1:str, ds_37_1:str, pr_32_1:str) := {
+  Scope22(a_92, c_39_1, d_33_1, ds_37_1, p_14_1, pr_32_1)
+}
+
+let Exists201(a_92:str) := {
+  PersonalData(d_33_1, ds_37_1) & DataProcessing(pr_32_1, c_39_1, a_92, d_33_1)
+    if !Exists200(a_92, c_39_1, ds_37_1) & !Exists198(a_92, c_39_1, d_33_1, ds_37_1, pr_32_1) & !Exists197(a_92, c_39_1, d_33_1, ds_37_1, pr_32_1) & Exists196(a_92, c_39_1, d_33_1, ds_37_1, pr_32_1) & Scope41(a_92, c_39_1, d_33_1, pr_32_1)
+}
+
+table Since192(c_46_1:str, ds_47_1:str, p_25_1:str, sp_5_1:str) :=
+  add {
+    GiveSpecialConsent(ds_47_1, p_25_1, c_46_1, sp_5_1)
+  }
+  remove {
+    WithdrawSpecialConsent(ds_47_1, p_25_1, c_46_1, sp_5_1)
+  };
+
+filter let Exists193(a_92:str, c_46_1:str, ds_47_1:str, sp_5_1:str) := {
+  HasPurpose(a_92, p_25_1)
+    if !Since192(c_46_1, ds_47_1, p_25_1, sp_5_1)
+}
+
+let Exists195(a_92:str) := {
+  DataProcessing(pr_39_1, c_46_1, a_92, d_40_1) & PersonalData(d_40_1, ds_47_1) & IsSpecialData(d_40_1, sp_5_1)
+    if !Exists193(a_92, c_46_1, ds_47_1, sp_5_1)
+}
+
+let Exists191(a_92:str) := {
+  IsNecessaryForProtectionOfRights(a_92, e_6)
+}
+
+let Exists190(a_92:str) := {
+  IsNecessaryForImportantPublicInterest(a_92, pi_16)
+}
+
+let Exists202() := {
+  DataProcessing(pr_72, c_54, a_92, d_51) & Restricted(d_51, p_31)
+    if !(((((Exists201(a_92) | Exists195(a_92)) | IsNecessaryForJudicialClaims(a_92)) | Exists191(a_92)) | Exists190(a_92))) & HasPurpose(a_92, p_31)
+}
+
+table Once183(c_53:str, ds_60:str, rq_14:str) :=
+  add {
+    Request(ds_60, rq_14, c_53)
+      if IsPortabilityRequest(rq_14)
+  };
+
+table Once177(c_39_1:str, ds_37_1:str, p_16_1:str) :=
+  add {
+    GiveConsent(ds_37_1, p_16_1, c_39_1)
+  };
+
+filter let Exists178(a_91:str, c_39_1:str, ds_37_1:str) := {
+  HasPurpose(a_91, p_16_1)
+    if !Once177(c_39_1, ds_37_1, p_16_1)
+}
+
+let Exists176(a_91:str, c_39_1:str, d_33_1:str, ds_37_1:str, pr_32_1:str) := {
+  Exception141(a_91, c_39_1, d_33_1, de_12_1, ds_37_1, p_15_1, pr_32_1)
+}
+
+let Exists175(a_91:str, c_39_1:str, d_33_1:str, ds_37_1:str, pr_32_1:str) := {
+  Exception143(a_91, c_39_1, d_33_1, de_11_1, ds_37_1, pr_32_1)
+}
+
+let Exists174(a_91:str, c_39_1:str, d_33_1:str, ds_37_1:str, pr_32_1:str) := {
+  Scope22(a_91, c_39_1, d_33_1, ds_37_1, p_14_1, pr_32_1)
+}
+
+let Exists179(a_91:str) := {
+  PersonalData(d_33_1, ds_37_1) & DataProcessing(pr_32_1, c_39_1, a_91, d_33_1)
+    if !Exists178(a_91, c_39_1, ds_37_1) & !Exists176(a_91, c_39_1, d_33_1, ds_37_1, pr_32_1) & !Exists175(a_91, c_39_1, d_33_1, ds_37_1, pr_32_1) & Exists174(a_91, c_39_1, d_33_1, ds_37_1, pr_32_1) & Scope41(a_91, c_39_1, d_33_1, pr_32_1)
+}
+
+table Since170(c_46_1:str, ds_47_1:str, p_25_1:str, sp_5_1:str) :=
+  add {
+    GiveSpecialConsent(ds_47_1, p_25_1, c_46_1, sp_5_1)
+  }
+  remove {
+    WithdrawSpecialConsent(ds_47_1, p_25_1, c_46_1, sp_5_1)
+  };
+
+filter let Exists171(a_91:str, c_46_1:str, ds_47_1:str, sp_5_1:str) := {
+  HasPurpose(a_91, p_25_1)
+    if !Since170(c_46_1, ds_47_1, p_25_1, sp_5_1)
+}
+
+let Exists173(a_91:str) := {
+  DataProcessing(pr_39_1, c_46_1, a_91, d_40_1) & PersonalData(d_40_1, ds_47_1) & IsSpecialData(d_40_1, sp_5_1)
+    if !Exists171(a_91, c_46_1, ds_47_1, sp_5_1)
+}
+
+table Once182(a_91:str, c_53:str, ds_60:str) :=
+  add {
+    DataProcessing(pr_71, c_53, a_91, d_50) & PersonalData(d_50, ds_60)
+      if (Exists179(a_91) | Exists173(a_91))
+  };
+
+let Exists169(a_91:str) := {
+  IsNecessaryForPublicInterest(a_91, pi_15)
+}
+
+let Exists185(ds_60:str, rs_5:str) := {
+  PersonalDataCopy(f, ds_60) & ContainsData(rs_5, f)
+}
+
+let Exists186() := {
+  RequestResponse(ds_60, rq_14, rs_5) & Once182(a_91, c_53, ds_60) & Once183(c_53, ds_60, rq_14)
+    if !Exists185(ds_60, rs_5) & !Exists169(a_91)
+}
+
+filter let Exists166() := {
+  if false
+}
+
+let Exists165(c_52:str, d_49:str) := {
+  Exception122(a_89, c_52, d_49, pr_70)
+}
+
+let Exists164(c_52:str, d_49:str) := {
+  Exception123(a_88, c_52, d_49, pi_14, pr_69)
+}
+
+let Exists163(c_52:str, d_49:str) := {
+  Exception125(a_86, c_52, d_49, pr_67)
+}
+
+let Exists168() := {
+  IsObligedToDelete(c_52, d_49)
+    if !Delete(d_49) & !Exists166() & !Exists165(c_52, d_49) & !Exists164(c_52, d_49) & !Exists163(c_52, d_49)
+}
+
+table Once161(c_51:str, d_48:str, e_5:str) :=
+  add {
+    Share(c_51, e_5, d_48)
+  };
+
+filter let Exists160() := {
+  if false
+}
+
+let Exists159(c_51:str, d_48:str) := {
+  Exception122(a_84, c_51, d_48, pr_66)
+}
+
+let Exists158(c_51:str, d_48:str) := {
+  Exception123(a_83, c_51, d_48, pi_13, pr_65)
+}
+
+let Exists157(c_51:str, d_48:str) := {
+  Exception125(a_81, c_51, d_48, pr_63)
+}
+
+let Exists162() := {
+  IsObligedToDelete(c_51, d_48) & Once161(c_51, d_48, e_5)
+    if !((!(!Exists160() & !Exists159(c_51, d_48) & !Exists158(c_51, d_48) & !Exists157(c_51, d_48)) | NotifyErasure(e_5, d_48)))
+}
+
+table Once155(c_50:str, d_47:str, e_4:str) :=
+  add {
+    Share(c_50, e_4, d_47)
+  };
+
+let Exists156() := {
+  IsObligedToDelete(c_50, d_47) & Once155(c_50, d_47, e_4)
+    if !NotifyErasure(e_4, d_47)
+}
+
+let Exists151(a_80:str, c_49:str, d_46:str, ds_59:str, pr_62:str) := {
+  Exception148(a_80, c_49, d_46, ds_59, p_30, pr_62)
+}
+
+let Exists153(a_80:str, d_46:str, ds_59:str) := {
+  AutomatedDecision(a_80, d_46, ds_59, de_26)
+}
+
+let Exists154() := {
+  PersonalData(d_46, ds_59) & DataProcessing(pr_62, c_49, a_80, d_46)
+    if Exists153(a_80, d_46, ds_59) & !Exists151(a_80, c_49, d_46, ds_59, pr_62)
+}
+
+section once;
+
+rule +Declaration(_p88) :=
+  trigger {
+    Cau_IsStoragePeriod(_p88, _p89)
+  };
+
+rule +HasText(_p88, conc(conc("<h6>Storage period</h6><p>Your personal data will be stored for the following period: ", string_of_span(_p89)), ".</p>")) :=
+  trigger {
+    Cau_IsStoragePeriod(_p88, _p89)
+  };
+
+rule +NoteSpan(_p89) :=
+  trigger {
+    Cau_IsStoragePeriod(_p88, _p89)
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:2549:1-2555:54> rule +Sup_Exists154() :=
+  trigger {
+    if Exists154()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:2287:1-2295:54> rule +Sup_Exists202() :=
+  trigger {
+    if Exists202()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1681:1-1688:45> rule +Sup_Exists217() :=
+  trigger {
+    if Exists217()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1659:1-1667:45> rule +Sup_Exists227() :=
+  trigger {
+    if Exists227()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1544:1-1553:45> rule +Sup_Exists234() :=
+  trigger {
+    if Exists234()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:172:1-180:54> rule +Sup_Exists270() :=
+  trigger {
+    if Exists270()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1736:1-1743:45> rule +Sup_Exists297() :=
+  trigger {
+    if Exists297()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1692:1-1698:45> rule +Sup_Exists302() :=
+  trigger {
+    if Exists302()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1671:1-1677:45> rule +Sup_Exists307() :=
+  trigger {
+    if Exists307()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1648:1-1655:45> rule +Sup_Exists312() :=
+  trigger {
+    if Exists312()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1587:1-1594:45> rule +Sup_Exists317() :=
+  trigger {
+    if Exists317()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1578:1-1585:45> rule +Sup_Exists322() :=
+  trigger {
+    if Exists322()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1567:1-1574:45> rule +Sup_Exists327() :=
+  trigger {
+    if Exists327()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1534:1-1540:45> rule +Sup_Exists332() :=
+  trigger {
+    if Exists332()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1524:1-1530:45> rule +Sup_Exists337() :=
+  trigger {
+    if Exists337()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:742:1-749:54> rule +Sup_Exists339() :=
+  trigger {
+    if Exists339()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1776:1-1785:54> rule +Sup_Exists361() :=
+  trigger {
+    if Exists361()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:201:1-208:54> rule +Sup_Exists375() :=
+  trigger {
+    if Exists375()
+  };
+
+@<../Lex/example/GDPR/minitwit_gdpr.rex:797:1-804:54> rule +Sup_Exists390() :=
+  trigger {
+    if Exists390()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1441:1-1448:54> rule +Sup_Exists488() :=
+  trigger {
+    if Exists488()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:601:1-607:54> rule +Sup_Exists524() :=
+  trigger {
+    if Exists524()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:538:1-543:45> rule +Sup_Exists528() :=
+  trigger {
+    if Exists528()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:482:1-489:54> rule +Sup_Exists532() :=
+  trigger {
+    if Exists532()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:237:1-244:54> rule +Sup_Exists535() :=
+  trigger {
+    if Exists535()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:192:1-199:54> rule +Sup_Exists537() :=
+  trigger {
+    if Exists537()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:184:1-190:54> rule +Sup_Exists542() :=
+  trigger {
+    if Exists542()
+  };
+
+section fixpoint;
+
+@<../Lex/example/GDPR/gdpr.lex:2355:1-2361:45> rule +Sup_Exists273() :=
+  trigger {
+    if Exists273()
+  };
+
+rule +NotifyRestriction(e_9, d_60, p_35) :=
+  trigger {
+    Sup_Exists273() & Restricted(d_60, p_35) & Once271(c_63, d_60, e_9)
+      if !Prev272(d_60, p_35)
+  };
+
+section fixpoint;
+
+@<../Lex/example/GDPR/gdpr.lex:2037:1-2042:45> rule +Sup_Exists343() :=
+  trigger {
+    if Exists343()
+  };
+
+rule +Rectify(d_89, d__9) :=
+  trigger {
+    Sup_Exists343() & RequestRectification(ds_5_1, d_89, d__1_1, rq_1_1) & RequestResponse(ds_15_1, rq_4_1, rs_1_1) & Once40(c_92, d_89, d__9, ds_15_1, rq_4_1)
+      if Once38(c_92, ds_15_1)
+  };
+
+section fixpoint;
+
+@<../Lex/example/GDPR/gdpr.lex:1009:1-1014:45> rule +Sup_Exists367() :=
+  trigger {
+    if Exists367()
+  };
+
+rule +Cau_Exists366(ds_97, rq_19) :=
+  trigger {
+    Sup_Exists367() & Request(ds_97, rq_19, c_99)
+      if !Exists366(ds_97, rq_19)
+  };
+
+rule +RequestResponse(ds_97, rq_19, "") :=
+  trigger {
+    Cau_Exists366(ds_97, rq_19)
+  };
+
+section fixpoint;
+
+@<../Lex/example/GDPR/minitwit_gdpr.rex:961:1-967:45> rule +Sup_Exists384() :=
+  trigger {
+    if Exists384()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:2069:1-2074:45> rule +Sup_Exists168() :=
+  trigger {
+    if Exists168()
+  };
+
+rule +Delete(d_96) :=
+  trigger {
+    Sup_Exists384() & Exists19(d_96) & Once382(d_96, p_40)
+  };
+
+rule +Delete(d_49) :=
+  trigger {
+    Sup_Exists168() & IsObligedToDelete(c_52, d_49)
+      if !Exists166() & !Exists165(c_52, d_49) & !Exists164(c_52, d_49) & !Exists163(c_52, d_49)
+  };
+
+sync;
+
+section once;
+
+rule +Sup_Exists152(a_80, d_46, ds_59) :=
+  trigger {
+    Sup_Exists154() & PersonalData(d_46, ds_59) & DataProcessing(pr_62, c_49, a_80, d_46)
+      if Exists153(a_80, d_46, ds_59) & !Exists151(a_80, c_49, d_46, ds_59, pr_62)
+  };
+
+rule +Sup_Exists189(a_92) :=
+  trigger {
+    Sup_Exists202() & DataProcessing(pr_72, c_54, a_92, d_51) & Restricted(d_51, p_31)
+      if !(((((Exists201(a_92) | Exists195(a_92)) | IsNecessaryForJudicialClaims(a_92)) | Exists191(a_92)) | Exists190(a_92))) & HasPurpose(a_92, p_31)
+  };
+
+rule +Cau_Once216(c_55, ds_61) :=
+  trigger {
+    Sup_Exists217() & DataProcessing(pr_73, c_55, a_93, d_52) & Exists35(a_93, d_52, ds_61)
+      if !Once216(c_55, ds_61) & ((Exists212(a_93) | Exists206(a_93)))
+  };
+
+rule +Cau_Once226(c_56, ds_62, e_7, i_5) :=
+  trigger {
+    Sup_Exists227() & DataProcessing(pr_74, c_56, a_94, d_53) & Exists35(a_94, d_53, ds_62) & Exists23(a_94, e_7, i_5)
+      if !Once226(c_56, ds_62, e_7, i_5) & Exists222(a_94)
+  };
+
+rule +Cau_Once233(c_57, ds_63, p_32) :=
+  trigger {
+    Sup_Exists234() & IsLawful(a_95, b) & DataProcessing(pr_75, c_57, a_95, d_54) & Exists35(a_95, d_54, ds_63) & HasPurpose(a_95, p_32)
+      if !Once233(c_57, ds_63, p_32)
+  };
+
+rule +Cau_Once231(b, c_57, ds_63) :=
+  trigger {
+    Sup_Exists234() & IsLawful(a_95, b) & DataProcessing(pr_75, c_57, a_95, d_54) & Exists35(a_95, d_54, ds_63) & HasPurpose(a_95, p_32)
+      if !Once231(b, c_57, ds_63)
+  };
+
+rule +Sup_Exists268(a_99, ds_67) :=
+  trigger {
+    Sup_Exists270() & DataProcessing(p_34, c_61, a_99, d_58) & PersonalData(d_58, ds_67)
+      if !Exists269(a_99)
+  };
+
+rule +Cau_Once296(c_77, ds_77) :=
+  trigger {
+    Sup_Exists297() & DataProcessing(pr_93, c_77, a_114, d_74) & Exists35(a_114, d_74, ds_77)
+      if !Once296(c_77, ds_77) & Exists292(d_74)
+  };
+
+rule +Cau_Once301(c_80, ds_80) :=
+  trigger {
+    Sup_Exists302() & DataProcessing(pr_96, c_80, a_117, d_77) & Exists35(a_117, d_77, ds_80)
+      if !Once301(c_80, ds_80)
+  };
+
+rule +Cau_Once306(c_81, ds_81) :=
+  trigger {
+    Sup_Exists307() & DataProcessing(pr_97, c_81, a_118, d_78) & Exists35(a_118, d_78, ds_81)
+      if !Once306(c_81, ds_81)
+  };
+
+rule +Cau_Once311(c_82, cr_4, ds_82) :=
+  trigger {
+    Sup_Exists312() & DataProcessing(pr_98, c_82, a_119, d_79) & cr_4 == "Your data is stored until you delete your account" & Exists35(a_119, d_79, ds_82)
+      if !Once311(c_82, cr_4, ds_82)
+  };
+
+rule +Cau_Once316(c_85, ds_85, rc) :=
+  trigger {
+    Sup_Exists317() & DataProcessing(pr_101, c_85, a_122, d_82) & Exists35(a_122, d_82, ds_85) & Collect(a_3_1, d_82, ds_7_1, "statistics") & rc == "Analytics, Inc."
+      if !Once316(c_85, ds_85, rc)
+  };
+
+rule +Cau_Once321(c_86, ds_86, e_13) :=
+  trigger {
+    Sup_Exists322() & DataProcessing(pr_102, c_86, a_123, d_83) & Exists35(a_123, d_83, ds_86) & HasIntendedRecipient(d_83, e_13)
+      if !Once321(c_86, ds_86, e_13)
+  };
+
+rule +Cau_Once326(c_87, cat_3, ds_87) :=
+  trigger {
+    Sup_Exists327() & DataProcessing(pr_103, c_87, a_124, d_84) & HasCategory(d_84, cat_3) & Exists35(a_124, d_84, ds_87)
+      if !Once326(c_87, cat_3, ds_87)
+  };
+
+rule +Cau_Once331(c_88, ds_88) :=
+  trigger {
+    Sup_Exists332() & DataProcessing(pr_104, c_88, a_125, d_85) & Exists35(a_125, d_85, ds_88)
+      if !Once331(c_88, ds_88)
+  };
+
+rule +Cau_Once336(c_89, ds_89) :=
+  trigger {
+    Sup_Exists337() & DataProcessing(pr_105, c_89, a_126, d_86) & Exists35(a_126, d_86, ds_89)
+      if !Once336(c_89, ds_89)
+  };
+
+rule +Sup_DataProcessing(pr_106, c_90, a_127, d_87) :=
+  trigger {
+    Sup_Exists339() & DataProcessing(pr_106, c_90, a_127, d_87)
+      if IsSpecialData(d_87, sp_9) & PersonalData(d_87, ds_90) & !Exception28(a_127, c_90, d_87, ds_90, pr_106, sp_9) & !IsNecessaryForJudicialClaims(a_127) & !IsNecessaryForSubstantialPublicInterest(a_127) & !Exists338(a_127)
+  };
+
+rule +Sup_Exists523(c_136, ds_132) :=
+  trigger {
+    Sup_Exists524() & GiveConsent(ds_132, p_43, c_136)
+      if !(c_136 == "GDPRSocial, Inc.")
+  };
+
+rule +Cau_Once527(c_137, ds_133) :=
+  trigger {
+    Sup_Exists528() & GiveConsent(ds_133, p_44, c_137)
+      if !Once527(c_137, ds_133)
+  };
+
+rule +Sup_Exists531(c_139, ds_135, p_46) :=
+  trigger {
+    Sup_Exists532() & DataProcessing(pr_141, c_139, a_161, d_126) & PersonalData(d_126, ds_135) & Once529(c_139, ds_135, p_46)
+      if !IsAbleToDemonstrateConsent(c_139, ds_135, p_46)
+  };
+
+rule +Sup_Exists534(d_128, p_48) :=
+  trigger {
+    Sup_Exists535() & DataProcessing(pr_142, co_21, a_163, d_128) & HasPurpose(a_163, p_48)
+      if Exists19(d_128)
+  };
+
+rule +Sup_Exists536(p_50) :=
+  trigger {
+    Sup_Exists537() & HasPurpose(a_165, p_50)
+      if !IsLegitimate(p_50)
+  };
+
+rule +Sup_Exists540(a_166) :=
+  trigger {
+    Sup_Exists542() & DataProcessing(pr_144, c_141, a_166, d_130)
+      if !Exists541(a_166) & Exists538(d_130)
+  };
+
+section fixpoint;
+
+@<../Lex/example/GDPR/gdpr.lex:2146:1-2152:45> rule +Sup_Exists162() :=
+  trigger {
+    if Exists162()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:2347:1-2353:45> rule +Sup_Exists156() :=
+  trigger {
+    if Exists156()
+  };
+
+rule +NotifyErasure(e_5, d_48) :=
+  trigger {
+    Sup_Exists162() & IsObligedToDelete(c_51, d_48) & Once161(c_51, d_48, e_5)
+      if !Exists160() & !Exists159(c_51, d_48) & !Exists158(c_51, d_48) & !Exists157(c_51, d_48)
+  };
+
+rule +NotifyErasure(e_4, d_47) :=
+  trigger {
+    Sup_Exists156() & IsObligedToDelete(c_50, d_47) & Once155(c_50, d_47, e_4)
+  };
+
+section fixpoint;
+
+@<../Lex/example/GDPR/gdpr.lex:2339:1-2345:45> rule +Sup_Exists341() :=
+  trigger {
+    if Exists341()
+  };
+
+rule +NotifyRectification(e_14, d_88, d__8) :=
+  trigger {
+    Sup_Exists341() & RequestRectification(ds_5_1, d_88, d__1_1, rq_1_1) & RequestResponse(ds_15_1, rq_4_1, rs_1_1) & Once40(c_91, d_88, d__8, ds_15_1, rq_4_1) & Once340(c_91, d_88, e_14)
+      if Once38(c_91, ds_15_1)
+  };
+
+section fixpoint;
+
+@<../Lex/example/GDPR/gdpr.lex:1998:1-2005:45> rule +Sup_Exists407() :=
+  trigger {
+    if Exists407()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:2404:1-2411:31> rule +Sup_Exists186() :=
+  trigger {
+    if Exists186()
+  };
+
+rule +Cau_Exists406(ds_104, rs_12) :=
+  trigger {
+    Sup_Exists407() & RequestResponse(ds_104, rq_23, rs_12) & Once404(c_107, ds_104, rq_23)
+      if !Exists406(ds_104, rs_12) & Once403(c_107, ds_104)
+  };
+
+rule +PersonalDataCopy("", ds_104) :=
+  trigger {
+    Cau_Exists406(ds_104, rs_12)
+  };
+
+rule +ContainsData(rs_12, "") :=
+  trigger {
+    Cau_Exists406(ds_104, rs_12)
+  };
+
+rule +Cau_Exists185(ds_60, rs_5) :=
+  trigger {
+    Sup_Exists186() & RequestResponse(ds_60, rq_14, rs_5) & Once182(a_91, c_53, ds_60) & Once183(c_53, ds_60, rq_14)
+      if !Exists185(ds_60, rs_5) & !Exists169(a_91)
+  };
+
+rule +PersonalDataCopy("", ds_60) :=
+  trigger {
+    Cau_Exists185(ds_60, rs_5)
+  };
+
+rule +ContainsData(rs_5, "") :=
+  trigger {
+    Cau_Exists185(ds_60, rs_5)
+  };
+
+sync;
+
+section once;
+
+rule +Sup_DataProcessing(pr_62, c_49, a_80, d_46) :=
+  trigger {
+    Sup_Exists152(a_80, d_46, ds_59) & DataProcessing(pr_62, c_49, a_80, d_46)
+      if PersonalData(d_46, ds_59) & !Exists151(a_80, c_49, d_46, ds_59, pr_62)
+  };
+
+rule +Cau_Exists215(c_55, ds_61) :=
+  trigger {
+    Cau_Once216(c_55, ds_61)
+      if !Exists215(c_55, ds_61)
+  };
+
+rule +Cau_Exists225(c_56, ds_62, e_7, i_5) :=
+  trigger {
+    Cau_Once226(c_56, ds_62, e_7, i_5)
+      if !Exists225(c_56, ds_62, e_7, i_5)
+  };
+
+rule +Cau_Exists232(c_57, ds_63, p_32) :=
+  trigger {
+    Cau_Once233(c_57, ds_63, p_32)
+      if !Exists232(c_57, ds_63, p_32)
+  };
+
+rule +Cau_Exists230(b, c_57, ds_63) :=
+  trigger {
+    Cau_Once231(b, c_57, ds_63)
+      if !Exists230(b, c_57, ds_63)
+  };
+
+rule +Sup_Exists267(a_99, d_58) :=
+  trigger {
+    Sup_Exists268(a_99, ds_67) & DataProcessing(p_34, c_61, a_99, d_58)
+      if PersonalData(d_58, ds_67)
+  };
+
+rule +Cau_Exists295(c_77, ds_77) :=
+  trigger {
+    Cau_Once296(c_77, ds_77)
+      if !Exists295(c_77, ds_77)
+  };
+
+rule +Cau_Exists300(c_80, ds_80) :=
+  trigger {
+    Cau_Once301(c_80, ds_80)
+      if !Exists300(c_80, ds_80)
+  };
+
+rule +Cau_Exists305(c_81, ds_81) :=
+  trigger {
+    Cau_Once306(c_81, ds_81)
+      if !Exists305(c_81, ds_81)
+  };
+
+rule +Cau_Exists310(c_82, cr_4, ds_82) :=
+  trigger {
+    Cau_Once311(c_82, cr_4, ds_82)
+      if !Exists310(c_82, cr_4, ds_82)
+  };
+
+rule +Cau_Exists315(c_85, ds_85, rc) :=
+  trigger {
+    Cau_Once316(c_85, ds_85, rc)
+      if !Exists315(c_85, ds_85, rc)
+  };
+
+rule +Cau_Exists320(c_86, ds_86, e_13) :=
+  trigger {
+    Cau_Once321(c_86, ds_86, e_13)
+      if !Exists320(c_86, ds_86, e_13)
+  };
+
+rule +Cau_Exists325(c_87, cat_3, ds_87) :=
+  trigger {
+    Cau_Once326(c_87, cat_3, ds_87)
+      if !Exists325(c_87, cat_3, ds_87)
+  };
+
+rule +Cau_Exists330(c_88, ds_88) :=
+  trigger {
+    Cau_Once331(c_88, ds_88)
+      if !Exists330(c_88, ds_88)
+  };
+
+rule +Cau_Exists335(c_89, ds_89) :=
+  trigger {
+    Cau_Once336(c_89, ds_89)
+      if !Exists335(c_89, ds_89)
+  };
+
+rule +Cau_Exists526(c_137, ds_133) :=
+  trigger {
+    Cau_Once527(c_137, ds_133)
+      if !Exists526(c_137, ds_133)
+  };
+
+rule +Sup_Exists539(a_166, d_130) :=
+  trigger {
+    Sup_Exists540(a_166) & DataProcessing(pr_144, c_141, a_166, d_130)
+      if Exists538(d_130)
+  };
+
+section fixpoint;
+
+@<../Lex/example/GDPR/minitwit_gdpr.rex:975:1-982:31> rule +Sup_Exists378() :=
+  trigger {
+    if Exists378()
+  };
+
+rule +SendFile(c__8, f_1) :=
+  trigger {
+    Sup_Exists378() & ContainsData(rs_10, f_1) & RequestResponse(ds_100, rq_20, rs_10) & Once376(c__8, c_102, ds_100, rq_20)
+  };
+
+section fixpoint;
+
+rule +Sup_Exists6(_p176, _p177) :=
+  trigger {
+    Sup_GiveConsent(_p176, _p177, _p178)
+      if Exists6(_p176, _p177) & _p178 == "GDPRSocial, Inc."
+  };
+
+rule -Consent(_p176, _p177) :=
+  trigger {
+    Sup_GiveConsent(_p176, _p177, _p178)
+      if Consent(_p176, _p177) & _p178 == "GDPRSocial, Inc."
+  };
+
+rule -SpecialConsent(_p176, _p177, sp_1_1) :=
+  trigger {
+    Sup_Exists6(_p176, _p177) & SpecialConsent(_p176, _p177, sp_1_1)
+  };
+
+rule +Sup_GiveConsent(ds_132, p_43, c_136) :=
+  trigger {
+    Sup_Exists523(c_136, ds_132) & GiveConsent(ds_132, p_43, c_136)
+  };
+
+sync;
+
+section once;
+
+rule +Inform(c_55, ds_61, "") :=
+  trigger {
+    Cau_Exists215(c_55, ds_61)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists215(c_55, ds_61)
+  };
+
+rule +Cau_IsRightToWithdrawConsent("") :=
+  trigger {
+    Cau_Exists215(c_55, ds_61)
+      if !IsRightToWithdrawConsent("")
+  };
+
+rule +Inform(c_56, ds_62, "") :=
+  trigger {
+    Cau_Exists225(c_56, ds_62, e_7, i_5)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists225(c_56, ds_62, e_7, i_5)
+  };
+
+rule +Cau_IsLegitimateInterest("", e_7, i_5) :=
+  trigger {
+    Cau_Exists225(c_56, ds_62, e_7, i_5)
+      if !IsLegitimateInterest("", e_7, i_5)
+  };
+
+rule +Inform(c_57, ds_63, "") :=
+  trigger {
+    Cau_Exists232(c_57, ds_63, p_32)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists232(c_57, ds_63, p_32)
+  };
+
+rule +Cau_IsPurposeOfProcessing("", p_32) :=
+  trigger {
+    Cau_Exists232(c_57, ds_63, p_32)
+      if !IsPurposeOfProcessing("", p_32)
+  };
+
+rule +Inform(c_57, ds_63, "") :=
+  trigger {
+    Cau_Exists230(b, c_57, ds_63)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists230(b, c_57, ds_63)
+  };
+
+rule +Cau_IsLegalBasisOfProcessing("", b) :=
+  trigger {
+    Cau_Exists230(b, c_57, ds_63)
+      if !IsLegalBasisOfProcessing("", b)
+  };
+
+rule +Sup_DataProcessing(p_34, c_61, a_99, d_58) :=
+  trigger {
+    Sup_Exists267(a_99, d_58) & DataProcessing(p_34, c_61, a_99, d_58)
+  };
+
+rule +Inform(c_77, ds_77, "") :=
+  trigger {
+    Cau_Exists295(c_77, ds_77)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists295(c_77, ds_77)
+  };
+
+rule +Cau_IsAutomatedDecision("") :=
+  trigger {
+    Cau_Exists295(c_77, ds_77)
+      if !IsAutomatedDecision("")
+  };
+
+rule +Inform(c_80, ds_80, "") :=
+  trigger {
+    Cau_Exists300(c_80, ds_80)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists300(c_80, ds_80)
+  };
+
+rule +Cau_IsRightToLodgeComplaint("") :=
+  trigger {
+    Cau_Exists300(c_80, ds_80)
+      if !IsRightToLodgeComplaint("")
+  };
+
+rule +Inform(c_81, ds_81, "") :=
+  trigger {
+    Cau_Exists305(c_81, ds_81)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists305(c_81, ds_81)
+  };
+
+rule +Cau_IsRights("") :=
+  trigger {
+    Cau_Exists305(c_81, ds_81)
+      if !IsRights("")
+  };
+
+rule +Inform(c_82, ds_82, "") :=
+  trigger {
+    Cau_Exists310(c_82, cr_4, ds_82)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists310(c_82, cr_4, ds_82)
+  };
+
+rule +Cau_IsStorageCriteria("", cr_4) :=
+  trigger {
+    Cau_Exists310(c_82, cr_4, ds_82)
+      if !IsStorageCriteria("", cr_4)
+  };
+
+rule +Inform(c_85, ds_85, "") :=
+  trigger {
+    Cau_Exists315(c_85, ds_85, rc)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists315(c_85, ds_85, rc)
+  };
+
+rule +Cau_IsRecipientCategory("", rc) :=
+  trigger {
+    Cau_Exists315(c_85, ds_85, rc)
+      if !IsRecipientCategory("", rc)
+  };
+
+rule +Inform(c_86, ds_86, "") :=
+  trigger {
+    Cau_Exists320(c_86, ds_86, e_13)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists320(c_86, ds_86, e_13)
+  };
+
+rule +Cau_IsRecipient("", e_13) :=
+  trigger {
+    Cau_Exists320(c_86, ds_86, e_13)
+      if !IsRecipient("", e_13)
+  };
+
+rule +Inform(c_87, ds_87, "") :=
+  trigger {
+    Cau_Exists325(c_87, cat_3, ds_87)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists325(c_87, cat_3, ds_87)
+  };
+
+rule +Cau_IsCategory("", cat_3) :=
+  trigger {
+    Cau_Exists325(c_87, cat_3, ds_87)
+      if !IsCategory("", cat_3)
+  };
+
+rule +Inform(c_88, ds_88, "") :=
+  trigger {
+    Cau_Exists330(c_88, ds_88)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists330(c_88, ds_88)
+  };
+
+rule +Cau_IsContactDetailsOfDataProtectionOfficer("", c_88) :=
+  trigger {
+    Cau_Exists330(c_88, ds_88)
+      if !IsContactDetailsOfDataProtectionOfficer("", c_88)
+  };
+
+rule +Inform(c_89, ds_89, "") :=
+  trigger {
+    Cau_Exists335(c_89, ds_89)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists335(c_89, ds_89)
+  };
+
+rule +Cau_IsIdentityOfControllerOrRepresentative("", c_89) :=
+  trigger {
+    Cau_Exists335(c_89, ds_89)
+      if !IsIdentityOfControllerOrRepresentative("", c_89)
+  };
+
+rule +Inform(c_137, ds_133, "") :=
+  trigger {
+    Cau_Exists526(c_137, ds_133)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists526(c_137, ds_133)
+  };
+
+rule +Cau_IsRightToWithdrawConsent("") :=
+  trigger {
+    Cau_Exists526(c_137, ds_133)
+      if !IsRightToWithdrawConsent("")
+  };
+
+rule +Sup_Exists530(c_139, d_126) :=
+  trigger {
+    Sup_Exists531(c_139, ds_135, p_46) & DataProcessing(pr_141, c_139, a_161, d_126)
+      if PersonalData(d_126, ds_135) & Once529(c_139, ds_135, p_46)
+  };
+
+rule +Sup_DataProcessing(pr_144, c_141, a_166, d_130) :=
+  trigger {
+    Sup_Exists539(a_166, d_130) & DataProcessing(pr_144, c_141, a_166, d_130)
+  };
+
+sync;
+
+section once;
+
+rule +Declaration(_p121) :=
+  trigger {
+    Cau_IsIdentityOfControllerOrRepresentative(_p121, _p122)
+  };
+
+rule +HasText(_p121, conc(conc("<h6>Identity of the controller</h6><p>The controller responsible for the processing of your personal data is ", string_of_entity(_p122)), ".</p>")) :=
+  trigger {
+    Cau_IsIdentityOfControllerOrRepresentative(_p121, _p122)
+  };
+
+rule +NoteEntity(_p122) :=
+  trigger {
+    Cau_IsIdentityOfControllerOrRepresentative(_p121, _p122)
+  };
+
+rule +Sup_DataProcessing(pr_141, c_139, a_161, d_126) :=
+  trigger {
+    Sup_Exists530(c_139, d_126) & DataProcessing(pr_141, c_139, a_161, d_126)
+  };
+
+sync;
+
+section fixpoint;
+
+@<../Lex/example/GDPR/gdpr.lex:1132:1-1140:45> rule +Sup_Exists522() :=
+  trigger {
+    if Exists522()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1207:1-1215:45> rule +Sup_Exists517() :=
+  trigger {
+    if Exists517()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1217:1-1225:45> rule +Sup_Exists512() :=
+  trigger {
+    if Exists512()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1290:1-1297:54> rule +Sup_Exists507() :=
+  trigger {
+    if Exists507()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1331:1-1339:45> rule +Sup_Exists503() :=
+  trigger {
+    if Exists503()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1351:1-1358:45> rule +Sup_Exists498() :=
+  trigger {
+    if Exists498()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1378:1-1385:45> rule +Sup_Exists493() :=
+  trigger {
+    if Exists493()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1450:1-1458:45> rule +Sup_Exists484() :=
+  trigger {
+    if Exists484()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1833:1-1840:45> rule +Sup_Exists478() :=
+  trigger {
+    if Exists478()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1842:1-1849:45> rule +Sup_Exists471() :=
+  trigger {
+    if Exists471()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1853:1-1860:45> rule +Sup_Exists464() :=
+  trigger {
+    if Exists464()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1864:1-1871:45> rule +Sup_Exists457() :=
+  trigger {
+    if Exists457()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1875:1-1882:45> rule +Sup_Exists450() :=
+  trigger {
+    if Exists450()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1884:1-1891:45> rule +Sup_Exists443() :=
+  trigger {
+    if Exists443()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1904:1-1911:45> rule +Sup_Exists436() :=
+  trigger {
+    if Exists436()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1915:1-1922:45> rule +Sup_Exists429() :=
+  trigger {
+    if Exists429()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1926:1-1933:45> rule +Sup_Exists422() :=
+  trigger {
+    if Exists422()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1957:1-1964:45> rule +Sup_Exists415() :=
+  trigger {
+    if Exists415()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:2363:1-2370:45> rule +Sup_Exists396() :=
+  trigger {
+    if Exists396()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1614:1-1620:54> rule +Sup_Exists365() :=
+  trigger {
+    if Exists365()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1946:1-1953:45> rule +Sup_Exists350() :=
+  trigger {
+    if Exists350()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1154:1-1164:45> rule +Sup_Exists266() :=
+  trigger {
+    if Exists266()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1174:1-1183:45> rule +Sup_Exists259() :=
+  trigger {
+    if Exists259()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:1362:1-1370:45> rule +Sup_Exists249() :=
+  trigger {
+    if Exists249()
+  };
+
+rule +Cau_Exists520(c__9, c_131, ds_128) :=
+  trigger {
+    Cau_Once521(c__9, c_131, ds_128)
+      if !Exists520(c__9, c_131, ds_128)
+  };
+
+rule +Cau_Exists515(c_130, ds_127, e_18) :=
+  trigger {
+    Cau_Once516(c_130, ds_127, e_18)
+      if !Exists515(c_130, ds_127, e_18)
+  };
+
+rule +Cau_Exists510(c_129, ds_126, rc_1) :=
+  trigger {
+    Cau_Once511(c_129, ds_126, rc_1)
+      if !Exists510(c_129, ds_126, rc_1)
+  };
+
+rule +Cau_Exists501(c_125, cr_7, ds_122) :=
+  trigger {
+    Cau_Once502(c_125, cr_7, ds_122)
+      if !Exists501(c_125, cr_7, ds_122)
+  };
+
+rule +Cau_Exists496(c_124, ds_121) :=
+  trigger {
+    Cau_Once497(c_124, ds_121)
+      if !Exists496(c_124, ds_121)
+  };
+
+rule +Cau_Exists491(c_123, ds_120) :=
+  trigger {
+    Cau_Once492(c_123, ds_120)
+      if !Exists491(c_123, ds_120)
+  };
+
+rule +Cau_Exists482(c_120, ds_117) :=
+  trigger {
+    Cau_Once483(c_120, ds_117)
+      if !Exists482(c_120, ds_117)
+  };
+
+rule +Cau_Exists264(c_60, ds_66, p_33) :=
+  trigger {
+    Cau_Once265(c_60, ds_66, p_33)
+      if !Exists264(c_60, ds_66, p_33)
+  };
+
+rule +Cau_Exists262(b_1, c_60, ds_66) :=
+  trigger {
+    Cau_Once263(b_1, c_60, ds_66)
+      if !Exists262(b_1, c_60, ds_66)
+  };
+
+rule +Cau_Exists257(c_59, ds_65, e_8, i_6) :=
+  trigger {
+    Cau_Once258(c_59, ds_65, e_8, i_6)
+      if !Exists257(c_59, ds_65, e_8, i_6)
+  };
+
+rule +Cau_Exists247(c_58, ds_64) :=
+  trigger {
+    Cau_Once248(c_58, ds_64)
+      if !Exists247(c_58, ds_64)
+  };
+
+rule +Sup_Exists12(_p156, _p157) :=
+  trigger {
+    Sup_HasPurpose(_p156, _p157)
+      if Exists12(_p156, _p157)
+  };
+
+rule +Sup_HasPurpose(a_165, p_50) :=
+  trigger {
+    Sup_Exists536(p_50) & HasPurpose(a_165, p_50)
+  };
+
+rule +Sup_Exists533(a_163, d_128) :=
+  trigger {
+    Sup_Exists534(d_128, p_48) & DataProcessing(pr_142, co_21, a_163, d_128)
+      if HasPurpose(a_163, p_48)
+  };
+
+rule +Sup_DataProcessing(pr_142, co_21, a_163, d_128) :=
+  trigger {
+    Sup_Exists533(a_163, d_128) & DataProcessing(pr_142, co_21, a_163, d_128)
+  };
+
+rule +Cau_Once521(c__9, c_131, ds_128) :=
+  trigger {
+    Sup_Exists522() & c_131 == "GDPRSocial, Inc." & c__9 == "dpo@gdprsocial-inc.com" & DataProcessing(pr_139, c_131, a_159, d_124) & Exists17(a_159, ds_128) & PersonalData(d_124, ds_128)
+      if !Once521(c__9, c_131, ds_128)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists520(c__9, c_131, ds_128)
+  };
+
+rule +Inform(c_131, ds_128, "") :=
+  trigger {
+    Cau_Exists520(c__9, c_131, ds_128)
+  };
+
+rule +Cau_Once516(c_130, ds_127, e_18) :=
+  trigger {
+    Sup_Exists517() & DataProcessing(pr_138, c_130, a_158, d_123) & Exists17(a_158, ds_127) & HasIntendedRecipient(d_123, e_18) & PersonalData(d_123, ds_127)
+      if !Once516(c_130, ds_127, e_18)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists515(c_130, ds_127, e_18)
+  };
+
+rule +Inform(c_130, ds_127, "") :=
+  trigger {
+    Cau_Exists515(c_130, ds_127, e_18)
+  };
+
+rule +Cau_Once511(c_129, ds_126, rc_1) :=
+  trigger {
+    Sup_Exists512() & DataProcessing(pr_137, c_129, a_157, d_122) & Exists17(a_157, ds_126) & Collect(a_3_1, d_122, ds_7_1, "statistics") & rc_1 == "Analytics, Inc." & PersonalData(d_122, ds_126)
+      if !Once511(c_129, ds_126, rc_1)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists510(c_129, ds_126, rc_1)
+  };
+
+rule +Inform(c_129, ds_126, "") :=
+  trigger {
+    Cau_Exists510(c_129, ds_126, rc_1)
+  };
+
+rule +Sup_Exists505(d_120) :=
+  trigger {
+    Sup_Exists507() & DataProcessing(pr_135, c_127, a_155, d_120) & Exists17(a_155, ds_124) & PersonalData(d_120, ds_124)
+      if !Exists506(d_120)
+  };
+
+rule +Sup_Exists504(a_155, d_120) :=
+  trigger {
+    Sup_Exists505(d_120) & DataProcessing(pr_135, c_127, a_155, d_120)
+      if Exists17(a_155, ds_124) & PersonalData(d_120, ds_124)
+  };
+
+rule +Sup_DataProcessing(pr_135, c_127, a_155, d_120) :=
+  trigger {
+    Sup_Exists504(a_155, d_120) & DataProcessing(pr_135, c_127, a_155, d_120)
+  };
+
+rule +Cau_Once502(c_125, cr_7, ds_122) :=
+  trigger {
+    Sup_Exists503() & cr_7 == "Your data is stored until you delete your account" & DataProcessing(pr_133, c_125, a_153, d_118) & Exists17(a_153, ds_122) & PersonalData(d_118, ds_122)
+      if !Once502(c_125, cr_7, ds_122)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists501(c_125, cr_7, ds_122)
+  };
+
+rule +Inform(c_125, ds_122, "") :=
+  trigger {
+    Cau_Exists501(c_125, cr_7, ds_122)
+  };
+
+rule +Cau_Once497(c_124, ds_121) :=
+  trigger {
+    Sup_Exists498() & DataProcessing(pr_132, c_124, a_152, d_117) & Exists17(a_152, ds_121) & PersonalData(d_117, ds_121)
+      if !Once497(c_124, ds_121)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists496(c_124, ds_121)
+  };
+
+rule +Inform(c_124, ds_121, "") :=
+  trigger {
+    Cau_Exists496(c_124, ds_121)
+  };
+
+rule +Cau_Once492(c_123, ds_120) :=
+  trigger {
+    Sup_Exists493() & DataProcessing(pr_131, c_123, a_151, d_116) & Exists17(a_151, ds_120) & PersonalData(d_116, ds_120)
+      if !Once492(c_123, ds_120)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists491(c_123, ds_120)
+  };
+
+rule +Inform(c_123, ds_120, "") :=
+  trigger {
+    Cau_Exists491(c_123, ds_120)
+  };
+
+rule +Sup_Exists486(d_114, de_74) :=
+  trigger {
+    Sup_Exists488() & AutomatedDecision(a_149, d_114, ds_118, de_74) & PersonalData(d_114, ds_118)
+      if !Once487(d_114, de_74) & Exists485(a_149, d_114)
+  };
+
+rule +Sup_Exists485(a_149, d_114) :=
+  trigger {
+    Sup_Exists486(d_114, de_74) & Exists485(a_149, d_114)
+      if PersonalData(d_114, ds_118) & AutomatedDecision(a_149, d_114, ds_118, de_74)
+  };
+
+rule +Sup_DataProcessing(pr_129, c_121, a_149, d_114) :=
+  trigger {
+    Sup_Exists485(a_149, d_114) & DataProcessing(pr_129, c_121, a_149, d_114)
+  };
+
+rule +Cau_Once483(c_120, ds_117) :=
+  trigger {
+    Sup_Exists484() & DataProcessing(pr_128, c_120, a_148, d_113) & Exists17(a_148, ds_117) & PersonalData(d_113, ds_117)
+      if !Once483(c_120, ds_117) & Exists479(d_113)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists482(c_120, ds_117)
+  };
+
+rule +Inform(c_120, ds_117, "") :=
+  trigger {
+    Cau_Exists482(c_120, ds_117)
+  };
+
+rule +Cau_Exists477(rs_24) :=
+  trigger {
+    Sup_Exists478() & RequestResponse(ds_116, rq_35, rs_24) & Once475(c_119, ds_116, rq_35)
+      if !Exists477(rs_24) & Once474(c_119, ds_116)
+  };
+
+rule +Contains(rs_24, "") :=
+  trigger {
+    Cau_Exists477(rs_24)
+  };
+
+rule +Cau_Exists470(rs_23) :=
+  trigger {
+    Sup_Exists471() & RequestResponse(ds_115, rq_34, rs_23) & Once468(c_118, ds_115, rq_34)
+      if !Exists470(rs_23) & !Once467(c_118, ds_115)
+  };
+
+rule +Contains(rs_23, "") :=
+  trigger {
+    Cau_Exists470(rs_23)
+  };
+
+rule +Cau_Exists463(p_42, rs_22) :=
+  trigger {
+    Sup_Exists464() & RequestResponse(ds_114, rq_33, rs_22) & Once460(c_117, ds_114, p_42)
+      if !Exists463(p_42, rs_22) & Once461(c_117, ds_114, rq_33)
+  };
+
+rule +Contains(rs_22, "") :=
+  trigger {
+    Cau_Exists463(p_42, rs_22)
+  };
+
+rule +Cau_Exists456(cat_5, rs_21) :=
+  trigger {
+    Sup_Exists457() & HasCategory(d_109, cat_5) & PersonalData(d_109, ds_113) & RequestResponse(ds_113, rq_32, rs_21) & Once452(c_116, d_109)
+      if !Exists456(cat_5, rs_21) & Once454(c_116, ds_113, rq_32)
+  };
+
+rule +Contains(rs_21, "") :=
+  trigger {
+    Cau_Exists456(cat_5, rs_21)
+  };
+
+rule +Cau_Exists449(e_17, rs_20) :=
+  trigger {
+    Sup_Exists450() & PersonalData(d_108, ds_112) & HasIntendedRecipient(d_108, e_17) & RequestResponse(ds_112, rq_31, rs_20) & Once445(c_115, d_108)
+      if !Exists449(e_17, rs_20) & Once447(c_115, ds_112, rq_31)
+  };
+
+rule +Contains(rs_20, "") :=
+  trigger {
+    Cau_Exists449(e_17, rs_20)
+  };
+
+rule +Cau_Exists442(cat_4, rs_19) :=
+  trigger {
+    Sup_Exists443() & Collect(a_3_1, d_107, ds_7_1, "statistics") & cat_4 == "Analytics, Inc." & PersonalData(d_107, ds_111) & RequestResponse(ds_111, rq_30, rs_19) & Once438(c_114, d_107)
+      if !Exists442(cat_4, rs_19) & Once440(c_114, ds_111, rq_30)
+  };
+
+rule +Contains(rs_19, "") :=
+  trigger {
+    Cau_Exists442(cat_4, rs_19)
+  };
+
+rule +Cau_Exists435(cr_6, rs_17) :=
+  trigger {
+    Sup_Exists436() & cr_6 == "Your data is stored until you delete your account" & PersonalData(d_105, ds_109) & RequestResponse(ds_109, rq_28, rs_17) & Once431(c_112, d_105)
+      if !Exists435(cr_6, rs_17) & Once433(c_112, ds_109, rq_28)
+  };
+
+rule +Contains(rs_17, "") :=
+  trigger {
+    Cau_Exists435(cr_6, rs_17)
+  };
+
+rule +Cau_Exists428(rs_16) :=
+  trigger {
+    Sup_Exists429() & PersonalData(d_104, ds_108) & RequestResponse(ds_108, rq_27, rs_16) & Once424(c_111, d_104)
+      if !Exists428(rs_16) & Once426(c_111, ds_108, rq_27)
+  };
+
+rule +Contains(rs_16, "") :=
+  trigger {
+    Cau_Exists428(rs_16)
+  };
+
+rule +Cau_Exists421(rq_26, rs_15) :=
+  trigger {
+    Sup_Exists422() & PersonalData(d_103, ds_107) & RequestResponse(ds_107, rq_26, rs_15) & Once417(c_110, d_103)
+      if !Exists421(rq_26, rs_15) & Once419(c_110, ds_107, rq_26)
+  };
+
+rule +Contains(rs_15, "") :=
+  trigger {
+    Cau_Exists421(rq_26, rs_15)
+  };
+
+rule +Cau_Exists414(rs_14) :=
+  trigger {
+    Sup_Exists415() & RequestResponse(ds_106, rq_25, rs_14) & Once412(c_109, ds_106, rq_25)
+      if !Exists414(rs_14) & Once411(c_109, ds_106)
+  };
+
+rule +Contains(rs_14, "") :=
+  trigger {
+    Cau_Exists414(rs_14)
+  };
+
+rule -Collect(_p185, _p186, ds_3_1, p_1_1) :=
+  trigger {
+    Sup_Exists4(_p185, _p186) & Collect(_p185, _p186, ds_3_1, p_1_1)
+  };
+
+rule +Sup_Exists2(_p185, _p186, ds_3_1, p_1_1) :=
+  trigger {
+    Sup_Exists4(_p185, _p186) & Exists2(_p185, _p186, ds_3_1, p_1_1)
+  };
+
+rule +Sup_Exists3(_p185, _p186, ds_3_1, p_1_1) :=
+  trigger {
+    Sup_Exists4(_p185, _p186) & Exists3(_p185, _p186, ds_3_1, p_1_1)
+  };
+
+rule +Cau_Exists395(e_16, rs_11) :=
+  trigger {
+    Sup_Exists396() & RequestResponse(ds_102, rq_21, rs_11) & Once392(c_105, ds_102, e_16)
+      if !Exists395(e_16, rs_11) & Once393(c_105, ds_102, rq_21)
+  };
+
+rule +Contains(rs_11, "") :=
+  trigger {
+    Cau_Exists395(e_16, rs_11)
+  };
+
+rule +Sup_Exists386(c_104, d_97, ds_101, p_41) :=
+  trigger {
+    Sup_Exists390() & DataProcessing(pr_114, c_104, a_134, d_97) & PersonalData(d_97, ds_101) & HasPurpose(a_134, p_41)
+      if !Once389(c_104, d_97, ds_101, p_41)
+  };
+
+rule +Sup_Exists385(a_134, c_104, d_97) :=
+  trigger {
+    Sup_Exists386(c_104, d_97, ds_101, p_41) & DataProcessing(pr_114, c_104, a_134, d_97)
+      if PersonalData(d_97, ds_101) & HasPurpose(a_134, p_41)
+  };
+
+rule +Sup_DataProcessing(pr_114, c_104, a_134, d_97) :=
+  trigger {
+    Sup_Exists385(a_134, c_104, d_97) & DataProcessing(pr_114, c_104, a_134, d_97)
+  };
+
+rule +Sup_Exists370(d_95, p_39) :=
+  trigger {
+    Sup_Exists375() & DataProcessing(pr_112, co_16, a_133, d_95) & HasPurpose(a_133, p_39)
+      if !Once374(d_95, p_39) & Exists368(d_95)
+  };
+
+rule +Sup_Exists369(a_133, d_95) :=
+  trigger {
+    Sup_Exists370(d_95, p_39) & DataProcessing(pr_112, co_16, a_133, d_95)
+      if Exists368(d_95) & HasPurpose(a_133, p_39)
+  };
+
+rule +Sup_DataProcessing(pr_112, co_16, a_133, d_95) :=
+  trigger {
+    Sup_Exists369(a_133, d_95) & DataProcessing(pr_112, co_16, a_133, d_95)
+  };
+
+rule +Sup_Exists363(d_93) :=
+  trigger {
+    Sup_Exists365() & DataProcessing(pr_110, c_96, a_131, d_93) & Exists35(a_131, d_93, ds_94)
+      if !Exists364(d_93)
+  };
+
+rule +Sup_Exists362(a_131, c_96, d_93) :=
+  trigger {
+    Sup_Exists363(d_93) & DataProcessing(pr_110, c_96, a_131, d_93)
+      if Exists35(a_131, d_93, ds_94)
+  };
+
+rule +Sup_DataProcessing(pr_110, c_96, a_131, d_93) :=
+  trigger {
+    Sup_Exists362(a_131, c_96, d_93) & DataProcessing(pr_110, c_96, a_131, d_93)
+  };
+
+rule +Sup_Exists358(c_95, ds_93, p_37) :=
+  trigger {
+    Sup_Exists361() & DataProcessing(pr_109, c_95, a_130, d_92) & PersonalData(d_92, ds_93) & HasPurpose(a_130, p_37)
+      if !Once360(c_95, ds_93) & Once356(c_95, d_92, ds_93) & !Once353(c_95, d_92, ds_93, p_37)
+  };
+
+rule +Sup_Exists357(a_130, c_95, d_92) :=
+  trigger {
+    Sup_Exists358(c_95, ds_93, p_37) & DataProcessing(pr_109, c_95, a_130, d_92)
+      if PersonalData(d_92, ds_93) & HasPurpose(a_130, p_37) & Once356(c_95, d_92, ds_93) & !Once353(c_95, d_92, ds_93, p_37)
+  };
+
+rule +Sup_DataProcessing(pr_109, c_95, a_130, d_92) :=
+  trigger {
+    Sup_Exists357(a_130, c_95, d_92) & DataProcessing(pr_109, c_95, a_130, d_92)
+  };
+
+rule +Cau_Exists349(ds__18, rs_6) :=
+  trigger {
+    Sup_Exists350() & Exists17(a_128, ds__18) & Exists35(a_128, d_90, ds_91) & RequestResponse(ds_91, rq_15, rs_6) & Once345(a_128, c_93, d_90)
+      if !Exists349(ds__18, rs_6) & Once347(c_93, ds_91, rq_15) & ds_91 != ds__18
+  };
+
+rule +Contains(rs_6, "") :=
+  trigger {
+    Cau_Exists349(ds__18, rs_6)
+  };
+
+rule -Read(_p186, ds_3_1, _p185, p_1_1, ds__1_1) :=
+  trigger {
+    Sup_Exists3(_p185, _p186, ds_3_1, p_1_1) & Read(_p186, ds_3_1, _p185, p_1_1, ds__1_1)
+  };
+
+rule +Cau_Once263(b_1, c_60, ds_66) :=
+  trigger {
+    Sup_Exists266() & IsLawful(a_98, b_1) & DataProcessing(pr_78, c_60, a_98, d_57) & Exists17(a_98, ds_66) & HasPurpose(a_98, p_33) & PersonalData(d_57, ds_66)
+      if !Once263(b_1, c_60, ds_66)
+  };
+
+rule +Cau_Once265(c_60, ds_66, p_33) :=
+  trigger {
+    Sup_Exists266() & IsLawful(a_98, b_1) & DataProcessing(pr_78, c_60, a_98, d_57) & Exists17(a_98, ds_66) & HasPurpose(a_98, p_33) & PersonalData(d_57, ds_66)
+      if !Once265(c_60, ds_66, p_33)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists264(c_60, ds_66, p_33)
+  };
+
+rule +Inform(c_60, ds_66, "") :=
+  trigger {
+    Cau_Exists264(c_60, ds_66, p_33)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists262(b_1, c_60, ds_66)
+  };
+
+rule +Inform(c_60, ds_66, "") :=
+  trigger {
+    Cau_Exists262(b_1, c_60, ds_66)
+  };
+
+rule +Cau_Once258(c_59, ds_65, e_8, i_6) :=
+  trigger {
+    Sup_Exists259() & DataProcessing(pr_77, c_59, a_97, d_56) & Exists17(a_97, ds_65) & Exists23(a_97, e_8, i_6) & PersonalData(d_56, ds_65)
+      if !Once258(c_59, ds_65, e_8, i_6) & Exists254(a_97)
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists257(c_59, ds_65, e_8, i_6)
+  };
+
+rule +Inform(c_59, ds_65, "") :=
+  trigger {
+    Cau_Exists257(c_59, ds_65, e_8, i_6)
+  };
+
+rule +Cau_Once248(c_58, ds_64) :=
+  trigger {
+    Sup_Exists249() & DataProcessing(pr_76, c_58, a_96, d_55) & Exists17(a_96, ds_64) & PersonalData(d_55, ds_64)
+      if !Once248(c_58, ds_64) & ((Exists244(a_96) | Exists238(a_96)))
+  };
+
+rule +Contains("", "") :=
+  trigger {
+    Cau_Exists247(c_58, ds_64)
+  };
+
+rule +Inform(c_58, ds_64, "") :=
+  trigger {
+    Cau_Exists247(c_58, ds_64)
+  };
+
+rule -Write(_p186, ds_3_1, _p185, p_1_1, ds__2_1) :=
+  trigger {
+    Sup_Exists2(_p185, _p186, ds_3_1, p_1_1) & Write(_p186, ds_3_1, _p185, p_1_1, ds__2_1)
+  };
+
+rule +Sup_Exists188(a_92, p_31) :=
+  trigger {
+    Sup_Exists189(a_92) & DataProcessing(pr_72, c_54, a_92, d_51) & Restricted(d_51, p_31)
+      if HasPurpose(a_92, p_31)
+  };
+
+rule +Sup_Exists187(a_92, d_51) :=
+  trigger {
+    Sup_Exists188(a_92, p_31) & DataProcessing(pr_72, c_54, a_92, d_51)
+      if Restricted(d_51, p_31)
+  };
+
+rule +Sup_DataProcessing(pr_72, c_54, a_92, d_51) :=
+  trigger {
+    Sup_Exists187(a_92, d_51) & DataProcessing(pr_72, c_54, a_92, d_51)
+  };
+
+rule -Collect(_p156, d_1_1, ds_8_1, _p157) :=
+  trigger {
+    Sup_Exists12(_p156, _p157) & Collect(_p156, d_1_1, ds_8_1, _p157)
+  };
+
+rule +Sup_Exists10(_p156, _p157, d_1_1, ds_8_1) :=
+  trigger {
+    Sup_Exists12(_p156, _p157) & Exists10(_p156, _p157, d_1_1, ds_8_1)
+  };
+
+rule +Sup_Exists11(_p156, _p157, d_1_1, ds_8_1) :=
+  trigger {
+    Sup_Exists12(_p156, _p157) & Exists11(_p156, _p157, d_1_1, ds_8_1)
+  };
+
+rule -Read(d_1_1, ds_8_1, _p156, _p157, ds__4_1) :=
+  trigger {
+    Sup_Exists11(_p156, _p157, d_1_1, ds_8_1) & Read(d_1_1, ds_8_1, _p156, _p157, ds__4_1)
+  };
+
+rule -Write(d_1_1, ds_8_1, _p156, _p157, ds__3_1) :=
+  trigger {
+    Sup_Exists10(_p156, _p157, d_1_1, ds_8_1) & Write(d_1_1, ds_8_1, _p156, _p157, ds__3_1)
+  };
+
+rule +Sup_Exists4(_p185, _p186) :=
+  trigger {
+    Sup_DataProcessing(_p183, _p184, _p185, _p186)
+      if Exists4(_p185, _p186) & _p184 == "GDPRSocial, Inc." & _p183 == "GDPRSocial, Inc."
+  };
+
+sync;
+
+section once;
+
+rule +Cau_IsRightToWithdrawConsent("") :=
+  trigger {
+    Cau_Exists247(c_58, ds_64)
+      if !IsRightToWithdrawConsent("")
+  };
+
+rule +Cau_IsLegitimateInterest("", e_8, i_6) :=
+  trigger {
+    Cau_Exists257(c_59, ds_65, e_8, i_6)
+      if !IsLegitimateInterest("", e_8, i_6)
+  };
+
+rule +Cau_IsPurposeOfProcessing("", p_33) :=
+  trigger {
+    Cau_Exists264(c_60, ds_66, p_33)
+      if !IsPurposeOfProcessing("", p_33)
+  };
+
+rule +Cau_IsLegalBasisOfProcessing("", b_1) :=
+  trigger {
+    Cau_Exists262(b_1, c_60, ds_66)
+      if !IsLegalBasisOfProcessing("", b_1)
+  };
+
+rule +Cau_IsAutomatedDecision("") :=
+  trigger {
+    Cau_Exists482(c_120, ds_117)
+      if !IsAutomatedDecision("")
+  };
+
+rule +Cau_IsRightToLodgeComplaint("") :=
+  trigger {
+    Cau_Exists491(c_123, ds_120)
+      if !IsRightToLodgeComplaint("")
+  };
+
+rule +Cau_IsRights("") :=
+  trigger {
+    Cau_Exists496(c_124, ds_121)
+      if !IsRights("")
+  };
+
+rule +Cau_IsStorageCriteria("", cr_7) :=
+  trigger {
+    Cau_Exists501(c_125, cr_7, ds_122)
+      if !IsStorageCriteria("", cr_7)
+  };
+
+rule +Cau_IsRecipientCategory("", rc_1) :=
+  trigger {
+    Cau_Exists510(c_129, ds_126, rc_1)
+      if !IsRecipientCategory("", rc_1)
+  };
+
+rule +Cau_IsRecipient("", e_18) :=
+  trigger {
+    Cau_Exists515(c_130, ds_127, e_18)
+      if !IsRecipient("", e_18)
+  };
+
+rule +Cau_IsDSSource("", ds__18) :=
+  trigger {
+    Cau_Exists349(ds__18, rs_6)
+      if !IsDSSource("", ds__18)
+  };
+
+rule +Cau_IsEffectiveRecipient("", e_16) :=
+  trigger {
+    Cau_Exists395(e_16, rs_11)
+      if !IsEffectiveRecipient("", e_16)
+  };
+
+rule +Cau_IsAutomatedDecision("") :=
+  trigger {
+    Cau_Exists414(rs_14)
+      if !IsAutomatedDecision("")
+  };
+
+rule +Cau_IsComplaintStatement("", rq_26) :=
+  trigger {
+    Cau_Exists421(rq_26, rs_15)
+      if !IsComplaintStatement("", rq_26)
+  };
+
+rule +Cau_IsRights("") :=
+  trigger {
+    Cau_Exists428(rs_16)
+      if !IsRights("")
+  };
+
+rule +Cau_IsStorageCriteria("", cr_6) :=
+  trigger {
+    Cau_Exists435(cr_6, rs_17)
+      if !IsStorageCriteria("", cr_6)
+  };
+
+rule +Cau_IsRecipientCategory("", cat_4) :=
+  trigger {
+    Cau_Exists442(cat_4, rs_19)
+      if !IsRecipientCategory("", cat_4)
+  };
+
+rule +Cau_IsRecipient("", e_17) :=
+  trigger {
+    Cau_Exists449(e_17, rs_20)
+      if !IsRecipient("", e_17)
+  };
+
+rule +Cau_IsCategory("", cat_5) :=
+  trigger {
+    Cau_Exists456(cat_5, rs_21)
+      if !IsCategory("", cat_5)
+  };
+
+rule +Cau_IsPurposeOfProcessing("", p_42) :=
+  trigger {
+    Cau_Exists463(p_42, rs_22)
+      if !IsPurposeOfProcessing("", p_42)
+  };
+
+rule +Cau_IsDataProcessingNotOngoing("") :=
+  trigger {
+    Cau_Exists470(rs_23)
+      if !IsDataProcessingNotOngoing("")
+  };
+
+rule +Cau_IsDataProcessingOngoing("") :=
+  trigger {
+    Cau_Exists477(rs_24)
+      if !IsDataProcessingOngoing("")
+  };
+
+rule +Cau_IsContactDetailsOfDataProtectionOfficer("", c__9) :=
+  trigger {
+    Cau_Exists520(c__9, c_131, ds_128)
+      if !IsContactDetailsOfDataProtectionOfficer("", c__9)
+  };
+
+section fixpoint;
+
+@<../Lex/example/GDPR/gdpr.lex:2660:1-2665:45> rule +Sup_Exists291() :=
+  trigger {
+    if Exists291()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:2683:1-2689:45> rule +Sup_Exists289() :=
+  trigger {
+    if Exists289()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:2693:1-2699:45> rule +Sup_Exists287() :=
+  trigger {
+    if Exists287()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:2717:1-2724:45> rule +Sup_Exists285() :=
+  trigger {
+    if Exists285()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:2728:1-2735:45> rule +Sup_Exists282() :=
+  trigger {
+    if Exists282()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:2737:1-2744:45> rule +Sup_Exists279() :=
+  trigger {
+    if Exists279()
+  };
+
+@<../Lex/example/GDPR/gdpr.lex:2776:1-2783:45> rule +Sup_Exists276() :=
+  trigger {
+    if Exists276()
+  };
+
+rule +ActivityRecord(a_113, "Controller", string_of_entity(c_76)) :=
+  trigger {
+    Sup_Exists291() & DataProcessing(pr_92, c_76, a_113, d_73)
+      if !Exception163(c_76, pr_92)
+  };
+
+rule +ActivityRecord(a_110, "DPO", string_of_entity(dpo)) :=
+  trigger {
+    Sup_Exists289() & DataProcessing(pr_89, c_73, a_110, d_70) & c_73 == "GDPRSocial, Inc." & dpo == "dpo@gdprsocial-inc.com"
+      if !Exception163(c_73, pr_89)
+  };
+
+rule +ActivityRecord(a_109, "Purpose", string_of_purpose(p_36)) :=
+  trigger {
+    Sup_Exists287() & HasPurpose(a_109, p_36)
+      if Exists286(a_109, c_72, pr_88) & !Exception163(c_72, pr_88)
+  };
+
+rule +ActivityRecord(a_107, "DataCategory", string_of_category(cat_1)) :=
+  trigger {
+    Sup_Exists285() & HasCategory(d_67, cat_1) & DataProcessing(pr_86, c_70, a_107, d_67)
+      if Exists283(d_67) & !Exception163(c_70, pr_86)
+  };
+
+rule +ActivityRecord(a_106, "Recipient", string_of_entity(e_10)) :=
+  trigger {
+    Sup_Exists282() & HasIntendedRecipient(d_66, e_10) & DataProcessing(pr_85, c_69, a_106, d_66)
+      if Exists280(d_66) & !Exception163(c_69, pr_85)
+  };
+
+rule +ActivityRecord(a_105, "RecipientCategory", string_of_entity(cat)) :=
+  trigger {
+    Sup_Exists279() & Collect(a_3_1, d_65, ds_7_1, "statistics") & cat == "Analytics, Inc." & DataProcessing(pr_84, c_68, a_105, d_65)
+      if Exists277(d_65) & !Exception163(c_68, pr_84)
+  };
+
+rule +ActivityRecord(a_102, "SecurityMeasures", string_of_declaration(de_37)) :=
+  trigger {
+    Sup_Exists276() & de_37 == "GDPRSocial, Inc. implements the following technical and organisational security measures: (1) all web traffic is served over HTTPS/TLS; (2) user passwords are stored using Django's PBKDF2-SHA256 hashing with per-user salts; (3) CSRF protection is enforced on all state-changing requests; (4) access control ensures users can only modify their own data; (5) the proactive GDPR enforcement engine automatically prevents policy-violating data processing at runtime; (6) personal data deletion is available on demand via the right-to-erasure mechanism." & DataProcessing(pr_81, c_65, a_102, d_62)
+      if Exists274(d_62) & !Exception163(c_65, pr_81)
+  };
+
+section fixpoint;
+
+@<../Lex/example/GDPR/gdpr.lex:2305:1-2310:52> rule +Sup_Exists400() :=
+  trigger {
+    if Exists400()
+  };
+
+rule -LiftRestriction(c_106, d_99, rq_22) :=
+  trigger {
+    Sup_Exists400() & LiftRestriction(c_106, d_99, rq_22)
+      if !Once399(c_106, d_99, rq_22)
+  };
+
+sync;
+
+section once;
+
+rule +Declaration(_p94) :=
+  trigger {
+    Cau_IsRightToWithdrawConsent(_p94)
+  };
+
+rule +HasText(_p94, "<h6>Right to withdraw consent</h6><p>You have the right to withdraw consent for processing your data at any time.</p>") :=
+  trigger {
+    Cau_IsRightToWithdrawConsent(_p94)
+  };
+
+rule +Declaration(_p113) :=
+  trigger {
+    Cau_IsLegitimateInterest(_p113, _p114, _p115)
+  };
+
+rule +HasText(_p113, conc(conc(conc(conc("<h6>Legitimate interest</h6><p>", string_of_entity(_p114)), " relies on the following legitimate interest as the legal basis for processing your personal data: "), string_of_interest(_p115)), ". You have the right to object to processing based on legitimate interest at any time.</p>")) :=
+  trigger {
+    Cau_IsLegitimateInterest(_p113, _p114, _p115)
+  };
+
+rule +NoteEntity(_p114) :=
+  trigger {
+    Cau_IsLegitimateInterest(_p113, _p114, _p115)
+  };
+
+rule +NoteInterest(_p115) :=
+  trigger {
+    Cau_IsLegitimateInterest(_p113, _p114, _p115)
+  };
+
+rule +Declaration(_p119) :=
+  trigger {
+    Cau_IsLegalBasisOfProcessing(_p119, _p120)
+  };
+
+rule +HasText(_p119, conc(conc(conc(conc("<h6>Legal basis for the processing: Article ", string_of_legal_basis(_p120)), "</h6><p>We rely on Article "), string_of_legal_basis(_p120)), " of the General Data Protection Regulation (GDPR) as a legal basis to process your personal data.</p>")) :=
+  trigger {
+    Cau_IsLegalBasisOfProcessing(_p119, _p120)
+  };
+
+rule +NoteLegalBasis(_p120) :=
+  trigger {
+    Cau_IsLegalBasisOfProcessing(_p119, _p120)
+  };
+
+rule +Declaration(_p95) :=
+  trigger {
+    Cau_IsRightToLodgeComplaint(_p95)
+  };
+
+rule +HasText(_p95, "<h6>Right to lodge a complaint</h6><p>You have the right to lodge a complaint with the competent National Data Protection Authority if you consider that the processing of your personal data infringes the GDPR, without prejudice to any other administrative or judicial remedy.</p>") :=
+  trigger {
+    Cau_IsRightToLodgeComplaint(_p95)
+  };
+
+rule +Declaration(_p132) :=
+  trigger {
+    Cau_IsDSSource(_p132, _p133)
+  };
+
+rule +HasText(_p132, conc(conc("<h6>Source of your personal data</h6><p>We have collected this personal data from ", string_of_ds(_p133)), ".</p>")) :=
+  trigger {
+    Cau_IsDSSource(_p132, _p133)
+  };
+
+rule +NoteDS(_p133) :=
+  trigger {
+    Cau_IsDSSource(_p132, _p133)
+  };
+
+rule +Declaration(_p123) :=
+  trigger {
+    Cau_IsEffectiveRecipient(_p123, _p124)
+  };
+
+rule +HasText(_p123, conc(conc("<h6>Recipients of your personal data</h6><p>Your personal data has been shared with the following entity: ", string_of_entity(_p124)), ".</p>")) :=
+  trigger {
+    Cau_IsEffectiveRecipient(_p123, _p124)
+  };
+
+rule +NoteEntity(_p124) :=
+  trigger {
+    Cau_IsEffectiveRecipient(_p123, _p124)
+  };
+
+rule +Declaration(_p143) :=
+  trigger {
+    Cau_IsAutomatedDecision(_p143)
+  };
+
+rule +HasText(_p143, "<h6>Automated decision-making</h6><p>We use the content of your latest posts to display personalized advertisement. No human review is involved in this decision.</p>") :=
+  trigger {
+    Cau_IsAutomatedDecision(_p143)
+  };
+
+rule +Declaration(_p136) :=
+  trigger {
+    Cau_IsComplaintStatement(_p136, _p137)
+  };
+
+rule +HasText(_p136, conc(conc("<h6>Right to lodge a complaint</h6><p>You have the right to lodge a complaint with the competent National Data Protection Authority regarding request ", string_of_request(_p137)), ". You may do so without prejudice to any other administrative or judicial remedy.</p>")) :=
+  trigger {
+    Cau_IsComplaintStatement(_p136, _p137)
+  };
+
+rule +NoteRequest(_p137) :=
+  trigger {
+    Cau_IsComplaintStatement(_p136, _p137)
+  };
+
+rule +Declaration(_p93) :=
+  trigger {
+    Cau_IsRights(_p93)
+  };
+
+rule +HasText(_p93, "<h6>Your rights as a data subject</h6><ul><li>You have the right to request access to, rectification of, or erasure of your personal data, or restriction of processing (Articles 15–18 GDPR).</li><li>You have the right to receive your personal data in a structured, commonly used, and machine-readable format and to transmit it to another controller (right to data portability, Article 20 GDPR).</li><li>You have the right to object to automated decision-making, including profiling (Article 22 GDPR).</li></ul>") :=
+  trigger {
+    Cau_IsRights(_p93)
+  };
+
+rule +Declaration(_p90) :=
+  trigger {
+    Cau_IsStorageCriteria(_p90, _p91)
+  };
+
+rule +HasText(_p90, conc(conc("<h6>Storage criteria</h6><p>The criteria used to determine the period for which your personal data will be stored are: ", string_of_criteria(_p91)), ".</p>")) :=
+  trigger {
+    Cau_IsStorageCriteria(_p90, _p91)
+  };
+
+rule +NoteCriteria(_p91) :=
+  trigger {
+    Cau_IsStorageCriteria(_p90, _p91)
+  };
+
+rule +Declaration(_p103) :=
+  trigger {
+    Cau_IsRecipientCategory(_p103, _p104)
+  };
+
+rule +HasText(_p103, conc(conc("<h6>Categories of recipients</h6><p>We intend to share your personal data with the following categories of entities: ", string_of_entity(_p104)), ".</p>")) :=
+  trigger {
+    Cau_IsRecipientCategory(_p103, _p104)
+  };
+
+rule +NoteEntity(_p104) :=
+  trigger {
+    Cau_IsRecipientCategory(_p103, _p104)
+  };
+
+rule +Declaration(_p105) :=
+  trigger {
+    Cau_IsRecipient(_p105, _p106)
+  };
+
+rule +HasText(_p105, conc(conc("<h6>Recipients of your personal data</h6><p>We intend to share your personal data with the following entity: ", string_of_entity(_p106)), ".</p>")) :=
+  trigger {
+    Cau_IsRecipient(_p105, _p106)
+  };
+
+rule +NoteEntity(_p106) :=
+  trigger {
+    Cau_IsRecipient(_p105, _p106)
+  };
+
+rule +Declaration(_p140) :=
+  trigger {
+    Cau_IsCategory(_p140, _p141)
+  };
+
+rule +HasText(_p140, conc(conc("<h6>Special categories of personal data</h6><p>Some of the personal data we process belongs to the following special category as defined in Article 9 GDPR: ", string_of_category(_p141)), ".</p>")) :=
+  trigger {
+    Cau_IsCategory(_p140, _p141)
+  };
+
+rule +NoteCategory(_p141) :=
+  trigger {
+    Cau_IsCategory(_p140, _p141)
+  };
+
+rule +Declaration(_p117) :=
+  trigger {
+    Cau_IsPurposeOfProcessing(_p117, _p118)
+  };
+
+rule +HasText(_p117, "<h6>Processing for strictly necessary purposes</h6><p>We process your data to provide GDPRSocial's essential functionality.</p>") :=
+  trigger {
+    Cau_IsPurposeOfProcessing(_p117, _p118)
+      if _p118 == "service"
+  };
+
+rule +HasText(_p117, "<h6>Processing for advertisement purposes</h6><p>We process your data to show you personalized advertisement.</p>") :=
+  trigger {
+    Cau_IsPurposeOfProcessing(_p117, _p118)
+      if _p118 == "personalized_ad"
+  };
+
+rule +HasText(_p117, "<h6>Processing for statistical purposes</h6><p>We process your data to generate website statistics and analytics.</p>") :=
+  trigger {
+    Cau_IsPurposeOfProcessing(_p117, _p118)
+      if _p118 == "statistics"
+  };
+
+rule +NotePurpose(_p118) :=
+  trigger {
+    Cau_IsPurposeOfProcessing(_p117, _p118)
+  };
+
+rule +Declaration(_p131) :=
+  trigger {
+    Cau_IsDataProcessingNotOngoing(_p131)
+  };
+
+rule +HasText(_p131, "<h6>Processing status</h6><p>We are not currently processing your personal data.</p>") :=
+  trigger {
+    Cau_IsDataProcessingNotOngoing(_p131)
+  };
+
+rule +Declaration(_p130) :=
+  trigger {
+    Cau_IsDataProcessingOngoing(_p130)
+  };
+
+rule +HasText(_p130, "<h6>Processing status</h6><p>We are currently processing your personal data. You may exercise your rights regarding this processing as described in the applicable privacy notice.</p>") :=
+  trigger {
+    Cau_IsDataProcessingOngoing(_p130)
+  };
+
+rule +Declaration(_p134) :=
+  trigger {
+    Cau_IsContactDetailsOfDataProtectionOfficer(_p134, _p135)
+  };
+
+rule +HasText(_p134, conc(conc("<h6>Contact details of the Data Protection Officer</h6><p>You can contact our Data Protection Officer at: ", string_of_entity(_p135)), ". The DPO can be reached for any queries related to the processing of your personal data or the exercise of your rights.</p>")) :=
+  trigger {
+    Cau_IsContactDetailsOfDataProtectionOfficer(_p134, _p135)
+  };
+
+rule +NoteEntity(_p135) :=
+  trigger {
+    Cau_IsContactDetailsOfDataProtectionOfficer(_p134, _p135)
+  };
+

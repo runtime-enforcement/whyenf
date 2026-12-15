@@ -20,16 +20,21 @@ millisecond, even with long histories.
 
 ## Install
 
-On Linux or macOS:
+On Linux or macOS, clone this repository, or download and unpack its zip archive. Then run
+the installation script, which is at the root of the repository:
 
 ```sh
+cd <repository directory>
 ./install.sh
 ```
 
 The script installs what is missing (Rust via [rustup](https://rustup.rs/), OCaml via
 [opam](https://opam.ocaml.org/), and the OCaml libraries in `enfflash.opam`) and builds
-`bin/enfflash.exe`. It uses your current opam switch, or creates one with OCaml 4.13.1.
-The first run takes a while, mostly to build the Z3 library. Afterwards, rebuild with `make`.
+`bin/enfflash.exe`. It creates an opam switch `enfflash` with OCaml 4.13.1 and the library
+versions used for the paper; to build in an existing switch instead, set `OPAM_SWITCH=<name>`.
+It also needs Python 3.8–3.13 with its development files (`PYO3_PYTHON=<path>` selects one).
+The first run takes a while, mostly to build the Z3 library. Afterwards, rebuild with `make`
+(in a new shell, first run `eval $(opam env --switch=enfflash)`).
 
 ## Quick start
 

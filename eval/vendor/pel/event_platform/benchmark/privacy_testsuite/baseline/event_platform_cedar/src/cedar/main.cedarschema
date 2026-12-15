@@ -1,0 +1,266 @@
+entity Role {
+    name: String
+};
+
+entity Person {
+    name: String,
+    surname: String,
+    role: Role,
+    gender: String,
+    email: String,
+    events: Set<Event>,
+    attends: Set<Event>,
+    manages: Set<Event>,
+    requests: Set<Event>,
+    subscriptions: Set<Category>,
+    moderates: Set<Category>,
+    // This is my own way of dealing with double navigation
+    moderatedSubscribers: Set<Person> 
+};
+
+action create_Person 
+appliesTo {
+    principal: Person,
+    // The action declaration requires a resource, 
+    // in this case I put the principal to cope with the requirement.
+    // We can also go with Daniel recommendation, i.e., PersonContainer of some sort
+    resource: Person 
+};
+
+// We don't actually have to deal with deletion, nevertheless I declare it here
+// for the sake of completeness
+action delete_Person 
+appliesTo {
+    principal: Person,
+    resource: Person
+};
+
+action read_Person_name,
+       read_Person_surname,
+       read_Person_role,
+       read_Person_gender,
+       read_Person_email,
+       read_Person_events,
+       read_Person_attends,
+       read_Person_manages,
+       read_Person_requests,
+       read_Person_subscriptions,
+       read_Person_moderates 
+appliesTo {
+    principal: Person,
+    resource: Person
+};
+
+action update_Person_name,
+       update_Person_surname,
+       update_Person_role,
+       update_Person_gender,
+       update_Person_email 
+appliesTo {
+    principal: Person,
+    resource: Person
+};
+
+action add_Person_events,
+       remove_Person_events,
+       add_Person_requests,
+       remove_Person_requests,
+       add_Person_attends,
+       remove_Person_attends,
+       add_Person_manages,
+       remove_Person_manages
+appliesTo {
+    principal: Person,
+    resource: Person,
+    context: {
+        value: Event
+    }
+};
+
+action add_Person_subscriptions,
+       remove_Person_subscriptions,
+       add_Person_moderates,
+       remove_Person_moderates
+appliesTo {
+    principal: Person,
+    resource: Person,
+    context: {
+        value: Category
+    }
+};
+
+entity Event {
+    title: String,
+    description: String,
+    owner: Person,
+    managedBy: Set<Person>,
+    attendants: Set<Person>,
+    requesters: Set<Person>,
+    categories: Set<Category>
+};
+
+action create_Event 
+appliesTo {
+    principal: Person,
+    resource: Person 
+};
+
+action delete_Event 
+appliesTo {
+    principal: Person,
+    resource: Event
+};
+
+action read_Event_title,
+       read_Event_description,
+       read_Event_owner,
+       read_Event_managedBy,
+       read_Event_attendants,
+       read_Event_requesters,
+       read_Event_categories
+appliesTo {
+    principal: Person,
+    resource: Event
+};
+
+action update_Event_title,
+       update_Event_description,
+       update_Event_owner
+appliesTo {
+    principal: Person,
+    resource: Event
+};
+
+action add_Event_managedBy,
+       remove_Event_managedBy,
+       add_Event_attendants,
+       remove_Event_attendants,
+       add_Event_requesters,
+       remove_Event_requesters
+appliesTo {
+    principal: Person,
+    resource: Event,
+    context: {
+        value: Person
+    }
+};
+
+action promote_manager,
+       demote_manager 
+appliesTo {
+    principal: Person,
+    resource: Event,
+    context: {
+        value: Person
+    }
+};
+
+action add_Event_categories,
+       remove_Event_categories
+appliesTo {
+    principal: Person,
+    resource: Event,
+    context: {
+        value: Category
+    }
+};
+
+action analyze_Event appliesTo {
+    principal: Person,
+    resource: Event
+};
+
+action recommend_Events appliesTo {
+    principal: Person,
+    resource: Person
+};
+
+entity Category {
+    name: String,
+    events: Set<Event>,
+    subscribers: Set<Person>,
+    moderators: Set<Person>
+};
+
+action create_Category 
+appliesTo {
+    principal: Person,
+    resource: Person 
+};
+
+action delete_Category 
+appliesTo {
+    principal: Person,
+    resource: Category
+};
+
+action read_Category_name,
+       read_Category_events,
+       read_Category_subscribers,
+       read_Category_moderators
+appliesTo {
+    principal: Person,
+    resource: Category
+};
+
+action update_Category_name
+appliesTo {
+    principal: Person,
+    resource: Category
+};
+
+action add_Category_subscribers,
+       remove_Category_subscribers,
+       add_Category_moderators,
+       remove_Category_moderators
+appliesTo {
+    principal: Person,
+    resource: Category,
+    context: {
+        value: Person
+    }
+};
+
+action add_Category_events,
+       remove_Category_events
+appliesTo {
+    principal: Person,
+    resource: Category,
+    context: {
+        value: Event
+    }
+};
+
+entity Ad {
+    content: String
+};
+
+action create_Ad 
+appliesTo {
+    principal: Person,
+    resource: Person 
+};
+
+action delete_Ad 
+appliesTo {
+    principal: Person,
+    resource: Ad
+};
+
+action read_Ad_content
+appliesTo {
+    principal: Person,
+    resource: Ad
+};
+
+action update_Ad_content
+appliesTo {
+    principal: Person,
+    resource: Ad
+};
+
+action send_mass_advertisement
+appliesTo {
+    principal: Person,
+    resource: Person
+};

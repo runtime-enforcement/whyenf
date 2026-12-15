@@ -20,7 +20,12 @@ test/tmp/gen_fmla_full
 *.~undo-tree~
 *.ocaml
 examples/monitoring/misc/nokia/all.log
+# Machine-specific, written by install.sh
+/enfflash/.cargo/
 *.opam
+# install.sh and the Docker image need this one.
+!/enfflash.opam
+!/eval/paper/docker/requirements/*.txt
 # Raw outputs of Table 1; only the per-tool summaries (what the table is built
 # from) are kept.
 eval/enforcement/outputs/**
@@ -51,3 +56,4 @@ eval/vendor/pel/**/target/
 eval/vendor/pel/**/*.so
 eval/vendor/pel/**/__pycache__/
 eval/vendor/pel/**/.venv/
+eval/vendor/pel/**/.claude/

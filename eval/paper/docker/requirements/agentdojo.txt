@@ -1,0 +1,3 @@
+# LLM banking agent (Table 4), eval/agent_banking/.venv.  The replay uses
+# AgentDojo's ground-truth tool calls only (no LLM is queried).
+agentdojo==0.1.35
