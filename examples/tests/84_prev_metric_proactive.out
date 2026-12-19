@@ -1,0 +1,15 @@
+[Enforcer] @0 OK.
+[Enforcer] @0 nothing to do proactively.
+[Enforcer] @1 nothing to do proactively.
+[Enforcer] @2 nothing to do proactively.
+[Enforcer] @3 nothing to do proactively.
+[Enforcer] @4 nothing to do proactively.
+[Enforcer] @5 proactively commands:
+Cause:
+E(7)
+OK.
+[Enforcer] @6 reactively commands:
+Suppress:
+C(1)
+OK.
+[Enforcer] @6 nothing to do proactively.

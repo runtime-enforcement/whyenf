@@ -363,6 +363,7 @@ impl Table {
     /// the gap to the time-point where it was last populated falls outside
     /// `[a, b]`, hide its rows (it is repopulated afresh each time-point, so
     /// the data is about to be replaced anyway).  Returns whether it did.
+    #[must_use]
     pub fn apply_lag_gap(&mut self, current_ts: u64) -> bool {
         let (Some((a, b)), Some(prev)) = (self.window, self.prev_ts) else { return false; };
         let gap = current_ts.saturating_sub(prev);

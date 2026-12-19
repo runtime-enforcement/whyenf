@@ -1336,14 +1336,7 @@ impl Engine {
         // reads: activate tuples that have entered their lower bound, evict
         // those past the upper bound, and apply the gap window of lagged (Prev)
         // tables.  Sets each windowed table's anchor clock for this time-point.
-        for i in self.index.windowed.iter() {
-            let n = self.table_name(i);
-            self.tables.get_mut(n).unwrap().advance(new_ts);
-        }
-        for i in self.index.lagged.iter() {
-            let n = self.table_name(i);
-            if self.tables.get_mut(n).unwrap().apply_lag_gap(new_ts) { self.lag_filled[i] = None; }
-        }
+        self.advance_tables(new_ts);
 
         // 1. Update non-lagged tables in original formula order.  Let-defs are
         //    evaluated lazily on demand (and memoized) as tables reach them.
@@ -1902,13 +1895,7 @@ impl Engine {
             // The proactive time-point is a time-point of the output trace:
             // advance metric tables and the gap window of lagged tables to
             // its timestamp, as for a real time-point.
-            for table in self.tables.values_mut() {
-                if table.lagged {
-                    table.apply_lag_gap(ts);
-                } else if table.window.is_some() {
-                    table.advance(ts);
-                }
-            }
+            self.advance_tables(ts);
         }
         if point_exists {
             let pending_next: Vec<Obligation> = std::mem::take(&mut self.next_tp_obligations);
@@ -2046,6 +2033,20 @@ impl Engine {
         match &self.program.items[self.index.tables[i]] {
             ProgramItem::Table(td) => td.name,
             _ => unreachable!(),
+        }
+    }
+
+    /// Advance the metric tables to the time-point at `ts`, and empty the
+    /// lagged tables whose window excludes the gap since the previous one.
+    fn advance_tables(&mut self, ts: u64) {
+        for i in self.index.windowed.iter() {
+            let n = self.table_name(i);
+            self.tables.get_mut(n).unwrap().advance(ts);
+        }
+        for i in self.index.lagged.iter() {
+            let n = self.table_name(i);
+            // An emptied table must be refilled even if what it reads is unchanged.
+            if self.tables.get_mut(n).unwrap().apply_lag_gap(ts) { self.lag_filled[i] = None; }
         }
     }
 

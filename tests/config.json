@@ -476,5 +476,12 @@
         "log": "afun_order.log",
         "output": "83_afun_result_order.out",
         "func": "afun_order.py"
+    },
+    {
+        "label": "84_prev_metric_proactive",
+        "sig": "prev_metric_proactive.sig",
+        "formula": "84_prev_metric_proactive.mfotl",
+        "log": "prev_metric_proactive.log",
+        "output": "84_prev_metric_proactive.out"
     }
 ]
