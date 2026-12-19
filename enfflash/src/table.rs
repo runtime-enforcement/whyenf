@@ -56,6 +56,10 @@ pub struct Table {
     /// Timestamp at which a lagged table was last populated (for the gap check).
     #[serde(default)]
     pub prev_ts: Option<u64>,
+    /// Incremented whenever `rows` may have changed, so that readers can tell
+    /// that it has not.
+    #[serde(skip, default)]
+    pub version: u64,
     /// Pre-image of the table at the start of the current time-point (see
     /// [`Table::arm_checkpoint`]).
     #[serde(skip, default)]
@@ -120,6 +124,7 @@ impl Table {
             latest_obs: HashSet::default(),
             cur_ts: 0,
             prev_ts: None,
+            version: 0,
             checkpoint: Checkpoint::Off,
         }
     }
@@ -153,7 +158,9 @@ impl Table {
                 self.checkpoint = Checkpoint::WinJournal(Vec::new());
             }
             Checkpoint::Full(pre) => {
+                let version = self.version + 1;
                 *self = (*pre).clone();
+                self.version = version;
                 self.checkpoint = Checkpoint::Full(pre);
             }
             other => self.checkpoint = other,
@@ -234,7 +241,7 @@ impl Table {
 
     /// Whether this table uses the sliding-window machinery (metric, non-lagged).
     #[inline]
-    fn is_windowed(&self) -> bool {
+    pub fn is_windowed(&self) -> bool {
         self.window.is_some() && !self.lagged
     }
 
@@ -248,6 +255,7 @@ impl Table {
         if !self.rows.insert(row.clone()) {
             return false;
         }
+        self.version += 1;
         if let Checkpoint::Journal(log) = &mut self.checkpoint {
             log.push((true, row.clone()));
         }
@@ -267,6 +275,7 @@ impl Table {
         if !self.rows.remove(row) {
             return false;
         }
+        self.version += 1;
         if let Checkpoint::Journal(log) = &mut self.checkpoint {
             log.push((false, row.clone()));
         }
@@ -351,14 +360,15 @@ impl Table {
     /// Apply the gap window of a lagged (Prev) table at the current time.  If
     /// the gap to the time-point where it was last populated falls outside
     /// `[a, b]`, hide its rows (it is repopulated afresh each time-point, so
-    /// the data is about to be replaced anyway).
-    pub fn apply_lag_gap(&mut self, current_ts: u64) {
-        let (Some((a, b)), Some(prev)) = (self.window, self.prev_ts) else { return; };
+    /// the data is about to be replaced anyway).  Returns whether it did.
+    pub fn apply_lag_gap(&mut self, current_ts: u64) -> bool {
+        let (Some((a, b)), Some(prev)) = (self.window, self.prev_ts) else { return false; };
         let gap = current_ts.saturating_sub(prev);
         let in_window = gap >= a && b.map_or(true, |b| gap <= b);
         if !in_window {
             self.clear();
         }
+        !in_window
     }
 
     /// Insert a row.  For windowed (metric, non-lagged) tables this registers
@@ -444,6 +454,7 @@ impl Table {
             log.extend(self.rows.iter().map(|r| (false, r.clone())));
         }
 
+        self.version += 1;
         self.rows.clear();
         for idx in &mut self.column_indexes {
             idx.clear();

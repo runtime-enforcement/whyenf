@@ -236,6 +236,135 @@ fn build_reader_maps(
     (readers, rule_readers)
 }
 
+/// Which definitions to look at, given the events that are present or changed.
+/// Rules and tables are numbered: rules as in `program.rules`, tables by their
+/// position in `tables`, which is their order in the program.
+#[derive(Default)]
+struct Index {
+    /// Position in `program.items` of each table.
+    tables: Vec<usize>,
+    lagged: BitSet,
+    /// Non-lagged tables with a metric window.
+    windowed: BitSet,
+    /// Rules / tables with a clause that can match without any event guard.
+    rules_always: BitSet,
+    tables_always: BitSet,
+    /// Event → rules / tables with a disjunct whose first event guard it is.
+    rules_by_event: NameMap<BitSet>,
+    tables_by_event: NameMap<BitSet>,
+    /// Name → the lets and tables that read it, directly or transitively.
+    dependents: NameMap<NameSet>,
+    /// Name → the non-lagged tables among its `dependents`.
+    dep_tables: NameMap<BitSet>,
+    /// Name → the rules whose trigger reads it or one of its `dependents`.
+    dep_rules: NameMap<BitSet>,
+    /// For each table, if it is lagged and its content is a function of the
+    /// tables and events its clause reads: those tables and events.
+    lag_reads: Vec<Option<(Vec<Name>, NameSet)>>,
+}
+
+impl Index {
+    fn new(program: &Program, event_names: &NameSet) -> Index {
+        let mut ix = Index::default();
+        // The first event guard of each disjunct; `None` if some has none.
+        let guards = |c: &Clause| -> Option<Vec<Name>> {
+            if c.patterns.is_empty() { return None; }
+            c.patterns.iter().map(|conj| conj.iter().find_map(|g| match g {
+                GuardPattern::Event(p) if event_names.contains(p.name) => Some(p.name),
+                _ => None,
+            })).collect()
+        };
+        let register = |i: usize, c: &Clause, always: &mut BitSet, by: &mut NameMap<BitSet>| {
+            match guards(c) {
+                None => { always.insert(i); }
+                Some(es) => for e in es { by.get_or_insert_with(e, BitSet::default).insert(i); }
+            }
+        };
+        for (i, r) in program.rules.iter().enumerate() {
+            register(i, &r.trigger, &mut ix.rules_always, &mut ix.rules_by_event);
+        }
+        let mut table_pos: NameMap<usize> = NameMap::default();
+        for (item, it) in program.items.iter().enumerate() {
+            let ProgramItem::Table(td) = it else { continue };
+            let i = ix.tables.len();
+            ix.tables.push(item);
+            table_pos.insert(td.name, i);
+            if td.lagged { ix.lagged.insert(i); }
+            else if td.window.is_some() { ix.windowed.insert(i); }
+            register(i, &td.add_clause, &mut ix.tables_always, &mut ix.tables_by_event);
+            if let Some(c) = &td.remove_clause {
+                register(i, c, &mut ix.tables_always, &mut ix.tables_by_event);
+            }
+        }
+
+        let (readers, rule_readers) = build_reader_maps(program, event_names);
+        for n in readers.keys().chain(rule_readers.keys()) {
+            if ix.dependents.contains_key(n) { continue; }
+            let mut reach = NameSet::default();
+            let mut rules = BitSet::default();
+            let mut todo = vec![n];
+            while let Some(m) = todo.pop() {
+                for &r in rule_readers.get(m).into_iter().flatten() { rules.insert(r); }
+                for &r in readers.get(m).into_iter().flatten() {
+                    if reach.insert(r) { todo.push(r); }
+                }
+            }
+            let mut tables = BitSet::default();
+            for t in reach.iter() {
+                if let Some(&i) = table_pos.get(t) {
+                    if !ix.lagged.contains(i) { tables.insert(i); }
+                }
+            }
+            ix.dependents.insert(n, reach);
+            ix.dep_tables.insert(n, tables);
+            ix.dep_rules.insert(n, rules);
+        }
+
+        let lets: NameMap<&Clause> = program.let_defs.iter().map(|l| (l.name, &l.clause)).collect();
+        ix.lag_reads = ix.tables.iter().enumerate().map(|(i, &item)| {
+            let ProgramItem::Table(td) = &program.items[item] else { return None };
+            if !td.lagged || td.remove_clause.is_some() { return None; }
+            let (mut tables, mut events) = (NameSet::default(), NameSet::default());
+            let mut seen = NameSet::default();
+            let mut todo = vec![&td.add_clause];
+            while let Some(c) = todo.pop() {
+                // Python functions need not be deterministic.
+                if clause_calls_functions(c) { return None; }
+                let (evs, others) = collect_clause_refs(c, event_names);
+                events.union_with(&evs);
+                for n in others.iter() {
+                    if let Some(&j) = table_pos.get(n) {
+                        // Filled in the same pass as this table.
+                        if ix.lagged.contains(j) { return None; }
+                        tables.insert(n);
+                    } else if let Some(c) = lets.get(n) {
+                        if seen.insert(n) { todo.push(c); }
+                    } else {
+                        return None; // an aggregation
+                    }
+                }
+            }
+            let _ = i;
+            Some((tables.iter().collect(), events))
+        }).collect();
+        ix
+    }
+}
+
+fn clause_calls_functions(c: &Clause) -> bool {
+    fn term(t: &TermExpr) -> bool { matches!(t, TermExpr::FunCall { .. }) }
+    fn filter(f: &FilterExpr) -> bool {
+        match f {
+            FilterExpr::TableLookup { args, .. } => args.iter().any(term),
+            FilterExpr::Compare { lhs, rhs, .. } => term(lhs) || term(rhs),
+            FilterExpr::And(l, r) | FilterExpr::Or(l, r) => filter(l) || filter(r),
+            FilterExpr::Not(f) => filter(f),
+            FilterExpr::BoolLit(_) => false,
+        }
+    }
+    filter(&c.filter)
+}
+
 // ─── Precomputed let-dep helpers ─────────────────────────────────────────────
 
 /// Collect direct let-def names referenced by a clause (patterns + filter).
@@ -462,10 +591,14 @@ pub struct Engine {
     waves: Vec<Vec<crate::sections::Section>>,
     /// If true, ignore wave/section structure and run all rules as one sequential fixpoint.
     flat_mode: bool,
-    /// event, let or table name → the lets and tables whose clauses read it directly.
-    readers: NameMap<Vec<Name>>,
-    /// event, let or table name → the rules whose trigger reads it directly.
-    rule_readers: NameMap<Vec<usize>>,
+    /// Which rules and tables to look at, given the events.
+    index: Index,
+    /// Non-lagged, non-windowed tables updated since the checkpoints were
+    /// last reset (by table number).
+    touched: BitSet,
+    /// For each table with `Index::lag_reads`: the versions of the tables it
+    /// read when last filled; `None` if it must be refilled.
+    lag_filled: Vec<Option<Vec<u64>>>,
     /// Precomputed: direct let-def names each rule's trigger clause references.
     rule_let_deps: Vec<Vec<Name>>,
     /// Precomputed: direct let-def names each let-def's body clause references.
@@ -798,7 +931,8 @@ impl Engine {
                     .collect())
                 .collect()
         };
-        let (readers, rule_readers) = build_reader_maps(&program, &event_names);
+        let index = Index::new(&program, &event_names);
+        let lag_filled = vec![None; index.tables.len()];
         let agg_on_demand = on_demand_aggs(&program);
 
         // Precompute let deps so the hot-path rule loop avoids per-iteration AST traversal.
@@ -822,7 +956,7 @@ impl Engine {
             let_let_deps.insert(td.name, compute_clause_let_refs(&td.clause, &let_names));
         }
 
-        Engine {
+        let mut engine = Engine {
             program,
             tables,
             let_tables,
@@ -833,8 +967,9 @@ impl Engine {
             py_functions,
             waves,
             flat_mode,
-            readers,
-            rule_readers,
+            index,
+            touched: BitSet::default(),
+            lag_filled,
             rule_let_deps,
             let_let_deps,
             agg_lets,
@@ -855,7 +990,9 @@ impl Engine {
             verbose_mode,
             verbose_level,
             current_time: std::time::SystemTime::now()
-        }
+        };
+        engine.reset_checkpoints();
+        engine
     }
 
     /// Prints statistics about the size of tables, number of obligations, etc.
@@ -1010,6 +1147,8 @@ impl Engine {
         for let_table in self.let_tables.values_mut() {
             let_table.rebuild_indexes();
         }
+        self.lag_filled.fill(None);
+        self.reset_checkpoints();
         eprintln!("[enfflash] State loaded from {}", path);
     }
 
@@ -1096,12 +1235,13 @@ impl Engine {
         // reads: activate tuples that have entered their lower bound, evict
         // those past the upper bound, and apply the gap window of lagged (Prev)
         // tables.  Sets each windowed table's anchor clock for this time-point.
-        for table in self.tables.values_mut() {
-            if table.lagged {
-                table.apply_lag_gap(new_ts);
-            } else if table.window.is_some() {
-                table.advance(new_ts);
-            }
+        for i in self.index.windowed.iter() {
+            let n = self.table_name(i);
+            self.tables.get_mut(n).unwrap().advance(new_ts);
+        }
+        for i in self.index.lagged.iter() {
+            let n = self.table_name(i);
+            if self.tables.get_mut(n).unwrap().apply_lag_gap(new_ts) { self.lag_filled[i] = None; }
         }
 
         // 1. Update non-lagged tables in original formula order.  Let-defs are
@@ -1113,11 +1253,11 @@ impl Engine {
         // events are caused or suppressed, the tables reading them are
         // re-derived from there on the working set (D ∖ S) ∪ C (see `rederive`).
         self.arm_tables();
-        self.update_tables_and_lets(&tp.events, false);
-        let phase1_elapsed = phase1_start.elapsed();
+        self.update_tables_and_lets(&tp.events);
 
         // 2. Evaluate rules → produce suppress / cause lists
         let phase2_start = Instant::now();
+        let phase1_elapsed = phase2_start - phase1_start;
         //    We use a fixpoint loop: caused events are added to the event set
         //    and rules are re-evaluated until no new events are produced.
         let mut all_suppress: Vec<(EventInstance, Vec<String>)> = Vec::new();
@@ -1212,7 +1352,8 @@ impl Engine {
         self.saturate(&mut sat, false);
         let Saturation { working_events, suppressed_set, all_cause, all_suppress, .. } = sat;
 
-        let phase2_elapsed = phase2_start.elapsed();
+        let phase3_start = Instant::now();
+        let phase2_elapsed = phase3_start - phase2_start;
 
         // Level-2: print full summary of reactive enforcement decisions
         if self.verbose_level >= 2 {
@@ -1244,39 +1385,26 @@ impl Engine {
         // Proactive output is deferred: it will be emitted when the timestamp
         // actually advances (or at finish()), so that multiple TPs at the same
         // timestamp produce only one proactive line.
-        let phase2b_start = Instant::now();
-        let phase2b_elapsed = phase2b_start.elapsed();
 
         // 3. Update lagged tables
         vlog!(self, "── Phase 3: update lagged tables ──");
-        let phase3_start = Instant::now();
         // Lagged tables compute any let-bindings they reach on demand; lets
         // already memoized during the fixpoint above are reused as-is.
-        // A lagged (Prev) table reflects only the immediately-preceding
-        // time-point, so clear it before repopulating with this time-point's
-        // events, and record this timestamp as the anchor for the next
-        // time-point's gap check.
-        for table in self.tables.values_mut() {
-            if table.lagged {
-                table.clear();
-                table.prev_ts = Some(new_ts);
-            }
-        }
         // The lagged tables describe this time-point of the *output* trace:
         // its events after enforcement, (D ∖ S) ∪ C, not the input events.
         let final_events: Vec<EventInstance> = working_events.iter()
             .filter(|e| !suppressed_set.contains(&(e.name, e.args.clone())))
             .cloned().collect();
-        self.update_tables_and_lets(&final_events, true);
+        self.update_lagged_tables(&final_events, new_ts);
         let phase3_elapsed = phase3_start.elapsed();
 
         // Emit reactive output now that all phases are done, so we can include accurate timing.
-        let total_elapsed = phase1_elapsed + phase2_elapsed + phase2b_elapsed + phase3_elapsed;
+        let total_elapsed = phase1_elapsed + phase2_elapsed + phase3_elapsed;
         self.collect_output(&all_suppress, &all_cause, false, Some(total_elapsed.as_nanos() as u64));
 
         if self.verbose_mode {
-            eprintln!("── Timing @{}: total {:.1?} │ P1(tables+lets) {:.1?} │ P2(fixpoint) {:.1?} │ P2b(obligations) {:.1?} │ P3(lagged) {:.1?}",
-                new_ts, total_elapsed, phase1_elapsed, phase2_elapsed, phase2b_elapsed, phase3_elapsed);
+            eprintln!("── Timing @{}: total {:.1?} │ P1(tables+lets) {:.1?} │ P2(fixpoint) {:.1?} │ P3(lagged) {:.1?}",
+                new_ts, total_elapsed, phase1_elapsed, phase2_elapsed, phase3_elapsed);
             self.print_stats();
         }
     }
@@ -1315,14 +1443,22 @@ impl Engine {
             eval_waves = &waves;
         }
 
+        // Rules that some event guard does not rule out, given the events that
+        // have been in the working set: the others need not be looked at.
+        let mut candidates = self.index.rules_always.clone();
+        for ev in &working_events {
+            if let Some(rs) = self.index.rules_by_event.get(ev.name) { candidates.union_with(rs); }
+        }
+
         for wave in eval_waves {
           for sec in wave {
+          if !self.verbose_mode && !sec.rules.iter().any(|&r| candidates.contains(r)) { continue; }
           let max_passes = if sec.recursive { MAX_ITERATIONS } else { 1 };
           // Rules that read something changed since they were last evaluated.
-          let mut pending_rules: HashSet<usize> = HashSet::default();
+          let mut pending_rules = BitSet::default();
           let mut fixed = !sec.recursive;
           for _iteration in 0..max_passes {
-            let iter_start = Instant::now();
+            let iter_start = self.verbose_mode.then(Instant::now);
 
             // Events caused or suppressed since the last pass: re-derive only
             // the tables and lets that depend on them (see `rederive`).
@@ -1335,9 +1471,9 @@ impl Engine {
                 let mut changed: NameSet = std::mem::take(&mut removed_names);
                 for ev in &working_events[last_processed..] { changed.insert(ev.name); }
                 last_processed = working_events.len();
-                pending_rules.extend(self.rederive(&changed, &working_events));
+                self.rederive(&changed, &working_events, &mut pending_rules);
             }
-            let affected_rules: Option<HashSet<usize>> = if _iteration > 0 {
+            let affected_rules: Option<BitSet> = if _iteration > 0 {
                 Some(std::mem::take(&mut pending_rules))
             } else {
                 pending_rules.clear();
@@ -1355,8 +1491,9 @@ impl Engine {
                 working_events.iter().map(|e| e.name).collect();
 
             for &rule_idx in &sec.rules {
+                if !candidates.contains(rule_idx) { continue; }
                 if let Some(aff) = &affected_rules {
-                    if !aff.contains(&rule_idx) { continue; }
+                    if !aff.contains(rule_idx) { continue; }
                 }
                 // SAFETY: program.rules is not modified during rule evaluation;
                 // raw ptr bypasses the borrow checker so we can still call &mut self
@@ -1519,6 +1656,9 @@ impl Engine {
                                     if !combined_labels.is_empty() {
                                         working_labels.insert((ev.name, ev.args.clone()), combined_labels.clone());
                                     }
+                                    if let Some(rs) = self.index.rules_by_event.get(ev.name) {
+                                        candidates.union_with(rs);
+                                    }
                                     working_events.push(ev.clone());
                                     new_cause.push((ev, combined_labels));
                                 }
@@ -1536,12 +1676,12 @@ impl Engine {
                     let mut changed: NameSet = std::mem::take(&mut removed_names);
                     for ev in &working_events[last_processed..] { changed.insert(ev.name); }
                     last_processed = working_events.len();
-                    pending_rules.extend(self.rederive(&changed, &working_events));
+                    self.rederive(&changed, &working_events, &mut pending_rules);
                     present_names = working_events.iter().map(|e| e.name).collect();
                 }
             }
 
-            let iter_elapsed = iter_start.elapsed();
+            let iter_elapsed = iter_start.map_or(std::time::Duration::ZERO, |t| t.elapsed());
 
             // Check if we reached the fixpoint (no new events)
             if new_cause.is_empty() && new_suppress.is_empty() {
@@ -1594,7 +1734,7 @@ impl Engine {
         if working_events.len() > last_processed || !removed_names.is_empty() {
             let mut changed: NameSet = std::mem::take(&mut removed_names);
             for ev in &working_events[last_processed..] { changed.insert(ev.name); }
-            let _ = self.rederive(&changed, &working_events);
+            self.rederive(&changed, &working_events, &mut BitSet::default());
         }
         self.disarm_tables();
 
@@ -1716,7 +1856,7 @@ impl Engine {
         if !seed.is_empty() {
             self.arm_tables();
             self.let_computed.clear();
-            self.update_tables_and_lets(&seed, false);
+            self.update_tables_and_lets(&seed);
             let mut working_labels: HashMap<(Name, Vec<Value>), Vec<String>> = HashMap::default();
             if self.label_mode {
                 for (ev, labels) in &proactive_cause {
@@ -1747,14 +1887,8 @@ impl Engine {
                 .filter(|e| !proactive_suppress.iter()
                     .any(|(s, _)| s.name == e.name && s.args == e.args))
                 .collect();
-            for table in self.tables.values_mut() {
-                if table.lagged {
-                    table.clear();
-                    table.prev_ts = Some(ts);
-                }
-            }
             self.let_computed.clear();
-            self.update_tables_and_lets(&final_events, true);
+            self.update_lagged_tables(&final_events, ts);
             self.let_computed.clear();
         }
         self.collect_output(&proactive_suppress, &proactive_cause, true, None);
@@ -1806,13 +1940,25 @@ impl Engine {
 
     // ─── Unified table + let-def updates (in original formula order) ────────
 
+    /// Name of the table with number `i` (see [`Index`]).
+    #[inline]
+    fn table_name(&self, i: usize) -> Name {
+        match &self.program.items[self.index.tables[i]] {
+            ProgramItem::Table(td) => td.name,
+            _ => unreachable!(),
+        }
+    }
+
     /// Checkpoint every non-lagged table: its value now is the persistent
     /// T(p_i) that Algorithm Saturate re-derives from on each pass.  Cheap: a
     /// non-windowed table only journals the changes made after this call.
+    /// Non-windowed tables are always armed, since they only change between
+    /// this call and `disarm_tables`, which resets the touched ones.
     /// Also checkpoints the incremental aggregations over those tables.
     fn arm_tables(&mut self) {
-        for table in self.tables.values_mut() {
-            if !table.lagged { table.arm_checkpoint(); }
+        for i in self.index.windowed.iter() {
+            let n = self.table_name(i);
+            self.tables.get_mut(n).unwrap().arm_checkpoint();
         }
         for st in self.agg_state.values_mut() {
             st.undo = Some(AggUndo::default());
@@ -1821,28 +1967,28 @@ impl Engine {
     }
 
     fn disarm_tables(&mut self) {
-        for table in self.tables.values_mut() {
-            table.disarm_checkpoint();
+        for i in self.index.windowed.iter() {
+            let n = self.table_name(i);
+            self.tables.get_mut(n).unwrap().disarm_checkpoint();
         }
+        for i in self.touched.iter() {
+            let n = self.table_name(i);
+            self.tables.get_mut(n).unwrap().arm_checkpoint();
+        }
+        self.touched.clear();
         for st in self.agg_state.values_mut() {
             st.undo = None;
         }
         self.aggs_armed = false;
     }
 
-    /// The lets and tables that read one of the names in `changed` (events,
-    /// lets or tables), directly or transitively.
-    fn dependents(&self, changed: &NameSet) -> NameSet {
-        let mut reach: NameSet = NameSet::default();
-        let mut todo: Vec<Name> = changed.iter().collect();
-        while let Some(n) = todo.pop() {
-            if let Some(rs) = self.readers.get(n) {
-                for &r in rs {
-                    if reach.insert(r) { todo.push(r); }
-                }
-            }
+    /// Arm the non-windowed tables (see [`Self::arm_tables`]), initially and
+    /// after their contents were replaced.
+    fn reset_checkpoints(&mut self) {
+        for t in self.tables.values_mut() {
+            if !t.lagged && !t.is_windowed() { t.arm_checkpoint(); }
         }
-        reach
+        self.touched.clear();
     }
 
     /// Events named in `changed` were added to (caused) or removed from
@@ -1853,154 +1999,117 @@ impl Engine {
     /// whole working set.  Adding rows on top of the current value instead
     /// would only be correct for clauses monotone in the events, which
     /// negated filters and `¬f`-remove clauses are not.  Invalidates the
-    /// dependent lets and returns the rules whose trigger reads any of this.
-    fn rederive(&mut self, changed: &NameSet, working_events: &[EventInstance]) -> HashSet<usize> {
-        let reach = self.dependents(changed);
-        for n in reach.iter() { self.let_computed.remove(n); }
-        let tables: NameSet = reach.iter()
-            .filter(|n| self.tables.get(*n).map_or(false, |t| !t.lagged))
-            .collect();
+    /// dependent lets and adds the rules whose trigger reads any of this to
+    /// `rules`.
+    fn rederive(&mut self, changed: &NameSet, working_events: &[EventInstance], rules: &mut BitSet) {
+        let mut reach = NameSet::default();
+        let mut tables = BitSet::default();
+        for n in changed.iter() {
+            if let Some(d) = self.index.dependents.get(n) {
+                reach.union_with(d);
+                tables.union_with(&self.index.dep_tables[n]);
+                rules.union_with(&self.index.dep_rules[n]);
+            }
+        }
+        self.let_computed.subtract(&reach);
         if !tables.is_empty() {
-            for t in tables.iter() {
-                self.tables.get_mut(t).unwrap().restore_checkpoint();
+            for i in tables.iter() {
+                let n = self.table_name(i);
+                self.tables.get_mut(n).unwrap().restore_checkpoint();
             }
             // An incremental aggregation has folded the rows its source table
             // gained in this time-point; the restore may have withdrawn some
             // of them.  Withdraw them all from the accumulators too: the
             // aggregation (in `reach`, as a reader of the table) refolds the
             // table's rows when next computed.
-            for n in reach.iter() {
-                let src = self.agg_lets.get(n).and_then(|ad| ad.incremental.as_ref());
-                if src.map_or(false, |t| tables.contains(*t)) {
-                    if let Some(st) = self.agg_state.get_mut(n) { st.restore(); }
-                }
+            for (n, st) in self.agg_state.iter_mut() {
+                if !reach.contains(n) { continue; }
+                let src = self.agg_lets.get(n).and_then(|ad| ad.incremental);
+                // `reach` contains a re-derived table iff `tables` does.
+                if src.map_or(false, |t| reach.contains(t)) { st.restore(); }
             }
-            self.update_tables_and_lets_filtered(working_events, false, Some(&tables));
+            self.update_tables_and_lets_filtered(working_events, &tables);
             // Lets computed during the re-derivation may have read a table
             // before it was re-derived.
-            for n in reach.iter() { self.let_computed.remove(n); }
+            self.let_computed.subtract(&reach);
         }
-        let mut rules: HashSet<usize> = HashSet::default();
-        for n in changed.iter().chain(reach.iter()) {
-            if let Some(rs) = self.rule_readers.get(n) { rules.extend(rs.iter().copied()); }
-        }
-        rules
     }
 
-    /// Like `update_tables_and_lets` but only processes the tables whose names
-    /// are in `only_tables` (used for incremental updates).
-    fn update_tables_and_lets_filtered(
-        &mut self,
-        events: &[EventInstance],
-        lagged: bool,
-        only_tables: Option<&NameSet>,
-    ) {
-        let present_names: NameSet = events.iter().map(|e| e.name).collect();
-        let items = std::mem::take(&mut self.program.items);
-        for item in &items {
-            match item {
-                ProgramItem::Table(td) => {
-                    if td.lagged != lagged {
-                        continue;
-                    }
-                    if let Some(filter) = only_tables {
-                        if !filter.contains(td.name) {
-                            continue;
-                        }
-                    }
-                    // Name-level pre-check: skip the table (and its let
-                    // computation) when neither clause can match these events.
-                    let add_feasible = self.clause_feasible(&td.add_clause, &present_names);
-                    let rm_feasible = td.remove_clause.as_ref()
-                        .map_or(false, |c| self.clause_feasible(c, &present_names));
-                    if !add_feasible && !rm_feasible {
-                        continue;
-                    }
-                    if let Some(ref rm_clause) = td.remove_clause {
-                        if rm_feasible { self.ensure_lets_for_clause(rm_clause, events); }
-                    }
-                    if add_feasible { self.ensure_lets_for_clause(&td.add_clause, events); }
-                    if rm_feasible {
-                        if let Some(ref rm_clause) = td.remove_clause {
-                        let rm_envs = if rm_clause.patterns.is_empty() || rm_clause.patterns.iter().all(|d| d.is_empty()) {
-                            if let Some(table) = self.tables.get(td.name) {
-                                let mut envs = Vec::new();
-                                for row in table.iter() {
-                                    let mut env = Env::new();
-                                    for ((col_name, _), val) in td.columns.iter().zip(row.iter()) {
-                                        env.insert(*col_name, val.clone());
-                                    }
-                                    envs.push(env);
-                                }
-                                envs
-                            } else {
-                                vec![]
-                            }
-                        } else {
-                            self.match_disjunctive_patterns_against_events(&rm_clause.patterns, events)
-                        };
-                        for env in &rm_envs {
-                            let row: Row = td.columns.iter()
-                                .map(|(col_name, _)| {
-                                    env.get(*col_name).unwrap_or_else(|| {
-                                        panic!(
-                                            "Table '{}' remove clause: column '{}' not bound by patterns",
-                                            td.name, col_name
-                                        )
-                                    }).clone()
-                                })
-                                .collect();
-                            if self.eval_filter(&rm_clause.filter, env, events) {
-                                if let Some(table) = self.tables.get_mut(td.name) {
-                                    table.remove(&row);
-                                }
-                            }
-                        }
-                        }
-                    }
-                    if add_feasible {
-                        let add_bindings = self.match_clause_against_events(&td.add_clause, events);
-                        for env in &add_bindings {
-                            let row: Row = td.columns.iter()
-                                .map(|(col_name, _)| env.get(*col_name).cloned().unwrap_or(Value::Bool(false)))
-                                .collect();
-                            if let Some(table) = self.tables.get_mut(td.name) {
-                                table.add(row);
-                            }
-                        }
-                    }
-                }
-                ProgramItem::Let(_) | ProgramItem::Agg(_) | ProgramItem::Top(_) => {}
-                ProgramItem::Rule(_) => {}
-                ProgramItem::SectionMark(_) | ProgramItem::WaveSync => {}
+    /// The tables with a clause that the events named in `present` can match.
+    fn candidate_tables(&self, present: &NameSet) -> BitSet {
+        let mut c = self.index.tables_always.clone();
+        for e in present.iter() {
+            if let Some(ts) = self.index.tables_by_event.get(e) { c.union_with(ts); }
+        }
+        c
+    }
+
+    /// Make the lagged (Prev) tables describe the time-point at `ts` of the
+    /// output trace, whose events are `events`.  A table whose clause reads
+    /// the same rows and events as when it was last filled is left as it is.
+    fn update_lagged_tables(&mut self, events: &[EventInstance], ts: u64) {
+        let present: NameSet = events.iter().map(|e| e.name).collect();
+        let mut stale = BitSet::default();
+        for i in self.index.lagged.iter() {
+            // Versions of the tables read, if no event that is read is present.
+            let reads = match &self.index.lag_reads[i] {
+                Some((tables, evs)) if !self.verbose_mode && !evs.intersects(&present) =>
+                    Some(tables),
+                _ => None,
+            };
+            let fresh = match (reads, &self.lag_filled[i]) {
+                (Some(ts), Some(vs)) => ts.iter().zip(vs).all(|(t, v)| self.tables[*t].version == *v),
+                _ => false,
+            };
+            if !fresh {
+                self.lag_filled[i] = reads
+                    .map(|ts| ts.iter().map(|t| self.tables[*t].version).collect());
+                stale.insert(i);
             }
+            let n = self.table_name(i);
+            let table = self.tables.get_mut(n).unwrap();
+            if !fresh { table.clear(); }
+            // The anchor for the next time-point's gap check.
+            table.prev_ts = Some(ts);
         }
-        self.program.items = items;
+        self.update_tables(events, &present, &stale);
     }
 
-    /// Update tables in program order.  Let-defs are never recomputed eagerly
-    /// here; instead each table clause first triggers on-demand, memoized
-    /// computation of just the let-bindings it reaches (see
-    /// [`Self::ensure_lets_for_clause`]).
-    fn update_tables_and_lets(&mut self, events: &[EventInstance], lagged: bool) {
+    /// Like `update_tables_and_lets` but only processes the given tables
+    /// (used for incremental updates).
+    fn update_tables_and_lets_filtered(&mut self, events: &[EventInstance], only: &BitSet) {
+        let present: NameSet = events.iter().map(|e| e.name).collect();
+        self.update_tables(events, &present, only);
+    }
+
+    /// Update the non-lagged tables in program order.
+    fn update_tables_and_lets(&mut self, events: &[EventInstance]) {
+        let present: NameSet = events.iter().map(|e| e.name).collect();
+        let mut all = self.candidate_tables(&present);
+        all.subtract(&self.index.lagged);
+        self.update_tables(events, &present, &all);
+    }
+
+    /// Update the tables in `which`, in program order.  Let-defs are never
+    /// recomputed eagerly here; instead each table clause first triggers
+    /// on-demand, memoized computation of just the let-bindings it reaches
+    /// (see [`Self::ensure_lets_for_clause`]).
+    fn update_tables(&mut self, events: &[EventInstance], present_names: &NameSet, which: &BitSet) {
         // Take items out temporarily — none of the called methods access program.items,
         // so self can be mutably borrowed inside the loop without cloning the full Vec.
-        let present_names: NameSet = events.iter().map(|e| e.name).collect();
         let items = std::mem::take(&mut self.program.items);
-        for item in &items {
-            match item {
+        for i in which.iter() {
+            match &items[self.index.tables[i]] {
                 ProgramItem::Table(td) => {
-                    if td.lagged != lagged {
-                        continue;
-                    }
                     // Name-level pre-check: skip the table (and its let
                     // computation) when neither clause can match these events.
-                    let add_feasible = self.clause_feasible(&td.add_clause, &present_names);
+                    let add_feasible = self.clause_feasible(&td.add_clause, present_names);
                     let rm_feasible = td.remove_clause.as_ref()
-                        .map_or(false, |c| self.clause_feasible(c, &present_names));
+                        .map_or(false, |c| self.clause_feasible(c, present_names));
                     if !add_feasible && !rm_feasible {
                         continue;
                     }
+                    if !td.lagged && td.window.is_none() { self.touched.insert(i); }
                     // On-demand: compute any let-bindings this table's clauses reach.
                     if let Some(ref rm_clause) = td.remove_clause {
                         if rm_feasible { self.ensure_lets_for_clause(rm_clause, events); }
@@ -2078,11 +2187,7 @@ impl Engine {
                         }
                     }
                 }
-                // Let-defs are computed on demand (and memoized) the moment a
-                // table or rule reaches them — never eagerly here.
-                ProgramItem::Let(_) | ProgramItem::Agg(_) | ProgramItem::Top(_) => {}
-                ProgramItem::Rule(_) => {} // rules handled separately
-                ProgramItem::SectionMark(_) | ProgramItem::WaveSync => {} // markers, not tables/lets
+                _ => {}
             }
         }
         self.program.items = items;

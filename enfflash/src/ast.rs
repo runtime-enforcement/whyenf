@@ -4,7 +4,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::collections::HashSet;
 use serde::{Serialize, Deserialize};
-pub use crate::names::{Name, NameMap, NameSet};
+pub use crate::names::{BitSet, Name, NameMap, NameSet};
 
 // ─── Value types ─────────────────────────────────────────────────────────────
 

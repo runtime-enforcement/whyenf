@@ -87,36 +87,57 @@ impl<'de> Deserialize<'de> for Name {
     }
 }
 
-/// A map keyed by names, stored as an array.
+/// A map keyed by names: an array from names to positions in a dense array of
+/// entries, kept in insertion order.
 #[derive(Debug, Clone)]
-pub struct NameMap<T>(Vec<Option<T>>);
+pub struct NameMap<T> {
+    /// Position of the entry of each name, plus one; 0 if absent.
+    pos: Vec<u32>,
+    entries: Vec<(Name, T)>,
+}
 
 impl<T> Default for NameMap<T> {
-    fn default() -> Self { NameMap(Vec::new()) }
+    fn default() -> Self { NameMap { pos: Vec::new(), entries: Vec::new() } }
 }
 
 impl<T> NameMap<T> {
     #[inline]
-    pub fn get(&self, n: Name) -> Option<&T> { self.0.get(n.idx())?.as_ref() }
-    #[inline]
-    pub fn get_mut(&mut self, n: Name) -> Option<&mut T> { self.0.get_mut(n.idx())?.as_mut() }
-    #[inline]
-    pub fn contains_key(&self, n: Name) -> bool { self.get(n).is_some() }
-
-    fn slot(&mut self, n: Name) -> &mut Option<T> {
-        if self.0.len() <= n.idx() { self.0.resize_with(n.idx() + 1, || None); }
-        &mut self.0[n.idx()]
+    fn find(&self, n: Name) -> Option<usize> {
+        match self.pos.get(n.idx()) {
+            None | Some(0) => None,
+            Some(p) => Some(*p as usize - 1),
+        }
     }
-    pub fn insert(&mut self, n: Name, v: T) { *self.slot(n) = Some(v); }
+    #[inline]
+    pub fn get(&self, n: Name) -> Option<&T> { self.find(n).map(|i| &self.entries[i].1) }
+    #[inline]
+    pub fn get_mut(&mut self, n: Name) -> Option<&mut T> {
+        self.find(n).map(|i| &mut self.entries[i].1)
+    }
+    #[inline]
+    pub fn contains_key(&self, n: Name) -> bool { self.find(n).is_some() }
+
+    pub fn insert(&mut self, n: Name, v: T) {
+        match self.find(n) {
+            Some(i) => self.entries[i].1 = v,
+            None => {
+                if self.pos.len() <= n.idx() { self.pos.resize(n.idx() + 1, 0); }
+                self.entries.push((n, v));
+                self.pos[n.idx()] = self.entries.len() as u32;
+            }
+        }
+    }
     pub fn get_or_insert_with(&mut self, n: Name, f: impl FnOnce() -> T) -> &mut T {
-        self.slot(n).get_or_insert_with(f)
+        if !self.contains_key(n) { self.insert(n, f()); }
+        self.get_mut(n).unwrap()
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (Name, &T)> {
-        self.0.iter().enumerate().filter_map(|(i, v)| v.as_ref().map(|v| (Name(i as u32), v)))
+    pub fn iter(&self) -> impl Iterator<Item = (Name, &T)> { self.entries.iter().map(|(n, v)| (*n, v)) }
+    pub fn keys(&self) -> impl Iterator<Item = Name> + '_ { self.entries.iter().map(|(n, _)| *n) }
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (Name, &mut T)> {
+        self.entries.iter_mut().map(|(n, v)| (*n, v))
     }
-    pub fn keys(&self) -> impl Iterator<Item = Name> + '_ { self.iter().map(|(n, _)| n) }
-    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut T> { self.0.iter_mut().flatten() }
+    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut T> { self.entries.iter_mut().map(|(_, v)| v) }
 }
 
 impl<T> std::ops::Index<Name> for NameMap<T> {
@@ -142,42 +163,73 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for NameMap<T> {
     }
 }
 
-/// A set of names, stored as a bit vector.
+/// A set of small integers, stored as a bit vector.
 #[derive(Debug, Clone, Default)]
-pub struct NameSet(Vec<u64>);
+pub struct BitSet(Vec<u64>);
 
-impl NameSet {
+impl BitSet {
     #[inline]
-    pub fn contains(&self, n: Name) -> bool {
-        self.0.get(n.idx() / 64).is_some_and(|w| w >> (n.idx() % 64) & 1 == 1)
+    pub fn contains(&self, i: usize) -> bool {
+        self.0.get(i / 64).is_some_and(|w| w >> (i % 64) & 1 == 1)
     }
-    /// Returns whether `n` was absent.
+    /// Returns whether `i` was absent.
     #[inline]
-    pub fn insert(&mut self, n: Name) -> bool {
-        let (w, b) = (n.idx() / 64, 1u64 << (n.idx() % 64));
+    pub fn insert(&mut self, i: usize) -> bool {
+        let (w, b) = (i / 64, 1u64 << (i % 64));
         if self.0.len() <= w { self.0.resize(w + 1, 0); }
         let new = self.0[w] & b == 0;
         self.0[w] |= b;
         new
     }
     #[inline]
-    pub fn remove(&mut self, n: Name) {
-        if let Some(w) = self.0.get_mut(n.idx() / 64) { *w &= !(1u64 << (n.idx() % 64)); }
+    pub fn remove(&mut self, i: usize) {
+        if let Some(w) = self.0.get_mut(i / 64) { *w &= !(1u64 << (i % 64)); }
     }
     pub fn clear(&mut self) { self.0.fill(0); }
     pub fn is_empty(&self) -> bool { self.0.iter().all(|w| *w == 0) }
+    pub fn union_with(&mut self, o: &BitSet) {
+        if self.0.len() < o.0.len() { self.0.resize(o.0.len(), 0); }
+        for (a, b) in self.0.iter_mut().zip(&o.0) { *a |= b; }
+    }
+    pub fn subtract(&mut self, o: &BitSet) {
+        for (a, b) in self.0.iter_mut().zip(&o.0) { *a &= !b; }
+    }
+    pub fn intersects(&self, o: &BitSet) -> bool {
+        self.0.iter().zip(&o.0).any(|(a, b)| a & b != 0)
+    }
 
-    pub fn iter(&self) -> impl Iterator<Item = Name> + '_ {
+    /// In increasing order.
+    pub fn iter(&self) -> impl Iterator<Item = usize> + '_ {
         self.0.iter().enumerate().flat_map(|(i, &w)| {
             let mut w = w;
             std::iter::from_fn(move || {
                 if w == 0 { return None; }
-                let b = w.trailing_zeros();
+                let b = w.trailing_zeros() as usize;
                 w &= w - 1;
-                Some(Name(i as u32 * 64 + b))
+                Some(i * 64 + b)
             })
         })
     }
+}
+
+/// A set of names.
+#[derive(Debug, Clone, Default)]
+pub struct NameSet(BitSet);
+
+impl NameSet {
+    #[inline]
+    pub fn contains(&self, n: Name) -> bool { self.0.contains(n.idx()) }
+    /// Returns whether `n` was absent.
+    #[inline]
+    pub fn insert(&mut self, n: Name) -> bool { self.0.insert(n.idx()) }
+    #[inline]
+    pub fn remove(&mut self, n: Name) { self.0.remove(n.idx()) }
+    pub fn clear(&mut self) { self.0.clear() }
+    pub fn is_empty(&self) -> bool { self.0.is_empty() }
+    pub fn union_with(&mut self, o: &NameSet) { self.0.union_with(&o.0) }
+    pub fn subtract(&mut self, o: &NameSet) { self.0.subtract(&o.0) }
+    pub fn intersects(&self, o: &NameSet) -> bool { self.0.intersects(&o.0) }
+    pub fn iter(&self) -> impl Iterator<Item = Name> + '_ { self.0.iter().map(|i| Name(i as u32)) }
 }
 
 impl FromIterator<Name> for NameSet {
@@ -221,6 +273,6 @@ mod tests {
         let json = serde_json::to_string(&m).unwrap();
         assert_eq!(json, r#"{"n7":7,"n90":90}"#);
         let back: NameMap<i32> = serde_json::from_str(&json).unwrap();
-        assert_eq!(back.iter().collect::<Vec<_>>(), m.iter().collect::<Vec<_>>());
+        assert_eq!((back.get(ns[7]), back.get(ns[90]), back.keys().count()), (Some(&7), Some(&90), 2));
     }
 }
