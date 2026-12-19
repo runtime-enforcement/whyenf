@@ -127,6 +127,13 @@ impl<T> NameMap<T> {
             }
         }
     }
+    /// Remove the entry of `n`; the last entry takes its place.
+    pub fn remove(&mut self, n: Name) {
+        let Some(i) = self.find(n) else { return; };
+        self.entries.swap_remove(i);
+        self.pos[n.idx()] = 0;
+        if let Some((moved, _)) = self.entries.get(i) { self.pos[moved.idx()] = i as u32 + 1; }
+    }
     pub fn get_or_insert_with(&mut self, n: Name, f: impl FnOnce() -> T) -> &mut T {
         if !self.contains_key(n) { self.insert(n, f()); }
         self.get_mut(n).unwrap()

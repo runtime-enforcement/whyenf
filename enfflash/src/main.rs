@@ -1,4 +1,5 @@
 mod ast;
+mod live_agg;
 mod names;
 mod monotonicity;
 mod table;

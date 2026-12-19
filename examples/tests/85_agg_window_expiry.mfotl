@@ -1,0 +1,1 @@
+ALWAYS ((FORALL x, n. (Ask(x) AND n <- SUM(z; x; ONCE[0,5] Use(k,x,z))) IMPLIES Total(x,n)) AND (FORALL x, n. (Ask(x) AND n <- MAX(z; x; ONCE[0,5] Use(k,x,z))) IMPLIES Top(x,n)))

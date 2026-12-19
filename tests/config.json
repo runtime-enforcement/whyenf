@@ -483,5 +483,12 @@
         "formula": "84_prev_metric_proactive.mfotl",
         "log": "prev_metric_proactive.log",
         "output": "84_prev_metric_proactive.out"
+    },
+    {
+        "label": "85_agg_window_expiry",
+        "sig": "agg_window.sig",
+        "formula": "85_agg_window_expiry.mfotl",
+        "log": "agg_window.log",
+        "output": "85_agg_window_expiry.out"
     }
 ]

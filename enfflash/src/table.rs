@@ -65,6 +65,18 @@ pub struct Table {
     /// [`Table::arm_checkpoint`]).
     #[serde(skip, default)]
     checkpoint: Checkpoint,
+    /// The changes of `rows` that each reader has yet to see.
+    #[serde(skip, default)]
+    feeds: Vec<Feed>,
+}
+
+/// What a reader that follows the changes of a table has yet to see.
+#[derive(Debug, Clone)]
+pub enum Feed {
+    /// The rows gained (`true`) and lost (`false`), in order.
+    Changes(Vec<(bool, Row)>),
+    /// Too much has changed: read the whole table.
+    Stale,
 }
 
 /// How a table remembers its value at the start of the current time-point, so
@@ -126,6 +138,29 @@ impl Table {
             prev_ts: None,
             version: 0,
             checkpoint: Checkpoint::Off,
+            feeds: Vec::new(),
+        }
+    }
+
+    /// Start logging changes for a new reader, which first reads the whole table.
+    pub fn subscribe(&mut self) -> usize {
+        self.feeds.push(Feed::Stale);
+        self.feeds.len() - 1
+    }
+
+    /// The changes since the last call for the reader `feed`.
+    pub fn take_feed(&mut self, feed: usize) -> Feed {
+        std::mem::replace(&mut self.feeds[feed], Feed::Changes(Vec::new()))
+    }
+
+    #[inline]
+    fn log_change(&mut self, inserted: bool, row: &Row) {
+        for f in &mut self.feeds {
+            if let Feed::Changes(log) = f {
+                // A reader that lags this far behind had better start afresh.
+                if log.len() > 64 + self.rows.len() { *f = Feed::Stale; }
+                else { log.push((inserted, row.clone())); }
+            }
         }
     }
 
@@ -159,8 +194,10 @@ impl Table {
             }
             Checkpoint::Full(pre) => {
                 let version = self.version + 1;
+                let readers = self.feeds.len();
                 *self = (*pre).clone();
                 self.version = version;
+                self.feeds = vec![Feed::Stale; readers];
                 self.checkpoint = Checkpoint::Full(pre);
             }
             other => self.checkpoint = other,
@@ -258,6 +295,7 @@ impl Table {
         if let Checkpoint::Journal(log) = &mut self.checkpoint {
             log.push((true, row.clone()));
         }
+        self.log_change(true, &row);
         if self.column_indexes.is_empty() {
             self.ensure_indexes();
         } else {
@@ -281,6 +319,7 @@ impl Table {
         if let Checkpoint::Journal(log) = &mut self.checkpoint {
             log.push((false, row.clone()));
         }
+        self.log_change(false, row);
         for (index, val) in self.column_indexes.iter_mut().zip(row) {
             if let Some(bucket) = index.get_mut(val) {
                 bucket.remove(row);
@@ -457,6 +496,7 @@ impl Table {
         }
 
         self.version += 1;
+        self.feeds.fill(Feed::Stale);
         self.rows.clear();
         self.column_indexes.clear();
         self.active_count.clear();

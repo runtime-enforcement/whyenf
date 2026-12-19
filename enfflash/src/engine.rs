@@ -11,6 +11,7 @@ use serde::{Serialize, Deserialize};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use crate::ast::*;
+use crate::live_agg::LiveAgg;
 use crate::table::Table;
 
 // ─── Public output type ──────────────────────────────────────────────────────
@@ -180,7 +181,8 @@ fn collect_filter_refs(
 /// a guard pattern of a rule, a table, an aggregation or a materialized let.
 /// Filter lookups and the guards of filter lets bind (some of) their
 /// arguments first, so they can compute just the groups they ask for.
-fn on_demand_aggs(program: &Program) -> NameSet {
+/// Those maintained from the changes of their table (`live`) are excluded.
+fn on_demand_aggs(program: &Program, live: &NameMap<LiveAgg>) -> NameSet {
     let mut enumerated: NameSet = NameSet::default();
     let mut add = |clause: &Clause| {
         for conj in &clause.patterns {
@@ -199,7 +201,7 @@ fn on_demand_aggs(program: &Program) -> NameSet {
     }
     program.agg_lets.iter()
         // Without group columns there is one group, computed once per time-point.
-        .filter(|ad| ad.incremental.is_none() && !ad.groups.is_empty()
+        .filter(|ad| ad.incremental.is_none() && !live.contains_key(ad.name) && !ad.groups.is_empty()
                 && !enumerated.contains(ad.name))
         .map(|ad| ad.name)
         .collect()
@@ -721,6 +723,8 @@ pub struct Engine {
     /// let enumerates: they are never materialized; a lookup computes the
     /// group(s) it asks for on demand (see [`Engine::agg_rows_on_demand`]).
     agg_on_demand: NameSet,
+    /// The aggregations maintained from the changes of the table they range over.
+    live_aggs: NameMap<LiveAgg>,
     /// Current time (verbose mode)
     current_time: std::time::SystemTime
 }
@@ -1034,7 +1038,10 @@ impl Engine {
         };
         let index = Index::new(&program, &event_names);
         let lag_filled = vec![None; index.tables.len()];
-        let agg_on_demand = on_demand_aggs(&program);
+        let live_aggs: NameMap<LiveAgg> = program.agg_lets.iter()
+            .filter_map(|ad| Some((ad.name, LiveAgg::new(ad, &program.tables)?)))
+            .collect();
+        let agg_on_demand = on_demand_aggs(&program, &live_aggs);
 
         // Precompute let deps so the hot-path rule loop avoids per-iteration AST traversal.
         // Every on-demand-computed definition: plain lets + aggregation lets +
@@ -1079,6 +1086,7 @@ impl Engine {
             agg_state: NameMap::default(),
             aggs_armed: false,
             agg_on_demand,
+            live_aggs,
             obligations: HashMap::default(),
             next_tp_obligations: Vec::new(),
             current_ts: None,
@@ -1093,6 +1101,7 @@ impl Engine {
             current_time: std::time::SystemTime::now()
         };
         engine.reset_checkpoints();
+        engine.subscribe_live_aggs();
         engine
     }
 
@@ -1250,6 +1259,7 @@ impl Engine {
         }
         self.lag_filled.fill(None);
         self.reset_checkpoints();
+        self.subscribe_live_aggs();
         eprintln!("[enfflash] State loaded from {}", path);
     }
 
@@ -2092,6 +2102,14 @@ impl Engine {
         self.touched.clear();
     }
 
+    /// Follow the tables of the maintained aggregations, initially and after the
+    /// tables were replaced.
+    fn subscribe_live_aggs(&mut self) {
+        for (_, live) in self.live_aggs.iter_mut() {
+            live.feed = self.tables.get_mut(live.source).unwrap().subscribe();
+        }
+    }
+
     /// Events named in `changed` were added to (caused) or removed from
     /// (suppressed) the working set.  Algorithm Saturate evaluates each
     /// definition afresh on every pass over R = T ∪ (D∖S) ∪ C, so re-derive
@@ -2425,6 +2443,12 @@ impl Engine {
     }
 
     fn compute_agg_let(&mut self, ad: &AggLetDef, events: &[EventInstance]) {
+        if let Some(live) = self.live_aggs.get_mut(ad.name) {
+            let feed = self.tables.get_mut(live.source).unwrap().take_feed(live.feed);
+            let out = self.let_tables.get_mut(ad.name).unwrap();
+            if live.update(feed, &self.tables[live.source], out) { return; }
+            self.live_aggs.remove(ad.name);
+        }
         if ad.incremental.is_some() {
             return self.compute_agg_incremental(ad, events);
         }
