@@ -1,7 +1,6 @@
 /// The enforcement engine: evaluates programs against logs.
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
 // Fast non-cryptographic hashing for all internal maps/sets.  SipHash (the std
 // default) showed up as ~12% of runtime; FxHash is several times faster for the
 // short string / small tuple keys used here and needs no DoS resistance.
@@ -128,21 +127,27 @@ macro_rules! vlog {
     };
 }
 
+/// Synthetic `Cau_` / `Sup_` events, which are not output.
+fn is_internal(n: Name) -> bool {
+    let s = n.as_str();
+    s.starts_with("Cau_") || s.starts_with("Sup_")
+}
+
 // ─── Event → table/let dependency precomputation ─────────────────────────────
 
 fn collect_clause_refs(
     clause: &Clause,
-    event_names: &BTreeSet<String>,
-) -> (BTreeSet<String>, BTreeSet<String>) {
-    let mut events = BTreeSet::new();
-    let mut others = BTreeSet::new();
+    event_names: &NameSet,
+) -> (NameSet, NameSet) {
+    let mut events = NameSet::default();
+    let mut others = NameSet::default();
     for conj in &clause.patterns {
         for guard in conj {
             if let GuardPattern::Event(pat) = guard {
-                if event_names.contains(&pat.name) {
-                    events.insert(pat.name.clone());
+                if event_names.contains(pat.name) {
+                    events.insert(pat.name);
                 } else {
-                    others.insert(pat.name.clone());
+                    others.insert(pat.name);
                 }
             }
         }
@@ -153,14 +158,14 @@ fn collect_clause_refs(
 
 fn collect_filter_refs(
     filter: &FilterExpr,
-    event_names: &BTreeSet<String>,
-    events: &mut BTreeSet<String>,
-    others: &mut BTreeSet<String>,
+    event_names: &NameSet,
+    events: &mut NameSet,
+    others: &mut NameSet,
 ) {
     match filter {
         FilterExpr::TableLookup { name, .. } => {
-            if event_names.contains(name) { events.insert(name.clone()); }
-            else { others.insert(name.clone()); }
+            if event_names.contains(*name) { events.insert(*name); }
+            else { others.insert(*name); }
         }
         FilterExpr::And(l, r) | FilterExpr::Or(l, r) => {
             collect_filter_refs(l, event_names, events, others);
@@ -175,12 +180,12 @@ fn collect_filter_refs(
 /// a guard pattern of a rule, a table, an aggregation or a materialized let.
 /// Filter lookups and the guards of filter lets bind (some of) their
 /// arguments first, so they can compute just the groups they ask for.
-fn on_demand_aggs(program: &Program) -> HashSet<String> {
-    let mut enumerated: HashSet<String> = HashSet::default();
+fn on_demand_aggs(program: &Program) -> NameSet {
+    let mut enumerated: NameSet = NameSet::default();
     let mut add = |clause: &Clause| {
         for conj in &clause.patterns {
             for g in conj {
-                if let GuardPattern::Event(pat) = g { enumerated.insert(pat.name.clone()); }
+                if let GuardPattern::Event(pat) = g { enumerated.insert(pat.name); }
             }
         }
     };
@@ -195,8 +200,8 @@ fn on_demand_aggs(program: &Program) -> HashSet<String> {
     program.agg_lets.iter()
         // Without group columns there is one group, computed once per time-point.
         .filter(|ad| ad.incremental.is_none() && !ad.groups.is_empty()
-                && !enumerated.contains(&ad.name))
-        .map(|ad| ad.name.clone())
+                && !enumerated.contains(ad.name))
+        .map(|ad| ad.name)
         .collect()
 }
 
@@ -205,27 +210,27 @@ fn on_demand_aggs(program: &Program) -> HashSet<String> {
 /// reads it directly.
 fn build_reader_maps(
     program:     &Program,
-    event_names: &BTreeSet<String>,
-) -> (HashMap<String, Vec<String>>, HashMap<String, Vec<usize>>) {
-    let mut readers: HashMap<String, Vec<String>> = HashMap::default();
-    let mut add = |reader: &str, clause: &Clause| {
+    event_names: &NameSet,
+) -> (NameMap<Vec<Name>>, NameMap<Vec<usize>>) {
+    let mut readers: NameMap<Vec<Name>> = NameMap::default();
+    let mut add = |reader: Name, clause: &Clause| {
         let (evs, others) = collect_clause_refs(clause, event_names);
-        for n in evs.into_iter().chain(others) {
-            readers.entry(n).or_default().push(reader.to_string());
+        for n in evs.iter().chain(others.iter()) {
+            readers.get_or_insert_with(n, Vec::new).push(reader);
         }
     };
-    for ld in &program.let_defs { add(&ld.name, &ld.clause); }
-    for ad in &program.agg_lets { add(&ad.name, &ad.clause); }
-    for td in &program.top_lets { add(&td.name, &td.clause); }
+    for ld in &program.let_defs { add(ld.name, &ld.clause); }
+    for ad in &program.agg_lets { add(ad.name, &ad.clause); }
+    for td in &program.top_lets { add(td.name, &td.clause); }
     for td in &program.tables {
-        add(&td.name, &td.add_clause);
-        if let Some(rc) = &td.remove_clause { add(&td.name, rc); }
+        add(td.name, &td.add_clause);
+        if let Some(rc) = &td.remove_clause { add(td.name, rc); }
     }
-    let mut rule_readers: HashMap<String, Vec<usize>> = HashMap::default();
+    let mut rule_readers: NameMap<Vec<usize>> = NameMap::default();
     for (idx, rule) in program.rules.iter().enumerate() {
         let (evs, others) = collect_clause_refs(&rule.trigger, event_names);
-        for n in evs.into_iter().chain(others) {
-            rule_readers.entry(n).or_default().push(idx);
+        for n in evs.iter().chain(others.iter()) {
+            rule_readers.get_or_insert_with(n, Vec::new).push(idx);
         }
     }
     (readers, rule_readers)
@@ -240,13 +245,13 @@ fn build_reader_maps(
 /// table-op lets) that `clause` references, so they can be computed before it.
 /// `let_names` must contain every such name (agg/top lets included), since all of
 /// them are computed on demand via `ensure_let_computed`.
-fn compute_clause_let_refs(clause: &Clause, let_names: &HashSet<String>) -> Vec<String> {
+fn compute_clause_let_refs(clause: &Clause, let_names: &NameSet) -> Vec<Name> {
     let mut refs = Vec::new();
     for conj in &clause.patterns {
         for guard in conj {
             if let GuardPattern::Event(pat) = guard {
-                if let_names.contains(&pat.name) {
-                    refs.push(pat.name.clone());
+                if let_names.contains(pat.name) {
+                    refs.push(pat.name);
                 }
             }
         }
@@ -255,10 +260,10 @@ fn compute_clause_let_refs(clause: &Clause, let_names: &HashSet<String>) -> Vec<
     refs
 }
 
-fn compute_filter_let_refs(filter: &FilterExpr, let_names: &HashSet<String>, refs: &mut Vec<String>) {
+fn compute_filter_let_refs(filter: &FilterExpr, let_names: &NameSet, refs: &mut Vec<Name>) {
     match filter {
         FilterExpr::TableLookup { name, .. } => {
-            if let_names.contains(name) { refs.push(name.clone()); }
+            if let_names.contains(*name) { refs.push(*name); }
         }
         FilterExpr::And(l, r) | FilterExpr::Or(l, r) => {
             compute_filter_let_refs(l, let_names, refs);
@@ -328,23 +333,20 @@ fn dispatch_builtin(name: &str, args: &[Value]) -> Option<Value> {
 /// variables.  For small `n`, linear scan avoids hashing overhead, per-entry
 /// heap allocation and the larger memory footprint of a hash table.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-struct Env(Vec<(Arc<str>, Value)>);
+struct Env(Vec<(Name, Value)>);
 
 impl Env {
     #[inline] fn new() -> Self { Env(Vec::new()) }
 
     #[inline]
-    fn get(&self, name: &str) -> Option<&Value> {
+    fn get(&self, name: Name) -> Option<&Value> {
         // Iterate in reverse so the most-recently-bound shadow wins.
-        self.0.iter().rev().find_map(|(k, v)| if k.as_ref() == name { Some(v) } else { None })
+        self.0.iter().rev().find_map(|(k, v)| if *k == name { Some(v) } else { None })
     }
 
-    /// Insert a binding.  Keys are `Arc<str>` so that `Env::clone` (which happens
-    /// far more often than insert, once per candidate row in the matching
-    /// cross-product) is a refcount bump rather than a string allocation.
+    /// Insert a binding.
     #[inline]
-    fn insert(&mut self, name: impl Into<Arc<str>>, val: Value) {
-        let name = name.into();
+    fn insert(&mut self, name: Name, val: Value) {
         if let Some(slot) = self.0.iter_mut().find(|(k, _)| *k == name) {
             slot.1 = val;
         } else {
@@ -362,12 +364,12 @@ impl Env {
     }
 
     #[inline]
-    fn contains_key(&self, name: &str) -> bool {
-        self.0.iter().any(|(k, _)| k.as_ref() == name)
+    fn contains_key(&self, name: Name) -> bool {
+        self.0.iter().any(|(k, _)| *k == name)
     }
 
     #[inline]
-    fn iter(&self) -> impl Iterator<Item = (&Arc<str>, &Value)> {
+    fn iter(&self) -> impl Iterator<Item = (&Name, &Value)> {
         self.0.iter().map(|(k, v)| (k, v))
     }
 }
@@ -395,37 +397,37 @@ pub(crate) struct Obligation {
 struct Saturation {
     working_events: Vec<EventInstance>,
     /// Labels per event in the working set (label stack).
-    working_labels: HashMap<(String, Vec<Value>), Vec<String>>,
+    working_labels: HashMap<(Name, Vec<Value>), Vec<String>>,
     /// Events present or caused so far (never caused again).
-    caused_set: HashSet<(String, Vec<Value>)>,
-    suppressed_set: HashSet<(String, Vec<Value>)>,
+    caused_set: HashSet<(Name, Vec<Value>)>,
+    suppressed_set: HashSet<(Name, Vec<Value>)>,
     all_cause: Vec<(EventInstance, Vec<String>)>,
     all_suppress: Vec<(EventInstance, Vec<String>)>,
     /// `working_events[..last_processed]` are reflected in the tables and lets.
     last_processed: usize,
     /// Names of events suppressed since the last re-derivation.
-    removed_names: HashSet<String>,
+    removed_names: NameSet,
 }
 
 pub struct Engine {
     pub program: Program,
-    pub tables: HashMap<String, Table>,
-    pub let_tables: HashMap<String, Table>,
+    pub tables: NameMap<Table>,
+    pub let_tables: NameMap<Table>,
     /// Let-defs where at least one row had an unbound parameter
     /// → the let-def is universally true (matches any lookup).
-    let_full: HashSet<String>,
+    let_full: NameSet,
     /// Names of let-defs already (re)computed during the current evaluation
     /// round.  Used to memoize the lazy let-binding evaluation inside the
     /// fixpoint loop: cleared at the start of every iteration so that a let is
     /// computed at most once per iteration, and only when actually reached by a
     /// table or rule.  Transient state — not part of [`EngineState`].
-    let_computed: HashSet<String>,
+    let_computed: NameSet,
     /// Set of event names declared as events (for disambiguation)
-    event_names: HashSet<String>,
+    event_names: NameSet,
     /// Named boolean predicates: `let` definitions
-    let_defs: HashMap<String, LetDef>,
+    let_defs: NameMap<LetDef>,
     /// Compiled Python functions: name → (param_names, compiled code object module)
-    py_functions: HashMap<String, (Vec<String>, Py<PyAny>)>,
+    py_functions: NameMap<(Vec<String>, Py<PyAny>)>,
     /// Pending obligations
     obligations: HashMap<u64, Vec<Obligation>>,
     /// Obligations that fire at the next real time-point (from Next operator)
@@ -461,30 +463,30 @@ pub struct Engine {
     /// If true, ignore wave/section structure and run all rules as one sequential fixpoint.
     flat_mode: bool,
     /// event, let or table name → the lets and tables whose clauses read it directly.
-    readers: HashMap<String, Vec<String>>,
+    readers: NameMap<Vec<Name>>,
     /// event, let or table name → the rules whose trigger reads it directly.
-    rule_readers: HashMap<String, Vec<usize>>,
+    rule_readers: NameMap<Vec<usize>>,
     /// Precomputed: direct let-def names each rule's trigger clause references.
-    rule_let_deps: Vec<Vec<String>>,
+    rule_let_deps: Vec<Vec<Name>>,
     /// Precomputed: direct let-def names each let-def's body clause references.
-    let_let_deps: HashMap<String, Vec<String>>,
+    let_let_deps: NameMap<Vec<Name>>,
     /// Aggregation lets (`agg let`): name → definition.
-    agg_lets: HashMap<String, AggLetDef>,
+    agg_lets: NameMap<AggLetDef>,
     /// Table-operation lets (`tableop let`): name → definition.
-    top_lets: HashMap<String, TopLetDef>,
+    top_lets: NameMap<TopLetDef>,
     /// Compiled Python table functions (`tfun`): name → callable taking one
     /// argument `rows` (a list of value-lists) and returning a list of lists.
-    tfun_functions: HashMap<String, Py<PyAny>>,
+    tfun_functions: NameMap<Py<PyAny>>,
     /// Persistent state for incremental (O(1)) aggregations over unbounded Once:
     /// agg-let name → (per-group accumulator, set of already-folded Once rows).
-    agg_state: HashMap<String, AggAccumState>,
+    agg_state: NameMap<AggAccumState>,
     /// Whether the aggregation states track their changes (between
     /// `arm_tables` and `disarm_tables`).
     aggs_armed: bool,
     /// Non-incremental aggregation lets that no rule, table or materialized
     /// let enumerates: they are never materialized; a lookup computes the
     /// group(s) it asks for on demand (see [`Engine::agg_rows_on_demand`]).
-    agg_on_demand: HashSet<String>,
+    agg_on_demand: NameSet,
     /// Current time (verbose mode)
     current_time: std::time::SystemTime
 }
@@ -609,10 +611,10 @@ fn agg_reduce(op: AggOp, vals: &[Value]) -> Option<Value> {
 
 /// Assemble a result row over `columns` from a group key and a result value,
 /// looking up each column by name (group var or result var).
-fn build_agg_row(columns: &[(String, Ty)], groups: &[String], key: &[Value],
-                 result_name: &str, result: &Value) -> Row {
+fn build_agg_row(columns: &[(Name, Ty)], groups: &[Name], key: &[Value],
+                 result_name: Name, result: &Value) -> Row {
     columns.iter().map(|(n, _)| {
-        if n == result_name { result.clone() }
+        if *n == result_name { result.clone() }
         else {
             match groups.iter().position(|g| g == n) {
                 Some(i) => key.get(i).cloned().unwrap_or(Value::Bool(false)),
@@ -623,8 +625,8 @@ fn build_agg_row(columns: &[(String, Ty)], groups: &[String], key: &[Value],
 }
 
 /// Assemble a Top result row from a group key and one output tuple.
-fn build_top_row(columns: &[(String, Ty)], groups: &[String], key: &[Value],
-                 results: &[(String, Ty)], out: &[Value]) -> Row {
+fn build_top_row(columns: &[(Name, Ty)], groups: &[Name], key: &[Value],
+                 results: &[(Name, Ty)], out: &[Value]) -> Row {
     columns.iter().map(|(n, _)| {
         if let Some(i) = groups.iter().position(|g| g == n) {
             key.get(i).cloned().unwrap_or(Value::Bool(false))
@@ -650,9 +652,9 @@ fn py_to_value(py: Python, obj: &Py<PyAny>) -> Value {
 /// Serializable snapshot of mutable engine state.
 #[derive(Serialize, Deserialize)]
 pub struct EngineState {
-    pub tables: HashMap<String, Table>,
-    pub let_tables: HashMap<String, Table>,
-    pub let_full: BTreeSet<String>,
+    pub tables: NameMap<Table>,
+    pub let_tables: NameMap<Table>,
+    pub let_full: BTreeSet<Name>,
     pub obligations: HashMap<u64, Vec<Obligation>>,
     pub next_tp_obligations: Vec<Obligation>,
     pub current_ts: Option<u64>,
@@ -663,10 +665,10 @@ pub struct EngineState {
 
 impl Engine {
     pub fn new(program: Program, label_mode: bool, json_mode: bool, verbose_mode: bool, verbose_level: u8, flat_mode: bool) -> Self {
-        let mut event_names: BTreeSet<String> = program
+        let mut event_names: NameSet = program
             .event_decls
             .iter()
-            .map(|d| d.name.clone())
+            .map(|d| d.name)
             .collect();
         // Builtin time-point / time-stamp events.  These are not declared in the
         // program (the OCaml compiler emits `tp(i)` / `ts(t)` as bare predicates);
@@ -674,46 +676,46 @@ impl Engine {
         // time-point.  Register them as events here, before the dependency maps
         // are built, so clause feasibility and incremental updates treat them as
         // proper trace events.
-        event_names.insert("tp".to_string());
-        event_names.insert("ts".to_string());
+        event_names.insert(Name::TP);
+        event_names.insert(Name::TS);
 
-        let mut tables = HashMap::default();
+        let mut tables = NameMap::default();
         
         for td in &program.tables {
-            let cols: Vec<String> = td.columns.iter().map(|(n, _)| n.clone()).collect();
-            let mut table = Table::new(td.name.clone(), cols);
+            let cols: Vec<String> = td.columns.iter().map(|(n, _)| n.to_string()).collect();
+            let mut table = Table::new(td.name.to_string(), cols);
             table.window = td.window;
             table.lagged = td.lagged;
-            tables.insert(td.name.clone(), table);
+            tables.insert(td.name, table);
         }
 
-        let mut let_tables = HashMap::default();
+        let mut let_tables = NameMap::default();
 
         for ld in &program.let_defs {
             if !ld.is_filter {
-                let cols: Vec<String> = ld.params.iter().map(|(n, _)| n.clone()).collect();
-                let_tables.insert(ld.name.clone(), Table::new(ld.name.clone(), cols));
+                let cols: Vec<String> = ld.params.iter().map(|(n, _)| n.to_string()).collect();
+                let_tables.insert(ld.name, Table::new(ld.name.to_string(), cols));
             }
         }
         // Aggregation / table-op lets are backed by a result table too.
         for ad in &program.agg_lets {
-            let cols: Vec<String> = ad.columns.iter().map(|(n, _)| n.clone()).collect();
-            let_tables.insert(ad.name.clone(), Table::new(ad.name.clone(), cols));
+            let cols: Vec<String> = ad.columns.iter().map(|(n, _)| n.to_string()).collect();
+            let_tables.insert(ad.name, Table::new(ad.name.to_string(), cols));
         }
         for td in &program.top_lets {
-            let cols: Vec<String> = td.columns.iter().map(|(n, _)| n.clone()).collect();
-            let_tables.insert(td.name.clone(), Table::new(td.name.clone(), cols));
+            let cols: Vec<String> = td.columns.iter().map(|(n, _)| n.to_string()).collect();
+            let_tables.insert(td.name, Table::new(td.name.to_string(), cols));
         }
-        let agg_lets: HashMap<String, AggLetDef> =
-            program.agg_lets.iter().map(|d| (d.name.clone(), d.clone())).collect();
-        let top_lets: HashMap<String, TopLetDef> =
-            program.top_lets.iter().map(|d| (d.name.clone(), d.clone())).collect();
+        let agg_lets: NameMap<AggLetDef> =
+            program.agg_lets.iter().map(|d| (d.name, d.clone())).collect();
+        let top_lets: NameMap<TopLetDef> =
+            program.top_lets.iter().map(|d| (d.name, d.clone())).collect();
 
         // Collect let definitions
-        let let_defs: HashMap<String, LetDef> = program
+        let let_defs: NameMap<LetDef> = program
             .let_defs
             .iter()
-            .map(|d| (d.name.clone(), d.clone()))
+            .map(|d| (d.name, d.clone()))
             .collect();
 
         // Compile all Python functions (scalar `fun` + table `tfun`) into a
@@ -739,10 +741,10 @@ impl Engine {
         };
         let needs_module = !program.fun_decls.is_empty() || !program.tfun_decls.is_empty();
         let (py_functions, tfun_functions): (
-            HashMap<String, (Vec<String>, Py<PyAny>)>,
-            HashMap<String, Py<PyAny>>,
+            NameMap<(Vec<String>, Py<PyAny>)>,
+            NameMap<Py<PyAny>>,
         ) = if !needs_module {
-            (HashMap::default(), HashMap::default())
+            (NameMap::default(), NameMap::default())
         } else {
             Python::with_gil(|py| {
                 // Build the single module source: preamble, then every def.
@@ -751,10 +753,13 @@ impl Engine {
                     src.push_str(&program.py_preamble);
                     src.push('\n');
                 }
+                let params = |fd: &FunDecl| -> Vec<String> {
+                    fd.param_names.iter().map(|n| n.to_string()).collect()
+                };
                 for fd in &program.fun_decls {
                     src.push_str(&format!(
                         "def {}({}):\n{}\n",
-                        escape_py_kw(&fd.name), fd.param_names.join(", "), indent(&fd.body)
+                        escape_py_kw(fd.name.as_str()), params(fd).join(", "), indent(&fd.body)
                     ));
                 }
                 for td in &program.tfun_decls {
@@ -764,17 +769,17 @@ impl Engine {
                 }
                 let module = PyModule::from_code_bound(py, &src, "funcs.py", "funcs")
                     .unwrap_or_else(|e| panic!("Python compilation error in --func module: {}", e));
-                let mut py_fns = HashMap::default();
+                let mut py_fns = NameMap::default();
                 for fd in &program.fun_decls {
-                    let func = module.getattr(escape_py_kw(&fd.name).as_str())
+                    let func = module.getattr(escape_py_kw(fd.name.as_str()).as_str())
                         .unwrap_or_else(|e| panic!("Cannot find Python function '{}': {}", fd.name, e));
-                    py_fns.insert(fd.name.clone(), (fd.param_names.clone(), func.into_any().unbind()));
+                    py_fns.insert(fd.name, (params(fd), func.into_any().unbind()));
                 }
-                let mut tfun_fns = HashMap::default();
+                let mut tfun_fns = NameMap::default();
                 for td in &program.tfun_decls {
                     let func = module.getattr(format!("_eftf_{}", td.name).as_str())
                         .unwrap_or_else(|e| panic!("Cannot find tfun '{}': {}", td.name, e));
-                    tfun_fns.insert(td.name.clone(), func.into_any().unbind());
+                    tfun_fns.insert(td.name, func.into_any().unbind());
                 }
                 (py_fns, tfun_fns)
             })
@@ -800,30 +805,30 @@ impl Engine {
         // Every on-demand-computed definition: plain lets + aggregation lets +
         // table-op lets.  A clause referencing any of these must trigger its
         // computation first, so dependency scans use this combined name set.
-        let let_names: HashSet<String> = let_defs.keys().cloned()
-            .chain(agg_lets.keys().cloned())
-            .chain(top_lets.keys().cloned())
+        let let_names: NameSet = let_defs.keys()
+            .chain(agg_lets.keys())
+            .chain(top_lets.keys())
             .collect();
-        let rule_let_deps: Vec<Vec<String>> = program.rules.iter()
+        let rule_let_deps: Vec<Vec<Name>> = program.rules.iter()
             .map(|r| compute_clause_let_refs(&r.trigger, &let_names))
             .collect();
-        let mut let_let_deps: HashMap<String, Vec<String>> = program.let_defs.iter()
-            .map(|ld| (ld.name.clone(), compute_clause_let_refs(&ld.clause, &let_names)))
+        let mut let_let_deps: NameMap<Vec<Name>> = program.let_defs.iter()
+            .map(|ld| (ld.name, compute_clause_let_refs(&ld.clause, &let_names)))
             .collect();
         for ad in &program.agg_lets {
-            let_let_deps.insert(ad.name.clone(), compute_clause_let_refs(&ad.clause, &let_names));
+            let_let_deps.insert(ad.name, compute_clause_let_refs(&ad.clause, &let_names));
         }
         for td in &program.top_lets {
-            let_let_deps.insert(td.name.clone(), compute_clause_let_refs(&td.clause, &let_names));
+            let_let_deps.insert(td.name, compute_clause_let_refs(&td.clause, &let_names));
         }
 
         Engine {
             program,
             tables,
             let_tables,
-            let_full: HashSet::default(),
-            let_computed: HashSet::default(),
-            event_names: event_names.into_iter().collect(),
+            let_full: NameSet::default(),
+            let_computed: NameSet::default(),
+            event_names,
             let_defs,
             py_functions,
             waves,
@@ -835,7 +840,7 @@ impl Engine {
             agg_lets,
             top_lets,
             tfun_functions,
-            agg_state: HashMap::default(),
+            agg_state: NameMap::default(),
             aggs_armed: false,
             agg_on_demand,
             obligations: HashMap::default(),
@@ -858,7 +863,7 @@ impl Engine {
         let elapsed = self.current_time.elapsed().unwrap_or_default();
         eprintln!("=== Engine state at timestamp {} ===", self.current_ts.unwrap());
         eprintln!("Tables:");
-        for (name, table) in &self.tables {
+        for (name, table) in self.tables.iter() {
             eprintln!("  {}: {} rows", name, table.len());
         }
         let pending_obligations: usize = self.obligations.values().map(|v| v.len()).sum();
@@ -961,7 +966,7 @@ impl Engine {
         let state = EngineState {
             tables: self.tables.clone(),
             let_tables: self.let_tables.clone(),
-            let_full: self.let_full.iter().cloned().collect(),
+            let_full: self.let_full.iter().collect(),
             obligations: self.obligations.clone(),
             next_tp_obligations: self.next_tp_obligations.clone(),
             current_ts: self.current_ts,
@@ -1009,7 +1014,7 @@ impl Engine {
     }
 
     fn is_tick_timepoint(&self, tp: &TimePoint) -> bool {
-        tp.events.len() == 1 && tp.events[0].name == "tick" && tp.events[0].args.is_empty()
+        tp.events.len() == 1 && tp.events[0].name == Name::TICK && tp.events[0].args.is_empty()
     }
 
     /// Read-only evaluation of a single rule against a fixed working set.
@@ -1036,11 +1041,11 @@ impl Engine {
         } else {
             let mut a = tp.clone();
             a.events.push(EventInstance {
-                name: "tp".to_string(),
+                name: Name::TP,
                 args: vec![Value::Int(cur_tp as i64)],
             });
             a.events.push(EventInstance {
-                name: "ts".to_string(),
+                name: Name::TS,
                 args: vec![Value::Int(new_ts as i64)],
             });
             augmented = a;
@@ -1123,16 +1128,16 @@ impl Engine {
         let mut working_events: Vec<EventInstance> = tp.events.clone();
         // Track labels per event in the working set so that labels propagate
         // through the causal chain (label stack).
-        let working_labels: HashMap<(String, Vec<Value>), Vec<String>> =
+        let working_labels: HashMap<(Name, Vec<Value>), Vec<String>> =
             HashMap::default();
         // Track which (event_name, args) pairs we've already produced to detect
         // new additions.  Pre-populate with the timepoint's own events so that
         // we never cause an event that already exists.
-        let mut caused_set: HashSet<(String, Vec<Value>)> = HashSet::default();
+        let mut caused_set: HashSet<(Name, Vec<Value>)> = HashSet::default();
         for ev in &tp.events {
-            caused_set.insert((ev.name.clone(), ev.args.clone()));
+            caused_set.insert((ev.name, ev.args.clone()));
         }
-        let mut suppressed_set: HashSet<(String, Vec<Value>)> = HashSet::default();
+        let mut suppressed_set: HashSet<(Name, Vec<Value>)> = HashSet::default();
 
         // Drain next-tp obligations (from Next operator) — they fire reactively
         // when the appropriate real time-point arrives.  A chain of `n` nested
@@ -1160,7 +1165,7 @@ impl Engine {
             if valid {
                 match ob.action {
                     RuleAction::Cause => {
-                        let key = (ob.event.name.clone(), ob.event.args.clone());
+                        let key = (ob.event.name, ob.event.args.clone());
                         if !caused_set.contains(&key) {
                             caused_set.insert(key);
                             working_events.push(ob.event.clone());
@@ -1170,7 +1175,7 @@ impl Engine {
                     RuleAction::Suppress => {
                         // Suppress only applies if the event is actually present
                         // in the incoming time-point's events.
-                        let key = (ob.event.name.clone(), ob.event.args.clone());
+                        let key = (ob.event.name, ob.event.args.clone());
                         if caused_set.contains(&key) && !suppressed_set.contains(&key) {
                             suppressed_set.insert(key);
                             obligation_suppressed.push(ob.event.clone());
@@ -1188,7 +1193,7 @@ impl Engine {
         let mut last_processed = tp.events.len();
         // Names of events suppressed (and removed from the working set) since
         // the last table/rule refresh.
-        let mut removed_names: HashSet<String> = HashSet::default();
+        let mut removed_names: NameSet = NameSet::default();
         // Events suppressed by due obligations leave the working set too, as
         // those suppressed by rules below do (R₀ = T ∪ (D∖S) ∪ C).
         for ev in obligation_suppressed {
@@ -1216,18 +1221,18 @@ impl Engine {
                 eprintln!("  │ (no enforcement actions)");
             }
             for (ev, _) in &all_suppress {
-                if !ev.name.starts_with("Cau_") && !ev.name.starts_with("Sup_") {
+                if !is_internal(ev.name) {
                     eprintln!("  │ SUPPRESS {}", ev);
                 }
             }
             for (ev, _) in &all_cause {
-                if !ev.name.starts_with("Cau_") && !ev.name.starts_with("Sup_") {
+                if !is_internal(ev.name) {
                     eprintln!("  │ CAUSE {}", ev);
                 }
             }
             // Internal Cau_/Sup_ events (condensed)
-            let n_internal_cau = all_cause.iter().filter(|(ev, _)| ev.name.starts_with("Cau_") || ev.name.starts_with("Sup_")).count();
-            let n_internal_sup = all_suppress.iter().filter(|(ev, _)| ev.name.starts_with("Cau_") || ev.name.starts_with("Sup_")).count();
+            let n_internal_cau = all_cause.iter().filter(|(ev, _)| is_internal(ev.name)).count();
+            let n_internal_sup = all_suppress.iter().filter(|(ev, _)| is_internal(ev.name)).count();
             if n_internal_cau > 0 || n_internal_sup > 0 {
                 eprintln!("  │ ({} internal cause, {} internal suppress)", n_internal_cau, n_internal_sup);
             }
@@ -1260,7 +1265,7 @@ impl Engine {
         // The lagged tables describe this time-point of the *output* trace:
         // its events after enforcement, (D ∖ S) ∪ C, not the input events.
         let final_events: Vec<EventInstance> = working_events.iter()
-            .filter(|e| !suppressed_set.contains(&(e.name.clone(), e.args.clone())))
+            .filter(|e| !suppressed_set.contains(&(e.name, e.args.clone())))
             .cloned().collect();
         self.update_tables_and_lets(&final_events, true);
         let phase3_elapsed = phase3_start.elapsed();
@@ -1327,8 +1332,8 @@ impl Engine {
             // re-derive the exact same events, which the caused/suppressed
             // dedup sets discard anyway.
             if working_events.len() > last_processed || !removed_names.is_empty() {
-                let mut changed: HashSet<String> = removed_names.drain().collect();
-                for ev in &working_events[last_processed..] { changed.insert(ev.name.clone()); }
+                let mut changed: NameSet = std::mem::take(&mut removed_names);
+                for ev in &working_events[last_processed..] { changed.insert(ev.name); }
                 last_processed = working_events.len();
                 pending_rules.extend(self.rederive(&changed, &working_events));
             }
@@ -1346,8 +1351,8 @@ impl Engine {
 
             // Event names present in the working set, for the per-rule
             // feasibility pre-check (rebuilt whenever the working set changes).
-            let mut present_names: HashSet<String> =
-                working_events.iter().map(|e| e.name.clone()).collect();
+            let mut present_names: NameSet =
+                working_events.iter().map(|e| e.name).collect();
 
             for &rule_idx in &sec.rules {
                 if let Some(aff) = &affected_rules {
@@ -1365,8 +1370,8 @@ impl Engine {
                 // Ensure lets via precomputed dep list — avoids AST traversal and rule clone.
                 // SAFETY: rule_let_deps is built once in `new` and never mutated during
                 // evaluation; the raw ptr lets us iterate it while calling &mut self.
-                let deps: *const Vec<String> = &self.rule_let_deps[rule_idx];
-                for dep in unsafe { &*deps } { self.ensure_let_computed(dep, &working_events); }
+                let deps: *const Vec<Name> = &self.rule_let_deps[rule_idx];
+                for &dep in unsafe { &*deps } { self.ensure_let_computed(dep, &working_events); }
                 let bindings = self.match_clause_against_events(&rule.trigger, &working_events);
 
                 let action_sym = match rule.action { RuleAction::Cause => "+", RuleAction::Suppress => "-", RuleAction::Observe => "?" };
@@ -1407,13 +1412,13 @@ impl Engine {
                                     let resolved_args: Vec<Value> = pat.args.iter().map(|a| {
                                         match a {
                                             PatternArg::Var(name) => {
-                                                env.get(name).cloned().unwrap_or(Value::Bool(false))
+                                                env.get(*name).cloned().unwrap_or(Value::Bool(false))
                                             }
                                             PatternArg::Literal(v) => v.clone(),
                                             PatternArg::Wildcard => Value::Bool(false),
                                         }
                                     }).collect();
-                                    let key = (pat.name.clone(), resolved_args);
+                                    let key = (pat.name, resolved_args);
                                     if let Some(labels) = working_labels.get(&key) {
                                         for l in labels {
                                             if !inh.contains(l) {
@@ -1435,7 +1440,7 @@ impl Engine {
                         .iter()
                         .map(|p| self.try_eval_term(p, env).clone().unwrap_or(Value::Bool(false)))
                         .collect();
-                    let ev = EventInstance { name: rule.event.clone(), args };
+                    let ev = EventInstance { name: rule.event, args };
                     vlog!(self, "  rule #{} {}{}  → MATCHED → {}",
                             rule_idx, action_sym, rule.event, ev);
 
@@ -1488,11 +1493,11 @@ impl Engine {
                     } else {
                         match rule.action {
                             RuleAction::Suppress => {
-                                let key = (ev.name.clone(), ev.args.clone());
+                                let key = (ev.name, ev.args.clone());
                                 if !suppressed_set.contains(&key) {
                                     suppressed_set.insert(key);
                                     if !combined_labels.is_empty() {
-                                        working_labels.insert((ev.name.clone(), ev.args.clone()), combined_labels.clone());
+                                        working_labels.insert((ev.name, ev.args.clone()), combined_labels.clone());
                                     }
                                     // R₀ = T ∪ (D∖S) ∪ C: a suppressed event is
                                     // removed from the working set; tables and
@@ -1502,17 +1507,17 @@ impl Engine {
                                         .position(|e| e.name == ev.name && e.args == ev.args) {
                                         working_events.remove(pos);
                                         if pos < last_processed { last_processed -= 1; }
-                                        removed_names.insert(ev.name.clone());
+                                        removed_names.insert(ev.name);
                                     }
                                     new_suppress.push((ev, combined_labels));
                                 }
                             }
                             RuleAction::Cause => {
-                                let key = (ev.name.clone(), ev.args.clone());
+                                let key = (ev.name, ev.args.clone());
                                 if !caused_set.contains(&key) {
                                     caused_set.insert(key);
                                     if !combined_labels.is_empty() {
-                                        working_labels.insert((ev.name.clone(), ev.args.clone()), combined_labels.clone());
+                                        working_labels.insert((ev.name, ev.args.clone()), combined_labels.clone());
                                     }
                                     working_events.push(ev.clone());
                                     new_cause.push((ev, combined_labels));
@@ -1528,11 +1533,11 @@ impl Engine {
                 // what this rule's actions changed, so that no rule reads a
                 // let or table that is stale with respect to the events.
                 if working_events.len() > last_processed || !removed_names.is_empty() {
-                    let mut changed: HashSet<String> = removed_names.drain().collect();
-                    for ev in &working_events[last_processed..] { changed.insert(ev.name.clone()); }
+                    let mut changed: NameSet = std::mem::take(&mut removed_names);
+                    for ev in &working_events[last_processed..] { changed.insert(ev.name); }
                     last_processed = working_events.len();
                     pending_rules.extend(self.rederive(&changed, &working_events));
-                    present_names = working_events.iter().map(|e| e.name.clone()).collect();
+                    present_names = working_events.iter().map(|e| e.name).collect();
                 }
             }
 
@@ -1587,8 +1592,8 @@ impl Engine {
         // iteration start).  Do it now so that persistent tables (e.g. Once0)
         // remember caused events and don't fire again at the next timepoint.
         if working_events.len() > last_processed || !removed_names.is_empty() {
-            let mut changed: HashSet<String> = removed_names.drain().collect();
-            for ev in &working_events[last_processed..] { changed.insert(ev.name.clone()); }
+            let mut changed: NameSet = std::mem::take(&mut removed_names);
+            for ev in &working_events[last_processed..] { changed.insert(ev.name); }
             let _ = self.rederive(&changed, &working_events);
         }
         self.disarm_tables();
@@ -1610,8 +1615,8 @@ impl Engine {
         self.current_ts = Some(ts);
         let mut proactive_cause: Vec<(EventInstance, Vec<String>)> = Vec::new();
         let mut proactive_suppress: Vec<(EventInstance, Vec<String>)> = Vec::new();
-        let mut seen_cause: HashSet<(String, Vec<Value>)> = HashSet::default();
-        let mut seen_suppress: HashSet<(String, Vec<Value>)> = HashSet::default();
+        let mut seen_cause: HashSet<(Name, Vec<Value>)> = HashSet::default();
+        let mut seen_suppress: HashSet<(Name, Vec<Value>)> = HashSet::default();
         // Validate filters reach let-bindings on demand, against the most
         // recently processed time-point's events (cloned to satisfy the borrow
         // checker — `ensure_lets_for_filter` mutates the let-tables).
@@ -1626,7 +1631,7 @@ impl Engine {
                 None => true,
             };
             if valid {
-                let key = (ob.event.name.clone(), ob.event.args.clone());
+                let key = (ob.event.name, ob.event.args.clone());
                 match ob.action {
                     RuleAction::Cause => {
                         if seen_cause.insert(key) {
@@ -1681,7 +1686,7 @@ impl Engine {
                     None => true,
                 };
                 if valid {
-                    let key = (ob.event.name.clone(), ob.event.args.clone());
+                    let key = (ob.event.name, ob.event.args.clone());
                     match ob.action {
                         RuleAction::Cause => {
                             if seen_cause.insert(key) {
@@ -1712,11 +1717,11 @@ impl Engine {
             self.arm_tables();
             self.let_computed.clear();
             self.update_tables_and_lets(&seed, false);
-            let mut working_labels: HashMap<(String, Vec<Value>), Vec<String>> = HashMap::default();
+            let mut working_labels: HashMap<(Name, Vec<Value>), Vec<String>> = HashMap::default();
             if self.label_mode {
                 for (ev, labels) in &proactive_cause {
                     if !labels.is_empty() {
-                        working_labels.insert((ev.name.clone(), ev.args.clone()), labels.clone());
+                        working_labels.insert((ev.name, ev.args.clone()), labels.clone());
                     }
                 }
             }
@@ -1729,7 +1734,7 @@ impl Engine {
                 all_cause: proactive_cause,
                 all_suppress: proactive_suppress,
                 last_processed,
-                removed_names: HashSet::default(),
+                removed_names: NameSet::default(),
             };
             self.saturate(&mut sat, true);
             proactive_cause = sat.all_cause;
@@ -1777,10 +1782,10 @@ impl Engine {
         let ts = self.current_ts.unwrap();
         let latency_micros = self.current_time.elapsed().unwrap_or_default().as_micros() as u64;
         let cause_filtered: Vec<_> = cause.iter()
-            .filter(|(ev, _)| !ev.name.starts_with("Cau_") && !ev.name.starts_with("Sup_"))
+            .filter(|(ev, _)| !is_internal(ev.name))
             .cloned().collect();
         let suppress_filtered: Vec<_> = suppress.iter()
-            .filter(|(ev, _)| !ev.name.starts_with("Cau_") && !ev.name.starts_with("Sup_"))
+            .filter(|(ev, _)| !is_internal(ev.name))
             .cloned().collect();
         self.output_buffer.push(EnfOutput {
             ts,
@@ -1827,13 +1832,13 @@ impl Engine {
 
     /// The lets and tables that read one of the names in `changed` (events,
     /// lets or tables), directly or transitively.
-    fn dependents(&self, changed: &HashSet<String>) -> HashSet<String> {
-        let mut reach: HashSet<String> = HashSet::default();
-        let mut todo: Vec<&String> = changed.iter().collect();
+    fn dependents(&self, changed: &NameSet) -> NameSet {
+        let mut reach: NameSet = NameSet::default();
+        let mut todo: Vec<Name> = changed.iter().collect();
         while let Some(n) = todo.pop() {
             if let Some(rs) = self.readers.get(n) {
-                for r in rs {
-                    if reach.insert(r.clone()) { todo.push(r); }
+                for &r in rs {
+                    if reach.insert(r) { todo.push(r); }
                 }
             }
         }
@@ -1849,15 +1854,14 @@ impl Engine {
     /// would only be correct for clauses monotone in the events, which
     /// negated filters and `¬f`-remove clauses are not.  Invalidates the
     /// dependent lets and returns the rules whose trigger reads any of this.
-    fn rederive(&mut self, changed: &HashSet<String>, working_events: &[EventInstance]) -> HashSet<usize> {
+    fn rederive(&mut self, changed: &NameSet, working_events: &[EventInstance]) -> HashSet<usize> {
         let reach = self.dependents(changed);
-        for n in &reach { self.let_computed.remove(n); }
-        let tables: HashSet<String> = reach.iter()
+        for n in reach.iter() { self.let_computed.remove(n); }
+        let tables: NameSet = reach.iter()
             .filter(|n| self.tables.get(*n).map_or(false, |t| !t.lagged))
-            .cloned()
             .collect();
         if !tables.is_empty() {
-            for t in &tables {
+            for t in tables.iter() {
                 self.tables.get_mut(t).unwrap().restore_checkpoint();
             }
             // An incremental aggregation has folded the rows its source table
@@ -1865,16 +1869,16 @@ impl Engine {
             // of them.  Withdraw them all from the accumulators too: the
             // aggregation (in `reach`, as a reader of the table) refolds the
             // table's rows when next computed.
-            for n in &reach {
+            for n in reach.iter() {
                 let src = self.agg_lets.get(n).and_then(|ad| ad.incremental.as_ref());
-                if src.map_or(false, |t| tables.contains(t)) {
+                if src.map_or(false, |t| tables.contains(*t)) {
                     if let Some(st) = self.agg_state.get_mut(n) { st.restore(); }
                 }
             }
             self.update_tables_and_lets_filtered(working_events, false, Some(&tables));
             // Lets computed during the re-derivation may have read a table
             // before it was re-derived.
-            for n in &reach { self.let_computed.remove(n); }
+            for n in reach.iter() { self.let_computed.remove(n); }
         }
         let mut rules: HashSet<usize> = HashSet::default();
         for n in changed.iter().chain(reach.iter()) {
@@ -1889,9 +1893,9 @@ impl Engine {
         &mut self,
         events: &[EventInstance],
         lagged: bool,
-        only_tables: Option<&HashSet<String>>,
+        only_tables: Option<&NameSet>,
     ) {
-        let present_names: HashSet<String> = events.iter().map(|e| e.name.clone()).collect();
+        let present_names: NameSet = events.iter().map(|e| e.name).collect();
         let items = std::mem::take(&mut self.program.items);
         for item in &items {
             match item {
@@ -1900,7 +1904,7 @@ impl Engine {
                         continue;
                     }
                     if let Some(filter) = only_tables {
-                        if !filter.contains(&td.name) {
+                        if !filter.contains(td.name) {
                             continue;
                         }
                     }
@@ -1919,12 +1923,12 @@ impl Engine {
                     if rm_feasible {
                         if let Some(ref rm_clause) = td.remove_clause {
                         let rm_envs = if rm_clause.patterns.is_empty() || rm_clause.patterns.iter().all(|d| d.is_empty()) {
-                            if let Some(table) = self.tables.get(&td.name) {
+                            if let Some(table) = self.tables.get(td.name) {
                                 let mut envs = Vec::new();
                                 for row in table.iter() {
                                     let mut env = Env::new();
                                     for ((col_name, _), val) in td.columns.iter().zip(row.iter()) {
-                                        env.insert(col_name.as_str(), val.clone());
+                                        env.insert(*col_name, val.clone());
                                     }
                                     envs.push(env);
                                 }
@@ -1938,7 +1942,7 @@ impl Engine {
                         for env in &rm_envs {
                             let row: Row = td.columns.iter()
                                 .map(|(col_name, _)| {
-                                    env.get(col_name).unwrap_or_else(|| {
+                                    env.get(*col_name).unwrap_or_else(|| {
                                         panic!(
                                             "Table '{}' remove clause: column '{}' not bound by patterns",
                                             td.name, col_name
@@ -1947,7 +1951,7 @@ impl Engine {
                                 })
                                 .collect();
                             if self.eval_filter(&rm_clause.filter, env, events) {
-                                if let Some(table) = self.tables.get_mut(&td.name) {
+                                if let Some(table) = self.tables.get_mut(td.name) {
                                     table.remove(&row);
                                 }
                             }
@@ -1958,9 +1962,9 @@ impl Engine {
                         let add_bindings = self.match_clause_against_events(&td.add_clause, events);
                         for env in &add_bindings {
                             let row: Row = td.columns.iter()
-                                .map(|(col_name, _)| env.get(col_name).cloned().unwrap_or(Value::Bool(false)))
+                                .map(|(col_name, _)| env.get(*col_name).cloned().unwrap_or(Value::Bool(false)))
                                 .collect();
-                            if let Some(table) = self.tables.get_mut(&td.name) {
+                            if let Some(table) = self.tables.get_mut(td.name) {
                                 table.add(row);
                             }
                         }
@@ -1981,7 +1985,7 @@ impl Engine {
     fn update_tables_and_lets(&mut self, events: &[EventInstance], lagged: bool) {
         // Take items out temporarily — none of the called methods access program.items,
         // so self can be mutably borrowed inside the loop without cloning the full Vec.
-        let present_names: HashSet<String> = events.iter().map(|e| e.name.clone()).collect();
+        let present_names: NameSet = events.iter().map(|e| e.name).collect();
         let items = std::mem::take(&mut self.program.items);
         for item in &items {
             match item {
@@ -2006,12 +2010,12 @@ impl Engine {
                     // If both match the same row, add wins (matches Since semantics).
                     if let Some(ref rm_clause) = td.remove_clause.as_ref().filter(|_| rm_feasible) {
                         let rm_envs = if rm_clause.patterns.is_empty() || rm_clause.patterns.iter().all(|d| d.is_empty()) {
-                            if let Some(table) = self.tables.get(&td.name) {
+                            if let Some(table) = self.tables.get(td.name) {
                                 let mut envs = Vec::new();
                                 for row in table.iter() {
                                     let mut env = Env::new();
                                     for ((col_name, _), val) in td.columns.iter().zip(row.iter()) {
-                                        env.insert(col_name.as_str(), val.clone());
+                                        env.insert(*col_name, val.clone());
                                     }
                                     envs.push(env);
                                 }
@@ -2025,7 +2029,7 @@ impl Engine {
                         for env in &rm_envs {
                             let row: Row = td.columns.iter()
                                 .map(|(col_name, _)| {
-                                    env.get(col_name).unwrap_or_else(|| {
+                                    env.get(*col_name).unwrap_or_else(|| {
                                         panic!(
                                             "Table '{}' remove clause: column '{}' not bound by patterns",
                                             td.name, col_name
@@ -2034,7 +2038,7 @@ impl Engine {
                                 })
                                 .collect();
                             if self.eval_filter(&rm_clause.filter, env, events) {
-                                if let Some(table) = self.tables.get_mut(&td.name) {
+                                if let Some(table) = self.tables.get_mut(td.name) {
                                     let existed = table.remove(&row);
                                     if existed {
                                         vlog!(self, "  table {} -= [{}]", td.name,
@@ -2052,7 +2056,7 @@ impl Engine {
                             eprintln!("  [v2] table {} add clause: {} binding(s) from {} events",
                                 td.name, add_bindings.len(), events.len());
                         }
-                        if self.verbose_level >= 2 && add_bindings.is_empty() && td.name.starts_with("Once") {
+                        if self.verbose_level >= 2 && add_bindings.is_empty() && td.name.as_str().starts_with("Once") {
                             eprintln!("  [v2] table {} add clause: NO bindings (filter unsatisfied) with {} events",
                                 td.name, events.len());
                         }
@@ -2061,10 +2065,10 @@ impl Engine {
                                 .columns
                                 .iter()
                                 .map(|(col_name, _)| {
-                                    env.get(col_name).cloned().unwrap_or(Value::Bool(false))
+                                    env.get(*col_name).cloned().unwrap_or(Value::Bool(false))
                                 })
                                 .collect();
-                            if let Some(table) = self.tables.get_mut(&td.name) {
+                            if let Some(table) = self.tables.get_mut(td.name) {
                                 let is_new = table.add(row.clone());
                                 if is_new {
                                     vlog!(self, "  table {} += [{}]", td.name,
@@ -2087,7 +2091,7 @@ impl Engine {
         if self.verbose_level >= 2 {
             eprintln!("  ┌─ Table contents after update ─");
             let mut any = false;
-            for (name, table) in &self.tables {
+            for (name, table) in self.tables.iter() {
                 if table.len() > 0 {
                     any = true;
                     eprintln!("  │ {} ({} rows):", name, table.len());
@@ -2097,7 +2101,7 @@ impl Engine {
                     }
                 }
             }
-            for (name, table) in &self.let_tables {
+            for (name, table) in self.let_tables.iter() {
                 if table.len() > 0 {
                     any = true;
                     eprintln!("  │ {} ({} rows):", name, table.len());
@@ -2121,13 +2125,13 @@ impl Engine {
     /// callers are responsible for first computing any let-bindings it depends on.
     fn compute_let_table(&mut self, ld: &LetDef, events: &[EventInstance]) {
         // Clear previous rows — let-defs are re-evaluated from scratch.
-        if let Some(let_table) = self.let_tables.get_mut(&ld.name) {
+        if let Some(let_table) = self.let_tables.get_mut(ld.name) {
             let_table.clear();
         }
-        self.let_full.remove(&ld.name);
+        self.let_full.remove(ld.name);
         // Name-level pre-check: with these events the clause cannot match, so
         // the (already cleared) table is final.
-        let present_names: HashSet<String> = events.iter().map(|e| e.name.clone()).collect();
+        let present_names: NameSet = events.iter().map(|e| e.name).collect();
         if !self.clause_feasible(&ld.clause, &present_names) {
             return;
         }
@@ -2138,27 +2142,27 @@ impl Engine {
         }
         for env in &add_bindings {
             // Check if all parameters are bound in the env
-            let all_bound = ld.params.iter().all(|(col_name, _)| env.contains_key(col_name));
+            let all_bound = ld.params.iter().all(|(col_name, _)| env.contains_key(*col_name));
             if !all_bound {
                 // At least one parameter is unbound → the let-def
                 // is universally true (matches any argument tuple).
-                self.let_full.insert(ld.name.clone());
+                self.let_full.insert(ld.name);
             }
             let row: Row = ld
                 .params
                 .iter()
                 .map(|(col_name, _)| {
-                    env.get(col_name).cloned().unwrap_or(Value::Bool(false))
+                    env.get(*col_name).cloned().unwrap_or(Value::Bool(false))
                 })
                 .collect();
             if self.verbose_mode {
-                if let Some(let_table) = self.let_tables.get_mut(&ld.name) {
+                if let Some(let_table) = self.let_tables.get_mut(ld.name) {
                     if let_table.add(row.clone()) {
                         vlog!(self, "  let table {} += [{}]", ld.name,
                               row.iter().map(|v| format!("{}", v)).collect::<Vec<_>>().join(", "));
                     }
                 }
-            } else if let Some(let_table) = self.let_tables.get_mut(&ld.name) {
+            } else if let Some(let_table) = self.let_tables.get_mut(ld.name) {
                 let_table.add(row);
             }
         }
@@ -2173,18 +2177,18 @@ impl Engine {
     /// group variables bound, so its table guards are index probes, and the
     /// cost is the size of the group rather than of the whole operand.  The
     /// bindings are those of [`Self::compute_agg_let`] restricted to the group.
-    fn agg_rows_on_demand(&self, name: &str, constraints: &[(usize, Value)],
+    fn agg_rows_on_demand(&self, name: Name, constraints: &[(usize, Value)],
                           events: &[EventInstance]) -> Vec<Row> {
         let ad = &self.agg_lets[name];
         let mut seed = Env::new();
         for (i, v) in constraints {
             if let Some((col, _)) = ad.columns.get(*i) {
                 if ad.groups.iter().any(|g| g == col) {
-                    seed.insert(col.as_str(), v.clone());
+                    seed.insert(*col, v.clone());
                 }
             }
         }
-        let all_groups_bound = ad.groups.iter().all(|g| seed.get(g).is_some());
+        let all_groups_bound = ad.groups.iter().all(|g| seed.get(*g).is_some());
         let bindings: Vec<Env> = if all_groups_bound {
             let matched: Vec<Env> = if ad.clause.patterns.is_empty() {
                 vec![seed]
@@ -2202,7 +2206,7 @@ impl Engine {
         let mut groups: HashMap<Vec<Value>, Vec<Value>> = HashMap::default();
         for env in &bindings {
             let key: Vec<Value> = ad.groups.iter()
-                .map(|g| env.get(g).cloned().unwrap_or(Value::Bool(false)))
+                .map(|g| env.get(*g).cloned().unwrap_or(Value::Bool(false)))
                 .collect();
             if let Some(v) = self.try_eval_term(&ad.term, env) {
                 groups.entry(key).or_default().push(v);
@@ -2210,7 +2214,7 @@ impl Engine {
         }
         groups.iter().filter_map(|(key, vals)| {
             agg_reduce(ad.op, vals)
-                .map(|result| build_agg_row(&ad.columns, &ad.groups, key, &ad.result.0, &result))
+                .map(|result| build_agg_row(&ad.columns, &ad.groups, key, ad.result.0, &result))
         }).collect()
     }
 
@@ -2218,12 +2222,12 @@ impl Engine {
         if ad.incremental.is_some() {
             return self.compute_agg_incremental(ad, events);
         }
-        if let Some(t) = self.let_tables.get_mut(&ad.name) { t.clear(); }
+        if let Some(t) = self.let_tables.get_mut(ad.name) { t.clear(); }
         let bindings = self.match_clause_against_events(&ad.clause, events);
         let mut groups: HashMap<Vec<Value>, Vec<Value>> = HashMap::default();
         for env in &bindings {
             let key: Vec<Value> = ad.groups.iter()
-                .map(|g| env.get(g).cloned().unwrap_or(Value::Bool(false)))
+                .map(|g| env.get(*g).cloned().unwrap_or(Value::Bool(false)))
                 .collect();
             if let Some(v) = self.try_eval_term(&ad.term, env) {
                 groups.entry(key).or_default().push(v);
@@ -2231,9 +2235,9 @@ impl Engine {
         }
         let rows: Vec<Row> = groups.iter().filter_map(|(key, vals)| {
             agg_reduce(ad.op, vals)
-                .map(|result| build_agg_row(&ad.columns, &ad.groups, key, &ad.result.0, &result))
+                .map(|result| build_agg_row(&ad.columns, &ad.groups, key, ad.result.0, &result))
         }).collect();
-        if let Some(t) = self.let_tables.get_mut(&ad.name) {
+        if let Some(t) = self.let_tables.get_mut(ad.name) {
             for row in rows { t.add(row); }
         }
     }
@@ -2241,25 +2245,25 @@ impl Engine {
     /// Incremental aggregation over an unbounded Once table: fold only the rows
     /// added since the last pass into per-group accumulators (O(new rows)).
     fn compute_agg_incremental(&mut self, ad: &AggLetDef, _events: &[EventInstance]) {
-        let once_name = match &ad.incremental { Some(n) => n.clone(), None => return };
+        let Some(once_name) = ad.incremental else { return };
         // Variable names bound to each column of the Once table, read off the
         // single guard pattern `once_name(v1, v2, …)` in the agg clause.
-        let argvars: Vec<String> = ad.clause.patterns.iter().flatten()
+        let argvars: Vec<Name> = ad.clause.patterns.iter().flatten()
             .find_map(|g| match g {
                 GuardPattern::Event(ep) if ep.name == once_name =>
                     Some(ep.args.iter().map(|a| match a {
                         PatternArg::Var(v) => v.clone(),
-                        _ => String::new(),
+                        _ => Name::EMPTY,
                     }).collect::<Vec<_>>()),
                 _ => None,
             })
             .unwrap_or_default();
         // New Once rows not yet folded (immutable reads only).
         let new_rows: Vec<Row> = {
-            let once_table = self.tables.get(&once_name)
-                .or_else(|| self.let_tables.get(&once_name));
+            let once_table = self.tables.get(once_name)
+                .or_else(|| self.let_tables.get(once_name));
             match once_table {
-                Some(t) => match self.agg_state.get(&ad.name) {
+                Some(t) => match self.agg_state.get(ad.name) {
                     Some(st) => t.iter().filter(|r| !st.seen.contains(*r)).cloned().collect(),
                     None => t.iter().cloned().collect(),
                 },
@@ -2270,18 +2274,18 @@ impl Engine {
         let folds: Vec<(Vec<Value>, Value)> = new_rows.iter().filter_map(|row| {
             let mut env = Env::new();
             for (v, val) in argvars.iter().zip(row.iter()) {
-                if !v.is_empty() { env.insert(v.as_str(), val.clone()); }
+                if *v != Name::EMPTY { env.insert(*v, val.clone()); }
             }
             let key: Vec<Value> = ad.groups.iter()
-                .map(|g| env.get(g).cloned().unwrap_or(Value::Bool(false)))
+                .map(|g| env.get(*g).cloned().unwrap_or(Value::Bool(false)))
                 .collect();
             self.try_eval_term(&ad.term, &env).map(|tv| (key, tv))
         }).collect();
         // Fold into the persistent accumulators.
         {
             let armed = self.aggs_armed;
-            let st = self.agg_state.entry(ad.name.clone())
-                .or_insert_with(|| AggAccumState {
+            let st = self.agg_state
+                .get_or_insert_with(ad.name, || AggAccumState {
                     undo: armed.then(AggUndo::default),
                     ..AggAccumState::default()
                 });
@@ -2292,12 +2296,12 @@ impl Engine {
         }
         // Rebuild the result table from the accumulators.
         let rows: Vec<Row> = {
-            let st = self.agg_state.get(&ad.name).unwrap();
+            let st = self.agg_state.get(ad.name).unwrap();
             st.groups.iter().filter_map(|(key, acc)| {
-                acc.result(ad.op).map(|result| build_agg_row(&ad.columns, &ad.groups, key, &ad.result.0, &result))
+                acc.result(ad.op).map(|result| build_agg_row(&ad.columns, &ad.groups, key, ad.result.0, &result))
             }).collect()
         };
-        if let Some(t) = self.let_tables.get_mut(&ad.name) {
+        if let Some(t) = self.let_tables.get_mut(ad.name) {
             t.clear();
             for row in rows { t.add(row); }
         }
@@ -2306,12 +2310,12 @@ impl Engine {
     /// Evaluate a table-operation let: per group, pass the rows' arg tuples to
     /// the Python `tfun` and bind its output tuples to the result columns.
     fn compute_top_let(&mut self, td: &TopLetDef, events: &[EventInstance]) {
-        if let Some(t) = self.let_tables.get_mut(&td.name) { t.clear(); }
+        if let Some(t) = self.let_tables.get_mut(td.name) { t.clear(); }
         let bindings = self.match_clause_against_events(&td.clause, events);
         let mut groups: HashMap<Vec<Value>, Vec<Vec<Value>>> = HashMap::default();
         for env in &bindings {
             let key: Vec<Value> = td.groups.iter()
-                .map(|g| env.get(g).cloned().unwrap_or(Value::Bool(false)))
+                .map(|g| env.get(*g).cloned().unwrap_or(Value::Bool(false)))
                 .collect();
             let argtuple: Vec<Value> = td.args.iter()
                 .map(|a| self.try_eval_term(a, env).unwrap_or(Value::Bool(false)))
@@ -2320,17 +2324,17 @@ impl Engine {
         }
         let mut rows: Vec<Row> = Vec::new();
         for (key, arg_rows) in &groups {
-            for out in self.call_tfun(&td.fn_name, arg_rows) {
+            for out in self.call_tfun(td.fn_name, arg_rows) {
                 rows.push(build_top_row(&td.columns, &td.groups, key, &td.results, &out));
             }
         }
-        if let Some(t) = self.let_tables.get_mut(&td.name) {
+        if let Some(t) = self.let_tables.get_mut(td.name) {
             for row in rows { t.add(row); }
         }
     }
 
     /// Call a Python table function with a table of rows; returns output rows.
-    fn call_tfun(&self, name: &str, rows: &[Vec<Value>]) -> Vec<Vec<Value>> {
+    fn call_tfun(&self, name: Name, rows: &[Vec<Value>]) -> Vec<Vec<Value>> {
         let func = match self.tfun_functions.get(name) { Some(f) => f, None => return Vec::new() };
         Python::with_gil(|py| {
             let py_rows = PyList::empty_bound(py);
@@ -2367,7 +2371,7 @@ impl Engine {
     /// `self.let_computed`.  Dependencies (other let-defs referenced by the
     /// body) are computed first so that the table-backed lookup they perform
     /// during [`Self::compute_let_table`] sees up-to-date rows.
-    fn ensure_let_computed(&mut self, name: &str, events: &[EventInstance]) {
+    fn ensure_let_computed(&mut self, name: Name, events: &[EventInstance]) {
         if self.let_computed.contains(name) {
             return;
         }
@@ -2377,14 +2381,14 @@ impl Engine {
             return; // not a let-def (event or table) — nothing to do
         }
         // Mark up-front so a (degenerate) self-reference does not recurse forever.
-        self.let_computed.insert(name.to_string());
+        self.let_computed.insert(name);
         // Use precomputed dep list — no per-call AST traversal.
         // SAFETY: let_let_deps / let_defs / agg_lets / top_lets are built once in
         // `new` and not mutated during evaluation, so these raw refs stay valid
         // across the &mut self calls below.
         if let Some(deps) = self.let_let_deps.get(name) {
-            let deps: *const Vec<String> = deps;
-            for dep in unsafe { &*deps } {
+            let deps: *const Vec<Name> = deps;
+            for &dep in unsafe { &*deps } {
                 self.ensure_let_computed(dep, events);
             }
         }
@@ -2414,7 +2418,7 @@ impl Engine {
     /// is computed and memoized for the current round.
     fn ensure_lets_for_clause(&mut self, clause: &Clause, events: &[EventInstance]) {
         for name in self.collect_let_refs_in_clause(clause) {
-            self.ensure_let_computed(&name, events);
+            self.ensure_let_computed(name, events);
         }
     }
 
@@ -2423,26 +2427,26 @@ impl Engine {
         let mut refs = Vec::new();
         self.collect_let_refs_in_filter(filter, &mut refs);
         for name in refs {
-            self.ensure_let_computed(&name, events);
+            self.ensure_let_computed(name, events);
         }
     }
 
     /// True if `name` is an on-demand-computed definition (plain let, aggregation
     /// let, or table-op let) that must be ensured before a referencing clause.
-    fn is_let_like(&self, name: &str) -> bool {
+    fn is_let_like(&self, name: Name) -> bool {
         self.let_defs.contains_key(name)
             || self.agg_lets.contains_key(name)
             || self.top_lets.contains_key(name)
     }
 
     /// Names of let-defs directly referenced by a clause (patterns + filter).
-    fn collect_let_refs_in_clause(&self, clause: &Clause) -> Vec<String> {
+    fn collect_let_refs_in_clause(&self, clause: &Clause) -> Vec<Name> {
         let mut refs = Vec::new();
         for conj in &clause.patterns {
             for guard in conj {
                 if let GuardPattern::Event(pat) = guard {
-                    if self.is_let_like(&pat.name) {
-                        refs.push(pat.name.clone());
+                    if self.is_let_like(pat.name) {
+                        refs.push(pat.name);
                     }
                 }
             }
@@ -2452,11 +2456,11 @@ impl Engine {
     }
 
     /// Names of let-defs directly referenced by a filter expression.
-    fn collect_let_refs_in_filter(&self, filter: &FilterExpr, refs: &mut Vec<String>) {
+    fn collect_let_refs_in_filter(&self, filter: &FilterExpr, refs: &mut Vec<Name>) {
         match filter {
             FilterExpr::TableLookup { name, .. } => {
-                if self.is_let_like(name) {
-                    refs.push(name.clone());
+                if self.is_let_like(*name) {
+                    refs.push(*name);
                 }
             }
             FilterExpr::And(l, r) | FilterExpr::Or(l, r) => {
@@ -2479,14 +2483,14 @@ impl Engine {
     /// survives.  Filter-only clauses and table/let guards always pass (filters
     /// may be satisfied by event *absence*, e.g. under Not, so they are never
     /// consulted here).
-    fn clause_feasible(&self, clause: &Clause, present: &HashSet<String>) -> bool {
+    fn clause_feasible(&self, clause: &Clause, present: &NameSet) -> bool {
         if clause.patterns.is_empty() {
             return true;
         }
         clause.patterns.iter().any(|conj| {
             conj.iter().all(|g| match g {
                 GuardPattern::Event(pat) => {
-                    !self.event_names.contains(&pat.name) || present.contains(&pat.name)
+                    !self.event_names.contains(pat.name) || present.contains(pat.name)
                 }
                 _ => true,
             })
@@ -2516,14 +2520,14 @@ impl Engine {
                 GuardPattern::EqConst(var_name, val) => {
                     // Bind variable to constant or check consistency
                     for env in &envs {
-                        if let Some(existing) = env.get(var_name) {
+                        if let Some(existing) = env.get(*var_name) {
                             if existing == val {
                                 new_envs.push(env.clone());
                             }
                             // else: conflict, skip
                         } else {
                             let mut ext = env.clone();
-                            ext.insert(var_name.as_str(), val.clone());
+                            ext.insert(*var_name, val.clone());
                             new_envs.push(ext);
                         }
                     }
@@ -2532,7 +2536,7 @@ impl Engine {
                     // Resolve whether this name is a table/let once per guard — it
                     // depends only on `pat.name`, not on the binding env, so doing it
                     // inside the per-env loop re-hashed the name for every env.
-                    let is_table_or_let = self.is_table_backed(&pat.name);
+                    let is_table_or_let = self.is_table_backed(pat.name);
                     for env in &envs {
                         if is_table_or_let {
                             new_envs.extend(self.match_lookup_envs(&pat.lookup, env, events));
@@ -2588,13 +2592,13 @@ impl Engine {
                 match guard {
                     GuardPattern::EqConst(var_name, val) => {
                         for env in &envs {
-                            if let Some(existing) = env.get(var_name) {
+                            if let Some(existing) = env.get(*var_name) {
                                 if existing == val {
                                     new_envs.push(env.clone());
                                 }
                             } else {
                                 let mut ext = env.clone();
-                                ext.insert(var_name.as_str(), val.clone());
+                                ext.insert(*var_name, val.clone());
                                 new_envs.push(ext);
                             }
                         }
@@ -2606,7 +2610,7 @@ impl Engine {
                     }
                     GuardPattern::Event(pat) => {
                         for env in &envs {
-                            if self.is_table_backed(&pat.name) {
+                            if self.is_table_backed(pat.name) {
                                 new_envs.extend(self.match_lookup_envs(&pat.lookup, env, events));
                             } else {
                                 for event in events {
@@ -2620,11 +2624,11 @@ impl Engine {
                         }
                         if new_envs.is_empty() {
                             // Provide a more detailed reason
-                            let is_table = self.is_table_backed(&pat.name);
+                            let is_table = self.is_table_backed(pat.name);
                             let reason = if is_table {
-                                let table_size = self.tables.get(&pat.name)
+                                let table_size = self.tables.get(pat.name)
                                     .map(|t| t.len())
-                                    .or_else(|| self.let_tables.get(&pat.name).map(|t| t.len()))
+                                    .or_else(|| self.let_tables.get(pat.name).map(|t| t.len()))
                                     .unwrap_or(0);
                                 format!("table/let `{}` has {} row(s), none matched args [{}]",
                                     pat.name, table_size,
@@ -2721,12 +2725,12 @@ impl Engine {
         for (arg, val) in pat.args.iter().zip(event.args.iter()) {
             match arg {
                 PatternArg::Var(name) => {
-                    if let Some(existing) = new_env.get(name) {
+                    if let Some(existing) = new_env.get(*name) {
                         if existing != val {
                             return None; // Conflict
                         }
                     } else {
-                        new_env.insert(name.as_str(), val.clone());
+                        new_env.insert(*name, val.clone());
                     }
                 }
                 PatternArg::Literal(lit) => {
@@ -2762,6 +2766,7 @@ impl Engine {
         let FilterExpr::TableLookup { name, args } = lookup else {
             return vec![];
         };
+        let name = *name;
 
         let constraints: Vec<(usize, Value)> = args.iter().enumerate()
             .filter_map(|(i, arg)| self.try_eval_term(arg, env).map(|v| (i, v)))
@@ -2825,13 +2830,13 @@ impl Engine {
         }
 
         if self.event_names.contains(name) {
-            let n_candidates = events.iter().filter(|ev| ev.name == *name).count();
+            let n_candidates = events.iter().filter(|ev| ev.name == name).count();
             if events.len() > 0 {
                 vlog!(self, "  [v1] match_lookup_envs {}(...): iterating {} matching event(s) out of {} total",
                     name, n_candidates, events.len());
             }
             for ev in events {
-                if ev.name == *name && ev.args.len() == args.len() {
+                if ev.name == name && ev.args.len() == args.len() {
                     if let Some(ext) = try_unify_args(args, &ev.args, env) {
                         if self.verify_funcall_args(args, &ev.args, &ext) {
                             result.push(ext);
@@ -2852,7 +2857,7 @@ impl Engine {
     }
 
     /// Check existence of a TableLookup without allocating Vec<Env> or cloning rows.
-    fn lookup_filter_exists(&self, name: &str, args: &[TermExpr], env: &Env, events: &[EventInstance]) -> bool {
+    fn lookup_filter_exists(&self, name: Name, args: &[TermExpr], env: &Env, events: &[EventInstance]) -> bool {
         let constraints: Vec<(usize, Value)> = args.iter().enumerate()
             .filter_map(|(i, arg)| self.try_eval_term(arg, env).map(|v| (i, v)))
             .collect();
@@ -2869,7 +2874,7 @@ impl Engine {
         }
         if self.event_names.contains(name) {
             return events.iter().any(|ev| {
-                ev.name == *name
+                ev.name == name
                     && ev.args.len() == args.len()
                     && constraints.iter().all(|(i, v)| ev.args.get(*i) == Some(v))
             });
@@ -2903,12 +2908,12 @@ impl Engine {
                 }
             }
             FilterExpr::TableLookup { name, args } => {
-                if let Some(let_def) = self.let_defs.get(name) {
+                if let Some(let_def) = self.let_defs.get(*name) {
                     if let_def.is_filter {
                         return !self.eval_filter_let_call_envs(let_def, args, env, events).is_empty();
                     }
                 }
-                self.lookup_filter_exists(name, args, env, events)
+                self.lookup_filter_exists(*name, args, env, events)
             }
             FilterExpr::And(l, r) => {
                 // The left side may bind variables the right side reads, so its
@@ -2932,7 +2937,7 @@ impl Engine {
     fn eval_filter_envs(&self, filter: &FilterExpr, env: &Env, events: &[EventInstance]) -> Vec<Env> {
         match filter {
             FilterExpr::TableLookup { name, args } => {
-                if let Some(let_def) = self.let_defs.get(name) {
+                if let Some(let_def) = self.let_defs.get(*name) {
                     if let_def.is_filter {
                         return self.eval_filter_let_call_envs(let_def, args, env, events);
                     }
@@ -3012,7 +3017,7 @@ impl Engine {
                     (None, Some(r)) if *op == CmpOp::Eq => {
                         if let TermExpr::Var(name) = lhs {
                             let mut ext = env.clone();
-                            ext.insert(name.as_str(), r);
+                            ext.insert(*name, r);
                             vec![ext]
                         } else {
                             vec![]
@@ -3021,7 +3026,7 @@ impl Engine {
                     (Some(l), None) if *op == CmpOp::Eq => {
                         if let TermExpr::Var(name) = rhs {
                             let mut ext = env.clone();
-                            ext.insert(name.as_str(), l);
+                            ext.insert(*name, l);
                             vec![ext]
                         } else {
                             vec![]
@@ -3037,7 +3042,7 @@ impl Engine {
     /// True if `name` resolves to a backing table for guard/lookup matching: a
     /// declared table, a non-filter let, or an aggregation / table-op let.  All
     /// of these own a row table (`tables` or `let_tables`); filter lets do not.
-    fn is_table_backed(&self, name: &str) -> bool {
+    fn is_table_backed(&self, name: Name) -> bool {
         self.tables.contains_key(name) || self.let_tables.contains_key(name)
     }
 
@@ -3069,12 +3074,12 @@ impl Engine {
         // caller's other variables cannot clash with the body's.
         let mut local_env = Env::new();
         for ((param_name, _), value) in let_def.params.iter().zip(arg_vals.iter()) {
-            if let Some(existing) = local_env.get(param_name) {
+            if let Some(existing) = local_env.get(*param_name) {
                 if existing != value {
                     return vec![];
                 }
             } else {
-                local_env.insert(param_name.as_str(), value.clone());
+                local_env.insert(*param_name, value.clone());
             }
         }
 
@@ -3096,7 +3101,7 @@ impl Engine {
 
     fn try_eval_term(&self, term: &TermExpr, env: &Env) -> Option<Value> {
         match term {
-            TermExpr::Var(name) => env.get(name).cloned(),
+            TermExpr::Var(name) => env.get(*name).cloned(),
             TermExpr::Lit(v) => Some(v.clone()),
             TermExpr::FunCall { name, args } => {
                 let arg_vals: Vec<Value> = args.iter()
@@ -3106,11 +3111,11 @@ impl Engine {
                     return None;
                 }
                 // Native dispatch: avoids Python GIL round-trip for stdlib functions.
-                if let Some(result) = dispatch_builtin(name, &arg_vals) {
+                if let Some(result) = dispatch_builtin(name.as_str(), &arg_vals) {
                     return Some(result);
                 }
                 // Fall back to Python for user-defined functions.
-                if let Some((param_names, py_func)) = self.py_functions.get(name) {
+                if let Some((param_names, py_func)) = self.py_functions.get(*name) {
                     Python::with_gil(|py| {
                         let kwargs = PyDict::new_bound(py);
                         for (pname, val) in param_names.iter().zip(arg_vals.iter()) {
@@ -3163,10 +3168,10 @@ fn try_unify_args(args: &[TermExpr], vals: &[Value], env: &Env) -> Option<Env> {
 fn try_unify_term(term: &TermExpr, val: &Value, env: &mut Env) -> bool {
     match term {
         TermExpr::Var(name) => {
-            if let Some(existing) = env.get(name) {
+            if let Some(existing) = env.get(*name) {
                 existing == val
             } else {
-                env.insert(name.as_str(), val.clone());
+                env.insert(*name, val.clone());
                 true
             }
         }

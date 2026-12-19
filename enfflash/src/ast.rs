@@ -4,6 +4,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::collections::HashSet;
 use serde::{Serialize, Deserialize};
+pub use crate::names::{Name, NameMap, NameSet};
 
 // ─── Value types ─────────────────────────────────────────────────────────────
 
@@ -132,7 +133,7 @@ impl fmt::Display for Ty {
 /// A single event instance, e.g. `Login("alice", 42)`
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EventInstance {
-    pub name: String,
+    pub name: Name,
     pub args: Vec<Value>,
 }
 
@@ -203,14 +204,14 @@ pub struct SectionSpec {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EventDecl {
-    pub name: String,
+    pub name: Name,
     pub param_types: Vec<Ty>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FunDecl {
-    pub name: String,
-    pub param_names: Vec<String>,
+    pub name: Name,
+    pub param_names: Vec<Name>,
     pub param_types: Vec<Ty>,
     pub ret_type: Ty,
     /// Python source code body (between { })
@@ -226,8 +227,8 @@ pub struct FunDecl {
 pub struct LetDef {
     pub label: Option<String>,
     pub is_filter: bool,
-    pub name: String,
-    pub params: Vec<(String, Ty)>,
+    pub name: Name,
+    pub params: Vec<(Name, Ty)>,
     pub clause: Clause,
 }
 
@@ -243,14 +244,14 @@ pub enum AggOp { Sum, Avg, Med, Cnt, Min, Max, Std }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AggLetDef {
     pub label: Option<String>,
-    pub name: String,
-    pub columns: Vec<(String, Ty)>,
+    pub name: Name,
+    pub columns: Vec<(Name, Ty)>,
     pub op: AggOp,
     pub term: TermExpr,
-    pub groups: Vec<String>,
-    pub result: (String, Ty),
+    pub groups: Vec<Name>,
+    pub result: (Name, Ty),
     pub clause: Clause,
-    pub incremental: Option<String>,
+    pub incremental: Option<Name>,
 }
 
 /// `tableop let Name(groups…, results…) := fn(args) group_by [groups] over { clause }`
@@ -259,12 +260,12 @@ pub struct AggLetDef {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TopLetDef {
     pub label: Option<String>,
-    pub name: String,
-    pub columns: Vec<(String, Ty)>,
-    pub fn_name: String,
+    pub name: Name,
+    pub columns: Vec<(Name, Ty)>,
+    pub fn_name: Name,
     pub args: Vec<TermExpr>,
-    pub groups: Vec<String>,
-    pub results: Vec<(String, Ty)>,
+    pub groups: Vec<Name>,
+    pub results: Vec<(Name, Ty)>,
     pub clause: Clause,
 }
 
@@ -272,7 +273,7 @@ pub struct TopLetDef {
 /// the engine wraps it as `def name(rows): <body>` (rows = list of value-lists).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TfunDecl {
-    pub name: String,
+    pub name: Name,
     pub body: String,
 }
 
@@ -295,21 +296,21 @@ pub enum ProgramItem {
 /// Pattern that matches against events, e.g. `Login(x, y) & Access(x, z)`
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EventPattern {
-    pub name: String,
+    pub name: Name,
     pub args: Vec<PatternArg>,
     pub lookup: FilterExpr,
 }
 
 impl EventPattern {
     /// Create a new EventPattern, automatically computing the lookup from the pattern arguments.
-    pub fn new(name: String, args: Vec<PatternArg>) -> Self {
+    pub fn new(name: Name, args: Vec<PatternArg>) -> Self {
         let args_as_terms: Vec<TermExpr> = args.iter().map(|a| match a {
-            PatternArg::Var(name) => TermExpr::Var(name.clone()),
+            PatternArg::Var(name) => TermExpr::Var(*name),
             PatternArg::Literal(v) => TermExpr::Lit(v.clone()),
             PatternArg::Wildcard => TermExpr::Lit(Value::Bool(false)),
         }).collect();
         let lookup = FilterExpr::TableLookup {
-            name: name.clone(),
+            name,
             args: args_as_terms,
         };
         EventPattern { name, args, lookup }
@@ -318,7 +319,7 @@ impl EventPattern {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum PatternArg {
-    Var(String),
+    Var(Name),
     Literal(Value),
     Wildcard,
 }
@@ -327,7 +328,7 @@ pub enum PatternArg {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum GuardPattern {
     Event(EventPattern),
-    EqConst(String, Value),
+    EqConst(Name, Value),
 }
 
 /// Boolean filter expression (used after `if`).
@@ -336,7 +337,7 @@ pub enum FilterExpr {
     /// true / false literal
     BoolLit(bool),
     /// Reference to a table: `TableName(expr, expr, ...)`
-    TableLookup { name: String, args: Vec<TermExpr> },
+    TableLookup { name: Name, args: Vec<TermExpr> },
     /// Comparison: `x == 42`, `x != y`, `x < 3`, etc.
     Compare {
         lhs: TermExpr,
@@ -350,13 +351,13 @@ pub enum FilterExpr {
 
 #[derive(Debug, Clone, Hash, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TermExpr {
-    Var(String),
+    Var(Name),
     Lit(Value),
-    FunCall { name: String, args: Vec<TermExpr> },
+    FunCall { name: Name, args: Vec<TermExpr> },
 }
 
 impl TermExpr {
-    pub fn fvs(self) -> HashSet<String> {
+    pub fn fvs(self) -> HashSet<Name> {
         return match self {
             TermExpr::Var(s) => HashSet::from([s]),
             TermExpr::Lit(_) => HashSet::new(),
@@ -471,8 +472,8 @@ impl fmt::Display for GuardPattern {
 pub struct TableDef {
     pub label: Option<String>,
     pub lagged: bool,
-    pub name: String,
-    pub columns: Vec<(String, Ty)>,
+    pub name: Name,
+    pub columns: Vec<(Name, Ty)>,
     pub add_clause: Clause,
     pub remove_clause: Option<Clause>,
     /// Metric window `(a, b)` in timestamp units for Once/Since/Prev tables.
@@ -496,7 +497,7 @@ pub struct Clause {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RuleDef {
     pub label: Option<String>,
-    pub event: String,
+    pub event: Name,
     pub params: Vec<TermExpr>,
     pub action: RuleAction,
     pub delay: Option<u64>,

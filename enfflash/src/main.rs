@@ -1,4 +1,5 @@
 mod ast;
+mod names;
 mod monotonicity;
 mod table;
 mod engine;
@@ -194,7 +195,7 @@ fn main() {
                 .unwrap_or_else(|e| panic!("Log parse error: {}", e));
             stats.tp_done += 1;
             stats.ev_done += tp.events.iter()
-                .filter(|e| !(e.name == "tick" && e.args.is_empty()))
+                .filter(|e| !(e.name == names::Name::TICK && e.args.is_empty()))
                 .count() as u64;
             let outputs = engine.process_one(&tp);
             for o in &outputs {

@@ -1,5 +1,5 @@
 // auto-generated: "lalrpop 0.22.2"
-// sha3: 5d633da5ae1963bf0014f1aab0d4181a4854e7eb5ac7946dbda7d01c7813ba2d
+// sha3: adf51c7bb6c8edbbd50ba48b12cc6582dc5d1cab316805ea237fefe90883e632
 use crate::ast::*;
 #[allow(unused_extern_crates)]
 extern crate lalrpop_util as __lalrpop_util;
@@ -3270,7 +3270,7 @@ fn __action5<
 ) -> EventInstance
 {
     EventInstance {
-        name: name.to_string(),
+        name: Name::new(&name),
         args,
     }
 }

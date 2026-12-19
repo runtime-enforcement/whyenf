@@ -28,20 +28,20 @@ pub struct Section {
 }
 
 /// Predicate names referenced by a clause (event patterns + table lookups).
-fn clause_pred_names(clause: &Clause, out: &mut HashSet<String>) {
+fn clause_pred_names(clause: &Clause, out: &mut HashSet<Name>) {
     for conj in &clause.patterns {
         for g in conj {
             if let GuardPattern::Event(ep) = g {
-                out.insert(ep.name.clone());
+                out.insert(ep.name);
             }
         }
     }
     filter_pred_names(&clause.filter, out);
 }
 
-fn filter_pred_names(f: &FilterExpr, out: &mut HashSet<String>) {
+fn filter_pred_names(f: &FilterExpr, out: &mut HashSet<Name>) {
     match f {
-        FilterExpr::TableLookup { name, .. } => { out.insert(name.clone()); }
+        FilterExpr::TableLookup { name, .. } => { out.insert(*name); }
         FilterExpr::And(a, b) | FilterExpr::Or(a, b) => {
             filter_pred_names(a, out);
             filter_pred_names(b, out);
@@ -52,11 +52,11 @@ fn filter_pred_names(f: &FilterExpr, out: &mut HashSet<String>) {
 }
 
 /// Transitively add the names reachable from `name` through `ref_map`.
-fn expand(name: &str, ref_map: &HashMap<String, HashSet<String>>, acc: &mut HashSet<String>) {
-    if let Some(refs) = ref_map.get(name) {
+fn expand(name: Name, ref_map: &HashMap<Name, HashSet<Name>>, acc: &mut HashSet<Name>) {
+    if let Some(refs) = ref_map.get(&name) {
         for r in refs {
-            if acc.insert(r.clone()) {
-                expand(r, ref_map, acc);
+            if acc.insert(*r) {
+                expand(*r, ref_map, acc);
             }
         }
     }
@@ -127,31 +127,31 @@ pub fn compute_sections(program: &Program) -> Vec<Vec<Section>> {
     }
 
     // name -> names referenced by its definition (let-defs and tables)
-    let mut ref_map: HashMap<String, HashSet<String>> = HashMap::new();
+    let mut ref_map: HashMap<Name, HashSet<Name>> = HashMap::new();
     for ld in &program.let_defs {
-        let e = ref_map.entry(ld.name.clone()).or_default();
+        let e = ref_map.entry(ld.name).or_default();
         clause_pred_names(&ld.clause, e);
     }
     for td in &program.tables {
         let mut s = HashSet::new();
         clause_pred_names(&td.add_clause, &mut s);
         if let Some(rc) = &td.remove_clause { clause_pred_names(rc, &mut s); }
-        ref_map.entry(td.name.clone()).or_default().extend(s);
+        ref_map.entry(td.name).or_default().extend(s);
     }
 
     // expanded trigger-name set per rule
-    let trig_names: Vec<HashSet<String>> = rules.iter().map(|r| {
+    let trig_names: Vec<HashSet<Name>> = rules.iter().map(|r| {
         let mut direct = HashSet::new();
         clause_pred_names(&r.trigger, &mut direct);
         let mut full = direct.clone();
-        for nm in &direct { expand(nm, &ref_map, &mut full); }
+        for nm in &direct { expand(*nm, &ref_map, &mut full); }
         full
     }).collect();
 
     // event name -> rules producing it
-    let mut producers: HashMap<&str, Vec<usize>> = HashMap::new();
+    let mut producers: HashMap<Name, Vec<usize>> = HashMap::new();
     for (i, r) in rules.iter().enumerate() {
-        producers.entry(r.event.as_str()).or_default().push(i);
+        producers.entry(r.event).or_default().push(i);
     }
 
     // edges i -> j when rules[i].event occurs in trigger of rule j
@@ -159,7 +159,7 @@ pub fn compute_sections(program: &Program) -> Vec<Vec<Section>> {
     let mut self_loop = vec![false; n];
     for j in 0..n {
         for nm in &trig_names[j] {
-            if let Some(ps) = producers.get(nm.as_str()) {
+            if let Some(ps) = producers.get(nm) {
                 for &i in ps {
                     if i == j { self_loop[j] = true; }
                     else { adj[i].push(j); }

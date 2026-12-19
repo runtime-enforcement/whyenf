@@ -16,21 +16,21 @@ use crate::monotonicity::*;
 /// Collected type information about the program's declarations.
 struct TyEnv {
     /// event name → param types
-    events: HashMap<String, (Vec<Ty>, RuleAction)>,
+    events: HashMap<Name, (Vec<Ty>, RuleAction)>,
     /// fun name → (param types, return type)
-    functions: HashMap<String, (Vec<(String, Ty)>, Ty)>,
+    functions: HashMap<Name, (Vec<(Name, Ty)>, Ty)>,
     /// table name → column (name, type) list
-    tables: HashMap<String, Vec<(String, Ty)>>,
+    tables: HashMap<Name, Vec<(Name, Ty)>>,
     /// let name → param (name, type) list
-    lets: HashMap<String, Vec<(String, Ty)>>,
+    lets: HashMap<Name, Vec<(Name, Ty)>>,
     /// Names of filter lets (insufficiently guarded, cannot bind variables in patterns)
-    filter_lets: HashSet<String>,
+    filter_lets: HashSet<Name>,
     /// event name → (event name → monotonicity)
-    monotonicities: HashMap<String, HashMap<String, Monotonicity>>,
+    monotonicities: HashMap<Name, HashMap<Name, Monotonicity>>,
 }
 
 /// A typing context: variable name → type.
-type VarCtx = HashMap<String, Ty>;
+type VarCtx = HashMap<Name, Ty>;
 
 /// All errors accumulated during type checking.
 pub struct CheckErrors {
@@ -74,16 +74,16 @@ pub fn check_program(program: &Program) -> CheckErrors {
     // time-point index, `ts(t)` to the current timestamp.  The OCaml compiler
     // emits these as bare predicates (no `event` declaration); the engine
     // injects a singleton tuple for each into every real time-point.
-    for name in ["tp", "ts"] {
+    for name in [Name::TP, Name::TS] {
         te.events
-            .entry(name.to_string())
+            .entry(name)
             .or_insert_with(|| (vec![Ty::Int], RuleAction::Observe));
     }
     for fd in &program.fun_decls {
         if te.functions.contains_key(&fd.name) {
             errs.err(format!("Duplicate function declaration: '{}'", fd.name));
         }
-        let params: Vec<(String, Ty)> = fd.param_names.iter().zip(fd.param_types.iter())
+        let params: Vec<(Name, Ty)> = fd.param_names.iter().zip(fd.param_types.iter())
             .map(|(n, t)| (n.clone(), t.clone()))
             .collect();
         te.functions.insert(fd.name.clone(), (params, fd.ret_type.clone()));
@@ -143,18 +143,18 @@ pub fn check_program(program: &Program) -> CheckErrors {
             //   (b) as an argument to a positive table/event/let lookup in the filter.
             // A free variable that only appears in a bare comparison (`x == 5`)
             // cannot be enumerated and the filter will silently evaluate to false.
-            let param_names: HashSet<String> =
+            let param_names: HashSet<Name> =
                 ld.params.iter().map(|(n, _)| n.clone()).collect();
             // Variables enumerable via guard patterns
             let pattern_vars = collect_pattern_var_names(&ld.clause.patterns);
             // Variables enumerable via positive lookups in the filter body
             let filter_lookup_vars = collect_filter_lookup_var_names(&ld.clause.filter);
-            let enumerable_vars: HashSet<String> = pattern_vars
+            let enumerable_vars: HashSet<Name> = pattern_vars
                 .union(&filter_lookup_vars)
                 .cloned()
                 .collect();
             let used_vars = collect_filter_used_var_names(&ld.clause.filter);
-            let free_vars: HashSet<String> =
+            let free_vars: HashSet<Name> =
                 used_vars.difference(&param_names).cloned().collect();
             for v in free_vars.difference(&enumerable_vars) {
                 errs.err(format!(
@@ -306,13 +306,13 @@ pub fn check_program(program: &Program) -> CheckErrors {
 /// Within each conjunction (disjunct), take the union of bound vars.
 /// Across disjuncts, take the intersection (a var is only guaranteed
 /// bound if ALL disjuncts bind it).
-fn collect_pattern_var_names(patterns: &[Vec<GuardPattern>]) -> HashSet<String> {
+fn collect_pattern_var_names(patterns: &[Vec<GuardPattern>]) -> HashSet<Name> {
     if patterns.is_empty() {
         return HashSet::new();
     }
     let mut iter = patterns.iter();
     let first = iter.next().unwrap();
-    let mut result: HashSet<String> = collect_conj_var_names(first);
+    let mut result: HashSet<Name> = collect_conj_var_names(first);
     for conj in iter {
         let conj_vars = collect_conj_var_names(conj);
         result = result.intersection(&conj_vars).cloned().collect();
@@ -320,7 +320,7 @@ fn collect_pattern_var_names(patterns: &[Vec<GuardPattern>]) -> HashSet<String> 
     result
 }
 
-fn collect_conj_var_names(guards: &[GuardPattern]) -> HashSet<String> {
+fn collect_conj_var_names(guards: &[GuardPattern]) -> HashSet<Name> {
     let mut names = HashSet::new();
     for guard in guards {
         match guard {
@@ -347,7 +347,7 @@ fn collect_conj_var_names(guards: &[GuardPattern]) -> HashSet<String> {
 /// a variable is only guaranteed bound if both branches bind it.
 /// For `Not`, no new bindings are introduced (negation only tests, it
 /// doesn't bind variables in the outer scope).
-fn collect_filter_var_names(filter: &FilterExpr) -> HashSet<String> {
+fn collect_filter_var_names(filter: &FilterExpr) -> HashSet<Name> {
     let mut names = HashSet::new();
     match filter {
         FilterExpr::TableLookup { args, .. } => {
@@ -384,7 +384,7 @@ fn collect_filter_var_names(filter: &FilterExpr) -> HashSet<String> {
 /// (table, let, or event reference) at any depth in a filter expression,
 /// ignoring And/Or/Not structure.  These variables can be enumerated at
 /// runtime by iterating over the corresponding table or event set.
-fn collect_filter_lookup_var_names(filter: &FilterExpr) -> HashSet<String> {
+fn collect_filter_lookup_var_names(filter: &FilterExpr) -> HashSet<Name> {
     let mut names = HashSet::new();
     match filter {
         FilterExpr::TableLookup { args, .. } => {
@@ -407,7 +407,7 @@ fn collect_filter_lookup_var_names(filter: &FilterExpr) -> HashSet<String> {
 /// Collect variable names that occur syntactically in a filter expression.
 /// Unlike `collect_filter_var_names`, this does not model runtime binding;
 /// it simply returns all variables that appear in terms.
-fn collect_filter_used_var_names(filter: &FilterExpr) -> HashSet<String> {
+fn collect_filter_used_var_names(filter: &FilterExpr) -> HashSet<Name> {
     let mut names = HashSet::new();
     match filter {
         FilterExpr::BoolLit(_) => {}
@@ -431,7 +431,7 @@ fn collect_filter_used_var_names(filter: &FilterExpr) -> HashSet<String> {
     names
 }
 
-fn collect_term_used_var_names(term: &TermExpr, out: &mut HashSet<String>) {
+fn collect_term_used_var_names(term: &TermExpr, out: &mut HashSet<Name>) {
     match term {
         TermExpr::Var(v) => {
             out.insert(v.clone());

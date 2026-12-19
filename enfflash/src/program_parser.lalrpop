@@ -179,7 +179,7 @@ FunDeclStmt: FunDecl = {
     },
 };
 
-FunParam: (String, Ty) = {
+FunParam: (Name, Ty) = {
     <n:Ident> ":" <t:TypeName> => (n, t),
 };
 
@@ -259,7 +259,7 @@ TopLetStmt: TopLetDef = {
         // The function's output tuples follow `returns [...]` when given (the
         // order of the result variables in the source formula); otherwise the
         // order of the non-group columns.
-        let results: Vec<(String, Ty)> = match returns {
+        let results: Vec<(Name, Ty)> = match returns {
             Some(names) => names.iter()
                 .map(|n| cols.iter().find(|(c, _)| c == n).cloned()
                     .unwrap_or_else(|| panic!("tableop let {}: returned variable '{}' is not a column", name, n)))
@@ -299,7 +299,7 @@ WindowBound: Option<u64> = {
     "*" => None,
 };
 
-ColDef: (String, Ty) = {
+ColDef: (Name, Ty) = {
     <n:Ident> ":" <t:TypeName> => (n, t),
 };
 
@@ -442,23 +442,23 @@ Comma<T>: Vec<T> = {
 
 // ─── Terminals ───────────────────────────────────────────────────────────────
 
-Ident: String = {
-    r"[A-Za-z_][A-Za-z0-9_.]*" => <>.to_string(),
-    "add" => "add".to_string(),
-    "remove" => "remove".to_string(),
-    "event" => "event".to_string(),
-    "table" => "table".to_string(),
-    "trigger" => "trigger".to_string(),
-    "validate" => "validate".to_string(),
-    "filter" => "filter".to_string(),
-    "rule" => "rule".to_string(),
-    "delay" => "delay".to_string(),
-    "lagged" => "lagged".to_string(),
-    "returns" => "returns".to_string(),
+Ident: Name = {
+    r"[A-Za-z_][A-Za-z0-9_.]*" => Name::new(<>),
+    "add" => Name::new("add"),
+    "remove" => Name::new("remove"),
+    "event" => Name::new("event"),
+    "table" => Name::new("table"),
+    "trigger" => Name::new("trigger"),
+    "validate" => Name::new("validate"),
+    "filter" => Name::new("filter"),
+    "rule" => Name::new("rule"),
+    "delay" => Name::new("delay"),
+    "lagged" => Name::new("lagged"),
+    "returns" => Name::new("returns"),
 };
 
 Label: String = {
-    "@" <Ident>,
+    "@" <n:Ident> => n.to_string(),
     r"@<[^>]+>" => {
         let s = <>;
         s[2..s.len()-1].to_string()

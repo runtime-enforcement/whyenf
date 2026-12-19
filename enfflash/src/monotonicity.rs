@@ -21,8 +21,8 @@ impl Monotonicity {
 /// Computes the monotonicity of each event in an expression, updating a map: event name → monotonicity.
 pub fn compute_filter_monotonicity(
     expr: &FilterExpr,
-    monotonicity: &mut HashMap<String, Monotonicity>,
-    monotonicities: &HashMap<String, HashMap<String, Monotonicity>>,
+    monotonicity: &mut HashMap<Name, Monotonicity>,
+    monotonicities: &HashMap<Name, HashMap<Name, Monotonicity>>,
     polarity: bool,
 ) {
     match expr {
@@ -43,7 +43,7 @@ pub fn compute_filter_monotonicity(
             if let Some(m) = monotonicities.get(name) {
                 for (ev, mono) in m {
                     monotonicity
-                        .entry(ev.clone())
+                        .entry(*ev)
                         .and_modify(|e| *e = e.and(mono))
                         .or_insert(mono.clone());
                 }
@@ -51,7 +51,7 @@ pub fn compute_filter_monotonicity(
             else {
                 let mono: &Monotonicity = if polarity { &Monotonicity::Monotone } else { &Monotonicity::Antimonotone };
                 monotonicity
-                    .entry(name.clone())
+                    .entry(*name)
                     .and_modify(|e| *e = e.and(mono))
                     .or_insert(mono.clone());
             }
@@ -62,13 +62,13 @@ pub fn compute_filter_monotonicity(
 /// Computes the monotonicity of each event in a rule. Returns a map: event name → monotonicity.
 pub fn compute_rule_monotonicity(
     rule: &RuleDef,
-    monotonicities: &HashMap<String, HashMap<String, Monotonicity>>
-) -> HashMap<String, Monotonicity> {
+    monotonicities: &HashMap<Name, HashMap<Name, Monotonicity>>
+) -> HashMap<Name, Monotonicity> {
     let mut monotonicity = HashMap::new();
     for disj in &rule.trigger.patterns {
         for guard in disj {
             if let GuardPattern::Event(pat) = guard {
-                monotonicity.entry(pat.name.clone()).or_insert(Monotonicity::Monotone);
+                monotonicity.entry(pat.name).or_insert(Monotonicity::Monotone);
             }
         }
     }
@@ -79,8 +79,8 @@ pub fn compute_rule_monotonicity(
 /// Computes the monotonicity of each event in a table definition. Returns a map: event name → monotonicity.
 pub fn compute_table_monotonicity(
     table: &TableDef,
-    monotonicities: &HashMap<String, HashMap<String, Monotonicity>>
-) -> HashMap<String, Monotonicity> {
+    monotonicities: &HashMap<Name, HashMap<Name, Monotonicity>>
+) -> HashMap<Name, Monotonicity> {
     let mut monotonicity = HashMap::new();
     compute_filter_monotonicity(&table.add_clause.filter, &mut monotonicity, monotonicities, true);
     if let Some(remove) = &table.remove_clause {
@@ -92,8 +92,8 @@ pub fn compute_table_monotonicity(
 /// Computes the monotonicity of each event in a let definition. Returns a map: event name → monotonicity.
 pub fn compute_let_monotonicity(
     let_def: &LetDef,
-    monotonicities: &HashMap<String, HashMap<String, Monotonicity>>
-) -> HashMap<String, Monotonicity> {    
+    monotonicities: &HashMap<Name, HashMap<Name, Monotonicity>>
+) -> HashMap<Name, Monotonicity> {    
     let mut monotonicity = HashMap::new();
     compute_filter_monotonicity(&let_def.clause.filter, &mut monotonicity, monotonicities, true);
     monotonicity

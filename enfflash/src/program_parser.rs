@@ -1,5 +1,5 @@
 // auto-generated: "lalrpop 0.22.2"
-// sha3: 22fd186af0e7383869b22687c1d2c21193bdaf7e4c3f9aa08027dc91db9141ed
+// sha3: f3cff472e0c23dbc6a5edb4c4d7723e904cc33f62ba579267a51c066daadcf4b
 use crate::ast::*;
 #[allow(unused_extern_crates)]
 extern crate lalrpop_util as __lalrpop_util;
@@ -29,17 +29,17 @@ mod __parse__Program {
         Variant3(Option<i64>),
         Variant4((i64, Option<u64>)),
         Variant5(Option<(i64, Option<u64>)>),
-        Variant6(String),
-        Variant7(Option<String>),
+        Variant6(Name),
+        Variant7(Option<Name>),
         Variant8(Clause),
         Variant9(Option<Clause>),
-        Variant10(Vec<String>),
-        Variant11(Option<Vec<String>>),
+        Variant10(Vec<Name>),
+        Variant11(Option<Vec<Name>>),
         Variant12(FilterExpr),
         Variant13(Option<FilterExpr>),
-        Variant14((String, Ty)),
-        Variant15(alloc::vec::Vec<(String, Ty)>),
-        Variant16(alloc::vec::Vec<String>),
+        Variant14((Name, Ty)),
+        Variant15(alloc::vec::Vec<(Name, Ty)>),
+        Variant16(alloc::vec::Vec<Name>),
         Variant17(PatternArg),
         Variant18(alloc::vec::Vec<PatternArg>),
         Variant19(Vec<GuardPattern>),
@@ -54,8 +54,8 @@ mod __parse__Program {
         Variant28(AggLetDef),
         Variant29(AggOp),
         Variant30(CmpOp),
-        Variant31(Option<(String, Ty)>),
-        Variant32(Vec<(String, Ty)>),
+        Variant31(Option<(Name, Ty)>),
+        Variant32(Vec<(Name, Ty)>),
         Variant33(Vec<PatternArg>),
         Variant34(Vec<TermExpr>),
         Variant35(Vec<Ty>),
@@ -64,23 +64,25 @@ mod __parse__Program {
         Variant38(f64),
         Variant39(FunDecl),
         Variant40(alloc::vec::Vec<FunDecl>),
-        Variant41(LetDef),
-        Variant42(Value),
-        Variant43(Option<PatternArg>),
-        Variant44(Vec<Vec<GuardPattern>>),
-        Variant45(Program),
-        Variant46(ProgramItem),
-        Variant47(alloc::vec::Vec<ProgramItem>),
-        Variant48(RuleDef),
-        Variant49(bool),
-        Variant50(TableDef),
-        Variant51(Option<TermExpr>),
-        Variant52(TfunDecl),
-        Variant53(alloc::vec::Vec<TfunDecl>),
-        Variant54(TopLetDef),
-        Variant55(Option<Ty>),
-        Variant56(()),
-        Variant57(Option<u64>),
+        Variant41(String),
+        Variant42(Option<String>),
+        Variant43(LetDef),
+        Variant44(Value),
+        Variant45(Option<PatternArg>),
+        Variant46(Vec<Vec<GuardPattern>>),
+        Variant47(Program),
+        Variant48(ProgramItem),
+        Variant49(alloc::vec::Vec<ProgramItem>),
+        Variant50(RuleDef),
+        Variant51(bool),
+        Variant52(TableDef),
+        Variant53(Option<TermExpr>),
+        Variant54(TfunDecl),
+        Variant55(alloc::vec::Vec<TfunDecl>),
+        Variant56(TopLetDef),
+        Variant57(Option<Ty>),
+        Variant58(()),
+        Variant59(Option<u64>),
     }
     const __ACTION: &[i16] = &[
         // State 0
@@ -5732,7 +5734,7 @@ mod __parse__Program {
             }
             280 => {
                 // __Program = Program => ActionFn(0);
-                let __sym0 = __pop_Variant45(__symbols);
+                let __sym0 = __pop_Variant47(__symbols);
                 let __start = __sym0.0;
                 let __end = __sym0.2;
                 let __nt = super::__action0::<>(input, __sym0);
@@ -5751,14 +5753,14 @@ mod __parse__Program {
     fn __symbol_type_mismatch() -> ! {
         panic!("symbol type mismatch")
     }
-    fn __pop_Variant56<
+    fn __pop_Variant58<
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
     ) -> (usize, (), usize)
      {
         match __symbols.pop() {
-            Some((__l, __Symbol::Variant56(__v), __r)) => (__l, __v, __r),
+            Some((__l, __Symbol::Variant58(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
@@ -5766,7 +5768,7 @@ mod __parse__Program {
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
-    ) -> (usize, (String, Ty), usize)
+    ) -> (usize, (Name, Ty), usize)
      {
         match __symbols.pop() {
             Some((__l, __Symbol::Variant14(__v), __r)) => (__l, __v, __r),
@@ -5872,14 +5874,25 @@ mod __parse__Program {
             _ => __symbol_type_mismatch()
         }
     }
-    fn __pop_Variant41<
+    fn __pop_Variant43<
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
     ) -> (usize, LetDef, usize)
      {
         match __symbols.pop() {
-            Some((__l, __Symbol::Variant41(__v), __r)) => (__l, __v, __r),
+            Some((__l, __Symbol::Variant43(__v), __r)) => (__l, __v, __r),
+            _ => __symbol_type_mismatch()
+        }
+    }
+    fn __pop_Variant6<
+      'input,
+    >(
+        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
+    ) -> (usize, Name, usize)
+     {
+        match __symbols.pop() {
+            Some((__l, __Symbol::Variant6(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
@@ -5887,7 +5900,7 @@ mod __parse__Program {
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
-    ) -> (usize, Option<(String, Ty)>, usize)
+    ) -> (usize, Option<(Name, Ty)>, usize)
      {
         match __symbols.pop() {
             Some((__l, __Symbol::Variant31(__v), __r)) => (__l, __v, __r),
@@ -5927,47 +5940,58 @@ mod __parse__Program {
             _ => __symbol_type_mismatch()
         }
     }
-    fn __pop_Variant43<
-      'input,
-    >(
-        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
-    ) -> (usize, Option<PatternArg>, usize)
-     {
-        match __symbols.pop() {
-            Some((__l, __Symbol::Variant43(__v), __r)) => (__l, __v, __r),
-            _ => __symbol_type_mismatch()
-        }
-    }
     fn __pop_Variant7<
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
-    ) -> (usize, Option<String>, usize)
+    ) -> (usize, Option<Name>, usize)
      {
         match __symbols.pop() {
             Some((__l, __Symbol::Variant7(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
-    fn __pop_Variant51<
+    fn __pop_Variant45<
+      'input,
+    >(
+        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
+    ) -> (usize, Option<PatternArg>, usize)
+     {
+        match __symbols.pop() {
+            Some((__l, __Symbol::Variant45(__v), __r)) => (__l, __v, __r),
+            _ => __symbol_type_mismatch()
+        }
+    }
+    fn __pop_Variant42<
+      'input,
+    >(
+        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
+    ) -> (usize, Option<String>, usize)
+     {
+        match __symbols.pop() {
+            Some((__l, __Symbol::Variant42(__v), __r)) => (__l, __v, __r),
+            _ => __symbol_type_mismatch()
+        }
+    }
+    fn __pop_Variant53<
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
     ) -> (usize, Option<TermExpr>, usize)
      {
         match __symbols.pop() {
-            Some((__l, __Symbol::Variant51(__v), __r)) => (__l, __v, __r),
+            Some((__l, __Symbol::Variant53(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
-    fn __pop_Variant55<
+    fn __pop_Variant57<
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
     ) -> (usize, Option<Ty>, usize)
      {
         match __symbols.pop() {
-            Some((__l, __Symbol::Variant55(__v), __r)) => (__l, __v, __r),
+            Some((__l, __Symbol::Variant57(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
@@ -5975,7 +5999,7 @@ mod __parse__Program {
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
-    ) -> (usize, Option<Vec<String>>, usize)
+    ) -> (usize, Option<Vec<Name>>, usize)
      {
         match __symbols.pop() {
             Some((__l, __Symbol::Variant11(__v), __r)) => (__l, __v, __r),
@@ -5993,14 +6017,14 @@ mod __parse__Program {
             _ => __symbol_type_mismatch()
         }
     }
-    fn __pop_Variant57<
+    fn __pop_Variant59<
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
     ) -> (usize, Option<u64>, usize)
      {
         match __symbols.pop() {
-            Some((__l, __Symbol::Variant57(__v), __r)) => (__l, __v, __r),
+            Some((__l, __Symbol::Variant59(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
@@ -6026,25 +6050,25 @@ mod __parse__Program {
             _ => __symbol_type_mismatch()
         }
     }
-    fn __pop_Variant45<
+    fn __pop_Variant47<
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
     ) -> (usize, Program, usize)
      {
         match __symbols.pop() {
-            Some((__l, __Symbol::Variant45(__v), __r)) => (__l, __v, __r),
+            Some((__l, __Symbol::Variant47(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
-    fn __pop_Variant46<
+    fn __pop_Variant48<
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
     ) -> (usize, ProgramItem, usize)
      {
         match __symbols.pop() {
-            Some((__l, __Symbol::Variant46(__v), __r)) => (__l, __v, __r),
+            Some((__l, __Symbol::Variant48(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
@@ -6059,36 +6083,36 @@ mod __parse__Program {
             _ => __symbol_type_mismatch()
         }
     }
-    fn __pop_Variant48<
+    fn __pop_Variant50<
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
     ) -> (usize, RuleDef, usize)
      {
         match __symbols.pop() {
-            Some((__l, __Symbol::Variant48(__v), __r)) => (__l, __v, __r),
+            Some((__l, __Symbol::Variant50(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
-    fn __pop_Variant6<
+    fn __pop_Variant41<
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
     ) -> (usize, String, usize)
      {
         match __symbols.pop() {
-            Some((__l, __Symbol::Variant6(__v), __r)) => (__l, __v, __r),
+            Some((__l, __Symbol::Variant41(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
-    fn __pop_Variant50<
+    fn __pop_Variant52<
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
     ) -> (usize, TableDef, usize)
      {
         match __symbols.pop() {
-            Some((__l, __Symbol::Variant50(__v), __r)) => (__l, __v, __r),
+            Some((__l, __Symbol::Variant52(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
@@ -6103,25 +6127,25 @@ mod __parse__Program {
             _ => __symbol_type_mismatch()
         }
     }
-    fn __pop_Variant52<
+    fn __pop_Variant54<
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
     ) -> (usize, TfunDecl, usize)
      {
         match __symbols.pop() {
-            Some((__l, __Symbol::Variant52(__v), __r)) => (__l, __v, __r),
+            Some((__l, __Symbol::Variant54(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
-    fn __pop_Variant54<
+    fn __pop_Variant56<
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
     ) -> (usize, TopLetDef, usize)
      {
         match __symbols.pop() {
-            Some((__l, __Symbol::Variant54(__v), __r)) => (__l, __v, __r),
+            Some((__l, __Symbol::Variant56(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
@@ -6136,14 +6160,14 @@ mod __parse__Program {
             _ => __symbol_type_mismatch()
         }
     }
-    fn __pop_Variant42<
+    fn __pop_Variant44<
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
     ) -> (usize, Value, usize)
      {
         match __symbols.pop() {
-            Some((__l, __Symbol::Variant42(__v), __r)) => (__l, __v, __r),
+            Some((__l, __Symbol::Variant44(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
@@ -6151,7 +6175,7 @@ mod __parse__Program {
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
-    ) -> (usize, Vec<(String, Ty)>, usize)
+    ) -> (usize, Vec<(Name, Ty)>, usize)
      {
         match __symbols.pop() {
             Some((__l, __Symbol::Variant32(__v), __r)) => (__l, __v, __r),
@@ -6169,6 +6193,17 @@ mod __parse__Program {
             _ => __symbol_type_mismatch()
         }
     }
+    fn __pop_Variant10<
+      'input,
+    >(
+        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
+    ) -> (usize, Vec<Name>, usize)
+     {
+        match __symbols.pop() {
+            Some((__l, __Symbol::Variant10(__v), __r)) => (__l, __v, __r),
+            _ => __symbol_type_mismatch()
+        }
+    }
     fn __pop_Variant33<
       'input,
     >(
@@ -6177,17 +6212,6 @@ mod __parse__Program {
      {
         match __symbols.pop() {
             Some((__l, __Symbol::Variant33(__v), __r)) => (__l, __v, __r),
-            _ => __symbol_type_mismatch()
-        }
-    }
-    fn __pop_Variant10<
-      'input,
-    >(
-        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
-    ) -> (usize, Vec<String>, usize)
-     {
-        match __symbols.pop() {
-            Some((__l, __Symbol::Variant10(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
@@ -6213,14 +6237,14 @@ mod __parse__Program {
             _ => __symbol_type_mismatch()
         }
     }
-    fn __pop_Variant44<
+    fn __pop_Variant46<
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
     ) -> (usize, Vec<Vec<GuardPattern>>, usize)
      {
         match __symbols.pop() {
-            Some((__l, __Symbol::Variant44(__v), __r)) => (__l, __v, __r),
+            Some((__l, __Symbol::Variant46(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
@@ -6228,7 +6252,7 @@ mod __parse__Program {
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
-    ) -> (usize, alloc::vec::Vec<(String, Ty)>, usize)
+    ) -> (usize, alloc::vec::Vec<(Name, Ty)>, usize)
      {
         match __symbols.pop() {
             Some((__l, __Symbol::Variant15(__v), __r)) => (__l, __v, __r),
@@ -6268,6 +6292,17 @@ mod __parse__Program {
             _ => __symbol_type_mismatch()
         }
     }
+    fn __pop_Variant16<
+      'input,
+    >(
+        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
+    ) -> (usize, alloc::vec::Vec<Name>, usize)
+     {
+        match __symbols.pop() {
+            Some((__l, __Symbol::Variant16(__v), __r)) => (__l, __v, __r),
+            _ => __symbol_type_mismatch()
+        }
+    }
     fn __pop_Variant18<
       'input,
     >(
@@ -6279,25 +6314,14 @@ mod __parse__Program {
             _ => __symbol_type_mismatch()
         }
     }
-    fn __pop_Variant47<
+    fn __pop_Variant49<
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
     ) -> (usize, alloc::vec::Vec<ProgramItem>, usize)
      {
         match __symbols.pop() {
-            Some((__l, __Symbol::Variant47(__v), __r)) => (__l, __v, __r),
-            _ => __symbol_type_mismatch()
-        }
-    }
-    fn __pop_Variant16<
-      'input,
-    >(
-        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
-    ) -> (usize, alloc::vec::Vec<String>, usize)
-     {
-        match __symbols.pop() {
-            Some((__l, __Symbol::Variant16(__v), __r)) => (__l, __v, __r),
+            Some((__l, __Symbol::Variant49(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
@@ -6312,14 +6336,14 @@ mod __parse__Program {
             _ => __symbol_type_mismatch()
         }
     }
-    fn __pop_Variant53<
+    fn __pop_Variant55<
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
     ) -> (usize, alloc::vec::Vec<TfunDecl>, usize)
      {
         match __symbols.pop() {
-            Some((__l, __Symbol::Variant53(__v), __r)) => (__l, __v, __r),
+            Some((__l, __Symbol::Variant55(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
@@ -6345,14 +6369,14 @@ mod __parse__Program {
             _ => __symbol_type_mismatch()
         }
     }
-    fn __pop_Variant49<
+    fn __pop_Variant51<
       'input,
     >(
         __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>
     ) -> (usize, bool, usize)
      {
         match __symbols.pop() {
-            Some((__l, __Symbol::Variant49(__v), __r)) => (__l, __v, __r),
+            Some((__l, __Symbol::Variant51(__v), __r)) => (__l, __v, __r),
             _ => __symbol_type_mismatch()
         }
     }
@@ -6550,7 +6574,7 @@ mod __parse__Program {
         // ("[" "window" <Num> <WindowBound> "]") = "[", "window", Num, WindowBound, "]" => ActionFn(112);
         assert!(__symbols.len() >= 5);
         let __sym4 = __pop_Variant0(__symbols);
-        let __sym3 = __pop_Variant57(__symbols);
+        let __sym3 = __pop_Variant59(__symbols);
         let __sym2 = __pop_Variant2(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
         let __sym0 = __pop_Variant0(__symbols);
@@ -6572,7 +6596,7 @@ mod __parse__Program {
         // ("[" "window" <Num> <WindowBound> "]")? = "[", "window", Num, WindowBound, "]" => ActionFn(202);
         assert!(__symbols.len() >= 5);
         let __sym4 = __pop_Variant0(__symbols);
-        let __sym3 = __pop_Variant57(__symbols);
+        let __sym3 = __pop_Variant59(__symbols);
         let __sym2 = __pop_Variant2(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
         let __sym0 = __pop_Variant0(__symbols);
@@ -7621,7 +7645,7 @@ mod __parse__Program {
         let __sym3 = __pop_Variant6(__symbols);
         let __sym2 = __pop_Variant0(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym22.2;
         let __nt = super::__action281::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17, __sym18, __sym19, __sym20, __sym21, __sym22);
@@ -7698,7 +7722,7 @@ mod __parse__Program {
         let __sym3 = __pop_Variant6(__symbols);
         let __sym2 = __pop_Variant0(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym20.2;
         let __nt = super::__action283::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17, __sym18, __sym19, __sym20);
@@ -7874,7 +7898,7 @@ mod __parse__Program {
         assert!(__symbols.len() >= 3);
         let __sym2 = __pop_Variant12(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant44(__symbols);
+        let __sym0 = __pop_Variant46(__symbols);
         let __start = __sym0.0;
         let __end = __sym2.2;
         let __nt = super::__action36::<>(input, __sym0, __sym1, __sym2);
@@ -7891,7 +7915,7 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // ClauseBody = PatternDisj => ActionFn(37);
-        let __sym0 = __pop_Variant44(__symbols);
+        let __sym0 = __pop_Variant46(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action37::<>(input, __sym0);
@@ -8812,7 +8836,7 @@ mod __parse__Program {
         // FunDeclStmt = "fun", Ident, "(", Comma<FunParam>, ")", ":", TypeName, "{", StrLit, "}" => ActionFn(13);
         assert!(__symbols.len() >= 10);
         let __sym9 = __pop_Variant0(__symbols);
-        let __sym8 = __pop_Variant6(__symbols);
+        let __sym8 = __pop_Variant41(__symbols);
         let __sym7 = __pop_Variant0(__symbols);
         let __sym6 = __pop_Variant25(__symbols);
         let __sym5 = __pop_Variant0(__symbols);
@@ -9202,7 +9226,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym1.2;
         let __nt = super::__action86::<>(input, __sym0, __sym1);
-        __symbols.push((__start, __Symbol::Variant6(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant41(__nt), __end));
         (2, 67)
     }
     fn __reduce152<
@@ -9219,7 +9243,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action87::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant6(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant41(__nt), __end));
         (1, 67)
     }
     fn __reduce153<
@@ -9232,11 +9256,11 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // Label? = Label => ActionFn(124);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action124::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant7(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant42(__nt), __end));
         (1, 68)
     }
     fn __reduce154<
@@ -9252,7 +9276,7 @@ mod __parse__Program {
         let __start = __lookahead_start.cloned().or_else(|| __symbols.last().map(|s| s.2)).unwrap_or_default();
         let __end = __start;
         let __nt = super::__action125::<>(input, &__start, &__end);
-        __symbols.push((__start, __Symbol::Variant7(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant42(__nt), __end));
         (0, 68)
     }
     fn __reduce155<
@@ -9275,11 +9299,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant0(__symbols);
         let __sym2 = __pop_Variant6(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym9.2;
         let __nt = super::__action285::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9);
-        __symbols.push((__start, __Symbol::Variant41(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant43(__nt), __end));
         (10, 69)
     }
     fn __reduce156<
@@ -9305,7 +9329,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym8.2;
         let __nt = super::__action286::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8);
-        __symbols.push((__start, __Symbol::Variant41(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant43(__nt), __end));
         (9, 69)
     }
     fn __reduce157<
@@ -9329,11 +9353,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant6(__symbols);
         let __sym2 = __pop_Variant0(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym10.2;
         let __nt = super::__action287::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10);
-        __symbols.push((__start, __Symbol::Variant41(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant43(__nt), __end));
         (11, 69)
     }
     fn __reduce158<
@@ -9360,7 +9384,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym9.2;
         let __nt = super::__action288::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9);
-        __symbols.push((__start, __Symbol::Variant41(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant43(__nt), __end));
         (10, 69)
     }
     fn __reduce159<
@@ -9377,7 +9401,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action69::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant42(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant44(__nt), __end));
         (1, 70)
     }
     fn __reduce160<
@@ -9394,7 +9418,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action70::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant42(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant44(__nt), __end));
         (1, 70)
     }
     fn __reduce161<
@@ -9407,11 +9431,11 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // LitVal = StrLit => ActionFn(71);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action71::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant42(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant44(__nt), __end));
         (1, 70)
     }
     fn __reduce162<
@@ -9428,7 +9452,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action72::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant42(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant44(__nt), __end));
         (1, 70)
     }
     fn __reduce163<
@@ -9445,7 +9469,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action73::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant42(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant44(__nt), __end));
         (1, 70)
     }
     fn __reduce164<
@@ -9492,7 +9516,7 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // PatArg = LitVal => ActionFn(47);
-        let __sym0 = __pop_Variant42(__symbols);
+        let __sym0 = __pop_Variant44(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action47::<>(input, __sym0);
@@ -9530,7 +9554,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action175::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant43(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
         (1, 73)
     }
     fn __reduce169<
@@ -9546,7 +9570,7 @@ mod __parse__Program {
         let __start = __lookahead_start.cloned().or_else(|| __symbols.last().map(|s| s.2)).unwrap_or_default();
         let __end = __start;
         let __nt = super::__action176::<>(input, &__start, &__end);
-        __symbols.push((__start, __Symbol::Variant43(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
         (0, 73)
     }
     fn __reduce170<
@@ -9599,7 +9623,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action249::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant44(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant46(__nt), __end));
         (1, 75)
     }
     fn __reduce173<
@@ -9618,7 +9642,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym1.2;
         let __nt = super::__action250::<>(input, __sym0, __sym1);
-        __symbols.push((__start, __Symbol::Variant44(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant46(__nt), __end));
         (2, 75)
     }
     fn __reduce174<
@@ -9631,11 +9655,11 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // Program = PyInitStmt => ActionFn(357);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action357::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (1, 76)
     }
     fn __reduce175<
@@ -9649,12 +9673,12 @@ mod __parse__Program {
     {
         // Program = PyInitStmt, TfunDeclStmt+ => ActionFn(358);
         assert!(__symbols.len() >= 2);
-        let __sym1 = __pop_Variant53(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym1 = __pop_Variant55(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym1.2;
         let __nt = super::__action358::<>(input, __sym0, __sym1);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (2, 76)
     }
     fn __reduce176<
@@ -9670,7 +9694,7 @@ mod __parse__Program {
         let __start = __lookahead_start.cloned().or_else(|| __symbols.last().map(|s| s.2)).unwrap_or_default();
         let __end = __start;
         let __nt = super::__action359::<>(input, &__start, &__end);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (0, 76)
     }
     fn __reduce177<
@@ -9683,11 +9707,11 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // Program = TfunDeclStmt+ => ActionFn(360);
-        let __sym0 = __pop_Variant53(__symbols);
+        let __sym0 = __pop_Variant55(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action360::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (1, 76)
     }
     fn __reduce178<
@@ -9701,12 +9725,12 @@ mod __parse__Program {
     {
         // Program = PyInitStmt, ProgramItem+ => ActionFn(361);
         assert!(__symbols.len() >= 2);
-        let __sym1 = __pop_Variant47(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym1 = __pop_Variant49(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym1.2;
         let __nt = super::__action361::<>(input, __sym0, __sym1);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (2, 76)
     }
     fn __reduce179<
@@ -9720,13 +9744,13 @@ mod __parse__Program {
     {
         // Program = PyInitStmt, TfunDeclStmt+, ProgramItem+ => ActionFn(362);
         assert!(__symbols.len() >= 3);
-        let __sym2 = __pop_Variant47(__symbols);
-        let __sym1 = __pop_Variant53(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym2 = __pop_Variant49(__symbols);
+        let __sym1 = __pop_Variant55(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym2.2;
         let __nt = super::__action362::<>(input, __sym0, __sym1, __sym2);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (3, 76)
     }
     fn __reduce180<
@@ -9739,11 +9763,11 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // Program = ProgramItem+ => ActionFn(363);
-        let __sym0 = __pop_Variant47(__symbols);
+        let __sym0 = __pop_Variant49(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action363::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (1, 76)
     }
     fn __reduce181<
@@ -9757,12 +9781,12 @@ mod __parse__Program {
     {
         // Program = TfunDeclStmt+, ProgramItem+ => ActionFn(364);
         assert!(__symbols.len() >= 2);
-        let __sym1 = __pop_Variant47(__symbols);
-        let __sym0 = __pop_Variant53(__symbols);
+        let __sym1 = __pop_Variant49(__symbols);
+        let __sym0 = __pop_Variant55(__symbols);
         let __start = __sym0.0;
         let __end = __sym1.2;
         let __nt = super::__action364::<>(input, __sym0, __sym1);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (2, 76)
     }
     fn __reduce182<
@@ -9777,11 +9801,11 @@ mod __parse__Program {
         // Program = PyInitStmt, FunDeclStmt+ => ActionFn(365);
         assert!(__symbols.len() >= 2);
         let __sym1 = __pop_Variant40(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym1.2;
         let __nt = super::__action365::<>(input, __sym0, __sym1);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (2, 76)
     }
     fn __reduce183<
@@ -9795,13 +9819,13 @@ mod __parse__Program {
     {
         // Program = PyInitStmt, FunDeclStmt+, TfunDeclStmt+ => ActionFn(366);
         assert!(__symbols.len() >= 3);
-        let __sym2 = __pop_Variant53(__symbols);
+        let __sym2 = __pop_Variant55(__symbols);
         let __sym1 = __pop_Variant40(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym2.2;
         let __nt = super::__action366::<>(input, __sym0, __sym1, __sym2);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (3, 76)
     }
     fn __reduce184<
@@ -9818,7 +9842,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action367::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (1, 76)
     }
     fn __reduce185<
@@ -9832,12 +9856,12 @@ mod __parse__Program {
     {
         // Program = FunDeclStmt+, TfunDeclStmt+ => ActionFn(368);
         assert!(__symbols.len() >= 2);
-        let __sym1 = __pop_Variant53(__symbols);
+        let __sym1 = __pop_Variant55(__symbols);
         let __sym0 = __pop_Variant40(__symbols);
         let __start = __sym0.0;
         let __end = __sym1.2;
         let __nt = super::__action368::<>(input, __sym0, __sym1);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (2, 76)
     }
     fn __reduce186<
@@ -9851,13 +9875,13 @@ mod __parse__Program {
     {
         // Program = PyInitStmt, FunDeclStmt+, ProgramItem+ => ActionFn(369);
         assert!(__symbols.len() >= 3);
-        let __sym2 = __pop_Variant47(__symbols);
+        let __sym2 = __pop_Variant49(__symbols);
         let __sym1 = __pop_Variant40(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym2.2;
         let __nt = super::__action369::<>(input, __sym0, __sym1, __sym2);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (3, 76)
     }
     fn __reduce187<
@@ -9871,14 +9895,14 @@ mod __parse__Program {
     {
         // Program = PyInitStmt, FunDeclStmt+, TfunDeclStmt+, ProgramItem+ => ActionFn(370);
         assert!(__symbols.len() >= 4);
-        let __sym3 = __pop_Variant47(__symbols);
-        let __sym2 = __pop_Variant53(__symbols);
+        let __sym3 = __pop_Variant49(__symbols);
+        let __sym2 = __pop_Variant55(__symbols);
         let __sym1 = __pop_Variant40(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym3.2;
         let __nt = super::__action370::<>(input, __sym0, __sym1, __sym2, __sym3);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (4, 76)
     }
     fn __reduce188<
@@ -9892,12 +9916,12 @@ mod __parse__Program {
     {
         // Program = FunDeclStmt+, ProgramItem+ => ActionFn(371);
         assert!(__symbols.len() >= 2);
-        let __sym1 = __pop_Variant47(__symbols);
+        let __sym1 = __pop_Variant49(__symbols);
         let __sym0 = __pop_Variant40(__symbols);
         let __start = __sym0.0;
         let __end = __sym1.2;
         let __nt = super::__action371::<>(input, __sym0, __sym1);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (2, 76)
     }
     fn __reduce189<
@@ -9911,13 +9935,13 @@ mod __parse__Program {
     {
         // Program = FunDeclStmt+, TfunDeclStmt+, ProgramItem+ => ActionFn(372);
         assert!(__symbols.len() >= 3);
-        let __sym2 = __pop_Variant47(__symbols);
-        let __sym1 = __pop_Variant53(__symbols);
+        let __sym2 = __pop_Variant49(__symbols);
+        let __sym1 = __pop_Variant55(__symbols);
         let __sym0 = __pop_Variant40(__symbols);
         let __start = __sym0.0;
         let __end = __sym2.2;
         let __nt = super::__action372::<>(input, __sym0, __sym1, __sym2);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (3, 76)
     }
     fn __reduce190<
@@ -9931,12 +9955,12 @@ mod __parse__Program {
     {
         // Program = EventDeclStmt+, PyInitStmt => ActionFn(373);
         assert!(__symbols.len() >= 2);
-        let __sym1 = __pop_Variant6(__symbols);
+        let __sym1 = __pop_Variant41(__symbols);
         let __sym0 = __pop_Variant37(__symbols);
         let __start = __sym0.0;
         let __end = __sym1.2;
         let __nt = super::__action373::<>(input, __sym0, __sym1);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (2, 76)
     }
     fn __reduce191<
@@ -9950,13 +9974,13 @@ mod __parse__Program {
     {
         // Program = EventDeclStmt+, PyInitStmt, TfunDeclStmt+ => ActionFn(374);
         assert!(__symbols.len() >= 3);
-        let __sym2 = __pop_Variant53(__symbols);
-        let __sym1 = __pop_Variant6(__symbols);
+        let __sym2 = __pop_Variant55(__symbols);
+        let __sym1 = __pop_Variant41(__symbols);
         let __sym0 = __pop_Variant37(__symbols);
         let __start = __sym0.0;
         let __end = __sym2.2;
         let __nt = super::__action374::<>(input, __sym0, __sym1, __sym2);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (3, 76)
     }
     fn __reduce192<
@@ -9973,7 +9997,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action375::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (1, 76)
     }
     fn __reduce193<
@@ -9987,12 +10011,12 @@ mod __parse__Program {
     {
         // Program = EventDeclStmt+, TfunDeclStmt+ => ActionFn(376);
         assert!(__symbols.len() >= 2);
-        let __sym1 = __pop_Variant53(__symbols);
+        let __sym1 = __pop_Variant55(__symbols);
         let __sym0 = __pop_Variant37(__symbols);
         let __start = __sym0.0;
         let __end = __sym1.2;
         let __nt = super::__action376::<>(input, __sym0, __sym1);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (2, 76)
     }
     fn __reduce194<
@@ -10006,13 +10030,13 @@ mod __parse__Program {
     {
         // Program = EventDeclStmt+, PyInitStmt, ProgramItem+ => ActionFn(377);
         assert!(__symbols.len() >= 3);
-        let __sym2 = __pop_Variant47(__symbols);
-        let __sym1 = __pop_Variant6(__symbols);
+        let __sym2 = __pop_Variant49(__symbols);
+        let __sym1 = __pop_Variant41(__symbols);
         let __sym0 = __pop_Variant37(__symbols);
         let __start = __sym0.0;
         let __end = __sym2.2;
         let __nt = super::__action377::<>(input, __sym0, __sym1, __sym2);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (3, 76)
     }
     fn __reduce195<
@@ -10026,14 +10050,14 @@ mod __parse__Program {
     {
         // Program = EventDeclStmt+, PyInitStmt, TfunDeclStmt+, ProgramItem+ => ActionFn(378);
         assert!(__symbols.len() >= 4);
-        let __sym3 = __pop_Variant47(__symbols);
-        let __sym2 = __pop_Variant53(__symbols);
-        let __sym1 = __pop_Variant6(__symbols);
+        let __sym3 = __pop_Variant49(__symbols);
+        let __sym2 = __pop_Variant55(__symbols);
+        let __sym1 = __pop_Variant41(__symbols);
         let __sym0 = __pop_Variant37(__symbols);
         let __start = __sym0.0;
         let __end = __sym3.2;
         let __nt = super::__action378::<>(input, __sym0, __sym1, __sym2, __sym3);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (4, 76)
     }
     fn __reduce196<
@@ -10047,12 +10071,12 @@ mod __parse__Program {
     {
         // Program = EventDeclStmt+, ProgramItem+ => ActionFn(379);
         assert!(__symbols.len() >= 2);
-        let __sym1 = __pop_Variant47(__symbols);
+        let __sym1 = __pop_Variant49(__symbols);
         let __sym0 = __pop_Variant37(__symbols);
         let __start = __sym0.0;
         let __end = __sym1.2;
         let __nt = super::__action379::<>(input, __sym0, __sym1);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (2, 76)
     }
     fn __reduce197<
@@ -10066,13 +10090,13 @@ mod __parse__Program {
     {
         // Program = EventDeclStmt+, TfunDeclStmt+, ProgramItem+ => ActionFn(380);
         assert!(__symbols.len() >= 3);
-        let __sym2 = __pop_Variant47(__symbols);
-        let __sym1 = __pop_Variant53(__symbols);
+        let __sym2 = __pop_Variant49(__symbols);
+        let __sym1 = __pop_Variant55(__symbols);
         let __sym0 = __pop_Variant37(__symbols);
         let __start = __sym0.0;
         let __end = __sym2.2;
         let __nt = super::__action380::<>(input, __sym0, __sym1, __sym2);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (3, 76)
     }
     fn __reduce198<
@@ -10087,12 +10111,12 @@ mod __parse__Program {
         // Program = EventDeclStmt+, PyInitStmt, FunDeclStmt+ => ActionFn(381);
         assert!(__symbols.len() >= 3);
         let __sym2 = __pop_Variant40(__symbols);
-        let __sym1 = __pop_Variant6(__symbols);
+        let __sym1 = __pop_Variant41(__symbols);
         let __sym0 = __pop_Variant37(__symbols);
         let __start = __sym0.0;
         let __end = __sym2.2;
         let __nt = super::__action381::<>(input, __sym0, __sym1, __sym2);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (3, 76)
     }
     fn __reduce199<
@@ -10106,14 +10130,14 @@ mod __parse__Program {
     {
         // Program = EventDeclStmt+, PyInitStmt, FunDeclStmt+, TfunDeclStmt+ => ActionFn(382);
         assert!(__symbols.len() >= 4);
-        let __sym3 = __pop_Variant53(__symbols);
+        let __sym3 = __pop_Variant55(__symbols);
         let __sym2 = __pop_Variant40(__symbols);
-        let __sym1 = __pop_Variant6(__symbols);
+        let __sym1 = __pop_Variant41(__symbols);
         let __sym0 = __pop_Variant37(__symbols);
         let __start = __sym0.0;
         let __end = __sym3.2;
         let __nt = super::__action382::<>(input, __sym0, __sym1, __sym2, __sym3);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (4, 76)
     }
     fn __reduce200<
@@ -10132,7 +10156,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym1.2;
         let __nt = super::__action383::<>(input, __sym0, __sym1);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (2, 76)
     }
     fn __reduce201<
@@ -10146,13 +10170,13 @@ mod __parse__Program {
     {
         // Program = EventDeclStmt+, FunDeclStmt+, TfunDeclStmt+ => ActionFn(384);
         assert!(__symbols.len() >= 3);
-        let __sym2 = __pop_Variant53(__symbols);
+        let __sym2 = __pop_Variant55(__symbols);
         let __sym1 = __pop_Variant40(__symbols);
         let __sym0 = __pop_Variant37(__symbols);
         let __start = __sym0.0;
         let __end = __sym2.2;
         let __nt = super::__action384::<>(input, __sym0, __sym1, __sym2);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (3, 76)
     }
     fn __reduce202<
@@ -10166,14 +10190,14 @@ mod __parse__Program {
     {
         // Program = EventDeclStmt+, PyInitStmt, FunDeclStmt+, ProgramItem+ => ActionFn(385);
         assert!(__symbols.len() >= 4);
-        let __sym3 = __pop_Variant47(__symbols);
+        let __sym3 = __pop_Variant49(__symbols);
         let __sym2 = __pop_Variant40(__symbols);
-        let __sym1 = __pop_Variant6(__symbols);
+        let __sym1 = __pop_Variant41(__symbols);
         let __sym0 = __pop_Variant37(__symbols);
         let __start = __sym0.0;
         let __end = __sym3.2;
         let __nt = super::__action385::<>(input, __sym0, __sym1, __sym2, __sym3);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (4, 76)
     }
     fn __reduce203<
@@ -10187,15 +10211,15 @@ mod __parse__Program {
     {
         // Program = EventDeclStmt+, PyInitStmt, FunDeclStmt+, TfunDeclStmt+, ProgramItem+ => ActionFn(386);
         assert!(__symbols.len() >= 5);
-        let __sym4 = __pop_Variant47(__symbols);
-        let __sym3 = __pop_Variant53(__symbols);
+        let __sym4 = __pop_Variant49(__symbols);
+        let __sym3 = __pop_Variant55(__symbols);
         let __sym2 = __pop_Variant40(__symbols);
-        let __sym1 = __pop_Variant6(__symbols);
+        let __sym1 = __pop_Variant41(__symbols);
         let __sym0 = __pop_Variant37(__symbols);
         let __start = __sym0.0;
         let __end = __sym4.2;
         let __nt = super::__action386::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (5, 76)
     }
     fn __reduce204<
@@ -10209,13 +10233,13 @@ mod __parse__Program {
     {
         // Program = EventDeclStmt+, FunDeclStmt+, ProgramItem+ => ActionFn(387);
         assert!(__symbols.len() >= 3);
-        let __sym2 = __pop_Variant47(__symbols);
+        let __sym2 = __pop_Variant49(__symbols);
         let __sym1 = __pop_Variant40(__symbols);
         let __sym0 = __pop_Variant37(__symbols);
         let __start = __sym0.0;
         let __end = __sym2.2;
         let __nt = super::__action387::<>(input, __sym0, __sym1, __sym2);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (3, 76)
     }
     fn __reduce205<
@@ -10229,14 +10253,14 @@ mod __parse__Program {
     {
         // Program = EventDeclStmt+, FunDeclStmt+, TfunDeclStmt+, ProgramItem+ => ActionFn(388);
         assert!(__symbols.len() >= 4);
-        let __sym3 = __pop_Variant47(__symbols);
-        let __sym2 = __pop_Variant53(__symbols);
+        let __sym3 = __pop_Variant49(__symbols);
+        let __sym2 = __pop_Variant55(__symbols);
         let __sym1 = __pop_Variant40(__symbols);
         let __sym0 = __pop_Variant37(__symbols);
         let __start = __sym0.0;
         let __end = __sym3.2;
         let __nt = super::__action388::<>(input, __sym0, __sym1, __sym2, __sym3);
-        __symbols.push((__start, __Symbol::Variant45(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
         (4, 76)
     }
     fn __reduce206<
@@ -10249,11 +10273,11 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // ProgramItem = TableDefStmt => ActionFn(2);
-        let __sym0 = __pop_Variant50(__symbols);
+        let __sym0 = __pop_Variant52(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action2::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant46(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
         (1, 77)
     }
     fn __reduce207<
@@ -10266,11 +10290,11 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // ProgramItem = RuleDefStmt => ActionFn(3);
-        let __sym0 = __pop_Variant48(__symbols);
+        let __sym0 = __pop_Variant50(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action3::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant46(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
         (1, 77)
     }
     fn __reduce208<
@@ -10283,11 +10307,11 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // ProgramItem = LetDefStmt => ActionFn(4);
-        let __sym0 = __pop_Variant41(__symbols);
+        let __sym0 = __pop_Variant43(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action4::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant46(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
         (1, 77)
     }
     fn __reduce209<
@@ -10304,7 +10328,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action5::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant46(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
         (1, 77)
     }
     fn __reduce210<
@@ -10317,11 +10341,11 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // ProgramItem = TopLetStmt => ActionFn(6);
-        let __sym0 = __pop_Variant54(__symbols);
+        let __sym0 = __pop_Variant56(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action6::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant46(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
         (1, 77)
     }
     fn __reduce211<
@@ -10334,11 +10358,11 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // ProgramItem = SectionMarkStmt => ActionFn(7);
-        let __sym0 = __pop_Variant49(__symbols);
+        let __sym0 = __pop_Variant51(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action7::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant46(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
         (1, 77)
     }
     fn __reduce212<
@@ -10351,11 +10375,11 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // ProgramItem = WaveSyncStmt => ActionFn(8);
-        let __sym0 = __pop_Variant56(__symbols);
+        let __sym0 = __pop_Variant58(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action8::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant46(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
         (1, 77)
     }
     fn __reduce213<
@@ -10371,7 +10395,7 @@ mod __parse__Program {
         let __start = __lookahead_start.cloned().or_else(|| __symbols.last().map(|s| s.2)).unwrap_or_default();
         let __end = __start;
         let __nt = super::__action128::<>(input, &__start, &__end);
-        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant49(__nt), __end));
         (0, 78)
     }
     fn __reduce214<
@@ -10384,11 +10408,11 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // ProgramItem* = ProgramItem+ => ActionFn(129);
-        let __sym0 = __pop_Variant47(__symbols);
+        let __sym0 = __pop_Variant49(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action129::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant49(__nt), __end));
         (1, 78)
     }
     fn __reduce215<
@@ -10401,11 +10425,11 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // ProgramItem+ = ProgramItem => ActionFn(144);
-        let __sym0 = __pop_Variant46(__symbols);
+        let __sym0 = __pop_Variant48(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action144::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant49(__nt), __end));
         (1, 79)
     }
     fn __reduce216<
@@ -10419,12 +10443,12 @@ mod __parse__Program {
     {
         // ProgramItem+ = ProgramItem+, ProgramItem => ActionFn(145);
         assert!(__symbols.len() >= 2);
-        let __sym1 = __pop_Variant46(__symbols);
-        let __sym0 = __pop_Variant47(__symbols);
+        let __sym1 = __pop_Variant48(__symbols);
+        let __sym0 = __pop_Variant49(__symbols);
         let __start = __sym0.0;
         let __end = __sym1.2;
         let __nt = super::__action145::<>(input, __sym0, __sym1);
-        __symbols.push((__start, __Symbol::Variant47(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant49(__nt), __end));
         (2, 79)
     }
     fn __reduce217<
@@ -10439,13 +10463,13 @@ mod __parse__Program {
         // PyInitStmt = "pyinit", "{", StrLit, "}" => ActionFn(16);
         assert!(__symbols.len() >= 4);
         let __sym3 = __pop_Variant0(__symbols);
-        let __sym2 = __pop_Variant6(__symbols);
+        let __sym2 = __pop_Variant41(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
         let __sym0 = __pop_Variant0(__symbols);
         let __start = __sym0.0;
         let __end = __sym3.2;
         let __nt = super::__action16::<>(input, __sym0, __sym1, __sym2, __sym3);
-        __symbols.push((__start, __Symbol::Variant6(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant41(__nt), __end));
         (4, 80)
     }
     fn __reduce218<
@@ -10458,11 +10482,11 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // PyInitStmt? = PyInitStmt => ActionFn(134);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action134::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant7(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant42(__nt), __end));
         (1, 81)
     }
     fn __reduce219<
@@ -10478,7 +10502,7 @@ mod __parse__Program {
         let __start = __lookahead_start.cloned().or_else(|| __symbols.last().map(|s| s.2)).unwrap_or_default();
         let __end = __start;
         let __nt = super::__action135::<>(input, &__start, &__end);
-        __symbols.push((__start, __Symbol::Variant7(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant42(__nt), __end));
         (0, 81)
     }
     fn __reduce220<
@@ -10516,11 +10540,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant6(__symbols);
         let __sym2 = __pop_Variant27(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym24.2;
         let __nt = super::__action289::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17, __sym18, __sym19, __sym20, __sym21, __sym22, __sym23, __sym24);
-        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
         (25, 82)
     }
     fn __reduce221<
@@ -10561,7 +10585,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym23.2;
         let __nt = super::__action290::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17, __sym18, __sym19, __sym20, __sym21, __sym22, __sym23);
-        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
         (24, 82)
     }
     fn __reduce222<
@@ -10595,11 +10619,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant6(__symbols);
         let __sym2 = __pop_Variant27(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym20.2;
         let __nt = super::__action291::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17, __sym18, __sym19, __sym20);
-        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
         (21, 82)
     }
     fn __reduce223<
@@ -10636,7 +10660,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym19.2;
         let __nt = super::__action292::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17, __sym18, __sym19);
-        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
         (20, 82)
     }
     fn __reduce224<
@@ -10670,11 +10694,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant6(__symbols);
         let __sym2 = __pop_Variant27(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym20.2;
         let __nt = super::__action293::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17, __sym18, __sym19, __sym20);
-        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
         (21, 82)
     }
     fn __reduce225<
@@ -10711,7 +10735,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym19.2;
         let __nt = super::__action294::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17, __sym18, __sym19);
-        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
         (20, 82)
     }
     fn __reduce226<
@@ -10741,11 +10765,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant6(__symbols);
         let __sym2 = __pop_Variant27(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym16.2;
         let __nt = super::__action295::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16);
-        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
         (17, 82)
     }
     fn __reduce227<
@@ -10778,7 +10802,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym15.2;
         let __nt = super::__action296::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15);
-        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
         (16, 82)
     }
     fn __reduce228<
@@ -10812,11 +10836,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant6(__symbols);
         let __sym2 = __pop_Variant27(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym20.2;
         let __nt = super::__action297::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17, __sym18, __sym19, __sym20);
-        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
         (21, 82)
     }
     fn __reduce229<
@@ -10853,7 +10877,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym19.2;
         let __nt = super::__action298::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17, __sym18, __sym19);
-        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
         (20, 82)
     }
     fn __reduce230<
@@ -10883,11 +10907,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant6(__symbols);
         let __sym2 = __pop_Variant27(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym16.2;
         let __nt = super::__action299::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16);
-        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
         (17, 82)
     }
     fn __reduce231<
@@ -10920,7 +10944,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym15.2;
         let __nt = super::__action300::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15);
-        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
         (16, 82)
     }
     fn __reduce232<
@@ -10950,11 +10974,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant6(__symbols);
         let __sym2 = __pop_Variant27(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym16.2;
         let __nt = super::__action301::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16);
-        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
         (17, 82)
     }
     fn __reduce233<
@@ -10987,7 +11011,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym15.2;
         let __nt = super::__action302::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15);
-        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
         (16, 82)
     }
     fn __reduce234<
@@ -11013,11 +11037,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant6(__symbols);
         let __sym2 = __pop_Variant27(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym12.2;
         let __nt = super::__action303::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12);
-        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
         (13, 82)
     }
     fn __reduce235<
@@ -11046,7 +11070,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym11.2;
         let __nt = super::__action304::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11);
-        __symbols.push((__start, __Symbol::Variant48(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
         (12, 82)
     }
     fn __reduce236<
@@ -11066,7 +11090,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym2.2;
         let __nt = super::__action9::<>(input, __sym0, __sym1, __sym2);
-        __symbols.push((__start, __Symbol::Variant49(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant51(__nt), __end));
         (3, 83)
     }
     fn __reduce237<
@@ -11086,7 +11110,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym2.2;
         let __nt = super::__action10::<>(input, __sym0, __sym1, __sym2);
-        __symbols.push((__start, __Symbol::Variant49(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant51(__nt), __end));
         (3, 83)
     }
     fn __reduce238<
@@ -11121,7 +11145,7 @@ mod __parse__Program {
     {
         // SingleGuardPattern = Ident, "==", LitVal => ActionFn(45);
         assert!(__symbols.len() >= 3);
-        let __sym2 = __pop_Variant42(__symbols);
+        let __sym2 = __pop_Variant44(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
         let __sym0 = __pop_Variant6(__symbols);
         let __start = __sym0.0;
@@ -11144,7 +11168,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action90::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant6(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant41(__nt), __end));
         (1, 85)
     }
     fn __reduce241<
@@ -11169,7 +11193,7 @@ mod __parse__Program {
         let __sym13 = __pop_Variant0(__symbols);
         let __sym12 = __pop_Variant0(__symbols);
         let __sym11 = __pop_Variant0(__symbols);
-        let __sym10 = __pop_Variant57(__symbols);
+        let __sym10 = __pop_Variant59(__symbols);
         let __sym9 = __pop_Variant2(__symbols);
         let __sym8 = __pop_Variant0(__symbols);
         let __sym7 = __pop_Variant0(__symbols);
@@ -11179,11 +11203,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant6(__symbols);
         let __sym2 = __pop_Variant0(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym21.2;
         let __nt = super::__action305::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17, __sym18, __sym19, __sym20, __sym21);
-        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant52(__nt), __end));
         (22, 86)
     }
     fn __reduce242<
@@ -11208,7 +11232,7 @@ mod __parse__Program {
         let __sym12 = __pop_Variant0(__symbols);
         let __sym11 = __pop_Variant0(__symbols);
         let __sym10 = __pop_Variant0(__symbols);
-        let __sym9 = __pop_Variant57(__symbols);
+        let __sym9 = __pop_Variant59(__symbols);
         let __sym8 = __pop_Variant2(__symbols);
         let __sym7 = __pop_Variant0(__symbols);
         let __sym6 = __pop_Variant0(__symbols);
@@ -11221,7 +11245,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym20.2;
         let __nt = super::__action306::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17, __sym18, __sym19, __sym20);
-        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant52(__nt), __end));
         (21, 86)
     }
     fn __reduce243<
@@ -11242,7 +11266,7 @@ mod __parse__Program {
         let __sym13 = __pop_Variant0(__symbols);
         let __sym12 = __pop_Variant0(__symbols);
         let __sym11 = __pop_Variant0(__symbols);
-        let __sym10 = __pop_Variant57(__symbols);
+        let __sym10 = __pop_Variant59(__symbols);
         let __sym9 = __pop_Variant2(__symbols);
         let __sym8 = __pop_Variant0(__symbols);
         let __sym7 = __pop_Variant0(__symbols);
@@ -11252,11 +11276,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant6(__symbols);
         let __sym2 = __pop_Variant0(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym17.2;
         let __nt = super::__action307::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17);
-        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant52(__nt), __end));
         (18, 86)
     }
     fn __reduce244<
@@ -11277,7 +11301,7 @@ mod __parse__Program {
         let __sym12 = __pop_Variant0(__symbols);
         let __sym11 = __pop_Variant0(__symbols);
         let __sym10 = __pop_Variant0(__symbols);
-        let __sym9 = __pop_Variant57(__symbols);
+        let __sym9 = __pop_Variant59(__symbols);
         let __sym8 = __pop_Variant2(__symbols);
         let __sym7 = __pop_Variant0(__symbols);
         let __sym6 = __pop_Variant0(__symbols);
@@ -11290,7 +11314,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym16.2;
         let __nt = super::__action308::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16);
-        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant52(__nt), __end));
         (17, 86)
     }
     fn __reduce245<
@@ -11320,11 +11344,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant6(__symbols);
         let __sym2 = __pop_Variant0(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym16.2;
         let __nt = super::__action309::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16);
-        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant52(__nt), __end));
         (17, 86)
     }
     fn __reduce246<
@@ -11357,7 +11381,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym15.2;
         let __nt = super::__action310::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15);
-        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant52(__nt), __end));
         (16, 86)
     }
     fn __reduce247<
@@ -11383,11 +11407,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant6(__symbols);
         let __sym2 = __pop_Variant0(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym12.2;
         let __nt = super::__action311::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12);
-        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant52(__nt), __end));
         (13, 86)
     }
     fn __reduce248<
@@ -11416,7 +11440,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym11.2;
         let __nt = super::__action312::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11);
-        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant52(__nt), __end));
         (12, 86)
     }
     fn __reduce249<
@@ -11441,7 +11465,7 @@ mod __parse__Program {
         let __sym12 = __pop_Variant0(__symbols);
         let __sym11 = __pop_Variant0(__symbols);
         let __sym10 = __pop_Variant0(__symbols);
-        let __sym9 = __pop_Variant57(__symbols);
+        let __sym9 = __pop_Variant59(__symbols);
         let __sym8 = __pop_Variant2(__symbols);
         let __sym7 = __pop_Variant0(__symbols);
         let __sym6 = __pop_Variant0(__symbols);
@@ -11450,11 +11474,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant0(__symbols);
         let __sym2 = __pop_Variant6(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym20.2;
         let __nt = super::__action313::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17, __sym18, __sym19, __sym20);
-        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant52(__nt), __end));
         (21, 86)
     }
     fn __reduce250<
@@ -11479,7 +11503,7 @@ mod __parse__Program {
         let __sym11 = __pop_Variant0(__symbols);
         let __sym10 = __pop_Variant0(__symbols);
         let __sym9 = __pop_Variant0(__symbols);
-        let __sym8 = __pop_Variant57(__symbols);
+        let __sym8 = __pop_Variant59(__symbols);
         let __sym7 = __pop_Variant2(__symbols);
         let __sym6 = __pop_Variant0(__symbols);
         let __sym5 = __pop_Variant0(__symbols);
@@ -11491,7 +11515,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym19.2;
         let __nt = super::__action314::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17, __sym18, __sym19);
-        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant52(__nt), __end));
         (20, 86)
     }
     fn __reduce251<
@@ -11512,7 +11536,7 @@ mod __parse__Program {
         let __sym12 = __pop_Variant0(__symbols);
         let __sym11 = __pop_Variant0(__symbols);
         let __sym10 = __pop_Variant0(__symbols);
-        let __sym9 = __pop_Variant57(__symbols);
+        let __sym9 = __pop_Variant59(__symbols);
         let __sym8 = __pop_Variant2(__symbols);
         let __sym7 = __pop_Variant0(__symbols);
         let __sym6 = __pop_Variant0(__symbols);
@@ -11521,11 +11545,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant0(__symbols);
         let __sym2 = __pop_Variant6(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym16.2;
         let __nt = super::__action315::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16);
-        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant52(__nt), __end));
         (17, 86)
     }
     fn __reduce252<
@@ -11546,7 +11570,7 @@ mod __parse__Program {
         let __sym11 = __pop_Variant0(__symbols);
         let __sym10 = __pop_Variant0(__symbols);
         let __sym9 = __pop_Variant0(__symbols);
-        let __sym8 = __pop_Variant57(__symbols);
+        let __sym8 = __pop_Variant59(__symbols);
         let __sym7 = __pop_Variant2(__symbols);
         let __sym6 = __pop_Variant0(__symbols);
         let __sym5 = __pop_Variant0(__symbols);
@@ -11558,7 +11582,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym15.2;
         let __nt = super::__action316::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15);
-        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant52(__nt), __end));
         (16, 86)
     }
     fn __reduce253<
@@ -11587,11 +11611,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant0(__symbols);
         let __sym2 = __pop_Variant6(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym15.2;
         let __nt = super::__action317::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15);
-        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant52(__nt), __end));
         (16, 86)
     }
     fn __reduce254<
@@ -11623,7 +11647,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym14.2;
         let __nt = super::__action318::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14);
-        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant52(__nt), __end));
         (15, 86)
     }
     fn __reduce255<
@@ -11648,11 +11672,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant0(__symbols);
         let __sym2 = __pop_Variant6(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym11.2;
         let __nt = super::__action319::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11);
-        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant52(__nt), __end));
         (12, 86)
     }
     fn __reduce256<
@@ -11680,7 +11704,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym10.2;
         let __nt = super::__action320::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10);
-        __symbols.push((__start, __Symbol::Variant50(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant52(__nt), __end));
         (11, 86)
     }
     fn __reduce257<
@@ -11731,7 +11755,7 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // TermExprP = LitVal => ActionFn(68);
-        let __sym0 = __pop_Variant42(__symbols);
+        let __sym0 = __pop_Variant44(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action68::<>(input, __sym0);
@@ -11752,7 +11776,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action166::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant51(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant53(__nt), __end));
         (1, 88)
     }
     fn __reduce261<
@@ -11768,7 +11792,7 @@ mod __parse__Program {
         let __start = __lookahead_start.cloned().or_else(|| __symbols.last().map(|s| s.2)).unwrap_or_default();
         let __end = __start;
         let __nt = super::__action167::<>(input, &__start, &__end);
-        __symbols.push((__start, __Symbol::Variant51(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant53(__nt), __end));
         (0, 88)
     }
     fn __reduce262<
@@ -11783,14 +11807,14 @@ mod __parse__Program {
         // TfunDeclStmt = "tfun", Ident, "{", StrLit, "}" => ActionFn(15);
         assert!(__symbols.len() >= 5);
         let __sym4 = __pop_Variant0(__symbols);
-        let __sym3 = __pop_Variant6(__symbols);
+        let __sym3 = __pop_Variant41(__symbols);
         let __sym2 = __pop_Variant0(__symbols);
         let __sym1 = __pop_Variant6(__symbols);
         let __sym0 = __pop_Variant0(__symbols);
         let __start = __sym0.0;
         let __end = __sym4.2;
         let __nt = super::__action15::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4);
-        __symbols.push((__start, __Symbol::Variant52(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant54(__nt), __end));
         (5, 89)
     }
     fn __reduce263<
@@ -11806,7 +11830,7 @@ mod __parse__Program {
         let __start = __lookahead_start.cloned().or_else(|| __symbols.last().map(|s| s.2)).unwrap_or_default();
         let __end = __start;
         let __nt = super::__action130::<>(input, &__start, &__end);
-        __symbols.push((__start, __Symbol::Variant53(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant55(__nt), __end));
         (0, 90)
     }
     fn __reduce264<
@@ -11819,11 +11843,11 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // TfunDeclStmt* = TfunDeclStmt+ => ActionFn(131);
-        let __sym0 = __pop_Variant53(__symbols);
+        let __sym0 = __pop_Variant55(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action131::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant53(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant55(__nt), __end));
         (1, 90)
     }
     fn __reduce265<
@@ -11836,11 +11860,11 @@ mod __parse__Program {
     ) -> (usize, usize)
     {
         // TfunDeclStmt+ = TfunDeclStmt => ActionFn(142);
-        let __sym0 = __pop_Variant52(__symbols);
+        let __sym0 = __pop_Variant54(__symbols);
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action142::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant53(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant55(__nt), __end));
         (1, 91)
     }
     fn __reduce266<
@@ -11854,12 +11878,12 @@ mod __parse__Program {
     {
         // TfunDeclStmt+ = TfunDeclStmt+, TfunDeclStmt => ActionFn(143);
         assert!(__symbols.len() >= 2);
-        let __sym1 = __pop_Variant52(__symbols);
-        let __sym0 = __pop_Variant53(__symbols);
+        let __sym1 = __pop_Variant54(__symbols);
+        let __sym0 = __pop_Variant55(__symbols);
         let __start = __sym0.0;
         let __end = __sym1.2;
         let __nt = super::__action143::<>(input, __sym0, __sym1);
-        __symbols.push((__start, __Symbol::Variant53(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant55(__nt), __end));
         (2, 91)
     }
     fn __reduce267<
@@ -11897,11 +11921,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant6(__symbols);
         let __sym2 = __pop_Variant0(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym24.2;
         let __nt = super::__action321::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17, __sym18, __sym19, __sym20, __sym21, __sym22, __sym23, __sym24);
-        __symbols.push((__start, __Symbol::Variant54(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant56(__nt), __end));
         (25, 92)
     }
     fn __reduce268<
@@ -11942,7 +11966,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym23.2;
         let __nt = super::__action322::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17, __sym18, __sym19, __sym20, __sym21, __sym22, __sym23);
-        __symbols.push((__start, __Symbol::Variant54(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant56(__nt), __end));
         (24, 92)
     }
     fn __reduce269<
@@ -11976,11 +12000,11 @@ mod __parse__Program {
         let __sym3 = __pop_Variant6(__symbols);
         let __sym2 = __pop_Variant0(__symbols);
         let __sym1 = __pop_Variant0(__symbols);
-        let __sym0 = __pop_Variant6(__symbols);
+        let __sym0 = __pop_Variant41(__symbols);
         let __start = __sym0.0;
         let __end = __sym20.2;
         let __nt = super::__action323::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17, __sym18, __sym19, __sym20);
-        __symbols.push((__start, __Symbol::Variant54(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant56(__nt), __end));
         (21, 92)
     }
     fn __reduce270<
@@ -12017,7 +12041,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym19.2;
         let __nt = super::__action324::<>(input, __sym0, __sym1, __sym2, __sym3, __sym4, __sym5, __sym6, __sym7, __sym8, __sym9, __sym10, __sym11, __sym12, __sym13, __sym14, __sym15, __sym16, __sym17, __sym18, __sym19);
-        __symbols.push((__start, __Symbol::Variant54(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant56(__nt), __end));
         (20, 92)
     }
     fn __reduce271<
@@ -12102,7 +12126,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action146::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant55(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant57(__nt), __end));
         (1, 94)
     }
     fn __reduce276<
@@ -12118,7 +12142,7 @@ mod __parse__Program {
         let __start = __lookahead_start.cloned().or_else(|| __symbols.last().map(|s| s.2)).unwrap_or_default();
         let __end = __start;
         let __nt = super::__action147::<>(input, &__start, &__end);
-        __symbols.push((__start, __Symbol::Variant55(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant57(__nt), __end));
         (0, 94)
     }
     fn __reduce277<
@@ -12137,7 +12161,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym1.2;
         let __nt = super::__action11::<>(input, __sym0, __sym1);
-        __symbols.push((__start, __Symbol::Variant56(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant58(__nt), __end));
         (2, 95)
     }
     fn __reduce278<
@@ -12154,7 +12178,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action33::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant57(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant59(__nt), __end));
         (1, 96)
     }
     fn __reduce279<
@@ -12171,7 +12195,7 @@ mod __parse__Program {
         let __start = __sym0.0;
         let __end = __sym0.2;
         let __nt = super::__action34::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant57(__nt), __end));
+        __symbols.push((__start, __Symbol::Variant59(__nt), __end));
         (1, 96)
     }
 }
@@ -12477,7 +12501,7 @@ fn __action12<
 >(
     input: &'input str,
     (_, _, _): (usize, &'input str, usize),
-    (_, name, _): (usize, String, usize),
+    (_, name, _): (usize, Name, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, tys, _): (usize, Vec<Ty>, usize),
     (_, _, _): (usize, &'input str, usize),
@@ -12497,9 +12521,9 @@ fn __action13<
 >(
     input: &'input str,
     (_, _, _): (usize, &'input str, usize),
-    (_, name, _): (usize, String, usize),
+    (_, name, _): (usize, Name, usize),
     (_, _, _): (usize, &'input str, usize),
-    (_, params, _): (usize, Vec<(String, Ty)>, usize),
+    (_, params, _): (usize, Vec<(Name, Ty)>, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, ret, _): (usize, Ty, usize),
@@ -12527,10 +12551,10 @@ fn __action14<
     'input,
 >(
     input: &'input str,
-    (_, n, _): (usize, String, usize),
+    (_, n, _): (usize, Name, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, t, _): (usize, Ty, usize),
-) -> (String, Ty)
+) -> (Name, Ty)
 {
     (n, t)
 }
@@ -12542,7 +12566,7 @@ fn __action15<
 >(
     input: &'input str,
     (_, _, _): (usize, &'input str, usize),
-    (_, name, _): (usize, String, usize),
+    (_, name, _): (usize, Name, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, body, _): (usize, String, usize),
     (_, _, _): (usize, &'input str, usize),
@@ -12622,9 +12646,9 @@ fn __action21<
     input: &'input str,
     (_, lbl, _): (usize, Option<String>, usize),
     (_, _, _): (usize, &'input str, usize),
-    (_, name, _): (usize, String, usize),
+    (_, name, _): (usize, Name, usize),
     (_, _, _): (usize, &'input str, usize),
-    (_, params, _): (usize, Vec<(String, Ty)>, usize),
+    (_, params, _): (usize, Vec<(Name, Ty)>, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, _, _): (usize, &'input str, usize),
@@ -12650,9 +12674,9 @@ fn __action22<
     (_, lbl, _): (usize, Option<String>, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, _, _): (usize, &'input str, usize),
-    (_, name, _): (usize, String, usize),
+    (_, name, _): (usize, Name, usize),
     (_, _, _): (usize, &'input str, usize),
-    (_, params, _): (usize, Vec<(String, Ty)>, usize),
+    (_, params, _): (usize, Vec<(Name, Ty)>, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, _, _): (usize, &'input str, usize),
@@ -12762,9 +12786,9 @@ fn __action30<
     (_, lbl, _): (usize, Option<String>, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, _, _): (usize, &'input str, usize),
-    (_, name, _): (usize, String, usize),
+    (_, name, _): (usize, Name, usize),
     (_, _, _): (usize, &'input str, usize),
-    (_, cols, _): (usize, Vec<(String, Ty)>, usize),
+    (_, cols, _): (usize, Vec<(Name, Ty)>, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, op, _): (usize, AggOp, usize),
@@ -12773,9 +12797,9 @@ fn __action30<
     (_, _, _): (usize, &'input str, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, _, _): (usize, &'input str, usize),
-    (_, groups, _): (usize, Vec<String>, usize),
+    (_, groups, _): (usize, Vec<Name>, usize),
     (_, _, _): (usize, &'input str, usize),
-    (_, incr, _): (usize, Option<String>, usize),
+    (_, incr, _): (usize, Option<Name>, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, clause, _): (usize, Clause, usize),
@@ -12805,20 +12829,20 @@ fn __action31<
     (_, lbl, _): (usize, Option<String>, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, _, _): (usize, &'input str, usize),
-    (_, name, _): (usize, String, usize),
+    (_, name, _): (usize, Name, usize),
     (_, _, _): (usize, &'input str, usize),
-    (_, cols, _): (usize, Vec<(String, Ty)>, usize),
+    (_, cols, _): (usize, Vec<(Name, Ty)>, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, _, _): (usize, &'input str, usize),
-    (_, fname, _): (usize, String, usize),
+    (_, fname, _): (usize, Name, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, args, _): (usize, Vec<TermExpr>, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, _, _): (usize, &'input str, usize),
-    (_, groups, _): (usize, Vec<String>, usize),
+    (_, groups, _): (usize, Vec<Name>, usize),
     (_, _, _): (usize, &'input str, usize),
-    (_, returns, _): (usize, Option<Vec<String>>, usize),
+    (_, returns, _): (usize, Option<Vec<Name>>, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, clause, _): (usize, Clause, usize),
@@ -12830,7 +12854,7 @@ fn __action31<
         // The function's output tuples follow `returns [...]` when given (the
         // order of the result variables in the source formula); otherwise the
         // order of the non-group columns.
-        let results: Vec<(String, Ty)> = match returns {
+        let results: Vec<(Name, Ty)> = match returns {
             Some(names) => names.iter()
                 .map(|n| cols.iter().find(|(c, _)| c == n).cloned()
                     .unwrap_or_else(|| panic!("tableop let {}: returned variable '{}' is not a column", name, n)))
@@ -12856,9 +12880,9 @@ fn __action32<
     (_, lbl, _): (usize, Option<String>, usize),
     (_, lagged, _): (usize, Option<&'input str>, usize),
     (_, _, _): (usize, &'input str, usize),
-    (_, name, _): (usize, String, usize),
+    (_, name, _): (usize, Name, usize),
     (_, _, _): (usize, &'input str, usize),
-    (_, cols, _): (usize, Vec<(String, Ty)>, usize),
+    (_, cols, _): (usize, Vec<(Name, Ty)>, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, win, _): (usize, Option<(i64, Option<u64>)>, usize),
     (_, _, _): (usize, &'input str, usize),
@@ -12911,10 +12935,10 @@ fn __action35<
     'input,
 >(
     input: &'input str,
-    (_, n, _): (usize, String, usize),
+    (_, n, _): (usize, Name, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, t, _): (usize, Ty, usize),
-) -> (String, Ty)
+) -> (Name, Ty)
 {
     (n, t)
 }
@@ -12992,7 +13016,7 @@ fn __action40<
     (_, lbl, _): (usize, Option<String>, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, act, _): (usize, RuleAction, usize),
-    (_, ev, _): (usize, String, usize),
+    (_, ev, _): (usize, Name, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, ps, _): (usize, Vec<TermExpr>, usize),
     (_, _, _): (usize, &'input str, usize),
@@ -13065,7 +13089,7 @@ fn __action44<
     'input,
 >(
     input: &'input str,
-    (_, name, _): (usize, String, usize),
+    (_, name, _): (usize, Name, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, args, _): (usize, Vec<PatternArg>, usize),
     (_, _, _): (usize, &'input str, usize),
@@ -13080,7 +13104,7 @@ fn __action45<
     'input,
 >(
     input: &'input str,
-    (_, name, _): (usize, String, usize),
+    (_, name, _): (usize, Name, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, val, _): (usize, Value, usize),
 ) -> GuardPattern
@@ -13094,7 +13118,7 @@ fn __action46<
     'input,
 >(
     input: &'input str,
-    (_, v, _): (usize, String, usize),
+    (_, v, _): (usize, Name, usize),
 ) -> PatternArg
 {
     PatternArg::Var(v)
@@ -13245,7 +13269,7 @@ fn __action58<
     'input,
 >(
     input: &'input str,
-    (_, name, _): (usize, String, usize),
+    (_, name, _): (usize, Name, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, args, _): (usize, Vec<TermExpr>, usize),
     (_, _, _): (usize, &'input str, usize),
@@ -13349,7 +13373,7 @@ fn __action66<
     'input,
 >(
     input: &'input str,
-    (_, v, _): (usize, String, usize),
+    (_, v, _): (usize, Name, usize),
     (_, _, _): (usize, &'input str, usize),
     (_, args, _): (usize, Vec<TermExpr>, usize),
     (_, _, _): (usize, &'input str, usize),
@@ -13364,7 +13388,7 @@ fn __action67<
     'input,
 >(
     input: &'input str,
-    (_, v, _): (usize, String, usize),
+    (_, v, _): (usize, Name, usize),
 ) -> TermExpr
 {
     TermExpr::Var(v)
@@ -13449,9 +13473,9 @@ fn __action74<
 >(
     input: &'input str,
     (_, __0, _): (usize, &'input str, usize),
-) -> String
+) -> Name
 {
-    __0.to_string()
+    Name::new(__0)
 }
 
 #[allow(unused_variables)]
@@ -13461,9 +13485,9 @@ fn __action75<
 >(
     input: &'input str,
     (_, __0, _): (usize, &'input str, usize),
-) -> String
+) -> Name
 {
-    "add".to_string()
+    Name::new("add")
 }
 
 #[allow(unused_variables)]
@@ -13473,9 +13497,9 @@ fn __action76<
 >(
     input: &'input str,
     (_, __0, _): (usize, &'input str, usize),
-) -> String
+) -> Name
 {
-    "remove".to_string()
+    Name::new("remove")
 }
 
 #[allow(unused_variables)]
@@ -13485,9 +13509,9 @@ fn __action77<
 >(
     input: &'input str,
     (_, __0, _): (usize, &'input str, usize),
-) -> String
+) -> Name
 {
-    "event".to_string()
+    Name::new("event")
 }
 
 #[allow(unused_variables)]
@@ -13497,9 +13521,9 @@ fn __action78<
 >(
     input: &'input str,
     (_, __0, _): (usize, &'input str, usize),
-) -> String
+) -> Name
 {
-    "table".to_string()
+    Name::new("table")
 }
 
 #[allow(unused_variables)]
@@ -13509,9 +13533,9 @@ fn __action79<
 >(
     input: &'input str,
     (_, __0, _): (usize, &'input str, usize),
-) -> String
+) -> Name
 {
-    "trigger".to_string()
+    Name::new("trigger")
 }
 
 #[allow(unused_variables)]
@@ -13521,9 +13545,9 @@ fn __action80<
 >(
     input: &'input str,
     (_, __0, _): (usize, &'input str, usize),
-) -> String
+) -> Name
 {
-    "validate".to_string()
+    Name::new("validate")
 }
 
 #[allow(unused_variables)]
@@ -13533,9 +13557,9 @@ fn __action81<
 >(
     input: &'input str,
     (_, __0, _): (usize, &'input str, usize),
-) -> String
+) -> Name
 {
-    "filter".to_string()
+    Name::new("filter")
 }
 
 #[allow(unused_variables)]
@@ -13545,9 +13569,9 @@ fn __action82<
 >(
     input: &'input str,
     (_, __0, _): (usize, &'input str, usize),
-) -> String
+) -> Name
 {
-    "rule".to_string()
+    Name::new("rule")
 }
 
 #[allow(unused_variables)]
@@ -13557,9 +13581,9 @@ fn __action83<
 >(
     input: &'input str,
     (_, __0, _): (usize, &'input str, usize),
-) -> String
+) -> Name
 {
-    "delay".to_string()
+    Name::new("delay")
 }
 
 #[allow(unused_variables)]
@@ -13569,9 +13593,9 @@ fn __action84<
 >(
     input: &'input str,
     (_, __0, _): (usize, &'input str, usize),
-) -> String
+) -> Name
 {
-    "lagged".to_string()
+    Name::new("lagged")
 }
 
 #[allow(unused_variables)]
@@ -13581,9 +13605,9 @@ fn __action85<
 >(
     input: &'input str,
     (_, __0, _): (usize, &'input str, usize),
-) -> String
+) -> Name
 {
-    "returns".to_string()
+    Name::new("returns")
 }
 
 #[allow(unused_variables)]
@@ -13593,10 +13617,10 @@ fn __action86<
 >(
     input: &'input str,
     (_, _, _): (usize, &'input str, usize),
-    (_, __0, _): (usize, String, usize),
+    (_, n, _): (usize, Name, usize),
 ) -> String
 {
-    __0
+    n.to_string()
 }
 
 #[allow(unused_variables)]
@@ -13977,8 +14001,8 @@ fn __action115<
     'input,
 >(
     input: &'input str,
-    (_, __0, _): (usize, Vec<String>, usize),
-) -> Option<Vec<String>>
+    (_, __0, _): (usize, Vec<Name>, usize),
+) -> Option<Vec<Name>>
 {
     Some(__0)
 }
@@ -13991,7 +14015,7 @@ fn __action116<
     input: &'input str,
     __lookbehind: &usize,
     __lookahead: &usize,
-) -> Option<Vec<String>>
+) -> Option<Vec<Name>>
 {
     None
 }
@@ -14004,9 +14028,9 @@ fn __action117<
     input: &'input str,
     (_, _, _): (usize, &'input str, usize),
     (_, _, _): (usize, &'input str, usize),
-    (_, __0, _): (usize, Vec<String>, usize),
+    (_, __0, _): (usize, Vec<Name>, usize),
     (_, _, _): (usize, &'input str, usize),
-) -> Vec<String>
+) -> Vec<Name>
 {
     __0
 }
@@ -14033,8 +14057,8 @@ fn __action119<
     'input,
 >(
     input: &'input str,
-    (_, __0, _): (usize, String, usize),
-) -> Option<String>
+    (_, __0, _): (usize, Name, usize),
+) -> Option<Name>
 {
     Some(__0)
 }
@@ -14047,7 +14071,7 @@ fn __action120<
     input: &'input str,
     __lookbehind: &usize,
     __lookahead: &usize,
-) -> Option<String>
+) -> Option<Name>
 {
     None
 }
@@ -14059,8 +14083,8 @@ fn __action121<
 >(
     input: &'input str,
     (_, _, _): (usize, &'input str, usize),
-    (_, __0, _): (usize, String, usize),
-) -> String
+    (_, __0, _): (usize, Name, usize),
+) -> Name
 {
     __0
 }
@@ -14071,9 +14095,9 @@ fn __action122<
     'input,
 >(
     input: &'input str,
-    (_, mut v, _): (usize, alloc::vec::Vec<String>, usize),
-    (_, e, _): (usize, Option<String>, usize),
-) -> Vec<String>
+    (_, mut v, _): (usize, alloc::vec::Vec<Name>, usize),
+    (_, e, _): (usize, Option<Name>, usize),
+) -> Vec<Name>
 {
     match e {
         None => v,
@@ -14087,9 +14111,9 @@ fn __action123<
     'input,
 >(
     input: &'input str,
-    (_, mut v, _): (usize, alloc::vec::Vec<(String, Ty)>, usize),
-    (_, e, _): (usize, Option<(String, Ty)>, usize),
-) -> Vec<(String, Ty)>
+    (_, mut v, _): (usize, alloc::vec::Vec<(Name, Ty)>, usize),
+    (_, e, _): (usize, Option<(Name, Ty)>, usize),
+) -> Vec<(Name, Ty)>
 {
     match e {
         None => v,
@@ -14128,9 +14152,9 @@ fn __action126<
     'input,
 >(
     input: &'input str,
-    (_, mut v, _): (usize, alloc::vec::Vec<(String, Ty)>, usize),
-    (_, e, _): (usize, Option<(String, Ty)>, usize),
-) -> Vec<(String, Ty)>
+    (_, mut v, _): (usize, alloc::vec::Vec<(Name, Ty)>, usize),
+    (_, e, _): (usize, Option<(Name, Ty)>, usize),
+) -> Vec<(Name, Ty)>
 {
     match e {
         None => v,
@@ -14448,8 +14472,8 @@ fn __action151<
     'input,
 >(
     input: &'input str,
-    (_, __0, _): (usize, (String, Ty), usize),
-) -> Option<(String, Ty)>
+    (_, __0, _): (usize, (Name, Ty), usize),
+) -> Option<(Name, Ty)>
 {
     Some(__0)
 }
@@ -14462,7 +14486,7 @@ fn __action152<
     input: &'input str,
     __lookbehind: &usize,
     __lookahead: &usize,
-) -> Option<(String, Ty)>
+) -> Option<(Name, Ty)>
 {
     None
 }
@@ -14475,7 +14499,7 @@ fn __action153<
     input: &'input str,
     __lookbehind: &usize,
     __lookahead: &usize,
-) -> alloc::vec::Vec<(String, Ty)>
+) -> alloc::vec::Vec<(Name, Ty)>
 {
     alloc::vec![]
 }
@@ -14486,8 +14510,8 @@ fn __action154<
     'input,
 >(
     input: &'input str,
-    (_, v, _): (usize, alloc::vec::Vec<(String, Ty)>, usize),
-) -> alloc::vec::Vec<(String, Ty)>
+    (_, v, _): (usize, alloc::vec::Vec<(Name, Ty)>, usize),
+) -> alloc::vec::Vec<(Name, Ty)>
 {
     v
 }
@@ -14498,9 +14522,9 @@ fn __action155<
     'input,
 >(
     input: &'input str,
-    (_, __0, _): (usize, (String, Ty), usize),
+    (_, __0, _): (usize, (Name, Ty), usize),
     (_, _, _): (usize, &'input str, usize),
-) -> (String, Ty)
+) -> (Name, Ty)
 {
     __0
 }
@@ -14511,8 +14535,8 @@ fn __action156<
     'input,
 >(
     input: &'input str,
-    (_, __0, _): (usize, (String, Ty), usize),
-) -> Option<(String, Ty)>
+    (_, __0, _): (usize, (Name, Ty), usize),
+) -> Option<(Name, Ty)>
 {
     Some(__0)
 }
@@ -14525,7 +14549,7 @@ fn __action157<
     input: &'input str,
     __lookbehind: &usize,
     __lookahead: &usize,
-) -> Option<(String, Ty)>
+) -> Option<(Name, Ty)>
 {
     None
 }
@@ -14538,7 +14562,7 @@ fn __action158<
     input: &'input str,
     __lookbehind: &usize,
     __lookahead: &usize,
-) -> alloc::vec::Vec<(String, Ty)>
+) -> alloc::vec::Vec<(Name, Ty)>
 {
     alloc::vec![]
 }
@@ -14549,8 +14573,8 @@ fn __action159<
     'input,
 >(
     input: &'input str,
-    (_, v, _): (usize, alloc::vec::Vec<(String, Ty)>, usize),
-) -> alloc::vec::Vec<(String, Ty)>
+    (_, v, _): (usize, alloc::vec::Vec<(Name, Ty)>, usize),
+) -> alloc::vec::Vec<(Name, Ty)>
 {
     v
 }
@@ -14561,9 +14585,9 @@ fn __action160<
     'input,
 >(
     input: &'input str,
-    (_, __0, _): (usize, (String, Ty), usize),
+    (_, __0, _): (usize, (Name, Ty), usize),
     (_, _, _): (usize, &'input str, usize),
-) -> (String, Ty)
+) -> (Name, Ty)
 {
     __0
 }
@@ -14574,8 +14598,8 @@ fn __action161<
     'input,
 >(
     input: &'input str,
-    (_, __0, _): (usize, String, usize),
-) -> Option<String>
+    (_, __0, _): (usize, Name, usize),
+) -> Option<Name>
 {
     Some(__0)
 }
@@ -14588,7 +14612,7 @@ fn __action162<
     input: &'input str,
     __lookbehind: &usize,
     __lookahead: &usize,
-) -> Option<String>
+) -> Option<Name>
 {
     None
 }
@@ -14601,7 +14625,7 @@ fn __action163<
     input: &'input str,
     __lookbehind: &usize,
     __lookahead: &usize,
-) -> alloc::vec::Vec<String>
+) -> alloc::vec::Vec<Name>
 {
     alloc::vec![]
 }
@@ -14612,8 +14636,8 @@ fn __action164<
     'input,
 >(
     input: &'input str,
-    (_, v, _): (usize, alloc::vec::Vec<String>, usize),
-) -> alloc::vec::Vec<String>
+    (_, v, _): (usize, alloc::vec::Vec<Name>, usize),
+) -> alloc::vec::Vec<Name>
 {
     v
 }
@@ -14624,9 +14648,9 @@ fn __action165<
     'input,
 >(
     input: &'input str,
-    (_, __0, _): (usize, String, usize),
+    (_, __0, _): (usize, Name, usize),
     (_, _, _): (usize, &'input str, usize),
-) -> String
+) -> Name
 {
     __0
 }
@@ -14863,8 +14887,8 @@ fn __action184<
     'input,
 >(
     input: &'input str,
-    (_, __0, _): (usize, String, usize),
-) -> alloc::vec::Vec<String>
+    (_, __0, _): (usize, Name, usize),
+) -> alloc::vec::Vec<Name>
 {
     alloc::vec![__0]
 }
@@ -14875,9 +14899,9 @@ fn __action185<
     'input,
 >(
     input: &'input str,
-    (_, v, _): (usize, alloc::vec::Vec<String>, usize),
-    (_, e, _): (usize, String, usize),
-) -> alloc::vec::Vec<String>
+    (_, v, _): (usize, alloc::vec::Vec<Name>, usize),
+    (_, e, _): (usize, Name, usize),
+) -> alloc::vec::Vec<Name>
 {
     { let mut v = v; v.push(e); v }
 }
@@ -14888,8 +14912,8 @@ fn __action186<
     'input,
 >(
     input: &'input str,
-    (_, __0, _): (usize, (String, Ty), usize),
-) -> alloc::vec::Vec<(String, Ty)>
+    (_, __0, _): (usize, (Name, Ty), usize),
+) -> alloc::vec::Vec<(Name, Ty)>
 {
     alloc::vec![__0]
 }
@@ -14900,9 +14924,9 @@ fn __action187<
     'input,
 >(
     input: &'input str,
-    (_, v, _): (usize, alloc::vec::Vec<(String, Ty)>, usize),
-    (_, e, _): (usize, (String, Ty), usize),
-) -> alloc::vec::Vec<(String, Ty)>
+    (_, v, _): (usize, alloc::vec::Vec<(Name, Ty)>, usize),
+    (_, e, _): (usize, (Name, Ty), usize),
+) -> alloc::vec::Vec<(Name, Ty)>
 {
     { let mut v = v; v.push(e); v }
 }
@@ -14913,8 +14937,8 @@ fn __action188<
     'input,
 >(
     input: &'input str,
-    (_, __0, _): (usize, (String, Ty), usize),
-) -> alloc::vec::Vec<(String, Ty)>
+    (_, __0, _): (usize, (Name, Ty), usize),
+) -> alloc::vec::Vec<(Name, Ty)>
 {
     alloc::vec![__0]
 }
@@ -14925,9 +14949,9 @@ fn __action189<
     'input,
 >(
     input: &'input str,
-    (_, v, _): (usize, alloc::vec::Vec<(String, Ty)>, usize),
-    (_, e, _): (usize, (String, Ty), usize),
-) -> alloc::vec::Vec<(String, Ty)>
+    (_, v, _): (usize, alloc::vec::Vec<(Name, Ty)>, usize),
+    (_, e, _): (usize, (Name, Ty), usize),
+) -> alloc::vec::Vec<(Name, Ty)>
 {
     { let mut v = v; v.push(e); v }
 }
@@ -14967,9 +14991,9 @@ fn __action192<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, Option<(i64, Option<u64>)>, usize),
     __8: (usize, &'input str, usize),
@@ -15017,9 +15041,9 @@ fn __action193<
     input: &'input str,
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, Option<(i64, Option<u64>)>, usize),
     __7: (usize, &'input str, usize),
@@ -15098,7 +15122,7 @@ fn __action195<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -15157,7 +15181,7 @@ fn __action196<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -15239,7 +15263,7 @@ fn __action198<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -15304,7 +15328,7 @@ fn __action199<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -15363,7 +15387,7 @@ fn __action200<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -15420,7 +15444,7 @@ fn __action201<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -15502,9 +15526,9 @@ fn __action203<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
     __8: (usize, &'input str, usize),
@@ -15561,9 +15585,9 @@ fn __action204<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
     __8: (usize, &'input str, usize),
@@ -15611,9 +15635,9 @@ fn __action205<
     input: &'input str,
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
@@ -15668,9 +15692,9 @@ fn __action206<
     input: &'input str,
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
@@ -15716,8 +15740,8 @@ fn __action207<
 >(
     input: &'input str,
     __0: (usize, &'input str, usize),
-    __1: (usize, String, usize),
-) -> Option<String>
+    __1: (usize, Name, usize),
+) -> Option<Name>
 {
     let __start0 = __0.0;
     let __end0 = __1.2;
@@ -15743,9 +15767,9 @@ fn __action208<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
     __8: (usize, AggOp, usize),
@@ -15754,10 +15778,10 @@ fn __action208<
     __11: (usize, &'input str, usize),
     __12: (usize, &'input str, usize),
     __13: (usize, &'input str, usize),
-    __14: (usize, Vec<String>, usize),
+    __14: (usize, Vec<Name>, usize),
     __15: (usize, &'input str, usize),
     __16: (usize, &'input str, usize),
-    __17: (usize, String, usize),
+    __17: (usize, Name, usize),
     __18: (usize, &'input str, usize),
     __19: (usize, &'input str, usize),
     __20: (usize, Clause, usize),
@@ -15810,9 +15834,9 @@ fn __action209<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
     __8: (usize, AggOp, usize),
@@ -15821,7 +15845,7 @@ fn __action209<
     __11: (usize, &'input str, usize),
     __12: (usize, &'input str, usize),
     __13: (usize, &'input str, usize),
-    __14: (usize, Vec<String>, usize),
+    __14: (usize, Vec<Name>, usize),
     __15: (usize, &'input str, usize),
     __16: (usize, &'input str, usize),
     __17: (usize, &'input str, usize),
@@ -15904,9 +15928,9 @@ fn __action211<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
     __8: (usize, &'input str, usize),
@@ -15969,9 +15993,9 @@ fn __action212<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
     __8: (usize, &'input str, usize),
@@ -16028,9 +16052,9 @@ fn __action213<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
     __8: (usize, &'input str, usize),
@@ -16083,9 +16107,9 @@ fn __action214<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
     __8: (usize, &'input str, usize),
@@ -16131,9 +16155,9 @@ fn __action215<
     input: &'input str,
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
@@ -16194,9 +16218,9 @@ fn __action216<
     input: &'input str,
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
@@ -16251,9 +16275,9 @@ fn __action217<
     input: &'input str,
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
@@ -16304,9 +16328,9 @@ fn __action218<
     input: &'input str,
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
@@ -16351,9 +16375,9 @@ fn __action219<
     input: &'input str,
     __0: (usize, &'input str, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, Vec<String>, usize),
+    __2: (usize, Vec<Name>, usize),
     __3: (usize, &'input str, usize),
-) -> Option<Vec<String>>
+) -> Option<Vec<Name>>
 {
     let __start0 = __0.0;
     let __end0 = __3.2;
@@ -16381,22 +16405,22 @@ fn __action220<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
-    __8: (usize, String, usize),
+    __8: (usize, Name, usize),
     __9: (usize, &'input str, usize),
     __10: (usize, Vec<TermExpr>, usize),
     __11: (usize, &'input str, usize),
     __12: (usize, &'input str, usize),
     __13: (usize, &'input str, usize),
-    __14: (usize, Vec<String>, usize),
+    __14: (usize, Vec<Name>, usize),
     __15: (usize, &'input str, usize),
     __16: (usize, &'input str, usize),
     __17: (usize, &'input str, usize),
-    __18: (usize, Vec<String>, usize),
+    __18: (usize, Vec<Name>, usize),
     __19: (usize, &'input str, usize),
     __20: (usize, &'input str, usize),
     __21: (usize, &'input str, usize),
@@ -16452,18 +16476,18 @@ fn __action221<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
-    __8: (usize, String, usize),
+    __8: (usize, Name, usize),
     __9: (usize, &'input str, usize),
     __10: (usize, Vec<TermExpr>, usize),
     __11: (usize, &'input str, usize),
     __12: (usize, &'input str, usize),
     __13: (usize, &'input str, usize),
-    __14: (usize, Vec<String>, usize),
+    __14: (usize, Vec<Name>, usize),
     __15: (usize, &'input str, usize),
     __16: (usize, &'input str, usize),
     __17: (usize, &'input str, usize),
@@ -16546,7 +16570,7 @@ fn __action223<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -16617,7 +16641,7 @@ fn __action224<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -16682,7 +16706,7 @@ fn __action225<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -16745,7 +16769,7 @@ fn __action226<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -16802,7 +16826,7 @@ fn __action227<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -16865,7 +16889,7 @@ fn __action228<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -16922,7 +16946,7 @@ fn __action229<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -16977,7 +17001,7 @@ fn __action230<
     __0: (usize, Option<String>, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -17023,9 +17047,9 @@ fn __action231<
     'input,
 >(
     input: &'input str,
-    __0: (usize, (String, Ty), usize),
+    __0: (usize, (Name, Ty), usize),
     __1: (usize, &'input str, usize),
-) -> alloc::vec::Vec<(String, Ty)>
+) -> alloc::vec::Vec<(Name, Ty)>
 {
     let __start0 = __0.0;
     let __end0 = __1.2;
@@ -17048,10 +17072,10 @@ fn __action232<
     'input,
 >(
     input: &'input str,
-    __0: (usize, alloc::vec::Vec<(String, Ty)>, usize),
-    __1: (usize, (String, Ty), usize),
+    __0: (usize, alloc::vec::Vec<(Name, Ty)>, usize),
+    __1: (usize, (Name, Ty), usize),
     __2: (usize, &'input str, usize),
-) -> alloc::vec::Vec<(String, Ty)>
+) -> alloc::vec::Vec<(Name, Ty)>
 {
     let __start0 = __1.0;
     let __end0 = __2.2;
@@ -17075,8 +17099,8 @@ fn __action233<
     'input,
 >(
     input: &'input str,
-    __0: (usize, Option<(String, Ty)>, usize),
-) -> Vec<(String, Ty)>
+    __0: (usize, Option<(Name, Ty)>, usize),
+) -> Vec<(Name, Ty)>
 {
     let __start0 = __0.0;
     let __end0 = __0.0;
@@ -17100,9 +17124,9 @@ fn __action234<
     'input,
 >(
     input: &'input str,
-    __0: (usize, alloc::vec::Vec<(String, Ty)>, usize),
-    __1: (usize, Option<(String, Ty)>, usize),
-) -> Vec<(String, Ty)>
+    __0: (usize, alloc::vec::Vec<(Name, Ty)>, usize),
+    __1: (usize, Option<(Name, Ty)>, usize),
+) -> Vec<(Name, Ty)>
 {
     let __start0 = __0.0;
     let __end0 = __0.2;
@@ -17125,9 +17149,9 @@ fn __action235<
     'input,
 >(
     input: &'input str,
-    __0: (usize, (String, Ty), usize),
+    __0: (usize, (Name, Ty), usize),
     __1: (usize, &'input str, usize),
-) -> alloc::vec::Vec<(String, Ty)>
+) -> alloc::vec::Vec<(Name, Ty)>
 {
     let __start0 = __0.0;
     let __end0 = __1.2;
@@ -17150,10 +17174,10 @@ fn __action236<
     'input,
 >(
     input: &'input str,
-    __0: (usize, alloc::vec::Vec<(String, Ty)>, usize),
-    __1: (usize, (String, Ty), usize),
+    __0: (usize, alloc::vec::Vec<(Name, Ty)>, usize),
+    __1: (usize, (Name, Ty), usize),
     __2: (usize, &'input str, usize),
-) -> alloc::vec::Vec<(String, Ty)>
+) -> alloc::vec::Vec<(Name, Ty)>
 {
     let __start0 = __1.0;
     let __end0 = __2.2;
@@ -17177,8 +17201,8 @@ fn __action237<
     'input,
 >(
     input: &'input str,
-    __0: (usize, Option<(String, Ty)>, usize),
-) -> Vec<(String, Ty)>
+    __0: (usize, Option<(Name, Ty)>, usize),
+) -> Vec<(Name, Ty)>
 {
     let __start0 = __0.0;
     let __end0 = __0.0;
@@ -17202,9 +17226,9 @@ fn __action238<
     'input,
 >(
     input: &'input str,
-    __0: (usize, alloc::vec::Vec<(String, Ty)>, usize),
-    __1: (usize, Option<(String, Ty)>, usize),
-) -> Vec<(String, Ty)>
+    __0: (usize, alloc::vec::Vec<(Name, Ty)>, usize),
+    __1: (usize, Option<(Name, Ty)>, usize),
+) -> Vec<(Name, Ty)>
 {
     let __start0 = __0.0;
     let __end0 = __0.2;
@@ -17227,9 +17251,9 @@ fn __action239<
     'input,
 >(
     input: &'input str,
-    __0: (usize, String, usize),
+    __0: (usize, Name, usize),
     __1: (usize, &'input str, usize),
-) -> alloc::vec::Vec<String>
+) -> alloc::vec::Vec<Name>
 {
     let __start0 = __0.0;
     let __end0 = __1.2;
@@ -17252,10 +17276,10 @@ fn __action240<
     'input,
 >(
     input: &'input str,
-    __0: (usize, alloc::vec::Vec<String>, usize),
-    __1: (usize, String, usize),
+    __0: (usize, alloc::vec::Vec<Name>, usize),
+    __1: (usize, Name, usize),
     __2: (usize, &'input str, usize),
-) -> alloc::vec::Vec<String>
+) -> alloc::vec::Vec<Name>
 {
     let __start0 = __1.0;
     let __end0 = __2.2;
@@ -17279,8 +17303,8 @@ fn __action241<
     'input,
 >(
     input: &'input str,
-    __0: (usize, Option<String>, usize),
-) -> Vec<String>
+    __0: (usize, Option<Name>, usize),
+) -> Vec<Name>
 {
     let __start0 = __0.0;
     let __end0 = __0.0;
@@ -17304,9 +17328,9 @@ fn __action242<
     'input,
 >(
     input: &'input str,
-    __0: (usize, alloc::vec::Vec<String>, usize),
-    __1: (usize, Option<String>, usize),
-) -> Vec<String>
+    __0: (usize, alloc::vec::Vec<Name>, usize),
+    __1: (usize, Option<Name>, usize),
+) -> Vec<Name>
 {
     let __start0 = __0.0;
     let __end0 = __0.2;
@@ -17839,8 +17863,8 @@ fn __action263<
     'input,
 >(
     input: &'input str,
-    __0: (usize, (String, Ty), usize),
-) -> Vec<(String, Ty)>
+    __0: (usize, (Name, Ty), usize),
+) -> Vec<(Name, Ty)>
 {
     let __start0 = __0.0;
     let __end0 = __0.2;
@@ -17864,7 +17888,7 @@ fn __action264<
     input: &'input str,
     __lookbehind: &usize,
     __lookahead: &usize,
-) -> Vec<(String, Ty)>
+) -> Vec<(Name, Ty)>
 {
     let __start0 = *__lookbehind;
     let __end0 = *__lookahead;
@@ -17887,9 +17911,9 @@ fn __action265<
     'input,
 >(
     input: &'input str,
-    __0: (usize, alloc::vec::Vec<(String, Ty)>, usize),
-    __1: (usize, (String, Ty), usize),
-) -> Vec<(String, Ty)>
+    __0: (usize, alloc::vec::Vec<(Name, Ty)>, usize),
+    __1: (usize, (Name, Ty), usize),
+) -> Vec<(Name, Ty)>
 {
     let __start0 = __1.0;
     let __end0 = __1.2;
@@ -17912,8 +17936,8 @@ fn __action266<
     'input,
 >(
     input: &'input str,
-    __0: (usize, alloc::vec::Vec<(String, Ty)>, usize),
-) -> Vec<(String, Ty)>
+    __0: (usize, alloc::vec::Vec<(Name, Ty)>, usize),
+) -> Vec<(Name, Ty)>
 {
     let __start0 = __0.2;
     let __end0 = __0.2;
@@ -18119,8 +18143,8 @@ fn __action273<
     'input,
 >(
     input: &'input str,
-    __0: (usize, (String, Ty), usize),
-) -> Vec<(String, Ty)>
+    __0: (usize, (Name, Ty), usize),
+) -> Vec<(Name, Ty)>
 {
     let __start0 = __0.0;
     let __end0 = __0.2;
@@ -18144,7 +18168,7 @@ fn __action274<
     input: &'input str,
     __lookbehind: &usize,
     __lookahead: &usize,
-) -> Vec<(String, Ty)>
+) -> Vec<(Name, Ty)>
 {
     let __start0 = *__lookbehind;
     let __end0 = *__lookahead;
@@ -18167,9 +18191,9 @@ fn __action275<
     'input,
 >(
     input: &'input str,
-    __0: (usize, alloc::vec::Vec<(String, Ty)>, usize),
-    __1: (usize, (String, Ty), usize),
-) -> Vec<(String, Ty)>
+    __0: (usize, alloc::vec::Vec<(Name, Ty)>, usize),
+    __1: (usize, (Name, Ty), usize),
+) -> Vec<(Name, Ty)>
 {
     let __start0 = __1.0;
     let __end0 = __1.2;
@@ -18192,8 +18216,8 @@ fn __action276<
     'input,
 >(
     input: &'input str,
-    __0: (usize, alloc::vec::Vec<(String, Ty)>, usize),
-) -> Vec<(String, Ty)>
+    __0: (usize, alloc::vec::Vec<(Name, Ty)>, usize),
+) -> Vec<(Name, Ty)>
 {
     let __start0 = __0.2;
     let __end0 = __0.2;
@@ -18217,8 +18241,8 @@ fn __action277<
     'input,
 >(
     input: &'input str,
-    __0: (usize, String, usize),
-) -> Vec<String>
+    __0: (usize, Name, usize),
+) -> Vec<Name>
 {
     let __start0 = __0.0;
     let __end0 = __0.2;
@@ -18242,7 +18266,7 @@ fn __action278<
     input: &'input str,
     __lookbehind: &usize,
     __lookahead: &usize,
-) -> Vec<String>
+) -> Vec<Name>
 {
     let __start0 = *__lookbehind;
     let __end0 = *__lookahead;
@@ -18265,9 +18289,9 @@ fn __action279<
     'input,
 >(
     input: &'input str,
-    __0: (usize, alloc::vec::Vec<String>, usize),
-    __1: (usize, String, usize),
-) -> Vec<String>
+    __0: (usize, alloc::vec::Vec<Name>, usize),
+    __1: (usize, Name, usize),
+) -> Vec<Name>
 {
     let __start0 = __1.0;
     let __end0 = __1.2;
@@ -18290,8 +18314,8 @@ fn __action280<
     'input,
 >(
     input: &'input str,
-    __0: (usize, alloc::vec::Vec<String>, usize),
-) -> Vec<String>
+    __0: (usize, alloc::vec::Vec<Name>, usize),
+) -> Vec<Name>
 {
     let __start0 = __0.2;
     let __end0 = __0.2;
@@ -18318,9 +18342,9 @@ fn __action281<
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
     __8: (usize, AggOp, usize),
@@ -18329,10 +18353,10 @@ fn __action281<
     __11: (usize, &'input str, usize),
     __12: (usize, &'input str, usize),
     __13: (usize, &'input str, usize),
-    __14: (usize, Vec<String>, usize),
+    __14: (usize, Vec<Name>, usize),
     __15: (usize, &'input str, usize),
     __16: (usize, &'input str, usize),
-    __17: (usize, String, usize),
+    __17: (usize, Name, usize),
     __18: (usize, &'input str, usize),
     __19: (usize, &'input str, usize),
     __20: (usize, Clause, usize),
@@ -18384,9 +18408,9 @@ fn __action282<
     input: &'input str,
     __0: (usize, &'input str, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, AggOp, usize),
@@ -18395,10 +18419,10 @@ fn __action282<
     __10: (usize, &'input str, usize),
     __11: (usize, &'input str, usize),
     __12: (usize, &'input str, usize),
-    __13: (usize, Vec<String>, usize),
+    __13: (usize, Vec<Name>, usize),
     __14: (usize, &'input str, usize),
     __15: (usize, &'input str, usize),
-    __16: (usize, String, usize),
+    __16: (usize, Name, usize),
     __17: (usize, &'input str, usize),
     __18: (usize, &'input str, usize),
     __19: (usize, Clause, usize),
@@ -18452,9 +18476,9 @@ fn __action283<
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
     __8: (usize, AggOp, usize),
@@ -18463,7 +18487,7 @@ fn __action283<
     __11: (usize, &'input str, usize),
     __12: (usize, &'input str, usize),
     __13: (usize, &'input str, usize),
-    __14: (usize, Vec<String>, usize),
+    __14: (usize, Vec<Name>, usize),
     __15: (usize, &'input str, usize),
     __16: (usize, &'input str, usize),
     __17: (usize, &'input str, usize),
@@ -18514,9 +18538,9 @@ fn __action284<
     input: &'input str,
     __0: (usize, &'input str, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, AggOp, usize),
@@ -18525,7 +18549,7 @@ fn __action284<
     __10: (usize, &'input str, usize),
     __11: (usize, &'input str, usize),
     __12: (usize, &'input str, usize),
-    __13: (usize, Vec<String>, usize),
+    __13: (usize, Vec<Name>, usize),
     __14: (usize, &'input str, usize),
     __15: (usize, &'input str, usize),
     __16: (usize, &'input str, usize),
@@ -18577,9 +18601,9 @@ fn __action285<
     input: &'input str,
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
@@ -18617,9 +18641,9 @@ fn __action286<
 >(
     input: &'input str,
     __0: (usize, &'input str, usize),
-    __1: (usize, String, usize),
+    __1: (usize, Name, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, Vec<(String, Ty)>, usize),
+    __3: (usize, Vec<(Name, Ty)>, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
@@ -18660,9 +18684,9 @@ fn __action287<
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
     __8: (usize, &'input str, usize),
@@ -18702,9 +18726,9 @@ fn __action288<
     input: &'input str,
     __0: (usize, &'input str, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
@@ -18746,7 +18770,7 @@ fn __action289<
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -18816,7 +18840,7 @@ fn __action290<
     input: &'input str,
     __0: (usize, &'input str, usize),
     __1: (usize, RuleAction, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
     __4: (usize, Vec<TermExpr>, usize),
     __5: (usize, &'input str, usize),
@@ -18888,7 +18912,7 @@ fn __action291<
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -18950,7 +18974,7 @@ fn __action292<
     input: &'input str,
     __0: (usize, &'input str, usize),
     __1: (usize, RuleAction, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
     __4: (usize, Vec<TermExpr>, usize),
     __5: (usize, &'input str, usize),
@@ -19014,7 +19038,7 @@ fn __action293<
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -19076,7 +19100,7 @@ fn __action294<
     input: &'input str,
     __0: (usize, &'input str, usize),
     __1: (usize, RuleAction, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
     __4: (usize, Vec<TermExpr>, usize),
     __5: (usize, &'input str, usize),
@@ -19140,7 +19164,7 @@ fn __action295<
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -19194,7 +19218,7 @@ fn __action296<
     input: &'input str,
     __0: (usize, &'input str, usize),
     __1: (usize, RuleAction, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
     __4: (usize, Vec<TermExpr>, usize),
     __5: (usize, &'input str, usize),
@@ -19250,7 +19274,7 @@ fn __action297<
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -19312,7 +19336,7 @@ fn __action298<
     input: &'input str,
     __0: (usize, &'input str, usize),
     __1: (usize, RuleAction, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
     __4: (usize, Vec<TermExpr>, usize),
     __5: (usize, &'input str, usize),
@@ -19376,7 +19400,7 @@ fn __action299<
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -19430,7 +19454,7 @@ fn __action300<
     input: &'input str,
     __0: (usize, &'input str, usize),
     __1: (usize, RuleAction, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
     __4: (usize, Vec<TermExpr>, usize),
     __5: (usize, &'input str, usize),
@@ -19486,7 +19510,7 @@ fn __action301<
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -19540,7 +19564,7 @@ fn __action302<
     input: &'input str,
     __0: (usize, &'input str, usize),
     __1: (usize, RuleAction, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
     __4: (usize, Vec<TermExpr>, usize),
     __5: (usize, &'input str, usize),
@@ -19596,7 +19620,7 @@ fn __action303<
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, RuleAction, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, Vec<TermExpr>, usize),
     __6: (usize, &'input str, usize),
@@ -19642,7 +19666,7 @@ fn __action304<
     input: &'input str,
     __0: (usize, &'input str, usize),
     __1: (usize, RuleAction, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
     __4: (usize, Vec<TermExpr>, usize),
     __5: (usize, &'input str, usize),
@@ -19690,9 +19714,9 @@ fn __action305<
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
     __8: (usize, &'input str, usize),
@@ -19754,9 +19778,9 @@ fn __action306<
     input: &'input str,
     __0: (usize, &'input str, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
@@ -19820,9 +19844,9 @@ fn __action307<
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
     __8: (usize, &'input str, usize),
@@ -19876,9 +19900,9 @@ fn __action308<
     input: &'input str,
     __0: (usize, &'input str, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
@@ -19934,9 +19958,9 @@ fn __action309<
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
     __8: (usize, &'input str, usize),
@@ -19988,9 +20012,9 @@ fn __action310<
     input: &'input str,
     __0: (usize, &'input str, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
@@ -20044,9 +20068,9 @@ fn __action311<
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
     __8: (usize, &'input str, usize),
@@ -20090,9 +20114,9 @@ fn __action312<
     input: &'input str,
     __0: (usize, &'input str, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
@@ -20137,9 +20161,9 @@ fn __action313<
     input: &'input str,
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
@@ -20199,9 +20223,9 @@ fn __action314<
 >(
     input: &'input str,
     __0: (usize, &'input str, usize),
-    __1: (usize, String, usize),
+    __1: (usize, Name, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, Vec<(String, Ty)>, usize),
+    __3: (usize, Vec<(Name, Ty)>, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
@@ -20263,9 +20287,9 @@ fn __action315<
     input: &'input str,
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
@@ -20317,9 +20341,9 @@ fn __action316<
 >(
     input: &'input str,
     __0: (usize, &'input str, usize),
-    __1: (usize, String, usize),
+    __1: (usize, Name, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, Vec<(String, Ty)>, usize),
+    __3: (usize, Vec<(Name, Ty)>, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
@@ -20373,9 +20397,9 @@ fn __action317<
     input: &'input str,
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
@@ -20425,9 +20449,9 @@ fn __action318<
 >(
     input: &'input str,
     __0: (usize, &'input str, usize),
-    __1: (usize, String, usize),
+    __1: (usize, Name, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, Vec<(String, Ty)>, usize),
+    __3: (usize, Vec<(Name, Ty)>, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
@@ -20479,9 +20503,9 @@ fn __action319<
     input: &'input str,
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
@@ -20523,9 +20547,9 @@ fn __action320<
 >(
     input: &'input str,
     __0: (usize, &'input str, usize),
-    __1: (usize, String, usize),
+    __1: (usize, Name, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, Vec<(String, Ty)>, usize),
+    __3: (usize, Vec<(Name, Ty)>, usize),
     __4: (usize, &'input str, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
@@ -20570,22 +20594,22 @@ fn __action321<
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
-    __8: (usize, String, usize),
+    __8: (usize, Name, usize),
     __9: (usize, &'input str, usize),
     __10: (usize, Vec<TermExpr>, usize),
     __11: (usize, &'input str, usize),
     __12: (usize, &'input str, usize),
     __13: (usize, &'input str, usize),
-    __14: (usize, Vec<String>, usize),
+    __14: (usize, Vec<Name>, usize),
     __15: (usize, &'input str, usize),
     __16: (usize, &'input str, usize),
     __17: (usize, &'input str, usize),
-    __18: (usize, Vec<String>, usize),
+    __18: (usize, Vec<Name>, usize),
     __19: (usize, &'input str, usize),
     __20: (usize, &'input str, usize),
     __21: (usize, &'input str, usize),
@@ -20640,22 +20664,22 @@ fn __action322<
     input: &'input str,
     __0: (usize, &'input str, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
-    __7: (usize, String, usize),
+    __7: (usize, Name, usize),
     __8: (usize, &'input str, usize),
     __9: (usize, Vec<TermExpr>, usize),
     __10: (usize, &'input str, usize),
     __11: (usize, &'input str, usize),
     __12: (usize, &'input str, usize),
-    __13: (usize, Vec<String>, usize),
+    __13: (usize, Vec<Name>, usize),
     __14: (usize, &'input str, usize),
     __15: (usize, &'input str, usize),
     __16: (usize, &'input str, usize),
-    __17: (usize, Vec<String>, usize),
+    __17: (usize, Vec<Name>, usize),
     __18: (usize, &'input str, usize),
     __19: (usize, &'input str, usize),
     __20: (usize, &'input str, usize),
@@ -20712,18 +20736,18 @@ fn __action323<
     __0: (usize, String, usize),
     __1: (usize, &'input str, usize),
     __2: (usize, &'input str, usize),
-    __3: (usize, String, usize),
+    __3: (usize, Name, usize),
     __4: (usize, &'input str, usize),
-    __5: (usize, Vec<(String, Ty)>, usize),
+    __5: (usize, Vec<(Name, Ty)>, usize),
     __6: (usize, &'input str, usize),
     __7: (usize, &'input str, usize),
-    __8: (usize, String, usize),
+    __8: (usize, Name, usize),
     __9: (usize, &'input str, usize),
     __10: (usize, Vec<TermExpr>, usize),
     __11: (usize, &'input str, usize),
     __12: (usize, &'input str, usize),
     __13: (usize, &'input str, usize),
-    __14: (usize, Vec<String>, usize),
+    __14: (usize, Vec<Name>, usize),
     __15: (usize, &'input str, usize),
     __16: (usize, &'input str, usize),
     __17: (usize, &'input str, usize),
@@ -20774,18 +20798,18 @@ fn __action324<
     input: &'input str,
     __0: (usize, &'input str, usize),
     __1: (usize, &'input str, usize),
-    __2: (usize, String, usize),
+    __2: (usize, Name, usize),
     __3: (usize, &'input str, usize),
-    __4: (usize, Vec<(String, Ty)>, usize),
+    __4: (usize, Vec<(Name, Ty)>, usize),
     __5: (usize, &'input str, usize),
     __6: (usize, &'input str, usize),
-    __7: (usize, String, usize),
+    __7: (usize, Name, usize),
     __8: (usize, &'input str, usize),
     __9: (usize, Vec<TermExpr>, usize),
     __10: (usize, &'input str, usize),
     __11: (usize, &'input str, usize),
     __12: (usize, &'input str, usize),
-    __13: (usize, Vec<String>, usize),
+    __13: (usize, Vec<Name>, usize),
     __14: (usize, &'input str, usize),
     __15: (usize, &'input str, usize),
     __16: (usize, &'input str, usize),
