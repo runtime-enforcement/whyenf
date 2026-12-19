@@ -27,7 +27,7 @@ TimePointEntry: TimePoint = {
 Event: EventInstance = {
     <name:Ident> "(" <args:Comma<Val>> ")" => EventInstance {
         name: Name::new(&name),
-        args,
+        args: args.into(),
     },
 };
 

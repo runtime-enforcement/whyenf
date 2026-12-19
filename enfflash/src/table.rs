@@ -3,10 +3,10 @@
 use std::collections::{BTreeSet, BTreeMap};
 use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 use serde::{Serialize, Deserialize};
-use crate::ast::Value;
+use crate::ast::{Row, Value};
 
-/// A row is a vector of values (positional, matching column order).
-pub type Row = Vec<Value>;
+/// Tables with at most this many rows are scanned rather than indexed.
+const SCAN_MAX: usize = 8;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Table {
@@ -21,6 +21,7 @@ pub struct Table {
     /// Per-column index: for each column i, map value -> set of rows with row[i] = value.
     ///
     /// Uses HashSet for O(1) amortized insert/remove instead of BTreeSet's O(log n).
+    /// Empty until the table has more than `SCAN_MAX` rows.
     #[serde(skip, default)]
     pub column_indexes: Vec<HashMap<Value, HashSet<Row>>>,
 
@@ -110,12 +111,11 @@ impl Clone for Checkpoint {
 
 impl Table {
     pub fn new(name: String, columns: Vec<String>) -> Self {
-        let ncols = columns.len();
         Table {
             name,
             columns,
             rows: BTreeSet::new(),
-            column_indexes: vec![HashMap::default(); ncols],
+            column_indexes: Vec::new(),
             window: None,
             lagged: false,
             active_count: HashMap::default(),
@@ -248,7 +248,6 @@ impl Table {
     /// Low-level insert into the active set + indexes.  Returns true if new.
     #[inline]
     fn raw_insert(&mut self, row: Row) -> bool {
-        self.ensure_indexes();
         if row.len() != self.columns.len() {
             return false;
         }
@@ -259,8 +258,12 @@ impl Table {
         if let Checkpoint::Journal(log) = &mut self.checkpoint {
             log.push((true, row.clone()));
         }
-        for (i, val) in row.iter().enumerate() {
-            self.column_indexes[i].entry(val.clone()).or_default().insert(row.clone());
+        if self.column_indexes.is_empty() {
+            self.ensure_indexes();
+        } else {
+            for (i, val) in row.iter().enumerate() {
+                self.column_indexes[i].entry(val.clone()).or_default().insert(row.clone());
+            }
         }
         true
     }
@@ -268,7 +271,6 @@ impl Table {
     /// Low-level removal from the active set + indexes.  Returns true if present.
     #[inline]
     fn raw_remove(&mut self, row: &Row) -> bool {
-        self.ensure_indexes();
         if row.len() != self.columns.len() {
             return false;
         }
@@ -279,11 +281,11 @@ impl Table {
         if let Checkpoint::Journal(log) = &mut self.checkpoint {
             log.push((false, row.clone()));
         }
-        for (i, val) in row.iter().enumerate() {
-            if let Some(bucket) = self.column_indexes[i].get_mut(val) {
+        for (index, val) in self.column_indexes.iter_mut().zip(row) {
+            if let Some(bucket) = index.get_mut(val) {
                 bucket.remove(row);
                 if bucket.is_empty() {
-                    self.column_indexes[i].remove(val);
+                    index.remove(val);
                 }
             }
         }
@@ -449,30 +451,23 @@ impl Table {
     #[inline]
     pub fn clear(&mut self) {
         self.before_bulk_mutation();
-        self.ensure_indexes();
         if let Checkpoint::Journal(log) = &mut self.checkpoint {
             log.extend(self.rows.iter().map(|r| (false, r.clone())));
         }
 
         self.version += 1;
         self.rows.clear();
-        for idx in &mut self.column_indexes {
-            idx.clear();
-        }
+        self.column_indexes.clear();
         self.active_count.clear();
         self.by_activation.clear();
         self.by_expiry.clear();
         self.latest_obs.clear();
     }
 
-    /// Ensure per-column indexes are present and consistent with current rows.
-    ///
-    /// This repairs tables loaded from older serialized states where
-    /// `column_indexes` was absent.  NOTE: `column_indexes` is `#[serde(skip)]`,
-    /// so *every* load_state starts with empty index vectors of length 0 —
-    /// the `len() != columns.len()` check catches that and rebuilds.
+    /// Build the per-column indexes if they are absent and the table is large
+    /// enough.  They are `#[serde(skip)]`, so absent after a state load too.
     fn ensure_indexes(&mut self) {
-        if self.column_indexes.len() == self.columns.len() {
+        if !self.column_indexes.is_empty() || self.rows.len() <= SCAN_MAX {
             return;
         }
 
@@ -500,157 +495,52 @@ impl Table {
         self.ensure_indexes();
     }
 
-    /// Retrieve all rows matching equality constraints on a subset of columns.
-    ///
-    /// Constraints are given as `(column_index, value)` pairs.
-    /// Returns cloned rows to keep the API simple and independent from internal index storage.
-    pub fn lookup_eq_by_pos(&self, constraints: &[(usize, Value)]) -> Vec<Row> {
-        if constraints.is_empty() {
-            return self.rows.iter().cloned().collect();
-        }
-
-        // Fallback for deserialized/legacy states where indexes may be absent.
-        if self.column_indexes.len() != self.columns.len() {
-            return self.rows
-                .iter()
-                .filter(|row| constraints.iter().all(|(col, value)| row.get(*col) == Some(value)))
-                .cloned()
-                .collect();
-        }
-
-        // Validate column indices.
-        for (col, _) in constraints {
-            if *col >= self.columns.len() {
-                return vec![];
-            }
-        }
-
-        // Pick the most selective bucket as the seed (smallest cardinality).
+    /// The smallest index bucket among those of the constraints: a superset of
+    /// the matching rows.  The table must be indexed, `constraints` non-empty
+    /// and its columns valid.  `None`: no row matches.
+    fn smallest_bucket(&self, constraints: &[(usize, Value)]) -> Option<&HashSet<Row>> {
         let mut seed: Option<&HashSet<Row>> = None;
         for (col, value) in constraints {
-            let Some(bucket) = self.column_indexes[*col].get(value) else {
-                return vec![];
-            };
-            seed = match seed {
-                None => Some(bucket),
-                Some(best) if bucket.len() < best.len() => Some(bucket),
-                Some(best) => Some(best),
-            };
+            let bucket = self.column_indexes[*col].get(value)?;
+            if seed.map_or(true, |best| bucket.len() < best.len()) { seed = Some(bucket); }
         }
-
-        let Some(seed_rows) = seed else {
-            return vec![];
-        };
-
-        seed_rows
-            .iter()
-            .filter(|row| {
-                constraints.iter().all(|(col, value)| row.get(*col) == Some(value))
-            })
-            .cloned()
-            .collect()
+        seed
     }
 
-    /// Check whether any row satisfies the given equality constraints without
-    /// cloning any rows — use this when only existence matters.
+    /// Whether some row satisfies the equality constraints, given as
+    /// `(column, value)` pairs.
     pub fn exists_eq_by_pos(&self, constraints: &[(usize, Value)]) -> bool {
+        let matches = |row: &Row| constraints.iter().all(|(col, v)| row.get(*col) == Some(v));
         if constraints.is_empty() {
-            return !self.rows.is_empty();
+            !self.rows.is_empty()
+        } else if self.column_indexes.is_empty() {
+            self.rows.iter().any(matches)
+        } else if constraints.iter().any(|(col, _)| *col >= self.columns.len()) {
+            false
+        } else {
+            self.smallest_bucket(constraints).is_some_and(|rows| rows.iter().any(matches))
         }
-
-        if self.column_indexes.len() != self.columns.len() {
-            return self.rows
-                .iter()
-                .any(|row| constraints.iter().all(|(col, v)| row.get(*col) == Some(v)));
-        }
-
-        for (col, _) in constraints {
-            if *col >= self.columns.len() {
-                return false;
-            }
-        }
-
-        let mut seed: Option<&HashSet<Row>> = None;
-        for (col, value) in constraints {
-            let Some(bucket) = self.column_indexes[*col].get(value) else {
-                return false;
-            };
-            seed = match seed {
-                None => Some(bucket),
-                Some(best) if bucket.len() < best.len() => Some(bucket),
-                Some(best) => Some(best),
-            };
-        }
-
-        let Some(seed_rows) = seed else { return false; };
-
-        seed_rows
-            .iter()
-            .any(|row| constraints.iter().all(|(col, v)| row.get(*col) == Some(v)))
     }
 
-    /// Return raw pointers to matching rows without cloning row data.
-    ///
-    /// Callers hold `&self` immutably for at least as long as the returned
-    /// pointers are used — the rows inside a `Table` are never freed while a
-    /// shared reference to the table exists, so dereferencing is safe.
-    pub fn iter_matching_ptrs(&self, constraints: &[(usize, Value)]) -> Vec<*const Row> {
+    /// Call `f` on every row that satisfies the equality constraints.
+    pub fn for_each_matching(&self, constraints: &[(usize, Value)], mut f: impl FnMut(&Row)) {
+        let matches = |row: &&Row| constraints.iter().all(|(col, v)| row.get(*col) == Some(v));
         if constraints.is_empty() {
-            return self.rows.iter().map(|r| r as *const Row).collect();
-        }
-
-        if self.column_indexes.len() != self.columns.len() {
-            return self.rows
-                .iter()
-                .filter(|row| constraints.iter().all(|(col, v)| row.get(*col) == Some(v)))
-                .map(|r| r as *const Row)
-                .collect();
-        }
-
-        for (col, _) in constraints {
-            if *col >= self.columns.len() {
-                return vec![];
+            self.rows.iter().for_each(f);
+        } else if self.column_indexes.is_empty() {
+            self.rows.iter().filter(matches).for_each(f);
+        } else if constraints.iter().all(|(col, _)| *col < self.columns.len()) {
+            if let Some(rows) = self.smallest_bucket(constraints) {
+                for row in rows.iter().filter(matches) { f(row); }
             }
         }
-
-        let mut seed: Option<&HashSet<Row>> = None;
-        for (col, value) in constraints {
-            let Some(bucket) = self.column_indexes[*col].get(value) else {
-                return vec![];
-            };
-            seed = match seed {
-                None => Some(bucket),
-                Some(best) if bucket.len() < best.len() => Some(bucket),
-                Some(best) => Some(best),
-            };
-        }
-
-        let Some(seed_rows) = seed else { return vec![]; };
-
-        seed_rows
-            .iter()
-            .filter(|row| constraints.iter().all(|(col, v)| row.get(*col) == Some(v)))
-            .map(|r| r as *const Row)
-            .collect()
-    }
-
-    /// Name-based convenience wrapper around `lookup_eq_by_pos`.
-    #[allow(dead_code)]
-    pub fn lookup_eq_by_name(&self, constraints: &[(&str, Value)]) -> Vec<Row> {
-        let mut by_pos = Vec::with_capacity(constraints.len());
-        for (name, value) in constraints {
-            let Some(pos) = self.columns.iter().position(|c| c == name) else {
-                return vec![];
-            };
-            by_pos.push((pos, value.clone()));
-        }
-        self.lookup_eq_by_pos(&by_pos)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smallvec::smallvec;
     use crate::ast::Value::Int;
 
     fn windowed(a: u64, b: Option<u64>) -> Table {
@@ -664,14 +554,14 @@ mod tests {
     fn once_upper_bound() {
         let mut t = windowed(0, Some(20));
         t.advance(30);
-        t.add(vec![Int(3)]);
-        assert!(t.contains(&vec![Int(3)]));      // gap 0
+        t.add(smallvec![Int(3)]);
+        assert!(t.contains(&smallvec![Int(3)]));      // gap 0
         t.advance(40);
-        assert!(t.contains(&vec![Int(3)]));      // gap 10
+        assert!(t.contains(&smallvec![Int(3)]));      // gap 10
         t.advance(50);
-        assert!(t.contains(&vec![Int(3)]));      // gap 20 (inclusive)
+        assert!(t.contains(&smallvec![Int(3)]));      // gap 20 (inclusive)
         t.advance(51);
-        assert!(!t.contains(&vec![Int(3)]));     // gap 21 → evicted
+        assert!(!t.contains(&smallvec![Int(3)]));     // gap 21 → evicted
     }
 
     // ONCE[a,b] with a>0: a tuple is pre-stored, not yet valid, until the lower
@@ -680,16 +570,16 @@ mod tests {
     fn once_lower_bound_prestore() {
         let mut t = windowed(20, Some(40));
         t.advance(30);
-        t.add(vec![Int(3)]);
-        assert!(!t.contains(&vec![Int(3)]));     // gap 0 < 20: pending
+        t.add(smallvec![Int(3)]);
+        assert!(!t.contains(&smallvec![Int(3)]));     // gap 0 < 20: pending
         t.advance(49);
-        assert!(!t.contains(&vec![Int(3)]));     // gap 19 < 20
+        assert!(!t.contains(&smallvec![Int(3)]));     // gap 19 < 20
         t.advance(50);
-        assert!(t.contains(&vec![Int(3)]));      // gap 20: now valid
+        assert!(t.contains(&smallvec![Int(3)]));      // gap 20: now valid
         t.advance(70);
-        assert!(t.contains(&vec![Int(3)]));      // gap 40 (inclusive)
+        assert!(t.contains(&smallvec![Int(3)]));      // gap 40 (inclusive)
         t.advance(71);
-        assert!(!t.contains(&vec![Int(3)]));     // gap 41 → evicted
+        assert!(!t.contains(&smallvec![Int(3)]));     // gap 41 → evicted
     }
 
     // Unbounded upper (Some(a, None)): once active, valid forever.
@@ -697,10 +587,10 @@ mod tests {
     fn once_unbounded_upper() {
         let mut t = windowed(0, None);
         t.advance(10);
-        t.add(vec![Int(1)]);
+        t.add(smallvec![Int(1)]);
         for ts in [10u64, 1000, 1_000_000] {
             t.advance(ts);
-            assert!(t.contains(&vec![Int(1)]));
+            assert!(t.contains(&smallvec![Int(1)]));
         }
     }
 
@@ -710,15 +600,15 @@ mod tests {
     fn reobservation_union() {
         let mut t = windowed(0, Some(10));
         t.advance(0);
-        t.add(vec![Int(1)]);                     // window [0,10]
+        t.add(smallvec![Int(1)]);                     // window [0,10]
         t.advance(5);
-        t.add(vec![Int(1)]);                     // window [5,15]
+        t.add(smallvec![Int(1)]);                     // window [5,15]
         t.advance(11);
-        assert!(t.contains(&vec![Int(1)]));      // first expired, second active
+        assert!(t.contains(&smallvec![Int(1)]));      // first expired, second active
         t.advance(15);
-        assert!(t.contains(&vec![Int(1)]));
+        assert!(t.contains(&smallvec![Int(1)]));
         t.advance(16);
-        assert!(!t.contains(&vec![Int(1)]));     // both expired
+        assert!(!t.contains(&smallvec![Int(1)]));     // both expired
     }
 
     // remove() withdraws a tuple entirely and cancels pending (re)activations,
@@ -727,12 +617,12 @@ mod tests {
     fn remove_purges_pending() {
         let mut t = windowed(0, Some(100));
         t.advance(10);
-        t.add(vec![Int(1)]);
-        assert!(t.contains(&vec![Int(1)]));
-        assert!(t.remove(&vec![Int(1)]));
-        assert!(!t.contains(&vec![Int(1)]));
+        t.add(smallvec![Int(1)]);
+        assert!(t.contains(&smallvec![Int(1)]));
+        assert!(t.remove(&smallvec![Int(1)]));
+        assert!(!t.contains(&smallvec![Int(1)]));
         t.advance(50);
-        assert!(!t.contains(&vec![Int(1)]));     // not resurrected
+        assert!(!t.contains(&smallvec![Int(1)]));     // not resurrected
     }
 
     // Same tuple added several times within one time-point counts once.
@@ -740,22 +630,22 @@ mod tests {
     fn dedup_within_timepoint() {
         let mut t = windowed(0, Some(5));
         t.advance(0);
-        t.add(vec![Int(7)]);
-        t.add(vec![Int(7)]);
-        t.add(vec![Int(7)]);
-        assert!(t.contains(&vec![Int(7)]));
+        t.add(smallvec![Int(7)]);
+        t.add(smallvec![Int(7)]);
+        t.add(smallvec![Int(7)]);
+        assert!(t.contains(&smallvec![Int(7)]));
         t.advance(6);
-        assert!(!t.contains(&vec![Int(7)]));     // single window, expired together
+        assert!(!t.contains(&smallvec![Int(7)]));     // single window, expired together
     }
 
     // A non-windowed table accumulates as before.
     #[test]
     fn non_windowed_accumulates() {
         let mut t = Table::new("T".into(), vec!["x".into()]);
-        t.add(vec![Int(1)]);
-        t.add(vec![Int(2)]);
-        assert!(t.contains(&vec![Int(1)]));
-        assert!(t.contains(&vec![Int(2)]));
+        t.add(smallvec![Int(1)]);
+        t.add(smallvec![Int(2)]);
+        assert!(t.contains(&smallvec![Int(1)]));
+        assert!(t.contains(&smallvec![Int(2)]));
         assert_eq!(t.len(), 2);
     }
 
@@ -764,24 +654,24 @@ mod tests {
     #[test]
     fn checkpoint_journal_restores() {
         let mut t = Table::new("T".into(), vec!["x".into()]);
-        t.add(vec![Int(1)]);
-        t.add(vec![Int(2)]);
+        t.add(smallvec![Int(1)]);
+        t.add(smallvec![Int(2)]);
         t.arm_checkpoint();
-        t.remove(&vec![Int(1)]);
-        t.add(vec![Int(3)]);
+        t.remove(&smallvec![Int(1)]);
+        t.add(smallvec![Int(3)]);
         t.restore_checkpoint();
-        assert_eq!(t.iter().cloned().collect::<Vec<_>>(), vec![vec![Int(1)], vec![Int(2)]]);
+        assert_eq!(t.iter().cloned().collect::<Vec<_>>(), vec![Row::from_iter([Int(1)]), Row::from_iter([Int(2)])]);
         assert!(t.exists_eq_by_pos(&[(0, Int(1))]));
         assert!(!t.exists_eq_by_pos(&[(0, Int(3))]));
         t.clear();
-        t.add(vec![Int(4)]);
+        t.add(smallvec![Int(4)]);
         t.restore_checkpoint();
         assert_eq!(t.len(), 2);
         assert!(!t.exists_eq_by_pos(&[(0, Int(4))]));
         t.disarm_checkpoint();
-        t.add(vec![Int(5)]);
+        t.add(smallvec![Int(5)]);
         t.restore_checkpoint();                   // no-op once disarmed
-        assert!(t.contains(&vec![Int(5)]));
+        assert!(t.contains(&smallvec![Int(5)]));
     }
 
     /// The complete state of a table, in a comparable form.
@@ -812,20 +702,20 @@ mod tests {
         for (a, b) in [(0, Some(10)), (3, Some(10)), (0, None), (2, None)] {
             let mut t = windowed(a, b);
             t.advance(0);
-            t.add(vec![Int(1)]);
-            t.add(vec![Int(2)]);
+            t.add(smallvec![Int(1)]);
+            t.add(smallvec![Int(2)]);
             t.advance(5);
-            t.add(vec![Int(2)]);          // a second observation of an existing row
+            t.add(smallvec![Int(2)]);          // a second observation of an existing row
             let pre = state(&t);
             t.arm_checkpoint();
-            t.add(vec![Int(3)]);
-            t.add(vec![Int(1)]);
-            t.remove(&vec![Int(2)]);
-            t.add(vec![Int(2)]);
+            t.add(smallvec![Int(3)]);
+            t.add(smallvec![Int(1)]);
+            t.remove(&smallvec![Int(2)]);
+            t.add(smallvec![Int(2)]);
             assert!(matches!(t.checkpoint, Checkpoint::WinJournal(_)));
             t.restore_checkpoint();
             assert_eq!(state(&t), pre, "window ({}, {:?})", a, b);
-            t.add(vec![Int(4)]);          // still armed: undo again
+            t.add(smallvec![Int(4)]);          // still armed: undo again
             t.restore_checkpoint();
             assert_eq!(state(&t), pre, "window ({}, {:?}), second restore", a, b);
         }
@@ -837,10 +727,10 @@ mod tests {
     fn checkpoint_win_journal_then_clear() {
         let mut t = windowed(0, Some(10));
         t.advance(0);
-        t.add(vec![Int(1)]);
+        t.add(smallvec![Int(1)]);
         let pre = state(&t);
         t.arm_checkpoint();
-        t.add(vec![Int(2)]);
+        t.add(smallvec![Int(2)]);
         t.clear();
         t.restore_checkpoint();
         assert_eq!(state(&t), pre);
@@ -851,15 +741,15 @@ mod tests {
     fn checkpoint_full_restores_window() {
         let mut t = windowed(0, Some(10));
         t.advance(0);
-        t.add(vec![Int(1)]);
+        t.add(smallvec![Int(1)]);
         t.advance(5);
         t.arm_checkpoint();
-        t.add(vec![Int(2)]);
-        t.remove(&vec![Int(1)]);
+        t.add(smallvec![Int(2)]);
+        t.remove(&smallvec![Int(1)]);
         t.restore_checkpoint();
-        assert!(t.contains(&vec![Int(1)]));
-        assert!(!t.contains(&vec![Int(2)]));
+        assert!(t.contains(&smallvec![Int(1)]));
+        assert!(!t.contains(&smallvec![Int(2)]));
         t.advance(11);                            // Int(1) still expires on time
-        assert!(!t.contains(&vec![Int(1)]));
+        assert!(!t.contains(&smallvec![Int(1)]));
     }
 }

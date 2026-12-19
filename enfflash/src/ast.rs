@@ -107,6 +107,10 @@ impl fmt::Display for Value {
     }
 }
 
+/// A tuple of values: a table row (in column order) or the arguments of an
+/// event.  Most are short, and are stored without a heap allocation.
+pub type Row = smallvec::SmallVec<[Value; 3]>;
+
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,7 +138,7 @@ impl fmt::Display for Ty {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EventInstance {
     pub name: Name,
-    pub args: Vec<Value>,
+    pub args: Row,
 }
 
 impl fmt::Display for EventInstance {
