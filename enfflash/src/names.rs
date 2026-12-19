@@ -176,7 +176,7 @@ impl BitSet {
     #[inline]
     pub fn insert(&mut self, i: usize) -> bool {
         let (w, b) = (i / 64, 1u64 << (i % 64));
-        if self.0.len() <= w { self.0.resize(w + 1, 0); }
+        if self.0.len() <= w { self.0.resize((w + 1).max(16), 0); }
         let new = self.0[w] & b == 0;
         self.0[w] |= b;
         new

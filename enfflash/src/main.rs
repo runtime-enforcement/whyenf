@@ -3,6 +3,7 @@ mod names;
 mod monotonicity;
 mod table;
 mod engine;
+mod fast_log;
 mod sections;
 mod preprocess;
 mod typecheck;
@@ -191,8 +192,8 @@ fn main() {
         buf.push_str(&line);
         buf.push('\n');
         if line.trim_end().ends_with(';') {
-            let tp = tp_parser.parse(&buf)
-                .unwrap_or_else(|e| panic!("Log parse error: {}", e));
+            let tp = fast_log::parse(&buf).unwrap_or_else(|| tp_parser.parse(&buf)
+                .unwrap_or_else(|e| panic!("Log parse error: {}", e)));
             stats.tp_done += 1;
             stats.ev_done += tp.events.iter()
                 .filter(|e| !(e.name == names::Name::TICK && e.args.is_empty()))

@@ -279,7 +279,19 @@ impl Requirements<'_> {
             FilterExpr::TableLookup { name, .. } => self.name(*name),
             FilterExpr::And(l, r) => { let mut q = self.filter(l); q.extend(self.filter(r)); q }
             FilterExpr::Or(l, r) => Self::or(vec![self.filter(l), self.filter(r)]),
-            FilterExpr::BoolLit(_) | FilterExpr::Compare { .. } | FilterExpr::Not(_) => vec![],
+            FilterExpr::Not(f) => self.negated(f),
+            FilterExpr::BoolLit(_) | FilterExpr::Compare { .. } => vec![],
+        }
+    }
+
+    /// What `¬f` requires.
+    fn negated(&self, f: &FilterExpr) -> Requires {
+        match f {
+            FilterExpr::Not(f) => self.filter(f),
+            FilterExpr::Or(l, r) => { let mut q = self.negated(l); q.extend(self.negated(r)); q }
+            // Not the negation of one conjunct: with unbound variables, both
+            // may hold, but for different values.
+            _ => vec![],
         }
     }
 
@@ -1539,6 +1551,10 @@ impl Engine {
             if let Some(rs) = self.index.rules_by_event.get(ev.name) { candidates.union_with(rs); }
         }
 
+        // Event names present in the working set, for the per-rule
+        // feasibility pre-check (rebuilt whenever the working set changes).
+        let mut present_names: NameSet = working_events.iter().map(|e| e.name).collect();
+
         for wave in eval_waves {
           for sec in wave {
           if !self.verbose_mode && !sec.rules.iter().any(|&r| candidates.contains(r)) { continue; }
@@ -1573,11 +1589,6 @@ impl Engine {
                   _iteration, working_events.len());
             let mut new_suppress: Vec<(EventInstance, Vec<String>)> = Vec::new();
             let mut new_cause: Vec<(EventInstance, Vec<String>)> = Vec::new();
-
-            // Event names present in the working set, for the per-rule
-            // feasibility pre-check (rebuilt whenever the working set changes).
-            let mut present_names: NameSet =
-                working_events.iter().map(|e| e.name).collect();
 
             for &rule_idx in &sec.rules {
                 if !candidates.contains(rule_idx) { continue; }
