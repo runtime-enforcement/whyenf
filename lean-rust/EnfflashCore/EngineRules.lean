@@ -283,7 +283,7 @@ theorem apply_for_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : U32 → Set (
         rw [if_neg hne]
         refine (ret_add_u64 now n).bind fun u hu => ?_
         refine (hobl i).bind fun q hq => ?_
-        refine rgo rfl (ret_ok.2 ⟨⟨rfl, rfl⟩, ⟨⟨h.run.mid, h.run.caused, h.run.suppressed, h.run.events⟩,
+        refine rgo rfl (ret_ok.2 ⟨⟨rfl, rfl⟩, ⟨⟨h.run.mid, h.run.caused, h.run.suppressed, h.run.events, h.run.lens⟩,
           ⟨?_, ?_, agenda_push_ok h.duties.timedOk hq.2, h.duties.countedOk⟩, h.last, h.len⟩,
           fun _ => ⟨rfl, rfl⟩⟩)
         · intro w o hw'
@@ -318,7 +318,7 @@ theorem apply_for_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : U32 → Set (
       refine (ret_add_u64 e.len n).bind fun u hu => ?_
       rw [h.len] at hu
       refine (hobl i).bind fun q hq => ?_
-      refine rgo rfl (ret_ok.2 ⟨⟨rfl, rfl⟩, ⟨⟨h.run.mid, h.run.caused, h.run.suppressed, h.run.events⟩,
+      refine rgo rfl (ret_ok.2 ⟨⟨rfl, rfl⟩, ⟨⟨h.run.mid, h.run.caused, h.run.suppressed, h.run.events, h.run.lens⟩,
         ⟨?_, ?_, h.duties.timedOk, agenda_push_ok h.duties.countedOk hq.2⟩, h.last, h.len⟩,
         fun _ => ⟨trivial, rfl⟩⟩)
       · intro w o hw'
@@ -474,7 +474,7 @@ theorem apply_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.
       refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
       · refine (refresh_spec K I J hR hf hG hF.run.mid).bind ?_
         rintro e₂ ⟨⟨rels, dirty, active, rfl⟩, hM₂, hc₂⟩
-        refine ret_ok.2 ⟨hS.trans ⟨rfl, rfl⟩, ⟨⟨hM₂, hF.run.caused, hF.run.suppressed, hF.run.events⟩,
+        refine ret_ok.2 ⟨hS.trans ⟨rfl, rfl⟩, ⟨⟨hM₂, hF.run.caused, hF.run.suppressed, hF.run.events, hF.run.lens⟩,
           hF.duties, hF.last, hF.len⟩, hc₂, fun hbf => ?_⟩
         have hbf : b = false := hbf
         have hbt : b = true := hbt

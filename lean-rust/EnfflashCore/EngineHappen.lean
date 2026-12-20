@@ -213,6 +213,7 @@ structure Run (G : Setup R V) (τ : ℕ) (T : U32 → Set (ℕ × List V)) (D : 
   caused : evSet G.cells e.caused.val = C
   suppressed : evSet G.cells e.suppressed.val = N
   events : ∀ x ∈ C ∪ N, IsEvent G x.1
+  lens : e.caused.val.length ≤ G.kinds.length ∧ e.suppressed.val.length ≤ G.kinds.length
 
 section
 variable (K : coll.Key V) (I : coll.Tuple R V) {G : Setup R V}
@@ -272,7 +273,7 @@ theorem happen_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
         rw [cast_val] at hrs
         refine (mark_spec e.dirty rs).bind ?_
         rintro dirty' ⟨hl, hd⟩
-        refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, hC, h.suppressed, ?_⟩, ?_⟩
+        refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, hC, h.suppressed, ?_, by dsimp only; rw [hback, List.length_set]; exact h.lens⟩, ?_⟩
         · dsimp only
           rw [hback₁]
           exact h.mid.event hG (fresh_isLocal G τ T) hp ht hw₂ hl (Or.inr ⟨rs, hrs, hd⟩) hP₃ hE
@@ -281,7 +282,7 @@ theorem happen_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
           · exact hev x (Or.inl (Or.inr hx))
         · simp [hmem, hn]
       · have hb : b = false := by simpa using hb
-        refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, hC, h.suppressed, ?_⟩, ?_⟩
+        refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, hC, h.suppressed, ?_, by dsimp only; rw [hback, List.length_set]; exact h.lens⟩, ?_⟩
         · dsimp only
           rw [hback₁]
           exact h.mid.event hG (fresh_isLocal G τ T) hp ht hw₂ rfl (Or.inl ⟨hsame hb, rfl⟩) hP₃ hE
@@ -292,7 +293,7 @@ theorem happen_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
     · have hn : r ∈ s := by simpa using hn
       have hCC : C ∪ {(p, G.cells r)} = C :=
         Set.union_eq_self_of_subset_right (by rintro _ rfl; exact hmem.2 hn)
-      refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, hC, h.suppressed, ?_⟩, ?_⟩
+      refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, hC, h.suppressed, ?_, by dsimp only; rw [hback, List.length_set]; exact h.lens⟩, ?_⟩
       · rw [hCC]; exact h.mid
       · rw [hCC]; exact h.events
       · simp [hmem, hn]
@@ -322,7 +323,7 @@ theorem happen_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
       refine rgo (x := decide (r ∈ c)) rfl ?_
       refine rgo_if (fun hin => ?_) (fun hin => ?_)
       · have hin : r ∈ c := by simpa using hin
-        refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, h.caused, hN, hev'⟩, ?_⟩
+        refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, h.caused, hN, hev', by dsimp only; rw [hback, List.length_set]; exact h.lens⟩, ?_⟩
         · have : evRows D (N ∪ {(p, G.cells r)}) C = evRows D N C := by
             funext q
             by_cases hq : q = p
@@ -358,13 +359,13 @@ theorem happen_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
           rw [cast_val] at hrs
           refine (mark_spec e.dirty rs).bind ?_
           rintro dirty' ⟨hl, hd⟩
-          refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, h.caused, hN, hev'⟩, ?_⟩
+          refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, h.caused, hN, hev', by dsimp only; rw [hback, List.length_set]; exact h.lens⟩, ?_⟩
           · dsimp only
             rw [hback₁]
             exact h.mid.event hG (fresh_isLocal G τ T) hp ht hw₂ hl (Or.inr ⟨rs, hrs, hd⟩) hP₃ hE
           · simp [hmem, hn]
         · have hb : b = false := by simpa using hb
-          refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, h.caused, hN, hev'⟩, ?_⟩
+          refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, h.caused, hN, hev', by dsimp only; rw [hback, List.length_set]; exact h.lens⟩, ?_⟩
           · dsimp only
             rw [hback₁]
             exact h.mid.event hG (fresh_isLocal G τ T) hp ht hw₂ rfl (Or.inl ⟨hsame hb, rfl⟩) hP₃ hE
@@ -372,7 +373,7 @@ theorem happen_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
     · have hn : r ∈ s := by simpa using hn
       have hNN : N ∪ {(p, G.cells r)} = N :=
         Set.union_eq_self_of_subset_right (by rintro _ rfl; exact hmem.2 hn)
-      refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, h.caused, hN, hev'⟩, ?_⟩
+      refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, h.caused, hN, hev', by dsimp only; rw [hback, List.length_set]; exact h.lens⟩, ?_⟩
       · rw [hNN]; exact h.mid
       · simp [hmem, hn]
 

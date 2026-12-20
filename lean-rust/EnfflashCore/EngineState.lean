@@ -33,6 +33,7 @@ def isLagged : engine.Def V → Prop
 
 /-- The program is well-formed. -/
 structure Good (G : Setup R V) : Prop where
+  small : G.kinds.length ≤ 2 ^ 32
   tests : TestsAre G.kinds G.ts
   ordered : Ordered (G.ts.map (testDefn G.S))
   testOk : ∀ (q : U32) a c, G.kinds[q.val]? = some (Relation.Test a c) → TestOk G.S a.val c
