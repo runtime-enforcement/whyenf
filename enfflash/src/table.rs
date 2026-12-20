@@ -39,6 +39,7 @@ pub struct Table {
     /// Reference count of currently-active observations per row.  A row is in
     /// `rows` iff its count is > 0.  (Non-lagged windowed tables only.)
     #[serde(default)]
+    #[serde(with = "pairs")]
     active_count: HashMap<Row, u32>,
     /// Pending observations not yet within the lower bound: activation-ts → rows.
     #[serde(default)]
@@ -68,6 +69,17 @@ pub struct Table {
     /// The changes of `rows` that each reader has yet to see.
     #[serde(skip, default)]
     feeds: Vec<Feed>,
+}
+
+/// Serializes a map as a list of pairs: JSON only allows strings as keys.
+mod pairs {
+    use super::*;
+    pub fn serialize<S: serde::Serializer>(m: &HashMap<Row, u32>, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(m)
+    }
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<HashMap<Row, u32>, D::Error> {
+        Ok(Vec::<(Row, u32)>::deserialize(d)?.into_iter().collect())
+    }
 }
 
 /// What a reader that follows the changes of a table has yet to see.
