@@ -33,10 +33,12 @@ structure Same (t t' : Table V R) : Prop where
   window : SameWindow t.window t'.window
   width : t'.width = t.width
   quiet : Quiet t t'
+  journal : t'.journal = none ↔ t.journal = none
 
-theorem Same.refl (t : Table V R) : Same t t := ⟨SameWindow.refl _, rfl, Quiet.refl _⟩
+theorem Same.refl (t : Table V R) : Same t t := ⟨SameWindow.refl _, rfl, Quiet.refl _, Iff.rfl⟩
 theorem Same.trans {t₁ t₂ t₃ : Table V R} (h : Same t₁ t₂) (h' : Same t₂ t₃) : Same t₁ t₃ :=
-  ⟨h.window.trans h'.window, h'.width.trans h.width, h.quiet.trans h'.quiet⟩
+  ⟨h.window.trans h'.window, h'.width.trans h.width, h.quiet.trans h'.quiet,
+    h'.journal.trans h.journal⟩
 
 /-! ### Meaning -/
 
@@ -223,11 +225,12 @@ theorem tab_add {t : Table V R} {s₀ s : State R} (h : Tab cells t s₀ s) (r :
   obtain ⟨seen, hok⟩ := h.ok
   by_cases ha : t.added.val < Usize.max
   · refine ((ret_of_spec (table_add_spec K I hR.rows t r ha hok h.check hw
-      (h.rows.trans_lt ha) (h.obs.trans_lt ha))).and (add_count K I t r hR.rows hw)).mono ?_
-    rintro ⟨b, t'⟩ ⟨⟨s', hA, hok', hj, hsw, hwd, hb, hq⟩, _, hc⟩
+      (h.rows.trans_lt ha) (h.obs.trans_lt ha))).and
+      ((add_count K I t r hR.rows hw).and (add_journal K I t r))).mono ?_
+    rintro ⟨b, t'⟩ ⟨⟨s', hA, hok', hj, hsw, hwd, hb, hq⟩, ⟨_, hc⟩, hjn⟩
     dsimp only at hok' hj hsw hwd hb hq hc ⊢
     have hmax : t.added.val ≤ t'.added.val := by omega
-    refine ⟨s', ⟨⟨seen, hok'⟩, hj, ?_, ?_, h.rows₀.trans hmax, h.obs₀.trans hmax⟩, ⟨hsw, hwd, hq⟩,
+    refine ⟨s', ⟨⟨seen, hok'⟩, hj, ?_, ?_, h.rows₀.trans hmax, h.obs₀.trans hmax⟩, ⟨hsw, hwd, hq, hjn⟩,
       means_same hsw (means_added hm hA), hb⟩
     all_goals
       have hr := h.rows; have ho := h.obs
@@ -263,8 +266,8 @@ theorem tab_remove {t : Table V R} {s₀ s : State R} (h : Tab cells t s₀ s) (
       Means cells x.2.window τ s' (X \ {x | x.2 = cells r}) ∧ (x.1 = true ↔ s'.rows ≠ s.rows) := by
   obtain ⟨seen, hok⟩ := h.ok
   refine ((ret_of_spec (table_remove_spec K I hR.rows t r hok h.check)).and
-    (remove_count K I t r)).mono ?_
-  rintro ⟨b, t'⟩ ⟨⟨s', hA, hok', hj, hsw, hwd, he, hb, hq⟩, hc⟩
+    ((remove_count K I t r).and (remove_journal K I t r))).mono ?_
+  rintro ⟨b, t'⟩ ⟨⟨s', hA, hok', hj, hsw, hwd, he, hb, hq⟩, hc, hjn⟩
   dsimp only at hok' hj hsw hwd hb hq hc ⊢
   have ho : s'.obs.card ≤ s.obs.card := by
     cases hwin : t.window with
@@ -272,21 +275,102 @@ theorem tab_remove {t : Table V R} {s₀ s : State R} (h : Tab cells t s₀ s) (
     | some w =>
       rw [hwin] at hA; rw [hA.1]; exact Multiset.card_le_card (Multiset.filter_le _ _)
   refine ⟨s', ⟨⟨seen, hok'⟩, hj, ?_, ?_, by rw [hc]; exact h.rows₀, by rw [hc]; exact h.obs₀⟩,
-    ⟨hsw, hwd, hq⟩, means_same hsw (means_removed hR.inj hm hA), ?_⟩
+    ⟨hsw, hwd, hq, hjn⟩, means_same hsw (means_removed hR.inj hm hA), ?_⟩
   · rw [he, hc]; exact (Finset.card_erase_le).trans h.rows
   · rw [hc]; exact ho.trans h.obs
   · rw [hb, he]; simp
 
 theorem tab_restore {t : Table V R} {s₀ s : State R} (h : Tab cells t s₀ s)
     (harm : t.journal ≠ none) :
-    Ret (Table.restore K I t) fun x => Tab cells x s₀ s₀ ∧ Same t x ∧ x.journal ≠ none := by
+    Ret (Table.restore K I t) fun x => Tab cells x s₀ s₀ ∧ Same t x := by
   obtain ⟨seen, hok⟩ := h.ok
   refine ((ret_of_spec (restore_spec K I hR.rows t hok h.check harm)).and
     (restore_count K I t)).mono ?_
   rintro t' ⟨⟨hok', hj, hsw, hwd, hjn, hq⟩, hc⟩
   have h₁ : s₀.rows.card ≤ t'.added.val := by rw [hc]; exact h.rows₀
   have h₂ : s₀.obs.card ≤ t'.added.val := by rw [hc]; exact h.obs₀
-  exact ⟨⟨⟨seen, hok'⟩, hj, h₁, h₂, h₁, h₂⟩, ⟨hsw, hwd, hq⟩, hjn⟩
+  exact ⟨⟨⟨seen, hok'⟩, hj, h₁, h₂, h₁, h₂⟩, ⟨hsw, hwd, hq, by simp [hjn, harm]⟩⟩
+
+theorem tab_clear {t : Table V R} {s₀ s : State R} (h : Tab cells t s₀ s)
+    (hw : t.window = none) (hj : t.journal = none) :
+    Ret (Table.clear K I t) fun x => ∃ s', s'.rows = ∅ ∧ Tab cells x s' s' ∧ Same t x := by
+  obtain ⟨seen, hok⟩ := h.ok
+  refine ((ret_of_spec (table_clear_spec K I t hok h.check (fun h => absurd hw h))).and
+    (clear_count K I t)).mono ?_
+  rintro t' ⟨⟨s', he, _, hok', _, hsw, hwd, hq, hjn⟩, hc⟩
+  have hjn := hjn hj
+  -- the observations do not matter
+  refine ⟨⟨∅, 0, ∅⟩, rfl, ⟨⟨seen, ⟨by have := hok'.toRowsOk; rw [he] at this; exact this, ?_⟩⟩, ?_,
+    by simp, by simp, by simp, by simp⟩, ⟨hsw, hwd, hq, by simp [hjn, hj]⟩⟩
+  · intro w hw'
+    rw [hw, hw'] at hsw; exact hsw.elim
+  · intro j hj'; rw [hjn] at hj'; cases hj'
+
+theorem tab_take {t : Table V R} {s₀ s : State R} (h : Tab cells t s₀ s) :
+    Ret (Table.take_changed K I t) fun x => x.1 = t.changed ∧ Tab cells x.2 s₀ s ∧
+      x.2.changed = false ∧ x.2.window = t.window ∧ x.2.width = t.width ∧
+      x.2.journal = t.journal ∧ x.2.rows = t.rows := by
+  obtain ⟨seen, hok⟩ := h.ok
+  unfold Table.take_changed
+  exact ret_ok.2 ⟨rfl, ⟨⟨seen, ⟨⟨hok.rows, hok.width, hok.index, hok.feeds, hok.small⟩, hok.window⟩⟩,
+    h.check, h.rows, h.obs, h.rows₀, h.obs₀⟩, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem tab_arm {t : Table V R} {s₀ s : State R} (h : Tab cells t s₀ s) :
+    Ret (Table.arm K I t) fun x => Tab cells x s s ∧ x.window = t.window ∧ x.width = t.width ∧
+      x.journal ≠ none ∧ x.rows = t.rows ∧ x.changed = t.changed := by
+  obtain ⟨seen, hok⟩ := h.ok
+  unfold Table.arm
+  refine rgo (x := []) rfl (ret_ok.2 ⟨⟨⟨seen, ⟨⟨hok.rows, hok.width, hok.index, hok.feeds, hok.small⟩,
+    hok.window⟩⟩, ?_, h.rows, h.obs, h.rows, h.obs⟩, rfl, rfl, by simp, rfl, rfl⟩)
+  intro j hj; cases hj; exact .nil s
+
+theorem tab_disarm {t : Table V R} {s₀ s : State R} (h : Tab cells t s₀ s) :
+    Ret (Table.disarm K I t) fun x => Tab cells x s s ∧ x.window = t.window ∧ x.width = t.width ∧
+      x.journal = none ∧ x.rows = t.rows ∧ x.changed = t.changed := by
+  obtain ⟨seen, hok⟩ := h.ok
+  unfold Table.disarm
+  refine ret_ok.2 ⟨⟨⟨seen, ⟨⟨hok.rows, hok.width, hok.index, hok.feeds, hok.small⟩,
+    hok.window⟩⟩, ?_, h.rows, h.obs, h.rows, h.obs⟩, rfl, rfl, rfl, rfl, rfl⟩
+  intro j hj; cases hj
+
+/-- After moving the window, the rows are those in the window. -/
+theorem tab_advance {t : Table V R} {s₀ s : State R} (h : Tab cells t s₀ s)
+    (hj : t.journal = none) {τ : ℕ} {X : Set (ℕ × List V)} (hm : Means cells t.window τ s X)
+    (now : U64) (hn : τ ≤ now.val) :
+    Ret (Table.advance K I t now) fun x => ∃ s', Tab cells x s' s' ∧ x.width = t.width ∧
+      x.journal = none ∧ Quiet t x ∧ bounds x.window = bounds t.window ∧
+      Means cells x.window now.val s' X := by
+  obtain ⟨seen, hok⟩ := h.ok
+  by_cases ho : s.obs.card ≤ Usize.max
+  · have hnow : ∀ w, t.window = some w → w.now.val ≤ now.val := by
+      intro w hw; rw [hw] at hm; rw [hm.1]; exact hn
+    refine ((ret_of_spec (table_advance_spec K I hR.rows t now hok (fun _ => hj) hnow ho)).and
+      (advance_count K I t now)).mono ?_
+    rintro t' ⟨⟨hwd, hj', hq, hA⟩, hc⟩
+    have hj' : t'.journal = none := hj'.trans hj
+    have hck : ∀ s', Checkpoint cells t' s' s' := fun s' j hj'' => by rw [hj'] at hj''; cases hj''
+    cases hw : t.window with
+    | none =>
+      rw [hw] at hA hm
+      have hA : t' = t := hA
+      subst hA
+      refine ⟨s, ⟨⟨seen, hok⟩, hck s, h.rows, h.obs, h.rows, h.obs⟩, rfl, hj, hq, by rw [hw], ?_⟩
+      rw [hw]; exact ⟨fun x hx => (hm.1 x hx).trans hn, hm.2⟩
+    | some w =>
+      rw [hw] at hA hm
+      obtain ⟨s', w', hok', hobs, hl, hw', ha, hb, hnw⟩ := hA
+      have hcard : s'.obs.card ≤ t'.added.val := by rw [hobs, hc]; exact h.obs
+      have hrows : s'.rows.card ≤ t'.added.val := by
+        have hW := hok'.window w' hw'
+        refine (card_observed ?_).trans hcard
+        rw [← hW.active]; exact active_observed hW.holds
+      refine ⟨s', ⟨⟨seen, hok'⟩, hck s', hrows, hcard, hrows, hcard⟩, hwd, hj', hq, ?_, ?_⟩
+      · rw [hw']; simp only [bounds, ha, hb]
+      · rw [hw']
+        refine ⟨by rw [hnw], by rw [hobs]; exact hm.2.1, ?_⟩
+        rw [hl]; intro r hr; exact hr.elim
+  · have : t.added.val ≤ Usize.max := by scalar_tac
+    exact absurd (h.obs.trans this) ho
 
 end
 
