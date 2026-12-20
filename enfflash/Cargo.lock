@@ -246,6 +246,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "ctrlc",
+ "enfflash-core",
  "lalrpop",
  "lalrpop-util",
  "libc",
@@ -255,6 +256,14 @@ dependencies = [
  "serde",
  "serde_json",
  "smallvec",
+]
+
+[[package]]
+name = "enfflash-core"
+version = "0.1.0"
+dependencies = [
+ "rustc-hash",
+ "serde",
 ]
 
 [[package]]

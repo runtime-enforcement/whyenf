@@ -1,8 +1,9 @@
 /// Runtime tables backed by BTreeSet plus per-column hash indexes.
 
-use std::collections::{BTreeSet, BTreeMap};
+use std::collections::BTreeSet;
 use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 use serde::{Serialize, Deserialize};
+use enfflash_core::{coll::Changes, window::{Op, Window}};
 use crate::ast::{Row, Value};
 
 /// Tables with at most this many rows are scanned rather than indexed.
@@ -36,25 +37,10 @@ pub struct Table {
     /// window (if any) bounding the gap between consecutive time-points.
     #[serde(default)]
     pub lagged: bool,
-    /// Reference count of currently-active observations per row.  A row is in
-    /// `rows` iff its count is > 0.  (Non-lagged windowed tables only.)
+    /// The sliding window of a non-lagged windowed table (see
+    /// [`Self::set_window`]).  Its active rows are `rows`.
     #[serde(default)]
-    #[serde(with = "pairs")]
-    active_count: HashMap<Row, u32>,
-    /// Pending observations not yet within the lower bound: activation-ts → rows.
-    #[serde(default)]
-    by_activation: BTreeMap<u64, Vec<Row>>,
-    /// Scheduled expiries: expiry-ts → rows (the ts at which an observation
-    /// leaves the window, i.e. `t + b + 1`).
-    #[serde(default)]
-    by_expiry: BTreeMap<u64, Vec<Row>>,
-    /// Rows already observed at `cur_ts` (dedups repeated adds within one
-    /// time-point); cleared by `advance`.
-    #[serde(default)]
-    latest_obs: HashSet<Row>,
-    /// Timestamp of the most recent `advance` — the anchor for new observations.
-    #[serde(default)]
-    cur_ts: u64,
+    win: Option<Window<Row>>,
     /// Timestamp at which a lagged table was last populated (for the gap check).
     #[serde(default)]
     pub prev_ts: Option<u64>,
@@ -69,17 +55,6 @@ pub struct Table {
     /// The changes of `rows` that each reader has yet to see.
     #[serde(skip, default)]
     feeds: Vec<Feed>,
-}
-
-/// Serializes a map as a list of pairs: JSON only allows strings as keys.
-mod pairs {
-    use super::*;
-    pub fn serialize<S: serde::Serializer>(m: &HashMap<Row, u32>, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_seq(m)
-    }
-    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<HashMap<Row, u32>, D::Error> {
-        Ok(Vec::<(Row, u32)>::deserialize(d)?.into_iter().collect())
-    }
 }
 
 /// What a reader that follows the changes of a table has yet to see.
@@ -106,24 +81,10 @@ enum Checkpoint {
     Journal(Vec<(bool, Row)>),
     /// Windowed table: the `add`/`remove` operations since the checkpoint,
     /// with what is needed to invert them.  Undoing costs O(changes).
-    WinJournal(Vec<WinOp>),
+    WinJournal(Vec<Op<Row>>),
     /// A full copy: the fallback when a windowed table is cleared or advanced
     /// while checkpointed (the engine does neither).
     Full(Box<Table>),
-}
-
-/// An operation on a windowed table, recorded to be undone.
-#[derive(Debug)]
-enum WinOp {
-    /// `add(row)` registered an observation: activated at once (if the lower
-    /// bound is 0; `prev_count` is the row's count before) or pending
-    /// activation at `act_key`, and pending expiry at `exp_key`.
-    Add { row: Row, activated: bool, prev_count: Option<u32>,
-          act_key: Option<u64>, exp_key: Option<u64> },
-    /// `remove(row)` withdrew the row: its count, whether it was observed in
-    /// this time-point, and its pending entries `(activation?, key, count)`.
-    Remove { row: Row, prev_count: Option<u32>, was_latest: bool,
-             pending: Vec<(bool, u64, usize)> },
 }
 
 /// A copy of a table does not inherit its checkpoint.
@@ -142,16 +103,19 @@ impl Table {
             column_indexes: Vec::new(),
             window: None,
             lagged: false,
-            active_count: HashMap::default(),
-            by_activation: BTreeMap::new(),
-            by_expiry: BTreeMap::new(),
-            latest_obs: HashSet::default(),
-            cur_ts: 0,
+            win: None,
             prev_ts: None,
             version: 0,
             checkpoint: Checkpoint::Off,
             feeds: Vec::new(),
         }
+    }
+
+    /// Set the window of the table, which must be empty.
+    pub fn set_window(&mut self, window: Option<(u64, Option<u64>)>, lagged: bool) {
+        self.window = window;
+        self.lagged = lagged;
+        self.win = window.filter(|_| !lagged).map(|(a, b)| Window::new(a, b));
     }
 
     /// Start logging changes for a new reader, which first reads the whole table.
@@ -216,40 +180,15 @@ impl Table {
         }
     }
 
-    fn undo_win_op(&mut self, op: WinOp) {
-        fn drop_one(map: &mut BTreeMap<u64, Vec<Row>>, key: u64, row: &Row) {
-            if let Some(v) = map.get_mut(&key) {
-                if let Some(i) = v.iter().rposition(|r| r == row) { v.remove(i); }
-                if v.is_empty() { map.remove(&key); }
-            }
-        }
-        match op {
-            WinOp::Add { row, activated, prev_count, act_key, exp_key } => {
-                self.latest_obs.remove(&row);
-                if activated {
-                    match prev_count {
-                        Some(c) => { self.active_count.insert(row.clone(), c); }
-                        None => {
-                            self.active_count.remove(&row);
-                            self.raw_remove(&row);
-                        }
-                    }
-                }
-                if let Some(k) = act_key { drop_one(&mut self.by_activation, k, &row); }
-                if let Some(k) = exp_key { drop_one(&mut self.by_expiry, k, &row); }
-            }
-            WinOp::Remove { row, prev_count, was_latest, pending } => {
-                for (activation, key, n) in pending {
-                    let map = if activation { &mut self.by_activation } else { &mut self.by_expiry };
-                    let v = map.entry(key).or_default();
-                    for _ in 0..n { v.push(row.clone()); }
-                }
-                if was_latest { self.latest_obs.insert(row.clone()); }
-                if let Some(c) = prev_count {
-                    self.active_count.insert(row.clone(), c);
-                    self.raw_insert(row);
-                }
-            }
+    fn undo_win_op(&mut self, op: Op<Row>) {
+        let Some(win) = &mut self.win else { return };
+        let row = op.row();
+        let was_active = win.is_active(row);
+        win.undo(&op);
+        match (was_active, win.is_active(row)) {
+            (false, true) => { self.raw_insert(row.clone()); }
+            (true, false) => { self.raw_remove(row); }
+            _ => {}
         }
     }
 
@@ -265,7 +204,7 @@ impl Table {
         }
     }
 
-    /// Before a modification that [`WinOp`] cannot record (`clear`, `advance`)
+    /// Before a modification that [`Op`] cannot record (`clear`, `advance`)
     /// of a checkpointed windowed table: fall back to a full copy.  If
     /// operations were already journaled, undo them into the copy first.
     fn before_bulk_mutation(&mut self) {
@@ -291,7 +230,7 @@ impl Table {
     /// Whether this table uses the sliding-window machinery (metric, non-lagged).
     #[inline]
     pub fn is_windowed(&self) -> bool {
-        self.window.is_some() && !self.lagged
+        self.win.is_some()
     }
 
     /// Low-level insert into the active set + indexes.  Returns true if new.
@@ -343,70 +282,15 @@ impl Table {
         true
     }
 
-    /// Register one active observation of `row` (ref-count++), making it visible.
-    #[inline]
-    fn activate(&mut self, row: Row) {
-        let c = self.active_count.entry(row.clone()).or_insert(0);
-        *c += 1;
-        if *c == 1 {
-            self.raw_insert(row);
-        }
-    }
-
-    /// Drop one active observation of `row` (ref-count--), hiding it at zero.
-    #[inline]
-    fn deactivate(&mut self, row: &Row) {
-        if let Some(c) = self.active_count.get_mut(row) {
-            *c -= 1;
-            if *c == 0 {
-                self.active_count.remove(row);
-                self.raw_remove(row);
-            }
-        }
-    }
-
-    /// Drop every pending activation/expiry for `row` (used by `remove` so a
-    /// row withdrawn by a Since `¬φ` clause cannot be resurrected by a stale
-    /// scheduled event).
-    /// With `record`, returns the dropped entries as `(activation?, key, count)`.
-    fn purge_pending(&mut self, row: &Row, record: bool) -> Vec<(bool, u64, usize)> {
-        let mut dropped = Vec::new();
-        for (activation, map) in [(true, &mut self.by_activation), (false, &mut self.by_expiry)] {
-            for (k, v) in map.iter_mut() {
-                let before = v.len();
-                v.retain(|r| r != row);
-                if record && v.len() < before { dropped.push((activation, *k, before - v.len())); }
-            }
-            map.retain(|_, v| !v.is_empty());
-        }
-        dropped
-    }
-
-    /// Advance a windowed table's clock to `ts`: activate observations that
-    /// have entered the lower bound and expire those that have left the upper
-    /// bound.  Activations are processed before expiries so an observation
-    /// whose whole window is skipped over nets out correctly.  No-op for
-    /// non-windowed and lagged tables.
+    /// Advance a windowed table's clock to `ts`.  No-op for non-windowed and
+    /// lagged tables.
     pub fn advance(&mut self, ts: u64) {
         self.before_bulk_mutation();
-        self.cur_ts = ts;
-        self.latest_obs.clear();
-        if !self.is_windowed() {
-            return;
-        }
-        // Activations with key ≤ ts.
-        let act_keys: Vec<u64> = self.by_activation.range(..=ts).map(|(k, _)| *k).collect();
-        for k in act_keys {
-            if let Some(rows) = self.by_activation.remove(&k) {
-                for row in rows { self.activate(row); }
-            }
-        }
-        // Expiries with key ≤ ts.
-        let exp_keys: Vec<u64> = self.by_expiry.range(..=ts).map(|(k, _)| *k).collect();
-        for k in exp_keys {
-            if let Some(rows) = self.by_expiry.remove(&k) {
-                for row in &rows { self.deactivate(row); }
-            }
+        let Some(win) = &mut self.win else { return };
+        let mut changes = Changes::new();
+        win.advance(ts, &mut changes);
+        for (active, row) in changes.0 {
+            if active { self.raw_insert(row); } else { self.raw_remove(&row); }
         }
     }
 
@@ -437,28 +321,13 @@ impl Table {
         if row.len() != self.columns.len() {
             return false;
         }
-        // Dedup repeated adds of the same row within one time-point.
-        if !self.latest_obs.insert(row.clone()) {
-            return false;
-        }
-        let (a, b) = self.window.unwrap();
-        let t = self.cur_ts;
-        let prev_count = self.active_count.get(&row).copied();
-        let became_active = if a == 0 {
-            self.activate(row.clone());
-            prev_count.is_none()
-        } else {
-            self.by_activation.entry(t + a).or_default().push(row.clone());
-            false
-        };
-        if let Some(b) = b {
-            self.by_expiry.entry(t + b + 1).or_default().push(row.clone());
-        }
-        if let Checkpoint::WinJournal(log) = &mut self.checkpoint {
-            log.push(WinOp::Add { row, activated: a == 0, prev_count,
-                                  act_key: (a > 0).then(|| t + a),
-                                  exp_key: b.map(|b| t + b + 1) });
-        }
+        let Some(win) = &mut self.win else { unreachable!() };
+        let was_active = win.is_active(&row);
+        // `None` if the row has already been added in this time-point.
+        let Some(op) = win.add(&row) else { return false };
+        let became_active = !was_active && win.is_active(&row);
+        if became_active { self.raw_insert(row); }
+        if let Checkpoint::WinJournal(log) = &mut self.checkpoint { log.push(op); }
         became_active
     }
 
@@ -468,18 +337,23 @@ impl Table {
     #[inline]
     pub fn remove(&mut self, row: &Row) -> bool {
         self.before_mutation();
-        if !self.is_windowed() {
-            return self.raw_remove(row);
-        }
-        let journaling = matches!(self.checkpoint, Checkpoint::WinJournal(_));
-        let pending = self.purge_pending(row, journaling);
-        let was_latest = self.latest_obs.remove(row);
-        let prev_count = self.active_count.remove(row);
-        let was_active = prev_count.is_some() && self.raw_remove(row);
-        if let Checkpoint::WinJournal(log) = &mut self.checkpoint {
-            log.push(WinOp::Remove { row: row.clone(), prev_count, was_latest, pending });
-        }
+        let Some(win) = &mut self.win else { return self.raw_remove(row) };
+        let was_active = win.is_active(row);
+        let op = win.remove(row);
+        if was_active { self.raw_remove(row); }
+        if let Checkpoint::WinJournal(log) = &mut self.checkpoint { log.push(op); }
         was_active
+    }
+
+    /// The rows that `remove` affects: those of the table, and those observed
+    /// that have yet to enter its window.
+    pub fn observed(&self) -> Vec<Row> {
+        let mut rows: Vec<Row> = self.rows.iter().cloned().collect();
+        if let Some(win) = &self.win {
+            let mut seen: HashSet<&Row> = HashSet::default();
+            rows.extend(win.pending().filter(|r| !self.rows.contains(*r) && seen.insert(*r)).cloned());
+        }
+        rows
     }
 
     /// Number of tuples.
@@ -511,10 +385,7 @@ impl Table {
         self.feeds.fill(Feed::Stale);
         self.rows.clear();
         self.column_indexes.clear();
-        self.active_count.clear();
-        self.by_activation.clear();
-        self.by_expiry.clear();
-        self.latest_obs.clear();
+        if let Some(win) = &mut self.win { win.clear(); }
     }
 
     /// Build the per-column indexes if they are absent and the table is large
@@ -545,6 +416,10 @@ impl Table {
     /// into an O(|table|) scan and made each suppressing timepoint cost
     /// hundreds of milliseconds.
     pub fn rebuild_indexes(&mut self) {
+        if self.window.is_some() && !self.lagged && self.win.is_none() {
+            assert!(self.rows.is_empty(), "table {}: the state was saved by an older version", self.name);
+            self.set_window(self.window, self.lagged);
+        }
         self.ensure_indexes();
     }
 
@@ -598,7 +473,7 @@ mod tests {
 
     fn windowed(a: u64, b: Option<u64>) -> Table {
         let mut t = Table::new("T".into(), vec!["x".into()]);
-        t.window = Some((a, b));
+        t.set_window(Some((a, b)), false);
         t
     }
 
@@ -729,14 +604,19 @@ mod tests {
 
     /// The complete state of a table, in a comparable form.
     fn state(t: &Table) -> String {
-        let mut ac: Vec<_> = t.active_count.iter().map(|(r, c)| format!("{:?}={}", r, c)).collect();
-        ac.sort();
-        let mut lo: Vec<_> = t.latest_obs.iter().map(|r| format!("{:?}", r)).collect();
-        lo.sort();
-        let sorted = |m: &BTreeMap<u64, Vec<Row>>| -> String {
-            m.iter().map(|(k, v)| { let mut v = v.clone(); v.sort(); format!("{}:{:?}", k, v) })
-                .collect::<Vec<_>>().join(";")
-        };
+        // The window in a canonical order.
+        fn sort(v: serde_json::Value) -> serde_json::Value {
+            use serde_json::Value::*;
+            match v {
+                Array(a) => {
+                    let mut a: Vec<_> = a.into_iter().map(sort).collect();
+                    a.sort_by_key(|x| x.to_string()); Array(a)
+                }
+                Object(o) => Object(o.into_iter().map(|(k, v)| (k, sort(v))).collect()),
+                v => v,
+            }
+        }
+        let win = sort(serde_json::to_value(&t.win).unwrap()).to_string();
         let mut idx: Vec<String> = t.column_indexes.iter().map(|m| {
             let mut e: Vec<_> = m.iter().map(|(k, v)| {
                 let mut v: Vec<_> = v.iter().cloned().collect(); v.sort(); format!("{:?}{:?}", k, v)
@@ -744,8 +624,7 @@ mod tests {
             e.sort(); e.join(",")
         }).collect();
         idx.sort();
-        format!("{:?}|{:?}|{:?}|{}|{}|{:?}", t.rows, ac, lo, sorted(&t.by_activation),
-                sorted(&t.by_expiry), idx)
+        format!("{:?}|{}|{:?}", t.rows, win, idx)
     }
 
     // Undoing a windowed table's adds and removes restores its whole state,

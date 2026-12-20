@@ -532,5 +532,12 @@
         "formula": "91_blocked_alternative_once.mfotl",
         "log": "alternative.log",
         "output": "91_blocked_alternative_once.out"
+    },
+    {
+        "label": "92_since_closed_pending",
+        "sig": "since_closed.sig",
+        "formula": "92_since_closed_pending.mfotl",
+        "log": "since_closed.log",
+        "output": "92_since_closed_pending.out"
     }
 ]

@@ -931,8 +931,7 @@ impl Engine {
         for td in &program.tables {
             let cols: Vec<String> = td.columns.iter().map(|(n, _)| n.to_string()).collect();
             let mut table = Table::new(td.name.to_string(), cols);
-            table.window = td.window;
-            table.lagged = td.lagged;
+            table.set_window(td.window, td.lagged);
             tables.insert(td.name, table);
         }
 
@@ -2297,7 +2296,7 @@ impl Engine {
                         let rm_envs = if rm_clause.patterns.is_empty() || rm_clause.patterns.iter().all(|d| d.is_empty()) {
                             if let Some(table) = self.tables.get(td.name) {
                                 let mut envs = Vec::new();
-                                for row in table.iter() {
+                                for row in table.observed() {
                                     let mut env = Env::new();
                                     for ((col_name, _), val) in td.columns.iter().zip(row.iter()) {
                                         env.insert(*col_name, val.clone());

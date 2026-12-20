@@ -1,0 +1,13 @@
+[package]
+name = "enfflash-core"
+version = "0.1.0"
+edition = "2021"
+description = "The formally verified part of EnfFlash (see ../../lean-rust)"
+
+[features]
+# Off when the crate is translated to Lean.
+serde = ["dep:serde"]
+
+[dependencies]
+rustc-hash = "2"
+serde = { version = "1", features = ["derive"], optional = true }

@@ -1,0 +1,1 @@
+ALWAYS (FORALL x. ((B(x) AND (C(1) SINCE[2,9] A(1))) IMPLIES NOT B(x)) AND ((D(x) AND NOT (C(1) SINCE[2,9] A(1))) IMPLIES NOT D(x)))

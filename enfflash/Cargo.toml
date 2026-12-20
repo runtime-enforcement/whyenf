@@ -5,6 +5,7 @@ edition = "2021"
 description = "Blazingly fast runtime enforcement engine"
 
 [dependencies]
+enfflash-core = { path = "core", features = ["serde"] }
 lalrpop-util = { version = "0.22", features = ["lexer", "unicode"] }
 regex = "1"
 clap = { version = "4", features = ["derive"] }
