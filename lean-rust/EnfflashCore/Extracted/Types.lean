@@ -162,7 +162,7 @@ structure table.Table (V : Type) (R : Type) where
 @[discriminant isize]
 inductive eval.Relation (V : Type) (R : Type) where
 | Rows : table.Table V R → eval.Relation V R
-| Test : alloc.vec.Vec Std.U32 → eval.Clause V → eval.Relation V R
+| Test : alloc.vec.Vec (eval.Arg V) → eval.Clause V → eval.Relation V R
 
 /-- [enfflash_core::eval::Env]
     Source: 'src/eval.rs', lines 57:0-59:1

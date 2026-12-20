@@ -190,6 +190,107 @@ def table.Table.contains
   := do
   coll.Rows.contains collTupleInst.KeyInst self.rows r
 
+/-- [enfflash_core::eval::agrees]:
+    Source: 'src/eval.rs', lines 146:0-151:1 -/
+def eval.agrees
+  {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V) (x : Std.U32)
+  (v : V) :
+  Result (Option Bool)
+  := do
+  let o ← eval.Env.get collKeyInst env x
+  match o with
+  | none => ok none
+  | some w => let b ← coll.eq collKeyInst v w
+              ok (some b)
+
+/-- [enfflash_core::eval::unify]:
+    Source: 'src/eval.rs', lines 154:0-159:1 -/
+def eval.unify
+  {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V) (x : Std.U32)
+  (v : V) :
+  Result (Bool × (eval.Env V))
+  := do
+  let o ← eval.agrees collKeyInst env x v
+  match o with
+  | none =>
+    let t ← coll.dup collKeyInst v
+    let env1 ← eval.Env.bind collKeyInst env x t
+    ok (true, env1)
+  | some b => ok (b, env)
+
+/-- [enfflash_core::eval::unify_args]: loop body 0:
+    Source: 'src/eval.rs', lines 278:4-287:1 -/
+@[rust_loop_body]
+def eval.unify_args_loop.body
+  {V : Type} (collKeyInst : coll.Key V) (args : alloc.vec.Vec (eval.Arg V))
+  (cells : Slice V) (env : eval.Env V) (i : Std.Usize) :
+  Result (ControlFlow ((eval.Env V) × Std.Usize) (Bool × (eval.Env V)))
+  := do
+  let i1 := alloc.vec.Vec.len args
+  if i < i1
+  then
+    let a ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (eval.Arg V))
+        args i
+    let (env1, ok1) ←
+      match a with
+      | eval.Arg.Var x =>
+        do
+        let t ← Slice.index_usize cells i
+        let (ok2, env2) ← eval.unify collKeyInst env x t
+        ok (env2, ok2)
+      | eval.Arg.Val v =>
+        do
+        let t ← Slice.index_usize cells i
+        let ok2 ← coll.eq collKeyInst v t
+        ok (env, ok2)
+    if ok1
+    then let i2 ← i + 1#usize
+         ok (cont (env1, i2))
+    else ok (done (false, env1))
+  else ok (done (true, env))
+
+/-- [enfflash_core::eval::unify_args]: loop 0:
+    Source: 'src/eval.rs', lines 278:4-287:1 -/
+@[rust_loop]
+def eval.unify_args_loop
+  {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V)
+  (args : alloc.vec.Vec (eval.Arg V)) (cells : Slice V) (i : Std.Usize) :
+  Result (Bool × (eval.Env V))
+  := do
+  loop
+    (fun (env1, i1) => eval.unify_args_loop.body collKeyInst args cells env1
+      i1)
+    (env, i)
+
+/-- [enfflash_core::eval::unify_args]:
+    Source: 'src/eval.rs', lines 276:0-287:1 -/
+@[reducible]
+def eval.unify_args
+  {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V)
+  (args : alloc.vec.Vec (eval.Arg V)) (cells : Slice V) :
+  Result (Bool × (eval.Env V))
+  := do
+  eval.unify_args_loop collKeyInst env args cells 0#usize
+
+/-- [enfflash_core::eval::with_cells]:
+    Source: 'src/eval.rs', lines 249:0-253:1 -/
+def eval.with_cells
+  {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V)
+  (args : alloc.vec.Vec (eval.Arg V)) (cells : Slice V) :
+  Result (Option (eval.Env V))
+  := do
+  let i := Slice.len cells
+  let i1 := alloc.vec.Vec.len args
+  if i != i1
+  then ok none
+  else
+    let e ← eval.Env.copy collKeyInst env
+    let (b, e1) ← eval.unify_args collKeyInst e args cells
+    if b
+    then ok (some e1)
+    else ok none
+
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::bucket]:
     Source: 'src/table.rs', lines 294:4-297:5 -/
 def table.Table.bucket
@@ -322,7 +423,7 @@ def table.Table.candidates
   | table.Scan.All => coll.Rows.to_vec collTupleInst.KeyInst self.rows
 
 /-- [enfflash_core::eval::known]:
-    Source: 'src/eval.rs', lines 278:0-286:1 -/
+    Source: 'src/eval.rs', lines 266:0-274:1 -/
 def eval.known
   {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V) (arg : eval.Arg V) :
   Result (Option V)
@@ -338,7 +439,7 @@ def eval.known
                       ok (some t)
 
 /-- [enfflash_core::eval::constraints]: loop body 0:
-    Source: 'src/eval.rs', lines 271:4-274:5 -/
+    Source: 'src/eval.rs', lines 259:4-262:5 -/
 @[rust_loop_body]
 def eval.constraints_loop.body
   {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V)
@@ -363,7 +464,7 @@ def eval.constraints_loop.body
   else ok (done out)
 
 /-- [enfflash_core::eval::constraints]: loop 0:
-    Source: 'src/eval.rs', lines 271:4-274:5 -/
+    Source: 'src/eval.rs', lines 259:4-262:5 -/
 @[rust_loop]
 def eval.constraints_loop
   {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V)
@@ -376,7 +477,7 @@ def eval.constraints_loop
     (out, i)
 
 /-- [enfflash_core::eval::constraints]:
-    Source: 'src/eval.rs', lines 268:0-276:1 -/
+    Source: 'src/eval.rs', lines 256:0-264:1 -/
 @[reducible]
 def eval.constraints
   {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V)
@@ -387,7 +488,7 @@ def eval.constraints
     V)) 0#usize
 
 /-- [enfflash_core::eval::push_some]:
-    Source: 'src/eval.rs', lines 257:0-259:1 -/
+    Source: 'src/eval.rs', lines 245:0-247:1 -/
 def eval.push_some
   {T : Type} (out : alloc.vec.Vec T) (x : Option T) :
   Result (alloc.vec.Vec T)
@@ -396,109 +497,8 @@ def eval.push_some
   | none => ok out
   | some x1 => alloc.vec.Vec.push out x1
 
-/-- [enfflash_core::eval::agrees]:
-    Source: 'src/eval.rs', lines 158:0-163:1 -/
-def eval.agrees
-  {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V) (x : Std.U32)
-  (v : V) :
-  Result (Option Bool)
-  := do
-  let o ← eval.Env.get collKeyInst env x
-  match o with
-  | none => ok none
-  | some w => let b ← coll.eq collKeyInst v w
-              ok (some b)
-
-/-- [enfflash_core::eval::unify]:
-    Source: 'src/eval.rs', lines 166:0-171:1 -/
-def eval.unify
-  {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V) (x : Std.U32)
-  (v : V) :
-  Result (Bool × (eval.Env V))
-  := do
-  let o ← eval.agrees collKeyInst env x v
-  match o with
-  | none =>
-    let t ← coll.dup collKeyInst v
-    let env1 ← eval.Env.bind collKeyInst env x t
-    ok (true, env1)
-  | some b => ok (b, env)
-
-/-- [enfflash_core::eval::unify_args]: loop body 0:
-    Source: 'src/eval.rs', lines 290:4-299:1 -/
-@[rust_loop_body]
-def eval.unify_args_loop.body
-  {V : Type} (collKeyInst : coll.Key V) (args : alloc.vec.Vec (eval.Arg V))
-  (cells : Slice V) (env : eval.Env V) (i : Std.Usize) :
-  Result (ControlFlow ((eval.Env V) × Std.Usize) (Bool × (eval.Env V)))
-  := do
-  let i1 := alloc.vec.Vec.len args
-  if i < i1
-  then
-    let a ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (eval.Arg V))
-        args i
-    let (env1, ok1) ←
-      match a with
-      | eval.Arg.Var x =>
-        do
-        let t ← Slice.index_usize cells i
-        let (ok2, env2) ← eval.unify collKeyInst env x t
-        ok (env2, ok2)
-      | eval.Arg.Val v =>
-        do
-        let t ← Slice.index_usize cells i
-        let ok2 ← coll.eq collKeyInst v t
-        ok (env, ok2)
-    if ok1
-    then let i2 ← i + 1#usize
-         ok (cont (env1, i2))
-    else ok (done (false, env1))
-  else ok (done (true, env))
-
-/-- [enfflash_core::eval::unify_args]: loop 0:
-    Source: 'src/eval.rs', lines 290:4-299:1 -/
-@[rust_loop]
-def eval.unify_args_loop
-  {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V)
-  (args : alloc.vec.Vec (eval.Arg V)) (cells : Slice V) (i : Std.Usize) :
-  Result (Bool × (eval.Env V))
-  := do
-  loop
-    (fun (env1, i1) => eval.unify_args_loop.body collKeyInst args cells env1
-      i1)
-    (env, i)
-
-/-- [enfflash_core::eval::unify_args]:
-    Source: 'src/eval.rs', lines 288:0-299:1 -/
-@[reducible]
-def eval.unify_args
-  {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V)
-  (args : alloc.vec.Vec (eval.Arg V)) (cells : Slice V) :
-  Result (Bool × (eval.Env V))
-  := do
-  eval.unify_args_loop collKeyInst env args cells 0#usize
-
-/-- [enfflash_core::eval::with_cells]:
-    Source: 'src/eval.rs', lines 261:0-265:1 -/
-def eval.with_cells
-  {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V)
-  (args : alloc.vec.Vec (eval.Arg V)) (cells : Slice V) :
-  Result (Option (eval.Env V))
-  := do
-  let i := Slice.len cells
-  let i1 := alloc.vec.Vec.len args
-  if i != i1
-  then ok none
-  else
-    let e ← eval.Env.copy collKeyInst env
-    let (b, e1) ← eval.unify_args collKeyInst e args cells
-    if b
-    then ok (some e1)
-    else ok none
-
 /-- [enfflash_core::eval::with_row]:
-    Source: 'src/eval.rs', lines 251:0-255:1 -/
+    Source: 'src/eval.rs', lines 239:0-243:1 -/
 def eval.with_row
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (env : eval.Env V) (args : alloc.vec.Vec (eval.Arg V))
@@ -511,7 +511,7 @@ def eval.with_row
   eval.with_cells collKeyInst env args s
 
 /-- [enfflash_core::eval::with_rows]: loop body 0:
-    Source: 'src/eval.rs', lines 244:4-247:5 -/
+    Source: 'src/eval.rs', lines 232:4-235:5 -/
 @[rust_loop_body]
 def eval.with_rows_loop.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -530,7 +530,7 @@ def eval.with_rows_loop.body
   else ok (done out)
 
 /-- [enfflash_core::eval::with_rows]: loop 0:
-    Source: 'src/eval.rs', lines 244:4-247:5 -/
+    Source: 'src/eval.rs', lines 232:4-235:5 -/
 @[rust_loop]
 def eval.with_rows_loop
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -544,7 +544,7 @@ def eval.with_rows_loop
     (out, i)
 
 /-- [enfflash_core::eval::with_rows]:
-    Source: 'src/eval.rs', lines 240:0-248:1 -/
+    Source: 'src/eval.rs', lines 228:0-236:1 -/
 @[reducible]
 def eval.with_rows
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -555,7 +555,7 @@ def eval.with_rows
   eval.with_rows_loop collKeyInst collTupleInst env args rows out 0#usize
 
 /-- [enfflash_core::eval::with_value]:
-    Source: 'src/eval.rs', lines 234:0-237:1 -/
+    Source: 'src/eval.rs', lines 222:0-225:1 -/
 def eval.with_value
   {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V) (x : Std.U32)
   (v : V) :
@@ -568,7 +568,7 @@ def eval.with_value
   else ok none
 
 /-- [enfflash_core::eval::extend]:
-    Source: 'src/eval.rs', lines 219:0-232:1 -/
+    Source: 'src/eval.rs', lines 207:0-220:1 -/
 def eval.extend
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (rels : alloc.vec.Vec (eval.Relation V R)) (env : eval.Env V)
@@ -595,7 +595,7 @@ def eval.extend
     | some e => alloc.vec.Vec.push out e
 
 /-- [enfflash_core::eval::join]: loop body 1:
-    Source: 'src/eval.rs', lines 208:8-211:9 -/
+    Source: 'src/eval.rs', lines 196:8-199:9 -/
 @[rust_loop_body]
 def eval.join_loop0_loop0.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -620,7 +620,7 @@ def eval.join_loop0_loop0.body
   else ok (done next)
 
 /-- [enfflash_core::eval::join]: loop 1:
-    Source: 'src/eval.rs', lines 208:8-211:9 -/
+    Source: 'src/eval.rs', lines 196:8-199:9 -/
 @[rust_loop]
 def eval.join_loop0_loop0
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -635,7 +635,7 @@ def eval.join_loop0_loop0
     (next, j)
 
 /-- [enfflash_core::eval::join]: loop body 0:
-    Source: 'src/eval.rs', lines 205:4-214:5 -/
+    Source: 'src/eval.rs', lines 193:4-202:5 -/
 @[rust_loop_body]
 def eval.join_loop0.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -656,7 +656,7 @@ def eval.join_loop0.body
   else ok (done envs)
 
 /-- [enfflash_core::eval::join]: loop 0:
-    Source: 'src/eval.rs', lines 205:4-214:5 -/
+    Source: 'src/eval.rs', lines 193:4-202:5 -/
 @[rust_loop]
 def eval.join_loop0
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -671,7 +671,7 @@ def eval.join_loop0
     (envs, i)
 
 /-- [enfflash_core::eval::join]:
-    Source: 'src/eval.rs', lines 199:0-216:1 -/
+    Source: 'src/eval.rs', lines 187:0-204:1 -/
 def eval.join
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (rels : alloc.vec.Vec (eval.Relation V R)) (env : eval.Env V)
@@ -680,55 +680,6 @@ def eval.join
   := do
   let envs ← alloc.vec.Vec.push (alloc.vec.Vec.new (eval.Env V)) env
   eval.join_loop0 collKeyInst collTupleInst rels atoms envs 0#usize
-
-/-- [enfflash_core::eval::bind_all]: loop body 0:
-    Source: 'src/eval.rs', lines 150:4-155:1 -/
-@[rust_loop_body]
-def eval.bind_all_loop.body
-  {V : Type} (collKeyInst : coll.Key V) (xs : alloc.vec.Vec Std.U32)
-  (row : alloc.vec.Vec V) (env : eval.Env V) (i : Std.Usize) :
-  Result (ControlFlow ((eval.Env V) × Std.Usize) (Option (eval.Env V)))
-  := do
-  let i1 := alloc.vec.Vec.len xs
-  if i < i1
-  then
-    let i2 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U32) xs i
-    let t ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice V) row i
-    let (b, env1) ← eval.unify collKeyInst env i2 t
-    if b
-    then let i3 ← i + 1#usize
-         ok (cont (env1, i3))
-    else ok (done none)
-  else ok (done (some env))
-
-/-- [enfflash_core::eval::bind_all]: loop 0:
-    Source: 'src/eval.rs', lines 150:4-155:1 -/
-@[rust_loop]
-def eval.bind_all_loop
-  {V : Type} (collKeyInst : coll.Key V) (xs : alloc.vec.Vec Std.U32)
-  (row : alloc.vec.Vec V) (env : eval.Env V) (i : Std.Usize) :
-  Result (Option (eval.Env V))
-  := do
-  loop
-    (fun (env1, i1) => eval.bind_all_loop.body collKeyInst xs row env1 i1)
-    (env, i)
-
-/-- [enfflash_core::eval::bind_all]:
-    Source: 'src/eval.rs', lines 146:0-155:1 -/
-def eval.bind_all
-  {V : Type} (collKeyInst : coll.Key V) (xs : alloc.vec.Vec Std.U32)
-  (row : alloc.vec.Vec V) :
-  Result (Option (eval.Env V))
-  := do
-  let i := alloc.vec.Vec.len xs
-  let i1 := alloc.vec.Vec.len row
-  if i != i1
-  then ok none
-  else
-    let env ← eval.Env.new collKeyInst
-    eval.bind_all_loop collKeyInst xs row env 0#usize
 
 mutual
 
@@ -791,7 +742,9 @@ def eval.contains
     let t1 ← collTupleInst.make row
     table.Table.contains collKeyInst collTupleInst t t1
   | eval.Relation.Test params c =>
-    let o ← eval.bind_all collKeyInst params row
+    let e ← eval.Env.new collKeyInst
+    let s := alloc.vec.Vec.deref row
+    let o ← eval.with_cells collKeyInst e params s
     match o with
     | none => ok false
     | some env =>
@@ -800,7 +753,7 @@ def eval.contains
 partial_fixpoint
 
 /-- [enfflash_core::eval::satisfiable]: loop 0:
-    Source: 'src/eval.rs', lines 179:4-184:1 -/
+    Source: 'src/eval.rs', lines 167:4-172:1 -/
 @[rust_loop]
 def eval.satisfiable_loop
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -817,7 +770,7 @@ def eval.satisfiable_loop
 partial_fixpoint
 
 /-- [enfflash_core::eval::satisfiable]: loop body 0:
-    Source: 'src/eval.rs', lines 179:4-184:1 -/
+    Source: 'src/eval.rs', lines 167:4-172:1 -/
 @[rust_loop_body]
 def eval.satisfiable_loop.body
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -845,7 +798,7 @@ def eval.satisfiable_loop.body
 partial_fixpoint
 
 /-- [enfflash_core::eval::satisfiable]:
-    Source: 'src/eval.rs', lines 174:0-184:1 -/
+    Source: 'src/eval.rs', lines 162:0-172:1 -/
 def eval.satisfiable
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
   coll.Tuple R V) (collFunctionsInst : coll.Functions F V)
@@ -864,7 +817,7 @@ def eval.satisfiable
 partial_fixpoint
 
 /-- [enfflash_core::eval::any_holds]: loop 0:
-    Source: 'src/eval.rs', lines 191:4-196:1 -/
+    Source: 'src/eval.rs', lines 179:4-184:1 -/
 @[rust_loop]
 def eval.any_holds_loop
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -880,7 +833,7 @@ def eval.any_holds_loop
 partial_fixpoint
 
 /-- [enfflash_core::eval::any_holds]: loop body 0:
-    Source: 'src/eval.rs', lines 191:4-196:1 -/
+    Source: 'src/eval.rs', lines 179:4-184:1 -/
 @[rust_loop_body]
 def eval.any_holds_loop.body
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -905,7 +858,7 @@ def eval.any_holds_loop.body
 partial_fixpoint
 
 /-- [enfflash_core::eval::any_holds]:
-    Source: 'src/eval.rs', lines 187:0-196:1 -/
+    Source: 'src/eval.rs', lines 175:0-184:1 -/
 @[reducible]
 def eval.any_holds
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -921,7 +874,7 @@ partial_fixpoint
 end
 
 /-- [enfflash_core::eval::clause]: loop body 1:
-    Source: 'src/eval.rs', lines 315:8-318:9
+    Source: 'src/eval.rs', lines 303:8-306:9
     Visibility: public -/
 @[rust_loop_body]
 def eval.clause_loop0_loop0.body
@@ -952,7 +905,7 @@ def eval.clause_loop0_loop0.body
   else ok (done out)
 
 /-- [enfflash_core::eval::clause]: loop 1:
-    Source: 'src/eval.rs', lines 315:8-318:9
+    Source: 'src/eval.rs', lines 303:8-306:9
     Visibility: public -/
 @[rust_loop]
 def eval.clause_loop0_loop0
@@ -969,7 +922,7 @@ def eval.clause_loop0_loop0
     (out, j)
 
 /-- [enfflash_core::eval::clause]: loop body 0:
-    Source: 'src/eval.rs', lines 312:4-320:5
+    Source: 'src/eval.rs', lines 300:4-308:5
     Visibility: public -/
 @[rust_loop_body]
 def eval.clause_loop0.body
@@ -997,7 +950,7 @@ def eval.clause_loop0.body
   else ok (done out)
 
 /-- [enfflash_core::eval::clause]: loop 0:
-    Source: 'src/eval.rs', lines 312:4-320:5
+    Source: 'src/eval.rs', lines 300:4-308:5
     Visibility: public -/
 @[rust_loop]
 def eval.clause_loop0
@@ -1014,7 +967,7 @@ def eval.clause_loop0
     (out, i)
 
 /-- [enfflash_core::eval::clause]:
-    Source: 'src/eval.rs', lines 303:0-322:1
+    Source: 'src/eval.rs', lines 291:0-310:1
     Visibility: public -/
 def eval.clause
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :

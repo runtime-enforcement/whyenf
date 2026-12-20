@@ -50,7 +50,7 @@ pub enum Relation<V, R> {
     Rows(Table<V, R>),
     /// The values of the parameters that satisfy the clause.  It may only read
     /// relations with a smaller number.
-    Test(Vec<u32>, Clause<V>),
+    Test(Vec<Arg<V>>, Clause<V>),
 }
 
 /// The values of some variables.
@@ -135,23 +135,11 @@ pub fn contains<V: Key, R: Tuple<V>, F: Functions<V>>(
 ) -> bool {
     match &rels[p as usize] {
         Relation::Rows(t) => t.contains(&R::make(row)),
-        Relation::Test(params, c) => match bind_all(params, row) {
+        Relation::Test(params, c) => match with_cells(&Env::new(), params, &row) {
             None => false,
             Some(env) => satisfiable(rels, funs, env, c),
         },
     }
-}
-
-/// The variables `xs` with the values `row`, if this is possible.
-fn bind_all<V: Key>(xs: &Vec<u32>, row: Vec<V>) -> Option<Env<V>> {
-    if xs.len() != row.len() { return None; }
-    let mut env = Env::new();
-    let mut i = 0;
-    while i < xs.len() {
-        if !unify(&mut env, xs[i], &row[i]) { return None; }
-        i += 1;
-    }
-    Some(env)
 }
 
 /// Whether `x` has the value `v`, if it has one.
