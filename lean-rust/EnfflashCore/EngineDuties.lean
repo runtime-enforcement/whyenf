@@ -129,6 +129,7 @@ theorem receive_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ ×
   · refine ⟨.refl e, rfl, ?_, h⟩
     simp [evsOf]
 
+omit hR hG in
 /-- The input `D` of the semantics may also have rows that satisfy tests. -/
 theorem Run.congrD {τ : ℕ} {T : U32 → Set (ℕ × List V)} {D D' : Set (U32 × List V)}
     {e : engine.Engine V R} {C N : Set (U32 × List V)} (h : Run G τ T D e C N)
