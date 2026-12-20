@@ -27,11 +27,74 @@ structure coll.Key (Self : Type) where
   corehashHashInst : core.hash.Hash Self
 
 /-- Trait declaration: [enfflash_core::coll::Tuple]
-    Source: 'src/coll.rs', lines 22:0-24:1
+    Source: 'src/coll.rs', lines 22:0-25:1
     Visibility: public -/
 structure coll.Tuple (Self : Type) (V : Type) where
   KeyInst : coll.Key Self
   cells : Self → Result (Slice V)
+  make : alloc.vec.Vec V → Result Self
+
+/-- Trait declaration: [enfflash_core::coll::Functions]
+    Source: 'src/coll.rs', lines 28:0-30:1
+    Visibility: public -/
+structure coll.Functions (Self : Type) (V : Type) where
+  call : Self → Std.U32 → alloc.vec.Vec V → Result (Option V)
+
+mutual
+
+/-- [enfflash_core::eval::Term]
+    Source: 'src/eval.rs', lines 9:0-13:1
+    Visibility: public -/
+@[discriminant isize]
+inductive eval.Term (V : Type) where
+| Var : Std.U32 → eval.Term V
+| Const : V → eval.Term V
+| App : Std.U32 → eval.Terms V → eval.Term V
+
+/-- [enfflash_core::eval::Terms]
+    Source: 'src/eval.rs', lines 15:0-18:1
+    Visibility: public -/
+@[discriminant isize]
+inductive eval.Terms (V : Type) where
+| Nil : eval.Terms V
+| Cons : eval.Term V → eval.Terms V → eval.Terms V
+
+end
+
+/-- [enfflash_core::eval::Filter]
+    Source: 'src/eval.rs', lines 21:0-28:1
+    Visibility: public -/
+@[discriminant isize]
+inductive eval.Filter (V : Type) where
+| True : eval.Filter V
+| False : eval.Filter V
+| Pred : Std.U32 → eval.Terms V → eval.Filter V
+| And : eval.Filter V → eval.Filter V → eval.Filter V
+| Or : eval.Filter V → eval.Filter V → eval.Filter V
+| Not : eval.Filter V → eval.Filter V
+
+/-- [enfflash_core::eval::Arg]
+    Source: 'src/eval.rs', lines 31:0-34:1
+    Visibility: public -/
+@[discriminant isize]
+inductive eval.Arg (V : Type) where
+| Var : Std.U32 → eval.Arg V
+| Val : V → eval.Arg V
+
+/-- [enfflash_core::eval::Atom]
+    Source: 'src/eval.rs', lines 36:0-39:1
+    Visibility: public -/
+@[discriminant isize]
+inductive eval.Atom (V : Type) where
+| Pred : Std.U32 → alloc.vec.Vec (eval.Arg V) → eval.Atom V
+| Eq : Std.U32 → V → eval.Atom V
+
+/-- [enfflash_core::eval::Clause]
+    Source: 'src/eval.rs', lines 42:0-45:1
+    Visibility: public -/
+structure eval.Clause (V : Type) where
+  guards : alloc.vec.Vec (alloc.vec.Vec (eval.Atom V))
+  filter : eval.Filter V
 
 /-- [enfflash_core::window::Window]
     Source: 'src/window.rs', lines 16:0-29:1
@@ -92,6 +155,20 @@ structure table.Table (V : Type) (R : Type) where
   version : Std.U64
   journal : Option (coll.Stack (table.Change R))
   feeds : alloc.vec.Vec (table.Feed R)
+
+/-- [enfflash_core::eval::Relation]
+    Source: 'src/eval.rs', lines 48:0-54:1
+    Visibility: public -/
+@[discriminant isize]
+inductive eval.Relation (V : Type) (R : Type) where
+| Rows : table.Table V R → eval.Relation V R
+| Test : alloc.vec.Vec Std.U32 → eval.Clause V → eval.Relation V R
+
+/-- [enfflash_core::eval::Env]
+    Source: 'src/eval.rs', lines 57:0-59:1
+    Visibility: public -/
+structure eval.Env (V : Type) where
+  vars : alloc.vec.Vec (Std.U32 × V)
 
 /-- [enfflash_core::table::Scan]
     Source: 'src/table.rs', lines 47:0-54:1

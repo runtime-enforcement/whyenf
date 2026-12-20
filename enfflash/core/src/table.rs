@@ -339,6 +339,17 @@ impl<V: Key, R: Tuple<V>> Table<V, R> {
     }
 }
 
+impl<V: Key, R: Tuple<V>> Table<V, R> {
+    /// Some rows, once each, with all that match the constraints.
+    pub fn candidates(&self, constraints: &[(usize, V)]) -> Vec<R> {
+        match self.scan(constraints) {
+            Scan::Nothing => Vec::new(),
+            Scan::Bucket(rows) => rows.to_vec(),
+            Scan::All => self.rows.to_vec(),
+        }
+    }
+}
+
 // Iteration, and saving the state.
 #[cfg(feature = "runtime")]
 impl<V: Key, R: Tuple<V>> Table<V, R> {

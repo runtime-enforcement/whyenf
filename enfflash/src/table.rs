@@ -11,6 +11,8 @@ pub type Feed = table::Feed<Row>;
 impl Tuple<Value> for Row {
     #[inline]
     fn cells(&self) -> &[Value] { self }
+    #[inline]
+    fn make(cells: Vec<Value>) -> Self { Row::from_vec(cells) }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

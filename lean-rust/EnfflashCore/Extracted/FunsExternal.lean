@@ -2,6 +2,7 @@
    `coll.rs` tests that they behave like the models. -/
 import Aeneas
 import EnfflashCore.Extracted.Types
+import EnfflashCore.LoopMono
 open Aeneas Aeneas.Std Result
 open EnfflashCore enfflash_core
 open Classical
@@ -88,6 +89,13 @@ def coll.Buckets.remove (_ : coll.Key V) (_ : coll.Key R) (b : coll.Buckets V R)
 def coll.Buckets.get (_ : coll.Key V) (_ : coll.Key R) (b : coll.Buckets V R) (v : V) :
     Result (Option (coll.Set R)) :=
   ok (if b v = ∅ then none else some (b v))
+/-- The order is not modelled. Fails if the rows do not fit in a vector, which cannot
+    happen in Rust. -/
+def coll.Set.to_vec (_ : coll.Key R) (s : coll.Set R) : Result (alloc.vec.Vec R) :=
+  if hf : s.Finite then
+    if h : hf.toFinset.toList.length ≤ Usize.max then ok (.from hf.toFinset.toList h)
+    else fail .panic
+  else fail .panic
 def coll.Set.smaller {R : Type} (s t : coll.Set R) : Result Bool :=
   ok (decide (s.ncard < t.ncard))
 

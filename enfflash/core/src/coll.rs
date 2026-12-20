@@ -18,9 +18,15 @@ pub trait Key: Clone + Ord + Hash {}
 impl<T: Clone + Ord + Hash> Key for T {}
 
 /// A row of values.  `cells` must always return the same values, and different ones
-/// for different rows.
+/// for different rows; those of `make(v)` must be `v`.
 pub trait Tuple<V>: Key {
     fn cells(&self) -> &[V];
+    fn make(cells: Vec<V>) -> Self;
+}
+
+/// The functions of a program.  `call(f, args)` must always return the same value.
+pub trait Functions<V> {
+    fn call(&self, f: u32, args: &Vec<V>) -> Option<V>;
 }
 
 pub fn dup<R: Key>(r: &R) -> R {
@@ -187,6 +193,11 @@ impl<V: Key, R: Key> Buckets<V, R> {
     /// The rows with value `v`, if there are any.
     #[inline]
     pub fn get(&self, v: &V) -> Option<&Set<R>> { self.0.get(v) }
+}
+
+impl<R: Key> Set<R> {
+    /// All rows, once each.
+    pub fn to_vec(&self) -> Vec<R> { self.0.iter().cloned().collect() }
 }
 
 impl<R> Set<R> {
