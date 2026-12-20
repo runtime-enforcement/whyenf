@@ -19,6 +19,8 @@ pub struct Table<V, R> {
     window: Option<Window<R>>,
     /// Incremented whenever the rows change.
     version: u64,
+    /// Whether the rows have changed since the last call of `take_changed`.
+    changed: bool,
     /// If present, how to return to the checkpoint.
     journal: Option<Stack<Change<R>>>,
     /// What each reader has yet to see.
@@ -87,7 +89,7 @@ fn record_removals<R: Key>(journal: &mut Stack<Change<R>>, rows: &Vec<R>) {
 
 impl<V: Key, R: Tuple<V>> Table<V, R> {
     pub fn new(width: usize) -> Self {
-        Table { width, rows: Rows::new(), index: Vec::new(), window: None, version: 0,
+        Table { width, rows: Rows::new(), index: Vec::new(), window: None, version: 0, changed: false,
                 journal: None, feeds: Vec::new() }
     }
 
@@ -102,6 +104,14 @@ impl<V: Key, R: Tuple<V>> Table<V, R> {
 
     #[inline]
     pub fn version(&self) -> u64 { self.version }
+
+    /// Whether the rows may have changed since the last call.
+    #[inline]
+    pub fn take_changed(&mut self) -> bool {
+        let changed = self.changed;
+        self.changed = false;
+        changed
+    }
 
     #[inline]
     pub fn contains(&self, r: &R) -> bool { self.rows.contains(r) }
@@ -144,6 +154,7 @@ impl<V: Key, R: Tuple<V>> Table<V, R> {
     /// Tell the readers about a change.
     fn publish(&mut self, active: bool, r: &R) {
         self.version = self.version.wrapping_add(1);
+        self.changed = true;
         publish(&mut self.feeds, &self.rows, active, r);
     }
 
@@ -225,6 +236,7 @@ impl<V: Key, R: Tuple<V>> Table<V, R> {
         if let Some(j) = &mut self.journal {
             record_removals(j, &self.rows.to_vec());
         }
+        if self.rows.exceed(0) { self.changed = true; }
         self.rows = Rows::new();
         self.index = Vec::new();
         self.version = self.version.wrapping_add(1);

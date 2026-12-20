@@ -4,6 +4,8 @@ mod names;
 mod monotonicity;
 mod table;
 mod engine;
+mod core_engine;
+mod functions;
 mod fast_log;
 mod sections;
 mod preprocess;
@@ -51,6 +53,10 @@ struct Cli {
     /// Ignore wave/section structure; run all rules as one global fixpoint per timepoint
     #[arg(long)]
     flat: bool,
+
+    /// Use the formally verified engine (experimental)
+    #[arg(long)]
+    core: bool,
 
     /// Print the program's estimated per-time-point complexity (from the .ef
     /// `// complexity` annotation emitted by the compiler) and exit.
@@ -140,6 +146,31 @@ fn main() {
         )),
         None => Box::new(io::BufReader::new(io::stdin())),
     };
+
+    if cli.core {
+        let mut engine = core_engine::CoreEngine::new(&program).unwrap_or_else(|e| {
+            eprintln!("[enfflash] The verified engine does not support this program: {}", e);
+            std::process::exit(3);
+        });
+        let parser = log_parser::SingleTimePointParser::new();
+        let mut buf = String::new();
+        let print = |outputs: Vec<engine::EnfOutput>| {
+            for o in outputs { o.print(cli.json, false); }
+        };
+        for line in reader.lines() {
+            let line = line.unwrap_or_else(|e| panic!("Read error: {}", e));
+            buf.push_str(&line);
+            buf.push('\n');
+            if line.trim_end().ends_with(';') {
+                let tp = fast_log::parse(&buf).unwrap_or_else(|| parser.parse(&buf)
+                    .unwrap_or_else(|e| panic!("Log parse error: {}", e)));
+                print(engine.process_one(&tp));
+                buf.clear();
+            }
+        }
+        print(engine.finish());
+        return;
+    }
 
     let mut engine = engine::Engine::new(program, cli.label, cli.json, cli.verbose > 0, cli.verbose, cli.flat);
     if cli.verbose > 0 {

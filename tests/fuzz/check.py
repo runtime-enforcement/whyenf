@@ -2,7 +2,8 @@
 """Enforce random policies on random logs, and judge the output trace with an
 independent evaluator of MFOTL.
 
-check.py SEED N [FRONTEND ENGINE]...   (the first pair is under test; others are compared)
+check.py SEED N [FRONTEND ENGINE]...   (the first pair is under test; others are compared;
+an engine can have options, as in 'enfflash --core')
 Set JOBS to change the number of workers (default 3)."""
 import sys,random,subprocess,json,os,re,collections,tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -82,7 +83,7 @@ def gen(seed):
     return rules,log
 def wr(p,log): open(p,'w').write(''.join(f'@{t} '+' '.join(f'{n}({", ".join(map(str,a))})' for n,a in ev)+';\n' for t,ev in log))
 def run(eng,ef,log,st=None):
-    p=subprocess.run([eng,'--program',ef,'--log',log,'--json']+(['--state',st] if st else []),capture_output=True,text=True,timeout=60)
+    p=subprocess.run(eng.split()+['--program',ef,'--log',log,'--json']+(['--state',st] if st else []),capture_output=True,text=True,timeout=60)
     return None if p.returncode else [json.loads(l) for l in p.stdout.splitlines() if l.startswith('{')]
 ev=lambda xs:{(c['name'],tuple(c['args'])) for c in xs or []}
 def trace(out,log):
@@ -96,22 +97,26 @@ def one(seed,pairs):
     rules,log=gen(seed); R=collections.Counter(); notes=[]; env=dict(os.environ,PATH='/usr/bin:'+os.environ['PATH'])
     with tempfile.TemporaryDirectory() as D:
         b=D+'/x'; open(b+'.sig','w').write(SIG); open(b+'.m','w').write('ALWAYS ('+' AND '.join(map(show,rules))+')\n'); wr(b+'.log',log)
+        traces=[]
         for tag,(fe,en) in enumerate(pairs):
             ef=f'{b}{tag}.ef'; subprocess.run([fe,'-sig',b+'.sig','-formula',b+'.m','-no-run','-output',ef],env=env,capture_output=True)
             if not os.path.exists(ef): R[tag,'rejected']+=1; continue
-            out=run(en,ef,b+'.log'); tr=out and trace(out,log)
+            out=run(en,ef,b+'.log'); tr=out and trace(out,log); traces.append(tr)
             if not tr: R[tag,'CRASH']+=1; notes.append((tag,'crash',seed)); continue
             R[tag,'enforced']+=1
             if first_bad(tr,rules): R[tag,'VIOLATED']+=1; notes.append((tag,'violated',seed))
             if '[window' in open(ef).read() : R[tag,'with windows']+=1
             # the same in two runs that share a state
-            h=len(log)//2; wr(b+'.1',log[:h]); wr(b+'.2',log[h:]); st=f'{b}{tag}.st'
-            o1,o2=run(en,ef,b+'.1',st),run(en,ef,b+'.2',st)
-            if o1 is None or o2 is None: R[tag,'RESTART CRASH']+=1; notes.append((tag,'restart',seed))
+            if '--core' in en: pass # it cannot save its state yet
+            else:
+             h=len(log)//2; wr(b+'.1',log[:h]); wr(b+'.2',log[h:]); st=f'{b}{tag}.st'
+             o1,o2=run(en,ef,b+'.1',st),run(en,ef,b+'.2',st)
+             if o1 is None or o2 is None: R[tag,'RESTART CRASH']+=1; notes.append((tag,'restart',seed))
             # what is causable only if needed: an event that the policy never asks for is suppressed or caused
             for i,x in enumerate(tr):
                 if x[2]=='P' and x[0]<=tr[-1][0]-10 and not first_bad(tr[:i]+tr[i+1:],rules): R[tag,'needless insertions']+=1
             R[tag,'suppressions']+=sum(len(o.get('suppress') or []) for o in out)
+        if len(traces)>1 and all(traces) and traces[0]!=traces[1]: R['traces differ']+=1; notes.append((0,'differs',seed))
     return R,notes
 if __name__=='__main__':
     a,n=int(sys.argv[1]),int(sys.argv[2]); x=sys.argv[3:]; pairs=[tuple(x[i:i+2]) for i in range(0,len(x),2)] or [HERE]
@@ -119,7 +124,7 @@ if __name__=='__main__':
     with ThreadPoolExecutor(int(os.environ.get('JOBS','3'))) as ex:
         for R,nn in ex.map(lambda s:one(s,pairs),range(a,a+n)): tot.update(R); N+=nn
     for k,v in sorted(tot.items(),key=str): print(k,v)
-    for w in('violated','crash','restart'):
+    for w in('violated','crash','restart','differs'):
         for t in range(len(pairs)):
             l=[s for u,y,s in N if u==t and y==w]
             if l: print(t,w,l[:12])

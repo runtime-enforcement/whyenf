@@ -41,7 +41,7 @@ that undoing the journal of `t` leads from `s` back to `s₀`.
 
 Each theorem includes that the function terminates and does not panic or overflow.
 
-**`eval.rs`**, the evaluation of terms, filters and clauses. *The engine does not use it yet.*
+**`eval.rs`**, the evaluation of terms, filters and clauses. Only `--core` uses it.
 Here, `Ret m p` states that if `m` returns a result, it satisfies `p`: the function may
 also panic (if a vector overflows, or the program is malformed) or not terminate, as in the
 paper, where `Saturate` is partial. `envVal e` is the valuation that `e` represents.
@@ -84,8 +84,26 @@ Trusted, hence not proved:
 
 * The few lines of `table.rs` under `feature = "runtime"`, which iterate over rows.
 
-Not verified yet: the rest of the engine, which evaluates clauses and rules, and calls this
-code.
+## The new engine
+
+`enfflash --core` runs an engine whose core is entirely in `enfflash/core`
+(`engine.rs`): `react` is `μ`, and `act` is `ν`. It is translated to Lean, but its
+correctness is **not proved yet**; what is proved is above. It gives the same output as
+the default engine on all tests (`tests/core.py`) and on random policies
+(`tests/fuzz/check.py`). It cannot yet save its state, print labels, or explain itself
+(`--state`, `--label`, `--verbose`).
+
+`src/core_engine.rs`, which translates programs and inserts the builtin events, is trusted.
+
+It supports more than the EF of the paper, in the following ways. The semantics to prove it
+correct against will have these extensions, and coincide with the paper's without them.
+
+* Effects that are deferred can be suppressions, and can have excuses (`validate`): they
+  are dropped if a condition on the tables holds when they are due.
+* `delay 0` takes effect at once at a time-point inserted by `ν`, after which no other has
+  the same time.
+* Comparisons are relations that a function of the program decides.
+* `ν` can be given events, such as the number of the time-point.
 
 ## Building
 

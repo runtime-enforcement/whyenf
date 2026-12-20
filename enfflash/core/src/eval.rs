@@ -51,9 +51,12 @@ pub enum Relation<V, R> {
     /// The values of the parameters that satisfy the clause.  It may only read
     /// relations with a smaller number.
     Test(Vec<Arg<V>>, Clause<V>),
+    /// The rows that satisfy a test of the program.
+    Check(u32),
 }
 
 /// The values of some variables.
+#[cfg_attr(feature = "runtime", derive(Debug, Clone, serde::Serialize, serde::Deserialize))]
 pub struct Env<V> {
     vars: Vec<(u32, V)>,
 }
@@ -135,6 +138,7 @@ pub fn contains<V: Key, R: Tuple<V>, F: Functions<V>>(
 ) -> bool {
     match &rels[p as usize] {
         Relation::Rows(t) => t.contains(&R::make(row)),
+        Relation::Check(f) => funs.check(*f, &row),
         Relation::Test(params, c) => match with_cells(&Env::new(), params, &row) {
             None => false,
             Some(env) => satisfiable(rels, funs, env, c),
@@ -159,7 +163,7 @@ fn unify<V: Key>(env: &mut Env<V>, x: u32, v: &V) -> bool {
 }
 
 /// Whether a clause holds for some extension of `env`.
-fn satisfiable<V: Key, R: Tuple<V>, F: Functions<V>>(
+pub fn satisfiable<V: Key, R: Tuple<V>, F: Functions<V>>(
     rels: &Vec<Relation<V, R>>, funs: &F, env: Env<V>, c: &Clause<V>,
 ) -> bool {
     if c.guards.len() == 0 { return holds(rels, funs, &env, &c.filter); }
@@ -214,6 +218,7 @@ fn extend<V: Key, R: Tuple<V>>(
         Atom::Pred(p, args) => match &rels[*p as usize] {
             // Guards only read relations with rows.
             Relation::Test(_, _) => panic!(),
+            Relation::Check(_) => panic!(),
             Relation::Rows(t) => with_rows(env, args, &t.candidates(&constraints(env, args)), out),
         },
     }

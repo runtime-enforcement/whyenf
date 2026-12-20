@@ -19,88 +19,88 @@ set_option maxRecDepth 2048
 open enfflash_core
 
 /-- [enfflash_core::coll::dup]:
-    Source: 'src/coll.rs', lines 32:0-34:1
+    Source: 'src/coll.rs', lines 37:0-39:1
     Visibility: public -/
 axiom coll.dup {R : Type} (KeyInst : coll.Key R) : R → Result R
 
 /-- [enfflash_core::coll::eq]:
-    Source: 'src/coll.rs', lines 37:0-39:1
+    Source: 'src/coll.rs', lines 42:0-44:1
     Visibility: public -/
 axiom coll.eq {V : Type} (KeyInst : coll.Key V) : V → V → Result Bool
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Set<R>}::new]:
-    Source: 'src/coll.rs', lines 46:4-46:54
+    Source: 'src/coll.rs', lines 51:4-51:54
     Visibility: public -/
 axiom coll.Set.new {R : Type} (KeyInst : coll.Key R) : Result (coll.Set R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Set<R>}::insert]:
-    Source: 'src/coll.rs', lines 49:4-49:63
+    Source: 'src/coll.rs', lines 54:4-54:63
     Visibility: public -/
 axiom coll.Set.insert
   {R : Type} (KeyInst : coll.Key R) :
   coll.Set R → R → Result (Bool × (coll.Set R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Set<R>}::remove]:
-    Source: 'src/coll.rs', lines 52:4-52:64
+    Source: 'src/coll.rs', lines 57:4-57:64
     Visibility: public -/
 axiom coll.Set.remove
   {R : Type} (KeyInst : coll.Key R) :
   coll.Set R → R → Result (Bool × (coll.Set R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Set<R>}::clear]:
-    Source: 'src/coll.rs', lines 54:4-54:46
+    Source: 'src/coll.rs', lines 59:4-59:46
     Visibility: public -/
 axiom coll.Set.clear
   {R : Type} (KeyInst : coll.Key R) : coll.Set R → Result (coll.Set R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Counts<R>}::new]:
-    Source: 'src/coll.rs', lines 62:4-62:57
+    Source: 'src/coll.rs', lines 67:4-67:57
     Visibility: public -/
 axiom coll.Counts.new
   {R : Type} (KeyInst : coll.Key R) : Result (coll.Counts R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Counts<R>}::get]:
-    Source: 'src/coll.rs', lines 64:4-64:70
+    Source: 'src/coll.rs', lines 69:4-69:70
     Visibility: public -/
 axiom coll.Counts.get
   {R : Type} (KeyInst : coll.Key R) :
   coll.Counts R → R → Result (Option Std.U64)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Counts<R>}::set]:
-    Source: 'src/coll.rs', lines 66:4-66:64
+    Source: 'src/coll.rs', lines 71:4-71:64
     Visibility: public -/
 axiom coll.Counts.set
   {R : Type} (KeyInst : coll.Key R) :
   coll.Counts R → R → Std.U64 → Result (coll.Counts R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Counts<R>}::remove]:
-    Source: 'src/coll.rs', lines 69:4-69:71
+    Source: 'src/coll.rs', lines 74:4-74:71
     Visibility: public -/
 axiom coll.Counts.remove
   {R : Type} (KeyInst : coll.Key R) :
   coll.Counts R → R → Result ((Option Std.U64) × (coll.Counts R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Counts<R>}::clear]:
-    Source: 'src/coll.rs', lines 71:4-71:46
+    Source: 'src/coll.rs', lines 76:4-76:46
     Visibility: public -/
 axiom coll.Counts.clear
   {R : Type} (KeyInst : coll.Key R) : coll.Counts R → Result (coll.Counts R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Schedule<R>}::new]:
-    Source: 'src/coll.rs', lines 79:4-79:54
+    Source: 'src/coll.rs', lines 84:4-84:54
     Visibility: public -/
 axiom coll.Schedule.new
   {R : Type} (KeyInst : coll.Key R) : Result (coll.Schedule R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Schedule<R>}::push]:
-    Source: 'src/coll.rs', lines 82:4-84:5
+    Source: 'src/coll.rs', lines 87:4-89:5
     Visibility: public -/
 axiom coll.Schedule.push
   {R : Type} (KeyInst : coll.Key R) :
   coll.Schedule R → Std.U64 → R → Result (coll.Schedule R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Schedule<R>}::pop_until]:
-    Source: 'src/coll.rs', lines 87:4-92:5
+    Source: 'src/coll.rs', lines 92:4-97:5
     Visibility: public -/
 axiom coll.Schedule.pop_until
   {R : Type} (KeyInst : coll.Key R) :
@@ -108,145 +108,179 @@ axiom coll.Schedule.pop_until
     (coll.Schedule R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Schedule<R>}::unpush]:
-    Source: 'src/coll.rs', lines 94:4-99:5
+    Source: 'src/coll.rs', lines 99:4-104:5
     Visibility: public -/
 axiom coll.Schedule.unpush
   {R : Type} (KeyInst : coll.Key R) :
   coll.Schedule R → Std.U64 → R → Result (coll.Schedule R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Schedule<R>}::purge]:
-    Source: 'src/coll.rs', lines 101:4-110:5
+    Source: 'src/coll.rs', lines 106:4-115:5
     Visibility: public -/
 axiom coll.Schedule.purge
   {R : Type} (KeyInst : coll.Key R) :
   coll.Schedule R → R → Result (coll.Purged × (coll.Schedule R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Schedule<R>}::restore]:
-    Source: 'src/coll.rs', lines 112:4-117:5
+    Source: 'src/coll.rs', lines 117:4-122:5
     Visibility: public -/
 axiom coll.Schedule.restore
   {R : Type} (KeyInst : coll.Key R) :
   coll.Schedule R → R → coll.Purged → Result (coll.Schedule R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Schedule<R>}::clear]:
-    Source: 'src/coll.rs', lines 119:4-119:46
+    Source: 'src/coll.rs', lines 124:4-124:46
     Visibility: public -/
 axiom coll.Schedule.clear
   {R : Type} (KeyInst : coll.Key R) :
   coll.Schedule R → Result (coll.Schedule R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Changes<R>}::new]:
-    Source: 'src/coll.rs', lines 135:4-135:53
+    Source: 'src/coll.rs', lines 140:4-140:53
     Visibility: public -/
 axiom coll.Changes.new (R : Type) : Result (coll.Changes R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Changes<R>}::push]:
-    Source: 'src/coll.rs', lines 137:4-137:80
+    Source: 'src/coll.rs', lines 142:4-142:80
     Visibility: public -/
 axiom coll.Changes.push
   {R : Type} : coll.Changes R → Bool → R → Result (coll.Changes R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Changes<R>}::next]:
-    Source: 'src/coll.rs', lines 140:4-140:70
+    Source: 'src/coll.rs', lines 145:4-145:70
     Visibility: public -/
 axiom coll.Changes.next
   {R : Type} :
   coll.Changes R → Result ((Option (Bool × R)) × (coll.Changes R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Changes<R>}::too_many]:
-    Source: 'src/coll.rs', lines 143:4-143:87
+    Source: 'src/coll.rs', lines 148:4-148:87
     Visibility: public -/
 axiom coll.Changes.too_many
   {R : Type} : coll.Changes R → coll.Rows R → Result Bool
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::new]:
-    Source: 'src/coll.rs', lines 153:4-153:50
+    Source: 'src/coll.rs', lines 158:4-158:50
     Visibility: public -/
 axiom coll.Rows.new {R : Type} (KeyInst : coll.Key R) : Result (coll.Rows R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::insert]:
-    Source: 'src/coll.rs', lines 156:4-156:63
+    Source: 'src/coll.rs', lines 161:4-161:63
     Visibility: public -/
 axiom coll.Rows.insert
   {R : Type} (KeyInst : coll.Key R) :
   coll.Rows R → R → Result (Bool × (coll.Rows R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::remove]:
-    Source: 'src/coll.rs', lines 159:4-159:64
+    Source: 'src/coll.rs', lines 164:4-164:64
     Visibility: public -/
 axiom coll.Rows.remove
   {R : Type} (KeyInst : coll.Key R) :
   coll.Rows R → R → Result (Bool × (coll.Rows R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::contains]:
-    Source: 'src/coll.rs', lines 161:4-161:64
+    Source: 'src/coll.rs', lines 166:4-166:64
     Visibility: public -/
 axiom coll.Rows.contains
   {R : Type} (KeyInst : coll.Key R) : coll.Rows R → R → Result Bool
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::exceed]:
-    Source: 'src/coll.rs', lines 164:4-164:63
+    Source: 'src/coll.rs', lines 169:4-169:63
     Visibility: public -/
 axiom coll.Rows.exceed
   {R : Type} (KeyInst : coll.Key R) : coll.Rows R → Std.Usize → Result Bool
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::to_vec]:
-    Source: 'src/coll.rs', lines 166:4-166:71
+    Source: 'src/coll.rs', lines 171:4-171:71
     Visibility: public -/
 axiom coll.Rows.to_vec
   {R : Type} (KeyInst : coll.Key R) : coll.Rows R → Result (alloc.vec.Vec R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Buckets<V, R>}::new]:
-    Source: 'src/coll.rs', lines 181:4-181:58
+    Source: 'src/coll.rs', lines 186:4-186:58
     Visibility: public -/
 axiom coll.Buckets.new
   {V : Type} {R : Type} (KeyInst : coll.Key V) (KeyInst1 : coll.Key R) :
   Result (coll.Buckets V R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Buckets<V, R>}::add]:
-    Source: 'src/coll.rs', lines 183:4-185:5
+    Source: 'src/coll.rs', lines 188:4-190:5
     Visibility: public -/
 axiom coll.Buckets.add
   {V : Type} {R : Type} (KeyInst : coll.Key V) (KeyInst1 : coll.Key R) :
   coll.Buckets V R → V → R → Result (coll.Buckets V R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Buckets<V, R>}::remove]:
-    Source: 'src/coll.rs', lines 187:4-192:5
+    Source: 'src/coll.rs', lines 192:4-197:5
     Visibility: public -/
 axiom coll.Buckets.remove
   {V : Type} {R : Type} (KeyInst : coll.Key V) (KeyInst1 : coll.Key R) :
   coll.Buckets V R → V → R → Result (coll.Buckets V R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Buckets<V, R>}::get]:
-    Source: 'src/coll.rs', lines 195:4-195:65
+    Source: 'src/coll.rs', lines 200:4-200:65
     Visibility: public -/
 axiom coll.Buckets.get
   {V : Type} {R : Type} (KeyInst : coll.Key V) (KeyInst1 : coll.Key R) :
   coll.Buckets V R → V → Result (Option (coll.Set R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Set<R>}::to_vec]:
-    Source: 'src/coll.rs', lines 200:4-200:71
+    Source: 'src/coll.rs', lines 205:4-205:71
     Visibility: public -/
 axiom coll.Set.to_vec
   {R : Type} (KeyInst : coll.Key R) : coll.Set R → Result (alloc.vec.Vec R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Set<R>}::smaller]:
-    Source: 'src/coll.rs', lines 206:4-206:82
+    Source: 'src/coll.rs', lines 211:4-211:82
     Visibility: public -/
 axiom coll.Set.smaller {R : Type} : coll.Set R → coll.Set R → Result Bool
 
+/-- [enfflash_core::coll::{enfflash_core::coll::Groups<R, T>}::new]:
+    Source: 'src/coll.rs', lines 220:4-220:52
+    Visibility: public -/
+axiom coll.Groups.new
+  {R : Type} (T : Type) (KeyInst : coll.Key R) : Result (coll.Groups R T)
+
+/-- [enfflash_core::coll::{enfflash_core::coll::Groups<R, T>}::push]:
+    Source: 'src/coll.rs', lines 222:4-222:84
+    Visibility: public -/
+axiom coll.Groups.push
+  {R : Type} {T : Type} (KeyInst : coll.Key R) :
+  coll.Groups R T → R → T → Result (coll.Groups R T)
+
+/-- [enfflash_core::coll::{enfflash_core::coll::Groups<R, T>}::next]:
+    Source: 'src/coll.rs', lines 224:4-224:72
+    Visibility: public -/
+axiom coll.Groups.next
+  {R : Type} {T : Type} (KeyInst : coll.Key R) :
+  coll.Groups R T → Result ((Option (R × (alloc.vec.Vec T))) × (coll.Groups
+    R T))
+
+/-- [enfflash_core::coll::{enfflash_core::coll::Agenda<T>}::push]:
+    Source: 'src/coll.rs', lines 234:4-234:88
+    Visibility: public -/
+axiom coll.Agenda.push
+  {T : Type} : coll.Agenda T → Std.U64 → T → Result (coll.Agenda T)
+
+/-- [enfflash_core::coll::{enfflash_core::coll::Agenda<T>}::take]:
+    Source: 'src/coll.rs', lines 237:4-237:92
+    Visibility: public -/
+axiom coll.Agenda.take
+  {T : Type} :
+  coll.Agenda T → Std.U64 → Result ((alloc.vec.Vec T) × (coll.Agenda T))
+
 /-- [enfflash_core::coll::{enfflash_core::coll::Stack<T>}::new]:
-    Source: 'src/coll.rs', lines 216:4-216:46
+    Source: 'src/coll.rs', lines 251:4-251:46
     Visibility: public -/
 axiom coll.Stack.new (T : Type) : Result (coll.Stack T)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Stack<T>}::push]:
-    Source: 'src/coll.rs', lines 218:4-218:51
+    Source: 'src/coll.rs', lines 253:4-253:51
     Visibility: public -/
 axiom coll.Stack.push {T : Type} : coll.Stack T → T → Result (coll.Stack T)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Stack<T>}::pop]:
-    Source: 'src/coll.rs', lines 220:4-220:55
+    Source: 'src/coll.rs', lines 255:4-255:55
     Visibility: public -/
 axiom coll.Stack.pop
   {T : Type} : coll.Stack T → Result ((Option T) × (coll.Stack T))

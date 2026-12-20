@@ -24,9 +24,14 @@ pub trait Tuple<V>: Key {
     fn make(cells: Vec<V>) -> Self;
 }
 
-/// The functions of a program.  `call(f, args)` must always return the same value.
+/// The functions of a program, which must always return the same value.
 pub trait Functions<V> {
+    /// `f(args)`, or `None` if there are too many or too few arguments.
     fn call(&self, f: u32, args: &Vec<V>) -> Option<V>;
+    /// Whether the test `f` holds for `args`.
+    fn check(&self, f: u32, args: &Vec<V>) -> bool;
+    /// The results of aggregating `rows`, in any order.
+    fn aggregate(&self, f: u32, rows: &Vec<Vec<V>>) -> Vec<Vec<V>>;
 }
 
 pub fn dup<R: Key>(r: &R) -> R {
@@ -206,6 +211,36 @@ impl<R> Set<R> {
     pub fn smaller(&self, other: &Set<R>) -> bool { self.0.len() < other.0.len() }
     #[cfg(feature = "runtime")]
     pub fn iter(&self) -> impl Iterator<Item = &R> { self.0.iter() }
+}
+
+/// Groups of values by key.
+pub struct Groups<R, T>(BTreeMap<R, Vec<T>>);
+
+impl<R: Key, T> Groups<R, T> {
+    pub fn new() -> Self { Groups(BTreeMap::new()) }
+    /// Add `x` to the group `key`.
+    pub fn push(&mut self, key: R, x: T) { self.0.entry(key).or_default().push(x); }
+    /// Take out a group.
+    pub fn next(&mut self) -> Option<(R, Vec<T>)> { self.0.pop_first() }
+}
+
+/// What is planned for each time.
+#[cfg_attr(feature = "runtime", derive(Debug, Clone, Serialize, Deserialize))]
+pub struct Agenda<T>(BTreeMap<u64, Vec<T>>);
+
+impl<T> Agenda<T> {
+    pub fn new() -> Self { Agenda(BTreeMap::new()) }
+    #[inline]
+    pub fn push(&mut self, time: u64, x: T) { self.0.entry(time).or_default().push(x); }
+    /// Take out what is planned for `time`.
+    #[inline]
+    pub fn take(&mut self, time: u64) -> Vec<T> { self.0.remove(&time).unwrap_or_default() }
+}
+
+#[cfg(feature = "runtime")]
+impl<T> Agenda<T> {
+    /// The last time for which something is planned.
+    pub fn last(&self) -> Option<u64> { self.0.keys().next_back().copied() }
 }
 
 /// A stack.

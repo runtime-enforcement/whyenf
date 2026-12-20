@@ -24,3 +24,7 @@ lalrpop = "0.22"
 opt-level = 3
 lto = true
 codegen-units = 1
+
+# The proofs take an overflow for an error.
+[profile.release.package.enfflash-core]
+overflow-checks = true
