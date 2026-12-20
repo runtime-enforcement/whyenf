@@ -95,8 +95,9 @@ the default engine on all tests (`tests/core.py`) and on random policies
 
 `src/core_engine.rs`, which translates programs and inserts the builtin events, is trusted.
 
-It supports more than the EF of the paper, in the following ways. The semantics to prove it
-correct against will have these extensions, and coincide with the paper's without them.
+It supports more than the EF of the paper, in the following ways. Its specification is
+`Ext.lean`, whose `mu` and `nu` have these additions. Theorems `mu_eq_paper` and
+`nu_eq_paper` show that they are the `μ` and `ν` of the paper for programs without them.
 
 * Effects that are deferred can be suppressions, and can have excuses (`validate`): they
   are dropped if a condition on the tables holds when they are due.
@@ -125,4 +126,5 @@ the Rust toolchain `nightly-2026-09-17`.
 | `EvalBasics.lean` | environments and terms, and the vocabulary `Sem.voc` of a program |
 | `EvalMatch.lean`, `EvalJoin.lean` | matching guards: in the semantics, and in Rust |
 | `Eval.lean` | joins, filters, lets, and clauses |
+| `Ext.lean` | the specification of the engine, and its relation to the paper |
 | `Eager.lean` | updating a table before reading it |

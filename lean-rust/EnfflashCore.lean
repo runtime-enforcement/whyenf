@@ -7,3 +7,4 @@ import EnfflashCore.Modify
 import EnfflashCore.TableLookup
 import EnfflashCore.Eval
 import EnfflashCore.Eager
+import EnfflashCore.Ext
