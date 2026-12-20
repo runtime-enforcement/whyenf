@@ -256,6 +256,11 @@ axiom coll.Groups.next
   coll.Groups R T → Result ((Option (R × (alloc.vec.Vec T))) × (coll.Groups
     R T))
 
+/-- [enfflash_core::coll::{enfflash_core::coll::Agenda<T>}::new]:
+    Source: 'src/coll.rs', lines 232:4-232:52
+    Visibility: public -/
+axiom coll.Agenda.new (T : Type) : Result (coll.Agenda T)
+
 /-- [enfflash_core::coll::{enfflash_core::coll::Agenda<T>}::push]:
     Source: 'src/coll.rs', lines 234:4-234:88
     Visibility: public -/

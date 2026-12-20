@@ -616,21 +616,47 @@ fn append<V: Key, R: Key>(a: &mut Vec<Obligation<V, R>>, b: &mut Vec<Obligation<
     }
 }
 
-#[cfg(feature = "runtime")]
+/// `n` empty sets.
+fn no_rows<R: Key>(n: usize) -> Vec<Rows<R>> {
+    let mut out = Vec::new();
+    while out.len() < n { out.push(Rows::new()); }
+    out
+}
+
+fn all_true(n: usize) -> Vec<bool> {
+    let mut out = Vec::new();
+    while out.len() < n { out.push(true); }
+    out
+}
+
+fn never(n: usize) -> Vec<Option<u64>> {
+    let mut out = Vec::new();
+    while out.len() < n { out.push(None); }
+    out
+}
+
 impl<V: Key, R: Tuple<V>> Engine<V, R> {
-    /// The initial state, with empty tables.
+    /// The initial state.  The tables must be new; `windows` are those that have a window.
     pub fn new(prog: &Program<V>, mut rels: Vec<Relation<V, R>>,
-               windows: &[(u32, u64, Option<u64>)]) -> Self {
-        for (p, a, b) in windows { table_mut(&mut rels, *p).set_window(*a, *b); }
+               windows: &Vec<(u32, u64, Option<u64>)>) -> Self {
+        let mut i = 0;
+        while i < windows.len() {
+            let (p, a, b) = windows[i];
+            table_mut(&mut rels, p).set_window(a, b);
+            i += 1;
+        }
         let names = rels.len();
-        let empty = || (0..names).map(|_| Rows::new()).collect();
         let defs = prog.defs.len();
         Engine {
-            rels, input: empty(), caused: empty(), suppressed: empty(), dirty: vec![true; defs],
-            active: vec![true; defs], filled: vec![None; defs], timed: Agenda::new(),
-            counted: Agenda::new(), len: 0, last: false,
+            rels, input: no_rows(names), caused: no_rows(names), suppressed: no_rows(names),
+            dirty: all_true(defs), active: all_true(defs), filled: never(defs),
+            timed: Agenda::new(), counted: Agenda::new(), len: 0, last: false,
         }
     }
+}
+
+#[cfg(feature = "runtime")]
+impl<V: Key, R: Tuple<V>> Engine<V, R> {
     /// The last time at which an effect is due.
     pub fn last_deadline(&self) -> Option<u64> { self.timed.last() }
 }

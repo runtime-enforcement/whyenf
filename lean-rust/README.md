@@ -4,7 +4,35 @@ This directory verifies Rust code of the EnfFlash engine with
 [Aeneas](https://github.com/AeneasVerif/aeneas), which translates it to Lean, against
 the semantics of EF in [`../lean`](../lean).
 
-## What is proved
+## The main theorem
+
+`engine_correct` (`EngineRun.lean`): start the engine of `enfflash/core` (`enfflash --core`)
+with new tables, and let it react to any time-points and act at the end of any times. If it
+returns, it has caused and suppressed exactly the events that the semantics prescribes, and
+inserted the same time-points. It rests on
+
+| Rust | Theorem | Statement |
+|---|---|---|
+| `Engine::new` | `new_spec'` | it is the initial state |
+| `Engine::react` | `react_spec` | it is `μ` (`Ext.mu`) |
+| `Engine::act` | `act_spec` | it is `ν` (`Ext.nu`) |
+
+The semantics is that of the paper, with a few additions: see "The new engine" below. The
+proofs use no axioms but the three standard ones of Lean.
+
+What the theorem does **not** say:
+
+* That the engine returns. It may panic (on overflow, or if a program is malformed), or not
+  terminate, as a `fixpoint` section of the paper may not.
+* That a program satisfies its assumptions, which nothing checks when `enfflash` runs:
+  `Good` (the program is well-formed), `ProgramIs` (it is the program of the semantics),
+  `WindowsAre`, and `StepsOk` (times do not decrease, and events have the right arguments).
+  Programs with filter lets whose guards bind only some of their variables do not satisfy
+  `Good`. The compiler emits such lets (`probe_filter`).
+* Anything about the default engine, which shares only `window.rs` and `table.rs`, or about
+  the compiler from MFOTL and the parsing of programs and logs.
+
+## What is proved about each file
 
 The crate [`enfflash/core`](../enfflash/core), which the engine uses, holds the verified
 code.
@@ -87,8 +115,7 @@ Trusted, hence not proved:
 ## The new engine
 
 `enfflash --core` runs an engine whose core is entirely in `enfflash/core`
-(`engine.rs`): `react` is `μ`, and `act` is `ν`. It is translated to Lean, but its
-correctness is **not proved yet**; what is proved is above. It gives the same output as
+(`engine.rs`), and proved correct (see "The main theorem"). It gives the same output as
 the default engine on all tests (`tests/core.py`) and on random policies
 (`tests/fuzz/check.py`). It cannot yet save its state, print labels, or explain itself
 (`--state`, `--label`, `--verbose`).
@@ -113,6 +140,8 @@ every change of `enfflash/core`, as `lake build` does not notice it. It needs `c
 `aeneas` from the release `nightly-2026.10.11-d119a47`, the last one for Lean 4.31, and
 the Rust toolchain `nightly-2026-09-17`.
 
+Building `enfflash` itself needs Python 3.8 to 3.13; `PYO3_PYTHON=<path>` selects one.
+
 | File | Contents |
 |---|---|
 | `Spec.lean` | what a window contains |
@@ -133,4 +162,9 @@ the Rust toolchain `nightly-2026-09-17`.
 | `EngineState.lean` | the invariant of the engine, and that `refresh` makes all relations those of `Interp` |
 | `EngineSpec.lean` | which program of the paper a program of the engine stands for, and `interp_eq`: after `refresh`, the relations are those of `Interp` |
 | `EngineHappen.lean`, `EngineRules.lean` | events, rules, passes and sections do what `Update`, `pass` and `runSection` do |
+| `EnginePhases.lean`, `EngineStart.lean` | between time-points: moving the tables to a later time, forgetting the events, preparing the definitions |
+| `EngineDuties.lean` | receiving events, fulfilling duties, and which duties are excused |
+| `Commit.lean`, `EngineCommit.lean` | the tables after a time-point: in the semantics, and in the engine |
+| `EngineMain.lean` | `saturate` is `Saturate`, `react` is `μ`, `act` is `ν` |
+| `EngineRun.lean` | the initial state, and `engine_correct` |
 | `Eager.lean` | updating a table before reading it |

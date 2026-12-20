@@ -4016,27 +4016,105 @@ def engine.Engine.act
           { self1 with last := true } prog funs now events required1
       ok (true, self2)
 
-/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::new]:
-    Source: 'src/table.rs', lines 94:4-97:5
-    Visibility: public -/
-def table.Table.new
-  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
-  R V) (width : Std.Usize) :
-  Result (table.Table V R)
+/-- [enfflash_core::engine::no_rows]: loop body 0:
+    Source: 'src/engine.rs', lines 622:4-622:50 -/
+@[rust_loop_body]
+def engine.no_rows_loop.body
+  {R : Type} (collKeyInst : coll.Key R) (n : Std.Usize)
+  (out : alloc.vec.Vec (coll.Rows R)) :
+  Result (ControlFlow (alloc.vec.Vec (coll.Rows R)) (alloc.vec.Vec (coll.Rows
+    R)))
   := do
-  let r ← coll.Rows.new collTupleInst.KeyInst
-  ok
-    {
-      width,
-      rows := r,
-      index := (alloc.vec.Vec.new (coll.Buckets V R)),
-      window := none,
-      version := 0#u64,
-      added := 0#usize,
-      changed := false,
-      journal := none,
-      feeds := (alloc.vec.Vec.new (table.Feed R))
-    }
+  let i := alloc.vec.Vec.len out
+  if i < n
+  then
+    let r ← coll.Rows.new collKeyInst
+    let out1 ← alloc.vec.Vec.push out r
+    ok (cont out1)
+  else ok (done out)
+
+/-- [enfflash_core::engine::no_rows]: loop 0:
+    Source: 'src/engine.rs', lines 622:4-622:50 -/
+@[rust_loop]
+def engine.no_rows_loop
+  {R : Type} (collKeyInst : coll.Key R) (n : Std.Usize)
+  (out : alloc.vec.Vec (coll.Rows R)) :
+  Result (alloc.vec.Vec (coll.Rows R))
+  := do
+  loop
+    (fun out1 => engine.no_rows_loop.body collKeyInst n out1)
+    out
+
+/-- [enfflash_core::engine::no_rows]:
+    Source: 'src/engine.rs', lines 620:0-624:1 -/
+@[reducible]
+def engine.no_rows
+  {R : Type} (collKeyInst : coll.Key R) (n : Std.Usize) :
+  Result (alloc.vec.Vec (coll.Rows R))
+  := do
+  engine.no_rows_loop collKeyInst n (alloc.vec.Vec.new (coll.Rows R))
+
+/-- [enfflash_core::engine::all_true]: loop body 0:
+    Source: 'src/engine.rs', lines 628:4-628:43 -/
+@[rust_loop_body]
+def engine.all_true_loop.body
+  (n : Std.Usize) (out : alloc.vec.Vec Bool) :
+  Result (ControlFlow (alloc.vec.Vec Bool) (alloc.vec.Vec Bool))
+  := do
+  let i := alloc.vec.Vec.len out
+  if i < n
+  then let out1 ← alloc.vec.Vec.push out true
+       ok (cont out1)
+  else ok (done out)
+
+/-- [enfflash_core::engine::all_true]: loop 0:
+    Source: 'src/engine.rs', lines 628:4-628:43 -/
+@[rust_loop]
+def engine.all_true_loop
+  (n : Std.Usize) (out : alloc.vec.Vec Bool) :
+  Result (alloc.vec.Vec Bool)
+  := do
+  loop
+    (fun out1 => engine.all_true_loop.body n out1)
+    out
+
+/-- [enfflash_core::engine::all_true]:
+    Source: 'src/engine.rs', lines 626:0-630:1 -/
+@[reducible]
+def engine.all_true (n : Std.Usize) : Result (alloc.vec.Vec Bool) := do
+  engine.all_true_loop n (alloc.vec.Vec.new Bool)
+
+/-- [enfflash_core::engine::never]: loop body 0:
+    Source: 'src/engine.rs', lines 634:4-634:43 -/
+@[rust_loop_body]
+def engine.never_loop.body
+  (n : Std.Usize) (out : alloc.vec.Vec (Option Std.U64)) :
+  Result (ControlFlow (alloc.vec.Vec (Option Std.U64)) (alloc.vec.Vec (Option
+    Std.U64)))
+  := do
+  let i := alloc.vec.Vec.len out
+  if i < n
+  then let out1 ← alloc.vec.Vec.push out none
+       ok (cont out1)
+  else ok (done out)
+
+/-- [enfflash_core::engine::never]: loop 0:
+    Source: 'src/engine.rs', lines 634:4-634:43 -/
+@[rust_loop]
+def engine.never_loop
+  (n : Std.Usize) (out : alloc.vec.Vec (Option Std.U64)) :
+  Result (alloc.vec.Vec (Option Std.U64))
+  := do
+  loop
+    (fun out1 => engine.never_loop.body n out1)
+    out
+
+/-- [enfflash_core::engine::never]:
+    Source: 'src/engine.rs', lines 632:0-636:1 -/
+@[reducible]
+def engine.never
+  (n : Std.Usize) : Result (alloc.vec.Vec (Option Std.U64)) := do
+  engine.never_loop n (alloc.vec.Vec.new (Option Std.U64))
 
 /-- [enfflash_core::window::{enfflash_core::window::Window<R>}::new]:
     Source: 'src/window.rs', lines 48:4-51:5
@@ -4069,6 +4147,100 @@ def table.Table.set_window
   := do
   let w ← window.Window.new collTupleInst.KeyInst a b
   ok { self with window := (some w) }
+
+/-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::new]: loop body 0:
+    Source: 'src/engine.rs', lines 643:8-647:9
+    Visibility: public -/
+@[rust_loop_body]
+def engine.Engine.new_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (windows : alloc.vec.Vec (Std.U32 × Std.U64 × (Option Std.U64)))
+  (rels : alloc.vec.Vec (eval.Relation V R)) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec (eval.Relation V R)) × Std.Usize)
+    (alloc.vec.Vec (eval.Relation V R)))
+  := do
+  let i1 := alloc.vec.Vec.len windows
+  if i < i1
+  then
+    let (p, a, b) ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Std.U32 ×
+        Std.U64 × (Option Std.U64))) windows i
+    let (t, table_mut_back) ← engine.table_mut rels p
+    let t1 ← table.Table.set_window collKeyInst collTupleInst t a b
+    let i2 ← i + 1#usize
+    let rels1 := table_mut_back t1
+    ok (cont (rels1, i2))
+  else ok (done rels)
+
+/-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::new]: loop 0:
+    Source: 'src/engine.rs', lines 643:8-647:9
+    Visibility: public -/
+@[rust_loop]
+def engine.Engine.new_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (rels : alloc.vec.Vec (eval.Relation V R))
+  (windows : alloc.vec.Vec (Std.U32 × Std.U64 × (Option Std.U64)))
+  (i : Std.Usize) :
+  Result (alloc.vec.Vec (eval.Relation V R))
+  := do
+  loop
+    (fun (rels1, i1) => engine.Engine.new_loop.body collKeyInst collTupleInst
+      windows rels1 i1)
+    (rels, i)
+
+/-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::new]:
+    Source: 'src/engine.rs', lines 640:4-655:5
+    Visibility: public -/
+def engine.Engine.new
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (prog : engine.Program V) (rels : alloc.vec.Vec (eval.Relation V R))
+  (windows : alloc.vec.Vec (Std.U32 × Std.U64 × (Option Std.U64))) :
+  Result (engine.Engine V R)
+  := do
+  let rels1 ←
+    engine.Engine.new_loop collKeyInst collTupleInst rels windows 0#usize
+  let names := alloc.vec.Vec.len rels1
+  let defs := alloc.vec.Vec.len prog.defs
+  let v ← engine.no_rows collTupleInst.KeyInst names
+  let v1 ← engine.all_true defs
+  let v2 ← engine.never defs
+  let a ← coll.Agenda.new (engine.Obligation V R)
+  ok
+    {
+      rels := rels1,
+      input := v,
+      caused := v,
+      suppressed := v,
+      dirty := v1,
+      active := v1,
+      filled := v2,
+      timed := a,
+      counted := a,
+      len := 0#u64,
+      last := false
+    }
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::new]:
+    Source: 'src/table.rs', lines 94:4-97:5
+    Visibility: public -/
+def table.Table.new
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (width : Std.Usize) :
+  Result (table.Table V R)
+  := do
+  let r ← coll.Rows.new collTupleInst.KeyInst
+  ok
+    {
+      width,
+      rows := r,
+      index := (alloc.vec.Vec.new (coll.Buckets V R)),
+      window := none,
+      version := 0#u64,
+      added := 0#usize,
+      changed := false,
+      journal := none,
+      feeds := (alloc.vec.Vec.new (table.Feed R))
+    }
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::is_windowed]:
     Source: 'src/table.rs', lines 106:4-106:63

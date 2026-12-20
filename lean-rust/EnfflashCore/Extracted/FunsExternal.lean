@@ -118,6 +118,7 @@ def coll.Groups.next {T : Type} (_ : coll.Key R) (g : coll.Groups R T) :
   | (key, xs) :: g =>
     if h : xs.length ≤ Usize.max then ok (some (key, .from xs h), g) else fail .panic
 
+def coll.Agenda.new (T : Type) : Result (coll.Agenda T) := ok fun _ => []
 def coll.Agenda.push {T : Type} (a : coll.Agenda T) (time : Std.U64) (x : T) :
     Result (coll.Agenda T) :=
   ok (Function.update a time (a time ++ [x]))
