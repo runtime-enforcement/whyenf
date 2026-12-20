@@ -40,6 +40,30 @@ that undoing the journal of `t` leads from `s` back to `s₀`.
 | `Table::scan` | `scan_spec` | all rows with the given values are where it says |
 
 Each theorem includes that the function terminates and does not panic or overflow.
+
+**`eval.rs`**, the evaluation of terms, filters and clauses. *The engine does not use it yet.*
+Here, `Ret m p` states that if `m` returns a result, it satisfies `p`: the function may
+also panic (if a vector overflows, or the program is malformed) or not terminate, as in the
+paper, where `Saturate` is partial. `envVal e` is the valuation that `e` represents.
+
+| Rust | Theorem | Statement |
+|---|---|---|
+| `Env::get`, `bind`, `copy` | `env_get_spec`, … | they read, extend and copy the valuation |
+| `term`, `terms` | `term_spec`, `terms_spec` | the value is that of `Paper.Term.eval`, for any functions |
+| `unify_args`, `with_rows` | `unify_args_spec`, `with_rows_spec` | all extensions with which the arguments are one of the rows, and only these |
+| `Table::candidates` | `candidates_spec` | no row that could match is missing |
+| `join` | `join_spec` | the valuations of `⋈ ⟦γ⟧_R` |
+| `holds`, `contains`, `satisfiable` | `holds_all` | filters hold as in `Paper.Filter.holds`, and relations (events, tables, lets and filter lets) contain the rows that `RI` says |
+| `clause` | `clause_spec` | the valuations that satisfy the clause |
+
+`RelsOk cells rels RI` states that the relations `rels` represent the interpretation `RI`.
+`clauseSem_guarded` and `clauseSem_filter` show that `clauseSem` is `Paper.Clause.sem`.
+
+Assumptions: the parameters of a filter let are distinct variables that its guards bind
+or, without guards, are those of the filter (`TestOk`); a clause without guards that is
+enumerated has no variables. The lets that the compiler emits with guards for some of
+their variables only (`probe_filter`) do not satisfy this.
+
 Two theorems link this to the paper: `active_rows` (the active rows are those of
 `Paper.window`) and `eval_table` (reading an updated table gives what `Paper.Eval`
 computes from the previous one).
@@ -79,4 +103,8 @@ the Rust toolchain `nightly-2026-09-17`.
 | `Modify.lean` | the other functions, and the link to the paper |
 | `TableParts.lean`, `TableRows.lean` | the indexes, logs, and rows of tables |
 | `Table.lean`, `TableOps.lean`, `TableLookup.lean` | the operations of tables |
+| `Partial.lean`, `LoopMono.lean` | the rules for `Ret`; recursive functions with loops |
+| `EvalBasics.lean` | environments and terms, and the vocabulary `Sem.voc` of a program |
+| `EvalMatch.lean`, `EvalJoin.lean` | matching guards: in the semantics, and in Rust |
+| `Eval.lean` | joins, filters, lets, and clauses |
 | `Eager.lean` | updating a table before reading it |
