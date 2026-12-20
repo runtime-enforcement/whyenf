@@ -83,7 +83,7 @@ impl LiveAgg {
         let mut dirty: HashSet<Vec<Value>> = HashSet::default();
         match feed {
             Feed::Changes(changes) => {
-                for (inserted, row) in &changes {
+                for (inserted, row) in changes.iter() {
                     if !self.apply(*inserted, row, &mut dirty) { return false; }
                 }
             }

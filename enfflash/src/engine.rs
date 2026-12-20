@@ -1261,15 +1261,6 @@ impl Engine {
         self.last_proactive_ts = state.last_proactive_ts;
         self.tp_counter = state.tp_counter;
         self.out_tp = state.out_tp;
-        // column_indexes is #[serde(skip)]: rebuild the per-column hash indexes
-        // now, so the first lookup after restore is an O(1) index probe instead
-        // of a full linear scan over every row of every table.
-        for table in self.tables.values_mut() {
-            table.rebuild_indexes();
-        }
-        for let_table in self.let_tables.values_mut() {
-            let_table.rebuild_indexes();
-        }
         self.lag_filled.fill(None);
         self.reset_checkpoints();
         self.subscribe_live_aggs();
@@ -1893,6 +1884,7 @@ impl Engine {
             // The deadline is now: the windows must say what holds at `ts`, not
             // at the last time-point.  This has no effect on the trace.
             self.advance_windows(ts);
+            self.let_computed.clear();
         }
         let mut any_due = false;
         for ob in due_delayed {
@@ -2226,12 +2218,12 @@ impl Engine {
                 _ => None,
             };
             let fresh = match (reads, &self.lag_filled[i]) {
-                (Some(ts), Some(vs)) => ts.iter().zip(vs).all(|(t, v)| self.tables[*t].version == *v),
+                (Some(ts), Some(vs)) => ts.iter().zip(vs).all(|(t, v)| self.tables[*t].version() == *v),
                 _ => false,
             };
             if !fresh {
                 self.lag_filled[i] = reads
-                    .map(|ts| ts.iter().map(|t| self.tables[*t].version).collect());
+                    .map(|ts| ts.iter().map(|t| self.tables[*t].version()).collect());
                 stale.insert(i);
             }
             let n = self.table_name(i);
