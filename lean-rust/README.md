@@ -129,4 +129,6 @@ the Rust toolchain `nightly-2026-09-17`.
 | `Ext.lean` | the specification of the engine, and its relation to the paper |
 | `TableCount.lean`, `TableMeans.lean` | tables as in the semantics: which table of `Paper` a table represents, and what adding, removing and restoring do to it |
 | `Support.lean`, `World.lean` | definitions are evaluated in order, with one result; what the relations of the engine mean, and what a change affects |
+| `EngineParts.lean`, `EngineAgg.lean`, `EngineEval.lean` | the engine computes the rows of clauses, aggregations and definitions as in the semantics |
+| `EngineState.lean` | the invariant of the engine, and that `refresh` makes all relations those of `Interp` |
 | `Eager.lean` | updating a table before reading it |
