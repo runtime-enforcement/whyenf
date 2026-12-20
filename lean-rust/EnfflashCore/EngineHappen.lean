@@ -139,17 +139,20 @@ theorem mem_evSet {cells : R → List V} (hi : Function.Injective cells) {l : Li
 def evRows (D N C : Set (U32 × List V)) (p : U32) : Set (List V) := {r | (p, r) ∈ (D \ N) ∪ C}
 
 /-- Changing the table of an event keeps the invariant. -/
-theorem Mid.event {G : Setup R V} (hG : Good G) {τ : ℕ} {T : U32 → Set (ℕ × List V)}
+theorem Inv.event {G : Setup R V} (hG : Good G) {H : ℕ → engine.Def V → Table V R → Prop}
+    {Fr : Paper.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    (hloc : IsLocal Fr)
     {E E' : U32 → Set (List V)} {rels : List (Relation V R)} {dirty active dirty' : List Bool}
-    (M : Mid G τ T E rels dirty active) {p : U32} (hp : IsEvent G p) {t t' : Table V R}
+    (M : Inv G H Fr E rels dirty active) {p : U32} (hp : IsEvent G p) {t t' : Table V R}
     (ht : rels[p.val]? = some (.Rows t)) (hw : t'.width = t.width)
     (hl : dirty'.length = dirty.length)
     (hd : t'.rows = t.rows ∧ dirty' = dirty ∨ ∃ rs, G.prog.readers.val[p.val]? = some rs ∧
       ∀ i : ℕ, dirty'[i]? = some true ↔ dirty[i]? = some true ∨ ∃ j ∈ rs.val, j.val = i ∧ i < dirty.length)
     (hP : Plain G.cells t' (E' p)) (hE : ∀ q, q ≠ p → E' q = E q) :
-    Mid G τ T E' (rels.set p.val (.Rows t')) dirty' active := by
+    Inv G H Fr E' (rels.set p.val (.Rows t')) dirty' active := by
   obtain ⟨rs, hrs⟩ := M.hasReaders hG ht
-  refine M.step hG ht hw (fun ⟨d, hd, e⟩ => absurd e (hp.2 d hd)) hl rfl hrs ?_ ?_ ?_ (fun _ => hP) hE
+  refine M.step hG hloc ht hw (fun ⟨d, hd, e⟩ => absurd e (hp.2 d hd)) hl rfl hrs ?_ hP.rows.1 ?_ ?_
+    (fun _ => hP) hE
   · intro j hj
     rcases hd with ⟨h, _⟩ | ⟨rs', hrs', h⟩
     · exact Or.inl h
@@ -159,8 +162,8 @@ theorem Mid.event {G : Setup R V} (hG : Good G) {τ : ℕ} {T : U32 → Set (ℕ
       have hlt : j < dirty.length := by rw [← hl]; exact (List.getElem?_eq_some_iff.1 hj).1
       have := (h j).2 (Or.inr ⟨r, hr, he, hlt⟩)
       rw [hj] at this; cases this
-  · intro j d _ _ hj
-    refine ⟨?_, rfl⟩
+  · intro j d t₁ _ _ _
+    refine ⟨id, fun hj => ⟨?_, rfl, fun _ _ => id⟩⟩
     rcases hd with ⟨_, rfl⟩ | ⟨rs', hrs', h⟩
     · exact hj
     · have hlt : j < dirty.length := by rw [← hl]; exact (List.getElem?_eq_some_iff.1 hj).1
@@ -172,8 +175,10 @@ theorem Mid.event {G : Setup R V} (hG : Good G) {τ : ℕ} {T : U32 → Set (ℕ
       | true => rw [h₂] at h₁; exact absurd rfl h₁
   · intro j d hd' he; exact absurd he (hp.2 d (List.mem_of_getElem? hd'))
 
-theorem Mid.eventTable {G : Setup R V} {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E : U32 → Set (List V)}
-    {rels : List (Relation V R)} {dirty active : List Bool} (M : Mid G τ T E rels dirty active)
+theorem Inv.eventTable {G : Setup R V} {H : ℕ → engine.Def V → Table V R → Prop}
+    {Fr : Paper.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    {E : U32 → Set (List V)}
+    {rels : List (Relation V R)} {dirty active : List Bool} (M : Inv G H Fr E rels dirty active)
     {p : U32} (hp : IsEvent G p) :
     ∃ t, rels[p.val]? = some (.Rows t) ∧ Plain G.cells t (E p) ∧ t.width.val = G.ar p := by
   obtain ⟨⟨t, ht⟩, hn⟩ := hp
@@ -270,7 +275,7 @@ theorem happen_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
         refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, hC, h.suppressed, ?_⟩, ?_⟩
         · dsimp only
           rw [hback₁]
-          exact h.mid.event hG hp ht hw₂ hl (Or.inr ⟨rs, hrs, hd⟩) hP₃ hE
+          exact h.mid.event hG (fresh_isLocal G τ T) hp ht hw₂ hl (Or.inr ⟨rs, hrs, hd⟩) hP₃ hE
         · rintro x (hx | hx)
           · exact hev x (hx.imp_left Or.inl)
           · exact hev x (Or.inl (Or.inr hx))
@@ -279,7 +284,7 @@ theorem happen_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
         refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, hC, h.suppressed, ?_⟩, ?_⟩
         · dsimp only
           rw [hback₁]
-          exact h.mid.event hG hp ht hw₂ rfl (Or.inl ⟨hsame hb, rfl⟩) hP₃ hE
+          exact h.mid.event hG (fresh_isLocal G τ T) hp ht hw₂ rfl (Or.inl ⟨hsame hb, rfl⟩) hP₃ hE
         · rintro x (hx | hx)
           · exact hev x (hx.imp_left Or.inl)
           · exact hev x (Or.inl (Or.inr hx))
@@ -356,13 +361,13 @@ theorem happen_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
           refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, h.caused, hN, hev'⟩, ?_⟩
           · dsimp only
             rw [hback₁]
-            exact h.mid.event hG hp ht hw₂ hl (Or.inr ⟨rs, hrs, hd⟩) hP₃ hE
+            exact h.mid.event hG (fresh_isLocal G τ T) hp ht hw₂ hl (Or.inr ⟨rs, hrs, hd⟩) hP₃ hE
           · simp [hmem, hn]
         · have hb : b = false := by simpa using hb
           refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, h.caused, hN, hev'⟩, ?_⟩
           · dsimp only
             rw [hback₁]
-            exact h.mid.event hG hp ht hw₂ rfl (Or.inl ⟨hsame hb, rfl⟩) hP₃ hE
+            exact h.mid.event hG (fresh_isLocal G τ T) hp ht hw₂ rfl (Or.inl ⟨hsame hb, rfl⟩) hP₃ hE
           · simp [hmem, hn]
     · have hn : r ∈ s := by simpa using hn
       have hNN : N ∪ {(p, G.cells r)} = N :=

@@ -425,28 +425,43 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
     fn forget_events(&mut self, prog: &Program<V>) {
         let mut p = 0;
         while p < self.input.len() {
-            if self.input[p].exceed(0) || self.caused[p].exceed(0) || self.suppressed[p].exceed(0) {
-                self.input[p] = Rows::new();
-                self.caused[p] = Rows::new();
-                self.suppressed[p] = Rows::new();
-                if let Relation::Rows(t) = &mut self.rels[p] { t.clear(); }
-                mark(&mut self.dirty, &prog.readers[p]);
-            }
+            if self.has_events(p) { self.forget_one(prog, p); }
             p += 1;
         }
+    }
+
+    /// Whether `p` has happened, or been caused or suppressed.
+    fn has_events(&self, p: usize) -> bool {
+        if self.input[p].exceed(0) { return true; }
+        if self.caused[p].exceed(0) { return true; }
+        self.suppressed[p].exceed(0)
+    }
+
+    fn forget_one(&mut self, prog: &Program<V>, p: usize) {
+        self.input[p] = Rows::new();
+        self.caused[p] = Rows::new();
+        self.suppressed[p] = Rows::new();
+        match &mut self.rels[p] {
+            Relation::Rows(t) => t.clear(),
+            Relation::Test(_, _) => {}
+            Relation::Check(_) => {}
+        }
+        mark(&mut self.dirty, &prog.readers[p]);
     }
 
     fn receive(&mut self, prog: &Program<V>, events: &Vec<(u32, R)>) {
         let mut i = 0;
         while i < events.len() {
             let (p, row) = &events[i];
-            if self.input[*p as usize].insert(dup(row)) {
-                if table_mut(&mut self.rels, *p).add(row) {
-                    mark(&mut self.dirty, &prog.readers[*p as usize]);
-                }
-            }
+            self.receive_one(prog, *p, row);
             i += 1;
         }
+    }
+
+    fn receive_one(&mut self, prog: &Program<V>, event: u32, row: &R) {
+        let p = event as usize;
+        if !self.input[p].insert(dup(row)) { return; }
+        if table_mut(&mut self.rels, event).add(row) { mark(&mut self.dirty, &prog.readers[p]); }
     }
 
     fn fulfil(&mut self, prog: &Program<V>, due: &Vec<Obligation<V, R>>) {

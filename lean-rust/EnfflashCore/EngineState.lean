@@ -59,9 +59,13 @@ def nowRows (S : Sem V) (cells : R → List V) (rels : List (Relation V R)) (p :
 def interp (G : Setup R V) (rels : List (Relation V R)) : Paper.Interpretation G.S.voc :=
   denote G.S G.ts (nowRows G.S G.cells rels)
 
-/-- The invariant during a time-point at `τ`: `T` are the tables of the semantics at the
-    previous time-point, and `E` the events. -/
-structure Mid (G : Setup R V) (τ : ℕ) (T : U32 → Set (ℕ × List V)) (E : U32 → Set (List V))
+/-- The invariant of the relations.  `H i d t` is about the table `t` of the definition `d`,
+    which is number `i`; `Fr RI b i d t` holds unless `d` is to be evaluated again, where
+    `RI` are the relations, and `b` whether its clauses were satisfied.  `E` are the
+    rows of the events. -/
+structure Inv (G : Setup R V) (H : ℕ → engine.Def V → Table V R → Prop)
+    (Fr : Paper.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop)
+    (E : U32 → Set (List V))
     (rels : List (Relation V R)) (dirty active : List Bool) : Prop where
   kinds : SameKinds G.kinds rels
   width : ∀ (p : U32) t, rels[p.val]? = some (.Rows t) → t.width.val = G.ar p
@@ -69,12 +73,28 @@ structure Mid (G : Setup R V) (τ : ℕ) (T : U32 → Set (ℕ × List V)) (E : 
     t.changed = false
   dirtyLen : dirty.length = G.prog.defs.val.length
   activeLen : active.length = G.prog.defs.val.length
+  tabs : ∀ (p : U32) t, rels[p.val]? = some (.Rows t) → HasRows G.cells t (G.cells '' ↑t.rows)
   events : ∀ (p : U32) t, (∀ d ∈ G.prog.defs.val, defName d ≠ p) → rels[p.val]? = some (.Rows t) →
     Plain G.cells t (E p)
   defs : ∀ (i : ℕ) d t, G.prog.defs.val[i]? = some d → rels[(defName d).val]? = some (.Rows t) →
-    Held G.cells (G.win (defName d)) τ (T (defName d)) d t ∧
-      ∀ b, dirty[i]? = some false → active[i]? = some b →
-        Fresh G.cells (G.win (defName d)) τ (T (defName d)) (interp G rels) b d t
+    H i d t ∧ ∀ b, dirty[i]? = some false → active[i]? = some b → Fr (interp G rels) b i d t
+
+/-- `Fr` only depends on the relations that definitions read. -/
+def IsLocal {S : Sem V}
+    (Fr : Paper.Interpretation S.voc → Bool → ℕ → engine.Def V → Table V R → Prop) : Prop :=
+  ∀ RI RI' b i d t, (∀ p ∈ defReads d, RI p = RI' p) → Fr RI b i d t → Fr RI' b i d t
+
+/-- The invariant during a time-point at `τ`: `T` are the tables of the semantics at the
+    previous time-point. -/
+abbrev Mid (G : Setup R V) (τ : ℕ) (T : U32 → Set (ℕ × List V)) (E : U32 → Set (List V))
+    (rels : List (Relation V R)) (dirty active : List Bool) : Prop :=
+  Inv G (fun _ d t => Held G.cells (G.win (defName d)) τ (T (defName d)) d t)
+    (fun RI b _ d t => Fresh G.cells (G.win (defName d)) τ (T (defName d)) RI b d t) E rels dirty active
+
+theorem fresh_isLocal (G : Setup R V) (τ : ℕ) (T : U32 → Set (ℕ × List V)) :
+    IsLocal (S := G.S) (fun RI b _ d (t : Table V R) =>
+      Fresh G.cells (G.win (defName d)) τ (T (defName d)) RI b d t) :=
+  fun _ _ _ _ _ _ h hF => hF.local h
 
 variable {G : Setup R V}
 
@@ -97,8 +117,10 @@ theorem Plain.rows {cells : R → List V} {t : Table V R} {A : Set (List V)} (h 
   obtain ⟨seen, hok⟩ := hT.ok
   exact ⟨⟨s.rows, seen, hok.toRowsOk, by rw [hok.rows]⟩, by rw [hA, hok.rows]⟩
 
-theorem Mid.relsOk (hG : Good G) {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E : U32 → Set (List V)}
-    {rels : List (Relation V R)} {dirty active : List Bool} (M : Mid G τ T E rels dirty active) :
+theorem Inv.relsOk (hG : Good G) {H : ℕ → engine.Def V → Table V R → Prop}
+    {Fr : Paper.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    {E : U32 → Set (List V)} {rels : List (Relation V R)} {dirty active : List Bool}
+    (M : Inv G H Fr E rels dirty active) :
     RelsOk G.cells rels (interp G rels) := by
   refine relsOk_denote hG.ordered M.kinds hG.tests hG.testOk ?_
   intro p r hp
@@ -107,16 +129,14 @@ theorem Mid.relsOk (hG : Good G) {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E
     have : nowRows G.S G.cells rels p = G.cells '' ↑t.rows := by unfold nowRows; rw [hp]
     show HasRows G.cells t (nowRows G.S G.cells rels p)
     rw [this]
-    by_cases h : ∃ d ∈ G.prog.defs.val, defName d = p
-    · obtain ⟨d, hd, rfl⟩ := h
-      obtain ⟨i, hi⟩ := List.getElem?_of_mem hd
-      exact (M.defs i d t hi hp).1.rows
-    · exact (M.events p t (fun d hd he => h ⟨d, hd, he⟩) hp).rows.1
+    exact M.tabs p t hp
   | Test a c => trivial
   | Check f => show nowRows G.S G.cells rels p = _; unfold nowRows; rw [hp]
 
-theorem Mid.table (hG : Good G) {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E : U32 → Set (List V)}
-    {rels : List (Relation V R)} {dirty active : List Bool} (M : Mid G τ T E rels dirty active)
+theorem Inv.table (hG : Good G) {H : ℕ → engine.Def V → Table V R → Prop}
+    {Fr : Paper.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    {E : U32 → Set (List V)} {rels : List (Relation V R)} {dirty active : List Bool}
+    (M : Inv G H Fr E rels dirty active)
     {d : engine.Def V} (hd : d ∈ G.prog.defs.val) :
     ∃ t, rels[(defName d).val]? = some (.Rows t) := by
   obtain ⟨t, ht⟩ := hG.names d hd
@@ -128,8 +148,10 @@ theorem Mid.table (hG : Good G) {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E 
   | Test a c => rw [h] at this; exact this.elim
   | Check f => rw [h] at this; exact this.elim
 
-theorem Mid.hasReaders (hG : Good G) {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E : U32 → Set (List V)}
-    {rels : List (Relation V R)} {dirty active : List Bool} (M : Mid G τ T E rels dirty active)
+theorem Inv.hasReaders (hG : Good G) {H : ℕ → engine.Def V → Table V R → Prop}
+    {Fr : Paper.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    {E : U32 → Set (List V)} {rels : List (Relation V R)} {dirty active : List Bool}
+    (M : Inv G H Fr E rels dirty active)
     {p : U32} {r : Relation V R} (h : rels[p.val]? = some r) :
     ∃ rs, G.prog.readers.val[p.val]? = some rs := by
   have hlt := (List.getElem?_eq_some_iff.1 h).1
@@ -161,22 +183,28 @@ theorem getElem?_set_u32 {α : Type} (l : List α) (p q : U32) (x : α) (h : p.v
 
 /-- Replacing the table `t` of `p` by `t'` keeps the invariant, if the definitions that
     read `p` are to be evaluated again unless `t'` has the same rows. -/
-theorem Mid.step (hG : Good G) {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E E' : U32 → Set (List V)}
+theorem Inv.step (hG : Good G) {H H' : ℕ → engine.Def V → Table V R → Prop}
+    {Fr Fr' : Paper.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    (hloc : IsLocal Fr') {E E' : U32 → Set (List V)}
     {rels : List (Relation V R)} {dirty active dirty' active' : List Bool}
-    (M : Mid G τ T E rels dirty active) {p : U32} {t t' : Table V R}
+    (M : Inv G H Fr E rels dirty active) {p : U32} {t t' : Table V R}
     (ht : rels[p.val]? = some (.Rows t)) (hw : t'.width = t.width)
     (hc : (∃ d ∈ G.prog.defs.val, defName d = p) → t'.changed = false)
     (hl : dirty'.length = dirty.length) (hl' : active'.length = active.length)
     {rs : alloc.vec.Vec Usize} (hrs : G.prog.readers.val[p.val]? = some rs)
     (hreads : ∀ j : ℕ, dirty'[j]? = some false → t'.rows = t.rows ∨ ¬ ∃ r ∈ rs.val, r.val = j)
-    (hother : ∀ (j : ℕ) d, G.prog.defs.val[j]? = some d → defName d ≠ p → dirty'[j]? = some false →
-      dirty[j]? = some false ∧ active'[j]? = active[j]?)
+    (htab : HasRows G.cells t' (G.cells '' ↑t'.rows))
+    (hother : ∀ (j : ℕ) d t₁, G.prog.defs.val[j]? = some d → defName d ≠ p →
+      rels[(defName d).val]? = some (.Rows t₁) →
+      (H j d t₁ → H' j d t₁) ∧ (dirty'[j]? = some false → dirty[j]? = some false ∧
+        active'[j]? = active[j]? ∧
+        ∀ b, active[j]? = some b → Fr (interp G rels) b j d t₁ → Fr' (interp G rels) b j d t₁))
     (hdef : ∀ (j : ℕ) d, G.prog.defs.val[j]? = some d → defName d = p →
-      Held G.cells (G.win p) τ (T p) d t' ∧ ∀ b, dirty'[j]? = some false → active'[j]? = some b →
-        Fresh G.cells (G.win p) τ (T p) (interp G rels) b d t')
+      H' j d t' ∧ ∀ b, dirty'[j]? = some false → active'[j]? = some b →
+        Fr' (interp G rels) b j d t')
     (hev : (∀ d ∈ G.prog.defs.val, defName d ≠ p) → Plain G.cells t' (E' p))
     (hE : ∀ q, q ≠ p → E' q = E q) :
-    Mid G τ T E' (rels.set p.val (.Rows t')) dirty' active' := by
+    Inv G H' Fr' E' (rels.set p.val (.Rows t')) dirty' active' := by
   have hlt : p.val < rels.length := (List.getElem?_eq_some_iff.1 ht).1
   have hget := fun q => getElem?_set_u32 rels p q (Relation.Rows t') hlt
   have hnow : ∀ q, q ≠ p → nowRows G.S G.cells (rels.set p.val (.Rows t')) q =
@@ -188,7 +216,7 @@ theorem Mid.step (hG : Good G) {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E E
     refine interp_reads hG hrs hnow hd ?_
     refine (hreads j hj).imp_left fun h => ?_
     unfold nowRows; rw [hget, if_pos rfl, ht]; show G.cells '' ↑t'.rows = _; rw [h]
-  refine ⟨⟨?_, ?_⟩, ?_, ?_, hl.trans M.dirtyLen, hl'.trans M.activeLen, ?_, ?_⟩
+  refine ⟨⟨?_, ?_⟩, ?_, ?_, hl.trans M.dirtyLen, hl'.trans M.activeLen, ?_, ?_, ?_⟩
   · rw [List.length_set]; exact M.kinds.1
   · intro i r r' hr hr'
     rw [List.getElem?_set] at hr'
@@ -212,6 +240,11 @@ theorem Mid.step (hG : Good G) {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E E
     by_cases e : q = p
     · subst e; rw [if_pos rfl] at hq; cases hq; exact hc hn
     · rw [if_neg e] at hq; exact M.quiet _ _ hn hq
+  · intro q t₁ hq
+    rw [hget] at hq
+    by_cases e : q = p
+    · subst e; rw [if_pos rfl] at hq; cases hq; exact htab
+    · rw [if_neg e] at hq; exact M.tabs _ _ hq
   · intro q t₁ hn hq
     rw [hget] at hq
     by_cases e : q = p
@@ -221,14 +254,42 @@ theorem Mid.step (hG : Good G) {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E E
     rw [hget] at hq
     by_cases e : defName d = p
     · rw [if_pos e] at hq; cases hq
-      rw [e]
       obtain ⟨h₁, h₂⟩ := hdef i d hd e
-      exact ⟨h₁, fun b hb hb' => (h₂ b hb hb').local (hfresh i d hd hb)⟩
+      exact ⟨h₁, fun b hb hb' => hloc _ _ _ _ _ _ (hfresh i d hd hb) (h₂ b hb hb')⟩
     · rw [if_neg e] at hq
       obtain ⟨h₁, h₂⟩ := M.defs i d t₁ hd hq
-      refine ⟨h₁, fun b hb hb' => ?_⟩
-      obtain ⟨h₃, h₄⟩ := hother i d hd e hb
-      exact (h₂ b h₃ (h₄ ▸ hb')).local (hfresh i d hd hb)
+      obtain ⟨g₁, g₂⟩ := hother i d t₁ hd e hq
+      refine ⟨g₁ h₁, fun b hb hb' => ?_⟩
+      obtain ⟨h₃, h₄, h₅⟩ := g₂ hb
+      exact hloc _ _ _ _ _ _ (hfresh i d hd hb) (h₅ b (h₄ ▸ hb') (h₂ b h₃ (h₄ ▸ hb')))
+
+theorem Mid.step (hG : Good G) {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E E' : U32 → Set (List V)}
+    {rels : List (Relation V R)} {dirty active dirty' active' : List Bool}
+    (M : Mid G τ T E rels dirty active) {p : U32} {t t' : Table V R}
+    (ht : rels[p.val]? = some (.Rows t)) (hw : t'.width = t.width)
+    (hc : (∃ d ∈ G.prog.defs.val, defName d = p) → t'.changed = false)
+    (hl : dirty'.length = dirty.length) (hl' : active'.length = active.length)
+    {rs : alloc.vec.Vec Usize} (hrs : G.prog.readers.val[p.val]? = some rs)
+    (hreads : ∀ j : ℕ, dirty'[j]? = some false → t'.rows = t.rows ∨ ¬ ∃ r ∈ rs.val, r.val = j)
+    (hother : ∀ (j : ℕ) d, G.prog.defs.val[j]? = some d → defName d ≠ p → dirty'[j]? = some false →
+      dirty[j]? = some false ∧ active'[j]? = active[j]?)
+    (hdef : ∀ (j : ℕ) d, G.prog.defs.val[j]? = some d → defName d = p →
+      Held G.cells (G.win p) τ (T p) d t' ∧ ∀ b, dirty'[j]? = some false → active'[j]? = some b →
+        Fresh G.cells (G.win p) τ (T p) (interp G rels) b d t')
+    (hev : (∀ d ∈ G.prog.defs.val, defName d ≠ p) → Plain G.cells t' (E' p))
+    (hE : ∀ q, q ≠ p → E' q = E q) :
+    Mid G τ T E' (rels.set p.val (.Rows t')) dirty' active' := by
+  refine Inv.step hG (fresh_isLocal G τ T) M ht hw hc hl hl' hrs hreads ?_ ?_ ?_ hev hE
+  · by_cases h : ∃ d ∈ G.prog.defs.val, defName d = p
+    · obtain ⟨d, hd, he⟩ := h
+      obtain ⟨i, hi⟩ := List.getElem?_of_mem hd
+      exact (hdef i d hi he).1.rows
+    · exact (hev fun d hd he => h ⟨d, hd, he⟩).rows.1
+  · intro j d t₁ hd hne _
+    exact ⟨id, fun hj => ⟨(hother j d hd hne hj).1, (hother j d hd hne hj).2, fun _ _ => id⟩⟩
+  · intro j d hd he
+    subst he
+    exact hdef j d hd rfl
 
 /-! ### Evaluating the definitions again -/
 
