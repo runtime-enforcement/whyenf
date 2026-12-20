@@ -269,6 +269,10 @@ module Constraints = struct
 
   open Enftype.Constraint
 
+  let equal_bounds (c : Enftype.Constraint.t) (d : Enftype.Constraint.t) =
+    Option.equal Enftype.equal c.lower d.lower
+    && Option.equal Enftype.equal c.upper d.upper
+
   type constr =
     | CTT
     | CFF
@@ -341,6 +345,22 @@ module Constraints = struct
   let try_merge (a, b) =
     try Some (Map.merge a b ~f:merge)
     with CannotMerge _k -> None
+
+  (* If a let can be enforced in several ways, add to each a constraint on a
+     pseudo-event of its own.  As the users of the let inherit its constraints, a
+     solution of the whole system tells which option it relies on. *)
+  let tag_options name = function
+    | [] | [_] as sols -> sols
+    | sols ->
+      List.mapi sols ~f:(fun i (clauses, constr) ->
+          (clauses, ac_simplify (
+              CConj [constr; CGeq (Printf.sprintf "%s%d" name i, Enftype.obs)])))
+
+  (* Does [sol] satisfy all the constraints of [sub]? *)
+  let entails sol sub =
+    match try_merge (sol, sub) with
+    | Some merged -> Map.equal equal_bounds merged sol
+    | None -> false
 
   let rec to_string_rec l = function
     | CTT -> Printf.sprintf "⊤"

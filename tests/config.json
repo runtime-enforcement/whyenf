@@ -518,5 +518,19 @@
         "formula": "89_prev_prev.mfotl",
         "log": "prev_prev.log",
         "output": "89_prev_prev.out"
+    },
+    {
+        "label": "90_blocked_alternative",
+        "sig": "alternative.sig",
+        "formula": "90_blocked_alternative.mfotl",
+        "log": "alternative.log",
+        "output": "90_blocked_alternative.out"
+    },
+    {
+        "label": "91_blocked_alternative_once",
+        "sig": "alternative.sig",
+        "formula": "91_blocked_alternative_once.mfotl",
+        "log": "alternative.log",
+        "output": "91_blocked_alternative_once.out"
     }
 ]

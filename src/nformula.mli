@@ -127,6 +127,11 @@ module Constraints : sig
     (string, Enftype.Constraint.t, String.comparator_witness) Map.t *
     (string, Enftype.Constraint.t, String.comparator_witness) Map.t ->
     (string, Enftype.Constraint.t, String.comparator_witness) Map.t option
+  val tag_options : string -> ('a * constr) list -> ('a * constr) list
+  val entails :
+    (string, Enftype.Constraint.t, String.comparator_witness) Map.t ->
+    (string, Enftype.Constraint.t, String.comparator_witness) Map.t ->
+    bool
 end
     
 type enf_sols = (Clause.t list * Constraints.constr) Verdict.v

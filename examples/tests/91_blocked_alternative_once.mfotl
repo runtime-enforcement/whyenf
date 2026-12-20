@@ -1,0 +1,1 @@
+ALWAYS (FORALL x. (A(x) IMPLIES ((ONCE K(x)) OR (ONCE[0,2] B(x)))) AND ((K(x) AND A(x)) IMPLIES NOT K(x)))

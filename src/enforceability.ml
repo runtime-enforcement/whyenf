@@ -976,6 +976,12 @@ let types (t: Enftype.t) (norm: Lformula.t) (b: Interval.v) : 'a Verdict.v =
         sup_sols = Impossible (Verdict.Errors.EFormula (None, le.le_body, Enftype.sup));
         switch_pos_opt = None; switch_neg_opt = None;
         filter_trigger_opt = None }) in
+  let type_let (m, errors) le =
+    let m, errors = type_let (m, errors) le in
+    let tag kind = Verdict.map ~f:(Constraints.tag_options (le.name ^ kind)) in
+    Map.change m le.name ~f:(Option.map ~f:(fun def ->
+        { def with cau_sols = tag "#cau" def.cau_sols;
+                   sup_sols = tag "#sup" def.sup_sols })), errors in
   let m, errors = List.fold_left ~init:(Map.empty (module String), []) ~f:type_let lets in
 
   match errors with

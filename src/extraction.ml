@@ -65,22 +65,26 @@ let compile_formula (lets : Tnformula.let_def list) (fs : typed_t list) : typed_
 (*   - filter_trigger_opt  : fallback trigger when guardedness fails    *)
 (* ------------------------------------------------------------------ *)
 
+exception No_let_clauses of string
+
 let find_let_clauses (m : let_map)
     (sol : (string, Enftype.Constraint.t, String.comparator_witness) Map.t)
     (key : string) (cau : bool) : Clause.t list  =
   match Map.find m key with
-  | None -> []
-  | Some def ->
-    match (if cau then def.cau_sols else def.sup_sols) with
-    | Verdict.Impossible _ -> []
-    | Possible solutions ->
-      match List.find solutions ~f:(fun (_, sub_constr) ->
-          not (List.is_empty (
-              List.filter_map
-                (Constraints.solve (Constraints.ac_simplify sub_constr))
-                ~f:(fun sub_sol -> Constraints.try_merge (sol, sub_sol))))) with
-      | None -> []
-      | Some (sub_clauses, _) -> sub_clauses
+  | Some def when Map.mem sol key ->
+    (* The option that [sol] is made of, and not merely one that is compatible
+       with it: the latter may rely on other lets that [sol] does not enforce. *)
+    let chosen = match (if cau then def.cau_sols else def.sup_sols) with
+      | Verdict.Impossible _ -> None
+      | Possible solutions ->
+        List.find solutions ~f:(fun (_, constr) ->
+            List.exists (Constraints.solve (Constraints.ac_simplify constr))
+              ~f:(Constraints.entails sol)) in
+    (match chosen with
+     | Some (clauses, _) -> clauses
+     | None -> raise (No_let_clauses key))
+  (* Nothing causes or suppresses this let. *)
+  | _ -> []
 
 let compile_lets (m : let_map)
     (sol : (string, Enftype.Constraint.t, String.comparator_witness) Map.t) : Tnformula.let_map =
@@ -251,7 +255,10 @@ let extract ?(orig : Tyformula.t option) (nf : Nformula.t) : Tnformula.t =
         let constr = Constraints.ac_simplify constr in
         match Constraints.solve constr with
         | sol :: _ ->
-          let let_map = compile_lets nf.let_map sol in
+          (match compile_lets nf.let_map sol with
+          | exception No_let_clauses name ->
+            Verdict.Impossible (Verdict.Errors.ERule ("No way to enforce " ^ name))
+          | let_map ->
           let let_clauses = List.concat (List.map (Map.data let_map) ~f:(fun cl -> cl.clauses)) in
           let clauses = clauses @ List.rev let_clauses in
           (* Keep only the [held] tables that the chosen clauses read. *)
@@ -289,7 +296,7 @@ let extract ?(orig : Tyformula.t option) (nf : Nformula.t) : Tnformula.t =
                @ (if List.is_empty flow_viol then []
                   else ["non-terminating data flow:\n" ^ Dataflow.violations_to_string flow_viol]) in
              Verdict.Impossible (Verdict.Errors.ERule
-               ("Policy is not enforceable —\n" ^ String.concat ~sep:"\n" parts)))
+               ("Policy is not enforceable —\n" ^ String.concat ~sep:"\n" parts))))
         | [] ->
           Verdict.Impossible (Verdict.Errors.ERule
             ("Constraint system " ^ Constraints.to_string constr ^ " is not solvable")))) with
