@@ -19,6 +19,9 @@ pub struct Table<V, R> {
     window: Option<Window<R>>,
     /// Incremented whenever the rows change.
     version: u64,
+    /// The number of times a row was added.  It bounds that of the rows and
+    /// observations, so that the proofs need not assume that these can be counted.
+    added: usize,
     /// Whether the rows have changed since the last call of `take_changed`.
     changed: bool,
     /// If present, how to return to the checkpoint.
@@ -89,7 +92,7 @@ fn record_removals<R: Key>(journal: &mut Stack<Change<R>>, rows: &Vec<R>) {
 
 impl<V: Key, R: Tuple<V>> Table<V, R> {
     pub fn new(width: usize) -> Self {
-        Table { width, rows: Rows::new(), index: Vec::new(), window: None, version: 0, changed: false,
+        Table { width, rows: Rows::new(), index: Vec::new(), window: None, version: 0, added: 0, changed: false,
                 journal: None, feeds: Vec::new() }
     }
 
@@ -176,6 +179,7 @@ impl<V: Key, R: Tuple<V>> Table<V, R> {
     /// have changed.
     pub fn add(&mut self, r: &R) -> bool {
         if r.cells().len() != self.width { return false; }
+        self.added += 1;
         match &mut self.window {
             None => {
                 let new = self.insert_row(r);
