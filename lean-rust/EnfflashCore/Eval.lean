@@ -115,6 +115,7 @@ def RelsOk (cells : R → List V) (rels : List (Relation V R)) (RI : Paper.Inter
         RI p = cells '' ↑Sf
     | .Test params c => TestOk S params.val c ∧
         RI p = {row | ∃ v ∈ clauseSem RI c, params.val.map (argVal v) = row.map some}
+    | .Check f => RI p = S.test f
 
 /-- Rows are determined by their values, and can be made from any. -/
 structure Rowlike (I : coll.Tuple R V) (cells : R → List V) : Prop where
@@ -171,6 +172,7 @@ theorem extend_spec (e : Env V) (γ : eval.Atom V) (out : alloc.vec.Vec (Env V))
     have hp := hrels p r hr
     cases r with
     | Test params c => exact ret_fail
+    | Check f => exact ret_fail
     | Rows t =>
       obtain ⟨Sf, seen, hT, hRI⟩ := hp
       refine (constraints_spec K e args).bind fun cs hcs => ?_
@@ -563,6 +565,11 @@ theorem holds_all :
       · intro h; exact ⟨r, by simpa using h, rfl⟩
       · rintro ⟨r', hr', he⟩
         rw [hR.inj he] at hr'; simpa using hr'
+    | Check f =>
+      have hp : RI p = S.test f := hp
+      refine (show Ret (J.check funs f row) _ from ?_)
+      rw [hf.check, hp]
+      exact ret_ok.2 (by simp)
     | Test params c =>
       obtain ⟨ht, hRI⟩ := hp
       obtain ⟨e₀, he₀, hv₀⟩ := env_new K

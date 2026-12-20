@@ -67,14 +67,14 @@ include hC in
 theorem table_advance_spec (t : Table V R) (now : U64) {s : State R} {seen : List (Set R)}
     (h : Ok cells t s seen) (hj : t.window ≠ none → t.journal = none)
     (hn : ∀ w, t.window = some w → w.now.val ≤ now.val) (ho : s.obs.card ≤ Usize.max) :
-    Table.advance K I t now ⦃ x => x.width = t.width ∧ x.journal = t.journal ∧
+    Table.advance K I t now ⦃ x => x.width = t.width ∧ x.journal = t.journal ∧ Quiet t x ∧
       match t.window with
       | none => x = t
       | some w => ∃ s' w', Ok cells x s' seen ∧ s'.obs = s.obs ∧ s'.latest = ∅ ∧
           x.window = some w' ∧ w'.a = w.a ∧ w'.b = w.b ∧ w'.now = now ⦄ := by
   unfold Table.advance
   cases hwin : t.window with
-  | none => exact (WP.spec_ok _).2 ⟨rfl, rfl, rfl⟩
+  | none => exact (WP.spec_ok _).2 ⟨rfl, rfl, Quiet.refl _, rfl⟩
   | some w =>
     have hW := h.window w hwin
     have hjn := hj (by rw [hwin]; simp)
@@ -90,14 +90,14 @@ theorem table_advance_spec (t : Table V R) (now : U64) {s : State R} {seen : Lis
     refine loop.spec_decr_nat (fun x => x.1.length)
       (fun x => ∃ S : Finset R, RowsOk cells x.2 S seen ∧ ↑S ⊆ observed s.obs ∧
         replay ↑S x.1 = rowsOf w₁.active ∧ (∀ y ∈ x.1, y.2 ∈ observed s.obs) ∧
-        x.2.window = some w₁ ∧ x.2.width = t.width ∧ x.2.journal = t.journal) _ _ _ ?_ ?_
-    · rintro ⟨l, t₁⟩ ⟨S, hS, hSD, hr, hlD, hw₁, hwd, hjo⟩
-      dsimp only at hS hSD hr hlD hw₁ hwd hjo ⊢
+        x.2.window = some w₁ ∧ x.2.width = t.width ∧ x.2.journal = t.journal ∧ Quiet t x.2) _ _ _ ?_ ?_
+    · rintro ⟨l, t₁⟩ ⟨S, hS, hSD, hr, hlD, hw₁, hwd, hjo, hq⟩
+      dsimp only at hS hSD hr hlD hw₁ hwd hjo hq ⊢
       unfold Table.advance_loop.body
       cases l with
       | nil =>
         refine go (x := (none, [])) rfl ?_
-        refine (WP.spec_ok _).2 ⟨hwd, hjo, ⟨S, s.obs, ∅⟩, w₁, ⟨hS, ?_⟩, rfl, rfl, hw₁, ha, hb, hnow⟩
+        refine (WP.spec_ok _).2 ⟨hwd, hjo, hq, ⟨S, s.obs, ∅⟩, w₁, ⟨hS, ?_⟩, rfl, rfl, hw₁, ha, hb, hnow⟩
         intro w' hw'
         rw [hw₁] at hw'; cases hw'
         refine ⟨hh, hl, hr.symm, ?_⟩
@@ -114,21 +114,21 @@ theorem table_advance_spec (t : Table V R) (now : U64) {s : State R} {seen : Lis
             rw [Finset.coe_insert]; exact Set.insert_subset hrD hSD
           refine WP.spec_bind (insert_row_spec K I hC t₁ r hS (by rw [hwd]; exact hW.width r hrD)
             ((card_observed hsub).trans ho)) ?_
-          rintro ⟨_, t₂⟩ ⟨_, h₂, h₃, h₄, h₅⟩
-          dsimp only at h₂ h₃ h₄ h₅ ⊢
+          rintro ⟨_, t₂⟩ ⟨_, h₂, h₃, h₄, h₅, h₆⟩
+          dsimp only at h₂ h₃ h₄ h₅ h₆ ⊢
           refine (WP.spec_ok _).2 ⟨⟨_, h₂, hsub, ?_, hlD', h₄.trans hw₁, h₃.trans hwd,
-            h₅.trans hjo⟩, by simp⟩
+            h₅.trans hjo, hq.trans h₆⟩, by simp⟩
           rw [← hr', hact]; simp [change]
         · refine go_else hact ?_
           have hsub : ↑(S.erase r) ⊆ observed s.obs :=
             (Finset.coe_subset.2 (Finset.erase_subset r S)).trans hSD
           refine WP.spec_bind (remove_row_spec K I hC t₁ r hS) ?_
-          rintro ⟨_, t₂⟩ ⟨_, h₂, h₃, h₄, h₅⟩
-          dsimp only at h₂ h₃ h₄ h₅ ⊢
+          rintro ⟨_, t₂⟩ ⟨_, h₂, h₃, h₄, h₅, h₆⟩
+          dsimp only at h₂ h₃ h₄ h₅ h₆ ⊢
           refine (WP.spec_ok _).2 ⟨⟨_, h₂, hsub, ?_, hlD', h₄.trans hw₁, h₃.trans hwd,
-            h₅.trans hjo⟩, by simp⟩
+            h₅.trans hjo, hq.trans h₆⟩, by simp⟩
           rw [← hr']; simp [change, hact]
-    · refine ⟨s.rows, ⟨h.rows, h.width, h.index, h.feeds, h.small⟩, ?_, ?_, hD, rfl, rfl, rfl⟩
+    · refine ⟨s.rows, ⟨h.rows, h.width, h.index, h.feeds, h.small⟩, ?_, ?_, hD, rfl, rfl, rfl, fun hc => ⟨hc, rfl⟩⟩
       · rw [← hW.active]; exact active_observed hW.holds
       · rw [← hW.active]; exact hrep
 
@@ -168,7 +168,7 @@ theorem table_clear_spec (t : Table V R) {s s₀ : State R} {seen : List (Set R)
     (hw : t.window ≠ none → t.journal = none) :
     Table.clear K I t ⦃ x => ∃ s', s'.rows = ∅ ∧ (t.window ≠ none → s'.obs = 0 ∧ s'.latest = ∅) ∧
       Ok cells x s' seen ∧ Checkpoint cells x s₀ s' ∧ SameWindow t.window x.window ∧
-      x.width = t.width ⦄ := by
+      x.width = t.width ∧ Quiet t x ∧ (t.journal = none → x.journal = none) ⦄ := by
   unfold Table.clear
   have hcl : ∀ w : Window R, Window.clear I.KeyInst w = ok
       ⟨w.a, w.b, w.now, (fun _ => none), (fun _ => []), (fun _ => []), ∅⟩ := by
@@ -199,6 +199,14 @@ theorem table_clear_spec (t : Table V R) {s s₀ : State R} {seen : List (Set R)
       refine (WP.spec_ok _).2 ?_
       simp [h.rows]
   rintro _ rfl
+  refine go (x := decide (0 < t.rows.card)) rfl ?_
+  refine WP.spec_bind (Pₘ := fun b => b = false → t.changed = false ∧ t.rows = ∅) ?_ ?_
+  · by_cases hc : 0 < t.rows.card
+    · refine go_if (by simpa using hc) ?_
+      exact (WP.spec_ok _).2 (by simp)
+    · refine go_else (by simpa using hc) ?_
+      exact (WP.spec_ok _).2 fun h => ⟨h, Finset.card_eq_zero.1 (by omega)⟩
+  intro changed hch
   refine go (x := ∅) rfl ?_
   refine go (x := core.num.U64.wrapping_add t.version 1#u64) rfl ?_
   refine WP.spec_bind (all_stale_spec I.KeyInst t.feeds (S' := (∅ : Set R)) h.feeds) ?_
@@ -211,7 +219,8 @@ theorem table_clear_spec (t : Table V R) {s s₀ : State R} {seen : List (Set R)
   cases hwin : t.window with
   | none =>
     refine (WP.spec_ok _).2 ⟨⟨∅, s.obs, s.latest⟩, rfl, fun h => absurd rfl h,
-      ⟨hR _ rfl _ rfl rfl rfl rfl, by intro w hw'; cases hw'⟩, ?_, trivial, rfl⟩
+      ⟨hR _ rfl _ rfl rfl rfl rfl, by intro w hw'; cases hw'⟩, ?_, trivial, rfl,
+      fun hc => ⟨(hch hc).1, (hch hc).2.symm⟩, fun h => by simp [h]⟩
     intro j hj'
     obtain ⟨j₀, hj₀, rfl⟩ := Option.map_eq_some_iff.1 hj'
     have hp := hj j₀ hj₀
@@ -222,7 +231,8 @@ theorem table_clear_spec (t : Table V R) {s s₀ : State R} {seen : List (Set R)
     have hc := clear_spec I.KeyInst w s.obs hW.holds
     rw [hcl, WP.spec_ok] at hc
     refine (WP.spec_ok _).2 ⟨⟨∅, 0, ∅⟩, rfl, fun _ => ⟨rfl, rfl⟩,
-      ⟨hR _ rfl _ rfl rfl rfl rfl, ?_⟩, ?_, hc.2.1, rfl⟩
+      ⟨hR _ rfl _ rfl rfl rfl rfl, ?_⟩, ?_, hc.2.1, rfl,
+      fun hc => ⟨(hch hc).1, (hch hc).2.symm⟩, fun h => by simp [h]⟩
     · intro w' hw'
       cases hw'
       exact ⟨hc.1, rfl, by simp [rowsOf], by rintro r ⟨t, ht⟩; simp at ht⟩
@@ -277,6 +287,16 @@ theorem take_feed_spec (t : Table V R) (i : Usize) {s : State R} {seen : List (S
     by_cases e : i.val = n
     · simp only [e, if_true]; rfl
     · simp only [e, if_false]; exact this
+
+/-- `take_changed` tells whether the rows may have changed since it was last called. -/
+theorem take_changed_spec (t : Table V R) {s : State R} {seen : List (Set R)}
+    (h : Ok cells t s seen) :
+    Table.take_changed K I t ⦃ x => x.1 = t.changed ∧ Ok cells x.2 s seen ∧
+      x.2.changed = false ∧ x.2.window = t.window ∧ x.2.journal = t.journal ∧
+      x.2.width = t.width ∧ x.2.rows = t.rows ⦄ := by
+  unfold Table.take_changed
+  exact (WP.spec_ok _).2 ⟨rfl, ⟨⟨h.rows, h.width, h.index, h.feeds, h.small⟩, h.window⟩,
+    rfl, rfl, rfl, rfl, rfl⟩
 
 end
 

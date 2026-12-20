@@ -21,17 +21,26 @@ structure RowsOk (cells : R → List V) (t : Table V R) (S : Finset R) (seen : L
   feeds : FeedsOk ↑S seen t.feeds.val
   small : S.card ≤ Usize.max
 
-/-- `t'` differs from `t` in its rows, indexes, version and readers at most. -/
+/-- If `t'` is not said to have changed since the last `take_changed`, it has the rows of
+    `t`, which has not changed either. -/
+def Quiet (t t' : Table V R) : Prop := t'.changed = false → t.changed = false ∧ t'.rows = t.rows
+
+theorem Quiet.refl (t : Table V R) : Quiet t t := fun h => ⟨h, rfl⟩
+theorem Quiet.trans {t₁ t₂ t₃ : Table V R} (h : Quiet t₁ t₂) (h' : Quiet t₂ t₃) : Quiet t₁ t₃ :=
+  fun hc => ⟨(h (h' hc).1).1, (h' hc).2.trans (h (h' hc).1).2⟩
+
+/-- `t'` differs from `t` in its rows, indexes, version and readers at most, and says so
+    if it has other rows. -/
 def SameRest (t t' : Table V R) : Prop :=
-  t'.width = t.width ∧ t'.window = t.window ∧ t'.journal = t.journal
+  t'.width = t.width ∧ t'.window = t.window ∧ t'.journal = t.journal ∧ Quiet t t'
 
 theorem SameRest.trans {t₁ t₂ t₃ : Table V R} (h : SameRest t₁ t₂) (h' : SameRest t₂ t₃) :
     SameRest t₁ t₃ :=
-  ⟨h'.1.trans h.1, h'.2.1.trans h.2.1, h'.2.2.trans h.2.2⟩
+  ⟨h'.1.trans h.1, h'.2.1.trans h.2.1, h'.2.2.1.trans h.2.2.1, h.2.2.2.trans h'.2.2.2⟩
 
 theorem table_publish_spec (K : coll.Key V) (I : coll.Tuple R V) (t : Table V R) (active : Bool)
     (r : R) {S : Set R} {seen : List (Set R)} (h : FeedsOk S seen t.feeds.val) :
-    Table.publish K I t active r ⦃ x => ∃ v f, x = { t with version := v, feeds := f } ∧
+    Table.publish K I t active r ⦃ x => ∃ v f, x = { t with version := v, changed := true, feeds := f } ∧
       FeedsOk (change S active r) seen f.val ⦄ := by
   unfold Table.publish
   refine go (x := core.num.U64.wrapping_add t.version 1#u64) rfl ?_
@@ -50,7 +59,7 @@ theorem build_index_spec (t : Table V R) {S : Finset R} {seen : List (Set R)}
   unfold Table.build_index
   by_cases h0 : alloc.vec.Vec.len t.index > 0#usize
   · simp only [h0, if_true]
-    exact (WP.spec_ok _).2 ⟨h, ⟨rfl, rfl, rfl⟩, rfl⟩
+    exact (WP.spec_ok _).2 ⟨h, ⟨rfl, rfl, rfl, Quiet.refl _⟩, rfl⟩
   · simp only [h0, if_false]
     refine go (x := decide (SCAN_MAX.val < t.rows.card)) rfl ?_
     by_cases h1 : SCAN_MAX.val < t.rows.card
@@ -66,12 +75,12 @@ theorem build_index_spec (t : Table V R) {S : Finset R} {seen : List (Set R)}
         rw [← h.rows]; simpa using hr
       · intro ix' hix'
         refine (WP.spec_ok _).2 ⟨⟨h.rows, h.width, Or.inr ?_, h.feeds, h.small⟩,
-          ⟨rfl, rfl, rfl⟩, rfl⟩
+          ⟨rfl, rfl, rfl, fun h => ⟨h, rfl⟩⟩, rfl⟩
         have : {r | r ∈ (alloc.vec.Vec.from t.rows.toList hl).val} = (↑S : Set R) := by
           ext r; simp [h.rows]
         rwa [this] at hix'
     · simp only [h1, decide_false, Bool.false_eq_true, if_false]
-      exact (WP.spec_ok _).2 ⟨h, ⟨rfl, rfl, rfl⟩, rfl⟩
+      exact (WP.spec_ok _).2 ⟨h, ⟨rfl, rfl, rfl, Quiet.refl _⟩, rfl⟩
 
 theorem insert_row_spec (t : Table V R) (r : R) {S : Finset R} {seen : List (Set R)}
     (h : RowsOk cells t S seen) (hr : (cells r).length = t.width.val)
@@ -84,9 +93,10 @@ theorem insert_row_spec (t : Table V R) (r : R) {S : Finset R} {seen : List (Set
   rw [h.rows]
   by_cases hm : r ∈ S
   · simp only [hm, not_true_eq_false, decide_false, Bool.false_eq_true, if_false]
-    refine (WP.spec_ok _).2 ⟨rfl, ?_, ⟨rfl, rfl, rfl⟩⟩
-    rw [Finset.insert_eq_of_mem hm]
-    exact ⟨rfl, h.width, h.index, h.feeds, h.small⟩
+    refine (WP.spec_ok _).2 ⟨rfl, ?_, ⟨rfl, rfl, rfl, fun hc => ⟨hc, ?_⟩⟩⟩
+    · rw [Finset.insert_eq_of_mem hm]
+      exact ⟨rfl, h.width, h.index, h.feeds, h.small⟩
+    · exact (Finset.insert_eq_of_mem hm).trans h.rows.symm
   · refine go_if (by simpa using hm) ?_
     have hcoe : (↑(insert r S) : Set R) = change ↑S true r := by simp [change]
     have hw : ∀ r' ∈ insert r S, (cells r').length = t.width.val := by
@@ -105,7 +115,7 @@ theorem insert_row_spec (t : Table V R) (r : R) {S : Finset R} {seen : List (Set
         · exact hx
       refine WP.spec_bind (index_row_spec K I hC t.index r hix hr) ?_
       intro ix hx
-      refine (WP.spec_ok _).2 ⟨by simp [hm], ⟨rfl, hw, Or.inr ?_, ?_, hs⟩, ⟨rfl, rfl, rfl⟩⟩
+      refine (WP.spec_ok _).2 ⟨by simp [hm], ⟨rfl, hw, Or.inr ?_, ?_, hs⟩, ⟨rfl, rfl, rfl, fun h => by cases h⟩⟩
       · rw [Finset.coe_insert]; exact hx
       · rw [hcoe]; exact hf
     · refine go_else h0 ?_
@@ -115,7 +125,9 @@ theorem insert_row_spec (t : Table V R) (r : R) {S : Finset R} {seen : List (Set
       refine WP.spec_bind (build_index_spec K I hC _ (S := insert r S) (seen := seen)
         ⟨rfl, hw, Or.inl he, by rw [hcoe]; exact hf, hs⟩) ?_
       rintro x ⟨hx, hx', _⟩
-      exact (WP.spec_ok _).2 ⟨by simp [hm], hx, SameRest.trans ⟨rfl, rfl, rfl⟩ hx'⟩
+      exact (WP.spec_ok _).2 ⟨by simp [hm], hx, SameRest.trans
+        (t₂ := { t with rows := insert r S, version := v, changed := true, feeds := f })
+        ⟨rfl, rfl, rfl, fun h => by cases h⟩ hx'⟩
 
 theorem remove_row_spec (t : Table V R) (r : R) {S : Finset R} {seen : List (Set R)}
     (h : RowsOk cells t S seen) :
@@ -144,16 +156,17 @@ theorem remove_row_spec (t : Table V R) (r : R) {S : Finset R} {seen : List (Set
       refine WP.spec_bind hun ?_
       intro ix hx
       exact (WP.spec_ok _).2 ⟨by simp [hm], ⟨rfl, hw, Or.inl hx, by rw [hcoe]; exact hf, hs⟩,
-        ⟨rfl, rfl, rfl⟩⟩
+        ⟨rfl, rfl, rfl, fun h => by cases h⟩⟩
     · refine WP.spec_bind (unindex_row_spec K I hC t.index r hix (h.width r hm).ge) ?_
       intro ix hx
       refine (WP.spec_ok _).2 ⟨by simp [hm], ⟨rfl, hw, Or.inr ?_, by rw [hcoe]; exact hf, hs⟩,
-        ⟨rfl, rfl, rfl⟩⟩
+        ⟨rfl, rfl, rfl, fun h => by cases h⟩⟩
       rw [Finset.coe_erase]; exact hx
   · simp only [hm, decide_false, Bool.false_eq_true, if_false]
-    refine (WP.spec_ok _).2 ⟨rfl, ?_, ⟨rfl, rfl, rfl⟩⟩
-    rw [Finset.erase_eq_of_notMem hm]
-    exact ⟨rfl, h.width, h.index, h.feeds, h.small⟩
+    refine (WP.spec_ok _).2 ⟨rfl, ?_, ⟨rfl, rfl, rfl, fun hc => ⟨hc, ?_⟩⟩⟩
+    · rw [Finset.erase_eq_of_notMem hm]
+      exact ⟨rfl, h.width, h.index, h.feeds, h.small⟩
+    · exact (Finset.erase_eq_of_notMem hm).trans h.rows.symm
 
 end
 

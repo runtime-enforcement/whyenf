@@ -104,4 +104,26 @@ def coll.Stack.push {T : Type} (s : coll.Stack T) (x : T) : Result (coll.Stack T
 def coll.Stack.pop {T : Type} (s : coll.Stack T) : Result (Option T × coll.Stack T) :=
   ok (s.head?, s.tail)
 
+def coll.Groups.new {R : Type} (T : Type) (_ : coll.Key R) : Result (coll.Groups R T) := ok []
+def coll.Groups.push {T : Type} (_ : coll.Key R) (g : coll.Groups R T) (key : R) (x : T) :
+    Result (coll.Groups R T) :=
+  ok (if key ∈ g.map Prod.fst then
+      g.map fun p => if p.1 = key then (p.1, p.2 ++ [x]) else p
+    else g ++ [(key, [x])])
+/-- Takes out the group with the least key in Rust, and the first one here. -/
+def coll.Groups.next {T : Type} (_ : coll.Key R) (g : coll.Groups R T) :
+    Result (Option (R × alloc.vec.Vec T) × coll.Groups R T) :=
+  match g with
+  | [] => ok (none, [])
+  | (key, xs) :: g =>
+    if h : xs.length ≤ Usize.max then ok (some (key, .from xs h), g) else fail .panic
+
+def coll.Agenda.push {T : Type} (a : coll.Agenda T) (time : Std.U64) (x : T) :
+    Result (coll.Agenda T) :=
+  ok (Function.update a time (a time ++ [x]))
+def coll.Agenda.take {T : Type} (a : coll.Agenda T) (time : Std.U64) :
+    Result (alloc.vec.Vec T × coll.Agenda T) :=
+  if h : (a time).length ≤ Usize.max then ok (.from (a time) h, Function.update a time [])
+  else fail .panic
+
 end

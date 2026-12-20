@@ -26,6 +26,12 @@ abbrev Purged := U64 → ℕ
 /-- `Buckets`: the rows for each value; none if it is absent. -/
 abbrev Buckets (V R : Type) := V → Set R
 
+/-- `Groups`: the keys, once each, with their values.  (Rust orders the keys.) -/
+abbrev Groups (R T : Type) := List (R × List T)
+
+/-- `Agenda`: what is planned for each time. -/
+abbrev Agenda (T : Type) := U64 → List T
+
 /-- `Stack`, the top first. -/
 abbrev Stack (T : Type) := List T
 

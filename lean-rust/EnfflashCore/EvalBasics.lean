@@ -28,6 +28,8 @@ structure Sem (V : Type) where
   fhat : (f : U32) → (Fin (ιF f) → V) → V
   ι' : U32 → ℕ × ℕ
   ωhat : (ω : U32) → Multiset (Fin (ι' ω).1 → V) → Finset (Fin (ι' ω).2 → V)
+  /-- The rows that satisfy a test. -/
+  test : U32 → Set (List V)
 
 /-- Names are numbers, and the domain is that of the values. -/
 @[reducible] def Sem.voc (S : Sem V) : Paper.Vocabulary where
@@ -177,10 +179,16 @@ theorem env_copy_spec (K : coll.Key V) (e : Env V) :
 
 /-! ### Terms -/
 
-/-- `call` computes the functions of `S`. -/
-def Lawful (I : coll.Functions F V) (funs : F) (S : Sem V) : Prop :=
-  ∀ f (args : alloc.vec.Vec V), I.call funs f args =
+/-- `funs` computes the functions, tests and aggregations of `S`. -/
+structure Lawful (I : coll.Functions F V) (funs : F) (S : Sem V) : Prop where
+  call : ∀ f (args : alloc.vec.Vec V), I.call funs f args =
     ok (do let a ← Paper.toVec (S.ιF f) args.val; pure (S.fhat f a))
+  check : ∀ f (args : alloc.vec.Vec V), I.check funs f args = ok (decide (args.val ∈ S.test f))
+  /-- For rows of the right length. -/
+  aggregate : ∀ f (rows : alloc.vec.Vec (alloc.vec.Vec V)) (M : Multiset (Fin (S.ι' f).1 → V)),
+    M.map some = ((rows.val.map fun r => Paper.toVec (S.ι' f).1 r.val : List _) : Multiset _) →
+    Ret (I.aggregate funs f rows) fun out =>
+      ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔ ∃ w ∈ S.ωhat f M, r = List.ofFn w
 
 mutual
 def Term.abs (S : Sem V) : eval.Term V → Paper.Term S.voc
@@ -220,7 +228,7 @@ theorem term_spec (t : eval.Term V) :
     refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
     · subst hbt
       obtain ⟨l, hl, ha⟩ := hb
-      rw [hf f args, hl]
+      rw [hf.call f args, hl]
       refine ret_ok.2 ?_
       have : args.val = l := by simpa using ha
       rw [this]; rfl

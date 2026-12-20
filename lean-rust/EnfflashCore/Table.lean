@@ -177,7 +177,7 @@ theorem table_add_spec (t : Table V R) (r : R) {s s₀ : State R} {seen : List (
     (hs : s.rows.card < Usize.max) (ho : s.obs.card < Usize.max) :
     Table.add K I t r ⦃ x => ∃ s', Added t.window r s s' ∧ Ok cells x.2 s' seen ∧
       Checkpoint cells x.2 s₀ s' ∧ SameWindow t.window x.2.window ∧ x.2.width = t.width ∧
-      (x.1 = true ↔ s'.rows ≠ s.rows) ⦄ := by
+      (x.1 = true ↔ s'.rows ≠ s.rows) ∧ Quiet t x.2 ⦄ := by
   obtain ⟨c, hc, hcv⟩ := hC r
   unfold Table.add
   refine go hc ?_
@@ -189,14 +189,14 @@ theorem table_add_spec (t : Table V R) (r : R) {s s₀ : State R} {seen : List (
   cases hwin : t.window with
   | none =>
     refine WP.spec_bind (insert_row_spec K I hC t r h.toRowsOk hw hins) ?_
-    rintro ⟨new, t₁⟩ ⟨hb, hr, hr₁, hr₂, hr₃⟩
-    dsimp only at hb hr hr₁ hr₂ hr₃ ⊢
+    rintro ⟨new, t₁⟩ ⟨hb, hr, hr₁, hr₂, hr₃, hq⟩
+    dsimp only at hb hr hr₁ hr₂ hr₃ hq ⊢
     have hnw : ∀ w, t₁.window = some w → WinOk cells t₁.width.val w ⟨insert r s.rows, s.obs, s.latest⟩ := by
       intro w hw'; rw [hr₂, hwin] at hw'; cases hw'
     by_cases hm : r ∈ s.rows
     · have hb : new = false := hb.trans (by simp [hm])
       refine go_else (by simp [hb]) ?_
-      refine (WP.spec_ok _).2 ⟨_, rfl, ⟨hr, hnw⟩, ?_, ?_, hr₁, ?_⟩
+      refine (WP.spec_ok _).2 ⟨_, rfl, ⟨hr, hnw⟩, ?_, ?_, hr₁, ?_, hq⟩
       · intro j hj'
         rw [hr₃] at hj'
         dsimp only
@@ -209,14 +209,14 @@ theorem table_add_spec (t : Table V R) (r : R) {s s₀ : State R} {seen : List (
       have hne : insert r s.rows ≠ s.rows := fun e => hm (e ▸ Finset.mem_insert_self r s.rows)
       cases hjt : t₁.journal with
       | none =>
-        refine (WP.spec_ok _).2 ⟨_, rfl, ⟨hr, hnw⟩, ?_, ?_, hr₁, by simpa [hb] using hne⟩
+        refine (WP.spec_ok _).2 ⟨_, rfl, ⟨hr, hnw⟩, ?_, ?_, hr₁, by simpa [hb] using hne, hq⟩
         · intro j hj'; rw [hjt] at hj'; cases hj'
         · rw [hr₂, hwin]; trivial
       | some j =>
         refine go (x := r) rfl ?_
         refine go (x := Change.Insert r :: j) rfl ?_
         refine (WP.spec_ok _).2 ⟨_, rfl, ⟨⟨hr.rows, hr.width, hr.index, hr.feeds, hr.small⟩, hnw⟩,
-          ?_, ?_, hr₁, by simpa [hb] using hne⟩
+          ?_, ?_, hr₁, by simpa [hb] using hne, fun hc => hq hc⟩
         · intro j' hj'
           cases hj'
           dsimp only
@@ -233,7 +233,8 @@ theorem table_add_spec (t : Table V R) (r : R) {s s₀ : State R} {seen : List (
     dsimp only at hx ⊢
     rcases hx with ⟨hl, hx⟩ | ⟨hl, hc₁, hl₁, hh₁, op, ho₁, hrec⟩
     · cases hx
-      refine (WP.spec_ok _).2 ⟨s, Or.inl ⟨by rw [← hW.latest]; exact hl, rfl⟩, ?_, ?_, ?_, rfl, by simp⟩
+      refine (WP.spec_ok _).2 ⟨s, Or.inl ⟨by rw [← hW.latest]; exact hl, rfl⟩, ?_, ?_, ?_, rfl, by simp,
+        fun hc => ⟨hc, rfl⟩⟩
       · exact ⟨⟨h.rows, h.width, h.index, h.feeds, h.small⟩, fun w' hw' => by
           cases hw'; exact hW⟩
       · intro j hj'
@@ -295,10 +296,10 @@ theorem table_add_spec (t : Table V R) (r : R) {s s₀ : State R} {seen : List (
       · refine go_if (by simpa using ha) ?_
         refine WP.spec_mono (insert_row_spec K I hC _ r (S := s.rows) (seen := seen)
           ⟨h.rows, h.width, h.index, h.feeds, h.small⟩ hw hins) ?_
-        rintro ⟨b, t₁⟩ ⟨hb, hr, hr₁, hr₂, hr₃⟩
-        dsimp only at hb hr hr₁ hr₂ hr₃ ⊢
+        rintro ⟨b, t₁⟩ ⟨hb, hr, hr₁, hr₂, hr₃, hq⟩
+        dsimp only at hb hr hr₁ hr₂ hr₃ hq ⊢
         refine ⟨⟨insert r s.rows, (w.now.val, r) ::ₘ s.obs, insert r s.latest⟩,
-          Or.inr ⟨rfl, rfl⟩, ⟨hr, ?_⟩, ?_, ?_, hr₁, ?_⟩
+          Or.inr ⟨rfl, rfl⟩, ⟨hr, ?_⟩, ?_, ?_, hr₁, ?_, fun hc => hq hc⟩
         · intro w' hw'
           rw [hr₂] at hw'; cases hw'
           rw [hr₁]
@@ -320,7 +321,8 @@ theorem table_add_spec (t : Table V R) (r : R) {s s₀ : State R} {seen : List (
             simp [hm, hne]
       · refine go_else (by simpa using ha) ?_
         refine (WP.spec_ok _).2 ⟨⟨s.rows, (w.now.val, r) ::ₘ s.obs, insert r s.latest⟩,
-          Or.inr ⟨rfl, rfl⟩, ⟨⟨h.rows, h.width, h.index, h.feeds, h.small⟩, ?_⟩, ?_, ?_, rfl, by simp⟩
+          Or.inr ⟨rfl, rfl⟩, ⟨⟨h.rows, h.width, h.index, h.feeds, h.small⟩, ?_⟩, ?_, ?_, rfl, by simp,
+            fun hc => ⟨hc, rfl⟩⟩
         · intro w' hw'
           cases hw'
           refine ⟨hh₁, by rw [hl₁, hW.latest], ?_, hobs⟩
@@ -340,13 +342,13 @@ theorem table_remove_spec (t : Table V R) (r : R) {s s₀ : State R} {seen : Lis
     (h : Ok cells t s seen) (hj : Checkpoint cells t s₀ s) :
     Table.remove K I t r ⦃ x => ∃ s', Removed t.window r s s' ∧ Ok cells x.2 s' seen ∧
       Checkpoint cells x.2 s₀ s' ∧ SameWindow t.window x.2.window ∧ x.2.width = t.width ∧
-      s'.rows = s.rows.erase r ∧ x.1 = decide (r ∈ s.rows) ⦄ := by
+      s'.rows = s.rows.erase r ∧ x.1 = decide (r ∈ s.rows) ∧ Quiet t x.2 ⦄ := by
   unfold Table.remove
   cases hwin : t.window with
   | none =>
     refine WP.spec_bind (remove_row_spec K I hC t r h.toRowsOk) ?_
-    rintro ⟨old, t₁⟩ ⟨hb, hr, hr₁, hr₂, hr₃⟩
-    dsimp only at hb hr hr₁ hr₂ hr₃ ⊢
+    rintro ⟨old, t₁⟩ ⟨hb, hr, hr₁, hr₂, hr₃, hq⟩
+    dsimp only at hb hr hr₁ hr₂ hr₃ hq ⊢
     have hnw : ∀ w, t₁.window = some w → WinOk cells t₁.width.val w ⟨s.rows.erase r, s.obs, s.latest⟩ := by
       intro w hw'; rw [hr₂, hwin] at hw'; cases hw'
     by_cases hm : r ∈ s.rows
@@ -354,14 +356,14 @@ theorem table_remove_spec (t : Table V R) (r : R) {s s₀ : State R} {seen : Lis
       refine go_if hb ?_
       cases hjt : t₁.journal with
       | none =>
-        refine (WP.spec_ok _).2 ⟨_, rfl, ⟨hr, hnw⟩, ?_, ?_, hr₁, rfl, by simp [hb, hm]⟩
+        refine (WP.spec_ok _).2 ⟨_, rfl, ⟨hr, hnw⟩, ?_, ?_, hr₁, rfl, by simp [hb, hm], fun hc => hq hc⟩
         · intro j hj'; rw [hjt] at hj'; cases hj'
         · rw [hr₂, hwin]; trivial
       | some j =>
         refine go (x := r) rfl ?_
         refine go (x := Change.Remove r :: j) rfl ?_
         refine (WP.spec_ok _).2 ⟨_, rfl, ⟨⟨hr.rows, hr.width, hr.index, hr.feeds, hr.small⟩, hnw⟩,
-          ?_, ?_, hr₁, rfl, by simp [hb, hm]⟩
+          ?_, ?_, hr₁, rfl, by simp [hb, hm], fun hc => hq hc⟩
         · intro j' hj'
           cases hj'
           dsimp only
@@ -372,7 +374,7 @@ theorem table_remove_spec (t : Table V R) (r : R) {s s₀ : State R} {seen : Lis
         · dsimp only; rw [hr₂, hwin]; trivial
     · have hb : old = false := hb.trans (by simp [hm])
       refine go_else (by simp [hb]) ?_
-      refine (WP.spec_ok _).2 ⟨_, rfl, ⟨hr, hnw⟩, ?_, ?_, hr₁, rfl, by simp [hb, hm]⟩
+      refine (WP.spec_ok _).2 ⟨_, rfl, ⟨hr, hnw⟩, ?_, ?_, hr₁, rfl, by simp [hb, hm], fun hc => hq hc⟩
       · intro j hj'
         rw [hr₃] at hj'
         dsimp only
@@ -393,10 +395,10 @@ theorem table_remove_spec (t : Table V R) (r : R) {s s₀ : State R} {seen : Lis
     rintro _ rfl
     refine WP.spec_mono (remove_row_spec K I hC _ r (S := s.rows) (seen := seen)
       ⟨h.rows, h.width, h.index, h.feeds, h.small⟩) ?_
-    rintro ⟨b, t₁⟩ ⟨hb, hr, hr₁, hr₂, hr₃⟩
-    dsimp only at hb hr hr₁ hr₂ hr₃ ⊢
+    rintro ⟨b, t₁⟩ ⟨hb, hr, hr₁, hr₂, hr₃, hq⟩
+    dsimp only at hb hr hr₁ hr₂ hr₃ hq ⊢
     refine ⟨⟨s.rows.erase r, forget s.obs r, s.latest \ {r}⟩, ⟨rfl, rfl⟩, ⟨hr, ?_⟩, ?_, ?_, hr₁,
-      rfl, hb⟩
+      rfl, hb, fun hc => hq hc⟩
     · intro w' hw'
       rw [hr₂] at hw'; cases hw'
       rw [hr₁]
@@ -428,10 +430,11 @@ theorem table_remove_spec (t : Table V R) (r : R) {s s₀ : State R} {seen : Lis
 omit hC in
 theorem arm_spec (t : Table V R) {s : State R} {seen : List (Set R)} (h : Ok cells t s seen) :
     Table.arm K I t ⦃ x => Ok cells x s seen ∧ Checkpoint cells x s s ∧ x.window = t.window ∧
-      x.width = t.width ⦄ := by
+      x.width = t.width ∧ Quiet t x ∧ x.journal ≠ none ⦄ := by
   unfold Table.arm
   refine go (x := []) rfl ?_
-  refine (WP.spec_ok _).2 ⟨⟨⟨h.rows, h.width, h.index, h.feeds, h.small⟩, h.window⟩, ?_, rfl, rfl⟩
+  refine (WP.spec_ok _).2 ⟨⟨⟨h.rows, h.width, h.index, h.feeds, h.small⟩, h.window⟩, ?_, rfl, rfl,
+    fun hc => ⟨hc, rfl⟩, by simp⟩
   intro j hj
   cases hj
   exact .nil s
@@ -439,16 +442,16 @@ theorem arm_spec (t : Table V R) {s : State R} {seen : List (Set R)} (h : Ok cel
 omit hC in
 theorem disarm_spec (t : Table V R) {s : State R} {seen : List (Set R)} (h : Ok cells t s seen) :
     Table.disarm K I t ⦃ x => Ok cells x s seen ∧ x.journal = none ∧ x.window = t.window ∧
-      x.width = t.width ⦄ := by
+      x.width = t.width ∧ Quiet t x ⦄ := by
   unfold Table.disarm
   exact (WP.spec_ok _).2
-    ⟨⟨⟨h.rows, h.width, h.index, h.feeds, h.small⟩, h.window⟩, rfl, rfl, rfl⟩
+    ⟨⟨⟨h.rows, h.width, h.index, h.feeds, h.small⟩, h.window⟩, rfl, rfl, rfl, fun hc => ⟨hc, rfl⟩⟩
 
 /-- Undoing a change returns to the state before it. -/
 theorem table_undo_spec (t : Table V R) (c : Change R) {s s' : State R} {seen : List (Set R)}
     (h : Ok cells t s' seen) (hl : Leads cells t.width.val t.window c s s') :
     Table.undo K I t c ⦃ x => Ok cells x s seen ∧ SameWindow t.window x.window ∧
-      x.width = t.width ∧ x.journal = t.journal ⦄ := by
+      x.width = t.width ∧ x.journal = t.journal ∧ Quiet t x ⦄ := by
   obtain ⟨hsmall, hl⟩ := hl
   unfold Table.undo
   cases hwin : t.window with
@@ -461,19 +464,19 @@ theorem table_undo_spec (t : Table V R) (c : Change R) {s s' : State R} {seen : 
     | Insert r =>
       obtain ⟨hm, rfl⟩ := hl
       refine WP.spec_bind (remove_row_spec K I hC t r h.toRowsOk) ?_
-      rintro ⟨b, t₁⟩ ⟨_, hr, hr₁, hr₂, hr₃⟩
-      dsimp only at hr hr₁ hr₂ hr₃ ⊢
+      rintro ⟨b, t₁⟩ ⟨_, hr, hr₁, hr₂, hr₃, hq⟩
+      dsimp only at hr hr₁ hr₂ hr₃ hq ⊢
       rw [Finset.erase_insert hm] at hr
-      refine (WP.spec_ok _).2 ⟨⟨hr, hnw t₁ hr₂⟩, ?_, hr₁, hr₃⟩
+      refine (WP.spec_ok _).2 ⟨⟨hr, hnw t₁ hr₂⟩, ?_, hr₁, hr₃, fun hc => hq hc⟩
       rw [hr₂, hwin]; trivial
     | Remove r =>
       obtain ⟨hm, hw, rfl⟩ := hl
       refine WP.spec_bind (insert_row_spec K I hC t r h.toRowsOk hw (by
         dsimp only; rw [Finset.insert_erase hm]; exact hsmall)) ?_
-      rintro ⟨b, t₁⟩ ⟨_, hr, hr₁, hr₂, hr₃⟩
-      dsimp only at hr hr₁ hr₂ hr₃ ⊢
+      rintro ⟨b, t₁⟩ ⟨_, hr, hr₁, hr₂, hr₃, hq⟩
+      dsimp only at hr hr₁ hr₂ hr₃ hq ⊢
       rw [Finset.insert_erase hm] at hr
-      refine (WP.spec_ok _).2 ⟨⟨hr, hnw t₁ hr₂⟩, ?_, hr₁, hr₃⟩
+      refine (WP.spec_ok _).2 ⟨⟨hr, hnw t₁ hr₂⟩, ?_, hr₁, hr₃, fun hc => hq hc⟩
       rw [hr₂, hwin]; trivial
     | Window op => exact hl.elim
   | some w =>
@@ -518,10 +521,10 @@ theorem table_undo_spec (t : Table V R) (c : Change R) {s s' : State R} {seen : 
           exact ⟨t', ht'⟩
         refine go_if (by simpa using ha) ?_
         refine WP.spec_bind (insert_row_spec K I hC _ _ hT₁ hwid (by rw [hins]; exact hsmall)) ?_
-        rintro ⟨b, t₁⟩ ⟨_, hr, hr₁, hr₂, hr₃⟩
-        dsimp only at hr hr₁ hr₂ hr₃ ⊢
+        rintro ⟨b, t₁⟩ ⟨_, hr, hr₁, hr₂, hr₃, hq⟩
+        dsimp only at hr hr₁ hr₂ hr₃ hq ⊢
         rw [hins] at hr
-        refine (WP.spec_ok _).2 ⟨⟨hr, hWn t₁ hr₂ hr₁⟩, ?_, hr₁, hr₃⟩
+        refine (WP.spec_ok _).2 ⟨⟨hr, hWn t₁ hr₂ hr₁⟩, ?_, hr₁, hr₃, fun hc => hq hc⟩
         rw [hr₂]; exact hcw
       · have hm : Op.row' op ∉ s.rows := by rw [hact] at ha; simpa using ha
         have hers : s'.rows.erase (Op.row' op) = s.rows := by
@@ -531,51 +534,52 @@ theorem table_undo_spec (t : Table V R) (c : Change R) {s s' : State R} {seen : 
           · rw [Finset.mem_erase, hother r' e]; simp [e]
         refine go_else (by simpa using ha) ?_
         refine WP.spec_bind (remove_row_spec K I hC _ _ hT₁) ?_
-        rintro ⟨b, t₁⟩ ⟨_, hr, hr₁, hr₂, hr₃⟩
-        dsimp only at hr hr₁ hr₂ hr₃ ⊢
+        rintro ⟨b, t₁⟩ ⟨_, hr, hr₁, hr₂, hr₃, hq⟩
+        dsimp only at hr hr₁ hr₂ hr₃ hq ⊢
         rw [hers] at hr
-        refine (WP.spec_ok _).2 ⟨⟨hr, hWn t₁ hr₂ hr₁⟩, ?_, hr₁, hr₃⟩
+        refine (WP.spec_ok _).2 ⟨⟨hr, hWn t₁ hr₂ hr₁⟩, ?_, hr₁, hr₃, fun hc => hq hc⟩
         rw [hr₂]; exact hcw
 
 /-- `restore` returns to the checkpoint, and keeps it. -/
 theorem restore_spec (t : Table V R) {s s₀ : State R} {seen : List (Set R)}
     (h : Ok cells t s seen) (hj : Checkpoint cells t s₀ s) (harm : t.journal ≠ none) :
     Table.restore K I t ⦃ x => Ok cells x s₀ seen ∧ Checkpoint cells x s₀ s₀ ∧
-      SameWindow t.window x.window ∧ x.width = t.width ∧ x.journal ≠ none ⦄ := by
+      SameWindow t.window x.window ∧ x.width = t.width ∧ x.journal ≠ none ∧ Quiet t x ⦄ := by
   unfold Table.restore
   cases hjt : t.journal with
   | none => exact absurd hjt harm
   | some j =>
     have hp := hj j hjt
     refine WP.spec_bind (Pₘ := fun x => x.2 = [] ∧ Ok cells x.1 s₀ seen ∧
-      SameWindow t.window x.1.window ∧ x.1.width = t.width) ?_ ?_
+      SameWindow t.window x.1.window ∧ x.1.width = t.width ∧ Quiet t x.1) ?_ ?_
     · unfold Table.restore_loop
       refine loop.spec_decr_nat (fun x => x.1.length)
         (fun x => ∃ s₁, Path cells t.width.val x.2.window x.1 s₀ s₁ ∧ Ok cells x.2 s₁ seen ∧
-          SameWindow t.window x.2.window ∧ x.2.width = t.width) _ _ _ ?_ ?_
-      · rintro ⟨l, t₁⟩ ⟨s₁, hp₁, h₁, hw₁, hn₁⟩
-        dsimp only at hp₁ h₁ hw₁ hn₁ ⊢
+          SameWindow t.window x.2.window ∧ x.2.width = t.width ∧ Quiet t x.2) _ _ _ ?_ ?_
+      · rintro ⟨l, t₁⟩ ⟨s₁, hp₁, h₁, hw₁, hn₁, hq₁⟩
+        dsimp only at hp₁ h₁ hw₁ hn₁ hq₁ ⊢
         unfold Table.restore_loop.body
         cases l with
         | nil =>
           refine go (x := (none, [])) rfl ?_
           cases hp₁
-          exact (WP.spec_ok _).2 ⟨rfl, h₁, hw₁, hn₁⟩
+          exact (WP.spec_ok _).2 ⟨rfl, h₁, hw₁, hn₁, hq₁⟩
         | cons c l =>
           refine go (x := (some c, l)) rfl ?_
           cases hp₁ with
           | cons hp₂ hl =>
             refine WP.spec_bind (table_undo_spec K I hC t₁ c h₁ (by rw [hn₁]; exact hl)) ?_
-            rintro t₂ ⟨h₂, hw₂, hn₂, _⟩
-            refine (WP.spec_ok _).2 ⟨⟨_, hp₂.congr hw₂, h₂, hw₁.trans hw₂, hn₂.trans hn₁⟩, ?_⟩
+            rintro t₂ ⟨h₂, hw₂, hn₂, _, hq₂⟩
+            refine (WP.spec_ok _).2 ⟨⟨_, hp₂.congr hw₂, h₂, hw₁.trans hw₂, hn₂.trans hn₁,
+              hq₁.trans hq₂⟩, ?_⟩
             simp
       · exact ⟨s, hp, ⟨⟨h.rows, h.width, h.index, h.feeds, h.small⟩, h.window⟩,
-          SameWindow.refl _, rfl⟩
-    · rintro ⟨t₁, l⟩ ⟨hl, h₁, hw₁, hn₁⟩
-      dsimp only at hl h₁ hw₁ hn₁ ⊢
+          SameWindow.refl _, rfl, fun hc => ⟨hc, rfl⟩⟩
+    · rintro ⟨t₁, l⟩ ⟨hl, h₁, hw₁, hn₁, hq₁⟩
+      dsimp only at hl h₁ hw₁ hn₁ hq₁ ⊢
       subst hl
       refine (WP.spec_ok _).2 ⟨⟨⟨h₁.rows, h₁.width, h₁.index, h₁.feeds, h₁.small⟩, h₁.window⟩,
-        ?_, hw₁, hn₁, by simp⟩
+        ?_, hw₁, hn₁, by simp, fun hc => hq₁ hc⟩
       intro j' hj'
       cases hj'
       exact .nil s₀
