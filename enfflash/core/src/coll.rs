@@ -150,3 +150,99 @@ mod ser {
         }
     }
 }
+
+/// Compare the collections with transcriptions of their Lean models
+/// (`lean-rust/EnfflashCore/Model.lean`) on random operations.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ROWS: u64 = 4;
+    const TIMES: u64 = 6;
+
+    struct Rng(u64);
+    impl Rng {
+        fn below(&mut self, n: u64) -> u64 {
+            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (self.0 >> 33) % n
+        }
+    }
+
+    /// A row whose hash collides often.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct Bad(u64);
+    impl Hash for Bad {
+        fn hash<H: std::hash::Hasher>(&self, h: &mut H) { (self.0 % 2).hash(h) }
+    }
+
+    /// `Schedule`: the rows of each time.
+    type Model = Vec<Vec<Bad>>;
+
+    fn same(s: &Schedule<Bad>, m: &Model) {
+        for t in 0..TIMES {
+            assert_eq!(s.0.get(&t).cloned().unwrap_or_default(), m[t as usize]);
+        }
+        assert!(s.0.values().all(|v| !v.is_empty()), "a time without rows is kept");
+        assert_eq!(s.rows().cloned().collect::<Vec<_>>(), m.concat());
+    }
+
+    #[test]
+    fn schedule() {
+        for seed in 0..300 {
+            let mut g = Rng(seed);
+            let (mut s, mut m): (Schedule<Bad>, Model) = (Schedule::new(), vec![vec![]; TIMES as usize]);
+            for _ in 0..200 {
+                let (t, r) = (g.below(TIMES), Bad(g.below(ROWS)));
+                let i = t as usize;
+                match g.below(10) {
+                    0..=4 => { s.push(t, &r); m[i].push(r); }
+                    5 => {
+                        // `first`
+                        let k = (0..=i).find(|k| !m[*k].is_empty());
+                        assert_eq!(s.pop_until(t), k.map(|k| std::mem::take(&mut m[k])));
+                    }
+                    6 => {
+                        s.unpush(t, &r);
+                        m[i].reverse();
+                        if let Some(j) = m[i].iter().position(|x| *x == r) { m[i].remove(j); }
+                        m[i].reverse();
+                    }
+                    7 | 8 => {
+                        let n: Vec<usize> = m.iter().map(|v| v.iter().filter(|x| **x == r).count()).collect();
+                        let p = s.purge(&r);
+                        for v in &mut m { v.retain(|x| *x != r); }
+                        same(&s, &m);
+                        if g.below(2) == 0 {
+                            s.restore(&r, &p);
+                            for (v, n) in m.iter_mut().zip(n) { v.extend(vec![r.clone(); n]); }
+                        }
+                    }
+                    _ => if g.below(8) == 0 { s.clear(); m.iter_mut().for_each(Vec::clear); },
+                }
+                same(&s, &m);
+            }
+        }
+    }
+
+    #[test]
+    fn counts_and_set() {
+        for seed in 0..300 {
+            let mut g = Rng(seed);
+            let (mut c, mut s) = (Counts::new(), Set::new());
+            let (mut mc, mut ms) = ([None; ROWS as usize], [false; ROWS as usize]);
+            for _ in 0..200 {
+                let i = g.below(ROWS) as usize;
+                let r = Bad(i as u64);
+                match g.below(12) {
+                    0..=2 => { let n = g.below(9); c.set(r, n); mc[i] = Some(n); }
+                    3..=4 => assert_eq!(c.remove(&r), mc[i].take()),
+                    5..=7 => assert_eq!(s.insert(r), !std::mem::replace(&mut ms[i], true)),
+                    8..=9 => assert_eq!(s.remove(&r), std::mem::take(&mut ms[i])),
+                    10 => { c.clear(); mc = Default::default(); }
+                    _ => { s.clear(); ms = Default::default(); }
+                }
+                for j in 0..ROWS as usize { assert_eq!(c.get(&Bad(j as u64)), mc[j]); }
+            }
+        }
+    }
+}

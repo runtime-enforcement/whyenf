@@ -1,0 +1,21 @@
+name = "enfflash_core"
+defaultTargets = ["EnfflashCore"]
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.31.0"
+
+# The formalization of the paper, which defines the semantics of EF.
+[[require]]
+name = "enfflash_paper"
+path = "../lean"
+
+# The translation of Rust's primitives, as of the release nightly-2026.10.11.
+[[require]]
+name = "aeneas"
+git = { url = "https://github.com/AeneasVerif/aeneas", subDir = "backends/lean" }
+rev = "d119a47"
+
+[[lean_lib]]
+name = "EnfflashCore"
