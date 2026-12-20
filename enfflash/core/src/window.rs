@@ -7,13 +7,12 @@
 
 use crate::coll::{dup, Changes, Counts, Purged, Row, Schedule, Set};
 
-#[cfg(feature = "serde")]
+#[cfg(feature = "runtime")]
 use serde::{Deserialize, Serialize};
 
 /// The state of a window.  A row is active iff it has a count.
-#[derive(Debug, Clone)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "serde", serde(bound(deserialize = "R: Row + Deserialize<'de>")))]
+#[cfg_attr(feature = "runtime", derive(Debug, Clone, Serialize, Deserialize))]
+#[cfg_attr(feature = "runtime", serde(bound(deserialize = "R: Row + Deserialize<'de>")))]
 pub struct Window<R> {
     /// The bounds `[a, b]` of the window; no `b` means no upper bound.
     a: u64,
@@ -30,7 +29,7 @@ pub struct Window<R> {
 }
 
 /// A modification of a window, recorded to be undone.
-#[derive(Debug, Clone)]
+#[cfg_attr(feature = "runtime", derive(Debug, Clone))]
 pub enum Op<R> {
     Add { row: R, before: Option<u64>, enters: Option<u64>, leaves: Option<u64> },
     Remove { row: R, before: Option<u64>, latest: bool,
@@ -171,6 +170,7 @@ impl<R: Row> Window<R> {
     }
 
     /// The observations that are yet to enter the window (with repetitions).
+    #[cfg(feature = "runtime")]
     pub fn pending(&self) -> impl Iterator<Item = &R> {
         self.entering.rows()
     }

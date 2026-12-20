@@ -10,7 +10,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::BTreeMap;
 use std::hash::Hash;
 
-#[cfg(feature = "serde")]
+#[cfg(feature = "runtime")]
 use serde::{Deserialize, Serialize};
 
 /// What a row must support.
@@ -22,7 +22,7 @@ pub fn dup<R: Row>(r: &R) -> R {
 }
 
 /// A set of rows.
-#[derive(Debug, Clone)]
+#[cfg_attr(any(test, feature = "runtime"), derive(Debug, Clone))]
 pub struct Set<R>(FxHashSet<R>);
 
 impl<R: Row> Set<R> {
@@ -38,7 +38,7 @@ impl<R: Row> Set<R> {
 }
 
 /// The number of observations of each row; absent rows have none.
-#[derive(Debug, Clone)]
+#[cfg_attr(any(test, feature = "runtime"), derive(Debug, Clone))]
 pub struct Counts<R>(FxHashMap<R, u64>);
 
 impl<R: Row> Counts<R> {
@@ -55,7 +55,7 @@ impl<R: Row> Counts<R> {
 }
 
 /// Rows scheduled for a time.
-#[derive(Debug, Clone)]
+#[cfg_attr(any(test, feature = "runtime"), derive(Debug, Clone))]
 pub struct Schedule<R>(BTreeMap<u64, Vec<R>>);
 
 impl<R: Row> Schedule<R> {
@@ -101,16 +101,17 @@ impl<R: Row> Schedule<R> {
     #[inline]
     pub fn clear(&mut self) { self.0.clear() }
     /// The rows scheduled, possibly several times.
+    #[cfg(any(test, feature = "runtime"))]
     pub fn rows(&self) -> impl Iterator<Item = &R> { self.0.values().flatten() }
 }
 
 /// The times at which a purged row was scheduled, and how often.
-#[derive(Debug, Clone)]
+#[cfg_attr(any(test, feature = "runtime"), derive(Debug, Clone))]
 pub struct Purged(Vec<(u64, usize)>);
 
 /// The changes of the set of active rows, in order: `(true, r)` if `r` became
 /// active, `(false, r)` if it ceased to be.
-#[derive(Debug, Clone)]
+#[cfg_attr(any(test, feature = "runtime"), derive(Debug, Clone))]
 pub struct Changes<R>(pub Vec<(bool, R)>);
 
 impl<R> Changes<R> {
@@ -120,7 +121,7 @@ impl<R> Changes<R> {
 }
 
 // Saved as a list of pairs, since JSON only allows strings as keys.
-#[cfg(feature = "serde")]
+#[cfg(feature = "runtime")]
 mod ser {
     use super::*;
     use serde::{Deserializer, Serializer};

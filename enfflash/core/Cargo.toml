@@ -5,8 +5,9 @@ edition = "2021"
 description = "The formally verified part of EnfFlash (see ../../lean-rust)"
 
 [features]
-# Off when the crate is translated to Lean.
-serde = ["dep:serde"]
+# What the engine needs but is not translated to Lean: printing, copying and
+# saving the state, and iterators.
+runtime = ["dep:serde"]
 
 [dependencies]
 rustc-hash = "2"

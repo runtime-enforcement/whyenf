@@ -100,6 +100,9 @@ pub fn check_program(program: &Program) -> CheckErrors {
         te.monotonicities.insert(ld.name.clone(), compute_let_monotonicity(ld, &te.monotonicities));
     }
     for td in &program.tables {
+        if let Some((a, Some(b))) = td.window {
+            if a > b { errs.err(format!("Table '{}': empty window [{}, {}]", td.name, a, b)); }
+        }
         if te.tables.contains_key(&td.name) {
             errs.err(format!("Duplicate table definition: '{}'", td.name));
         }
