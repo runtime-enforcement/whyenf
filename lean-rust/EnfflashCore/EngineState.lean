@@ -65,7 +65,8 @@ structure Mid (G : Setup R V) (τ : ℕ) (T : U32 → Set (ℕ × List V)) (E : 
     (rels : List (Relation V R)) (dirty active : List Bool) : Prop where
   kinds : SameKinds G.kinds rels
   width : ∀ (p : U32) t, rels[p.val]? = some (.Rows t) → t.width.val = G.ar p
-  quiet : ∀ (p : U32) t, rels[p.val]? = some (.Rows t) → t.changed = false
+  quiet : ∀ (p : U32) t, (∃ d ∈ G.prog.defs.val, defName d = p) → rels[p.val]? = some (.Rows t) →
+    t.changed = false
   dirtyLen : dirty.length = G.prog.defs.val.length
   activeLen : active.length = G.prog.defs.val.length
   events : ∀ (p : U32) t, (∀ d ∈ G.prog.defs.val, defName d ≠ p) → rels[p.val]? = some (.Rows t) →
@@ -163,7 +164,8 @@ theorem getElem?_set_u32 {α : Type} (l : List α) (p q : U32) (x : α) (h : p.v
 theorem Mid.step (hG : Good G) {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E E' : U32 → Set (List V)}
     {rels : List (Relation V R)} {dirty active dirty' active' : List Bool}
     (M : Mid G τ T E rels dirty active) {p : U32} {t t' : Table V R}
-    (ht : rels[p.val]? = some (.Rows t)) (hw : t'.width = t.width) (hc : t'.changed = false)
+    (ht : rels[p.val]? = some (.Rows t)) (hw : t'.width = t.width)
+    (hc : (∃ d ∈ G.prog.defs.val, defName d = p) → t'.changed = false)
     (hl : dirty'.length = dirty.length) (hl' : active'.length = active.length)
     {rs : alloc.vec.Vec Usize} (hrs : G.prog.readers.val[p.val]? = some rs)
     (hreads : ∀ j : ℕ, dirty'[j]? = some false → t'.rows = t.rows ∨ ¬ ∃ r ∈ rs.val, r.val = j)
@@ -205,11 +207,11 @@ theorem Mid.step (hG : Good G) {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E E
     by_cases e : q = p
     · subst e; rw [if_pos rfl] at hq; cases hq; rw [hw]; exact M.width _ _ ht
     · rw [if_neg e] at hq; exact M.width _ _ hq
-  · intro q t₁ hq
+  · intro q t₁ hn hq
     rw [hget] at hq
     by_cases e : q = p
-    · subst e; rw [if_pos rfl] at hq; cases hq; exact hc
-    · rw [if_neg e] at hq; exact M.quiet _ _ hq
+    · subst e; rw [if_pos rfl] at hq; cases hq; exact hc hn
+    · rw [if_neg e] at hq; exact M.quiet _ _ hn hq
   · intro q t₁ hn hq
     rw [hget] at hq
     by_cases e : q = p
@@ -306,13 +308,13 @@ theorem refresh_one_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (�
       cases d with
       | Lagged p xs a b c =>
         have := hlag ⟨p, xs, a, b, c, rfl⟩
-        rw [this, M.quiet _ _ ht] at hch; cases hch
+        rw [this, M.quiet _ _ ⟨_, List.mem_of_getElem? hd, rfl⟩ ht] at hch; cases hch
       | _ => exact h
     have hlater := hG.later i.val d rs hd hnl hrs
     refine ret_ok.2 ⟨⟨_, _, _, rfl⟩, ?_, ?_⟩
     · dsimp only
       rw [hset, hback₂]
-      refine M.step hG ht hw₁ rfl (by rw [hdl', List.length_set]) (by rw [List.length_set]) hrs
+      refine M.step hG ht hw₁ (fun _ => rfl) (by rw [hdl', List.length_set]) (by rw [List.length_set]) hrs
         ?_ ?_ (hdef (by rw [List.getElem?_set, if_pos rfl, if_pos hal])) hev (fun _ _ => rfl)
       · intro j hj
         right
@@ -352,7 +354,7 @@ theorem refresh_one_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (�
     · dsimp only
       rw [hset, hback₂, hback₁]
       obtain ⟨rs, hrs⟩ := M.hasReaders hG ht
-      refine M.step hG ht hw₁ rfl (by rw [List.length_set]) (by rw [List.length_set]) hrs
+      refine M.step hG ht hw₁ (fun _ => rfl) (by rw [List.length_set]) (by rw [List.length_set]) hrs
         (fun _ _ => Or.inl hrows) ?_ (hdef (by rw [List.getElem?_set, if_pos rfl, if_pos hal])) hev
         (fun _ _ => rfl)
       intro j d' hdj hne hj
