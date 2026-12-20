@@ -2236,12 +2236,19 @@ impl Engine {
                 stale.insert(i);
             }
             let n = self.table_name(i);
-            let table = self.tables.get_mut(n).unwrap();
-            if !fresh { table.clear(); }
             // The anchor for the next time-point's gap check.
-            table.prev_ts = Some(ts);
+            self.tables.get_mut(n).unwrap().prev_ts = Some(ts);
         }
-        self.update_tables(events, &present, &stale);
+        // In PREV (PREV φ), the outer table must read the inner one as it was at
+        // this time-point, i.e. before it is updated.  A table only reads those
+        // defined before it, so go backwards.
+        for i in stale.iter().collect::<Vec<_>>().into_iter().rev() {
+            let n = self.table_name(i);
+            self.tables.get_mut(n).unwrap().clear();
+            let mut one = BitSet::default();
+            one.insert(i);
+            self.update_tables(events, &present, &one);
+        }
     }
 
     /// Like `update_tables_and_lets` but only processes the given tables
