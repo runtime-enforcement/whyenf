@@ -29,6 +29,7 @@ What the theorem does **not** say:
   `WindowsAre`, and `StepsOk` (times do not decrease, and events have the right arguments).
   Programs with filter lets whose guards bind only some of their variables do not satisfy
   `Good`. The compiler emits such lets (`probe_filter`).
+  `Example.lean` shows that a small program satisfies the first three.
 * Anything about the default engine, which shares only `window.rs` and `table.rs`, or about
   the compiler from MFOTL and the parsing of programs and logs.
 
@@ -167,4 +168,5 @@ Building `enfflash` itself needs Python 3.8 to 3.13; `PYO3_PYTHON=<path>` select
 | `Commit.lean`, `EngineCommit.lean` | the tables after a time-point: in the semantics, and in the engine |
 | `EngineMain.lean` | `saturate` is `Saturate`, `react` is `μ`, `act` is `ν` |
 | `EngineRun.lean` | the initial state, and `engine_correct` |
+| `Example.lean` | a program that satisfies the assumptions |
 | `Eager.lean` | updating a table before reading it |
