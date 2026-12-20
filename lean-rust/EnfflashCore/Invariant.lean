@@ -273,15 +273,11 @@ theorem entering_start (h : WInv a b now₀ T act ent lea latest) (hn : now₀ �
   le := by simp
 
 /-- Taking out the rows of `k`. -/
-theorem entering_step (h : WInv a b now₀ T act₀ ent lea latest)
-    (hE : Entering a b now₀ now T P act) {k : U64} (hk : k.val ≤ now) (hP : k ∉ P)
-    (hne : ent k ≠ []) {act' : Counts R}
-    (hact : ∀ r, cnt (act' r) = cnt (act r) + (ent k).count r)
-    (hnz : ∀ r n, act' r = some n → n.val ≠ 0) :
-    Entering a b now₀ now T (insert k P) act' where
-  h_act := by
-    intro r
-    rw [hact, hE.h_act, ← Multiset.coe_count, h.h_ent, count_rowsAt]
+theorem entering_num (h : WInv a b now₀ T act₀ ent lea latest)
+    (hE : Entering a b now₀ now T P act) {k : U64} (hk : k.val ≤ now) (hP : k ∉ P) (r : R) :
+    cnt (act r) + (ent k).count r = num T (fun t => (t + a ≤ now ∧ ∀ b' ∈ b, now₀ ≤ t + b') ∧
+      (now₀ < t + a → ∃ k' ∈ insert k P, k'.val = t + a)) r := by
+    rw [hE.h_act, ← Multiset.coe_count, h.h_ent, count_rowsAt]
     symm
     refine num_split (fun x _ => ?_) (fun t => ?_) r
     · unfold EntersAt
@@ -301,6 +297,14 @@ theorem entering_step (h : WInv a b now₀ T act₀ ent lea latest)
       unfold EntersAt at h₃
       obtain ⟨k', hk', e⟩ := h₂ (by omega)
       exact hP (by rwa [UScalar.eq_of_val_eq (e.trans h₃)] at hk')
+
+theorem entering_step (h : WInv a b now₀ T act₀ ent lea latest)
+    (hE : Entering a b now₀ now T P act) {k : U64} (hk : k.val ≤ now) (hP : k ∉ P)
+    {act' : Counts R}
+    (hact : ∀ r, cnt (act' r) = cnt (act r) + (ent k).count r)
+    (hnz : ∀ r n, act' r = some n → n.val ≠ 0) :
+    Entering a b now₀ now T (insert k P) act' where
+  h_act := fun r => by rw [hact, h.entering_num hE hk hP]
   nz := hnz
   le := by
     intro k' hk'
