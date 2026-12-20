@@ -1,0 +1,38 @@
+[Enforcer] @0 OK.
+[Enforcer] @0 OK.
+[Enforcer] @0 OK.
+[Enforcer] @0 OK.
+[Enforcer] @0 nothing to do proactively.
+[Enforcer] @1 nothing to do proactively.
+[Enforcer] @2 nothing to do proactively.
+[Enforcer] @3 OK.
+[Enforcer] @3 nothing to do proactively.
+[Enforcer] @4 OK.
+[Enforcer] @4 nothing to do proactively.
+[Enforcer] @5 OK.
+[Enforcer] @5 proactively commands:
+Cause:
+B(1), C(1), B(2), C(2)
+OK.
+[Enforcer] @6 OK.
+[Enforcer] @6 nothing to do proactively.
+[Enforcer] @7 OK.
+[Enforcer] @7 nothing to do proactively.
+[Enforcer] @8 nothing to do proactively.
+[Enforcer] @9 OK.
+[Enforcer] @9 nothing to do proactively.
+[Enforcer] @10 proactively commands:
+Cause:
+B(3), C(3)
+OK.
+[Enforcer] @11 nothing to do proactively.
+[Enforcer] @12 nothing to do proactively.
+[Enforcer] @13 nothing to do proactively.
+[Enforcer] @14 nothing to do proactively.
+[Enforcer] @15 nothing to do proactively.
+[Enforcer] @16 nothing to do proactively.
+[Enforcer] @17 nothing to do proactively.
+[Enforcer] @18 nothing to do proactively.
+[Enforcer] @19 nothing to do proactively.
+[Enforcer] @20 OK.
+[Enforcer] @20 nothing to do proactively.

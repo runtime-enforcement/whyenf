@@ -912,8 +912,8 @@ let collect_synthetic_event_decls
           let name_args_opt = match effect with
             | Cau (name, args) -> Some (name, args)
             | Sup (name, args) -> Some (name, args)
-            | EventuallyCau (_, name, args) -> Some (name, args)
-            | EventuallySup (_, name, args) -> Some (name, args)
+            | EventuallyCau (_, name, args, _) -> Some (name, args)
+            | EventuallySup (_, name, args, _) -> Some (name, args)
             | NextCau (_, name, args) -> Some (name, args)
             | NextSup (_, name, args) -> Some (name, args)
             | _ -> None
@@ -951,6 +951,33 @@ let extract_label_from_effect_name name =
   | Some s -> fst (parse_label_name s)
   | None -> None
 
+(* The number of the current time-point of the output trace (unlike [tp], it also
+   counts the time-points inserted by the enforcer).  Built into the engine. *)
+let out_tp v = Enfflash.(GEvent { ep_name = "_tp"; ep_args = [PAVar v] })
+let start_var = "_start" and held_var = "_held"
+
+(* Add a guard to every disjunct of a clause. *)
+let add_guard g (cl : Enfflash.clause) : Enfflash.clause =
+  { cl with cl_patterns = match cl.cl_patterns with
+        | [] -> [[g]]
+        | conjs -> List.map conjs ~f:(fun c -> c @ [g]) }
+
+(* The condition under which an obligation must still be discharged at its
+   deadline: its operand has not held since it started. *)
+let validate_of_held (h : held) : Enfflash.filter_expr =
+  let args = List.map h.h_args ~f:term_to_ef in
+  let name = sanitize_name h.h_name in
+  Enfflash.(FNot (
+      if h.h_marker then
+        FAnd (FTableLookup (name, args @ [TEVar held_var]),
+              FCompare (TEVar held_var, CmpGe, TEVar start_var))
+      else FTableLookup (name, args)))
+
+(* A [held] table with a marker also stores the number of the time-point. *)
+let mark_held (td : Enfflash.table_def) : Enfflash.table_def =
+  { td with td_columns = td.td_columns @ [(held_var, Enfflash.EfInt)];
+            td_add_clause = add_guard (out_tp held_var) td.td_add_clause }
+
 let compile_clause_to_rules ~(let_map: Tnformula.let_map) (clause: Clause.t) : Enfflash.rule_def list =
   let trigger_clause = trigger_to_clause ~let_map clause.trigger in
   (* Source label propagated from a [Label] wrapper (innermost first).  Takes
@@ -963,6 +990,8 @@ let compile_clause_to_rules ~(let_map: Tnformula.let_map) (clause: Clause.t) : E
     | None   -> extract_label_from_effect_name name in
   let effects_info =
     List.filter_map clause.effects ~f:(fun effect ->
+        let held = Effect.held effect in
+        Option.map ~f:(fun info -> info, held) @@
         match effect with
         | Cau (name, args) ->
           let params = List.map args ~f:term_to_ef in
@@ -972,11 +1001,11 @@ let compile_clause_to_rules ~(let_map: Tnformula.let_map) (clause: Clause.t) : E
           let params = List.map args ~f:term_to_ef in
           let label = label_of name in
           Some (sanitize_name name, params, Enfflash.RSuppress, None, None, label)
-        | EventuallyCau (i, name, args) ->
+        | EventuallyCau (i, name, args, _) ->
           let params = List.map args ~f:term_to_ef in
           let label = label_of name in
           Some (sanitize_name name, params, Enfflash.RCause, interval_to_delay i, None, label)
-        | EventuallySup (i, name, args) ->
+        | EventuallySup (i, name, args, _) ->
           let params = List.map args ~f:term_to_ef in
           let label = label_of name in
           Some (sanitize_name name, params, Enfflash.RSuppress, interval_to_delay i, None, label)
@@ -992,7 +1021,8 @@ let compile_clause_to_rules ~(let_map: Tnformula.let_map) (clause: Clause.t) : E
           let label = label_of name in
           Some (sanitize_name name, params, Enfflash.RSuppress, None, Some (List.length itvs), label)
         | _ -> None) in
-  List.map effects_info ~f:(fun (ev_name, params, action, delay, tp_offset, label) ->
+  List.map effects_info ~f:(fun ((ev_name, params, action, delay, tp_offset, label), held) ->
+      let marked = Option.exists held ~f:(fun h -> h.h_marker) in
       Enfflash.{
         rd_label      = label;
         rd_event      = ev_name;
@@ -1000,8 +1030,8 @@ let compile_clause_to_rules ~(let_map: Tnformula.let_map) (clause: Clause.t) : E
         rd_action     = action;
         rd_delay      = delay;
         rd_tp_offset  = tp_offset;
-        rd_trigger    = trigger_clause;
-        rd_validate   = None;
+        rd_trigger    = if marked then add_guard (out_tp start_var) trigger_clause else trigger_clause;
+        rd_validate   = Option.map held ~f:validate_of_held;
       })
 
 (* Fix default Int(0) values in rule params when the target event expects a
@@ -1157,6 +1187,11 @@ let compile
   let agg_lets  = ref [] in
   let top_lets  = ref [] in
   let items     = ref [] in
+  let marked_held =
+    Set.of_list (module String)
+      (List.concat_map clauses ~f:(fun c ->
+           List.filter_map c.effects ~f:Effect.held
+           |> List.filter_map ~f:(fun h -> Option.some_if h.h_marker h.h_name))) in
   (* ── Process each compiled let ────────────────────────────────────────── *)
   List.iter lets ~f:(fun (cl : Tnformula.let_def) ->
       let name = cl.name and args = cl.args
@@ -1170,7 +1205,9 @@ let compile
         | Some switch ->
           (match compile_let_from_switch ~let_map ~name:vname ~label:vlabel ~args ~force_filter ~probe_filter ~switch () with
            | `Let ld  -> let_defs := ld :: !let_defs; items := Enfflash.PiLet ld :: !items
-           | `Table td -> tables := td :: !tables; items := Enfflash.PiTable td :: !items
+           | `Table td ->
+             let td = if Set.mem marked_held vname then mark_held td else td in
+             tables := td :: !tables; items := Enfflash.PiTable td :: !items
            | `Agg ad -> agg_lets := ad :: !agg_lets; items := Enfflash.PiAgg ad :: !items
            | `Top td -> top_lets := td :: !top_lets; items := Enfflash.PiTop td :: !items)
         | None ->
@@ -1241,6 +1278,11 @@ let compile
   let table_names =
     Set.of_list (module String)
       (List.map (List.rev !tables) ~f:(fun td -> td.Enfflash.td_name)) in
+  let once_names =
+    Set.of_list (module String)
+      (List.filter_map !tables ~f:(fun td ->
+           Option.some_if (not td.Enfflash.td_lagged && Option.is_none td.td_remove_clause)
+             td.Enfflash.td_name)) in
   let let_def_names =
     Set.of_list (module String)
       (List.map (List.rev !let_defs) ~f:(fun ld -> ld.Enfflash.ld_name)) in
@@ -1251,7 +1293,18 @@ let compile
         | Enfflash.RCause
           when String.is_prefix rule.rd_event ~prefix:"Cau_" ->
           let target_name = String.drop_prefix rule.rd_event 4 in
-          if Set.mem known_names target_name then
+          if Option.is_some rule.rd_delay || Option.is_some rule.rd_tp_offset then
+            (* A deferred effect must hold when it is due: that T holds now does
+               not discharge it.  Check T then, provided that it is a [Once]
+               table: an event of the last time-point would not count. *)
+            if Set.mem once_names target_name then
+              let guard = Enfflash.FNot (
+                  Enfflash.FTableLookup (target_name, rule.rd_params)) in
+              { rule with rd_validate = Some (match rule.rd_validate with
+                    | None -> guard
+                    | Some f -> Enfflash.FAnd (f, guard)) }
+            else rule
+          else if Set.mem known_names target_name then
             let guard = Enfflash.FNot (
                 Enfflash.FTableLookup (target_name, rule.rd_params)) in
             let new_filter = match rule.rd_trigger.cl_filter with

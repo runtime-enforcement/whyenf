@@ -490,5 +490,33 @@
         "formula": "85_agg_window_expiry.mfotl",
         "log": "agg_window.log",
         "output": "85_agg_window_expiry.out"
+    },
+    {
+        "label": "86_eventually_held",
+        "sig": "eventually_held.sig",
+        "formula": "86_eventually_held.mfotl",
+        "log": "eventually_held.log",
+        "output": "86_eventually_held.out"
+    },
+    {
+        "label": "87_eventually_held_conj",
+        "sig": "eventually_held.sig",
+        "formula": "87_eventually_held_conj.mfotl",
+        "log": "eventually_held.log",
+        "output": "87_eventually_held_conj.out"
+    },
+    {
+        "label": "88_eventually_exists_now",
+        "sig": "eventually_held.sig",
+        "formula": "88_eventually_exists_now.mfotl",
+        "log": "eventually_exists.log",
+        "output": "88_eventually_exists_now.out"
+    },
+    {
+        "label": "89_prev_prev",
+        "sig": "eventually_held.sig",
+        "formula": "89_prev_prev.mfotl",
+        "log": "prev_prev.log",
+        "output": "89_prev_prev.out"
     }
 ]

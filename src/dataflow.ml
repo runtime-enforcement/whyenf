@@ -58,7 +58,7 @@ let rec collect_atoms (f : TF.t) (acc : (string * Tterm.t list) list)
 let effect_targets (c : Clause.t) : (string * Tterm.t list) list =
   List.filter_map c.Clause.effects ~f:(function
       | Effect.Cau (r, a) | Effect.Sup (r, a)
-      | Effect.EventuallyCau (_, r, a) | Effect.EventuallySup (_, r, a)
+      | Effect.EventuallyCau (_, r, a, _) | Effect.EventuallySup (_, r, a, _)
       | Effect.NextCau (_, r, a) | Effect.NextSup (_, r, a) -> Some (r, a)
       | Effect.NextTT _ -> None)
 

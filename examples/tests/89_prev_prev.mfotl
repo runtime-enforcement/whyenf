@@ -1,0 +1,1 @@
+ALWAYS (FORALL x. (D(x) AND PREV (PREV[0,4] B(x))) IMPLIES NOT D(x))

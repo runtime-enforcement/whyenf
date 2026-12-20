@@ -174,10 +174,10 @@ let effects_on (ev : string) (c : Clause.t) : (ES.action * Tterm.t list * bool) 
   List.filter_map c.Clause.effects ~f:(fun eff ->
       match eff with
       | Effect.Cau (r, a) when String.equal r ev -> Some (ES.Cau, a, false)
-      | Effect.EventuallyCau (_, r, a) | Effect.NextCau (_, r, a)
+      | Effect.EventuallyCau (_, r, a, _) | Effect.NextCau (_, r, a)
         when String.equal r ev -> Some (ES.Cau, a, true)
       | Effect.Sup (r, a) when String.equal r ev -> Some (ES.Sup, a, false)
-      | Effect.EventuallySup (_, r, a) | Effect.NextSup (_, r, a)
+      | Effect.EventuallySup (_, r, a, _) | Effect.NextSup (_, r, a)
         when String.equal r ev -> Some (ES.Sup, a, true)
       | _ -> None)
 

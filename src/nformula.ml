@@ -77,19 +77,32 @@ module Trigger = struct
     
 end
 
+(* The table that tells whether the operand φ of a deferred effect ◊[a,b] φ
+   has held since the obligation started.  It stores when φ(x̄) held during
+   the last b-a time units, so that at the deadline, b time units after the
+   start, it covers just the interval [a,b].  If a = 0, time-points that
+   precede the start but have the same timestamp must be excluded:
+   with [h_marker], the table also stores the number of the time-point, which
+   is compared to that of the start. *)
+type held = {
+  h_name   : string;
+  h_args   : Term.t list;
+  h_marker : bool;
+}
+
 module Effect = struct
   type t =
     | Cau of string * Tterm.t list
     | Sup of string * Tterm.t list
-    | EventuallyCau of Interval.t * string * Tterm.t list
-    | EventuallySup of Interval.t * string * Tterm.t list
+    | EventuallyCau of Interval.t * string * Tterm.t list * held option
+    | EventuallySup of Interval.t * string * Tterm.t list * held option
     | NextCau of Interval.t list * string * Tterm.t list
     | NextTT  of Interval.t list
     | NextSup of Interval.t list * string * Tterm.t list
 
-  let eventualize itv = function
-    | Cau (r, trms) -> EventuallyCau (itv, r, trms)
-    | Sup (r, trms) -> EventuallySup (itv, r, trms)
+  let eventualize itv held = function
+    | Cau (r, trms) -> EventuallyCau (itv, r, trms, held)
+    | Sup (r, trms) -> EventuallySup (itv, r, trms, held)
 
   let nextize itvs = function
     | Cau (r, trms) -> NextCau (itvs, r, trms)
@@ -98,7 +111,7 @@ module Effect = struct
   let to_string = function
     | Cau (r, trms) -> Printf.sprintf "%s(%s)" r (Tterm.list_to_string trms)
     | Sup (r, trms) -> Printf.sprintf "¬%s(%s)" r (Tterm.list_to_string trms)
-    | EventuallyCau (itv, r, trms) -> Printf.sprintf "◊%s %s(%s)" (Interval.to_string itv) r (Tterm.list_to_string trms)
+    | EventuallyCau (itv, r, trms, _) -> Printf.sprintf "◊%s %s(%s)" (Interval.to_string itv) r (Tterm.list_to_string trms)
     | NextTT itvs -> Printf.sprintf "○%s ⊤" (Etc.string_list_to_string (List.map ~f:Interval.to_string itvs))
     | NextCau (itvs, r, trms) -> Printf.sprintf "○%s %s(%s)"
                                    (Etc.string_list_to_string (List.map ~f:Interval.to_string itvs))
@@ -117,7 +130,7 @@ module Effect = struct
                        ; info = info Enftype.cau }
     | Sup (r, trms) -> { form = Neg ({ form = Predicate (r, trms); info = info Enftype.sup })
                        ; info = info Enftype.cau }
-    | EventuallyCau (itv, r, trms) -> { form = Eventually (itv, { form = Predicate (r, trms); info = info Enftype.cau })
+    | EventuallyCau (itv, r, trms, _) -> { form = Eventually (itv, { form = Predicate (r, trms); info = info Enftype.cau })
                                       ; info = info Enftype.cau }
     | NextTT itvs -> add_next { form = TT; info = info Enftype.cau } itvs
     | NextCau (itvs, r, trms) -> add_next (to_typed (Cau (r, trms))) itvs
@@ -126,19 +139,23 @@ module Effect = struct
   let map_predicate ~f = function
     | Cau (r, trms) -> Cau (f true r, trms)
     | Sup (r, trms) -> Sup (f false r, trms)
-    | EventuallyCau (itv, r, trms) -> EventuallyCau (itv, f true r, trms)
-    | EventuallySup (itv, r, trms) -> EventuallySup (itv, f false r, trms)
+    | EventuallyCau (itv, r, trms, h) -> EventuallyCau (itv, f true r, trms, h)
+    | EventuallySup (itv, r, trms, h) -> EventuallySup (itv, f false r, trms, h)
     | NextTT n -> NextTT n
     | NextCau (n, r, trms) -> NextCau (n, f true r, trms)
     | NextSup (n, r, trms) -> NextSup (n, f false r, trms)
 
   let fvs es = fvs (List.map ~f:to_typed es)
 
+  let held = function
+    | EventuallyCau (_, _, _, h) | EventuallySup (_, _, _, h) -> h
+    | _ -> None
+
   let predicates = function
     | Cau (r, _)
     | Sup (r, _)
-    | EventuallyCau (_, r, _)
-    | EventuallySup (_, r, _)
+    | EventuallyCau (_, r, _, _)
+    | EventuallySup (_, r, _, _)
     | NextCau (_, r, _)
     | NextSup (_, r, _) -> Set.singleton (module String) r
     | NextTT _ -> Set.empty (module String)
@@ -374,6 +391,7 @@ type let_map = (string, let_def, String.comparator_witness) Map.t
 
 type t = {
   let_names : string list;
+  held_names : string list; (* those of the lets that are [held] tables *)
   let_map   : let_map;
   sols      : enf_sols;
 }

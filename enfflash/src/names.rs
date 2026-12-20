@@ -36,7 +36,7 @@ impl Interner {
 static INTERNER: LazyLock<RwLock<Interner>> = LazyLock::new(|| {
     let mut t = Interner { ids: FxHashMap::default(), strs: Vec::new() };
     // In the order of the constants of `Name`.
-    for s in ["", "tp", "ts", "tick"] { t.intern(s); }
+    for s in ["", "tp", "ts", "tick", "_tp"] { t.intern(s); }
     RwLock::new(t)
 });
 
@@ -45,6 +45,8 @@ impl Name {
     pub const TP:    Name = Name(1);
     pub const TS:    Name = Name(2);
     pub const TICK:  Name = Name(3);
+    /// The number of the time-point in the output trace: see `Engine::out_tp`.
+    pub const OUT_TP: Name = Name(4);
 
     pub fn new(s: &str) -> Name {
         if let Some(&i) = INTERNER.read().unwrap().ids.get(s) { return Name(i); }
@@ -253,7 +255,7 @@ mod tests {
 
     #[test]
     fn names() {
-        for (n, s) in [(Name::EMPTY, ""), (Name::TP, "tp"), (Name::TS, "ts"), (Name::TICK, "tick")] {
+        for (n, s) in [(Name::EMPTY, ""), (Name::TP, "tp"), (Name::TS, "ts"), (Name::TICK, "tick"), (Name::OUT_TP, "_tp")] {
             assert_eq!(Name::new(s), n);
             assert_eq!(n.as_str(), s);
         }

@@ -30,16 +30,21 @@ module Trigger : sig
        * (string, String.comparator_witness) Set.t
 end
 
+(** The table that tells whether the operand of a deferred effect has held since
+    the obligation started (see nformula.ml). *)
+type held = { h_name : string; h_args : Tterm.t list; h_marker : bool }
+
 module Effect : sig
   type t =
     | Cau of string * Tterm.t list
     | Sup of string * Tterm.t list
-    | EventuallyCau of Interval.t * string * Tterm.t list
-    | EventuallySup of Interval.t * string * Tterm.t list
+    | EventuallyCau of Interval.t * string * Tterm.t list * held option
+    | EventuallySup of Interval.t * string * Tterm.t list * held option
     | NextCau of Interval.t list * string * Tterm.t list
     | NextTT of Interval.t list
     | NextSup of Interval.t list * string * Tterm.t list
-  val eventualize : Interval.t -> t -> t
+  val eventualize : Interval.t -> held option -> t -> t
+  val held : t -> held option
   val nextize : Interval.t list -> t -> t
   val to_string : t -> string
   val to_typed : t -> typed_t
@@ -143,6 +148,7 @@ type let_map = (string, let_def, String.comparator_witness) Map.t
 
 type t = {
   let_names : string list;
+  held_names : string list; (* those of the lets that are [held] tables *)
   let_map   : let_map;
   sols      : enf_sols;
 }

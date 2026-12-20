@@ -15,11 +15,5 @@
 Cause:
 B(1)
 OK.
-[Enforcer] @12 proactively commands:
-Cause:
-B(1)
-OK.
-[Enforcer] @13 proactively commands:
-Cause:
-B(1)
-OK.
+[Enforcer] @12 nothing to do proactively.
+[Enforcer] @13 nothing to do proactively.

@@ -328,6 +328,59 @@ let types (t: Enftype.t) (norm: Lformula.t) (b: Interval.v) : 'a Verdict.v =
         (List.map clauses ~f:(fun (c : Clause.t) ->
              { c with Clause.labels = s :: c.Clause.labels }), constr))) in
 
+  (* The tables telling whether the operand of a deferred effect has held since
+     its obligation started (see [Nformula.held]), as lets, in order. *)
+  let held_lets : let_def list ref = ref [] in
+
+  (* The table for ◊_i f.  [None] if its rows cannot be enumerated because a
+     variable of [f] is not guarded: the effect is then applied at the
+     deadline whether or not [f] has held. *)
+  let held_of (m : let_map) (i : Interval.t) (f : Tyformula.t) : held option =
+    let seconds s = Time.Span.min_seconds s in
+    let a = seconds (Interval.left i) in
+    match Interval.right i with
+    | Some b when seconds b >= a ->
+      let window = Interval.lclosed_rclosed_BI (Time.Span.make "0" "s")
+          (Time.Span.make (Int.to_string (seconds b - a)) "s") in
+      let make params f args =
+        match normalize_trigger ~vars:(Some params) (guard_map_of_let_map m) (Trigger.make f) true f with
+        | Possible [trigger] ->
+          let trigger = { trigger with Trigger.filter = make_past_only true trigger.filter } in
+          let body = make_dummy (Once (window, f)) in
+          let name = match List.find !held_lets ~f:(fun h -> Tyformula.equal h.body body) with
+            | Some h -> h.name
+            | None ->
+              let name = "Held" ^ Int.to_string (List.length !held_lets) in
+              let impossible = Verdict.Impossible (Verdict.Errors.EFormula (None, f, Enftype.obs)) in
+              held_lets := !held_lets @ [{
+                  name; enftype_opt = None; args = List.map params ~f:(fun v -> (v, None));
+                  body; origin = body; cau_sols = impossible; sup_sols = impossible;
+                  switch_pos_opt = Some (Switch.Once (window, trigger));
+                  switch_neg_opt = None; filter_trigger_opt = None }];
+              name in
+          Some { h_name = name; h_args = args; h_marker = (a = 0) }
+        | _ -> None in
+      let params = Set.elements (fv f) in
+      (match make params f (List.map params ~f:Term.dummy_var) with
+       | Some h -> Some h
+       | None ->
+         (* For a single event such as B(g(x)), store its arguments instead. *)
+         match f.form with
+         | Predicate (r, trms) ->
+           (match Hashtbl.find Sig.table r with
+            | Some (Sig.Pred p) ->
+              let params = List.mapi p.arg_ttts ~f:(fun k (_, ttt) ->
+                  match ttt with
+                  | Ctxt.TConst tt -> Some ("_h" ^ Int.to_string k, tt)
+                  | _ -> None) in
+              (match Option.all params with
+               | Some params when List.length params = List.length trms ->
+                 make params (make_dummy (Predicate (r, List.map params ~f:Term.dummy_var))) trms
+               | _ -> None)
+            | _ -> None)
+         | _ -> None)
+    | _ -> None in
+
   (* Main auxiliary function: normalize enforceable formula *)
   let rec aux (m: let_map) (t: Enftype.t) (f: Tyformula.t) : enf_sols =
     let open Verdict in
@@ -433,6 +486,7 @@ let types (t: Enftype.t) (norm: Lformula.t) (b: Interval.v) : 'a Verdict.v =
                 | Impossible errors -> Impossible errors))
           | Eventually (i, f) ->
             let** solutions = aux m t f in
+            let held = held_of m (set_b i) f in
             let solutions =
               List.filter_map solutions ~f:(fun (clauses, constr) ->
                   match Option.all (List.map clauses ~f:(fun { Clause.trigger; effects; labels } ->
@@ -440,7 +494,7 @@ let types (t: Enftype.t) (norm: Lformula.t) (b: Interval.v) : 'a Verdict.v =
                       let are_effects_simple = List.for_all effects
                           ~f:(fun effect -> match effect with Cau _ | Sup _ -> true | _ -> false) in
                       if is_trigger_trivial && are_effects_simple then
-                        Some { Clause.trigger; effects = List.map effects ~f:(Effect.eventualize (set_b i)); labels }
+                        Some { Clause.trigger; effects = List.map effects ~f:(Effect.eventualize (set_b i) held); labels }
                       else
                         None))
                   with
@@ -620,13 +674,14 @@ let types (t: Enftype.t) (norm: Lformula.t) (b: Interval.v) : 'a Verdict.v =
                 | Impossible errors -> Impossible errors))
           | Always (i, f) ->
             let* solutions = aux m t f in
+            let held = held_of m (set_b i) (ac_simplify (make_dummy (Neg f))) in
             List.filter_map solutions ~f:(fun (clauses, constr) ->
                 match Option.all (List.map clauses ~f:(fun { Clause.trigger; effects; labels } ->
                     let is_trigger_trivial = match trigger.Trigger.filter.form with TT -> true | _ -> false in
                     let are_effects_simple = List.for_all effects
                         ~f:(fun effect -> match effect with Cau _ -> true | _ -> false) in
                     if is_trigger_trivial && are_effects_simple then
-                      Some { Clause.trigger; effects = List.map effects ~f:(Effect.eventualize (set_b i)); labels }
+                      Some { Clause.trigger; effects = List.map effects ~f:(Effect.eventualize (set_b i) held); labels }
                     else
                       None))
                 with | Some clauses -> Some (clauses, constr)
@@ -936,8 +991,11 @@ let types (t: Enftype.t) (norm: Lformula.t) (b: Interval.v) : 'a Verdict.v =
     (match sols, !unguarded_lets with
      | Verdict.Impossible err, _ -> Verdict.Impossible err
      | _, (_ :: _ as errs) -> Verdict.Impossible (Verdict.Errors.EConj errs)
-     | _ -> Verdict.Possible [{ let_names = List.map lets ~f:(fun le -> le.name);
-                                let_map = m; sols }])
+     | _ ->
+       let let_names = List.map (lets @ !held_lets) ~f:(fun le -> le.name) in
+       let let_map = List.fold !held_lets ~init:m ~f:(fun m h -> Map.set m ~key:h.name ~data:h) in
+       Verdict.Possible [{ let_names; let_map; sols;
+                           held_names = List.map !held_lets ~f:(fun h -> h.name) }])
   | errors -> Verdict.Impossible (Verdict.Errors.EConj errors)
 
 

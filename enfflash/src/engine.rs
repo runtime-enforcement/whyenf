@@ -273,7 +273,7 @@ impl Requirements<'_> {
     }
 
     fn best(r: &Requires) -> Option<&NameSet> {
-        r.iter().min_by_key(|s| (s.contains(Name::TP) || s.contains(Name::TS), s.iter().count()))
+        r.iter().min_by_key(|s| ([Name::TP, Name::TS, Name::OUT_TP].iter().any(|b| s.contains(*b)), s.iter().count()))
     }
 
     fn filter(&self, f: &FilterExpr) -> Requires {
@@ -669,6 +669,12 @@ pub struct Engine {
     /// Monotonic time-point index, incremented once per processed time-point
     /// (tick or real).  Injected as the argument of the builtin `tp(i)` event.
     tp_counter: u64,
+    /// The number of time-points in the output trace so far, including those
+    /// inserted by ν, which `tp_counter` does not count.  Argument of the
+    /// builtin `_tp(i)` event, which marks when an obligation started.
+    out_tp: u64,
+    /// Whether the program reads `_tp`, which is otherwise left out.
+    uses_out_tp: bool,
     /// Events of the most recently processed real time-point.  Obligation
     /// `validate` filters are discharged later (by `emit_proactive`) without an
     /// event context of their own; they compute any let-bindings they reach
@@ -899,6 +905,8 @@ pub struct EngineState {
     pub last_proactive_ts: Option<u64>,
     #[serde(default)]
     pub tp_counter: u64,
+    #[serde(default)]
+    pub out_tp: u64,
 }
 
 impl Engine {
@@ -916,6 +924,7 @@ impl Engine {
         // proper trace events.
         event_names.insert(Name::TP);
         event_names.insert(Name::TS);
+        event_names.insert(Name::OUT_TP);
 
         let mut tables = NameMap::default();
         
@@ -1037,6 +1046,7 @@ impl Engine {
                 .collect()
         };
         let index = Index::new(&program, &event_names);
+        let uses_out_tp = index.dependents.contains_key(Name::OUT_TP);
         let lag_filled = vec![None; index.tables.len()];
         let live_aggs: NameMap<LiveAgg> = program.agg_lets.iter()
             .filter_map(|ad| Some((ad.name, LiveAgg::new(ad, &program.tables)?)))
@@ -1091,6 +1101,8 @@ impl Engine {
             next_tp_obligations: Vec::new(),
             current_ts: None,
             tp_counter: 0,
+            out_tp: 0,
+            uses_out_tp,
             last_events: Vec::new(),
             last_proactive_ts: None,
             label_mode,
@@ -1219,6 +1231,7 @@ impl Engine {
             current_ts: self.current_ts,
             last_proactive_ts: self.last_proactive_ts,
             tp_counter: self.tp_counter,
+            out_tp: self.out_tp,
         };
         let json = serde_json::to_string(&state)
             .unwrap_or_else(|e| panic!("Failed to serialize state: {}", e));
@@ -1248,6 +1261,7 @@ impl Engine {
         self.current_ts = state.current_ts;
         self.last_proactive_ts = state.last_proactive_ts;
         self.tp_counter = state.tp_counter;
+        self.out_tp = state.out_tp;
         // column_indexes is #[serde(skip)]: rebuild the per-column hash indexes
         // now, so the first lookup after restore is an O(1) index probe instead
         // of a full linear scan over every row of every table.
@@ -1335,6 +1349,17 @@ impl Engine {
             vlog!(self, "  → tick time-point: skipping reactive processing");
             return;
         }
+
+        // Number the time-point only now, after those inserted before it.
+        let numbered;
+        let tp: &TimePoint = if self.uses_out_tp {
+            let mut a = tp.clone();
+            a.events.push(self.next_out_tp());
+            numbered = a;
+            &numbered
+        } else {
+            tp
+        };
 
         // Record this time-point's events so that obligations discharged later
         // (after the timestamp advances) can compute their validate lets against
@@ -1865,7 +1890,13 @@ impl Engine {
         // checker — `ensure_lets_for_filter` mutates the let-tables).
         let validate_events = self.last_events.clone();
         let due_delayed = self.obligations.remove(&ts).unwrap_or_default();
-        for ob in due_delayed.iter().cloned() {
+        if !due_delayed.is_empty() {
+            // The deadline is now: the windows must say what holds at `ts`, not
+            // at the last time-point.  This has no effect on the trace.
+            self.advance_windows(ts);
+        }
+        let mut any_due = false;
+        for ob in due_delayed {
             let valid = match &ob.validate {
                 Some(f) => {
                     self.ensure_lets_for_filter(f, &validate_events);
@@ -1874,6 +1905,7 @@ impl Engine {
                 None => true,
             };
             if valid {
+                any_due = true;
                 let key = (ob.event.name, ob.event.args.clone());
                 match ob.action {
                     RuleAction::Cause => {
@@ -1899,8 +1931,9 @@ impl Engine {
         // `b` time units, and a proactive time-point in between would be
         // skipped by the NEXT count.
         let next_due = self.next_tp_obligations.iter().any(|ob| ob.deadline <= 1);
-        // ν inserts a time-point iff some obligation is due at it.
-        let point_exists = next_due || !due_delayed.is_empty();
+        // ν inserts a time-point iff some obligation is due at it and has not
+        // been fulfilled already.
+        let point_exists = next_due || any_due;
         if point_exists {
             // The proactive time-point is a time-point of the output trace:
             // advance metric tables and the gap window of lagged tables to
@@ -1948,9 +1981,11 @@ impl Engine {
         // events: e.g. a since-row whose left operand fails on C is dropped.
         // Saturate then commits the tables, so the effects carry to the next
         // time-point.
-        let seed: Vec<EventInstance> =
+        let mut seed: Vec<EventInstance> =
             proactive_cause.iter().map(|(e, _)| e.clone()).collect();
+        let number = (point_exists && self.uses_out_tp).then(|| self.next_out_tp());
         if !seed.is_empty() {
+            seed.extend(number);
             self.arm_tables();
             self.let_computed.clear();
             self.update_tables_and_lets(&seed);
@@ -2046,13 +2081,28 @@ impl Engine {
         }
     }
 
+    /// The event `_tp(i)` of a new time-point of the output trace.
+    fn next_out_tp(&mut self) -> EventInstance {
+        let i = self.out_tp;
+        self.out_tp += 1;
+        EventInstance { name: Name::OUT_TP, args: [Value::Int(i as i64)].into_iter().collect() }
+    }
+
     /// Advance the metric tables to the time-point at `ts`, and empty the
     /// lagged tables whose window excludes the gap since the previous one.
     fn advance_tables(&mut self, ts: u64) {
+        self.advance_windows(ts);
+        self.advance_lag_gaps(ts);
+    }
+
+    fn advance_windows(&mut self, ts: u64) {
         for i in self.index.windowed.iter() {
             let n = self.table_name(i);
             self.tables.get_mut(n).unwrap().advance(ts);
         }
+    }
+
+    fn advance_lag_gaps(&mut self, ts: u64) {
         for i in self.index.lagged.iter() {
             let n = self.table_name(i);
             // An emptied table must be refilled even if what it reads is unchanged.

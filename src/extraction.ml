@@ -254,6 +254,17 @@ let extract ?(orig : Tyformula.t option) (nf : Nformula.t) : Tnformula.t =
           let let_map = compile_lets nf.let_map sol in
           let let_clauses = List.concat (List.map (Map.data let_map) ~f:(fun cl -> cl.clauses)) in
           let clauses = clauses @ List.rev let_clauses in
+          (* Keep only the [held] tables that the chosen clauses read. *)
+          let held = Set.of_list (module String)
+              (List.concat_map clauses ~f:(fun c ->
+                   List.filter_map c.Clause.effects ~f:Effect.held
+                   |> List.map ~f:(fun h -> h.h_name))) in
+          let keep name =
+            Set.mem held name
+            || not (List.mem nf.held_names name ~equal:String.equal) in
+          let nf = { nf with let_names = List.filter nf.let_names ~f:keep;
+                             let_map = Map.filter_keys nf.let_map ~f:keep } in
+          let let_map = Map.filter_keys let_map ~f:keep in
           (* New enforceability analysis: build the Event Dependency Graph and,
              per SCC, (1) prove cause/suppress conditions incompatible via SMT
              and (2) prove the data-flow graph has no cycle through a non-stable

@@ -74,8 +74,8 @@ module EventSplit = struct
 
   (* Extract the (predicate, action) label from an Effect.t, if any. *)
   let effect_action : Effect.t -> (string * action) option = function
-    | Cau (r, _) | EventuallyCau (_, r, _) | NextCau (_, r, _) -> Some (r, Cau)
-    | Sup (r, _) | EventuallySup (_, r, _) | NextSup (_, r, _) -> Some (r, Sup)
+    | Cau (r, _) | EventuallyCau (_, r, _, _) | NextCau (_, r, _) -> Some (r, Cau)
+    | Sup (r, _) | EventuallySup (_, r, _, _) | NextSup (_, r, _) -> Some (r, Sup)
     | NextTT _ -> None
 
   (* ------------------------------------------------------------------ *)

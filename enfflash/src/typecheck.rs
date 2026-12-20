@@ -74,7 +74,8 @@ pub fn check_program(program: &Program) -> CheckErrors {
     // time-point index, `ts(t)` to the current timestamp.  The OCaml compiler
     // emits these as bare predicates (no `event` declaration); the engine
     // injects a singleton tuple for each into every real time-point.
-    for name in [Name::TP, Name::TS] {
+    // Likewise, `_tp(i)` is the number of the time-point in the output trace.
+    for name in [Name::TP, Name::TS, Name::OUT_TP] {
         te.events
             .entry(name)
             .or_insert_with(|| (vec![Ty::Int], RuleAction::Observe));
