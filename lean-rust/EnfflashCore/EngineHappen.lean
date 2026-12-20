@@ -220,7 +220,8 @@ theorem happen_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
     Ret (engine.Engine.happen K I e G.prog cause p r) fun x => SameDuties e x.2 ∧
       Run G τ T D x.2 (if cause then C ∪ {(p, G.cells r)} else C)
         (if cause then N else N ∪ {(p, G.cells r)}) ∧
-      (x.1 = false ↔ (p, G.cells r) ∈ if cause then C else N) := by
+      (x.1 = false ↔ (p, G.cells r) ∈ if cause then C else N) ∧
+      (x.1 = false → x.2.dirty = e.dirty) := by
   obtain ⟨t, ht, hP, hwd⟩ := h.mid.eventTable hp
   have hev : ∀ x ∈ C ∪ N ∪ {(p, G.cells r)}, IsEvent G x.1 := by
     rintro x (hx | rfl)

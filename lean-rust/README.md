@@ -131,4 +131,6 @@ the Rust toolchain `nightly-2026-09-17`.
 | `Support.lean`, `World.lean` | definitions are evaluated in order, with one result; what the relations of the engine mean, and what a change affects |
 | `EngineParts.lean`, `EngineAgg.lean`, `EngineEval.lean` | the engine computes the rows of clauses, aggregations and definitions as in the semantics |
 | `EngineState.lean` | the invariant of the engine, and that `refresh` makes all relations those of `Interp` |
+| `EngineSpec.lean` | which program of the paper a program of the engine stands for, and `interp_eq`: after `refresh`, the relations are those of `Interp` |
+| `EngineHappen.lean`, `EngineRules.lean` | events, rules, passes and sections do what `Update`, `pass` and `runSection` do |
 | `Eager.lean` | updating a table before reading it |
