@@ -127,5 +127,6 @@ the Rust toolchain `nightly-2026-09-17`.
 | `EvalMatch.lean`, `EvalJoin.lean` | matching guards: in the semantics, and in Rust |
 | `Eval.lean` | joins, filters, lets, and clauses |
 | `Ext.lean` | the specification of the engine, and its relation to the paper |
+| `TableCount.lean`, `TableMeans.lean` | tables as in the semantics: which table of `Paper` a table represents, and what adding, removing and restoring do to it |
 | `Support.lean`, `World.lean` | definitions are evaluated in order, with one result; what the relations of the engine mean, and what a change affects |
 | `Eager.lean` | updating a table before reading it |

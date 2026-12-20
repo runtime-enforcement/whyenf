@@ -142,7 +142,7 @@ def engine.push_row
                  alloc.vec.Vec.push out t
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::bucket]:
-    Source: 'src/table.rs', lines 306:4-309:5 -/
+    Source: 'src/table.rs', lines 310:4-313:5 -/
 def table.Table.bucket
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : table.Table V R) (constraint : (Std.Usize × V)) :
@@ -159,7 +159,7 @@ def table.Table.bucket
   else ok none
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::fewer]:
-    Source: 'src/table.rs', lines 314:4-322:5 -/
+    Source: 'src/table.rs', lines 318:4-326:5 -/
 def table.Table.fewer
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : table.Table V R) (constraints : Slice (Std.Usize × V))
@@ -179,7 +179,7 @@ def table.Table.fewer
                      ok (some b)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::most_selective]: loop body 0:
-    Source: 'src/table.rs', lines 329:8-338:5 -/
+    Source: 'src/table.rs', lines 333:8-342:5 -/
 @[rust_loop_body]
 def table.Table.most_selective_loop.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -203,7 +203,7 @@ def table.Table.most_selective_loop.body
   else ok (done (some best))
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::most_selective]: loop 0:
-    Source: 'src/table.rs', lines 329:8-338:5 -/
+    Source: 'src/table.rs', lines 333:8-342:5 -/
 @[rust_loop]
 def table.Table.most_selective_loop
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -217,7 +217,7 @@ def table.Table.most_selective_loop
     (best, i)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::most_selective]:
-    Source: 'src/table.rs', lines 326:4-338:5 -/
+    Source: 'src/table.rs', lines 330:4-342:5 -/
 @[reducible]
 def table.Table.most_selective
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -228,7 +228,7 @@ def table.Table.most_selective
     0#usize 1#usize
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::scan]:
-    Source: 'src/table.rs', lines 341:4-351:5
+    Source: 'src/table.rs', lines 345:4-355:5
     Visibility: public -/
 def table.Table.scan
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -259,7 +259,7 @@ def table.Table.scan
         | some rows => ok (table.Scan.Bucket rows)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::candidates]:
-    Source: 'src/table.rs', lines 356:4-362:5
+    Source: 'src/table.rs', lines 360:4-366:5
     Visibility: public -/
 def table.Table.candidates
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -693,7 +693,7 @@ def eval.join
   eval.join_loop0 collKeyInst collTupleInst rels atoms envs 0#usize
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::contains]:
-    Source: 'src/table.rs', lines 117:4-117:67
+    Source: 'src/table.rs', lines 120:4-120:67
     Visibility: public -/
 def table.Table.contains
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1188,7 +1188,7 @@ def window.Window.is_active
   ok (core.option.Option.is_some o)
 
 /-- [enfflash_core::table::publish]: loop body 0:
-    Source: 'src/table.rs', lines 61:4-71:5 -/
+    Source: 'src/table.rs', lines 64:4-74:5 -/
 @[rust_loop_body]
 def table.publish_loop.body
   {R : Type} (collKeyInst : coll.Key R) (rows : coll.Rows R) (active : Bool)
@@ -1226,7 +1226,7 @@ def table.publish_loop.body
   else ok (done feeds)
 
 /-- [enfflash_core::table::publish]: loop 0:
-    Source: 'src/table.rs', lines 61:4-71:5 -/
+    Source: 'src/table.rs', lines 64:4-74:5 -/
 @[rust_loop]
 def table.publish_loop
   {R : Type} (collKeyInst : coll.Key R) (feeds : alloc.vec.Vec (table.Feed R))
@@ -1239,7 +1239,7 @@ def table.publish_loop
     (feeds, i)
 
 /-- [enfflash_core::table::publish]:
-    Source: 'src/table.rs', lines 59:0-72:1 -/
+    Source: 'src/table.rs', lines 62:0-75:1 -/
 @[reducible]
 def table.publish
   {R : Type} (collKeyInst : coll.Key R) (feeds : alloc.vec.Vec (table.Feed R))
@@ -1249,7 +1249,7 @@ def table.publish
   table.publish_loop collKeyInst feeds rows active r 0#usize
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::publish]:
-    Source: 'src/table.rs', lines 155:4-159:5 -/
+    Source: 'src/table.rs', lines 158:4-162:5 -/
 def table.Table.publish
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : table.Table V R) (active : Bool) (r : R) :
@@ -1260,7 +1260,7 @@ def table.Table.publish
   ok { self with version := i, changed := true, feeds := v }
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::index_row]: loop body 0:
-    Source: 'src/table.rs', lines 123:8-127:9 -/
+    Source: 'src/table.rs', lines 126:8-130:9 -/
 @[rust_loop_body]
 def table.Table.index_row_loop.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1285,7 +1285,7 @@ def table.Table.index_row_loop.body
   else ok (done index)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::index_row]: loop 0:
-    Source: 'src/table.rs', lines 123:8-127:9 -/
+    Source: 'src/table.rs', lines 126:8-130:9 -/
 @[rust_loop]
 def table.Table.index_row_loop
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1298,7 +1298,7 @@ def table.Table.index_row_loop
     (index, i)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::index_row]:
-    Source: 'src/table.rs', lines 121:4-128:5 -/
+    Source: 'src/table.rs', lines 124:4-131:5 -/
 @[reducible]
 def table.Table.index_row
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1312,7 +1312,7 @@ def table.Table.index_row
 @[global_simps, irreducible] def table.SCAN_MAX : Std.Usize := 8#usize
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::build_index]: loop body 0:
-    Source: 'src/table.rs', lines 142:8-142:70
+    Source: 'src/table.rs', lines 145:8-145:70
     Visibility: public -/
 @[rust_loop_body]
 def table.Table.build_index_loop0.body
@@ -1330,7 +1330,7 @@ def table.Table.build_index_loop0.body
   else ok (done index)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::build_index]: loop 0:
-    Source: 'src/table.rs', lines 142:8-142:70
+    Source: 'src/table.rs', lines 145:8-145:70
     Visibility: public -/
 @[rust_loop]
 def table.Table.build_index_loop0
@@ -1344,7 +1344,7 @@ def table.Table.build_index_loop0
     index
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::build_index]: loop body 1:
-    Source: 'src/table.rs', lines 145:8-148:9
+    Source: 'src/table.rs', lines 148:8-151:9
     Visibility: public -/
 @[rust_loop_body]
 def table.Table.build_index_loop1.body
@@ -1365,7 +1365,7 @@ def table.Table.build_index_loop1.body
   else ok (done index)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::build_index]: loop 1:
-    Source: 'src/table.rs', lines 145:8-148:9
+    Source: 'src/table.rs', lines 148:8-151:9
     Visibility: public -/
 @[rust_loop]
 def table.Table.build_index_loop1
@@ -1380,7 +1380,7 @@ def table.Table.build_index_loop1
     (index, i)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::build_index]:
-    Source: 'src/table.rs', lines 139:4-150:5
+    Source: 'src/table.rs', lines 142:4-153:5
     Visibility: public -/
 def table.Table.build_index
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1405,7 +1405,7 @@ def table.Table.build_index
     else ok self
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::insert_row]:
-    Source: 'src/table.rs', lines 161:4-166:5 -/
+    Source: 'src/table.rs', lines 164:4-169:5 -/
 def table.Table.insert_row
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : table.Table V R) (r : R) :
@@ -1429,7 +1429,7 @@ def table.Table.insert_row
   else ok (false, { self with rows := r1 })
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::add]:
-    Source: 'src/table.rs', lines 177:4-196:5
+    Source: 'src/table.rs', lines 180:4-200:5
     Visibility: public -/
 def table.Table.add
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1441,10 +1441,12 @@ def table.Table.add
   if i != self.width
   then ok (false, self)
   else
+    let i1 ← self.added + 1#usize
     match self.window with
     | none =>
       let (new, self1) ←
-        table.Table.insert_row collKeyInst collTupleInst self r
+        table.Table.insert_row collKeyInst collTupleInst
+          { self with added := i1 } r
       if new
       then
         match self1.journal with
@@ -1457,7 +1459,7 @@ def table.Table.add
     | some w =>
       let (o, w1) ← window.Window.add collTupleInst.KeyInst w r
       match o with
-      | none => ok (false, { self with window := (some w1) })
+      | none => ok (false, { self with window := (some w1), added := i1 })
       | some op =>
         let active ← window.Window.is_active collTupleInst.KeyInst w1 r
         let o1 ←
@@ -1470,8 +1472,10 @@ def table.Table.add
         if active
         then
           table.Table.insert_row collKeyInst collTupleInst
-            { self with window := (some w1), journal := o1 } r
-        else ok (false, { self with window := (some w1), journal := o1 })
+            { self with window := (some w1), added := i1, journal := o1 } r
+        else
+          ok (false,
+            { self with window := (some w1), added := i1, journal := o1 })
 
 /-- [enfflash_core::engine::add_all]: loop body 0:
     Source: 'src/engine.rs', lines 134:4-137:5 -/
@@ -1530,7 +1534,7 @@ def window.Window.remove
     { self with active := c, entering := s, leaving := s1, latest := s2 })
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::unindex_row]: loop body 0:
-    Source: 'src/table.rs', lines 132:8-135:9 -/
+    Source: 'src/table.rs', lines 135:8-138:9 -/
 @[rust_loop_body]
 def table.Table.unindex_row_loop.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1553,7 +1557,7 @@ def table.Table.unindex_row_loop.body
   else ok (done index)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::unindex_row]: loop 0:
-    Source: 'src/table.rs', lines 132:8-135:9 -/
+    Source: 'src/table.rs', lines 135:8-138:9 -/
 @[rust_loop]
 def table.Table.unindex_row_loop
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1566,7 +1570,7 @@ def table.Table.unindex_row_loop
     (index, i)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::unindex_row]:
-    Source: 'src/table.rs', lines 130:4-136:5 -/
+    Source: 'src/table.rs', lines 133:4-139:5 -/
 @[reducible]
 def table.Table.unindex_row
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1576,7 +1580,7 @@ def table.Table.unindex_row
   table.Table.unindex_row_loop collKeyInst collTupleInst index r 0#usize
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::remove_row]:
-    Source: 'src/table.rs', lines 168:4-173:5 -/
+    Source: 'src/table.rs', lines 171:4-176:5 -/
 def table.Table.remove_row
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : table.Table V R) (r : R) :
@@ -1593,7 +1597,7 @@ def table.Table.remove_row
   else ok (false, { self with rows := r1 })
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::remove]:
-    Source: 'src/table.rs', lines 200:4-215:5
+    Source: 'src/table.rs', lines 204:4-219:5
     Visibility: public -/
 def table.Table.remove
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -2015,7 +2019,7 @@ def window.Op.row {R : Type} (self : window.Op R) : Result R := do
   | window.Op.Remove row _ _ _ _ => ok row
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::undo]:
-    Source: 'src/table.rs', lines 262:4-274:5 -/
+    Source: 'src/table.rs', lines 266:4-278:5 -/
 def table.Table.undo
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : table.Table V R) (c : table.Change R) :
@@ -2048,7 +2052,7 @@ def table.Table.undo
         ok self1
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::restore]: loop body 0:
-    Source: 'src/table.rs', lines 257:12-257:58
+    Source: 'src/table.rs', lines 261:12-261:58
     Visibility: public -/
 @[rust_loop_body]
 def table.Table.restore_loop.body
@@ -2065,7 +2069,7 @@ def table.Table.restore_loop.body
     ok (cont (j1, self1))
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::restore]: loop 0:
-    Source: 'src/table.rs', lines 257:12-257:58
+    Source: 'src/table.rs', lines 261:12-261:58
     Visibility: public -/
 @[rust_loop]
 def table.Table.restore_loop
@@ -2079,7 +2083,7 @@ def table.Table.restore_loop
     (j, self)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::restore]:
-    Source: 'src/table.rs', lines 255:4-260:5
+    Source: 'src/table.rs', lines 259:4-264:5
     Visibility: public -/
 def table.Table.restore
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -2109,7 +2113,7 @@ def window.Window.clear
   ok { self with active := c, entering := s, leaving := s1, latest := s2 }
 
 /-- [enfflash_core::table::record_removals]: loop body 0:
-    Source: 'src/table.rs', lines 84:4-87:5 -/
+    Source: 'src/table.rs', lines 87:4-90:5 -/
 @[rust_loop_body]
 def table.record_removals_loop.body
   {R : Type} (collKeyInst : coll.Key R) (rows : alloc.vec.Vec R)
@@ -2129,7 +2133,7 @@ def table.record_removals_loop.body
   else ok (done journal)
 
 /-- [enfflash_core::table::record_removals]: loop 0:
-    Source: 'src/table.rs', lines 84:4-87:5 -/
+    Source: 'src/table.rs', lines 87:4-90:5 -/
 @[rust_loop]
 def table.record_removals_loop
   {R : Type} (collKeyInst : coll.Key R) (journal : coll.Stack (table.Change R))
@@ -2142,7 +2146,7 @@ def table.record_removals_loop
     (journal, i)
 
 /-- [enfflash_core::table::record_removals]:
-    Source: 'src/table.rs', lines 82:0-88:1 -/
+    Source: 'src/table.rs', lines 85:0-91:1 -/
 @[reducible]
 def table.record_removals
   {R : Type} (collKeyInst : coll.Key R) (journal : coll.Stack (table.Change R))
@@ -2152,7 +2156,7 @@ def table.record_removals
   table.record_removals_loop collKeyInst journal rows 0#usize
 
 /-- [enfflash_core::table::all_stale]: loop body 0:
-    Source: 'src/table.rs', lines 76:4-79:5 -/
+    Source: 'src/table.rs', lines 79:4-82:5 -/
 @[rust_loop_body]
 def table.all_stale_loop.body
   {R : Type} (feeds : alloc.vec.Vec (table.Feed R)) (i : Std.Usize) :
@@ -2171,7 +2175,7 @@ def table.all_stale_loop.body
   else ok (done feeds)
 
 /-- [enfflash_core::table::all_stale]: loop 0:
-    Source: 'src/table.rs', lines 76:4-79:5 -/
+    Source: 'src/table.rs', lines 79:4-82:5 -/
 @[rust_loop]
 def table.all_stale_loop
   {R : Type} (feeds : alloc.vec.Vec (table.Feed R)) (i : Std.Usize) :
@@ -2182,7 +2186,7 @@ def table.all_stale_loop
     (feeds, i)
 
 /-- [enfflash_core::table::all_stale]:
-    Source: 'src/table.rs', lines 74:0-80:1 -/
+    Source: 'src/table.rs', lines 77:0-83:1 -/
 @[reducible]
 def table.all_stale
   {R : Type} (collKeyInst : coll.Key R) (feeds : alloc.vec.Vec (table.Feed R))
@@ -2192,7 +2196,7 @@ def table.all_stale
   table.all_stale_loop feeds 0#usize
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::clear]:
-    Source: 'src/table.rs', lines 231:4-244:5
+    Source: 'src/table.rs', lines 235:4-248:5
     Visibility: public -/
 def table.Table.clear
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -2394,7 +2398,7 @@ def engine.mark
   engine.mark_loop dirty readers 0#usize
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::take_changed]:
-    Source: 'src/table.rs', lines 110:4-114:5
+    Source: 'src/table.rs', lines 113:4-117:5
     Visibility: public -/
 def table.Table.take_changed
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3018,7 +3022,7 @@ def window.Window.advance
      }, changes2)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::advance]: loop body 0:
-    Source: 'src/table.rs', lines 223:12-225:13
+    Source: 'src/table.rs', lines 227:12-229:13
     Visibility: public -/
 @[rust_loop_body]
 def table.Table.advance_loop.body
@@ -3043,7 +3047,7 @@ def table.Table.advance_loop.body
       ok (cont (changes1, self1))
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::advance]: loop 0:
-    Source: 'src/table.rs', lines 223:12-225:13
+    Source: 'src/table.rs', lines 227:12-229:13
     Visibility: public -/
 @[rust_loop]
 def table.Table.advance_loop
@@ -3057,7 +3061,7 @@ def table.Table.advance_loop
     (changes, self)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::advance]:
-    Source: 'src/table.rs', lines 218:4-227:5
+    Source: 'src/table.rs', lines 222:4-231:5
     Visibility: public -/
 def table.Table.advance
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3149,7 +3153,7 @@ def engine.Engine.advance
   engine.Engine.advance_loop collKeyInst collTupleInst self prog now 0#usize
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::arm]:
-    Source: 'src/table.rs', lines 249:4-249:64
+    Source: 'src/table.rs', lines 253:4-253:64
     Visibility: public -/
 def table.Table.arm
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3692,7 +3696,7 @@ def engine.fill
   | engine.Def.Agg _ _ _ _ _ _ => ok (alloc.vec.Vec.new R)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::disarm]:
-    Source: 'src/table.rs', lines 252:4-252:53
+    Source: 'src/table.rs', lines 256:4-256:53
     Visibility: public -/
 def table.Table.disarm
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -4069,7 +4073,7 @@ def engine.Engine.act
       ok (true, self2)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::new]:
-    Source: 'src/table.rs', lines 91:4-94:5
+    Source: 'src/table.rs', lines 94:4-97:5
     Visibility: public -/
 def table.Table.new
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -4084,6 +4088,7 @@ def table.Table.new
       index := (alloc.vec.Vec.new (coll.Buckets V R)),
       window := none,
       version := 0#u64,
+      added := 0#usize,
       changed := false,
       journal := none,
       feeds := (alloc.vec.Vec.new (table.Feed R))
@@ -4111,7 +4116,7 @@ def window.Window.new
     }
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::set_window]:
-    Source: 'src/table.rs', lines 98:4-100:5
+    Source: 'src/table.rs', lines 101:4-103:5
     Visibility: public -/
 def table.Table.set_window
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -4122,7 +4127,7 @@ def table.Table.set_window
   ok { self with window := (some w) }
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::is_windowed]:
-    Source: 'src/table.rs', lines 103:4-103:63
+    Source: 'src/table.rs', lines 106:4-106:63
     Visibility: public -/
 def table.Table.is_windowed
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -4132,7 +4137,7 @@ def table.Table.is_windowed
   ok (core.option.Option.is_some self.window)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::version]:
-    Source: 'src/table.rs', lines 106:4-106:49
+    Source: 'src/table.rs', lines 109:4-109:49
     Visibility: public -/
 def table.Table.impl.version
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -4142,7 +4147,7 @@ def table.Table.impl.version
   ok self.version
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::subscribe]:
-    Source: 'src/table.rs', lines 279:4-282:5
+    Source: 'src/table.rs', lines 283:4-286:5
     Visibility: public -/
 def table.Table.subscribe
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -4155,7 +4160,7 @@ def table.Table.subscribe
   ok (i1, { self with feeds := v })
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::take_feed]:
-    Source: 'src/table.rs', lines 285:4-287:5
+    Source: 'src/table.rs', lines 289:4-291:5
     Visibility: public -/
 def table.Table.take_feed
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -4171,7 +4176,7 @@ def table.Table.take_feed
   ok (f1, { self with feeds := v })
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::matches]: loop body 0:
-    Source: 'src/table.rs', lines 295:8-301:5
+    Source: 'src/table.rs', lines 299:8-305:5
     Visibility: public -/
 @[rust_loop_body]
 def table.Table.matches_loop.body
@@ -4196,7 +4201,7 @@ def table.Table.matches_loop.body
   else ok (done true)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::matches]: loop 0:
-    Source: 'src/table.rs', lines 295:8-301:5
+    Source: 'src/table.rs', lines 299:8-305:5
     Visibility: public -/
 @[rust_loop]
 def table.Table.matches_loop
@@ -4209,7 +4214,7 @@ def table.Table.matches_loop
     i
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::matches]:
-    Source: 'src/table.rs', lines 292:4-301:5
+    Source: 'src/table.rs', lines 296:4-305:5
     Visibility: public -/
 def table.Table.matches
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple

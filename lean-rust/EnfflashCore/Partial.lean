@@ -78,6 +78,20 @@ theorem ret_of_spec {α : Type u} {m : Result α} {p : α → Prop} (h : m ⦃ p
   · intro e k _ hk
     exact DWLP.vis trivial
 
+unseal Result in
+theorem Ret.and {α : Type u} {m : Result α} {p q : α → Prop} (h : Ret m p) (h' : Ret m q) :
+    Ret m fun x => p x ∧ q x :=
+  DWLP.and_iff.2 ⟨h, h'⟩
+
+unseal Result in
+/-- Of a result of which nothing is known, nothing need be shown. -/
+theorem ret_true {α : Type u} (m : Result α) : Ret m fun _ => True := by
+  unfold Ret
+  induction m using ITree.cases with
+  | ret r => exact DWLP.ret_iff.2 trivial
+  | div => exact DWLP.div
+  | vis e k => exact DWLP.vis trivial
+
 theorem Ret.eq_ok {α : Type u} {m : Result α} {p : α → Prop} (h : Ret m p) {x : α}
     (hx : m = ok x) : p x := by
   subst hx; exact ret_ok.1 h

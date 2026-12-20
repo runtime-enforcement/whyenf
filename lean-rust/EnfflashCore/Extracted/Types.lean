@@ -191,7 +191,7 @@ structure window.Window (R : Type) where
   latest : coll.Set R
 
 /-- [enfflash_core::table::Feed]
-    Source: 'src/table.rs', lines 41:0-46:1
+    Source: 'src/table.rs', lines 44:0-49:1
     Visibility: public -/
 @[discriminant isize]
 inductive table.Feed (R : Type) where
@@ -218,7 +218,7 @@ inductive window.Op (R : Type) where
   window.Op R
 
 /-- [enfflash_core::table::Change]
-    Source: 'src/table.rs', lines 32:0-37:1
+    Source: 'src/table.rs', lines 35:0-40:1
     Visibility: public -/
 @[discriminant isize]
 inductive table.Change (R : Type) where
@@ -227,7 +227,7 @@ inductive table.Change (R : Type) where
 | Window : window.Op R → table.Change R
 
 /-- [enfflash_core::table::Table]
-    Source: 'src/table.rs', lines 12:0-28:1
+    Source: 'src/table.rs', lines 12:0-31:1
     Visibility: public -/
 structure table.Table (V : Type) (R : Type) where
   width : Std.Usize
@@ -235,6 +235,7 @@ structure table.Table (V : Type) (R : Type) where
   index : alloc.vec.Vec (coll.Buckets V R)
   window : Option (window.Window R)
   version : Std.U64
+  added : Std.Usize
   changed : Bool
   journal : Option (coll.Stack (table.Change R))
   feeds : alloc.vec.Vec (table.Feed R)
@@ -265,7 +266,7 @@ structure engine.Engine (V : Type) (R : Type) where
   last : Bool
 
 /-- [enfflash_core::table::Scan]
-    Source: 'src/table.rs', lines 49:0-56:1
+    Source: 'src/table.rs', lines 52:0-59:1
     Visibility: public -/
 @[discriminant isize]
 inductive table.Scan (R : Type) where

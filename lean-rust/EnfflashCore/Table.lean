@@ -171,7 +171,7 @@ theorem add_wrong_width (t : Table V R) (r : R) (hw : (cells r).length ≠ t.wid
   intro e
   exact absurd (hcv ▸ e) hw
 
-theorem table_add_spec (t : Table V R) (r : R) {s s₀ : State R} {seen : List (Set R)}
+theorem table_add_spec (t : Table V R) (r : R) (ha : t.added.val < Usize.max) {s s₀ : State R} {seen : List (Set R)}
     (h : Ok cells t s seen) (hj : Checkpoint cells t s₀ s)
     (hw : (cells r).length = t.width.val)
     (hs : s.rows.card < Usize.max) (ho : s.obs.card < Usize.max) :
@@ -185,12 +185,17 @@ theorem table_add_spec (t : Table V R) (r : R) {s s₀ : State R} {seen : List (
   have : ¬ (Slice.len c != t.width) = true := by
     simp only [bne_iff_ne, not_not]; exact UScalar.eq_of_val_eq (hlen.trans hw)
   refine go_else this ?_
+  refine WP.spec_bind (succ_spec t.added ha le_rfl) ?_
+  intro added' _
   have hins : (insert r s.rows).card ≤ Usize.max := (Finset.card_insert_le _ _).trans hs
   cases hwin : t.window with
   | none =>
-    refine WP.spec_bind (insert_row_spec K I hC t r h.toRowsOk hw hins) ?_
+    refine WP.spec_bind (insert_row_spec K I hC _ r (S := s.rows) (seen := seen)
+      ⟨h.rows, h.width, h.index, h.feeds, h.small⟩ hw hins) ?_
     rintro ⟨new, t₁⟩ ⟨hb, hr, hr₁, hr₂, hr₃, hq⟩
-    dsimp only at hb hr hr₁ hr₂ hr₃ hq ⊢
+    dsimp only at hb hr hr₁ hr₂ hr₃ ⊢
+    have hr₂ : t₁.window = t.window := hr₂.trans hwin.symm
+    have hq : Quiet t t₁ := fun hc => hq hc
     have hnw : ∀ w, t₁.window = some w → WinOk cells t₁.width.val w ⟨insert r s.rows, s.obs, s.latest⟩ := by
       intro w hw'; rw [hr₂, hwin] at hw'; cases hw'
     by_cases hm : r ∈ s.rows
