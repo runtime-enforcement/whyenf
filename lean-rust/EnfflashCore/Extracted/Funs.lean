@@ -22,24 +22,184 @@ noncomputable section
 
 namespace enfflash_core
 
-/-- [enfflash_core::window::{enfflash_core::window::Op<R>}::row]:
-    Source: 'src/window.rs', lines 42:4-44:5
+/-- [enfflash_core::table::SCAN_MAX]
+    Source: 'src/table.rs', lines 9:0-9:26 -/
+@[global_simps, irreducible] def table.SCAN_MAX : Std.Usize := 8#usize
+
+/-- [enfflash_core::table::publish]: loop body 0:
+    Source: 'src/table.rs', lines 59:4-69:5 -/
+@[rust_loop_body]
+def table.publish_loop.body
+  {R : Type} (collKeyInst : coll.Key R) (rows : coll.Rows R) (active : Bool)
+  (r : R) (feeds : alloc.vec.Vec (table.Feed R)) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec (table.Feed R)) × Std.Usize)
+    (alloc.vec.Vec (table.Feed R)))
+  := do
+  let i1 := alloc.vec.Vec.len feeds
+  if i < i1
+  then
+    let (f, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+        (table.Feed R)) feeds i
+    let (stale, f1) ←
+      match f with
+      | table.Feed.Changes log =>
+        do
+        let t ← coll.dup collKeyInst r
+        let log1 ← coll.Changes.push log active t
+        let stale1 ← coll.Changes.too_many log1 rows
+        ok (stale1, table.Feed.Changes log1)
+      | table.Feed.Stale => ok (true, table.Feed.Stale)
+    let feeds1 ←
+      if stale
+      then
+        do
+        let feeds2 := index_mut_back f1
+        let (_, index_mut_back1) ←
+          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+            (table.Feed R)) feeds2 i
+        ok (index_mut_back1 table.Feed.Stale)
+      else ok (index_mut_back f1)
+    let i2 ← i + 1#usize
+    ok (cont (feeds1, i2))
+  else ok (done feeds)
+
+/-- [enfflash_core::table::publish]: loop 0:
+    Source: 'src/table.rs', lines 59:4-69:5 -/
+@[rust_loop]
+def table.publish_loop
+  {R : Type} (collKeyInst : coll.Key R) (feeds : alloc.vec.Vec (table.Feed R))
+  (rows : coll.Rows R) (active : Bool) (r : R) (i : Std.Usize) :
+  Result (alloc.vec.Vec (table.Feed R))
+  := do
+  loop
+    (fun (feeds1, i1) => table.publish_loop.body collKeyInst rows active r
+      feeds1 i1)
+    (feeds, i)
+
+/-- [enfflash_core::table::publish]:
+    Source: 'src/table.rs', lines 57:0-70:1 -/
+@[reducible]
+def table.publish
+  {R : Type} (collKeyInst : coll.Key R) (feeds : alloc.vec.Vec (table.Feed R))
+  (rows : coll.Rows R) (active : Bool) (r : R) :
+  Result (alloc.vec.Vec (table.Feed R))
+  := do
+  table.publish_loop collKeyInst feeds rows active r 0#usize
+
+/-- [enfflash_core::table::all_stale]: loop body 0:
+    Source: 'src/table.rs', lines 74:4-77:5 -/
+@[rust_loop_body]
+def table.all_stale_loop.body
+  {R : Type} (feeds : alloc.vec.Vec (table.Feed R)) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec (table.Feed R)) × Std.Usize)
+    (alloc.vec.Vec (table.Feed R)))
+  := do
+  let i1 := alloc.vec.Vec.len feeds
+  if i < i1
+  then
+    let (_, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+        (table.Feed R)) feeds i
+    let i2 ← i + 1#usize
+    let feeds1 := index_mut_back table.Feed.Stale
+    ok (cont (feeds1, i2))
+  else ok (done feeds)
+
+/-- [enfflash_core::table::all_stale]: loop 0:
+    Source: 'src/table.rs', lines 74:4-77:5 -/
+@[rust_loop]
+def table.all_stale_loop
+  {R : Type} (feeds : alloc.vec.Vec (table.Feed R)) (i : Std.Usize) :
+  Result (alloc.vec.Vec (table.Feed R))
+  := do
+  loop
+    (fun (feeds1, i1) => table.all_stale_loop.body feeds1 i1)
+    (feeds, i)
+
+/-- [enfflash_core::table::all_stale]:
+    Source: 'src/table.rs', lines 72:0-78:1 -/
+@[reducible]
+def table.all_stale
+  {R : Type} (collKeyInst : coll.Key R) (feeds : alloc.vec.Vec (table.Feed R))
+  :
+  Result (alloc.vec.Vec (table.Feed R))
+  := do
+  table.all_stale_loop feeds 0#usize
+
+/-- [enfflash_core::table::record_removals]: loop body 0:
+    Source: 'src/table.rs', lines 82:4-85:5 -/
+@[rust_loop_body]
+def table.record_removals_loop.body
+  {R : Type} (collKeyInst : coll.Key R) (rows : alloc.vec.Vec R)
+  (journal : coll.Stack (table.Change R)) (i : Std.Usize) :
+  Result (ControlFlow ((coll.Stack (table.Change R)) × Std.Usize) (coll.Stack
+    (table.Change R)))
+  := do
+  let i1 := alloc.vec.Vec.len rows
+  if i < i1
+  then
+    let t ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) rows i
+    let t1 ← coll.dup collKeyInst t
+    let journal1 ← coll.Stack.push journal (table.Change.Remove t1)
+    let i2 ← i + 1#usize
+    ok (cont (journal1, i2))
+  else ok (done journal)
+
+/-- [enfflash_core::table::record_removals]: loop 0:
+    Source: 'src/table.rs', lines 82:4-85:5 -/
+@[rust_loop]
+def table.record_removals_loop
+  {R : Type} (collKeyInst : coll.Key R) (journal : coll.Stack (table.Change R))
+  (rows : alloc.vec.Vec R) (i : Std.Usize) :
+  Result (coll.Stack (table.Change R))
+  := do
+  loop
+    (fun (journal1, i1) => table.record_removals_loop.body collKeyInst rows
+      journal1 i1)
+    (journal, i)
+
+/-- [enfflash_core::table::record_removals]:
+    Source: 'src/table.rs', lines 80:0-86:1 -/
+@[reducible]
+def table.record_removals
+  {R : Type} (collKeyInst : coll.Key R) (journal : coll.Stack (table.Change R))
+  (rows : alloc.vec.Vec R) :
+  Result (coll.Stack (table.Change R))
+  := do
+  table.record_removals_loop collKeyInst journal rows 0#usize
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::new]:
+    Source: 'src/table.rs', lines 89:4-92:5
     Visibility: public -/
-def window.Op.row {R : Type} (self : window.Op R) : Result R := do
-  match self with
-  | window.Op.Add row _ _ _ => ok row
-  | window.Op.Remove row _ _ _ _ => ok row
+def table.Table.new
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (width : Std.Usize) :
+  Result (table.Table V R)
+  := do
+  let r ← coll.Rows.new collTupleInst.KeyInst
+  ok
+    {
+      width,
+      rows := r,
+      index := (alloc.vec.Vec.new (coll.Buckets V R)),
+      window := none,
+      version := 0#u64,
+      journal := none,
+      feeds := (alloc.vec.Vec.new (table.Feed R))
+    }
 
 /-- [enfflash_core::window::{enfflash_core::window::Window<R>}::new]:
     Source: 'src/window.rs', lines 48:4-51:5
     Visibility: public -/
 def window.Window.new
-  {R : Type} (collRowInst : coll.Row R) (a : Std.U64) (b : Option Std.U64) :
+  {R : Type} (collKeyInst : coll.Key R) (a : Std.U64) (b : Option Std.U64) :
   Result (window.Window R)
   := do
-  let c ← coll.Counts.new collRowInst
-  let s ← coll.Schedule.new collRowInst
-  let s1 ← coll.Set.new collRowInst
+  let c ← coll.Counts.new collKeyInst
+  let s ← coll.Schedule.new collKeyInst
+  let s1 ← coll.Set.new collKeyInst
   ok
     {
       a,
@@ -51,57 +211,485 @@ def window.Window.new
       latest := s1
     }
 
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::set_window]:
+    Source: 'src/table.rs', lines 96:4-98:5
+    Visibility: public -/
+def table.Table.set_window
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) (a : Std.U64) (b : Option Std.U64) :
+  Result (table.Table V R)
+  := do
+  let w ← window.Window.new collTupleInst.KeyInst a b
+  ok { self with window := (some w) }
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::is_windowed]:
+    Source: 'src/table.rs', lines 101:4-101:63
+    Visibility: public -/
+def table.Table.is_windowed
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) :
+  Result Bool
+  := do
+  ok (core.option.Option.is_some self.window)
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::version]:
+    Source: 'src/table.rs', lines 104:4-104:49
+    Visibility: public -/
+def table.Table.impl.version
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) :
+  Result Std.U64
+  := do
+  ok self.version
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::contains]:
+    Source: 'src/table.rs', lines 107:4-107:67
+    Visibility: public -/
+def table.Table.contains
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) (r : R) :
+  Result Bool
+  := do
+  coll.Rows.contains collTupleInst.KeyInst self.rows r
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::index_row]: loop body 0:
+    Source: 'src/table.rs', lines 113:8-117:9 -/
+@[rust_loop_body]
+def table.Table.index_row_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (r : R) (index : alloc.vec.Vec (coll.Buckets V R)) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec (coll.Buckets V R)) × Std.Usize)
+    (alloc.vec.Vec (coll.Buckets V R)))
+  := do
+  let i1 := alloc.vec.Vec.len index
+  if i < i1
+  then
+    let s ← collTupleInst.cells r
+    let t ← Slice.index_usize s i
+    let v ← coll.dup collKeyInst t
+    let (b, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+        (coll.Buckets V R)) index i
+    let t1 ← coll.dup collTupleInst.KeyInst r
+    let b1 ← coll.Buckets.add collKeyInst collTupleInst.KeyInst b v t1
+    let i2 ← i + 1#usize
+    let index1 := index_mut_back b1
+    ok (cont (index1, i2))
+  else ok (done index)
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::index_row]: loop 0:
+    Source: 'src/table.rs', lines 113:8-117:9 -/
+@[rust_loop]
+def table.Table.index_row_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (index : alloc.vec.Vec (coll.Buckets V R)) (r : R) (i : Std.Usize) :
+  Result (alloc.vec.Vec (coll.Buckets V R))
+  := do
+  loop
+    (fun (index1, i1) => table.Table.index_row_loop.body collKeyInst
+      collTupleInst r index1 i1)
+    (index, i)
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::index_row]:
+    Source: 'src/table.rs', lines 111:4-118:5 -/
+@[reducible]
+def table.Table.index_row
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (index : alloc.vec.Vec (coll.Buckets V R)) (r : R) :
+  Result (alloc.vec.Vec (coll.Buckets V R))
+  := do
+  table.Table.index_row_loop collKeyInst collTupleInst index r 0#usize
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::unindex_row]: loop body 0:
+    Source: 'src/table.rs', lines 122:8-125:9 -/
+@[rust_loop_body]
+def table.Table.unindex_row_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (r : R) (index : alloc.vec.Vec (coll.Buckets V R)) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec (coll.Buckets V R)) × Std.Usize)
+    (alloc.vec.Vec (coll.Buckets V R)))
+  := do
+  let i1 := alloc.vec.Vec.len index
+  if i < i1
+  then
+    let (b, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+        (coll.Buckets V R)) index i
+    let s ← collTupleInst.cells r
+    let t ← Slice.index_usize s i
+    let b1 ← coll.Buckets.remove collKeyInst collTupleInst.KeyInst b t r
+    let i2 ← i + 1#usize
+    let index1 := index_mut_back b1
+    ok (cont (index1, i2))
+  else ok (done index)
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::unindex_row]: loop 0:
+    Source: 'src/table.rs', lines 122:8-125:9 -/
+@[rust_loop]
+def table.Table.unindex_row_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (index : alloc.vec.Vec (coll.Buckets V R)) (r : R) (i : Std.Usize) :
+  Result (alloc.vec.Vec (coll.Buckets V R))
+  := do
+  loop
+    (fun (index1, i1) => table.Table.unindex_row_loop.body collKeyInst
+      collTupleInst r index1 i1)
+    (index, i)
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::unindex_row]:
+    Source: 'src/table.rs', lines 120:4-126:5 -/
+@[reducible]
+def table.Table.unindex_row
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (index : alloc.vec.Vec (coll.Buckets V R)) (r : R) :
+  Result (alloc.vec.Vec (coll.Buckets V R))
+  := do
+  table.Table.unindex_row_loop collKeyInst collTupleInst index r 0#usize
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::build_index]: loop body 0:
+    Source: 'src/table.rs', lines 132:8-132:70
+    Visibility: public -/
+@[rust_loop_body]
+def table.Table.build_index_loop0.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (i : Std.Usize) (index : alloc.vec.Vec (coll.Buckets V R)) :
+  Result (ControlFlow (alloc.vec.Vec (coll.Buckets V R)) (alloc.vec.Vec
+    (coll.Buckets V R)))
+  := do
+  let i1 := alloc.vec.Vec.len index
+  if i1 < i
+  then
+    let b ← coll.Buckets.new collKeyInst collTupleInst.KeyInst
+    let index1 ← alloc.vec.Vec.push index b
+    ok (cont index1)
+  else ok (done index)
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::build_index]: loop 0:
+    Source: 'src/table.rs', lines 132:8-132:70
+    Visibility: public -/
+@[rust_loop]
+def table.Table.build_index_loop0
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (i : Std.Usize) (index : alloc.vec.Vec (coll.Buckets V R)) :
+  Result (alloc.vec.Vec (coll.Buckets V R))
+  := do
+  loop
+    (fun index1 => table.Table.build_index_loop0.body collKeyInst collTupleInst
+      i index1)
+    index
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::build_index]: loop body 1:
+    Source: 'src/table.rs', lines 135:8-138:9
+    Visibility: public -/
+@[rust_loop_body]
+def table.Table.build_index_loop1.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (rows : alloc.vec.Vec R) (index : alloc.vec.Vec (coll.Buckets V R))
+  (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec (coll.Buckets V R)) × Std.Usize)
+    (alloc.vec.Vec (coll.Buckets V R)))
+  := do
+  let i1 := alloc.vec.Vec.len rows
+  if i < i1
+  then
+    let t ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) rows i
+    let index1 ← table.Table.index_row collKeyInst collTupleInst index t
+    let i2 ← i + 1#usize
+    ok (cont (index1, i2))
+  else ok (done index)
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::build_index]: loop 1:
+    Source: 'src/table.rs', lines 135:8-138:9
+    Visibility: public -/
+@[rust_loop]
+def table.Table.build_index_loop1
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (index : alloc.vec.Vec (coll.Buckets V R)) (rows : alloc.vec.Vec R)
+  (i : Std.Usize) :
+  Result (alloc.vec.Vec (coll.Buckets V R))
+  := do
+  loop
+    (fun (index1, i1) => table.Table.build_index_loop1.body collKeyInst
+      collTupleInst rows index1 i1)
+    (index, i)
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::build_index]:
+    Source: 'src/table.rs', lines 129:4-140:5
+    Visibility: public -/
+def table.Table.build_index
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) :
+  Result (table.Table V R)
+  := do
+  let i := alloc.vec.Vec.len self.index
+  if i > 0#usize
+  then ok self
+  else
+    let b ← coll.Rows.exceed collTupleInst.KeyInst self.rows table.SCAN_MAX
+    if b
+    then
+      let index ←
+        table.Table.build_index_loop0 collKeyInst collTupleInst self.width
+          (alloc.vec.Vec.new (coll.Buckets V R))
+      let rows ← coll.Rows.to_vec collTupleInst.KeyInst self.rows
+      let index1 ←
+        table.Table.build_index_loop1 collKeyInst collTupleInst index rows
+          0#usize
+      ok { self with index := index1 }
+    else ok self
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::publish]:
+    Source: 'src/table.rs', lines 145:4-148:5 -/
+def table.Table.publish
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) (active : Bool) (r : R) :
+  Result (table.Table V R)
+  := do
+  let i ← lift (core.num.U64.wrapping_add self.version 1#u64)
+  let v ← table.publish collTupleInst.KeyInst self.feeds self.rows active r
+  ok { self with version := i, feeds := v }
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::insert_row]:
+    Source: 'src/table.rs', lines 150:4-155:5 -/
+def table.Table.insert_row
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) (r : R) :
+  Result (Bool × (table.Table V R))
+  := do
+  let t ← coll.dup collTupleInst.KeyInst r
+  let (b, r1) ← coll.Rows.insert collTupleInst.KeyInst self.rows t
+  if b
+  then
+    let self1 ←
+      table.Table.publish collKeyInst collTupleInst { self with rows := r1 }
+        true r
+    let i := alloc.vec.Vec.len self1.index
+    if i > 0#usize
+    then
+      let v ← table.Table.index_row collKeyInst collTupleInst self1.index r
+      ok (true, { self1 with index := v })
+    else
+      let self2 ← table.Table.build_index collKeyInst collTupleInst self1
+      ok (true, self2)
+  else ok (false, { self with rows := r1 })
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::remove_row]:
+    Source: 'src/table.rs', lines 157:4-162:5 -/
+def table.Table.remove_row
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) (r : R) :
+  Result (Bool × (table.Table V R))
+  := do
+  let (b, r1) ← coll.Rows.remove collTupleInst.KeyInst self.rows r
+  if b
+  then
+    let self1 ←
+      table.Table.publish collKeyInst collTupleInst { self with rows := r1 }
+        false r
+    let v ← table.Table.unindex_row collKeyInst collTupleInst self1.index r
+    ok (true, { self1 with index := v })
+  else ok (false, { self with rows := r1 })
+
+/-- [enfflash_core::window::{enfflash_core::window::Window<R>}::add]:
+    Source: 'src/window.rs', lines 105:4-129:5
+    Visibility: public -/
+def window.Window.add
+  {R : Type} (collKeyInst : coll.Key R) (self : window.Window R) (r : R) :
+  Result ((Option (window.Op R)) × (window.Window R))
+  := do
+  let t ← coll.dup collKeyInst r
+  let (b, s) ← coll.Set.insert collKeyInst self.latest t
+  if b
+  then
+    let before ← coll.Counts.get collKeyInst self.active r
+    let (c, s1, s2, before1, enters) ←
+      if self.a = 0#u64
+      then
+        do
+        let c1 ←
+          match before with
+          | none => coll.Counts.set collKeyInst self.active t 1#u64
+          | some n =>
+            do
+            let i ← n + 1#u64
+            coll.Counts.set collKeyInst self.active t i
+        ok (c1, self.entering, s, before, none)
+      else
+        do
+        let t1 ← lift (U64.checked_add self.now self.a)
+        let s3 ←
+          match t1 with
+          | none => ok self.entering
+          | some t2 => coll.Schedule.push collKeyInst self.entering t2 r
+        ok (self.active, s3, s, before, t1)
+    let (o, leaves) ←
+      match self.b with
+      | none => ok (none, none)
+      | some b1 =>
+        do
+        let o1 ← lift (U64.checked_add self.now b1)
+        let o2 ←
+          match o1 with
+          | none => ok none
+          | some last => ok (U64.checked_add last 1#u64)
+        ok (self.b, o2)
+    let s3 ←
+      match leaves with
+      | none => ok self.leaving
+      | some t1 => coll.Schedule.push collKeyInst self.leaving t1 r
+    ok (some (window.Op.Add t before1 enters leaves),
+      {
+        self
+          with
+          b := o, active := c, entering := s1, leaving := s3, latest := s2
+      })
+  else ok (none, { self with latest := s })
+
 /-- [enfflash_core::window::{enfflash_core::window::Window<R>}::is_active]:
     Source: 'src/window.rs', lines 54:4-56:5
     Visibility: public -/
 def window.Window.is_active
-  {R : Type} (collRowInst : coll.Row R) (self : window.Window R) (r : R) :
+  {R : Type} (collKeyInst : coll.Key R) (self : window.Window R) (r : R) :
   Result Bool
   := do
-  let o ← coll.Counts.get collRowInst self.active r
+  let o ← coll.Counts.get collKeyInst self.active r
   ok (core.option.Option.is_some o)
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::add]:
+    Source: 'src/table.rs', lines 166:4-185:5
+    Visibility: public -/
+def table.Table.add
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) (r : R) :
+  Result (Bool × (table.Table V R))
+  := do
+  let s ← collTupleInst.cells r
+  let i := Slice.len s
+  if i != self.width
+  then ok (false, self)
+  else
+    match self.window with
+    | none =>
+      let (new, self1) ←
+        table.Table.insert_row collKeyInst collTupleInst self r
+      if new
+      then
+        match self1.journal with
+        | none => ok (new, self1)
+        | some j =>
+          let t ← coll.dup collTupleInst.KeyInst r
+          let j1 ← coll.Stack.push j (table.Change.Insert t)
+          ok (new, { self1 with journal := (some j1) })
+      else ok (new, self1)
+    | some w =>
+      let (o, w1) ← window.Window.add collTupleInst.KeyInst w r
+      match o with
+      | none => ok (false, { self with window := (some w1) })
+      | some op =>
+        let active ← window.Window.is_active collTupleInst.KeyInst w1 r
+        let o1 ←
+          match self.journal with
+          | none => ok none
+          | some j =>
+            do
+            let j1 ← coll.Stack.push j (table.Change.Window op)
+            ok (some j1)
+        if active
+        then
+          table.Table.insert_row collKeyInst collTupleInst
+            { self with window := (some w1), journal := o1 } r
+        else ok (false, { self with window := (some w1), journal := o1 })
+
+/-- [enfflash_core::window::{enfflash_core::window::Window<R>}::remove]:
+    Source: 'src/window.rs', lines 133:4-139:5
+    Visibility: public -/
+def window.Window.remove
+  {R : Type} (collKeyInst : coll.Key R) (self : window.Window R) (r : R) :
+  Result ((window.Op R) × (window.Window R))
+  := do
+  let (entering, s) ← coll.Schedule.purge collKeyInst self.entering r
+  let (leaving, s1) ← coll.Schedule.purge collKeyInst self.leaving r
+  let (latest, s2) ← coll.Set.remove collKeyInst self.latest r
+  let (before, c) ← coll.Counts.remove collKeyInst self.active r
+  let t ← coll.dup collKeyInst r
+  ok (window.Op.Remove t before latest entering leaving,
+    { self with active := c, entering := s, leaving := s1, latest := s2 })
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::remove]:
+    Source: 'src/table.rs', lines 189:4-204:5
+    Visibility: public -/
+def table.Table.remove
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) (r : R) :
+  Result (Bool × (table.Table V R))
+  := do
+  match self.window with
+  | none =>
+    let (old, self1) ←
+      table.Table.remove_row collKeyInst collTupleInst self r
+    if old
+    then
+      match self1.journal with
+      | none => ok (old, self1)
+      | some j =>
+        let t ← coll.dup collTupleInst.KeyInst r
+        let j1 ← coll.Stack.push j (table.Change.Remove t)
+        ok (old, { self1 with journal := (some j1) })
+    else ok (old, self1)
+  | some w =>
+    let (op, w1) ← window.Window.remove collTupleInst.KeyInst w r
+    let o ←
+      match self.journal with
+      | none => ok none
+      | some j =>
+        do
+        let j1 ← coll.Stack.push j (table.Change.Window op)
+        ok (some j1)
+    table.Table.remove_row collKeyInst collTupleInst
+      { self with window := (some w1), journal := o } r
 
 /-- [enfflash_core::window::{enfflash_core::window::Window<R>}::leave]:
     Source: 'src/window.rs', lines 92:4-101:5 -/
 def window.Window.leave
-  {R : Type} (collRowInst : coll.Row R) (self : window.Window R) (r : R)
+  {R : Type} (collKeyInst : coll.Key R) (self : window.Window R) (r : R)
   (changes : coll.Changes R) :
   Result ((window.Window R) × (coll.Changes R))
   := do
-  let o ← coll.Counts.get collRowInst self.active r
+  let o ← coll.Counts.get collKeyInst self.active r
   match o with
   | none => ok (self, changes)
   | some n =>
     if n > 1#u64
     then
-      let t ← coll.dup collRowInst r
+      let t ← coll.dup collKeyInst r
       let i ← n - 1#u64
-      let c ← coll.Counts.set collRowInst self.active t i
+      let c ← coll.Counts.set collKeyInst self.active t i
       ok ({ self with active := c }, changes)
     else
-      let (_, c) ← coll.Counts.remove collRowInst self.active r
-      let t ← coll.dup collRowInst r
+      let (_, c) ← coll.Counts.remove collKeyInst self.active r
+      let t ← coll.dup collKeyInst r
       let changes1 ← coll.Changes.push changes false t
       ok ({ self with active := c }, changes1)
 
 /-- [enfflash_core::window::{enfflash_core::window::Window<R>}::enter]:
     Source: 'src/window.rs', lines 81:4-89:5 -/
 def window.Window.enter
-  {R : Type} (collRowInst : coll.Row R) (self : window.Window R) (r : R)
+  {R : Type} (collKeyInst : coll.Key R) (self : window.Window R) (r : R)
   (changes : coll.Changes R) :
   Result ((window.Window R) × (coll.Changes R))
   := do
-  let o ← coll.Counts.get collRowInst self.active r
+  let o ← coll.Counts.get collKeyInst self.active r
   match o with
   | none =>
-    let t ← coll.dup collRowInst r
-    let c ← coll.Counts.set collRowInst self.active t 1#u64
+    let t ← coll.dup collKeyInst r
+    let c ← coll.Counts.set collKeyInst self.active t 1#u64
     let changes1 ← coll.Changes.push changes true t
     ok ({ self with active := c }, changes1)
   | some n =>
-    let t ← coll.dup collRowInst r
+    let t ← coll.dup collKeyInst r
     let i ← n + 1#u64
-    let c ← coll.Counts.set collRowInst self.active t i
+    let c ← coll.Counts.set collKeyInst self.active t i
     ok ({ self with active := c }, changes)
 
 /-- [enfflash_core::window::{enfflash_core::window::Window<R>}::advance]: loop body 1:
@@ -109,7 +697,7 @@ def window.Window.enter
     Visibility: public -/
 @[rust_loop_body]
 def window.Window.advance_loop0_loop0.body
-  {R : Type} (collRowInst : coll.Row R) (rows : alloc.vec.Vec R)
+  {R : Type} (collKeyInst : coll.Key R) (rows : alloc.vec.Vec R)
   (self : window.Window R) (changes : coll.Changes R) (i : Std.Usize) :
   Result (ControlFlow ((window.Window R) × (coll.Changes R) × Std.Usize)
     ((window.Window R) × (coll.Changes R)))
@@ -119,7 +707,7 @@ def window.Window.advance_loop0_loop0.body
   then
     let t ←
       alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) rows i
-    let (self1, changes1) ← window.Window.enter collRowInst self t changes
+    let (self1, changes1) ← window.Window.enter collKeyInst self t changes
     let i2 ← i + 1#usize
     ok (cont (self1, changes1, i2))
   else ok (done (self, changes))
@@ -129,13 +717,13 @@ def window.Window.advance_loop0_loop0.body
     Visibility: public -/
 @[rust_loop]
 def window.Window.advance_loop0_loop0
-  {R : Type} (collRowInst : coll.Row R) (self : window.Window R)
+  {R : Type} (collKeyInst : coll.Key R) (self : window.Window R)
   (changes : coll.Changes R) (rows : alloc.vec.Vec R) (i : Std.Usize) :
   Result ((window.Window R) × (coll.Changes R))
   := do
   loop
     (fun (self1, changes1, i1) => window.Window.advance_loop0_loop0.body
-      collRowInst rows self1 changes1 i1)
+      collKeyInst rows self1 changes1 i1)
     (self, changes, i)
 
 /-- [enfflash_core::window::{enfflash_core::window::Window<R>}::advance]: loop body 0:
@@ -143,20 +731,20 @@ def window.Window.advance_loop0_loop0
     Visibility: public -/
 @[rust_loop_body]
 def window.Window.advance_loop0.body
-  {R : Type} (collRowInst : coll.Row R) (now : Std.U64)
+  {R : Type} (collKeyInst : coll.Key R) (now : Std.U64)
   (self : window.Window R) (changes : coll.Changes R) :
   Result (ControlFlow ((window.Window R) × (coll.Changes R)) (Std.U64 ×
     (Option Std.U64) × Std.U64 × (coll.Counts R) × (coll.Schedule R) ×
     (coll.Schedule R) × (coll.Set R) × (coll.Changes R)))
   := do
-  let (o, s) ← coll.Schedule.pop_until collRowInst self.entering now
+  let (o, s) ← coll.Schedule.pop_until collKeyInst self.entering now
   match o with
   | none =>
     ok (done (self.a, self.b, self.now, self.active, s, self.leaving,
       self.latest, changes))
   | some rows =>
     let (self1, changes1) ←
-      window.Window.advance_loop0_loop0 collRowInst { self with entering := s }
+      window.Window.advance_loop0_loop0 collKeyInst { self with entering := s }
         changes rows 0#usize
     ok (cont (self1, changes1))
 
@@ -165,13 +753,13 @@ def window.Window.advance_loop0.body
     Visibility: public -/
 @[rust_loop]
 def window.Window.advance_loop0
-  {R : Type} (collRowInst : coll.Row R) (now : Std.U64)
+  {R : Type} (collKeyInst : coll.Key R) (now : Std.U64)
   (self : window.Window R) (changes : coll.Changes R) :
   Result (Std.U64 × (Option Std.U64) × Std.U64 × (coll.Counts R) ×
     (coll.Schedule R) × (coll.Schedule R) × (coll.Set R) × (coll.Changes R))
   := do
   loop
-    (fun (self1, changes1) => window.Window.advance_loop0.body collRowInst now
+    (fun (self1, changes1) => window.Window.advance_loop0.body collKeyInst now
       self1 changes1)
     (self, changes)
 
@@ -180,7 +768,7 @@ def window.Window.advance_loop0
     Visibility: public -/
 @[rust_loop_body]
 def window.Window.advance_loop1_loop0.body
-  {R : Type} (collRowInst : coll.Row R) (rows : alloc.vec.Vec R)
+  {R : Type} (collKeyInst : coll.Key R) (rows : alloc.vec.Vec R)
   (self : window.Window R) (changes : coll.Changes R) (i : Std.Usize) :
   Result (ControlFlow ((window.Window R) × (coll.Changes R) × Std.Usize)
     ((window.Window R) × (coll.Changes R)))
@@ -190,7 +778,7 @@ def window.Window.advance_loop1_loop0.body
   then
     let t ←
       alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) rows i
-    let (self1, changes1) ← window.Window.leave collRowInst self t changes
+    let (self1, changes1) ← window.Window.leave collKeyInst self t changes
     let i2 ← i + 1#usize
     ok (cont (self1, changes1, i2))
   else ok (done (self, changes))
@@ -200,13 +788,13 @@ def window.Window.advance_loop1_loop0.body
     Visibility: public -/
 @[rust_loop]
 def window.Window.advance_loop1_loop0
-  {R : Type} (collRowInst : coll.Row R) (self : window.Window R)
+  {R : Type} (collKeyInst : coll.Key R) (self : window.Window R)
   (changes : coll.Changes R) (rows : alloc.vec.Vec R) (i : Std.Usize) :
   Result ((window.Window R) × (coll.Changes R))
   := do
   loop
     (fun (self1, changes1, i1) => window.Window.advance_loop1_loop0.body
-      collRowInst rows self1 changes1 i1)
+      collKeyInst rows self1 changes1 i1)
     (self, changes, i)
 
 /-- [enfflash_core::window::{enfflash_core::window::Window<R>}::advance]: loop body 2:
@@ -214,20 +802,20 @@ def window.Window.advance_loop1_loop0
     Visibility: public -/
 @[rust_loop_body]
 def window.Window.advance_loop1.body
-  {R : Type} (collRowInst : coll.Row R) (now : Std.U64)
+  {R : Type} (collKeyInst : coll.Key R) (now : Std.U64)
   (self : window.Window R) (changes : coll.Changes R) :
   Result (ControlFlow ((window.Window R) × (coll.Changes R)) (Std.U64 ×
     (Option Std.U64) × Std.U64 × (coll.Counts R) × (coll.Schedule R) ×
     (coll.Schedule R) × (coll.Set R) × (coll.Changes R)))
   := do
-  let (o, s) ← coll.Schedule.pop_until collRowInst self.leaving now
+  let (o, s) ← coll.Schedule.pop_until collKeyInst self.leaving now
   match o with
   | none =>
     ok (done (self.a, self.b, self.now, self.active, self.entering, s,
       self.latest, changes))
   | some rows =>
     let (self1, changes1) ←
-      window.Window.advance_loop1_loop0 collRowInst { self with leaving := s }
+      window.Window.advance_loop1_loop0 collKeyInst { self with leaving := s }
         changes rows 0#usize
     ok (cont (self1, changes1))
 
@@ -236,13 +824,13 @@ def window.Window.advance_loop1.body
     Visibility: public -/
 @[rust_loop]
 def window.Window.advance_loop1
-  {R : Type} (collRowInst : coll.Row R) (now : Std.U64)
+  {R : Type} (collKeyInst : coll.Key R) (now : Std.U64)
   (self : window.Window R) (changes : coll.Changes R) :
   Result (Std.U64 × (Option Std.U64) × Std.U64 × (coll.Counts R) ×
     (coll.Schedule R) × (coll.Schedule R) × (coll.Set R) × (coll.Changes R))
   := do
   loop
-    (fun (self1, changes1) => window.Window.advance_loop1.body collRowInst now
+    (fun (self1, changes1) => window.Window.advance_loop1.body collKeyInst now
       self1 changes1)
     (self, changes)
 
@@ -250,16 +838,16 @@ def window.Window.advance_loop1
     Source: 'src/window.rs', lines 60:4-78:5
     Visibility: public -/
 def window.Window.advance
-  {R : Type} (collRowInst : coll.Row R) (self : window.Window R)
+  {R : Type} (collKeyInst : coll.Key R) (self : window.Window R)
   (now : Std.U64) (changes : coll.Changes R) :
   Result ((window.Window R) × (coll.Changes R))
   := do
-  let s ← coll.Set.clear collRowInst self.latest
+  let s ← coll.Set.clear collKeyInst self.latest
   let (i, o, i1, c, s1, s2, s3, changes1) ←
-    window.Window.advance_loop0 collRowInst now { self with now, latest := s }
+    window.Window.advance_loop0 collKeyInst now { self with now, latest := s }
       changes
   let (i2, o1, i3, c1, s4, s5, s6, changes2) ←
-    window.Window.advance_loop1 collRowInst now
+    window.Window.advance_loop1 collKeyInst now
       {
         a := i,
         b := o,
@@ -280,87 +868,149 @@ def window.Window.advance
        latest := s6
      }, changes2)
 
-/-- [enfflash_core::window::{enfflash_core::window::Window<R>}::add]:
-    Source: 'src/window.rs', lines 105:4-129:5
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::advance]: loop body 0:
+    Source: 'src/table.rs', lines 212:12-214:13
     Visibility: public -/
-def window.Window.add
-  {R : Type} (collRowInst : coll.Row R) (self : window.Window R) (r : R) :
-  Result ((Option (window.Op R)) × (window.Window R))
+@[rust_loop_body]
+def table.Table.advance_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (changes : coll.Changes R) (self : table.Table V R) :
+  Result (ControlFlow ((coll.Changes R) × (table.Table V R)) (table.Table V
+    R))
   := do
-  let t ← coll.dup collRowInst r
-  let (b, s) ← coll.Set.insert collRowInst self.latest t
-  if b
-  then
-    let before ← coll.Counts.get collRowInst self.active r
-    let (c, s1, s2, before1, enters) ←
-      if self.a = 0#u64
-      then
-        do
-        let c1 ←
-          match before with
-          | none => coll.Counts.set collRowInst self.active t 1#u64
-          | some n =>
-            do
-            let i ← n + 1#u64
-            coll.Counts.set collRowInst self.active t i
-        ok (c1, self.entering, s, before, none)
-      else
-        do
-        let t1 ← lift (U64.checked_add self.now self.a)
-        let s3 ←
-          match t1 with
-          | none => ok self.entering
-          | some t2 => coll.Schedule.push collRowInst self.entering t2 r
-        ok (self.active, s3, s, before, t1)
-    let (o, leaves) ←
-      match self.b with
-      | none => ok (none, none)
-      | some b1 =>
-        do
-        let o1 ← lift (U64.checked_add self.now b1)
-        let o2 ←
-          match o1 with
-          | none => ok none
-          | some last => ok (U64.checked_add last 1#u64)
-        ok (self.b, o2)
-    let s3 ←
-      match leaves with
-      | none => ok self.leaving
-      | some t1 => coll.Schedule.push collRowInst self.leaving t1 r
-    ok (some (window.Op.Add t before1 enters leaves),
-      {
-        self
-          with
-          b := o, active := c, entering := s1, leaving := s3, latest := s2
-      })
-  else ok (none, { self with latest := s })
+  let (o, changes1) ← coll.Changes.next changes
+  match o with
+  | none => ok (done self)
+  | some p =>
+    let (active, r) := p
+    if active
+    then
+      let (_, self1) ←
+        table.Table.insert_row collKeyInst collTupleInst self r
+      ok (cont (changes1, self1))
+    else
+      let (_, self1) ←
+        table.Table.remove_row collKeyInst collTupleInst self r
+      ok (cont (changes1, self1))
 
-/-- [enfflash_core::window::{enfflash_core::window::Window<R>}::remove]:
-    Source: 'src/window.rs', lines 133:4-139:5
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::advance]: loop 0:
+    Source: 'src/table.rs', lines 212:12-214:13
     Visibility: public -/
-def window.Window.remove
-  {R : Type} (collRowInst : coll.Row R) (self : window.Window R) (r : R) :
-  Result ((window.Op R) × (window.Window R))
+@[rust_loop]
+def table.Table.advance_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (changes : coll.Changes R) (self : table.Table V R) :
+  Result (table.Table V R)
   := do
-  let (entering, s) ← coll.Schedule.purge collRowInst self.entering r
-  let (leaving, s1) ← coll.Schedule.purge collRowInst self.leaving r
-  let (latest, s2) ← coll.Set.remove collRowInst self.latest r
-  let (before, c) ← coll.Counts.remove collRowInst self.active r
-  let t ← coll.dup collRowInst r
-  ok (window.Op.Remove t before latest entering leaving,
-    { self with active := c, entering := s, leaving := s1, latest := s2 })
+  loop
+    (fun (changes1, self1) => table.Table.advance_loop.body collKeyInst
+      collTupleInst changes1 self1)
+    (changes, self)
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::advance]:
+    Source: 'src/table.rs', lines 207:4-216:5
+    Visibility: public -/
+def table.Table.advance
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) (now : Std.U64) :
+  Result (table.Table V R)
+  := do
+  match self.window with
+  | none => ok self
+  | some w =>
+    let b := core.option.Option.is_none self.journal
+    massert b
+    let changes ← coll.Changes.new R
+    let (w1, changes1) ←
+      window.Window.advance collTupleInst.KeyInst w now changes
+    table.Table.advance_loop collKeyInst collTupleInst changes1
+      { self with window := (some w1) }
+
+/-- [enfflash_core::window::{enfflash_core::window::Window<R>}::clear]:
+    Source: 'src/window.rs', lines 165:4-170:5
+    Visibility: public -/
+def window.Window.clear
+  {R : Type} (collKeyInst : coll.Key R) (self : window.Window R) :
+  Result (window.Window R)
+  := do
+  let c ← coll.Counts.clear collKeyInst self.active
+  let s ← coll.Schedule.clear collKeyInst self.entering
+  let s1 ← coll.Schedule.clear collKeyInst self.leaving
+  let s2 ← coll.Set.clear collKeyInst self.latest
+  ok { self with active := c, entering := s, leaving := s1, latest := s2 }
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::clear]:
+    Source: 'src/table.rs', lines 220:4-232:5
+    Visibility: public -/
+def table.Table.clear
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) :
+  Result (table.Table V R)
+  := do
+  let o ←
+    match self.window with
+    | none => ok none
+    | some w =>
+      do
+      let b := core.option.Option.is_none self.journal
+      massert b
+      let w1 ← window.Window.clear collTupleInst.KeyInst w
+      ok (some w1)
+  let o1 ←
+    match self.journal with
+    | none => ok none
+    | some j =>
+      do
+      let v ← coll.Rows.to_vec collTupleInst.KeyInst self.rows
+      let j1 ← table.record_removals collTupleInst.KeyInst j v
+      ok (some j1)
+  let r ← coll.Rows.new collTupleInst.KeyInst
+  let i ← lift (core.num.U64.wrapping_add self.version 1#u64)
+  let v ← table.all_stale collTupleInst.KeyInst self.feeds
+  ok
+    {
+      self
+        with
+        rows := r,
+        index := (alloc.vec.Vec.new (coll.Buckets V R)),
+        window := o,
+        version := i,
+        journal := o1,
+        feeds := v
+    }
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::arm]:
+    Source: 'src/table.rs', lines 237:4-237:64
+    Visibility: public -/
+def table.Table.arm
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) :
+  Result (table.Table V R)
+  := do
+  let s ← coll.Stack.new (table.Change R)
+  ok { self with journal := (some s) }
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::disarm]:
+    Source: 'src/table.rs', lines 240:4-240:53
+    Visibility: public -/
+def table.Table.disarm
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) :
+  Result (table.Table V R)
+  := do
+  ok { self with journal := none }
 
 /-- [enfflash_core::window::{enfflash_core::window::Window<R>}::undo]:
     Source: 'src/window.rs', lines 142:4-162:5
     Visibility: public -/
 def window.Window.undo
-  {R : Type} (collRowInst : coll.Row R) (self : window.Window R)
+  {R : Type} (collKeyInst : coll.Key R) (self : window.Window R)
   (op : window.Op R) :
   Result (window.Window R)
   := do
   match op with
   | window.Op.Add row before enters leaves =>
-    let (_, s) ← coll.Set.remove collRowInst self.latest row
+    let (_, s) ← coll.Set.remove collKeyInst self.latest row
     let (c, s1, row1, enters1, leaves1) ←
       if self.a = 0#u64
       then
@@ -369,52 +1019,323 @@ def window.Window.undo
           match before with
           | none =>
             do
-            let (_, c2) ← coll.Counts.remove collRowInst self.active row
+            let (_, c2) ← coll.Counts.remove collKeyInst self.active row
             ok c2
           | some n =>
             do
-            let t ← coll.dup collRowInst row
-            coll.Counts.set collRowInst self.active t n
+            let t ← coll.dup collKeyInst row
+            coll.Counts.set collKeyInst self.active t n
         ok (c1, s, row, enters, leaves)
       else ok (self.active, s, row, enters, leaves)
     let s2 ←
       match enters1 with
       | none => ok self.entering
-      | some t => coll.Schedule.unpush collRowInst self.entering t row1
+      | some t => coll.Schedule.unpush collKeyInst self.entering t row1
     match leaves1 with
     | none => ok { self with active := c, entering := s2, latest := s1 }
     | some t =>
-      let s3 ← coll.Schedule.unpush collRowInst self.leaving t row1
+      let s3 ← coll.Schedule.unpush collKeyInst self.leaving t row1
       ok { self with active := c, entering := s2, leaving := s3, latest := s1 }
   | window.Op.Remove row before latest entering leaving =>
-    let s ← coll.Schedule.restore collRowInst self.entering row entering
-    let s1 ← coll.Schedule.restore collRowInst self.leaving row leaving
+    let s ← coll.Schedule.restore collKeyInst self.entering row entering
+    let s1 ← coll.Schedule.restore collKeyInst self.leaving row leaving
     let s2 ←
       if latest
       then
         do
-        let t ← coll.dup collRowInst row
-        let (_, s3) ← coll.Set.insert collRowInst self.latest t
+        let t ← coll.dup collKeyInst row
+        let (_, s3) ← coll.Set.insert collKeyInst self.latest t
         ok s3
       else ok self.latest
     match before with
     | none => ok { self with entering := s, leaving := s1, latest := s2 }
     | some n =>
-      let t ← coll.dup collRowInst row
-      let c ← coll.Counts.set collRowInst self.active t n
+      let t ← coll.dup collKeyInst row
+      let c ← coll.Counts.set collKeyInst self.active t n
       ok { self with active := c, entering := s, leaving := s1, latest := s2 }
 
-/-- [enfflash_core::window::{enfflash_core::window::Window<R>}::clear]:
-    Source: 'src/window.rs', lines 165:4-170:5
+/-- [enfflash_core::window::{enfflash_core::window::Op<R>}::row]:
+    Source: 'src/window.rs', lines 42:4-44:5
     Visibility: public -/
-def window.Window.clear
-  {R : Type} (collRowInst : coll.Row R) (self : window.Window R) :
-  Result (window.Window R)
+def window.Op.row {R : Type} (self : window.Op R) : Result R := do
+  match self with
+  | window.Op.Add row _ _ _ => ok row
+  | window.Op.Remove row _ _ _ _ => ok row
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::undo]:
+    Source: 'src/table.rs', lines 250:4-262:5 -/
+def table.Table.undo
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) (c : table.Change R) :
+  Result (table.Table V R)
   := do
-  let c ← coll.Counts.clear collRowInst self.active
-  let s ← coll.Schedule.clear collRowInst self.entering
-  let s1 ← coll.Schedule.clear collRowInst self.leaving
-  let s2 ← coll.Set.clear collRowInst self.latest
-  ok { self with active := c, entering := s, leaving := s1, latest := s2 }
+  match c with
+  | table.Change.Insert r =>
+    let (_, self1) ← table.Table.remove_row collKeyInst collTupleInst self r
+    ok self1
+  | table.Change.Remove r =>
+    let (_, self1) ← table.Table.insert_row collKeyInst collTupleInst self r
+    ok self1
+  | table.Change.Window op =>
+    match self.window with
+    | none => ok self
+    | some w =>
+      let w1 ← window.Window.undo collTupleInst.KeyInst w op
+      let r ← window.Op.row op
+      let b ← window.Window.is_active collTupleInst.KeyInst w1 r
+      if b
+      then
+        let (_, self1) ←
+          table.Table.insert_row collKeyInst collTupleInst
+            { self with window := (some w1) } r
+        ok self1
+      else
+        let (_, self1) ←
+          table.Table.remove_row collKeyInst collTupleInst
+            { self with window := (some w1) } r
+        ok self1
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::restore]: loop body 0:
+    Source: 'src/table.rs', lines 245:12-245:58
+    Visibility: public -/
+@[rust_loop_body]
+def table.Table.restore_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (j : coll.Stack (table.Change R)) (self : table.Table V R) :
+  Result (ControlFlow ((coll.Stack (table.Change R)) × (table.Table V R))
+    ((table.Table V R) × (coll.Stack (table.Change R))))
+  := do
+  let (o, j1) ← coll.Stack.pop j
+  match o with
+  | none => ok (done (self, j1))
+  | some c =>
+    let self1 ← table.Table.undo collKeyInst collTupleInst self c
+    ok (cont (j1, self1))
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::restore]: loop 0:
+    Source: 'src/table.rs', lines 245:12-245:58
+    Visibility: public -/
+@[rust_loop]
+def table.Table.restore_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (j : coll.Stack (table.Change R)) (self : table.Table V R) :
+  Result ((table.Table V R) × (coll.Stack (table.Change R)))
+  := do
+  loop
+    (fun (j1, self1) => table.Table.restore_loop.body collKeyInst collTupleInst
+      j1 self1)
+    (j, self)
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::restore]:
+    Source: 'src/table.rs', lines 243:4-248:5
+    Visibility: public -/
+def table.Table.restore
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) :
+  Result (table.Table V R)
+  := do
+  let (o, o1) := core.option.Option.take self.journal
+  match o with
+  | none => ok { self with journal := o1 }
+  | some j =>
+    let (self1, j1) ←
+      table.Table.restore_loop collKeyInst collTupleInst j
+        { self with journal := o1 }
+    ok { self1 with journal := (some j1) }
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::subscribe]:
+    Source: 'src/table.rs', lines 267:4-270:5
+    Visibility: public -/
+def table.Table.subscribe
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) :
+  Result (Std.Usize × (table.Table V R))
+  := do
+  let v ← alloc.vec.Vec.push self.feeds table.Feed.Stale
+  let i := alloc.vec.Vec.len v
+  let i1 ← i - 1#usize
+  ok (i1, { self with feeds := v })
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::take_feed]:
+    Source: 'src/table.rs', lines 273:4-275:5
+    Visibility: public -/
+def table.Table.take_feed
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) (reader : Std.Usize) :
+  Result ((table.Feed R) × (table.Table V R))
+  := do
+  let (f, index_mut_back) ←
+    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (table.Feed
+      R)) self.feeds reader
+  let c ← coll.Changes.new R
+  let (f1, f2) := core.mem.replace f (table.Feed.Changes c)
+  let v := index_mut_back f2
+  ok (f1, { self with feeds := v })
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::matches]: loop body 0:
+    Source: 'src/table.rs', lines 283:8-289:5
+    Visibility: public -/
+@[rust_loop_body]
+def table.Table.matches_loop.body
+  {V : Type} (collKeyInst : coll.Key V) (constraints : Slice (Std.Usize × V))
+  (cells : Slice V) (i : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i1 := Slice.len constraints
+  if i < i1
+  then
+    let (col, v) ← Slice.index_usize constraints i
+    let i2 := Slice.len cells
+    if col >= i2
+    then ok (done false)
+    else
+      let t ← Slice.index_usize cells col
+      let b ← coll.eq collKeyInst t v
+      if b
+      then let i3 ← i + 1#usize
+           ok (cont i3)
+      else ok (done false)
+  else ok (done true)
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::matches]: loop 0:
+    Source: 'src/table.rs', lines 283:8-289:5
+    Visibility: public -/
+@[rust_loop]
+def table.Table.matches_loop
+  {V : Type} (collKeyInst : coll.Key V) (constraints : Slice (Std.Usize × V))
+  (cells : Slice V) (i : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun i1 => table.Table.matches_loop.body collKeyInst constraints cells i1)
+    i
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::matches]:
+    Source: 'src/table.rs', lines 280:4-289:5
+    Visibility: public -/
+def table.Table.matches
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (r : R) (constraints : Slice (Std.Usize × V)) :
+  Result Bool
+  := do
+  let cells ← collTupleInst.cells r
+  table.Table.matches_loop collKeyInst constraints cells 0#usize
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::bucket]:
+    Source: 'src/table.rs', lines 294:4-297:5 -/
+def table.Table.bucket
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) (constraint : (Std.Usize × V)) :
+  Result (Option (coll.Set R))
+  := do
+  let (col, v) := constraint
+  let i := alloc.vec.Vec.len self.index
+  if col < i
+  then
+    let b ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (coll.Buckets
+        V R)) self.index col
+    coll.Buckets.get collKeyInst collTupleInst.KeyInst b v
+  else ok none
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::fewer]:
+    Source: 'src/table.rs', lines 302:4-310:5 -/
+def table.Table.fewer
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) (constraints : Slice (Std.Usize × V))
+  (i : Std.Usize) (j : Std.Usize) :
+  Result (Option Bool)
+  := do
+  let p ← Slice.index_usize constraints i
+  let o ← table.Table.bucket collKeyInst collTupleInst self p
+  match o with
+  | none => ok none
+  | some rows =>
+    let p1 ← Slice.index_usize constraints j
+    let o1 ← table.Table.bucket collKeyInst collTupleInst self p1
+    match o1 with
+    | none => ok (some false)
+    | some others => let b ← coll.Set.smaller rows others
+                     ok (some b)
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::most_selective]: loop body 0:
+    Source: 'src/table.rs', lines 317:8-326:5 -/
+@[rust_loop_body]
+def table.Table.most_selective_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) (constraints : Slice (Std.Usize × V))
+  (best : Std.Usize) (i : Std.Usize) :
+  Result (ControlFlow (Std.Usize × Std.Usize) (Option Std.Usize))
+  := do
+  let i1 := Slice.len constraints
+  if i < i1
+  then
+    let o ←
+      table.Table.fewer collKeyInst collTupleInst self constraints i best
+    match o with
+    | none => ok (done none)
+    | some b =>
+      let best1 ← if b
+                    then ok i
+                    else ok best
+      let i2 ← i + 1#usize
+      ok (cont (best1, i2))
+  else ok (done (some best))
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::most_selective]: loop 0:
+    Source: 'src/table.rs', lines 317:8-326:5 -/
+@[rust_loop]
+def table.Table.most_selective_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) (constraints : Slice (Std.Usize × V))
+  (best : Std.Usize) (i : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  loop
+    (fun (best1, i1) => table.Table.most_selective_loop.body collKeyInst
+      collTupleInst self constraints best1 i1)
+    (best, i)
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::most_selective]:
+    Source: 'src/table.rs', lines 314:4-326:5 -/
+@[reducible]
+def table.Table.most_selective
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) (constraints : Slice (Std.Usize × V)) :
+  Result (Option Std.Usize)
+  := do
+  table.Table.most_selective_loop collKeyInst collTupleInst self constraints
+    0#usize 1#usize
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::scan]:
+    Source: 'src/table.rs', lines 329:4-339:5
+    Visibility: public -/
+def table.Table.scan
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) (constraints : Slice (Std.Usize × V)) :
+  Result (table.Scan R)
+  := do
+  let i := alloc.vec.Vec.len self.index
+  if i = 0#usize
+  then ok table.Scan.All
+  else
+    let i1 := Slice.len constraints
+    if i1 = 0#usize
+    then ok table.Scan.All
+    else
+      let i2 := Slice.len constraints
+      let best ←
+        if i2 = 1#usize
+        then ok (some 0#usize)
+        else
+          table.Table.most_selective collKeyInst collTupleInst self constraints
+      match best with
+      | none => ok table.Scan.Nothing
+      | some i3 =>
+        let p ← Slice.index_usize constraints i3
+        let o ← table.Table.bucket collKeyInst collTupleInst self p
+        match o with
+        | none => ok table.Scan.Nothing
+        | some rows => ok (table.Scan.Bucket rows)
 
 end enfflash_core

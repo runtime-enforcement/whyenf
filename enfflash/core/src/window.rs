@@ -5,14 +5,14 @@
 //! made are a set `T` of pairs `(time, row)`, as in the semantics of EF, and the
 //! active rows are shown to be `{r | (t, r) ∈ T, a ≤ now - t ≤ b}`.
 
-use crate::coll::{dup, Changes, Counts, Purged, Row, Schedule, Set};
+use crate::coll::{dup, Changes, Counts, Purged, Key, Schedule, Set};
 
 #[cfg(feature = "runtime")]
 use serde::{Deserialize, Serialize};
 
 /// The state of a window.  A row is active iff it has a count.
 #[cfg_attr(feature = "runtime", derive(Debug, Clone, Serialize, Deserialize))]
-#[cfg_attr(feature = "runtime", serde(bound(deserialize = "R: Row + Deserialize<'de>")))]
+#[cfg_attr(feature = "runtime", serde(bound(deserialize = "R: Key + Deserialize<'de>")))]
 pub struct Window<R> {
     /// The bounds `[a, b]` of the window; no `b` means no upper bound.
     a: u64,
@@ -44,7 +44,7 @@ impl<R> Op<R> {
     }
 }
 
-impl<R: Row> Window<R> {
+impl<R: Key> Window<R> {
     pub fn new(a: u64, b: Option<u64>) -> Self {
         Window { a, b, now: 0, active: Counts::new(), entering: Schedule::new(),
                  leaving: Schedule::new(), latest: Set::new() }

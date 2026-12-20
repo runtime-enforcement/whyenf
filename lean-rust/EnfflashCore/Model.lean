@@ -23,6 +23,12 @@ abbrev Schedule (R : Type) := U64 → List R
 /-- `Purged`: how often the row was scheduled for each time. -/
 abbrev Purged := U64 → ℕ
 
+/-- `Buckets`: the rows for each value; none if it is absent. -/
+abbrev Buckets (V R : Type) := V → Set R
+
+/-- `Stack`, the top first. -/
+abbrev Stack (T : Type) := List T
+
 /-- `Changes` -/
 abbrev Changes (R : Type) := List (Bool × R)
 

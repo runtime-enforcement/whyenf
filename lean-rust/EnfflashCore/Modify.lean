@@ -146,12 +146,12 @@ theorem leaves_iff (w : Window R) (k : U64) :
 
 /-! ### Adding a row -/
 
-theorem add_old (I : coll.Row R) (w : Window R) (r : R) (h : r ∈ w.latest) :
+theorem add_old (I : coll.Key R) (w : Window R) (r : R) (h : r ∈ w.latest) :
     Window.add I w r = ok (none, w) := by
   unfold Window.add
   simp [coll.dup, coll.Set.insert, h, Set.insert_eq_of_mem]
 
-theorem add_now (I : coll.Row R) (w : Window R) (r : R) (h : r ∉ w.latest) (ha : w.a = 0#u64) :
+theorem add_now (I : coll.Key R) (w : Window R) (r : R) (h : r ∉ w.latest) (ha : w.a = 0#u64) :
     Window.add I w r = (do
       let n ← match w.active r with
         | none => ok 1#u64
@@ -180,7 +180,7 @@ theorem add_now (I : coll.Row R) (w : Window R) (r : R) (h : r ∉ w.latest) (ha
       simp [coll.dup, coll.Set.insert, coll.Counts.get, coll.Counts.set, coll.Schedule.push, h,
         hr, hc, hc', lift]
 
-theorem add_later (I : coll.Row R) (w : Window R) (r : R) (h : r ∉ w.latest) (ha : w.a ≠ 0#u64) :
+theorem add_later (I : coll.Key R) (w : Window R) (r : R) (h : r ∉ w.latest) (ha : w.a ≠ 0#u64) :
     Window.add I w r =
       ok (some (Op.Add r (w.active r) (enters w) (leaves w)),
         { w with entering := pushOpt w.entering (enters w) r,
@@ -224,7 +224,7 @@ def Records (w : Window R) (T : Obs R) (L : Set R) (op : Op R) (T' : Obs R) (L' 
 def SameClock (w w' : Window R) : Prop := w'.a = w.a ∧ w'.b = w.b ∧ w'.now = w.now
 
 /-- `add` observes a row now, unless it already has been. -/
-theorem add_spec (I : coll.Row R) (w : Window R) (T : Obs R) (r : R) (h : Holds w T)
+theorem add_spec (I : coll.Key R) (w : Window R) (T : Obs R) (r : R) (h : Holds w T)
     (hT : T.card < U64.max) :
     Window.add I w r ⦃ x =>
       (r ∈ w.latest ∧ x = (none, w)) ∨
@@ -267,7 +267,7 @@ theorem add_spec (I : coll.Row R) (w : Window R) (T : Obs R) (r : R) (h : Holds 
 /-! ### Removing a row -/
 
 /-- `remove` forgets all observations of a row. -/
-theorem remove_spec (I : coll.Row R) (w : Window R) (T : Obs R) (r : R) (h : Holds w T) :
+theorem remove_spec (I : coll.Key R) (w : Window R) (T : Obs R) (r : R) (h : Holds w T) :
     Window.remove I w r ⦃ x => SameClock w x.2 ∧ x.2.latest = w.latest \ {r} ∧
       Holds x.2 (forget T r) ∧ Records w T w.latest x.1 (forget T r) (w.latest \ {r}) ⦄ := by
   have he : Window.remove I w r = ok
@@ -288,7 +288,7 @@ theorem remove_spec (I : coll.Row R) (w : Window R) (T : Obs R) (r : R) (h : Hol
 
 /-! ### Undoing -/
 
-theorem undo_add_eq (I : coll.Row R) (w : Window R) (r : R) (before en le : Option U64) :
+theorem undo_add_eq (I : coll.Key R) (w : Window R) (r : R) (before en le : Option U64) :
     Window.undo I w (.Add r before en le) = ok
       { w with active := if w.a = 0#u64 then Function.update w.active r before else w.active,
                entering := unpushOpt w.entering en r, leaving := unpushOpt w.leaving le r,
@@ -304,7 +304,7 @@ theorem undo_add_eq (I : coll.Row R) (w : Window R) (r : R) (before en le : Opti
     simp [coll.Set.remove, coll.Counts.set, coll.Counts.remove, coll.dup, coll.Schedule.unpush,
       ha, ha']
 
-theorem undo_remove_eq (I : coll.Row R) (w : Window R) (r : R) (before : Option U64)
+theorem undo_remove_eq (I : coll.Key R) (w : Window R) (r : R) (before : Option U64)
     (latest : Bool) (pe pl : Purged) :
     Window.undo I w (.Remove r before latest pe pl) = ok
       { w with active := match before with
@@ -331,7 +331,7 @@ theorem match_update {act : Counts R} {r : R} (before : Option U64)
     exact h₁.symm
 
 /-- `undo` returns to the observations before the modification. -/
-theorem undo_spec (I : coll.Row R) (w₀ w : Window R) (T T' : Obs R) (op : Op R)
+theorem undo_spec (I : coll.Key R) (w₀ w : Window R) (T T' : Obs R) (op : Op R)
     (h₀ : Holds w₀ T) (h : Holds w T') (hc : SameClock w₀ w)
     (hr : Records w₀ T w₀.latest op T' w.latest) :
     Window.undo I w op ⦃ x => Holds x T ∧ SameClock w₀ x ∧ x.latest = w₀.latest ⦄ := by
@@ -397,7 +397,7 @@ theorem undo_spec (I : coll.Row R) (w₀ w : Window R) (T T' : Obs R) (op : Op R
 
 /-! ### Creating and emptying a window -/
 
-theorem new_spec (I : coll.Row R) (a : U64) (b : Option U64) (hab : ∀ b' ∈ b, a.val ≤ b'.val) :
+theorem new_spec (I : coll.Key R) (a : U64) (b : Option U64) (hab : ∀ b' ∈ b, a.val ≤ b'.val) :
     Window.new I a b ⦃ w => Holds w 0 ∧ w.a = a ∧ w.b = b ∧ w.now = 0#u64 ⦄ := by
   have he : Window.new I a b = ok ⟨a, b, 0#u64, (fun _ => none), (fun _ => []), (fun _ => []), ∅⟩ := by
     unfold Window.new
@@ -409,7 +409,7 @@ theorem new_spec (I : coll.Row R) (a : U64) (b : Option U64) (hab : ∀ b' ∈ b
   rw [he, WP.spec_ok]
   exact ⟨WInv.empty _ _ this _, rfl, rfl, rfl⟩
 
-theorem clear_spec (I : coll.Row R) (w : Window R) (T : Obs R) (h : Holds w T) :
+theorem clear_spec (I : coll.Key R) (w : Window R) (T : Obs R) (h : Holds w T) :
     Window.clear I w ⦃ x => Holds x 0 ∧ SameClock w x ∧ x.latest = ∅ ⦄ := by
   have he : Window.clear I w = ok
       ⟨w.a, w.b, w.now, (fun _ => none), (fun _ => []), (fun _ => []), ∅⟩ := by
@@ -418,7 +418,7 @@ theorem clear_spec (I : coll.Row R) (w : Window R) (T : Obs R) (h : Holds w T) :
   rw [he, WP.spec_ok]
   exact ⟨WInv.empty _ _ h.le _, ⟨rfl, rfl, rfl⟩, rfl⟩
 
-theorem is_active_spec (I : coll.Row R) (w : Window R) (r : R) :
+theorem is_active_spec (I : coll.Key R) (w : Window R) (r : R) :
     Window.is_active I w r ⦃ x => x = true ↔ r ∈ rowsOf w.active ⦄ := by
   unfold Window.is_active
   cases h : w.active r <;> simp [coll.Counts.get, rowsOf, h, WP.spec_ok]

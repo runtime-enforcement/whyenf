@@ -3,29 +3,40 @@
 //! TRUSTED: these functions are opaque to Aeneas, and are modelled by hand in
 //! `lean-rust/EnfflashCore/FunsExternal.lean`.  Keep them as small as possible.
 //!
-//! `R` is a row.  The models assume that its `Clone`, `Eq` and `Hash` agree with
-//! equality.
+//! `R` is a row, and `V` one of its values.  The models assume that their `Clone`,
+//! `Eq`, `Hash` and `Ord` agree with equality.
 
 use rustc_hash::{FxHashMap, FxHashSet};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::hash::Hash;
 
 #[cfg(feature = "runtime")]
 use serde::{Deserialize, Serialize};
 
-/// What a row must support.
-pub trait Row: Clone + Eq + Hash {}
-impl<T: Clone + Eq + Hash> Row for T {}
+/// What a row and a value must support.
+pub trait Key: Clone + Ord + Hash {}
+impl<T: Clone + Ord + Hash> Key for T {}
 
-pub fn dup<R: Row>(r: &R) -> R {
+/// A row of values.  `cells` must always return the same values, and different ones
+/// for different rows.
+pub trait Tuple<V>: Key {
+    fn cells(&self) -> &[V];
+}
+
+pub fn dup<R: Key>(r: &R) -> R {
     r.clone()
+}
+
+#[inline]
+pub fn eq<V: Key>(v: &V, w: &V) -> bool {
+    v == w
 }
 
 /// A set of rows.
 #[cfg_attr(any(test, feature = "runtime"), derive(Debug, Clone))]
 pub struct Set<R>(FxHashSet<R>);
 
-impl<R: Row> Set<R> {
+impl<R: Key> Set<R> {
     pub fn new() -> Self { Set(FxHashSet::default()) }
     /// Returns whether the row is new.
     #[inline]
@@ -41,7 +52,7 @@ impl<R: Row> Set<R> {
 #[cfg_attr(any(test, feature = "runtime"), derive(Debug, Clone))]
 pub struct Counts<R>(FxHashMap<R, u64>);
 
-impl<R: Row> Counts<R> {
+impl<R: Key> Counts<R> {
     pub fn new() -> Self { Counts(FxHashMap::default()) }
     #[inline]
     pub fn get(&self, r: &R) -> Option<u64> { self.0.get(r).copied() }
@@ -58,7 +69,7 @@ impl<R: Row> Counts<R> {
 #[cfg_attr(any(test, feature = "runtime"), derive(Debug, Clone))]
 pub struct Schedule<R>(BTreeMap<u64, Vec<R>>);
 
-impl<R: Row> Schedule<R> {
+impl<R: Key> Schedule<R> {
     pub fn new() -> Self { Schedule(BTreeMap::new()) }
     /// Schedule `r` at `time`, after the rows that already are.
     #[inline]
@@ -112,12 +123,90 @@ pub struct Purged(Vec<(u64, usize)>);
 /// The changes of the set of active rows, in order: `(true, r)` if `r` became
 /// active, `(false, r)` if it ceased to be.
 #[cfg_attr(any(test, feature = "runtime"), derive(Debug, Clone))]
-pub struct Changes<R>(pub Vec<(bool, R)>);
+pub struct Changes<R>(VecDeque<(bool, R)>);
 
 impl<R> Changes<R> {
-    pub fn new() -> Self { Changes(Vec::new()) }
+    pub fn new() -> Self { Changes(VecDeque::new()) }
     #[inline]
-    pub fn push(&mut self, active: bool, r: R) { self.0.push((active, r)) }
+    pub fn push(&mut self, active: bool, r: R) { self.0.push_back((active, r)) }
+    /// Take out the first change.
+    #[inline]
+    pub fn next(&mut self) -> Option<(bool, R)> { self.0.pop_front() }
+    /// Whether there are so many that one had better read all `rows` afresh.
+    #[inline]
+    pub fn too_many(&self, rows: &Rows<R>) -> bool { self.0.len() > 64 + rows.0.len() }
+    #[cfg(feature = "runtime")]
+    pub fn iter(&self) -> impl Iterator<Item = &(bool, R)> { self.0.iter() }
+}
+
+/// The rows of a table, in order.
+#[cfg_attr(any(test, feature = "runtime"), derive(Debug, Clone))]
+pub struct Rows<R>(BTreeSet<R>);
+
+impl<R: Key> Rows<R> {
+    pub fn new() -> Self { Rows(BTreeSet::new()) }
+    /// Returns whether the row is new.
+    #[inline]
+    pub fn insert(&mut self, r: R) -> bool { self.0.insert(r) }
+    /// Returns whether the row was present.
+    #[inline]
+    pub fn remove(&mut self, r: &R) -> bool { self.0.remove(r) }
+    #[inline]
+    pub fn contains(&self, r: &R) -> bool { self.0.contains(r) }
+    /// Whether there are more than `n` rows.
+    #[inline]
+    pub fn exceed(&self, n: usize) -> bool { self.0.len() > n }
+    /// All rows, once each.
+    pub fn to_vec(&self) -> Vec<R> { self.0.iter().cloned().collect() }
+}
+
+#[cfg(feature = "runtime")]
+impl<R> Rows<R> {
+    #[inline]
+    pub fn len(&self) -> usize { self.0.len() }
+    pub fn iter(&self) -> impl Iterator<Item = &R> { self.0.iter() }
+}
+
+/// The rows of a table by their value in some column.
+#[cfg_attr(any(test, feature = "runtime"), derive(Debug, Clone))]
+pub struct Buckets<V, R>(FxHashMap<V, Set<R>>);
+
+impl<V: Key, R: Key> Buckets<V, R> {
+    pub fn new() -> Self { Buckets(FxHashMap::default()) }
+    #[inline]
+    pub fn add(&mut self, v: V, r: R) {
+        self.0.entry(v).or_insert_with(Set::new).insert(r);
+    }
+    #[inline]
+    pub fn remove(&mut self, v: &V, r: &R) {
+        if let Some(rows) = self.0.get_mut(v) {
+            rows.remove(r);
+            if rows.0.is_empty() { self.0.remove(v); }
+        }
+    }
+    /// The rows with value `v`, if there are any.
+    #[inline]
+    pub fn get(&self, v: &V) -> Option<&Set<R>> { self.0.get(v) }
+}
+
+impl<R> Set<R> {
+    /// Whether this set has fewer rows than `other`.
+    #[inline]
+    pub fn smaller(&self, other: &Set<R>) -> bool { self.0.len() < other.0.len() }
+    #[cfg(feature = "runtime")]
+    pub fn iter(&self) -> impl Iterator<Item = &R> { self.0.iter() }
+}
+
+/// A stack.
+#[cfg_attr(any(test, feature = "runtime"), derive(Debug, Clone))]
+pub struct Stack<T>(Vec<T>);
+
+impl<T> Stack<T> {
+    pub fn new() -> Self { Stack(Vec::new()) }
+    #[inline]
+    pub fn push(&mut self, x: T) { self.0.push(x) }
+    #[inline]
+    pub fn pop(&mut self) -> Option<T> { self.0.pop() }
 }
 
 // Saved as a list of pairs, since JSON only allows strings as keys.
@@ -129,7 +218,7 @@ mod ser {
     impl<R: Serialize> Serialize for Counts<R> {
         fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> { s.collect_seq(&self.0) }
     }
-    impl<'de, R: Row + Deserialize<'de>> Deserialize<'de> for Counts<R> {
+    impl<'de, R: Key + Deserialize<'de>> Deserialize<'de> for Counts<R> {
         fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
             Ok(Counts(Vec::<(R, u64)>::deserialize(d)?.into_iter().collect()))
         }
@@ -137,9 +226,17 @@ mod ser {
     impl<R: Serialize> Serialize for Set<R> {
         fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> { s.collect_seq(&self.0) }
     }
-    impl<'de, R: Row + Deserialize<'de>> Deserialize<'de> for Set<R> {
+    impl<'de, R: Key + Deserialize<'de>> Deserialize<'de> for Set<R> {
         fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
             Ok(Set(Vec::<R>::deserialize(d)?.into_iter().collect()))
+        }
+    }
+    impl<R: Serialize> Serialize for Rows<R> {
+        fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> { self.0.serialize(s) }
+    }
+    impl<'de, R: Key + Deserialize<'de>> Deserialize<'de> for Rows<R> {
+        fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+            Ok(Rows(BTreeSet::deserialize(d)?))
         }
     }
     impl<R: Serialize> Serialize for Schedule<R> {
@@ -170,7 +267,7 @@ mod tests {
     }
 
     /// A row whose hash collides often.
-    #[derive(Debug, Clone, PartialEq, Eq)]
+    #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
     struct Bad(u64);
     impl Hash for Bad {
         fn hash<H: std::hash::Hasher>(&self, h: &mut H) { (self.0 % 2).hash(h) }

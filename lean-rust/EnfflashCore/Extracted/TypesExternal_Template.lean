@@ -17,27 +17,42 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 2048
 
 /-- [enfflash_core::coll::Set]
-    Source: 'src/coll.rs', lines 26:0-26:32
+    Source: 'src/coll.rs', lines 37:0-37:32
     Visibility: public -/
 axiom coll.Set (R : Type) : Type
 
 /-- [enfflash_core::coll::Counts]
-    Source: 'src/coll.rs', lines 42:0-42:40
+    Source: 'src/coll.rs', lines 53:0-53:40
     Visibility: public -/
 axiom coll.Counts (R : Type) : Type
 
 /-- [enfflash_core::coll::Schedule]
-    Source: 'src/coll.rs', lines 59:0-59:46
+    Source: 'src/coll.rs', lines 70:0-70:46
     Visibility: public -/
 axiom coll.Schedule (R : Type) : Type
 
 /-- [enfflash_core::coll::Purged]
-    Source: 'src/coll.rs', lines 110:0-110:37
+    Source: 'src/coll.rs', lines 121:0-121:37
     Visibility: public -/
 axiom coll.Purged : Type
 
 /-- [enfflash_core::coll::Changes]
-    Source: 'src/coll.rs', lines 115:0-115:42
+    Source: 'src/coll.rs', lines 126:0-126:43
     Visibility: public -/
 axiom coll.Changes (R : Type) : Type
+
+/-- [enfflash_core::coll::Rows]
+    Source: 'src/coll.rs', lines 144:0-144:32
+    Visibility: public -/
+axiom coll.Rows (R : Type) : Type
+
+/-- [enfflash_core::coll::Buckets]
+    Source: 'src/coll.rs', lines 172:0-172:47
+    Visibility: public -/
+axiom coll.Buckets (V : Type) (R : Type) : Type
+
+/-- [enfflash_core::coll::Stack]
+    Source: 'src/coll.rs', lines 202:0-202:28
+    Visibility: public -/
+axiom coll.Stack (T : Type) : Type
 

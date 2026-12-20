@@ -18,13 +18,20 @@ set_option maxRecDepth 2048
 
 namespace enfflash_core
 
-/-- Trait declaration: [enfflash_core::coll::Row]
-    Source: 'src/coll.rs', lines 17:0-17:35
+/-- Trait declaration: [enfflash_core::coll::Key]
+    Source: 'src/coll.rs', lines 17:0-17:36
     Visibility: public -/
-structure coll.Row (Self : Type) where
+structure coll.Key (Self : Type) where
   corecloneCloneInst : core.clone.Clone Self
-  corecmpEqInst : core.cmp.Eq Self
+  corecmpOrdInst : core.cmp.Ord Self
   corehashHashInst : core.hash.Hash Self
+
+/-- Trait declaration: [enfflash_core::coll::Tuple]
+    Source: 'src/coll.rs', lines 22:0-24:1
+    Visibility: public -/
+structure coll.Tuple (Self : Type) (V : Type) where
+  KeyInst : coll.Key Self
+  cells : Self → Result (Slice V)
 
 /-- [enfflash_core::window::Window]
     Source: 'src/window.rs', lines 16:0-29:1
@@ -37,6 +44,14 @@ structure window.Window (R : Type) where
   entering : coll.Schedule R
   leaving : coll.Schedule R
   latest : coll.Set R
+
+/-- [enfflash_core::table::Feed]
+    Source: 'src/table.rs', lines 39:0-44:1
+    Visibility: public -/
+@[discriminant isize]
+inductive table.Feed (R : Type) where
+| Changes : coll.Changes R → table.Feed R
+| Stale : table.Feed R
 
 /-- [enfflash_core::window::Op]
     Source: 'src/window.rs', lines 33:0-37:1
@@ -56,5 +71,35 @@ inductive window.Op (R : Type) where
   coll.Purged →
   coll.Purged →
   window.Op R
+
+/-- [enfflash_core::table::Change]
+    Source: 'src/table.rs', lines 30:0-35:1
+    Visibility: public -/
+@[discriminant isize]
+inductive table.Change (R : Type) where
+| Insert : R → table.Change R
+| Remove : R → table.Change R
+| Window : window.Op R → table.Change R
+
+/-- [enfflash_core::table::Table]
+    Source: 'src/table.rs', lines 12:0-26:1
+    Visibility: public -/
+structure table.Table (V : Type) (R : Type) where
+  width : Std.Usize
+  rows : coll.Rows R
+  index : alloc.vec.Vec (coll.Buckets V R)
+  window : Option (window.Window R)
+  version : Std.U64
+  journal : Option (coll.Stack (table.Change R))
+  feeds : alloc.vec.Vec (table.Feed R)
+
+/-- [enfflash_core::table::Scan]
+    Source: 'src/table.rs', lines 47:0-54:1
+    Visibility: public -/
+@[discriminant isize]
+inductive table.Scan (R : Type) where
+| Nothing : table.Scan R
+| Bucket : coll.Set R → table.Scan R
+| All : table.Scan R
 
 end enfflash_core
