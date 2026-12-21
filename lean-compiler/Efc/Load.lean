@@ -56,15 +56,26 @@ def var (x : String) : LM Nat := modifyGet fun s =>
 
 def fresh : LM Nat := modifyGet fun s => (s.fresh - 1, { s with fresh := s.fresh - 1 })
 
-partial def term : TE → LM Core.Term
+def call (f : String) : LM Nat := do
+  let s ← get
+  match s.calls.findIdx? (· == f) with
+  | some i => pure i
+  | none => do set { s with calls := s.calls.push f }; pure s.calls.size
+
+mutual
+def term : TE → LM Core.Term
   | .var x => .var <$> var x
   | .lit v => pure (.const v)
   | .app f args => do
-    let s ← get
-    let i ← match s.calls.findIdx? (· == f) with
-      | some i => pure i
-      | none => do set { s with calls := s.calls.push f }; pure s.calls.size
-    pure (.app i (← args.mapM term))
+    let i ← call f
+    pure (.app i (← terms args))
+
+def terms : List TE → LM (List Core.Term)
+  | [] => pure []
+  | t :: ts => do
+    let t ← term t
+    pure (t :: (← terms ts))
+end
 
 /-- The arguments of `name` in the order of its relation. -/
 def ordered {α} [Inhabited α] (name : String) (args : List α) : LM (List α) := do
@@ -92,18 +103,20 @@ def read (p : Nat) (reads : List Nat) : LM (List Nat) := do
   modify fun s => { s with used := if s.used.contains p then s.used else p :: s.used }
   pure (if reads.contains p then reads else reads ++ [p])
 
-partial def filter (reads : List Nat) : FE → LM (Core.Filter × List Nat)
+def filter (reads : List Nat) : FE → LM (Core.Filter × List Nat)
   | .bool true => pure (.tt, reads)
   | .bool false => pure (.ff, reads)
   | .lookup name args => do
     let p ← number name
     let reads ← read p reads
-    pure (.pred p (← (← ordered name args).mapM term), reads)
+    pure (.pred p (← terms (← ordered name args)), reads)
   | .cmp l op r => do
     let p ← test op
     -- the comparison never changes, but the proof wants its readers too
     let reads := if reads.contains p then reads else reads ++ [p]
-    pure (.pred p [← term l, ← term r], reads)
+    let l ← term l
+    let r ← term r
+    pure (.pred p [l, r], reads)
   | .and f g => do
     let (f, reads) ← filter reads f
     let (g, reads) ← filter reads g
@@ -116,37 +129,50 @@ partial def filter (reads : List Nat) : FE → LM (Core.Filter × List Nat)
     let (f, reads) ← filter reads f
     pure (.not f, reads)
 
-def conjunction (reads : List Nat) (gs : List GP) : LM (List Core.Atom × List Nat) := do
-  let mut out := #[]
-  let mut reads := reads
-  for g in gs do
-    match g with
-    | .eqConst x v => out := out.push (.eq (← var x) v)
-    | .event ep =>
-      let p ← number ep.name
-      match (← get).rels[p]! with
-      | .rows .. => pure ()
-      | _ => throw s!"{ep.name} is enumerated"
-      reads ← read p reads
-      let mut args := #[]
-      for a in ← ordered ep.name ep.args do
-        args := args.push (← match a with
-          | .var x => Core.Arg.var <$> var x
-          | .lit v => pure (Core.Arg.val v)
-          | .wild => Core.Arg.var <$> fresh)
-      out := out.push (.pred p args.toList)
-  pure (out.toList, reads)
+def patArg : PA → LM Core.Arg
+  | .var x => Core.Arg.var <$> var x
+  | .lit v => pure (Core.Arg.val v)
+  | .wild => Core.Arg.var <$> fresh
+
+def patArgs : List PA → LM (List Core.Arg)
+  | [] => pure []
+  | a :: as => do
+    let a ← patArg a
+    pure (a :: (← patArgs as))
+
+def atom (reads : List Nat) : GP → LM (Core.Atom × List Nat)
+  | .eqConst x v => do pure (.eq (← var x) v, reads)
+  | .event ep => do
+    let p ← number ep.name
+    match (← get).rels[p]! with
+    | .rows .. => pure ()
+    | _ => throw s!"{ep.name} is enumerated"
+    let reads ← read p reads
+    pure (.pred p (← patArgs (← ordered ep.name ep.args)), reads)
+
+def conjunction (reads : List Nat) : List GP → LM (List Core.Atom × List Nat)
+  | [] => pure ([], reads)
+  | g :: gs => do
+    let (a, reads) ← atom reads g
+    let (as, reads) ← conjunction reads gs
+    pure (a :: as, reads)
 
 /-! ### Variables -/
 
-partial def teVars : TE → List String
+mutual
+def teVars : TE → List String
   | .var x => [x]
   | .lit _ => []
-  | .app _ args => args.flatMap teVars
+  | .app _ args => tesVars args
 
-partial def feVars : FE → List String
+def tesVars : List TE → List String
+  | [] => []
+  | t :: ts => teVars t ++ tesVars ts
+end
+
+def feVars : FE → List String
   | .bool _ => []
-  | .lookup _ args => args.flatMap teVars
+  | .lookup _ args => tesVars args
   | .cmp l _ r => teVars l ++ teVars r
   | .and f g | .or f g => feVars f ++ feVars g
   | .not f => feVars f
@@ -156,51 +182,55 @@ def guardVars (g : List GP) : List String :=
     | .eqConst x _ => [x]
     | .event ep => ep.args.filterMap fun | .var x => some x | _ => none
 
-partial def split : FE → List FE
+def split : FE → List FE
   | .and f g => split f ++ split g
   | f => [f]
 
+/-- The pattern that a conjunct of the filter becomes, if it gives a value to a variable. -/
+def movedOf (patterns : List (List GP)) (params : List String) : FE → Option GP
+  | part@(.lookup name args) =>
+    let vars := feVars part
+    let binds := patterns.any fun g => vars.any fun x => !(params ++ guardVars g).contains x
+    if binds && args.all (fun | .app .. => false | _ => true) then
+      let pas : List PA := args.map fun | .var x => .var x | .lit v => .lit v | .app .. => .wild
+      some (GP.event ⟨name, pas⟩)
+    else none
+  | _ => none
+
+/-- One conjunct of the filter: a guard, or kept in the filter. -/
+def moveStep (params : List String) (acc : List (List GP) × FE) (part : FE) : List (List GP) × FE :=
+  match movedOf acc.1 params part with
+  | some gp => (acc.1.map (· ++ [gp]), acc.2)
+  | none => (acc.1, match acc.2 with
+    | .bool true => part
+    | f => .and f part)
+
 /-- Turn the atoms of the filter that give a value to a variable into guards. -/
-def guardFilterVariables (c : EClause) (params : List String) : EClause := Id.run do
-  let parts := split c.filter
-  let mut patterns := if c.patterns.isEmpty then [[]] else c.patterns
-  let mut filter : FE := .bool true
-  for part in parts do
-    let moved := match part with
-      | .lookup name args =>
-        let vars := feVars part
-        let binds := patterns.any fun g => vars.any fun x => !(params ++ guardVars g).contains x
-        if binds && args.all (fun | .app .. => false | _ => true) then
-          let pas : List PA := args.map fun | .var x => .var x | .lit v => .lit v | .app .. => .wild
-          some (GP.event ⟨name, pas⟩)
-        else none
-      | _ => none
-    match moved with
-    | some gp => patterns := patterns.map (· ++ [gp])
-    | none => filter := match filter with
-      | .bool true => part
-      | f => .and f part
-  if patterns.all (·.isEmpty) then patterns := []
-  return { patterns, filter }
+def guardFilterVariables (c : EClause) (params : List String) : EClause :=
+  let (patterns, filter) := (split c.filter).foldl (moveStep params)
+    (if c.patterns.isEmpty then [[]] else c.patterns, .bool true)
+  { patterns := if patterns.all (·.isEmpty) then [] else patterns, filter }
+
+def conjunctions (reads : List Nat) : List (List GP) → LM (List (List Core.Atom) × List Nat)
+  | [] => pure ([], reads)
+  | g :: gs => do
+    let (k, reads) ← conjunction reads g
+    let (ks, reads) ← conjunctions reads gs
+    pure (k :: ks, reads)
 
 /-- `params`: the variables that have a value already. -/
 def clause (c : EClause) (params : List String) (reads : List Nat) : LM (Core.Clause × List Nat) := do
   let c := guardFilterVariables c params
-  let conjunctions := c.patterns.filter (!·.isEmpty)
-  if !conjunctions.isEmpty && conjunctions.length < c.patterns.length then
+  let conjunctions' := c.patterns.filter (!·.isEmpty)
+  if !conjunctions'.isEmpty && conjunctions'.length < c.patterns.length then
     throw "a conjunction of guards is empty"
   let used := feVars c.filter
-  let bound := if conjunctions.isEmpty then [params] else conjunctions.map (params ++ guardVars ·)
-  for b in bound do
-    if let some x := used.find? (!b.contains ·) then throw s!"variable {x} is only bound by a filter"
-  let mut guards := #[]
-  let mut rs := reads
-  for g in conjunctions do
-    let (k, r) ← conjunction rs g
-    guards := guards.push k
-    rs := r
+  let bound := if conjunctions'.isEmpty then [params] else conjunctions'.map (params ++ guardVars ·)
+  if let some x := bound.findSome? (fun b => used.find? (!b.contains ·)) then
+    throw s!"variable {x} is only bound by a filter"
+  let (guards, rs) ← conjunctions reads conjunctions'
   let (f, rs') ← filter rs c.filter
-  pure ({ guards := guards.toList, filter := f }, rs')
+  pure ({ guards, filter := f }, rs')
 
 /-- The clauses that make the validation filter `f` false. -/
 partial def excuses (env : List String) : FE → LM (List Core.Clause)

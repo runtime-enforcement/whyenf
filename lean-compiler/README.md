@@ -75,7 +75,10 @@ stands for `-drop-monotone-deps`. `test/graphs.sh` compares the three with OCaml
 formulas (`OCAML_FLAGS=-drop-monotone-deps EFC_DROP_MONOTONE=1` for that option); it
 replaces Graphviz by commands that do nothing, as drawing every graph takes long.
 
-The functions use `partial` for now; proofs about them will need total versions.
+The functions use `partial` for now; proofs about them will need total versions. Total so
+far: `pastUnder`, `filterOf`, `termToEf`, and the clause translation of `Load` (`term`,
+`filter`, `atom`, `conjunction(s)`, `guardFilterVariables`, `clause`, without loops), whose
+output is unchanged on all test programs.
 
 Where the OCaml code raises an exception (a missing match case, `List.zip_exn`, …), the
 Lean code returns an error. The known differences in behaviour:
