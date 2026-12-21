@@ -17,3 +17,4 @@ import Proof.EnfLimit
 import Proof.EvOk
 import Proof.Arity
 import Proof.FinEvents
+import Proof.NeverFails
