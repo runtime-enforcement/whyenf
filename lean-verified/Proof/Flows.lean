@@ -1,0 +1,179 @@
+/-
+  Termination of `fixpoint` sections, part 3: the conditions of `section_ends` hold for the
+  program read back, when the compiler's program passes `Efc.Check.flowOk`.
+
+  The levels are those that the check computes (`Efc.Check.levels`) for the section, the
+  relations of rows are the names `N`, the functions declared strict are `stab`.
+-/
+import Proof.Ends
+import Proof.ReadRules
+
+namespace EnfflashVerified
+open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
+
+variable (S : Sem V)
+
+/-! ### Terms -/
+
+mutual
+theorem stable_funs (stable : ℕ → Bool) : ∀ {t : Efc.Core.Term} {t' : eval.Term V}, liftTerm t = some t' →
+    Efc.Check.stableTerm stable t = true → ∀ f ∈ (Term.abs S t').funs, stable f.val = true
+  | .var y, t', h, _, f, hf => by
+    simp only [liftTerm, Option.map_eq_map, Option.map_eq_some_iff] at h
+    obtain ⟨y', _, rfl⟩ := h
+    simp [Term.abs, Paper.Term.funs] at hf
+  | .const v, t', h, _, f, hf => by
+    simp only [liftTerm, Option.some.injEq] at h; subst h
+    simp [Term.abs, Paper.Term.funs] at hf
+  | .app g ts, t', h, hs, f, hf => by
+    simp only [liftTerm, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨g', hg, ts', hts, rfl⟩ := h
+    simp only [Efc.Check.stableTerm, Bool.and_eq_true] at hs
+    simp only [Term.abs, Paper.Term.funs, Set.mem_union, Set.mem_singleton_iff] at hf
+    rcases hf with rfl | hf
+    · rw [(u32_some hg).1]; exact hs.1
+    · exact stables_funs stable hts hs.2 f hf
+theorem stables_funs (stable : ℕ → Bool) : ∀ {ts : List Efc.Core.Term} {ts' : eval.Terms V},
+    liftTerms ts = some ts' → Efc.Check.stableTerms stable ts = true →
+      ∀ f ∈ Paper.Term.funsList (Terms.abs S ts'), stable f.val = true
+  | [], ts', h, _, f, hf => by
+    simp only [liftTerms, Option.some.injEq] at h; subst h
+    simp [Terms.abs, Paper.Term.funsList] at hf
+  | t :: ts, ts', h, hs, f, hf => by
+    simp only [liftTerms, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨t', ht, ts', hts, rfl⟩ := h
+    simp only [Efc.Check.stableTerms, Bool.and_eq_true] at hs
+    simp only [Terms.abs, Paper.Term.funsList, Set.mem_union] at hf
+    rcases hf with hf | hf
+    · exact stable_funs stable ht hs.1 f hf
+    · exact stables_funs stable hts hs.2 f hf
+end
+
+theorem terms_get : ∀ {ts : List Efc.Core.Term} {ts' : eval.Terms V}, liftTerms ts = some ts' →
+    ∀ (j : ℕ) (t : Paper.Term S.voc), (Terms.abs S ts')[j]? = some t →
+      ∃ t₀ t', ts[j]? = some t₀ ∧ liftTerm t₀ = some t' ∧ t = Term.abs S t'
+  | [], ts', h, j, t, ht => by
+    simp only [liftTerms, Option.some.injEq] at h; subst h
+    simp [Terms.abs] at ht
+  | t₀ :: ts, ts', h, j, t, ht => by
+    simp only [liftTerms, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨t', ht', ts', hts, rfl⟩ := h
+    cases j with
+    | zero =>
+      simp only [Terms.abs, List.getElem?_cons_zero, Option.some.injEq] at ht
+      exact ⟨t₀, t', rfl, ht', ht.symm⟩
+    | succ j =>
+      simp only [Terms.abs, List.getElem?_cons_succ] at ht
+      obtain ⟨a, b, h1, h2, h3⟩ := terms_get hts j t ht
+      exact ⟨a, b, by simpa using h1, h2, h3⟩
+
+theorem terms_mem {ts : List Efc.Core.Term} {ts' : eval.Terms V} (h : liftTerms ts = some ts')
+    {t : Paper.Term S.voc} (ht : t ∈ Terms.abs S ts') :
+    ∃ t₀ t', t₀ ∈ ts ∧ liftTerm t₀ = some t' ∧ t = Term.abs S t' := by
+  obtain ⟨j, hj⟩ := List.getElem?_of_mem ht
+  obtain ⟨t₀, t', h1, h2, h3⟩ := terms_get S h j t hj
+  exact ⟨t₀, t', List.mem_of_getElem? h1, h2, h3⟩
+
+/-! ### Guards -/
+
+/-- `x` at `(q, i)` of a guard read back from `k₀` is at a position of `guardPos`. -/
+theorem at_guardPos {c₀ : Efc.Core.Clause} {k₀ : List Efc.Core.Atom} (hk₀ : k₀ ∈ c₀.guards)
+    {k' : alloc.vec.Vec (eval.Atom V)} (hk : liftList liftAtom k₀ = some k')
+    {κ : Paper.EGuard S.voc} (hκ : κ.toList = k'.val.map (Atom.abs S)) {x q : U32} {i : ℕ}
+    (hat : Fin.At κ x q i) : ∃ n, u32 n = some x ∧ (q.val, i) ∈ Efc.Check.guardPos c₀ n := by
+  obtain ⟨args, hmem, hai⟩ := hat
+  rw [hκ, List.mem_map] at hmem
+  obtain ⟨a', ha', hab⟩ := hmem
+  obtain ⟨a₀, ha₀, hl⟩ := forall₂_mem_right (liftList_some hk) ha'
+  cases a₀ with
+  | eq y v =>
+    simp only [liftAtom, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hl
+    obtain ⟨y', _, rfl⟩ := hl
+    simp [Atom.abs] at hab
+  | pred q₀ args₀ =>
+    simp only [liftAtom, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hl
+    obtain ⟨q', hq, args', hargs, rfl⟩ := hl
+    simp only [Atom.abs, Paper.Atom.pred.injEq] at hab
+    obtain ⟨rfl, rfl⟩ := hab
+    rw [List.getElem?_map] at hai
+    obtain ⟨g, hg, hgx⟩ := Option.map_eq_some_iff.1 hai
+    rcases forall₂_getElem? (liftList_some hargs) i with ⟨_, h2⟩ | ⟨g₀, g', h1, h2, h3⟩
+    · rw [h2] at hg; cases hg
+    rw [h2] at hg; cases hg
+    cases g₀ with
+    | val v =>
+      simp only [liftArg, Option.some.injEq] at h3; subst h3
+      simp [Arg.abs] at hgx
+    | var n =>
+      simp only [liftArg, Option.map_eq_map, Option.map_eq_some_iff] at h3
+      obtain ⟨n', hn, rfl⟩ := h3
+      simp only [Arg.abs, Paper.GArg.var.injEq] at hgx
+      subst hgx
+      refine ⟨n, hn, ?_⟩
+      simp only [Efc.Check.guardPos, List.mem_flatMap, List.mem_flatten]
+      refine ⟨.pred q₀ args₀, ⟨k₀, hk₀, ha₀⟩, ?_⟩
+      simp only [List.mem_filterMap]
+      refine ⟨(.var n, i), List.mk_mem_zipIdx_iff_getElem?.2 h1, ?_⟩
+      simp [(u32_some hq).1]
+
+/-- The guards of a clause read back come from those of the compiler's clause. -/
+theorem guard_src {c₀ : Efc.Core.Clause} {c' : eval.Clause V} (hc : liftClause c₀ = some c')
+    (hconj : ConjOk c') {π : Paper.EGuards S.voc} {φ : Option (Paper.Filter S.voc)}
+    (he : clauseBack S c' = .guarded π φ) {κ : Paper.EGuard S.voc} (hκ : κ ∈ π.toList) :
+    ∃ k₀ ∈ c₀.guards, ∃ k', liftList liftAtom k₀ = some k' ∧ κ.toList = k'.val.map (Atom.abs S) := by
+  rcases clauseBack_eq S hconj with ⟨_, he'⟩ | ⟨π', he', hπ⟩
+  · rw [he'] at he; cases he
+  rw [he'] at he
+  cases he
+  have : κ.toList ∈ c'.guards.val.map fun κ => κ.val.map (Atom.abs S) := by
+    rw [← hπ]; exact List.mem_map_of_mem hκ
+  obtain ⟨k', hk', hkk⟩ := List.mem_map.1 this
+  obtain ⟨k₀, hk₀, hl⟩ := forall₂_mem_right (liftClause_some hc).1 hk'
+  exact ⟨k₀, hk₀, k', hl, hkk.symm⟩
+
+/-! ### Levels -/
+
+/-- The levels that the check computes, on positions of the paper. -/
+def lvlOf (lv : List ((ℕ × ℕ) × ℕ)) (q : U32 × ℕ) : ℕ := Efc.Check.levelOf lv (q.1.val, q.2)
+
+def stabOf (stable : ℕ → Bool) : Set U32 := {f | stable f.val = true}
+
+theorem levelsOk_mem {fs : List Efc.Check.Flow} {lv : List ((ℕ × ℕ) × ℕ)}
+    (h : Efc.Check.levelsOk fs lv = true) {f : Efc.Check.Flow} (hf : f ∈ fs) :
+    Efc.Check.levelOf lv f.src + (if f.fresh then 1 else 0) ≤ Efc.Check.levelOf lv f.dst := by
+  simp only [Efc.Check.levelsOk, List.all_eq_true, decide_eq_true_eq] at h
+  exact h f hf
+
+/-- **A term whose flows the check verified flows with the levels.** -/
+theorem flowOk_term (stable : ℕ → Bool) {fs : List Efc.Check.Flow} {lv : List ((ℕ × ℕ) × ℕ)}
+    (hlv : Efc.Check.levelsOk fs lv = true) {c₀ : Efc.Core.Clause} {k₀ : List Efc.Core.Atom}
+    (hk₀ : k₀ ∈ c₀.guards) {k' : alloc.vec.Vec (eval.Atom V)} (hk : liftList liftAtom k₀ = some k')
+    {κ : Paper.EGuard S.voc} (hκ : κ.toList = k'.val.map (Atom.abs S)) {t₀ : Efc.Core.Term}
+    {t' : eval.Term V} (ht : liftTerm t₀ = some t') (p : U32) (j : ℕ)
+    (hfs : Efc.Check.termFlows stable c₀ (p.val, j) t₀ ⊆ fs) :
+    Fin.FlowOk (stabOf stable) (lvlOf lv) κ (Term.abs S t') p j := by
+  intro x hx q i hat
+  obtain ⟨n, hn, h⟩ := term_vars S ht x hx
+  obtain ⟨n', hn', hpos⟩ := at_guardPos S hk₀ hk hκ hat
+  have : n' = n := by rw [← (u32_some hn').1, (u32_some h).1]
+  subst this
+  have hmem : (⟨(q.val, i), (p.val, j), !Efc.Check.stableTerm stable t₀⟩ : Efc.Check.Flow) ∈ fs := by
+    apply hfs
+    simp only [Efc.Check.termFlows, List.mem_flatMap, List.mem_map]
+    exact ⟨n', hn, (q.val, i), hpos, rfl⟩
+  have hle := levelsOk_mem hlv hmem
+  simp only [lvlOf]
+  split
+  · simp only at hle; split at hle <;> omega
+  · rename_i hns
+    have hst : Efc.Check.stableTerm stable t₀ = false := by
+      by_contra hc
+      exact hns fun f hf => stable_funs S stable ht (by simpa using hc) f hf
+    simpa [hst] using hle
+
+end EnfflashVerified
