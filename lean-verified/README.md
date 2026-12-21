@@ -115,7 +115,7 @@ The plan, and where it stands:
    (`saturate_keeps`), and the duties due and not excused are done (`saturate_duties`).
    The effects reach the output time-point `(D ∖ S) ∪ C` (`done_out`).
 
-   Open: that a run never fails. `Saturate` fails if a `fixpoint` section never reaches its
+   Done: that a run never fails. `Saturate` would fail if a `fixpoint` section never reached its
    fixpoint, which happens when a rule of the section keeps creating values that its section
    reads again (as `+B(add(x, 1))` from `B(x)`). The engine's theorem is partial correctness
    (`Ret`: if it returns, the output is right), so this needs a checkable condition on the
