@@ -40,9 +40,12 @@ structure St where
 
 abbrev LM := StateT St (Except String)
 
-def relation (name : String) (r : Core.Rel) : LM Nat := modifyGet fun s =>
-  (s.names.size, { s with names := s.names.push name, numbers := s.numbers.set name s.names.size,
-                          rels := s.rels.push r })
+/-- A new relation; a name has one number only. -/
+def relation (name : String) (r : Core.Rel) : LM Nat := do
+  if ((← get).numbers.find name).isSome then throw s!"{name} is defined twice"
+  modifyGet fun s =>
+    (s.names.size, { s with names := s.names.push name, numbers := s.numbers.set name s.names.size,
+                            rels := s.rels.push r })
 
 def number (name : String) : LM Nat := do
   match (← get).numbers.find name with
