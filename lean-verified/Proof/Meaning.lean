@@ -510,4 +510,112 @@ theorem fv_letF (c : Clause Voc) (xs : List Voc.𝕍) (hb : Binds c xs) : (letF 
     obtain ⟨hfv, rfl⟩ := hb
     simp [letF, fv_filterF, hfv]
 
+/-! ### Filter lets -/
+
+/-- Each conjunction of guards binds, with the parameters `xs`, the variables of the filter. -/
+def FBinds (c : Clause Voc) (xs : List Voc.𝕍) : Prop :=
+  match c with
+  | .guarded π φ => ∀ κ ∈ π.toList, ∀ f ∈ φ, f.fv ⊆ {x | x ∈ xs} ∪ Fin.guardVars κ
+  | .filter φ => φ.fv ⊆ {x | x ∈ xs}
+
+theorem map_some_isSome {v : Val Voc} {xs : List Voc.𝕍} {r : List Voc.𝔻} (h : xs.map v = r.map some) :
+    ∀ x ∈ xs, (v x).isSome := by
+  intro x hx
+  have : v x ∈ r.map some := h ▸ List.mem_map_of_mem hx
+  obtain ⟨d, _, hd⟩ := List.mem_map.1 this
+  rw [← hd]; rfl
+
+section
+variable {S : Str Voc.toSignature} {i : ℕ} {R : Interpretation Voc} (hR : ∀ p, R p = rowsAt S i p)
+include hR
+
+/-- **The rows of a filter let are the values of its parameters where its meaning holds.** -/
+theorem filter_let_rows (c : Clause Voc) (xs : List Voc.𝕍) (hb : FBinds c xs) (r : List Voc.𝔻) :
+    r ∈ filterRows R c xs ↔ ∃ v : Val Voc, xs.map v = r.map some ∧ (letF c xs).sat S v i := by
+  cases c with
+  | guarded π φ =>
+    have hopt : ∀ v, (∀ f ∈ φ, f.holds R v) ↔ (optF φ).sat S v i := by
+      intro v; cases φ with
+      | none => simp [optF, UFormula.sat]
+      | some f => simp [optF, filter_sat hR]
+    simp only [filterRows, Set.mem_setOf_eq, satFrom, letF, disjF_sat, List.mem_map]
+    constructor
+    · rintro ⟨E, ⟨hmap, hdom⟩, κ, hκ, u, ⟨E', hE', w, hw, hcw, rfl⟩, hf⟩
+      rw [Set.mem_singleton_iff] at hE'
+      subst hE'
+      obtain ⟨hwd, hws⟩ := (guard_sem hR κ w).1 hw
+      have hEs := map_some_isSome hmap
+      have huw : ∀ x ∈ Fin.guardVars κ, E'.union w x = w x := by
+        intro x hx
+        cases hEx : E' x with
+        | none => simp [Val.union, hEx]
+        | some a =>
+          have : (w x).isSome := by rw [← hwd] at hx; exact hx
+          obtain ⟨b, hb'⟩ := Option.isSome_iff_exists.1 this
+          simp [Val.union, hEx, hb', hcw x a b hEx hb']
+      refine ⟨E'.union w, ?_, _, ⟨κ, hκ, rfl⟩, (exsF_sat _ _ _).2 ⟨E'.union w, fun _ _ => rfl,
+        fun y hy => ?_, ?_, (hopt _).1 hf⟩⟩
+      · rw [← hmap]
+        refine List.map_congr_left fun x hx => ?_
+        obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (hEs x hx)
+        simp [Val.union, ha]
+      · have hy' := (guardVarsL_mem κ y).1 (List.mem_filter.1 hy).1
+        rw [huw y hy']
+        rw [← hwd] at hy'; exact hy'
+      · rw [conjF_sat]
+        intro γ hγ
+        exact (atom_congr γ fun x hx => huw x ⟨γ, hγ, hx⟩).2 (hws γ hγ)
+    · rintro ⟨v, hv, _, ⟨κ, hκ, rfl⟩, h⟩
+      obtain ⟨w', hw', hcw', hc, hf⟩ := (exsF_sat _ _ v).1 h
+      rw [conjF_sat] at hc
+      have hcov : w'.Covers (Fin.guardVars κ) := by
+        rintro x ⟨γ, hγ, hx⟩; exact atom_covers γ (hc γ hγ) x hx
+      have hxs : ∀ x ∈ xs, w' x = v x := fun x hx => hw' x fun hm => by
+        simp only [List.mem_filter, decide_eq_true_eq] at hm; exact hm.2 hx
+      set E := v.restrict {x | x ∈ xs}
+      set w := w'.restrict (Fin.guardVars κ)
+      have hEw : ∀ x a b, E x = some a → w x = some b → a = b := by
+        intro x a b ha hb'
+        simp only [E, w, Val.restrict] at ha hb'
+        split at ha <;> split at hb' <;> simp_all
+      have hu : ∀ x ∈ {x | x ∈ xs} ∪ Fin.guardVars κ, E.union w x = w' x := by
+        intro x hx
+        by_cases h1 : x ∈ xs
+        · obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (map_some_isSome hv x h1)
+          have hEx : E x = v x := by simp [E, Val.restrict, h1]
+          simp only [Val.union]
+          rw [hEx, ha, hxs x h1, ha]; rfl
+        · have h2 : x ∈ Fin.guardVars κ := hx.resolve_left h1
+          simp [E, w, Val.union, Val.restrict, h1, h2]
+      have hwsem : w ∈ κ.sem R := (guard_sem hR κ w).2 ⟨Val.restrict_dom hcov, fun γ hγ =>
+          (atom_congr γ fun x hx => Val.restrict_agree w' (Fin.guardVars κ) x ⟨γ, hγ, hx⟩).2 (hc γ hγ)⟩
+      have hj : E.union w ∈ join {E} (κ.sem R) := by
+        simp only [join, Set.mem_setOf_eq, Set.mem_singleton_iff, exists_eq_left]
+        exact ⟨w, hwsem, hEw, rfl⟩
+      refine ⟨E, ⟨?_, fun x hx => ?_⟩, κ, hκ, E.union w, hj, ?_⟩
+      · rw [← hv]; exact List.map_congr_left fun x hx => by simp [E, Val.restrict, hx]
+      · simp only [E, Val.restrict] at hx; split at hx
+        · assumption
+        · exact absurd rfl hx
+      · rw [hopt]
+        cases φ with
+        | none => trivial
+        | some f =>
+          simp only [optF] at hf ⊢
+          exact (filter_congr f fun x hx => hu x (hb κ hκ f rfl hx)).2 hf
+  | filter φ =>
+    simp only [filterRows, Set.mem_setOf_eq, satFrom, letF]
+    constructor
+    · rintro ⟨E, ⟨hmap, _⟩, h⟩
+      exact ⟨E, hmap, (filter_sat hR E φ).1 h⟩
+    · rintro ⟨v, hv, h⟩
+      refine ⟨v.restrict {x | x ∈ xs}, ⟨?_, fun x hx => ?_⟩, (filter_sat hR _ φ).2
+        ((filter_congr φ fun x hx => Val.restrict_agree v _ x (hb hx)).2 h)⟩
+      · rw [← hv]; exact List.map_congr_left fun x hx => by simp [Val.restrict, hx]
+      · simp only [Val.restrict] at hx; split at hx
+        · assumption
+        · exact absurd rfl hx
+
+end
+
 end EnfflashVerified.Mean
