@@ -158,6 +158,16 @@ The plan, and where it stands:
    With `engine_runs_its_program` (partial correctness: if the engine returns, its output is
    `runSpec`'s), the output of the engine is always that of a defined run of Algorithm 1.
    Next: that the tables of the lets are the formulas they stand for, on the output trace.
+   Design: the meaning of each definition is read off the program itself, as a formula of
+   MFOTL with `until` over the names it reads (`letin` binds each defined name to it, in the
+   order of evaluation): a let `p(x̄) := {c}` means `∃ ȳ. c` (`ȳ` the other variables of
+   `c`), a table with window `[n, b]`, `add a` and `remove r` means `(¬r) S_[n,b] a` (a row
+   stays from the time-point that added it until one removes it), a lagged table means
+   `●_[n,b] c`, an aggregation the `agg` of its clause, a filter let `∃ ȳ. c`. Then on the
+   output trace of a run, at every time-point, the final interpretation (that of the rules)
+   has at each name exactly the rows of its meaning. With it, "every rule holds" is a
+   statement of MFOTL with `until`, which the second half (rules entail `□φ`) works with,
+   by a verified checker of the compiler's derivation as planned.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`).
