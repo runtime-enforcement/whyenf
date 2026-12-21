@@ -848,6 +848,9 @@ def inlineInClause (a : LetDef) (cl : EClause) : Except String EClause := do
   let (pats, extras) ← inlinePats a aGuards cl.patterns
   return { patterns := pats, filter := conjFilters (cl.filter :: extras) }
 
+/-- The lets among the items. -/
+def Program.itemLets (p : Program) : List LetDef := p.items.filterMap fun | .let_ d => some d | _ => none
+
 def mapTable (f : EClause → Except String EClause) (td : TableDef) : Except String TableDef := do
   pure { td with add := ← f td.add, remove := ← td.remove.mapM f }
 
@@ -896,7 +899,7 @@ def compressAliasLetsN : Nat → Program → Except String Program
       | .event ep => if ep.name == a.name then ep.args.length == a.params.length && ep.args.all (fun | .var _ => true | _ => false) else true
       | _ => true) && inlineSafe a cl)
   let guardSitesSafe (a : LetDef) : Bool :=
-    p.letDefs.all (fun ld => ld.name == a.name || clauseOk a ld.clause) &&
+    p.itemLets.all (fun ld => ld.name == a.name || clauseOk a ld.clause) &&
     p.aggLets.all (clauseOk a ·.clause) && p.topLets.all (clauseOk a ·.clause) &&
     p.tables.all (fun td => clauseOk a td.add && td.remove.all (clauseOk a)) &&
     p.rules.all (clauseOk a ·.trigger)
@@ -904,7 +907,7 @@ def compressAliasLetsN : Nat → Program → Except String Program
   let paramsGuardBound (a : LetDef) : Bool :=
     let b := guardBoundVars a.clause
     a.params.all fun (q, _) => b.contains q
-  let cand := p.letDefs.find? fun a =>
+  let cand := p.itemLets.find? fun a =>
     let u := countRefs p a.name
     u ≥ 1 && u ≤ 4 && a.clause.patterns.length ≤ 1 && !selfRecursive a && paramsGuardBound a &&
     noFilterRefs a && guardSitesSafe a
