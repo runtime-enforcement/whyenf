@@ -110,7 +110,10 @@ The plan, and where it stands:
    what the lets in it read (`dependsOn_of`). Duties, caused and suppressed events always come
    from rules of the same sign (`sections_consistent`), so that if no relation is both caused
    and suppressed by rules (`NoConflict`, true of all compiled programs), a suppressed event is
-   not caused (`not_caused`). Next: that the effects reach the output (no event both caused and suppressed), deferred effects, and
+   not caused (`not_caused`). For one step (`Saturate`, in `μ` and `ν`): the rules hold, no
+   suppressed event is caused, the new duties still come from rules of the right sign
+   (`saturate_keeps`), and the duties due and not excused are done (`saturate_duties`).
+   Next: that the effects reach the output (no event both caused and suppressed), deferred effects, and
    that a run never fails.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current

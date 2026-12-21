@@ -435,3 +435,84 @@ theorem not_caused (hP : NoConflict P) {x : Acts Voc} (h : Consistent P x) {e : 
     (hS : e ∈ x.2.2) : e ∉ x.2.1 := fun hC => hP e.1 (h.2.1 e hC) (h.2.2 e hS)
 
 end EnfflashVerified.Keep
+
+namespace EnfflashVerified.Keep
+open Paper EnfflashCore EnfflashCore.Ext
+
+variable {Voc : Vocabulary} (P : XProgram Voc)
+
+theorem sections_items : ∀ s ∈ P.prog.sections, ∀ r ∈ s.2, r ∈ P.prog.items := by
+  intro s hs r hr
+  rcases sectionsAux_mem P.prog.items none s hs r hr with h | ⟨_, h, _⟩
+  · exact h
+  · cases h
+
+/-- The duties of a state come from rules of the right sign. -/
+def StateOk (s : XState Voc) : Prop := ∀ o ∈ s.Ω, Signed P o.1.sign o.1.event.1
+
+/-- **One step of the enforcer keeps the rules.** If `Saturate` succeeds, then every rule
+    that takes effect at once has done its effects, no suppressed event is caused, and the
+    duties of the new state still come from rules of the right sign. -/
+theorem saturate_keeps (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Duties Voc) (τ : ℕ)
+    (D : Set (REv Voc)) (O : Set (Duty Voc)) (hO : O ⊆ {o | ∃ k, (o, k) ∈ Ω})
+    (hΩ : ∀ o ∈ Ω, Signed P o.1.sign o.1.event.1) (hP : NoConflict P)
+    (E : Item Voc → Set Voc.ℰ) (hE : ∀ r, DependsOn P r (E r))
+    (hord : OrderOk last E P.prog.sections)
+    {s' : XState Voc} {C S : Set (REv Voc)}
+    (h : Ext.Saturate P last len T Ω τ D O = some (s', C, S)) :
+    (∀ r ∈ P.prog.items, (∃ sec ∈ P.prog.sections, r ∈ sec.2) →
+      Holds P last T τ D (s'.Ω, C, S) r) ∧ (∀ e ∈ S, e ∉ C) ∧ StateOk P s' := by
+  unfold Ext.Saturate at h
+  simp only [Option.map_eq_some_iff] at h
+  obtain ⟨y, hy, hys⟩ := h
+  simp only [Prod.mk.injEq] at hys
+  obtain ⟨hs', hCS⟩ := hys
+  have hx : Consistent P (Ω, {e | ∃ o ∈ O, o.sign = .plus ∧ o.event = e},
+      {e | ∃ o ∈ O, o.sign = .minus ∧ o.event = e}) := by
+    refine ⟨fun o ho => hΩ o ho, ?_, ?_⟩
+    · rintro e ⟨o, ho, hs, rfl⟩
+      obtain ⟨k, hk⟩ := hO ho
+      have := hΩ _ hk; rw [hs] at this; exact this
+    · rintro e ⟨o, ho, hs, rfl⟩
+      obtain ⟨k, hk⟩ := hO ho
+      have := hΩ _ hk; rw [hs] at this; exact this
+  have hc := sections_consistent P last len T τ D P.prog.sections (sections_items P) _ y hx hy
+  have hk := keep P last len T τ D E hE P.prog.sections _ y hord hy
+  have hyeq : y = (s'.Ω, C, S) := by rw [← hs', ← hCS]
+  subst hyeq
+  refine ⟨fun r _ ⟨sec, hsec, hr⟩ => hk sec hsec r hr, fun e he => not_caused P hP hc he, ?_⟩
+  rw [← hs']
+  exact hc.1
+
+end EnfflashVerified.Keep
+
+namespace EnfflashVerified.Keep
+open Paper EnfflashCore EnfflashCore.Ext
+
+variable {Voc : Vocabulary} (P : XProgram Voc)
+
+theorem runSections_grows (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) :
+    ∀ (ss : List (SecKind × List (Item Voc))) (x y : Acts Voc),
+      runSections P last len T τ D ss x = some y → Grows x y :=
+  fun ss x y h => (sections_agree P last len T τ D ∅ ss x y (fun _ _ _ _ ⟨_, _, hp, _⟩ => hp) h).2
+
+/-- **Deferred effects are done when due**: a duty in `O` (those due and not excused) is done
+    by `Saturate`. -/
+theorem saturate_duties (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Duties Voc) (τ : ℕ)
+    (D : Set (REv Voc)) (O : Set (Duty Voc)) {s' : XState Voc} {C S : Set (REv Voc)}
+    (h : Ext.Saturate P last len T Ω τ D O = some (s', C, S)) :
+    ∀ o ∈ O, o.event ∈ done o.sign (s'.Ω, C, S) := by
+  unfold Ext.Saturate at h
+  simp only [Option.map_eq_some_iff] at h
+  obtain ⟨y, hy, hys⟩ := h
+  simp only [Prod.mk.injEq] at hys
+  obtain ⟨hs', hCS⟩ := hys
+  have hg := runSections_grows P last len T τ D P.prog.sections _ y hy
+  have hyeq : y = (s'.Ω, C, S) := by rw [← hs', ← hCS]
+  subst hyeq
+  intro o ho
+  rcases hsg : o.sign with _ | _
+  · exact hg.2.1 ⟨o, ho, hsg, rfl⟩
+  · exact hg.2.2 ⟨o, ho, hsg, rfl⟩
+
+end EnfflashVerified.Keep
