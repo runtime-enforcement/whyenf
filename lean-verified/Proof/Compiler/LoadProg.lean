@@ -629,3 +629,28 @@ theorem load_out {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l) 
     · exact aggOrders_mem hos n o h
 
 end EnfflashVerified.LoadProof
+
+namespace EnfflashVerified.LoadProof
+open Efc Efc.Load
+
+/-- **An aggregation item's relation has a number.** -/
+theorem agg_numbered {s0 sf : St} {pg : EF.Program} {l : Core.Loaded}
+    (hout : ∀ it ∈ pg.items, (∃ d ∈ l.prog.defs, DefOf s0 sf it d) ∨ FilterOf s0 sf it)
+    {it : EF.Item} (hit : it ∈ pg.items) {n : String} (hn : aggName it = some n) :
+    (sf.numbers.find n).isSome := by
+  cases it with
+  | agg d =>
+    simp only [aggName, Option.some.injEq] at hn; subst hn
+    rcases hout _ hit with ⟨e, -, he⟩ | hf
+    · cases e <;> simp only [DefOf] at he
+      exact Option.isSome_iff_exists.2 ⟨_, he.1⟩
+    · exact hf.elim
+  | top d =>
+    simp only [aggName, Option.some.injEq] at hn; subst hn
+    rcases hout _ hit with ⟨e, -, he⟩ | hf
+    · cases e <;> simp only [DefOf] at he
+      exact Option.isSome_iff_exists.2 ⟨_, he.1⟩
+    · exact hf.elim
+  | _ => simp [aggName] at hn
+
+end EnfflashVerified.LoadProof
