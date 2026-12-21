@@ -16,3 +16,4 @@ import Proof.EnfChain
 import Proof.EnfLimit
 import Proof.EvOk
 import Proof.Arity
+import Proof.FinEvents
