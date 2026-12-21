@@ -201,3 +201,5 @@ programs pass.
   no longer inlined into an aggregation or a table operator, whose clause would gain them
   (the engine counts the valuations of all of a clause's variables). Changes 3 programs;
   test `93_agg_exists_count`.
+- `compile` checks that every item mentions only items before it (`itemsOrdered`), the order
+  in which the proof of the compiler goes by induction. All 332 programs pass, same output.

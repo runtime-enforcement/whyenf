@@ -1156,6 +1156,29 @@ def compileLets (sg : Sig) (letMap : AMap TLet) (markedHeld excuseNames : List S
       (letVariants cl) counter
     pure (its ++ (← compileLets sg letMap markedHeld excuseNames rest c))
 
+/-- The name an item defines. -/
+def Item.defName : Item → String
+  | .let_ d => d.name
+  | .table d => d.name
+  | .agg d => d.name
+  | .top d => d.name
+
+/-- The clauses of an item. -/
+def Item.clauses : Item → List EClause
+  | .let_ d => [d.clause]
+  | .table d => d.add :: d.remove.toList
+  | .agg d => [d.clause]
+  | .top d => [d.clause]
+
+/-- Each item mentions, among the names of `all`, only those of items before it (`seen`). -/
+def itemsOrderedAux (all : List String) : List String → List Item → Bool
+  | _, [] => true
+  | seen, it :: its =>
+    (it.clauses.all fun cl => (clauseNames cl).all fun n => !all.contains n || seen.contains n) &&
+      itemsOrderedAux all (it.defName :: seen) its
+
+def itemsOrdered (its : List Item) : Bool := itemsOrderedAux (its.map Item.defName) [] its
+
 def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Program := do
   let letMap := tnf.letMap
   let lets ← tnf.letNames.mapM fun n => match letMap.find n with
@@ -1164,6 +1187,8 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
     (c.effects.filterMap Effect.held).filterMap fun h => if h.marker then some h.name else none
   let excuseNames := tnf.clauses.flatMap fun c => (c.effects.filterMap Effect.held).map (·.name)
   let items ← compileLets sg letMap markedHeld excuseNames lets 0
+  -- the proof of the compiler goes by induction over the items in this order
+  if !itemsOrdered items then throw "the lets are not in the order of their dependencies"
   let letDefs := items.filterMap fun | .let_ d => some d | _ => none
   let tables := items.filterMap fun | .table d => some d | _ => none
   let aggLets := items.filterMap fun | .agg d => some d | _ => none
