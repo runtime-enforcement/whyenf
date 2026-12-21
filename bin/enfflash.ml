@@ -89,6 +89,11 @@ module Enfflash = struct
          let tyf = Tyformula.of_formula' (Formula.convert_vars (Formula.init sformula)) in
          let nf = Enforceability.enforce ~verbose:true (Lformula.make tyf) !Global.b_ref in
          print_endline (Sexp.to_string (Dump.tnformula (Extraction.extract ~orig:tyf nf))); exit 0
+       | Some "ef" ->
+         let tyf = Tyformula.of_formula' (Formula.convert_vars (Formula.init sformula)) in
+         let nf = Enforceability.enforce ~verbose:true (Lformula.make tyf) !Global.b_ref in
+         let program = Compiler.compile ~py_source (Extraction.extract ~orig:tyf nf) in
+         print_string (Enfflash.program_to_string program); exit 0
        | Some "nformula" ->
          let lf = Lformula.make (Tyformula.of_formula' (Formula.convert_vars (Formula.init sformula))) in
          let nf = Enforceability.enforce ~verbose:true lf !Global.b_ref in

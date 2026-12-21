@@ -22,7 +22,7 @@ formulas of the repository and of the benchmarks.
 | Normalisation (`Lformula.make`: `push_negs` … `pull_lets`) | `lformula.ml`, `MFOTL/MFOTL.ml` | `Efc/Normalize.lean` | identical on the 231 formulas that normalise (238 with `-fix-since`; the others fail in both) |
 | Enforceability (`Enforceability.enforce`) | `enforceability.ml`, `nformula.ml`, `verdict.ml` | `Efc/Enforce.lean` | identical on the 195 enforceable formulas (200 with `-fix-since`); the others fail in both. Error messages, and the table-guard warnings, are not ported yet: the dump shows only the structure of errors |
 | Extraction (`Extraction.extract`), with the event dependency graph, the SMT incompatibility check and the data-flow check | `extraction.ml`, `tnformula.ml`, `edg.ml`, `splitting.ml`, `graph_util.ml`, `smt_check.ml`, `dataflow.ml` | `Efc/Extract.lean` | identical on the 188 formulas that extract (193 with `-fix-since`); the 7 others are rejected by both, 2 by the SMT check and 5 by the data-flow check |
-| Compilation to EF | `compiler.ml`, `enfflash.ml` | | |
+| Compilation to EF (`Compiler.compile`), with the alias-let compression, the evaluation sections and the complexity estimate, and the `.ef` text | `compiler.ml`, `enfflash.ml`, `complexity.ml`, `splitting.ml`, `graph_util.ml` | `Efc/Compile.lean` | the `.ef` programs are byte-identical on all 188 formulas that extract (193 with `-fix-since`), including the 19 with a Python functions file |
 
 The lexer works on bytes and takes the longest match, the first rule winning ties, as
 ocamllex does; the parser resolves the conflicts of the grammar by the precedences of its
@@ -34,10 +34,17 @@ computed exactly from their bits (`Efc/FloatFmt.lean`).
 `lake build` (Lean 4.31, no Mathlib) builds `.lake/build/bin/efc`.
 `efc dump-STAGE FILE` prints a stage, as `ENFFLASH_DUMP=STAGE enfflash.exe -formula FILE`
 does; `test/compare.sh STAGE` compares both on all formulas, with their signatures
-(`test/pairs.py`; stages: `sformula`, `formula`, `convert`, `typed`, `lformula`, `nformula`, `tnformula`, and
+(`test/pairs.py`; stages: `sformula`, `formula`, `convert`, `typed`, `lformula`, `nformula`, `tnformula`, `ef` (the `.ef` program), and
 `prepull`, the formula before `pull_lets`, after the first `PREPULL_N` passes). Extra OCaml
 flags go in `OCAML_FLAGS`; for `-fix-since`, also set `EFC_FIX_SINCE=1` for the Lean side:
 `OCAML_FLAGS=-fix-since EFC_FIX_SINCE=1 test/compare.sh lformula`.
+
+`efc dump-ef FILE SIG [PY]` prints the `.ef` program that `enfflash.exe -sig SIG -formula FILE
+-func PY` compiles, so the whole compiler can already be replaced by the Lean one. For the
+`ef` stage the OCaml compiler loads the Python file (pyml): run `compare.sh` without linuxbrew
+on the `PATH`, and, if the system's numpy and scipy do not fit together, with stub `numpy`,
+`scipy` and `sklearn` packages first on `PYTHONPATH` (only the text of the file matters for
+compiling).
 
 The functions use `partial` for now; proofs about them will need total versions.
 
@@ -50,4 +57,6 @@ Lean code returns an error. The known differences in behaviour:
   aggregation over a table operator (`Top`) inside a trigger, which makes the OCaml
   encoder fail, becomes a fresh boolean;
 - error messages are not ported: a rejected formula gives one line saying at which stage;
+  the table-guard warnings and the `-complexity`, `-edg-dot` and `-edg-dir` outputs are not
+  ported either;
 - the compiler's typed formula `Tnformula.formula`, which nothing reads, is not built.

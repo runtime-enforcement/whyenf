@@ -1,0 +1,1145 @@
+import Efc.Extract
+
+/-! Compilation to EF programs (`src/compiler.ml`), and their text form, with the
+alias-let compression and the complexity estimate printed in the header
+(`src/enfflash.ml`, `src/complexity.ml`). -/
+
+namespace Efc
+namespace EF
+
+open Enf (TF TT Trigger Clause Effect Held Switch TLet TNFormula)
+
+/-! ### Programs (`Enfflash.program`) -/
+
+inductive Val where
+  | int (i : Int) | str (s : String) | float (f : Float) | bool (b : Bool)
+
+inductive Cmp | eq | neq | lt | le | gt | ge deriving BEq
+
+inductive TE where
+  | var (x : String)
+  | lit (v : Val)
+  | app (f : String) (args : List TE)
+  deriving Inhabited
+
+inductive PA where
+  | var (x : String) | lit (v : Val) | wild
+
+structure EP where
+  name : String
+  args : List PA
+
+inductive GP where
+  | event (ep : EP)
+  | eqConst (x : String) (v : Val)
+
+inductive FE where
+  | bool (b : Bool)
+  | lookup (name : String) (args : List TE)
+  | cmp (l : TE) (op : Cmp) (r : TE)
+  | and (a b : FE)
+  | or (a b : FE)
+  | not (a : FE)
+  deriving Inhabited
+
+structure EClause where
+  patterns : List (List GP)
+  filter : FE
+  deriving Inhabited
+
+inductive RAction | cause | suppress deriving BEq, Inhabited
+
+structure EventDecl where
+  name : String
+  types : List Ty
+
+structure FunDecl where
+  name : String
+  paramNames : List String
+  paramTypes : List Ty
+  ret : Ty
+  body : String
+
+structure LetDef where
+  label : Option String
+  isFilter : Bool
+  name : String
+  params : List (String × Ty)
+  clause : EClause
+
+structure TableDef where
+  label : Option String
+  lagged : Bool
+  name : String
+  columns : List (String × Ty)
+  add : EClause
+  remove : Option EClause
+  window : Option (Int × Option Int)
+
+structure RuleDef where
+  label : Option String
+  event : String
+  params : List TE
+  action : RAction
+  delay : Option Int
+  tpOffset : Option Nat
+  trigger : EClause
+  validate : Option FE
+  deriving Inhabited
+
+inductive AggOp | sum | avg | med | cnt | min | max | std
+
+structure AggLet where
+  label : Option String
+  name : String
+  columns : List (String × Ty)
+  op : AggOp
+  term : TE
+  groups : List String
+  result : String × Ty
+  clause : EClause
+  incremental : Option String
+
+structure TopLet where
+  label : Option String
+  name : String
+  columns : List (String × Ty)
+  fn : String
+  args : List TE
+  groups : List String
+  results : List (String × Ty)
+  clause : EClause
+
+structure TFunDecl where
+  name : String
+  body : String
+
+inductive Item where
+  | let_ (d : LetDef) | table (d : TableDef) | agg (d : AggLet) | top (d : TopLet)
+
+structure Program where
+  eventDecls : List EventDecl
+  pyPreamble : String
+  funDecls : List FunDecl
+  tfunDecls : List TFunDecl
+  letDefs : List LetDef
+  aggLets : List AggLet
+  topLets : List TopLet
+  tables : List TableDef
+  rules : List RuleDef
+  items : List Item
+  sections : List (List (Bool × List Nat)) := []
+
+/-! ### String helpers (Base's) -/
+
+def isWs (c : Char) : Bool := c == ' ' || c == '\t' || c == '\n' || c == '\r' || c.toNat == 11 || c.toNat == 12
+def lstrip (s : String) : String := String.ofList (s.toList.dropWhile isWs)
+def rstrip (s : String) : String := String.ofList (s.toList.reverse.dropWhile isWs).reverse
+def strip (s : String) : String := lstrip (rstrip s)
+def isPrefix (s p : String) : Bool := p.toList.isPrefixOf s.toList
+def dropPrefix (s : String) (n : Nat) : String := String.ofList (s.toList.drop n)
+
+/-- `String.split_lines`. -/
+def splitLines (s : String) : List String :=
+  if s.isEmpty then [] else
+  let ls := s.splitOn "\n"
+  let ls := if ls.getLast? == some "" then ls.dropLast else ls
+  ls.map fun l => if l.toList.getLast? == some '\r' then String.ofList l.toList.dropLast else l
+
+/-- `String.lsplit2 ~on`. -/
+def lsplit2 (s : String) (c : Char) : Option (String × String) :=
+  let cs := s.toList
+  match cs.findIdx? (· == c) with
+  | some i => some (String.ofList (cs.take i), String.ofList (cs.drop (i + 1)))
+  | none => none
+
+def isAlnum (c : Char) : Bool := c.isAlphanum
+
+/-- `sanitize_name`, byte by byte. -/
+def san (s : String) : String :=
+  String.join (s.toList.map fun c =>
+    if (c.toNat < 128 && isAlnum c) || c == '_' then c.toString
+    else String.ofList (List.replicate (String.utf8ByteSize c.toString) '_'))
+
+def sortStrs (xs : List String) : List String := xs.mergeSort fun a b => decide (a ≤ b)
+
+/-! ### Terms and filters -/
+
+def tyEf (t : Ty) : Ty := t
+
+def domToEf : Dom → Val
+  | .int i => .int i | .str s => .str s | .float f => .float f
+
+partial def termToEf : TT → TE
+  | .var x => .var (san x.1)
+  | .const d => .lit (domToEf d)
+  | .app f args => .app f (args.map termToEf)
+
+def termToPA : TT → PA
+  | .var x => .var (san x.1)
+  | .const d => .lit (domToEf d)
+  | _ => .wild
+
+def tryRelop (t : TT) (c : Dom) : Option (TE × Cmp × TE) :=
+  match t, c with
+  | .app f [a, b], .int 1 =>
+    let op? := match f with
+      | "eq" => some Cmp.eq | "neq" => some .neq | "lt" => some .lt | "leq" => some .le
+      | "gt" => some .gt | "geq" => some .ge | _ => none
+    op?.map fun op => (termToEf a, op, termToEf b)
+  | _, _ => none
+
+def foldConj (fs : List FE) (empty : Bool) (mk : FE → FE → FE) : FE :=
+  match fs with
+  | [] => .bool empty
+  | f :: rest => rest.foldl mk f
+
+partial def filterOf (f : TF) : FE :=
+  match f.form with
+  | .TT => .bool true
+  | .FF => .bool false
+  | .eqConst t c =>
+    match tryRelop t c with
+    | some (l, op, r) => .cmp l op r
+    | none => .cmp (termToEf t) .eq (.lit (domToEf c))
+  | .pred name args | .pred' name args _ => .lookup (san name) (args.map termToEf)
+  | .neg g => .not (filterOf g)
+  | .and _ gs => foldConj (gs.map filterOf) true FE.and
+  | .or _ gs => foldConj (gs.map filterOf) false FE.or
+  | .imp _ g h => .or (.not (filterOf g)) (filterOf h)
+  | .exists _ g | .forall _ g => filterOf g
+  | .flet name _ vars _ _ | .flet' name _ vars _ _ => .lookup (san name) (vars.map fun (v, _) => .var (san v.1))
+  | .eventually i g => if i.hasZero then filterOf g else .bool false
+  | .next .. => .bool false
+  | .label _ g => filterOf g
+  | _ => .bool true
+
+def mergeFilters : List FE → FE
+  | [] => .bool true
+  | f :: rest => rest.foldl FE.and f
+
+/-! ### Guards and clauses -/
+
+def kindOf (sg : Sig) (name : String) : Option PredKind :=
+  match sg.find? name with
+  | some (.pred p) => some p.kind
+  | _ => none
+
+def isTraceEvent (sg : Sig) (name : String) : Bool :=
+  isPrefix name "Cau_" || isPrefix name "Sup_" || kindOf sg name == some .Trace
+
+def isPatternEvent (sg : Sig) (name : String) : Bool :=
+  isTraceEvent sg name || kindOf sg name == some .Let
+
+def parseLabelName (name : String) : Option String × String :=
+  match lsplit2 name ':' with
+  | some (pre, label) => (some label, pre ++ "_" ++ label)
+  | none => (none, name)
+
+def guardToPattern (g : TF) : Except String GP :=
+  match g.form with
+  | .pred name args => pure (.event ⟨san name, args.map termToPA⟩)
+  | .eqConst (.var x) v => pure (.eqConst (san x.1) (domToEf v))
+  | _ => throw "guard_to_pattern: unexpected guard form"
+
+def decompose (guards : List (List TF)) : Except String (List (List GP)) :=
+  guards.mapM (·.mapM guardToPattern)
+
+def triggerToClause (t : Trigger) : Except String EClause := do
+  return { patterns := ← decompose t.guards, filter := filterOf t.filter }
+
+partial def flattenConj (f : TF) : List TF :=
+  match f.form with
+  | .and _ fs => fs.flatMap flattenConj
+  | _ => [f]
+
+def rebuildConj : List TF → TF
+  | [] => Enf.mkF .TT
+  | [f] => f
+  | fs => Enf.mkF (.and .N fs)
+
+/-- The counter of `fresh_var`. -/
+abbrev CM := StateT Nat (Except String)
+
+def freshVar : CM String := do
+  let n ← get; set (n + 1); return s!"_ep{n}"
+
+def predicateToEventPattern (name : String) (args : List TT) : CM (GP × List FE) := do
+  let mut extra : List FE := []
+  let mut pargs : List PA := []
+  for t in args do
+    match t with
+    | .var x => pargs := pargs ++ [.var (san x.1)]
+    | .const d => pargs := pargs ++ [.lit (domToEf d)]
+    | _ =>
+      let v ← freshVar
+      extra := .cmp (.var v) .eq (termToEf t) :: extra
+      pargs := pargs ++ [.var v]
+  return (.event ⟨san name, pargs⟩, extra.reverse)
+
+def snowTriggerToClause (sg : Sig) (letMap : AMap TLet) (t : Trigger) : CM EClause := do
+  let base ← decompose t.guards
+  let conjuncts := flattenConj t.filter
+  let filt (d : TLet) := d.forceFilter || d.probeFilter
+  let isForceFilter (name : String) : Bool :=
+    match letMap.find name with
+    | some d => filt d
+    | none =>
+      let base := if name.endsWith "_pos" then String.ofList (name.toList.take (name.length - 4)) else name
+      match letMap.find base with
+      | some d => filt d
+      | none => false
+  let isEv (f : TF) : Bool := match f.form with
+    | .pred name _ => isPatternEvent sg name && !isForceFilter name
+    | _ => false
+  let events := conjuncts.filter isEv
+  let rest := conjuncts.filter (!isEv ·)
+  let mut eps : List GP := []
+  let mut extras : List FE := []
+  for f in events do
+    match f.form with
+    | .pred name args =>
+      let (gp, ef) ← predicateToEventPattern name args
+      eps := gp :: eps
+      extras := ef ++ extras
+    | _ => pure ()
+  let evps := eps.reverse
+  let extraFs := extras.reverse
+  let patterns := match base, evps with
+    | _, [] => base
+    | [], es => [es]
+    | disjs, es => disjs.map (· ++ es)
+  return { patterns, filter := mergeFilters (filterOf (rebuildConj rest) :: extraFs) }
+
+/-! ### Declarations -/
+
+def tttToEf : TTT → Ty
+  | .const t => t
+  | _ => .int
+
+/-- The entries of the signature, one per name. -/
+def sigEntries (sg : Sig) : List (String × SigEntry) :=
+  (sg.map (·.1)).eraseDups.filterMap fun k => (sg.find? k).map (k, ·)
+
+def eventDecls (sg : Sig) : List EventDecl :=
+  let es := (sigEntries sg).filterMap fun (k, e) => match e with
+    | .pred p => if p.kind == .Trace && k != "~tp" && k != "tick" then
+        some ({ name := k, types := p.argTtts.map fun (_, t) => tttToEf t } : EventDecl) else none
+    | _ => none
+  es.mergeSort fun a b => decide (a.name ≤ b.name)
+
+/-- `python_preamble`. -/
+def pythonPreamble (src : String) : String :=
+  let rec skip : List String → List String
+    | [] => []
+    | next :: more =>
+      if (lstrip next).isEmpty || (next.length > 0 && isWs next.front) then skip more else next :: more
+  let rec collect (fuel : Nat) (lines : List String) (acc : List String) : List String :=
+    match fuel, lines with
+    | 0, _ | _, [] => acc.reverse
+    | fuel + 1, line :: rest =>
+      let st := lstrip line
+      if isPrefix st "def " then collect fuel (skip rest) acc
+      else if st.isEmpty then collect fuel rest acc
+      else collect fuel rest (line :: acc)
+  let ls := splitLines src
+  "\n".intercalate (collect (ls.length + 1) ls [])
+
+/-- `parse_python_functions`: name ↦ (parameters, body). -/
+def parsePythonFunctions (src : String) : AMap (List String × String) := Id.run do
+  let dedent (body : List String) : List String :=
+    let nonEmpty := body.filter fun l => !(lstrip l).isEmpty
+    let minIndent := nonEmpty.foldl (fun acc l => min acc (l.length - (lstrip l).length)) 1000000000
+    let minIndent := if minIndent == 1000000000 then 0 else minIndent
+    body.map fun l =>
+      if (lstrip l).isEmpty then "" else if l.length ≥ minIndent then dropPrefix l minIndent else lstrip l
+  let mut lines := splitLines src
+  let mut acc : AMap (List String × String) := []
+  let mut fuel := lines.length + 1
+  while fuel > 0 do
+    fuel := fuel - 1
+    match lines with
+    | [] => fuel := 0
+    | line :: rest =>
+      let st := lstrip line
+      if isPrefix st "def " then
+        match lsplit2 (dropPrefix st 4) '(' with
+        | some (fname, afterParen) =>
+          let fname := strip fname
+          let params := match lsplit2 afterParen ')' with
+            | some (args, _) =>
+              ((args.splitOn ",").map fun p =>
+                let p := match lsplit2 p ':' with | some (n, _) => n | none => p
+                let p := match lsplit2 p '=' with | some (n, _) => n | none => p
+                strip p).filter (!·.isEmpty)
+            | none => []
+          let mut body : List String := []
+          let mut r := rest
+          let mut go := true
+          while go do
+            match r with
+            | [] => go := false
+            | next :: more =>
+              if (lstrip next).isEmpty || (next.length > 0 && isWs next.front) then
+                body := next :: body; r := more
+              else go := false
+          let b := rstrip ("\n".intercalate (dedent body.reverse))
+          acc := AMap.set acc fname (params, b)
+          lines := r
+        | none => lines := rest
+      else lines := rest
+  return acc
+
+def builtinToPython (name : String) (ps : List String) : Option String :=
+  match name, ps with
+  | "add", [a, b] | "fadd", [a, b] | "conc", [a, b] => some s!"return {a} + {b}"
+  | "sub", [a, b] | "fsub", [a, b] => some s!"return {a} - {b}"
+  | "usub", [a] | "ufsub", [a] => some s!"return -{a}"
+  | "mul", [a, b] | "fmul", [a, b] => some s!"return {a} * {b}"
+  | "div", [a, b] => some s!"return {a} // {b}"
+  | "pow", [a, b] | "fpow", [a, b] => some s!"return {a} ** {b}"
+  | "fdiv", [a, b] => some s!"return {a} / {b}"
+  | "eq", [a, b] => some s!"return 1 if {a} == {b} else 0"
+  | "neq", [a, b] => some s!"return 1 if {a} != {b} else 0"
+  | "lt", [a, b] => some s!"return 1 if {a} < {b} else 0"
+  | "leq", [a, b] => some s!"return 1 if {a} <= {b} else 0"
+  | "gt", [a, b] => some s!"return 1 if {a} > {b} else 0"
+  | "geq", [a, b] => some s!"return 1 if {a} >= {b} else 0"
+  | "not", [a] => some s!"return 0 if {a} else 1"
+  | "substr", [s, a, b] => some s!"return {s}[{a}:{b}]"
+  | "match", [x, r] => some s!"import re\nreturn 1 if re.match({r}, {x}) else 0"
+  | "string_of_int", [x] | "string_of_float", [x] => some s!"return str({x})"
+  | "int_of_float", [x] => some s!"return int({x})"
+  | "float_of_int", [x] => some s!"return float({x})"
+  | _, _ => none
+
+def funDecls (sg : Sig) (py : Option String) : List FunDecl :=
+  let bodies := match py with | some s => parsePythonFunctions s | none => []
+  let fs := (sigEntries sg).filterMap fun (k, e) => match e with
+    | .func f =>
+      let names := f.argTtts.map (·.1)
+      let types := f.argTtts.map fun (_, t) => tttToEf t
+      let ret := match f.retTtts with | [t] => tttToEf t | _ => .int
+      match f.kind with
+      | .External =>
+        let (pyParams, body) := match bodies.find k with
+          | some (ps, b) => (some ps, b)
+          | none => (none, "return " ++ " + ".intercalate (match names with
+              | [] => ["0"] | [p] => [p] | p :: _ => [p]))
+        let paramNames := match pyParams with
+          | some ps => if ps.length == types.length then ps else names
+          | none => names
+        some { name := k, paramNames, paramTypes := types, ret, body }
+      | .Builtin => (builtinToPython k names).map fun body =>
+          { name := k, paramNames := names, paramTypes := types, ret, body }
+      | _ => none
+    | _ => none
+  fs.mergeSort fun a b => decide (a.name ≤ b.name)
+
+def tfunDecls (py : Option String) (names : List String) : List TFunDecl :=
+  let bodies := match py with | some s => parsePythonFunctions s | none => []
+  (sortStrs names).eraseDups.map fun name =>
+    let body := match bodies.find name with
+      | some ([p], b) => if p != "rows" then p ++ " = rows\n" ++ b else b
+      | some (_, b) => b
+      | none => "return rows"
+    { name, body }
+
+/-! ### Lets -/
+
+def Interval.right : Interval → Option Span | .B _ b => some b | .U _ => none
+
+def intervalToWindow (i : Interval) : Option (Int × Option Int) :=
+  let a := (Enf.Interval.left i).minSeconds
+  let b := (Interval.right i).map Span.minSeconds
+  if a == 0 && b.isNone then none else some (a, b)
+
+partial def teVars : TE → List String
+  | .var v => [v] | .lit _ => [] | .app _ ts => ts.flatMap teVars
+
+partial def feVars : FE → List String
+  | .bool _ => []
+  | .lookup _ ts => ts.flatMap teVars
+  | .cmp a _ b => teVars a ++ teVars b
+  | .and a b | .or a b => feVars a ++ feVars b
+  | .not a => feVars a
+
+def paVars : PA → List String | .var x => [x] | _ => []
+def gpVars : GP → List String
+  | .eqConst x _ => [x]
+  | .event ep => ep.args.flatMap paVars
+
+partial def simplifyNeg (f : TF) : TF :=
+  match f.form with
+  | .neg g => g
+  | .TT => Enf.mkF .FF
+  | .FF => Enf.mkF .TT
+  | .and s fs => Enf.mkF (.or s (fs.map simplifyNeg))
+  | .or s fs => Enf.mkF (.and s (fs.map simplifyNeg))
+  | _ => Enf.mkF (.neg f)
+
+def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option String)
+    (args : List (TVar × Option Ty)) (forceFilter probeFilter : Bool) (sw : Switch) : CM Item := do
+  let columns := args.map fun (v, t) => (san v.1, t.getD v.2)
+  let sname := san name
+  match sw with
+  | .now t =>
+    let clause ← if forceFilter then pure { patterns := [], filter := filterOf (t.toFormula true) }
+      else snowTriggerToClause sg letMap t
+    let hasPatterns := !clause.patterns.isEmpty || !clause.patterns.all (·.isEmpty)
+    let isFilter := forceFilter || probeFilter || !hasPatterns
+    let guardBound := match clause.patterns with
+      | [] => []
+      | conj :: rest =>
+        let vars (c : List GP) := c.flatMap gpVars
+        (vars conj).filter fun v => rest.all fun c => (vars c).contains v
+    if isFilter then
+      match (feVars clause.filter).find? fun v => !columns.any (·.1 == v) && !guardBound.contains v with
+      | some v => throw s!"filter let {sname}: variable {v} is not a parameter (it would be unbound)"
+      | none => pure ()
+    return .let_ { label, isFilter, name := sname, params := columns, clause }
+  | .once i t =>
+    return .table { label, lagged := false, name := sname, columns, add := ← triggerToClause t, remove := none, window := intervalToWindow i }
+  | .prev i t =>
+    return .table { label, lagged := true, name := sname, columns, add := ← triggerToClause t, remove := none, window := intervalToWindow i }
+  | .since i l r =>
+    let rm ← triggerToClause { l with filter := simplifyNeg l.filter }
+    return .table { label, lagged := false, name := sname, columns, add := ← triggerToClause r, remove := some rm, window := intervalToWindow i }
+  | .agg ai t =>
+    let op : AggOp := match ai.op with
+      | .sum => .sum | .avg => .avg | .med => .med | .cnt => .cnt
+      | .min | .assign => .min | .max => .max | .std => .std
+    let clause ← triggerToClause t
+    let a : AggLet := { label, name := sname, columns, op, term := termToEf ai.term, groups := ai.groups.map (san ·.1), result := (san ai.result.1.1, ai.result.2), clause, incremental := ai.incremental.map san }
+    return .agg a
+  | .top ti t =>
+    let clause ← triggerToClause t
+    let d : TopLet := { label, name := sname, columns, fn := ti.fn, args := ti.args.map termToEf, groups := ti.groups.map (san ·.1), results := ti.results.map fun (v, tt) => (san v.1, tt), clause }
+    return .top d
+
+/-! ### Rules -/
+
+def outTp (v : String) : GP := .event ⟨"_tp", [.var v]⟩
+
+def addGuard (g : GP) (cl : EClause) : EClause :=
+  { cl with patterns := match cl.patterns with
+      | [] => [[g]]
+      | cs => cs.map (· ++ [g]) }
+
+def validateOfHeld (h : Held) : FE :=
+  let args := h.args.map termToEf
+  let name := san h.name
+  .not (if h.marker then .and (.lookup name (args ++ [.var "_held"])) (.cmp (.var "_held") .ge (.var "_start"))
+        else .lookup name args)
+
+def markHeld (td : TableDef) : TableDef :=
+  { td with columns := td.columns ++ [("_held", .int)], add := addGuard (outTp "_held") td.add }
+
+def Effect.held : Effect → Option Held
+  | .evCau _ _ _ h | .evSup _ _ _ h => h
+  | _ => none
+
+def labelFromEffectName (name : String) : Option String :=
+  let suffix := if isPrefix name "Cau_" then some (dropPrefix name 4)
+    else if isPrefix name "Sup_" then some (dropPrefix name 4) else none
+  suffix.bind fun s => (parseLabelName s).1
+
+def clauseRules (c : Clause) : Except String (List RuleDef) := do
+  let trig ← triggerToClause c.trigger
+  let clauseLabel := match c.labels with | [] => none | ls => some (", ".intercalate ls)
+  let labelOf (n : String) := if clauseLabel.isSome then clauseLabel else labelFromEffectName n
+  let infos := c.effects.filterMap fun e =>
+    let info := match e with
+      | .cau n ts => some (n, ts, RAction.cause, (none : Option Int), (none : Option Nat))
+      | .sup n ts => some (n, ts, .suppress, none, none)
+      | .evCau i n ts _ => some (n, ts, .cause, (Interval.right i).map Span.minSeconds, none)
+      | .evSup i n ts _ => some (n, ts, .suppress, (Interval.right i).map Span.minSeconds, none)
+      | .nextCau is n ts => some (n, ts, .cause, none, some is.length)
+      | .nextSup is n ts => some (n, ts, .suppress, none, some is.length)
+      | .nextTT _ => none
+    info.map (·, Effect.held e)
+  return infos.map fun ((n, ts, action, delay, tpOffset), held) =>
+    let marked := held.any (·.marker)
+    { label := labelOf n, event := san n, params := ts.map termToEf, action, delay, tpOffset,
+      trigger := if marked then addGuard (outTp "_start") trig else trig,
+      validate := held.map validateOfHeld }
+
+def termTy : TT → Ty
+  | .var (_, t) => t
+  | .const (.int _) => .int
+  | .const (.str _) => .str
+  | .const (.float _) => .float
+  | _ => .int
+
+partial def scanSynth (register : List (String × List Ty) → String → List TT → List (String × List Ty))
+    (seen : List (String × List Ty)) (f : TF) : List (String × List Ty) :=
+  match f.form with
+  | .pred n args =>
+    let s := san n
+    if isPrefix s "Cau_" || isPrefix s "Sup_" then register seen n args else seen
+  | .neg g | .exists _ g | .forall _ g | .eventually _ g | .always _ g | .next _ g => scanSynth register seen g
+  | .and _ gs | .or _ gs => gs.foldl (scanSynth register) seen
+  | .imp _ g h => scanSynth register (scanSynth register seen g) h
+  | _ => seen
+
+def syntheticDecls (existing : List EventDecl) (clauses : List Clause) : List EventDecl := Id.run do
+  let mut seen : List (String × List Ty) := []
+  let isEx (n : String) := existing.any (·.name == n)
+  let register (seen : List (String × List Ty)) (name : String) (args : List TT) :=
+    let s := san name
+    if !isEx s && !seen.any (·.1 == s) then seen ++ [(s, args.map termTy)] else seen
+  for c in clauses do
+    for e in c.effects do
+      match e with
+      | .cau n ts | .sup n ts | .evCau _ n ts _ | .evSup _ n ts _ | .nextCau _ n ts | .nextSup _ n ts =>
+        seen := register seen n ts
+      | _ => pure ()
+    for f in c.trigger.guards.flatten ++ [c.trigger.filter] do
+      seen := scanSynth register seen f
+  let ds := seen.map fun (n, ts) => ({ name := n, types := ts } : EventDecl)
+  return ds.mergeSort fun a b => decide (a.name ≤ b.name)
+
+def fixRuleDefaults (decls : List EventDecl) (rules : List RuleDef) : List RuleDef :=
+  rules.map fun r =>
+    match (decls.reverse.find? (·.name == r.event)).map (·.types) with
+    | some tys =>
+      if tys.length == r.params.length then
+        { r with params := (r.params.zip tys).map fun (te, ty) =>
+            match te, ty with
+            | .lit (.int 0), .str => .lit (.str "")
+            | .lit (.int 0), .float => .lit (.float 0.0)
+            | te, _ => te }
+      else r
+    | none => r
+
+/-! ### Alias-let compression (`compress_alias_lets`) -/
+
+def renameVar (m : List (String × String)) (v : String) : String := ((m.find? (·.1 == v)).map (·.2)).getD v
+partial def renameTerm (m : List (String × String)) : TE → TE
+  | .var v => .var (renameVar m v)
+  | .lit l => .lit l
+  | .app f args => .app f (args.map (renameTerm m))
+def renameGuard (m : List (String × String)) : GP → GP
+  | .event ep => .event { ep with args := ep.args.map fun | .var v => .var (renameVar m v) | o => o }
+  | .eqConst v c => .eqConst (renameVar m v) c
+partial def renameFilter (m : List (String × String)) : FE → FE
+  | .bool b => .bool b
+  | .lookup n args => .lookup n (args.map (renameTerm m))
+  | .cmp a op b => .cmp (renameTerm m a) op (renameTerm m b)
+  | .and a b => .and (renameFilter m a) (renameFilter m b)
+  | .or a b => .or (renameFilter m a) (renameFilter m b)
+  | .not a => .not (renameFilter m a)
+
+partial def feNames : FE → List String
+  | .lookup n _ => [n]
+  | .bool _ | .cmp .. => []
+  | .and a b | .or a b => feNames a ++ feNames b
+  | .not a => feNames a
+
+def clauseNames (cl : EClause) : List String :=
+  cl.patterns.flatMap (·.filterMap fun | .event ep => some ep.name | _ => none) ++ feNames cl.filter
+
+def Program.clauses (p : Program) : List EClause :=
+  p.letDefs.map (·.clause) ++ p.aggLets.map (·.clause) ++ p.topLets.map (·.clause) ++
+  p.tables.flatMap (fun t => t.add :: t.remove.toList) ++ p.rules.map (·.trigger)
+
+def countRefs (p : Program) (n : String) : Nat :=
+  ((p.clauses.flatMap clauseNames) ++ p.rules.flatMap (fun r => r.validate.toList.flatMap feNames)).count n
+
+def conjFilters (fs : List FE) : FE :=
+  fs.foldl (fun acc f => match acc, f with
+    | .bool true, _ => f
+    | _, .bool true => acc
+    | _, _ => .and acc f) (.bool true)
+
+def guardBoundVars (cl : EClause) : List String := cl.patterns.flatten.flatMap gpVars
+
+def inlineInClause (a : LetDef) (cl : EClause) : Except String EClause := do
+  let aGuards := match a.clause.patterns with | [] => [] | g :: _ => g
+  let mut extras : List FE := []
+  let mut pats : List (List GP) := []
+  for disj in cl.patterns do
+    let mut out : List GP := []
+    for g in disj do
+      match g with
+      | .event ep =>
+        if ep.name == a.name then
+          let argvars := ep.args.map fun | .var v => v | _ => "_"
+          let ps := a.params.map (·.1)
+          if ps.length != argvars.length then throw "List.zip_exn"
+          if ps.eraseDups.length != ps.length then throw "Map.of_alist_exn"
+          let m := ps.zip argvars
+          extras := renameFilter m a.clause.filter :: extras
+          out := out ++ aGuards.map (renameGuard m)
+        else out := out ++ [g]
+      | g => out := out ++ [g]
+    pats := pats ++ [out]
+  return { patterns := pats, filter := conjFilters (cl.filter :: extras.reverse) }
+
+def mapClauses (p : Program) (f : EClause → Except String EClause) (drop : String) : Except String Program := do
+  let letDefs ← (p.letDefs.filter (·.name != drop)).mapM fun ld => do pure { ld with clause := ← f ld.clause }
+  let aggLets ← p.aggLets.mapM fun ad => do pure { ad with clause := ← f ad.clause }
+  let topLets ← p.topLets.mapM fun td => do pure { td with clause := ← f td.clause }
+  let tab (td : TableDef) : Except String TableDef := do
+    pure { td with add := ← f td.add, remove := ← td.remove.mapM f }
+  let tables ← p.tables.mapM tab
+  let rules ← p.rules.mapM fun rd => do pure { rd with trigger := ← f rd.trigger }
+  let items ← p.items.filterMapM fun
+    | .let_ ld => if ld.name == drop then pure none else do pure (some (.let_ { ld with clause := ← f ld.clause }))
+    | .table td => do pure (some (.table (← tab td)))
+    | .agg ad => do pure (some (.agg { ad with clause := ← f ad.clause }))
+    | .top td => do pure (some (.top { td with clause := ← f td.clause }))
+  return { p with letDefs, aggLets, topLets, tables, rules, items }
+
+partial def compressAliasLets (p : Program) : Except String Program := do
+  let noFilterRefs (a : LetDef) : Bool :=
+    !(p.clauses.any fun cl => (feNames cl.filter).contains a.name) &&
+    !(p.rules.any fun r => r.validate.any fun f => (feNames f).contains a.name)
+  let clauseOk (a : LetDef) (cl : EClause) : Bool :=
+    let isA : GP → Bool := fun | .event ep => ep.name == a.name | _ => false
+    !(cl.patterns.any (·.any isA)) ||
+    (cl.patterns.length ≤ 1 && cl.patterns.all (·.all fun
+      | .event ep => if ep.name == a.name then ep.args.length == a.params.length && ep.args.all (fun | .var _ => true | _ => false) else true
+      | _ => true))
+  let guardSitesSafe (a : LetDef) : Bool :=
+    p.letDefs.all (fun ld => ld.name == a.name || clauseOk a ld.clause) &&
+    p.aggLets.all (clauseOk a ·.clause) && p.topLets.all (clauseOk a ·.clause) &&
+    p.tables.all (fun td => clauseOk a td.add && td.remove.all (clauseOk a)) &&
+    p.rules.all (clauseOk a ·.trigger)
+  let selfRecursive (a : LetDef) : Bool := (clauseNames a.clause).contains a.name
+  let paramsGuardBound (a : LetDef) : Bool :=
+    let b := guardBoundVars a.clause
+    a.params.all fun (q, _) => b.contains q
+  let cand := p.letDefs.find? fun a =>
+    let u := countRefs p a.name
+    u ≥ 1 && u ≤ 4 && a.clause.patterns.length ≤ 1 && !selfRecursive a && paramsGuardBound a &&
+    noFilterRefs a && guardSitesSafe a
+  match cand with
+  | none => return p
+  | some a => compressAliasLets (← mapClauses p (inlineInClause a) a.name)
+
+def reorderConj (conj : List GP) : List GP :=
+  let isOS : GP → Bool := fun | .event ep => isPrefix ep.name "Once" || isPrefix ep.name "Since" | _ => false
+  conj.filter (!isOS ·) ++ conj.filter isOS
+
+def reorderProgram (p : Program) : Program :=
+  match mapClauses p (fun cl => pure { cl with patterns := cl.patterns.map reorderConj }) "" with
+  | .ok q => q
+  | .error _ => p
+
+/-! ### Sections (`compute_sections`, `Graph_util.sccs_in_waves`) -/
+
+def sccsInWaves (g : Enf.Graph) (edges : List (Nat × Nat)) : List (List (Bool × List Nat)) := Id.run do
+  let n := g.n
+  if n == 0 then return []
+  let (cnt, sccOf) := Enf.tarjan g
+  let selfLoop := (List.range n).map fun i => edges.contains (i, i)
+  let members := (List.range cnt).toArray.map fun s => (List.range n).filter (sccOf[·]! == s)
+  let recursive := (List.range cnt).toArray.map fun s =>
+    (members[s]!).length > 1 || (members[s]!).any (selfLoop[·]!)
+  let cond := Enf.Graph.ofEdges cnt (edges.filterMap fun (u, v) =>
+    if sccOf[u]! == sccOf[v]! then none else some (sccOf[u]!, sccOf[v]!))
+  -- levels: 1 + the maximum level of the predecessors (Kahn)
+  let mut indeg : Array Nat := Array.replicate cnt 0
+  for s in List.range cnt do
+    for t in cond.succ[s]! do indeg := indeg.modify t (· + 1)
+  let mut level : Array Nat := Array.replicate cnt 0
+  let mut queue : List Nat := (List.range cnt).filter (indeg[·]! == 0)
+  let mut fuel := cnt * cnt + cnt + 1
+  while !queue.isEmpty && fuel > 0 do
+    fuel := fuel - 1
+    match queue with
+    | [] => pure ()
+    | s :: rest =>
+      queue := rest
+      for t in cond.succ[s]! do
+        level := level.set! t (max level[t]! (level[s]! + 1))
+        indeg := indeg.modify t (· - 1)
+        if indeg[t]! == 0 then queue := queue ++ [t]
+  let numWaves := level.foldl max 0 + 1
+  let mut waves : Array (List Nat) := Array.replicate numWaves []
+  for s in List.range cnt do waves := waves.modify level[s]! (s :: ·)
+  return waves.toList.filterMap fun sccs =>
+    let es := sccs.filterMap fun s => if (members[s]!).isEmpty then none else some (recursive[s]!, members[s]!)
+    if es.isEmpty then none else some es
+
+def computeSections (tnf : TNFormula) (ruleIdx : Array (List Nat)) : List (List (Bool × List Nat)) :=
+  let lets := Enf.predMap tnf.letMap
+  let cls := tnf.clauses.toArray
+  let n := cls.size
+  let trig := cls.map (·.trigger.predicates lets)
+  let effs := cls.map (·.effects.filterMap Enf.effectAction)
+  let edges := (List.range n).flatMap fun i => (List.range n).flatMap fun j =>
+    if (effs[i]!).any (fun (p, _) => (trig[j]!).contains p) then [(i, j)] else []
+  let g := Enf.Graph.ofEdges n edges
+  (sccsInWaves g edges).filterMap fun wave =>
+    let entries := wave.filterMap fun (r, cis) =>
+      let ris := cis.flatMap (ruleIdx[·]!)
+      if ris.isEmpty then none else some (r, ris)
+    if entries.isEmpty then none else
+    let onceRules := entries.flatMap fun (r, ris) => if r then [] else ris
+    let onceSec := if onceRules.isEmpty then [] else [(false, onceRules)]
+    some (onceSec ++ entries.filterMap fun (r, ris) => if r then some (true, ris) else none)
+
+/-! ### Compilation (`Compiler.compile`) -/
+
+def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Program := do
+  let letMap := tnf.letMap
+  let lets ← tnf.letNames.mapM fun n => match letMap.find n with
+    | some l => pure l | none => throw "Map.find_exn"
+  let markedHeld := tnf.clauses.flatMap fun c =>
+    (c.effects.filterMap Effect.held).filterMap fun h => if h.marker then some h.name else none
+  let mut items : List Item := []
+  let mut counter := 0
+  for cl in lets do
+    let label := (parseLabelName cl.name).1
+    let variants := match cl.bodyNeg with
+      | some _ => [(cl.name, cl.switchPos), (cl.name ++ "_pos", cl.switchPos), (cl.name ++ "_neg", cl.switchNeg)]
+      | none => [(cl.name, cl.switchPos)]
+    for (vname, sw) in variants do
+      match sw with
+      | some sw =>
+        let (it, c) ← (compileLet sg letMap vname label cl.args cl.forceFilter cl.probeFilter sw).run counter
+        counter := c
+        let it := match it with
+          | .table td => if markedHeld.contains vname then .table (markHeld td) else .table td
+          | it => it
+        items := items ++ [it]
+      | none =>
+        let columns := cl.args.map fun (v, t) => (san v.1, t.getD v.2)
+        let ft ← match cl.filterTrigger with | some t => pure t | none => throw "Option.value_exn"
+        items := items ++ [.let_ { label, isFilter := true, name := san vname, params := columns, clause := ← triggerToClause ft }]
+  let letDefs := items.filterMap fun | .let_ d => some d | _ => none
+  let tables := items.filterMap fun | .table d => some d | _ => none
+  let aggLets := items.filterMap fun | .agg d => some d | _ => none
+  let topLets := items.filterMap fun | .top d => some d | _ => none
+  let perClause ← tnf.clauses.mapM clauseRules
+  let rules := perClause.flatten
+  let ruleIdx := (perClause.foldl (fun (acc : List (List Nat) × Nat) rs =>
+    (acc.1 ++ [(List.range rs.length).map (· + acc.2)], acc.2 + rs.length)) ([], 0)).1.toArray
+  let evs := eventDecls sg
+  let allEvs := evs ++ syntheticDecls evs tnf.clauses
+  let rules := fixRuleDefaults allEvs rules
+  let tableNames := tables.map (·.name)
+  let onceNames := tables.filterMap fun td => if !td.lagged && td.remove.isNone then some td.name else none
+  let known := tableNames ++ letDefs.map (·.name)
+  let rules := rules.map fun r =>
+    if r.action == .cause && isPrefix r.event "Cau_" then
+      let target := dropPrefix r.event 4
+      let guard := FE.not (.lookup target r.params)
+      if r.delay.isSome || r.tpOffset.isSome then
+        if onceNames.contains target then
+          { r with validate := some (match r.validate with | none => guard | some f => .and f guard) }
+        else r
+      else if known.contains target then
+        { r with trigger := { r.trigger with filter := match r.trigger.filter with
+            | .bool true => guard | f => .and f guard } }
+      else r
+    else r
+  let prog : Program := {
+    eventDecls := allEvs,
+    pyPreamble := match py with | some s => pythonPreamble s | none => "",
+    funDecls := funDecls sg py,
+    tfunDecls := tfunDecls py (topLets.map (·.fn)),
+    letDefs, aggLets, topLets, tables, rules, items }
+  let prog ← compressAliasLets prog
+  let prog := reorderProgram prog
+  return { prog with sections := computeSections tnf ruleIdx }
+
+/-! ### Complexity (`src/complexity.ml`) -/
+
+inductive Cx where
+  | one | card (s : String) | power (c : Cx) (k : Nat) | prod (cs : List Cx) | sum (cs : List Cx)
+  deriving BEq, Inhabited
+
+namespace Cx
+
+partial def cmp : Cx → Cx → Ordering
+  | .one, .one => .eq
+  | .one, _ => .lt | _, .one => .gt
+  | .card a, .card b => compare a b
+  | .card _, _ => .lt | _, .card _ => .gt
+  | .power a j, .power b k => (cmp a b).then (compare j k)
+  | .power .., _ => .lt | _, .power .. => .gt
+  | .prod as, .prod bs => cmpList as bs
+  | .prod _, _ => .lt | _, .prod _ => .gt
+  | .sum as, .sum bs => cmpList as bs
+where
+  cmpList : List Cx → List Cx → Ordering
+    | [], [] => .eq | [], _ => .lt | _, [] => .gt
+    | a :: as, b :: bs => (cmp a b).then (cmpList as bs)
+
+partial def toStr (prio : Nat) : Cx → String
+  | .one => "1"
+  | .card s => s!"|{s}|"
+  | .power c k => par prio 3 s!"{toStr 3 c}^{k}"
+  | .prod cs => par prio 2 (" · ".intercalate (cs.map (toStr 2)))
+  | .sum cs => par prio 1 (" + ".intercalate (cs.map (toStr 1)))
+where par (prio inner : Nat) (s : String) : String := if inner < prio then s!"({s})" else s
+
+partial def atoms : Cx → List Cx
+  | .one => []
+  | .prod cs => cs.flatMap atoms
+  | .power c k => (List.replicate k (atoms c)).flatten
+  | x => [x]
+
+def removeOne (y : Cx) : List Cx → Option (List Cx)
+  | [] => none
+  | z :: zs => if y == z then some zs else (removeOne y zs).map (z :: ·)
+
+def submultiset : List Cx → List Cx → Bool
+  | [], _ => true
+  | x :: xs, b => match removeOne x b with | some b' => submultiset xs b' | none => false
+
+def sort (xs : List Cx) : List Cx := xs.mergeSort fun a b => cmp a b != .gt
+
+def groupPowers (fs : List Cx) : List Cx :=
+  let rec go : List Cx → List (List Cx)
+    | [] => []
+    | x :: xs =>
+      match go xs with
+      | (y :: ys) :: gs => if x == y then (x :: y :: ys) :: gs else [x] :: (y :: ys) :: gs
+      | gs => [x] :: gs
+  (go (sort fs)).map fun | [] => .one | [x] => x | x :: rest => .power x (rest.length + 1)
+
+def simplifyProd (cs : List Cx) : Cx :=
+  match groupPowers (cs.flatMap fun | .prod xs => xs | .one => [] | x => [x]) with
+  | [] => .one | [x] => x | fs => .prod fs
+
+partial def simplifyPower (c : Cx) (k : Nat) : Cx :=
+  if k == 0 then .one else if k == 1 then c else
+  match c with
+  | .one => .one
+  | .power c' j => simplifyPower c' (j * k)
+  | .prod cs => simplifyProd (cs.map (simplifyPower · k))
+  | _ => .power c k
+
+def dedupSorted (xs : List Cx) : List Cx :=
+  (sort xs).foldr (fun x acc => match acc with | y :: _ => if x == y then acc else x :: acc | [] => [x]) []
+
+def simplifySum (cs : List Cx) : Cx :=
+  let terms := dedupSorted (cs.flatMap fun | .sum xs => xs | x => [x])
+  let nonOne := terms.filter (· != .one)
+  let terms := if nonOne.isEmpty then terms else nonOne
+  let terms := terms.filter fun t =>
+    let a := atoms t
+    !terms.any fun u => let au := atoms u; a.length < au.length && submultiset a au
+  match terms with | [] => .one | [x] => x | ts => .sum ts
+
+partial def simplify : Cx → Cx
+  | .one => .one
+  | .card s => .card s
+  | .power c k => simplifyPower (simplify c) k
+  | .prod cs => simplifyProd (cs.map simplify)
+  | .sum cs => simplifySum (cs.map simplify)
+
+def mkProd (cs : List Cx) : Cx := simplify (.prod cs)
+def mkSum (cs : List Cx) : Cx := simplify (.sum cs)
+def pow (c : Cx) (k : Nat) : Cx := simplifyPower (simplify c) k
+
+end Cx
+
+def lastBy {α} (xs : List α) (p : α → Bool) : Option α := xs.reverse.find? p
+
+mutual
+partial def relationCard (pg : Program) (seen : List String) (name : String) : Cx :=
+  match lastBy pg.tables (·.name == name) with
+  | some td => if td.lagged then .one else match td.window with | some (_, some _) => .one | _ => .card td.name
+  | none =>
+  match lastBy pg.letDefs (·.name == name) with
+  | some ld => if ld.isFilter then .one else letCard pg seen name ld.clause
+  | none =>
+  match lastBy pg.aggLets (·.name == name) with
+  | some ad => letCard pg seen name ad.clause
+  | none =>
+  match lastBy pg.topLets (·.name == name) with
+  | some td => letCard pg seen name td.clause
+  | none => .one
+
+partial def letCard (pg : Program) (seen : List String) (name : String) (cl : EClause) : Cx :=
+  if seen.contains name then .card name
+  else clauseMeasure pg (name :: seen) (fun fresh => !fresh.isEmpty) cl
+
+partial def clauseMeasure (pg : Program) (seen : List String) (count : List String → Bool) (cl : EClause) : Cx :=
+  match cl.patterns with
+  | [] => filterMeasure pg seen count [] cl.filter
+  | ds => Cx.mkSum (ds.map fun conj =>
+      let (factors, bound) := conj.foldl (fun (acc : List Cx × List String) g =>
+        let gv := gpVars g
+        let fresh := gv.filter (!acc.2.contains ·)
+        let card := if !count fresh then .one else match g with
+          | .eqConst .. => .one
+          | .event ep => relationCard pg seen ep.name
+        (card :: acc.1, acc.2 ++ gv)) ([], [])
+      Cx.mkProd [Cx.mkProd factors, filterMeasure pg seen count bound cl.filter])
+
+partial def filterMeasure (pg : Program) (seen : List String) (count : List String → Bool) (bound : List String) : FE → Cx
+  | .bool _ | .cmp .. => .one
+  | .lookup name args =>
+    if count ((args.flatMap teVars).filter (!bound.contains ·)) then relationCard pg seen name else .one
+  | .and a b => Cx.mkProd [filterMeasure pg seen count bound a, filterMeasure pg seen count bound b]
+  | .or a b => Cx.mkSum [filterMeasure pg seen count bound a, filterMeasure pg seen count bound b]
+  | .not a => filterMeasure pg seen count bound a
+end
+
+def join (pg : Program) (cl : EClause) : Cx := Cx.simplify (clauseMeasure pg [] (fun f => !f.isEmpty) cl)
+
+def recursiveRuleCost (pg : Program) (r : RuleDef) : Cx :=
+  let output := sortStrs (r.params.flatMap teVars) |>.eraseDups
+  let isRelation (n : String) := pg.tables.any (·.name == n) || pg.letDefs.any (·.name == n) ||
+    pg.aggLets.any (·.name == n) || pg.topLets.any (·.name == n)
+  let isSynthetic (n : String) := isPrefix n "Sup_" || isPrefix n "Cau_"
+  let conjCost (guards : List GP) : Cx := Id.run do
+    let mut pinned : List String := []
+    let mut tcard : List (String × Cx) := []
+    let mut aux : List Cx := []
+    for g in guards do
+      let gv := gpVars g
+      let outv := gv.filter output.contains
+      match g with
+      | .eqConst v _ => if output.contains v then pinned := v :: pinned
+      | .event ep =>
+        if isRelation ep.name then
+          let c := relationCard pg [] ep.name
+          for v in outv do
+            if !tcard.any (·.1 == v) then tcard := tcard ++ [(v, c)]
+          if outv.isEmpty && !gv.isEmpty then aux := c :: aux
+        else if isSynthetic ep.name then pure ()
+        else pinned := outv ++ pinned
+    let dom (v : String) : Cx :=
+      if pinned.contains v then .one else ((tcard.find? (·.1 == v)).map (·.2)).getD .one
+    return Cx.mkProd (output.map dom ++ aux)
+  let cost := match r.trigger.patterns with
+    | [] => .one
+    | ds => Cx.mkSum (ds.map conjCost)
+  Cx.simplify cost
+
+def termGenerative : TE → Bool
+  | .app _ args => !(args.flatMap teVars).isEmpty
+  | _ => false
+
+def programComplexity (pg : Program) : Cx :=
+  let tableCost := pg.tables.map fun td => Cx.mkSum (join pg td.add :: td.remove.toList.map (join pg))
+  let rules := pg.rules.toArray
+  let badCycle (idxs : List Nat) := idxs.any fun i => (rules[i]!).params.any termGenerative
+  let fixpointCost (idxs : List Nat) : Cx :=
+    if badCycle idxs then Cx.pow (Cx.mkSum (idxs.map fun i => join pg (rules[i]!).trigger)) 2
+    else Cx.mkSum (idxs.map fun i => recursiveRuleCost pg rules[i]!)
+  let sectionCost : Bool × List Nat → Cx := fun (rec, idxs) =>
+    if rec then fixpointCost idxs else Cx.mkSum (idxs.map fun i => join pg (rules[i]!).trigger)
+  let sections := pg.sections.flatten
+  let ruleCost := if sections.isEmpty && rules.size > 0 then [fixpointCost (List.range rules.size)]
+    else sections.map sectionCost
+  Cx.mkSum (tableCost ++ ruleCost)
+
+/-! ### Text form (`program_to_string`) -/
+
+def tyStr : Ty → String | .int => "int" | .str => "str" | .float => "float"
+
+def valStr : Val → String
+  | .int i => toString i
+  | .str s => "\"" ++ s ++ "\""
+  | .float f =>
+    let s := ((FloatFmt.formatG 12 f).replace "E" "e").replace "INF" "inf" |>.replace "NAN" "nan"
+    if s.contains '.' || s.contains 'e' || s.contains 'E' then s else s ++ ".0"
+  | .bool b => if b then "true" else "false"
+
+partial def teStr : TE → String
+  | .var x => x
+  | .lit v => valStr v
+  | .app f args => s!"{f}({", ".intercalate (args.map teStr)})"
+
+def paStr : PA → String | .var x => x | .lit v => valStr v | .wild => "_"
+
+def gpStr : GP → String
+  | .event ep => s!"{ep.name}({", ".intercalate (ep.args.map paStr)})"
+  | .eqConst x v => s!"{x} == {valStr v}"
+
+def cmpStr : Cmp → String
+  | .eq => "==" | .neq => "!=" | .lt => "<" | .le => "<=" | .gt => ">" | .ge => ">="
+
+mutual
+partial def feStr : FE → String
+  | .bool true => "true"
+  | .bool false => "false"
+  | .lookup n args => s!"{n}({", ".intercalate (args.map teStr)})"
+  | .cmp l op r => s!"{teStr l} {cmpStr op} {teStr r}"
+  | .and l r => s!"{feParens l} & {feParens r}"
+  | .or l r => s!"({feStr l} | {feStr r})"
+  | .not f => "!" ++ feAtom f
+partial def feParens : FE → String
+  | f@(.or ..) => s!"({feStr f})"
+  | f => feStr f
+partial def feAtom : FE → String
+  | f@(.bool _) | f@(.lookup ..) => feStr f
+  | f => s!"({feStr f})"
+end
+
+def clauseStr (indent : String) (cl : EClause) : String :=
+  let pats := s!"\n{indent} or ".intercalate (cl.patterns.map fun c => " & ".intercalate (c.map gpStr))
+  match cl.filter with
+  | .bool true => if !cl.patterns.isEmpty then indent ++ pats else s!"{indent}if {feStr cl.filter}"
+  | f => if cl.patterns.isEmpty then s!"{indent}if {feStr f}" else s!"{indent}{pats}\n{indent}  if {feStr f}"
+
+def labelPrefix : Option String → String
+  | none => ""
+  | some l =>
+    if l.any (fun c => !((c.toNat < 128 && isAlnum c) || c == '_' || c == '.')) then s!"@<{l}> " else s!"@{l} "
+
+def paramsStr (ps : List (String × Ty)) : String := ", ".intercalate (ps.map fun (n, t) => s!"{n}:{tyStr t}")
+
+def indentBody (b : String) : String := "\n".intercalate ((splitLines b).map ("    " ++ ·))
+
+def letStr (d : LetDef) : String :=
+  s!"{labelPrefix d.label}{if d.isFilter then "filter let" else "let"} {d.name}({paramsStr d.params}) := \{\n{clauseStr "  " d.clause}\n}"
+
+def tableStr (d : TableDef) : String :=
+  let w := match d.window with
+    | none | some (0, none) => ""
+    | some (a, b) => s!" [window {a} {match b with | some b => toString b | none => "*"}]"
+  let add := s!"  add \{\n{clauseStr "    " d.add}\n  }"
+  let rm := match d.remove with | none => "" | some cl => s!"\n  remove \{\n{clauseStr "    " cl}\n  }"
+  s!"{labelPrefix d.label}{if d.lagged then "lagged " else ""}table {d.name}({paramsStr d.columns}){w} :=\n{add}{rm};"
+
+def AggOp.str : AggOp → String
+  | .sum => "SUM" | .avg => "AVG" | .med => "MED" | .cnt => "CNT" | .min => "MIN" | .max => "MAX" | .std => "STD"
+
+def aggStr (d : AggLet) : String :=
+  let incr := match d.incremental with | none => "" | some t => s!" incremental {t}"
+  s!"{labelPrefix d.label}agg let {d.name}({paramsStr d.columns}) := {d.op.str}({teStr d.term}) group_by [{", ".intercalate d.groups}]{incr} over \{\n{clauseStr "  " d.clause}\n};"
+
+def topStr (d : TopLet) : String :=
+  s!"{labelPrefix d.label}tableop let {d.name}({paramsStr d.columns}) := {d.fn}({", ".intercalate (d.args.map teStr)}) group_by [{", ".intercalate d.groups}] returns [{", ".intercalate (d.results.map (·.1))}] over \{\n{clauseStr "  " d.clause}\n};"
+
+def ruleStr (r : RuleDef) : String :=
+  let act := if r.action == .cause then "+" else "-"
+  let delay := match r.delay with | none => "" | some d => s!" [delay {d}]"
+  let next := match r.tpOffset with | none => "" | some n => s!" [next {n}]"
+  let val := match r.validate with | none => "" | some f => s!"\n  validate \{\n    {feStr f}\n  }"
+  s!"{labelPrefix r.label}rule {act}{r.event}({", ".intercalate (r.params.map teStr)}){delay}{next} :=\n  trigger \{\n{clauseStr "    " r.trigger}\n  }{val};"
+
+def Program.toString (pg : Program) : Except String String := do
+  let mut out := s!"// complexity (per time-point, O(1) events/stamp): {(programComplexity pg).toStr 0}\n\n"
+  for e in pg.eventDecls do out := out ++ s!"event {e.name}({", ".intercalate (e.types.map tyStr)});\n"
+  if !pg.eventDecls.isEmpty then out := out ++ "\n"
+  if !pg.pyPreamble.isEmpty then out := out ++ s!"pyinit \{\n{pg.pyPreamble}\n}\n\n"
+  for f in pg.funDecls do
+    if f.paramNames.length != f.paramTypes.length then throw "List.map2_exn"
+    let ps := (f.paramNames.zip f.paramTypes).map fun (n, t) => s!"{n}:{tyStr t}"
+    out := out ++ s!"fun {f.name}({", ".intercalate ps}) : {tyStr f.ret} \{\n{indentBody f.body}\n}\n"
+  if !pg.funDecls.isEmpty then out := out ++ "\n"
+  for t in pg.tfunDecls do out := out ++ s!"tfun {t.name} \{\n{indentBody t.body}\n}\n\n"
+  for it in pg.items do
+    let s := match it with
+      | .let_ d => letStr d | .table d => tableStr d | .agg d => aggStr d | .top d => topStr d
+    out := out ++ s ++ "\n\n"
+  let rules := pg.rules.toArray
+  for (wave, wi) in pg.sections.zip (List.range pg.sections.length) do
+    if wi > 0 then out := out ++ "sync;\n\n"
+    for (rec, idxs) in wave do
+      out := out ++ s!"section {if rec then "fixpoint" else "once"};\n\n"
+      for i in idxs do out := out ++ ruleStr rules[i]! ++ "\n\n"
+  return out
+
+end EF
+end Efc
