@@ -10,6 +10,8 @@ mod fast_log;
 mod sections;
 mod preprocess;
 mod typecheck;
+#[cfg(lean_compiler)]
+mod lean_ffi;
 
 use clap::Parser as ClapParser;
 use std::fs;
@@ -27,8 +29,25 @@ mod program_parser;
 #[command(name = "enfflash", about = "Blazingly fast runtime enforcement engine")]
 struct Cli {
     /// Path to the enfflash program file
-    #[arg(short, long)]
+    #[arg(short, long, default_value = "")]
     program: String,
+
+    /// With --core: compile this MFOTL formula with the compiler in Lean, which gives the
+    /// engine its program directly (no .ef file); needs a build with EFC_LEAN set.
+    #[arg(long)]
+    formula: Option<String>,
+
+    /// The signature of --formula
+    #[arg(long)]
+    sig: Option<String>,
+
+    /// The Python functions of --formula
+    #[arg(long)]
+    func: Option<String>,
+
+    /// With --formula: the -fix-since option of the compiler
+    #[arg(long)]
+    fix_since: bool,
 
     /// Path to the log file (reads from stdin if omitted)
     #[arg(short, long)]
@@ -86,6 +105,12 @@ fn main() {
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL); }
 
     let cli = Cli::parse();
+
+    if let Some(formula) = &cli.formula {
+        if !cli.core { eprintln!("[enfflash] --formula needs --core"); std::process::exit(2); }
+        run_formula(&cli, formula);
+        return;
+    }
 
     // Read program source & preprocess Python function bodies
     let prog_src = fs::read_to_string(&cli.program)
@@ -151,27 +176,11 @@ fn main() {
     };
 
     if cli.core {
-        let mut engine = core_engine::CoreEngine::new(&program).unwrap_or_else(|e| {
+        let engine = core_engine::CoreEngine::new(&program).unwrap_or_else(|e| {
             eprintln!("[enfflash] The verified engine does not support this program: {}", e);
             std::process::exit(3);
         });
-        let parser = log_parser::SingleTimePointParser::new();
-        let mut buf = String::new();
-        let print = |outputs: Vec<engine::EnfOutput>| {
-            for o in outputs { o.print(cli.json, false); }
-        };
-        for line in reader.lines() {
-            let line = line.unwrap_or_else(|e| panic!("Read error: {}", e));
-            buf.push_str(&line);
-            buf.push('\n');
-            if line.trim_end().ends_with(';') {
-                let tp = fast_log::parse(&buf).unwrap_or_else(|| parser.parse(&buf)
-                    .unwrap_or_else(|e| panic!("Log parse error: {}", e)));
-                print(engine.process_one(&tp));
-                buf.clear();
-            }
-        }
-        print(engine.finish());
+        run_core(&cli, engine);
         return;
     }
 
@@ -253,4 +262,51 @@ fn main() {
     if let Some(ref state_path) = cli.state {
         engine.save_state(state_path);
     }
+}
+
+/// Compile `formula` with the compiler in Lean, and run the verified engine on the program
+/// it gives as objects.
+#[cfg(lean_compiler)]
+fn run_formula(cli: &Cli, formula: &str) {
+    let read = |p: &str| fs::read_to_string(p).unwrap_or_else(|e| panic!("Cannot read '{}': {}", p, e));
+    let sig = cli.sig.as_deref().map(read).unwrap_or_default();
+    let py = cli.func.as_deref().map(read);
+    let compiled = lean_ffi::compile(&read(formula), &sig, py.as_deref(), cli.fix_since).unwrap_or_else(|e| {
+        eprintln!("[enfflash] {}", e);
+        std::process::exit(1);
+    });
+    let engine = core_engine::CoreEngine::from_compiled(compiled);
+    run_core(cli, engine);
+}
+
+#[cfg(not(lean_compiler))]
+fn run_formula(_: &Cli, _: &str) {
+    eprintln!("[enfflash] this build has no compiler: build it with EFC_LEAN=<lean-compiler directory>");
+    std::process::exit(2);
+}
+
+/// Run the verified engine on the log.
+fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine) {
+    let reader: Box<dyn BufRead> = match &cli.log {
+        Some(path) => Box::new(io::BufReader::new(
+            fs::File::open(path).unwrap_or_else(|e| panic!("Cannot open log file '{}': {}", path, e)))),
+        None => Box::new(io::BufReader::new(io::stdin())),
+    };
+    let parser = log_parser::SingleTimePointParser::new();
+    let mut buf = String::new();
+    let print = |outputs: Vec<engine::EnfOutput>| {
+        for o in outputs { o.print(cli.json, false); }
+    };
+    for line in reader.lines() {
+        let line = line.unwrap_or_else(|e| panic!("Read error: {}", e));
+        buf.push_str(&line);
+        buf.push('\n');
+        if line.trim_end().ends_with(';') {
+            let tp = fast_log::parse(&buf).unwrap_or_else(|| parser.parse(&buf)
+                .unwrap_or_else(|e| panic!("Log parse error: {}", e)));
+            print(engine.process_one(&tp));
+            buf.clear();
+        }
+    }
+    print(engine.finish());
 }

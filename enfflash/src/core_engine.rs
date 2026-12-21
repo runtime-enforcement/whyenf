@@ -30,7 +30,7 @@ struct Interpretation {
     operators: Vec<Operator>,
 }
 
-enum Operator { Builtin(AggOp), Python(Name) }
+pub enum Operator { Builtin(AggOp), Python(Name) }
 
 impl coll::Functions<Value> for Interpretation {
     fn call(&self, f: u32, args: &Vec<Value>) -> Option<Value> {
@@ -491,6 +491,24 @@ impl CoreEngine {
             functions: Interpretation { functions: Functions::new(program), calls: l.calls, tests: l.tests, operators },
             start: Instant::now(), builtins,
         })
+    }
+
+    /// The engine for the program that the compiler in Lean gives as objects.
+    #[cfg(lean_compiler)]
+    pub fn from_compiled(c: crate::lean_ffi::Compiled) -> CoreEngine {
+        if std::env::var_os("ENFFLASH_DUMP_CORE").is_some() {
+            print!("{}", dump::program(&c.prog, &c.rels, &c.windows, &c.names, &c.calls, &c.tests));
+            std::process::exit(0);
+        }
+        let mut numbers = HashMap::new();
+        for (i, n) in c.names.iter().enumerate() { numbers.insert(*n, i as u32); }
+        let engine = core::Engine::new(&c.prog, c.rels, &c.windows);
+        CoreEngine {
+            engine, program: c.prog, names: c.names, numbers, now: None, received: 0, output: 0,
+            functions: Interpretation { functions: Functions::new(&c.program), calls: c.calls, tests: c.tests,
+                                        operators: c.operators },
+            start: Instant::now(), builtins: c.builtins,
+        }
     }
 
     fn builtin(&self, name: Name, i: i64) -> (u32, CRow) {

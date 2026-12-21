@@ -48,6 +48,18 @@ on the `PATH`, and, if the system's numpy and scipy do not fit together, with st
 `scipy` and `sklearn` packages first on `PYTHONPATH` (only the text of the file matters for
 compiling).
 
+**The engine gets its program as objects.** `Efc/Export.lean` exports `efc_compile`, which
+gives the program of the engine (`Core.Loaded`) and the Python functions as Lean objects.
+`lake build Efc:static` builds the library; `enfflash` built with
+`EFC_LEAN=<this directory> cargo build --release` links it, and `enfflash --core --formula F
+--sig S [--func PY] [--fix-since]` compiles `F` and copies the objects into the engine's
+types, one constructor to one constructor (`enfflash/src/lean_ffi.rs`, with the accessors
+of `enfflash/lean/shim.c`): no `.ef` text is written or parsed, and floats keep all their
+bits. `test/core.sh` checks that the three ways to build the program of the engine agree
+(the Rust driver from the `.ef` text, `efc dump-core`, and the objects), and
+`tests/core_objects.py` that the engine on the objects enforces as the default engine on
+the `.ef` of the OCaml compiler (62 tests agree).
+
 `efc complexity FILE SIG [PY]`, `efc edg-dot FILE SIG OUT.dot` and `efc edg-dir FILE SIG DIR
 [PY]` give the outputs of `-complexity`, `-edg-dot` and `-edg-dir`; `EFC_DROP_MONOTONE=1`
 stands for `-drop-monotone-deps`. `test/graphs.sh` compares the three with OCaml on all
