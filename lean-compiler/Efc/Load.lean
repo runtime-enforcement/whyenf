@@ -101,6 +101,8 @@ partial def filter (reads : List Nat) : FE → LM (Core.Filter × List Nat)
     pure (.pred p (← (← ordered name args).mapM term), reads)
   | .cmp l op r => do
     let p ← test op
+    -- the comparison never changes, but the proof wants its readers too
+    let reads := if reads.contains p then reads else reads ++ [p]
     pure (.pred p [← term l, ← term r], reads)
   | .and f g => do
     let (f, reads) ← filter reads f

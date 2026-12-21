@@ -152,6 +152,8 @@ impl Loader {
             }
             FilterExpr::Compare { lhs, op, rhs } => {
                 let p = self.test(*op);
+                // The comparison never changes, but the proof wants its readers too.
+                reads.insert(p);
                 Filter::Pred(p, self.terms([lhs, rhs].into_iter()))
             }
             FilterExpr::And(f, g) => Filter::And(Box::new(self.filter(f, reads)?), Box::new(self.filter(g, reads)?)),

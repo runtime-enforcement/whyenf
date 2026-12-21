@@ -113,7 +113,9 @@ def main (args : List String) : IO UInt32 := do
       | .error e => IO.eprintln e; return 1
       | .ok (sg, t) =>
         match EF.compile sg py t >>= Load.load with
-        | .ok l => IO.print l.dump; return 0
+        | .ok l =>
+          if let .error e := Check.run l then IO.eprintln s!"check: {e}"; return 1
+          IO.print l.dump; return 0
         | .error e => IO.eprintln e; return 1
     | "dump-tnformula" =>
       let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome

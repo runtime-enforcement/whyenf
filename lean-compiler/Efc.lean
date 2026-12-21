@@ -8,4 +8,5 @@ import Efc.Extract
 import Efc.Compile
 import Efc.Graphs
 import Efc.Load
+import Efc.Check
 import Efc.Export

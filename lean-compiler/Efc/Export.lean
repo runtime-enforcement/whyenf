@@ -1,4 +1,4 @@
-import Efc.Load
+import Efc.Check
 import Efc.Parser
 import Efc.Typing
 
@@ -36,6 +36,8 @@ def compileExport (formula sig py : String) (hasPy fixSince : UInt8) : IO (Excep
       return (do
         let pg ← EF.compile sg pyo t
         let l ← Load.load pg
+        -- what the proof of the engine assumes (lean-verified/Proof)
+        Check.run l
         pure { loaded := l, pyPreamble := pg.pyPreamble, funs := pg.funDecls, tfuns := pg.tfunDecls,
                events := pg.eventDecls })
 

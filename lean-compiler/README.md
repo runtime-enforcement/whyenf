@@ -60,6 +60,14 @@ bits. `test/core.sh` checks that the three ways to build the program of the engi
 `tests/core_objects.py` that the engine on the objects enforces as the default engine on
 the `.ef` of the OCaml compiler (62 tests agree).
 
+**The engine's assumptions are checked.** Before the engine gets a program,
+`Efc/Check.lean` checks what the proof of the engine assumes of it (`Good`, `WindowsAre`
+and `RuleOk` in `../lean-rust`): the numbers fit, filter lets read only earlier relations,
+each relation is defined once, readers are complete, definitions read only earlier ones
+(lagged tables aside), the columns and clauses are well formed, and rules cause events.
+`efc_compile` and `efc dump-core` fail on a program that does not pass. All 188 programs
+pass; `../lean-verified` is to prove that passing implies the assumptions.
+
 `efc complexity FILE SIG [PY]`, `efc edg-dot FILE SIG OUT.dot` and `efc edg-dir FILE SIG DIR
 [PY]` give the outputs of `-complexity`, `-edg-dot` and `-edg-dir`; `EFC_DROP_MONOTONE=1`
 stands for `-drop-monotone-deps`. `test/graphs.sh` compares the three with OCaml on all
