@@ -83,19 +83,24 @@ paper's MFOTL with `until` added; the paper's formulas keep their meaning in it:
 
 The plan, and where it stands:
 
-1. **The logic** (done): `Spec/MFOTL.lean`. Still to add: `t = c` for a term `t` (the
-   compiler writes comparisons as `lt(x, y) = 1`), which the paper only has for variables.
-2. **Enforcement** (next): Algorithm 1 of the paper with the `μ` and `ν` of `Ext`, and what a
-   sound enforcer of `□φ` is (as `Paper.Program.SoundEnforcer`).
-3. **The formula the compiler was given**: the compiler's formula (after parsing, which stays
-   trusted) as a formula of `Spec/MFOTL.lean`, with the names of the program.
-4. **The proof**, by checking rather than verifying the compiler's 6,700 lines: the compiler
-   emits, besides the program, how it obtained it (its typing of the formula and the clauses of
-   each rule), and a verified checker, run by the compiler on every program, accepts only if
-   that derivation is valid and the program is the one it gives. Soundness of each rule of the
-   derivation is proved once, extending the paper's Theorem 4.3 (proved in `../lean`) to
-   `until` and to what the compiler does beyond the paper (excuses, suppression duties,
-   `delay 0`, sections).
+1. **The logic** (done): `Spec/MFOTL.lean`, with `t = c` for terms `t` (the compiler writes
+   comparisons as `lt(x, y) = 1`; the paper has `x = c` only).
+2. **Enforcement** (done): `Spec/Enforce.lean`, Algorithm 1 of the paper with the `μ` and `ν`
+   of `Ext`, and what a sound enforcer of a formula is (as `Paper.Program.SoundEnforcer`).
+3. **The formula the compiler was given** (done): `Spec/Formula.lean` translates the
+   compiler's formulas (`Efc.F`, after parsing and `Formula.init`, which stay trusted) into
+   MFOTL with `until`, given the numbers of the names. Intervals in days, months or years have
+   no translation: they have no fixed length in seconds.
+4. **The proof**, in two halves that meet at the rules of the program:
+   * *the program keeps its rules*: on every admissible input, Algorithm 1 with the program
+     read back never fails, and at every time-point of its output, every rule holds (its
+     trigger implies its effect, now or when due unless excused); for programs that pass
+     checkable conditions on the order of sections and conflicts;
+   * *the rules entail the formula*: if every rule holds at every time-point, the output
+     satisfies `□φ`. The compiler emits how it obtained the rules from `φ` (its typing and
+     clauses), and a verified checker, run by the compiler, accepts only valid derivations.
+     Soundness of each rule of the derivation is proved once, extending the paper's local
+     soundness (`RwSound`, `../lean`) to `until` and to the compiler's other rules.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`).
