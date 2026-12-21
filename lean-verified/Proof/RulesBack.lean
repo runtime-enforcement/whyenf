@@ -133,4 +133,43 @@ theorem defPN_back {d₀ : Efc.Core.Def} {d' : engine.Def V} (win : U32 → ℕ 
     simp only [defBack, itemPN, Efc.Check.defPN, up_append]
     exact ⟨Set.union_subset_union hc.1 hc.2, Set.union_subset_union hc.1 hc.2⟩
 
+section
+variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)}
+  (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
+  (hk : liftRels table l.rels = some kinds)
+
+include hok hA hp hk in
+/-- Each definition read back has an item of the check, with its name and wider polarities. -/
+theorem itemsPN_back : ∀ x ∈ (readback S l prog kinds ws).prog.defs, ∃ e ∈ Efc.Check.itemsPN l,
+    x.1.val = e.1 ∧ (itemPN x.2).1 ⊆ up e.2.1 ∧ (itemPN x.2).2 ⊆ up e.2.2 := by
+  have P := passes hok
+  rintro ⟨q, it⟩ hx
+  have hq := (EnfflashCore.mem_defs.1 hx).2
+  rcases defs_back S table hok hA hp hk _ hx with ⟨d₀, hd₀, d', hl, he⟩ | ⟨t, ht, he⟩
+  · simp only at he
+    subst he
+    have hL := defLift hl
+    have hn := hL.name
+    have hq' : q = defName d' := by
+      cases d' <;> simp only [defBack, Paper.Item.defName?, Option.some.injEq] at hq <;>
+        exact hq.symm
+    subst hq'
+    refine ⟨(Efc.Check.defName d₀, Efc.Check.defPN d₀), ?_, (u32_some hn).1, ?_⟩
+    · simp only [Efc.Check.itemsPN, List.mem_append, List.mem_map]
+      exact .inl ⟨d₀, hd₀, rfl⟩
+    · exact defPN_back S _ hL (P.conjDefs d₀ hd₀)
+  · simp only at he
+    subst he
+    obtain ⟨args, c₀, a', h1, hc, ha, hta⟩ := test_core hk ht
+    simp only [testBack, Paper.Item.defName?, Option.some.injEq] at hq
+    subst hq
+    refine ⟨(t.1.val, Efc.Check.clausePN c₀), ?_, rfl, ?_⟩
+    · simp only [Efc.Check.itemsPN, List.mem_append, List.mem_filterMap, List.mem_range]
+      refine .inr ⟨t.1.val, (List.getElem?_eq_some_iff.1 h1).1, ?_⟩
+      rw [h1]
+    · simpa [testBack, itemPN] using clausePN_back S hc (conjOk_lift hc (P.conjTests _ _ _ h1))
+
+end
+
 end EnfflashVerified
