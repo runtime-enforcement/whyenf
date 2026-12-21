@@ -48,6 +48,7 @@ import Proof.Compiler.Compress
 import Proof.Compiler.InlineVars
 import Proof.Compiler.CompressRef
 import Proof.Compiler.ItemRef
+import Proof.Compiler.CompileRef
 import Proof.Compiler.LoadProg
 import Proof.Logic.Main
 import Proof.Logic.Lets

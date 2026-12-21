@@ -1,0 +1,41 @@
+/-
+  The items of a compiled program refine those of `compileLets` (`compile_ref`).
+-/
+import Proof.Compiler.ItemRef
+open Paper Efc
+namespace EnfflashVerified
+
+variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Str S.voc.toSignature}
+
+/-- The items of a compiled program come from `compileLets`, through `compressAliasLets` and
+    `reorderProgram`. -/
+theorem compile_items {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormula} {prog : EF.Program}
+    (h : EF.compile sg py tnf = .ok prog) :
+    ∃ mh en lets items, EF.compileLets sg tnf.letMap mh en lets 0 = .ok items ∧
+      ∃ p0 q, p0.items = items ∧ EF.compressAliasLets p0 = .ok q ∧
+        prog.items = (EF.reorderProgram q).items := by
+  simp only [EF.compile] at h
+  obtain ⟨lets, -, h⟩ := bind_ok' h
+  obtain ⟨items, hitems, h⟩ := bind_ok' h
+  obtain ⟨perClause, -, h⟩ := bind_ok' h
+  obtain ⟨q, hq, h⟩ := bind_ok' h
+  simp only [pure, Except.pure, Except.ok.injEq] at h
+  exact ⟨_, _, _, items, hitems, _, q, rfl, hq, by rw [← h]⟩
+
+/-- **The items of a compiled program refine those of `compileLets`**, if the rows of each
+    let come from its clause and the names get distinct numbers. -/
+theorem compile_ref {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormula} {prog : EF.Program}
+    (h : EF.compile sg py tnf = .ok prog) :
+    ∃ mh en lets items, EF.compileLets sg tnf.letMap mh en lets 0 = .ok items ∧
+      ∀ {N0 : List String}, (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) → NamesInj M N0 →
+      (∀ a0, EF.Item.let_ a0 ∈ items → ∀ i, RowsOut M σ i a0) →
+      ∀ it' ∈ prog.items, ∃ it ∈ items, ItemRef M σ it it' := by
+  obtain ⟨mh, en, lets, items, hitems, p0, q, hp0, hq, hprog⟩ := compile_items h
+  refine ⟨mh, en, lets, items, hitems, fun hN hinj hrows it' hit' => ?_⟩
+  subst hp0
+  rw [hprog] at hit'
+  obtain ⟨itq, hitq, h2⟩ := reorder_ref (M := M) (σ := σ) q it' hit'
+  obtain ⟨it, hit, h1⟩ := compress_ref hq hN hinj hrows itq hitq
+  exact ⟨it, hit, h1.trans h2⟩
+
+end EnfflashVerified

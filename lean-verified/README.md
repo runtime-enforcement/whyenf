@@ -436,6 +436,9 @@ is left relates them to the formula the compiler was given.
   holds for values that keep the item's columns, or all values for an aggregation. It
   assumes that the rows of each let come from its clause (`RowsOut`) and that the names of
   the program get distinct numbers (`NamesInj`).
+  `ItemRef.lean`: refinement of items is transitive, and `reorderProgram` refines every item
+  (`reorder_ref`). `CompileRef.lean`: the items of a compiled program refine those of
+  `compileLets` (`compile_ref`).
 * **C3, rules.** The compiler's solutions (clauses: a trigger and effects) come from `φ`
   by the rules of `Rw`. Either `Enf.aux` is proved to follow them, or it emits the
   derivation and a checker in Lean accepts it. Each rule of the program is then weaker
