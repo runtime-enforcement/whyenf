@@ -55,21 +55,6 @@ theorem Le.trans {s t u : St} (h1 : Le s t) (h2 : Le t u) : Le s u := by
 /-- `m` run from `s` gives `a` and `t`. -/
 def Runs {α : Type} (m : LM α) (s : St) (a : α) (t : St) : Prop := m.run s = .ok (a, t)
 
-theorem var_le {x : String} {s t : St} {k : Nat} (h : Runs (var x) s k t) :
-    Le s t ∧ t.vars.find x = some k := by
-  simp only [Runs, var, StateT.run, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet,
-    pure, Except.pure, Except.ok.injEq] at h
-  split at h
-  · rename_i n hn
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-    exact ⟨Le.refl _, hn⟩
-  · rename_i hn
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-    refine ⟨⟨fun _ _ h => h, fun y k' hy => ?_, fun _ _ h => h, fun _ _ h => h, ⟨[], by simp⟩,
-      fun _ _ h => h, Nat.le_refl _⟩, find_set_self _ _ _⟩
-    have : y ≠ x := by rintro rfl; rw [hn] at hy; cases hy
-    simp only; rw [find_set_ne _ _ _ _ this]; exact hy
-
 theorem runs_bind {α β : Type} {m : LM α} {f : α → LM β} {s u : St} {b : β}
     (h : Runs (m >>= f) s b u) : ∃ a t, Runs m s a t ∧ Runs (f a) t b u := by
   simp only [Runs, StateT.run, bind, StateT.bind] at h ⊢
@@ -99,12 +84,41 @@ theorem runs_throw {α : Type} {e : String} {s t : St} {a : α} (h : Runs (throw
     Except.bind] at h
   cases h
 
-theorem fresh_le {s t : St} {k : Nat} (h : Runs fresh s k t) : Le s t ∧ k = t.fresh := by
-  simp only [Runs, fresh, StateT.run, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet,
-    pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl⟩ := h
-  exact ⟨⟨fun _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ h => h, ⟨[], by simp⟩,
-    fun _ _ h => h, Nat.sub_le _ _⟩, rfl⟩
+/-- The names of `s` have their relations. -/
+def Ok (s : St) : Prop := s.names.size = s.rels.size
+
+theorem var_le {x : String} {s t : St} {k : Nat} (h : Runs (var x) s k t) :
+    Le s t ∧ t.vars.find x = some k ∧ (Ok s → Ok t) ∧ t.orders = s.orders := by
+  unfold var at h
+  obtain ⟨s', t', hg, h2⟩ := runs_bind h
+  obtain ⟨rfl, rfl⟩ := runs_get hg
+  split at h2
+  · rename_i n hn
+    obtain ⟨rfl, rfl⟩ := runs_pure h2
+    exact ⟨Le.refl _, hn, id, rfl⟩
+  · rename_i hn
+    split at h2
+    · obtain ⟨u, t'', hs, h3⟩ := runs_bind h2
+      have := runs_set hs; subst this
+      obtain ⟨rfl, rfl⟩ := runs_pure h3
+      refine ⟨⟨fun _ _ h => h, fun y k' hy => ?_, fun _ _ h => h, fun _ _ h => h, ⟨[], by simp⟩,
+        fun _ _ h => h, Nat.le_refl _⟩, find_set_self _ _ _, id, rfl⟩
+      have : y ≠ x := by rintro rfl; rw [hn] at hy; cases hy
+      simp only; rw [find_set_ne _ _ _ _ this]; exact hy
+    · exact (runs_throw h2).elim
+
+theorem fresh_le {s t : St} {k : Nat} (h : Runs fresh s k t) :
+    Le s t ∧ k = t.fresh ∧ (Ok s → Ok t) ∧ t.orders = s.orders := by
+  unfold fresh at h
+  obtain ⟨s', t', hg, h2⟩ := runs_bind h
+  obtain ⟨rfl, rfl⟩ := runs_get hg
+  split at h2
+  · obtain ⟨u, t'', hs, h3⟩ := runs_bind h2
+    have := runs_set hs; subst this
+    obtain ⟨rfl, rfl⟩ := runs_pure h3
+    exact ⟨⟨fun _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ h => h, ⟨[], by simp⟩,
+      fun _ _ h => h, Nat.sub_le _ _⟩, rfl, id, rfl⟩
+  · exact (runs_throw h2).elim
 
 theorem number_le {n : String} {s t : St} {p : Nat} (h : Runs (number n) s p t) :
     t = s ∧ s.numbers.find n = some p := by
@@ -201,8 +215,6 @@ theorem ordered_eq {α : Type} [Inhabited α] {n : String} {args r : List α} {s
     obtain ⟨rfl, rfl⟩ := runs_pure h2
     exact ⟨rfl, by rw [hn]; rfl⟩
 
-/-- The names of `s` have their relations. -/
-def Ok (s : St) : Prop := s.names.size = s.rels.size
 
 theorem test_le {op : EF.Cmp} {s t : St} {p : Nat} (h : Runs (test op) s p t) (hs : Ok s) :
     Le s t ∧ Ok t ∧ (∃ q, t.testRels.find? (·.1 == op) = some (q, p)) ∧ t.orders = s.orders := by
@@ -243,19 +255,11 @@ theorem Step.trans {s t u : St} (h1 : Step s t) (h2 : Step t u) : Step s u := fu
   let ⟨c, d, e2⟩ := h2 b
   ⟨a.trans c, d, e2.trans e1⟩
 
-theorem var_step {x : String} {s t : St} {k : Nat} (h : Runs (var x) s k t) : Step s t := by
-  intro hs
-  refine ⟨(var_le h).1, ?_⟩
-  simp only [Runs, var, StateT.run, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet,
-    pure, Except.pure, Except.ok.injEq] at h
-  split at h <;> (obtain ⟨rfl, rfl⟩ := Prod.mk.inj h; exact ⟨hs, rfl⟩)
+theorem var_step {x : String} {s t : St} {k : Nat} (h : Runs (var x) s k t) : Step s t :=
+  fun hs => let ⟨a, _, c, d⟩ := var_le h; ⟨a, c hs, d⟩
 
-theorem fresh_step {s t : St} {k : Nat} (h : Runs fresh s k t) : Step s t := by
-  intro hs
-  refine ⟨(fresh_le h).1, ?_⟩
-  simp only [Runs, fresh, StateT.run, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet,
-    pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl⟩ := h; exact ⟨hs, rfl⟩
+theorem fresh_step {s t : St} {k : Nat} (h : Runs fresh s k t) : Step s t :=
+  fun hs => let ⟨a, _, c, d⟩ := fresh_le h; ⟨a, c hs, d⟩
 
 theorem call_step {f : String} {s t : St} {i : Nat} (h : Runs (call f) s i t) : Step s t := by
   intro hs
@@ -491,7 +495,7 @@ theorem term_is : ∀ {e : EF.TE} {s t sf : St} {r : Core.Term}, Runs (term e) s
   | .var x, s, t, sf, r, h, _, hle => by
     unfold term at h
     obtain ⟨k, hk, rfl⟩ := runs_map h
-    exact hle.vars x k (var_le hk).2
+    exact hle.vars x k (var_le hk).2.1
   | .lit v, s, t, sf, r, h, _, _ => by
     unfold term at h
     obtain ⟨rfl, rfl⟩ := runs_pure h
