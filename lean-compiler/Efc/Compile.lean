@@ -175,10 +175,20 @@ def tyEf (t : Ty) : Ty := t
 def domToEf : Dom → Val
   | .int i => .int i | .str s => .str s | .float f => .float f
 
-partial def termToEf : TT → TE
+mutual
+def termToEf : TT → TE
   | .var x => .var (san x.1)
   | .const d => .lit (domToEf d)
-  | .app f args => .app f (args.map termToEf)
+  | .app f args => .app f (termsToEf args)
+
+def termsToEf : List TT → List TE
+  | [] => []
+  | t :: ts => termToEf t :: termsToEf ts
+end
+
+theorem termsToEf_eq : ∀ ts : List TT, termsToEf ts = ts.map termToEf
+  | [] => rfl
+  | t :: ts => by simp [termsToEf, termsToEf_eq ts]
 
 def termToPA : TT → PA
   | .var x => .var (san x.1)
@@ -237,7 +247,8 @@ def filterWeaker (pos : Bool) : TF → Bool
   | .mk f _ => filterWeakerForm pos f
 
 def filterWeakerForm (pos : Bool) : Form TVar Unit → Bool
-  | .TT | .FF | .eqConst .. | .pred .. | .pred' .. | .flet .. | .flet' .. => true
+  | .TT | .FF | .eqConst .. | .pred .. | .pred' .. => true
+  | .flet .. | .flet' .. => false
   | .neg g => filterWeaker (!pos) g
   | .label _ g => filterWeaker pos g
   | .and _ gs | .or _ gs => filterWeakerList pos gs
