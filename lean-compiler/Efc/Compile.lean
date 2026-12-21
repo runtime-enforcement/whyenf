@@ -999,6 +999,51 @@ def computeSections (filtered : Bool) (tnf : TNFormula) (ruleIdx : Array (List N
 
 /-! ### Compilation (`Compiler.compile`) -/
 
+/-- The item of one variant of a let. -/
+def compileVariant (sg : Sig) (letMap : AMap TLet) (markedHeld excuseNames : List String)
+    (cl : TLet) (label : Option String) (vname : String) (sw : Option Switch) (counter : Nat) :
+    Except String (Item × Nat) :=
+  match sw with
+  | some sw => do
+    if excuseNames.contains vname then
+      match sw with
+      | .once .. => pure ()
+      | _ => throw s!"the held table {vname} is not a once table"
+    let (it, c) ← (compileLet sg letMap vname label cl.args cl.forceFilter cl.probeFilter sw
+      (excuseNames.contains vname)).run counter
+    let it := match it with
+      | .table td => if markedHeld.contains vname then .table (markHeld td) else .table td
+      | it => it
+    pure (it, c)
+  | none => do
+    let columns := cl.args.map fun (v, t) => (san v.1, t.getD v.2)
+    let ft ← match cl.filterTrigger with | some t => pure t | none => throw "Option.value_exn"
+    pure (.let_ { label, isFilter := true, name := san vname, params := columns, clause := ← triggerToClause ft }, counter)
+
+/-- The variants of a let: itself, and its positive and negative versions if it has both. -/
+def letVariants (cl : TLet) : List (String × Option Switch) :=
+  match cl.bodyNeg with
+  | some _ => [(cl.name, cl.switchPos), (cl.name ++ "_pos", cl.switchPos), (cl.name ++ "_neg", cl.switchNeg)]
+  | none => [(cl.name, cl.switchPos)]
+
+def compileVariants (sg : Sig) (letMap : AMap TLet) (markedHeld excuseNames : List String)
+    (cl : TLet) (label : Option String) : List (String × Option Switch) → Nat →
+    Except String (List Item × Nat)
+  | [], counter => pure ([], counter)
+  | (vname, sw) :: rest, counter => do
+    let (it, c) ← compileVariant sg letMap markedHeld excuseNames cl label vname sw counter
+    let (its, c) ← compileVariants sg letMap markedHeld excuseNames cl label rest c
+    pure (it :: its, c)
+
+/-- The items of the lets, in order. -/
+def compileLets (sg : Sig) (letMap : AMap TLet) (markedHeld excuseNames : List String) :
+    List TLet → Nat → Except String (List Item)
+  | [], _ => pure []
+  | cl :: rest, counter => do
+    let (its, c) ← compileVariants sg letMap markedHeld excuseNames cl (parseLabelName cl.name).1
+      (letVariants cl) counter
+    pure (its ++ (← compileLets sg letMap markedHeld excuseNames rest c))
+
 def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Program := do
   let letMap := tnf.letMap
   let lets ← tnf.letNames.mapM fun n => match letMap.find n with
@@ -1006,31 +1051,7 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
   let markedHeld := tnf.clauses.flatMap fun c =>
     (c.effects.filterMap Effect.held).filterMap fun h => if h.marker then some h.name else none
   let excuseNames := tnf.clauses.flatMap fun c => (c.effects.filterMap Effect.held).map (·.name)
-  let mut items : List Item := []
-  let mut counter := 0
-  for cl in lets do
-    let label := (parseLabelName cl.name).1
-    let variants := match cl.bodyNeg with
-      | some _ => [(cl.name, cl.switchPos), (cl.name ++ "_pos", cl.switchPos), (cl.name ++ "_neg", cl.switchNeg)]
-      | none => [(cl.name, cl.switchPos)]
-    for (vname, sw) in variants do
-      match sw with
-      | some sw =>
-        if excuseNames.contains vname then
-          match sw with
-          | .once .. => pure ()
-          | _ => throw s!"the held table {vname} is not a once table"
-        let (it, c) ← (compileLet sg letMap vname label cl.args cl.forceFilter cl.probeFilter sw
-          (excuseNames.contains vname)).run counter
-        counter := c
-        let it := match it with
-          | .table td => if markedHeld.contains vname then .table (markHeld td) else .table td
-          | it => it
-        items := items ++ [it]
-      | none =>
-        let columns := cl.args.map fun (v, t) => (san v.1, t.getD v.2)
-        let ft ← match cl.filterTrigger with | some t => pure t | none => throw "Option.value_exn"
-        items := items ++ [.let_ { label, isFilter := true, name := san vname, params := columns, clause := ← triggerToClause ft }]
+  let items ← compileLets sg letMap markedHeld excuseNames lets 0
   let letDefs := items.filterMap fun | .let_ d => some d | _ => none
   let tables := items.filterMap fun | .table d => some d | _ => none
   let aggLets := items.filterMap fun | .agg d => some d | _ => none
