@@ -180,24 +180,29 @@ theorem flowOk_term (stable : ℕ → Bool) {fs : List Efc.Check.Flow} {lv : Lis
 
 open Efc.Core Efc.Check in
 structure FlowPasses (l : Loaded) (stable : ℕ → Bool) : Prop where
-  levels : ∀ s ∈ l.prog.sections,
-    levelsOk (sectionFlows stable l s) (levels (sectionFlows stable l s)) = true
+  secLevels : ∀ s ∈ l.prog.sections,
+    levelsOk (sectionFlows stable l s) (Efc.Check.levels (sectionFlows stable l s)) = true
+  defLevels : levelsOk (sectionFlows stable l ⟨false, []⟩)
+    (Efc.Check.levels (sectionFlows stable l ⟨false, []⟩)) = true
   ruleRows : ∀ s ∈ l.prog.sections, ∀ r ∈ s.rules, guardsRows l.rels r.trigger = true
   defRows : ∀ d ∈ l.prog.defs, ∀ c, defClause d = some c → guardsRows l.rels c = true
   ruleBare : ∀ s ∈ l.prog.sections, ∀ r ∈ s.rules, r.trigger.guards = [] →
     termsVars r.args = [] ∧ filterVars r.trigger.filter = []
   letBare : ∀ p cols c, Def.let_ p cols c ∈ l.prog.defs → c.guards = [] → cols = []
   tableBare : ∀ p cols c r, Def.table p cols c r ∈ l.prog.defs → c.guards = [] → cols = []
+  laggedBare : ∀ p cols a b c, Def.lagged p cols a b c ∈ l.prog.defs → c.guards = [] → cols = []
+  laggedRows : ∀ p cols a b c, Def.lagged p cols a b c ∈ l.prog.defs → guardsRows l.rels c = true
   aggGuards : ∀ p f args groups vars c, Def.agg p f args groups vars c ∈ l.prog.defs → c.guards ≠ []
 
 open Efc.Core Efc.Check in
 theorem flowPasses {l : Loaded} {stable : ℕ → Bool} (h : flowOk l stable = true) : FlowPasses l stable := by
   simp only [flowOk, flowConds, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-  obtain ⟨h1, ⟨h2, h3⟩, ⟨h4, h5⟩, h6⟩ := h
-  simp only [List.all_eq_true, List.mem_filter] at h1 h2 h3 h4 h5 h6
-  refine ⟨fun s hs => h1 s hs, fun s hs r hr => h2 s hs r hr,
+  obtain ⟨h1, h0, ⟨h2, h3⟩, ⟨h4, h5⟩, h7, h6⟩ := h
+  simp only [List.all_eq_true] at h1 h2 h3 h4 h5 h6 h7
+  refine ⟨fun s hs => h1 s hs, h0, fun s hs r hr => h2 s hs r hr,
     fun d hd c hc => ?_, fun s hs r hr hg => ?_, fun p cols c hd hg => ?_,
-    fun p cols c r hd hg => ?_, fun p f args groups vars c hd hg => ?_⟩
+    fun p cols c r hd hg => ?_, fun p cols a b c hd hg => ?_, fun p cols a b c hd => ?_,
+    fun p f args groups vars c hd hg => ?_⟩
   · have := h3 d hd; rw [hc] at this; simpa using this
   · have := h4 s hs r hr
     simp only [hg, List.isEmpty_nil, Bool.not_true, Bool.false_or, Bool.and_eq_true,
@@ -205,6 +210,8 @@ theorem flowPasses {l : Loaded} {stable : ℕ → Bool} (h : flowOk l stable = t
     exact this
   · have := h5 _ hd; simpa [hg] using this
   · have := h5 _ hd; simpa [hg] using this
+  · have := h5 _ hd; simpa [hg] using this
+  · exact h7 _ hd
   · have := h6 _ hd; simp [hg] at this
 
 /-! ### Rules -/
@@ -283,7 +290,7 @@ theorem ruleFlows_back {r₀ : Efc.Core.Rule} (hr₀ : r₀ ∈ s₀.rules) {r' 
   have hPs := EnfflashVerified.passes hP
   have hconj : ConjOk r'.trigger := conjOk_lift hc (hPs.conjRules r₀ (by
     simp only [Efc.Check.rules, List.mem_flatMap]; exact ⟨s₀, hs₀, hr₀⟩))
-  have hlv := hF.levels s₀ hs₀
+  have hlv := hF.secLevels s₀ hs₀
   refine ⟨?_, hcc, htms, ?_⟩
   · unfold Fin.ClauseFlows
     split
@@ -450,7 +457,7 @@ theorem defFlows_back {d₀ : Efc.Core.Def} (hd₀ : d₀ ∈ l.prog.defs) {d' :
     Fin.DefFlows (rowNames l) (stabOf stable) (lvlOf (secLevels stable l s₀)) B₀ tms ags doms
       (defBack S win d') := by
   have hPs := EnfflashVerified.passes hP
-  have hlv := hF.levels s₀ hs₀
+  have hlv := hF.secLevels s₀ hs₀
   have hsub := defFlows_sub stable (s₀ := s₀) hd₀
   cases defLift hl with
   | @table p cols a r p' cols' a' r' hp hcols ha _ =>

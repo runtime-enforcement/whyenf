@@ -328,6 +328,8 @@ def defClause : Def → Option Clause
 def flowConds (l : Loaded) (stable : Nat → Bool) : List (String × Bool) :=
   [ ("no section makes new values along a cycle",
       l.prog.sections.all fun s => levelsOk (sectionFlows stable l s) (levels (sectionFlows stable l s))),
+    ("definitions make no new values along a cycle",
+      levelsOk (sectionFlows stable l ⟨false, []⟩) (levels (sectionFlows stable l ⟨false, []⟩))),
     ("guards read relations of rows",
       l.prog.sections.all (·.rules.all fun r => guardsRows l.rels r.trigger) &&
       l.prog.defs.all fun d => (defClause d).all (guardsRows l.rels)),
@@ -335,7 +337,10 @@ def flowConds (l : Loaded) (stable : Nat → Bool) : List (String × Bool) :=
       l.prog.sections.all (·.rules.all fun r => !r.trigger.guards.isEmpty ||
         ((termsVars r.args).isEmpty && (filterVars r.trigger.filter).isEmpty)) &&
       l.prog.defs.all fun
-        | .let_ _ cols c | .table _ cols c _ => !c.guards.isEmpty || cols.isEmpty
+        | .let_ _ cols c | .table _ cols c _ | .lagged _ cols _ _ c => !c.guards.isEmpty || cols.isEmpty
+        | _ => true),
+    ("lagged tables read relations of rows", l.prog.defs.all fun
+        | .lagged _ _ _ _ c => guardsRows l.rels c
         | _ => true),
     ("aggregations have guards", l.prog.defs.all fun
         | .agg _ _ _ _ _ c => !c.guards.isEmpty
