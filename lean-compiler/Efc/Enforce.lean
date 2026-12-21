@@ -380,6 +380,33 @@ partial def makePastOnly (p : Bool) (form : TF) : Except String TF := do
   | .label s f => return keep (.label s (← makePastOnly p f))
   | _ => throw "Match_failure: make_past_only"
 
+/-- A past-only formula that implies `form`, for the tables of held events (which excuse a
+    deadline, so must imply what they stand for). `makePastOnly true` is not sound for this:
+    the left side of `SINCE` flips its polarity, and `EVENTUALLY` and `ALWAYS` with `0` in
+    their interval become their argument whatever the polarity. They agree on the formulas
+    without future operators under `SINCE`, `ALWAYS` or a negated `EVENTUALLY`. -/
+partial def pastUnder (p : Bool) (form : TF) : Except String TF := do
+  let keep (f : Form TVar Unit) : TF := .mk f form.info
+  let no : TF := if p then mkF .FF else mkF .TT
+  match form.form with
+  | .TT | .FF | .eqConst .. | .pred .. => pure form
+  | .neg f => return keep (.neg (← pastUnder (!p) f))
+  | .and s fs => return keep (.and s (← fs.mapM (pastUnder p)))
+  | .or s fs => return keep (.or s (← fs.mapM (pastUnder p)))
+  | .imp s f g => return keep (.imp s (← pastUnder (!p) f) (← pastUnder p g))
+  | .until _ i _ g => if p && i.hasZero then pastUnder p g else pure no
+  | .since s i f g => return keep (.since s i (← pastUnder p f) (← pastUnder p g))
+  | .exists x f => return keep (.exists x (← pastUnder p f))
+  | .forall x f => return keep (.forall x (← pastUnder p f))
+  | .prev i f => return keep (.prev i (← pastUnder p f))
+  | .next .. => pure no
+  | .once i f => return keep (.once i (← pastUnder p f))
+  | .eventually i f => if p && i.hasZero then pastUnder p f else pure no
+  | .historically i f => return keep (.historically i (← pastUnder p f))
+  | .always .. => pure no
+  | .label s f => return keep (.label s (← pastUnder p f))
+  | _ => throw "Match_failure: make_past_only"
+
 /-- `map_predicate`. -/
 partial def mapPredicate (f : Bool → String → String) (pol : Bool) (ff : TF) : TF :=
   let m := mapPredicate f
@@ -566,7 +593,7 @@ def heldOf (ctx : Ctx) (m : LetMap) (i : Interval) (f : TF) : EM (Option Held) :
       let make (params : List TVar) (f : TF) (args : List TT) : EM (Option Held) := do
         match normalizeTrigger ctx m (some params) (Trigger.make f) true with
         | .possible [trigger] =>
-          let trigger := { trigger with filter := ← liftE (makePastOnly true trigger.filter) }
+          let trigger := { trigger with filter := ← liftE (pastUnder true trigger.filter) }
           let body := mkF (.once window f)
           let st ← get
           let name ← match st.held.find? (·.body == body) with

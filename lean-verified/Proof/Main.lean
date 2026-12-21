@@ -26,5 +26,6 @@ import Proof.OutSat
 import Proof.Dl
 import Proof.Bridge
 import Proof.OutAgree
+import Proof.Virtual
 import Proof.Logic.Main
 import Proof.Logic.Lets
