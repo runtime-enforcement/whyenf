@@ -217,9 +217,23 @@ The plan, and where it stands:
    polarities are closed for the definitions read back (`pclosed_back`), the sections read
    back correspond rule by rule to the compiler's (`sections_corr`), and the check's order
    gives `OrderOkPN` (`order_back`) and its "no relation both caused and suppressed" gives
-   `NoConflict` (`noConflict_back`). Next: the run of `runSpec` as a sequence of committed
-   time-points (the tables of its states are `tabs`), the duty invariant across
-   time-points, and the logic half.
+   `NoConflict` (`noConflict_back`).
+5. **Over a run.** A run of the semantics is a chain of committed time-points: each
+   saturates from the tables and duties the previous one left, and commits; times do not
+   decrease; the outputs are the events caused and suppressed (`runSpec_chain`,
+   `Proof/Trace.lean`). From new tables, the tables before the time-point `i` are
+   `Mean.tabs` (`chain_tabs`), the very tables of the meaning lemmas. Done
+   (`readback_run_keeps`, `Proof/RunKeeps.lean`): over any run of the program read back, the
+   rules hold at every committed time-point, on the interpretation of the meaning lemmas.
+   The same for Algorithm 1 itself (`Spec/Enforce.lean`, on infinite inputs): after `k`
+   iterations, the output trace has one element per committed time-point, with the input
+   events not suppressed and those caused, and the state has the tables and duties at the
+   end of the chain; each iteration extends the chain (`iter_inv`, `run_inv`,
+   `Proof/EnfChain.lean`). Next: the infinite chain of a run that never fails (one sequence
+   of time-points whose prefixes are the chains of the iterations), the duties across
+   time-points, that Algorithm 1 never fails on the program read back (its `μ` and `ν` are
+   those of `runSpec_some`; caused and suppressed events have the right names and arities),
+   and the logic half.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`).
