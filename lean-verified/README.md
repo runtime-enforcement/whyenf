@@ -278,8 +278,10 @@ The plan, and where it stands:
    `ev`) on the structure of the run `OS` (`bridge_rule`), given what `RuleOk` asks of it
    (its trigger binds the variables of its arguments, its event is not a let, caused events
    have their arity, and its excuse means `ξ`).
-   Next: excuses ↔ held formulas; lets in the rules (`Cau_e`/`Sup_e`); `OS` ↔ the output
-   trace for formulas over events; a derivation emitted by the compiler, checked in Lean
+   On events that are neither lets nor fixed relations (`plainEvents`), `OS` and the output
+   trace agree (`os_agree`), so formulas over them hold alike (`os_sat_out`, by
+   `sat_agree`, congruence of satisfaction in the names a formula reads).
+   Next: excuses ↔ held formulas; lets in the rules (`Cau_e`/`Sup_e`); a derivation emitted by the compiler, checked in Lean
    against `Rw`, whose clauses are weaker than the rules' (`Weaker`).
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current

@@ -25,4 +25,5 @@ import Proof.ReadSat
 import Proof.OutSat
 import Proof.Dl
 import Proof.Bridge
+import Proof.OutAgree
 import Proof.Logic.Main
