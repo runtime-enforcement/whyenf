@@ -792,10 +792,11 @@ def guardBoundVars (cl : EClause) : List String := cl.patterns.flatten.flatMap g
 def inlineGuard (a : LetDef) (aGuards : List GP) : GP → Except String (List GP × List FE)
   | .event ep =>
     if ep.name == a.name then do
+      if !ep.args.all (fun | .var _ => true | _ => false) then throw "inlining: an argument is not a variable"
       let argvars := ep.args.map fun | .var v => v | _ => "_"
-      let ps := a.params.map (·.1)
+      let ps : List String := a.params.map (·.1)
       if ps.length != argvars.length then throw "List.zip_exn"
-      if ps.eraseDups.length != ps.length then throw "Map.of_alist_exn"
+      if !decide ps.Nodup then throw "Map.of_alist_exn"
       let m := ps.zip argvars
       pure (aGuards.map (renameGuard m), [renameFilter m a.clause.filter])
     else pure ([.event ep], [])
@@ -831,8 +832,13 @@ def inlineSafe (a : LetDef) (cl : EClause) : Bool :=
     (!inner.any host.contains && (inner.isEmpty || cl.patterns.all fun d => (d.filter isA).length ≤ 1))
 
 def inlineInClause (a : LetDef) (cl : EClause) : Except String EClause := do
+  let isA : GP → Bool := fun | .event ep => ep.name == a.name | _ => false
+  if !(cl.patterns.flatten.any isA) then return cl
   let aGuards := match a.clause.patterns with | [] => [] | g :: _ => g
   if !inlineSafe a cl then throw s!"inlining {a.name} would capture a variable"
+  if cl.patterns.length > 1 || a.clause.patterns.length > 1 then throw "inlining: a disjunction"
+  if !(a.params.all fun (p, _) => (aGuards.flatMap gpVars).contains p) then
+    throw "inlining: a parameter is not bound by a guard"
   let (pats, extras) ← inlinePats a aGuards cl.patterns
   return { patterns := pats, filter := conjFilters (cl.filter :: extras) }
 
