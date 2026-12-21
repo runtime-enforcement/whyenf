@@ -469,8 +469,26 @@ is left relates them to the formula the compiler was given.
   of a let's trigger is named like a fresh variable (`freshApart`), and the proof keeps only
   such variables apart (`Apart`, `AllVars.lean`: the free variables of a formula come from
   `F.allVars`).
-  Left for the assembly: the global hypotheses (`Agree`/`Compat` names, `Reord`, `CmpOk`,
-  `FreshOk`, `NamesInj`, the columns below the loader's wildcards, `hfv` of aggregations).
+  `NamesM.lean`: the names `M` come from the loader's final state (`mkNames`): its numbers,
+  and numbers above them for the names it does not know (dropped aliases, variables it never
+  loads, fresh variables). The loader's state now also records that it numbers variables
+  injectively, relations by their place in `names`, and comparisons as their names
+  (`Ok.varsInj`, `numName`, `cmpNum`), so that `Agree` holds (`mkNames_agree`), distinct names
+  get distinct numbers (`mkNames_namesInj`, `mkNames_rel_unique`), the fresh variables below
+  any bound have numbers of their own (`mkNames_fresh`), and the column order of a relation
+  number is that of its name (`ordE_rel`, `ordE_cmp`: the hypotheses of `unord_reord`). The
+  compiler's names are read off `M` (`namesOf`), so `Compat` holds by definition. The compiler
+  now checks that the names of items and of the relations their clauses mention are
+  identifiers (`namesIdent`; no output changes), so none is that of a comparison
+  (`ident_ne_cmp`). `load_out` also gives that only aggregations have column orders, and
+  `agg_numbered` that their relations are numbered.
+  `CmpOk.lean`: `CmpOk` holds on a structure where the relation of each comparison holds of
+  the pairs its test accepts, when the function `lt`, `eq`, … gives `1` exactly there and the
+  test of `==` is equality (`cmpOk_of`). These become hypotheses of the final theorem on the
+  semantics `S` (what the comparison tests and functions mean).
+  Left for the assembly: `Apart` for the columns of lets, `SameAt σA σP` on the engine's
+  clauses, the columns below the loader's wildcards, `hfv` of aggregations, and gluing the
+  per-kind theorems along `load_out` and `compileLets_from`.
 * **C3, rules.** The compiler's solutions (clauses: a trigger and effects) come from `φ`
   by the rules of `Rw`. Either `Enf.aux` is proved to follow them, or it emits the
   derivation and a checker in Lean accepts it. Each rule of the program is then weaker
