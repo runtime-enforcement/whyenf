@@ -81,4 +81,65 @@ theorem W_get {k j : ℕ} (hj : j < (W X Cau Sup hρ hall k).1.2.length) :
   · exact (List.IsPrefix.getElem (W_prefix X Cau Sup hρ hall h) hj)
   · exact (List.IsPrefix.getElem (W_prefix X Cau Sup hρ hall h) _).symm
 
+theorem chain_W (k : ℕ) : Chain X (fun _ => ∅) ∅ 0 0 ((W X Cau Sup hρ hall k).1.2.map (·.1)) :=
+  ends_chain X (W X Cau Sup hρ hall k).2.1.1
+
+theorem get_W (k j : ℕ) (hj : j < k) :
+    ((W X Cau Sup hρ hall k).1.2.map (·.1))[j]? = some (tpAt X Cau Sup hρ hall j).1 := by
+  have hl : j < (W X Cau Sup hρ hall k).1.2.length := lt_of_lt_of_le hj (W_len X Cau Sup hρ hall k)
+  rw [List.getElem?_map, List.getElem?_eq_getElem hl, W_get X Cau Sup hρ hall hl]; rfl
+
+/-- The times, events, caused and suppressed events of the run, as sequences. -/
+noncomputable def τI (j : ℕ) : ℕ := (tpAt X Cau Sup hρ hall j).1.τ
+noncomputable def DI (j : ℕ) : Set (REv Voc) := (tpAt X Cau Sup hρ hall j).1.D
+noncomputable def CI (j : ℕ) : Set (REv Voc) := (tpAt X Cau Sup hρ hall j).1.C
+noncomputable def NI (j : ℕ) : Set (REv Voc) := (tpAt X Cau Sup hρ hall j).1.N
+
+/-- **The tables before the time-point `j` are `tabs`**, and `j` time-points come before it. -/
+theorem tabs_at : ∀ j, (tpAt X Cau Sup hρ hall j).1.T =
+    Mean.tabs X (τI X Cau Sup hρ hall) (DI X Cau Sup hρ hall) (CI X Cau Sup hρ hall) (NI X Cau Sup hρ hall) j ∧
+      (tpAt X Cau Sup hρ hall j).1.len = j
+  | 0 => by
+    obtain ⟨h1, _, h3⟩ := chain_head X (chain_W X Cau Sup hρ hall 1) (get_W X Cau Sup hρ hall 1 0 (by omega))
+    exact ⟨h1, h3⟩
+  | j + 1 => by
+    obtain ⟨n1, _, _, n4⟩ := chain_next X (chain_W X Cau Sup hρ hall (j + 2)) j _ _
+      (get_W X Cau Sup hρ hall (j + 2) j (by omega)) (get_W X Cau Sup hρ hall (j + 2) (j + 1) (by omega))
+    obtain ⟨e1, e2⟩ := tabs_at j
+    refine ⟨?_, by rw [n4, e2]⟩
+    rw [n1, e1]; rfl
+
+theorem duties_at (j : ℕ) : (tpAt X Cau Sup hρ hall (j + 1)).1.Ω = (tpAt X Cau Sup hρ hall j).1.Ω' :=
+  (chain_next X (chain_W X Cau Sup hρ hall (j + 2)) j _ _
+    (get_W X Cau Sup hρ hall (j + 2) j (by omega)) (get_W X Cau Sup hρ hall (j + 2) (j + 1) (by omega))).2.1
+
+theorem duties_zero : (tpAt X Cau Sup hρ hall 0).1.Ω = ∅ :=
+  (chain_head X (chain_W X Cau Sup hρ hall 1) (get_W X Cau Sup hρ hall 1 0 (by omega))).2.1
+
+theorem τI_mono : Monotone (τI X Cau Sup hρ hall) := by
+  intro i j hij
+  exact chain_le X (chain_W X Cau Sup hρ hall (j + 1)) i j hij _ _
+    (get_W X Cau Sup hρ hall (j + 1) i (by omega)) (get_W X Cau Sup hρ hall (j + 1) j (by omega))
+
+theorem sat_at (j : ℕ) :
+    let t := (tpAt X Cau Sup hρ hall j).1
+    Ext.Saturate X t.last t.len t.T t.Ω t.τ t.D t.O =
+        some (⟨commit X t.T t.τ t.D t.C t.N, t.Ω'⟩, t.C, t.N) ∧ t.O ⊆ {o | ∃ k, (o, k) ∈ t.Ω} :=
+  chain_mem X (chain_W X Cau Sup hρ hall (j + 1)) _
+    (List.mem_of_getElem? (get_W X Cau Sup hρ hall (j + 1) j (by omega)))
+
+theorem out_at (j : ℕ) : Out X (tpAt X Cau Sup hρ hall j) := by
+  have hl : j < (W X Cau Sup hρ hall (j + 1)).1.2.length := by
+    have := W_len X Cau Sup hρ hall (j + 1); omega
+  have := (W X Cau Sup hρ hall (j + 1)).2.1.2.2 _ (List.getElem_mem hl)
+  rwa [W_get X Cau Sup hρ hall hl] at this
+
+/-- The element `j` of the trace after `k > j` iterations is the time-point `j`. -/
+theorem σK_get {k j : ℕ} (hj : j < k) :
+    (σK X Cau Sup hall k).seq.get? j = some ((tpAt X Cau Sup hρ hall j).1.τ, (tpAt X Cau Sup hρ hall j).2) := by
+  have hl : j < (W X Cau Sup hρ hall k).1.2.length := lt_of_lt_of_le hj (W_len X Cau Sup hρ hall k)
+  rw [(W X Cau Sup hρ hall k).2.1.2.1]
+  simp only [Seq.get?, List.getElem?_map, List.getElem?_eq_getElem hl, W_get X Cau Sup hρ hall hl,
+    Option.map_some]
+
 end EnfflashVerified.Trace
