@@ -145,9 +145,18 @@ The plan, and where it stands:
    stable, and the base values `B₀` are finite and hold the program's constants and the
    values given (events, tables, earlier effects). `readback_fixpoints_end` takes the terms,
    aggregations and constants from the program itself (`tmsOf`, `agsOf`, `domsOf`,
-   `constsOf`, finite). Next: show such a `B₀` exists at each time-point (finitely many
-   events given; tables and effects stay finite by the same bounds), which yields that
-   `Saturate` never fails for want of a fixpoint.
+   `constsOf`, finite).
+   Proved (`Proof/Commit.lean`, `Proof/Saturate.lean`): **`runSpec_some`, the semantics
+   never fails** on a compiled program that passes the check, for every trace, if the
+   functions declared strict are stable. Each section runs to its end from finitely many
+   values and makes finitely many (`section_step`, `sections_step`; the check now verifies
+   levels in every section, so that `once` sections are bounded too); the commit keeps the
+   tables finite (`commit_vals`, with the levels of the definitions alone); hence `Saturate`,
+   `μ` and `ν` succeed and keep finitely many values in the tables and finitely many duties
+   (`FinSt`), from the empty initial state, whatever finitely many events are given (the
+   comparisons, which the input lists in full, are not relations of rows).
+   With `engine_runs_its_program` (partial correctness: if the engine returns, its output is
+   `runSpec`'s), the output of the engine is always that of a defined run of Algorithm 1.
    Next: that the tables of the lets are the formulas they stand for, on the output trace.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
