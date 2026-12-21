@@ -119,8 +119,12 @@ The plan, and where it stands:
    fixpoint, which happens when a rule of the section keeps creating values that its section
    reads again (as `+B(add(x, 1))` from `B(x)`). The engine's theorem is partial correctness
    (`Ret`: if it returns, the output is right), so this needs a checkable condition on the
-   program (no rule that applies functions in its effect on a cycle of its section) and a
-   proof that the iterates then stay in a finite set (`repeat_isSome` of the paper).
+   program and a proof that the iterates then stay in a finite set (`repeat_isSome` of the
+   paper). The condition must follow values, not names: 7 compiled programs have a rule that
+   applies functions in its effect and whose relation its own section reads again (e.g.
+   `□ ∀x,y. A(x,y) → B(add(x,y))`: `+B(add(x,y))` from `Sup_Exists0() ∧ A(x,y)`, where
+   `Sup_Exists0` reads `B`), yet terminate, since the new values only reach a nullary flag:
+   the rule's variables are bound by relations that the section does not grow.
    Next: that the tables of the lets are the formulas they stand for, on the output trace.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
