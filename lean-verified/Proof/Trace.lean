@@ -146,17 +146,17 @@ theorem τs_mono {T : Tables Voc} {Ω : Duties Voc} {t₀ n : ℕ} {ts : List (T
 
 /-- If each saturation from signed duties gives `Q` and signed duties, every time-point of a
     chain from signed duties has `Q`. -/
-theorem chain_keeps (Q : Bool → Tables Voc → ℕ → Set (REv Voc) → Ext.Acts Voc → Prop)
+theorem chain_keeps (Q : Bool → ℕ → Tables Voc → ℕ → Set (REv Voc) → Ext.Acts Voc → Prop)
     (hstep : ∀ last len T Ω τ D O (s' : XState Voc) C N, O ⊆ {o | ∃ k, (o, k) ∈ Ω} →
       (∀ o ∈ Ω, Keep.Signed X o.1.sign o.1.event.1) →
-      Ext.Saturate X last len T Ω τ D O = some (s', C, N) → Q last T τ D (s'.Ω, C, N) ∧ Keep.StateOk X s') :
+      Ext.Saturate X last len T Ω τ D O = some (s', C, N) → Q last len T τ D (s'.Ω, C, N) ∧ Keep.StateOk X s') :
     ∀ {T : Tables Voc} {Ω : Duties Voc} {t₀ n : ℕ} {ts : List (TP Voc)}, Chain X T Ω t₀ n ts →
-      (∀ o ∈ Ω, Keep.Signed X o.1.sign o.1.event.1) → ∀ t ∈ ts, Q t.last t.T t.τ t.D (t.Ω', t.C, t.N)
+      (∀ o ∈ Ω, Keep.Signed X o.1.sign o.1.event.1) → ∀ t ∈ ts, Q t.last t.len t.T t.τ t.D (t.Ω', t.C, t.N)
   | _, _, _, _, [], _, _, _, h => by cases h
   | _, _, _, _, t :: ts, ⟨h1, h2, h3, _, h5, h6, h7⟩, hΩ, t', ht' => by
     obtain ⟨hq, hs⟩ := hstep _ _ _ _ _ _ _ _ _ _ h5 hΩ h6
     rcases List.mem_cons.1 ht' with rfl | ht'
-    · rw [h1]; exact hq
+    · rw [h1, h3]; exact hq
     · exact chain_keeps Q hstep h7 hs t' ht'
 
 /-- A chain from `T`, `Ω`, after `t₀` and `n` time-points, that ends with the tables `T'` and

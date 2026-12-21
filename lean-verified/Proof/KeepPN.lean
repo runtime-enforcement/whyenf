@@ -226,3 +226,121 @@ theorem saturate_keeps_pn (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Dutie
   exact hc.1
 
 end EnfflashVerified.Keep
+
+namespace EnfflashVerified.Keep
+open Paper EnfflashCore EnfflashCore.Ext Mono
+
+variable {Voc : Vocabulary} (P : XProgram Voc)
+
+/-- The rule `r` has recorded its duties: its update adds none. -/
+def DHolds (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (x : Acts Voc)
+    (r : Item Voc) : Prop :=
+  (Update P last len T τ D r x).1 ⊆ x.1
+
+theorem update_duties_mono {E : Set Voc.ℰ × Set Voc.ℰ} {r : Item Voc} (hE : DepPN P E r) (last : Bool)
+    (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) {x y : Acts Voc} (hm : Moves D E.1 E.2 x y) :
+    (Update P last len T τ D r y).1 ⊆ y.1 ∪ (Update P last len T τ D r x).1 := by
+  cases r with
+  | rule ℓ α p ts dl nx c =>
+    have hI := interp_mono T τ _ hE.1 _ _ hm
+    have hc := clause_mono hI c (hE.2 c rfl).1 (hE.2 c rfl).2
+    cases dl with
+    | none =>
+      cases nx with
+      | none =>
+        intro o ho; left
+        simp only [Ext.Update] at ho
+        cases α <;> exact ho
+      | some N =>
+        rintro o (ho | ⟨d, ⟨v, hv, a, ha, rfl⟩, rfl⟩)
+        · exact .inl ho
+        · exact .inr (.inr ⟨_, ⟨v, hc hv, a, ha, rfl⟩, rfl⟩)
+    | some N =>
+      simp only [Ext.Update]
+      split
+      · intro o ho; left; cases α <;> exact ho
+      · rintro o (ho | ⟨d, ⟨v, hv, a, ha, rfl⟩, rfl⟩)
+        · exact .inl ho
+        · exact .inr (.inr ⟨_, ⟨v, hc hv, a, ha, rfl⟩, rfl⟩)
+  | _ => exact fun o ho => .inl ho
+
+theorem dholds_later {last : Bool} {len : ℕ} {T : Tables Voc} {τ : ℕ} {D : Set (REv Voc)}
+    {E : Set Voc.ℰ × Set Voc.ℰ} {r : Item Voc} (hE : DepPN P E r) {x y : Acts Voc}
+    (hm : Moves D E.1 E.2 x y) (hg : Grows x y) (h : DHolds P last len T τ D x r) :
+    DHolds P last len T τ D y r := fun o ho =>
+  (update_duties_mono P hE last len T τ D hm ho).elim id fun h' => hg.1 (h h')
+
+theorem dholds_self (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (r : Item Voc)
+    (x : Acts Voc) (h : Update P last len T τ D r x = x) : DHolds P last len T τ D x r := by
+  intro o ho; rw [h] at ho; exact ho
+
+theorem dholds_update {E : Set Voc.ℰ × Set Voc.ℰ} {r : Item Voc} (hE : DepPN P E r) (last : Bool) (len : ℕ)
+    (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (x : Acts Voc) (h : ¬ TouchesPN last E r) :
+    DHolds P last len T τ D (Update P last len T τ D r x) r := by
+  have hm := update_moves P last len T τ D E r x h
+  have hd := update_duties_mono P hE last len T τ D hm
+  intro o ho
+  rcases hd ho with h1 | h1
+  · exact h1
+  · exact h1
+
+theorem once_dholds (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
+    (E : Item Voc → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r) :
+    ∀ (rs : List (Item Voc)) (x : Acts Voc), OnceOkPN last E rs →
+      ∀ r ∈ rs, DHolds P last len T τ D (pass P last len rs T τ D x) r
+  | [], _, _ => by simp
+  | r :: rs, x, ⟨h1, h2⟩ => by
+    intro r' hr'
+    have hp : pass P last len (r :: rs) T τ D x = pass P last len rs T τ D (Update P last len T τ D r x) := rfl
+    rw [hp]
+    rcases List.mem_cons.1 hr' with rfl | hr'
+    · exact dholds_later P (hE r')
+        (pass_moves P last len T τ D (E r') rs _ fun r'' hr'' => h1 r'' (List.mem_cons_of_mem _ hr''))
+        (pass_grows P last len T τ D rs _)
+        (dholds_update P (hE r') last len T τ D x (h1 r' List.mem_cons_self))
+    · exact once_dholds last len T τ D E hE rs _ h2 r' hr'
+
+theorem section_dholds (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
+    (E : Item Voc → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r) (s : SecKind × List (Item Voc))
+    (x y : Acts Voc) (ho : s.1 = .once → OnceOkPN last E s.2)
+    (hs : runSection P last len s T τ D x = some y) : ∀ r ∈ s.2, DHolds P last len T τ D y r := by
+  unfold Ext.runSection at hs
+  split at hs
+  · next hk => cases hs; exact once_dholds P last len T τ D E hE s.2 x (ho hk)
+  · obtain ⟨_, hfix⟩ := repeat_spec hs
+    intro r hr
+    exact dholds_self P last len T τ D r y (pass_fix P last len T τ D s.2 y hfix r hr)
+
+/-- **The program records the duties of its rules, with polarities.** -/
+theorem keep_dholds (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
+    (E : Item Voc → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r) :
+    ∀ (ss : List (SecKind × List (Item Voc))) (x y : Acts Voc), OrderOkPN last E ss →
+      runSections P last len T τ D ss x = some y → ∀ s ∈ ss, ∀ r ∈ s.2, DHolds P last len T τ D y r
+  | [], _, _, _, _ => by simp
+  | s :: ss, x, y, ⟨hlater, honce, hrest⟩, hs => by
+    simp only [Ext.runSections, Option.bind_eq_some_iff] at hs
+    obtain ⟨z, hz, hy⟩ := hs
+    intro s' hs' r hr
+    rcases List.mem_cons.1 hs' with rfl | hs'
+    · have hzr := section_dholds P last len T τ D E hE s' x z honce hz r hr
+      obtain ⟨ha, hg⟩ := sections_moves P last len T τ D (E r) ss z y
+        (fun s'' hs'' r' hr' => hlater r hr s'' hs'' r' hr') hy
+      exact dholds_later P (hE r) ha hg hzr
+    · exact keep_dholds last len T τ D E hE ss z y hrest hy s' hs' r hr
+
+/-- **One saturation records the duties of the rules.** -/
+theorem saturate_dholds (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Duties Voc) (τ : ℕ)
+    (D : Set (REv Voc)) (O : Set (Duty Voc)) (E : Item Voc → Set Voc.ℰ × Set Voc.ℰ)
+    (hE : ∀ r, DepPN P (E r) r) (hord : OrderOkPN last E P.prog.sections)
+    {s' : XState Voc} {C N : Set (REv Voc)}
+    (h : Ext.Saturate P last len T Ω τ D O = some (s', C, N)) :
+    ∀ r ∈ P.prog.items, (∃ sec ∈ P.prog.sections, r ∈ sec.2) → DHolds P last len T τ D (s'.Ω, C, N) r := by
+  unfold Ext.Saturate at h
+  simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
+  obtain ⟨y, hy, hs', hCN⟩ := h
+  have hk := keep_dholds P last len T τ D E hE P.prog.sections _ y hord hy
+  have hyeq : y = (s'.Ω, C, N) := by rw [← hs', ← hCN]
+  subst hyeq
+  exact fun r _ ⟨sec, hsec, hr⟩ => hk sec hsec r hr
+
+end EnfflashVerified.Keep
