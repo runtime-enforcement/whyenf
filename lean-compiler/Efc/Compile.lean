@@ -763,7 +763,7 @@ def renameFilter (m : List (String × String)) : FE → FE
   | .or a b => .or (renameFilter m a) (renameFilter m b)
   | .not a => .not (renameFilter m a)
 
-partial def feNames : FE → List String
+def feNames : FE → List String
   | .lookup n _ => [n]
   | .bool _ | .cmp .. => []
   | .and a b | .or a b => feNames a ++ feNames b
@@ -1179,6 +1179,13 @@ def itemsOrderedAux (all : List String) : List String → List Item → Bool
 
 def itemsOrdered (its : List Item) : Bool := itemsOrderedAux (its.map Item.defName) [] its
 
+/-- The clauses of `p` mention, among the names `orig`, only names of its own items. -/
+def refsKept (orig : List String) (p : Program) : Bool :=
+  let kept := p.items.map Item.defName
+  let ok (ns : List String) : Bool := ns.all fun n => !orig.contains n || kept.contains n
+  (p.items.all fun it => it.clauses.all (ok ∘ clauseNames)) &&
+    p.rules.all fun r => ok (clauseNames r.trigger) && r.validate.all (ok ∘ feNames)
+
 def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Program := do
   let letMap := tnf.letMap
   let lets ← tnf.letNames.mapM fun n => match letMap.find n with
@@ -1189,6 +1196,7 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
   let items ← compileLets sg letMap markedHeld excuseNames lets 0
   -- the proof of the compiler goes by induction over the items in this order
   if !itemsOrdered items then throw "the lets are not in the order of their dependencies"
+  if !(items.map Item.defName).Nodup then throw "two lets have the same name"
   let letDefs := items.filterMap fun | .let_ d => some d | _ => none
   let tables := items.filterMap fun | .table d => some d | _ => none
   let aggLets := items.filterMap fun | .agg d => some d | _ => none
@@ -1224,6 +1232,8 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
     letDefs, aggLets, topLets, tables, rules, items }
   let prog ← compressAliasLets prog
   let prog := reorderProgram prog
+  -- the lets that compression drops are no longer used
+  if !refsKept (items.map Item.defName) prog then throw "a clause uses a let that was inlined"
   let (secs, edges) := computeSections false tnf ruleIdx
   let (secsDrop, edgesDrop) := computeSections true tnf ruleIdx
   return { prog with sections := secs, sectionsDrop := secsDrop, sectionEdges := edges,

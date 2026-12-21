@@ -203,3 +203,5 @@ programs pass.
   test `93_agg_exists_count`.
 - `compile` checks that every item mentions only items before it (`itemsOrdered`), the order
   in which the proof of the compiler goes by induction. All 332 programs pass, same output.
+  It also checks that the items have distinct names and that, after compression, no clause
+  mentions an alias that was inlined (and so dropped) (`refsKept`). `feNames` is total.
