@@ -1,0 +1,96 @@
+/-
+  The obligations of the lets mean what they ask (`oblsem_list`), if each let means its body
+  (`LetMeans`) and its own clauses, which use only the obligations of earlier lets, are
+  satisfied where its obligation is asked (`LetObl`).
+-/
+import Proof.Logic.Main
+import Proof.Meaning
+
+namespace EnfflashVerified.Logic
+open Paper
+
+variable {Voc : Vocabulary}
+
+def Mode.ofSign : Sign → Mode | .plus => .C | .minus => .S
+
+/-- The rows of the let `e` at each time-point are those of `body` for the parameters `xs`. -/
+def LetMeans (S : Str Voc.toSignature) (e : Voc.ℰ) (xs : List Voc.𝕍) (body : UFormula Voc) : Prop :=
+  ∀ i ds, (∃ ev ∈ S.D i, ev.e = e ∧ ev.args = ds) ↔
+    ∃ v : Val Voc, xs.map v = ds.map some ∧ body.sat S v i
+
+/-- The obligation `o` is asked for the parameters `xs` under `w` at `i`. -/
+def Asked (S : Str Voc.toSignature) (o : Voc.ℰ) (xs : List Voc.𝕍) (i : ℕ) (w : Val Voc) : Prop :=
+  ∃ ds, xs.map w = ds.map some ∧ ∃ ev ∈ S.D i, ev.e = o ∧ ev.args = ds
+
+/-- The let of the obligation `ob` is enforced by its own clauses, with the obligations `Γ₀`. -/
+def LetObl (S : Str Voc.toSignature) (dl : ℕ → ℕ) (Γ₀ : Set (Obl Voc)) (ob : Obl Voc) : Prop :=
+  ∃ (xs : List Voc.𝕍) (body : UFormula Voc) (𝒞 : CSet Voc) (C : Set (LClause Voc)),
+    xs.Nodup ∧ Voc.ι ob.2.1 = xs.length ∧ body.fv ⊆ {x | x ∈ xs} ∧ Clean body {x | x ∈ xs} ∧
+    LetMeans S ob.1 xs body ∧ Rw Γ₀ (Mode.ofSign ob.2.2) body 𝒞 ∧ C ∈ 𝒞 ∧
+    ∀ i, ∀ c ∈ C, SatRel S dl (Asked S ob.2.1 xs i) c i
+
+theorem oblsem_one {S : Str Voc.toSignature} {dl : ℕ → ℕ} {Γ₀ : Set (Obl Voc)} (hOS : OblSem S Γ₀)
+    {ob : Obl Voc} (h : LetObl S dl Γ₀ ob) : OblSem S {ob} := by
+  intro o ho i ds hev
+  rw [Set.mem_singleton_iff] at ho; subst ho
+  obtain ⟨xs, body, 𝒞, C, hnd, har, hfv, hcl, hmean, hrw, hC, hsat⟩ := h
+  obtain ⟨ev, hev, he, ha⟩ := hev
+  have hlen : xs.length = ds.length := by rw [← har, ← he, ← ha]; exact ev.arity.symm
+  let v : Val Voc := fun x => (xs.zip ds).lookup x
+  have hv : xs.map v = ds.map some := Mean.map_lookup xs ds hnd hlen
+  have hcovxs : v.Covers {x | x ∈ xs} := by
+    intro y hy
+    have : v y ∈ ds.map some := hv ▸ List.mem_map_of_mem hy
+    obtain ⟨d, _, hd⟩ := List.mem_map.1 this
+    rw [← hd]; rfl
+  have hcov : v.Covers (body.fv ∪ {x | x ∈ xs}) := fun y hy => hy.elim (fun h => hcovxs y (hfv h)) (hcovxs y)
+  have hdep : DepOn (Asked S o.2.1 xs i) {x | x ∈ xs} := by
+    intro w w' hw
+    have : xs.map w = xs.map w' := List.map_congr_left fun y hy => hw y hy
+    simp only [Asked, this]
+  have hs := rw_sound S dl hOS hrw C hC {x | x ∈ xs} _ hdep hcl i v hcov ⟨ds, hv, ev, hev, he, ha⟩ (hsat i)
+  cases hsign : o.2.2 with
+  | plus =>
+    refine ⟨fun _ => (hmean i ds).2 ⟨v, hv, (hs.1 ?_)⟩, (fun h => by cases h)⟩
+    simp [Mode.ofSign, hsign]
+  | minus =>
+    refine ⟨(fun h => by cases h), fun _ hx => ?_⟩
+    obtain ⟨v', hv', hb⟩ := (hmean i ds).1 hx
+    have hag : ∀ y ∈ body.fv, v' y = v y := by
+      intro y hy
+      obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem (hfv hy)
+      have h1 := congrArg (·[k]?) hv'
+      have h2 := congrArg (·[k]?) hv
+      simp only [List.getElem?_map] at h1 h2
+      rw [List.getElem?_eq_getElem hk] at h1 h2
+      exact Option.some.inj (h1.trans h2.symm)
+    exact (hs.2 (by simp [Mode.ofSign, hsign])) ((Mean.sat_congr body S v' v i hag).1 hb)
+
+theorem oblsem_union {S : Str Voc.toSignature} {Γ₁ Γ₂ : Set (Obl Voc)} (h1 : OblSem S Γ₁)
+    (h2 : OblSem S Γ₂) : OblSem S (Γ₁ ∪ Γ₂) := fun o ho => ho.elim (h1 o) (h2 o)
+
+/-- **The obligations of the lets mean what they ask**, each let enforced with the obligations
+    of the lets before it. -/
+theorem oblsem_list {S : Str Voc.toSignature} {dl : ℕ → ℕ} (obs : List (Obl Voc))
+    (h : ∀ k (hk : k < obs.length), LetObl S dl {o | o ∈ obs.take k} obs[k]) :
+    OblSem S {o | o ∈ obs} := by
+  have key : ∀ k, k ≤ obs.length → OblSem S {o | o ∈ obs.take k} := by
+    intro k
+    induction k with
+    | zero => intro _ o ho; simp at ho
+    | succ k ih =>
+      intro hk
+      have hpre := ih (by omega)
+      have hone := oblsem_one hpre (h k (by omega))
+      have : {o | o ∈ obs.take (k + 1)} = {o | o ∈ obs.take k} ∪ {obs[k]} := by
+        ext o
+        simp only [Set.mem_setOf_eq, Set.mem_union, Set.mem_singleton_iff, List.take_add_one,
+          List.mem_append, List.getElem?_eq_getElem (show k < obs.length by omega), Option.toList_some,
+          List.mem_singleton]
+        exact Iff.rfl
+      rw [this]
+      exact oblsem_union hpre hone
+  have := key obs.length le_rfl
+  rwa [List.take_length] at this
+
+end EnfflashVerified.Logic

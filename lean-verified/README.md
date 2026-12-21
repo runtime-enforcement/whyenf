@@ -270,7 +270,11 @@ The plan, and where it stands:
    effects at `τᵢ + b`, `b ∈ I`, excused if it holds already); next (at the next time-point,
    at most one time unit later); chains of nexts; weakening of triggers; alternatives.
    For a closed formula, satisfied clauses at every time-point give `□φ`
-   (`enforced_always`).
+   (`enforced_always`). Lets are enforced through obligation events (`letC`/`letS`, as
+   the compiler's `Cau_e`/`Sup_e`), which must mean what they ask (`OblSem`); they do if
+   each let means its body and its own clauses, which use only the obligations of earlier
+   lets, are satisfied where its obligation is asked (`Proof/Logic/Lets.lean`,
+   `oblsem_list`).
 10. **From rules to clauses** (`Proof/Dl.lean`, `Proof/Bridge.lean`). The time-point at a
    time, `dlI t`, is the one `ν` inserted at `t` (`dl_eq`; every inserted time-point is
    logged, `LastLog`, and at its time, `last_atTime`). A rule that holds across time-points
@@ -281,7 +285,7 @@ The plan, and where it stands:
    On events that are neither lets nor fixed relations (`plainEvents`), `OS` and the output
    trace agree (`os_agree`), so formulas over them hold alike (`os_sat_out`, by
    `sat_agree`, congruence of satisfaction in the names a formula reads).
-   Next: excuses ↔ held formulas; lets in the rules (`Cau_e`/`Sup_e`); a derivation emitted by the compiler, checked in Lean
+   Next: excuses ↔ held formulas; a derivation emitted by the compiler, checked in Lean
    against `Rw`, whose clauses are weaker than the rules' (`Weaker`).
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
