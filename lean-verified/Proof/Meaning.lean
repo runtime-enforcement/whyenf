@@ -326,4 +326,122 @@ theorem clause_rows (c : Clause Voc) (xs : List Voc.𝕍) (hb : Binds c xs) (r :
 
 end
 
+/-! ### The meaning of a let -/
+
+def exsF : List Voc.𝕍 → UFormula Voc → UFormula Voc
+  | [], φ => φ
+  | y :: ys, φ => .ex y (exsF ys φ)
+
+theorem exsF_sat {S : Str Voc.toSignature} {i : ℕ} (φ : UFormula Voc) :
+    ∀ (ys : List Voc.𝕍) (v : Val Voc), (exsF ys φ).sat S v i ↔
+      ∃ w : Val Voc, (∀ x, x ∉ ys → w x = v x) ∧ (∀ y ∈ ys, (w y).isSome) ∧ φ.sat S w i
+  | [], v => by
+    simp only [exsF]
+    constructor
+    · intro h; exact ⟨v, fun _ _ => rfl, fun y hy => absurd hy List.not_mem_nil, h⟩
+    · rintro ⟨w, hw, _, h⟩
+      have : w = v := funext fun x => hw x List.not_mem_nil
+      rwa [this] at h
+  | y :: ys, v => by
+    simp only [exsF, UFormula.sat, exsF_sat φ ys]
+    constructor
+    · rintro ⟨d, w, hw, hc, h⟩
+      refine ⟨w, fun x hx => ?_, fun z hz => ?_, h⟩
+      · simp only [List.mem_cons, not_or] at hx
+        rw [hw x hx.2]; simp [Val.upd, Function.update_of_ne hx.1]
+      · rcases List.mem_cons.1 hz with rfl | hz
+        · by_cases hy : z ∈ ys
+          · exact hc z hy
+          · rw [hw z hy]; simp [Val.upd]
+        · exact hc z hz
+    · rintro ⟨w, hw, hc, h⟩
+      obtain ⟨d, hd⟩ := Option.isSome_iff_exists.1 (hc y List.mem_cons_self)
+      refine ⟨d, w, fun x hx => ?_, fun z hz => hc z (List.mem_cons_of_mem _ hz), h⟩
+      by_cases hxy : x = y
+      · subst hxy; simp [Val.upd, hd]
+      · rw [hw x (by simp [hxy, hx])]; simp [Val.upd, Function.update_of_ne hxy]
+
+def atomVarsL : Atom Voc → List Voc.𝕍
+  | .pred _ args => args.filterMap fun | .var x => some x | .val _ => none
+  | .eq x _ => [x]
+
+def guardVarsL (κ : EGuard Voc) : List Voc.𝕍 := κ.toList.flatMap atomVarsL
+
+theorem atomVarsL_mem (γ : Atom Voc) (x : Voc.𝕍) : x ∈ atomVarsL γ ↔ x ∈ γ.vars := by
+  cases γ with
+  | pred p args =>
+    simp only [atomVarsL, List.mem_filterMap, Atom.vars, Set.mem_setOf_eq]
+    constructor
+    · rintro ⟨a, ha, h⟩
+      cases a with
+      | var y => cases h; exact ⟨_, ha, rfl⟩
+      | val => cases h
+    · rintro ⟨a, ha, hx⟩
+      cases a with
+      | var y => cases hx; exact ⟨_, ha, rfl⟩
+      | val => cases hx
+  | eq y c => simp [atomVarsL, Atom.vars]
+
+theorem guardVarsL_mem (κ : EGuard Voc) (x : Voc.𝕍) : x ∈ guardVarsL κ ↔ x ∈ Fin.guardVars κ := by
+  simp only [guardVarsL, List.mem_flatMap, atomVarsL_mem, Fin.guardVars, Set.mem_setOf_eq]
+
+open Classical in
+/-- **The meaning of a let** with the columns `xs` and the clause `c`: for some conjunction
+    of guards, its atoms and the filter hold, for some values of its other variables. -/
+noncomputable def letF (c : Clause Voc) (xs : List Voc.𝕍) : UFormula Voc :=
+  match c with
+  | .guarded π φ => disjF (π.toList.map fun κ =>
+      exsF ((guardVarsL κ).filter fun y => y ∉ xs) (.and (conjF κ.toList) (optF φ)))
+  | .filter φ => filterF φ
+
+theorem proj_iff {v : Val Voc} {xs : List Voc.𝕍} {r : List Voc.𝔻} :
+    v.proj xs = some r ↔ xs.map v = r.map some := by
+  induction xs generalizing r with
+  | nil => cases r <;> simp [Val.proj]
+  | cons x xs ih =>
+    simp only [Val.proj] at ih ⊢
+    rw [List.mapM_cons]
+    cases r with
+    | nil =>
+      simp only [List.map_cons, List.map_nil, reduceCtorEq, iff_false]
+      cases v x <;> cases xs.mapM v <;> simp
+    | cons d r =>
+      simp only [List.map_cons, List.cons.injEq, ← ih]
+      cases v x <;> cases xs.mapM v <;> simp
+
+section
+variable {S : Str Voc.toSignature} {i : ℕ} {R : Interpretation Voc} (hR : ∀ p, R p = rowsAt S i p)
+include hR
+
+/-- **The rows of a let are the values of its columns where its meaning holds.** -/
+theorem let_rows (c : Clause Voc) (xs : List Voc.𝕍) (hb : Binds c xs) (r : List Voc.𝔻) :
+    r ∈ rows R c xs ↔ ∃ v : Val Voc, xs.map v = r.map some ∧ (letF c xs).sat S v i := by
+  rw [clause_rows hR c xs hb r]
+  cases c with
+  | guarded π φ =>
+    simp only [clauseF, letF, UFormula.sat, disjF_sat, List.mem_map]
+    constructor
+    · rintro ⟨u, hproj, ⟨_, ⟨κ, hκ, rfl⟩, hc⟩, hf⟩
+      refine ⟨u, proj_iff.1 hproj, _, ⟨κ, hκ, rfl⟩, (exsF_sat _ _ u).2 ⟨u, fun _ _ => rfl, fun y hy => ?_, ?_, hf⟩⟩
+      · have hy' := (List.mem_filter.1 hy).1
+        rw [guardVarsL_mem] at hy'
+        obtain ⟨γ, hγ, hx⟩ := hy'
+        exact atom_covers γ ((conjF_sat _).1 hc γ hγ) y hx
+      · exact hc
+    · rintro ⟨v, hv, _, ⟨κ, hκ, rfl⟩, h⟩
+      obtain ⟨w, hw, _, hc, hf⟩ := (exsF_sat _ _ v).1 h
+      refine ⟨w, ?_, ⟨_, ⟨κ, hκ, rfl⟩, hc⟩, hf⟩
+      rw [proj_iff, ← hv]
+      refine List.map_congr_left fun x hx => hw x fun hm => ?_
+      simp only [List.mem_filter, decide_eq_true_eq] at hm
+      exact hm.2 hx
+  | filter φ =>
+    obtain ⟨_, rfl⟩ := hb
+    simp only [clauseF, letF]
+    constructor
+    · rintro ⟨u, hproj, h⟩; exact ⟨u, proj_iff.1 hproj, h⟩
+    · rintro ⟨v, hv, h⟩; exact ⟨v, proj_iff.2 hv, h⟩
+
+end
+
 end EnfflashVerified.Mean
