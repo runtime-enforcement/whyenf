@@ -42,27 +42,32 @@ axiom coll.Purged : Type
 axiom coll.Changes (R : Type) : Type
 
 /-- [enfflash_core::coll::Rows]
-    Source: 'src/coll.rs', lines 155:0-155:32
+    Source: 'src/coll.rs', lines 155:0-155:33
     Visibility: public -/
 axiom coll.Rows (R : Type) : Type
 
 /-- [enfflash_core::coll::Buckets]
-    Source: 'src/coll.rs', lines 183:0-183:47
+    Source: 'src/coll.rs', lines 191:0-191:47
     Visibility: public -/
 axiom coll.Buckets (V : Type) (R : Type) : Type
 
 /-- [enfflash_core::coll::Groups]
-    Source: 'src/coll.rs', lines 217:0-217:45
+    Source: 'src/coll.rs', lines 225:0-225:45
     Visibility: public -/
 axiom coll.Groups (R : Type) (T : Type) : Type
 
+/-- [enfflash_core::coll::Map]
+    Source: 'src/coll.rs', lines 237:0-237:38
+    Visibility: public -/
+axiom coll.Map (K : Type) (T : Type) : Type
+
 /-- [enfflash_core::coll::Agenda]
-    Source: 'src/coll.rs', lines 229:0-229:44
+    Source: 'src/coll.rs', lines 252:0-252:44
     Visibility: public -/
 axiom coll.Agenda (T : Type) : Type
 
 /-- [enfflash_core::coll::Stack]
-    Source: 'src/coll.rs', lines 248:0-248:28
+    Source: 'src/coll.rs', lines 271:0-271:28
     Visibility: public -/
 axiom coll.Stack (T : Type) : Type
 

@@ -133,6 +133,14 @@ impl<V: Key, R: Tuple<V>> Table<V, R> {
     #[inline]
     pub fn is_empty(&self) -> bool { !self.rows.exceed(0) }
 
+    /// The number of columns.
+    pub fn width(&self) -> usize { self.width }
+
+    /// The rows that are not in `other`, and the rows of `other` that are not rows.
+    pub fn diff(&self, other: &Rows<R>) -> (Vec<R>, Vec<R>) {
+        (self.rows.minus(other), other.minus(&self.rows))
+    }
+
     // ─── Indexes ─────────────────────────────────────────────────────────────
 
     fn index_row(index: &mut Vec<Buckets<V, R>>, r: &R) {

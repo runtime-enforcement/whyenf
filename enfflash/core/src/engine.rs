@@ -4,7 +4,7 @@
 
 use crate::coll::{dup, Agenda, Functions, Groups, Key, Map, Rows, Tuple};
 use crate::eval::{clause, satisfiable, terms, Arg, Atom, Clause, Env, Filter, Relation, Terms};
-use crate::table::{Feed, Table};
+use crate::table::Table;
 
 /// A program.  Relations are numbered from 0 to `readers.len() - 1`.
 pub struct Program<V> {
@@ -67,9 +67,9 @@ pub struct Obligation<V, R> {
 
 /// An aggregation over a single table, maintained from the changes of that table.
 pub struct Live<R> {
-    /// The table, and our feed there.
+    /// The table, and the rows it had when last seen.
     source: u32,
-    feed: usize,
+    snap: Rows<R>,
     /// The variable of each of its columns.
     cols: Vec<u32>,
     /// The rows of the table, by group.
@@ -164,21 +164,32 @@ fn remove_all<V: Key, R: Tuple<V>>(t: &mut Table<V, R>, rows: &Vec<R>) {
     }
 }
 
+fn insert_all<R: Key>(set: &mut Rows<R>, rows: &Vec<R>) {
+    let mut i = 0;
+    while i < rows.len() {
+        set.insert(dup(&rows[i]));
+        i += 1;
+    }
+}
+
 /// Make `rows` the rows of a table that has no window, changing only what differs.
 fn set_rows<V: Key, R: Tuple<V>>(t: &mut Table<V, R>, rows: &Vec<R>) {
     let mut new: Rows<R> = Rows::new();
+    insert_all(&mut new, rows);
+    let stale = absent(&t.candidates(&Vec::new()), &new);
+    remove_all(t, &stale);
+    add_all(t, rows);
+}
+
+/// The rows that are not in `set`.
+fn absent<R: Key>(rows: &Vec<R>, set: &Rows<R>) -> Vec<R> {
+    let mut out = Vec::new();
     let mut i = 0;
     while i < rows.len() {
-        new.insert(dup(&rows[i]));
+        if !set.contains(&rows[i]) { out.push(dup(&rows[i])); }
         i += 1;
     }
-    let old = t.candidates(&Vec::new());
-    let mut j = 0;
-    while j < old.len() {
-        if !new.contains(&old[j]) { t.remove(&old[j]); }
-        j += 1;
-    }
-    add_all(t, rows);
+    out
 }
 
 /// The variables of an atom `p(x̄)`, if they are distinct.
@@ -189,8 +200,7 @@ fn distinct_vars<V>(args: &Vec<Arg<V>>) -> Option<Vec<u32>> {
         match &args[i] {
             Arg::Val(_) => return None,
             Arg::Var(x) => {
-                let mut j = 0;
-                while j < out.len() { if out[j] == *x { return None; } j += 1; }
+                if has_var(&out, *x) { return None; }
                 out.push(*x);
             }
         }
@@ -199,32 +209,32 @@ fn distinct_vars<V>(args: &Vec<Arg<V>>) -> Option<Vec<u32>> {
     Some(out)
 }
 
-/// Whether `xs` and `ys` have the same elements, which are distinct in `ys`.
-fn same_vars(xs: &Vec<u32>, ys: &Vec<u32>) -> bool {
-    if xs.len() != ys.len() { return false; }
+fn has_var(xs: &Vec<u32>, x: u32) -> bool {
     let mut i = 0;
     while i < xs.len() {
-        let mut found = false;
-        let mut j = 0;
-        while j < ys.len() { if ys[j] == xs[i] { found = true; } j += 1; }
-        if !found { return false; }
+        if xs[i] == x { return true; }
         i += 1;
     }
-    true
+    false
 }
 
-/// If `d` is an aggregation over a single table, `p(x̄)` with distinct variables `x̄`,
-/// then `p` and `x̄`.
-fn live_source<V, R>(rels: &Vec<Relation<V, R>>, d: &Def<V>) -> Option<(u32, Vec<u32>)> {
+/// If `d` is an aggregation over a single table, `p(x̄)` with distinct variables `x̄`, one
+/// for each column, then `p` and `x̄`.
+fn live_source<V: Key, R: Tuple<V>>(rels: &Vec<Relation<V, R>>, d: &Def<V>) -> Option<(u32, Vec<u32>)> {
     match d {
-        Def::Agg { vars, body, .. } => {
+        Def::Agg { body, .. } => {
             if body.guards.len() != 1 || body.guards[0].len() != 1 { return None; }
             if !matches!(body.filter, Filter::True) { return None; }
             match &body.guards[0][0] {
                 Atom::Pred(p, args) => {
-                    if !matches!(rels[*p as usize], Relation::Rows(_)) { return None; }
-                    let cols = distinct_vars(args)?;
-                    if same_vars(vars, &cols) { Some((*p, cols)) } else { None }
+                    match &rels[*p as usize] {
+                        Relation::Rows(t) => if t.width() != args.len() { return None; },
+                        _ => return None,
+                    }
+                    match distinct_vars(args) {
+                        None => None,
+                        Some(cols) => Some((*p, cols)),
+                    }
                 }
                 Atom::Eq(_, _) => None,
             }
@@ -242,20 +252,18 @@ fn update_live<V: Key, R: Tuple<V>, F: Functions<V>>(
         _ => panic!(),
     };
     let mut touched: Rows<R> = Rows::new();
-    let src = table_mut(rels, l.source);
-    match src.take_feed(l.feed) {
-        Feed::Stale => {
-            let keys = l.results.keys();
-            let mut i = 0;
-            while i < keys.len() { touched.insert(dup(&keys[i])); i += 1; }
-            l.members = Map::new();
-            let rows = src.candidates(&Vec::new());
-            let mut j = 0;
-            while j < rows.len() { member(l, funs, groups, true, &rows[j], &mut touched); j += 1; }
-        }
-        Feed::Changes(mut log) => {
-            while let Some((active, r)) = log.next() { member(l, funs, groups, active, &r, &mut touched); }
-        }
+    let (added, removed) = table_mut(rels, l.source).diff(&l.snap);
+    let mut j = 0;
+    while j < added.len() {
+        l.snap.insert(dup(&added[j]));
+        member(l, groups, true, &added[j], &mut touched);
+        j += 1;
+    }
+    j = 0;
+    while j < removed.len() {
+        l.snap.remove(&removed[j]);
+        member(l, groups, false, &removed[j], &mut touched);
+        j += 1;
     }
     let keys = touched.to_vec();
     let mut k = 0;
@@ -266,8 +274,8 @@ fn update_live<V: Key, R: Tuple<V>, F: Functions<V>>(
 }
 
 /// Add a row of the table to its group, or remove it.
-fn member<V: Key, R: Tuple<V>, F: Functions<V>>(
-    l: &mut Live<R>, _funs: &F, groups: &Vec<u32>, active: bool, r: &R, touched: &mut Rows<R>,
+fn member<V: Key, R: Tuple<V>>(
+    l: &mut Live<R>, groups: &Vec<u32>, active: bool, r: &R, touched: &mut Rows<R>,
 ) {
     let env = valuation(&l.cols, r.cells());
     let key = match project(&env, groups) { Some(k) => R::make(k), None => panic!() };
@@ -282,17 +290,25 @@ fn regroup<V: Key, R: Tuple<V>, F: Functions<V>>(
     rels: &mut Vec<Relation<V, R>>, funs: &F, p: u32, f: u32, args: &Terms<V>, l: &mut Live<R>, key: &R,
 ) {
     let t = table_mut(rels, p);
-    if let Some(old) = l.results.remove(key) {
-        let mut i = 0;
-        while i < old.len() { t.remove(&old[i]); i += 1; }
+    let old = match l.results.remove(key) { Some(old) => old, None => Vec::new() };
+    remove_all(t, &old);
+    if let Some(rows) = l.members.remove(key) {
+        let out = group_results(funs, f, args, &l.cols, key, &rows);
+        add_all(t, &out);
+        l.members.insert(dup(key), rows);
+        l.results.insert(dup(key), out);
     }
-    let rows = match l.members.remove(key) { Some(rows) => rows, None => return };
+}
+
+/// The rows of the result of a group.
+fn group_results<V: Key, R: Tuple<V>, F: Functions<V>>(
+    funs: &F, f: u32, args: &Terms<V>, cols: &Vec<u32>, key: &R, rows: &Rows<R>,
+) -> Vec<R> {
     let members = rows.to_vec();
-    l.members.insert(dup(key), rows);
     let mut vals = Vec::new();
     let mut i = 0;
     while i < members.len() {
-        let env = valuation(&l.cols, members[i].cells());
+        let env = valuation(cols, members[i].cells());
         let mut v = Vec::new();
         assert!(terms(funs, &env, args, &mut v));
         vals.push(v);
@@ -300,8 +316,7 @@ fn regroup<V: Key, R: Tuple<V>, F: Functions<V>>(
     }
     let mut out = Vec::new();
     append_results(&mut out, key, funs.aggregate(f, &vals));
-    add_all(t, &out);
-    l.results.insert(dup(key), out);
+    out
 }
 
 /// The rows of an aggregation.
@@ -827,8 +842,7 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
             let l = match live_source(&rels, &prog.defs[live.len()]) {
                 None => None,
                 Some((source, cols)) => {
-                    let feed = table_mut(&mut rels, source).subscribe();
-                    Some(Live { source, feed, cols, members: Map::new(), results: Map::new() })
+                    Some(Live { source, snap: Rows::new(), cols, members: Map::new(), results: Map::new() })
                 }
             };
             live.push(l);

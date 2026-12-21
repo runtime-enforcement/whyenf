@@ -264,6 +264,129 @@ theorem join_spec (e : Env V) (κ : alloc.vec.Vec (eval.Atom V)) :
     rw [h₀]
     simp [InVals, joinAll, eq_comm]
 
+/-- If `empty` says so, the relation has no rows. -/
+theorem empty_spec (p : U32) : Ret (eval.empty K I rels p) fun b => b = true → RI p = ∅ := by
+  unfold eval.empty
+  refine rgo (x := UScalar.cast .Usize p) rfl ?_
+  refine (index_ret rels _).bind fun r hr => ?_
+  rw [cast_val] at hr
+  have hp := hrels p r hr
+  cases r with
+  | Rows t =>
+    obtain ⟨Sf, seen, hT, hRI⟩ := hp
+    unfold table.Table.is_empty
+    refine rgo (x := decide ((0#usize).val < t.rows.card)) rfl ?_
+    refine ret_ok.2 fun hb => ?_
+    have h0 : t.rows.card = 0 := by simpa using hb
+    rw [hRI, ← hT.rows, Finset.card_eq_zero.1 h0]; simp
+  | Test _ _ => exact ret_ok.2 (by simp)
+  | Check _ => exact ret_ok.2 (by simp)
+
+/-- `may_hold` is `false` only if the filter cannot hold, and `may_fail` only if it cannot
+    fail. -/
+theorem may_spec (f : eval.Filter V) :
+    Ret (eval.may_hold K I rels f) (fun b => b = false → ∀ v, ¬ (Filter.abs S f).holds RI v) ∧
+    Ret (eval.may_fail K I rels f) (fun b => b = false → ∀ v, (Filter.abs S f).holds RI v) := by
+  induction f with
+  | True =>
+    constructor
+    · unfold eval.may_hold; exact ret_ok.2 (by simp)
+    · unfold eval.may_fail; exact ret_ok.2 fun _ v => by simp [Filter.abs, Paper.Filter.holds]
+  | False =>
+    constructor
+    · unfold eval.may_hold; exact ret_ok.2 fun _ v => by simp [Filter.abs, Paper.Filter.holds]
+    · unfold eval.may_fail; exact ret_ok.2 (by simp)
+  | Pred p ts =>
+    constructor
+    · unfold eval.may_hold
+      refine (empty_spec K I hR hrels p).bind fun b hb => ret_ok.2 fun hb' v hv => ?_
+      have : b = true := by simpa using hb'
+      obtain ⟨ds, _, hds⟩ := hv
+      have h := hb this
+      rw [h] at hds; exact hds
+    · unfold eval.may_fail; exact ret_ok.2 (by simp)
+  | And f g ihf ihg =>
+    constructor
+    · unfold eval.may_hold
+      refine ihf.1.bind fun b hb => rgo_if (fun hbt => ?_) (fun hbf => ?_)
+      · exact ihg.1.mono fun b' hb' h v hv => hb' h v hv.2
+      · exact ret_ok.2 fun _ v hv => hb (by simpa using hbf) v hv.1
+    · unfold eval.may_fail
+      refine ihf.2.bind fun b hb => rgo_if (fun hbt => ?_) (fun hbf => ?_)
+      · exact ret_ok.2 (by simp)
+      · exact ihg.2.mono fun b' hb' h v => ⟨hb (by simpa using hbf) v, hb' h v⟩
+  | Or f g ihf ihg =>
+    constructor
+    · unfold eval.may_hold
+      refine ihf.1.bind fun b hb => rgo_if (fun hbt => ?_) (fun hbf => ?_)
+      · exact ret_ok.2 (by simp)
+      · exact ihg.1.mono fun b' hb' h v hv =>
+          hv.elim (hb (by simpa using hbf) v) (hb' h v)
+    · unfold eval.may_fail
+      refine ihf.2.bind fun b hb => rgo_if (fun hbt => ?_) (fun hbf => ?_)
+      · exact ihg.2.mono fun b' hb' h v => Or.inr (hb' h v)
+      · exact ret_ok.2 fun _ v => Or.inl (hb (by simpa using hbf) v)
+  | Not f ih =>
+    constructor
+    · unfold eval.may_hold
+      exact ih.2.mono fun b hb h v hv => hv (hb h v)
+    · unfold eval.may_fail
+      exact ih.1.mono fun b hb h v => hb h v
+
+omit hR hrels in
+theorem joinAll_none (RI : Paper.Interpretation S.voc) :
+    ∀ (κ : List (eval.Atom V)), joinAll RI ∅ κ = ∅ := by
+  intro κ
+  induction κ with
+  | nil => rfl
+  | cons γ κ ih =>
+    unfold joinAll at *
+    rw [List.foldl_cons]
+    have : Paper.join (Voc := S.voc) (∅ : Set (Val V)) ((Atom.abs S γ).sem RI) = ∅ := by
+      ext u; simp [Paper.join]
+    rw [this]; exact ih
+
+omit hR hrels in
+/-- A conjunction with an atom that nothing satisfies has no valuations. -/
+theorem joinAll_empty (RI : Paper.Interpretation S.voc) {γ : eval.Atom V}
+    (hγ : (Atom.abs S γ).sem RI = ∅) :
+    ∀ (κ : List (eval.Atom V)) (A : Set (Val V)), γ ∈ κ → joinAll RI A κ = ∅ := by
+  intro κ
+  induction κ with
+  | nil => intro A h; cases h
+  | cons δ κ ih =>
+    intro A h
+    unfold joinAll
+    rw [List.foldl_cons]
+    rcases List.mem_cons.1 h with rfl | h
+    · have : Paper.join (Voc := S.voc) A ((Atom.abs S γ).sem RI) = ∅ := by
+        rw [hγ]; ext u; simp [Paper.join]
+      rw [this]; exact joinAll_none RI κ
+    · exact ih _ h
+
+/-- `may_join` is `false` only if no valuation satisfies the atoms. -/
+theorem may_join_spec (κ : alloc.vec.Vec (eval.Atom V)) :
+    Ret (eval.may_join K I rels κ) fun b => b = false → ∀ A, joinAll RI A κ.val = ∅ := by
+  unfold eval.may_join eval.may_join_loop
+  refine Ret.loop (fun _ => True) _ (fun i _ => ?_) trivial
+  unfold eval.may_join_loop.body
+  by_cases h : i.val < κ.val.length
+  · refine rgo_if (fun _ => ?_) (fun hn => absurd ((lt_len κ i).2 h) hn)
+    refine rgo (index_eq κ i h) ?_
+    cases hγ : κ.val[i.val] with
+    | Pred p args =>
+      refine (empty_spec K I hR hrels p).bind fun b hb => rgo_if (fun hbt => ?_) (fun hbf => ?_)
+      · refine ret_ok.2 fun _ A => joinAll_empty RI ?_ κ.val A (hγ ▸ List.getElem_mem h)
+        ext v
+        simp only [Atom.abs, Paper.Atom.sem, Set.mem_setOf_eq, Set.mem_empty_iff_false, iff_false,
+          not_and, not_exists]
+        intro _ ds _ hds
+        rw [hb hbt] at hds; exact hds
+      · exact (ret_succ i).bind fun _ _ => ret_ok.2 trivial
+    | Eq x v => exact (ret_succ i).bind fun _ _ => ret_ok.2 trivial
+  · refine rgo_if (fun hn => absurd ((lt_len κ i).1 hn) h) (fun _ => ?_)
+    exact ret_ok.2 (by simp)
+
 end
 
 /-! ### Lets -/
@@ -610,7 +733,12 @@ theorem holds_all :
         have : c.guards.val.length = 0 := by rw [h]; rfl
         scalar_tac
       rw [if_neg this]
-      simpa using hl e c.guards c.filter 0#usize
+      refine (may_spec K I hR hrels c.filter).1.bind fun b hb =>
+        rgo_if (fun hbt => ?_) (fun hbf => ?_)
+      · simpa using hl e c.guards c.filter 0#usize
+      · refine ret_ok.2 ⟨fun h => by simp at h, ?_⟩
+        rintro ⟨κ, -, u, -, hu⟩
+        exact absurd hu (hb (by simpa using hbf) u)
   case satLoop =>
     intro body hb e gs f i
     refine Ret.loop (fun j : Usize => (∃ κ ∈ gs.val.drop j.val, ∃ u ∈ joinAll RI {envVal e} κ.val,
@@ -625,8 +753,18 @@ theorem holds_all :
     intro any ha e gs f i
     by_cases h : i.val < gs.val.length
     · refine rgo_if (fun _ => ?_) (fun hn => absurd ((lt_len gs i).2 h) hn)
-      refine (env_copy_spec K e).bind fun e₁ he₁ => ?_
       refine rgo (index_eq gs i h) ?_
+      refine (may_join_spec K I hR hrels gs.val[i.val]).bind fun bj hbj =>
+        rgo_if (fun hjt => ?_) (fun hjf => ?_)
+      swap
+      · refine (ret_succ i).bind fun j hj => ret_ok.2 ?_
+        dsimp only
+        rw [List.drop_eq_getElem_cons h, hj]
+        simp only [List.mem_cons, exists_eq_or_imp]
+        refine ⟨Or.inr, fun h => h.resolve_left ?_⟩
+        rintro ⟨u, hu, _⟩
+        exact Set.eq_empty_iff_forall_notMem.1 (hbj (by simpa using hjf) _) u hu
+      refine (env_copy_spec K e).bind fun e₁ he₁ => ?_
       refine (join_spec K I hR hrels e₁ gs.val[i.val]).bind fun es hes => ?_
       rw [he₁] at hes
       refine (ha es f).bind fun b hb => ?_
@@ -728,6 +866,16 @@ theorem clause_spec (c : eval.Clause V)
         scalar_tac
       simp [InVals, this]
   · intro out₀ h₀
+    refine (may_spec K I hR hrels c.filter).1.bind fun b hb =>
+      rgo_if (fun hbt => ?_) (fun hbf => ?_)
+    swap
+    · refine ret_ok.2 fun v => ?_
+      rw [h₀]
+      refine ⟨fun h => h.2, fun hv => ⟨?_, hv⟩⟩
+      by_contra hne
+      unfold clauseSem at hv
+      rw [if_neg hne] at hv
+      exact hb (by simpa using hbf) v hv.2
     unfold clause_loop0
     refine Ret.vec_loop c.guards (fun n (out : alloc.vec.Vec (Env V)) => ∀ v, InVals out.val v ↔
       InVals out₀.val v ∨ (∃ κ ∈ c.guards.val.take n, v ∈ joinAll RI {fun _ => none} κ.val) ∧
@@ -735,9 +883,18 @@ theorem clause_spec (c : eval.Clause V)
     · intro out i h hI
       unfold clause_loop0.body
       simp only [(lt_len _ i).2 h, if_true]
+      refine rgo (index_eq _ i h) ?_
+      refine (may_join_spec K I hR hrels c.guards.val[i.val]).bind fun bj hbj =>
+        rgo_if (fun hjt => ?_) (fun hjf => ?_)
+      swap
+      · refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, fun v => ?_⟩
+        have hz : ∀ v, v ∉ joinAll RI {fun _ => none} c.guards.val[i.val].val := fun v =>
+          Set.eq_empty_iff_forall_notMem.1 (hbj (by simpa using hjf) _) v
+        rw [hI, ← List.take_append_getElem h]
+        simp only [List.mem_append, List.mem_singleton, or_and_right, exists_or, exists_eq_left,
+          or_assoc, hz, false_and, or_false]
       obtain ⟨e₀, he₀, hv₀⟩ := env_new K
       refine rgo he₀ ?_
-      refine rgo (index_eq _ i h) ?_
       refine (join_spec K I hR hrels e₀ c.guards.val[i.val]).bind fun es hes => ?_
       rw [hv₀] at hes
       refine Ret.bind (p := fun out' : alloc.vec.Vec (Env V) => ∀ v, InVals out'.val v ↔

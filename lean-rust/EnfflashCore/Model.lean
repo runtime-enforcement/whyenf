@@ -32,6 +32,9 @@ abbrev Groups (R T : Type) := List (R × List T)
 /-- `Agenda`: what is planned for each time. -/
 abbrev Agenda (T : Type) := U64 → List T
 
+/-- `Map`: the keys, once each, with their values.  (Rust does not order them.) -/
+abbrev Map (K T : Type) := List (K × T)
+
 /-- `Stack`, the top first. -/
 abbrev Stack (T : Type) := List T
 

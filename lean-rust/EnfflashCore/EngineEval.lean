@@ -217,6 +217,129 @@ theorem plain_fill {t : Table V R} {A : Set (List V)} (h : Plain cells t A)
     · exact Or.inl hk.2
     · exact Or.inr hk.2
 
+omit hR in
+theorem insert_all_spec (KR : coll.Key R) (set : coll.Rows R) (rows : alloc.vec.Vec R) :
+    Ret (engine.insert_all KR set rows) fun set' => ∀ r, r ∈ set' ↔ r ∈ set ∨ r ∈ rows.val := by
+  unfold engine.insert_all engine.insert_all_loop
+  refine Ret.vec_loop rows (fun n (s' : coll.Rows R) => ∀ r, r ∈ s' ↔ r ∈ set ∨ r ∈ rows.val.take n)
+    _ ?_ ?_ (by simp)
+  · intro s' i h hI
+    unfold engine.insert_all_loop.body
+    simp only [(lt_len _ i).2 h, if_true]
+    refine rgo (index_eq _ i h) ?_
+    refine rgo (x := rows.val[i.val]) rfl ?_
+    refine rgo (x := (decide (rows.val[i.val] ∉ s'), Insert.insert rows.val[i.val] s')) rfl ?_
+    refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, fun r => ?_⟩
+    rw [Finset.mem_insert, hI, ← List.take_append_getElem h]
+    simp only [List.mem_append, List.mem_singleton]
+    tauto
+  · intro s' i hI h
+    unfold engine.insert_all_loop.body
+    simp only [(lt_len _ i).not.2 h, if_false]
+    rw [List.take_length] at hI
+    exact ret_ok.2 hI
+
+omit hR in
+theorem absent_spec (KR : coll.Key R) (rows : alloc.vec.Vec R) (set : coll.Rows R) :
+    Ret (engine.absent KR rows set) fun out => ∀ r, r ∈ out.val ↔ r ∈ rows.val ∧ r ∉ set := by
+  unfold engine.absent engine.absent_loop
+  refine Ret.vec_loop rows (fun n (out : alloc.vec.Vec R) =>
+    ∀ r, r ∈ out.val ↔ r ∈ rows.val.take n ∧ r ∉ set) _ ?_ ?_ (by simp)
+  · intro out i h hI
+    unfold engine.absent_loop.body
+    simp only [(lt_len _ i).2 h, if_true]
+    refine rgo (index_eq _ i h) ?_
+    refine rgo (x := decide (rows.val[i.val] ∈ set)) rfl ?_
+    refine Ret.bind (p := fun out' : alloc.vec.Vec R => ∀ r, r ∈ out'.val ↔
+        r ∈ out.val ∨ (r = rows.val[i.val] ∧ r ∉ set)) ?_ ?_
+    · refine rgo_if (fun hb => ret_ok.2 fun r => ?_) (fun hb => ?_)
+      · have : rows.val[i.val] ∈ set := by simpa using hb
+        constructor
+        · exact Or.inl
+        · rintro (h | ⟨rfl, hn⟩)
+          · exact h
+          · exact absurd this hn
+      · refine rgo (x := rows.val[i.val]) rfl ?_
+        refine (ret_push out _).mono fun out' ho r => ?_
+        have : rows.val[i.val] ∉ set := by simpa using hb
+        rw [ho, List.mem_append, List.mem_singleton]
+        constructor
+        · rintro (h | rfl)
+          · exact Or.inl h
+          · exact Or.inr ⟨rfl, this⟩
+        · rintro (h | ⟨rfl, _⟩)
+          · exact Or.inl h
+          · exact Or.inr rfl
+    · intro out' ho
+      refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, fun r => ?_⟩
+      rw [ho, hI, ← List.take_append_getElem h]
+      simp only [List.mem_append, List.mem_singleton]
+      tauto
+  · intro out i hI h
+    unfold engine.absent_loop.body
+    simp only [(lt_len _ i).not.2 h, if_false]
+    rw [List.take_length] at hI
+    exact ret_ok.2 hI
+
+theorem plain_remove_all {t : Table V R} {A : Set (List V)} (h : Plain cells t A)
+    (rows : alloc.vec.Vec R) :
+    Ret (engine.remove_all K I t rows) fun t' =>
+      Plain cells t' (A \ rowSet cells rows.val) ∧ Same t t' := by
+  obtain ⟨h₁, h₂, s, hT, h₄⟩ := h
+  have hM : Means cells t.window 0 s {x | x.1 = 0 ∧ x.2 ∈ A} := by
+    rw [h₁]
+    refine ⟨fun x hx => hx.1.le, fun l => ?_⟩
+    rw [h₄]
+    constructor
+    · rintro ⟨r, hr, e⟩; exact ⟨0, rfl, r, hr, e⟩
+    · rintro ⟨_, _, r, hr, e⟩; exact ⟨r, hr, e⟩
+  refine (remove_all_spec K I hR hT rows hM).mono ?_
+  rintro t₂ ⟨s₂, hT₂, hS₂, hM₂⟩
+  have hw₂ := no_window h₁ hS₂.window
+  refine ⟨?_, hS₂⟩
+  have := plain_of_tab hw₂ (hS₂.journal.2 h₂) hT₂
+  convert this using 1
+  rw [hw₂] at hM₂
+  ext l
+  constructor
+  · rintro ⟨hl, hn⟩
+    obtain ⟨r, hr, e⟩ := (hM₂.2 l).2 ⟨0, ⟨rfl, hl⟩, hn⟩
+    exact ⟨r, hr, e⟩
+  · rintro ⟨r, hr, e⟩
+    obtain ⟨k, hk, hn⟩ := (hM₂.2 l).1 ⟨r, hr, e⟩
+    exact ⟨hk.2, hn⟩
+
+/-- `set_rows` makes `rows` the rows of a plain table. -/
+theorem plain_set {t : Table V R} {A : Set (List V)} (h : Plain cells t A)
+    (rows : alloc.vec.Vec R) (hw : ∀ r ∈ rows.val, (cells r).length = t.width.val) :
+    Ret (engine.set_rows K I t rows) fun t' => Plain cells t' (rowSet cells rows.val) ∧ Same t t' := by
+  unfold engine.set_rows
+  refine rgo (x := (∅ : coll.Rows R)) rfl ?_
+  refine (insert_all_spec I.KeyInst ∅ rows).bind fun new hnew => ?_
+  obtain ⟨h₁, h₂, s, hT, h₄⟩ := h
+  obtain ⟨seen, hok⟩ := hT.ok
+  refine (candidates_spec K I t hok.toRowsOk _).bind fun v ⟨hv₁, hv₂⟩ => ?_
+  refine (absent_spec I.KeyInst v new).bind fun stale hst => ?_
+  refine (plain_remove_all K I hR ⟨h₁, h₂, s, hT, h₄⟩ stale).bind ?_
+  rintro t₁ ⟨hP₁, hS₁⟩
+  refine (plain_fill K I hR hP₁ rows (fun r hr => (hw r hr).trans (by rw [hS₁.width]))).mono ?_
+  rintro t₂ ⟨hP₂, hS₂⟩
+  refine ⟨?_, hS₁.trans hS₂⟩
+  convert hP₂ using 1
+  ext l
+  constructor
+  · exact Or.inr
+  · rintro (⟨hl, hn⟩ | hl)
+    · rw [h₄] at hl
+      obtain ⟨r, hr, rfl⟩ := hl
+      have hrv : r ∈ v.val := hv₂ r hr (by
+        intro c hc; rw [deref_val] at hc; simp [alloc.vec.Vec.new] at hc)
+      by_cases hin : r ∈ new
+      · have := ((hnew r).1 hin).resolve_left (by simp)
+        exact ⟨r, this, rfl⟩
+      · exact absurd ⟨r, (hst r).2 ⟨hrv, hin⟩, rfl⟩ hn
+    · exact hl
+
 theorem rowsC_length {RI : Paper.Interpretation S.voc} {c : eval.Clause V} {xs : List U32}
     {l : List V} (h : l ∈ rowsC RI c xs) : l.length = xs.length := by
   obtain ⟨v, _, h⟩ := h
@@ -313,13 +436,10 @@ theorem evaluate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R
       intro r hr'
       have : cells r ∈ rowsC RI c cols.val := by rw [← hrows]; exact ⟨r, hr', rfl⟩
       rw [rowsC_length I hR this, hlen]
-    refine (plain_clear K I hR hP).bind ?_
-    rintro t₁ ⟨hP₁, hS₁⟩
-    refine (plain_fill K I hR hP₁ rows (fun r hr => (hwd r hr).trans (by rw [hS₁.width]))).bind ?_
-    rintro t₂ ⟨hP₂, hS₂⟩
-    have hS := hS₁.trans hS₂
+    refine (plain_set K I hR hP rows hwd).bind ?_
+    rintro t₂ ⟨hP₂, hS⟩
     refine ret_ok.2 ⟨t₂, hback t₂, ?_, hS.width, hS.quiet, by rintro ⟨_, _, _, _, _, h⟩; cases h⟩
-    rw [Set.empty_union, hrows] at hP₂
+    rw [hrows] at hP₂
     exact hP₂
   | Agg p f args groups vars c =>
     obtain ⟨hlen, hc, hb, hargs⟩ := hd
@@ -336,13 +456,10 @@ theorem evaluate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R
       intro r hr'
       have : cells r ∈ aggC RI f args groups.val c := by rw [← hrows]; exact ⟨r, hr', rfl⟩
       rw [aggC_length I hR this, hlen]
-    refine (plain_clear K I hR hP).bind ?_
-    rintro t₁ ⟨hP₁, hS₁⟩
-    refine (plain_fill K I hR hP₁ rows (fun r hr => (hwd r hr).trans (by rw [hS₁.width]))).bind ?_
-    rintro t₂ ⟨hP₂, hS₂⟩
-    have hS := hS₁.trans hS₂
+    refine (plain_set K I hR hP rows hwd).bind ?_
+    rintro t₂ ⟨hP₂, hS⟩
     refine ret_ok.2 ⟨t₂, hback t₂, ?_, hS.width, hS.quiet, by rintro ⟨_, _, _, _, _, h⟩; cases h⟩
-    rw [Set.empty_union, hrows] at hP₂
+    rw [hrows] at hP₂
     exact hP₂
 
 end

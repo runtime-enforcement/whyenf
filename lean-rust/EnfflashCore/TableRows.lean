@@ -61,8 +61,8 @@ theorem build_index_spec (t : Table V R) {S : Finset R} {seen : List (Set R)}
   · simp only [h0, if_true]
     exact (WP.spec_ok _).2 ⟨h, ⟨rfl, rfl, rfl, Quiet.refl _⟩, rfl⟩
   · simp only [h0, if_false]
-    refine go (x := decide (SCAN_MAX.val < t.rows.card)) rfl ?_
-    by_cases h1 : SCAN_MAX.val < t.rows.card
+    refine go (x := decide (t.scan_max.val < t.rows.card)) rfl ?_
+    by_cases h1 : t.scan_max.val < t.rows.card
     · simp only [h1, decide_true, if_true]
       refine WP.spec_bind (empty_index_spec K I cells t.width) ?_
       intro ix hix

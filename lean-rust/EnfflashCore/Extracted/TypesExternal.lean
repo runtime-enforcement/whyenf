@@ -13,3 +13,4 @@ abbrev coll.Buckets (V : Type) (R : Type) : Type := Model.Buckets V R
 abbrev coll.Stack (T : Type) : Type := Model.Stack T
 abbrev coll.Groups (R : Type) (T : Type) : Type := Model.Groups R T
 abbrev coll.Agenda (T : Type) : Type := Model.Agenda T
+abbrev coll.Map (K : Type) (T : Type) : Type := Model.Map K T

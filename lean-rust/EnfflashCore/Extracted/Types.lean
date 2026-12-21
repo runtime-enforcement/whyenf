@@ -178,6 +178,16 @@ structure engine.Obligation (V : Type) (R : Type) where
   excuse : Std.Usize
   env : eval.Env V
 
+/-- [enfflash_core::engine::Live]
+    Source: 'src/engine.rs', lines 69:0-79:1
+    Visibility: public -/
+structure engine.Live (R : Type) where
+  source : Std.U32
+  snap : coll.Rows R
+  cols : alloc.vec.Vec Std.U32
+  members : coll.Map R (coll.Rows R)
+  results : coll.Map R (alloc.vec.Vec R)
+
 /-- [enfflash_core::window::Window]
     Source: 'src/window.rs', lines 16:0-29:1
     Visibility: public -/
@@ -191,7 +201,7 @@ structure window.Window (R : Type) where
   latest : coll.Set R
 
 /-- [enfflash_core::table::Feed]
-    Source: 'src/table.rs', lines 44:0-49:1
+    Source: 'src/table.rs', lines 47:0-52:1
     Visibility: public -/
 @[discriminant isize]
 inductive table.Feed (R : Type) where
@@ -218,7 +228,7 @@ inductive window.Op (R : Type) where
   window.Op R
 
 /-- [enfflash_core::table::Change]
-    Source: 'src/table.rs', lines 35:0-40:1
+    Source: 'src/table.rs', lines 38:0-43:1
     Visibility: public -/
 @[discriminant isize]
 inductive table.Change (R : Type) where
@@ -227,12 +237,13 @@ inductive table.Change (R : Type) where
 | Window : window.Op R → table.Change R
 
 /-- [enfflash_core::table::Table]
-    Source: 'src/table.rs', lines 12:0-31:1
+    Source: 'src/table.rs', lines 12:0-34:1
     Visibility: public -/
 structure table.Table (V : Type) (R : Type) where
   width : Std.Usize
   rows : coll.Rows R
   index : alloc.vec.Vec (coll.Buckets V R)
+  scan_max : Std.Usize
   window : Option (window.Window R)
   version : Std.U64
   added : Std.Usize
@@ -250,13 +261,14 @@ inductive eval.Relation (V : Type) (R : Type) where
 | Check : Std.U32 → eval.Relation V R
 
 /-- [enfflash_core::engine::Engine]
-    Source: 'src/engine.rs', lines 69:0-90:1
+    Source: 'src/engine.rs', lines 82:0-109:1
     Visibility: public -/
 structure engine.Engine (V : Type) (R : Type) where
   rels : alloc.vec.Vec (eval.Relation V R)
   input : alloc.vec.Vec (coll.Rows R)
   caused : alloc.vec.Vec (coll.Rows R)
   suppressed : alloc.vec.Vec (coll.Rows R)
+  eventful : alloc.vec.Vec Std.U32
   dirty : alloc.vec.Vec Bool
   active : alloc.vec.Vec Bool
   filled : alloc.vec.Vec (Option Std.U64)
@@ -264,9 +276,10 @@ structure engine.Engine (V : Type) (R : Type) where
   counted : coll.Agenda (engine.Obligation V R)
   len : Std.U64
   last : Bool
+  live : alloc.vec.Vec (Option (engine.Live R))
 
 /-- [enfflash_core::table::Scan]
-    Source: 'src/table.rs', lines 52:0-59:1
+    Source: 'src/table.rs', lines 55:0-62:1
     Visibility: public -/
 @[discriminant isize]
 inductive table.Scan (R : Type) where

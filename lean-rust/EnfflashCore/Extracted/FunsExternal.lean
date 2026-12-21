@@ -69,6 +69,7 @@ def coll.Rows.insert (_ : coll.Key R) (s : coll.Rows R) (r : R) : Result (Bool �
   ok (decide (r ∉ s), Insert.insert r s)
 def coll.Rows.remove (_ : coll.Key R) (s : coll.Rows R) (r : R) : Result (Bool × coll.Rows R) :=
   ok (decide (r ∈ s), s.erase r)
+def coll.Rows.clear (_ : coll.Key R) (_ : coll.Rows R) : Result (coll.Rows R) := ok ∅
 def coll.Rows.contains (_ : coll.Key R) (s : coll.Rows R) (r : R) : Result Bool :=
   ok (decide (r ∈ s))
 def coll.Rows.exceed (_ : coll.Key R) (s : coll.Rows R) (n : Std.Usize) : Result Bool :=
@@ -77,6 +78,11 @@ def coll.Rows.exceed (_ : coll.Key R) (s : coll.Rows R) (n : Std.Usize) : Result
     happen in Rust. -/
 def coll.Rows.to_vec (_ : coll.Key R) (s : coll.Rows R) : Result (alloc.vec.Vec R) :=
   if h : s.toList.length ≤ Usize.max then ok (.from s.toList h) else fail .panic
+/-- As `to_vec`, of the rows not in `o`. -/
+def coll.Rows.minus (_ : coll.Key R) (s o : coll.Rows R) : Result (alloc.vec.Vec R) :=
+  if h : (s \ o).toList.length ≤ Usize.max then ok (.from (s \ o).toList h) else fail .panic
+def coll.Rows.len (_ : coll.Key R) (s : coll.Rows R) : Result Std.Usize :=
+  if h : s.card ≤ Usize.max then ok ⟨s.card, by scalar_tac⟩ else fail .panic
 
 def coll.Buckets.new (_ : coll.Key V) (_ : coll.Key R) : Result (coll.Buckets V R) :=
   ok fun _ => ∅
@@ -117,6 +123,18 @@ def coll.Groups.next {T : Type} (_ : coll.Key R) (g : coll.Groups R T) :
   | [] => ok (none, [])
   | (key, xs) :: g =>
     if h : xs.length ≤ Usize.max then ok (some (key, .from xs h), g) else fail .panic
+
+def coll.Map.new {K : Type} (T : Type) (_ : coll.Key K) : Result (coll.Map K T) := ok []
+/-- Returns the previous value. -/
+def coll.Map.insert {K T : Type} (_ : coll.Key K) (m : coll.Map K T) (k : K) (x : T) :
+    Result (Option T × coll.Map K T) :=
+  ok ((m.lookup k), (m.filter (·.1 ≠ k)) ++ [(k, x)])
+def coll.Map.remove {K T : Type} (_ : coll.Key K) (m : coll.Map K T) (k : K) :
+    Result (Option T × coll.Map K T) :=
+  ok (m.lookup k, m.filter (·.1 ≠ k))
+/-- The order is not modelled. -/
+def coll.Map.keys {K T : Type} (_ : coll.Key K) (m : coll.Map K T) : Result (alloc.vec.Vec K) :=
+  if h : (m.map Prod.fst).length ≤ Usize.max then ok (.from (m.map Prod.fst) h) else fail .panic
 
 def coll.Agenda.new (T : Type) : Result (coll.Agenda T) := ok fun _ => []
 def coll.Agenda.push {T : Type} (a : coll.Agenda T) (time : Std.U64) (x : T) :

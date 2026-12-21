@@ -7,8 +7,13 @@ the semantics of EF in [`../lean`](../lean).
 ## The main theorem
 
 > **Status (2026-12-21).** The engine has since been optimised (see "Speed" below), and the
-> proofs do not cover these optimisations yet: `engine_correct` is about the engine of commit
-> `9627071`. The code in `Extracted/` is that of that commit too.
+> proofs are being extended to these optimisations: `engine_correct` is about the engine of
+> commit `9627071`. Proved again on the optimised code: the tables (`scan_max`, `is_empty`),
+> the evaluation (`may_hold`, `may_fail`, `may_join`, which skip clauses), `set_rows`, and
+> the live aggregations (`EngineLive.lean`: `update_live_spec`). Not yet: the engine
+> invariants in `EngineState.lean` and later, which must take the live aggregations, lagged
+> tables filled only when needed, tables without window not evaluated again, and `eventful`
+> into account; the build stops at `EngineState.lean` until then.
 
 `engine_correct` (`EngineRun.lean`): start the engine of `enfflash/core` (`enfflash --core`)
 with new tables, and let it react to any time-points and act at the end of any times. If it
@@ -141,8 +146,12 @@ What makes it fast, in `engine.rs` unless said otherwise:
   each time-point; `Rows` are hash sets (`coll.rs`);
 * a clause is skipped if its filter needs a row of an empty relation, or one of its guards
   reads an empty relation (`may_hold`, `may_fail`, `may_join` in `eval.rs`);
-* an aggregation over a single table is maintained from the changes of that table (`Live`),
-  recomputing only the groups that changed;
+* an aggregation over a single table, `p(x̄)` with distinct variables, keeps the rows of `p`
+  it last saw (`Live`), by group, and the results of each group; when `p` changes, it
+  compares them with the rows of `p` (`Table::diff`) and recomputes only the groups that
+  changed. A first version read the changes from a feed of the table instead, and was
+  8–34% faster on the aggregation benchmarks, but its proof needed the feeds of every
+  table in the invariants of the engine;
 * lets and aggregations change only the rows that differ (`set_rows`);
 * lagged tables are filled again only if what they read has changed;
 * a table without window is not evaluated again at a new time-point if what it reads has

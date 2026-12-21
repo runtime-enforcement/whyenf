@@ -167,8 +167,15 @@ impl<R: Key> Rows<R> {
     /// Whether there are more than `n` rows.
     #[inline]
     pub fn exceed(&self, n: usize) -> bool { self.0.len() > n }
+    /// The number of rows.
+    #[inline]
+    pub fn len(&self) -> usize { self.0.len() }
     /// All rows, once each.
     pub fn to_vec(&self) -> Vec<R> { self.0.iter().cloned().collect() }
+    /// The rows that are not in `other`, once each.
+    pub fn minus(&self, other: &Rows<R>) -> Vec<R> {
+        self.0.iter().filter(|r| !other.0.contains(*r)).cloned().collect()
+    }
     /// Remove all rows, keeping the memory.
     #[inline]
     pub fn clear(&mut self) { self.0.clear() }
@@ -176,8 +183,6 @@ impl<R: Key> Rows<R> {
 
 #[cfg(feature = "runtime")]
 impl<R> Rows<R> {
-    #[inline]
-    pub fn len(&self) -> usize { self.0.len() }
     pub fn iter(&self) -> impl Iterator<Item = &R> { self.0.iter() }
 }
 

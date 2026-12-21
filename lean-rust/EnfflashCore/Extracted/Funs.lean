@@ -23,7 +23,7 @@ noncomputable section
 namespace enfflash_core
 
 /-- [enfflash_core::engine::table_mut]:
-    Source: 'src/engine.rs', lines 92:0-98:1 -/
+    Source: 'src/engine.rs', lines 111:0-117:1 -/
 def engine.table_mut
   {V : Type} {R : Type} (rels : alloc.vec.Vec (eval.Relation V R))
   (p : Std.U32) :
@@ -84,7 +84,7 @@ def eval.Env.get
   eval.Env.get_loop self x 0#usize
 
 /-- [enfflash_core::engine::project]: loop body 0:
-    Source: 'src/engine.rs', lines 104:4-112:1 -/
+    Source: 'src/engine.rs', lines 123:4-131:1 -/
 @[rust_loop_body]
 def engine.project_loop.body
   {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V)
@@ -108,7 +108,7 @@ def engine.project_loop.body
   else ok (done (some out))
 
 /-- [enfflash_core::engine::project]: loop 0:
-    Source: 'src/engine.rs', lines 104:4-112:1 -/
+    Source: 'src/engine.rs', lines 123:4-131:1 -/
 @[rust_loop]
 def engine.project_loop
   {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V)
@@ -120,7 +120,7 @@ def engine.project_loop
     (out, i)
 
 /-- [enfflash_core::engine::project]:
-    Source: 'src/engine.rs', lines 101:0-112:1 -/
+    Source: 'src/engine.rs', lines 120:0-131:1 -/
 @[reducible]
 def engine.project
   {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V)
@@ -130,7 +130,7 @@ def engine.project
   engine.project_loop collKeyInst env xs (alloc.vec.Vec.new V) 0#usize
 
 /-- [enfflash_core::engine::push_row]:
-    Source: 'src/engine.rs', lines 114:0-116:1 -/
+    Source: 'src/engine.rs', lines 133:0-135:1 -/
 def engine.push_row
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (out : alloc.vec.Vec R) (row : Option (alloc.vec.Vec V)) :
@@ -142,7 +142,7 @@ def engine.push_row
                  alloc.vec.Vec.push out t
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::bucket]:
-    Source: 'src/table.rs', lines 310:4-313:5 -/
+    Source: 'src/table.rs', lines 332:4-335:5 -/
 def table.Table.bucket
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : table.Table V R) (constraint : (Std.Usize × V)) :
@@ -159,7 +159,7 @@ def table.Table.bucket
   else ok none
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::fewer]:
-    Source: 'src/table.rs', lines 318:4-326:5 -/
+    Source: 'src/table.rs', lines 340:4-348:5 -/
 def table.Table.fewer
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : table.Table V R) (constraints : Slice (Std.Usize × V))
@@ -179,7 +179,7 @@ def table.Table.fewer
                      ok (some b)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::most_selective]: loop body 0:
-    Source: 'src/table.rs', lines 333:8-342:5 -/
+    Source: 'src/table.rs', lines 355:8-364:5 -/
 @[rust_loop_body]
 def table.Table.most_selective_loop.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -203,7 +203,7 @@ def table.Table.most_selective_loop.body
   else ok (done (some best))
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::most_selective]: loop 0:
-    Source: 'src/table.rs', lines 333:8-342:5 -/
+    Source: 'src/table.rs', lines 355:8-364:5 -/
 @[rust_loop]
 def table.Table.most_selective_loop
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -217,7 +217,7 @@ def table.Table.most_selective_loop
     (best, i)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::most_selective]:
-    Source: 'src/table.rs', lines 330:4-342:5 -/
+    Source: 'src/table.rs', lines 352:4-364:5 -/
 @[reducible]
 def table.Table.most_selective
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -228,7 +228,7 @@ def table.Table.most_selective
     0#usize 1#usize
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::scan]:
-    Source: 'src/table.rs', lines 345:4-355:5
+    Source: 'src/table.rs', lines 367:4-377:5
     Visibility: public -/
 def table.Table.scan
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -259,7 +259,7 @@ def table.Table.scan
         | some rows => ok (table.Scan.Bucket rows)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::candidates]:
-    Source: 'src/table.rs', lines 360:4-366:5
+    Source: 'src/table.rs', lines 382:4-388:5
     Visibility: public -/
 def table.Table.candidates
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -273,7 +273,7 @@ def table.Table.candidates
   | table.Scan.All => coll.Rows.to_vec collTupleInst.KeyInst self.rows
 
 /-- [enfflash_core::eval::known]:
-    Source: 'src/eval.rs', lines 271:0-279:1 -/
+    Source: 'src/eval.rs', lines 317:0-325:1 -/
 def eval.known
   {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V) (arg : eval.Arg V) :
   Result (Option V)
@@ -289,7 +289,7 @@ def eval.known
                       ok (some t)
 
 /-- [enfflash_core::eval::constraints]: loop body 0:
-    Source: 'src/eval.rs', lines 264:4-267:5 -/
+    Source: 'src/eval.rs', lines 310:4-313:5 -/
 @[rust_loop_body]
 def eval.constraints_loop.body
   {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V)
@@ -314,7 +314,7 @@ def eval.constraints_loop.body
   else ok (done out)
 
 /-- [enfflash_core::eval::constraints]: loop 0:
-    Source: 'src/eval.rs', lines 264:4-267:5 -/
+    Source: 'src/eval.rs', lines 310:4-313:5 -/
 @[rust_loop]
 def eval.constraints_loop
   {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V)
@@ -327,7 +327,7 @@ def eval.constraints_loop
     (out, i)
 
 /-- [enfflash_core::eval::constraints]:
-    Source: 'src/eval.rs', lines 261:0-269:1 -/
+    Source: 'src/eval.rs', lines 307:0-315:1 -/
 @[reducible]
 def eval.constraints
   {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V)
@@ -338,7 +338,7 @@ def eval.constraints
     V)) 0#usize
 
 /-- [enfflash_core::eval::push_some]:
-    Source: 'src/eval.rs', lines 250:0-252:1 -/
+    Source: 'src/eval.rs', lines 296:0-298:1 -/
 def eval.push_some
   {T : Type} (out : alloc.vec.Vec T) (x : Option T) :
   Result (alloc.vec.Vec T)
@@ -348,7 +348,7 @@ def eval.push_some
   | some x1 => alloc.vec.Vec.push out x1
 
 /-- [enfflash_core::eval::agrees]:
-    Source: 'src/eval.rs', lines 150:0-155:1 -/
+    Source: 'src/eval.rs', lines 195:0-200:1 -/
 def eval.agrees
   {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V) (x : Std.U32)
   (v : V) :
@@ -372,7 +372,7 @@ def eval.Env.bind
   ok { vars := v1 }
 
 /-- [enfflash_core::eval::unify]:
-    Source: 'src/eval.rs', lines 158:0-163:1 -/
+    Source: 'src/eval.rs', lines 203:0-208:1 -/
 def eval.unify
   {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V) (x : Std.U32)
   (v : V) :
@@ -387,7 +387,7 @@ def eval.unify
   | some b => ok (b, env)
 
 /-- [enfflash_core::eval::unify_args]: loop body 0:
-    Source: 'src/eval.rs', lines 283:4-292:1 -/
+    Source: 'src/eval.rs', lines 329:4-338:1 -/
 @[rust_loop_body]
 def eval.unify_args_loop.body
   {V : Type} (collKeyInst : coll.Key V) (args : alloc.vec.Vec (eval.Arg V))
@@ -419,7 +419,7 @@ def eval.unify_args_loop.body
   else ok (done (true, env))
 
 /-- [enfflash_core::eval::unify_args]: loop 0:
-    Source: 'src/eval.rs', lines 283:4-292:1 -/
+    Source: 'src/eval.rs', lines 329:4-338:1 -/
 @[rust_loop]
 def eval.unify_args_loop
   {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V)
@@ -432,7 +432,7 @@ def eval.unify_args_loop
     (env, i)
 
 /-- [enfflash_core::eval::unify_args]:
-    Source: 'src/eval.rs', lines 281:0-292:1 -/
+    Source: 'src/eval.rs', lines 327:0-338:1 -/
 @[reducible]
 def eval.unify_args
   {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V)
@@ -490,7 +490,7 @@ def eval.Env.copy
   ok { vars := vars1 }
 
 /-- [enfflash_core::eval::with_cells]:
-    Source: 'src/eval.rs', lines 254:0-258:1 -/
+    Source: 'src/eval.rs', lines 300:0-304:1 -/
 def eval.with_cells
   {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V)
   (args : alloc.vec.Vec (eval.Arg V)) (cells : Slice V) :
@@ -508,7 +508,7 @@ def eval.with_cells
     else ok none
 
 /-- [enfflash_core::eval::with_row]:
-    Source: 'src/eval.rs', lines 244:0-248:1 -/
+    Source: 'src/eval.rs', lines 290:0-294:1 -/
 def eval.with_row
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (env : eval.Env V) (args : alloc.vec.Vec (eval.Arg V))
@@ -521,7 +521,7 @@ def eval.with_row
   eval.with_cells collKeyInst env args s
 
 /-- [enfflash_core::eval::with_rows]: loop body 0:
-    Source: 'src/eval.rs', lines 237:4-240:5 -/
+    Source: 'src/eval.rs', lines 283:4-286:5 -/
 @[rust_loop_body]
 def eval.with_rows_loop.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -540,7 +540,7 @@ def eval.with_rows_loop.body
   else ok (done out)
 
 /-- [enfflash_core::eval::with_rows]: loop 0:
-    Source: 'src/eval.rs', lines 237:4-240:5 -/
+    Source: 'src/eval.rs', lines 283:4-286:5 -/
 @[rust_loop]
 def eval.with_rows_loop
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -554,7 +554,7 @@ def eval.with_rows_loop
     (out, i)
 
 /-- [enfflash_core::eval::with_rows]:
-    Source: 'src/eval.rs', lines 233:0-241:1 -/
+    Source: 'src/eval.rs', lines 279:0-287:1 -/
 @[reducible]
 def eval.with_rows
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -565,7 +565,7 @@ def eval.with_rows
   eval.with_rows_loop collKeyInst collTupleInst env args rows out 0#usize
 
 /-- [enfflash_core::eval::with_value]:
-    Source: 'src/eval.rs', lines 227:0-230:1 -/
+    Source: 'src/eval.rs', lines 273:0-276:1 -/
 def eval.with_value
   {V : Type} (collKeyInst : coll.Key V) (env : eval.Env V) (x : Std.U32)
   (v : V) :
@@ -578,7 +578,7 @@ def eval.with_value
   else ok none
 
 /-- [enfflash_core::eval::extend]:
-    Source: 'src/eval.rs', lines 211:0-225:1 -/
+    Source: 'src/eval.rs', lines 257:0-271:1 -/
 def eval.extend
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (rels : alloc.vec.Vec (eval.Relation V R)) (env : eval.Env V)
@@ -606,7 +606,7 @@ def eval.extend
     | some e => alloc.vec.Vec.push out e
 
 /-- [enfflash_core::eval::join]: loop body 1:
-    Source: 'src/eval.rs', lines 200:8-203:9 -/
+    Source: 'src/eval.rs', lines 246:8-249:9 -/
 @[rust_loop_body]
 def eval.join_loop0_loop0.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -631,7 +631,7 @@ def eval.join_loop0_loop0.body
   else ok (done next)
 
 /-- [enfflash_core::eval::join]: loop 1:
-    Source: 'src/eval.rs', lines 200:8-203:9 -/
+    Source: 'src/eval.rs', lines 246:8-249:9 -/
 @[rust_loop]
 def eval.join_loop0_loop0
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -646,7 +646,7 @@ def eval.join_loop0_loop0
     (next, j)
 
 /-- [enfflash_core::eval::join]: loop body 0:
-    Source: 'src/eval.rs', lines 197:4-206:5 -/
+    Source: 'src/eval.rs', lines 243:4-252:5 -/
 @[rust_loop_body]
 def eval.join_loop0.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -667,7 +667,7 @@ def eval.join_loop0.body
   else ok (done envs)
 
 /-- [enfflash_core::eval::join]: loop 0:
-    Source: 'src/eval.rs', lines 197:4-206:5 -/
+    Source: 'src/eval.rs', lines 243:4-252:5 -/
 @[rust_loop]
 def eval.join_loop0
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -682,7 +682,7 @@ def eval.join_loop0
     (envs, i)
 
 /-- [enfflash_core::eval::join]:
-    Source: 'src/eval.rs', lines 191:0-208:1 -/
+    Source: 'src/eval.rs', lines 237:0-254:1 -/
 def eval.join
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (rels : alloc.vec.Vec (eval.Relation V R)) (env : eval.Env V)
@@ -692,8 +692,141 @@ def eval.join
   let envs ← alloc.vec.Vec.push (alloc.vec.Vec.new (eval.Env V)) env
   eval.join_loop0 collKeyInst collTupleInst rels atoms envs 0#usize
 
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::is_empty]:
+    Source: 'src/table.rs', lines 134:4-134:59
+    Visibility: public -/
+def table.Table.is_empty
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) :
+  Result Bool
+  := do
+  let b ← coll.Rows.exceed collTupleInst.KeyInst self.rows 0#usize
+  ok (¬ b)
+
+/-- [enfflash_core::eval::empty]:
+    Source: 'src/eval.rs', lines 136:0-142:1 -/
+def eval.empty
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (rels : alloc.vec.Vec (eval.Relation V R)) (p : Std.U32) :
+  Result Bool
+  := do
+  let i ← lift (UScalar.cast .Usize p)
+  let r ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (eval.Relation V
+      R)) rels i
+  match r with
+  | eval.Relation.Rows t => table.Table.is_empty collKeyInst collTupleInst t
+  | eval.Relation.Test _ _ => ok false
+  | eval.Relation.Check _ => ok false
+
+/-- [enfflash_core::eval::may_join]: loop body 0:
+    Source: 'src/eval.rs', lines 171:4-178:1 -/
+@[rust_loop_body]
+def eval.may_join_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (rels : alloc.vec.Vec (eval.Relation V R))
+  (atoms : alloc.vec.Vec (eval.Atom V)) (i : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i1 := alloc.vec.Vec.len atoms
+  if i < i1
+  then
+    let a ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (eval.Atom V))
+        atoms i
+    match a with
+    | eval.Atom.Pred p _ =>
+      let b ← eval.empty collKeyInst collTupleInst rels p
+      if b
+      then ok (done false)
+      else let i2 ← i + 1#usize
+           ok (cont i2)
+    | eval.Atom.Eq _ _ => let i2 ← i + 1#usize
+                          ok (cont i2)
+  else ok (done true)
+
+/-- [enfflash_core::eval::may_join]: loop 0:
+    Source: 'src/eval.rs', lines 171:4-178:1 -/
+@[rust_loop]
+def eval.may_join_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (rels : alloc.vec.Vec (eval.Relation V R))
+  (atoms : alloc.vec.Vec (eval.Atom V)) (i : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun i1 => eval.may_join_loop.body collKeyInst collTupleInst rels atoms i1)
+    i
+
+/-- [enfflash_core::eval::may_join]:
+    Source: 'src/eval.rs', lines 169:0-178:1 -/
+@[reducible]
+def eval.may_join
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (rels : alloc.vec.Vec (eval.Relation V R))
+  (atoms : alloc.vec.Vec (eval.Atom V)) :
+  Result Bool
+  := do
+  eval.may_join_loop collKeyInst collTupleInst rels atoms 0#usize
+
+mutual
+
+/-- [enfflash_core::eval::may_hold]:
+    Source: 'src/eval.rs', lines 145:0-154:1
+    Visibility: public -/
+def eval.may_hold
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (rels : alloc.vec.Vec (eval.Relation V R)) (f : eval.Filter V) :
+  Result Bool
+  := do
+  match f with
+  | eval.Filter.True => ok true
+  | eval.Filter.False => ok false
+  | eval.Filter.Pred p _ =>
+    let b ← eval.empty collKeyInst collTupleInst rels p
+    ok (¬ b)
+  | eval.Filter.And f1 g =>
+    let b ← eval.may_hold collKeyInst collTupleInst rels f1
+    if b
+    then eval.may_hold collKeyInst collTupleInst rels g
+    else ok false
+  | eval.Filter.Or f1 g =>
+    let b ← eval.may_hold collKeyInst collTupleInst rels f1
+    if b
+    then ok true
+    else eval.may_hold collKeyInst collTupleInst rels g
+  | eval.Filter.Not f1 => eval.may_fail collKeyInst collTupleInst rels f1
+partial_fixpoint
+
+/-- [enfflash_core::eval::may_fail]:
+    Source: 'src/eval.rs', lines 157:0-166:1
+    Visibility: public -/
+def eval.may_fail
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (rels : alloc.vec.Vec (eval.Relation V R)) (f : eval.Filter V) :
+  Result Bool
+  := do
+  match f with
+  | eval.Filter.True => ok false
+  | eval.Filter.False => ok true
+  | eval.Filter.Pred _ _ => ok true
+  | eval.Filter.And f1 g =>
+    let b ← eval.may_fail collKeyInst collTupleInst rels f1
+    if b
+    then ok true
+    else eval.may_fail collKeyInst collTupleInst rels g
+  | eval.Filter.Or f1 g =>
+    let b ← eval.may_fail collKeyInst collTupleInst rels f1
+    if b
+    then eval.may_fail collKeyInst collTupleInst rels g
+    else ok false
+  | eval.Filter.Not f1 => eval.may_hold collKeyInst collTupleInst rels f1
+partial_fixpoint
+
+end
+
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::contains]:
-    Source: 'src/table.rs', lines 120:4-120:67
+    Source: 'src/table.rs', lines 131:4-131:67
     Visibility: public -/
 def table.Table.contains
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -802,7 +935,7 @@ def eval.holds
 partial_fixpoint
 
 /-- [enfflash_core::eval::contains]:
-    Source: 'src/eval.rs', lines 136:0-147:1
+    Source: 'src/eval.rs', lines 181:0-192:1
     Visibility: public -/
 def eval.contains
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -832,7 +965,7 @@ def eval.contains
 partial_fixpoint
 
 /-- [enfflash_core::eval::satisfiable]: loop 0:
-    Source: 'src/eval.rs', lines 171:4-176:1
+    Source: 'src/eval.rs', lines 217:4-222:1
     Visibility: public -/
 @[rust_loop]
 def eval.satisfiable_loop
@@ -850,7 +983,7 @@ def eval.satisfiable_loop
 partial_fixpoint
 
 /-- [enfflash_core::eval::satisfiable]: loop body 0:
-    Source: 'src/eval.rs', lines 171:4-176:1
+    Source: 'src/eval.rs', lines 217:4-222:1
     Visibility: public -/
 @[rust_loop_body]
 def eval.satisfiable_loop.body
@@ -864,22 +997,28 @@ def eval.satisfiable_loop.body
   let i1 := alloc.vec.Vec.len v
   if i < i1
   then
-    let e ← eval.Env.copy collKeyInst env
     let v1 ←
       alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (alloc.vec.Vec
         (eval.Atom V))) v i
-    let v2 ← eval.join collKeyInst collTupleInst rels e v1
-    let b ←
-      eval.any_holds collKeyInst collTupleInst collFunctionsInst rels funs v2 f
+    let b ← eval.may_join collKeyInst collTupleInst rels v1
     if b
-    then ok (done true)
+    then
+      let e ← eval.Env.copy collKeyInst env
+      let v2 ← eval.join collKeyInst collTupleInst rels e v1
+      let b1 ←
+        eval.any_holds collKeyInst collTupleInst collFunctionsInst rels funs v2
+          f
+      if b1
+      then ok (done true)
+      else let i2 ← i + 1#usize
+           ok (cont i2)
     else let i2 ← i + 1#usize
          ok (cont i2)
   else ok (done false)
 partial_fixpoint
 
 /-- [enfflash_core::eval::satisfiable]:
-    Source: 'src/eval.rs', lines 166:0-176:1
+    Source: 'src/eval.rs', lines 211:0-222:1
     Visibility: public -/
 def eval.satisfiable
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -894,12 +1033,16 @@ def eval.satisfiable
     eval.holds collKeyInst collTupleInst collFunctionsInst rels funs env
       c.filter
   else
-    eval.satisfiable_loop collKeyInst collTupleInst collFunctionsInst rels funs
-      env c.guards c.filter 0#usize
+    let b ← eval.may_hold collKeyInst collTupleInst rels c.filter
+    if b
+    then
+      eval.satisfiable_loop collKeyInst collTupleInst collFunctionsInst rels
+        funs env c.guards c.filter 0#usize
+    else ok false
 partial_fixpoint
 
 /-- [enfflash_core::eval::any_holds]: loop 0:
-    Source: 'src/eval.rs', lines 183:4-188:1 -/
+    Source: 'src/eval.rs', lines 229:4-234:1 -/
 @[rust_loop]
 def eval.any_holds_loop
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -915,7 +1058,7 @@ def eval.any_holds_loop
 partial_fixpoint
 
 /-- [enfflash_core::eval::any_holds]: loop body 0:
-    Source: 'src/eval.rs', lines 183:4-188:1 -/
+    Source: 'src/eval.rs', lines 229:4-234:1 -/
 @[rust_loop_body]
 def eval.any_holds_loop.body
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -940,7 +1083,7 @@ def eval.any_holds_loop.body
 partial_fixpoint
 
 /-- [enfflash_core::eval::any_holds]:
-    Source: 'src/eval.rs', lines 179:0-188:1 -/
+    Source: 'src/eval.rs', lines 225:0-234:1 -/
 @[reducible]
 def eval.any_holds
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -956,7 +1099,7 @@ partial_fixpoint
 end
 
 /-- [enfflash_core::eval::clause]: loop body 1:
-    Source: 'src/eval.rs', lines 308:8-311:9
+    Source: 'src/eval.rs', lines 356:8-359:9
     Visibility: public -/
 @[rust_loop_body]
 def eval.clause_loop0_loop0.body
@@ -987,7 +1130,7 @@ def eval.clause_loop0_loop0.body
   else ok (done out)
 
 /-- [enfflash_core::eval::clause]: loop 1:
-    Source: 'src/eval.rs', lines 308:8-311:9
+    Source: 'src/eval.rs', lines 356:8-359:9
     Visibility: public -/
 @[rust_loop]
 def eval.clause_loop0_loop0
@@ -1004,7 +1147,7 @@ def eval.clause_loop0_loop0
     (out, j)
 
 /-- [enfflash_core::eval::clause]: loop body 0:
-    Source: 'src/eval.rs', lines 305:4-313:5
+    Source: 'src/eval.rs', lines 352:4-361:5
     Visibility: public -/
 @[rust_loop_body]
 def eval.clause_loop0.body
@@ -1019,20 +1162,25 @@ def eval.clause_loop0.body
   let i1 := alloc.vec.Vec.len v
   if i < i1
   then
-    let e ← eval.Env.new collKeyInst
     let v1 ←
       alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (alloc.vec.Vec
         (eval.Atom V))) v i
-    let envs ← eval.join collKeyInst collTupleInst rels e v1
-    let out1 ←
-      eval.clause_loop0_loop0 collKeyInst collTupleInst collFunctionsInst rels
-        funs f out envs 0#usize
-    let i2 ← i + 1#usize
-    ok (cont (out1, i2))
+    let b ← eval.may_join collKeyInst collTupleInst rels v1
+    if b
+    then
+      let e ← eval.Env.new collKeyInst
+      let envs ← eval.join collKeyInst collTupleInst rels e v1
+      let out1 ←
+        eval.clause_loop0_loop0 collKeyInst collTupleInst collFunctionsInst
+          rels funs f out envs 0#usize
+      let i2 ← i + 1#usize
+      ok (cont (out1, i2))
+    else let i2 ← i + 1#usize
+         ok (cont (out, i2))
   else ok (done out)
 
 /-- [enfflash_core::eval::clause]: loop 0:
-    Source: 'src/eval.rs', lines 305:4-313:5
+    Source: 'src/eval.rs', lines 352:4-361:5
     Visibility: public -/
 @[rust_loop]
 def eval.clause_loop0
@@ -1049,7 +1197,7 @@ def eval.clause_loop0
     (out, i)
 
 /-- [enfflash_core::eval::clause]:
-    Source: 'src/eval.rs', lines 296:0-315:1
+    Source: 'src/eval.rs', lines 342:0-363:1
     Visibility: public -/
 def eval.clause
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -1070,11 +1218,15 @@ def eval.clause
       then alloc.vec.Vec.push (alloc.vec.Vec.new (eval.Env V)) env
       else ok (alloc.vec.Vec.new (eval.Env V))
     else ok (alloc.vec.Vec.new (eval.Env V))
-  eval.clause_loop0 collKeyInst collTupleInst collFunctionsInst rels funs
-    c.guards c.filter out 0#usize
+  let b ← eval.may_hold collKeyInst collTupleInst rels c.filter
+  if b
+  then
+    eval.clause_loop0 collKeyInst collTupleInst collFunctionsInst rels funs
+      c.guards c.filter out 0#usize
+  else ok out
 
 /-- [enfflash_core::engine::rows_of]: loop body 0:
-    Source: 'src/engine.rs', lines 125:4-128:5 -/
+    Source: 'src/engine.rs', lines 144:4-147:5 -/
 @[rust_loop_body]
 def engine.rows_of_loop.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1095,7 +1247,7 @@ def engine.rows_of_loop.body
   else ok (done out)
 
 /-- [enfflash_core::engine::rows_of]: loop 0:
-    Source: 'src/engine.rs', lines 125:4-128:5 -/
+    Source: 'src/engine.rs', lines 144:4-147:5 -/
 @[rust_loop]
 def engine.rows_of_loop
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1109,7 +1261,7 @@ def engine.rows_of_loop
     (out, i)
 
 /-- [enfflash_core::engine::rows_of]:
-    Source: 'src/engine.rs', lines 119:0-130:1 -/
+    Source: 'src/engine.rs', lines 138:0-149:1 -/
 def engine.rows_of
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
   coll.Tuple R V) (collFunctionsInst : coll.Functions F V)
@@ -1188,7 +1340,7 @@ def window.Window.is_active
   ok (core.option.Option.is_some o)
 
 /-- [enfflash_core::table::publish]: loop body 0:
-    Source: 'src/table.rs', lines 64:4-74:5 -/
+    Source: 'src/table.rs', lines 67:4-77:5 -/
 @[rust_loop_body]
 def table.publish_loop.body
   {R : Type} (collKeyInst : coll.Key R) (rows : coll.Rows R) (active : Bool)
@@ -1226,7 +1378,7 @@ def table.publish_loop.body
   else ok (done feeds)
 
 /-- [enfflash_core::table::publish]: loop 0:
-    Source: 'src/table.rs', lines 64:4-74:5 -/
+    Source: 'src/table.rs', lines 67:4-77:5 -/
 @[rust_loop]
 def table.publish_loop
   {R : Type} (collKeyInst : coll.Key R) (feeds : alloc.vec.Vec (table.Feed R))
@@ -1239,7 +1391,7 @@ def table.publish_loop
     (feeds, i)
 
 /-- [enfflash_core::table::publish]:
-    Source: 'src/table.rs', lines 62:0-75:1 -/
+    Source: 'src/table.rs', lines 65:0-78:1 -/
 @[reducible]
 def table.publish
   {R : Type} (collKeyInst : coll.Key R) (feeds : alloc.vec.Vec (table.Feed R))
@@ -1249,7 +1401,7 @@ def table.publish
   table.publish_loop collKeyInst feeds rows active r 0#usize
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::publish]:
-    Source: 'src/table.rs', lines 158:4-162:5 -/
+    Source: 'src/table.rs', lines 180:4-184:5 -/
 def table.Table.publish
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : table.Table V R) (active : Bool) (r : R) :
@@ -1260,7 +1412,7 @@ def table.Table.publish
   ok { self with version := i, changed := true, feeds := v }
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::index_row]: loop body 0:
-    Source: 'src/table.rs', lines 126:8-130:9 -/
+    Source: 'src/table.rs', lines 148:8-152:9 -/
 @[rust_loop_body]
 def table.Table.index_row_loop.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1285,7 +1437,7 @@ def table.Table.index_row_loop.body
   else ok (done index)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::index_row]: loop 0:
-    Source: 'src/table.rs', lines 126:8-130:9 -/
+    Source: 'src/table.rs', lines 148:8-152:9 -/
 @[rust_loop]
 def table.Table.index_row_loop
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1298,7 +1450,7 @@ def table.Table.index_row_loop
     (index, i)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::index_row]:
-    Source: 'src/table.rs', lines 124:4-131:5 -/
+    Source: 'src/table.rs', lines 146:4-153:5 -/
 @[reducible]
 def table.Table.index_row
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1307,12 +1459,8 @@ def table.Table.index_row
   := do
   table.Table.index_row_loop collKeyInst collTupleInst index r 0#usize
 
-/-- [enfflash_core::table::SCAN_MAX]
-    Source: 'src/table.rs', lines 9:0-9:26 -/
-@[global_simps, irreducible] def table.SCAN_MAX : Std.Usize := 8#usize
-
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::build_index]: loop body 0:
-    Source: 'src/table.rs', lines 145:8-145:70
+    Source: 'src/table.rs', lines 167:8-167:70
     Visibility: public -/
 @[rust_loop_body]
 def table.Table.build_index_loop0.body
@@ -1330,7 +1478,7 @@ def table.Table.build_index_loop0.body
   else ok (done index)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::build_index]: loop 0:
-    Source: 'src/table.rs', lines 145:8-145:70
+    Source: 'src/table.rs', lines 167:8-167:70
     Visibility: public -/
 @[rust_loop]
 def table.Table.build_index_loop0
@@ -1344,7 +1492,7 @@ def table.Table.build_index_loop0
     index
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::build_index]: loop body 1:
-    Source: 'src/table.rs', lines 148:8-151:9
+    Source: 'src/table.rs', lines 170:8-173:9
     Visibility: public -/
 @[rust_loop_body]
 def table.Table.build_index_loop1.body
@@ -1365,7 +1513,7 @@ def table.Table.build_index_loop1.body
   else ok (done index)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::build_index]: loop 1:
-    Source: 'src/table.rs', lines 148:8-151:9
+    Source: 'src/table.rs', lines 170:8-173:9
     Visibility: public -/
 @[rust_loop]
 def table.Table.build_index_loop1
@@ -1380,7 +1528,7 @@ def table.Table.build_index_loop1
     (index, i)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::build_index]:
-    Source: 'src/table.rs', lines 142:4-153:5
+    Source: 'src/table.rs', lines 164:4-175:5
     Visibility: public -/
 def table.Table.build_index
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1391,7 +1539,7 @@ def table.Table.build_index
   if i > 0#usize
   then ok self
   else
-    let b ← coll.Rows.exceed collTupleInst.KeyInst self.rows table.SCAN_MAX
+    let b ← coll.Rows.exceed collTupleInst.KeyInst self.rows self.scan_max
     if b
     then
       let index ←
@@ -1405,7 +1553,7 @@ def table.Table.build_index
     else ok self
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::insert_row]:
-    Source: 'src/table.rs', lines 164:4-169:5 -/
+    Source: 'src/table.rs', lines 186:4-191:5 -/
 def table.Table.insert_row
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : table.Table V R) (r : R) :
@@ -1429,7 +1577,7 @@ def table.Table.insert_row
   else ok (false, { self with rows := r1 })
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::add]:
-    Source: 'src/table.rs', lines 180:4-200:5
+    Source: 'src/table.rs', lines 202:4-222:5
     Visibility: public -/
 def table.Table.add
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1478,7 +1626,7 @@ def table.Table.add
             { self with window := (some w1), added := i1, journal := o1 })
 
 /-- [enfflash_core::engine::add_all]: loop body 0:
-    Source: 'src/engine.rs', lines 134:4-137:5 -/
+    Source: 'src/engine.rs', lines 153:4-156:5 -/
 @[rust_loop_body]
 def engine.add_all_loop.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1496,7 +1644,7 @@ def engine.add_all_loop.body
   else ok (done t)
 
 /-- [enfflash_core::engine::add_all]: loop 0:
-    Source: 'src/engine.rs', lines 134:4-137:5 -/
+    Source: 'src/engine.rs', lines 153:4-156:5 -/
 @[rust_loop]
 def engine.add_all_loop
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1509,7 +1657,7 @@ def engine.add_all_loop
     (t, i)
 
 /-- [enfflash_core::engine::add_all]:
-    Source: 'src/engine.rs', lines 132:0-138:1 -/
+    Source: 'src/engine.rs', lines 151:0-157:1 -/
 @[reducible]
 def engine.add_all
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1534,7 +1682,7 @@ def window.Window.remove
     { self with active := c, entering := s, leaving := s1, latest := s2 })
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::unindex_row]: loop body 0:
-    Source: 'src/table.rs', lines 135:8-138:9 -/
+    Source: 'src/table.rs', lines 157:8-160:9 -/
 @[rust_loop_body]
 def table.Table.unindex_row_loop.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1557,7 +1705,7 @@ def table.Table.unindex_row_loop.body
   else ok (done index)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::unindex_row]: loop 0:
-    Source: 'src/table.rs', lines 135:8-138:9 -/
+    Source: 'src/table.rs', lines 157:8-160:9 -/
 @[rust_loop]
 def table.Table.unindex_row_loop
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1570,7 +1718,7 @@ def table.Table.unindex_row_loop
     (index, i)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::unindex_row]:
-    Source: 'src/table.rs', lines 133:4-139:5 -/
+    Source: 'src/table.rs', lines 155:4-161:5 -/
 @[reducible]
 def table.Table.unindex_row
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1580,7 +1728,7 @@ def table.Table.unindex_row
   table.Table.unindex_row_loop collKeyInst collTupleInst index r 0#usize
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::remove_row]:
-    Source: 'src/table.rs', lines 171:4-176:5 -/
+    Source: 'src/table.rs', lines 193:4-198:5 -/
 def table.Table.remove_row
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : table.Table V R) (r : R) :
@@ -1597,7 +1745,7 @@ def table.Table.remove_row
   else ok (false, { self with rows := r1 })
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::remove]:
-    Source: 'src/table.rs', lines 204:4-219:5
+    Source: 'src/table.rs', lines 226:4-241:5
     Visibility: public -/
 def table.Table.remove
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1630,7 +1778,7 @@ def table.Table.remove
       { self with window := (some w1), journal := o } r
 
 /-- [enfflash_core::engine::remove_all]: loop body 0:
-    Source: 'src/engine.rs', lines 142:4-145:5 -/
+    Source: 'src/engine.rs', lines 161:4-164:5 -/
 @[rust_loop_body]
 def engine.remove_all_loop.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1648,7 +1796,7 @@ def engine.remove_all_loop.body
   else ok (done t)
 
 /-- [enfflash_core::engine::remove_all]: loop 0:
-    Source: 'src/engine.rs', lines 142:4-145:5 -/
+    Source: 'src/engine.rs', lines 161:4-164:5 -/
 @[rust_loop]
 def engine.remove_all_loop
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1661,7 +1809,7 @@ def engine.remove_all_loop
     (t, i)
 
 /-- [enfflash_core::engine::remove_all]:
-    Source: 'src/engine.rs', lines 140:0-146:1 -/
+    Source: 'src/engine.rs', lines 159:0-165:1 -/
 @[reducible]
 def engine.remove_all
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1670,8 +1818,277 @@ def engine.remove_all
   := do
   engine.remove_all_loop collKeyInst collTupleInst t rows 0#usize
 
+/-- [enfflash_core::engine::insert_all]: loop body 0:
+    Source: 'src/engine.rs', lines 169:4-172:5 -/
+@[rust_loop_body]
+def engine.insert_all_loop.body
+  {R : Type} (collKeyInst : coll.Key R) (rows : alloc.vec.Vec R)
+  (set : coll.Rows R) (i : Std.Usize) :
+  Result (ControlFlow ((coll.Rows R) × Std.Usize) (coll.Rows R))
+  := do
+  let i1 := alloc.vec.Vec.len rows
+  if i < i1
+  then
+    let t ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) rows i
+    let t1 ← coll.dup collKeyInst t
+    let (_, set1) ← coll.Rows.insert collKeyInst set t1
+    let i2 ← i + 1#usize
+    ok (cont (set1, i2))
+  else ok (done set)
+
+/-- [enfflash_core::engine::insert_all]: loop 0:
+    Source: 'src/engine.rs', lines 169:4-172:5 -/
+@[rust_loop]
+def engine.insert_all_loop
+  {R : Type} (collKeyInst : coll.Key R) (set : coll.Rows R)
+  (rows : alloc.vec.Vec R) (i : Std.Usize) :
+  Result (coll.Rows R)
+  := do
+  loop
+    (fun (set1, i1) => engine.insert_all_loop.body collKeyInst rows set1 i1)
+    (set, i)
+
+/-- [enfflash_core::engine::insert_all]:
+    Source: 'src/engine.rs', lines 167:0-173:1 -/
+@[reducible]
+def engine.insert_all
+  {R : Type} (collKeyInst : coll.Key R) (set : coll.Rows R)
+  (rows : alloc.vec.Vec R) :
+  Result (coll.Rows R)
+  := do
+  engine.insert_all_loop collKeyInst set rows 0#usize
+
+/-- [enfflash_core::engine::absent]: loop body 0:
+    Source: 'src/engine.rs', lines 188:4-191:5 -/
+@[rust_loop_body]
+def engine.absent_loop.body
+  {R : Type} (collKeyInst : coll.Key R) (rows : alloc.vec.Vec R)
+  (set : coll.Rows R) (out : alloc.vec.Vec R) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec R) × Std.Usize) (alloc.vec.Vec R))
+  := do
+  let i1 := alloc.vec.Vec.len rows
+  if i < i1
+  then
+    let t ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) rows i
+    let b ← coll.Rows.contains collKeyInst set t
+    let out1 ←
+      if b
+      then ok out
+      else do
+           let t1 ← coll.dup collKeyInst t
+           alloc.vec.Vec.push out t1
+    let i2 ← i + 1#usize
+    ok (cont (out1, i2))
+  else ok (done out)
+
+/-- [enfflash_core::engine::absent]: loop 0:
+    Source: 'src/engine.rs', lines 188:4-191:5 -/
+@[rust_loop]
+def engine.absent_loop
+  {R : Type} (collKeyInst : coll.Key R) (rows : alloc.vec.Vec R)
+  (set : coll.Rows R) (out : alloc.vec.Vec R) (i : Std.Usize) :
+  Result (alloc.vec.Vec R)
+  := do
+  loop
+    (fun (out1, i1) => engine.absent_loop.body collKeyInst rows set out1 i1)
+    (out, i)
+
+/-- [enfflash_core::engine::absent]:
+    Source: 'src/engine.rs', lines 185:0-193:1 -/
+@[reducible]
+def engine.absent
+  {R : Type} (collKeyInst : coll.Key R) (rows : alloc.vec.Vec R)
+  (set : coll.Rows R) :
+  Result (alloc.vec.Vec R)
+  := do
+  engine.absent_loop collKeyInst rows set (alloc.vec.Vec.new R) 0#usize
+
+/-- [enfflash_core::engine::set_rows]:
+    Source: 'src/engine.rs', lines 176:0-182:1 -/
+def engine.set_rows
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (t : table.Table V R) (rows : alloc.vec.Vec R) :
+  Result (table.Table V R)
+  := do
+  let new ← coll.Rows.new collTupleInst.KeyInst
+  let new1 ← engine.insert_all collTupleInst.KeyInst new rows
+  let s := alloc.vec.Vec.deref (alloc.vec.Vec.new (Std.Usize × V))
+  let v ← table.Table.candidates collKeyInst collTupleInst t s
+  let stale ← engine.absent collTupleInst.KeyInst v new1
+  let t1 ← engine.remove_all collKeyInst collTupleInst t stale
+  engine.add_all collKeyInst collTupleInst t1 rows
+
+/-- [enfflash_core::engine::has_var]: loop body 0:
+    Source: 'src/engine.rs', lines 214:4-219:1 -/
+@[rust_loop_body]
+def engine.has_var_loop.body
+  (xs : alloc.vec.Vec Std.U32) (x : Std.U32) (i : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i1 := alloc.vec.Vec.len xs
+  if i < i1
+  then
+    let i2 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U32) xs i
+    if i2 = x
+    then ok (done true)
+    else let i3 ← i + 1#usize
+         ok (cont i3)
+  else ok (done false)
+
+/-- [enfflash_core::engine::has_var]: loop 0:
+    Source: 'src/engine.rs', lines 214:4-219:1 -/
+@[rust_loop]
+def engine.has_var_loop
+  (xs : alloc.vec.Vec Std.U32) (x : Std.U32) (i : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun i1 => engine.has_var_loop.body xs x i1)
+    i
+
+/-- [enfflash_core::engine::has_var]:
+    Source: 'src/engine.rs', lines 212:0-219:1 -/
+@[reducible]
+def engine.has_var
+  (xs : alloc.vec.Vec Std.U32) (x : Std.U32) : Result Bool := do
+  engine.has_var_loop xs x 0#usize
+
+/-- [enfflash_core::engine::distinct_vars]: loop body 0:
+    Source: 'src/engine.rs', lines 199:4-210:1 -/
+@[rust_loop_body]
+def engine.distinct_vars_loop.body
+  {V : Type} (args : alloc.vec.Vec (eval.Arg V)) (out : alloc.vec.Vec Std.U32)
+  (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U32) × Std.Usize) (Option
+    (alloc.vec.Vec Std.U32)))
+  := do
+  let i1 := alloc.vec.Vec.len args
+  if i < i1
+  then
+    let a ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (eval.Arg V))
+        args i
+    match a with
+    | eval.Arg.Var x =>
+      let b ← engine.has_var out x
+      if b
+      then ok (done none)
+      else
+        let out1 ← alloc.vec.Vec.push out x
+        let i2 ← i + 1#usize
+        ok (cont (out1, i2))
+    | eval.Arg.Val _ => ok (done none)
+  else ok (done (some out))
+
+/-- [enfflash_core::engine::distinct_vars]: loop 0:
+    Source: 'src/engine.rs', lines 199:4-210:1 -/
+@[rust_loop]
+def engine.distinct_vars_loop
+  {V : Type} (args : alloc.vec.Vec (eval.Arg V)) (out : alloc.vec.Vec Std.U32)
+  (i : Std.Usize) :
+  Result (Option (alloc.vec.Vec Std.U32))
+  := do
+  loop
+    (fun (out1, i1) => engine.distinct_vars_loop.body args out1 i1)
+    (out, i)
+
+/-- [enfflash_core::engine::distinct_vars]:
+    Source: 'src/engine.rs', lines 196:0-210:1 -/
+@[reducible]
+def engine.distinct_vars
+  {V : Type} (args : alloc.vec.Vec (eval.Arg V)) :
+  Result (Option (alloc.vec.Vec Std.U32))
+  := do
+  engine.distinct_vars_loop args (alloc.vec.Vec.new Std.U32) 0#usize
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::width]:
+    Source: 'src/table.rs', lines 137:4-137:47
+    Visibility: public -/
+def table.Table.impl.width
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) :
+  Result Std.Usize
+  := do
+  ok self.width
+
+/-- [enfflash_core::engine::live_source]:
+    Source: 'src/engine.rs', lines 223:0-244:1 -/
+def engine.live_source
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (rels : alloc.vec.Vec (eval.Relation V R)) (d : engine.Def V) :
+  Result (Option (Std.U32 × (alloc.vec.Vec Std.U32)))
+  := do
+  match d with
+  | engine.Def.Table _ _ _ _ => ok none
+  | engine.Def.Lagged _ _ _ _ _ => ok none
+  | engine.Def.Let _ _ _ => ok none
+  | engine.Def.Agg _ _ _ _ _ body =>
+    let i := alloc.vec.Vec.len body.guards
+    if i != 1#usize
+    then ok none
+    else
+      let v ←
+        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+          (alloc.vec.Vec (eval.Atom V))) body.guards 0#usize
+      let i1 := alloc.vec.Vec.len v
+      if i1 != 1#usize
+      then ok none
+      else
+        let b ←
+          match body.filter with
+          | eval.Filter.True => ok true
+          | eval.Filter.False => ok false
+          | eval.Filter.Pred _ _ => ok false
+          | eval.Filter.And _ _ => ok false
+          | eval.Filter.Or _ _ => ok false
+          | eval.Filter.Not _ => ok false
+        if b
+        then
+          let v1 ←
+            alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+              (alloc.vec.Vec (eval.Atom V))) body.guards 0#usize
+          let a ←
+            alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+              (eval.Atom V)) v1 0#usize
+          match a with
+          | eval.Atom.Pred p args =>
+            let i2 ← lift (UScalar.cast .Usize p)
+            let r ←
+              alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+                (eval.Relation V R)) rels i2
+            match r with
+            | eval.Relation.Rows t =>
+              let i3 ← table.Table.impl.width collKeyInst collTupleInst t
+              let i4 := alloc.vec.Vec.len args
+              if i3 != i4
+              then ok none
+              else
+                let o ← engine.distinct_vars args
+                match o with
+                | none => ok none
+                | some cols => ok (some (p, cols))
+            | eval.Relation.Test _ _ => ok none
+            | eval.Relation.Check _ => ok none
+          | eval.Atom.Eq _ _ => ok none
+        else ok none
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::diff]:
+    Source: 'src/table.rs', lines 140:4-142:5
+    Visibility: public -/
+def table.Table.diff
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) (other : coll.Rows R) :
+  Result ((alloc.vec.Vec R) × (alloc.vec.Vec R))
+  := do
+  let v ← coll.Rows.minus collTupleInst.KeyInst self.rows other
+  let v1 ← coll.Rows.minus collTupleInst.KeyInst other self.rows
+  ok (v, v1)
+
 /-- [enfflash_core::engine::concat]: loop body 0:
-    Source: 'src/engine.rs', lines 205:4-205:55 -/
+    Source: 'src/engine.rs', lines 379:4-379:55 -/
 @[rust_loop_body]
 def engine.concat_loop0.body
   {V : Type} (collKeyInst : coll.Key V) (a : Slice V) (out : alloc.vec.Vec V)
@@ -1689,7 +2106,7 @@ def engine.concat_loop0.body
   else ok (done out)
 
 /-- [enfflash_core::engine::concat]: loop 0:
-    Source: 'src/engine.rs', lines 205:4-205:55 -/
+    Source: 'src/engine.rs', lines 379:4-379:55 -/
 @[rust_loop]
 def engine.concat_loop0
   {V : Type} (collKeyInst : coll.Key V) (a : Slice V) (out : alloc.vec.Vec V)
@@ -1701,7 +2118,7 @@ def engine.concat_loop0
     (out, i)
 
 /-- [enfflash_core::engine::concat]: loop body 1:
-    Source: 'src/engine.rs', lines 207:4-207:55 -/
+    Source: 'src/engine.rs', lines 381:4-381:55 -/
 @[rust_loop_body]
 def engine.concat_loop1.body
   {V : Type} (collKeyInst : coll.Key V) (b : alloc.vec.Vec V)
@@ -1719,7 +2136,7 @@ def engine.concat_loop1.body
   else ok (done out)
 
 /-- [enfflash_core::engine::concat]: loop 1:
-    Source: 'src/engine.rs', lines 207:4-207:55 -/
+    Source: 'src/engine.rs', lines 381:4-381:55 -/
 @[rust_loop]
 def engine.concat_loop1
   {V : Type} (collKeyInst : coll.Key V) (b : alloc.vec.Vec V)
@@ -1731,7 +2148,7 @@ def engine.concat_loop1
     (out, j)
 
 /-- [enfflash_core::engine::concat]:
-    Source: 'src/engine.rs', lines 202:0-209:1 -/
+    Source: 'src/engine.rs', lines 376:0-383:1 -/
 def engine.concat
   {V : Type} (collKeyInst : coll.Key V) (a : Slice V) (b : alloc.vec.Vec V) :
   Result (alloc.vec.Vec V)
@@ -1740,7 +2157,7 @@ def engine.concat
   engine.concat_loop1 collKeyInst b out 0#usize
 
 /-- [enfflash_core::engine::append_results]: loop body 0:
-    Source: 'src/engine.rs', lines 196:4-199:5 -/
+    Source: 'src/engine.rs', lines 370:4-373:5 -/
 @[rust_loop_body]
 def engine.append_results_loop.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1763,7 +2180,7 @@ def engine.append_results_loop.body
   else ok (done out)
 
 /-- [enfflash_core::engine::append_results]: loop 0:
-    Source: 'src/engine.rs', lines 196:4-199:5 -/
+    Source: 'src/engine.rs', lines 370:4-373:5 -/
 @[rust_loop]
 def engine.append_results_loop
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1777,7 +2194,7 @@ def engine.append_results_loop
     (out, i)
 
 /-- [enfflash_core::engine::append_results]:
-    Source: 'src/engine.rs', lines 194:0-200:1 -/
+    Source: 'src/engine.rs', lines 368:0-374:1 -/
 @[reducible]
 def engine.append_results
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -1788,7 +2205,7 @@ def engine.append_results
   engine.append_results_loop collKeyInst collTupleInst out key results 0#usize
 
 /-- [enfflash_core::engine::valuation]: loop body 0:
-    Source: 'src/engine.rs', lines 187:4-190:5 -/
+    Source: 'src/engine.rs', lines 361:4-364:5 -/
 @[rust_loop_body]
 def engine.valuation_loop.body
   {V : Type} (collKeyInst : coll.Key V) (vars : alloc.vec.Vec Std.U32)
@@ -1809,7 +2226,7 @@ def engine.valuation_loop.body
   else ok (done env)
 
 /-- [enfflash_core::engine::valuation]: loop 0:
-    Source: 'src/engine.rs', lines 187:4-190:5 -/
+    Source: 'src/engine.rs', lines 361:4-364:5 -/
 @[rust_loop]
 def engine.valuation_loop
   {V : Type} (collKeyInst : coll.Key V) (vars : alloc.vec.Vec Std.U32)
@@ -1822,7 +2239,7 @@ def engine.valuation_loop
     (env, i)
 
 /-- [enfflash_core::engine::valuation]:
-    Source: 'src/engine.rs', lines 184:0-192:1 -/
+    Source: 'src/engine.rs', lines 358:0-366:1 -/
 def engine.valuation
   {V : Type} (collKeyInst : coll.Key V) (vars : alloc.vec.Vec Std.U32)
   (cells : Slice V) :
@@ -1831,8 +2248,287 @@ def engine.valuation
   let env ← eval.Env.new collKeyInst
   engine.valuation_loop collKeyInst vars cells env 0#usize
 
+/-- [enfflash_core::engine::group_results]: loop body 0:
+    Source: 'src/engine.rs', lines 310:4-316:5 -/
+@[rust_loop_body]
+def engine.group_results_loop.body
+  {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
+  coll.Tuple R V) (collFunctionsInst : coll.Functions F V) (funs : F)
+  (args : eval.Terms V) (cols : alloc.vec.Vec Std.U32)
+  (members : alloc.vec.Vec R) (vals : alloc.vec.Vec (alloc.vec.Vec V))
+  (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec (alloc.vec.Vec V)) × Std.Usize)
+    (alloc.vec.Vec (alloc.vec.Vec V)))
+  := do
+  let i1 := alloc.vec.Vec.len members
+  if i < i1
+  then
+    let t ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) members i
+    let s ← collTupleInst.cells t
+    let env ← engine.valuation collKeyInst cols s
+    let (b, v) ←
+      eval.terms collKeyInst collFunctionsInst funs env args (alloc.vec.Vec.new
+        V)
+    massert b
+    let vals1 ← alloc.vec.Vec.push vals v
+    let i2 ← i + 1#usize
+    ok (cont (vals1, i2))
+  else ok (done vals)
+
+/-- [enfflash_core::engine::group_results]: loop 0:
+    Source: 'src/engine.rs', lines 310:4-316:5 -/
+@[rust_loop]
+def engine.group_results_loop
+  {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
+  coll.Tuple R V) (collFunctionsInst : coll.Functions F V) (funs : F)
+  (args : eval.Terms V) (cols : alloc.vec.Vec Std.U32)
+  (members : alloc.vec.Vec R) (vals : alloc.vec.Vec (alloc.vec.Vec V))
+  (i : Std.Usize) :
+  Result (alloc.vec.Vec (alloc.vec.Vec V))
+  := do
+  loop
+    (fun (vals1, i1) => engine.group_results_loop.body collKeyInst
+      collTupleInst collFunctionsInst funs args cols members vals1 i1)
+    (vals, i)
+
+/-- [enfflash_core::engine::group_results]:
+    Source: 'src/engine.rs', lines 304:0-320:1 -/
+def engine.group_results
+  {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
+  coll.Tuple R V) (collFunctionsInst : coll.Functions F V) (funs : F)
+  (f : Std.U32) (args : eval.Terms V) (cols : alloc.vec.Vec Std.U32) 
+  (key : R) (rows : coll.Rows R) :
+  Result (alloc.vec.Vec R)
+  := do
+  let members ← coll.Rows.to_vec collTupleInst.KeyInst rows
+  let vals ←
+    engine.group_results_loop collKeyInst collTupleInst collFunctionsInst funs
+      args cols members (alloc.vec.Vec.new (alloc.vec.Vec V)) 0#usize
+  let v ← collFunctionsInst.aggregate funs f vals
+  engine.append_results collKeyInst collTupleInst (alloc.vec.Vec.new R) key v
+
+/-- [enfflash_core::engine::regroup]:
+    Source: 'src/engine.rs', lines 289:0-301:1 -/
+def engine.regroup
+  {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
+  coll.Tuple R V) (collFunctionsInst : coll.Functions F V)
+  (rels : alloc.vec.Vec (eval.Relation V R)) (funs : F) (p : Std.U32)
+  (f : Std.U32) (args : eval.Terms V) (l : engine.Live R) (key : R) :
+  Result ((alloc.vec.Vec (eval.Relation V R)) × (engine.Live R))
+  := do
+  let (t, table_mut_back) ← engine.table_mut rels p
+  let (o, m) ← coll.Map.remove collTupleInst.KeyInst l.results key
+  let old ←
+    match o with
+    | none => ok (alloc.vec.Vec.new R)
+    | some old1 => ok old1
+  let t1 ← engine.remove_all collKeyInst collTupleInst t old
+  let (o1, m1) ← coll.Map.remove collTupleInst.KeyInst l.members key
+  match o1 with
+  | none =>
+    let rels1 := table_mut_back t1
+    ok (rels1, { l with members := m1, results := m })
+  | some rows =>
+    let out ←
+      engine.group_results collKeyInst collTupleInst collFunctionsInst funs f
+        args l.cols key rows
+    let t2 ← engine.add_all collKeyInst collTupleInst t1 out
+    let t3 ← coll.dup collTupleInst.KeyInst key
+    let (_, m2) ← coll.Map.insert collTupleInst.KeyInst m1 t3 rows
+    let (_, m3) ← coll.Map.insert collTupleInst.KeyInst m t3 out
+    let rels1 := table_mut_back t2
+    ok (rels1, { l with members := m2, results := m3 })
+
+/-- [enfflash_core::engine::member]:
+    Source: 'src/engine.rs', lines 277:0-286:1 -/
+def engine.member
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (l : engine.Live R) (groups : alloc.vec.Vec Std.U32) (active : Bool)
+  (r : R) (touched : coll.Rows R) :
+  Result ((engine.Live R) × (coll.Rows R))
+  := do
+  let s ← collTupleInst.cells r
+  let env ← engine.valuation collKeyInst l.cols s
+  let o ← engine.project collKeyInst env groups
+  match o with
+  | none => fail panic
+  | some k =>
+    let key ← collTupleInst.make k
+    let (o1, m) ← coll.Map.remove collTupleInst.KeyInst l.members key
+    let rows ←
+      match o1 with
+      | none => coll.Rows.new collTupleInst.KeyInst
+      | some rows1 => ok rows1
+    let rows1 ←
+      if active
+      then
+        do
+        let t ← coll.dup collTupleInst.KeyInst r
+        let (_, rows2) ← coll.Rows.insert collTupleInst.KeyInst rows t
+        ok rows2
+      else
+        do
+        let (_, rows2) ← coll.Rows.remove collTupleInst.KeyInst rows r
+        ok rows2
+    let b ← coll.Rows.exceed collTupleInst.KeyInst rows1 0#usize
+    let m1 ←
+      if b
+      then
+        do
+        let t ← coll.dup collTupleInst.KeyInst key
+        let (_, m2) ← coll.Map.insert collTupleInst.KeyInst m t rows1
+        ok m2
+      else ok m
+    let (_, touched1) ← coll.Rows.insert collTupleInst.KeyInst touched key
+    ok ({ l with members := m1 }, touched1)
+
+/-- [enfflash_core::engine::update_live]: loop body 0:
+    Source: 'src/engine.rs', lines 257:4-261:5 -/
+@[rust_loop_body]
+def engine.update_live_loop0.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (groups : alloc.vec.Vec Std.U32) (added : alloc.vec.Vec R)
+  (l : engine.Live R) (touched : coll.Rows R) (j : Std.Usize) :
+  Result (ControlFlow ((engine.Live R) × (coll.Rows R) × Std.Usize)
+    ((engine.Live R) × (coll.Rows R)))
+  := do
+  let i := alloc.vec.Vec.len added
+  if j < i
+  then
+    let t ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) added j
+    let t1 ← coll.dup collTupleInst.KeyInst t
+    let (_, r) ← coll.Rows.insert collTupleInst.KeyInst l.snap t1
+    let (l1, touched1) ←
+      engine.member collKeyInst collTupleInst { l with snap := r } groups true
+        t touched
+    let j1 ← j + 1#usize
+    ok (cont (l1, touched1, j1))
+  else ok (done (l, touched))
+
+/-- [enfflash_core::engine::update_live]: loop 0:
+    Source: 'src/engine.rs', lines 257:4-261:5 -/
+@[rust_loop]
+def engine.update_live_loop0
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (groups : alloc.vec.Vec Std.U32) (l : engine.Live R)
+  (touched : coll.Rows R) (added : alloc.vec.Vec R) (j : Std.Usize) :
+  Result ((engine.Live R) × (coll.Rows R))
+  := do
+  loop
+    (fun (l1, touched1, j1) => engine.update_live_loop0.body collKeyInst
+      collTupleInst groups added l1 touched1 j1)
+    (l, touched, j)
+
+/-- [enfflash_core::engine::update_live]: loop body 1:
+    Source: 'src/engine.rs', lines 263:4-267:5 -/
+@[rust_loop_body]
+def engine.update_live_loop1.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (groups : alloc.vec.Vec Std.U32) (removed : alloc.vec.Vec R)
+  (l : engine.Live R) (touched : coll.Rows R) (j : Std.Usize) :
+  Result (ControlFlow ((engine.Live R) × (coll.Rows R) × Std.Usize)
+    ((engine.Live R) × (coll.Rows R)))
+  := do
+  let i := alloc.vec.Vec.len removed
+  if j < i
+  then
+    let t ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) removed j
+    let (_, r) ← coll.Rows.remove collTupleInst.KeyInst l.snap t
+    let (l1, touched1) ←
+      engine.member collKeyInst collTupleInst { l with snap := r } groups false
+        t touched
+    let j1 ← j + 1#usize
+    ok (cont (l1, touched1, j1))
+  else ok (done (l, touched))
+
+/-- [enfflash_core::engine::update_live]: loop 1:
+    Source: 'src/engine.rs', lines 263:4-267:5 -/
+@[rust_loop]
+def engine.update_live_loop1
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (groups : alloc.vec.Vec Std.U32) (l : engine.Live R)
+  (touched : coll.Rows R) (removed : alloc.vec.Vec R) (j : Std.Usize) :
+  Result ((engine.Live R) × (coll.Rows R))
+  := do
+  loop
+    (fun (l1, touched1, j1) => engine.update_live_loop1.body collKeyInst
+      collTupleInst groups removed l1 touched1 j1)
+    (l, touched, j)
+
+/-- [enfflash_core::engine::update_live]: loop body 2:
+    Source: 'src/engine.rs', lines 270:4-273:5 -/
+@[rust_loop_body]
+def engine.update_live_loop2.body
+  {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
+  coll.Tuple R V) (collFunctionsInst : coll.Functions F V) (funs : F)
+  (p : Std.U32) (f : Std.U32) (args : eval.Terms V) (keys : alloc.vec.Vec R)
+  (rels : alloc.vec.Vec (eval.Relation V R)) (l : engine.Live R)
+  (k : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec (eval.Relation V R)) × (engine.Live R)
+    × Std.Usize) ((alloc.vec.Vec (eval.Relation V R)) × (engine.Live R)))
+  := do
+  let i := alloc.vec.Vec.len keys
+  if k < i
+  then
+    let t ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) keys k
+    let (rels1, l1) ←
+      engine.regroup collKeyInst collTupleInst collFunctionsInst rels funs p f
+        args l t
+    let k1 ← k + 1#usize
+    ok (cont (rels1, l1, k1))
+  else ok (done (rels, l))
+
+/-- [enfflash_core::engine::update_live]: loop 2:
+    Source: 'src/engine.rs', lines 270:4-273:5 -/
+@[rust_loop]
+def engine.update_live_loop2
+  {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
+  coll.Tuple R V) (collFunctionsInst : coll.Functions F V)
+  (rels : alloc.vec.Vec (eval.Relation V R)) (funs : F) (l : engine.Live R)
+  (p : Std.U32) (f : Std.U32) (args : eval.Terms V) (keys : alloc.vec.Vec R)
+  (k : Std.Usize) :
+  Result ((alloc.vec.Vec (eval.Relation V R)) × (engine.Live R))
+  := do
+  loop
+    (fun (rels1, l1, k1) => engine.update_live_loop2.body collKeyInst
+      collTupleInst collFunctionsInst funs p f args keys rels1 l1 k1)
+    (rels, l, k)
+
+/-- [enfflash_core::engine::update_live]:
+    Source: 'src/engine.rs', lines 247:0-274:1 -/
+def engine.update_live
+  {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
+  coll.Tuple R V) (collFunctionsInst : coll.Functions F V)
+  (rels : alloc.vec.Vec (eval.Relation V R)) (funs : F) (d : engine.Def V)
+  (l : engine.Live R) :
+  Result ((alloc.vec.Vec (eval.Relation V R)) × (engine.Live R))
+  := do
+  match d with
+  | engine.Def.Table _ _ _ _ => fail panic
+  | engine.Def.Lagged _ _ _ _ _ => fail panic
+  | engine.Def.Let _ _ _ => fail panic
+  | engine.Def.Agg p f args groups _ _ =>
+    let touched ← coll.Rows.new collTupleInst.KeyInst
+    let (t, table_mut_back) ← engine.table_mut rels l.source
+    let (added, removed) ←
+      table.Table.diff collKeyInst collTupleInst t l.snap
+    let rels1 := table_mut_back t
+    let (l1, touched1) ←
+      engine.update_live_loop0 collKeyInst collTupleInst groups l touched added
+        0#usize
+    let (l2, touched2) ←
+      engine.update_live_loop1 collKeyInst collTupleInst groups l1 touched1
+        removed 0#usize
+    let keys ← coll.Rows.to_vec collTupleInst.KeyInst touched2
+    engine.update_live_loop2 collKeyInst collTupleInst collFunctionsInst rels1
+      funs l2 p f args keys 0#usize
+
 /-- [enfflash_core::engine::group]:
-    Source: 'src/engine.rs', lines 170:0-182:1 -/
+    Source: 'src/engine.rs', lines 344:0-356:1 -/
 def engine.group
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
   coll.Tuple R V) (collFunctionsInst : coll.Functions F V)
@@ -1855,7 +2551,7 @@ def engine.group
     coll.Groups.push collTupleInst.KeyInst by_group t vals
 
 /-- [enfflash_core::engine::aggregate]: loop body 0:
-    Source: 'src/engine.rs', lines 158:4-161:5 -/
+    Source: 'src/engine.rs', lines 332:4-335:5 -/
 @[rust_loop_body]
 def engine.aggregate_loop0.body
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -1884,7 +2580,7 @@ def engine.aggregate_loop0.body
   else ok (done by_group)
 
 /-- [enfflash_core::engine::aggregate]: loop 0:
-    Source: 'src/engine.rs', lines 158:4-161:5 -/
+    Source: 'src/engine.rs', lines 332:4-335:5 -/
 @[rust_loop]
 def engine.aggregate_loop0
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -1901,7 +2597,7 @@ def engine.aggregate_loop0
     (seen, by_group, i)
 
 /-- [enfflash_core::engine::aggregate]: loop body 1:
-    Source: 'src/engine.rs', lines 163:4-165:5 -/
+    Source: 'src/engine.rs', lines 337:4-339:5 -/
 @[rust_loop_body]
 def engine.aggregate_loop1.body
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -1921,7 +2617,7 @@ def engine.aggregate_loop1.body
     ok (cont (by_group1, out1))
 
 /-- [enfflash_core::engine::aggregate]: loop 1:
-    Source: 'src/engine.rs', lines 163:4-165:5 -/
+    Source: 'src/engine.rs', lines 337:4-339:5 -/
 @[rust_loop]
 def engine.aggregate_loop1
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -1936,7 +2632,7 @@ def engine.aggregate_loop1
     (by_group, out)
 
 /-- [enfflash_core::engine::aggregate]:
-    Source: 'src/engine.rs', lines 149:0-167:1 -/
+    Source: 'src/engine.rs', lines 323:0-341:1 -/
 def engine.aggregate
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
   coll.Tuple R V) (collFunctionsInst : coll.Functions F V)
@@ -2019,7 +2715,7 @@ def window.Op.row {R : Type} (self : window.Op R) : Result R := do
   | window.Op.Remove row _ _ _ _ => ok row
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::undo]:
-    Source: 'src/table.rs', lines 266:4-278:5 -/
+    Source: 'src/table.rs', lines 288:4-300:5 -/
 def table.Table.undo
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : table.Table V R) (c : table.Change R) :
@@ -2052,7 +2748,7 @@ def table.Table.undo
         ok self1
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::restore]: loop body 0:
-    Source: 'src/table.rs', lines 261:12-261:58
+    Source: 'src/table.rs', lines 283:12-283:58
     Visibility: public -/
 @[rust_loop_body]
 def table.Table.restore_loop.body
@@ -2069,7 +2765,7 @@ def table.Table.restore_loop.body
     ok (cont (j1, self1))
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::restore]: loop 0:
-    Source: 'src/table.rs', lines 261:12-261:58
+    Source: 'src/table.rs', lines 283:12-283:58
     Visibility: public -/
 @[rust_loop]
 def table.Table.restore_loop
@@ -2083,7 +2779,7 @@ def table.Table.restore_loop
     (j, self)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::restore]:
-    Source: 'src/table.rs', lines 259:4-264:5
+    Source: 'src/table.rs', lines 281:4-286:5
     Visibility: public -/
 def table.Table.restore
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -2099,149 +2795,8 @@ def table.Table.restore
         { self with journal := o1 }
     ok { self1 with journal := (some j1) }
 
-/-- [enfflash_core::window::{enfflash_core::window::Window<R>}::clear]:
-    Source: 'src/window.rs', lines 165:4-170:5
-    Visibility: public -/
-def window.Window.clear
-  {R : Type} (collKeyInst : coll.Key R) (self : window.Window R) :
-  Result (window.Window R)
-  := do
-  let c ← coll.Counts.clear collKeyInst self.active
-  let s ← coll.Schedule.clear collKeyInst self.entering
-  let s1 ← coll.Schedule.clear collKeyInst self.leaving
-  let s2 ← coll.Set.clear collKeyInst self.latest
-  ok { self with active := c, entering := s, leaving := s1, latest := s2 }
-
-/-- [enfflash_core::table::record_removals]: loop body 0:
-    Source: 'src/table.rs', lines 87:4-90:5 -/
-@[rust_loop_body]
-def table.record_removals_loop.body
-  {R : Type} (collKeyInst : coll.Key R) (rows : alloc.vec.Vec R)
-  (journal : coll.Stack (table.Change R)) (i : Std.Usize) :
-  Result (ControlFlow ((coll.Stack (table.Change R)) × Std.Usize) (coll.Stack
-    (table.Change R)))
-  := do
-  let i1 := alloc.vec.Vec.len rows
-  if i < i1
-  then
-    let t ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) rows i
-    let t1 ← coll.dup collKeyInst t
-    let journal1 ← coll.Stack.push journal (table.Change.Remove t1)
-    let i2 ← i + 1#usize
-    ok (cont (journal1, i2))
-  else ok (done journal)
-
-/-- [enfflash_core::table::record_removals]: loop 0:
-    Source: 'src/table.rs', lines 87:4-90:5 -/
-@[rust_loop]
-def table.record_removals_loop
-  {R : Type} (collKeyInst : coll.Key R) (journal : coll.Stack (table.Change R))
-  (rows : alloc.vec.Vec R) (i : Std.Usize) :
-  Result (coll.Stack (table.Change R))
-  := do
-  loop
-    (fun (journal1, i1) => table.record_removals_loop.body collKeyInst rows
-      journal1 i1)
-    (journal, i)
-
-/-- [enfflash_core::table::record_removals]:
-    Source: 'src/table.rs', lines 85:0-91:1 -/
-@[reducible]
-def table.record_removals
-  {R : Type} (collKeyInst : coll.Key R) (journal : coll.Stack (table.Change R))
-  (rows : alloc.vec.Vec R) :
-  Result (coll.Stack (table.Change R))
-  := do
-  table.record_removals_loop collKeyInst journal rows 0#usize
-
-/-- [enfflash_core::table::all_stale]: loop body 0:
-    Source: 'src/table.rs', lines 79:4-82:5 -/
-@[rust_loop_body]
-def table.all_stale_loop.body
-  {R : Type} (feeds : alloc.vec.Vec (table.Feed R)) (i : Std.Usize) :
-  Result (ControlFlow ((alloc.vec.Vec (table.Feed R)) × Std.Usize)
-    (alloc.vec.Vec (table.Feed R)))
-  := do
-  let i1 := alloc.vec.Vec.len feeds
-  if i < i1
-  then
-    let (_, index_mut_back) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-        (table.Feed R)) feeds i
-    let i2 ← i + 1#usize
-    let feeds1 := index_mut_back table.Feed.Stale
-    ok (cont (feeds1, i2))
-  else ok (done feeds)
-
-/-- [enfflash_core::table::all_stale]: loop 0:
-    Source: 'src/table.rs', lines 79:4-82:5 -/
-@[rust_loop]
-def table.all_stale_loop
-  {R : Type} (feeds : alloc.vec.Vec (table.Feed R)) (i : Std.Usize) :
-  Result (alloc.vec.Vec (table.Feed R))
-  := do
-  loop
-    (fun (feeds1, i1) => table.all_stale_loop.body feeds1 i1)
-    (feeds, i)
-
-/-- [enfflash_core::table::all_stale]:
-    Source: 'src/table.rs', lines 77:0-83:1 -/
-@[reducible]
-def table.all_stale
-  {R : Type} (collKeyInst : coll.Key R) (feeds : alloc.vec.Vec (table.Feed R))
-  :
-  Result (alloc.vec.Vec (table.Feed R))
-  := do
-  table.all_stale_loop feeds 0#usize
-
-/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::clear]:
-    Source: 'src/table.rs', lines 235:4-248:5
-    Visibility: public -/
-def table.Table.clear
-  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
-  R V) (self : table.Table V R) :
-  Result (table.Table V R)
-  := do
-  let o ←
-    match self.window with
-    | none => ok none
-    | some w =>
-      do
-      let b := core.option.Option.is_none self.journal
-      massert b
-      let w1 ← window.Window.clear collTupleInst.KeyInst w
-      ok (some w1)
-  let o1 ←
-    match self.journal with
-    | none => ok none
-    | some j =>
-      do
-      let v ← coll.Rows.to_vec collTupleInst.KeyInst self.rows
-      let j1 ← table.record_removals collTupleInst.KeyInst j v
-      ok (some j1)
-  let b ← coll.Rows.exceed collTupleInst.KeyInst self.rows 0#usize
-  let b1 ← if b
-             then ok true
-             else ok self.changed
-  let r ← coll.Rows.new collTupleInst.KeyInst
-  let i ← lift (core.num.U64.wrapping_add self.version 1#u64)
-  let v ← table.all_stale collTupleInst.KeyInst self.feeds
-  ok
-    {
-      self
-        with
-        rows := r,
-        index := (alloc.vec.Vec.new (coll.Buckets V R)),
-        window := o,
-        version := i,
-        changed := b1,
-        journal := o1,
-        feeds := v
-    }
-
 /-- [enfflash_core::engine::evaluate]:
-    Source: 'src/engine.rs', lines 212:0-245:1 -/
+    Source: 'src/engine.rs', lines 386:0-415:1 -/
 def engine.evaluate
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
   coll.Tuple R V) (collFunctionsInst : coll.Functions F V)
@@ -2277,22 +2832,20 @@ def engine.evaluate
       engine.rows_of collKeyInst collTupleInst collFunctionsInst rels funs body
         cols
     let (t, table_mut_back) ← engine.table_mut rels p
-    let t1 ← table.Table.clear collKeyInst collTupleInst t
-    let t2 ← engine.add_all collKeyInst collTupleInst t1 rows
-    let rels1 := table_mut_back t2
+    let t1 ← engine.set_rows collKeyInst collTupleInst t rows
+    let rels1 := table_mut_back t1
     ok (false, rels1)
   | engine.Def.Agg p f args groups vars body =>
     let rows ←
       engine.aggregate collKeyInst collTupleInst collFunctionsInst rels funs f
         args groups vars body
     let (t, table_mut_back) ← engine.table_mut rels p
-    let t1 ← table.Table.clear collKeyInst collTupleInst t
-    let t2 ← engine.add_all collKeyInst collTupleInst t1 rows
-    let rels1 := table_mut_back t2
+    let t1 ← engine.set_rows collKeyInst collTupleInst t rows
+    let rels1 := table_mut_back t1
     ok (false, rels1)
 
 /-- [enfflash_core::engine::defined]:
-    Source: 'src/engine.rs', lines 248:0-255:1 -/
+    Source: 'src/engine.rs', lines 418:0-425:1 -/
 def engine.defined {V : Type} (d : engine.Def V) : Result Std.U32 := do
   match d with
   | engine.Def.Table p _ _ _ => ok p
@@ -2301,7 +2854,7 @@ def engine.defined {V : Type} (d : engine.Def V) : Result Std.U32 := do
   | engine.Def.Agg p _ _ _ _ _ => ok p
 
 /-- [enfflash_core::engine::excused]: loop body 0:
-    Source: 'src/engine.rs', lines 262:4-267:1 -/
+    Source: 'src/engine.rs', lines 432:4-437:1 -/
 @[rust_loop_body]
 def engine.excused_loop.body
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -2327,7 +2880,7 @@ def engine.excused_loop.body
   else ok (done false)
 
 /-- [enfflash_core::engine::excused]: loop 0:
-    Source: 'src/engine.rs', lines 262:4-267:1 -/
+    Source: 'src/engine.rs', lines 432:4-437:1 -/
 @[rust_loop]
 def engine.excused_loop
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -2342,7 +2895,7 @@ def engine.excused_loop
     i
 
 /-- [enfflash_core::engine::excused]:
-    Source: 'src/engine.rs', lines 258:0-267:1 -/
+    Source: 'src/engine.rs', lines 428:0-437:1 -/
 @[reducible]
 def engine.excused
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -2355,7 +2908,7 @@ def engine.excused
     clauses 0#usize
 
 /-- [enfflash_core::engine::mark]: loop body 0:
-    Source: 'src/engine.rs', lines 272:4-275:5 -/
+    Source: 'src/engine.rs', lines 442:4-445:5 -/
 @[rust_loop_body]
 def engine.mark_loop.body
   (readers : alloc.vec.Vec Std.Usize) (dirty : alloc.vec.Vec Bool)
@@ -2377,7 +2930,7 @@ def engine.mark_loop.body
   else ok (done dirty)
 
 /-- [enfflash_core::engine::mark]: loop 0:
-    Source: 'src/engine.rs', lines 272:4-275:5 -/
+    Source: 'src/engine.rs', lines 442:4-445:5 -/
 @[rust_loop]
 def engine.mark_loop
   (dirty : alloc.vec.Vec Bool) (readers : alloc.vec.Vec Std.Usize)
@@ -2389,7 +2942,7 @@ def engine.mark_loop
     (dirty, i)
 
 /-- [enfflash_core::engine::mark]:
-    Source: 'src/engine.rs', lines 270:0-276:1 -/
+    Source: 'src/engine.rs', lines 440:0-446:1 -/
 @[reducible]
 def engine.mark
   (dirty : alloc.vec.Vec Bool) (readers : alloc.vec.Vec Std.Usize) :
@@ -2397,8 +2950,17 @@ def engine.mark
   := do
   engine.mark_loop dirty readers 0#usize
 
+/-- [enfflash_core::engine::is_lagged]:
+    Source: 'src/engine.rs', lines 767:0-772:1 -/
+def engine.is_lagged {V : Type} (d : engine.Def V) : Result Bool := do
+  match d with
+  | engine.Def.Table _ _ _ _ => ok false
+  | engine.Def.Lagged _ _ _ _ _ => ok true
+  | engine.Def.Let _ _ _ => ok false
+  | engine.Def.Agg _ _ _ _ _ _ => ok false
+
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::take_changed]:
-    Source: 'src/table.rs', lines 113:4-117:5
+    Source: 'src/table.rs', lines 124:4-128:5
     Visibility: public -/
 def table.Table.take_changed
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -2408,7 +2970,7 @@ def table.Table.take_changed
   ok (self.changed, { self with changed := false })
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::refresh_one]:
-    Source: 'src/engine.rs', lines 290:4-297:5 -/
+    Source: 'src/engine.rs', lines 460:4-470:5 -/
 def engine.Engine.refresh_one
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
   coll.Tuple R V) (collFunctionsInst : coll.Functions F V)
@@ -2419,37 +2981,59 @@ def engine.Engine.refresh_one
   let (_, index_mut_back) ←
     alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Bool)
       self.dirty i
+  let (o, index_mut_back1) ←
+    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
+      (engine.Live R))) self.live i
+  let (v, v1, b, o1) ←
+    match o with
+    | none =>
+      do
+      let d ←
+        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (engine.Def
+          V)) prog.defs i
+      let (b1, v2) ←
+        engine.evaluate collKeyInst collTupleInst collFunctionsInst self.rels
+          funs d
+      let v3 := index_mut_back false
+      ok (v2, v3, b1, none)
+    | some l =>
+      do
+      let d ←
+        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (engine.Def
+          V)) prog.defs i
+      let (v2, l1) ←
+        engine.update_live collKeyInst collTupleInst collFunctionsInst
+          self.rels funs d l
+      let v3 := index_mut_back false
+      ok (v2, v3, false, some l1)
+  let (_, index_mut_back2) ←
+    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Bool)
+      self.active i
   let d ←
     alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (engine.Def V))
       prog.defs i
-  let (b, v) ←
-    engine.evaluate collKeyInst collTupleInst collFunctionsInst self.rels funs
-      d
-  let (_, index_mut_back1) ←
-    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Bool)
-      self.active i
   let p ← engine.defined d
   let (t, table_mut_back) ← engine.table_mut v p
   let (b1, t1) ← table.Table.take_changed collKeyInst collTupleInst t
   if b1
   then
-    let v1 := index_mut_back false
     let i1 ← lift (UScalar.cast .Usize p)
     let v2 ←
       alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (alloc.vec.Vec
         Std.Usize)) prog.readers i1
     let v3 ← engine.mark v1 v2
     let v4 := table_mut_back t1
-    let v5 := index_mut_back1 b
-    ok { self with rels := v4, dirty := v3, active := v5 }
+    let v5 := index_mut_back2 b
+    let v6 := index_mut_back1 o1
+    ok { self with rels := v4, dirty := v3, active := v5, live := v6 }
   else
-    let v1 := table_mut_back t1
-    let v2 := index_mut_back false
-    let v3 := index_mut_back1 b
-    ok { self with rels := v1, dirty := v2, active := v3 }
+    let v2 := table_mut_back t1
+    let v3 := index_mut_back2 b
+    let v4 := index_mut_back1 o1
+    ok { self with rels := v2, dirty := v1, active := v3, live := v4 }
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::refresh]: loop body 0:
-    Source: 'src/engine.rs', lines 284:8-287:9 -/
+    Source: 'src/engine.rs', lines 454:8-457:9 -/
 @[rust_loop_body]
 def engine.Engine.refresh_loop.body
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -2467,15 +3051,23 @@ def engine.Engine.refresh_loop.body
     let self1 ←
       if b
       then
-        engine.Engine.refresh_one collKeyInst collTupleInst collFunctionsInst
-          self prog funs i
+        do
+        let d ←
+          alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+            (engine.Def V)) prog.defs i
+        let b1 ← engine.is_lagged d
+        if b1
+        then ok self
+        else
+          engine.Engine.refresh_one collKeyInst collTupleInst collFunctionsInst
+            self prog funs i
       else ok self
     let i2 ← i + 1#usize
     ok (cont (self1, i2))
   else ok (done self)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::refresh]: loop 0:
-    Source: 'src/engine.rs', lines 284:8-287:9 -/
+    Source: 'src/engine.rs', lines 454:8-457:9 -/
 @[rust_loop]
 def engine.Engine.refresh_loop
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -2490,7 +3082,7 @@ def engine.Engine.refresh_loop
     (self, i)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::refresh]:
-    Source: 'src/engine.rs', lines 282:4-288:5 -/
+    Source: 'src/engine.rs', lines 452:4-458:5 -/
 @[reducible]
 def engine.Engine.refresh
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -2502,7 +3094,7 @@ def engine.Engine.refresh
     prog funs 0#usize
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::happen]:
-    Source: 'src/engine.rs', lines 302:4-317:5 -/
+    Source: 'src/engine.rs', lines 475:4-491:5 -/
 def engine.Engine.happen
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : engine.Engine V R) (prog : engine.Program V) (cause : Bool)
@@ -2510,6 +3102,7 @@ def engine.Engine.happen
   Result (Bool × (engine.Engine V R))
   := do
   let p ← lift (UScalar.cast .Usize event)
+  let v ← alloc.vec.Vec.push self.eventful event
   if cause
   then
     let (r, index_mut_back) ←
@@ -2523,19 +3116,21 @@ def engine.Engine.happen
       let (b1, t2) ← table.Table.add collKeyInst collTupleInst t1 row
       if b1
       then
-        let v ←
+        let v1 ←
           alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
             (alloc.vec.Vec Std.Usize)) prog.readers p
-        let v1 ← engine.mark self.dirty v
-        let v2 := table_mut_back t2
-        let v3 := index_mut_back r1
-        ok (true, { self with rels := v2, caused := v3, dirty := v1 })
+        let v2 ← engine.mark self.dirty v1
+        let v3 := table_mut_back t2
+        let v4 := index_mut_back r1
+        ok (true,
+          { self with rels := v3, caused := v4, eventful := v, dirty := v2 })
       else
-        let v := table_mut_back t2
-        let v1 := index_mut_back r1
-        ok (true, { self with rels := v, caused := v1 })
-    else let v := index_mut_back r1
-         ok (false, { self with caused := v })
+        let v1 := table_mut_back t2
+        let v2 := index_mut_back r1
+        ok (true, { self with rels := v1, caused := v2, eventful := v })
+    else
+      let v1 := index_mut_back r1
+      ok (false, { self with caused := v1, eventful := v })
   else
     let (r, index_mut_back) ←
       alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (coll.Rows
@@ -2549,29 +3144,36 @@ def engine.Engine.happen
           R)) self.caused p
       let b1 ← coll.Rows.contains collTupleInst.KeyInst r2 row
       if b1
-      then let v := index_mut_back r1
-           ok (true, { self with suppressed := v })
+      then
+        let v1 := index_mut_back r1
+        ok (true, { self with suppressed := v1, eventful := v })
       else
         let (t1, table_mut_back) ← engine.table_mut self.rels event
         let (b2, t2) ← table.Table.remove collKeyInst collTupleInst t1 row
         if b2
         then
-          let v ←
+          let v1 ←
             alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
               (alloc.vec.Vec Std.Usize)) prog.readers p
-          let v1 ← engine.mark self.dirty v
-          let v2 := table_mut_back t2
-          let v3 := index_mut_back r1
-          ok (true, { self with rels := v2, suppressed := v3, dirty := v1 })
+          let v2 ← engine.mark self.dirty v1
+          let v3 := table_mut_back t2
+          let v4 := index_mut_back r1
+          ok (true,
+            {
+              self
+                with
+                rels := v3, suppressed := v4, eventful := v, dirty := v2
+            })
         else
-          let v := table_mut_back t2
-          let v1 := index_mut_back r1
-          ok (true, { self with rels := v, suppressed := v1 })
-    else let v := index_mut_back r1
-         ok (false, { self with suppressed := v })
+          let v1 := table_mut_back t2
+          let v2 := index_mut_back r1
+          ok (true, { self with rels := v1, suppressed := v2, eventful := v })
+    else
+      let v1 := index_mut_back r1
+      ok (false, { self with suppressed := v1, eventful := v })
 
 /-- [enfflash_core::engine::obligation]:
-    Source: 'src/engine.rs', lines 599:0-602:1 -/
+    Source: 'src/engine.rs', lines 789:0-792:1 -/
 def engine.obligation
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (rule : engine.Rule V) (row : R) (excuse : Std.Usize) (env : eval.Env V)
@@ -2582,7 +3184,7 @@ def engine.obligation
   ok { cause := rule.cause, event := rule.event, row, excuse, env := e }
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::apply_for]:
-    Source: 'src/engine.rs', lines 319:4-337:5 -/
+    Source: 'src/engine.rs', lines 493:4-511:5 -/
 def engine.Engine.apply_for
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
   coll.Tuple R V) (collFunctionsInst : coll.Functions F V)
@@ -2625,7 +3227,7 @@ def engine.Engine.apply_for
   else ok (false, self)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::apply]: loop body 0:
-    Source: 'src/engine.rs', lines 345:8-349:9 -/
+    Source: 'src/engine.rs', lines 519:8-523:9 -/
 @[rust_loop_body]
 def engine.Engine.apply_loop.body
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -2655,7 +3257,7 @@ def engine.Engine.apply_loop.body
   else ok (done (self, changed))
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::apply]: loop 0:
-    Source: 'src/engine.rs', lines 345:8-349:9 -/
+    Source: 'src/engine.rs', lines 519:8-523:9 -/
 @[rust_loop]
 def engine.Engine.apply_loop
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -2673,7 +3275,7 @@ def engine.Engine.apply_loop
     (self, changed, i1)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::apply]:
-    Source: 'src/engine.rs', lines 340:4-352:5 -/
+    Source: 'src/engine.rs', lines 514:4-526:5 -/
 def engine.Engine.apply
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
   coll.Tuple R V) (collFunctionsInst : coll.Functions F V)
@@ -2697,7 +3299,7 @@ def engine.Engine.apply
   else ok (changed, self1)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::pass]: loop body 0:
-    Source: 'src/engine.rs', lines 359:8-363:9 -/
+    Source: 'src/engine.rs', lines 533:8-537:9 -/
 @[rust_loop_body]
 def engine.Engine.pass_loop.body
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -2724,7 +3326,7 @@ def engine.Engine.pass_loop.body
   else ok (done (changed, self))
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::pass]: loop 0:
-    Source: 'src/engine.rs', lines 359:8-363:9 -/
+    Source: 'src/engine.rs', lines 533:8-537:9 -/
 @[rust_loop]
 def engine.Engine.pass_loop
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -2739,7 +3341,7 @@ def engine.Engine.pass_loop
     (self, changed, i)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::pass]:
-    Source: 'src/engine.rs', lines 355:4-365:5 -/
+    Source: 'src/engine.rs', lines 529:4-539:5 -/
 @[reducible]
 def engine.Engine.pass
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -2752,7 +3354,7 @@ def engine.Engine.pass
     funs now s false 0#usize
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::run]: loop body 0:
-    Source: 'src/engine.rs', lines 369:8-369:76 -/
+    Source: 'src/engine.rs', lines 543:8-543:76 -/
 @[rust_loop_body]
 def engine.Engine.run_loop.body
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -2773,7 +3375,7 @@ def engine.Engine.run_loop.body
   else ok (done self)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::run]: loop 0:
-    Source: 'src/engine.rs', lines 369:8-369:76 -/
+    Source: 'src/engine.rs', lines 543:8-543:76 -/
 @[rust_loop]
 def engine.Engine.run_loop
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -2788,7 +3390,7 @@ def engine.Engine.run_loop
     (self, again)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::run]:
-    Source: 'src/engine.rs', lines 367:4-370:5 -/
+    Source: 'src/engine.rs', lines 541:4-544:5 -/
 def engine.Engine.run
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
   coll.Tuple R V) (collFunctionsInst : coll.Functions F V)
@@ -3022,7 +3624,7 @@ def window.Window.advance
      }, changes2)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::advance]: loop body 0:
-    Source: 'src/table.rs', lines 227:12-229:13
+    Source: 'src/table.rs', lines 249:12-251:13
     Visibility: public -/
 @[rust_loop_body]
 def table.Table.advance_loop.body
@@ -3047,7 +3649,7 @@ def table.Table.advance_loop.body
       ok (cont (changes1, self1))
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::advance]: loop 0:
-    Source: 'src/table.rs', lines 227:12-229:13
+    Source: 'src/table.rs', lines 249:12-251:13
     Visibility: public -/
 @[rust_loop]
 def table.Table.advance_loop
@@ -3061,7 +3663,7 @@ def table.Table.advance_loop
     (changes, self)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::advance]:
-    Source: 'src/table.rs', lines 222:4-231:5
+    Source: 'src/table.rs', lines 244:4-253:5
     Visibility: public -/
 def table.Table.advance
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3080,7 +3682,7 @@ def table.Table.advance
       { self with window := (some w1) }
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::advance_one]:
-    Source: 'src/engine.rs', lines 383:4-394:5 -/
+    Source: 'src/engine.rs', lines 557:4-568:5 -/
 def engine.Engine.advance_one
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : engine.Engine V R) (prog : engine.Program V) (now : Std.U64)
@@ -3111,7 +3713,7 @@ def engine.Engine.advance_one
   | engine.Def.Agg _ _ _ _ _ _ => ok self
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::advance]: loop body 0:
-    Source: 'src/engine.rs', lines 377:8-380:9 -/
+    Source: 'src/engine.rs', lines 551:8-554:9 -/
 @[rust_loop_body]
 def engine.Engine.advance_loop.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3129,7 +3731,7 @@ def engine.Engine.advance_loop.body
   else ok (done self)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::advance]: loop 0:
-    Source: 'src/engine.rs', lines 377:8-380:9 -/
+    Source: 'src/engine.rs', lines 551:8-554:9 -/
 @[rust_loop]
 def engine.Engine.advance_loop
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3143,7 +3745,7 @@ def engine.Engine.advance_loop
     (self, i)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::advance]:
-    Source: 'src/engine.rs', lines 375:4-381:5 -/
+    Source: 'src/engine.rs', lines 549:4-555:5 -/
 @[reducible]
 def engine.Engine.advance
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3153,7 +3755,7 @@ def engine.Engine.advance
   engine.Engine.advance_loop collKeyInst collTupleInst self prog now 0#usize
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::arm]:
-    Source: 'src/table.rs', lines 253:4-253:64
+    Source: 'src/table.rs', lines 275:4-275:64
     Visibility: public -/
 def table.Table.arm
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3163,8 +3765,159 @@ def table.Table.arm
   let s ← coll.Stack.new (table.Change R)
   ok { self with journal := (some s) }
 
+/-- [enfflash_core::window::{enfflash_core::window::Window<R>}::clear]:
+    Source: 'src/window.rs', lines 165:4-170:5
+    Visibility: public -/
+def window.Window.clear
+  {R : Type} (collKeyInst : coll.Key R) (self : window.Window R) :
+  Result (window.Window R)
+  := do
+  let c ← coll.Counts.clear collKeyInst self.active
+  let s ← coll.Schedule.clear collKeyInst self.entering
+  let s1 ← coll.Schedule.clear collKeyInst self.leaving
+  let s2 ← coll.Set.clear collKeyInst self.latest
+  ok { self with active := c, entering := s, leaving := s1, latest := s2 }
+
+/-- [enfflash_core::table::record_removals]: loop body 0:
+    Source: 'src/table.rs', lines 90:4-93:5 -/
+@[rust_loop_body]
+def table.record_removals_loop.body
+  {R : Type} (collKeyInst : coll.Key R) (rows : alloc.vec.Vec R)
+  (journal : coll.Stack (table.Change R)) (i : Std.Usize) :
+  Result (ControlFlow ((coll.Stack (table.Change R)) × Std.Usize) (coll.Stack
+    (table.Change R)))
+  := do
+  let i1 := alloc.vec.Vec.len rows
+  if i < i1
+  then
+    let t ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) rows i
+    let t1 ← coll.dup collKeyInst t
+    let journal1 ← coll.Stack.push journal (table.Change.Remove t1)
+    let i2 ← i + 1#usize
+    ok (cont (journal1, i2))
+  else ok (done journal)
+
+/-- [enfflash_core::table::record_removals]: loop 0:
+    Source: 'src/table.rs', lines 90:4-93:5 -/
+@[rust_loop]
+def table.record_removals_loop
+  {R : Type} (collKeyInst : coll.Key R) (journal : coll.Stack (table.Change R))
+  (rows : alloc.vec.Vec R) (i : Std.Usize) :
+  Result (coll.Stack (table.Change R))
+  := do
+  loop
+    (fun (journal1, i1) => table.record_removals_loop.body collKeyInst rows
+      journal1 i1)
+    (journal, i)
+
+/-- [enfflash_core::table::record_removals]:
+    Source: 'src/table.rs', lines 88:0-94:1 -/
+@[reducible]
+def table.record_removals
+  {R : Type} (collKeyInst : coll.Key R) (journal : coll.Stack (table.Change R))
+  (rows : alloc.vec.Vec R) :
+  Result (coll.Stack (table.Change R))
+  := do
+  table.record_removals_loop collKeyInst journal rows 0#usize
+
+/-- [enfflash_core::table::all_stale]: loop body 0:
+    Source: 'src/table.rs', lines 82:4-85:5 -/
+@[rust_loop_body]
+def table.all_stale_loop.body
+  {R : Type} (feeds : alloc.vec.Vec (table.Feed R)) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec (table.Feed R)) × Std.Usize)
+    (alloc.vec.Vec (table.Feed R)))
+  := do
+  let i1 := alloc.vec.Vec.len feeds
+  if i < i1
+  then
+    let (_, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+        (table.Feed R)) feeds i
+    let i2 ← i + 1#usize
+    let feeds1 := index_mut_back table.Feed.Stale
+    ok (cont (feeds1, i2))
+  else ok (done feeds)
+
+/-- [enfflash_core::table::all_stale]: loop 0:
+    Source: 'src/table.rs', lines 82:4-85:5 -/
+@[rust_loop]
+def table.all_stale_loop
+  {R : Type} (feeds : alloc.vec.Vec (table.Feed R)) (i : Std.Usize) :
+  Result (alloc.vec.Vec (table.Feed R))
+  := do
+  loop
+    (fun (feeds1, i1) => table.all_stale_loop.body feeds1 i1)
+    (feeds, i)
+
+/-- [enfflash_core::table::all_stale]:
+    Source: 'src/table.rs', lines 80:0-86:1 -/
+@[reducible]
+def table.all_stale
+  {R : Type} (collKeyInst : coll.Key R) (feeds : alloc.vec.Vec (table.Feed R))
+  :
+  Result (alloc.vec.Vec (table.Feed R))
+  := do
+  table.all_stale_loop feeds 0#usize
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::clear]:
+    Source: 'src/table.rs', lines 257:4-270:5
+    Visibility: public -/
+def table.Table.clear
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) :
+  Result (table.Table V R)
+  := do
+  let o ←
+    match self.window with
+    | none => ok none
+    | some w =>
+      do
+      let b := core.option.Option.is_none self.journal
+      massert b
+      let w1 ← window.Window.clear collTupleInst.KeyInst w
+      ok (some w1)
+  let o1 ←
+    match self.journal with
+    | none => ok none
+    | some j =>
+      do
+      let v ← coll.Rows.to_vec collTupleInst.KeyInst self.rows
+      let j1 ← table.record_removals collTupleInst.KeyInst j v
+      ok (some j1)
+  let b ← coll.Rows.exceed collTupleInst.KeyInst self.rows 0#usize
+  let b1 ← if b
+             then ok true
+             else ok self.changed
+  let r ← coll.Rows.clear collTupleInst.KeyInst self.rows
+  let i ← lift (core.num.U64.wrapping_add self.version 1#u64)
+  let v ← table.all_stale collTupleInst.KeyInst self.feeds
+  ok
+    {
+      self
+        with
+        rows := r,
+        index := (alloc.vec.Vec.new (coll.Buckets V R)),
+        window := o,
+        version := i,
+        changed := b1,
+        journal := o1,
+        feeds := v
+    }
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::is_windowed]:
+    Source: 'src/table.rs', lines 117:4-117:63
+    Visibility: public -/
+def table.Table.is_windowed
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (self : table.Table V R) :
+  Result Bool
+  := do
+  ok (core.option.Option.is_some self.window)
+
 /-- [enfflash_core::engine::in_window]:
-    Source: 'src/engine.rs', lines 585:0-597:1 -/
+    Source: 'src/engine.rs', lines 775:0-787:1 -/
 def engine.in_window
   (filled : Option Std.U64) (a : Std.U64) (b : Option Std.U64) (now : Std.U64)
   :
@@ -3181,7 +3934,7 @@ def engine.in_window
          | some b1 => ok (gap <= b1)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::prepare_one]:
-    Source: 'src/engine.rs', lines 405:4-422:5 -/
+    Source: 'src/engine.rs', lines 579:4-599:5 -/
 def engine.Engine.prepare_one
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : engine.Engine V R) (prog : engine.Program V) (now : Std.U64)
@@ -3200,12 +3953,17 @@ def engine.Engine.prepare_one
         self.active i
     if b
     then
-      let (_, index_mut_back) ←
-        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Bool)
-          self.dirty i
-      let v := table_mut_back t1
-      let v1 := index_mut_back true
-      ok { self with rels := v, dirty := v1 }
+      let b1 ← table.Table.is_windowed collKeyInst collTupleInst t1
+      if b1
+      then
+        let (_, index_mut_back) ←
+          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Bool)
+            self.dirty i
+        let v := table_mut_back t1
+        let v1 := index_mut_back true
+        ok { self with rels := v, dirty := v1 }
+      else let v := table_mut_back t1
+           ok { self with rels := v }
     else let v := table_mut_back t1
          ok { self with rels := v }
   | engine.Def.Lagged p _ a b _ =>
@@ -3216,25 +3974,31 @@ def engine.Engine.prepare_one
     if b1
     then ok self
     else
+      let (_, index_mut_back) ←
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Bool)
+          self.dirty i
       let (t, table_mut_back) ← engine.table_mut self.rels p
       let t1 ← table.Table.clear collKeyInst collTupleInst t
       let (b2, t2) ← table.Table.take_changed collKeyInst collTupleInst t1
       if b2
       then
+        let v := index_mut_back true
         let i1 ← lift (UScalar.cast .Usize p)
-        let v ←
+        let v1 ←
           alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
             (alloc.vec.Vec Std.Usize)) prog.readers i1
-        let v1 ← engine.mark self.dirty v
-        let v2 := table_mut_back t2
-        ok { self with rels := v2, dirty := v1 }
-      else let v := table_mut_back t2
-           ok { self with rels := v }
+        let v2 ← engine.mark v v1
+        let v3 := table_mut_back t2
+        ok { self with rels := v3, dirty := v2 }
+      else
+        let v := table_mut_back t2
+        let v1 := index_mut_back true
+        ok { self with rels := v, dirty := v1 }
   | engine.Def.Let _ _ _ => ok self
   | engine.Def.Agg _ _ _ _ _ _ => ok self
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::prepare]: loop body 0:
-    Source: 'src/engine.rs', lines 399:8-402:9 -/
+    Source: 'src/engine.rs', lines 573:8-576:9 -/
 @[rust_loop_body]
 def engine.Engine.prepare_loop.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3252,7 +4016,7 @@ def engine.Engine.prepare_loop.body
   else ok (done self)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::prepare]: loop 0:
-    Source: 'src/engine.rs', lines 399:8-402:9 -/
+    Source: 'src/engine.rs', lines 573:8-576:9 -/
 @[rust_loop]
 def engine.Engine.prepare_loop
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3266,7 +4030,7 @@ def engine.Engine.prepare_loop
     (self, i)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::prepare]:
-    Source: 'src/engine.rs', lines 397:4-403:5 -/
+    Source: 'src/engine.rs', lines 571:4-577:5 -/
 @[reducible]
 def engine.Engine.prepare
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3276,49 +4040,51 @@ def engine.Engine.prepare
   engine.Engine.prepare_loop collKeyInst collTupleInst self prog now 0#usize
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::forget_one]:
-    Source: 'src/engine.rs', lines 440:4-450:5 -/
+    Source: 'src/engine.rs', lines 619:4-629:5 -/
 def engine.Engine.forget_one
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : engine.Engine V R) (prog : engine.Program V) (p : Std.Usize) :
   Result (engine.Engine V R)
   := do
-  let r ← coll.Rows.new collTupleInst.KeyInst
-  let (_, index_mut_back) ←
+  let (r, index_mut_back) ←
     alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (coll.Rows
       R)) self.input p
-  let (_, index_mut_back1) ←
+  let r1 ← coll.Rows.clear collTupleInst.KeyInst r
+  let (r2, index_mut_back1) ←
     alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (coll.Rows
       R)) self.caused p
-  let (_, index_mut_back2) ←
+  let r3 ← coll.Rows.clear collTupleInst.KeyInst r2
+  let (r4, index_mut_back2) ←
     alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (coll.Rows
       R)) self.suppressed p
-  let (r1, index_mut_back3) ←
+  let r5 ← coll.Rows.clear collTupleInst.KeyInst r4
+  let (r6, index_mut_back3) ←
     alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
       (eval.Relation V R)) self.rels p
-  let (v, v1, v2, r2) ←
-    match r1 with
+  let (v, v1, v2, r7) ←
+    match r6 with
     | eval.Relation.Rows t =>
       do
       let t1 ← table.Table.clear collKeyInst collTupleInst t
-      let v3 := index_mut_back2 r
-      let v4 := index_mut_back1 r
-      let v5 := index_mut_back r
+      let v3 := index_mut_back2 r5
+      let v4 := index_mut_back1 r3
+      let v5 := index_mut_back r1
       ok (v5, v4, v3, eval.Relation.Rows t1)
     | eval.Relation.Test _ _ =>
-      let v3 := index_mut_back2 r
-      let v4 := index_mut_back1 r
-      let v5 := index_mut_back r
-      ok (v5, v4, v3, r1)
+      let v3 := index_mut_back2 r5
+      let v4 := index_mut_back1 r3
+      let v5 := index_mut_back r1
+      ok (v5, v4, v3, r6)
     | eval.Relation.Check _ =>
-      let v3 := index_mut_back2 r
-      let v4 := index_mut_back1 r
-      let v5 := index_mut_back r
-      ok (v5, v4, v3, r1)
+      let v3 := index_mut_back2 r5
+      let v4 := index_mut_back1 r3
+      let v5 := index_mut_back r1
+      ok (v5, v4, v3, r6)
   let v3 ←
     alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (alloc.vec.Vec
       Std.Usize)) prog.readers p
   let v4 ← engine.mark self.dirty v3
-  let v5 := index_mut_back3 r2
+  let v5 := index_mut_back3 r7
   ok
     {
       self
@@ -3327,7 +4093,7 @@ def engine.Engine.forget_one
     }
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::has_events]:
-    Source: 'src/engine.rs', lines 434:4-438:5 -/
+    Source: 'src/engine.rs', lines 613:4-617:5 -/
 def engine.Engine.has_events
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : engine.Engine V R) (p : Std.Usize) :
@@ -3353,76 +4119,58 @@ def engine.Engine.has_events
       coll.Rows.exceed collTupleInst.KeyInst r2 0#usize
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::forget_events]: loop body 0:
-    Source: 'src/engine.rs', lines 427:8-430:9 -/
+    Source: 'src/engine.rs', lines 605:8-609:9 -/
 @[rust_loop_body]
 def engine.Engine.forget_events_loop.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
-  R V) (prog : engine.Program V) (self : engine.Engine V R) (p : Std.Usize) :
-  Result (ControlFlow ((engine.Engine V R) × Std.Usize) ((alloc.vec.Vec
-    (eval.Relation V R)) × (alloc.vec.Vec (coll.Rows R)) × (alloc.vec.Vec
-    (coll.Rows R)) × (alloc.vec.Vec (coll.Rows R)) × (alloc.vec.Vec Bool) ×
-    (alloc.vec.Vec Bool) × (alloc.vec.Vec (Option Std.U64)) × (coll.Agenda
-    (engine.Obligation V R)) × (coll.Agenda (engine.Obligation V R)) ×
-    Std.U64 × Bool))
+  R V) (prog : engine.Program V) (eventful : alloc.vec.Vec Std.U32)
+  (self : engine.Engine V R) (i : Std.Usize) :
+  Result (ControlFlow ((engine.Engine V R) × Std.Usize) (engine.Engine V R))
   := do
-  let i := alloc.vec.Vec.len self.input
-  if p < i
+  let i1 := alloc.vec.Vec.len eventful
+  if i < i1
   then
+    let i2 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U32)
+        eventful i
+    let p ← lift (UScalar.cast .Usize i2)
     let b ← engine.Engine.has_events collKeyInst collTupleInst self p
     let self1 ←
       if b
       then engine.Engine.forget_one collKeyInst collTupleInst self prog p
       else ok self
-    let p1 ← p + 1#usize
-    ok (cont (self1, p1))
-  else
-    ok (done (self.rels, self.input, self.caused, self.suppressed, self.dirty,
-      self.active, self.filled, self.timed, self.counted, self.len, self.last))
+    let i3 ← i + 1#usize
+    ok (cont (self1, i3))
+  else ok (done self)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::forget_events]: loop 0:
-    Source: 'src/engine.rs', lines 427:8-430:9 -/
+    Source: 'src/engine.rs', lines 605:8-609:9 -/
 @[rust_loop]
 def engine.Engine.forget_events_loop
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
-  R V) (self : engine.Engine V R) (prog : engine.Program V) (p : Std.Usize) :
-  Result ((alloc.vec.Vec (eval.Relation V R)) × (alloc.vec.Vec (coll.Rows R))
-    × (alloc.vec.Vec (coll.Rows R)) × (alloc.vec.Vec (coll.Rows R)) ×
-    (alloc.vec.Vec Bool) × (alloc.vec.Vec Bool) × (alloc.vec.Vec (Option
-    Std.U64)) × (coll.Agenda (engine.Obligation V R)) × (coll.Agenda
-    (engine.Obligation V R)) × Std.U64 × Bool)
+  R V) (self : engine.Engine V R) (prog : engine.Program V)
+  (eventful : alloc.vec.Vec Std.U32) (i : Std.Usize) :
+  Result (engine.Engine V R)
   := do
   loop
-    (fun (self1, p1) => engine.Engine.forget_events_loop.body collKeyInst
-      collTupleInst prog self1 p1)
-    (self, p)
+    (fun (self1, i1) => engine.Engine.forget_events_loop.body collKeyInst
+      collTupleInst prog eventful self1 i1)
+    (self, i)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::forget_events]:
-    Source: 'src/engine.rs', lines 425:4-431:5 -/
+    Source: 'src/engine.rs', lines 602:4-610:5 -/
 def engine.Engine.forget_events
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : engine.Engine V R) (prog : engine.Program V) :
   Result (engine.Engine V R)
   := do
-  let (v, v1, v2, v3, v4, v5, v6, a, a1, i, b) ←
-    engine.Engine.forget_events_loop collKeyInst collTupleInst self prog
-      0#usize
-  ok
-    {
-      rels := v,
-      input := v1,
-      caused := v2,
-      suppressed := v3,
-      dirty := v4,
-      active := v5,
-      filled := v6,
-      timed := a,
-      counted := a1,
-      len := i,
-      last := b
-    }
+  let (eventful, v) :=
+    core.mem.replace self.eventful (alloc.vec.Vec.new Std.U32)
+  engine.Engine.forget_events_loop collKeyInst collTupleInst
+    { self with eventful := v } prog eventful 0#usize
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::receive_one]:
-    Source: 'src/engine.rs', lines 461:4-465:5 -/
+    Source: 'src/engine.rs', lines 640:4-645:5 -/
 def engine.Engine.receive_one
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : engine.Engine V R) (prog : engine.Program V) (event : Std.U32)
@@ -3430,6 +4178,7 @@ def engine.Engine.receive_one
   Result (engine.Engine V R)
   := do
   let p ← lift (UScalar.cast .Usize event)
+  let v ← alloc.vec.Vec.push self.eventful event
   let (r, index_mut_back) ←
     alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (coll.Rows
       R)) self.input p
@@ -3441,22 +4190,22 @@ def engine.Engine.receive_one
     let (b1, t2) ← table.Table.add collKeyInst collTupleInst t1 row
     if b1
     then
-      let v ←
+      let v1 ←
         alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
           (alloc.vec.Vec Std.Usize)) prog.readers p
-      let v1 ← engine.mark self.dirty v
-      let v2 := table_mut_back t2
-      let v3 := index_mut_back r1
-      ok { self with rels := v2, input := v3, dirty := v1 }
+      let v2 ← engine.mark self.dirty v1
+      let v3 := table_mut_back t2
+      let v4 := index_mut_back r1
+      ok { self with rels := v3, input := v4, eventful := v, dirty := v2 }
     else
-      let v := table_mut_back t2
-      let v1 := index_mut_back r1
-      ok { self with rels := v, input := v1 }
-  else let v := index_mut_back r1
-       ok { self with input := v }
+      let v1 := table_mut_back t2
+      let v2 := index_mut_back r1
+      ok { self with rels := v1, input := v2, eventful := v }
+  else let v1 := index_mut_back r1
+       ok { self with input := v1, eventful := v }
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::receive]: loop body 0:
-    Source: 'src/engine.rs', lines 454:8-458:9 -/
+    Source: 'src/engine.rs', lines 633:8-637:9 -/
 @[rust_loop_body]
 def engine.Engine.receive_loop.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3477,7 +4226,7 @@ def engine.Engine.receive_loop.body
   else ok (done self)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::receive]: loop 0:
-    Source: 'src/engine.rs', lines 454:8-458:9 -/
+    Source: 'src/engine.rs', lines 633:8-637:9 -/
 @[rust_loop]
 def engine.Engine.receive_loop
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3491,7 +4240,7 @@ def engine.Engine.receive_loop
     (self, i)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::receive]:
-    Source: 'src/engine.rs', lines 452:4-459:5 -/
+    Source: 'src/engine.rs', lines 631:4-638:5 -/
 @[reducible]
 def engine.Engine.receive
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3502,7 +4251,7 @@ def engine.Engine.receive
   engine.Engine.receive_loop collKeyInst collTupleInst self prog events 0#usize
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::fulfil]: loop body 0:
-    Source: 'src/engine.rs', lines 469:8-472:9 -/
+    Source: 'src/engine.rs', lines 649:8-652:9 -/
 @[rust_loop_body]
 def engine.Engine.fulfil_loop.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3524,7 +4273,7 @@ def engine.Engine.fulfil_loop.body
   else ok (done self)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::fulfil]: loop 0:
-    Source: 'src/engine.rs', lines 469:8-472:9 -/
+    Source: 'src/engine.rs', lines 649:8-652:9 -/
 @[rust_loop]
 def engine.Engine.fulfil_loop
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3538,7 +4287,7 @@ def engine.Engine.fulfil_loop
     (self, i)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::fulfil]:
-    Source: 'src/engine.rs', lines 467:4-473:5 -/
+    Source: 'src/engine.rs', lines 647:4-653:5 -/
 @[reducible]
 def engine.Engine.fulfil
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3549,7 +4298,7 @@ def engine.Engine.fulfil
   engine.Engine.fulfil_loop collKeyInst collTupleInst self prog due 0#usize
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Obligation<V, R>}::copy]:
-    Source: 'src/engine.rs', lines 605:4-608:5 -/
+    Source: 'src/engine.rs', lines 795:4-798:5 -/
 def engine.Obligation.copy
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collKeyInst1 : coll.Key R)
   (self : engine.Obligation V R) :
@@ -3560,7 +4309,7 @@ def engine.Obligation.copy
   ok { self with row := t, env := e }
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::required]: loop body 0:
-    Source: 'src/engine.rs', lines 481:8-486:9 -/
+    Source: 'src/engine.rs', lines 661:8-666:9 -/
 @[rust_loop_body]
 def engine.Engine.required_loop.body
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -3595,7 +4344,7 @@ def engine.Engine.required_loop.body
   else ok (done out)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::required]: loop 0:
-    Source: 'src/engine.rs', lines 481:8-486:9 -/
+    Source: 'src/engine.rs', lines 661:8-666:9 -/
 @[rust_loop]
 def engine.Engine.required_loop
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -3611,7 +4360,7 @@ def engine.Engine.required_loop
     (out, i)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::required]:
-    Source: 'src/engine.rs', lines 476:4-488:5 -/
+    Source: 'src/engine.rs', lines 656:4-668:5 -/
 @[reducible]
 def engine.Engine.required
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -3624,7 +4373,7 @@ def engine.Engine.required
     prog funs due (alloc.vec.Vec.new (engine.Obligation V R)) 0#usize
 
 /-- [enfflash_core::engine::fill]:
-    Source: 'src/engine.rs', lines 575:0-582:1 -/
+    Source: 'src/engine.rs', lines 758:0-765:1 -/
 def engine.fill
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
   coll.Tuple R V) (collFunctionsInst : coll.Functions F V)
@@ -3640,7 +4389,7 @@ def engine.fill
   | engine.Def.Agg _ _ _ _ _ _ => ok (alloc.vec.Vec.new R)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::disarm]:
-    Source: 'src/table.rs', lines 256:4-256:53
+    Source: 'src/table.rs', lines 278:4-278:53
     Visibility: public -/
 def table.Table.disarm
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3650,11 +4399,11 @@ def table.Table.disarm
   ok { self with journal := none }
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::commit_one]:
-    Source: 'src/engine.rs', lines 526:4-539:5 -/
+    Source: 'src/engine.rs', lines 709:4-722:5 -/
 def engine.Engine.commit_one
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (self : engine.Engine V R) (prog : engine.Program V) (now : Std.U64)
-  (i : Std.Usize) (rows : alloc.vec.Vec R) :
+  (i : Std.Usize) (rows : Option (alloc.vec.Vec R)) :
   Result (engine.Engine V R)
   := do
   let d ←
@@ -3667,79 +4416,103 @@ def engine.Engine.commit_one
     let v := table_mut_back t1
     ok { self with rels := v }
   | engine.Def.Lagged p _ _ _ _ =>
-    let (t, table_mut_back) ← engine.table_mut self.rels p
-    let t1 ← table.Table.clear collKeyInst collTupleInst t
-    let t2 ← engine.add_all collKeyInst collTupleInst t1 rows
     let (_, index_mut_back) ←
       alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
         Std.U64)) self.filled i
-    let (b, t3) ← table.Table.take_changed collKeyInst collTupleInst t2
-    if b
-    then
-      let i1 ← lift (UScalar.cast .Usize p)
-      let v ←
-        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
-          (alloc.vec.Vec Std.Usize)) prog.readers i1
-      let v1 ← engine.mark self.dirty v
-      let v2 := table_mut_back t3
-      let v3 := index_mut_back (some now)
-      ok { self with rels := v2, dirty := v1, filled := v3 }
-    else
-      let v := table_mut_back t3
-      let v1 := index_mut_back (some now)
-      ok { self with rels := v, filled := v1 }
+    match rows with
+    | none => let v := index_mut_back (some now)
+              ok { self with filled := v }
+    | some rows1 =>
+      let (t, table_mut_back) ← engine.table_mut self.rels p
+      let t1 ← engine.set_rows collKeyInst collTupleInst t rows1
+      let (b, t2) ← table.Table.take_changed collKeyInst collTupleInst t1
+      if b
+      then
+        let i1 ← lift (UScalar.cast .Usize p)
+        let v ←
+          alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+            (alloc.vec.Vec Std.Usize)) prog.readers i1
+        let v1 ← engine.mark self.dirty v
+        let v2 := table_mut_back t2
+        let v3 := index_mut_back (some now)
+        ok { self with rels := v2, dirty := v1, filled := v3 }
+      else
+        let v := table_mut_back t2
+        let v1 := index_mut_back (some now)
+        ok { self with rels := v, filled := v1 }
   | engine.Def.Let _ _ _ => ok self
   | engine.Def.Agg _ _ _ _ _ _ => ok self
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::commit]: loop body 0:
-    Source: 'src/engine.rs', lines 515:8-518:9 -/
+    Source: 'src/engine.rs', lines 695:8-701:9 -/
 @[rust_loop_body]
 def engine.Engine.commit_loop0.body
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
   coll.Tuple R V) (collFunctionsInst : coll.Functions F V)
-  (self : engine.Engine V R) (prog : engine.Program V) (funs : F)
-  (fills : alloc.vec.Vec (alloc.vec.Vec R)) (i : Std.Usize) :
-  Result (ControlFlow ((alloc.vec.Vec (alloc.vec.Vec R)) × Std.Usize)
-    ((engine.Engine V R) × (alloc.vec.Vec (engine.Def V)) × (alloc.vec.Vec
-    (engine.Section V)) × (alloc.vec.Vec (alloc.vec.Vec Std.Usize)) ×
-    (alloc.vec.Vec (alloc.vec.Vec (eval.Clause V))) × (alloc.vec.Vec
-    (alloc.vec.Vec R))))
+  (prog : engine.Program V) (funs : F) (self : engine.Engine V R)
+  (fills : alloc.vec.Vec (Option (alloc.vec.Vec R))) (i : Std.Usize) :
+  Result (ControlFlow ((engine.Engine V R) × (alloc.vec.Vec (Option
+    (alloc.vec.Vec R))) × Std.Usize) ((engine.Engine V R) × (alloc.vec.Vec
+    (engine.Def V)) × (alloc.vec.Vec (engine.Section V)) × (alloc.vec.Vec
+    (alloc.vec.Vec Std.Usize)) × (alloc.vec.Vec (alloc.vec.Vec (eval.Clause
+    V))) × (alloc.vec.Vec (Option (alloc.vec.Vec R)))))
   := do
   let i1 := alloc.vec.Vec.len prog.defs
   if i < i1
   then
-    let d ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (engine.Def
-        V)) prog.defs i
-    let v ←
-      engine.fill collKeyInst collTupleInst collFunctionsInst self.rels funs d
-    let fills1 ← alloc.vec.Vec.push fills v
-    let i2 ← i + 1#usize
-    ok (cont (fills1, i2))
+    let b ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Bool)
+        self.dirty i
+    if b
+    then
+      let d ←
+        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (engine.Def
+          V)) prog.defs i
+      let b1 ← engine.is_lagged d
+      if b1
+      then
+        let (_, index_mut_back) ←
+          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Bool)
+            self.dirty i
+        let v ←
+          engine.fill collKeyInst collTupleInst collFunctionsInst self.rels
+            funs d
+        let fills1 ← alloc.vec.Vec.push fills (some v)
+        let i2 ← i + 1#usize
+        let v1 := index_mut_back false
+        ok (cont ({ self with dirty := v1 }, fills1, i2))
+      else
+        let fills1 ← alloc.vec.Vec.push fills none
+        let i2 ← i + 1#usize
+        ok (cont (self, fills1, i2))
+    else
+      let fills1 ← alloc.vec.Vec.push fills none
+      let i2 ← i + 1#usize
+      ok (cont (self, fills1, i2))
   else
     ok (done (self, prog.defs, prog.sections, prog.readers, prog.excuses,
       fills))
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::commit]: loop 0:
-    Source: 'src/engine.rs', lines 515:8-518:9 -/
+    Source: 'src/engine.rs', lines 695:8-701:9 -/
 @[rust_loop]
 def engine.Engine.commit_loop0
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
   coll.Tuple R V) (collFunctionsInst : coll.Functions F V)
   (self : engine.Engine V R) (prog : engine.Program V) (funs : F)
-  (fills : alloc.vec.Vec (alloc.vec.Vec R)) (i : Std.Usize) :
+  (fills : alloc.vec.Vec (Option (alloc.vec.Vec R))) (i : Std.Usize) :
   Result ((engine.Engine V R) × (alloc.vec.Vec (engine.Def V)) ×
     (alloc.vec.Vec (engine.Section V)) × (alloc.vec.Vec (alloc.vec.Vec
     Std.Usize)) × (alloc.vec.Vec (alloc.vec.Vec (eval.Clause V))) ×
-    (alloc.vec.Vec (alloc.vec.Vec R)))
+    (alloc.vec.Vec (Option (alloc.vec.Vec R))))
   := do
   loop
-    (fun (fills1, i1) => engine.Engine.commit_loop0.body collKeyInst
-      collTupleInst collFunctionsInst self prog funs fills1 i1)
-    (fills, i)
+    (fun (self1, fills1, i1) => engine.Engine.commit_loop0.body collKeyInst
+      collTupleInst collFunctionsInst prog funs self1 fills1 i1)
+    (self, fills, i)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::commit]: loop body 1:
-    Source: 'src/engine.rs', lines 520:8-523:9 -/
+    Source: 'src/engine.rs', lines 703:8-706:9 -/
 @[rust_loop_body]
 def engine.Engine.commit_loop1.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3747,25 +4520,25 @@ def engine.Engine.commit_loop1.body
   (v1 : alloc.vec.Vec (engine.Section V))
   (v2 : alloc.vec.Vec (alloc.vec.Vec Std.Usize))
   (v3 : alloc.vec.Vec (alloc.vec.Vec (eval.Clause V))) (now : Std.U64)
-  (fills : alloc.vec.Vec (alloc.vec.Vec R)) (self : engine.Engine V R)
+  (fills : alloc.vec.Vec (Option (alloc.vec.Vec R))) (self : engine.Engine V R)
   (i : Std.Usize) :
   Result (ControlFlow ((engine.Engine V R) × Std.Usize) (engine.Engine V R))
   := do
   let i1 := alloc.vec.Vec.len v
   if i < i1
   then
-    let v4 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (alloc.vec.Vec
-        R)) fills i
+    let o ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option
+        (alloc.vec.Vec R))) fills i
     let self1 ←
       engine.Engine.commit_one collKeyInst collTupleInst self
-        { defs := v, sections := v1, readers := v2, excuses := v3 } now i v4
+        { defs := v, sections := v1, readers := v2, excuses := v3 } now i o
     let i2 ← i + 1#usize
     ok (cont (self1, i2))
   else ok (done self)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::commit]: loop 1:
-    Source: 'src/engine.rs', lines 520:8-523:9 -/
+    Source: 'src/engine.rs', lines 703:8-706:9 -/
 @[rust_loop]
 def engine.Engine.commit_loop1
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -3773,7 +4546,7 @@ def engine.Engine.commit_loop1
   (v1 : alloc.vec.Vec (engine.Section V))
   (v2 : alloc.vec.Vec (alloc.vec.Vec Std.Usize))
   (v3 : alloc.vec.Vec (alloc.vec.Vec (eval.Clause V))) (now : Std.U64)
-  (fills : alloc.vec.Vec (alloc.vec.Vec R)) (i : Std.Usize) :
+  (fills : alloc.vec.Vec (Option (alloc.vec.Vec R))) (i : Std.Usize) :
   Result (engine.Engine V R)
   := do
   loop
@@ -3782,7 +4555,7 @@ def engine.Engine.commit_loop1
     (self, i)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::commit]:
-    Source: 'src/engine.rs', lines 511:4-524:5 -/
+    Source: 'src/engine.rs', lines 691:4-707:5 -/
 def engine.Engine.commit
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
   coll.Tuple R V) (collFunctionsInst : coll.Functions F V)
@@ -3792,12 +4565,12 @@ def engine.Engine.commit
   := do
   let (self1, v, v1, v2, v3, fills) ←
     engine.Engine.commit_loop0 collKeyInst collTupleInst collFunctionsInst self
-      prog funs (alloc.vec.Vec.new (alloc.vec.Vec R)) 0#usize
+      prog funs (alloc.vec.Vec.new (Option (alloc.vec.Vec R))) 0#usize
   engine.Engine.commit_loop1 collKeyInst collTupleInst self1 v v1 v2 v3 now
     fills 0#usize
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::saturate]: loop body 0:
-    Source: 'src/engine.rs', lines 502:8-505:9 -/
+    Source: 'src/engine.rs', lines 682:8-685:9 -/
 @[rust_loop_body]
 def engine.Engine.saturate_loop.body
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -3823,7 +4596,7 @@ def engine.Engine.saturate_loop.body
   else ok (done (self, prog.defs, prog.sections, prog.readers, prog.excuses))
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::saturate]: loop 0:
-    Source: 'src/engine.rs', lines 502:8-505:9 -/
+    Source: 'src/engine.rs', lines 682:8-685:9 -/
 @[rust_loop]
 def engine.Engine.saturate_loop
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -3840,7 +4613,7 @@ def engine.Engine.saturate_loop
     (self, i)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::saturate]:
-    Source: 'src/engine.rs', lines 492:4-508:5 -/
+    Source: 'src/engine.rs', lines 672:4-688:5 -/
 def engine.Engine.saturate
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
   coll.Tuple R V) (collFunctionsInst : coll.Functions F V)
@@ -3867,7 +4640,7 @@ def engine.Engine.saturate
   ok { self7 with len := i }
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::react]:
-    Source: 'src/engine.rs', lines 545:4-553:5
+    Source: 'src/engine.rs', lines 728:4-736:5
     Visibility: public -/
 def engine.Engine.react
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -3885,7 +4658,7 @@ def engine.Engine.react
     { self1 with counted := a, last := false } prog funs now events due1
 
 /-- [enfflash_core::engine::append]: loop body 0:
-    Source: 'src/engine.rs', lines 613:4-616:5 -/
+    Source: 'src/engine.rs', lines 803:4-806:5 -/
 @[rust_loop_body]
 def engine.append_loop.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collKeyInst1 : coll.Key R)
@@ -3907,7 +4680,7 @@ def engine.append_loop.body
   else ok (done a)
 
 /-- [enfflash_core::engine::append]: loop 0:
-    Source: 'src/engine.rs', lines 613:4-616:5 -/
+    Source: 'src/engine.rs', lines 803:4-806:5 -/
 @[rust_loop]
 def engine.append_loop
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collKeyInst1 : coll.Key R)
@@ -3920,7 +4693,7 @@ def engine.append_loop
     (a, i)
 
 /-- [enfflash_core::engine::append]:
-    Source: 'src/engine.rs', lines 611:0-617:1 -/
+    Source: 'src/engine.rs', lines 801:0-807:1 -/
 def engine.append
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collKeyInst1 : coll.Key R)
   (a : alloc.vec.Vec (engine.Obligation V R))
@@ -3932,7 +4705,7 @@ def engine.append
   ok (a1, b)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::act]:
-    Source: 'src/engine.rs', lines 557:4-571:5
+    Source: 'src/engine.rs', lines 740:4-754:5
     Visibility: public -/
 def engine.Engine.act
   {V : Type} {R : Type} {F : Type} (collKeyInst : coll.Key V) (collTupleInst :
@@ -4017,7 +4790,7 @@ def engine.Engine.act
       ok (true, self2)
 
 /-- [enfflash_core::engine::no_rows]: loop body 0:
-    Source: 'src/engine.rs', lines 622:4-622:50 -/
+    Source: 'src/engine.rs', lines 812:4-812:50 -/
 @[rust_loop_body]
 def engine.no_rows_loop.body
   {R : Type} (collKeyInst : coll.Key R) (n : Std.Usize)
@@ -4034,7 +4807,7 @@ def engine.no_rows_loop.body
   else ok (done out)
 
 /-- [enfflash_core::engine::no_rows]: loop 0:
-    Source: 'src/engine.rs', lines 622:4-622:50 -/
+    Source: 'src/engine.rs', lines 812:4-812:50 -/
 @[rust_loop]
 def engine.no_rows_loop
   {R : Type} (collKeyInst : coll.Key R) (n : Std.Usize)
@@ -4046,7 +4819,7 @@ def engine.no_rows_loop
     out
 
 /-- [enfflash_core::engine::no_rows]:
-    Source: 'src/engine.rs', lines 620:0-624:1 -/
+    Source: 'src/engine.rs', lines 810:0-814:1 -/
 @[reducible]
 def engine.no_rows
   {R : Type} (collKeyInst : coll.Key R) (n : Std.Usize) :
@@ -4055,7 +4828,7 @@ def engine.no_rows
   engine.no_rows_loop collKeyInst n (alloc.vec.Vec.new (coll.Rows R))
 
 /-- [enfflash_core::engine::all_true]: loop body 0:
-    Source: 'src/engine.rs', lines 628:4-628:43 -/
+    Source: 'src/engine.rs', lines 818:4-818:43 -/
 @[rust_loop_body]
 def engine.all_true_loop.body
   (n : Std.Usize) (out : alloc.vec.Vec Bool) :
@@ -4068,7 +4841,7 @@ def engine.all_true_loop.body
   else ok (done out)
 
 /-- [enfflash_core::engine::all_true]: loop 0:
-    Source: 'src/engine.rs', lines 628:4-628:43 -/
+    Source: 'src/engine.rs', lines 818:4-818:43 -/
 @[rust_loop]
 def engine.all_true_loop
   (n : Std.Usize) (out : alloc.vec.Vec Bool) :
@@ -4079,13 +4852,13 @@ def engine.all_true_loop
     out
 
 /-- [enfflash_core::engine::all_true]:
-    Source: 'src/engine.rs', lines 626:0-630:1 -/
+    Source: 'src/engine.rs', lines 816:0-820:1 -/
 @[reducible]
 def engine.all_true (n : Std.Usize) : Result (alloc.vec.Vec Bool) := do
   engine.all_true_loop n (alloc.vec.Vec.new Bool)
 
 /-- [enfflash_core::engine::never]: loop body 0:
-    Source: 'src/engine.rs', lines 634:4-634:43 -/
+    Source: 'src/engine.rs', lines 824:4-824:43 -/
 @[rust_loop_body]
 def engine.never_loop.body
   (n : Std.Usize) (out : alloc.vec.Vec (Option Std.U64)) :
@@ -4099,7 +4872,7 @@ def engine.never_loop.body
   else ok (done out)
 
 /-- [enfflash_core::engine::never]: loop 0:
-    Source: 'src/engine.rs', lines 634:4-634:43 -/
+    Source: 'src/engine.rs', lines 824:4-824:43 -/
 @[rust_loop]
 def engine.never_loop
   (n : Std.Usize) (out : alloc.vec.Vec (Option Std.U64)) :
@@ -4110,7 +4883,7 @@ def engine.never_loop
     out
 
 /-- [enfflash_core::engine::never]:
-    Source: 'src/engine.rs', lines 632:0-636:1 -/
+    Source: 'src/engine.rs', lines 822:0-826:1 -/
 @[reducible]
 def engine.never
   (n : Std.Usize) : Result (alloc.vec.Vec (Option Std.U64)) := do
@@ -4138,7 +4911,7 @@ def window.Window.new
     }
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::set_window]:
-    Source: 'src/table.rs', lines 101:4-103:5
+    Source: 'src/table.rs', lines 112:4-114:5
     Visibility: public -/
 def table.Table.set_window
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -4149,10 +4922,10 @@ def table.Table.set_window
   ok { self with window := (some w) }
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::new]: loop body 0:
-    Source: 'src/engine.rs', lines 643:8-647:9
+    Source: 'src/engine.rs', lines 833:8-837:9
     Visibility: public -/
 @[rust_loop_body]
-def engine.Engine.new_loop.body
+def engine.Engine.new_loop0.body
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (windows : alloc.vec.Vec (Std.U32 × Std.U64 × (Option Std.U64)))
   (rels : alloc.vec.Vec (eval.Relation V R)) (i : Std.Usize) :
@@ -4173,10 +4946,10 @@ def engine.Engine.new_loop.body
   else ok (done rels)
 
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::new]: loop 0:
-    Source: 'src/engine.rs', lines 643:8-647:9
+    Source: 'src/engine.rs', lines 833:8-837:9
     Visibility: public -/
 @[rust_loop]
-def engine.Engine.new_loop
+def engine.Engine.new_loop0
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
   R V) (rels : alloc.vec.Vec (eval.Relation V R))
   (windows : alloc.vec.Vec (Std.U32 × Std.U64 × (Option Std.U64)))
@@ -4184,12 +4957,63 @@ def engine.Engine.new_loop
   Result (alloc.vec.Vec (eval.Relation V R))
   := do
   loop
-    (fun (rels1, i1) => engine.Engine.new_loop.body collKeyInst collTupleInst
+    (fun (rels1, i1) => engine.Engine.new_loop0.body collKeyInst collTupleInst
       windows rels1 i1)
     (rels, i)
 
+/-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::new]: loop body 1:
+    Source: 'src/engine.rs', lines 841:8-849:9
+    Visibility: public -/
+@[rust_loop_body]
+def engine.Engine.new_loop1.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (v : alloc.vec.Vec (engine.Def V))
+  (rels : alloc.vec.Vec (eval.Relation V R)) (defs : Std.Usize)
+  (live : alloc.vec.Vec (Option (engine.Live R))) :
+  Result (ControlFlow (alloc.vec.Vec (Option (engine.Live R))) (alloc.vec.Vec
+    (Option (engine.Live R))))
+  := do
+  let i := alloc.vec.Vec.len live
+  if i < defs
+  then
+    let i1 := alloc.vec.Vec.len live
+    let d ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (engine.Def
+        V)) v i1
+    let o ← engine.live_source collKeyInst collTupleInst rels d
+    let l ←
+      match o with
+      | none => ok none
+      | some p =>
+        do
+        let (source, cols) := p
+        let r ← coll.Rows.new collTupleInst.KeyInst
+        let m ← coll.Map.new (coll.Rows R) collTupleInst.KeyInst
+        let m1 ← coll.Map.new (alloc.vec.Vec R) collTupleInst.KeyInst
+        ok (some ({ source, snap := r, cols, members := m, results := m1 } :
+          engine.Live R))
+    let live1 ← alloc.vec.Vec.push live l
+    ok (cont live1)
+  else ok (done live)
+
+/-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::new]: loop 1:
+    Source: 'src/engine.rs', lines 841:8-849:9
+    Visibility: public -/
+@[rust_loop]
+def engine.Engine.new_loop1
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (v : alloc.vec.Vec (engine.Def V))
+  (rels : alloc.vec.Vec (eval.Relation V R)) (defs : Std.Usize)
+  (live : alloc.vec.Vec (Option (engine.Live R))) :
+  Result (alloc.vec.Vec (Option (engine.Live R)))
+  := do
+  loop
+    (fun live1 => engine.Engine.new_loop1.body collKeyInst collTupleInst v rels
+      defs live1)
+    live
+
 /-- [enfflash_core::engine::{enfflash_core::engine::Engine<V, R>}::new]:
-    Source: 'src/engine.rs', lines 640:4-655:5
+    Source: 'src/engine.rs', lines 830:4-855:5
     Visibility: public -/
 def engine.Engine.new
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -4198,9 +5022,12 @@ def engine.Engine.new
   Result (engine.Engine V R)
   := do
   let rels1 ←
-    engine.Engine.new_loop collKeyInst collTupleInst rels windows 0#usize
+    engine.Engine.new_loop0 collKeyInst collTupleInst rels windows 0#usize
   let names := alloc.vec.Vec.len rels1
   let defs := alloc.vec.Vec.len prog.defs
+  let live ←
+    engine.Engine.new_loop1 collKeyInst collTupleInst prog.defs rels1 defs
+      (alloc.vec.Vec.new (Option (engine.Live R)))
   let v ← engine.no_rows collTupleInst.KeyInst names
   let v1 ← engine.all_true defs
   let v2 ← engine.never defs
@@ -4211,17 +5038,23 @@ def engine.Engine.new
       input := v,
       caused := v,
       suppressed := v,
+      eventful := (alloc.vec.Vec.new Std.U32),
       dirty := v1,
       active := v1,
       filled := v2,
       timed := a,
       counted := a,
       len := 0#u64,
-      last := false
+      last := false,
+      live
     }
 
+/-- [enfflash_core::table::SCAN_MAX]
+    Source: 'src/table.rs', lines 9:0-9:26 -/
+@[global_simps, irreducible] def table.SCAN_MAX : Std.Usize := 8#usize
+
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::new]:
-    Source: 'src/table.rs', lines 94:4-97:5
+    Source: 'src/table.rs', lines 97:4-100:5
     Visibility: public -/
 def table.Table.new
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -4234,6 +5067,7 @@ def table.Table.new
       width,
       rows := r,
       index := (alloc.vec.Vec.new (coll.Buckets V R)),
+      scan_max := table.SCAN_MAX,
       window := none,
       version := 0#u64,
       added := 0#usize,
@@ -4242,18 +5076,19 @@ def table.Table.new
       feeds := (alloc.vec.Vec.new (table.Feed R))
     }
 
-/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::is_windowed]:
-    Source: 'src/table.rs', lines 106:4-106:63
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::sparse]:
+    Source: 'src/table.rs', lines 104:4-108:5
     Visibility: public -/
-def table.Table.is_windowed
+def table.Table.sparse
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
-  R V) (self : table.Table V R) :
-  Result Bool
+  R V) (width : Std.Usize) (scan_max : Std.Usize) :
+  Result (table.Table V R)
   := do
-  ok (core.option.Option.is_some self.window)
+  let t ← table.Table.new collKeyInst collTupleInst width
+  ok { t with scan_max }
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::version]:
-    Source: 'src/table.rs', lines 109:4-109:49
+    Source: 'src/table.rs', lines 120:4-120:49
     Visibility: public -/
 def table.Table.impl.version
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -4263,7 +5098,7 @@ def table.Table.impl.version
   ok self.version
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::subscribe]:
-    Source: 'src/table.rs', lines 283:4-286:5
+    Source: 'src/table.rs', lines 305:4-308:5
     Visibility: public -/
 def table.Table.subscribe
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -4276,7 +5111,7 @@ def table.Table.subscribe
   ok (i1, { self with feeds := v })
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::take_feed]:
-    Source: 'src/table.rs', lines 289:4-291:5
+    Source: 'src/table.rs', lines 311:4-313:5
     Visibility: public -/
 def table.Table.take_feed
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -4292,7 +5127,7 @@ def table.Table.take_feed
   ok (f1, { self with feeds := v })
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::matches]: loop body 0:
-    Source: 'src/table.rs', lines 299:8-305:5
+    Source: 'src/table.rs', lines 321:8-327:5
     Visibility: public -/
 @[rust_loop_body]
 def table.Table.matches_loop.body
@@ -4317,7 +5152,7 @@ def table.Table.matches_loop.body
   else ok (done true)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::matches]: loop 0:
-    Source: 'src/table.rs', lines 299:8-305:5
+    Source: 'src/table.rs', lines 321:8-327:5
     Visibility: public -/
 @[rust_loop]
 def table.Table.matches_loop
@@ -4330,7 +5165,7 @@ def table.Table.matches_loop
     i
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::matches]:
-    Source: 'src/table.rs', lines 296:4-305:5
+    Source: 'src/table.rs', lines 318:4-327:5
     Visibility: public -/
 def table.Table.matches
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
