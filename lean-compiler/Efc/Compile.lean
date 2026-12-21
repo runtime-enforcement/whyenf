@@ -560,8 +560,35 @@ def triggerFormula (t : Trigger) : TF :=
   | [] => t.filter
   | guards => Enf.mkF (.and .N [Enf.mkF (.or .N (guards.map fun fs => Enf.mkF (.and .N fs))), t.filter])
 
+/-- The patterns of guards, with fresh variables for the arguments that are neither variables
+    nor constants, and the equalities that give their values. -/
+def exactPatterns : List TF → CM (List GP × List FE)
+  | [] => pure ([], [])
+  | g :: gs => do
+    let (p, ex) ← match g.form with
+      | .pred name args => predicateToEventPattern name args
+      | _ => do pure ((← StateT.lift (guardToPattern g)), ([] : List FE))
+    let (ps, exs) ← exactPatterns gs
+    pure (p :: ps, ex ++ exs)
+
+/-- The clause of a trigger that holds exactly where the trigger does (given an exact filter):
+    as `triggerToClause`, but an argument of a guard that is neither a variable nor a constant
+    becomes a fresh variable equal to it, not a wildcard. With several conjunctions of guards,
+    the equalities of one would constrain the others: these must then be exact already. -/
+def exactTriggerToClause (t : Trigger) : CM EClause := do
+  match t.guards with
+  | [gs] =>
+    if !filterWeaker true t.filter then throw "a trigger has a filter that cannot be translated soundly"
+    let (pats, extras) ← exactPatterns gs
+    return { patterns := [pats], filter := mergeFilters (filterOf t.filter :: extras) }
+  | _ =>
+    if !t.guards.all (·.all exactGuard) then
+      throw "a trigger with several conjunctions of guards cannot be translated exactly"
+    StateT.lift (triggerToClause t)
+
 def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option String)
-    (args : List (TVar × Option Ty)) (forceFilter probeFilter : Bool) (sw : Switch) : CM Item := do
+    (args : List (TVar × Option Ty)) (forceFilter probeFilter : Bool) (sw : Switch)
+    (held : Bool := false) : CM Item := do
   let columns := args.map fun (v, t) => (san v.1, t.getD v.2)
   let sname := san name
   match sw with
@@ -583,7 +610,11 @@ def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option S
       | none => pure ()
     return .let_ { label, isFilter, name := sname, params := columns, clause }
   | .once i t =>
-    return .table { label, lagged := false, name := sname, columns, add := ← triggerToClause t, remove := none, window := intervalToWindow i }
+    -- a held table excuses a deadline: its rows must imply its formula, so its clause is exact
+    if held && !filterWeaker false t.filter then
+      throw s!"the held table {sname} cannot be translated exactly"
+    let add ← if held then exactTriggerToClause t else triggerToClause t
+    return .table { label, lagged := false, name := sname, columns, add, remove := none, window := intervalToWindow i }
   | .prev i t =>
     return .table { label, lagged := true, name := sname, columns, add := ← triggerToClause t, remove := none, window := intervalToWindow i }
   | .since i l r =>
@@ -974,6 +1005,7 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
     | some l => pure l | none => throw "Map.find_exn"
   let markedHeld := tnf.clauses.flatMap fun c =>
     (c.effects.filterMap Effect.held).filterMap fun h => if h.marker then some h.name else none
+  let excuseNames := tnf.clauses.flatMap fun c => (c.effects.filterMap Effect.held).map (·.name)
   let mut items : List Item := []
   let mut counter := 0
   for cl in lets do
@@ -984,7 +1016,12 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
     for (vname, sw) in variants do
       match sw with
       | some sw =>
-        let (it, c) ← (compileLet sg letMap vname label cl.args cl.forceFilter cl.probeFilter sw).run counter
+        if excuseNames.contains vname then
+          match sw with
+          | .once .. => pure ()
+          | _ => throw s!"the held table {vname} is not a once table"
+        let (it, c) ← (compileLet sg letMap vname label cl.args cl.forceFilter cl.probeFilter sw
+          (excuseNames.contains vname)).run counter
         counter := c
         let it := match it with
           | .table td => if markedHeld.contains vname then .table (markHeld td) else .table td

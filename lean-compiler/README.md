@@ -173,3 +173,13 @@ programs pass.
 - The clause of an aggregation must translate its trigger exactly (`filterWeaker false` and exact
   guards), as for the remove clause of a `since` table: an aggregation counts its rows. All 37
   test programs with aggregations pass; the output is unchanged.
+- **Bug fixed: held tables could excuse a deadline with the wrong event.** The add clause of a
+  held table turned an argument of a guard that is neither a variable nor a constant into a
+  wildcard: for `◇[0,30] delete(data, dataid, owner(data, dataid))`
+  (`eval/enforcement/benchmarks/fun/enfguard/formulae/deletion.mfotl`, `gdpr.mfotl`) the table
+  held `delete(data, dataid, _)`, so `delete("d", "i", "bob")` excused the duty to delete with
+  the owner `"None"`, which was then never caused. Held tables now use `exactTriggerToClause`:
+  such an argument becomes a fresh variable, equal to the term in the filter
+  (`delete(data, dataid, _ep0) if _ep0 == owner(data, dataid)`); the compiler also requires the
+  filter of a held table to be exact. Only these two programs change; the GDPR benchmark log
+  runs as fast.
