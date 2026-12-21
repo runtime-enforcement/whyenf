@@ -209,4 +209,121 @@ theorem guard_sem (κ : EGuard Voc) (v : Val Voc) :
 
 end
 
+/-! ### Clauses -/
+
+def optF : Option (Filter Voc) → UFormula Voc
+  | some f => filterF f
+  | none => .top
+
+def clauseF : Clause Voc → UFormula Voc
+  | .guarded π φ => .and (disjF (π.toList.map fun κ => conjF κ.toList)) (optF φ)
+  | .filter φ => filterF φ
+
+theorem filter_congr {S : Str Voc.toSignature} {i : ℕ} {v w : Val Voc} :
+    ∀ f : Filter Voc, (∀ x ∈ f.fv, v x = w x) → ((filterF f).sat S v i ↔ (filterF f).sat S w i)
+  | .tt, _ => Iff.rfl
+  | .ff, _ => Iff.rfl
+  | .pred p ts, h => by
+    simp only [filterF, UFormula.sat]
+    rw [Term.evalList_congr v w ts h]
+  | .and φ ψ, h | .or φ ψ, h => by
+    simp only [filterF, orF, UFormula.sat]
+    rw [filter_congr φ fun x hx => h x (.inl hx), filter_congr ψ fun x hx => h x (.inr hx)]
+  | .not φ, h => by
+    simp only [filterF, UFormula.sat]
+    rw [filter_congr φ h]
+
+theorem atom_covers {S : Str Voc.toSignature} {i : ℕ} {v : Val Voc} :
+    ∀ γ : Atom Voc, (atomF γ).sat S v i → v.Covers γ.vars
+  | .pred p args, h => by
+    simp only [atomF, UFormula.sat, evalList_garg] at h
+    obtain ⟨ds, hds, _⟩ := h
+    rintro x ⟨a, ha, hx⟩
+    obtain ⟨d, _, hd⟩ := EnfflashVerified.forall₂_mem_left (EnfflashVerified.mapM_some hds) ha
+    cases a with
+    | val => cases hx
+    | var y =>
+      cases hx
+      simp only [GArg.eval] at hd
+      rw [hd]; rfl
+  | .eq x c, h => by
+    simp only [atomF, UFormula.sat, Term.eval] at h
+    intro y hy; cases hy; rw [h]; rfl
+
+theorem conjF_sat {S : Str Voc.toSignature} {i : ℕ} {v : Val Voc} :
+    ∀ L : List (Atom Voc), (conjF L).sat S v i ↔ ∀ γ ∈ L, (atomF γ).sat S v i
+  | [] => by simp [conjF, UFormula.sat]
+  | γ :: L => by simp [conjF, UFormula.sat, conjF_sat L]
+
+theorem disjF_sat {S : Str Voc.toSignature} {i : ℕ} {v : Val Voc} :
+    ∀ l : List (UFormula Voc), (disjF l).sat S v i ↔ ∃ φ ∈ l, φ.sat S v i
+  | [] => by simp [disjF, UFormula.sat]
+  | φ :: l => by
+    simp only [disjF, orF, UFormula.sat, disjF_sat l, List.mem_cons, exists_eq_or_imp]
+    by_cases h : φ.sat S v i <;> simp [h]
+
+theorem proj_congr {v w : Val Voc} : ∀ xs : List Voc.𝕍, (∀ x ∈ xs, v x = w x) → v.proj xs = w.proj xs
+  | [], _ => rfl
+  | x :: xs, h => by
+    simp only [Val.proj, List.mapM_cons] at *
+    rw [h x List.mem_cons_self]
+    have := proj_congr xs fun y hy => h y (List.mem_cons_of_mem _ hy)
+    simp only [Val.proj] at this
+    rw [this]
+
+/-- The clause binds the columns `xs` and the variables of its filter in each conjunction of
+    guards; without guards, it has no variables, nor the let columns. -/
+def Binds (c : Clause Voc) (xs : List Voc.𝕍) : Prop :=
+  match c with
+  | .guarded π φ => ∀ κ ∈ π.toList, {x | x ∈ xs} ⊆ Fin.guardVars κ ∧ ∀ f ∈ φ, f.fv ⊆ Fin.guardVars κ
+  | .filter φ => φ.fv = ∅ ∧ xs = []
+
+section
+variable {S : Str Voc.toSignature} {i : ℕ} {R : Interpretation Voc} (hR : ∀ p, R p = rowsAt S i p)
+include hR
+
+/-- **The rows of a clause are the values of its columns where its formula holds.** -/
+theorem clause_rows (c : Clause Voc) (xs : List Voc.𝕍) (hb : Binds c xs) (r : List Voc.𝔻) :
+    r ∈ rows R c xs ↔ ∃ u : Val Voc, u.proj xs = some r ∧ (clauseF c).sat S u i := by
+  cases c with
+  | guarded π φ =>
+    have hopt : ∀ v, (∀ f ∈ φ, f.holds R v) ↔ (optF φ).sat S v i := by
+      intro v; cases φ with
+      | none => simp [optF, UFormula.sat]
+      | some f => simp [optF, filter_sat hR]
+    constructor
+    · rintro ⟨v, ⟨⟨κ, hκ, hvκ⟩, hf⟩, hproj⟩
+      refine ⟨v, hproj, ?_, (hopt v).1 hf⟩
+      rw [disjF_sat]
+      exact ⟨_, List.mem_map_of_mem hκ, (conjF_sat _).2 ((guard_sem hR κ v).1 hvκ).2⟩
+    · rintro ⟨u, hproj, hdisj, hf⟩
+      rw [disjF_sat] at hdisj
+      obtain ⟨_, hm, hc⟩ := hdisj
+      obtain ⟨κ, hκ, rfl⟩ := List.mem_map.1 hm
+      rw [conjF_sat] at hc
+      obtain ⟨hxs, hfv⟩ := hb κ hκ
+      have hcov : u.Covers (Fin.guardVars κ) := by
+        rintro x ⟨γ, hγ, hx⟩; exact atom_covers γ (hc γ hγ) x hx
+      set v := u.restrict (Fin.guardVars κ)
+      have hagree : ∀ x ∈ Fin.guardVars κ, v x = u x := Val.restrict_agree u _
+      refine ⟨v, ⟨⟨κ, hκ, (guard_sem hR κ v).2 ⟨Val.restrict_dom hcov, fun γ hγ =>
+        (atom_congr γ fun x hx => hagree x ⟨γ, hγ, hx⟩).2 (hc γ hγ)⟩⟩, ?_⟩, ?_⟩
+      · rw [hopt]
+        cases φ with
+        | none => trivial
+        | some f =>
+          simp only [optF] at hf ⊢
+          exact (filter_congr f fun x hx => hagree x (hfv f rfl hx)).2 hf
+      · rw [proj_congr xs fun x hx => hagree x (hxs hx)]; exact hproj
+  | filter φ =>
+    obtain ⟨hfv, rfl⟩ := hb
+    constructor
+    · rintro ⟨v, ⟨_, hh⟩, hproj⟩
+      exact ⟨v, hproj, (filter_sat hR v φ).1 hh⟩
+    · rintro ⟨u, hproj, hs⟩
+      refine ⟨Val.empty, ⟨?_, (filter_sat hR _ φ).2 ((filter_congr φ (by simp [hfv])).2 hs)⟩, hproj⟩
+      rw [hfv]; ext x; simp [Val.dom, Val.empty]
+
+end
+
 end EnfflashVerified.Mean
