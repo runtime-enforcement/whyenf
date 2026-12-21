@@ -218,4 +218,118 @@ theorem eventArgs_sem (hC : Compat M N) (hF : FreshOk M N) {v : Val S.voc} :
             refine ⟨k, t, d', rfl, by omega, h2, h3, ?_⟩
             rw [Function.update_of_ne (fun e => by have := hF.inj _ _ e; omega)]; exact h4
 
+theorem fresh_agree (hC : Compat M N) (hF : FreshOk M N) {v w : Val S.voc} {lo' hi' : ℕ}
+    (hw : ∀ y, (∀ k, lo' ≤ k → k < hi' → y ≠ M.var (fname k)) → w y = v y) :
+    (∀ x, w (N.var x) = v (N.var x)) ∧ ∀ k, (k < lo' ∨ hi' ≤ k) → w (M.var (fname k)) = v (M.var (fname k)) :=
+  ⟨fun x => hw _ (fun k _ _ e => hF.apart k x e.symm),
+   fun k hk => hw _ (fun k' h1 h2 e => by have := hF.inj _ _ e; omega)⟩
+
+theorem pamatch_agree (hC : Compat M N) (hF : FreshOk M N) {v w : Val S.voc} {lo hi lo' hi' : ℕ}
+    (hw : ∀ y, (∀ k, lo' ≤ k → k < hi' → y ≠ M.var (fname k)) → w y = v y) {pa : EF.PA} {d : V}
+    (hs : ArgShape lo hi pa) (hdis : hi ≤ lo' ∨ hi' ≤ lo) (h : PAMatch M v pa d) : PAMatch M w pa d := by
+  obtain ⟨h1, h2⟩ := fresh_agree hC hF hw
+  cases pa with
+  | var y =>
+    simp only [PAMatch] at h ⊢
+    rcases hs with ⟨x, rfl⟩ | ⟨k, hk1, hk2, rfl⟩
+    · rw [hC.var] at h ⊢; rw [h1]; exact h
+    · rw [h2 k (by omega)]; exact h
+  | lit _ => exact h
+  | wild => exact h
+
+/-- The shape of a pattern of an event conjunct. -/
+def GShape (lo hi : ℕ) : EF.GP → Prop
+  | .event ep => ∀ pa ∈ ep.args, ArgShape lo hi pa
+  | .eqConst .. => False
+
+/-- An event conjunct holds. -/
+def EvHolds (σ : Str S.voc.toSignature) (v : Val S.voc) (i : ℕ) (f : Efc.Enf.TF) : Prop :=
+  ∀ nm args u, f = .mk (.pred nm args) u →
+    ∃ ds, Term.evalList v (terms (S := S) N args) = some ds ∧ ∃ ev ∈ σ.D i, ev.e = N.ev nm ∧ ev.args = ds
+
+/-- **The event conjuncts.** -/
+theorem eventPatterns_sem (hC : Compat M N) (hF : FreshOk M N) {σ : Str S.voc.toSignature} {i : ℕ} :
+    ∀ (fs : List Efc.Enf.TF) {v : Val S.voc} (n n' : ℕ) (gps : List EF.GP) (efs : List EF.FE),
+      (EF.eventPatterns fs).run n = .ok ((gps, efs), n') → (∀ f ∈ fs, EvHolds (N := N) σ v i f) →
+      n ≤ n' ∧ ∃ v' : Val S.voc, (∀ y, (∀ k, n ≤ k → k < n' → y ≠ M.var (fname k)) → v' y = v y) ∧
+        (∀ g ∈ gps, GPHolds M σ v' i g ∧ GShape n n' g) ∧
+        ∀ e ∈ efs, ∃ k t d, e = .cmp (.var (fname k)) .eq (EF.termToEf t) ∧ n ≤ k ∧ k < n' ∧
+          Term.eval v (term (S := S) N t) = some d ∧ v' (M.var (fname k)) = some d
+  | [], v, n, n', gps, efs, h, _ => by
+    simp only [EF.eventPatterns, StateT.run, pure, StateT.pure, Except.pure, Except.ok.injEq,
+      Prod.mk.injEq] at h
+    obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
+    exact ⟨Nat.le_refl _, v, fun _ _ => rfl, (fun _ h => by cases h), (fun _ h => by cases h)⟩
+  | f :: fs, v, n, n', gps, efs, h, hev => by
+    obtain ⟨g, u⟩ := f
+    cases g
+    case pred nm args =>
+      simp only [EF.eventPatterns, EF.predicateToEventPattern, Efc.F.form] at h
+      simp only [StateT.run, bind, StateT.bind, pure, StateT.pure, Except.bind, Except.pure] at h
+      cases ha : EF.eventArgs args n with
+      | error e => rw [ha] at h; cases h
+      | ok r =>
+        obtain ⟨⟨pas, exs⟩, n1⟩ := r
+        rw [ha] at h
+        simp only at h
+        cases hr : EF.eventPatterns fs n1 with
+        | error e => rw [hr] at h; cases h
+        | ok r' =>
+          obtain ⟨⟨gps', efs'⟩, n2⟩ := r'
+          rw [hr] at h
+          simp only [Except.ok.injEq, Prod.mk.injEq] at h
+          obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
+          obtain ⟨ds, hds, ev, hev', he, hargs⟩ := hev _ (.head _) nm args u rfl
+          -- the tail first, from `v`
+          obtain ⟨hle2, v1, hv1, hg1, hx1⟩ :=
+            eventPatterns_sem hC hF fs n1 n2 gps' efs' hr (fun f hf => hev f (.tail _ hf))
+          have hds1 : Term.evalList v1 (terms (S := S) N args) = some ds := by
+            rw [terms_agree (fresh_agree hC hF hv1).1]; exact hds
+          obtain ⟨hle1, v', hv', hm, hsh, hx⟩ := eventArgs_sem hC hF args n n1 pas exs ds ha hds1
+          have hv'n := fresh_agree hC hF hv'
+          refine ⟨by omega, v', fun y hy => ?_, fun g hg => ?_, fun e he => ?_⟩
+          · rw [hv' y (fun k h1 h2 => hy k h1 (by omega)), hv1 y (fun k h1 h2 => hy k (by omega) h2)]
+          · rcases List.mem_cons.1 hg with rfl | hg
+            · refine ⟨⟨ev, hev', by rw [he]; exact (hC.rel nm).symm, by rw [hargs]; exact hm⟩, fun pa hpa => ?_⟩
+              have := hsh pa hpa
+              cases pa with
+              | var y =>
+                rcases this with ⟨x, rfl⟩ | ⟨k, h1, h2, rfl⟩
+                · exact .inl ⟨x, rfl⟩
+                · exact .inr ⟨k, h1, by omega, rfl⟩
+              | lit _ => trivial
+              | wild => exact this.elim
+            · obtain ⟨hgh, hgs⟩ := hg1 g hg
+              refine ⟨?_, ?_⟩
+              · cases g with
+                | event ep =>
+                  obtain ⟨ev1, hev1, he1, hm1⟩ := hgh
+                  exact ⟨ev1, hev1, he1, forall2_imp_mem (fun pa hpa d h =>
+                    pamatch_agree hC hF hv' (hgs pa hpa) (.inr (Nat.le_refl _)) h) hm1⟩
+                | eqConst _ _ => exact hgs.elim
+              · cases g with
+                | event ep =>
+                  intro pa hpa
+                  have := hgs pa hpa
+                  cases pa with
+                  | var y =>
+                    rcases this with ⟨x, rfl⟩ | ⟨k, h1, h2, rfl⟩
+                    · exact .inl ⟨x, rfl⟩
+                    · exact .inr ⟨k, by omega, h2, rfl⟩
+                  | lit _ => trivial
+                  | wild => exact this.elim
+                | eqConst _ _ => exact hgs.elim
+          · rcases List.mem_append.1 he with he | he
+            · obtain ⟨k, t, d, rfl, h1, h2, h3, h4⟩ := hx e (List.mem_reverse.1 he)
+              refine ⟨k, t, d, rfl, h1, by omega, ?_, h4⟩
+              rw [← term_agree (fresh_agree hC hF hv1).1]; exact h3
+            · obtain ⟨k, t, d, rfl, h1, h2, h3, h4⟩ := hx1 e he
+              refine ⟨k, t, d, rfl, by omega, h2, h3, ?_⟩
+              rw [hv'n.2 k (.inr h1)]; exact h4
+    all_goals
+      simp only [EF.eventPatterns, Efc.F.form] at h
+      obtain ⟨hle, v', h1, h2, h3⟩ := eventPatterns_sem hC hF fs n n' gps efs h
+        (fun f hf => hev f (.tail _ hf))
+      exact ⟨hle, v', h1, h2, h3⟩
+
 end EnfflashVerified
