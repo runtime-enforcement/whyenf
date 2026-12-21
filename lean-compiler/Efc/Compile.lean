@@ -606,6 +606,8 @@ def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option S
   | .now t =>
     if forceFilter && !filterWeaker true (triggerFormula t) then
       throw "a trigger has a filter that cannot be translated soundly"
+    if !forceFilter && !(args.all fun (v, _) => !isPrefix (san v.1) "_ep") then
+      throw "a parameter has the name of a fresh variable (_ep…)"
     let clause ← if forceFilter then pure { patterns := [], filter := filterOf (triggerFormula t) }
       else snowTriggerToClause sg letMap t
     let hasPatterns := !clause.patterns.isEmpty || !clause.patterns.all (·.isEmpty)

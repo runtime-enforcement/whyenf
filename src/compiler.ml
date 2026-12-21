@@ -762,6 +762,9 @@ let compile_let_from_switch
        When [force_filter] is set (the let is never enumerated — see
        [Extraction.downgrade_filter_lets]), the whole body becomes a boolean
        test instead, so no growing table is enumerated to evaluate it. *)
+    if (not force_filter)
+       && List.exists args ~f:(fun (v, _) -> String.is_prefix (san (fst v)) ~prefix:"_ep") then
+      failwith "a parameter has the name of a fresh variable (_ep…)";
     let clause =
       if force_filter then
         Enfflash.{ cl_patterns = [];
