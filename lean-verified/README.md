@@ -366,6 +366,10 @@ is left relates them to the formula the compiler was given.
   implies its `.ef` clause (`clause_sem_rev`, `eholds_reord_rev`,
   `guardFilterVariables_stronger`) and an exact `.ef` clause its trigger
   (`triggerToClause_exact`): `loaded_trigger_exact` (`C1Rev.lean`).
+  `Neg.lean`: `simplifyNeg` negates. `Since.lean`: where the source formula holds, so does the
+  formula of the table (`table_meaning`, `lagged_meaning`) on the engine's structure:
+  `since_table` (`l S_I r` ⇒ `(¬ letF rm) S_I (letF add)`, for `l`'s free variables among the
+  columns), `once_table`, `prev_table`.
   With C1 and `readback_means`, each let, table and aggregation of the
   program means the formula of the let of the compiler it comes from; a held table means
   `◆_[0,b-a] φ'`, so that its excuse at the deadline gives `◇_[a,b] φ` at the trigger

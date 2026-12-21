@@ -65,6 +65,17 @@ theorem since_rm (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : CmpO
   apply simplifyNeg_sound l.filter hφ' hn hφl
   exact (Mean.sat_congr φl σP w v k fun y hy => hw y (hfv y hy)).2 hp
 
+/-- The add clause of a table: where its trigger holds, so does `letF`. -/
+theorem trigger_letF (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σP)
+    {t : Efc.Enf.Trigger} {ca : EF.EClause} (hta : EF.triggerToClause t = .ok ca)
+    {ea : enfflash_core.eval.Clause V} {fa : Nat} (hLa : Loaded M σP σC ca ea fa)
+    {xs : List U32} (hba : Mean.Binds (clauseBack S ea) xs) (hcols : ∀ y ∈ xs, y.val < fa)
+    {v : Val S.voc} {j : ℕ} (hr : THolds N σP v j t) :
+    (Mean.letF (clauseBack S ea) xs).sat σC v j := by
+  obtain ⟨params, reads, rs, s, t', sf, cc, hrun, hok, hle, hoksf, hA, hR, hlift, hfr⟩ := hLa
+  obtain ⟨v', hv', hc⟩ := trigger_loaded hC hσ hta hrun hok hle hoksf hA hR hlift hr
+  exact Mean.clauseF_letF_binds hba hc fun y hy => hv' y (by rw [hfr]; exact hcols y hy)
+
 /-- **A `since` table holds its rows**: where `l S_I r` holds, the table's formula does. -/
 theorem since_table (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σP)
     (hτ : σC.τ = σP.τ) {l r : Efc.Enf.Trigger} {cl ca : EF.EClause}
@@ -81,10 +92,30 @@ theorem since_table (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : C
     {I : Paper.Interval} {v : Val S.voc} {i j : ℕ} (hji : j ≤ i) (hI : σP.τ i - σP.τ j ∈ I)
     (hr : THolds N σP v j r) (hl : ∀ k, j < k → k ≤ i → THolds N σP v k l) :
     (UFormula.since I (.neg (Mean.letF (clauseBack S el) xs)) (Mean.letF (clauseBack S ea) xs)).sat
-      σC v i := by
-  refine ⟨j, hji, by rw [hτ]; exact hI, ?_, fun k h1 h2 => since_rm hC hσ htl hwf hex hφl hφn hfv hLl (hl k h1 h2)⟩
-  obtain ⟨params, reads, rs, s, t', sf, cc, hrun, hok, hle, hoksf, hA, hR, hlift, hfr⟩ := hLa
-  obtain ⟨v', hv', hc⟩ := trigger_loaded hC hσ hta hrun hok hle hoksf hA hR hlift hr
-  exact Mean.clauseF_letF_binds hba hc fun y hy => hv' y (by rw [hfr]; exact hcols y hy)
+      σC v i :=
+  ⟨j, hji, by rw [hτ]; exact hI, trigger_letF hC hσ hta hLa hba hcols hr,
+    fun k h1 h2 => since_rm hC hσ htl hwf hex hφl hφn hfv hLl (hl k h1 h2)⟩
+
+/-- **A `once` table holds its rows**: where `◆_I t` holds, the table's formula does
+    (it removes nothing: `rmF xs none = ¬⊤`). -/
+theorem once_table (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σP)
+    (hτ : σC.τ = σP.τ) {t : Efc.Enf.Trigger} {ca : EF.EClause} (hta : EF.triggerToClause t = .ok ca)
+    {ea : enfflash_core.eval.Clause V} {fa : Nat} (hLa : Loaded M σP σC ca ea fa)
+    {xs : List U32} (hba : Mean.Binds (clauseBack S ea) xs) (hcols : ∀ y ∈ xs, y.val < fa)
+    {I : Paper.Interval} {v : Val S.voc} {i j : ℕ} (hji : j ≤ i) (hI : σP.τ i - σP.τ j ∈ I)
+    (hr : THolds N σP v j t) :
+    (UFormula.since I (.neg (Mean.rmF xs none)) (Mean.letF (clauseBack S ea) xs)).sat σC v i :=
+  ⟨j, hji, by rw [hτ]; exact hI, trigger_letF hC hσ hta hLa hba hcols hr,
+    fun _ _ _ h => h trivial⟩
+
+/-- **A lagged table holds its rows**: where `●_I t` holds, the table's formula does. -/
+theorem prev_table (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σP)
+    (hτ : σC.τ = σP.τ) {t : Efc.Enf.Trigger} {ca : EF.EClause} (hta : EF.triggerToClause t = .ok ca)
+    {ea : enfflash_core.eval.Clause V} {fa : Nat} (hLa : Loaded M σP σC ca ea fa)
+    {xs : List U32} (hba : Mean.Binds (clauseBack S ea) xs) (hcols : ∀ y ∈ xs, y.val < fa)
+    {I : Paper.Interval} {v : Val S.voc} {i : ℕ} (hi : i > 0) (hI : σP.τ i - σP.τ (i - 1) ∈ I)
+    (hr : THolds N σP v (i - 1) t) :
+    (UFormula.prev I (Mean.letF (clauseBack S ea) xs)).sat σC v i :=
+  ⟨hi, trigger_letF hC hσ hta hLa hba hcols hr, by rw [hτ]; exact hI⟩
 
 end EnfflashVerified
