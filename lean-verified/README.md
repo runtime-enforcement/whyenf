@@ -318,7 +318,11 @@ is left relates them to the formula the compiler was given.
   formulas (`feF`, given names that agree with the formula's, `Compat`, and comparison
   relations that hold as the functions say, `CmpOk`); a filter that `filterWeaker` accepts
   implies its translation (`filterOf_weaker`). The compiler now rejects the others, and lets
-  inside filters (none in the tests). Next: guards (`decompose`) and `Load.clause`.
+  inside filters (none in the tests). Second step (`Proof/Compiler/Clause.lean`): `.ef`
+  clauses hold as `EHolds` says (patterns, with wildcards, and the filter), and a trigger
+  implies its clause (`triggerToClause_weaker`; a guard's argument that is neither a
+  variable nor a constant becomes a wildcard). Next: `Load.clause` (guards from filter
+  atoms, the order of columns, numbers of variables) and the lift and read-back.
 * **C2, definitions.** With C1 and `readback_means`, each let, table and aggregation of the
   program means the formula of the let of the compiler it comes from; a held table means
   `◆_[0,b-a] φ'`, so that its excuse at the deadline gives `◇_[a,b] φ` at the trigger

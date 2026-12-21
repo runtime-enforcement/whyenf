@@ -29,5 +29,6 @@ import Proof.OutAgree
 import Proof.Virtual
 import Proof.Compiler.PastUnder
 import Proof.Compiler.Filter
+import Proof.Compiler.Clause
 import Proof.Logic.Main
 import Proof.Logic.Lets
