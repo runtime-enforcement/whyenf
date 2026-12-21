@@ -276,7 +276,47 @@ theorem binds_matches {E E' : Val V} {args : List (eval.Arg V)} {row : List V}
   | none => rw [hr] at e; cases e
   | some d => rw [hr] at e; simpa using (Option.some.inj e).symm
 
+theorem matching_spec (K : coll.Key V) (I : coll.Tuple R V) {cells : R → List V}
+    (hC : Cells I cells) (rows : alloc.vec.Vec R) (cs : Slice (Usize × V)) :
+    Ret (Table.matching K I rows cs) fun out => (∀ r ∈ out.val, r ∈ rows.val) ∧
+      ∀ r ∈ rows.val, Matches (cells r) cs.val → r ∈ out.val := by
+  unfold Table.matching Table.matching_loop
+  refine Ret.vec_loop rows (fun n (out : alloc.vec.Vec R) => (∀ r ∈ out.val, r ∈ rows.val) ∧
+    ∀ r ∈ rows.val.take n, Matches (cells r) cs.val → r ∈ out.val) _ ?_ ?_
+    ⟨by simp [alloc.vec.Vec.new], by simp⟩
+  · rintro out i h ⟨hI₁, hI₂⟩
+    unfold Table.matching_loop.body
+    simp only [(lt_len _ i).2 h, if_true]
+    refine rgo (index_eq _ i h) ?_
+    refine (ret_of_spec (matches_spec K I hC rows.val[i.val] cs)).bind fun b hb => ?_
+    refine Ret.bind (p := fun out' : alloc.vec.Vec R => (∀ r ∈ out'.val, r ∈ rows.val) ∧
+        ∀ r ∈ rows.val.take (i.val + 1), Matches (cells r) cs.val → r ∈ out'.val) ?_ ?_
+    · refine rgo_if (fun hbt => ?_) (fun hbf => ret_ok.2 ⟨hI₁, fun r hr hm => ?_⟩)
+      · refine rgo (x := rows.val[i.val]) rfl ?_
+        refine (ret_push out _).mono fun out' ho => ⟨fun r hr => ?_, fun r hr hm => ?_⟩
+        · rw [ho, List.mem_append, List.mem_singleton] at hr
+          rcases hr with hr | rfl
+          · exact hI₁ r hr
+          · exact List.getElem_mem h
+        · rw [ho, List.mem_append]
+          rw [← List.take_append_getElem h, List.mem_append, List.mem_singleton] at hr
+          rcases hr with hr | rfl
+          · exact Or.inl (hI₂ r hr hm)
+          · exact Or.inr (List.mem_singleton.2 rfl)
+      · rw [← List.take_append_getElem h, List.mem_append, List.mem_singleton] at hr
+        rcases hr with hr | rfl
+        · exact hI₂ r hr hm
+        · exact absurd (hb.2 hm) (by simpa using hbf)
+    · intro out' ho
+      exact (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, ho⟩
+  · intro out i hI h
+    unfold Table.matching_loop.body
+    simp only [(lt_len _ i).not.2 h, if_false]
+    rw [List.take_length] at hI
+    exact ret_ok.2 hI
+
 theorem candidates_spec (K : coll.Key V) (I : coll.Tuple R V) {cells : R → List V}
+    (hC : Cells I cells)
     (t : Table V R) {S : Finset R} {seen : List (Set R)} (h : RowsOk cells t S seen)
     (cs : Slice (Usize × V)) :
     Ret (Table.candidates K I t cs) fun rows => (∀ r ∈ rows.val, r ∈ S) ∧
@@ -287,22 +327,26 @@ theorem candidates_spec (K : coll.Key V) (I : coll.Tuple R V) {cells : R → Lis
   cases x with
   | Nothing => exact ret_ok.2 ⟨by simp, fun r hr hm => absurd hm (hx r hr)⟩
   | Bucket b =>
-    change Ret (coll.Set.to_vec I.KeyInst b) _
+    change Ret (Bind.bind (coll.Set.to_vec I.KeyInst b) _) _
     unfold coll.Set.to_vec
     split_ifs with hf hl
-    · refine ret_ok.2 ⟨fun r hr => ?_, fun r hr hm => ?_⟩
-      · have : r ∈ b := by simpa using hr
+    · refine rgo rfl ((matching_spec K I hC _ cs).mono fun out ⟨h₁, h₂⟩ => ⟨fun r hr => ?_, fun r hr hm => ?_⟩)
+      · have : r ∈ b := by simpa using h₁ r hr
         simpa using hx.1 this
-      · simpa using hx.2 r hr hm
-    · exact ret_fail
-    · exact ret_fail
+      · exact h₂ r (by simpa using hx.2 r hr hm) hm
+    · exact Ret.bind (p := fun _ => False) ret_fail fun _ h => h.elim
+    · exact Ret.bind (p := fun _ => False) ret_fail fun _ h => h.elim
   | All =>
-    change Ret (coll.Rows.to_vec I.KeyInst t.rows) _
+    have hall : ∀ v : alloc.vec.Vec R, v.val = t.rows.toList →
+        (∀ r ∈ v.val, r ∈ S) ∧ ∀ r ∈ S, r ∈ v.val := fun v hv =>
+      ⟨fun r hr => by rw [← h.rows]; simpa [hv] using hr, fun r hr => by rw [← h.rows] at hr; simpa [hv] using hr⟩
+    dsimp only
     unfold coll.Rows.to_vec
-    split_ifs with hl
-    · refine ret_ok.2 ⟨fun r hr => ?_, fun r hr _ => ?_⟩
-      · rw [← h.rows]; simpa using hr
-      · rw [← h.rows] at hr; simpa using hr
+    split_ifs with hc hl hl
+    · exact ret_ok.2 ⟨(hall _ (by simp)).1, fun r hr _ => (hall _ (by simp)).2 r hr⟩
     · exact ret_fail
+    · refine rgo rfl ((matching_spec K I hC _ cs).mono fun out ⟨h₁, h₂⟩ =>
+        ⟨fun r hr => (hall _ (by simp)).1 r (h₁ r hr), fun r hr hm => h₂ r ((hall _ (by simp)).2 r hr) hm⟩)
+    · exact Ret.bind (p := fun _ => False) ret_fail fun _ h => h.elim
 
 end EnfflashCore

@@ -176,7 +176,7 @@ theorem extend_spec (e : Env V) (γ : eval.Atom V) (out : alloc.vec.Vec (Env V))
     | Rows t =>
       obtain ⟨Sf, seen, hT, hRI⟩ := hp
       refine (constraints_spec K e args).bind fun cs hcs => ?_
-      refine (candidates_spec K I t hT (alloc.vec.Vec.deref cs)).bind ?_
+      refine (candidates_spec K I hR.rows t hT (alloc.vec.Vec.deref cs)).bind ?_
       rintro rows ⟨h₁, h₂⟩
       refine (with_rows_spec K I hR.rows e args rows out).mono ?_
       intro out' ho E'

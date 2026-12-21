@@ -11,6 +11,17 @@ use crate::ast::*;
 use crate::engine::{is_internal, EnfOutput};
 use crate::functions::{agg_reduce, Functions};
 
+/// The rows of the verified engine: shared, so that copying one costs a counter.
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+pub struct CRow(std::rc::Rc<Row>);
+
+impl coll::Tuple<Value> for CRow {
+    #[inline]
+    fn cells(&self) -> &[Value] { &self.0 }
+    #[inline]
+    fn make(cells: Vec<Value>) -> Self { CRow(std::rc::Rc::new(Row::from_vec(cells))) }
+}
+
 /// What the numbers of functions, tests and aggregation operators stand for.
 struct Interpretation {
     functions: Functions,
@@ -57,7 +68,7 @@ struct Loader {
     /// How an aggregation orders its columns: those of the program, as positions in
     /// the groups followed by the results.
     orders: HashMap<Name, Vec<usize>>,
-    relations: Vec<Relation<Value, Row>>,
+    relations: Vec<Relation<Value, CRow>>,
     reads: HashMap<u32, HashSet<u32>>,
     /// The relations that some clause reads.
     used: HashSet<u32>,
@@ -69,7 +80,7 @@ struct Loader {
 }
 
 impl Loader {
-    fn relation(&mut self, name: Name, r: Relation<Value, Row>) -> u32 {
+    fn relation(&mut self, name: Name, r: Relation<Value, CRow>) -> u32 {
         let p = self.names.len() as u32;
         self.names.push(name);
         self.numbers.insert(name, p);
@@ -269,7 +280,7 @@ fn filter_vars(f: &FilterExpr, out: &mut HashSet<Name>) {
 
 pub struct CoreEngine {
     program: core::Program<Value>,
-    engine: core::Engine<Value, Row>,
+    engine: core::Engine<Value, CRow>,
     functions: Interpretation,
     names: Vec<Name>,
     numbers: HashMap<Name, u32>,
@@ -410,8 +421,8 @@ impl CoreEngine {
         })
     }
 
-    fn builtin(&self, name: Name, i: i64) -> (u32, Row) {
-        (self.numbers[&name], [Value::Int(i)].into_iter().collect())
+    fn builtin(&self, name: Name, i: i64) -> (u32, CRow) {
+        (self.numbers[&name], CRow(std::rc::Rc::new([Value::Int(i)].into_iter().collect())))
     }
 
     pub fn process_one(&mut self, tp: &TimePoint) -> Vec<EnfOutput> {
@@ -424,8 +435,8 @@ impl CoreEngine {
         let index = self.received;
         self.received += 1;
         if tp.events.len() == 1 && tp.events[0].name == Name::TICK && tp.events[0].args.is_empty() { return out; }
-        let mut events: Vec<(u32, Row)> = tp.events.iter()
-            .filter_map(|e| Some((*self.numbers.get(&e.name)?, e.args.clone()))).collect();
+        let mut events: Vec<(u32, CRow)> = tp.events.iter()
+            .filter_map(|e| Some((*self.numbers.get(&e.name)?, CRow(std::rc::Rc::new(e.args.clone()))))).collect();
         if self.builtins[0] { events.push(self.builtin(Name::TP, index)); }
         if self.builtins[1] { events.push(self.builtin(Name::TS, now as i64)); }
         if self.builtins[2] { events.push(self.builtin(Name::OUT_TP, self.output)); }
@@ -468,7 +479,7 @@ impl CoreEngine {
         for p in eventful {
             let (p, name) = (p as usize, &self.names[p as usize]);
             if is_internal(*name) { continue; }
-            let event = |r: &Row| (EventInstance { name: *name, args: r.clone() }, vec![]);
+            let event = |r: &CRow| (EventInstance { name: *name, args: (*r.0).clone() }, vec![]);
             let (input, caused) = (&self.engine.input[p], &self.engine.caused[p]);
             cause.extend(caused.iter().filter(|r| !input.contains(r)).map(event));
             suppress.extend(self.engine.suppressed[p].iter()

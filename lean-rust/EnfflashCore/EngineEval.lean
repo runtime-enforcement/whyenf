@@ -319,7 +319,7 @@ theorem plain_set {t : Table V R} {A : Set (List V)} (h : Plain cells t A)
   refine (insert_all_spec I.KeyInst ∅ rows).bind fun new hnew => ?_
   obtain ⟨h₁, h₂, s, hT, h₄⟩ := h
   obtain ⟨seen, hok⟩ := hT.ok
-  refine (candidates_spec K I t hok.toRowsOk _).bind fun v ⟨hv₁, hv₂⟩ => ?_
+  refine (candidates_spec K I hR.rows t hok.toRowsOk _).bind fun v ⟨hv₁, hv₂⟩ => ?_
   refine (absent_spec I.KeyInst v new).bind fun stale hst => ?_
   refine (plain_remove_all K I hR ⟨h₁, h₂, s, hT, h₄⟩ stale).bind ?_
   rintro t₁ ⟨hP₁, hS₁⟩

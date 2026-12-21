@@ -382,9 +382,22 @@ impl<V: Key, R: Tuple<V>> Table<V, R> {
     pub fn candidates(&self, constraints: &[(usize, V)]) -> Vec<R> {
         match self.scan(constraints) {
             Scan::Nothing => Vec::new(),
-            Scan::Bucket(rows) => rows.to_vec(),
-            Scan::All => self.rows.to_vec(),
+            Scan::Bucket(rows) => Self::matching(&rows.to_vec(), constraints),
+            Scan::All => if constraints.len() == 0 { self.rows.to_vec() } else {
+                Self::matching(&self.rows.to_vec(), constraints)
+            },
         }
+    }
+
+    /// The rows that match the constraints.
+    fn matching(rows: &Vec<R>, constraints: &[(usize, V)]) -> Vec<R> {
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < rows.len() {
+            if Self::matches(&rows[i], constraints) { out.push(dup(&rows[i])); }
+            i += 1;
+        }
+        out
     }
 }
 

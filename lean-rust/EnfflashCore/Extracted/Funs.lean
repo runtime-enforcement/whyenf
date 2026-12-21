@@ -141,6 +141,106 @@ def engine.push_row
   | some row1 => let t ← collTupleInst.make row1
                  alloc.vec.Vec.push out t
 
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::matches]: loop body 0:
+    Source: 'src/table.rs', lines 321:8-327:5
+    Visibility: public -/
+@[rust_loop_body]
+def table.Table.matches_loop.body
+  {V : Type} (collKeyInst : coll.Key V) (constraints : Slice (Std.Usize × V))
+  (cells : Slice V) (i : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i1 := Slice.len constraints
+  if i < i1
+  then
+    let (col, v) ← Slice.index_usize constraints i
+    let i2 := Slice.len cells
+    if col >= i2
+    then ok (done false)
+    else
+      let t ← Slice.index_usize cells col
+      let b ← coll.eq collKeyInst t v
+      if b
+      then let i3 ← i + 1#usize
+           ok (cont i3)
+      else ok (done false)
+  else ok (done true)
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::matches]: loop 0:
+    Source: 'src/table.rs', lines 321:8-327:5
+    Visibility: public -/
+@[rust_loop]
+def table.Table.matches_loop
+  {V : Type} (collKeyInst : coll.Key V) (constraints : Slice (Std.Usize × V))
+  (cells : Slice V) (i : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun i1 => table.Table.matches_loop.body collKeyInst constraints cells i1)
+    i
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::matches]:
+    Source: 'src/table.rs', lines 318:4-327:5
+    Visibility: public -/
+def table.Table.matches
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (r : R) (constraints : Slice (Std.Usize × V)) :
+  Result Bool
+  := do
+  let cells ← collTupleInst.cells r
+  table.Table.matches_loop collKeyInst constraints cells 0#usize
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::matching]: loop body 0:
+    Source: 'src/table.rs', lines 396:8-399:9 -/
+@[rust_loop_body]
+def table.Table.matching_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (rows : alloc.vec.Vec R) (constraints : Slice (Std.Usize × V))
+  (out : alloc.vec.Vec R) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec R) × Std.Usize) (alloc.vec.Vec R))
+  := do
+  let i1 := alloc.vec.Vec.len rows
+  if i < i1
+  then
+    let t ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) rows i
+    let b ← table.Table.matches collKeyInst collTupleInst t constraints
+    let out1 ←
+      if b
+      then
+        do
+        let t1 ← coll.dup collTupleInst.KeyInst t
+        alloc.vec.Vec.push out t1
+      else ok out
+    let i2 ← i + 1#usize
+    ok (cont (out1, i2))
+  else ok (done out)
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::matching]: loop 0:
+    Source: 'src/table.rs', lines 396:8-399:9 -/
+@[rust_loop]
+def table.Table.matching_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (rows : alloc.vec.Vec R) (constraints : Slice (Std.Usize × V))
+  (out : alloc.vec.Vec R) (i : Std.Usize) :
+  Result (alloc.vec.Vec R)
+  := do
+  loop
+    (fun (out1, i1) => table.Table.matching_loop.body collKeyInst collTupleInst
+      rows constraints out1 i1)
+    (out, i)
+
+/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::matching]:
+    Source: 'src/table.rs', lines 393:4-401:5 -/
+@[reducible]
+def table.Table.matching
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (rows : alloc.vec.Vec R) (constraints : Slice (Std.Usize × V)) :
+  Result (alloc.vec.Vec R)
+  := do
+  table.Table.matching_loop collKeyInst collTupleInst rows constraints
+    (alloc.vec.Vec.new R) 0#usize
+
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::bucket]:
     Source: 'src/table.rs', lines 332:4-335:5 -/
 def table.Table.bucket
@@ -259,7 +359,7 @@ def table.Table.scan
         | some rows => ok (table.Scan.Bucket rows)
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::candidates]:
-    Source: 'src/table.rs', lines 382:4-388:5
+    Source: 'src/table.rs', lines 382:4-390:5
     Visibility: public -/
 def table.Table.candidates
   {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
@@ -269,8 +369,16 @@ def table.Table.candidates
   let s ← table.Table.scan collKeyInst collTupleInst self constraints
   match s with
   | table.Scan.Nothing => ok (alloc.vec.Vec.new R)
-  | table.Scan.Bucket rows => coll.Set.to_vec collTupleInst.KeyInst rows
-  | table.Scan.All => coll.Rows.to_vec collTupleInst.KeyInst self.rows
+  | table.Scan.Bucket rows =>
+    let v ← coll.Set.to_vec collTupleInst.KeyInst rows
+    table.Table.matching collKeyInst collTupleInst v constraints
+  | table.Scan.All =>
+    let i := Slice.len constraints
+    if i = 0#usize
+    then coll.Rows.to_vec collTupleInst.KeyInst self.rows
+    else
+      let v ← coll.Rows.to_vec collTupleInst.KeyInst self.rows
+      table.Table.matching collKeyInst collTupleInst v constraints
 
 /-- [enfflash_core::eval::known]:
     Source: 'src/eval.rs', lines 317:0-325:1 -/
@@ -5124,54 +5232,5 @@ def table.Table.take_feed
   let (f1, f2) := core.mem.replace f (table.Feed.Changes c)
   let v := index_mut_back f2
   ok (f1, { self with feeds := v })
-
-/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::matches]: loop body 0:
-    Source: 'src/table.rs', lines 321:8-327:5
-    Visibility: public -/
-@[rust_loop_body]
-def table.Table.matches_loop.body
-  {V : Type} (collKeyInst : coll.Key V) (constraints : Slice (Std.Usize × V))
-  (cells : Slice V) (i : Std.Usize) :
-  Result (ControlFlow Std.Usize Bool)
-  := do
-  let i1 := Slice.len constraints
-  if i < i1
-  then
-    let (col, v) ← Slice.index_usize constraints i
-    let i2 := Slice.len cells
-    if col >= i2
-    then ok (done false)
-    else
-      let t ← Slice.index_usize cells col
-      let b ← coll.eq collKeyInst t v
-      if b
-      then let i3 ← i + 1#usize
-           ok (cont i3)
-      else ok (done false)
-  else ok (done true)
-
-/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::matches]: loop 0:
-    Source: 'src/table.rs', lines 321:8-327:5
-    Visibility: public -/
-@[rust_loop]
-def table.Table.matches_loop
-  {V : Type} (collKeyInst : coll.Key V) (constraints : Slice (Std.Usize × V))
-  (cells : Slice V) (i : Std.Usize) :
-  Result Bool
-  := do
-  loop
-    (fun i1 => table.Table.matches_loop.body collKeyInst constraints cells i1)
-    i
-
-/-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::matches]:
-    Source: 'src/table.rs', lines 318:4-327:5
-    Visibility: public -/
-def table.Table.matches
-  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
-  R V) (r : R) (constraints : Slice (Std.Usize × V)) :
-  Result Bool
-  := do
-  let cells ← collTupleInst.cells r
-  table.Table.matches_loop collKeyInst constraints cells 0#usize
 
 end enfflash_core
