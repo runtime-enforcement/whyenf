@@ -194,4 +194,164 @@ theorem interp_unique (T : Tables Voc) (τ : ℕ) : ∀ (l : List (Voc.ℰ × It
         · exact fun h' => hq' h'.symm
         · exact hq e h
 
+/-! ### The commit -/
+
+def base (D C S : Set (REv Voc)) : Interpretation Voc := fun p => {r | (p, r) ∈ (D \ S) ∪ C}
+
+theorem xinterp_fold (P : Program Voc) (T : Tables Voc) (τ : ℕ) (D C S : Set (REv Voc)) :
+    XInterp P ⟨T, τ, D, C, S⟩ = P.defs.foldl (step T τ) (base D C S) := rfl
+
+/-- The table `p` after the update of the table `it` with the interpretation `R`. -/
+def bodyOf (R : Interpretation Voc) (T : Tables Voc) (τ : ℕ) : Item Voc → Set (ℕ × List Voc.𝔻)
+  | .table _ false p cols _ a r =>
+    (T p \ {tr | ∃ rr, (match r with | some r => rr ∈ rows R r (cols.map Col.name) | none => False) ∧
+        tr.2 = rr}) ∪ {tr | tr.1 = τ ∧ tr.2 ∈ rows R a (cols.map Col.name)}
+  | _ => ∅
+
+def IsTable (p : Voc.ℰ) : Item Voc → Prop
+  | .table _ false q _ _ _ _ => q = p
+  | _ => False
+
+theorem window_upd (s : Set (ℕ × List Voc.𝔻)) (τ n : ℕ) (b : ℕ∞) (Rm A : Set (List Voc.𝔻)) :
+    (window ((s \ {tr | ∃ rr, rr ∈ Rm ∧ tr.2 = rr}) ∪ {tr | tr.1 = τ ∧ tr.2 ∈ A}) τ n b \ Rm) ∪
+        (if n = 0 then A else ∅) = (window s τ n b \ Rm) ∪ (if n = 0 then A else ∅) := by
+  ext x
+  simp only [window, Set.mem_union, Set.mem_diff, Set.mem_setOf_eq]
+  constructor
+  · rintro (⟨⟨t, (⟨hs, hn⟩ | ⟨rfl, ha⟩), h1, h2, h3⟩, hr⟩ | h)
+    · exact .inl ⟨⟨t, hs, h1, h2, h3⟩, hr⟩
+    · have : n = 0 := by simpa using h2
+      subst this; exact .inr (by simpa using ha)
+    · exact .inr h
+  · rintro (⟨⟨t, hs, h1, h2, h3⟩, hr⟩ | h)
+    · exact .inl ⟨⟨t, .inl ⟨hs, fun ⟨rr, hrr, he⟩ => hr (he ▸ hrr)⟩, h1, h2, h3⟩, hr⟩
+    · exact .inr h
+
+theorem eval_body (R : Interpretation Voc) (T : Tables Voc) (τ : ℕ) (it : Item Voc) {p : Voc.ℰ}
+    (hit : IsTable p it) : XEval it R (Function.update T p (bodyOf R T τ it)) τ = XEval it R T τ := by
+  cases it with
+  | table ℓ lag q cols w a r =>
+    cases lag with
+    | true => cases hit
+    | false =>
+      cases hit
+      simp only [XEval, Eval, bodyOf, Function.update_self]
+      cases r with
+      | none =>
+        have := window_upd (T p) τ (w.getD (0, ⊤)).1 (w.getD (0, ⊤)).2 ∅ (rows R a (cols.map Col.name))
+        simpa using this
+      | some r =>
+        exact window_upd (T p) τ _ _ (rows R r (cols.map Col.name)) (rows R a (cols.map Col.name))
+  | _ => cases hit
+
+theorem xeval_T (d : Item Voc) {p : Voc.ℰ} (hp : d.defName? = some p) (R : Interpretation Voc)
+    {T T' : Tables Voc} (h : T' p = T p) (τ : ℕ) : XEval d R T' τ = XEval d R T τ := by
+  cases d with
+  | let_ ℓ f q cols c => cases f <;> rfl
+  | table ℓ lag q cols w a r =>
+    simp only [Item.defName?, Option.some.injEq] at hp
+    subst hp
+    cases lag <;> simp only [XEval, Eval, h]
+  | agg => rfl
+  | _ => simp [Item.defName?] at hp
+
+theorem ordered_unique : ∀ {l : List (Voc.ℰ × Item Voc)}, Ordered l → ∀ {p d d'},
+    (p, d) ∈ l → (p, d') ∈ l → d = d'
+  | [], _, _, _, _, h, _ => absurd h List.not_mem_nil
+  | e :: l, ⟨_, hn, ho⟩, p, d, d', h, h' => by
+    rcases List.mem_cons.1 h with rfl | h1 <;> rcases List.mem_cons.1 h' with h2 | h2
+    · cases h2; rfl
+    · exact absurd rfl (hn (p, d') h2)
+    · subst h2; exact absurd rfl (hn (p, d) h1)
+    · exact ordered_unique ho h1 h2
+
+theorem table_def {P : Program Voc} {it : Item Voc} {p : Voc.ℰ} (hit : it ∈ P.items) (h : IsTable p it) :
+    (p, it) ∈ P.defs := by
+  refine Fin.defs_mem hit ?_
+  cases it with
+  | table ℓ lag q =>
+    cases lag
+    · cases h; rfl
+    · cases h
+  | _ => cases h
+
+section
+variable (P : Program Voc) (τ : ℕ) (D C S : Set (REv Voc)) (T : Tables Voc)
+
+/-- Each table is as in `T`, or updated with the interpretation `R`. -/
+def Good (R : Interpretation Voc) (T' : Tables Voc) : Prop :=
+  ∀ q, T' q = T q ∨ ∃ it ∈ P.items, IsTable q it ∧ T' q = bodyOf R T τ it
+
+/-- **During the commit, the interpretation does not change.** -/
+theorem good_interp (hO : Ordered P.defs) {T' : Tables Voc}
+    (hT : Good P τ T (XInterp P ⟨T, τ, D, C, S⟩) T') :
+    XInterp P ⟨T', τ, D, C, S⟩ = XInterp P ⟨T, τ, D, C, S⟩ := by
+  set R := XInterp P ⟨T, τ, D, C, S⟩
+  rw [xinterp_fold]
+  symm
+  refine interp_unique T' τ P.defs hO _ R (fun q hq => fold_outside T τ _ _ q hq) fun e he => ?_
+  rw [show R e.1 = XEval e.2 R T τ from interp_eqns T τ _ hO _ e he]
+  have hn := Fin.defs_name (show (e.1, e.2) ∈ P.defs from he)
+  rcases hT e.1 with h | ⟨it, hit, hti, h⟩
+  · exact (xeval_T e.2 hn R h τ).symm
+  · have : it = e.2 := ordered_unique hO (table_def hit hti) he
+    subst this
+    have h1 : XEval e.2 R T' τ = XEval e.2 R (Function.update T e.1 (bodyOf R T τ e.2)) τ :=
+      xeval_T _ hn R (by simp [h]) τ
+    rw [h1, eval_body R T τ e.2 hti]
+
+/-- The tables of `its` are distinct. -/
+def Distinct (its : List (Item Voc)) : Prop :=
+  its.Pairwise fun i j => ∀ q, IsTable q i → ¬ IsTable q j
+
+theorem upd_fold (hO : Ordered P.defs) : ∀ (its : List (Item Voc)) (T' : Tables Voc),
+    (∀ it ∈ its, it ∈ P.items) → Distinct its →
+    Good P τ T (XInterp P ⟨T, τ, D, C, S⟩) T' → (∀ it ∈ its, ∀ q, IsTable q it → T' q = T q) →
+    let T'' := its.foldl (XupdTable P τ D C S) T'
+    Good P τ T (XInterp P ⟨T, τ, D, C, S⟩) T'' ∧
+      (∀ it ∈ its, ∀ q, IsTable q it → T'' q = bodyOf (XInterp P ⟨T, τ, D, C, S⟩) T τ it) ∧
+      (∀ q, (∀ it ∈ its, ¬ IsTable q it) → T'' q = T' q)
+  | [], T', _, _, hG, _ => ⟨hG, by simp, fun _ _ => rfl⟩
+  | it :: its, T', hits, hd, hG, hT => by
+    set R := XInterp P ⟨T, τ, D, C, S⟩
+    have hdist := List.pairwise_cons.1 hd
+    -- One step.
+    have hstep : ∃ T₁, XupdTable P τ D C S T' it = T₁ ∧ Good P τ T R T₁ ∧
+        (∀ q, IsTable q it → T₁ q = bodyOf R T τ it) ∧ (∀ q, ¬ IsTable q it → T₁ q = T' q) := by
+      have hR := good_interp P τ D C S T hO hG
+      cases it with
+      | table ℓ lag p cols w a r =>
+        cases lag with
+        | true =>
+          exact ⟨_, rfl, hG, fun q h => h.elim, fun q _ => rfl⟩
+        | false =>
+          have hTp : T' p = T p := hT _ List.mem_cons_self p rfl
+          refine ⟨_, rfl, fun q => ?_, fun q hq => ?_, fun q hq => ?_⟩
+          · by_cases hq : q = p
+            · subst hq
+              refine .inr ⟨_, hits _ List.mem_cons_self, rfl, ?_⟩
+              simp only [XupdTable, Function.update_self, hR, hTp, bodyOf]; try rfl
+            · simp only [XupdTable, Function.update_of_ne hq]
+              exact hG q
+          · cases hq
+            simp only [XupdTable, Function.update_self, hR, hTp, bodyOf]; try rfl
+          · have : q ≠ p := fun h => hq (h ▸ rfl)
+            simp only [XupdTable, Function.update_of_ne this]
+      | _ => exact ⟨_, rfl, hG, fun q h => h.elim, fun q _ => rfl⟩
+    obtain ⟨T₁, h1, hG1, hb1, ho1⟩ := hstep
+    simp only [List.foldl_cons, h1]
+    have ih := upd_fold hO its T₁ (fun i hi => hits i (List.mem_cons_of_mem _ hi)) hdist.2 hG1
+      (fun i hi q hq => by
+        rw [ho1 q fun h => hdist.1 i hi q h hq]
+        exact hT i (List.mem_cons_of_mem _ hi) q hq)
+    refine ⟨ih.1, fun i hi q hq => ?_, fun q hq => ?_⟩
+    · rcases List.mem_cons.1 hi with rfl | hi
+      · rw [ih.2.2 q fun j hj hj' => hdist.1 j hj q hq hj']
+        exact hb1 q hq
+      · exact ih.2.1 i hi q hq
+    · rw [ih.2.2 q fun j hj => hq j (List.mem_cons_of_mem _ hj)]
+      exact ho1 q (hq _ List.mem_cons_self)
+
+end
+
 end EnfflashVerified.Ord
