@@ -1,1 +1,1 @@
-import Proof.Values
+import Proof.Ends

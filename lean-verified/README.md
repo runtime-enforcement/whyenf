@@ -127,9 +127,17 @@ The plan, and where it stands:
    the rule's variables are bound by relations that the section does not grow. The check
    (`Efc.Check.flowOk`, all programs pass) follows values through positions (relation,
    column) and verifies levels that increase along every flow that may make new values (a
-   function not declared strict, an aggregation). Next: the proof that the iterates then stay
-   in a finite set, with the paper's levels (`Graph.level`, `Wb`), assuming that the functions
-   declared strict are stable (the paper's `Stable`).
+   function not declared strict, an aggregation). It also requires that aggregations and
+   triggers without guards (and their filters) bind no variable.
+   Proved (`Proof/Values.lean`, `Proof/Ends.lean`): `section_ends`, a `fixpoint` section
+   ends (`repeatUntilUnchanged … isSome`) under Paper-level forms of these conditions
+   (`DefFlows`, `RuleFlows` with levels `lvl` on positions), if the functions in `stab` are
+   stable, the base values `B₀` are finite and hold those of the events given, of the tables
+   and of what was caused or suppressed before (`Inv`). The proof bounds the values of level
+   `n` by the paper's `Wb` (`term_val`, `clause_vals`, `agg_vals`, `xinterp_bound`); each
+   update then adds only events and duties of finite sets (`update_ok`, `Uev`, `Udut`), and
+   `repeat_some` concludes. Next: derive these hypotheses from `Check.flowOk` on the loaded
+   program, and `Inv` across time-points (B₀ grows with the trace, but is finite at each).
    Next: that the tables of the lets are the formulas they stand for, on the output trace.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current

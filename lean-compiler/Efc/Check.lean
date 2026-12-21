@@ -333,9 +333,13 @@ def flowConds (l : Loaded) (stable : Nat → Bool) : List (String × Bool) :=
       fix.all (·.rules.all fun r => guardsRows l.rels r.trigger) &&
       l.prog.defs.all fun d => (defClause d).all (guardsRows l.rels)),
     ("clauses without guards bind no variable",
-      fix.all (·.rules.all fun r => !r.trigger.guards.isEmpty || (termsVars r.args).isEmpty) &&
+      fix.all (·.rules.all fun r => !r.trigger.guards.isEmpty ||
+        ((termsVars r.args).isEmpty && (filterVars r.trigger.filter).isEmpty)) &&
       l.prog.defs.all fun
         | .let_ _ cols c | .table _ cols c _ => !c.guards.isEmpty || cols.isEmpty
+        | _ => true),
+    ("aggregations have guards", l.prog.defs.all fun
+        | .agg _ _ _ _ _ c => !c.guards.isEmpty
         | _ => true) ]
 
 def ok (l : Loaded) : Bool := (conds l ++ readbackConds l).all (·.2)
