@@ -257,6 +257,113 @@ theorem not_touches_back {r₀ r₁ : Efc.Core.Rule} {r' : engine.Rule V} (hl : 
     simp only [Bool.false_eq_true, if_false] at h
     rw [this] at h; cases h
 
+
+open Classical in
+/-- The polarities of an item of the program read back: those of its rule in the compiler's
+    program, for a rule read back; everything, otherwise. -/
+noncomputable def Erule (l : Efc.Core.Loaded) (it : Paper.Item S.voc) : Set U32 × Set U32 :=
+  match it with
+  | .rule (some lb) .. => match (Efc.Check.rules l.prog)[lb.id.length]? with
+    | some r₀ => if ∃ r', liftRule r₀ = some r' ∧ it = ruleBack S lb.id.length r' then Epn l r₀
+      else (Set.univ, Set.univ)
+    | none => (Set.univ, Set.univ)
+  | _ => (Set.univ, Set.univ)
+
+theorem erule_eq {r₀ : Efc.Core.Rule} {r' : engine.Rule V} {k : ℕ}
+    (hk : (Efc.Check.rules l.prog)[k]? = some r₀) (hl : liftRule r₀ = some r') :
+    Erule S l (ruleBack S k r') = Epn l r₀ := by
+  simp only [Erule, ruleBack, label_length, hk]
+  rw [if_pos]
+  exact ⟨r', hl, by simp [ruleBack, label_length]⟩
+
+theorem erule_cases (it : Paper.Item S.voc) : Erule S l it = (Set.univ, Set.univ) ∨
+    ∃ k r₀ r', (Efc.Check.rules l.prog)[k]? = some r₀ ∧ liftRule r₀ = some r' ∧
+      it = ruleBack S k r' ∧ Erule S l it = Epn l r₀ := by
+  unfold Erule
+  split
+  · rename_i lb _ _ _ _ _ _
+    split
+    · rename_i r₀ hr₀
+      split
+      · rename_i h
+        obtain ⟨r', hl, he⟩ := h
+        exact .inr ⟨_, r₀, r', hr₀, hl, he, rfl⟩
+      · exact .inl rfl
+    · exact .inl rfl
+  · exact .inl rfl
+
+theorem readsOk_of_ordered : ∀ {ss : List Efc.Core.Section}, Efc.Check.sectionsOrdered l ss = true →
+    ∀ r ∈ ss.flatMap (·.rules), Efc.Check.ruleReadsOk l r = true
+  | [], _, r, hr => by cases hr
+  | s :: ss, h, r, hr => by
+    simp only [Efc.Check.sectionsOrdered, Bool.and_eq_true, List.all_eq_true] at h
+    simp only [List.flatMap_cons, List.mem_append] at hr
+    rcases hr with hr | hr
+    · exact (h.1.2 r hr).1
+    · exact readsOk_of_ordered h.2 r hr
+
+include hok hA hp hk in
+theorem depPN_all (ho : Efc.Check.sectionsOrdered l l.prog.sections = true) (it : Paper.Item S.voc) :
+    Keep.DepPN (readback S l prog kinds ws) (Erule S l it) it := by
+  rcases erule_cases S it with h | ⟨k, r₀, r', hk', hl, rfl, h⟩
+  · rw [h]
+    exact ⟨fun _ _ => ⟨fun _ => ⟨Set.subset_univ _, Set.subset_univ _⟩,
+      fun _ => ⟨Set.subset_univ _, Set.subset_univ _⟩⟩,
+      fun _ _ => ⟨Set.subset_univ _, Set.subset_univ _⟩⟩
+  · rw [h]
+    have hr : r₀ ∈ Efc.Check.rules l.prog := List.mem_of_getElem? hk'
+    exact depPN_back S table hok hA hp hk hl hr (readsOk_of_ordered ho r₀ hr) k
+
+/-- A rule of the compiler's program and the rule read back from it. -/
+def RuleCorr (l : Efc.Core.Loaded) (r₀ : Efc.Core.Rule) (it : Paper.Item S.voc) : Prop :=
+  ∃ k r', liftRule r₀ = some r' ∧ it = ruleBack S k r' ∧ Erule S l it = Epn l r₀
+
+def SecCorr (l : Efc.Core.Loaded) (s₀ : Efc.Core.Section) (s' : Paper.SecKind × List (Paper.Item S.voc)) :
+    Prop :=
+  s'.1 = (if s₀.fixpoint then .fixpoint else .once) ∧ List.Forall₂ (RuleCorr S l) s₀.rules s'.2
+
+theorem not_touches_corr {r₀ r₁ : Efc.Core.Rule} {it it' : Paper.Item S.voc} (hc : RuleCorr S l r₀ it)
+    (hc' : RuleCorr S l r₁ it') (h : Efc.Check.ruleAllowed l r₀ r₁ = true) (last : Bool) :
+    ¬ Keep.TouchesPN last (Erule S l it) it' := by
+  obtain ⟨_, _, _, _, he⟩ := hc
+  obtain ⟨k, r', hl, rfl, _⟩ := hc'
+  rw [he]
+  exact not_touches_back S hl h last k
+
+theorem once_back {last : Bool} {rs₀ : List Efc.Core.Rule} {its : List (Paper.Item S.voc)}
+    (hcs : List.Forall₂ (RuleCorr S l) rs₀ its) : Efc.Check.onceRules l rs₀ = true →
+      Keep.OnceOkPN last (Erule S l) its := by
+  induction hcs with
+  | nil => intro _; trivial
+  | @cons r₀ it rs₀ its hc hcs ih =>
+    intro h
+    simp only [Efc.Check.onceRules, Bool.and_eq_true, List.all_eq_true] at h
+    refine ⟨fun it' hit' => ?_, ih h.2⟩
+    obtain ⟨r₁, hr₁, hc'⟩ := forall₂_mem_right (List.Forall₂.cons hc hcs) hit'
+    exact not_touches_corr S hc hc' (h.1 r₁ hr₁) last
+
+theorem order_back {last : Bool} {ss₀ : List Efc.Core.Section}
+    {ss : List (Paper.SecKind × List (Paper.Item S.voc))}
+    (hcs : List.Forall₂ (SecCorr S l) ss₀ ss) : Efc.Check.sectionsOrdered l ss₀ = true →
+      Keep.OrderOkPN last (Erule S l) ss := by
+  induction hcs with
+  | nil => intro _; trivial
+  | @cons s₀ s ss₀ ss hc hcs ih =>
+    intro h
+    simp only [Efc.Check.sectionsOrdered, Bool.and_eq_true, List.all_eq_true] at h
+    refine ⟨fun it hit s' hs' it' hit' => ?_, fun hk => ?_, ih h.2⟩
+    · obtain ⟨r₀, hr₀, hc₀⟩ := forall₂_mem_right hc.2 hit
+      obtain ⟨s₀', hs₀', hcs'⟩ := forall₂_mem_right hcs hs'
+      obtain ⟨r₁, hr₁, hc₁⟩ := forall₂_mem_right hcs'.2 hit'
+      exact not_touches_corr S hc₀ hc₁ ((h.1.2 r₀ hr₀).2 r₁ (List.mem_flatMap.2 ⟨s₀', hs₀', hr₁⟩)) last
+    · have hf : s₀.fixpoint = false := by
+        cases hfx : s₀.fixpoint
+        · rfl
+        · rw [hc.1, hfx] at hk; cases hk
+      have := h.1.1
+      rw [hf, Bool.false_or] at this
+      exact once_back S hc.2 this
+
 end
 
 end EnfflashVerified
