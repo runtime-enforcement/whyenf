@@ -903,6 +903,16 @@ def mapClauses (p : Program) (f : EClause → Except String EClause) (drop : Str
   let items ← mapItems f drop p.items
   return { p with letDefs, aggLets, topLets, tables, rules, items }
 
+/-- Inlining `a` adds no variable to an aggregation's clause. -/
+def aggSafe (a : LetDef) : Item → Bool
+  | .agg d => !mentionsIn a.name d.clause || (innerVars a).isEmpty
+  | .top d => !mentionsIn a.name d.clause || (innerVars a).isEmpty
+  | _ => true
+
+/-- What the proof of inlining `a` in `p` needs beyond `inlineInClause`'s checks. -/
+def aliasSafe (p : Program) (a : LetDef) : Bool :=
+  p.items.all (aggSafe a) && (innerVars a).all (!(p.namesAt a.name).contains ·)
+
 /-- Inline alias lets, one at a time; each step drops a let, so `fuel` = the number of lets
     plus one suffices. -/
 def compressAliasLetsN : Nat → Program → Except String Program
@@ -935,7 +945,7 @@ def compressAliasLetsN : Nat → Program → Except String Program
   let cand := p.itemLets.find? fun a =>
     let u := countRefs p a.name
     u ≥ 1 && u ≤ 4 && a.clause.patterns.length ≤ 1 && !selfRecursive a && paramsGuardBound a &&
-    noFilterRefs a && guardSitesSafe a && fresh a
+    noFilterRefs a && guardSitesSafe a && fresh a && aliasSafe p a
   match cand with
   | none => return p
   | some a => compressAliasLetsN fuel (← mapClauses p (inlineInClause a) a.name)
