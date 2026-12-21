@@ -52,12 +52,24 @@ def number (name : String) : LM Nat := do
   | some p => pure p
   | none => throw s!"unknown relation {name}"
 
-def var (x : String) : LM Nat := modifyGet fun s =>
+/-- The number of the variable `x`. Variables are numbered up from 0 and wildcards (`fresh`)
+    down from `2³²-1`: they must not meet. -/
+def var (x : String) : LM Nat := do
+  let s ← get
   match s.vars.find x with
-  | some n => (n, s)
-  | none => (s.nvars, { s with vars := s.vars.set x s.nvars, nvars := s.nvars + 1 })
+  | some n => pure n
+  | none =>
+    if s.nvars + 1 < s.fresh then
+      set { s with vars := s.vars.set x s.nvars, nvars := s.nvars + 1 }
+      pure s.nvars
+    else throw "too many variables"
 
-def fresh : LM Nat := modifyGet fun s => (s.fresh - 1, { s with fresh := s.fresh - 1 })
+def fresh : LM Nat := do
+  let s ← get
+  if s.nvars + 1 < s.fresh then
+    set { s with fresh := s.fresh - 1 }
+    pure (s.fresh - 1)
+  else throw "too many variables"
 
 def call (f : String) : LM Nat := do
   let s ← get
