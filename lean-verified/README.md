@@ -449,6 +449,12 @@ is left relates them to the formula the compiler was given.
   `Kinds.lean`: each item of `compileLets` is the item of a variant of a let of the compiler
   (`compileLets_from`), and `KindOf` says what each switch gives (`compileLet_kind`): the facts
   that the C2 theorems take.
+  `Same.lean`: a clause holds alike on two structures that have the same events of the names
+  it mentions (`eholds_congr`). `Dropped.lean`: compression drops each alias it inlines, so
+  the engine never computes it; `compile_ref_dropped` needs `RowsOut`/`RowsIn` only for the
+  dropped lets, whose rows the proof adds (by their clauses, in the order of the items, which
+  the compiler now checks, as it checks that names are distinct and that no clause of the
+  result mentions a dropped let).
   Left for the assembly: the global hypotheses (`Agree`/`Compat` names, `Reord`, `CmpOk`,
   `FreshOk`, `NamesInj`, the columns below the loader's wildcards, `hfv` of aggregations).
 * **C3, rules.** The compiler's solutions (clauses: a trigger and effects) come from `φ`

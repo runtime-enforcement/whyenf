@@ -195,17 +195,20 @@ def Inv (M : EFNames V) (σ : Str S.voc.toSignature) (N0 : List String) (p0 pk :
 theorem inv_step {N0 : List String} (hinj : NamesInj M N0) {p0 pk pk' : EF.Program} {a : EF.LetDef}
     (hinv : Inv M σ N0 p0 pk) (ha : EF.Item.let_ a ∈ pk.items) (hs : EF.aliasSafe pk a = true)
     (hm : EF.mapClauses pk (EF.inlineInClause a) a.name = .ok pk')
-    (hrows0 : ∀ a0, EF.Item.let_ a0 ∈ p0.items → ∀ i, RowsOut M σ i a0)
-    (hrowsIn0 : ∀ a0, EF.Item.let_ a0 ∈ p0.items → ∀ i, RowsIn M σ i a0) : Inv M σ N0 p0 pk' := by
+    (hrows0 : ∀ a0, EF.Item.let_ a0 ∈ p0.items → a0.name = a.name → ∀ i, RowsOut M σ i a0)
+    (hrowsIn0 : ∀ a0, EF.Item.let_ a0 ∈ p0.items → a0.name = a.name → ∀ i, RowsIn M σ i a0) :
+    Inv M σ N0 p0 pk' := by
   obtain ⟨hagg, hfresh⟩ := aliasSafe_out hs
   obtain ⟨⟨ia, hia, hrefa⟩, hnames_a⟩ := hinv _ ha
   have hrows : ∀ i, RowsOut M σ i a := by
     cases ia with
-    | let_ a0 => exact fun i => rowsOut_ref hrefa (hrows0 a0 hia i)
+    | let_ a0 => exact fun i => rowsOut_ref hrefa (hrows0 a0 hia
+        (by simpa using (congrArg EF.LetDef.name (hrefa.1 a.clause)).symm) i)
     | _ => exact absurd hrefa (by simp [ItemRef])
   have hrowsIn : ∀ i, RowsIn M σ i a := by
     cases ia with
-    | let_ a0 => exact fun i => rowsIn_ref hrefa (hrowsIn0 a0 hia i)
+    | let_ a0 => exact fun i => rowsIn_ref hrefa (hrowsIn0 a0 hia
+        (by simpa using (congrArg EF.LetDef.name (hrefa.1 a.clause)).symm) i)
     | _ => exact absurd hrefa (by simp [ItemRef])
   have haN : ∀ x ∈ letVars a, x ∈ N0 := fun x hx =>
     hnames_a x (List.mem_append_right _ (letVars_host a x hx))
@@ -342,7 +345,8 @@ theorem inv_chain {N0 : List String} (hinj : NamesInj M N0) {p0 : EF.Program}
     ∀ {pk q : EF.Program}, Compressed pk q → Inv M σ N0 p0 pk → Inv M σ N0 p0 q
   | _, _, .refl _, h => h
   | _, _, .step a ha hs hm hq, h =>
-    inv_chain hinj hrows0 hrowsIn0 hq (inv_step hinj h ha hs hm hrows0 hrowsIn0)
+    inv_chain hinj hrows0 hrowsIn0 hq
+      (inv_step hinj h ha hs hm (fun a0 h0 _ => hrows0 a0 h0) (fun a0 h0 _ => hrowsIn0 a0 h0))
 
 /-- **Compression refines**: each item of the compressed program is an item of the program
     with clauses that refine its own, if every row of a let comes from its clause. -/

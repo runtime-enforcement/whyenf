@@ -53,6 +53,7 @@ import Proof.Compiler.Refined
 import Proof.Compiler.Refined2
 import Proof.Compiler.Kinds
 import Proof.Compiler.Same
+import Proof.Compiler.Dropped
 import Proof.Compiler.LoadProg
 import Proof.Logic.Main
 import Proof.Logic.Lets

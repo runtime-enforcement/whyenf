@@ -1196,7 +1196,8 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
   let items ← compileLets sg letMap markedHeld excuseNames lets 0
   -- the proof of the compiler goes by induction over the items in this order
   if !itemsOrdered items then throw "the lets are not in the order of their dependencies"
-  if !(items.map Item.defName).Nodup then throw "two lets have the same name"
+  if !(items.map Item.defName).Nodup || (items.map Item.defName).contains "" then
+    throw "two lets have the same name, or one has none"
   let letDefs := items.filterMap fun | .let_ d => some d | _ => none
   let tables := items.filterMap fun | .table d => some d | _ => none
   let aggLets := items.filterMap fun | .agg d => some d | _ => none

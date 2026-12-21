@@ -13,6 +13,7 @@ theorem compile_items {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormu
     (h : EF.compile sg py tnf = .ok prog) :
     ∃ mh en lets items, EF.compileLets sg tnf.letMap mh en lets 0 = .ok items ∧
       EF.itemsOrdered items = true ∧ (items.map EF.Item.defName).Nodup ∧
+      "" ∉ items.map EF.Item.defName ∧
       ∃ p0 q, p0.items = items ∧ EF.compressAliasLets p0 = .ok q ∧
         prog.items = (EF.reorderProgram q).items ∧ prog.rules = (EF.reorderProgram q).rules ∧
         EF.refsKept (items.map EF.Item.defName) (EF.reorderProgram q) = true := by
@@ -37,7 +38,8 @@ theorem compile_items {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormu
   rename_i hk
   obtain ⟨_, -, h⟩ := bind_ok' h
   simp only [pure, Except.pure, Except.ok.injEq] at h
-  exact ⟨_, _, _, items, hitems, by simpa using hord, by simpa using hnd, _, q, rfl, hq,
+  simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, not_or, Bool.not_eq_true] at hnd
+  exact ⟨_, _, _, items, hitems, by simpa using hord, by simpa using hnd.1, by simpa using hnd.2, _, q, rfl, hq,
     by rw [← h], by rw [← h], by simpa using hk⟩
 
 /-- **The items of a compiled program refine those of `compileLets`**, if the rows of each
@@ -49,7 +51,7 @@ theorem compile_ref {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormula
       (∀ a0, EF.Item.let_ a0 ∈ items → ∀ i, RowsOut M σ i a0) →
       (∀ a0, EF.Item.let_ a0 ∈ items → ∀ i, RowsIn M σ i a0) →
       ∀ it' ∈ prog.items, ∃ it ∈ items, ItemRef M σ it it' := by
-  obtain ⟨mh, en, lets, items, hitems, -, -, p0, q, hp0, hq, hprog, -, -⟩ := compile_items h
+  obtain ⟨mh, en, lets, items, hitems, -, -, -, p0, q, hp0, hq, hprog, -, -⟩ := compile_items h
   refine ⟨mh, en, lets, items, hitems, fun hN hinj hrows hrowsIn it' hit' => ?_⟩
   subst hp0
   rw [hprog] at hit'
