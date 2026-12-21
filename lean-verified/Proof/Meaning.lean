@@ -642,4 +642,153 @@ theorem fv_letF_filter (c : Clause Voc) (xs : List Voc.𝕍) (hb : FBinds c xs) 
   | filter φ =>
     simp only [letF, fv_filterF]; exact hb
 
+/-! ### Aggregations -/
+
+/-- Each conjunction of guards binds exactly the variables `V`, and the filter reads no other. -/
+def ABinds (c : Clause Voc) (V : Set Voc.𝕍) : Prop :=
+  match c with
+  | .guarded π φ => ∀ κ ∈ π.toList, Fin.guardVars κ = V ∧ ∀ f ∈ φ, f.fv ⊆ V
+  | .filter _ => False
+
+theorem head_mem {α : Type} (π : NList α) : π.head ∈ π.toList := by
+  simp [NList.toList]
+
+theorem fv_clauseF (c : Clause Voc) (V : Set Voc.𝕍) (hb : ABinds c V) : (clauseF c).fv = V := by
+  cases c with
+  | filter => exact hb.elim
+  | guarded π φ =>
+    ext x
+    simp only [clauseF, UFormula.fv, fv_disjF, List.mem_map, Set.mem_union, Set.mem_setOf_eq]
+    constructor
+    · rintro (⟨_, ⟨κ, hκ, rfl⟩, hx⟩ | hx)
+      · rw [fv_conjF] at hx; rw [← (hb κ hκ).1]; exact hx
+      · cases φ with
+        | none => simp [optF, UFormula.fv] at hx
+        | some f =>
+          simp only [optF, fv_filterF] at hx
+          exact (hb π.head (head_mem π)).2 f rfl hx
+    · intro hx
+      refine .inl ⟨_, ⟨π.head, head_mem π, rfl⟩, ?_⟩
+      rw [fv_conjF]
+      have := (hb π.head (head_mem π)).1
+      rw [← this] at hx; exact hx
+
+theorem lookup_cons_ne {β : Type} {x y : Voc.𝕍} (b : β) (l : List (Voc.𝕍 × β)) (h : x ≠ y) :
+    List.lookup x ((y, b) :: l) = List.lookup x l := by
+  rw [List.lookup_cons]
+  have : (x == y) = false := by simp [h]
+  rw [this]
+
+theorem lookup_cons_self {β : Type} (y : Voc.𝕍) (b : β) (l : List (Voc.𝕍 × β)) :
+    List.lookup y ((y, b) :: l) = some b := by
+  rw [List.lookup_cons]; simp
+
+theorem map_lookup {β : Type} : ∀ (ys : List Voc.𝕍) (l : List β), ys.Nodup → ys.length = l.length →
+    ys.map (fun x => (ys.zip l).lookup x) = l.map some
+  | [], [], _, _ => rfl
+  | [], _ :: _, _, h | _ :: _, [], _, h => by simp at h
+  | y :: ys, b :: l, hn, hl => by
+    have hy : y ∉ ys := (List.nodup_cons.1 hn).1
+    simp only [List.map_cons, List.zip_cons_cons, lookup_cons_self]
+    rw [← map_lookup ys l (List.nodup_cons.1 hn).2 (by simpa using hl)]
+    congr 1
+    exact List.map_congr_left fun x hx => lookup_cons_ne b _ fun h => hy (h ▸ hx)
+
+theorem toVec_ofFn {α : Type} {n : ℕ} (w : Fin n → α) : toVec n (List.ofFn w) = some w := by
+  unfold toVec
+  rw [dif_pos (List.length_ofFn)]
+  congr 1; funext j; simp
+
+theorem ofFn_of_toVec {α : Type} {n : ℕ} {l : List α} {y : Fin n → α} (h : toVec n l = some y) :
+    List.ofFn y = l := by
+  unfold toVec at h
+  split at h
+  · rename_i hl
+    cases h
+    exact List.ext_getElem (by simp [hl]) fun j h1 h2 => by simp
+  · cases h
+
+theorem mapM_id_some {α : Type} : ∀ l : List α, (l.map some).mapM id = some l
+  | [] => rfl
+  | a :: l => by simp [List.mapM_cons, mapM_id_some l]
+
+section
+variable {S : Str Voc.toSignature} {i : ℕ} {R : Interpretation Voc} (hR : ∀ p, R p = rowsAt S i p)
+include hR
+
+theorem clause_sem_iff (c : Clause Voc) (V : Set Voc.𝕍) (hb : ABinds c V) (v : Val Voc) :
+    v ∈ c.sem R ↔ v.dom = V ∧ (clauseF c).sat S v i := by
+  cases c with
+  | filter => exact hb.elim
+  | guarded π φ =>
+    have hopt : (∀ f ∈ φ, f.holds R v) ↔ (optF φ).sat S v i := by
+      cases φ with
+      | none => simp [optF, UFormula.sat]
+      | some f => simp [optF, filter_sat hR]
+    simp only [Clause.sem, Set.mem_setOf_eq, clauseF, UFormula.sat, disjF_sat, List.mem_map, hopt]
+    constructor
+    · rintro ⟨⟨κ, hκ, hv⟩, hf⟩
+      obtain ⟨hd, hs⟩ := (guard_sem hR κ v).1 hv
+      exact ⟨hd.trans (hb κ hκ).1, ⟨_, ⟨κ, hκ, rfl⟩, (conjF_sat _).2 hs⟩, hf⟩
+    · rintro ⟨hd, ⟨_, ⟨κ, hκ, rfl⟩, hc⟩, hf⟩
+      exact ⟨⟨κ, hκ, (guard_sem hR κ v).2 ⟨hd.trans (hb κ hκ).1.symm, (conjF_sat _).1 hc⟩⟩, hf⟩
+
+/-- What an aggregation over the group `G` gives. -/
+def AggOut (g : Voc.Ω) (ss : List (Term Voc)) (G : Set (Val Voc)) (w : Fin (Voc.ι' g).2 → Voc.𝔻) : Prop :=
+  ∃ hfin : G.Finite, ∃ M : Multiset (Fin (Voc.ι' g).1 → Voc.𝔻),
+    M.map some = hfin.toFinset.val.map (fun v => (Term.evalList v ss).bind (toVec _)) ∧ w ∈ Voc.ωhat g M
+
+/-- **The rows of an aggregation are the values of its groups and outputs `ys` where its
+    formula holds.** -/
+theorem agg_rows {ℓ : Option Label} {p : Voc.ℰ} {cols : List (Col Voc)} {g : Voc.Ω}
+    {ss : List (Term Voc)} {gs : List Voc.𝕍} {c : Clause Voc} (V : Set Voc.𝕍) (hb : ABinds c V)
+    (ys : List Voc.𝕍) (hyn : ys.Nodup) (hdis : ∀ y ∈ ys, y ∉ gs) (hlen : ys.length = (Voc.ι' g).2)
+    (T : Tables Voc) (τ : ℕ) (row : List Voc.𝔻) :
+    row ∈ Eval (.agg ℓ p cols g ss gs c) R T τ ↔
+      ∃ v : Val Voc, (gs ++ ys).map v = row.map some ∧ (UFormula.agg ys g ss gs (clauseF c)).sat S v i := by
+  have hfv := fv_clauseF c V hb
+  have hgrp : ∀ u : Val Voc, {v' | v' ∈ c.sem R ∧ gs.map v' = gs.map u} =
+      {v' : Val Voc | (∀ x, (v' x).isSome ↔ x ∈ (clauseF c).fv) ∧ gs.map v' = gs.map u ∧
+        (clauseF c).sat S v' i} := by
+    intro u; ext v'
+    simp only [Set.mem_setOf_eq, clause_sem_iff hR c V hb, hfv]
+    constructor
+    · rintro ⟨⟨hd, hs⟩, hg⟩; exact ⟨fun x => by rw [← hd]; rfl, hg, hs⟩
+    · rintro ⟨hd, hg, hs⟩; exact ⟨⟨Set.ext fun x => hd x, hs⟩, hg⟩
+  constructor
+  · rintro ⟨vb, hvb, gv, hgv, hfin, M, hM, w, hw, rfl⟩
+    have hA : AggOut g ss {v' | v' ∈ c.sem R ∧ gs.map v' = gs.map vb} w := ⟨hfin, M, hM, hw⟩
+    let v : Val Voc := fun x => if x ∈ gs then vb x else (ys.zip (List.ofFn w)).lookup x
+    have hgs : gs.map v = gs.map vb := List.map_congr_left fun x hx => by simp [v, hx]
+    have hys : ys.map v = (List.ofFn w).map some := by
+      rw [← map_lookup ys _ hyn (by simp [hlen])]
+      exact List.map_congr_left fun x hx => by simp [v, hdis x hx]
+    rw [hgrp vb, ← hgs] at hA
+    obtain ⟨h𝒢, M', hM', hw'⟩ := hA
+    refine ⟨v, ?_, ⟨vb, ?_⟩, h𝒢, M', hM', w, ?_, hw'⟩
+    · rw [List.map_append, List.map_append, hgs, hys, proj_iff.1 hgv]
+    · rw [← hgrp v, hgs]; exact ⟨hvb, rfl⟩
+    · rw [hys, mapM_id_some]; simp [toVec_ofFn]
+  · rintro ⟨v, hv, ⟨v0, hv0⟩, h𝒢, M, hM, y, hy, hyw⟩
+    have hA : AggOut g ss {v' : Val Voc | (∀ x, (v' x).isSome ↔ x ∈ (clauseF c).fv) ∧
+        gs.map v' = gs.map v ∧ (clauseF c).sat S v' i} y := ⟨h𝒢, M, hM, hyw⟩
+    rw [← hgrp v] at hv0 hA
+    obtain ⟨hv0c, hg0⟩ := hv0
+    rw [List.map_append] at hv
+    have hl : (gs.map v).length = (row.take gs.length).length := by
+      have := congrArg List.length hv
+      simp only [List.length_append, List.length_map] at this
+      simp only [List.length_map, List.length_take]; omega
+    have hsplit : gs.map v ++ ys.map v = (row.take gs.length).map some ++ (row.drop gs.length).map some := by
+      rw [hv, ← List.map_append, List.take_append_drop]
+    obtain ⟨h1, h2⟩ := List.append_inj hsplit (by simpa using hl)
+    rw [← hg0] at hA
+    obtain ⟨hfin, M', hM', hw'⟩ := hA
+    refine ⟨v0, hv0c, row.take gs.length, proj_iff.2 (hg0.trans h1), hfin, M', hM', y, hw', ?_⟩
+    rw [h2, mapM_id_some] at hy
+    simp only [Option.bind_some] at hy
+    rw [ofFn_of_toVec hy, List.take_append_drop]
+
+end
+
 end EnfflashVerified.Mean
