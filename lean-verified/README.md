@@ -372,6 +372,11 @@ is left relates them to the formula the compiler was given.
   columns), `once_table`, `prev_table`.
   `FilterLet.lean`: a filter let (translated from `triggerFormula`, see the compiler README)
   holds its rows where its trigger holds (`filter_let_row`).
+  `Agg.lean`: the clause of an aggregation (which the compiler now requires to be exact; all 37
+  test programs with aggregations pass) holds where its trigger's formula does, and only there
+  (`agg_clause_iff`), so the aggregations over the two agree (`agg_row`). Assumed for now: the
+  two have the same free variables, numbered below the loader's wildcards (`hfv`, `hlt`), a
+  syntactic fact about the translation.
   With C1 and `readback_means`, each let, table and aggregation of the
   program means the formula of the let of the compiler it comes from; a held table means
   `◆_[0,b-a] φ'`, so that its excuse at the deadline gives `◇_[a,b] φ` at the trigger
