@@ -107,7 +107,10 @@ The plan, and where it stands:
    valuation of its trigger, if no rule run after it (in a later section, or in a `once`
    section the rule itself or one after it) causes or suppresses an event that its trigger
    reads; what it reads is any set that has the relations of its trigger and is closed under
-   what the lets in it read (`dependsOn_of`). Next: that the effects reach the output (no event both caused and suppressed), deferred effects, and
+   what the lets in it read (`dependsOn_of`). Duties, caused and suppressed events always come
+   from rules of the same sign (`sections_consistent`), so that if no relation is both caused
+   and suppressed by rules (`NoConflict`, true of all compiled programs), a suppressed event is
+   not caused (`not_caused`). Next: that the effects reach the output (no event both caused and suppressed), deferred effects, and
    that a run never fails.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current

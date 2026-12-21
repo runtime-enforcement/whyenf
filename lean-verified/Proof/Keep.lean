@@ -333,3 +333,105 @@ theorem keep (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv
     · exact keep last len T τ D E hE ss z y hrest hy s' hs' r hr
 
 end EnfflashVerified.Keep
+
+namespace EnfflashVerified.Keep
+open Paper EnfflashCore EnfflashCore.Ext
+
+variable {Voc : Vocabulary} (P : XProgram Voc)
+
+/-! ## No event is both caused and suppressed -/
+
+/-- A rule of `P` causes (`+`) or suppresses (`−`) events named `p`. -/
+def Signed (α : Sign) (p : Voc.ℰ) : Prop := ∃ r ∈ P.prog.items, sign r = α ∧ writes r = some p
+
+/-- No name is both caused and suppressed by the rules of `P`. -/
+def NoConflict : Prop := ∀ p, Signed P .plus p → Signed P .minus p → False
+
+/-- The duties, caused and suppressed events come from rules of the right sign. -/
+def Consistent (x : Acts Voc) : Prop :=
+  (∀ o ∈ x.1, Signed P o.1.sign o.1.event.1) ∧ (∀ e ∈ x.2.1, Signed P .plus e.1) ∧
+    (∀ e ∈ x.2.2, Signed P .minus e.1)
+
+theorem update_consistent (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
+    (r : Item Voc) (hr : r ∈ P.prog.items) (x : Acts Voc) (h : Consistent P x) :
+    Consistent P (Update P last len T τ D r x) := by
+  obtain ⟨hΩ, hC, hS⟩ := h
+  have hhap : ∀ α A, (∀ e ∈ A, sign r = α ∧ writes r = some e.1) →
+      Consistent P (happen α A x) := by
+    intro α A hA
+    cases α
+    · refine ⟨hΩ, ?_, hS⟩
+      rintro e (he | he)
+      · exact hC e he
+      · exact ⟨r, hr, hA e he⟩
+    · refine ⟨hΩ, hC, ?_⟩
+      rintro e (he | he)
+      · exact hS e he
+      · exact ⟨r, hr, hA e he⟩
+  cases r with
+  | rule ℓ α p ts delay next c =>
+    have hA : ∀ e ∈ {e : REv Voc | ∃ v ∈ Clause.sem (XInterp P.prog ⟨T, τ, D, x.2.1, x.2.2⟩) c,
+        ∃ a, Term.evalList v ts = some a ∧ e = (p, a)}, sign (Item.rule ℓ α p ts delay next c) = α ∧
+          writes (Item.rule ℓ α p ts delay next c) = some e.1 := by
+      rintro e ⟨_, _, _, _, rfl⟩; exact ⟨rfl, rfl⟩
+    have hduty : ∀ N, (∀ o ∈ N, Signed P o.1.sign o.1.event.1) →
+        Consistent P (x.1 ∪ N, x.2) := fun N hN => by
+      refine ⟨?_, hC, hS⟩
+      rintro o (ho | ho)
+      · exact hΩ o ho
+      · exact hN o ho
+    have hdut : ∀ k : DKind × ℕ, ∀ o ∈ {o | ∃ d ∈ {o : Duty Voc | ∃ v ∈ Clause.sem (XInterp P.prog
+        ⟨T, τ, D, x.2.1, x.2.2⟩) c, ∃ a, Term.evalList v ts = some a ∧
+          o = ⟨(p, a), α, P.excuse (.rule ℓ α p ts delay next c), v⟩}, o = (d, k)},
+        Signed P o.1.sign o.1.event.1 := by
+      rintro k o ⟨d, ⟨_, _, _, _, rfl⟩, rfl⟩
+      exact ⟨_, hr, rfl, rfl⟩
+    cases delay with
+    | none =>
+      cases next with
+      | none => exact hhap α _ hA
+      | some N => exact hduty _ (hdut _)
+    | some N =>
+      simp only [Ext.Update]
+      split
+      · exact hhap α _ hA
+      · exact hduty _ (hdut _)
+  | _ => exact ⟨hΩ, hC, hS⟩
+
+theorem pass_consistent (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) :
+    ∀ (rs : List (Item Voc)), (∀ r ∈ rs, r ∈ P.prog.items) → ∀ x, Consistent P x →
+      Consistent P (pass P last len rs T τ D x)
+  | [], _, _, h => h
+  | r :: rs, hrs, x, h => pass_consistent last len T τ D rs
+      (fun r' hr' => hrs r' (List.mem_cons_of_mem _ hr')) _
+      (update_consistent P last len T τ D r (hrs r List.mem_cons_self) x h)
+
+theorem sections_consistent (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) :
+    ∀ (ss : List (SecKind × List (Item Voc))), (∀ s ∈ ss, ∀ r ∈ s.2, r ∈ P.prog.items) →
+      ∀ x y, Consistent P x → runSections P last len T τ D ss x = some y → Consistent P y
+  | [], _, x, y, h, hs => by cases hs; exact h
+  | s :: ss, hss, x, y, h, hs => by
+    simp only [Ext.runSections, Option.bind_eq_some_iff] at hs
+    obtain ⟨z, hz, hy⟩ := hs
+    have hin : ∀ r ∈ s.2, r ∈ P.prog.items := hss s List.mem_cons_self
+    have hpass : ∀ w, Consistent P w → Consistent P (pass P last len s.2 T τ D w) :=
+      fun w hw => pass_consistent P last len T τ D s.2 hin w hw
+    have hz' : Consistent P z := by
+      unfold Ext.runSection at hz
+      split at hz
+      · cases hz; exact hpass x h
+      · obtain ⟨⟨k, rfl⟩, _⟩ := repeat_spec hz
+        have hit : ∀ k w, Consistent P w → Consistent P ((pass P last len s.2 T τ D)^[k] w) := by
+          intro k
+          induction k with
+          | zero => intro w hw; exact hw
+          | succ k ih => intro w hw; rw [Function.iterate_succ_apply]; exact ih _ (hpass w hw)
+        exact hit k x h
+    exact sections_consistent last len T τ D ss
+      (fun s' hs' => hss s' (List.mem_cons_of_mem _ hs')) z y hz' hy
+
+/-- Without conflicts, a suppressed event is not caused. -/
+theorem not_caused (hP : NoConflict P) {x : Acts Voc} (h : Consistent P x) {e : REv Voc}
+    (hS : e ∈ x.2.2) : e ∉ x.2.1 := fun hC => hP e.1 (h.2.1 e hC) (h.2.2 e hS)
+
+end EnfflashVerified.Keep
