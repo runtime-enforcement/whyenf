@@ -12,3 +12,4 @@ import Proof.KeepPN
 import Proof.RulesBack
 import Proof.Trace
 import Proof.RunKeeps
+import Proof.EnfChain
