@@ -24,4 +24,5 @@ import Proof.RuleSat
 import Proof.ReadSat
 import Proof.OutSat
 import Proof.Dl
+import Proof.Bridge
 import Proof.Logic.Main

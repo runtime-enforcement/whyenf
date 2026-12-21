@@ -271,9 +271,16 @@ The plan, and where it stands:
    at most one time unit later); chains of nexts; weakening of triggers; alternatives.
    For a closed formula, satisfied clauses at every time-point give `□φ`
    (`enforced_always`).
-   Next: lets in the rules (`Cau_e`/`Sup_e`); the bridge from `RuleSat` to `SatRel` on the
-   output trace (triggers ↔ formulas, `dl` from the log of `ν`, excuses ↔ held formulas); a
-   derivation emitted by the compiler, checked in Lean against `Rw`.
+10. **From rules to clauses** (`Proof/Dl.lean`, `Proof/Bridge.lean`). The time-point at a
+   time, `dlI t`, is the one `ν` inserted at `t` (`dl_eq`; every inserted time-point is
+   logged, `LastLog`, and at its time, `last_atTime`). A rule that holds across time-points
+   satisfies its logic clause (`ruleClause`: trigger `clauseF c`, effect now / `nexts` /
+   `ev`) on the structure of the run `OS` (`bridge_rule`), given what `RuleOk` asks of it
+   (its trigger binds the variables of its arguments, its event is not a let, caused events
+   have their arity, and its excuse means `ξ`).
+   Next: excuses ↔ held formulas; lets in the rules (`Cau_e`/`Sup_e`); `OS` ↔ the output
+   trace for formulas over events; a derivation emitted by the compiler, checked in Lean
+   against `Rw`, whose clauses are weaker than the rules' (`Weaker`).
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`).
