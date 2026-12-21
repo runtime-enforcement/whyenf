@@ -6,7 +6,8 @@
   compiler accepts `until` (Hublet et al. 2025). This is the paper's MFOTL with `until`
   added, and everything else taken from the paper: terms, intervals, traces, valuations,
   let bindings and aggregations (which also give the meaning of table operators: an
-  operator of `Ω` gives a finite set of rows from a multiset of rows).
+  operator of `Ω` gives a finite set of rows from a multiset of rows). One more atom: `t = c`
+  for any term `t`, where the paper has `x = c`.
 
   `v, i ⊨ φ U_I ψ` iff there is `j ≥ i` with `τ_j − τ_i ∈ I`, `v, j ⊨ ψ`, and
   `v, k ⊨ φ` for all `i ≤ k < j`.
@@ -30,7 +31,9 @@ inductive UFormula (Voc : Vocabulary) where
   | «until» : Interval → UFormula Voc → UFormula Voc → UFormula Voc
   | letin : Voc.ℰ → List Voc.𝕍 → UFormula Voc → UFormula Voc → UFormula Voc
   | agg : List Voc.𝕍 → Voc.Ω → List (Term Voc) → List Voc.𝕍 → UFormula Voc → UFormula Voc
-  | eq : Voc.𝕍 → Voc.𝔻 → UFormula Voc
+  /-- `t = c`: the paper has it for variables `t` only; the compiler writes comparisons so,
+      as `lt(x, y) = 1`. -/
+  | eq : Term Voc → Voc.𝔻 → UFormula Voc
 
 namespace UFormula
 
@@ -47,7 +50,7 @@ def fv : UFormula Voc → Set Voc.𝕍
   | «until» _ φ ψ => fv φ ∪ fv ψ
   | letin _ _ _ ψ => fv ψ
   | agg ys _ _ gs _ => {x | x ∈ gs} ∪ {x | x ∈ ys}
-  | eq x _ => {x}
+  | eq t _ => Term.vars t
 
 /-- `v, i ⊨_σ φ`: Figure 1 of the paper, with `until`. -/
 def sat : UFormula Voc → Str Voc.toSignature → Val Voc → ℕ → Prop
@@ -70,7 +73,7 @@ def sat : UFormula Voc → Str Voc.toSignature → Val Voc → ℕ → Prop
       𝒢.Nonempty ∧ ∃ h𝒢 : 𝒢.Finite, ∃ M : Multiset (Fin (Voc.ι' ω).1 → Voc.𝔻),
         M.map some = h𝒢.toFinset.val.map (fun v' => (Term.evalList v' ss).bind (toVec _)) ∧
         ∃ y, ((ys.map v).mapM id).bind (toVec _) = some y ∧ y ∈ Voc.ωhat ω M
-  | .eq x c, _, v, _ => v x = some c
+  | .eq t c, _, v, _ => Term.eval v t = some c
 
 /-- `v, i ⊨_σ φ` on a trace (infinite, as in the paper). -/
 def satTr (φ : UFormula Voc) (σ : Trace Voc.toSignature) (v : Val Voc) (i : ℕ) : Prop :=
@@ -93,7 +96,7 @@ def ofPaper : Formula Voc → UFormula Voc
   | .since I φ ψ => .since I (ofPaper φ) (ofPaper ψ)
   | .letin e xs φ ψ => .letin e xs (ofPaper φ) (ofPaper ψ)
   | .agg ys ω ss gs φ => .agg ys ω ss gs (ofPaper φ)
-  | .eq x c => .eq x c
+  | .eq x c => .eq (.var x) c
 
 end UFormula
 

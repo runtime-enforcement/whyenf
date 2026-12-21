@@ -74,9 +74,28 @@ Found on the way: the engine's semantics gave excuses no comparisons (25 program
 `gdpr.mfotl` among them, were not covered by `engine_correct`; fixed in `../lean-rust`), and
 the loaders left comparisons out of the readers that `Good` requires (fixed in both).
 
-## Next
+## Next: the compiler
 
-The compiler: that the EF program that the engine runs (`readback`) enforces the formula.
-Its definitions in the paper's syntax are now the object of the proof, with the semantics of
-`Ext`; the steps are to make the compiler's functions total, and relate each stage to the
-paper's (Theorem 4.3), extended to what the compiler does beyond the paper.
+The aim: for every formula `□φ` that the compiler accepts, the engine's run of the program it
+produces is a sound enforcer of `□φ`, with `φ` in MFOTL with `until` (`Spec/MFOTL.lean`, the
+paper's MFOTL with `until` added; the paper's formulas keep their meaning in it:
+`sat_ofPaper`).
+
+The plan, and where it stands:
+
+1. **The logic** (done): `Spec/MFOTL.lean`. Still to add: `t = c` for a term `t` (the
+   compiler writes comparisons as `lt(x, y) = 1`), which the paper only has for variables.
+2. **Enforcement** (next): Algorithm 1 of the paper with the `μ` and `ν` of `Ext`, and what a
+   sound enforcer of `□φ` is (as `Paper.Program.SoundEnforcer`).
+3. **The formula the compiler was given**: the compiler's formula (after parsing, which stays
+   trusted) as a formula of `Spec/MFOTL.lean`, with the names of the program.
+4. **The proof**, by checking rather than verifying the compiler's 6,700 lines: the compiler
+   emits, besides the program, how it obtained it (its typing of the formula and the clauses of
+   each rule), and a verified checker, run by the compiler on every program, accepts only if
+   that derivation is valid and the program is the one it gives. Soundness of each rule of the
+   derivation is proved once, extending the paper's Theorem 4.3 (proved in `../lean`) to
+   `until` and to what the compiler does beyond the paper (excuses, suppression duties,
+   `delay 0`, sections).
+
+Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
+time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`).

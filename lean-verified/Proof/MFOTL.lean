@@ -10,7 +10,8 @@ open Paper
 variable {Voc : Vocabulary}
 
 theorem fv_ofPaper : ∀ φ : Formula Voc, (UFormula.ofPaper φ).fv = φ.fv
-  | .top | .pred _ _ | .eq _ _ | .agg .. => rfl
+  | .top | .pred _ _ | .agg .. => rfl
+  | .eq x _ => by simp [UFormula.ofPaper, UFormula.fv, Formula.fv, Term.vars]
   | .neg φ | .ex _ φ | .next _ φ | .prev _ φ => by
     simp only [UFormula.ofPaper, UFormula.fv, Formula.fv, fv_ofPaper φ]
   | .eventually _ φ => by

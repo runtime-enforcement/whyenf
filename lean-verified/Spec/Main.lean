@@ -2,3 +2,4 @@ import Spec.Lift
 import Spec.Readback
 import Spec.Engine
 import Spec.MFOTL
+import Spec.Enforce
