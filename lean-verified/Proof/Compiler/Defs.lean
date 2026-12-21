@@ -128,4 +128,50 @@ theorem clauseF_letF_binds {σ : Str Voc.toSignature} {i : ℕ} {c : Clause Voc}
           by_contra hn; exact hxy (List.mem_filter.2 ⟨hxg, by simpa using hn⟩)
         exact (hag x this).symm
 
+open Classical in
+/-- **The same, for a filter let** (`FBinds`): the filter may also use the columns. -/
+theorem clauseF_letF_fbinds {σ : Str Voc.toSignature} {i : ℕ} {c : Clause Voc} {xs : List Voc.𝕍}
+    (hb : FBinds c xs) {v v' : Val Voc} (hs : (clauseF c).sat σ v' i) (hag : ∀ x ∈ xs, v' x = v x) :
+    (letF c xs).sat σ v i := by
+  cases c with
+  | filter φ =>
+    simp only [clauseF, letF] at hs ⊢
+    exact (sat_congr _ σ v v' i fun x hx => by
+      rw [fv_filterF] at hx; exact (hag x (hb hx)).symm).2 hs
+  | guarded π φ =>
+    simp only [clauseF, UFormula.sat] at hs
+    obtain ⟨hd, hf⟩ := hs
+    rw [disjF_sat] at hd
+    obtain ⟨ψ, hψ, hψs⟩ := hd
+    obtain ⟨κ, hκ, rfl⟩ := List.mem_map.1 hψ
+    simp only [letF]
+    rw [disjF_sat]
+    refine ⟨_, List.mem_map.2 ⟨κ, hκ, rfl⟩, ?_⟩
+    set ys := (guardVarsL κ).filter fun y => y ∉ xs
+    rw [exsF_sat]
+    refine ⟨fun x => if x ∈ ys then v' x else v x, fun x hx => by simp [hx], fun y hy => ?_, ?_⟩
+    · simp only [hy, if_true]
+      have hy' := (List.mem_filter.1 hy).1
+      rw [guardVarsL_mem] at hy'
+      obtain ⟨γ, hγ, hyγ⟩ := hy'
+      exact atom_covers γ ((conjF_sat _).1 hψs γ hγ) y hyγ
+    · refine (sat_congr _ σ _ v' i fun x hx => ?_).2 ⟨hψs, hf⟩
+      by_cases hxy : x ∈ ys
+      · simp [hxy]
+      · simp only [hxy, if_false]
+        have : x ∈ xs := by
+          simp only [UFormula.fv, Set.mem_union] at hx
+          rcases hx with hx | hx
+          · obtain ⟨γ, hγ, hxγ⟩ := conjF_fv _ x hx
+            have hxg : x ∈ guardVarsL κ := (guardVarsL_mem κ x).2 ⟨γ, hγ, hxγ⟩
+            by_contra hn; exact hxy (List.mem_filter.2 ⟨hxg, by simpa using hn⟩)
+          · cases φ with
+            | none => simp [optF, UFormula.fv] at hx
+            | some f =>
+              rcases (hb κ hκ f rfl) (by simpa [optF, fv_filterF] using hx) with h | h
+              · exact h
+              · have hxg : x ∈ guardVarsL κ := (guardVarsL_mem κ x).2 h
+                by_contra hn; exact hxy (List.mem_filter.2 ⟨hxg, by simpa using hn⟩)
+        exact (hag x this).symm
+
 end EnfflashVerified.Mean
