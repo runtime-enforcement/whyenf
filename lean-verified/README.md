@@ -113,8 +113,15 @@ The plan, and where it stands:
    not caused (`not_caused`). For one step (`Saturate`, in `μ` and `ν`): the rules hold, no
    suppressed event is caused, the new duties still come from rules of the right sign
    (`saturate_keeps`), and the duties due and not excused are done (`saturate_duties`).
-   Next: that the effects reach the output (no event both caused and suppressed), deferred effects, and
-   that a run never fails.
+   The effects reach the output time-point `(D ∖ S) ∪ C` (`done_out`).
+
+   Open: that a run never fails. `Saturate` fails if a `fixpoint` section never reaches its
+   fixpoint, which happens when a rule of the section keeps creating values that its section
+   reads again (as `+B(add(x, 1))` from `B(x)`). The engine's theorem is partial correctness
+   (`Ret`: if it returns, the output is right), so this needs a checkable condition on the
+   program (no rule that applies functions in its effect on a cycle of its section) and a
+   proof that the iterates then stay in a finite set (`repeat_isSome` of the paper).
+   Next: that the tables of the lets are the formulas they stand for, on the output trace.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`).

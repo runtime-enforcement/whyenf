@@ -516,3 +516,26 @@ theorem saturate_duties (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Duties 
   · exact hg.2.2 ⟨o, ho, hsg, rfl⟩
 
 end EnfflashVerified.Keep
+
+namespace EnfflashVerified.Keep
+open Paper EnfflashCore EnfflashCore.Ext
+
+variable {Voc : Vocabulary}
+
+/-- The events of the output time-point: those given, without the suppressed ones, and the
+    caused ones (Algorithm 1: `(Dᵢ ∖ S) ∪ C`). -/
+def outDB (D C S : Set (REv Voc)) : Set (REv Voc) := (D \ S) ∪ C
+
+/-- **The effects reach the output**: a caused event is in it, and, if it is not also
+    caused, a suppressed event is not. -/
+theorem done_out (D C S : Set (REv Voc)) (Ω : Duties Voc) (hS : ∀ e ∈ S, e ∉ C) :
+    ∀ (α : Sign) e, e ∈ done α (Ω, C, S) →
+      (α = .plus → e ∈ outDB D C S) ∧ (α = .minus → e ∉ outDB D C S)
+  | .plus, _, he => ⟨fun _ => Or.inr he, (fun h => nomatch h)⟩
+  | .minus, e, he => by
+    refine ⟨(fun h => nomatch h), fun _ hout => ?_⟩
+    rcases hout with ⟨_, hn⟩ | hc
+    · exact hn he
+    · exact hS e he hc
+
+end EnfflashVerified.Keep
