@@ -123,4 +123,78 @@ theorem proLoop_inv : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XSt
           exact ⟨t₁', hI', ht.elim (fun e => .inr (e ▸ List.mem_cons_self)) (fun h => .inr (List.mem_cons_of_mem _ h))⟩
         · exact absurd (proLoop_none X Cau Sup ts σ h) (by simp)
 
+theorem inf_mono {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (i : ℕ) : ρ.τ i ≤ ρ.τ (i + 1) := by
+  cases hs : ρ.seq with
+  | fin l => simp [Trace.length, hs, Seq.length] at hρ
+  | inf f =>
+    have := ρ.mono i (f i) (f (i + 1)) (by simp [hs, Seq.get?]) (by simp [hs, Seq.get?])
+    simpa [Trace.τ, hs, Seq.get?] using this
+
+theorem proRange_spec {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (i : ℕ) :
+    (Enforcer.proRange ρ i).Pairwise (· ≤ ·) ∧
+      ∀ t ∈ Enforcer.proRange ρ i, ρ.τ i ≤ t ∧ t < ρ.τ (i + 1) := by
+  have hc : ((i + 1 : ℕ) : ℕ∞) < ρ.length := by rw [hρ]; exact ENat.coe_lt_top _
+  have hm := inf_mono hρ i
+  simp only [Enforcer.proRange, hc, if_true]
+  refine ⟨(List.pairwise_lt_range' (s := ρ.τ i) (n := ρ.τ (i + 1) - ρ.τ i)).imp le_of_lt, fun t ht => ?_⟩
+  rw [List.mem_range'_1] at ht
+  omega
+
+theorem run_inv {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) : ∀ (k : ℕ) {σ : Trace Voc.toSignature}
+    {st : XState Voc}, (enforcer X Cau Sup).run ρ k = some (some st, σ) → ∃ t₁, Inv X σ st t₁ ∧ t₁ ≤ ρ.τ k
+  | 0, σ, st, h => by
+    simp only [Enforcer.run] at h
+    injection h with h; injection h with h1 h2
+    have h1 : some ⟨fun _ => ∅, ∅⟩ = some st := h1
+    injection h1 with h1
+    subst h1 h2
+    exact ⟨0, ⟨[], ⟨rfl, rfl, rfl⟩, rfl, by simp⟩, Nat.zero_le _⟩
+  | k + 1, σ, st, h => by
+    simp only [Enforcer.run] at h
+    obtain ⟨⟨s0, σ0⟩, h0, h⟩ := Option.bind_eq_some_iff.1 h
+    cases s0 with
+    | none =>
+      simp only [Enforcer.iter, enforcer] at h
+      obtain ⟨σ1, _, h⟩ := Option.bind_eq_some_iff.1 h
+      exact absurd (proLoop_none X Cau Sup _ _ h) (by simp)
+    | some st0 =>
+      obtain ⟨t₁, hI, ht₁⟩ := run_inv hρ k h0
+      simp only [Enforcer.iter, enforcer] at h
+      cases hm : Ext.mu X st0 σ0.len (ρ.τ k) (Event.raw '' ρ.D k ∪ fixedEvents X) with
+      | none =>
+        simp only [hm] at h
+        obtain ⟨σ1, _, h⟩ := Option.bind_eq_some_iff.1 h
+        exact absurd (proLoop_none X Cau Sup _ _ h) (by simp)
+      | some x =>
+        obtain ⟨st', C, N⟩ := x
+        simp only [hm] at h
+        split_ifs at h with hCN
+        · obtain ⟨σ1, hσ1, h⟩ := Option.bind_eq_some_iff.1 h
+          have hsat : Ext.Saturate X false σ0.len st0.T st0.Ω (ρ.τ k) (Event.raw '' ρ.D k ∪ fixedEvents X)
+              (required X st0 (ρ.τ k) (.tp, σ0.len)) = some (st', C, N) := hm
+          have hst := saturate_state X hsat
+          obtain ⟨tps, he, hseq, hout⟩ := hI
+          have hlen : σ0.len = (tps.map (·.1)).length := by rw [len_fin hseq]; simp
+          let tp : TP Voc := ⟨st0.T, st0.Ω, false, σ0.len, ρ.τ k, Event.raw '' ρ.D k ∪ fixedEvents X,
+            required X st0 (ρ.τ k) (.tp, σ0.len), st'.Ω, C, N⟩
+          have hI₁ : Inv X σ1 st' (ρ.τ k) := by
+            refine ⟨tps ++ [(tp, (ρ.D k \ REv.toDB N) ∪ REv.toDB C)], ?_, ?_, ?_⟩
+            · rw [List.map_append, hst]
+              refine ends_snoc X tp he rfl rfl (by simp [tp, hlen]) ht₁ (required_sub X _ _ _) ?_
+              rw [Nat.zero_add, ← hlen, ← hst]; exact hsat
+            · rw [snoc?_seq hseq hσ1]; simp [tp]
+            · intro p hp
+              rcases List.mem_append.1 hp with hp | hp
+              · exact hout p hp
+              · simp only [List.mem_singleton] at hp; subst hp
+                exact ⟨ρ.D k, rfl, rfl⟩
+          obtain ⟨hpw, hr⟩ := proRange_spec hρ k
+          obtain ⟨t₁', hI', ht⟩ := proLoop_inv X Cau Sup _ hpw (fun t ht => (hr t ht).1) hI₁ h
+          refine ⟨t₁', hI', ?_⟩
+          rcases ht with rfl | ht
+          · exact inf_mono hρ k
+          · exact (hr t₁' ht).2.le
+        · obtain ⟨σ1, _, h⟩ := Option.bind_eq_some_iff.1 h
+          exact absurd (proLoop_none X Cau Sup _ _ h) (by simp)
+
 end EnfflashVerified.Trace
