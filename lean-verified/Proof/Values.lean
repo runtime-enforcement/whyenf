@@ -234,3 +234,202 @@ theorem term_val {N : Set Voc.ℰ} {lvl : Voc.ℰ × ℕ → ℕ} {R : Interpret
 end
 
 end EnfflashVerified.Fin
+
+namespace EnfflashVerified.Fin
+open Paper EnfflashCore EnfflashCore.Ext
+
+variable {Voc : Vocabulary}
+
+/-- The variables of a guard. -/
+def guardVars (κ : EGuard Voc) : Set Voc.𝕍 := {x | ∃ γ ∈ κ.toList, x ∈ γ.vars}
+
+theorem guard_dom (R : Interpretation Voc) (κ : EGuard Voc) : ∀ v ∈ κ.sem R, v.dom = guardVars κ := by
+  have hatom : ∀ γ : Atom Voc, ∀ v ∈ γ.sem R, v.dom = γ.vars := by
+    intro γ v hv
+    cases γ with
+    | pred q args => exact hv.1
+    | eq x c =>
+      simp only [Atom.sem, Set.mem_singleton_iff] at hv
+      subst hv
+      ext y
+      by_cases h : y = x
+      · subst h; simp [Val.dom, Val.upd, Atom.vars]
+      · simp [Val.dom, Val.upd, Function.update_of_ne h, Val.empty, Atom.vars, h]
+  have h : ∀ (l : List (Atom Voc)) (A : Set (Val Voc)) (X : Set Voc.𝕍), (∀ v ∈ A, v.dom = X) →
+      ∀ v ∈ l.foldl (fun A γ => join A (γ.sem R)) A, v.dom = X ∪ {x | ∃ γ ∈ l, x ∈ γ.vars} := by
+    intro l
+    induction l with
+    | nil => intro A X hA v hv; simpa using hA v hv
+    | cons γ l ih =>
+      intro A X hA v hv
+      have := ih _ _ (join_dom hA (hatom γ)) v hv
+      rw [this]
+      ext x
+      simp only [Set.mem_union, Set.mem_setOf_eq, List.mem_cons, exists_eq_or_imp]
+      tauto
+  intro v hv
+  rw [h κ.tail _ _ (hatom κ.head) v hv]
+  ext x
+  simp only [guardVars, NList.toList, Set.mem_union, Set.mem_setOf_eq, List.mem_cons, exists_eq_or_imp]
+
+section
+variable (O : StabOrder Voc) (tms : List (Term Voc)) (ags : List (Voc.Ω × List (Term Voc)))
+  (doms : List (Set Voc.𝕍)) (B₀ : Set Voc.𝔻)
+
+/-- The values from which those of level `n` are made. -/
+noncomputable def below (n : ℕ) : Set Voc.𝔻 := if n = 0 then B₀ else W O tms ags doms B₀ (n - 1)
+
+theorem Φ_below (n : ℕ) : Φ tms ags doms (below O tms ags doms B₀ n) ⊆ W O tms ags doms B₀ n := by
+  unfold below
+  split
+  · next h0 => subst h0; exact fun d hd => sub_Dn O _ (Or.inr hd)
+  · next h0 =>
+    have := Wb_Φ O (B₀ ∪ Φ tms ags doms B₀) (Φ tms ags doms) (n - 1)
+    rwa [show n - 1 + 1 = n by omega] at this
+
+theorem W_below {m n : ℕ} (h : m + 1 ≤ n) : W O tms ags doms B₀ m ⊆ below O tms ags doms B₀ n := by
+  unfold below
+  rw [if_neg (by omega)]
+  exact Wb_mono O _ _ (by omega)
+
+theorem base_below (n : ℕ) : B₀ ⊆ below O tms ags doms B₀ n := by
+  unfold below
+  split
+  · exact le_rfl
+  · exact base_W O tms ags doms B₀ _
+
+theorem closed_val (t : Term Voc) (ht : t ∈ tms) (hvars : t.vars = ∅) (v : Val Voc) (d : Voc.𝔻)
+    (he : t.eval v = some d) (n : ℕ) : d ∈ W O tms ags doms B₀ n := by
+  refine Wb_base O _ _ n (Or.inr (Or.inl ⟨t, ht, v.restrict t.vars, ⟨?_, ?_⟩, ?_⟩))
+  · exact Val.restrict_dom (by rw [hvars]; intro x hx; cases hx)
+  · rw [hvars]; intro x hx; cases hx
+  · rw [Term.eval_congr _ v t (fun x hx => Val.restrict_agree v t.vars x hx), he]
+
+end
+
+end EnfflashVerified.Fin
+
+namespace EnfflashVerified.Fin
+open Paper EnfflashCore EnfflashCore.Ext
+
+variable {Voc : Vocabulary}
+
+/-- A clause gives the columns of `p` the values of the terms `ts`: its guards read `N` and
+    every term flows into its column; without guards, the terms have no variable. -/
+def ClauseFlows (N : Set Voc.ℰ) (stab : Set Voc.𝔽) (lvl : Voc.ℰ × ℕ → ℕ) (c : Clause Voc)
+    (p : Voc.ℰ) (ts : List (Term Voc)) : Prop :=
+  match c with
+  | .guarded π _ => ∀ κ ∈ π.toList, GuardIn N κ ∧ ∀ j t, ts[j]? = some t → FlowOk stab lvl κ t p j
+  | .filter _ => ∀ t ∈ ts, t.vars = ∅
+
+/-- The constants of a clause's guards are in `B₀`. -/
+def ConstsIn (B₀ : Set Voc.𝔻) : Clause Voc → Prop
+  | .guarded π _ => ∀ κ ∈ π.toList, guardConsts κ ⊆ B₀
+  | .filter _ => True
+
+theorem evalList_get {v : Val Voc} : ∀ {ts : List (Term Voc)} {a : List Voc.𝔻},
+    Term.evalList v ts = some a → ∀ (j : ℕ) (d : Voc.𝔻), a[j]? = some d → ∃ t : Term Voc, ts[j]? = some t ∧ t.eval v = some d
+  | [], a, h, j, d, hd => by simp [Term.evalList] at h; subst h; simp at hd
+  | t :: ts, a, h, j, d, hd => by
+    simp only [Term.evalList, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨b, hb, bs, hbs, rfl⟩ := h
+    cases j with
+    | zero => simp only [List.getElem?_cons_zero, Option.some.injEq] at hd; subst hd; exact ⟨t, rfl, hb⟩
+    | succ j => simpa using evalList_get hbs j d (by simpa using hd)
+
+theorem proj_eval (v : Val Voc) : ∀ xs : List Voc.𝕍, v.proj xs = Term.evalList v (xs.map Term.var)
+  | [] => rfl
+  | x :: xs => by
+    simp only [Val.proj, List.mapM_cons, List.map_cons, Term.evalList, Term.eval] at *
+    rw [← proj_eval v xs]; rfl
+
+section
+variable (O : StabOrder Voc) (stab : Set Voc.𝔽) (hstab : ∀ f ∈ stab, Stable O f)
+  (tms : List (Term Voc)) (ags : List (Voc.Ω × List (Term Voc))) (doms : List (Set Voc.𝕍))
+  (B₀ : Set Voc.𝔻)
+
+include hstab in
+/-- **The values that a clause gives the columns of `p` are bounded by their levels.** -/
+theorem clause_vals {N : Set Voc.ℰ} {lvl : Voc.ℰ × ℕ → ℕ} {R : Interpretation Voc}
+    (hR : RBound N (W O tms ags doms B₀) lvl R) (c : Clause Voc) (p : Voc.ℰ) (ts : List (Term Voc))
+    (hc : ClauseFlows N stab lvl c p ts) (hcc : ConstsIn B₀ c) (hts : ∀ t ∈ ts, t ∈ tms ∧ t.consts ⊆ B₀)
+    (v : Val Voc) (hv : v ∈ c.sem R) (a : List Voc.𝔻) (ha : Term.evalList v ts = some a) :
+    ∀ j d, a[j]? = some d → d ∈ W O tms ags doms B₀ (lvl (p, j)) := by
+  intro j d hd
+  obtain ⟨t, htj, he⟩ := evalList_get ha j d hd
+  have htm := hts t (List.mem_of_getElem? htj)
+  cases c with
+  | guarded π φs =>
+    obtain ⟨⟨κ, hκ, hvκ⟩, _⟩ := hv
+    obtain ⟨hN, hfl⟩ := hc κ hκ
+    exact term_val O stab hstab tms ags doms B₀ hR κ hN (hcc κ hκ) t htm.1 htm.2 (hfl j t htj) v hvκ d he
+  | filter φ =>
+    exact closed_val O tms ags doms B₀ t htm.1 (hc t (List.mem_of_getElem? htj)) v d he _
+
+end
+
+end EnfflashVerified.Fin
+
+namespace EnfflashVerified.Fin
+open Paper EnfflashCore EnfflashCore.Ext
+
+variable {Voc : Vocabulary}
+
+/-- An aggregation over `c` gives the columns of `p` new values from those of its guards: the
+    guards read `N`, and every position of a guard has a smaller level than every column. -/
+def AggFlows (N : Set Voc.ℰ) (lvl : Voc.ℰ × ℕ → ℕ) (c : Clause Voc) (p : Voc.ℰ) : Prop :=
+  match c with
+  | .guarded π _ => ∀ κ ∈ π.toList, GuardIn N κ ∧ ∀ x q i, At κ x q i → ∀ j, lvl (q, i) + 1 ≤ lvl (p, j)
+  | .filter _ => False
+
+section
+variable (O : StabOrder Voc) (tms : List (Term Voc)) (ags : List (Voc.Ω × List (Term Voc)))
+  (doms : List (Set Voc.𝕍)) (B₀ : Set Voc.𝔻)
+
+theorem agg_vals {N : Set Voc.ℰ} {lvl : Voc.ℰ × ℕ → ℕ} {R : Interpretation Voc}
+    (hR : RBound N (W O tms ags doms B₀) lvl R) (ℓ : Option Label) (p : Voc.ℰ) (cols : List (Col Voc))
+    (g : Voc.Ω) (ss : List (Term Voc)) (gs : List Voc.𝕍) (c : Clause Voc) (T : Tables Voc) (τ : ℕ)
+    (hc : AggFlows N lvl c p) (hcc : ConstsIn B₀ c) (hag : (g, ss) ∈ ags)
+    (hdoms : ∀ π φs, c = .guarded π φs → ∀ κ ∈ π.toList, guardVars κ ∈ doms) :
+    ∀ row ∈ Eval (.agg ℓ p cols g ss gs c) R T τ, ∀ j d, row[j]? = some d →
+      d ∈ W O tms ags doms B₀ (lvl (p, j)) := by
+  cases c with
+  | filter φ => exact hc.elim
+  | guarded π φs =>
+  rintro row ⟨vb, hvb, gv, hgv, hfin, M, hM, w, hw, rfl⟩ j d hd
+  -- every value of a valuation of the clause is one level below every column
+  have hval : ∀ v ∈ Clause.sem R (.guarded π φs), ∀ x a, v x = some a →
+      a ∈ below O tms ags doms B₀ (lvl (p, j)) := by
+    rintro v ⟨⟨κ, hκ, hvκ⟩, _⟩ x a hxa
+    obtain ⟨hN, hlv⟩ := hc κ hκ
+    rcases guard_prop hR κ hN v hvκ x a hxa with ⟨q, i, hat, ha⟩ | hca
+    · exact W_below O tms ags doms B₀ (hlv x q i hat j) ha
+    · exact base_below O tms ags doms B₀ _ (hcc κ hκ hca)
+  rcases Nat.lt_or_ge j gv.length with hj | hj
+  · -- a group column
+    rw [List.getElem?_append_left hj] at hd
+    rw [proj_eval] at hgv
+    obtain ⟨t, ht, he⟩ := evalList_get hgv j d hd
+    simp only [List.getElem?_map, Option.map_eq_some_iff] at ht
+    obtain ⟨x, _, rfl⟩ := ht
+    have hb := hval vb hvb x d he
+    unfold below at hb
+    split at hb
+    · exact base_W O tms ags doms B₀ _ hb
+    · exact Wb_mono O _ _ (by omega) hb
+  · -- a result column
+    rw [List.getElem?_append_right hj] at hd
+    have hdw : d ∈ List.ofFn w := List.mem_of_getElem? hd
+    refine Φ_below O tms ags doms B₀ _ (Or.inr ⟨(g, ss), hag, hfin.toFinset, ?_, M, hM, w, hw, hdw⟩)
+    intro v hv
+    rw [Set.Finite.mem_toFinset] at hv
+    obtain ⟨⟨⟨κ, hκ, hvκ⟩, hφ⟩, _⟩ := hv
+    refine ⟨guardVars κ, hdoms π φs rfl κ hκ, guard_dom R κ v hvκ, fun x hx => ?_⟩
+    rw [← guard_dom R κ v hvκ] at hx
+    obtain ⟨a, hxa⟩ := Option.isSome_iff_exists.1 hx
+    exact ⟨a, hval v ⟨⟨κ, hκ, hvκ⟩, hφ⟩ x a hxa, hxa⟩
+
+end
+
+end EnfflashVerified.Fin
