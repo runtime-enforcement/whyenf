@@ -55,6 +55,91 @@ theorem saturate_state {last : Bool} {len : ℕ} {T : Tables Voc} {Ω : Duties V
 theorem required_sub (s : XState Voc) (τ : ℕ) (k : DKind × ℕ) :
     required X s τ k ⊆ {o | ∃ k, (o, k) ∈ s.Ω} := fun _ h => ⟨k, h.1⟩
 
+theorem chain_mem : ∀ {T : Tables Voc} {Ω : Duties Voc} {t₀ n : ℕ} {ts : List (TP Voc)},
+    Chain X T Ω t₀ n ts → ∀ t ∈ ts,
+      Ext.Saturate X t.last t.len t.T t.Ω t.τ t.D t.O =
+        some (⟨commit X t.T t.τ t.D t.C t.N, t.Ω'⟩, t.C, t.N) ∧ t.O ⊆ {o | ∃ k, (o, k) ∈ t.Ω}
+  | _, _, _, _, [], _, _, h => by cases h
+  | _, _, _, _, t :: ts, ⟨h1, h2, h3, _, h5, h6, h7⟩, t', ht' => by
+    rcases List.mem_cons.1 ht' with rfl | ht'
+    · rw [h1, h2, h3]; exact ⟨h6, h5⟩
+    · exact chain_mem h7 t' ht'
+
+theorem chain_next : ∀ {T : Tables Voc} {Ω : Duties Voc} {t₀ n : ℕ} {ts : List (TP Voc)},
+    Chain X T Ω t₀ n ts → ∀ i t t', ts[i]? = some t → ts[i + 1]? = some t' →
+      t'.T = commit X t.T t.τ t.D t.C t.N ∧ t'.Ω = t.Ω' ∧ t.τ ≤ t'.τ ∧ t'.len = t.len + 1
+  | _, _, _, _, [], _, _, _, _, h, _ => by cases h
+  | _, _, _, _, t :: ts, ⟨h1, h2, h3, _, _, _, h7⟩, 0, t₁, t', h, h' => by
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at h; subst h
+    simp only [List.getElem?_cons_succ] at h'
+    cases ts with
+    | nil => cases h'
+    | cons u us =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at h'; subst h'
+      obtain ⟨g1, g2, g3, g4, _⟩ := h7
+      rw [g1, g2, g3, h1, h3]; exact ⟨rfl, rfl, g4, rfl⟩
+  | _, _, _, _, t :: ts, ⟨_, _, _, _, _, _, h7⟩, i + 1, t₁, t', h, h' => by
+    simp only [List.getElem?_cons_succ] at h h'
+    exact chain_next h7 i t₁ t' h h'
+
+theorem chain_head {T : Tables Voc} {Ω : Duties Voc} {t₀ n : ℕ} {ts : List (TP Voc)}
+    (h : Chain X T Ω t₀ n ts) {t : TP Voc} (ht : ts[0]? = some t) : t.T = T ∧ t.Ω = Ω ∧ t.len = n := by
+  cases ts with
+  | nil => cases ht
+  | cons u us =>
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at ht; subst ht
+    exact ⟨h.1, h.2.1, h.2.2.1⟩
+
+/-- The times, events, caused and suppressed events of the time-points, as sequences. -/
+def τs (ts : List (TP Voc)) (i : ℕ) : ℕ := (ts[i]?.map (·.τ)).getD (ts.map (·.τ)).sum
+def Ds (ts : List (TP Voc)) (i : ℕ) : Set (REv Voc) := (ts[i]?.map (·.D)).getD ∅
+def Cs (ts : List (TP Voc)) (i : ℕ) : Set (REv Voc) := (ts[i]?.map (·.C)).getD ∅
+def Ns (ts : List (TP Voc)) (i : ℕ) : Set (REv Voc) := (ts[i]?.map (·.N)).getD ∅
+
+/-- **From new tables, the tables before the time-point `i` are `tabs`.** -/
+theorem chain_tabs {Ω : Duties Voc} {t₀ : ℕ} {ts : List (TP Voc)} (h : Chain X (fun _ => ∅) Ω t₀ 0 ts) :
+    ∀ i t, ts[i]? = some t → t.T = Mean.tabs X (τs ts) (Ds ts) (Cs ts) (Ns ts) i ∧ t.len = i
+  | 0, t, ht => by
+    obtain ⟨h1, _, h3⟩ := chain_head X h ht
+    exact ⟨h1, h3⟩
+  | i + 1, t', ht' => by
+    obtain ⟨t, ht⟩ : ∃ t, ts[i]? = some t := by
+      have hi : i < ts.length := by have := (List.getElem?_eq_some_iff.1 ht').1; omega
+      exact ⟨ts[i], List.getElem?_eq_getElem hi⟩
+    obtain ⟨e1, e2⟩ := chain_tabs h i t ht
+    obtain ⟨n1, _, _, n4⟩ := chain_next X h i t t' ht ht'
+    refine ⟨?_, by rw [n4, e2]⟩
+    rw [n1, e1]
+    simp only [Mean.tabs, τs, Ds, Cs, Ns, ht, Option.map_some, Option.getD_some]
+
+theorem chain_le {T : Tables Voc} {Ω : Duties Voc} {t₀ n : ℕ} {ts : List (TP Voc)}
+    (h : Chain X T Ω t₀ n ts) : ∀ i j : ℕ, i ≤ j → ∀ t t' : TP Voc, ts[i]? = some t → ts[j]? = some t' →
+      t.τ ≤ t'.τ := by
+  intro i j hij
+  induction hij with
+  | refl => intro t t' h1 h2; rw [h1] at h2; cases h2; exact le_rfl
+  | @step j hij ih =>
+    intro t t' h1 h2
+    have hj : j < ts.length := by have := (List.getElem?_eq_some_iff.1 h2).1; omega
+    obtain ⟨u, hu⟩ : ∃ u, ts[j]? = some u := ⟨ts[j], List.getElem?_eq_getElem hj⟩
+    exact (ih t u h1 hu).trans (chain_next X h j u t' hu h2).2.2.1
+
+theorem τs_mono {T : Tables Voc} {Ω : Duties Voc} {t₀ n : ℕ} {ts : List (TP Voc)}
+    (h : Chain X T Ω t₀ n ts) : Monotone (τs ts) := by
+  intro i j hij
+  have hsum : ∀ k (t : TP Voc), ts[k]? = some t → t.τ ≤ (ts.map (·.τ)).sum := fun k t hk =>
+    List.le_sum_of_mem (List.mem_map_of_mem (List.mem_of_getElem? hk))
+  simp only [τs]
+  cases hi : ts[i]? with
+  | none =>
+    have : ts[j]? = none := List.getElem?_eq_none (by
+      have := List.getElem?_eq_none_iff.1 hi; omega)
+    simp [this]
+  | some t =>
+    cases hj : ts[j]? with
+    | none => simpa using hsum i t hi
+    | some t' => simpa using chain_le X h i j hij t t' hi hj
+
 variable {R V : Type} (G : Setup R V) (Y : XProgram G.S.voc)
 
 /-- **A run of the semantics is a chain of committed time-points**, whose outputs are the
