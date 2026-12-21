@@ -441,29 +441,33 @@ def immediate (r : Rule) : Bool :=
   | .delay n _ => n == 0
   | .next .. => false
 
-/-- The rules after the rule `j` of the section `i`: from it on if the section is `once`,
-    and those of the later sections. -/
-def laterRules (pg : Program) (i j : Nat) : List Rule :=
-  (match pg.sections[i]? with
-    | some s => if s.fixpoint then [] else s.rules.drop j
-    | none => []) ++
-  (pg.sections.drop (i + 1)).flatMap (·.rules)
+/-- `r'`, run after `r`, does not take effect at once against what `r` reads. -/
+def ruleAllowed (l : Loaded) (r r' : Rule) : Bool :=
+  !immediate r' || !(if r'.cause then (readsPN l r.trigger).1 else (readsPN l r.trigger).2).contains r'.event
+
+/-- What `r` reads is closed and has what its trigger reads. -/
+def ruleReadsOk (l : Loaded) (r : Rule) : Bool :=
+  closedPN (itemsPN l) (readsPN l r.trigger) &&
+    (clausePN r.trigger).1.all (readsPN l r.trigger).1.contains &&
+    (clausePN r.trigger).2.all (readsPN l r.trigger).2.contains
+
+/-- In a `once` section, each rule allows itself and the rules after it. -/
+def onceRules (l : Loaded) : List Rule → Bool
+  | [] => true
+  | r :: rs => (r :: rs).all (ruleAllowed l r) && onceRules l rs
+
+/-- Each rule allows the rules of the later sections, and those of its `once` section from it on. -/
+def sectionsOrdered (l : Loaded) : List Section → Bool
+  | [] => true
+  | s :: ss => (s.fixpoint || onceRules l s.rules) &&
+      s.rules.all (fun r => ruleReadsOk l r && (ss.flatMap (·.rules)).all (ruleAllowed l r)) &&
+      sectionsOrdered l ss
 
 def ruleConds (l : Loaded) : List (String × Bool) :=
   let pg := l.prog
   [ ("no relation is both caused and suppressed", (rules pg).all fun r => (rules pg).all fun r' =>
       r.cause == r'.cause || r.event != r'.event),
-    ("no rule takes effect at once against what an earlier rule reads",
-      (List.range pg.sections.length).all fun i => match pg.sections[i]? with
-        | some s => (List.range s.rules.length).all fun j => match s.rules[j]? with
-          | some r =>
-            let E := readsPN l r.trigger
-            closedPN (itemsPN l) E && (clausePN r.trigger).1.all E.1.contains &&
-              (clausePN r.trigger).2.all E.2.contains &&
-              (laterRules pg i j).all fun r' =>
-                !immediate r' || !(if r'.cause then E.1 else E.2).contains r'.event
-          | none => true
-        | none => true) ]
+    ("no rule takes effect at once against what an earlier rule reads", sectionsOrdered l pg.sections) ]
 
 def ruleOk (l : Loaded) : Bool := (ruleConds l).all (·.2)
 
