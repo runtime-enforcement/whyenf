@@ -109,3 +109,128 @@ theorem guard_prop {N : Set Voc.ℰ} {W : ℕ → Set Voc.𝔻} {lvl : Voc.ℰ �
   · simp [NList.toList]
 
 end EnfflashVerified.Fin
+
+/-! ## New values: the paper's `Φ` for a program of the engine -/
+
+namespace EnfflashVerified.Fin
+open Paper EnfflashCore EnfflashCore.Ext
+
+variable {Voc : Vocabulary}
+
+/-- The values of the terms `tms` for valuations with values in `X`. -/
+def TermΦ (tms : List (Term Voc)) (X : Set Voc.𝔻) : Set Voc.𝔻 :=
+  {d | ∃ t ∈ tms, ∃ v ∈ ValsIn t.vars X, t.eval v = some d}
+
+/-- The results of the aggregations `ags` over finite sets of valuations with values in `X` and
+    a domain among `doms`. -/
+def AggΦ (ags : List (Voc.Ω × List (Term Voc))) (doms : List (Set Voc.𝕍)) (X : Set Voc.𝔻) :
+    Set Voc.𝔻 :=
+  {d | ∃ a ∈ ags, ∃ G : Finset (Val Voc), (∀ v ∈ G, ∃ F ∈ doms, v ∈ ValsIn F X) ∧ d ∈ Setup.AggOf a.1 a.2 G}
+
+def Φ (tms : List (Term Voc)) (ags : List (Voc.Ω × List (Term Voc))) (doms : List (Set Voc.𝕍))
+    (X : Set Voc.𝔻) : Set Voc.𝔻 :=
+  TermΦ tms X ∪ AggΦ ags doms X
+
+theorem Φ_finite (tms : List (Term Voc)) (ags : List (Voc.Ω × List (Term Voc)))
+    (doms : List (Set Voc.𝕍)) (hdoms : ∀ F ∈ doms, F.Finite) {X : Set Voc.𝔻} (hX : X.Finite) :
+    (Φ tms ags doms X).Finite := by
+  refine Set.Finite.union ?_ ?_
+  · refine ((List.finite_toSet tms).biUnion fun t _ =>
+      (ValsIn_finite (Term.vars_finite t) hX).biUnion fun v _ =>
+        (Set.Subsingleton.finite (s := {d | t.eval v = some d})
+          fun d hd d' hd' => Option.some.inj (hd.symm.trans hd'))).subset ?_
+    rintro d ⟨t, ht, v, hv, he⟩
+    exact Set.mem_biUnion (x := t) ht (Set.mem_biUnion hv he)
+  · have hV : (⋃ F ∈ doms, ValsIn F X).Finite :=
+      (List.finite_toSet doms).biUnion fun F hF => ValsIn_finite (hdoms F hF) hX
+    refine ((List.finite_toSet ags).biUnion fun a _ =>
+      (Setup.finsets_sub_finite hV).biUnion fun G _ => Setup.AggOf_finite a.1 a.2 G).subset ?_
+    rintro d ⟨a, ha, G, hG, hd⟩
+    refine Set.mem_biUnion (x := a) ha (Set.mem_biUnion (x := G) ?_ hd)
+    intro v hv
+    obtain ⟨F, hF, hvF⟩ := hG v hv
+    exact Set.mem_biUnion (x := F) hF hvF
+
+end EnfflashVerified.Fin
+
+namespace EnfflashVerified.Fin
+open Paper EnfflashCore EnfflashCore.Ext
+
+variable {Voc : Vocabulary}
+
+open Classical in
+/-- A flow from the term `t` of a clause with the guard `κ` into the position `(p, j)`: the
+    levels of the positions of its variables are at most that of `(p, j)`, and smaller if `t`
+    applies a function not in `stab`. -/
+def FlowOk (stab : Set Voc.𝔽) (lvl : Voc.ℰ × ℕ → ℕ) (κ : EGuard Voc) (t : Term Voc) (p : Voc.ℰ)
+    (j : ℕ) : Prop :=
+  ∀ x ∈ t.vars, ∀ q i, At κ x q i → lvl (q, i) + (if t.funs ⊆ stab then 0 else 1) ≤ lvl (p, j)
+
+section
+variable (O : StabOrder Voc) (stab : Set Voc.𝔽) (hstab : ∀ f ∈ stab, Stable O f)
+  (tms : List (Term Voc)) (ags : List (Voc.Ω × List (Term Voc))) (doms : List (Set Voc.𝕍))
+  (B₀ : Set Voc.𝔻)
+
+/-- The bounds: `W 0` has the base values `B₀` and their new values. -/
+noncomputable def W : ℕ → Set Voc.𝔻 := Wb O (B₀ ∪ Φ tms ags doms B₀) (Φ tms ags doms)
+
+theorem base_W (n : ℕ) : B₀ ⊆ W O tms ags doms B₀ n :=
+  Set.subset_union_left.trans (Wb_base O _ _ n)
+
+include hstab in
+/-- **The value of a term is bounded by the level of the position it flows into.** -/
+theorem term_val {N : Set Voc.ℰ} {lvl : Voc.ℰ × ℕ → ℕ} {R : Interpretation Voc}
+    (hR : RBound N (W O tms ags doms B₀) lvl R) (κ : EGuard Voc) (hN : GuardIn N κ)
+    (hκc : guardConsts κ ⊆ B₀) (t : Term Voc) (ht : t ∈ tms) (htc : t.consts ⊆ B₀) {p : Voc.ℰ}
+    {j : ℕ} (hf : FlowOk stab lvl κ t p j) (v : Val Voc) (hv : v ∈ κ.sem R) (d : Voc.𝔻)
+    (he : t.eval v = some d) : d ∈ W O tms ags doms B₀ (lvl (p, j)) := by
+  have hcov := Term.eval_covers v t (by rw [he]; rfl)
+  have hvar := guard_prop hR κ hN v hv
+  by_cases hs : t.funs ⊆ stab
+  · -- a stable term: below the value of a variable or a constant
+    have hvx : ∀ x ∈ t.vars, ∀ a, v x = some a → a ∈ W O tms ags doms B₀ (lvl (p, j)) := by
+      intro x hx a hxa
+      rcases hvar x a hxa with ⟨q, i, hat, ha⟩ | hc
+      · have := hf x hx q i hat
+        rw [if_pos hs] at this
+        exact Wb_mono O _ _ (by omega) ha
+      · exact base_W O tms ags doms B₀ _ (hκc hc)
+    rcases stable_eval O v t (fun f hf' => hstab f (hs hf')) d he with ⟨x, hx, a, hxa, hd⟩ | ⟨c, hc, hd⟩
+    · rcases hd with rfl | hd
+      · exact hvx x hx d hxa
+      · exact Wb_down O _ _ (hvx x hx a hxa) hd
+    · rcases hd with rfl | hd
+      · exact base_W O tms ags doms B₀ _ (htc hc)
+      · exact Wb_down O _ _ (base_W O tms ags doms B₀ _ (htc hc)) hd
+  · -- a new value, from values one level below
+    set X := if lvl (p, j) = 0 then B₀ else W O tms ags doms B₀ (lvl (p, j) - 1) with hX
+    have hvx : ∀ x ∈ t.vars, ∃ a, v x = some a ∧ a ∈ X := by
+      intro x hx
+      obtain ⟨a, hxa⟩ := Option.isSome_iff_exists.1 (hcov x hx)
+      refine ⟨a, hxa, ?_⟩
+      rcases hvar x a hxa with ⟨q, i, hat, ha⟩ | hc
+      · have := hf x hx q i hat
+        rw [if_neg hs] at this
+        rw [hX, if_neg (by omega)]
+        exact Wb_mono O _ _ (by omega) ha
+      · rw [hX]; split
+        · exact hκc hc
+        · exact base_W O tms ags doms B₀ _ (hκc hc)
+    have hd : d ∈ Φ tms ags doms X := by
+      refine Or.inl ⟨t, ht, v.restrict t.vars, ⟨Val.restrict_dom hcov, fun x hx => ?_⟩, ?_⟩
+      · obtain ⟨a, hxa, ha⟩ := hvx x hx
+        exact ⟨a, ha, by rw [Val.restrict_agree v t.vars x hx, hxa]⟩
+      · rw [Term.eval_congr _ v t (fun x hx => Val.restrict_agree v t.vars x hx), he]
+    unfold W
+    rw [hX] at hd
+    split at hd
+    · next h0 =>
+      rw [h0]
+      exact sub_Dn O _ (Or.inr hd)
+    · next h0 =>
+      have := Wb_Φ O (B₀ ∪ Φ tms ags doms B₀) (Φ tms ags doms) (lvl (p, j) - 1) hd
+      rwa [show lvl (p, j) - 1 + 1 = lvl (p, j) by omega] at this
+
+end
+
+end EnfflashVerified.Fin
