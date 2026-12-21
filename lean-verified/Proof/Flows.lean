@@ -448,16 +448,18 @@ variable {R : Type} {l : Efc.Core.Loaded} (stable : ℕ → Bool) (hF : FlowPass
   (hP : Efc.Check.ok l = true) (hA : AggArity S l)
   {s₀ : Efc.Core.Section} (hs₀ : s₀ ∈ l.prog.sections) (hfix : s₀.fixpoint = true)
 
-include hF hP hA hs₀ in
-/-- **A definition, read back, flows with the levels of a section.** -/
-theorem defFlows_back {d₀ : Efc.Core.Def} (hd₀ : d₀ ∈ l.prog.defs) {d' : engine.Def V}
+include hF hP hA in
+/-- **A definition, read back, flows with the levels of a section** (or of the definitions
+    alone, `⟨false, []⟩`), whose levels the check verified. -/
+theorem defFlows_back
+    (hlv : Efc.Check.levelsOk (Efc.Check.sectionFlows stable l s₀) (secLevels stable l s₀) = true)
+    {d₀ : Efc.Core.Def} (hd₀ : d₀ ∈ l.prog.defs) {d' : engine.Def V}
     (hl : liftDef d₀ = some d') (win : U32 → ℕ × ℕ∞) (B₀ : Set V) (tms : List (Paper.Term S.voc))
     (ags : List (U32 × List (Paper.Term S.voc))) (doms : List (Set U32))
     (hx : DefExtras S B₀ tms ags doms (defBack S win d')) :
     Fin.DefFlows (rowNames l) (stabOf stable) (lvlOf (secLevels stable l s₀)) B₀ tms ags doms
       (defBack S win d') := by
   have hPs := EnfflashVerified.passes hP
-  have hlv := hF.secLevels s₀ hs₀
   have hsub := defFlows_sub stable (s₀ := s₀) hd₀
   cases defLift hl with
   | @table p cols a r p' cols' a' r' hp hcols ha _ =>
@@ -617,7 +619,7 @@ theorem readback_sections_end (stable : ℕ → Bool) (hflow : Efc.Check.flowOk 
     · rw [he]
       have := hx d hd
       rw [he] at this
-      exact defFlows_back S stable hF hok hA hs₀ hd₀ hl _ B₀ tms ags doms this
+      exact defFlows_back S stable hF hok hA (hF.secLevels s₀ hs₀) hd₀ hl _ B₀ tms ags doms this
     · rw [he]
       exact test_notRow table hk ht
   · intro it hit
@@ -771,6 +773,107 @@ theorem readback_fixpoints_end (stable : ℕ → Bool) (hflow : Efc.Check.flowOk
     (Paper.repeatUntilUnchanged (Ext.pass (readback S l prog kinds ws) last len s'.2 T τ D) x).isSome :=
   readback_sections_end S table hok hA hp hk stable hflow O hstab B₀ hB _ _ _
     (domsOf_finite S _) (defExtras_of S hc) (ruleExtras_of S hc) hs' hfix last len T τ D hD hT x hx0
+
+end
+
+/-! ### One section, from finitely many values -/
+
+section
+variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)}
+  (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
+  (hk : liftRels table l.rels = some kinds)
+
+include hok hA hp hk in
+/-- The flow conditions of a section of the program read back, with the levels of the check. -/
+theorem section_flows (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (B₀ : Set V)
+    (hc : constsOf S (readback S l prog kinds ws) ⊆ B₀)
+    {s' : Paper.SecKind × List (Paper.Item S.voc)} (hs' : s' ∈ (readback S l prog kinds ws).prog.sections) :
+    ∃ lv : List ((ℕ × ℕ) × ℕ),
+      (∀ d ∈ (readback S l prog kinds ws).prog.defs, Fin.DefFlows (rowNames l) (stabOf stable) (lvlOf lv)
+        B₀ (tmsOf S (readback S l prog kinds ws)) (agsOf S (readback S l prog kinds ws))
+        (domsOf S (readback S l prog kinds ws)) d.2) ∧
+      ∀ it ∈ s'.2, Fin.RuleFlows (rowNames l) (stabOf stable) (lvlOf lv) B₀ (tmsOf S (readback S l prog kinds ws)) it ∧
+        Fin.GuardsBelow (lvlOf lv) (lv.map (·.2)).sum it := by
+  have hF := flowPasses hflow
+  obtain ⟨_, hsecs, _⟩ := liftProgram_some hp
+  obtain ⟨s, hs, _, hits⟩ := sections_back S table hok hA hp hk s' hs'
+  obtain ⟨s₀, hs₀, hl⟩ := forall₂_mem_right hsecs hs
+  simp only [liftSection, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+    Option.some.injEq] at hl
+  obtain ⟨rs', hrs', rfl⟩ := hl
+  have hrules := liftList_some hrs'
+  refine ⟨secLevels stable l s₀, fun d hd => ?_, fun it hit => ?_⟩
+  · rcases defs_back S table hok hA hp hk d hd with ⟨d₀, hd₀, d', hl, he⟩ | ⟨t, ht, he⟩
+    · rw [he]
+      have := defExtras_of S hc d hd
+      rw [he] at this
+      exact defFlows_back S stable hF hok hA (hF.secLevels s₀ hs₀) hd₀ hl _ B₀ _ _ _ this
+    · rw [he]
+      exact test_notRow table hk ht
+  · obtain ⟨r, hr, k, rfl⟩ := hits it hit
+    obtain ⟨r₀, hr₀, hlr⟩ := forall₂_mem_right hrules hr
+    have hre := ruleExtras_of S hc s' hs' _ hit
+    refine ⟨ruleFlows_back S stable hF hok hs₀ hr₀ hlr k B₀ _ hre.2 hre.1, ?_⟩
+    intro c _ π φs _ κ _ y q i _
+    exact levelOf_le _ _
+
+include hok hA hp hk in
+/-- **A section runs to its end, from finitely many values, and makes finitely many**: the
+    values of what it causes or suppresses lie in a finite `B'` (which contains `B₀`), and it
+    adds finitely many duties. -/
+theorem section_step (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
+    (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
+    (B₀ : Set V) (hB : B₀.Finite) (hc : constsOf S (readback S l prog kinds ws) ⊆ B₀)
+    {s' : Paper.SecKind × List (Paper.Item S.voc)} (hs' : s' ∈ (readback S l prog kinds ws).prog.sections)
+    (last : Bool) (len : ℕ) (T : Paper.Tables S.voc) (τ : ℕ)
+    (D : Set (Paper.REv S.voc)) (hD : ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B₀)
+    (hT : ∀ q t row, (t, row) ∈ T q → ∀ d ∈ row, d ∈ B₀) (x : Ext.Acts S.voc)
+    (hx0 : ∀ e ∈ x.2.1 ∪ x.2.2, ∀ d ∈ e.2, d ∈ B₀) :
+    ∃ y, Ext.runSection (readback S l prog kinds ws) last len s' T τ D x = some y ∧
+      ∃ B' : Set V, B₀ ⊆ B' ∧ B'.Finite ∧ (∀ e ∈ y.2.1 ∪ y.2.2, ∀ d ∈ e.2, d ∈ B') ∧
+        ∃ U : Ext.Duties S.voc, U.Finite ∧ y.1 ⊆ x.1 ∪ U := by
+  set P := readback S l prog kinds ws
+  obtain ⟨lv, hdefs, hrs⟩ := section_flows S table hok hA hp hk stable hflow B₀ hc hs'
+  set M := (lv.map (·.2)).sum
+  set tms := tmsOf S P
+  set ags := agsOf S P
+  set doms := domsOf S P
+  have hdoms := domsOf_finite S P
+  have hW : (Fin.W O tms ags doms B₀ M).Finite :=
+    Paper.Wb_finite O _ _ (hB.union (Fin.Φ_finite tms ags doms hdoms hB))
+      (fun X hX => Fin.Φ_finite tms ags doms hdoms hX) M
+  set U := Fin.Uev s'.2 (Fin.W O tms ags doms B₀ M)
+  set Ud := Fin.Udut P s'.2 (Fin.W O tms ags doms B₀ M) len τ
+  have hinv : Fin.Inv O tms ags doms B₀ (lvlOf lv) x := fun e he j d hd =>
+    Fin.base_W O tms ags doms B₀ _ (hx0 e he d (List.mem_of_getElem? hd))
+  have hstep : ∀ z, Fin.Inv O tms ags doms B₀ (lvlOf lv) z ∧ Fin.Adds U Ud x z →
+      Fin.Inv O tms ags doms B₀ (lvlOf lv) (Ext.pass P last len s'.2 T τ D z) ∧
+        Fin.Adds U Ud x (Ext.pass P last len s'.2 T τ D z) := by
+    rintro z ⟨hz, hzA⟩
+    obtain ⟨h1, h2⟩ := Fin.pass_ok (P := P) (O := O) (stab := stabOf stable) (hstab := hstab)
+      (tms := tms) (ags := ags) (doms := doms) (B₀ := B₀) (N := rowNames l) (lvl := lvlOf lv)
+      (rs := s'.2) (M := M) (last := last) (len := len) (T := T) (τ := τ) (D := D) (hD := hD)
+      (hT := hT) (hdefs := hdefs) (hrs := hrs) s'.2 (fun r h => h) z hz
+    exact ⟨h1, hzA.trans h2⟩
+  have hout : ∀ y, Fin.Inv O tms ags doms B₀ (lvlOf lv) y ∧ Fin.Adds U Ud x y →
+      ∃ B' : Set V, B₀ ⊆ B' ∧ B'.Finite ∧ (∀ e ∈ y.2.1 ∪ y.2.2, ∀ d ∈ e.2, d ∈ B') ∧
+        ∃ U' : Ext.Duties S.voc, U'.Finite ∧ y.1 ⊆ x.1 ∪ U' := by
+    rintro y ⟨hy, hyA⟩
+    refine ⟨B₀ ∪ Fin.W O tms ags doms B₀ M, Set.subset_union_left, hB.union hW, fun e he d hd => ?_,
+      Ud, Fin.Udut_finite P s'.2 _ len τ hW, hyA.2.2⟩
+    obtain ⟨j, hj⟩ := List.getElem?_of_mem hd
+    exact Or.inr (Paper.Wb_mono O _ _ (levelOf_le lv _) (hy e he j d hj))
+  unfold Ext.runSection
+  split
+  · exact ⟨_, rfl, hout _ (hstep x ⟨hinv, Fin.Adds.refl _ _ x⟩)⟩
+  · rename_i hk'
+    have hsome := Fin.section_ends (P := P) (O := O) (stab := stabOf stable) (hstab := hstab)
+      (tms := tms) (ags := ags) (doms := doms) (B₀ := B₀) (N := rowNames l) (lvl := lvlOf lv)
+      (rs := s'.2) (M := M) (last := last) (len := len) (T := T) (τ := τ) (D := D) (hD := hD)
+      (hT := hT) (hdefs := hdefs) (hrs := hrs) hB hdoms x hinv
+    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 hsome
+    exact ⟨y, hy, hout y (Ext.repeat_inv _ hstep ⟨hinv, Fin.Adds.refl _ _ x⟩ hy)⟩
 
 end
 
