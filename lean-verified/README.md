@@ -398,3 +398,7 @@ Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The
 past-only formula of a held table (`make_past_only true`) did not always imply the held
 formula; held tables now use `pastUnder` (no test program changes).
+The add clause of a held table made a guard's argument that is neither a variable nor a
+constant a wildcard, so that `delete(d, i, "bob")` excused the duty `◇ delete(d, i, owner(d, i))`
+(`deletion.mfotl`, `gdpr.mfotl` of the benchmarks); fixed in both compilers (an exact clause,
+with a fresh variable equal to the term).
