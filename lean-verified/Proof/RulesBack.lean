@@ -170,6 +170,93 @@ theorem itemsPN_back : ∀ x ∈ (readback S l prog kinds ws).prog.defs, ∃ e �
       rw [h1]
     · simpa [testBack, itemPN] using clausePN_back S hc (conjOk_lift hc (P.conjTests _ _ _ h1))
 
+theorem closedPN_spec {its : List (ℕ × List ℕ × List ℕ)} {E : List ℕ × List ℕ}
+    (h : Efc.Check.closedPN its E = true) : ∀ e ∈ its,
+      (e.1 ∈ E.1 → (∀ x ∈ e.2.1, x ∈ E.1) ∧ ∀ x ∈ e.2.2, x ∈ E.2) ∧
+      (e.1 ∈ E.2 → (∀ x ∈ e.2.2, x ∈ E.1) ∧ ∀ x ∈ e.2.1, x ∈ E.2) := by
+  simp only [Efc.Check.closedPN, Efc.Check.stepPN, Bool.and_eq_true, List.all_eq_true,
+    List.contains_iff_mem, List.mem_flatMap, List.mem_append] at h
+  intro e he
+  refine ⟨fun h1 => ⟨fun x hx => h.1 x ⟨e, he, .inl ?_⟩, fun x hx => h.2 x ⟨e, he, .inl ?_⟩⟩,
+    fun h1 => ⟨fun x hx => h.1 x ⟨e, he, .inr ?_⟩, fun x hx => h.2 x ⟨e, he, .inr ?_⟩⟩⟩ <;>
+    simpa [List.contains_iff_mem, h1] using hx
+
+include hok hA hp hk in
+/-- Closed polarities of the check are closed for the definitions read back. -/
+theorem pclosed_back {E : List ℕ × List ℕ} (h : Efc.Check.closedPN (Efc.Check.itemsPN l) E = true) :
+    PClosed (readback S l prog kinds ws).prog.defs (up E.1) (up E.2) := by
+  intro x hx
+  obtain ⟨e, he, hn, h1, h2⟩ := itemsPN_back S table hok hA hp hk x hx
+  have hc := closedPN_spec h e he
+  refine ⟨fun hp => ?_, fun hp => ?_⟩
+  · have hp' : e.1 ∈ E.1 := by rw [← hn]; exact hp
+    exact ⟨h1.trans fun y hy => (hc.1 hp').1 _ hy, h2.trans fun y hy => (hc.1 hp').2 _ hy⟩
+  · have hp' : e.1 ∈ E.2 := by rw [← hn]; exact hp
+    exact ⟨h1.trans fun y hy => (hc.2 hp').2 _ hy, h2.trans fun y hy => (hc.2 hp').1 _ hy⟩
+
+/-- The polarities that the check computes for a rule. -/
+def Epn (l : Efc.Core.Loaded) (r : Efc.Core.Rule) : Set U32 × Set U32 :=
+  (up (Efc.Check.readsPN l r.trigger).1, up (Efc.Check.readsPN l r.trigger).2)
+
+include hok hA hp hk in
+theorem depPN_back {r₀ : Efc.Core.Rule} {r' : engine.Rule V} (hl : liftRule r₀ = some r')
+    (hr : r₀ ∈ Efc.Check.rules l.prog) (hro : Efc.Check.ruleReadsOk l r₀ = true) (k : ℕ) :
+    Keep.DepPN (readback S l prog kinds ws) (Epn l r₀) (ruleBack S k r') := by
+  have P := passes hok
+  simp only [Efc.Check.ruleReadsOk, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at hro
+  refine ⟨pclosed_back S table hok hA hp hk hro.1.1, fun c hc => ?_⟩
+  simp only [ruleBack, Keep.trigger, Option.some.injEq] at hc
+  subst hc
+  simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+    Option.some.injEq] at hl
+  obtain ⟨_, _, _, _, _, _, c', hc', rfl⟩ := hl
+  have hb := clausePN_back S hc' (conjOk_lift hc' (P.conjRules r₀ hr))
+  exact ⟨hb.1.trans fun x hx => hro.1.2 _ hx, hb.2.trans fun x hx => hro.2 _ hx⟩
+
+theorem not_touches_back {r₀ r₁ : Efc.Core.Rule} {r' : engine.Rule V} (hl : liftRule r₁ = some r')
+    (h : Efc.Check.ruleAllowed l r₀ r₁ = true) (last : Bool) (k : ℕ) :
+    ¬ Keep.TouchesPN last (Epn l r₀) (ruleBack S k r') := by
+  simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+    Option.some.injEq] at hl
+  obtain ⟨p, hp, _, _, w, hw, _, _, rfl⟩ := hl
+  rintro ⟨hi, q, hq, hs⟩
+  simp only [ruleBack, Keep.writes, Option.some.injEq] at hq
+  subst hq
+  have himm : Efc.Check.immediate r₁ = true := by
+    cases h1 : r₁.when with
+    | now => simp [Efc.Check.immediate, h1]
+    | delay n e =>
+      rw [h1] at hw
+      simp only [liftWhen, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+        Option.some.injEq] at hw
+      obtain ⟨n', hn', _, _, rfl⟩ := hw
+      simp only [ruleBack, whenBack, Keep.Imm] at hi
+      simp only [Efc.Check.immediate, h1, beq_iff_eq]
+      rw [← u64_some hn']; exact hi.2
+    | next n e =>
+      rw [h1] at hw
+      simp only [liftWhen, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+        Option.some.injEq] at hw
+      obtain ⟨n', hn', _, _, rfl⟩ := hw
+      simp [ruleBack, whenBack, Keep.Imm] at hi
+  simp only [Efc.Check.ruleAllowed, himm, Bool.not_true, Bool.false_or, Bool.not_eq_eq_eq_not,
+    Bool.not_true] at h
+  have hv := (u32_some hp).1
+  rcases hs with ⟨hs, hq⟩ | ⟨hs, hq⟩
+  · have hc : r₁.cause = true := by
+      cases hc : r₁.cause <;> simp_all [ruleBack, Keep.sign, signOf]
+    simp only [hc, if_true] at h
+    have : (Efc.Check.readsPN l r₀.trigger).1.contains r₁.event = true := by
+      rw [List.contains_iff_mem, ← hv]; exact hq
+    rw [this] at h; cases h
+  · have hc : r₁.cause = false := by
+      cases hc : r₁.cause <;> simp_all [ruleBack, Keep.sign, signOf]
+    simp only [hc] at h
+    have : (Efc.Check.readsPN l r₀.trigger).2.contains r₁.event = true := by
+      rw [List.contains_iff_mem, ← hv]; exact hq
+    simp only [Bool.false_eq_true, if_false] at h
+    rw [this] at h; cases h
+
 end
 
 end EnfflashVerified
