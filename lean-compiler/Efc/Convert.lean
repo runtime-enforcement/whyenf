@@ -7,20 +7,15 @@ undone at the end of their scope, and a `LET` converts its definition twice (the
 
 namespace Efc
 
-/-- Finite maps, as association lists (only lookups and updates are needed). -/
-abbrev AMap (α : Type) := List (String × α)
-
-def AMap.find {α} (m : AMap α) (k : String) : Option α := (m.find? (·.1 == k)).map (·.2)
-def AMap.set {α} (m : AMap α) (k : String) (a : α) : AMap α := (k, a) :: m.filter (·.1 != k)
 
 namespace Term
-partial def subst (v : AMap Term) : Term → Term
+partial def subst (v : AMap (Term String)) : Term String → Term String
   | var x => (v.find x).getD (var x)
   | const d => const d
   | app f ts => app f (ts.map (subst v))
 end Term
 
-def substVar (v : AMap Term) (s : String) : Except String String :=
+def substVar (v : AMap (Term String)) (s : String) : Except String String :=
   match v.find s with
   | some (.var z) => .ok z
   | some _ => .error s!"cannot substitute non-variable term for aggregation variable {s}"
@@ -30,7 +25,7 @@ namespace Convert
 
 structure St where
   i : AMap Nat
-  v : AMap Term
+  v : AMap (Term String)
 
 def fresh (st : St) (x : String) : St × String :=
   let (xk, k) := match st.i.find x with

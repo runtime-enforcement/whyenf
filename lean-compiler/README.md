@@ -15,10 +15,10 @@ formulas of the repository and of the benchmarks.
 | Stage | OCaml | Lean | Compared |
 |---|---|---|---|
 | Lexing and parsing formulas | `formula_lexer.mll`, `formula_parser.mly`, `sformula.ml` | `Efc/Lexer.lean`, `Efc/Parser.lean`, `Efc/Syntax.lean` | identical on the 310 formulas that parse; the 22 others fail in both |
-| Signatures | `other_parser.ml`, `sig.ml` | | |
 | Desugaring (`Formula.init`, `ac_simplify`) | `formula.ml`, `MFOTL/MFOTL.ml`, `src/term.ml` | `Efc/Formula.lean` | identical on the 310 |
 | Alpha-conversion (`convert_vars`) | `MFOTL/MFOTL.ml` | `Efc/Convert.lean` | identical on the 310 |
-| Typing | `tyformula.ml`, `tterm.ml`, `sig.ml` | | |
+| Signatures | `other_lexer.mll`, `other_parser.ml`, `sig.ml`, `funcs.ml` | `Efc/Sig.lean` | through typing |
+| Typing (`Tyformula.of_formula'`) | `tyformula.ml`, `tterm.ml`, `MFOTL/ctxt.ml` | `Efc/Typing.lean` | identical on the 238 formulas that type; the 94 others fail in both |
 | Normal forms, enforceability | `nformula.ml`, `lformula.ml`, `enforceability.ml`, `extraction.ml` | | |
 | Compilation to EF | `compiler.ml`, `enfflash.ml` | | |
 
@@ -31,7 +31,7 @@ computed exactly from their bits (`Efc/FloatFmt.lean`).
 
 `lake build` (Lean 4.31, no Mathlib) builds `.lake/build/bin/efc`.
 `efc dump-STAGE FILE` prints a stage, as `ENFFLASH_DUMP=STAGE enfflash.exe -formula FILE`
-does; `test/compare.sh STAGE` compares both on all formulas (stages: `sformula`, `formula`,
-`convert`).
+does; `test/compare.sh STAGE` compares both on all formulas, with their signatures
+(`test/pairs.py`; stages: `sformula`, `formula`, `convert`, `typed`).
 
 The functions use `partial` for now; proofs about them will need total versions.

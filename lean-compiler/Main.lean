@@ -2,18 +2,23 @@ import Efc
 
 open Efc
 
+/-- Print a stage of the compiler, or the error. -/
+def emit {α} [ToSexp α] : Except String α → IO UInt32
+  | .ok x => do IO.println (toSexp x).render; return 0
+  | .error e => do IO.eprintln e; return 1
+
 def main (args : List String) : IO UInt32 := do
   match args with
-  | ["dump-sformula", f] =>
-    match parseFormula (← IO.FS.readFile f) with
-    | .ok φ => IO.println (toSexp φ).render; return 0
-    | .error e => IO.eprintln e; return 1
-  | ["dump-formula", f] =>
-    match parseFormula (← IO.FS.readFile f) >>= Formula.init with
-    | .ok φ => IO.println (toSexp φ).render; return 0
-    | .error e => IO.eprintln e; return 1
-  | ["dump-convert", f] =>
-    match parseFormula (← IO.FS.readFile f) >>= Formula.init >>= convertVars with
-    | .ok φ => IO.println (toSexp φ).render; return 0
-    | .error e => IO.eprintln e; return 1
-  | _ => IO.eprintln "usage: efc dump-sformula|dump-formula FILE"; return 2
+  | stage :: f :: rest =>
+    let src ← IO.FS.readFile f
+    let sg ← match rest with
+      | sf :: _ => pure (parseSig (← IO.FS.readFile sf))
+      | [] => pure (.ok Sig.initial)
+    let sφ := parseFormula src
+    match stage with
+    | "dump-sformula" => emit sφ
+    | "dump-formula" => emit (sφ >>= Formula.init)
+    | "dump-convert" => emit (sφ >>= Formula.init >>= convertVars)
+    | "dump-typed" => emit (do typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars))
+    | _ => IO.eprintln s!"unknown stage {stage}"; return 2
+  | _ => IO.eprintln "usage: efc dump-STAGE FORMULA [SIG]"; return 2

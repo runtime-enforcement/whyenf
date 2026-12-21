@@ -85,6 +85,9 @@ module Enfflash = struct
          print_endline (Sexp.to_string (Sformula.sexp_of_t sformula)); exit 0
        | Some "formula" ->
          print_endline (Sexp.to_string (Formula.sexp_of_t (Formula.init sformula))); exit 0
+       | Some "typed" ->
+         print_endline (Sexp.to_string (Tyformula.sexp_of_t (Tyformula.of_formula'
+                                          (Formula.convert_vars (Formula.init sformula))))); exit 0
        | Some "convert" ->
          print_endline (Sexp.to_string (Formula.sexp_of_t
                                           (Formula.convert_vars (Formula.init sformula)))); exit 0

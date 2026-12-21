@@ -4,6 +4,12 @@ import Efc.Syntax
 
 namespace Efc
 
+/-- Finite maps, as association lists (only lookups and updates are needed). -/
+abbrev AMap (α : Type) := List (String × α)
+
+def AMap.find {α} (m : AMap α) (k : String) : Option α := (List.find? (·.1 == k) m).map (·.2)
+def AMap.set {α} (m : AMap α) (k : String) (a : α) : AMap α := (k, a) :: m.filter (·.1 != k)
+
 /-! ### Values, terms -/
 
 /-- `Dom.t`. -/
@@ -30,41 +36,54 @@ instance : ToSexp Dom where
 
 def unitSexp : Sexp := .list []
 
-/-- Terms with trivial information (`Term.Make(StringVar)(Dom)(NoOp)(NoOp)(TrivialInfo)`). -/
-inductive Term where
-  | var : String → Term
-  | const : Dom → Term
-  | app : String → List Term → Term
+/-- What variables must support: `Var.ident`, the order of `Set`, and printing. -/
+class VarLike (ν : Type) extends BEq ν, ToSexp ν where
+  ident : ν → String
+  lt : ν → ν → Bool
+
+instance : VarLike String where
+  ident := id
+  lt a b := a < b
+
+/-- Terms with trivial information (`Term.Make(Var)(Dom)(NoOp)(NoOp)(TrivialInfo)`). -/
+inductive Term (ν : Type) where
+  | var : ν → Term ν
+  | const : Dom → Term ν
+  | app : String → List (Term ν) → Term ν
   deriving Inhabited
 
 namespace Term
+variable {ν : Type} [VarLike ν]
 
-partial def beq : Term → Term → Bool
+partial def beq : Term ν → Term ν → Bool
   | var x, var y => x == y
   | const a, const b => a == b
   | app f ts, app g us => f == g && ts.length == us.length && (ts.zip us).all fun (a, b) => beq a b
   | _, _ => false
 
-instance : BEq Term := ⟨beq⟩
+instance : BEq (Term ν) := ⟨beq⟩
 
-partial def toSexp : Term → Sexp
-  | var x => .list [.list [.atom "trm", .ctor "Var" [.atom x]], .list [.atom "info", unitSexp]]
+partial def toSexp : Term ν → Sexp
+  | var x => .list [.list [.atom "trm", .ctor "Var" [ToSexp.toSexp x]], .list [.atom "info", unitSexp]]
   | const d => .list [.list [.atom "trm", .ctor "Const" [ToSexp.toSexp d]], .list [.atom "info", unitSexp]]
   | app f ts => .list [.list [.atom "trm", .ctor "App" [.atom f, .list (ts.map toSexp)]],
       .list [.atom "info", unitSexp]]
 
-instance : ToSexp Term := ⟨toSexp⟩
+instance : ToSexp (Term ν) := ⟨toSexp⟩
 
 /-- `fv_list`: with repetitions, in order. -/
-partial def fvList : List Term → List String
+partial def fvList : List (Term ν) → List ν
   | [] => []
   | t :: ts => (match t with
     | const _ => []
     | var x => [x]
     | app _ us => fvList us) ++ fvList ts
 
+end Term
+
+namespace Term
 /-- `src/term.ml`: `init`. -/
-partial def init : SFormula → Except String Term
+partial def init : SFormula → Except String (Term String)
   | .const (.bool true) => .ok (const (.int 1))
   | .const (.bool false) => .ok (const (.int 0))
   | .const (.int i) => .ok (const (.int i))
@@ -108,56 +127,56 @@ instance : BEq Cau := ⟨fun a b => reprStr a == reprStr b⟩
 
 mutual
 /-- `_core_t`. -/
-inductive Form (ι : Type) where
+inductive Form (ν ι : Type) where
   | TT | FF
-  | eqConst : Term → Dom → Form ι
-  | pred : String → List Term → Form ι
-  | pred' : String → List Term → F ι → Form ι
-  | flet : String → Enftype → List (String × Option Ty) → F ι → F ι → Form ι
-  | flet' : String → Enftype → List (String × Option Ty) → F ι → F ι → Form ι
-  | agg : String → AggOp → Term → List String → F ι → Form ι
-  | top : List String → String → List Term → List String → F ι → Form ι
-  | neg : F ι → Form ι
-  | and : Side → List (F ι) → Form ι
-  | or : Side → List (F ι) → Form ι
-  | imp : Side → F ι → F ι → Form ι
-  | «exists» : String → F ι → Form ι
-  | «forall» : String → F ι → Form ι
-  | prev : Interval → F ι → Form ι
-  | next : Interval → F ι → Form ι
-  | once : Interval → F ι → Form ι
-  | eventually : Interval → F ι → Form ι
-  | historically : Interval → F ι → Form ι
-  | always : Interval → F ι → Form ι
-  | since : Side → Interval → F ι → F ι → Form ι
-  | until : Side → Interval → F ι → F ι → Form ι
-  | type : F ι → Enftype → Form ι
-  | label : String → F ι → Form ι
+  | eqConst : Term ν → Dom → Form ν ι
+  | pred : String → List (Term ν) → Form ν ι
+  | pred' : String → List (Term ν) → F ν ι → Form ν ι
+  | flet : String → Enftype → List (ν × Option Ty) → F ν ι → F ν ι → Form ν ι
+  | flet' : String → Enftype → List (ν × Option Ty) → F ν ι → F ν ι → Form ν ι
+  | agg : ν → AggOp → Term ν → List ν → F ν ι → Form ν ι
+  | top : List ν → String → List (Term ν) → List ν → F ν ι → Form ν ι
+  | neg : F ν ι → Form ν ι
+  | and : Side → List (F ν ι) → Form ν ι
+  | or : Side → List (F ν ι) → Form ν ι
+  | imp : Side → F ν ι → F ν ι → Form ν ι
+  | «exists» : ν → F ν ι → Form ν ι
+  | «forall» : ν → F ν ι → Form ν ι
+  | prev : Interval → F ν ι → Form ν ι
+  | next : Interval → F ν ι → Form ν ι
+  | once : Interval → F ν ι → Form ν ι
+  | eventually : Interval → F ν ι → Form ν ι
+  | historically : Interval → F ν ι → Form ν ι
+  | always : Interval → F ν ι → Form ν ι
+  | since : Side → Interval → F ν ι → F ν ι → Form ν ι
+  | until : Side → Interval → F ν ι → F ν ι → Form ν ι
+  | type : F ν ι → Enftype → Form ν ι
+  | label : String → F ν ι → Form ν ι
 
 /-- `_t`: a formula and its information. -/
-inductive F (ι : Type) where
-  | mk : Form ι → ι → F ι
+inductive F (ν ι : Type) where
+  | mk : Form ν ι → ι → F ν ι
 end
 
-instance {ι} : Inhabited (Form ι) := ⟨.TT⟩
-instance {ι} [Inhabited ι] : Inhabited (F ι) := ⟨.mk .TT default⟩
+instance {ν ι} : Inhabited (Form ν ι) := ⟨.TT⟩
+instance {ν ι} [Inhabited ι] : Inhabited (F ν ι) := ⟨.mk .TT default⟩
 
 namespace F
-variable {ι : Type}
-def form : F ι → Form ι | mk f _ => f
-def info : F ι → ι | mk _ i => i
+variable {ν ι : Type}
+def form : F ν ι → Form ν ι | mk f _ => f
+def info : F ν ι → ι | mk _ i => i
 end F
 
 /-- `Formula.t`: formulas with trivial information. -/
-abbrev Formula := F Unit
+abbrev Formula := F String Unit
 
-def mk (f : Form Unit) : Formula := .mk f ()
+def mk {ν} (f : Form ν Unit) : F ν Unit := .mk f ()
 
 section
-variable {ι : Type} [ToSexp ι]
+variable {ν ι : Type} [VarLike ν] [ToSexp ι]
 
 mutual
-partial def Form.toSexp : Form ι → Sexp
+partial def Form.toSexp : Form ν ι → Sexp
   | .TT => .atom "TT"
   | .FF => .atom "FF"
   | .eqConst t d => .ctor "EqConst" [ToSexp.toSexp t, ToSexp.toSexp d]
@@ -165,14 +184,14 @@ partial def Form.toSexp : Form ι → Sexp
   | .pred' p ts f => .ctor "Predicate'" [.atom p, ToSexp.toSexp ts, F.toSexp f]
   | .flet r ty vs f g => .ctor "Let" [.atom r, ToSexp.toSexp ty, ToSexp.toSexp vs, F.toSexp f, F.toSexp g]
   | .flet' r ty vs f g => .ctor "Let'" [.atom r, ToSexp.toSexp ty, ToSexp.toSexp vs, F.toSexp f, F.toSexp g]
-  | .agg s op x y f => .ctor "Agg" [.atom s, ToSexp.toSexp op, ToSexp.toSexp x, ToSexp.toSexp y, F.toSexp f]
+  | .agg s op x y f => .ctor "Agg" [ToSexp.toSexp s, ToSexp.toSexp op, ToSexp.toSexp x, ToSexp.toSexp y, F.toSexp f]
   | .top s op x y f => .ctor "Top" [ToSexp.toSexp s, .atom op, ToSexp.toSexp x, ToSexp.toSexp y, F.toSexp f]
   | .neg f => .ctor "Neg" [F.toSexp f]
   | .and s fs => .ctor "And" [ToSexp.toSexp s, .list (fs.map F.toSexp)]
   | .or s fs => .ctor "Or" [ToSexp.toSexp s, .list (fs.map F.toSexp)]
   | .imp s f g => .ctor "Imp" [ToSexp.toSexp s, F.toSexp f, F.toSexp g]
-  | .exists x f => .ctor "Exists" [.atom x, F.toSexp f]
-  | .forall x f => .ctor "Forall" [.atom x, F.toSexp f]
+  | .exists x f => .ctor "Exists" [ToSexp.toSexp x, F.toSexp f]
+  | .forall x f => .ctor "Forall" [ToSexp.toSexp x, F.toSexp f]
   | .prev i f => .ctor "Prev" [ToSexp.toSexp i, F.toSexp f]
   | .next i f => .ctor "Next" [ToSexp.toSexp i, F.toSexp f]
   | .once i f => .ctor "Once" [ToSexp.toSexp i, F.toSexp f]
@@ -184,11 +203,11 @@ partial def Form.toSexp : Form ι → Sexp
   | .type f ty => .ctor "Type" [F.toSexp f, ToSexp.toSexp ty]
   | .label s f => .ctor "Label" [.atom s, F.toSexp f]
 
-partial def F.toSexp : F ι → Sexp
+partial def F.toSexp : F ν ι → Sexp
   | .mk f i => .list [.list [.atom "form", Form.toSexp f], .list [.atom "info", ToSexp.toSexp i]]
 end
 
-instance : ToSexp (F ι) := ⟨F.toSexp⟩
+instance : ToSexp (F ν ι) := ⟨F.toSexp⟩
 end
 
 instance : ToSexp Unit := ⟨fun _ => unitSexp⟩
@@ -199,10 +218,10 @@ instance : BEq Interval := ⟨fun a b => match a, b with
   | .B i j, .B k l => i == k && j == l | .U i, .U k => i == k | _, _ => false⟩
 
 section
-variable {ι : Type} [BEq ι]
+variable {ν ι : Type} [VarLike ν] [BEq ι]
 
 mutual
-partial def Form.beq : Form ι → Form ι → Bool
+partial def Form.beq : Form ν ι → Form ν ι → Bool
   | .TT, .TT | .FF, .FF => true
   | .eqConst t d, .eqConst t' d' => t == t' && d == d'
   | .pred p ts, .pred p' ts' => p == p' && ts == ts'
@@ -224,30 +243,30 @@ partial def Form.beq : Form ι → Form ι → Bool
   | .label s f, .label s' f' => s == s' && F.beq f f'
   | _, _ => false
 
-partial def F.beq : F ι → F ι → Bool
+partial def F.beq : F ν ι → F ν ι → Bool
   | .mk f i, .mk f' i' => Form.beq f f' && i == i'
 
-partial def listBeq : List (F ι) → List (F ι) → Bool
+partial def listBeq : List (F ν ι) → List (F ν ι) → Bool
   | [], [] => true
   | f :: fs, g :: gs => F.beq f g && listBeq fs gs
   | _, _ => false
 end
 
-instance : BEq (F ι) := ⟨F.beq⟩
+instance : BEq (F ν ι) := ⟨F.beq⟩
 end
 
 /-! ### Free variables -/
 
 /-- Sets of variables, as sorted lists without duplicates (`Set.elements` order). -/
-def setOfList (xs : List String) : List String :=
-  (xs.mergeSort (fun a b => a ≤ b)).eraseDups
+def setOfList {ν} [VarLike ν] (xs : List ν) : List ν :=
+  (xs.mergeSort (fun a b => !VarLike.lt b a)).eraseDups
 
-def setUnion (a b : List String) : List String := setOfList (a ++ b)
+def setUnion {ν} [VarLike ν] (a b : List ν) : List ν := setOfList (a ++ b)
 
 section
-variable {ι : Type}
+variable {ν ι : Type} [VarLike ν]
 
-partial def fv (f : F ι) : List String :=
+partial def fv (f : F ν ι) : List ν :=
   match f.form with
   | .TT | .FF => []
   | .eqConst t _ => setOfList (Term.fvList [t])
@@ -257,7 +276,7 @@ partial def fv (f : F ι) : List String :=
   | .eventually _ f | .always _ f | .next _ f | .type f _ | .label _ f => fv f
   | .agg s _ _ y _ => setOfList (s :: y)
   | .top s _ _ y _ => setOfList (s ++ y)
-  | .exists x f | .forall x f => (fv f).filter (· != x)
+  | .exists x f | .forall x f => (fv f).filter (fun y => VarLike.ident y != VarLike.ident x)
   | .and _ fs | .or _ fs => setOfList (fs.flatMap fv)
   | .imp _ f g | .since _ _ f g | .until _ _ f g => setUnion (fv f) (fv g)
 
@@ -270,29 +289,29 @@ def Interval.hasZero : Interval → Bool
   | .U i => i.isZero
 
 section
-variable {ι : Type} [BEq ι]
+variable {ν ι : Type} [VarLike ν] [BEq ι]
 
 /-- `stable_dedup`. -/
-def stableDedup (fs : List (F ι)) : List (F ι) :=
+def stableDedup (fs : List (F ν ι)) : List (F ν ι) :=
   (fs.foldl (fun acc f => if acc.contains f then acc else f :: acc) []).reverse
 
 /-- `remove_subsumed`. -/
-def removeSubsumed (partsOf : F ι → List (F ι)) (fs : List (F ι)) : List (F ι) :=
+def removeSubsumed (partsOf : F ν ι → List (F ν ι)) (fs : List (F ν ι)) : List (F ν ι) :=
   let ifs := fs.zipIdx
   ifs.filterMap fun (f, i) =>
     let fp := partsOf f
     if ifs.any (fun (g, j) => j != i && (partsOf g).all (fun c => fp.contains c) &&
         ((partsOf g).length < fp.length || j < i)) then none else some f
 
-def unpr' (f : F ι) : Form ι := match f.form with
+def unpr' (f : F ν ι) : Form ν ι := match f.form with
   | .pred' _ _ g => g.form
   | x => x
 
-def isTT : Form ι → Bool | .TT => true | _ => false
-def isFF : Form ι → Bool | .FF => true | _ => false
+def isTT : Form ν ι → Bool | .TT => true | _ => false
+def isFF : Form ν ι → Bool | .FF => true | _ => false
 
 mutual
-partial def acSimplifyCore : Form ι → Form ι
+partial def acSimplifyCore : Form ν ι → Form ν ι
   | .TT => .TT
   | .FF => .FF
   | .eqConst x v => .eqConst x v
@@ -313,7 +332,7 @@ partial def acSimplifyCore : Form ι → Form ι
       | .TT => fs
       | _ => fs ++ [f']) []
     let fs := stableDedup fs
-    let disjunctsOf (f' : F ι) := match unpr' f' with | .or _ gs => gs | _ => [f']
+    let disjunctsOf (f' : F ν ι) := match unpr' f' with | .or _ gs => gs | _ => [f']
     let fs := removeSubsumed disjunctsOf fs
     if fs.any (fun f' => isFF (unpr' f')) then .FF
     else match fs with
@@ -327,7 +346,7 @@ partial def acSimplifyCore : Form ι → Form ι
       | .FF => fs
       | _ => fs ++ [f']) []
     let fs := stableDedup fs
-    let conjunctsOf (f' : F ι) := match unpr' f' with | .and _ gs => gs | _ => [f']
+    let conjunctsOf (f' : F ν ι) := match unpr' f' with | .and _ gs => gs | _ => [f']
     let fs := removeSubsumed conjunctsOf fs
     if fs.any (fun f' => isTT (unpr' f')) then .TT
     else match fs with
@@ -400,7 +419,7 @@ partial def acSimplifyCore : Form ι → Form ι
     let f := acSimplify f
     match unpr' f with | .FF => .FF | .TT => .TT | _ => .label s f
 
-partial def acSimplify : F ι → F ι
+partial def acSimplify : F ν ι → F ν ι
   | .mk f i => .mk (acSimplifyCore f) i
 end
 end
