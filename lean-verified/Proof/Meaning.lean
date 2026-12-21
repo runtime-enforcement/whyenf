@@ -116,4 +116,97 @@ theorem atom_congr {S : Str Voc.toSignature} {i : ℕ} {v w : Val Voc} (γ : Ato
     simp only [atomF, UFormula.sat, Term.eval]
     rw [h x rfl]
 
+/-! ### Conjunctions of guards -/
+
+/-- The valuations with domain `X` that satisfy the atoms `L`. -/
+def SemL (S : Str Voc.toSignature) (i : ℕ) (X : Set Voc.𝕍) (L : List (Atom Voc)) : Set (Val Voc) :=
+  {v | v.dom = X ∧ ∀ γ ∈ L, (atomF γ).sat S v i}
+
+section
+variable {S : Str Voc.toSignature} {i : ℕ} {R : Interpretation Voc} (hR : ∀ p, R p = rowsAt S i p)
+include hR
+
+theorem join_step {X : Set Voc.𝕍} {L : List (Atom Voc)} (hX : ∀ γ ∈ L, γ.vars ⊆ X) (γ : Atom Voc) :
+    join (SemL S i X L) (γ.sem R) = SemL S i (X ∪ γ.vars) (L ++ [γ]) := by
+  ext u
+  constructor
+  · rintro ⟨a, ⟨ha, hL⟩, b, hb, hab, rfl⟩
+    rw [atom_sem hR] at hb
+    obtain ⟨hbd, hbs⟩ := hb
+    have hua : ∀ x ∈ X, a.union b x = a x := by
+      intro x hx
+      rw [← ha] at hx
+      obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 hx
+      simp [Val.union, hy]
+    have hub : ∀ x ∈ γ.vars, a.union b x = b x := by
+      intro x hx
+      rw [← hbd] at hx
+      obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 hx
+      cases hax : a x with
+      | none => simp [Val.union, hax]
+      | some z => simp [Val.union, hax, hy, hab x z y hax hy]
+    refine ⟨?_, fun γ' hγ' => ?_⟩
+    · ext x
+      simp only [Val.dom, Val.union, Set.mem_setOf_eq, Set.mem_union, ← ha, ← hbd]
+      cases a x <;> simp
+    · rcases List.mem_append.1 hγ' with hγ' | hγ'
+      · exact (atom_congr γ' fun x hx => hua x (hX γ' hγ' hx)).2 (hL γ' hγ')
+      · rw [List.mem_singleton] at hγ'
+        subst hγ'
+        exact (atom_congr _ fun x hx => hub x hx).2 hbs
+  · rintro ⟨hu, hL⟩
+    have hcov : ∀ x ∈ X ∪ γ.vars, (u x).isSome := fun x hx => by rw [← hu] at hx; exact hx
+    refine ⟨u.restrict X, ⟨Val.restrict_dom fun x hx => hcov x (.inl hx), fun γ' hγ' => ?_⟩,
+      u.restrict γ.vars, ?_, ?_, ?_⟩
+    · exact (atom_congr γ' fun x hx => Val.restrict_agree u X x (hX γ' hγ' hx)).2
+        (hL γ' (List.mem_append_left _ hγ'))
+    · rw [atom_sem hR]
+      exact ⟨Val.restrict_dom fun x hx => hcov x (.inr hx),
+        (atom_congr γ fun x hx => Val.restrict_agree u _ x hx).2 (hL γ (by simp))⟩
+    · intro x y z hy hz
+      simp only [Val.restrict] at hy hz
+      split at hy <;> split at hz <;> simp_all
+    · funext x
+      simp only [Val.union, Val.restrict]
+      by_cases h1 : x ∈ X
+      · obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (hcov x (.inl h1))
+        simp [h1, hy]
+      · by_cases h2 : x ∈ γ.vars
+        · simp [h1, h2]
+        · have : x ∉ u.dom := by rw [hu]; rintro (h | h) <;> contradiction
+          simp only [Val.dom, Set.mem_setOf_eq, Option.not_isSome_iff_eq_none] at this
+          simp [h1, h2, this]
+
+theorem fold_sem : ∀ (l L : List (Atom Voc)) (X : Set Voc.𝕍), (∀ γ ∈ L, γ.vars ⊆ X) →
+    l.foldl (fun A γ => join A (γ.sem R)) (SemL S i X L) =
+      SemL S i (X ∪ {x | ∃ γ ∈ l, x ∈ γ.vars}) (L ++ l)
+  | [], L, X, _ => by simp [SemL]
+  | γ :: l, L, X, hX => by
+    rw [List.foldl_cons, join_step hR hX γ, fold_sem l (L ++ [γ]) (X ∪ γ.vars) (by
+      intro γ' hγ'
+      rcases List.mem_append.1 hγ' with h | h
+      · exact (hX γ' h).trans Set.subset_union_left
+      · rw [List.mem_singleton] at h; subst h; exact Set.subset_union_right)]
+    simp only [List.append_assoc, List.singleton_append]
+    congr 1
+    ext x
+    simp only [Set.mem_union, Set.mem_setOf_eq, List.mem_cons, exists_eq_or_imp]
+    tauto
+
+/-- **A conjunction of guards means its formula.** -/
+theorem guard_sem (κ : EGuard Voc) (v : Val Voc) :
+    v ∈ κ.sem R ↔ v.dom = Fin.guardVars κ ∧ ∀ γ ∈ κ.toList, (atomF γ).sat S v i := by
+  have hhead : κ.head.sem R = SemL S i κ.head.vars [κ.head] := by
+    ext w
+    rw [atom_sem hR]
+    simp [SemL]
+  unfold EGuard.sem
+  rw [hhead, fold_sem hR κ.tail [κ.head] _ (by simp)]
+  simp only [SemL, Set.mem_setOf_eq, Fin.guardVars, NList.toList, List.singleton_append]
+  apply and_congr_left'
+  constructor <;> intro h <;> rw [h] <;> ext x <;>
+    simp only [Set.mem_union, Set.mem_setOf_eq, List.mem_cons, exists_eq_or_imp]
+
+end
+
 end EnfflashVerified.Mean
