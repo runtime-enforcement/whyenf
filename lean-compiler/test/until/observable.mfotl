@@ -1,0 +1,1 @@
+ALWAYS (FORALL x. A(x) IMPLIES (NOT (A(x) UNTIL[0,20] D(x))))

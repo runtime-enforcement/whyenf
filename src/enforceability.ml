@@ -687,7 +687,9 @@ let types (t: Enftype.t) (norm: Lformula.t) (b: Interval.v) : 'a Verdict.v =
                 with | Some clauses -> Some (clauses, constr)
                      | None -> None)
           | Until (s, i, f, g) when Interval.has_zero i ->
-            aux m t { f with form = And (s, [f; g]) }
+            (* f U_I g with 0 in I holds at once if g does, and later only if f holds now:
+               both must be made false (making f AND g false is not enough). *)
+            aux m t { f with form = Or (s, [f; g]) }
           | Until (_s, _i, f, _g) ->
             aux m t f
           | Next (i, f) when not (Interval.is_zero i) && Interval.has_zero i ->

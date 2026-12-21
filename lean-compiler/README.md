@@ -90,3 +90,14 @@ Lean code returns an error. The known differences in behaviour:
 - `Graph_util.Graph.to_dot` lists the SCC clusters of `edg.dot` and `rdg.dot` in the
   order of a Base hash table; `efc` lists them by number. The graphs are the same;
 - the compiler's typed formula `Tnformula.formula`, which nothing reads, is not built.
+
+## Fixed: suppressing `until`
+
+To make `g U_I h` false with `0 ∈ I`, both compilers made `g ∧ h` false at the current
+time-point. That is not enough: `g U_I h` also holds if `g` holds now and `h` at a later
+time-point within `I`. For `□ ∀x. A(x) → ¬(A(x) U[0,20] D(x))` (`test/until/`), the program
+suppressed `D(x)` only at a time-point with `A(x)`, and the trace `@0 A(1); @1 D(1);` went
+through unchanged although it violates the formula. Both compilers now make `g ∨ h` false
+(`¬g ∧ ¬h` at `i` excludes every `j`), which refuses that formula and suppresses both `B(x)`
+and `D(x)` for `¬(B(x) U[0,20] D(x))`. No program of the tests changes. Found while stating
+the correctness of the compiler for MFOTL with `until` (`../lean-verified/Spec/MFOTL.lean`).

@@ -781,7 +781,9 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
           pure ((optAll cls).map (·, constr)))
         ok sols
     | .until s i g h =>
-      if i.hasZero then aux ctx m t (.mk (.and s [g, h]) f.info) else aux ctx m t g
+      -- `g U_I h` with `0 ∈ I` holds at once if `h` does, and later only if `g` holds now:
+      -- both must be made false (making `g ∧ h` false is not enough).
+      if i.hasZero then aux ctx m t (.mk (.or s [g, h]) f.info) else aux ctx m t g
     | .next i g =>
       if !Interval.isZero i && i.hasZero then
         let (innerIs, innerFs) := destructNexts g
