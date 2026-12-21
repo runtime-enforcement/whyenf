@@ -45,6 +45,7 @@ import Proof.Compiler.Agg
 import Proof.Compiler.Held
 import Proof.Compiler.Inline
 import Proof.Compiler.Compress
+import Proof.Compiler.InlineVars
 import Proof.Compiler.LoadProg
 import Proof.Logic.Main
 import Proof.Logic.Lets

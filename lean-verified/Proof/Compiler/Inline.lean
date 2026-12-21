@@ -535,11 +535,12 @@ theorem inline_fwd {a : EF.LetDef} {cl cl' : EF.EClause} (h : EF.inlineInClause 
     (hinj : ∀ x ∈ hostVars cl ++ letVars a, ∀ y ∈ hostVars cl ++ letVars a,
       M.var x = M.var y → x = y)
     (hrows : RowsOut M σ i a) {v : Val S.voc} (hv : EHolds M σ v i cl) :
-    ∃ w : Val S.voc, (∀ y ∈ hostVars cl, w (M.var y) = v (M.var y)) ∧ EHolds M σ w i cl' := by
+    ∃ w : Val S.voc, (∀ y ∈ hostVars cl, w (M.var y) = v (M.var y)) ∧
+      (∀ y, (∀ x ∈ EF.innerVars a, M.var x ≠ y) → w y = v y) ∧ EHolds M σ w i cl' := by
   classical
   simp only [EF.inlineInClause] at h
   split at h
-  · simp only [pure, Except.pure, Except.ok.injEq] at h; subst h; exact ⟨v, fun _ _ => rfl, hv⟩
+  · simp only [pure, Except.pure, Except.ok.injEq] at h; subst h; exact ⟨v, fun _ _ => rfl, fun _ _ => rfl, hv⟩
   split at h
   · cases h
   rename_i hsafe
@@ -570,7 +571,7 @@ theorem inline_fwd {a : EF.LetDef} {cl cl' : EF.EClause} (h : EF.inlineInClause 
   | [], _ =>
     rw [hcp] at hr
     simp only [EF.inlinePats, pure, Except.pure, Except.ok.injEq] at hr; subst hr
-    refine ⟨v, fun _ _ => rfl, .inl rfl, ?_⟩
+    refine ⟨v, fun _ _ => rfl, fun _ _ => rfl, .inl rfl, ?_⟩
     rw [conjFilters_sat]; simpa using hvf
   | [d], _ =>
     rw [hcp] at hr hsafe hvp
@@ -627,7 +628,13 @@ theorem inline_fwd {a : EF.LetDef} {cl cl' : EF.EClause} (h : EF.inlineInClause 
       have := hinj x (List.mem_append_right _ hxl) y (List.mem_append_left _ hy) he
       subst this
       exact hdisj hex x hx hy
-    refine ⟨w, hagree, .inr ⟨o, .head _, ?_⟩, ?_⟩ <;>
+    have hoff : ∀ y, (∀ x ∈ EF.innerVars a, M.var x ≠ y) → w y = v y := by
+      intro y hy
+      simp only [w]
+      rw [dif_neg]
+      rintro ⟨⟨x, hx, he⟩, -⟩
+      exact hy x hx he
+    refine ⟨w, hagree, hoff, .inr ⟨o, .head _, ?_⟩, ?_⟩ <;>
     · have hall := inlineConj_fwd (M := M) (σ := σ) (i := i) (w := w) h1 fun g hg o1 e1 hge => by
         by_cases hn : ∃ ep, g = .event ep ∧ ep.name = a.name
         · obtain ⟨ep, rfl, hn⟩ := hn
