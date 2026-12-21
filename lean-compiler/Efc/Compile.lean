@@ -810,15 +810,24 @@ def inlinePats (a : LetDef) (aGuards : List GP) : List (List GP) → Except Stri
     let (os, es) ← inlinePats a aGuards ds
     pure (o :: os, e ++ es)
 
+/-- The variables of `a` other than its parameters, which are existential in `a`. -/
+def innerVars (a : LetDef) : List String :=
+  let aGuards := match a.clause.patterns with | [] => [] | g :: _ => g
+  let ps := a.params.map (·.1)
+  (aGuards.flatMap gpVars ++ feVars a.clause.filter).filter (!ps.contains ·)
+
+/-- Inlining `a` into `cl` captures no variable, and does not join the variables of two
+    copies of `a`. -/
+def inlineSafe (a : LetDef) (cl : EClause) : Bool :=
+  let inner := innerVars a
+  let host := cl.patterns.flatten.flatMap gpVars ++ feVars cl.filter
+  let isA : GP → Bool := fun | .event ep => ep.name == a.name | _ => false
+  !(cl.patterns.flatten.any isA) ||
+    (!inner.any host.contains && (inner.isEmpty || cl.patterns.all fun d => (d.filter isA).length ≤ 1))
+
 def inlineInClause (a : LetDef) (cl : EClause) : Except String EClause := do
   let aGuards := match a.clause.patterns with | [] => [] | g :: _ => g
-  -- the other variables of `a` are existential: they must not meet those of `cl`
-  let ps := a.params.map (·.1)
-  let inner := (aGuards.flatMap gpVars ++ feVars a.clause.filter).filter (!ps.contains ·)
-  let host := cl.patterns.flatten.flatMap gpVars ++ feVars cl.filter
-  let mentions := cl.patterns.flatten.any fun | .event ep => ep.name == a.name | _ => false
-  if mentions && inner.any host.contains then
-    throw s!"inlining {a.name} would capture a variable"
+  if !inlineSafe a cl then throw s!"inlining {a.name} would capture a variable"
   let (pats, extras) ← inlinePats a aGuards cl.patterns
   return { patterns := pats, filter := conjFilters (cl.filter :: extras) }
 
@@ -850,7 +859,7 @@ def compressAliasLetsN : Nat → Program → Except String Program
     !(cl.patterns.any (·.any isA)) ||
     (cl.patterns.length ≤ 1 && cl.patterns.all (·.all fun
       | .event ep => if ep.name == a.name then ep.args.length == a.params.length && ep.args.all (fun | .var _ => true | _ => false) else true
-      | _ => true))
+      | _ => true) && inlineSafe a cl)
   let guardSitesSafe (a : LetDef) : Bool :=
     p.letDefs.all (fun ld => ld.name == a.name || clauseOk a ld.clause) &&
     p.aggLets.all (clauseOk a ·.clause) && p.topLets.all (clauseOk a ·.clause) &&
