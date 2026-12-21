@@ -184,9 +184,13 @@ The plan, and where it stands:
    whose events at `i` are the rows of the interpretation at `i` (the output events, and
    the rows of the defined names), a let has the rows of `letF`, a table those of
    `(¬ r) S_[n,b] a`, a lagged table those of `●_[n,b] c` (`let_meaning`, `table_meaning`,
-   `lagged_meaning`, `Proof/FormMean.lean`). Next: aggregations and filter lets, the
-   hypotheses (`Binds`, arities) from the compiler's check, and the run of `runSpec` as
-   such a sequence of time-points.
+   `lagged_meaning`, `Proof/FormMean.lean`), a filter let those of `letF` (`filter_meaning`,
+   with `FBinds`: the guards and parameters bind the filter), an aggregation those of
+   `agg ȳ g s̄ ḡ (clauseF c)` for fresh outputs `ȳ` (`agg_meaning`, with `ABinds`: each
+   conjunction of guards binds the same variables). The compiler's check has new
+   conditions for `Binds` and `FBinds` (`Check.meaningConds`; all 188 programs pass).
+   Next: these hypotheses and the arities for the readback, from the check, and the run of
+   `runSpec` as such a sequence of time-points.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`).

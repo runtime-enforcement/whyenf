@@ -89,6 +89,17 @@ theorem filter_meaning (hO : Ordered P.prog.defs) (hA : Arity P τ D C S) {ℓ :
   ext r
   exact filter_let_rows (rowsAt_out hA i) c _ hb r
 
+/-- **An aggregation means its formula**, with fresh variables `ys` for its outputs. -/
+theorem agg_meaning (hO : Ordered P.prog.defs) (hA : Arity P τ D C S) {ℓ : Option Label} {p : Voc.ℰ}
+    {cols : List (Col Voc)} {g : Voc.Ω} {ss : List (Term Voc)} {gs : List Voc.𝕍} {c : Clause Voc}
+    (hit : Item.agg ℓ p cols g ss gs c ∈ P.prog.items) (V : Set Voc.𝕍) (hb : ABinds c V)
+    (ys : List Voc.𝕍) (hyn : ys.Nodup) (hdis : ∀ y ∈ ys, y ∉ gs) (hlen : ys.length = (Voc.ι' g).2)
+    (i : ℕ) :
+    RI P τ D C S i p = rowsOf (outStr P τ D C S) i (gs ++ ys) (.agg ys g ss gs (clauseF c)) := by
+  rw [interp_def τ D C S hO (Fin.defs_mem hit rfl) i]
+  ext r
+  exact agg_rows (ℓ := ℓ) (p := p) (cols := cols) (rowsAt_out hA i) V hb ys hyn hdis hlen (tabs P τ D C S i) (τ i) r
+
 /-- The formula of what a table removes. -/
 noncomputable def rmF (xs : List Voc.𝕍) : Option (Clause Voc) → UFormula Voc
   | some r => letF r xs
