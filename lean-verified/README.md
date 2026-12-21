@@ -455,6 +455,11 @@ is left relates them to the formula the compiler was given.
   dropped lets, whose rows the proof adds (by their clauses, in the order of the items, which
   the compiler now checks, as it checks that names are distinct and that no clause of the
   result mentions a dropped let).
+  `Ext.lean`: the structure `σA` is the engine's (`σP`) with the rows of the dropped lets
+  added by their clauses, in the order of the items (`extItems`); there the dropped lets have
+  `RowsOut`/`RowsIn` and the other events are those of `σP` (`extItems_spec`). Triggers and the
+  clauses before the rewrites are read on `σA`, the engine's clauses on `σP`: the refined C2
+  theorems take both, with `SameAt σA σP` on the names of the engine's clauses.
   Left for the assembly: the global hypotheses (`Agree`/`Compat` names, `Reord`, `CmpOk`,
   `FreshOk`, `NamesInj`, the columns below the loader's wildcards, `hfv` of aggregations).
 * **C3, rules.** The compiler's solutions (clauses: a trigger and effects) come from `φ`

@@ -3,7 +3,9 @@
   (`eholds_congr`), so that the structure with the rows of the inlined aliases and the
   engine's agree on the clauses of the compiled program.
 -/
-import Proof.Compiler.Kinds
+import Proof.Compiler.Filter
+import Proof.Compiler.Clause
+import Proof.Compiler.Load
 namespace EnfflashVerified
 open Paper Efc LoadProof
 
