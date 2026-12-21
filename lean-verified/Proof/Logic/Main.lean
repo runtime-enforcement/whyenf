@@ -1,7 +1,8 @@
 /-
   The enforcement rules (`Rw`) and their soundness (`rw_sound`): for a closed formula, if the
   clauses of one alternative are satisfied at every time-point, the formula holds at every
-  time-point (`enforced_always`).
+  time-point (`enforced_always`). Lets are enforced through their obligations (`Γ`), which
+  must mean what they ask (`OblSem`).
 -/
 import Proof.Logic.Future
 
@@ -10,6 +11,16 @@ open Paper
 
 variable {Voc : Vocabulary}
 
+/-- An obligation `(e, o, α)`: an event `o(ā)` asks `e(ā)` to hold (`+`) or to fail (`−`). -/
+abbrev Obl (Voc : Vocabulary) := Voc.ℰ × Voc.ℰ × Sign
+
+/-- The obligations mean what they ask, in `S`. -/
+def OblSem (S : Str Voc.toSignature) (Γ : Set (Obl Voc)) : Prop :=
+  ∀ o ∈ Γ, ∀ i (ds : List Voc.𝔻), (∃ ev ∈ S.D i, ev.e = o.2.1 ∧ ev.args = ds) →
+    (o.2.2 = .plus → ∃ ev ∈ S.D i, ev.e = o.1 ∧ ev.args = ds) ∧
+    (o.2.2 = .minus → ¬ ∃ ev ∈ S.D i, ev.e = o.1 ∧ ev.args = ds)
+
+variable (Γ : Set (Obl Voc)) in
 /-- `φ ↪^α 𝒞`: enforcing any alternative `C ∈ 𝒞` makes `φ` true (`C`) or false (`S`). -/
 inductive Rw : Mode → UFormula Voc → CSet Voc → Prop
   | top : Rw .C .top {∅}
@@ -41,14 +52,44 @@ inductive Rw : Mode → UFormula Voc → CSet Voc → Prop
       (∀ C' ∈ 𝒞', ∃ C ∈ 𝒞, ∀ c ∈ C, ∃ c' ∈ C', Weaker c c') → Rw α φ 𝒞'
   | union {α : Mode} {φ : UFormula Voc} {𝒞₁ 𝒞₂ : CSet Voc} :
       Rw α φ 𝒞₁ → Rw α φ 𝒞₂ → Rw α φ (𝒞₁ ∪ 𝒞₂)
+  /-- A let `e` made true by its obligation `o`. -/
+  | letC (e o : Voc.ℰ) (ts : List (Term Voc)) : (e, o, .plus) ∈ Γ →
+      Rw .C (.pred e ts) {{⟨.top, .now .plus o ts⟩}}
+  /-- A let `e` made false by its obligation `o`. -/
+  | letS (e o : Voc.ℰ) (ts : List (Term Voc)) : (e, o, .minus) ∈ Γ →
+      Rw .S (.pred e ts) {{⟨.pred e ts, .now .plus o ts⟩}}
+
+theorem sound_letC {S : Str Voc.toSignature} {dl : ℕ → ℕ} {Γ : Set (Obl Voc)} (hOS : OblSem S Γ)
+    {e o : Voc.ℰ} {ts : List (Term Voc)} (h : (e, o, .plus) ∈ Γ) :
+    RwSoundP S dl .C (.pred e ts) {{⟨.top, .now .plus o ts⟩}} := by
+  intro C hC G Θ _ _ i v hv hΘ hsat
+  rw [Set.mem_singleton_iff] at hC; subst hC
+  refine ⟨fun _ => ?_, (fun h => by cases h)⟩
+  have := hsat _ (Set.mem_singleton _) v (covers_mono hv ?_) hΘ trivial
+  · obtain ⟨ds, hds, hev⟩ := this
+    exact ⟨ds, hds, (hOS _ h i ds hev).1 rfl⟩
+  · intro y hy; simp only [LClause.vars, UFormula.fv, LEff.args, Set.empty_union] at hy; exact .inl hy
+
+theorem sound_letS {S : Str Voc.toSignature} {dl : ℕ → ℕ} {Γ : Set (Obl Voc)} (hOS : OblSem S Γ)
+    {e o : Voc.ℰ} {ts : List (Term Voc)} (h : (e, o, .minus) ∈ Γ) :
+    RwSoundP S dl .S (.pred e ts) {{⟨.pred e ts, .now .plus o ts⟩}} := by
+  intro C hC G Θ _ _ i v hv hΘ hsat
+  rw [Set.mem_singleton_iff] at hC; subst hC
+  refine ⟨(fun h => by cases h), fun _ hp => ?_⟩
+  have := hsat _ (Set.mem_singleton _) v (covers_mono hv ?_) hΘ hp
+  · obtain ⟨ds, hds, hev⟩ := this
+    obtain ⟨ds', hds', hev'⟩ := hp
+    rw [hds] at hds'; cases hds'
+    exact (hOS _ h i ds hev).2 rfl hev'
+  · intro y hy; simp only [LClause.vars, UFormula.fv, LEff.args, Set.union_self] at hy; exact .inl hy
 
 theorem sound_union {S : Str Voc.toSignature} {dl : ℕ → ℕ} {α : Mode} {φ : UFormula Voc}
     {𝒞₁ 𝒞₂ : CSet Voc} (h1 : RwSoundP S dl α φ 𝒞₁) (h2 : RwSoundP S dl α φ 𝒞₂) :
     RwSoundP S dl α φ (𝒞₁ ∪ 𝒞₂) := fun C hC => hC.elim (h1 C) (h2 C)
 
 /-- **Local soundness of the enforcement rules.** -/
-theorem rw_sound (S : Str Voc.toSignature) (dl : ℕ → ℕ) {α : Mode} {φ : UFormula Voc} {𝒞 : CSet Voc}
-    (h : Rw α φ 𝒞) : RwSoundP S dl α φ 𝒞 := by
+theorem rw_sound (S : Str Voc.toSignature) (dl : ℕ → ℕ) {Γ : Set (Obl Voc)} (hOS : OblSem S Γ)
+    {α : Mode} {φ : UFormula Voc} {𝒞 : CSet Voc} (h : Rw Γ α φ 𝒞) : RwSoundP S dl α φ 𝒞 := by
   induction h with
   | top => exact sound_top S dl
   | predC e ts => exact sound_predC S dl e ts
@@ -68,15 +109,17 @@ theorem rw_sound (S : Str Voc.toSignature) (dl : ℕ → ℕ) {α : Mode} {φ : 
   | futNextS hne _ ih => exact sound_futNextS hne ih
   | weaken _ hw ih => exact sound_weaken ih hw
   | union _ _ ih1 ih2 => exact sound_union ih1 ih2
+  | letC e o ts h => exact sound_letC hOS h
+  | letS e o ts h => exact sound_letS hOS h
 
 /-- **Enforcing a closed formula at every time-point**: if the clauses of an alternative are
     satisfied at every time-point, the formula holds at every time-point, so `□φ` holds. -/
-theorem enforced_always (S : Str Voc.toSignature) (dl : ℕ → ℕ) {φ : UFormula Voc} {𝒞 : CSet Voc}
-    (h : Rw .C φ 𝒞) {C : Set (LClause Voc)} (hC : C ∈ 𝒞) (hfv : φ.fv = ∅) (hcl : Clean φ ∅)
+theorem enforced_always (S : Str Voc.toSignature) (dl : ℕ → ℕ) {Γ : Set (Obl Voc)} (hOS : OblSem S Γ)
+    {φ : UFormula Voc} {𝒞 : CSet Voc} (h : Rw Γ .C φ 𝒞) {C : Set (LClause Voc)} (hC : C ∈ 𝒞) (hfv : φ.fv = ∅) (hcl : Clean φ ∅)
     (hsat : ∀ i, ∀ c ∈ C, SatRel S dl (fun _ => True) c i) (v : Val Voc) :
     (UFormula.always φ).sat S v 0 := by
   have key : ∀ i, φ.sat S v i := fun i =>
-    (rw_sound S dl h C hC ∅ (fun _ => True) (fun _ _ _ => Iff.rfl) hcl i v
+    (rw_sound S dl hOS h C hC ∅ (fun _ => True) (fun _ _ _ => Iff.rfl) hcl i v
       (fun y hy => by simp [hfv] at hy) trivial (hsat i)).1 rfl
   rintro ⟨j, _, _, hj, _⟩
   exact hj (key j)
