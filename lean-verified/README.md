@@ -427,6 +427,15 @@ is left relates them to the formula the compiler was given.
   `compressAliasLets` already ensured (arguments are variables, one conjunction, parameters
   bound by guards, no capture, at most one copy per conjunction if the alias has existential
   variables), with the same output on all tests.
+  Over the whole program (`Compress.lean`, `InlineVars.lean`, `CompressRef.lean`):
+  `compress_chain` shows that `compressAliasLets` is a chain of inlinings of let items, each one
+  passing `aliasSafe` (no existential variable of the alias among the names of the items that
+  use it; none at all where an aggregation uses it). `inline_vars` shows that inlining
+  brings no new names. `compress_ref`: each item of the compressed program is an item of the
+  program with refined clauses (`ItemRef`, `CRef`): where the old clause holds, the new one
+  holds for values that keep the item's columns, or all values for an aggregation. It
+  assumes that the rows of each let come from its clause (`RowsOut`) and that the names of
+  the program get distinct numbers (`NamesInj`).
 * **C3, rules.** The compiler's solutions (clauses: a trigger and effects) come from `φ`
   by the rules of `Rw`. Either `Enf.aux` is proved to follow them, or it emits the
   derivation and a checker in Lean accepts it. Each rule of the program is then weaker

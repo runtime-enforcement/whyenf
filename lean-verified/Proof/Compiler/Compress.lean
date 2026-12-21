@@ -64,6 +64,7 @@ theorem mapClauses_out {p q : EF.Program} {f : EF.EClause → Except String EF.E
 inductive Compressed : EF.Program → EF.Program → Prop
   | refl (p : EF.Program) : Compressed p p
   | step {p p' q : EF.Program} (a : EF.LetDef) (ha : EF.Item.let_ a ∈ p.items)
+      (hs : EF.aliasSafe p a = true)
       (h : EF.mapClauses p (EF.inlineInClause a) a.name = .ok p') (hq : Compressed p' q) :
       Compressed p q
 
@@ -82,7 +83,9 @@ theorem compressN_chain : ∀ (fuel : ℕ) {p q : EF.Program},
     · simp only [pure, Except.pure, Except.ok.injEq] at h; subst h; exact .refl _
     · rename_i a ha
       obtain ⟨p', h1, h2⟩ := bind_ok' h
-      exact .step a (itemLets_mem (List.mem_of_find?_eq_some ha)) h1 (compressN_chain fuel h2)
+      have hp := List.find?_some ha
+      simp only [Bool.and_eq_true] at hp
+      exact .step a (itemLets_mem (List.mem_of_find?_eq_some ha)) hp.2 h1 (compressN_chain fuel h2)
 
 theorem compress_chain {p q : EF.Program} (h : EF.compressAliasLets p = .ok q) : Compressed p q :=
   compressN_chain _ h
