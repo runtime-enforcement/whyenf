@@ -618,4 +618,28 @@ theorem filter_let_rows (c : Clause Voc) (xs : List Voc.𝕍) (hb : FBinds c xs)
 
 end
 
+/-- **The meaning of a filter let has no other free variable than its parameters.** -/
+theorem fv_letF_filter (c : Clause Voc) (xs : List Voc.𝕍) (hb : FBinds c xs) :
+    (letF c xs).fv ⊆ {x | x ∈ xs} := by
+  cases c with
+  | guarded π φ =>
+    intro x hx
+    simp only [letF, fv_disjF, List.mem_map, Set.mem_setOf_eq] at hx
+    obtain ⟨_, ⟨κ, hκ, rfl⟩, hx⟩ := hx
+    rw [fv_exsF] at hx
+    obtain ⟨hx, hn⟩ := hx
+    simp only [UFormula.fv, fv_conjF, Set.mem_union] at hx
+    by_contra hxs
+    have hg : x ∈ Fin.guardVars κ := by
+      rcases hx with hx | hx
+      · exact hx
+      · cases φ with
+        | none => simp [optF, UFormula.fv] at hx
+        | some f =>
+          simp only [optF, fv_filterF] at hx
+          exact ((hb κ hκ f rfl hx).resolve_left hxs)
+    exact hn (List.mem_filter.2 ⟨(guardVarsL_mem κ x).2 hg, by simpa using hxs⟩)
+  | filter φ =>
+    simp only [letF, fv_filterF]; exact hb
+
 end EnfflashVerified.Mean

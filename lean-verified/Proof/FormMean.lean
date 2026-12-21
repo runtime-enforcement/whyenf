@@ -80,6 +80,15 @@ theorem let_meaning' (hA : Arity P τ D C S) (i : ℕ) (c : Clause Voc) (xs : Li
     rows (RI P τ D C S i) c xs = rowsOf (outStr P τ D C S) i xs (letF c xs) := by
   ext r; exact let_rows (rowsAt_out hA i) c xs hb r
 
+/-- **A filter let means its formula.** -/
+theorem filter_meaning (hO : Ordered P.prog.defs) (hA : Arity P τ D C S) {ℓ : Option Label} {p : Voc.ℰ}
+    {cols : List (Col Voc)} {c : Clause Voc} (hit : Item.let_ ℓ true p cols c ∈ P.prog.items)
+    (hb : FBinds c (cols.map Col.name)) (i : ℕ) :
+    RI P τ D C S i p = rowsOf (outStr P τ D C S) i (cols.map Col.name) (letF c (cols.map Col.name)) := by
+  rw [interp_def τ D C S hO (Fin.defs_mem hit rfl) i]
+  ext r
+  exact filter_let_rows (rowsAt_out hA i) c _ hb r
+
 /-- The formula of what a table removes. -/
 noncomputable def rmF (xs : List Voc.𝕍) : Option (Clause Voc) → UFormula Voc
   | some r => letF r xs
