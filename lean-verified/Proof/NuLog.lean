@@ -108,4 +108,93 @@ theorem ends_le : ∀ {T : Tables Voc} {Ω : Duties Voc} {t₀ n : ℕ} {ts : Li
     · exact g1
     · exact g2 t ht
 
+theorem nu_none_req {st st' : XState Voc} {len τ : ℕ} {D : Set (REv Voc)}
+    (h : Ext.nu X st len τ D = some (st', none)) : required X st τ (.ts, τ) = ∅ := by
+  unfold Ext.nu at h
+  split at h
+  · next hc => exact hc.1
+  · simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
+    obtain ⟨_, _, _, h⟩ := h; cases h
+
+variable (Cau Sup : Set Voc.ℰ)
+
+/-- **The inner loop logs its calls of `ν`.** -/
+theorem proLoop_log : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XState Voc} {t₁ : ℕ}
+    {tps : List (TP Voc × DB Voc.toSignature)} {nus : List (ℕ × ℕ)}
+    {σ' : Trace Voc.toSignature} {st' : XState Voc},
+    ts.Pairwise (· < ·) → (∀ t ∈ ts, t₁ ≤ t) → (∀ e ∈ nus, ∀ t ∈ ts, e.1 < t) →
+    InvW X σ st t₁ tps → NuLog X tps st nus →
+    (enforcer X Cau Sup).proLoop ts (some st, σ) = some (some st', σ') →
+    ∃ t₁' ext nus', InvW X σ' st' t₁' (tps ++ ext) ∧ NuLog X (tps ++ ext) st' (nus ++ nus') ∧
+      (∀ t ∈ ts, ∃ n, (t, n) ∈ nus') ∧ (∀ e ∈ nus', e.1 ∈ ts) ∧ (t₁' = t₁ ∨ t₁' ∈ ts)
+  | [], _, _, _, _, _, _, _, _, _, _, hI, hL, h => by
+    simp only [Enforcer.proLoop] at h
+    injection h with h; injection h with h1 h2; injection h1 with h1
+    subst h1 h2
+    exact ⟨_, [], [], by simpa using hI, by simpa using hL, by simp, by simp, .inl rfl⟩
+  | t :: ts, σ, st, t₁, tps, nus, σ', st', hp, hle, hnus, hI, hL, h => by
+    have hp' := List.pairwise_cons.1 hp
+    have hle' : ∀ q ∈ tps, q.1.τ ≤ t := fun q hq =>
+      ((ends_le X hI.1).2 q.1 (List.mem_map_of_mem hq)).trans (hle t List.mem_cons_self)
+    simp only [Enforcer.proLoop] at h
+    cases hn : Ext.nu X st σ.len t (fixedEvents X) with
+    | none =>
+      simp only [enforcer, hn] at h
+      exact absurd (proLoop_none X Cau Sup ts σ h) (by simp)
+    | some x =>
+      obtain ⟨st'', o⟩ := x
+      cases o with
+      | none =>
+        simp only [enforcer, hn] at h
+        have he := nu_none X hn
+        subst he
+        have hL₁ := nulog_none X hL hle' (nu_none_req X hn)
+        obtain ⟨t₁', ext, nus', hI', hL', hcov, hin, ht⟩ := proLoop_log ts hp'.2
+          (fun t' ht' => hle t' (List.mem_cons_of_mem _ ht'))
+          (fun e he t' ht' => by
+            rcases List.mem_append.1 he with he | he
+            · exact hnus e he t' (List.mem_cons_of_mem _ ht')
+            · simp only [List.mem_singleton] at he; subst he; exact hp'.1 t' ht')
+          hI hL₁ h
+        refine ⟨t₁', ext, (t, tps.length) :: nus', by simpa using hI', by simpa using hL', ?_, ?_,
+          ht.imp_right (List.mem_cons_of_mem _)⟩
+        · intro t' ht'
+          rcases List.mem_cons.1 ht' with rfl | ht'
+          · exact ⟨_, List.mem_cons_self⟩
+          · obtain ⟨n, hn'⟩ := hcov t' ht'; exact ⟨n, List.mem_cons_of_mem _ hn'⟩
+        · intro e he
+          rcases List.mem_cons.1 he with rfl | he
+          · exact List.mem_cons_self
+          · exact List.mem_cons_of_mem _ (hin e he)
+      | some CN =>
+        obtain ⟨C, N⟩ := CN
+        simp only [enforcer, hn] at h
+        split_ifs at h with hC
+        · dsimp only at h
+          obtain ⟨σ₁, hσ₁, h⟩ := Option.bind_eq_some_iff.1 h
+          have hI₁ := nu_inv X hI (hle t List.mem_cons_self) hn hσ₁
+          have hlen : σ.len = tps.length := by rw [len_fin hI.2.1]; simp
+          have hL₁ := nulog_ins X (st' := st'') hL hle' (fun e he => hnus e he t List.mem_cons_self)
+            (⟨st.T, st.Ω, true, σ.len, t, fixedEvents X,
+              required X st t (.ts, t) ∪ required X st t (.tp, σ.len), st''.Ω, C, N⟩, REv.toDB C)
+            rfl rfl rfl rfl
+          obtain ⟨t₁', ext, nus', hI', hL', hcov, hin, ht⟩ := proLoop_log ts hp'.2
+            (fun t' ht' => (hp'.1 t' ht').le)
+            (fun e he t' ht' => by
+              rcases List.mem_append.1 he with he | he
+              · exact hnus e he t' (List.mem_cons_of_mem _ ht')
+              · simp only [List.mem_singleton] at he; subst he; exact hp'.1 t' ht')
+            hI₁ hL₁ h
+          refine ⟨t₁', _ :: ext, (t, tps.length) :: nus', by simpa using hI', by simpa using hL', ?_, ?_, ?_⟩
+          · intro t' ht'
+            rcases List.mem_cons.1 ht' with rfl | ht'
+            · exact ⟨_, List.mem_cons_self⟩
+            · obtain ⟨n, hn'⟩ := hcov t' ht'; exact ⟨n, List.mem_cons_of_mem _ hn'⟩
+          · intro e he
+            rcases List.mem_cons.1 he with rfl | he
+            · exact List.mem_cons_self
+            · exact List.mem_cons_of_mem _ (hin e he)
+          · exact ht.elim (fun e => .inr (e ▸ List.mem_cons_self)) (fun h => .inr (List.mem_cons_of_mem _ h))
+        · exact absurd (proLoop_none X Cau Sup ts σ h) (by simp)
+
 end EnfflashVerified.Trace
