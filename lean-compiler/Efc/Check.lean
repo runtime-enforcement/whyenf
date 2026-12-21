@@ -351,7 +351,8 @@ def ok (l : Loaded) : Bool := (conds l ++ readbackConds l).all (·.2)
 /-! ### What the definitions mean
 
 A let, table or lagged table means a formula over its columns (`../lean-verified/Proof/Meaning.lean`)
-if each conjunction of guards binds the columns and the variables of the filter; a filter
+if each conjunction of guards binds the columns and the variables of the filter (an
+aggregation, if each binds the variables of the filter); a filter
 let, if each conjunction of guards binds, with the parameters, the variables of the filter. -/
 
 def bindsCols (cols : List Nat) (c : Clause) : Bool :=
@@ -369,7 +370,7 @@ def meaningConds (l : Loaded) : List (String × Bool) :=
       | .table _ cols a none => bindsCols cols a
       | .table _ cols a (some r) => bindsCols cols a && bindsCols cols r
       | .lagged _ cols _ _ c | .let_ _ cols c => bindsCols cols c
-      | .agg .. => true),
+      | .agg _ _ _ _ _ c => bindsCols [] c),
     ("filter lets bind their filters", l.rels.all fun
       | .test args c => bindsFilter (argVars args) c
       | _ => true) ]
