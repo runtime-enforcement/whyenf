@@ -38,5 +38,6 @@ import Proof.Compiler.Snow
 import Proof.Compiler.Exact
 import Proof.Compiler.LetRow
 import Proof.Compiler.C1Rev
+import Proof.Compiler.Neg
 import Proof.Logic.Main
 import Proof.Logic.Lets
