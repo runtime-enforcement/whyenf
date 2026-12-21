@@ -738,16 +738,21 @@ def fixRuleDefaults (decls : List EventDecl) (rules : List RuleDef) : List RuleD
 /-! ### Alias-let compression (`compress_alias_lets`) -/
 
 def renameVar (m : List (String × String)) (v : String) : String := ((m.find? (·.1 == v)).map (·.2)).getD v
-partial def renameTerm (m : List (String × String)) : TE → TE
+mutual
+def renameTerm (m : List (String × String)) : TE → TE
   | .var v => .var (renameVar m v)
   | .lit l => .lit l
-  | .app f args => .app f (args.map (renameTerm m))
+  | .app f args => .app f (renameTerms m args)
+def renameTerms (m : List (String × String)) : List TE → List TE
+  | [] => []
+  | t :: ts => renameTerm m t :: renameTerms m ts
+end
 def renameGuard (m : List (String × String)) : GP → GP
   | .event ep => .event { ep with args := ep.args.map fun | .var v => .var (renameVar m v) | o => o }
   | .eqConst v c => .eqConst (renameVar m v) c
-partial def renameFilter (m : List (String × String)) : FE → FE
+def renameFilter (m : List (String × String)) : FE → FE
   | .bool b => .bool b
-  | .lookup n args => .lookup n (args.map (renameTerm m))
+  | .lookup n args => .lookup n (renameTerms m args)
   | .cmp a op b => .cmp (renameTerm m a) op (renameTerm m b)
   | .and a b => .and (renameFilter m a) (renameFilter m b)
   | .or a b => .or (renameFilter m a) (renameFilter m b)
@@ -777,6 +782,34 @@ def conjFilters (fs : List FE) : FE :=
 
 def guardBoundVars (cl : EClause) : List String := cl.patterns.flatten.flatMap gpVars
 
+/-- A guard, with the alias `a` replaced by its guards (renamed by `m` from its arguments),
+    and the filters that come with it. -/
+def inlineGuard (a : LetDef) (aGuards : List GP) : GP → Except String (List GP × List FE)
+  | .event ep =>
+    if ep.name == a.name then do
+      let argvars := ep.args.map fun | .var v => v | _ => "_"
+      let ps := a.params.map (·.1)
+      if ps.length != argvars.length then throw "List.zip_exn"
+      if ps.eraseDups.length != ps.length then throw "Map.of_alist_exn"
+      let m := ps.zip argvars
+      pure (aGuards.map (renameGuard m), [renameFilter m a.clause.filter])
+    else pure ([.event ep], [])
+  | g => pure ([g], [])
+
+def inlineConj (a : LetDef) (aGuards : List GP) : List GP → Except String (List GP × List FE)
+  | [] => pure ([], [])
+  | g :: gs => do
+    let (o, e) ← inlineGuard a aGuards g
+    let (os, es) ← inlineConj a aGuards gs
+    pure (o ++ os, e ++ es)
+
+def inlinePats (a : LetDef) (aGuards : List GP) : List (List GP) → Except String (List (List GP) × List FE)
+  | [] => pure ([], [])
+  | d :: ds => do
+    let (o, e) ← inlineConj a aGuards d
+    let (os, es) ← inlinePats a aGuards ds
+    pure (o :: os, e ++ es)
+
 def inlineInClause (a : LetDef) (cl : EClause) : Except String EClause := do
   let aGuards := match a.clause.patterns with | [] => [] | g :: _ => g
   -- the other variables of `a` are existential: they must not meet those of `cl`
@@ -786,25 +819,8 @@ def inlineInClause (a : LetDef) (cl : EClause) : Except String EClause := do
   let mentions := cl.patterns.flatten.any fun | .event ep => ep.name == a.name | _ => false
   if mentions && inner.any host.contains then
     throw s!"inlining {a.name} would capture a variable"
-  let mut extras : List FE := []
-  let mut pats : List (List GP) := []
-  for disj in cl.patterns do
-    let mut out : List GP := []
-    for g in disj do
-      match g with
-      | .event ep =>
-        if ep.name == a.name then
-          let argvars := ep.args.map fun | .var v => v | _ => "_"
-          let ps := a.params.map (·.1)
-          if ps.length != argvars.length then throw "List.zip_exn"
-          if ps.eraseDups.length != ps.length then throw "Map.of_alist_exn"
-          let m := ps.zip argvars
-          extras := renameFilter m a.clause.filter :: extras
-          out := out ++ aGuards.map (renameGuard m)
-        else out := out ++ [g]
-      | g => out := out ++ [g]
-    pats := pats ++ [out]
-  return { patterns := pats, filter := conjFilters (cl.filter :: extras.reverse) }
+  let (pats, extras) ← inlinePats a aGuards cl.patterns
+  return { patterns := pats, filter := conjFilters (cl.filter :: extras) }
 
 def mapClauses (p : Program) (f : EClause → Except String EClause) (drop : String) : Except String Program := do
   let letDefs ← (p.letDefs.filter (·.name != drop)).mapM fun ld => do pure { ld with clause := ← f ld.clause }
@@ -821,7 +837,11 @@ def mapClauses (p : Program) (f : EClause → Except String EClause) (drop : Str
     | .top td => do pure (some (.top { td with clause := ← f td.clause }))
   return { p with letDefs, aggLets, topLets, tables, rules, items }
 
-partial def compressAliasLets (p : Program) : Except String Program := do
+/-- Inline alias lets, one at a time; each step drops a let, so `fuel` = the number of lets
+    plus one suffices. -/
+def compressAliasLetsN : Nat → Program → Except String Program
+  | 0, p => pure p
+  | fuel + 1, p => do
   let noFilterRefs (a : LetDef) : Bool :=
     !(p.clauses.any fun cl => (feNames cl.filter).contains a.name) &&
     !(p.rules.any fun r => r.validate.any fun f => (feNames f).contains a.name)
@@ -846,7 +866,10 @@ partial def compressAliasLets (p : Program) : Except String Program := do
     noFilterRefs a && guardSitesSafe a
   match cand with
   | none => return p
-  | some a => compressAliasLets (← mapClauses p (inlineInClause a) a.name)
+  | some a => compressAliasLetsN fuel (← mapClauses p (inlineInClause a) a.name)
+
+def compressAliasLets (p : Program) : Except String Program :=
+  compressAliasLetsN (p.letDefs.length + 1) p
 
 def reorderConj (conj : List GP) : List GP :=
   let isOS : GP → Bool := fun | .event ep => isPrefix ep.name "Once" || isPrefix ep.name "Since" | _ => false
