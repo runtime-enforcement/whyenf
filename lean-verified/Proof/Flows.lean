@@ -182,7 +182,7 @@ open Efc.Core Efc.Check in
 structure FlowPasses (l : Loaded) (stable : ℕ → Bool) : Prop where
   levels : ∀ s ∈ l.prog.sections, s.fixpoint = true →
     levelsOk (sectionFlows stable l s) (levels (sectionFlows stable l s)) = true
-  ruleRows : ∀ s ∈ l.prog.sections, s.fixpoint = true → ∀ r ∈ s.rules, guardsRows l.rels r.trigger = true
+  ruleRows : ∀ s ∈ l.prog.sections, ∀ r ∈ s.rules, guardsRows l.rels r.trigger = true
   defRows : ∀ d ∈ l.prog.defs, ∀ c, defClause d = some c → guardsRows l.rels c = true
   ruleBare : ∀ s ∈ l.prog.sections, s.fixpoint = true → ∀ r ∈ s.rules, r.trigger.guards = [] →
     termsVars r.args = [] ∧ filterVars r.trigger.filter = []
@@ -195,7 +195,7 @@ theorem flowPasses {l : Loaded} {stable : ℕ → Bool} (h : flowOk l stable = t
   simp only [flowOk, flowConds, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
   obtain ⟨h1, ⟨h2, h3⟩, ⟨h4, h5⟩, h6⟩ := h
   simp only [List.all_eq_true, List.mem_filter] at h1 h2 h3 h4 h5 h6
-  refine ⟨fun s hs hf => h1 s ⟨hs, hf⟩, fun s hs hf r hr => h2 s ⟨hs, hf⟩ r hr,
+  refine ⟨fun s hs hf => h1 s ⟨hs, hf⟩, fun s hs r hr => h2 s hs r hr,
     fun d hd c hc => ?_, fun s hs hf r hr hg => ?_, fun p cols c hd hg => ?_,
     fun p cols c r hd hg => ?_, fun p f args groups vars c hd hg => ?_⟩
   · have := h3 d hd; rw [hc] at this; simpa using this
@@ -290,7 +290,7 @@ theorem ruleFlows_back {r₀ : Efc.Core.Rule} (hr₀ : r₀ ∈ s₀.rules) {r' 
     · rename_i π φ hπ
       intro κ hκ
       obtain ⟨k₀, hk₀, k', hk, hκe⟩ := guard_src S hc hconj hπ hκ
-      refine ⟨guardIn_back S (hF.ruleRows s₀ hs₀ hfix r₀ hr₀) hk₀ hk hκe, fun j t ht => ?_⟩
+      refine ⟨guardIn_back S (hF.ruleRows s₀ hs₀ r₀ hr₀) hk₀ hk hκe, fun j t ht => ?_⟩
       obtain ⟨t₀, t', hj, ht', rfl⟩ := terms_get S ha j t ht
       refine flowOk_term S stable hlv hk₀ hk hκe ht' r'.event j ?_
       intro f hf

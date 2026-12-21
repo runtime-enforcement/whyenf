@@ -330,7 +330,7 @@ def flowConds (l : Loaded) (stable : Nat → Bool) : List (String × Bool) :=
   [ ("fixpoint sections do not make new values forever",
       fix.all fun s => levelsOk (sectionFlows stable l s) (levels (sectionFlows stable l s))),
     ("guards read relations of rows",
-      fix.all (·.rules.all fun r => guardsRows l.rels r.trigger) &&
+      l.prog.sections.all (·.rules.all fun r => guardsRows l.rels r.trigger) &&
       l.prog.defs.all fun d => (defClause d).all (guardsRows l.rels)),
     ("clauses without guards bind no variable",
       fix.all (·.rules.all fun r => !r.trigger.guards.isEmpty ||

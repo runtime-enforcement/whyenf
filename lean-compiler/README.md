@@ -111,6 +111,7 @@ effects and the columns of lets, aggregations and tables (the rows a table adds 
 stable, or through an aggregation, may make new values. The check computes levels of the
 positions and verifies that they do not decrease along a flow and increase along one that
 makes new values, so that no cycle makes new values. Guards must read relations of rows, and
-a clause without guards gives its effects and its filter no variables, and aggregations have
+The guards of all rules (not only those of `fixpoint` sections) read relations of rows. A
+clause without guards gives its effects and its filter no variables, and aggregations have
 guards. All programs pass. The termination proof under these conditions is
 `lean-verified/Proof/Ends.lean` (`section_ends`).
