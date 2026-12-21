@@ -779,11 +779,17 @@ def Program.clauses (p : Program) : List EClause :=
 def countRefs (p : Program) (n : String) : Nat :=
   ((p.clauses.flatMap clauseNames) ++ p.rules.flatMap (fun r => r.validate.toList.flatMap feNames)).count n
 
-def conjFilters (fs : List FE) : FE :=
-  fs.foldl (fun acc f => match acc, f with
-    | .bool true, _ => f
-    | _, .bool true => acc
-    | _, _ => .and acc f) (.bool true)
+def conjStep (acc f : FE) : FE :=
+  match acc, f with
+  | .bool true, _ => f
+  | _, .bool true => acc
+  | _, _ => .and acc f
+
+def conjFilters (fs : List FE) : FE := fs.foldl conjStep (.bool true)
+
+/-- The guards of a let that has at most one conjunction of them. -/
+def letGuards (a : LetDef) : List GP :=
+  match a.clause.patterns with | [] => [] | g :: _ => g
 
 def guardBoundVars (cl : EClause) : List String := cl.patterns.flatten.flatMap gpVars
 
@@ -818,7 +824,7 @@ def inlinePats (a : LetDef) (aGuards : List GP) : List (List GP) → Except Stri
 
 /-- The variables of `a` other than its parameters, which are existential in `a`. -/
 def innerVars (a : LetDef) : List String :=
-  let aGuards := match a.clause.patterns with | [] => [] | g :: _ => g
+  let aGuards := letGuards a
   let ps := a.params.map (·.1)
   (aGuards.flatMap gpVars ++ feVars a.clause.filter).filter (!ps.contains ·)
 
@@ -834,7 +840,7 @@ def inlineSafe (a : LetDef) (cl : EClause) : Bool :=
 def inlineInClause (a : LetDef) (cl : EClause) : Except String EClause := do
   let isA : GP → Bool := fun | .event ep => ep.name == a.name | _ => false
   if !(cl.patterns.flatten.any isA) then return cl
-  let aGuards := match a.clause.patterns with | [] => [] | g :: _ => g
+  let aGuards := letGuards a
   if !inlineSafe a cl then throw s!"inlining {a.name} would capture a variable"
   if cl.patterns.length > 1 || a.clause.patterns.length > 1 then throw "inlining: a disjunction"
   if !(a.params.all fun (p, _) => (aGuards.flatMap gpVars).contains p) then
