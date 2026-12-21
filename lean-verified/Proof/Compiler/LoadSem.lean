@@ -130,4 +130,218 @@ theorem lift_filter {ord : AMap (List Nat)} : ∀ (e : EF.FE) {cf : Core.Filter}
     obtain ⟨x, hx, rfl⟩ := hl
     simp only [Filter.abs, Mean.filterF, feC, lift_filter a h hx]
 
+omit hA in
+mutual
+theorem termIs_vars : ∀ {e : EF.TE} {ct : Core.Term}, TermIs sf e ct →
+    ∀ n ∈ Efc.Check.termVars ct, ∃ x, sf.vars.find x = some n
+  | .var x, .var k, h, n, hn => by
+    simp only [Efc.Check.termVars, List.mem_singleton] at hn; subst hn; exact ⟨x, h⟩
+  | .lit _, .const _, _, n, hn => by simp [Efc.Check.termVars] at hn
+  | .app _ es, .app _ cts, ⟨_, h⟩, n, hn => by
+    simp only [Efc.Check.termVars] at hn; exact termsIs_vars h n hn
+  | .var _, .const _, h, _, _ | .var _, .app .., h, _, _ | .lit _, .var _, h, _, _
+  | .lit _, .app .., h, _, _ | .app .., .var _, h, _, _ | .app .., .const _, h, _, _ => h.elim
+
+theorem termsIs_vars : ∀ {es : List EF.TE} {cts : List Core.Term}, TermIs.TermsIs sf es cts →
+    ∀ n ∈ Efc.Check.termsVars cts, ∃ x, sf.vars.find x = some n
+  | [], [], _, n, hn => by simp [Efc.Check.termsVars] at hn
+  | _ :: _, ct :: cts, ⟨h1, h2⟩, n, hn => by
+    simp only [Efc.Check.termsVars, List.mem_append] at hn
+    rcases hn with hn | hn
+    · exact termIs_vars h1 n hn
+    · exact termsIs_vars h2 n hn
+  | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
+end
+
+omit hA in
+theorem filterIs_vars {ord : AMap (List Nat)} : ∀ (e : EF.FE) {cf : Core.Filter}, FilterIs sf ord e cf →
+    ∀ n ∈ Efc.Check.filterVars cf, ∃ x, sf.vars.find x = some n
+  | .bool b, cf, h, n, hn => by
+    cases b <;> cases cf <;> first | exact h.elim | simp [Efc.Check.filterVars] at hn
+  | .lookup _ _, cf, h, n, hn => by
+    cases cf <;> first | exact h.elim | skip
+    obtain ⟨_, _, _, hts⟩ := h
+    exact termsIs_vars hts n hn
+  | .cmp l op r, cf, h, n, hn => by
+    cases cf <;> first | exact h.elim | skip
+    rename_i p cts
+    rcases cts with _ | ⟨cl, _ | ⟨cr, _ | ⟨_, _⟩⟩⟩ <;> first | exact h.elim | skip
+    obtain ⟨_, h1, h2⟩ := h
+    simp only [Efc.Check.filterVars, Efc.Check.termsVars, List.append_nil, List.mem_append] at hn
+    rcases hn with hn | hn
+    · exact termIs_vars h1 n hn
+    · exact termIs_vars h2 n hn
+  | .and a b, cf, h, n, hn | .or a b, cf, h, n, hn => by
+    cases cf <;> first | exact h.elim | skip
+    obtain ⟨h1, h2⟩ := h
+    simp only [Efc.Check.filterVars, List.mem_append] at hn
+    rcases hn with hn | hn
+    · exact filterIs_vars a h1 n hn
+    · exact filterIs_vars b h2 n hn
+  | .not a, cf, h, n, hn => by
+    cases cf <;> first | exact h.elim | skip
+    exact filterIs_vars a h n hn
+
+/-! ### Guards: a pattern that holds gives values to its wildcards -/
+
+/-- A pattern holds, with its arguments in the order of the columns. -/
+def GPHoldsC (ord : AMap (List Nat)) (σ : Str S.voc.toSignature) (v : Val S.voc) (i : ℕ) : EF.GP → Prop
+  | .event ep => ∃ ev ∈ σ.D i, ev.e = M.rel ep.name ∧
+      List.Forall₂ (PAMatch M v) (ordFn (ord.find ep.name) ep.args) ev.args
+  | .eqConst x c => v (M.var x) = some (M.val c)
+
+/-- `w` is `v` below `hi`. -/
+def Below (hi : Nat) (v w : Val S.voc) : Prop := ∀ y : U32, y.val < hi → w y = v y
+
+/-- `v'` is `v` outside `[lo, hi)`. -/
+def Off (lo hi : Nat) (v v' : Val S.voc) : Prop := ∀ y : U32, y.val < lo ∨ hi ≤ y.val → v' y = v y
+
+omit hA in
+theorem Below.mono {hi hi' : Nat} {v w : Val S.voc} (h : Below hi v w) (hh : hi' ≤ hi) : Below hi' v w :=
+  fun y hy => h y (Nat.lt_of_lt_of_le hy hh)
+
+omit hA in
+theorem u32_of_lt {k : Nat} (h : k < 2 ^ 32) : ∃ y : U32, u32 k = some y ∧ y.val = k := by
+  refine ⟨UScalar.ofNatCore k h, ?_, UScalar.ofNatCore_val_eq _⟩
+  unfold u32; rw [dif_pos h]
+
+omit hA in
+theorem liftArg_var {k : Nat} {la : eval.Arg V} (h : liftArg (.var k) = some la) :
+    ∃ y, u32 k = some y ∧ la = .Var y := by
+  simp only [liftArg, Option.map_eq_map, Option.map_eq_some_iff] at h
+  obtain ⟨y, hy, rfl⟩ := h
+  exact ⟨y, hy, rfl⟩
+
+/-- **Arguments.** If the `.ef` arguments match `ds` under `v`, a valuation `v'` that is `v`
+    outside the numbers of the wildcards makes the arguments of the loader `ds`, and so does
+    any valuation that is `v'` below `hi`. -/
+theorem args_sem {v v0 : Val S.voc} {L : Nat} (hn : ∀ x k, sf.vars.find x = some k → k < L)
+    (hv : ∀ y : U32, y.val < L → v y = v0 y) :
+    ∀ {lo hi : Nat} {pas : List EF.PA} {cargs : List Core.Arg} {ds : List V}, L ≤ lo → hi ≤ 2 ^ 32 →
+      ArgsIs sf lo hi pas cargs → List.Forall₂ (PAMatch M v0) pas ds →
+      ∃ v', Off lo hi v v' ∧ ∀ w, Below hi v' w → ∀ las : List (eval.Arg V),
+        List.Forall₂ (fun a b => liftArg a = some b) cargs las →
+        List.Forall₂ (fun la d => argVal w la = some d) las ds
+  | lo, hi, [], [], [], _, _, _, _ =>
+    ⟨v, fun _ _ => rfl, fun w _ las hl => by cases hl; exact .nil⟩
+  | lo, hi, a :: pas, c :: cs, d :: ds, hL, hhi, ⟨mid, h1, h2, ha, has⟩, .cons hd hds => by
+    obtain ⟨v1, hoff1, hP1⟩ := args_sem hn hv hL (Nat.le_trans h2 hhi) has hds
+    have hoff1' : Off lo hi v v1 := fun y hy => hoff1 y (hy.imp_right (Nat.le_trans h2))
+    cases a <;> cases c <;> simp only [ArgIs] at ha
+    · -- a variable
+      rename_i x k
+      refine ⟨v1, hoff1', fun w hw las hl => ?_⟩
+      cases hl with
+      | cons hla hl' =>
+        rename_i la las'
+        obtain ⟨y, hy, rfl⟩ := liftArg_var hla
+        rw [hA.var x k ha] at hy; cases hy
+        have hk := hn x k ha
+        have hyv := (u32_some (hA.var x k ha)).1
+        refine .cons ?_ (hP1 w (hw.mono h2) las' hl')
+        simp only [argVal]
+        rw [hw _ (by omega), hoff1 _ (.inl (by omega)), hv _ (by omega)]
+        exact hd
+    · -- a constant
+      rename_i c w0
+      subst ha
+      refine ⟨v1, hoff1', fun w hw las hl => ?_⟩
+      cases hl with
+      | cons hla hl' =>
+        rename_i la las'
+        simp only [liftArg, Option.some.injEq] at hla; subst hla
+        refine .cons ?_ (hP1 w (hw.mono h2) las' hl')
+        simp only [PAMatch] at hd
+        simp [argVal, hd, hA.val]
+    · -- a wildcard
+      rename_i k
+      obtain ⟨y0, hy0, hy0v⟩ := u32_of_lt (Nat.lt_of_lt_of_le ha.2 hhi)
+      refine ⟨Function.update v1 y0 (some d), fun y hy => ?_, fun w hw las hl => ?_⟩
+      · have : y ≠ y0 := by rintro rfl; omega
+        rw [Function.update_of_ne this]; exact hoff1' y hy
+      · cases hl with
+        | cons hla hl' =>
+          rename_i la las'
+          obtain ⟨y, hy, rfl⟩ := liftArg_var hla
+          rw [hy0] at hy; cases hy
+          refine .cons ?_ (hP1 w (fun y hy => ?_) las' hl')
+          · simp only [argVal]; rw [hw _ (by omega), Function.update_self]
+          · have : y ≠ y0 := by rintro rfl; omega
+            rw [hw _ (by omega), Function.update_of_ne this]
+
+omit hA in
+theorem mapM_argVal {w : Val S.voc} : ∀ {las : List (eval.Arg V)} {ds : List V},
+    List.Forall₂ (fun la d => argVal w la = some d) las ds →
+      (las.map (Arg.abs S)).mapM (GArg.eval w) = some ds
+  | [], [], _ => rfl
+  | la :: las, d :: ds, .cons h hs => by
+    simp only [List.map_cons, List.mapM_cons, mapM_argVal hs]
+    cases la <;> simp_all [Arg.abs, GArg.eval, argVal]
+
+/-- **Atoms.** -/
+theorem atom_sem {σ : Str S.voc.toSignature} {i : ℕ} {v v0 : Val S.voc} {L : Nat}
+    (hn : ∀ x k, sf.vars.find x = some k → k < L) (hv : ∀ y : U32, y.val < L → v y = v0 y)
+    {ord : AMap (List Nat)} {lo hi : Nat} {g : EF.GP} {ca : Core.Atom} (hL : L ≤ lo) (hhi : hi ≤ 2 ^ 32)
+    (hlh : lo ≤ hi) (ha : AtomIs sf ord lo hi g ca) (hg : GPHoldsC (M := M) ord σ v0 i g) :
+    ∃ v', Off lo hi v v' ∧ ∀ w, Below hi v' w → ∀ la, liftAtom ca = some la →
+      (Mean.atomF (Atom.abs S la)).sat σ w i := by
+  cases g <;> cases ca <;> simp only [AtomIs] at ha
+  · -- an event
+    rename_i ep p cargs
+    obtain ⟨hnum, out, ho, hargs⟩ := ha
+    obtain ⟨ev, hev, he, hm⟩ := hg
+    rw [← OrdList.eq ho] at hm
+    obtain ⟨v', hoff, hP⟩ := args_sem hA hn hv hL hhi hargs hm
+    refine ⟨v', hoff, fun w hw la hla => ?_⟩
+    simp only [liftAtom, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hla
+    obtain ⟨q, hq, las, hlas, rfl⟩ := hla
+    rw [hA.rel _ _ hnum] at hq; cases hq
+    have hF := hP w hw las.val (liftList_some hlas)
+    simp only [Atom.abs, Mean.atomF, UFormula.sat]
+    refine ⟨ev.args, ?_, ev, hev, he, rfl⟩
+    rw [Mean.evalList_garg]; exact mapM_argVal hF
+  · -- a constant
+    rename_i x c k c'
+    obtain ⟨hx, rfl⟩ := ha
+    refine ⟨v, fun _ _ => rfl, fun w hw la hla => ?_⟩
+    simp only [liftAtom, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hla
+    obtain ⟨y, hy, rfl⟩ := hla
+    rw [hA.var x k hx] at hy; cases hy
+    have hk := hn x k hx
+    have hyv := (u32_some (hA.var x k hx)).1
+    simp only [Atom.abs, Mean.atomF, UFormula.sat, Term.eval]
+    rw [hw _ (by omega), hv _ (by omega)]
+    simp only [GPHoldsC] at hg; rw [hg, hA.val]
+
+/-- **Conjunctions of guards.** -/
+theorem conj_sem {σ : Str S.voc.toSignature} {i : ℕ} {v0 : Val S.voc} {L : Nat}
+    (hn : ∀ x k, sf.vars.find x = some k → k < L) {ord : AMap (List Nat)} :
+    ∀ {v : Val S.voc} {lo hi : Nat} {gs : List EF.GP} {cas : List Core.Atom},
+      (∀ y : U32, y.val < L → v y = v0 y) → L ≤ lo → hi ≤ 2 ^ 32 → ConjIs sf ord lo hi gs cas →
+      (∀ g ∈ gs, GPHoldsC (M := M) ord σ v0 i g) →
+      ∃ v', Off lo hi v v' ∧ ∀ w, Below hi v' w → ∀ las : List (eval.Atom V),
+        List.Forall₂ (fun a b => liftAtom a = some b) cas las →
+        ∀ la ∈ las, (Mean.atomF (Atom.abs S la)).sat σ w i
+  | v, lo, hi, [], [], _, _, _, _, _ =>
+    ⟨v, fun _ _ => rfl, fun w _ las hl la hla => by cases hl; cases hla⟩
+  | v, lo, hi, g :: gs, a :: cas, hv, hL, hhi, ⟨mid, h1, h2, ha, hc⟩, hg => by
+    obtain ⟨v1, hoff1, hP1⟩ := conj_sem hn hv hL (Nat.le_trans h2 hhi) hc
+      (fun g' hg' => hg g' (.tail _ hg'))
+    have hv1 : ∀ y : U32, y.val < L → v1 y = v0 y := fun y hy => by
+      rw [hoff1 y (.inl (by omega)), hv y hy]
+    obtain ⟨v', hoff', hP'⟩ := atom_sem hA hn hv1 (Nat.le_trans hL h1) hhi h2 ha (hg g (.head _))
+    refine ⟨v', fun y hy => ?_, fun w hw las hl la hla => ?_⟩
+    · rw [hoff' y (hy.imp (fun h => by omega) id), hoff1 y (hy.imp id (fun h => by omega))]
+    · cases hl with
+      | cons hb hl' =>
+        rename_i b las'
+        have hw1 : Below mid v1 w := fun y hy => by
+          rw [hw y (by omega), hoff' y (.inl hy)]
+        rcases List.mem_cons.1 hla with rfl | hla
+        · exact hP' w hw _ hb
+        · exact hP1 w hw1 las' hl' la hla
+  | _, _, _, [], _ :: _, _, _, _, h, _ | _, _, _, _ :: _, [], _, _, _, h, _ => h.elim
+
 end EnfflashVerified
