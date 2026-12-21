@@ -344,4 +344,119 @@ theorem conj_sem {σ : Str S.voc.toSignature} {i : ℕ} {v0 : Val S.voc} {L : Na
         · exact hP1 w hw1 las' hl' la hla
   | _, _, _, [], _ :: _, _, _, _, h, _ | _, _, _, _ :: _, [], _, _, _, h, _ => h.elim
 
+/-- An `.ef` clause holds, with the arguments of patterns and lookups in column order. -/
+def EHoldsC (ord : AMap (List Nat)) (σ : Str S.voc.toSignature) (v : Val S.voc) (i : ℕ) (c : EF.EClause) :
+    Prop :=
+  (c.patterns = [] ∨ ∃ g ∈ c.patterns, ∀ p ∈ g, GPHoldsC (M := M) ord σ v i p) ∧
+    (feC (S := S) M ord c.filter).sat σ v i
+
+omit hA in
+theorem conjsIs_mem {ord : AMap (List Nat)} : ∀ {ks : List (List EF.GP)} {gs : List (List Core.Atom)},
+    ConjsIs sf ord ks gs → ∀ g ∈ ks, ∃ cas ∈ gs, ∃ lo hi, ConjIs sf ord lo hi g cas ∧ sf.fresh ≤ lo ∧
+      hi < 2 ^ 32
+  | [], [], _, g, hg => by cases hg
+  | k :: ks, c :: gs, ⟨h1, h2⟩, g, hg => by
+    rcases List.mem_cons.1 hg with rfl | hg
+    · obtain ⟨lo, hi, h⟩ := h1; exact ⟨c, .head _, lo, hi, h⟩
+    · obtain ⟨cas, hc, r⟩ := conjsIs_mem h2 g hg; exact ⟨cas, .tail _ hc, r⟩
+  | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
+
+omit hA in
+theorem conjsIs_nil {ord : AMap (List Nat)} {gs : List (List Core.Atom)} (h : ConjsIs sf ord [] gs) :
+    gs = [] := by
+  cases gs; rfl; exact h.elim
+
+omit hA in
+theorem conjIs_ne {ord : AMap (List Nat)} {lo hi : Nat} {g : List EF.GP} {cas : List Core.Atom}
+    (h : ConjIs sf ord lo hi g cas) (hg : g ≠ []) : cas ≠ [] := by
+  rintro rfl; cases g; exact hg rfl; exact h.elim
+
+/-- **A clause of the loader holds when its `.ef` clause does.** For the clause `c'` that
+    the loader takes (its binding lookups moved into guards), with `ks` its non-empty
+    conjunctions, what `clause_is` says of the loader's clause `cc` gives: if `c'` holds under
+    `v`, the lifted `cc` holds under a valuation that is `v` below the wildcard numbers. -/
+theorem clause_sem {σ : Str S.voc.toSignature} {i : ℕ} {v : Val S.voc} (hok : Ok sf)
+    {ord : AMap (List Nat)} {c' : EF.EClause} {cc : Core.Clause} {ec : eval.Clause V}
+    (hks : let ks := c'.patterns.filter (!·.isEmpty); ks = [] ∨ ks.length = c'.patterns.length)
+    (hg : ConjsIs sf ord (c'.patterns.filter (!·.isEmpty)) cc.guards)
+    (hf : FilterIs sf ord c'.filter cc.filter) (hl : liftClause cc = some ec)
+    (hs : EHoldsC (M := M) ord σ v i c') :
+    ∃ v', (∀ y : U32, y.val < sf.fresh → v' y = v y) ∧ (Mean.clauseF (clauseBack S ec)).sat σ v' i := by
+  simp only [liftClause, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+    Option.some.injEq] at hl
+  obtain ⟨G, hG, ef, hef, rfl⟩ := hl
+  have hfeq := lift_filter (S := S) hA c'.filter hf hef
+  have hnamed : ∀ x k, sf.vars.find x = some k → k < sf.fresh := fun x k h =>
+    Nat.lt_trans (hok.vars x k h) hok.apart
+  -- the filter holds under any valuation that is `v` below the wildcards
+  have hfil : ∀ w : Val S.voc, (∀ y : U32, y.val < sf.fresh → w y = v y) →
+      (Mean.filterF (Filter.abs S ef)).sat σ w i := by
+    intro w hw
+    rw [Mean.filter_congr (Filter.abs S ef) (v := w) (w := v) (fun x hx => ?_), hfeq]
+    · exact hs.2
+    · obtain ⟨n, hn, hx⟩ := filter_vars (S := S) hef x hx
+      obtain ⟨y, hy⟩ := filterIs_vars c'.filter hf n hn
+      have := (u32_some hx).1
+      exact hw x (by rw [this]; exact hnamed y n hy)
+  by_cases hk : c'.patterns.filter (!·.isEmpty) = []
+  · -- no guards
+    rw [hk] at hg
+    have hgn := conjsIs_nil hg
+    refine ⟨v, fun _ _ => rfl, ?_⟩
+    unfold clauseBack
+    rw [show G.val = [] from by
+      rcases hG' : G.val with _ | ⟨a, l⟩
+      · rfl
+      · have := liftList_some hG; rw [hgn, hG'] at this; cases this]
+    exact hfil v (fun _ _ => rfl)
+  · have hlen := hks.resolve_left hk
+    have hall : c'.patterns.filter (!·.isEmpty) = c'.patterns :=
+      List.filter_eq_self.2 (by
+        have := List.length_filter_eq_length_iff.1 hlen; exact this)
+    obtain ⟨hgs, -⟩ := hs
+    rcases hgs with hnil | ⟨g, hgm, hgh⟩
+    · exact absurd (by rw [hall, hnil]) hk
+    have hg' : g ∈ c'.patterns.filter (!·.isEmpty) := by rw [hall]; exact hgm
+    have hgne : g ≠ [] := by
+      have := (List.mem_filter.1 hg').2
+      simpa using this
+    obtain ⟨cas, hcas, lo, hi, hci, hlo, hhi⟩ := conjsIs_mem hg g hg'
+    obtain ⟨v', hoff, hP⟩ := conj_sem hA hnamed (v0 := v) (σ := σ) (i := i) (fun _ _ => rfl) hlo
+      (Nat.le_of_lt hhi) hci hgh
+    have hagree : ∀ y : U32, y.val < sf.fresh → v' y = v y := fun y hy =>
+      hoff y (.inl (Nat.lt_of_lt_of_le hy hlo))
+    refine ⟨v', hagree, ?_⟩
+    obtain ⟨G', hG'm, hG'⟩ := f2_left (liftList_some hG) cas hcas
+    have hcasne := conjIs_ne hci hgne
+    have hG'v := liftList_some hG'
+    have hconj : ∀ γ ∈ G'.val.map (Atom.abs S), (Mean.atomF γ).sat σ v' i := by
+      intro γ hγ
+      obtain ⟨la, hla, rfl⟩ := List.mem_map.1 hγ
+      exact hP v' (fun _ _ => rfl) G'.val hG'v la hla
+    have hG'ne : G'.val ≠ [] := by
+      intro h; rw [h] at hG'v; cases cas; exact hcasne rfl; cases hG'v
+    unfold clauseBack
+    split
+    · rename_i heq
+      have : nlist (.pred 0#u32 []) (G'.val.map (Atom.abs S)) ∈ ([] : List _) := by
+        rw [← heq]; exact List.mem_map.2 ⟨G', hG'm, rfl⟩
+      cases this
+    · rename_i k ks heq
+      simp only [Mean.clauseF, UFormula.sat, Mean.optF]
+      refine ⟨?_, hfil v' hagree⟩
+      rw [Mean.disjF_sat]
+      refine ⟨Mean.conjF (nlist (.pred 0#u32 []) (G'.val.map (Atom.abs S))).toList, ?_, ?_⟩
+      · simp only [NList.toList, List.mem_map]
+        refine ⟨nlist (.pred 0#u32 []) (G'.val.map (Atom.abs S)), ?_, rfl⟩
+        have : nlist (.pred 0#u32 []) (G'.val.map (Atom.abs S)) ∈ k :: ks := by
+          rw [← heq]; exact List.mem_map.2 ⟨G', hG'm, rfl⟩
+        exact this
+      · rw [Mean.conjF_sat]
+        intro γ hγ
+        apply hconj
+        revert hγ
+        rcases hv : G'.val.map (Atom.abs S) with _ | ⟨a, l⟩
+        · exact absurd (List.map_eq_nil_iff.1 hv) hG'ne
+        · intro hγ; simpa [nlist, NList.toList] using hγ
+
 end EnfflashVerified

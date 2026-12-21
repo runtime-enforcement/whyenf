@@ -745,7 +745,8 @@ theorem conjunction_is : ∀ {reads : List Nat} {gs : List EF.GP} {s t sf : St} 
 /-- Each conjunction has numbers of its own for its wildcards. -/
 def ConjsIs (sf : St) (ord : AMap (List Nat)) : List (List EF.GP) → List (List Core.Atom) → Prop
   | [], [] => True
-  | g :: gs, a :: as => (∃ lo hi, ConjIs sf ord lo hi g a ∧ sf.fresh ≤ lo) ∧ ConjsIs sf ord gs as
+  | g :: gs, a :: as => (∃ lo hi, ConjIs sf ord lo hi g a ∧ sf.fresh ≤ lo ∧ hi < 2 ^ 32) ∧
+      ConjsIs sf ord gs as
   | _, _ => False
 
 theorem conjunctions_is : ∀ {reads : List Nat} {gs : List (List EF.GP)} {s t sf : St}
@@ -763,7 +764,7 @@ theorem conjunctions_is : ∀ {reads : List Nat} {gs : List (List EF.GP)} {s t s
     obtain ⟨hc, _⟩ := conjunction_is hx hok (hle2.trans hle)
     have hcs := conjunctions_is hy hok1 hle
     rw [ho1] at hcs
-    exact ⟨⟨t1.fresh, s.fresh, hc, (hle2.trans hle).fresh⟩, hcs⟩
+    exact ⟨⟨t1.fresh, s.fresh, hc, (hle2.trans hle).fresh, hok.bound⟩, hcs⟩
 
 /-- **What `Load.clause` gives.** The clause `c'` that the loader takes the `.ef` clause to
     (lookups that bind moved into guards); its non-empty conjunctions become the guards and its

@@ -332,8 +332,17 @@ is left relates them to the formula the compiler was given.
   program's order when the `.ef` clause holds on the one in the order of the columns.
   Then the lift and the read-back, which are structural. Done so far
   (`Proof/Compiler/Load.lean`): every operation of the clause translation, and the whole
-  `Load.clause`, only extends the state (`clause_step`: no number found changes). Next: what
-  each returns, read in the final state.
+  `Load.clause`, only extends the state (`clause_step`: no number found changes); what it
+  gives, read with the numbers of the final state (`clause_is`): guards whose wildcards have
+  numbers of their own, apart from those of variables, and the filter with the arguments of
+  lookups in the order of the columns. `Compiler/Guards.lean`: moving the lookups that bind a
+  variable into guards weakens the clause (`guardFilterVariables_weaker`).
+  `Compiler/LoadSem.lean`: the lifted filter *is* the `.ef` filter in column order
+  (`lift_filter`), and if the `.ef` clause holds under `v`, the lifted clause of the loader holds
+  (`Mean.clauseF ∘ clauseBack`) under a `v'` that is `v` but for the wildcards (`clause_sem`).
+  Next: the `.ef` clause in the order of the program implies it in the order of the columns,
+  for a structure whose relations have their columns reordered; then the chain trigger → `.ef`
+  clause → loader's clause in one theorem.
 * **C2, definitions.** With C1 and `readback_means`, each let, table and aggregation of the
   program means the formula of the let of the compiler it comes from; a held table means
   `◆_[0,b-a] φ'`, so that its excuse at the deadline gives `◇_[a,b] φ` at the trigger
