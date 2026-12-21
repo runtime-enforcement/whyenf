@@ -197,4 +197,53 @@ theorem proLoop_log : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XSt
           · exact ht.elim (fun e => .inr (e ▸ List.mem_cons_self)) (fun h => .inr (List.mem_cons_of_mem _ h))
         · exact absurd (proLoop_none X Cau Sup ts σ h) (by simp)
 
+/-- **One iteration logs its calls of `ν`**: one for each time from that of its input to that of
+    the next; its first time-point is that of its input. -/
+theorem iter_log {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ) {σ0 : Trace Voc.toSignature}
+    {st0 : XState Voc} {t₁ : ℕ} {tps : List (TP Voc × DB Voc.toSignature)} {nus : List (ℕ × ℕ)}
+    (hI : InvW X σ0 st0 t₁ tps) (hL : NuLog X tps st0 nus) (hnus : ∀ e ∈ nus, e.1 < ρ.τ k)
+    (ht₁ : t₁ ≤ ρ.τ k) {σ : Trace Voc.toSignature} {st : XState Voc}
+    (h : (enforcer X Cau Sup).iter ρ k (some st0, σ0) = some (some st, σ)) :
+    ∃ t₁' x ext nus', InvW X σ st t₁' (tps ++ x :: ext) ∧ NuLog X (tps ++ x :: ext) st (nus ++ nus') ∧
+      t₁' ≤ ρ.τ (k + 1) ∧ x.1.τ = ρ.τ k ∧
+      (∀ t, ρ.τ k ≤ t → t < ρ.τ (k + 1) → ∃ n, (t, n) ∈ nus') ∧
+      (∀ e ∈ nus', ρ.τ k ≤ e.1 ∧ e.1 < ρ.τ (k + 1)) := by
+  simp only [Enforcer.iter, enforcer] at h
+  cases hm : Ext.mu X st0 σ0.len (ρ.τ k) (Event.raw '' ρ.D k ∪ fixedEvents X) with
+  | none =>
+    simp only [hm] at h
+    obtain ⟨σ1, _, h⟩ := Option.bind_eq_some_iff.1 h
+    exact absurd (proLoop_none X Cau Sup _ _ h) (by simp)
+  | some x =>
+    obtain ⟨st', C, N⟩ := x
+    simp only [hm] at h
+    split_ifs at h with hCN
+    · obtain ⟨σ1, hσ1, h⟩ := Option.bind_eq_some_iff.1 h
+      have hI₁ := mu_inv X hI ht₁ hm hσ1
+      have hL₁ := nulog_snoc X (st' := st') hL
+        (⟨st0.T, st0.Ω, false, σ0.len, ρ.τ k, Event.raw '' ρ.D k ∪ fixedEvents X,
+          required X st0 (ρ.τ k) (.tp, σ0.len), st'.Ω, C, N⟩, (ρ.D k \ REv.toDB N) ∪ REv.toDB C)
+        hnus rfl rfl
+      have hm' := inf_mono hρ k
+      have hpw : (Enforcer.proRange ρ k).Pairwise (· < ·) := by
+        have hc : ((k + 1 : ℕ) : ℕ∞) < ρ.length := by rw [hρ]; exact ENat.coe_lt_top _
+        simp only [Enforcer.proRange, hc, if_true]
+        exact List.pairwise_lt_range'
+      obtain ⟨_, hr⟩ := proRange_spec hρ k
+      obtain ⟨t₁', ext, nus', hI', hL', hcov, hin, ht⟩ := proLoop_log X Cau Sup _ hpw
+        (fun t ht => (hr t ht).1) (fun e he t ht => (hnus e he).trans_le (hr t ht).1) hI₁ hL₁ h
+      refine ⟨t₁', _, ext, nus', by simpa using hI', by simpa using hL', ?_, rfl, ?_, ?_⟩
+      · rcases ht with rfl | ht
+        · exact hm'
+        · exact (hr t₁' ht).2.le
+      · intro t h1 h2
+        apply hcov
+        have hc : ((k + 1 : ℕ) : ℕ∞) < ρ.length := by rw [hρ]; exact ENat.coe_lt_top _
+        simp only [Enforcer.proRange, hc, if_true, List.mem_range'_1]
+        omega
+      · intro e he
+        exact hr e.1 (hin e he)
+    · obtain ⟨σ1, _, h⟩ := Option.bind_eq_some_iff.1 h
+      exact absurd (proLoop_none X Cau Sup _ _ h) (by simp)
+
 end EnfflashVerified.Trace
