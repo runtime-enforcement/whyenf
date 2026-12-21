@@ -6,7 +6,7 @@
   under a valuation that gives the fresh variables the values of their terms.
 -/
 import Proof.Compiler.Clause
-import Proof.Compiler.FormVars
+import Proof.Compiler.AllVars
 
 namespace EnfflashVerified
 open Paper Efc
@@ -81,10 +81,28 @@ end
 /-- The name of the `k`-th fresh variable. -/
 def fname (k : ℕ) : String := s!"_ep{k}"
 
-/-- The fresh variables have numbers of their own. -/
-structure FreshOk (M : EFNames V) (N : Names Efc.TVar V) : Prop where
-  apart : ∀ k x, M.var (fname k) ≠ N.var x
-  inj : ∀ k k', M.var (fname k) = M.var (fname k') → k = k'
+theorem fname_inj {k k' : ℕ} (h : fname k = fname k') : k = k' := by
+  simp only [fname] at h
+  have h2 := congrArg String.toList h
+  simp only [String.toList_append] at h2
+  have h3 := List.append_cancel_left h2
+  exact Nat.repr_inj.mp (by simpa [toString] using String.ext_iff.mpr h3)
+
+/-- The fresh variables below `B` have numbers of their own: no other name has them. -/
+structure FreshOk (M : EFNames V) (B : ℕ) : Prop where
+  reserved : ∀ k < B, ∀ s, s ≠ fname k → M.var s ≠ M.var (fname k)
+
+/-- A source variable whose name is not that of a fresh variable. -/
+def Apart (x : Efc.TVar) : Prop := ∀ k, EF.san x.1 ≠ fname k
+
+theorem FreshOk.inj {M : EFNames V} {B : ℕ} (hF : FreshOk M B) {k k' : ℕ} (hk : k < B) (hk' : k' < B)
+    (e : M.var (fname k) = M.var (fname k')) : k = k' := by
+  by_contra hne
+  exact hF.reserved k' hk' (fname k) (fun h => hne (fname_inj h)) e
+
+theorem FreshOk.apart {M : EFNames V} {N : Names Efc.TVar V} {B : ℕ} (hC : Compat M N)
+    (hF : FreshOk M B) {k : ℕ} (hk : k < B) {x : Efc.TVar} (hx : Apart x) : M.var (fname k) ≠ N.var x := by
+  rw [← hC.var x]; exact (hF.reserved k hk _ (hx k)).symm
 
 mutual
 theorem term_agree {v w : Val S.voc} (h : ∀ x, w (N.var x) = v (N.var x)) :
@@ -101,23 +119,88 @@ end
 
 variable {M : EFNames V}
 
+theorem term_agree_apart {v w : Val S.voc} (h : ∀ x, Apart x → w (N.var x) = v (N.var x))
+    (t : Efc.Enf.TT) (hA : ∀ x ∈ Efc.Term.allVars t, Apart x) :
+    Term.eval w (term (S := S) N t) = Term.eval v (term N t) :=
+  Term.eval_congr w v _ fun y hy => by obtain ⟨x, hx, rfl⟩ := term_all t y hy; exact h x (hA x hx)
+
+theorem terms_agree_apart {v w : Val S.voc} (h : ∀ x, Apart x → w (N.var x) = v (N.var x))
+    (ts : List Efc.Enf.TT) (hA : ∀ x ∈ Efc.Term.allVarsL ts, Apart x) :
+    Term.evalList w (terms (S := S) N ts) = Term.evalList v (terms N ts) :=
+  Term.evalList_congr w v _ fun y hy => by obtain ⟨x, hx, rfl⟩ := terms_all ts y hy; exact h x (hA x hx)
+
+theorem fname_prefix (k : ℕ) : EF.isPrefix (fname k) "_ep" = true := by
+  simp only [EF.isPrefix, fname, String.toList_append, List.isPrefixOf_iff_prefix]
+  exact List.prefix_append _ _
+
+theorem apart_of_check {x : Efc.TVar} (h : (!EF.isPrefix (EF.san x.1) "_ep") = true) : Apart x := by
+  intro k e
+  rw [e, fname_prefix] at h
+  cases h
+
+mutual
+theorem flatten_vars : ∀ (f : Efc.Enf.TF), ∀ g ∈ EF.flattenConj f, ∀ x ∈ Efc.F.allVars g,
+    x ∈ Efc.F.allVars f
+  | .mk (.and sd fs) u, g, hg, x, hx => by
+    simp only [EF.flattenConj] at hg
+    simpa [Efc.F.allVars, Efc.Form.allVars] using flattenList_vars fs g hg x hx
+  | .mk .TT _, g, hg, x, hx | .mk .FF _, g, hg, x, hx | .mk (.eqConst ..) _, g, hg, x, hx
+  | .mk (.pred ..) _, g, hg, x, hx | .mk (.pred' ..) _, g, hg, x, hx | .mk (.flet ..) _, g, hg, x, hx
+  | .mk (.flet' ..) _, g, hg, x, hx | .mk (.agg ..) _, g, hg, x, hx | .mk (.top ..) _, g, hg, x, hx
+  | .mk (.neg _) _, g, hg, x, hx | .mk (.or ..) _, g, hg, x, hx | .mk (.imp ..) _, g, hg, x, hx
+  | .mk (.exists ..) _, g, hg, x, hx | .mk (.forall ..) _, g, hg, x, hx | .mk (.prev ..) _, g, hg, x, hx
+  | .mk (.next ..) _, g, hg, x, hx | .mk (.once ..) _, g, hg, x, hx | .mk (.eventually ..) _, g, hg, x, hx
+  | .mk (.historically ..) _, g, hg, x, hx | .mk (.always ..) _, g, hg, x, hx
+  | .mk (.since ..) _, g, hg, x, hx | .mk (.until ..) _, g, hg, x, hx | .mk (.type ..) _, g, hg, x, hx
+  | .mk (.label ..) _, g, hg, x, hx => by
+    simp only [EF.flattenConj, List.mem_singleton] at hg; subst hg; exact hx
+
+theorem flattenList_vars : ∀ (fs : List Efc.Enf.TF), ∀ g ∈ EF.flattenConjList fs, ∀ x ∈ Efc.F.allVars g,
+    x ∈ Efc.F.allVarsL fs
+  | [], g, hg, _, _ => by simp [EF.flattenConjList] at hg
+  | f :: fs, g, hg, x, hx => by
+    simp only [EF.flattenConjList, List.mem_append] at hg
+    rcases hg with hg | hg
+    · simp [Efc.F.allVarsL, flatten_vars f g hg x hx]
+    · simp [Efc.F.allVarsL, flattenList_vars fs g hg x hx]
+end
+
+theorem allVarsL_mem : ∀ {fs : List Efc.Enf.TF} {x : Efc.TVar}, x ∈ Efc.F.allVarsL fs →
+    ∃ g ∈ fs, x ∈ Efc.F.allVars g
+  | [], _, h => by simp [Efc.F.allVarsL] at h
+  | f :: fs, x, h => by
+    simp only [Efc.F.allVarsL, List.mem_append] at h
+    rcases h with h | h
+    · exact ⟨f, .head _, h⟩
+    · obtain ⟨g, hg, hx⟩ := allVarsL_mem h; exact ⟨g, .tail _ hg, hx⟩
+
+theorem rebuild_vars (fs : List Efc.Enf.TF) {x : Efc.TVar} (h : x ∈ Efc.F.allVars (EF.rebuildConj fs)) :
+    ∃ g ∈ fs, x ∈ Efc.F.allVars g := by
+  match fs, h with
+  | [], h => simp [EF.rebuildConj, Efc.Enf.mkF, Efc.F.allVars, Efc.Form.allVars] at h
+  | [f], h => exact ⟨f, .head _, h⟩
+  | f :: g :: fs, h =>
+    simp only [EF.rebuildConj, Efc.Enf.mkF, Efc.F.allVars, Efc.Form.allVars] at h
+    exact allVarsL_mem h
+
 /-- An argument of an event pattern: a source variable, a constant, or the fresh variable `k`
     of `[lo, hi)`. -/
 def ArgShape (lo hi : ℕ) : EF.PA → Prop
-  | .var y => (∃ x : Efc.TVar, y = EF.san x.1) ∨ ∃ k, lo ≤ k ∧ k < hi ∧ y = fname k
+  | .var y => (∃ x : Efc.TVar, Apart x ∧ y = EF.san x.1) ∨ ∃ k, lo ≤ k ∧ k < hi ∧ y = fname k
   | .lit _ => True
   | .wild => False
 
-theorem pamatch_upd (hC : Compat M N) (hF : FreshOk M N) {v : Val S.voc} {k0 : ℕ} {d0 : V} {lo hi : ℕ}
+theorem pamatch_upd (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {v : Val S.voc} {k0 : ℕ} {d0 : V}
+    {lo hi : ℕ} (hk0 : k0 < B) (hhi : hi ≤ B)
     {pa : EF.PA} {d : V} (hs : ArgShape lo hi pa) (hk : k0 < lo ∨ hi ≤ k0) (h : PAMatch M v pa d) :
     PAMatch M (Function.update v (M.var (fname k0)) (some d0)) pa d := by
   cases pa with
   | var y =>
     simp only [PAMatch] at h ⊢
     rw [Function.update_of_ne]; exact h
-    rcases hs with ⟨x, rfl⟩ | ⟨k, h1, h2, rfl⟩
-    · rw [hC.var x]; exact fun e => hF.apart k0 x e.symm
-    · intro e; have := hF.inj _ _ e; omega
+    rcases hs with ⟨x, hx, rfl⟩ | ⟨k, h1, h2, rfl⟩
+    · rw [hC.var x]; exact fun e => hF.apart hC hk0 hx e.symm
+    · intro e; have := hF.inj (by omega) hk0 e; omega
   | lit c => exact h
   | wild => exact h
 
@@ -129,21 +212,25 @@ theorem forall2_imp_mem {α β : Type} {R R' : α → β → Prop} :
 
 /-- The arguments of an event pattern, for the values `ds` of the event: the valuation `v'`
     is `v` but for the fresh variables of `[n, n')`, which have the values of their terms. -/
-theorem eventArgs_sem (hC : Compat M N) (hF : FreshOk M N) {v : Val S.voc} :
+theorem eventArgs_sem (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {v : Val S.voc} :
     ∀ (args : List Efc.Enf.TT) (n n' : ℕ) (pas : List EF.PA) (exs : List EF.FE) (ds : List V),
       (EF.eventArgs args).run n = .ok ((pas, exs), n') →
       Term.evalList v (terms (S := S) N args) = some ds →
+      (∀ x ∈ Efc.Term.allVarsL args, Apart x) → n' ≤ B →
       n ≤ n' ∧ ∃ v' : Val S.voc, (∀ y, (∀ k, n ≤ k → k < n' → y ≠ M.var (fname k)) → v' y = v y) ∧
         List.Forall₂ (PAMatch M v') pas ds ∧ (∀ pa ∈ pas, ArgShape n n' pa) ∧
         ∀ e ∈ exs, ∃ k t d, e = .cmp (.var (fname k)) .eq (EF.termToEf t) ∧ n ≤ k ∧ k < n' ∧
-          Term.eval v (term (S := S) N t) = some d ∧ v' (M.var (fname k)) = some d
-  | [], n, n', pas, exs, ds, h, hd => by
+          Term.eval v (term (S := S) N t) = some d ∧ v' (M.var (fname k)) = some d ∧
+          ∀ x ∈ Efc.Term.allVars t, Apart x
+  | [], n, n', pas, exs, ds, h, hd, _, _ => by
     simp only [EF.eventArgs, StateT.run, pure, StateT.pure, Except.pure, Except.ok.injEq,
       Prod.mk.injEq] at h
     obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
     simp only [terms, Term.evalList, Option.some.injEq] at hd; subst hd
     exact ⟨Nat.le_refl _, v, fun _ _ => rfl, .nil, (fun _ h => by cases h), (fun _ h => by cases h)⟩
-  | t :: ts, n, n', pas, exs, ds, h, hd => by
+  | t :: ts, n, n', pas, exs, ds, h, hd, hA, hB => by
+    have hAt : ∀ x ∈ Efc.Term.allVarsL ts, Apart x := fun x hx => hA x (by simp [Efc.Term.allVarsL, hx])
+    have hA0 : ∀ x ∈ Efc.Term.allVars t, Apart x := fun x hx => hA x (by simp [Efc.Term.allVarsL, hx])
     simp only [terms, Term.evalList, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hd
     obtain ⟨d, hdt, ds', hds', rfl⟩ := hd
@@ -158,13 +245,14 @@ theorem eventArgs_sem (hC : Compat M N) (hF : FreshOk M N) {v : Val S.voc} :
         rw [hr] at h
         simp only [Except.ok.injEq, Prod.mk.injEq, List.nil_append] at h
         obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
-        obtain ⟨hle, v', hv', hm, hsh, hex⟩ := eventArgs_sem hC hF ts n n'' pas' exs' ds' hr hds'
+        obtain ⟨hle, v', hv', hm, hsh, hex⟩ := eventArgs_sem hC hF ts n n'' pas' exs' ds' hr hds' hAt hB
+        have hx : Apart x := hA0 x (by simp [Efc.Term.allVars])
         refine ⟨hle, v', hv', .cons ?_ hm, fun pa hpa => ?_, hex⟩
         · simp only [PAMatch, hC.var]
-          rw [hv' _ (fun k _ _ e => hF.apart k x e.symm)]
+          rw [hv' _ (fun k _ h2 e => hF.apart hC (by omega) hx e.symm)]
           simpa [term, Term.eval] using hdt
         · rcases List.mem_cons.1 hpa with rfl | hpa
-          · exact .inl ⟨x, rfl⟩
+          · exact .inl ⟨x, hx, rfl⟩
           · exact hsh pa hpa
     | const c =>
       simp only [EF.eventArgs, StateT.run, bind, StateT.bind, pure, StateT.pure, Except.bind,
@@ -176,7 +264,7 @@ theorem eventArgs_sem (hC : Compat M N) (hF : FreshOk M N) {v : Val S.voc} :
         rw [hr] at h
         simp only [Except.ok.injEq, Prod.mk.injEq, List.nil_append] at h
         obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
-        obtain ⟨hle, v', hv', hm, hsh, hex⟩ := eventArgs_sem hC hF ts n n'' pas' exs' ds' hr hds'
+        obtain ⟨hle, v', hv', hm, hsh, hex⟩ := eventArgs_sem hC hF ts n n'' pas' exs' ds' hr hds' hAt hB
         refine ⟨hle, v', hv', .cons ?_ hm, fun pa hpa => ?_, hex⟩
         · simp only [term, Term.eval, Option.some.injEq] at hdt
           simp only [PAMatch, hC.val, hdt]
@@ -195,46 +283,49 @@ theorem eventArgs_sem (hC : Compat M N) (hF : FreshOk M N) {v : Val S.voc} :
         simp only [Except.ok.injEq, Prod.mk.injEq] at h
         obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
         obtain ⟨hle, v1, hv1, hm, hsh, hex⟩ :=
-          eventArgs_sem hC hF ts (n + 1) n'' pas' exs' ds' hr hds'
+          eventArgs_sem hC hF ts (n + 1) n'' pas' exs' ds' hr hds' hAt hB
         refine ⟨by omega, Function.update v1 (M.var (fname n)) (some d), fun y hy => ?_,
           .cons ?_ ?_, fun pa hpa => ?_, fun e he => ?_⟩
         · rw [Function.update_of_ne (hy n (Nat.le_refl _) (by omega))]
           exact hv1 y (fun k h1 h2 => hy k (by omega) h2)
         · simp only [PAMatch]; exact Function.update_self ..
         · exact forall2_imp_mem (fun pa hpa d' h =>
-            pamatch_upd hC hF (hsh pa hpa) (.inl (by omega)) h) hm
+            pamatch_upd hC hF (by omega) hB (hsh pa hpa) (.inl (by omega)) h) hm
         · rcases List.mem_cons.1 hpa with rfl | hpa
           · exact .inr ⟨n, Nat.le_refl _, by omega, rfl⟩
           · rcases (hsh pa hpa) with h
             cases pa with
             | var y =>
-              rcases h with ⟨x, rfl⟩ | ⟨k, h1, h2, rfl⟩
-              · exact .inl ⟨x, rfl⟩
+              rcases h with ⟨x, hx, rfl⟩ | ⟨k, h1, h2, rfl⟩
+              · exact .inl ⟨x, hx, rfl⟩
               · exact .inr ⟨k, by omega, h2, rfl⟩
             | lit _ => trivial
             | wild => exact h.elim
         · rcases List.mem_cons.1 he with rfl | he
-          · exact ⟨n, .app f us, d, rfl, Nat.le_refl _, by omega, hdt, Function.update_self ..⟩
-          · obtain ⟨k, t, d', rfl, h1, h2, h3, h4⟩ := hex e he
-            refine ⟨k, t, d', rfl, by omega, h2, h3, ?_⟩
-            rw [Function.update_of_ne (fun e => by have := hF.inj _ _ e; omega)]; exact h4
+          · exact ⟨n, .app f us, d, rfl, Nat.le_refl _, by omega, hdt, Function.update_self .., hA0⟩
+          · obtain ⟨k, t, d', rfl, h1, h2, h3, h4, h5⟩ := hex e he
+            refine ⟨k, t, d', rfl, by omega, h2, h3, ?_, h5⟩
+            rw [Function.update_of_ne (fun e => by have := hF.inj (by omega) (by omega) e; omega)]
+            exact h4
 
-theorem fresh_agree (hC : Compat M N) (hF : FreshOk M N) {v w : Val S.voc} {lo' hi' : ℕ}
-    (hw : ∀ y, (∀ k, lo' ≤ k → k < hi' → y ≠ M.var (fname k)) → w y = v y) :
-    (∀ x, w (N.var x) = v (N.var x)) ∧ ∀ k, (k < lo' ∨ hi' ≤ k) → w (M.var (fname k)) = v (M.var (fname k)) :=
-  ⟨fun x => hw _ (fun k _ _ e => hF.apart k x e.symm),
-   fun k hk => hw _ (fun k' h1 h2 e => by have := hF.inj _ _ e; omega)⟩
+theorem fresh_agree (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {v w : Val S.voc} {lo' hi' : ℕ}
+    (hhi : hi' ≤ B) (hw : ∀ y, (∀ k, lo' ≤ k → k < hi' → y ≠ M.var (fname k)) → w y = v y) :
+    (∀ x, Apart x → w (N.var x) = v (N.var x)) ∧
+      ∀ k < B, (k < lo' ∨ hi' ≤ k) → w (M.var (fname k)) = v (M.var (fname k)) :=
+  ⟨fun x hx => hw _ (fun k _ h2 e => hF.apart hC (by omega) hx e.symm),
+   fun k hkB hk => hw _ (fun k' h1 h2 e => by have := hF.inj hkB (by omega) e; omega)⟩
 
-theorem pamatch_agree (hC : Compat M N) (hF : FreshOk M N) {v w : Val S.voc} {lo hi lo' hi' : ℕ}
+theorem pamatch_agree (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {v w : Val S.voc}
+    {lo hi lo' hi' : ℕ} (hhi : hi ≤ B) (hhi' : hi' ≤ B)
     (hw : ∀ y, (∀ k, lo' ≤ k → k < hi' → y ≠ M.var (fname k)) → w y = v y) {pa : EF.PA} {d : V}
     (hs : ArgShape lo hi pa) (hdis : hi ≤ lo' ∨ hi' ≤ lo) (h : PAMatch M v pa d) : PAMatch M w pa d := by
-  obtain ⟨h1, h2⟩ := fresh_agree hC hF hw
+  obtain ⟨h1, h2⟩ := fresh_agree hC hF hhi' hw
   cases pa with
   | var y =>
     simp only [PAMatch] at h ⊢
-    rcases hs with ⟨x, rfl⟩ | ⟨k, hk1, hk2, rfl⟩
-    · rw [hC.var] at h ⊢; rw [h1]; exact h
-    · rw [h2 k (by omega)]; exact h
+    rcases hs with ⟨x, hx, rfl⟩ | ⟨k, hk1, hk2, rfl⟩
+    · rw [hC.var] at h ⊢; rw [h1 x hx]; exact h
+    · rw [h2 k (by omega) (by omega)]; exact h
   | lit _ => exact h
   | wild => exact h
 
@@ -249,19 +340,23 @@ def EvHolds (σ : Str S.voc.toSignature) (v : Val S.voc) (i : ℕ) (f : Efc.Enf.
     ∃ ds, Term.evalList v (terms (S := S) N args) = some ds ∧ ∃ ev ∈ σ.D i, ev.e = N.ev nm ∧ ev.args = ds
 
 /-- **The event conjuncts.** -/
-theorem eventPatterns_sem (hC : Compat M N) (hF : FreshOk M N) {σ : Str S.voc.toSignature} {i : ℕ} :
+theorem eventPatterns_sem (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {σ : Str S.voc.toSignature}
+    {i : ℕ} :
     ∀ (fs : List Efc.Enf.TF) {v : Val S.voc} (n n' : ℕ) (gps : List EF.GP) (efs : List EF.FE),
       (EF.eventPatterns fs).run n = .ok ((gps, efs), n') → (∀ f ∈ fs, EvHolds (N := N) σ v i f) →
+      (∀ f ∈ fs, ∀ x ∈ Efc.F.allVars f, Apart x) → n' ≤ B →
       n ≤ n' ∧ ∃ v' : Val S.voc, (∀ y, (∀ k, n ≤ k → k < n' → y ≠ M.var (fname k)) → v' y = v y) ∧
         (∀ g ∈ gps, GPHolds M σ v' i g ∧ GShape n n' g) ∧
         ∀ e ∈ efs, ∃ k t d, e = .cmp (.var (fname k)) .eq (EF.termToEf t) ∧ n ≤ k ∧ k < n' ∧
-          Term.eval v (term (S := S) N t) = some d ∧ v' (M.var (fname k)) = some d
-  | [], v, n, n', gps, efs, h, _ => by
+          Term.eval v (term (S := S) N t) = some d ∧ v' (M.var (fname k)) = some d ∧
+          ∀ x ∈ Efc.Term.allVars t, Apart x
+  | [], v, n, n', gps, efs, h, _, _, _ => by
     simp only [EF.eventPatterns, StateT.run, pure, StateT.pure, Except.pure, Except.ok.injEq,
       Prod.mk.injEq] at h
     obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
     exact ⟨Nat.le_refl _, v, fun _ _ => rfl, (fun _ h => by cases h), (fun _ h => by cases h)⟩
-  | f :: fs, v, n, n', gps, efs, h, hev => by
+  | f :: fs, v, n, n', gps, efs, h, hev, hA, hB => by
+    have hAt : ∀ f ∈ fs, ∀ x ∈ Efc.F.allVars f, Apart x := fun f hf => hA f (.tail _ hf)
     obtain ⟨g, u⟩ := f
     cases g
     case pred nm args =>
@@ -282,12 +377,15 @@ theorem eventPatterns_sem (hC : Compat M N) (hF : FreshOk M N) {σ : Str S.voc.t
           obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
           obtain ⟨ds, hds, ev, hev', he, hargs⟩ := hev _ (.head _) nm args u rfl
           -- the tail first, from `v`
+          have hAa : ∀ x ∈ Efc.Term.allVarsL args, Apart x := fun x hx =>
+            hA _ (.head _) x (by simpa [Efc.F.allVars, Efc.Form.allVars] using hx)
           obtain ⟨hle2, v1, hv1, hg1, hx1⟩ :=
-            eventPatterns_sem hC hF fs n1 n2 gps' efs' hr (fun f hf => hev f (.tail _ hf))
+            eventPatterns_sem hC hF fs n1 n2 gps' efs' hr (fun f hf => hev f (.tail _ hf)) hAt hB
           have hds1 : Term.evalList v1 (terms (S := S) N args) = some ds := by
-            rw [terms_agree (fresh_agree hC hF hv1).1]; exact hds
-          obtain ⟨hle1, v', hv', hm, hsh, hx⟩ := eventArgs_sem hC hF args n n1 pas exs ds ha hds1
-          have hv'n := fresh_agree hC hF hv'
+            rw [terms_agree_apart (fresh_agree hC hF hB hv1).1 args hAa]; exact hds
+          obtain ⟨hle1, v', hv', hm, hsh, hx⟩ :=
+            eventArgs_sem hC hF args n n1 pas exs ds ha hds1 hAa (by omega)
+          have hv'n := fresh_agree hC hF (by omega) hv'
           refine ⟨by omega, v', fun y hy => ?_, fun g hg => ?_, fun e he => ?_⟩
           · rw [hv' y (fun k h1 h2 => hy k h1 (by omega)), hv1 y (fun k h1 h2 => hy k (by omega) h2)]
           · rcases List.mem_cons.1 hg with rfl | hg
@@ -295,8 +393,8 @@ theorem eventPatterns_sem (hC : Compat M N) (hF : FreshOk M N) {σ : Str S.voc.t
               have := hsh pa hpa
               cases pa with
               | var y =>
-                rcases this with ⟨x, rfl⟩ | ⟨k, h1, h2, rfl⟩
-                · exact .inl ⟨x, rfl⟩
+                rcases this with ⟨x, hx, rfl⟩ | ⟨k, h1, h2, rfl⟩
+                · exact .inl ⟨x, hx, rfl⟩
                 · exact .inr ⟨k, h1, by omega, rfl⟩
               | lit _ => trivial
               | wild => exact this.elim
@@ -306,7 +404,7 @@ theorem eventPatterns_sem (hC : Compat M N) (hF : FreshOk M N) {σ : Str S.voc.t
                 | event ep =>
                   obtain ⟨ev1, hev1, he1, hm1⟩ := hgh
                   exact ⟨ev1, hev1, he1, forall2_imp_mem (fun pa hpa d h =>
-                    pamatch_agree hC hF hv' (hgs pa hpa) (.inr (Nat.le_refl _)) h) hm1⟩
+                    pamatch_agree hC hF hB (by omega) hv' (hgs pa hpa) (.inr (Nat.le_refl _)) h) hm1⟩
                 | eqConst _ _ => exact hgs.elim
               · cases g with
                 | event ep =>
@@ -314,23 +412,23 @@ theorem eventPatterns_sem (hC : Compat M N) (hF : FreshOk M N) {σ : Str S.voc.t
                   have := hgs pa hpa
                   cases pa with
                   | var y =>
-                    rcases this with ⟨x, rfl⟩ | ⟨k, h1, h2, rfl⟩
-                    · exact .inl ⟨x, rfl⟩
+                    rcases this with ⟨x, hx, rfl⟩ | ⟨k, h1, h2, rfl⟩
+                    · exact .inl ⟨x, hx, rfl⟩
                     · exact .inr ⟨k, by omega, h2, rfl⟩
                   | lit _ => trivial
                   | wild => exact this.elim
                 | eqConst _ _ => exact hgs.elim
           · rcases List.mem_append.1 he with he | he
-            · obtain ⟨k, t, d, rfl, h1, h2, h3, h4⟩ := hx e (List.mem_reverse.1 he)
-              refine ⟨k, t, d, rfl, h1, by omega, ?_, h4⟩
-              rw [← term_agree (fresh_agree hC hF hv1).1]; exact h3
-            · obtain ⟨k, t, d, rfl, h1, h2, h3, h4⟩ := hx1 e he
-              refine ⟨k, t, d, rfl, by omega, h2, h3, ?_⟩
-              rw [hv'n.2 k (.inr h1)]; exact h4
+            · obtain ⟨k, t, d, rfl, h1, h2, h3, h4, h5⟩ := hx e (List.mem_reverse.1 he)
+              refine ⟨k, t, d, rfl, h1, by omega, ?_, h4, h5⟩
+              rw [← term_agree_apart (fresh_agree hC hF hB hv1).1 t h5]; exact h3
+            · obtain ⟨k, t, d, rfl, h1, h2, h3, h4, h5⟩ := hx1 e he
+              refine ⟨k, t, d, rfl, by omega, h2, h3, ?_, h5⟩
+              rw [hv'n.2 k (by omega) (.inr h1)]; exact h4
     all_goals
       simp only [EF.eventPatterns, Efc.F.form] at h
       obtain ⟨hle, v', h1, h2, h3⟩ := eventPatterns_sem hC hF fs n n' gps efs h
-        (fun f hf => hev f (.tail _ hf))
+        (fun f hf => hev f (.tail _ hf)) hAt hB
       exact ⟨hle, v', h1, h2, h3⟩
 
 theorem mergeFilters_sat {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} :
@@ -366,8 +464,8 @@ def snowPatterns (base : List (List EF.GP)) (evps : List EF.GP) : List (List EF.
 /-- **The core of a let trigger**, for any choice of the event conjuncts `events ⊆ cs` and the
     others `rest ⊆ cs`: if all of `cs` hold, so does the clause, under a valuation that gives the
     fresh variables their values. -/
-theorem snow_core (hC : Compat M N) {σ : Str S.voc.toSignature} (hσ : CmpOk M N σ) (hF : FreshOk M N)
-    {v : Val S.voc} {i : ℕ} {t : Efc.Enf.Trigger} {base : List (List EF.GP)}
+theorem snow_core (hC : Compat M N) {σ : Str S.voc.toSignature} (hσ : CmpOk M N σ) {B : ℕ}
+    (hF : FreshOk M B) {v : Val S.voc} {i : ℕ} {t : Efc.Enf.Trigger} {base : List (List EF.GP)}
     (hb : EF.decompose t.guards = .ok base)
     (hg : t.guards = [] ∨ ∃ g ∈ t.guards, ∀ f ∈ g, ∃ φ, formula (S := S) N f = some φ ∧ φ.sat σ v i)
     {cs events rest : List Efc.Enf.TF}
@@ -375,8 +473,10 @@ theorem snow_core (hC : Compat M N) {σ : Str S.voc.toSignature} (hσ : CmpOk M 
     (hev : ∀ g ∈ events, g ∈ cs) (hrest : ∀ g ∈ rest, g ∈ cs)
     {n n' : ℕ} {evps : List EF.GP} {extraFs : List EF.FE}
     (hep : (EF.eventPatterns events).run n = .ok ((evps, extraFs), n'))
-    (hw : EF.filterWeaker true (EF.rebuildConj rest) = true) :
-    ∃ v' : Val S.voc, (∀ x, v' (N.var x) = v (N.var x)) ∧
+    (hw : EF.filterWeaker true (EF.rebuildConj rest) = true) (hB : n' ≤ B)
+    (hAg : ∀ g ∈ t.guards, ∀ f ∈ g, ∀ x ∈ Efc.F.allVars f, Apart x)
+    (hAc : ∀ g ∈ cs, ∀ x ∈ Efc.F.allVars g, Apart x) :
+    ∃ v' : Val S.voc, (∀ x, Apart x → v' (N.var x) = v (N.var x)) ∧
       EHolds M σ v' i { patterns := snowPatterns base evps,
                         filter := EF.mergeFilters (EF.filterOf (EF.rebuildConj rest) :: extraFs) } := by
   have hevh : ∀ f ∈ events, EvHolds (N := N) σ v i f := by
@@ -385,7 +485,8 @@ theorem snow_core (hC : Compat M N) {σ : Str S.voc.toSignature} (hσ : CmpOk M 
     simp only [formula, form, Option.some.injEq] at hψ; subst hψ
     exact hψs
   obtain ⟨_, v', hv', hgps, hext⟩ := eventPatterns_sem hC hF events n n' evps extraFs hep hevh
-  have hvN := (fresh_agree hC hF hv').1
+    (fun f hf => hAc f (hev f hf)) hB
+  have hvN := (fresh_agree hC hF hB hv').1
   refine ⟨v', hvN, ?_, ?_⟩
   · -- the guards
     have hg' : t.guards = [] ∨ ∃ g ∈ t.guards, ∀ f ∈ g, ∃ φ, formula (S := S) N f = some φ ∧ φ.sat σ v' i := by
@@ -393,7 +494,7 @@ theorem snow_core (hC : Compat M N) {σ : Str S.voc.toSignature} (hσ : CmpOk M 
       · exact .inl hg
       · refine .inr ⟨g, hg, fun f hf => ?_⟩
         obtain ⟨φ, hφ, hs⟩ := hall f hf
-        exact ⟨φ, hφ, (formula_congr hφ σ i (fun x => (hvN x).symm)).1 hs⟩
+        exact ⟨φ, hφ, (formula_congr_all hφ σ i (fun x hx => (hvN x (hAg g hg f hf x hx)).symm)).1 hs⟩
     obtain ⟨hnil, hbase⟩ := guards_hold hC hb hg'
     have hevs : ∀ q ∈ evps, GPHolds M σ v' i q := fun q hq => (hgps q hq).1
     clear hep hgps
@@ -412,26 +513,42 @@ theorem snow_core (hC : Compat M N) {σ : Str S.voc.toSignature} (hσ : CmpOk M 
           · exact hevs q hq
   · -- the filter
     obtain ⟨φr, hφr, hsr⟩ := rebuild_sat (S := S) (N := N) rest (fun g hg => hcs g (hrest g hg))
-    have hsr' := (formula_congr hφr σ i (fun x => (hvN x).symm)).1 hsr
+    have hsr' := (formula_congr_all hφr σ i (fun x hx => by
+      obtain ⟨g, hg, hxg⟩ := rebuild_vars rest hx
+      exact (hvN x (hAc g (hrest g hg) x hxg)).symm)).1 hsr
     have hf0 := filterOf_weaker hC hσ hw hφr v' i hsr'
     unfold EF.mergeFilters
     refine mergeFilters_sat extraFs _ hf0 fun e he => ?_
-    obtain ⟨k, t', d, rfl, _, _, h3, h4⟩ := hext e he
+    obtain ⟨k, t', d, rfl, _, _, h3, h4, h5⟩ := hext e he
     simp only [feF, teT, teT_term hC]
     rw [hσ.eqT]
     refine ⟨d, by simpa [Term.eval] using h4, ?_⟩
-    rw [term_agree hvN]; exact h3
+    rw [term_agree_apart hvN t' h5]; exact h3
 
 /-- **A let trigger implies its clause**, under a valuation that is the trigger's but for the
     fresh variables of the clause. -/
 theorem snowTriggerToClause_weaker (hC : Compat M N) {σ : Str S.voc.toSignature} (hσ : CmpOk M N σ)
-    (hF : FreshOk M N) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
+    {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
     {n n' : ℕ} {c : EF.EClause} (h : (EF.snowTriggerToClause sg letMap t).run n = .ok (c, n'))
-    (v : Val S.voc) (i : ℕ) (hs : THolds N σ v i t) :
-    ∃ v' : Val S.voc, (∀ x, v' (N.var x) = v (N.var x)) ∧ EHolds M σ v' i c := by
+    (hB : n' ≤ B) (v : Val S.voc) (i : ℕ) (hs : THolds N σ v i t) :
+    ∃ v' : Val S.voc, (∀ x, Apart x → v' (N.var x) = v (N.var x)) ∧ EHolds M σ v' i c := by
   obtain ⟨hg, φ, hφ, hsφ⟩ := hs
   have hcs := flatten_sat t.filter hφ hsφ
-  simp only [EF.snowTriggerToClause, StateT.run, bind, StateT.bind, pure, StateT.pure, Except.bind,
+  simp only [EF.snowTriggerToClause] at h
+  split at h
+  · simp [StateT.run, throw, throwThe, MonadExceptOf.throw, bind, StateT.bind, StateT.lift,
+      Except.bind] at h
+  rename_i hfa
+  have hA : ∀ f ∈ t.filter :: t.guards.flatten, ∀ x ∈ Efc.F.allVars f, Apart x := by
+    intro f hf x hx
+    simp only [Bool.not_eq_true', Bool.not_eq_false, EF.freshApart, List.all_eq_true,
+      List.mem_flatMap] at hfa
+    exact apart_of_check (by simpa using hfa x ⟨f, hf, hx⟩)
+  have hAg : ∀ g ∈ t.guards, ∀ f ∈ g, ∀ x ∈ Efc.F.allVars f, Apart x := fun g hg f hf =>
+    hA f (.tail _ (List.mem_flatten.2 ⟨g, hg, hf⟩))
+  have hAc : ∀ g ∈ EF.flattenConj t.filter, ∀ x ∈ Efc.F.allVars g, Apart x := fun g hg x hx =>
+    hA t.filter (.head _) x (flatten_vars t.filter g hg x hx)
+  simp only [StateT.run, bind, StateT.bind, pure, StateT.pure, Except.bind,
     Except.pure] at h
   cases hd : EF.decompose t.guards with
   | error e =>
@@ -451,6 +568,6 @@ theorem snowTriggerToClause_weaker (hC : Compat M N) {σ : Str S.voc.toSignature
     obtain ⟨rfl, rfl⟩ := h
     simp only [Bool.not_eq_true', Bool.not_eq_false] at hw
     exact snow_core hC hσ hF hd hg hcs (fun g hg => (List.mem_filter.1 hg).1)
-      (fun g hg => (List.mem_filter.1 hg).1) hep (by simpa using hw)
+      (fun g hg => (List.mem_filter.1 hg).1) hep (by simpa using hw) hB hAg hAc
 
 end EnfflashVerified

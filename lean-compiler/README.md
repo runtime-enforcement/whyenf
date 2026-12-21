@@ -205,3 +205,6 @@ programs pass.
   in which the proof of the compiler goes by induction. All 332 programs pass, same output.
   It also checks that the items have distinct names and that, after compression, no clause
   mentions an alias that was inlined (and so dropped) (`refsKept`). `feNames` is total.
+- `snowTriggerToClause` checks that no variable of the trigger has the name of a fresh
+  variable (`_ep…`, `freshApart`, with the total `F.allVars`): such a variable would be
+  captured by the fresh variables of event arguments. Same output on all programs.

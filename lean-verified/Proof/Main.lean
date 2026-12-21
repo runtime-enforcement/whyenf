@@ -56,6 +56,7 @@ import Proof.Compiler.Same
 import Proof.Compiler.Dropped
 import Proof.Compiler.Ext
 import Proof.Compiler.Unord
+import Proof.Compiler.AllVars
 import Proof.Compiler.LoadProg
 import Proof.Logic.Main
 import Proof.Logic.Lets

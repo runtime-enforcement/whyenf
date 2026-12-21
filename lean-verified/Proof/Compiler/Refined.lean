@@ -15,22 +15,23 @@ variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 /-- **A let's trigger gives its row**, for the clause the engine runs after the rewrites that
     refine it (`CRef`), when the columns are among the values a refinement keeps. -/
 theorem let_row_ref (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σA)
-    (hF : FreshOk M N) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
+    {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
     {n n' : ℕ} {c : EF.EClause} (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (c, n'))
+    (hB : n' ≤ B)
     {Y : Set S.voc.𝕍} {c' : EF.EClause} (href : CRef M σA Y c c')
     {ec : enfflash_core.eval.Clause V} {fr : Nat} (hL : Loaded M σP σC c' ec fr)
     (hS : ∀ i, SameAt M σA σP i (EF.clauseNames c'))
     {xs : List U32} (hb : Mean.Binds (clauseBack S ec) xs)
-    (hcols : ∀ y ∈ xs, (∃ x, y = N.var x) ∧ y.val < fr ∧ y ∈ Y)
+    (hcols : ∀ y ∈ xs, (∃ x, Apart x ∧ y = N.var x) ∧ y.val < fr ∧ y ∈ Y)
     {v : Val S.voc} {i : ℕ} (hs : THolds N σA v i t) :
     (Mean.letF (clauseBack S ec) xs).sat σC v i := by
   obtain ⟨params, reads, rs, s, t', sf, cc, hrun, hok, hle, hoksf, hA, hR, hl, rfl⟩ := hL
-  obtain ⟨v1, hv1, he⟩ := snowTriggerToClause_weaker hC hσ hF hsn v i hs
+  obtain ⟨v1, hv1, he⟩ := snowTriggerToClause_weaker hC hσ hF hsn hB v i hs
   obtain ⟨w, hw, he'⟩ := href v1 i he
   obtain ⟨v', hv', hc⟩ := eholds_loaded hrun hok hle hoksf hA hR hl ((eholds_congr (hS i) w).1 he')
   refine Mean.clauseF_letF_binds hb hc fun y hy => ?_
-  obtain ⟨⟨x, rfl⟩, hlt, hY⟩ := hcols _ hy
-  rw [hv' _ hlt, hw _ hY, hv1]
+  obtain ⟨⟨x, hx, rfl⟩, hlt, hY⟩ := hcols _ hy
+  rw [hv' _ hlt, hw _ hY, hv1 x hx]
 
 /-- A clause that a loaded clause refines: where it holds, the engine's clause holds. -/
 theorem eholds_ref_loaded {σA σP σC : Str S.voc.toSignature} {Y : Set S.voc.𝕍} {c c' : EF.EClause}

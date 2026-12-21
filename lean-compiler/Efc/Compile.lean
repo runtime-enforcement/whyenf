@@ -350,7 +350,12 @@ def eventPatterns : List TF → CM (List GP × List FE)
       pure (gp :: gps, ef.reverse ++ efs)
     | _ => eventPatterns fs
 
+/-- No variable of the trigger has the name of a fresh variable (`_ep…`). -/
+def freshApart (t : Trigger) : Bool :=
+  ((t.filter :: t.guards.flatten).flatMap F.allVars).all fun x => !isPrefix (san x.1) "_ep"
+
 def snowTriggerToClause (sg : Sig) (letMap : AMap TLet) (t : Trigger) : CM EClause := do
+  if !freshApart t then throw "a variable has the name of a fresh variable (_ep…)"
   let base ← decompose t.guards
   let conjuncts := flattenConj t.filter
   let filt (d : TLet) := d.forceFilter || d.probeFilter

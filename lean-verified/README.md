@@ -460,6 +460,15 @@ is left relates them to the formula the compiler was given.
   `RowsOut`/`RowsIn` and the other events are those of `σP` (`extItems_spec`). Triggers and the
   clauses before the rewrites are read on `σA`, the engine's clauses on `σP`: the refined C2
   theorems take both, with `SameAt σA σP` on the names of the engine's clauses.
+  `Unord.lean`: `σP` is the engine's structure with the arguments of each event put back in
+  program order (`unord`), so `Reord` holds by construction (`unord_reord`).
+  `FreshOk` (`Snow.lean`) asked that infinitely many fresh names `_ep{k}` get distinct `U32`
+  numbers, which no names can do, and that no source variable shares a number with them,
+  false for a variable named `_ep0`. It is now a property of the names alone below a bound
+  (no other string has the number of `_ep{k}`, `k < B`); the compiler checks that no variable
+  of a let's trigger is named like a fresh variable (`freshApart`), and the proof keeps only
+  such variables apart (`Apart`, `AllVars.lean`: the free variables of a formula come from
+  `F.allVars`).
   Left for the assembly: the global hypotheses (`Agree`/`Compat` names, `Reord`, `CmpOk`,
   `FreshOk`, `NamesInj`, the columns below the loader's wildcards, `hfv` of aggregations).
 * **C3, rules.** The compiler's solutions (clauses: a trigger and effects) come from `φ`

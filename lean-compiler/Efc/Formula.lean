@@ -516,4 +516,37 @@ def init (sf : SFormula) : Except String Formula := initForm sf
 
 end Formula
 
+/-! ### All the variables of a formula (free or bound), for the proof -/
+
+mutual
+def Term.allVars {ν : Type} : Term ν → List ν
+  | .var x => [x]
+  | .const _ => []
+  | .app _ ts => Term.allVarsL ts
+def Term.allVarsL {ν : Type} : List (Term ν) → List ν
+  | [] => []
+  | t :: ts => Term.allVars t ++ Term.allVarsL ts
+end
+
+mutual
+def Form.allVars {ν ι : Type} : Form ν ι → List ν
+  | .TT | .FF => []
+  | .eqConst t _ => Term.allVars t
+  | .pred _ ts => Term.allVarsL ts
+  | .pred' _ ts f => Term.allVarsL ts ++ F.allVars f
+  | .flet _ _ ps f g | .flet' _ _ ps f g => ps.map (·.1) ++ F.allVars f ++ F.allVars g
+  | .agg s _ t ys f => s :: Term.allVars t ++ ys ++ F.allVars f
+  | .top ss _ ts ys f => ss ++ Term.allVarsL ts ++ ys ++ F.allVars f
+  | .neg f | .prev _ f | .next _ f | .once _ f | .eventually _ f | .historically _ f
+  | .always _ f | .type f _ | .label _ f => F.allVars f
+  | .and _ fs | .or _ fs => F.allVarsL fs
+  | .imp _ f g | .since _ _ f g | .until _ _ f g => F.allVars f ++ F.allVars g
+  | .exists x f | .forall x f => x :: F.allVars f
+def F.allVars {ν ι : Type} : F ν ι → List ν
+  | .mk f _ => Form.allVars f
+def F.allVarsL {ν ι : Type} : List (F ν ι) → List ν
+  | [] => []
+  | f :: fs => F.allVars f ++ F.allVarsL fs
+end
+
 end Efc
