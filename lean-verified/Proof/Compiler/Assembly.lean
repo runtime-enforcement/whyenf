@@ -96,6 +96,63 @@ theorem let_def_means (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (h
   have := hoksf.vars _ k hqk; have := hoksf.apart
   exact ⟨⟨x, hx, hyq.trans (hC.var x)⟩, by omega, ⟨_, hq0, hyq⟩⟩
 
+/-- The columns of a definition: each is the number of one of its names, below `fresh`. -/
+theorem cols_of {sf : Load.St} (hoksf : Ok sf) (hAg : Agree M sf) {names : List String}
+    {cols : List Nat} (hcols : ColsIs sf names cols) {xs : List U32}
+    (hxs : List.Forall₂ (fun k y => u32 k = some y) cols xs) :
+    ∀ y ∈ xs, ∃ q ∈ names, y = M.var q ∧ y.val < sf.fresh := by
+  intro y hy
+  obtain ⟨k, hk, hky⟩ := f2_right hxs y hy
+  obtain ⟨q, hq, hqk⟩ := f2_right hcols k hk
+  have hkv : y.val = k := (u32_some hky).1
+  have := hoksf.vars _ k hqk; have := hoksf.apart
+  exact ⟨q, hq, Option.some.inj (hky.symm.trans (hAg.var q k hqk)), by omega⟩
+
+theorem table_cols_eq {σ : Str S.voc.toSignature} {d0 d' : EF.TableDef}
+    (h : ItemRef M σ (.table d0) (.table d')) : d'.columns = d0.columns := by
+  have := congrArg EF.TableDef.columns (h.1 d0.add d0.remove); simpa using this
+
+/-- The columns of a table are among the values that the refinement of its clauses keeps. -/
+theorem table_hcols {sf : Load.St} (hoksf : Ok sf) (hAg : Agree M sf) {σ : Str S.voc.toSignature}
+    {d0 d' : EF.TableDef} (href : ItemRef M σ (.table d0) (.table d'))
+    {cols : List Nat} (hcols : ColsIs sf (d'.columns.map (·.1)) cols) {xs : List U32}
+    (hxs : List.Forall₂ (fun k y => u32 k = some y) cols xs) :
+    ∀ y ∈ xs, y.val < sf.fresh ∧ y ∈ itemY (S := S) M (.table d0) := by
+  intro y hy
+  obtain ⟨q, hq, rfl, hlt⟩ := cols_of hoksf hAg hcols hxs y hy
+  rw [table_cols_eq href] at hq
+  exact ⟨hlt, q, hq, rfl⟩
+
+/-- **A `once` table (not held) holds its rows in its window after its trigger.** -/
+theorem once_def_means (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    (hτ : σC.τ = σP.τ) {t : Efc.Enf.Trigger} {d0 d' : EF.TableDef}
+    (hta : EF.triggerToClause t = .ok d0.add) (href : ItemRef M σA (.table d0) (.table d'))
+    {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf) (hAg : Agree M sf) (hR : Reord M s0.orders σP σC)
+    {cols : List Nat} (hcols : ColsIs sf (d'.columns.map (·.1)) cols) {add : Core.Clause}
+    (hin : LoadedIn s0 sf d'.add [] add) {ea : enfflash_core.eval.Clause V}
+    (hl : liftClause add = some ea) {xs : List U32} (hxs : List.Forall₂ (fun k y => u32 k = some y) cols xs)
+    (hb : Mean.Binds (clauseBack S ea) xs) (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.add))
+    {I : Paper.Interval} {v : Val S.voc} {i j : ℕ} (hji : j ≤ i) (hI : σP.τ i - σP.τ j ∈ I)
+    (hr : THolds N σA v j t) :
+    (UFormula.since I (.neg (Mean.rmF xs none)) (Mean.letF (clauseBack S ea) xs)).sat σC v i :=
+  once_table_ref hC hσ hτ hta href.2.1.1 (loaded_of_in hok0 hoksf hAg hR hin hl) hS hb
+    (table_hcols hoksf hAg href hcols hxs) hji hI hr
+
+/-- **A `prev` table holds its rows one time-point after its trigger.** -/
+theorem prev_def_means (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    (hτ : σC.τ = σP.τ) {t : Efc.Enf.Trigger} {d0 d' : EF.TableDef}
+    (hta : EF.triggerToClause t = .ok d0.add) (href : ItemRef M σA (.table d0) (.table d'))
+    {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf) (hAg : Agree M sf) (hR : Reord M s0.orders σP σC)
+    {cols : List Nat} (hcols : ColsIs sf (d'.columns.map (·.1)) cols) {add : Core.Clause}
+    (hin : LoadedIn s0 sf d'.add [] add) {ea : enfflash_core.eval.Clause V}
+    (hl : liftClause add = some ea) {xs : List U32} (hxs : List.Forall₂ (fun k y => u32 k = some y) cols xs)
+    (hb : Mean.Binds (clauseBack S ea) xs) (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.add))
+    {I : Paper.Interval} {v : Val S.voc} {i : ℕ} (hi : i > 0) (hI : σP.τ i - σP.τ (i - 1) ∈ I)
+    (hr : THolds N σA v (i - 1) t) :
+    (UFormula.prev I (Mean.letF (clauseBack S ea) xs)).sat σC v i :=
+  prev_table_ref hC hσ hτ hta href.2.1.1 (loaded_of_in hok0 hoksf hAg hR hin hl) hS hb
+    (table_hcols hoksf hAg href hcols hxs) hi hI hr
+
 end
 
 end EnfflashVerified
