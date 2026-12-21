@@ -23,14 +23,22 @@ structure Passes (l : Loaded) : Prop where
     ∀ b ∈ w.2.2, w.2.1 ≤ b
   rules : ∀ r ∈ rules l.prog, clauseOk r.trigger = true ∧ width l.rels r.event = some r.args.length ∧
     ∀ d ∈ l.prog.defs, defName d ≠ r.event
+  order : orderOk l (evalOrder l) = true
+  conjDefs : ∀ d ∈ l.prog.defs, ∀ c ∈ defClauses d, conjOk c = true
+  conjTests : ∀ (q : ℕ) args c, l.rels[q]? = some (Rel.test args c) → conjOk c = true
+  conjRules : ∀ r ∈ Efc.Check.rules l.prog, conjOk r.trigger = true
+  testVars : ∀ (q : ℕ) args c, l.rels[q]? = some (Rel.test args c) → ∀ a ∈ args, ∃ x, a = .var x
+  excuseReads : ∀ cs ∈ l.prog.excuses, ∀ c ∈ cs, ∀ p ∈ clauseReads c,
+    isCheck l.rels p = true ∨ ∃ d ∈ l.prog.defs, isTable d = true ∧ defName d = p
 
 theorem passes {l : Loaded} (h : ok l = true) : Passes l := by
-  simp only [ok, conds, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-  obtain ⟨h1, _, _, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14⟩ := h
+  simp only [ok, conds, readbackConds, List.cons_append, List.nil_append, List.all_cons, List.all_nil,
+    Bool.and_true, Bool.and_eq_true] at h
+  obtain ⟨h1, _, _, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, r1, ⟨⟨r2, r3⟩, r4⟩, r5, r6⟩ := h
   simp only [List.all_eq_true, List.mem_range, decide_eq_true_eq, beq_iff_eq,
     List.any_eq_true, Bool.and_eq_true, List.contains_iff_mem, Option.all_eq_true_iff_get,
     bne_iff_ne, ne_eq] at *
-  refine ⟨by simpa [big] using h1, ?_, h5, h6, h7, ?_, ?_, ?_, h11, h12, ?_, ?_⟩
+  refine ⟨by simpa [big] using h1, ?_, h5, h6, h7, ?_, ?_, ?_, h11, h12, ?_, ?_, r1, r2, ?_, r4, ?_, ?_⟩
   · intro q args c hq p hp
     have := h4 q (List.getElem?_eq_some_iff.1 hq).1
     rw [hq] at this; simp only [List.all_eq_true, decide_eq_true_eq] at this; exact this p hp
@@ -56,5 +64,18 @@ theorem passes {l : Loaded} (h : ok l = true) : Passes l := by
     cases d <;> simp_all
   · intro r hr
     exact ⟨(h14 r hr).1.1, (h14 r hr).1.2, (h14 r hr).2⟩
+  · intro q args c hq
+    have := r3 _ (List.mem_of_getElem? hq); simpa using this
+  · intro q args c hq a ha
+    have := r5 _ (List.mem_of_getElem? hq)
+    simp only [List.all_eq_true] at this
+    have := this a ha
+    cases a with
+    | var x => exact ⟨x, rfl⟩
+    | val v => cases this
+  · intro cs hcs c hc p hp
+    have := r6 cs hcs c hc p hp
+    simp only [Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at this
+    exact this
 
 end EnfflashVerified

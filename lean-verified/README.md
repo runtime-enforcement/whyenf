@@ -19,7 +19,7 @@ implements on the program the compiler gives it is sound for the formula.
    the engine (`Efc.Core`, the shapes of the engine's types) from the compiled program, and
    `enfflash --core --formula` gets it from the compiler linked into it, with no text in
    between (`../lean-compiler/README.md`).
-2. **The engine's assumptions hold for these programs** (in progress): from `Efc.Core.Loaded`, the
+2. **The engine's assumptions hold for these programs** (done, see below): from `Efc.Core.Loaded`, the
    `Setup` of the engine (`lift`), and proofs of `Good`, `WindowsAre` and `ProgramIs` for
    the semantic program that the compiled program denotes. The loader rewrites clauses
    (filter atoms that bind variables become guards, wildcards become fresh variables,
@@ -38,20 +38,45 @@ implements on the program the compiler gives it is sound for the formula.
 
 ## Done
 
-* `Spec/Lift.lean`: the lift of the compiler's program into the engine's types (what
-  `enfflash/src/lean_ffi.rs` does), the setup of the engine's proof for it (`setupOf`), and
-  the one assumption on the functions given to the engine (`AggArity`).
-* `Efc.Check` (in `../lean-compiler`) decides the conditions; every program the compiler
-  gives the engine passes it, or the compiler fails.
-* `Proof/Good.lean`: `good`: a program that passes is `Good` once lifted.
-* `Proof/Rules.lean`: `windowsAre` and `ruleOk`.
+**The engine runs the EF program that it is given** (`engine_runs_its_program`, statement
+`EngineRunsItsProgram` in `Spec/Engine.lean`). For every program that passes the check of the
+compiler, the engine, started on it, produces exactly the output of the semantics of the EF
+program that it reads back as. Nothing about the program is assumed beyond the check. What
+remains assumed: the functions behave as the semantics says, with the arities that the
+program uses (`Lawful`, `AggArity`); rows are lists of values (`Rowlike`); the steps given
+to the engine are well formed (`StepsOk`); and the Rust driver does what `Spec/Lift.lean`
+says (copying the objects) and makes new tables.
 
-All use only `propext`, `Classical.choice` and `Quot.sound`.
+What a human must read (`Spec/`, about 300 lines):
 
-Next: the EF program that the engine runs (`Spec/Readback.lean`): from a program that
-passes the check, the EF program of the paper's syntax whose semantics the engine
-implements (`ProgramIs` by construction), so that `engine_correct` applies with nothing
-assumed but the check. The check already decides what this needs: an order of evaluation
-of the definitions and filter lets (computed, then verified), no empty conjunction of
-guards, filter lets with variables as parameters, and excuses that read tables and
-comparisons only.
+* `Lift.lean`: the program of the compiler in the engine's types, and the setup of the
+  engine's proof for it;
+* `Readback.lean`: the EF program, in the paper's syntax, that the engine's program reads
+  back as (definitions and filter lets in a verified order of evaluation, then the sections
+  of rules, each rule labelled by its number to find its excuse);
+* `Engine.lean`: the statement.
+
+The proofs (`Proof/`, about 1,650 lines):
+
+* `Basics`: what the lift keeps; `Passes`: the check, as propositions;
+* `Good`, `Rules`: the engine's well-formedness (`Good`, `WindowsAre`, `RuleOk`);
+* `Clauses`, `ReadDefs`, `ReadProgram`, `ReadRules`: the readback is the engine's program
+  (`ProgramIs`): same definitions, filter lets, excuses and rules, in an order in which each
+  reads only earlier ones;
+* `Engine`: the theorem, from `engine_correct`.
+
+`Efc.Check` (in `../lean-compiler`) decides the conditions, including what reading back
+needs: an order of evaluation (computed, then verified), no empty conjunction of guards,
+filter lets with variables as parameters, excuses that read tables and comparisons. All 188
+programs pass. All theorems use only `propext`, `Classical.choice` and `Quot.sound`.
+
+Found on the way: the engine's semantics gave excuses no comparisons (25 programs,
+`gdpr.mfotl` among them, were not covered by `engine_correct`; fixed in `../lean-rust`), and
+the loaders left comparisons out of the readers that `Good` requires (fixed in both).
+
+## Next
+
+The compiler: that the EF program that the engine runs (`readback`) enforces the formula.
+Its definitions in the paper's syntax are now the object of the proof, with the semantics of
+`Ext`; the steps are to make the compiler's functions total, and relate each stage to the
+paper's (Theorem 4.3), extended to what the compiler does beyond the paper.

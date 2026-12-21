@@ -66,7 +66,8 @@ and `RuleOk` in `../lean-rust`): the numbers fit, filter lets read only earlier 
 each relation is defined once, readers are complete, definitions read only earlier ones
 (lagged tables aside), the columns and clauses are well formed, and rules cause events.
 `efc_compile` and `efc dump-core` fail on a program that does not pass. All 188 programs
-pass; `../lean-verified` is to prove that passing implies the assumptions.
+pass; `../lean-verified` proves that the engine then runs the EF program that its program
+reads back as (`engine_runs_its_program`).
 
 `efc complexity FILE SIG [PY]`, `efc edg-dot FILE SIG OUT.dot` and `efc edg-dir FILE SIG DIR
 [PY]` give the outputs of `-complexity`, `-edg-dot` and `-edg-dir`; `EFC_DROP_MONOTONE=1`

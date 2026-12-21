@@ -234,13 +234,14 @@ def readbackConds (l : Loaded) : List (String × Bool) :=
     ("excuses read tables and comparisons", pg.excuses.all (·.all fun c => (clauseReads c).all fun p =>
       isCheck rels p || pg.defs.any fun d => isTable d && defName d == p)) ]
 
-def ok (l : Loaded) : Bool := (conds l).all (·.2)
+def ok (l : Loaded) : Bool := (conds l ++ readbackConds l).all (·.2)
 
-/-- The first condition that fails. -/
+/-- Passes, or fails with the first condition that fails. -/
 def run (l : Loaded) : Except String Unit :=
-  match (conds l ++ readbackConds l).find? (!·.2) with
-  | some (c, _) => throw s!"the program does not pass the check: {c}"
-  | none => pure ()
+  if ok l then pure ()
+  else match (conds l ++ readbackConds l).find? (!·.2) with
+    | some (c, _) => throw s!"the program does not pass the check: {c}"
+    | none => throw "the program does not pass the check"
 
 end Check
 end Efc
