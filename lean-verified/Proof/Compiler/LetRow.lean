@@ -1,0 +1,32 @@
+/-
+  C2, plain lets: if the trigger of a let holds under `v`, its definition's formula (`letF`,
+  whose rows the let has, `Mean.let_meaning`) holds under `v` on the engine's structure.
+-/
+import Proof.Compiler.C1
+import Proof.Compiler.Snow
+import Proof.Compiler.Defs
+
+namespace EnfflashVerified
+open Paper Efc LoadProof Aeneas.Std
+
+variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
+
+/-- **A let's trigger gives its definition's formula.** -/
+theorem let_row (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σP)
+    (hF : FreshOk M N) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
+    {n n' : ℕ} {c : EF.EClause} (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (c, n'))
+    {params : List String} {reads rs : List Nat} {s t' sf : Load.St} {cc : Core.Clause}
+    (hrun : Runs (Load.clause c params reads) s (cc, rs) t') (hok : Ok s) (hle : Le t' sf)
+    (hoksf : Ok sf) (hA : Agree M sf) (hR : Reord M s.orders σP σC)
+    {ec : enfflash_core.eval.Clause V} (hl : liftClause cc = some ec)
+    {xs : List U32} (hb : Mean.Binds (clauseBack S ec) xs)
+    (hcols : ∀ y ∈ xs, (∃ x, y = N.var x) ∧ y.val < sf.fresh)
+    {v : Val S.voc} {i : ℕ} (hs : THolds N σP v i t) :
+    (Mean.letF (clauseBack S ec) xs).sat σC v i := by
+  obtain ⟨v1, hv1, he⟩ := snowTriggerToClause_weaker hC hσ hF hsn v i hs
+  obtain ⟨v', hv', hc⟩ := eholds_loaded hrun hok hle hoksf hA hR hl he
+  refine Mean.clauseF_letF_binds hb hc fun y hy => ?_
+  obtain ⟨⟨x, rfl⟩, hlt⟩ := hcols _ hy
+  rw [hv' _ hlt, hv1]
+
+end EnfflashVerified
