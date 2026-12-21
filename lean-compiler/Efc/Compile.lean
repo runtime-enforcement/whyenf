@@ -553,15 +553,22 @@ def exactGuard (g : TF) : Bool := match g.form with
   | .pred _ args => args.all fun | .var _ | .const _ => true | _ => false
   | _ => true
 
+/-- The formula of a trigger, as it is: its guards (a disjunction of conjunctions) and its
+    filter. A filter let is translated from it (`toFormula` also simplifies). -/
+def triggerFormula (t : Trigger) : TF :=
+  match t.guards with
+  | [] => t.filter
+  | guards => Enf.mkF (.and .N [Enf.mkF (.or .N (guards.map fun fs => Enf.mkF (.and .N fs))), t.filter])
+
 def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option String)
     (args : List (TVar × Option Ty)) (forceFilter probeFilter : Bool) (sw : Switch) : CM Item := do
   let columns := args.map fun (v, t) => (san v.1, t.getD v.2)
   let sname := san name
   match sw with
   | .now t =>
-    if forceFilter && !filterWeaker true (t.toFormula true) then
+    if forceFilter && !filterWeaker true (triggerFormula t) then
       throw "a trigger has a filter that cannot be translated soundly"
-    let clause ← if forceFilter then pure { patterns := [], filter := filterOf (t.toFormula true) }
+    let clause ← if forceFilter then pure { patterns := [], filter := filterOf (triggerFormula t) }
       else snowTriggerToClause sg letMap t
     let hasPatterns := !clause.patterns.isEmpty || !clause.patterns.all (·.isEmpty)
     let isFilter := forceFilter || probeFilter || !hasPatterns

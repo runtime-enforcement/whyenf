@@ -166,3 +166,7 @@ programs pass.
   and guards with only variables and constants as arguments, `exactGuard`): it is used where
   the table must not lose rows. All 107 since tables of the test programs pass
   (`efc dump-filterstats` reports the others); `simplifyNeg` is total.
+- A filter let is translated from its trigger's formula as it is (`triggerFormula`: guards and
+  filter), not from `toFormula`, which also simplifies with `pushNegs` and `acSimplify` (partial
+  functions, about which nothing can be proved). The output is the same on all 332 test programs
+  (8 of which have such lets).
