@@ -298,10 +298,16 @@ def triggerToClause (t : Trigger) : Except String EClause := do
   if !filterWeaker true t.filter then throw "a trigger has a filter that cannot be translated soundly"
   return { patterns := ← decompose t.guards, filter := filterOf t.filter }
 
-partial def flattenConj (f : TF) : List TF :=
-  match f.form with
-  | .and _ fs => fs.flatMap flattenConj
-  | _ => [f]
+mutual
+/-- The conjuncts of a formula. -/
+def flattenConj : TF → List TF
+  | .mk (.and _ fs) _ => flattenConjList fs
+  | f => [f]
+
+def flattenConjList : List TF → List TF
+  | [] => []
+  | g :: gs => flattenConj g ++ flattenConjList gs
+end
 
 def rebuildConj : List TF → TF
   | [] => Enf.mkF .TT
@@ -314,18 +320,35 @@ abbrev CM := StateT Nat (Except String)
 def freshVar : CM String := do
   let n ← get; set (n + 1); return s!"_ep{n}"
 
+/-- The arguments of an event pattern: a variable or a constant stays, another term becomes a
+    fresh variable equal to it (the equality goes to the filter). -/
+def eventArgs : List TT → CM (List PA × List FE)
+  | [] => pure ([], [])
+  | t :: ts => do
+    let (a, ex) ← match t with
+      | .var x => pure (PA.var (san x.1), ([] : List FE))
+      | .const d => pure (PA.lit (domToEf d), [])
+      | _ => do
+        let v ← freshVar
+        pure (PA.var v, [FE.cmp (.var v) .eq (termToEf t)])
+    let (as, exs) ← eventArgs ts
+    pure (a :: as, ex ++ exs)
+
 def predicateToEventPattern (name : String) (args : List TT) : CM (GP × List FE) := do
-  let mut extra : List FE := []
-  let mut pargs : List PA := []
-  for t in args do
-    match t with
-    | .var x => pargs := pargs ++ [.var (san x.1)]
-    | .const d => pargs := pargs ++ [.lit (domToEf d)]
-    | _ =>
-      let v ← freshVar
-      extra := .cmp (.var v) .eq (termToEf t) :: extra
-      pargs := pargs ++ [.var v]
-  return (.event ⟨san name, pargs⟩, extra.reverse)
+  let (pargs, extra) ← eventArgs args
+  return (.event ⟨san name, pargs⟩, extra)
+
+/-- The patterns of the events among the conjuncts, and the equalities of their fresh variables
+    (each event's in reverse, as the OCaml compiler gives them). -/
+def eventPatterns : List TF → CM (List GP × List FE)
+  | [] => pure ([], [])
+  | f :: fs => do
+    match f.form with
+    | .pred name args =>
+      let (gp, ef) ← predicateToEventPattern name args
+      let (gps, efs) ← eventPatterns fs
+      pure (gp :: gps, ef.reverse ++ efs)
+    | _ => eventPatterns fs
 
 def snowTriggerToClause (sg : Sig) (letMap : AMap TLet) (t : Trigger) : CM EClause := do
   let base ← decompose t.guards
@@ -344,17 +367,7 @@ def snowTriggerToClause (sg : Sig) (letMap : AMap TLet) (t : Trigger) : CM EClau
     | _ => false
   let events := conjuncts.filter isEv
   let rest := conjuncts.filter (!isEv ·)
-  let mut eps : List GP := []
-  let mut extras : List FE := []
-  for f in events do
-    match f.form with
-    | .pred name args =>
-      let (gp, ef) ← predicateToEventPattern name args
-      eps := gp :: eps
-      extras := ef ++ extras
-    | _ => pure ()
-  let evps := eps.reverse
-  let extraFs := extras.reverse
+  let (evps, extraFs) ← eventPatterns events
   let patterns := match base, evps with
     | _, [] => base
     | [], es => [es]
