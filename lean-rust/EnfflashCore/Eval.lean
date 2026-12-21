@@ -107,14 +107,22 @@ structure TestOk (S : Sem V) (params : List (eval.Arg V)) (c : eval.Clause V) : 
   nofilter : c.guards.val = [] → ∀ x, eval.Arg.Var x ∈ params ↔ x ∈ (Filter.abs S c.filter).fv
   guards : ∀ κ ∈ c.guards.val, ∀ x, eval.Arg.Var x ∈ params → x ∈ guardVars κ.val
 
+/-- `c` holds for some extension of `E`. -/
+def Sat (RI : Paper.Interpretation S.voc) (E : Val V) (c : eval.Clause V) : Prop :=
+  if c.guards.val = [] then (Filter.abs S c.filter).holds RI E
+  else ∃ κ ∈ c.guards.val, ∃ u ∈ joinAll RI {E} κ.val, (Filter.abs S c.filter).holds RI u
+
+/-- The rows of a filter let: the values of its parameters with which its clause holds. -/
+def testRows (RI : Paper.Interpretation S.voc) (params : List (eval.Arg V)) (c : eval.Clause V) :
+    Set (List V) := {row | ∃ E, Binds (fun _ => none) params row E ∧ Sat RI E c}
+
 /-- `rels` represents the interpretation `RI`. -/
 def RelsOk (cells : R → List V) (rels : List (Relation V R)) (RI : Paper.Interpretation S.voc) :
     Prop :=
   ∀ (p : U32) r, rels[p.val]? = some r → match r with
     | .Rows t => ∃ (Sf : Finset R) (seen : List (Set R)), RowsOk cells t Sf seen ∧
         RI p = cells '' ↑Sf
-    | .Test params c => TestOk S params.val c ∧
-        RI p = {row | ∃ v ∈ clauseSem RI c, params.val.map (argVal v) = row.map some}
+    | .Test params c => RI p = testRows RI params.val c
     | .Check f => RI p = S.test f
 
 /-- Rows are determined by their values, and can be made from any. -/
@@ -479,11 +487,6 @@ theorem joinAll_dom (RI : Paper.Interpretation S.voc) (κ : List (eval.Atom V)) 
     rw [hg, ← ih w hw x, ← hd, val_union_apply]
     cases w x <;> simp
 
-/-- `c` holds for some extension of `E`. -/
-def Sat (RI : Paper.Interpretation S.voc) (E : Val V) (c : eval.Clause V) : Prop :=
-  if c.guards.val = [] then (Filter.abs S c.filter).holds RI E
-  else ∃ κ ∈ c.guards.val, ∃ u ∈ joinAll RI {E} κ.val, (Filter.abs S c.filter).holds RI u
-
 theorem sat_iff (RI : Paper.Interpretation S.voc) {params : List (eval.Arg V)} {c : eval.Clause V}
     (ht : TestOk S params c) {row : List V} {E : Val V} (hE : Binds (fun _ => none) params row E) :
     Sat RI E c ↔ ∃ v ∈ clauseSem RI c, params.map (argVal v) = row.map some := by
@@ -694,7 +697,7 @@ theorem holds_all :
       rw [hf.check, hp]
       exact ret_ok.2 (by simp)
     | Test params c =>
-      obtain ⟨ht, hRI⟩ := hp
+      have hRI : RI p = testRows RI params.val c := hp
       obtain ⟨e₀, he₀, hv₀⟩ := env_new K
       refine rgo he₀ ?_
       refine (with_cells_spec K e₀ params (alloc.vec.Vec.deref row)).bind fun o ho => ?_
@@ -703,23 +706,18 @@ theorem holds_all :
       cases o with
       | none =>
         refine ret_ok.2 ?_
-        simp only [Bool.false_eq_true, false_iff, Set.mem_setOf_eq, not_exists, not_and]
-        intro v _ hv
-        -- the parameters would have the values `row`
-        have hB : Binds (fun _ => none) params.val row.val
-            (fun x => if eval.Arg.Var x ∈ params.val then v x else none) := by
-          refine ⟨?_, fun x v h => (by cases h), ?_⟩
-          · rw [← hv]
-            refine List.map_congr_left fun a ha => ?_
-            obtain ⟨x, rfl⟩ := ht.vars a ha
-            show (if _ then _ else _) = _; rw [if_pos ha]; rfl
-          · intro x hx
-            right; by_contra hn; rw [if_neg hn] at hx; exact hx rfl
+        simp only [Bool.false_eq_true, false_iff, testRows, Set.mem_setOf_eq, not_exists, not_and]
+        intro E hB _
         obtain ⟨_, h, _⟩ := (ho _).2 hB
         cases h
       | some e =>
         have hB := (ho (envVal e)).1 ⟨e, rfl, rfl⟩
-        exact (hs e c).mono fun b hb => by rw [hb, sat_iff RI ht hB]; rfl
+        refine (hs e c).mono fun b hb => ?_
+        rw [hb]
+        simp only [testRows, Set.mem_setOf_eq]
+        constructor
+        · intro h; exact ⟨envVal e, hB, h⟩
+        · rintro ⟨E, hE, h⟩; rw [Binds.unique hB hE]; exact h
   case sat =>
     intro holds loop hh hl e c
     unfold Sat

@@ -422,7 +422,7 @@ theorem apply_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.
           upd last len now.val (signOf r.cause) r.event (Terms.abs G.S r.args) delay next
             (X.excuse (.rule ℓ (signOf r.cause) r.event (Terms.abs G.S r.args) delay next c))
             {v | InVals envs.val v} x := by
-        have : {v | InVals envs.val v} = c.sem (Paper.Interp X.prog ⟨T, now.val, D, x.2.1, x.2.2⟩) := by
+        have : {v | InVals envs.val v} = c.sem (XInterp X.prog ⟨T, now.val, D, x.2.1, x.2.2⟩) := by
           ext v; rw [← hint, hcl]; exact henvs v
         rw [this]; rfl
       rw [hupd]

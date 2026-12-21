@@ -71,16 +71,28 @@ theorem clauseSem_local {RI RI' : Paper.Interpretation S.voc} (c : eval.Clause V
 
 /-! ### The meaning of relations -/
 
-/-- The rows of a filter let. -/
-def testRows (RI : Paper.Interpretation S.voc) (params : List (eval.Arg V)) (c : eval.Clause V) :
-    Set (List V) := {row | ∃ v ∈ clauseSem RI c, params.map (argVal v) = row.map some}
+theorem satE_local {RI RI' : Paper.Interpretation S.voc} (E : Val V) (c : eval.Clause V)
+    (h : ∀ p ∈ creads c, RI p = RI' p) : Sat RI E c ↔ Sat RI' E c := by
+  have hf : ∀ v, (Filter.abs S c.filter).holds RI v ↔ (Filter.abs S c.filter).holds RI' v :=
+    fun v => filter_abs_local v c.filter fun p hp => h p (Or.inr hp)
+  unfold Sat
+  split_ifs
+  · exact hf E
+  · refine exists_congr fun κ => and_congr_right fun hκ => ?_
+    rw [joinAll_local κ.val _ fun p args hp => h p (Or.inl ⟨κ, hκ, args, hp⟩)]
+    exact exists_congr fun u => and_congr_right fun _ => hf u
+
+theorem testRows_local {RI RI' : Paper.Interpretation S.voc} (params : List (eval.Arg V))
+    (c : eval.Clause V) (h : ∀ p ∈ creads c, RI p = RI' p) : testRows RI params c = testRows RI' params c := by
+  ext row
+  exact exists_congr fun E => and_congr_right fun _ => satE_local E c h
 
 /-- A filter let: its number, parameters and clause. -/
 abbrev TestDef (V : Type) := U32 × List (eval.Arg V) × eval.Clause V
 
 def testDefn (S : Sem V) (t : TestDef V) : Defn S.voc :=
   ⟨t.1, fun RI => testRows RI t.2.1 t.2.2, creads t.2.2,
-    fun RI RI' h => by unfold testRows; rw [clauseSem_local t.2.2 h]⟩
+    fun RI RI' h => testRows_local t.2.1 t.2.2 h⟩
 
 /-- The interpretation in which the relations have the given `rows`, and filter lets hold
     accordingly. -/
@@ -146,8 +158,7 @@ theorem denote_local {rows rows' : U32 → Set (List V)} :
       · subst e
         have ht : t ∈ ts := by rw [hl₀]; simp
         rw [denote_test ho rows ht, denote_test ho rows' ht]
-        unfold testRows
-        rw [clauseSem_local t.2.2 fun r hr => ?_]
+        rw [testRows_local t.2.1 t.2.2 fun r hr => ?_]
         refine ih l₀ (t :: l') hl₀ hn₀ r ?_ ?_
         · intro t' ht' he
           have hsplit : Ordered (l₀.map (testDefn S) ++ testDefn S t :: l'.map (testDefn S)) := by
@@ -198,7 +209,6 @@ def RowsAre (cells : R → List V) (S : Sem V) (rels : List (Relation V R)) (row
 /-- Then the relations represent the interpretation `denote S ts rows`. -/
 theorem relsOk_denote {cells : R → List V} {ts : List (TestDef V)} (ho : Ordered (ts.map (testDefn S)))
     {kinds rels : List (Relation V R)} (hk : SameKinds kinds rels) (ht : TestsAre kinds ts)
-    (hw : ∀ (q : U32) a c, kinds[q.val]? = some (Relation.Test a c) → TestOk S a.val c)
     {rows : U32 → Set (List V)} (hr : RowsAre cells S rels rows) :
     RelsOk cells rels (denote S ts rows) := by
   intro p r hp
@@ -232,6 +242,6 @@ theorem relsOk_denote {cells : R → List V} {ts : List (TestDef V)} (ho : Order
       | Rows t => rw [h] at hk'; exact hk'.elim
       | Check f => rw [h] at hk'; exact hk'.elim
       | Test a₁ c₁ => rw [h] at hk'; rw [hk'.1, hk'.2]
-    exact ⟨hw p a c hkp, denote_test ho rows (t := (p, a.val, c)) ((ht p a.val c).2 ⟨a, rfl, hkp⟩)⟩
+    exact denote_test ho rows (t := (p, a.val, c)) ((ht p a.val c).2 ⟨a, rfl, hkp⟩)
 
 end EnfflashCore

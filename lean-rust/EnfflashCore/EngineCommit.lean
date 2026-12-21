@@ -26,7 +26,7 @@ def keptTable {S : Sem V} (RI : Paper.Interpretation S.voc) (τ : ℕ) (X : Set 
 theorem commit_defs {G : Setup R V} {X : Ext.XProgram G.S.voc} (hX : DefsAre G X.prog)
     (T : Paper.Tables G.S.voc) (τ : ℕ) (D C N : Set (Paper.REv G.S.voc)) :
     ∀ d ∈ G.prog.defs.val, Ext.commit X T τ D C N (defName d) =
-      keptTable (Paper.Interp X.prog ⟨T, τ, D, C, N⟩) τ (T (defName d)) d := by
+      keptTable (XInterp X.prog ⟨T, τ, D, C, N⟩) τ (T (defName d)) d := by
   intro d hd
   obtain ⟨it, hit, hI⟩ := hX.defs d hd
   rw [commit_spec X.prog hX.ordered X rfl T τ D C N (defName d, it) hit]
@@ -38,11 +38,11 @@ theorem commit_defs {G : Setup R V} {X : Ext.XProgram G.S.voc} (hX : DefsAre G X
       | true => exact hI.elim
       | false =>
         obtain ⟨rfl, hc, ha, _, hr⟩ := hI
-        have had : additions (Paper.Interp X.prog ⟨T, τ, D, C, N⟩) (.Table p' cols a r) =
+        have had : additions (XInterp X.prog ⟨T, τ, D, C, N⟩) (.Table p' cols a r) =
             Paper.rows _ a' (cols'.map Paper.Col.name) := rowsC_rows ha hc
-        have hrm : removals (Paper.Interp X.prog ⟨T, τ, D, C, N⟩) (.Table p' cols a r) =
+        have hrm : removals (XInterp X.prog ⟨T, τ, D, C, N⟩) (.Table p' cols a r) =
             (match r' with
-              | some r => Paper.rows (Paper.Interp X.prog ⟨T, τ, D, C, N⟩) r (cols'.map Paper.Col.name)
+              | some r => Paper.rows (XInterp X.prog ⟨T, τ, D, C, N⟩) r (cols'.map Paper.Col.name)
               | none => ∅) := by
           cases r with
           | none => cases r' with

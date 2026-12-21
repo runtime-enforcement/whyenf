@@ -47,9 +47,9 @@ theorem items_split {pre its : List (Item Voc)} {x y : Item Voc} (h : P.items = 
   · intro hl; exact (List.pairwise_cons.1 hp.2.1).1 _ (hmem _ hl) rfl
 
 theorem interp_tables {T T' : Tables Voc} {τ : ℕ} {D C S : Set (REv Voc)}
-    (h : ∀ x ∈ P.defs, Eval x.2 (Interp P ⟨T, τ, D, C, S⟩) T' τ =
-      Eval x.2 (Interp P ⟨T, τ, D, C, S⟩) T τ) :
-    Interp P ⟨T', τ, D, C, S⟩ = Interp P ⟨T, τ, D, C, S⟩ := by
+    (h : ∀ x ∈ P.defs, XEval x.2 (XInterp P ⟨T, τ, D, C, S⟩) T' τ =
+      XEval x.2 (XInterp P ⟨T, τ, D, C, S⟩) T τ) :
+    XInterp P ⟨T', τ, D, C, S⟩ = XInterp P ⟨T, τ, D, C, S⟩ := by
   rw [interp_evalDefs P ⟨T', τ, D, C, S⟩]
   symm
   refine evalDefs_unique _ _ _ (hP T' τ) ?_ ?_
@@ -60,7 +60,7 @@ theorem interp_tables {T T' : Tables Voc} {τ : ℕ} {D C S : Set (REv Voc)}
     exact hp (itemDefn T' τ x.1 x.2) (List.mem_map_of_mem (f := fun d => itemDefn T' τ d.1 d.2) hx)
   · intro d hd
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hd
-    show Interp P ⟨T, τ, D, C, S⟩ x.1 = Eval x.2 (Interp P ⟨T, τ, D, C, S⟩) T' τ
+    show XInterp P ⟨T, τ, D, C, S⟩ x.1 = XEval x.2 (XInterp P ⟨T, τ, D, C, S⟩) T' τ
     rw [h x hx]
     have := evalDefs_eq _ (fun p => {r | (p, r) ∈ (D \ S) ∪ C}) (hP T τ) (itemDefn T τ x.1 x.2)
       (List.mem_map_of_mem (f := fun d => itemDefn T τ d.1 d.2) hx)
@@ -101,26 +101,37 @@ theorem eval_newTable {T T' : Tables Voc} {τ : ℕ} {R : Interpretation Voc} {p
         tauto
   | _ => rfl
 
+omit hP in
+theorem xeval_newTable {T T' : Tables Voc} {τ : ℕ} {R : Interpretation Voc} {p : Voc.ℰ} {it : Item Voc}
+    (hn : it.defName? = some p) (h : T' p = T p ∨ T' p = newTable T τ R p it) :
+    XEval it R T' τ = XEval it R T τ := by
+  cases it with
+  | let_ ℓ f p' cols c => cases f <;> rfl
+  | table => exact eval_newTable hn h
+  | agg => exact eval_newTable hn h
+  | rule => rfl
+  | sec => rfl
+
 theorem updTables_spec (τ : ℕ) (D C S : Set (REv Voc)) (T : Tables Voc) :
     ∀ (its pre : List (Item Voc)) (T₁ : Tables Voc), P.items = pre ++ its →
-      (∀ x ∈ P.defs, (x.2 ∈ pre → T₁ x.1 = newTable T τ (Interp P ⟨T, τ, D, C, S⟩) x.1 x.2) ∧
+      (∀ x ∈ P.defs, (x.2 ∈ pre → T₁ x.1 = newTable T τ (XInterp P ⟨T, τ, D, C, S⟩) x.1 x.2) ∧
         (x.2 ∉ pre → T₁ x.1 = T x.1)) →
-      ∀ x ∈ P.defs, its.foldl (updTable P τ D C S) T₁ x.1 =
-        newTable T τ (Interp P ⟨T, τ, D, C, S⟩) x.1 x.2
+      ∀ x ∈ P.defs, its.foldl (XupdTable P τ D C S) T₁ x.1 =
+        newTable T τ (XInterp P ⟨T, τ, D, C, S⟩) x.1 x.2
   | [], pre, T₁, h, hT => by
     intro x hx
     refine (hT x hx).1 ?_
     rw [List.append_nil] at h; rw [← h]; exact (mem_defs'.1 hx).1
   | y :: its, pre, T₁, h, hT => by
     classical
-    have hR : Interp P ⟨T₁, τ, D, C, S⟩ = Interp P ⟨T, τ, D, C, S⟩ := by
-      refine interp_tables P hP fun x hx => eval_newTable (mem_defs'.1 hx).2 ?_
+    have hR : XInterp P ⟨T₁, τ, D, C, S⟩ = XInterp P ⟨T, τ, D, C, S⟩ := by
+      refine interp_tables P hP fun x hx => xeval_newTable (mem_defs'.1 hx).2 ?_
       by_cases hm : x.2 ∈ pre
       · exact Or.inr ((hT x hx).1 hm)
       · exact Or.inl ((hT x hx).2 hm)
     refine updTables_spec τ D C S T its (pre ++ [y]) _ (by rw [h]; simp) ?_
     -- items other than `y`
-    have hne : ∀ x ∈ P.defs, x.2 ≠ y → updTable P τ D C S T₁ y x.1 = T₁ x.1 := by
+    have hne : ∀ x ∈ P.defs, x.2 ≠ y → XupdTable P τ D C S T₁ y x.1 = T₁ x.1 := by
       intro x hx hxy
       cases y with
       | table ℓ lag p cols w a r =>
@@ -151,7 +162,7 @@ theorem updTables_spec (τ : ℕ) (D C S : Set (REv Voc)) (T : Tables Voc) :
         cases lag with
         | true => exact hTp
         | false =>
-          simp only [updTable, Function.update_self, newTable, hR, hTp, updated]
+          simp only [XupdTable, Function.update_self, newTable, hR, hTp, updated]
           congr 2
           ext z
           cases r <;> simp
@@ -161,12 +172,12 @@ theorem updTables_spec (τ : ℕ) (D C S : Set (REv Voc)) (T : Tables Voc) :
       rw [this]; exact hT x hx
 
 theorem updLaggeds_spec (τ : ℕ) (D C S : Set (REv Voc)) (T : Tables Voc) (R : Interpretation Voc)
-    (hR : Interp P ⟨T, τ, D, C, S⟩ = R) :
+    (hR : XInterp P ⟨T, τ, D, C, S⟩ = R) :
     ∀ (its pre : List (Item Voc)) (TT : Tables Voc × Tables Voc), P.items = pre ++ its →
       (∀ x ∈ P.defs, (x.2 ∈ pre → TT.1 x.1 = (match x.2 with
           | .table _ true _ cols _ c _ => {z | z.1 = τ ∧ z.2 ∈ rows R c (cols.map Col.name)}
           | _ => T x.1)) ∧ (x.2 ∉ pre → TT.1 x.1 = T x.1)) →
-      ∀ x ∈ P.defs, (its.foldl (updLagged P τ D C S T) TT).1 x.1 = (match x.2 with
+      ∀ x ∈ P.defs, (its.foldl (XupdLagged P τ D C S T) TT).1 x.1 = (match x.2 with
           | .table _ true _ cols _ c _ => {z | z.1 = τ ∧ z.2 ∈ rows R c (cols.map Col.name)}
           | _ => T x.1)
   | [], pre, TT, h, hT => by
@@ -176,7 +187,7 @@ theorem updLaggeds_spec (τ : ℕ) (D C S : Set (REv Voc)) (T : Tables Voc) (R :
   | y :: its, pre, TT, h, hT => by
     classical
     refine updLaggeds_spec τ D C S T R hR its (pre ++ [y]) _ (by rw [h]; simp) ?_
-    have hne : ∀ x ∈ P.defs, x.2 ≠ y → (updLagged P τ D C S T TT y).1 x.1 = TT.1 x.1 := by
+    have hne : ∀ x ∈ P.defs, x.2 ≠ y → (XupdLagged P τ D C S T TT y).1 x.1 = TT.1 x.1 := by
       intro x hx hxy
       cases y with
       | table ℓ lag p cols w a r =>
@@ -205,7 +216,7 @@ theorem updLaggeds_spec (τ : ℕ) (D C S : Set (REv Voc)) (T : Tables Voc) (R :
         have hn : p' = p := by simpa [Item.defName?] using hn
         subst hn
         cases lag with
-        | true => simp only [updLagged, Function.update_self, hR]
+        | true => simp only [XupdLagged, Function.update_self, hR]
         | false => exact hTp
       | _ => exact hTp
     · rw [hne x hx hxy]
@@ -215,15 +226,15 @@ theorem updLaggeds_spec (τ : ℕ) (D C S : Set (REv Voc)) (T : Tables Voc) (R :
 /-- What `commit` does to the table of a definition. -/
 theorem commit_spec (X : Ext.XProgram Voc) (hX : X.prog = P) (T : Tables Voc) (τ : ℕ)
     (D C S : Set (REv Voc)) :
-    ∀ x ∈ P.defs, Ext.commit X T τ D C S x.1 = finalTable T τ (Interp P ⟨T, τ, D, C, S⟩) x.1 x.2 := by
+    ∀ x ∈ P.defs, Ext.commit X T τ D C S x.1 = finalTable T τ (XInterp P ⟨T, τ, D, C, S⟩) x.1 x.2 := by
   subst hX
   have h₁ := updTables_spec X.prog hP τ D C S T X.prog.items [] T rfl
     (fun x _ => ⟨fun h => absurd h (by simp), fun _ => rfl⟩)
-  have hR : Interp X.prog ⟨X.prog.items.foldl (updTable X.prog τ D C S) T, τ, D, C, S⟩ =
-      Interp X.prog ⟨T, τ, D, C, S⟩ :=
-    interp_tables X.prog hP fun x hx => eval_newTable (mem_defs'.1 hx).2 (Or.inr (h₁ x hx))
+  have hR : XInterp X.prog ⟨X.prog.items.foldl (XupdTable X.prog τ D C S) T, τ, D, C, S⟩ =
+      XInterp X.prog ⟨T, τ, D, C, S⟩ :=
+    interp_tables X.prog hP fun x hx => xeval_newTable (mem_defs'.1 hx).2 (Or.inr (h₁ x hx))
   have h₂ := updLaggeds_spec X.prog hP τ D C S _ _ hR X.prog.items []
-    (X.prog.items.foldl (updTable X.prog τ D C S) T, X.prog.items.foldl (updTable X.prog τ D C S) T) rfl
+    (X.prog.items.foldl (XupdTable X.prog τ D C S) T, X.prog.items.foldl (XupdTable X.prog τ D C S) T) rfl
     (fun x _ => ⟨fun h => absurd h (by simp), fun _ => rfl⟩)
   rintro ⟨p, it⟩ hx
   refine (h₂ _ hx).trans ?_

@@ -2,7 +2,7 @@
   What a definition computes depends only on the relations it reads, and evaluating the
   definitions of a program in order has exactly one result.
 -/
-import Paper.EFSemantics
+import EnfflashCore.XSem
 
 namespace EnfflashCore
 open Paper
@@ -170,6 +170,23 @@ def itemReads : Item Voc → Set Voc.ℰ
   | .agg _ _ _ _ _ _ c => clauseReads c
   | _ => ∅
 
+theorem satFrom_local {R R' : Interpretation Voc} (E : Val Voc) (c : Clause Voc)
+    (h : ∀ p ∈ clauseReads c, R p = R' p) : satFrom R E c ↔ satFrom R' E c := by
+  cases c with
+  | guarded π φ =>
+    simp only [satFrom]
+    refine exists_congr fun κ => and_congr_right fun hκ => ?_
+    rw [guard_local κ fun γ hγ p hp => h p (Or.inl ⟨κ, hκ, γ, hγ, hp⟩)]
+    refine exists_congr fun u => and_congr_right fun _ => ?_
+    refine forall_congr' fun f => forall_congr' fun hf => ?_
+    exact filter_local u f fun p hp => h p (Or.inr ⟨f, hf, hp⟩)
+  | filter φ => exact filter_local E φ h
+
+theorem filterRows_local {R R' : Interpretation Voc} (c : Clause Voc) (xs : List Voc.𝕍)
+    (h : ∀ p ∈ clauseReads c, R p = R' p) : filterRows R c xs = filterRows R' c xs := by
+  ext r
+  exact exists_congr fun E => and_congr_right fun _ => satFrom_local E c h
+
 theorem eval_local (d : Item Voc) {R R' : Interpretation Voc} (T : Tables Voc) (τ : ℕ)
     (h : ∀ p ∈ itemReads d, R p = R' p) : Eval d R T τ = Eval d R' T τ := by
   cases d with
@@ -187,18 +204,27 @@ theorem eval_local (d : Item Voc) {R R' : Interpretation Voc} (T : Tables Voc) (
   | rule => rfl
   | sec => rfl
 
+theorem xeval_local (d : Item Voc) {R R' : Interpretation Voc} (T : Tables Voc) (τ : ℕ)
+    (h : ∀ p ∈ itemReads d, R p = R' p) : XEval d R T τ = XEval d R' T τ := by
+  cases d with
+  | let_ ℓ f p cols c =>
+    cases f with
+    | true => exact filterRows_local c _ h
+    | false => exact eval_local _ T τ h
+  | _ => exact eval_local _ T τ h
+
 /-- The definition that an item is, when the tables are `T` at `τ`. -/
 def itemDefn (T : Tables Voc) (τ : ℕ) (p : Voc.ℰ) (d : Item Voc) : Defn Voc where
   name := p
-  value := fun R => Eval d R T τ
+  value := fun R => XEval d R T τ
   reads := itemReads d
-  local_ := fun _ _ h => eval_local d T τ h
+  local_ := fun _ _ h => xeval_local d T τ h
 
-/-- `Interp` evaluates the definitions of the program in order. -/
+/-- `XInterp` evaluates the definitions of the program in order. -/
 theorem interp_evalDefs (P : Program Voc) (𝒮 : WorkingSet Voc) :
-    Interp P 𝒮 = evalDefs (P.defs.map fun d => itemDefn 𝒮.T 𝒮.τ d.1 d.2)
+    XInterp P 𝒮 = evalDefs (P.defs.map fun d => itemDefn 𝒮.T 𝒮.τ d.1 d.2)
       (fun p => {r | (p, r) ∈ (𝒮.D \ 𝒮.S) ∪ 𝒮.C}) := by
-  unfold Interp evalDefs
+  unfold XInterp evalDefs
   rw [List.foldl_map]
   rfl
 

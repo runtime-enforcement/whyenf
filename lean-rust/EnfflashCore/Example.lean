@@ -91,10 +91,9 @@ theorem good (cells : R → List V) (t : Table V R) : Good (setup S cells t) := 
   have hno : ∀ (q : ℕ) a c, (setup S cells t).kinds[q]? ≠ some (Relation.Test a c) := by
     intro q a c h
     rcases q with _ | _ | _ | q <;> simp [setup] at h
-  refine ⟨by simp [setup], ?_, trivial, ?_, ?_, by simp [setup, prog], ?_, ?_, ?_, ?_⟩
+  refine ⟨by simp [setup], ?_, trivial, ?_, by simp [setup, prog], ?_, ?_, ?_, ?_⟩
   · intro q a c
     exact ⟨fun h => by simp [setup] at h, fun ⟨a', _, h⟩ => absurd h (hno _ _ _)⟩
-  · intro q a c h; exact absurd h (hno _ _ _)
   · intro d hd
     obtain ⟨i, hi⟩ := List.getElem?_of_mem hd
     obtain ⟨_, rfl⟩ := hdef hi

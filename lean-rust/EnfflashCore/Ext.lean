@@ -1,16 +1,18 @@
 /-
   SPECIFICATION of the engine (`enfflash/core/src/engine.rs`): the semantics of EF
-  (`Paper.EFSemantics`, Algorithm 2) with four additions.
+  (`Paper.EFSemantics`, Algorithm 2) with five additions.
 
   * A deferred effect can be a suppression.
   * It can have an *excuse*: a condition on the tables under which it is not required when
     it is due.
   * `delay 0` takes effect at once in `ν`, after which no time-point has the same time.
   * `ν` can be given events, such as the number of the time-point.
+  * A filter let contains the rows for which its clause holds for some extension of the
+    valuation of its parameters (`XSem.lean`).
 
   Without them, `mu` and `nu` are those of the paper: `mu_eq_paper`, `nu_eq_paper`.
 -/
-import Paper.EFSemantics
+import EnfflashCore.XSem
 
 namespace EnfflashCore.Ext
 open Paper
@@ -58,7 +60,7 @@ def Update (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv V
     (x : Acts Voc) : Acts Voc :=
   match r with
   | .rule _ α p ts delay next c =>
-    let V := c.sem (Interp P.prog ⟨T, τ, D, x.2.1, x.2.2⟩)
+    let V := c.sem (XInterp P.prog ⟨T, τ, D, x.2.1, x.2.2⟩)
     let A : Set (REv Voc) := {e | ∃ v ∈ V, ∃ a, Term.evalList v ts = some a ∧ e = (p, a)}
     let duties : Set (Duty Voc) :=
       {o | ∃ v ∈ V, ∃ a, Term.evalList v ts = some a ∧ o = ⟨(p, a), α, P.excuse r, v⟩}
@@ -89,8 +91,8 @@ noncomputable def runSections (last : Bool) (len : ℕ) (T : Tables Voc) (τ : �
 
 /-- The tables after a time-point. -/
 def commit (T : Tables Voc) (τ : ℕ) (D C S : Set (REv Voc)) : Tables Voc :=
-  let T := P.prog.items.foldl (updTable P.prog τ D C S) T
-  (P.prog.items.foldl (updLagged P.prog τ D C S T) (T, T)).1
+  let T := P.prog.items.foldl (XupdTable P.prog τ D C S) T
+  (P.prog.items.foldl (XupdLagged P.prog τ D C S T) (T, T)).1
 
 /-- `Saturate`, when the duties `O` are required. -/
 noncomputable def Saturate (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Duties Voc) (τ : ℕ)
@@ -127,9 +129,12 @@ noncomputable def nu (s : XState Voc) (len τ : ℕ) (D : Set (REv Voc)) :
 /-! ## Without the additions, this is the paper's semantics -/
 
 /-- `P` uses none of the additions: effects are deferred by at least 1, and then cause
-    events without excuse. -/
+    events without excuse, and filter lets mean the same as in the paper. -/
 structure Plain : Prop where
   excuse : ∀ i R v, ¬ P.applies i R v
+  /-- Filter lets have the same rows in both semantics (`filterRows_eq_rows`). -/
+  filters : ∀ q ℓ p cols c, (q, Item.let_ ℓ true p cols c) ∈ P.prog.defs → ∀ R,
+    filterRows R c (cols.map Col.name) = rows R c (cols.map Col.name)
   rules : ∀ ℓ α p ts delay next c, Item.rule ℓ α p ts delay next c ∈ P.prog.items →
     delay ≠ some 0 ∧ (delay ≠ none ∨ next ≠ none → α = .plus)
 
@@ -153,6 +158,8 @@ theorem update_paper (hP : Plain P) {r : Item Voc} (hr : r ∈ P.prog.items ∨ 
       · exact h
       · cases h
     obtain ⟨h₀, hα⟩ := hP.rules _ _ _ _ _ _ _ hr'
+    have hI : XInterp P.prog ⟨T, τ, D, C, S⟩ = Interp P.prog ⟨T, τ, D, C, S⟩ :=
+      xinterp_eq P.prog hP.filters _
     have hev : ∀ (k : DKind × ℕ), {o : Obligation Voc | ∃ a, (∃ v ∈ c.sem (Interp P.prog ⟨T, τ, D, C, S⟩),
         Term.evalList v ts = some a) ∧ o = ((p, a), k)} = forget {o | ∃ d ∈ {o : Duty Voc | ∃ v ∈ c.sem (Interp P.prog ⟨T, τ, D, C, S⟩),
           ∃ a, Term.evalList v ts = some a ∧ o = ⟨(p, a), α, P.excuse (.rule ℓ α p ts delay next c), v⟩},
@@ -183,7 +190,7 @@ theorem update_paper (hP : Plain P) {r : Item Voc} (hr : r ∈ P.prog.items ∨ 
       have hN : N ≠ 0 := fun h => h₀ (by rw [h])
       have hα := hα (Or.inl (by simp))
       subst hα
-      simp only [Update, hN, and_false, if_false, Paper.Update]
+      simp only [Update, hN, and_false, if_false, Paper.Update, hI]
       refine ⟨?_, ?_⟩
       · rw [hun, ← hev]; rfl
       · rintro d (h | ⟨_, ⟨v, hv, a, ha, rfl⟩, rfl⟩)
@@ -194,7 +201,7 @@ theorem update_paper (hP : Plain P) {r : Item Voc} (hr : r ∈ P.prog.items ∨ 
       | some N =>
         have hα := hα (Or.inr (by simp))
         subst hα
-        simp only [Update, Paper.Update]
+        simp only [Update, Paper.Update, hI]
         refine ⟨?_, ?_⟩
         · rw [hun, ← hev]; rfl
         · rintro d (h | ⟨_, ⟨v, hv, a, ha, rfl⟩, rfl⟩)
@@ -202,9 +209,9 @@ theorem update_paper (hP : Plain P) {r : Item Voc} (hr : r ∈ P.prog.items ∨ 
           · rfl
       | none =>
         cases α
-        · simp only [Update, Paper.Update, happen]
+        · simp only [Update, Paper.Update, happen, hI]
           exact ⟨by rw [hA], hx⟩
-        · simp only [Update, Paper.Update, happen]
+        · simp only [Update, Paper.Update, happen, hI]
           exact ⟨by rw [hA], hx⟩
   | table => exact ⟨rfl, hx⟩
   | let_ => exact ⟨rfl, hx⟩
@@ -463,6 +470,25 @@ theorem runSections_paper (hP : Plain P) (last : Bool) (σ : Trace Voc.toSignatu
 /-- The old contents of `T^○` do not matter. -/
 theorem updLagged_fst (τ : ℕ) (D C S : Set (REv Voc)) (T : Tables Voc) :
     ∀ (its : List (Item Voc)) (T₁ N N' : Tables Voc),
+      (its.foldl (XupdLagged P.prog τ D C S T) (T₁, N)).1 =
+        (its.foldl (XupdLagged P.prog τ D C S T) (T₁, N')).1
+  | [], _, _, _ => rfl
+  | it :: its, T₁, N, N' => by
+    simp only [List.foldl_cons]
+    cases it with
+    | table ℓ lagged p cols w c r =>
+      cases lagged with
+      | true =>
+        simp only [XupdLagged, Function.update_self]
+        exact updLagged_fst τ D C S T its _ _ _
+      | false => exact updLagged_fst τ D C S T its _ _ _
+    | let_ => exact updLagged_fst τ D C S T its _ _ _
+    | agg => exact updLagged_fst τ D C S T its _ _ _
+    | rule => exact updLagged_fst τ D C S T its _ _ _
+    | sec => exact updLagged_fst τ D C S T its _ _ _
+
+theorem updLagged_fst' (τ : ℕ) (D C S : Set (REv Voc)) (T : Tables Voc) :
+    ∀ (its : List (Item Voc)) (T₁ N N' : Tables Voc),
       (its.foldl (updLagged P.prog τ D C S T) (T₁, N)).1 =
         (its.foldl (updLagged P.prog τ D C S T) (T₁, N')).1
   | [], _, _, _ => rfl
@@ -473,12 +499,12 @@ theorem updLagged_fst (τ : ℕ) (D C S : Set (REv Voc)) (T : Tables Voc) :
       cases lagged with
       | true =>
         simp only [updLagged, Function.update_self]
-        exact updLagged_fst τ D C S T its _ _ _
-      | false => exact updLagged_fst τ D C S T its _ _ _
-    | let_ => exact updLagged_fst τ D C S T its _ _ _
-    | agg => exact updLagged_fst τ D C S T its _ _ _
-    | rule => exact updLagged_fst τ D C S T its _ _ _
-    | sec => exact updLagged_fst τ D C S T its _ _ _
+        exact updLagged_fst' τ D C S T its _ _ _
+      | false => exact updLagged_fst' τ D C S T its _ _ _
+    | let_ => exact updLagged_fst' τ D C S T its _ _ _
+    | agg => exact updLagged_fst' τ D C S T its _ _ _
+    | rule => exact updLagged_fst' τ D C S T its _ _ _
+    | sec => exact updLagged_fst' τ D C S T its _ _ _
 
 theorem saturate_paper (hP : Plain P) (last : Bool) (σ : Trace Voc.toSignature) (T TN : Tables Voc)
     (Ω : Duties Voc) (τ : ℕ) (D : Set (REv Voc)) (O : Set (Duty Voc)) (hΩ : OnlyCause Ω)
@@ -506,9 +532,10 @@ theorem saturate_paper (hP : Plain P) (last : Bool) (σ : Trace Voc.toSignature)
   refine ⟨?_, ?_⟩
   · congr 1
     funext x
-    simp only [Function.comp_apply, acts, commit]
+    simp only [Function.comp_apply, acts, commit, xupdTable_eq P.prog hP.filters,
+      xupdLagged_eq P.prog hP.filters]
     congr 1
-    exact updLagged_fst P τ D x.2.1 x.2.2 _ P.prog.items _ _ _
+    exact (updLagged_fst' P τ D x.2.1 x.2.2 _ P.prog.items _ _ _)
   · intro x hx
     obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 hx
     exact h₂ y hy

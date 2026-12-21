@@ -36,7 +36,6 @@ structure Good (G : Setup R V) : Prop where
   small : G.kinds.length ≤ 2 ^ 32
   tests : TestsAre G.kinds G.ts
   ordered : Ordered (G.ts.map (testDefn G.S))
-  testOk : ∀ (q : U32) a c, G.kinds[q.val]? = some (Relation.Test a c) → TestOk G.S a.val c
   names : ∀ d ∈ G.prog.defs.val, ∃ t, G.kinds[(defName d).val]? = some (Relation.Rows t)
   readersLen : G.prog.readers.val.length = G.kinds.length
   nodup : ∀ (i j : ℕ) d d', G.prog.defs.val[i]? = some d → G.prog.defs.val[j]? = some d' →
@@ -162,7 +161,7 @@ theorem Inv.relsOk (hG : Good G) {H : ℕ → engine.Def V → Table V R → Pro
     {E : U32 → Set (List V)} {rels : List (Relation V R)} {dirty active : List Bool}
     (M : Inv G H Fr E rels dirty active) :
     RelsOk G.cells rels (interp G rels) := by
-  refine relsOk_denote hG.ordered M.kinds hG.tests hG.testOk ?_
+  refine relsOk_denote hG.ordered M.kinds hG.tests ?_
   intro p r hp
   cases r with
   | Rows t =>

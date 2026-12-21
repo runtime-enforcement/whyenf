@@ -19,6 +19,10 @@ variable {R V : Type}
 def ClauseIs (S : Sem V) (c : eval.Clause V) (c' : Paper.Clause S.voc) : Prop :=
   ∀ RI : Paper.Interpretation S.voc, c'.sem RI = clauseSem RI c
 
+/-- `c'` holds for an extension of a valuation if and only if `c` does. -/
+def SatIs (S : Sem V) (c : eval.Clause V) (c' : Paper.Clause S.voc) : Prop :=
+  ∀ (RI : Paper.Interpretation S.voc) (E : Val V), satFrom RI E c' ↔ Sat RI E c
+
 /-- The columns `cols'` have the names `cols`. -/
 def ColsAre (S : Sem V) (cols : List U32) (cols' : List (Paper.Col S.voc)) : Prop :=
   cols'.map Paper.Col.name = cols
@@ -32,16 +36,22 @@ def ItemIs (S : Sem V) (win : ℕ × ℕ∞) : engine.Def V → Paper.Item S.voc
         | _, _ => False)
   | .Lagged p cols a b c, .table _ true p' cols' w c' _ => p' = p ∧ ColsAre S cols.val cols' ∧
       ClauseIs S c c' ∧ w.getD (0, ⊤) = (a.val, match b with | none => ⊤ | some b => (b.val : ℕ∞))
-  | .Let p cols c, .let_ _ _ p' cols' c' => p' = p ∧ ColsAre S cols.val cols' ∧ ClauseIs S c c'
+  | .Let p cols c, .let_ _ false p' cols' c' => p' = p ∧ ColsAre S cols.val cols' ∧ ClauseIs S c c'
   | .Agg p f args groups _ c, .agg _ p' _ f' ss gs c' => p' = p ∧ f' = f ∧
       ss = Terms.abs S args ∧ gs = groups.val ∧ ClauseIs S c c'
   | _, _ => False
 
 /-- `it` is the filter let `t` in the semantics. -/
 def TestIs (S : Sem V) (t : TestDef V) : Paper.Item S.voc → Prop
-  | .let_ _ _ p' cols' c' => p' = t.1 ∧ t.2.1 = cols'.map (fun c => eval.Arg.Var c.name) ∧
-      ClauseIs S t.2.2 c'
+  | .let_ _ true p' cols' c' => p' = t.1 ∧ t.2.1 = cols'.map (fun c => eval.Arg.Var c.name) ∧
+      SatIs S t.2.2 c'
   | _ => False
+
+/-- Definitions of the engine are not filter lets in the semantics. -/
+theorem ItemIs.not_filter {S : Sem V} {win : ℕ × ℕ∞} {d : engine.Def V} {it : Paper.Item S.voc}
+    (h : ItemIs S win d it) : ∀ ℓ p cols c, it ≠ .let_ ℓ true p cols c := by
+  rintro ℓ p cols c rfl
+  cases d <;> exact h.elim
 
 /-- `P` has the definitions of `G`. -/
 structure DefsAre (G : Setup R V) (P : Paper.Program G.S.voc) : Prop where
@@ -67,8 +77,11 @@ theorem eval_letValue {S : Sem V} {RI : Paper.Interpretation S.voc} {win : ℕ �
   rcases hd with ⟨p, xs, c, rfl⟩ | ⟨p, f, a, g, v, c, rfl⟩
   · cases it with
     | let_ ℓ fl p' cols' c' =>
-      obtain ⟨_, hc, hcl⟩ := h
-      exact rowsC_rows hcl hc
+      cases fl with
+      | true => exact h.elim
+      | false =>
+        obtain ⟨_, hc, hcl⟩ := h
+        exact rowsC_rows hcl hc
     | _ => exact h.elim
   · cases it with
     | agg ℓ p' cols' f' ss gs c' =>
@@ -137,19 +150,38 @@ theorem fresh_rows {S : Sem V} {cells : R → List V} {RI : Paper.Interpretation
   | Agg p f a g v c =>
     rw [← (Plain.rows (hF id)).2]; exact eval_letValue h T τ (Or.inr ⟨_, _, _, _, _, _, rfl⟩)
 
+theorem binds_gives {S : Sem V} {xs : List U32} {row : List V} {E : Val V} :
+    Binds (fun _ => none) (xs.map eval.Arg.Var) row E ↔ Gives (Voc := S.voc) xs row E := by
+  constructor
+  · rintro ⟨hv, -, hd⟩
+    refine ⟨by simpa [List.map_map, Function.comp_def, argVal] using hv, fun x hx => ?_⟩
+    rcases hd x hx with h | h
+    · exact absurd rfl h
+    · simpa using h
+  · rintro ⟨hv, hd⟩
+    exact ⟨by simpa [List.map_map, Function.comp_def, argVal] using hv, (fun x v h => by cases h),
+      (fun x hx => Or.inr (by simpa using hd x hx))⟩
+
 theorem test_rows {S : Sem V} {RI : Paper.Interpretation S.voc} {t : TestDef V}
     {it : Paper.Item S.voc} (h : TestIs S t it) (T : Paper.Tables S.voc) (τ : ℕ) :
-    testRows RI t.2.1 t.2.2 = Paper.Eval it RI T τ := by
+    testRows RI t.2.1 t.2.2 = XEval it RI T τ := by
   cases it with
   | let_ ℓ fl p' cols' c' =>
-    obtain ⟨_, hp, hc⟩ := h
-    show _ = Paper.rows RI c' (cols'.map Paper.Col.name)
-    unfold testRows Paper.rows Paper.Val.proj
-    rw [hc RI]
-    ext row
-    refine exists_congr fun v => and_congr_right fun _ => ?_
-    rw [mapM_some, hp, List.map_map, List.map_map]
-    rfl
+    cases fl with
+    | false => exact h.elim
+    | true =>
+      obtain ⟨_, hp, hc⟩ := h
+      show _ = filterRows RI c' (cols'.map Paper.Col.name)
+      ext row
+      unfold testRows filterRows
+      simp only [Set.mem_setOf_eq]
+      rw [hp]
+      have e : cols'.map (fun c => eval.Arg.Var (V := V) c.name) =
+          (cols'.map Paper.Col.name).map (eval.Arg.Var (V := V)) := by
+        simp [List.map_map, Function.comp_def]
+      rw [e]
+      refine exists_congr fun E => ?_
+      rw [binds_gives (S := S), hc RI E]
   | _ => exact h.elim
 
 /-! ### The interpretation -/
@@ -169,7 +201,7 @@ theorem interp_eq {G : Setup R V} (hG : Good G) {P : Paper.Program G.S.voc} (hP 
     (M : Mid G τ T E live rels dirty active)
     (hclean : ∀ (j : ℕ) d, G.prog.defs.val[j]? = some d → ¬ isLagged d → dirty[j]? ≠ some true) {D C N : Set (Paper.REv G.S.voc)}
     (hE : EventsAre G E fun p => {r | (p, r) ∈ (D \ N) ∪ C}) :
-    interp G rels = Paper.Interp P ⟨T, τ, D, C, N⟩ := by
+    interp G rels = XInterp P ⟨T, τ, D, C, N⟩ := by
   rw [interp_evalDefs]
   have htests : ∀ {p : U32} {t}, rels[p.val]? = some (Relation.Rows t) → ∀ x ∈ G.ts, x.1 ≠ p := by
     rintro p t ht ⟨q, a, c⟩ hx rfl
@@ -241,12 +273,13 @@ theorem interp_eq {G : Setup R V} (hG : Good G) {P : Paper.Program G.S.voc} (hP 
         | false => rfl
         | true => rw [h] at this; exact absurd rfl this
       have hF := fun hnl => (M.defs i d t hi' ht).2 _ (hdf hnl) (List.getElem?_eq_getElem haa)
-      show denote G.S G.ts _ (defName d) = Paper.Eval it _ T τ
+      show denote G.S G.ts _ (defName d) = XEval it _ T τ
+      rw [xeval_of_ne (ItemIs.not_filter hi)]
       rw [denote_other hG.ordered _ (htests ht), ← fresh_rows hi T τ (M.defs i d t hi' ht).1.1 hF]
       unfold nowRows; rw [ht]
     · have he : t.1 = q := he
       subst he
-      show denote G.S G.ts _ t.1 = Paper.Eval it _ T τ
+      show denote G.S G.ts _ t.1 = XEval it _ T τ
       rw [denote_test hG.ordered _ ht]
       exact test_rows hi T τ
 

@@ -20,7 +20,8 @@ inserted the same time-points. It rests on
 | `Engine::react` | `react_spec` | it is `μ` (`Ext.mu`) |
 | `Engine::act` | `act_spec` | it is `ν` (`Ext.nu`) |
 
-The semantics is that of the paper, with a few additions: see "The new engine" below. The
+The semantics is that of the paper, with a few additions, one of which corrects the
+semantics of filter lets: see "The new engine" below. The
 proofs use no axioms but the three standard ones of Lean.
 
 What the theorem does **not** say:
@@ -30,9 +31,10 @@ What the theorem does **not** say:
 * That a program satisfies its assumptions, which nothing checks when `enfflash` runs:
   `Good` (the program is well-formed), `ProgramIs` (it is the program of the semantics),
   `WindowsAre`, and `StepsOk` (times do not decrease, and events have the right arguments).
-  Programs with filter lets whose guards bind only some of their variables do not satisfy
-  `Good`. The compiler emits such lets (`probe_filter`).
   `Example.lean` shows that a small program satisfies the first three.
+  `ENFFLASH_CHECK=1 enfflash --core …` checks, without proof, the assumption on clauses
+  without guards (`ClauseOk`) and notes the filter lets where the paper's semantics
+  differs; all 188 programs compiled from the tests and examples pass it.
 * Anything about the default engine, which shares only `window.rs` and `table.rs`, or about
   the compiler from MFOTL and the parsing of programs and logs.
 
@@ -91,10 +93,11 @@ paper, where `Saturate` is partial. `envVal e` is the valuation that `e` represe
 `RelsOk cells rels RI` states that the relations `rels` represent the interpretation `RI`.
 `clauseSem_guarded` and `clauseSem_filter` show that `clauseSem` is `Paper.Clause.sem`.
 
-Assumptions: the parameters of a filter let are distinct variables that its guards bind
-or, without guards, are those of the filter (`TestOk`); a clause without guards that is
-enumerated has no variables. The lets that the compiler emits with guards for some of
-their variables only (`probe_filter`) do not satisfy this.
+A filter let contains the rows of values of its parameters for which its clause holds,
+starting from these values (`testRows`, with `Sat`). Assumption: a clause without guards
+that is enumerated has no variables. An earlier version also assumed that the parameters
+of a filter let are bound by each of its guards or, without guards, are those of the
+filter (`TestOk`); this is no longer needed (see the fifth addition below).
 
 **`engine.rs`**, the engine. Its invariants (`Inv` in `EngineState.lean`, with `Mid`
 during a time-point, `Rest` between time-points, and `Prep`, `Kept` while preparing and
@@ -185,6 +188,17 @@ It supports more than the EF of the paper, in the following ways. Its specificat
   the same time.
 * Comparisons are relations that a function of the program decides.
 * `ν` can be given events, such as the number of the time-point.
+* Filter lets (`let_ _ true …`) are evaluated from the values of their parameters (`XEval`
+  and `XInterp` in `XSem.lean`): a row is in the let if its clause holds for an extension
+  of the valuation that binds the parameters to it. In the paper, `Eval` gives a filter let
+  the rows of `⟦c⟧_R` restricted to its parameters, starting from no values. The two agree
+  when every guard of the let binds its parameters (`xinterp_eq`), but not otherwise, and
+  the compiler emits such lets (`probe_filter`): `filter let Exists0(x) := q(y) & r(z) if
+  y == z & x == div(add(y, z), 2)` in `tests/55_rv`, or `filter let Historically2(data)
+  := { if true }` in `nokia del-1-2`. The paper gives them no rows, so that the program
+  never enforces anything with them; the engine gives them the rows that MFOTL means.
+  11 of the 188 programs of the tests and examples have such lets. `mu_eq_paper` and
+  `nu_eq_paper` assume (`Plain.filters`) that the filter lets have the same rows in both.
 
 ## Building
 
@@ -220,5 +234,6 @@ Building `enfflash` itself needs Python 3.8 to 3.13; `PYO3_PYTHON=<path>` select
 | `Commit.lean`, `EngineCommit.lean` | the tables after a time-point: in the semantics, and in the engine |
 | `EngineMain.lean` | `saturate` is `Saturate`, `react` is `μ`, `act` is `ν` |
 | `EngineRun.lean` | the initial state, and `engine_correct` |
+| `XSem.lean` | the semantics of filter lets from the values of their parameters (`XEval`, `XInterp`) |
 | `Example.lean` | a program that satisfies the assumptions |
 | `Eager.lean` | updating a table before reading it |

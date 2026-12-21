@@ -278,6 +278,71 @@ fn filter_vars(f: &FilterExpr, out: &mut HashSet<Name>) {
     }
 }
 
+/// Lists the clauses that break an assumption of the proof (`ClauseOk`), and notes the
+/// filter lets where the semantics of the paper may differ from that of the proof
+/// (`lean-rust/README.md`).  Not verified: a diagnostic for `ENFFLASH_CHECK`.
+fn assumption_violations(prog: &core::Program<Value>, rels: &[Relation<Value, CRow>], names: &[Name]) -> Vec<String> {
+    fn term_vars(t: &Term<Value>, out: &mut HashSet<u32>) {
+        match t { Term::Var(x) => { out.insert(*x); } Term::Const(_) => {} Term::App(_, ts) => terms_vars(ts, out) }
+    }
+    fn terms_vars(ts: &Terms<Value>, out: &mut HashSet<u32>) {
+        if let Terms::Cons(t, rest) = ts { term_vars(t, out); terms_vars(rest, out); }
+    }
+    fn fv(f: &Filter<Value>, out: &mut HashSet<u32>) {
+        match f {
+            Filter::True | Filter::False => {}
+            Filter::Pred(_, ts) => terms_vars(ts, out),
+            Filter::And(a, b) | Filter::Or(a, b) => { fv(a, out); fv(b, out); }
+            Filter::Not(a) => fv(a, out),
+        }
+    }
+    fn conj_vars(k: &[Atom<Value>]) -> HashSet<u32> {
+        let mut out = HashSet::new();
+        for a in k { match a { Atom::Pred(_, args) => for x in args { if let Arg::Var(x) = x { out.insert(*x); } },
+                               Atom::Eq(x, _) => { out.insert(*x); } } }
+        out
+    }
+    let name = |p: usize| names.get(p).map(|n| format!("{:?}", n)).unwrap_or_else(|| p.to_string());
+    let mut out = Vec::new();
+    let clause_ok = |what: String, c: &CClause<Value>, out: &mut Vec<String>| {
+        let mut f = HashSet::new(); fv(&c.filter, &mut f);
+        if c.guards.is_empty() && !f.is_empty() { out.push(format!("ClauseOk: {} has no guards but variables", what)); }
+    };
+    for (q, r) in rels.iter().enumerate() {
+        if let Relation::Test(args, c) = r {
+            let mut params = HashSet::new();
+            let mut vars = true;
+            for a in args { match a { Arg::Var(x) => { params.insert(*x); } _ => vars = false } }
+            if !vars { out.push(format!("note: filter let {} has a parameter that is not a variable; the semantics of the paper may differ", name(q))); }
+            if c.guards.is_empty() {
+                let mut f = HashSet::new(); fv(&c.filter, &mut f);
+                if f != params { out.push(format!("note: filter let {} has no guards and its parameters are not the variables of its filter; the semantics of the paper differs", name(q))); }
+            } else {
+                for k in &c.guards {
+                    let g = conj_vars(k);
+                    if !params.iter().all(|x| g.contains(x)) {
+                        out.push(format!("note: filter let {} has a conjunction of guards that does not bind all its parameters; the semantics of the paper may differ", name(q)));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    for d in &prog.defs {
+        match d {
+            core::Def::Table { p, add, remove, .. } => {
+                clause_ok(format!("the add clause of {}", name(*p as usize)), add, &mut out);
+                if let Some(c) = remove { clause_ok(format!("the remove clause of {}", name(*p as usize)), c, &mut out); }
+            }
+            core::Def::Lagged { p, add, .. } => clause_ok(format!("the clause of {}", name(*p as usize)), add, &mut out),
+            core::Def::Let { p, body, .. } | core::Def::Agg { p, body, .. } =>
+                clause_ok(format!("the clause of {}", name(*p as usize)), body, &mut out),
+        }
+    }
+    for s in &prog.sections { for r in &s.rules { clause_ok(format!("the trigger of a rule for {}", name(r.event as usize)), &r.trigger, &mut out); } }
+    out
+}
+
 pub struct CoreEngine {
     program: core::Program<Value>,
     engine: core::Engine<Value, CRow>,
@@ -413,6 +478,9 @@ impl CoreEngine {
         }
         let builtins = [Name::TP, Name::TS, Name::OUT_TP].map(|n| l.used.contains(&l.numbers[&n]));
         let prog = core::Program { defs, sections, readers, excuses };
+        if std::env::var_os("ENFFLASH_CHECK").is_some() {
+            for v in assumption_violations(&prog, &l.relations, &l.names) { eprintln!("[check] {}", v); }
+        }
         let engine = core::Engine::new(&prog, l.relations, &windows);
         Ok(CoreEngine {
             engine, program: prog, names: l.names, numbers: l.numbers, now: None, received: 0, output: 0,
