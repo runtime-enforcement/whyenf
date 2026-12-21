@@ -539,5 +539,12 @@
         "formula": "92_since_closed_pending.mfotl",
         "log": "since_closed.log",
         "output": "92_since_closed_pending.out"
+    },
+    {
+        "label": "93_agg_exists_count",
+        "sig": "agg_exists.sig",
+        "formula": "93_agg_exists_count.mfotl",
+        "log": "agg_exists.log",
+        "output": "93_agg_exists_count.out"
     }
 ]

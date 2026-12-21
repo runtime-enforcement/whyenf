@@ -197,3 +197,7 @@ programs pass.
   (fuel: the number of lets), and inlining is by structural recursions. An alias is inlined
   only if its existential variables are not names of the items and rules that use it
   (`namesAt`). Same output.
+- Bug fix (also in `src/enfflash.ml`): an alias with variables other than its parameters is
+  no longer inlined into an aggregation or a table operator, whose clause would gain them
+  (the engine counts the valuations of all of a clause's variables). Changes 3 programs;
+  test `93_agg_exists_count`.

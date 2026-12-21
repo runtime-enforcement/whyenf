@@ -770,6 +770,21 @@ let compress_alias_lets (prog : program) : program =
     && List.for_all prog.pg_rules ~f:(fun rd ->
         cc rd.rd_trigger && Option.for_all rd.rd_validate ~f:ff) in
   let guard_sites_safe (a : let_def) (prog : program) : bool =
+    let mentions (cl : clause) =
+      List.exists cl.cl_patterns ~f:(List.exists ~f:(function
+          | GEvent { ep_name; _ } -> String.equal ep_name a.ld_name | _ -> false)) in
+    (* [a] has variables that are not its parameters *)
+    let has_inner_vars (a : let_def) =
+      let rec tv = function
+        | TEVar v -> [v] | TELit _ -> [] | TEFunCall (_, ts) -> List.concat_map ts ~f:tv in
+      let rec fv = function
+        | FBoolLit _ -> [] | FTableLookup (_, ts) -> List.concat_map ts ~f:tv
+        | FCompare (x, _, y) -> tv x @ tv y
+        | FAnd (x, y) | FOr (x, y) -> fv x @ fv y | FNot x -> fv x in
+      let a_guards = match a.ld_clause.cl_patterns with [] -> [] | g :: _ -> g in
+      let vs = Set.to_list (guard_bound_vars { cl_patterns = [a_guards]; cl_filter = FBoolLit true })
+               @ fv a.ld_clause.cl_filter in
+      List.exists vs ~f:(fun v -> not (List.exists a.ld_params ~f:(fun (p, _) -> String.equal p v))) in
     let clause_ok (cl : clause) =
       let refs_in_guards =
         List.exists cl.cl_patterns ~f:(List.exists ~f:(function
@@ -783,8 +798,12 @@ let compress_alias_lets (prog : program) : program =
               | _ -> true))) in
     List.for_all prog.pg_let_defs ~f:(fun ld ->
         String.equal ld.ld_name a.ld_name || clause_ok ld.ld_clause)
-    && List.for_all prog.pg_agg_lets ~f:(fun ad -> clause_ok ad.agg_clause)
-    && List.for_all prog.pg_top_lets ~f:(fun td -> clause_ok td.top_clause)
+    (* an aggregation counts the valuations of all the variables of its clause:
+       inlining must not add any *)
+    && List.for_all prog.pg_agg_lets ~f:(fun ad ->
+        (clause_ok ad.agg_clause && not (has_inner_vars a)) || not (mentions ad.agg_clause))
+    && List.for_all prog.pg_top_lets ~f:(fun td ->
+        (clause_ok td.top_clause && not (has_inner_vars a)) || not (mentions td.top_clause))
     && List.for_all prog.pg_tables ~f:(fun td ->
         clause_ok td.td_add_clause && Option.for_all td.td_remove_clause ~f:clause_ok)
     && List.for_all prog.pg_rules ~f:(fun rd -> clause_ok rd.rd_trigger) in

@@ -71,6 +71,16 @@ filter lets with variables as parameters, excuses that read tables and compariso
 programs pass. All theorems use only `propext`, `Classical.choice` and `Quot.sound`.
 
 Found on the way: the engine's semantics gave excuses no comparisons (25 programs,
+
+* **Aggregations counted the existential variables of an inlined alias.** `compressAliasLets`
+  inlined `Exists0(x) := B(x, z)` into `CNT(x; ; ∃z. B(x, z))`, giving the clause `B(x, z)`:
+  the engine counts the valuations of all the variables of an aggregation's clause, so `x = 1`
+  with `B(1,1)` and `B(1,2)` counted twice, and `D(2)` was wrongly suppressed (test
+  `93_agg_exists_count`). The proof of aggregations needs the clause to have the formula's
+  free variables (`agg_row`, `hfv`). Fixed in both compilers on this branch: an alias with
+  existential variables is no longer inlined into an aggregation (3 programs change, among
+  them the IC benchmark `block_validation_latency`, which counted `(node, address)` pairs per
+  subnet instead of nodes). Not fixed in the main branch.
 `gdpr.mfotl` among them, were not covered by `engine_correct`; fixed in `../lean-rust`), and
 the loaders left comparisons out of the readers that `Good` requires (fixed in both).
 

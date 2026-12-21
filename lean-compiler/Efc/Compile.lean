@@ -919,7 +919,10 @@ def compressAliasLetsN : Nat → Program → Except String Program
       | _ => true) && inlineSafe a cl)
   let guardSitesSafe (a : LetDef) : Bool :=
     p.itemLets.all (fun ld => ld.name == a.name || clauseOk a ld.clause) &&
-    p.aggLets.all (clauseOk a ·.clause) && p.topLets.all (clauseOk a ·.clause) &&
+    -- an aggregation counts the valuations of all the variables of its clause: inlining
+    -- must not add any
+    p.aggLets.all (fun d => clauseOk a d.clause && (innerVars a).isEmpty || !mentionsIn a.name d.clause) &&
+    p.topLets.all (fun d => clauseOk a d.clause && (innerVars a).isEmpty || !mentionsIn a.name d.clause) &&
     p.tables.all (fun td => clauseOk a td.add && td.remove.all (clauseOk a)) &&
     p.rules.all (clauseOk a ·.trigger)
   let selfRecursive (a : LetDef) : Bool := (clauseNames a.clause).contains a.name

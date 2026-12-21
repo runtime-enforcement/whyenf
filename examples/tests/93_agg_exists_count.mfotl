@@ -1,0 +1,1 @@
+ALWAYS (FORALL c. (D(c) AND c <- CNT(x; ; (EXISTS z. B(x, z)))) IMPLIES c <= 1)
