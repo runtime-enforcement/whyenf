@@ -338,6 +338,15 @@ theorem evalList_get {v : Val Voc} : ∀ {ts : List (Term Voc)} {a : List Voc.�
     | zero => simp only [List.getElem?_cons_zero, Option.some.injEq] at hd; subst hd; exact ⟨t, rfl, hb⟩
     | succ j => simpa using evalList_get hbs j d (by simpa using hd)
 
+theorem evalList_length {v : Val Voc} : ∀ {ts : List (Term Voc)} {a : List Voc.𝔻},
+    Term.evalList v ts = some a → a.length = ts.length
+  | [], a, h => by simp [Term.evalList] at h; subst h; rfl
+  | t :: ts, a, h => by
+    simp only [Term.evalList, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨b, _, bs, hbs, rfl⟩ := h
+    simp [evalList_length hbs]
+
 theorem proj_eval (v : Val Voc) : ∀ xs : List Voc.𝕍, v.proj xs = Term.evalList v (xs.map Term.var)
   | [] => rfl
   | x :: xs => by
@@ -378,9 +387,9 @@ variable {Voc : Vocabulary}
 
 /-- An aggregation over `c` gives the columns of `p` new values from those of its guards: the
     guards read `N`, and every position of a guard has a smaller level than every column. -/
-def AggFlows (N : Set Voc.ℰ) (lvl : Voc.ℰ × ℕ → ℕ) (c : Clause Voc) (p : Voc.ℰ) : Prop :=
+def AggFlows (N : Set Voc.ℰ) (lvl : Voc.ℰ × ℕ → ℕ) (c : Clause Voc) (p : Voc.ℰ) (n : ℕ) : Prop :=
   match c with
-  | .guarded π _ => ∀ κ ∈ π.toList, GuardIn N κ ∧ ∀ x q i, At κ x q i → ∀ j, lvl (q, i) + 1 ≤ lvl (p, j)
+  | .guarded π _ => ∀ κ ∈ π.toList, GuardIn N κ ∧ ∀ x q i, At κ x q i → ∀ j < n, lvl (q, i) + 1 ≤ lvl (p, j)
   | .filter _ => False
 
 section
@@ -390,7 +399,7 @@ variable (O : StabOrder Voc) (tms : List (Term Voc)) (ags : List (Voc.Ω × List
 theorem agg_vals {N : Set Voc.ℰ} {lvl : Voc.ℰ × ℕ → ℕ} {R : Interpretation Voc}
     (hR : RBound N (W O tms ags doms B₀) lvl R) (ℓ : Option Label) (p : Voc.ℰ) (cols : List (Col Voc))
     (g : Voc.Ω) (ss : List (Term Voc)) (gs : List Voc.𝕍) (c : Clause Voc) (T : Tables Voc) (τ : ℕ)
-    (hc : AggFlows N lvl c p) (hcc : ConstsIn B₀ c) (hag : (g, ss) ∈ ags)
+    (hc : AggFlows N lvl c p (gs.length + (Voc.ι' g).2)) (hcc : ConstsIn B₀ c) (hag : (g, ss) ∈ ags)
     (hdoms : ∀ π φs, c = .guarded π φs → ∀ κ ∈ π.toList, guardVars κ ∈ doms) :
     ∀ row ∈ Eval (.agg ℓ p cols g ss gs c) R T τ, ∀ j d, row[j]? = some d →
       d ∈ W O tms ags doms B₀ (lvl (p, j)) := by
@@ -398,13 +407,20 @@ theorem agg_vals {N : Set Voc.ℰ} {lvl : Voc.ℰ × ℕ → ℕ} {R : Interpret
   | filter φ => exact hc.elim
   | guarded π φs =>
   rintro row ⟨vb, hvb, gv, hgv, hfin, M, hM, w, hw, rfl⟩ j d hd
+  have hgl : gv.length = gs.length := by
+    rw [proj_eval] at hgv
+    have := evalList_length hgv
+    simpa using this
+  have hjn : j < gs.length + (Voc.ι' g).2 := by
+    have := (List.getElem?_eq_some_iff.1 hd).1
+    simpa [hgl] using this
   -- every value of a valuation of the clause is one level below every column
   have hval : ∀ v ∈ Clause.sem R (.guarded π φs), ∀ x a, v x = some a →
       a ∈ below O tms ags doms B₀ (lvl (p, j)) := by
     rintro v ⟨⟨κ, hκ, hvκ⟩, _⟩ x a hxa
     obtain ⟨hN, hlv⟩ := hc κ hκ
     rcases guard_prop hR κ hN v hvκ x a hxa with ⟨q, i, hat, ha⟩ | hca
-    · exact W_below O tms ags doms B₀ (hlv x q i hat j) ha
+    · exact W_below O tms ags doms B₀ (hlv x q i hat j hjn) ha
     · exact base_below O tms ags doms B₀ _ (hcc κ hκ hca)
   rcases Nat.lt_or_ge j gv.length with hj | hj
   · -- a group column
@@ -451,7 +467,7 @@ def DefFlows (N : Set Voc.ℰ) (stab : Set Voc.𝔽) (lvl : Voc.ℰ × ℕ → �
   | .let_ _ true p _ _ => p ∉ N
   | .table _ false p cols _ a _ =>
     ClauseFlows N stab lvl a p (colTerms cols) ∧ ConstsIn B₀ a ∧ ∀ t ∈ colTerms cols, t ∈ tms
-  | .agg _ p _ g ss _ c => AggFlows N lvl c p ∧ ConstsIn B₀ c ∧ (g, ss) ∈ ags ∧
+  | .agg _ p _ g ss gs c => AggFlows N lvl c p (gs.length + (Voc.ι' g).2) ∧ ConstsIn B₀ c ∧ (g, ss) ∈ ags ∧
       ∀ π φs, c = .guarded π φs → ∀ κ ∈ π.toList, guardVars κ ∈ doms
   | _ => True
 
