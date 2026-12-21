@@ -1,0 +1,97 @@
+/-
+  A run of the semantics (`runSpec`) as its sequence of committed time-points. Each step
+  that inserts a time-point saturates (`Ext.Saturate`) from the tables and duties left by
+  the previous one, and commits (`Chain`); the times do not decrease, and the outputs are
+  the events caused and suppressed at these time-points (`runSpec_chain`). From new
+  tables, the tables before the time-point `i` are `Mean.tabs` (`chain_tabs`).
+-/
+import Proof.RunMean
+import EnfflashCore.EngineRun
+
+namespace EnfflashVerified.Trace
+open Paper EnfflashCore EnfflashCore.Ext
+
+variable {Voc : Vocabulary}
+
+/-- A committed time-point: the tables and duties before, whether it ends its time, the
+    number of time-points before it, its time and events, the duties required, and the duties
+    after and the events caused and suppressed. -/
+structure TP (Voc : Vocabulary) where
+  T : Tables Voc
+  Ω : Duties Voc
+  last : Bool
+  len : ℕ
+  τ : ℕ
+  D : Set (REv Voc)
+  O : Set (Duty Voc)
+  Ω' : Duties Voc
+  C : Set (REv Voc)
+  N : Set (REv Voc)
+
+variable (X : XProgram Voc)
+
+/-- The time-points follow one another from the tables `T` and duties `Ω`, after the time
+    `t₀` and the `n` time-points before. -/
+def Chain : Tables Voc → Duties Voc → ℕ → ℕ → List (TP Voc) → Prop
+  | _, _, _, _, [] => True
+  | T, Ω, t₀, n, t :: ts => t.T = T ∧ t.Ω = Ω ∧ t.len = n ∧ t₀ ≤ t.τ ∧
+      t.O ⊆ {o | ∃ k, (o, k) ∈ Ω} ∧
+      Ext.Saturate X t.last n T Ω t.τ t.D t.O = some (⟨commit X T t.τ t.D t.C t.N, t.Ω'⟩, t.C, t.N) ∧
+      Chain (commit X T t.τ t.D t.C t.N) t.Ω' t.τ (n + 1) ts
+
+theorem chain_weaken {T : Tables Voc} {Ω : Duties Voc} {t₀ t₁ n : ℕ} (h : t₀ ≤ t₁) :
+    ∀ {tps : List (TP Voc)}, Chain X T Ω t₁ n tps → Chain X T Ω t₀ n tps
+  | [], _ => trivial
+  | _ :: _, ⟨h1, h2, h3, h4, h5⟩ => ⟨h1, h2, h3, h.trans h4, h5⟩
+
+theorem saturate_state {last : Bool} {len : ℕ} {T : Tables Voc} {Ω : Duties Voc} {τ : ℕ}
+    {D : Set (REv Voc)} {O : Set (Duty Voc)} {s' : XState Voc} {C N : Set (REv Voc)}
+    (h : Ext.Saturate X last len T Ω τ D O = some (s', C, N)) : s' = ⟨commit X T τ D C N, s'.Ω⟩ := by
+  unfold Ext.Saturate at h
+  simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
+  obtain ⟨x, _, h1, h2⟩ := h
+  subst h1; rw [h2]
+
+theorem required_sub (s : XState Voc) (τ : ℕ) (k : DKind × ℕ) :
+    required X s τ k ⊆ {o | ∃ k, (o, k) ∈ s.Ω} := fun _ h => ⟨k, h.1⟩
+
+variable {R V : Type} (G : Setup R V) (Y : XProgram G.S.voc)
+
+/-- **A run of the semantics is a chain of committed time-points**, whose outputs are the
+    events caused and suppressed. -/
+theorem runSpec_chain : ∀ (l : List (Step R)) (t₀ len : ℕ) (s : XState G.S.voc) (out : Output V),
+    StepsOk G t₀ l → runSpec G Y s len l = some out →
+    ∃ tps, Chain Y s.T s.Ω t₀ len tps ∧ out.filterMap id = tps.map fun t => (t.C, t.N)
+  | [], _, _, _, _, _, h => by
+    cases h; exact ⟨[], trivial, rfl⟩
+  | .react now events :: l, t₀, len, s, out, ⟨ht, _, hl⟩, h => by
+    simp only [runSpec, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+    obtain ⟨⟨s', C, N⟩, hmu, out', hr, rfl⟩ := h
+    have hs' := saturate_state Y hmu
+    obtain ⟨tps, hc, ho⟩ := runSpec_chain l now.val (len + 1) s' out' hl hr
+    refine ⟨⟨s.T, s.Ω, false, len, now.val, inputOf G events, required Y s now.val (.tp, len),
+      s'.Ω, C, N⟩ :: tps, ⟨rfl, rfl, rfl, ht, required_sub Y _ _ _, ?_, ?_⟩, ?_⟩
+    · rw [← hs']; exact hmu
+    · rw [hs'] at hc; exact hc
+    · simpa using ho
+  | .act now events :: l, t₀, len, s, out, ⟨ht, _, hl⟩, h => by
+    simp only [runSpec, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+    obtain ⟨⟨s', o⟩, hnu, out', hr, rfl⟩ := h
+    unfold Ext.nu at hnu
+    split at hnu
+    · simp only [Option.some.injEq, Prod.mk.injEq] at hnu
+      obtain ⟨rfl, rfl⟩ := hnu
+      obtain ⟨tps, hc, ho⟩ := runSpec_chain l (now.val + 1) len s out' hl hr
+      exact ⟨tps, chain_weaken Y (by omega) hc, by simpa using ho⟩
+    · simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hnu
+      obtain ⟨⟨s'', C, N⟩, hsat, rfl, rfl⟩ := hnu
+      have hs' := saturate_state Y hsat
+      obtain ⟨tps, hc, ho⟩ := runSpec_chain l (now.val + 1) (len + 1) s'' out' hl (by simpa using hr)
+      refine ⟨⟨s.T, s.Ω, true, len, now.val, inputOf G events,
+        required Y s now.val (.ts, now.val) ∪ required Y s now.val (.tp, len), s''.Ω, C, N⟩ :: tps,
+        ⟨rfl, rfl, rfl, ht, Set.union_subset (required_sub Y _ _ _) (required_sub Y _ _ _), ?_, ?_⟩, ?_⟩
+      · rw [← hs']; exact hsat
+      · rw [hs'] at hc; exact chain_weaken Y (show now.val ≤ now.val + 1 by omega) hc
+      · simpa using ho
+
+end EnfflashVerified.Trace

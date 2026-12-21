@@ -10,3 +10,4 @@ import Proof.ReadMean
 import Proof.Mono
 import Proof.KeepPN
 import Proof.RulesBack
+import Proof.Trace
