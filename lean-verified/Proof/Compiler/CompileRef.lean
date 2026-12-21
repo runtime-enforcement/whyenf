@@ -29,13 +29,14 @@ theorem compile_ref {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormula
     ∃ mh en lets items, EF.compileLets sg tnf.letMap mh en lets 0 = .ok items ∧
       ∀ {N0 : List String}, (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) → NamesInj M N0 →
       (∀ a0, EF.Item.let_ a0 ∈ items → ∀ i, RowsOut M σ i a0) →
+      (∀ a0, EF.Item.let_ a0 ∈ items → ∀ i, RowsIn M σ i a0) →
       ∀ it' ∈ prog.items, ∃ it ∈ items, ItemRef M σ it it' := by
   obtain ⟨mh, en, lets, items, hitems, p0, q, hp0, hq, hprog⟩ := compile_items h
-  refine ⟨mh, en, lets, items, hitems, fun hN hinj hrows it' hit' => ?_⟩
+  refine ⟨mh, en, lets, items, hitems, fun hN hinj hrows hrowsIn it' hit' => ?_⟩
   subst hp0
   rw [hprog] at hit'
   obtain ⟨itq, hitq, h2⟩ := reorder_ref (M := M) (σ := σ) q it' hit'
-  obtain ⟨it, hit, h1⟩ := compress_ref hq hN hinj hrows itq hitq
+  obtain ⟨it, hit, h1⟩ := compress_ref hq hN hinj hrows hrowsIn itq hitq
   exact ⟨it, hit, h1.trans h2⟩
 
 end EnfflashVerified

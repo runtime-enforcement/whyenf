@@ -21,7 +21,7 @@ theorem itemY_eq_table {d d' : EF.TableDef}
 theorem OptRef.trans {Y : Set S.voc.𝕍} : ∀ {r r' r'' : Option EF.EClause},
     OptRef M σ Y r r' → OptRef M σ Y r' r'' → OptRef M σ Y r r''
   | none, none, none, _, _ => trivial
-  | some _, some _, some _, h, h' => CRef.trans h h'
+  | some _, some _, some _, h, h' => Ref.trans h h'
   | none, some _, _, h, _ => h.elim
   | some _, none, _, h, _ => h.elim
   | none, none, some _, _, h => h.elim
@@ -46,11 +46,11 @@ theorem ItemRef.trans {it it' it'' : EF.Item} (h1 : ItemRef M σ it it') (h2 : I
 /-- A map of clauses that keeps every clause, at the same values. -/
 def KeepsClauses (M : EFNames V) (σ : Str S.voc.toSignature) (f : EF.EClause → Except String EF.EClause) :
     Prop :=
-  ∀ c c', f c = .ok c' → ∀ v i, EHolds M σ v i c → EHolds M σ v i c'
+  ∀ c c', f c = .ok c' → ∀ v i, EHolds M σ v i c ↔ EHolds M σ v i c'
 
 theorem keeps_cref {f : EF.EClause → Except String EF.EClause} (hf : KeepsClauses M σ f)
-    {c c' : EF.EClause} (h : f c = .ok c') (Y : Set S.voc.𝕍) : CRef M σ Y c c' :=
-  fun v i hv => ⟨v, fun _ _ => rfl, hf c c' h v i hv⟩
+    {c c' : EF.EClause} (h : f c = .ok c') (Y : Set S.voc.𝕍) : Ref M σ Y c c' :=
+  ⟨fun v i hv => ⟨v, fun _ _ => rfl, (hf c c' h v i).1 hv⟩, fun v i hv => (hf c c' h v i).2 hv⟩
 
 theorem mapItem_ref {f : EF.EClause → Except String EF.EClause} (hf : KeepsClauses M σ f)
     {drop : String} {it it' : EF.Item} (h : EF.mapItem f drop it = .ok (some it')) :
@@ -76,7 +76,7 @@ theorem mapItem_ref {f : EF.EClause → Except String EF.EClause} (hf : KeepsCla
     | none =>
       rw [hrem] at hrm
       simp only [Option.mapM, pure, Except.pure, Except.ok.injEq] at hrm; subst hrm
-      simp [OptRef]
+      trivial
     | some r =>
       rw [hrem] at hrm
       simp only [Option.mapM] at hrm
@@ -103,9 +103,9 @@ theorem reorder_ref (p : EF.Program) :
   · rename_i q hq
     obtain ⟨it, hit, hmi⟩ := (mapClauses_out hq).1 it' hit'
     refine ⟨it, hit, mapItem_ref ?_ hmi⟩
-    intro c c' hc v i hv
+    intro c c' hc v i
     simp only [pure, Except.pure, Except.ok.injEq] at hc; subst hc
-    exact (reorder_eholds c).2 hv
+    exact (reorder_eholds c).symm
   · exact ⟨it', hit', itemRef_refl it'⟩
 
 end EnfflashVerified

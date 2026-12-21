@@ -28,6 +28,18 @@ theorem CRef.mono {Y Y' : Set S.voc.𝕍} {c c' : EF.EClause} (h : CRef M σ Y c
   obtain ⟨w, hw, h'⟩ := h v i hv
   exact ⟨w, fun y hy => hw y (hY hy), h'⟩
 
+/-- `c'` refines `c` both ways: forward on `Y` (`CRef`), and where `c'` holds, `c` holds at the
+    same values. -/
+def Ref (M : EFNames V) (σ : Str S.voc.toSignature) (Y : Set S.voc.𝕍) (c c' : EF.EClause) : Prop :=
+  CRef M σ Y c c' ∧ ∀ v i, EHolds M σ v i c' → EHolds M σ v i c
+
+theorem Ref.refl (Y : Set S.voc.𝕍) (c : EF.EClause) : Ref M σ Y c c :=
+  ⟨CRef.refl Y c, fun _ _ h => h⟩
+
+theorem Ref.trans {Y : Set S.voc.𝕍} {c c' c'' : EF.EClause} (h1 : Ref M σ Y c c')
+    (h2 : Ref M σ Y c' c'') : Ref M σ Y c c'' :=
+  ⟨h1.1.trans h2.1, fun v i h => h1.2 v i (h2.2 v i h)⟩
+
 /-- **One inlining refines**, on the variables that are not the alias's existential ones. -/
 theorem inline_cref {a : EF.LetDef} {cl cl' : EF.EClause} (h : EF.inlineInClause a cl = .ok cl')
     (hinj : ∀ x ∈ hostVars cl ++ letVars a, ∀ y ∈ hostVars cl ++ letVars a,
@@ -73,20 +85,20 @@ def itemY (M : EFNames V) : EF.Item → Set S.voc.𝕍
 def OptRef (M : EFNames V) (σ : Str S.voc.toSignature) (Y : Set S.voc.𝕍) :
     Option EF.EClause → Option EF.EClause → Prop
   | none, none => True
-  | some c, some c' => CRef M σ Y c c'
+  | some c, some c' => Ref M σ Y c c'
   | _, _ => False
 
 /-- `it'` is `it` with refined clauses. -/
 def ItemRef (M : EFNames V) (σ : Str S.voc.toSignature) : EF.Item → EF.Item → Prop
   | .let_ d, .let_ d' => (∀ c, { d' with clause := c } = { d with clause := c }) ∧
-      CRef M σ (itemY (S := S) M (.let_ d)) d.clause d'.clause
+      Ref M σ (itemY (S := S) M (.let_ d)) d.clause d'.clause
   | .table d, .table d' => (∀ c r, { d' with add := c, remove := r } = { d with add := c, remove := r }) ∧
-      CRef M σ (itemY (S := S) M (.table d)) d.add d'.add ∧
+      Ref M σ (itemY (S := S) M (.table d)) d.add d'.add ∧
       OptRef M σ (itemY (S := S) M (.table d)) d.remove d'.remove
   | .agg d, .agg d' => (∀ c, { d' with clause := c } = { d with clause := c }) ∧
-      CRef M σ Set.univ d.clause d'.clause
+      Ref M σ Set.univ d.clause d'.clause
   | .top d, .top d' => (∀ c, { d' with clause := c } = { d with clause := c }) ∧
-      CRef M σ Set.univ d.clause d'.clause
+      Ref M σ Set.univ d.clause d'.clause
   | _, _ => False
 
 theorem letVars_host (a : EF.LetDef) : ∀ x ∈ letVars a, x ∈ hostVars a.clause := by
@@ -107,7 +119,7 @@ theorem letVars_host (a : EF.LetDef) : ∀ x ∈ letVars a, x ∈ hostVars a.cla
 /-- The rows of an alias that refines a let come from its clause. -/
 theorem rowsOut_ref {a0 a : EF.LetDef} (h : ItemRef M σ (.let_ a0) (.let_ a)) {i : ℕ}
     (hr : RowsOut M σ i a0) : RowsOut M σ i a := by
-  obtain ⟨he, hc⟩ := h
+  obtain ⟨he, hc, -⟩ := h
   have hname : a.name = a0.name := by simpa using congrArg EF.LetDef.name (he a.clause)
   have hpar : a.params = a0.params := by simpa using congrArg EF.LetDef.params (he a.clause)
   intro ev hev hn
@@ -119,16 +131,28 @@ theorem rowsOut_ref {a0 a : EF.LetDef} (h : ItemRef M σ (.let_ a0) (.let_ a)) {
   rw [hpar]
   exact forall₂_imp_mem hps fun p hp d h => (hag p hp).trans h
 
+/-- The rows of a let's clause are rows of an alias that refines it. -/
+theorem rowsIn_ref {a0 a : EF.LetDef} (h : ItemRef M σ (.let_ a0) (.let_ a)) {i : ℕ}
+    (hr : RowsIn M σ i a0) : RowsIn M σ i a := by
+  obtain ⟨he, -, hb⟩ := h
+  have hname : a.name = a0.name := by simpa using congrArg EF.LetDef.name (he a.clause)
+  have hpar : a.params = a0.params := by simpa using congrArg EF.LetDef.params (he a.clause)
+  intro ds ⟨v', hE, hps⟩
+  rw [hname]
+  exact hr ds ⟨v', hb v' i hE, by rw [← hpar]; exact hps⟩
+
 /-- `M` gives distinct numbers to the names of `N0`. -/
 def NamesInj (M : EFNames V) (N0 : List String) : Prop :=
   ∀ x ∈ N0, ∀ y ∈ N0, M.var x = M.var y → x = y
 
 theorem clause_step {a : EF.LetDef} {cl cl' : EF.EClause} (h : EF.inlineInClause a cl = .ok cl')
     {N0 : List String} (hinj : NamesInj M N0) (hcl : ∀ x ∈ hostVars cl, x ∈ N0)
-    (ha : ∀ x ∈ letVars a, x ∈ N0) (hrows : ∀ i, RowsOut M σ i a) {Y : Set S.voc.𝕍}
+    (ha : ∀ x ∈ letVars a, x ∈ N0) (hrows : ∀ i, RowsOut M σ i a) (hrowsIn : ∀ i, RowsIn M σ i a)
+    {Y : Set S.voc.𝕍}
     (hY : EF.mentionsIn a.name cl = true → ∀ y ∈ Y, ∀ x ∈ EF.innerVars a, M.var x ≠ y) :
-    CRef M σ Y cl cl' ∧ ∀ x ∈ hostVars cl', x ∈ N0 := by
-  refine ⟨?_, fun x hx => (inline_vars h hx).elim (hcl x) (ha x)⟩
+    Ref M σ Y cl cl' ∧ ∀ x ∈ hostVars cl', x ∈ N0 := by
+  refine ⟨⟨?_, fun v i hv => inline_back h (fun x hx y hy => hinj x (ha x hx) y (ha y hy))
+    (hrowsIn i) hv⟩, fun x hx => (inline_vars h hx).elim (hcl x) (ha x)⟩
   cases hm : EF.mentionsIn a.name cl
   · rw [inline_keep h hm]; exact CRef.refl _ _
   · refine inline_cref h (fun x hx y hy => hinj x ?_ y ?_) hrows (hY hm)
@@ -171,12 +195,17 @@ def Inv (M : EFNames V) (σ : Str S.voc.toSignature) (N0 : List String) (p0 pk :
 theorem inv_step {N0 : List String} (hinj : NamesInj M N0) {p0 pk pk' : EF.Program} {a : EF.LetDef}
     (hinv : Inv M σ N0 p0 pk) (ha : EF.Item.let_ a ∈ pk.items) (hs : EF.aliasSafe pk a = true)
     (hm : EF.mapClauses pk (EF.inlineInClause a) a.name = .ok pk')
-    (hrows0 : ∀ a0, EF.Item.let_ a0 ∈ p0.items → ∀ i, RowsOut M σ i a0) : Inv M σ N0 p0 pk' := by
+    (hrows0 : ∀ a0, EF.Item.let_ a0 ∈ p0.items → ∀ i, RowsOut M σ i a0)
+    (hrowsIn0 : ∀ a0, EF.Item.let_ a0 ∈ p0.items → ∀ i, RowsIn M σ i a0) : Inv M σ N0 p0 pk' := by
   obtain ⟨hagg, hfresh⟩ := aliasSafe_out hs
   obtain ⟨⟨ia, hia, hrefa⟩, hnames_a⟩ := hinv _ ha
   have hrows : ∀ i, RowsOut M σ i a := by
     cases ia with
     | let_ a0 => exact fun i => rowsOut_ref hrefa (hrows0 a0 hia i)
+    | _ => exact absurd hrefa (by simp [ItemRef])
+  have hrowsIn : ∀ i, RowsIn M σ i a := by
+    cases ia with
+    | let_ a0 => exact fun i => rowsIn_ref hrefa (hrowsIn0 a0 hia i)
     | _ => exact absurd hrefa (by simp [ItemRef])
   have haN : ∀ x ∈ letVars a, x ∈ N0 := fun x hx =>
     hnames_a x (List.mem_append_right _ (letVars_host a x hx))
@@ -204,7 +233,7 @@ theorem inv_step {N0 : List String} (hinj : NamesInj M N0) {p0 pk pk' : EF.Progr
         have := hinj x (hinner x hx) q hqN hxq; subst this
         exact hfresh x hx (namesAt_let hitk (by simpa using hne) hm' x hq')
       obtain ⟨hcr, hcn⟩ := clause_step hc' hinj (fun x hx => hnk x (List.mem_append_right _ hx))
-        haN hrows hY
+        haN hrows hrowsIn hY
       refine ⟨⟨_, hit0, fun c => he c, hc.trans hcr⟩, fun x hx => ?_⟩
       rcases List.mem_append.1 hx with hx | hx
       · exact hnk x (List.mem_append_left _ hx)
@@ -231,7 +260,7 @@ theorem inv_step {N0 : List String} (hinj : NamesInj M N0) {p0 pk pk' : EF.Progr
         have := hinj x (hinner x hx) q hqN hxq; subst this
         exact hfresh x hx (namesAt_table hitk hm' x hq')
       obtain ⟨hcr, hcn⟩ := clause_step hadd hinj
-        (fun x hx => hnk x (List.mem_append_left _ (List.mem_append_right _ hx))) haN hrows
+        (fun x hx => hnk x (List.mem_append_left _ (List.mem_append_right _ hx))) haN hrows hrowsIn
         (fun hm' => hY (.inl hm'))
       cases hrem : dk.remove with
       | none =>
@@ -250,13 +279,13 @@ theorem inv_step {N0 : List String} (hinj : NamesInj M N0) {p0 pk pk' : EF.Progr
         obtain ⟨r', hr', hrm⟩ := bind_ok' hrm
         simp only [pure, Except.pure, Except.ok.injEq] at hrm; subst hrm
         obtain ⟨hcr2, hcn2⟩ := clause_step hr' hinj
-          (fun x hx => hnk x (List.mem_append_right _ (by simp [hrem, hx]))) haN hrows
+          (fun x hx => hnk x (List.mem_append_right _ (by simp [hrem, hx]))) haN hrows hrowsIn
           (fun hm' => hY (.inr (by rw [hrem]; simp [hm'])))
         refine ⟨⟨_, hit0, fun c r => he c r, hc.trans hcr, ?_⟩, fun x hx => ?_⟩
         · rw [hrem] at hr
           cases hd0 : d0.remove with
           | none => rw [hd0] at hr; exact hr.elim
-          | some r0 => rw [hd0] at hr; exact CRef.trans hr hcr2
+          | some r0 => rw [hd0] at hr; exact Ref.trans hr hcr2
         · simp only [itemNames, List.mem_append, Option.map_some, Option.getD_some] at hx
           rcases hx with (hx | hx) | hx
           · exact hnk x (List.mem_append_left _ (List.mem_append_left _ hx))
@@ -276,7 +305,7 @@ theorem inv_step {N0 : List String} (hinj : NamesInj M N0) {p0 pk pk' : EF.Progr
         have := hagg _ hitk
         simp only [EF.aggSafe, hm', Bool.not_true, Bool.false_or, List.isEmpty_iff] at this
         rw [this] at hx; cases hx
-      obtain ⟨hcr, hcn⟩ := clause_step hc' hinj hnk haN hrows hY
+      obtain ⟨hcr, hcn⟩ := clause_step hc' hinj hnk haN hrows hrowsIn hY
       exact ⟨⟨_, hit0, fun c => he c, hc.trans hcr⟩, hcn⟩
     | _ => exact absurd href (by simp [ItemRef])
   | top dk =>
@@ -292,32 +321,37 @@ theorem inv_step {N0 : List String} (hinj : NamesInj M N0) {p0 pk pk' : EF.Progr
         have := hagg _ hitk
         simp only [EF.aggSafe, hm', Bool.not_true, Bool.false_or, List.isEmpty_iff] at this
         rw [this] at hx; cases hx
-      obtain ⟨hcr, hcn⟩ := clause_step hc' hinj hnk haN hrows hY
+      obtain ⟨hcr, hcn⟩ := clause_step hc' hinj hnk haN hrows hrowsIn hY
       exact ⟨⟨_, hit0, fun c => he c, hc.trans hcr⟩, hcn⟩
     | _ => exact absurd href (by simp [ItemRef])
 
 theorem itemRef_refl (it : EF.Item) : ItemRef M σ it it := by
   cases it with
-  | let_ d => exact ⟨fun _ => rfl, CRef.refl _ _⟩
+  | let_ d => exact ⟨fun _ => rfl, Ref.refl _ _⟩
   | table d =>
-    refine ⟨fun _ _ => rfl, CRef.refl _ _, ?_⟩
-    cases d.remove <;> simp [OptRef, CRef.refl]
-  | agg d => exact ⟨fun _ => rfl, CRef.refl _ _⟩
-  | top d => exact ⟨fun _ => rfl, CRef.refl _ _⟩
+    refine ⟨fun _ _ => rfl, Ref.refl _ _, ?_⟩
+    cases d.remove
+    · trivial
+    · exact Ref.refl _ _
+  | agg d => exact ⟨fun _ => rfl, Ref.refl _ _⟩
+  | top d => exact ⟨fun _ => rfl, Ref.refl _ _⟩
 
 theorem inv_chain {N0 : List String} (hinj : NamesInj M N0) {p0 : EF.Program}
-    (hrows0 : ∀ a0, EF.Item.let_ a0 ∈ p0.items → ∀ i, RowsOut M σ i a0) :
+    (hrows0 : ∀ a0, EF.Item.let_ a0 ∈ p0.items → ∀ i, RowsOut M σ i a0)
+    (hrowsIn0 : ∀ a0, EF.Item.let_ a0 ∈ p0.items → ∀ i, RowsIn M σ i a0) :
     ∀ {pk q : EF.Program}, Compressed pk q → Inv M σ N0 p0 pk → Inv M σ N0 p0 q
   | _, _, .refl _, h => h
-  | _, _, .step a ha hs hm hq, h => inv_chain hinj hrows0 hq (inv_step hinj h ha hs hm hrows0)
+  | _, _, .step a ha hs hm hq, h =>
+    inv_chain hinj hrows0 hrowsIn0 hq (inv_step hinj h ha hs hm hrows0 hrowsIn0)
 
 /-- **Compression refines**: each item of the compressed program is an item of the program
     with clauses that refine its own, if every row of a let comes from its clause. -/
 theorem compress_ref {p q : EF.Program} (h : EF.compressAliasLets p = .ok q) {N0 : List String}
     (hN : ∀ it ∈ p.items, ∀ x ∈ itemNames it, x ∈ N0) (hinj : NamesInj M N0)
-    (hrows0 : ∀ a0, EF.Item.let_ a0 ∈ p.items → ∀ i, RowsOut M σ i a0) :
+    (hrows0 : ∀ a0, EF.Item.let_ a0 ∈ p.items → ∀ i, RowsOut M σ i a0)
+    (hrowsIn0 : ∀ a0, EF.Item.let_ a0 ∈ p.items → ∀ i, RowsIn M σ i a0) :
     ∀ it' ∈ q.items, ∃ it ∈ p.items, ItemRef M σ it it' := fun it' hit' =>
-  (inv_chain hinj hrows0 (compress_chain h) (fun it hit => ⟨⟨it, hit, itemRef_refl it⟩, hN it hit⟩)
+  (inv_chain hinj hrows0 hrowsIn0 (compress_chain h) (fun it hit => ⟨⟨it, hit, itemRef_refl it⟩, hN it hit⟩)
     it' hit').1
 
 end EnfflashVerified
