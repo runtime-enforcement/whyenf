@@ -478,4 +478,86 @@ theorem items_out : ∀ {its : List EF.Item} {acc acc' : ItemsAcc} {s t sf : St}
       · rw [he]; exact List.mem_append.2 (.inl hd)
       · rw [he]; exact hd
 
+/-! ### The whole program -/
+
+theorem ok_init : Ok ({} : St) := ⟨rfl, fun _ _ h => by simp [AMap.find] at h, by decide, by decide⟩
+
+theorem setOrders_ok : ∀ {l : List (String × List Nat)} {s t : St} {u : Unit},
+    Runs (setOrders l) s u t → Ok s → Ok t
+  | [], s, t, u, h, hs => by simp only [setOrders] at h; obtain ⟨-, rfl⟩ := runs_pure h; exact hs
+  | (n, o) :: rest, s, t, u, h, hs => by
+    simp only [setOrders] at h
+    obtain ⟨s', t1, hg, h2⟩ := runs_bind h
+    obtain ⟨rfl, rfl⟩ := runs_get hg
+    split at h2
+    · obtain ⟨u, t2, hu, _⟩ := runs_bind h2; exact (runs_throw hu).elim
+    · obtain ⟨u, t2, hu, h3⟩ := runs_bind h2
+      obtain ⟨-, rfl⟩ := runs_pure hu
+      obtain ⟨u', t3, hm, h4⟩ := runs_bind h3
+      have := runs_modify hm
+      subst this
+      exact setOrders_ok h4 ⟨hs.names, hs.vars, hs.apart, hs.bound⟩
+
+theorem declare_step : ∀ {l : List (String × Core.Rel)} {s t : St} {u : Unit},
+    Runs (declare l) s u t → Step s t
+  | [], s, t, u, h => by simp only [declare] at h; exact pure_step h
+  | (n, r) :: rest, s, t, u, h => by
+    simp only [declare] at h
+    obtain ⟨u1, t1, h1, h2⟩ := runs_bind h
+    obtain ⟨p, hp, -⟩ := runs_map h1
+    exact (relation_step hp).trans (declare_step h2)
+
+theorem declareBuiltins_step : ∀ {l : List String} {s t : St} {u : Unit},
+    Runs (declareBuiltins l) s u t → Step s t
+  | [], s, t, u, h => by simp only [declareBuiltins] at h; exact pure_step h
+  | n :: rest, s, t, u, h => by
+    simp only [declareBuiltins] at h
+    obtain ⟨s', t1, hg, h2⟩ := runs_bind h
+    obtain ⟨rfl, rfl⟩ := runs_get hg
+    split at h2
+    · obtain ⟨u1, t2, h3, h4⟩ := runs_bind h2
+      obtain ⟨p, hp, -⟩ := runs_map h3
+      exact (relation_step hp).trans (declareBuiltins_step h4)
+    · obtain ⟨u1, t2, h3, h4⟩ := runs_bind h2
+      exact (pure_step h3).trans (declareBuiltins_step h4)
+
+/-- **The loaded program and the final state of the loader.** -/
+theorem load_out {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l) :
+    ∃ s0 sf : St, Ok s0 ∧ Step s0 sf ∧ Ok sf ∧ l.rels = sf.rels.toList ∧
+      (∀ d ∈ l.prog.defs, ∃ it ∈ pg.items, DefOf s0 sf it d) ∧
+      (∀ it ∈ pg.items, (∃ d ∈ l.prog.defs, DefOf s0 sf it d) ∨ FilterOf s0 sf it) := by
+  unfold load at h
+  simp only [Except.map] at h
+  split at h
+  · cases h
+  rename_i r hr
+  simp only [Except.ok.injEq] at h
+  subst h
+  have hR : Runs _ {} r.1 r.2 := hr
+  obtain ⟨os, t1, h1, h2⟩ := runs_bind hR
+  obtain ⟨-, rfl⟩ := runs_lift h1
+  obtain ⟨u1, t2, h3, h4⟩ := runs_bind h2
+  have hok2 := setOrders_ok h3 ok_init
+  obtain ⟨u2, t3, h5, h6⟩ := runs_bind h4
+  obtain ⟨u3, t4, h7, h8⟩ := runs_bind h6
+  obtain ⟨u4, t5, h9, h10⟩ := runs_bind h8
+  have s5 := (declare_step h5).trans ((declareBuiltins_step h7).trans (declare_step h9))
+  have hok5 := (s5 hok2).2.1
+  obtain ⟨acc, t6, h11, h12⟩ := runs_bind h10
+  have s6 := items_step h11
+  obtain ⟨⟨exl, secs⟩, t7, h13, h14⟩ := runs_bind h12
+  have s7 := sectionList_step h13
+  obtain ⟨sg, t8, hg, h15⟩ := runs_bind h14
+  obtain ⟨hsg, ht8⟩ := runs_get hg
+  subst sg; subst t8
+  obtain ⟨hl, -⟩ := runs_pure h15
+  have hok6 := (s6 hok5).2.1
+  obtain ⟨o1, o2, -⟩ := items_out h11 hok5 s7
+  refine ⟨t5, t7, hok5, s6.trans s7, (s7 hok6).2.1, by rw [← hl], fun d hd => ?_, fun it hit => ?_⟩
+  · rw [← hl] at hd
+    rcases o1 d hd with hd' | r'
+    · simp at hd'
+    · exact r'
+  · rw [← hl]; exact o2 it hit
+
 end EnfflashVerified.LoadProof

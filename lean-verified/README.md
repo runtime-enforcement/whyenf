@@ -383,6 +383,15 @@ is left relates them to the formula the compiler was given.
   trigger at an earlier time-point of the window (`held_row`). From the trigger to the held
   formula `φ` is the normalization of triggers (C4) and `pastUnder_sound`.
   Axioms of all these: propext, Classical.choice, Quot.sound.
+  The whole program (`Compiler/LoadProg.lean`): the loader's loops are now recursions, and it
+  sets the column orders of aggregations before any clause, so that orders never change while
+  clauses load (outputs unchanged). Every step of `Load.load` only extends its state
+  (`items_step`, `sectionList_step`), and `load_out`: every definition of the loaded program
+  comes from an item of the `.ef` program (`DefOf`: its name and columns have their numbers in
+  the final state, and each of its clauses is `Load.clause` of the item's clause, run between
+  the state after the declarations and the final one, `LoadedIn`), and every item gives a
+  definition or a filter let (`FilterOf`). This gives the `Loaded` hypothesis of the C2
+  theorems, with one final state for all.
   With C1 and `readback_means`, each let, table and aggregation of the
   program means the formula of the let of the compiler it comes from; a held table means
   `◆_[0,b-a] φ'`, so that its excuse at the deadline gives `◇_[a,b] φ` at the trigger
