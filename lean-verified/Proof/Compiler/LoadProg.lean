@@ -84,7 +84,7 @@ theorem modify_step {f : St → St} (hf : ∀ s, f s = { s with testReads := (f 
   subst this
   rw [hf s]
   exact fun hs => ⟨⟨fun _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ h => h, ⟨[], by simp⟩,
-    fun _ _ h => h, Nat.le_refl _⟩, ⟨hs.names, hs.vars, hs.apart, hs.bound⟩, rfl⟩
+    fun _ _ h => h, Nat.le_refl _⟩, ⟨hs.names, hs.vars, hs.apart, hs.bound, hs.varsInj, hs.numName⟩, rfl⟩
 
 theorem item_step {acc acc' : ItemsAcc} {it : EF.Item} {s t : St}
     (h : Runs (item acc it) s acc' t) : Step s t := by
@@ -480,7 +480,8 @@ theorem items_out : ∀ {its : List EF.Item} {acc acc' : ItemsAcc} {s t sf : St}
 
 /-! ### The whole program -/
 
-theorem ok_init : Ok ({} : St) := ⟨rfl, fun _ _ h => by simp [AMap.find] at h, by decide, by decide⟩
+theorem ok_init : Ok ({} : St) := ⟨rfl, fun _ _ h => by simp [AMap.find] at h, by decide, by decide,
+  fun _ _ _ h => by simp [AMap.find] at h, fun _ _ h => by simp [AMap.find] at h⟩
 
 theorem setOrders_ok : ∀ {l : List (String × List Nat)} {s t : St} {u : Unit},
     Runs (setOrders l) s u t → Ok s → Ok t
@@ -496,7 +497,7 @@ theorem setOrders_ok : ∀ {l : List (String × List Nat)} {s t : St} {u : Unit}
       obtain ⟨u', t3, hm, h4⟩ := runs_bind h3
       have := runs_modify hm
       subst this
-      exact setOrders_ok h4 ⟨hs.names, hs.vars, hs.apart, hs.bound⟩
+      exact setOrders_ok h4 ⟨hs.names, hs.vars, hs.apart, hs.bound, hs.varsInj, hs.numName⟩
 
 theorem declare_step : ∀ {l : List (String × Core.Rel)} {s t : St} {u : Unit},
     Runs (declare l) s u t → Step s t
