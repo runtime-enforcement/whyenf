@@ -261,9 +261,9 @@ def removeClause (c : EClause) (t : TableDef) (reads : List Nat) : LM (Core.Clau
     throw s!"the remove clause of {t.name} has no guards"
   clause c [] reads
 
-def aggregation (name : String) (columns : List (String × Ty)) (f : Nat) (args : List TE)
-    (groups : List String) (results : List (String × Ty)) (body : EClause) (reads : List Nat) :
-    LM (Core.Def × List Nat) := do
+/-- The order of the columns of an aggregation: each column is a group or a result. -/
+def aggOrder (name : String) (columns : List (String × Ty)) (groups : List String)
+    (results : List (String × Ty)) : Except String (List Nat) := do
   let order ← columns.mapM fun (c, _) =>
     match groups.findIdx? (· == c) with
     | some i => pure i
@@ -272,6 +272,22 @@ def aggregation (name : String) (columns : List (String × Ty)) (f : Nat) (args 
       | none => throw s!"column {c} of {name} is not defined"
   if order.eraseDups.length != groups.length + results.length then
     throw s!"the columns of {name} are not its groups and results"
+  pure order
+
+/-- The orders of the columns of all aggregations, set before any clause is loaded, so that
+    every clause reads them alike. -/
+def aggOrders : List Item → Except String (List (String × List Nat))
+  | [] => pure []
+  | .agg d :: its => do pure ((d.name, ← aggOrder d.name d.columns d.groups [d.result]) :: (← aggOrders its))
+  | .top d :: its => do pure ((d.name, ← aggOrder d.name d.columns d.groups d.results) :: (← aggOrders its))
+  | _ :: its => aggOrders its
+
+def aggregation (name : String) (columns : List (String × Ty)) (f : Nat) (args : List TE)
+    (groups : List String) (results : List (String × Ty)) (body : EClause) (reads : List Nat) :
+    LM (Core.Def × List Nat) := do
+  let order ← StateT.lift (aggOrder name columns groups results)
+  if (← get).orders.find name != some order then
+    throw s!"the order of the columns of {name} was not set"
   let mut vs0 : Option (List String) := none
   for g in body.patterns do
     let vs := Enf.sortedStrings (guardVars g)
@@ -283,7 +299,6 @@ def aggregation (name : String) (columns : List (String × Ty)) (f : Nat) (args 
   let vars ← bodyVars.mapM var
   let (body, reads) ← clause body [] reads
   let p ← relation name (.rows columns.length false)
-  modify fun s => { s with orders := s.orders.set name order }
   pure (.agg p f args groups vars body, reads)
 
 /-- What the definitions of a program give, so far. -/
@@ -382,6 +397,9 @@ def sectionList (rules : Array RuleDef) : List (Bool × List Nat) → Array (Lis
 /-- The program of the engine. -/
 def load (pg : Program) : Except String Core.Loaded := do
   let go : LM Core.Loaded := do
+    for (n, o) in ← StateT.lift (aggOrders pg.items) do
+      if ((← get).orders.find n).isSome then throw s!"{n} is defined twice"
+      modify fun s => { s with orders := s.orders.set n o }
     for e in pg.eventDecls do discard <| relation e.name (.rows e.types.length true)
     for n in ["tp", "ts", "_tp"] do
       if ((← get).numbers.find n).isNone then discard <| relation n (.rows 1 false)

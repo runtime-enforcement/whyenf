@@ -183,3 +183,7 @@ programs pass.
   (`delete(data, dataid, _ep0) if _ep0 == owner(data, dataid)`); the compiler also requires the
   filter of a held table to be exact. Only these two programs change; the GDPR benchmark log
   runs as fast.
+- The loader sets the column orders of all aggregations before it loads any clause
+  (`aggOrders`), so that a clause reads an aggregation in the same order wherever it comes; the
+  orders then never change while clauses are loaded. Its loops over items, rules and sections are
+  recursions, and `excuses` is total. The loaded programs are unchanged on all tests.
