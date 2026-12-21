@@ -2,3 +2,4 @@ import Proof.Flows
 import Proof.Saturate
 import Proof.Meaning
 import Proof.TableMean
+import Proof.Order
