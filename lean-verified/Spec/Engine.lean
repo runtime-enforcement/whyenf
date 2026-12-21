@@ -23,6 +23,8 @@ def EngineRunsItsProgram : Prop :=
   ∀ (prog : engine.Program V), liftProgram l.prog = some prog →
   ∀ (table : ℕ → table.Table V R) (kinds : List (eval.Relation V R)), liftRels table l.rels = some kinds →
   ∀ (ws : List (U32 × U64 × Option U64)), l.windows.mapM liftWindow = some ws →
+  -- the values of `_tp(n)`, which the semantics of the engine does not read
+  ∀ (tpv : ℕ → V),
   -- the relations and windows that the engine starts with
   ∀ (rels : alloc.vec.Vec (eval.Relation V R)), rels.val = kinds →
   ∀ (windows : alloc.vec.Vec (U32 × U64 × Option U64)), windows.val = ws →
@@ -32,7 +34,7 @@ def EngineRunsItsProgram : Prop :=
     Ret (do
       let e ← engine.Engine.new K I prog rels windows
       runEngine K I J (setupOf S cells l prog kinds ws) funs e steps) fun out =>
-        runSpec (setupOf S cells l prog kinds ws) (readback S l prog kinds ws) ⟨fun _ => ∅, ∅⟩ 0 steps =
+        runSpec (setupOf S cells l prog kinds ws) (readback S l prog kinds ws tpv) ⟨fun _ => ∅, ∅⟩ 0 steps =
           some out
 
 end EnfflashVerified

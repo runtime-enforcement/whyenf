@@ -39,7 +39,7 @@ theorem meaningPasses {l : Loaded} (h : Efc.Check.meaningOk l = true) : MeaningP
   exact ⟨h.1, h.2⟩
 
 variable {R : Type} (S : Sem V) (cells : R → List V) (table : ℕ → table.Table V R) {l : Loaded}
-  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l)
   (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
 include hok hA hp hk
@@ -48,21 +48,21 @@ include hok hA hp hk
 theorem readback_means (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
     (hm : Efc.Check.meaningOk l = true) (τ : ℕ → ℕ) (hτ : Monotone τ)
     (Ds Cs Ss : ℕ → Set (Paper.REv S.voc))
-    (hAr : Mean.Arity (readback S l prog kinds ws) τ Ds Cs Ss) :
-    ∀ x ∈ (readback S l prog kinds ws).prog.defs, ∀ i,
-      Mean.DefMeans (Mean.outStr (readback S l prog kinds ws) τ Ds Cs Ss) i
-        (Mean.RI (readback S l prog kinds ws) τ Ds Cs Ss i x.1) x.2 := by
+    (hAr : Mean.Arity (readback S l prog kinds ws tpv) τ Ds Cs Ss) :
+    ∀ x ∈ (readback S l prog kinds ws tpv).prog.defs, ∀ i,
+      Mean.DefMeans (Mean.outStr (readback S l prog kinds ws tpv) τ Ds Cs Ss) i
+        (Mean.RI (readback S l prog kinds ws tpv) τ Ds Cs Ss i x.1) x.2 := by
   have P := passes hok
   have M := meaningPasses hm
   have F := flowPasses hflow
-  have hO : Ord.Ordered (readback S l prog kinds ws).prog.defs :=
+  have hO : Ord.Ordered (readback S l prog kinds ws tpv).prog.defs :=
     Ord.ordered_of_defns (fun _ => ∅) 0 _
       ((defsAre S (fun _ : R => ([] : List V)) table (ws := ws) hok hA hp hk).ordered _ _)
   obtain ⟨hdefs, _, _⟩ := liftProgram_some hp
   rintro ⟨q, it⟩ hx i
   obtain ⟨hit, hq⟩ := mem_defs.1 hx
   have hit' := hit
-  have hi : (readback S l prog kinds ws).prog.items = (Efc.Check.evalOrder l).filterMap
+  have hi : (readback S l prog kinds ws tpv).prog.items = (Efc.Check.evalOrder l).filterMap
       (itemOf S prog kinds (winOf ws)) ++ secItems S 0 prog.sections.val := rfl
   rw [hi, List.mem_append] at hit'
   rcases hit' with hit' | hB

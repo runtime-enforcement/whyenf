@@ -69,8 +69,9 @@ open EnfflashCore EnfflashCore.Ext
 variable {X : XProgram Voc} {Cau Sup : Set Voc.ℰ} {ρ : Paper.Trace Voc.toSignature} {hρ : ρ.length = ⊤}
   {hall : ∀ k, ∃ st σ, (enforcer X Cau Sup).run ρ k = some (some st, σ)}
 
-/-- The events that are neither lets nor fixed relations. -/
-def plainEvents (X : XProgram Voc) : Set Voc.ℰ := {p | (∀ d ∈ X.prog.defs, d.1 ≠ p) ∧ X.fixed p = ∅}
+/-- The events that are neither lets, fixed relations nor `_tp`. -/
+def plainEvents (X : XProgram Voc) : Set Voc.ℰ :=
+  {p | (∀ d ∈ X.prog.defs, d.1 ≠ p) ∧ X.fixed p = ∅ ∧ ∀ n a, (p, a) ∉ X.outTp n}
 
 /-- **The structure of the run has the events of the output trace.** -/
 theorem os_agree {σ' : Paper.Trace Voc.toSignature} (h : (enforcer X Cau Sup).out ρ = some σ') (i : ℕ)
@@ -81,7 +82,7 @@ theorem os_agree {σ' : Paper.Trace Voc.toSignature} (h : (enforcer X Cau Sup).o
   unfold Mean.RI
   rw [xinterp_event X.prog _ he.1, out_D X Cau Sup hρ hall h i, hout]
   change (ev.e, ev.args) ∈ (DI X Cau Sup hρ hall i \ NI X Cau Sup hρ hall i) ∪ CI X Cau Sup hρ hall i ↔ _
-  have hDI : DI X Cau Sup hρ hall i = Event.raw '' Din ∪ fixedEvents X := hD
+  have hDI : DI X Cau Sup hρ hall i = Event.raw '' Din ∪ fixedEvents X _ := hD
   rw [hDI]
   have hraw : (ev.e, ev.args) ∈ Event.raw '' Din ↔ ev ∈ Din := by
     constructor
@@ -91,13 +92,15 @@ theorem os_agree {σ' : Paper.Trace Voc.toSignature} (h : (enforcer X Cau Sup).o
         exact Event.ext he'.1 he'.2
       exact this ▸ hev'
     · intro h; exact ⟨ev, h, rfl⟩
-  have hfix : (ev.e, ev.args) ∉ fixedEvents X := by
-    intro hf; have : ev.args ∈ X.fixed ev.e := hf; rw [he.2] at this; exact this
+  have hfix : ∀ n, (ev.e, ev.args) ∉ fixedEvents X n := by
+    rintro n (hf | hf)
+    · have : ev.args ∈ X.fixed ev.e := hf; rw [he.2.1] at this; exact this
+    · exact he.2.2 n _ hf
   simp only [Set.mem_union, Set.mem_diff, hraw, REv.toDB, Set.mem_setOf_eq]
   constructor
   · rintro (⟨h1 | h1, h2⟩ | h3)
     · exact .inl ⟨h1, h2⟩
-    · exact absurd h1 hfix
+    · exact absurd h1 (hfix _)
     · exact .inr h3
   · rintro (⟨h1, h2⟩ | h3)
     · exact .inl ⟨.inl h1, h2⟩

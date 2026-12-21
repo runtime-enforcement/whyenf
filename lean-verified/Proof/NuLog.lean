@@ -177,7 +177,7 @@ theorem proLoop_log : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XSt
     have hle' : ∀ q ∈ tps, q.1.τ ≤ t := fun q hq =>
       ((ends_le X hI.1).2 q.1 (List.mem_map_of_mem hq)).trans (hle t List.mem_cons_self)
     simp only [Enforcer.proLoop] at h
-    cases hn : Ext.nu X st σ.len t (fixedEvents X) with
+    cases hn : Ext.nu X st σ.len t (fixedEvents X σ.len) with
     | none =>
       simp only [enforcer, hn] at h
       exact absurd (proLoop_none X Cau Sup ts σ h) (by simp)
@@ -219,11 +219,11 @@ theorem proLoop_log : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XSt
           have hI₁ := nu_inv X hI (hle t List.mem_cons_self) hn hσ₁
           have hlen : σ.len = tps.length := by rw [len_fin hI.2.1]; simp
           have hL₁ := nulog_ins X (st' := st'') hL hle' (fun e he => hnus e he t List.mem_cons_self)
-            (⟨st.T, st.Ω, true, σ.len, t, fixedEvents X,
+            (⟨st.T, st.Ω, true, σ.len, t, fixedEvents X σ.len,
               required X st t (.ts, t) ∪ required X st t (.tp, σ.len), st''.Ω, C, N⟩, REv.toDB C)
             rfl rfl rfl rfl
           have hLL₁ := lastlog_ins hLL
-            (⟨st.T, st.Ω, true, σ.len, t, fixedEvents X,
+            (⟨st.T, st.Ω, true, σ.len, t, fixedEvents X σ.len,
               required X st t (.ts, t) ∪ required X st t (.tp, σ.len), st''.Ω, C, N⟩, REv.toDB C)
             (t := t) rfl
           obtain ⟨t₁', ext, nus', hI', hL', hLL', hcov, hin, ht⟩ := proLoop_log ts hp'.2
@@ -259,7 +259,7 @@ theorem iter_log {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ) 
       (∀ t, ρ.τ k ≤ t → t < ρ.τ (k + 1) → ∃ n, (t, n) ∈ nus') ∧
       (∀ e ∈ nus', ρ.τ k ≤ e.1 ∧ e.1 < ρ.τ (k + 1)) := by
   simp only [Enforcer.iter, enforcer] at h
-  cases hm : Ext.mu X st0 σ0.len (ρ.τ k) (Event.raw '' ρ.D k ∪ fixedEvents X) with
+  cases hm : Ext.mu X st0 σ0.len (ρ.τ k) (Event.raw '' ρ.D k ∪ fixedEvents X σ0.len) with
   | none =>
     simp only [hm] at h
     obtain ⟨σ1, _, h⟩ := Option.bind_eq_some_iff.1 h
@@ -271,7 +271,7 @@ theorem iter_log {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ) 
     · obtain ⟨σ1, hσ1, h⟩ := Option.bind_eq_some_iff.1 h
       have hI₁ := mu_inv X hI ht₁ hm hσ1
       have hL₁ := nulog_snoc X (st' := st') hL
-        (⟨st0.T, st0.Ω, false, σ0.len, ρ.τ k, Event.raw '' ρ.D k ∪ fixedEvents X,
+        (⟨st0.T, st0.Ω, false, σ0.len, ρ.τ k, Event.raw '' ρ.D k ∪ fixedEvents X σ0.len,
           required X st0 (ρ.τ k) (.tp, σ0.len), st'.Ω, C, N⟩, (ρ.D k \ REv.toDB N) ∪ REv.toDB C)
         hnus rfl rfl
       have hm' := inf_mono hρ k
@@ -281,7 +281,7 @@ theorem iter_log {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ) 
         exact List.pairwise_lt_range'
       obtain ⟨_, hr⟩ := proRange_spec hρ k
       have hLL₁ := lastlog_snoc hLL
-        (⟨st0.T, st0.Ω, false, σ0.len, ρ.τ k, Event.raw '' ρ.D k ∪ fixedEvents X,
+        (⟨st0.T, st0.Ω, false, σ0.len, ρ.τ k, Event.raw '' ρ.D k ∪ fixedEvents X σ0.len,
           required X st0 (ρ.τ k) (.tp, σ0.len), st'.Ω, C, N⟩, (ρ.D k \ REv.toDB N) ∪ REv.toDB C) rfl
       obtain ⟨t₁', ext, nus', hI', hL', hLL', hcov, hin, ht⟩ := proLoop_log X Cau Sup _ hpw
         (fun t ht => (hr t ht).1) (fun e he t ht => (hnus e he).trans_le (hr t ht).1) hI₁ hL₁ hLL₁ h

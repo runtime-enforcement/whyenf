@@ -35,7 +35,7 @@ theorem itemOf_cases {win : U32 → ℕ × ℕ∞} {p : ℕ} {it : Paper.Item S.
     exact .inr ⟨t, List.mem_of_find?_eq_some ht, by simpa using List.find?_some ht, rfl⟩
 
 section
-variable {ws : List (U32 × U64 × Option U64)} (hok : Efc.Check.ok l = true) (hA : AggArity S l)
+variable {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V} (hok : Efc.Check.ok l = true) (hA : AggArity S l)
   (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
 include hok hA hp hk
 
@@ -101,12 +101,12 @@ theorem itemOf_entry (win : U32 → ℕ × ℕ∞) {p : ℕ} {it : Paper.Item S.
 
 /-- The positions of the definitions of the program read back are those of the order. -/
 theorem readback_defs_getElem (i : ℕ) :
-    (readback S l prog kinds ws).prog.defs[i]? = ((Efc.Check.evalOrder l)[i]?).bind fun p =>
+    (readback S l prog kinds ws tpv).prog.defs[i]? = ((Efc.Check.evalOrder l)[i]?).bind fun p =>
       (itemOf S prog kinds (winOf ws) p).bind fun it => it.defName?.map (·, it) := by
   have P := passes hok
   have O := orderOk_of P.order
   obtain ⟨hdefs, _, _⟩ := liftProgram_some hp
-  have hd : (readback S l prog kinds ws).prog.defs = ((Efc.Check.evalOrder l).filterMap
+  have hd : (readback S l prog kinds ws tpv).prog.defs = ((Efc.Check.evalOrder l).filterMap
       (itemOf S prog kinds (winOf ws)) ++ secItems S 0 prog.sections.val).filterMap
         (fun d => d.defName?.map (·, d)) := rfl
   have hB : (secItems S 0 prog.sections.val).filterMap (fun d => d.defName?.map (·, d)) = [] :=
@@ -139,15 +139,15 @@ theorem readback_defs_getElem (i : ℕ) :
       rw [(u32_some hu).1] at this
       rw [this]; simp [testName_back]
 
-theorem defsAre : DefsAre (setupOf S cells l prog kinds ws) (readback S l prog kinds ws).prog := by
+theorem defsAre : DefsAre (setupOf S cells l prog kinds ws) (readback S l prog kinds ws tpv).prog := by
   have P := passes hok
   have O := orderOk_of P.order
   obtain ⟨hdefs, _, _⟩ := liftProgram_some hp
-  have hmem : ∀ q it, (q, it) ∈ (readback S l prog kinds ws).prog.defs ↔
+  have hmem : ∀ q it, (q, it) ∈ (readback S l prog kinds ws tpv).prog.defs ↔
       ∃ p ∈ Efc.Check.evalOrder l, itemOf S prog kinds (winOf ws) p = some it ∧ it.defName? = some q := by
     intro q it
     rw [mem_defs]
-    have hi : (readback S l prog kinds ws).prog.items = (Efc.Check.evalOrder l).filterMap
+    have hi : (readback S l prog kinds ws tpv).prog.items = (Efc.Check.evalOrder l).filterMap
         (itemOf S prog kinds (winOf ws)) ++ secItems S 0 prog.sections.val := rfl
     rw [hi, List.mem_append, List.mem_filterMap]
     constructor
@@ -191,7 +191,7 @@ theorem defsAre : DefsAre (setupOf S cells l prog kinds ws) (readback S l prog k
       itemOf_test S table hok hA hp hk _ ht, testName_back S t⟩, htestIs t ht⟩
   · -- ordered
     intro T τ
-    have hget : ∀ (i : ℕ) (D : Defn S.voc), ((readback S l prog kinds ws).prog.defs.map
+    have hget : ∀ (i : ℕ) (D : Defn S.voc), ((readback S l prog kinds ws tpv).prog.defs.map
         fun d => itemDefn T τ d.1 d.2)[i]? = some D → ∃ p it q, (Efc.Check.evalOrder l)[i]? = some p ∧
           itemOf S prog kinds (winOf ws) p = some it ∧ q.val = p ∧ D.name = q ∧ D.reads = itemReads it ∧
           it.defName? = some q := by

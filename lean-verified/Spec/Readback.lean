@@ -81,7 +81,7 @@ def itemOf (prog : engine.Program V) (kinds : List (eval.Relation V R)) (win : U
 /-- The EF program that the engine runs, for the program `l` of the compiler lifted to
     `prog`, `kinds` and `ws`. -/
 def readback (l : Efc.Core.Loaded) (prog : engine.Program V) (kinds : List (eval.Relation V R))
-    (ws : List (U32 × U64 × Option U64)) : Ext.XProgram S.voc where
+    (ws : List (U32 × U64 × Option U64)) (tpv : ℕ → V) : Ext.XProgram S.voc where
   prog := ⟨[], none, [], [],
     (Efc.Check.evalOrder l).filterMap (itemOf S prog kinds (winOf ws)) ++ secItems S 0 prog.sections.val⟩
   excuse it := match it with
@@ -91,5 +91,6 @@ def readback (l : Efc.Core.Loaded) (prog : engine.Program V) (kinds : List (eval
   fixed p := match kinds[p.val]? with
     | some (.Check f) => S.test f
     | _ => ∅
+  outTp n := {e | l.builtins.2.2 = true ∧ l.names[e.1.val]? = some "_tp" ∧ e.2 = [tpv n]}
 
 end EnfflashVerified

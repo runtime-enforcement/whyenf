@@ -85,11 +85,11 @@ theorem label_length (k : ℕ) : (label k).id.length = k := by
   simp [label]
 
 section
-variable {ws : List (U32 × U64 × Option U64)} (hok : Efc.Check.ok l = true) (hA : AggArity S l)
+variable {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V} (hok : Efc.Check.ok l = true) (hA : AggArity S l)
   (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
 include hok hp hk
 
-theorem excusesAre : ExcusesAre (setupOf S cells l prog kinds ws) (readback S l prog kinds ws) := by
+theorem excusesAre : ExcusesAre (setupOf S cells l prog kinds ws) (readback S l prog kinds ws tpv) := by
   have P := passes hok
   obtain ⟨hdefs, _, _⟩ := liftProgram_some hp
   have hex := liftProgram_excuses hp
@@ -133,8 +133,8 @@ theorem excusesAre : ExcusesAre (setupOf S cells l prog kinds ws) (readback S l 
     | some r => cases r <;> rfl
 
 theorem sectionsIs :
-    List.Forall₂ (SectionIs S (readback S l prog kinds ws)) prog.sections.val
-      (readback S l prog kinds ws).prog.sections := by
+    List.Forall₂ (SectionIs S (readback S l prog kinds ws tpv)) prog.sections.val
+      (readback S l prog kinds ws tpv).prog.sections := by
   have P := passes hok
   obtain ⟨_, hsecs, _⟩ := liftProgram_some hp
   -- the triggers of the rules have no empty conjunction
@@ -150,7 +150,7 @@ theorem sectionsIs :
     obtain ⟨_, _, _, _, _, _, c, hc, rfl⟩ := hrr
     exact conjOk_lift hc (P.conjRules r₀ (by
       simp only [Efc.Check.rules, List.mem_flatMap]; exact ⟨s₀, hs₀, hr₀⟩))
-  have hsec : (readback S l prog kinds ws).prog.sections =
+  have hsec : (readback S l prog kinds ws tpv).prog.sections =
       Paper.sectionsAux (secItems S 0 prog.sections.val) none := by
     show Paper.sectionsAux (_ ++ _) none = _
     refine sectionsAux_nonsec _ _ fun it hit => ?_
@@ -162,7 +162,7 @@ theorem sectionsIs :
   -- by induction on the sections, with the number of their first rule
   have key : ∀ (ss : List (engine.Section V)) (k : ℕ), (∀ s ∈ ss, s ∈ prog.sections.val) →
       (∀ (j : ℕ) r, (ss.flatMap (·.rules.val))[j]? = some r → (allRules prog)[k + j]? = some r) →
-      List.Forall₂ (SectionIs S (readback S l prog kinds ws)) ss
+      List.Forall₂ (SectionIs S (readback S l prog kinds ws tpv)) ss
         (Paper.sectionsAux (secItems S k ss) none) := by
     intro ss
     induction ss with
@@ -186,9 +186,9 @@ theorem sectionsIs :
   exact key _ 0 (fun s hs => hs) fun j r hj => by simpa [allRules] using hj
 end
 
-theorem programIs {ws : List (U32 × U64 × Option U64)} (hok : Efc.Check.ok l = true) (hA : AggArity S l)
+theorem programIs {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V} (hok : Efc.Check.ok l = true) (hA : AggArity S l)
     (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds) :
-    ProgramIs (setupOf S cells l prog kinds ws) (readback S l prog kinds ws) :=
+    ProgramIs (setupOf S cells l prog kinds ws) (readback S l prog kinds ws tpv) :=
   ⟨defsAre S cells table hok hA hp hk, excusesAre S cells table hok hp hk, sectionsIs S table hok hp hk,
     ruleOk S cells table hok hp hk ws⟩
 

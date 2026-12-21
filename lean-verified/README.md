@@ -294,6 +294,11 @@ The plan, and where it stands:
    (its `SINCE`, `EVENTUALLY` and `ALWAYS` cases); held tables now use `pastUnder`, total,
    which does (`pastUnder_sound`). The output of the compiler is unchanged on all test
    programs.
+   The check `_held ≥ _start` reads `_tp(n)`, which the engine's caller adds to the
+   `n`-th time-point of the output (`enfflash/src/core_engine.rs`), inserted ones
+   included: the model has it too (`Ext.XProgram.outTp`, added with the fixed relations
+   by `enforcer`; `readback` takes its values `tpv`, and the engine's statement holds for
+   any).
    Next: the held table at the deadline means `◇_I φ` at the trigger (`_held ≥ _start`);
    a derivation emitted by the compiler, checked in Lean
    against `Rw`, whose clauses are weaker than the rules' (`Weaker`).

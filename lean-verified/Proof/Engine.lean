@@ -13,9 +13,9 @@ theorem sameKinds_refl {R : Type} (k : List (eval.Relation V R)) : SameKinds k k
   cases r <;> simp
 
 theorem engine_runs_its_program : EngineRunsItsProgram := by
-  intro R F K I J S cells funs hR hf l hok hA prog hp table kinds hk ws hw rels hrels windows hwin hnew steps hsteps
+  intro R F K I J S cells funs hR hf l hok hA prog hp table kinds hk ws hw tpv rels hrels windows hwin hnew steps hsteps
   have hG := good S cells table hok hA hp hk ws
-  have hX := programIs S cells table (ws := ws) hok hA hp hk
+  have hX := programIs (tpv := tpv) S cells table (ws := ws) hok hA hp hk
   have hW : WindowsAre (setupOf S cells l prog kinds ws) windows.val := by
     rw [hwin]; exact windowsAre S cells hok hp hw
   refine engine_correct K I J hR hf hG hX hW rels (by rw [hrels]; exact sameKinds_refl kinds) ?_ steps hsteps

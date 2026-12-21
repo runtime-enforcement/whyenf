@@ -11,7 +11,7 @@ namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
 
 variable {R : Type} (S : Sem V) (cells : R → List V) (table : ℕ → table.Table V R) {l : Efc.Core.Loaded}
-  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l)
   (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
 include hok hA hp hk
@@ -19,22 +19,22 @@ include hok hA hp hk
 /-- **Over a run, the rules hold at every committed time-point.** -/
 theorem readback_run_keeps (hr : Efc.Check.ruleOk l = true) (steps : List (Step R))
     (hsteps : StepsOk (setupOf S cells l prog kinds ws) 0 steps) {out : Output V}
-    (hrun : runSpec (setupOf S cells l prog kinds ws) (readback S l prog kinds ws) ⟨fun _ => ∅, ∅⟩ 0 steps =
+    (hrun : runSpec (setupOf S cells l prog kinds ws) (readback S l prog kinds ws tpv) ⟨fun _ => ∅, ∅⟩ 0 steps =
       some out) :
     ∃ tps : List (TP S.voc), out.filterMap id = tps.map (fun t => (t.C, t.N)) ∧ Monotone (τs tps) ∧
       ∀ i t, tps[i]? = some t →
-        (∀ r ∈ (readback S l prog kinds ws).prog.items,
-          (∃ sec ∈ (readback S l prog kinds ws).prog.sections, r ∈ sec.2) →
-            Keep.Holds (readback S l prog kinds ws) t.last
-              (Mean.tabs (readback S l prog kinds ws) (τs tps) (Ds tps) (Cs tps) (Ns tps) i)
+        (∀ r ∈ (readback S l prog kinds ws tpv).prog.items,
+          (∃ sec ∈ (readback S l prog kinds ws tpv).prog.sections, r ∈ sec.2) →
+            Keep.Holds (readback S l prog kinds ws tpv) t.last
+              (Mean.tabs (readback S l prog kinds ws tpv) (τs tps) (Ds tps) (Cs tps) (Ns tps) i)
               (τs tps i) (Ds tps i) (t.Ω', Cs tps i, Ns tps i) r) ∧
         ∀ e ∈ Ns tps i, e ∉ Cs tps i := by
   obtain ⟨tps, hc, ho⟩ := runSpec_chain _ _ steps 0 0 _ out hsteps hrun
   refine ⟨tps, ho, τs_mono _ hc, fun i t ht => ?_⟩
-  have hk' := chain_keeps (readback S l prog kinds ws)
-    (fun last _ T τ D x => (∀ r ∈ (readback S l prog kinds ws).prog.items,
-      (∃ sec ∈ (readback S l prog kinds ws).prog.sections, r ∈ sec.2) →
-        Keep.Holds (readback S l prog kinds ws) last T τ D x r) ∧ ∀ e ∈ x.2.2, e ∉ x.2.1)
+  have hk' := chain_keeps (readback S l prog kinds ws tpv)
+    (fun last _ T τ D x => (∀ r ∈ (readback S l prog kinds ws tpv).prog.items,
+      (∃ sec ∈ (readback S l prog kinds ws tpv).prog.sections, r ∈ sec.2) →
+        Keep.Holds (readback S l prog kinds ws tpv) last T τ D x r) ∧ ∀ e ∈ x.2.2, e ∉ x.2.1)
     (fun last len T Ω τ D O s' C N hO hΩ h =>
       let k := readback_keeps S table hok hA hp hk hr last len T Ω τ D O hO hΩ h
       ⟨⟨k.1, k.2.1⟩, k.2.2⟩) hc (fun _ h => h.elim) t (List.mem_of_getElem? ht)
@@ -47,9 +47,9 @@ theorem readback_run_keeps (hr : Efc.Check.ruleOk l = true) (steps : List (Step 
     run on an infinite input that never fails. -/
 theorem readback_enf_keeps (hr : Efc.Check.ruleOk l = true) (Cau Sup : Set U32)
     {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
-    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws) Cau Sup).run ρ k = some (some st, σ))
+    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
     (j : ℕ) :
-    let X := readback S l prog kinds ws
+    let X := readback S l prog kinds ws tpv
     let t := (tpAt X Cau Sup hρ hall j).1
     (∀ r ∈ X.prog.items, (∃ sec ∈ X.prog.sections, r ∈ sec.2) →
       Keep.Holds X t.last
@@ -72,9 +72,9 @@ theorem readback_enf_keeps (hr : Efc.Check.ruleOk l = true) (Cau Sup : Set U32)
     trigger, a rule that does not take effect at once has its duty. -/
 theorem readback_enf_dholds (hr : Efc.Check.ruleOk l = true) (Cau Sup : Set U32)
     {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
-    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws) Cau Sup).run ρ k = some (some st, σ))
+    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
     (j : ℕ) :
-    let X := readback S l prog kinds ws
+    let X := readback S l prog kinds ws tpv
     let t := (tpAt X Cau Sup hρ hall j).1
     ∀ r ∈ X.prog.items, (∃ sec ∈ X.prog.sections, r ∈ sec.2) →
       Keep.DHolds X t.last j

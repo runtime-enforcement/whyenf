@@ -46,6 +46,9 @@ structure XProgram (Voc : Vocabulary) where
   /-- The relations that never change, such as comparisons: excuses read them as well as
       the tables. -/
   fixed : Voc.ℰ → Set (List Voc.𝔻)
+  /-- The rows that the engine's caller adds to the `n`-th time-point of the output,
+      inserted ones included (`_tp(n)`): the semantics does not read them. -/
+  outTp : ℕ → Set (REv Voc) := fun _ => ∅
 
 variable (P : XProgram Voc)
 

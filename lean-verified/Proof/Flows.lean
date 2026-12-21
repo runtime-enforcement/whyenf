@@ -498,15 +498,15 @@ end
 
 section
 variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
 
 include hok hA hp hk in
 /-- The sections of the program read back are those of the engine, rule by rule. -/
-theorem sections_back : ∀ s' ∈ (readback S l prog kinds ws).prog.sections, ∃ s ∈ prog.sections.val,
+theorem sections_back : ∀ s' ∈ (readback S l prog kinds ws tpv).prog.sections, ∃ s ∈ prog.sections.val,
     s'.1 = (if s.fixpoint then .fixpoint else .once) ∧ ∀ it ∈ s'.2, ∃ r ∈ s.rules.val, ∃ k, it = ruleBack S k r := by
-  have hsec : (readback S l prog kinds ws).prog.sections =
+  have hsec : (readback S l prog kinds ws tpv).prog.sections =
       Paper.sectionsAux (secItems S 0 prog.sections.val) none := by
     show Paper.sectionsAux (_ ++ _) none = _
     refine sectionsAux_nonsec _ _ fun it hit => ?_
@@ -535,7 +535,7 @@ theorem sections_back : ∀ s' ∈ (readback S l prog kinds ws).prog.sections, �
 
 include hok hA hp hk in
 /-- The definitions of the program read back. -/
-theorem defs_back : ∀ d ∈ (readback S l prog kinds ws).prog.defs,
+theorem defs_back : ∀ d ∈ (readback S l prog kinds ws tpv).prog.defs,
     (∃ d₀ ∈ l.prog.defs, ∃ d', liftDef d₀ = some d' ∧ d.2 = defBack S (winOf ws) d') ∨
       ∃ t ∈ testsOf kinds, d.2 = testBack S t := by
   intro d hd
@@ -578,7 +578,7 @@ theorem levelOf_le (lv : List ((ℕ × ℕ) × ℕ)) (q : ℕ × ℕ) :
 
 section
 variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
 
@@ -591,14 +591,14 @@ theorem readback_sections_end (stable : ℕ → Bool) (hflow : Efc.Check.flowOk 
     (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
     (B₀ : Set V) (hB : B₀.Finite) (tms : List (Paper.Term S.voc))
     (ags : List (U32 × List (Paper.Term S.voc))) (doms : List (Set U32)) (hdoms : ∀ F ∈ doms, F.Finite)
-    (hx : ∀ d ∈ (readback S l prog kinds ws).prog.defs, DefExtras S B₀ tms ags doms d.2)
-    (hrx : ∀ s' ∈ (readback S l prog kinds ws).prog.sections, ∀ it ∈ s'.2, RuleExtras S B₀ tms it)
-    {s' : Paper.SecKind × List (Paper.Item S.voc)} (hs' : s' ∈ (readback S l prog kinds ws).prog.sections)
+    (hx : ∀ d ∈ (readback S l prog kinds ws tpv).prog.defs, DefExtras S B₀ tms ags doms d.2)
+    (hrx : ∀ s' ∈ (readback S l prog kinds ws tpv).prog.sections, ∀ it ∈ s'.2, RuleExtras S B₀ tms it)
+    {s' : Paper.SecKind × List (Paper.Item S.voc)} (hs' : s' ∈ (readback S l prog kinds ws tpv).prog.sections)
     (hfix : s'.1 = .fixpoint) (last : Bool) (len : ℕ) (T : Paper.Tables S.voc) (τ : ℕ)
     (D : Set (Paper.REv S.voc)) (hD : ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B₀)
     (hT : ∀ q t row, (t, row) ∈ T q → ∀ d ∈ row, d ∈ B₀) (x : Ext.Acts S.voc)
     (hx0 : ∀ e ∈ x.2.1 ∪ x.2.2, ∀ d ∈ e.2, d ∈ B₀) :
-    (Paper.repeatUntilUnchanged (Ext.pass (readback S l prog kinds ws) last len s'.2 T τ D) x).isSome := by
+    (Paper.repeatUntilUnchanged (Ext.pass (readback S l prog kinds ws tpv) last len s'.2 T τ D) x).isSome := by
   have hF := flowPasses hflow
   obtain ⟨_, hsecs, _⟩ := liftProgram_some hp
   obtain ⟨s, hs, hkind, hits⟩ := sections_back S table hok hA hp hk s' hs'
@@ -610,7 +610,7 @@ theorem readback_sections_end (stable : ℕ → Bool) (hflow : Efc.Check.flowOk 
     rw [hfix] at hkind; by_contra h; simp [h] at hkind
   have hrules := liftList_some hrs'
   set lv := secLevels stable l s₀
-  refine Fin.section_ends (P := readback S l prog kinds ws) (O := O) (stab := stabOf stable)
+  refine Fin.section_ends (P := readback S l prog kinds ws tpv) (O := O) (stab := stabOf stable)
     (hstab := hstab) (tms := tms) (ags := ags) (doms := doms) (B₀ := B₀) (N := rowNames l)
     (lvl := lvlOf lv) (rs := s'.2) (M := (lv.map (·.2)).sum) (last := last) (len := len) (T := T)
     (τ := τ) (D := D) (hD := hD) (hT := hT) (hdefs := ?_) (hrs := ?_) hB hdoms x ?_
@@ -755,7 +755,7 @@ theorem ruleExtras_of {P : Ext.XProgram S.voc} {B₀ : Set V} (hB : constsOf S P
 
 section
 variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
 
@@ -764,13 +764,13 @@ include hok hA hp hk in
     among finitely many (`B₀`, which holds the program's constants). -/
 theorem readback_fixpoints_end (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
     (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
-    (B₀ : Set V) (hB : B₀.Finite) (hc : constsOf S (readback S l prog kinds ws) ⊆ B₀)
-    {s' : Paper.SecKind × List (Paper.Item S.voc)} (hs' : s' ∈ (readback S l prog kinds ws).prog.sections)
+    (B₀ : Set V) (hB : B₀.Finite) (hc : constsOf S (readback S l prog kinds ws tpv) ⊆ B₀)
+    {s' : Paper.SecKind × List (Paper.Item S.voc)} (hs' : s' ∈ (readback S l prog kinds ws tpv).prog.sections)
     (hfix : s'.1 = .fixpoint) (last : Bool) (len : ℕ) (T : Paper.Tables S.voc) (τ : ℕ)
     (D : Set (Paper.REv S.voc)) (hD : ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B₀)
     (hT : ∀ q t row, (t, row) ∈ T q → ∀ d ∈ row, d ∈ B₀) (x : Ext.Acts S.voc)
     (hx0 : ∀ e ∈ x.2.1 ∪ x.2.2, ∀ d ∈ e.2, d ∈ B₀) :
-    (Paper.repeatUntilUnchanged (Ext.pass (readback S l prog kinds ws) last len s'.2 T τ D) x).isSome :=
+    (Paper.repeatUntilUnchanged (Ext.pass (readback S l prog kinds ws tpv) last len s'.2 T τ D) x).isSome :=
   readback_sections_end S table hok hA hp hk stable hflow O hstab B₀ hB _ _ _
     (domsOf_finite S _) (defExtras_of S hc) (ruleExtras_of S hc) hs' hfix last len T τ D hD hT x hx0
 
@@ -780,20 +780,20 @@ end
 
 section
 variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
 
 include hok hA hp hk in
 /-- The flow conditions of a section of the program read back, with the levels of the check. -/
 theorem section_flows (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (B₀ : Set V)
-    (hc : constsOf S (readback S l prog kinds ws) ⊆ B₀)
-    {s' : Paper.SecKind × List (Paper.Item S.voc)} (hs' : s' ∈ (readback S l prog kinds ws).prog.sections) :
+    (hc : constsOf S (readback S l prog kinds ws tpv) ⊆ B₀)
+    {s' : Paper.SecKind × List (Paper.Item S.voc)} (hs' : s' ∈ (readback S l prog kinds ws tpv).prog.sections) :
     ∃ lv : List ((ℕ × ℕ) × ℕ),
-      (∀ d ∈ (readback S l prog kinds ws).prog.defs, Fin.DefFlows (rowNames l) (stabOf stable) (lvlOf lv)
-        B₀ (tmsOf S (readback S l prog kinds ws)) (agsOf S (readback S l prog kinds ws))
-        (domsOf S (readback S l prog kinds ws)) d.2) ∧
-      ∀ it ∈ s'.2, Fin.RuleFlows (rowNames l) (stabOf stable) (lvlOf lv) B₀ (tmsOf S (readback S l prog kinds ws)) it ∧
+      (∀ d ∈ (readback S l prog kinds ws tpv).prog.defs, Fin.DefFlows (rowNames l) (stabOf stable) (lvlOf lv)
+        B₀ (tmsOf S (readback S l prog kinds ws tpv)) (agsOf S (readback S l prog kinds ws tpv))
+        (domsOf S (readback S l prog kinds ws tpv)) d.2) ∧
+      ∀ it ∈ s'.2, Fin.RuleFlows (rowNames l) (stabOf stable) (lvlOf lv) B₀ (tmsOf S (readback S l prog kinds ws tpv)) it ∧
         Fin.GuardsBelow (lvlOf lv) (lv.map (·.2)).sum it := by
   have hF := flowPasses hflow
   obtain ⟨_, hsecs, _⟩ := liftProgram_some hp
@@ -824,16 +824,16 @@ include hok hA hp hk in
     adds finitely many duties. -/
 theorem section_step (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
     (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
-    (B₀ : Set V) (hB : B₀.Finite) (hc : constsOf S (readback S l prog kinds ws) ⊆ B₀)
-    {s' : Paper.SecKind × List (Paper.Item S.voc)} (hs' : s' ∈ (readback S l prog kinds ws).prog.sections)
+    (B₀ : Set V) (hB : B₀.Finite) (hc : constsOf S (readback S l prog kinds ws tpv) ⊆ B₀)
+    {s' : Paper.SecKind × List (Paper.Item S.voc)} (hs' : s' ∈ (readback S l prog kinds ws tpv).prog.sections)
     (last : Bool) (len : ℕ) (T : Paper.Tables S.voc) (τ : ℕ)
     (D : Set (Paper.REv S.voc)) (hD : ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B₀)
     (hT : ∀ q t row, (t, row) ∈ T q → ∀ d ∈ row, d ∈ B₀) (x : Ext.Acts S.voc)
     (hx0 : ∀ e ∈ x.2.1 ∪ x.2.2, ∀ d ∈ e.2, d ∈ B₀) :
-    ∃ y, Ext.runSection (readback S l prog kinds ws) last len s' T τ D x = some y ∧
+    ∃ y, Ext.runSection (readback S l prog kinds ws tpv) last len s' T τ D x = some y ∧
       ∃ B' : Set V, B₀ ⊆ B' ∧ B'.Finite ∧ (∀ e ∈ y.2.1 ∪ y.2.2, ∀ d ∈ e.2, d ∈ B') ∧
         ∃ U : Ext.Duties S.voc, U.Finite ∧ y.1 ⊆ x.1 ∪ U := by
-  set P := readback S l prog kinds ws
+  set P := readback S l prog kinds ws tpv
   obtain ⟨lv, hdefs, hrs⟩ := section_flows S table hok hA hp hk stable hflow B₀ hc hs'
   set M := (lv.map (·.2)).sum
   set tms := tmsOf S P
@@ -879,7 +879,7 @@ end
 
 section
 variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
 
@@ -889,12 +889,12 @@ theorem sections_step (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable
     (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
     (last : Bool) (len : ℕ) (T : Paper.Tables S.voc) (τ : ℕ) (D : Set (Paper.REv S.voc)) :
     ∀ (ss : List (Paper.SecKind × List (Paper.Item S.voc))),
-      (∀ s' ∈ ss, s' ∈ (readback S l prog kinds ws).prog.sections) →
-    ∀ (B₀ : Set V), B₀.Finite → constsOf S (readback S l prog kinds ws) ⊆ B₀ →
+      (∀ s' ∈ ss, s' ∈ (readback S l prog kinds ws tpv).prog.sections) →
+    ∀ (B₀ : Set V), B₀.Finite → constsOf S (readback S l prog kinds ws tpv) ⊆ B₀ →
       (∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B₀) →
       (∀ q t row, (t, row) ∈ T q → ∀ d ∈ row, d ∈ B₀) →
     ∀ (x : Ext.Acts S.voc), (∀ e ∈ x.2.1 ∪ x.2.2, ∀ d ∈ e.2, d ∈ B₀) →
-    ∃ y, Ext.runSections (readback S l prog kinds ws) last len T τ D ss x = some y ∧
+    ∃ y, Ext.runSections (readback S l prog kinds ws tpv) last len T τ D ss x = some y ∧
       ∃ B' : Set V, B₀ ⊆ B' ∧ B'.Finite ∧ (∀ e ∈ y.2.1 ∪ y.2.2, ∀ d ∈ e.2, d ∈ B') ∧
         ∃ U : Ext.Duties S.voc, U.Finite ∧ y.1 ⊆ x.1 ∪ U
   | [], _, B₀, hB, _, _, _, x, hx0 =>

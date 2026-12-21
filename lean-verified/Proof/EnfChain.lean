@@ -18,7 +18,7 @@ variable {Voc : Vocabulary} (X : XProgram Voc) (Cau Sup : Set Voc.ℰ)
     events with the fixed events, and the output has the input events not suppressed and
     those caused. -/
 def Out (p : TP Voc × DB Voc.toSignature) : Prop :=
-  (∃ Din : DB Voc.toSignature, p.1.D = Event.raw '' Din ∪ fixedEvents X ∧
+  (∃ Din : DB Voc.toSignature, p.1.D = Event.raw '' Din ∪ fixedEvents X p.1.len ∧
     p.2 = (Din \ REv.toDB p.1.N) ∪ REv.toDB p.1.C) ∧
   required X ⟨p.1.T, p.1.Ω⟩ p.1.τ (.tp, p.1.len) ⊆ p.1.O ∧
   (p.1.last = true → required X ⟨p.1.T, p.1.Ω⟩ p.1.τ (.ts, p.1.τ) ⊆ p.1.O)
@@ -80,9 +80,9 @@ theorem nu_some {st st' : XState Voc} {len τ : ℕ} {D : Set (REv Voc)} {C N : 
 /-- A `ν` step that inserts a time-point extends the chain by it. -/
 theorem nu_inv {σ : Trace Voc.toSignature} {st : XState Voc} {t₁ : ℕ} {tps : List (TP Voc × DB Voc.toSignature)}
     (hI : InvW X σ st t₁ tps) {t : ℕ} (ht : t₁ ≤ t) {st' : XState Voc} {C N : Set (REv Voc)}
-    {σ₁ : Trace Voc.toSignature} (hn : Ext.nu X st σ.len t (fixedEvents X) = some (st', some (C, N)))
+    {σ₁ : Trace Voc.toSignature} (hn : Ext.nu X st σ.len t (fixedEvents X σ.len) = some (st', some (C, N)))
     (hσ₁ : σ.snoc? t (REv.toDB C) = some σ₁) :
-    InvW X σ₁ st' t (tps ++ [(⟨st.T, st.Ω, true, σ.len, t, fixedEvents X,
+    InvW X σ₁ st' t (tps ++ [(⟨st.T, st.Ω, true, σ.len, t, fixedEvents X σ.len,
       required X st t (.ts, t) ∪ required X st t (.tp, σ.len), st'.Ω, C, N⟩, REv.toDB C)]) := by
   have hsat := nu_some X hn
   have hst := saturate_state X hsat
@@ -104,11 +104,11 @@ theorem nu_inv {σ : Trace Voc.toSignature} {st : XState Voc} {t₁ : ℕ} {tps 
 theorem mu_inv {σ0 : Trace Voc.toSignature} {st0 : XState Voc} {t₁ : ℕ} {tps : List (TP Voc × DB Voc.toSignature)}
     (hI : InvW X σ0 st0 t₁ tps) {τ : ℕ} (ht : t₁ ≤ τ) {Din : DB Voc.toSignature} {st' : XState Voc}
     {C N : Set (REv Voc)} {σ1 : Trace Voc.toSignature}
-    (hm : Ext.mu X st0 σ0.len τ (Event.raw '' Din ∪ fixedEvents X) = some (st', C, N))
+    (hm : Ext.mu X st0 σ0.len τ (Event.raw '' Din ∪ fixedEvents X σ0.len) = some (st', C, N))
     (hσ1 : σ0.snoc? τ ((Din \ REv.toDB N) ∪ REv.toDB C) = some σ1) :
-    InvW X σ1 st' τ (tps ++ [(⟨st0.T, st0.Ω, false, σ0.len, τ, Event.raw '' Din ∪ fixedEvents X,
+    InvW X σ1 st' τ (tps ++ [(⟨st0.T, st0.Ω, false, σ0.len, τ, Event.raw '' Din ∪ fixedEvents X σ0.len,
       required X st0 τ (.tp, σ0.len), st'.Ω, C, N⟩, (Din \ REv.toDB N) ∪ REv.toDB C)]) := by
-  have hsat : Ext.Saturate X false σ0.len st0.T st0.Ω τ (Event.raw '' Din ∪ fixedEvents X)
+  have hsat : Ext.Saturate X false σ0.len st0.T st0.Ω τ (Event.raw '' Din ∪ fixedEvents X σ0.len)
       (required X st0 τ (.tp, σ0.len)) = some (st', C, N) := hm
   have hst := saturate_state X hsat
   obtain ⟨he, hseq, hout⟩ := hI
@@ -145,7 +145,7 @@ theorem proLoop_inv : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XSt
   | t :: ts, σ, st, t₁, tps, σ', st', hp, hle, hI, h => by
     have hp' := List.pairwise_cons.1 hp
     simp only [Enforcer.proLoop] at h
-    cases hn : Ext.nu X st σ.len t (fixedEvents X) with
+    cases hn : Ext.nu X st σ.len t (fixedEvents X σ.len) with
     | none =>
       simp only [enforcer, hn] at h
       exact absurd (proLoop_none X Cau Sup ts σ h) (by simp)
@@ -167,7 +167,7 @@ theorem proLoop_inv : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XSt
           have hst := saturate_state X hsat
           obtain ⟨he, hseq, hout⟩ := hI
           have hlen : σ.len = (tps.map (·.1)).length := by rw [len_fin hseq]; simp
-          let tp : TP Voc := ⟨st.T, st.Ω, true, σ.len, t, fixedEvents X,
+          let tp : TP Voc := ⟨st.T, st.Ω, true, σ.len, t, fixedEvents X σ.len,
             required X st t (.ts, t) ∪ required X st t (.tp, σ.len), st''.Ω, C, N⟩
           have hI₁ : InvW X σ₁ st'' t (tps ++ [(tp, REv.toDB C)]) := by
             refine ⟨?_, ?_, ?_⟩
@@ -210,7 +210,7 @@ theorem iter_inv {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ) 
     (h : (enforcer X Cau Sup).iter ρ k (some st0, σ0) = some (some st, σ)) :
     ∃ t₁' x ext, InvW X σ st t₁' (tps ++ x :: ext) ∧ t₁' ≤ ρ.τ (k + 1) := by
   simp only [Enforcer.iter, enforcer] at h
-  cases hm : Ext.mu X st0 σ0.len (ρ.τ k) (Event.raw '' ρ.D k ∪ fixedEvents X) with
+  cases hm : Ext.mu X st0 σ0.len (ρ.τ k) (Event.raw '' ρ.D k ∪ fixedEvents X σ0.len) with
   | none =>
     simp only [hm] at h
     obtain ⟨σ1, _, h⟩ := Option.bind_eq_some_iff.1 h
@@ -220,12 +220,12 @@ theorem iter_inv {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ) 
     simp only [hm] at h
     split_ifs at h with hCN
     · obtain ⟨σ1, hσ1, h⟩ := Option.bind_eq_some_iff.1 h
-      have hsat : Ext.Saturate X false σ0.len st0.T st0.Ω (ρ.τ k) (Event.raw '' ρ.D k ∪ fixedEvents X)
+      have hsat : Ext.Saturate X false σ0.len st0.T st0.Ω (ρ.τ k) (Event.raw '' ρ.D k ∪ fixedEvents X σ0.len)
           (required X st0 (ρ.τ k) (.tp, σ0.len)) = some (st', C, N) := hm
       have hst := saturate_state X hsat
       obtain ⟨he, hseq, hout⟩ := hI
       have hlen : σ0.len = (tps.map (·.1)).length := by rw [len_fin hseq]; simp
-      let tp : TP Voc := ⟨st0.T, st0.Ω, false, σ0.len, ρ.τ k, Event.raw '' ρ.D k ∪ fixedEvents X,
+      let tp : TP Voc := ⟨st0.T, st0.Ω, false, σ0.len, ρ.τ k, Event.raw '' ρ.D k ∪ fixedEvents X σ0.len,
         required X st0 (ρ.τ k) (.tp, σ0.len), st'.Ω, C, N⟩
       have hI₁ : InvW X σ1 st' (ρ.τ k) (tps ++ [(tp, (ρ.D k \ REv.toDB N) ∪ REv.toDB C)]) := by
         refine ⟨?_, ?_, ?_⟩

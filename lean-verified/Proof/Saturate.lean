@@ -12,13 +12,13 @@ variable (S : Sem V)
 
 section
 variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
 
 include hp in
 /-- The items of the program read back: definitions read back, filter lets, sections, rules. -/
-theorem items_back {it : Paper.Item S.voc} (hit : it ∈ (readback S l prog kinds ws).prog.items) :
+theorem items_back {it : Paper.Item S.voc} (hit : it ∈ (readback S l prog kinds ws tpv).prog.items) :
     (∃ d₀ ∈ l.prog.defs, ∃ d', liftDef d₀ = some d' ∧ it = defBack S (winOf ws) d') ∨
       (∃ t ∈ testsOf kinds, it = testBack S t) ∨ it ∈ secItems S 0 prog.sections.val := by
   obtain ⟨hdefs, _, _⟩ := liftProgram_some hp
@@ -44,8 +44,8 @@ theorem secItems_rule : ∀ (k : ℕ) (ss : List (engine.Section V)), ∀ it ∈
 include hok hA hp hk in
 /-- **The lagged tables read back read relations of rows.** -/
 theorem lag_back (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (B : Set V)
-    (hc : constsOf S (readback S l prog kinds ws) ⊆ B) :
-    ∀ ℓ p cols w c r, Paper.Item.table ℓ true p cols w c r ∈ (readback S l prog kinds ws).prog.items →
+    (hc : constsOf S (readback S l prog kinds ws tpv) ⊆ B) :
+    ∀ ℓ p cols w c r, Paper.Item.table ℓ true p cols w c r ∈ (readback S l prog kinds ws tpv).prog.items →
       Fin.LagOk (rowNames l) B c cols := by
   intro ℓ p cols w c r hit
   have hF := flowPasses hflow
@@ -86,13 +86,13 @@ theorem saturate_step (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable
     (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
     (last : Bool) (len : ℕ) (T : Paper.Tables S.voc) (Ω : Ext.Duties S.voc) (τ : ℕ)
     (D : Set (Paper.REv S.voc)) (O' : Set (Ext.Duty S.voc))
-    (B₀ : Set V) (hB : B₀.Finite) (hc : constsOf S (readback S l prog kinds ws) ⊆ B₀)
+    (B₀ : Set V) (hB : B₀.Finite) (hc : constsOf S (readback S l prog kinds ws tpv) ⊆ B₀)
     (hD : ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B₀) (hT : Fin.tvals T ⊆ B₀)
     (hO : ∀ o ∈ O', ∀ d ∈ o.event.2, d ∈ B₀) (hΩ : Ω.Finite) :
-    ∃ r, Ext.Saturate (readback S l prog kinds ws) last len T Ω τ D O' = some r ∧
+    ∃ r, Ext.Saturate (readback S l prog kinds ws tpv) last len T Ω τ D O' = some r ∧
       ∃ B', B₀ ⊆ B' ∧ B'.Finite ∧ Fin.tvals r.1.T ⊆ B' ∧ (∀ e ∈ r.2.1 ∪ r.2.2, ∀ d ∈ e.2, d ∈ B') ∧
         r.1.Ω.Finite := by
-  set P := readback S l prog kinds ws
+  set P := readback S l prog kinds ws tpv
   have hF := flowPasses hflow
   obtain ⟨y, hy, B₁, h01, hB₁, hv₁, U, hU, hdU⟩ := sections_step S table hok hA hp hk stable hflow O hstab
     last len T τ D P.prog.sections (fun _ h => h) B₀ hB hc hD (fun q t row h d hd => hT ⟨q, t, row, h, hd⟩)
@@ -132,7 +132,7 @@ theorem dutyVals_finite {Ω : Ext.Duties S.voc} (h : Ω.Finite) : (dutyVals S Ω
 
 section
 variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
 
@@ -142,11 +142,11 @@ theorem mu_step (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = tru
     (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
     (s : Ext.XState S.voc) (hs : FinSt S s) (len τ : ℕ) (D : Set (Paper.REv S.voc))
     (hD : ∃ B : Set V, B.Finite ∧ ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B) :
-    ∃ r, Ext.mu (readback S l prog kinds ws) s len τ D = some r ∧ FinSt S r.1 := by
+    ∃ r, Ext.mu (readback S l prog kinds ws tpv) s len τ D = some r ∧ FinSt S r.1 := by
   obtain ⟨BD, hBD, hD⟩ := hD
-  set B₀ := constsOf S (readback S l prog kinds ws) ∪ BD ∪ Fin.tvals s.T ∪ dutyVals S s.Ω
+  set B₀ := constsOf S (readback S l prog kinds ws tpv) ∪ BD ∪ Fin.tvals s.T ∪ dutyVals S s.Ω
   obtain ⟨r, hr, B', _, hB', hT', _, hΩ'⟩ := saturate_step S table hok hA hp hk stable hflow O hstab false len
-    s.T s.Ω τ D (Ext.required (readback S l prog kinds ws) s τ (.tp, len)) B₀ ((((constsOf_finite S _).union hBD).union hs.1).union (dutyVals_finite S hs.2))
+    s.T s.Ω τ D (Ext.required (readback S l prog kinds ws tpv) s τ (.tp, len)) B₀ ((((constsOf_finite S _).union hBD).union hs.1).union (dutyVals_finite S hs.2))
     (fun d h => Or.inl (Or.inl (Or.inl h))) (fun e he hn d hd => Or.inl (Or.inl (Or.inr (hD e he hn d hd))))
     (fun d h => Or.inl (Or.inr h)) (fun o ho d hd => Or.inr ⟨(o, _), ho.1, hd⟩) hs.2
   exact ⟨r, by unfold Ext.mu; exact hr, hB'.subset hT', hΩ'⟩
@@ -157,15 +157,15 @@ theorem nu_step (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = tru
     (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
     (s : Ext.XState S.voc) (hs : FinSt S s) (len τ : ℕ) (D : Set (Paper.REv S.voc))
     (hD : ∃ B : Set V, B.Finite ∧ ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B) :
-    ∃ r, Ext.nu (readback S l prog kinds ws) s len τ D = some r ∧ FinSt S r.1 := by
+    ∃ r, Ext.nu (readback S l prog kinds ws tpv) s len τ D = some r ∧ FinSt S r.1 := by
   obtain ⟨BD, hBD, hD⟩ := hD
   unfold Ext.nu
   split
   · exact ⟨_, rfl, hs⟩
-  · set B₀ := constsOf S (readback S l prog kinds ws) ∪ BD ∪ Fin.tvals s.T ∪ dutyVals S s.Ω
+  · set B₀ := constsOf S (readback S l prog kinds ws tpv) ∪ BD ∪ Fin.tvals s.T ∪ dutyVals S s.Ω
     obtain ⟨r, hr, B', _, hB', hT', _, hΩ'⟩ := saturate_step S table hok hA hp hk stable hflow O hstab true len
-      s.T s.Ω τ D (Ext.required (readback S l prog kinds ws) s τ (.ts, τ) ∪
-        Ext.required (readback S l prog kinds ws) s τ (.tp, len)) B₀ ((((constsOf_finite S _).union hBD).union hs.1).union (dutyVals_finite S hs.2))
+      s.T s.Ω τ D (Ext.required (readback S l prog kinds ws tpv) s τ (.ts, τ) ∪
+        Ext.required (readback S l prog kinds ws tpv) s τ (.tp, len)) B₀ ((((constsOf_finite S _).union hBD).union hs.1).union (dutyVals_finite S hs.2))
       (fun d h => Or.inl (Or.inl (Or.inl h))) (fun e he hn d hd => Or.inl (Or.inl (Or.inr (hD e he hn d hd))))
       (fun d h => Or.inl (Or.inr h))
       (by rintro o (ho | ho) d hd <;> exact Or.inr ⟨(o, _), ho.1, hd⟩) hs.2
@@ -202,24 +202,24 @@ include hok hA hp hk in
 theorem runSpec_some (cells : R → List V) (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
     (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f) :
     ∀ (steps : List (Step R)) (s : Ext.XState S.voc) (len : ℕ), FinSt S s →
-      (runSpec (setupOf S cells l prog kinds ws) (readback S l prog kinds ws) s len steps).isSome
+      (runSpec (setupOf S cells l prog kinds ws) (readback S l prog kinds ws tpv) s len steps).isSome
   | [], _, _, _ => rfl
   | .react now events :: steps, s, len, hs => by
-    obtain ⟨r, hr, hr'⟩ := mu_step S table (ws := ws) hok hA hp hk stable hflow O hstab s hs len now.val _
+    obtain ⟨r, hr, hr'⟩ := mu_step S table (ws := ws) (tpv := tpv) hok hA hp hk stable hflow O hstab s hs len now.val _
       (input_fin S table (prog := prog) (ws := ws) hk cells events)
     obtain ⟨out, hout⟩ := Option.isSome_iff_exists.1 (runSpec_some cells stable hflow O hstab steps r.1 (len + 1) hr')
     simp only [runSpec]
     erw [hr]
-    show (Option.map _ (runSpec (setupOf S cells l prog kinds ws) (readback S l prog kinds ws) r.1 (len + 1) steps)).isSome = true
+    show (Option.map _ (runSpec (setupOf S cells l prog kinds ws) (readback S l prog kinds ws tpv) r.1 (len + 1) steps)).isSome = true
     erw [hout]; rfl
   | .act now events :: steps, s, len, hs => by
-    obtain ⟨r, hr, hr'⟩ := nu_step S table (ws := ws) hok hA hp hk stable hflow O hstab s hs len now.val _
+    obtain ⟨r, hr, hr'⟩ := nu_step S table (ws := ws) (tpv := tpv) hok hA hp hk stable hflow O hstab s hs len now.val _
       (input_fin S table (prog := prog) (ws := ws) hk cells events)
     obtain ⟨out, hout⟩ := Option.isSome_iff_exists.1
       (runSpec_some cells stable hflow O hstab steps r.1 (if r.2.isSome then len + 1 else len) hr')
     simp only [runSpec]
     erw [hr]
-    show (Option.map _ (runSpec (setupOf S cells l prog kinds ws) (readback S l prog kinds ws) r.1 (if r.2.isSome then len + 1 else len) steps)).isSome = true
+    show (Option.map _ (runSpec (setupOf S cells l prog kinds ws) (readback S l prog kinds ws tpv) r.1 (if r.2.isSome then len + 1 else len) steps)).isSome = true
     erw [hout]; rfl
 
 theorem finSt_init : FinSt S (⟨fun _ => ∅, ∅⟩ : Ext.XState S.voc) :=

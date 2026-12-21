@@ -25,13 +25,13 @@ theorem terms_abs_length : ∀ {args : List Efc.Core.Term} {ts : eval.Terms V}, 
 
 section
 variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
   (hok : Efc.Check.ok l = true) (hp : liftProgram l.prog = some prog)
 
 include hok hp in
 /-- **The effects of the rules read back have the arity of their name.** -/
 theorem effOk_arity (hι : Typed S l) :
-    Keep.EffOk (readback S l prog kinds ws) (fun e => e.2.length = S.ι e.1) := by
+    Keep.EffOk (readback S l prog kinds ws tpv) (fun e => e.2.length = S.ι e.1) := by
   intro ℓ α p ts delay next c hit v a ha
   obtain ⟨r₀, hr₀, r', hl, i, he⟩ := writes_back S hp hit (by simp [Keep.writes])
   simp only [ruleBack, Paper.Item.rule.injEq] at he
