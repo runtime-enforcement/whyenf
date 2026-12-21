@@ -524,10 +524,69 @@ theorem declareBuiltins_step : ∀ {l : List String} {s t : St} {u : Unit},
       exact (pure_step h3).trans (declareBuiltins_step h4)
 
 /-- **The loaded program and the final state of the loader.** -/
+private theorem bind_ok'' {α β ε : Type} {x : Except ε α} {g : α → Except ε β} {b : β}
+    (h : (x >>= g) = .ok b) : ∃ a, x = .ok a ∧ g a = .ok b := by
+  cases x with
+  | error e => cases h
+  | ok a => exact ⟨a, rfl, h⟩
+
+/-- The relations of aggregation items (the only ones with column orders). -/
+def aggName : EF.Item → Option String
+  | .agg d => some d.name
+  | .top d => some d.name
+  | _ => none
+
+theorem setOrders_find : ∀ {l : List (String × List Nat)} {s t : St} {u : Unit},
+    Runs (setOrders l) s u t → ∀ n o, t.orders.find n = some o → s.orders.find n = some o ∨ (n, o) ∈ l
+  | [], s, t, u, h, n, o, hn => by
+    simp only [setOrders] at h; obtain ⟨-, rfl⟩ := runs_pure h; exact .inl hn
+  | (m, p) :: rest, s, t, u, h, n, o, hn => by
+    simp only [setOrders] at h
+    obtain ⟨s', t1, hg, h2⟩ := runs_bind h
+    obtain ⟨rfl, rfl⟩ := runs_get hg
+    split at h2
+    · obtain ⟨u, t2, hu, _⟩ := runs_bind h2; exact (runs_throw hu).elim
+    · obtain ⟨u, t2, hu, h3⟩ := runs_bind h2
+      obtain ⟨-, rfl⟩ := runs_pure hu
+      obtain ⟨u', t3, hm, h4⟩ := runs_bind h3
+      have := runs_modify hm; subst this
+      rcases setOrders_find h4 n o hn with h5 | h5
+      · simp only at h5
+        by_cases hnm : n = m
+        · subst hnm; rw [find_set_self] at h5; cases h5; exact .inr (by simp)
+        · rw [find_set_ne _ _ _ _ hnm] at h5; exact .inl h5
+      · exact .inr (List.mem_cons_of_mem _ h5)
+
+theorem aggOrders_mem : ∀ {its : List EF.Item} {os : List (String × List Nat)},
+    aggOrders its = .ok os → ∀ n o, (n, o) ∈ os → ∃ it ∈ its, aggName it = some n
+  | [], os, h, n, o, hm => by simp only [aggOrders, pure, Except.pure, Except.ok.injEq] at h; subst h; cases hm
+  | it :: its, os, h, n, o, hm => by
+    cases it with
+    | agg d =>
+      simp only [aggOrders] at h
+      obtain ⟨a, -, h⟩ := bind_ok'' h
+      obtain ⟨b, hb, h⟩ := bind_ok'' h
+      simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+      rcases List.mem_cons.1 hm with he | he
+      · cases he; exact ⟨_, List.mem_cons_self, rfl⟩
+      · obtain ⟨it', hit', h'⟩ := aggOrders_mem hb n o he; exact ⟨it', List.mem_cons_of_mem _ hit', h'⟩
+    | top d =>
+      simp only [aggOrders] at h
+      obtain ⟨a, -, h⟩ := bind_ok'' h
+      obtain ⟨b, hb, h⟩ := bind_ok'' h
+      simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+      rcases List.mem_cons.1 hm with he | he
+      · cases he; exact ⟨_, List.mem_cons_self, rfl⟩
+      · obtain ⟨it', hit', h'⟩ := aggOrders_mem hb n o he; exact ⟨it', List.mem_cons_of_mem _ hit', h'⟩
+    | _ =>
+      simp only [aggOrders] at h
+      obtain ⟨it', hit', h'⟩ := aggOrders_mem h n o hm; exact ⟨it', List.mem_cons_of_mem _ hit', h'⟩
+
 theorem load_out {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l) :
     ∃ s0 sf : St, Ok s0 ∧ Step s0 sf ∧ Ok sf ∧ l.rels = sf.rels.toList ∧
       (∀ d ∈ l.prog.defs, ∃ it ∈ pg.items, DefOf s0 sf it d) ∧
-      (∀ it ∈ pg.items, (∃ d ∈ l.prog.defs, DefOf s0 sf it d) ∨ FilterOf s0 sf it) := by
+      (∀ it ∈ pg.items, (∃ d ∈ l.prog.defs, DefOf s0 sf it d) ∨ FilterOf s0 sf it) ∧
+      (∀ n o, sf.orders.find n = some o → ∃ it ∈ pg.items, aggName it = some n) := by
   unfold load at h
   simp only [Except.map] at h
   split at h
@@ -537,7 +596,7 @@ theorem load_out {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l) 
   subst h
   have hR : Runs _ {} r.1 r.2 := hr
   obtain ⟨os, t1, h1, h2⟩ := runs_bind hR
-  obtain ⟨-, rfl⟩ := runs_lift h1
+  obtain ⟨hos, rfl⟩ := runs_lift h1
   obtain ⟨u1, t2, h3, h4⟩ := runs_bind h2
   have hok2 := setOrders_ok h3 ok_init
   obtain ⟨u2, t3, h5, h6⟩ := runs_bind h4
@@ -555,11 +614,18 @@ theorem load_out {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l) 
   obtain ⟨hl, -⟩ := runs_pure h15
   have hok6 := (s6 hok5).2.1
   obtain ⟨o1, o2, -⟩ := items_out h11 hok5 s7
-  refine ⟨t5, t7, hok5, s6.trans s7, (s7 hok6).2.1, by rw [← hl], fun d hd => ?_, fun it hit => ?_⟩
+  have hord : t7.orders = t2.orders := by
+    rw [((s6.trans s7) hok5).2.2, (s5 hok2).2.2]
+  refine ⟨t5, t7, hok5, s6.trans s7, (s7 hok6).2.1, by rw [← hl], fun d hd => ?_, fun it hit => ?_,
+    fun n o hn => ?_⟩
   · rw [← hl] at hd
     rcases o1 d hd with hd' | r'
     · simp at hd'
     · exact r'
   · rw [← hl]; exact o2 it hit
+  · rw [hord] at hn
+    rcases setOrders_find h3 n o hn with h | h
+    · simp [AMap.find] at h
+    · exact aggOrders_mem hos n o h
 
 end EnfflashVerified.LoadProof
