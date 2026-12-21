@@ -330,7 +330,10 @@ is left relates them to the formula the compiler was given.
   aggregation in the order of its groups then its results (`ordered`; not the identity in
   19 test programs), so the clause holds on the structure whose tuples are in the
   program's order when the `.ef` clause holds on the one in the order of the columns.
-  Then the lift and the read-back, which are structural.
+  Then the lift and the read-back, which are structural. Done so far
+  (`Proof/Compiler/Load.lean`): every operation of the clause translation, and the whole
+  `Load.clause`, only extends the state (`clause_step`: no number found changes). Next: what
+  each returns, read in the final state.
 * **C2, definitions.** With C1 and `readback_means`, each let, table and aggregation of the
   program means the formula of the let of the compiler it comes from; a held table means
   `◆_[0,b-a] φ'`, so that its excuse at the deadline gives `◇_[a,b] φ` at the trigger
