@@ -124,7 +124,12 @@ The plan, and where it stands:
    applies functions in its effect and whose relation its own section reads again (e.g.
    `□ ∀x,y. A(x,y) → B(add(x,y))`: `+B(add(x,y))` from `Sup_Exists0() ∧ A(x,y)`, where
    `Sup_Exists0` reads `B`), yet terminate, since the new values only reach a nullary flag:
-   the rule's variables are bound by relations that the section does not grow.
+   the rule's variables are bound by relations that the section does not grow. The check
+   (`Efc.Check.flowOk`, all programs pass) follows values through positions (relation,
+   column) and verifies levels that increase along every flow that may make new values (a
+   function not declared strict, an aggregation). Next: the proof that the iterates then stay
+   in a finite set, with the paper's levels (`Graph.level`, `Wb`), assuming that the functions
+   declared strict are stable (the paper's `Stable`).
    Next: that the tables of the lets are the formulas they stand for, on the output trace.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current

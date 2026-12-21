@@ -234,12 +234,116 @@ def readbackConds (l : Loaded) : List (String × Bool) :=
     ("excuses read tables and comparisons", pg.excuses.all (·.all fun c => (clauseReads c).all fun p =>
       isCheck rels p || pg.defs.any fun d => isTable d && defName d == p)) ]
 
+/-! ### Termination of `fixpoint` sections
+
+A `fixpoint` section ends if the values it can produce lie in a finite set. Values flow from
+the positions (relation, column) of the guards that bind a variable to the positions where
+the variable is used: the arguments of the effects of the rules of the section, and the
+columns of the lets and aggregations. A flow through a function application or an
+aggregation may make new values (`fresh`). It suffices that the positions have levels that do
+not decrease along a flow and increase along a fresh one: no cycle makes new values. Guards
+read relations of rows only (not comparisons, which have infinitely many), and a clause
+without guards gives its effects and columns no variable. -/
+
+/-- A flow of values from `src` to `dst`. -/
+structure Flow where
+  src : Nat × Nat
+  dst : Nat × Nat
+  fresh : Bool
+
+def isVarTerm : Core.Term → Bool | .var _ => true | _ => false
+
+/-- The positions of the guards of `c` where `x` is an argument. -/
+def guardPos (c : Clause) (x : Nat) : List (Nat × Nat) :=
+  c.guards.flatten.flatMap fun
+    | .pred q args => args.zipIdx.filterMap fun (a, i) => match a with
+        | .var y => if y == x then some (q, i) else none
+        | .val _ => none
+    | .eq _ _ => []
+
+/-- All the positions of the guards of `c`. -/
+def allGuardPos (c : Clause) : List (Nat × Nat) :=
+  c.guards.flatten.flatMap fun
+    | .pred q args => (List.range args.length).map (q, ·)
+    | .eq _ _ => []
+
+mutual
+/-- `t` makes no new values: variables, constants, and stable functions of such terms. -/
+def stableTerm (stable : Nat → Bool) : Core.Term → Bool
+  | .var _ | .const _ => true
+  | .app f ts => stable f && stableTerms stable ts
+def stableTerms (stable : Nat → Bool) : List Core.Term → Bool
+  | [] => true
+  | t :: ts => stableTerm stable t && stableTerms stable ts
+end
+
+/-- The functions of `l` declared strict in `sg`. -/
+def stableOf (sg : Sig) (l : Loaded) (f : Nat) : Bool :=
+  match l.calls[f]? with
+  | some name => match sg.find? name with | some (.func fn) => fn.strict | _ => false
+  | none => false
+
+def termFlows (stable : Nat → Bool) (c : Clause) (dst : Nat × Nat) (t : Core.Term) : List Flow :=
+  (termVars t).flatMap fun x => (guardPos c x).map fun s => ⟨s, dst, !stableTerm stable t⟩
+
+def defFlows (rels : List Rel) : Def → List Flow
+  | .let_ p cols body => cols.zipIdx.flatMap fun (x, j) => termFlows (fun _ => false) body (p, j) (.var x)
+  | .agg p _ _ _ _ body => (List.range ((width rels p).getD 0)).flatMap fun j =>
+      (allGuardPos body).map fun s => ⟨s, (p, j), true⟩
+  | _ => []
+
+def ruleFlows (stable : Nat → Bool) (r : Rule) : List Flow :=
+  r.args.zipIdx.flatMap fun (t, j) => termFlows stable r.trigger (r.event, j) t
+
+def sectionFlows (stable : Nat → Bool) (l : Loaded) (s : Section) : List Flow :=
+  s.rules.flatMap (ruleFlows stable) ++ l.prog.defs.flatMap (defFlows l.rels)
+
+def levelOf (lv : List ((Nat × Nat) × Nat)) (q : Nat × Nat) : Nat :=
+  ((lv.find? (·.1 == q)).map (·.2)).getD 0
+
+/-- Levels by relaxation: as many rounds as flows, plus one. -/
+def levels (fs : List Flow) : List ((Nat × Nat) × Nat) :=
+  (List.range (fs.length + 1)).foldl (fun lv _ => fs.foldl (fun lv f =>
+    let n := levelOf lv f.src + (if f.fresh then 1 else 0)
+    if levelOf lv f.dst < n then (f.dst, n) :: lv else lv) lv) []
+
+/-- The levels `lv` do not decrease along a flow, and increase along a fresh one. -/
+def levelsOk (fs : List Flow) (lv : List ((Nat × Nat) × Nat)) : Bool :=
+  fs.all fun f => levelOf lv f.src + (if f.fresh then 1 else 0) ≤ levelOf lv f.dst
+
+def guardsRows (rels : List Rel) (c : Clause) : Bool :=
+  c.guards.flatten.all fun
+    | .pred q _ => (width rels q).isSome
+    | .eq _ _ => true
+
+def defClause : Def → Option Clause
+  | .let_ _ _ c | .agg _ _ _ _ _ c => some c
+  | _ => none
+
+/-- `stable f`: the function `f` is declared strict, i.e. stable: its value is below one of its
+    arguments in an order where every value has finitely many below it. -/
+def flowConds (l : Loaded) (stable : Nat → Bool) : List (String × Bool) :=
+  let fix := l.prog.sections.filter (·.fixpoint)
+  [ ("fixpoint sections do not make new values forever",
+      fix.all fun s => levelsOk (sectionFlows stable l s) (levels (sectionFlows stable l s))),
+    ("guards read relations of rows",
+      fix.all (·.rules.all fun r => guardsRows l.rels r.trigger) &&
+      l.prog.defs.all fun d => (defClause d).all (guardsRows l.rels)),
+    ("clauses without guards bind no variable",
+      fix.all (·.rules.all fun r => !r.trigger.guards.isEmpty || (termsVars r.args).isEmpty) &&
+      l.prog.defs.all fun
+        | .let_ _ cols c => !c.guards.isEmpty || cols.isEmpty
+        | _ => true) ]
+
 def ok (l : Loaded) : Bool := (conds l ++ readbackConds l).all (·.2)
 
+/-- The `fixpoint` sections end (with the stable functions `stable`). -/
+def flowOk (l : Loaded) (stable : Nat → Bool) : Bool := (flowConds l stable).all (·.2)
+
 /-- Passes, or fails with the first condition that fails. -/
-def run (l : Loaded) : Except String Unit :=
-  if ok l then pure ()
-  else match (conds l ++ readbackConds l).find? (!·.2) with
+def run (l : Loaded) (stable : Nat → Bool) : Except String Unit :=
+  if ok l && flowOk l stable then pure ()
+  else match (conds l ++ readbackConds l ++ flowConds l stable).find? (!·.2) with
     | some (c, _) => throw s!"the program does not pass the check: {c}"
     | none => throw "the program does not pass the check"
 

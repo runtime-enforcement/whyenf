@@ -37,7 +37,7 @@ def compileExport (formula sig py : String) (hasPy fixSince : UInt8) : IO (Excep
         let pg ← EF.compile sg pyo t
         let l ← Load.load pg
         -- what the proof of the engine assumes (lean-verified/Proof)
-        Check.run l
+        Check.run l (Check.stableOf sg l)
         pure { loaded := l, pyPreamble := pg.pyPreamble, funs := pg.funDecls, tfuns := pg.tfunDecls,
                events := pg.eventDecls })
 

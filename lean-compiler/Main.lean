@@ -114,7 +114,7 @@ def main (args : List String) : IO UInt32 := do
       | .ok (sg, t) =>
         match EF.compile sg py t >>= Load.load with
         | .ok l =>
-          if let .error e := Check.run l then IO.eprintln s!"check: {e}"; return 1
+          if let .error e := Check.run l (Check.stableOf sg l) then IO.eprintln s!"check: {e}"; return 1
           IO.print l.dump; return 0
         | .error e => IO.eprintln e; return 1
     | "dump-tnformula" =>

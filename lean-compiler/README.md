@@ -101,3 +101,14 @@ through unchanged although it violates the formula. Both compilers now make `g �
 (`¬g ∧ ¬h` at `i` excludes every `j`), which refuses that formula and suppresses both `B(x)`
 and `D(x)` for `¬(B(x) U[0,20] D(x))`. No program of the tests changes. Found while stating
 the correctness of the compiler for MFOTL with `until` (`../lean-verified/Spec/MFOTL.lean`).
+
+## The check: termination of `fixpoint` sections
+
+`Check.flowOk l stable` (run by `Check.run` with the functions declared strict in the
+signature, `Check.stableOf`) is the data-flow check of the compiler done again on the
+program: values flow from the positions (relation, column) of guards to the arguments of
+effects and the columns of lets and aggregations; a flow through a function that is not
+stable, or through an aggregation, may make new values. The check computes levels of the
+positions and verifies that they do not decrease along a flow and increase along one that
+makes new values, so that no cycle makes new values. Guards must read relations of rows, and
+a clause without guards gives its effects no variables. All programs pass.
