@@ -28,30 +28,69 @@ def Rested (cells : R → List V) (win : ℕ × ℕ∞) (τ : ℕ) (fl : Option 
       | some f => f.val ≤ τ ∧ X = {x | x.1 = f.val ∧ x.2 ∈ A})
   | _ => ∃ A, Plain cells t A
 
-/-- And `d` need not be evaluated again. -/
-def RestFresh {S : Sem V} (cells : R → List V) (RI : Paper.Interpretation S.voc) (b : Bool)
-    (d : engine.Def V) (t : Table V R) : Prop :=
+/-- The changes `rm` and `ad` to a table are in `X` already. -/
+def Stable (X : Set (ℕ × List V)) (rm ad : Set (List V)) : Prop :=
+  ad ⊆ {l | ∃ k, (k, l) ∈ X} ∧ ∀ l ∈ rm, (∃ k, (k, l) ∈ X) → l ∈ ad
+
+theorem stable_updated (X : Set (ℕ × List V)) (τ : ℕ) (rm ad : Set (List V)) :
+    Stable (updated X τ rm ad) rm ad := by
+  refine ⟨fun l hl => ⟨τ, Or.inr ⟨rfl, hl⟩⟩, fun l hl ⟨k, hk⟩ => ?_⟩
+  rcases hk with ⟨_, hk⟩ | ⟨_, hk⟩
+  · exact absurd hl hk
+  · exact hk
+
+/-- And `d` need not be evaluated again: `X` is its table in the semantics. -/
+def RestFresh {S : Sem V} (cells : R → List V) (X : Set (ℕ × List V)) (RI : Paper.Interpretation S.voc)
+    (b : Bool) (d : engine.Def V) (t : Table V R) : Prop :=
   match d with
-  | .Table _ _ _ _ => b = false → removals RI d = ∅ ∧ additions RI d = ∅
-  | .Lagged _ _ _ _ _ => True
+  | .Table _ _ _ _ => (b = false → removals RI d = ∅ ∧ additions RI d = ∅) ∧
+      Stable X (removals RI d) (additions RI d)
+  | .Lagged _ cols _ _ c => Plain cells t (rowsC RI c cols.val)
   | _ => Plain cells t (letValue RI d)
 
 /-- The invariant between time-points.  The time may depend on the definition. -/
 abbrev Rest (G : Setup R V) (τ : ℕ → ℕ) (T : U32 → Set (ℕ × List V)) (E : U32 → Set (List V))
     (rels : List (Relation V R)) (dirty active : List Bool) (filled : List (Option U64)) : Prop :=
   Inv G (fun i d t => Rested G.cells (G.win (defName d)) (τ i) (filled[i]?.getD none) (T (defName d)) d t)
-    (fun RI b _ d t => RestFresh G.cells RI b d t) E rels dirty active
+    (fun RI b _ d t => RestFresh G.cells (T (defName d)) RI b d t) E rels dirty active
 
-theorem restFresh_isLocal (G : Setup R V) :
-    IsLocal (S := G.S) (fun RI b _ d (t : Table V R) => RestFresh G.cells RI b d t) := by
+theorem restFresh_isLocal (G : Setup R V) (T : U32 → Set (ℕ × List V)) :
+    IsLocal (S := G.S) (fun RI b _ d (t : Table V R) => RestFresh G.cells (T (defName d)) RI b d t) := by
   intro RI RI' b i d t h hF
   cases d with
   | Table =>
-    intro hb
-    rw [← removals_local _ h, ← additions_local _ h]; exact hF hb
-  | Lagged => trivial
+    unfold RestFresh at hF ⊢
+    rw [← removals_local _ h, ← additions_local _ h]; exact hF
+  | Lagged p cols a b c =>
+    show Plain G.cells t (rowsC RI' c cols.val)
+    rw [← rowsC_local _ h]; exact hF
   | Let => unfold RestFresh at hF ⊢; rw [← letValue_local _ h]; exact hF
   | Agg => unfold RestFresh at hF ⊢; rw [← letValue_local _ h]; exact hF
+
+theorem restFresh_isLocal' (G : Setup R V) (X : engine.Def V → Set (ℕ × List V)) :
+    IsLocal (S := G.S) (fun RI b _ d (t : Table V R) => RestFresh G.cells (X d) RI b d t) := by
+  intro RI RI' b i d t h hF
+  cases d with
+  | Table =>
+    unfold RestFresh at hF ⊢
+    rw [← removals_local _ h, ← additions_local _ h]; exact hF
+  | Lagged p cols a b c =>
+    show Plain G.cells t (rowsC RI' c cols.val)
+    rw [← rowsC_local _ h]; exact hF
+  | Let => unfold RestFresh at hF ⊢; rw [← letValue_local _ h]; exact hF
+  | Agg => unfold RestFresh at hF ⊢; rw [← letValue_local _ h]; exact hF
+
+/-- `Inv.mono`, for definitions that need not be evaluated again from now on. -/
+theorem Inv.monoW {G : Setup R V} {H H' : ℕ → engine.Def V → Table V R → Prop}
+    {Fr Fr' : Paper.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    {E : U32 → Set (List V)} {rels : List (Relation V R)} {dirty active dirty' : List Bool}
+    (M : Inv G H Fr E rels dirty active) (hl : dirty'.length = dirty.length)
+    (h : ∀ (i : ℕ) d t, G.prog.defs.val[i]? = some d → rels[(defName d).val]? = some (.Rows t) →
+      H i d t → (∀ b, dirty[i]? = some false → active[i]? = some b → Fr (interp G rels) b i d t) →
+      H' i d t ∧ ∀ b, dirty'[i]? = some false → active[i]? = some b → Fr' (interp G rels) b i d t) :
+    Inv G H' Fr' E rels dirty' active :=
+  ⟨M.kinds, M.width, M.quiet, hl.trans M.dirtyLen, M.activeLen, M.tabs, M.events,
+    fun i d t hd ht => h i d t hd ht (M.defs i d t hd ht).1 (M.defs i d t hd ht).2⟩
 
 theorem Inv.mono {G : Setup R V} {H H' : ℕ → engine.Def V → Table V R → Prop}
     {Fr Fr' : Paper.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
@@ -65,6 +104,22 @@ theorem Inv.mono {G : Setup R V} {H H' : ℕ → engine.Def V → Table V R → 
     fun i d t hd ht => by
       obtain ⟨h₁, h₂⟩ := M.defs i d t hd ht
       obtain ⟨g₁, g₂⟩ := h i d t hd h₁
+      exact ⟨g₁, fun b hb hb' => (g₂ b hb hb').2 (h₂ b (g₂ b hb hb').1 hb')⟩⟩
+
+/-- `Inv.mono`, knowing the table. -/
+theorem Inv.monoT {G : Setup R V} {H H' : ℕ → engine.Def V → Table V R → Prop}
+    {Fr Fr' : Paper.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    {E : U32 → Set (List V)} {rels : List (Relation V R)} {dirty active dirty' : List Bool}
+    (M : Inv G H Fr E rels dirty active) (hl : dirty'.length = dirty.length)
+    (h : ∀ (i : ℕ) d t, G.prog.defs.val[i]? = some d → rels[(defName d).val]? = some (.Rows t) →
+      H i d t → H' i d t ∧
+      ∀ b, dirty'[i]? = some false → active[i]? = some b → dirty[i]? = some false ∧
+        (Fr (interp G rels) b i d t → Fr' (interp G rels) b i d t)) :
+    Inv G H' Fr' E rels dirty' active :=
+  ⟨M.kinds, M.width, M.quiet, hl.trans M.dirtyLen, M.activeLen, M.tabs, M.events,
+    fun i d t hd ht => by
+      obtain ⟨h₁, h₂⟩ := M.defs i d t hd ht
+      obtain ⟨g₁, g₂⟩ := h i d t hd ht h₁
       exact ⟨g₁, fun b hb hb' => (g₂ b hb hb').2 (h₂ b (g₂ b hb hb').1 hb')⟩⟩
 
 theorem mark_false {dirty dirty' : List Bool} {rs : alloc.vec.Vec Usize}
@@ -116,7 +171,8 @@ theorem replace_spec {H H' : ℕ → engine.Def V → Table V R → Prop}
         let v1 ← engine.mark e.dirty v
         ok (e₀ (back t2) v1)
       else ok (e₀ (back t2) e.dirty)) fun e' =>
-      (∃ v w, e' = e₀ v w) ∧ Inv G H' Fr' E e'.rels.val e'.dirty.val e'.active.val := by
+      (∃ v w, e' = e₀ v w) ∧ (∃ t₂, e'.rels.val = e.rels.val.set (defName d).val (.Rows t₂)) ∧
+      Inv G H' Fr' E e'.rels.val e'.dirty.val e'.active.val := by
   have hmem := List.mem_of_getElem? hd
   have hj : ∀ {j : ℕ} {d'}, G.prog.defs.val[j]? = some d' → defName d' ≠ defName d → j ≠ i := by
     rintro j d' hd' hne rfl; rw [hd] at hd'; cases hd'; exact hne rfl
@@ -132,8 +188,8 @@ theorem replace_spec {H H' : ℕ → engine.Def V → Table V R → Prop}
     rw [cast_val] at hrs
     refine (mark_spec e.dirty rs).bind ?_
     rintro dirty' ⟨hl, hm⟩
-    refine ret_ok.2 ⟨⟨_, _, rfl⟩, ?_⟩
     obtain ⟨h₁, h₂, h₃⟩ := he₀ (back { t₁ with changed := false }) dirty'
+    refine ret_ok.2 ⟨⟨_, _, rfl⟩, ⟨{ t₁ with changed := false }, by rw [h₁, hback]⟩, ?_⟩
     rw [h₁, h₂, h₃, hback]
     refine M.step hG hloc ht hw (fun _ => rfl) hl rfl hrs (fun j hj' => Or.inr (mark_false hl hm hj').2)
       htab ?_ ?_ (fun h => absurd rfl (h d hmem)) (fun _ _ => rfl)
@@ -146,8 +202,8 @@ theorem replace_spec {H H' : ℕ → engine.Def V → Table V R → Prop}
   · have hch : t₁.changed = false := by
       have hch : ¬ t₁.changed = true := hch
       simpa using hch
-    refine ret_ok.2 ⟨⟨_, _, rfl⟩, ?_⟩
     obtain ⟨h₁, h₂, h₃⟩ := he₀ (back { t₁ with changed := false }) e.dirty
+    refine ret_ok.2 ⟨⟨_, _, rfl⟩, ⟨{ t₁ with changed := false }, by rw [h₁, hback]⟩, ?_⟩
     rw [h₁, h₂, h₃, hback]
     obtain ⟨rs, hrs⟩ := M.hasReaders hG ht
     refine M.step hG hloc ht hw (fun _ => rfl) rfl rfl hrs (fun j _ => Or.inl (hq hch).2)
@@ -172,15 +228,27 @@ theorem tab_hasRows {cells : R → List V} {t : Table V R} {s₀ s : State R} (h
   obtain ⟨seen, hok⟩ := hT.ok
   exact ⟨s.rows, seen, hok.toRowsOk, by rw [hok.rows]⟩
 
+omit hR in
+/-- Changing the table of a definition that is not an aggregation. -/
+theorem liveAll_step {live : List (Option (engine.Live R))} {rels : List (Relation V R)}
+    (h : LiveAll G live rels) {i : ℕ} {d : engine.Def V} (hd : G.prog.defs.val[i]? = some d)
+    (hna : ∀ p f a g v c, d ≠ .Agg p f a g v c) {t : Table V R}
+    (ht : rels[(defName d).val]? = some (.Rows t)) (t' : Table V R) :
+    LiveAll G live (rels.set (defName d).val (.Rows t')) := by
+  refine h.set t' (fun j d' hd' he f a g v c q => ?_) (fun _ _ _ _ => ⟨t, ht⟩)
+  have := hG.nodup _ _ _ _ hd' hd he
+  subst this; rw [hd] at hd'; cases hd'; exact hna q f a g v c
+
 /-! ### Moving to a later time -/
 
 theorem advance_one_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (List V)} {τ : ℕ} {now : U64}
     (hτ : τ ≤ now.val) {e : engine.Engine V R} (i : Usize)
-    (M : Rest G (fun j => if j < i.val then now.val else τ) T E e.rels.val e.dirty.val e.active.val e.filled.val) :
+    (M : Rest G (fun j => if j < i.val then now.val else τ) T E e.rels.val e.dirty.val e.active.val e.filled.val)
+    (hL : LiveAll G e.live.val e.rels.val) :
     Ret (engine.Engine.advance_one K I e G.prog now i) fun e' =>
       (∃ v w, e' = { e with rels := v, dirty := w }) ∧
       Rest G (fun j => if j < i.val + 1 then now.val else τ) T E e'.rels.val e'.dirty.val e'.active.val
-        e'.filled.val := by
+        e'.filled.val ∧ LiveAll G e'.live.val e'.rels.val := by
   have hσ : ∀ j, j ≠ i.val → (if j < i.val then now.val else τ) = if j < i.val + 1 then now.val else τ := by
     intro j hj
     by_cases h : j < i.val
@@ -192,9 +260,10 @@ theorem advance_one_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (Lis
   have hstay : (∀ p xs a r, d ≠ .Table p xs a r) →
       (∃ v w, e = { e with rels := v, dirty := w }) ∧
       Rest G (fun j => if j < i.val + 1 then now.val else τ) T E e.rels.val e.dirty.val e.active.val
-        e.filled.val := by
+        e.filled.val ∧ LiveAll G e.live.val e.rels.val := by
     intro hnt
-    refine ⟨⟨_, _, rfl⟩, M.mono rfl fun j d' t hd' h => ⟨?_, fun b hb _ => ⟨hb, id⟩⟩⟩
+    refine ⟨⟨_, _, rfl⟩, ?_, hL⟩
+    refine M.mono rfl fun j d' t hd' h => ⟨?_, fun b hb _ => ⟨hb, id⟩⟩
     by_cases hj : j = i.val
     · subst hj
       rw [hd] at hd'; cases hd'
@@ -230,7 +299,7 @@ theorem advance_one_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (Lis
     rw [if_neg (by omega)] at hM
     refine (tab_advance K I hR hT hj hM now hτ).bind ?_
     rintro t₁ ⟨s', hT', hw', hj', hq', hb', hM'⟩
-    refine (replace_spec K I hR hG (restFresh_isLocal G) M hd ht hback hw' hq' ?_ ?_
+    refine (replace_spec K I hR hG (restFresh_isLocal G T) M hd ht hback hw' hq' ?_ ?_
       (tab_hasRows (tab_unchanged hT')) ?_ (fun v w => { e with rels := v, dirty := w })
       (fun _ _ => ⟨rfl, rfl, rfl⟩) (H' := fun j d t => Rested G.cells (G.win (defName d))
         (if j < i.val + 1 then now.val else τ) (e.filled.val[j]?.getD none) (T (defName d)) d t)).mono ?_
@@ -242,30 +311,35 @@ theorem advance_one_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (Lis
       refine ⟨fun h => ?_, fun _ => id⟩
       show Rested _ _ (if j < i.val + 1 then _ else _) _ _ _ _
       rw [← hσ j hji]; exact h
-    · rintro e' ⟨⟨v, w, rfl⟩, hM₂⟩
-      exact ⟨⟨_, _, rfl⟩, hM₂⟩
+    · rintro e' ⟨⟨v, w, rfl⟩, ⟨t₂, hr⟩, hM₂⟩
+      refine ⟨⟨_, _, rfl⟩, hM₂, ?_⟩
+      show LiveAll G e.live.val _
+      rw [hr]; exact liveAll_step hG hL hd (by intros; simp) ht t₂
 
 theorem advance_all_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (List V)} {τ : ℕ} {now : U64}
     (hτ : τ ≤ now.val) {e : engine.Engine V R}
-    (M : Rest G (fun _ => τ) T E e.rels.val e.dirty.val e.active.val e.filled.val) :
+    (M : Rest G (fun _ => τ) T E e.rels.val e.dirty.val e.active.val e.filled.val)
+    (hL : LiveAll G e.live.val e.rels.val) :
     Ret (engine.Engine.advance K I e G.prog now) fun e' =>
       (∃ v w, e' = { e with rels := v, dirty := w }) ∧
-      Rest G (fun _ => now.val) T E e'.rels.val e'.dirty.val e'.active.val e'.filled.val := by
+      Rest G (fun _ => now.val) T E e'.rels.val e'.dirty.val e'.active.val e'.filled.val ∧
+      LiveAll G e'.live.val e'.rels.val := by
   unfold engine.Engine.advance engine.Engine.advance_loop
   refine Ret.vec_loop G.prog.defs (fun n (e' : engine.Engine V R) =>
     (∃ v w, e' = { e with rels := v, dirty := w }) ∧
     Rest G (fun j => if j < n then now.val else τ) T E e'.rels.val e'.dirty.val e'.active.val
-      e'.filled.val) _ ?_ ?_ ⟨⟨_, _, rfl⟩, by simpa using M⟩
-  · rintro e₁ i h ⟨⟨v, w, rfl⟩, hM⟩
+      e'.filled.val ∧ LiveAll G e'.live.val e'.rels.val) _ ?_ ?_ ⟨⟨_, _, rfl⟩, by simpa using M, hL⟩
+  · rintro e₁ i h ⟨⟨v, w, rfl⟩, hM, hL₁⟩
     unfold engine.Engine.advance_loop.body
     simp only [(lt_len _ i).2 h, if_true]
-    refine (advance_one_spec K I hR hG hτ i hM).bind ?_
-    rintro e₂ ⟨⟨v', w', rfl⟩, hM₂⟩
-    exact (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, ⟨_, _, rfl⟩, hM₂⟩
-  · rintro e₁ i ⟨hS, hM⟩ h
+    refine (advance_one_spec K I hR hG hτ i hM hL₁).bind ?_
+    rintro e₂ ⟨⟨v', w', rfl⟩, hM₂, hL₂⟩
+    exact (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, ⟨_, _, rfl⟩, hM₂, hL₂⟩
+  · rintro e₁ i ⟨hS, hM, hL₁⟩ h
     unfold engine.Engine.advance_loop.body
     simp only [(lt_len _ i).not.2 h, if_false]
-    refine ret_ok.2 ⟨hS, hM.mono rfl fun j d t hd h => ⟨?_, fun b hb _ => ⟨hb, id⟩⟩⟩
+    refine ret_ok.2 ⟨hS, ?_, hL₁⟩
+    refine hM.mono rfl fun j d t hd h => ⟨?_, fun b hb _ => ⟨hb, id⟩⟩
     have hj := (List.getElem?_eq_some_iff.1 hd).1
     have h : Rested G.cells (G.win (defName d)) (if j < G.prog.defs.val.length then now.val else τ)
       (e₁.filled.val[j]?.getD none) (T (defName d)) d t := h

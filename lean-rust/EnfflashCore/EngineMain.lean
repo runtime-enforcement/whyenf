@@ -51,17 +51,17 @@ include hR hf hG hX
 
 theorem sections_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.voc}
     {D : Set (U32 × List V)} (hD : InputOk G D) {e : engine.Engine V R} {x : Ext.Acts G.S.voc}
-    (now : U64) (h : Full G t₀ now.val last len T D e x) (hc : Clean e) :
+    (now : U64) (h : Full G t₀ now.val last len T D e x) (hc : Clean G e) :
     Ret (engine.Engine.saturate_loop K I J e G.prog funs now 0#usize) fun y => ∃ e' x',
       y = (e', G.prog.defs, G.prog.sections, G.prog.readers, G.prog.excuses) ∧
       Ext.runSections X last len T now.val D X.prog.sections x = some x' ∧ SameInput e e' ∧
-      Full G t₀ now.val last len T D e' x' ∧ Clean e' := by
+      Full G t₀ now.val last len T D e' x' ∧ Clean G e' := by
   have hlen := hX.sections.length_eq
   unfold engine.Engine.saturate_loop
   refine Ret.vec_loop G.prog.sections (fun n (e' : engine.Engine V R) => ∃ x',
     Ext.runSections X last len T now.val D X.prog.sections x =
       Ext.runSections X last len T now.val D (X.prog.sections.drop n) x' ∧ SameInput e e' ∧
-    Full G t₀ now.val last len T D e' x' ∧ Clean e') _ ?_ ?_ ⟨x, rfl, .refl e, h, hc⟩
+    Full G t₀ now.val last len T D e' x' ∧ Clean G e') _ ?_ ?_ ⟨x, rfl, .refl e, h, hc⟩
   · rintro e₁ i hi ⟨x₁, hx₁, hS, hF, hc₁⟩
     unfold engine.Engine.saturate_loop.body
     simp only [(lt_len _ i).2 hi, if_true]
@@ -95,11 +95,13 @@ theorem saturate_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G
   unfold engine.Engine.saturate
   refine (forget_events_spec K I hR hG hI).bind ?_
   rintro e₁ ⟨hS₁, hI₁, hin₁, hca₁, hsu₁⟩
-  refine (prepare_spec K I hR hG hI₁.rest).bind ?_
+  refine (prepare_spec K I hR hG hI₁.rest hI₁.liveOk).bind ?_
   rintro e₂ ⟨⟨v, w, rfl⟩, hM₂⟩
   have hrun : Run G now.val T (evSet G.cells e₁.input.val) { e₁ with rels := v, dirty := w } ∅ ∅ := by
-    refine ⟨hM₂.congrE fun p _ => ?_, hca₁, hsu₁, fun x hx => by simp at hx, hI₁.lens.2⟩
-    rw [hin₁]; ext l; simp [evRows]
+    refine ⟨hM₂.congrE fun p _ => ?_, hca₁, hsu₁, fun x hx => by simp at hx, hI₁.lens.2, fun x hx => ?_⟩
+    · rw [hin₁]; ext l; simp [evRows]
+    · have hx : x ∈ evSet G.cells e₁.input.val ∪ ∅ ∪ ∅ := hx
+      rw [hin₁] at hx; simp at hx
   refine (receive_spec K I hR hG hrun events hD.given).bind ?_
   rintro e₃ ⟨hS₃, hl₃, hin₃, hM₃⟩
   have hin₃ : evSet G.cells e₃.input.val = evsOf G.cells events.val := by
@@ -108,11 +110,11 @@ theorem saturate_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G
   refine (fulfil_spec K I hR hG hM₃ due hdue).bind ?_
   rintro e₄ ⟨hS₄, hM₄⟩
   refine (refresh_spec K I J hR hf hG hM₄.mid).bind ?_
-  rintro e₅ ⟨⟨v₅, w₅, a₅, rfl⟩, hM₅, hc₅⟩
+  rintro e₅ ⟨⟨v₅, w₅, a₅, l₅, rfl⟩, hM₅, hc₅⟩
   -- the state of the semantics after fulfilling the duties
-  have hfull : Full G t₀ now.val last len T D { e₄ with rels := v₅, dirty := w₅, active := a₅ }
+  have hfull : Full G t₀ now.val last len T D { e₄ with rels := v₅, dirty := w₅, active := a₅, live := l₅ }
       (Ω, duEvents .plus (dutiesOf G due.val), duEvents .minus (dutiesOf G due.val)) := by
-    refine ⟨⟨hM₅, hM₄.caused, hM₄.suppressed, hM₄.events, hM₄.lens⟩, ?_, ?_, ?_⟩
+    refine ⟨⟨hM₅, hM₄.caused, hM₄.suppressed, hM₄.events, hM₄.lens, hM₄.listed⟩, ?_, ?_, ?_⟩
     · dsimp only
       rw [hS₄.2.2.1, hS₄.2.2.2.1, hS₃.2.1, hS₃.2.2.1, hS₁.2.1, hS₁.2.2.1]; exact hΩ
     · dsimp only
@@ -123,7 +125,7 @@ theorem saturate_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G
   rintro _ ⟨e₆, x, rfl, hx, hS₆, hF, hc₆⟩
   have hint := interp_eq hG hX.defs hF.run.mid hc₆ (hD.ok.events hF.run.events)
   refine (commit_engine_spec K I hR hG J hf hF.run.mid hc₆).bind ?_
-  rintro e₇ ⟨⟨v₇, w₇, f₇, rfl⟩, hl₇, hrest⟩
+  rintro e₇ ⟨⟨v₇, w₇, f₇, rfl⟩, hl₇, hL₇, hrest⟩
   refine (ret_add_u64 e₆.len 1#u64).bind fun l hl => ret_ok.2 ?_
   refine ⟨⟨Ext.commit X T now.val D x.2.1 x.2.2, x.1⟩, x.2.1, x.2.2, ?_, ⟨⟨evRows D x.2.2 x.2.1, ?_⟩, ?_, ?_⟩,
     hF.run.caused, hF.run.suppressed⟩
@@ -133,7 +135,7 @@ theorem saturate_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G
           {e | ∃ o ∈ dutiesOf G due.val, o.sign = .minus ∧ o.event = e}) = some x := hx
     rw [hx]; rfl
   · have hin₆ : e₆.input = e₃.input := hS₆.1.trans hS₄.1
-    refine ⟨hrest _ ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨hrest _ ?_, ?_, ?_, ?_, ?_, ?_, hL₇⟩
     · intro d hd
       show Ext.commit X T now.val D x.2.1 x.2.2 (defName d) = _
       rw [commit_defs hX.defs T now.val D x.2.1 x.2.2 d hd, ← hint]
@@ -154,6 +156,8 @@ theorem saturate_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G
     · refine hl₇.trans ?_
       rw [hS₆.2]; dsimp only
       rw [hS₄.2.1, hS₃.1]; exact hI₁.filledLen
+    · dsimp only
+      rw [hF.run.caused, hF.run.suppressed]; exact hF.run.listed
   · exact hF.duties
   · show l.val = len + 1
     rw [hl]; show e₆.len.val + 1 = len + 1; rw [hF.len]
@@ -202,9 +206,9 @@ theorem advance_idle {τ : ℕ} {T : Paper.Tables G.S.voc} {E : U32 → Set (Lis
     {e : engine.Engine V R} (h : Idle G τ T E e) {now : U64} (hτ : τ ≤ now.val) :
     Ret (engine.Engine.advance K I e G.prog now) fun e' =>
       (∃ v w, e' = { e with rels := v, dirty := w }) ∧ Idle G now.val T E e' := by
-  refine (advance_all_spec K I hR hG hτ h.rest).mono ?_
-  rintro _ ⟨⟨v, w, rfl⟩, hM⟩
-  exact ⟨⟨_, _, rfl⟩, hM, h.events, h.known, h.lens, h.filledLen⟩
+  refine (advance_all_spec K I hR hG hτ h.rest h.liveOk).mono ?_
+  rintro _ ⟨⟨v, w, rfl⟩, hM, hL⟩
+  exact ⟨⟨_, _, rfl⟩, hM, h.events, h.known, h.lens, h.filledLen, h.listed, hL⟩
 
 /-- **`react` is `μ`.**  If the engine is in the state `s`, then after reacting to a
     time-point at `now` with the events `D`, if it returns at all, it is in the state that `μ`
@@ -225,12 +229,11 @@ theorem react_spec {t₀ τ len : ℕ} {s : Ext.XState G.S.voc} {e : engine.Engi
   dsimp only at hdue ha ⊢
   subst ha
   have hok : ∀ q ∈ due.val, ObligationOk G q := by rw [hdue]; exact hΩ.countedOk e.len
-  refine (required_spec K I J hR hf hG hX.defs hX.excuses (e := ⟨v, e.input, e.caused, e.suppressed, w,
-    e.active, e.filled, e.timed, Function.update e.counted e.len [], e.len, e.last⟩) hI₁.rest due hok).bind ?_
+  let e₀ : engine.Engine V R := { e with rels := v, dirty := w, counted := Function.update e.counted e.len [] }
+  refine (required_spec K I J hR hf hG hX.defs hX.excuses (e := e₀) hI₁.rest due hok).bind ?_
   rintro due' ⟨hO, hok'⟩
-  refine (saturate_spec K I J hR hf hG hX (e := ⟨v, e.input, e.caused, e.suppressed, w,
-    e.active, e.filled, e.timed, Function.update e.counted e.len [], e.len, false⟩) (Ω := s.Ω) now
-    ⟨hI₁.rest, hI₁.events, hI₁.known, hI₁.lens, hI₁.filledLen⟩
+  refine (saturate_spec K I J hR hf hG hX (e := { e₀ with last := false }) (Ω := s.Ω) now
+    ⟨hI₁.rest, hI₁.events, hI₁.known, hI₁.lens, hI₁.filledLen, hI₁.listed, hI₁.liveOk⟩
     (hΩ.takeCounted.later ht (le_refl _)) rfl rfl hD due' hok').mono ?_
   rintro e' ⟨s', C, N, hs, hst, hC, hN⟩
   refine ⟨s', C, N, ?_, hst, hC, hN⟩
@@ -265,7 +268,7 @@ theorem act_go_spec {t₀ : ℕ} {s : Ext.XState G.S.voc} {E : U32 → Set (List
   rintro ⟨all, _⟩ ⟨hall, hallok⟩
   dsimp only at hall hallok
   refine (saturate_spec K I J hR hf hG hX (e := { e with last := true }) (Ω := s.Ω) now
-    ⟨hI.rest, hI.events, hI.known, hI.lens, hI.filledLen⟩ hΩ rfl rfl hD all hallok).bind ?_
+    ⟨hI.rest, hI.events, hI.known, hI.lens, hI.filledLen, hI.listed, hI.liveOk⟩ hΩ rfl rfl hD all hallok).bind ?_
   rintro e' ⟨s', C, N, hs, hst, hC, hN⟩
   refine ret_ok.2 ⟨rfl, s', C, N, ?_, hst, hC, hN⟩
   rw [hall, hO, hreq, needed_required hnext] at hs
@@ -345,7 +348,7 @@ theorem act_spec {t₀ τ len : ℕ} {s : Ext.XState G.S.voc} {e : engine.Engine
     intro k post hk
     refine (advance_idle K I J hR hf hG hX (e := { e with
       timed := Function.update e.timed now [], counted := Function.update e.counted e.len [] })
-      ⟨hI.rest, hI.events, hI.known, hI.lens, hI.filledLen⟩ hτ).bind ?_
+      ⟨hI.rest, hI.events, hI.known, hI.lens, hI.filledLen, hI.listed, hI.liveOk⟩ hτ).bind ?_
     rintro _ ⟨⟨v, w, rfl⟩, hI₁⟩
     refine (required_spec K I J hR hf hG hX.defs hX.excuses hI₁.rest due hdok).bind ?_
     rintro required ⟨hO, hok⟩
@@ -413,7 +416,7 @@ theorem act_spec {t₀ τ len : ℕ} {s : Ext.XState G.S.voc} {e : engine.Engine
     · -- no effect is due
       have hd := (vec_len_zero _).1 h₁
       have hn := (vec_len_zero _).1 h₂
-      refine ret_ok.2 (Or.inl ⟨rfl, ?_, τ, hτ, ⟨E, hI.rest, hI.events, hI.known, hI.lens, hI.filledLen⟩,
+      refine ret_ok.2 (Or.inl ⟨rfl, ?_, τ, hτ, ⟨E, hI.rest, hI.events, hI.known, hI.lens, hI.filledLen, hI.listed, hI.liveOk⟩,
         hΩ₀ hn, rfl⟩)
       unfold Ext.nu
       rw [if_pos]

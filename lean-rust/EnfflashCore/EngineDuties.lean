@@ -49,7 +49,11 @@ theorem receive_one_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (�
     rw [hback, evSet_insert hs]
   have hlen : (back (insert r s)).val.length = e.input.val.length := by rw [hback, List.length_set]
   refine rgo_if (fun hn => ?_) (fun hn => ?_)
-  · refine (table_mut_ret e.rels p).bind ?_
+  · refine (ret_push e.eventful p).bind fun ev hev_ => ?_
+    have hlist : ∀ x ∈ evSet G.cells (back (insert r s)).val ∪ ∅ ∪ ∅, x.1 ∈ ev.val :=
+      listed_add h.listed hev_ fun x hx => by
+        rw [hI] at hx; simp only [Set.mem_union, Set.mem_singleton_iff] at hx ⊢; tauto
+    refine (table_mut_ret e.rels p).bind ?_
     rintro ⟨t₁, back₁⟩ ⟨ht₁, hback₁⟩
     rw [ht] at ht₁
     have ht₁ : t = t₁ := by simpa using ht₁
@@ -73,13 +77,13 @@ theorem receive_one_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (�
       refine (mark_spec e.dirty rs).bind ?_
       rintro dirty' ⟨hl, hd⟩
       refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, hlen, hI,
-        ⟨?_, h.caused, h.suppressed, h.events, h.lens⟩⟩
+        ⟨?_, h.caused, h.suppressed, h.events, h.lens, hlist⟩⟩
       dsimp only
       rw [hback₁, hI]
       exact h.mid.event hG (fresh_isLocal G τ T) hp ht hw₂ hl (Or.inr ⟨rs, hrs, hd⟩) hP₃ hE
     · have hb : b = false := by simpa using hb
       refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, hlen, hI,
-        ⟨?_, h.caused, h.suppressed, h.events, h.lens⟩⟩
+        ⟨?_, h.caused, h.suppressed, h.events, h.lens, hlist⟩⟩
       dsimp only
       rw [hback₁, hI]
       exact h.mid.event hG (fresh_isLocal G τ T) hp ht hw₂ rfl (Or.inl ⟨hsame hb, rfl⟩) hP₃ hE
@@ -87,7 +91,7 @@ theorem receive_one_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (�
     have hCC : evSet G.cells e.input.val ∪ {(p, G.cells r)} = evSet G.cells e.input.val :=
       Set.union_eq_self_of_subset_right (by rintro _ rfl; exact hmem.2 hn)
     refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, hlen, hI,
-      ⟨?_, h.caused, h.suppressed, h.events, h.lens⟩⟩
+      ⟨?_, h.caused, h.suppressed, h.events, h.lens, by rw [hI, hCC]; exact h.listed⟩⟩
     dsimp only
     rw [hI, hCC]; exact h.mid
 
@@ -134,7 +138,7 @@ omit hR hG in
 theorem Run.congrD {τ : ℕ} {T : U32 → Set (ℕ × List V)} {D D' : Set (U32 × List V)}
     {e : engine.Engine V R} {C N : Set (U32 × List V)} (h : Run G τ T D e C N)
     (hD : ∀ p r, IsEvent G p → ((p, r) ∈ D' ↔ (p, r) ∈ D)) : Run G τ T D' e C N := by
-  refine ⟨h.mid.congrE fun p hp => ?_, h.caused, h.suppressed, h.events, h.lens⟩
+  refine ⟨h.mid.congrE fun p hp => ?_, h.caused, h.suppressed, h.events, h.lens, h.listed⟩
   ext r
   show (_ ∧ _) ∨ _ ↔ (_ ∧ _) ∨ _
   rw [hD p r hp]

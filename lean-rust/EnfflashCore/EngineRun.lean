@@ -79,6 +79,118 @@ theorem vec_fill {α : Type} (n : Usize) (x : α) {body : alloc.vec.Vec α → R
     show out.val = _
     exact h₁.trans (by rw [show out.val.length = n.val by omega])
 
+omit I in
+theorem has_var_spec (xs : alloc.vec.Vec U32) (x : U32) :
+    Ret (engine.has_var xs x) fun b => b = false → x ∉ xs.val := by
+  unfold engine.has_var engine.has_var_loop
+  refine Ret.loop (fun i : Usize => i.val ≤ xs.val.length ∧ x ∉ xs.val.take i.val) _ ?_ ⟨by simp, by simp⟩
+  rintro i ⟨hi, hx⟩
+  unfold engine.has_var_loop.body
+  refine rgo_if (fun hlt => ?_) (fun hlt => ?_)
+  · have hlt : i.val < xs.val.length := by simpa using hlt
+    refine rgo (index_eq _ i hlt) ?_
+    refine rgo_if (fun _ => ret_ok.2 fun h => by cases h) (fun hne => ?_)
+    refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨by omega, ?_⟩
+    rw [hj, List.take_succ, List.getElem?_eq_getElem hlt, List.mem_append, Option.toList_some,
+      List.mem_singleton]
+    rintro (h | h)
+    · exact hx h
+    · exact hne h.symm
+  · have hlt : ¬ i.val < xs.val.length := by simpa using hlt
+    refine ret_ok.2 fun _ => ?_
+    rwa [List.take_of_length_le (by omega)] at hx
+
+omit I in
+theorem distinct_vars_spec (args : alloc.vec.Vec (eval.Arg V)) :
+    Ret (engine.distinct_vars args) fun o => ∀ out, o = some out →
+      args.val = out.val.map .Var ∧ out.val.Nodup := by
+  unfold engine.distinct_vars engine.distinct_vars_loop
+  refine Ret.loop (fun y : alloc.vec.Vec U32 × Usize => y.2.val ≤ args.val.length ∧
+    args.val.take y.2.val = y.1.val.map .Var ∧ y.1.val.Nodup) _ ?_ ⟨by simp, by simp [alloc.vec.Vec.new],
+      by simp [alloc.vec.Vec.new]⟩
+  rintro ⟨out, i⟩ ⟨hi, ht, hn⟩
+  dsimp only at hi ht hn
+  unfold engine.distinct_vars_loop.body
+  refine rgo_if (fun hlt => ?_) (fun hlt => ?_)
+  · have hlt : i.val < args.val.length := by simpa using hlt
+    refine rgo (index_eq _ i hlt) ?_
+    cases ha : args.val[i.val] with
+    | Val v => exact ret_ok.2 fun _ h => by cases h
+    | Var x =>
+      dsimp only
+      refine (has_var_spec out x).bind fun b hb => ?_
+      refine rgo_if (fun _ => ret_ok.2 fun _ h => by cases h) (fun hbf => ?_)
+      have hb := hb (by simpa using hbf)
+      refine (ret_push out x).bind fun out' ho => (ret_succ i).bind fun j hj => ret_ok.2 ?_
+      dsimp only
+      refine ⟨by omega, ?_, ?_⟩
+      · rw [hj, ho, List.take_succ, List.getElem?_eq_getElem hlt, ha, ht]
+        simp
+      · rw [ho]
+        exact List.nodup_append.2 ⟨hn, List.nodup_singleton x, fun a ha' b hb' => by
+          rw [List.mem_singleton] at hb'; subst hb'; rintro rfl; exact hb ha'⟩
+  · have hlt : ¬ i.val < args.val.length := by simpa using hlt
+    refine ret_ok.2 fun out' h => ?_
+    cases h
+    rw [List.take_of_length_le (by omega)] at ht
+    exact ⟨ht, hn⟩
+
+theorem live_source_spec {rels : alloc.vec.Vec (Relation V R)} (d : engine.Def V) :
+    Ret (engine.live_source K I rels d) fun o => ∀ q cols, o = some (q, cols) →
+      ∃ p f args groups vars c t, d = .Agg p f args groups vars c ∧ LiveClause c q cols.val ∧
+        rels.val[q.val]? = some (.Rows t) ∧ t.width.val = cols.val.length := by
+  unfold engine.live_source
+  cases d with
+  | Table => exact ret_ok.2 fun _ _ h => by cases h
+  | Lagged => exact ret_ok.2 fun _ _ h => by cases h
+  | Let => exact ret_ok.2 fun _ _ h => by cases h
+  | Agg p f args groups vars c =>
+    dsimp only
+    refine rgo_if (fun _ => ret_ok.2 fun _ _ h => by cases h) (fun h1 => ?_)
+    have h1 : c.guards.val.length = 1 := by simpa using h1
+    refine rgo (index_eq _ 0#usize (by simp [h1])) ?_
+    refine rgo_if (fun _ => ret_ok.2 fun _ _ h => by cases h) (fun h2 => ?_)
+    have h2 : c.guards.val[0].val.length = 1 := by simpa using h2
+    refine Ret.bind (p := fun b => b = true → c.filter = .True) ?_ fun b hb => ?_
+    · cases c.filter <;> exact ret_ok.2 fun h => by first | rfl | cases h
+    refine rgo_if (fun hbt => ?_) (fun _ => ret_ok.2 fun _ _ h => by cases h)
+    have hf := hb (by simpa using hbt)
+    refine rgo (index_eq _ 0#usize (by simp [h1])) ?_
+    refine rgo (index_eq _ 0#usize (by simp [h2])) ?_
+    split
+    · rename_i q a ha
+      refine rgo (x := UScalar.cast .Usize q) rfl ?_
+      refine (index_ret rels _).bind fun r hr => ?_
+      rw [cast_val] at hr
+      cases r with
+      | Test => exact ret_ok.2 fun _ _ h => by cases h
+      | Check => exact ret_ok.2 fun _ _ h => by cases h
+      | Rows t =>
+        refine rgo (x := t.width) rfl ?_
+        refine rgo_if (fun _ => ret_ok.2 fun _ _ h => by cases h) (fun h3 => ?_)
+        have h3 : t.width.val = a.val.length := by simpa using h3
+        refine (distinct_vars_spec a).bind fun o ho => ?_
+        cases o with
+        | none => exact ret_ok.2 fun _ _ h => by cases h
+        | some cols =>
+          refine ret_ok.2 fun q' cols' h => ?_
+          cases h
+          obtain ⟨hac, hnd⟩ := ho cols rfl
+          refine ⟨p, f, args, groups, vars, c, t, rfl, ⟨⟨c.guards.val[0], a, ?_, ?_, hac⟩, hf, hnd⟩, hr, ?_⟩
+          · obtain ⟨κ, hκ⟩ := List.length_eq_one_iff.1 h1
+            simp [hκ]
+          · obtain ⟨x, hx⟩ := List.length_eq_one_iff.1 h2
+            have : x = .Pred q a := by simp at ha; simpa [hx] using ha
+            rw [hx, this]
+          · rw [h3, hac, List.length_map]
+    · exact ret_ok.2 fun _ _ h => by cases h
+
+/-- The state of a live aggregation, when the engine starts. -/
+def LiveInit (G : Setup R V) (d : engine.Def V) (l : engine.Live R) : Prop :=
+  ∃ p f args groups vars c t, d = .Agg p f args groups vars c ∧ LiveClause c l.source l.cols.val ∧
+    G.kinds[l.source.val]? = some (.Rows t) ∧ G.ar l.source = l.cols.val.length ∧ l.snap = ∅ ∧
+    l.members = [] ∧ l.results = []
+
 variable (hR : Rowlike I G.cells) (hG : Good G)
 include hR hG
 
@@ -91,12 +203,12 @@ theorem new_spec' {windows : alloc.vec.Vec (U32 × U64 × Option U64)} (hw : Win
   unfold engine.Engine.new
   refine Ret.bind (p := fun rels' : alloc.vec.Vec (Relation V R) => SameKinds G.kinds rels'.val ∧
     ∀ (p : U32) t, rels'.val[p.val]? = some (.Rows t) → NewTable G windows.val p t) ?_ ?_
-  · unfold engine.Engine.new_loop
+  · unfold engine.Engine.new_loop0
     refine Ret.vec_loop windows (fun n (rels' : alloc.vec.Vec (Relation V R)) =>
       SameKinds G.kinds rels'.val ∧ ∀ (p : U32) t, rels'.val[p.val]? = some (.Rows t) →
         NewTable G (windows.val.take n) p t) _ ?_ ?_ ?_
     · rintro rels' i hi ⟨hk', hT⟩
-      unfold engine.Engine.new_loop.body
+      unfold engine.Engine.new_loop0.body
       simp only [(lt_len _ i).2 hi, if_true]
       refine rgo (index_eq _ i hi) ?_
       obtain ⟨_, hab, hwin⟩ := hw.given _ (List.getElem_mem hi)
@@ -151,7 +263,7 @@ theorem new_spec' {windows : alloc.vec.Vec (U32 × U64 × Option U64)} (hw : Win
               obtain ⟨g₁, g₂, w', g₃, g₄⟩ := h₂
               exact ⟨g₁, g₂, w', (hsucc w').2 (Or.inl g₃), g₄⟩
     · rintro rels' i ⟨hk', hT⟩ hi
-      unfold engine.Engine.new_loop.body
+      unfold engine.Engine.new_loop0.body
       simp only [(lt_len _ i).not.2 hi, if_false]
       rw [List.take_length] at hT
       exact ret_ok.2 ⟨hk', hT⟩
@@ -159,6 +271,47 @@ theorem new_spec' {windows : alloc.vec.Vec (U32 × U64 × Option U64)} (hw : Win
       obtain ⟨hB, hwd⟩ := hblank p t ht
       exact ⟨hB.ok, hB.journal, hB.changed, hwd, by rw [hB.window]; simp⟩
   rintro rels' ⟨hk', hT⟩
+  -- the live aggregations
+  refine Ret.bind (p := fun live : alloc.vec.Vec (Option (engine.Live R)) => ∀ (i : ℕ) l,
+    live.val[i]? = some (some l) → ∃ d, G.prog.defs.val[i]? = some d ∧ LiveInit G d l) ?_
+    fun live hlive => ?_
+  · unfold engine.Engine.new_loop1
+    refine Ret.loop (fun live : alloc.vec.Vec (Option (engine.Live R)) =>
+      live.val.length ≤ G.prog.defs.val.length ∧ ∀ (i : ℕ) l,
+        live.val[i]? = some (some l) → ∃ d, G.prog.defs.val[i]? = some d ∧ LiveInit G d l) _ ?_
+      ⟨by simp [alloc.vec.Vec.new], fun _ _ h => by simp [alloc.vec.Vec.new] at h⟩
+    rintro live ⟨hle, hli⟩
+    unfold engine.Engine.new_loop1.body
+    refine rgo_if (fun hlt => ?_) (fun _ => ret_ok.2 hli)
+    have hlt : live.val.length < G.prog.defs.val.length := by simpa using hlt
+    have hlt' : (alloc.vec.Vec.len live).val < G.prog.defs.val.length := by simpa using hlt
+    refine rgo (index_eq _ _ hlt') ?_
+    refine (live_source_spec K I G.prog.defs.val[(alloc.vec.Vec.len live).val]).bind fun o ho => ?_
+    refine Ret.bind (p := fun l : Option (engine.Live R) => ∀ l', l = some l' →
+        LiveInit G G.prog.defs.val[(alloc.vec.Vec.len live).val] l') ?_ fun l hl => ?_
+    · cases o with
+      | none => exact ret_ok.2 fun _ h => by cases h
+      | some x =>
+        obtain ⟨q, cols⟩ := x
+        refine rgo rfl (rgo rfl (rgo rfl (ret_ok.2 fun l' h => ?_)))
+        cases h
+        obtain ⟨p, f, args, groups, vars, c, t, hd, hc, hq, hw⟩ := ho q cols rfl
+        have hlq : q.val < G.kinds.length := by rw [hk'.1]; exact (List.getElem?_eq_some_iff.1 hq).1
+        have hkq := hk'.2 _ _ _ (List.getElem?_eq_getElem hlq) hq
+        cases hkind : G.kinds[q.val] with
+        | Rows t' =>
+          refine ⟨p, f, args, groups, vars, c, t', hd, hc, by rw [List.getElem?_eq_getElem hlq, hkind],
+            ?_, rfl, rfl, rfl⟩
+          show G.ar q = cols.val.length
+          rw [← (hT q t hq).width, hw]
+        | Test => rw [hkind] at hkq; exact hkq.elim
+        | Check => rw [hkind] at hkq; exact hkq.elim
+    refine (ret_push live l).bind fun live' hl' => ret_ok.2 ⟨by rw [hl']; simp; omega, fun i l' hi => ?_⟩
+    rw [hl'] at hi
+    rcases getElem?_push hi with ⟨_, hi⟩ | ⟨hi, he⟩
+    · exact hli i l' hi
+    · refine ⟨_, ?_, hl l' he.symm⟩
+      rw [hi]; exact List.getElem?_eq_getElem (by simpa using hlt')
   refine Ret.bind (p := fun v => v.val = List.replicate rels'.val.length ∅) ?_ fun v hv => ?_
   · have := vec_fill (α := coll.Rows R) (alloc.vec.Vec.len rels') ∅
       (body := engine.no_rows_loop.body I.KeyInst (alloc.vec.Vec.len rels'))
@@ -194,7 +347,8 @@ theorem new_spec' {windows : alloc.vec.Vec (U32 × U64 × Option U64)} (hw : Win
       | some w => rw [h] at this; obtain ⟨_, _, w', g₁, g₂⟩ := this; exact absurd g₂ (hp w' g₁)
     exact ⟨hwn, hN.journal, _, hN.tab, by simp⟩
   refine ⟨⟨fun _ => ∅, ⟨⟨hk', fun p t ht => (hT p t ht).width, fun p t _ ht => (hT p t ht).changed,
-    by rw [hv₁]; simp, by rw [hv₁]; simp, fun p t ht => tab_hasRows (hT p t ht).tab, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩⟩, ?_, rfl⟩
+    by rw [hv₁]; simp, by rw [hv₁]; simp, fun p t ht => tab_hasRows (hT p t ht).tab, ?_, ?_⟩, ?_, ?_, ?_, ?_,
+    ?_, ?_⟩⟩, ?_, rfl⟩
   · intro p t hp ht
     refine hplain p t ht fun w hw' he => ?_
     obtain ⟨⟨xs, a, r, hd⟩, _⟩ := hw.given w hw'
@@ -243,6 +397,30 @@ theorem new_spec' {windows : alloc.vec.Vec (U32 × U64 × Option U64)} (hw : Win
     rw [hempty] at hx; simp at hx
   · dsimp only; rw [hv, List.length_replicate, hk'.1]; exact ⟨rfl, le_refl _, le_refl _⟩
   · dsimp only; rw [hv₂, List.length_replicate]
+  · intro x hx
+    dsimp only at hx
+    rw [hempty] at hx; simp at hx
+  · intro i d t hd ht l hl
+    obtain ⟨d', hd', p, f, args, groups, vars, c, t', rfl, hc, hk, har, hs, hm, hres⟩ := hlive i l hl
+    rw [hd] at hd'; cases hd'
+    have hother : ∀ w ∈ windows.val, w.1 ≠ p := by
+      intro w hw' he
+      obtain ⟨⟨xs, a, r, hd''⟩, _⟩ := hw.given w hw'
+      obtain ⟨j, hj⟩ := List.getElem?_of_mem hd''
+      have : j = i := hG.nodup _ _ _ _ hj hd he
+      subst this
+      rw [hd] at hj; cases hj
+    refine ⟨hc, har, ⟨t', hk⟩, fun r hr => by rw [hs] at hr; simp at hr, ?_, ?_, ?_⟩
+    · rw [hs, hm]
+      exact ⟨by simp, fun _ _ h => by simp at h, fun r hr => by simp at hr⟩
+    · rw [hm, hres]
+      exact ⟨by simp, fun _ _ h => by simp at h, fun _ _ h => by simp at h,
+        fun _ _ => ⟨fun _ h => by simp at h, fun _ h => by simp at h⟩⟩
+    · rw [hres]
+      have : resRows G.cells ([] : List (R × alloc.vec.Vec R)) = ∅ := by
+        ext x; simp [resRows]
+      rw [this]
+      exact hplain p t ht hother
   · refine ⟨fun u o _ => ?_, fun u o _ => ?_, fun u q hq => absurd hq (by simp), fun u q hq => absurd hq (by simp)⟩
     · exact ⟨fun h => h.elim, fun ⟨q, hq, _⟩ => by cases hq⟩
     · exact ⟨fun h => h.elim, fun ⟨q, hq, _⟩ => by cases hq⟩

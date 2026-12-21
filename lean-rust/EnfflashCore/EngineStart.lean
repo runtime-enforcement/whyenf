@@ -67,6 +67,10 @@ structure Idle (G : Setup R V) (τ : ℕ) (T : U32 → Set (ℕ × List V)) (E :
   lens : e.input.val.length = G.kinds.length ∧ e.caused.val.length ≤ G.kinds.length ∧
     e.suppressed.val.length ≤ G.kinds.length
   filledLen : e.filled.val.length = G.prog.defs.val.length
+  /-- The relations with events are listed in `eventful`. -/
+  listed : ∀ x ∈ evSet G.cells e.input.val ∪ evSet G.cells e.caused.val ∪ evSet G.cells e.suppressed.val,
+    x.1 ∈ e.eventful.val
+  liveOk : LiveAll G e.live.val e.rels.val
 
 /-- What the phases at the start of a time-point leave as it is. -/
 def SamePlans (e e' : engine.Engine V R) : Prop :=
@@ -113,22 +117,26 @@ theorem has_events_spec (e : engine.Engine V R) (p : Usize) :
   exact ⟨h₁, h₂, h₃⟩
 
 theorem forget_one_spec {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E : U32 → Set (List V)}
-    {e : engine.Engine V R} (h : Idle G τ T E e) {p : Usize} {q : U32} (hq : q.val = p.val)
-    (hev : IsEvent G q) :
-    Ret (engine.Engine.forget_one K I e G.prog p) fun e' => SamePlans e e' ∧
+    {e : engine.Engine V R} (h : Rest G (fun _ => τ) T E e.rels.val e.dirty.val e.active.val e.filled.val)
+    (hL : LiveAll G e.live.val e.rels.val)
+    {p : Usize} {q : U32} (hq : q.val = p.val) (hev : IsEvent G q) :
+    Ret (engine.Engine.forget_one K I e G.prog p) fun e' => SamePlans e e' ∧ e'.eventful = e.eventful ∧
+      LiveAll G e'.live.val e'.rels.val ∧
       e'.input.val = e.input.val.set p.val ∅ ∧ e'.caused.val = e.caused.val.set p.val ∅ ∧
       e'.suppressed.val = e.suppressed.val.set p.val ∅ ∧
       Rest G (fun _ => τ) T (fun q' => if q' = q then ∅ else E q') e'.rels.val e'.dirty.val
         e'.active.val e'.filled.val := by
-  obtain ⟨t, ht, hP, _⟩ := h.rest.eventTable hev
+  obtain ⟨t, ht, hP, _⟩ := h.eventTable hev
   unfold engine.Engine.forget_one
-  refine rgo (x := (∅ : Finset R)) rfl ?_
   refine (index_mut_ret e.input p).bind ?_
   rintro ⟨s₁, b₁⟩ ⟨_, h₁⟩
+  refine rgo (x := (∅ : Finset R)) rfl ?_
   refine (index_mut_ret e.caused p).bind ?_
   rintro ⟨s₂, b₂⟩ ⟨_, h₂⟩
+  refine rgo (x := (∅ : Finset R)) rfl ?_
   refine (index_mut_ret e.suppressed p).bind ?_
   rintro ⟨s₃, b₃⟩ ⟨_, h₃⟩
+  refine rgo (x := (∅ : Finset R)) rfl ?_
   refine (index_mut_ret e.rels p).bind ?_
   rintro ⟨r, b₄⟩ ⟨hr, h₄⟩
   dsimp only at h₁ h₂ h₃ h₄ hr ⊢
@@ -142,10 +150,14 @@ theorem forget_one_spec {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E : U32 �
   refine (index_ret G.prog.readers p).bind fun rs hrs => ?_
   refine (mark_spec e.dirty rs).bind ?_
   rintro dirty' ⟨hl, hm⟩
-  refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, h₁ _, h₂ _, h₃ _, ?_⟩
+  refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, ?_, h₁ _, h₂ _, h₃ _, ?_⟩
+  · dsimp only
+    rw [h₄, ← hq]
+    exact hL.set t' (fun j d hd he => absurd he (hev.2 d (List.mem_of_getElem? hd))) (fun j d hd he =>
+      absurd he (hev.2 d (List.mem_of_getElem? hd)))
   dsimp only
   rw [h₄, ← hq]
-  refine h.rest.event hG (restFresh_isLocal G) hev ht hS.width hl
+  refine h.event hG (restFresh_isLocal G T) hev ht hS.width hl
     (Or.inr ⟨rs, by rw [hq]; exact hrs, hm⟩) ?_ ?_
   · rw [if_pos rfl]; exact hP'
   · intro q' hne; rw [if_neg hne]
@@ -156,74 +168,88 @@ theorem forget_events_spec {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E : U32
       Idle G τ T (fun _ => ∅) e' ∧ evSet G.cells e'.input.val = ∅ ∧
       evSet G.cells e'.caused.val = ∅ ∧ evSet G.cells e'.suppressed.val = ∅ := by
   unfold engine.Engine.forget_events engine.Engine.forget_events_loop
-  refine Ret.bind (p := fun x : _ × _ × _ × _ × _ × _ × _ × _ × _ × _ × _ =>
-    let e' : engine.Engine V R := ⟨x.1, x.2.1, x.2.2.1, x.2.2.2.1, x.2.2.2.2.1, x.2.2.2.2.2.1,
-      x.2.2.2.2.2.2.1, x.2.2.2.2.2.2.2.1, x.2.2.2.2.2.2.2.2.1, x.2.2.2.2.2.2.2.2.2.1,
-      x.2.2.2.2.2.2.2.2.2.2⟩
-    SamePlans e e' ∧ Idle G τ T (fun _ => ∅) e' ∧ evSet G.cells e'.input.val = ∅ ∧
-      evSet G.cells e'.caused.val = ∅ ∧ evSet G.cells e'.suppressed.val = ∅) ?_
-    (by rintro ⟨_, _, _, _, _, _, _, _, _, _, _⟩ hx; exact ret_ok.2 hx)
-  refine Ret.loop (fun y : engine.Engine V R × Usize => SamePlans e y.1 ∧
-    Idle G τ T (fun q => if q.val < y.2.val then ∅ else E q) y.1 ∧
+  simp only [core.mem.replace]
+  set ev := e.eventful with hev
+  refine Ret.loop (fun y : engine.Engine V R × Usize => SamePlans e y.1 ∧ y.1.eventful.val = [] ∧
+    Idle G τ T (fun q => if q ∈ ev.val.take y.2.val then ∅ else E q) { y.1 with eventful := ev } ∧
     ∀ x ∈ evSet G.cells y.1.input.val ∪ evSet G.cells y.1.caused.val ∪ evSet G.cells y.1.suppressed.val,
-      y.2.val ≤ x.1.val) _ ?_ ?_
-  · rintro ⟨e₁, p⟩ ⟨hS, hI, hx⟩
-    dsimp only at hS hI hx
+      x.1 ∈ ev.val.drop y.2.val) _ ?_ ?_
+  · rintro ⟨e₁, i⟩ ⟨hS, hE₁, hI, hx⟩
+    dsimp only at hS hE₁ hI hx
     unfold engine.Engine.forget_events_loop.body
-    by_cases hlt : p.val < e₁.input.val.length
-    · simp only [(lt_len _ p).2 hlt, if_true]
-      have hsm : p.val < 2 ^ 32 := by
-        have := hG.small; rw [hI.lens.1] at hlt; omega
-      obtain ⟨q, hq⟩ : ∃ q : U32, q.val = p.val :=
-        ⟨UScalar.ofNatCore p.val (by simpa using hsm), by simp⟩
+    by_cases hlt : i.val < ev.val.length
+    · simp only [(lt_len _ i).2 hlt, if_true]
+      refine rgo (index_eq _ i hlt) ?_
+      set q := ev.val[i.val] with hqdef
+      refine rgo (x := UScalar.cast .Usize q) rfl ?_
+      have hq : q.val = (UScalar.cast .Usize q).val := (cast_val q).symm
+      set p := UScalar.cast .Usize q with hpdef
+      have htake : ∀ q' : U32, q' ∈ ev.val.take (i.val + 1) ↔ q' ∈ ev.val.take i.val ∨ q' = q := by
+        intro q'
+        rw [List.take_succ, List.getElem?_eq_getElem hlt, List.mem_append, Option.toList_some,
+          List.mem_singleton]
+      have hdrop : ∀ q' : U32, q' ∈ ev.val.drop i.val → q' ≠ q → q' ∈ ev.val.drop (i.val + 1) := by
+        intro q' h hne
+        rw [List.drop_eq_getElem_cons hlt] at h
+        rcases List.mem_cons.1 h with h | h
+        · exact absurd h hne
+        · exact h
+      have hneq : ∀ q' : U32, q'.val ≠ p.val → q' ≠ q := fun q' h e => h (by rw [e, hq])
       refine (has_events_spec K I e₁ p).bind ?_
       rintro b ⟨hbf, hbt⟩
-      refine Ret.bind (p := fun e₂ => SamePlans e₁ e₂ ∧
-        Idle G τ T (fun q => if q.val < p.val + 1 then ∅ else E q) e₂ ∧
+      refine Ret.bind (p := fun e₂ : engine.Engine V R => SamePlans e₁ e₂ ∧ e₂.eventful.val = [] ∧
+        Idle G τ T (fun q' => if q' ∈ ev.val.take (i.val + 1) then ∅ else E q') { e₂ with eventful := ev } ∧
         ∀ x ∈ evSet G.cells e₂.input.val ∪ evSet G.cells e₂.caused.val ∪ evSet G.cells e₂.suppressed.val,
-          p.val + 1 ≤ x.1.val) ?_ ?_
-      · have hlast : ∀ q' : U32, q'.val < p.val + 1 → ¬ q'.val < p.val → q' = q := by
-          intro q' h₁ h₂; exact UScalar.eq_of_val_eq (by omega)
-        refine rgo_if (fun hb => ?_) (fun hb => ?_)
-        · have hev : IsEvent G q := by
+          x.1 ∈ ev.val.drop (i.val + 1)) ?_ ?_
+      · refine rgo_if (fun hb => ?_) (fun hb => ?_)
+        · have hevq : IsEvent G q := by
             obtain ⟨s, ⟨r, hr⟩, hs⟩ := hbt hb
             refine hI.known (q, G.cells r) ?_
+            show (q, G.cells r) ∈ evSet G.cells e₁.input.val ∪ evSet G.cells e₁.caused.val ∪
+              evSet G.cells e₁.suppressed.val
             rw [← hq] at hs
             rcases hs with hs | hs | hs
             · exact Or.inl (Or.inl ⟨s, hs, r, hr, rfl⟩)
             · exact Or.inl (Or.inr ⟨s, hs, r, hr, rfl⟩)
             · exact Or.inr ⟨s, hs, r, hr, rfl⟩
-          refine (forget_one_spec K I hR hG hI hq hev).mono ?_
-          rintro e₂ ⟨hS₂, h₁, h₂, h₃, hM⟩
-          refine ⟨hS₂, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_⟩
+          refine (forget_one_spec K I hR hG (e := e₁) hI.rest hI.liveOk hq hevq).mono ?_
+          rintro e₂ ⟨hS₂, hev₂, hL₂, h₁, h₂, h₃, hM⟩
+          have hclr : ∀ x ∈ evSet G.cells e₂.input.val ∪ evSet G.cells e₂.caused.val ∪
+              evSet G.cells e₂.suppressed.val, (x ∈ evSet G.cells e₁.input.val ∪
+                evSet G.cells e₁.caused.val ∪ evSet G.cells e₁.suppressed.val) ∧ x.1.val ≠ p.val := by
+            intro x hx'
+            rw [h₁, h₂, h₃] at hx'
+            rcases hx' with (h | h) | h
+            · exact ⟨Or.inl (Or.inl ((evSet_clear _).1 h).1), ((evSet_clear _).1 h).2⟩
+            · exact ⟨Or.inl (Or.inr ((evSet_clear _).1 h).1), ((evSet_clear _).1 h).2⟩
+            · exact ⟨Or.inr ((evSet_clear _).1 h).1, ((evSet_clear _).1 h).2⟩
+          refine ⟨hS₂, by rw [hev₂]; exact hE₁, ⟨?_, ?_, ?_, ?_, ?_, ?_, hL₂⟩, ?_⟩
           · refine hM.congrE fun q' _ => ?_
             by_cases hqq : q' = q
-            · subst hqq; rw [if_pos rfl, if_pos (by omega)]
+            · subst hqq; rw [if_pos rfl, if_pos ((htake _).2 (Or.inr rfl))]
             · rw [if_neg hqq]
-              by_cases hl : q'.val < p.val
-              · rw [if_pos hl, if_pos (by omega)]
-              · rw [if_neg hl, if_neg (fun h => hqq (hlast q' h hl))]
+              by_cases hl : q' ∈ ev.val.take i.val
+              · rw [if_pos hl, if_pos ((htake _).2 (Or.inl hl))]
+              · rw [if_neg hl, if_neg (fun h => ((htake _).1 h).elim hl hqq)]
           · intro q' l hq' hl
             split_ifs at hl with hlq
             · exact hl.elim
-            · have hne : q'.val ≠ p.val := by omega
-              have := hI.events q' l hq' (by rw [if_neg (by omega)]; exact hl)
+            · have hne : q'.val ≠ p.val := fun h => hlq ((htake _).2 (Or.inr
+                (UScalar.eq_of_val_eq (by rw [h, ← hq]))))
+              have := hI.events q' l hq' (by rw [if_neg (fun h => hlq ((htake _).2 (Or.inl h)))]; exact hl)
+              show (q', l) ∈ evSet G.cells e₂.input.val ∪ evSet G.cells e₂.caused.val
               rw [h₁, h₂]
               exact this.imp (fun h => (evSet_clear _).2 ⟨h, hne⟩) (fun h => (evSet_clear _).2 ⟨h, hne⟩)
           · intro x hx'
-            rw [h₁, h₂, h₃] at hx'
-            refine hI.known x ?_
-            exact hx'.imp (Or.imp (fun h => ((evSet_clear _).1 h).1) (fun h => ((evSet_clear _).1 h).1))
-              (fun h => ((evSet_clear _).1 h).1)
-          · rw [h₁, h₂, h₃]; simpa using hI.lens
-          · rw [hS₂.1]; exact hI.filledLen
+            exact hI.known x (hclr x hx').1
+          · show e₂.input.val.length = _ ∧ e₂.caused.val.length ≤ _ ∧ e₂.suppressed.val.length ≤ _
+            rw [h₁, h₂, h₃]; simpa using hI.lens
+          · show e₂.filled.val.length = _
+            rw [hS₂.1]; exact hI.filledLen
           · intro x hx'
-            rw [h₁, h₂, h₃] at hx'
-            have hne : x.1.val ≠ p.val := by
-              rcases hx' with (h | h) | h <;> exact ((evSet_clear _).1 h).2
-            have := hx x (hx'.imp (Or.imp (fun h => ((evSet_clear _).1 h).1)
-              (fun h => ((evSet_clear _).1 h).1)) (fun h => ((evSet_clear _).1 h).1))
-            omega
+            exact List.mem_of_mem_drop (hx x (hclr x hx').1)
+          · intro x hx'
+            exact hdrop _ (hx x (hclr x hx').1) (hneq _ (hclr x hx').2)
         · have hb : b = false := by simpa using hb
           obtain ⟨h₁, h₂, h₃⟩ := hbf hb
           have hne : ∀ x ∈ evSet G.cells e₁.input.val ∪ evSet G.cells e₁.caused.val ∪
@@ -232,45 +258,54 @@ theorem forget_events_spec {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E : U32
             · rw [he, h₁] at hs; cases hs; simp at hr
             · rw [he, h₂] at hs; cases hs; simp at hr
             · rw [he, h₃] at hs; cases hs; simp at hr
-          refine ret_ok.2 ⟨.refl _, ⟨hI.rest.congrE ?_, ?_, hI.known, hI.lens, hI.filledLen⟩, ?_⟩
+          refine ret_ok.2 ⟨.refl _, hE₁, ⟨hI.rest.congrE ?_, ?_, hI.known, hI.lens, hI.filledLen,
+            hI.listed, hI.liveOk⟩, fun x hx' => hdrop _ (hx x hx') (hneq _ (hne x hx'))⟩
           · intro q' hq'
-            by_cases hl : q'.val < p.val
-            · rw [if_pos hl, if_pos (by omega)]
+            by_cases hl : q' ∈ ev.val.take i.val
+            · rw [if_pos hl, if_pos ((htake _).2 (Or.inl hl))]
             · rw [if_neg hl]
-              by_cases hl' : q'.val < p.val + 1
+              by_cases hl' : q' ∈ ev.val.take (i.val + 1)
               · rw [if_pos hl']
                 symm
                 rw [Set.eq_empty_iff_forall_notMem]
                 intro l hl₂
-                refine hne (q', l) (Or.inl (hI.events q' l hq' ?_)) (by show q'.val = _; omega)
+                have hqq := ((htake _).1 hl').resolve_left hl
+                refine hne (q', l) (Or.inl (hI.events q' l hq' ?_)) (by rw [hqq, hq])
                 rw [if_neg hl]; exact hl₂
               · rw [if_neg hl']
           · intro q' l hq' hl
             split_ifs at hl with hlq
             · exact hl.elim
-            · exact hI.events q' l hq' (by rw [if_neg (by omega)]; exact hl)
-          · intro x hx'
-            have := hx x hx'; have := hne x hx'; omega
-      · rintro e₂ ⟨hS₂, hI₂, hx₂⟩
-        refine (ret_succ p).bind fun j hj => ret_ok.2 ?_
+            · exact hI.events q' l hq' (by rw [if_neg (fun h => hlq ((htake _).2 (Or.inl h)))]; exact hl)
+      · rintro e₂ ⟨hS₂, hE₂, hI₂, hx₂⟩
+        refine (ret_succ i).bind fun j hj => ret_ok.2 ?_
         dsimp only
         rw [hj]
-        exact ⟨hS.trans hS₂, hI₂, hx₂⟩
-    · simp only [(lt_len _ p).not.2 hlt, if_false]
-      rw [hI.lens.1] at hlt
+        exact ⟨hS.trans hS₂, hE₂, hI₂, hx₂⟩
+    · simp only [(lt_len _ i).not.2 hlt, if_false]
       have hno : ∀ x ∈ evSet G.cells e₁.input.val ∪ evSet G.cells e₁.caused.val ∪
           evSet G.cells e₁.suppressed.val, False := by
         intro x hx'
         have := hx x hx'
-        have := (hI.known x hx').lt
-        omega
-      refine ret_ok.2 ⟨hS, ⟨hI.rest.congrE ?_, fun _ _ _ h => h.elim, hI.known, hI.lens, hI.filledLen⟩, ?_, ?_, ?_⟩
-      · intro q hq; have := hq.lt; rw [if_pos (by omega)]
+        rw [List.drop_eq_nil_of_le (by omega)] at this
+        exact List.not_mem_nil this
+      refine ret_ok.2 ⟨hS, ⟨hI.rest.congrE ?_, fun _ _ _ h => h.elim, hI.known, hI.lens, hI.filledLen,
+        fun x hx' => (hno x hx').elim, hI.liveOk⟩, ?_, ?_, ?_⟩
+      · intro q hq
+        show ∅ = if q ∈ ev.val.take i.val then ∅ else E q
+        split_ifs with hl
+        · rfl
+        · symm
+          rw [Set.eq_empty_iff_forall_notMem]
+          intro l hl₂
+          exact hno _ (Or.inl (hI.events q l hq (by rw [if_neg hl]; exact hl₂)))
       · exact Set.eq_empty_iff_forall_notMem.2 fun x h => hno x (Or.inl (Or.inl h))
       · exact Set.eq_empty_iff_forall_notMem.2 fun x h => hno x (Or.inl (Or.inr h))
       · exact Set.eq_empty_iff_forall_notMem.2 fun x h => hno x (Or.inr h)
-  · refine ⟨.refl e, ?_, fun x _ => by simp⟩
-    simpa using h
+  · refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, ?_, fun x hx' => by simpa using h.listed x hx'⟩
+    have : (fun q => if q ∈ ev.val.take (0#usize).val then ∅ else E q) = E := by
+      funext q; simp
+    rw [this]; exact h
 
 /-! ### Preparing the definitions -/
 
@@ -312,17 +347,17 @@ abbrev Prep (G : Setup R V) (τ : ℕ) (T : U32 → Set (ℕ × List V)) (E : U3
   Inv G (fun j d t => if j < n then Held G.cells (G.win (defName d)) τ (T (defName d)) d t else
       Rested G.cells (G.win (defName d)) τ (filled[j]?.getD none) (T (defName d)) d t)
     (fun RI b j d t => if j < n then Fresh G.cells (G.win (defName d)) τ (T (defName d)) RI b d t else
-      RestFresh G.cells RI b d t) E rels dirty active
+      RestFresh G.cells (T (defName d)) RI b d t) E rels dirty active
 
 omit hR hG in
 theorem prep_isLocal (G : Setup R V) (τ : ℕ) (T : U32 → Set (ℕ × List V)) (n : ℕ) :
     IsLocal (S := G.S) (fun RI b j d (t : Table V R) =>
       if j < n then Fresh G.cells (G.win (defName d)) τ (T (defName d)) RI b d t else
-        RestFresh G.cells RI b d t) := by
+        RestFresh G.cells (T (defName d)) RI b d t) := by
   intro RI RI' b j d t h hF
   split_ifs at hF ⊢ with hj
   · exact fresh_isLocal G τ T RI RI' b j d t h hF
-  · exact restFresh_isLocal G RI RI' b j d t h hF
+  · exact restFresh_isLocal G T RI RI' b j d t h hF
 
 omit hR hG in
 theorem ite_succ {α : Sort*} {j i : ℕ} (h : j ≠ i) (x y : α) :
@@ -331,24 +366,44 @@ theorem ite_succ {α : Sort*} {j i : ℕ} (h : j ≠ i) (x y : α) :
   · rw [if_pos hj, if_pos (by omega)]
   · rw [if_neg hj, if_neg (by omega)]
 
+omit hR hG in
+/-- Without a window, a table to which its changes have been made already stays as it is. -/
+theorem means_stable {cells : R → List V} {τ : ℕ} {s : State R} {X : Set (ℕ × List V)}
+    {rm ad : Set (List V)} (h : Means cells none τ s X) (hs : Stable X rm ad) :
+    Means cells none τ s (updated X τ rm ad) := by
+  obtain ⟨h₁, h₂⟩ := h
+  refine ⟨fun x hx => ?_, fun l => (h₂ l).trans ⟨fun ⟨k, hk⟩ => ?_, fun ⟨k, hk⟩ => ?_⟩⟩
+  · rcases hx with ⟨hx, _⟩ | ⟨hx, _⟩
+    · exact h₁ x hx
+    · omega
+  · by_cases hl : l ∈ rm
+    · exact ⟨τ, Or.inr ⟨rfl, hs.2 l hl ⟨k, hk⟩⟩⟩
+    · exact ⟨k, Or.inl ⟨hk, hl⟩⟩
+  · rcases hk with ⟨hk, _⟩ | ⟨_, hk⟩
+    · exact ⟨k, hk⟩
+    · exact hs.1 hk
+
 theorem prepare_one_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (List V)} {now : U64}
     {e : engine.Engine V R} (i : Usize)
-    (M : Prep G now.val T E i.val e.rels.val e.dirty.val e.active.val e.filled.val) :
+    (M : Prep G now.val T E i.val e.rels.val e.dirty.val e.active.val e.filled.val)
+    (hL : LiveAll G e.live.val e.rels.val) :
     Ret (engine.Engine.prepare_one K I e G.prog now i) fun e' =>
       (∃ v w, e' = { e with rels := v, dirty := w }) ∧
-      Prep G now.val T E (i.val + 1) e'.rels.val e'.dirty.val e'.active.val e'.filled.val := by
+      Prep G now.val T E (i.val + 1) e'.rels.val e'.dirty.val e'.active.val e'.filled.val ∧
+      LiveAll G e'.live.val e'.rels.val := by
   unfold engine.Engine.prepare_one
   refine (index_ret G.prog.defs i).bind fun d hd => ?_
   have hmem := List.mem_of_getElem? hd
   -- when only the meaning of the table changes
   have hstay : (∀ t, Rested G.cells (G.win (defName d)) now.val (e.filled.val[i.val]?.getD none)
         (T (defName d)) d t → Held G.cells (G.win (defName d)) now.val (T (defName d)) d t ∧
-        ∀ b, RestFresh G.cells (interp G e.rels.val) b d t →
+        ∀ b, RestFresh G.cells (T (defName d)) (interp G e.rels.val) b d t →
           Fresh G.cells (G.win (defName d)) now.val (T (defName d)) (interp G e.rels.val) b d t) →
       (∃ v w, e = { e with rels := v, dirty := w }) ∧
-      Prep G now.val T E (i.val + 1) e.rels.val e.dirty.val e.active.val e.filled.val := by
+      Prep G now.val T E (i.val + 1) e.rels.val e.dirty.val e.active.val e.filled.val ∧
+      LiveAll G e.live.val e.rels.val := by
     intro hd'
-    refine ⟨⟨_, _, rfl⟩, M.mono rfl fun j d' t hj h => ?_⟩
+    refine ⟨⟨_, _, rfl⟩, M.mono rfl fun j d' t hj h => ?_, hL⟩
     by_cases hji : j = i.val
     · subst hji
       rw [hd] at hj; cases hj
@@ -372,11 +427,13 @@ theorem prepare_one_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (Lis
     obtain ⟨rs, hrs⟩ := M.hasReaders hG ht
     refine (tab_arm K I hR hT).bind ?_
     rintro t₁ ⟨hT₁, hw₁, hwd₁, hj₁, hr₁, hc₁⟩
+    have hL₁ : LiveAll G e.live.val (e.rels.val.set p.val (.Rows t₁)) :=
+      liveAll_step hG hL hd (by intros; simp) ht t₁
     refine (index_ret e.active i).bind fun b hb' => ?_
     -- the new invariant
     have key : ∀ dirty' : List Bool, dirty'.length = e.dirty.val.length →
         (∀ j : ℕ, j ≠ i.val → dirty'[j]? = e.dirty.val[j]?) →
-        (dirty'[i.val]? = some false → e.dirty.val[i.val]? = some false ∧ b = false) →
+        (dirty'[i.val]? = some false → e.dirty.val[i.val]? = some false ∧ (b = false ∨ t₁.window = none)) →
         Prep G now.val T E (i.val + 1) (e.rels.val.set p.val (.Rows t₁)) dirty' e.active.val
           e.filled.val := by
       intro dirty' hl ho hi
@@ -394,30 +451,51 @@ theorem prepare_one_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (Lis
         have hM₁ : Means G.cells t₁.window now.val s (T p) := by rw [hw₁]; exact hM
         have hb₁ : bounds t₁.window = G.win p := by rw [hw₁]; exact hb
         refine ⟨by rw [if_pos (by omega)]; exact ⟨hj₁, hb₁, s, s, hT₁, hM₁⟩, fun b' hdi hb'' => ?_⟩
-        obtain ⟨g₁, rfl⟩ := hi hdi
+        obtain ⟨g₁, hbw⟩ := hi hdi
         rw [hb'] at hb''; cases hb''
-        have := h₂ false g₁ hb'
+        have := h₂ b g₁ hb'
         rw [if_neg (by omega)] at this
-        obtain ⟨g₂, g₃⟩ := this rfl
+        obtain ⟨g₂, g₃⟩ := this
         rw [if_pos (by omega)]
-        refine ⟨hj₁, hb₁, ⟨s, s, hT₁, hM₁, ?_⟩, fun _ => ⟨g₂, g₃⟩⟩
-        rw [g₂, g₃]
-        have : updated (T p) now.val (∅ : Set (List V)) ∅ = T p := by
-          ext x; simp [updated]
-        show Means G.cells t₁.window now.val s (updated (T p) now.val ∅ ∅)
-        rw [this]; exact hM₁
+        refine ⟨hj₁, hb₁, ⟨s, s, hT₁, hM₁, ?_⟩, g₂⟩
+        rcases hbw with rfl | hwn
+        · obtain ⟨e₁, e₂⟩ := g₂ rfl
+          rw [e₁, e₂]
+          have : updated (T p) now.val (∅ : Set (List V)) ∅ = T p := by
+            ext x; simp [updated]
+          show Means G.cells t₁.window now.val s (updated (T p) now.val ∅ ∅)
+          rw [this]; exact hM₁
+        · show Means G.cells t₁.window now.val s (updated (T p) now.val _ _)
+          rw [hwn] at hM₁ ⊢
+          exact means_stable hM₁ g₃
     refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
-    · refine (index_mut_ret e.dirty i).bind ?_
-      rintro ⟨_, b₂⟩ ⟨hdi, h₂'⟩
-      refine ret_ok.2 ⟨⟨_, _, rfl⟩, ?_⟩
-      dsimp only at h₂' hdi ⊢
-      rw [hback, h₂']
-      refine key _ (by simp) (fun j hj => List.getElem?_set_ne (Ne.symm hj)) (fun h => ?_)
-      rw [List.getElem?_set_self (List.getElem?_eq_some_iff.1 hdi).1] at h; cases h
-    · refine ret_ok.2 ⟨⟨_, _, rfl⟩, ?_⟩
-      dsimp only
-      rw [hback]
-      exact key _ rfl (fun _ _ => rfl) (fun h => ⟨h, by simpa using hbf⟩)
+    · refine rgo (x := core.option.Option.is_some t₁.window) rfl ?_
+      refine rgo_if (fun hw => ?_) (fun hw => ?_)
+      · refine (index_mut_ret e.dirty i).bind ?_
+        rintro ⟨_, b₂⟩ ⟨hdi, h₂'⟩
+        refine ret_ok.2 ⟨⟨_, _, rfl⟩, ?_, ?_⟩
+        · dsimp only at h₂' hdi ⊢
+          rw [hback, h₂']
+          refine key _ (by simp) (fun j hj => List.getElem?_set_ne (Ne.symm hj)) (fun h => ?_)
+          rw [List.getElem?_set_self (List.getElem?_eq_some_iff.1 hdi).1] at h; cases h
+        · show LiveAll G e.live.val (back t₁).val
+          rw [hback]; exact hL₁
+      · have hwn : t₁.window = none := by
+          cases hwin : t₁.window with
+          | none => rfl
+          | some w => rw [hwin] at hw; simp [core.option.Option.is_some] at hw
+        refine ret_ok.2 ⟨⟨_, _, rfl⟩, ?_, ?_⟩
+        · dsimp only
+          rw [hback]
+          exact key _ rfl (fun _ _ => rfl) (fun h => ⟨h, Or.inr hwn⟩)
+        · show LiveAll G e.live.val (back t₁).val
+          rw [hback]; exact hL₁
+    · refine ret_ok.2 ⟨⟨_, _, rfl⟩, ?_, ?_⟩
+      · dsimp only
+        rw [hback]
+        exact key _ rfl (fun _ _ => rfl) (fun h => ⟨h, Or.inl (by simpa using hbf)⟩)
+      · show LiveAll G e.live.val (back t₁).val
+        rw [hback]; exact hL₁
   | Lagged p xs a b c =>
     refine (index_ret e.filled i).bind fun fl hfl => ?_
     have hgd : e.filled.val[i.val]?.getD none = fl := by rw [hfl]; rfl
@@ -443,8 +521,12 @@ theorem prepare_one_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (Lis
         constructor
         · rintro ⟨k, ⟨_, hl⟩, _⟩; exact hl
         · intro hl; exact ⟨f.val, ⟨rfl, hl⟩, hle, hwin⟩
-      exact ⟨this, fun _ _ => this⟩
-    · refine (table_mut_ret e.rels p).bind ?_
+      exact ⟨this, fun _ h => ⟨this, h⟩⟩
+    · refine (index_mut_ret e.dirty i).bind ?_
+      rintro ⟨_, bd⟩ ⟨hdi, hbd⟩
+      dsimp only at hbd hdi
+      have hlt : i.val < e.dirty.val.length := (List.getElem?_eq_some_iff.1 hdi).1
+      refine (table_mut_ret e.rels p).bind ?_
       rintro ⟨t, back⟩ ⟨ht, hback⟩
       dsimp only at ht hback
       obtain ⟨h₂, _⟩ := M.defs i.val _ t hd ht
@@ -466,43 +548,58 @@ theorem prepare_one_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (Lis
             exact hxf (hx.2 ⟨f, rfl, hk₁, hk₂⟩)
         rw [this]
         exact hP.take (fun _ _ h => tab_unchanged h) rfl rfl
-      refine (replace_spec K I hR hG (prep_isLocal G now.val T (i.val + 1)) M hd ht hback hS.width
+      -- the definition is to be filled again
+      have M' : Prep G now.val T E i.val e.rels.val (bd true).val e.active.val e.filled.val := by
+        refine M.mono (by rw [hbd, List.length_set]) fun j d' t' hd' h => ⟨h, fun b' hb₁ _ => ?_⟩
+        have hji : j ≠ i.val := by
+          rintro rfl; rw [hbd, List.getElem?_set_self hlt] at hb₁; cases hb₁
+        rw [hbd, List.getElem?_set_ne (Ne.symm hji)] at hb₁
+        exact ⟨hb₁, id⟩
+      refine (replace_spec K I hR hG (prep_isLocal G now.val T (i.val + 1)) (e := { e with dirty := bd true })
+        M' hd ht hback hS.width
         hS.quiet ?_ ?_ ?_ ?_ (fun v w => { e with rels := v, dirty := w })
         (fun _ _ => ⟨rfl, rfl, rfl⟩) (H' := fun j d t => if j < i.val + 1 then
           Held G.cells (G.win (defName d)) now.val (T (defName d)) d t else
           Rested G.cells (G.win (defName d)) now.val (e.filled.val[j]?.getD none) (T (defName d)) d t)).mono ?_
       · rw [if_pos (by omega)]; exact hempty
-      · intro b' _ _; rw [if_pos (by omega)]; exact hempty
+      · intro b' hb₁ _
+        have hb₁ : (bd true).val[i.val]? = some false := hb₁
+        rw [hbd, List.getElem?_set_self hlt] at hb₁; cases hb₁
       · exact hempty.rows.1
       · intro j d' t' hji _
         exact ⟨fun h => by rw [ite_succ hji]; exact h, fun _ h => by rw [ite_succ hji]; exact h⟩
-      · rintro e' ⟨⟨v, w, rfl⟩, hM₂⟩
-        exact ⟨⟨_, _, rfl⟩, hM₂⟩
+      · rintro e' ⟨⟨v, w, rfl⟩, ⟨t₂, hr⟩, hM₂⟩
+        have hr : v.val = e.rels.val.set p.val (.Rows t₂) := hr
+        refine ⟨⟨_, _, rfl⟩, hM₂, ?_⟩
+        show LiveAll G e.live.val v.val
+        rw [hr]; exact liveAll_step hG hL hd (by intros; simp) ht t₂
 
 theorem prepare_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (List V)} {now : U64}
     {e : engine.Engine V R}
-    (M : Rest G (fun _ => now.val) T E e.rels.val e.dirty.val e.active.val e.filled.val) :
+    (M : Rest G (fun _ => now.val) T E e.rels.val e.dirty.val e.active.val e.filled.val)
+    (hL : LiveAll G e.live.val e.rels.val) :
     Ret (engine.Engine.prepare K I e G.prog now) fun e' =>
       (∃ v w, e' = { e with rels := v, dirty := w }) ∧
-      Mid G now.val T E e'.rels.val e'.dirty.val e'.active.val := by
+      Mid G now.val T E e'.live.val e'.rels.val e'.dirty.val e'.active.val := by
   unfold engine.Engine.prepare engine.Engine.prepare_loop
   refine Ret.vec_loop G.prog.defs (fun n (e' : engine.Engine V R) =>
     (∃ v w, e' = { e with rels := v, dirty := w }) ∧
-    Prep G now.val T E n e'.rels.val e'.dirty.val e'.active.val e'.filled.val) _ ?_ ?_
-    ⟨⟨_, _, rfl⟩, by simpa [Prep] using M⟩
-  · rintro e₁ i h ⟨⟨v, w, rfl⟩, hM⟩
+    Prep G now.val T E n e'.rels.val e'.dirty.val e'.active.val e'.filled.val ∧
+    LiveAll G e'.live.val e'.rels.val) _ ?_ ?_
+    ⟨⟨_, _, rfl⟩, by simpa [Prep] using M, hL⟩
+  · rintro e₁ i h ⟨⟨v, w, rfl⟩, hM, hL₁⟩
     unfold engine.Engine.prepare_loop.body
     simp only [(lt_len _ i).2 h, if_true]
-    refine (prepare_one_spec K I hR hG i hM).bind ?_
-    rintro e₂ ⟨⟨v', w', rfl⟩, hM₂⟩
-    exact (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, ⟨_, _, rfl⟩, hM₂⟩
-  · rintro e₁ i ⟨hS, hM⟩ h
+    refine (prepare_one_spec K I hR hG i hM hL₁).bind ?_
+    rintro e₂ ⟨⟨v', w', rfl⟩, hM₂, hL₂⟩
+    exact (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, ⟨_, _, rfl⟩, hM₂, hL₂⟩
+  · rintro e₁ i ⟨hS, hM, hL₁⟩ h
     unfold engine.Engine.prepare_loop.body
     simp only [(lt_len _ i).not.2 h, if_false]
-    refine ret_ok.2 ⟨hS, hM.mono rfl fun j d t hd h => ?_⟩
+    refine ret_ok.2 ⟨hS, hM.monoT rfl fun j d t hd ht h => ?_⟩
     have hj := (List.getElem?_eq_some_iff.1 hd).1
     rw [if_pos hj] at h
-    exact ⟨h, fun b hb _ => ⟨hb, fun hF => by rw [if_pos hj] at hF; exact hF⟩⟩
+    exact ⟨⟨h, hL₁ j d t hd ht⟩, fun b hb _ => ⟨hb, fun hF => by rw [if_pos hj] at hF; exact hF⟩⟩
 
 end
 

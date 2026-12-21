@@ -83,7 +83,8 @@ theorem eval_letValue {S : Sem V} {RI : Paper.Interpretation S.voc} {win : ℕ �
 theorem fresh_rows {S : Sem V} {cells : R → List V} {RI : Paper.Interpretation S.voc} {win : ℕ × ℕ∞}
     {d : engine.Def V} {it : Paper.Item S.voc} (h : ItemIs S win d it)
     (T : Paper.Tables S.voc) (τ : ℕ) {b : Bool} {t : Table V R}
-    (hF : Fresh cells win τ (T (defName d)) RI b d t) :
+    (hH : Held cells win τ (T (defName d)) d t)
+    (hF : ¬ isLagged d → Fresh cells win τ (T (defName d)) RI b d t) :
     cells '' ↑t.rows = Paper.Eval it RI T τ := by
   cases d with
   | Table p cols a r =>
@@ -93,7 +94,7 @@ theorem fresh_rows {S : Sem V} {cells : R → List V} {RI : Paper.Interpretation
       | true => exact h.elim
       | false =>
         obtain ⟨rfl, hc, ha, hw, hr⟩ := h
-        obtain ⟨_, hb, ⟨s₀, s, hT, _, hM⟩, _⟩ := hF
+        obtain ⟨_, hb, ⟨s₀, s, hT, _, hM⟩, _⟩ := hF id
         obtain ⟨seen, hok⟩ := hT.ok
         rw [hok.rows, means_rows (Voc := S.voc) hok hM, window_updated, hb]
         have had : additions RI (.Table p' cols a r) = Paper.rows RI a' (cols'.map Paper.Col.name) :=
@@ -119,7 +120,7 @@ theorem fresh_rows {S : Sem V} {cells : R → List V} {RI : Paper.Interpretation
       | false => exact h.elim
       | true =>
         obtain ⟨rfl, hc, ha, hw⟩ := h
-        rw [← (Plain.rows hF).2]
+        rw [← (Plain.rows hH).2]
         show _ = Paper.window (T p') τ (w.getD (0, ⊤)).1 (w.getD (0, ⊤)).2
         rw [hw]
         ext l
@@ -132,9 +133,9 @@ theorem fresh_rows {S : Sem V} {cells : R → List V} {RI : Paper.Interpretation
           exact Nat.cast_le.symm
     | _ => exact h.elim
   | Let p xs c =>
-    rw [← (Plain.rows hF).2]; exact eval_letValue h T τ (Or.inl ⟨_, _, _, rfl⟩)
+    rw [← (Plain.rows (hF id)).2]; exact eval_letValue h T τ (Or.inl ⟨_, _, _, rfl⟩)
   | Agg p f a g v c =>
-    rw [← (Plain.rows hF).2]; exact eval_letValue h T τ (Or.inr ⟨_, _, _, _, _, _, rfl⟩)
+    rw [← (Plain.rows (hF id)).2]; exact eval_letValue h T τ (Or.inr ⟨_, _, _, _, _, _, rfl⟩)
 
 theorem test_rows {S : Sem V} {RI : Paper.Interpretation S.voc} {t : TestDef V}
     {it : Paper.Item S.voc} (h : TestIs S t it) (T : Paper.Tables S.voc) (τ : ℕ) :
@@ -164,8 +165,9 @@ def EventsAre (G : Setup R V) (E : U32 → Set (List V)) (A : U32 → Set (List 
 
 theorem interp_eq {G : Setup R V} (hG : Good G) {P : Paper.Program G.S.voc} (hP : DefsAre G P)
     {τ : ℕ} {T : Paper.Tables G.S.voc} {E : U32 → Set (List V)} {rels : List (Relation V R)}
-    {dirty active : List Bool} (M : Mid G τ T E rels dirty active)
-    (hclean : ∀ j : ℕ, dirty[j]? ≠ some true) {D C N : Set (Paper.REv G.S.voc)}
+    {live : List (Option (engine.Live R))} {dirty active : List Bool}
+    (M : Mid G τ T E live rels dirty active)
+    (hclean : ∀ (j : ℕ) d, G.prog.defs.val[j]? = some d → ¬ isLagged d → dirty[j]? ≠ some true) {D C N : Set (Paper.REv G.S.voc)}
     (hE : EventsAre G E fun p => {r | (p, r) ∈ (D \ N) ∪ C}) :
     interp G rels = Paper.Interp P ⟨T, τ, D, C, N⟩ := by
   rw [interp_evalDefs]
@@ -231,15 +233,16 @@ theorem interp_eq {G : Setup R V} (hG : Good G) {P : Paper.Program G.S.voc} (hP 
       have hlt := (List.getElem?_eq_some_iff.1 hi').1
       have hda : i < dirty.length := by rw [M.dirtyLen]; exact hlt
       have haa : i < active.length := by rw [M.activeLen]; exact hlt
-      have hdf : dirty[i]? = some false := by
-        have := hclean i
+      have hdf : ¬ isLagged d → dirty[i]? = some false := by
+        intro hnl
+        have := hclean i d hi' hnl
         rw [List.getElem?_eq_getElem hda] at this ⊢
         cases h : dirty[i] with
         | false => rfl
         | true => rw [h] at this; exact absurd rfl this
-      have hF := (M.defs i d t hi' ht).2 _ hdf (List.getElem?_eq_getElem haa)
+      have hF := fun hnl => (M.defs i d t hi' ht).2 _ (hdf hnl) (List.getElem?_eq_getElem haa)
       show denote G.S G.ts _ (defName d) = Paper.Eval it _ T τ
-      rw [denote_other hG.ordered _ (htests ht), ← fresh_rows hi T τ hF]
+      rw [denote_other hG.ordered _ (htests ht), ← fresh_rows hi T τ (M.defs i d t hi' ht).1.1 hF]
       unfold nowRows; rw [ht]
     · have he : t.1 = q := he
       subst he

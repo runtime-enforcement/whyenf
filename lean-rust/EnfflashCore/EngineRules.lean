@@ -283,7 +283,7 @@ theorem apply_for_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : U32 → Set (
         rw [if_neg hne]
         refine (ret_add_u64 now n).bind fun u hu => ?_
         refine (hobl i).bind fun q hq => ?_
-        refine rgo rfl (ret_ok.2 ⟨⟨rfl, rfl⟩, ⟨⟨h.run.mid, h.run.caused, h.run.suppressed, h.run.events, h.run.lens⟩,
+        refine rgo rfl (ret_ok.2 ⟨⟨rfl, rfl⟩, ⟨⟨h.run.mid, h.run.caused, h.run.suppressed, h.run.events, h.run.lens, h.run.listed⟩,
           ⟨?_, ?_, agenda_push_ok h.duties.timedOk hq.2, h.duties.countedOk⟩, h.last, h.len⟩,
           fun _ => ⟨rfl, rfl⟩⟩)
         · intro w o hw'
@@ -318,7 +318,7 @@ theorem apply_for_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : U32 → Set (
       refine (ret_add_u64 e.len n).bind fun u hu => ?_
       rw [h.len] at hu
       refine (hobl i).bind fun q hq => ?_
-      refine rgo rfl (ret_ok.2 ⟨⟨rfl, rfl⟩, ⟨⟨h.run.mid, h.run.caused, h.run.suppressed, h.run.events, h.run.lens⟩,
+      refine rgo rfl (ret_ok.2 ⟨⟨rfl, rfl⟩, ⟨⟨h.run.mid, h.run.caused, h.run.suppressed, h.run.events, h.run.lens, h.run.listed⟩,
         ⟨?_, ?_, h.duties.timedOk, agenda_push_ok h.duties.countedOk hq.2⟩, h.last, h.len⟩,
         fun _ => ⟨trivial, rfl⟩⟩)
       · intro w o hw'
@@ -398,11 +398,11 @@ include hR hf hG hX
 
 theorem apply_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.voc}
     {D : Set (U32 × List V)} (hD : InputOk G D) {e : engine.Engine V R} {x : Ext.Acts G.S.voc}
-    (now : U64) (h : Full G t₀ now.val last len T D e x) (hc : Clean e) (r : engine.Rule V)
+    (now : U64) (h : Full G t₀ now.val last len T D e x) (hc : Clean G e) (r : engine.Rule V)
     (hr : RuleOk G r) {it : Paper.Item G.S.voc} (hit : RuleIs G.S X r it) :
     Ret (engine.Engine.apply K I J e G.prog funs now r) fun y =>
       let x' := Ext.Update X last len T now.val D it x
-      SameInput e y.2 ∧ Full G t₀ now.val last len T D y.2 x' ∧ Clean y.2 ∧
+      SameInput e y.2 ∧ Full G t₀ now.val last len T D y.2 x' ∧ Clean G y.2 ∧
         (y.1 = false → x'.2 = x.2) := by
   cases it with
   | rule ℓ α p ts delay next c =>
@@ -473,32 +473,32 @@ theorem apply_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.
       dsimp only at hS hF hb
       refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
       · refine (refresh_spec K I J hR hf hG hF.run.mid).bind ?_
-        rintro e₂ ⟨⟨rels, dirty, active, rfl⟩, hM₂, hc₂⟩
-        refine ret_ok.2 ⟨hS.trans ⟨rfl, rfl⟩, ⟨⟨hM₂, hF.run.caused, hF.run.suppressed, hF.run.events, hF.run.lens⟩,
+        rintro e₂ ⟨⟨rels, dirty, active, live, rfl⟩, hM₂, hc₂⟩
+        refine ret_ok.2 ⟨hS.trans ⟨rfl, rfl⟩, ⟨⟨hM₂, hF.run.caused, hF.run.suppressed, hF.run.events, hF.run.lens, hF.run.listed⟩,
           hF.duties, hF.last, hF.len⟩, hc₂, fun hbf => ?_⟩
         have hbf : b = false := hbf
         have hbt : b = true := hbt
         rw [hbf] at hbt; cases hbt
       · have hbf : b = false := by simpa using hbf
         refine ret_ok.2 ⟨hS, hF, ?_, fun _ => (hb hbf).1⟩
-        intro j; show e₁.dirty.val[j]? ≠ _; rw [(hb hbf).2]; exact hc j
+        intro j d hd hnl; show e₁.dirty.val[j]? ≠ _; rw [(hb hbf).2]; exact hc j d hd hnl
   | _ => exact hit.elim
 
 theorem pass_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.voc}
     {D : Set (U32 × List V)} (hD : InputOk G D) {e : engine.Engine V R} {x : Ext.Acts G.S.voc}
-    (now : U64) (h : Full G t₀ now.val last len T D e x) (hc : Clean e) (s : engine.Section V)
+    (now : U64) (h : Full G t₀ now.val last len T D e x) (hc : Clean G e) (s : engine.Section V)
     (hs : ∀ r ∈ s.rules.val, RuleOk G r) {rs : List (Paper.Item G.S.voc)}
     (hrs : List.Forall₂ (RuleIs G.S X) s.rules.val rs) :
     Ret (engine.Engine.pass K I J e G.prog funs now s) fun y =>
       let x' := Ext.pass X last len rs T now.val D x
-      SameInput e y.2 ∧ Full G t₀ now.val last len T D y.2 x' ∧ Clean y.2 ∧
+      SameInput e y.2 ∧ Full G t₀ now.val last len T D y.2 x' ∧ Clean G y.2 ∧
         (y.1 = false → x'.2 = x.2) := by
   have hlen := hrs.length_eq
   unfold engine.Engine.pass engine.Engine.pass_loop
   refine Ret.loop (fun y : engine.Engine V R × Bool × Usize =>
     let x' := Ext.pass X last len (rs.take y.2.2.val) T now.val D x
     y.2.2.val ≤ s.rules.val.length ∧ SameInput e y.1 ∧ Full G t₀ now.val last len T D y.1 x' ∧
-      Clean y.1 ∧ (y.2.1 = false → x'.2 = x.2)) _ ?_ ?_
+      Clean G y.1 ∧ (y.2.1 = false → x'.2 = x.2)) _ ?_ ?_
   · rintro ⟨e₁, b, i⟩ ⟨hi, hS, hF, hc₁, hb⟩
     dsimp only at hi hS hF hb hc₁
     unfold engine.Engine.pass_loop.body
@@ -536,12 +536,12 @@ def SectionIs (S : Sem V) (X : Ext.XProgram S.voc) (s : engine.Section V)
 
 theorem run_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.voc}
     {D : Set (U32 × List V)} (hD : InputOk G D) {e : engine.Engine V R} {x : Ext.Acts G.S.voc}
-    (now : U64) (h : Full G t₀ now.val last len T D e x) (hc : Clean e) (s : engine.Section V)
+    (now : U64) (h : Full G t₀ now.val last len T D e x) (hc : Clean G e) (s : engine.Section V)
     (hs : ∀ r ∈ s.rules.val, RuleOk G r) {s' : Paper.SecKind × List (Paper.Item G.S.voc)}
     (hss : SectionIs G.S X s s') :
     Ret (engine.Engine.run K I J e G.prog funs now s) fun e' =>
       ∃ x', Ext.runSection X last len s' T now.val D x = some x' ∧ SameInput e e' ∧
-        Full G t₀ now.val last len T D e' x' ∧ Clean e' := by
+        Full G t₀ now.val last len T D e' x' ∧ Clean G e' := by
   obtain ⟨hk, hrs⟩ := hss
   set f := Ext.pass X last len s'.2 T now.val D with hfdef
   unfold engine.Engine.run
@@ -550,7 +550,7 @@ theorem run_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.vo
   dsimp only at hS hF hc₁ hb
   unfold engine.Engine.run_loop
   refine Ret.loop (fun y : engine.Engine V R × Bool => ∃ j, SameInput e y.1 ∧
-    Full G t₀ now.val last len T D y.1 (f^[j + 1] x) ∧ Clean y.1 ∧
+    Full G t₀ now.val last len T D y.1 (f^[j + 1] x) ∧ Clean G y.1 ∧
     (y.2 = false → (f (f^[j] x)).2 = (f^[j] x).2) ∧ (s.fixpoint = false → j = 0)) _ ?_
     ⟨0, hS, hF, hc₁, hb, fun _ => rfl⟩
   rintro ⟨e₂, b₂⟩ ⟨j, hS₂, hF₂, hc₂, hb₂, hj⟩

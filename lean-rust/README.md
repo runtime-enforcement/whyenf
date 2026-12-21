@@ -6,14 +6,8 @@ the semantics of EF in [`../lean`](../lean).
 
 ## The main theorem
 
-> **Status (2026-12-21).** The engine has since been optimised (see "Speed" below), and the
-> proofs are being extended to these optimisations: `engine_correct` is about the engine of
-> commit `9627071`. Proved again on the optimised code: the tables (`scan_max`, `is_empty`),
-> the evaluation (`may_hold`, `may_fail`, `may_join`, which skip clauses), `set_rows`, and
-> the live aggregations (`EngineLive.lean`: `update_live_spec`). Not yet: the engine
-> invariants in `EngineState.lean` and later, which must take the live aggregations, lagged
-> tables filled only when needed, tables without window not evaluated again, and `eventful`
-> into account; the build stops at `EngineState.lean` until then.
+> **Status (2026-12-21).** `engine_correct` holds for the optimised engine (see "Speed"
+> below), with no axioms but the three standard ones of Lean.
 
 `engine_correct` (`EngineRun.lean`): start the engine of `enfflash/core` (`enfflash --core`)
 with new tables, and let it react to any time-points and act at the end of any times. If it
@@ -102,6 +96,22 @@ or, without guards, are those of the filter (`TestOk`); a clause without guards 
 enumerated has no variables. The lets that the compiler emits with guards for some of
 their variables only (`probe_filter`) do not satisfy this.
 
+**`engine.rs`**, the engine. Its invariants (`Inv` in `EngineState.lean`, with `Mid`
+during a time-point, `Rest` between time-points, and `Prep`, `Kept` while preparing and
+committing) say what each table holds, and when a definition need not be evaluated again.
+Those that the optimisations need:
+
+* a live aggregation (`LiveAgg` in `EngineLive.lean`): the rows it last saw, their groups
+  and the results of each group are right, and its table holds the results.
+  `update_live_spec` shows that `update_live` keeps this, and that the table then has the
+  aggregation of the current rows of its source;
+* a lagged table that is not to be filled again has the rows of its clause, as the
+  relations are now; `commit` fills the others (`Pending`, `KeptFresh`);
+* a table holds the changes that its clauses make (`Stable`), which is true at the end of
+  every time-point, so that without window it need not be evaluated at the next one;
+* every relation with events is in `eventful` (`Run.listed`, `Idle.listed`), so that
+  `forget_events` clears all of them.
+
 Two theorems link this to the paper: `active_rows` (the active rows are those of
 `Paper.window`) and `eval_table` (reading an updated table gives what `Paper.Eval`
 computes from the previous one).
@@ -134,11 +144,20 @@ the default engine on all tests (`tests/core.py`) and on random policies
 
 ### Speed
 
-On the benchmarks of the paper (`tests/bench.py`), it takes 72 s in all against 457 s for the
-default engine, with the same output for all 38 policies. It is faster on 28 of them, from
--2% to -100% (`ic/finalized_height`: 139 ms against 287 s), and slower on 10, at most by
-+45% (the nokia `ins-2-3` and `ins-3-2`, and `fun/gdpr` and `fun/information`, which take a
-few milliseconds). On the miniTwitter GDPR policy, it is as fast as the default engine.
+On the benchmarks of the paper (`tests/bench.py`), it took 72 s in all against 457 s for the
+default engine, with the same output for all 38 policies, before live aggregations read a
+snapshot instead of a feed. It was faster on 28 of them, from -2% to -100%
+(`ic/finalized_height`: 139 ms against 287 s), and slower on 10, at most by +45% (the nokia
+`ins-2-3` and `ins-3-2`, and `fun/gdpr` and `fun/information`, which take a few
+milliseconds). With the snapshot (engine time, best of 3, pinned to one core):
+
+| Benchmark | default | `--core` |
+|---|---|---|
+| agg/p1, p4, p5, p6 | 798, 1664, 784, 457 ms | 529, 600, 615, 135 ms |
+| gdpr/gdpr, fun/gdpr | 10, 14 ms | 11, 20 ms |
+| miniTwitter GDPR | 3057 ms | 3012 ms |
+| nokia/delete, ins-2-3, script1 | 1241, 6087, 3007 ms | 1201, 9908, 3487 ms |
+| ic/reboot_count, replica_divergence | 108, 78 ms | 106, 76 ms |
 
 What makes it fast, in `engine.rs` unless said otherwise:
 

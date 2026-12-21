@@ -87,7 +87,7 @@ pub struct Engine<V, R> {
     pub input: Vec<Rows<R>>,
     pub caused: Vec<Rows<R>>,
     pub suppressed: Vec<Rows<R>>,
-    /// The relations that may have events in `input`, `caused` or `suppressed`.
+    /// The relations that have events in `input`, `caused` or `suppressed`, perhaps twice.
     eventful: Vec<u32>,
     /// Definitions that must be evaluated again, or lagged tables that must be filled
     /// again at the end of the time-point.
@@ -474,13 +474,14 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
     /// Cause or suppress an event.  Returns whether it had not been yet.
     fn happen(&mut self, prog: &Program<V>, cause: bool, event: u32, row: &R) -> bool {
         let p = event as usize;
-        self.eventful.push(event);
         if cause {
             if !self.caused[p].insert(dup(row)) { return false; }
+            self.eventful.push(event);
             if table_mut(&mut self.rels, event).add(row) { mark(&mut self.dirty, &prog.readers[p]); }
             true
         } else {
             if !self.suppressed[p].insert(dup(row)) { return false; }
+            self.eventful.push(event);
             if !self.caused[p].contains(row) {
                 if table_mut(&mut self.rels, event).remove(row) {
                     mark(&mut self.dirty, &prog.readers[p]);
@@ -639,8 +640,8 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
 
     fn receive_one(&mut self, prog: &Program<V>, event: u32, row: &R) {
         let p = event as usize;
-        self.eventful.push(event);
         if !self.input[p].insert(dup(row)) { return; }
+        self.eventful.push(event);
         if table_mut(&mut self.rels, event).add(row) { mark(&mut self.dirty, &prog.readers[p]); }
     }
 

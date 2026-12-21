@@ -27,7 +27,7 @@ theorem defined_eq (d : engine.Def V) : engine.defined d = ok (defName d) := by
 /-- The relations that a definition reads when it is evaluated. -/
 def defReads : engine.Def V → Set U32
   | .Table _ _ a r => creads a ∪ {p | ∃ c ∈ r, p ∈ creads c}
-  | .Lagged _ _ _ _ _ => ∅
+  | .Lagged _ _ _ _ c => creads c
   | .Let _ _ c => creads c
   | .Agg _ _ _ _ _ c => creads c
 
@@ -110,8 +110,9 @@ def Fresh (cells : R → List V) (win : ℕ × ℕ∞) (τ : ℕ) (X : Set (ℕ 
       (∃ s₀ s, Tab cells t s₀ s ∧ Means cells t.window τ s₀ X ∧
         Means cells t.window τ s (updated X τ (removals RI d) (additions RI d))) ∧
       (active = false → removals RI d = ∅ ∧ additions RI d = ∅)
-  | .Lagged _ _ a b _ => Plain cells t
-      {l | ∃ k, (k, l) ∈ X ∧ k ≤ τ ∧ a.val ≤ τ - k ∧ ∀ b' ∈ b, τ - k ≤ b'.val}
+  | .Lagged _ cols a b c => Plain cells t
+      {l | ∃ k, (k, l) ∈ X ∧ k ≤ τ ∧ a.val ≤ τ - k ∧ ∀ b' ∈ b, τ - k ≤ b'.val} ∧
+      Plain cells t (rowsC RI c cols.val)
   | _ => Plain cells t (letValue RI d)
 
 theorem Fresh.held {cells : R → List V} {win : ℕ × ℕ∞} {τ : ℕ} {X : Set (ℕ × List V)}
@@ -119,7 +120,7 @@ theorem Fresh.held {cells : R → List V} {win : ℕ × ℕ∞} {τ : ℕ} {X : 
     (h : Fresh cells win τ X RI active d t) : Held cells win τ X d t := by
   cases d with
   | Table => obtain ⟨h₁, h₂, ⟨s₀, s, h₃, h₄, _⟩, _⟩ := h; exact ⟨h₁, h₂, s₀, s, h₃, h₄⟩
-  | Lagged => exact h
+  | Lagged => exact h.1
   | Let => exact ⟨_, h⟩
   | Agg => exact ⟨_, h⟩
 
@@ -131,7 +132,7 @@ theorem Fresh.local {cells : R → List V} {win : ℕ × ℕ∞} {τ : ℕ} {X :
   | Table =>
     unfold Fresh at h ⊢
     rw [← removals_local _ hr, ← additions_local _ hr]; exact h
-  | Lagged => exact h
+  | Lagged => exact ⟨h.1, by rw [← rowsC_local _ hr]; exact h.2⟩
   | Let => unfold Fresh at h ⊢; rw [← letValue_local _ hr]; exact h
   | Agg => unfold Fresh at h ⊢; rw [← letValue_local _ hr]; exact h
 
@@ -152,7 +153,7 @@ theorem Fresh.take {cells : R → List V} {win : ℕ × ℕ∞} {τ : ℕ} {X : 
     obtain ⟨h₁, h₂, ⟨s₀, s, h₃, h₄, h₅⟩, h₆⟩ := h
     exact ⟨by rw [hj]; exact h₁, by rw [hw]; exact h₂, ⟨s₀, s, hT _ _ h₃, by rw [hw]; exact h₄,
       by rw [hw]; exact h₅⟩, h₆⟩
-  | Lagged => exact Plain.take h hT hw hj
+  | Lagged => exact ⟨Plain.take h.1 hT hw hj, Plain.take h.2 hT hw hj⟩
   | Let => exact Plain.take h hT hw hj
   | Agg => exact Plain.take h hT hw hj
 
@@ -358,10 +359,10 @@ theorem evaluate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R
     {RI : Paper.Interpretation S.voc} (hrels : RelsOk cells rels.val RI) (d : engine.Def V)
     {t : Table V R} (ht : rels.val[(defName d).val]? = some (.Rows t))
     {win : ℕ × ℕ∞} {τ : ℕ} {X : Set (ℕ × List V)} (hd : DefOk S t.width.val d)
-    (h : Held cells win τ X d t) :
+    (h : Held cells win τ X d t) (hl : ¬ ∃ p xs a b c, d = .Lagged p xs a b c) :
     Ret (engine.evaluate K I J rels funs d) fun x => ∃ t',
       x.2.val = rels.val.set (defName d).val (.Rows t') ∧ Fresh cells win τ X RI x.1 d t' ∧
-      t'.width = t.width ∧ Quiet t t' ∧ ((∃ p xs a b c, d = .Lagged p xs a b c) → t' = t) := by
+      t'.width = t.width ∧ Quiet t t' := by
   have hmut : ∀ {p : U32} {x : Table V R × (Table V R → alloc.vec.Vec (Relation V R))},
       p = defName d → (rels.val[p.val]? = some (.Rows x.1) ∧
         ∀ t, (x.2 t).val = rels.val.set p.val (.Rows t)) →
@@ -411,17 +412,11 @@ theorem evaluate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R
         rw [← had, e₂]
         exact ⟨by ext x; simp [rowSet], by ext x; simp [rowSet]⟩
     refine rgo_if (fun _ => ?_) (fun h0 => ?_)
-    · exact ret_ok.2 ⟨t₃, hback t₃, key _ (by simp), hS.width, hS.quiet, by rintro ⟨_, _, _, _, _, h⟩; cases h⟩
-    · refine ret_ok.2 ⟨t₃, hback t₃, key _ (fun h1 => ?_), hS.width, hS.quiet,
-        by rintro ⟨_, _, _, _, _, h⟩; cases h⟩
+    · exact ret_ok.2 ⟨t₃, hback t₃, key _ (by simp), hS.width, hS.quiet⟩
+    · refine ret_ok.2 ⟨t₃, hback t₃, key _ (fun h1 => ?_), hS.width, hS.quiet⟩
       have h1 := of_decide_eq_false h1
       exact ⟨List.length_eq_zero_iff.1 (by scalar_tac), List.length_eq_zero_iff.1 (by scalar_tac)⟩
-  | Lagged p cols a b add =>
-    unfold engine.evaluate
-    refine ret_ok.2 ⟨t, ?_, h, rfl, Quiet.refl t, fun _ => rfl⟩
-    obtain ⟨hlt, e⟩ := List.getElem?_eq_some_iff.1 ht
-    show rels.val = _
-    rw [← e, List.set_getElem_self]
+  | Lagged p cols a b add => exact absurd ⟨_, _, _, _, _, rfl⟩ hl
   | Let p cols c =>
     obtain ⟨hlen, hc⟩ := hd
     obtain ⟨A, hP⟩ := h
@@ -438,7 +433,7 @@ theorem evaluate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R
       rw [rowsC_length I hR this, hlen]
     refine (plain_set K I hR hP rows hwd).bind ?_
     rintro t₂ ⟨hP₂, hS⟩
-    refine ret_ok.2 ⟨t₂, hback t₂, ?_, hS.width, hS.quiet, by rintro ⟨_, _, _, _, _, h⟩; cases h⟩
+    refine ret_ok.2 ⟨t₂, hback t₂, ?_, hS.width, hS.quiet⟩
     rw [hrows] at hP₂
     exact hP₂
   | Agg p f args groups vars c =>
@@ -458,7 +453,7 @@ theorem evaluate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R
       rw [aggC_length I hR this, hlen]
     refine (plain_set K I hR hP rows hwd).bind ?_
     rintro t₂ ⟨hP₂, hS⟩
-    refine ret_ok.2 ⟨t₂, hback t₂, ?_, hS.width, hS.quiet, by rintro ⟨_, _, _, _, _, h⟩; cases h⟩
+    refine ret_ok.2 ⟨t₂, hback t₂, ?_, hS.width, hS.quiet⟩
     rw [hrows] at hP₂
     exact hP₂
 

@@ -209,11 +209,21 @@ def signOf (b : Bool) : Paper.Sign := if b then .plus else .minus
     have been caused and suppressed. -/
 structure Run (G : Setup R V) (τ : ℕ) (T : U32 → Set (ℕ × List V)) (D : Set (U32 × List V))
     (e : engine.Engine V R) (C N : Set (U32 × List V)) : Prop where
-  mid : Mid G τ T (evRows D N C) e.rels.val e.dirty.val e.active.val
+  mid : Mid G τ T (evRows D N C) e.live.val e.rels.val e.dirty.val e.active.val
   caused : evSet G.cells e.caused.val = C
   suppressed : evSet G.cells e.suppressed.val = N
   events : ∀ x ∈ C ∪ N, IsEvent G x.1
   lens : e.caused.val.length ≤ G.kinds.length ∧ e.suppressed.val.length ≤ G.kinds.length
+  /-- The relations with events are listed in `eventful`. -/
+  listed : ∀ x ∈ evSet G.cells e.input.val ∪ C ∪ N, x.1 ∈ e.eventful.val
+
+theorem listed_add {A B : Set (U32 × List V)} {l l' : List U32} {p : U32} {w : List V}
+    (h : ∀ x ∈ A, x.1 ∈ l) (hl : l' = l ++ [p]) (hs : B ⊆ A ∪ {(p, w)}) : ∀ x ∈ B, x.1 ∈ l' := by
+  intro x hx
+  rw [hl, List.mem_append]
+  rcases hs hx with hx | hx
+  · exact Or.inl (h x hx)
+  · rw [Set.mem_singleton_iff] at hx; subst hx; simp
 
 section
 variable (K : coll.Key V) (I : coll.Tuple R V) {G : Setup R V}
@@ -250,6 +260,10 @@ theorem happen_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
       rw [hback, evSet_insert hs, h.caused]
     refine rgo_if (fun hn => ?_) (fun hn => ?_)
     · have hn : r ∉ s := by simpa using hn
+      refine (ret_push e.eventful p).bind fun ev hev_ => ?_
+      have hlist : ∀ x ∈ evSet G.cells e.input.val ∪ (C ∪ {(p, G.cells r)}) ∪ N, x.1 ∈ ev.val :=
+        listed_add h.listed hev_ fun x hx => by
+          simp only [Set.mem_union, Set.mem_singleton_iff] at hx ⊢; tauto
       refine (table_mut_ret e.rels p).bind ?_
       rintro ⟨t₁, back₁⟩ ⟨ht₁, hback₁⟩
       rw [ht] at ht₁
@@ -273,7 +287,7 @@ theorem happen_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
         rw [cast_val] at hrs
         refine (mark_spec e.dirty rs).bind ?_
         rintro dirty' ⟨hl, hd⟩
-        refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, hC, h.suppressed, ?_, by dsimp only; rw [hback, List.length_set]; exact h.lens⟩, ?_⟩
+        refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, hC, h.suppressed, ?_, by dsimp only; rw [hback, List.length_set]; exact h.lens, hlist⟩, ?_⟩
         · dsimp only
           rw [hback₁]
           exact h.mid.event hG (fresh_isLocal G τ T) hp ht hw₂ hl (Or.inr ⟨rs, hrs, hd⟩) hP₃ hE
@@ -282,7 +296,7 @@ theorem happen_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
           · exact hev x (Or.inl (Or.inr hx))
         · simp [hmem, hn]
       · have hb : b = false := by simpa using hb
-        refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, hC, h.suppressed, ?_, by dsimp only; rw [hback, List.length_set]; exact h.lens⟩, ?_⟩
+        refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, hC, h.suppressed, ?_, by dsimp only; rw [hback, List.length_set]; exact h.lens, hlist⟩, ?_⟩
         · dsimp only
           rw [hback₁]
           exact h.mid.event hG (fresh_isLocal G τ T) hp ht hw₂ rfl (Or.inl ⟨hsame hb, rfl⟩) hP₃ hE
@@ -293,7 +307,7 @@ theorem happen_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
     · have hn : r ∈ s := by simpa using hn
       have hCC : C ∪ {(p, G.cells r)} = C :=
         Set.union_eq_self_of_subset_right (by rintro _ rfl; exact hmem.2 hn)
-      refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, hC, h.suppressed, ?_, by dsimp only; rw [hback, List.length_set]; exact h.lens⟩, ?_⟩
+      refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, hC, h.suppressed, ?_, by dsimp only; rw [hback, List.length_set]; exact h.lens, by rw [hCC]; exact h.listed⟩, ?_⟩
       · rw [hCC]; exact h.mid
       · rw [hCC]; exact h.events
       · simp [hmem, hn]
@@ -316,6 +330,10 @@ theorem happen_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
       simp [hq]
     refine rgo_if (fun hn => ?_) (fun hn => ?_)
     · have hn : r ∉ s := by simpa using hn
+      refine (ret_push e.eventful p).bind fun ev hev_ => ?_
+      have hlist : ∀ x ∈ evSet G.cells e.input.val ∪ C ∪ (N ∪ {(p, G.cells r)}), x.1 ∈ ev.val :=
+        listed_add h.listed hev_ fun x hx => by
+          simp only [Set.mem_union, Set.mem_singleton_iff] at hx ⊢; tauto
       refine (index_ret e.caused _).bind fun c hc => ?_
       rw [cast_val] at hc
       have hmemC := mem_evSet hR.inj hc r
@@ -323,7 +341,7 @@ theorem happen_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
       refine rgo (x := decide (r ∈ c)) rfl ?_
       refine rgo_if (fun hin => ?_) (fun hin => ?_)
       · have hin : r ∈ c := by simpa using hin
-        refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, h.caused, hN, hev', by dsimp only; rw [hback, List.length_set]; exact h.lens⟩, ?_⟩
+        refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, h.caused, hN, hev', by dsimp only; rw [hback, List.length_set]; exact h.lens, hlist⟩, ?_⟩
         · have : evRows D (N ∪ {(p, G.cells r)}) C = evRows D N C := by
             funext q
             by_cases hq : q = p
@@ -359,13 +377,13 @@ theorem happen_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
           rw [cast_val] at hrs
           refine (mark_spec e.dirty rs).bind ?_
           rintro dirty' ⟨hl, hd⟩
-          refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, h.caused, hN, hev', by dsimp only; rw [hback, List.length_set]; exact h.lens⟩, ?_⟩
+          refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, h.caused, hN, hev', by dsimp only; rw [hback, List.length_set]; exact h.lens, hlist⟩, ?_⟩
           · dsimp only
             rw [hback₁]
             exact h.mid.event hG (fresh_isLocal G τ T) hp ht hw₂ hl (Or.inr ⟨rs, hrs, hd⟩) hP₃ hE
           · simp [hmem, hn]
         · have hb : b = false := by simpa using hb
-          refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, h.caused, hN, hev', by dsimp only; rw [hback, List.length_set]; exact h.lens⟩, ?_⟩
+          refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, h.caused, hN, hev', by dsimp only; rw [hback, List.length_set]; exact h.lens, hlist⟩, ?_⟩
           · dsimp only
             rw [hback₁]
             exact h.mid.event hG (fresh_isLocal G τ T) hp ht hw₂ rfl (Or.inl ⟨hsame hb, rfl⟩) hP₃ hE
@@ -373,7 +391,7 @@ theorem happen_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
     · have hn : r ∈ s := by simpa using hn
       have hNN : N ∪ {(p, G.cells r)} = N :=
         Set.union_eq_self_of_subset_right (by rintro _ rfl; exact hmem.2 hn)
-      refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, h.caused, hN, hev', by dsimp only; rw [hback, List.length_set]; exact h.lens⟩, ?_⟩
+      refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, h.caused, hN, hev', by dsimp only; rw [hback, List.length_set]; exact h.lens, by rw [hNN]; exact h.listed⟩, ?_⟩
       · rw [hNN]; exact h.mid
       · simp [hmem, hn]
 
