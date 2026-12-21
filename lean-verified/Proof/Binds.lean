@@ -109,4 +109,71 @@ theorem binds_back {c₀ : Efc.Core.Clause} {c' : eval.Clause V} (hc : liftClaus
       obtain ⟨n, hn, hu⟩ := filter_abs_vars S hc hx
       exact (guard_vars_lift S hk' hκ' x).2 ⟨n, (hb k₀ hk₀).2 n hn, hu⟩
 
+theorem param_back {args : List Efc.Core.Arg} {a' : alloc.vec.Vec (eval.Arg V)}
+    (ha : liftList liftArg args = some a') {n : ℕ} {x : U32} (hn : n ∈ Efc.Check.argVars args)
+    (hu : u32 n = some x) : x ∈ (a'.val.map (argCol S)).map Paper.Col.name := by
+  have := (args_vars ha x).2 ⟨n, hn, hu⟩
+  rw [List.map_map, List.mem_map]
+  exact ⟨_, this, rfl⟩
+
+/-- **A filter let read back binds its filter.** -/
+theorem fbinds_back {args : List Efc.Core.Arg} {c₀ : Efc.Core.Clause} {a' : alloc.vec.Vec (eval.Arg V)}
+    {c' : eval.Clause V} (ha : liftList liftArg args = some a') (hc : liftClause c₀ = some c')
+    (hconj : ConjOk c') (hb : Efc.Check.bindsFilter (Efc.Check.argVars args) c₀ = true) :
+    Mean.FBinds (clauseBack S c') ((a'.val.map (argCol S)).map Paper.Col.name) := by
+  rcases clauseBack_eq S hconj with ⟨hg, he⟩ | ⟨π, he, _⟩
+  · rw [he]
+    have h0 := guards_nil hc hg
+    simp only [Efc.Check.bindsFilter, h0, List.isEmpty_nil, if_true, List.all_eq_true,
+      List.contains_iff_mem] at hb
+    intro x hx
+    obtain ⟨n, hn, hu⟩ := filter_abs_vars S hc hx
+    exact param_back S ha (hb n hn) hu
+  · rw [he]
+    intro κ hκ f hf x hx
+    obtain ⟨k₀, hk₀, k', hk', hκ'⟩ := guard_src S hc hconj he hκ
+    have hne : c₀.guards.isEmpty = false := by
+      cases h : c₀.guards with
+      | nil => rw [h] at hk₀; cases hk₀
+      | cons => rfl
+    simp only [Efc.Check.bindsFilter, hne, Bool.false_eq_true, if_false, List.all_eq_true,
+      Bool.or_eq_true, List.contains_iff_mem] at hb
+    rw [Option.mem_def, Option.some.injEq] at hf
+    subst hf
+    obtain ⟨n, hn, hu⟩ := filter_abs_vars S hc hx
+    rcases hb k₀ hk₀ n hn with h | h
+    · exact .inl (param_back S ha h hu)
+    · exact .inr ((guard_vars_lift S hk' hκ' x).2 ⟨n, h, hu⟩)
+
+/-- **An aggregation read back binds exactly its variables in each conjunction of guards.** -/
+theorem abinds_back {c₀ : Efc.Core.Clause} {c' : eval.Clause V} (hc : liftClause c₀ = some c')
+    (hconj : ConjOk c') (hne : c₀.guards ≠ []) {vars : List ℕ}
+    (hx : Efc.Check.bindsExactly vars c₀ = true) (hb : Efc.Check.bindsCols [] c₀ = true) :
+    Mean.ABinds (clauseBack S c') {x | ∃ n ∈ vars, u32 n = some x} := by
+  rcases clauseBack_eq S hconj with ⟨hg, _⟩ | ⟨π, he, _⟩
+  · exact absurd (guards_nil hc hg) hne
+  rw [he]
+  intro κ hκ
+  obtain ⟨k₀, hk₀, k', hk', hκ'⟩ := guard_src S hc hconj he hκ
+  have hne' : c₀.guards.isEmpty = false := by
+    cases h : c₀.guards with
+    | nil => exact absurd h hne
+    | cons => rfl
+  simp only [Efc.Check.bindsCols, hne', Bool.false_eq_true, if_false, List.all_eq_true,
+    Bool.and_eq_true, List.contains_iff_mem, List.all_nil, true_and] at hb
+  simp only [Efc.Check.bindsExactly, hne', Bool.not_false, true_and, List.all_eq_true,
+    Bool.and_eq_true, List.contains_iff_mem] at hx
+  have hV : Fin.guardVars κ = {x | ∃ n ∈ vars, u32 n = some x} := by
+    ext x
+    rw [guard_vars_lift S hk' hκ' x]
+    constructor
+    · rintro ⟨n, hn, hu⟩; exact ⟨n, (hx k₀ hk₀).1 n hn, hu⟩
+    · rintro ⟨n, hn, hu⟩; exact ⟨n, (hx k₀ hk₀).2 n hn, hu⟩
+  refine ⟨hV, fun f hf y hy => ?_⟩
+  rw [Option.mem_def, Option.some.injEq] at hf
+  subst hf
+  rw [← hV]
+  obtain ⟨n, hn, hu⟩ := filter_abs_vars S hc hy
+  exact (guard_vars_lift S hk' hκ' y).2 ⟨n, hb k₀ hk₀ n hn, hu⟩
+
 end EnfflashVerified
