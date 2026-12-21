@@ -129,6 +129,11 @@ structure Program where
   rules : List RuleDef
   items : List Item
   sections : List (List (Bool × List Nat)) := []
+  /-- The sections without the monotone dependencies (`pg_sections_drop`). -/
+  sectionsDrop : List (List (Bool × List Nat)) := []
+  /-- The dependencies between sections, numbered in order (`pg_section_edges`). -/
+  sectionEdges : List (Nat × Nat) := []
+  sectionEdgesDrop : List (Nat × Nat) := []
 
 /-! ### String helpers (Base's) -/
 
@@ -763,23 +768,116 @@ def sccsInWaves (g : Enf.Graph) (edges : List (Nat × Nat)) : List (List (Bool �
     let es := sccs.filterMap fun s => if (members[s]!).isEmpty then none else some (recursive[s]!, members[s]!)
     if es.isEmpty then none else some es
 
-def computeSections (tnf : TNFormula) (ruleIdx : Array (List Nat)) : List (List (Bool × List Nat)) :=
+/-- The union of sorted lists of strings. -/
+def sUnion (a b : List String) : List String := Enf.sortedStrings (a ++ b)
+
+/-- `Tyformula.non_monotone_predicates`: the predicates that occur non-monotonically and
+    non-anti-monotonically in `f`. -/
+partial def nonMonotone (ctxMon ctxAnti : AMap (List String)) (initMon initAnti : List String)
+    (f : TF) : List String × List String :=
+  match f.form with
+  | .TT | .FF | .eqConst .. => (initMon, initAnti)
+  | .pred r _ =>
+    let mon := match ctxMon.find r with | some m => sUnion initMon m | none => initMon
+    let anti := match ctxAnti.find r with | some m => sUnion initAnti m | none => sUnion initAnti [r]
+    (mon, anti)
+  | .neg g =>
+    let (anti, mon) := nonMonotone ctxMon ctxAnti initAnti initMon g
+    (mon, anti)
+  | .flet e _ _ g h =>
+    let (gm, ga) := nonMonotone ctxMon ctxAnti initMon initAnti g
+    nonMonotone (ctxMon.set e gm) (ctxAnti.set e ga) gm ga h
+  | .agg _ _ _ _ g | .top _ _ _ _ g =>
+    let ps := Enf.predicates [] g
+    (sUnion initMon ps, sUnion initAnti ps)
+  | .and _ gs | .or _ gs =>
+    let rs := gs.map (nonMonotone ctxMon ctxAnti initMon initAnti)
+    (Enf.sortedStrings (rs.flatMap (·.1)), Enf.sortedStrings (rs.flatMap (·.2)))
+  | .imp _ g h =>
+    let (gm, ga) := nonMonotone ctxMon ctxAnti initMon initAnti g
+    let (hm, ha) := nonMonotone ctxMon ctxAnti initMon initAnti h
+    (sUnion ga hm, sUnion gm ha)
+  | .since _ _ g h | .until _ _ g h =>
+    let (gm, ga) := nonMonotone ctxMon ctxAnti initMon initAnti g
+    let (hm, ha) := nonMonotone ctxMon ctxAnti initMon initAnti h
+    (sUnion gm hm, sUnion ga ha)
+  | .pred' _ _ g | .flet' _ _ _ _ g | .exists _ g | .forall _ g | .prev _ g | .next _ g
+  | .once _ g | .eventually _ g | .historically _ g | .always _ g | .type g _ | .label _ g =>
+    nonMonotone ctxMon ctxAnti initMon initAnti g
+
+/-- `Trigger.non_monotone_predicates`. -/
+def triggerNonMonotone (ctxMon ctxAnti : AMap (List String)) (t : Enf.Trigger) : List String × List String :=
+  let rs := (t.filter :: t.guards.flatten).map (nonMonotone ctxMon ctxAnti [] [])
+  (Enf.sortedStrings (rs.flatMap (·.1)), Enf.sortedStrings (rs.flatMap (·.2)))
+
+/-- The monotonicity maps of `Splitting.maps_of_lets`. -/
+partial def monMaps (m : AMap Enf.TLet) : AMap (List String) × AMap (List String) :=
+  let sorted := (m.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
+  let step (init : AMap (List String) × AMap (List String)) :=
+    sorted.foldl (fun (cm, ca) le =>
+      let (mon, anti) := nonMonotone cm ca [] [] le.bodyPos
+      let cm := (cm.set le.name mon).set (le.name ++ "_pos") mon
+      let ca := (ca.set le.name anti).set (le.name ++ "_pos") anti
+      match le.bodyNeg with
+      | some bn =>
+        let (mon, anti) := nonMonotone cm ca [] [] bn
+        (cm.set (le.name ++ "_neg") mon, ca.set (le.name ++ "_neg") anti)
+      | none => (cm, ca)) init
+  let norm (x : AMap (List String)) := x.mergeSort fun a b => decide (a.1 ≤ b.1)
+  let rec fix (x : AMap (List String) × AMap (List String)) :=
+    let y := step x
+    if norm x.1 == norm y.1 && norm x.2 == norm y.2 then x else fix y
+  fix ([], [])
+
+/-- `Splitting.EventSplit.build_cdg`: the edges `i → j` where an effect of clause `i` is read
+    by the trigger of clause `j`; if `filtered`, without the monotone ones. -/
+def cdgEdges (filtered : Bool) (tnf : TNFormula) : List (Nat × Nat) :=
   let lets := Enf.predMap tnf.letMap
   let cls := tnf.clauses.toArray
   let n := cls.size
   let trig := cls.map (·.trigger.predicates lets)
   let effs := cls.map (·.effects.filterMap Enf.effectAction)
-  let edges := (List.range n).flatMap fun i => (List.range n).flatMap fun j =>
-    if (effs[i]!).any (fun (p, _) => (trig[j]!).contains p) then [(i, j)] else []
-  let g := Enf.Graph.ofEdges n edges
-  (sccsInWaves g edges).filterMap fun wave =>
+  let (cm, ca) := if filtered then monMaps tnf.letMap else ([], [])
+  let nm := cls.map fun c => if filtered then triggerNonMonotone cm ca c.trigger else ([], [])
+  (List.range n).flatMap fun i => (List.range n).flatMap fun j =>
+    let keep (p : String) (a : Enf.Action) : Bool :=
+      !filtered || isPrefix p "Cau_" || isPrefix p "Sup_" ||
+        (match a with
+         | .cau => !(nm[j]!).1.contains p
+         | .sup => !(nm[j]!).2.contains p)
+    if (effs[i]!).any (fun (p, a) => (trig[j]!).contains p && keep p a) then [(i, j)] else []
+
+/-- `compute_sections`: the waves of sections, and the dependencies between sections. -/
+def computeSections (filtered : Bool) (tnf : TNFormula) (ruleIdx : Array (List Nat)) :
+    List (List (Bool × List Nat)) × List (Nat × Nat) := Id.run do
+  let edges := cdgEdges filtered tnf
+  let g := Enf.Graph.ofEdges tnf.clauses.length edges
+  let mut secOf : Array Int := Array.replicate tnf.clauses.length (-1)
+  let mut gi : Nat := 0
+  let mut out : List (List (Bool × List Nat)) := []
+  for wave in sccsInWaves g edges do
     let entries := wave.filterMap fun (r, cis) =>
       let ris := cis.flatMap (ruleIdx[·]!)
-      if ris.isEmpty then none else some (r, ris)
-    if entries.isEmpty then none else
-    let onceRules := entries.flatMap fun (r, ris) => if r then [] else ris
-    let onceSec := if onceRules.isEmpty then [] else [(false, onceRules)]
-    some (onceSec ++ entries.filterMap fun (r, ris) => if r then some (true, ris) else none)
+      if ris.isEmpty then none else some (r, cis, ris)
+    if entries.isEmpty then continue
+    let onceCls := entries.flatMap fun (r, cis, _) => if r then [] else cis
+    let onceRules := entries.flatMap fun (r, _, ris) => if r then [] else ris
+    let mut secs : List (Bool × List Nat) := []
+    if !onceRules.isEmpty then
+      for ci in onceCls do secOf := secOf.set! ci gi
+      gi := gi + 1
+      secs := [(false, onceRules)]
+    for (r, cis, ris) in entries do
+      if r then
+        for ci in cis do secOf := secOf.set! ci gi
+        gi := gi + 1
+        secs := secs ++ [(true, ris)]
+    out := out ++ [secs]
+  let secEdges := edges.filterMap fun (u, v) =>
+    let a := secOf[u]!
+    let b := secOf[v]!
+    if a ≥ 0 && b ≥ 0 && a != b then some (a.toNat, b.toNat) else none
+  return (out, (secEdges.mergeSort fun a b => decide (a.1 < b.1 ∨ (a.1 = b.1 ∧ a.2 ≤ b.2))).eraseDups)
 
 /-! ### Compilation (`Compiler.compile`) -/
 
@@ -844,7 +942,10 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
     letDefs, aggLets, topLets, tables, rules, items }
   let prog ← compressAliasLets prog
   let prog := reorderProgram prog
-  return { prog with sections := computeSections tnf ruleIdx }
+  let (secs, edges) := computeSections false tnf ruleIdx
+  let (secsDrop, edgesDrop) := computeSections true tnf ruleIdx
+  return { prog with sections := secs, sectionsDrop := secsDrop, sectionEdges := edges,
+                     sectionEdgesDrop := edgesDrop }
 
 /-! ### Complexity (`src/complexity.ml`) -/
 

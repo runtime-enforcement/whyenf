@@ -2,6 +2,31 @@ import Efc
 
 open Efc
 
+/-- The result of extraction, or the error. -/
+def extracted (fixSince : Bool) (sg : Except String Sig) (sφ : Except String SFormula) :
+    IO (Except String (Sig × Enf.TNFormula)) := do
+  let nf := (do
+    let sg ← sg
+    let lf ← lformula fixSince true (← typeFormula sg (← sφ >>= Formula.init >>= convertVars))
+    let nf ← Enf.enforce sg Span.zero true lf
+    pure (sg, nf))
+  match nf with
+  | .error e => return .error e
+  | .ok (sg, nf) => return (← (Enf.extract sg nf).run).map (sg, ·)
+
+/-- Write `content` to `dir/name`, and draw it with Graphviz if it is small, as `edg_dir` does. -/
+def emitGraph (dir name content : String) (haveDot : Bool) : IO Unit := do
+  let path := s!"{dir}/{name}"
+  IO.FS.writeFile path content
+  let lines := content.splitOn "\n"
+  let nodes := (lines.filter fun l => (l.splitOn "[label=").length > 1 && (l.splitOn "->").length == 1).length
+  let svg := String.ofList (path.toList.take (path.length - 4)) ++ ".svg"
+  if haveDot then
+    if nodes ≤ 260 then
+      discard <| IO.Process.output { cmd := "timeout", args := #["90", "dot", "-Tsvg", path, "-o", svg] }
+    else if (name.splitOn "focus").length > 1 then
+      discard <| IO.Process.output { cmd := "sfdp", args := #["-Tsvg", "-Goverlap=prism", path, "-o", svg] }
+
 /-- Print a stage of the compiler, or the error. -/
 def emit {α} [ToSexp α] : Except String α → IO UInt32
   | .ok x => do IO.println (toSexp x).render; return 0
@@ -42,6 +67,43 @@ def main (args : List String) : IO UInt32 := do
           match EF.compile sg py t >>= EF.Program.toString with
           | .ok s => IO.print s; return 0
           | .error e => IO.eprintln e; return 1
+    | "complexity" | "edg-dot" | "edg-dir" =>
+      let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
+      let dropMonotone := (← IO.getEnv "EFC_DROP_MONOTONE").isSome
+      match ← extracted fixSince sg sφ with
+      | .error e => IO.eprintln e; return 1
+      | .ok (sg, t) =>
+        let py ← match stage, rest with
+          | "edg-dot", _ => pure none
+          | "edg-dir", _ :: _ :: pf :: _ => some <$> IO.FS.readFile pf
+          | "complexity", _ :: pf :: _ => some <$> IO.FS.readFile pf
+          | _, _ => pure none
+        let edg := EF.EdgG.build (Enf.predMap t.letMap) t.clauses
+        match stage, rest with
+        | "edg-dot", _ :: out :: _ =>
+          IO.eprint edg.summary
+          IO.FS.writeFile out edg.toDot
+          IO.eprintln s!"[enfflash] EDG written to {out}"
+          return 0
+        | "complexity", _ =>
+          match EF.compile sg py t with
+          | .ok pg => IO.print (EF.complexityReport pg); return 0
+          | .error e => IO.eprintln e; return 1
+        | "edg-dir", _ :: dir :: _ =>
+          match EF.compile sg py t >>= fun pg => (EF.Program.toString pg).map (pg, ·) with
+          | .error e => IO.eprintln e; return 1
+          | .ok (pg, text) =>
+            IO.FS.createDirAll dir
+            IO.FS.writeFile s!"{dir}/policy.ef" text
+            let haveDot := (← IO.Process.output { cmd := "sh", args := #["-c", "command -v dot >/dev/null 2>&1"] }).exitCode == 0
+            emitGraph dir "edg.dot" edg.toDot haveDot
+            emitGraph dir "focus.dot" edg.focusedDot haveDot
+            for s in edg.cyclic do emitGraph dir s!"scc_{s}.dot" (edg.sccDot s) haveDot
+            for (name, content) in EF.rdgExport dropMonotone pg do emitGraph dir name content haveDot
+            IO.eprint edg.summary
+            IO.eprintln s!"[enfflash] EDG graphs + policy.ef written to {dir}/ ({if haveDot then "DOT + rendered SVG" else "DOT only — install graphviz for SVG"})"
+            return 0
+        | _, _ => IO.eprintln s!"usage: efc {stage} FORMULA SIG ..."; return 2
     | "dump-tnformula" =>
       let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
       let nf := (do
@@ -65,4 +127,6 @@ def main (args : List String) : IO UInt32 := do
       let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
       emit (do lformula fixSince true (← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars)))
     | _ => IO.eprintln s!"unknown stage {stage}"; return 2
-  | _ => IO.eprintln "usage: efc dump-STAGE FORMULA [SIG]"; return 2
+  | _ =>
+    IO.eprintln "usage: efc dump-STAGE FORMULA [SIG]\n       efc complexity FORMULA SIG [PY]\n       efc edg-dot FORMULA SIG OUT.dot\n       efc edg-dir FORMULA SIG DIR [PY]   (EFC_DROP_MONOTONE=1 for -drop-monotone-deps)"
+    return 2

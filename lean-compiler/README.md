@@ -22,6 +22,7 @@ formulas of the repository and of the benchmarks.
 | Normalisation (`Lformula.make`: `push_negs` … `pull_lets`) | `lformula.ml`, `MFOTL/MFOTL.ml` | `Efc/Normalize.lean` | identical on the 231 formulas that normalise (238 with `-fix-since`; the others fail in both) |
 | Enforceability (`Enforceability.enforce`) | `enforceability.ml`, `nformula.ml`, `verdict.ml` | `Efc/Enforce.lean` | identical on the 195 enforceable formulas (200 with `-fix-since`); the others fail in both. Error messages, and the table-guard warnings, are not ported yet: the dump shows only the structure of errors |
 | Extraction (`Extraction.extract`), with the event dependency graph, the SMT incompatibility check and the data-flow check | `extraction.ml`, `tnformula.ml`, `edg.ml`, `splitting.ml`, `graph_util.ml`, `smt_check.ml`, `dataflow.ml` | `Efc/Extract.lean` | identical on the 188 formulas that extract (193 with `-fix-since`); the 7 others are rejected by both, 2 by the SMT check and 5 by the data-flow check |
+| Graphs and complexity report (`-edg-dot`, `-edg-dir`, `-complexity`, `-drop-monotone-deps`): the event dependency graph, the rule dependency graph, the waves of sections, and the definitions the complexity estimate mentions | `edg.ml`, `graph_util.ml`, `enfflash.ml` (`build_rdg`, `rdg_export`, `waves_dot`, `relevant_definitions_to_string`), `compiler.ml` (`edg_dot`, `edg_dir`, `compute_sections`), `splitting.ml` (`build_cdg`), `MFOTL.ml` (`non_monotone_predicates`) | `Efc/Graphs.lean`, `Efc/Compile.lean` | identical on the 188 formulas, with and without `-drop-monotone-deps`, but for the order of the SCC clusters in `edg.dot` and `rdg.dot` (`test/graphs.sh`) |
 | Compilation to EF (`Compiler.compile`), with the alias-let compression, the evaluation sections and the complexity estimate, and the `.ef` text | `compiler.ml`, `enfflash.ml`, `complexity.ml`, `splitting.ml`, `graph_util.ml` | `Efc/Compile.lean` | the `.ef` programs are byte-identical on all 188 formulas that extract (193 with `-fix-since`), including the 19 with a Python functions file |
 
 The lexer works on bytes and takes the longest match, the first rule winning ties, as
@@ -46,6 +47,12 @@ on the `PATH`, and, if the system's numpy and scipy do not fit together, with st
 `scipy` and `sklearn` packages first on `PYTHONPATH` (only the text of the file matters for
 compiling).
 
+`efc complexity FILE SIG [PY]`, `efc edg-dot FILE SIG OUT.dot` and `efc edg-dir FILE SIG DIR
+[PY]` give the outputs of `-complexity`, `-edg-dot` and `-edg-dir`; `EFC_DROP_MONOTONE=1`
+stands for `-drop-monotone-deps`. `test/graphs.sh` compares the three with OCaml on all
+formulas (`OCAML_FLAGS=-drop-monotone-deps EFC_DROP_MONOTONE=1` for that option); it
+replaces Graphviz by commands that do nothing, as drawing every graph takes long.
+
 The functions use `partial` for now; proofs about them will need total versions.
 
 Where the OCaml code raises an exception (a missing match case, `List.zip_exn`, …), the
@@ -57,6 +64,7 @@ Lean code returns an error. The known differences in behaviour:
   aggregation over a table operator (`Top`) inside a trigger, which makes the OCaml
   encoder fail, becomes a fresh boolean;
 - error messages are not ported: a rejected formula gives one line saying at which stage;
-  the table-guard warnings and the `-complexity`, `-edg-dot` and `-edg-dir` outputs are not
-  ported either;
+  the table-guard warnings are not ported either;
+- `Graph_util.Graph.to_dot` lists the SCC clusters of `edg.dot` and `rdg.dot` in the
+  order of a Base hash table; `efc` lists them by number. The graphs are the same;
 - the compiler's typed formula `Tnformula.formula`, which nothing reads, is not built.
