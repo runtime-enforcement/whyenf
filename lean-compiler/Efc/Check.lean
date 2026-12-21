@@ -467,7 +467,9 @@ def ruleConds (l : Loaded) : List (String × Bool) :=
   let pg := l.prog
   [ ("no relation is both caused and suppressed", (rules pg).all fun r => (rules pg).all fun r' =>
       r.cause == r'.cause || r.event != r'.event),
-    ("no rule takes effect at once against what an earlier rule reads", sectionsOrdered l pg.sections) ]
+    ("no rule takes effect at once against what an earlier rule reads", sectionsOrdered l pg.sections),
+    ("rules deferred to a later time-point defer by at least one", (rules pg).all fun r =>
+      match r.when with | .next n _ => decide (1 ≤ n) | _ => true) ]
 
 def ruleOk (l : Loaded) : Bool := (ruleConds l).all (·.2)
 

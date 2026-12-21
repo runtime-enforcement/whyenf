@@ -138,3 +138,7 @@ adds and shrinks with what it removes, an aggregation may change either way. Wit
 polarities, `examples/tests/25_since_cau.mfotl` would fail: its `fixpoint` section causes
 `B(1)`, which the `once` section's `¬Since0()` reads, but only negatively (causing `B` can only
 make `Since0` true), so the earlier rule's effects can only shrink. All 188 programs pass.
+
+The check also asks that rules deferred to a later time-point (`next n`) defer by at least one:
+a duty due at the current time-point would come after its time-point has started. All 188
+programs pass.

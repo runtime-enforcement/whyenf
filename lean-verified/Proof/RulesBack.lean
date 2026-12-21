@@ -417,11 +417,15 @@ structure RulePasses (l : Efc.Core.Loaded) : Prop where
   noConflict : ∀ r ∈ Efc.Check.rules l.prog, ∀ r' ∈ Efc.Check.rules l.prog,
     (r.cause == r'.cause || r.event != r'.event) = true
   ordered : Efc.Check.sectionsOrdered l l.prog.sections = true
+  nextPos : ∀ r ∈ Efc.Check.rules l.prog, ∀ n e, r.when = .next n e → 1 ≤ n
 
 theorem rulePasses (h : Efc.Check.ruleOk l = true) : RulePasses l := by
   simp only [Efc.Check.ruleOk, Efc.Check.ruleConds, List.all_cons, List.all_nil, Bool.and_true,
     Bool.and_eq_true, List.all_eq_true] at h
-  exact ⟨h.1, h.2⟩
+  refine ⟨h.1, h.2.1, fun r hr n e hw => ?_⟩
+  have := h.2.2 r hr
+  rw [hw] at this
+  simpa using this
 
 theorem secItems_writes : ∀ (k : ℕ) (ss : List (engine.Section V)) (it : Paper.Item S.voc),
     it ∈ secItems S k ss → Keep.writes it ≠ none →
