@@ -156,7 +156,7 @@ theorem read_le {p : Nat} {reads rs : List Nat} {s t : St} (h : Runs (Load.read 
 theorem relation_le {n : String} {r : Core.Rel} {s t : St} {p : Nat} (h : Runs (relation n r) s p t)
     (hsz : s.names.size = s.rels.size) :
     Le s t ∧ t.numbers.find n = some p ∧ t.rels[p]? = some r ∧ t.names.size = t.rels.size ∧
-      t.testRels = s.testRels := by
+      t.testRels = s.testRels ∧ t.orders = s.orders := by
   unfold relation at h
   obtain ⟨s', t', hg, h2⟩ := runs_bind h
   obtain ⟨rfl, rfl⟩ := runs_get hg
@@ -171,7 +171,7 @@ theorem relation_le {n : String} {r : Core.Rel} {s t : St} {p : Nat} (h : Runs (
   obtain ⟨rfl, rfl⟩ := h3
   simp only [Option.isSome_iff_ne_none, ne_eq, Decidable.not_not] at hn
   refine ⟨⟨fun m q hm => ?_, fun _ _ h => h, fun _ _ h => h, fun _ _ h => h, ⟨[], by simp⟩,
-    fun q r' hq => ?_, Nat.le_refl _⟩, find_set_self _ _ _, ?_, by simp [hsz], rfl⟩
+    fun q r' hq => ?_, Nat.le_refl _⟩, find_set_self _ _ _, ?_, by simp [hsz], rfl, rfl⟩
   · have : m ≠ n := by rintro rfl; rw [hn] at hm; cases hm
     simp only; rw [find_set_ne _ _ _ _ this]; exact hm
   · simp only
@@ -205,56 +205,57 @@ theorem ordered_eq {α : Type} [Inhabited α] {n : String} {args r : List α} {s
 def Ok (s : St) : Prop := s.names.size = s.rels.size
 
 theorem test_le {op : EF.Cmp} {s t : St} {p : Nat} (h : Runs (test op) s p t) (hs : Ok s) :
-    Le s t ∧ Ok t ∧ (∃ q, t.testRels.find? (·.1 == op) = some (q, p)) := by
+    Le s t ∧ Ok t ∧ (∃ q, t.testRels.find? (·.1 == op) = some (q, p)) ∧ t.orders = s.orders := by
   unfold test at h
   obtain ⟨s', t', hg, h2⟩ := runs_bind h
   obtain ⟨rfl, rfl⟩ := runs_get hg
   split at h2
   · rename_i q p' hf
     obtain ⟨rfl, rfl⟩ := runs_pure h2
-    exact ⟨Le.refl _, hs, q, hf⟩
+    exact ⟨Le.refl _, hs, ⟨q, hf⟩, rfl⟩
   · rename_i hf
     obtain ⟨s2, t2, hg2, h3⟩ := runs_bind h2
     obtain ⟨rfl, rfl⟩ := runs_get hg2
     obtain ⟨x, t3, hm, h4⟩ := runs_bind h3
     have := runs_modify hm; subst this
     obtain ⟨p', t4, hr, h5⟩ := runs_bind h4
-    obtain ⟨hle, _, _, hok, htr⟩ := relation_le hr (by simpa [Ok] using hs)
+    obtain ⟨hle, _, _, hok, htr, htrO⟩ := relation_le hr (by simpa [Ok] using hs)
     obtain ⟨x', t5, hm', h6⟩ := runs_bind h5
     have := runs_modify hm'; subst this
     obtain ⟨rfl, rfl⟩ := runs_pure h6
     obtain ⟨l, hl⟩ := hle.testRels
     refine ⟨⟨fun n q hq => hle.numbers n q hq, fun x k hx => hle.vars x k hx,
       fun n o ho => hle.orders n o ho, fun i f hi => hle.calls i f hi, ⟨l ++ [(op, p')], by simp [hl]⟩,
-      fun q r hq => hle.rels q r hq, hle.fresh⟩, hok, op, ?_⟩
+      fun q r hq => hle.rels q r hq, hle.fresh⟩, hok, ⟨op, ?_⟩, ?_⟩
     show List.find? _ (_ ++ [(op, p')]) = _
     rw [List.find?_append]
     have : List.find? (fun x => x.1 == op) t4.testRels = none := by rw [htr]; exact hf
     rw [this]; simp only [List.find?_cons, List.find?_nil, Option.none_or]
     cases op <;> rfl
+    simp only [htrO]
 
 /-- From a state that is `Ok`, `t` extends `s` and is `Ok`. -/
-def Step (s t : St) : Prop := Ok s → Le s t ∧ Ok t
+def Step (s t : St) : Prop := Ok s → Le s t ∧ Ok t ∧ t.orders = s.orders
 
-theorem Step.refl (s : St) : Step s s := fun h => ⟨Le.refl s, h⟩
+theorem Step.refl (s : St) : Step s s := fun h => ⟨Le.refl s, h, rfl⟩
 theorem Step.trans {s t u : St} (h1 : Step s t) (h2 : Step t u) : Step s u := fun h =>
-  let ⟨a, b⟩ := h1 h
-  let ⟨c, d⟩ := h2 b
-  ⟨a.trans c, d⟩
+  let ⟨a, b, e1⟩ := h1 h
+  let ⟨c, d, e2⟩ := h2 b
+  ⟨a.trans c, d, e2.trans e1⟩
 
 theorem var_step {x : String} {s t : St} {k : Nat} (h : Runs (var x) s k t) : Step s t := by
   intro hs
   refine ⟨(var_le h).1, ?_⟩
   simp only [Runs, var, StateT.run, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet,
     pure, Except.pure, Except.ok.injEq] at h
-  split at h <;> (obtain ⟨rfl, rfl⟩ := Prod.mk.inj h; exact hs)
+  split at h <;> (obtain ⟨rfl, rfl⟩ := Prod.mk.inj h; exact ⟨hs, rfl⟩)
 
 theorem fresh_step {s t : St} {k : Nat} (h : Runs fresh s k t) : Step s t := by
   intro hs
   refine ⟨(fresh_le h).1, ?_⟩
   simp only [Runs, fresh, StateT.run, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet,
     pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl⟩ := h; exact hs
+  obtain ⟨rfl, rfl⟩ := h; exact ⟨hs, rfl⟩
 
 theorem call_step {f : String} {s t : St} {i : Nat} (h : Runs (call f) s i t) : Step s t := by
   intro hs
@@ -263,10 +264,10 @@ theorem call_step {f : String} {s t : St} {i : Nat} (h : Runs (call f) s i t) : 
   obtain ⟨s', t', hg, h2⟩ := runs_bind h
   obtain ⟨rfl, rfl⟩ := runs_get hg
   split at h2
-  · obtain ⟨rfl, rfl⟩ := runs_pure h2; exact hs
+  · obtain ⟨rfl, rfl⟩ := runs_pure h2; exact ⟨hs, rfl⟩
   · obtain ⟨u, t'', hs', h3⟩ := runs_bind h2
     have := runs_set hs'; subst this
-    obtain ⟨rfl, rfl⟩ := runs_pure h3; exact hs
+    obtain ⟨rfl, rfl⟩ := runs_pure h3; exact ⟨hs, rfl⟩
 
 theorem read_step {p : Nat} {reads rs : List Nat} {s t : St} (h : Runs (Load.read p reads) s rs t) :
     Step s t := by
@@ -276,7 +277,7 @@ theorem read_step {p : Nat} {reads rs : List Nat} {s t : St} (h : Runs (Load.rea
   obtain ⟨x, t', hm, h2⟩ := runs_bind h
   have := runs_modify hm; subst this
   obtain ⟨_, rfl⟩ := runs_pure h2
-  exact hs
+  exact ⟨hs, rfl⟩
 
 theorem number_step {n : String} {s t : St} {p : Nat} (h : Runs (number n) s p t) : Step s t := by
   obtain ⟨rfl, _⟩ := number_le h; exact Step.refl _
@@ -286,7 +287,7 @@ theorem ordered_step {α : Type} [Inhabited α] {n : String} {args r : List α} 
   obtain ⟨rfl, _⟩ := ordered_eq h; exact Step.refl _
 
 theorem test_step {op : EF.Cmp} {s t : St} {p : Nat} (h : Runs (test op) s p t) : Step s t :=
-  fun hs => ⟨(test_le h hs).1, (test_le h hs).2.1⟩
+  fun hs => ⟨(test_le h hs).1, (test_le h hs).2.1, (test_le h hs).2.2.2⟩
 
 theorem runs_map {α β : Type} {f : α → β} {m : LM α} {s t : St} {b : β}
     (h : Runs (f <$> m) s b t) : ∃ a, Runs m s a t ∧ b = f a := by
@@ -432,5 +433,90 @@ theorem clause_step {c : EF.EClause} {params : List String} {reads : List Nat} {
   obtain ⟨gr, t3, hg, h4⟩ := runs_bind h3
   obtain ⟨fr, t4, hf, h5⟩ := runs_bind h4
   exact (conjunctions_step hg).trans ((filter_step hf).trans (pure_step h5))
+
+/-! ### What the translation gives, read in a later state -/
+
+/-- `ct` is `e` with the numbers of `sf`. -/
+def TermIs (sf : St) : EF.TE → Core.Term → Prop
+  | .var x, .var k => sf.vars.find x = some k
+  | .lit v, .const w => v = w
+  | .app f es, .app i cts => sf.calls.findIdx? (· == f) = some i ∧ TermsIs sf es cts
+  | _, _ => False
+where
+  TermsIs (sf : St) : List EF.TE → List Core.Term → Prop
+    | [], [] => True
+    | e :: es, ct :: cts => TermIs sf e ct ∧ TermsIs sf es cts
+    | _, _ => False
+
+theorem findIdx_le {s t : St} (h : Le s t) {f : String} {i : Nat}
+    (hi : s.calls.findIdx? (· == f) = some i) : t.calls.findIdx? (· == f) = some i := by
+  rw [Array.findIdx?_eq_some_iff_getElem] at hi ⊢
+  obtain ⟨hlt, heq, hpre⟩ := hi
+  have hget := h.calls i _ (Array.getElem?_eq_getElem hlt)
+  have hlt' : i < t.calls.size := by
+    rcases Nat.lt_or_ge i t.calls.size with h' | h'
+    · exact h'
+    · rw [Array.getElem?_eq_none h'] at hget; cases hget
+  refine ⟨hlt', ?_, fun j hj => ?_⟩
+  · rw [Array.getElem?_eq_getElem hlt'] at hget
+    simp only [Option.some.injEq] at hget; rw [hget]; exact heq
+  · have hj' : j < s.calls.size := Nat.lt_trans hj hlt
+    have := h.calls j _ (Array.getElem?_eq_getElem hj')
+    rw [Array.getElem?_eq_getElem (Nat.lt_trans hj hlt')] at this
+    simp only [Option.some.injEq] at this
+    rw [this]; exact hpre j hj
+
+theorem call_is {f : String} {s t : St} {i : Nat} (h : Runs (call f) s i t) :
+    t.calls.findIdx? (· == f) = some i := by
+  unfold call at h
+  obtain ⟨s', t', hg, h2⟩ := runs_bind h
+  obtain ⟨rfl, rfl⟩ := runs_get hg
+  split at h2
+  · rename_i j hj
+    obtain ⟨rfl, rfl⟩ := runs_pure h2
+    exact hj
+  · rename_i hn
+    obtain ⟨u, t'', hs', h3⟩ := runs_bind h2
+    have := runs_set hs'; subst this
+    obtain ⟨rfl, rfl⟩ := runs_pure h3
+    rw [Array.findIdx?_eq_some_iff_getElem]
+    refine ⟨by simp, by simp, fun j hj => ?_⟩
+    rw [Array.findIdx?_eq_none_iff] at hn
+    simp only [Array.getElem_push, hj, dite_true]
+    rw [hn _ (Array.getElem_mem _)]; simp
+
+mutual
+theorem term_is : ∀ {e : EF.TE} {s t sf : St} {r : Core.Term}, Runs (term e) s r t → Ok s → Le t sf →
+    TermIs sf e r
+  | .var x, s, t, sf, r, h, _, hle => by
+    unfold term at h
+    obtain ⟨k, hk, rfl⟩ := runs_map h
+    exact hle.vars x k (var_le hk).2
+  | .lit v, s, t, sf, r, h, _, _ => by
+    unfold term at h
+    obtain ⟨rfl, rfl⟩ := runs_pure h
+    exact rfl
+  | .app f args, s, t, sf, r, h, hok, hle => by
+    unfold term at h
+    obtain ⟨i, t1, hc, h2⟩ := runs_bind h
+    obtain ⟨ts, t2, hts, h3⟩ := runs_bind h2
+    obtain ⟨rfl, rfl⟩ := runs_pure h3
+    obtain ⟨_, hok1, _⟩ := call_step hc hok
+    obtain ⟨hle12, _, _⟩ := terms_step hts hok1
+    exact ⟨findIdx_le (hle12.trans hle) (call_is hc), terms_is hts hok1 hle⟩
+
+theorem terms_is : ∀ {es : List EF.TE} {s t sf : St} {r : List Core.Term}, Runs (terms es) s r t → Ok s →
+    Le t sf → TermIs.TermsIs sf es r
+  | [], s, t, sf, r, h, _, _ => by
+    unfold terms at h; obtain ⟨rfl, rfl⟩ := runs_pure h; trivial
+  | e :: es, s, t, sf, r, h, hok, hle => by
+    unfold terms at h
+    obtain ⟨a, t1, ha, h2⟩ := runs_bind h
+    obtain ⟨b, t2, hb, h3⟩ := runs_bind h2
+    obtain ⟨rfl, rfl⟩ := runs_pure h3
+    obtain ⟨hle1, hok1, _⟩ := term_step ha hok
+    obtain ⟨hle2, _, _⟩ := terms_step hb hok1
+    exact ⟨term_is ha hok (hle2.trans hle), terms_is hb hok1 hle⟩
+end
 
 end EnfflashVerified.LoadProof
