@@ -102,7 +102,7 @@ through unchanged although it violates the formula. Both compilers now make `g â
 and `D(x)` for `Â¬(B(x) U[0,20] D(x))`. No program of the tests changes. Found while stating
 the correctness of the compiler for MFOTL with `until` (`../lean-verified/Spec/MFOTL.lean`).
 
-## The check: termination of `fixpoint` sections
+## The check: termination of `fixpoint` sections, finitely many values
 
 `Check.flowOk l stable` (run by `Check.run` with the functions declared strict in the
 signature, `Check.stableOf`) is the data-flow check of the compiler done again on the
@@ -113,5 +113,7 @@ positions and verifies that they do not decrease along a flow and increase along
 makes new values, so that no cycle makes new values. Guards must read relations of rows, and
 The guards of all rules (not only those of `fixpoint` sections) read relations of rows. A
 clause without guards gives its effects and its filter no variables, and aggregations have
-guards. All programs pass. The termination proof under these conditions is
+guards. These conditions hold in every section, not only the `fixpoint` ones: a `once`
+section then also makes finitely many values, which the proof that every time-point has
+finitely many values uses. All programs pass. The termination proof under these conditions is
 `lean-verified/Proof/Ends.lean` (`section_ends`).

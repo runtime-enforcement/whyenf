@@ -326,14 +326,13 @@ def defClause : Def → Option Clause
 /-- `stable f`: the function `f` is declared strict, i.e. stable: its value is below one of its
     arguments in an order where every value has finitely many below it. -/
 def flowConds (l : Loaded) (stable : Nat → Bool) : List (String × Bool) :=
-  let fix := l.prog.sections.filter (·.fixpoint)
-  [ ("fixpoint sections do not make new values forever",
-      fix.all fun s => levelsOk (sectionFlows stable l s) (levels (sectionFlows stable l s))),
+  [ ("no section makes new values along a cycle",
+      l.prog.sections.all fun s => levelsOk (sectionFlows stable l s) (levels (sectionFlows stable l s))),
     ("guards read relations of rows",
       l.prog.sections.all (·.rules.all fun r => guardsRows l.rels r.trigger) &&
       l.prog.defs.all fun d => (defClause d).all (guardsRows l.rels)),
     ("clauses without guards bind no variable",
-      fix.all (·.rules.all fun r => !r.trigger.guards.isEmpty ||
+      l.prog.sections.all (·.rules.all fun r => !r.trigger.guards.isEmpty ||
         ((termsVars r.args).isEmpty && (filterVars r.trigger.filter).isEmpty)) &&
       l.prog.defs.all fun
         | .let_ _ cols c | .table _ cols c _ => !c.guards.isEmpty || cols.isEmpty

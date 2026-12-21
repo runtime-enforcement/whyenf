@@ -180,11 +180,11 @@ theorem flowOk_term (stable : ℕ → Bool) {fs : List Efc.Check.Flow} {lv : Lis
 
 open Efc.Core Efc.Check in
 structure FlowPasses (l : Loaded) (stable : ℕ → Bool) : Prop where
-  levels : ∀ s ∈ l.prog.sections, s.fixpoint = true →
+  levels : ∀ s ∈ l.prog.sections,
     levelsOk (sectionFlows stable l s) (levels (sectionFlows stable l s)) = true
   ruleRows : ∀ s ∈ l.prog.sections, ∀ r ∈ s.rules, guardsRows l.rels r.trigger = true
   defRows : ∀ d ∈ l.prog.defs, ∀ c, defClause d = some c → guardsRows l.rels c = true
-  ruleBare : ∀ s ∈ l.prog.sections, s.fixpoint = true → ∀ r ∈ s.rules, r.trigger.guards = [] →
+  ruleBare : ∀ s ∈ l.prog.sections, ∀ r ∈ s.rules, r.trigger.guards = [] →
     termsVars r.args = [] ∧ filterVars r.trigger.filter = []
   letBare : ∀ p cols c, Def.let_ p cols c ∈ l.prog.defs → c.guards = [] → cols = []
   tableBare : ∀ p cols c r, Def.table p cols c r ∈ l.prog.defs → c.guards = [] → cols = []
@@ -195,11 +195,11 @@ theorem flowPasses {l : Loaded} {stable : ℕ → Bool} (h : flowOk l stable = t
   simp only [flowOk, flowConds, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
   obtain ⟨h1, ⟨h2, h3⟩, ⟨h4, h5⟩, h6⟩ := h
   simp only [List.all_eq_true, List.mem_filter] at h1 h2 h3 h4 h5 h6
-  refine ⟨fun s hs hf => h1 s ⟨hs, hf⟩, fun s hs r hr => h2 s hs r hr,
-    fun d hd c hc => ?_, fun s hs hf r hr hg => ?_, fun p cols c hd hg => ?_,
+  refine ⟨fun s hs => h1 s hs, fun s hs r hr => h2 s hs r hr,
+    fun d hd c hc => ?_, fun s hs r hr hg => ?_, fun p cols c hd hg => ?_,
     fun p cols c r hd hg => ?_, fun p f args groups vars c hd hg => ?_⟩
   · have := h3 d hd; rw [hc] at this; simpa using this
-  · have := h4 s ⟨hs, hf⟩ r hr
+  · have := h4 s hs r hr
     simp only [hg, List.isEmpty_nil, Bool.not_true, Bool.false_or, Bool.and_eq_true,
       List.isEmpty_iff] at this
     exact this
@@ -272,8 +272,8 @@ variable {l : Efc.Core.Loaded} (stable : ℕ → Bool) (hF : FlowPasses l stable
 def secLevels (l : Efc.Core.Loaded) (s₀ : Efc.Core.Section) : List ((ℕ × ℕ) × ℕ) :=
   Efc.Check.levels (Efc.Check.sectionFlows stable l s₀)
 
-include hF hP hs₀ hfix in
-/-- **A rule of a `fixpoint` section, read back, flows with the levels of its section.** -/
+include hF hP hs₀ in
+/-- **A rule of a section, read back, flows with the levels of its section.** -/
 theorem ruleFlows_back {r₀ : Efc.Core.Rule} (hr₀ : r₀ ∈ s₀.rules) {r' : engine.Rule V}
     (hl : liftRule r₀ = some r') (k : ℕ) (B₀ : Set V) (tms : List (Paper.Term S.voc))
     (htms : ∀ t ∈ Terms.abs S r'.args, t ∈ tms ∧ t.consts ⊆ B₀)
@@ -283,7 +283,7 @@ theorem ruleFlows_back {r₀ : Efc.Core.Rule} (hr₀ : r₀ ∈ s₀.rules) {r' 
   have hPs := EnfflashVerified.passes hP
   have hconj : ConjOk r'.trigger := conjOk_lift hc (hPs.conjRules r₀ (by
     simp only [Efc.Check.rules, List.mem_flatMap]; exact ⟨s₀, hs₀, hr₀⟩))
-  have hlv := hF.levels s₀ hs₀ hfix
+  have hlv := hF.levels s₀ hs₀
   refine ⟨?_, hcc, htms, ?_⟩
   · unfold Fin.ClauseFlows
     split
@@ -301,7 +301,7 @@ theorem ruleFlows_back {r₀ : Efc.Core.Rule} (hr₀ : r₀ ∈ s₀.rules) {r' 
       rwa [← (u32_some he).1]
     · rename_i φ hφ
       rcases clauseBack_eq S hconj with ⟨hn, _⟩ | ⟨π, he', _⟩
-      · have hbare := hF.ruleBare s₀ hs₀ hfix r₀ hr₀ (guards_nil hc hn)
+      · have hbare := hF.ruleBare s₀ hs₀ r₀ hr₀ (guards_nil hc hn)
         intro t ht
         obtain ⟨t₀, t', ht₀, ht', rfl⟩ := terms_mem S ha ht
         ext x
@@ -313,7 +313,7 @@ theorem ruleFlows_back {r₀ : Efc.Core.Rule} (hr₀ : r₀ ∈ s₀.rules) {r' 
       · rw [he'] at hφ; cases hφ
   · intro φ hφ
     rcases clauseBack_eq S hconj with ⟨hn, he'⟩ | ⟨π, he', _⟩
-    · have hbare := hF.ruleBare s₀ hs₀ hfix r₀ hr₀ (guards_nil hc hn)
+    · have hbare := hF.ruleBare s₀ hs₀ r₀ hr₀ (guards_nil hc hn)
       rw [he'] at hφ
       cases hφ
       ext x
@@ -441,8 +441,8 @@ variable {R : Type} {l : Efc.Core.Loaded} (stable : ℕ → Bool) (hF : FlowPass
   (hP : Efc.Check.ok l = true) (hA : AggArity S l)
   {s₀ : Efc.Core.Section} (hs₀ : s₀ ∈ l.prog.sections) (hfix : s₀.fixpoint = true)
 
-include hF hP hA hs₀ hfix in
-/-- **A definition, read back, flows with the levels of a `fixpoint` section.** -/
+include hF hP hA hs₀ in
+/-- **A definition, read back, flows with the levels of a section.** -/
 theorem defFlows_back {d₀ : Efc.Core.Def} (hd₀ : d₀ ∈ l.prog.defs) {d' : engine.Def V}
     (hl : liftDef d₀ = some d') (win : U32 → ℕ × ℕ∞) (B₀ : Set V) (tms : List (Paper.Term S.voc))
     (ags : List (U32 × List (Paper.Term S.voc))) (doms : List (Set U32))
@@ -450,7 +450,7 @@ theorem defFlows_back {d₀ : Efc.Core.Def} (hd₀ : d₀ ∈ l.prog.defs) {d' :
     Fin.DefFlows (rowNames l) (stabOf stable) (lvlOf (secLevels stable l s₀)) B₀ tms ags doms
       (defBack S win d') := by
   have hPs := EnfflashVerified.passes hP
-  have hlv := hF.levels s₀ hs₀ hfix
+  have hlv := hF.levels s₀ hs₀
   have hsub := defFlows_sub stable (s₀ := s₀) hd₀
   cases defLift hl with
   | @table p cols a r p' cols' a' r' hp hcols ha _ =>
@@ -610,14 +610,14 @@ theorem readback_sections_end (stable : ℕ → Bool) (hflow : Efc.Check.flowOk 
     · rw [he]
       have := hx d hd
       rw [he] at this
-      exact defFlows_back S stable hF hok hA hs₀ hfix₀ hd₀ hl _ B₀ tms ags doms this
+      exact defFlows_back S stable hF hok hA hs₀ hd₀ hl _ B₀ tms ags doms this
     · rw [he]
       exact test_notRow table hk ht
   · intro it hit
     obtain ⟨r, hr, k, rfl⟩ := hits it hit
     obtain ⟨r₀, hr₀, hlr⟩ := forall₂_mem_right hrules hr
     have hre := hrx s' hs' _ hit
-    refine ⟨ruleFlows_back S stable hF hok hs₀ hfix₀ hr₀ hlr k B₀ tms hre.2 hre.1, ?_⟩
+    refine ⟨ruleFlows_back S stable hF hok hs₀ hr₀ hlr k B₀ tms hre.2 hre.1, ?_⟩
     intro c _ π φs _ κ _ y q i _
     exact levelOf_le lv _
   · intro e he j d hd
