@@ -74,6 +74,9 @@ struct Stats {
     tp_ins:  u64,
 }
 
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() {
     // Restore the default SIGPIPE behaviour. Rust ignores SIGPIPE by default,
     // which turns a closed stdout (e.g. the eval replayer killing us at the end

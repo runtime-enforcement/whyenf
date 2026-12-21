@@ -144,20 +144,13 @@ the default engine on all tests (`tests/core.py`) and on random policies
 
 ### Speed
 
-On the benchmarks of the paper (`tests/bench.py`), it took 72 s in all against 457 s for the
-default engine, with the same output for all 38 policies, before live aggregations read a
-snapshot instead of a feed. It was faster on 28 of them, from -2% to -100%
-(`ic/finalized_height`: 139 ms against 287 s), and slower on 10, at most by +45% (the nokia
-`ins-2-3` and `ins-3-2`, and `fun/gdpr` and `fun/information`, which take a few
-milliseconds). With the snapshot (engine time, best of 3, pinned to one core):
-
-| Benchmark | default | `--core` |
-|---|---|---|
-| agg/p1, p4, p5, p6 | 798, 1664, 784, 457 ms | 529, 600, 615, 135 ms |
-| gdpr/gdpr, fun/gdpr | 10, 14 ms | 11, 20 ms |
-| miniTwitter GDPR | 3057 ms | 3012 ms |
-| nokia/delete, ins-2-3, script1 | 1241, 6087, 3007 ms | 1201, 9908, 3487 ms |
-| ic/reboot_count, replica_divergence | 108, 78 ms | 106, 76 ms |
+On the benchmarks of the paper (`tests/bench.py`, engine time, best of 2, pinned to one
+core), it takes 38 s in all against 416 s for the default engine, with the same output for
+all 37 policies. It is faster on 35 of them, from -2% to -100% (`ic/finalized_height`:
+110 ms against 257 s; `nokia/ins-1-2`: 8.4 s against 87 s; the aggregations `agg/*`: -63%
+to -73%; `nokia/ins-2-3` and `ins-3-2`: -6% and -7%), and slower on two that take a few
+milliseconds, `fun/gdpr` (+4 ms) and `fun/information` (+2 ms), where it spends about 1 µs
+more per time-point. On the miniTwitter GDPR policy, it takes 2.3 s against 2.9 s.
 
 What makes it fast, in `engine.rs` unless said otherwise:
 
@@ -175,6 +168,10 @@ What makes it fast, in `engine.rs` unless said otherwise:
 * lagged tables are filled again only if what they read has changed;
 * a table without window is not evaluated again at a new time-point if what it reads has
   not changed;
+* the driver (`src/core_engine.rs`) gives it reference-counted rows (`CRow`), which are
+  cheap to copy, and `Table::candidates` keeps only the rows that match the constraints;
+* the binary uses the `mimalloc` allocator, which helps both engines (6–14% for the
+  default one), since the engine allocates many small vectors;
 * only the relations that had events are cleared (`eventful`), and the driver passes the
   builtin events `tp`, `ts` and `_tp` only to programs that read them.
 
