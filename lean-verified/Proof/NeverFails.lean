@@ -106,6 +106,97 @@ theorem input_vals (Din : Paper.DB S.voc.toSignature) (hDin : Din.Finite) :
   · exact ⟨ev, hev, hd⟩
   · exact absurd hn (fixed_not_row S table hk he)
 
+section loops
+variable (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
+  (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
+  (hι : Typed S l) {Cau Sup : Set U32} (hcs : CauSup l Cau Sup)
+open Trace
+
+include hok hA hp hk hflow hstab hι hcs in
+theorem proLoop_ok : ∀ (ts : List ℕ), ts.Pairwise (· ≤ ·) → ∀ (σ : Paper.Trace S.voc.toSignature)
+    (st : Ext.XState S.voc) (t₁ : ℕ) (tps : List (TP S.voc × Paper.DB S.voc.toSignature)),
+    InvW (readback S l prog kinds ws) σ st t₁ tps → Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) st →
+    (∀ t ∈ ts, t₁ ≤ t) →
+    ∃ st' σ', (enforcer (readback S l prog kinds ws) Cau Sup).proLoop ts (some st, σ) = some (some st', σ') ∧
+      Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) st'
+  | [], _, σ, st, _, _, _, ha, _ => ⟨st, σ, rfl, ha⟩
+  | t :: ts, hpw, σ, st, t₁, tps, hI, ha, hle => by
+    have hp' := List.pairwise_cons.1 hpw
+    set X := readback S l prog kinds ws
+    by_cases hc : Ext.required X st t (.ts, t) = ∅ ∧ {o | (o, (Paper.DKind.tp, σ.len)) ∈ st.Ω} = ∅
+    · have hnu : Ext.nu X st σ.len t (fixedEvents X) = some (st, none) := by
+        unfold Ext.nu; rw [if_pos hc]
+      obtain ⟨st', σ', h, ha'⟩ := proLoop_ok ts hp'.2 σ st t₁ tps hI ha
+        (fun t' ht' => hle t' (List.mem_cons_of_mem _ ht'))
+      refine ⟨st', σ', ?_, ha'⟩
+      simp only [Paper.Enforcer.proLoop, enforcer, hnu]
+      exact h
+    · obtain ⟨st', C, N, hsat, ha', hC, _, hCf, _⟩ := sat_ok S table hok hA hp hk stable hflow O hstab hι hcs
+        true σ.len st ha t (fixedEvents X)
+        (by simpa using input_vals S table hk ∅ Set.finite_empty)
+        _ (Set.union_subset (required_sub X _ _ _) (required_sub X _ _ _))
+      have hnu : Ext.nu X st σ.len t (fixedEvents X) = some (st', some (C, N)) := by
+        unfold Ext.nu; rw [if_neg hc, hsat]; rfl
+      obtain ⟨σ₁, hσ₁⟩ := snoc_ok X hI (hle t List.mem_cons_self) (Keep.toDB_fin hCf)
+      have hI₁ := nu_inv X hI (hle t List.mem_cons_self) hnu hσ₁
+      obtain ⟨st'', σ', h, ha''⟩ := proLoop_ok ts hp'.2 σ₁ st' t _ hI₁ ha' (fun t' ht' => hp'.1 t' ht')
+      refine ⟨st'', σ', ?_, ha''⟩
+      simp only [Paper.Enforcer.proLoop, enforcer, hnu]
+      rw [dif_pos hC]
+      simp only [hσ₁, Option.bind_some]
+      exact h
+
+include hok hA hp hk hflow hstab hι hcs in
+theorem iter_ok {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ)
+    (σ0 : Paper.Trace S.voc.toSignature) (st0 : Ext.XState S.voc) (t₁ : ℕ)
+    (tps : List (TP S.voc × Paper.DB S.voc.toSignature)) (hI : InvW (readback S l prog kinds ws) σ0 st0 t₁ tps)
+    (ha : Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) st0) (ht : t₁ ≤ ρ.τ k) :
+    ∃ st σ, (enforcer (readback S l prog kinds ws) Cau Sup).iter ρ k (some st0, σ0) = some (some st, σ) ∧
+      Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) st := by
+  set X := readback S l prog kinds ws
+  obtain ⟨st', C, N, hsat, ha', hC, hN, hCf, _⟩ := sat_ok S table hok hA hp hk stable hflow O hstab hι hcs
+    false σ0.len st0 ha (ρ.τ k) (Paper.Event.raw '' ρ.D k ∪ fixedEvents X)
+    (input_vals S table hk _ (D_fin ρ k)) _ (required_sub X _ _ _)
+  have hmu : Ext.mu X st0 σ0.len (ρ.τ k) (Paper.Event.raw '' ρ.D k ∪ fixedEvents X) = some (st', C, N) := hsat
+  obtain ⟨σ1, hσ1⟩ := snoc_ok X hI ht (((D_fin ρ k).diff).union (Keep.toDB_fin hCf))
+  have hI₁ := mu_inv X hI ht hmu hσ1
+  obtain ⟨hpw, hr⟩ := proRange_spec hρ k
+  obtain ⟨st'', σ', h, ha''⟩ := proLoop_ok S table hok hA hp hk stable hflow O hstab hι hcs _ hpw σ1 st' _ _
+    hI₁ ha' (fun t ht => (hr t ht).1)
+  refine ⟨st'', σ', ?_, ha''⟩
+  simp only [Paper.Enforcer.iter, enforcer, hmu]
+  rw [dif_pos ⟨hC, hN⟩]
+  simp only [hσ1, Option.bind_some]
+  exact h
+
+include hok hA hp hk hflow hstab hι hcs in
+/-- **Algorithm 1 never fails on the program read back**: on every infinite input, every
+    iteration of its loop succeeds, if the functions declared strict are stable, the semantics
+    gives each name its width, and the rules cause only causable names and suppress only
+    suppressable ones. -/
+theorem readback_never_fails {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) :
+    ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws) Cau Sup).run ρ k = some (some st, σ) := by
+  have key : ∀ k, ∃ st σ t₁ tps, (enforcer (readback S l prog kinds ws) Cau Sup).run ρ k = some (some st, σ) ∧
+      InvW (readback S l prog kinds ws) σ st t₁ tps ∧ Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) st ∧
+        t₁ ≤ ρ.τ k := by
+    intro k
+    induction k with
+    | zero =>
+      refine ⟨⟨fun _ => ∅, ∅⟩, Paper.Trace.empty, 0, [], rfl, ⟨⟨rfl, rfl, rfl⟩, rfl, by simp⟩,
+        ⟨finSt_init S, by simp, by simp⟩, Nat.zero_le _⟩
+    | succ k ih =>
+      obtain ⟨st0, σ0, t₁, tps, hr, hI, ha, ht⟩ := ih
+      obtain ⟨st, σ, h, ha'⟩ := iter_ok S table hok hA hp hk stable hflow O hstab hι hcs hρ k σ0 st0 t₁ tps hI ha ht
+      obtain ⟨t₁', x, ext, hI', ht'⟩ := iter_inv (readback S l prog kinds ws) Cau Sup hρ k hI ht h
+      refine ⟨st, σ, t₁', _, ?_, hI', ha', ht'⟩
+      simp only [Paper.Enforcer.run, hr, Option.bind_some]
+      exact h
+  intro k
+  obtain ⟨st, σ, _, _, h, _⟩ := key k
+  exact ⟨st, σ, h⟩
+
+end loops
+
 end
 
 end EnfflashVerified

@@ -229,11 +229,24 @@ The plan, and where it stands:
    iterations, the output trace has one element per committed time-point, with the input
    events not suppressed and those caused, and the state has the tables and duties at the
    end of the chain; each iteration extends the chain (`iter_inv`, `run_inv`,
-   `Proof/EnfChain.lean`). Next: the infinite chain of a run that never fails (one sequence
-   of time-points whose prefixes are the chains of the iterations), the duties across
-   time-points, that Algorithm 1 never fails on the program read back (its `μ` and `ν` are
-   those of `runSpec_some`; caused and suppressed events have the right names and arities),
-   and the logic half.
+   `Proof/EnfChain.lean`). A run that never fails has one infinite chain `tpAt` whose
+   prefixes are the chains of the iterations (`W`, `Proof/EnfLimit.lean`): its tables are
+   `Mean.tabs` (`tabs_at`), its times do not decrease (`τI_mono`), and the output trace of
+   Algorithm 1 has at `j` its time-point `j` (`out_at_get`). Done
+   (`readback_enf_keeps`, `Proof/RunKeeps.lean`): on Algorithm 1 with the program read
+   back, the rules hold at every time-point of the output.
+6. **Algorithm 1 never fails** (done, `readback_never_fails`, `Proof/NeverFails.lean`;
+   axioms `propext`, `Classical.choice`, `Quot.sound`): on every infinite input, every
+   iteration succeeds, for a program that passes the check, if the functions declared
+   strict are stable, the semantics gives each name the width the program gives it
+   (`Typed`), and the rules cause only causable names and suppress only suppressable ones
+   (`CauSup`). Each saturation from a state with finitely many values and signed duties of
+   the right arity succeeds and keeps these (`sat_ok`, from `saturate_step`,
+   `saturate_consistent`, and `saturate_evOk` with `effOk_arity`, `Proof/EvOk.lean`,
+   `Proof/Arity.lean`); the events caused and suppressed are then finitely many
+   (`events_fin`), of causable and suppressable names, so the output database is finite
+   and its time is not before the last one (`snoc_ok`, with `ends_last`).
+   Next: the duties across time-points, and the logic half.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`).
