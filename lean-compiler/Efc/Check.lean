@@ -365,15 +365,19 @@ def bindsFilter (params : List Nat) (c : Clause) : Bool :=
   else c.guards.all fun k => (filterVars c.filter).all fun x =>
     params.contains x || (k.flatMap atomVars).contains x
 
+def defBinds : Def → Bool
+  | .table _ cols a none => bindsCols cols a
+  | .table _ cols a (some r) => bindsCols cols a && bindsCols cols r
+  | .lagged _ cols _ _ c | .let_ _ cols c => bindsCols cols c
+  | .agg _ _ _ _ _ c => bindsCols [] c
+
+def relBinds : Rel → Bool
+  | .test args c => bindsFilter (argVars args) c
+  | _ => true
+
 def meaningConds (l : Loaded) : List (String × Bool) :=
-  [ ("definitions bind their columns", l.prog.defs.all fun
-      | .table _ cols a none => bindsCols cols a
-      | .table _ cols a (some r) => bindsCols cols a && bindsCols cols r
-      | .lagged _ cols _ _ c | .let_ _ cols c => bindsCols cols c
-      | .agg _ _ _ _ _ c => bindsCols [] c),
-    ("filter lets bind their filters", l.rels.all fun
-      | .test args c => bindsFilter (argVars args) c
-      | _ => true) ]
+  [ ("definitions bind their columns", l.prog.defs.all defBinds),
+    ("filter lets bind their filters", l.rels.all relBinds) ]
 
 def meaningOk (l : Loaded) : Bool := (meaningConds l).all (·.2)
 

@@ -123,6 +123,7 @@ finitely many values uses. All programs pass. The termination proof under these 
 `Check.meaningConds` asks that each conjunction of guards of a let, table or lagged table bind
 its columns and the variables of its filter (a clause without guards has neither), and that
 each conjunction of guards of a filter let bind, with its parameters, the variables of its
+filter, and that each conjunction of guards of an aggregation bind the variables of its
 filter. Then each definition means a formula over its columns
 (`../lean-verified/Proof/Meaning.lean`, `Proof/FormMean.lean`). All 188 programs that pass the
 other conditions pass these.
