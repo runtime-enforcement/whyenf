@@ -1,0 +1,90 @@
+/-
+  C2, `since` tables: the compiler makes `l S_I r` into a table that adds the rows of `r` and
+  removes those of `l` negated. If the source formula holds, so does the table's formula
+  `(¬ letF rm) S_I (letF add)` (`table_meaning`) on the engine's structure (`since_table`).
+-/
+import Proof.Compiler.C1
+import Proof.Compiler.C1Rev
+import Proof.Compiler.Neg
+import Proof.Compiler.Defs
+
+namespace EnfflashVerified
+open Paper Efc LoadProof Aeneas.Std
+
+variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
+
+/-- The `.ef` clause `c` is loaded into the engine's clause `ec`, with fresh numbers from
+    `fresh` on, and the columns of `σC` are those of the loader. -/
+def Loaded (M : EFNames V) (σP σC : Str S.voc.toSignature) (c : EF.EClause)
+    (ec : enfflash_core.eval.Clause V) (fresh : Nat) : Prop :=
+  ∃ (params : List String) (reads rs : List Nat) (s t' sf : Load.St) (cc : Core.Clause),
+    Runs (Load.clause c params reads) s (cc, rs) t' ∧ Ok s ∧ Le t' sf ∧ Ok sf ∧ Agree M sf ∧
+    Reord M s.orders σP σC ∧ liftClause cc = some ec ∧ sf.fresh = fresh
+
+theorem Mean.letF_clauseF {σ : Str S.voc.toSignature} {i : ℕ} {c : Clause S.voc}
+    {xs : List U32} {v : Val S.voc} (h : (Mean.letF c xs).sat σ v i) :
+    ∃ w : Val S.voc, (∀ x ∈ xs, w x = v x) ∧ (Mean.clauseF c).sat σ w i := by
+  classical
+  cases c with
+  | filter φ => exact ⟨v, fun _ _ => rfl, h⟩
+  | guarded π φ =>
+    simp only [Mean.letF] at h
+    rw [Mean.disjF_sat] at h
+    obtain ⟨ψ, hψ, hs⟩ := h
+    obtain ⟨κ, hκ, rfl⟩ := List.mem_map.1 hψ
+    rw [Mean.exsF_sat] at hs
+    obtain ⟨w, hw, _, hc, hf⟩ := hs
+    refine ⟨w, fun x hx => hw x fun hm => ?_, ?_⟩
+    · have := (List.mem_filter.1 hm).2
+      simp only [decide_eq_true_eq] at this
+      exact this hx
+    simp only [Mean.clauseF, UFormula.sat]
+    refine ⟨?_, hf⟩
+    rw [Mean.disjF_sat]
+    exact ⟨_, List.mem_map.2 ⟨κ, hκ, rfl⟩, hc⟩
+
+/-- **The remove clause of a `since` table does not hold where `l` does.** -/
+theorem since_rm (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σP)
+    {l : Efc.Enf.Trigger} {c : EF.EClause}
+    (ht : EF.triggerToClause { l with filter := EF.simplifyNeg l.filter } = .ok c)
+    (hwf : EF.filterWeaker false (EF.simplifyNeg l.filter) = true)
+    (hex : l.guards.all (·.all EF.exactGuard) = true)
+    {φl φn : UFormula S.voc} (hφl : formula N l.filter = some φl)
+    (hφn : formula N (EF.simplifyNeg l.filter) = some φn)
+    {xs : List U32} (hfv : ∀ y ∈ φl.fv, y ∈ xs)
+    {ec : enfflash_core.eval.Clause V} {fr : Nat} (hL : Loaded M σP σC c ec fr)
+    {v : Val S.voc} {k : ℕ} (hk : THolds N σP v k l) :
+    ¬ (Mean.letF (clauseBack S ec) xs).sat σC v k := by
+  intro hs
+  obtain ⟨w, hw, hc⟩ := Mean.letF_clauseF hs
+  obtain ⟨params, reads, rs, s, t', sf, cc, hrun, hok, hle, _, hA, hR, hl, _⟩ := hL
+  have ht' := loaded_trigger_exact hC hσ ht hwf hex hφn hrun hok hle hA hR hl hc
+  obtain ⟨_, φ', hφ', hn⟩ := ht'
+  obtain ⟨_, φ'', hφ'', hp⟩ := hk
+  rw [hφl] at hφ''; cases hφ''
+  apply simplifyNeg_sound l.filter hφ' hn hφl
+  exact (Mean.sat_congr φl σP w v k fun y hy => hw y (hfv y hy)).2 hp
+
+/-- **A `since` table holds its rows**: where `l S_I r` holds, the table's formula does. -/
+theorem since_table (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σP)
+    (hτ : σC.τ = σP.τ) {l r : Efc.Enf.Trigger} {cl ca : EF.EClause}
+    (htl : EF.triggerToClause { l with filter := EF.simplifyNeg l.filter } = .ok cl)
+    (hta : EF.triggerToClause r = .ok ca)
+    (hwf : EF.filterWeaker false (EF.simplifyNeg l.filter) = true)
+    (hex : l.guards.all (·.all EF.exactGuard) = true)
+    {φl φn : UFormula S.voc} (hφl : formula N l.filter = some φl)
+    (hφn : formula N (EF.simplifyNeg l.filter) = some φn)
+    {xs : List U32} (hfv : ∀ y ∈ φl.fv, y ∈ xs)
+    {el ea : enfflash_core.eval.Clause V} {fl fa : Nat} (hLl : Loaded M σP σC cl el fl)
+    (hLa : Loaded M σP σC ca ea fa) (hba : Mean.Binds (clauseBack S ea) xs)
+    (hcols : ∀ y ∈ xs, y.val < fa)
+    {I : Paper.Interval} {v : Val S.voc} {i j : ℕ} (hji : j ≤ i) (hI : σP.τ i - σP.τ j ∈ I)
+    (hr : THolds N σP v j r) (hl : ∀ k, j < k → k ≤ i → THolds N σP v k l) :
+    (UFormula.since I (.neg (Mean.letF (clauseBack S el) xs)) (Mean.letF (clauseBack S ea) xs)).sat
+      σC v i := by
+  refine ⟨j, hji, by rw [hτ]; exact hI, ?_, fun k h1 h2 => since_rm hC hσ htl hwf hex hφl hφn hfv hLl (hl k h1 h2)⟩
+  obtain ⟨params, reads, rs, s, t', sf, cc, hrun, hok, hle, hoksf, hA, hR, hlift, hfr⟩ := hLa
+  obtain ⟨v', hv', hc⟩ := trigger_loaded hC hσ hta hrun hok hle hoksf hA hR hlift hr
+  exact Mean.clauseF_letF_binds hba hc fun y hy => hv' y (by rw [hfr]; exact hcols y hy)
+
+end EnfflashVerified
