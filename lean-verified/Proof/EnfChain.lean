@@ -18,8 +18,10 @@ variable {Voc : Vocabulary} (X : XProgram Voc) (Cau Sup : Set Voc.ℰ)
     events with the fixed events, and the output has the input events not suppressed and
     those caused. -/
 def Out (p : TP Voc × DB Voc.toSignature) : Prop :=
-  ∃ Din : DB Voc.toSignature, p.1.D = Event.raw '' Din ∪ fixedEvents X ∧
-    p.2 = (Din \ REv.toDB p.1.N) ∪ REv.toDB p.1.C
+  (∃ Din : DB Voc.toSignature, p.1.D = Event.raw '' Din ∪ fixedEvents X ∧
+    p.2 = (Din \ REv.toDB p.1.N) ∪ REv.toDB p.1.C) ∧
+  required X ⟨p.1.T, p.1.Ω⟩ p.1.τ (.tp, p.1.len) ⊆ p.1.O ∧
+  (p.1.last = true → required X ⟨p.1.T, p.1.Ω⟩ p.1.τ (.ts, p.1.τ) ⊆ p.1.O)
 
 /-- The output trace `σ` and the state `st` after the chain `tps` that ends at `t₁`. -/
 def InvW (σ : Trace Voc.toSignature) (st : XState Voc) (t₁ : ℕ) (tps : List (TP Voc × DB Voc.toSignature)) :
@@ -96,7 +98,7 @@ theorem nu_inv {σ : Trace Voc.toSignature} {st : XState Voc} {t₁ : ℕ} {tps 
     rcases List.mem_append.1 hp with hp | hp
     · exact hout p hp
     · simp only [List.mem_singleton] at hp; subst hp
-      exact ⟨∅, by simp, by simp⟩
+      exact ⟨⟨∅, by simp, by simp⟩, Set.subset_union_right, fun _ => Set.subset_union_left⟩
 
 /-- A `μ` step extends the chain by the time-point of the input. -/
 theorem mu_inv {σ0 : Trace Voc.toSignature} {st0 : XState Voc} {t₁ : ℕ} {tps : List (TP Voc × DB Voc.toSignature)}
@@ -120,7 +122,7 @@ theorem mu_inv {σ0 : Trace Voc.toSignature} {st0 : XState Voc} {t₁ : ℕ} {tp
     rcases List.mem_append.1 hp with hp | hp
     · exact hout p hp
     · simp only [List.mem_singleton] at hp; subst hp
-      exact ⟨Din, rfl, rfl⟩
+      exact ⟨⟨Din, rfl, rfl⟩, subset_rfl, fun h => by cases h⟩
 
 theorem proLoop_cons (t : ℕ) (ts : List ℕ) (x : (enforcer X Cau Sup).𝒮 × Trace Voc.toSignature) :
     (enforcer X Cau Sup).proLoop (t :: ts) x =
@@ -178,7 +180,7 @@ theorem proLoop_inv : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XSt
               rcases List.mem_append.1 hp with hp | hp
               · exact hout p hp
               · simp only [List.mem_singleton] at hp; subst hp
-                exact ⟨∅, by simp [tp], by simp [tp]⟩
+                exact ⟨⟨∅, by simp [tp], by simp [tp]⟩, Set.subset_union_right, fun _ => Set.subset_union_left⟩
           obtain ⟨t₁', ext, hI', ht⟩ := proLoop_inv ts hp'.2 (fun t' ht' => hp'.1 t' ht') hI₁ h
           refine ⟨t₁', _ :: ext, by simpa using hI', ?_⟩
           exact ht.elim (fun e => .inr (e ▸ List.mem_cons_self)) (fun h => .inr (List.mem_cons_of_mem _ h))
@@ -235,7 +237,7 @@ theorem iter_inv {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ) 
           rcases List.mem_append.1 hp with hp | hp
           · exact hout p hp
           · simp only [List.mem_singleton] at hp; subst hp
-            exact ⟨ρ.D k, rfl, rfl⟩
+            exact ⟨⟨ρ.D k, rfl, rfl⟩, subset_rfl, fun h => by cases h⟩
       obtain ⟨hpw, hr⟩ := proRange_spec hρ k
       obtain ⟨t₁', ext, hI', ht⟩ := proLoop_inv X Cau Sup _ hpw (fun t ht => (hr t ht).1) hI₁ h
       refine ⟨t₁', _, ext, by simpa using hI', ?_⟩
