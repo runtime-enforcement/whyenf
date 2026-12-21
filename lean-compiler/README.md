@@ -170,3 +170,6 @@ programs pass.
   filter), not from `toFormula`, which also simplifies with `pushNegs` and `acSimplify` (partial
   functions, about which nothing can be proved). The output is the same on all 332 test programs
   (8 of which have such lets).
+- The clause of an aggregation must translate its trigger exactly (`filterWeaker false` and exact
+  guards), as for the remove clause of a `since` table: an aggregation counts its rows. All 37
+  test programs with aggregations pass; the output is unchanged.

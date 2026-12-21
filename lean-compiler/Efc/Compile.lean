@@ -593,6 +593,9 @@ def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option S
     let rm ← triggerToClause { l with filter := simplifyNeg l.filter }
     return .table { label, lagged := false, name := sname, columns, add := ← triggerToClause r, remove := some rm, window := intervalToWindow i }
   | .agg ai t =>
+    -- an aggregation counts the rows of its clause: these must be exactly those of the trigger
+    if !(filterWeaker false t.filter && t.guards.all (·.all exactGuard)) then
+      throw s!"the clause of the aggregation {sname} cannot be translated exactly"
     let op : AggOp := match ai.op with
       | .sum => .sum | .avg => .avg | .med => .med | .cnt => .cnt
       | .min | .assign => .min | .max => .max | .std => .std
@@ -600,6 +603,8 @@ def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option S
     let a : AggLet := { label, name := sname, columns, op, term := termToEf ai.term, groups := ai.groups.map (san ·.1), result := (san ai.result.1.1, ai.result.2), clause, incremental := ai.incremental.map san }
     return .agg a
   | .top ti t =>
+    if !(filterWeaker false t.filter && t.guards.all (·.all exactGuard)) then
+      throw s!"the clause of the aggregation {sname} cannot be translated exactly"
     let clause ← triggerToClause t
     let d : TopLet := { label, name := sname, columns, fn := ti.fn, args := ti.args.map termToEf, groups := ti.groups.map (san ·.1), results := ti.results.map fun (v, tt) => (san v.1, tt), clause }
     return .top d
