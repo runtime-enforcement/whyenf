@@ -127,3 +127,14 @@ filter, and that each conjunction of guards of an aggregation bind the variables
 filter. Then each definition means a formula over its columns
 (`../lean-verified/Proof/Meaning.lean`, `Proof/FormMean.lean`). All 188 programs that pass the
 other conditions pass these.
+
+## The check: the rules hold
+
+`Check.ruleConds` asks that no relation be both caused and suppressed, and that no rule of a
+later section (nor, in a `once` section, the rule itself or one after it) take effect at once
+by causing a relation that a rule's trigger reads positively, or by suppressing one that it
+reads negatively. Polarities follow the definitions (`readsPN`): a table grows with what it
+adds and shrinks with what it removes, an aggregation may change either way. Without
+polarities, `examples/tests/25_since_cau.mfotl` would fail: its `fixpoint` section causes
+`B(1)`, which the `once` section's `¬Since0()` reads, but only negatively (causing `B` can only
+make `Since0` true), so the earlier rule's effects can only shrink. All 188 programs pass.

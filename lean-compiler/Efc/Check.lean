@@ -381,13 +381,100 @@ def meaningConds (l : Loaded) : List (String × Bool) :=
 
 def meaningOk (l : Loaded) : Bool := (meaningConds l).all (·.2)
 
+/-! ### The rules hold
+
+The effects of a rule grow with the relations its trigger reads positively (in a guard, or
+under an even number of negations of its filter) and shrink with those it reads negatively,
+and so on through the definitions and filter lets these read: a table grows with what it
+adds and shrinks with what it removes; an aggregation may change either way with what it
+reads; a lagged table reads nothing at the time-point (`readsPN`, which the check verifies
+closed). After the sections have run, every rule that takes effect at once has done its
+effects if no rule of a later section, nor in a `once` section the rule itself or a rule
+after it, takes effect at once by causing a relation that the rule reads positively or by
+suppressing one that it reads negatively (`../lean-verified/Proof/Keep.lean`); and no event
+is both caused and suppressed if no relation is. -/
+
+def filterPN : Core.Filter → List Nat × List Nat
+  | .tt | .ff => ([], [])
+  | .pred p _ => ([p], [])
+  | .and a b | .or a b => ((filterPN a).1 ++ (filterPN b).1, (filterPN a).2 ++ (filterPN b).2)
+  | .not a => ((filterPN a).2, (filterPN a).1)
+
+def clausePN (c : Clause) : List Nat × List Nat :=
+  (c.guards.flatMap (·.flatMap atomReads) ++ (filterPN c.filter).1, (filterPN c.filter).2)
+
+def defPN : Def → List Nat × List Nat
+  | .table _ _ a none => clausePN a
+  | .table _ _ a (some r) => ((clausePN a).1 ++ (clausePN r).2, (clausePN a).2 ++ (clausePN r).1)
+  | .lagged .. => ([], [])
+  | .let_ _ _ c => clausePN c
+  | .agg _ _ _ _ _ c => ((clausePN c).1 ++ (clausePN c).2, (clausePN c).1 ++ (clausePN c).2)
+
+/-- The definitions and filter lets, with what they read positively and negatively. -/
+def itemsPN (l : Loaded) : List (Nat × List Nat × List Nat) :=
+  l.prog.defs.map (fun d => (defName d, defPN d)) ++
+    ((List.range l.rels.length).filterMap fun q => match l.rels[q]? with
+      | some (Rel.test _ c) => some (q, clausePN c)
+      | _ => none)
+
+/-- What the items read positively and negatively, given what is read so far. -/
+def stepPN (its : List (Nat × List Nat × List Nat)) (E : List Nat × List Nat) : List Nat × List Nat :=
+  (its.flatMap fun it => (if E.1.contains it.1 then it.2.1 else []) ++ (if E.2.contains it.1 then it.2.2 else []),
+   its.flatMap fun it => (if E.1.contains it.1 then it.2.2 else []) ++ (if E.2.contains it.1 then it.2.1 else []))
+
+def closedPN (its : List (Nat × List Nat × List Nat)) (E : List Nat × List Nat) : Bool :=
+  (stepPN its E).1.all E.1.contains && (stepPN its E).2.all E.2.contains
+
+def closePN (its : List (Nat × List Nat × List Nat)) : Nat → List Nat × List Nat → List Nat × List Nat
+  | 0, E => E
+  | fuel + 1, E =>
+    if closedPN its E then E
+    else closePN its fuel ((E.1 ++ (stepPN its E).1).eraseDups, (E.2 ++ (stepPN its E).2).eraseDups)
+
+def readsPN (l : Loaded) (c : Clause) : List Nat × List Nat :=
+  closePN (itemsPN l) (2 * (itemsPN l).length + 2) (clausePN c)
+
+/-- The rule may take effect at once (in `μ`, or in `ν` with `delay 0`). -/
+def immediate (r : Rule) : Bool :=
+  match r.when with
+  | .now => true
+  | .delay n _ => n == 0
+  | .next .. => false
+
+/-- The rules after the rule `j` of the section `i`: from it on if the section is `once`,
+    and those of the later sections. -/
+def laterRules (pg : Program) (i j : Nat) : List Rule :=
+  (match pg.sections[i]? with
+    | some s => if s.fixpoint then [] else s.rules.drop j
+    | none => []) ++
+  (pg.sections.drop (i + 1)).flatMap (·.rules)
+
+def ruleConds (l : Loaded) : List (String × Bool) :=
+  let pg := l.prog
+  [ ("no relation is both caused and suppressed", (rules pg).all fun r => (rules pg).all fun r' =>
+      r.cause == r'.cause || r.event != r'.event),
+    ("no rule takes effect at once against what an earlier rule reads",
+      (List.range pg.sections.length).all fun i => match pg.sections[i]? with
+        | some s => (List.range s.rules.length).all fun j => match s.rules[j]? with
+          | some r =>
+            let E := readsPN l r.trigger
+            closedPN (itemsPN l) E && (clausePN r.trigger).1.all E.1.contains &&
+              (clausePN r.trigger).2.all E.2.contains &&
+              (laterRules pg i j).all fun r' =>
+                !immediate r' || !(if r'.cause then E.1 else E.2).contains r'.event
+          | none => true
+        | none => true) ]
+
+def ruleOk (l : Loaded) : Bool := (ruleConds l).all (·.2)
+
 /-- The `fixpoint` sections end (with the stable functions `stable`). -/
 def flowOk (l : Loaded) (stable : Nat → Bool) : Bool := (flowConds l stable).all (·.2)
 
 /-- Passes, or fails with the first condition that fails. -/
 def run (l : Loaded) (stable : Nat → Bool) : Except String Unit :=
-  if ok l && flowOk l stable && meaningOk l then pure ()
-  else match (conds l ++ readbackConds l ++ flowConds l stable ++ meaningConds l).find? (!·.2) with
+  if ok l && flowOk l stable && meaningOk l && ruleOk l then pure ()
+  else match (conds l ++ readbackConds l ++ flowConds l stable ++ meaningConds l ++ ruleConds l).find?
+      (!·.2) with
     | some (c, _) => throw s!"the program does not pass the check: {c}"
     | none => throw "the program does not pass the check"
 
