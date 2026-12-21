@@ -485,4 +485,144 @@ theorem defFlows_back {d₀ : Efc.Core.Def} (hd₀ : d₀ ∈ l.prog.defs) {d' :
 
 end
 
+/-! ### The program read back -/
+
+section
+variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)}
+  (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
+  (hk : liftRels table l.rels = some kinds)
+
+include hok hA hp hk in
+/-- The sections of the program read back are those of the engine, rule by rule. -/
+theorem sections_back : ∀ s' ∈ (readback S l prog kinds ws).prog.sections, ∃ s ∈ prog.sections.val,
+    s'.1 = (if s.fixpoint then .fixpoint else .once) ∧ ∀ it ∈ s'.2, ∃ r ∈ s.rules.val, ∃ k, it = ruleBack S k r := by
+  have hsec : (readback S l prog kinds ws).prog.sections =
+      Paper.sectionsAux (secItems S 0 prog.sections.val) none := by
+    show Paper.sectionsAux (_ ++ _) none = _
+    refine sectionsAux_nonsec _ _ fun it hit => ?_
+    obtain ⟨p, _, hi⟩ := List.mem_filterMap.1 hit
+    rcases itemOf_cases S hi with ⟨d, _, _, rfl⟩ | ⟨t, _, _, rfl⟩
+    · cases d <;> exact ⟨rfl, fun _ h => by cases h⟩
+    · exact ⟨rfl, fun _ h => by cases h⟩
+  rw [hsec]
+  have key : ∀ (ss : List (engine.Section V)) (k : ℕ), ∀ s' ∈ Paper.sectionsAux (secItems S k ss) none,
+      ∃ s ∈ ss, s'.1 = (if s.fixpoint then .fixpoint else .once) ∧
+        ∀ it ∈ s'.2, ∃ r ∈ s.rules.val, ∃ k, it = ruleBack S k r := by
+    intro ss
+    induction ss with
+    | nil => intro k s' hs'; simp [secItems, Paper.sectionsAux] at hs'
+    | cons s ss ih =>
+      intro k s' hs'
+      rw [sectionsAux_secItems] at hs'
+      rcases List.mem_cons.1 hs' with rfl | hs'
+      · refine ⟨s, List.mem_cons_self, rfl, fun it hit => ?_⟩
+        obtain ⟨⟨r, i⟩, hri, rfl⟩ := List.mem_map.1 hit
+        have := List.mk_mem_zipIdx_iff_le_and_getElem?_sub.1 hri
+        exact ⟨r, List.mem_of_getElem? this.2, i, rfl⟩
+      · obtain ⟨s'', hs'', h⟩ := ih _ s' hs'
+        exact ⟨s'', List.mem_cons_of_mem _ hs'', h⟩
+  exact key _ 0
+
+include hok hA hp hk in
+/-- The definitions of the program read back. -/
+theorem defs_back : ∀ d ∈ (readback S l prog kinds ws).prog.defs,
+    (∃ d₀ ∈ l.prog.defs, ∃ d', liftDef d₀ = some d' ∧ d.2 = defBack S (winOf ws) d') ∨
+      ∃ t ∈ testsOf kinds, d.2 = testBack S t := by
+  intro d hd
+  obtain ⟨hdefs, _, _⟩ := liftProgram_some hp
+  simp only [Paper.Program.defs, readback, List.mem_filterMap, List.mem_append,
+    Option.map_eq_some_iff] at hd
+  obtain ⟨it, hit, q, hq, rfl⟩ := hd
+  rcases hit with hit | hit
+  · obtain ⟨p, _, hi⟩ := hit
+    rcases itemOf_cases S hi with ⟨d', hd', _, rfl⟩ | ⟨t, ht, _, rfl⟩
+    · obtain ⟨d₀, hd₀, hl⟩ := forall₂_mem_right hdefs hd'
+      exact .inl ⟨d₀, hd₀, d', hl, rfl⟩
+    · exact .inr ⟨t, ht, rfl⟩
+  · rw [secItems_defName S _ _ it hit] at hq; cases hq
+
+include hk in
+theorem test_notRow {t : TestDef V} (ht : t ∈ testsOf kinds) : t.1 ∉ rowNames l := by
+  obtain ⟨a', _, hka⟩ := testsOf_name ht
+  rcases liftRels_get hk t.1.val with ⟨_, h2⟩ | ⟨r, k, h1, h2, h3⟩
+  · rw [h2] at hka; cases hka
+  rw [h2] at hka; cases hka
+  obtain ⟨args, c₀, rfl, _⟩ := liftRel_test h3
+  simp [rowNames, Efc.Check.width, h1]
+
+end
+
+/-- The parts of `RuleFlows` that are not about flows. -/
+def RuleExtras (B₀ : Set V) (tms : List (Paper.Term S.voc)) : Paper.Item S.voc → Prop
+  | .rule _ _ _ ts _ _ c => Fin.ConstsIn B₀ c ∧ ∀ t ∈ ts, t ∈ tms ∧ t.consts ⊆ B₀
+  | _ => True
+
+theorem levelOf_le (lv : List ((ℕ × ℕ) × ℕ)) (q : ℕ × ℕ) :
+    Efc.Check.levelOf lv q ≤ (lv.map (·.2)).sum := by
+  unfold Efc.Check.levelOf
+  cases h : lv.find? (·.1 == q) with
+  | none => simp
+  | some e =>
+    simp only [Option.map_some, Option.getD_some]
+    exact List.le_sum_of_mem (List.mem_map_of_mem (List.mem_of_find?_eq_some h))
+
+section
+variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)}
+  (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
+  (hk : liftRels table l.rels = some kinds)
+
+include hok hA hp hk in
+/-- **The `fixpoint` sections of the program read back end**, for a program that passes
+    `Efc.Check.flowOk` with the functions `stable`, if these are stable and the base values
+    `B₀` are finite and hold the constants of the program, the values of the events given
+    (of relations of rows), of the tables and of what was caused or suppressed before. -/
+theorem readback_sections_end (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
+    (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
+    (B₀ : Set V) (hB : B₀.Finite) (tms : List (Paper.Term S.voc))
+    (ags : List (U32 × List (Paper.Term S.voc))) (doms : List (Set U32)) (hdoms : ∀ F ∈ doms, F.Finite)
+    (hx : ∀ d ∈ (readback S l prog kinds ws).prog.defs, DefExtras S B₀ tms ags doms d.2)
+    (hrx : ∀ s' ∈ (readback S l prog kinds ws).prog.sections, ∀ it ∈ s'.2, RuleExtras S B₀ tms it)
+    {s' : Paper.SecKind × List (Paper.Item S.voc)} (hs' : s' ∈ (readback S l prog kinds ws).prog.sections)
+    (hfix : s'.1 = .fixpoint) (last : Bool) (len : ℕ) (T : Paper.Tables S.voc) (τ : ℕ)
+    (D : Set (Paper.REv S.voc)) (hD : ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B₀)
+    (hT : ∀ q t row, (t, row) ∈ T q → ∀ d ∈ row, d ∈ B₀) (x : Ext.Acts S.voc)
+    (hx0 : ∀ e ∈ x.2.1 ∪ x.2.2, ∀ d ∈ e.2, d ∈ B₀) :
+    (Paper.repeatUntilUnchanged (Ext.pass (readback S l prog kinds ws) last len s'.2 T τ D) x).isSome := by
+  have hF := flowPasses hflow
+  obtain ⟨_, hsecs, _⟩ := liftProgram_some hp
+  obtain ⟨s, hs, hkind, hits⟩ := sections_back S table hok hA hp hk s' hs'
+  obtain ⟨s₀, hs₀, hl⟩ := forall₂_mem_right hsecs hs
+  simp only [liftSection, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+    Option.some.injEq] at hl
+  obtain ⟨rs', hrs', rfl⟩ := hl
+  have hfix₀ : s₀.fixpoint = true := by
+    rw [hfix] at hkind; by_contra h; simp [h] at hkind
+  have hrules := liftList_some hrs'
+  set lv := secLevels stable l s₀
+  refine Fin.section_ends (P := readback S l prog kinds ws) (O := O) (stab := stabOf stable)
+    (hstab := hstab) (tms := tms) (ags := ags) (doms := doms) (B₀ := B₀) (N := rowNames l)
+    (lvl := lvlOf lv) (rs := s'.2) (M := (lv.map (·.2)).sum) (last := last) (len := len) (T := T)
+    (τ := τ) (D := D) (hD := hD) (hT := hT) (hdefs := ?_) (hrs := ?_) hB hdoms x ?_
+  · intro d hd
+    rcases defs_back S table hok hA hp hk d hd with ⟨d₀, hd₀, d', hl, he⟩ | ⟨t, ht, he⟩
+    · rw [he]
+      have := hx d hd
+      rw [he] at this
+      exact defFlows_back S stable hF hok hA hs₀ hfix₀ hd₀ hl _ B₀ tms ags doms this
+    · rw [he]
+      exact test_notRow table hk ht
+  · intro it hit
+    obtain ⟨r, hr, k, rfl⟩ := hits it hit
+    obtain ⟨r₀, hr₀, hlr⟩ := forall₂_mem_right hrules hr
+    have hre := hrx s' hs' _ hit
+    refine ⟨ruleFlows_back S stable hF hok hs₀ hfix₀ hr₀ hlr k B₀ tms hre.2 hre.1, ?_⟩
+    intro c _ π φs _ κ _ y q i _
+    exact levelOf_le lv _
+  · intro e he j d hd
+    exact Fin.base_W O tms ags doms B₀ _ (hx0 e he d (List.mem_of_getElem? hd))
+
+end
+
 end EnfflashVerified

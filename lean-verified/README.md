@@ -136,8 +136,16 @@ The plan, and where it stands:
    and of what was caused or suppressed before (`Inv`). The proof bounds the values of level
    `n` by the paper's `Wb` (`term_val`, `clause_vals`, `agg_vals`, `xinterp_bound`); each
    update then adds only events and duties of finite sets (`update_ok`, `Uev`, `Udut`), and
-   `repeat_some` concludes. Next: derive these hypotheses from `Check.flowOk` on the loaded
-   program, and `Inv` across time-points (B₀ grows with the trace, but is finite at each).
+   `repeat_some` concludes.
+   Proved (`Proof/Flows.lean`): `readback_sections_end`, the same for the program read back
+   from a compiled program that passes `Check.flowOk`: the levels are those the check
+   computes for the section (`secLevels`), the names of relations of rows are `N`, and the
+   conditions are derived flow by flow (`flowOk_term`, `ruleFlows_back`, `colFlows_back`,
+   `aggFlows_back`, `defFlows_back`). What remains assumed: the functions declared strict are
+   stable, and the base values `B₀` are finite and hold the program's constants (`DefExtras`,
+   `RuleExtras`) and the values given (events, tables, earlier effects). Next: choose `B₀`
+   from the program and the trace and show it finite at each time-point, which yields that
+   `Saturate` never fails for want of a fixpoint.
    Next: that the tables of the lets are the formulas they stand for, on the output trace.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
