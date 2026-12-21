@@ -14,136 +14,22 @@ open Paper EnfflashCore EnfflashCore.Ext
 variable {Voc : Vocabulary}
 open Classical
 
-/-! ### What a definition reads -/
-
-def filterReads : Filter Voc → Set Voc.ℰ
-  | .tt | .ff => ∅
-  | .pred p _ => {p}
-  | .and a b | .or a b => filterReads a ∪ filterReads b
-  | .not a => filterReads a
-
-def atomReads : Atom Voc → Set Voc.ℰ
-  | .pred p _ => {p}
-  | .eq _ _ => ∅
-
-def optReads : Option (Filter Voc) → Set Voc.ℰ
-  | some f => filterReads f
-  | none => ∅
-
-def clauseReads : Clause Voc → Set Voc.ℰ
-  | .guarded π φ => {p | ∃ κ ∈ π.toList, ∃ γ ∈ κ.toList, p ∈ atomReads γ} ∪ optReads φ
-  | .filter φ => filterReads φ
-
-def optClauseReads : Option (Clause Voc) → Set Voc.ℰ
-  | some c => clauseReads c
-  | none => ∅
-
-def itemReads : Item Voc → Set Voc.ℰ
-  | .let_ _ _ _ _ c => clauseReads c
-  | .table _ false _ _ _ a r => clauseReads a ∪ optClauseReads r
-  | .table _ true _ _ _ c _ => clauseReads c
-  | .agg _ _ _ _ _ _ c => clauseReads c
-  | _ => ∅
-
-/-! ### Congruence -/
-
-section
-variable {R R' : Interpretation Voc}
-
-theorem filter_congr : ∀ f : Filter Voc, (∀ p ∈ filterReads f, R p = R' p) → ∀ v,
-    (f.holds R v ↔ f.holds R' v)
-  | .tt, _, _ | .ff, _, _ => Iff.rfl
-  | .pred p ts, h, v => by simp only [Filter.holds, h p rfl]
-  | .and a b, h, v | .or a b, h, v => by
-    simp only [Filter.holds, filter_congr a (fun p hp => h p (.inl hp)) v,
-      filter_congr b (fun p hp => h p (.inr hp)) v]
-  | .not a, h, v => by simp only [Filter.holds, filter_congr a h v]
-
-theorem atom_congr (γ : Atom Voc) (h : ∀ p ∈ atomReads γ, R p = R' p) : γ.sem R = γ.sem R' := by
-  cases γ with
-  | pred p args => simp only [Atom.sem, h p rfl]
-  | eq => rfl
-
-theorem guard_congr (κ : EGuard Voc) (h : ∀ γ ∈ κ.toList, ∀ p ∈ atomReads γ, R p = R' p) :
-    κ.sem R = κ.sem R' := by
-  unfold EGuard.sem
-  rw [atom_congr κ.head (h _ List.mem_cons_self)]
-  have : ∀ (l : List (Atom Voc)), (∀ γ ∈ l, ∀ p ∈ atomReads γ, R p = R' p) → ∀ A : Set (Val Voc),
-      l.foldl (fun A γ => join A (γ.sem R)) A = l.foldl (fun A γ => join A (γ.sem R')) A := by
-    intro l
-    induction l with
-    | nil => intro _ _; rfl
-    | cons γ l ih =>
-      intro hl A
-      simp only [List.foldl_cons]
-      rw [atom_congr γ (hl γ List.mem_cons_self)]
-      exact ih (fun γ' hγ' => hl γ' (List.mem_cons_of_mem _ hγ')) _
-  exact this κ.tail (fun γ hγ => h γ (List.mem_cons_of_mem _ hγ)) _
-
-theorem opt_congr (φ : Option (Filter Voc)) (h : ∀ p ∈ optReads φ, R p = R' p) (v : Val Voc) :
-    (∀ f ∈ φ, f.holds R v) ↔ (∀ f ∈ φ, f.holds R' v) := by
-  cases φ with
-  | none => simp
-  | some f => simp only [Option.mem_def, Option.some.injEq, forall_eq', filter_congr f h v]
-
-theorem clause_congr (c : Clause Voc) (h : ∀ p ∈ clauseReads c, R p = R' p) :
-    c.sem R = c.sem R' := by
-  cases c with
-  | guarded π φ =>
-    ext v
-    simp only [Clause.sem, Set.mem_setOf_eq]
-    rw [opt_congr φ (fun p hp => h p (.inr hp)) v]
-    apply and_congr_left'
-    apply exists_congr; intro κ; apply and_congr_right; intro hκ
-    rw [guard_congr κ fun γ hγ p hp => h p (.inl ⟨κ, hκ, γ, hγ, hp⟩)]
-  | filter φ =>
-    ext v
-    simp only [Clause.sem, Set.mem_setOf_eq, filter_congr φ h v]
-
-theorem rows_congr (c : Clause Voc) (xs : List Voc.𝕍) (h : ∀ p ∈ clauseReads c, R p = R' p) :
-    rows R c xs = rows R' c xs := by
-  simp only [rows, clause_congr c h]
-
-theorem satFrom_congr (c : Clause Voc) (h : ∀ p ∈ clauseReads c, R p = R' p) (E : Val Voc) :
-    satFrom R E c ↔ satFrom R' E c := by
-  cases c with
-  | guarded π φ =>
-    simp only [satFrom]
-    apply exists_congr; intro κ; apply and_congr_right; intro hκ
-    rw [guard_congr κ fun γ hγ p hp => h p (.inl ⟨κ, hκ, γ, hγ, hp⟩)]
-    apply exists_congr; intro u; apply and_congr_right; intro _
-    exact opt_congr φ (fun p hp => h p (.inr hp)) u
-  | filter φ => exact filter_congr φ h E
-
-theorem xeval_congr (d : Item Voc) (h : ∀ p ∈ itemReads d, R p = R' p) (T : Tables Voc) (τ : ℕ) :
-    XEval d R T τ = XEval d R' T τ := by
-  cases d with
-  | let_ ℓ f p cols c =>
-    cases f with
-    | true =>
-      simp only [XEval, filterRows]
-      ext r; simp only [Set.mem_setOf_eq, satFrom_congr c h]
-    | false => simp only [XEval, Eval, rows_congr c _ h]
-  | table ℓ lag p cols w a r =>
-    cases lag with
-    | true => rfl
-    | false =>
-      simp only [XEval, Eval]
-      rw [rows_congr a _ fun q hq => h q (.inl hq)]
-      cases r with
-      | none => rfl
-      | some r => dsimp only; rw [rows_congr r _ fun q hq => h q (.inr hq)]
-  | agg ℓ p cols g ss gs c => simp only [XEval, Eval, clause_congr c h]
-  | _ => rfl
-
-end
-
 /-! ### The order -/
 
 /-- Each definition reads no name defined at it or after it, and names are defined once. -/
 def Ordered : List (Voc.ℰ × Item Voc) → Prop
   | [] => True
   | d :: l => (∀ e ∈ d :: l, e.1 ∉ itemReads d.2) ∧ (∀ e ∈ l, e.1 ≠ d.1) ∧ Ordered l
+
+theorem ordered_of_defns (T : Tables Voc) (τ : ℕ) : ∀ l : List (Voc.ℰ × Item Voc),
+    EnfflashCore.Ordered (l.map fun d => itemDefn T τ d.1 d.2) → Ord.Ordered l
+  | [], _ => trivial
+  | d :: l, ⟨h1, h2, h3⟩ => by
+    refine ⟨fun e he => ?_, fun e he => ?_, ordered_of_defns T τ l h3⟩
+    · rcases List.mem_cons.1 he with rfl | he
+      · exact h1
+      · exact (h2 _ (List.mem_map_of_mem he)).2
+    · exact (h2 _ (List.mem_map_of_mem he)).1
 
 def step (T : Tables Voc) (τ : ℕ) (R : Interpretation Voc) (d : Voc.ℰ × Item Voc) : Interpretation Voc :=
   Function.update R d.1 (XEval d.2 R T τ)
@@ -165,7 +51,7 @@ theorem interp_eqns (T : Tables Voc) (τ : ℕ) : ∀ (l : List (Voc.ℰ × Item
     rcases List.mem_cons.1 he with rfl | he
     · rw [fold_outside T τ l _ _ hn]
       simp only [step, Function.update_self]
-      refine xeval_congr _ (fun p hp => ?_) T τ
+      refine xeval_local _ T τ (fun p hp => ?_)
       by_cases hl : ∃ e ∈ l, e.1 = p
       · obtain ⟨e, he, rfl⟩ := hl
         exact absurd hp (hr e (List.mem_cons_of_mem _ he))
@@ -187,7 +73,7 @@ theorem interp_unique (T : Tables Voc) (τ : ℕ) : ∀ (l : List (Voc.ℰ × It
     · subst hq'
       simp only [step, Function.update_self]
       rw [he d List.mem_cons_self]
-      refine xeval_congr _ (fun p hp => h0 p fun e h h' => hr e h (h' ▸ hp)) T τ
+      exact xeval_local _ T τ (fun p hp => (h0 p fun e h h' => hr e h (h' ▸ hp)).symm) |>.symm
     · simp only [step, Function.update_of_ne hq']
       exact h0 q fun e h => by
         rcases List.mem_cons.1 h with rfl | h
