@@ -79,6 +79,11 @@ module Enfflash = struct
       printf "Error: No valid formula provided.\n";
       exit 1
     | Some sformula ->
+      (* For testing the Lean compiler: print a stage as an S-expression, and stop. *)
+      (match Sys.getenv "ENFFLASH_DUMP" with
+       | Some "sformula" ->
+         print_endline (Sexp.to_string (Sformula.sexp_of_t sformula)); exit 0
+       | _ -> ());
       if stats then Formula.print_stats (Formula.init sformula);
       if complexity then begin
         (* Compile the policy and print only its estimated per-time-point

@@ -1,0 +1,9 @@
+name = "efc"
+defaultTargets = ["efc"]
+
+[[lean_lib]]
+name = "Efc"
+
+[[lean_exe]]
+name = "efc"
+root = "Main"
