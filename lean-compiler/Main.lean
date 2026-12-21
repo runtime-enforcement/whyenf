@@ -104,6 +104,17 @@ def main (args : List String) : IO UInt32 := do
             IO.eprintln s!"[enfflash] EDG graphs + policy.ef written to {dir}/ ({if haveDot then "DOT + rendered SVG" else "DOT only — install graphviz for SVG"})"
             return 0
         | _, _ => IO.eprintln s!"usage: efc {stage} FORMULA SIG ..."; return 2
+    | "dump-core" =>
+      let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
+      let py ← match rest with
+        | _ :: pf :: _ => some <$> IO.FS.readFile pf
+        | _ => pure none
+      match ← extracted fixSince sg sφ with
+      | .error e => IO.eprintln e; return 1
+      | .ok (sg, t) =>
+        match EF.compile sg py t >>= Load.load with
+        | .ok l => IO.print l.dump; return 0
+        | .error e => IO.eprintln e; return 1
     | "dump-tnformula" =>
       let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
       let nf := (do

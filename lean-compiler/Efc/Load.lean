@@ -1,0 +1,424 @@
+import Efc.Core
+
+/-! # From the EF program to the program of the engine
+
+What the driver of the engine (`enfflash/src/core_engine.rs`, `Loader` and
+`CoreEngine::new`) did with the parsed `.ef` text, done here on the compiler's
+`EF.Program`, so that the engine gets the program as objects:
+
+* relations, variables, functions and tests get numbers: first the events, then `tp`,
+  `ts` and `_tp` if they are not events, then the tables (lagged tables can be read
+  before their definition), then the lets, filter lets and aggregations in order, and the
+  comparisons when they are first used;
+* the atoms of a filter that give a value to a variable become guards
+  (`guardFilterVariables`), wildcards become fresh variables, and the columns of an
+  aggregation are in the order of its groups then its results;
+* the validation filter of a deferred rule becomes its excuses, the clauses that make it
+  false;
+* `readers` says which definitions read a relation, directly or through filter lets. -/
+
+namespace Efc
+namespace Load
+open EF
+
+instance : Inhabited PA := ⟨.wild⟩
+
+structure St where
+  numbers : AMap Nat := []
+  names : Array String := #[]
+  orders : AMap (List Nat) := []
+  rels : Array Core.Rel := #[]
+  /-- What each filter let reads. -/
+  testReads : List (Nat × List Nat) := []
+  used : List Nat := []
+  calls : Array String := #[]
+  tests : Array Cmp := #[]
+  testRels : List (Cmp × Nat) := []
+  vars : AMap Nat := []
+  nvars : Nat := 0
+  fresh : Nat := 4294967295
+
+abbrev LM := StateT St (Except String)
+
+def relation (name : String) (r : Core.Rel) : LM Nat := modifyGet fun s =>
+  (s.names.size, { s with names := s.names.push name, numbers := s.numbers.set name s.names.size,
+                          rels := s.rels.push r })
+
+def number (name : String) : LM Nat := do
+  match (← get).numbers.find name with
+  | some p => pure p
+  | none => throw s!"unknown relation {name}"
+
+def var (x : String) : LM Nat := modifyGet fun s =>
+  match s.vars.find x with
+  | some n => (n, s)
+  | none => (s.nvars, { s with vars := s.vars.set x s.nvars, nvars := s.nvars + 1 })
+
+def fresh : LM Nat := modifyGet fun s => (s.fresh - 1, { s with fresh := s.fresh - 1 })
+
+partial def term : TE → LM Core.Term
+  | .var x => .var <$> var x
+  | .lit v => pure (.const v)
+  | .app f args => do
+    let s ← get
+    let i ← match s.calls.findIdx? (· == f) with
+      | some i => pure i
+      | none => do set { s with calls := s.calls.push f }; pure s.calls.size
+    pure (.app i (← args.mapM term))
+
+/-- The arguments of `name` in the order of its relation. -/
+def ordered {α} [Inhabited α] (name : String) (args : List α) : LM (List α) := do
+  match (← get).orders.find name with
+  | none => pure args
+  | some order =>
+    let out := (args.zip order).foldl (fun (out : Array (Option α)) (a, i) => out.set! i (some a))
+      (Array.replicate args.length none)
+    pure (out.toList.map (·.getD default))
+
+def cmpName : Cmp → String
+  | .eq => "==" | .neq => "!=" | .lt => "<" | .le => "<=" | .gt => ">" | .ge => ">="
+
+def test (op : Cmp) : LM Nat := do
+  match (← get).testRels.find? (·.1 == op) with
+  | some (_, p) => pure p
+  | none =>
+    let f := (← get).tests.size
+    modify fun s => { s with tests := s.tests.push op }
+    let p ← relation (cmpName op) (.check f)
+    modify fun s => { s with testRels := s.testRels ++ [(op, p)] }
+    pure p
+
+def read (p : Nat) (reads : List Nat) : LM (List Nat) := do
+  modify fun s => { s with used := if s.used.contains p then s.used else p :: s.used }
+  pure (if reads.contains p then reads else reads ++ [p])
+
+partial def filter (reads : List Nat) : FE → LM (Core.Filter × List Nat)
+  | .bool true => pure (.tt, reads)
+  | .bool false => pure (.ff, reads)
+  | .lookup name args => do
+    let p ← number name
+    let reads ← read p reads
+    pure (.pred p (← (← ordered name args).mapM term), reads)
+  | .cmp l op r => do
+    let p ← test op
+    pure (.pred p [← term l, ← term r], reads)
+  | .and f g => do
+    let (f, reads) ← filter reads f
+    let (g, reads) ← filter reads g
+    pure (.and f g, reads)
+  | .or f g => do
+    let (f, reads) ← filter reads f
+    let (g, reads) ← filter reads g
+    pure (.or f g, reads)
+  | .not f => do
+    let (f, reads) ← filter reads f
+    pure (.not f, reads)
+
+def conjunction (reads : List Nat) (gs : List GP) : LM (List Core.Atom × List Nat) := do
+  let mut out := #[]
+  let mut reads := reads
+  for g in gs do
+    match g with
+    | .eqConst x v => out := out.push (.eq (← var x) v)
+    | .event ep =>
+      let p ← number ep.name
+      match (← get).rels[p]! with
+      | .rows .. => pure ()
+      | _ => throw s!"{ep.name} is enumerated"
+      reads ← read p reads
+      let mut args := #[]
+      for a in ← ordered ep.name ep.args do
+        args := args.push (← match a with
+          | .var x => Core.Arg.var <$> var x
+          | .lit v => pure (Core.Arg.val v)
+          | .wild => Core.Arg.var <$> fresh)
+      out := out.push (.pred p args.toList)
+  pure (out.toList, reads)
+
+/-! ### Variables -/
+
+partial def teVars : TE → List String
+  | .var x => [x]
+  | .lit _ => []
+  | .app _ args => args.flatMap teVars
+
+partial def feVars : FE → List String
+  | .bool _ => []
+  | .lookup _ args => args.flatMap teVars
+  | .cmp l _ r => teVars l ++ teVars r
+  | .and f g | .or f g => feVars f ++ feVars g
+  | .not f => feVars f
+
+def guardVars (g : List GP) : List String :=
+  g.flatMap fun
+    | .eqConst x _ => [x]
+    | .event ep => ep.args.filterMap fun | .var x => some x | _ => none
+
+partial def split : FE → List FE
+  | .and f g => split f ++ split g
+  | f => [f]
+
+/-- Turn the atoms of the filter that give a value to a variable into guards. -/
+def guardFilterVariables (c : EClause) (params : List String) : EClause := Id.run do
+  let parts := split c.filter
+  let mut patterns := if c.patterns.isEmpty then [[]] else c.patterns
+  let mut filter : FE := .bool true
+  for part in parts do
+    let moved := match part with
+      | .lookup name args =>
+        let vars := feVars part
+        let binds := patterns.any fun g => vars.any fun x => !(params ++ guardVars g).contains x
+        if binds && args.all (fun | .app .. => false | _ => true) then
+          let pas : List PA := args.map fun | .var x => .var x | .lit v => .lit v | .app .. => .wild
+          some (GP.event ⟨name, pas⟩)
+        else none
+      | _ => none
+    match moved with
+    | some gp => patterns := patterns.map (· ++ [gp])
+    | none => filter := match filter with
+      | .bool true => part
+      | f => .and f part
+  if patterns.all (·.isEmpty) then patterns := []
+  return { patterns, filter }
+
+/-- `params`: the variables that have a value already. -/
+def clause (c : EClause) (params : List String) (reads : List Nat) : LM (Core.Clause × List Nat) := do
+  let c := guardFilterVariables c params
+  let conjunctions := c.patterns.filter (!·.isEmpty)
+  if !conjunctions.isEmpty && conjunctions.length < c.patterns.length then
+    throw "a conjunction of guards is empty"
+  let used := feVars c.filter
+  let bound := if conjunctions.isEmpty then [params] else conjunctions.map (params ++ guardVars ·)
+  for b in bound do
+    if let some x := used.find? (!b.contains ·) then throw s!"variable {x} is only bound by a filter"
+  let mut guards := #[]
+  let mut rs := reads
+  for g in conjunctions do
+    let (k, r) ← conjunction rs g
+    guards := guards.push k
+    rs := r
+  let (f, rs') ← filter rs c.filter
+  pure ({ guards := guards.toList, filter := f }, rs')
+
+/-- The clauses that make the validation filter `f` false. -/
+partial def excuses (env : List String) : FE → LM (List Core.Clause)
+  | .and f g => do pure ((← excuses env f) ++ (← excuses env g))
+  | .not f => do pure [(← clause { patterns := [], filter := f } env []).1]
+  | _ => throw "unsupported validation filter"
+
+/-- A remove clause without guards applies to all rows of the table. -/
+def removeClause (c : EClause) (t : TableDef) (reads : List Nat) : LM (Core.Clause × List Nat) := do
+  if c.patterns.all (·.isEmpty) && !t.columns.isEmpty then
+    throw s!"the remove clause of {t.name} has no guards"
+  clause c [] reads
+
+def aggregation (name : String) (columns : List (String × Ty)) (f : Nat) (args : List TE)
+    (groups : List String) (results : List (String × Ty)) (body : EClause) (reads : List Nat) :
+    LM (Core.Def × List Nat) := do
+  let order ← columns.mapM fun (c, _) =>
+    match groups.findIdx? (· == c) with
+    | some i => pure i
+    | none => match results.findIdx? (·.1 == c) with
+      | some i => pure (groups.length + i)
+      | none => throw s!"column {c} of {name} is not defined"
+  if order.eraseDups.length != groups.length + results.length then
+    throw s!"the columns of {name} are not its groups and results"
+  let mut vs0 : Option (List String) := none
+  for g in body.patterns do
+    let vs := Enf.sortedStrings (guardVars g)
+    if vs0.any (· != vs) then throw s!"the guards of {name} bind different variables"
+    vs0 := some vs
+  let some bodyVars := vs0 | throw s!"the body of {name} has no guards"
+  let args ← args.mapM term
+  let groups ← groups.mapM var
+  let vars ← bodyVars.mapM var
+  let (body, reads) ← clause body [] reads
+  let p ← relation name (.rows columns.length false)
+  modify fun s => { s with orders := s.orders.set name order }
+  pure (.agg p f args groups vars body, reads)
+
+/-- The program of the engine. -/
+def load (pg : Program) : Except String Core.Loaded := do
+  let go : LM Core.Loaded := do
+    for e in pg.eventDecls do discard <| relation e.name (.rows e.types.length true)
+    for n in ["tp", "ts", "_tp"] do
+      if ((← get).numbers.find n).isNone then discard <| relation n (.rows 1 false)
+    for t in pg.tables do discard <| relation t.name (.rows t.columns.length false)
+    let mut defs : Array Core.Def := #[]
+    let mut defReads : Array (List Nat) := #[]
+    let mut windows : Array (Nat × Nat × Option Nat) := #[]
+    let mut operators : Array Core.Operator := #[]
+    for item in pg.items do
+      match item with
+      | .table t =>
+        let p ← number t.name
+        let cols ← t.columns.mapM (var ·.1)
+        let (add, reads) ← clause t.add [] []
+        if t.lagged then
+          if t.remove.isSome then throw "a lagged table has a remove clause"
+          let (a, b) := t.window.getD (0, none)
+          defs := defs.push (.lagged p cols a.toNat (b.map Int.toNat) add)
+          defReads := defReads.push reads
+        else
+          if let some (a, b) := t.window then windows := windows.push (p, a.toNat, b.map Int.toNat)
+          let (remove, reads) ← match t.remove with
+            | none => pure (none, reads)
+            | some c => do let (c, r) ← removeClause c t reads; pure (some c, r)
+          defs := defs.push (.table p cols add remove)
+          defReads := defReads.push reads
+      | .let_ d =>
+        if d.isFilter then
+          let params := d.params.map (·.1)
+          let args ← d.params.mapM fun (x, _) => Core.Arg.var <$> var x
+          let (body, reads) ← clause d.clause params []
+          let p ← relation d.name (.test args body)
+          modify fun s => { s with testReads := s.testReads ++ [(p, reads)] }
+        else
+          let cols ← d.params.mapM (var ·.1)
+          let (body, reads) ← clause d.clause [] []
+          let p ← relation d.name (.rows cols.length false)
+          defs := defs.push (.let_ p cols body)
+          defReads := defReads.push reads
+      | .agg d =>
+        operators := operators.push (.builtin d.op)
+        let (def_, reads) ← aggregation d.name d.columns (operators.size - 1) [d.term] d.groups [d.result] d.clause []
+        defs := defs.push def_
+        defReads := defReads.push reads
+      | .top d =>
+        operators := operators.push (.python d.fn)
+        let (def_, reads) ← aggregation d.name d.columns (operators.size - 1) d.args d.groups d.results d.clause []
+        defs := defs.push def_
+        defReads := defReads.push reads
+    let rules := pg.rules.toArray
+    let mut excuseList : Array (List Core.Clause) := #[[]]
+    let mut sections : Array Core.Section := #[]
+    for (fixpoint, indices) in pg.sections.flatten do
+      let mut out : Array Core.Rule := #[]
+      for i in indices do
+        let r := rules[i]!
+        let (trigger, _) ← clause r.trigger [] []
+        let mut excuse := 0
+        if let some f := r.validate then
+          let env := r.trigger.patterns.flatMap guardVars
+          let cs ← excuses env f
+          excuseList := excuseList.push cs
+          excuse := excuseList.size - 1
+        let when ← match r.delay, r.tpOffset with
+          | none, none => pure Core.When.now
+          | some n, none => pure (.delay n.toNat excuse)
+          | none, some n => pure (.next n excuse)
+          | some _, some _ => throw "a rule has a delay and an offset"
+        if excuse > 0 && (match when with | .now => true | _ => false) then
+          throw "an immediate rule has a validation filter"
+        let event ← number r.event
+        let args ← r.params.mapM term
+        out := out.push { cause := r.action == .cause, event, args, when, trigger }
+      sections := sections.push { fixpoint, rules := out.toList }
+    let s ← get
+    -- who reads a relation, through filter lets too
+    let closure (reads : List Nat) : List Nat := Id.run do
+      let mut all : List Nat := []
+      let mut todo := reads
+      let mut fuel := s.rels.size * s.rels.size + reads.length + 1
+      while fuel > 0 do
+        fuel := fuel - 1
+        match todo with
+        | [] => break
+        | p :: rest =>
+          todo := rest
+          if !all.contains p then
+            all := p :: all
+            todo := todo ++ ((s.testReads.find? (·.1 == p)).map (·.2)).getD []
+      return all
+    let mut readers : Array (List Nat) := Array.replicate s.rels.size []
+    for (reads, i) in defReads.toList.zip (List.range defReads.size) do
+      for p in closure reads do readers := readers.modify p (· ++ [i])
+    let used (n : String) : Bool := match s.numbers.find n with
+      | some p => s.used.contains p
+      | none => false
+    pure { prog := { defs := defs.toList, sections := sections.toList, readers := readers.toList,
+                     excuses := excuseList.toList },
+           rels := s.rels.toList, windows := windows.toList, names := s.names.toList,
+           calls := s.calls.toList, tests := s.tests.toList, operators := operators.toList,
+           builtins := (used "tp", used "ts", used "_tp") }
+  (go.run {}).map (·.1)
+
+end Load
+end Efc
+
+namespace Efc
+namespace Core
+open EF
+
+/-! ### Text form, to compare with the Rust loader (`ENFFLASH_DUMP_CORE`) -/
+
+def quote (s : String) : String :=
+  "\"" ++ String.join (s.toList.map fun c =>
+    if c == '"' then "\\\"" else if c == '\\' then "\\\\" else if c == '\n' then "\\n" else c.toString) ++ "\""
+
+def val : Val → String
+  | .int i => toString i
+  | .str s => quote s
+  | .bool b => toString b
+  | .float _ => "<float>"
+
+def lst {α} (xs : List α) (f : α → String) : String := "(" ++ " ".intercalate (xs.map f) ++ ")"
+
+partial def term : Term → String
+  | .var x => s!"(v {x})"
+  | .const v => s!"(c {val v})"
+  | .app f ts => s!"(app {f} {lst ts term})"
+
+def arg : Arg → String
+  | .var x => s!"(v {x})"
+  | .val v => s!"(c {val v})"
+
+def atom : Atom → String
+  | .pred p args => s!"(pred {p} {lst args arg})"
+  | .eq x v => s!"(eq {x} {val v})"
+
+partial def filter : Filter → String
+  | .tt => "tt"
+  | .ff => "ff"
+  | .pred p ts => s!"(pred {p} {lst ts term})"
+  | .and a b => s!"(and {filter a} {filter b})"
+  | .or a b => s!"(or {filter a} {filter b})"
+  | .not a => s!"(not {filter a})"
+
+def clause (c : Clause) : String := s!"(clause {lst c.guards (lst · atom)} {filter c.filter})"
+
+def opt {α} (x : Option α) (f : α → String) : String :=
+  match x with | none => "none" | some x => s!"(some {f x})"
+
+def nums (xs : List Nat) : String := lst xs toString
+
+def Loaded.dump (l : Loaded) : String := Id.run do
+  let mut out := s!"names {lst l.names quote}\n"
+  out := out ++ s!"calls {lst l.calls quote}\n"
+  out := out ++ s!"tests {lst l.tests (quote ∘ Load.cmpName)}\n"
+  for r in l.rels do
+    out := out ++ match r with
+      | .rows w _ => s!"rel (rows {w})\n"
+      | .test args c => s!"rel (test {lst args arg} {clause c})\n"
+      | .check f => s!"rel (check {f})\n"
+  for (p, a, b) in l.windows do out := out ++ s!"window {p} {a} {opt b toString}\n"
+  for d in l.prog.defs do
+    out := out ++ match d with
+      | .table p cols add rm => s!"def (table {p} {nums cols} {clause add} {opt rm clause})\n"
+      | .lagged p cols a b add => s!"def (lagged {p} {nums cols} {a} {opt b toString} {clause add})\n"
+      | .let_ p cols body => s!"def (let {p} {nums cols} {clause body})\n"
+      | .agg p f args groups vars body =>
+        s!"def (agg {p} {f} {lst args term} {nums groups} {nums vars} {clause body})\n"
+  for s in l.prog.sections do
+    out := out ++ s!"section {s.fixpoint}\n"
+    for r in s.rules do
+      let when := match r.when with
+        | .now => "now" | .delay n e => s!"(delay {n} {e})" | .next n e => s!"(next {n} {e})"
+      out := out ++ s!"rule {r.cause} {r.event} {lst r.args term} {when} {clause r.trigger}\n"
+  for (rs, p) in l.prog.readers.zip (List.range l.prog.readers.length) do
+    out := out ++ s!"readers {p} {nums rs}\n"
+  for e in l.prog.excuses do out := out ++ s!"excuse {lst e clause}\n"
+  return out
+
+end Core
+end Efc

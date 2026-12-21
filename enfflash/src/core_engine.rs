@@ -478,6 +478,10 @@ impl CoreEngine {
         }
         let builtins = [Name::TP, Name::TS, Name::OUT_TP].map(|n| l.used.contains(&l.numbers[&n]));
         let prog = core::Program { defs, sections, readers, excuses };
+        if std::env::var_os("ENFFLASH_DUMP_CORE").is_some() {
+            print!("{}", dump::program(&prog, &l.relations, &windows, &l.names, &l.calls, &l.tests));
+            std::process::exit(0);
+        }
         if std::env::var_os("ENFFLASH_CHECK").is_some() {
             for v in assumption_violations(&prog, &l.relations, &l.names) { eprintln!("[check] {}", v); }
         }
@@ -590,10 +594,108 @@ impl Loader {
         let vars = vars.ok_or(format!("the body of {} has no guards", name))?;
         let args = self.terms(args.iter());
         let groups = groups.iter().map(|g| self.var(*g)).collect();
+        let mut vars: Vec<Name> = vars.into_iter().collect();
+        vars.sort_by_key(|x| x.to_string());
         let vars = vars.into_iter().map(|x| self.var(x)).collect();
         let body = self.clause(body, &HashSet::new(), reads)?;
         let p = self.relation(name, Relation::Rows(Table::new(columns.len())));
         self.orders.insert(name, order);
         Ok(core::Def::Agg { p, f: f as u32, args, groups, vars, body })
+    }
+}
+
+/// The program of the engine as text, to compare with that of the Lean loader
+/// (`efc dump-core`; `lean-compiler/test/core.sh`).  Floats are not printed.
+mod dump {
+    use super::*;
+    fn val(v: &Value) -> String {
+        match v {
+            Value::Int(i) => i.to_string(),
+            Value::Str(s) => format!("{:?}", &**s),
+            Value::Bool(b) => b.to_string(),
+            Value::Float(_) => "<float>".into(),
+        }
+    }
+    fn list<T>(xs: &[T], f: impl Fn(&T) -> String) -> String {
+        format!("({})", xs.iter().map(f).collect::<Vec<_>>().join(" "))
+    }
+    fn terms(ts: &Terms<Value>) -> String {
+        let mut out = Vec::new();
+        let mut t = ts;
+        while let Terms::Cons(x, rest) = t { out.push(term(x)); t = rest; }
+        format!("({})", out.join(" "))
+    }
+    fn term(t: &Term<Value>) -> String {
+        match t {
+            Term::Var(x) => format!("(v {})", x),
+            Term::Const(v) => format!("(c {})", val(v)),
+            Term::App(f, ts) => format!("(app {} {})", f, terms(ts)),
+        }
+    }
+    fn arg(a: &Arg<Value>) -> String {
+        match a { Arg::Var(x) => format!("(v {})", x), Arg::Val(v) => format!("(c {})", val(v)) }
+    }
+    fn atom(a: &Atom<Value>) -> String {
+        match a {
+            Atom::Pred(p, args) => format!("(pred {} {})", p, list(args, arg)),
+            Atom::Eq(x, v) => format!("(eq {} {})", x, val(v)),
+        }
+    }
+    fn filter(f: &Filter<Value>) -> String {
+        match f {
+            Filter::True => "tt".into(),
+            Filter::False => "ff".into(),
+            Filter::Pred(p, ts) => format!("(pred {} {})", p, terms(ts)),
+            Filter::And(a, b) => format!("(and {} {})", filter(a), filter(b)),
+            Filter::Or(a, b) => format!("(or {} {})", filter(a), filter(b)),
+            Filter::Not(a) => format!("(not {})", filter(a)),
+        }
+    }
+    fn clause(c: &CClause<Value>) -> String {
+        format!("(clause {} {})", list(&c.guards, |k| list(k, atom)), filter(&c.filter))
+    }
+    fn opt<T>(x: &Option<T>, f: impl Fn(&T) -> String) -> String {
+        match x { None => "none".into(), Some(x) => format!("(some {})", f(x)) }
+    }
+    fn nums(xs: &[u32]) -> String { list(xs, |x| x.to_string()) }
+    pub fn program(prog: &core::Program<Value>, rels: &[Relation<Value, CRow>], windows: &[(u32, u64, Option<u64>)],
+                   names: &[Name], calls: &[Name], tests: &[CmpOp]) -> String {
+        let mut out = String::new();
+        out += &format!("names {}\n", list(names, |n| format!("{:?}", n.to_string())));
+        out += &format!("calls {}\n", list(calls, |n| format!("{:?}", n.to_string())));
+        out += &format!("tests {}\n", list(tests, |t| format!("{:?}", t.to_string())));
+        for r in rels {
+            out += &match r {
+                Relation::Rows(t) => format!("rel (rows {})\n", t.width()),
+                Relation::Test(args, c) => format!("rel (test {} {})\n", list(args, arg), clause(c)),
+                Relation::Check(f) => format!("rel (check {})\n", f),
+            };
+        }
+        for w in windows { out += &format!("window {} {} {}\n", w.0, w.1, opt(&w.2, |b| b.to_string())); }
+        for d in &prog.defs {
+            out += &match d {
+                core::Def::Table { p, cols, add, remove } =>
+                    format!("def (table {} {} {} {})\n", p, nums(cols), clause(add), opt(remove, clause)),
+                core::Def::Lagged { p, cols, a, b, add } =>
+                    format!("def (lagged {} {} {} {} {})\n", p, nums(cols), a, opt(b, |b| b.to_string()), clause(add)),
+                core::Def::Let { p, cols, body } => format!("def (let {} {} {})\n", p, nums(cols), clause(body)),
+                core::Def::Agg { p, f, args, groups, vars, body } =>
+                    format!("def (agg {} {} {} {} {} {})\n", p, f, terms(args), nums(groups), nums(vars), clause(body)),
+            };
+        }
+        for s in &prog.sections {
+            out += &format!("section {}\n", s.fixpoint);
+            for r in &s.rules {
+                let when = match r.when {
+                    core::When::Now => "now".to_string(),
+                    core::When::Delay(n, e) => format!("(delay {} {})", n, e),
+                    core::When::Next(n, e) => format!("(next {} {})", n, e),
+                };
+                out += &format!("rule {} {} {} {} {}\n", r.cause, r.event, terms(&r.args), when, clause(&r.trigger));
+            }
+        }
+        for (p, rs) in prog.readers.iter().enumerate() { out += &format!("readers {} {}\n", p, list(rs, |x| x.to_string())); }
+        for e in &prog.excuses { out += &format!("excuse {}\n", list(e, clause)); }
+        out
     }
 }
