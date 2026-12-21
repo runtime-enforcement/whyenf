@@ -87,4 +87,50 @@ theorem clausePN_back {c₀ : Efc.Core.Clause} {c' : eval.Clause V} (hc : liftCl
     simp only [up, Set.mem_setOf_eq, List.mem_flatMap] at this ⊢
     exact .inl ⟨k₀, hk₀, a₀, ha₀, this⟩
 
+
+theorem optPN_back {r₀ : Option Efc.Core.Clause} {r' : Option (eval.Clause V)}
+    (h : liftOpt liftClause r₀ = some r') (hconj : ∀ c ∈ r', ConjOk c) :
+    (optClausePN (r'.map (clauseBack S))).1 ⊆ up (match r₀ with | some r => (Efc.Check.clausePN r).1 | none => []) ∧
+      (optClausePN (r'.map (clauseBack S))).2 ⊆ up (match r₀ with | some r => (Efc.Check.clausePN r).2 | none => []) := by
+  cases r₀ with
+  | none => simp [liftOpt] at h; subst h; simp [optClausePN]
+  | some r₀ =>
+    simp only [liftOpt, Option.map_eq_map, Option.map_eq_some_iff] at h
+    obtain ⟨r'', hr'', rfl⟩ := h
+    exact clausePN_back S hr'' (hconj r'' rfl)
+
+/-- The polarities of a definition read back are within those of the check. -/
+theorem defPN_back {d₀ : Efc.Core.Def} {d' : engine.Def V} (win : U32 → ℕ × ℕ∞) (h : DefLift d₀ d')
+    (hconj : ∀ c ∈ Efc.Check.defClauses d₀, Efc.Check.conjOk c = true) :
+    (itemPN (defBack S win d')).1 ⊆ up (Efc.Check.defPN d₀).1 ∧
+      (itemPN (defBack S win d')).2 ⊆ up (Efc.Check.defPN d₀).2 := by
+  cases h with
+  | @table p₀ cols a r p' cols' a' r' h1 h2 h3 h4 =>
+    have ha := clausePN_back S h3 (conjOk_lift h3 (hconj a (by cases r <;> simp [Efc.Check.defClauses])))
+    have hr := optPN_back S h4 (fun c hc => by
+      cases r with
+      | none => simp [liftOpt] at h4; subst h4; cases hc
+      | some r₀ =>
+        simp only [liftOpt, Option.map_eq_map, Option.map_eq_some_iff] at h4
+        obtain ⟨r'', hr'', rfl⟩ := h4
+        cases hc
+        exact conjOk_lift hr'' (hconj r₀ (by simp [Efc.Check.defClauses])))
+    cases r with
+    | none =>
+      simp only [defBack, itemPN, Efc.Check.defPN] at hr ⊢
+      simp only [up, Set.subset_def, Set.mem_setOf_eq] at hr
+      exact ⟨Set.union_subset ha.1 fun x hx => absurd (hr.2 x hx) (by simp),
+        Set.union_subset ha.2 fun x hx => absurd (hr.1 x hx) (by simp)⟩
+    | some r₀ =>
+      simp only [defBack, itemPN, Efc.Check.defPN, up_append] at hr ⊢
+      exact ⟨Set.union_subset_union ha.1 hr.2, Set.union_subset_union ha.2 hr.1⟩
+  | lagged => simp [defBack, itemPN]
+  | @let_ p₀ cols c p' cols' c' h1 h2 h3 =>
+    simpa [defBack, itemPN, Efc.Check.defPN] using
+      clausePN_back S h3 (conjOk_lift h3 (hconj c (by simp [Efc.Check.defClauses])))
+  | @agg p₀ f args groups vars c p' f' args' groups' vars' c' h1 h2 h3 h4 h5 h6 =>
+    have hc := clausePN_back S h6 (conjOk_lift h6 (hconj c (by simp [Efc.Check.defClauses])))
+    simp only [defBack, itemPN, Efc.Check.defPN, up_append]
+    exact ⟨Set.union_subset_union hc.1 hc.2, Set.union_subset_union hc.1 hc.2⟩
+
 end EnfflashVerified
