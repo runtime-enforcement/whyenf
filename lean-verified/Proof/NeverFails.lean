@@ -76,6 +76,36 @@ theorem sat_ok (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true
   · exact (Keep.events_fin _ (Keep.signed_fin _ .minus) B' hB').subset fun e he =>
       ⟨hc.2.2 e he, hev.2.2 e he, fun d hd => hCN e (.inr he) d hd⟩
 
+include hk in
+/-- The relations that never change are not relations of rows. -/
+theorem fixed_not_row {e : Paper.REv S.voc} (he : e ∈ fixedEvents (readback S l prog kinds ws)) :
+    e.1 ∉ rowNames l := by
+  intro hn
+  have he : e.2 ∈ (readback S l prog kinds ws).fixed e.1 := he
+  simp only [readback] at he
+  rcases liftRels_get hk e.1.val with ⟨_, h2⟩ | ⟨r, k, h1, h2, h3⟩
+  · rw [h2] at he; exact he
+  · rw [h2] at he
+    cases r with
+    | rows => simp only [liftRel, Option.some.injEq] at h3; subst h3; exact he
+    | test a c =>
+      simp only [liftRel, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+        Option.some.injEq] at h3
+      obtain ⟨_, _, _, _, rfl⟩ := h3; exact he
+    | check g => simp [rowNames, Efc.Check.width, h1] at hn
+
+include hk in
+/-- The events of an iteration, with those of the relations that never change, have finitely
+    many values in relations of rows. -/
+theorem input_vals (Din : Paper.DB S.voc.toSignature) (hDin : Din.Finite) :
+    ∃ B : Set V, B.Finite ∧ ∀ e ∈ Paper.Event.raw '' Din ∪ fixedEvents (readback S l prog kinds ws),
+      e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B := by
+  refine ⟨{d | ∃ ev ∈ Din, d ∈ ev.args}, (hDin.biUnion fun ev _ => List.finite_toSet ev.args).subset
+    fun d ⟨ev, hev, hd⟩ => Set.mem_biUnion hev hd, ?_⟩
+  rintro e (⟨ev, hev, rfl⟩ | he) hn d hd
+  · exact ⟨ev, hev, hd⟩
+  · exact absurd hn (fixed_not_row S table hk he)
+
 end
 
 end EnfflashVerified
