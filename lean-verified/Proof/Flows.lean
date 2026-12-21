@@ -325,4 +325,164 @@ theorem ruleFlows_back {r₀ : Efc.Core.Rule} (hr₀ : r₀ ∈ s₀.rules) {r' 
 
 end
 
+/-! ### Definitions -/
+
+theorem termFlows_var (s s' : ℕ → Bool) (c : Efc.Core.Clause) (dst : ℕ × ℕ) (n : ℕ) :
+    Efc.Check.termFlows s c dst (.var n) = Efc.Check.termFlows s' c dst (.var n) := by
+  simp [Efc.Check.termFlows, Efc.Check.stableTerm]
+
+theorem colTerms_get {xs : List U32} {j : ℕ} {t : Paper.Term S.voc}
+    (h : (Fin.colTerms (colsBack S xs))[j]? = some t) : ∃ x, xs[j]? = some x ∧ t = .var x := by
+  simp only [Fin.colTerms, colsBack, List.map_map, List.getElem?_map, Option.map_eq_some_iff,
+    Function.comp] at h
+  obtain ⟨x, hx, rfl⟩ := h
+  exact ⟨x, hx, rfl⟩
+
+/-- **The columns of a let or a table, read back, flow with the levels.** -/
+theorem colFlows_back {l : Efc.Core.Loaded} (stable : ℕ → Bool) {fs : List Efc.Check.Flow}
+    {lv : List ((ℕ × ℕ) × ℕ)} (hlv : Efc.Check.levelsOk fs lv = true) {c₀ : Efc.Core.Clause}
+    {c' : eval.Clause V} (hc : liftClause c₀ = some c') (hconj : ConjOk c') {p₀ : ℕ} {p' : U32}
+    (hp : u32 p₀ = some p') {cols : List ℕ} {xs : alloc.vec.Vec U32} (hxs : liftList u32 cols = some xs)
+    (hrows : Efc.Check.guardsRows l.rels c₀ = true) (hbare : c₀.guards = [] → cols = [])
+    (hsub : ∀ f ∈ cols.zipIdx.flatMap (fun (x, j) => Efc.Check.termFlows (fun _ => false) c₀ (p₀, j) (.var x)),
+      f ∈ fs) :
+    Fin.ClauseFlows (rowNames l) (stabOf stable) (lvlOf lv) (clauseBack S c') p'
+      (Fin.colTerms (colsBack S xs.val)) := by
+  have hf := liftList_some hxs
+  unfold Fin.ClauseFlows
+  split
+  · rename_i π φ hπ
+    intro κ hκ
+    obtain ⟨k₀, hk₀, k', hk, hκe⟩ := guard_src S hc hconj hπ hκ
+    refine ⟨guardIn_back S hrows hk₀ hk hκe, fun j t ht => ?_⟩
+    obtain ⟨x, hx, rfl⟩ := colTerms_get S ht
+    rcases forall₂_getElem? hf j with ⟨_, h2⟩ | ⟨n, x', h1, h2, h3⟩
+    · rw [h2] at hx; cases hx
+    rw [h2] at hx; cases hx
+    have hlt : liftTerm (.var n) = some (eval.Term.Var x) := by simp [liftTerm, h3]
+    refine flowOk_term S stable hlv hk₀ hk hκe hlt p' j ?_
+    intro f hfm
+    apply hsub
+    simp only [List.mem_flatMap]
+    refine ⟨(n, j), List.mk_mem_zipIdx_iff_getElem?.2 h1, ?_⟩
+    rw [termFlows_var _ stable, ← (u32_some hp).1]; exact hfm
+  · rename_i φ hφ
+    rcases clauseBack_eq S hconj with ⟨hn, _⟩ | ⟨π, he', _⟩
+    · have := hbare (guards_nil hc hn)
+      subst this
+      have : xs.val = [] := List.forall₂_nil_left_iff.1 hf
+      intro t ht
+      rw [this] at ht
+      simp [Fin.colTerms, colsBack] at ht
+    · rw [he'] at hφ; cases hφ
+
+theorem guardPos_all {c : Efc.Core.Clause} {n : ℕ} {s : ℕ × ℕ} (h : s ∈ Efc.Check.guardPos c n) :
+    s ∈ Efc.Check.allGuardPos c := by
+  simp only [Efc.Check.guardPos, List.mem_flatMap] at h
+  obtain ⟨a, ha, hs⟩ := h
+  simp only [Efc.Check.allGuardPos, List.mem_flatMap]
+  refine ⟨a, ha, ?_⟩
+  cases a with
+  | eq => cases hs
+  | pred q args =>
+    simp only [List.mem_filterMap] at hs
+    obtain ⟨⟨g, i⟩, hgi, he⟩ := hs
+    have hi := (List.getElem?_eq_some_iff.1 (List.mk_mem_zipIdx_iff_getElem?.1 hgi)).1
+    cases g with
+    | val => cases he
+    | var y =>
+      simp only at he
+      split at he
+      · cases he; simp [hi]
+      · cases he
+
+/-- **The columns of an aggregation, read back, have levels above those of its guards.** -/
+theorem aggFlows_back {l : Efc.Core.Loaded} {fs : List Efc.Check.Flow}
+    {lv : List ((ℕ × ℕ) × ℕ)} (hlv : Efc.Check.levelsOk fs lv = true) {c₀ : Efc.Core.Clause}
+    {c' : eval.Clause V} (hc : liftClause c₀ = some c') (hconj : ConjOk c') {p₀ : ℕ} {p' : U32}
+    (hp : u32 p₀ = some p') (hrows : Efc.Check.guardsRows l.rels c₀ = true) (hg : c₀.guards ≠ [])
+    (hsub : ∀ j < (Efc.Check.width l.rels p₀).getD 0, ∀ s ∈ Efc.Check.allGuardPos c₀,
+      (⟨s, (p₀, j), true⟩ : Efc.Check.Flow) ∈ fs)
+    (n : ℕ) (hn : n ≤ (Efc.Check.width l.rels p₀).getD 0) :
+    Fin.AggFlows (rowNames l) (lvlOf lv) (clauseBack S c') p' n := by
+  unfold Fin.AggFlows
+  split
+  · rename_i π φ hπ
+    intro κ hκ
+    obtain ⟨k₀, hk₀, k', hk, hκe⟩ := guard_src S hc hconj hπ hκ
+    refine ⟨guardIn_back S hrows hk₀ hk hκe, fun x q i hat j hj => ?_⟩
+    obtain ⟨m, _, hpos⟩ := at_guardPos S hk₀ hk hκe hat
+    have := levelsOk_mem hlv (hsub j (by omega) _ (guardPos_all hpos))
+    simp only [lvlOf, if_true] at this ⊢
+    rwa [(u32_some hp).1]
+  · rename_i φ hφ
+    rcases clauseBack_eq S hconj with ⟨hn', _⟩ | ⟨π, he', _⟩
+    · exact hg (guards_nil hc hn')
+    · rw [he'] at hφ; cases hφ
+
+/-- The parts of `DefFlows` that are not about flows: constants, terms, aggregations. -/
+def DefExtras (B₀ : Set V) (tms : List (Paper.Term S.voc)) (ags : List (U32 × List (Paper.Term S.voc)))
+    (doms : List (Set U32)) : Paper.Item S.voc → Prop
+  | .let_ _ false _ cols c => Fin.ConstsIn B₀ c ∧ ∀ t ∈ Fin.colTerms cols, t ∈ tms
+  | .table _ false _ cols _ a _ => Fin.ConstsIn B₀ a ∧ ∀ t ∈ Fin.colTerms cols, t ∈ tms
+  | .agg _ _ _ g ss _ c => Fin.ConstsIn B₀ c ∧ (g, ss) ∈ ags ∧
+      ∀ π φs, c = .guarded π φs → ∀ κ ∈ π.toList, Fin.guardVars κ ∈ doms
+  | _ => True
+
+theorem defFlows_sub {l : Efc.Core.Loaded} (stable : ℕ → Bool) {s₀ : Efc.Core.Section}
+    {d₀ : Efc.Core.Def} (hd₀ : d₀ ∈ l.prog.defs) :
+    ∀ f ∈ Efc.Check.defFlows l.rels d₀, f ∈ Efc.Check.sectionFlows stable l s₀ := by
+  intro f hf
+  simp only [Efc.Check.sectionFlows, List.mem_append, List.mem_flatMap]
+  exact .inr ⟨d₀, hd₀, hf⟩
+
+section
+variable {R : Type} {l : Efc.Core.Loaded} (stable : ℕ → Bool) (hF : FlowPasses l stable)
+  (hP : Efc.Check.ok l = true) (hA : AggArity S l)
+  {s₀ : Efc.Core.Section} (hs₀ : s₀ ∈ l.prog.sections) (hfix : s₀.fixpoint = true)
+
+include hF hP hA hs₀ hfix in
+/-- **A definition, read back, flows with the levels of a `fixpoint` section.** -/
+theorem defFlows_back {d₀ : Efc.Core.Def} (hd₀ : d₀ ∈ l.prog.defs) {d' : engine.Def V}
+    (hl : liftDef d₀ = some d') (win : U32 → ℕ × ℕ∞) (B₀ : Set V) (tms : List (Paper.Term S.voc))
+    (ags : List (U32 × List (Paper.Term S.voc))) (doms : List (Set U32))
+    (hx : DefExtras S B₀ tms ags doms (defBack S win d')) :
+    Fin.DefFlows (rowNames l) (stabOf stable) (lvlOf (secLevels stable l s₀)) B₀ tms ags doms
+      (defBack S win d') := by
+  have hPs := EnfflashVerified.passes hP
+  have hlv := hF.levels s₀ hs₀ hfix
+  have hsub := defFlows_sub stable (s₀ := s₀) hd₀
+  cases defLift hl with
+  | @table p cols a r p' cols' a' r' hp hcols ha _ =>
+    have hconj := conjOk_lift ha (hPs.conjDefs _ hd₀ a (by cases r <;> simp [Efc.Check.defClauses]))
+    refine ⟨colFlows_back S stable hlv ha hconj hp hcols (hF.defRows _ hd₀ a rfl)
+      (hF.tableBare p cols a r hd₀) (fun f hf => hsub f ?_), hx.1, hx.2⟩
+    simpa [Efc.Check.defFlows] using hf
+  | lagged => trivial
+  | @let_ p cols c p' cols' c' hp hcols hc =>
+    have hconj := conjOk_lift hc (hPs.conjDefs _ hd₀ c (by simp [Efc.Check.defClauses]))
+    refine ⟨colFlows_back S stable hlv hc hconj hp hcols (hF.defRows _ hd₀ c rfl)
+      (hF.letBare p cols c hd₀) (fun f hf => hsub f ?_), hx.1, hx.2⟩
+    simpa [Efc.Check.defFlows] using hf
+  | @agg p f args groups vars c p' f' args' groups' vars' c' hp hf hargs hgroups _ hc =>
+    have hconj := conjOk_lift hc (hPs.conjDefs _ hd₀ c (by simp [Efc.Check.defClauses]))
+    have hdef := hPs.defOk _ hd₀
+    simp only [Efc.Check.defOk] at hdef
+    have hglen : groups'.val.length = groups.length := (liftList_some hgroups).length_eq.symm
+    have har := hA p f args groups vars c hd₀ f' hf
+    refine ⟨aggFlows_back S hlv hc hconj hp (hF.defRows _ hd₀ c rfl) (hF.aggGuards _ _ _ _ _ _ hd₀)
+      (fun j hj s hs => hsub _ ?_) _ ?_, hx⟩
+    · simp only [Efc.Check.defFlows, List.mem_flatMap, List.mem_range, List.mem_map]
+      exact ⟨j, hj, s, hs, rfl⟩
+    · show groups'.val.length + (S.ι' f').2 ≤ _
+      rw [har, hglen]
+      split at hdef
+      · rename_i w hw
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hdef
+        simp only [hw, Option.getD_some]
+        omega
+      · simp at hdef
+
+end
+
 end EnfflashVerified
