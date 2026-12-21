@@ -40,7 +40,8 @@ theorem init_K : InvW X (σK X Cau Sup hall 0) (stK X Cau Sup hall 0) 0 [] := by
 def WOk (k : ℕ) (w : ℕ × List (TP Voc × DB Voc.toSignature) × List (ℕ × ℕ)) : Prop :=
   InvW X (σK X Cau Sup hall k) (stK X Cau Sup hall k) w.1 w.2.1 ∧ w.1 ≤ ρ.τ k ∧
     NuLog X w.2.1 (stK X Cau Sup hall k) w.2.2 ∧
-    (∀ t, ρ.τ 0 ≤ t → t < ρ.τ k → ∃ n, (t, n) ∈ w.2.2) ∧ (∀ e ∈ w.2.2, e.1 < ρ.τ k)
+    (∀ t, ρ.τ 0 ≤ t → t < ρ.τ k → ∃ n, (t, n) ∈ w.2.2) ∧ (∀ e ∈ w.2.2, e.1 < ρ.τ k) ∧
+    LastLog w.2.1 w.2.2
 
 include hρ in
 theorem step_K (k : ℕ) {w : ℕ × List (TP Voc × DB Voc.toSignature) × List (ℕ × ℕ)}
@@ -48,10 +49,10 @@ theorem step_K (k : ℕ) {w : ℕ × List (TP Voc × DB Voc.toSignature) × List
     ∃ q : ℕ × (TP Voc × DB Voc.toSignature) × List (TP Voc × DB Voc.toSignature) × List (ℕ × ℕ),
       WOk X Cau Sup hall (k + 1) (q.1, w.2.1 ++ q.2.1 :: q.2.2.1, w.2.2 ++ q.2.2.2) ∧
         q.2.1.1.τ = ρ.τ k := by
-  obtain ⟨hI, ht, hL, hcov, hb⟩ := hw
-  obtain ⟨t₁', x, ext, nus', h1, h2, h3, h4, h5, h6⟩ :=
-    iter_log X Cau Sup hρ k hI hL hb ht (iter_K X Cau Sup hall k)
-  refine ⟨(t₁', x, ext, nus'), ⟨h1, h3, h2, fun t ht0 htk => ?_, fun e he => ?_⟩, h4⟩
+  obtain ⟨hI, ht, hL, hcov, hb, hLL⟩ := hw
+  obtain ⟨t₁', x, ext, nus', h1, h2, hLL', h3, h4, h5, h6⟩ :=
+    iter_log X Cau Sup hρ k hI hL hLL hb ht (iter_K X Cau Sup hall k)
+  refine ⟨(t₁', x, ext, nus'), ⟨h1, h3, h2, fun t ht0 htk => ?_, fun e he => ?_, hLL'⟩, h4⟩
   · by_cases htk' : t < ρ.τ k
     · obtain ⟨n, hn⟩ := hcov t ht0 htk'
       exact ⟨n, List.mem_append_left _ hn⟩
@@ -63,7 +64,7 @@ theorem step_K (k : ℕ) {w : ℕ × List (TP Voc × DB Voc.toSignature) × List
 
 theorem W0 : WOk X Cau Sup hall 0 (0, [], []) :=
   ⟨init_K X Cau Sup hall, Nat.zero_le _, (by intro e he; cases he), (by intro t h1 h2; omega),
-    (by intro e he; cases he)⟩
+    (by intro e he; cases he), (by intro i p hp; simp at hp)⟩
 
 /-- The chains of the iterations, each extending the one before, with the logs of `ν`. -/
 noncomputable def W : (k : ℕ) → {w : ℕ × List (TP Voc × DB Voc.toSignature) × List (ℕ × ℕ) //

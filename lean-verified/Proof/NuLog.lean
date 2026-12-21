@@ -110,6 +110,42 @@ theorem ends_le : ∀ {T : Tables Voc} {Ω : Duties Voc} {t₀ n : ℕ} {ts : Li
     · exact g1
     · exact g2 t ht
 
+/-- Every time-point that `ν` inserted is in the log, with its time and number. -/
+def LastLog (tps : List (TP Voc × DB Voc.toSignature)) (nus : List (ℕ × ℕ)) : Prop :=
+  ∀ i p, tps[i]? = some p → p.1.last = true → (p.1.τ, i) ∈ nus
+
+theorem lastlog_snoc {tps : List (TP Voc × DB Voc.toSignature)} {nus : List (ℕ × ℕ)}
+    (h : LastLog tps nus) (p : TP Voc × DB Voc.toSignature) (hp : p.1.last = false) :
+    LastLog (tps ++ [p]) nus := by
+  intro i q hq hl
+  by_cases hi : i < tps.length
+  · rw [List.getElem?_append_left hi] at hq; exact h i q hq hl
+  · rw [List.getElem?_append_right (by omega)] at hq
+    have : i - tps.length = 0 := by
+      have := (List.getElem?_eq_some_iff.1 hq).1; simp at this; omega
+    rw [this] at hq
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at hq
+    subst hq; rw [hp] at hl; cases hl
+
+theorem lastlog_app {tps : List (TP Voc × DB Voc.toSignature)} {nus : List (ℕ × ℕ)}
+    (h : LastLog tps nus) (nus' : List (ℕ × ℕ)) : LastLog tps (nus ++ nus') :=
+  fun i p hp hl => List.mem_append_left _ (h i p hp hl)
+
+theorem lastlog_ins {tps : List (TP Voc × DB Voc.toSignature)} {nus : List (ℕ × ℕ)}
+    (h : LastLog tps nus) (p : TP Voc × DB Voc.toSignature) {t : ℕ} (hτ : p.1.τ = t) :
+    LastLog (tps ++ [p]) (nus ++ [(t, tps.length)]) := by
+  intro i q hq hl
+  by_cases hi : i < tps.length
+  · rw [List.getElem?_append_left hi] at hq; exact List.mem_append_left _ (h i q hq hl)
+  · rw [List.getElem?_append_right (by omega)] at hq
+    have h0 : i - tps.length = 0 := by
+      have := (List.getElem?_eq_some_iff.1 hq).1; simp at this; omega
+    rw [h0] at hq
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at hq
+    subst hq
+    have : i = tps.length := by omega
+    subst this; rw [hτ]; simp
+
 theorem nu_none_req {st st' : XState Voc} {len τ : ℕ} {D : Set (REv Voc)}
     (h : Ext.nu X st len τ D = some (st', none)) :
     required X st τ (.ts, τ) = ∅ ∧ {o | (o, (DKind.tp, len)) ∈ st.Ω} = ∅ := by
@@ -126,16 +162,17 @@ theorem proLoop_log : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XSt
     {tps : List (TP Voc × DB Voc.toSignature)} {nus : List (ℕ × ℕ)}
     {σ' : Trace Voc.toSignature} {st' : XState Voc},
     ts.Pairwise (· < ·) → (∀ t ∈ ts, t₁ ≤ t) → (∀ e ∈ nus, ∀ t ∈ ts, e.1 < t) →
-    InvW X σ st t₁ tps → NuLog X tps st nus →
+    InvW X σ st t₁ tps → NuLog X tps st nus → LastLog tps nus →
     (enforcer X Cau Sup).proLoop ts (some st, σ) = some (some st', σ') →
     ∃ t₁' ext nus', InvW X σ' st' t₁' (tps ++ ext) ∧ NuLog X (tps ++ ext) st' (nus ++ nus') ∧
+      LastLog (tps ++ ext) (nus ++ nus') ∧
       (∀ t ∈ ts, ∃ n, (t, n) ∈ nus') ∧ (∀ e ∈ nus', e.1 ∈ ts) ∧ (t₁' = t₁ ∨ t₁' ∈ ts)
-  | [], _, _, _, _, _, _, _, _, _, _, hI, hL, h => by
+  | [], _, _, _, _, _, _, _, _, _, _, hI, hL, hLL, h => by
     simp only [Enforcer.proLoop] at h
     injection h with h; injection h with h1 h2; injection h1 with h1
     subst h1 h2
-    exact ⟨_, [], [], by simpa using hI, by simpa using hL, by simp, by simp, .inl rfl⟩
-  | t :: ts, σ, st, t₁, tps, nus, σ', st', hp, hle, hnus, hI, hL, h => by
+    exact ⟨_, [], [], by simpa using hI, by simpa using hL, by simpa using hLL, by simp, by simp, .inl rfl⟩
+  | t :: ts, σ, st, t₁, tps, nus, σ', st', hp, hle, hnus, hI, hL, hLL, h => by
     have hp' := List.pairwise_cons.1 hp
     have hle' : ∀ q ∈ tps, q.1.τ ≤ t := fun q hq =>
       ((ends_le X hI.1).2 q.1 (List.mem_map_of_mem hq)).trans (hle t List.mem_cons_self)
@@ -155,14 +192,15 @@ theorem proLoop_log : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XSt
         have he := nu_none X hn
         subst he
         have hL₁ := nulog_none X hL hle' hreq
-        obtain ⟨t₁', ext, nus', hI', hL', hcov, hin, ht⟩ := proLoop_log ts hp'.2
+        obtain ⟨t₁', ext, nus', hI', hL', hLL', hcov, hin, ht⟩ := proLoop_log ts hp'.2
           (fun t' ht' => hle t' (List.mem_cons_of_mem _ ht'))
           (fun e he t' ht' => by
             rcases List.mem_append.1 he with he | he
             · exact hnus e he t' (List.mem_cons_of_mem _ ht')
             · simp only [List.mem_singleton] at he; subst he; exact hp'.1 t' ht')
-          hI hL₁ h
-        refine ⟨t₁', ext, (t, tps.length) :: nus', by simpa using hI', by simpa using hL', ?_, ?_,
+          hI hL₁ (lastlog_app hLL _) h
+        refine ⟨t₁', ext, (t, tps.length) :: nus', by simpa using hI', by simpa using hL',
+          by simpa using hLL', ?_, ?_,
           ht.imp_right (List.mem_cons_of_mem _)⟩
         · intro t' ht'
           rcases List.mem_cons.1 ht' with rfl | ht'
@@ -184,14 +222,19 @@ theorem proLoop_log : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XSt
             (⟨st.T, st.Ω, true, σ.len, t, fixedEvents X,
               required X st t (.ts, t) ∪ required X st t (.tp, σ.len), st''.Ω, C, N⟩, REv.toDB C)
             rfl rfl rfl rfl
-          obtain ⟨t₁', ext, nus', hI', hL', hcov, hin, ht⟩ := proLoop_log ts hp'.2
+          have hLL₁ := lastlog_ins hLL
+            (⟨st.T, st.Ω, true, σ.len, t, fixedEvents X,
+              required X st t (.ts, t) ∪ required X st t (.tp, σ.len), st''.Ω, C, N⟩, REv.toDB C)
+            (t := t) rfl
+          obtain ⟨t₁', ext, nus', hI', hL', hLL', hcov, hin, ht⟩ := proLoop_log ts hp'.2
             (fun t' ht' => (hp'.1 t' ht').le)
             (fun e he t' ht' => by
               rcases List.mem_append.1 he with he | he
               · exact hnus e he t' (List.mem_cons_of_mem _ ht')
               · simp only [List.mem_singleton] at he; subst he; exact hp'.1 t' ht')
-            hI₁ hL₁ h
-          refine ⟨t₁', _ :: ext, (t, tps.length) :: nus', by simpa using hI', by simpa using hL', ?_, ?_, ?_⟩
+            hI₁ hL₁ hLL₁ h
+          refine ⟨t₁', _ :: ext, (t, tps.length) :: nus', by simpa using hI', by simpa using hL',
+            by simpa using hLL', ?_, ?_, ?_⟩
           · intro t' ht'
             rcases List.mem_cons.1 ht' with rfl | ht'
             · exact ⟨_, List.mem_cons_self⟩
@@ -207,11 +250,12 @@ theorem proLoop_log : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XSt
     the next; its first time-point is that of its input. -/
 theorem iter_log {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ) {σ0 : Trace Voc.toSignature}
     {st0 : XState Voc} {t₁ : ℕ} {tps : List (TP Voc × DB Voc.toSignature)} {nus : List (ℕ × ℕ)}
-    (hI : InvW X σ0 st0 t₁ tps) (hL : NuLog X tps st0 nus) (hnus : ∀ e ∈ nus, e.1 < ρ.τ k)
+    (hI : InvW X σ0 st0 t₁ tps) (hL : NuLog X tps st0 nus) (hLL : LastLog tps nus)
+    (hnus : ∀ e ∈ nus, e.1 < ρ.τ k)
     (ht₁ : t₁ ≤ ρ.τ k) {σ : Trace Voc.toSignature} {st : XState Voc}
     (h : (enforcer X Cau Sup).iter ρ k (some st0, σ0) = some (some st, σ)) :
     ∃ t₁' x ext nus', InvW X σ st t₁' (tps ++ x :: ext) ∧ NuLog X (tps ++ x :: ext) st (nus ++ nus') ∧
-      t₁' ≤ ρ.τ (k + 1) ∧ x.1.τ = ρ.τ k ∧
+      LastLog (tps ++ x :: ext) (nus ++ nus') ∧ t₁' ≤ ρ.τ (k + 1) ∧ x.1.τ = ρ.τ k ∧
       (∀ t, ρ.τ k ≤ t → t < ρ.τ (k + 1) → ∃ n, (t, n) ∈ nus') ∧
       (∀ e ∈ nus', ρ.τ k ≤ e.1 ∧ e.1 < ρ.τ (k + 1)) := by
   simp only [Enforcer.iter, enforcer] at h
@@ -236,9 +280,13 @@ theorem iter_log {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ) 
         simp only [Enforcer.proRange, hc, if_true]
         exact List.pairwise_lt_range'
       obtain ⟨_, hr⟩ := proRange_spec hρ k
-      obtain ⟨t₁', ext, nus', hI', hL', hcov, hin, ht⟩ := proLoop_log X Cau Sup _ hpw
-        (fun t ht => (hr t ht).1) (fun e he t ht => (hnus e he).trans_le (hr t ht).1) hI₁ hL₁ h
-      refine ⟨t₁', _, ext, nus', by simpa using hI', by simpa using hL', ?_, rfl, ?_, ?_⟩
+      have hLL₁ := lastlog_snoc hLL
+        (⟨st0.T, st0.Ω, false, σ0.len, ρ.τ k, Event.raw '' ρ.D k ∪ fixedEvents X,
+          required X st0 (ρ.τ k) (.tp, σ0.len), st'.Ω, C, N⟩, (ρ.D k \ REv.toDB N) ∪ REv.toDB C) rfl
+      obtain ⟨t₁', ext, nus', hI', hL', hLL', hcov, hin, ht⟩ := proLoop_log X Cau Sup _ hpw
+        (fun t ht => (hr t ht).1) (fun e he t ht => (hnus e he).trans_le (hr t ht).1) hI₁ hL₁ hLL₁ h
+      refine ⟨t₁', _, ext, nus', by simpa using hI', by simpa using hL', by simpa using hLL', ?_, rfl,
+        ?_, ?_⟩
       · rcases ht with rfl | ht
         · exact hm'
         · exact (hr t₁' ht).2.le
