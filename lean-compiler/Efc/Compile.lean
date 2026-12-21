@@ -848,19 +848,37 @@ def inlineInClause (a : LetDef) (cl : EClause) : Except String EClause := do
   let (pats, extras) ← inlinePats a aGuards cl.patterns
   return { patterns := pats, filter := conjFilters (cl.filter :: extras) }
 
+def mapTable (f : EClause → Except String EClause) (td : TableDef) : Except String TableDef := do
+  pure { td with add := ← f td.add, remove := ← td.remove.mapM f }
+
+/-- One item with its clauses mapped by `f`; `none` for the let named `drop`. -/
+def mapItem (f : EClause → Except String EClause) (drop : String) : Item → Except String (Option Item)
+  | .let_ ld => if ld.name == drop then pure none else do pure (some (.let_ { ld with clause := ← f ld.clause }))
+  | .table td => do pure (some (.table (← mapTable f td)))
+  | .agg ad => do pure (some (.agg { ad with clause := ← f ad.clause }))
+  | .top td => do pure (some (.top { td with clause := ← f td.clause }))
+
+def mapItems (f : EClause → Except String EClause) (drop : String) : List Item → Except String (List Item)
+  | [] => pure []
+  | it :: its => do
+    let o ← mapItem f drop it
+    let rest ← mapItems f drop its
+    pure (match o with | some it' => it' :: rest | none => rest)
+
+def mapRules (f : EClause → Except String EClause) : List RuleDef → Except String (List RuleDef)
+  | [] => pure []
+  | rd :: rds => do
+    let t ← f rd.trigger
+    let rest ← mapRules f rds
+    pure ({ rd with trigger := t } :: rest)
+
 def mapClauses (p : Program) (f : EClause → Except String EClause) (drop : String) : Except String Program := do
   let letDefs ← (p.letDefs.filter (·.name != drop)).mapM fun ld => do pure { ld with clause := ← f ld.clause }
   let aggLets ← p.aggLets.mapM fun ad => do pure { ad with clause := ← f ad.clause }
   let topLets ← p.topLets.mapM fun td => do pure { td with clause := ← f td.clause }
-  let tab (td : TableDef) : Except String TableDef := do
-    pure { td with add := ← f td.add, remove := ← td.remove.mapM f }
-  let tables ← p.tables.mapM tab
-  let rules ← p.rules.mapM fun rd => do pure { rd with trigger := ← f rd.trigger }
-  let items ← p.items.filterMapM fun
-    | .let_ ld => if ld.name == drop then pure none else do pure (some (.let_ { ld with clause := ← f ld.clause }))
-    | .table td => do pure (some (.table (← tab td)))
-    | .agg ad => do pure (some (.agg { ad with clause := ← f ad.clause }))
-    | .top td => do pure (some (.top { td with clause := ← f td.clause }))
+  let tables ← p.tables.mapM (mapTable f)
+  let rules ← mapRules f p.rules
+  let items ← mapItems f drop p.items
   return { p with letDefs, aggLets, topLets, tables, rules, items }
 
 /-- Inline alias lets, one at a time; each step drops a let, so `fuel` = the number of lets
