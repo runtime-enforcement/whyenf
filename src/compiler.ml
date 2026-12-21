@@ -369,10 +369,36 @@ let predicate_to_event_pattern (name: string) (args: Tterm.t list)
    does.  An argument of a guard that is neither a variable nor a constant becomes a fresh
    variable equal to it, not a wildcard (with a wildcard, [delete(d, i, _)] excused the duty
    to [delete(d, i, owner(d, i))]). *)
+(* All the variables of a formula, free or bound. *)
+let rec all_vars (f : Tyformula.t) : string list =
+  let tv t = List.map (Tterm.fv_list [t]) ~f:fst in
+  let tvs ts = List.concat_map ts ~f:tv in
+  match f.form with
+  | TT | FF -> []
+  | EqConst (t, _) -> tv t
+  | Predicate (_, ts) -> tvs ts
+  | Predicate' (_, ts, g) -> tvs ts @ all_vars g
+  | Let (_, _, ps, g, h) | Let' (_, _, ps, g, h) ->
+    List.map ps ~f:(fun (v, _) -> fst v) @ all_vars g @ all_vars h
+  | Agg (s, _, t, ys, g) -> (fst s :: tv t) @ List.map ys ~f:fst @ all_vars g
+  | Top (ss, _, ts, ys, g) -> List.map ss ~f:fst @ tvs ts @ List.map ys ~f:fst @ all_vars g
+  | Neg g | Prev (_, g) | Next (_, g) | Once (_, g) | Eventually (_, g) | Historically (_, g)
+  | Always (_, g) | Type (g, _) | Label (_, g) -> all_vars g
+  | And (_, gs) | Or (_, gs) -> List.concat_map gs ~f:all_vars
+  | Imp (_, g, h) | Since (_, _, g, h) | Until (_, _, g, h) -> all_vars g @ all_vars h
+  | Exists (x, g) | Forall (x, g) -> fst x :: all_vars g
+
+(* No variable of the trigger has the name of a fresh variable (it would be captured). *)
+let check_fresh_apart (trigger : Trigger.t) =
+  let vs = List.concat_map (trigger.filter :: List.concat trigger.guards) ~f:all_vars in
+  if List.exists vs ~f:(fun x -> String.is_prefix (san x) ~prefix:"_ep") then
+    failwith "a variable has the name of a fresh variable (_ep…)"
+
 let exact_trigger_to_clause
     ~(let_map: Tnformula.let_map)
     (trigger: Trigger.t)
   : Enfflash.clause =
+  check_fresh_apart trigger;
   match trigger.guards with
   | [gs] ->
     let pes = List.map gs ~f:(fun (g : Tyformula.t) ->
@@ -388,6 +414,7 @@ let snow_trigger_to_clause
     ~(let_map: Tnformula.let_map)
     (trigger: Trigger.t)
   : Enfflash.clause =
+  check_fresh_apart trigger;
   (* Start with any guards already present (usually empty for SNow) *)
   let base_patterns = decompose_guard_disj trigger.guards in
   (* Flatten the filter into conjuncts *)

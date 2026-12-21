@@ -175,6 +175,15 @@ theorem exactTriggerToClause_exact (hC : Compat M N) (hσ : CmpOk M N σ) {t : E
     (hwf : EF.filterWeaker false t.filter = true) {φ : UFormula S.voc}
     (hφ : formula N t.filter = some φ) (hs : EHolds M σ v i c) : THolds N σ v i t := by
   unfold EF.exactTriggerToClause at h
+  by_cases hfa : EF.freshApart t = true
+  swap
+  · simp only [hfa, Bool.not_false, if_true] at h
+    simp [StateT.run, throw, throwThe, MonadExceptOf.throw, StateT.lift, StateT.bind, bind,
+      Except.bind] at h
+  simp only [hfa, Bool.not_true, Bool.false_eq_true, if_false] at h
+  obtain ⟨_, _, h0, h⟩ := cm_bind h
+  simp only [StateT.run, pure, StateT.pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h0
+  obtain ⟨-, rfl⟩ := h0
   split at h
   · rename_i gs hg
     cases hw : EF.filterWeaker true t.filter with

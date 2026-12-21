@@ -586,6 +586,7 @@ def exactPatterns : List TF → CM (List GP × List FE)
     becomes a fresh variable equal to it, not a wildcard. With several conjunctions of guards,
     the equalities of one would constrain the others: these must then be exact already. -/
 def exactTriggerToClause (t : Trigger) : CM EClause := do
+  if !freshApart t then throw "a variable has the name of a fresh variable (_ep…)"
   match t.guards with
   | [gs] =>
     if !filterWeaker true t.filter then throw "a trigger has a filter that cannot be translated soundly"
