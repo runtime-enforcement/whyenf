@@ -779,6 +779,13 @@ def guardBoundVars (cl : EClause) : List String := cl.patterns.flatten.flatMap g
 
 def inlineInClause (a : LetDef) (cl : EClause) : Except String EClause := do
   let aGuards := match a.clause.patterns with | [] => [] | g :: _ => g
+  -- the other variables of `a` are existential: they must not meet those of `cl`
+  let ps := a.params.map (·.1)
+  let inner := (aGuards.flatMap gpVars ++ feVars a.clause.filter).filter (!ps.contains ·)
+  let host := cl.patterns.flatten.flatMap gpVars ++ feVars cl.filter
+  let mentions := cl.patterns.flatten.any fun | .event ep => ep.name == a.name | _ => false
+  if mentions && inner.any host.contains then
+    throw s!"inlining {a.name} would capture a variable"
   let mut extras : List FE := []
   let mut pats : List (List GP) := []
   for disj in cl.patterns do

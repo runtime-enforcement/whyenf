@@ -187,3 +187,8 @@ programs pass.
   (`aggOrders`), so that a clause reads an aggregation in the same order wherever it comes; the
   orders then never change while clauses are loaded. Its loops over items, rules and sections are
   recursions, and `excuses` is total. The loaded programs are unchanged on all tests.
+- Inlining an alias let (`compressAliasLets`, 96 test programs) keeps the names of its variables
+  other than its parameters, which are existential in the let: they must not occur in the clause
+  it is inlined into. The compiler renames bound variables apart (`z_1`), so this holds in all
+  tests, but nothing checked it: `inlineInClause` now does. The loop over lets of `compile` is a
+  recursion (`compileLets`). Outputs unchanged.
