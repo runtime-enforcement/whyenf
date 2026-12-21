@@ -250,7 +250,7 @@ def clause (c : EClause) (params : List String) (reads : List Nat) : LM (Core.Cl
   pure ({ guards, filter := f }, rs')
 
 /-- The clauses that make the validation filter `f` false. -/
-partial def excuses (env : List String) : FE → LM (List Core.Clause)
+def excuses (env : List String) : FE → LM (List Core.Clause)
   | .and f g => do pure ((← excuses env f) ++ (← excuses env g))
   | .not f => do pure [(← clause { patterns := [], filter := f } env []).1]
   | _ => throw "unsupported validation filter"
@@ -286,6 +286,99 @@ def aggregation (name : String) (columns : List (String × Ty)) (f : Nat) (args 
   modify fun s => { s with orders := s.orders.set name order }
   pure (.agg p f args groups vars body, reads)
 
+/-- What the definitions of a program give, so far. -/
+structure ItemsAcc where
+  defs : Array Core.Def := #[]
+  defReads : Array (List Nat) := #[]
+  windows : Array (Nat × Nat × Option Nat) := #[]
+  operators : Array Core.Operator := #[]
+
+/-- The definition of an item. -/
+def item (acc : ItemsAcc) : Item → LM ItemsAcc
+  | .table t => do
+    let p ← number t.name
+    let cols ← t.columns.mapM (var ·.1)
+    let (add, reads) ← clause t.add [] []
+    if t.lagged then
+      if t.remove.isSome then throw "a lagged table has a remove clause"
+      let (a, b) := t.window.getD (0, none)
+      pure { acc with defs := acc.defs.push (.lagged p cols a.toNat (b.map Int.toNat) add),
+                      defReads := acc.defReads.push reads }
+    else
+      let windows := match t.window with
+        | some (a, b) => acc.windows.push (p, a.toNat, b.map Int.toNat)
+        | none => acc.windows
+      let (remove, reads) ← match t.remove with
+        | none => pure (none, reads)
+        | some c => do let (c, r) ← removeClause c t reads; pure (some c, r)
+      pure { acc with defs := acc.defs.push (.table p cols add remove),
+                      defReads := acc.defReads.push reads, windows }
+  | .let_ d => do
+    if d.isFilter then
+      let params := d.params.map (·.1)
+      let args ← d.params.mapM fun (x, _) => Core.Arg.var <$> var x
+      let (body, reads) ← clause d.clause params []
+      let p ← relation d.name (.test args body)
+      modify fun s => { s with testReads := s.testReads ++ [(p, reads)] }
+      pure acc
+    else
+      let cols ← d.params.mapM (var ·.1)
+      let (body, reads) ← clause d.clause [] []
+      let p ← relation d.name (.rows cols.length false)
+      pure { acc with defs := acc.defs.push (.let_ p cols body), defReads := acc.defReads.push reads }
+  | .agg d => do
+    let operators := acc.operators.push (.builtin d.op)
+    let (def_, reads) ← aggregation d.name d.columns (operators.size - 1) [d.term] d.groups [d.result] d.clause []
+    pure { acc with defs := acc.defs.push def_, defReads := acc.defReads.push reads, operators }
+  | .top d => do
+    let operators := acc.operators.push (.python d.fn)
+    let (def_, reads) ← aggregation d.name d.columns (operators.size - 1) d.args d.groups d.results d.clause []
+    pure { acc with defs := acc.defs.push def_, defReads := acc.defReads.push reads, operators }
+
+/-- The definitions of the items, in order. -/
+def items : List Item → ItemsAcc → LM ItemsAcc
+  | [], acc => pure acc
+  | it :: its, acc => do items its (← item acc it)
+
+/-- A rule of the engine, and the excuses so far. -/
+def rule (rules : Array RuleDef) (excuseList : Array (List Core.Clause)) (i : Nat) :
+    LM (Core.Rule × Array (List Core.Clause)) := do
+  let r := rules[i]!
+  let (trigger, _) ← clause r.trigger [] []
+  let (excuse, excuseList) ← match r.validate with
+    | some f => do
+      let env := r.trigger.patterns.flatMap guardVars
+      let cs ← excuses env f
+      let excuseList := excuseList.push cs
+      pure (excuseList.size - 1, excuseList)
+    | none => pure (0, excuseList)
+  let when ← match r.delay, r.tpOffset with
+    | none, none => pure Core.When.now
+    | some n, none => pure (.delay n.toNat excuse)
+    | none, some n => pure (.next n excuse)
+    | some _, some _ => throw "a rule has a delay and an offset"
+  if excuse > 0 && (match when with | .now => true | _ => false) then
+    throw "an immediate rule has a validation filter"
+  let event ← number r.event
+  let args ← r.params.mapM term
+  pure ({ cause := r.action == .cause, event, args, when, trigger }, excuseList)
+
+/-- The rules of a section, in order. -/
+def ruleList (rules : Array RuleDef) : List Nat → Array (List Core.Clause) → Array Core.Rule →
+    LM (Array (List Core.Clause) × Array Core.Rule)
+  | [], ex, out => pure (ex, out)
+  | i :: is, ex, out => do
+    let (r, ex) ← rule rules ex i
+    ruleList rules is ex (out.push r)
+
+/-- The sections, in order. -/
+def sectionList (rules : Array RuleDef) : List (Bool × List Nat) → Array (List Core.Clause) →
+    Array Core.Section → LM (Array (List Core.Clause) × Array Core.Section)
+  | [], ex, secs => pure (ex, secs)
+  | (fixpoint, indices) :: rest, ex, secs => do
+    let (ex, out) ← ruleList rules indices ex #[]
+    sectionList rules rest ex (secs.push { fixpoint, rules := out.toList })
+
 /-- The program of the engine. -/
 def load (pg : Program) : Except String Core.Loaded := do
   let go : LM Core.Loaded := do
@@ -293,76 +386,10 @@ def load (pg : Program) : Except String Core.Loaded := do
     for n in ["tp", "ts", "_tp"] do
       if ((← get).numbers.find n).isNone then discard <| relation n (.rows 1 false)
     for t in pg.tables do discard <| relation t.name (.rows t.columns.length false)
-    let mut defs : Array Core.Def := #[]
-    let mut defReads : Array (List Nat) := #[]
-    let mut windows : Array (Nat × Nat × Option Nat) := #[]
-    let mut operators : Array Core.Operator := #[]
-    for item in pg.items do
-      match item with
-      | .table t =>
-        let p ← number t.name
-        let cols ← t.columns.mapM (var ·.1)
-        let (add, reads) ← clause t.add [] []
-        if t.lagged then
-          if t.remove.isSome then throw "a lagged table has a remove clause"
-          let (a, b) := t.window.getD (0, none)
-          defs := defs.push (.lagged p cols a.toNat (b.map Int.toNat) add)
-          defReads := defReads.push reads
-        else
-          if let some (a, b) := t.window then windows := windows.push (p, a.toNat, b.map Int.toNat)
-          let (remove, reads) ← match t.remove with
-            | none => pure (none, reads)
-            | some c => do let (c, r) ← removeClause c t reads; pure (some c, r)
-          defs := defs.push (.table p cols add remove)
-          defReads := defReads.push reads
-      | .let_ d =>
-        if d.isFilter then
-          let params := d.params.map (·.1)
-          let args ← d.params.mapM fun (x, _) => Core.Arg.var <$> var x
-          let (body, reads) ← clause d.clause params []
-          let p ← relation d.name (.test args body)
-          modify fun s => { s with testReads := s.testReads ++ [(p, reads)] }
-        else
-          let cols ← d.params.mapM (var ·.1)
-          let (body, reads) ← clause d.clause [] []
-          let p ← relation d.name (.rows cols.length false)
-          defs := defs.push (.let_ p cols body)
-          defReads := defReads.push reads
-      | .agg d =>
-        operators := operators.push (.builtin d.op)
-        let (def_, reads) ← aggregation d.name d.columns (operators.size - 1) [d.term] d.groups [d.result] d.clause []
-        defs := defs.push def_
-        defReads := defReads.push reads
-      | .top d =>
-        operators := operators.push (.python d.fn)
-        let (def_, reads) ← aggregation d.name d.columns (operators.size - 1) d.args d.groups d.results d.clause []
-        defs := defs.push def_
-        defReads := defReads.push reads
-    let rules := pg.rules.toArray
-    let mut excuseList : Array (List Core.Clause) := #[[]]
-    let mut sections : Array Core.Section := #[]
-    for (fixpoint, indices) in pg.sections.flatten do
-      let mut out : Array Core.Rule := #[]
-      for i in indices do
-        let r := rules[i]!
-        let (trigger, _) ← clause r.trigger [] []
-        let mut excuse := 0
-        if let some f := r.validate then
-          let env := r.trigger.patterns.flatMap guardVars
-          let cs ← excuses env f
-          excuseList := excuseList.push cs
-          excuse := excuseList.size - 1
-        let when ← match r.delay, r.tpOffset with
-          | none, none => pure Core.When.now
-          | some n, none => pure (.delay n.toNat excuse)
-          | none, some n => pure (.next n excuse)
-          | some _, some _ => throw "a rule has a delay and an offset"
-        if excuse > 0 && (match when with | .now => true | _ => false) then
-          throw "an immediate rule has a validation filter"
-        let event ← number r.event
-        let args ← r.params.mapM term
-        out := out.push { cause := r.action == .cause, event, args, when, trigger }
-      sections := sections.push { fixpoint, rules := out.toList }
+    let acc ← items pg.items {}
+    let defs := acc.defs; let defReads := acc.defReads
+    let windows := acc.windows; let operators := acc.operators
+    let (excuseList, sections) ← sectionList pg.rules.toArray pg.sections.flatten #[[]] #[]
     let s ← get
     -- who reads a relation, through filter lets too
     let closure (reads : List Nat) : List Nat := Id.run do
