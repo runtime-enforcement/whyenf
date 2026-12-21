@@ -117,3 +117,12 @@ guards. These conditions hold in every section, not only the `fixpoint` ones: a 
 section then also makes finitely many values, which the proof that every time-point has
 finitely many values uses. All programs pass. The termination proof under these conditions is
 `lean-verified/Proof/Ends.lean` (`section_ends`).
+
+## The check: what the definitions mean
+
+`Check.meaningConds` asks that each conjunction of guards of a let, table or lagged table bind
+its columns and the variables of its filter (a clause without guards has neither), and that
+each conjunction of guards of a filter let bind, with its parameters, the variables of its
+filter. Then each definition means a formula over its columns
+(`../lean-verified/Proof/Meaning.lean`, `Proof/FormMean.lean`). All 188 programs that pass the
+other conditions pass these.

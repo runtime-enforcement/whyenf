@@ -348,13 +348,41 @@ def flowConds (l : Loaded) (stable : Nat → Bool) : List (String × Bool) :=
 
 def ok (l : Loaded) : Bool := (conds l ++ readbackConds l).all (·.2)
 
+/-! ### What the definitions mean
+
+A let, table or lagged table means a formula over its columns (`../lean-verified/Proof/Meaning.lean`)
+if each conjunction of guards binds the columns and the variables of the filter; a filter
+let, if each conjunction of guards binds, with the parameters, the variables of the filter. -/
+
+def bindsCols (cols : List Nat) (c : Clause) : Bool :=
+  if c.guards.isEmpty then cols.isEmpty && (filterVars c.filter).isEmpty
+  else c.guards.all fun k =>
+    cols.all (k.flatMap atomVars).contains && (filterVars c.filter).all (k.flatMap atomVars).contains
+
+def bindsFilter (params : List Nat) (c : Clause) : Bool :=
+  if c.guards.isEmpty then (filterVars c.filter).all params.contains
+  else c.guards.all fun k => (filterVars c.filter).all fun x =>
+    params.contains x || (k.flatMap atomVars).contains x
+
+def meaningConds (l : Loaded) : List (String × Bool) :=
+  [ ("definitions bind their columns", l.prog.defs.all fun
+      | .table _ cols a none => bindsCols cols a
+      | .table _ cols a (some r) => bindsCols cols a && bindsCols cols r
+      | .lagged _ cols _ _ c | .let_ _ cols c => bindsCols cols c
+      | .agg .. => true),
+    ("filter lets bind their filters", l.rels.all fun
+      | .test args c => bindsFilter (argVars args) c
+      | _ => true) ]
+
+def meaningOk (l : Loaded) : Bool := (meaningConds l).all (·.2)
+
 /-- The `fixpoint` sections end (with the stable functions `stable`). -/
 def flowOk (l : Loaded) (stable : Nat → Bool) : Bool := (flowConds l stable).all (·.2)
 
 /-- Passes, or fails with the first condition that fails. -/
 def run (l : Loaded) (stable : Nat → Bool) : Except String Unit :=
-  if ok l && flowOk l stable then pure ()
-  else match (conds l ++ readbackConds l ++ flowConds l stable).find? (!·.2) with
+  if ok l && flowOk l stable && meaningOk l then pure ()
+  else match (conds l ++ readbackConds l ++ flowConds l stable ++ meaningConds l).find? (!·.2) with
     | some (c, _) => throw s!"the program does not pass the check: {c}"
     | none => throw "the program does not pass the check"
 
