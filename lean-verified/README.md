@@ -401,6 +401,13 @@ is left relates them to the formula the compiler was given.
   `∃x. C(x) ∧ ¬◇B(x)` but holds when `C(x) ∧ ¬B(x)`), so a let may be weaker than its
   formula. The program then enforces a stronger formula `ψ`, over its own lets: the
   derivation (C3) is for `ψ`, and a polarity check gives `ψ → φ`.
+* **C2, assembly** (next). Each definition of the loaded program comes from an item
+  (`load_out`), and each item from a let of the compiler (`compileLets`, now a recursion). Left:
+  the names (`M` from the final state of the loader, so that `Agree` holds; `Compat` with the
+  compiler's names `N`), the structure `σP` with the columns of aggregations put back in program
+  order (so that `Reord` holds), `CmpOk` from the fixed comparison relations, and two rewrites of
+  the items after `compileLets`: `compressAliasLets` inlines alias lets (96 programs; it now checks
+  that no variable is captured) and `reorderProgram` reorders conjunctions of guards.
 * **C3, rules.** The compiler's solutions (clauses: a trigger and effects) come from `φ`
   by the rules of `Rw`. Either `Enf.aux` is proved to follow them, or it emits the
   derivation and a checker in Lean accepts it. Each rule of the program is then weaker
