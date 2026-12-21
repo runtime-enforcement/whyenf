@@ -83,7 +83,7 @@ theorem τI_zero : τI X Cau Sup hρ hall 0 = ρ.τ 0 := by
 /-- **A duty due at the time `t` is excused at `t`, or done at a time-point at `t`**: the
     time-point `n` comes after all time-points before `t` and before all after it. -/
 theorem ts_duty_done {j t : ℕ} {o : Duty Voc} (ho : (o, (.ts, t)) ∈ (tpAt X Cau Sup hρ hall j).1.Ω')
-    (hjt : τI X Cau Sup hρ hall j < t) :
+    (hjt : τI X Cau Sup hρ hall j ≤ t) (hlast : τI X Cau Sup hρ hall j = t → (tpAt X Cau Sup hρ hall j).1.last = false) :
     ∃ n, j < n ∧ (∀ i < n, τI X Cau Sup hρ hall i ≤ t) ∧
       (∀ i, n ≤ i → t < τI X Cau Sup hρ hall i ∨
         (i = n ∧ (tpAt X Cau Sup hρ hall n).1.last = true ∧ τI X Cau Sup hρ hall n = t)) ∧
@@ -112,7 +112,10 @@ theorem ts_duty_done {j t : ℕ} {o : Duty Voc} (ho : (o, (.ts, t)) ∈ (tpAt X 
     lt_of_lt_of_le (by omega) (W_len X Cau Sup hρ hall _)
   have hjn : j < n := by
     by_contra hc
-    rcases hafter j _ (hget j hjL) (by omega) with h | ⟨_, _, h⟩ <;> (unfold τI at hjt; omega)
+    rcases hafter j _ (hget j hjL) (by omega) with h | ⟨_, hl, h⟩
+    · unfold τI at hjt; simp only at h; omega
+    · have := hlast (by unfold τI; simpa using h)
+      rw [this] at hl; cases hl
   refine ⟨n, hjn, fun i hi => hbefore i _ (hget i (by omega)) hi, fun i hi => ?_, ?_⟩
   · by_cases hiL : i < (W X Cau Sup hρ hall (max k0 j + 1)).1.2.1.length
     · rcases hafter i _ (hget i hiL) hi with h | ⟨rfl, h1, h2⟩
