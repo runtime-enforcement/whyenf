@@ -199,8 +199,13 @@ def foldConj (fs : List FE) (empty : Bool) (mk : FE → FE → FE) : FE :=
   | [] => .bool empty
   | f :: rest => rest.foldl mk f
 
-partial def filterOf (f : TF) : FE :=
-  match f.form with
+mutual
+/-- The filter of a trigger. It is exact on the formulas without temporal operators or
+    quantifiers; otherwise weaker where `filterWeaker` says. -/
+def filterOf : TF → FE
+  | .mk f _ => filterOfForm f
+
+def filterOfForm : Form TVar Unit → FE
   | .TT => .bool true
   | .FF => .bool false
   | .eqConst t c =>
@@ -209,8 +214,8 @@ partial def filterOf (f : TF) : FE :=
     | none => .cmp (termToEf t) .eq (.lit (domToEf c))
   | .pred name args | .pred' name args _ => .lookup (san name) (args.map termToEf)
   | .neg g => .not (filterOf g)
-  | .and _ gs => foldConj (gs.map filterOf) true FE.and
-  | .or _ gs => foldConj (gs.map filterOf) false FE.or
+  | .and _ gs => foldConj (filterOfList gs) true FE.and
+  | .or _ gs => foldConj (filterOfList gs) false FE.or
   | .imp _ g h => .or (.not (filterOf g)) (filterOf h)
   | .exists _ g | .forall _ g => filterOf g
   | .flet name _ vars _ _ | .flet' name _ vars _ _ => .lookup (san name) (vars.map fun (v, _) => .var (san v.1))
@@ -218,6 +223,34 @@ partial def filterOf (f : TF) : FE :=
   | .next .. => .bool false
   | .label _ g => filterOf g
   | _ => .bool true
+
+def filterOfList : List TF → List FE
+  | [] => []
+  | g :: gs => filterOf g :: filterOfList gs
+end
+
+mutual
+/-- `filterOf f` is implied by `f` (`pos`), or implies it (`¬pos`): its inexact cases
+    (temporal operators, quantifiers) are only where they make it weaker, respectively
+    stronger. -/
+def filterWeaker (pos : Bool) : TF → Bool
+  | .mk f _ => filterWeakerForm pos f
+
+def filterWeakerForm (pos : Bool) : Form TVar Unit → Bool
+  | .TT | .FF | .eqConst .. | .pred .. | .pred' .. | .flet .. | .flet' .. => true
+  | .neg g => filterWeaker (!pos) g
+  | .label _ g => filterWeaker pos g
+  | .and _ gs | .or _ gs => filterWeakerList pos gs
+  | .imp _ g h => filterWeaker (!pos) g && filterWeaker pos h
+  | .exists .. | .forall .. => false
+  | .eventually _ g => !pos && filterWeaker pos g
+  | .next .. => !pos
+  | _ => pos
+
+def filterWeakerList (pos : Bool) : List TF → Bool
+  | [] => true
+  | g :: gs => filterWeaker pos g && filterWeakerList pos gs
+end
 
 def mergeFilters : List FE → FE
   | [] => .bool true
@@ -251,6 +284,7 @@ def decompose (guards : List (List TF)) : Except String (List (List GP)) :=
   guards.mapM (·.mapM guardToPattern)
 
 def triggerToClause (t : Trigger) : Except String EClause := do
+  if !filterWeaker true t.filter then throw "a trigger has a filter that cannot be translated soundly"
   return { patterns := ← decompose t.guards, filter := filterOf t.filter }
 
 partial def flattenConj (f : TF) : List TF :=
@@ -314,6 +348,7 @@ def snowTriggerToClause (sg : Sig) (letMap : AMap TLet) (t : Trigger) : CM EClau
     | _, [] => base
     | [], es => [es]
     | disjs, es => disjs.map (· ++ es)
+  if !filterWeaker true (rebuildConj rest) then throw "a trigger has a filter that cannot be translated soundly"
   return { patterns, filter := mergeFilters (filterOf (rebuildConj rest) :: extraFs) }
 
 /-! ### Declarations -/
@@ -489,6 +524,8 @@ def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option S
   let sname := san name
   match sw with
   | .now t =>
+    if forceFilter && !filterWeaker true (t.toFormula true) then
+      throw "a trigger has a filter that cannot be translated soundly"
     let clause ← if forceFilter then pure { patterns := [], filter := filterOf (t.toFormula true) }
       else snowTriggerToClause sg letMap t
     let hasPatterns := !clause.patterns.isEmpty || !clause.patterns.all (·.isEmpty)

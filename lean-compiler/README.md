@@ -90,6 +90,10 @@ Lean code returns an error. The known differences in behaviour:
 - `Graph_util.Graph.to_dot` lists the SCC clusters of `edg.dot` and `rdg.dot` in the
   order of a Base hash table; `efc` lists them by number. The graphs are the same;
 - the compiler's typed formula `Tnformula.formula`, which nothing reads, is not built.
+- trigger filters (`filterOf`, now total) are checked by `filterWeaker`: an operator that
+  `filterOf` does not translate exactly (a quantifier, a temporal operator) must be where the
+  translation is weaker than the trigger, else the formula is rejected. No test program is
+  rejected (`efc dump-filterstats` shows where these operators are);
 - the tables of held events (`heldOf`), which excuse a deadline, take the past-only
   formula from `pastUnder`, which implies its argument, instead of `make_past_only true`,
   which does not always (the left side of `SINCE` flips its polarity; `EVENTUALLY` and
