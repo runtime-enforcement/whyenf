@@ -359,6 +359,13 @@ is left relates them to the formula the compiler was given.
   source variables', `FreshOk`, and the comparison `=` holds of equal values, `CmpOk.eqT`),
   and the rest is the filter. `Compiler/FormVars.lean`: a formula of the compiler depends only
   on its variables (`formula_congr`).
+  `Compiler/Defs.lean`: a clause that holds gives the formula of its definition, `letF`, under
+  any valuation that agrees on the columns (`clauseF_letF_binds`); `LetRow.lean`: so a let's
+  trigger gives its row (`let_row`). The converse, for the remove clause of a `since` table
+  (which the compiler now requires to be exact; all 107 in the tests are): the engine's clause
+  implies its `.ef` clause (`clause_sem_rev`, `eholds_reord_rev`,
+  `guardFilterVariables_stronger`) and an exact `.ef` clause its trigger
+  (`triggerToClause_exact`): `loaded_trigger_exact` (`C1Rev.lean`).
   With C1 and `readback_means`, each let, table and aggregation of the
   program means the formula of the let of the compiler it comes from; a held table means
   `◆_[0,b-a] φ'`, so that its excuse at the deadline gives `◇_[a,b] φ` at the trigger
