@@ -157,15 +157,6 @@ The plan, and where it stands:
    comparisons, which the input lists in full, are not relations of rows).
    With `engine_runs_its_program` (partial correctness: if the engine returns, its output is
    `runSpec`'s), the output of the engine is always that of a defined run of Algorithm 1.
-9. **The logic half: local soundness** (`Proof/Logic/`). The enforcement rules of the
-   compiler as a relation `Rw α φ 𝒞` on MFOTL with until, sound in the style of the paper's
-   Figure 5 (`rw_sound`): cause/suppress an event; negation; conjunction (both, or one with
-   the other as a filter); existentials (a constant for the variable when causing,
-   `substC`); until (now, if `0 ∈ I`; or by making the left side false); eventually (the
-   effects at `τᵢ + b`, `b ∈ I`, excused if it holds already); next (at the next time-point,
-   at most one time unit later); chains of nexts; weakening of triggers; alternatives.
-   For a closed formula, satisfied clauses at every time-point give `□φ`
-   (`enforced_always`).
    Next: that the tables of the lets are the formulas they stand for, on the output trace.
    Design: the meaning of each definition is read off the program itself, as a formula of
    MFOTL with `until` over the names it reads (`letin` binds each defined name to it, in the
@@ -271,9 +262,18 @@ The plan, and where it stands:
    time `τⱼ + N` (`AtTime`), unless excused at that time (`rule_sat`; for the program read
    back, `readback_rule_sat`).
    Events done are those of the output trace (`Proof/OutSat.lean`, `done_sat`).
-   Next: triggers ↔ formulas on it (the paper's `SatRel`),
-   and the logic half: a derivation emitted by the compiler, checked in Lean, sound by an
-   extension of the paper's `RwSound` to until.
+9. **The logic half: local soundness** (`Proof/Logic/`). The enforcement rules of the
+   compiler as a relation `Rw α φ 𝒞` on MFOTL with until, sound in the style of the paper's
+   Figure 5 (`rw_sound`): cause/suppress an event; negation; conjunction (both, or one with
+   the other as a filter); existentials (a constant for the variable when causing,
+   `substC`); until (now, if `0 ∈ I`; or by making the left side false); eventually (the
+   effects at `τᵢ + b`, `b ∈ I`, excused if it holds already); next (at the next time-point,
+   at most one time unit later); chains of nexts; weakening of triggers; alternatives.
+   For a closed formula, satisfied clauses at every time-point give `□φ`
+   (`enforced_always`).
+   Next: lets in the rules (`Cau_e`/`Sup_e`); the bridge from `RuleSat` to `SatRel` on the
+   output trace (triggers ↔ formulas, `dl` from the log of `ν`, excuses ↔ held formulas); a
+   derivation emitted by the compiler, checked in Lean against `Rw`.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`).
