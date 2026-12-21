@@ -7,6 +7,7 @@
 -/
 import Spec.Enforce
 import Proof.Trace
+import Proof.FinEvents
 
 namespace EnfflashVerified.Trace
 open Paper EnfflashCore EnfflashCore.Ext
@@ -268,5 +269,30 @@ theorem run_inv {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) : ∀ (k : 
       obtain ⟨t₁, ⟨tps, hI⟩, ht₁⟩ := run_inv hρ k h0
       obtain ⟨t₁', _, _, hI', ht⟩ := iter_inv X Cau Sup hρ k hI ht₁ h
       exact ⟨t₁', ⟨_, hI'⟩, ht⟩
+
+/-- **A finite database can be appended to the output after a chain, at a time not before its end.** -/
+theorem snoc_ok {σ : Trace Voc.toSignature} {st : XState Voc} {t₁ : ℕ} {tps : List (TP Voc × DB Voc.toSignature)}
+    (hI : InvW X σ st t₁ tps) {τ : ℕ} (ht : t₁ ≤ τ) {D : DB Voc.toSignature} (hD : D.Finite) :
+    ∃ σ', σ.snoc? τ D = some σ' := by
+  obtain ⟨he, hseq, _⟩ := hI
+  have hc : σ.CanSnoc τ D := by
+    refine ⟨⟨_, hseq⟩, hD, fun τ' hτ' => ?_⟩
+    simp only [Trace.lastTs?, hseq, Option.mem_def, Option.map_eq_some_iff] at hτ'
+    obtain ⟨⟨τ'', D'⟩, hl, rfl⟩ := hτ'
+    have hl' : (tps.map (·.1)).getLast? = (tps.getLast?).map (·.1) := by simp [List.getLast?_map]
+    have hl2 : (tps.map fun p => (p.1.τ, p.2)).getLast? = (tps.getLast?).map fun p => (p.1.τ, p.2) := by
+      simp [List.getLast?_map]
+    rw [hl2, Option.map_eq_some_iff] at hl
+    obtain ⟨q, hq, hq'⟩ := hl
+    have := ends_last X he q.1 (by rw [hl', hq]; rfl)
+    simp only [Prod.mk.injEq] at hq'
+    rw [← hq'.1, this]; exact ht
+  exact ⟨_, dif_pos hc⟩
+
+theorem D_fin (ρ : Trace Voc.toSignature) (k : ℕ) : (ρ.D k).Finite := by
+  unfold Trace.D
+  cases h : ρ.seq.get? k with
+  | none => exact Set.finite_empty
+  | some p => exact ρ.finite k p h
 
 end EnfflashVerified.Trace
