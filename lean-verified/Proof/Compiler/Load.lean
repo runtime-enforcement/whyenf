@@ -615,4 +615,191 @@ theorem filter_is : ∀ {reads : List Nat} {e : EF.FE} {s t sf : St} {r : Core.F
     show FilterIs sf s.orders f a.1
     exact filter_is ha hok hle
 
+/-! ### Patterns: each wildcard has a number of its own, from `lo` up to below `hi` -/
+
+theorem read_fresh {p : Nat} {reads rs : List Nat} {s t : St} (h : Runs (Load.read p reads) s rs t) :
+    t.fresh = s.fresh := by
+  unfold Load.read at h
+  obtain ⟨x, t', hm, h2⟩ := runs_bind h
+  have := runs_modify hm; subst this
+  obtain ⟨_, rfl⟩ := runs_pure h2
+  rfl
+
+def ArgIs (sf : St) (lo hi : Nat) : EF.PA → Core.Arg → Prop
+  | .var x, .var k => sf.vars.find x = some k
+  | .lit v, .val w => v = w
+  | .wild, .var k => lo ≤ k ∧ k < hi
+  | _, _ => False
+
+def ArgsIs (sf : St) : Nat → Nat → List EF.PA → List Core.Arg → Prop
+  | _, _, [], [] => True
+  | lo, hi, a :: as, c :: cs => ∃ mid, lo ≤ mid ∧ mid ≤ hi ∧ ArgIs sf mid hi a c ∧ ArgsIs sf lo mid as cs
+  | _, _, _, _ => False
+
+theorem patArg_is {a : EF.PA} {s t sf : St} {r : Core.Arg} (h : Runs (patArg a) s r t) (hle : Le t sf) :
+    ArgIs sf t.fresh s.fresh a r ∧ t.fresh ≤ s.fresh := by
+  cases a with
+  | var x =>
+    unfold patArg at h
+    obtain ⟨k, hk, rfl⟩ := runs_map h
+    obtain ⟨hl, hx, _⟩ := var_le hk
+    exact ⟨hle.vars x k hx, hl.fresh⟩
+  | lit v =>
+    unfold patArg at h
+    obtain ⟨rfl, rfl⟩ := runs_pure h
+    exact ⟨rfl, Nat.le_refl _⟩
+  | wild =>
+    unfold patArg at h
+    obtain ⟨k, hk, rfl⟩ := runs_map h
+    obtain ⟨hl, rfl, _⟩ := fresh_le hk
+    refine ⟨⟨Nat.le_refl _, ?_⟩, hl.fresh⟩
+    unfold fresh at hk
+    obtain ⟨s', t', hg, h2⟩ := runs_bind hk
+    obtain ⟨rfl, rfl⟩ := runs_get hg
+    split at h2
+    · rename_i hlt
+      obtain ⟨u, t'', hs, h3⟩ := runs_bind h2
+      have := runs_set hs; subst this
+      obtain ⟨-, rfl⟩ := runs_pure h3
+      simp only; omega
+    · exact (runs_throw h2).elim
+
+theorem patArgs_is : ∀ {as : List EF.PA} {s t sf : St} {r : List Core.Arg}, Runs (patArgs as) s r t →
+    Ok s → Le t sf → ArgsIs sf t.fresh s.fresh as r ∧ t.fresh ≤ s.fresh
+  | [], s, t, sf, r, h, _, _ => by
+    unfold patArgs at h; obtain ⟨rfl, rfl⟩ := runs_pure h; exact ⟨trivial, Nat.le_refl _⟩
+  | a :: as, s, t, sf, r, h, hok, hle => by
+    unfold patArgs at h
+    obtain ⟨x, t1, hx, h2⟩ := runs_bind h
+    obtain ⟨y, t2, hy, h3⟩ := runs_bind h2
+    obtain ⟨rfl, rfl⟩ := runs_pure h3
+    obtain ⟨hle1, hok1, _⟩ := patArg_step hx hok
+    obtain ⟨hle2, _, _⟩ := patArgs_step hy hok1
+    obtain ⟨ha, hf1⟩ := patArg_is hx (hle2.trans hle)
+    obtain ⟨has, hf2⟩ := patArgs_is hy hok1 hle
+    exact ⟨⟨t1.fresh, hf2, hf1, ha, has⟩, Nat.le_trans hf2 hf1⟩
+
+def AtomIs (sf : St) (ord : AMap (List Nat)) (lo hi : Nat) : EF.GP → Core.Atom → Prop
+  | .eqConst x v, .eq k w => sf.vars.find x = some k ∧ v = w
+  | .event ep, .pred p cargs => sf.numbers.find ep.name = some p ∧
+      ∃ out, OrdList (ord.find ep.name) ep.args out ∧ ArgsIs sf lo hi out cargs
+  | _, _ => False
+
+def ConjIs (sf : St) (ord : AMap (List Nat)) : Nat → Nat → List EF.GP → List Core.Atom → Prop
+  | _, _, [], [] => True
+  | lo, hi, g :: gs, a :: as => ∃ mid, lo ≤ mid ∧ mid ≤ hi ∧ AtomIs sf ord mid hi g a ∧
+      ConjIs sf ord lo mid gs as
+  | _, _, _, _ => False
+
+theorem atom_is {reads : List Nat} {g : EF.GP} {s t sf : St} {r : Core.Atom × List Nat}
+    (h : Runs (atom reads g) s r t) (hok : Ok s) (hle : Le t sf) :
+    AtomIs sf s.orders t.fresh s.fresh g r.1 ∧ t.fresh ≤ s.fresh := by
+  cases g with
+  | eqConst x v =>
+    unfold atom at h
+    obtain ⟨k, t1, hk, h2⟩ := runs_bind h
+    obtain ⟨rfl, rfl⟩ := runs_pure h2
+    obtain ⟨hl, hx, _⟩ := var_le hk
+    exact ⟨⟨hle.vars x k hx, rfl⟩, hl.fresh⟩
+  | event ep =>
+    unfold atom at h
+    obtain ⟨p, t1, hp, h2⟩ := runs_bind h
+    obtain ⟨rfl, hn⟩ := number_le hp
+    obtain ⟨s2, t2, hg, h3⟩ := runs_bind h2
+    obtain ⟨rfl, rfl⟩ := runs_get hg
+    dsimp only at h3
+    split at h3
+    · obtain ⟨u, t3, hu, h4⟩ := runs_bind h3
+      obtain ⟨-, rfl⟩ := runs_pure hu
+      obtain ⟨rs, t4, hr, h5⟩ := runs_bind h4
+      obtain ⟨as, t5, ho, h6⟩ := runs_bind h5
+      obtain ⟨ps, t6, hps, h7⟩ := runs_bind h6
+      obtain ⟨rfl, rfl⟩ := runs_pure h7
+      obtain ⟨hle4, hok4, ho4⟩ := read_step hr hok
+      obtain ⟨rfl, hord⟩ := ordered_eq ho
+      obtain ⟨hargs, hf⟩ := patArgs_is hps hok4 hle
+      obtain ⟨hle6, _, _⟩ := patArgs_step hps hok4
+      refine ⟨⟨(hle4.trans (hle6.trans hle)).numbers _ _ hn, as, ?_, ?_⟩, ?_⟩
+      · rw [← ho4]; exact hord
+      · rw [← read_fresh hr]; exact hargs
+      · rw [← read_fresh hr]; exact hf
+    · obtain ⟨u, t3, hu, _⟩ := runs_bind h3; exact (runs_throw hu).elim
+
+theorem conjunction_is : ∀ {reads : List Nat} {gs : List EF.GP} {s t sf : St} {r : List Core.Atom × List Nat},
+    Runs (conjunction reads gs) s r t → Ok s → Le t sf →
+      ConjIs sf s.orders t.fresh s.fresh gs r.1 ∧ t.fresh ≤ s.fresh
+  | reads, [], s, t, sf, r, h, _, _ => by
+    unfold conjunction at h; obtain ⟨rfl, rfl⟩ := runs_pure h; exact ⟨trivial, Nat.le_refl _⟩
+  | reads, g :: gs, s, t, sf, r, h, hok, hle => by
+    unfold conjunction at h
+    obtain ⟨x, t1, hx, h2⟩ := runs_bind h
+    obtain ⟨y, t2, hy, h3⟩ := runs_bind h2
+    obtain ⟨rfl, rfl⟩ := runs_pure h3
+    obtain ⟨hle1, hok1, ho1⟩ := atom_step hx hok
+    obtain ⟨hle2, _, _⟩ := conjunction_step hy hok1
+    obtain ⟨ha, hf1⟩ := atom_is hx hok (hle2.trans hle)
+    obtain ⟨hc, hf2⟩ := conjunction_is hy hok1 hle
+    rw [ho1] at hc
+    exact ⟨⟨t1.fresh, hf2, hf1, ha, hc⟩, Nat.le_trans hf2 hf1⟩
+
+/-- Each conjunction has numbers of its own for its wildcards. -/
+def ConjsIs (sf : St) (ord : AMap (List Nat)) : List (List EF.GP) → List (List Core.Atom) → Prop
+  | [], [] => True
+  | g :: gs, a :: as => (∃ lo hi, ConjIs sf ord lo hi g a ∧ sf.fresh ≤ lo) ∧ ConjsIs sf ord gs as
+  | _, _ => False
+
+theorem conjunctions_is : ∀ {reads : List Nat} {gs : List (List EF.GP)} {s t sf : St}
+    {r : List (List Core.Atom) × List Nat}, Runs (conjunctions reads gs) s r t → Ok s → Le t sf →
+      ConjsIs sf s.orders gs r.1
+  | reads, [], s, t, sf, r, h, _, _ => by
+    unfold conjunctions at h; obtain ⟨rfl, rfl⟩ := runs_pure h; trivial
+  | reads, g :: gs, s, t, sf, r, h, hok, hle => by
+    unfold conjunctions at h
+    obtain ⟨x, t1, hx, h2⟩ := runs_bind h
+    obtain ⟨y, t2, hy, h3⟩ := runs_bind h2
+    obtain ⟨rfl, rfl⟩ := runs_pure h3
+    obtain ⟨hle1, hok1, ho1⟩ := conjunction_step hx hok
+    obtain ⟨hle2, _, _⟩ := conjunctions_step hy hok1
+    obtain ⟨hc, _⟩ := conjunction_is hx hok (hle2.trans hle)
+    have hcs := conjunctions_is hy hok1 hle
+    rw [ho1] at hcs
+    exact ⟨⟨t1.fresh, s.fresh, hc, (hle2.trans hle).fresh⟩, hcs⟩
+
+/-- **What `Load.clause` gives.** The clause `c'` that the loader takes the `.ef` clause to
+    (lookups that bind moved into guards); its non-empty conjunctions become the guards and its
+    filter the filter, with the numbers of any later state `sf` and the column orders of `s`. -/
+theorem clause_is {c : EF.EClause} {params : List String} {reads : List Nat} {s t sf : St}
+    {r : Core.Clause × List Nat} (h : Runs (Load.clause c params reads) s r t) (hok : Ok s)
+    (hle : Le t sf) :
+    let c' := guardFilterVariables c params
+    let ks := c'.patterns.filter (!·.isEmpty)
+    (ks = [] ∨ ks.length = c'.patterns.length) ∧ ConjsIs sf s.orders ks r.1.guards ∧
+      FilterIs sf s.orders c'.filter r.1.filter := by
+  intro c' ks
+  unfold Load.clause at h
+  dsimp only at h
+  split at h
+  · obtain ⟨u, t1, hu, _⟩ := runs_bind h; exact (runs_throw hu).elim
+  rename_i hlen
+  obtain ⟨u, t1, hu, h2⟩ := runs_bind h
+  obtain ⟨-, rfl⟩ := runs_pure hu
+  try dsimp only at h2
+  split at h2
+  · obtain ⟨u, t2, hu, _⟩ := runs_bind h2; exact (runs_throw hu).elim
+  obtain ⟨u, t2, hu, h3⟩ := runs_bind h2
+  obtain ⟨-, rfl⟩ := runs_pure hu
+  obtain ⟨gr, t3, hg, h4⟩ := runs_bind h3
+  obtain ⟨fr, t4, hf, h5⟩ := runs_bind h4
+  obtain ⟨rfl, rfl⟩ := runs_pure h5
+  obtain ⟨hle3, hok3, ho3⟩ := conjunctions_step hg hok
+  obtain ⟨hle4, _, _⟩ := filter_step hf hok3
+  refine ⟨?_, conjunctions_is hg hok (hle4.trans hle), ?_⟩
+  · simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, ne_eq,
+      decide_eq_true_eq, not_and, Nat.not_lt] at hlen
+    by_cases hk : ks = []
+    · exact .inl hk
+    · exact .inr (Nat.le_antisymm (List.length_filter_le _ _) (hlen hk))
+  · have := filter_is hf hok3 hle
+    rw [ho3] at this; exact this
+
 end EnfflashVerified.LoadProof
