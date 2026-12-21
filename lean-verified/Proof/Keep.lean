@@ -200,6 +200,59 @@ theorem sections_agree (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D 
       (fun s' hs' => h s' (List.mem_cons_of_mem _ hs')) hy
     exact ⟨a1.trans a2, g1.trans g2⟩
 
+/-! ## What a trigger reads, syntactically -/
+
+/-- `E` has what the lets of `P` named in `E` read. -/
+def Closed (E : Set Voc.ℰ) : Prop := ∀ d ∈ P.prog.defs, d.1 ∈ E → itemReads d.2 ⊆ E
+
+open Classical in
+/-- One step of `XInterp`: the value of a let. -/
+def step (T : Tables Voc) (τ : ℕ) (R : Interpretation Voc) (d : Voc.ℰ × Item Voc) :
+    Interpretation Voc :=
+  Function.update R d.1 (XEval d.2 R T τ)
+
+theorem xinterp_eq (W : WorkingSet Voc) :
+    XInterp P.prog W = P.prog.defs.foldl (step W.T W.τ) (fun p => {r | (p, r) ∈ (W.D \ W.S) ∪ W.C}) := rfl
+
+open Classical in
+theorem foldl_agree {E : Set Voc.ℰ} (T : Tables Voc) (τ : ℕ) :
+    ∀ (ds : List (Voc.ℰ × Item Voc)), (∀ d ∈ ds, d.1 ∈ E → itemReads d.2 ⊆ E) →
+    ∀ (R R' : Interpretation Voc), (∀ p ∈ E, R p = R' p) →
+      ∀ p ∈ E, ds.foldl (step T τ) R p = ds.foldl (step T τ) R' p
+  | [], _, _, _, h => h
+  | d :: ds, hc, R, R', h => by
+    simp only [List.foldl_cons]
+    refine foldl_agree T τ ds (fun d' hd' => hc d' (List.mem_cons_of_mem _ hd')) _ _ ?_
+    intro p hp
+    by_cases hq : p = d.1
+    · subst hq
+      simp only [step, Function.update_self]
+      exact xeval_local d.2 T τ fun q hq => h q (hc d List.mem_cons_self hp hq)
+    · simp only [step, Function.update_of_ne hq]; exact h p hp
+
+theorem xinterp_agree {E : Set Voc.ℰ} (hE : Closed P E) (T : Tables Voc) (τ : ℕ)
+    (D : Set (REv Voc)) {x y : Acts Voc} (h : Agree D E x y) :
+    ∀ p ∈ E, XInterp P.prog (ws T τ D x) p = XInterp P.prog (ws T τ D y) p := by
+  rw [xinterp_eq, xinterp_eq]
+  refine foldl_agree T τ P.prog.defs hE _ _ ?_
+  intro p hp
+  ext r
+  exact h (p, r) hp
+
+/-- The clause of the trigger of a rule. -/
+def trigger : Item Voc → Option (Clause Voc)
+  | .rule _ _ _ _ _ _ c => some c
+  | _ => none
+
+theorem dependsOn_of {E : Set Voc.ℰ} (hE : Closed P E) (r : Item Voc)
+    (hr : ∀ c, trigger r = some c → clauseReads c ⊆ E) : DependsOn P r E := by
+  intro T τ D x y h
+  cases r with
+  | rule ℓ α p ts delay next c =>
+    have hc := clause_local c fun q hq => xinterp_agree P hE T τ D h q (hr c rfl hq)
+    simp only [effects, hc]
+  | _ => rfl
+
 /-! ## The rules hold -/
 
 /-- In a `once` section, no rule touches what the rules before it, or itself, read. -/

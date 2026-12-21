@@ -106,8 +106,8 @@ The plan, and where it stands:
    time-point have run, every rule that takes effect at once has done its effect for every
    valuation of its trigger, if no rule run after it (in a later section, or in a `once`
    section the rule itself or one after it) causes or suppresses an event that its trigger
-   reads. Next: which events a trigger reads (syntactically, through the lets), that the
-   effects reach the output (no event both caused and suppressed), deferred effects, and
+   reads; what it reads is any set that has the relations of its trigger and is closed under
+   what the lets in it read (`dependsOn_of`). Next: that the effects reach the output (no event both caused and suppressed), deferred effects, and
    that a run never fails.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
