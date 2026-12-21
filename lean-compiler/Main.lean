@@ -23,6 +23,12 @@ def main (args : List String) : IO UInt32 := do
     | "dump-prepull" =>
       let n := ((← IO.getEnv "PREPULL_N").bind String.toNat?).getD 8
       emit (do prepull true (n := n) (← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars)))
+    | "dump-nformula" =>
+      let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
+      emit (do
+        let sg ← sg
+        let lf ← lformula fixSince true (← typeFormula sg (← sφ >>= Formula.init >>= convertVars))
+        Enf.enforce sg Span.zero true lf)
     | "dump-lformula" =>
       let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
       emit (do lformula fixSince true (← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars)))

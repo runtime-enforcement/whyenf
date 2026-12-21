@@ -85,6 +85,10 @@ module Enfflash = struct
          print_endline (Sexp.to_string (Sformula.sexp_of_t sformula)); exit 0
        | Some "formula" ->
          print_endline (Sexp.to_string (Formula.sexp_of_t (Formula.init sformula))); exit 0
+       | Some "nformula" ->
+         let lf = Lformula.make (Tyformula.of_formula' (Formula.convert_vars (Formula.init sformula))) in
+         let nf = Enforceability.enforce ~verbose:true lf !Global.b_ref in
+         print_endline (Sexp.to_string (Dump.nformula nf)); exit 0
        | Some "prepull" ->
          let f = Tyformula.of_formula' (Formula.convert_vars (Formula.init sformula)) in
          let n = Option.value_map (Sys.getenv "PREPULL_N") ~default:8 ~f:Int.of_string in

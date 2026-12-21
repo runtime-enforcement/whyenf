@@ -1,0 +1,1002 @@
+import Efc.Normalize
+
+/-! Enforceability (`src/enforceability.ml` and the types of `src/nformula.ml`,
+`src/verdict.ml`). Formulas are typed (`TVar`). The OCaml code keeps the held tables
+and the unguarded lets in references: here they are the state of the monad `EM`.
+Where OCaml evaluates the arguments of a call from right to left and this matters
+(the order in which held tables are created), the Lean code does the same. -/
+
+namespace Efc
+namespace Enf
+
+abbrev TF := G TVar
+abbrev TT := Term TVar
+
+def mkF (f : Form TVar Unit) : TF := .mk f ()
+def stableDedupBy {α} (eq : α → α → Bool) (xs : List α) : List α :=
+  (xs.foldl (fun acc x => if acc.any (eq · x) then acc else x :: acc) []).reverse
+def listBeq {α} [BEq α] (a b : List α) : Bool := a.length == b.length && (a.zip b).all fun (x, y) => x == y
+
+/-! ### Triggers, effects, clauses -/
+
+structure Trigger where
+  guards : List (List TF)
+  filter : TF
+
+instance : BEq Trigger := ⟨fun a b => listBeq a.guards b.guards && a.filter == b.filter⟩
+
+namespace Trigger
+def make (f : TF) : Trigger := ⟨[], f⟩
+
+def dedup (t : Trigger) : Trigger :=
+  let guards := stableDedupBy listBeq (t.guards.map (stableDedupBy (· == ·)))
+  let subsumes (smaller larger : List TF) := smaller.all fun c => larger.contains c
+  let idx := guards.zip (List.range guards.length)
+  let guards := (idx.filter fun (d, i) => !idx.any fun (d', j) =>
+    j != i && subsumes d' d && (d'.length < d.length || j < i)).map (·.1)
+  { t with guards }
+
+def toFormula (pos : Bool) (t : Trigger) : TF :=
+  let filter := acSimplify (pushNegs true t.filter)
+  match t.guards with
+  | [] => filter
+  | guards =>
+    let g := mkF (.or .N (guards.map fun fs => mkF (.and .N fs)))
+    if pos then mkF (.and .N [g, filter]) else mkF (.imp .N g filter)
+
+instance : ToSexp Trigger where
+  toSexp t := .list [.list (t.guards.map fun fs => .list (fs.map toSexp)), toSexp t.filter]
+end Trigger
+
+structure Held where
+  name : String
+  args : List TT
+  marker : Bool
+
+inductive Effect where
+  | cau (r : String) (ts : List TT)
+  | sup (r : String) (ts : List TT)
+  | evCau (i : Interval) (r : String) (ts : List TT) (h : Option Held)
+  | evSup (i : Interval) (r : String) (ts : List TT) (h : Option Held)
+  | nextCau (is : List Interval) (r : String) (ts : List TT)
+  | nextTT (is : List Interval)
+  | nextSup (is : List Interval) (r : String) (ts : List TT)
+
+namespace Effect
+def eventualize (i : Interval) (h : Option Held) : Effect → Except String Effect
+  | cau r ts => .ok (evCau i r ts h)
+  | sup r ts => .ok (evSup i r ts h)
+  | _ => .error "Match_failure: Effect.eventualize"
+
+def nextize (is : List Interval) : Effect → Except String Effect
+  | cau r ts => .ok (nextCau is r ts)
+  | sup r ts => .ok (nextSup is r ts)
+  | _ => .error "Match_failure: Effect.nextize"
+
+def mapPredicate (f : Bool → String → String) : Effect → Effect
+  | cau r ts => cau (f true r) ts
+  | sup r ts => sup (f false r) ts
+  | evCau i r ts h => evCau i (f true r) ts h
+  | evSup i r ts h => evSup i (f false r) ts h
+  | nextTT n => nextTT n
+  | nextCau n r ts => nextCau n (f true r) ts
+  | nextSup n r ts => nextSup n (f false r) ts
+
+/-- `Effect.fvs` (through `to_typed`, which has no case for `EventuallySup`). -/
+def fvs (es : List Effect) : Except String (List TVar) := do
+  let vs ← es.mapM fun
+    | cau _ ts | sup _ ts | evCau _ _ ts _ | nextCau _ _ ts | nextSup _ _ ts => pure (Term.fvList ts)
+    | nextTT _ => pure []
+    | evSup .. => throw "Match_failure: Effect.to_typed"
+  return setOfList vs.flatten
+
+def isSimple : Effect → Bool | cau .. | sup .. => true | _ => false
+end Effect
+
+instance : ToSexp Held where
+  toSexp h := .list [.atom h.name, toSexp h.args, .atom (if h.marker then "true" else "false")]
+
+instance : ToSexp Effect where
+  toSexp
+    | .cau r ts => .list [.atom "Cau", .atom r, toSexp ts]
+    | .sup r ts => .list [.atom "Sup", .atom r, toSexp ts]
+    | .evCau i r ts h => .list [.atom "EventuallyCau", toSexp i, .atom r, toSexp ts, toSexp h]
+    | .evSup i r ts h => .list [.atom "EventuallySup", toSexp i, .atom r, toSexp ts, toSexp h]
+    | .nextCau is r ts => .list [.atom "NextCau", toSexp is, .atom r, toSexp ts]
+    | .nextTT is => .list [.atom "NextTT", toSexp is]
+    | .nextSup is r ts => .list [.atom "NextSup", toSexp is, .atom r, toSexp ts]
+
+structure Clause where
+  trigger : Trigger
+  effects : List Effect
+  labels : List String
+
+instance : ToSexp Clause where
+  toSexp c := .list [toSexp c.trigger, .list (c.effects.map toSexp), .list (c.labels.map .atom)]
+
+/-! ### Constraints (`Nformula.Constraints`) -/
+
+inductive Constr where
+  | TT | FF
+  | geq (s : String) (t : Enftype)
+  | leq (s : String) (t : Enftype)
+  | conj (cs : List Constr)
+  | disj (cs : List Constr)
+  deriving Inhabited
+
+namespace Constr
+partial def beq : Constr → Constr → Bool
+  | TT, TT | FF, FF => true
+  | geq s t, geq s' t' | leq s t, leq s' t' => s == s' && t == t'
+  | conj cs, conj ds | disj cs, disj ds => cs.length == ds.length && (cs.zip ds).all fun (c, d) => beq c d
+  | _, _ => false
+instance : BEq Constr := ⟨beq⟩
+
+partial def toSexp : Constr → Sexp
+  | TT => .atom "CTT" | FF => .atom "CFF"
+  | geq s t => .list [.atom "CGeq", .atom s, ToSexp.toSexp t]
+  | leq s t => .list [.atom "CLeq", .atom s, ToSexp.toSexp t]
+  | conj cs => .list [.atom "CConj", .list (cs.map toSexp)]
+  | disj cs => .list [.atom "CDisj", .list (cs.map toSexp)]
+instance : ToSexp Constr := ⟨toSexp⟩
+
+partial def acFlatten : Constr → Constr
+  | conj cs =>
+    let cs := (cs.map acFlatten).flatMap fun | conj xs => xs | TT => [] | c => [c]
+    match cs with | [] => TT | [c] => c | _ => conj cs
+  | disj cs =>
+    let cs := (cs.map acFlatten).flatMap fun | disj xs => xs | FF => [] | c => [c]
+    match cs with | [] => FF | [c] => c | _ => disj cs
+  | c => c
+
+/-- The fold of `ac_simplify` that drops the weaker clauses. -/
+def dropWeaker (parts : Constr → List Constr) (cs : List Constr) : List Constr :=
+  (cs.foldr (fun c (cs, ds) =>
+    let d := parts c
+    let isin (d' : List Constr) := d'.all fun x => d.contains x
+    if ds.any isin then (cs, ds) else (c :: cs, d :: ds)) ([], [])).1
+
+partial def acSimplify : Constr → Constr
+  | conj cs =>
+    let cs := cs.map acSimplify
+    if cs.any (fun | FF => true | _ => false) then FF
+    else match acFlatten (conj cs) with
+      | conj cs' => conj (dropWeaker (fun | disj d => d | c => [c]) cs')
+      | c => c
+  | disj cs =>
+    let cs := cs.map acSimplify
+    if cs.any (fun | TT => true | _ => false) then TT
+    else match acFlatten (disj cs) with
+      | disj cs' => disj (dropWeaker (fun | conj d => d | c => [c]) cs')
+      | c => c
+  | c => c
+end Constr
+
+/-! ### Verdicts (`src/verdict.ml`) -/
+
+inductive Err where
+  | cast (e : String) (t t' : Enftype)
+  | formula (msg : Option String) (f : TF) (t : Enftype)
+  | conj (es : List Err)
+  | disj (es : List Err)
+  | rule (s : String)
+  deriving Inhabited
+
+namespace Err
+partial def beq : Err → Err → Bool
+  | cast e t u, cast e' t' u' => e == e' && t == t' && u == u'
+  | formula m f t, formula m' f' t' => m == m' && f == f' && t == t'
+  | conj es, conj ds | disj es, disj ds => es.length == ds.length && (es.zip ds).all fun (c, d) => beq c d
+  | rule s, rule s' => s == s'
+  | _, _ => false
+instance : BEq Err := ⟨beq⟩
+
+partial def toSexp : Err → Sexp
+  | cast e t t' => .list [.atom "ECast", .atom e, ToSexp.toSexp t, ToSexp.toSexp t']
+  | formula m f t => .list [.atom "EFormula", .atom (if m.isSome then "msg" else "nomsg"), ToSexp.toSexp f, ToSexp.toSexp t]
+  | conj es => .list (.atom "EConj" :: es.map toSexp)
+  | disj es => .list (.atom "EDisj" :: es.map toSexp)
+  | rule _ => .atom "ERule"
+instance : ToSexp Err := ⟨toSexp⟩
+
+partial def acFlatten : Err → Err
+  | conj es =>
+    let es := (es.map acFlatten).flatMap fun | conj xs => xs | c => [c]
+    match es with | [c] => c | _ => conj es
+  | disj es =>
+    let es := (es.map acFlatten).flatMap fun | disj xs => xs | c => [c]
+    match es with | [c] => c | _ => disj es
+  | c => c
+
+def dropWeaker (parts : Err → List Err) (cs : List Err) : List Err :=
+  (cs.foldr (fun c (cs, ds) =>
+    let d := parts c
+    let isin (d' : List Err) := d'.all fun x => d.contains x
+    if ds.any isin then (cs, ds) else (c :: cs, d :: ds)) ([], [])).1
+
+partial def acSimplify : Err → Err
+  | conj es =>
+    let es := es.map acSimplify
+    if es.any (fun | disj [] => true | _ => false) then disj []
+    else match acFlatten (conj es) with
+      | conj es' => conj (dropWeaker (fun | disj d => d | c => [c]) es')
+      | c => c
+  | disj es =>
+    let es := es.map acSimplify
+    if es.any (fun | conj [] => true | _ => false) then conj []
+    else match acFlatten (disj es) with
+      | disj es' => disj (dropWeaker (fun | conj d => d | c => [c]) es')
+      | c => c
+  | c => c
+end Err
+
+inductive Verdict (α : Type) where
+  | possible (xs : List α)
+  | impossible (e : Err)
+  deriving Inhabited
+
+namespace Verdict
+variable {α β : Type}
+def map (f : List α → List β) : Verdict α → Verdict β
+  | possible xs => possible (f xs)
+  | impossible e => impossible e
+def bind (x : Verdict α) (f : List α → Verdict β) : Verdict β :=
+  match x with | possible xs => f xs | impossible e => impossible e
+def conj (f : List α → List α → List α) : Verdict α → Verdict α → Verdict α
+  | impossible c, impossible d => impossible (Err.acSimplify (.conj [c, d]))
+  | impossible c, _ | _, impossible c => impossible c
+  | possible c, possible d => possible (f c d)
+def disj : Verdict α → Verdict α → Verdict α
+  | impossible c, impossible d => impossible (Err.acSimplify (.disj [c, d]))
+  | impossible _, d => d
+  | c, impossible _ => c
+  | possible c, possible d => possible (c ++ d)
+def disjs : List (Verdict α) → Verdict α
+  | [] => impossible (.disj [])
+  | c :: cs => cs.foldl disj c
+def all : List (Verdict α) → Verdict (List α)
+  | [] => possible []
+  | possible c :: cs => match all cs with
+    | possible cs => possible (c :: cs)
+    | impossible e => impossible e
+  | impossible c :: cs => match all cs with
+    | possible _ => impossible c
+    | impossible d => impossible (Err.acSimplify (.disj [c, d]))
+instance [ToSexp α] : ToSexp (Verdict α) where
+  toSexp
+    | possible xs => .list [.atom "Possible", .list (xs.map toSexp)]
+    | impossible e => .list [.atom "Impossible", toSexp e]
+end Verdict
+
+/-- `Etc.cartesian`. -/
+def optAll {α} (xs : List (Option α)) : Option (List α) := xs.mapM id
+
+def cartesian {α} : List (List α) → List (List α)
+  | [] => [[]]
+  | l :: t => let rest := cartesian t; l.flatMap fun x => rest.map (x :: ·)
+
+abbrev Sol := List Clause × Constr
+abbrev Sols := Verdict Sol
+
+instance : ToSexp Sol := ⟨fun (cs, c) => .list [.list (cs.map toSexp), toSexp c]⟩
+
+def tagOptions (name : String) (sols : List Sol) : List Sol :=
+  match sols with
+  | [] | [_] => sols
+  | _ => (sols.zip (List.range sols.length)).map fun ((cs, c), i) =>
+    (cs, Constr.acSimplify (.conj [c, .geq s!"{name}{i}" Enftype.obs]))
+
+/-! ### Switches and lets -/
+
+structure AggInfo where
+  op : AggOp
+  term : TT
+  groups : List TVar
+  result : TVar × Ty
+  incremental : Option String
+
+structure TopInfo where
+  fn : String
+  args : List TT
+  groups : List TVar
+  results : List (TVar × Ty)
+
+inductive Switch where
+  | once (i : Interval) (t : Trigger)
+  | prev (i : Interval) (t : Trigger)
+  | since (i : Interval) (t1 t2 : Trigger)
+  | now (t : Trigger)
+  | agg (ai : AggInfo) (t : Trigger)
+  | top (ti : TopInfo) (t : Trigger)
+
+instance : ToSexp Switch where
+  toSexp
+    | .once i t => .list [.atom "Once", toSexp i, toSexp t]
+    | .prev i t => .list [.atom "Prev", toSexp i, toSexp t]
+    | .since i t1 t2 => .list [.atom "Since", toSexp i, toSexp t1, toSexp t2]
+    | .now t => .list [.atom "Now", toSexp t]
+    | .agg ai t => .list [.atom "Agg", toSexp ai.op, toSexp ai.term, toSexp ai.groups,
+        .list [toSexp ai.result.1, toSexp ai.result.2], toSexp ai.incremental, toSexp t]
+    | .top ti t => .list [.atom "Top", .atom ti.fn, toSexp ti.args, toSexp ti.groups,
+        .list (ti.results.map fun (v, tt) => .list [toSexp v, toSexp tt]), toSexp t]
+
+structure LetD where
+  name : String
+  enftype : Option Enftype
+  args : List (TVar × Option Ty)
+  body : TF
+  origin : TF
+  cauSols : Sols
+  supSols : Sols
+  switchPos : Option Switch := none
+  switchNeg : Option Switch := none
+  filterTrigger : Option Trigger := none
+
+instance : ToSexp LetD where
+  toSexp ld := .list [.atom ld.name, toSexp ld.enftype,
+    .list (ld.args.map fun (v, t) => .list [toSexp v, toSexp t]),
+    toSexp ld.body, toSexp ld.origin, toSexp ld.cauSols, toSexp ld.supSols,
+    toSexp ld.switchPos, toSexp ld.switchNeg, toSexp ld.filterTrigger]
+
+abbrev LetMap := AMap LetD
+
+/-- `Nformula.t`. -/
+structure NFormula where
+  letNames : List String
+  heldNames : List String
+  letMap : LetMap
+  sols : Sols
+
+def sortedLets (m : LetMap) : List LetD :=
+  (m.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
+
+instance : ToSexp NFormula where
+  toSexp nf := .list [.list (nf.letNames.map .atom), .list (nf.heldNames.map .atom),
+    .list ((sortedLets nf.letMap).map toSexp), toSexp nf.sols]
+
+/-! ### Helpers on formulas -/
+
+/-- `make_past_only` (no case for aggregations, `Predicate'`, lets or types). -/
+partial def makePastOnly (p : Bool) (form : TF) : Except String TF := do
+  let keep (f : Form TVar Unit) : TF := .mk f form.info
+  match form.form with
+  | .TT | .FF | .eqConst .. | .pred .. => pure form
+  | .neg f => return keep (.neg (← makePastOnly (!p) f))
+  | .and s fs => return keep (.and s (← fs.mapM (makePastOnly p)))
+  | .or s fs => return keep (.or s (← fs.mapM (makePastOnly p)))
+  | .imp s f g => return keep (.imp s (← makePastOnly (!p) f) (← makePastOnly p g))
+  | .until _ i _ g => if p && i.hasZero then makePastOnly p g else if p then pure (mkF .FF) else pure (mkF .TT)
+  | .since s i f g => return keep (.since s i (← makePastOnly (!p) f) (← makePastOnly p g))
+  | .exists x f => return keep (.exists x (← makePastOnly p f))
+  | .forall x f => return keep (.forall x (← makePastOnly p f))
+  | .prev i f => return keep (.prev i (← makePastOnly p f))
+  | .next .. => if p then pure (mkF .FF) else pure (mkF .TT)
+  | .once i f => return keep (.once i (← makePastOnly p f))
+  | .eventually i f => if i.hasZero then makePastOnly p f else if p then pure (mkF .FF) else pure (mkF .TT)
+  | .historically i f => return keep (.historically i (← makePastOnly p f))
+  | .always i f =>
+    if p && i.hasZero then return keep (.neg (← makePastOnly (!p) (mkF (.neg f))))
+    else if p then pure (mkF .FF) else pure (mkF .TT)
+  | .label s f => return keep (.label s (← makePastOnly p f))
+  | _ => throw "Match_failure: make_past_only"
+
+/-- `map_predicate`. -/
+partial def mapPredicate (f : Bool → String → String) (pol : Bool) (ff : TF) : TF :=
+  let m := mapPredicate f
+  let form : Form TVar Unit := match ff.form with
+    | .TT | .FF | .eqConst .. => ff.form
+    | .agg s op t y g => .agg s op t y (m pol g)
+    | .top s op t y g => .top s op t y (m pol g)
+    | .pred r ts => .pred (f pol r) ts
+    | .pred' r ts g => .pred' (f pol r) ts (m pol g)
+    | .exists x g => .exists x (m pol g)
+    | .forall x g => .forall x (m pol g)
+    | .flet r e vs g h => .flet r e vs (m pol g) (m pol h)
+    | .flet' r e vs g h => .flet' r e vs (m pol g) (m pol h)
+    | .neg g => .neg (m (!pol) g)
+    | .prev i g => .prev i (m pol g)
+    | .once i g => .once i (m pol g)
+    | .historically i g => .historically i (m pol g)
+    | .eventually i g => .eventually i (m pol g)
+    | .always i g => .always i (m pol g)
+    | .next i g => .next i (m pol g)
+    | .and s gs => .and s (gs.map (m pol))
+    | .or s gs => .or s (gs.map (m pol))
+    | .imp s g h => .imp s (m (!pol) g) (m pol h)
+    | .since s i g h => .since s i (m pol g) (m pol h)
+    | .until s i g h => .until s i (m pol g) (m pol h)
+    | .type g ty => .type (m pol g) ty
+    | .label s g => .label s (m pol g)
+  .mk form ff.info
+
+def stripExists (f : TF) : TF := ((allExists f).2.getLast?).getD f
+
+partial def destructNexts (f : TF) : List Interval × List TF :=
+  match f.form with
+  | .next i g => let (is, fs) := destructNexts g; (i :: is, g :: fs)
+  | _ => ([], [])
+
+def Interval.isZero : Interval → Bool | .B a b => a.isZero && b.isZero | .U _ => false
+def Interval.isBounded : Interval → Bool | .B .. => true | .U _ => false
+
+def dummyForVar (x : TVar) : TT :=
+  .const (match x.2 with | .int => .int 0 | .str => .str "" | .float => .float 0.0)
+
+def dummyVar (x : TVar) : TT := .var x
+
+/-! ### Guards -/
+
+/-- The context: the signature, the bound `b`, and whether tables may be guards. -/
+structure Ctx where
+  sg : Sig
+  b : Span
+  allowTable : Bool
+
+def guardQuality (m : LetMap) (r : String) : Bool × Bool :=
+  match m.find r with
+  | some ld =>
+    (ld.switchPos.isNone, match ld.switchPos with
+      | some (.once ..) | some (.prev ..) | some (.since ..) | some (.agg ..) | some (.top ..) => true
+      | _ => false)
+  | none => (false, false)
+
+def findMapIdx {α β} (xs : List α) (f : α → Option β) : Option (Nat × β) :=
+  (xs.zip (List.range xs.length)).findSome? fun (x, i) => (f x).map (i, ·)
+
+partial def pullGuardAux (m : LetMap) (x : TVar) (allowTable : Bool) (trigger : Trigger)
+    (baseGuards : List (List TF)) (p : Bool) (filter : TF) : Option Trigger :=
+  let aux := pullGuardAux m x allowTable trigger baseGuards
+  let xv := dummyVar x
+  let guarded : Option Trigger := some { guards := baseGuards.map (filter :: ·), filter := mkF .TT }
+  match filter.form, p with
+  | .TT, false => some trigger
+  | .FF, true => some trigger
+  | .pred r trms, true =>
+    if trms.any (· == xv) then
+      let (unguardable, isTable) := guardQuality m r
+      if unguardable || (isTable && !allowTable) then none else guarded
+    else none
+  | .eqConst trm _, true => if trm == xv then guarded else none
+  | .neg f, _ => (aux (!p) f).map fun t => { t with filter := acSimplify (mkF (.neg t.filter)) }
+  | .and _ fs, true =>
+    (findMapIdx fs (aux true)).map fun (i, t) =>
+      let form := Form.and .N (fs.take i ++ t.filter :: (fs.drop i).drop 1)
+      { t with filter := acSimplify (.mk form filter.info) }
+  | .and _ fs, false =>
+    (fs.mapM (aux false)).map fun ts =>
+      { guards := ts.flatMap (·.guards), filter := acSimplify (mkF (.and .N (ts.map (Trigger.toFormula false)))) }
+  | .or _ fs, false =>
+    (findMapIdx fs (aux false)).map fun (i, t) =>
+      let form := Form.or .N (fs.take i ++ t.filter :: (fs.drop i).drop 1)
+      { t with filter := acSimplify (.mk form filter.info) }
+  | .or _ fs, true =>
+    (fs.mapM (aux true)).map fun ts =>
+      { guards := ts.flatMap (·.guards), filter := acSimplify (mkF (.or .N (ts.map (Trigger.toFormula true)))) }
+  | .imp _ f1 f2, false =>
+    match aux true f1, aux false f2 with
+    | some t, _ => some { t with filter := acSimplify (mkF (.imp .N t.filter f2)) }
+    | _, some t => some { t with filter := acSimplify (mkF (.imp .N f1 t.filter)) }
+    | _, _ => none
+  | .imp _ f1 f2, true =>
+    match aux false f1, aux true f2 with
+    | some t1, some t2 => some { trigger with guards := t1.guards ++ t2.guards }
+    | _, _ => none
+  | .exists y f, _ | .forall y f, _ =>
+    if x.1 != y.1 then (aux p f).map fun t => { t with filter := f } else none
+  | .label s f, _ => (aux p f).map fun t => { t with filter := .mk (.label s t.filter) filter.info }
+  | .agg _ _ _ _ f, _ | .top _ _ _ _ f, _ => (aux p f).map fun t => { t with filter := filter }
+  | _, _ => none
+
+def tryPullingGuard (m : LetMap) (x : TVar) (p : Bool) (trigger : Trigger) (allowTable : Bool) : Option Trigger :=
+  let xv := dummyVar x
+  let withExisting := !trigger.guards.isEmpty && trigger.guards.all fun fs => fs.any fun g =>
+    match g.form with
+    | .pred r trms =>
+      let (unguardable, isTable) := guardQuality m r
+      if unguardable || (isTable && !allowTable) then false else trms.any (· == xv)
+    | _ => false
+  if withExisting then some trigger
+  else
+    let base := if trigger.guards.isEmpty then [[]] else trigger.guards
+    pullGuardAux m x allowTable trigger base p trigger.filter
+
+def pullGuard (ctx : Ctx) (m : LetMap) (x : TVar) (p : Bool) (trigger : Trigger) : Option Trigger :=
+  let r := tryPullingGuard m x p trigger false
+  let r := match r with
+    | none => if ctx.allowTable then tryPullingGuard m x p trigger true else none
+    | _ => r
+  r.map Trigger.dedup
+
+def triggerVars (t : Trigger) : List TVar := setOfList ((t.filter :: t.guards.flatten).flatMap fv)
+
+def normalizeTrigger (ctx : Ctx) (m : LetMap) (vars : Option (List TVar)) (trigger : Trigger) (p : Bool) :
+    Verdict Trigger :=
+  let vars := vars.getD (triggerVars trigger)
+  vars.foldr (fun x v => match v with
+    | .possible [t] => match pullGuard ctx m x p t with
+      | none => .impossible (.rule "not guarded")
+      | some t => .possible [t]
+    | other => other) (.possible [trigger])
+
+def normalizeTriggerBestEffort (ctx : Ctx) (m : LetMap) (vars : Option (List TVar)) (trigger : Trigger) (p : Bool) :
+    Trigger :=
+  let vars := vars.getD (triggerVars trigger)
+  vars.foldr (fun x t => (pullGuard ctx m x p t).getD t) trigger
+
+def mergeClausesConstr (a b : List Sol) : List Sol :=
+  (cartesian [a, b]).map fun ccs =>
+    let (cs, ks) := ccs.unzip
+    (cs.flatten, Constr.acSimplify (.conj ks))
+
+def fixPredicateNames (m : LetMap) (pol : Bool) (e : String) : String :=
+  match m.find e with
+  | some { switchNeg := some _, .. } => e ++ (if pol then "_pos" else "_neg")
+  | _ => e
+
+def fixSols (m : LetMap) (sols : List Sol) : List Sol :=
+  sols.map fun (clauses, c) =>
+    (clauses.map fun cl =>
+      { trigger := { guards := cl.trigger.guards.map (·.map (mapPredicate (fixPredicateNames m) false)),
+                     filter := mapPredicate (fixPredicateNames m) false cl.trigger.filter },
+        effects := cl.effects.map (Effect.mapPredicate (fixPredicateNames m)), labels := cl.labels }, c)
+
+/-! ### Typing (`types`) -/
+
+structure St where
+  held : List LetD := []
+  unguarded : List Err := []
+
+abbrev EM := StateT St (Except String)
+
+def liftE {α} (x : Except String α) : EM α := StateT.lift x
+
+def setB (b : Span) : Interval → Interval
+  | .U a => .B a b
+  | i => i
+
+def Interval.left : Interval → Span | .B a _ => a | .U a => a
+
+/-- `held_of`. -/
+def heldOf (ctx : Ctx) (m : LetMap) (i : Interval) (f : TF) : EM (Option Held) := do
+  let a := (Interval.left i).minSeconds
+  match i with
+  | .B _ bnd =>
+    if bnd.minSeconds ≥ a then
+      let window := Interval.B (.second 0) (.second (bnd.minSeconds - a))
+      let make (params : List TVar) (f : TF) (args : List TT) : EM (Option Held) := do
+        match normalizeTrigger ctx m (some params) (Trigger.make f) true with
+        | .possible [trigger] =>
+          let trigger := { trigger with filter := ← liftE (makePastOnly true trigger.filter) }
+          let body := mkF (.once window f)
+          let st ← get
+          let name ← match st.held.find? (·.body == body) with
+            | some h => pure h.name
+            | none =>
+              let name := s!"Held{st.held.length}"
+              let imp : Sols := .impossible (.formula none f Enftype.obs)
+              let h : LetD := { name, enftype := none, args := params.map (·, none), body, origin := body, cauSols := imp, supSols := imp, switchPos := some (.once window trigger) }
+              set { st with held := st.held ++ [h] }
+              pure name
+          return some { name, args, marker := a == 0 }
+        | _ => return none
+      let params := fv f
+      match ← make params f (params.map dummyVar) with
+      | some h => return some h
+      | none =>
+        match f.form with
+        | .pred r trms =>
+          match ctx.sg.find? r with
+          | some (.pred p) =>
+            let params := (p.argTtts.zip (List.range p.argTtts.length)).map fun ((_, ttt), k) =>
+              match ttt with | .const tt => some (s!"_h{k}", tt) | _ => none
+            match optAll params with
+            | some params =>
+              if params.length == trms.length then make params (mkF (.pred r (params.map dummyVar))) trms
+              else return none
+            | none => return none
+          | _ => return none
+        | _ => return none
+    else return none
+  | .U _ => return none
+
+def addClauseLabel (s : String) (sols : Sols) : Sols :=
+  sols.map fun ss => ss.map fun (cs, c) => (cs.map fun cl => { cl with labels := s :: cl.labels }, c)
+
+def withFilter (f : TF → TF) (sols : List Sol) : List Sol :=
+  sols.map fun (cs, c) => (cs.map fun cl => { cl with trigger := { cl.trigger with filter := acSimplify (f cl.trigger.filter) } }, c)
+
+def andN (fs : List TF) : TF := mkF (.and .N fs)
+def negF (f : TF) : TF := mkF (.neg f)
+
+def sigEnftype (sg : Sig) (e : String) : Except String Enftype := do
+  match ← sg.findExn e with
+  | .pred p => pure p.enftype
+  | .func _ => throw "unpred is undefined for Funs"
+
+/-- Normalise the triggers of a quantifier's clauses (`Forall` when causing,
+`Exists` when suppressing). -/
+def quantClauses (ctx : Ctx) (m : LetMap) (p : Bool) (sols : List Sol) : Except String Sols := do
+  let vs ← sols.mapM fun (clauses, constr) => do
+    let cvs ← clauses.mapM fun cl => do
+      let vars ← Effect.fvs cl.effects
+      match normalizeTrigger ctx m (some vars) cl.trigger p with
+      | .possible [t] => pure (Verdict.possible [{ cl with trigger := t }])
+      | .impossible e => pure (.impossible e)
+      | _ => throw "Match_failure: normalize_trigger"
+    pure (match Verdict.all cvs with
+      | .possible cls => Verdict.possible [(cls.flatten, constr)]
+      | .impossible e => .impossible e)
+  return Verdict.disjs vs
+
+/-- The clauses of a NEXT, or none. -/
+def nextClauses (is : List Interval) (requireEffect : Bool) (sols : List Sol) : Except String (List Sol) :=
+  sols.filterMapM fun (clauses, constr) => do
+    let cls ← clauses.mapM fun cl => do
+      let suppressed := cl.effects.filterMap fun | .sup r ts => some (mkF (.pred r ts)) | _ => none
+      let trivial := match cl.trigger.filter.form with
+        | .TT => true
+        | _ => suppressed.contains cl.trigger.filter
+      if trivial && cl.effects.all Effect.isSimple && !(requireEffect && cl.effects.isEmpty) && !cl.effects.isEmpty then
+        pure (some { trigger := Trigger.make (mkF .TT), effects := ← cl.effects.mapM (Effect.nextize is), labels := cl.labels })
+      else pure none
+    pure ((optAll cls).map (·, constr))
+
+mutual
+partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
+  let ok (sols : List Sol) : EM Sols := pure (.possible sols)
+  let r : Sols ← match Enftype.isCausable t, Enftype.isSuppressable t with
+  | true, true => pure (.impossible (.formula (some "both") f t))
+  | true, false =>
+    match f.form with
+    | .TT => ok [([{ trigger := Trigger.make (mkF .TT), effects := [], labels := [] }], .TT)]
+    | .pred e terms =>
+      match m.find e with
+      | some df => pure (df.cauSols.map fun sols => sols.map fun (_, c) =>
+          ([{ trigger := Trigger.make (mkF .TT), effects := [.cau s!"Cau_{e}" terms], labels := [] }], c))
+      | none =>
+        if (ctx.sg.find? e).isSome then
+          let et ← liftE (sigEnftype ctx.sg e)
+          if Enftype.isCausable et then
+            ok [([{ trigger := Trigger.make (mkF .TT), effects := [.cau e terms], labels := [] }],
+              .conj [.leq e et, .geq e Enftype.cau])]
+          else pure (.impossible (.cast e Enftype.cau et))
+        else pure (.impossible (.cast e Enftype.obs Enftype.cau))
+    | .neg g => aux ctx m (Enftype.neg t) g
+    | .and _ fs =>
+      let vs ← fs.mapM (aux ctx m t)
+      pure ((Verdict.all vs).bind fun sols =>
+        Verdict.disjs ((cartesian sols).map fun ss =>
+          let (cs, ks) := ss.unzip
+          .possible [(cs.flatten, .conj ks)]))
+    | .or .L (g :: fs) =>
+      return (← aux ctx m t g).map (withFilter fun flt => andN (flt :: fs.map negF))
+    | .or .R fs =>
+      let some g := fs.getLast? | liftE (throw "List.last_exn")
+      let fs := fs.dropLast
+      return (← aux ctx m t g).map (withFilter fun flt => andN (flt :: fs.map negF))
+    | .or _ fs => runOr ctx m t [] fs
+    | .imp .L g h =>
+      return (← aux ctx m (Enftype.neg t) g).map (withFilter fun flt => andN [flt, negF h])
+    | .imp .R g h =>
+      return (← aux ctx m t h).map (withFilter fun flt => andN [flt, g])
+    | .imp _ g h =>
+      let b ← aux ctx m t h
+      let a ← aux ctx m (Enftype.neg t) g
+      return Verdict.disj (a.map (withFilter fun flt => andN [flt, negF h])) (b.map (withFilter fun flt => andN [flt, g]))
+    | .exists x g => aux ctx m t (← liftE (subst [(x, dummyForVar x)] g))
+    | .forall _ g =>
+      match ← aux ctx m t g with
+      | .impossible e => pure (.impossible e)
+      | .possible sols => liftE (quantClauses ctx m false sols)
+    | .eventually i g =>
+      match ← aux ctx m t g with
+      | .impossible e => pure (.impossible e)
+      | .possible sols =>
+        let held ← heldOf ctx m (setB ctx.b i) g
+        let sols ← liftE (sols.filterMapM fun (clauses, constr) => do
+          let cls ← clauses.mapM fun cl => do
+            let trivial := match cl.trigger.filter.form with | .TT => true | _ => false
+            if trivial && cl.effects.all Effect.isSimple then
+              pure (some { cl with effects := ← cl.effects.mapM (Effect.eventualize (setB ctx.b i) held) })
+            else pure none
+          pure (match optAll cls with
+            | some cls => if i.hasZero || cls.any (!·.effects.isEmpty) then some (cls, constr) else none
+            | none => none))
+        match sols with
+        | [] => pure (.impossible (.formula (some "eventually") g t))
+        | sols => ok sols
+    | .until _ i g h =>
+      match g.form with
+      | .TT => aux ctx m t (.mk (.eventually i h) f.info)
+      | _ => if i.hasZero then aux ctx m t h else pure (.impossible (.formula none f t))
+    | .next i g =>
+      if !Interval.isZero i && i.hasZero then
+        let (innerIs, innerFs) := destructNexts g
+        let is := i :: innerIs
+        let fs := g :: innerFs
+        let chainOk := is.length ≤ 1 || !is.any Interval.isBounded
+        let is := is.map (setB ctx.b)
+        let g := fs.getLast?.getD g
+        match ← aux ctx m t g with
+        | .impossible e => pure (.impossible e)
+        | .possible sols =>
+          let sols := if !chainOk then [] else sols
+          match ← liftE (nextClauses is true sols) with
+          | [] => pure (.impossible (.formula (some "next") g t))
+          | sols => ok sols
+      else pure (.impossible (.formula none f t))
+    | .label s g => return addClauseLabel s (← aux ctx m t g)
+    | _ => pure (.impossible (.formula none f t))
+  | false, true =>
+    match f.form with
+    | .FF => ok [([{ trigger := Trigger.make (mkF .TT), effects := [], labels := [] }], .TT)]
+    | .pred e terms =>
+      match m.find e with
+      | some df => pure (df.supSols.map fun sols => sols.map fun (_, c) =>
+          ([{ trigger := Trigger.make f, effects := [.cau s!"Sup_{e}" terms], labels := [] }], c))
+      | none =>
+        if (ctx.sg.find? e).isSome then
+          let et ← liftE (sigEnftype ctx.sg e)
+          if Enftype.isSuppressable et then
+            ok [([{ trigger := Trigger.make f, effects := [.sup e terms], labels := [] }],
+              .conj [.leq e et, .geq e Enftype.sup])]
+          else pure (.impossible (.cast e et Enftype.sup))
+        else pure (.impossible (.cast e Enftype.obs Enftype.sup))
+    | .neg g => aux ctx m (Enftype.neg t) g
+    | .or _ fs =>
+      let vs ← fs.mapM (aux ctx m t)
+      pure ((Verdict.all vs).map fun solsList =>
+        (cartesian solsList).map fun ss => let (cs, ks) := ss.unzip; (cs.flatten, Constr.conj ks))
+    | .and .L (g :: fs) =>
+      return (← aux ctx m t g).map (withFilter fun flt => andN (flt :: fs))
+    | .and .R fs =>
+      let some g := fs.getLast? | liftE (throw "List.last_exn")
+      let fs := fs.dropLast
+      return (← aux ctx m t g).map (withFilter fun flt => andN (flt :: fs))
+    | .and _ fs => runAnd ctx m t [] fs
+    | .imp .L g h =>
+      return (← aux ctx m (Enftype.neg t) g).map (withFilter fun flt => andN [flt, negF h])
+    | .imp .R g h =>
+      return (← aux ctx m t h).map (withFilter fun flt => andN [flt, g])
+    | .imp _ g h =>
+      let b ← aux ctx m t h
+      let a ← aux ctx m (Enftype.neg t) g
+      return Verdict.disj (a.map (withFilter fun flt => andN [flt, negF h])) (b.map (withFilter fun flt => andN [flt, g]))
+    | .forall x g => aux ctx m t (← liftE (subst [(x, dummyForVar x)] g))
+    | .exists _ g =>
+      match ← aux ctx m t g with
+      | .impossible e => pure (.impossible e)
+      | .possible sols => liftE (quantClauses ctx m true sols)
+    | .always i g =>
+      match ← aux ctx m t g with
+      | .impossible e => pure (.impossible e)
+      | .possible sols =>
+        let held ← heldOf ctx m (setB ctx.b i) (acSimplify (negF g))
+        let sols ← liftE (sols.filterMapM fun (clauses, constr) => do
+          let cls ← clauses.mapM fun cl => do
+            let trivial := match cl.trigger.filter.form with | .TT => true | _ => false
+            if trivial && cl.effects.all (fun | .cau .. => true | _ => false) then
+              pure (some { cl with effects := ← cl.effects.mapM (Effect.eventualize (setB ctx.b i) held) })
+            else pure none
+          pure ((optAll cls).map (·, constr)))
+        ok sols
+    | .until s i g h =>
+      if i.hasZero then aux ctx m t (.mk (.and s [g, h]) f.info) else aux ctx m t g
+    | .next i g =>
+      if !Interval.isZero i && i.hasZero then
+        let (innerIs, innerFs) := destructNexts g
+        let is := i :: innerIs
+        let fs := g :: innerFs
+        let chainOk := is.length ≤ 1 || !is.any Interval.isBounded
+        let is := is.map (setB ctx.b)
+        let g := fs.getLast?.getD g
+        match ← aux ctx m t g with
+        | .impossible e => pure (.impossible e)
+        | .possible sols =>
+          let sols := if !chainOk then [] else sols
+          match ← liftE (nextClauses is true sols) with
+          | [] => pure (.impossible (.formula (some "next") g t))
+          | sols => ok sols
+      else pure (.impossible (.formula none f t))
+    | .label s g => return addClauseLabel s (← aux ctx m t g)
+    | _ => pure (.impossible (.formula none f t))
+  | false, false => liftE (throw "Assert_failure: types")
+  return r.map (fixSols m)
+
+/-- The disjunction of an OR's options (when causing), last ones first as in OCaml. -/
+partial def runOr (ctx : Ctx) (m : LetMap) (t : Enftype) (left : List TF) : List TF → EM Sols
+  | [] => pure (.impossible (.disj []))
+  | g :: right => do
+    let rest ← runOr ctx m t (g :: left) right
+    let here ← aux ctx m t g
+    return Verdict.disj (here.map (withFilter fun flt => andN (flt :: (left ++ right).map negF))) rest
+
+partial def runAnd (ctx : Ctx) (m : LetMap) (t : Enftype) (left : List TF) : List TF → EM Sols
+  | [] => pure (.impossible (.disj []))
+  | g :: right => do
+    let rest ← runAnd ctx m t (g :: left) right
+    let here ← aux ctx m t g
+    return Verdict.disj (here.map (withFilter fun flt => andN (flt :: left ++ right))) rest
+end
+
+/-! ### Lets (`type_let`) -/
+
+def typeLetAuxSols (ctx : Ctx) (m : LetMap) (ld : LetD) : EM (Sols × Sols) := do
+  let args := ld.args.map fun (v, _) => dummyVar v
+  let cau ← aux ctx m Enftype.cau ld.body
+  let sup ← aux ctx m Enftype.sup ld.body
+  let cau := cau.map (fixSols m)
+  let sup := sup.map (fixSols m)
+  let setEnftype (e : String) (t : Enftype) (s : Sol) : Sol :=
+    let (clauses, constr) := s
+    (clauses.map fun cl =>
+      let n := if Enftype.isCausable t then s!"Cau_{e}" else s!"Sup_{e}"
+      let g := mkF (.pred n args)
+      { cl with trigger := { guards := if cl.trigger.guards.isEmpty then [[g]] else cl.trigger.guards.map (g :: ·),
+                             filter := cl.trigger.filter } },
+     Constr.acSimplify (.conj [constr, .geq e t, .leq e t]))
+  return (cau.map (·.map (setEnftype ld.name Enftype.cau)), sup.map (·.map (setEnftype ld.name Enftype.sup)))
+
+def typeLetAux (ctx : Ctx) (m : LetMap) (ld : LetD) (trigger : Trigger) :
+    EM (Sols × Sols × Trigger × Option Trigger) := do
+  let (cau, sup) ← typeLetAuxSols ctx m ld
+  let pos := { trigger with filter := ← liftE (makePastOnly true trigger.filter) }
+  let neg := { trigger with filter := ← liftE (makePastOnly false trigger.filter) }
+  let negOpt := if mkF pos.filter.form == mkF neg.filter.form then none else some neg
+  return (cau, sup, pos, negOpt)
+
+def detectIncrementalOnce (m : LetMap) (op : AggOp) (f : TF) : Option String :=
+  let fast := match op with | .sum | .cnt | .avg | .min | .max => true | _ => false
+  if !fast then none
+  else match (stripExists f).form with
+    | .pred name _ => match m.find name with
+      | some df => match (stripExists df.body).form with
+        | .once i _ => if i.isFull then some name else none
+        | _ => none
+      | none => none
+    | _ => none
+
+def typeLet (ctx : Ctx) (m : LetMap) (errors : List Err) (ld : LetD) : EM (LetMap × List Err) := do
+  let body := ld.body
+  let args := ld.args.map fun (v, _) => dummyVar v
+  let g0 := stripExists body
+  let self := mkF (.pred ld.name args)
+  match g0.form with
+  | .since _ i f g =>
+    let ft := normalizeTrigger ctx m none (Trigger.make f) false
+    let gt := normalizeTrigger ctx m none (Trigger.make g) true
+    match ft, gt with
+    | .impossible ef, .impossible eg => return (m, ef :: eg :: errors)
+    | .impossible ef, _ => return (m, ef :: errors)
+    | _, .impossible eg => return (m, eg :: errors)
+    | .possible [tf], .possible [tg] =>
+      let (_, supF, posF, negF') ← typeLetAux ctx m { ld with body := f } tf
+      let (cauG, supG, posG, negG') ← typeLetAux ctx m { ld with body := g } tg
+      let swPos := Switch.since i posF posG
+      let swNeg := match negF', negG' with | some a, some b => some (Switch.since i a b) | _, _ => none
+      let (cau, sup) := if i.hasZero then (cauG, Verdict.conj mergeClausesConstr supF supG)
+        else (Verdict.impossible (.formula (some "since") g Enftype.cau), supF)
+      let cau := cau.map (withFilter fun flt => andN [flt, negF self])
+      let sup := sup.map (withFilter fun flt => andN [flt, self])
+      return (m.set ld.name { ld with cauSols := cau, supSols := sup, switchPos := some swPos, switchNeg := swNeg }, errors)
+    | _, _ => return (m, errors)
+  | .once i f =>
+    match normalizeTrigger ctx m none (Trigger.make f) true with
+    | .impossible e => return (m, e :: errors)
+    | .possible [trigger] =>
+      let (cau, _, pos, neg) ← typeLetAux ctx m { ld with body := f } trigger
+      let cau := if i.hasZero then cau else .impossible (.formula (some "once") g0 Enftype.cau)
+      return (m.set ld.name { ld with cauSols := cau, switchPos := some (.once i pos), switchNeg := neg.map .now }, errors)
+    | _ => return (m, errors)
+  | .prev i f =>
+    match normalizeTrigger ctx m none (Trigger.make f) true with
+    | .impossible e => return (m, e :: errors)
+    | .possible [trigger] =>
+      let (_, _, pos, _) ← typeLetAux ctx m { ld with body := f } trigger
+      return (m.set ld.name { ld with switchPos := some (.prev i pos) }, errors)
+    | _ => return (m, errors)
+  | .agg rv op term groups f =>
+    match normalizeTrigger ctx m none (Trigger.make f) true with
+    | .impossible e => return (m, e :: errors)
+    | .possible [trigger] =>
+      let (_, _, pos, _) ← typeLetAux ctx m { ld with body := f } trigger
+      let ai : AggInfo := { op, term, groups, result := (rv, rv.2), incremental := detectIncrementalOnce m op f }
+      return (m.set ld.name { ld with switchPos := some (.agg ai pos) }, errors)
+    | _ => return (m, errors)
+  | .top results fn targs groups f =>
+    match normalizeTrigger ctx m none (Trigger.make f) true with
+    | .impossible e => return (m, e :: errors)
+    | .possible [trigger] =>
+      let (_, _, pos, _) ← typeLetAux ctx m { ld with body := f } trigger
+      let ti : TopInfo := { fn, args := targs, groups, results := results.map fun v => (v, v.2) }
+      return (m.set ld.name { ld with switchPos := some (.top ti pos) }, errors)
+    | _ => return (m, errors)
+  | _ =>
+    let argSet := setOfList (ld.args.map (·.1))
+    let vars := setUnion (fv g0) argSet
+    match normalizeTrigger ctx m (some vars) (Trigger.make g0) true with
+    | .impossible _ =>
+      let ft := normalizeTriggerBestEffort ctx m (some vars) (Trigger.make g0) true
+      let guardedVars := setOfList (ft.guards.flatten.flatMap fv)
+      let nonArg := (fv g0).filter (!argSet.contains ·)
+      let unguarded := nonArg.filter (!guardedVars.contains ·)
+      let m := m.set ld.name { ld with filterTrigger := some ft }
+      if !unguarded.isEmpty then
+        modify fun st => { st with unguarded := st.unguarded ++ [.rule "unguarded"] }
+      return (m, errors)
+    | .possible [trigger] =>
+      let (cau, sup, pos, neg) ← typeLetAux ctx m ld trigger
+      let ld' := { ld with cauSols := cau, supSols := sup, switchPos := some (.now pos), switchNeg := neg.map .now }
+      return (m.set ld.name ld', errors)
+    | _ => return (m, errors)
+
+def types (ctx : Ctx) (norm : LFormula TVar) : Except String (Verdict NFormula) := do
+  let lets : List LetD := norm.lets.map fun le =>
+    { name := le.name, enftype := le.enftype, args := le.args, body := le.body, origin := le.origin,
+      cauSols := .impossible (.formula none le.body Enftype.cau),
+      supSols := .impossible (.formula none le.body Enftype.sup) }
+  let run : EM (Verdict NFormula) := do
+    let (m, errors) ← lets.foldlM (fun (m, errors) le => do
+      let (m, errors) ← typeLet ctx m errors le
+      let tag (kind : String) (v : Sols) := v.map (tagOptions (le.name ++ kind))
+      let m := match m.find le.name with
+        | some df => m.set le.name { df with cauSols := tag "#cau" df.cauSols, supSols := tag "#sup" df.supSols }
+        | none => m
+      return (m, errors)) (([] : LetMap), ([] : List Err))
+    match errors with
+    | [] =>
+      let sols ← aux ctx m Enftype.cau norm.formula
+      let st ← get
+      match sols, st.unguarded with
+      | .impossible e, _ => return .impossible e
+      | _, errs@(_ :: _) => return .impossible (.conj errs)
+      | _, _ =>
+        let letNames := (lets ++ st.held).map (·.name)
+        let letMap := st.held.foldl (fun (m : LetMap) h => AMap.set m h.name h) m
+        return .possible [{ letNames, letMap, sols, heldNames := st.held.map (·.name) }]
+    | errors => return .impossible (.conj errors)
+  run.run' {}
+
+/-! ### `enforce` -/
+
+/-- `monitorability_error`: is a quantified variable bound only inside a function
+application? -/
+partial def notMonitorable (orig : TF) : Bool :=
+  let rec binds (x : TVar) (ff : TF) : Bool :=
+    let isX (t : TT) := t == dummyVar x
+    match ff.form with
+    | .pred _ trms | .pred' _ trms _ => trms.any isX
+    | .eqConst trm _ => isX trm
+    | .TT | .FF => false
+    | .agg s _ _ y f => (s :: y).any (·.1 == x.1) || binds x f
+    | .top s _ _ y f => (s ++ y).any (·.1 == x.1) || binds x f
+    | .neg f | .exists _ f | .forall _ f | .prev _ f | .once _ f | .historically _ f | .eventually _ f
+    | .always _ f | .next _ f | .type f _ | .label _ f => binds x f
+    | .and _ fs | .or _ fs => fs.any (binds x)
+    | .imp _ a b | .since _ _ a b | .until _ _ a b => binds x a || binds x b
+    | .flet _ _ _ f g | .flet' _ _ _ f g => binds x f || binds x g
+  let rec check (ff : TF) : Bool :=
+    let here := match ff.form with
+      | .exists x f | .forall x f => (fv f).contains x && !binds x f
+      | _ => false
+    here || match ff.form with
+      | .TT | .FF | .eqConst .. | .pred .. => false
+      | .pred' _ _ f | .neg f | .exists _ f | .forall _ f | .prev _ f | .once _ f | .historically _ f
+      | .eventually _ f | .always _ f | .next _ f | .agg _ _ _ _ f | .top _ _ _ _ f | .type f _ | .label _ f => check f
+      | .and _ fs | .or _ fs => fs.any check
+      | .imp _ a b | .since _ _ a b | .until _ _ a b | .flet _ _ _ a b | .flet' _ _ _ a b => check a || check b
+  check orig
+
+def enforce (sg : Sig) (b : Span) (verbose : Bool) (norm : LFormula TVar) : Except String NFormula := do
+  if notMonitorable norm.origin then throw "this formula is not monitorable"
+  if !(fv norm.formula).isEmpty && verbose then throw "this formula is not closed"
+  let v ← match ← types { sg, b, allowTable := false } norm with
+    | .impossible _ => types { sg, b, allowTable := true } norm
+    | ok => pure ok
+  match v with
+  | .impossible _ => throw "this formula is not enforceable"
+  | .possible [nf] => pure nf
+  | .possible _ => throw "Assert_failure: enforce"
+
+end Enf
+end Efc

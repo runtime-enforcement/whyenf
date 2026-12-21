@@ -20,7 +20,8 @@ formulas of the repository and of the benchmarks.
 | Signatures | `other_lexer.mll`, `other_parser.ml`, `sig.ml`, `funcs.ml` | `Efc/Sig.lean` | through typing |
 | Typing (`Tyformula.of_formula'`) | `tyformula.ml`, `tterm.ml`, `MFOTL/ctxt.ml` | `Efc/Typing.lean` | identical on the 238 formulas that type; the 94 others fail in both |
 | Normalisation (`Lformula.make`: `push_negs` … `pull_lets`) | `lformula.ml`, `MFOTL/MFOTL.ml` | `Efc/Normalize.lean` | identical on the 231 formulas that normalise (238 with `-fix-since`; the others fail in both) |
-| Enforceability, extraction | `enforceability.ml`, `extraction.ml` | | |
+| Enforceability (`Enforceability.enforce`) | `enforceability.ml`, `nformula.ml`, `verdict.ml` | `Efc/Enforce.lean` | identical on the 195 enforceable formulas (200 with `-fix-since`); the others fail in both. Error messages, and the table-guard warnings, are not ported yet: the dump shows only the structure of errors |
+| Extraction | `extraction.ml` | | |
 | Compilation to EF | `compiler.ml`, `enfflash.ml` | | |
 
 The lexer works on bytes and takes the longest match, the first rule winning ties, as
@@ -33,7 +34,7 @@ computed exactly from their bits (`Efc/FloatFmt.lean`).
 `lake build` (Lean 4.31, no Mathlib) builds `.lake/build/bin/efc`.
 `efc dump-STAGE FILE` prints a stage, as `ENFFLASH_DUMP=STAGE enfflash.exe -formula FILE`
 does; `test/compare.sh STAGE` compares both on all formulas, with their signatures
-(`test/pairs.py`; stages: `sformula`, `formula`, `convert`, `typed`, `lformula`, and
+(`test/pairs.py`; stages: `sformula`, `formula`, `convert`, `typed`, `lformula`, `nformula`, and
 `prepull`, the formula before `pull_lets`, after the first `PREPULL_N` passes). Extra OCaml
 flags go in `OCAML_FLAGS`; for `-fix-since`, also set `EFC_FIX_SINCE=1` for the Lean side:
 `OCAML_FLAGS=-fix-since EFC_FIX_SINCE=1 test/compare.sh lformula`.
