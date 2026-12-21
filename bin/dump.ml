@@ -64,3 +64,17 @@ let let_def (ld : let_def) =
 let nformula (nf : Nformula.t) =
   l [l (List.map nf.let_names ~f:a); l (List.map nf.held_names ~f:a);
      l (List.map (Map.to_alist nf.let_map) ~f:(fun (_, ld) -> let_def ld)); sols nf.sols]
+
+let tlet_def (ld : Tnformula.let_def) =
+  let u (g : Tyformula.typed_t) = f (Tyformula.untyped g) in
+  l [a ld.name; opt Enftype.sexp_of_t ld.enftype_opt;
+     l (List.map ld.args ~f:(fun (v, t) -> l [var v; opt Dom.sexp_of_tt t]));
+     u ld.body_pos; opt u ld.body_neg_opt;
+     opt switch ld.switch_pos_opt; opt switch ld.switch_neg_opt;
+     l (List.map ld.clauses ~f:clause); opt trigger ld.filter_trigger_opt;
+     a (Bool.to_string ld.force_filter); a (Bool.to_string ld.probe_filter)]
+
+let tnformula (t : Tnformula.t) =
+  l [l (List.map t.let_names ~f:a);
+     l (List.map (Map.to_alist t.let_map) ~f:(fun (_, ld) -> tlet_def ld));
+     l (List.map t.clauses ~f:clause)]
