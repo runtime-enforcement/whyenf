@@ -4,6 +4,7 @@
   constant is a fresh variable that the filter makes equal to it.
 -/
 import Proof.Compiler.Agg
+import Proof.Compiler.LoadProg
 
 namespace EnfflashVerified
 open Paper Efc LoadProof
@@ -258,5 +259,28 @@ theorem trigger_filter_row (hC : Compat M N) {σP σC : Str S.voc.toSignature} (
   obtain ⟨params, reads, rs, s, t', sf, cc, hrun, hok, hle, hoksf, hA, hR, hlift, hfr⟩ := hL
   obtain ⟨v', hv', hc⟩ := trigger_loaded hC hσ ht hrun hok hle hoksf hA hR hlift hs
   exact Mean.clauseF_letF_fbinds hb hc fun y hy => hv' y (by rw [hfr]; exact hcols y hy)
+
+/-- **A clause of the loaded program is `Loaded`** against the final state `sf` of the loader. -/
+theorem loadedIn_loaded {s0 sf : Load.St} (hs0 : Ok s0) (hsf : Ok sf) (hA : Agree M sf)
+    {σP σC : Str S.voc.toSignature} (hR : Reord M sf.orders σP σC) {c : EF.EClause}
+    {params : List String} {cc : Core.Clause} (h : LoadedIn s0 sf c params cc)
+    {ec : enfflash_core.eval.Clause V} (hl : liftClause cc = some ec) :
+    ∃ params' reads rs s t', Runs (Load.clause c params' reads) s (cc, rs) t' ∧ Ok s ∧ Le t' sf ∧
+      Ok sf ∧ Agree M sf ∧ Reord M s.orders σP σC ∧ liftClause cc = some ec := by
+  obtain ⟨reads, rs, s1, t1, hr, h1, h2⟩ := h
+  obtain ⟨-, hok1, ho1⟩ := h1 hs0
+  obtain ⟨-, hokt, hot⟩ := clause_step hr hok1
+  obtain ⟨hle, -, ho2⟩ := h2 hokt
+  refine ⟨params, reads, rs, s1, t1, hr, hok1, hle, hsf, hA, ?_, hl⟩
+  rw [show s1.orders = sf.orders by rw [ho2, hot]]
+  exact hR
+
+theorem loadedIn_Loaded {s0 sf : Load.St} (hs0 : Ok s0) (hsf : Ok sf) (hA : Agree M sf)
+    {σP σC : Str S.voc.toSignature} (hR : Reord M sf.orders σP σC) {c : EF.EClause}
+    {params : List String} {cc : Core.Clause} (h : LoadedIn s0 sf c params cc)
+    {ec : enfflash_core.eval.Clause V} (hl : liftClause cc = some ec) : Loaded M σP σC c ec sf.fresh := by
+  obtain ⟨params', reads, rs, s, t', hr, hok, hle, hsf', hA', hR', hl'⟩ :=
+    loadedIn_loaded hs0 hsf hA hR h hl
+  exact ⟨params', reads, rs, s, t', sf, cc, hr, hok, hle, hsf', hA', hR', hl', rfl⟩
 
 end EnfflashVerified
