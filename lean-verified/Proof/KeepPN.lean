@@ -187,3 +187,42 @@ theorem keep_pn (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (
     · exact keep_pn last len T τ D E hE ss z y hrest hy s' hs' r hr
 
 end EnfflashVerified.Keep
+
+namespace EnfflashVerified.Keep
+open Paper EnfflashCore EnfflashCore.Ext Mono
+
+variable {Voc : Vocabulary} (P : XProgram Voc)
+
+/-- **One step of the enforcer keeps the rules, with polarities.** -/
+theorem saturate_keeps_pn (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Duties Voc) (τ : ℕ)
+    (D : Set (REv Voc)) (O : Set (Duty Voc)) (hO : O ⊆ {o | ∃ k, (o, k) ∈ Ω})
+    (hΩ : ∀ o ∈ Ω, Signed P o.1.sign o.1.event.1) (hP : NoConflict P)
+    (E : Item Voc → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r)
+    (hord : OrderOkPN last E P.prog.sections)
+    {s' : XState Voc} {C S : Set (REv Voc)}
+    (h : Ext.Saturate P last len T Ω τ D O = some (s', C, S)) :
+    (∀ r ∈ P.prog.items, (∃ sec ∈ P.prog.sections, r ∈ sec.2) →
+      Holds P last T τ D (s'.Ω, C, S) r) ∧ (∀ e ∈ S, e ∉ C) ∧ StateOk P s' := by
+  unfold Ext.Saturate at h
+  simp only [Option.map_eq_some_iff] at h
+  obtain ⟨y, hy, hys⟩ := h
+  simp only [Prod.mk.injEq] at hys
+  obtain ⟨hs', hCS⟩ := hys
+  have hx : Consistent P (Ω, {e | ∃ o ∈ O, o.sign = .plus ∧ o.event = e},
+      {e | ∃ o ∈ O, o.sign = .minus ∧ o.event = e}) := by
+    refine ⟨fun o ho => hΩ o ho, ?_, ?_⟩
+    · rintro e ⟨o, ho, hs, rfl⟩
+      obtain ⟨k, hk⟩ := hO ho
+      have := hΩ _ hk; rw [hs] at this; exact this
+    · rintro e ⟨o, ho, hs, rfl⟩
+      obtain ⟨k, hk⟩ := hO ho
+      have := hΩ _ hk; rw [hs] at this; exact this
+  have hc := sections_consistent P last len T τ D P.prog.sections (sections_items P) _ y hx hy
+  have hk := keep_pn P last len T τ D E hE P.prog.sections _ y hord hy
+  have hyeq : y = (s'.Ω, C, S) := by rw [← hs', ← hCS]
+  subst hyeq
+  refine ⟨fun r _ ⟨sec, hsec, hr⟩ => hk sec hsec r hr, fun e he => not_caused P hP hc he, ?_⟩
+  rw [← hs']
+  exact hc.1
+
+end EnfflashVerified.Keep
