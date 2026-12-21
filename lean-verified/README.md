@@ -308,11 +308,21 @@ is left relates them to the formula the compiler was given.
   `liftClause` and `clauseBack`. Its meaning, `clauseF`, must be the trigger's formula
   (`Spec/Formula.lean`), with the numbers that `Load` gives the names. These functions
   must be made total first.
+  `filterOf` is not exact: it drops quantifiers, reads `◇_[0,b] g` as `g` and other
+  temporal operators as `⊤` (`⊥` for `◯`). Measured on the 188 programs
+  (`efc dump-filterstats`): no filter has a quantifier, and the 10 inexact operators (8
+  `◇`, 2 `■`) are all where the translation is weaker (`◇` under a negation, `■` without),
+  so a trigger implies its clause. C1 is therefore an implication, under a decidable
+  polarity condition that the compiler can check.
 * **C2, definitions.** With C1 and `readback_means`, each let, table and aggregation of the
   program means the formula of the let of the compiler it comes from; a held table means
   `◆_[0,b-a] φ'`, so that its excuse at the deadline gives `◇_[a,b] φ` at the trigger
   (with `virtual_rows` and `pastUnder_sound`; `_held ≥ _start` gives a time-point not
   before the trigger, given that `tpv` is ordered as the test `≥` says).
+  Three programs have such a filter in a let (`35_non_transparent`: `Exists0` is
+  `∃x. C(x) ∧ ¬◇B(x)` but holds when `C(x) ∧ ¬B(x)`), so a let may be weaker than its
+  formula. The program then enforces a stronger formula `ψ`, over its own lets: the
+  derivation (C3) is for `ψ`, and a polarity check gives `ψ → φ`.
 * **C3, rules.** The compiler's solutions (clauses: a trigger and effects) come from `φ`
   by the rules of `Rw`. Either `Enf.aux` is proved to follow them, or it emits the
   derivation and a checker in Lean accepts it. Each rule of the program is then weaker

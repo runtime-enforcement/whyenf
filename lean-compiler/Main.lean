@@ -32,6 +32,23 @@ def emit {α} [ToSexp α] : Except String α → IO UInt32
   | .ok x => do IO.println (toSexp x).render; return 0
   | .error e => do IO.eprintln e; return 1
 
+/-- The constructors of a filter (with their polarity) that `filterOf` does not translate
+    exactly: `+` where it gives something weaker (sound for a trigger), `!` where not. -/
+partial def inexact (pos : Bool := true) (f : Enf.TF) : List String :=
+  let bad (k : String) (ok : Bool) := [if ok then s!"+{k}" else s!"!{k}"]
+  match f.form with
+  | .TT | .FF | .eqConst .. | .pred .. | .pred' .. => []
+  | .neg g => inexact (!pos) g
+  | .label _ g => inexact pos g
+  | .and _ gs | .or _ gs => gs.flatMap (inexact pos)
+  | .imp _ g h => inexact (!pos) g ++ inexact pos h
+  | .exists _ g => bad "exists" false ++ inexact pos g
+  | .forall _ g => bad "forall" false ++ inexact pos g
+  | .eventually i g => bad "eventually" (!pos || !i.hasZero && false) ++ inexact pos g
+  | .next .. => bad "next" (!pos)
+  | .flet .. | .flet' .. => []
+  | _ => bad "temporal" pos
+
 def main (args : List String) : IO UInt32 := do
   match args with
   | stage :: f :: rest =>
@@ -67,6 +84,21 @@ def main (args : List String) : IO UInt32 := do
           match EF.compile sg py t >>= EF.Program.toString with
           | .ok s => IO.print s; return 0
           | .error e => IO.eprintln e; return 1
+    | "dump-filterstats" =>
+      -- the constructors of trigger filters that `filterOf` does not translate exactly
+      match ← extracted false sg sφ with
+      | .error e => IO.eprintln e; return 1
+      | .ok (_, t) =>
+        let trigs : List Enf.Trigger := t.clauses.map (·.trigger) ++ t.letMap.flatMap fun (_, d) =>
+          let sw : Option Enf.Switch → List Enf.Trigger
+            | some (.once _ x) | some (.prev _ x) | some (.now x) | some (.agg _ x) | some (.top _ x) => [x]
+            | some (.since _ x y) => [x, y]
+            | none => []
+          sw d.switchPos ++ sw d.switchNeg ++ d.filterTrigger.toList ++ d.clauses.map (·.trigger)
+        let cl := t.clauses.flatMap fun c => inexact true c.trigger.filter
+        let defs := (trigs.drop t.clauses.length).flatMap fun tr => inexact true tr.filter
+        IO.println s!"{trigs.length} rules {cl} defs {defs}"
+        return 0
     | "complexity" | "edg-dot" | "edg-dir" =>
       let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
       let dropMonotone := (← IO.getEnv "EFC_DROP_MONOTONE").isSome
