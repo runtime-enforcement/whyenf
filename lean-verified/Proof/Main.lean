@@ -43,5 +43,6 @@ import Proof.Compiler.Since
 import Proof.Compiler.FilterLet
 import Proof.Compiler.Agg
 import Proof.Compiler.Held
+import Proof.Compiler.LoadProg
 import Proof.Logic.Main
 import Proof.Logic.Lets

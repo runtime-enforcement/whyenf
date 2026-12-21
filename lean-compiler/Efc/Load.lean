@@ -359,25 +359,41 @@ def items : List Item → ItemsAcc → LM ItemsAcc
   | [], acc => pure acc
   | it :: its, acc => do items its (← item acc it)
 
+/-- The excuse of a rule (`0` if none), and the excuses so far. -/
+def ruleExcuse (r : RuleDef) (excuseList : Array (List Core.Clause)) :
+    LM (Nat × Array (List Core.Clause)) :=
+  match r.validate with
+  | some f => do
+    let cs ← excuses (r.trigger.patterns.flatMap guardVars) f
+    let excuseList := excuseList.push cs
+    pure (excuseList.size - 1, excuseList)
+  | none => pure (0, excuseList)
+
+/-- When a rule acts. -/
+def whenOf (r : RuleDef) (excuse : Nat) : LM Core.When :=
+  match r.delay, r.tpOffset with
+  | none, none => pure Core.When.now
+  | some n, none => pure (.delay n.toNat excuse)
+  | none, some n => pure (.next n excuse)
+  | some _, some _ => throw "a rule has a delay and an offset"
+
+def checkWhen (excuse : Nat) (when : Core.When) : LM Unit :=
+  if excuse > 0 && (match when with | .now => true | _ => false) then
+    throw "an immediate rule has a validation filter"
+  else pure ()
+
+def ruleWhen (r : RuleDef) (excuse : Nat) : LM Core.When := do
+  let when ← whenOf r excuse
+  checkWhen excuse when
+  pure when
+
 /-- A rule of the engine, and the excuses so far. -/
 def rule (rules : Array RuleDef) (excuseList : Array (List Core.Clause)) (i : Nat) :
     LM (Core.Rule × Array (List Core.Clause)) := do
   let r := rules[i]!
   let (trigger, _) ← clause r.trigger [] []
-  let (excuse, excuseList) ← match r.validate with
-    | some f => do
-      let env := r.trigger.patterns.flatMap guardVars
-      let cs ← excuses env f
-      let excuseList := excuseList.push cs
-      pure (excuseList.size - 1, excuseList)
-    | none => pure (0, excuseList)
-  let when ← match r.delay, r.tpOffset with
-    | none, none => pure Core.When.now
-    | some n, none => pure (.delay n.toNat excuse)
-    | none, some n => pure (.next n excuse)
-    | some _, some _ => throw "a rule has a delay and an offset"
-  if excuse > 0 && (match when with | .now => true | _ => false) then
-    throw "an immediate rule has a validation filter"
+  let (excuse, excuseList) ← ruleExcuse r excuseList
+  let when ← ruleWhen r excuse
   let event ← number r.event
   let args ← r.params.mapM term
   pure ({ cause := r.action == .cause, event, args, when, trigger }, excuseList)
