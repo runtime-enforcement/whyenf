@@ -6,6 +6,7 @@
   under a valuation that gives the fresh variables the values of their terms.
 -/
 import Proof.Compiler.Clause
+import Proof.Compiler.FormVars
 
 namespace EnfflashVerified
 open Paper Efc
@@ -331,5 +332,125 @@ theorem eventPatterns_sem (hC : Compat M N) (hF : FreshOk M N) {σ : Str S.voc.t
       obtain ⟨hle, v', h1, h2, h3⟩ := eventPatterns_sem hC hF fs n n' gps efs h
         (fun f hf => hev f (.tail _ hf))
       exact ⟨hle, v', h1, h2, h3⟩
+
+theorem mergeFilters_sat {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} :
+    ∀ (rest : List EF.FE) (f : EF.FE), (feF M f).sat σ v i → (∀ e ∈ rest, (feF M e).sat σ v i) →
+      (feF M (rest.foldl EF.FE.and f)).sat σ v i
+  | [], f, hf, _ => hf
+  | e :: rest, f, hf, he => mergeFilters_sat rest (.and f e) ⟨hf, he e (.head _)⟩
+      (fun e' h => he e' (.tail _ h))
+
+/-- The guards of a trigger that hold give patterns that hold. -/
+theorem guards_hold (hC : Compat M N) {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ}
+    {gs : List (List Efc.Enf.TF)} {ps : List (List EF.GP)} (h : EF.decompose gs = .ok ps)
+    (hg : gs = [] ∨ ∃ g ∈ gs, ∀ f ∈ g, ∃ φ, formula (S := S) N f = some φ ∧ φ.sat σ v i) :
+    (gs = [] ↔ ps = []) ∧ (ps = [] ∨ ∃ p ∈ ps, ∀ q ∈ p, GPHolds M σ v i q) := by
+  have hF := decompose_ok h
+  refine ⟨⟨fun e => by subst e; cases hF; rfl, fun e => by subst e; cases hF; rfl⟩, ?_⟩
+  rcases hg with hg | ⟨g, hg, hall⟩
+  · left; rw [hg] at hF; cases hF; rfl
+  · right
+    obtain ⟨p, hp, hgp⟩ := f2_left hF g hg
+    refine ⟨p, hp, fun q hq => ?_⟩
+    obtain ⟨f, hf, hfq⟩ := f2_right hgp q hq
+    obtain ⟨ψ, hψ, hψs⟩ := hall f hf
+    exact guard_pattern hC hfq hψ hψs
+
+/-- The patterns of a let trigger: those of its guards, each with the event patterns. -/
+def snowPatterns (base : List (List EF.GP)) (evps : List EF.GP) : List (List EF.GP) :=
+  match base, evps with
+  | _, [] => base
+  | [], es => [es]
+  | disjs, es => disjs.map (· ++ es)
+
+/-- **The core of a let trigger**, for any choice of the event conjuncts `events ⊆ cs` and the
+    others `rest ⊆ cs`: if all of `cs` hold, so does the clause, under a valuation that gives the
+    fresh variables their values. -/
+theorem snow_core (hC : Compat M N) {σ : Str S.voc.toSignature} (hσ : CmpOk M N σ) (hF : FreshOk M N)
+    {v : Val S.voc} {i : ℕ} {t : Efc.Enf.Trigger} {base : List (List EF.GP)}
+    (hb : EF.decompose t.guards = .ok base)
+    (hg : t.guards = [] ∨ ∃ g ∈ t.guards, ∀ f ∈ g, ∃ φ, formula (S := S) N f = some φ ∧ φ.sat σ v i)
+    {cs events rest : List Efc.Enf.TF}
+    (hcs : ∀ g ∈ cs, ∃ ψ, formula (S := S) N g = some ψ ∧ ψ.sat σ v i)
+    (hev : ∀ g ∈ events, g ∈ cs) (hrest : ∀ g ∈ rest, g ∈ cs)
+    {n n' : ℕ} {evps : List EF.GP} {extraFs : List EF.FE}
+    (hep : (EF.eventPatterns events).run n = .ok ((evps, extraFs), n'))
+    (hw : EF.filterWeaker true (EF.rebuildConj rest) = true) :
+    ∃ v' : Val S.voc, (∀ x, v' (N.var x) = v (N.var x)) ∧
+      EHolds M σ v' i { patterns := snowPatterns base evps,
+                        filter := EF.mergeFilters (EF.filterOf (EF.rebuildConj rest) :: extraFs) } := by
+  have hevh : ∀ f ∈ events, EvHolds (N := N) σ v i f := by
+    intro f hf nm args u rfl
+    obtain ⟨ψ, hψ, hψs⟩ := hcs _ (hev _ hf)
+    simp only [formula, form, Option.some.injEq] at hψ; subst hψ
+    exact hψs
+  obtain ⟨_, v', hv', hgps, hext⟩ := eventPatterns_sem hC hF events n n' evps extraFs hep hevh
+  have hvN := (fresh_agree hC hF hv').1
+  refine ⟨v', hvN, ?_, ?_⟩
+  · -- the guards
+    have hg' : t.guards = [] ∨ ∃ g ∈ t.guards, ∀ f ∈ g, ∃ φ, formula (S := S) N f = some φ ∧ φ.sat σ v' i := by
+      rcases hg with hg | ⟨g, hg, hall⟩
+      · exact .inl hg
+      · refine .inr ⟨g, hg, fun f hf => ?_⟩
+        obtain ⟨φ, hφ, hs⟩ := hall f hf
+        exact ⟨φ, hφ, (formula_congr hφ σ i (fun x => (hvN x).symm)).1 hs⟩
+    obtain ⟨hnil, hbase⟩ := guards_hold hC hb hg'
+    have hevs : ∀ q ∈ evps, GPHolds M σ v' i q := fun q hq => (hgps q hq).1
+    clear hep hgps
+    cases evps with
+    | nil => cases base <;> exact hbase
+    | cons e es =>
+      cases base with
+      | nil => right; exact ⟨_, .head _, hevs⟩
+      | cons b bs =>
+        rcases hbase with hb0 | ⟨p, hp, hph⟩
+        · cases hb0
+        · right
+          refine ⟨p ++ e :: es, List.mem_map.2 ⟨p, hp, rfl⟩, fun q hq => ?_⟩
+          rcases List.mem_append.1 hq with hq | hq
+          · exact hph q hq
+          · exact hevs q hq
+  · -- the filter
+    obtain ⟨φr, hφr, hsr⟩ := rebuild_sat (S := S) (N := N) rest (fun g hg => hcs g (hrest g hg))
+    have hsr' := (formula_congr hφr σ i (fun x => (hvN x).symm)).1 hsr
+    have hf0 := filterOf_weaker hC hσ hw hφr v' i hsr'
+    unfold EF.mergeFilters
+    refine mergeFilters_sat extraFs _ hf0 fun e he => ?_
+    obtain ⟨k, t', d, rfl, _, _, h3, h4⟩ := hext e he
+    simp only [feF, teT, teT_term hC]
+    rw [hσ.eqT]
+    refine ⟨d, by simpa [Term.eval] using h4, ?_⟩
+    rw [term_agree hvN]; exact h3
+
+/-- **A let trigger implies its clause**, under a valuation that is the trigger's but for the
+    fresh variables of the clause. -/
+theorem snowTriggerToClause_weaker (hC : Compat M N) {σ : Str S.voc.toSignature} (hσ : CmpOk M N σ)
+    (hF : FreshOk M N) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
+    {n n' : ℕ} {c : EF.EClause} (h : (EF.snowTriggerToClause sg letMap t).run n = .ok (c, n'))
+    (v : Val S.voc) (i : ℕ) (hs : THolds N σ v i t) :
+    ∃ v' : Val S.voc, (∀ x, v' (N.var x) = v (N.var x)) ∧ EHolds M σ v' i c := by
+  obtain ⟨hg, φ, hφ, hsφ⟩ := hs
+  have hcs := flatten_sat t.filter hφ hsφ
+  simp only [EF.snowTriggerToClause, StateT.run, bind, StateT.bind, pure, StateT.pure, Except.bind,
+    Except.pure] at h
+  cases hd : EF.decompose t.guards with
+  | error e =>
+    simp only [hd, liftM, monadLift, MonadLift.monadLift, StateT.lift, bind, Except.bind] at h
+    cases h
+  | ok base =>
+    simp only [hd, liftM, monadLift, MonadLift.monadLift, StateT.lift, bind, Except.bind, pure, Except.pure] at h
+    split at h
+    · cases h
+    rename_i r hep
+    obtain ⟨⟨evps, extraFs⟩, n1⟩ := r
+    split at h
+    · simp only [throw, throwThe, MonadExceptOf.throw, StateT.bind, StateT.lift, bind, Except.bind] at h
+      cases h
+    rename_i hw
+    simp only [Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    simp only [Bool.not_eq_true', Bool.not_eq_false] at hw
+    exact snow_core hC hσ hF hd hg hcs (fun g hg => (List.mem_filter.1 hg).1)
+      (fun g hg => (List.mem_filter.1 hg).1) hep (by simpa using hw)
 
 end EnfflashVerified

@@ -34,5 +34,6 @@ import Proof.Compiler.Load
 import Proof.Compiler.Guards
 import Proof.Compiler.LoadSem
 import Proof.Compiler.C1
+import Proof.Compiler.Snow
 import Proof.Logic.Main
 import Proof.Logic.Lets

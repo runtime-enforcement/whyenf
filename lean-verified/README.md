@@ -351,7 +351,15 @@ is left relates them to the formula the compiler was given.
   provide: the names agree with the loader's numbers (`Agree`, `Compat`), comparisons hold as
   the functions say (`CmpOk`), `σC` is `σP` with the columns of aggregations reordered
   (`Reord`), and the trigger's filter passes `filterWeaker`.
-* **C2, definitions.** With C1 and `readback_means`, each let, table and aggregation of the
+* **C2, definitions.** Done so far: the trigger of a let without a temporal operator
+  (`snowTriggerToClause`, now total; output unchanged) implies its clause
+  (`Compiler/Snow.lean`, `snowTriggerToClause_weaker`): its filter's conjuncts hold
+  (`flatten_sat`), the events among them become patterns whose fresh variables `_ep…` take
+  the values of their terms (`eventPatterns_sem`; assumed: those numbers are apart from the
+  source variables', `FreshOk`, and the comparison `=` holds of equal values, `CmpOk.eqT`),
+  and the rest is the filter. `Compiler/FormVars.lean`: a formula of the compiler depends only
+  on its variables (`formula_congr`).
+  With C1 and `readback_means`, each let, table and aggregation of the
   program means the formula of the let of the compiler it comes from; a held table means
   `◆_[0,b-a] φ'`, so that its excuse at the deadline gives `◇_[a,b] φ` at the trigger
   (with `virtual_rows` and `pastUnder_sound`; `_held ≥ _start` gives a time-point not
