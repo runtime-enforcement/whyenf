@@ -97,9 +97,11 @@ def ordered {α} [Inhabited α] (name : String) (args : List α) : LM (List α) 
   match (← get).orders.find name with
   | none => pure args
   | some order =>
-    let out := (args.zip order).foldl (fun (out : Array (Option α)) (a, i) => out.set! i (some a))
-      (Array.replicate args.length none)
-    pure (out.toList.map (·.getD default))
+    -- `order` must be a permutation of the positions of `args`: column `j` is the argument
+    -- at the position of `j` in `order`.
+    if order.length == args.length && (List.range args.length).all (order.contains ·) then
+      pure ((List.range args.length).map fun j => args[order.idxOf j]!)
+    else throw s!"the columns of {name} do not match its arguments"
 
 def cmpName : Cmp → String
   | .eq => "==" | .neq => "!=" | .lt => "<" | .le => "<=" | .gt => ">" | .ge => ">="

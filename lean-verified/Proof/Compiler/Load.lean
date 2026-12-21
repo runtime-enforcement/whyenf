@@ -195,15 +195,16 @@ theorem relation_le {n : String} {r : Core.Rel} {s t : St} {p : Nat} (h : Runs (
     · exact hq
   · simp only [hsz, Array.getElem?_push_size]
 
-/-- The arguments of a relation in the order of its columns `o`, if it has one. -/
-def ordList {α : Type} [Inhabited α] (o : Option (List Nat)) (args : List α) : List α :=
+/-- The arguments of a relation in the order of its columns `o`, if it has one: column `j`
+    is the argument at the position of `j` in `o`, which must be a permutation. -/
+def OrdList {α : Type} [Inhabited α] (o : Option (List Nat)) (args out : List α) : Prop :=
   match o with
-  | none => args
-  | some order => ((args.zip order).foldl (fun (out : Array (Option α)) (a, i) => out.set! i (some a))
-      (Array.replicate args.length none)).toList.map (·.getD default)
+  | none => out = args
+  | some order => order.length = args.length ∧ (∀ j < args.length, j ∈ order) ∧
+      out = (List.range args.length).map fun j => args[order.idxOf j]!
 
 theorem ordered_eq {α : Type} [Inhabited α] {n : String} {args r : List α} {s t : St}
-    (h : Runs (ordered n args) s r t) : t = s ∧ r = ordList (s.orders.find n) args := by
+    (h : Runs (ordered n args) s r t) : t = s ∧ OrdList (s.orders.find n) args r := by
   unfold ordered at h
   obtain ⟨s', t', hg, h2⟩ := runs_bind h
   obtain ⟨rfl, rfl⟩ := runs_get hg
@@ -212,9 +213,13 @@ theorem ordered_eq {α : Type} [Inhabited α] {n : String} {args r : List α} {s
     obtain ⟨rfl, rfl⟩ := runs_pure h2
     exact ⟨rfl, by rw [hn]; rfl⟩
   · rename_i o hn
-    obtain ⟨rfl, rfl⟩ := runs_pure h2
-    exact ⟨rfl, by rw [hn]; rfl⟩
-
+    split at h2
+    · rename_i hc
+      obtain ⟨rfl, rfl⟩ := runs_pure h2
+      simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range,
+        List.contains_iff_mem] at hc
+      exact ⟨rfl, by rw [hn]; exact ⟨hc.1, hc.2, rfl⟩⟩
+    · exact (runs_throw h2).elim
 
 theorem test_le {op : EF.Cmp} {s t : St} {p : Nat} (h : Runs (test op) s p t) (hs : Ok s) :
     Le s t ∧ Ok t ∧ (∃ q, t.testRels.find? (·.1 == op) = some (q, p)) ∧ t.orders = s.orders := by
@@ -535,7 +540,8 @@ theorem cmpIs_le {s t : St} (h : Le s t) {op : EF.Cmp} {p : Nat} (hc : CmpIs s o
 def FilterIs (sf : St) (ord : AMap (List Nat)) : EF.FE → Core.Filter → Prop
   | .bool true, .tt => True
   | .bool false, .ff => True
-  | .lookup n args, .pred p cts => sf.numbers.find n = some p ∧ TermIs.TermsIs sf (ordList (ord.find n) args) cts
+  | .lookup n args, .pred p cts => sf.numbers.find n = some p ∧
+      ∃ out, OrdList (ord.find n) args out ∧ TermIs.TermsIs sf out cts
   | .cmp l op r, .pred p [cl, cr] => CmpIs sf op p ∧ TermIs sf l cl ∧ TermIs sf r cr
   | .and a b, .and ca cb => FilterIs sf ord a ca ∧ FilterIs sf ord b cb
   | .or a b, .or ca cb => FilterIs sf ord a ca ∧ FilterIs sf ord b cb
@@ -559,9 +565,8 @@ theorem filter_is : ∀ {reads : List Nat} {e : EF.FE} {s t sf : St} {r : Core.F
     obtain ⟨hle2, hok2, ho2⟩ := read_step hr hok
     obtain ⟨rfl, has⟩ := ordered_eq ho
     obtain ⟨hle4, _, _⟩ := terms_step hts hok2
-    refine ⟨(hle2.trans (hle4.trans hle)).numbers n p hn, ?_⟩
-    rw [← ho2, ← has]
-    exact terms_is hts hok2 hle
+    refine ⟨(hle2.trans (hle4.trans hle)).numbers n p hn, as, ?_, terms_is hts hok2 hle⟩
+    rw [← ho2]; exact has
   | reads, .cmp l op r', s, t, sf, r, h, hok, hle => by
     unfold Load.filter at h
     obtain ⟨p, t1, hp, h2⟩ := runs_bind h

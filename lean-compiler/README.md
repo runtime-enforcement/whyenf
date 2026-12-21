@@ -156,3 +156,8 @@ make `Since0` true), so the earlier rule's effects can only shrink. All 188 prog
 The check also asks that rules deferred to a later time-point (`next n`) defer by at least one:
 a duty due at the current time-point would come after its time-point has started. All 188
 programs pass.
+
+- `Load.var`/`Load.fresh` fail rather than let variable numbers (up from 0) meet wildcard
+  numbers (down from 2³²-1); `Load.ordered` fails unless the column order is a permutation of
+  the arguments. Neither changes the output of any test program; both are facts the proof of
+  `Load.clause` (`lean-verified/Proof/Compiler/Load.lean`) needs.
