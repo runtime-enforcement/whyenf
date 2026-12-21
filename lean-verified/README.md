@@ -142,9 +142,11 @@ The plan, and where it stands:
    computes for the section (`secLevels`), the names of relations of rows are `N`, and the
    conditions are derived flow by flow (`flowOk_term`, `ruleFlows_back`, `colFlows_back`,
    `aggFlows_back`, `defFlows_back`). What remains assumed: the functions declared strict are
-   stable, and the base values `B₀` are finite and hold the program's constants (`DefExtras`,
-   `RuleExtras`) and the values given (events, tables, earlier effects). Next: choose `B₀`
-   from the program and the trace and show it finite at each time-point, which yields that
+   stable, and the base values `B₀` are finite and hold the program's constants and the
+   values given (events, tables, earlier effects). `readback_fixpoints_end` takes the terms,
+   aggregations and constants from the program itself (`tmsOf`, `agsOf`, `domsOf`,
+   `constsOf`, finite). Next: show such a `B₀` exists at each time-point (finitely many
+   events given; tables and effects stay finite by the same bounds), which yields that
    `Saturate` never fails for want of a fixpoint.
    Next: that the tables of the lets are the formulas they stand for, on the output trace.
 

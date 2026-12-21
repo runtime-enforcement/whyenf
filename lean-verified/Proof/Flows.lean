@@ -625,4 +625,146 @@ theorem readback_sections_end (stable : ℕ → Bool) (hflow : Efc.Check.flowOk 
 
 end
 
+/-! ### Terms, aggregations and constants of a program -/
+
+def itemTerms : Paper.Item S.voc → List (Paper.Term S.voc)
+  | .rule _ _ _ ts _ _ _ => ts
+  | .let_ _ false _ cols _ => Fin.colTerms cols
+  | .table _ false _ cols _ _ _ => Fin.colTerms cols
+  | _ => []
+
+def itemClauses : Paper.Item S.voc → List (Paper.Clause S.voc)
+  | .rule _ _ _ _ _ _ c | .let_ _ _ _ _ c | .table _ _ _ _ _ c _ | .agg _ _ _ _ _ _ c => [c]
+  | _ => []
+
+def clauseConsts : Paper.Clause S.voc → Set V
+  | .guarded π _ => {d | ∃ κ ∈ π.toList, d ∈ Fin.guardConsts κ}
+  | .filter _ => ∅
+
+def itemAgs : Paper.Item S.voc → List (U32 × List (Paper.Term S.voc))
+  | .agg _ _ _ g ss _ _ => [(g, ss)]
+  | _ => []
+
+def itemDoms : Paper.Item S.voc → List (Set U32)
+  | .agg _ _ _ _ _ _ (.guarded π _) => π.toList.map Fin.guardVars
+  | _ => []
+
+def tmsOf (P : Ext.XProgram S.voc) : List (Paper.Term S.voc) := P.prog.items.flatMap (itemTerms S)
+def agsOf (P : Ext.XProgram S.voc) : List (U32 × List (Paper.Term S.voc)) := P.prog.items.flatMap (itemAgs S)
+def domsOf (P : Ext.XProgram S.voc) : List (Set U32) := P.prog.items.flatMap (itemDoms S)
+
+/-- The constants of a program: of its guards and of the terms of its effects. -/
+def constsOf (P : Ext.XProgram S.voc) : Set V :=
+  {d | ∃ it ∈ P.prog.items, (∃ c ∈ itemClauses S it, d ∈ clauseConsts S c) ∨ ∃ t ∈ itemTerms S it, d ∈ t.consts}
+
+theorem guardConsts_finite (κ : Paper.EGuard S.voc) : (Fin.guardConsts κ).Finite := by
+  refine ((List.finite_toSet κ.toList).biUnion fun γ _ =>
+    (show ({a | (∃ q args, γ = .pred q args ∧ Paper.GArg.val a ∈ args) ∨ ∃ x, γ = .eq x a} : Set V).Finite from ?_)).subset ?_
+  · cases γ with
+    | pred q args =>
+      refine ((List.finite_toSet args).biUnion fun g _ =>
+        (show ({a | g = Paper.GArg.val a} : Set V).Finite from
+          Set.Subsingleton.finite fun a ha b hb => by
+            simp only [Set.mem_setOf_eq] at ha hb; rw [ha] at hb; cases hb; rfl)).subset ?_
+      rintro a (⟨q', args', he, ha⟩ | ⟨x, he⟩)
+      · cases he; exact Set.mem_biUnion ha rfl
+      · cases he
+    | eq y c =>
+      refine (Set.finite_singleton c).subset ?_
+      rintro a (⟨q', args', he, _⟩ | ⟨x, he⟩)
+      · cases he
+      · cases he; rfl
+  · rintro a ⟨γ, hγ, h⟩
+    exact Set.mem_biUnion hγ h
+
+theorem clauseConsts_finite (c : Paper.Clause S.voc) : (clauseConsts S c).Finite := by
+  cases c with
+  | guarded π φ =>
+    exact ((List.finite_toSet π.toList).biUnion fun κ _ => guardConsts_finite S κ).subset
+      fun d ⟨κ, hκ, hd⟩ => Set.mem_biUnion hκ hd
+  | filter φ => exact Set.finite_empty
+
+theorem constsOf_finite (P : Ext.XProgram S.voc) : (constsOf S P).Finite := by
+  refine ((List.finite_toSet P.prog.items).biUnion (t := fun it =>
+      (⋃ c ∈ {c | c ∈ itemClauses S it}, clauseConsts S c) ∪ ⋃ t ∈ {t | t ∈ itemTerms S it}, t.consts)
+    fun it _ => (((List.finite_toSet (itemClauses S it)).biUnion fun c _ => clauseConsts_finite S c).union
+      ((List.finite_toSet (itemTerms S it)).biUnion fun t _ => Paper.Term.consts_finite t))).subset ?_
+  rintro d ⟨it, hit, (⟨c, hc, hd⟩ | ⟨t, ht, hd⟩)⟩
+  · exact Set.mem_biUnion hit (Or.inl (Set.mem_biUnion hc hd))
+  · exact Set.mem_biUnion hit (Or.inr (Set.mem_biUnion ht hd))
+
+theorem domsOf_finite (P : Ext.XProgram S.voc) : ∀ F ∈ domsOf S P, F.Finite := by
+  intro F hF
+  simp only [domsOf, List.mem_flatMap] at hF
+  obtain ⟨it, _, hF⟩ := hF
+  unfold itemDoms at hF
+  split at hF
+  · obtain ⟨κ, _, rfl⟩ := List.mem_map.1 hF
+    exact Fin.guardVars_finite κ
+  · cases hF
+
+theorem constsIn_of {P : Ext.XProgram S.voc} {B₀ : Set V} (hB : constsOf S P ⊆ B₀) {it : Paper.Item S.voc}
+    (hit : it ∈ P.prog.items) {c : Paper.Clause S.voc} (hc : c ∈ itemClauses S it) : Fin.ConstsIn B₀ c := by
+  cases c with
+  | guarded π φ => exact fun κ hκ d hd => hB ⟨it, hit, .inl ⟨_, hc, κ, hκ, hd⟩⟩
+  | filter φ => trivial
+
+theorem defExtras_of {P : Ext.XProgram S.voc} {B₀ : Set V} (hB : constsOf S P ⊆ B₀) :
+    ∀ d ∈ P.prog.defs, DefExtras S B₀ (tmsOf S P) (agsOf S P) (domsOf S P) d.2 := by
+  intro d hd
+  simp only [Paper.Program.defs, List.mem_filterMap, Option.map_eq_some_iff] at hd
+  obtain ⟨it, hit, q, _, rfl⟩ := hd
+  have hterm : ∀ t ∈ itemTerms S it, t ∈ tmsOf S P := fun t ht =>
+    List.mem_flatMap.2 ⟨it, hit, ht⟩
+  cases it with
+  | let_ ℓ filt p cols c =>
+    cases filt with
+    | false => exact ⟨constsIn_of S hB hit (by simp [itemClauses]), hterm⟩
+    | true => trivial
+  | table ℓ lag p cols w a r =>
+    cases lag with
+    | false => exact ⟨constsIn_of S hB hit (by simp [itemClauses]), hterm⟩
+    | true => trivial
+  | agg ℓ p cols g ss gs c =>
+    refine ⟨constsIn_of S hB hit (by simp [itemClauses]), List.mem_flatMap.2 ⟨_, hit, by simp [itemAgs]⟩, ?_⟩
+    rintro π φs rfl κ hκ
+    exact List.mem_flatMap.2 ⟨_, hit, by simp only [itemDoms]; exact List.mem_map_of_mem hκ⟩
+  | _ => trivial
+
+theorem ruleExtras_of {P : Ext.XProgram S.voc} {B₀ : Set V} (hB : constsOf S P ⊆ B₀) :
+    ∀ s' ∈ P.prog.sections, ∀ it ∈ s'.2, RuleExtras S B₀ (tmsOf S P) it := by
+  intro s' hs' it hit
+  have hit' : it ∈ P.prog.items := by
+    rcases Ext.sectionsAux_mem _ none s' hs' it hit with h | ⟨_, h, _⟩
+    · exact h
+    · cases h
+  cases it with
+  | rule ℓ α p ts dl nx c =>
+    exact ⟨constsIn_of S hB hit' (by simp [itemClauses]), fun t ht =>
+      ⟨List.mem_flatMap.2 ⟨_, hit', ht⟩, fun d hd => hB ⟨_, hit', .inr ⟨t, ht, hd⟩⟩⟩⟩
+  | _ => trivial
+
+section
+variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)}
+  (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
+  (hk : liftRels table l.rels = some kinds)
+
+include hok hA hp hk in
+/-- **The `fixpoint` sections of the program read back end**, whenever the values given are
+    among finitely many (`B₀`, which holds the program's constants). -/
+theorem readback_fixpoints_end (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
+    (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
+    (B₀ : Set V) (hB : B₀.Finite) (hc : constsOf S (readback S l prog kinds ws) ⊆ B₀)
+    {s' : Paper.SecKind × List (Paper.Item S.voc)} (hs' : s' ∈ (readback S l prog kinds ws).prog.sections)
+    (hfix : s'.1 = .fixpoint) (last : Bool) (len : ℕ) (T : Paper.Tables S.voc) (τ : ℕ)
+    (D : Set (Paper.REv S.voc)) (hD : ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B₀)
+    (hT : ∀ q t row, (t, row) ∈ T q → ∀ d ∈ row, d ∈ B₀) (x : Ext.Acts S.voc)
+    (hx0 : ∀ e ∈ x.2.1 ∪ x.2.2, ∀ d ∈ e.2, d ∈ B₀) :
+    (Paper.repeatUntilUnchanged (Ext.pass (readback S l prog kinds ws) last len s'.2 T τ D) x).isSome :=
+  readback_sections_end S table hok hA hp hk stable hflow O hstab B₀ hB _ _ _
+    (domsOf_finite S _) (defExtras_of S hc) (ruleExtras_of S hc) hs' hfix last len T τ D hD hT x hx0
+
+end
+
 end EnfflashVerified
