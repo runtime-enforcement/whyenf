@@ -23,3 +23,4 @@ import Proof.NuLog
 import Proof.RuleSat
 import Proof.ReadSat
 import Proof.OutSat
+import Proof.Logic.Main
