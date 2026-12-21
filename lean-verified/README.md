@@ -189,8 +189,17 @@ The plan, and where it stands:
    `agg ȳ g s̄ ḡ (clauseF c)` for fresh outputs `ȳ` (`agg_meaning`, with `ABinds`: each
    conjunction of guards binds the same variables). The compiler's check has new
    conditions for `Binds` and `FBinds` (`Check.meaningConds`; all 188 programs pass).
-   Next: these hypotheses and the arities for the readback, from the check, and the run of
-   `runSpec` as such a sequence of time-points.
+   Done (`readback_means`, `Proof/ReadMean.lean`; axioms `propext`, `Classical.choice`,
+   `Quot.sound`): for a program that passes the check (`ok`, `flowOk`, `meaningOk`), on any
+   sequence of time-points with nondecreasing timestamps, each definition of the program
+   read back means its formula (`DefMeans`) on `outStr`. The order, `Binds`, `FBinds` and
+   `ABinds` come from the check (`Proof/Binds.lean`). One hypothesis remains, `Arity`: the
+   rows of the interpretations have the arities `S.ι` of their names. `S.ι` is a parameter
+   of the semantics, which nothing ties yet to the widths of the program, and inputs and
+   the rows of comparisons may have any length; it amounts to well-typed inputs and
+   `S.ι` = the widths. Next: the run of `runSpec` as such a sequence of time-points (the
+   tables of its states are `tabs`), then the duty invariant (every rule holds at every
+   time-point) and the logic half.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`).
