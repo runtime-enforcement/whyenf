@@ -32,5 +32,6 @@ import Proof.Compiler.Filter
 import Proof.Compiler.Clause
 import Proof.Compiler.Load
 import Proof.Compiler.Guards
+import Proof.Compiler.LoadSem
 import Proof.Logic.Main
 import Proof.Logic.Lets
