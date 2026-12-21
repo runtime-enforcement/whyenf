@@ -194,4 +194,6 @@ programs pass.
   recursion (`compileLets`). Outputs unchanged. An alias let is now inlined only where this
   is safe (`inlineSafe`): no capture, and, if it has such variables, at most one copy per
   conjunction (two copies would share them, a stronger clause). `compressAliasLets` is total
-  (fuel: the number of lets), and inlining is by structural recursions.
+  (fuel: the number of lets), and inlining is by structural recursions. An alias is inlined
+  only if its existential variables are not names of the items and rules that use it
+  (`namesAt`). Same output.

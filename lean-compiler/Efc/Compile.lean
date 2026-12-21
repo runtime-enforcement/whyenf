@@ -851,6 +851,25 @@ def inlineInClause (a : LetDef) (cl : EClause) : Except String EClause := do
 /-- The lets among the items. -/
 def Program.itemLets (p : Program) : List LetDef := p.items.filterMap fun | .let_ d => some d | _ => none
 
+def clauseVars (cl : EClause) : List String :=
+  cl.patterns.flatten.flatMap gpVars ++ feVars cl.filter
+
+def mentionsIn (n : String) (cl : EClause) : Bool :=
+  cl.patterns.flatten.any fun | .event ep => ep.name == n | _ => false
+
+/-- The names of the variables of the items and rules of `p` that mention `n`, other than `n`. -/
+def Program.namesAt (p : Program) (n : String) : List String :=
+  p.items.flatMap (fun
+    | .let_ d => if d.name == n || !mentionsIn n d.clause then [] else d.params.map (·.1) ++ clauseVars d.clause
+    | .table d => if !mentionsIn n d.add && !(d.remove.any (mentionsIn n)) then [] else
+        d.columns.map (·.1) ++ clauseVars d.add ++ (d.remove.map clauseVars).getD []
+    | .agg d => if !mentionsIn n d.clause then [] else
+        d.columns.map (·.1) ++ teVars d.term ++ d.groups ++ [d.result.1] ++ clauseVars d.clause
+    | .top d => if !mentionsIn n d.clause then [] else
+        d.columns.map (·.1) ++ tesVars d.args ++ d.groups ++ d.results.map (·.1) ++ clauseVars d.clause) ++
+  p.rules.flatMap (fun r => if !mentionsIn n r.trigger then [] else
+    tesVars r.params ++ clauseVars r.trigger ++ (r.validate.map feVars).getD [])
+
 def mapTable (f : EClause → Except String EClause) (td : TableDef) : Except String TableDef := do
   pure { td with add := ← f td.add, remove := ← td.remove.mapM f }
 
@@ -907,10 +926,13 @@ def compressAliasLetsN : Nat → Program → Except String Program
   let paramsGuardBound (a : LetDef) : Bool :=
     let b := guardBoundVars a.clause
     a.params.all fun (q, _) => b.contains q
+  let fresh (a : LetDef) : Bool :=
+    let names := p.namesAt a.name
+    (innerVars a).all (!names.contains ·)
   let cand := p.itemLets.find? fun a =>
     let u := countRefs p a.name
     u ≥ 1 && u ≤ 4 && a.clause.patterns.length ≤ 1 && !selfRecursive a && paramsGuardBound a &&
-    noFilterRefs a && guardSitesSafe a
+    noFilterRefs a && guardSitesSafe a && fresh a
   match cand with
   | none => return p
   | some a => compressAliasLetsN fuel (← mapClauses p (inlineInClause a) a.name)
