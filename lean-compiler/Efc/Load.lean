@@ -414,16 +414,35 @@ def sectionList (rules : Array RuleDef) : List (Bool × List Nat) → Array (Lis
     let (ex, out) ← ruleList rules indices ex #[]
     sectionList rules rest ex (secs.push { fixpoint, rules := out.toList })
 
+/-- The column orders of the aggregations, each set once. -/
+def setOrders : List (String × List Nat) → LM Unit
+  | [] => pure ()
+  | (n, o) :: rest => do
+    if ((← get).orders.find n).isSome then throw s!"{n} is defined twice"
+    modify fun s => { s with orders := s.orders.set n o }
+    setOrders rest
+
+/-- Relations, declared in order. -/
+def declare : List (String × Core.Rel) → LM Unit
+  | [] => pure ()
+  | (n, r) :: rest => do
+    discard <| relation n r
+    declare rest
+
+/-- The builtin relations that are not declared yet. -/
+def declareBuiltins : List String → LM Unit
+  | [] => pure ()
+  | n :: rest => do
+    if ((← get).numbers.find n).isNone then discard <| relation n (.rows 1 false)
+    declareBuiltins rest
+
 /-- The program of the engine. -/
 def load (pg : Program) : Except String Core.Loaded := do
   let go : LM Core.Loaded := do
-    for (n, o) in ← StateT.lift (aggOrders pg.items) do
-      if ((← get).orders.find n).isSome then throw s!"{n} is defined twice"
-      modify fun s => { s with orders := s.orders.set n o }
-    for e in pg.eventDecls do discard <| relation e.name (.rows e.types.length true)
-    for n in ["tp", "ts", "_tp"] do
-      if ((← get).numbers.find n).isNone then discard <| relation n (.rows 1 false)
-    for t in pg.tables do discard <| relation t.name (.rows t.columns.length false)
+    setOrders (← StateT.lift (aggOrders pg.items))
+    declare (pg.eventDecls.map fun e => (e.name, .rows e.types.length true))
+    declareBuiltins ["tp", "ts", "_tp"]
+    declare (pg.tables.map fun t => (t.name, .rows t.columns.length false))
     let acc ← items pg.items {}
     let defs := acc.defs; let defReads := acc.defReads
     let windows := acc.windows; let operators := acc.operators
@@ -444,9 +463,11 @@ def load (pg : Program) : Except String Core.Loaded := do
             all := p :: all
             todo := todo ++ ((s.testReads.find? (·.1 == p)).map (·.2)).getD []
       return all
-    let mut readers : Array (List Nat) := Array.replicate s.rels.size []
-    for (reads, i) in defReads.toList.zip (List.range defReads.size) do
-      for p in closure reads do readers := readers.modify p (· ++ [i])
+    let readers : Array (List Nat) := Id.run do
+      let mut readers : Array (List Nat) := Array.replicate s.rels.size []
+      for (reads, i) in defReads.toList.zip (List.range defReads.size) do
+        for p in closure reads do readers := readers.modify p (· ++ [i])
+      return readers
     let used (n : String) : Bool := match s.numbers.find n with
       | some p => s.used.contains p
       | none => false
