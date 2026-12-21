@@ -207,4 +207,122 @@ theorem flowPasses {l : Loaded} {stable : ℕ → Bool} (h : flowOk l stable = t
   · have := h5 _ hd; simpa [hg] using this
   · have := h6 _ hd; simp [hg] at this
 
+/-! ### Rules -/
+
+/-- The relations of rows. -/
+def rowNames (l : Efc.Core.Loaded) : Set U32 := {q | (Efc.Check.width l.rels q.val).isSome = true}
+
+theorem guardIn_back {l : Efc.Core.Loaded} {c₀ : Efc.Core.Clause}
+    (hrows : Efc.Check.guardsRows l.rels c₀ = true) {k₀ : List Efc.Core.Atom} (hk₀ : k₀ ∈ c₀.guards)
+    {k' : alloc.vec.Vec (eval.Atom V)} (hk : liftList liftAtom k₀ = some k')
+    {κ : Paper.EGuard S.voc} (hκ : κ.toList = k'.val.map (Atom.abs S)) : Fin.GuardIn (rowNames l) κ := by
+  intro γ hγ q args hq
+  subst hq
+  rw [hκ, List.mem_map] at hγ
+  obtain ⟨a', ha', hab⟩ := hγ
+  obtain ⟨a₀, ha₀, hl⟩ := forall₂_mem_right (liftList_some hk) ha'
+  cases a₀ with
+  | eq y v =>
+    simp only [liftAtom, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hl
+    obtain ⟨y', _, rfl⟩ := hl
+    simp [Atom.abs] at hab
+  | pred q₀ args₀ =>
+    simp only [liftAtom, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hl
+    obtain ⟨q', hq, args', _, rfl⟩ := hl
+    simp only [Atom.abs, Paper.Atom.pred.injEq] at hab
+    obtain ⟨rfl, -⟩ := hab
+    simp only [Efc.Check.guardsRows, List.all_eq_true, List.mem_flatten] at hrows
+    have := hrows _ ⟨k₀, hk₀, ha₀⟩
+    simp only at this
+    show (Efc.Check.width l.rels q'.val).isSome = true
+    rw [(u32_some hq).1]; exact this
+
+mutual
+theorem termVars_sub : ∀ {ts : List Efc.Core.Term} {t : Efc.Core.Term}, t ∈ ts →
+    ∀ n ∈ Efc.Check.termVars t, n ∈ Efc.Check.termsVars ts
+  | [], _, h, _, _ => by cases h
+  | u :: ts, t, h, n, hn => by
+    simp only [Efc.Check.termsVars, List.mem_append]
+    rcases List.mem_cons.1 h with rfl | h
+    · exact .inl hn
+    · exact .inr (termVars_sub h n hn)
+end
+
+theorem guards_nil {c₀ : Efc.Core.Clause} {c' : eval.Clause V} (hc : liftClause c₀ = some c')
+    (h : c'.guards.val = []) : c₀.guards = [] := by
+  have hg := (liftClause_some hc).1
+  rw [h] at hg
+  exact List.forall₂_nil_right_iff.1 hg
+
+theorem liftRule_some {r₀ : Efc.Core.Rule} {r' : engine.Rule V} (h : liftRule r₀ = some r') :
+    u32 r₀.event = some r'.event ∧ liftTerms r₀.args = some r'.args ∧
+      liftClause r₀.trigger = some r'.trigger := by
+  simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+    Option.some.injEq] at h
+  obtain ⟨_, h1, _, h2, _, _, _, h3, rfl⟩ := h
+  exact ⟨h1, h2, h3⟩
+
+section
+variable {l : Efc.Core.Loaded} (stable : ℕ → Bool) (hF : FlowPasses l stable) (hP : Efc.Check.ok l = true)
+  {s₀ : Efc.Core.Section} (hs₀ : s₀ ∈ l.prog.sections) (hfix : s₀.fixpoint = true)
+
+/-- The levels of the section `s₀`. -/
+def secLevels (l : Efc.Core.Loaded) (s₀ : Efc.Core.Section) : List ((ℕ × ℕ) × ℕ) :=
+  Efc.Check.levels (Efc.Check.sectionFlows stable l s₀)
+
+include hF hP hs₀ hfix in
+/-- **A rule of a `fixpoint` section, read back, flows with the levels of its section.** -/
+theorem ruleFlows_back {r₀ : Efc.Core.Rule} (hr₀ : r₀ ∈ s₀.rules) {r' : engine.Rule V}
+    (hl : liftRule r₀ = some r') (k : ℕ) (B₀ : Set V) (tms : List (Paper.Term S.voc))
+    (htms : ∀ t ∈ Terms.abs S r'.args, t ∈ tms ∧ t.consts ⊆ B₀)
+    (hcc : Fin.ConstsIn B₀ (clauseBack S r'.trigger)) :
+    Fin.RuleFlows (rowNames l) (stabOf stable) (lvlOf (secLevels stable l s₀)) B₀ tms (ruleBack S k r') := by
+  obtain ⟨he, ha, hc⟩ := liftRule_some hl
+  have hPs := EnfflashVerified.passes hP
+  have hconj : ConjOk r'.trigger := conjOk_lift hc (hPs.conjRules r₀ (by
+    simp only [Efc.Check.rules, List.mem_flatMap]; exact ⟨s₀, hs₀, hr₀⟩))
+  have hlv := hF.levels s₀ hs₀ hfix
+  refine ⟨?_, hcc, htms, ?_⟩
+  · unfold Fin.ClauseFlows
+    split
+    · rename_i π φ hπ
+      intro κ hκ
+      obtain ⟨k₀, hk₀, k', hk, hκe⟩ := guard_src S hc hconj hπ hκ
+      refine ⟨guardIn_back S (hF.ruleRows s₀ hs₀ hfix r₀ hr₀) hk₀ hk hκe, fun j t ht => ?_⟩
+      obtain ⟨t₀, t', hj, ht', rfl⟩ := terms_get S ha j t ht
+      refine flowOk_term S stable hlv hk₀ hk hκe ht' r'.event j ?_
+      intro f hf
+      simp only [Efc.Check.sectionFlows, List.mem_append, List.mem_flatMap]
+      refine .inl ⟨r₀, hr₀, ?_⟩
+      simp only [Efc.Check.ruleFlows, List.mem_flatMap]
+      refine ⟨(t₀, j), List.mk_mem_zipIdx_iff_getElem?.2 hj, ?_⟩
+      rwa [← (u32_some he).1]
+    · rename_i φ hφ
+      rcases clauseBack_eq S hconj with ⟨hn, _⟩ | ⟨π, he', _⟩
+      · have hbare := hF.ruleBare s₀ hs₀ hfix r₀ hr₀ (guards_nil hc hn)
+        intro t ht
+        obtain ⟨t₀, t', ht₀, ht', rfl⟩ := terms_mem S ha ht
+        ext x
+        simp only [Set.mem_empty_iff_false, iff_false]
+        intro hx
+        obtain ⟨n, hn, _⟩ := term_vars S ht' x hx
+        have := termVars_sub ht₀ n hn
+        rw [hbare.1] at this; cases this
+      · rw [he'] at hφ; cases hφ
+  · intro φ hφ
+    rcases clauseBack_eq S hconj with ⟨hn, he'⟩ | ⟨π, he', _⟩
+    · have hbare := hF.ruleBare s₀ hs₀ hfix r₀ hr₀ (guards_nil hc hn)
+      rw [he'] at hφ
+      cases hφ
+      ext x
+      simp only [Set.mem_empty_iff_false, iff_false]
+      intro hx
+      obtain ⟨n, hn, _⟩ := filter_vars S (liftClause_some hc).2 x hx
+      rw [hbare.2] at hn; cases hn
+    · rw [he'] at hφ; cases hφ
+
+end
+
 end EnfflashVerified
