@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
 """Run the tests of config.json from the root of the repository."""
-import difflib, json, os, shutil, subprocess, sys, tempfile
+import difflib, json, os, re, shutil, subprocess, sys, tempfile
 ok, bad, E = 0, [], 'examples/tests/'
+
+def norm(out):
+    # The events of a time-point are a set: their order does not matter.
+    lines = out.strip().split('\n')
+    return [', '.join(sorted(re.split(r'(?<=\)), ', l))) if i and lines[i-1].rstrip(':') in ('Cause', 'Suppress') else l
+            for i, l in enumerate(lines)]
+
 with tempfile.TemporaryDirectory() as d:
     for c in json.load(open('tests/config.json')):
         cmd = ['./_build/default/bin/enfflash.exe', '-sig', E+c['sig'], '-formula', E+c['formula'], '-log', E+c['log']]
@@ -11,7 +18,7 @@ with tempfile.TemporaryDirectory() as d:
             shutil.copy(E+c['state'], d+'/state'); cmd += ['-state', d+'/state']
         r = subprocess.run(cmd+c.get('options', []), capture_output=True, text=True, timeout=60)
         exp = open(E+c['output']).read().strip()
-        if r.stdout.strip() == exp and (r.returncode == 0) == c.get('success', True): ok += 1
+        if norm(r.stdout) == norm(exp) and (r.returncode == 0) == c.get('success', True): ok += 1
         else:
             bad.append(c['label'])
             if '-v' in sys.argv:

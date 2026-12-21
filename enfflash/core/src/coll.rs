@@ -7,7 +7,7 @@
 //! `Eq`, `Hash` and `Ord` agree with equality.
 
 use rustc_hash::{FxHashMap, FxHashSet};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::hash::Hash;
 
 #[cfg(feature = "runtime")]
@@ -150,12 +150,12 @@ impl<R> Changes<R> {
     pub fn iter(&self) -> impl Iterator<Item = &(bool, R)> { self.0.iter() }
 }
 
-/// The rows of a table, in order.
+/// The rows of a table, in no particular order.
 #[cfg_attr(any(test, feature = "runtime"), derive(Debug, Clone))]
-pub struct Rows<R>(BTreeSet<R>);
+pub struct Rows<R>(FxHashSet<R>);
 
 impl<R: Key> Rows<R> {
-    pub fn new() -> Self { Rows(BTreeSet::new()) }
+    pub fn new() -> Self { Rows(FxHashSet::default()) }
     /// Returns whether the row is new.
     #[inline]
     pub fn insert(&mut self, r: R) -> bool { self.0.insert(r) }
@@ -169,6 +169,9 @@ impl<R: Key> Rows<R> {
     pub fn exceed(&self, n: usize) -> bool { self.0.len() > n }
     /// All rows, once each.
     pub fn to_vec(&self) -> Vec<R> { self.0.iter().cloned().collect() }
+    /// Remove all rows, keeping the memory.
+    #[inline]
+    pub fn clear(&mut self) { self.0.clear() }
 }
 
 #[cfg(feature = "runtime")]
@@ -222,6 +225,21 @@ impl<R: Key, T> Groups<R, T> {
     pub fn push(&mut self, key: R, x: T) { self.0.entry(key).or_default().push(x); }
     /// Take out a group.
     pub fn next(&mut self) -> Option<(R, Vec<T>)> { self.0.pop_first() }
+}
+
+/// A finite map.
+#[cfg_attr(any(test, feature = "runtime"), derive(Debug, Clone))]
+pub struct Map<K, T>(FxHashMap<K, T>);
+
+impl<K: Key, T> Map<K, T> {
+    pub fn new() -> Self { Map(FxHashMap::default()) }
+    /// Returns the previous value.
+    #[inline]
+    pub fn insert(&mut self, k: K, x: T) -> Option<T> { self.0.insert(k, x) }
+    #[inline]
+    pub fn remove(&mut self, k: &K) -> Option<T> { self.0.remove(k) }
+    /// The keys, in no particular order.
+    pub fn keys(&self) -> Vec<K> { self.0.keys().cloned().collect() }
 }
 
 /// What is planned for each time.
@@ -282,7 +300,7 @@ mod ser {
     }
     impl<'de, R: Key + Deserialize<'de>> Deserialize<'de> for Rows<R> {
         fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-            Ok(Rows(BTreeSet::deserialize(d)?))
+            Ok(Rows(FxHashSet::deserialize(d)?))
         }
     }
     impl<R: Serialize> Serialize for Schedule<R> {

@@ -2,9 +2,9 @@
 //!
 //! [`Engine::react`] is `μ`, and [`Engine::act`] is `ν`.
 
-use crate::coll::{dup, Agenda, Functions, Groups, Key, Rows, Tuple};
-use crate::eval::{clause, satisfiable, terms, Clause, Env, Relation, Terms};
-use crate::table::Table;
+use crate::coll::{dup, Agenda, Functions, Groups, Key, Map, Rows, Tuple};
+use crate::eval::{clause, satisfiable, terms, Arg, Atom, Clause, Env, Filter, Relation, Terms};
+use crate::table::{Feed, Table};
 
 /// A program.  Relations are numbered from 0 to `readers.len() - 1`.
 pub struct Program<V> {
@@ -65,6 +65,19 @@ pub struct Obligation<V, R> {
     env: Env<V>,
 }
 
+/// An aggregation over a single table, maintained from the changes of that table.
+pub struct Live<R> {
+    /// The table, and our feed there.
+    source: u32,
+    feed: usize,
+    /// The variable of each of its columns.
+    cols: Vec<u32>,
+    /// The rows of the table, by group.
+    members: Map<R, Rows<R>>,
+    /// The rows of the result, by group.
+    results: Map<R, Vec<R>>,
+}
+
 /// The state of an enforcer.
 pub struct Engine<V, R> {
     /// The current value of each relation.
@@ -74,7 +87,10 @@ pub struct Engine<V, R> {
     pub input: Vec<Rows<R>>,
     pub caused: Vec<Rows<R>>,
     pub suppressed: Vec<Rows<R>>,
-    /// Definitions that must be evaluated again.
+    /// The relations that may have events in `input`, `caused` or `suppressed`.
+    eventful: Vec<u32>,
+    /// Definitions that must be evaluated again, or lagged tables that must be filled
+    /// again at the end of the time-point.
     dirty: Vec<bool>,
     /// Tables whose clauses were satisfied when last evaluated.
     active: Vec<bool>,
@@ -87,6 +103,9 @@ pub struct Engine<V, R> {
     len: u64,
     /// Whether the current time-point is the last one at its time.
     last: bool,
+    /// For each definition, if it is an aggregation maintained from the changes of its
+    /// table, its state.
+    live: Vec<Option<Live<R>>>,
 }
 
 fn table_mut<'a, V, R>(rels: &'a mut Vec<Relation<V, R>>, p: u32) -> &'a mut Table<V, R> {
@@ -143,6 +162,146 @@ fn remove_all<V: Key, R: Tuple<V>>(t: &mut Table<V, R>, rows: &Vec<R>) {
         t.remove(&rows[i]);
         i += 1;
     }
+}
+
+/// Make `rows` the rows of a table that has no window, changing only what differs.
+fn set_rows<V: Key, R: Tuple<V>>(t: &mut Table<V, R>, rows: &Vec<R>) {
+    let mut new: Rows<R> = Rows::new();
+    let mut i = 0;
+    while i < rows.len() {
+        new.insert(dup(&rows[i]));
+        i += 1;
+    }
+    let old = t.candidates(&Vec::new());
+    let mut j = 0;
+    while j < old.len() {
+        if !new.contains(&old[j]) { t.remove(&old[j]); }
+        j += 1;
+    }
+    add_all(t, rows);
+}
+
+/// The variables of an atom `p(x̄)`, if they are distinct.
+fn distinct_vars<V>(args: &Vec<Arg<V>>) -> Option<Vec<u32>> {
+    let mut out: Vec<u32> = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        match &args[i] {
+            Arg::Val(_) => return None,
+            Arg::Var(x) => {
+                let mut j = 0;
+                while j < out.len() { if out[j] == *x { return None; } j += 1; }
+                out.push(*x);
+            }
+        }
+        i += 1;
+    }
+    Some(out)
+}
+
+/// Whether `xs` and `ys` have the same elements, which are distinct in `ys`.
+fn same_vars(xs: &Vec<u32>, ys: &Vec<u32>) -> bool {
+    if xs.len() != ys.len() { return false; }
+    let mut i = 0;
+    while i < xs.len() {
+        let mut found = false;
+        let mut j = 0;
+        while j < ys.len() { if ys[j] == xs[i] { found = true; } j += 1; }
+        if !found { return false; }
+        i += 1;
+    }
+    true
+}
+
+/// If `d` is an aggregation over a single table, `p(x̄)` with distinct variables `x̄`,
+/// then `p` and `x̄`.
+fn live_source<V, R>(rels: &Vec<Relation<V, R>>, d: &Def<V>) -> Option<(u32, Vec<u32>)> {
+    match d {
+        Def::Agg { vars, body, .. } => {
+            if body.guards.len() != 1 || body.guards[0].len() != 1 { return None; }
+            if !matches!(body.filter, Filter::True) { return None; }
+            match &body.guards[0][0] {
+                Atom::Pred(p, args) => {
+                    if !matches!(rels[*p as usize], Relation::Rows(_)) { return None; }
+                    let cols = distinct_vars(args)?;
+                    if same_vars(vars, &cols) { Some((*p, cols)) } else { None }
+                }
+                Atom::Eq(_, _) => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Bring an aggregation up to date with the changes of its table.
+fn update_live<V: Key, R: Tuple<V>, F: Functions<V>>(
+    rels: &mut Vec<Relation<V, R>>, funs: &F, d: &Def<V>, l: &mut Live<R>,
+) {
+    let (p, f, args, groups) = match d {
+        Def::Agg { p, f, args, groups, .. } => (*p, *f, args, groups),
+        _ => panic!(),
+    };
+    let mut touched: Rows<R> = Rows::new();
+    let src = table_mut(rels, l.source);
+    match src.take_feed(l.feed) {
+        Feed::Stale => {
+            let keys = l.results.keys();
+            let mut i = 0;
+            while i < keys.len() { touched.insert(dup(&keys[i])); i += 1; }
+            l.members = Map::new();
+            let rows = src.candidates(&Vec::new());
+            let mut j = 0;
+            while j < rows.len() { member(l, funs, groups, true, &rows[j], &mut touched); j += 1; }
+        }
+        Feed::Changes(mut log) => {
+            while let Some((active, r)) = log.next() { member(l, funs, groups, active, &r, &mut touched); }
+        }
+    }
+    let keys = touched.to_vec();
+    let mut k = 0;
+    while k < keys.len() {
+        regroup(rels, funs, p, f, args, l, &keys[k]);
+        k += 1;
+    }
+}
+
+/// Add a row of the table to its group, or remove it.
+fn member<V: Key, R: Tuple<V>, F: Functions<V>>(
+    l: &mut Live<R>, _funs: &F, groups: &Vec<u32>, active: bool, r: &R, touched: &mut Rows<R>,
+) {
+    let env = valuation(&l.cols, r.cells());
+    let key = match project(&env, groups) { Some(k) => R::make(k), None => panic!() };
+    let mut rows = match l.members.remove(&key) { Some(rows) => rows, None => Rows::new() };
+    if active { rows.insert(dup(r)); } else { rows.remove(r); }
+    if rows.exceed(0) { l.members.insert(dup(&key), rows); }
+    touched.insert(key);
+}
+
+/// Compute the result of a group again.
+fn regroup<V: Key, R: Tuple<V>, F: Functions<V>>(
+    rels: &mut Vec<Relation<V, R>>, funs: &F, p: u32, f: u32, args: &Terms<V>, l: &mut Live<R>, key: &R,
+) {
+    let t = table_mut(rels, p);
+    if let Some(old) = l.results.remove(key) {
+        let mut i = 0;
+        while i < old.len() { t.remove(&old[i]); i += 1; }
+    }
+    let rows = match l.members.remove(key) { Some(rows) => rows, None => return };
+    let members = rows.to_vec();
+    l.members.insert(dup(key), rows);
+    let mut vals = Vec::new();
+    let mut i = 0;
+    while i < members.len() {
+        let env = valuation(&l.cols, members[i].cells());
+        let mut v = Vec::new();
+        assert!(terms(funs, &env, args, &mut v));
+        vals.push(v);
+        i += 1;
+    }
+    let mut out = Vec::new();
+    append_results(&mut out, key, funs.aggregate(f, &vals));
+    add_all(t, &out);
+    l.results.insert(dup(key), out);
 }
 
 /// The rows of an aggregation.
@@ -229,16 +388,12 @@ fn evaluate<V: Key, R: Tuple<V>, F: Functions<V>>(
         Def::Lagged { .. } => false,
         Def::Let { p, cols, body } => {
             let rows = rows_of(rels, funs, body, cols);
-            let t = table_mut(rels, *p);
-            t.clear();
-            add_all(t, &rows);
+            set_rows(table_mut(rels, *p), &rows);
             false
         }
         Def::Agg { p, f, args, groups, vars, body } => {
             let rows = aggregate(rels, funs, *f, args, groups, vars, body);
-            let t = table_mut(rels, *p);
-            t.clear();
-            add_all(t, &rows);
+            set_rows(table_mut(rels, *p), &rows);
             false
         }
     }
@@ -282,14 +437,17 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
     fn refresh<F: Functions<V>>(&mut self, prog: &Program<V>, funs: &F) {
         let mut i = 0;
         while i < prog.defs.len() {
-            if self.dirty[i] { self.refresh_one(prog, funs, i); }
+            if self.dirty[i] && !is_lagged(&prog.defs[i]) { self.refresh_one(prog, funs, i); }
             i += 1;
         }
     }
 
     fn refresh_one<F: Functions<V>>(&mut self, prog: &Program<V>, funs: &F, i: usize) {
         self.dirty[i] = false;
-        self.active[i] = evaluate(&mut self.rels, funs, &prog.defs[i]);
+        self.active[i] = match &mut self.live[i] {
+            Some(l) => { update_live(&mut self.rels, funs, &prog.defs[i], l); false }
+            None => evaluate(&mut self.rels, funs, &prog.defs[i]),
+        };
         let p = defined(&prog.defs[i]);
         if table_mut(&mut self.rels, p).take_changed() {
             mark(&mut self.dirty, &prog.readers[p as usize]);
@@ -301,6 +459,7 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
     /// Cause or suppress an event.  Returns whether it had not been yet.
     fn happen(&mut self, prog: &Program<V>, cause: bool, event: u32, row: &R) -> bool {
         let p = event as usize;
+        self.eventful.push(event);
         if cause {
             if !self.caused[p].insert(dup(row)) { return false; }
             if table_mut(&mut self.rels, event).add(row) { mark(&mut self.dirty, &prog.readers[p]); }
@@ -405,12 +564,15 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
     fn prepare_one(&mut self, prog: &Program<V>, now: u64, i: usize) {
         match &prog.defs[i] {
             Def::Table { p, .. } => {
-                table_mut(&mut self.rels, *p).arm();
-                // What its clauses observed or removed, they do again.
-                if self.active[i] { self.dirty[i] = true; }
+                let t = table_mut(&mut self.rels, *p);
+                t.arm();
+                // What its clauses observed, they observe again.  Without a window, this
+                // changes nothing.
+                if self.active[i] && t.is_windowed() { self.dirty[i] = true; }
             }
             Def::Lagged { p, a, b, .. } => {
                 if !in_window(self.filled[i], *a, *b, now) {
+                    self.dirty[i] = true;
                     let t = table_mut(&mut self.rels, *p);
                     t.clear();
                     if t.take_changed() { mark(&mut self.dirty, &prog.readers[*p as usize]); }
@@ -423,10 +585,12 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
 
     /// Forget the events of the previous time-point.
     fn forget_events(&mut self, prog: &Program<V>) {
-        let mut p = 0;
-        while p < self.input.len() {
+        let eventful = std::mem::replace(&mut self.eventful, Vec::new());
+        let mut i = 0;
+        while i < eventful.len() {
+            let p = eventful[i] as usize;
             if self.has_events(p) { self.forget_one(prog, p); }
-            p += 1;
+            i += 1;
         }
     }
 
@@ -438,9 +602,9 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
     }
 
     fn forget_one(&mut self, prog: &Program<V>, p: usize) {
-        self.input[p] = Rows::new();
-        self.caused[p] = Rows::new();
-        self.suppressed[p] = Rows::new();
+        self.input[p].clear();
+        self.caused[p].clear();
+        self.suppressed[p].clear();
         match &mut self.rels[p] {
             Relation::Rows(t) => t.clear(),
             Relation::Test(_, _) => {}
@@ -460,6 +624,7 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
 
     fn receive_one(&mut self, prog: &Program<V>, event: u32, row: &R) {
         let p = event as usize;
+        self.eventful.push(event);
         if !self.input[p].insert(dup(row)) { return; }
         if table_mut(&mut self.rels, event).add(row) { mark(&mut self.dirty, &prog.readers[p]); }
     }
@@ -510,10 +675,13 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
     /// Keep the tables as they are now, and fill the lagged ones.
     fn commit<F: Functions<V>>(&mut self, prog: &Program<V>, funs: &F, now: u64) {
         // All lagged tables read the others as they are now.
-        let mut fills: Vec<Vec<R>> = Vec::new();
+        let mut fills: Vec<Option<Vec<R>>> = Vec::new();
         let mut i = 0;
         while i < prog.defs.len() {
-            fills.push(fill(&self.rels, funs, &prog.defs[i]));
+            fills.push(if self.dirty[i] && is_lagged(&prog.defs[i]) {
+                self.dirty[i] = false;
+                Some(fill(&self.rels, funs, &prog.defs[i]))
+            } else { None });
             i += 1;
         }
         i = 0;
@@ -523,14 +691,14 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
         }
     }
 
-    fn commit_one(&mut self, prog: &Program<V>, now: u64, i: usize, rows: &Vec<R>) {
+    fn commit_one(&mut self, prog: &Program<V>, now: u64, i: usize, rows: &Option<Vec<R>>) {
         match &prog.defs[i] {
             Def::Table { p, .. } => table_mut(&mut self.rels, *p).disarm(),
             Def::Lagged { p, .. } => {
-                let t = table_mut(&mut self.rels, *p);
-                t.clear();
-                add_all(t, rows);
                 self.filled[i] = Some(now);
+                let rows = match rows { Some(rows) => rows, None => return };
+                let t = table_mut(&mut self.rels, *p);
+                set_rows(t, rows);
                 if t.take_changed() { mark(&mut self.dirty, &prog.readers[*p as usize]); }
             }
             Def::Let { .. } => {}
@@ -578,6 +746,13 @@ fn fill<V: Key, R: Tuple<V>, F: Functions<V>>(
     match d {
         Def::Lagged { cols, add, .. } => rows_of(rels, funs, add, cols),
         _ => Vec::new(),
+    }
+}
+
+fn is_lagged<V>(d: &Def<V>) -> bool {
+    match d {
+        Def::Lagged { .. } => true,
+        _ => false,
     }
 }
 
@@ -647,10 +822,21 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
         }
         let names = rels.len();
         let defs = prog.defs.len();
+        let mut live = Vec::new();
+        while live.len() < defs {
+            let l = match live_source(&rels, &prog.defs[live.len()]) {
+                None => None,
+                Some((source, cols)) => {
+                    let feed = table_mut(&mut rels, source).subscribe();
+                    Some(Live { source, feed, cols, members: Map::new(), results: Map::new() })
+                }
+            };
+            live.push(l);
+        }
         Engine {
             rels, input: no_rows(names), caused: no_rows(names), suppressed: no_rows(names),
-            dirty: all_true(defs), active: all_true(defs), filled: never(defs),
-            timed: Agenda::new(), counted: Agenda::new(), len: 0, last: false,
+            eventful: Vec::new(), dirty: all_true(defs), active: all_true(defs), filled: never(defs),
+            timed: Agenda::new(), counted: Agenda::new(), len: 0, last: false, live,
         }
     }
 }
@@ -659,4 +845,7 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
 impl<V: Key, R: Tuple<V>> Engine<V, R> {
     /// The last time at which an effect is due.
     pub fn last_deadline(&self) -> Option<u64> { self.timed.last() }
+
+    /// The relations that may have events, perhaps several times.
+    pub fn eventful(&self) -> &Vec<u32> { &self.eventful }
 }

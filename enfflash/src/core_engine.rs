@@ -59,6 +59,8 @@ struct Loader {
     orders: HashMap<Name, Vec<usize>>,
     relations: Vec<Relation<Value, Row>>,
     reads: HashMap<u32, HashSet<u32>>,
+    /// The relations that some clause reads.
+    used: HashSet<u32>,
     calls: Vec<Name>,
     tests: Vec<CmpOp>,
     test_relations: Vec<(CmpOp, u32)>,
@@ -133,6 +135,7 @@ impl Loader {
             FilterExpr::TableLookup { name, args } => {
                 let p = self.number(*name)?;
                 reads.insert(p);
+                self.used.insert(p);
                 let args = self.ordered(*name, args);
                 Filter::Pred(p, self.terms(args.into_iter()))
             }
@@ -155,6 +158,7 @@ impl Loader {
                     return Err(format!("{} is enumerated", ep.name));
                 }
                 reads.insert(p);
+                self.used.insert(p);
                 let args = self.ordered(ep.name, &ep.args).into_iter().map(|a| match a {
                     PatternArg::Var(x) => Arg::Var(self.var(*x)),
                     PatternArg::Literal(v) => Arg::Val(v.clone()),
@@ -274,16 +278,19 @@ pub struct CoreEngine {
     received: i64,
     output: i64,
     start: Instant,
+    /// Whether the program reads the builtin events `tp`, `ts` and `_tp`.  They have no
+    /// effect otherwise.
+    builtins: [bool; 3],
 }
 
 impl CoreEngine {
     pub fn new(program: &Program) -> Res<CoreEngine> {
         let mut l = Loader {
             numbers: HashMap::new(), names: Vec::new(), orders: HashMap::new(), relations: Vec::new(),
-            reads: HashMap::new(), calls: Vec::new(), tests: Vec::new(), test_relations: Vec::new(),
+            reads: HashMap::new(), used: HashSet::new(), calls: Vec::new(), tests: Vec::new(), test_relations: Vec::new(),
             variables: HashMap::new(), fresh: u32::MAX,
         };
-        for e in &program.event_decls { l.relation(e.name, Relation::Rows(Table::new(e.param_types.len()))); }
+        for e in &program.event_decls { l.relation(e.name, Relation::Rows(Table::sparse(e.param_types.len(), usize::MAX))); }
         for n in [Name::TP, Name::TS, Name::OUT_TP] {
             if !l.numbers.contains_key(&n) { l.relation(n, Relation::Rows(Table::new(1))); }
         }
@@ -393,12 +400,13 @@ impl CoreEngine {
             }
             for p in all { readers[p as usize].push(i); }
         }
+        let builtins = [Name::TP, Name::TS, Name::OUT_TP].map(|n| l.used.contains(&l.numbers[&n]));
         let prog = core::Program { defs, sections, readers, excuses };
         let engine = core::Engine::new(&prog, l.relations, &windows);
         Ok(CoreEngine {
             engine, program: prog, names: l.names, numbers: l.numbers, now: None, received: 0, output: 0,
             functions: Interpretation { functions: Functions::new(program), calls: l.calls, tests: l.tests, operators },
-            start: Instant::now(),
+            start: Instant::now(), builtins,
         })
     }
 
@@ -418,9 +426,9 @@ impl CoreEngine {
         if tp.events.len() == 1 && tp.events[0].name == Name::TICK && tp.events[0].args.is_empty() { return out; }
         let mut events: Vec<(u32, Row)> = tp.events.iter()
             .filter_map(|e| Some((*self.numbers.get(&e.name)?, e.args.clone()))).collect();
-        events.push(self.builtin(Name::TP, index));
-        events.push(self.builtin(Name::TS, now as i64));
-        events.push(self.builtin(Name::OUT_TP, self.output));
+        if self.builtins[0] { events.push(self.builtin(Name::TP, index)); }
+        if self.builtins[1] { events.push(self.builtin(Name::TS, now as i64)); }
+        if self.builtins[2] { events.push(self.builtin(Name::OUT_TP, self.output)); }
         self.output += 1;
         self.engine.react(&self.program, &self.functions, now, &events);
         let nanos = self.start.elapsed().as_nanos() as u64;
@@ -429,7 +437,7 @@ impl CoreEngine {
     }
 
     fn act(&mut self, now: u64, out: &mut Vec<EnfOutput>) {
-        let events = vec![self.builtin(Name::OUT_TP, self.output)];
+        let events = if self.builtins[2] { vec![self.builtin(Name::OUT_TP, self.output)] } else { vec![] };
         if self.engine.act(&self.program, &self.functions, now, &events) {
             self.output += 1;
             out.push(self.commands(now, true, None));
@@ -454,7 +462,11 @@ impl CoreEngine {
     fn commands(&self, ts: u64, proactive: bool, dur_nanos: Option<u64>) -> EnfOutput {
         let mut cause = Vec::new();
         let mut suppress = Vec::new();
-        for (p, name) in self.names.iter().enumerate() {
+        let mut eventful = self.engine.eventful().clone();
+        eventful.sort_unstable();
+        eventful.dedup();
+        for p in eventful {
+            let (p, name) = (p as usize, &self.names[p as usize]);
             if is_internal(*name) { continue; }
             let event = |r: &Row| (EventInstance { name: *name, args: r.clone() }, vec![]);
             let (input, caused) = (&self.engine.input[p], &self.engine.caused[p]);
@@ -462,6 +474,9 @@ impl CoreEngine {
             suppress.extend(self.engine.suppressed[p].iter()
                 .filter(|r| input.contains(r) && !caused.contains(r)).map(event));
         }
+        // The rows are in no particular order.
+        cause.sort_by(|a, b| (a.0.name.as_str(), &a.0.args).cmp(&(b.0.name.as_str(), &b.0.args)));
+        suppress.sort_by(|a, b| (a.0.name.as_str(), &a.0.args).cmp(&(b.0.name.as_str(), &b.0.args)));
         EnfOutput { ts, proactive, cause, suppress, dur_nanos, latency_micros: self.start.elapsed().as_micros() as u64 }
     }
 }

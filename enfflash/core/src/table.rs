@@ -13,8 +13,11 @@ pub struct Table<V, R> {
     /// The number of columns.
     width: usize,
     rows: Rows<R>,
-    /// The rows by the value of each column; empty if there are few rows.
+    /// The rows by the value of each column; empty if there are few rows, or if the
+    /// table is never indexed.
     index: Vec<Buckets<V, R>>,
+    /// Index the rows if there are more than this.
+    scan_max: usize,
     /// If present, the rows are the active ones of this window.
     window: Option<Window<R>>,
     /// Incremented whenever the rows change.
@@ -92,8 +95,16 @@ fn record_removals<R: Key>(journal: &mut Stack<Change<R>>, rows: &Vec<R>) {
 
 impl<V: Key, R: Tuple<V>> Table<V, R> {
     pub fn new(width: usize) -> Self {
-        Table { width, rows: Rows::new(), index: Vec::new(), window: None, version: 0, added: 0, changed: false,
+        Table { width, rows: Rows::new(), index: Vec::new(), scan_max: SCAN_MAX, window: None, version: 0, added: 0, changed: false,
                 journal: None, feeds: Vec::new() }
+    }
+
+    /// A table that is indexed only when it has more than `scan_max` rows, which is
+    /// cheaper when it is often cleared, as a table of events is.
+    pub fn sparse(width: usize, scan_max: usize) -> Self {
+        let mut t = Self::new(width);
+        t.scan_max = scan_max;
+        t
     }
 
     /// Make this table, which must be new, the rows observed between `a` and `b`
@@ -119,6 +130,9 @@ impl<V: Key, R: Tuple<V>> Table<V, R> {
     #[inline]
     pub fn contains(&self, r: &R) -> bool { self.rows.contains(r) }
 
+    #[inline]
+    pub fn is_empty(&self) -> bool { !self.rows.exceed(0) }
+
     // ─── Indexes ─────────────────────────────────────────────────────────────
 
     fn index_row(index: &mut Vec<Buckets<V, R>>, r: &R) {
@@ -140,7 +154,7 @@ impl<V: Key, R: Tuple<V>> Table<V, R> {
 
     /// Index the rows, unless they are or there are few.
     pub fn build_index(&mut self) {
-        if self.index.len() > 0 || !self.rows.exceed(SCAN_MAX) { return; }
+        if self.index.len() > 0 || !self.rows.exceed(self.scan_max) { return; }
         let mut index = Vec::new();
         while index.len() < self.width { index.push(Buckets::new()); }
         let rows = self.rows.to_vec();
@@ -241,7 +255,7 @@ impl<V: Key, R: Tuple<V>> Table<V, R> {
             record_removals(j, &self.rows.to_vec());
         }
         if self.rows.exceed(0) { self.changed = true; }
-        self.rows = Rows::new();
+        self.rows.clear();
         self.index = Vec::new();
         self.version = self.version.wrapping_add(1);
         all_stale(&mut self.feeds);

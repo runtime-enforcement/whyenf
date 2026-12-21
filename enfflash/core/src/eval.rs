@@ -132,6 +132,51 @@ pub fn holds<V: Key, R: Tuple<V>, F: Functions<V>>(
     }
 }
 
+/// Whether a relation has no rows, as far as is cheap to know.
+fn empty<V: Key, R: Tuple<V>>(rels: &Vec<Relation<V, R>>, p: u32) -> bool {
+    match &rels[p as usize] {
+        Relation::Rows(t) => t.is_empty(),
+        Relation::Test(_, _) => false,
+        Relation::Check(_) => false,
+    }
+}
+
+/// `false` only if the filter cannot hold, because it needs a row of an empty relation.
+pub fn may_hold<V: Key, R: Tuple<V>>(rels: &Vec<Relation<V, R>>, f: &Filter<V>) -> bool {
+    match f {
+        Filter::True => true,
+        Filter::False => false,
+        Filter::Pred(p, _) => !empty(rels, *p),
+        Filter::And(f, g) => may_hold(rels, f) && may_hold(rels, g),
+        Filter::Or(f, g) => may_hold(rels, f) || may_hold(rels, g),
+        Filter::Not(f) => may_fail(rels, f),
+    }
+}
+
+/// `false` only if the filter cannot fail.
+pub fn may_fail<V: Key, R: Tuple<V>>(rels: &Vec<Relation<V, R>>, f: &Filter<V>) -> bool {
+    match f {
+        Filter::True => false,
+        Filter::False => true,
+        Filter::Pred(_, _) => true,
+        Filter::And(f, g) => may_fail(rels, f) || may_fail(rels, g),
+        Filter::Or(f, g) => may_fail(rels, f) && may_fail(rels, g),
+        Filter::Not(f) => may_hold(rels, f),
+    }
+}
+
+/// `false` only if no valuation satisfies the atoms, because one reads an empty relation.
+fn may_join<V: Key, R: Tuple<V>>(rels: &Vec<Relation<V, R>>, atoms: &Vec<Atom<V>>) -> bool {
+    let mut i = 0;
+    while i < atoms.len() {
+        if let Atom::Pred(p, _) = &atoms[i] {
+            if empty(rels, *p) { return false; }
+        }
+        i += 1;
+    }
+    true
+}
+
 /// Whether a relation contains a row.
 pub fn contains<V: Key, R: Tuple<V>, F: Functions<V>>(
     rels: &Vec<Relation<V, R>>, funs: &F, p: u32, row: Vec<V>,
@@ -167,9 +212,10 @@ pub fn satisfiable<V: Key, R: Tuple<V>, F: Functions<V>>(
     rels: &Vec<Relation<V, R>>, funs: &F, env: Env<V>, c: &Clause<V>,
 ) -> bool {
     if c.guards.len() == 0 { return holds(rels, funs, &env, &c.filter); }
+    if !may_hold(rels, &c.filter) { return false; }
     let mut i = 0;
     while i < c.guards.len() {
-        if any_holds(rels, funs, &join(rels, env.copy(), &c.guards[i]), &c.filter) { return true; }
+        if may_join(rels, &c.guards[i]) && any_holds(rels, funs, &join(rels, env.copy(), &c.guards[i]), &c.filter) { return true; }
         i += 1;
     }
     false
@@ -301,8 +347,10 @@ pub fn clause<V: Key, R: Tuple<V>, F: Functions<V>>(
         let env = Env::new();
         if holds(rels, funs, &env, &c.filter) { out.push(env); }
     }
+    if !may_hold(rels, &c.filter) { return out; }
     let mut i = 0;
     while i < c.guards.len() {
+        if !may_join(rels, &c.guards[i]) { i += 1; continue; }
         let envs = join(rels, Env::new(), &c.guards[i]);
         let mut j = 0;
         while j < envs.len() {
