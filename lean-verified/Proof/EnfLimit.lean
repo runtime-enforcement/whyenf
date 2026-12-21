@@ -142,4 +142,27 @@ theorem σK_get {k j : ℕ} (hj : j < k) :
   simp only [Seq.get?, List.getElem?_map, List.getElem?_eq_getElem hl, W_get X Cau Sup hρ hall hl,
     Option.map_some]
 
+/-- **The output trace has at `j` the time and the events of the time-point `j`.** -/
+theorem out_at_get {σ' : Trace Voc.toSignature} (h : (enforcer X Cau Sup).out ρ = some σ') (j : ℕ) :
+    σ'.seq.get? j = some ((tpAt X Cau Sup hρ hall j).1.τ, (tpAt X Cau Sup hρ hall j).2) := by
+  have hall' : ∀ k, ((enforcer X Cau Sup).run ρ k).isSome := fun k => by
+    rw [run_K X Cau Sup hall k]; rfl
+  unfold Enforcer.out at h
+  split at h
+  · rename_i l hl; simp [Trace.length, hl, Seq.length] at hρ
+  · rw [dif_pos hall'] at h
+    split_ifs at h with hex
+    injection h with h
+    subst h
+    rw [Classical.choose_spec hex]
+    have key : ∀ (o : Option ((enforcer X Cau Sup).𝒮 × Trace Voc.toSignature)) (ho : o.isSome),
+        o = some (some (stK X Cau Sup hall (j + 1)), σK X Cau Sup hall (j + 1)) →
+          (o.get ho).2 = σK X Cau Sup hall (j + 1) := by
+      rintro o ho rfl; rfl
+    have hr := key _ (hall' (j + 1)) (run_K X Cau Sup hall (j + 1))
+    show some (Enforcer.limitElem _ ρ hall' j) = _
+    unfold Enforcer.limitElem
+    rw [hr, σK_get X Cau Sup hρ hall (by omega : j < j + 1)]
+    rfl
+
 end EnfflashVerified.Trace
