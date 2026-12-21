@@ -161,3 +161,8 @@ programs pass.
   numbers (down from 2³²-1); `Load.ordered` fails unless the column order is a permutation of
   the arguments. Neither changes the output of any test program; both are facts the proof of
   `Load.clause` (`lean-verified/Proof/Compiler/Load.lean`) needs.
+
+- A `since` table's remove clause must be exact (`filterWeaker false` of its negated filter,
+  and guards with only variables and constants as arguments, `exactGuard`): it is used where
+  the table must not lose rows. All 107 since tables of the test programs pass
+  (`efc dump-filterstats` reports the others); `simplifyNeg` is total.

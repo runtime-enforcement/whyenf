@@ -533,14 +533,25 @@ def gpVars : GP → List String
   | .eqConst x _ => [x]
   | .event ep => ep.args.flatMap paVars
 
-partial def simplifyNeg (f : TF) : TF :=
-  match f.form with
-  | .neg g => g
-  | .TT => Enf.mkF .FF
-  | .FF => Enf.mkF .TT
-  | .and s fs => Enf.mkF (.or s (fs.map simplifyNeg))
-  | .or s fs => Enf.mkF (.and s (fs.map simplifyNeg))
-  | _ => Enf.mkF (.neg f)
+mutual
+/-- The negation of a formula, pushed through `∧` and `∨`. -/
+def simplifyNeg : TF → TF
+  | .mk (.neg g) _ => g
+  | .mk .TT _ => Enf.mkF .FF
+  | .mk .FF _ => Enf.mkF .TT
+  | .mk (.and s fs) _ => Enf.mkF (.or s (simplifyNegList fs))
+  | .mk (.or s fs) _ => Enf.mkF (.and s (simplifyNegList fs))
+  | f => Enf.mkF (.neg f)
+
+def simplifyNegList : List TF → List TF
+  | [] => []
+  | f :: fs => simplifyNeg f :: simplifyNegList fs
+end
+
+/-- A guard of a trigger is exact as a pattern: its arguments are variables and constants. -/
+def exactGuard (g : TF) : Bool := match g.form with
+  | .pred _ args => args.all fun | .var _ | .const _ => true | _ => false
+  | _ => true
 
 def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option String)
     (args : List (TVar × Option Ty)) (forceFilter probeFilter : Bool) (sw : Switch) : CM Item := do
@@ -569,6 +580,9 @@ def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option S
   | .prev i t =>
     return .table { label, lagged := true, name := sname, columns, add := ← triggerToClause t, remove := none, window := intervalToWindow i }
   | .since i l r =>
+    -- the remove clause must be exact: it is used where the table must not lose rows
+    if !(filterWeaker false (simplifyNeg l.filter) && l.guards.all (·.all exactGuard)) then
+      throw s!"the remove clause of {sname} cannot be translated exactly"
     let rm ← triggerToClause { l with filter := simplifyNeg l.filter }
     return .table { label, lagged := false, name := sname, columns, add := ← triggerToClause r, remove := some rm, window := intervalToWindow i }
   | .agg ai t =>

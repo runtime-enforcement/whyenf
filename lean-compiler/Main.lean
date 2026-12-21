@@ -97,7 +97,19 @@ def main (args : List String) : IO UInt32 := do
           sw d.switchPos ++ sw d.switchNeg ++ d.filterTrigger.toList ++ d.clauses.map (·.trigger)
         let cl := t.clauses.flatMap fun c => inexact true c.trigger.filter
         let defs := (trigs.drop t.clauses.length).flatMap fun tr => inexact true tr.filter
-        IO.println s!"{trigs.length} rules {cl} defs {defs}"
+        -- since tables: is the remove clause (guards of the left trigger, its filter negated)
+        -- exact? Its guards must have only variables and constants as arguments, and its
+        -- filter must be stronger than the negated formula (`filterWeaker false`).
+        let sinces := t.letMap.flatMap fun (n, d) =>
+          let sw : Option Enf.Switch → List (String × Enf.Trigger)
+            | some (.since _ l _) => [(n, l)]
+            | _ => []
+          sw d.switchPos ++ sw d.switchNeg
+        let rm := sinces.filterMap fun (n, l) =>
+          let fOk := EF.filterWeaker false (EF.simplifyNeg l.filter)
+          let gOk := l.guards.all (·.all EF.exactGuard)
+          if fOk && gOk then none else some s!"{n}(filter {fOk}, guards {gOk})"
+        IO.println s!"{trigs.length} rules {cl} defs {defs} since {sinces.length} inexact-remove {rm}"
         return 0
     | "complexity" | "edg-dot" | "edg-dir" =>
       let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
