@@ -1,7 +1,8 @@
 /-
   Duties across time-points. The duties only grow along a run (`duties_mono`). A duty due at
   the time-point `m` (`next`) that a later time-point has is done at `m`, unless its excuse
-  applies there (`tp_duty_done`).
+  applies there (`tp_duty_done`). A duty due at the time `t` (`delay`) is excused at `t`, or
+  done at a time-point at `t` that comes right after all those before `t` (`ts_duty_done`).
 -/
 import Proof.EnfLimit
 
@@ -51,5 +52,93 @@ theorem tp_duty_done {j m : ℕ} {o : Duty Voc} {k : DKind × ℕ} (ho : (o, k) 
       rw [hlen]; exact ⟨hm, hx⟩
     have hO := (out_at X Cau Sup hρ hall m).2.1 hreq
     exact Keep.saturate_duties X _ _ _ _ _ _ _ (sat_at X Cau Sup hρ hall m).1 o hO
+
+include hρ in
+theorem inf_progress (t : ℕ) : ∃ k, t < ρ.τ k := by
+  obtain ⟨i, p, hp, ht⟩ := ρ.progress hρ t
+  exact ⟨i, by simpa [Trace.τ, hp] using ht⟩
+
+include hρ in
+theorem ρτ_mono : Monotone ρ.τ := monotone_nat_of_le_succ (inf_mono hρ)
+
+theorem W_len_succ (k : ℕ) :
+    (W X Cau Sup hρ hall k).1.2.1.length < (W X Cau Sup hρ hall (k + 1)).1.2.1.length := by
+  obtain ⟨x, ext, h, -⟩ := W_succ X Cau Sup hρ hall k
+  rw [h]; simp
+
+/-- The time-point that the input `k` starts is at its time. -/
+theorem tp_start (k : ℕ) : τI X Cau Sup hρ hall (W X Cau Sup hρ hall k).1.2.1.length = ρ.τ k := by
+  obtain ⟨x, ext, h, hx⟩ := W_succ X Cau Sup hρ hall k
+  have hl := W_len_succ X Cau Sup hρ hall k
+  have h2 : (W X Cau Sup hρ hall (k + 1)).1.2.1[(W X Cau Sup hρ hall k).1.2.1.length]? = some x := by
+    rw [h]; simp
+  rw [List.getElem?_eq_getElem hl, W_get X Cau Sup hρ hall hl] at h2
+  unfold τI; rw [Option.some.inj h2, hx]
+
+theorem τI_zero : τI X Cau Sup hρ hall 0 = ρ.τ 0 := by
+  have := tp_start X Cau Sup hρ hall 0
+  have h0 : (W X Cau Sup hρ hall 0).1.2.1.length = 0 := rfl
+  rwa [h0] at this
+
+/-- **A duty due at the time `t` is excused at `t`, or done at a time-point at `t`**: the
+    time-point `n` comes after all time-points before `t` and before all after it. -/
+theorem ts_duty_done {j t : ℕ} {o : Duty Voc} (ho : (o, (.ts, t)) ∈ (tpAt X Cau Sup hρ hall j).1.Ω')
+    (hjt : τI X Cau Sup hρ hall j < t) :
+    ∃ n, j < n ∧ (∀ i < n, τI X Cau Sup hρ hall i ≤ t) ∧
+      (∀ i, n ≤ i → t < τI X Cau Sup hρ hall i ∨
+        (i = n ∧ (tpAt X Cau Sup hρ hall n).1.last = true ∧ τI X Cau Sup hρ hall n = t)) ∧
+      (X.applies o.excuse (tablesAt X (tpAt X Cau Sup hρ hall n).1.T t) o.val ∨
+        ((tpAt X Cau Sup hρ hall n).1.last = true ∧ τI X Cau Sup hρ hall n = t ∧
+          o.event ∈ Keep.done o.sign ((tpAt X Cau Sup hρ hall n).1.Ω', (tpAt X Cau Sup hρ hall n).1.C,
+            (tpAt X Cau Sup hρ hall n).1.N))) := by
+  obtain ⟨k0, hk0⟩ := inf_progress hρ t
+  have hk : t < ρ.τ (max k0 j) := hk0.trans_le (ρτ_mono hρ (le_max_left _ _))
+  obtain ⟨_, _, hL, hcov, _⟩ := (W X Cau Sup hρ hall (max k0 j + 1)).2
+  have h0 : ρ.τ 0 ≤ t := by
+    have := τI_mono X Cau Sup hρ hall (Nat.zero_le j)
+    rw [τI_zero] at this; omega
+  obtain ⟨n, hn⟩ := hcov t h0 (hk.trans_le (inf_mono hρ _))
+  obtain ⟨_, hcase, hbefore, hafter⟩ := hL _ hn
+  have hm := tp_start X Cau Sup hρ hall (max k0 j)
+  have hmL := W_len_succ X Cau Sup hρ hall (max k0 j)
+  have hget : ∀ i (hi : i < (W X Cau Sup hρ hall (max k0 j + 1)).1.2.1.length),
+      (W X Cau Sup hρ hall (max k0 j + 1)).1.2.1[i]? = some (tpAt X Cau Sup hρ hall i) := by
+    intro i hi; rw [List.getElem?_eq_getElem hi, W_get X Cau Sup hρ hall hi]
+  have hnL : n < (W X Cau Sup hρ hall (max k0 j + 1)).1.2.1.length := by
+    by_contra hc
+    have := hbefore _ _ (hget _ hmL) (by omega)
+    unfold τI at hm; omega
+  have hjL : j < (W X Cau Sup hρ hall (max k0 j + 1)).1.2.1.length :=
+    lt_of_lt_of_le (by omega) (W_len X Cau Sup hρ hall _)
+  have hjn : j < n := by
+    by_contra hc
+    rcases hafter j _ (hget j hjL) (by omega) with h | ⟨_, _, h⟩ <;> (unfold τI at hjt; omega)
+  refine ⟨n, hjn, fun i hi => hbefore i _ (hget i (by omega)) hi, fun i hi => ?_, ?_⟩
+  · by_cases hiL : i < (W X Cau Sup hρ hall (max k0 j + 1)).1.2.1.length
+    · rcases hafter i _ (hget i hiL) hi with h | ⟨rfl, h1, h2⟩
+      · exact .inl h
+      · exact .inr ⟨rfl, h1, h2⟩
+    · left
+      have := τI_mono X Cau Sup hρ hall
+        (show (W X Cau Sup hρ hall (max k0 j)).1.2.1.length ≤ i by omega)
+      omega
+  · have hΩ := duties_mono X Cau Sup hρ hall hjn ho
+    by_cases hx : X.applies o.excuse (tablesAt X (tpAt X Cau Sup hρ hall n).1.T t) o.val
+    · exact .inl hx
+    · right
+      rcases hcase with ⟨p, hp, hl, hτ⟩ | hr
+      · rw [hget n hnL] at hp
+        cases hp
+        refine ⟨hl, hτ, ?_⟩
+        have hreq : o ∈ required X ⟨(tpAt X Cau Sup hρ hall n).1.T, (tpAt X Cau Sup hρ hall n).1.Ω⟩
+            (tpAt X Cau Sup hρ hall n).1.τ (.ts, (tpAt X Cau Sup hρ hall n).1.τ) := by
+          rw [hτ]; exact ⟨hΩ, hx⟩
+        exact Keep.saturate_duties X _ _ _ _ _ _ _ (sat_at X Cau Sup hρ hall n).1 o
+          ((out_at X Cau Sup hρ hall n).2.2 hl hreq)
+      · simp only [stateAt, hget n hnL] at hr
+        have : o ∈ required X ⟨(tpAt X Cau Sup hρ hall n).1.T, (tpAt X Cau Sup hρ hall n).1.Ω⟩ t (.ts, t) :=
+          ⟨hΩ, hx⟩
+        rw [hr] at this
+        exact absurd this (by simp)
 
 end EnfflashVerified.Trace

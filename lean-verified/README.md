@@ -246,7 +246,15 @@ The plan, and where it stands:
    `Proof/Arity.lean`); the events caused and suppressed are then finitely many
    (`events_fin`), of causable and suppressable names, so the output database is finite
    and its time is not before the last one (`snoc_ok`, with `ends_last`).
-   Next: the duties across time-points, and the logic half.
+7. **Duties across time-points** (`Proof/Duties.lean`, `Proof/NuLog.lean`). After each
+   time-point every rule has recorded the duties it defers (`readback_enf_dholds`, from
+   `KeepPN.saturate_dholds`). Duties only grow (`duties_mono`). A duty due at the time-point
+   `m` (`next`; the check now asks `next n` with `n ≥ 1`) is excused at `m` or done there
+   (`tp_duty_done`). A duty due at the time `t` (`delay`) is excused at `t`, or done at a
+   time-point `n` at `t` inserted by `ν`, which comes after all time-points before `t` and
+   before all after it (`ts_duty_done`). For this the run carries a log of the calls of `ν`,
+   one for every time from that of the first input on (`NuLog`, `iter_log`, `W`).
+   Next: the rules' meaning on the output trace (the paper's `SatRel`), and the logic half.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`).
