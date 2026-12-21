@@ -314,6 +314,11 @@ is left relates them to the formula the compiler was given.
   `◇`, 2 `■`) are all where the translation is weaker (`◇` under a negation, `■` without),
   so a trigger implies its clause. C1 is therefore an implication, under a decidable
   polarity condition that the compiler can check.
+  Done, first step (`Proof/Compiler/Filter.lean`): the filters of `.ef` programs mean
+  formulas (`feF`, given names that agree with the formula's, `Compat`, and comparison
+  relations that hold as the functions say, `CmpOk`); a filter that `filterWeaker` accepts
+  implies its translation (`filterOf_weaker`). The compiler now rejects the others, and lets
+  inside filters (none in the tests). Next: guards (`decompose`) and `Load.clause`.
 * **C2, definitions.** With C1 and `readback_means`, each let, table and aggregation of the
   program means the formula of the let of the compiler it comes from; a held table means
   `◆_[0,b-a] φ'`, so that its excuse at the deadline gives `◇_[a,b] φ` at the trigger

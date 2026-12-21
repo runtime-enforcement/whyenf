@@ -28,5 +28,6 @@ import Proof.Bridge
 import Proof.OutAgree
 import Proof.Virtual
 import Proof.Compiler.PastUnder
+import Proof.Compiler.Filter
 import Proof.Logic.Main
 import Proof.Logic.Lets
