@@ -364,6 +364,53 @@ theorem order_back {last : Bool} {ss₀ : List Efc.Core.Section}
       rw [hf, Bool.false_or] at this
       exact once_back S hc.2 this
 
+
+theorem rules_corr : ∀ {rs₀ : List Efc.Core.Rule} {rs : List (engine.Rule V)} (k : ℕ),
+    List.Forall₂ (fun r₀ r => liftRule r₀ = some r) rs₀ rs →
+    (∀ j r₀, rs₀[j]? = some r₀ → (Efc.Check.rules l.prog)[k + j]? = some r₀) →
+    List.Forall₂ (RuleCorr S l) rs₀ ((rs.zipIdx k).map fun (r, i) => ruleBack S i r)
+  | [], [], _, .nil, _ => .nil
+  | r₀ :: rs₀, r :: rs, k, .cons h hs, hidx => by
+    rw [List.zipIdx_cons, List.map_cons]
+    refine .cons ⟨k, r, h, rfl, erule_eq S (by simpa using hidx 0 r₀ rfl) h⟩
+      (rules_corr (k + 1) hs fun j r₁ hj => ?_)
+    have := hidx (j + 1) r₁ (by simpa using hj)
+    rwa [show k + (j + 1) = k + 1 + j by omega] at this
+
+theorem secs_corr : ∀ {ss₀ : List Efc.Core.Section} {ss : List (engine.Section V)} (k : ℕ),
+    List.Forall₂ (fun s₀ s => liftSection s₀ = some s) ss₀ ss →
+    (∀ j r₀, (ss₀.flatMap (·.rules))[j]? = some r₀ → (Efc.Check.rules l.prog)[k + j]? = some r₀) →
+    List.Forall₂ (SecCorr S l) ss₀ (Paper.sectionsAux (secItems S k ss) none)
+  | [], [], _, .nil, _ => by cases (rfl : ([] : List (engine.Section V)) = []); exact .nil
+  | s₀ :: ss₀, s :: ss, k, .cons h hs, hidx => by
+    rw [sectionsAux_secItems]
+    simp only [liftSection, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨rs, hrs, rfl⟩ := h
+    have hf := liftList_some hrs
+    refine .cons ⟨rfl, rules_corr S k hf fun j r₀ hj => hidx j r₀ ?_⟩
+      (secs_corr (k + rs.val.length) hs fun j r₀ hj => ?_)
+    · rw [List.flatMap_cons, List.getElem?_append_left (List.getElem?_eq_some_iff.1 hj).1]; exact hj
+    · have hlen : s₀.rules.length = rs.val.length := hf.length_eq
+      have := hidx (s₀.rules.length + j) r₀ (by
+        rw [List.flatMap_cons, List.getElem?_append_right (by omega)]; simpa using hj)
+      rwa [hlen, show k + (rs.val.length + j) = k + rs.val.length + j by omega] at this
+
+include hp in
+theorem sections_corr :
+    List.Forall₂ (SecCorr S l) l.prog.sections (readback S l prog kinds ws).prog.sections := by
+  obtain ⟨_, hsecs, _⟩ := liftProgram_some hp
+  have hsec : (readback S l prog kinds ws).prog.sections =
+      Paper.sectionsAux (secItems S 0 prog.sections.val) none := by
+    show Paper.sectionsAux (_ ++ _) none = _
+    refine sectionsAux_nonsec _ _ fun it hit => ?_
+    obtain ⟨p, _, hi⟩ := List.mem_filterMap.1 hit
+    rcases itemOf_cases S hi with ⟨d, _, _, rfl⟩ | ⟨t, _, _, rfl⟩
+    · cases d <;> exact ⟨rfl, fun _ h => by cases h⟩
+    · exact ⟨rfl, fun _ h => by cases h⟩
+  rw [hsec]
+  exact secs_corr S 0 hsecs fun j r₀ hj => by simpa [Efc.Check.rules] using hj
+
 end
 
 end EnfflashVerified
