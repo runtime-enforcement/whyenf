@@ -8,37 +8,40 @@ undone at the end of their scope, and a `LET` converts its definition twice (the
 namespace Efc
 
 
+variable {ν : Type} [VarLike ν]
+
 namespace Term
-partial def subst (v : AMap (Term String)) : Term String → Term String
+partial def subst (v : VMap ν (Term ν)) : Term ν → Term ν
   | var x => (v.find x).getD (var x)
   | const d => const d
   | app f ts => app f (ts.map (subst v))
 end Term
 
-def substVar (v : AMap (Term String)) (s : String) : Except String String :=
+def substVar (v : VMap ν (Term ν)) (s : ν) : Except String ν :=
   match v.find s with
-  | some (.var z) => .ok z
-  | some _ => .error s!"cannot substitute non-variable term for aggregation variable {s}"
+  | some (.var z) => .ok (VarLike.replace z s)
+  | some _ => .error s!"cannot substitute non-variable term for aggregation variable {VarLike.ident s}"
   | none => .ok s
 
 namespace Convert
 
-structure St where
-  i : AMap Nat
-  v : AMap (Term String)
+structure St (ν : Type) where
+  i : VMap ν Nat
+  v : VMap ν (Term ν)
 
-def fresh (st : St) (x : String) : St × String :=
+def fresh (st : St ν) (x : ν) : St ν × ν :=
   let (xk, k) := match st.i.find x with
-    | some k => (s!"{x}.{k + 1}", k + 1)
-    | none => (x, 0)
+    | some k => (s!"{VarLike.ident x}.{k + 1}", k + 1)
+    | none => (VarLike.ident x, 0)
+  let xk := VarLike.replace (VarLike.ofIdent xk) x
   ({ i := st.i.set x k, v := st.v.set x (.var xk) }, xk)
 
-abbrev M := StateT St (Except String)
+abbrev M (ν : Type) := StateT (St ν) (Except String)
 
-def liftM {α} (x : Except String α) : M α := StateT.lift x
+def liftM {α} (x : Except String α) : M ν α := StateT.lift x
 
-partial def aux (f : Formula) : M Formula := do
-  let form : Form Unit ← match f.form with
+partial def aux (f : F ν Unit) : M ν (F ν Unit) := do
+  let form : Form ν Unit ← match f.form with
     | .TT => pure .TT
     | .FF => pure .FF
     | .eqConst x c => do let st ← get; pure (.eqConst (x.subst st.v) c)
@@ -53,7 +56,7 @@ partial def aux (f : Formula) : M Formula := do
         let (a, xk) := fresh a x
         (a, acc ++ [(xk, ty)])) (st, [])
       let (g1, st1) ← (aux g).run a
-      set ({ i := st1.i, v := st.v } : St)
+      set ({ i := st1.i, v := st.v } : St ν)
       let g' ← aux g1
       let h' ← aux h
       pure (.flet r e vars' g' h')
@@ -63,14 +66,14 @@ partial def aux (f : Formula) : M Formula := do
         let (a, xk) := fresh a x
         (a, acc ++ [(xk, ty)])) (st, [])
       let (g', st1) ← (aux g).run a
-      set ({ i := st1.i, v := st.v } : St)
+      set ({ i := st1.i, v := st.v } : St ν)
       let h' ← aux h
       pure (.flet' r e vars' g' h')
     | .agg s op x y g => do
       let st ← get
       let fvs := (fv g).filter (fun z => !(Term.fvList [x] ++ y).contains z)
       let (a, _) := fvs.foldl (fun (a, acc) z => let (a, zk) := fresh a z; (a, acc ++ [zk])) (st, [])
-      set ({ i := a.i, v := st.v } : St)
+      set ({ i := a.i, v := st.v } : St ν)
       let g' ← aux g
       let s' ← liftM (substVar st.v s)
       let y' ← liftM (y.mapM (substVar a.v))
@@ -79,7 +82,7 @@ partial def aux (f : Formula) : M Formula := do
       let st ← get
       let fvs := (fv g).filter (fun z => !(Term.fvList x ++ y).contains z)
       let (a, _) := fvs.foldl (fun (a, acc) z => let (a, zk) := fresh a z; (a, acc ++ [zk])) (st, [])
-      set ({ i := a.i, v := st.v } : St)
+      set ({ i := a.i, v := st.v } : St ν)
       let g' ← aux g
       let s' ← liftM (s.mapM (substVar st.v))
       let y' ← liftM (y.mapM (substVar a.v))
@@ -97,11 +100,11 @@ partial def aux (f : Formula) : M Formula := do
     | .exists x g => do
       let (st, xk) := fresh (← get) x
       set st
-      pure (.exists xk (← aux g))
+      pure (.exists (VarLike.replace xk x) (← aux g))
     | .forall x g => do
       let (st, xk) := fresh (← get) x
       set st
-      pure (.forall xk (← aux g))
+      pure (.forall (VarLike.replace xk x) (← aux g))
     | .prev i g => .prev i <$> aux g
     | .next i g => .next i <$> aux g
     | .once i g => .once i <$> aux g
@@ -117,7 +120,7 @@ partial def aux (f : Formula) : M Formula := do
 end Convert
 
 /-- `convert_vars`. -/
-def convertVars (f : Formula) : Except String Formula :=
+def convertVars (f : F ν Unit) : Except String (F ν Unit) :=
   (Convert.aux f).run' { i := [], v := [] }
 
 end Efc

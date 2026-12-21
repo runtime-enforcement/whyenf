@@ -40,10 +40,29 @@ def unitSexp : Sexp := .list []
 class VarLike (ν : Type) extends BEq ν, ToSexp ν where
   ident : ν → String
   lt : ν → ν → Bool
+  /-- `Var.of_ident`. -/
+  ofIdent : String → ν
+  /-- `Var.replace z x`: the name of `z`, with what else `x` carries. -/
+  replace : ν → ν → ν
 
 instance : VarLike String where
   ident := id
   lt a b := a < b
+  ofIdent := id
+  replace z _ := z
+
+/-- Finite maps keyed by variables (`Map.t` over `Var`), as association lists. -/
+abbrev VMap (ν α : Type) := List (ν × α)
+
+namespace VMap
+variable {ν α : Type} [BEq ν]
+def find (m : VMap ν α) (k : ν) : Option α := (List.find? (·.1 == k) m).map (·.2)
+def set (m : VMap ν α) (k : ν) (a : α) : VMap ν α := (k, a) :: m.filter (·.1 != k)
+def remove (m : VMap ν α) (k : ν) : VMap ν α := m.filter (·.1 != k)
+/-- `Map.of_alist_exn`. -/
+def ofListExn (kvs : List (ν × α)) : Except String (VMap ν α) :=
+  kvs.foldlM (fun m (k, a) => if (m.find k).isSome then .error "Map.of_alist_exn: duplicate key" else .ok (m.set k a)) []
+end VMap
 
 /-- Terms with trivial information (`Term.Make(Var)(Dom)(NoOp)(NoOp)(TrivialInfo)`). -/
 inductive Term (ν : Type) where
@@ -284,6 +303,10 @@ end
 
 /-! ### AC simplification (`ac_simplify`) -/
 
+def Interval.isFull : Interval → Bool
+  | .B _ _ => false
+  | .U a => a.isZero
+
 def Interval.hasZero : Interval → Bool
   | .B i _ => i.isZero
   | .U i => i.isZero
@@ -399,7 +422,7 @@ partial def acSimplifyCore : Form ν ι → Form ν ι
     let g := acSimplify g
     match unpr' f, unpr' g with
     | _, .FF => .FF
-    | .FF, _ => g.form
+    | .FF, g' => g'  -- `g` is rebound to the unwrapped form in OCaml
     | .TT, .TT => if i.hasZero then .TT else .once i g
     | .TT, _ => .once i g
     | _, _ => .since s i f g
@@ -408,7 +431,7 @@ partial def acSimplifyCore : Form ν ι → Form ν ι
     let g := acSimplify g
     match unpr' f, unpr' g with
     | _, .FF => .FF
-    | .FF, _ => g.form
+    | .FF, g' => g'
     | .TT, .TT => if i.hasZero then .TT else .eventually i g
     | .TT, _ => .eventually i g
     | _, _ => .until s i f g

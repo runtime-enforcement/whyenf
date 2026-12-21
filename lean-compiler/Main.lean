@@ -20,5 +20,11 @@ def main (args : List String) : IO UInt32 := do
     | "dump-formula" => emit (sφ >>= Formula.init)
     | "dump-convert" => emit (sφ >>= Formula.init >>= convertVars)
     | "dump-typed" => emit (do typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars))
+    | "dump-prepull" =>
+      let n := ((← IO.getEnv "PREPULL_N").bind String.toNat?).getD 8
+      emit (do prepull true (n := n) (← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars)))
+    | "dump-lformula" =>
+      let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
+      emit (do lformula fixSince true (← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars)))
     | _ => IO.eprintln s!"unknown stage {stage}"; return 2
   | _ => IO.eprintln "usage: efc dump-STAGE FORMULA [SIG]"; return 2

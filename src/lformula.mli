@@ -25,6 +25,9 @@ val add_back_exists : Tyformula.t -> Tterm.TypedVar.t list -> Tyformula.t list -
     optional enforcement type, arguments, simplified body, and original node. *)
 val do_pull_lets : Tyformula.t -> let_def list * Tyformula.t
 
+(** Drop the parameters of lets that their bodies do not use. *)
+val drop_dead_params : Tyformula.t -> Tyformula.t
+
 (** Phase 4 output type. *)
 type t = {
   lets    : let_def list;

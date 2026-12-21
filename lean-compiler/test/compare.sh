@@ -5,8 +5,8 @@ stage=$1
 cd "$(dirname "$0")/../.."
 same=0; diff=0; both=0; onlyo=0; onlyl=0; nosig=0
 while IFS=$'\t' read -r f sig fn; do
-  sa=(); [ -n "$sig" ] && sa=(-sig "$sig")
-  o=$(ENFFLASH_DUMP=$stage timeout 20 ./_build/default/bin/enfflash.exe "${sa[@]}" -formula $f 2>/dev/null); oc=$?
+  sa=(); case $stage in sformula|formula|convert) sig=;; esac; [ -n "$sig" ] && sa=(-sig "$sig")
+  o=$(ENFFLASH_DUMP=$stage timeout 20 ./_build/default/bin/enfflash.exe $OCAML_FLAGS "${sa[@]}" -formula $f 2>/dev/null < /dev/null); oc=$?
   l=$(timeout 20 ./lean-compiler/.lake/build/bin/efc dump-$stage $f $sig 2>/dev/null); lc=$?
   if [ $oc -ne 0 ] || ! [[ "$o" == \(* ]]; then
     if [ $lc -ne 0 ]; then both=$((both+1)); else onlyl=$((onlyl+1)); echo "LEAN ONLY $f"; fi

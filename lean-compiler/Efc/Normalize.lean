@@ -1,0 +1,498 @@
+import Efc.Typing
+import Efc.Convert
+
+/-! Normalisation (`Lformula.make`, `src/lformula.ml`, and the passes of `MFOTL/MFOTL.ml`
+it calls): `push_negs`, `convert_vars`, `convert_lets`, `drop_dead_params`,
+`unroll_let`, `push_quants`, `simplify`, `ac_simplify`, then `pull_lets`. -/
+
+namespace Efc
+
+section
+variable {ν : Type} [VarLike ν]
+
+abbrev G (ν : Type) := F ν Unit
+
+def dummy (f : Form ν Unit) : G ν := .mk f ()
+
+def Term.isConst : Term ν → Bool | .const _ => true | _ => false
+def Term.unconstOpt : Term ν → Option Dom | .const d => some d | _ => none
+
+def Enftype.neg (e : Enftype) : Enftype :=
+  let (a, b) := e
+  let negCau : Sup := match b, a with
+    | .Cau, _ => .Sup
+    | .NonCau, .NonObs => .NonObs
+    | _, _ => .Obs
+  let negSup : Cau := match a with | .Sup => .Cau | _ => .NonCau
+  (negCau, negSup)
+
+def isSub (a b : List ν) : Bool := a.all b.contains
+def setEq (a b : List ν) : Bool := isSub a b && isSub b a
+
+/-- `height`. -/
+partial def height (f : G ν) : Nat :=
+  match f.form with
+  | .TT | .FF | .eqConst .. | .pred .. => 1
+  | .pred' _ _ f | .flet' _ _ _ _ f => height f
+  | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f | .once _ f | .eventually _ f
+  | .historically _ f | .always _ f | .type f _ | .label _ f | .agg _ _ _ _ f | .top _ _ _ _ f => 1 + height f
+  | .imp _ f g | .since _ _ f g | .until _ _ f g | .flet _ _ _ f g => max (height f) (height g) + 1
+  | .and _ fs | .or _ fs => 1 + (fs.map height).foldl max 0
+
+/-- `subst`. -/
+partial def subst (v : VMap ν (Term ν)) (ff : G ν) : Except String (G ν) := do
+  let form : Form ν Unit ← match ff.form with
+    | .TT => pure .TT | .FF => pure .FF
+    | .eqConst t c => pure (.eqConst (t.subst v) c)
+    | .agg s op t y f => pure (.agg (← substVar v s) op (t.subst v) (← y.mapM (substVar v)) (← subst v f))
+    | .top s op t y f => pure (.top (← s.mapM (substVar v)) op (t.map (·.subst v)) (← y.mapM (substVar v)) (← subst v f))
+    | .pred r ts => pure (.pred r (ts.map (·.subst v)))
+    | .pred' r ts f => pure (.pred' r (ts.map (·.subst v)) (← subst v f))
+    | .exists x f => pure (.exists x (← subst (v.remove x) f))
+    | .forall x f => pure (.forall x (← subst (v.remove x) f))
+    | .flet r e vars f g =>
+      let keep (x : ν) := !(vars.map (·.1)).any (VarLike.ident · == VarLike.ident x)
+      pure (.flet r e vars f (← subst (v.filter (keep ·.1)) g))
+    | .flet' r e vars f g => pure (.flet' r e vars f (← subst v g))
+    | .neg f => .neg <$> subst v f
+    | .prev i f => .prev i <$> subst v f
+    | .once i f => .once i <$> subst v f
+    | .historically i f => .historically i <$> subst v f
+    | .eventually i f => .eventually i <$> subst v f
+    | .always i f => .always i <$> subst v f
+    | .next i f => .next i <$> subst v f
+    | .and s fs => .and s <$> fs.mapM (subst v)
+    | .or s fs => .or s <$> fs.mapM (subst v)
+    | .imp s f g => pure (.imp s (← subst v f) (← subst v g))
+    | .since s i f g => pure (.since s i (← subst v f) (← subst v g))
+    | .until s i f g => pure (.until s i (← subst v f) (← subst v g))
+    | .type f ty => (.type · ty) <$> subst v f
+    | .label s f => .label s <$> subst v f
+  return .mk form ff.info
+
+def zipExn {α β} (xs : List α) (ys : List β) : Except String (List (α × β)) :=
+  if xs.length == ys.length then .ok (xs.zip ys) else .error "List.zip_exn: lengths differ"
+
+def substOf (vars : List ν) (trms : List (Term ν)) : Except String (VMap ν (Term ν)) := do
+  VMap.ofListExn (← zipExn vars trms)
+
+/-- `push_negs`. -/
+partial def pushNegs (p : Bool) (f : G ν) : G ν :=
+  let form : Form ν Unit := match f.form with
+    | .TT => if p then .TT else .FF
+    | .FF => if p then .FF else .TT
+    | .eqConst .. | .pred .. | .pred' .. => if p then f.form else .neg f
+    | .flet r e vs g h => .flet r e vs (pushNegs true g) (pushNegs p h)
+    | .flet' r e vs g h => .flet' r e vs (pushNegs true g) (pushNegs p h)
+    | .agg s op x y g => let form := Form.agg s op x y (pushNegs true g); if p then form else .neg (.mk form g.info)
+    | .top s op x y g => let form := Form.top s op x y (pushNegs true g); if p then form else .neg (.mk form g.info)
+    | .neg g => (pushNegs (!p) g).form
+    | .and s fs => if p then .and s (fs.map (pushNegs true)) else .or s (fs.map (pushNegs false))
+    | .or s fs => if p then .or s (fs.map (pushNegs true)) else .and s (fs.map (pushNegs false))
+    | .imp s g h => if p then .imp s (pushNegs true g) (pushNegs true h) else .and s [pushNegs true g, pushNegs false h]
+    | .exists x g => if p then .exists x (pushNegs true g) else .neg (.mk (.exists x (pushNegs true g)) g.info)
+    | .forall x g => if p then .forall x (pushNegs true g) else .neg (.mk (.forall x (pushNegs true g)) g.info)
+    | .prev i g => let g' := pushNegs true g; if p then .prev i g' else .neg (.mk (.prev i g') g.info)
+    | .next i g => let g' := pushNegs true g; if p then .next i g' else .neg (.mk (.next i g') g.info)
+    | .once i g => let g' := pushNegs true g; if p then .once i g' else .neg (.mk (.once i g') g.info)
+    | .eventually i g => if p then .eventually i (pushNegs true g) else .always i (pushNegs false g)
+    | .historically i g => if p then .historically i (pushNegs true g) else .once i (pushNegs false g)
+    | .always i g => if p then .always i (pushNegs true g) else .eventually i (pushNegs false g)
+    | .since s i g h =>
+      if p then .since s i (pushNegs true g) (pushNegs true h)
+      else .neg (.mk (.since s i (pushNegs true g) (pushNegs true h)) g.info)
+    | .until s i g h =>
+      if p then .until s i (pushNegs true g) (pushNegs true h)
+      else .neg (.mk (.until s i (pushNegs true g) (pushNegs true h)) g.info)
+    | .type g ty => if p then .type (pushNegs true g) ty else .type (pushNegs false g) (Enftype.neg ty)
+    | .label s g => .label s (pushNegs p g)
+  .mk form f.info
+
+/-- `convert_lets`: the counter map is threaded, the renaming passed down. -/
+partial def convertLets (v : AMap String) (f : G ν) : StateM (AMap Nat) (G ν) := do
+  let fresh (r : String) : StateM (AMap Nat) (String × AMap String) := do
+    let i ← get
+    let (rk, k) := match i.find r with | some k => (s!"{r}.{k + 1}", k + 1) | none => (r, 0)
+    set (i.set r k)
+    return (rk, v.set r rk)
+  let go := convertLets v
+  let form : Form ν Unit ← match f.form with
+    | .TT => pure .TT | .FF => pure .FF
+    | .eqConst x c => pure (.eqConst x c)
+    | .pred r ts => pure (.pred ((v.find r).getD r) ts)
+    | .pred' r ts g => do let g ← go g; pure (.pred' ((v.find r).getD r) ts g)
+    | .flet r e vars g h => do
+      let (rk, v) ← fresh r
+      let g ← convertLets v g
+      let h ← convertLets v h
+      pure (.flet rk e vars g h)
+    | .flet' r e vars g h => do
+      let (rk, v) ← fresh r
+      let g ← convertLets v g
+      let h ← convertLets v h
+      pure (.flet' rk e vars g h)
+    | .agg s op x y g => .agg s op x y <$> go g
+    | .top s op x y g => .top s op x y <$> go g
+    | .neg g => .neg <$> go g
+    | .and s fs => do
+      let mut out := []
+      for g in fs.reverse do out := (← go g) :: out
+      pure (.and s out)
+    | .or s fs => do
+      let mut out := []
+      for g in fs.reverse do out := (← go g) :: out
+      pure (.or s out)
+    | .imp s g h => do let g ← go g; let h ← go h; pure (.imp s g h)
+    | .exists x g => .exists x <$> go g
+    | .forall x g => .forall x <$> go g
+    | .prev i g => .prev i <$> go g
+    | .next i g => .next i <$> go g
+    | .once i g => .once i <$> go g
+    | .eventually i g => .eventually i <$> go g
+    | .historically i g => .historically i <$> go g
+    | .always i g => .always i <$> go g
+    | .since s i g h => do let g ← go g; let h ← go h; pure (.since s i g h)
+    | .until s i g h => do let g ← go g; let h ← go h; pure (.until s i g h)
+    | .type g ty => (.type · ty) <$> go g
+    | .label s g => .label s <$> go g
+  return .mk form f.info
+
+/-- `drop_dead_params`. -/
+partial def dropDeadParams (alive : AMap (List Bool)) (f : G ν) : G ν :=
+  let go := dropDeadParams alive
+  let keepOnly {α} (keep : List Bool) (xs : List α) : List α :=
+    ((xs.zip (List.range xs.length)).filter fun (_, k) => keep.getD k false).map (·.1)
+  let form : Form ν Unit := match f.form with
+    | .TT | .FF | .eqConst .. | .pred' .. | .flet' .. => f.form
+    | .pred r ts => match alive.find r with
+      | some keep => .pred r (keepOnly keep ts)
+      | none => f.form
+    | .flet r e vars body g =>
+      let body := go body
+      let keep := if Enftype.isSuppressable e || Enftype.isCausable e then vars.map fun _ => true
+        else
+          let used := fv body
+          vars.map fun (x, _) => used.any (VarLike.ident · == VarLike.ident x)
+      .flet r e (keepOnly keep vars) body (dropDeadParams (alive.set r keep) g)
+    | .agg s op x y g => .agg s op x y (go g)
+    | .top s op x y g => .top s op x y (go g)
+    | .neg g => .neg (go g)
+    | .and s gs => .and s (gs.map go)
+    | .or s gs => .or s (gs.map go)
+    | .imp s g h => .imp s (go g) (go h)
+    | .exists x g => .exists x (go g)
+    | .forall x g => .forall x (go g)
+    | .prev i g => .prev i (go g)
+    | .next i g => .next i (go g)
+    | .once i g => .once i (go g)
+    | .eventually i g => .eventually i (go g)
+    | .historically i g => .historically i (go g)
+    | .always i g => .always i (go g)
+    | .since s i g h => .since s i (go g) (go h)
+    | .until s i g h => .until s i (go g) (go h)
+    | .type g ty => .type (go g) ty
+    | .label s g => .label s (go g)
+  .mk form f.info
+
+/-- `unroll_let`. -/
+partial def unrollLet (moderate : Bool) (v : AMap (Bool × List ν × G ν)) (f : G ν) : Except String (G ν) := do
+  let isLinear (trms : List (Term ν)) : Bool :=
+    !trms.any Term.isConst &&
+      (trms.foldl (fun (seen : List (Term ν)) t => if seen.contains t then seen else seen ++ [t]) []).length == trms.length
+  let go := unrollLet moderate v
+  let form : Form ν Unit ← match f.form with
+    | .TT => pure .TT | .FF => pure .FF
+    | .eqConst x c => pure (.eqConst x c)
+    | .pred r trms =>
+      match v.find r with
+      | none => pure (.pred r trms)
+      | some (false, vars, e) => pure (.pred' r trms (← subst (← substOf vars trms) e))
+      | some (true, vars, e) =>
+        if isLinear trms then pure (.pred r trms)
+        else pure (.pred' r trms (← subst (← substOf vars trms) e))
+    | .flet r e vars g h =>
+      let g := acSimplify (← go g)
+      let v' (b : Bool) := v.set r (b, vars.map (·.1), g)
+      if moderate && height g > 1 && isSub (fv g) (vars.map (·.1)) then
+        pure (.flet r e vars g (← unrollLet moderate (v' true) h))
+      else
+        pure (.flet' r e vars g (← unrollLet moderate (v' false) h))
+    | .agg s op x y g => .agg s op x y <$> go g
+    | .top s op x y g => .top s op x y <$> go g
+    | .neg g => .neg <$> go g
+    | .and s fs => .and s <$> fs.mapM go
+    | .or s fs => .or s <$> fs.mapM go
+    | .imp s g h => pure (.imp s (← go g) (← go h))
+    | .exists x g => .exists x <$> go g
+    | .forall x g => .forall x <$> go g
+    | .prev i g => .prev i <$> go g
+    | .next i g => .next i <$> go g
+    | .once i g => .once i <$> go g
+    | .eventually i g => .eventually i <$> go g
+    | .historically i g => .historically i <$> go g
+    | .always i g => .always i <$> go g
+    | .since s i g h => pure (.since s i (← go g) (← go h))
+    | .until s i g h => pure (.until s i (← go g) (← go h))
+    | .type g ty => (.type · ty) <$> go g
+    | .label s g => .label s <$> go g
+    | .pred' .. | .flet' .. => throw "Cannot unroll Predicate' or Let'"
+  return .mk form f.info
+
+/-! `push_quants` -/
+
+def addQuants (f : Form ν Unit) : List (Bool × ν) → Form ν Unit
+  | [] => f
+  | (true, x) :: qs => .forall x (dummy (addQuants f qs))
+  | (false, x) :: qs => .exists x (dummy (addQuants f qs))
+
+def sortQuants (only : Option Bool) (quants : List (Bool × ν)) (fs : List (G ν)) :
+    List (Bool × ν) × List (Bool × ν) :=
+  let (g, o, _, _) := quants.foldr (fun (b, x) (glob, one, cont, bOpt) =>
+      let bOpt := some (bOpt.getD b)
+      if cont && bOpt == some b then
+        match (fs.filter fun f => (fv f).contains x).length with
+        | 0 => (glob, one, true, bOpt)
+        | 1 => (glob, (b, x) :: one, true, bOpt)
+        | _ => ((b, x) :: glob, one, true, bOpt)
+      else ((b, x) :: glob, one, false, bOpt)) ([], [], true, only)
+  (g, o)
+
+mutual
+partial def addRelevantQuants (quants : List (Bool × ν)) (f : G ν) : G ν :=
+  let vars := fv f
+  pushQuants (quants.filter fun (_, x) => vars.contains x) f
+
+partial def pushQuants (quants : List (Bool × ν)) (f : G ν) : G ν :=
+  let negq (qs : List (Bool × ν)) := qs.map fun (b, x) => (!b, x)
+  let form : Form ν Unit := match f.form with
+    | .TT | .FF | .eqConst .. | .pred .. | .pred' .. => addQuants f.form quants
+    | .flet r e vs g h => .flet r e vs (pushQuants [] g) (pushQuants quants h)
+    | .flet' r e vs g h => .flet' r e vs (pushQuants [] g) (pushQuants quants h)
+    | .agg s op x y g => addQuants (.agg s op x y (pushQuants [] g)) quants
+    | .top s op x y g => addQuants (.top s op x y (pushQuants [] g)) quants
+    | .neg g => .neg (pushQuants (negq quants) g)
+    | .and s fs =>
+      let (glob, one) := sortQuants none quants fs
+      addQuants (.and s (fs.map (addRelevantQuants one))) glob
+    | .or s fs =>
+      let (glob, one) := sortQuants none quants fs
+      addQuants (.or s (fs.map (addRelevantQuants one))) glob
+    | .imp s g h =>
+      let (glob, one) := sortQuants none quants [g, h]
+      addQuants (.imp s (addRelevantQuants (negq one) g) (addRelevantQuants one h)) glob
+    | .exists x g => (pushQuants (quants ++ [(false, x)]) g).form
+    | .forall x g => (pushQuants (quants ++ [(true, x)]) g).form
+    | .prev i g =>
+      let (_, one) := sortQuants (some false) quants [g]
+      addQuants (.prev i (addRelevantQuants one g)) quants
+    | .next i g => addQuants (.next i (pushQuants [] g)) quants
+    | .once i g =>
+      let (_, one) := sortQuants (some false) quants [g]
+      addQuants (.once i (addRelevantQuants one g)) quants
+    | .eventually i g => addQuants (.eventually i (pushQuants [] g)) quants
+    | .historically i g =>
+      let (_, one) := sortQuants (some true) quants [g]
+      addQuants (.historically i (addRelevantQuants one g)) quants
+    | .always i g => addQuants (.always i (pushQuants [] g)) quants
+    | .since s i g h => addQuants (.since s i (pushQuants [] g) (pushQuants [] h)) quants
+    | .until s i g h => addQuants (.until s i (pushQuants [] g) (pushQuants [] h)) quants
+    | .type g ty => .type (pushQuants quants g) ty
+    | .label s g => .label s (pushQuants quants g)
+  .mk form f.info
+end
+
+/-- `simplify`. -/
+partial def simplify (f : G ν) : G ν :=
+  let form : Form ν Unit := match f.form with
+    | .TT => .TT | .FF => .FF
+    | .eqConst x v => match x.unconstOpt with
+      | some d => if Dom.beq v d then .TT else .FF
+      | none => .eqConst x v
+    | .pred e t => .pred e t
+    | .pred' e t g => .pred' e t (simplify g)
+    | .flet r e vs g h => .flet r e vs (simplify g) (simplify h)
+    | .flet' r e vs g h => .flet' r e vs (simplify g) (simplify h)
+    | .agg s op x y g => .agg s op x y (simplify g)
+    | .top s op x y g => .top s op x y (simplify g)
+    | .neg g => .neg (simplify g)
+    | .and s fs => .and s (fs.map simplify)
+    | .or s fs => .or s (fs.map simplify)
+    | .imp s g h => .imp s (simplify g) (simplify h)
+    | .exists x g => .exists x (simplify g)
+    | .forall x g => .forall x (simplify g)
+    | .prev i g => .prev i (simplify g)
+    | .next i g => .next i (simplify g)
+    | .once i g => .once i (simplify g)
+    | .eventually i g => .eventually i (simplify g)
+    | .historically i g => .historically i (simplify g)
+    | .always i g => .always i (simplify g)
+    | .since s i g h => .since s i (simplify g) (simplify h)
+    | .until s i g h => .until s i (simplify g) (simplify h)
+    | .type g ty => .type (simplify g) ty
+    | .label s g => .label s (simplify g)
+  .mk form f.info
+
+/-! `pull_lets` (`src/lformula.ml`) -/
+
+structure LetDef (ν : Type) where
+  name : String
+  enftype : Option Enftype
+  args : List (ν × Option Ty)
+  body : G ν
+  origin : G ν
+
+instance : ToSexp (LetDef ν) where
+  toSexp le := .list [.atom le.name, toSexp le.enftype, .list (le.args.map fun (x, t) => .list [toSexp x, toSexp t]),
+    toSexp le.body, toSexp le.origin]
+
+partial def allExists (f : G ν) : List ν × List (G ν) :=
+  match f.form with
+  | .exists x g => let (xs, fs) := allExists g; (x :: xs, g :: fs)
+  | _ => ([], [])
+
+partial def allForall (h : G ν) : List ν × G ν := match h.form with
+  | .forall y g => let (ys, b) := allForall g; (y :: ys, b)
+  | _ => ([], h)
+
+def addBackExists (f : G ν) (xs : List ν) (fs : List (G ν)) : G ν :=
+  (xs.zip fs).foldr (fun (x, f') f => .mk (.exists x f) f'.info) f
+
+abbrev PM (ν : Type) := StateT Nat (Except String)
+
+partial def pullLets (fixSince : Bool) (m : AMap (List ν × G ν)) (form : G ν) : PM ν (List (LetDef ν) × G ν) := do
+  let go := pullLets fixSince m
+  let lift (n : String) (le : List (LetDef ν)) (fvs : List ν) (body : Form ν Unit) (origin : G ν) :
+      PM ν (List (LetDef ν) × G ν) := do
+    let i ← get
+    set (i + 1)
+    let e := n ++ toString i
+    return (le ++ [{ name := e, enftype := none, args := fvs.map (·, none), body := dummy body, origin }],
+      dummy (.pred e (fvs.map .var)))
+  match form.form with
+  | .pred r trms =>
+    match m.find r with
+    | none => return ([], form)
+    | some (vars, e) => return ([], ← StateT.lift (subst (← StateT.lift (substOf vars trms)) e))
+  | .TT | .FF | .eqConst .. => return ([], form)
+  | .pred' _ _ f | .flet' _ _ _ _ f | .type f _ => go f
+  | .flet e enftype vars f g =>
+    let (letsf, f) ← go f
+    if Enftype.isSuppressable enftype || Enftype.isCausable enftype || height f > 1 then
+      let (letsg, g) ← go g
+      return (letsf ++ { name := e, enftype := some enftype, args := vars, body := f, origin := f } :: letsg, g)
+    else
+      let (letsg, g) ← pullLets fixSince (m.set e (vars.map (·.1), f)) g
+      return (letsf ++ letsg, g)
+  | .neg f => let (l, f) ← go f; return (l, dummy (.neg f))
+  | .exists x f | .forall x f =>
+    if !(fv f).contains x then go f
+    else match form.form with
+    | .exists .. =>
+      let (xs, fs) := allExists form
+      let (lets, f) ← go fs.getLast!
+      let i ← get
+      set (i + 1)
+      let e := "Exists" ++ toString i
+      let fvs := fv form
+      let g := addBackExists f xs fs
+      return (lets ++ [{ name := e, enftype := none, args := fvs.map (·, none), body := .mk g.form f.info, origin := form }],
+        dummy (.pred e (fvs.map .var)))
+    | _ =>
+      let (xs, body) := allForall (dummy (.forall x f))
+      let ex := xs.foldr (fun y g => dummy (.exists y g)) (dummy (.neg body))
+      go (dummy (.neg ex))
+  | .prev itv f =>
+    let (lets, f) ← go f
+    lift "Prev" lets (fv f) (.prev itv f) form
+  | .once itv f =>
+    let (lets, f) ← go f
+    lift "Once" lets (fv f) (.once itv f) form
+  | .agg s op x y f =>
+    let fvs := fv form
+    let (lets, f) ← go f
+    lift "Agg" lets fvs (.agg s op x y f) form
+  | .top s op x y f =>
+    let fvs := fv form
+    let (lets, f) ← go f
+    lift "Top" lets fvs (.top s op x y f) form
+  | .next itv f => let (l, f) ← go f; return (l, dummy (.next itv f))
+  | .eventually itv f => let (l, f) ← go f; return (l, dummy (.eventually itv f))
+  | .historically itv f =>
+    let (lets, f) ← go f
+    lift "Historically" lets (fv f) (.historically itv f) form
+  | .always itv f => let (l, f) ← go f; return (l, dummy (.always itv f))
+  | .since s itv f g =>
+    if fixSince && itv.isFull && !isSub (fv f) (fv g) then
+      let onceG := dummy (.once Interval.full g)
+      let neg (h : G ν) := dummy (.neg h)
+      let x := dummy (.and .N [neg f, neg g, dummy (.prev Interval.full onceG)])
+      let inner := dummy (.since .N Interval.full (neg g) x)
+      go (dummy (.and .N [onceG, neg inner]))
+    else if fixSince && !isSub (fv g) (fv f) then
+      let notOnceG := dummy (.neg (dummy (.once Interval.full g)))
+      go (dummy (.since s itv (dummy (.or .N [f, notOnceG])) g))
+    else
+      let (letsf, f) ← go f
+      let (letsg, g) ← go g
+      if !setEq (fv f) (fv g) then throw "operands of S with different free variables"
+      let fvs := (fv f).filter (fv g).contains
+      let i ← get
+      set (i + 1)
+      let e := "Since" ++ toString i
+      return (letsf ++ letsg ++ [{ name := e, enftype := none, args := fvs.map (·, none), body := dummy (.since s itv f g), origin := form }], dummy (.pred e (fvs.map .var)))
+  | .until s itv f g =>
+    let (letsf, f) ← go f
+    let (letsg, g) ← go g
+    return (letsf ++ letsg, dummy (.until s itv f g))
+  | .and s fs =>
+    let (lets, fs) ← fs.foldrM (fun f (lets, fs) => do let (l, f) ← go f; return (l ++ lets, f :: fs)) ([], [])
+    return (lets, dummy (.and s fs))
+  | .or s fs =>
+    let (lets, fs) ← fs.foldrM (fun f (lets, fs) => do let (l, f) ← go f; return (l ++ lets, f :: fs)) ([], [])
+    return (lets, dummy (.or s fs))
+  | .imp s f g =>
+    let (letsf, f) ← go f
+    let (letsg, g) ← go g
+    return (letsf ++ letsg, dummy (.imp s f g))
+  | .label s f => let (l, f) ← go f; return (l, dummy (.label s f))
+
+/-- The result of `Lformula.make`. -/
+structure LFormula (ν : Type) where
+  lets : List (LetDef ν)
+  formula : G ν
+  origin : G ν
+
+instance : ToSexp (LFormula ν) where
+  toSexp lf := .list [toSexp lf.lets, toSexp lf.formula]
+
+/-- The formula before `pull_lets`. -/
+def prepull (moderate : Bool) (f : G ν) (n : Nat := 8) : Except String (G ν) := do
+  let passes : List (G ν → Except String (G ν)) :=
+    [fun f => pure (pushNegs true f), convertVars, fun f => pure ((convertLets [] f).run' []),
+     fun f => pure (dropDeadParams [] f), unrollLet moderate [], fun f => pure (pushQuants [] f),
+     fun f => pure (simplify f), fun f => pure (acSimplify f)]
+  (passes.take n).foldlM (fun f p => p f) f
+
+/-- `Lformula.make`. -/
+def lformula (fixSince moderate : Bool) (f : G ν) : Except String (LFormula ν) := do
+  let origin := f
+  let f := pushNegs true f
+  let f ← convertVars f
+  let f := (convertLets [] f).run' []
+  let f := dropDeadParams [] f
+  let f ← unrollLet moderate [] f
+  let f := acSimplify (simplify (pushQuants [] f))
+  let (lets, f) ← (pullLets fixSince [] f).run' 0
+  let f := acSimplify f
+  let lets := lets.map fun le => { le with body := acSimplify le.body }
+  let f := match f.form with
+    | .always itv g => if itv.isFull then g else f
+    | .and s fs => dummy (.and s (fs.map fun g => match g.form with
+        | .always itv h => if itv.isFull then h else g
+        | _ => g))
+    | _ => f
+  return { lets, formula := f, origin }
+
+end
+
+end Efc

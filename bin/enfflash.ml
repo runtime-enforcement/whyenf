@@ -85,6 +85,24 @@ module Enfflash = struct
          print_endline (Sexp.to_string (Sformula.sexp_of_t sformula)); exit 0
        | Some "formula" ->
          print_endline (Sexp.to_string (Formula.sexp_of_t (Formula.init sformula))); exit 0
+       | Some "prepull" ->
+         let f = Tyformula.of_formula' (Formula.convert_vars (Formula.init sformula)) in
+         let n = Option.value_map (Sys.getenv "PREPULL_N") ~default:8 ~f:Int.of_string in
+         let passes = [Tyformula.push_negs; Tyformula.convert_vars; Tyformula.convert_lets;
+                       Lformula.drop_dead_params; Tyformula.unroll_let ~moderate:true; Tyformula.push_quants;
+                       Tyformula.simplify; Tyformula.ac_simplify] in
+         let f = List.fold (List.take passes n) ~init:f ~f:(fun f p -> p f) in
+         print_endline (Sexp.to_string (Tyformula.sexp_of_t f)); exit 0
+       | Some "lformula" ->
+         let lf = Lformula.make (Tyformula.of_formula' (Formula.convert_vars (Formula.init sformula))) in
+         let open MFOTL_lib in
+         let sexp_of_le (le : Lformula.let_def) =
+           Sexp.List [Sexp.Atom le.le_name; Option.sexp_of_t Enftype.sexp_of_t le.le_enftype;
+                      List.sexp_of_t (fun (x, t) -> Sexp.List [Tterm.TypedVar.sexp_of_t x;
+                                                               Option.sexp_of_t Dom.sexp_of_tt t]) le.le_args;
+                      Tyformula.sexp_of_t le.le_body; Tyformula.sexp_of_t le.le_origin] in
+         print_endline (Sexp.to_string (Sexp.List [List.sexp_of_t sexp_of_le lf.lets;
+                                                   Tyformula.sexp_of_t lf.formula])); exit 0
        | Some "typed" ->
          print_endline (Sexp.to_string (Tyformula.sexp_of_t (Tyformula.of_formula'
                                           (Formula.convert_vars (Formula.init sformula))))); exit 0

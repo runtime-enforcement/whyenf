@@ -256,6 +256,8 @@ instance : VarLike TVar where
   lt a b := a.1 < b.1 || (a.1 == b.1 && a.2.idx < b.2.idx)
   toSexp := fun (x, t) => .list [.atom x, ToSexp.toSexp t]
   beq a b := a.1 == b.1 && a.2 == b.2
+  ofIdent x := (x, .int)
+  replace z x := (z.1, x.2)
 
 abbrev TyFormula := F TVar Unit
 
