@@ -354,4 +354,100 @@ theorem upd_fold (hO : Ordered P.defs) : ∀ (its : List (Item Voc)) (T' : Table
 
 end
 
+/-! ### Lagged tables, and the whole commit -/
+
+def IsLagged (p : Voc.ℰ) : Item Voc → Prop
+  | .table _ true q _ _ _ _ => q = p
+  | _ => False
+
+def lagOf (R : Interpretation Voc) (τ : ℕ) : Item Voc → Set (ℕ × List Voc.𝔻)
+  | .table _ true _ cols _ c _ => {tr | tr.1 = τ ∧ tr.2 ∈ rows R c (cols.map Col.name)}
+  | _ => ∅
+
+theorem isTable_name {q : Voc.ℰ} : ∀ {it : Item Voc}, IsTable q it → it.defName? = some q
+  | .table _ false _ _ _ _ _, h => by cases h; rfl
+  | .table _ true _ _ _ _ _, h => h.elim
+  | .let_ .., h | .agg .., h | .rule .., h | .sec .., h => h.elim
+
+theorem isLagged_name {q : Voc.ℰ} : ∀ {it : Item Voc}, IsLagged q it → it.defName? = some q
+  | .table _ true _ _ _ _ _, h => by cases h; rfl
+  | .table _ false _ _ _ _ _, h => h.elim
+  | .let_ .., h | .agg .., h | .rule .., h | .sec .., h => h.elim
+
+/-- The items define distinct names. -/
+def DistinctD (its : List (Item Voc)) : Prop :=
+  its.Pairwise fun i j => ∀ q, i.defName? = some q → j.defName? ≠ some q
+
+theorem ordered_pairwise : ∀ {l : List (Voc.ℰ × Item Voc)}, Ordered l → l.Pairwise fun a b => a.1 ≠ b.1
+  | [], _ => .nil
+  | d :: l, ⟨_, hn, ho⟩ => List.pairwise_cons.2 ⟨fun e he h => hn e he h.symm, ordered_pairwise ho⟩
+
+theorem distinct_of_ordered {P : Program Voc} (hO : Ordered P.defs) : DistinctD P.items := by
+  have h := ordered_pairwise hO
+  simp only [Program.defs, List.pairwise_filterMap] at h
+  refine h.imp fun {i j} hij q hi hj => ?_
+  exact hij (q, i) (by simp [hi]) (q, j) (by simp [hj]) rfl
+
+theorem distinct_tables {its : List (Item Voc)} (h : DistinctD its) : Distinct its :=
+  h.imp fun {_ _} hij q hi hj => hij q (isTable_name hi) (isTable_name hj)
+
+theorem lag_fold (P : Program Voc) (τ : ℕ) (D C S : Set (REv Voc)) (T₁ : Tables Voc) :
+    ∀ (its : List (Item Voc)) (TT : Tables Voc × Tables Voc), DistinctD its →
+    let TT' := its.foldl (XupdLagged P τ D C S T₁) TT
+    (∀ it ∈ its, ∀ q, IsLagged q it → TT'.1 q = lagOf (XInterp P ⟨T₁, τ, D, C, S⟩) τ it) ∧
+      (∀ q, (∀ it ∈ its, ¬ IsLagged q it) → TT'.1 q = TT.1 q)
+  | [], TT, _ => ⟨by simp, fun _ _ => rfl⟩
+  | it :: its, TT, hd => by
+    have hdist := List.pairwise_cons.1 hd
+    have hstep : (∀ q, IsLagged q it → (XupdLagged P τ D C S T₁ TT it).1 q =
+          lagOf (XInterp P ⟨T₁, τ, D, C, S⟩) τ it) ∧
+        (∀ q, ¬ IsLagged q it → (XupdLagged P τ D C S T₁ TT it).1 q = TT.1 q) := by
+      cases it with
+      | table ℓ lag p cols w a r =>
+        cases lag with
+        | true =>
+          refine ⟨fun q hq => ?_, fun q hq => ?_⟩
+          · cases hq; simp [XupdLagged, lagOf]
+          · have : q ≠ p := fun h => hq (h ▸ rfl)
+            simp [XupdLagged, Function.update_of_ne this]
+        | false => exact ⟨fun q h => h.elim, fun q _ => rfl⟩
+      | _ => exact ⟨fun q h => h.elim, fun q _ => rfl⟩
+    have ih := lag_fold P τ D C S T₁ its (XupdLagged P τ D C S T₁ TT it) hdist.2
+    simp only [List.foldl_cons]
+    refine ⟨fun i hi q hq => ?_, fun q hq => ?_⟩
+    · rcases List.mem_cons.1 hi with rfl | hi
+      · rw [ih.2 q fun j hj hj' => hdist.1 j hj q (isLagged_name hq) (isLagged_name hj')]
+        exact hstep.1 q hq
+      · exact ih.1 i hi q hq
+    · rw [ih.2 q fun j hj => hq j (List.mem_cons_of_mem _ hj)]
+      exact hstep.2 q (hq _ List.mem_cons_self)
+
+/-- **The commit**: each table gets its update, each lagged table the rows of its clause at
+    `τ`, with the interpretation of the time-point; other names are unchanged. -/
+theorem commit_eq (P : XProgram Voc) (hO : Ordered P.prog.defs) (T : Tables Voc) (τ : ℕ)
+    (D C S : Set (REv Voc)) :
+    let R := XInterp P.prog ⟨T, τ, D, C, S⟩
+    (∀ it ∈ P.prog.items, ∀ q, IsTable q it → commit P T τ D C S q = bodyOf R T τ it) ∧
+    (∀ it ∈ P.prog.items, ∀ q, IsLagged q it → commit P T τ D C S q = lagOf R τ it) ∧
+    (∀ q, (∀ it ∈ P.prog.items, ¬ IsTable q it ∧ ¬ IsLagged q it) → commit P T τ D C S q = T q) := by
+  intro R
+  have hd := distinct_of_ordered hO
+  have hu := upd_fold P.prog τ D C S T hO P.prog.items T (fun _ h => h) (distinct_tables hd)
+    (fun q => .inl rfl) (fun _ _ _ _ => rfl)
+  set T₁ := P.prog.items.foldl (XupdTable P.prog τ D C S) T
+  have hR : XInterp P.prog ⟨T₁, τ, D, C, S⟩ = R := good_interp P.prog τ D C S T hO hu.1
+  have hl := lag_fold P.prog τ D C S T₁ P.prog.items (T₁, T₁) hd
+  rw [hR] at hl
+  have hc : commit P T τ D C S = (P.prog.items.foldl (XupdLagged P.prog τ D C S T₁) (T₁, T₁)).1 := rfl
+  refine ⟨fun it hit q hq => ?_, fun it hit q hq => hc ▸ hl.1 it hit q hq, fun q hq => ?_⟩
+  · rw [hc, hl.2 q fun j hj hj' => ?_]
+    · exact hu.2.1 it hit q hq
+    · have : it = j := ordered_unique hO (table_def hit hq) (Fin.defs_mem hj (isLagged_name hj'))
+      subst this
+      cases it with
+      | table ℓ lag => cases lag <;> simp_all [IsTable, IsLagged]
+      | _ => exact hq.elim
+  · rw [hc, hl.2 q fun j hj => (hq j hj).2]
+    exact hu.2.2 q fun j hj => (hq j hj).1
+
 end EnfflashVerified.Ord
