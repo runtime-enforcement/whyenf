@@ -61,6 +61,9 @@ structure CmpOk (N : Names Efc.TVar V) (σ : Str S.voc.toSignature) : Prop where
         (UFormula.eq (term (S := S) N t) (N.dom c)).sat σ v i
   eq : ∀ (a : Term S.voc) (c : V) v i,
     (UFormula.pred (M.cmp .eq) [a, .const c]).sat σ v i ↔ (UFormula.eq a c).sat σ v i
+  /-- Equality of two terms. -/
+  eqT : ∀ (a b : Term S.voc) v i,
+    (UFormula.pred (M.cmp .eq) [a, b]).sat σ v i ↔ ∃ d, Term.eval v a = some d ∧ Term.eval v b = some d
 
 variable {M} {N : Names Efc.TVar V} (hC : Compat M N)
 include hC
