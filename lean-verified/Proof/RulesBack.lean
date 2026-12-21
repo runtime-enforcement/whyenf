@@ -478,6 +478,36 @@ theorem noConflict_back (hr : RulePasses l) : Keep.NoConflict (readback S l prog
   cases c0 : r₀.cause <;> cases c1 : r₁.cause <;> simp_all [signOf]
 
 
+include hp in
+/-- The rules read back defer by `next N` only with `N ≥ 1`. -/
+theorem nextPos_back (hr : RulePasses l) {it : Paper.Item S.voc}
+    (hit : it ∈ (readback S l prog kinds ws).prog.items) :
+    ∀ ℓ α p ts dl N c, it = .rule ℓ α p ts dl (some N) c → 1 ≤ N := by
+  intro ℓ α p ts dl N c he
+  obtain ⟨r₀, hr₀, r', hl, i, he'⟩ := writes_back S hp hit (by rw [he]; simp [Keep.writes])
+  rw [he'] at he
+  simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+    Option.some.injEq] at hl
+  obtain ⟨_, _, _, _, w, hw, _, _, rfl⟩ := hl
+  simp only [ruleBack, Paper.Item.rule.injEq] at he
+  obtain ⟨_, _, _, _, _, hN, _⟩ := he
+  cases hw0 : r₀.when with
+  | now => rw [hw0] at hw; simp [liftWhen] at hw; subst hw; simp [whenBack] at hN
+  | delay n e =>
+    rw [hw0] at hw
+    simp only [liftWhen, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hw
+    obtain ⟨_, _, _, _, rfl⟩ := hw; simp [whenBack] at hN
+  | next n e =>
+    rw [hw0] at hw
+    simp only [liftWhen, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hw
+    obtain ⟨n', hn', _, _, rfl⟩ := hw
+    simp only [whenBack, Option.some.injEq] at hN
+    rw [← hN, u64_some hn']
+    exact hr.nextPos r₀ hr₀ n e hw0
+
+
 include hok hA hp hk in
 /-- **One step of the enforcer keeps the rules of the program read back**, for a program that
     passes `Efc.Check.ruleOk`: if `Saturate` succeeds, every rule that takes effect at once

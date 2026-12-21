@@ -254,7 +254,14 @@ The plan, and where it stands:
    time-point `n` at `t` inserted by `ν`, which comes after all time-points before `t` and
    before all after it (`ts_duty_done`). For this the run carries a log of the calls of `ν`,
    one for every time from that of the first input on (`NuLog`, `iter_log`, `W`).
-   Next: the rules' meaning on the output trace (the paper's `SatRel`), and the logic half.
+8. **Rules hold across time-points** (`Proof/RuleSat.lean`, `Proof/ReadSat.lean`). For every
+   valuation of its trigger at the time-point `j`, a rule's event is caused (suppressed) at `j`;
+   with `next N` at `j + N` unless excused there; with `delay N` at the time-point `n` at the
+   time `τⱼ + N` (`AtTime`), unless excused at that time (`rule_sat`; for the program read
+   back, `readback_rule_sat`).
+   Next: events done ↔ the output trace, triggers ↔ formulas on it (the paper's `SatRel`),
+   and the logic half: a derivation emitted by the compiler, checked in Lean, sound by an
+   extension of the paper's `RwSound` to until.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`).
