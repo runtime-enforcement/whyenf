@@ -365,6 +365,25 @@ let predicate_to_event_pattern (name: string) (args: Tterm.t list)
   let gp = GEvent { ep_name = sanitize_name name; ep_args = pattern_args } in
   (gp, List.rev !extra_filters)
 
+(* The clause of a held table, which excuses a deadline: it must hold only where its trigger
+   does.  An argument of a guard that is neither a variable nor a constant becomes a fresh
+   variable equal to it, not a wildcard (with a wildcard, [delete(d, i, _)] excused the duty
+   to [delete(d, i, owner(d, i))]). *)
+let exact_trigger_to_clause
+    ~(let_map: Tnformula.let_map)
+    (trigger: Trigger.t)
+  : Enfflash.clause =
+  match trigger.guards with
+  | [gs] ->
+    let pes = List.map gs ~f:(fun (g : Tyformula.t) ->
+        match g.form with
+        | Predicate (name, args) -> predicate_to_event_pattern name args
+        | _ -> (guard_to_pattern g, [])) in
+    Enfflash.{ cl_patterns = [List.map pes ~f:fst];
+               cl_filter = merge_filters
+                   (formula_to_filter trigger.filter :: List.concat_map pes ~f:snd) }
+  | _ -> trigger_to_clause ~let_map trigger
+
 let snow_trigger_to_clause
     ~(let_map: Tnformula.let_map)
     (trigger: Trigger.t)
@@ -699,6 +718,7 @@ let compile_let_from_switch
     ~(args: (Tterm.TypedVar.t * Dom.tt option) list)
     ?(force_filter = false)
     ?(probe_filter = false)
+    ?(held = false)
     ~(switch: Switch.t)
     ()
   : [`Let of Enfflash.let_def | `Table of Enfflash.table_def
@@ -770,7 +790,8 @@ let compile_let_from_switch
         td_lagged = false;
         td_name = sanitized;
         td_columns = columns;
-        td_add_clause = trigger_to_clause ~let_map trigger;
+        td_add_clause = (if held then exact_trigger_to_clause else trigger_to_clause)
+            ~let_map trigger;
         td_remove_clause = None;
         td_window = interval_to_window i;
       }
@@ -1192,6 +1213,10 @@ let compile
       (List.concat_map clauses ~f:(fun c ->
            List.filter_map c.effects ~f:Effect.held
            |> List.filter_map ~f:(fun h -> Option.some_if h.h_marker h.h_name))) in
+  let held_names =
+    Set.of_list (module String)
+      (List.concat_map clauses ~f:(fun c ->
+           List.filter_map c.effects ~f:Effect.held |> List.map ~f:(fun h -> h.h_name))) in
   (* ── Process each compiled let ────────────────────────────────────────── *)
   List.iter lets ~f:(fun (cl : Tnformula.let_def) ->
       let name = cl.name and args = cl.args
@@ -1203,7 +1228,8 @@ let compile
       let emit_variant vname vlabel switch_opt fallback_body =
         match switch_opt with
         | Some switch ->
-          (match compile_let_from_switch ~let_map ~name:vname ~label:vlabel ~args ~force_filter ~probe_filter ~switch () with
+          (match compile_let_from_switch ~let_map ~name:vname ~label:vlabel ~args ~force_filter ~probe_filter
+                   ~held:(Set.mem held_names vname) ~switch () with
            | `Let ld  -> let_defs := ld :: !let_defs; items := Enfflash.PiLet ld :: !items
            | `Table td ->
              let td = if Set.mem marked_held vname then mark_held td else td in
