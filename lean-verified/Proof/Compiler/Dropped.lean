@@ -178,7 +178,7 @@ theorem compile_ref_dropped {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.T
       (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName → ∀ i, RowsOut M σ i a0) →
       (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName → ∀ i, RowsIn M σ i a0) →
       ∀ it' ∈ prog.items, ∃ it ∈ items, ItemRef M σ it it' := by
-  obtain ⟨mh, en, lets, items, hitems, hord, hnd, hne, p0, q, hp0, hq, hprog, hrules, hk⟩ :=
+  obtain ⟨mh, en, lets, items, hitems, hord, hnd, hne, -, p0, q, hp0, hq, hprog, hrules, hk⟩ :=
     compile_items h
   have hk' : EF.refsKept (items.map EF.Item.defName) prog = true := by
     unfold EF.refsKept at hk ⊢; rw [hprog, hrules]; exact hk

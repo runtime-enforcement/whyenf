@@ -95,6 +95,8 @@ structure Ok (s : St) : Prop where
   varsInj : ∀ x y k, s.vars.find x = some k → s.vars.find y = some k → x = y
   /-- The number of a name is its place in `names`. -/
   numName : ∀ n p, s.numbers.find n = some p → s.names[p]? = some n
+  /-- A comparison has the number of its name. -/
+  cmpNum : ∀ op q p, s.testRels.find? (·.1 == op) = some (q, p) → s.numbers.find (Load.cmpName op) = some p
 
 theorem var_le {x : String} {s t : St} {k : Nat} (h : Runs (var x) s k t) :
     Le s t ∧ t.vars.find x = some k ∧ (Ok s → Ok t) ∧ t.orders = s.orders := by
@@ -113,7 +115,7 @@ theorem var_le {x : String} {s t : St} {k : Nat} (h : Runs (var x) s k t) :
       rename_i hlt
       refine ⟨⟨fun _ _ h => h, fun y k' hy => ?_, fun _ _ h => h, fun _ _ h => h, ⟨[], by simp⟩,
         fun _ _ h => h, Nat.le_refl _⟩, find_set_self _ _ _, fun hs => ⟨hs.names, fun y k' hy => ?_,
-        hlt, hs.bound, fun y z k' hy hz => ?_, hs.numName⟩, rfl⟩
+        hlt, hs.bound, fun y z k' hy hz => ?_, hs.numName, hs.cmpNum⟩, rfl⟩
       · have : y ≠ x := by rintro rfl; rw [hn] at hy; cases hy
         simp only; rw [find_set_ne _ _ _ _ this]; exact hy
       · simp only at hy ⊢
@@ -145,7 +147,7 @@ theorem fresh_le {s t : St} {k : Nat} (h : Runs fresh s k t) :
     rename_i hlt
     exact ⟨⟨fun _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ h => h, ⟨[], by simp⟩,
       fun _ _ h => h, Nat.sub_le _ _⟩, rfl, fun hs => ⟨hs.names, hs.vars, by simp only; omega,
-      by simp only; have := hs.bound; omega, hs.varsInj, hs.numName⟩, rfl⟩
+      by simp only; have := hs.bound; omega, hs.varsInj, hs.numName, hs.cmpNum⟩, rfl⟩
   · exact (runs_throw h2).elim
 
 theorem number_le {n : String} {s t : St} {p : Nat} (h : Runs (number n) s p t) :
@@ -213,7 +215,7 @@ theorem relation_le {n : String} {r : Core.Rel} {s t : St} {p : Nat} (h : Runs (
   obtain ⟨rfl, rfl⟩ := h3
   simp only [Option.isSome_iff_ne_none, ne_eq, Decidable.not_not] at hn
   refine ⟨⟨fun m q hm => ?_, fun _ _ h => h, fun _ _ h => h, fun _ _ h => h, ⟨[], by simp⟩,
-    fun q r' hq => ?_, Nat.le_refl _⟩, find_set_self _ _ _, ?_, ⟨by simp [hs.names], hs.vars, hs.apart, hs.bound, hs.varsInj, fun m q hm => ?_⟩, rfl, rfl⟩
+    fun q r' hq => ?_, Nat.le_refl _⟩, find_set_self _ _ _, ?_, ⟨by simp [hs.names], hs.vars, hs.apart, hs.bound, hs.varsInj, fun m q hm => ?_, fun op' q' p' hf => ?_⟩, rfl, rfl⟩
   · have : m ≠ n := by rintro rfl; rw [hn] at hm; cases hm
     simp only; rw [find_set_ne _ _ _ _ this]; exact hm
   · simp only
@@ -231,6 +233,10 @@ theorem relation_le {n : String} {r : Core.Rel} {s t : St} {p : Nat} (h : Runs (
       split
       · rename_i heq; subst heq; rw [Array.getElem?_eq_none (Nat.le_refl _)] at h1; cases h1
       · exact h1
+  · simp only at hf ⊢
+    have h1 := hs.cmpNum op' q' p' hf
+    have hne : Load.cmpName op' ≠ n := by rintro he; rw [he, hn] at h1; cases h1
+    rw [find_set_ne _ _ _ _ hne]; exact h1
 
 /-- The arguments of a relation in the order of its columns `o`, if it has one: column `j`
     is the argument at the position of `j` in `o`, which must be a permutation. -/
@@ -273,14 +279,31 @@ theorem test_le {op : EF.Cmp} {s t : St} {p : Nat} (h : Runs (test op) s p t) (h
     obtain ⟨x, t3, hm, h4⟩ := runs_bind h3
     have := runs_modify hm; subst this
     obtain ⟨p', t4, hr, h5⟩ := runs_bind h4
-    obtain ⟨hle, _, _, hok, htr, htrO⟩ := relation_le hr ⟨hs.names, hs.vars, hs.apart, hs.bound, hs.varsInj, hs.numName⟩
+    obtain ⟨hle, hnum, _, hok, htr, htrO⟩ := relation_le hr ⟨hs.names, hs.vars, hs.apart, hs.bound, hs.varsInj, hs.numName, hs.cmpNum⟩
     obtain ⟨x', t5, hm', h6⟩ := runs_bind h5
     have := runs_modify hm'; subst this
     obtain ⟨rfl, rfl⟩ := runs_pure h6
     obtain ⟨l, hl⟩ := hle.testRels
     refine ⟨⟨fun n q hq => hle.numbers n q hq, fun x k hx => hle.vars x k hx,
       fun n o ho => hle.orders n o ho, fun i f hi => hle.calls i f hi, ⟨l ++ [(op, p')], by simp [hl]⟩,
-      fun q r hq => hle.rels q r hq, hle.fresh⟩, ⟨hok.names, hok.vars, hok.apart, hok.bound, hok.varsInj, hok.numName⟩, ⟨op, ?_⟩, ?_⟩
+      fun q r hq => hle.rels q r hq, hle.fresh⟩, ⟨hok.names, hok.vars, hok.apart, hok.bound, hok.varsInj, hok.numName,
+      fun op' q' p'' hf' => ?_⟩, ⟨op, ?_⟩, ?_⟩
+    · simp only at hf' ⊢
+      rw [List.find?_append] at hf'
+      cases hf0 : List.find? (fun x => x.1 == op') t4.testRels with
+      | some e => rw [hf0] at hf'; simp only [Option.some_or, Option.some.injEq] at hf'; subst hf'
+                  exact hok.cmpNum op' _ _ hf0
+      | none =>
+        rw [hf0] at hf'
+        simp only [Option.none_or, List.find?_cons, List.find?_nil] at hf'
+        split at hf'
+        · rename_i hb
+          simp only [Option.some.injEq, Prod.mk.injEq] at hf'
+          obtain ⟨rfl, rfl⟩ := hf'
+          have : op = op' := by
+            cases op <;> cases op' <;> first | rfl | exact absurd hb (by decide)
+          subst this; exact hnum
+        · cases hf'
     show List.find? _ (_ ++ [(op, p')]) = _
     rw [List.find?_append]
     have : List.find? (fun x => x.1 == op) t4.testRels = none := by rw [htr]; exact hf
@@ -310,10 +333,10 @@ theorem call_step {f : String} {s t : St} {i : Nat} (h : Runs (call f) s i t) : 
   obtain ⟨s', t', hg, h2⟩ := runs_bind h
   obtain ⟨rfl, rfl⟩ := runs_get hg
   split at h2
-  · obtain ⟨rfl, rfl⟩ := runs_pure h2; exact ⟨⟨hs.names, hs.vars, hs.apart, hs.bound, hs.varsInj, hs.numName⟩, rfl⟩
+  · obtain ⟨rfl, rfl⟩ := runs_pure h2; exact ⟨⟨hs.names, hs.vars, hs.apart, hs.bound, hs.varsInj, hs.numName, hs.cmpNum⟩, rfl⟩
   · obtain ⟨u, t'', hs', h3⟩ := runs_bind h2
     have := runs_set hs'; subst this
-    obtain ⟨rfl, rfl⟩ := runs_pure h3; exact ⟨⟨hs.names, hs.vars, hs.apart, hs.bound, hs.varsInj, hs.numName⟩, rfl⟩
+    obtain ⟨rfl, rfl⟩ := runs_pure h3; exact ⟨⟨hs.names, hs.vars, hs.apart, hs.bound, hs.varsInj, hs.numName, hs.cmpNum⟩, rfl⟩
 
 theorem read_step {p : Nat} {reads rs : List Nat} {s t : St} (h : Runs (Load.read p reads) s rs t) :
     Step s t := by
@@ -323,7 +346,7 @@ theorem read_step {p : Nat} {reads rs : List Nat} {s t : St} (h : Runs (Load.rea
   obtain ⟨x, t', hm, h2⟩ := runs_bind h
   have := runs_modify hm; subst this
   obtain ⟨_, rfl⟩ := runs_pure h2
-  exact ⟨⟨hs.names, hs.vars, hs.apart, hs.bound, hs.varsInj, hs.numName⟩, rfl⟩
+  exact ⟨⟨hs.names, hs.vars, hs.apart, hs.bound, hs.varsInj, hs.numName, hs.cmpNum⟩, rfl⟩
 
 theorem number_step {n : String} {s t : St} {p : Nat} (h : Runs (number n) s p t) : Step s t := by
   obtain ⟨rfl, _⟩ := number_le h; exact Step.refl _

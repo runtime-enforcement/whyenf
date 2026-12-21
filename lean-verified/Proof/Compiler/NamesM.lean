@@ -176,4 +176,9 @@ theorem ordE_cmp {sf : Load.St} (hok : Ok sf) {D Xs : List String}
     ordE sf ((mkNames sf D Xs).cmp op) = none :=
   (ordE_rel (Xs := Xs) hok hrs horders (Load.cmpName op)).trans (hco op)
 
+/-- **An identifier is not the name of a comparison.** -/
+theorem ident_ne_cmp {s : String} (h : EF.isIdent s = true) (op : EF.Cmp) : s ≠ Load.cmpName op := by
+  rintro rfl
+  cases op <;> simp [EF.isIdent, Load.cmpName] at h <;> revert h <;> decide
+
 end EnfflashVerified

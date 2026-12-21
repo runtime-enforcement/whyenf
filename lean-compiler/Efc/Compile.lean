@@ -1192,6 +1192,13 @@ def refsKept (orig : List String) (p : Program) : Bool :=
   (p.items.all fun it => it.clauses.all (ok ∘ clauseNames)) &&
     p.rules.all fun r => ok (clauseNames r.trigger) && r.validate.all (ok ∘ feNames)
 
+/-- A name of letters, digits and `_` (never that of a comparison, such as `==`). -/
+def isIdent (s : String) : Bool := s.toList.all fun c => c.isAlphanum || c == '_'
+
+/-- The names of the items, and those their clauses mention, are identifiers. -/
+def namesIdent (its : List Item) : Bool :=
+  its.all fun it => isIdent it.defName && it.clauses.all fun cl => (clauseNames cl).all isIdent
+
 def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Program := do
   let letMap := tnf.letMap
   let lets ← tnf.letNames.mapM fun n => match letMap.find n with
@@ -1204,6 +1211,7 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
   if !itemsOrdered items then throw "the lets are not in the order of their dependencies"
   if !(items.map Item.defName).Nodup || (items.map Item.defName).contains "" then
     throw "two lets have the same name, or one has none"
+  if !namesIdent items then throw "a name is not an identifier"
   let letDefs := items.filterMap fun | .let_ d => some d | _ => none
   let tables := items.filterMap fun | .table d => some d | _ => none
   let aggLets := items.filterMap fun | .agg d => some d | _ => none
