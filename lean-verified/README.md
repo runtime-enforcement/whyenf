@@ -439,6 +439,16 @@ is left relates them to the formula the compiler was given.
   `ItemRef.lean`: refinement of items is transitive, and `reorderProgram` refines every item
   (`reorder_ref`). `CompileRef.lean`: the items of a compiled program refine those of
   `compileLets` (`compile_ref`).
+  Refinement holds both ways (`Ref`): forward as above, and backward at the same values
+  (`inline_back`, with `RowsIn`), which the remove clause of a `since` table and the clauses
+  of aggregations need. A let means its own clause on the program's structure, so `RowsOut`
+  and `RowsIn` hold there by construction.
+  All the C2 theorems hold with the refined clauses that the engine runs: `Refined.lean`
+  (`let_row_ref`, `since_table_ref`, `once_table_ref`, `prev_table_ref`) and `Refined2.lean`
+  (`agg_row_ref`, `filter_let_row_ref`, `held_row_ref`).
+  Left for the assembly: from `compileLets` to the per-kind cases (which trigger each item
+  comes from), and the global hypotheses (`Agree`/`Compat` names, `Reord`, `CmpOk`,
+  `FreshOk`, `NamesInj`, the columns below the loader's wildcards, `hfv` of aggregations).
 * **C3, rules.** The compiler's solutions (clauses: a trigger and effects) come from `φ`
   by the rules of `Rw`. Either `Enf.aux` is proved to follow them, or it emits the
   derivation and a checker in Lean accepts it. Each rule of the program is then weaker
