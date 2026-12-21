@@ -4,7 +4,7 @@
   `Mean.tabs` (`tabs_at`), its times do not decrease, and the output trace has at `j` the
   time and the events of the time-point `j` (`out_at`).
 -/
-import Proof.EnfChain
+import Proof.NuLog
 
 namespace EnfflashVerified.Trace
 open Paper EnfflashCore EnfflashCore.Ext
@@ -35,58 +35,80 @@ theorem init_K : InvW X (σK X Cau Sup hall 0) (stK X Cau Sup hall 0) 0 [] := by
   rw [← h1, ← h2]
   exact ⟨⟨rfl, rfl, rfl⟩, rfl, by simp⟩
 
-include hρ in
-theorem step_K (k : ℕ) {t₁ : ℕ} {tps : List (TP Voc × DB Voc.toSignature)}
-    (hI : InvW X (σK X Cau Sup hall k) (stK X Cau Sup hall k) t₁ tps) (ht : t₁ ≤ ρ.τ k) :
-    ∃ q : ℕ × (TP Voc × DB Voc.toSignature) × List (TP Voc × DB Voc.toSignature),
-      InvW X (σK X Cau Sup hall (k + 1)) (stK X Cau Sup hall (k + 1)) q.1 (tps ++ q.2.1 :: q.2.2) ∧
-        q.1 ≤ ρ.τ (k + 1) := by
-  obtain ⟨t₁', x, ext, h1, h2⟩ := iter_inv X Cau Sup hρ k hI ht (iter_K X Cau Sup hall k)
-  exact ⟨(t₁', x, ext), h1, h2⟩
+/-- What the chain after `k` iterations has: the invariant, its end, the log of the calls of
+    `ν`, one for each time from that of the first input to that of the input `k`. -/
+def WOk (k : ℕ) (w : ℕ × List (TP Voc × DB Voc.toSignature) × List (ℕ × ℕ)) : Prop :=
+  InvW X (σK X Cau Sup hall k) (stK X Cau Sup hall k) w.1 w.2.1 ∧ w.1 ≤ ρ.τ k ∧
+    NuLog X w.2.1 (stK X Cau Sup hall k) w.2.2 ∧
+    (∀ t, ρ.τ 0 ≤ t → t < ρ.τ k → ∃ n, (t, n) ∈ w.2.2) ∧ (∀ e ∈ w.2.2, e.1 < ρ.τ k)
 
-/-- The chains of the iterations, each extending the one before. -/
-noncomputable def W : (k : ℕ) → {w : ℕ × List (TP Voc × DB Voc.toSignature) //
-    InvW X (σK X Cau Sup hall k) (stK X Cau Sup hall k) w.1 w.2 ∧ w.1 ≤ ρ.τ k}
-  | 0 => ⟨(0, []), init_K X Cau Sup hall, Nat.zero_le _⟩
+include hρ in
+theorem step_K (k : ℕ) {w : ℕ × List (TP Voc × DB Voc.toSignature) × List (ℕ × ℕ)}
+    (hw : WOk X Cau Sup hall k w) :
+    ∃ q : ℕ × (TP Voc × DB Voc.toSignature) × List (TP Voc × DB Voc.toSignature) × List (ℕ × ℕ),
+      WOk X Cau Sup hall (k + 1) (q.1, w.2.1 ++ q.2.1 :: q.2.2.1, w.2.2 ++ q.2.2.2) ∧
+        q.2.1.1.τ = ρ.τ k := by
+  obtain ⟨hI, ht, hL, hcov, hb⟩ := hw
+  obtain ⟨t₁', x, ext, nus', h1, h2, h3, h4, h5, h6⟩ :=
+    iter_log X Cau Sup hρ k hI hL hb ht (iter_K X Cau Sup hall k)
+  refine ⟨(t₁', x, ext, nus'), ⟨h1, h3, h2, fun t ht0 htk => ?_, fun e he => ?_⟩, h4⟩
+  · by_cases htk' : t < ρ.τ k
+    · obtain ⟨n, hn⟩ := hcov t ht0 htk'
+      exact ⟨n, List.mem_append_left _ hn⟩
+    · obtain ⟨n, hn⟩ := h5 t (by omega) htk
+      exact ⟨n, List.mem_append_right _ hn⟩
+  · rcases List.mem_append.1 he with he | he
+    · exact (hb e he).trans_le (inf_mono hρ k)
+    · exact (h6 e he).2
+
+theorem W0 : WOk X Cau Sup hall 0 (0, [], []) :=
+  ⟨init_K X Cau Sup hall, Nat.zero_le _, (by intro e he; cases he), (by intro t h1 h2; omega),
+    (by intro e he; cases he)⟩
+
+/-- The chains of the iterations, each extending the one before, with the logs of `ν`. -/
+noncomputable def W : (k : ℕ) → {w : ℕ × List (TP Voc × DB Voc.toSignature) × List (ℕ × ℕ) //
+    WOk X Cau Sup hall k w}
+  | 0 => ⟨(0, [], []), W0 X Cau Sup hall⟩
   | k + 1 =>
     let w := W k
-    let h := step_K X Cau Sup hρ hall k w.2.1 w.2.2
-    ⟨((Classical.choose h).1, w.1.2 ++ (Classical.choose h).2.1 :: (Classical.choose h).2.2),
-      Classical.choose_spec h⟩
+    let h := step_K X Cau Sup hρ hall k w.2
+    ⟨((Classical.choose h).1, w.1.2.1 ++ (Classical.choose h).2.1 :: (Classical.choose h).2.2.1,
+      w.1.2.2 ++ (Classical.choose h).2.2.2), (Classical.choose_spec h).1⟩
 
-theorem W_succ (k : ℕ) : ∃ x ext, (W X Cau Sup hρ hall (k + 1)).1.2 = (W X Cau Sup hρ hall k).1.2 ++ x :: ext :=
-  ⟨_, _, rfl⟩
+theorem W_succ (k : ℕ) : ∃ x ext, (W X Cau Sup hρ hall (k + 1)).1.2.1 = (W X Cau Sup hρ hall k).1.2.1 ++ x :: ext ∧
+    x.1.τ = ρ.τ k :=
+  ⟨_, _, rfl, (Classical.choose_spec (step_K X Cau Sup hρ hall k (W X Cau Sup hρ hall k).2)).2⟩
 
-theorem W_len : ∀ k, k ≤ (W X Cau Sup hρ hall k).1.2.length
+theorem W_len : ∀ k, k ≤ (W X Cau Sup hρ hall k).1.2.1.length
   | 0 => Nat.zero_le _
   | k + 1 => by
-    obtain ⟨x, ext, h⟩ := W_succ X Cau Sup hρ hall k
+    obtain ⟨x, ext, h, -⟩ := W_succ X Cau Sup hρ hall k
     rw [h]; simp; have := W_len k; omega
 
-theorem W_prefix {k m : ℕ} (h : k ≤ m) : (W X Cau Sup hρ hall k).1.2 <+: (W X Cau Sup hρ hall m).1.2 := by
+theorem W_prefix {k m : ℕ} (h : k ≤ m) : (W X Cau Sup hρ hall k).1.2.1 <+: (W X Cau Sup hρ hall m).1.2.1 := by
   induction h with
   | refl => exact List.prefix_refl _
   | step _ ih =>
-    obtain ⟨x, ext, h⟩ := W_succ X Cau Sup hρ hall _
+    obtain ⟨x, ext, h, -⟩ := W_succ X Cau Sup hρ hall _
     rw [h]; exact ih.trans (List.prefix_append _ _)
 
 /-- The time-point `j` of the run. -/
 noncomputable def tpAt (j : ℕ) : TP Voc × DB Voc.toSignature :=
-  (W X Cau Sup hρ hall (j + 1)).1.2[j]'(by have := W_len X Cau Sup hρ hall (j + 1); omega)
+  (W X Cau Sup hρ hall (j + 1)).1.2.1[j]'(by have := W_len X Cau Sup hρ hall (j + 1); omega)
 
-theorem W_get {k j : ℕ} (hj : j < (W X Cau Sup hρ hall k).1.2.length) :
-    (W X Cau Sup hρ hall k).1.2[j] = tpAt X Cau Sup hρ hall j := by
+theorem W_get {k j : ℕ} (hj : j < (W X Cau Sup hρ hall k).1.2.1.length) :
+    (W X Cau Sup hρ hall k).1.2.1[j] = tpAt X Cau Sup hρ hall j := by
   unfold tpAt
   rcases le_total k (j + 1) with h | h
   · exact (List.IsPrefix.getElem (W_prefix X Cau Sup hρ hall h) hj)
   · exact (List.IsPrefix.getElem (W_prefix X Cau Sup hρ hall h) _).symm
 
-theorem chain_W (k : ℕ) : Chain X (fun _ => ∅) ∅ 0 0 ((W X Cau Sup hρ hall k).1.2.map (·.1)) :=
+theorem chain_W (k : ℕ) : Chain X (fun _ => ∅) ∅ 0 0 ((W X Cau Sup hρ hall k).1.2.1.map (·.1)) :=
   ends_chain X (W X Cau Sup hρ hall k).2.1.1
 
 theorem get_W (k j : ℕ) (hj : j < k) :
-    ((W X Cau Sup hρ hall k).1.2.map (·.1))[j]? = some (tpAt X Cau Sup hρ hall j).1 := by
-  have hl : j < (W X Cau Sup hρ hall k).1.2.length := lt_of_lt_of_le hj (W_len X Cau Sup hρ hall k)
+    ((W X Cau Sup hρ hall k).1.2.1.map (·.1))[j]? = some (tpAt X Cau Sup hρ hall j).1 := by
+  have hl : j < (W X Cau Sup hρ hall k).1.2.1.length := lt_of_lt_of_le hj (W_len X Cau Sup hρ hall k)
   rw [List.getElem?_map, List.getElem?_eq_getElem hl, W_get X Cau Sup hρ hall hl]; rfl
 
 /-- The times, events, caused and suppressed events of the run, as sequences. -/
@@ -129,7 +151,7 @@ theorem sat_at (j : ℕ) :
     (List.mem_of_getElem? (get_W X Cau Sup hρ hall (j + 1) j (by omega)))
 
 theorem out_at (j : ℕ) : Out X (tpAt X Cau Sup hρ hall j) := by
-  have hl : j < (W X Cau Sup hρ hall (j + 1)).1.2.length := by
+  have hl : j < (W X Cau Sup hρ hall (j + 1)).1.2.1.length := by
     have := W_len X Cau Sup hρ hall (j + 1); omega
   have := (W X Cau Sup hρ hall (j + 1)).2.1.2.2 _ (List.getElem_mem hl)
   rwa [W_get X Cau Sup hρ hall hl] at this
@@ -137,7 +159,7 @@ theorem out_at (j : ℕ) : Out X (tpAt X Cau Sup hρ hall j) := by
 /-- The element `j` of the trace after `k > j` iterations is the time-point `j`. -/
 theorem σK_get {k j : ℕ} (hj : j < k) :
     (σK X Cau Sup hall k).seq.get? j = some ((tpAt X Cau Sup hρ hall j).1.τ, (tpAt X Cau Sup hρ hall j).2) := by
-  have hl : j < (W X Cau Sup hρ hall k).1.2.length := lt_of_lt_of_le hj (W_len X Cau Sup hρ hall k)
+  have hl : j < (W X Cau Sup hρ hall k).1.2.1.length := lt_of_lt_of_le hj (W_len X Cau Sup hρ hall k)
   rw [(W X Cau Sup hρ hall k).2.1.2.1]
   simp only [Seq.get?, List.getElem?_map, List.getElem?_eq_getElem hl, W_get X Cau Sup hρ hall hl,
     Option.map_some]
