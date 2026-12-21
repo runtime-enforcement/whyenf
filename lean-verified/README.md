@@ -377,6 +377,12 @@ is left relates them to the formula the compiler was given.
   (`agg_clause_iff`), so the aggregations over the two agree (`agg_row`). Assumed for now: the
   two have the same free variables, numbered below the loader's wildcards (`hfv`, `hlt`), a
   syntactic fact about the translation.
+  `Held.lean`: the add clause of a held table (`exactTriggerToClause`, see the bug below) holds
+  only where its trigger does (`exactTriggerToClause_exact`: a fresh variable equal to a term
+  gives back the term, `eventArgs_rev`), so a row of a held table, marked or not, comes from its
+  trigger at an earlier time-point of the window (`held_row`). From the trigger to the held
+  formula `φ` is the normalization of triggers (C4) and `pastUnder_sound`.
+  Axioms of all these: propext, Classical.choice, Quot.sound.
   With C1 and `readback_means`, each let, table and aggregation of the
   program means the formula of the let of the compiler it comes from; a held table means
   `◆_[0,b-a] φ'`, so that its excuse at the deadline gives `◇_[a,b] φ` at the trigger
