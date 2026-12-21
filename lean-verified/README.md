@@ -102,5 +102,13 @@ The plan, and where it stands:
      Soundness of each rule of the derivation is proved once, extending the paper's local
      soundness (`RwSound`, `../lean`) to `until` and to the compiler's other rules.
 
+   Done so far of the first half: `Proof/Keep.lean`, `keep`: after the sections of a
+   time-point have run, every rule that takes effect at once has done its effect for every
+   valuation of its trigger, if no rule run after it (in a later section, or in a `once`
+   section the rule itself or one after it) causes or suppresses an event that its trigger
+   reads. Next: which events a trigger reads (syntactically, through the lets), that the
+   effects reach the output (no event both caused and suppressed), deferred effects, and
+   that a run never fails.
+
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`).
