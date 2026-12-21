@@ -51,6 +51,7 @@ import Proof.Compiler.ItemRef
 import Proof.Compiler.CompileRef
 import Proof.Compiler.Refined
 import Proof.Compiler.Refined2
+import Proof.Compiler.Kinds
 import Proof.Compiler.LoadProg
 import Proof.Logic.Main
 import Proof.Logic.Lets

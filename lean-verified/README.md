@@ -446,8 +446,10 @@ is left relates them to the formula the compiler was given.
   All the C2 theorems hold with the refined clauses that the engine runs: `Refined.lean`
   (`let_row_ref`, `since_table_ref`, `once_table_ref`, `prev_table_ref`) and `Refined2.lean`
   (`agg_row_ref`, `filter_let_row_ref`, `held_row_ref`).
-  Left for the assembly: from `compileLets` to the per-kind cases (which trigger each item
-  comes from), and the global hypotheses (`Agree`/`Compat` names, `Reord`, `CmpOk`,
+  `Kinds.lean`: each item of `compileLets` is the item of a variant of a let of the compiler
+  (`compileLets_from`), and `KindOf` says what each switch gives (`compileLet_kind`): the facts
+  that the C2 theorems take.
+  Left for the assembly: the global hypotheses (`Agree`/`Compat` names, `Reord`, `CmpOk`,
   `FreshOk`, `NamesInj`, the columns below the loader's wildcards, `hfv` of aggregations).
 * **C3, rules.** The compiler's solutions (clauses: a trigger and effects) come from `φ`
   by the rules of `Rw`. Either `Enf.aux` is proved to follow them, or it emits the
