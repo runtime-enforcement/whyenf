@@ -408,6 +408,15 @@ is left relates them to the formula the compiler was given.
   order (so that `Reord` holds), `CmpOk` from the fixed comparison relations, and two rewrites of
   the items after `compileLets`: `compressAliasLets` inlines alias lets (96 programs; it now checks
   that no variable is captured) and `reorderProgram` reorders conjunctions of guards.
+  Done for single clauses: `Rewrites.lean` (`reorder_eholds`: reordering guards changes
+  nothing) and `Inline.lean`. `inline_back`: the inlined clause implies the clause, when every
+  row the alias's clause gives is a row of the alias (`RowsIn`). `inline_fwd`: the clause
+  implies the inlined clause, for some values of the alias's existential variables (the
+  others unchanged), when every row of the alias comes from its clause (`RowsOut`). Both
+  assume that the variables have distinct names. For this, `inlineInClause` checks what
+  `compressAliasLets` already ensured (arguments are variables, one conjunction, parameters
+  bound by guards, no capture, at most one copy per conjunction if the alias has existential
+  variables), with the same output on all tests.
 * **C3, rules.** The compiler's solutions (clauses: a trigger and effects) come from `φ`
   by the rules of `Rw`. Either `Enf.aux` is proved to follow them, or it emits the
   derivation and a checker in Lean accepts it. Each rule of the program is then weaker
