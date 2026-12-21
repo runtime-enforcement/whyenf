@@ -173,9 +173,20 @@ The plan, and where it stands:
    their formulas do (`filter_sat`, `atom_sem`, `guard_sem`, `clause_rows`), and the rows of
    a let are the values of its columns where its meaning `letF` holds (`let_rows`), whose
    free variables are its columns (`fv_letF`), given that each conjunction of guards binds
-   the columns and the filter's variables (`Binds`). Next: across time-points, tables
-   (`since`), lagged tables (`prev`), aggregations and filter lets, and the induction over
-   the definitions and the time-points of a run.
+   the columns and the filter's variables (`Binds`).
+   Done, across time-points: with definitions in order (`Ord.Ordered`, which the readback
+   has from the compiler's `orderOk`, through `defsAre`), the interpretation of a
+   time-point is the unique solution of its equations (`interp_eqns`, `interp_unique`,
+   `Proof/Order.lean`), so the commit, which updates the tables one by one, each time with
+   the interpretation of the tables so far, gives each table exactly its update
+   (`commit_eq`). Over the time-points a run commits, a table then holds the rows added and
+   not removed since (`table_inv`, `Proof/TableMean.lean`), and on the structure `outStr`
+   whose events at `i` are the rows of the interpretation at `i` (the output events, and
+   the rows of the defined names), a let has the rows of `letF`, a table those of
+   `(¬ r) S_[n,b] a`, a lagged table those of `●_[n,b] c` (`let_meaning`, `table_meaning`,
+   `lagged_meaning`, `Proof/FormMean.lean`). Next: aggregations and filter lets, the
+   hypotheses (`Binds`, arities) from the compiler's check, and the run of `runSpec` as
+   such a sequence of time-points.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`).
