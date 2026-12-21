@@ -340,9 +340,17 @@ is left relates them to the formula the compiler was given.
   `Compiler/LoadSem.lean`: the lifted filter *is* the `.ef` filter in column order
   (`lift_filter`), and if the `.ef` clause holds under `v`, the lifted clause of the loader holds
   (`Mean.clauseF ∘ clauseBack`) under a `v'` that is `v` but for the wildcards (`clause_sem`).
-  Next: the `.ef` clause in the order of the program implies it in the order of the columns,
-  for a structure whose relations have their columns reordered; then the chain trigger → `.ef`
-  clause → loader's clause in one theorem.
+  `Compiler/Order.lean`: the loader now checks that a column order is a permutation; a
+  filter means the same in program order on a structure `σP` and in column order on `σC`
+  when `σC` is `σP` with its columns reordered (`Reord`, `feF_feC`), and a pattern carries
+  over (`eholds_reord`).
+  **C1 is done** (`Compiler/C1.lean`, `trigger_loaded`; axioms: propext, choice, Quot.sound):
+  if a trigger holds under `v` at `i` on `σP`, the clause the engine runs for it
+  (`liftClause` of `Load.clause` of `triggerToClause`, read back by `clauseBack`) holds on
+  `σC` under a `v'` that is `v` below the wildcard numbers. Its hypotheses are what C2 and C3
+  provide: the names agree with the loader's numbers (`Agree`, `Compat`), comparisons hold as
+  the functions say (`CmpOk`), `σC` is `σP` with the columns of aggregations reordered
+  (`Reord`), and the trigger's filter passes `filterWeaker`.
 * **C2, definitions.** With C1 and `readback_means`, each let, table and aggregation of the
   program means the formula of the let of the compiler it comes from; a held table means
   `◆_[0,b-a] φ'`, so that its excuse at the deadline gives `◇_[a,b] φ` at the trigger
