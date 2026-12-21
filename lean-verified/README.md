@@ -299,9 +299,29 @@ The plan, and where it stands:
    included: the model has it too (`Ext.XProgram.outTp`, added with the fixed relations
    by `enforcer`; `readback` takes its values `tpv`, and the engine's statement holds for
    any).
-   Next: the held table at the deadline means `◇_I φ` at the trigger (`_held ≥ _start`);
-   a derivation emitted by the compiler, checked in Lean
-   against `Rw`, whose clauses are weaker than the rules' (`Weaker`).
+
+What remains, in order. Everything above meets at the rules of the program read back; what
+is left relates them to the formula the compiler was given.
+
+* **C1, triggers.** A trigger of the compiler (`Efc.Enf.Trigger`: guards and a filter, as
+  formulas) becomes a clause of the program through `triggerToClause`, `Load.clause`,
+  `liftClause` and `clauseBack`. Its meaning, `clauseF`, must be the trigger's formula
+  (`Spec/Formula.lean`), with the numbers that `Load` gives the names. These functions
+  must be made total first.
+* **C2, definitions.** With C1 and `readback_means`, each let, table and aggregation of the
+  program means the formula of the let of the compiler it comes from; a held table means
+  `◆_[0,b-a] φ'`, so that its excuse at the deadline gives `◇_[a,b] φ` at the trigger
+  (with `virtual_rows` and `pastUnder_sound`; `_held ≥ _start` gives a time-point not
+  before the trigger, given that `tpv` is ordered as the test `≥` says).
+* **C3, rules.** The compiler's solutions (clauses: a trigger and effects) come from `φ`
+  by the rules of `Rw`. Either `Enf.aux` is proved to follow them, or it emits the
+  derivation and a checker in Lean accepts it. Each rule of the program is then weaker
+  than a clause of the derivation (`Weaker`), and `bridge_rule`, `os_sat_out`,
+  `oblsem_list` and `enforced_always` give `□φ` on the output.
+* **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
+  rewrite the formula: each rewrite must keep its meaning.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
-time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`).
+time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The
+past-only formula of a held table (`make_past_only true`) did not always imply the held
+formula; held tables now use `pastUnder` (no test program changes).
