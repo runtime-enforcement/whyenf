@@ -7,7 +7,7 @@ import Proof.Compiler.Held
 namespace EnfflashVerified
 open Paper Efc LoadProof
 
-variable {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ}
+variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ}
 
 theorem filter_not_perm {α : Type} (q : α → Bool) (g : List α) :
     (g.filter (fun x => !q x) ++ g.filter q).Perm g := by
