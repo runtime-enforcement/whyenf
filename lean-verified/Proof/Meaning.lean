@@ -444,4 +444,70 @@ theorem let_rows (c : Clause Voc) (xs : List Voc.𝕍) (hb : Binds c xs) (r : Li
 
 end
 
+/-! ### Free variables -/
+
+theorem fv_atomF : ∀ γ : Atom Voc, (atomF γ).fv = γ.vars
+  | .pred p args => by
+    simp only [atomF, UFormula.fv, Atom.vars]
+    induction args with
+    | nil => simp [Term.varsList]
+    | cons a args ih =>
+      ext x
+      simp only [List.map_cons, Term.varsList, Set.mem_union, ih, Set.mem_setOf_eq, List.mem_cons,
+        exists_eq_or_imp]
+      cases a <;> simp [gargTerm, Term.vars, GArg.vars]
+  | .eq x c => by simp [atomF, UFormula.fv, Term.vars, Atom.vars]
+
+theorem fv_conjF : ∀ L : List (Atom Voc), (conjF L).fv = {x | ∃ γ ∈ L, x ∈ γ.vars}
+  | [] => by simp [conjF, UFormula.fv]
+  | γ :: L => by
+    ext x
+    simp only [conjF, UFormula.fv, fv_atomF, fv_conjF L, Set.mem_union, Set.mem_setOf_eq,
+      List.mem_cons, exists_eq_or_imp]
+
+theorem fv_filterF : ∀ f : Filter Voc, (filterF f).fv = f.fv
+  | .tt | .ff => by simp [filterF, UFormula.fv, Filter.fv]
+  | .pred p ts => rfl
+  | .and φ ψ | .or φ ψ => by simp [filterF, orF, UFormula.fv, Filter.fv, fv_filterF φ, fv_filterF ψ]
+  | .not φ => by simp [filterF, UFormula.fv, Filter.fv, fv_filterF φ]
+
+theorem fv_disjF : ∀ l : List (UFormula Voc), (disjF l).fv = {x | ∃ φ ∈ l, x ∈ φ.fv}
+  | [] => by simp [disjF, UFormula.fv]
+  | φ :: l => by
+    ext x
+    simp only [disjF, orF, UFormula.fv, fv_disjF l, Set.mem_union, Set.mem_setOf_eq,
+      List.mem_cons, exists_eq_or_imp]
+
+theorem fv_exsF (φ : UFormula Voc) : ∀ ys : List Voc.𝕍, (exsF ys φ).fv = φ.fv \ {y | y ∈ ys}
+  | [] => by simp [exsF]
+  | y :: ys => by
+    ext x
+    simp only [exsF, UFormula.fv, fv_exsF φ ys, Set.mem_diff, Set.mem_setOf_eq,
+      Set.mem_singleton_iff, List.mem_cons]
+    tauto
+
+/-- **The meaning of a let has no other free variable than its columns.** -/
+theorem fv_letF (c : Clause Voc) (xs : List Voc.𝕍) (hb : Binds c xs) : (letF c xs).fv ⊆ {x | x ∈ xs} := by
+  cases c with
+  | guarded π φ =>
+    intro x hx
+    simp only [letF, fv_disjF, List.mem_map, Set.mem_setOf_eq] at hx
+    obtain ⟨_, ⟨κ, hκ, rfl⟩, hx⟩ := hx
+    rw [fv_exsF] at hx
+    obtain ⟨hx, hn⟩ := hx
+    simp only [UFormula.fv, fv_conjF, Set.mem_union] at hx
+    have hg : x ∈ Fin.guardVars κ := by
+      rcases hx with hx | hx
+      · exact hx
+      · cases φ with
+        | none => simp [optF, UFormula.fv] at hx
+        | some f =>
+          simp only [optF, fv_filterF] at hx
+          exact (hb κ hκ).2 f rfl hx
+    by_contra hxs
+    exact hn (List.mem_filter.2 ⟨(guardVarsL_mem κ x).2 hg, by simpa using hxs⟩)
+  | filter φ =>
+    obtain ⟨hfv, rfl⟩ := hb
+    simp [letF, fv_filterF, hfv]
+
 end EnfflashVerified.Mean

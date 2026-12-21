@@ -168,6 +168,14 @@ The plan, and where it stands:
    has at each name exactly the rows of its meaning. With it, "every rule holds" is a
    statement of MFOTL with `until`, which the second half (rules entail `□φ`) works with,
    by a verified checker of the compiler's derivation as planned.
+   Done (`Proof/Meaning.lean`), within one time-point: if an interpretation is a time-point
+   of a structure, filters, atoms, conjunctions of guards and clauses hold exactly where
+   their formulas do (`filter_sat`, `atom_sem`, `guard_sem`, `clause_rows`), and the rows of
+   a let are the values of its columns where its meaning `letF` holds (`let_rows`), whose
+   free variables are its columns (`fv_letF`), given that each conjunction of guards binds
+   the columns and the filter's variables (`Binds`). Next: across time-points, tables
+   (`since`), lagged tables (`prev`), aggregations and filter lets, and the induction over
+   the definitions and the time-points of a run.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`).
