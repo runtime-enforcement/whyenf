@@ -74,6 +74,62 @@ theorem nu_some {st st' : XState Voc} {len τ : ℕ} {D : Set (REv Voc)} {C N : 
     obtain ⟨⟨s, C', N'⟩, hs, rfl, h⟩ := h
     cases h; exact hs
 
+/-- A `ν` step that inserts a time-point extends the chain by it. -/
+theorem nu_inv {σ : Trace Voc.toSignature} {st : XState Voc} {t₁ : ℕ} {tps : List (TP Voc × DB Voc.toSignature)}
+    (hI : InvW X σ st t₁ tps) {t : ℕ} (ht : t₁ ≤ t) {st' : XState Voc} {C N : Set (REv Voc)}
+    {σ₁ : Trace Voc.toSignature} (hn : Ext.nu X st σ.len t (fixedEvents X) = some (st', some (C, N)))
+    (hσ₁ : σ.snoc? t (REv.toDB C) = some σ₁) :
+    InvW X σ₁ st' t (tps ++ [(⟨st.T, st.Ω, true, σ.len, t, fixedEvents X,
+      required X st t (.ts, t) ∪ required X st t (.tp, σ.len), st'.Ω, C, N⟩, REv.toDB C)]) := by
+  have hsat := nu_some X hn
+  have hst := saturate_state X hsat
+  obtain ⟨he, hseq, hout⟩ := hI
+  have hlen : σ.len = (tps.map (·.1)).length := by rw [len_fin hseq]; simp
+  refine ⟨?_, ?_, ?_⟩
+  · rw [List.map_append, hst]
+    refine ends_snoc X _ he rfl rfl (by simp [hlen]) ht
+      (Set.union_subset (required_sub X _ _ _) (required_sub X _ _ _)) ?_
+    rw [Nat.zero_add, ← hlen, ← hst]; exact hsat
+  · rw [snoc?_seq hseq hσ₁]; simp
+  · intro p hp
+    rcases List.mem_append.1 hp with hp | hp
+    · exact hout p hp
+    · simp only [List.mem_singleton] at hp; subst hp
+      exact ⟨∅, by simp, by simp⟩
+
+/-- A `μ` step extends the chain by the time-point of the input. -/
+theorem mu_inv {σ0 : Trace Voc.toSignature} {st0 : XState Voc} {t₁ : ℕ} {tps : List (TP Voc × DB Voc.toSignature)}
+    (hI : InvW X σ0 st0 t₁ tps) {τ : ℕ} (ht : t₁ ≤ τ) {Din : DB Voc.toSignature} {st' : XState Voc}
+    {C N : Set (REv Voc)} {σ1 : Trace Voc.toSignature}
+    (hm : Ext.mu X st0 σ0.len τ (Event.raw '' Din ∪ fixedEvents X) = some (st', C, N))
+    (hσ1 : σ0.snoc? τ ((Din \ REv.toDB N) ∪ REv.toDB C) = some σ1) :
+    InvW X σ1 st' τ (tps ++ [(⟨st0.T, st0.Ω, false, σ0.len, τ, Event.raw '' Din ∪ fixedEvents X,
+      required X st0 τ (.tp, σ0.len), st'.Ω, C, N⟩, (Din \ REv.toDB N) ∪ REv.toDB C)]) := by
+  have hsat : Ext.Saturate X false σ0.len st0.T st0.Ω τ (Event.raw '' Din ∪ fixedEvents X)
+      (required X st0 τ (.tp, σ0.len)) = some (st', C, N) := hm
+  have hst := saturate_state X hsat
+  obtain ⟨he, hseq, hout⟩ := hI
+  have hlen : σ0.len = (tps.map (·.1)).length := by rw [len_fin hseq]; simp
+  refine ⟨?_, ?_, ?_⟩
+  · rw [List.map_append, hst]
+    refine ends_snoc X _ he rfl rfl (by simp [hlen]) ht (required_sub X _ _ _) ?_
+    rw [Nat.zero_add, ← hlen, ← hst]; exact hsat
+  · rw [snoc?_seq hseq hσ1]; simp
+  · intro p hp
+    rcases List.mem_append.1 hp with hp | hp
+    · exact hout p hp
+    · simp only [List.mem_singleton] at hp; subst hp
+      exact ⟨Din, rfl, rfl⟩
+
+theorem proLoop_cons (t : ℕ) (ts : List ℕ) (x : (enforcer X Cau Sup).𝒮 × Trace Voc.toSignature) :
+    (enforcer X Cau Sup).proLoop (t :: ts) x =
+      ((enforcer X Cau Sup).proLoop [t] x).bind ((enforcer X Cau Sup).proLoop ts) := by
+  obtain ⟨s, σ⟩ := x
+  simp only [Enforcer.proLoop]
+  split
+  · rfl
+  · rw [Option.bind_assoc]; rfl
+
 theorem proLoop_inv : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XState Voc} {t₁ : ℕ}
     {tps : List (TP Voc × DB Voc.toSignature)} {σ' : Trace Voc.toSignature} {st' : XState Voc},
     ts.Pairwise (· ≤ ·) → (∀ t ∈ ts, t₁ ≤ t) →
