@@ -248,4 +248,15 @@ theorem held_row (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : CmpO
     · exact addGuard_rev he
   exact ⟨w, hw, exactTriggerToClause_exact hC hσ h hwf hφ he'⟩
 
+/-- **A filter let compiled from its trigger** (a let without a switch) holds its rows. -/
+theorem trigger_filter_row (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σP)
+    {t : Efc.Enf.Trigger} {c : EF.EClause} (ht : EF.triggerToClause t = .ok c)
+    {ec : enfflash_core.eval.Clause V} {fr : Nat} (hL : Loaded M σP σC c ec fr)
+    {xs : List Aeneas.Std.U32} (hb : Mean.FBinds (clauseBack S ec) xs) (hcols : ∀ y ∈ xs, y.val < fr)
+    {v : Val S.voc} {j : ℕ} (hs : THolds N σP v j t) :
+    (Mean.letF (clauseBack S ec) xs).sat σC v j := by
+  obtain ⟨params, reads, rs, s, t', sf, cc, hrun, hok, hle, hoksf, hA, hR, hlift, hfr⟩ := hL
+  obtain ⟨v', hv', hc⟩ := trigger_loaded hC hσ ht hrun hok hle hoksf hA hR hlift hs
+  exact Mean.clauseF_letF_fbinds hb hc fun y hy => hv' y (by rw [hfr]; exact hcols y hy)
+
 end EnfflashVerified
