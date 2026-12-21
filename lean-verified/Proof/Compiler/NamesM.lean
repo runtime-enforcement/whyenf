@@ -176,9 +176,22 @@ theorem ordE_cmp {sf : Load.St} (hok : Ok sf) {D Xs : List String}
     ordE sf ((mkNames sf D Xs).cmp op) = none :=
   (ordE_rel (Xs := Xs) hok hrs horders (Load.cmpName op)).trans (hco op)
 
+/-- **The compiler's names from the program's**: each name is the program's number of its
+    sanitized form (aggregation and table operators are not numbered here). -/
+def namesOf (M : EFNames V) : Names Efc.TVar V where
+  ev e := M.rel (EF.san e)
+  fn := M.fn
+  agg _ := toU32 0
+  op _ := toU32 0
+  var x := M.var (EF.san x.1)
+  dom d := M.val (EF.domToEf d)
+
+theorem namesOf_compat (M : EFNames V) : Compat M (namesOf M) :=
+  ⟨fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
+
 /-- **An identifier is not the name of a comparison.** -/
 theorem ident_ne_cmp {s : String} (h : EF.isIdent s = true) (op : EF.Cmp) : s ≠ Load.cmpName op := by
   rintro rfl
-  cases op <;> simp [EF.isIdent, Load.cmpName] at h <;> revert h <;> decide
+  cases op <;> simp [EF.isIdent, Load.cmpName] at h
 
 end EnfflashVerified
