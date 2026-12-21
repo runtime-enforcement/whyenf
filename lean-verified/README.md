@@ -285,7 +285,17 @@ The plan, and where it stands:
    On events that are neither lets nor fixed relations (`plainEvents`), `OS` and the output
    trace agree (`os_agree`), so formulas over them hold alike (`os_sat_out`, by
    `sat_agree`, congruence of satisfaction in the names a formula reads).
-   Next: excuses ↔ held formulas; a derivation emitted by the compiler, checked in Lean
+11. **Excuses** (`Proof/Virtual.lean`, `Proof/Compiler/PastUnder.lean`). `ν` checks the
+   excuse of a deadline on the tables read at the deadline's time `t`, which may fall
+   between time-points: a table then holds the rows added at a time-point before the next
+   one, within its window of `t`, and not removed since (`virtual_rows`). The excuse of a
+   deadline of `◇_I φ` is a held table, `◆_[0,b-a] φ'`, where `φ'` is a past-only formula
+   for `φ`. The compiler's `make_past_only true` did not always give one that implies `φ`
+   (its `SINCE`, `EVENTUALLY` and `ALWAYS` cases); held tables now use `pastUnder`, total,
+   which does (`pastUnder_sound`). The output of the compiler is unchanged on all test
+   programs.
+   Next: the held table at the deadline means `◇_I φ` at the trigger (`_held ≥ _start`);
+   a derivation emitted by the compiler, checked in Lean
    against `Rw`, whose clauses are weaker than the rules' (`Weaker`).
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current

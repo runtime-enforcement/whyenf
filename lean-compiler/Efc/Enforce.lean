@@ -380,32 +380,41 @@ partial def makePastOnly (p : Bool) (form : TF) : Except String TF := do
   | .label s f => return keep (.label s (← makePastOnly p f))
   | _ => throw "Match_failure: make_past_only"
 
+mutual
 /-- A past-only formula that implies `form`, for the tables of held events (which excuse a
     deadline, so must imply what they stand for). `makePastOnly true` is not sound for this:
     the left side of `SINCE` flips its polarity, and `EVENTUALLY` and `ALWAYS` with `0` in
     their interval become their argument whatever the polarity. They agree on the formulas
     without future operators under `SINCE`, `ALWAYS` or a negated `EVENTUALLY`. -/
-partial def pastUnder (p : Bool) (form : TF) : Except String TF := do
-  let keep (f : Form TVar Unit) : TF := .mk f form.info
-  let no : TF := if p then mkF .FF else mkF .TT
-  match form.form with
-  | .TT | .FF | .eqConst .. | .pred .. => pure form
-  | .neg f => return keep (.neg (← pastUnder (!p) f))
-  | .and s fs => return keep (.and s (← fs.mapM (pastUnder p)))
-  | .or s fs => return keep (.or s (← fs.mapM (pastUnder p)))
-  | .imp s f g => return keep (.imp s (← pastUnder (!p) f) (← pastUnder p g))
-  | .until _ i _ g => if p && i.hasZero then pastUnder p g else pure no
-  | .since s i f g => return keep (.since s i (← pastUnder p f) (← pastUnder p g))
-  | .exists x f => return keep (.exists x (← pastUnder p f))
-  | .forall x f => return keep (.forall x (← pastUnder p f))
-  | .prev i f => return keep (.prev i (← pastUnder p f))
-  | .next .. => pure no
-  | .once i f => return keep (.once i (← pastUnder p f))
-  | .eventually i f => if p && i.hasZero then pastUnder p f else pure no
-  | .historically i f => return keep (.historically i (← pastUnder p f))
-  | .always .. => pure no
-  | .label s f => return keep (.label s (← pastUnder p f))
+def pastUnder (p : Bool) : TF → Except String TF
+  | .mk f _ => pastUnderForm p f
+
+def pastUnderForm (p : Bool) : Form TVar Unit → Except String TF
+  | .TT => pure (mkF .TT)
+  | .FF => pure (mkF .FF)
+  | .eqConst t d => pure (mkF (.eqConst t d))
+  | .pred e ts => pure (mkF (.pred e ts))
+  | .neg f => do pure (mkF (.neg (← pastUnder (!p) f)))
+  | .and s fs => do pure (mkF (.and s (← pastUnderList p fs)))
+  | .or s fs => do pure (mkF (.or s (← pastUnderList p fs)))
+  | .imp s f g => do pure (mkF (.imp s (← pastUnder (!p) f) (← pastUnder p g)))
+  | .until _ i _ g => if p && i.hasZero then pastUnder p g else pure (if p then mkF .FF else mkF .TT)
+  | .since s i f g => do pure (mkF (.since s i (← pastUnder p f) (← pastUnder p g)))
+  | .exists x f => do pure (mkF (.exists x (← pastUnder p f)))
+  | .forall x f => do pure (mkF (.forall x (← pastUnder p f)))
+  | .prev i f => do pure (mkF (.prev i (← pastUnder p f)))
+  | .next .. => pure (if p then mkF .FF else mkF .TT)
+  | .once i f => do pure (mkF (.once i (← pastUnder p f)))
+  | .eventually i f => if p && i.hasZero then pastUnder p f else pure (if p then mkF .FF else mkF .TT)
+  | .historically i f => do pure (mkF (.historically i (← pastUnder p f)))
+  | .always .. => pure (if p then mkF .FF else mkF .TT)
+  | .label s f => do pure (mkF (.label s (← pastUnder p f)))
   | _ => throw "Match_failure: make_past_only"
+
+def pastUnderList (p : Bool) : List TF → Except String (List TF)
+  | [] => pure []
+  | f :: fs => do pure ((← pastUnder p f) :: (← pastUnderList p fs))
+end
 
 /-- `map_predicate`. -/
 partial def mapPredicate (f : Bool → String → String) (pol : Bool) (ff : TF) : TF :=
