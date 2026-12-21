@@ -159,6 +159,33 @@ theorem chain_keeps (Q : Bool → Tables Voc → ℕ → Set (REv Voc) → Ext.A
     · rw [h1]; exact hq
     · exact chain_keeps Q hstep h7 hs t' ht'
 
+/-- A chain from `T`, `Ω`, after `t₀` and `n` time-points, that ends with the tables `T'` and
+    duties `Ω'`, its last time-point at `t₁`. -/
+def Ends : Tables Voc → Duties Voc → ℕ → ℕ → List (TP Voc) → Tables Voc → Duties Voc → ℕ → Prop
+  | T, Ω, t₀, _, [], T', Ω', t₁ => T' = T ∧ Ω' = Ω ∧ t₁ = t₀
+  | T, Ω, t₀, n, t :: ts, T', Ω', t₁ => (t.T = T ∧ t.Ω = Ω ∧ t.len = n ∧ t₀ ≤ t.τ ∧
+      t.O ⊆ {o | ∃ k, (o, k) ∈ Ω} ∧
+      Ext.Saturate X t.last n T Ω t.τ t.D t.O = some (⟨commit X T t.τ t.D t.C t.N, t.Ω'⟩, t.C, t.N)) ∧
+      Ends (commit X T t.τ t.D t.C t.N) t.Ω' t.τ (n + 1) ts T' Ω' t₁
+
+theorem ends_chain : ∀ {T : Tables Voc} {Ω : Duties Voc} {t₀ n : ℕ} {ts : List (TP Voc)} {T' Ω' t₁},
+    Ends X T Ω t₀ n ts T' Ω' t₁ → Chain X T Ω t₀ n ts
+  | _, _, _, _, [], _, _, _, _ => trivial
+  | _, _, _, _, _ :: _, _, _, _, ⟨⟨h1, h2, h3, h4, h5, h6⟩, h7⟩ => ⟨h1, h2, h3, h4, h5, h6, ends_chain h7⟩
+
+theorem ends_snoc : ∀ {T : Tables Voc} {Ω : Duties Voc} {t₀ n : ℕ} {ts : List (TP Voc)} {T' Ω' t₁}
+    (t : TP Voc), Ends X T Ω t₀ n ts T' Ω' t₁ →
+    t.T = T' → t.Ω = Ω' → t.len = n + ts.length → t₁ ≤ t.τ → t.O ⊆ {o | ∃ k, (o, k) ∈ Ω'} →
+    Ext.Saturate X t.last (n + ts.length) T' Ω' t.τ t.D t.O =
+      some (⟨commit X T' t.τ t.D t.C t.N, t.Ω'⟩, t.C, t.N) →
+    Ends X T Ω t₀ n (ts ++ [t]) (commit X T' t.τ t.D t.C t.N) t.Ω' t.τ
+  | _, _, _, n, [], _, _, _, t, ⟨e1, e2, e3⟩, h1, h2, h3, h4, h5, h6 => by
+    subst e1 e2 e3
+    exact ⟨⟨h1, h2, by simpa using h3, h4, h5, by simpa using h6⟩, rfl, rfl, rfl⟩
+  | _, _, _, n, u :: us, _, _, _, t, ⟨hu, hr⟩, h1, h2, h3, h4, h5, h6 =>
+    ⟨hu, ends_snoc t hr h1 h2 (by simp at h3 ⊢; omega) h4 h5
+      (by simpa [Nat.add_assoc, Nat.add_comm 1] using h6)⟩
+
 variable {R V : Type} (G : Setup R V) (Y : XProgram G.S.voc)
 
 /-- **A run of the semantics is a chain of committed time-points**, whose outputs are the
