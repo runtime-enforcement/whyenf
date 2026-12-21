@@ -19,7 +19,7 @@ implements on the program the compiler gives it is sound for the formula.
    the engine (`Efc.Core`, the shapes of the engine's types) from the compiled program, and
    `enfflash --core --formula` gets it from the compiler linked into it, with no text in
    between (`../lean-compiler/README.md`).
-2. **The engine's assumptions hold for these programs**: from `Efc.Core.Loaded`, the
+2. **The engine's assumptions hold for these programs** (in progress): from `Efc.Core.Loaded`, the
    `Setup` of the engine (`lift`), and proofs of `Good`, `WindowsAre` and `ProgramIs` for
    the semantic program that the compiled program denotes. The loader rewrites clauses
    (filter atoms that bind variables become guards, wildcards become fresh variables,
@@ -35,3 +35,23 @@ implements on the program the compiler gives it is sound for the formula.
    (`theorem_4_3`) applies, extended to what the compiler does beyond the paper
    (alias-let compression, waves of sections, probe filter lets, validated deferred
    effects, aggregations, table operators, `EVENTUALLY` transparency).
+
+## Done
+
+* `Spec/Lift.lean`: the lift of the compiler's program into the engine's types (what
+  `enfflash/src/lean_ffi.rs` does), the setup of the engine's proof for it (`setupOf`), and
+  the one assumption on the functions given to the engine (`AggArity`).
+* `Efc.Check` (in `../lean-compiler`) decides the conditions; every program the compiler
+  gives the engine passes it, or the compiler fails.
+* `Proof/Good.lean`: `good`: a program that passes is `Good` once lifted.
+* `Proof/Rules.lean`: `windowsAre` and `ruleOk`.
+
+All use only `propext`, `Classical.choice` and `Quot.sound`.
+
+Next: the EF program that the engine runs (`Spec/Readback.lean`): from a program that
+passes the check, the EF program of the paper's syntax whose semantics the engine
+implements (`ProgramIs` by construction), so that `engine_correct` applies with nothing
+assumed but the check. The check already decides what this needs: an order of evaluation
+of the definitions and filter lets (computed, then verified), no empty conjunction of
+guards, filter lets with variables as parameters, and excuses that read tables and
+comparisons only.

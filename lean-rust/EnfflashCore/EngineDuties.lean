@@ -236,12 +236,20 @@ theorem sat_local {S : Sem V} {RI RI' : Paper.Interpretation S.voc} {E : Val V} 
     rw [joinAll_local κ.val _ fun p args hp => h p (Or.inl ⟨κ, hκ, args, hp⟩)]
     exact exists_congr fun u => and_congr_right fun _ => hf u
 
-/-- The excuses of `X` are those of the program, which only read tables without lag. -/
+/-- The rows of the relations that never change: the tests decided by functions. -/
+def fixedRows (G : Setup R V) (p : U32) : Set (List V) :=
+  match G.kinds[p.val]? with
+  | some (.Check f) => G.S.test f
+  | _ => ∅
+
+/-- The excuses of `X` are those of the program, which only read tables without lag and tests
+    decided by functions. -/
 structure ExcusesAre (G : Setup R V) (X : Ext.XProgram G.S.voc) : Prop where
   applies : ∀ (i : ℕ) cs, G.prog.excuses.val[i]? = some cs → ∀ RI E,
     X.applies i RI E ↔ ∃ c ∈ cs.val, Sat RI E c
   reads : ∀ cs ∈ G.prog.excuses.val, ∀ c ∈ cs.val, ∀ p ∈ creads c,
-    ∃ xs a r, engine.Def.Table p xs a r ∈ G.prog.defs.val
+    (∃ xs a r, engine.Def.Table p xs a r ∈ G.prog.defs.val) ∨ ∃ f, G.kinds[p.val]? = some (.Check f)
+  fixed : ∀ p, X.fixed p = fixedRows G p
 
 theorem mem_defs {Voc : Paper.Vocabulary} {P : Paper.Program Voc} {q : Voc.ℰ} {it : Paper.Item Voc} :
     (q, it) ∈ P.defs ↔ it ∈ P.items ∧ it.defName? = some q := by
@@ -255,6 +263,7 @@ theorem mem_defs {Voc : Paper.Vocabulary} {P : Paper.Program Voc} {q : Voc.ℰ} 
 
 /-- Before a time-point, the tables are those of the semantics at that time. -/
 theorem tablesAt_eq {G : Setup R V} (hG : Good G) {X : Ext.XProgram G.S.voc} (hX : DefsAre G X.prog)
+    (hfx : ∀ p, X.fixed p = fixedRows G p)
     {τ : ℕ} {T : Paper.Tables G.S.voc} {E : U32 → Set (List V)} {rels : List (Relation V R)}
     {dirty active : List Bool} {filled : List (Option U64)}
     (M : Rest G (fun _ => τ) T E rels dirty active filled) {p : U32} {xs a r}
@@ -290,9 +299,14 @@ theorem tablesAt_eq {G : Setup R V} (hG : Good G) {X : Ext.XProgram G.S.voc} (hX
       | true => exact hI.elim
       | false =>
         obtain ⟨rfl, _, _, hw, _⟩ := hI
-        exact ⟨ℓ, cols', w, a', r', (mem_defs.1 hit).1, by rw [hw]; exact hl⟩
+        exact .inl ⟨ℓ, cols', w, a', r', (mem_defs.1 hit).1, by rw [hw]; exact hl⟩
     | _ => exact hI.elim
-  · rintro ⟨ℓ, cols, w, a', r', hit, hl⟩
+  · rintro (⟨ℓ, cols, w, a', r', hit, hl⟩ | hl)
+    swap
+    · rw [hfx] at hl; unfold fixedRows at hl
+      obtain ⟨t', ht'⟩ := hG.names _ hd
+      have ht' : G.kinds[p.val]? = some (.Rows t') := ht'
+      rw [ht'] at hl; exact hl.elim
     rcases hX.sound (p, _) (mem_defs.2 ⟨hit, rfl⟩) with ⟨d, hd', he, hI⟩ | ⟨t', _, _, hI⟩
     · have he : defName d = p := he
       obtain ⟨j, hj⟩ := List.getElem?_of_mem hd'
@@ -303,6 +317,39 @@ theorem tablesAt_eq {G : Setup R V} (hG : Good G) {X : Ext.XProgram G.S.voc} (hX
       have hw : w.getD (0, ⊤) = G.win p := hw
       rw [← hw]; exact hl
     · exact hI.elim
+
+/-- The tests decided by functions are the same in the engine and in the semantics. -/
+theorem tablesAt_check {G : Setup R V} (hG : Good G) {X : Ext.XProgram G.S.voc} (hX : DefsAre G X.prog)
+    (hfx : ∀ p, X.fixed p = fixedRows G p)
+    {τ : ℕ} {T : Paper.Tables G.S.voc} {E : U32 → Set (List V)} {rels : List (Relation V R)}
+    {dirty active : List Bool} {filled : List (Option U64)}
+    (M : Rest G (fun _ => τ) T E rels dirty active filled) {p : U32} {f : U32}
+    (hk : G.kinds[p.val]? = some (.Check f)) :
+    interp G rels p = Ext.tablesAt X T τ p := by
+  have hlt : p.val < rels.length := by
+    rw [← M.kinds.1]; exact (List.getElem?_eq_some_iff.1 hk).1
+  obtain ⟨r, hr⟩ : ∃ r, rels[p.val]? = some r := ⟨_, List.getElem?_eq_getElem hlt⟩
+  have hs := M.kinds.2 p.val _ _ hk hr
+  have hrel := M.relsOk hG p r hr
+  cases r with
+  | Rows => exact hs.elim
+  | Test => exact hs.elim
+  | Check f' =>
+    have hff : f = f' := hs
+    subst hff
+    have h₁ : interp G rels p = G.S.test f := hrel
+    rw [h₁]
+    ext l
+    constructor
+    · intro hl; refine .inr ?_; rw [hfx]; unfold fixedRows; rw [hk]; exact hl
+    · rintro (⟨ℓ, cols, w, a', r', hit, _⟩ | hl)
+      · exfalso
+        rcases hX.sound (p, _) (mem_defs.2 ⟨hit, rfl⟩) with ⟨d, hd', he, _⟩ | ⟨t', _, _, hI⟩
+        · have he : defName d = p := he
+          obtain ⟨t', ht'⟩ := hG.names _ hd'
+          rw [he, hk] at ht'; cases ht'
+        · exact hI.elim
+      · rw [hfx] at hl; unfold fixedRows at hl; rw [hk] at hl; exact hl
 
 section
 variable (K : coll.Key V) (I : coll.Tuple R V) (J : coll.Functions F V) {G : Setup R V}
@@ -374,8 +421,9 @@ theorem required_spec {e : engine.Engine V R} {τ : ℕ} {T : Paper.Tables G.S.v
         (envVal due.val[i.val].env) := by
       rw [hb, hE.applies _ cs hcs]
       refine exists_congr fun c => and_congr_right fun hc => sat_local c fun p hp => ?_
-      obtain ⟨xs, a, r, hd⟩ := hE.reads cs (List.mem_of_getElem? hcs) c hc p hp
-      exact tablesAt_eq hG hX M hd
+      rcases hE.reads cs (List.mem_of_getElem? hcs) c hc p hp with ⟨xs, a, r, hd⟩ | ⟨f, hk⟩
+      · exact tablesAt_eq hG hX hE.fixed M hd
+      · exact tablesAt_check hG hX hE.fixed M hk
     have hstep : ∀ o, o ∈ needed X T τ (dutiesOf G (due.val.take (i.val + 1))) ↔
         o ∈ needed X T τ (dutiesOf G (due.val.take i.val)) ∨ (b = false ∧ o = dutyOf G due.val[i.val]) := by
       intro o

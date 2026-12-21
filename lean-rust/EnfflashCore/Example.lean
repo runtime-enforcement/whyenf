@@ -47,6 +47,7 @@ def prog' (ty : Paper.Ty) : Ext.XProgram S.voc where
     [.table none false 2#u32 [⟨0#u32, ty⟩] (some (0, 5)) (clause' S 0#u32) none, .sec .fixpoint, rule' S]⟩
   excuse := fun _ => 0
   applies := fun _ _ _ => False
+  fixed := fun _ => ∅
 
 def setup (cells : R → List V) (t : Table V R) : Setup R V where
   S := S
@@ -142,7 +143,7 @@ theorem programIs (cells : R → List V) (t : Table V R) (ty : Paper.Ty) :
   have hitem : ItemIs S (0, 5) (.Table 2#u32 (vec [0#u32]) (clause 0#u32) none)
       (.table none false 2#u32 [⟨0#u32, ty⟩] (some (0, 5)) (clause' S 0#u32) none) :=
     ⟨rfl, by simp [ColsAre], clauseIs S _, rfl, trivial⟩
-  refine ⟨⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_⟩, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_⟩, ?_, ?_⟩
   · intro x hx
     have hx := List.mem_singleton.1 hx
     subst hx
@@ -162,6 +163,14 @@ theorem programIs (cells : R → List V) (t : Table V R) (ty : Paper.Ty) :
   · intro cs hcs c hc
     simp [setup, prog] at hcs
     subst hcs; simp at hc
+  · intro p
+    show (∅ : Set (List V)) = fixedRows (setup S cells t) p
+    unfold fixedRows
+    split
+    · rename_i f h
+      have := List.mem_of_getElem? h
+      simp [setup] at this
+    · rfl
   · show List.Forall₂ _ (vec [_]).val [(Paper.SecKind.fixpoint, [rule' S])]
     rw [vec_val]
     refine .cons ⟨rfl, ?_⟩ .nil

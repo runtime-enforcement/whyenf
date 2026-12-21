@@ -1,1 +1,1 @@
-import Spec
+import Proof.Rules

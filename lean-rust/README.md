@@ -237,3 +237,11 @@ Building `enfflash` itself needs Python 3.8 to 3.13; `PYO3_PYTHON=<path>` select
 | `XSem.lean` | the semantics of filter lets from the values of their parameters (`XEval`, `XInterp`) |
 | `Example.lean` | a program that satisfies the assumptions |
 | `Eager.lean` | updating a table before reading it |
+
+**Excuses may read comparisons (2026-12-21).** The semantics evaluated excuses over the
+tables only (`Ext.tablesAt`), so an excuse with a comparison, such as `z >= w` in
+`gdpr.mfotl`, never applied there, while the engine (like the OCaml one) evaluates the
+comparison. `engine_correct` therefore did not apply to 25 compiled programs (its
+assumption `ExcusesAre.reads` failed). `Ext.XProgram` now has the relations that never
+change (`fixed`), which `tablesAt` adds to the tables; `ExcusesAre` lets excuses read them
+and ties them to the tests of the program (`fixedRows`); `tablesAt_check` is the new case.

@@ -43,6 +43,9 @@ structure XProgram (Voc : Vocabulary) where
   excuse : Item Voc → ℕ
   /-- Whether an excuse applies, given the rows of the tables and a valuation. -/
   applies : ℕ → Interpretation Voc → Val Voc → Prop
+  /-- The relations that never change, such as comparisons: excuses read them as well as
+      the tables. -/
+  fixed : Voc.ℰ → Set (List Voc.𝔻)
 
 variable (P : XProgram Voc)
 
@@ -102,10 +105,11 @@ noncomputable def Saturate (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Duti
     (Ω, {e | ∃ o ∈ O, o.sign = .plus ∧ o.event = e}, {e | ∃ o ∈ O, o.sign = .minus ∧ o.event = e})).map
     fun x => (⟨commit P T τ D x.2.1 x.2.2, x.1⟩, x.2)
 
-/-- The tables at the time `τ`, before the events of the time-point. -/
+/-- The tables at the time `τ`, before the events of the time-point, and the relations that
+    never change. -/
 def tablesAt (T : Tables Voc) (τ : ℕ) : Interpretation Voc := fun p =>
-  {r | ∃ ℓ cols w a r', Item.table ℓ false p cols w a r' ∈ P.prog.items ∧
-    r ∈ window (T p) τ (w.getD (0, ⊤)).1 (w.getD (0, ⊤)).2}
+  {r | (∃ ℓ cols w a r', Item.table ℓ false p cols w a r' ∈ P.prog.items ∧
+    r ∈ window (T p) τ (w.getD (0, ⊤)).1 (w.getD (0, ⊤)).2) ∨ r ∈ P.fixed p}
 
 /-- The duties due at `k` that are not excused at `τ`. -/
 def required (s : XState Voc) (τ : ℕ) (k : DKind × ℕ) : Set (Duty Voc) :=
