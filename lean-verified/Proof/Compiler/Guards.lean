@@ -100,4 +100,117 @@ theorem guardFilterVariables_weaker {σ : Str S.voc.toSignature} {v : Val S.voc}
   · left; rfl
   · right; exact ⟨g, hg', hgs⟩
 
+/-! ### The converse: the moved guards give back the lookups -/
+
+theorem split_sat_rev {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} :
+    ∀ f : EF.FE, (∀ g ∈ Load.split f, (feF M g).sat σ v i) → (feF M f).sat σ v i
+  | .and a b, h => ⟨split_sat_rev a fun g hg => h g (by simp [Load.split, hg]),
+      split_sat_rev b fun g hg => h g (by simp [Load.split, hg])⟩
+  | .bool _, h | .lookup .., h | .cmp .., h | .or .., h | .not _, h => h _ (by simp [Load.split])
+
+theorem match_teTs (v : Val S.voc) :
+    ∀ (ts : List EF.TE) (ds : List V), ts.all (fun | .app .. => false | _ => true) = true →
+      List.Forall₂ (PAMatch M v) (ts.map fun | .var x => .var x | .lit c => .lit c | .app .. => .wild) ds →
+      Term.evalList v (teTs (S := S) M ts) = some ds
+  | [], [], _, _ => rfl
+  | t :: ts, d :: ds, hex, .cons h hs => by
+    simp only [List.all_cons, Bool.and_eq_true] at hex
+    simp only [teTs, Term.evalList, match_teTs v ts ds hex.2 hs, Option.bind_eq_bind,
+      Option.bind_some, Option.pure_def]
+    cases t with
+    | var x => simp only [PAMatch] at h; simp [teT, Term.eval, h]
+    | lit c => simp only [PAMatch] at h; simp [teT, Term.eval, h]
+    | app _ _ => simp at hex
+
+theorem movedOf_rev {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} {pats : List (List EF.GP)}
+    {params : List String} {part : EF.FE} {gp : EF.GP} (h : Load.movedOf pats params part = some gp)
+    (hs : GPHolds M σ v i gp) : (feF M part).sat σ v i := by
+  cases part with
+  | lookup nm args =>
+    simp only [Load.movedOf] at h
+    split at h
+    · rename_i hc
+      simp only [Option.some.injEq] at h; subst h
+      obtain ⟨ev, hev, he, hm⟩ := hs
+      simp only [Bool.and_eq_true] at hc
+      exact ⟨ev.args, match_teTs M v args ev.args hc.2 hm, ev, hev, he, rfl⟩
+    · cases h
+  | _ => simp [Load.movedOf] at h
+
+theorem moveStep_rev {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} {params : List String} :
+    ∀ (parts : List EF.FE) (acc : List (List EF.GP) × EF.FE),
+      MoveInv M σ v i (parts.foldl (Load.moveStep params) acc) →
+      MoveInv M σ v i acc ∧ ∀ g ∈ parts, (feF M g).sat σ v i
+  | [], acc, h => ⟨h, fun _ h => by cases h⟩
+  | part :: parts, acc, h => by
+    simp only [List.foldl_cons] at h
+    obtain ⟨⟨⟨g, hg, hgs⟩, hf⟩, hparts⟩ := moveStep_rev parts _ h
+    unfold Load.moveStep at hg hf
+    cases hm : Load.movedOf acc.1 params part with
+    | some gp =>
+      rw [hm] at hg hf
+      obtain ⟨g0, hg0, rfl⟩ := List.mem_map.1 hg
+      have hgp := movedOf_rev M hm (hgs gp (List.mem_append.2 (.inr (.head _))))
+      refine ⟨⟨⟨g0, hg0, fun p hp => hgs p (List.mem_append.2 (.inl hp))⟩, hf⟩, fun q hq => ?_⟩
+      rcases List.mem_cons.1 hq with rfl | hq
+      · exact hgp
+      · exact hparts q hq
+    | none =>
+      rw [hm] at hg hf
+      have : (feF M acc.2).sat σ v i ∧ (feF M part).sat σ v i := by
+        simp only at hf
+        split at hf
+        · rename_i heq; rw [heq]; exact ⟨trivial, hf⟩
+        · exact hf
+      refine ⟨⟨⟨g, hg, hgs⟩, this.1⟩, fun q hq => ?_⟩
+      rcases List.mem_cons.1 hq with rfl | hq
+      · exact this.2
+      · exact hparts q hq
+
+/-- **The clause with the binding lookups as guards implies the `.ef` clause.** -/
+theorem guardFilterVariables_stronger {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ}
+    {c : EF.EClause} (params : List String) (h : EHolds M σ v i (Load.guardFilterVariables c params)) :
+    EHolds M σ v i c := by
+  unfold Load.guardFilterVariables at h
+  have hfold := moveStep_rev M (σ := σ) (v := v) (i := i) (params := params) (Load.split c.filter)
+    (if c.patterns.isEmpty then [[]] else c.patterns, .bool true)
+  have hlen : ∀ (parts : List EF.FE) (acc : List (List EF.GP) × EF.FE),
+      (parts.foldl (Load.moveStep params) acc).1.length = acc.1.length := by
+    intro parts
+    induction parts with
+    | nil => intro _; rfl
+    | cons p ps ih =>
+      intro acc
+      simp only [List.foldl_cons]; rw [ih]
+      unfold Load.moveStep; split <;> simp
+  generalize hr : List.foldl (Load.moveStep params) _ (Load.split c.filter) = r at h hfold
+  have hrl := hlen (Load.split c.filter) (if c.patterns.isEmpty then [[]] else c.patterns, .bool true)
+  rw [hr] at hrl
+  obtain ⟨pats, filt⟩ := r
+  obtain ⟨hg, hf⟩ := h
+  have hne : pats ≠ [] := by
+    intro e; subst e
+    simp only [List.length_nil] at hrl
+    split at hrl
+    · simp at hrl
+    · rename_i hn; exact hn (List.isEmpty_iff.2 (List.length_eq_zero_iff.1 hrl.symm))
+  have hinv : MoveInv M σ v i (pats, filt) := by
+    refine ⟨?_, hf⟩
+    simp only at hg
+    split at hg
+    · rename_i hall
+      obtain ⟨g, hg'⟩ := List.exists_mem_of_ne_nil pats hne
+      refine ⟨g, hg', fun p hp => ?_⟩
+      have := List.all_eq_true.1 hall g hg'
+      rw [List.isEmpty_iff] at this; subst this; cases hp
+    · rcases hg with hg | hg
+      · exact absurd hg hne
+      · exact hg
+  obtain ⟨⟨⟨g, hg0, hgs⟩, _⟩, hparts⟩ := hfold hinv
+  refine ⟨?_, split_sat_rev M c.filter hparts⟩
+  split at hg0
+  · rename_i he
+    left; exact List.isEmpty_iff.1 he
+  · right; exact ⟨g, hg0, hgs⟩
+
 end EnfflashVerified

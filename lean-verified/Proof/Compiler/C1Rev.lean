@@ -1,0 +1,29 @@
+/-
+  The converse of C1 for exact triggers: if the clause that the engine runs for an exact trigger
+  holds, so does the trigger (`loaded_trigger_exact`).
+-/
+import Proof.Compiler.Rev
+import Proof.Compiler.Exact
+
+namespace EnfflashVerified
+open Paper Efc LoadProof Aeneas.Std
+
+variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
+
+theorem loaded_trigger_exact (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σP)
+    {t : Efc.Enf.Trigger} {c : EF.EClause} (ht : EF.triggerToClause t = .ok c)
+    (hwf : EF.filterWeaker false t.filter = true) (hex : t.guards.all (·.all EF.exactGuard) = true)
+    {φ : UFormula S.voc} (hφ : formula N t.filter = some φ)
+    {params : List String} {reads rs : List Nat} {s t' sf : Load.St} {cc : Core.Clause}
+    (hrun : Runs (Load.clause c params reads) s (cc, rs) t') (hok : Ok s) (hle : Le t' sf)
+    (hA : Agree M sf) (hR : Reord M s.orders σP σC)
+    {ec : enfflash_core.eval.Clause V} (hl : liftClause cc = some ec)
+    {v : Val S.voc} {i : ℕ} (hs : (Mean.clauseF (clauseBack S ec)).sat σC v i) :
+    THolds N σP v i t := by
+  obtain ⟨_, hg, hf⟩ := clause_is hrun hok hle
+  have h1 := clause_sem_rev hA hg hf hl hs
+  have h2 := eholds_reord_rev hR hg hf h1
+  have h3 := guardFilterVariables_stronger M params h2
+  exact triggerToClause_exact hC hσ ht hwf hex hφ v i h3
+
+end EnfflashVerified
