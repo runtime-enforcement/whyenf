@@ -5,6 +5,7 @@
 -/
 import Proof.RulesBack
 import Proof.Trace
+import Proof.EnfLimit
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
@@ -40,6 +41,30 @@ theorem readback_run_keeps (hr : Efc.Check.ruleOk l = true) (steps : List (Step 
   obtain ⟨hT, _⟩ := chain_tabs _ hc i t ht
   obtain ⟨e1, e2, e3, e4⟩ := seqs_of ht
   rw [hT, ← e1, ← e2, ← e3, ← e4] at hk'
+  exact hk'
+
+/-- **On Algorithm 1 with the program read back, the rules hold at every time-point** of a
+    run on an infinite input that never fails. -/
+theorem readback_enf_keeps (hr : Efc.Check.ruleOk l = true) (Cau Sup : Set U32)
+    {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
+    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws) Cau Sup).run ρ k = some (some st, σ))
+    (j : ℕ) :
+    let X := readback S l prog kinds ws
+    let t := (tpAt X Cau Sup hρ hall j).1
+    (∀ r ∈ X.prog.items, (∃ sec ∈ X.prog.sections, r ∈ sec.2) →
+      Keep.Holds X t.last
+        (Mean.tabs X (τI X Cau Sup hρ hall) (DI X Cau Sup hρ hall) (CI X Cau Sup hρ hall) (NI X Cau Sup hρ hall) j)
+        (τI X Cau Sup hρ hall j) (DI X Cau Sup hρ hall j) (t.Ω', CI X Cau Sup hρ hall j, NI X Cau Sup hρ hall j) r) ∧
+      (∀ e ∈ NI X Cau Sup hρ hall j, e ∉ CI X Cau Sup hρ hall j) := by
+  intro X t
+  have hk' := chain_keeps X
+    (fun last T τ D x => (∀ r ∈ X.prog.items, (∃ sec ∈ X.prog.sections, r ∈ sec.2) →
+        Keep.Holds X last T τ D x r) ∧ ∀ e ∈ x.2.2, e ∉ x.2.1)
+    (fun last len T Ω τ D O s' C N hO hΩ h =>
+      let k := readback_keeps S table hok hA hp hk hr last len T Ω τ D O hO hΩ h
+      ⟨⟨k.1, k.2.1⟩, k.2.2⟩) (chain_W X Cau Sup hρ hall (j + 1)) (fun _ h => h.elim) t
+    (List.mem_of_getElem? (get_W X Cau Sup hρ hall (j + 1) j (by omega)))
+  rw [(tabs_at X Cau Sup hρ hall j).1] at hk'
   exact hk'
 
 end EnfflashVerified
