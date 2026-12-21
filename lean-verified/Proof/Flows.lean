@@ -877,4 +877,42 @@ theorem section_step (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable 
 
 end
 
+section
+variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)}
+  (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
+  (hk : liftRels table l.rels = some kinds)
+
+include hok hA hp hk in
+/-- **The sections run to their end, from finitely many values, and make finitely many.** -/
+theorem sections_step (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
+    (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
+    (last : Bool) (len : ℕ) (T : Paper.Tables S.voc) (τ : ℕ) (D : Set (Paper.REv S.voc)) :
+    ∀ (ss : List (Paper.SecKind × List (Paper.Item S.voc))),
+      (∀ s' ∈ ss, s' ∈ (readback S l prog kinds ws).prog.sections) →
+    ∀ (B₀ : Set V), B₀.Finite → constsOf S (readback S l prog kinds ws) ⊆ B₀ →
+      (∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B₀) →
+      (∀ q t row, (t, row) ∈ T q → ∀ d ∈ row, d ∈ B₀) →
+    ∀ (x : Ext.Acts S.voc), (∀ e ∈ x.2.1 ∪ x.2.2, ∀ d ∈ e.2, d ∈ B₀) →
+    ∃ y, Ext.runSections (readback S l prog kinds ws) last len T τ D ss x = some y ∧
+      ∃ B' : Set V, B₀ ⊆ B' ∧ B'.Finite ∧ (∀ e ∈ y.2.1 ∪ y.2.2, ∀ d ∈ e.2, d ∈ B') ∧
+        ∃ U : Ext.Duties S.voc, U.Finite ∧ y.1 ⊆ x.1 ∪ U
+  | [], _, B₀, hB, _, _, _, x, hx0 =>
+    ⟨x, rfl, B₀, le_rfl, hB, hx0, ∅, Set.finite_empty, Set.subset_union_left⟩
+  | s' :: ss, hss, B₀, hB, hc, hD, hT, x, hx0 => by
+    obtain ⟨y₁, hy₁, B₁, h01, hB₁, hv₁, U₁, hU₁, hd₁⟩ := section_step S table hok hA hp hk stable hflow
+      O hstab B₀ hB hc (hss s' List.mem_cons_self) last len T τ D hD hT x hx0
+    obtain ⟨y, hy, B₂, h12, hB₂, hv₂, U₂, hU₂, hd₂⟩ := sections_step stable hflow O hstab last len T τ D ss
+      (fun s h => hss s (List.mem_cons_of_mem _ h)) B₁ hB₁ (hc.trans h01)
+      (fun e he hn d hd => h01 (hD e he hn d hd)) (fun q t row h d hd => h01 (hT q t row h d hd)) y₁ hv₁
+    refine ⟨y, by simp only [Ext.runSections, hy₁, Option.bind_some, hy], B₂, h01.trans h12, hB₂, hv₂,
+      U₁ ∪ U₂, hU₁.union hU₂, fun o ho => ?_⟩
+    rcases hd₂ ho with ho | ho
+    · rcases hd₁ ho with ho | ho
+      · exact Or.inl ho
+      · exact Or.inr (Or.inl ho)
+    · exact Or.inr (Or.inr ho)
+
+end
+
 end EnfflashVerified
