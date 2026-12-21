@@ -519,4 +519,78 @@ theorem terms_is : ∀ {es : List EF.TE} {s t sf : St} {r : List Core.Term}, Run
     exact ⟨term_is ha hok (hle2.trans hle), terms_is hb hok1 hle⟩
 end
 
+/-- The relation of the comparison `op` in `sf`. -/
+def CmpIs (sf : St) (op : EF.Cmp) (p : Nat) : Prop := ∃ q, sf.testRels.find? (·.1 == op) = some (q, p)
+
+theorem cmpIs_le {s t : St} (h : Le s t) {op : EF.Cmp} {p : Nat} (hc : CmpIs s op p) : CmpIs t op p := by
+  obtain ⟨q, hq⟩ := hc
+  obtain ⟨l, hl⟩ := h.testRels
+  exact ⟨q, by rw [hl, List.find?_append, hq]; rfl⟩
+
+/-- `cf` is `e` with the numbers of `sf` and the orders of columns `ord`. -/
+def FilterIs (sf : St) (ord : AMap (List Nat)) : EF.FE → Core.Filter → Prop
+  | .bool true, .tt => True
+  | .bool false, .ff => True
+  | .lookup n args, .pred p cts => sf.numbers.find n = some p ∧ TermIs.TermsIs sf (ordList (ord.find n) args) cts
+  | .cmp l op r, .pred p [cl, cr] => CmpIs sf op p ∧ TermIs sf l cl ∧ TermIs sf r cr
+  | .and a b, .and ca cb => FilterIs sf ord a ca ∧ FilterIs sf ord b cb
+  | .or a b, .or ca cb => FilterIs sf ord a ca ∧ FilterIs sf ord b cb
+  | .not a, .not ca => FilterIs sf ord a ca
+  | _, _ => False
+
+theorem filter_is : ∀ {reads : List Nat} {e : EF.FE} {s t sf : St} {r : Core.Filter × List Nat},
+    Runs (Load.filter reads e) s r t → Ok s → Le t sf → FilterIs sf s.orders e r.1
+  | reads, .bool true, s, t, sf, r, h, _, _ => by
+    unfold Load.filter at h; obtain ⟨rfl, rfl⟩ := runs_pure h; trivial
+  | reads, .bool false, s, t, sf, r, h, _, _ => by
+    unfold Load.filter at h; obtain ⟨rfl, rfl⟩ := runs_pure h; trivial
+  | reads, .lookup n args, s, t, sf, r, h, hok, hle => by
+    unfold Load.filter at h
+    obtain ⟨p, t1, hp, h2⟩ := runs_bind h
+    obtain ⟨rs, t2, hr, h3⟩ := runs_bind h2
+    obtain ⟨as, t3, ho, h4⟩ := runs_bind h3
+    obtain ⟨ts, t4, hts, h5⟩ := runs_bind h4
+    obtain ⟨rfl, rfl⟩ := runs_pure h5
+    obtain ⟨rfl, hn⟩ := number_le hp
+    obtain ⟨hle2, hok2, ho2⟩ := read_step hr hok
+    obtain ⟨rfl, has⟩ := ordered_eq ho
+    obtain ⟨hle4, _, _⟩ := terms_step hts hok2
+    refine ⟨(hle2.trans (hle4.trans hle)).numbers n p hn, ?_⟩
+    rw [← ho2, ← has]
+    exact terms_is hts hok2 hle
+  | reads, .cmp l op r', s, t, sf, r, h, hok, hle => by
+    unfold Load.filter at h
+    obtain ⟨p, t1, hp, h2⟩ := runs_bind h
+    obtain ⟨a, t2, ha, h3⟩ := runs_bind h2
+    obtain ⟨b, t3, hb, h4⟩ := runs_bind h3
+    obtain ⟨rfl, rfl⟩ := runs_pure h4
+    obtain ⟨hle1, hok1, hc, _⟩ := test_le hp hok
+    obtain ⟨hle2, hok2, _⟩ := term_step ha hok1
+    obtain ⟨hle3, _, _⟩ := term_step hb hok2
+    exact ⟨cmpIs_le (hle2.trans (hle3.trans hle)) hc, term_is ha hok1 (hle3.trans hle), term_is hb hok2 hle⟩
+  | reads, .and f g, s, t, sf, r, h, hok, hle => by
+    unfold Load.filter at h
+    obtain ⟨a, t1, ha, h2⟩ := runs_bind h
+    obtain ⟨b, t2, hb, h3⟩ := runs_bind h2
+    obtain ⟨rfl, rfl⟩ := runs_pure h3
+    obtain ⟨hle1, hok1, ho1⟩ := filter_step ha hok
+    obtain ⟨hle2, _, _⟩ := filter_step hb hok1
+    refine ⟨filter_is ha hok (hle2.trans hle), ?_⟩
+    rw [← ho1]; exact filter_is hb hok1 hle
+  | reads, .or f g, s, t, sf, r, h, hok, hle => by
+    unfold Load.filter at h
+    obtain ⟨a, t1, ha, h2⟩ := runs_bind h
+    obtain ⟨b, t2, hb, h3⟩ := runs_bind h2
+    obtain ⟨rfl, rfl⟩ := runs_pure h3
+    obtain ⟨hle1, hok1, ho1⟩ := filter_step ha hok
+    obtain ⟨hle2, _, _⟩ := filter_step hb hok1
+    refine ⟨filter_is ha hok (hle2.trans hle), ?_⟩
+    rw [← ho1]; exact filter_is hb hok1 hle
+  | reads, .not f, s, t, sf, r, h, hok, hle => by
+    unfold Load.filter at h
+    obtain ⟨a, t1, ha, h2⟩ := runs_bind h
+    obtain ⟨rfl, rfl⟩ := runs_pure h2
+    show FilterIs sf s.orders f a.1
+    exact filter_is ha hok hle
+
 end EnfflashVerified.LoadProof
