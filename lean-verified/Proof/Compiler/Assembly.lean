@@ -52,4 +52,50 @@ theorem refsKept_items {orig : List String} {p : EF.Program} (h : EF.refsKept or
   rw [ho'] at this
   simpa using this
 
+section
+variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
+
+/-- A clause loaded between two states of the whole load is `Loaded`. -/
+theorem loaded_of_in {σP σC : Str S.voc.toSignature} {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf)
+    (hAg : Agree M sf) (hR : Reord M s0.orders σP σC) {c : EF.EClause} {params : List String}
+    {cc : Core.Clause} (hin : LoadedIn s0 sf c params cc) {ec : enfflash_core.eval.Clause V}
+    (hl : liftClause cc = some ec) : Loaded M σP σC c ec sf.fresh := by
+  obtain ⟨reads, rs, s1, t1, hrun, h01, h1f⟩ := hin
+  obtain ⟨-, hok1, ho1⟩ := h01 hok0
+  have hok1' : Ok t1 := (LoadProof.clause_step hrun hok1).2.1
+  exact ⟨params, reads, rs, s1, t1, sf, cc, hrun, hok1, (h1f hok1').1, hoksf, hAg, ho1 ▸ hR, hl, rfl⟩
+
+/-- **A plain let of the program holds its rows where its trigger holds**, from what the
+    compiler and the loader give for it. -/
+theorem let_def_means (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
+    {n n' : ℕ} {d0 : EF.LetDef} (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n'))
+    (hB : n' ≤ B) {args : List (Efc.TVar × Option Efc.Ty)}
+    (hpa : (args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true)
+    (hp : d0.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)))
+    {d' : EF.LetDef} (href : ItemRef M σA (.let_ d0) (.let_ d'))
+    {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf) (hAg : Agree M sf) (hR : Reord M s0.orders σP σC)
+    {cols : List Nat} (hcols : ColsIs sf (d'.params.map (·.1)) cols) {body : Core.Clause}
+    (hin : LoadedIn s0 sf d'.clause [] body) {ec : enfflash_core.eval.Clause V}
+    (hl : liftClause body = some ec) {xs : List U32} (hxs : List.Forall₂ (fun k y => u32 k = some y) cols xs)
+    (hb : Mean.Binds (clauseBack S ec) xs)
+    (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause))
+    {v : Val S.voc} {i : ℕ} (hs : THolds N σA v i t) :
+    (Mean.letF (clauseBack S ec) xs).sat σC v i := by
+  obtain ⟨hsame, hr⟩ := href
+  have hpar : d'.params = d0.params := by
+    have := congrArg EF.LetDef.params (hsame d0.clause); simpa using this
+  have hL := loaded_of_in hok0 hoksf hAg hR hin hl
+  refine let_row_ref hC hσ hF hsn hB hr.1 hL hS hb (fun y hy => ?_) hs
+  obtain ⟨k, hk, hky⟩ := f2_right hxs y hy
+  obtain ⟨q, hq, hqk⟩ := f2_right hcols k hk
+  have hyq : y = M.var q := Option.some.inj ((hky.symm.trans (hAg.var q k hqk)))
+  have hq0 : q ∈ d0.params.map (·.1) := hpar ▸ hq
+  obtain ⟨x, -, hx, rfl⟩ := snow_params_apart hpa hp q hq0
+  have hkv : y.val = k := (u32_some hky).1
+  have := hoksf.vars _ k hqk; have := hoksf.apart
+  exact ⟨⟨x, hx, hyq.trans (hC.var x)⟩, by omega, ⟨_, hq0, hyq⟩⟩
+
+end
+
 end EnfflashVerified
