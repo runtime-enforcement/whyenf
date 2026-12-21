@@ -107,7 +107,7 @@ the correctness of the compiler for MFOTL with `until` (`../lean-verified/Spec/M
 `Check.flowOk l stable` (run by `Check.run` with the functions declared strict in the
 signature, `Check.stableOf`) is the data-flow check of the compiler done again on the
 program: values flow from the positions (relation, column) of guards to the arguments of
-effects and the columns of lets and aggregations; a flow through a function that is not
+effects and the columns of lets, aggregations and tables (the rows a table adds now); a flow through a function that is not
 stable, or through an aggregation, may make new values. The check computes levels of the
 positions and verifies that they do not decrease along a flow and increase along one that
 makes new values, so that no cycle makes new values. Guards must read relations of rows, and

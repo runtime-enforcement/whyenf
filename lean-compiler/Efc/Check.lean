@@ -239,7 +239,7 @@ def readbackConds (l : Loaded) : List (String × Bool) :=
 A `fixpoint` section ends if the values it can produce lie in a finite set. Values flow from
 the positions (relation, column) of the guards that bind a variable to the positions where
 the variable is used: the arguments of the effects of the rules of the section, and the
-columns of the lets and aggregations. A flow through a function application or an
+columns of the lets, aggregations and tables (the rows a table adds at this time-point). A flow through a function application or an
 aggregation may make new values (`fresh`). It suffices that the positions have levels that do
 not decrease along a flow and increase along a fresh one: no cycle makes new values. Guards
 read relations of rows only (not comparisons, which have infinitely many), and a clause
@@ -290,7 +290,9 @@ def defFlows (rels : List Rel) : Def → List Flow
   | .let_ p cols body => cols.zipIdx.flatMap fun (x, j) => termFlows (fun _ => false) body (p, j) (.var x)
   | .agg p _ _ _ _ body => (List.range ((width rels p).getD 0)).flatMap fun j =>
       (allGuardPos body).map fun s => ⟨s, (p, j), true⟩
-  | _ => []
+  -- the rows added at this time-point (a lagged table has only past rows)
+  | .table p cols add _ => cols.zipIdx.flatMap fun (x, j) => termFlows (fun _ => false) add (p, j) (.var x)
+  | .lagged .. => []
 
 def ruleFlows (stable : Nat → Bool) (r : Rule) : List Flow :=
   r.args.zipIdx.flatMap fun (t, j) => termFlows stable r.trigger (r.event, j) t
@@ -316,9 +318,10 @@ def guardsRows (rels : List Rel) (c : Clause) : Bool :=
     | .pred q _ => (width rels q).isSome
     | .eq _ _ => true
 
+/-- The clause that gives rows at this time-point. -/
 def defClause : Def → Option Clause
-  | .let_ _ _ c | .agg _ _ _ _ _ c => some c
-  | _ => none
+  | .let_ _ _ c | .agg _ _ _ _ _ c | .table _ _ c _ => some c
+  | .lagged .. => none
 
 /-- `stable f`: the function `f` is declared strict, i.e. stable: its value is below one of its
     arguments in an order where every value has finitely many below it. -/
@@ -332,7 +335,7 @@ def flowConds (l : Loaded) (stable : Nat → Bool) : List (String × Bool) :=
     ("clauses without guards bind no variable",
       fix.all (·.rules.all fun r => !r.trigger.guards.isEmpty || (termsVars r.args).isEmpty) &&
       l.prog.defs.all fun
-        | .let_ _ cols c => !c.guards.isEmpty || cols.isEmpty
+        | .let_ _ cols c | .table _ cols c _ => !c.guards.isEmpty || cols.isEmpty
         | _ => true) ]
 
 def ok (l : Loaded) : Bool := (conds l ++ readbackConds l).all (·.2)
