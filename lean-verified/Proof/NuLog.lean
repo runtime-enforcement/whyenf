@@ -23,7 +23,8 @@ def stateAt (tps : List (TP Voc × DB Voc.toSignature)) (st : XState Voc) (n : �
 def NuLog (tps : List (TP Voc × DB Voc.toSignature)) (st : XState Voc) (nus : List (ℕ × ℕ)) : Prop :=
   ∀ e ∈ nus, e.2 ≤ tps.length ∧
     ((∃ p, tps[e.2]? = some p ∧ p.1.last = true ∧ p.1.τ = e.1) ∨
-      required X (stateAt tps st e.2) e.1 (.ts, e.1) = ∅) ∧
+      (required X (stateAt tps st e.2) e.1 (.ts, e.1) = ∅ ∧
+        {o | (o, (DKind.tp, e.2)) ∈ (stateAt tps st e.2).Ω} = ∅)) ∧
     (∀ i p, tps[i]? = some p → i < e.2 → p.1.τ ≤ e.1) ∧
     (∀ i p, tps[i]? = some p → e.2 ≤ i → e.1 < p.1.τ ∨ (i = e.2 ∧ p.1.last = true ∧ p.1.τ = e.1))
 
@@ -67,7 +68,8 @@ theorem nulog_snoc {tps : List (TP Voc × DB Voc.toSignature)} {st st' : XState 
       exact .inl (hlt e he)
 
 theorem nulog_none {tps : List (TP Voc × DB Voc.toSignature)} {st : XState Voc} {nus : List (ℕ × ℕ)}
-    (h : NuLog X tps st nus) {t : ℕ} (hle : ∀ p ∈ tps, p.1.τ ≤ t) (hr : required X st t (.ts, t) = ∅) :
+    (h : NuLog X tps st nus) {t : ℕ} (hle : ∀ p ∈ tps, p.1.τ ≤ t)
+    (hr : required X st t (.ts, t) = ∅ ∧ {o | (o, (DKind.tp, tps.length)) ∈ st.Ω} = ∅) :
     NuLog X tps st (nus ++ [(t, tps.length)]) := by
   intro e he
   rcases List.mem_append.1 he with he | he
@@ -109,10 +111,11 @@ theorem ends_le : ∀ {T : Tables Voc} {Ω : Duties Voc} {t₀ n : ℕ} {ts : Li
     · exact g2 t ht
 
 theorem nu_none_req {st st' : XState Voc} {len τ : ℕ} {D : Set (REv Voc)}
-    (h : Ext.nu X st len τ D = some (st', none)) : required X st τ (.ts, τ) = ∅ := by
+    (h : Ext.nu X st len τ D = some (st', none)) :
+    required X st τ (.ts, τ) = ∅ ∧ {o | (o, (DKind.tp, len)) ∈ st.Ω} = ∅ := by
   unfold Ext.nu at h
   split at h
-  · next hc => exact hc.1
+  · next hc => exact hc
   · simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
     obtain ⟨_, _, _, h⟩ := h; cases h
 
@@ -146,9 +149,12 @@ theorem proLoop_log : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XSt
       cases o with
       | none =>
         simp only [enforcer, hn] at h
+        have hlen : σ.len = tps.length := by rw [len_fin hI.2.1]; simp
+        have hreq := nu_none_req X hn
+        rw [hlen] at hreq
         have he := nu_none X hn
         subst he
-        have hL₁ := nulog_none X hL hle' (nu_none_req X hn)
+        have hL₁ := nulog_none X hL hle' hreq
         obtain ⟨t₁', ext, nus', hI', hL', hcov, hin, ht⟩ := proLoop_log ts hp'.2
           (fun t' ht' => hle t' (List.mem_cons_of_mem _ ht'))
           (fun e he t' ht' => by

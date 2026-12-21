@@ -256,10 +256,13 @@ The plan, and where it stands:
    one for every time from that of the first input on (`NuLog`, `iter_log`, `W`).
 8. **Rules hold across time-points** (`Proof/RuleSat.lean`, `Proof/ReadSat.lean`). For every
    valuation of its trigger at the time-point `j`, a rule's event is caused (suppressed) at `j`;
-   with `next N` at `j + N` unless excused there; with `delay N` at the time-point `n` at the
+   with `next N` at `j + N` unless excused there, and for `N = 1` the next time-point comes at
+   most one time unit later (`tp_gap`: `ν` inserts a time-point when one is due, which the
+   compiler relies on, as it drops the bound of `next_[0,b]`); with `delay N` at the time-point `n` at the
    time `τⱼ + N` (`AtTime`), unless excused at that time (`rule_sat`; for the program read
    back, `readback_rule_sat`).
-   Next: events done ↔ the output trace, triggers ↔ formulas on it (the paper's `SatRel`),
+   Events done are those of the output trace (`Proof/OutSat.lean`, `done_sat`).
+   Next: triggers ↔ formulas on it (the paper's `SatRel`),
    and the logic half: a derivation emitted by the compiler, checked in Lean, sound by an
    extension of the paper's `RwSound` to until.
 

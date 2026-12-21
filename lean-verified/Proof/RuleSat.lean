@@ -39,8 +39,9 @@ def RuleSat (j : ℕ) : Item Voc → Prop
       match dl, nx with
       | none, none => (p, a) ∈ doneAt X Cau Sup hρ hall j α
       | none, some N =>
-        X.applies o.excuse (tablesAt X (TI X Cau Sup hρ hall (j + N)) (τI X Cau Sup hρ hall (j + N))) v ∨
-          (p, a) ∈ doneAt X Cau Sup hρ hall (j + N) α
+        (N = 1 → τI X Cau Sup hρ hall (j + 1) ≤ τI X Cau Sup hρ hall j + 1) ∧
+        (X.applies o.excuse (tablesAt X (TI X Cau Sup hρ hall (j + N)) (τI X Cau Sup hρ hall (j + N))) v ∨
+          (p, a) ∈ doneAt X Cau Sup hρ hall (j + N) α)
       | some N, _ =>
         ((tpAt X Cau Sup hρ hall j).1.last = true ∧ N = 0 ∧ (p, a) ∈ doneAt X Cau Sup hρ hall j α) ∨
         ∃ n, j < n ∧ AtTime X Cau Sup hρ hall n (τI X Cau Sup hρ hall j + N) ∧
@@ -71,6 +72,7 @@ theorem rule_sat (j : ℕ) (r : Item Voc)
         have hN := hnx ℓ α p ts none N c rfl
         have ho : (⟨(p, a), α, X.excuse (.rule ℓ α p ts none (some N) c), v⟩, (DKind.tp, j + N)) ∈
             (tpAt X Cau Sup hρ hall j).1.Ω' := hD (.inr ⟨_, ⟨v, hv, a, ha, rfl⟩, rfl⟩)
+        refine ⟨fun h1 => by subst h1; exact tp_gap X Cau Sup hρ hall ho, ?_⟩
         rcases tp_duty_done X Cau Sup hρ hall ho rfl (by omega) with h | h
         · left; rw [← hT]; exact h
         · exact .inr h

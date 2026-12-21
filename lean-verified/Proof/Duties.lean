@@ -141,7 +141,46 @@ theorem ts_duty_done {j t : ℕ} {o : Duty Voc} (ho : (o, (.ts, t)) ∈ (tpAt X 
       · simp only [stateAt, hget n hnL] at hr
         have : o ∈ required X ⟨(tpAt X Cau Sup hρ hall n).1.T, (tpAt X Cau Sup hρ hall n).1.Ω⟩ t (.ts, t) :=
           ⟨hΩ, hx⟩
-        rw [hr] at this
+        rw [hr.1] at this
         exact absurd this (by simp)
+
+/-- **A duty due at the next time-point makes it come at most one time unit later**: `ν`
+    inserts a time-point if one is due. -/
+theorem tp_gap {j : ℕ} {o : Duty Voc} (ho : (o, (.tp, j + 1)) ∈ (tpAt X Cau Sup hρ hall j).1.Ω') :
+    τI X Cau Sup hρ hall (j + 1) ≤ τI X Cau Sup hρ hall j + 1 := by
+  by_contra hc
+  push_neg at hc
+  obtain ⟨k0, hk0⟩ := inf_progress hρ (τI X Cau Sup hρ hall j + 1)
+  have hk : τI X Cau Sup hρ hall j + 1 < ρ.τ (max k0 (j + 1)) :=
+    hk0.trans_le (ρτ_mono hρ (le_max_left _ _))
+  obtain ⟨_, _, hL, hcov, _⟩ := (W X Cau Sup hρ hall (max k0 (j + 1) + 1)).2
+  have h0 : ρ.τ 0 ≤ τI X Cau Sup hρ hall j + 1 := by
+    have := τI_mono X Cau Sup hρ hall (Nat.zero_le j)
+    rw [τI_zero] at this; omega
+  obtain ⟨n, hn⟩ := hcov _ h0 (hk.trans_le (inf_mono hρ _))
+  obtain ⟨_, hcase, hbefore, hafter⟩ := hL _ hn
+  have hget : ∀ i (hi : i < (W X Cau Sup hρ hall (max k0 (j + 1) + 1)).1.2.1.length),
+      (W X Cau Sup hρ hall (max k0 (j + 1) + 1)).1.2.1[i]? = some (tpAt X Cau Sup hρ hall i) := by
+    intro i hi; rw [List.getElem?_eq_getElem hi, W_get X Cau Sup hρ hall hi]
+  have hjL : j + 1 < (W X Cau Sup hρ hall (max k0 (j + 1) + 1)).1.2.1.length :=
+    lt_of_lt_of_le (by omega) (W_len X Cau Sup hρ hall _)
+  have hjn : j < n := by
+    by_contra h'
+    rcases hafter j _ (hget j (by omega)) (by omega) with h | ⟨_, _, h⟩
+    · simp only [τI] at h hc hk ⊢; omega
+    · simp only [τI] at h hc hk ⊢; omega
+  have hn1 : n = j + 1 := by
+    by_contra h'
+    have := hbefore (j + 1) _ (hget _ hjL) (by omega)
+    simp only [τI] at this hc hk ⊢; omega
+  subst hn1
+  rcases hcase with ⟨p, hp, _, hτ⟩ | hr
+  · rw [hget _ hjL] at hp; cases hp
+    simp only [τI] at hτ hc hk ⊢; omega
+  · simp only [stateAt, hget _ hjL] at hr
+    have : o ∈ {o | (o, (DKind.tp, j + 1)) ∈ (tpAt X Cau Sup hρ hall (j + 1)).1.Ω} := by
+      show _ ∈ _; rw [duties_at X Cau Sup hρ hall j]; exact ho
+    rw [hr.2] at this
+    exact this
 
 end EnfflashVerified.Trace
