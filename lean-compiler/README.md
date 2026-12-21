@@ -16,7 +16,9 @@ formulas of the repository and of the benchmarks.
 |---|---|---|---|
 | Lexing and parsing formulas | `formula_lexer.mll`, `formula_parser.mly`, `sformula.ml` | `Efc/Lexer.lean`, `Efc/Parser.lean`, `Efc/Syntax.lean` | identical on the 310 formulas that parse; the 22 others fail in both |
 | Signatures | `other_parser.ml`, `sig.ml` | | |
-| Desugaring, typing | `formula.ml`, `tyformula.ml`, `tterm.ml` | | |
+| Desugaring (`Formula.init`, `ac_simplify`) | `formula.ml`, `MFOTL/MFOTL.ml`, `src/term.ml` | `Efc/Formula.lean` | identical on the 310 |
+| Alpha-conversion (`convert_vars`) | `MFOTL/MFOTL.ml` | `Efc/Convert.lean` | identical on the 310 |
+| Typing | `tyformula.ml`, `tterm.ml`, `sig.ml` | | |
 | Normal forms, enforceability | `nformula.ml`, `lformula.ml`, `enforceability.ml`, `extraction.ml` | | |
 | Compilation to EF | `compiler.ml`, `enfflash.ml` | | |
 
@@ -28,5 +30,8 @@ computed exactly from their bits (`Efc/FloatFmt.lean`).
 ## Building and testing
 
 `lake build` (Lean 4.31, no Mathlib) builds `.lake/build/bin/efc`.
-`efc dump-sformula FILE` prints the parsed formula; compare it with
-`ENFFLASH_DUMP=sformula enfflash.exe -formula FILE`.
+`efc dump-STAGE FILE` prints a stage, as `ENFFLASH_DUMP=STAGE enfflash.exe -formula FILE`
+does; `test/compare.sh STAGE` compares both on all formulas (stages: `sformula`, `formula`,
+`convert`).
+
+The functions use `partial` for now; proofs about them will need total versions.

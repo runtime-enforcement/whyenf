@@ -83,6 +83,11 @@ module Enfflash = struct
       (match Sys.getenv "ENFFLASH_DUMP" with
        | Some "sformula" ->
          print_endline (Sexp.to_string (Sformula.sexp_of_t sformula)); exit 0
+       | Some "formula" ->
+         print_endline (Sexp.to_string (Formula.sexp_of_t (Formula.init sformula))); exit 0
+       | Some "convert" ->
+         print_endline (Sexp.to_string (Formula.sexp_of_t
+                                          (Formula.convert_vars (Formula.init sformula)))); exit 0
        | _ -> ());
       if stats then Formula.print_stats (Formula.init sformula);
       if complexity then begin
