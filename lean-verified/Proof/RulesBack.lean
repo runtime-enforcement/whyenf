@@ -411,6 +411,88 @@ theorem sections_corr :
   rw [hsec]
   exact secs_corr S 0 hsecs fun j r₀ hj => by simpa [Efc.Check.rules] using hj
 
+
+/-- What `Efc.Check.ruleOk` says. -/
+structure RulePasses (l : Efc.Core.Loaded) : Prop where
+  noConflict : ∀ r ∈ Efc.Check.rules l.prog, ∀ r' ∈ Efc.Check.rules l.prog,
+    (r.cause == r'.cause || r.event != r'.event) = true
+  ordered : Efc.Check.sectionsOrdered l l.prog.sections = true
+
+theorem rulePasses (h : Efc.Check.ruleOk l = true) : RulePasses l := by
+  simp only [Efc.Check.ruleOk, Efc.Check.ruleConds, List.all_cons, List.all_nil, Bool.and_true,
+    Bool.and_eq_true, List.all_eq_true] at h
+  exact ⟨h.1, h.2⟩
+
+theorem secItems_writes : ∀ (k : ℕ) (ss : List (engine.Section V)) (it : Paper.Item S.voc),
+    it ∈ secItems S k ss → Keep.writes it ≠ none →
+      ∃ s ∈ ss, ∃ r ∈ s.rules.val, ∃ i, it = ruleBack S i r
+  | _, [], _, h, _ => by cases h
+  | k, s :: ss, it, h, hw => by
+    simp only [secItems, List.cons_append, List.mem_cons, List.mem_append, List.mem_map] at h
+    rcases h with rfl | ⟨⟨r, i⟩, hri, rfl⟩ | h
+    · exact absurd rfl hw
+    · exact ⟨s, List.mem_cons_self, r,
+        List.mem_of_getElem? (List.mk_mem_zipIdx_iff_le_and_getElem?_sub.1 hri).2, i, rfl⟩
+    · obtain ⟨s', hs', r, hr, i, he⟩ := secItems_writes _ ss it h hw
+      exact ⟨s', List.mem_cons_of_mem _ hs', r, hr, i, he⟩
+
+include hp in
+/-- An item of the program read back that writes is a rule read back. -/
+theorem writes_back {it : Paper.Item S.voc} (hit : it ∈ (readback S l prog kinds ws).prog.items)
+    (hw : Keep.writes it ≠ none) :
+    ∃ r₀ ∈ Efc.Check.rules l.prog, ∃ r', liftRule r₀ = some r' ∧ ∃ i, it = ruleBack S i r' := by
+  obtain ⟨_, hsecs, _⟩ := liftProgram_some hp
+  have hi : (readback S l prog kinds ws).prog.items = (Efc.Check.evalOrder l).filterMap
+      (itemOf S prog kinds (winOf ws)) ++ secItems S 0 prog.sections.val := rfl
+  rw [hi, List.mem_append] at hit
+  rcases hit with hit | hit
+  · obtain ⟨p, _, hip⟩ := List.mem_filterMap.1 hit
+    rcases itemOf_cases S hip with ⟨d, _, _, rfl⟩ | ⟨t, _, _, rfl⟩
+    · cases d <;> exact absurd rfl hw
+    · exact absurd rfl hw
+  · obtain ⟨s, hs, r, hr, i, rfl⟩ := secItems_writes S 0 _ it hit hw
+    obtain ⟨s₀, hs₀, hl⟩ := forall₂_mem_right hsecs hs
+    simp only [liftSection, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hl
+    obtain ⟨rs, hrs, rfl⟩ := hl
+    obtain ⟨r₀, hr₀, hl⟩ := forall₂_mem_right (liftList_some hrs) hr
+    exact ⟨r₀, List.mem_flatMap.2 ⟨s₀, hs₀, hr₀⟩, r, hl, i, rfl⟩
+
+include hp in
+theorem noConflict_back (hr : RulePasses l) : Keep.NoConflict (readback S l prog kinds ws) := by
+  rintro q ⟨it, hit, hs, hw⟩ ⟨it', hit', hs', hw'⟩
+  obtain ⟨r₀, hr₀, r, hl, i, rfl⟩ := writes_back S hp hit (by rw [hw]; simp)
+  obtain ⟨r₁, hr₁, r', hl', i', rfl⟩ := writes_back S hp hit' (by rw [hw']; simp)
+  have h := hr.noConflict r₀ hr₀ r₁ hr₁
+  simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+    Option.some.injEq] at hl hl'
+  obtain ⟨p, hp0, _, _, _, _, _, _, rfl⟩ := hl
+  obtain ⟨p', hp1, _, _, _, _, _, _, rfl⟩ := hl'
+  simp only [ruleBack, Keep.writes, Keep.sign, Option.some.injEq] at hs hw hs' hw'
+  subst hw hw'
+  have he : r₀.event = r₁.event := by rw [← (u32_some hp0).1, ← (u32_some hp1).1]
+  cases c0 : r₀.cause <;> cases c1 : r₁.cause <;> simp_all [signOf]
+
+
+include hok hA hp hk in
+/-- **One step of the enforcer keeps the rules of the program read back**, for a program that
+    passes `Efc.Check.ruleOk`: if `Saturate` succeeds, every rule that takes effect at once
+    has done its effects, no suppressed event is caused, and the duties of the new state
+    come from rules of the right sign. -/
+theorem readback_keeps (hr : Efc.Check.ruleOk l = true) (last : Bool) (len : ℕ)
+    (T : Paper.Tables S.voc) (Ω : Ext.Duties S.voc) (τ : ℕ) (D : Set (Paper.REv S.voc))
+    (O : Set (Ext.Duty S.voc)) (hO : O ⊆ {o | ∃ k, (o, k) ∈ Ω})
+    (hΩ : ∀ o ∈ Ω, Keep.Signed (readback S l prog kinds ws) o.1.sign o.1.event.1)
+    {s' : Ext.XState S.voc} {C N : Set (Paper.REv S.voc)}
+    (h : Ext.Saturate (readback S l prog kinds ws) last len T Ω τ D O = some (s', C, N)) :
+    (∀ r ∈ (readback S l prog kinds ws).prog.items,
+      (∃ sec ∈ (readback S l prog kinds ws).prog.sections, r ∈ sec.2) →
+        Keep.Holds (readback S l prog kinds ws) last T τ D (s'.Ω, C, N) r) ∧
+      (∀ e ∈ N, e ∉ C) ∧ Keep.StateOk (readback S l prog kinds ws) s' := by
+  have R := rulePasses hr
+  exact Keep.saturate_keeps_pn _ last len T Ω τ D O hO hΩ (noConflict_back S hp R) (Erule S l)
+    (depPN_all S table hok hA hp hk R.ordered) (order_back S (sections_corr S hp) R.ordered) h
+
 end
 
 end EnfflashVerified

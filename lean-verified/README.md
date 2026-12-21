@@ -197,9 +197,29 @@ The plan, and where it stands:
    rows of the interpretations have the arities `S.ι` of their names. `S.ι` is a parameter
    of the semantics, which nothing ties yet to the widths of the program, and inputs and
    the rows of comparisons may have any length; it amounts to well-typed inputs and
-   `S.ι` = the widths. Next: the run of `runSpec` as such a sequence of time-points (the
-   tables of its states are `tabs`), then the duty invariant (every rule holds at every
-   time-point) and the logic half.
+   `S.ι` = the widths.
+4. **The rules hold at each time-point.** `Keep.saturate_keeps` required that no later rule
+   touch what an earlier rule reads at all; one program (`25_since_cau`) does, harmlessly:
+   its later rule causes `B`, which the earlier trigger `¬Since0()` reads only negatively.
+   So the reads now have polarities (`Mono.filterPN`, `clausePN`, `itemPN`: a table grows
+   with what it adds and shrinks with what it removes; an aggregation may change either
+   way). If what is read positively grows and what is read negatively shrinks, the
+   interpretation follows through the definitions (`interp_mono`, `Proof/Mono.lean`), and
+   the effects of a rule shrink, so a rule that held still holds (`keep_pn`,
+   `saturate_keeps_pn`, `Proof/KeepPN.lean`). The compiler's check computes the same
+   polarities and closes them under the definitions (`Check.readsPN`, `sectionsOrdered`,
+   `ruleConds`; all 188 programs pass).
+   Done (`readback_keeps`, `Proof/RulesBack.lean`; axioms `propext`, `Classical.choice`,
+   `Quot.sound`): for a program that passes `ruleOk`, one step of the enforcer on the
+   program read back leaves every rule of a section holding (`Holds`), causes no suppressed
+   event, and keeps the duties signed. The polarities of the program read back are within
+   those of the check (`clausePN_back`, `defPN_back`, `itemsPN_back`), the check's closed
+   polarities are closed for the definitions read back (`pclosed_back`), the sections read
+   back correspond rule by rule to the compiler's (`sections_corr`), and the check's order
+   gives `OrderOkPN` (`order_back`) and its "no relation both caused and suppressed" gives
+   `NoConflict` (`noConflict_back`). Next: the run of `runSpec` as a sequence of committed
+   time-points (the tables of its states are `tabs`), the duty invariant across
+   time-points, and the logic half.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`).
