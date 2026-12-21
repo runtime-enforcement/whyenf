@@ -176,4 +176,35 @@ theorem flowOk_term (stable : ℕ → Bool) {fs : List Efc.Check.Flow} {lv : Lis
       exact hns fun f hf => stable_funs S stable ht (by simpa using hc) f hf
     simpa [hst] using hle
 
+/-! ### What `flowOk` says -/
+
+open Efc.Core Efc.Check in
+structure FlowPasses (l : Loaded) (stable : ℕ → Bool) : Prop where
+  levels : ∀ s ∈ l.prog.sections, s.fixpoint = true →
+    levelsOk (sectionFlows stable l s) (levels (sectionFlows stable l s)) = true
+  ruleRows : ∀ s ∈ l.prog.sections, s.fixpoint = true → ∀ r ∈ s.rules, guardsRows l.rels r.trigger = true
+  defRows : ∀ d ∈ l.prog.defs, ∀ c, defClause d = some c → guardsRows l.rels c = true
+  ruleBare : ∀ s ∈ l.prog.sections, s.fixpoint = true → ∀ r ∈ s.rules, r.trigger.guards = [] →
+    termsVars r.args = [] ∧ filterVars r.trigger.filter = []
+  letBare : ∀ p cols c, Def.let_ p cols c ∈ l.prog.defs → c.guards = [] → cols = []
+  tableBare : ∀ p cols c r, Def.table p cols c r ∈ l.prog.defs → c.guards = [] → cols = []
+  aggGuards : ∀ p f args groups vars c, Def.agg p f args groups vars c ∈ l.prog.defs → c.guards ≠ []
+
+open Efc.Core Efc.Check in
+theorem flowPasses {l : Loaded} {stable : ℕ → Bool} (h : flowOk l stable = true) : FlowPasses l stable := by
+  simp only [flowOk, flowConds, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
+  obtain ⟨h1, ⟨h2, h3⟩, ⟨h4, h5⟩, h6⟩ := h
+  simp only [List.all_eq_true, List.mem_filter] at h1 h2 h3 h4 h5 h6
+  refine ⟨fun s hs hf => h1 s ⟨hs, hf⟩, fun s hs hf r hr => h2 s ⟨hs, hf⟩ r hr,
+    fun d hd c hc => ?_, fun s hs hf r hr hg => ?_, fun p cols c hd hg => ?_,
+    fun p cols c r hd hg => ?_, fun p f args groups vars c hd hg => ?_⟩
+  · have := h3 d hd; rw [hc] at this; simpa using this
+  · have := h4 s ⟨hs, hf⟩ r hr
+    simp only [hg, List.isEmpty_nil, Bool.not_true, Bool.false_or, Bool.and_eq_true,
+      List.isEmpty_iff] at this
+    exact this
+  · have := h5 _ hd; simpa [hg] using this
+  · have := h5 _ hd; simpa [hg] using this
+  · have := h6 _ hd; simp [hg] at this
+
 end EnfflashVerified
