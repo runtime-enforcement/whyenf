@@ -96,6 +96,10 @@ def Ds (ts : List (TP Voc)) (i : ℕ) : Set (REv Voc) := (ts[i]?.map (·.D)).get
 def Cs (ts : List (TP Voc)) (i : ℕ) : Set (REv Voc) := (ts[i]?.map (·.C)).getD ∅
 def Ns (ts : List (TP Voc)) (i : ℕ) : Set (REv Voc) := (ts[i]?.map (·.N)).getD ∅
 
+theorem seqs_of {ts : List (TP Voc)} {i : ℕ} {t : TP Voc} (h : ts[i]? = some t) :
+    τs ts i = t.τ ∧ Ds ts i = t.D ∧ Cs ts i = t.C ∧ Ns ts i = t.N := by
+  simp [τs, Ds, Cs, Ns, h]
+
 /-- **From new tables, the tables before the time-point `i` are `tabs`.** -/
 theorem chain_tabs {Ω : Duties Voc} {t₀ : ℕ} {ts : List (TP Voc)} (h : Chain X (fun _ => ∅) Ω t₀ 0 ts) :
     ∀ i t, ts[i]? = some t → t.T = Mean.tabs X (τs ts) (Ds ts) (Cs ts) (Ns ts) i ∧ t.len = i
@@ -139,6 +143,21 @@ theorem τs_mono {T : Tables Voc} {Ω : Duties Voc} {t₀ n : ℕ} {ts : List (T
     cases hj : ts[j]? with
     | none => simpa using hsum i t hi
     | some t' => simpa using chain_le X h i j hij t t' hi hj
+
+/-- If each saturation from signed duties gives `Q` and signed duties, every time-point of a
+    chain from signed duties has `Q`. -/
+theorem chain_keeps (Q : Bool → Tables Voc → ℕ → Set (REv Voc) → Ext.Acts Voc → Prop)
+    (hstep : ∀ last len T Ω τ D O (s' : XState Voc) C N, O ⊆ {o | ∃ k, (o, k) ∈ Ω} →
+      (∀ o ∈ Ω, Keep.Signed X o.1.sign o.1.event.1) →
+      Ext.Saturate X last len T Ω τ D O = some (s', C, N) → Q last T τ D (s'.Ω, C, N) ∧ Keep.StateOk X s') :
+    ∀ {T : Tables Voc} {Ω : Duties Voc} {t₀ n : ℕ} {ts : List (TP Voc)}, Chain X T Ω t₀ n ts →
+      (∀ o ∈ Ω, Keep.Signed X o.1.sign o.1.event.1) → ∀ t ∈ ts, Q t.last t.T t.τ t.D (t.Ω', t.C, t.N)
+  | _, _, _, _, [], _, _, _, h => by cases h
+  | _, _, _, _, t :: ts, ⟨h1, h2, h3, _, h5, h6, h7⟩, hΩ, t', ht' => by
+    obtain ⟨hq, hs⟩ := hstep _ _ _ _ _ _ _ _ _ _ h5 hΩ h6
+    rcases List.mem_cons.1 ht' with rfl | ht'
+    · rw [h1]; exact hq
+    · exact chain_keeps Q hstep h7 hs t' ht'
 
 variable {R V : Type} (G : Setup R V) (Y : XProgram G.S.voc)
 
