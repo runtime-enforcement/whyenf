@@ -282,18 +282,22 @@ def aggOrders : List Item → Except String (List (String × List Nat))
   | .top d :: its => do pure ((d.name, ← aggOrder d.name d.columns d.groups d.results) :: (← aggOrders its))
   | _ :: its => aggOrders its
 
+/-- The variables that every conjunction of guards of an aggregation binds (the same). -/
+def bodyVarsOf (name : String) : List (List GP) → Except String (List String)
+  | [] => throw s!"the body of {name} has no guards"
+  | g :: gs => do
+    let vs := Enf.sortedStrings (guardVars g)
+    if gs.any (fun g' => Enf.sortedStrings (guardVars g') != vs) then
+      throw s!"the guards of {name} bind different variables"
+    pure vs
+
 def aggregation (name : String) (columns : List (String × Ty)) (f : Nat) (args : List TE)
     (groups : List String) (results : List (String × Ty)) (body : EClause) (reads : List Nat) :
     LM (Core.Def × List Nat) := do
   let order ← StateT.lift (aggOrder name columns groups results)
   if (← get).orders.find name != some order then
     throw s!"the order of the columns of {name} was not set"
-  let mut vs0 : Option (List String) := none
-  for g in body.patterns do
-    let vs := Enf.sortedStrings (guardVars g)
-    if vs0.any (· != vs) then throw s!"the guards of {name} bind different variables"
-    vs0 := some vs
-  let some bodyVars := vs0 | throw s!"the body of {name} has no guards"
+  let bodyVars ← StateT.lift (bodyVarsOf name body.patterns)
   let args ← args.mapM term
   let groups ← groups.mapM var
   let vars ← bodyVars.mapM var
