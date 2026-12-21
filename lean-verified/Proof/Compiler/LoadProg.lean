@@ -3,6 +3,7 @@
   state and keeps the column orders, which the loader sets before any clause (`aggOrders`).
 -/
 import Proof.Compiler.Load
+import Mathlib.Data.List.Forall2
 
 namespace EnfflashVerified.LoadProof
 open Efc Efc.Load
@@ -204,5 +205,277 @@ theorem sectionList_step {rules : Array EF.RuleDef} : ∀ {secs : List (Bool × 
     simp only [sectionList] at h
     obtain ⟨⟨ex1, out⟩, t1, h1, h2⟩ := runs_bind h
     exact (ruleList_step h1).trans (sectionList_step h2)
+
+/-! ### What each item gives -/
+
+/-- `cc` is the clause `c` loaded between `s0` and `sf`. -/
+def LoadedIn (s0 sf : St) (c : EF.EClause) (params : List String) (cc : Core.Clause) : Prop :=
+  ∃ reads rs s1 t1, Runs (Load.clause c params reads) s1 (cc, rs) t1 ∧ Step s0 s1 ∧ Step t1 sf
+
+/-- The columns `cs` have the numbers `ks` in `sf`. -/
+abbrev ColsIs (sf : St) (cs : List String) (ks : List Nat) : Prop :=
+  List.Forall₂ (fun c k => sf.vars.find c = some k) cs ks
+
+/-- The remove clause of a table, loaded. -/
+def RmOf (s0 sf : St) : Option EF.EClause → Option Core.Clause → Prop
+  | none, none => True
+  | some c, some r => LoadedIn s0 sf c [] r
+  | _, _ => False
+
+/-- The definition `d` of the engine comes from the item `it`. -/
+def DefOf (s0 sf : St) : EF.Item → Core.Def → Prop
+  | .table td, .lagged p cols _ _ add =>
+    td.lagged = true ∧ sf.numbers.find td.name = some p ∧ ColsIs sf (td.columns.map (·.1)) cols ∧
+      LoadedIn s0 sf td.add [] add
+  | .table td, .table p cols add rm =>
+    td.lagged = false ∧ sf.numbers.find td.name = some p ∧ ColsIs sf (td.columns.map (·.1)) cols ∧
+      LoadedIn s0 sf td.add [] add ∧ RmOf s0 sf td.remove rm
+  | .let_ d, .let_ p cols body =>
+    d.isFilter = false ∧ sf.numbers.find d.name = some p ∧ ColsIs sf (d.params.map (·.1)) cols ∧
+      LoadedIn s0 sf d.clause [] body
+  | .agg d, .agg p _ _ _ _ body => sf.numbers.find d.name = some p ∧ LoadedIn s0 sf d.clause [] body
+  | .top d, .agg p _ _ _ _ body => sf.numbers.find d.name = some p ∧ LoadedIn s0 sf d.clause [] body
+  | _, _ => False
+
+theorem vars_cols {α : Type} (g : α → String) : ∀ {cs : List α} {s t : St} {ks : List Nat},
+    Runs (cs.mapM fun c => var (g c)) s ks t → Ok s → Step s t ∧ ColsIs t (cs.map g) ks
+  | [], s, t, ks, h, hs => by
+    simp only [List.mapM_nil] at h
+    obtain ⟨rfl, rfl⟩ := runs_pure h
+    exact ⟨Step.refl _, List.Forall₂.nil⟩
+  | c :: cs, s, t, ks, h, hs => by
+    simp only [List.mapM_cons] at h
+    obtain ⟨k, t1, h1, h2⟩ := runs_bind h
+    obtain ⟨ks', t2, h3, h4⟩ := runs_bind h2
+    obtain ⟨rfl, rfl⟩ := runs_pure h4
+    obtain ⟨_, hk, hok1, _⟩ := var_le h1
+    obtain ⟨s2, hc⟩ := vars_cols g h3 (hok1 hs)
+    exact ⟨(var_step h1).trans s2, List.Forall₂.cons ((s2 (hok1 hs)).1.vars _ _ hk) hc⟩
+
+theorem cols_le {s t : St} (h : Le s t) {cs : List String} {ks : List Nat} (hc : ColsIs s cs ks) :
+    ColsIs t cs ks := hc.imp fun _ _ h' => h.vars _ _ h'
+
+theorem loadedIn_mono {s0 s0' sf sf' : St} (h0 : Step s0' s0) (hf : Step sf sf') {c : EF.EClause}
+    {params : List String} {cc : Core.Clause} (h : LoadedIn s0 sf c params cc) :
+    LoadedIn s0' sf' c params cc := by
+  obtain ⟨reads, rs, s1, t1, hr, h1, h2⟩ := h
+  exact ⟨reads, rs, s1, t1, hr, h0.trans h1, h2.trans hf⟩
+
+theorem aggregation_out {name : String} {columns : List (String × Efc.Ty)} {f : Nat} {args : List EF.TE}
+    {groups : List String} {results : List (String × Efc.Ty)} {body : EF.EClause} {reads : List Nat}
+    {s t : St} {d : Core.Def} {rs : List Nat}
+    (h : Runs (aggregation name columns f args groups results body reads) s (d, rs) t) (hs : Ok s) :
+    ∃ p f' as gs vs cb, d = .agg p f' as gs vs cb ∧ t.numbers.find name = some p ∧
+      LoadedIn s t body [] cb := by
+  unfold aggregation at h
+  obtain ⟨o, t1, h1, h2⟩ := runs_bind h
+  obtain ⟨-, rfl⟩ := runs_lift h1
+  obtain ⟨s', t2, hg, h3⟩ := runs_bind h2
+  obtain ⟨rfl, rfl⟩ := runs_get hg
+  dsimp only at h3
+  split at h3
+  · obtain ⟨u, t3, hu, _⟩ := runs_bind h3; exact (runs_throw hu).elim
+  obtain ⟨u, t3, hu, h4⟩ := runs_bind h3
+  obtain ⟨-, rfl⟩ := runs_pure hu
+  obtain ⟨bv, t4, h5, h6⟩ := runs_bind h4
+  obtain ⟨-, rfl⟩ := runs_lift h5
+  obtain ⟨as, t5, h7, h8⟩ := runs_bind h6
+  obtain ⟨gs, t6, h9, h10⟩ := runs_bind h8
+  obtain ⟨vs, t7, h11, h12⟩ := runs_bind h10
+  obtain ⟨br, t8, h13, h14⟩ := runs_bind h12
+  obtain ⟨p, t9, h15, h16⟩ := runs_bind h14
+  obtain ⟨he, rfl⟩ := runs_pure h16
+  simp only [Prod.mk.injEq] at he
+  obtain ⟨rfl, rfl⟩ := he
+  have s7 := (mapM_step (fun _ _ _ _ h => term_step h) h7).trans
+    ((mapM_step (fun _ _ _ _ h => var_step h) h9).trans (mapM_step (fun _ _ _ _ h => var_step h) h11))
+  have hok8 := ((s7.trans (clause_step h13)) hs).2.1
+  obtain ⟨_, hp, _, _, _, _⟩ := relation_le h15 hok8
+  exact ⟨_, _, _, _, _, _, rfl, hp, _, _, t7, t8, h13, s7, relation_step h15⟩
+
+/-- A filter let: its relation tests its body. -/
+def FilterOf (s0 sf : St) : EF.Item → Prop
+  | .let_ d => d.isFilter = true ∧ ∃ p args body, sf.numbers.find d.name = some p ∧
+      sf.rels[p]? = some (.test args body) ∧ LoadedIn s0 sf d.clause (d.params.map (·.1)) body
+  | _ => False
+
+theorem item_out {acc acc' : ItemsAcc} {it : EF.Item} {s t sf : St}
+    (h : Runs (item acc it) s acc' t) (hs : Ok s) (hf : Step t sf) :
+    (∃ d, acc'.defs.toList = acc.defs.toList ++ [d] ∧ DefOf s sf it d) ∨
+      (acc'.defs = acc.defs ∧ FilterOf s sf it) := by
+  have hst := item_step h
+  have hokt := (hst hs).2.1
+  have hle : Le t sf := (hf hokt).1
+  cases it with
+  | table td =>
+    simp only [item] at h
+    obtain ⟨p, t1, h1, h2⟩ := runs_bind h
+    obtain ⟨ht1, hp⟩ := number_le h1
+    subst t1
+    obtain ⟨cols, t2, h3, h4⟩ := runs_bind h2
+    obtain ⟨s2, hcols⟩ := vars_cols (fun c : String × Efc.Ty => c.1) h3 hs
+    obtain ⟨ar, t3, h5, h6⟩ := runs_bind h4
+    have s3 := clause_step h5
+    have hok3 := (s3 (s2 hs).2.1).2.1
+    -- what is read in `t3` stays so in `sf`
+    have hrest : Step t3 t := by
+      split at h6
+      · split at h6
+        · obtain ⟨u, t4, hu, _⟩ := runs_bind h6; exact (runs_throw hu).elim
+        · obtain ⟨u, t4, hu, h7⟩ := runs_bind h6
+          obtain ⟨-, rfl⟩ := runs_pure hu
+          exact pure_step h7
+      · split at h6
+        · obtain ⟨rr, t4, h7, h8⟩ := runs_bind h6
+          exact (pure_step h7).trans (pure_step h8)
+        · obtain ⟨cr, t4, h7, h8⟩ := runs_bind h6
+          obtain ⟨rr, t5, h9, h10⟩ := runs_bind h8
+          exact (removeClause_step h7).trans ((pure_step h9).trans (pure_step h10))
+    have h3f : Step t3 sf := hrest.trans hf
+    have hcolsf : ColsIs sf (td.columns.map (·.1)) cols :=
+      cols_le ((s3.trans h3f) (s2 hs).2.1).1 hcols
+    have hpf : sf.numbers.find td.name = some p := ((s2.trans (s3.trans h3f)) hs).1.numbers _ _ hp
+    have hadd : LoadedIn s sf td.add [] ar.1 := ⟨[], ar.2, t2, t3, h5, s2, h3f⟩
+    left
+    split at h6
+    · rename_i hlag
+      split at h6
+      · obtain ⟨u, t4, hu, _⟩ := runs_bind h6; exact (runs_throw hu).elim
+      · obtain ⟨u, t4, hu, h7⟩ := runs_bind h6
+        obtain ⟨-, rfl⟩ := runs_pure hu
+        obtain ⟨rfl, -⟩ := runs_pure h7
+        exact ⟨_, Array.toList_push .., hlag, hpf, hcolsf, hadd⟩
+    · rename_i hlag
+      have hlag' : td.lagged = false := by simpa using hlag
+      split at h6
+      · rename_i hrm
+        obtain ⟨rr, t4, h7, h8⟩ := runs_bind h6
+        obtain ⟨rfl, -⟩ := runs_pure h7
+        obtain ⟨rfl, -⟩ := runs_pure h8
+        refine ⟨_, Array.toList_push .., hlag', hpf, hcolsf, hadd, ?_⟩
+        simp only [hrm, RmOf]
+      · rename_i c hrm
+        obtain ⟨cr, t4, h7, h8⟩ := runs_bind h6
+        obtain ⟨rr, t5, h9, h10⟩ := runs_bind h8
+        obtain ⟨rfl, -⟩ := runs_pure h9
+        obtain ⟨rfl, rfl⟩ := runs_pure h10
+        refine ⟨_, Array.toList_push .., hlag', hpf, hcolsf, hadd, ?_⟩
+        simp only [hrm, RmOf]
+        unfold removeClause at h7
+        split at h7
+        · obtain ⟨u, t6, hu, _⟩ := runs_bind h7; exact (runs_throw hu).elim
+        · obtain ⟨u, t6, hu, h11⟩ := runs_bind h7
+          obtain ⟨-, rfl⟩ := runs_pure hu
+          exact ⟨_, _, t3, t4, h11, s2.trans s3, (pure_step h9).trans hf⟩
+  | let_ d =>
+    simp only [item] at h
+    split at h
+    · rename_i hfil
+      right
+      obtain ⟨args, t1, h1, h2⟩ := runs_bind h
+      obtain ⟨br, t2, h3, h4⟩ := runs_bind h2
+      obtain ⟨p, t3, h5, h6⟩ := runs_bind h4
+      obtain ⟨u, t4, h7, h8⟩ := runs_bind h6
+      obtain ⟨rfl, rfl⟩ := runs_pure h8
+      have s1 : Step s t1 := mapM_step (fun x _ _ _ h => by
+        obtain ⟨k, hk, rfl⟩ := runs_map h; exact var_step hk) h1
+      have s2 := clause_step h3
+      have hok2 := ((s1.trans s2) hs).2.1
+      obtain ⟨_, hp, hr, _, _, _⟩ := relation_le h5 hok2
+      have s4 : Step t3 sf := (modify_step (fun _ => rfl) h7).trans hf
+      have hok3 := ((s1.trans (s2.trans (relation_step h5))) hs).2.1
+      have hle3 : Le t3 sf := (s4 hok3).1
+      exact ⟨rfl, hfil, p, args, br.1, hle3.numbers _ _ hp, hle3.rels _ _ hr,
+        _, _, t1, t2, h3, s1, (relation_step h5).trans s4⟩
+    · rename_i hfil
+      left
+      obtain ⟨cols, t1, h1, h2⟩ := runs_bind h
+      obtain ⟨s1, hcols⟩ := vars_cols (fun c : String × Efc.Ty => c.1) h1 hs
+      obtain ⟨br, t2, h3, h4⟩ := runs_bind h2
+      obtain ⟨p, t3, h5, h6⟩ := runs_bind h4
+      obtain ⟨rfl, rfl⟩ := runs_pure h6
+      have s2 := clause_step h3
+      have hok2 := ((s1.trans s2) hs).2.1
+      obtain ⟨_, hp, _, hok3, _, _⟩ := relation_le h5 hok2
+      have hle3 : Le t3 sf := (hf hok3).1
+      refine ⟨_, Array.toList_push .., by simpa using hfil, hle3.numbers _ _ hp,
+        cols_le hle3 (cols_le ((s2.trans (relation_step h5)) (s1 hs).2.1).1 hcols), ?_⟩
+      exact ⟨_, _, t1, t2, h3, s1, (relation_step h5).trans hf⟩
+  | agg d =>
+    simp only [item] at h
+    left
+    obtain ⟨⟨df, rs⟩, t1, h1, h2⟩ := runs_bind h
+    obtain ⟨rfl, rfl⟩ := runs_pure h2
+    obtain ⟨p, f', as, gs, vs, cb, rfl, hp, hl⟩ := aggregation_out h1 hs
+    exact ⟨_, Array.toList_push .., hle.numbers _ _ hp, loadedIn_mono (Step.refl _) hf hl⟩
+  | top d =>
+    simp only [item] at h
+    left
+    obtain ⟨⟨df, rs⟩, t1, h1, h2⟩ := runs_bind h
+    obtain ⟨rfl, rfl⟩ := runs_pure h2
+    obtain ⟨p, f', as, gs, vs, cb, rfl, hp, hl⟩ := aggregation_out h1 hs
+    exact ⟨_, Array.toList_push .., hle.numbers _ _ hp, loadedIn_mono (Step.refl _) hf hl⟩
+
+theorem rmOf_mono {s0 s0' sf : St} (h0 : Step s0' s0) (r : Option EF.EClause) (rm : Option Core.Clause)
+    (h : RmOf s0 sf r rm) : RmOf s0' sf r rm := by
+  cases r <;> cases rm <;> simp only [RmOf] at h ⊢
+  exact loadedIn_mono h0 (Step.refl sf) h
+
+theorem defOf_mono {s0 s0' sf : St} (h0 : Step s0' s0) {it : EF.Item} {d : Core.Def}
+    (h : DefOf s0 sf it d) : DefOf s0' sf it d := by
+  have m := fun {c params cc} (hl : LoadedIn s0 sf c params cc) => loadedIn_mono h0 (Step.refl sf) hl
+  cases it <;> cases d <;> simp only [DefOf] at h ⊢ <;>
+    first
+    | exact h.elim
+    | exact ⟨h.1, m h.2⟩
+    | exact ⟨h.1, h.2.1, h.2.2.1, m h.2.2.2⟩
+    | exact ⟨h.1, h.2.1, h.2.2.1, m h.2.2.2.1, rmOf_mono h0 _ _ h.2.2.2.2⟩
+
+theorem filterOf_mono {s0 s0' sf : St} (h0 : Step s0' s0) {it : EF.Item} (h : FilterOf s0 sf it) :
+    FilterOf s0' sf it := by
+  cases it <;> simp only [FilterOf] at h ⊢ <;> try exact h.elim
+  obtain ⟨h1, p, args, body, h2, h3, h4⟩ := h
+  exact ⟨h1, p, args, body, h2, h3, loadedIn_mono h0 (Step.refl sf) h4⟩
+
+/-- **Every definition of the loaded program comes from an item, and every item gives a
+    definition or a filter let.** -/
+theorem items_out : ∀ {its : List EF.Item} {acc acc' : ItemsAcc} {s t sf : St},
+    Runs (items its acc) s acc' t → Ok s → Step t sf →
+    (∀ d ∈ acc'.defs.toList, d ∈ acc.defs.toList ∨ ∃ it ∈ its, DefOf s sf it d) ∧
+    (∀ it ∈ its, (∃ d ∈ acc'.defs.toList, DefOf s sf it d) ∨ FilterOf s sf it) ∧
+    ∀ d ∈ acc.defs.toList, d ∈ acc'.defs.toList
+  | [], acc, acc', s, t, sf, h, hs, hf => by
+    simp only [items] at h
+    obtain ⟨rfl, rfl⟩ := runs_pure h
+    exact ⟨fun d hd => .inl hd, fun it h => (by cases h), fun d hd => hd⟩
+  | it :: its, acc, acc', s, t, sf, h, hs, hf => by
+    simp only [items] at h
+    obtain ⟨a1, t1, h1, h2⟩ := runs_bind h
+    have s1 := item_step h1
+    have hok1 := (s1 hs).2.1
+    have hst2 := items_step h2
+    obtain ⟨ih1, ih2, ih3⟩ := items_out h2 hok1 hf
+    have hio := item_out h1 hs (hst2.trans hf)
+    refine ⟨fun d hd => ?_, fun it' hit => ?_, fun d hd => ?_⟩
+    · rcases ih1 d hd with hd1 | ⟨it', hit', hdo⟩
+      · rcases hio with ⟨d', he, hdo'⟩ | ⟨he, _⟩
+        · rw [he] at hd1
+          rcases List.mem_append.1 hd1 with hd1 | hd1
+          · exact .inl hd1
+          · rcases List.mem_singleton.1 hd1 with rfl
+            exact .inr ⟨it, .head _, hdo'⟩
+        · rw [he] at hd1; exact .inl hd1
+      · exact .inr ⟨it', .tail _ hit', defOf_mono s1 hdo⟩
+    · rcases List.mem_cons.1 hit with rfl | hit
+      · rcases hio with ⟨d', he, hdo'⟩ | ⟨_, hfo⟩
+        · exact .inl ⟨d', ih3 d' (by rw [he]; simp), hdo'⟩
+        · exact .inr hfo
+      · rcases ih2 it' hit with ⟨d, hd, hdo⟩ | hfo
+        · exact .inl ⟨d, hd, defOf_mono s1 hdo⟩
+        · exact .inr (filterOf_mono s1 hfo)
+    · apply ih3
+      rcases hio with ⟨d', he, _⟩ | ⟨he, _⟩
+      · rw [he]; exact List.mem_append.2 (.inl hd)
+      · rw [he]; exact hd
 
 end EnfflashVerified.LoadProof
