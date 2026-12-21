@@ -518,12 +518,17 @@ def intervalToWindow (i : Interval) : Option (Int × Option Int) :=
   let b := (Interval.right i).map Span.minSeconds
   if a == 0 && b.isNone then none else some (a, b)
 
-partial def teVars : TE → List String
-  | .var v => [v] | .lit _ => [] | .app _ ts => ts.flatMap teVars
+mutual
+def teVars : TE → List String
+  | .var v => [v] | .lit _ => [] | .app _ ts => tesVars ts
+def tesVars : List TE → List String
+  | [] => []
+  | t :: ts => teVars t ++ tesVars ts
+end
 
-partial def feVars : FE → List String
+def feVars : FE → List String
   | .bool _ => []
-  | .lookup _ ts => ts.flatMap teVars
+  | .lookup _ ts => tesVars ts
   | .cmp a _ b => teVars a ++ teVars b
   | .and a b | .or a b => feVars a ++ feVars b
   | .not a => feVars a
