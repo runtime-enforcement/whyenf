@@ -433,3 +433,121 @@ theorem agg_vals {N : Set Voc.ℰ} {lvl : Voc.ℰ × ℕ → ℕ} {R : Interpret
 end
 
 end EnfflashVerified.Fin
+
+namespace EnfflashVerified.Fin
+open Paper EnfflashCore EnfflashCore.Ext
+
+variable {Voc : Vocabulary}
+
+/-- The variables of columns, as terms. -/
+def colTerms (cols : List (Col Voc)) : List (Term Voc) := (cols.map Col.name).map Term.var
+
+/-- What a definition requires: its rows flow from its guards into its columns. -/
+def DefFlows (N : Set Voc.ℰ) (stab : Set Voc.𝔽) (lvl : Voc.ℰ × ℕ → ℕ) (B₀ : Set Voc.𝔻)
+    (tms : List (Term Voc)) (ags : List (Voc.Ω × List (Term Voc))) (doms : List (Set Voc.𝕍)) :
+    Item Voc → Prop
+  | .let_ _ false p cols c =>
+    ClauseFlows N stab lvl c p (colTerms cols) ∧ ConstsIn B₀ c ∧ ∀ t ∈ colTerms cols, t ∈ tms
+  | .let_ _ true p _ _ => p ∉ N
+  | .table _ false p cols _ a _ =>
+    ClauseFlows N stab lvl a p (colTerms cols) ∧ ConstsIn B₀ a ∧ ∀ t ∈ colTerms cols, t ∈ tms
+  | .agg _ p _ g ss _ c => AggFlows N lvl c p ∧ ConstsIn B₀ c ∧ (g, ss) ∈ ags ∧
+      ∀ π φs, c = .guarded π φs → ∀ κ ∈ π.toList, guardVars κ ∈ doms
+  | _ => True
+
+theorem colTerms_consts (cols : List (Col Voc)) : ∀ t ∈ colTerms cols, t.consts = ∅ := by
+  intro t ht
+  simp only [colTerms, List.map_map, List.mem_map, Function.comp] at ht
+  obtain ⟨_, _, rfl⟩ := ht
+  rfl
+
+theorem defs_name {P : Program Voc} {q : Voc.ℰ} {d : Item Voc} (h : (q, d) ∈ P.defs) :
+    d.defName? = some q := by
+  simp only [Program.defs, List.mem_filterMap, Option.map_eq_some_iff, Prod.mk.injEq] at h
+  obtain ⟨d', _, q', hq', rfl, rfl⟩ := h
+  exact hq'
+
+section
+variable (P : XProgram Voc) (O : StabOrder Voc) (stab : Set Voc.𝔽) (hstab : ∀ f ∈ stab, Stable O f)
+  (tms : List (Term Voc)) (ags : List (Voc.Ω × List (Term Voc))) (doms : List (Set Voc.𝕍))
+  (B₀ : Set Voc.𝔻)
+
+open Classical in
+include hstab in
+/-- **The interpretation that the rules see is bounded by levels**, if the events given (at
+    the names `N`), the tables and the events caused or suppressed so far are. -/
+theorem xinterp_bound {N : Set Voc.ℰ} {lvl : Voc.ℰ × ℕ → ℕ} (T : Tables Voc) (τ : ℕ)
+    (D C S : Set (REv Voc)) (hD : ∀ e ∈ D, e.1 ∈ N → ∀ d ∈ e.2, d ∈ B₀)
+    (hT : ∀ q t row, (t, row) ∈ T q → ∀ d ∈ row, d ∈ B₀)
+    (hC : ∀ e ∈ C, ∀ j d, e.2[j]? = some d → d ∈ W O tms ags doms B₀ (lvl (e.1, j)))
+    (hdefs : ∀ d ∈ P.prog.defs, DefFlows N stab lvl B₀ tms ags doms d.2) :
+    RBound N (W O tms ags doms B₀) lvl (XInterp P.prog ⟨T, τ, D, C, S⟩) := by
+  have hwin : ∀ p n b row, row ∈ window (T p) τ n b → ∀ j d, row[j]? = some d →
+      d ∈ W O tms ags doms B₀ (lvl (p, j)) := by
+    rintro p n b row ⟨t, ht, _⟩ j d hd
+    exact base_W O tms ags doms B₀ _ (hT p t row ht d (List.mem_of_getElem? hd))
+  have hrows : ∀ {R : Interpretation Voc}, RBound N (W O tms ags doms B₀) lvl R →
+      ∀ (c : Clause Voc) p cols, ClauseFlows N stab lvl c p (colTerms cols) → ConstsIn B₀ c →
+        (∀ t ∈ colTerms cols, t ∈ tms) → ∀ row ∈ rows R c (cols.map Col.name), ∀ j d,
+          row[j]? = some d → d ∈ W O tms ags doms B₀ (lvl (p, j)) := by
+    rintro R hR c p cols hc hcc htm row ⟨v, hv, hproj⟩ j d hd
+    rw [proj_eval] at hproj
+    exact clause_vals O stab hstab tms ags doms B₀ hR c p _ hc hcc
+      (fun t ht => ⟨htm t ht, by rw [colTerms_consts cols t ht]; exact Set.empty_subset _⟩) v hv _ hproj j d hd
+  rw [Keep.xinterp_eq P]
+  have hgen : ∀ (ds : List (Voc.ℰ × Item Voc)), (∀ d ∈ ds, d ∈ P.prog.defs) →
+      ∀ R : Interpretation Voc, RBound N (W O tms ags doms B₀) lvl R →
+        RBound N (W O tms ags doms B₀) lvl (ds.foldl (Keep.step T τ) R) := by
+    intro ds
+    induction ds with
+    | nil => intro _ R hR; exact hR
+    | cons d ds ih =>
+      intro hds R hR
+      refine ih (fun d' h' => hds d' (List.mem_cons_of_mem _ h')) _ ?_
+      obtain ⟨q', it⟩ := d
+      have hmem := hds _ List.mem_cons_self
+      have hname := defs_name hmem
+      have hfl := hdefs _ hmem
+      intro q hq row hrow i a hia
+      simp only [Keep.step] at hrow
+      by_cases hqq : q = q'
+      · subst q
+        rw [Function.update_self] at hrow
+        cases it with
+        | let_ ℓ filt p cols c =>
+          simp only [Item.defName?, Option.some.injEq] at hname
+          subst p
+          cases filt with
+          | false => exact hrows hR c q' cols hfl.1 hfl.2.1 hfl.2.2 row hrow i a hia
+          | true => exact absurd hq hfl
+        | table ℓ lag p cols w ad rm =>
+          simp only [Item.defName?, Option.some.injEq] at hname
+          subst p
+          cases lag with
+          | false =>
+            simp only [XEval, Eval] at hrow
+            rcases hrow with ⟨hw, _⟩ | hadd
+            · exact hwin q' _ _ row hw i a hia
+            · split at hadd
+              · exact hrows hR ad q' cols hfl.1 hfl.2.1 hfl.2.2 row hadd i a hia
+              · cases hadd
+          | true =>
+            simp only [XEval, Eval] at hrow
+            exact hwin q' _ _ row hrow i a hia
+        | agg ℓ p cols g ss gs c =>
+          simp only [Item.defName?, Option.some.injEq] at hname
+          subst p
+          exact agg_vals O tms ags doms B₀ hR ℓ q' cols g ss gs c T τ hfl.1 hfl.2.1 hfl.2.2.1 hfl.2.2.2
+            row hrow i a hia
+        | _ => simp [Item.defName?] at hname
+      · rw [Function.update_of_ne hqq] at hrow
+        exact hR q hq row hrow i a hia
+  refine hgen _ (fun d h => h) _ ?_
+  rintro q hq row hrow i a hia
+  rcases hrow with ⟨hd, _⟩ | hc
+  · exact base_W O tms ags doms B₀ _ (hD _ hd hq a (List.mem_of_getElem? hia))
+  · exact hC _ hc i a hia
+
+end
+
+end EnfflashVerified.Fin
