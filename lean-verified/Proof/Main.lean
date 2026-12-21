@@ -19,3 +19,4 @@ import Proof.Arity
 import Proof.FinEvents
 import Proof.NeverFails
 import Proof.Duties
+import Proof.NuLog
