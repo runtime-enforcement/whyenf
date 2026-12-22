@@ -681,8 +681,7 @@ is left relates them to the formula the compiler was given.
   `clause_rule` (`Proof/Compiler/RuleDropped.lean`), which needs row facts only for the lets
   that compression drops (`compile_rules_dropped`), as `c2_global` now also gives. Its remaining
   hypotheses are global facts about the run: a `_tp(tpv i)` event at every time-point of `σA`
-  (`htpIn`), the run's events of each loaded name without a column order on `σA` (`hev`, now a conclusion of `c2_global`; the loader rejects a rule on an aggregation), no obligation named like a
-  rule's event (`hnob`), `M.var` injective at `_start`, and, for held excuses, `exDelay`
+  (`htpIn`), the run's events of each loaded name without a column order on `σA` (`hev`, now a conclusion of `c2_global`; the loader rejects a rule on an aggregation), (no obligation is named like a suppressing rule's event: `sup_nob`, from `supEffectsOk`), `M.var` injective at `_start`, and, for held excuses, `exDelay`
   (`hexd`, from `ex_delay`).
 
   Left for `Covered`: discharging `ex_delay`'s hypotheses, the agreement of `S'` with the

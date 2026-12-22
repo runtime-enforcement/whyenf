@@ -60,7 +60,7 @@ theorem compile_items {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormu
 theorem compile_reserved {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormula} {prog : EF.Program}
     (h : EF.compile sg py tnf = .ok prog) :
     EF.reservedOk sg tnf = true ∧ EF.triggersReservedOk tnf = true ∧ EF.heldArgsOk tnf = true ∧
-      EF.oblEffectsOk tnf = true ∧ EF.startFree tnf = true := by
+      EF.oblEffectsOk tnf = true ∧ EF.startFree tnf = true ∧ EF.supEffectsOk tnf = true := by
   simp only [EF.compile] at h
   obtain ⟨_, hc, -⟩ := bind_ok' h
   unfold EF.reservedCheck at hc
@@ -79,7 +79,11 @@ theorem compile_reserved {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFo
   split at hc
   · simp [throw, throwThe, MonadExceptOf.throw] at hc
   rename_i h5
-  exact ⟨by simpa using h1, by simpa using h2, by simpa using h3, by simpa using h4, by simpa using h5⟩
+  split at hc
+  · simp [throw, throwThe, MonadExceptOf.throw] at hc
+  rename_i h6
+  exact ⟨by simpa using h1, by simpa using h2, by simpa using h3, by simpa using h4, by simpa using h5,
+    by simpa using h6⟩
 
 /-- **The items of a compiled program refine those of `compileLets`**, if the rows of each
     let come from its clause and the names get distinct numbers. -/

@@ -25,6 +25,42 @@ theorem validate_none {known : List String} {r rd : EF.RuleDef} {σ : Str S.voc.
   show r.validate = none
   rw [(effectRule_out hre).2, hh]; rfl
 
+/-- **A suppressing rule's event is no obligation's**: `supEffectsOk`. -/
+theorem sup_nob (hC : Compat M N) {tnf : Enf.TNFormula} (hsup : EF.supEffectsOk tnf = true)
+    {cl : Enf.Clause} (hcl : cl ∈ tnf.clauses) {e : Enf.Effect} (he : e ∈ cl.effects)
+    {labelOf : String → Option String} {trig : EF.EClause} {r : EF.RuleDef}
+    (hre : EF.effectRule labelOf trig e = some r) {known : List String} {rd : EF.RuleDef}
+    {σ : Str S.voc.toSignature} (href : RuleRef M σ (EF.guardObligation known r) rd)
+    {Γ : Set (Obl S.voc)} (hΓ : ∀ o ∈ Γ, ∃ x, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
+    (hinj : ∀ a x, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
+    (hinj' : ∀ a x, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x))) :
+    (rd.action == .cause) = false → ∀ o ∈ Γ, M.rel rd.event ≠ o.2.1 := by
+  intro hact o ho
+  have h1 := congrArg EF.RuleDef.event href.1
+  have h2 := congrArg EF.RuleDef.event (guardObligation_shape known r)
+  have h3 := congrArg EF.RuleDef.action href.1
+  have h4 := congrArg EF.RuleDef.action (guardObligation_shape known r)
+  simp only at h1 h2 h3 h4
+  have hev : rd.event = r.event := h1.trans h2
+  have hac : rd.action = r.action := h3.trans h4
+  rw [hac] at hact
+  simp only [EF.supEffectsOk, List.all_eq_true] at hsup
+  have hs := hsup cl hcl e he
+  obtain ⟨n, hrn, hn⟩ : ∃ n, r.event = EF.san n ∧ EF.reservedName n = false := by
+    cases e <;> simp only [EF.effectRule, Option.bind_eq_bind, Option.bind_some, Option.pure_def,
+      Option.some.injEq, Option.bind_none, reduceCtorEq] at hre <;> subst hre
+    all_goals first
+      | (exact ⟨_, rfl, by simpa using hs⟩)
+      | (exact absurd hact (by rfl))
+      | (cases hact)
+      | (revert hact; decide)
+      | (simp [BEq.beq] at hact)
+  obtain ⟨x, hx | hx⟩ := hΓ o ho
+  · rw [hx, ← hC.rel, hev, hrn]
+    exact hinj _ x (reserved_ne (by simpa [EF.reservedName] using hn) x).1
+  · rw [hx, ← hC.rel, hev, hrn]
+    exact hinj' _ x (reserved_ne (by simpa [EF.reservedName] using hn) x).2
+
 /-- **`Covered` for the clauses the main clauses cover.** -/
 theorem covered_main (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
     (hr : Efc.Check.ruleOk l = true) (hF : FunTyped S l) (hp : liftProgram l.prog = some prog)
@@ -35,7 +71,7 @@ theorem covered_main (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
     {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} (hP : P (withObl σA Γ))
     {ctx : Enf.Ctx} {m : Enf.LetMap} {tnf : Enf.TNFormula} {pg : EF.Program} {known : List String}
     (hchk : EF.triggersReservedOk tnf = true) (hobk : EF.oblEffectsOk tnf = true)
-    (hsfr : EF.startFree tnf = true) (hha : EF.heldArgsOk tnf = true)
+    (hsfr : EF.startFree tnf = true) (hha : EF.heldArgsOk tnf = true) (hsup : EF.supEffectsOk tnf = true)
     (hΓ : ∀ o ∈ Γ, ∃ x, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
     (hΓl : ∀ x ∈ tnf.letNames, (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ)
     (har : ∀ x, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x))
@@ -55,7 +91,6 @@ theorem covered_main (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
-    (hnob : ∀ r ∈ pg.rules, ∀ o ∈ Γ, M.rel r.event ≠ o.2.1)
     (hexd : ∀ {e : Enf.Effect} {hh : Enf.Held} {lf : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
       EF.Effect.held e = some hh → EffCorr N ctx m e lf → RuleOf s0 sf l.prog.excuses rd cr →
       ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
@@ -82,7 +117,8 @@ theorem covered_main (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
       Signed (signOf er.cause) er.event (Terms.abs S er.args) (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) w n →
       Signed (signOf er.cause) er.event (Terms.abs S er.args) (withObl σA Γ) w n :=
     fun hl n w hs => rule_signed hof hA
-      (hev rd.event (by rw [hof.2.1.1]; rfl) hof.2.1.2) (hnob rd hrd) hl _ _ n w hs
+      (hev rd.event (by rw [hof.2.1.1]; rfl) hof.2.1.2)
+      (sup_nob S hC hsup hcl' he hre href hΓ hinj hinj') hl _ n w hs
   have hstart := hstart_of htpIn ((EF.Effect.held e).any (·.marker))
   cases hh : EF.Effect.held e with
   | none =>

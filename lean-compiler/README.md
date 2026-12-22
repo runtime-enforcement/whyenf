@@ -353,3 +353,7 @@ programs pass.
 
 The loader rejects a rule whose event is an aggregation (`ruleEventCheck`): the engine stores
 an aggregation's rows with their columns reordered, and a rule's arguments are not.
+
+No effect may suppress an obligation event (`supEffectsOk`): obligations are only caused, and
+the logic's structure with virtual obligation events keeps what a suppression does only for the
+other events.

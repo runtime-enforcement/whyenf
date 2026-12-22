@@ -1272,12 +1272,19 @@ def startFree (tnf : TNFormula) : Bool :=
     (fv (triggerFormula c.trigger)).all (fun x => san x.1 != "_start") &&
       c.effects.all fun e => (tesVars ((effectTerms e).map termToEf)).all (· != "_start")
 
+/-- No effect suppresses an obligation event: obligations are only caused. -/
+def supEffectsOk (tnf : TNFormula) : Bool :=
+  tnf.clauses.all fun c => c.effects.all fun
+    | .sup n _ | .evSup _ n _ _ | .nextSup _ n _ => !reservedName n
+    | _ => true
+
 def reservedCheck (sg : Sig) (tnf : TNFormula) : Except String Unit :=
   if !reservedOk sg tnf then throw "an event or let has the name of an obligation (Cau_…, Sup_…)"
   else if !triggersReservedOk tnf then throw "a trigger reads an obligation (Cau_…, Sup_…)"
   else if !heldArgsOk tnf then throw "a held let has an argument named _held or _start"
   else if !oblEffectsOk tnf then throw "an obligation is not that of a let"
   else if !startFree tnf then throw "a variable is named _start"
+  else if !supEffectsOk tnf then throw "an obligation (Cau_…, Sup_…) is suppressed"
   else pure ()
 
 def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Program := do

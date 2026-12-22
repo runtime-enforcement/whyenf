@@ -283,11 +283,24 @@ theorem signed_events {σ σ' : Str S.voc.toSignature} {e : S.voc.ℰ} {m : ℕ}
 theorem rule_signed {s0 sf : Load.St} {exs : List (List Core.Clause)} {rd : EF.RuleDef} {cr : Core.Rule}
     (hof : RuleOf s0 sf exs rd cr) (hA : Agree M sf) {σO σA : Str S.voc.toSignature} {Γ : Set (Obl S.voc)}
     (hev : ∀ m (ev : Event S.voc.toSignature), ev.e = M.rel rd.event → (ev ∈ σO.D m ↔ ev ∈ σA.D m))
-    (hnob : ∀ o ∈ Γ, M.rel rd.event ≠ o.2.1) {er : enfflash_core.engine.Rule V} (hl : liftRule cr = some er)
-    (α : Sign) (ts : List (Term S.voc)) (m : ℕ) (w : Val S.voc)
-    (hs : Signed α er.event ts σO w m) : Signed α er.event ts (withObl σA Γ) w m := by
+    (hnob : (rd.action == .cause) = false → ∀ o ∈ Γ, M.rel rd.event ≠ o.2.1)
+    {er : enfflash_core.engine.Rule V} (hl : liftRule cr = some er)
+    (ts : List (Term S.voc)) (m : ℕ) (w : Val S.voc)
+    (hs : Signed (signOf er.cause) er.event ts σO w m) :
+    Signed (signOf er.cause) er.event ts (withObl σA Γ) w m := by
+  have hc : er.cause = cr.cause := by
+    simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hl
+    obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := hl
+    rfl
+  have hmin : signOf er.cause = .minus → (rd.action == .cause) = false := by
+    intro hm
+    rw [← hof.2.2.1, ← hc]
+    cases h : er.cause
+    · rfl
+    · simp [signOf, h] at hm
   rw [rule_event hof hA hl] at hs ⊢
-  exact withObl_signed (fun _ => hnob) ((signed_events (hev m)).1 hs)
+  exact withObl_signed (fun hm => hnob (hmin hm)) ((signed_events (hev m)).1 hs)
 
 end EnfflashVerified
 
