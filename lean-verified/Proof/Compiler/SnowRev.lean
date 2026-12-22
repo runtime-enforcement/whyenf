@@ -13,7 +13,7 @@ include hC hσ
 
 /-- **The arguments of an event pattern**: if they match the values `ds`, and the equalities of
     the fresh variables hold, the terms evaluate to `ds`. -/
-theorem eventArgs_rev {w : Val S.voc} {i : ℕ} :
+theorem snowArgs_rev {w : Val S.voc} {i : ℕ} :
     ∀ (args : List Efc.Enf.TT) (n n' : ℕ) (pas : List EF.PA) (exs : List EF.FE) (ds : List V),
       (EF.eventArgs args).run n = .ok ((pas, exs), n') → List.Forall₂ (PAMatch M w) pas ds →
       (∀ e ∈ exs, (feF M e).sat σ w i) → Term.evalList w (terms (S := S) N args) = some ds
@@ -37,7 +37,7 @@ theorem eventArgs_rev {w : Val S.voc} {i : ℕ} :
         cases hm with
         | cons h1 hs =>
           rename_i d ds'
-          have := eventArgs_rev ts n n'' pas' exs' ds' hr hs hex
+          have := snowArgs_rev ts n n'' pas' exs' ds' hr hs hex
           simp only [PAMatch, hC.var] at h1
           simp [terms, Term.evalList, term, Term.eval, h1, this]
     | const c =>
@@ -53,7 +53,7 @@ theorem eventArgs_rev {w : Val S.voc} {i : ℕ} :
         cases hm with
         | cons h1 hs =>
           rename_i d ds'
-          have := eventArgs_rev ts n n'' pas' exs' ds' hr hs hex
+          have := snowArgs_rev ts n n'' pas' exs' ds' hr hs hex
           simp only [PAMatch, hC.val] at h1
           simp [terms, Term.evalList, term, Term.eval, h1, this]
     | app f us =>
@@ -70,7 +70,7 @@ theorem eventArgs_rev {w : Val S.voc} {i : ℕ} :
         cases hm with
         | cons h1 hs =>
           rename_i d ds'
-          have := eventArgs_rev ts (n + 1) n'' pas' exs' ds' hr hs (fun e he => hex e (.tail _ he))
+          have := snowArgs_rev ts (n + 1) n'' pas' exs' ds' hr hs (fun e he => hex e (.tail _ he))
           have he0 := hex _ (.head _)
           simp only [feF, teT, teT_term hC] at he0
           rw [hσ.eqT] at he0
@@ -111,7 +111,7 @@ theorem eventPatterns_rev {w : Val S.voc} {i : ℕ} :
           · intro nm' args' u' heq
             cases heq
             obtain ⟨ev, hev, hee, hm⟩ := hg _ (.head _)
-            have hds := eventArgs_rev hC hσ args n n1 pas exs ev.args ha hm
+            have hds := snowArgs_rev hC hσ args n n1 pas exs ev.args ha hm
               (fun e hx => he e (List.mem_append_left _ (List.mem_reverse.2 hx)))
             exact ⟨ev.args, hds, ev, hev, by rw [hee]; exact hC.rel nm, rfl⟩
           · exact eventPatterns_rev fs n1 n2 gps' efs' hr (fun g hx => hg g (.tail _ hx))
@@ -123,12 +123,12 @@ theorem eventPatterns_rev {w : Val S.voc} {i : ℕ} :
       · exact eventPatterns_rev fs n n' gps efs h hg he f0 hf0
 
 omit hC hσ in
-theorem mergeFilters_rev {w : Val S.voc} {i : ℕ} :
+theorem mergeFilters_split {w : Val S.voc} {i : ℕ} :
     ∀ (rest : List EF.FE) (f : EF.FE), (feF M (rest.foldl EF.FE.and f)).sat σ w i →
       (feF M f).sat σ w i ∧ ∀ e ∈ rest, (feF M e).sat σ w i
   | [], f, h => ⟨h, fun _ h => by cases h⟩
   | e :: rest, f, h => by
-    obtain ⟨⟨h1, h2⟩, h3⟩ := mergeFilters_rev rest (.and f e) h
+    obtain ⟨⟨h1, h2⟩, h3⟩ := mergeFilters_split rest (.and f e) h
     exact ⟨h1, fun e' he => by
       rcases List.mem_cons.1 he with rfl | he
       · exact h2
@@ -282,13 +282,13 @@ theorem flattenList_some : ∀ (fs : List Efc.Enf.TF) {φ : UFormula S.voc}, con
 end
 
 omit hC hσ in
-theorem conj_some : ∀ (fs : List Efc.Enf.TF), (∀ g ∈ fs, ∃ ψ, formula (S := S) N g = some ψ) →
+theorem conjF_some : ∀ (fs : List Efc.Enf.TF), (∀ g ∈ fs, ∃ ψ, formula (S := S) N g = some ψ) →
     ∃ φ, conj (S := S) N fs = some φ
   | [], _ => ⟨.top, rfl⟩
   | [f], h => by simpa [conj] using h f (.head _)
   | f :: g :: fs, h => by
     obtain ⟨a, ha⟩ := h f (.head _)
-    obtain ⟨b, hb⟩ := conj_some (g :: fs) (fun x hx => h x (.tail _ hx))
+    obtain ⟨b, hb⟩ := conjF_some (g :: fs) (fun x hx => h x (.tail _ hx))
     exact ⟨.and a b, by simp only [conj, ha, hb, Option.bind_eq_bind, Option.bind_some]⟩
 
 omit hC hσ in
@@ -299,7 +299,7 @@ theorem rebuild_some (fs : List Efc.Enf.TF) (h : ∀ g ∈ fs, ∃ ψ, formula (
   | [f], h => exact h f (.head _)
   | f :: g :: fs, h =>
     simp only [EF.rebuildConj, Enf.mkF, formula, form]
-    exact conj_some _ h
+    exact conjF_some _ h
 
 omit hC hσ in
 theorem snowPatterns_rev {P : EF.GP → Prop} (base : List (List EF.GP)) (evps : List EF.GP)
@@ -398,7 +398,7 @@ theorem snowTriggerToClause_exact {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet
     obtain ⟨hpat, hfil⟩ := hs
     obtain ⟨hbase, hevps⟩ := snowPatterns_rev base evps hpat
     simp only [EF.mergeFilters] at hfil
-    obtain ⟨hf0, hext⟩ := mergeFilters_rev _ _ hfil
+    obtain ⟨hf0, hext⟩ := mergeFilters_split _ _ hfil
     refine snow_core_rev hC hσ hd hwf hex hφ _ ?_ hep hbase hevps hf0 hext
     intro f hf
     obtain ⟨g, u⟩ := f
