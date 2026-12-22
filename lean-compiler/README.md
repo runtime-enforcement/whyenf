@@ -399,6 +399,12 @@ replay. Of the 188 benchmarks that compile, 140 are in the fragment; the 48 othe
 let (`Exists…`, e.g. the violation of `P IMPLIES EVENTUALLY Q`): covering them needs the logic to
 read a suppression obligation of such a let as its body made false, not its row absent.
 
+Strict mode also asks a proved meaning of every let that occurs, in the main formula or (through
+the lets after it) in a let's body (`letPols`, from `F.occs`): a `.now`, `once` or `since` let, with a
+past-only switch if it is a `.now` let, and an exact one if it occurs positively (`needMinus`: the
+checks of suppressed lets, without the exact-clause option). This refuses lets that occur and are
+`prev` tables or aggregations (42 programs) or have only a best-effort trigger (10): 88 of the 188
+benchmarks that compile are in the fragment, 48 others being the suppressed lets that read the future.
 Strict mode also checks that the recipe of a let with a `.now` replay is made from the replay's
 body (`nowRecipesOk`; `typeLet` records both from the let's body).
 

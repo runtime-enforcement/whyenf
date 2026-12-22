@@ -826,6 +826,9 @@ is left relates them to the formula the compiler was given.
   (`chain_start`), provided each let's rows include its body's models where it occurs negatively
   (`LetMeansFor … .plus`) and are among them where it occurs positively (`.minus`), each body
   using only earlier lets (`ChainOk`). So a let needs exactness only where it occurs positively.
+  The compiler computes the polarities (`letPols`) and, in strict mode, checks exactness where a
+  let occurs positively (`needMinus` in `rebuildNow`; `rebuildNow_now`/`rebuildNow_table` give the
+  facts under `suppressed ∨ needMinus`).
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
   rewrite the formula: each rewrite must keep its meaning.
 

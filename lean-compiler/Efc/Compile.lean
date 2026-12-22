@@ -1701,10 +1701,46 @@ def tableBinds (args : List (TVar × Option Ty)) : Switch → Bool
   | .once _ t | .prev _ t | .since _ _ t => switchBinds args t
   | _ => true
 
+/-! ### Polarities of the lets (C4: a let needs exactness only where it occurs positively) -/
+
+mutual
+/-- The predicates of a formula, with the polarities they occur with (`true`: positive). -/
+def Form.occs (p : Bool) : Form TVar Unit → List (String × Bool)
+  | .TT | .FF | .eqConst .. => []
+  | .pred r _ | .pred' r _ _ => [(r, p)]
+  | .flet .. | .flet' .. | .agg .. | .top .. => []
+  | .neg g => F.occs (!p) g
+  | .and _ gs | .or _ gs => F.occsList p gs
+  | .imp _ g h => F.occs (!p) g ++ F.occs p h
+  | .exists _ g | .forall _ g | .prev _ g | .next _ g | .once _ g | .eventually _ g
+  | .historically _ g | .always _ g | .type g _ | .label _ g => F.occs p g
+  | .since _ _ g h | .until _ _ g h => F.occs p g ++ F.occs p h
+
+def F.occs (p : Bool) : TF → List (String × Bool)
+  | .mk f _ => Form.occs p f
+
+def F.occsList (p : Bool) : List TF → List (String × Bool)
+  | [] => []
+  | f :: fs => F.occs p f ++ F.occsList p fs
+end
+
+/-- The polarities each let occurs with, in the main formula and, through the polarities of the
+    lets after it, in their bodies (a body uses only earlier lets). -/
+def letPols (tnf : TNFormula) : List (String × Bool) :=
+  match tnf.mainReplay with
+  | some (_, m, f, _) =>
+    tnf.letNames.reverse.foldl (fun acc x =>
+      match AMap.find m x with
+      | some ld =>
+        let ps := [true, false].filter fun q => acc.contains (x, q)
+        acc ++ ps.flatMap fun q => F.occs q ld.body
+      | none => acc) (F.occs true f)
+  | none => []
+
 /-- The switch of a `.now` let, made again from its body (`typeLet`); a let that is caused
     must not read the future, which its switch would under-approximate. -/
 def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : String → Bool) (tl : TLet)
-    (strict : Bool := true) : Except String TLet :=
+    (strict : Bool := true) (need needMinus : String → Bool := fun _ => false) : Except String TLet :=
   match tl.switchPos with
   | some (.now _) =>
     match AMap.find reps tl.name with
@@ -1713,7 +1749,7 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : Strin
       | .possible [tr] =>
         -- a suppressed let that reads the future is outside the verified fragment (`strict`): its
         -- row at a time-point does not wait for the future its obligation makes false
-        if (caused tl.name || (strict && suppressed tl.name)) && !Enf.isPast tr.filter then
+        if (caused tl.name || (strict && (suppressed tl.name || need tl.name))) && !Enf.isPast tr.filter then
           throw s!"the let {tl.name} has an obligation but reads the future"
         else do
           let f' ← Enf.makePastOnly true tr.filter
@@ -1723,27 +1759,32 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : Strin
           let exG := t'.guards.all (·.all exactGuard)
           let exact := suppressed tl.name && !tl.forceFilter && tl.probeFilter && !caused tl.name &&
             tl.bodyNeg.isNone && !exG && t'.guards.length == 1
-          if suppressed tl.name && !tl.forceFilter && !(filterWeaker false t'.filter && (exG || exact)) then
+          -- (`needMinus`: the let occurs positively, so its rows must imply its switch too)
+          let minus := suppressed tl.name || needMinus tl.name
+          if minus && !tl.forceFilter && !(filterWeaker false t'.filter && (exG || exact)) then
             throw s!"the let {tl.name} is suppressed but its switch is not exact"
-          else if suppressed tl.name && tl.forceFilter && !filterWeaker false (triggerFormula t') then
+          else if minus && tl.forceFilter && !filterWeaker false (triggerFormula t') then
             throw s!"the let {tl.name} is suppressed but its switch is not exact"
-          else if suppressed tl.name && !switchBinds tl.args t' then
+          else if minus && !switchBinds tl.args t' then
             throw s!"the let {tl.name} is suppressed but its switch does not bind its variables"
           else pure { tl with switchPos := some (.now t'), exactClause := exact }
       | _ => throw s!"the switch of the let {tl.name} does not replay"
-    | none => if caused tl.name || (strict && suppressed tl.name) then throw s!"the switch of the let {tl.name} has no replay"
+    | none => if caused tl.name || (strict && (suppressed tl.name || need tl.name)) then throw s!"the switch of the let {tl.name} has no replay"
       else pure { tl with exactClause := false }
   | some sw =>
     -- an obligation of a `prev` table or an aggregation has no proof (no benchmark has one)
-    if (caused tl.name || suppressed tl.name) && !oblSwitch sw then
+    if (caused tl.name || suppressed tl.name || need tl.name) && !oblSwitch sw then
       throw s!"the let {tl.name} has an obligation but is a prev table or an aggregation"
     -- the rows of a suppressed table must imply its switch: its add clause must be exact
-    else if suppressed tl.name && !tableExact sw then
+    else if (suppressed tl.name || needMinus tl.name) && !tableExact sw then
       throw s!"the table {tl.name} is suppressed but its add clause is not exact"
-    else if suppressed tl.name && !tableBinds tl.args sw then
+    else if (suppressed tl.name || needMinus tl.name) && !tableBinds tl.args sw then
       throw s!"the table {tl.name} is suppressed but its add trigger does not bind its variables"
     else pure { tl with exactClause := false }
-  | none => pure { tl with exactClause := false }
+  | none =>
+    -- a let with only a best-effort trigger has no proved meaning
+    if need tl.name then throw s!"the let {tl.name} occurs but has no switch"
+    else pure { tl with exactClause := false }
 
 /-- The formula's clauses rebuilt by `replay` from the derivation of the solution, which is
     how they were checked when they were made (`replaySols`), and the lets' clauses rebuilt
@@ -1774,7 +1815,12 @@ def heldObl (tnf : TNFormula) : Bool :=
 
 /-- `revalidateClauses`, after the switches of the `.now` lets are made again (`rebuildNow`). -/
 def revalidate (sg : Sig) (tnf : TNFormula) (strict : Bool := true) : Except String TNFormula := do
-  let letMap ← tnf.letMap.mapM fun (k, tl) => do pure (k, ← rebuildNow sg tnf.nowReplays (letCaused tnf) (letSuppressed tnf) tl strict)
+  -- strict: every let that occurs needs a proved meaning, an exact one if it occurs positively
+  let pols := letPols tnf
+  let need (x : String) : Bool := strict && pols.any (·.1 == x)
+  let needMinus (x : String) : Bool := strict && pols.contains (x, true)
+  let letMap ← tnf.letMap.mapM fun (k, tl) => do
+    pure (k, ← rebuildNow sg tnf.nowReplays (letCaused tnf) (letSuppressed tnf) tl strict need needMinus)
   revalidateClauses sg { tnf with letMap }
 
 /-- `compile`, on the clauses that `revalidate` rebuilds. -/
