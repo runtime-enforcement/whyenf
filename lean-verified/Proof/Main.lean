@@ -142,6 +142,7 @@ import Proof.Front.Chain
 import Proof.Front.CleanF
 import Proof.Front.CleanLets
 import Proof.Front.Pols
+import Proof.Front.Link
 import Proof.EndFront
 import Proof.Compiler.OccTr
 import Proof.Compiler.WindowLoad

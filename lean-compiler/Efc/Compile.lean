@@ -1832,7 +1832,7 @@ def revalidate (sg : Sig) (tnf : TNFormula) (strict : Bool := true) : Except Str
     `lf`'s lets has its body and parameters in the let map. -/
 def linkOk (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
   match tnf.mainReplay with
-  | some (_, m, f, _) => F.beq lf.formula f && lf.lets.all fun d =>
+  | some (_, m, f, _) => F.beq lf.formula f && f.plain && oneTypeEach f && lf.lets.all fun d =>
       match AMap.find m d.name with
       | some ld => F.beq d.body ld.body && ld.args == d.args && tnf.letNames.contains d.name
       | none => false

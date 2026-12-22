@@ -63,23 +63,24 @@ theorem run_derivation (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     (hrep : Enf.replay ctx m .cau f d = some (tnf.clauses.take tnf.mainCount))
     (hpl : f.plain = true) (hφ : formula N f = some φ) (hinjV : Set.InjOn N.var (Vs f))
     (H : Hyp P Γ N m) (hτ : σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)
-    (hE : ∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ φ.names →
+    {E0 : Set S.voc.ℰ} (hφE : φ.names ⊆ E0)
+    (hE : ∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ E0 →
       (ev ∈ σA.D i ↔ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i))
-    (hEo : ∀ e ∈ φ.names, ∀ o ∈ Γ, e ≠ o.2.1)
+    (hEo : ∀ e ∈ E0, ∀ o ∈ Γ, e ≠ o.2.1)
     (hlets : ∃ obs : List (Obl S.voc), Γ = {o | o ∈ obs} ∧ ∀ k (hk : k < obs.length),
       LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) {o | o ∈ obs.take k} P obs[k]) :
     ∃ (S' : Paper.Str S.voc.toSignature) (E : Set S.voc.ℰ) (Γ' : Set (Obl S.voc))
       (P' : Paper.Str S.voc.toSignature → Prop) (𝒞 : Logic.CSet S.voc) (C : Set (LClause S.voc)),
-      AgreesOS S _ Cau Sup hρ hall S' E ∧ φ.names ⊆ E ∧ OblSem S' Γ' ∧ P' S' ∧ Rw Γ' P' .C φ 𝒞 ∧ C ∈ 𝒞 ∧
-      Covered S (readback S l prog kinds ws tpv) Cau Sup hρ hall S' C := by
+      AgreesOS S _ Cau Sup hρ hall S' E ∧ E0 ⊆ E ∧ OblSem S' Γ' ∧ P' S' ∧ Rw Γ' P' .C φ 𝒞 ∧ C ∈ 𝒞 ∧
+      Covered S (readback S l prog kinds ws tpv) Cau Sup hρ hall S' C ∧ S' = withObl σA Γ := by
   obtain ⟨-, 𝒞, hrw, C, hC𝒞, hcov⟩ := replay_sound H ctx d .cau f _ φ hrep hpl hφ hinjV
   rw [modeOf_C rfl] at hrw
   obtain ⟨obs, hobs, hko⟩ := hlets
   have hos : OblSem (withObl σA Γ) Γ := by
     have := oblsem_list hP obs hko
     rwa [← hobs] at this
-  refine ⟨withObl σA Γ, φ.names, Γ, P, 𝒞, C, ⟨by rw [withObl_τ, hτ], fun i ev he =>
-    (withObl_agree (hEo ev.e he)).trans (hE i ev he)⟩, subset_rfl, hos, hP, hrw, hC𝒞, ?_⟩
+  refine ⟨withObl σA Γ, E0, Γ, P, 𝒞, C, ⟨by rw [withObl_τ, hτ], fun i ev he =>
+    (withObl_agree (hEo ev.e he)).trans (hE i ev he)⟩, subset_rfl, hos, hP, hrw, hC𝒞, ?_, rfl⟩
   exact covered_main S table hok hr hF hp hk hAr hN hC hid hσ hP hchk hobk hsfr hha hsup hΓ hΓl har hinj hinj'
     hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hexd hcov
 
