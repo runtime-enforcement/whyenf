@@ -83,4 +83,81 @@ theorem now_body (hN : DomOk N) (hC : Compat M N) {σA : Str S.voc.toSignature} 
   have hσ : φ0.sat σA v' i := (main_trigger_withObl hC h0 hres hΓ hinj hinj' v' i).1 hs'
   exact ⟨v', fun x hx => hag x (hdisj x hx), now_trigger hN hok hn hpast hmp σA v' i ⟨φ0, h0, hσ⟩⟩
 
+/-- The engine's columns of a let are its parameters. -/
+theorem engine_cols (hC : Compat M N) {sf : Load.St} (hAg : Agree M sf) :
+    ∀ {args : List (Efc.TVar × Option Efc.Ty)} {cols : List ℕ} {ys : List U32},
+      ColsIs sf ((args.map fun a => (EF.san a.1.1, a.2.getD a.1.2)).map (·.1)) cols →
+      List.Forall₂ (fun k y => u32 k = some y) cols ys → ys = args.map fun a => N.var a.1
+  | [], _, _, hc, hy => by cases hc; cases hy; rfl
+  | a :: args, _, _, hc, hy => by
+    cases hc with
+    | cons h1 hc =>
+      cases hy with
+      | cons h2 hy =>
+        have := hAg.var _ _ h1
+        rw [h2] at this
+        simp only [List.map_cons, Option.some.injEq] at this ⊢
+        rw [engine_cols hC hAg hc hy, this, hC.var]
+
+/-- The engine's number of a let is its name's. -/
+theorem engine_rel (hC : Compat M N) {sf : Load.St} (hAg : Agree M sf) {x : String} {p : ℕ} {p' : U32}
+    (hp : sf.numbers.find (EF.san x) = some p) (hu : u32 p = some p') : p' = N.ev x := by
+  have := hAg.rel _ _ hp
+  rw [hu, Option.some.injEq] at this
+  rw [this, hC.rel]
+
+/-- **A kept `.now` let means what a caused let needs** (`LetMeansFor … .plus`) on
+    `withObl σA Γ`: its body's models are its rows. -/
+theorem kept_now_let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
+    (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
+    (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
+    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hN : DomOk N) (hC : Compat M N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet}
+    -- the let's body and the trigger of its definition
+    {x : String} {f : Efc.Enf.TF} {body : UFormula S.voc} (hf : formula N f = some body)
+    (hres : ∀ n ∈ Efc.fNames (Efc.Enf.stripExists f), !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true)
+    (hokf : EnfflashVerified.Ok (S := S) N (Efc.Enf.stripExists f))
+    {ctx : Efc.Enf.Ctx} {m : Efc.Enf.LetMap} {vars : Option (List Efc.TVar)} {tr : Efc.Enf.Trigger}
+    (hn : Efc.Enf.normalizeTrigger ctx m vars (Efc.Enf.Trigger.make (Efc.Enf.stripExists f)) true = .possible [tr])
+    (hpast : Past tr.filter = true) {f' : Efc.Enf.TF} (hmp : Efc.Enf.makePastOnly true tr.filter = .ok f')
+    {args : List (Efc.TVar × Option Efc.Ty)}
+    (hdisj : ∀ y ∈ args.map (fun a => N.var a.1), y ∉ (Efc.allExists f).1.map N.var)
+    -- its item in the compiler's items and in the program
+    {n n' : ℕ} {d0 : EF.LetDef}
+    (hsn : (EF.snowTriggerToClause sg letMap { tr with filter := f' }).run n = .ok (d0.clause, n'))
+    (hB : n' ≤ B) (hpa : (args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true)
+    (hpar : d0.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2))) (hname : d0.name = EF.san x)
+    {d' : EF.LetDef} (href : ItemRef M σA (.let_ d0) (.let_ d'))
+    {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf)
+    (hR : Reord M s0.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
+    {p : ℕ} {cols : List ℕ} {cbody : Efc.Core.Clause} (hd : Efc.Core.Def.let_ p cols cbody ∈ l.prog.defs)
+    (hdef : DefOf s0 sf (.let_ d') (.let_ p cols cbody))
+    (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause))
+    -- the structure
+    {Γ : Set (Logic.Obl S.voc)}
+    (hΓ : ∀ o ∈ Γ, ∃ x, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
+    (hinj : ∀ a x, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
+    (hinj' : ∀ a x, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
+    (hev : ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = N.ev x →
+      ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i → ev ∈ σA.D i) :
+    Logic.LetMeansFor (Logic.withObl σA Γ) .plus (N.ev x) (args.map fun a => N.var a.1) body := by
+  have hpar' : d'.params = d0.params := by
+    have := congrArg EF.LetDef.params (href.1 d0.clause); simpa using this
+  have hname' : d'.name = d0.name := by
+    have := congrArg EF.LetDef.name (href.1 d0.clause); simpa using this
+  obtain ⟨p', xs, h1, h2, hrow⟩ := kept_let_row S table hok hA hp hk stable hflow hm hAr hC hσ hF hsn hB hpa hpar
+    href hok0 hoksf hAg hR hd hdef hS
+  obtain ⟨-, hnum, hcols, -⟩ := hdef
+  rw [hpar', hpar] at hcols
+  have hxs : xs.val = args.map fun a => N.var a.1 := engine_cols hC hAg hcols (liftList_some h2)
+  rw [hname', hname] at hnum
+  have hp' : p' = N.ev x := engine_rel hC hAg hnum h1
+  subst hp'
+  refine let_means_plus S (hrow := ?_) (now_body S hN hC hΓ hinj hinj' hf hres hokf hn hpast hmp hdisj) hev
+  intro v i hT r hv
+  rw [← hxs] at hv
+  exact hrow v i hT r hv
+
 end EnfflashVerified

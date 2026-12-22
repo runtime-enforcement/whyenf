@@ -729,6 +729,12 @@ is left relates them to the formula the compiler was given.
   the trigger of its definition (`now_trigger`); and these give the meaning a caused let
   needs (`let_means_plus`), given that its body's models give its formula's on `σA`, which
   `now_body` shows for a `.now` let (`strip_sat`, `main_trigger_withObl`, `now_trigger`).
+  `kept_now_let_means` puts these together for a kept `.now` let, with the engine's columns
+  and number of its definition being its parameters and name (`engine_cols`, `engine_rel`).
+  Its hypotheses still to discharge: that the let's switch is its normalized body
+  (`normalizeTrigger`, `makePastOnly`) with a past-only filter, the compiler's item of the let
+  and its program and loaded counterparts (`KindOf`, `c2_global`'s `ItemRef`, `load_full`'s
+  `DefOf`), and the facts `c2_global` gives.
 
   Left for `Covered`: discharging `ex_delay`'s hypotheses, the agreement of `S'` with the
   engine's structure on triggers (`htrans`, `SameAt`); then `OblSem` (`oblsem_list`, the lets'
