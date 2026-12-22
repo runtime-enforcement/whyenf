@@ -763,7 +763,12 @@ is left relates them to the formula the compiler was given.
   `kept_now_switch_means` (`Proof/Compiler/KeptLet.lean`) puts both together: a kept `.now`
   let means, on `withObl σA Γ`, the existential closure of its switch formula, in the
   direction its obligation needs (`.plus`, or `.minus` with the exactness and binding that
-  `rebuildNow` checks).
+  `rebuildNow` checks). For a forced filter let, the plus direction is
+  `kept_filter_switch_plus` (with `kept_filter_row`). **Open:** 5 benchmarks (`deletion`,
+  `gdpr`, the functions example) suppress a filter let whose clause is inexact (a function
+  argument of a guard becomes a wildcard), so its rows over-approximate its switch; the minus
+  direction for them needs either an exact compilation (fresh variable and equality, as for held
+  tables, changing their output) or a refusal.
   The plus direction against the switch: `switch_body_trigger` (with `kept_let_row`, it gives
   `LetMeansFor … .plus` for the closure of the switch formula as the let's body).
   A kept let of the compiler's items has its counterpart in the program (`kept_let_ref`, from
