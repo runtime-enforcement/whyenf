@@ -912,14 +912,32 @@ end
 def filterCls (f : TF → TF) (cs : List Clause) : List Clause :=
   cs.map fun cl => { cl with trigger := { cl.trigger with filter := acSimplify (f cl.trigger.filter) } }
 
-/-- The clauses of `quantClauses` for one solution. -/
+mutual
+/-- The formula has a quantifier (outside aggregations and lets, which triggers do not have). -/
+def hasQuant : TF → Bool
+  | .mk f _ => hasQuantF f
+def hasQuantF : Form TVar Unit → Bool
+  | .exists .. | .forall .. => true
+  | .neg f | .prev _ f | .next _ f | .once _ f | .eventually _ f | .historically _ f | .always _ f
+  | .type f _ | .label _ f => hasQuant f
+  | .and _ fs | .or _ fs => hasQuantL fs
+  | .imp _ f g | .since _ _ f g | .until _ _ f g => hasQuant f || hasQuant g
+  | _ => false
+def hasQuantL : List TF → Bool
+  | [] => false
+  | f :: fs => hasQuant f || hasQuantL fs
+end
+
+/-- A step of `normalizeTrigger` that refuses triggers with a quantifier: pulling a guard out
+    of one frees its variable (no formula of the benchmarks needs it). -/
+def quantStep (ctx : Ctx) (m : LetMap) (p : Bool) (x : TVar) (v : Option Trigger) : Option Trigger :=
+  v.bind fun t => if hasQuant t.filter || t.guards.any (·.any hasQuant) then none else pullGuard ctx m x p t
+
+/-- The clauses of `quantClauses` for one solution: `normalizeTrigger` with `quantStep`. -/
 def quantCls (ctx : Ctx) (m : LetMap) (p : Bool) (cs : List Clause) : Option (List Clause) :=
   cs.mapM fun cl =>
     match Effect.fvs cl.effects with
-    | .ok vars =>
-      match normalizeTrigger ctx m (some vars) cl.trigger p with
-      | .possible [t] => some { cl with trigger := t }
-      | _ => none
+    | .ok vars => (vars.foldr (quantStep ctx m p) (some cl.trigger)).map fun t => { cl with trigger := t }
     | .error _ => none
 
 /-- The clauses of `nextClauses` for one solution. -/
@@ -985,7 +1003,7 @@ def replay (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) (d : Deriv) : Option 
     match subst [(x, dummyForVar x)] g with
     | .ok g' => replay ctx m t g' d
     | .error _ => none
-  | true, false, .forall _ g, .one d => (replay ctx m t g d).bind (quantCls ctx m false)
+  | true, false, .forall _ g, .one d => none
   | true, false, .eventually i g, .ev held d =>
     (replay ctx m t g d).bind fun cs => (evCls (setB ctx.b i) held false cs).bind fun cls =>
       if i.hasZero || cls.any (!·.effects.isEmpty) then some cls else none

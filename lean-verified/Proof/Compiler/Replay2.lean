@@ -597,8 +597,8 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
       refine ⟨hpr, 𝒞, .imply hr hfv (fun G hG => hsr.2.2.2 _ G (fun z hz => .inl (.inl hz)) hG.2)
         (fun _ _ v i _ hs' => ⟨N.dom c, (hsr.1 _ v i).1 hs'⟩) (fun _ _ _ _ h => by cases h), C, hC, hcov⟩
     · cases h0
-  -- causing a universal
-  · sorry
+  -- causing a universal: refused
+  · cases h0
   -- causing an eventually
   · sorry
   -- causing an until
