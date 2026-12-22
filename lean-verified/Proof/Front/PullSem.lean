@@ -10,6 +10,8 @@ import Proof.Front.QuantFvRev
 namespace EnfflashVerified.Front
 open Paper Logic Efc
 
+set_option linter.unusedSectionVars false
+
 variable {V : Type} {S : EnfflashCore.Sem V} {ν : Type} [VarLike ν] [LawfulBEq ν] {N : Names ν V}
 
 /-- The let of a compiled let. -/
@@ -155,5 +157,89 @@ theorem good_binary {mk : G ν → G ν → Form ν Unit} (op : UFormula S.voc �
     by rw [hnm]; exact hn, hw, fun σ hno => ?_⟩
   obtain ⟨r1, r2⟩ := hr σ hno
   exact hrel _ _ _ _ _ _ (extL_τ _ σ) r1 r2
+
+theorem varsList_vars {Voc : Vocabulary} : ∀ (xs : List Voc.𝕍), Term.varsList (xs.map Term.var) = {x | x ∈ xs}
+  | [] => by simp [Term.varsList]
+  | x :: xs => by
+    simp only [List.map_cons, Term.varsList, Term.vars, varsList_vars xs]
+    ext y; simp [or_comm, eq_comm]
+
+/-- **A lifted let**, from its body: the event at the body's free variables. -/
+theorem lift_step {Voc : Vocabulary} {La : List (LetB Voc)} {F : Set Voc.ℰ} {φ B : UFormula Voc} (E : Voc.ℰ)
+    (xs : List Voc.𝕍) (hw : WfL F La) (hnB : B.names ⊆ F ∪ lnames La)
+    (hr : ∀ σ, NoEv σ (lnames La) → Rel (extL La σ) σ φ B) (hB : B.fv = {x | x ∈ xs}) (hφ : φ.fv = B.fv)
+    (hE : E ∉ lnames La) (hι : Voc.ι E = xs.length) :
+    WfL F (La ++ [(E, xs, B)]) ∧ (UFormula.pred E (xs.map Term.var)).names ⊆ F ∪ lnames (La ++ [(E, xs, B)]) ∧
+    (UFormula.pred E (xs.map Term.var)).fv = φ.fv ∧
+    ∀ σ, NoEv σ (lnames (La ++ [(E, xs, B)])) →
+      Rel (extL (La ++ [(E, xs, B)]) σ) σ φ (UFormula.pred E (xs.map Term.var)) := by
+  refine ⟨WfL.append hw ⟨hnB, trivial⟩, ?_, ?_, fun σ hno v hv i => ?_⟩
+  · intro e he
+    simp only [UFormula.names, Set.mem_singleton_iff] at he; subst he
+    exact .inr (by simp [lnames])
+  · simp only [UFormula.fv]; rw [varsList_vars, hφ, hB]
+  · rw [lnames_append] at hno
+    have hσ : NoEv σ (lnames La) := fun j ev hev he => hno j ev hev (.inl he)
+    have hσE : NoEv σ {E} := fun j ev hev he => hno j ev hev (.inr (by simp [lnames, he]))
+    rw [lift_sat La E xs B σ v i hE hσE (by rw [hB]) (fun x hx => hv x (by rw [hφ, hB]; exact hx)) hι]
+    exact hr σ hσ v hv i
+
+theorem terms_vars : ∀ (xs : List ν), terms (S := S) N (xs.map Efc.Term.var) = (xs.map N.var).map Paper.Term.var
+  | [] => rfl
+  | x :: xs => by simp only [List.map_cons, terms, term, terms_vars xs]
+
+theorem formula_liftPred (p : String) (i : Nat) (xs : List ν) :
+    formula (S := S) N (liftPred p i xs) = some (.pred (N.ev (p ++ toString i)) ((xs.map N.var).map Paper.Term.var)) := by
+  simp only [liftPred, dummy, formula, form, terms_vars]
+
+theorem letB_lift (p : String) (i : Nat) (xs : List ν) (body : Form ν Unit) (o : G ν) {B : UFormula S.voc}
+    (hB : formula N (dummy body) = some B) :
+    letB (S := S) N (liftDef p i xs body o) = some (N.ev (p ++ toString i), xs.map N.var, B) := by
+  simp only [letB, liftDef, hB, List.map_map, Option.bind_eq_bind, Option.bind_some]
+  rfl
+
+theorem letsB_single {d : LetDef ν} {b : LetB S.voc} (h : letB N d = some b) : letsB (S := S) N [d] = some [b] := by
+  simp [letsB, h, pure]
+
+/-- The name of the last let is not of the others. -/
+theorem last_apart (hinj : Function.Injective N.ev) {la : List (LetDef ν)} {d : LetDef ν} {La : List (LetB S.voc)}
+    (hL : letsB N la = some La) (hnd : ((la ++ [d]).map (·.name)).Nodup) : N.ev d.name ∉ lnames La := by
+  intro h
+  obtain ⟨d', hd', he⟩ := (mem_lnames hL).1 h
+  have := hinj he
+  simp only [List.map_append, List.map_cons, List.map_nil] at hnd
+  have := List.nodup_append.1 hnd
+  exact this.2.2 d'.name (List.mem_map_of_mem hd') d.name (by simp) ‹_›
+
+theorem fv_list_set (xs : List ν) : {y | ∃ x ∈ xs, N.var x = y} = {x | x ∈ xs.map N.var} := by
+  ext y; simp
+
+/-- A past connective the compiler lifts to a let (`prev`, `once`, `historically`). -/
+theorem good_lift {mk : G ν → Form ν Unit} (op : UFormula S.voc → UFormula S.voc)
+    (hfv : ∀ ψ, (op ψ).fv = ψ.fv) (hnm : ∀ ψ, (op ψ).names = ψ.names)
+    (hrel : ∀ σ₁ σ₂ φ ψ, σ₁.τ = σ₂.τ → Rel σ₁ σ₂ φ ψ → Rel σ₁ σ₂ (op φ) (op ψ))
+    (hf : ∀ x i (φ : UFormula S.voc), formula N (F.mk (mk x) i) = some φ ↔ ∃ ψ, formula N x = some ψ ∧ φ = op ψ)
+    (hev : ∀ x i, F.freeEv (F.mk (mk x) i) = F.freeEv x) (hinj : Function.Injective N.ev)
+    {f f' : G ν} {la : List (LetDef ν)} {p : String} {n : Nat} {o : G ν} (info : Unit) (h : PullGood S N f f' la)
+    (hfvc : ∀ ψ : UFormula S.voc, formula N f' = some ψ → ψ.fv = {y | ∃ x ∈ fv f', N.var x = y})
+    (hnd : ((la ++ [liftDef p n (fv f') (mk f') o]).map (·.name)).Nodup)
+    (hι : S.voc.ι (N.ev (p ++ toString n)) = (fv f').length) :
+    PullGood S N (.mk (mk f) info) (liftPred p n (fv f')) (la ++ [liftDef p n (fv f') (mk f') o]) := by
+  intro φ hφ
+  obtain ⟨φ', h0, rfl⟩ := (hf f info φ).1 hφ
+  obtain ⟨La, ψ', hL, hψ, hfv', hn, hw, hr⟩ := h φ' h0
+  have hB : formula N (dummy (mk f')) = some (op ψ') := (hf f' () _).2 ⟨ψ', hψ, rfl⟩
+  have hL' : letsB (S := S) N (la ++ [liftDef p n (fv f') (mk f') o]) =
+      some (La ++ [(N.ev (p ++ toString n), (fv f').map N.var, op ψ')]) := by
+    rw [letsB_append, hL, letsB_single (letB_lift p n (fv f') (mk f') o hB)]; rfl
+  have hE := last_apart hinj hL hnd
+  simp only [liftDef] at hE
+  have hfvB : (op ψ').fv = {x | x ∈ (fv f').map N.var} := by rw [hfv, hfvc ψ' hψ, fv_list_set]
+  obtain ⟨hw', hn', hfv'', hr'⟩ := lift_step (F := evs N (F.freeEv f)) (φ := op φ') _ ((fv f').map N.var) hw
+    (by rw [hnm]; exact hn) (fun σ hno => hrel _ _ _ _ (extL_τ La σ) (hr σ hno)) hfvB
+    (by rw [hfv, hfv, hfv']) hE (by rw [hι, List.length_map])
+  refine ⟨_, _, hL', formula_liftPred p n (fv f'), hfv'', ?_, ?_, hr'⟩
+  · rw [hev]; exact hn'
+  · rw [hev]; exact hw'
 
 end EnfflashVerified.Front
