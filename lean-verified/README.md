@@ -692,6 +692,10 @@ is left relates them to the formula the compiler was given.
   (`asked_pred`) and the body trigger holds (`guarded_trigger`); the body part names no
   obligation (`letTriggersReservedOk`, `let_body_reserved`).
 
+  `let_obl` turns this into a let's obligation (`LetObl`, so `OblSem` by `oblsem_list`) on
+  `withObl σA Γ` with base `σA`, given the let's meaning (`LetMeans`), the `Rw` derivation of
+  its body with the alternative its replayed clauses cover, and its parameters' well-formedness.
+
   Left for `Covered`: discharging `ex_delay`'s hypotheses, the agreement of `S'` with the
   engine's structure on triggers (`htrans`, `SameAt`); then `OblSem` (`oblsem_list`, the lets'
   clauses, with obligations asked on the structure without virtual events), `Mean.Arity`, and
