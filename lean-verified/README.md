@@ -842,6 +842,10 @@ is left relates them to the formula the compiler was given.
   structure, the input has no events of the let names `LN` (`Adm`), which are not causable, and
   `φ` follows from `□ (let L in φ')` on structures without `LN` events (the normal forms, still a
   hypothesis).
+- **The front end's normal forms** (`Proof/Front/`, C4): `Equiv` (same free variables, same models
+  on every structure) is a congruence for every connective, `let` and aggregations included
+  (`Front/Equiv.lean`). `formula_push` (`Front/PushNegs.lean`): `pushNegs p f` means `f` if `p`, `¬f`
+  otherwise. Next: the other passes of `lformula` (most are `partial def`s, to make total first).
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
   rewrite the formula: each rewrite must keep its meaning.
 
