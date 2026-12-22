@@ -49,6 +49,31 @@ partial def inexact (pos : Bool := true) (f : Enf.TF) : List String :=
   | .flet .. | .flet' .. => []
   | _ => bad "temporal" pos
 
+/-- The constructs of the formula before `pullLets` that `pullLets` treats specially. -/
+partial def pullFeatures (f : TyFormula) : List String :=
+  let sub := match f.form with
+    | .TT | .FF | .eqConst .. | .pred .. => []
+    | .pred' _ _ g => pullFeatures g
+    | .flet' _ _ _ g h => pullFeatures g ++ pullFeatures h
+    | .flet _ _ _ g h => pullFeatures g ++ pullFeatures h
+    | .neg g | .exists _ g | .forall _ g | .prev _ g | .next _ g | .once _ g | .eventually _ g
+    | .historically _ g | .always _ g | .type g _ | .label _ g | .agg _ _ _ _ g | .top _ _ _ _ g => pullFeatures g
+    | .imp _ g h | .since _ _ g h | .until _ _ g h => pullFeatures g ++ pullFeatures h
+    | .and _ gs | .or _ gs => gs.flatMap pullFeatures
+  let here := match f.form with
+    | .pred' .. => ["pred'"]
+    | .flet' .. => ["flet'"]
+    | .flet _ ty _ g _ =>
+      if Enftype.isSuppressable ty || Enftype.isCausable ty || height g > 1 then ["flet-pulled"] else ["flet-inline"]
+    | .exists x g => if (fv g).contains x then ["exists"] else ["exists-void"]
+    | .forall x g => if (fv g).contains x then ["forall"] else ["forall-void"]
+    | .prev .. => ["prev"] | .once .. => ["once"] | .historically .. => ["historically"]
+    | .agg .. => ["agg"] | .top .. => ["top"] | .since .. => ["since"] | .until .. => ["until"]
+    | .next .. => ["next"] | .eventually .. => ["eventually"] | .always .. => ["always"]
+    | .type .. => ["type"] | .label .. => ["label"]
+    | _ => []
+  here ++ sub
+
 def main (args : List String) : IO UInt32 := do
   match args with
   | stage :: f :: rest =>
@@ -76,6 +101,13 @@ def main (args : List String) : IO UInt32 := do
         pure out)
       match r with
       | .ok out => IO.println (" ".intercalate out); return 0
+      | .error e => IO.println s!"error {e}"; return 0
+    | "pull-stats" =>
+      match (do prepull true (n := 8) (← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars))) with
+      | .ok f =>
+        let fs := pullFeatures f
+        let ks := fs.eraseDups
+        IO.println (" ".intercalate (ks.map fun k => s!"{k}:{(fs.filter (· == k)).length}")); return 0
       | .error e => IO.println s!"error {e}"; return 0
     | "dump-prepull" =>
       let n := ((← IO.getEnv "PREPULL_N").bind String.toNat?).getD 8

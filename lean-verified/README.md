@@ -851,8 +851,17 @@ is left relates them to the formula the compiler was given.
   what the input means (variables numbered injectively). The check is made after `typeFormula`
   too (`frontOk`: the typed formula without its types, `erase`, is α-equivalent to the formula
   given), and `front_equiv` (`Front/Erase.lean`) gives that the typed formula, its variable
-  `(x, t)` numbered as `x` (`liftN`), means what the formula given means. Next: the passes of
-  `lformula` (most are `partial def`s, to make total first).
+  `(x, t)` numbered as `x` (`liftN`), means what the formula given means.
+  `pass_equiv` (`Front/Pass.lean`): a pass whose result passes `passOk` keeps the meaning (the
+  translation reads `pred'`/`flet'` as `pred`/`flet`, `formula_spec`). `push_equiv`
+  (`Front/PushQuants.lean`, `pushQuants` now total): `pushQuants qs f` means the quantifiers `qs`
+  applied to `f`, when variables with the same number are equal; `push_top` gives
+  `pushQuants [] f ≡ f` for typed formulas whose names have one type each. Its pieces: quantifier
+  prefixes and mini-scoping of `∃`/`∀` blocks over `∧`/`∨` (`minis_conj`, `minis_disj` and their
+  duals), commutation with `●`, `◆`, `■` and lets, void quantifiers (nonempty domain)
+  (`Front/Quant.lean`), the compiler's free variables cover the formula's (`formula_efv`,
+  `Front/QuantFv.lean`), and what `sortQuants` returns (`sortQuants_spec`). Next: `pullLets`
+  (and the final `acSimplify` and `□` strip).
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
   rewrite the formula: each rewrite must keep its meaning.
 
