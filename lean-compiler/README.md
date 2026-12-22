@@ -365,6 +365,11 @@ filter name no obligation.
 The CLI and the engine's entry point (`efc_compile`) call `compileChecked`: `revalidate` first
 rebuilds the formula's clauses with `replay` from the derivation of the chosen solution, which
 `extract` now keeps in the `TNFormula` (`mainReplay`, with the context and lets of `types`).
+The lets' clauses are rebuilt the same way: the type checker records, for each let and type,
+how its clauses were made (`LetRecipe`: the parts' bodies with their context, lets and type,
+and the filter conjunct of `since`), `extract` keeps the chosen solution's derivation with it
+(`TLet.checks`, `TNFormula.letChecks`), and `rebuildLet` replays each part, then applies
+`fixSols`, the request guard (`guardLetClause`) and the conjunct.
 These are the clauses `replaySols` already checked, so the output is unchanged (332/332); the
 proof reads the clauses as `replay`'s output (`checked_main`) and needs no reasoning about
 `extract`, which runs the SMT solver in `IO`.

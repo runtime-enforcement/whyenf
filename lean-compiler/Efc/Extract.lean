@@ -129,6 +129,8 @@ structure TLet where
   filterTrigger : Option Trigger
   forceFilter : Bool := false
   probeFilter : Bool := false
+  /-- How `clauses` were made: a recipe and the chosen solution's derivation, per type. -/
+  checks : List (LetRecipe × Deriv) := []
 
 instance : ToSexp TLet where
   toSexp ld := .list [.atom ld.name, toSexp ld.enftype,
@@ -147,6 +149,8 @@ structure TNFormula where
   /-- What the clauses of the formula are replayed from: the context, the lets, the formula and
       the derivation of the solution. -/
   mainReplay : Option ((Span × Bool × List LetD) × LetMap × TF × Deriv) := none
+  /-- How the lets' clauses were made: `clauses.drop mainCount` is their rebuilt clauses, reversed. -/
+  letChecks : List (LetRecipe × Deriv) := []
 
 instance : ToSexp TNFormula where
   toSexp t := .list [.list (t.letNames.map .atom),
@@ -154,18 +158,27 @@ instance : ToSexp TNFormula where
     .list (t.clauses.map toSexp)]
 
 /-- `find_let_clauses`; `none` stands for the exception `No_let_clauses`. -/
-def findLetClauses (m : LetMap) (sol : BMap) (key : String) (cau : Bool) : Option (List Clause) :=
+def findLetClauses (m : LetMap) (sol : BMap) (key : String) (cau : Bool) : Option (List Clause × Option Deriv) :=
   match m.find key with
   | some df =>
     if (sol.find key).isSome then
       let chosen := match (if cau then df.cauSols else df.supSols) with
         | .impossible _ => none
         | .possible sols => sols.find? fun (s : Sol) => (Constr.solve (Constr.acSimplify s.2.1)).any (entails sol)
-      chosen.map (·.1)
-    else some []
-  | none => some []
+      chosen.map fun s => (s.1, some s.2.2)
+    else some ([], none)
+  | none => some ([], none)
 
-def compileLets (m : LetMap) (sol : BMap) : Except String (Option (AMap TLet)) := do
+/-- The recipe of the clauses `findLetClauses` found, with their derivation. -/
+def letCheck (recipes : List (String × LetRecipe)) (key : String) (cau : Bool) :
+    Option Deriv → List (LetRecipe × Deriv)
+  | some d => match recipes.lookup (key ++ if cau then "#cau" else "#sup") with
+    | some r => [(r, d)]
+    | none => []
+  | none => []
+
+def compileLets (m : LetMap) (sol : BMap) (recipes : List (String × LetRecipe) := []) :
+    Except String (Option (AMap TLet)) := do
   let out ← m.mapM fun (k, le) => do
     let enftype : Option Enftype ← match sol.find le.name with
       | some c => do let e ← c.solve; pure (some e)
@@ -178,16 +191,20 @@ def compileLets (m : LetMap) (sol : BMap) : Except String (Option (AMap TLet)) :
       | some sw => lift (Switch.toFormula true sw)
       | none => le.body
     let bodyNeg := le.switchNeg.map fun sw => lift (Switch.toFormula true sw)
-    let clauses : Option (List Clause) := match enftype with
+    let one (cau : Bool) : Option (List Clause × List (LetRecipe × Deriv)) :=
+      (findLetClauses m sol le.name cau).map fun (cs, d) => (cs, letCheck recipes le.name cau d)
+    let clauses : Option (List Clause × List (LetRecipe × Deriv)) := match enftype with
       | some et =>
         if Enftype.isCausable et && Enftype.isSuppressable et then
-          (· ++ ·) <$> findLetClauses m sol le.name true <*> findLetClauses m sol le.name false
-        else if Enftype.isCausable et then findLetClauses m sol le.name true
-        else if Enftype.isSuppressable et then findLetClauses m sol le.name false
-        else some []
-      | none => some []
-    let mkT (clauses : List Clause) : TLet := { name := le.name, enftype, args := le.args, bodyPos, bodyNeg, switchPos := le.switchPos, switchNeg := le.switchNeg, clauses, filterTrigger := le.filterTrigger }
-    return clauses.map fun clauses => (k, mkT clauses)
+          (fun (a, x) (b, y) => (a ++ b, x ++ y)) <$> one true <*> one false
+        else if Enftype.isCausable et then one true
+        else if Enftype.isSuppressable et then one false
+        else some ([], [])
+      | none => some ([], [])
+    let mkT (clauses : List Clause) (checks : List (LetRecipe × Deriv)) : TLet :=
+      { name := le.name, enftype, args := le.args, bodyPos, bodyNeg, switchPos := le.switchPos,
+        switchNeg := le.switchNeg, clauses, filterTrigger := le.filterTrigger, checks }
+    return clauses.map fun (clauses, checks) => (k, mkT clauses checks)
   return out.mapM id
 
 /-! ### `downgrade_filter_lets` -/
@@ -611,10 +628,11 @@ def trySolution (sg : Sig) (nf : NFormula) (clauses : List Clause) (constr : Con
   match Constr.solve constr with
   | [] => return none
   | sol :: _ =>
-    match ← (compileLets nf.letMap sol : Except String _) with
+    match ← (compileLets nf.letMap sol nf.recipes : Except String _) with
     | none => return none
     | some letMap =>
       let letClauses := ((letMap.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)).flatMap (·.clauses)
+      let letChecks := ((letMap.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)).flatMap (·.checks)
       let mainCount := clauses.length
       let clauses := clauses ++ letClauses.reverse
       let held := clauses.flatMap fun c => c.effects.filterMap fun
@@ -630,7 +648,7 @@ def trySolution (sg : Sig) (nf : NFormula) (clauses : List Clause) (constr : Con
       if conflict || flow then return none
       let letMap := downgradeFilterLets letMap clauses
       return some { letNames := nfLetNames, letMap, clauses, mainCount,
-                    mainReplay := nf.mainReplay.map fun (c, m, f) => (c, m, f, d) }
+                    mainReplay := nf.mainReplay.map fun (c, m, f) => (c, m, f, d), letChecks }
 
 def extract (sg : Sig) (nf : NFormula) : ExceptT String IO TNFormula := do
   match nf.sols with

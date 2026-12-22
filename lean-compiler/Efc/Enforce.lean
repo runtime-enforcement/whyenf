@@ -360,6 +360,24 @@ instance : ToSexp LetD where
 
 abbrev LetMap := AMap LetD
 
+/-- How one part of a let's clauses was made: `replay` of the part's body (with the context's span,
+    table flag and held lets, the lets so far and the type), then `fixSols` and the guard. -/
+structure LetPart where
+  b : Span
+  allowTable : Bool
+  held : List LetD
+  m : LetMap
+  t : Enftype
+  body : TF
+
+/-- How the clauses of a let for one type were made: from its parts, which a solution's
+    derivation lists (`.all`) when there are several, with `extra` added to each filter. -/
+structure LetRecipe where
+  name : String
+  args : List (TVar × Option Ty)
+  parts : List LetPart
+  extra : Option TF := none
+
 /-- `Nformula.t`. -/
 structure NFormula where
   letNames : List String
@@ -369,6 +387,8 @@ structure NFormula where
   /-- What the solutions' clauses were replayed from: the context (but its signature), the lets
       and the formula. -/
   mainReplay : Option ((Span × Bool × List LetD) × LetMap × TF) := none
+  /-- How the lets' clauses were made (`St.recipes`). -/
+  recipes : List (String × LetRecipe) := []
 
 def sortedLets (m : LetMap) : List LetD :=
   (m.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
@@ -637,6 +657,8 @@ def fixSols (m : LetMap) (sols : List Sol) : List Sol :=
 structure St where
   held : List LetD := []
   unguarded : List Err := []
+  /-- The recipes of the lets' clauses, by `name ++ "#cau"` or `name ++ "#sup"`. -/
+  recipes : List (String × LetRecipe) := []
 
 abbrev EM := StateT St (Except String)
 
@@ -1153,31 +1175,53 @@ def replaySols (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) (v : Sols) : Exce
 
 /-! ### Lets (`type_let`) -/
 
-def typeLetAuxSols (ctx : Ctx) (m : LetMap) (ld : LetD) : EM (Sols × Sols) := do
+/-- A let's clause: the request for the let, first in each conjunction of guards. -/
+def guardLetClause (e : String) (args : List TT) (t : Enftype) (cl : Clause) : Clause :=
+  let n := if Enftype.isCausable t then s!"Cau_{e}" else s!"Sup_{e}"
+  let g := mkF (.pred n args)
+  { cl with trigger := { guards := if cl.trigger.guards.isEmpty then [[g]] else cl.trigger.guards.map (g :: ·),
+                         filter := cl.trigger.filter } }
+
+/-- The clauses of a let for one type, rebuilt from its recipe and a solution's derivation. -/
+def rebuildLet (sg : Sig) (r : LetRecipe) (d : Deriv) : Option (List Clause) := do
+  let ds ← match r.parts, d with
+    | [_], d => some [d]
+    | ps, .all ds => if ds.length = ps.length then some ds else none
+    | _, _ => none
+  let css ← (r.parts.zip ds).mapM fun (p, d) =>
+    (replay { sg, b := p.b, allowTable := p.allowTable, held := p.held } p.m p.t p.body d).map fun cs =>
+      ((fixSols p.m [(cs, Constr.conj [], Deriv.leaf)]).flatMap (·.1)).map
+        (guardLetClause r.name (r.args.map fun (v, _) => dummyVar v) p.t)
+  let cs := css.flatten
+  match r.extra with
+  | some x => some ((withFilter (fun flt => andN [flt, x]) [(cs, Constr.conj [], Deriv.leaf)]).flatMap (·.1))
+  | none => some cs
+
+def typeLetAuxSols (ctx : Ctx) (m : LetMap) (ld : LetD) : EM (Sols × Sols × LetPart × LetPart) := do
   let args := ld.args.map fun (v, _) => dummyVar v
   let cau ← aux ctx m Enftype.cau ld.body
-  let cau ← liftE (replaySols { ctx with held := (← get).held } m Enftype.cau ld.body cau)
+  let heldC := (← get).held
+  let cau ← liftE (replaySols { ctx with held := heldC } m Enftype.cau ld.body cau)
   let sup ← aux ctx m Enftype.sup ld.body
-  let sup ← liftE (replaySols { ctx with held := (← get).held } m Enftype.sup ld.body sup)
+  let heldS := (← get).held
+  let sup ← liftE (replaySols { ctx with held := heldS } m Enftype.sup ld.body sup)
+  let partC : LetPart := { b := ctx.b, allowTable := ctx.allowTable, held := heldC, m, t := .cau, body := ld.body }
+  let partS : LetPart := { b := ctx.b, allowTable := ctx.allowTable, held := heldS, m, t := .sup, body := ld.body }
   let cau := cau.map (fixSols m)
   let sup := sup.map (fixSols m)
   let setEnftype (e : String) (t : Enftype) (s : Sol) : Sol :=
     let (clauses, constr, d) := s
-    (clauses.map fun cl =>
-      let n := if Enftype.isCausable t then s!"Cau_{e}" else s!"Sup_{e}"
-      let g := mkF (.pred n args)
-      { cl with trigger := { guards := if cl.trigger.guards.isEmpty then [[g]] else cl.trigger.guards.map (g :: ·),
-                             filter := cl.trigger.filter } },
-     Constr.acSimplify (.conj [constr, .geq e t, .leq e t]), d)
-  return (cau.map (·.map (setEnftype ld.name Enftype.cau)), sup.map (·.map (setEnftype ld.name Enftype.sup)))
+    (clauses.map (guardLetClause e args t), Constr.acSimplify (.conj [constr, .geq e t, .leq e t]), d)
+  return (cau.map (·.map (setEnftype ld.name Enftype.cau)), sup.map (·.map (setEnftype ld.name Enftype.sup)),
+    partC, partS)
 
 def typeLetAux (ctx : Ctx) (m : LetMap) (ld : LetD) (trigger : Trigger) :
-    EM (Sols × Sols × Trigger × Option Trigger) := do
-  let (cau, sup) ← typeLetAuxSols ctx m ld
+    EM (Sols × Sols × Trigger × Option Trigger × LetPart × LetPart) := do
+  let (cau, sup, partC, partS) ← typeLetAuxSols ctx m ld
   let pos := { trigger with filter := ← liftE (makePastOnly true trigger.filter) }
   let neg := { trigger with filter := ← liftE (makePastOnly false trigger.filter) }
   let negOpt := if mkF pos.filter.form == mkF neg.filter.form then none else some neg
-  return (cau, sup, pos, negOpt)
+  return (cau, sup, pos, negOpt, partC, partS)
 
 def detectIncrementalOnce (m : LetMap) (op : AggOp) (f : TF) : Option String :=
   let fast := match op with | .sum | .cnt | .avg | .min | .max => true | _ => false
@@ -1189,6 +1233,10 @@ def detectIncrementalOnce (m : LetMap) (op : AggOp) (f : TF) : Option String :=
         | _ => none
       | none => none
     | _ => none
+
+/-- Record how the clauses of `ld` for a type were made. -/
+def recipe (ld : LetD) (kind : String) (parts : List LetPart) (extra : Option TF) : EM Unit :=
+  modify fun st => { st with recipes := (ld.name ++ kind, { name := ld.name, args := ld.args, parts, extra }) :: st.recipes }
 
 def typeLet (ctx : Ctx) (m : LetMap) (errors : List Err) (ld : LetD) : EM (LetMap × List Err) := do
   let body := ld.body
@@ -1204,21 +1252,24 @@ def typeLet (ctx : Ctx) (m : LetMap) (errors : List Err) (ld : LetD) : EM (LetMa
     | .impossible ef, _ => return (m, ef :: errors)
     | _, .impossible eg => return (m, eg :: errors)
     | .possible [tf], .possible [tg] =>
-      let (_, supF, posF, negF') ← typeLetAux ctx m { ld with body := f } tf
-      let (cauG, supG, posG, negG') ← typeLetAux ctx m { ld with body := g } tg
+      let (_, supF, posF, negF', _, pSF) ← typeLetAux ctx m { ld with body := f } tf
+      let (cauG, supG, posG, negG', pCG, pSG) ← typeLetAux ctx m { ld with body := g } tg
       let swPos := Switch.since i posF posG
       let swNeg := match negF', negG' with | some a, some b => some (Switch.since i a b) | _, _ => none
       let (cau, sup) := if i.hasZero then (cauG, Verdict.conj mergeClausesConstr supF supG)
         else (Verdict.impossible (.formula (some "since") g Enftype.cau), supF)
       let cau := cau.map (withFilter fun flt => andN [flt, negF self])
       let sup := sup.map (withFilter fun flt => andN [flt, self])
+      recipe ld "#cau" [pCG] (some (negF self))
+      recipe ld "#sup" (if i.hasZero then [pSF, pSG] else [pSF]) (some self)
       return (m.set ld.name { ld with cauSols := cau, supSols := sup, switchPos := some swPos, switchNeg := swNeg }, errors)
     | _, _ => return (m, errors)
   | .once i f =>
     match normalizeTrigger ctx m none (Trigger.make f) true with
     | .impossible e => return (m, e :: errors)
     | .possible [trigger] =>
-      let (cau, _, pos, neg) ← typeLetAux ctx m { ld with body := f } trigger
+      let (cau, _, pos, neg, pC, _) ← typeLetAux ctx m { ld with body := f } trigger
+      recipe ld "#cau" [pC] none
       let cau := if i.hasZero then cau else .impossible (.formula (some "once") g0 Enftype.cau)
       return (m.set ld.name { ld with cauSols := cau, switchPos := some (.once i pos), switchNeg := neg.map .now }, errors)
     | _ => return (m, errors)
@@ -1226,14 +1277,14 @@ def typeLet (ctx : Ctx) (m : LetMap) (errors : List Err) (ld : LetD) : EM (LetMa
     match normalizeTrigger ctx m none (Trigger.make f) true with
     | .impossible e => return (m, e :: errors)
     | .possible [trigger] =>
-      let (_, _, pos, _) ← typeLetAux ctx m { ld with body := f } trigger
+      let (_, _, pos, _, _, _) ← typeLetAux ctx m { ld with body := f } trigger
       return (m.set ld.name { ld with switchPos := some (.prev i pos) }, errors)
     | _ => return (m, errors)
   | .agg rv op term groups f =>
     match normalizeTrigger ctx m none (Trigger.make f) true with
     | .impossible e => return (m, e :: errors)
     | .possible [trigger] =>
-      let (_, _, pos, _) ← typeLetAux ctx m { ld with body := f } trigger
+      let (_, _, pos, _, _, _) ← typeLetAux ctx m { ld with body := f } trigger
       let ai : AggInfo := { op, term, groups, result := (rv, rv.2), incremental := detectIncrementalOnce m op f }
       return (m.set ld.name { ld with switchPos := some (.agg ai pos) }, errors)
     | _ => return (m, errors)
@@ -1241,7 +1292,7 @@ def typeLet (ctx : Ctx) (m : LetMap) (errors : List Err) (ld : LetD) : EM (LetMa
     match normalizeTrigger ctx m none (Trigger.make f) true with
     | .impossible e => return (m, e :: errors)
     | .possible [trigger] =>
-      let (_, _, pos, _) ← typeLetAux ctx m { ld with body := f } trigger
+      let (_, _, pos, _, _, _) ← typeLetAux ctx m { ld with body := f } trigger
       let ti : TopInfo := { fn, args := targs, groups, results := results.map fun v => (v, v.2) }
       return (m.set ld.name { ld with switchPos := some (.top ti pos) }, errors)
     | _ => return (m, errors)
@@ -1259,7 +1310,9 @@ def typeLet (ctx : Ctx) (m : LetMap) (errors : List Err) (ld : LetD) : EM (LetMa
         modify fun st => { st with unguarded := st.unguarded ++ [.rule "unguarded"] }
       return (m, errors)
     | .possible [trigger] =>
-      let (cau, sup, pos, neg) ← typeLetAux ctx m ld trigger
+      let (cau, sup, pos, neg, pC, pS) ← typeLetAux ctx m ld trigger
+      recipe ld "#cau" [pC] none
+      recipe ld "#sup" [pS] none
       let ld' := { ld with cauSols := cau, supSols := sup, switchPos := some (.now pos), switchNeg := neg.map .now }
       return (m.set ld.name ld', errors)
     | _ => return (m, errors)
@@ -1289,7 +1342,8 @@ def types (ctx : Ctx) (norm : LFormula TVar) : Except String (Verdict NFormula) 
         let letNames := (lets ++ st.held).map (·.name)
         let letMap := st.held.foldl (fun (m : LetMap) h => AMap.set m h.name h) m
         let mainReplay := some ((ctx.b, ctx.allowTable, st.held), m, norm.formula)
-        return .possible [{ letNames, letMap, sols, heldNames := st.held.map (·.name), mainReplay }]
+        let recipes := st.recipes
+        return .possible [{ letNames, letMap, sols, heldNames := st.held.map (·.name), mainReplay, recipes }]
     | errors => return .impossible (.conj errors)
   run.run' {}
 

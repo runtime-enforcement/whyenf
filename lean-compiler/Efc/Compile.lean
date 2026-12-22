@@ -1637,14 +1637,17 @@ def Program.toString (pg : Program) : Except String String := do
   return out
 
 /-- The formula's clauses rebuilt by `replay` from the derivation of the solution, which is
-    how they were checked when they were made (`replaySols`): what the proof of the compiler
-    reads them as. -/
+    how they were checked when they were made (`replaySols`), and the lets' clauses rebuilt
+    from their recipes (`rebuildLet`): what the proof of the compiler reads them as. -/
 def revalidate (sg : Sig) (tnf : TNFormula) : Except String TNFormula :=
   match tnf.mainReplay with
   | some ((b, allowTable, held), m, f, d) =>
-    match Enf.replay { sg, b, allowTable, held } m .cau f d with
-    | some cs => pure { tnf with clauses := cs ++ tnf.clauses.drop tnf.mainCount, mainCount := cs.length }
-    | none => throw "the formula's clauses do not replay"
+    match Enf.replay { sg, b, allowTable, held } m .cau f d,
+        tnf.letChecks.mapM fun (r, d) => Enf.rebuildLet sg r d with
+    | some cs, some lcs =>
+      pure { tnf with clauses := cs ++ lcs.flatten.reverse, mainCount := cs.length }
+    | none, _ => throw "the formula's clauses do not replay"
+    | _, none => throw "the lets' clauses do not replay"
   | none => throw "the formula's clauses have no derivation"
 
 /-- `compile`, on the clauses that `revalidate` rebuilds. -/
