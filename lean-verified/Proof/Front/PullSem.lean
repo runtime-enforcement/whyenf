@@ -417,4 +417,92 @@ theorem good_flet (hinj : Function.Injective N.ev) {e : String} {ty : Enftype} {
     rw [hext.sat ψ hnB v i]
     exact hrB _ hnoB' v hv i
 
+theorem allExists_len : ∀ (h : G ν), (allExists h).1.length = (allExists h).2.length
+  | .mk (.exists x g) _ => by simp only [allExists, List.length_cons, allExists_len g]
+  | .mk (.TT) _ | .mk .FF _ | .mk (.eqConst ..) _ | .mk (.pred ..) _ | .mk (.pred' ..) _
+  | .mk (.flet ..) _ | .mk (.flet' ..) _ | .mk (.agg ..) _ | .mk (.top ..) _ | .mk (.neg ..) _
+  | .mk (.and ..) _ | .mk (.or ..) _ | .mk (.imp ..) _ | .mk (.forall ..) _ | .mk (.prev ..) _
+  | .mk (.next ..) _ | .mk (.once ..) _ | .mk (.eventually ..) _ | .mk (.historically ..) _
+  | .mk (.always ..) _ | .mk (.since ..) _ | .mk (.until ..) _ | .mk (.type ..) _
+  | .mk (.label ..) _ => rfl
+
+theorem names_exB {Voc : Vocabulary} : ∀ (B : List Voc.𝕍) (φ : UFormula Voc), (exB B φ).names = φ.names
+  | [], _ => rfl
+  | x :: B, φ => by rw [exB_cons]; exact names_exB B φ
+
+theorem allExists_formula : ∀ (h : G ν), (allExists h).2 ≠ [] → ∀ φ : UFormula S.voc, formula N h = some φ →
+    ∃ φb, formula N (allExists h).2.getLast! = some φb ∧ φ = exB ((allExists h).1.map N.var) φb
+  | .mk (.exists x g) i, _, φ, hφ => by
+    simp only [formula, form, Option.bind_eq_bind] at hφ
+    cases hg : formula (S := S) N g with
+    | none => simp [hg] at hφ
+    | some φg =>
+      simp only [hg, Option.bind_some, Option.some.injEq] at hφ; subst hφ
+      simp only [allExists]
+      by_cases hn : (allExists g).2 = []
+      · have h1 : (allExists g).1 = [] := List.eq_nil_of_length_eq_zero (by rw [allExists_len, hn]; rfl)
+        simp only [hn, h1, getLast!_one, List.map_cons, List.map_nil]
+        exact ⟨φg, hg, rfl⟩
+      · obtain ⟨φb, hb, rfl⟩ := allExists_formula g hn φg hg
+        rw [getLast!_cons' _ hn]
+        exact ⟨φb, hb, rfl⟩
+  | .mk (.TT) _, h, _, _ | .mk .FF _, h, _, _ | .mk (.eqConst ..) _, h, _, _ | .mk (.pred ..) _, h, _, _
+  | .mk (.pred' ..) _, h, _, _ | .mk (.flet ..) _, h, _, _ | .mk (.flet' ..) _, h, _, _
+  | .mk (.agg ..) _, h, _, _ | .mk (.top ..) _, h, _, _ | .mk (.neg ..) _, h, _, _ | .mk (.and ..) _, h, _, _
+  | .mk (.or ..) _, h, _, _ | .mk (.imp ..) _, h, _, _ | .mk (.forall ..) _, h, _, _ | .mk (.prev ..) _, h, _, _
+  | .mk (.next ..) _, h, _, _ | .mk (.once ..) _, h, _, _ | .mk (.eventually ..) _, h, _, _
+  | .mk (.historically ..) _, h, _, _ | .mk (.always ..) _, h, _, _ | .mk (.since ..) _, h, _, _
+  | .mk (.until ..) _, h, _, _ | .mk (.type ..) _, h, _, _ | .mk (.label ..) _, h, _, _ => by
+    simp [allExists] at h
+
+theorem addBack_formula {b' : G ν} {ψb : UFormula S.voc} (hb : formula N b' = some ψb) :
+    ∀ (xs : List ν) (fs : List (G ν)), xs.length = fs.length →
+      formula N (addBackExists b' xs fs) = some (exB (xs.map N.var) ψb)
+  | [], [], _ => by simp only [addBackExists, List.zip_nil_left, List.foldr_nil]; exact hb
+  | x :: xs, f :: fs, hl => by
+    have ih := addBack_formula hb xs fs (by simpa using hl)
+    simp only [addBackExists, List.zip_cons_cons, List.foldr_cons] at ih ⊢
+    simp only [formula, form, Option.bind_eq_bind] at ih ⊢
+    rw [ih]; rfl
+  | [], _ :: _, hl | _ :: _, [], hl => by simp at hl
+
+theorem formula_mk_form (g : G ν) (i : Unit) : formula (S := S) N (.mk g.form i) = formula N g := by
+  cases g; rfl
+
+/-- **`∃`**: the body of the `∃` chain pulled, then the chain lifted. -/
+theorem good_exists (hinj : Function.Injective N.ev) {x : ν} {f b' : G ν} {lb : List (LetDef ν)} {n1 : Nat}
+    (info : Unit) (h : PullGood S N (allExists (.mk (.exists x f) info)).2.getLast! b' lb)
+    (hfvc : ∀ φ : UFormula S.voc, formula N (F.mk (.exists x f) info) = some φ →
+      φ.fv = {y | ∃ z ∈ fv (F.mk (.exists x f) info), N.var z = y})
+    (hnd : ((lb ++ [existsDef n1 (.mk (.exists x f) info) b']).map (·.name)).Nodup)
+    (hι : S.voc.ι (N.ev ("Exists" ++ toString n1)) = (fv (F.mk (.exists x f) info)).length) :
+    PullGood S N (.mk (.exists x f) info) (liftPred "Exists" n1 (fv (F.mk (.exists x f) info)))
+      (lb ++ [existsDef n1 (.mk (.exists x f) info) b']) := by
+  intro φ hφ
+  set form : G ν := .mk (.exists x f) info
+  have hne : (allExists form).2 ≠ [] := by simp [form, allExists]
+  obtain ⟨φb, hb, rfl⟩ := allExists_formula form hne φ hφ
+  obtain ⟨Lb, ψb, hLb, hψb, hfvb, hnb, hwb, hrb⟩ := h φb hb
+  have hevq : F.freeEv (allExists form).2.getLast! = F.freeEv form := allExists_inv F.freeEv (fun _ _ _ => rfl) _ hne
+  rw [hevq] at hnb hwb
+  set ys := (allExists form).1.map N.var
+  have hB : formula (S := S) N (existsDef n1 form b').body = some (exB ys ψb) := by
+    simp only [existsDef, formula_mk_form]
+    exact addBack_formula hψb _ _ (allExists_len form)
+  have hd : letB (S := S) N (existsDef n1 form b') = some (N.ev ("Exists" ++ toString n1), (fv form).map N.var, exB ys ψb) := by
+    simp only [letB, hB, Option.bind_eq_bind, Option.bind_some]
+    simp [existsDef, List.map_map]
+  have hL : letsB (S := S) N (lb ++ [existsDef n1 form b']) =
+      some (Lb ++ [(N.ev ("Exists" ++ toString n1), (fv form).map N.var, exB ys ψb)]) := by
+    rw [letsB_append, hLb, letsB_single hd]; rfl
+  have hE := last_apart hinj hLb hnd
+  simp only [existsDef] at hE
+  have hφfv := hfvc _ hφ
+  have hfvB : (exB ys ψb).fv = {z | z ∈ (fv form).map N.var} := by
+    rw [fv_exB, hfvb, ← fv_exB, hφfv, fv_list_set]
+  obtain ⟨hw', hn', hfv'', hr'⟩ := lift_step (φ := exB ys φb) (B := exB ys ψb) _ ((fv form).map N.var) hwb
+    (by rw [names_exB]; exact hnb) (fun σ hno => rel_exB ys (hrb σ hno)) hfvB
+    (by rw [fv_exB, fv_exB, hfvb]) hE (by rw [hι, List.length_map])
+  exact ⟨_, _, hL, formula_liftPred "Exists" n1 (fv form), hfv'', hn', hw', hr'⟩
+
 end EnfflashVerified.Front
