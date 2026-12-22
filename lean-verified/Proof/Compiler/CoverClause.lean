@@ -181,3 +181,72 @@ theorem held_withObl (hC : Compat M N) {ctx : Enf.Ctx} {m : Enf.LetMap} {i : Efc
   exact main_trigger_withObl hC hg (fun n hn => by simpa [EF.reservedName] using hres n hn) hΓ hinj hinj' w j
 
 end EnfflashVerified
+
+namespace EnfflashVerified
+open Paper Efc Logic EnfflashCore LoadProof
+
+variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
+
+theorem guardObligation_delay (known : List String) {r : EF.RuleDef} (h : r.delay.isSome = true) :
+    EF.guardObligation known r = r := by
+  unfold EF.guardObligation
+  split_ifs with h1 h2 <;> first | rfl | simp_all
+
+theorem addGuard_gp {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} {g : EF.GP} {c : EF.EClause}
+    (h : EHolds M σ v i (EF.addGuard g c)) : GPHolds M σ v i g := by
+  obtain ⟨hp, -⟩ := h
+  unfold EF.addGuard at hp
+  cases hc : c.patterns with
+  | nil =>
+    simp only [hc] at hp
+    rcases hp with hp | ⟨k, hk, hall⟩
+    · cases hp
+    · rw [List.mem_singleton] at hk; subst hk; exact hall g (List.mem_singleton_self g)
+  | cons k ks =>
+    simp only [hc] at hp
+    rcases hp with hp | ⟨k', hk', hall⟩
+    · cases hp
+    · obtain ⟨k'', -, rfl⟩ := List.mem_map.1 hk'
+      exact hall g (List.mem_append_right _ (List.mem_singleton_self g))
+
+/-- **Where the loaded rule of a marked held effect holds, `_start` is a `_tp` event's value.** -/
+theorem held_start_tp {e : Enf.Effect} {hh : Enf.Held} (hhe : EF.Effect.held e = some hh) (hm : hh.marker = true)
+    {ctx : Enf.Ctx} {m : Enf.LetMap} {lf : LEff S.voc} (hcorr : EffCorr N ctx m e lf)
+    {labelOf : String → Option String} {trig : EF.EClause} {r : EF.RuleDef}
+    (hr : EF.effectRule labelOf trig e = some r) {known : List String} {σA σP σC : Str S.voc.toSignature}
+    {r' : EF.RuleDef} (href : RuleRef M σA (EF.guardObligation known r) r')
+    {ec : enfflash_core.eval.Clause V} {fr : Nat} (hL : Loaded M σP σC r'.trigger ec fr)
+    {j : ℕ} (hS : SameAt M σA σP j (EF.clauseNames r'.trigger)) {v : Val S.voc}
+    (hs : (Mean.clauseF (clauseBack S ec)).sat σC v j) :
+    ∃ ev ∈ σA.D j, ev.e = M.rel "_tp" ∧ ∃ d, ev.args = [d] ∧ v (M.var "_start") = some d := by
+  have h1 := loaded_eholds hL hs
+  have h2 := (eholds_congr hS v).2 h1
+  have h3 := href.2.2 v j h2
+  rw [guardObligation_delay known (held_delay hcorr hhe hr), (effectRule_out hr).1] at h3
+  simp only [hhe, Option.any_some, hm, if_true] at h3
+  obtain ⟨ev, hev, he, hargs⟩ := addGuard_gp h3
+  refine ⟨ev, hev, he, ?_⟩
+  revert hargs
+  generalize ev.args = xs
+  intro hargs
+  cases hargs with
+  | cons h0 hnil => cases hnil; exact ⟨_, rfl, h0⟩
+
+end EnfflashVerified
+
+namespace EnfflashVerified
+open Paper Efc Logic EnfflashCore LoadProof
+
+variable {S : Sem V} {M : EFNames V}
+
+/-- `hstart` of `clause_trigger` from a `_tp` event at every time-point of `σ`. -/
+theorem hstart_of {σ : Str S.voc.toSignature} {tpv : ℕ → V}
+    (htpIn : ∀ i, ∃ ev ∈ σ.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i]) (b : Bool) :
+    ∀ i, b = true → ∃ d, ∀ w : Val S.voc, w (M.var "_start") = some d → GPHolds M σ w i (EF.outTp "_start") := by
+  intro i _
+  obtain ⟨ev, hev, he, hargs⟩ := htpIn i
+  refine ⟨tpv i, fun w hw => ⟨ev, hev, he, ?_⟩⟩
+  rw [hargs]
+  exact List.Forall₂.cons hw List.Forall₂.nil
+
+end EnfflashVerified
