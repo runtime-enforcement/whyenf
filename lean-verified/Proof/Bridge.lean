@@ -100,12 +100,11 @@ theorem bridge_rule (hA : Mean.Arity X (τI X Cau Sup hρ hall) (DI X Cau Sup h�
     (hτ : SX.τ = (OS X Cau Sup hρ hall).τ)
     (hsig : ∀ m w, Signed α p ts (OS X Cau Sup hρ hall) w m → Signed α p ts SX w m)
     (hRS : ∀ j, RuleSat X Cau Sup hρ hall j (.rule ℓ α p ts dl nx c)) (Θ : Val Voc → Prop) (j : ℕ) :
-    ∀ w : Val Voc, w.Covers (ruleClause α p ts dl nx c ξ).vars → Θ w →
+    ∀ w : Val Voc, w.Covers V → Θ w →
       (ruleClause α p ts dl nx c ξ).trig.sat (OS X Cau Sup hρ hall) w j →
       (ruleClause α p ts dl nx c ξ).eff.Holds SX (dlI X Cau Sup hρ hall) w j := by
-  intro w hw _ htr
+  intro w hwV _ htr
   have hfv := Mean.fv_clauseF c V hok.binds
-  have hwV : w.Covers V := fun y hy => hw y (.inl (by simp only [ruleClause, hfv]; exact hy))
   let w' : Val Voc := fun y => if y ∈ V then w y else none
   have hagree : ∀ y ∈ V, w' y = w y := fun y hy => by simp [w', hy]
   have hdom : w'.dom = V := by

@@ -94,9 +94,9 @@ def Covered (X : Ext.XProgram S.voc) (Cau Sup : Set S.voc.ℰ) {ρ : Paper.Trace
     (∀ m w, Signed α p ts (OS X Cau Sup hρ hall) w m → Signed α p ts S' w m) ∧
     (ruleClause α p ts dl nx cl ξ).eff = c.eff ∧
     ∀ w i, w.Covers c.vars → c.trig.sat S' w i →
-      c.eff.Holds S' (dlI X Cau Sup hρ hall) w i ∨ ∃ w' : Paper.Val S.voc, (∀ y ∈ c.vars, w' y = w y) ∧
+      c.eff.Holds S' (dlI X Cau Sup hρ hall) w i ∨ ∃ w' : Paper.Val S.voc,
         (c.eff.Holds S' (dlI X Cau Sup hρ hall) w' i → c.eff.Holds S' (dlI X Cau Sup hρ hall) w i) ∧
-        w'.Covers (ruleClause α p ts dl nx cl ξ).vars ∧ (Mean.clauseF cl).sat (OS X Cau Sup hρ hall) w' i
+        w'.Covers V' ∧ (Mean.clauseF cl).sat (OS X Cau Sup hρ hall) w' i
 
 variable (hok : Efc.Check.ok l = true) (hA : AggArity S l)
   (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
@@ -137,7 +137,7 @@ theorem readback_sound (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc
       (fun j => (readback_enf_keeps S table hok hA hp hk hr Cau Sup hρ hall j).2) hrok hτ hsig
       (fun j => readback_rule_sat S table hok hA hp hk hr Cau Sup hρ hall j _ hr1 hsec) (fun _ => True) i
     intro w hw hΘ ht
-    rcases htrig w i hw ht with hd | ⟨w', -, htr, hcw', hs'⟩
+    rcases htrig w i hw ht with hd | ⟨w', htr, hcw', hs'⟩
     · exact hd
     have := hb w' hcw' trivial hs'
     rw [heff] at this
