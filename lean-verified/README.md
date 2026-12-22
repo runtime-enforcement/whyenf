@@ -877,9 +877,20 @@ is left relates them to the formula the compiler was given.
   (`Front/PullRel.lean`), and the cases (`Front/PullSem.lean`: unary, binary, lifted past
   operators, `since`, user's lets `good_flet`, `∃` chains, `∀` as `¬∃¬`, `∧`/`∨` lists).
   The compiler checks these conditions in `pullChecks` (79 of the 188 test programs pass all the
-  fragment checks). Next: the final `acSimplify` and `□` strip, then chaining the front passes.
-* **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
-  rewrite the formula: each rewrite must keep its meaning.
+  fragment checks).
+  **`front_sound`** (`Front/Chain.lean`): the whole front end. `lformulaChecked` succeeding
+  gives, through its checks (`frontChecks_spec`, `pullChecks_spec`, `lformula_spec`), the
+  passes `pushNegs`, the checked passes (`pass_equiv`), `pushQuants` (`push_top`) and
+  `pull_sem`. The final `acSimplify` of the formula and of each let body keeps its meaning
+  (`letsB_ac`: the structures that the lets extend do not change), and the `□` strip
+  (`stripAlways`, now a named function in the compiler, output unchanged) gives the formula at
+  `0` when the stripped formula holds everywhere (`stripAlways_sat`). Conclusion: the lets `L`
+  and the closed formula `φ'` that it returns satisfy, on every structure without events of the
+  lets' names, `(∀ i, (let L in φ') at i) → φ at 0`.
+  **`readback_sound_front`** (`Proof/EndFront.lean`): `readback_sound_chain` with this
+  normal-form premise discharged. The formula enforced is now the typed formula that the user
+  gives to `lformulaChecked`, and what remains asked of a run is about the formula and lets
+  that it returns: the rewriting `Rw` (`run_derivation`), `Clean`, and the lets' `ChainOk`.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The
