@@ -224,6 +224,22 @@ theorem defsAre : DefsAre (setupOf S cells l prog kinds ws) (readback S l prog k
       obtain ⟨n, hn, hu⟩ := hreads q' hr
       apply O.before i p hpo e he he1 n hn j hij
       rw [hpo', ← hq', (u32_some hu).1]
+
+/-- **A definition of the loaded program is an item of the program read back.** -/
+theorem def_in_readback {d₀ : Efc.Core.Def} (hd₀ : d₀ ∈ l.prog.defs) :
+    ∃ d, liftDef d₀ = some d ∧ d ∈ prog.defs.val ∧
+      defBack S (winOf ws) d ∈ (readback S l prog kinds ws tpv).prog.items := by
+  have O := orderOk_of (passes hok).order
+  obtain ⟨hdefs, _, _⟩ := liftProgram_some hp
+  obtain ⟨d, hd, hl⟩ := forall₂_mem_left hdefs hd₀
+  refine ⟨d, hl, hd, ?_⟩
+  have hi : (readback S l prog kinds ws tpv).prog.items = (Efc.Check.evalOrder l).filterMap
+      (itemOf S prog kinds (winOf ws)) ++ secItems S 0 prog.sections.val := rfl
+  rw [hi]
+  refine List.mem_append_left _ (List.mem_filterMap.2 ⟨(defName d).val, ?_, itemOf_def S table hok hA hp hk _ hd⟩)
+  have := O.all _ (items_def hd₀)
+  rw [(u32_some (defLift hl).name).1]; exact this
+
 end
 
 end EnfflashVerified
