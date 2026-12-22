@@ -5,7 +5,7 @@
   and the lets that `lformulaChecked` returns.
 -/
 import Proof.Final
-import Proof.Front.Chain
+import Proof.Front.CleanLets
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace Logic Front
@@ -24,7 +24,8 @@ include hok hA hp hk hflow hstab hι hcs
 /-- **The program read back is a sound enforcer of the formula given to `lformulaChecked`**, if
     on every run the rules cover an alternative that `Rw` derives for the formula `φ'` it returns,
     the lets `L` it returns satisfy `ChainOk` with polarities `Pl` under which `φ'` occurs
-    positively, and their names are kept out of the input (`LN`). -/
+    positively, and their names are kept out of the input (`LN`). `Clean` comes from the compiler's
+    check (`front_clean`). -/
 theorem readback_sound_front (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
     {N : Names String V} (hvar : Function.Injective N.var) (hev : Function.Injective N.ev) {m : Bool}
     {f : Efc.TyFormula} {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked false m f = .ok lf)
@@ -45,7 +46,6 @@ theorem readback_sound_front (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace
       ∃ (S' : Paper.Str S.voc.toSignature) (E : Set S.voc.ℰ) (Γ : Set (Obl S.voc))
         (P : Paper.Str S.voc.toSignature → Prop) (𝒞 : CSet S.voc) (C : Set (LClause S.voc))
         (Pl : S.voc.ℰ → Pol),
-        Clean φ' ∅ ∧
         AgreesOS S _ Cau Sup hρ hall S' E ∧ (∀ e ∈ φ.names, e ∉ LN → e ∈ E) ∧ OblSem S' Γ ∧ P S' ∧
         Rw Γ P .C φ' 𝒞 ∧ C ∈ 𝒞 ∧ Covered S _ Cau Sup hρ hall S' C ∧
         ChainOk S' Pl L ∧ OccP Pl true φ' ∧ (∀ x ∈ L.map (·.1), x ∈ LN) ∧
@@ -54,7 +54,8 @@ theorem readback_sound_front (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace
   obtain ⟨L, φ', hL, hφ', hfv', hnf⟩ := front_sound hvar hev hlf hφ harl
   refine readback_sound_chain S table hok hA hp hk stable hflow O hstab hι hcs hr Adm φ LN hn hLN hAdm hAr ?_
   intro ρ hρ hall
-  obtain ⟨S', E, Γ, P, 𝒞, C, Pl, hcl, hOS, hnE, hob, hP, hRw, hC, hcov, hch, hocc, hLL, hPl⟩ :=
+  have hcl := (front_clean hvar hlf hL hφ').1
+  obtain ⟨S', E, Γ, P, 𝒞, C, Pl, hOS, hnE, hob, hP, hRw, hC, hcov, hch, hocc, hLL, hPl⟩ :=
     hder L φ' hL hφ' hρ hall
   refine ⟨φ', S', E, Γ, P, 𝒞, C, Pl, L, hcl, hfv', hOS, hnE, hob, hP, hRw, hC, hcov, hch, hocc, hLL, hPl,
     fun σ0 hno hall' => hnf σ0 (fun j ev hev he => hno j ev hev (hLL _ ?_)) hall'⟩

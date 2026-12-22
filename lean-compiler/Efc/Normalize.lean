@@ -686,9 +686,63 @@ def frontChecks (fixSince moderate : Bool) (f : TyFormula) : Except String Unit 
   if !passOk f6 (acSimplify (simplify f6)) then throw "simplify changed the formula"
   pullChecks fixSince (acSimplify (simplify f6))
 
+section
+variable {ν ι : Type} [VarLike ν]
+
+mutual
+/-- The variables bound by `∃`/`∀` in `f`, outside aggregations and lets. -/
+def bvF : F ν ι → List ν
+  | .mk form _ => bvForm form
+
+def bvForm : Form ν ι → List ν
+  | .exists x f | .forall x f => x :: bvF f
+  | .neg f | .prev _ f | .once _ f | .historically _ f | .eventually _ f | .always _ f | .next _ f
+  | .type f _ | .label _ f => bvF f
+  | .and _ fs | .or _ fs => bvFs fs
+  | .imp _ f g | .since _ _ f g | .until _ _ f g => bvF f ++ bvF g
+  | _ => []
+
+def bvFs : List (F ν ι) → List ν
+  | [] => []
+  | f :: fs => bvF f ++ bvFs fs
+end
+
+/-- No variable of `a` has the name of one of `b`. -/
+def apartV (a b : List ν) : Bool := a.all fun x => !b.any fun y => VarLike.ident y == VarLike.ident x
+
+/-- Neither formula binds a variable that the other has. -/
+def sepF (f g : F ν ι) : Bool := apartV (bvF f) (fv g ++ bvF g) && apartV (bvF g) (fv f ++ bvF f)
+
+mutual
+/-- Every bound variable is bound once and occurs only where it is bound (outside aggregations
+    and lets). -/
+def uniqF : F ν ι → Bool
+  | .mk form _ => uniqForm form
+
+def uniqForm : Form ν ι → Bool
+  | .exists x f | .forall x f => apartV [x] (bvF f) && uniqF f
+  | .neg f | .prev _ f | .once _ f | .historically _ f | .eventually _ f | .always _ f | .next _ f
+  | .type f _ | .label _ f => uniqF f
+  | .and _ fs | .or _ fs => uniqFs fs
+  | .imp _ f g | .since _ _ f g | .until _ _ f g => uniqF f && uniqF g && sepF f g
+  | _ => true
+
+def uniqFs : List (F ν ι) → Bool
+  | [] => true
+  | f :: fs => uniqF f && uniqFs fs && fs.all (sepF f)
+end
+end
+
+/-- The formula and the lets' bodies bind each variable once, apart from where it is free, and a
+    body binds none of its parameters. -/
+def cleanOk (lf : LFormula TVar) : Bool :=
+  uniqF lf.formula && lf.lets.all fun d => uniqF d.body && apartV (bvF d.body) (d.args.map (·.1))
+
 /-- `lformula`, if its passes pass the fragment's checks. -/
 def lformulaChecked (fixSince moderate : Bool) (f : TyFormula) : Except String (LFormula TVar) := do
   frontChecks fixSince moderate f
-  lformula fixSince moderate f
+  let lf ← lformula fixSince moderate f
+  if !cleanOk lf then throw "a bound variable is not unique"
+  pure lf
 
 end Efc

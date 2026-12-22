@@ -426,7 +426,10 @@ variable name, no free variable, a let with a type for each `flet` (`fletCount`;
 distinct let names that are not free event names (`F.freeEv`), and `passOk` for the `acSimplify`
 of the pulled formula and of each let's body. `pullLets` has fuel (`pullLetsF`, `1000 + 16 ·
 height`; same output). 79 of the 188 programs pass all the checks (7 fewer: `pred'`/`flet'` or an
-inlined let).
+inlined let). `lformulaChecked` finally checks `cleanOk`: in the returned formula and let bodies,
+each bound variable is bound once and occurs only where it is bound, and no body binds a
+parameter (`uniqF`, `bvF`, `apartV`; all 79 pass). The `□` strip of `lformula` is now the named
+function `stripAlways` (same output, 332/332 `.ef` files unchanged).
 Strict mode also checks that the recipe of a let with a `.now` replay is made from the replay's
 body (`nowRecipesOk`; `typeLet` records both from the let's body).
 

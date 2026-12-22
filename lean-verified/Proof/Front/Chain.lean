@@ -278,7 +278,7 @@ theorem front_sound (hvar : Function.Injective N.var) (hev : Function.Injective 
       formula (liftN N) lf.formula = some φ' ∧ φ'.fv = ∅ ∧
       ∀ σ0 : Str S.voc.toSignature, NoEv σ0 (lnames L) →
         (∀ i, (letins L φ').sat σ0 Val.empty i) → φ.sat σ0 Val.empty 0 := by
-  obtain ⟨hc, hl⟩ := lformulaChecked_eq h
+  obtain ⟨hc, hl, -⟩ := lformulaChecked_eq h
   obtain ⟨-, f2, f5, h2, p1, p2, p3, h5, p4, hone5, p6, hpc⟩ := frontChecks_spec hc
   obtain ⟨hp7, ha7, hone7, hfv7, lets, g, n', hrun, hrun', hcount, hnd, hap, pg, pbodies⟩ := pullChecks_spec hpc
   obtain ⟨hlets, hform⟩ := lformula_spec hl h2 h5 hrun'

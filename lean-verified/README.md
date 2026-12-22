@@ -890,7 +890,14 @@ is left relates them to the formula the compiler was given.
   **`readback_sound_front`** (`Proof/EndFront.lean`): `readback_sound_chain` with this
   normal-form premise discharged. The formula enforced is now the typed formula that the user
   gives to `lformulaChecked`, and what remains asked of a run is about the formula and lets
-  that it returns: the rewriting `Rw` (`run_derivation`), `Clean`, and the lets' `ChainOk`.
+  that it returns: the rewriting `Rw` (`run_derivation`) and the lets' `ChainOk`.
+  **`Clean`** (`Front/CleanF.lean`, `Front/CleanLets.lean`): the compiler now checks that every
+  bound variable of the returned formula and let bodies is bound once and occurs only where it is
+  bound, and that no let body binds a parameter (`cleanOk` in `lformulaChecked`; all 79
+  programs of the fragment pass). Such a formula is `Clean` in any context that binds none of
+  its bound variables (`uniq_clean`), so the formula is `Clean` in the empty context and each
+  let's body in the context of its parameters (`front_clean`), and `readback_sound_front` no
+  longer asks for it.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The

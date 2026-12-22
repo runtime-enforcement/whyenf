@@ -7,10 +7,20 @@ namespace EnfflashVerified.Front
 
 theorem lformulaChecked_eq {fs m : Bool} {f : Efc.TyFormula} {lf : Efc.LFormula Efc.TVar}
     (h : Efc.lformulaChecked fs m f = .ok lf) :
-    Efc.frontChecks fs m f = .ok () ∧ Efc.lformula fs m f = .ok lf := by
+    Efc.frontChecks fs m f = .ok () ∧ Efc.lformula fs m f = .ok lf ∧ Efc.cleanOk lf = true := by
   unfold Efc.lformulaChecked at h
   cases hc : Efc.frontChecks fs m f with
   | error e => rw [hc] at h; cases h
-  | ok u => rw [hc] at h; exact ⟨rfl, h⟩
+  | ok u =>
+    rw [hc] at h
+    cases hl : Efc.lformula fs m f with
+    | error e => rw [hl] at h; cases h
+    | ok lf' =>
+      rw [hl] at h
+      dsimp only [bind, Except.bind] at h
+      by_cases hk : Efc.cleanOk lf' = true
+      · rw [if_neg (by simp [hk])] at h
+        cases h; exact ⟨rfl, rfl, hk⟩
+      · rw [if_pos (by simpa using hk)] at h; cases h
 
 end EnfflashVerified.Front

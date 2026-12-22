@@ -139,6 +139,8 @@ import Proof.Front.PullRel
 import Proof.Front.PullSem
 import Proof.Front.PullMain
 import Proof.Front.Chain
+import Proof.Front.CleanF
+import Proof.Front.CleanLets
 import Proof.EndFront
 import Proof.Compiler.OccTr
 import Proof.Compiler.WindowLoad
