@@ -616,8 +616,12 @@ is left relates them to the formula the compiler was given.
   excuses without empty conjunctions; the loader fails on a table that has the column order of
   an aggregation (so held rows are read back unchanged; `DefOf` records it); `KindOf` records
   the columns of `once` tables. All 332 outputs unchanged.
-  Left for `Covered`: `exNext` and the other fields of `RuleOk`, the rule's place in the
-  program read back, discharging `ex_delay`'s hypotheses, and the structure `S'` (`σA`, with
+  **`RuleOk.exNext` and `exfv`**: a rule without a validation filter gets the excuse `0`,
+  which is empty (`load_full`), and its index is that of the rule read back
+  (`rule_in_readback`, `excuse_index`), so it never applies (`ex_next`). `exfv` (the excuse
+  depends only on the trigger's variables) is now stated semantically, and the loader fails
+  on an excuse with a variable that the trigger does not bind (other than `_held`).
+  Left for `Covered`: the other fields of `RuleOk`, discharging `ex_delay`'s hypotheses, and the structure `S'` (`σA`, with
   virtual events `Cau_x(ds)` where `x(ds)` holds, for the guard of obligations); then `OblSem`
   (`oblsem_list`), `Mean.Arity`, the clauses that `replay` gives being the compiled ones, and C4.
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
