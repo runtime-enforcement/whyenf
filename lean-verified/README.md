@@ -828,7 +828,8 @@ is left relates them to the formula the compiler was given.
   using only earlier lets (`ChainOk`). So a let needs exactness only where it occurs positively.
   The compiler computes the polarities (`letPols`) and, in strict mode, checks exactness where a
   let occurs positively (`needMinus` in `rebuildNow`; `rebuildNow_now`/`rebuildNow_table` give the
-  facts under `suppressed ∨ needMinus`).
+  facts under `suppressed ∨ needMinus`). `formula_occ` (`OccTr.lean`): the compiler's polarities
+  (`F.occs`) give the logic's (`OccP`), for each name as `P` allows it (`Allow`).
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
   rewrite the formula: each rewrite must keep its meaning.
 
