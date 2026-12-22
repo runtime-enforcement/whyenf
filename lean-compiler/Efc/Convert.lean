@@ -11,7 +11,7 @@ namespace Efc
 variable {ν : Type} [VarLike ν]
 
 namespace Term
-partial def subst (v : VMap ν (Term ν)) : Term ν → Term ν
+def subst (v : VMap ν (Term ν)) : Term ν → Term ν
   | var x => (v.find x).getD (var x)
   | const d => const d
   | app f ts => app f (ts.map (subst v))

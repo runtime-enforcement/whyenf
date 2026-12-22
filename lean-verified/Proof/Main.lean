@@ -64,6 +64,7 @@ import Proof.Compiler.Assembly
 import Proof.Compiler.AggVars
 import Proof.Compiler.AcSimp3
 import Proof.Compiler.Replay1
+import Proof.Compiler.Subst
 import Proof.Compiler.Replay2
 import Proof.Compiler.C2
 import Proof.Logic.Main

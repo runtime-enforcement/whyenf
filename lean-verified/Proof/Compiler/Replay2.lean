@@ -2,7 +2,7 @@
   C3: the clauses that `replay` rebuilds from a derivation are covered by an alternative that
   the rules of the logic (`Logic.Rw`) derive for the formula (`replay_sound`).
 -/
-import Proof.Compiler.Replay1
+import Proof.Compiler.Subst
 
 namespace EnfflashVerified
 open Paper Efc Logic
@@ -39,7 +39,7 @@ structure Hyp (P : Str S.voc.toSignature → Prop) (Γ : Set (Obl S.voc)) (N : N
 def RS (P : Str S.voc.toSignature → Prop) (Γ : Set (Obl S.voc)) (N : Names Efc.TVar V) (ctx : Enf.Ctx)
     (m : Enf.LetMap) (d : Enf.Deriv) : Prop :=
   ∀ (t : Enftype) (f : Enf.TF) (cs : List Enf.Clause) (φ : UFormula S.voc),
-    Enf.replay ctx m t f d = some cs → f.plain = true → formula N f = some φ →
+    Enf.replay ctx m t f d = some cs → f.plain = true → formula N f = some φ → Set.InjOn N.var (Vs f) →
     Proper t ∧ ∃ 𝒞 : Logic.CSet S.voc, Rw Γ P (modeOf t) φ 𝒞 ∧ ∃ C ∈ 𝒞, Covers P N m C cs
 
 theorem fix_none {m : Enf.LetMap} {e : String} (h : m.find e = none) (b : Bool) :
@@ -444,12 +444,18 @@ theorem until_or_clean {φ ψ : UFormula S.voc} (G : Set S.voc.𝕍) (h : Logic.
   simp only [UFormula.or, Logic.Clean, UFormula.fv]
   refine ⟨h1.mono φ ?_, h2.mono ψ ?_⟩ <;> intro y hy <;> simp only [Set.mem_union] at hy ⊢ <;> tauto
 
+theorem vs_form (f : Enf.TF) : Vs f = VsF f.form := by cases f; rfl
+
+-- A part of the formula has no more variables.
+set_option hygiene false in
+macro "vsub" : tactic => `(tactic| (rw [vs_form f, hform]; intro z hz; simp only [Vs, VsF, VsL, Set.mem_union, Set.mem_insert_iff, Set.mem_empty_iff_false] at hz ⊢; tauto))
+
 theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)} {m : Enf.LetMap}
     (H : Hyp P Γ N m) (ctx : Enf.Ctx) : ∀ d, RS P Γ N ctx m d := by
   intro d
   induction d using (measure (sizeOf : Enf.Deriv → ℕ)).wf.induction with
   | h d ih =>
-  intro t f cs φ h hp hφ
+  intro t f cs φ h hp hφ hi
   rw [Enf.replay.eq_def] at h
   simp only [Option.map_eq_some_iff] at h
   obtain ⟨cs0, h0, rfl⟩ := h
@@ -489,7 +495,7 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
     obtain ⟨φg, hφg, rfl⟩ := hφ
     have hpg : g.plain = true := by rw [plain_form, hform] at hp; simpa [Efc.Form.plain] using hp
     have hpr0 : Proper t := by simp [Proper, hc, hs]
-    obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') _ g cs0 φg h0 hpg hφg
+    obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') _ g cs0 φg h0 hpg hφg (hi.mono (by vsub))
     refine ⟨hpr0, 𝒞, ?_, C, hC, hcov⟩
     rw [modeOf_neg hpr0 hpr] at hr
     exact .neg hr
@@ -505,6 +511,7 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
       have ihp : PartsIH P Γ N ctx m t fs ds := fun p hmem cs φ h1 h2 h3 =>
         ih p.2 (by show sizeOf p.2 < sizeOf (Enf.Deriv.all ds)
                    have := List.sizeOf_lt_of_mem (List.of_mem_zip hmem).2; simp; omega) _ _ _ _ h1 h2 h3
+          (hi.mono fun z hz => by rw [vs_form f, hform]; exact VsL_mem (List.of_mem_zip hmem).1 hz)
       exact ⟨by simp [Proper, hc, hs], by
         rw [modeOf_C hc]; exact conj_tensor (modeOf_C hc) fs ds css ihp hl hcss hpl hφ⟩
     · cases h0
@@ -514,7 +521,7 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
     have hpl : Efc.F.plainList (g :: fs) = true := by rw [plain_form, hform] at hp; simpa [Efc.Form.plain] using hp
     obtain ⟨cs1, h1, rfl⟩ := Option.map_eq_some_iff.1 h0
     exact or_case H hc hs (g :: fs) 0 g fs rfl (fun e he => idx_tail (fs := g :: fs) he) hφ hpl
-      (fun cs φ a b c => ih d' (sizeOf_one d') t g cs φ a b c) h1
+      (fun cs φ a b c => ih d' (sizeOf_one d') t g cs φ a b c (hi.mono (by vsub))) h1
   -- causing a disjunction, right side
   · rename_i fs d' hc hs hform
     rw [hform] at hφ; simp only [form] at hφ
@@ -524,7 +531,7 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
       obtain ⟨cs1, h1, rfl⟩ := Option.map_eq_some_iff.1 h0
       have hk : fs[fs.length - 1]? = some g := by rw [← List.getLast?_eq_getElem?]; exact hlast
       exact or_case H hc hs fs (fs.length - 1) g fs.dropLast hk (fun e he => idx_dropLast he) hφ hpl
-        (fun cs φ a b c => ih d' (sizeOf_one d') t g cs φ a b c) h1
+        (fun cs φ a b c => ih d' (sizeOf_one d') t g cs φ a b c (hi.mono fun z hz => by rw [vs_form f, hform]; exact VsL_mem (List.mem_of_getElem? hk) hz)) h1
     · cases h0
   -- causing a disjunction, picked
   · rename_i fs k d' hc hs hform
@@ -534,7 +541,7 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
     · rename_i g hk
       obtain ⟨cs1, h1, rfl⟩ := Option.map_eq_some_iff.1 h0
       exact or_case H hc hs fs k g _ hk (fun e he => idx_others he) hφ hpl
-        (fun cs φ a b c => ih d' (sizeOf_pick k d') t g cs φ a b c) h1
+        (fun cs φ a b c => ih d' (sizeOf_pick k d') t g cs φ a b c (hi.mono fun z hz => by rw [vs_form f, hform]; exact VsL_mem (List.mem_of_getElem? hk) hz)) h1
     · cases h0
   -- causing an implication, left side
   · rename_i g h d' hc hs hform
@@ -543,7 +550,7 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
     have hpp : g.plain = true ∧ h.plain = true := by
       rw [plain_form, hform] at hp; simpa [Efc.Form.plain] using hp
     obtain ⟨cs1, h1, rfl⟩ := Option.map_eq_some_iff.1 h0
-    exact impL_case H hc hs hg hh hpp.1 hpp.2 (fun cs φ a b c => ih d' (sizeOf_one d') _ g cs φ a b c) h1
+    exact impL_case H hc hs hg hh hpp.1 hpp.2 (fun cs φ a b c => ih d' (sizeOf_one d') _ g cs φ a b c (hi.mono (by vsub))) h1
   -- causing an implication, right side
   · rename_i g h d' hc hs hform
     rw [hform] at hφ
@@ -551,7 +558,7 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
     have hpp : g.plain = true ∧ h.plain = true := by
       rw [plain_form, hform] at hp; simpa [Efc.Form.plain] using hp
     obtain ⟨cs1, h1, rfl⟩ := Option.map_eq_some_iff.1 h0
-    exact impR_case H hc hs hg hh hpp.1 hpp.2 (fun cs φ a b c => ih d' (sizeOf_one d') _ h cs φ a b c) h1
+    exact impR_case H hc hs hg hh hpp.1 hpp.2 (fun cs φ a b c => ih d' (sizeOf_one d') _ h cs φ a b c (hi.mono (by vsub))) h1
   -- causing an implication, picked left
   · rename_i g h d' hc hs hform
     rw [hform] at hφ
@@ -559,7 +566,7 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
     have hpp : g.plain = true ∧ h.plain = true := by
       rw [plain_form, hform] at hp; simpa [Efc.Form.plain] using hp
     obtain ⟨cs1, h1, rfl⟩ := Option.map_eq_some_iff.1 h0
-    exact impL_case H hc hs hg hh hpp.1 hpp.2 (fun cs φ a b c => ih d' (sizeOf_pick 0 d') _ g cs φ a b c) h1
+    exact impL_case H hc hs hg hh hpp.1 hpp.2 (fun cs φ a b c => ih d' (sizeOf_pick 0 d') _ g cs φ a b c (hi.mono (by vsub))) h1
   -- causing an implication, picked right
   · rename_i g h d' hc hs hform
     rw [hform] at hφ
@@ -567,9 +574,29 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
     have hpp : g.plain = true ∧ h.plain = true := by
       rw [plain_form, hform] at hp; simpa [Efc.Form.plain] using hp
     obtain ⟨cs1, h1, rfl⟩ := Option.map_eq_some_iff.1 h0
-    exact impR_case H hc hs hg hh hpp.1 hpp.2 (fun cs φ a b c => ih d' (sizeOf_pick 1 d') _ h cs φ a b c) h1
+    exact impR_case H hc hs hg hh hpp.1 hpp.2 (fun cs φ a b c => ih d' (sizeOf_pick 1 d') _ h cs φ a b c (hi.mono (by vsub))) h1
   -- causing an existential
-  · sorry
+  · rename_i x g d' hc hs hform
+    rw [hform] at hφ
+    simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hφ
+    obtain ⟨φg, hφg, rfl⟩ := hφ
+    have hpg : g.plain = true := by rw [plain_form, hform] at hp; simpa [Efc.Form.plain] using hp
+    split at h0
+    · rename_i g' hg'
+      obtain ⟨c, hcx⟩ : ∃ c, Enf.dummyForVar x = .const c := ⟨_, rfl⟩
+      have hmap : [(x, Enf.dummyForVar x)] = mapOf x (some c) := by rw [hcx]; rfl
+      rw [hmap] at hg'
+      have hix : Set.InjOn N.var (insert x (Vs g)) := hi.mono (by rw [vs_form f, hform]; exact subset_rfl)
+      obtain ⟨hpg', φ', hφ', hsr⟩ := subst_sound x g (some c) g' hpg (nc_of_inj hix) hg' φg hφg
+      have hvs := vs_subst g _ g' (by simp [mapOf]) hpg hg'
+      obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') t g' cs0 φ' h0 hpg' hφ'
+        (hix.mono (hvs.trans (Set.subset_insert _ _)))
+      have hfv : φ'.fv ⊆ φg.fv \ {N.var x} := fun z hz =>
+        ⟨hsr.2.1 hz, fun e => hsr.2.2.1 rfl (by rw [Set.mem_singleton_iff.1 e] at hz; exact hz)⟩
+      rw [modeOf_C hc] at hr ⊢
+      refine ⟨hpr, 𝒞, .imply hr hfv (fun G hG => hsr.2.2.2 _ G (fun z hz => .inl (.inl hz)) hG.2)
+        (fun _ _ v i _ hs' => ⟨N.dom c, (hsr.1 _ v i).1 hs'⟩) (fun _ _ _ _ h => by cases h), C, hC, hcov⟩
+    · cases h0
   -- causing a universal
   · sorry
   -- causing an eventually
@@ -586,11 +613,11 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
       have hφ' : formula N (Efc.F.mk (.eventually i h) f.info) = some (UFormula.eventually I φh) := by
         simp [formula, form, hI, hh]
       obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') t _ cs0 _ h0
-        (by simpa [Efc.F.plain, Efc.Form.plain] using hpp.2) hφ'
+        (by simpa [Efc.F.plain, Efc.Form.plain] using hpp.2) hφ' (hi.mono (by vsub))
       exact ⟨hpr, 𝒞, hr, C, hC, hcov⟩
     · split at h0
       · rename_i hz
-        obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') t h cs0 φh h0 hpp.2 hh
+        obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') t h cs0 φh h0 hpp.2 hh (hi.mono (by vsub))
         rw [modeOf_C hc] at hr ⊢
         exact ⟨hpr, 𝒞, .untilC0 ((interval_hasZero hI).1 hz) hr, C, hC, hcov⟩
       · cases h0
@@ -601,7 +628,7 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
     rw [hform] at hφ; simp only [form] at hφ
     have hpg : g.plain = true := by rw [plain_form, hform] at hp; simpa [Efc.Form.plain] using hp
     obtain ⟨cs1, h1, rfl⟩ := Option.map_eq_some_iff.1 h0
-    obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') t g cs1 φ h1 hpg hφ
+    obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') t g cs1 φ h1 hpg hφ (hi.mono (by vsub))
     exact ⟨hpr, 𝒞, hr, C, hC, covers_relabel hcov l⟩
   -- suppressing `⊥`
   · rename_i hc hs hform
@@ -634,7 +661,7 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
     obtain ⟨φg, hφg, rfl⟩ := hφ
     have hpg : g.plain = true := by rw [plain_form, hform] at hp; simpa [Efc.Form.plain] using hp
     have hpr0 : Proper t := by simp [Proper, hc, hs]
-    obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') _ g cs0 φg h0 hpg hφg
+    obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') _ g cs0 φg h0 hpg hφg (hi.mono (by vsub))
     refine ⟨hpr0, 𝒞, ?_, C, hC, hcov⟩
     rw [modeOf_neg hpr0 hpr] at hr
     exact .neg hr
@@ -650,6 +677,7 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
       have ihp : PartsIH P Γ N ctx m t fs ds := fun p hmem cs φ h1 h2 h3 =>
         ih p.2 (by show sizeOf p.2 < sizeOf (Enf.Deriv.all ds)
                    have := List.sizeOf_lt_of_mem (List.of_mem_zip hmem).2; simp; omega) _ _ _ _ h1 h2 h3
+          (hi.mono fun z hz => by rw [vs_form f, hform]; exact VsL_mem (List.of_mem_zip hmem).1 hz)
       exact ⟨by simp [Proper, hc, hs], by
         rw [modeOf_S hc]; exact disj_tensor (modeOf_S hc) fs ds css ihp hl hcss hpl hφ⟩
     · cases h0
@@ -659,7 +687,7 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
     have hpl : Efc.F.plainList (g :: fs) = true := by rw [plain_form, hform] at hp; simpa [Efc.Form.plain] using hp
     obtain ⟨cs1, h1, rfl⟩ := Option.map_eq_some_iff.1 h0
     exact and_case H hc hs (g :: fs) 0 g fs rfl (fun e he => idx_tail (fs := g :: fs) he) hφ hpl
-      (fun cs φ a b c => ih d' (sizeOf_one d') t g cs φ a b c) h1
+      (fun cs φ a b c => ih d' (sizeOf_one d') t g cs φ a b c (hi.mono (by vsub))) h1
   -- suppressing a conjunction, right side
   · rename_i fs d' hc hs hform
     rw [hform] at hφ; simp only [form] at hφ
@@ -669,7 +697,7 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
       obtain ⟨cs1, h1, rfl⟩ := Option.map_eq_some_iff.1 h0
       have hk : fs[fs.length - 1]? = some g := by rw [← List.getLast?_eq_getElem?]; exact hlast
       exact and_case H hc hs fs (fs.length - 1) g fs.dropLast hk (fun e he => idx_dropLast he) hφ hpl
-        (fun cs φ a b c => ih d' (sizeOf_one d') t g cs φ a b c) h1
+        (fun cs φ a b c => ih d' (sizeOf_one d') t g cs φ a b c (hi.mono fun z hz => by rw [vs_form f, hform]; exact VsL_mem (List.mem_of_getElem? hk) hz)) h1
     · cases h0
   -- suppressing a conjunction, picked
   · rename_i fs k d' hc hs hform
@@ -679,7 +707,7 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
     · rename_i g hk
       obtain ⟨cs1, h1, rfl⟩ := Option.map_eq_some_iff.1 h0
       exact and_case H hc hs fs k g _ hk (fun e he => idx_others he) hφ hpl
-        (fun cs φ a b c => ih d' (sizeOf_pick k d') t g cs φ a b c) h1
+        (fun cs φ a b c => ih d' (sizeOf_pick k d') t g cs φ a b c (hi.mono fun z hz => by rw [vs_form f, hform]; exact VsL_mem (List.mem_of_getElem? hk) hz)) h1
     · cases h0
   -- suppressing an implication: both sides
   · rename_i g h d1 d2 hc hs hform
@@ -691,8 +719,8 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
     split at h0
     · rename_i c1 c2 h1 h2
       cases h0
-      obtain ⟨hpr1, 𝒞₁, hr1, C₁, hC₁, hcov1⟩ := ih d1 (sizeOf_all2 d1 d2).1 _ g c1 φg h1 hpp.1 hg
-      obtain ⟨-, 𝒞₂, hr2, C₂, hC₂, hcov2⟩ := ih d2 (sizeOf_all2 d1 d2).2 t h c2 φh h2 hpp.2 hh
+      obtain ⟨hpr1, 𝒞₁, hr1, C₁, hC₁, hcov1⟩ := ih d1 (sizeOf_all2 d1 d2).1 _ g c1 φg h1 hpp.1 hg (hi.mono (by vsub))
+      obtain ⟨-, 𝒞₂, hr2, C₂, hC₂, hcov2⟩ := ih d2 (sizeOf_all2 d1 d2).2 t h c2 φh h2 hpp.2 hh (hi.mono (by vsub))
       rw [modeOf_neg hpr0 hpr1, modeOf_S hc] at hr1
       rw [modeOf_S hc] at hr2
       refine ⟨hpr0, tensor 𝒞₁ 𝒞₂, ?_, C₁ ∪ C₂, ⟨C₁, hC₁, C₂, hC₂, rfl⟩, covers_union hcov1 hcov2⟩
@@ -700,7 +728,31 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
       exact .neg (.andC hr1 (.neg hr2))
     · cases h0
   -- suppressing a universal
-  · sorry
+  · rename_i x g d' hc hs hform
+    rw [hform] at hφ
+    simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hφ
+    obtain ⟨φg, hφg, rfl⟩ := hφ
+    have hpg : g.plain = true := by rw [plain_form, hform] at hp; simpa [Efc.Form.plain] using hp
+    split at h0
+    · rename_i g' hg'
+      obtain ⟨c, hcx⟩ : ∃ c, Enf.dummyForVar x = .const c := ⟨_, rfl⟩
+      have hmap : [(x, Enf.dummyForVar x)] = mapOf x (some c) := by rw [hcx]; rfl
+      rw [hmap] at hg'
+      have hix : Set.InjOn N.var (insert x (Vs g)) := hi.mono (by rw [vs_form f, hform]; exact subset_rfl)
+      obtain ⟨hpg', φ', hφ', hsr⟩ := subst_sound x g (some c) g' hpg (nc_of_inj hix) hg' φg hφg
+      have hvs := vs_subst g _ g' (by simp [mapOf]) hpg hg'
+      obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') t g' cs0 φ' h0 hpg' hφ'
+        (hix.mono (hvs.trans (Set.subset_insert _ _)))
+      have hfv : φ'.fv ⊆ φg.fv \ {N.var x} := fun z hz =>
+        ⟨hsr.2.1 hz, fun e => hsr.2.2.1 rfl (by rw [Set.mem_singleton_iff.1 e] at hz; exact hz)⟩
+      rw [modeOf_S hc] at hr ⊢
+      refine ⟨hpr, 𝒞, .imply hr (by simpa [UFormula.all, UFormula.fv] using hfv)
+        (fun G hG => hsr.2.2.2 _ G ?_ hG.2) (fun _ _ _ _ h => by cases h)
+        (fun _ _ v i _ hs' => (hsr.1 _ v i).2 ?_), C, hC, hcov⟩
+      · intro z hz; simp [hz]
+      · simp only [UFormula.all, UFormula.sat, not_exists, not_not] at hs'
+        exact hs' (N.dom c)
+    · cases h0
   -- suppressing an existential
   · sorry
   -- suppressing an always
@@ -716,7 +768,7 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
       have hφ' : formula N (Efc.F.mk (.or s' [g, h]) f.info) = some (UFormula.or φg φh) := by
         simp [formula, form, disj, hg, hh]
       obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') t _ cs0 _ h0
-        (by simp [Efc.F.plain, Efc.Form.plain, Efc.F.plainList, hpp.1, hpp.2]) hφ'
+        (by simp [Efc.F.plain, Efc.Form.plain, Efc.F.plainList, hpp.1, hpp.2]) hφ' (hi.mono (by vsub))
       rw [modeOf_S hc] at hr ⊢
       refine ⟨hpr, 𝒞, .imply hr (by simp [UFormula.or, UFormula.fv]) until_or_clean
         (fun _ _ _ _ h => by cases h) (fun _ _ v i _ hs' => ?_), C, hC, hcov⟩
@@ -726,7 +778,7 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
       rcases Nat.lt_or_eq_of_le hj with hj | rfl
       · exact absurd (hφ i le_rfl hj) hng
       · exact hψ
-    · obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') t g cs0 φg h0 hpp.1 hg
+    · obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') t g cs0 φg h0 hpp.1 hg (hi.mono (by vsub))
       rw [modeOf_S hc] at hr ⊢
       rename_i hz
       exact ⟨hpr, 𝒞, .untilS (fun h0 => hz ((interval_hasZero hI).2 h0)) hr, C, hC, hcov⟩
@@ -737,7 +789,7 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
     rw [hform] at hφ; simp only [form] at hφ
     have hpg : g.plain = true := by rw [plain_form, hform] at hp; simpa [Efc.Form.plain] using hp
     obtain ⟨cs1, h1, rfl⟩ := Option.map_eq_some_iff.1 h0
-    obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') t g cs1 φ h1 hpg hφ
+    obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') t g cs1 φ h1 hpg hφ (hi.mono (by vsub))
     exact ⟨hpr, 𝒞, hr, C, hC, covers_relabel hcov l⟩
   -- no derivation
   · cases h0
