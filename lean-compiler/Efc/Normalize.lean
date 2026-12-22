@@ -577,9 +577,74 @@ def oneTypeEach (f : TyFormula) : Bool :=
   let xs := F.allVars f
   xs.all fun x => xs.all fun y => !(x.1 == y.1) || x.2 == y.2
 
+mutual
+/-- `pred'` or `flet'` occurs. -/
+def F.hasPrime : F ν Unit → Bool
+  | .mk f _ => Form.hasPrime f
+def Form.hasPrime : Form ν Unit → Bool
+  | .pred' .. | .flet' .. => true
+  | .TT | .FF | .eqConst .. | .pred .. => false
+  | .flet _ _ _ f g | .imp _ f g | .since _ _ f g | .until _ _ f g => F.hasPrime f || F.hasPrime g
+  | .agg _ _ _ _ f | .top _ _ _ _ f | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f
+  | .once _ f | .eventually _ f | .historically _ f | .always _ f | .type f _ | .label _ f => F.hasPrime f
+  | .and _ fs | .or _ fs => F.hasPrimeL fs
+def F.hasPrimeL : List (F ν Unit) → Bool
+  | [] => false
+  | f :: fs => F.hasPrime f || F.hasPrimeL fs
+end
+
+mutual
+/-- The number of `flet`s. -/
+def F.fletCount : F ν Unit → Nat
+  | .mk f _ => Form.fletCount f
+def Form.fletCount : Form ν Unit → Nat
+  | .TT | .FF | .eqConst .. | .pred .. => 0
+  | .pred' _ _ f => F.fletCount f
+  | .flet _ _ _ f g => F.fletCount f + F.fletCount g + 1
+  | .flet' _ _ _ f g | .imp _ f g | .since _ _ f g | .until _ _ f g => F.fletCount f + F.fletCount g
+  | .agg _ _ _ _ f | .top _ _ _ _ f | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f
+  | .once _ f | .eventually _ f | .historically _ f | .always _ f | .type f _ | .label _ f => F.fletCount f
+  | .and _ fs | .or _ fs => F.fletCountL fs
+def F.fletCountL : List (F ν Unit) → Nat
+  | [] => 0
+  | f :: fs => F.fletCount f + F.fletCountL fs
+end
+
+mutual
+/-- The names of the events that occur free (not bound by a let). -/
+def F.freeEv : F ν Unit → List String
+  | .mk f _ => Form.freeEv f
+def Form.freeEv : Form ν Unit → List String
+  | .TT | .FF | .eqConst .. => []
+  | .pred e _ => [e]
+  | .pred' e _ f => e :: F.freeEv f
+  | .flet e _ _ f g | .flet' e _ _ f g => F.freeEv f ++ (F.freeEv g).filter (· != e)
+  | .imp _ f g | .since _ _ f g | .until _ _ f g => F.freeEv f ++ F.freeEv g
+  | .agg _ _ _ _ f | .top _ _ _ _ f | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f
+  | .once _ f | .eventually _ f | .historically _ f | .always _ f | .type f _ | .label _ f => F.freeEv f
+  | .and _ fs | .or _ fs => F.freeEvL fs
+def F.freeEvL : List (F ν Unit) → List String
+  | [] => []
+  | f :: fs => F.freeEv f ++ F.freeEvL fs
+end
+
+/-- The checks of the verified fragment on `pullLets` (no `fixSince`, no `pred'`/`flet'`, a closed
+    formula, no let inlined, lets with distinct names that are not those of events) and on the
+    `acSimplify` after it. -/
+def pullChecks (fixSince : Bool) (f7 : TyFormula) : Except String Unit := do
+  if fixSince then throw "fixSince is not in the fragment"
+  if F.hasPrime f7 then throw "pred' or flet' before pullLets"
+  if !(fv f7).isEmpty then throw "the formula has free variables"
+  let (lets, g) ← (pullLets false [] f7).run' 0
+  if F.fletCount f7 != (lets.filter (·.enftype.isSome)).length then throw "pullLets inlined a let"
+  if !nodupB (lets.map (·.name)) then throw "two lets have the same name"
+  if lets.any (fun d => (F.freeEv f7).contains d.name) then throw "a let has the name of an event"
+  if !passOk g (acSimplify g) then throw "acSimplify changed the formula"
+  if !(lets.all fun d => passOk d.body (acSimplify d.body)) then throw "acSimplify changed a let"
+
 /-- **The checks of the verified fragment on `lformula`'s passes**: each pass but `pushNegs` and
     `pushQuants` (proved) keeps the meaning as `passOk` checks it. -/
-def frontChecks (moderate : Bool) (f : TyFormula) : Except String Unit := do
+def frontChecks (fixSince moderate : Bool) (f : TyFormula) : Except String Unit := do
   if !oneTypeEach f then throw "a variable name has two types"
   let f1 := pushNegs true f
   let f2 ← convertVars f1
@@ -593,10 +658,11 @@ def frontChecks (moderate : Bool) (f : TyFormula) : Except String Unit := do
   if !oneTypeEach f5 then throw "a variable name has two types after unrollLet"
   let f6 := pushQuants [] f5
   if !passOk f6 (acSimplify (simplify f6)) then throw "simplify changed the formula"
+  pullChecks fixSince (acSimplify (simplify f6))
 
 /-- `lformula`, if its passes pass the fragment's checks. -/
 def lformulaChecked (fixSince moderate : Bool) (f : TyFormula) : Except String (LFormula TVar) := do
-  frontChecks moderate f
+  frontChecks fixSince moderate f
   lformula fixSince moderate f
 
 end Efc

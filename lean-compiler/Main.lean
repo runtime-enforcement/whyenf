@@ -107,7 +107,10 @@ def main (args : List String) : IO UInt32 := do
       | .ok f =>
         let fs := pullFeatures f
         let ks := fs.eraseDups
-        IO.println (" ".intercalate (ks.map fun k => s!"{k}:{(fs.filter (· == k)).length}")); return 0
+        let pulled := match (pullLets false [] f).run' 0 with
+          | .ok (lets, _) => s!"userlets:{(lets.filter (·.enftype.isSome)).length} lets:{lets.length}"
+          | .error e => s!"pullerror:{e}"
+        IO.println (" ".intercalate (ks.map fun k => s!"{k}:{(fs.filter (· == k)).length}") ++ " " ++ pulled); return 0
       | .error e => IO.println s!"error {e}"; return 0
     | "dump-prepull" =>
       let n := ((← IO.getEnv "PREPULL_N").bind String.toNat?).getD 8
