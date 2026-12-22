@@ -3,6 +3,7 @@
   the rules of the logic (`Logic.Rw`) derive for the formula (`replay_sound`).
 -/
 import Proof.Compiler.Subst
+import Proof.Compiler.Guard
 
 namespace EnfflashVerified
 open Paper Efc Logic
@@ -754,7 +755,16 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
         exact hs' (N.dom c)
     · cases h0
   -- suppressing an existential
-  · sorry
+  · rename_i x g d' hc hs hform
+    rw [hform] at hφ
+    simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hφ
+    obtain ⟨φg, hφg, rfl⟩ := hφ
+    have hpg : g.plain = true := by rw [plain_form, hform] at hp; simpa [Efc.Form.plain] using hp
+    simp only [Option.bind_eq_some_iff] at h0
+    obtain ⟨cs1, h1, hq⟩ := h0
+    obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') t g cs1 φg h1 hpg hφg (hi.mono (by vsub))
+    rw [modeOf_S hc] at hr ⊢
+    exact ⟨hpr, 𝒞, .exS _ hr, C, hC, covers_quantCls H.dom hcov hq⟩
   -- suppressing an always
   · sorry
   -- suppressing an until

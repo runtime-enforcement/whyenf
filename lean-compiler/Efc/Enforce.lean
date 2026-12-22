@@ -33,7 +33,7 @@ def dedup (t : Trigger) : Trigger :=
   let subsumes (smaller larger : List TF) := smaller.all fun c => larger.contains c
   let idx := guards.zip (List.range guards.length)
   let guards := (idx.filter fun (d, i) => !idx.any fun (d', j) =>
-    j != i && subsumes d' d && (d'.length < d.length || j < i)).map (·.1)
+    j != i && subsumes d' d && (d'.length < d.length || (d'.length == d.length && j < i))).map (·.1)
   { t with guards }
 
 def toFormula (pos : Bool) (t : Trigger) : TF :=
