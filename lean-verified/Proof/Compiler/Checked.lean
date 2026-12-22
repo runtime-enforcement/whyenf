@@ -76,8 +76,8 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
       (caused tl.name = true → Enf.isPast tr.filter = true) ∧
       ∃ f', Enf.makePastOnly true tr.filter = .ok f' ∧ pos = { tr with filter := f' } ∧
         (suppressed tl.name = true → tl.forceFilter = false → tl.probeFilter = false →
-          EF.filterWeaker false pos.filter = true ∧ pos.guards.all (·.all EF.exactGuard) = true ∧
-          EF.switchBinds tl.args pos = true)) ∨
+          EF.filterWeaker false pos.filter = true ∧ pos.guards.all (·.all EF.exactGuard) = true) ∧
+        (suppressed tl.name = true → EF.switchBinds tl.args pos = true)) ∨
      (caused tl.name = false ∧ tl' = tl)) := by
   unfold EF.rebuildNow at h
   split at h
@@ -95,22 +95,23 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
               !(EF.filterWeaker false f' && tr.guards.all (·.all EF.exactGuard))) = true
           · rw [if_pos hx] at h; simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
           rw [if_neg hx] at h
-          by_cases hy : (suppressed tl.name && !tl.forceFilter && !tl.probeFilter &&
-              !EF.switchBinds tl.args { tr with filter := f' }) = true
+          by_cases hy : (suppressed tl.name && !EF.switchBinds tl.args { tr with filter := f' }) = true
           · rw [if_pos hy] at h; simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
           rw [if_neg hy] at h
           simp only [pure, Except.pure, Except.ok.injEq, bind, Except.bind] at h
           subst h
           simp only [Option.some.injEq, Enf.Switch.now.injEq] at hs
-          refine ⟨rfl, rfl, .inl ⟨b, allowTable, held, m, vars, body, tr, hf, htr, ?_, f', hf', hs.symm, ?_⟩⟩
+          refine ⟨rfl, rfl, .inl ⟨b, allowTable, held, m, vars, body, tr, hf, htr, ?_, f', hf', hs.symm, ?_, ?_⟩⟩
           · intro hct; by_contra hp; exact hc ⟨hct, by simpa using hp⟩
           · intro hsu hff hpf
             subst hs
             simp only [hsu, hff, hpf, Bool.not_false, Bool.true_and, Bool.not_eq_true',
-              Bool.and_eq_false_iff] at hx hy
-            have h1 : EF.filterWeaker false f' = true ∧ (tr.guards.all fun x => x.all EF.exactGuard) = true := by
-              simpa [Bool.and_eq_true] using hx
-            exact ⟨h1.1, h1.2, by simpa using hy⟩
+              Bool.and_eq_false_iff] at hx
+            simpa [Bool.and_eq_true] using hx
+          · intro hsu
+            subst hs
+            simp only [hsu, Bool.true_and, Bool.not_eq_true'] at hy
+            simpa using hy
       all_goals simp [throw, throwThe, MonadExceptOf.throw] at h
     · by_cases hc : caused tl.name = true
       · rw [if_pos hc] at h; simp [throw, throwThe, MonadExceptOf.throw] at h
@@ -139,7 +140,7 @@ theorem caused_now_switch {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused sup
         = .possible [tr] ∧
       Past tr.filter = true ∧ Enf.makePastOnly true tr.filter = .ok f' ∧ pos = { tr with filter := f' } := by
   obtain ⟨-, -, h | ⟨hnc, -⟩⟩ := rebuildNow_now h hs
-  · obtain ⟨b, a, hd, m, vars, body, tr, hf, hn, hp, f', hmp, hpos, -⟩ := h
+  · obtain ⟨b, a, hd, m, vars, body, tr, hf, hn, hp, f', hmp, hpos, -, -⟩ := h
     exact ⟨b, a, hd, m, vars, body, tr, f', hf, hn, hp hc, hmp, hpos⟩
   · rw [hc] at hnc; cases hnc
 

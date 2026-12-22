@@ -1686,7 +1686,7 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : Strin
           if suppressed tl.name && !tl.forceFilter && !tl.probeFilter &&
               !(filterWeaker false t'.filter && t'.guards.all (·.all exactGuard)) then
             throw s!"the let {tl.name} is suppressed but its switch is not exact"
-          else if suppressed tl.name && !tl.forceFilter && !tl.probeFilter && !switchBinds tl.args t' then
+          else if suppressed tl.name && !switchBinds tl.args t' then
             throw s!"the let {tl.name} is suppressed but its switch does not bind its variables"
           else pure { tl with switchPos := some (.now t') }
       | _ => throw s!"the switch of the let {tl.name} does not replay"

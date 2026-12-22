@@ -386,7 +386,7 @@ future, and all 17 are suppressed or unused, never caused, so the output is unch
 A let that some effect suppresses (`letSuppressed`: a `Sup_x` effect), and that is not forced
 or probed into a filter, must have an exact switch (`filterWeaker false` filter and exact
 guards), so that its rows imply its switch; none of the 332 benchmarks has an inexact one.
-It must also bind the variables that `compileLets` closes in its switch formula
+Every suppressed `.now` let, filter lets included, must also bind the variables that `compileLets` closes in its switch formula
 (`switchBinds`): each is a variable argument of an atom of every list of guards, or of a
 conjunct of the filter, so that it has a value wherever the trigger holds. None of the 332
 benchmarks is refused (332/332 unchanged).
