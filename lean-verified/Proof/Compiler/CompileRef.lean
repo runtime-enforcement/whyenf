@@ -16,7 +16,8 @@ theorem compile_items {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormu
       "" ∉ items.map EF.Item.defName ∧ EF.namesIdent items = true ∧
       ∃ p0 q, p0.items = items ∧ EF.compressAliasLets p0 = .ok q ∧
         prog.items = (EF.reorderProgram q).items ∧ prog.rules = (EF.reorderProgram q).rules ∧
-        EF.refsKept (items.map EF.Item.defName) (EF.reorderProgram q) = true := by
+        EF.refsKept (items.map EF.Item.defName) (EF.reorderProgram q) = true ∧
+        EF.namesIdent (EF.reorderProgram q).items = true := by
   simp only [EF.compile] at h
   obtain ⟨lets, -, h⟩ := bind_ok' h
   obtain ⟨items, hitems, h⟩ := bind_ok' h
@@ -42,10 +43,15 @@ theorem compile_items {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormu
     simp [throw, throwThe, MonadExceptOf.throw] at he
   rename_i hk
   obtain ⟨_, -, h⟩ := bind_ok' h
+  split at h
+  · obtain ⟨_, he, -⟩ := bind_ok' h
+    simp [throw, throwThe, MonadExceptOf.throw] at he
+  rename_i hid2
+  obtain ⟨_, -, h⟩ := bind_ok' h
   simp only [pure, Except.pure, Except.ok.injEq] at h
   simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, not_or, Bool.not_eq_true] at hnd
   exact ⟨_, _, _, items, hitems, by simpa using hord, by simpa using hnd.1, by simpa using hnd.2, by simpa using hid, _, q, rfl, hq,
-    by rw [← h], by rw [← h], by simpa using hk⟩
+    by rw [← h], by rw [← h], by simpa using hk, by simpa using hid2⟩
 
 /-- **The items of a compiled program refine those of `compileLets`**, if the rows of each
     let come from its clause and the names get distinct numbers. -/
@@ -56,7 +62,7 @@ theorem compile_ref {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormula
       (∀ a0, EF.Item.let_ a0 ∈ items → ∀ i, RowsOut M σ i a0) →
       (∀ a0, EF.Item.let_ a0 ∈ items → ∀ i, RowsIn M σ i a0) →
       ∀ it' ∈ prog.items, ∃ it ∈ items, ItemRef M σ it it' := by
-  obtain ⟨mh, en, lets, items, hitems, -, -, -, -, p0, q, hp0, hq, hprog, -, -⟩ := compile_items h
+  obtain ⟨mh, en, lets, items, hitems, -, -, -, -, p0, q, hp0, hq, hprog, -, -, -⟩ := compile_items h
   refine ⟨mh, en, lets, items, hitems, fun hN hinj hrows hrowsIn it' hit' => ?_⟩
   subst hp0
   rw [hprog] at hit'

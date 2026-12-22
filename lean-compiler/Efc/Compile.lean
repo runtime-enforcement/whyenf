@@ -1254,6 +1254,7 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
   let prog := reorderProgram prog
   -- the lets that compression drops are no longer used
   if !refsKept (items.map Item.defName) prog then throw "a clause uses a let that was inlined"
+  if !namesIdent prog.items then throw "a name is not an identifier"
   let (secs, edges) := computeSections false tnf ruleIdx
   let (secsDrop, edgesDrop) := computeSections true tnf ruleIdx
   return { prog with sections := secs, sectionsDrop := secsDrop, sectionEdges := edges,

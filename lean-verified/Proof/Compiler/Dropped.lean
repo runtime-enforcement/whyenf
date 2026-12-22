@@ -174,19 +174,22 @@ theorem compile_ref_dropped {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.T
     ∃ mh en lets items, EF.compileLets sg tnf.letMap mh en lets 0 = .ok items ∧
       EF.itemsOrdered items = true ∧ (items.map EF.Item.defName).Nodup ∧
       EF.refsKept (items.map EF.Item.defName) prog = true ∧
+      EF.namesIdent items = true ∧ EF.namesIdent prog.items = true ∧
+      (∀ n ∈ prog.items.map EF.Item.defName, n ∈ items.map EF.Item.defName) ∧
       ∀ {N0 : List String}, (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) → NamesInj M N0 →
       (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName → ∀ i, RowsOut M σ i a0) →
       (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName → ∀ i, RowsIn M σ i a0) →
       ∀ it' ∈ prog.items, ∃ it ∈ items, ItemRef M σ it it' := by
-  obtain ⟨mh, en, lets, items, hitems, hord, hnd, hne, -, p0, q, hp0, hq, hprog, hrules, hk⟩ :=
+  obtain ⟨mh, en, lets, items, hitems, hord, hnd, hne, hid, p0, q, hp0, hq, hprog, hrules, hk, hid2⟩ :=
     compile_items h
   have hk' : EF.refsKept (items.map EF.Item.defName) prog = true := by
     unfold EF.refsKept at hk ⊢; rw [hprog, hrules]; exact hk
-  refine ⟨mh, en, lets, items, hitems, hord, hnd, hk', fun hN hinj hrows hrowsIn it' hit' => ?_⟩
   subst hp0
   have hsub : (pnames q).Sublist (pnames p0) := chain_names (compress_chain hq) hnd
   have hnq : pnames q = prog.items.map EF.Item.defName := by
     rw [hprog]; exact (reorder_names fun h => hne (hsub.subset h)).symm
+  refine ⟨mh, en, lets, p0.items, hitems, hord, hnd, hk', hid, by rw [hprog]; exact hid2,
+    fun n hn => hsub.subset (hnq ▸ hn), fun hN hinj hrows hrowsIn it' hit' => ?_⟩
   rw [hprog] at hit'
   obtain ⟨itq, hitq, h2⟩ := reorder_ref (M := M) (σ := σ) q it' hit'
   obtain ⟨it, hit, h1⟩ := compress_ref_dropped hq hnd hN hinj
