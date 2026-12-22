@@ -639,6 +639,333 @@ end
 end pga
 
 
+/-! ### The converse: a pulled trigger implies its formula -/
+
+section toFs
+variable (hN : DomOk N)
+include hN
+
+/-- `toFormula`, with or without guards that hold. -/
+theorem toF_sem {t : Enf.Trigger} (h : TOk (S := S) N t) (σ : Str S.voc.toSignature) (w : Val S.voc) (i : ℕ) :
+    (T (S := S) N (t.toFormula false) σ w i ↔ ((t.guards = [] ∨ GS N t.guards σ w i) → T N t.filter σ w i)) ∧
+    (T (S := S) N (t.toFormula true) σ w i ↔ ((t.guards = [] ∨ GS N t.guards σ w i) ∧ T N t.filter σ w i)) := by
+  obtain ⟨o1, s1, -⟩ := T_pushNegs (S := S) (N := N) h.2
+  obtain ⟨o2, s2, -⟩ := T_acs hN o1
+  have hF : T (S := S) N (Efc.acSimplify (Efc.pushNegs true t.filter)) σ w i ↔ T N t.filter σ w i :=
+    (s2 σ w i).trans (s1 σ w i)
+  obtain ⟨gok, gs, -⟩ := guardF_ok h.1
+  by_cases hg : t.guards = []
+  · have e : ∀ pos, t.toFormula pos = Efc.acSimplify (Efc.pushNegs true t.filter) := by
+      intro pos; unfold Enf.Trigger.toFormula; rw [hg]
+    rw [e, e, hF]; simp [hg]
+  · have hgF : Enf.mkF (.or .N (t.guards.map fun fs => Enf.mkF (.and .N fs))) = guardF t.guards := rfl
+    have e1 : t.toFormula false = Enf.mkF (.imp .N (guardF t.guards) (Efc.acSimplify (Efc.pushNegs true t.filter))) := by
+      unfold Enf.Trigger.toFormula; split
+      · contradiction
+      · simp only [Bool.false_eq_true, if_false, hgF]
+    have e2 : t.toFormula true = Enf.mkF (.and .N [guardF t.guards, Efc.acSimplify (Efc.pushNegs true t.filter)]) := by
+      unfold Enf.Trigger.toFormula; split
+      · contradiction
+      · simp only [if_true, hgF]
+    obtain ⟨-, s3, -⟩ := T_imp (S := S) (N := N) (s := .N) (u := ()) gok o2
+    have hl : ∀ f ∈ [guardF t.guards, Efc.acSimplify (Efc.pushNegs true t.filter)], Ok (S := S) N f := by
+      intro f hf; simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+      rcases hf with rfl | rfl
+      · exact gok
+      · exact o2
+    obtain ⟨-, s4, -⟩ := T_and (S := S) (N := N) (s := .N) (u := ()) hl
+    constructor
+    · rw [e1]; show T N (Efc.F.mk _ ()) σ w i ↔ _
+      rw [s3, hF, gs]; simp [hg]
+    · rw [e2]; show T N (Efc.F.mk _ ()) σ w i ↔ _
+      rw [s4]; simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+      rw [hF, gs]; simp [hg]
+end toFs
+
+/-- The converse of `PGI`: every list of guards has a list of `base`; with no guards, `f` never
+    has the polarity `p`; and where the guards hold (or there are none) and the filter has the
+    polarity `p`, so has `f`. -/
+def RV (N : Names Efc.TVar V) (base : List (List Enf.TF)) (p : Bool) (f : Enf.TF) (t : Enf.Trigger) : Prop :=
+  (∀ l ∈ t.guards, ∃ b ∈ base, ∀ g ∈ b, g ∈ l) ∧
+  (t.guards = [] → ∀ (σ : Str S.voc.toSignature) w i, ¬ (T N f σ w i ↔ p = true)) ∧
+  ∀ (σ : Str S.voc.toSignature) w i, (t.guards = [] ∨ GS N t.guards σ w i) →
+    (T N t.filter σ w i ↔ p = true) → (T N f σ w i ↔ p = true)
+
+theorem all_of_splice {fs : List Enf.TF} {j : ℕ} (hj : j < fs.length) {F : Enf.TF}
+    {P : Enf.TF → Prop} (h : ∀ e ∈ fs.take j ++ F :: (fs.drop j).drop 1, P e) (hj' : P fs[j]) :
+    ∀ e ∈ fs, P e := by
+  intro e he
+  by_cases hej : e = fs[j]
+  · rw [hej]; exact hj'
+  · exact h e (mem_splice_of hj F he fun k hk hke hkj => hej (by subst hkj; exact hke.symm))
+
+section pgr
+variable (hN : DomOk N) (m : Enf.LetMap) (x : Efc.TVar) (aT : Bool) (tr : Enf.Trigger)
+  (htr : TOk (S := S) N tr) (base : List (List Enf.TF)) (hb : GOk (S := S) N base) (hbne : base ≠ [])
+include hN htr hb hbne
+
+omit hN htr hb in
+theorem rv_guard (f : Enf.TF) :
+    RV (S := S) N base true f { guards := base.map (f :: ·), filter := Enf.mkF .TT } := by
+  refine ⟨fun l hl => ?_, fun h => absurd (List.map_eq_nil_iff.1 h) hbne, fun σ w i hG _ => ?_⟩
+  · obtain ⟨b, hb', rfl⟩ := List.mem_map.1 hl
+    exact ⟨b, hb', fun g hg => .tail _ hg⟩
+  · rcases hG with h | ⟨l, hl, hall⟩
+    · exact absurd (List.map_eq_nil_iff.1 h) hbne
+    · obtain ⟨b, -, rfl⟩ := List.mem_map.1 hl
+      simpa using hall f (.head _)
+
+mutual
+theorem pr_aux : ∀ (f : Enf.TF) (p : Bool) (t : Enf.Trigger), Ok (S := S) N f → Enf.hasQuant f = false →
+    Enf.pullGuardAux m x aT tr base p f = some t → RV (S := S) N base p f t
+  | .mk g u, p, t, hf, hq, h => pr_core g u p t hf hq h
+
+theorem pr_core : ∀ (g : Efc.Form Efc.TVar Unit) (u : Unit) (p : Bool) (t : Enf.Trigger),
+    Ok (S := S) N (.mk g u) → Enf.hasQuantF g = false →
+    Enf.pullGuardAux m x aT tr base p (.mk g u) = some t → RV (S := S) N base p (.mk g u) t
+  | .TT, u, p, t, hf, hq, h => by
+    cases p <;> simp only [Enf.pullGuardAux, reduceCtorEq] at h
+  | .FF, u, p, t, hf, hq, h => by
+    cases p <;> simp only [Enf.pullGuardAux, reduceCtorEq] at h
+  | .eqConst t0 d, u, p, t, hf, hq, h => by
+    cases p <;> simp only [Enf.pullGuardAux, reduceCtorEq] at h
+    split at h
+    · cases h; exact rv_guard base hbne _
+    · cases h
+  | .pred r ts, u, p, t, hf, hq, h => by
+    cases p <;> simp only [Enf.pullGuardAux, reduceCtorEq] at h
+    split at h
+    · split at h
+      · cases h
+      · cases h; exact rv_guard base hbne _
+    · cases h
+  | .pred' .., u, p, t, _, _, h | .prev .., u, p, t, _, _, h | .next .., u, p, t, _, _, h
+  | .once .., u, p, t, _, _, h | .eventually .., u, p, t, _, _, h | .historically .., u, p, t, _, _, h
+  | .always .., u, p, t, _, _, h | .since .., u, p, t, _, _, h | .until .., u, p, t, _, _, h
+  | .type .., u, p, t, _, _, h | .flet .., u, p, t, _, _, h | .flet' .., u, p, t, _, _, h => by
+    cases p <;> simp [Enf.pullGuardAux] at h
+  | .agg .., u, p, t, hf, _, _ | .top .., u, p, t, hf, _, _ => by
+    have := hf.1; simp [Efc.F.plain, Efc.Form.plain] at this
+  | .exists .., u, p, t, _, hq, _ | .forall .., u, p, t, _, hq, _ => by simp [Enf.hasQuantF] at hq
+  | .neg g, u, p, t', hf, hq, h => by
+    have hg : Ok (S := S) N g := ok_neg_inv hf
+    have hqg : Enf.hasQuant g = false := by simpa [Enf.hasQuantF] using hq
+    simp only [Enf.pullGuardAux, Option.map_eq_some_iff] at h
+    obtain ⟨t, ht, rfl⟩ := h
+    obtain ⟨tok, -, -⟩ := pg_aux hN m x aT tr htr base hb g (!p) t hg hqg ht
+    obtain ⟨gg, e, rv⟩ := pr_aux g (!p) t hg hqg ht
+    obtain ⟨on, sn, -⟩ := T_neg (S := S) (N := N) (u := ()) tok.2
+    obtain ⟨-, sa, -⟩ := T_acs hN on
+    obtain ⟨-, sg, -⟩ := T_neg (S := S) (N := N) (u := u) hg
+    refine ⟨gg, fun h0 σ w i k => e h0 σ w i (pol_neg.1 ((sg σ w i).symm.trans k)), fun σ w i hG hp => ?_⟩
+    have h1 : T N t.filter σ w i ↔ (!p) = true := pol_neg.1 ((sn σ w i).symm.trans ((sa σ w i).symm.trans hp))
+    exact (sg σ w i).trans (pol_neg.2 (rv σ w i hG h1))
+  | .label l g, u, p, t', hf, hq, h => by
+    have hg : Ok (S := S) N g := ok_label_inv hf
+    have hqg : Enf.hasQuant g = false := by simpa [Enf.hasQuantF] using hq
+    simp only [Enf.pullGuardAux, Option.map_eq_some_iff] at h
+    obtain ⟨t, ht, rfl⟩ := h
+    obtain ⟨tok, -, -⟩ := pg_aux hN m x aT tr htr base hb g p t hg hqg ht
+    obtain ⟨gg, e, rv⟩ := pr_aux g p t hg hqg ht
+    obtain ⟨-, sl, -⟩ := T_label (S := S) (N := N) (l := l) (u := u) tok.2
+    obtain ⟨-, sl', -⟩ := T_label (S := S) (N := N) (l := l) (u := u) hg
+    refine ⟨gg, fun h0 σ w i k => e h0 σ w i ((sl' σ w i).symm.trans k), fun σ w i hG hp => ?_⟩
+    exact (sl' σ w i).trans (rv σ w i hG ((sl σ w i).symm.trans hp))
+  | .and s fs, u, p, t', hf, hq, h => by
+    have hfs := ok_and_inv hf
+    have hqs := hasQuantL_mem (by simpa [Enf.hasQuantF] using hq)
+    obtain ⟨-, sfs, -⟩ := T_and (S := S) (N := N) (s := s) (u := u) hfs
+    cases p
+    · simp only [Enf.pullGuardAux, Option.map_eq_some_iff] at h
+      obtain ⟨ts, hall, rfl⟩ := h
+      have R := pr_all fs false ts (fun f hf => ⟨hfs f hf, hqs f hf⟩) hall
+      have Rf := pg_all hN m x aT tr htr base hb fs false ts (fun f hf => ⟨hfs f hf, hqs f hf⟩) hall
+      have hL : ∀ e ∈ ts.map (Enf.Trigger.toFormula false), Ok (S := S) N e := by
+        intro e he; obtain ⟨t, ht, rfl⟩ := List.mem_map.1 he
+        obtain ⟨f, -, hR⟩ := forall₂_left Rf t ht
+        exact (toF_ok hN hR.1 false).1
+      obtain ⟨oL, sL, -⟩ := T_and (S := S) (N := N) (s := .N) (u := ()) hL
+      obtain ⟨-, sa, -⟩ := T_acs hN oL
+      refine ⟨fun l hl => ?_, fun h0 σ w i k => ?_, fun σ w i _ hp => ?_⟩
+      · obtain ⟨t, ht, hl⟩ := List.mem_flatMap.1 hl
+        obtain ⟨f, -, hR⟩ := forall₂_left R t ht
+        exact hR.1 l hl
+      · have hn : ¬ ∀ f ∈ fs, T N f σ w i := fun k' => by simpa using k.1 ((sfs σ w i).2 k')
+        apply hn; intro f hf'
+        obtain ⟨t, ht, hR⟩ := forall₂_right R f hf'
+        have : t.guards = [] := by
+          rw [List.flatMap_eq_nil_iff] at h0; exact h0 t ht
+        by_contra c; exact hR.2.1 this σ w i (by simpa using c)
+      · simp only [Bool.false_eq_true, iff_false] at hp ⊢
+        intro k
+        apply hp
+        simp only [Enf.mkF] at sa ⊢; rw [sa, sL]
+        intro e he
+        obtain ⟨t, ht, rfl⟩ := List.mem_map.1 he
+        obtain ⟨f, hf', hR⟩ := forall₂_left R t ht
+        obtain ⟨f', hf'', hR'⟩ := forall₂_left Rf t ht
+        rw [(toF_sem hN hR'.1 σ w i).1]
+        intro hG
+        by_contra c
+        have := hR.2.2 σ w i hG (by simpa using c)
+        exact (by simpa using this : ¬ T N f σ w i) ((sfs σ w i).1 k f hf')
+    · simp only [Enf.pullGuardAux, Option.map_eq_some_iff] at h
+      obtain ⟨⟨i0, t⟩, hfind, rfl⟩ := h
+      obtain ⟨j, hj, rfl, gg, e, rv⟩ := pr_find fs true 0 i0 t (fun f hf => ⟨hfs f hf, hqs f hf⟩) hfind
+      obtain ⟨j', hj', hjj, tok, -, -⟩ := pg_find hN m x aT tr htr base hb fs true 0 _ t
+        (fun f hf => ⟨hfs f hf, hqs f hf⟩) hfind
+      simp only [Nat.zero_add] at hjj ⊢; subst hjj
+      have hL : ∀ e ∈ fs.take j ++ t.filter :: (fs.drop j).drop 1, Ok (S := S) N e := by
+        intro e he; rcases mem_splice he with rfl | he
+        · exact tok.2
+        · exact hfs e he
+      obtain ⟨oL, sL, -⟩ := T_and (S := S) (N := N) (s := .N) (u := u) hL
+      obtain ⟨-, sa, -⟩ := T_acs hN oL
+      have hfj : fs[j] ∈ fs := List.getElem_mem hj
+      refine ⟨gg, fun h0 σ w i k => e h0 σ w i (by simpa using (sfs σ w i).1 (by simpa using k) _ hfj),
+        fun σ w i hG hp => ?_⟩
+      simp only [iff_true] at hp ⊢
+      simp only [Enf.mkF] at sa hp; rw [sa, sL] at hp
+      have hfj' : T N fs[j] σ w i := by simpa using rv σ w i hG (by simpa using hp t.filter (by simp))
+      exact (sfs σ w i).2 (all_of_splice hj hp hfj')
+  | .or s fs, u, p, t', hf, hq, h => by
+    have hfs := ok_or_inv hf
+    have hqs := hasQuantL_mem (by simpa [Enf.hasQuantF] using hq)
+    obtain ⟨-, sfs, -⟩ := T_or (S := S) (N := N) (s := s) (u := u) hfs
+    cases p
+    · simp only [Enf.pullGuardAux, Option.map_eq_some_iff] at h
+      obtain ⟨⟨i0, t⟩, hfind, rfl⟩ := h
+      obtain ⟨j, hj, rfl, gg, e, rv⟩ := pr_find fs false 0 i0 t (fun f hf => ⟨hfs f hf, hqs f hf⟩) hfind
+      obtain ⟨j', hj', hjj, tok, -, -⟩ := pg_find hN m x aT tr htr base hb fs false 0 _ t
+        (fun f hf => ⟨hfs f hf, hqs f hf⟩) hfind
+      simp only [Nat.zero_add] at hjj ⊢; subst hjj
+      have hL : ∀ e ∈ fs.take j ++ t.filter :: (fs.drop j).drop 1, Ok (S := S) N e := by
+        intro e he; rcases mem_splice he with rfl | he
+        · exact tok.2
+        · exact hfs e he
+      obtain ⟨oL, sL, -⟩ := T_or (S := S) (N := N) (s := .N) (u := u) hL
+      obtain ⟨-, sa, -⟩ := T_acs hN oL
+      have hfj : fs[j] ∈ fs := List.getElem_mem hj
+      refine ⟨gg, fun h0 σ w i k => e h0 σ w i
+        ⟨fun hT => k.1 ((sfs σ w i).2 ⟨_, hfj, hT⟩), fun c => by simp at c⟩, fun σ w i hG hp => ?_⟩
+      · simp only [Bool.false_eq_true, iff_false] at hp ⊢
+        simp only [Enf.mkF] at sa hp; rw [sa, sL] at hp
+        have hnf : ¬ T N t.filter σ w i := fun k => hp ⟨t.filter, by simp, k⟩
+        have hnj : ¬ T N fs[j] σ w i := by simpa using rv σ w i hG (by simpa using hnf)
+        rw [sfs σ w i]
+        rintro ⟨f, hf', k⟩
+        have := all_of_splice (P := fun e => ¬ T N e σ w i) hj (F := t.filter) (fun e he k' => hp ⟨e, he, k'⟩) hnj
+        exact this f hf' k
+    · simp only [Enf.pullGuardAux, Option.map_eq_some_iff] at h
+      obtain ⟨ts, hall, rfl⟩ := h
+      have R := pr_all fs true ts (fun f hf => ⟨hfs f hf, hqs f hf⟩) hall
+      have Rf := pg_all hN m x aT tr htr base hb fs true ts (fun f hf => ⟨hfs f hf, hqs f hf⟩) hall
+      have hL : ∀ e ∈ ts.map (Enf.Trigger.toFormula true), Ok (S := S) N e := by
+        intro e he; obtain ⟨t, ht, rfl⟩ := List.mem_map.1 he
+        obtain ⟨f, -, hR⟩ := forall₂_left Rf t ht
+        exact (toF_ok hN hR.1 true).1
+      obtain ⟨oL, sL, -⟩ := T_or (S := S) (N := N) (s := .N) (u := ()) hL
+      obtain ⟨-, sa, -⟩ := T_acs hN oL
+      refine ⟨fun l hl => ?_, fun h0 σ w i k => ?_, fun σ w i _ hp => ?_⟩
+      · obtain ⟨t, ht, hl⟩ := List.mem_flatMap.1 hl
+        obtain ⟨f, -, hR⟩ := forall₂_left R t ht
+        exact hR.1 l hl
+      · obtain ⟨f, hf', hTf⟩ := (sfs σ w i).1 (by simpa using k)
+        obtain ⟨t, ht, hR⟩ := forall₂_right R f hf'
+        have : t.guards = [] := by
+          rw [List.flatMap_eq_nil_iff] at h0; exact h0 t ht
+        exact hR.2.1 this σ w i (by simpa using hTf)
+      · simp only [iff_true] at hp ⊢
+        simp only [Enf.mkF] at sa hp; rw [sa, sL] at hp
+        obtain ⟨e, he, k⟩ := hp
+        obtain ⟨t, ht, rfl⟩ := List.mem_map.1 he
+        obtain ⟨f, hf', hR⟩ := forall₂_left R t ht
+        obtain ⟨f', -, hR'⟩ := forall₂_left Rf t ht
+        rw [(toF_sem hN hR'.1 σ w i).2] at k
+        exact (sfs σ w i).2 ⟨f, hf', by simpa using hR.2.2 σ w i k.1 (by simpa using k.2)⟩
+  | .imp s g h, u, p, t', hf, hq, h0 => by
+    obtain ⟨hg, hh⟩ := ok_imp_inv hf
+    simp only [Enf.hasQuantF, Bool.or_eq_false_iff] at hq
+    obtain ⟨-, si, -⟩ := T_imp (S := S) (N := N) (s := s) (u := u) hg hh
+    cases p
+    · simp only [Enf.pullGuardAux] at h0
+      split at h0
+      · rename_i t ht
+        cases h0
+        obtain ⟨tok, -, -⟩ := pg_aux hN m x aT tr htr base hb g true t hg hq.1 ht
+        obtain ⟨gg, e, rv⟩ := pr_aux g true t hg hq.1 ht
+        obtain ⟨o1, s1, -⟩ := T_imp (S := S) (N := N) (s := .N) (u := ()) tok.2 hh
+        obtain ⟨-, sa, -⟩ := T_acs hN o1
+        refine ⟨gg, fun h0 σ w i k => ?_, fun σ w i hG hp => ?_⟩
+        · have hng : ¬ T N g σ w i := fun k' => e h0 σ w i (by simpa using k')
+          exact (by simpa using k.1 ((si σ w i).2 fun k' => absurd k' hng) : False)
+        · simp only [Bool.false_eq_true, iff_false] at hp ⊢
+          simp only [Enf.mkF] at sa hp; rw [sa, s1] at hp
+          have hft : T N t.filter σ w i := by by_contra c; exact hp fun k => absurd k c
+          have hnh : ¬ T N h σ w i := fun k => hp fun _ => k
+          have hgT : T N g σ w i := by simpa using rv σ w i hG (by simpa using hft)
+          rw [si σ w i]; exact fun k => hnh (k hgT)
+      · rename_i t ht _
+        cases h0
+        obtain ⟨tok, -, -⟩ := pg_aux hN m x aT tr htr base hb h false t hh hq.2 ht
+        obtain ⟨gg, e, rv⟩ := pr_aux h false t hh hq.2 ht
+        obtain ⟨o1, s1, -⟩ := T_imp (S := S) (N := N) (s := .N) (u := ()) hg tok.2
+        obtain ⟨-, sa, -⟩ := T_acs hN o1
+        refine ⟨gg, fun h0 σ w i k => ?_, fun σ w i hG hp => ?_⟩
+        · have hhT : T N h σ w i := by by_contra c; exact e h0 σ w i (by simpa using c)
+          exact (by simpa using k.1 ((si σ w i).2 fun _ => hhT) : False)
+        · simp only [Bool.false_eq_true, iff_false] at hp ⊢
+          simp only [Enf.mkF] at sa hp; rw [sa, s1] at hp
+          have hgT : T N g σ w i := by by_contra c; exact hp fun k => absurd k c
+          have hnf : ¬ T N t.filter σ w i := fun k => hp fun _ => k
+          have hnh : ¬ T N h σ w i := by simpa using rv σ w i hG (by simpa using hnf)
+          rw [si σ w i]; exact fun k => hnh (k hgT)
+      · cases h0
+    · simp only [Enf.pullGuardAux] at h0
+      split at h0
+      · rename_i t1 t2 h1 h2
+        cases h0
+        obtain ⟨gg1, e1, -⟩ := pr_aux g false t1 hg hq.1 h1
+        obtain ⟨gg2, e2, -⟩ := pr_aux h true t2 hh hq.2 h2
+        refine ⟨fun l hl => ?_, fun h0 σ w i k => ?_, fun σ w i _ hp => hp⟩
+        · rcases List.mem_append.1 hl with hl | hl
+          · exact gg1 l hl
+          · exact gg2 l hl
+        · obtain ⟨n1, n2⟩ := List.append_eq_nil_iff.1 h0
+          have hgT : T N g σ w i := by by_contra c; exact e1 n1 σ w i (by simpa using c)
+          have hnh : ¬ T N h σ w i := fun c => e2 n2 σ w i (by simpa using c)
+          exact hnh (((si σ w i).1 (by simpa using k)) hgT)
+      · cases h0
+
+theorem pr_find : ∀ (fs : List Enf.TF) (p : Bool) (k i : ℕ) (t : Enf.Trigger),
+    (∀ f ∈ fs, Ok (S := S) N f ∧ Enf.hasQuant f = false) →
+    Enf.pullGuardFind m x aT tr base p fs k = some (i, t) →
+    ∃ j, ∃ hj : j < fs.length, i = k + j ∧ RV (S := S) N base p fs[j] t
+  | [], p, k, i, t, _, h => by simp [Enf.pullGuardFind] at h
+  | f :: fs, p, k, i, t, hfs, h => by
+    simp only [Enf.pullGuardFind] at h
+    split at h
+    · rename_i t0 ht0
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨0, by simp, by simp, pr_aux f p _ (hfs f (.head _)).1 (hfs f (.head _)).2 ht0⟩
+    · obtain ⟨j, hj, rfl, hR⟩ := pr_find fs p (k + 1) i t (fun g hg => hfs g (.tail _ hg)) h
+      exact ⟨j + 1, by simp; omega, by omega, hR⟩
+
+theorem pr_all : ∀ (fs : List Enf.TF) (p : Bool) (ts : List Enf.Trigger),
+    (∀ f ∈ fs, Ok (S := S) N f ∧ Enf.hasQuant f = false) →
+    Enf.pullGuardAll m x aT tr base p fs = some ts → List.Forall₂ (RV (S := S) N base p) fs ts
+  | [], p, ts, _, h => by simp only [Enf.pullGuardAll, Option.some.injEq] at h; subst h; exact .nil
+  | f :: fs, p, ts, hfs, h => by
+    simp only [Enf.pullGuardAll, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.some.injEq] at h
+    obtain ⟨t, ht, ts', hts', rfl⟩ := h
+    exact .cons (pr_aux f p t (hfs f (.head _)).1 (hfs f (.head _)).2 ht)
+      (pr_all fs p ts' (fun g hg => hfs g (.tail _ hg)) hts')
+end
+end pgr
+
+
 /-! ### `dedup` -/
 
 theorem stableDedupBy_spec {α : Type} (eq : α → α → Bool) (xs : List α) :
@@ -866,6 +1193,139 @@ theorem quantFold_ok {ctx : Enf.Ctx} {m : Enf.LetMap} : ∀ (vars : List Efc.TVa
       simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hq
       exact k1.trans (pullGuard_ok hN k1.1 hq.1 hs)
 end pg
+
+/-! ### The converse, step by step -/
+
+theorem dedup_nil {t : Enf.Trigger} (h : t.dedup.guards = []) : t.guards = [] := by
+  by_contra hne
+  set G1 := t.guards.map (Enf.stableDedupBy (· == ·)) with hG1
+  set G2 := Enf.stableDedupBy Enf.listBeq G1 with hG2
+  have hd : t.dedup.guards = ((G2.zip (List.range G2.length)).filter fun (d, i) =>
+      !(G2.zip (List.range G2.length)).any fun (d', j) => j != i && (d'.all fun c => d.contains c) &&
+        (d'.length < d.length || (d'.length == d.length && j < i))).map (·.1) := rfl
+  obtain ⟨l, hl⟩ := List.exists_mem_of_ne_nil _ hne
+  obtain ⟨l2, hl2, -⟩ := (stableDedupBy_spec Enf.listBeq G1).2 _ (List.mem_map.2 ⟨l, hl, rfl⟩)
+  let M := G2.length
+  let μ : Fin M → ℕ := fun k => G2[k.1].length * M + k.1
+  have hne' : (Set.univ : Set (Fin M)).Nonempty := by
+    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hl2
+    exact ⟨⟨k, hk⟩, trivial⟩
+  obtain ⟨k, -, hmin⟩ := (measure μ).wf.has_min Set.univ hne'
+  have hmem : G2[k.1] ∈ t.dedup.guards := by
+    rw [hd]
+    refine List.mem_map.2 ⟨(G2[k.1], k.1), List.mem_filter.2 ⟨mem_zip_range.2 ⟨k.2, rfl⟩, ?_⟩, rfl⟩
+    simp only [Bool.not_eq_eq_eq_not, Bool.not_true, List.any_eq_false]
+    rintro ⟨d', j⟩ hm
+    obtain ⟨hj, rfl⟩ := mem_zip_range.1 hm
+    simp only [bne_iff_ne, ne_eq, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, decide_eq_true_eq,
+      beq_iff_eq, not_and]
+    intro _ hord
+    apply hmin ⟨j, hj⟩ trivial
+    show G2[j].length * M + j < G2[k.1].length * M + k.1
+    have hkM := k.2
+    rcases hord with hlt | ⟨heq, hlt⟩
+    · have : (G2[j].length + 1) * M ≤ G2[k.1].length * M := Nat.mul_le_mul_right _ hlt
+      rw [Nat.add_mul, Nat.one_mul] at this; omega
+    · rw [heq]; omega
+  rw [h] at hmem; cases hmem
+
+section rev
+variable (hN : DomOk N)
+include hN
+
+/-- Where the deduplicated trigger holds, so does the trigger. -/
+theorem dedup_rev {t : Enf.Trigger} (h : TOk (S := S) N t) (σ : Str S.voc.toSignature) (w : Val S.voc) (i : ℕ)
+    (hs : TS (S := S) N t.dedup σ w i) : TS N t σ w i := by
+  refine ⟨?_, hs.2⟩
+  rcases hs.1 with h0 | ⟨l, hl, hall⟩
+  · exact .inl (dedup_nil h0)
+  · right
+    -- `l` is a list of `G2`, which is the deduplication of a list of the guards
+    set G1 := t.guards.map (Enf.stableDedupBy (· == ·)) with hG1
+    set G2 := Enf.stableDedupBy Enf.listBeq G1 with hG2
+    have hd : t.dedup.guards = ((G2.zip (List.range G2.length)).filter fun (d, i) =>
+        !(G2.zip (List.range G2.length)).any fun (d', j) => j != i && (d'.all fun c => d.contains c) &&
+          (d'.length < d.length || (d'.length == d.length && j < i))).map (·.1) := rfl
+    rw [hd] at hl
+    obtain ⟨⟨d, k⟩, hm, rfl⟩ := List.mem_map.1 hl
+    obtain ⟨hk, rfl⟩ := mem_zip_range.1 (List.mem_filter.1 hm).1
+    have h2 := (stableDedupBy_spec Enf.listBeq _).1 _ (List.getElem_mem hk)
+    obtain ⟨l0, hl0, he⟩ := List.mem_map.1 h2
+    refine ⟨l0, hl0, fun g hg => ?_⟩
+    obtain ⟨y, hy, hyg⟩ := (stableDedupBy_spec (· == ·) l0).2 g hg
+    have hTy : T N y σ w i := hall y (by show y ∈ G2[k]; rw [← he]; exact hy)
+    rcases hyg with rfl | hyg
+    · exact hTy
+    · have hpy : y.plain = true := (h.1 l0 hl0 y ((stableDedupBy_spec (· == ·) l0).1 y hy)).1
+      exact (T_beq hN hpy hyg).1 hTy
+
+theorem tryPull_rev {m : Enf.LetMap} {x : Efc.TVar} {aT : Bool} {t t1 : Enf.Trigger} (h : TOk (S := S) N t)
+    (hq : Enf.hasQuant t.filter = false) (hp : Enf.tryPullingGuard m x true t aT = some t1)
+    (σ : Str S.voc.toSignature) (w : Val S.voc) (i : ℕ) (hs : TS (S := S) N t1 σ w i) : TS N t σ w i := by
+  rw [Enf.tryPullingGuard] at hp
+  dsimp only at hp
+  split at hp
+  · cases hp; exact hs
+  · have hb : GOk (S := S) N (if t.guards.isEmpty then [[]] else t.guards) := by
+      split
+      · intro l hl g hg; simp at hl; subst hl; cases hg
+      · exact h.1
+    have hbne : (if t.guards.isEmpty then [[]] else t.guards) ≠ [] := by
+      split
+      · simp
+      · rename_i hne; simpa using hne
+    obtain ⟨gg, e, rv⟩ := pr_aux hN m x aT t h _ hb hbne t.filter true t1 h.2 hq hp
+    have hF : T N t.filter σ w i := by simpa using rv σ w i hs.1 (by simpa using hs.2)
+    refine ⟨?_, hF⟩
+    by_cases hg0 : t.guards = []
+    · exact .inl hg0
+    · right
+      rcases hs.1 with h0 | ⟨l, hl, hall⟩
+      · exact absurd (by simpa using hF) (e h0 σ w i)
+      · obtain ⟨b, hb', hsub⟩ := gg l hl
+        have : (if t.guards.isEmpty then [[]] else t.guards) = t.guards := by simp [hg0]
+        rw [this] at hb'
+        exact ⟨b, hb', fun g hg => hall g (hsub g hg)⟩
+
+theorem pullGuard_rev {ctx : Enf.Ctx} {m : Enf.LetMap} {x : Efc.TVar} {t t' : Enf.Trigger} (h : TOk (S := S) N t)
+    (hq : Enf.hasQuant t.filter = false) (hp : Enf.pullGuard ctx m x true t = some t')
+    (σ : Str S.voc.toSignature) (w : Val S.voc) (i : ℕ) (hs : TS (S := S) N t' σ w i) : TS N t σ w i := by
+  rw [Enf.pullGuard] at hp
+  simp only [Option.map_eq_some_iff] at hp
+  obtain ⟨t1, h1, rfl⟩ := hp
+  have hr1 : Enf.tryPullingGuard m x true t false = some t1 ∨
+      Enf.tryPullingGuard m x true t true = some t1 := by
+    cases hr : Enf.tryPullingGuard m x true t false with
+    | none =>
+      rw [hr] at h1
+      by_cases ha : ctx.allowTable = true
+      · simp only [ha, if_true] at h1; exact .inr h1
+      · simp [ha] at h1
+    | some r => rw [hr] at h1; cases h1; exact .inl rfl
+  have hk : TOk (S := S) N t1 := by
+    rcases hr1 with hr | hr
+    · exact (tryPull_ok hN h hq hr).1
+    · exact (tryPull_ok hN h hq hr).1
+  have hs1 := dedup_rev hN hk σ w i hs
+  rcases hr1 with hr | hr
+  · exact tryPull_rev hN h hq hr σ w i hs1
+  · exact tryPull_rev hN h hq hr σ w i hs1
+
+/-- Where the trigger of a fold of `quantStep` holds, so does the first one. -/
+theorem quantFold_rev {ctx : Enf.Ctx} {m : Enf.LetMap} : ∀ (vars : List Efc.TVar) {t0 t' : Enf.Trigger},
+    TOk (S := S) N t0 → vars.foldr (Enf.quantStep ctx m true) (some t0) = some t' →
+      ∀ (σ : Str S.voc.toSignature) w i, TS N t' σ w i → TS N t0 σ w i
+  | [], t0, t', h, hf, σ, w, i, hs => by cases hf; exact hs
+  | x :: xs, t0, t', h, hf, σ, w, i, hs => by
+    simp only [List.foldr_cons, Enf.quantStep, Option.bind_eq_some_iff] at hf
+    obtain ⟨t1, h1, hs'⟩ := hf
+    have k1 := quantFold_ok hN xs h h1
+    split at hs'
+    · cases hs'
+    · rename_i hq
+      simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hq
+      exact quantFold_rev xs h h1 σ w i (pullGuard_rev hN k1.1 hq.1 hs' σ w i hs)
+end rev
 
 /-- The trigger of a plain trigger formula with a meaning is plain and has a meaning. -/
 theorem tok_of_trig {t : Enf.Trigger} (hp : (EF.triggerFormula t).plain = true)

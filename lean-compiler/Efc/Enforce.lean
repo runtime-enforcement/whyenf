@@ -659,6 +659,11 @@ def hasQuantL : List TF → Bool
   | f :: fs => hasQuant f || hasQuantL fs
 end
 
+/-- A step of `normalizeTrigger` that refuses triggers with a quantifier: pulling a guard out
+    of one frees its variable (no formula of the benchmarks needs it). -/
+def quantStep (ctx : Ctx) (m : LetMap) (p : Bool) (x : TVar) (v : Option Trigger) : Option Trigger :=
+  v.bind fun t => if hasQuant t.filter || t.guards.any (·.any hasQuant) then none else pullGuard ctx m x p t
+
 /-- `held_of`. -/
 def heldOf (ctx : Ctx) (m : LetMap) (i : Interval) (f : TF) : EM (Option Held) := do
   let a := (Interval.left i).minSeconds
@@ -668,8 +673,8 @@ def heldOf (ctx : Ctx) (m : LetMap) (i : Interval) (f : TF) : EM (Option Held) :
       let window := Interval.B (.second 0) (.second (bnd.minSeconds - a))
       let make (params : List TVar) (f : TF) (args : List TT) : EM (Option Held) := do
         if hasQuant f then return none
-        match normalizeTrigger ctx m (some params) (Trigger.make f) true with
-        | .possible [trigger] =>
+        match params.foldr (quantStep ctx m true) (some (Trigger.make f)) with
+        | some trigger =>
           let trigger := { trigger with filter := ← liftE (pastUnder true trigger.filter) }
           let body := mkF (.once window f)
           let st ← get
@@ -932,11 +937,6 @@ end
 def filterCls (f : TF → TF) (cs : List Clause) : List Clause :=
   cs.map fun cl => { cl with trigger := { cl.trigger with filter := acSimplify (f cl.trigger.filter) } }
 
-
-/-- A step of `normalizeTrigger` that refuses triggers with a quantifier: pulling a guard out
-    of one frees its variable (no formula of the benchmarks needs it). -/
-def quantStep (ctx : Ctx) (m : LetMap) (p : Bool) (x : TVar) (v : Option Trigger) : Option Trigger :=
-  v.bind fun t => if hasQuant t.filter || t.guards.any (·.any hasQuant) then none else pullGuard ctx m x p t
 
 /-- The clauses of `quantClauses` for one solution: `normalizeTrigger` with `quantStep`. -/
 def quantCls (ctx : Ctx) (m : LetMap) (p : Bool) (cs : List Clause) : Option (List Clause) :=
