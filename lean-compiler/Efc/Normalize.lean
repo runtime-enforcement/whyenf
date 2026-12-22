@@ -583,6 +583,7 @@ def frontChecks (moderate : Bool) (f : TyFormula) : Except String Unit := do
   if !passOk f3 f4 then throw "dropDeadParams changed the formula"
   let f5 ← unrollLet moderate [] f4
   if !passOk f4 f5 then throw "unrollLet changed the formula"
+  if !oneTypeEach f5 then throw "a variable name has two types after unrollLet"
   let f6 := pushQuants [] f5
   if !passOk f6 (acSimplify (simplify f6)) then throw "simplify changed the formula"
 

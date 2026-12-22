@@ -129,6 +129,8 @@ import Proof.Front.AlphaTr
 import Proof.Front.Erase
 import Proof.Front.Checked
 import Proof.Front.Quant
+import Proof.Front.QuantFv
+import Proof.Front.PushQuants
 import Proof.Compiler.OccTr
 import Proof.Compiler.WindowLoad
 import Proof.Compiler.SnowRev
