@@ -222,8 +222,10 @@ program fails either.
 
 The check requires that excuses have no empty conjunction of guards (as the other clauses),
 and the loader fails on a table whose name has the column order of an aggregation: so the rows
-of a held table read by an excuse are those the table holds, in the same order. No test program
-fails either.
+of a held table read by an excuse are those the table holds, in the same order. The loader also
+fails on an excuse with a variable (other than `_held`) that the rule's trigger does not bind:
+such a variable would be bound by the held table's row, so the excuse would hold for some value
+of it rather than for the duty's. No test program fails either.
 
 ## The check: termination of `fixpoint` sections, finitely many values
 

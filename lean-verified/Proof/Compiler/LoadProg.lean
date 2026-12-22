@@ -168,7 +168,11 @@ theorem ruleExcuse_step {r : EF.RuleDef} {ex : Array (List Core.Clause)} {s t : 
     {x : Nat × Array (List Core.Clause)} (h : Runs (ruleExcuse r ex) s x t) : Step s t := by
   unfold ruleExcuse at h
   split at h
-  · obtain ⟨cs, t1, h1, h2⟩ := runs_bind h
+  · split at h
+    · obtain ⟨_, _, h0, _⟩ := runs_bind h; exact (runs_throw h0).elim
+    obtain ⟨_, t0, h0, h⟩ := runs_bind h
+    obtain ⟨-, rfl⟩ := runs_pure h0
+    obtain ⟨cs, t1, h1, h2⟩ := runs_bind h
     exact (excuses_step h1).trans (pure_step h2)
   · exact pure_step h
 

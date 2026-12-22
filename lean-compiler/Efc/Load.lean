@@ -370,6 +370,9 @@ def ruleExcuse (r : RuleDef) (excuseList : Array (List Core.Clause)) :
     LM (Nat × Array (List Core.Clause)) :=
   match r.validate with
   | some f => do
+    -- the excuse speaks of the trigger's variables (and of `_held`, the time of a held row)
+    if !(feVars f).all (fun x => x == "_held" || (r.trigger.patterns.flatMap guardVars).contains x) then
+      throw "an excuse has a variable that its trigger does not bind"
     let cs ← excuses (r.trigger.patterns.flatMap guardVars) f
     let excuseList := excuseList.push cs
     pure (excuseList.size - 1, excuseList)
