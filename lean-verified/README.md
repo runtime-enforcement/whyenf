@@ -747,7 +747,10 @@ is left relates them to the formula the compiler was given.
   obligations (e.g. a delayed `Cau_` rule for an `EVENTUALLY`). So C3 states a let's meaning
   against its *switch* (the formula `TLet.bodyPos` is made from), and C4 relates the switch to
   the let's body. For the minus direction the compiler now refuses a suppressed `.now` let with
-  an inexact switch (`rebuildNow_now` gives the exactness).
+  an inexact switch (`rebuildNow_now` gives the exactness). With it, an exact let clause implies its trigger
+  (`snowTriggerToClause_exact`, `Proof/Compiler/SnowRev.lean`: the event conjuncts from their
+  patterns and the equalities of the fresh variables, `eventPatterns_rev`, the rest through
+  `filterOf_stronger`, the guards through `pattern_guard`).
   A kept let of the compiler's items has its counterpart in the program (`kept_let_ref`, from
   `c2_global`'s map, unique names and `itemRef_name`), and a non-filter let of the program is
   loaded as a definition (`let_loaded`, from `load_full`). On the compiler's side, a `.now` let that is not forced
