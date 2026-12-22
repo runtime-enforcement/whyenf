@@ -3,6 +3,7 @@
   the solution's derivation (`checked_main`), so `replay_sound` covers them.
 -/
 import Proof.Compiler.CompileRef
+import Proof.Compiler.PastOnly
 
 namespace EnfflashVerified
 open Efc
@@ -103,5 +104,25 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused : Stri
     subst h
     rename_i hne
     exact absurd hs (hne pos)
+
+end EnfflashVerified
+
+namespace EnfflashVerified
+open Efc
+
+/-- **A caused `.now` let's switch**, as `kept_now_let_means` takes it: the normalization of its
+    recorded body, past-only, and `makePastOnly`'s (identity) result. -/
+theorem caused_now_switch {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused : String → Bool}
+    {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused tl = .ok tl') {pos : Enf.Trigger}
+    (hs : tl'.switchPos = some (.now pos)) (hc : caused tl.name = true) :
+    ∃ b allowTable held m vars body tr f',
+      AMap.find reps tl.name = some ((b, allowTable, held), m, vars, body) ∧
+      Enf.normalizeTrigger { sg, b, allowTable, held } m vars (Enf.Trigger.make (Enf.stripExists body)) true
+        = .possible [tr] ∧
+      Past tr.filter = true ∧ Enf.makePastOnly true tr.filter = .ok f' ∧ pos = { tr with filter := f' } := by
+  obtain ⟨-, -, h | ⟨hnc, -⟩⟩ := rebuildNow_now h hs
+  · obtain ⟨b, a, hd, m, vars, body, tr, hf, hn, hp, f', hmp, hpos⟩ := h
+    exact ⟨b, a, hd, m, vars, body, tr, f', hf, hn, hp hc, hmp, hpos⟩
+  · rw [hc] at hnc; cases hnc
 
 end EnfflashVerified
