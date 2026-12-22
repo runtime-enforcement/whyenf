@@ -53,7 +53,8 @@ structure RuleOk (r : Item Voc) (α : Sign) (p : Voc.ℰ) (ts : List (Term Voc))
   evals : ∀ v : Val Voc, v.Covers V → (Term.evalList v ts).isSome
   notDef : ∀ d ∈ X.prog.defs, d.1 ≠ p
   arity : α = .plus → ∀ j a, (p, a) ∈ CI X Cau Sup hρ hall j → a.length = Voc.ι p
-  exfv : ξ.fv ⊆ V
+  /-- The excuse depends only on the variables of the trigger. -/
+  exfv : ∀ (v w : Val Voc) j, (∀ y ∈ V, v y = w y) → ξ.sat SX v j → ξ.sat SX w j
   exNext : ∀ N, dl = none → nx = some N → ∀ j v, v.Covers V → (Mean.clauseF c).sat (OS X Cau Sup hρ hall) v j →
     X.applies (X.excuse r)
     (tablesAt X (TI X Cau Sup hρ hall (j + N)) (τI X Cau Sup hρ hall (j + N))) v →
@@ -120,7 +121,7 @@ theorem bridge_rule (hA : Mean.Arity X (τI X Cau Sup hρ hall) (DI X Cau Sup h�
   have hts : Term.evalList w ts = some a := by
     rw [← ha]; exact (Term.evalList_congr w w' ts fun y hy => (hagree y (hok.args hy)).symm)
   have hξ : ∀ i, ξ.sat SX w' i → ξ.sat SX w i := fun i h =>
-    (Mean.sat_congr _ _ w' w i fun y hy => hagree y (hok.exfv hy)).1 h
+    hok.exfv w' w i hagree h
   have har : ∀ m, (p, a) ∈ doneAt X Cau Sup hρ hall m α → α = .plus → a.length = Voc.ι p :=
     fun m hd h => hok.arity h m a (by subst h; exact hd)
   have hRS' := hRS j w' hmem a ha
