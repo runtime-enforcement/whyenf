@@ -100,7 +100,10 @@ theorem c2_global {S : EnfflashCore.Sem V} {prog : EF.Program} {items : List EF.
     Agree M sf ∧ Reord M s0.orders σP σC ∧ σC.τ = σP.τ ∧ FreshOk M B ∧ CmpOk M (namesOf M) σA ∧
       (∀ it' ∈ prog.items, ∃ it ∈ items, ItemRef M σA it it') ∧
       (∀ it' ∈ prog.items, ∀ c ∈ it'.clauses, ∀ i, SameAt M σA σP i (EF.clauseNames c)) ∧
-      (∀ r ∈ prog.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger)) := by
+      (∀ r ∈ prog.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger)) ∧
+      (∀ N0 : List String, (∀ x ∈ N0, (sf.vars.find x).isSome ∨ x ∈ Xs) → NamesInj M N0) ∧
+      (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName →
+        ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0) := by
   intro M kept σP σA
   set Nm := itemRelNames items ++ itemRelNames prog.items with hNm
   have hid' : ∀ n ∈ Nm, EF.isIdent n = true := by
@@ -135,7 +138,8 @@ theorem c2_global {S : EnfflashCore.Sem V} {prog : EF.Program} {items : List EF.
   have hordE : ∀ n o, sf.orders.find n = some o → (sf.numbers.find n).isSome := fun n o h => (horders n o h).1
   have hcmpE : ∀ op, ordE sf (M.cmp op) = none := ordE_cmp hoksf hoff hoffb hordE hco
   have hso : sf.orders = s0.orders := (hstep hok0).2.2
-  refine ⟨mkNames_agree hoksf hnb hvs hcalls (fun op p h => ?_), ?_, rfl, mkNames_fresh hoksf hvs hB, ?_, ?_, ?_, ?_⟩
+  refine ⟨mkNames_agree hoksf hnb hvs hcalls (fun op p h => ?_), ?_, rfl, mkNames_fresh hoksf hvs hB, ?_, ?_, ?_, ?_,
+    fun N0 hN0 => mkNames_namesInj hoksf hvs hN0, fun a0 ha hn i => hspec.2.1 a0 ⟨ha, hn⟩ i⟩
   · obtain ⟨q, hq⟩ := h; exact hoksf.cmpNum op q p hq
   · rw [← hso]
     exact unord_reord (ordE_rel hoksf hoff hoffb hordE) hcmpE σC

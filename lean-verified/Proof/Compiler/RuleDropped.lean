@@ -5,6 +5,7 @@
 -/
 import Proof.Compiler.Dropped
 import Proof.Compiler.RuleRef
+import Proof.Compiler.RuleChain
 
 namespace EnfflashVerified
 open Paper Efc LoadProof
@@ -109,5 +110,44 @@ theorem compile_rules_dropped {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf
     (fun a0 ha hn => hrows a0 ha (hnq ▸ hn)) (fun a0 ha hn => hrowsIn a0 ha (hnq ▸ hn))
   have e1 := reorder_rules (M := M) (σ := σ) q
   exact f2_comp (R := RuleRef M σ) (fun _ _ _ => RuleRef.trans) e0 e1
+
+end EnfflashVerified
+
+namespace EnfflashVerified
+open Paper Efc LoadProof
+
+variable {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Str S.voc.toSignature}
+  {N : Names Efc.TVar V}
+
+/-- **The rule of an effect of a clause, compiled and loaded.** -/
+theorem clause_rule {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormula} {prog : EF.Program}
+    (h : EF.compile sg py tnf = .ok prog) {l : Core.Loaded} (hL : Load.load prog = .ok l) :
+    ∃ s0 sf : Load.St, LoadProof.Ok s0 ∧ Step s0 sf ∧ LoadProof.Ok sf ∧ l.prog.excuses[0]? = some [] ∧
+    ∃ mh en lets items, EF.compileLets sg tnf.letMap mh en lets 0 = .ok items ∧
+      ∃ perClause, tnf.clauses.mapM EF.clauseRules = .ok perClause ∧ ∃ known,
+      ∀ {N0 : List String}, (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) →
+      (∀ r ∈ perClause.flatten.map (EF.guardObligation known),
+        (∀ x ∈ ruleOut r, x ∈ N0) ∧ ∀ x ∈ hostVars r.trigger, x ∈ N0) → NamesInj M N0 →
+      (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName → ∀ i, RowsOut M σ i a0) →
+      (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName → ∀ i, RowsIn M σ i a0) →
+      ∀ cl ∈ tnf.clauses, ∀ e ∈ cl.effects, ∀ {ctx : Enf.Ctx} {m : Enf.LetMap} {lf : Logic.LEff S.voc},
+        EffCorr N ctx m e lf →
+        ∃ trig labelOf r rd, EF.triggerToClause cl.trigger = .ok trig ∧ EF.effectRule labelOf trig e = some r ∧
+          RuleRef M σ (EF.guardObligation known r) rd ∧ rd ∈ prog.rules ∧
+          ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
+            (cr.when = .now → rd.validate = none) := by
+  obtain ⟨s0, sf, hok0, hst, hoksf, h0, hload⟩ := rule_loaded hL
+  obtain ⟨mh, en, lets, items, hitems, perClause, hpc, known, hR⟩ := compile_rules_dropped (M := M) (σ := σ) h
+  refine ⟨s0, sf, hok0, hst, hoksf, h0, mh, en, lets, items, hitems, perClause, hpc, known,
+    fun hN hNr hinj hrows hrowsIn cl hcl e he ctx m lf hc => ?_⟩
+  have hF := hR hN hNr hinj hrows hrowsIn
+  obtain ⟨rs, hrs, -⟩ : ∃ rs, EF.clauseRules cl = .ok rs ∧ True := by
+    obtain ⟨rs, hrs, hrel⟩ := rule_in_flatten.forall₂_mem_left'' (mapM_except_forall₂ hpc) cl hcl
+    exact ⟨rs, hrel, trivial⟩
+  obtain ⟨trig, labelOf, r, ht, hr, hrin⟩ := effect_rule (S := S) (N := N) hc he hrs
+  have hmem := rule_in_flatten hpc hcl (r := r) (fun rs' h' => by rw [hrs] at h'; cases h'; exact hrin) known
+  obtain ⟨i, rd, hi, hrd, href⟩ := rule_index hF hmem
+  obtain ⟨sec, hsec, cr, hcr, hof, hnow⟩ := hload i rd hi hrd
+  exact ⟨trig, labelOf, r, rd, ht, hr, href, List.mem_of_getElem? hrd, sec, hsec, cr, hcr, hof, hnow⟩
 
 end EnfflashVerified
