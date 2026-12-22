@@ -313,3 +313,67 @@ theorem heldOk_sound (hid : IdentVar N) {ctx : Enf.Ctx} {m : Enf.LetMap} {hl : L
   rw [hp] at hw'
   exact hsem σ v w j ds hv hw' ((trigger_beq hN hpl ht σ w j).2 hts)
 end
+
+
+theorem heldSpecMake_args {ctx : Enf.Ctx} {m : Enf.LetMap} {window : Efc.Interval} {a : Int}
+    {params : List Efc.TVar} {f : Enf.TF} {args : List Enf.TT} {hs : Enf.HeldSpec}
+    (h : Enf.heldSpecMake ctx m window a params f args = .ok (some hs)) : hs.args = args := by
+  unfold Enf.heldSpecMake at h
+  cases hqf : Enf.hasQuant f
+  case true => simp [hqf] at h; cases h
+  simp only [hqf, Bool.false_eq_true, ↓reduceIte] at h
+  generalize List.foldr (Enf.quantStep ctx m true) (some (Enf.Trigger.make f)) params = r at h
+  cases r with
+  | none => cases h
+  | some t =>
+    simp only at h
+    generalize Enf.pastUnder true t.filter = pu at h
+    cases pu with
+    | error e => cases h
+    | ok f' =>
+      simp only [bind, Except.bind, pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
+      subst h; rfl
+
+theorem fvList_dummy : ∀ xs : List Efc.TVar, Efc.Term.fvList (xs.map Enf.dummyVar) = xs
+  | [] => by simp [Efc.Term.fvList]
+  | x :: xs => by simp [Efc.Term.fvList, Enf.dummyVar, fvList_dummy xs]
+
+/-- **The free variables of a held formula are those of the held let's arguments.** -/
+theorem heldSpec_vars {ctx : Enf.Ctx} {m : Enf.LetMap} {i : Efc.Interval} {f : Enf.TF} {hs : Enf.HeldSpec}
+    (h : Enf.heldSpec ctx m i f = .ok (some hs)) : ∀ x ∈ Efc.fv f, x ∈ Efc.Term.fvList hs.args := by
+  unfold Enf.heldSpec at h
+  cases i with
+  | U a0 => cases h
+  | B a0 bnd =>
+    simp only [Enf.Interval.left] at h
+    by_cases hge : bnd.minSeconds ≥ a0.minSeconds
+    swap
+    · rw [if_neg hge] at h; cases h
+    rw [if_pos hge] at h
+    generalize hmk : Enf.heldSpecMake ctx m _ _ (Efc.fv f) f _ = r at h
+    cases r with
+    | error e => cases h
+    | ok o =>
+      cases o with
+      | some hs1 =>
+        simp only [bind, Except.bind, pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
+        subst h
+        rw [heldSpecMake_args hmk, fvList_dummy]
+        exact fun x hx => hx
+      | none =>
+        simp only [bind, Except.bind] at h
+        split at h
+        · rename_i r trms hform
+          split at h
+          · split at h
+            · split at h
+              · rw [heldSpecMake_args h]
+                intro x hx
+                obtain ⟨fm, fi⟩ := f
+                simp only [Efc.F.form] at hform
+                subst hform
+                exact setOfList_sub (by simpa [Efc.fv, Efc.fvForm] using hx)
+              · cases h
+            · cases h
+          · cases h
+        · cases h

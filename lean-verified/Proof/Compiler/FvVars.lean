@@ -34,6 +34,28 @@ theorem loop_mem {α : Type} (r : α → α → Bool) :
       · exact loop_mem r l acc x h
       · exact loop_mem r l _ x h
 
+theorem loop_sub {α : Type} (r : α → α → Bool) :
+    ∀ (l acc : List α) (z : α), z ∈ List.eraseDupsBy.loop r l acc → z ∈ l ∨ z ∈ acc
+  | [], acc, z, h => by simp only [List.eraseDupsBy.loop, List.mem_reverse] at h; exact .inr h
+  | x :: l, acc, z, h => by
+    unfold List.eraseDupsBy.loop at h
+    split at h
+    · rcases loop_sub r l acc z h with h | h
+      · exact .inl (List.mem_cons_of_mem _ h)
+      · exact .inr h
+    · rcases loop_sub r l _ z h with h | h
+      · exact .inl (List.mem_cons_of_mem _ h)
+      · rcases List.mem_cons.1 h with rfl | h
+        · exact .inl List.mem_cons_self
+        · exact .inr h
+
+/-- An element of `setOfList xs` is an element of `xs`. -/
+theorem setOfList_sub {xs : List Efc.TVar} {z : Efc.TVar} (h : z ∈ Efc.setOfList xs) : z ∈ xs := by
+  unfold Efc.setOfList List.eraseDups List.eraseDupsBy at h
+  rcases loop_sub _ _ [] z h with h | h
+  · exact List.mem_mergeSort.1 h
+  · cases h
+
 theorem mem_eraseDups_beq {α : Type} [BEq α] {l : List α} {x : α} (h : x ∈ l) :
     ∃ z ∈ l.eraseDups, z = x ∨ (x == z) = true := by
   rw [List.eraseDups, List.eraseDupsBy]
