@@ -80,4 +80,5 @@ import Proof.Compiler.RuleRef
 import Proof.Compiler.RuleSem
 import Proof.Compiler.RuleEff
 import Proof.RuleBinds
+import Proof.Cover
 import Proof.Final
