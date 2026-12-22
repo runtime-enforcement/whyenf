@@ -17,6 +17,11 @@ def RuleRef (M : EFNames V) (σ : Str S.voc.toSignature) (r r' : EF.RuleDef) : P
   r' = { r with trigger := r'.trigger } ∧
     Ref M σ {y | ∃ x ∈ ruleOut r, y = M.var x} r.trigger r'.trigger
 
+theorem f2_comp {α : Type} {R : α → α → Prop} (ht : ∀ a b c, R a b → R b c → R a c) :
+    ∀ {l1 l2 l3 : List α}, List.Forall₂ R l1 l2 → List.Forall₂ R l2 l3 → List.Forall₂ R l1 l3
+  | _, _, _, .nil, .nil => .nil
+  | _, _, _, .cons h1 t1, .cons h2 t2 => .cons (ht _ _ _ h1 h2) (f2_comp ht t1 t2)
+
 theorem ruleRef_refl (r : EF.RuleDef) : RuleRef M σ r r := ⟨rfl, Ref.refl _ _⟩
 
 theorem RuleRef.trans {r r' r'' : EF.RuleDef} (h1 : RuleRef M σ r r') (h2 : RuleRef M σ r' r'') :
@@ -27,10 +32,37 @@ theorem RuleRef.trans {r r' r'' : EF.RuleDef} (h1 : RuleRef M σ r r') (h2 : Rul
   refine ⟨?_, c1.trans (by rw [← hout]; exact c2)⟩
   rw [e2, e1]
 
+theorem mapRules_f2 {f : EF.EClause → Except String EF.EClause} :
+    ∀ {rs rs' : List EF.RuleDef}, EF.mapRules f rs = .ok rs' →
+      List.Forall₂ (fun r r' => ∃ t, f r.trigger = .ok t ∧ r' = { r with trigger := t }) rs rs'
+  | [], rs', h => by
+    simp only [EF.mapRules, pure, Except.pure, Except.ok.injEq] at h; subst h; exact .nil
+  | r :: rs, rs', h => by
+    simp only [EF.mapRules] at h
+    obtain ⟨t, h1, h⟩ := bind_ok' h
+    obtain ⟨rest, h2, h⟩ := bind_ok' h
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    exact .cons ⟨t, h1, rfl⟩ (mapRules_f2 h2)
+
+theorem mapClauses_rules {p q : EF.Program} {f : EF.EClause → Except String EF.EClause} {drop : String}
+    (h : EF.mapClauses p f drop = .ok q) :
+    List.Forall₂ (fun r r' => ∃ t, f r.trigger = .ok t ∧ r' = { r with trigger := t }) p.rules q.rules := by
+  simp only [EF.mapClauses] at h
+  obtain ⟨_, _, h⟩ := bind_ok' h
+  obtain ⟨_, _, h⟩ := bind_ok' h
+  obtain ⟨_, _, h⟩ := bind_ok' h
+  obtain ⟨_, _, h⟩ := bind_ok' h
+  obtain ⟨rules, hr, h⟩ := bind_ok' h
+  obtain ⟨items, hi, h⟩ := bind_ok' h
+  simp only [pure, Except.pure, Except.ok.injEq] at h
+  subst h
+  exact mapRules_f2 hr
+
 /-- The invariant of compression on rules: each refines a rule of `p0`, with names in `N0`. -/
 def InvR (M : EFNames V) (σ : Str S.voc.toSignature) (N0 : List String) (p0 pk : EF.Program) : Prop :=
-  ∀ r' ∈ pk.rules, (∃ r ∈ p0.rules, RuleRef M σ r r') ∧
-    (∀ x ∈ ruleOut r', x ∈ N0) ∧ ∀ x ∈ hostVars r'.trigger, x ∈ N0
+  List.Forall₂ (fun r r' => RuleRef M σ r r' ∧
+    (∀ x ∈ ruleOut r', x ∈ N0) ∧ ∀ x ∈ hostVars r'.trigger, x ∈ N0) p0.rules pk.rules
 
 theorem namesAt_rule {p : EF.Program} {n : String} {r : EF.RuleDef} (hr : r ∈ p.rules)
     (hm : EF.mentionsIn n r.trigger = true) : ∀ q ∈ ruleOut r, q ∈ p.namesAt n := by
@@ -63,19 +95,39 @@ theorem invR_step {N0 : List String} (hinj : NamesInj M N0) {p0 pk pk' : EF.Prog
   have haN : ∀ x ∈ letVars a, x ∈ N0 := fun x hx =>
     hnames_a x (List.mem_append_right _ (letVars_host a x hx))
   have hinner : ∀ x ∈ EF.innerVars a, x ∈ N0 := fun x hx => haN x (innerVars_mem.1 hx).1
-  intro r' hr'
-  obtain ⟨rk, hrk, t, ht, rfl⟩ := (mapClauses_out hm).2 r' hr'
-  obtain ⟨⟨r0, hr0, href⟩, hout, hhost⟩ := hinvR rk hrk
-  have hY : EF.mentionsIn a.name rk.trigger = true →
-      ∀ y ∈ {y | ∃ x ∈ ruleOut rk, y = M.var x}, ∀ x ∈ EF.innerVars a, M.var x ≠ y := by
-    rintro hm' y ⟨q, hq, rfl⟩ x hx hxq
-    have := hinj x (hinner x hx) q (hout q hq) hxq; subst this
-    exact hfresh x hx (namesAt_rule hrk hm' x hq)
-  obtain ⟨hcr, hcn⟩ := clause_step ht hinj hhost haN hrows hrowsIn hY
-  have hout' : ruleOut { rk with trigger := t } = ruleOut rk := rfl
-  refine ⟨⟨r0, hr0, href.trans ⟨rfl, ?_⟩⟩, by rw [hout']; exact hout, hcn⟩
-  have : ruleOut rk = ruleOut r0 := by rw [href.1]; rfl
-  simpa [this] using hcr
+  have hf2 := mapClauses_rules hm
+  unfold InvR at hinvR ⊢
+  have hmemk : ∀ rk ∈ pk.rules, ∀ t, EF.inlineInClause a rk.trigger = .ok t →
+      (∀ x ∈ ruleOut rk, x ∈ N0) → (∀ x ∈ hostVars rk.trigger, x ∈ N0) →
+      Ref M σ {y | ∃ x ∈ ruleOut rk, y = M.var x} rk.trigger t ∧ ∀ x ∈ hostVars t, x ∈ N0 := by
+    intro rk hrk t ht hout hhost
+    have hY : EF.mentionsIn a.name rk.trigger = true →
+        ∀ y ∈ {y | ∃ x ∈ ruleOut rk, y = M.var x}, ∀ x ∈ EF.innerVars a, M.var x ≠ y := by
+      rintro hm' y ⟨q, hq, rfl⟩ x hx hxq
+      have := hinj x (hinner x hx) q (hout q hq) hxq; subst this
+      exact hfresh x hx (namesAt_rule hrk hm' x hq)
+    exact clause_step ht hinj hhost haN hrows hrowsIn hY
+  -- compose the two relations along the lists
+  have key : ∀ (l0 lk lk' : List EF.RuleDef), (∀ r ∈ lk, r ∈ pk.rules) →
+      List.Forall₂ (fun r r' => RuleRef M σ r r' ∧ (∀ x ∈ ruleOut r', x ∈ N0) ∧
+        ∀ x ∈ hostVars r'.trigger, x ∈ N0) l0 lk →
+      List.Forall₂ (fun r r' => ∃ t, EF.inlineInClause a r.trigger = .ok t ∧ r' = { r with trigger := t }) lk lk' →
+      List.Forall₂ (fun r r' => RuleRef M σ r r' ∧ (∀ x ∈ ruleOut r', x ∈ N0) ∧
+        ∀ x ∈ hostVars r'.trigger, x ∈ N0) l0 lk' := by
+    intro l0 lk lk' hsub h1 h2
+    induction h1 generalizing lk' with
+    | nil => cases h2; exact .nil
+    | @cons r0 rk l0 lk hr hrest ih =>
+      cases h2 with
+      | cons hr' hrest' =>
+        rename_i r' lk'
+        obtain ⟨href, hout, hhost⟩ := hr
+        obtain ⟨t, ht, rfl⟩ := hr'
+        obtain ⟨hcr, hcn⟩ := hmemk rk (hsub rk (.head _)) t ht hout hhost
+        refine .cons ⟨href.trans ⟨rfl, ?_⟩, hout, hcn⟩ (ih _ (fun r hr => hsub r (.tail _ hr)) hrest')
+        have : ruleOut rk = ruleOut r0 := by rw [href.1]; rfl
+        simpa [this] using hcr
+  exact key _ _ _ (fun _ h => h) hinvR hf2
 
 theorem invR_chain {N0 : List String} (hinj : NamesInj M N0) {p0 : EF.Program}
     (hrows0 : ∀ a0, EF.Item.let_ a0 ∈ p0.items → ∀ i, RowsOut M σ i a0)
@@ -95,26 +147,38 @@ theorem compress_rules {p q : EF.Program} (h : EF.compressAliasLets p = .ok q) {
     (hinj : NamesInj M N0)
     (hrows0 : ∀ a0, EF.Item.let_ a0 ∈ p.items → ∀ i, RowsOut M σ i a0)
     (hrowsIn0 : ∀ a0, EF.Item.let_ a0 ∈ p.items → ∀ i, RowsIn M σ i a0) :
-    ∀ r' ∈ q.rules, ∃ r ∈ p.rules, RuleRef M σ r r' := fun r' hr' =>
-  (invR_chain hinj hrows0 hrowsIn0 (compress_chain h)
-    (fun it hit => ⟨⟨it, hit, itemRef_refl it⟩, hN it hit⟩)
-    (fun r hr => ⟨⟨r, hr, ruleRef_refl r⟩, hNr r hr⟩) r' hr').1
+    List.Forall₂ (RuleRef M σ) p.rules q.rules := by
+  have h0 : InvR M σ N0 p p := by
+    unfold InvR
+    have : ∀ l : List EF.RuleDef, (∀ r ∈ l, r ∈ p.rules) → List.Forall₂ (fun r r' => RuleRef M σ r r' ∧
+        (∀ x ∈ ruleOut r', x ∈ N0) ∧ ∀ x ∈ hostVars r'.trigger, x ∈ N0) l l := by
+      intro l hl
+      induction l with
+      | nil => exact .nil
+      | cons r l ih => exact .cons ⟨ruleRef_refl r, hNr r (hl r (.head _))⟩ (ih fun x hx => hl x (.tail _ hx))
+    exact this _ fun _ h => h
+  exact (invR_chain hinj hrows0 hrowsIn0 (compress_chain h)
+    (fun it hit => ⟨⟨it, hit, itemRef_refl it⟩, hN it hit⟩) h0).imp fun {_ _} h => h.1
 
 /-- **Reordering guards keeps rules**, at the same values. -/
 theorem reorder_rules (p : EF.Program) :
-    ∀ r' ∈ (EF.reorderProgram p).rules, ∃ r ∈ p.rules, RuleRef M σ r r' := by
-  intro r' hr'
-  unfold EF.reorderProgram at hr'
-  split at hr'
+    List.Forall₂ (RuleRef M σ) p.rules (EF.reorderProgram p).rules := by
+  unfold EF.reorderProgram
+  split
   · rename_i q hq
-    obtain ⟨r, hr, t, ht, rfl⟩ := (mapClauses_out hq).2 r' hr'
+    refine (mapClauses_rules hq).imp ?_
+    rintro r _ ⟨t, ht, rfl⟩
     simp only [pure, Except.pure, Except.ok.injEq] at ht; subst ht
-    refine ⟨r, hr, rfl, keeps_cref (f := fun cl => (pure { cl with patterns := cl.patterns.map EF.reorderConj } :
+    refine ⟨rfl, keeps_cref (f := fun cl => (pure { cl with patterns := cl.patterns.map EF.reorderConj } :
       Except String EF.EClause)) ?_ rfl _⟩
     intro c c' hc v i
     simp only [pure, Except.pure, Except.ok.injEq] at hc; subst hc
     exact (reorder_eholds c).symm
-  · exact ⟨r', hr', ruleRef_refl r'⟩
+  · have : ∀ l : List EF.RuleDef, List.Forall₂ (RuleRef M σ) l l := by
+      intro l; induction l with
+      | nil => exact .nil
+      | cons r l ih => exact .cons (ruleRef_refl r) ih
+    exact this _
 
 /-- **The rules of a compiled program** come from the rules `clauseRules` makes for the clauses,
     with defaults fixed and obligations guarded, through compression and reordering. -/
@@ -127,8 +191,8 @@ theorem compile_rules {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormu
         (∀ x ∈ ruleOut r, x ∈ N0) ∧ ∀ x ∈ hostVars r.trigger, x ∈ N0) → NamesInj M N0 →
       (∀ a0, EF.Item.let_ a0 ∈ items → ∀ i, RowsOut M σ i a0) →
       (∀ a0, EF.Item.let_ a0 ∈ items → ∀ i, RowsIn M σ i a0) →
-      ∀ r' ∈ prog.rules, ∃ r ∈ (EF.fixRuleDefaults evs perClause.flatten).map (EF.guardObligation known),
-        RuleRef M σ r r' := by
+      List.Forall₂ (RuleRef M σ) ((EF.fixRuleDefaults evs perClause.flatten).map (EF.guardObligation known))
+        prog.rules := by
   simp only [EF.compile] at h
   obtain ⟨lets, -, h⟩ := bind_ok' h
   obtain ⟨items, hitems, h⟩ := bind_ok' h
@@ -158,8 +222,8 @@ theorem compile_rules {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormu
   refine ⟨_, _, _, items, hitems, perClause, hpc, EF.eventDecls sg ++ EF.syntheticDecls (EF.eventDecls sg) tnf.clauses,
     (items.filterMap fun | .table d => some d | _ => none).map (·.name) ++
       (items.filterMap fun | .let_ d => some d | _ => none).map (·.name),
-    fun hN hNr hinj hrows hrowsIn r' hr' => ?_⟩
-  rw [← h] at hr'
-  obtain ⟨r1, hr1, e1⟩ := reorder_rules (M := M) (σ := σ) q r' hr'
-  obtain ⟨r0, hr0, e0⟩ := compress_rules hq hN hNr hinj hrows hrowsIn r1 hr1
-  exact ⟨r0, hr0, e0.trans e1⟩
+    fun hN hNr hinj hrows hrowsIn => ?_⟩
+  rw [← h]
+  have e0 := compress_rules (M := M) (σ := σ) hq hN hNr hinj hrows hrowsIn
+  have e1 := reorder_rules (M := M) (σ := σ) q
+  exact f2_comp (R := RuleRef M σ) (fun _ _ _ => RuleRef.trans) e0 e1

@@ -716,25 +716,27 @@ def labelFromEffectName (name : String) : Option String :=
     else if isPrefix name "Sup_" then some (dropPrefix name 4) else none
   suffix.bind fun s => (parseLabelName s).1
 
+/-- The rule for the effect `e` of a clause with the trigger `trig`; none for `nextTT`. -/
+def effectRule (labelOf : String → Option String) (trig : EClause) (e : Effect) : Option RuleDef := do
+  let (n, ts, action, delay, tpOffset) ← match e with
+    | .cau n ts => some (n, ts, RAction.cause, (none : Option Int), (none : Option Nat))
+    | .sup n ts => some (n, ts, .suppress, none, none)
+    | .evCau i n ts _ => some (n, ts, .cause, (Interval.right i).map Span.minSeconds, none)
+    | .evSup i n ts _ => some (n, ts, .suppress, (Interval.right i).map Span.minSeconds, none)
+    | .nextCau is n ts => some (n, ts, .cause, none, some is.length)
+    | .nextSup is n ts => some (n, ts, .suppress, none, some is.length)
+    | .nextTT _ => none
+  let held := Effect.held e
+  let marked := held.any (·.marker)
+  pure { label := labelOf n, event := san n, params := ts.map termToEf, action, delay, tpOffset,
+         trigger := if marked then addGuard (outTp "_start") trig else trig,
+         validate := held.map validateOfHeld }
+
 def clauseRules (c : Clause) : Except String (List RuleDef) := do
   let trig ← triggerToClause c.trigger
   let clauseLabel := match c.labels with | [] => none | ls => some (", ".intercalate ls)
   let labelOf (n : String) := if clauseLabel.isSome then clauseLabel else labelFromEffectName n
-  let infos := c.effects.filterMap fun e =>
-    let info := match e with
-      | .cau n ts => some (n, ts, RAction.cause, (none : Option Int), (none : Option Nat))
-      | .sup n ts => some (n, ts, .suppress, none, none)
-      | .evCau i n ts _ => some (n, ts, .cause, (Interval.right i).map Span.minSeconds, none)
-      | .evSup i n ts _ => some (n, ts, .suppress, (Interval.right i).map Span.minSeconds, none)
-      | .nextCau is n ts => some (n, ts, .cause, none, some is.length)
-      | .nextSup is n ts => some (n, ts, .suppress, none, some is.length)
-      | .nextTT _ => none
-    info.map (·, Effect.held e)
-  return infos.map fun ((n, ts, action, delay, tpOffset), held) =>
-    let marked := held.any (·.marker)
-    { label := labelOf n, event := san n, params := ts.map termToEf, action, delay, tpOffset,
-      trigger := if marked then addGuard (outTp "_start") trig else trig,
-      validate := held.map validateOfHeld }
+  return c.effects.filterMap (effectRule labelOf trig)
 
 def termTy : TT → Ty
   | .var (_, t) => t
