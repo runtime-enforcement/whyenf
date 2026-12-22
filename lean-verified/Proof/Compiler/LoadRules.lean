@@ -224,7 +224,8 @@ theorem load_full {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l)
       (∀ d ∈ l.prog.defs, ∃ it ∈ pg.items, DefOf s0 sf it d) ∧
       (∀ it ∈ pg.items, (∃ d ∈ l.prog.defs, DefOf s0 sf it d) ∨ FilterOf s0 sf it) ∧
       (∀ n o, sf.orders.find n = some o → ∃ it ∈ pg.items, aggName it = some n) ∧
-      SecsOf s0 sf l.prog.excuses pg.rules.toArray pg.sections.flatten l.prog.sections := by
+      SecsOf s0 sf l.prog.excuses pg.rules.toArray pg.sections.flatten l.prog.sections ∧
+      l.prog.excuses[0]? = some [] := by
   unfold load at h
   simp only [Except.map] at h
   split at h
@@ -254,9 +255,9 @@ theorem load_full {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l)
   obtain ⟨o1, o2, -⟩ := items_out h11 hok5 s7
   have hord : t7.orders = t2.orders := by
     rw [((s6.trans s7) hok5).2.2, (s5 hok2).2.2]
-  obtain ⟨-, -, l, hsecs, hfrom⟩ := sectionList_out hok6 (by simp) h13
+  obtain ⟨hpre, -, l, hsecs, hfrom⟩ := sectionList_out hok6 (by simp) h13
   refine ⟨t5, t7, hok5, s6.trans s7, (s7 hok6).2.1, by rw [← hl], fun d hd => ?_, fun it hit => ?_,
-    fun n o hn => ?_, ?_⟩
+    fun n o hn => ?_, ?_, ?_⟩
   · rw [← hl] at hd
     rcases o1 d hd with hd' | r'
     · simp at hd'
@@ -271,3 +272,8 @@ theorem load_full {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l)
     simp only
     rw [hsecs]
     exact secsOf_mono s6 (Step.refl _) (List.prefix_refl _) ((s7 hok6).2.1) hfrom
+  · rw [← hl]
+    obtain ⟨k, hk⟩ := hpre
+    simp only
+    rw [← hk]
+    rfl
