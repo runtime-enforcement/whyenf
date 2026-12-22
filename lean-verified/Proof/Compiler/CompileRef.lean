@@ -59,7 +59,8 @@ theorem compile_items {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormu
 /-- A compiled formula names no event or let as an obligation, and its triggers read none. -/
 theorem compile_reserved {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormula} {prog : EF.Program}
     (h : EF.compile sg py tnf = .ok prog) :
-    EF.reservedOk sg tnf = true ∧ EF.triggersReservedOk tnf = true ∧ EF.heldArgsOk tnf = true := by
+    EF.reservedOk sg tnf = true ∧ EF.triggersReservedOk tnf = true ∧ EF.heldArgsOk tnf = true ∧
+      EF.oblEffectsOk tnf = true := by
   simp only [EF.compile] at h
   obtain ⟨_, hc, -⟩ := bind_ok' h
   unfold EF.reservedCheck at hc
@@ -72,7 +73,10 @@ theorem compile_reserved {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFo
   split at hc
   · simp [throw, throwThe, MonadExceptOf.throw] at hc
   rename_i h3
-  exact ⟨by simpa using h1, by simpa using h2, by simpa using h3⟩
+  split at hc
+  · simp [throw, throwThe, MonadExceptOf.throw] at hc
+  rename_i h4
+  exact ⟨by simpa using h1, by simpa using h2, by simpa using h3, by simpa using h4⟩
 
 /-- **The items of a compiled program refine those of `compileLets`**, if the rows of each
     let come from its clause and the names get distinct numbers. -/

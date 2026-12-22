@@ -245,6 +245,9 @@ see. It also fails if an argument of a held let is a variable named `_held` or `
 depend only on the variables the trigger binds. The loader also checks, by number, that each
 variable of an excuse (other than `_held`) is one of the first conjunction of guards of the
 loaded trigger (`firstNums`), which the proof reads back as the variables the trigger binds.
+`compile` fails, too, if a clause causes now an event named `Cau_…` that is not the obligation
+`Cau_x` of a let `x` (`oblEffectsOk`): the guard `¬x(…)` that `guardObligation` adds to such
+a rule is sound because the obligation holds where `x` does.
 No test program changes.
 
 ## The check: termination of `fixpoint` sections, finitely many values

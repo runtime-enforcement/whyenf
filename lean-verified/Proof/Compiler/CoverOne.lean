@@ -53,3 +53,82 @@ theorem covered_trig (hC : Compat M N) {σ S' σP σC : Str S.voc.toSignature} (
     (fun w w' i h hE => hkeep w w' i h hE)
 
 end EnfflashVerified
+
+namespace EnfflashVerified
+open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
+
+variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
+
+/-- **An immediate cause is that of a `cau` effect.** -/
+theorem immediate_cau {labelOf : String → Option String} {trig : EF.EClause} {e : Enf.Effect}
+    {r : EF.RuleDef} (hr : EF.effectRule labelOf trig e = some r) {ctx : Enf.Ctx} {m : Enf.LetMap}
+    {l : LEff S.voc} (hcorr : EffCorr N ctx m e l) (ha : (r.action == .cause) = true)
+    (hd : (r.delay.isSome || r.tpOffset.isSome) = false) :
+    ∃ n ts, e = .cau n ts ∧ r.event = EF.san n ∧ r.params = ts.map EF.termToEf := by
+  unfold EF.effectRule at hr
+  cases e with
+  | cau n ts =>
+    simp only [Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq] at hr
+    subst hr; exact ⟨n, ts, rfl, rfl, rfl⟩
+  | sup n ts =>
+    simp only [Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq] at hr
+    subst hr; exact absurd ha (show (EF.RAction.suppress == EF.RAction.cause) ≠ true by decide)
+  | evCau i n ts h =>
+    simp only [Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq] at hr
+    subst hr
+    obtain ⟨b, ξ, -, hdl, -⟩ := hcorr
+    cases i with
+    | B a b' => simp [EF.Interval.right] at hd
+    | U a => simp [delayOf] at hdl
+  | evSup i n ts h =>
+    simp only [Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq] at hr
+    subst hr; exact absurd ha (show (EF.RAction.suppress == EF.RAction.cause) ≠ true by decide)
+  | nextCau is n ts =>
+    simp only [Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq] at hr
+    subst hr; simp at hd
+  | nextSup is n ts =>
+    simp only [Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq] at hr
+    subst hr; exact absurd ha (show (EF.RAction.suppress == EF.RAction.cause) ≠ true by decide)
+  | nextTT is => simp at hr
+
+theorem isPrefix_eq {s p : String} (h : EF.isPrefix s p = true) : s = p ++ EF.dropPrefix s p.length := by
+  unfold EF.isPrefix at h
+  unfold EF.dropPrefix
+  obtain ⟨t, ht⟩ := List.isPrefixOf_iff_prefix.1 h
+  apply String.ext
+  rw [String.toList_append, String.toList_ofList, ← ht]
+  simp [String.length]
+
+/-- **Where an obligation's guard fails, the clause's effect holds on `withObl σ Γ`**
+    (`hobl` of `covered_trig`), for an effect that the compiler checked. -/
+theorem hobl_main (hC : Compat M N) {tnf : Enf.TNFormula} (hchk : EF.oblEffectsOk tnf = true)
+    {cl : Enf.Clause} (hcl : cl ∈ tnf.clauses) {e : Enf.Effect} (he : e ∈ cl.effects)
+    {ctx : Enf.Ctx} {m : Enf.LetMap} {c : LClause S.voc} (hcorr : EffCorr N ctx m e c.eff)
+    {labelOf : String → Option String} {trig : EF.EClause} {r : EF.RuleDef}
+    (hr : EF.effectRule labelOf trig e = some r) {σ : Str S.voc.toSignature} {Γ : Set (Obl S.voc)}
+    (hΓ : ∀ x ∈ tnf.letNames, (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ)
+    (har : ∀ x, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x)) (known : List String) (dl : ℕ → ℕ) :
+    ∀ w i, (r.action == .cause && EF.isPrefix r.event "Cau_") = true →
+      (r.delay.isSome || r.tpOffset.isSome) = false → known.contains (EF.dropPrefix r.event 4) = true →
+      ¬ (feF M (.not (.lookup (EF.dropPrefix r.event 4) r.params))).sat σ w i →
+      c.eff.Holds (withObl σ Γ) dl w i := by
+  intro w i h1 h2 _ hg
+  simp only [Bool.and_eq_true] at h1
+  obtain ⟨n, ts, rfl, hev, hpar⟩ := immediate_cau hr hcorr h1.1 h2
+  have hck : (!EF.isPrefix (EF.san n) "Cau_" || (EF.isPrefix n "Cau_" &&
+      tnf.letNames.contains (EF.dropPrefix n 4))) = true := by
+    unfold EF.oblEffectsOk at hchk
+    have := List.all_eq_true.1 (List.all_eq_true.1 hchk cl hcl) _ he
+    simpa using this
+  rw [hev] at h1
+  simp only [h1.2, Bool.not_true, Bool.false_or, Bool.and_eq_true, List.contains_iff_mem] at hck
+  obtain ⟨hp, hx⟩ := hck
+  have hn : n = "Cau_" ++ EF.dropPrefix n 4 := isPrefix_eq hp
+  rw [hev, hpar, hn] at hg
+  rw [hn] at hev
+  have hcau := obl_guard hC (hΓ _ hx) (har _) ts hg
+  simp only [EffCorr] at hcorr
+  rw [hcorr, hn]
+  exact hcau
+
+end EnfflashVerified

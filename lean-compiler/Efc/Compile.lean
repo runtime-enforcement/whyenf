@@ -1263,10 +1263,17 @@ def heldArgsOk (tnf : TNFormula) : Bool :=
     | some h => (tesVars (h.args.map termToEf)).all fun x => x != "_held" && x != "_start"
     | none => true
 
+/-- An immediate cause of an obligation event is that of a let: `Cau_x` for a let `x`. -/
+def oblEffectsOk (tnf : TNFormula) : Bool :=
+  tnf.clauses.all fun c => c.effects.all fun
+    | .cau n _ => !isPrefix (san n) "Cau_" || (isPrefix n "Cau_" && tnf.letNames.contains (dropPrefix n 4))
+    | _ => true
+
 def reservedCheck (sg : Sig) (tnf : TNFormula) : Except String Unit :=
   if !reservedOk sg tnf then throw "an event or let has the name of an obligation (Cau_…, Sup_…)"
   else if !triggersReservedOk tnf then throw "a trigger reads an obligation (Cau_…, Sup_…)"
   else if !heldArgsOk tnf then throw "a held let has an argument named _held or _start"
+  else if !oblEffectsOk tnf then throw "an obligation is not that of a let"
   else pure ()
 
 def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Program := do
