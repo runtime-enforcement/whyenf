@@ -6,6 +6,7 @@
 import Proof.Front.PullCount
 import Proof.Front.PullRel
 import Proof.Front.QuantFvRev
+import Proof.Front.PushQuants
 
 namespace EnfflashVerified.Front
 open Paper Logic Efc
@@ -571,5 +572,142 @@ theorem good_forall {x : ν} {f g : G ν} {lets : List (LetDef ν)} (info : Unit
   rw [hev] at hnm hw
   exact ⟨L, ψ, hL, hψ, hfv.trans he.1, hnm, hw,
     fun σ hno => rel_equiv (fun v i => he.2 σ v i) he.1 (hr σ hno)⟩
+
+/-- **A list pulled element by element.** -/
+def ListGood (S : EnfflashCore.Sem V) (N : Names ν V) (fs fs' : List (G ν)) (lets : List (LetDef ν)) : Prop :=
+  ∀ φs : List (UFormula S.voc), List.Forall₂ (fun f φ => formula N f = some φ) fs φs →
+    ∃ (L : List (LetB S.voc)) (ψs : List (UFormula S.voc)), letsB N lets = some L ∧
+      List.Forall₂ (fun f ψ => formula N f = some ψ) fs' ψs ∧ List.Forall₂ (fun φ ψ => ψ.fv = φ.fv) φs ψs ∧
+      (∀ ψ ∈ ψs, ψ.names ⊆ evs N (F.freeEvL fs) ∪ lnames L) ∧ WfL (evs N (F.freeEvL fs)) L ∧
+      ∀ σ, NoEv σ (lnames L) → List.Forall₂ (Rel (extL L σ) σ) φs ψs
+
+theorem listGood_nil : ListGood S N [] [] [] := by
+  intro φs h; cases h
+  exact ⟨[], [], rfl, .nil, .nil, by simp, trivial, fun _ _ => .nil⟩
+
+theorem forall₂_imp {α β : Type} {R R' : α → β → Prop} (h : ∀ a b, R a b → R' a b) :
+    ∀ {l : List α} {l' : List β}, List.Forall₂ R l l' → List.Forall₂ R' l l'
+  | _, _, .nil => .nil
+  | _, _, .cons h1 h2 => .cons (h _ _ h1) (forall₂_imp h h2)
+
+theorem listGood_cons (hinj : Function.Injective N.ev) {a a' : G ν} {rest rest' : List (G ν)} {la las : List (LetDef ν)}
+    (ha : PullGood S N a a' la) (has : ListGood S N rest rest' las) (hnd : ((la ++ las).map (·.name)).Nodup)
+    (hap : ∀ d ∈ la ++ las, d.name ∉ F.freeEvL (a :: rest)) :
+    ListGood S N (a :: rest) (a' :: rest') (la ++ las) := by
+  intro φs hφs
+  cases hφs with
+  | cons h1 h2 =>
+  rename_i φ φs
+  obtain ⟨L1, ψ1, hL1, hψ1, hfv1, hn1, hw1, hr1⟩ := ha φ h1
+  obtain ⟨L2, ψs, hL2, hψs, hfvs, hns, hw2, hrs⟩ := has φs h2
+  have hL : letsB (S := S) N (la ++ las) = some (L1 ++ L2) := by rw [letsB_append, hL1, hL2]; rfl
+  have hev : F.freeEvL (a :: rest) = F.freeEv a ++ F.freeEvL rest := rfl
+  rw [hev] at hap ⊢
+  rw [evs_append]
+  have hndL := nodup_lnames hinj hL hnd
+  have hapL : ∀ e ∈ evs N (F.freeEv a) ∪ evs N (F.freeEvL rest), e ∉ lnames (L1 ++ L2) := by
+    rw [← evs_append]; exact evs_apart hinj hL hap
+  refine ⟨L1 ++ L2, ψ1 :: ψs, hL, .cons hψ1 hψs, .cons hfv1 hfvs, ?_, ?_, fun σ hno => ?_⟩
+  · intro ψ hψ
+    rw [lnames_append]
+    rcases List.mem_cons.1 hψ with rfl | hψ
+    · intro x hx
+      rcases hn1 hx with h | h
+      · exact .inl (.inl h)
+      · exact .inr (.inl h)
+    · intro x hx
+      rcases hns ψ hψ hx with h | h
+      · exact .inl (.inr h)
+      · exact .inr (.inr h)
+  · exact WfL.append (hw1.mono Set.subset_union_left)
+      (hw2.mono (Set.subset_union_right.trans Set.subset_union_left))
+  · refine .cons ?_ ?_
+    · exact rel_widen (List.sublist_append_left L1 L2) hndL (fun e he => hapL e (.inl he)) hw1 hn1 hr1 σ hno
+    · have hno2 : NoEv σ (lnames L2) := fun j ev hev he => hno j ev hev (by rw [lnames_append]; exact .inr he)
+      -- widen each element
+      have key : ∀ {φs' : List (UFormula S.voc)} {ψs' : List (UFormula S.voc)},
+          (∀ ψ ∈ ψs', ψ.names ⊆ evs N (F.freeEvL rest) ∪ lnames L2) →
+          (∀ σ, NoEv σ (lnames L2) → List.Forall₂ (Rel (extL L2 σ) σ) φs' ψs') →
+          List.Forall₂ (Rel (extL (L1 ++ L2) σ) σ) φs' ψs' := by
+        intro φs' ψs' hn' hr'
+        have h0 := hr' σ hno2
+        clear hr'
+        induction h0 with
+        | nil => exact .nil
+        | @cons φ0 ψ0 φs0 ψs0 hh _ ih =>
+          refine .cons ?_ (ih fun ψ hψ => hn' ψ (List.mem_cons_of_mem _ hψ))
+          intro v hv i
+          have hag := sub_agree (List.sublist_append_right L1 L2) hndL
+            (by rw [lnames_append] at hno ⊢; exact hno) (fun e he => hapL e (.inr he)) hw2
+          rw [hag.sat ψ0 (hn' ψ0 List.mem_cons_self) v i]
+          exact hh v hv i
+      exact key hns hrs
+
+theorem rel_conjU {Voc : Vocabulary} {σ₁ σ₂ : Str Voc.toSignature} :
+    ∀ {φs ψs : List (UFormula Voc)}, List.Forall₂ (Rel σ₁ σ₂) φs ψs → Rel σ₁ σ₂ (conjU φs) (conjU ψs)
+  | [], [], _ => rel_top
+  | [_], [_], .cons h .nil => h
+  | _ :: _ :: _, _ :: _ :: _, .cons h hs => rel_and h (rel_conjU hs)
+  | [_], _ :: _ :: _, .cons _ h => by cases h
+  | _ :: _ :: _, [_], .cons _ h => by cases h
+
+theorem rel_disjU {Voc : Vocabulary} {σ₁ σ₂ : Str Voc.toSignature} :
+    ∀ {φs ψs : List (UFormula Voc)}, List.Forall₂ (Rel σ₁ σ₂) φs ψs → Rel σ₁ σ₂ (disjU φs) (disjU ψs)
+  | [], [], _ => rel_neg rel_top
+  | [_], [_], .cons h .nil => h
+  | _ :: _ :: _, _ :: _ :: _, .cons h hs => rel_neg (rel_and (rel_neg h) (rel_neg (rel_disjU hs)))
+  | [_], _ :: _ :: _, .cons _ h => by cases h
+  | _ :: _ :: _, [_], .cons _ h => by cases h
+
+theorem names_conjU {Voc : Vocabulary} {X : Set Voc.ℰ} :
+    ∀ {ψs : List (UFormula Voc)}, (∀ ψ ∈ ψs, ψ.names ⊆ X) → (conjU ψs).names ⊆ X
+  | [], _ => by simp [conjU, UFormula.names]
+  | [ψ], h => h ψ List.mem_cons_self
+  | ψ :: ψ' :: ψs, h => by
+    simp only [conjU, UFormula.names]
+    exact Set.union_subset (h ψ List.mem_cons_self) (names_conjU fun χ hχ => h χ (List.mem_cons_of_mem _ hχ))
+
+theorem names_disjU {Voc : Vocabulary} {X : Set Voc.ℰ} :
+    ∀ {ψs : List (UFormula Voc)}, (∀ ψ ∈ ψs, ψ.names ⊆ X) → (disjU ψs).names ⊆ X
+  | [], _ => by simp [disjU, UFormula.names]
+  | [ψ], h => h ψ List.mem_cons_self
+  | ψ :: ψ' :: ψs, h => by
+    simp only [disjU, UFormula.names]
+    exact Set.union_subset (h ψ List.mem_cons_self) (names_disjU fun χ hχ => h χ (List.mem_cons_of_mem _ hχ))
+
+theorem fv_list_eq {Voc : Vocabulary} :
+    ∀ {φs ψs : List (UFormula Voc)}, List.Forall₂ (fun φ ψ => ψ.fv = φ.fv) φs ψs →
+      {y | ∃ ψ ∈ ψs, y ∈ ψ.fv} = {y | ∃ φ ∈ φs, y ∈ φ.fv}
+  | [], [], _ => rfl
+  | φ :: φs, ψ :: ψs, .cons h hs => by
+    have ih := fv_list_eq hs
+    ext y
+    simp only [List.mem_cons, Set.mem_setOf_eq] at ih ⊢
+    constructor
+    · rintro ⟨χ, rfl | hχ, hy⟩
+      · exact ⟨φ, .inl rfl, h ▸ hy⟩
+      · obtain ⟨φ', hφ', hy'⟩ := (Set.ext_iff.1 ih y).1 ⟨χ, hχ, hy⟩
+        exact ⟨φ', .inr hφ', hy'⟩
+    · rintro ⟨χ, rfl | hχ, hy⟩
+      · exact ⟨ψ, .inl rfl, h.symm ▸ hy⟩
+      · obtain ⟨ψ', hψ', hy'⟩ := (Set.ext_iff.1 ih y).2 ⟨χ, hχ, hy⟩
+        exact ⟨ψ', .inr hψ', hy'⟩
+
+/-- **`∧`, `∨`**: element by element. -/
+theorem good_and {s : Side} {fs fs' : List (G ν)} {lets : List (LetDef ν)} (info : Unit)
+    (h : ListGood S N fs fs' lets) : PullGood S N (.mk (.and s fs) info) (dummy (.and s fs')) lets := by
+  intro φ hφ
+  obtain ⟨φs, hφs, rfl⟩ := conj_some (N := N) (S := S) hφ
+  obtain ⟨L, ψs, hL, hψs, hfvs, hns, hw, hr⟩ := h φs hφs
+  refine ⟨L, conjU ψs, hL, conj_of N hψs, by rw [fv_conjU, fv_conjU, fv_list_eq hfvs], names_conjU hns, hw,
+    fun σ hno => rel_conjU (hr σ hno)⟩
+
+theorem good_or {s : Side} {fs fs' : List (G ν)} {lets : List (LetDef ν)} (info : Unit)
+    (h : ListGood S N fs fs' lets) : PullGood S N (.mk (.or s fs) info) (dummy (.or s fs')) lets := by
+  intro φ hφ
+  obtain ⟨φs, hφs, rfl⟩ := disj_some (N := N) (S := S) hφ
+  obtain ⟨L, ψs, hL, hψs, hfvs, hns, hw, hr⟩ := h φs hφs
+  refine ⟨L, disjU ψs, hL, disj_of N hψs, by rw [fv_disjU, fv_disjU, fv_list_eq hfvs], names_disjU hns, hw,
+    fun σ hno => rel_disjU (hr σ hno)⟩
 
 end EnfflashVerified.Front
