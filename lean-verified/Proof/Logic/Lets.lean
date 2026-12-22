@@ -20,6 +20,20 @@ def LetMeans (S : Str Voc.toSignature) (e : Voc.ℰ) (xs : List Voc.𝕍) (body 
   ∀ i ds, (∃ ev ∈ S.D i, ev.e = e ∧ ev.args = ds) ↔
     ∃ v : Val Voc, xs.map v = ds.map some ∧ body.sat S v i
 
+/-- What `oblsem_one` needs of a let's meaning: its rows include its body's models if it is
+    caused (`plus`), are among them if it is suppressed (`minus`). -/
+def LetMeansFor (S : Str Voc.toSignature) (sg : Sign) (e : Voc.ℰ) (xs : List Voc.𝕍) (body : UFormula Voc) :
+    Prop :=
+  match sg with
+  | .plus => ∀ i ds, (∃ v : Val Voc, xs.map v = ds.map some ∧ body.sat S v i) → ∃ ev ∈ S.D i, ev.e = e ∧ ev.args = ds
+  | .minus => ∀ i ds, (∃ ev ∈ S.D i, ev.e = e ∧ ev.args = ds) → ∃ v : Val Voc, xs.map v = ds.map some ∧ body.sat S v i
+
+theorem LetMeans.for {S : Str Voc.toSignature} {e : Voc.ℰ} {xs : List Voc.𝕍} {body : UFormula Voc}
+    (h : LetMeans S e xs body) (sg : Sign) : LetMeansFor S sg e xs body := by
+  cases sg
+  · exact fun i ds => (h i ds).2
+  · exact fun i ds => (h i ds).1
+
 /-- The obligation `o` is asked for the parameters `xs` under `w` at `i`. -/
 def Asked (S : Str Voc.toSignature) (o : Voc.ℰ) (xs : List Voc.𝕍) (i : ℕ) (w : Val Voc) : Prop :=
   ∃ ds, xs.map w = ds.map some ∧ ∃ ev ∈ S.D i, ev.e = o ∧ ev.args = ds
@@ -48,7 +62,7 @@ def LetObl (S B : Str Voc.toSignature) (dl : ℕ → ℕ) (Γ₀ : Set (Obl Voc)
     (ob : Obl Voc) : Prop :=
   ∃ (xs : List Voc.𝕍) (body : UFormula Voc) (𝒞 : CSet Voc) (C : Set (LClause Voc)),
     xs.Nodup ∧ Voc.ι ob.2.1 = xs.length ∧ body.fv ⊆ {x | x ∈ xs} ∧ Clean body {x | x ∈ xs} ∧
-    LetMeans S ob.1 xs body ∧ Rw Γ₀ P (Mode.ofSign ob.2.2) body 𝒞 ∧ C ∈ 𝒞 ∧ AskedIn S B ob ∧
+    LetMeansFor S ob.2.2 ob.1 xs body ∧ Rw Γ₀ P (Mode.ofSign ob.2.2) body 𝒞 ∧ C ∈ 𝒞 ∧ AskedIn S B ob ∧
     ∀ i, ∀ c ∈ C, SatRel S dl (fun w => Asked B ob.2.1 xs i w ∧ Pending S ob xs i w) c i
 
 theorem oblsem_one {S B : Str Voc.toSignature} {dl : ℕ → ℕ} {Γ₀ : Set (Obl Voc)} (hOS : OblSem S Γ₀)
@@ -87,13 +101,15 @@ theorem oblsem_one {S B : Str Voc.toSignature} {dl : ℕ → ℕ} {Γ₀ : Set (
     · exact hx
     have hs := rw_sound S dl hOS hP hrw C hC {x | x ∈ xs} _ hdep hcl i v hcov
       ⟨⟨ds, hv, ev, hev, he, ha⟩, by simp only [Pending, hsign]; exact fun h => hx (hhold.1 h)⟩ (hsat i)
-    refine (hmean i ds).2 ⟨v, hv, (hs.1 ?_)⟩
+    have hm : LetMeansFor S .plus o.1 xs body := hsign ▸ hmean
+    refine hm i ds ⟨v, hv, (hs.1 ?_)⟩
     simp [Mode.ofSign, hsign]
   | minus =>
     refine ⟨(fun h => by cases h), fun _ hx => ?_⟩
     have hs := rw_sound S dl hOS hP hrw C hC {x | x ∈ xs} _ hdep hcl i v hcov
       ⟨⟨ds, hv, ev, hev, he, ha⟩, by simp only [Pending, hsign]; exact hhold.2 hx⟩ (hsat i)
-    obtain ⟨v', hv', hb⟩ := (hmean i ds).1 hx
+    have hm : LetMeansFor S .minus o.1 xs body := hsign ▸ hmean
+    obtain ⟨v', hv', hb⟩ := hm i ds hx
     have hag : ∀ y ∈ body.fv, v' y = v y := by
       intro y hy
       obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem (hfv hy)

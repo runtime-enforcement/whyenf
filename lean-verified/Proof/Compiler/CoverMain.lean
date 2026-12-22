@@ -315,7 +315,7 @@ theorem let_obl (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
     (hlen : S.voc.ι ob.2.1 = (args.map fun a => N.var a.1).length)
     {body : UFormula S.voc} (hfv : body.fv ⊆ {x | x ∈ args.map fun a => N.var a.1})
     (hcl : Clean body {x | x ∈ args.map fun a => N.var a.1})
-    (hmean : LetMeans (withObl σA Γ) ob.1 (args.map fun a => N.var a.1) body)
+    (hmean : LetMeansFor (withObl σA Γ) ob.2.2 ob.1 (args.map fun a => N.var a.1) body)
     {Γ₀ : Set (Obl S.voc)} {𝒞 : Logic.CSet S.voc} (hrw : Rw Γ₀ P (Mode.ofSign ob.2.2) body 𝒞)
     {C : Set (LClause S.voc)} (hC𝒞 : C ∈ 𝒞) {cs0 : List Enf.Clause}
     (hshape : ∀ cl0 ∈ cs0, { cl0 with

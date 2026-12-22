@@ -141,7 +141,7 @@ theorem let_obl_recipe (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     (hlen : S.voc.ι ob.2.1 = (r.args.map fun a => N.var a.1).length)
     (hfv : body.fv ⊆ {x | x ∈ r.args.map fun a => N.var a.1})
     (hcl : Clean body {x | x ∈ r.args.map fun a => N.var a.1})
-    (hmean : LetMeans (withObl σA Γ) ob.1 (r.args.map fun a => N.var a.1) body) :
+    (hmean : LetMeansFor (withObl σA Γ) ob.2.2 ob.1 (r.args.map fun a => N.var a.1) body) :
     LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
   subst hctx hm
   obtain ⟨-, 𝒞, hrw, C, hC𝒞, cs1, hcov, hsh⟩ := recipe_covers hpp hx hreb H hpl hφ hinjV
@@ -224,7 +224,7 @@ theorem let_obl_of_cu (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = 
     (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1) (hfun : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.2.1 = o'.2.1 → o = o')
     {ob : Obl S.voc} (hob : ob ∈ Γ) {xs : List S.voc.𝕍} (hnd : xs.Nodup) (hlen : S.voc.ι ob.2.1 = xs.length)
     {body : UFormula S.voc} (hfv : body.fv ⊆ {x | x ∈ xs}) (hcl : Clean body {x | x ∈ xs})
-    (hmean : LetMeans (withObl σA Γ) ob.1 xs body)
+    (hmean : LetMeansFor (withObl σA Γ) ob.2.2 ob.1 xs body)
     {Γ₀ : Set (Obl S.voc)} {P : Paper.Str S.voc.toSignature → Prop} {𝒞 : Logic.CSet S.voc}
     (hrw : Rw Γ₀ P (Mode.ofSign ob.2.2) body 𝒞) {C : Set (LClause S.voc)} (hC𝒞 : C ∈ 𝒞)
     (hcu : CoveredUnder S (readback S l prog kinds ws tpv) Cau Sup hρ hall (withObl σA Γ) C
@@ -292,7 +292,7 @@ theorem let_obl_since_cau (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     (hlen : S.voc.ι ob.2.1 = (r.args.map fun a => N.var a.1).length)
     (hfv : (UFormula.since I φf φg).fv ⊆ {x | x ∈ r.args.map fun a => N.var a.1})
     (hcl : Clean (UFormula.since I φf φg) {x | x ∈ r.args.map fun a => N.var a.1})
-    (hmean : LetMeans (withObl σA Γ) ob.1 (r.args.map fun a => N.var a.1) (UFormula.since I φf φg)) :
+    (hmean : LetMeansFor (withObl σA Γ) ob.2.2 ob.1 (r.args.map fun a => N.var a.1) (UFormula.since I φf φg)) :
     LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
   subst hctx hm
   obtain ⟨cs0, hrep, rfl⟩ := rebuild_onex hpp hx hreb
@@ -378,7 +378,7 @@ theorem let_obl_since_sup0 (table : ℕ → table.Table V R) (hok : Efc.Check.ok
     (hlen : S.voc.ι ob.2.1 = (r.args.map fun a => N.var a.1).length)
     (hfv : (UFormula.since I φf φg).fv ⊆ {x | x ∈ r.args.map fun a => N.var a.1})
     (hcl : Clean (UFormula.since I φf φg) {x | x ∈ r.args.map fun a => N.var a.1})
-    (hmean : LetMeans (withObl σA Γ) ob.1 (r.args.map fun a => N.var a.1) (UFormula.since I φf φg)) :
+    (hmean : LetMeansFor (withObl σA Γ) ob.2.2 ob.1 (r.args.map fun a => N.var a.1) (UFormula.since I φf φg)) :
     LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
   obtain ⟨d1, d2, cs1, cs2, rfl, hrep1, hrep2, rfl⟩ := rebuild_twox hpp hx hreb
   obtain ⟨-, 𝒞₁, hrw1, C₁, hC₁, hcov1⟩ := replay_sound H1 _ d1 p1.t p1.body cs1 φf hrep1 hpl1 hφ1 hinj1
@@ -472,7 +472,7 @@ theorem let_obl_since_sup (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     (hlen : S.voc.ι ob.2.1 = (r.args.map fun a => N.var a.1).length)
     (hfv : (UFormula.since I φf φg).fv ⊆ {x | x ∈ r.args.map fun a => N.var a.1})
     (hcl : Clean (UFormula.since I φf φg) {x | x ∈ r.args.map fun a => N.var a.1})
-    (hmean : LetMeans (withObl σA Γ) ob.1 (r.args.map fun a => N.var a.1) (UFormula.since I φf φg)) :
+    (hmean : LetMeansFor (withObl σA Γ) ob.2.2 ob.1 (r.args.map fun a => N.var a.1) (UFormula.since I φf φg)) :
     LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
   subst hctx hm
   obtain ⟨cs0, hrep, rfl⟩ := rebuild_onex hpp hx hreb
