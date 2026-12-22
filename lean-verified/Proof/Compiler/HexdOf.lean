@@ -5,6 +5,7 @@
 -/
 import Proof.Compiler.ExDelayF
 import Proof.Compiler.CoverClause
+import Proof.Compiler.HeldFilter
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
@@ -130,11 +131,11 @@ theorem hexd_of {M : EFNames V} {N : Names Efc.TVar V} (hN : DomOk N) (hid : Ide
     (hord : sf.orders.find (EF.san hh.name) = none)
     {xs : alloc.vec.Vec U32} {a : eval.Clause V} {rr : Option (eval.Clause V)}
     (hd : engine.Def.Table (M.rel (EF.san hh.name)) xs a rr ∈ prog.defs.val)
+    (hndh : (ctx.held.map (·.name)).Nodup)
     (hheld : ∀ ld ∈ ctx.held, ld.name = hh.name → ∀ (lo hi : Efc.Span) (tr : Enf.Trigger),
       ld.switchPos = some (.once (.B lo hi) tr) →
-      ∃ (d0 d' : EF.TableDef) (n0 n0' : ℕ) (φ : UFormula S.voc),
+      ∃ (d0 d' : EF.TableDef) (n0 n0' : ℕ),
         (EF.exactTriggerToClause tr).run n0 = .ok (d0.add, n0') ∧ EF.filterWeaker false tr.filter = true ∧
-        formula N tr.filter = some φ ∧
         ItemRef M σA (.table (if hh.marker then EF.markHeld d0 else d0)) (.table d') ∧
         (∃ add₀, LoadedIn s0 sf d'.add [] add₀ ∧ liftClause add₀ = some a) ∧
         (∀ i, SameAt M σA σP i (EF.clauseNames d'.add)) ∧
@@ -157,7 +158,17 @@ theorem hexd_of {M : EFNames V} {N : Names Efc.TVar V} (hN : DomOk N) (hid : Ide
   rw [hxi, hξ]
   rw [hxk] at happ
   refine ex_delay S table hok hA hp hk hm hC hN hid hAr hσ (n := n) (j := j) rfl (harT n _) hok0 hoksf hAg hso
-    hrel hcmp hR (fun cs' hcs' => by rw [hcs] at hcs'; cases hcs'; exact hin) hord hd hheld htpA htpP htp
+    hrel hcmp hR (fun cs' hcs' => by rw [hcs] at hcs'; cases hcs'; exact hin) hord hd
+    (fun ld hld hn lo hi tr hsw => by
+      obtain ⟨d0, d', n0, n0', hex, hwf, rest⟩ := hheld ld hld hn lo hi tr hsw
+      obtain ⟨ld0, hld0, hn0, w, t, hsw0, hfs⟩ := heldOk_filter hN hid hokh ⟨hgp, φg, hg⟩
+      have : ld0 = ld := List.inj_on_of_nodup_map hndh hld0 hld (hn0.trans hn.symm)
+      subst this
+      rw [hsw] at hsw0
+      simp only [Option.some.injEq, Enf.Switch.once.injEq] at hsw0
+      obtain ⟨-, rfl⟩ := hsw0
+      obtain ⟨φ, hφ⟩ := Option.isSome_iff_exists.1 hfs
+      exact ⟨d0, d', n0, n0', φ, hex, hwf, hφ, rest⟩) htpA htpP htp
     (hge n _) (E := v) ?_ hi hI hdl hokh ⟨hgp, φg, hg⟩ hg hψ (SX := withObl σA Γ) hτA
     (fun w k h => (hψ _ w k).1 ((held_withObl hC hokh hg hΓ hinj hinj' w k).2 ((hψ _ w k).2 h))) ?_ happ
   · -- `_start` is the time-point's value
