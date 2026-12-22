@@ -10,6 +10,7 @@ import Proof.Logic.WithObl
 import Proof.Compiler.OblGuard
 import Proof.Compiler.SnowRev
 import Proof.Compiler.Refined
+import Proof.Compiler.Guard
 
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace
@@ -272,5 +273,28 @@ theorem let_loaded {s0 sf : Load.St} {pg : EF.Program} {l : Efc.Core.Loaded}
     | let_ p cols body => exact ⟨p, cols, body, hdm, hdef⟩
     | _ => simp [LoadProof.DefOf] at hdef
   · simp [LoadProof.FilterOf, hnf] at hf
+
+/-- **The plus direction against the switch**: where the closure of a `.now` let's switch formula
+    holds on `withObl σA Γ`, its trigger holds on `σA` for values that agree on the parameters. -/
+theorem switch_body_trigger (hN : DomOk N) (hC : Compat M N) {σA : Str S.voc.toSignature}
+    {Γ : Set (Logic.Obl S.voc)}
+    (hΓ : ∀ o ∈ Γ, ∃ x, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
+    (hinj : ∀ a x, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
+    (hinj' : ∀ a x, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
+    {t : Efc.Enf.Trigger} (htok : TOk (S := S) N t)
+    (hres : ∀ n ∈ Efc.fNames (t.toFormula true), !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true)
+    {zs : List Efc.TVar} {body : UFormula S.voc}
+    (hb : formula N (zs.foldr (fun x f => Efc.Enf.mkF (.exists x f)) (t.toFormula true)) = some body)
+    {xs : List S.voc.𝕍} (hdisj : ∀ x ∈ xs, x ∉ zs.map N.var) :
+    ∀ v i, body.sat (Logic.withObl σA Γ) v i → ∃ v', (∀ x ∈ xs, v' x = v x) ∧ THolds N σA v' i t := by
+  intro v i hs
+  obtain ⟨β, hβ⟩ := (toF_ok (S := S) hN htok true).1.2
+  obtain ⟨ψ, hψ, hsem⟩ := existsFold_sat (S := S) (N := N) zs _ hβ
+  rw [hb, Option.some.injEq] at hψ; subst hψ
+  obtain ⟨v', hag, hβs⟩ := (hsem _ i).1 v hs
+  have hβσ : β.sat σA v' i := (main_trigger_withObl hC hβ hres hΓ hinj hinj' v' i).1 hβs
+  refine ⟨v', fun x hx => hag x (hdisj x hx), ?_⟩
+  have := (toF_true_iff (S := S) hN htok σA v' i).1 ⟨β, hβ, hβσ⟩
+  exact this
 
 end EnfflashVerified

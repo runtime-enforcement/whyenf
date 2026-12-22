@@ -757,6 +757,8 @@ is left relates them to the formula the compiler was given.
   existential closure (`existsFold_sat`) is a model of it changed on the closed variables, and
   conversely where these have values. Still to do for the minus direction: the clause binds
   every variable of the trigger, so the row's valuation has values for the closed variables.
+  The plus direction against the switch: `switch_body_trigger` (with `kept_let_row`, it gives
+  `LetMeansFor … .plus` for the closure of the switch formula as the let's body).
   A kept let of the compiler's items has its counterpart in the program (`kept_let_ref`, from
   `c2_global`'s map, unique names and `itemRef_name`), and a non-filter let of the program is
   loaded as a definition (`let_loaded`, from `load_full`). On the compiler's side, a `.now` let that is not forced
