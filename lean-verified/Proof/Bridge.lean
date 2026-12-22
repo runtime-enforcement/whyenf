@@ -54,11 +54,11 @@ structure RuleOk (r : Item Voc) (α : Sign) (p : Voc.ℰ) (ts : List (Term Voc))
   notDef : ∀ d ∈ X.prog.defs, d.1 ≠ p
   arity : α = .plus → ∀ j a, (p, a) ∈ CI X Cau Sup hρ hall j → a.length = Voc.ι p
   exfv : ξ.fv ⊆ V
-  exNext : ∀ N, dl = none → nx = some N → ∀ j v, (Mean.clauseF c).sat (OS X Cau Sup hρ hall) v j →
+  exNext : ∀ N, dl = none → nx = some N → ∀ j v, v.Covers V → (Mean.clauseF c).sat (OS X Cau Sup hρ hall) v j →
     X.applies (X.excuse r)
     (tablesAt X (TI X Cau Sup hρ hall (j + N)) (τI X Cau Sup hρ hall (j + N))) v →
       ξ.sat SX v j
-  exDelay : ∀ N, dl = some N → ∀ j n v, (Mean.clauseF c).sat (OS X Cau Sup hρ hall) v j → j < n →
+  exDelay : ∀ N, dl = some N → ∀ j n v, v.Covers V → (Mean.clauseF c).sat (OS X Cau Sup hρ hall) v j → j < n →
     AtTime X Cau Sup hρ hall n (τI X Cau Sup hρ hall j + N) →
     X.applies (X.excuse r) (tablesAt X (TI X Cau Sup hρ hall n) (τI X Cau Sup hρ hall j + N)) v →
       ξ.sat SX v j
@@ -112,6 +112,7 @@ theorem bridge_rule (hA : Mean.Arity X (τI X Cau Sup hρ hall) (DI X Cau Sup h�
     split_ifs with hy
     · exact ⟨fun _ => hy, fun _ => hwV y hy⟩
     · simp [hy]
+  have hcov' : w'.Covers V := fun y hy => by rw [hagree y hy]; exact hwV y hy
   have hsat' : (Mean.clauseF c).sat (OS X Cau Sup hρ hall) w' j :=
     (Mean.sat_congr _ _ w' w j fun y hy => hagree y (by rw [hfv] at hy; exact hy)).2 htr
   have hmem := (Mean.clause_sem_iff (Mean.rowsAt_out hA j) c V hok.binds w').2 ⟨hdom, hsat'⟩
@@ -131,7 +132,7 @@ theorem bridge_rule (hA : Mean.Arity X (τI X Cau Sup hρ hall) (DI X Cau Sup h�
     | some N =>
       simp only [ruleClause, LEff.Holds]
       rw [hτ]
-      exact ⟨hRS'.1, hRS'.2.elim (fun hx => .inl (hξ j (hok.exNext N rfl rfl j w' hsat' hx)))
+      exact ⟨hRS'.1, hRS'.2.elim (fun hx => .inl (hξ j (hok.exNext N rfl rfl j w' hcov' hsat' hx)))
         fun hd => .inr (hsig _ _ (signed_done hcons hok.notDef hd (har _ hd) hts))⟩
   | some N =>
     simp only [ruleClause, LEff.Holds]
@@ -143,7 +144,7 @@ theorem bridge_rule (hA : Mean.Arity X (τI X Cau Sup hρ hall) (DI X Cau Sup h�
       refine .inr ?_
       rw [hdl]
       exact ⟨le_rfl, by simp, hsig _ _ (signed_done hcons hok.notDef hd (har _ hd) hts)⟩
-    · exact .inl (hξ j (hok.exDelay N rfl j n w' hsat' hjn hat hx))
+    · exact .inl (hξ j (hok.exDelay N rfl j n w' hcov' hsat' hjn hat hx))
     · refine .inr ?_
       have hdl := dl_eq X Cau Sup hρ hall hat hl hτ'
       rw [hdl]
