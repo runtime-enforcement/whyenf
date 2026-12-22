@@ -39,23 +39,60 @@ theorem out_some {ρ : Paper.Trace Voc.toSignature} (hρ : ρ.length = ⊤)
   · unfold Paper.Trace.length; rw [hex.choose_spec]; rfl
 end out
 
+/-- The free variables of the excuse of an effect. -/
+def Logic.LEff.xfv {Voc : Paper.Vocabulary} : LEff Voc → Set Voc.𝕍
+  | .now .. => ∅
+  | .ev _ _ _ _ ξ | .nexts _ _ _ _ ξ => ξ.fv
+
+/-- An effect holds alike under valuations that agree on its arguments and its excuse. -/
+theorem holds_congr {Voc : Paper.Vocabulary} (S : Paper.Str Voc.toSignature) (dl : ℕ → ℕ) {w w' : Paper.Val Voc}
+    (i : ℕ) (e : LEff Voc) (h : ∀ y, y ∈ Paper.Term.varsList e.args ∨ y ∈ e.xfv → w y = w' y) :
+    e.Holds S dl w i ↔ e.Holds S dl w' i := by
+  have hp : ∀ α p ts j, Paper.Term.varsList ts = Paper.Term.varsList e.args →
+      (Signed α p ts S w j ↔ Signed α p ts S w' j) := by
+    intro α p ts j hts
+    have := Mean.sat_congr (.pred p ts) S w w' j fun y hy => h y (.inl (by
+      simpa [UFormula.fv, hts] using hy))
+    cases α
+    · exact this
+    · exact not_congr this
+  have hx : ∀ (ξ : UFormula Voc) j, ξ.fv = e.xfv → (ξ.sat S w j ↔ ξ.sat S w' j) := fun ξ j hξ =>
+    Mean.sat_congr ξ S w w' j fun y hy => h y (.inr (hξ ▸ hy))
+  cases e with
+  | now α p ts => exact hp α p ts i rfl
+  | ev α b p ts ξ =>
+    simp only [LEff.Holds]
+    rw [hx ξ i rfl, hp α p ts _ rfl]
+  | nexts α n p ts ξ =>
+    simp only [LEff.Holds]
+    rw [hx ξ i rfl, hp α p ts _ rfl]
+
 section main
 variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.Loaded}
   {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
 
-/-- The rules of the sections of `X` cover the clauses `C` on a run: for each clause, a rule
-    of a section whose clause its trigger implies on the structure of the run, with its effect,
-    for which `RuleOk` holds. -/
+/-- The structure `S'` agrees with the structure of the run on its times and on the plain events. -/
+def AgreesOS (X : Ext.XProgram S.voc) (Cau Sup : Set S.voc.ℰ) {ρ : Paper.Trace S.voc.toSignature}
+    (hρ : ρ.length = ⊤) (hall : ∀ k, ∃ st σ, (enforcer X Cau Sup).run ρ k = some (some st, σ))
+    (S' : Paper.Str S.voc.toSignature) : Prop :=
+  S'.τ = (OS X Cau Sup hρ hall).τ ∧
+    ∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ plainEvents X → (ev ∈ S'.D i ↔ ev ∈ (OS X Cau Sup hρ hall).D i)
+
+/-- The rules of the sections of `X` cover the clauses `C` on a run, read on `S'`: for each
+    clause, a rule of a section on a plain event, whose clause the clause's trigger on `S'`
+    implies on the structure of the run, with its effect and an excuse read on `S'`, for which
+    `RuleOk` holds. -/
 def Covered (X : Ext.XProgram S.voc) (Cau Sup : Set S.voc.ℰ) {ρ : Paper.Trace S.voc.toSignature}
     (hρ : ρ.length = ⊤) (hall : ∀ k, ∃ st σ, (enforcer X Cau Sup).run ρ k = some (some st, σ))
-    (C : Set (LClause S.voc)) : Prop :=
+    (S' : Paper.Str S.voc.toSignature) (C : Set (LClause S.voc)) : Prop :=
   ∀ c ∈ C, ∃ (ℓ : Option Paper.Label) (α : Paper.Sign) (p : S.voc.ℰ) (ts : List (Paper.Term S.voc))
     (dl nx : Option ℕ) (cl : Paper.Clause S.voc) (V' : Set S.voc.𝕍) (ξ : UFormula S.voc),
     Paper.Item.rule ℓ α p ts dl nx cl ∈ X.prog.items ∧
-    (∃ sec ∈ X.prog.sections, Paper.Item.rule ℓ α p ts dl nx cl ∈ sec.2) ∧
-    RuleOk X Cau Sup hρ hall (.rule ℓ α p ts dl nx cl) α p ts dl nx cl V' ξ ∧
-    (ruleClause α p ts dl nx cl ξ).eff = c.eff ∧ (ruleClause α p ts dl nx cl ξ).vars ⊆ c.vars ∧
-    ∀ w i, c.trig.sat (OS X Cau Sup hρ hall) w i → (Mean.clauseF cl).sat (OS X Cau Sup hρ hall) w i
+    (∃ sec ∈ X.prog.sections, Paper.Item.rule ℓ α p ts dl nx cl ∈ sec.2) ∧ p ∈ plainEvents X ∧
+    RuleOk X Cau Sup hρ hall (.rule ℓ α p ts dl nx cl) α p ts dl nx cl V' ξ S' ∧
+    (ruleClause α p ts dl nx cl ξ).eff = c.eff ∧ c.eff.xfv ⊆ c.vars ∧
+    ∀ w i, w.Covers c.vars → c.trig.sat S' w i → ∃ w' : Paper.Val S.voc, (∀ y ∈ c.vars, w' y = w y) ∧
+      w'.Covers (ruleClause α p ts dl nx cl ξ).vars ∧ (Mean.clauseF cl).sat (OS X Cau Sup hρ hall) w' i
 
 variable (hok : Efc.Check.ok l = true) (hA : AggArity S l)
   (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
@@ -76,9 +113,10 @@ theorem readback_sound (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc
         (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hder : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
       (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
-      ∃ (Γ : Set (Obl S.voc)) (P : Paper.Str S.voc.toSignature → Prop) (𝒞 : CSet S.voc) (C : Set (LClause S.voc)),
-        OblSem (OS _ Cau Sup hρ hall) Γ ∧ P (OS _ Cau Sup hρ hall) ∧ Rw Γ P .C φ 𝒞 ∧ C ∈ 𝒞 ∧
-        Covered S _ Cau Sup hρ hall C) :
+      ∃ (S' : Paper.Str S.voc.toSignature) (Γ : Set (Obl S.voc)) (P : Paper.Str S.voc.toSignature → Prop)
+        (𝒞 : CSet S.voc) (C : Set (LClause S.voc)),
+        AgreesOS S _ Cau Sup hρ hall S' ∧ OblSem S' Γ ∧ P S' ∧ Rw Γ P .C φ 𝒞 ∧ C ∈ 𝒞 ∧
+        Covered S _ Cau Sup hρ hall S' C) :
     SoundEnforcer (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
   intro hfv ρ hρ _
   have hall := readback_never_fails S table hok hA hp hk stable hflow O hstab hι hcs (tpv := tpv) (ws := ws) hρ
@@ -87,19 +125,32 @@ theorem readback_sound (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc
     rw [h'] at h; cases h; rfl
   obtain ⟨σ', hout, hlen⟩ := out_some _ Cau Sup hρ hall
   refine ⟨σ', hout, hlen, ?_⟩
-  obtain ⟨Γ, P, 𝒞, C, hOS, hP, hRw, hC, hcov⟩ := hder hρ hall
-  have hsat : ∀ i, ∀ c ∈ C, SatRel (OS _ Cau Sup hρ hall) (dlI _ Cau Sup hρ hall) (fun _ => True) c i := by
+  obtain ⟨S', Γ, P, 𝒞, C, ⟨hτ, hD⟩, hOS, hP, hRw, hC, hcov⟩ := hder hρ hall
+  have hsat : ∀ i, ∀ c ∈ C, SatRel S' (dlI _ Cau Sup hρ hall) (fun _ => True) c i := by
     intro i c hc
-    obtain ⟨ℓ, α, p, ts, dl, nx, cl, V', ξ, hr1, hsec, hrok, heff, hvars, htrig⟩ := hcov c hc
+    obtain ⟨ℓ, α, p, ts, dl, nx, cl, V', ξ, hr1, hsec, hpl, hrok, heff, hxfv, htrig⟩ := hcov c hc
+    have hsig : ∀ m w, Signed α p ts (OS _ Cau Sup hρ hall) w m → Signed α p ts S' w m := by
+      intro m w h
+      have e := sat_agree (.pred p ts) S' (OS _ Cau Sup hρ hall) (plainEvents _) hτ hD
+        (by simpa [UFormula.names] using hpl) w m
+      cases α with
+      | plus => exact e.2 h
+      | minus => exact fun h' => h (e.1 h')
     have hb := bridge_rule (hAr hρ hall)
-      (fun j => (readback_enf_keeps S table hok hA hp hk hr Cau Sup hρ hall j).2) hrok
+      (fun j => (readback_enf_keeps S table hok hA hp hk hr Cau Sup hρ hall j).2) hrok hτ hsig
       (fun j => readback_rule_sat S table hok hA hp hk hr Cau Sup hρ hall j _ hr1 hsec) (fun _ => True) i
     intro w hw hΘ ht
-    rw [← heff]
-    exact hb w (fun y hy => hw y (hvars hy)) hΘ (htrig w i ht)
+    obtain ⟨w', hw', hcw', hs'⟩ := htrig w i hw ht
+    have := hb w' hcw' trivial hs'
+    rw [heff] at this
+    refine (holds_congr S' _ i c.eff fun y hy => hw' y ?_).1 this
+    rcases hy with hy | hy
+    · exact .inr hy
+    · exact hxfv hy
   have h0 := (rw_sound _ _ hOS hP hRw C hC ∅ (fun _ => True) (fun _ _ _ => Iff.rfl) hcl 0 Paper.Val.empty
     (fun y hy => by simp [hfv] at hy) trivial (hsat 0)).1 rfl
-  exact (os_sat_out hout φ hn Paper.Val.empty 0).1 h0
+  have h1 := (sat_agree φ S' (OS _ Cau Sup hρ hall) (plainEvents _) hτ hD hn Paper.Val.empty 0).1 h0
+  exact (os_sat_out hout φ hn Paper.Val.empty 0).1 h1
 
 end main
 

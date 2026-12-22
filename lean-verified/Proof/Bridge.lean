@@ -45,9 +45,9 @@ noncomputable def ruleClause (α : Sign) (p : Voc.ℰ) (ts : List (Term Voc)) (d
 
 /-- What the bridge needs of a rule: its trigger binds `V`, which has the variables of its
     arguments, which then evaluate; its event is not a let; caused events have their arity; and
-    an excuse means `ξ`. -/
+    an excuse means `ξ` on the structure `SX`. -/
 structure RuleOk (r : Item Voc) (α : Sign) (p : Voc.ℰ) (ts : List (Term Voc)) (dl nx : Option ℕ)
-    (c : Clause Voc) (V : Set Voc.𝕍) (ξ : UFormula Voc) : Prop where
+    (c : Clause Voc) (V : Set Voc.𝕍) (ξ : UFormula Voc) (SX : Str Voc.toSignature) : Prop where
   binds : Mean.ABinds c V
   args : Term.varsList ts ⊆ V
   evals : ∀ v : Val Voc, v.Covers V → (Term.evalList v ts).isSome
@@ -56,10 +56,10 @@ structure RuleOk (r : Item Voc) (α : Sign) (p : Voc.ℰ) (ts : List (Term Voc))
   exfv : ξ.fv ⊆ V
   exNext : ∀ N, dl = none → nx = some N → ∀ j v, X.applies (X.excuse r)
     (tablesAt X (TI X Cau Sup hρ hall (j + N)) (τI X Cau Sup hρ hall (j + N))) v →
-      ξ.sat (OS X Cau Sup hρ hall) v j
+      ξ.sat SX v j
   exDelay : ∀ N, dl = some N → ∀ j n v, j < n → AtTime X Cau Sup hρ hall n (τI X Cau Sup hρ hall j + N) →
     X.applies (X.excuse r) (tablesAt X (TI X Cau Sup hρ hall n) (τI X Cau Sup hρ hall j + N)) v →
-      ξ.sat (OS X Cau Sup hρ hall) v j
+      ξ.sat SX v j
 
 variable {X Cau Sup hρ hall}
 
@@ -92,10 +92,14 @@ theorem bridge_rule (hA : Mean.Arity X (τI X Cau Sup hρ hall) (DI X Cau Sup h�
       (NI X Cau Sup hρ hall))
     (hcons : ∀ j, ∀ e ∈ NI X Cau Sup hρ hall j, e ∉ CI X Cau Sup hρ hall j)
     {ℓ : Option Label} {α : Sign} {p : Voc.ℰ} {ts : List (Term Voc)} {dl nx : Option ℕ} {c : Clause Voc}
-    {V : Set Voc.𝕍} {ξ : UFormula Voc}
-    (hok : RuleOk X Cau Sup hρ hall (.rule ℓ α p ts dl nx c) α p ts dl nx c V ξ)
+    {V : Set Voc.𝕍} {ξ : UFormula Voc} {SX : Str Voc.toSignature}
+    (hok : RuleOk X Cau Sup hρ hall (.rule ℓ α p ts dl nx c) α p ts dl nx c V ξ SX)
+    (hτ : SX.τ = (OS X Cau Sup hρ hall).τ)
+    (hsig : ∀ m w, Signed α p ts (OS X Cau Sup hρ hall) w m → Signed α p ts SX w m)
     (hRS : ∀ j, RuleSat X Cau Sup hρ hall j (.rule ℓ α p ts dl nx c)) (Θ : Val Voc → Prop) (j : ℕ) :
-    SatRel (OS X Cau Sup hρ hall) (dlI X Cau Sup hρ hall) Θ (ruleClause α p ts dl nx c ξ) j := by
+    ∀ w : Val Voc, w.Covers (ruleClause α p ts dl nx c ξ).vars → Θ w →
+      (ruleClause α p ts dl nx c ξ).trig.sat (OS X Cau Sup hρ hall) w j →
+      (ruleClause α p ts dl nx c ξ).eff.Holds SX (dlI X Cau Sup hρ hall) w j := by
   intro w hw _ htr
   have hfv := Mean.fv_clauseF c V hok.binds
   have hwV : w.Covers V := fun y hy => hw y (.inl (by simp only [ruleClause, hfv]; exact hy))
@@ -112,7 +116,7 @@ theorem bridge_rule (hA : Mean.Arity X (τI X Cau Sup hρ hall) (DI X Cau Sup h�
   obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (hok.evals w' fun y hy => by rw [hagree y hy]; exact hwV y hy)
   have hts : Term.evalList w ts = some a := by
     rw [← ha]; exact (Term.evalList_congr w w' ts fun y hy => (hagree y (hok.args hy)).symm)
-  have hξ : ∀ i, ξ.sat (OS X Cau Sup hρ hall) w' i → ξ.sat (OS X Cau Sup hρ hall) w i := fun i h =>
+  have hξ : ∀ i, ξ.sat SX w' i → ξ.sat SX w i := fun i h =>
     (Mean.sat_congr _ _ w' w i fun y hy => hagree y (hok.exfv hy)).1 h
   have har : ∀ m, (p, a) ∈ doneAt X Cau Sup hρ hall m α → α = .plus → a.length = Voc.ι p :=
     fun m hd h => hok.arity h m a (by subst h; exact hd)
@@ -121,25 +125,26 @@ theorem bridge_rule (hA : Mean.Arity X (τI X Cau Sup hρ hall) (DI X Cau Sup h�
   | none =>
     cases nx with
     | none =>
-      exact signed_done hcons hok.notDef hRS' (har j hRS') hts
+      exact hsig _ _ (signed_done hcons hok.notDef hRS' (har j hRS') hts)
     | some N =>
       simp only [ruleClause, LEff.Holds]
+      rw [hτ]
       exact ⟨hRS'.1, hRS'.2.elim (fun hx => .inl (hξ j (hok.exNext N rfl rfl j w' hx)))
-        fun hd => .inr (signed_done hcons hok.notDef hd (har _ hd) hts)⟩
+        fun hd => .inr (hsig _ _ (signed_done hcons hok.notDef hd (har _ hd) hts))⟩
   | some N =>
     simp only [ruleClause, LEff.Holds]
-    rw [show (OS X Cau Sup hρ hall).τ = τI X Cau Sup hρ hall from rfl]
-    rcases hRS' with ⟨hl, hN, hd⟩ | ⟨n, hjn, hat, hx | ⟨hl, hτ, hd⟩⟩
+    rw [hτ, show (OS X Cau Sup hρ hall).τ = τI X Cau Sup hρ hall from rfl]
+    rcases hRS' with ⟨hl, hN, hd⟩ | ⟨n, hjn, hat, hx | ⟨hl, hτ', hd⟩⟩
     · subst hN
       have hdl : dlI X Cau Sup hρ hall (τI X Cau Sup hρ hall j + 0) = j := by
         simpa using dl_eq X Cau Sup hρ hall (last_atTime X Cau Sup hρ hall hl) hl rfl
       refine .inr ?_
       rw [hdl]
-      exact ⟨le_rfl, by simp, signed_done hcons hok.notDef hd (har _ hd) hts⟩
+      exact ⟨le_rfl, by simp, hsig _ _ (signed_done hcons hok.notDef hd (har _ hd) hts)⟩
     · exact .inl (hξ j (hok.exDelay N rfl j n w' hjn hat hx))
     · refine .inr ?_
-      have hdl := dl_eq X Cau Sup hρ hall hat hl hτ
+      have hdl := dl_eq X Cau Sup hρ hall hat hl hτ'
       rw [hdl]
-      exact ⟨hjn.le, hτ, signed_done hcons hok.notDef hd (har _ hd) hts⟩
+      exact ⟨hjn.le, hτ', hsig _ _ (signed_done hcons hok.notDef hd (har _ hd) hts)⟩
 
 end EnfflashVerified.Trace
