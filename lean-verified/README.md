@@ -779,6 +779,12 @@ is left relates them to the formula the compiler was given.
   minus direction is `kept_snowx_filter_switch_minus` (`snowExactTriggerToClause_exact`,
   `Proof/Compiler/SnowExact.lean`). Every suppressed let is now exact, and `rebuildNow_now`
   says so; for a suppressed table, `rebuildNow_table` says its add trigger is exact.
+  Tables (`Proof/Compiler/KeptTable.lean`): `engine_table_rows` (EngineLet) gives the rows of a
+  table on the output trace, both ways, as the models of `(¬ rm) S_I a` in the engine's window;
+  `interval_window` (`Window.lean`) says the window the compiler gives a table
+  (`intervalToWindow`) is the interval of its formula. `kept_once_switch_plus`: a caused `once`
+  table means `∃z̄. ◆_I φ`. **Seam:** that the loader hands the table's window to the engine
+  (`hwin : winOf ws p' = winNat d'.window`) is a hypothesis for now.
   The plus direction against the switch: `switch_body_trigger` (with `kept_let_row`, it gives
   `LetMeansFor … .plus` for the closure of the switch formula as the let's body).
   A kept let of the compiler's items has its counterpart in the program (`kept_let_ref`, from
