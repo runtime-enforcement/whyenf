@@ -82,4 +82,6 @@ import Proof.Compiler.RuleEff
 import Proof.RuleBinds
 import Proof.Cover
 import Proof.SatFrom
+import Proof.Excuse
+import Proof.Compiler.ExcuseEf
 import Proof.Final
