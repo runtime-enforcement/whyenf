@@ -146,6 +146,47 @@ theorem readback_sound (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc
   have h1 := (sat_agree φ S' (OS _ Cau Sup hρ hall) E hτ hD hnE Paper.Val.empty 0).1 h0
   exact (os_sat_out hout φ hn Paper.Val.empty 0).1 h1
 
+/-- **`readback_sound` with let atoms**: the derivation may be for a closed formula `φ'` (the
+    main formula, whose let atoms the structure `S'` reads), if `φ'` at `0` on `S'` gives `φ`
+    there (C4: the lets' meanings and the normal forms). -/
+theorem readback_sound_lets (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
+    (φ : UFormula S.voc)
+    (hn : φ.names ⊆ plainEvents (readback S l prog kinds ws tpv))
+    (hAr : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
+      (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
+      Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+        (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hder : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
+      (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
+      ∃ (φ' : UFormula S.voc) (S' : Paper.Str S.voc.toSignature) (E : Set S.voc.ℰ) (Γ : Set (Obl S.voc))
+        (P : Paper.Str S.voc.toSignature → Prop) (𝒞 : CSet S.voc) (C : Set (LClause S.voc)),
+        Clean φ' ∅ ∧ φ'.fv = ∅ ∧ (φ'.sat S' Paper.Val.empty 0 → φ.sat S' Paper.Val.empty 0) ∧
+        AgreesOS S _ Cau Sup hρ hall S' E ∧ φ.names ⊆ E ∧ OblSem S' Γ ∧ P S' ∧ Rw Γ P .C φ' 𝒞 ∧ C ∈ 𝒞 ∧
+        Covered S _ Cau Sup hρ hall S' C) :
+    SoundEnforcer (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
+  intro hfv ρ hρ _
+  have hall := readback_never_fails S table hok hA hp hk stable hflow O hstab hι hcs (tpv := tpv) (ws := ws) hρ
+  refine ⟨fun k st h => ?_, ?_⟩
+  · obtain ⟨st', σ, h'⟩ := hall k
+    rw [h'] at h; cases h; rfl
+  obtain ⟨σ', hout, hlen⟩ := out_some _ Cau Sup hρ hall
+  refine ⟨σ', hout, hlen, ?_⟩
+  obtain ⟨φ', S', E, Γ, P, 𝒞, C, hcl', hfv', htr, ⟨hτ, hD⟩, hnE, hOS, hP, hRw, hC, hcov⟩ := hder hρ hall
+  have hsat : ∀ i, ∀ c ∈ C, SatRel S' (dlI _ Cau Sup hρ hall) (fun _ => True) c i := by
+    intro i c hc
+    obtain ⟨ℓ, α, p, ts, dl, nx, cl, V', ξ, hr1, hsec, -, hrok, hsig, htrig⟩ := hcov c hc
+    have hb := bridge_rule (hAr hρ hall)
+      (fun j => (readback_enf_keeps S table hok hA hp hk hr Cau Sup hρ hall j).2) hrok hτ hsig
+      (fun j => readback_rule_sat S table hok hA hp hk hr Cau Sup hρ hall j _ hr1 hsec) (fun _ => True) i
+    intro w hw hΘ ht
+    rcases htrig w i hw ht with hd | ⟨w', htr, hcw', hs'⟩
+    · exact hd
+    exact htr (hb w' hcw' trivial hs')
+  have h0 := (rw_sound _ _ hOS hP hRw C hC ∅ (fun _ => True) (fun _ _ _ => Iff.rfl) hcl' 0 Paper.Val.empty
+    (fun y hy => by simp [hfv'] at hy) trivial (hsat 0)).1 rfl
+  have h1 := (sat_agree φ S' (OS _ Cau Sup hρ hall) E hτ hD hnE Paper.Val.empty 0).1 (htr h0)
+  exact (os_sat_out hout φ hn Paper.Val.empty 0).1 h1
+
 end main
 
 end EnfflashVerified
