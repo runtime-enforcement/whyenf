@@ -74,6 +74,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
       ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
       ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
+      (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
       ∀ N', (whenBack er.when).1 = some N' → ∀ j n v, v.Covers Vs →
         (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
         j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N') →
@@ -132,8 +133,8 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
   obtain ⟨S', E, Γ', P', 𝒞, C, hOS, hE0, hob, hP', hrw, hC𝒞, hcov, rfl⟩ :=
     run_derivation S table hok hr hF hp hk (hAr hρ hadm hall) hN hC identVar_liftN hσ hP hchk hobk hsfr hha hsup
       hΓ hΓl har hinj hinj' hok0 hoksf hAg hR h0 hrule' hS htpIn hsv hevs
-      (fun {_ _ _ _ _} he hc hro hER {_} k hl hx Vs hb N' hw j n v hv hs hj ht ha =>
-        hexd he hc hro hER k hl hx Vs hb N' hw j n v hv hs hj ht ha)
+      (fun {_ _ _ _ _} he hc hro hER {_} k hl hx Vs hb hfn N' hw j n v hv hs hj ht ha =>
+        hexd he hc hro hER k hl hx Vs hb hfn N' hw j n v hv hs hj ht ha)
       hrep (by simpa using (show f.plain = true from hplf)) hφf (link_inj hvar (fun x hx => (frontNames_lf hlf).1 x (hfvars x hx)) hone) H hτ
       (E0 := {e | e ∈ φ.names ∨ ∃ φ'', formula (liftN N) f = some φ'' ∧ e ∈ φ''.names})
       (fun e he => .inr ⟨φ', hφf, he⟩) (fun i ev he => hE i ev he) (fun e he o ho => hEo e he o ho) hlets

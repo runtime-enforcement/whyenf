@@ -136,6 +136,7 @@ theorem xi_held (hN : DomOk N) (hid : IdentVar N) (hC : Compat M N) {ctx : Enf.C
     (hexd : ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
       ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
+      (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
       ∀ N, (whenBack er.when).1 = some N → ∀ j n v, v.Covers Vs →
         (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
         j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N) →
@@ -159,7 +160,7 @@ theorem xi_held (hN : DomOk N) (hid : IdentVar N) (hC : Compat M N) {ctx : Enf.C
           (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N)) v →
           lf.xi.sat S' v j) := by
   intro er k hl hxk Vs hb hn
-  refine ⟨held_xi_exfv hN hid hC hhe hcorr hha hr href hof hA hn S', fun N _ h2 => ?_, hexd k hl hxk Vs hb⟩
+  refine ⟨held_xi_exfv hN hid hC hhe hcorr hha hr href hof hA hn S', fun N _ h2 => ?_, hexd k hl hxk Vs hb hn⟩
   rw [(held_when hhe hr href hof hnow hl).1] at h2; cases h2
 
 end EnfflashVerified

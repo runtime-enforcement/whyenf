@@ -196,6 +196,16 @@ theorem engine_test_row_rev (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l 
   obtain ⟨v, hv, hs⟩ := hr
   exact ⟨v, by simpa [Function.comp_def] using hv, by simpa [Function.comp_def] using hs⟩
 
+/-- **A table definition of the loaded program is a table of the engine's program.** -/
+theorem table_engine {p : ℕ} {cols : List ℕ} {add : Efc.Core.Clause} {rm : Option Efc.Core.Clause}
+    (hd : Efc.Core.Def.table p cols add rm ∈ l.prog.defs) :
+    ∃ p' xs ea er, u32 p = some p' ∧ liftList u32 cols = some xs ∧ liftClause add = some ea ∧
+      liftOpt liftClause rm = some er ∧ engine.Def.Table p' xs ea er ∈ prog.defs.val := by
+  obtain ⟨hdefs, _, _⟩ := liftProgram_some hp
+  obtain ⟨d', hd', hl⟩ := forall₂_mem_left hdefs hd
+  cases defLift hl with
+  | table h1 h2 h3 h4 => exact ⟨_, _, _, _, h1, h2, h3, h4, hd'⟩
+
 /-- **A table definition of the loaded program reads back as a table of its engine definition**,
     with the engine's window. -/
 theorem table_in_readback {p : ℕ} {cols : List ℕ} {add : Efc.Core.Clause} {rm : Option Efc.Core.Clause}
