@@ -155,7 +155,7 @@ def findLetClauses (m : LetMap) (sol : BMap) (key : String) (cau : Bool) : Optio
     if (sol.find key).isSome then
       let chosen := match (if cau then df.cauSols else df.supSols) with
         | .impossible _ => none
-        | .possible sols => sols.find? fun (s : Sol) => (Constr.solve (Constr.acSimplify s.2)).any (entails sol)
+        | .possible sols => sols.find? fun (s : Sol) => (Constr.solve (Constr.acSimplify s.2.1)).any (entails sol)
       chosen.map (·.1)
     else some []
   | none => some []
@@ -629,7 +629,7 @@ def extract (sg : Sig) (nf : NFormula) : ExceptT String IO TNFormula := do
   match nf.sols with
   | .impossible _ => throw "no satisfying enforcement assignment"
   | .possible sols =>
-    for (clauses, constr) in sols do
+    for (clauses, constr, _) in sols do
       if let some r ← trySolution sg nf clauses constr then return r
     throw "no satisfying enforcement assignment"
 

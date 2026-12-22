@@ -275,16 +275,35 @@ def cartesian {α} : List (List α) → List (List α)
   | [] => [[]]
   | l :: t => let rest := cartesian t; l.flatMap fun x => rest.map (x :: ·)
 
-abbrev Sol := List Clause × Constr
+/-- How a solution was obtained: the choices of `aux` (which disjunct, which side, the held
+    table of a deferred effect), from which `replay` rebuilds its clauses. -/
+inductive Deriv where
+  | leaf
+  | one (d : Deriv)
+  | all (ds : List Deriv)
+  | pick (k : Nat) (d : Deriv)
+  | ev (h : Option Held) (d : Deriv)
+  deriving Inhabited
+
+/-- The clauses of a solution, its constraint on the enforcement types, and its derivation. -/
+abbrev Sol := List Clause × Constr × Deriv
 abbrev Sols := Verdict Sol
 
-instance : ToSexp Sol := ⟨fun (cs, c) => .list [.list (cs.map toSexp), toSexp c]⟩
+instance : ToSexp Sol := ⟨fun (cs, c, _) => .list [.list (cs.map toSexp), toSexp c]⟩
+
+/-- Every derivation of the solutions under `f`. -/
+def wrapS (f : Deriv → Deriv) (v : Verdict Sol) : Verdict Sol :=
+  v.map (List.map fun (cs, c, d) => (cs, c, f d))
+
+/-- One solution of each part, together. -/
+def tensorSol (ss : List Sol) : Sol :=
+  (ss.flatMap (·.1), .conj (ss.map (·.2.1)), .all (ss.map (·.2.2)))
 
 def tagOptions (name : String) (sols : List Sol) : List Sol :=
   match sols with
   | [] | [_] => sols
-  | _ => (sols.zip (List.range sols.length)).map fun ((cs, c), i) =>
-    (cs, Constr.acSimplify (.conj [c, .geq s!"{name}{i}" Enftype.obs]))
+  | _ => (sols.zip (List.range sols.length)).map fun ((cs, c, d), i) =>
+    (cs, Constr.acSimplify (.conj [c, .geq s!"{name}{i}" Enftype.obs]), d)
 
 /-! ### Switches and lets -/
 
@@ -561,8 +580,7 @@ def normalizeTriggerBestEffort (ctx : Ctx) (m : LetMap) (vars : Option (List TVa
 
 def mergeClausesConstr (a b : List Sol) : List Sol :=
   (cartesian [a, b]).map fun ccs =>
-    let (cs, ks) := ccs.unzip
-    (cs.flatten, Constr.acSimplify (.conj ks))
+    (ccs.flatMap (·.1), Constr.acSimplify (.conj (ccs.map (·.2.1))), .all (ccs.map (·.2.2)))
 
 def fixPredicateNames (m : LetMap) (pol : Bool) (e : String) : String :=
   match m.find e with
@@ -684,44 +702,43 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
   | true, true => pure (.impossible (.formula (some "both") f t))
   | true, false =>
     match f.form with
-    | .TT => ok [([{ trigger := Trigger.make (mkF .TT), effects := [], labels := [] }], .TT)]
+    | .TT => ok [([{ trigger := Trigger.make (mkF .TT), effects := [], labels := [] }], .TT, .leaf)]
     | .pred e terms =>
       match m.find e with
-      | some df => pure (df.cauSols.map fun sols => sols.map fun (_, c) =>
-          ([{ trigger := Trigger.make (mkF .TT), effects := [.cau s!"Cau_{e}" terms], labels := [] }], c))
+      | some df => pure (df.cauSols.map fun sols => sols.map fun (_, c, _) =>
+          ([{ trigger := Trigger.make (mkF .TT), effects := [.cau s!"Cau_{e}" terms], labels := [] }], c, .leaf))
       | none =>
         if (ctx.sg.find? e).isSome then
           let et ← liftE (sigEnftype ctx.sg e)
           if Enftype.isCausable et then
             ok [([{ trigger := Trigger.make (mkF .TT), effects := [.cau e terms], labels := [] }],
-              .conj [.leq e et, .geq e Enftype.cau])]
+              .conj [.leq e et, .geq e Enftype.cau], .leaf)]
           else pure (.impossible (.cast e Enftype.cau et))
         else pure (.impossible (.cast e Enftype.obs Enftype.cau))
-    | .neg g => aux ctx m (Enftype.neg t) g
+    | .neg g => return wrapS .one (← aux ctx m (Enftype.neg t) g)
     | .and _ fs =>
       let vs ← fs.mapM (aux ctx m t)
       pure ((Verdict.all vs).bind fun sols =>
-        Verdict.disjs ((cartesian sols).map fun ss =>
-          let (cs, ks) := ss.unzip
-          .possible [(cs.flatten, .conj ks)]))
+        Verdict.disjs ((cartesian sols).map fun ss => .possible [tensorSol ss]))
     | .or .L (g :: fs) =>
-      return (← aux ctx m t g).map (withFilter fun flt => andN (flt :: fs.map negF))
+      return (wrapS .one (← aux ctx m t g)).map (withFilter fun flt => andN (flt :: fs.map negF))
     | .or .R fs =>
       let some g := fs.getLast? | liftE (throw "List.last_exn")
       let fs := fs.dropLast
-      return (← aux ctx m t g).map (withFilter fun flt => andN (flt :: fs.map negF))
+      return (wrapS .one (← aux ctx m t g)).map (withFilter fun flt => andN (flt :: fs.map negF))
     | .or _ fs => runOr ctx m t [] fs
     | .imp .L g h =>
-      return (← aux ctx m (Enftype.neg t) g).map (withFilter fun flt => andN [flt, negF h])
+      return (wrapS .one (← aux ctx m (Enftype.neg t) g)).map (withFilter fun flt => andN [flt, negF h])
     | .imp .R g h =>
-      return (← aux ctx m t h).map (withFilter fun flt => andN [flt, g])
+      return (wrapS .one (← aux ctx m t h)).map (withFilter fun flt => andN [flt, g])
     | .imp _ g h =>
       let b ← aux ctx m t h
       let a ← aux ctx m (Enftype.neg t) g
-      return Verdict.disj (a.map (withFilter fun flt => andN [flt, negF h])) (b.map (withFilter fun flt => andN [flt, g]))
-    | .exists x g => aux ctx m t (← liftE (subst [(x, dummyForVar x)] g))
+      return Verdict.disj ((wrapS (.pick 0) a).map (withFilter fun flt => andN [flt, negF h]))
+        ((wrapS (.pick 1) b).map (withFilter fun flt => andN [flt, g]))
+    | .exists x g => return wrapS .one (← aux ctx m t (← liftE (subst [(x, dummyForVar x)] g)))
     | .forall _ g =>
-      match ← aux ctx m t g with
+      match wrapS .one (← aux ctx m t g) with
       | .impossible e => pure (.impossible e)
       | .possible sols => liftE (quantClauses ctx m false sols)
     | .eventually i g =>
@@ -729,6 +746,7 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
       | .impossible e => pure (.impossible e)
       | .possible sols =>
         let held ← heldOf ctx m (setB ctx.b i) g
+        let sols := sols.map fun (cs, c, d) => (cs, c, Deriv.ev held d)
         let sols ← liftE (sols.filterMapM fun (clauses, constr) => do
           let cls ← clauses.mapM fun cl => do
             let trivial := match cl.trigger.filter.form with | .TT => true | _ => false
@@ -743,8 +761,8 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
         | sols => ok sols
     | .until _ i g h =>
       match g.form with
-      | .TT => aux ctx m t (.mk (.eventually i h) f.info)
-      | _ => if i.hasZero then aux ctx m t h else pure (.impossible (.formula none f t))
+      | .TT => return wrapS .one (← aux ctx m t (.mk (.eventually i h) f.info))
+      | _ => if i.hasZero then return wrapS .one (← aux ctx m t h) else pure (.impossible (.formula none f t))
     | .next i g =>
       if !Interval.isZero i && i.hasZero then
         let (innerIs, innerFs) := destructNexts g
@@ -753,7 +771,7 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
         let chainOk := is.length ≤ 1 || !is.any Interval.isBounded
         let is := is.map (setB ctx.b)
         let g := fs.getLast?.getD g
-        match ← aux ctx m t g with
+        match wrapS .one (← aux ctx m t g) with
         | .impossible e => pure (.impossible e)
         | .possible sols =>
           let sols := if !chainOk then [] else sols
@@ -761,45 +779,43 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
           | [] => pure (.impossible (.formula (some "next") g t))
           | sols => ok sols
       else pure (.impossible (.formula none f t))
-    | .label s g => return addClauseLabel s (← aux ctx m t g)
+    | .label s g => return addClauseLabel s (wrapS .one (← aux ctx m t g))
     | _ => pure (.impossible (.formula none f t))
   | false, true =>
     match f.form with
-    | .FF => ok [([{ trigger := Trigger.make (mkF .TT), effects := [], labels := [] }], .TT)]
+    | .FF => ok [([{ trigger := Trigger.make (mkF .TT), effects := [], labels := [] }], .TT, .leaf)]
     | .pred e terms =>
       match m.find e with
-      | some df => pure (df.supSols.map fun sols => sols.map fun (_, c) =>
-          ([{ trigger := Trigger.make f, effects := [.cau s!"Sup_{e}" terms], labels := [] }], c))
+      | some df => pure (df.supSols.map fun sols => sols.map fun (_, c, _) =>
+          ([{ trigger := Trigger.make f, effects := [.cau s!"Sup_{e}" terms], labels := [] }], c, .leaf))
       | none =>
         if (ctx.sg.find? e).isSome then
           let et ← liftE (sigEnftype ctx.sg e)
           if Enftype.isSuppressable et then
             ok [([{ trigger := Trigger.make f, effects := [.sup e terms], labels := [] }],
-              .conj [.leq e et, .geq e Enftype.sup])]
+              .conj [.leq e et, .geq e Enftype.sup], .leaf)]
           else pure (.impossible (.cast e et Enftype.sup))
         else pure (.impossible (.cast e Enftype.obs Enftype.sup))
-    | .neg g => aux ctx m (Enftype.neg t) g
+    | .neg g => return wrapS .one (← aux ctx m (Enftype.neg t) g)
     | .or _ fs =>
       let vs ← fs.mapM (aux ctx m t)
-      pure ((Verdict.all vs).map fun solsList =>
-        (cartesian solsList).map fun ss => let (cs, ks) := ss.unzip; (cs.flatten, Constr.conj ks))
+      pure ((Verdict.all vs).map fun solsList => (cartesian solsList).map tensorSol)
     | .and .L (g :: fs) =>
-      return (← aux ctx m t g).map (withFilter fun flt => andN (flt :: fs))
+      return (wrapS .one (← aux ctx m t g)).map (withFilter fun flt => andN (flt :: fs))
     | .and .R fs =>
       let some g := fs.getLast? | liftE (throw "List.last_exn")
       let fs := fs.dropLast
-      return (← aux ctx m t g).map (withFilter fun flt => andN (flt :: fs))
+      return (wrapS .one (← aux ctx m t g)).map (withFilter fun flt => andN (flt :: fs))
     | .and _ fs => runAnd ctx m t [] fs
     | .imp _ g h =>
       -- `g → h` is false only if `g` holds and `h` does not: both must be enforced, as for
       -- `¬g ∨ h` (enforcing one side under a filter on the other is unsound).
       let a ← aux ctx m (Enftype.neg t) g
       let b ← aux ctx m t h
-      pure ((Verdict.all [a, b]).map fun solsList =>
-        (cartesian solsList).map fun ss => let (cs, ks) := ss.unzip; (cs.flatten, Constr.conj ks))
-    | .forall x g => aux ctx m t (← liftE (subst [(x, dummyForVar x)] g))
+      pure ((Verdict.all [a, b]).map fun solsList => (cartesian solsList).map tensorSol)
+    | .forall x g => return wrapS .one (← aux ctx m t (← liftE (subst [(x, dummyForVar x)] g)))
     | .exists _ g =>
-      match ← aux ctx m t g with
+      match wrapS .one (← aux ctx m t g) with
       | .impossible e => pure (.impossible e)
       | .possible sols => liftE (quantClauses ctx m true sols)
     | .always i g =>
@@ -807,6 +823,7 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
       | .impossible e => pure (.impossible e)
       | .possible sols =>
         let held ← heldOf ctx m (setB ctx.b i) (acSimplify (negF g))
+        let sols := sols.map fun (cs, c, d) => (cs, c, Deriv.ev held d)
         let sols ← liftE (sols.filterMapM fun (clauses, constr) => do
           let cls ← clauses.mapM fun cl => do
             let trivial := match cl.trigger.filter.form with | .TT => true | _ => false
@@ -818,7 +835,8 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
     | .until s i g h =>
       -- `g U_I h` with `0 ∈ I` holds at once if `h` does, and later only if `g` holds now:
       -- both must be made false (making `g ∧ h` false is not enough).
-      if i.hasZero then aux ctx m t (.mk (.or s [g, h]) f.info) else aux ctx m t g
+      if i.hasZero then return wrapS .one (← aux ctx m t (.mk (.or s [g, h]) f.info))
+      else return wrapS .one (← aux ctx m t g)
     | .next i g =>
       if !Interval.isZero i && i.hasZero then
         let (innerIs, innerFs) := destructNexts g
@@ -827,7 +845,7 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
         let chainOk := is.length ≤ 1 || !is.any Interval.isBounded
         let is := is.map (setB ctx.b)
         let g := fs.getLast?.getD g
-        match ← aux ctx m t g with
+        match wrapS .one (← aux ctx m t g) with
         | .impossible e => pure (.impossible e)
         | .possible sols =>
           let sols := if !chainOk then [] else sols
@@ -835,7 +853,7 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
           | [] => pure (.impossible (.formula (some "next") g t))
           | sols => ok sols
       else pure (.impossible (.formula none f t))
-    | .label s g => return addClauseLabel s (← aux ctx m t g)
+    | .label s g => return addClauseLabel s (wrapS .one (← aux ctx m t g))
     | _ => pure (.impossible (.formula none f t))
   | false, false => liftE (throw "Assert_failure: types")
   return r.map (fixSols m)
@@ -845,33 +863,210 @@ partial def runOr (ctx : Ctx) (m : LetMap) (t : Enftype) (left : List TF) : List
   | [] => pure (.impossible (.disj []))
   | g :: right => do
     let rest ← runOr ctx m t (g :: left) right
-    let here ← aux ctx m t g
+    let here := wrapS (.pick left.length) (← aux ctx m t g)
     return Verdict.disj (here.map (withFilter fun flt => andN (flt :: (left ++ right).map negF))) rest
 
 partial def runAnd (ctx : Ctx) (m : LetMap) (t : Enftype) (left : List TF) : List TF → EM Sols
   | [] => pure (.impossible (.disj []))
   | g :: right => do
     let rest ← runAnd ctx m t (g :: left) right
-    let here ← aux ctx m t g
+    let here := wrapS (.pick left.length) (← aux ctx m t g)
     return Verdict.disj (here.map (withFilter fun flt => andN (flt :: left ++ right))) rest
 end
+
+/-! ### Replay: the clauses of a derivation -/
+
+/-- The clause list of one solution, as `withFilter` changes it. -/
+def filterCls (f : TF → TF) (cs : List Clause) : List Clause :=
+  cs.map fun cl => { cl with trigger := { cl.trigger with filter := acSimplify (f cl.trigger.filter) } }
+
+/-- The clauses of `quantClauses` for one solution. -/
+def quantCls (ctx : Ctx) (m : LetMap) (p : Bool) (cs : List Clause) : Option (List Clause) :=
+  cs.mapM fun cl =>
+    match Effect.fvs cl.effects with
+    | .ok vars =>
+      match normalizeTrigger ctx m (some vars) cl.trigger p with
+      | .possible [t] => some { cl with trigger := t }
+      | _ => none
+    | .error _ => none
+
+/-- The clauses of `nextClauses` for one solution. -/
+def nextCls (is : List Interval) (cs : List Clause) : Option (List Clause) :=
+  match nextClauses is true [(cs, .TT, .leaf)] with
+  | .ok [(cs', _, _)] => some cs'
+  | _ => none
+
+/-- The clauses of an `EVENTUALLY` (or, when suppressing, an `ALWAYS`) for one solution. -/
+def evCls (i : Interval) (held : Option Held) (cauOnly : Bool) (cs : List Clause) :
+    Option (List Clause) :=
+  cs.mapM fun cl =>
+    let trivial := match cl.trigger.filter.form with | .TT => true | _ => false
+    let simple := if cauOnly then cl.effects.all (fun | .cau .. => true | _ => false)
+      else cl.effects.all Effect.isSimple
+    if trivial && simple then
+      match cl.effects.mapM (Effect.eventualize i held) with
+      | .ok effects => some { cl with effects }
+      | .error _ => none
+    else none
+
+/-- The clauses that the derivation `d` gives for enforcing `f` with type `t`, rebuilt as
+    `aux` builds them, or `none` if `d` is not a derivation of `aux` for `f`. -/
+def replay (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) (d : Deriv) : Option (List Clause) :=
+  let r : Option (List Clause) := match Enftype.isCausable t, Enftype.isSuppressable t, f.form, d with
+  -- causing
+  | true, false, .TT, .leaf => some [{ trigger := Trigger.make (mkF .TT), effects := [], labels := [] }]
+  | true, false, .pred e terms, .leaf =>
+    match m.find e with
+    | some _ => some [{ trigger := Trigger.make (mkF .TT), effects := [.cau s!"Cau_{e}" terms], labels := [] }]
+    | none =>
+      match sigEnftype ctx.sg e with
+      | .ok et => if (ctx.sg.find? e).isSome && Enftype.isCausable et then
+          some [{ trigger := Trigger.make (mkF .TT), effects := [.cau e terms], labels := [] }] else none
+      | .error _ => none
+  | true, false, .neg g, .one d => replay ctx m (Enftype.neg t) g d
+  | true, false, .and _ fs, .all ds =>
+    if fs.length = ds.length then
+      ((fs.zip ds).attach.mapM fun (x : {x // x ∈ fs.zip ds}) => replay ctx m t x.1.1 x.1.2).map List.flatten
+    else none
+  | true, false, .or .L (g :: fs), .one d =>
+    (replay ctx m t g d).map (filterCls fun flt => andN (flt :: fs.map negF))
+  | true, false, .or .R fs, .one d =>
+    match fs.getLast? with
+    | some g => (replay ctx m t g d).map (filterCls fun flt => andN (flt :: fs.dropLast.map negF))
+    | none => none
+  | true, false, .or .N fs, .pick k d =>
+    match fs[k]? with
+    | some g =>
+      let left := (fs.take k).reverse
+      let right := fs.drop (k + 1)
+      (replay ctx m t g d).map (filterCls fun flt => andN (flt :: (left ++ right).map negF))
+    | none => none
+  | true, false, .imp .L g h, .one d =>
+    (replay ctx m (Enftype.neg t) g d).map (filterCls fun flt => andN [flt, negF h])
+  | true, false, .imp .R g h, .one d =>
+    (replay ctx m t h d).map (filterCls fun flt => andN [flt, g])
+  | true, false, .imp .N g h, .pick 0 d =>
+    (replay ctx m (Enftype.neg t) g d).map (filterCls fun flt => andN [flt, negF h])
+  | true, false, .imp .N g h, .pick 1 d =>
+    (replay ctx m t h d).map (filterCls fun flt => andN [flt, g])
+  | true, false, .exists x g, .one d =>
+    match subst [(x, dummyForVar x)] g with
+    | .ok g' => replay ctx m t g' d
+    | .error _ => none
+  | true, false, .forall _ g, .one d => (replay ctx m t g d).bind (quantCls ctx m false)
+  | true, false, .eventually i g, .ev held d =>
+    (replay ctx m t g d).bind fun cs => (evCls (setB ctx.b i) held false cs).bind fun cls =>
+      if i.hasZero || cls.any (!·.effects.isEmpty) then some cls else none
+  | true, false, .until _ i g h, .one d =>
+    match g.form with
+    | .TT => replay ctx m t (.mk (.eventually i h) f.info) d
+    | _ => if i.hasZero then replay ctx m t h d else none
+  | true, false, .next i g, .one d =>
+    if !Interval.isZero i && i.hasZero then
+      let (innerIs, innerFs) := destructNexts g
+      let is := i :: innerIs
+      let fs := g :: innerFs
+      let chainOk := is.length ≤ 1 || !is.any Interval.isBounded
+      let is := is.map (setB ctx.b)
+      let g := fs.getLast?.getD g
+      if !chainOk then none else (replay ctx m t g d).bind (nextCls is)
+    else none
+  | true, false, .label s g, .one d =>
+    (replay ctx m t g d).map (List.map fun cl => { cl with labels := s :: cl.labels })
+  -- suppressing
+  | false, true, .FF, .leaf => some [{ trigger := Trigger.make (mkF .TT), effects := [], labels := [] }]
+  | false, true, .pred e terms, .leaf =>
+    match m.find e with
+    | some _ => some [{ trigger := Trigger.make f, effects := [.cau s!"Sup_{e}" terms], labels := [] }]
+    | none =>
+      match sigEnftype ctx.sg e with
+      | .ok et => if (ctx.sg.find? e).isSome && Enftype.isSuppressable et then
+          some [{ trigger := Trigger.make f, effects := [.sup e terms], labels := [] }] else none
+      | .error _ => none
+  | false, true, .neg g, .one d => replay ctx m (Enftype.neg t) g d
+  | false, true, .or _ fs, .all ds =>
+    if fs.length = ds.length then
+      ((fs.zip ds).attach.mapM fun (x : {x // x ∈ fs.zip ds}) => replay ctx m t x.1.1 x.1.2).map List.flatten
+    else none
+  | false, true, .and .L (g :: fs), .one d =>
+    (replay ctx m t g d).map (filterCls fun flt => andN (flt :: fs))
+  | false, true, .and .R fs, .one d =>
+    match fs.getLast? with
+    | some g => (replay ctx m t g d).map (filterCls fun flt => andN (flt :: fs.dropLast))
+    | none => none
+  | false, true, .and .N fs, .pick k d =>
+    match fs[k]? with
+    | some g =>
+      let left := (fs.take k).reverse
+      let right := fs.drop (k + 1)
+      (replay ctx m t g d).map (filterCls fun flt => andN (flt :: left ++ right))
+    | none => none
+  | false, true, .imp _ g h, .all [d1, d2] =>
+    match replay ctx m (Enftype.neg t) g d1, replay ctx m t h d2 with
+    | some c1, some c2 => some (c1 ++ c2)
+    | _, _ => none
+  | false, true, .forall x g, .one d =>
+    match subst [(x, dummyForVar x)] g with
+    | .ok g' => replay ctx m t g' d
+    | .error _ => none
+  | false, true, .exists _ g, .one d => (replay ctx m t g d).bind (quantCls ctx m true)
+  | false, true, .always i g, .ev held d =>
+    (replay ctx m t g d).bind (evCls (setB ctx.b i) held true)
+  | false, true, .until s i g h, .one d =>
+    if i.hasZero then replay ctx m t (.mk (.or s [g, h]) f.info) d else replay ctx m t g d
+  | false, true, .next i g, .one d =>
+    if !Interval.isZero i && i.hasZero then
+      let (innerIs, innerFs) := destructNexts g
+      let is := i :: innerIs
+      let fs := g :: innerFs
+      let chainOk := is.length ≤ 1 || !is.any Interval.isBounded
+      let is := is.map (setB ctx.b)
+      let g := fs.getLast?.getD g
+      if !chainOk then none else (replay ctx m t g d).bind (nextCls is)
+    else none
+  | false, true, .label s g, .one d =>
+    (replay ctx m t g d).map (List.map fun cl => { cl with labels := s :: cl.labels })
+  | _, _, _, _ => none
+  r.map fun cs => (fixSols m [(cs, .TT, .leaf)]).head!.1
+termination_by d
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | omega
+    | exact Nat.lt_of_lt_of_le (List.sizeOf_lt_of_mem (List.of_mem_zip x.2).2) (Nat.le_add_left _ _)
+
+
+/-- The solutions with the clauses that `replay` rebuilds from their derivations (an error if
+    one does not replay, or replays to other clauses). -/
+def replaySols (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) (v : Sols) : Except String Sols :=
+  match v with
+  | .impossible e => pure (.impossible e)
+  | .possible sols => do
+    let sols ← sols.mapM fun (cs, c, d) => do
+      match replay ctx m t f d with
+      | some cs' =>
+        if Sexp.render (toSexp cs') != Sexp.render (toSexp cs) then
+          throw s!"replay differs:\n{Sexp.render (toSexp cs')}\n{Sexp.render (toSexp cs)}"
+        pure (cs', c, d)
+      | none => throw s!"replay failed: {Sexp.render (toSexp cs)}"
+    pure (.possible sols)
 
 /-! ### Lets (`type_let`) -/
 
 def typeLetAuxSols (ctx : Ctx) (m : LetMap) (ld : LetD) : EM (Sols × Sols) := do
   let args := ld.args.map fun (v, _) => dummyVar v
-  let cau ← aux ctx m Enftype.cau ld.body
-  let sup ← aux ctx m Enftype.sup ld.body
+  let cau ← liftE (replaySols ctx m Enftype.cau ld.body (← aux ctx m Enftype.cau ld.body))
+  let sup ← liftE (replaySols ctx m Enftype.sup ld.body (← aux ctx m Enftype.sup ld.body))
   let cau := cau.map (fixSols m)
   let sup := sup.map (fixSols m)
   let setEnftype (e : String) (t : Enftype) (s : Sol) : Sol :=
-    let (clauses, constr) := s
+    let (clauses, constr, d) := s
     (clauses.map fun cl =>
       let n := if Enftype.isCausable t then s!"Cau_{e}" else s!"Sup_{e}"
       let g := mkF (.pred n args)
       { cl with trigger := { guards := if cl.trigger.guards.isEmpty then [[g]] else cl.trigger.guards.map (g :: ·),
                              filter := cl.trigger.filter } },
-     Constr.acSimplify (.conj [constr, .geq e t, .leq e t]))
+     Constr.acSimplify (.conj [constr, .geq e t, .leq e t]), d)
   return (cau.map (·.map (setEnftype ld.name Enftype.cau)), sup.map (·.map (setEnftype ld.name Enftype.sup)))
 
 def typeLetAux (ctx : Ctx) (m : LetMap) (ld : LetD) (trigger : Trigger) :
@@ -982,7 +1177,7 @@ def types (ctx : Ctx) (norm : LFormula TVar) : Except String (Verdict NFormula) 
       return (m, errors)) (([] : LetMap), ([] : List Err))
     match errors with
     | [] =>
-      let sols ← aux ctx m Enftype.cau norm.formula
+      let sols ← liftE (replaySols ctx m Enftype.cau norm.formula (← aux ctx m Enftype.cau norm.formula))
       let st ← get
       match sols, st.unguarded with
       | .impossible e, _ => return .impossible e
