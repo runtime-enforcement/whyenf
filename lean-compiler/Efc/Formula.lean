@@ -369,6 +369,36 @@ def unpr' (f : F ν ι) : Form ν ι := f.form
 def isTT : Form ν ι → Bool | .TT => true | _ => false
 def isFF : Form ν ι → Bool | .FF => true | _ => false
 
+/-- Flattening a conjunction: the conjuncts of `f'` on the same side, none if it is `⊤`. -/
+def andStep (s : Side) (fs : List (F ν ι)) (f' : F ν ι) : List (F ν ι) :=
+  match unpr' f' with
+  | .and s' fs' => if s == s' then fs ++ fs' else fs ++ [f']
+  | .TT => fs
+  | _ => fs ++ [f']
+
+def orStep (s : Side) (fs : List (F ν ι)) (f' : F ν ι) : List (F ν ι) :=
+  match unpr' f' with
+  | .or s' fs' => if s == s' then fs ++ fs' else fs ++ [f']
+  | .FF => fs
+  | _ => fs ++ [f']
+
+def disjunctsOf (f' : F ν ι) : List (F ν ι) := match unpr' f' with | .or _ gs => gs | _ => [f']
+def conjunctsOf (f' : F ν ι) : List (F ν ι) := match unpr' f' with | .and _ gs => gs | _ => [f']
+
+def finishAnd (s : Side) (fs : List (F ν ι)) : Form ν ι :=
+  if fs.any (fun f' => isFF (unpr' f')) then .FF
+  else match fs with
+    | [] => .TT
+    | [f] => f.form
+    | _ => .and s fs
+
+def finishOr (s : Side) (fs : List (F ν ι)) : Form ν ι :=
+  if fs.any (fun f' => isTT (unpr' f')) then .TT
+  else match fs with
+    | [] => .FF
+    | [f] => f.form
+    | _ => .or s fs
+
 mutual
 def acSimplifyCore : Form ν ι → Form ν ι
   | .TT => .TT
@@ -384,34 +414,8 @@ def acSimplifyCore : Form ν ι → Form ν ι
   | .neg f =>
     let f := acSimplify f
     match unpr' f with | .TT => .FF | .FF => .TT | _ => .neg f
-  | .and s fs =>
-    let fs := acSimplifyList fs
-    let fs := fs.foldl (fun fs f' => match unpr' f' with
-      | .and s' fs' => if s == s' then fs ++ fs' else fs ++ [f']
-      | .TT => fs
-      | _ => fs ++ [f']) []
-    let fs := stableDedup fs
-    let disjunctsOf (f' : F ν ι) := match unpr' f' with | .or _ gs => gs | _ => [f']
-    let fs := removeSubsumed disjunctsOf fs
-    if fs.any (fun f' => isFF (unpr' f')) then .FF
-    else match fs with
-      | [] => .TT
-      | [f] => f.form
-      | _ => .and s fs
-  | .or s fs =>
-    let fs := acSimplifyList fs
-    let fs := fs.foldl (fun fs f' => match unpr' f' with
-      | .or s' fs' => if s == s' then fs ++ fs' else fs ++ [f']
-      | .FF => fs
-      | _ => fs ++ [f']) []
-    let fs := stableDedup fs
-    let conjunctsOf (f' : F ν ι) := match unpr' f' with | .and _ gs => gs | _ => [f']
-    let fs := removeSubsumed conjunctsOf fs
-    if fs.any (fun f' => isTT (unpr' f')) then .TT
-    else match fs with
-      | [] => .FF
-      | [f] => f.form
-      | _ => .or s fs
+  | .and s fs => finishAnd s (removeSubsumed disjunctsOf (stableDedup ((acSimplifyList fs).foldl (andStep s) [])))
+  | .or s fs => finishOr s (removeSubsumed conjunctsOf (stableDedup ((acSimplifyList fs).foldl (orStep s) [])))
   | .imp s f g =>
     let f := acSimplify f
     let g := acSimplify g

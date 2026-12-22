@@ -130,6 +130,29 @@ formula is refused, and with `B` suppressable the program causes `A()` and suppr
 No program of the tests changes. Found while designing the check of the compiler's
 derivations (C3, `../lean-verified/README.md`).
 
+## Fixed: the simplifier
+
+Proving that `acSimplify` keeps the meaning of formulas (`acSimplify_sound`,
+`../lean-verified/Proof/Compiler/AcSimp3.lean`) found five unsound rewrites, fixed in both
+compilers where they exist there (`MFOTL/MFOTL.ml`); the `.ef` of all 332 test programs is
+unchanged:
+
+- `⊥ S_I g` and `⊥ U_I g` became `⊥`, but they hold where `g` does if `0 ∈ I`: they now
+  become `g` then, and `⊥` otherwise;
+- the subsumption step removed every conjunct of which another conjunct's disjuncts are a
+  part, so that of two equal ones (up to order) both went; it now removes one only if the
+  other comes before it in the order of (number of parts, position), which is well founded;
+- the simplifier looked through `pred'` (a let used as an event) to the let's body;
+  `unpr'` is now the formula itself;
+- equality of constants took `0.0` and `-0.0` as equal (and `NaN` as unequal to itself):
+  floats now compare by their bits;
+- `Span.isZero` of minutes and hours with an offset (`u*60 + o`) looked at `u` only; it now
+  converts to seconds.
+
+The simplifier is now total (mutual structural recursion), and the steps of its
+`and`/`or` case have names (`andStep`, `disjunctsOf`, `finishAnd`, and their duals) so that
+the proof can refer to them.
+
 ## The check: termination of `fixpoint` sections, finitely many values
 
 `Check.flowOk l stable` (run by `Check.run` with the functions declared strict in the

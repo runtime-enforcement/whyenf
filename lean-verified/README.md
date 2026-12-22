@@ -521,7 +521,16 @@ is left relates them to the formula the compiler was given.
   `DefOf`/`FilterOf` of each item with its `KindOf`).
 * **C3, rules.** The compiler's solutions (clauses: a trigger and effects) come from `φ`
   by the rules of `Rw`. Either `Enf.aux` is proved to follow them, or it emits the
-  derivation and a checker in Lean accepts it. Each rule of the program is then weaker
+  derivation and a checker in Lean accepts it. Chosen: `Enf.aux` records a derivation
+  (`Deriv`) with each solution, and the total function `replay` rebuilds the clauses from it;
+  the compiler uses the replayed clauses (and still checks that they are the ones `aux`
+  found). What remains is `replay_sound`: replayed clauses are in a set that `Rw` derives.
+  Done for it: `AcSimp.lean`, `AcSimp2.lean`, `AcSimp3.lean`, `acSimplify_sound`: the
+  simplifier that `replay` applies to every filter keeps the meaning of plain formulas (no
+  aggregation or let inside) and does not add free variables, given that equal constants
+  (`Dom.beq`) are the same value. On the way, the compiler's simplifier was made total, its
+  `and`/`or` steps were given names (`andStep`, `finishAnd`, …), and four of its rewrites
+  were found unsound and fixed (see `../lean-compiler/README.md`). Each rule of the program is then weaker
   than a clause of the derivation (`Weaker`), and `bridge_rule`, `os_sat_out`,
   `oblsem_list` and `enforced_always` give `□φ` on the output.
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
