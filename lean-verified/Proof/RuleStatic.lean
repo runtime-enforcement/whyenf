@@ -18,12 +18,13 @@ theorem rule_static (S : Sem V) {l : Efc.Core.Loaded} (hok : Efc.Check.ok l = tr
     (hF : FunTyped S l) {r₀ : Efc.Core.Rule} (hr₀ : r₀ ∈ Efc.Check.rules l.prog) {er : engine.Rule V}
     (hl : liftRule r₀ = some er) :
     ∃ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs ∧ Paper.Term.varsList (Terms.abs S er.args) ⊆ Vs ∧
-      ∀ v : Paper.Val S.voc, v.Covers Vs → (Paper.Term.evalList v (Terms.abs S er.args)).isSome := by
+      (∀ v : Paper.Val S.voc, v.Covers Vs → (Paper.Term.evalList v (Terms.abs S er.args)).isSome) ∧
+      ∀ n ∈ Efc.Load.firstNums r₀.trigger, ∀ x, u32 n = some x → x ∈ Vs := by
   simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
     Option.some.injEq] at hl
   obtain ⟨_, _, ets, hts, _, _, c', hc, rfl⟩ := hl
-  obtain ⟨Vs, hb, ha⟩ := rule_binds_back S hc ((passes hok).conjRules r₀ hr₀) ((rulePasses hr).binds r₀ hr₀) hts
-  exact ⟨Vs, hb, ha, fun v hv => evalList_isSome (hF r₀ hr₀ ets hts) fun x hx => hv x (ha hx)⟩
+  obtain ⟨Vs, hb, ha, hn⟩ := rule_binds_back S hc ((passes hok).conjRules r₀ hr₀) ((rulePasses hr).binds r₀ hr₀) hts
+  exact ⟨Vs, hb, ha, fun v hv => evalList_isSome (hF r₀ hr₀ ets hts) fun x hx => hv x (ha hx), hn⟩
 
 /-- **Where the trigger of a rule read back holds, its valuation covers the variables it binds.** -/
 theorem rule_covers (S : Sem V) {l : Efc.Core.Loaded} (hok : Efc.Check.ok l = true) (hr : Efc.Check.ruleOk l = true)
