@@ -622,11 +622,29 @@ def pullGuard (ctx : Ctx) (m : LetMap) (x : TVar) (p : Bool) (trigger : Trigger)
 
 def triggerVars (t : Trigger) : List TVar := setOfList ((t.filter :: t.guards.flatten).flatMap fv)
 
+mutual
+/-- The formula has a quantifier (outside aggregations and lets, which triggers do not have). -/
+def hasQuant : TF → Bool
+  | .mk f _ => hasQuantF f
+def hasQuantF : Form TVar Unit → Bool
+  | .exists .. | .forall .. => true
+  | .neg f | .prev _ f | .next _ f | .once _ f | .eventually _ f | .historically _ f | .always _ f
+  | .type f _ | .label _ f => hasQuant f
+  | .and _ fs | .or _ fs => hasQuantL fs
+  | .imp _ f g | .since _ _ f g | .until _ _ f g => hasQuant f || hasQuant g
+  | _ => false
+def hasQuantL : List TF → Bool
+  | [] => false
+  | f :: fs => hasQuant f || hasQuantL fs
+end
+
 def normalizeTrigger (ctx : Ctx) (m : LetMap) (vars : Option (List TVar)) (trigger : Trigger) (p : Bool) :
     Verdict Trigger :=
   let vars := vars.getD (triggerVars trigger)
   vars.foldr (fun x v => match v with
-    | .possible [t] => match pullGuard ctx m x p t with
+    | .possible [t] =>
+      if hasQuant t.filter || t.guards.any (·.any hasQuant) then .impossible (.rule "quantified trigger") else
+      match pullGuard ctx m x p t with
       | none => .impossible (.rule "not guarded")
       | some t => .possible [t]
     | other => other) (.possible [trigger])
@@ -671,21 +689,6 @@ def setB (b : Span) : Interval → Interval
 
 def Interval.left : Interval → Span | .B a _ => a | .U a => a
 
-mutual
-/-- The formula has a quantifier (outside aggregations and lets, which triggers do not have). -/
-def hasQuant : TF → Bool
-  | .mk f _ => hasQuantF f
-def hasQuantF : Form TVar Unit → Bool
-  | .exists .. | .forall .. => true
-  | .neg f | .prev _ f | .next _ f | .once _ f | .eventually _ f | .historically _ f | .always _ f
-  | .type f _ | .label _ f => hasQuant f
-  | .and _ fs | .or _ fs => hasQuantL fs
-  | .imp _ f g | .since _ _ f g | .until _ _ f g => hasQuant f || hasQuant g
-  | _ => false
-def hasQuantL : List TF → Bool
-  | [] => false
-  | f :: fs => hasQuant f || hasQuantL fs
-end
 
 /-- A step of `normalizeTrigger` that refuses triggers with a quantifier: pulling a guard out
     of one frees its variable (no formula of the benchmarks needs it). -/

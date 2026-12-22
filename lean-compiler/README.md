@@ -373,3 +373,8 @@ and the filter conjunct of `since`), `extract` keeps the chosen solution's deriv
 These are the clauses `replaySols` already checked, so the output is unchanged (332/332); the
 proof reads the clauses as `replay`'s output (`checked_main`) and needs no reasoning about
 `extract`, which runs the SMT solver in `IO`.
+
+`normalizeTrigger` refuses a trigger with a quantifier in its filter or guards, as
+`quantStep` does for held lets: pulling a guard out of a quantifier would free its variable.
+No benchmark has one (332/332 unchanged); with it, `normalize_iff` proves that the
+normalized trigger means the original one.

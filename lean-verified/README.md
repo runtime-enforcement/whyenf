@@ -717,6 +717,10 @@ is left relates them to the formula the compiler was given.
   obligations, via `covered_let_x` (a clause with a filter conjunct, under a condition where
   it holds) and `let_obl_of_cu`.
 
+  For the lets' meaning: `normalize_iff` (`Proof/Compiler/Normalize.lean`) proves that
+  `normalizeTrigger` (with `p = true`, as `typeLet` uses it) keeps the meaning of the trigger,
+  from `pullGuard_ok` and `pullGuard_rev`.
+
   Left for `Covered`: discharging `ex_delay`'s hypotheses, the agreement of `S'` with the
   engine's structure on triggers (`htrans`, `SameAt`); then `OblSem` (`oblsem_list`, the lets'
   clauses, with obligations asked on the structure without virtual events), `Mean.Arity`, and

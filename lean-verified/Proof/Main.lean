@@ -111,6 +111,7 @@ import Proof.CoveredUnder
 import Proof.Compiler.LetTrigger
 import Proof.Compiler.Checked
 import Proof.Compiler.LetRecipe
+import Proof.Compiler.Normalize
 import Proof.Compiler.Top
 import Proof.Compiler.ExcuseEf
 import Proof.Final
