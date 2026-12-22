@@ -205,6 +205,81 @@ theorem since_def_means (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} 
     (loaded_of_in hok0 hoksf hAg hR hinr hll) hSr (loaded_of_in hok0 hoksf hAg hR hin hl) hS hb
     (table_hcols hoksf hAg href hcols hxs) hji hI hr hlk
 
+/-- **An aggregation over the engine's clause is the aggregation over its trigger's formula.** -/
+theorem agg_def_means (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    {t : Efc.Enf.Trigger} {d0 d' : EF.AggLet}
+    (ht : EF.triggerToClause t = .ok d0.clause)
+    (hwf : EF.filterWeaker false t.filter = true) (hex : t.guards.all (·.all EF.exactGuard) = true)
+    {φf : UFormula S.voc} (hφf : formula N t.filter = some φf)
+    {φ : UFormula S.voc} (hφ : formula N (EF.triggerFormula t) = some φ)
+    (href : ItemRef M σA (.agg d0) (.agg d'))
+    {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf) (hAg : Agree M sf) (hR : Reord M s0.orders σP σC)
+    {body : Core.Clause} (hin : LoadedIn s0 sf d'.clause [] body) {ec : enfflash_core.eval.Clause V}
+    (hl : liftClause body = some ec) (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause))
+    (hfv : (Mean.clauseF (clauseBack S ec)).fv = φ.fv) (hlt : ∀ y ∈ φ.fv, y.val < sf.fresh)
+    (ys : List U32) (g : S.voc.Ω) (ss : List (Term S.voc)) (gs : List U32) (v : Val S.voc) (i : ℕ) :
+    (UFormula.agg ys g ss gs (Mean.clauseF (clauseBack S ec))).sat σC v i ↔
+      (UFormula.agg ys g ss gs φ).sat σA v i :=
+  agg_row_ref hC hσ ht hwf hex hφf hφ href.2 (loaded_of_in hok0 hoksf hAg hR hin hl) hS hfv hlt
+    ys g ss gs v i
+
+/-- **The same for a top-k aggregation.** -/
+theorem top_def_means (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    {t : Efc.Enf.Trigger} {d0 d' : EF.TopLet}
+    (ht : EF.triggerToClause t = .ok d0.clause)
+    (hwf : EF.filterWeaker false t.filter = true) (hex : t.guards.all (·.all EF.exactGuard) = true)
+    {φf : UFormula S.voc} (hφf : formula N t.filter = some φf)
+    {φ : UFormula S.voc} (hφ : formula N (EF.triggerFormula t) = some φ)
+    (href : ItemRef M σA (.top d0) (.top d'))
+    {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf) (hAg : Agree M sf) (hR : Reord M s0.orders σP σC)
+    {body : Core.Clause} (hin : LoadedIn s0 sf d'.clause [] body) {ec : enfflash_core.eval.Clause V}
+    (hl : liftClause body = some ec) (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause))
+    (hfv : (Mean.clauseF (clauseBack S ec)).fv = φ.fv) (hlt : ∀ y ∈ φ.fv, y.val < sf.fresh)
+    (ys : List U32) (g : S.voc.Ω) (ss : List (Term S.voc)) (gs : List U32) (v : Val S.voc) (i : ℕ) :
+    (UFormula.agg ys g ss gs (Mean.clauseF (clauseBack S ec))).sat σC v i ↔
+      (UFormula.agg ys g ss gs φ).sat σA v i :=
+  agg_row_ref hC hσ ht hwf hex hφf hφ href.2 (loaded_of_in hok0 hoksf hAg hR hin hl) hS hfv hlt
+    ys g ss gs v i
+
+/-- **A row of a held table comes from its trigger at that time-point.** -/
+theorem held_def_means (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    {t : Efc.Enf.Trigger} {c : EF.EClause} {n n' : ℕ}
+    (h : (EF.exactTriggerToClause t).run n = .ok (c, n'))
+    (hwf : EF.filterWeaker false t.filter = true) {φ : UFormula S.voc}
+    (hφ : formula N t.filter = some φ) (marked : Bool) {d0 d' : EF.TableDef}
+    (hadd : d0.add = (if marked then EF.addGuard (EF.outTp "_held") c else c))
+    (href : ItemRef M σA (.table d0) (.table d'))
+    {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf) (hAg : Agree M sf) (hR : Reord M s0.orders σP σC)
+    {add : Core.Clause} (hin : LoadedIn s0 sf d'.add [] add) {ea : enfflash_core.eval.Clause V}
+    (hl : liftClause add = some ea) (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.add))
+    {xs : List U32} {v : Val S.voc} {j : ℕ} (hs : (Mean.letF (clauseBack S ea) xs).sat σC v j) :
+    ∃ w : Val S.voc, (∀ x ∈ xs, w x = v x) ∧ THolds N σA w j t := by
+  have hr := href.2.1
+  rw [hadd] at hr
+  exact held_row_ref hC hσ h hwf hφ marked hr (loaded_of_in hok0 hoksf hAg hR hin hl) hS hs
+
+/-- **A filter let holds its rows where its trigger holds.** -/
+theorem filter_def_means (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    {t : Efc.Enf.Trigger} (hw : EF.filterWeaker true (EF.triggerFormula t) = true)
+    {φ : UFormula S.voc} (hφ : formula N (EF.triggerFormula t) = some φ)
+    {d0 d' : EF.LetDef} (hc0 : d0.clause = { patterns := [], filter := EF.filterOf (EF.triggerFormula t) })
+    (href : ItemRef M σA (.let_ d0) (.let_ d'))
+    {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf) (hAg : Agree M sf) (hR : Reord M s0.orders σP σC)
+    {ks : List Nat} (hcols : ColsIs sf (d'.params.map (·.1)) ks) {body : Core.Clause}
+    (hin : LoadedIn s0 sf d'.clause (d'.params.map (·.1)) body) {ec : enfflash_core.eval.Clause V}
+    (hl : liftClause body = some ec) {xs : List U32} (hxs : List.Forall₂ (fun k y => u32 k = some y) ks xs)
+    (hb : Mean.FBinds (clauseBack S ec) xs) (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause))
+    {v : Val S.voc} {i : ℕ} (hs : THolds N σA v i t) :
+    (Mean.letF (clauseBack S ec) xs).sat σC v i := by
+  obtain ⟨hsame, hr⟩ := href
+  have hpar : d'.params = d0.params := by
+    have := congrArg EF.LetDef.params (hsame d0.clause); simpa using this
+  rw [hc0] at hr
+  refine filter_let_row_ref hC hσ hw hφ hr.1 (loaded_of_in hok0 hoksf hAg hR hin hl) hS hb
+    (fun y hy => ?_) hs
+  obtain ⟨q, hq, rfl, hlt⟩ := cols_of hoksf hAg hcols hxs y hy
+  exact ⟨hlt, q, hpar ▸ hq, rfl⟩
+
 end
 
 end EnfflashVerified

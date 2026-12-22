@@ -252,6 +252,25 @@ theorem vars_cols {α : Type} (g : α → String) : ∀ {cs : List α} {s t : St
     obtain ⟨s2, hc⟩ := vars_cols g h3 (hok1 hs)
     exact ⟨(var_step h1).trans s2, List.Forall₂.cons ((s2 (hok1 hs)).1.vars _ _ hk) hc⟩
 
+theorem vars_args {α : Type} (g : α → String) : ∀ {cs : List α} {s t : St} {as : List Core.Arg},
+    Runs (cs.mapM fun c => Core.Arg.var <$> var (g c)) s as t → Ok s →
+      ∃ ks, as = ks.map Core.Arg.var ∧ ColsIs t (cs.map g) ks
+  | [], s, t, as, h, hs => by
+    simp only [List.mapM_nil] at h
+    obtain ⟨rfl, rfl⟩ := runs_pure h
+    exact ⟨[], rfl, List.Forall₂.nil⟩
+  | c :: cs, s, t, as, h, hs => by
+    simp only [List.mapM_cons] at h
+    obtain ⟨a, t1, h1, h2⟩ := runs_bind h
+    obtain ⟨as', t2, h3, h4⟩ := runs_bind h2
+    obtain ⟨rfl, rfl⟩ := runs_pure h4
+    obtain ⟨k, h1', rfl⟩ := runs_map h1
+    obtain ⟨_, hk, hok1, _⟩ := var_le h1'
+    have s2 : Step t1 t2 := mapM_step (fun x _ _ _ h => by
+      obtain ⟨k, hk, rfl⟩ := runs_map h; exact var_step hk) h3
+    obtain ⟨ks, rfl, hc⟩ := vars_args g h3 (hok1 hs)
+    exact ⟨k :: ks, rfl, List.Forall₂.cons ((s2 (hok1 hs)).1.vars _ _ hk) hc⟩
+
 theorem cols_le {s t : St} (h : Le s t) {cs : List String} {ks : List Nat} (hc : ColsIs s cs ks) :
     ColsIs t cs ks := hc.imp fun _ _ h' => h.vars _ _ h'
 
@@ -296,7 +315,8 @@ theorem aggregation_out {name : String} {columns : List (String × Efc.Ty)} {f :
 /-- A filter let: its relation tests its body. -/
 def FilterOf (s0 sf : St) : EF.Item → Prop
   | .let_ d => d.isFilter = true ∧ ∃ p args body, sf.numbers.find d.name = some p ∧
-      sf.rels[p]? = some (.test args body) ∧ LoadedIn s0 sf d.clause (d.params.map (·.1)) body
+      sf.rels[p]? = some (.test args body) ∧ LoadedIn s0 sf d.clause (d.params.map (·.1)) body ∧
+      ∃ ks, args = ks.map Core.Arg.var ∧ ColsIs sf (d.params.map (·.1)) ks
   | _ => False
 
 theorem item_out {acc acc' : ItemsAcc} {it : EF.Item} {s t sf : St}
@@ -385,8 +405,10 @@ theorem item_out {acc acc' : ItemsAcc} {it : EF.Item} {s t sf : St}
       have s4 : Step t3 sf := (modify_step (fun _ => rfl) h7).trans hf
       have hok3 := ((s1.trans (s2.trans (relation_step h5))) hs).2.1
       have hle3 : Le t3 sf := (s4 hok3).1
+      obtain ⟨ks, hks, hcs⟩ := vars_args (fun c : String × Efc.Ty => c.1) h1 hs
+      have hle1 : Le t1 sf := ((s2.trans ((relation_step h5).trans s4)) (s1 hs).2.1).1
       exact ⟨rfl, hfil, p, args, br.1, hle3.numbers _ _ hp, hle3.rels _ _ hr,
-        _, _, t1, t2, h3, s1, (relation_step h5).trans s4⟩
+        ⟨_, _, t1, t2, h3, s1, (relation_step h5).trans s4⟩, ks, hks, cols_le hle1 hcs⟩
     · rename_i hfil
       left
       obtain ⟨cols, t1, h1, h2⟩ := runs_bind h
@@ -434,8 +456,8 @@ theorem defOf_mono {s0 s0' sf : St} (h0 : Step s0' s0) {it : EF.Item} {d : Core.
 theorem filterOf_mono {s0 s0' sf : St} (h0 : Step s0' s0) {it : EF.Item} (h : FilterOf s0 sf it) :
     FilterOf s0' sf it := by
   cases it <;> simp only [FilterOf] at h ⊢ <;> try exact h.elim
-  obtain ⟨h1, p, args, body, h2, h3, h4⟩ := h
-  exact ⟨h1, p, args, body, h2, h3, loadedIn_mono h0 (Step.refl sf) h4⟩
+  obtain ⟨h1, p, args, body, h2, h3, h4, h5⟩ := h
+  exact ⟨h1, p, args, body, h2, h3, loadedIn_mono h0 (Step.refl sf) h4, h5⟩
 
 /-- **Every definition of the loaded program comes from an item, and every item gives a
     definition or a filter let.** -/
