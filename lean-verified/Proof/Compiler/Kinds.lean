@@ -23,9 +23,10 @@ def KindOf (sg : Efc.Sig) (letMap : Efc.AMap Efc.Enf.TLet) (args : List (Efc.TVa
     (ff held ex : Bool) : Efc.Enf.Switch → EF.Item → Prop
   | .now t, .let_ d =>
     (ff = true ∧ EF.filterWeaker true (EF.triggerFormula t) = true ∧
-      d.clause = { patterns := [], filter := EF.filterOf (EF.triggerFormula t) }) ∨
+      d.clause = { patterns := [], filter := EF.filterOf (EF.triggerFormula t) } ∧ d.isFilter = true ∧
+      d.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2))) ∨
     (ff = false ∧ (args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true ∧
-      d.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)) ∧
+      d.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)) ∧ (ex = true → d.isFilter = true) ∧
       ∃ n n', (if ex then EF.snowExactTriggerToClause sg letMap t
         else EF.snowTriggerToClause sg letMap t).run n = .ok (d.clause, n'))
   | .once iv t, .table d => d.remove = none ∧ d.lagged = false ∧ d.window = EF.intervalToWindow iv ∧
@@ -92,8 +93,8 @@ theorem compileLet_kind {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : St
       split at h
       · split at h
         · exact (cm_throw_bind h).elim
-        · obtain ⟨_, _, -, h⟩ := cm_bind h; obtain ⟨rfl, -⟩ := cm_pure h; exact .inl ⟨hff, hw, rfl⟩
-      · obtain ⟨_, _, -, h⟩ := cm_bind h; obtain ⟨rfl, -⟩ := cm_pure h; exact .inl ⟨hff, hw, rfl⟩
+        · obtain ⟨_, _, -, h⟩ := cm_bind h; obtain ⟨rfl, -⟩ := cm_pure h; exact .inl ⟨hff, hw, rfl, by simp [hff], rfl⟩
+      · obtain ⟨_, _, -, h⟩ := cm_bind h; obtain ⟨rfl, -⟩ := cm_pure h; exact .inl ⟨hff, hw, rfl, by simp [hff], rfl⟩
     · rename_i hff
       have hff' : ff = false := by simpa using hff
       have hpa : (args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true := by
@@ -104,9 +105,9 @@ theorem compileLet_kind {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : St
         · split at h
           · exact (cm_throw_bind h).elim
           · obtain ⟨_, _, -, h⟩ := cm_bind h; obtain ⟨rfl, -⟩ := cm_pure h
-            exact .inr ⟨hff', hpa, rfl, n1, n2, by simpa [hex] using hy⟩
+            exact .inr ⟨hff', hpa, rfl, fun he => by simp [he], n1, n2, by simpa [hex] using hy⟩
         · obtain ⟨_, _, -, h⟩ := cm_bind h; obtain ⟨rfl, -⟩ := cm_pure h
-          exact .inr ⟨hff', hpa, rfl, n1, n2, by simpa [hex] using hy⟩
+          exact .inr ⟨hff', hpa, rfl, fun he => by simp [he], n1, n2, by simpa [hex] using hy⟩
   | once iv t =>
     simp only [EF.compileLet] at h
     split at h
@@ -318,7 +319,7 @@ theorem compileLets_now {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {mh en :
     ∃ d0, EF.Item.let_ d0 ∈ items ∧ d0.name = EF.san cl.name ∧
       (cl.args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true ∧
       d0.params = cl.args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)) ∧
-      ∃ n n', (if cl.exactClause then EF.snowExactTriggerToClause sg letMap t
+      (cl.exactClause = true → d0.isFilter = true) ∧ ∃ n n', (if cl.exactClause then EF.snowExactTriggerToClause sg letMap t
         else EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n') := by
   obtain ⟨c, it, c', hv, hit⟩ := compileLets_has h cl hcl
   rw [hs] at hv
@@ -332,7 +333,7 @@ theorem compileLets_now {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {mh en :
   have hk := compileLet_kind h0
   obtain ⟨d, rfl, hname⟩ := compileLet_now_name h0
   simp only [KindOf, hff, Bool.false_eq_true, false_and, false_or, true_and] at hk
-  obtain ⟨hpa, hpar, hsn⟩ := hk
-  exact ⟨d, hit, hname, hpa, hpar, hsn⟩
+  obtain ⟨hpa, hpar, hexf, hsn⟩ := hk
+  exact ⟨d, hit, hname, hpa, hpar, hexf, hsn⟩
 
 end EnfflashVerified

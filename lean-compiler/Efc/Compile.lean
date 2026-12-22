@@ -643,7 +643,8 @@ def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option S
       else if exact then snowExactTriggerToClause sg letMap t
       else snowTriggerToClause sg letMap t
     let hasPatterns := !clause.patterns.isEmpty || !clause.patterns.all (·.isEmpty)
-    let isFilter := forceFilter || probeFilter || !hasPatterns
+    -- (`exact` is only asked for filter lets: the proof reads it from here)
+    let isFilter := forceFilter || probeFilter || exact || !hasPatterns
     let guardBound := match clause.patterns with
       | [] => []
       | conj :: rest =>

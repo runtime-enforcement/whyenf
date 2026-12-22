@@ -788,7 +788,10 @@ is left relates them to the formula the compiler was given.
   clause does not, as the guards' variables are columns); `kept_since_switch_minus`: the rows of
   a suppressed `since` table (exact add trigger, `tableBinds`) are models of it
   (`simplifyNeg_complete` in `NegComplete.lean`, `toF_false_iff` in `Guard.lean`); likewise
-  `kept_once_switch_minus`. The theorems take the engine's window as `hwin : winOf ws p' = winNat d'.window`, which
+  `kept_once_switch_minus`.
+  `kept_now_means` (`KeptNow.lean`) dispatches a kept `.now` let to the theorem for its kind (forced
+  filter, snow or exact snow filter, definition), from `KindOf` (which records `isFilter` and the
+  params; the compiler makes a let with an exact clause a filter) and `rebuildNow`'s checks. The theorems take the engine's window as `hwin : winOf ws p' = winNat d'.window`, which
   `winOf_table` (`WindowLoad.lean`) proves: the loader's windows are one per table without lag
   that has one (`items_windows` in `LoadWindow.lean`, now part of `load_full`), and numbers of
   distinct names differ (`Ok.numName`), given that the items' names are distinct (which
