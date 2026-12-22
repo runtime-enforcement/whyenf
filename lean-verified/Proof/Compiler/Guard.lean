@@ -268,7 +268,7 @@ end pull
 def PGI (N : Names Efc.TVar V) (tr : Enf.Trigger) (base : List (List Enf.TF)) (p : Bool) (f : Enf.TF)
     (t : Enf.Trigger) : Prop :=
   TOk (S := S) N t ∧ TrV (S := S) N t ⊆ TrV N tr ∪ GV N base ∪ TV N f ∧
-    ∀ (σ : Str S.voc.toSignature) w i, TS N tr σ w i → GS N base σ w i → (T N f σ w i ↔ p = true) →
+    ∀ (σ : Str S.voc.toSignature) w i, True → GS N base σ w i → (T N f σ w i ↔ p = true) →
       GS N t.guards σ w i ∧ (T N t.filter σ w i ↔ p = true)
 
 theorem forall₂_left {α β : Type} {R : α → β → Prop} : ∀ {xs : List α} {ys : List β}, List.Forall₂ R xs ys →
@@ -1208,7 +1208,7 @@ theorem tryPull_ok {m : Enf.LetMap} {x : Efc.TVar} {aT : Bool} {t t1 : Enf.Trigg
           rcases hts.1 with h0 | h0
           · simp [h0] at hne
           · exact h0
-      obtain ⟨hG, hF⟩ := tsem σ w i hts hB (by simpa using hts.2)
+      obtain ⟨hG, hF⟩ := tsem σ w i trivial hB (by simpa using hts.2)
       exact ⟨.inr hG, by simpa using hF⟩
 
 theorem pullGuard_ok {ctx : Enf.Ctx} {m : Enf.LetMap} {x : Efc.TVar} {t t' : Enf.Trigger} (h : TOk (S := S) N t)
