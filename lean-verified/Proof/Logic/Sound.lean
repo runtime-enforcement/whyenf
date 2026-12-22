@@ -173,6 +173,42 @@ theorem sound_untilS0 {I : Interval} {φ ψ : UFormula Voc} {𝒞₁ 𝒞₂ : C
   · have : j = i := by omega
     subst this; exact hψ' hψ
 
+theorem sound_sinceC0 {I : Interval} {φ ψ : UFormula Voc} {𝒞 : CSet Voc} (h0 : 0 ∈ I)
+    (ih : RwSoundP S dl .C ψ 𝒞) : RwSoundP S dl .C (.since I φ ψ) 𝒞 := by
+  intro C hC G Θ hdep hcl i v hv hΘ hsat
+  refine ⟨fun _ => ⟨i, le_rfl, by rw [Nat.sub_self]; exact h0, ?_, fun k h1 h2 => absurd h2 (by omega)⟩,
+    (fun h => by cases h)⟩
+  exact (ih C hC G Θ hdep (hcl.2.mono ψ sub3) i v
+    (covers_mono hv (Set.union_subset_union_left _ Set.subset_union_right)) hΘ hsat).1 rfl
+
+theorem sound_sinceS {I : Interval} {φ ψ : UFormula Voc} {𝒞 : CSet Voc} (h0 : 0 ∉ I)
+    (ih : RwSoundP S dl .S φ 𝒞) : RwSoundP S dl .S (.since I φ ψ) 𝒞 := by
+  intro C hC G Θ hdep hcl i v hv hΘ hsat
+  refine ⟨(fun h => by cases h), fun _ ⟨j, hj, hI, _, hk⟩ => ?_⟩
+  have hφ := (ih C hC G Θ hdep (hcl.1.mono φ sub3) i v
+    (covers_mono hv (Set.union_subset_union_left _ Set.subset_union_left)) hΘ hsat).2 rfl
+  rcases Nat.lt_or_ge j i with hij | hij
+  · exact hφ (hk i hij le_rfl)
+  · have : j = i := by omega
+    subst this; rw [Nat.sub_self] at hI; exact h0 hI
+
+theorem sound_sinceS0 {I : Interval} {φ ψ : UFormula Voc} {𝒞₁ 𝒞₂ : CSet Voc}
+    (ih1 : RwSoundP S dl .S φ 𝒞₁) (ih2 : RwSoundP S dl .S ψ 𝒞₂) :
+    RwSoundP S dl .S (.since I φ ψ) (tensor 𝒞₁ 𝒞₂) := by
+  intro C hC G Θ hdep hcl i v hv hΘ hsat
+  obtain ⟨C₁, h1, C₂, h2, rfl⟩ := hC
+  refine ⟨(fun h => by cases h), fun _ ⟨j, hj, _, hψ, hk⟩ => ?_⟩
+  have hφ := (ih1 C₁ h1 G Θ hdep (hcl.1.mono φ sub3) i v
+    (covers_mono hv (Set.union_subset_union_left _ Set.subset_union_left)) hΘ
+    fun c hc => hsat c (.inl hc)).2 rfl
+  have hψ' := (ih2 C₂ h2 G Θ hdep (hcl.2.mono ψ sub3) i v
+    (covers_mono hv (Set.union_subset_union_left _ Set.subset_union_right)) hΘ
+    fun c hc => hsat c (.inr hc)).2 rfl
+  rcases Nat.lt_or_ge j i with hij | hij
+  · exact hφ (hk i hij le_rfl)
+  · have : j = i := by omega
+    subst this; exact hψ' hψ
+
 /-- A clause and its weaker-triggered version: whenever the first fires, so does the second. -/
 def Weaker (c c' : LClause Voc) : Prop :=
   c'.eff = c.eff ∧ c'.vars ⊆ c.vars ∧ ∀ (S : Str Voc.toSignature) w i, c.trig.sat S w i → c'.trig.sat S w i

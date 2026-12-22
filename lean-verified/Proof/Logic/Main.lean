@@ -41,6 +41,15 @@ inductive Rw : Mode → UFormula Voc → CSet Voc → Prop
       0 ∉ I → Rw .S φ 𝒞 → Rw .S (.«until» I φ ψ) 𝒞
   | untilS0 {I : Interval} {φ ψ : UFormula Voc} {𝒞₁ 𝒞₂ : CSet Voc} :
       Rw .S φ 𝒞₁ → Rw .S ψ 𝒞₂ → Rw .S (.«until» I φ ψ) (tensor 𝒞₁ 𝒞₂)
+  /-- A `since` whose interval has `0` holds once its right side does now. -/
+  | sinceC0 {I : Interval} {φ ψ : UFormula Voc} {𝒞 : CSet Voc} :
+      0 ∈ I → Rw .C ψ 𝒞 → Rw .C (.since I φ ψ) 𝒞
+  /-- A `since` whose interval lacks `0` fails once its left side does now. -/
+  | sinceS {I : Interval} {φ ψ : UFormula Voc} {𝒞 : CSet Voc} :
+      0 ∉ I → Rw .S φ 𝒞 → Rw .S (.since I φ ψ) 𝒞
+  /-- A `since` fails once both its sides do now. -/
+  | sinceS0 {I : Interval} {φ ψ : UFormula Voc} {𝒞₁ 𝒞₂ : CSet Voc} :
+      Rw .S φ 𝒞₁ → Rw .S ψ 𝒞₂ → Rw .S (.since I φ ψ) (tensor 𝒞₁ 𝒞₂)
   | futEv {I : Interval} {b : ℕ} (d₀ : Voc.𝔻) {φ : UFormula Voc} {𝒞 : CSet Voc} :
       b ∈ I → Rw .C φ 𝒞 → Rw .C (.«until» I .top φ) (evSet I b φ 𝒞)
   | futNext1 {I : Interval} (d₀ : Voc.𝔻) {φ : UFormula Voc} {𝒞 : CSet Voc} :
@@ -119,6 +128,9 @@ theorem rw_sound (S : Str Voc.toSignature) (dl : ℕ → ℕ) {Γ : Set (Obl Voc
   | untilC0 h0 _ ih => exact sound_untilC0 h0 ih
   | untilS h0 _ ih => exact sound_untilS h0 ih
   | untilS0 _ _ ih1 ih2 => exact sound_untilS0 ih1 ih2
+  | sinceC0 h0 _ ih => exact sound_sinceC0 h0 ih
+  | sinceS h0 _ ih => exact sound_sinceS h0 ih
+  | sinceS0 _ _ ih1 ih2 => exact sound_sinceS0 ih1 ih2
   | futEv d₀ hb _ ih => exact sound_futEv hb d₀ ih
   | futNext1 d₀ h0 h1 _ ih => exact sound_futNext1 h0 h1 d₀ ih
   | futNextU hne hU _ ih => exact sound_futNextU hne hU ih
