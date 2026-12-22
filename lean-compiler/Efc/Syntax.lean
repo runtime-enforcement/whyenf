@@ -36,8 +36,11 @@ def dec : Span → Span
   | second u => second (u - 1) | minute u o => minute u (o - 1) | hour u o => hour u (o - 1)
   | day u o => day u (o - 1) | month u o => month u (o - 1) | year u o => year u (o - 1)
 
+/-- The span is zero: in seconds for spans of a fixed length (so that `minute 1 (-60)`, which no
+    input gives, is zero, as its length is), in both fields for the others. -/
 def isZero : Span → Bool
-  | second u => u == 0 | minute u o | hour u o | day u o | month u o | year u o => u == 0 && o == 0
+  | second u => u == 0 | minute u o => u * 60 + o == 0 | hour u o => u * 3600 + o == 0
+  | day u o | month u o | year u o => u == 0 && o == 0
 
 /-- Bounds in seconds, as `min_seconds` and `max_seconds`. -/
 def minSeconds : Span → Int
