@@ -1,4 +1,5 @@
 import Efc.Convert
+import Efc.Typing
 
 /-! **α-equivalence** (for the verified fragment): `convertVars` renames bound variables, but
 does not undo a renaming at the end of its scope, so it may capture a variable
@@ -73,5 +74,63 @@ def F.alphaList (env : List (ν × ν)) : List (F ν Unit) → List (F ν Unit) 
   | f :: fs, f' :: fs' => F.alpha env f f' && F.alphaList env fs fs'
   | _, _ => false
 end
+
+/-! ### Erasing the types of variables -/
+
+section
+variable {ν μ : Type}
+
+mutual
+def Term.mapV (r : ν → μ) : Term ν → Term μ
+  | .var x => .var (r x)
+  | .const d => .const d
+  | .app f ts => .app f (Term.mapVList r ts)
+def Term.mapVList (r : ν → μ) : List (Term ν) → List (Term μ)
+  | [] => []
+  | t :: ts => Term.mapV r t :: Term.mapVList r ts
+end
+
+mutual
+/-- `f` with its variables mapped by `r`. -/
+def Form.mapV {ι : Type} (r : ν → μ) : Form ν ι → Form μ ι
+  | .TT => .TT
+  | .FF => .FF
+  | .eqConst t d => .eqConst (Term.mapV r t) d
+  | .pred p ts => .pred p (Term.mapVList r ts)
+  | .pred' p ts f => .pred' p (Term.mapVList r ts) (F.mapV r f)
+  | .flet n ty vs f g => .flet n ty (vs.map fun (x, t) => (r x, t)) (F.mapV r f) (F.mapV r g)
+  | .flet' n ty vs f g => .flet' n ty (vs.map fun (x, t) => (r x, t)) (F.mapV r f) (F.mapV r g)
+  | .agg s op x y f => .agg (r s) op (Term.mapV r x) (y.map r) (F.mapV r f)
+  | .top s op x y f => .top (s.map r) op (Term.mapVList r x) (y.map r) (F.mapV r f)
+  | .neg f => .neg (F.mapV r f)
+  | .and s fs => .and s (F.mapVList r fs)
+  | .or s fs => .or s (F.mapVList r fs)
+  | .imp s f g => .imp s (F.mapV r f) (F.mapV r g)
+  | .exists x f => .exists (r x) (F.mapV r f)
+  | .forall x f => .forall (r x) (F.mapV r f)
+  | .prev i f => .prev i (F.mapV r f)
+  | .next i f => .next i (F.mapV r f)
+  | .once i f => .once i (F.mapV r f)
+  | .eventually i f => .eventually i (F.mapV r f)
+  | .historically i f => .historically i (F.mapV r f)
+  | .always i f => .always i (F.mapV r f)
+  | .since s i f g => .since s i (F.mapV r f) (F.mapV r g)
+  | .until s i f g => .until s i (F.mapV r f) (F.mapV r g)
+  | .type f ty => .type (F.mapV r f) ty
+  | .label s f => .label s (F.mapV r f)
+def F.mapV {ι : Type} (r : ν → μ) : F ν ι → F μ ι
+  | .mk f i => .mk (Form.mapV r f) i
+def F.mapVList {ι : Type} (r : ν → μ) : List (F ν ι) → List (F μ ι)
+  | [] => []
+  | f :: fs => F.mapV r f :: F.mapVList r fs
+end
+end
+
+/-- A typed formula without the types of its variables. -/
+def erase (f : TyFormula) : Formula := F.mapV Prod.fst f
+
+/-- **The front end's check** (verified fragment): the formula after `convertVars` and
+    `typeFormula`, without types, is α-equivalent to the formula given (`F.alpha`). -/
+def frontOk (f : Formula) (g : TyFormula) : Bool := F.alpha [] f (erase g)
 
 end Efc

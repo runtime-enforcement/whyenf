@@ -848,8 +848,11 @@ is left relates them to the formula the compiler was given.
   otherwise. `convertVars` can capture a variable (see the compiler's README); the fragment
   checks its result is α-equivalent to its input (`F.alpha`), and `convert_equiv`
   (`Front/AlphaTr.lean`, from `alpha_sat` in `Front/Alpha.lean`) gives that the result then means
-  what the input means (variables numbered injectively). Next: `typeFormula` and the other passes
-  of `lformula` (most are `partial def`s, to make total first).
+  what the input means (variables numbered injectively). The check is made after `typeFormula`
+  too (`frontOk`: the typed formula without its types, `erase`, is α-equivalent to the formula
+  given), and `front_equiv` (`Front/Erase.lean`) gives that the typed formula, its variable
+  `(x, t)` numbered as `x` (`liftN`), means what the formula given means. Next: the passes of
+  `lformula` (most are `partial def`s, to make total first).
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
   rewrite the formula: each rewrite must keep its meaning.
 
