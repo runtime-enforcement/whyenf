@@ -550,6 +550,21 @@ is left relates them to the formula the compiler was given.
   and a caused chain of `NEXT`s was unsound (see `../lean-compiler/README.md`). Each rule of the program is then weaker
   than a clause of the derivation (`Weaker`), and `bridge_rule`, `os_sat_out`,
   `oblsem_list` and `enforced_always` give `□φ` on the output.
+  Deferred effects: `replay` now checks that the held let of an `EVENTUALLY` (or suppressed
+  `ALWAYS`) is the one `heldOf` makes for its formula (`heldOk`, against the held lets made so
+  far, `Ctx.held`; `heldOf` is split into its pure part `heldSpec` and the naming). The
+  correspondence of effects (`EffCorr`, now with the compiler's `Ctx`) records for a deferred
+  effect its delay, the end of its interval, which lies in the formula's interval
+  (`setB_delay`), and its excuse `◇_I ψ`, where `ψ` means the formula whose held let `replay`
+  checked (`EvOk`). `HeldSem.lean`, `heldOk_sound`: that held let is a `once` table over
+  `[0, b-a]` whose trigger, where it holds under `w`, gives the formula under any `v` whose
+  arguments of the excuse are the parameters under `w` (both branches of `heldSpec`: the formula
+  itself, or a predicate over fresh parameters). On the way: `FvVars.lean`, `formula_fvc` (the
+  free variables of a formula come from the compiler's `fv`, given that the number of a
+  variable depends only on its identifier, `IdentVar`, as in `namesOf`); `pastUnder` gives
+  plain formulas; triggers equal for `==` mean the same (`trigger_beq`; `==` on formulas is not
+  equality, floats compare by bits). Left: the excuse at the deadline (the rows of the held
+  table at `τ_j + b`, `virtual_rows`; `_held ≥ _start`) gives `◇_I ψ` at `j` (`RuleOk.exDelay`).
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
   rewrite the formula: each rewrite must keep its meaning.
 

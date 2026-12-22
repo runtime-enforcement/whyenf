@@ -186,6 +186,12 @@ unchanged), so the compiler fails on them instead:
 long and earlier (it was: shorter or earlier), so that a list that holds always keeps one
 that holds; `Term.subst` is total.
 
+`replay` also checks the held let of a deferred effect (`heldOk`): the excuse of an
+`EVENTUALLY` (or of a suppressed `ALWAYS`) must name a held let among those made so far
+(`Ctx.held`, passed to `replay` from the state of `types`), with the body, parameters, window
+and trigger that `heldOf` makes for the formula (`heldSpec`, the pure part of `heldOf`). No
+output changes.
+
 ## The check: termination of `fixpoint` sections, finitely many values
 
 `Check.flowOk l stable` (run by `Check.run` with the functions declared strict in the
