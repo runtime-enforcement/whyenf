@@ -9,7 +9,9 @@ open Efc
 
 theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {prog : EF.Program}
     (h : EF.compileChecked sg py tnf = .ok prog) :
-    ∃ tnf' : Enf.TNFormula, EF.compile sg py tnf' = .ok prog ∧ tnf'.letMap = tnf.letMap ∧
+    ∃ tnf' : Enf.TNFormula, EF.compile sg py tnf' = .ok prog ∧
+      tnf.letMap.mapM (fun (k, tl) => do pure (k, ← EF.rebuildNow sg tnf.nowReplays (EF.letCaused tnf) tl))
+        = .ok tnf'.letMap ∧
       tnf'.letNames = tnf.letNames ∧
       (∃ b allowTable held m f d, tnf.mainReplay = some ((b, allowTable, held), m, f, d) ∧
         Enf.replay { sg, b, allowTable, held } m .cau f d = some (tnf'.clauses.take tnf'.mainCount)) ∧
@@ -19,13 +21,15 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
   obtain ⟨tnf', hv, hc⟩ := bind_ok' h
   refine ⟨tnf', hc, ?_⟩
   unfold EF.revalidate at hv
+  obtain ⟨lm, hlm, hv⟩ := bind_ok' hv
+  unfold EF.revalidateClauses at hv
   split at hv
   · rename_i b allowTable held m f d hm
     split at hv
     · rename_i cs lcs hcs hlcs
       simp only [pure, Except.pure, Except.ok.injEq] at hv
       subst hv
-      refine ⟨rfl, rfl, ⟨b, allowTable, held, m, f, d, hm, by simp [hcs]⟩, lcs, hlcs, by simp⟩
+      exact ⟨hlm, rfl, ⟨b, allowTable, held, m, f, d, hm, by simp [hcs]⟩, lcs, hlcs, by simp⟩
     all_goals simp [throw, throwThe, MonadExceptOf.throw] at hv
   · simp [throw, throwThe, MonadExceptOf.throw] at hv
 
@@ -52,5 +56,52 @@ theorem checked_let {sg : Efc.Sig} {checks : List (Enf.LetRecipe × Enf.Deriv)} 
     · exact ⟨r, d, _, .head _, h0, hcl⟩
     · obtain ⟨r', d', cs', hm, hr, hc⟩ := ih hrest hcs
       exact ⟨r', d', cs', .tail _ hm, hr, hc⟩
+
+end EnfflashVerified
+
+namespace EnfflashVerified
+open Efc
+
+/-- **A `.now` let of the checked program has its switch made from its body** by `typeLet`'s
+    steps, and, if it is caused, that switch's filter is past-only before `makePastOnly`. -/
+theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused : String → Bool}
+    {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused tl = .ok tl') {pos : Enf.Trigger}
+    (hs : tl'.switchPos = some (.now pos)) :
+    tl'.name = tl.name ∧ tl'.args = tl.args ∧
+    ((∃ b allowTable held m vars body tr,
+      AMap.find reps tl.name = some ((b, allowTable, held), m, vars, body) ∧
+      Enf.normalizeTrigger { sg, b, allowTable, held } m vars (Enf.Trigger.make (Enf.stripExists body)) true
+        = .possible [tr] ∧
+      (caused tl.name = true → Enf.isPast tr.filter = true) ∧
+      ∃ f', Enf.makePastOnly true tr.filter = .ok f' ∧ pos = { tr with filter := f' }) ∨
+     (caused tl.name = false ∧ tl' = tl)) := by
+  unfold EF.rebuildNow at h
+  split at h
+  · rename_i p0 hsp
+    split at h
+    · rename_i b allowTable held m vars body hf
+      split at h
+      · rename_i tr htr
+        by_cases hc : caused tl.name = true ∧ Enf.isPast tr.filter = false
+        · rw [if_pos (by simp [hc.1, hc.2])] at h
+          simp [throw, throwThe, MonadExceptOf.throw] at h
+        · rw [if_neg (by simpa using hc)] at h
+          obtain ⟨f', hf', h⟩ := bind_ok' h
+          simp only [pure, Except.pure, Except.ok.injEq] at h
+          subst h
+          simp only [Option.some.injEq, Enf.Switch.now.injEq] at hs
+          refine ⟨rfl, rfl, .inl ⟨b, allowTable, held, m, vars, body, tr, hf, htr, ?_, f', hf', hs.symm⟩⟩
+          intro hct; by_contra hp; exact hc ⟨hct, by simpa using hp⟩
+      all_goals simp [throw, throwThe, MonadExceptOf.throw] at h
+    · by_cases hc : caused tl.name = true
+      · rw [if_pos hc] at h; simp [throw, throwThe, MonadExceptOf.throw] at h
+      · rw [if_neg hc] at h
+        simp only [pure, Except.pure, Except.ok.injEq] at h
+        subst h
+        exact ⟨rfl, rfl, .inr ⟨by simpa using hc, rfl⟩⟩
+  · simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    rename_i hne
+    exact absurd hs (hne pos)
 
 end EnfflashVerified

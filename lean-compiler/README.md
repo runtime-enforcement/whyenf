@@ -374,6 +374,16 @@ These are the clauses `replaySols` already checked, so the output is unchanged (
 proof reads the clauses as `replay`'s output (`checked_main`) and needs no reasoning about
 `extract`, which runs the SMT solver in `IO`.
 
+Before that, `revalidate` makes the switch of each `.now` let again (`rebuildNow`): `typeLet`
+records, for each, its context, lets, variables and body (`NowReplay`, kept through
+`NFormula.nowReplays` and `TNFormula.nowReplays`), and `rebuildNow` normalizes the body again,
+applies `makePastOnly true`, and overwrites `switchPos` with the result. A let that some effect
+causes (`letCaused`: a `Cau_x` effect) must have a past-only normalized filter (`isPast`):
+otherwise `makePastOnly true` under-approximates it, and the engine's rows of the let would
+miss some models of its body. That is fine for a suppressed let (a row still implies the body),
+but not for a caused one. Of the 332 benchmarks, 17 keep a let whose normalized filter reads the
+future, and all 17 are suppressed or unused, never caused, so the output is unchanged (332/332).
+
 `normalizeTrigger` refuses a trigger with a quantifier in its filter or guards, as
 `quantStep` does for held lets: pulling a guard out of a quantifier would free its variable.
 No benchmark has one (332/332 unchanged); with it, `normalize_iff` proves that the

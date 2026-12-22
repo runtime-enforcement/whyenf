@@ -734,7 +734,11 @@ is left relates them to the formula the compiler was given.
   Its hypotheses still to discharge: that the let's switch is its normalized body
   (`normalizeTrigger`, `makePastOnly`) with a past-only filter, the compiler's item of the let
   and its program and loaded counterparts (`KindOf`, `c2_global`'s `ItemRef`, `load_full`'s
-  `DefOf`), and the facts `c2_global` gives.
+  `DefOf`), and the facts `c2_global` gives. The first comes from the compiler's `revalidate`,
+  which now makes each `.now` switch again from the let's body (`rebuildNow`) and refuses a
+  caused let whose normalized filter is not past-only: `rebuildNow_now`
+  (`Proof/Compiler/Checked.lean`) gives the normalization, the past-only filter of a caused let
+  and the `makePastOnly` result, and `checked_main` the rebuilt let map.
 
   Left for `Covered`: discharging `ex_delay`'s hypotheses, the agreement of `S'` with the
   engine's structure on triggers (`htrans`, `SameAt`); then `OblSem` (`oblsem_list`, the lets'

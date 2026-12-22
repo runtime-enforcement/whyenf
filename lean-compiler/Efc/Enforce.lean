@@ -378,6 +378,10 @@ structure LetRecipe where
   parts : List LetPart
   extra : Option TF := none
 
+/-- What the switch of a `.now` let is made from: its name, the context (but its signature), the
+    lets, the variables and the body (`typeLet`). -/
+abbrev NowReplay := String × (Span × Bool × List LetD) × LetMap × Option (List TVar) × TF
+
 /-- `Nformula.t`. -/
 structure NFormula where
   letNames : List String
@@ -389,6 +393,8 @@ structure NFormula where
   mainReplay : Option ((Span × Bool × List LetD) × LetMap × TF) := none
   /-- How the lets' clauses were made (`St.recipes`). -/
   recipes : List (String × LetRecipe) := []
+  /-- What the `.now` lets' switches were made from (`St.nowReplays`). -/
+  nowReplays : List NowReplay := []
 
 def sortedLets (m : LetMap) : List LetD :=
   (m.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
@@ -398,6 +404,21 @@ instance : ToSexp NFormula where
     .list ((sortedLets nf.letMap).map toSexp), toSexp nf.sols]
 
 /-! ### Helpers on formulas -/
+
+mutual
+/-- The formula is past-only, of the operators `makePastOnly` handles (and leaves as they are). -/
+def isPast : TF → Bool
+  | .mk f _ => isPastF f
+def isPastF : Form TVar Unit → Bool
+  | .TT | .FF | .eqConst .. | .pred .. => true
+  | .neg f | .exists _ f | .forall _ f | .prev _ f | .once _ f | .historically _ f | .label _ f => isPast f
+  | .and _ fs | .or _ fs => isPastL fs
+  | .imp _ f g | .since _ _ f g => isPast f && isPast g
+  | _ => false
+def isPastL : List TF → Bool
+  | [] => true
+  | f :: fs => isPast f && isPastL fs
+end
 
 mutual
 /-- `make_past_only` (no case for aggregations, `Predicate'`, lets or types). -/
@@ -688,6 +709,8 @@ structure St where
   unguarded : List Err := []
   /-- The recipes of the lets' clauses, by `name ++ "#cau"` or `name ++ "#sup"`. -/
   recipes : List (String × LetRecipe) := []
+  /-- What the `.now` lets' switches were made from, latest first. -/
+  nowReplays : List NowReplay := []
 
 abbrev EM := StateT St (Except String)
 
@@ -1324,6 +1347,8 @@ def typeLet (ctx : Ctx) (m : LetMap) (errors : List Err) (ld : LetD) : EM (LetMa
         modify fun st => { st with unguarded := st.unguarded ++ [.rule "unguarded"] }
       return (m, errors)
     | .possible [trigger] =>
+      let rep : NowReplay := (ld.name, (ctx.b, ctx.allowTable, ctx.held), m, some vars, body)
+      modify fun st => { st with nowReplays := rep :: st.nowReplays }
       let (cau, sup, pos, neg, pC, pS) ← typeLetAux ctx m ld trigger
       recipe ld "#cau" [pC] none
       recipe ld "#sup" [pS] none
@@ -1357,7 +1382,8 @@ def types (ctx : Ctx) (norm : LFormula TVar) : Except String (Verdict NFormula) 
         let letMap := st.held.foldl (fun (m : LetMap) h => AMap.set m h.name h) m
         let mainReplay := some ((ctx.b, ctx.allowTable, st.held), m, norm.formula)
         let recipes := st.recipes
-        return .possible [{ letNames, letMap, sols, heldNames := st.held.map (·.name), mainReplay, recipes }]
+        let nowReplays := st.nowReplays
+        return .possible [{ letNames, letMap, sols, heldNames := st.held.map (·.name), mainReplay, recipes, nowReplays }]
     | errors => return .impossible (.conj errors)
   run.run' {}
 

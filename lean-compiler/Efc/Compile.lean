@@ -1636,10 +1636,38 @@ def Program.toString (pg : Program) : Except String String := do
       for i in idxs do out := out ++ ruleStr rules[i]! ++ "\n\n"
   return out
 
+/-- The name of the event an effect causes. -/
+def Effect.caused : Effect → Option String
+  | .cau n _ | .evCau _ n _ _ | .nextCau _ n _ => some n
+  | _ => none
+
+/-- Some effect causes the obligation of the let `x`. -/
+def letCaused (tnf : TNFormula) (x : String) : Bool :=
+  tnf.clauses.any fun c => c.effects.any fun e => Effect.caused e == some ("Cau_" ++ x)
+
+/-- The switch of a `.now` let, made again from its body (`typeLet`); a let that is caused
+    must not read the future, which its switch would under-approximate. -/
+def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused : String → Bool) (tl : TLet) :
+    Except String TLet :=
+  match tl.switchPos with
+  | some (.now _) =>
+    match AMap.find reps tl.name with
+    | some ((b, allowTable, held), m, vars, body) =>
+      match Enf.normalizeTrigger { sg, b, allowTable, held } m vars (Enf.Trigger.make (Enf.stripExists body)) true with
+      | .possible [tr] =>
+        if caused tl.name && !Enf.isPast tr.filter then
+          throw s!"the let {tl.name} is caused but reads the future"
+        else do
+          let f' ← Enf.makePastOnly true tr.filter
+          pure { tl with switchPos := some (.now { tr with filter := f' }) }
+      | _ => throw s!"the switch of the let {tl.name} does not replay"
+    | none => if caused tl.name then throw s!"the switch of the let {tl.name} has no replay" else pure tl
+  | _ => pure tl
+
 /-- The formula's clauses rebuilt by `replay` from the derivation of the solution, which is
     how they were checked when they were made (`replaySols`), and the lets' clauses rebuilt
     from their recipes (`rebuildLet`): what the proof of the compiler reads them as. -/
-def revalidate (sg : Sig) (tnf : TNFormula) : Except String TNFormula :=
+def revalidateClauses (sg : Sig) (tnf : TNFormula) : Except String TNFormula :=
   match tnf.mainReplay with
   | some ((b, allowTable, held), m, f, d) =>
     match Enf.replay { sg, b, allowTable, held } m .cau f d,
@@ -1649,6 +1677,11 @@ def revalidate (sg : Sig) (tnf : TNFormula) : Except String TNFormula :=
     | none, _ => throw "the formula's clauses do not replay"
     | _, none => throw "the lets' clauses do not replay"
   | none => throw "the formula's clauses have no derivation"
+
+/-- `revalidateClauses`, after the switches of the `.now` lets are made again (`rebuildNow`). -/
+def revalidate (sg : Sig) (tnf : TNFormula) : Except String TNFormula := do
+  let letMap ← tnf.letMap.mapM fun (k, tl) => do pure (k, ← rebuildNow sg tnf.nowReplays (letCaused tnf) tl)
+  revalidateClauses sg { tnf with letMap }
 
 /-- `compile`, on the clauses that `revalidate` rebuilds. -/
 def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Program := do
