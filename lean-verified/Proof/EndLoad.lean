@@ -69,12 +69,12 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
     (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
-    (hAr : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
+    (hAr : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
       (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
       Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
         (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     {M : EFNames V} (hF : FunTyped S l) (hN : DomOk (liftN N)) (hC : Compat M (liftN N))
-    (har : ∀ x, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x))
+    (har : ∀ x ∈ tnf'.letNames, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x))
     {Xs : Set String} (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
     (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
     (hL : Load.load pg = .ok l) {sf : Load.St} (hsf : (Load.loadGo pg).run {} = .ok (l, sf)) (hAg : Agree M sf)
@@ -83,7 +83,7 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
         (∀ r ∈ perClause.flatten.map (EF.guardObligation known),
           (∀ x ∈ ruleOut r, x ∈ N0) ∧ ∀ x ∈ hostVars r.trigger, x ∈ N0) ∧ NamesInj M N0)
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
-    (hrun : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
+    (hrun : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
       (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
       ∃ (σA σP : Str S.voc.toSignature) (Γ : Set (Obl S.voc)) (P : Str S.voc.toSignature → Prop),
         (∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
@@ -140,8 +140,8 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
     (fun σA hQ cl hcl e he _ hc => HR hN1 hN2 hNI0 (fun a0 ha hn i => (hQ a0 ha hn i).1)
       (fun a0 ha hn i => (hQ a0 ha hn i).2) cl hcl e he hc)
     hsv ?_
-  intro ρ hρ hall
-  obtain ⟨σA, σP, Γ, P, hQ, hσ, hP, hexd, rest⟩ := hrun hρ hall
+  intro ρ hρ hadm hall
+  obtain ⟨σA, σP, Γ, P, hQ, hσ, hP, hexd, rest⟩ := hrun hρ hadm hall
   exact ⟨σA, σP, Γ, P, hQ items perClause known hst, hσ, hP,
     fun he hc hro hER => hexd he hc hro (fun items' pc' known' hst' => by rw [hst] at hst'; cases hst'; exact hER),
     rest⟩

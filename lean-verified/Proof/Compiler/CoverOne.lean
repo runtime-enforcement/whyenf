@@ -113,7 +113,7 @@ theorem hobl_main (hC : Compat M N) {tnf : Enf.TNFormula} (hchk : EF.oblEffectsO
     {labelOf : String → Option String} {trig : EF.EClause} {r : EF.RuleDef}
     (hr : EF.effectRule labelOf trig e = some r) {σ : Str S.voc.toSignature} {Γ : Set (Obl S.voc)}
     (hΓ : ∀ x ∈ tnf.letNames, (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ)
-    (har : ∀ x, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x)) (known : List String) (dl : ℕ → ℕ) :
+    (har : ∀ x ∈ tnf.letNames, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x)) (known : List String) (dl : ℕ → ℕ) :
     ∀ w i, (r.action == .cause && EF.isPrefix r.event "Cau_") = true →
       (r.delay.isSome || r.tpOffset.isSome) = false → known.contains (EF.dropPrefix r.event 4) = true →
       ¬ (feF M (.not (.lookup (EF.dropPrefix r.event 4) r.params))).sat σ w i →
@@ -132,7 +132,7 @@ theorem hobl_main (hC : Compat M N) {tnf : Enf.TNFormula} (hchk : EF.oblEffectsO
   have hn : n = "Cau_" ++ EF.dropPrefix n 4 := isPrefix_eq hp
   rw [hev, hpar, hn] at hg
   rw [hn] at hev
-  have hcau := obl_guard hC (hΓ _ hx) (har _) ts hg
+  have hcau := obl_guard hC (hΓ _ hx) (har _ hx) ts hg
   simp only [EffCorr] at hcorr
   rw [hcorr, hn]
   exact hcau

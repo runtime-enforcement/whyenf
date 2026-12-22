@@ -46,13 +46,13 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.
     (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
-    (hAr : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
+    (hAr : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
       (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
       Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
         (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     {M : EFNames V} (hF : FunTyped S l) (hfloat : ∀ a b : Float, a.toBits = b.toBits → a = b)
     (hNM : N = strNames M)
-    (har : ∀ x, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x))
+    (har : ∀ x ∈ tnf'.letNames, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x))
     {Xs : Set String}
     (hL : Load.load pg = .ok l) {sf : Load.St} (hsf : (Load.loadGo pg).run {} = .ok (l, sf))
     {off : String → ℕ} {Ys : List String} (hM : M = mkNames sf off Ys)
@@ -72,7 +72,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.
     (T : EF.Cmp → V → V → Prop) (heq : ∀ x y, T .eq x y ↔ x = y)
     (hfn : ∀ op x y (v : Val S.voc), T op x y ↔
       Term.eval v (.app (M.fn (opFn op)) [.const x, .const y]) = some (M.val (EF.domToEf (.int 1))))
-    (hrun : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
+    (hrun : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
       (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
       (∀ i, ∀ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e.val < sf.names.size) ∧
       (∀ op i ds, (∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i,
@@ -143,8 +143,8 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.
         · obtain ⟨it, hit, hx⟩ := List.mem_flatMap.1 hx; exact ((hstage _ _ _ hst).2.2.2.1) it hit x hx
         · obtain ⟨r, hr, hx⟩ := List.mem_flatMap.1 hx; exact ((hstage _ _ _ hst).2.2.2.2) r hr x hx⟩)
     (fun x hx => mkNames_var_unique hoksf hvs hstart hx) ?_
-  intro ρ hρ hall
-  obtain ⟨hσC, hTC, hR⟩ := hrun hρ hall
+  intro ρ hρ hadm hall
+  obtain ⟨hσC, hTC, hR⟩ := hrun hρ hadm hall
   have hst := hst0
   obtain ⟨hD, hdk, harity, hXs, -⟩ := hstage _ _ _ hst
   obtain ⟨Γ, P, hP, hexd, hΓ, hΓl, htp, H, hE, hEo, hlets, hmean⟩ := hR _ _ _ hst

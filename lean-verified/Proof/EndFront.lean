@@ -36,13 +36,13 @@ theorem readback_sound_front (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace
     (hn : ∀ e ∈ φ.names, e ∉ LN → e ∈ plainEvents (readback S l prog kinds ws tpv))
     (hLN : ∀ e ∈ LN, e ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e ∉ LN)
-    (hAr : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
+    (hAr : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
       (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
       Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
         (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hder : ∀ (L : List (LetB S.voc)) (φ' : UFormula S.voc), letsB (liftN N) lf.lets = some L →
       formula (liftN N) lf.formula = some φ' →
-      ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
+      ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
       (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
       ∃ (S' : Paper.Str S.voc.toSignature) (E : Set S.voc.ℰ) (Γ : Set (Obl S.voc))
         (P : Paper.Str S.voc.toSignature → Prop) (𝒞 : CSet S.voc) (C : Set (LClause S.voc))
@@ -54,10 +54,10 @@ theorem readback_sound_front (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace
     SoundEnforcer (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
   obtain ⟨L, φ', hL, hφ', hfv', hnf⟩ := front_sound hvar hev hlf hφ harl
   refine readback_sound_chain S table hok hA hp hk stable hflow O hstab hι hcs hr Adm φ LN hn hLN hAdm hAr ?_
-  intro ρ hρ hall
+  intro ρ hρ hadm hall
   have hcl := (front_clean hvar hlf hL hφ').1
   obtain ⟨S', E, Γ, P, 𝒞, C, Pl, hOS, hnE, hob, hP, hRw, hC, hcov, hch, hocc, hLL, hPl⟩ :=
-    hder L φ' hL hφ' hρ hall
+    hder L φ' hL hφ' hρ hadm hall
   refine ⟨φ', S', E, Γ, P, 𝒞, C, Pl, L, hcl, hfv', hOS, hnE, hob, hP, hRw, hC, hcov, hch, hocc, hLL, hPl,
     fun σ0 hno hall' => hnf σ0 (fun j ev hev he => hno j ev hev (hLL _ ?_)) hall'⟩
   simpa [lnames] using he
@@ -78,12 +78,12 @@ theorem readback_sound_compiled (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Tr
     (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
-    (hAr : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
+    (hAr : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
       (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
       Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
         (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hder : ∀ (φ' : UFormula S.voc), formula (liftN N) lf.formula = some φ' →
-      ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
+      ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
       (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
       ∃ (S' : Paper.Str S.voc.toSignature) (E : Set S.voc.ℰ) (Γ : Set (Obl S.voc))
         (P : Paper.Str S.voc.toSignature → Prop) (𝒞 : CSet S.voc) (C : Set (LClause S.voc)),
@@ -107,8 +107,8 @@ theorem readback_sound_compiled (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Tr
     (fun e he hne => hn e he fun d hd hde => hne ⟨d, hd, hde⟩)
     (fun e ⟨d, hd, hde⟩ => hde ▸ hLN d hd)
     (fun ρ hρ k ev hev' ⟨d, hd, hde⟩ => hAdm ρ hρ k ev hev' d hd hde.symm) hAr ?_
-  intro L φ' hL hφ' ρ hρ hall
-  obtain ⟨S', E, Γ, P, 𝒞, C, hOS, hnE, hob, hP, hRw, hC, hcov, hmean⟩ := hder φ' hφ' hρ hall
+  intro L φ' hL hφ' ρ hρ hadm hall
+  obtain ⟨S', E, Γ, P, 𝒞, C, hOS, hnE, hob, hP, hRw, hC, hcov, hmean⟩ := hder φ' hφ' hρ hadm hall
   refine ⟨S', E, Γ, P, 𝒞, C, polOf N (Efc.EF.letPols tnf), hOS,
     fun e he hne => hnE e he fun d hd hde => hne ⟨d, hd, hde⟩, hob, hP, hRw, hC, hcov,
     chain_of hev (fun p hp => .inr (List.mem_map_of_mem hp)) S'
