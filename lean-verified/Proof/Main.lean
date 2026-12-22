@@ -152,6 +152,8 @@ import Proof.Compiler.PastSome
 import Proof.Compiler.HeldFilter
 import Proof.Compiler.HexdOf
 import Proof.Compiler.HeldProv
+import Proof.Compiler.NoNeg
+import Proof.Compiler.StagesLet
 import Proof.Compiler.OccTr
 import Proof.Compiler.WindowLoad
 import Proof.Compiler.SnowRev
