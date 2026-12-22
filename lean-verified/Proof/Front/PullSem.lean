@@ -242,4 +242,70 @@ theorem good_lift {mk : G ν → Form ν Unit} (op : UFormula S.voc → UFormula
   · rw [hev]; exact hn'
   · rw [hev]; exact hw'
 
+theorem isSub_mem {a b : List ν} (h : isSub a b = true) : ∀ x ∈ a, x ∈ b := by
+  intro x hx
+  simp only [isSub, List.all_eq_true] at h
+  simpa using h x hx
+
+/-- The columns of a lifted `since`: the free variables of both sides, which are the same. -/
+theorem since_cols {a b : List ν} (h : setEq a b = true) :
+    {y | ∃ x ∈ a, N.var x = y} ∪ {y | ∃ x ∈ b, N.var x = y} = {x | x ∈ (a.filter b.contains).map N.var} := by
+  simp only [setEq, Bool.and_eq_true] at h
+  have h1 := isSub_mem h.1; have h2 := isSub_mem h.2
+  ext y
+  simp only [Set.mem_union, Set.mem_setOf_eq, List.mem_map, List.mem_filter, List.contains_iff_mem]
+  constructor
+  · rintro (⟨x, hx, rfl⟩ | ⟨x, hx, rfl⟩)
+    · exact ⟨x, ⟨hx, by simpa using h1 x hx⟩, rfl⟩
+    · exact ⟨x, ⟨h2 x hx, by simpa using hx⟩, rfl⟩
+  · rintro ⟨x, ⟨hx, -⟩, rfl⟩; exact .inl ⟨x, hx, rfl⟩
+
+theorem formula_since {s : Side} {itv : Efc.Interval} {a b : G ν} {i : Unit} {φ : UFormula S.voc} :
+    formula N (F.mk (.since s itv a b) i) = some φ ↔
+      ∃ I ψ ψ', interval itv = some I ∧ formula N a = some ψ ∧ formula N b = some ψ' ∧ φ = .since I ψ ψ' := by
+  simp only [formula, form, Option.bind_eq_bind]
+  cases interval itv <;> cases formula (S := S) N a <;> cases formula (S := S) N b <;>
+    simp [eq_comm]
+
+theorem fv_since (I : Paper.Interval) (ψ ψ' : UFormula S.voc) : (UFormula.since I ψ ψ').fv = ψ.fv ∪ ψ'.fv := rfl
+
+/-- **`since`**: both sides pulled, then the `since` lifted. -/
+theorem good_since (hinj : Function.Injective N.ev) {s : Side} {itv : Efc.Interval} {f f2 g1 g2 : G ν}
+    {l1 l2 : List (LetDef ν)} {n : Nat} {o : G ν} (info : Unit) (h1 : PullGood S N f g1 l1) (h2 : PullGood S N f2 g2 l2)
+    (hfvc1 : ∀ ψ : UFormula S.voc, formula N g1 = some ψ → ψ.fv = {y | ∃ x ∈ fv g1, N.var x = y})
+    (hfvc2 : ∀ ψ : UFormula S.voc, formula N g2 = some ψ → ψ.fv = {y | ∃ x ∈ fv g2, N.var x = y})
+    (hs : setEq (fv g1) (fv g2) = true)
+    (hnd : ((l1 ++ l2 ++ [liftDef "Since" n ((fv g1).filter (fv g2).contains) (.since s itv g1 g2) o]).map
+      (·.name)).Nodup)
+    (hap : ∀ d ∈ l1 ++ l2, d.name ∉ F.freeEv (F.mk (.since s itv f f2) info))
+    (hι : S.voc.ι (N.ev ("Since" ++ toString n)) = ((fv g1).filter (fv g2).contains).length) :
+    PullGood S N (.mk (.since s itv f f2) info) (liftPred "Since" n ((fv g1).filter (fv g2).contains))
+      (l1 ++ l2 ++ [liftDef "Since" n ((fv g1).filter (fv g2).contains) (.since s itv g1 g2) o]) := by
+  intro φ hφ
+  obtain ⟨I, φ1, φ2, hI, e1, e2, rfl⟩ := formula_since.1 hφ
+  obtain ⟨L1, ψ1, hL1, hψ1, hfv1, hn1, hw1, hr1⟩ := h1 φ1 e1
+  obtain ⟨L2, ψ2, hL2, hψ2, hfv2, hn2, hw2, hr2⟩ := h2 φ2 e2
+  have hL12 : letsB (S := S) N (l1 ++ l2) = some (L1 ++ L2) := by rw [letsB_append, hL1, hL2]; rfl
+  have hev : F.freeEv (F.mk (.since s itv f f2) info) = F.freeEv f ++ F.freeEv f2 := rfl
+  rw [hev] at hap ⊢
+  rw [evs_append]
+  have hnd12 : ((l1 ++ l2).map (·.name)).Nodup := by
+    rw [List.map_append] at hnd; exact (List.nodup_append.1 hnd).1
+  obtain ⟨hw, hn, hr⟩ := combine Set.subset_union_left Set.subset_union_right (nodup_lnames hinj hL12 hnd12)
+    (by rw [← evs_append]; exact evs_apart hinj hL12 hap) hw1 hw2 hn1 hn2 hr1 hr2
+  set cols := (fv g1).filter (fv g2).contains
+  have hB : formula N (dummy (.since s itv g1 g2)) = some (.since I ψ1 ψ2) :=
+    formula_since.2 ⟨I, ψ1, ψ2, hI, hψ1, hψ2, rfl⟩
+  have hL : letsB (S := S) N (l1 ++ l2 ++ [liftDef "Since" n cols (.since s itv g1 g2) o]) =
+      some (L1 ++ L2 ++ [(N.ev ("Since" ++ toString n), cols.map N.var, .since I ψ1 ψ2)]) := by
+    rw [letsB_append, hL12, letsB_single (letB_lift "Since" n cols _ o hB)]; rfl
+  have hE := last_apart hinj hL12 hnd
+  simp only [liftDef] at hE
+  have hfvB : (UFormula.since I ψ1 ψ2).fv = {x | x ∈ cols.map N.var} := by
+    rw [fv_since, hfvc1 ψ1 hψ1, hfvc2 ψ2 hψ2, since_cols hs]
+  obtain ⟨hw', hn', hfv'', hr'⟩ := lift_step (φ := .since I φ1 φ2) (B := .since I ψ1 ψ2) _ (cols.map N.var) hw hn
+    (fun σ hno => rel_since (extL_τ _ σ) (hr σ hno).1 (hr σ hno).2) hfvB
+    (by rw [fv_since, fv_since, hfv1, hfv2]) hE (by rw [hι, List.length_map])
+  exact ⟨_, _, hL, formula_liftPred "Since" n cols, hfv'', hn', hw', hr'⟩
+
 end EnfflashVerified.Front
