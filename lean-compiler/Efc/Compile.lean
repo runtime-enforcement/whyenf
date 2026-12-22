@@ -1759,6 +1759,14 @@ def revalidateClauses (sg : Sig) (tnf : TNFormula) : Except String TNFormula :=
     | _, none => throw "the lets' clauses do not replay"
   | none => throw "the formula's clauses have no derivation"
 
+/-- The parts of the recipe of a let with a `.now` replay have its body (`typeLet` records both
+    from the let's body). -/
+def nowRecipesOk (tnf : TNFormula) : Bool :=
+  tnf.letChecks.all fun (r, _) => r.parts.all fun p =>
+    match AMap.find tnf.nowReplays r.name with
+    | some (_, _, _, body) => F.beq p.body body
+    | none => true
+
 /-- Some held table (the excuse of a deferred effect) has an obligation. -/
 def heldObl (tnf : TNFormula) : Bool :=
   (tnf.clauses.flatMap fun c => (c.effects.filterMap Effect.held).map (·.name)).any fun n =>
@@ -1775,6 +1783,7 @@ def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : B
   let tnf ← revalidate sg tnf strict
   -- a held table has no obligation (its meaning is only proved for excuses)
   if heldObl tnf then throw "a held table has an obligation"
+  if strict && !nowRecipesOk tnf then throw "a let's recipe is not made from its body"
   compile sg py tnf
 
 end EF

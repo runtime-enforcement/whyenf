@@ -399,6 +399,9 @@ replay. Of the 188 benchmarks that compile, 140 are in the fragment; the 48 othe
 let (`Exists…`, e.g. the violation of `P IMPLIES EVENTUALLY Q`): covering them needs the logic to
 read a suppression obligation of such a let as its body made false, not its row absent.
 
+Strict mode also checks that the recipe of a let with a `.now` replay is made from the replay's
+body (`nowRecipesOk`; `typeLet` records both from the let's body).
+
 A held table (the excuse of a deferred effect) has no obligation (`heldObl`). A suppressed
 `once`/`prev`/`since` table must have an exact add trigger (`tableExact`, checked in
 `rebuildNow`; all 5 benchmarks with one have). A suppressed filter let whose guards are inexact (a function argument) and that is not caused
