@@ -290,3 +290,37 @@ theorem rule_signed {s0 sf : Load.St} {exs : List (List Core.Clause)} {rd : EF.R
   exact withObl_signed (fun _ => hnob) ((signed_events (hev m)).1 hs)
 
 end EnfflashVerified
+
+namespace EnfflashVerified
+open Efc
+
+theorem startFree_trig {tnf : Enf.TNFormula} (h : EF.startFree tnf = true) {cl : Enf.Clause}
+    (hcl : cl ∈ tnf.clauses) : ∀ x ∈ Efc.fv (EF.triggerFormula cl.trigger), EF.san x.1 ≠ "_start" := by
+  intro x hx
+  simp only [EF.startFree, List.all_eq_true, Bool.and_eq_true] at h
+  simpa using (h cl hcl).1 x hx
+
+theorem startFree_params {tnf : Enf.TNFormula} (h : EF.startFree tnf = true) {cl : Enf.Clause}
+    (hcl : cl ∈ tnf.clauses) {e : Enf.Effect} (he : e ∈ cl.effects) {labelOf : String → Option String}
+    {trig : EF.EClause} {r : EF.RuleDef} (hr : EF.effectRule labelOf trig e = some r) :
+    ∀ x ∈ EF.tesVars r.params, x ≠ "_start" := by
+  intro x hx
+  simp only [EF.startFree, List.all_eq_true, Bool.and_eq_true] at h
+  have h2 := (h cl hcl).2 e he x
+  have hp : r.params = (EF.effectTerms e).map EF.termToEf := by
+    cases e <;> simp [EF.effectRule] at hr <;> (try subst hr) <;> simp [EF.effectTerms]
+  rw [hp] at hx
+  simpa using h2 hx
+
+theorem heldArgs_mem {tnf : Enf.TNFormula} (h : EF.heldArgsOk tnf = true) {cl : Enf.Clause}
+    (hcl : cl ∈ tnf.clauses) {e : Enf.Effect} (he : e ∈ cl.effects) {hh : Enf.Held}
+    (hhe : EF.Effect.held e = some hh) :
+    ∀ x ∈ EF.tesVars (hh.args.map EF.termToEf), x ≠ "_held" ∧ x ≠ "_start" := by
+  intro x hx
+  simp only [EF.heldArgsOk, List.all_eq_true] at h
+  have h2 := h cl hcl e he
+  rw [hhe] at h2
+  simp only [List.all_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq] at h2
+  exact h2 x hx
+
+end EnfflashVerified
