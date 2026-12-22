@@ -644,18 +644,19 @@ theorem fv_letF_filter (c : Clause Voc) (xs : List Voc.𝕍) (hb : FBinds c xs) 
 
 /-! ### Aggregations -/
 
-/-- Each conjunction of guards binds exactly the variables `V`, and the filter reads no other. -/
+/-- Each conjunction of guards binds exactly the variables `V`, and the filter reads no other;
+    without guards, `V` is the variables of the filter. -/
 def ABinds (c : Clause Voc) (V : Set Voc.𝕍) : Prop :=
   match c with
   | .guarded π φ => ∀ κ ∈ π.toList, Fin.guardVars κ = V ∧ ∀ f ∈ φ, f.fv ⊆ V
-  | .filter _ => False
+  | .filter φ => φ.fv = V
 
 theorem head_mem {α : Type} (π : NList α) : π.head ∈ π.toList := by
   simp [NList.toList]
 
 theorem fv_clauseF (c : Clause Voc) (V : Set Voc.𝕍) (hb : ABinds c V) : (clauseF c).fv = V := by
   cases c with
-  | filter => exact hb.elim
+  | filter φ => simp only [clauseF, fv_filterF]; exact hb
   | guarded π φ =>
     ext x
     simp only [clauseF, UFormula.fv, fv_disjF, List.mem_map, Set.mem_union, Set.mem_setOf_eq]
@@ -719,7 +720,9 @@ include hR
 theorem clause_sem_iff (c : Clause Voc) (V : Set Voc.𝕍) (hb : ABinds c V) (v : Val Voc) :
     v ∈ c.sem R ↔ v.dom = V ∧ (clauseF c).sat S v i := by
   cases c with
-  | filter => exact hb.elim
+  | filter φ =>
+    have hb' : φ.fv = V := hb
+    simp only [Clause.sem, Set.mem_setOf_eq, clauseF, hb', filter_sat hR]
   | guarded π φ =>
     have hopt : (∀ f ∈ φ, f.holds R v) ↔ (optF φ).sat S v i := by
       cases φ with

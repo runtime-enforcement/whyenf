@@ -463,9 +463,19 @@ def sectionsOrdered (l : Loaded) : List Section → Bool
       s.rules.all (fun r => ruleReadsOk l r && (ss.flatMap (·.rules)).all (ruleAllowed l r)) &&
       sectionsOrdered l ss
 
+/-- The trigger of a rule binds the variables of its arguments: each conjunction of guards
+    binds the same variables, which have those of the filter and of the arguments; without
+    guards, neither the filter nor the arguments have variables. -/
+def ruleBinds (r : Rule) : Bool :=
+  match r.trigger.guards with
+  | [] => (filterVars r.trigger.filter).isEmpty && (termsVars r.args).isEmpty
+  | k :: _ =>
+    let vs := k.flatMap atomVars
+    bindsExactly vs r.trigger && bindsCols [] r.trigger && (termsVars r.args).all vs.contains
+
 def ruleConds (l : Loaded) : List (String × Bool) :=
   let pg := l.prog
-  [ ("no relation is both caused and suppressed", (rules pg).all fun r => (rules pg).all fun r' =>
+  [ ("rules bind the variables of their arguments", (rules pg).all ruleBinds), ("no relation is both caused and suppressed", (rules pg).all fun r => (rules pg).all fun r' =>
       r.cause == r'.cause || r.event != r'.event),
     ("no rule takes effect at once against what an earlier rule reads", sectionsOrdered l pg.sections),
     ("rules deferred to a later time-point defer by at least one", (rules pg).all fun r =>
