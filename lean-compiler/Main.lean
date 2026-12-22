@@ -195,7 +195,7 @@ def main (args : List String) : IO UInt32 := do
           | .error e => IO.println s!"verified fragment: no ({e})"; return (0 : UInt32)
           | .ok lf =>
           match EF.compileFront sg py lf t with
-          | .ok _ =>
+          | .ok pg =>
             IO.println "verified fragment: yes"
             -- with `EFC_LET_STATS`, the lets of the program the proof is about (for the proof's design)
             if (← IO.getEnv "EFC_LET_STATS").isSome then
@@ -209,6 +209,9 @@ def main (args : List String) : IO UInt32 := do
                 let mainM : List String := match t'.mainReplay with
                   | some (_, m, _) => m.map (fun (x : String × Enf.LetD) => x.1) | none => []
                 IO.println s!"lets {t'.letNames.length} main-map {mainM.length} checks {t'.letChecks.length}"
+                let kept := pg.items.map EF.Item.defName
+                let dropped := ((EF.letPols t').map (·.1)).eraseDups.filter fun x => !kept.contains (EF.san x)
+                IO.println s!"occurring-dropped {dropped}"
                 for (k, d) in t'.letMap do
                   let pols := (EF.letPols t').filter (·.1 == k) |>.map (fun p => if p.2 then "-" else "+")
                   let parts := (t'.letChecks.filter (·.1.name == k)).map fun (r, _) =>
