@@ -702,7 +702,8 @@ is left relates them to the formula the compiler was given.
   let's `LetObl`; `let_obl_recipe` gives that from the recipe `compileChecked` rebuilds the
   let's clauses with (`checked_let`, `rebuild_one`, `recipe_covers` in
   `Proof/Compiler/LetRecipe.lean`), for a recipe with one part and no filter conjunct (all
-  lets but `since`'s), with the let's meaning (`LetMeans`) as a hypothesis. The `since` lets
+  lets but `since`'s; `hlift` lifts the part's `Rw` to the let's body, e.g. `once_lift`),
+  with the let's meaning (`LetMeans`) as a hypothesis. The `since` lets
   add `¬x` (causing) or `x` (suppressing) to their clauses' filters: `LetObl` asks the clauses
   to hold only where the request is still pending (`Pending`: the let does not hold yet, or
   still holds), which is all `oblsem_one` needs; the logic has `since` rules (`sinceC0`,

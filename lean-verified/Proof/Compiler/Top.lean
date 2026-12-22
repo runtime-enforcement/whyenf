@@ -83,7 +83,9 @@ theorem run_derivation (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
   exact covered_main S table hok hr hF hp hk hAr hN hC hid hσ hP hchk hobk hsfr hha hsup hΓ hΓl har hinj hinj'
     hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hexd hcov
 
-/-- **A let's obligation, from the recipe of its clauses** (one part, no filter conjunct). -/
+/-- **A let's obligation, from the recipe of its clauses** (one part, no filter conjunct), when
+    enforcing the part's body `φ` enforces the let's `body` (`hlift`: the same formula, or
+    `once I φ` with `0 ∈ I` by `once_lift`). -/
 theorem let_obl_recipe (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
     (hr : Efc.Check.ruleOk l = true) (hAg : AggArity S l) (hF : FunTyped S l) (hp : liftProgram l.prog = some prog)
     (hk : liftRels table l.rels = some kinds)
@@ -130,11 +132,11 @@ theorem let_obl_recipe (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     {p : Enf.LetPart} (hpp : r.parts = [p]) (hx : r.extra = none) (hreb : Enf.rebuildLet sg r d = some cs)
     (hcs : ∀ cl ∈ cs, cl ∈ tnf.clauses.drop tnf.mainCount)
     (hctx : ctx = { sg, b := p.b, allowTable := p.allowTable, held := p.held }) (hm : m = p.m)
-    {Γ₀ : Set (Obl S.voc)} (H : Hyp P Γ₀ N p.m) (hpl : p.body.plain = true) {body : UFormula S.voc}
-    (hφ : formula N p.body = some body) (hinjV : Set.InjOn N.var (Vs p.body))
+    {Γ₀ : Set (Obl S.voc)} (H : Hyp P Γ₀ N p.m) (hpl : p.body.plain = true) {φ body : UFormula S.voc}
+    (hφ : formula N p.body = some φ) (hinjV : Set.InjOn N.var (Vs p.body))
     {ob : Obl S.voc} (hob : ob ∈ Γ)
     (hn : ob.2.1 = N.ev (if Enftype.isCausable p.t then s!"Cau_{r.name}" else s!"Sup_{r.name}"))
-    (hsg : Mode.ofSign ob.2.2 = modeOf p.t)
+    (hlift : ∀ 𝒞, Rw Γ₀ P (modeOf p.t) φ 𝒞 → Rw Γ₀ P (Mode.ofSign ob.2.2) body 𝒞)
     (hnd : (r.args.map fun a => N.var a.1).Nodup)
     (hlen : S.voc.ι ob.2.1 = (r.args.map fun a => N.var a.1).length)
     (hfv : body.fv ⊆ {x | x ∈ r.args.map fun a => N.var a.1})
@@ -143,7 +145,7 @@ theorem let_obl_recipe (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
   subst hctx hm
   obtain ⟨-, 𝒞, hrw, C, hC𝒞, cs1, hcov, hsh⟩ := recipe_covers hpp hx hreb H hpl hφ hinjV
-  rw [← hsg] at hrw
+  replace hrw := hlift _ hrw
   exact let_obl S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
     hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hexd hτ hdis hfun hob hn hnd hlen hfv hcl hmean hrw hC𝒞
     (fun cl0 h0 => hcs _ (hsh cl0 h0)) hcov
@@ -494,5 +496,11 @@ theorem let_obl_since_sup (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     (covers_fix hcov H.ren)
   refine let_obl_of_cu S table hok hr hAg hp hk hAr hτ hdis hfun hob hnd hlen hfv hcl hmean hrw' hC𝒞 ?_
   rw [hn]; exact hcu
+
+
+/-- Enforcing `φ` causes `once I φ` when `0 ∈ I`. -/
+theorem once_lift {Γ₀ : Set (Obl S.voc)} {P : Paper.Str S.voc.toSignature → Prop} {I : Paper.Interval}
+    (hI : 0 ∈ I) {φ : UFormula S.voc} {𝒞 : Logic.CSet S.voc} (h : Rw Γ₀ P .C φ 𝒞) :
+    Rw Γ₀ P .C (UFormula.since I .top φ) 𝒞 := .sinceC0 hI h
 
 end EnfflashVerified
