@@ -227,7 +227,8 @@ def readbackConds (l : Loaded) : List (String × Bool) :=
   let rels := l.rels
   [ ("an order of evaluation", orderOk l (evalOrder l)),
     ("no empty conjunction", pg.defs.all (fun d => (defClauses d).all conjOk) &&
-      rels.all (fun | .test _ c => conjOk c | _ => true) && (rules pg).all (conjOk ·.trigger)),
+      rels.all (fun | .test _ c => conjOk c | _ => true) && (rules pg).all (conjOk ·.trigger) &&
+      pg.excuses.all (·.all conjOk)),
     ("filter lets have variables as parameters", rels.all fun
       | .test args _ => args.all (fun | .var _ => true | .val _ => false)
       | _ => true),
