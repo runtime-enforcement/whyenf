@@ -121,6 +121,7 @@ import Proof.Compiler.KeptNow
 import Proof.Compiler.NowBody
 import Proof.Logic.Polarity
 import Proof.Logic.LetChain
+import Proof.Logic.Transfer
 import Proof.Compiler.OccTr
 import Proof.Compiler.WindowLoad
 import Proof.Compiler.SnowRev

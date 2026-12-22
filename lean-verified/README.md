@@ -830,6 +830,10 @@ is left relates them to the formula the compiler was given.
   let occurs positively (`needMinus` in `rebuildNow`; `rebuildNow_now`/`rebuildNow_table` give the
   facts under `suppressed ∨ needMinus`). `formula_occ` (`OccTr.lean`): the compiler's polarities
   (`F.occs`) give the logic's (`OccP`), for each name as `P` allows it (`Allow`).
+  `transfer` (`Logic/Transfer.lean`) puts these together: from the main formula at every
+  time-point of `S'` and `ChainOk`, any `φ` without let names that follows from `□ letins L f` on
+  structures without let events holds on `S'` — `readback_sound_lets`'s transfer, up to the normal
+  forms.
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
   rewrite the formula: each rewrite must keep its meaning.
 
