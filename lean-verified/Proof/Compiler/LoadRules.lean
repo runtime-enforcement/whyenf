@@ -236,8 +236,18 @@ theorem load_full {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l)
       (∀ it ∈ pg.items, (∃ d ∈ l.prog.defs, DefOf s0 sf it d) ∨ FilterOf s0 sf it) ∧
       (∀ n o, sf.orders.find n = some o → ∃ it ∈ pg.items, aggName it = some n) ∧
       SecsOf s0 sf l.prog.excuses pg.rules.toArray pg.sections.flatten l.prog.sections ∧
-      l.prog.excuses[0]? = some [] := by
+      l.prog.excuses[0]? = some [] ∧
+      ∀ i < pg.rules.length, i ∈ pg.sections.flatten.flatMap (·.2) := by
   unfold load at h
+  split at h
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+  rename_i hin
+  have hin' : ∀ i < pg.rules.length, i ∈ pg.sections.flatten.flatMap (·.2) := by
+    intro i hi
+    simp only [Bool.not_eq_true, Bool.not_eq_false', List.all_eq_true, List.mem_range,
+      List.contains_iff_mem] at hin
+    exact hin i hi
+  simp only [bind, Except.bind, pure, Except.pure] at h
   simp only [Except.map] at h
   split at h
   · cases h
@@ -268,7 +278,7 @@ theorem load_full {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l)
     rw [((s6.trans s7) hok5).2.2, (s5 hok2).2.2]
   obtain ⟨hpre, -, l, hsecs, hfrom⟩ := sectionList_out hok6 (by simp) h13
   refine ⟨t5, t7, hok5, s6.trans s7, (s7 hok6).2.1, by rw [← hl], fun d hd => ?_, fun it hit => ?_,
-    fun n o hn => ?_, ?_, ?_⟩
+    fun n o hn => ?_, ?_, ?_, hin'⟩
   · rw [← hl] at hd
     rcases o1 d hd with hd' | r'
     · simp at hd'

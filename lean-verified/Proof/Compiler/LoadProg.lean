@@ -651,6 +651,9 @@ theorem load_out {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l) 
       (∀ it ∈ pg.items, (∃ d ∈ l.prog.defs, DefOf s0 sf it d) ∨ FilterOf s0 sf it) ∧
       (∀ n o, sf.orders.find n = some o → ∃ it ∈ pg.items, aggName it = some n) := by
   unfold load at h
+  split at h
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+  simp only [bind, Except.bind, pure, Except.pure] at h
   simp only [Except.map] at h
   split at h
   · cases h

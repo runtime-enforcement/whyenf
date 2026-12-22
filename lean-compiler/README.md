@@ -227,7 +227,8 @@ fails on an excuse with a variable (other than `_held`) that the rule's trigger 
 such a variable would be bound by the held table's row, so the excuse would hold for some value
 of it rather than for the duty's. The check also requires that rules write events: relations
 that no definition or test defines and that are not checks (so that what a rule does is read
-by the formula as such). No test program fails either.
+by the formula as such), and the loader fails on a rule that is in no section (it would never
+run). No test program fails either.
 
 ## The check: termination of `fixpoint` sections, finitely many values
 

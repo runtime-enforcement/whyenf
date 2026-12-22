@@ -485,6 +485,9 @@ def load (pg : Program) : Except String Core.Loaded := do
            rels := s.rels.toList, windows := windows.toList, names := s.names.toList,
            calls := s.calls.toList, tests := s.tests.toList, operators := operators.toList,
            builtins := (used "tp", used "ts", used "_tp") }
+  -- every rule is in a section (else it would not be run)
+  if !(List.range pg.rules.length).all (fun i => (pg.sections.flatten.flatMap (·.2)).contains i) then
+    throw "a rule is in no section"
   (go.run {}).map (·.1)
 
 end Load
