@@ -161,3 +161,54 @@ theorem kept_now_let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok
   exact hrow v i hT r hv
 
 end EnfflashVerified
+
+namespace EnfflashVerified
+open Efc Paper
+
+variable {S : EnfflashCore.Sem V}
+
+theorem itemRef_name {M : EFNames V} {σ : Str S.voc.toSignature} :
+    ∀ {it it' : EF.Item}, ItemRef (S := S) M σ it it' → it'.defName = it.defName
+  | .let_ d, .let_ d', h => by
+    have := congrArg EF.LetDef.name (h.1 d.clause); simpa [EF.Item.defName] using this
+  | .table d, .table d', h => by
+    have := congrArg EF.TableDef.name (h.1 d.add d.remove); simpa [EF.Item.defName] using this
+  | .agg d, .agg d', h => by
+    have := congrArg EF.AggLet.name (h.1 d.clause); simpa [EF.Item.defName] using this
+  | .top d, .top d', h => by
+    have := congrArg EF.TopLet.name (h.1 d.clause); simpa [EF.Item.defName] using this
+  | .let_ _, .table _, h | .let_ _, .agg _, h | .let_ _, .top _, h | .table _, .let_ _, h
+  | .table _, .agg _, h | .table _, .top _, h | .agg _, .let_ _, h | .agg _, .table _, h
+  | .agg _, .top _, h | .top _, .let_ _, h | .top _, .table _, h | .top _, .agg _, h => h.elim
+
+/-- **A kept let of the compiler's items has its counterpart in the program**: the item of the
+    program with its name, which `c2_global` relates to an item with the same name, itself. -/
+theorem kept_let_ref {M : EFNames V} {σ : Str S.voc.toSignature} {items : List EF.Item} {prog : EF.Program}
+    (hnd : (items.map EF.Item.defName).Nodup)
+    (href : ∀ it' ∈ prog.items, ∃ it ∈ items, ItemRef (S := S) M σ it it')
+    {d0 : EF.LetDef} (hd0 : EF.Item.let_ d0 ∈ items) (hkept : d0.name ∈ prog.items.map EF.Item.defName) :
+    ∃ d', EF.Item.let_ d' ∈ prog.items ∧ ItemRef (S := S) M σ (.let_ d0) (.let_ d') := by
+  obtain ⟨it', hit', hn'⟩ := List.mem_map.1 hkept
+  obtain ⟨it, hit, hr⟩ := href it' hit'
+  have hn : it.defName = d0.name := by rw [← itemRef_name hr, hn']
+  have heq : it = .let_ d0 := by
+    have := List.inj_on_of_nodup_map hnd hit hd0 (by simpa [EF.Item.defName] using hn)
+    exact this
+  subst heq
+  cases it' with
+  | let_ d' => exact ⟨d', hit', hr⟩
+  | _ => exact hr.elim
+
+/-- **A non-filter let of the program is loaded as a definition**. -/
+theorem let_loaded {s0 sf : Load.St} {pg : EF.Program} {l : Efc.Core.Loaded}
+    (hitems : ∀ it ∈ pg.items, (∃ d ∈ l.prog.defs, LoadProof.DefOf s0 sf it d) ∨ LoadProof.FilterOf s0 sf it)
+    {d' : EF.LetDef} (hd : EF.Item.let_ d' ∈ pg.items) (hnf : d'.isFilter = false) :
+    ∃ p cols body, Efc.Core.Def.let_ p cols body ∈ l.prog.defs ∧
+      LoadProof.DefOf s0 sf (.let_ d') (.let_ p cols body) := by
+  rcases hitems _ hd with ⟨d, hdm, hdef⟩ | hf
+  · cases d with
+    | let_ p cols body => exact ⟨p, cols, body, hdm, hdef⟩
+    | _ => simp [LoadProof.DefOf] at hdef
+  · simp [LoadProof.FilterOf, hnf] at hf
+
+end EnfflashVerified
