@@ -95,5 +95,6 @@ import Proof.Compiler.ExDelayF
 import Proof.Compiler.ExNext
 import Proof.RulePlain
 import Proof.RuleStatic
+import Proof.Compiler.RuleChain
 import Proof.Compiler.ExcuseEf
 import Proof.Final
