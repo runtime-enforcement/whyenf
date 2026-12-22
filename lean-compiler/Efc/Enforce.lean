@@ -781,7 +781,7 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
         let sols := sols.map fun (cs, c, d) => (cs, c, Deriv.ev held d)
         let sols ← liftE (sols.filterMapM fun (clauses, constr) => do
           let cls ← clauses.mapM fun cl => do
-            let trivial := match cl.trigger.filter.form with | .TT => true | _ => false
+            let trivial := cl.trigger.guards.isEmpty && match cl.trigger.filter.form with | .TT => true | _ => false
             if trivial && cl.effects.all Effect.isSimple then
               pure (some { cl with effects := ← cl.effects.mapM (Effect.eventualize (setB ctx.b i) held) })
             else pure none
@@ -1061,7 +1061,8 @@ def replay (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) (d : Deriv) : Option 
     | .error _ => none
   | false, true, .exists _ g, .one d => (replay ctx m t g d).bind (quantCls ctx m true)
   | false, true, .always i g, .ev held d =>
-    (replay ctx m t g d).bind (evCls (setB ctx.b i) held true)
+    (replay ctx m t g d).bind fun cs => (evCls (setB ctx.b i) held true cs).bind fun cls =>
+      if i.hasZero || cls.any (!·.effects.isEmpty) then some cls else none
   | false, true, .until s i g h, .one d =>
     if i.hasZero then replay ctx m t (.mk (.or s [g, h]) f.info) d else replay ctx m t g d
   | false, true, .next i g, .one d =>
