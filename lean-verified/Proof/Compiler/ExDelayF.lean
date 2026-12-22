@@ -89,7 +89,7 @@ theorem ex_delay {M : EFNames V} {N : Names Efc.TVar V} (hC : Compat M N) (hN : 
     (hokh : Enf.heldOk ctx m ctx.held i g (some h) = true) (hgok : Ok (S := S) N g)
     {φg ψ : UFormula S.voc} (hg : formula N g = some φg) (hψ : ∀ σ v j, φg.sat σ v j ↔ ψ.sat σ v j)
     {SX : Paper.Str S.voc.toSignature} (hSXτ : SX.τ = (Trace.OS _ Cau Sup hρ hall).τ)
-    (hSX : ∀ v k, ψ.sat σA v k → ψ.sat SX v k) (hfv : ∀ x ∈ ψ.fv, (E x).isSome)
+    (hSX : ∀ v k, ψ.sat σA v k → ψ.sat SX v k) (hfv : ∀ x ∈ φg.fv, (E x).isSome)
     (happ : (readback S l prog kinds ws tpv).applies e
       (Ext.tablesAt (readback S l prog kinds ws tpv) (Trace.TI _ Cau Sup hρ hall n) t) E) :
     (UFormula.«until» I .top ψ).sat SX E j := by
@@ -131,9 +131,11 @@ theorem ex_delay {M : EFNames V} {N : Names Efc.TVar V} (hC : Compat M N) (hN : 
           Option.pure_def, Option.some.injEq] at hds'
         subst hds'
         exact hge _ _ hrow')
-  exact (Mean.sat_congr _ SX E u j fun x hx => by
-    obtain ⟨d, hd⟩ := Option.isSome_iff_exists.1 (hfv x (by simpa [UFormula.fv] using hx))
-    rw [hd, hu x d hd]).2 hcore
+  obtain ⟨k, hk, hIk, hψk, -⟩ := hcore
+  refine ⟨k, hk, hIk, (hψ SX E k).1 ((Mean.sat_congr φg SX u E k fun x hx => ?_).1 ((hψ SX u k).2 hψk)),
+    fun _ _ _ => trivial⟩
+  obtain ⟨d, hd⟩ := Option.isSome_iff_exists.1 (hfv x hx)
+  rw [hd, hu x d hd]
 
 end
 
