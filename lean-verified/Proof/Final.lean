@@ -80,8 +80,9 @@ def AgreesOS (X : Ext.XProgram S.voc) (Cau Sup : Set S.voc.ℰ) {ρ : Paper.Trac
 
 /-- The rules of the sections of `X` cover the clauses `C` on a run, read on `S'`: for each
     clause, a rule of a section on a plain event, whose clause the clause's trigger on `S'`
-    implies on the structure of the run, with its effect and an excuse read on `S'`, for which
-    `RuleOk` holds. -/
+    implies on the structure of the run (unless the clause's effect holds already: the rule that
+    causes an obligation does not fire if its let holds), with its effect and an excuse read on
+    `S'`, for which `RuleOk` holds. -/
 def Covered (X : Ext.XProgram S.voc) (Cau Sup : Set S.voc.ℰ) {ρ : Paper.Trace S.voc.toSignature}
     (hρ : ρ.length = ⊤) (hall : ∀ k, ∃ st σ, (enforcer X Cau Sup).run ρ k = some (some st, σ))
     (S' : Paper.Str S.voc.toSignature) (C : Set (LClause S.voc)) : Prop :=
@@ -91,8 +92,9 @@ def Covered (X : Ext.XProgram S.voc) (Cau Sup : Set S.voc.ℰ) {ρ : Paper.Trace
     (∃ sec ∈ X.prog.sections, Paper.Item.rule ℓ α p ts dl nx cl ∈ sec.2) ∧ p ∈ plainEvents X ∧
     RuleOk X Cau Sup hρ hall (.rule ℓ α p ts dl nx cl) α p ts dl nx cl V' ξ S' ∧
     (ruleClause α p ts dl nx cl ξ).eff = c.eff ∧ c.eff.xfv ⊆ c.vars ∧
-    ∀ w i, w.Covers c.vars → c.trig.sat S' w i → ∃ w' : Paper.Val S.voc, (∀ y ∈ c.vars, w' y = w y) ∧
-      w'.Covers (ruleClause α p ts dl nx cl ξ).vars ∧ (Mean.clauseF cl).sat (OS X Cau Sup hρ hall) w' i
+    ∀ w i, w.Covers c.vars → c.trig.sat S' w i →
+      c.eff.Holds S' (dlI X Cau Sup hρ hall) w i ∨ ∃ w' : Paper.Val S.voc, (∀ y ∈ c.vars, w' y = w y) ∧
+        w'.Covers (ruleClause α p ts dl nx cl ξ).vars ∧ (Mean.clauseF cl).sat (OS X Cau Sup hρ hall) w' i
 
 variable (hok : Efc.Check.ok l = true) (hA : AggArity S l)
   (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
@@ -140,7 +142,8 @@ theorem readback_sound (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc
       (fun j => (readback_enf_keeps S table hok hA hp hk hr Cau Sup hρ hall j).2) hrok hτ hsig
       (fun j => readback_rule_sat S table hok hA hp hk hr Cau Sup hρ hall j _ hr1 hsec) (fun _ => True) i
     intro w hw hΘ ht
-    obtain ⟨w', hw', hcw', hs'⟩ := htrig w i hw ht
+    rcases htrig w i hw ht with hd | ⟨w', hw', hcw', hs'⟩
+    · exact hd
     have := hb w' hcw' trivial hs'
     rw [heff] at this
     refine (holds_congr S' _ i c.eff fun y hy => hw' y ?_).1 this
