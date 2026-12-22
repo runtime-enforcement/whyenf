@@ -16,11 +16,9 @@ def nodupB : List ν → Bool
 
 /-- `x` (of the first formula) stands for `y` (of the second) under the binders `env`
     (innermost first): both bound by the same binder, or both free and equal. -/
-def vrel (env : List (ν × ν)) (x y : ν) : Bool :=
-  match env.find? (·.1 == x), env.find? (·.2 == y) with
-  | some (_, y0), some (x0, _) => y0 == y && x0 == x
-  | none, none => x == y
-  | _, _ => false
+def vrel : List (ν × ν) → ν → ν → Bool
+  | [], x, y => x == y
+  | (a, b) :: env, x, y => (x == a && y == b) || (!(x == a) && !(y == b) && vrel env x y)
 
 mutual
 def Term.alpha (env : List (ν × ν)) : Term ν → Term ν → Bool

@@ -124,6 +124,7 @@ import Proof.Logic.LetChain
 import Proof.Logic.Transfer
 import Proof.Front.Equiv
 import Proof.Front.PushNegs
+import Proof.Front.Alpha
 import Proof.Compiler.OccTr
 import Proof.Compiler.WindowLoad
 import Proof.Compiler.SnowRev
