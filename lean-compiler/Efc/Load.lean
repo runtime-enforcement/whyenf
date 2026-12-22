@@ -319,6 +319,8 @@ structure ItemsAcc where
 /-- The definition of an item. -/
 def item (acc : ItemsAcc) : Item → LM ItemsAcc
   | .table t => do
+    -- only aggregations have an order of their columns
+    if ((← get).orders.find t.name).isSome then throw s!"the table {t.name} is an aggregation" else
     let p ← number t.name
     let cols ← t.columns.mapM (var ·.1)
     let (add, reads) ← clause t.add [] []

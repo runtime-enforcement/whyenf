@@ -95,7 +95,12 @@ theorem item_step {acc acc' : ItemsAcc} {it : EF.Item} {s t : St}
   cases it with
   | table td =>
     simp only [item] at h
-    obtain ⟨p, t1, h1, h2⟩ := runs_bind h
+    obtain ⟨s', t0, hg, hh⟩ := runs_bind h
+    obtain ⟨hs', ht0⟩ := runs_get hg
+    subst s' t0
+    split at hh
+    · exact (runs_throw hh).elim
+    obtain ⟨p, t1, h1, h2⟩ := runs_bind hh
     obtain ⟨cols, t2, h3, h4⟩ := runs_bind h2
     obtain ⟨ar, t3, h5, h6⟩ := runs_bind h4
     have s3 := (number_step h1).trans ((mapM_step (fun _ _ _ _ h => var_step h) h3).trans (clause_step h5))
@@ -233,10 +238,10 @@ def RmOf (s0 sf : St) : Option EF.EClause → Option Core.Clause → Prop
 def DefOf (s0 sf : St) : EF.Item → Core.Def → Prop
   | .table td, .lagged p cols _ _ add =>
     td.lagged = true ∧ sf.numbers.find td.name = some p ∧ ColsIs sf (td.columns.map (·.1)) cols ∧
-      LoadedIn s0 sf td.add [] add
+      LoadedIn s0 sf td.add [] add ∧ sf.orders.find td.name = none
   | .table td, .table p cols add rm =>
     td.lagged = false ∧ sf.numbers.find td.name = some p ∧ ColsIs sf (td.columns.map (·.1)) cols ∧
-      LoadedIn s0 sf td.add [] add ∧ RmOf s0 sf td.remove rm
+      LoadedIn s0 sf td.add [] add ∧ sf.orders.find td.name = none ∧ RmOf s0 sf td.remove rm
   | .let_ d, .let_ p cols body =>
     d.isFilter = false ∧ sf.numbers.find d.name = some p ∧ ColsIs sf (d.params.map (·.1)) cols ∧
       LoadedIn s0 sf d.clause [] body
@@ -349,7 +354,15 @@ theorem item_out {acc acc' : ItemsAcc} {it : EF.Item} {s t sf : St}
   cases it with
   | table td =>
     simp only [item] at h
-    obtain ⟨p, t1, h1, h2⟩ := runs_bind h
+    obtain ⟨s', t0, hg, hh⟩ := runs_bind h
+    obtain ⟨hs', ht0⟩ := runs_get hg
+    subst s' t0
+    split at hh
+    · exact (runs_throw hh).elim
+    rename_i hnord
+    have hordf : sf.orders.find td.name = none := by
+      rw [((hst.trans hf) hs).2.2]; simpa using hnord
+    obtain ⟨p, t1, h1, h2⟩ := runs_bind hh
     obtain ⟨ht1, hp⟩ := number_le h1
     subst t1
     obtain ⟨cols, t2, h3, h4⟩ := runs_bind h2
@@ -384,7 +397,7 @@ theorem item_out {acc acc' : ItemsAcc} {it : EF.Item} {s t sf : St}
       · obtain ⟨u, t4, hu, h7⟩ := runs_bind h6
         obtain ⟨-, rfl⟩ := runs_pure hu
         obtain ⟨rfl, -⟩ := runs_pure h7
-        exact ⟨_, Array.toList_push .., hlag, hpf, hcolsf, hadd⟩
+        exact ⟨_, Array.toList_push .., hlag, hpf, hcolsf, hadd, hordf⟩
     · rename_i hlag
       have hlag' : td.lagged = false := by simpa using hlag
       split at h6
@@ -392,14 +405,14 @@ theorem item_out {acc acc' : ItemsAcc} {it : EF.Item} {s t sf : St}
         obtain ⟨rr, t4, h7, h8⟩ := runs_bind h6
         obtain ⟨rfl, -⟩ := runs_pure h7
         obtain ⟨rfl, -⟩ := runs_pure h8
-        refine ⟨_, Array.toList_push .., hlag', hpf, hcolsf, hadd, ?_⟩
+        refine ⟨_, Array.toList_push .., hlag', hpf, hcolsf, hadd, hordf, ?_⟩
         simp only [hrm, RmOf]
       · rename_i c hrm
         obtain ⟨cr, t4, h7, h8⟩ := runs_bind h6
         obtain ⟨rr, t5, h9, h10⟩ := runs_bind h8
         obtain ⟨rfl, -⟩ := runs_pure h9
         obtain ⟨rfl, rfl⟩ := runs_pure h10
-        refine ⟨_, Array.toList_push .., hlag', hpf, hcolsf, hadd, ?_⟩
+        refine ⟨_, Array.toList_push .., hlag', hpf, hcolsf, hadd, hordf, ?_⟩
         simp only [hrm, RmOf]
         unfold removeClause at h7
         split at h7
@@ -474,7 +487,8 @@ theorem defOf_mono {s0 s0' sf : St} (h0 : Step s0' s0) {it : EF.Item} {d : Core.
     | exact ⟨h.1, m h.2⟩
     | exact ⟨h.1, m h.2.1, h.2.2⟩
     | exact ⟨h.1, h.2.1, h.2.2.1, m h.2.2.2⟩
-    | exact ⟨h.1, h.2.1, h.2.2.1, m h.2.2.2.1, rmOf_mono h0 _ _ h.2.2.2.2⟩
+    | exact ⟨h.1, h.2.1, h.2.2.1, m h.2.2.2.1, h.2.2.2.2⟩
+    | exact ⟨h.1, h.2.1, h.2.2.1, m h.2.2.2.1, h.2.2.2.2.1, rmOf_mono h0 _ _ h.2.2.2.2.2⟩
 
 theorem filterOf_mono {s0 s0' sf : St} (h0 : Step s0' s0) {it : EF.Item} (h : FilterOf s0 sf it) :
     FilterOf s0' sf it := by

@@ -218,6 +218,13 @@ no longer does it (the 332 `.ef` are unchanged).
 that names a rule that does not exist: the proof needs every rule run by the engine. No test
 program fails either.
 
+## Added checks: excuses and tables
+
+The check requires that excuses have no empty conjunction of guards (as the other clauses),
+and the loader fails on a table whose name has the column order of an aggregation: so the rows
+of a held table read by an excuse are those the table holds, in the same order. No test program
+fails either.
+
 ## The check: termination of `fixpoint` sections, finitely many values
 
 `Check.flowOk l stable` (run by `Check.run` with the functions declared strict in the
