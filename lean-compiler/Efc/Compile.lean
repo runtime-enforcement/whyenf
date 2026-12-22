@@ -1887,6 +1887,13 @@ def linkOk (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
       | none => false
   | none => false
 
+/-- No let of the replays has a negative switch: the renaming of predicates (`fixPredicateNames`)
+    is the identity (none of the benchmarks in the fragment has one). -/
+def noNegSwitch (tnf : TNFormula) : Bool :=
+  let ok (m : Enf.LetMap) : Bool := m.all fun (_, ld) => ld.switchNeg.isNone
+  (match tnf.mainReplay with | some (_, m, _) => ok m | none => true) &&
+    tnf.letChecks.all fun (r, _) => r.parts.all fun p => ok p.m
+
 /-- `compile`, on the clauses that `revalidate` rebuilds. -/
 def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : Bool := false) :
     Except String Program := do
@@ -1895,6 +1902,7 @@ def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : B
   if heldObl tnf then throw "a held table has an obligation"
   if strict && !heldNamesOk tnf then throw "a held table is not a held let of the replay"
   if strict && !nowRecipesOk tnf then throw "a let's recipe is not made from its body"
+  if strict && !noNegSwitch tnf then throw "a let has a negative switch"
   compile sg py tnf
 
 /-- No body has an occurrence of its own let or of a later one. -/

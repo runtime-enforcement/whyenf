@@ -24,6 +24,7 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
       tnf'.letNames = tnf.letNames ∧
       (∃ b allowTable held m f d, tnf.mainReplay = some ((b, allowTable, held), m, f, d) ∧
         Enf.replay { sg, b, allowTable, held } m .cau f d = some (tnf'.clauses.take tnf'.mainCount)) ∧
+      EF.noNegSwitch tnf' = true ∧ tnf'.letChecks = tnf.letChecks ∧
       ∃ lcs, tnf.letChecks.mapM (fun (r, d) => Enf.rebuildLet sg r d) = some lcs ∧
         tnf'.clauses.drop tnf'.mainCount = lcs.flatten.reverse := by
   simp only [EF.compileChecked] at h
@@ -46,6 +47,12 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
     · rfl
   rw [hnr] at hc
   simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, if_false] at hc
+  have hnn : EF.noNegSwitch tnf' = true := by
+    cases hh : EF.noNegSwitch tnf'
+    · rw [hh] at hc; simp [throw, throwThe, MonadExceptOf.throw] at hc
+    · rfl
+  rw [hnn] at hc
+  simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, if_false] at hc
   refine ⟨tnf', hv, hc, hho, hnr, hhn, ?_⟩
   unfold EF.revalidate at hv
   obtain ⟨lm, hlm, hv⟩ := bind_ok' hv
@@ -62,8 +69,8 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
     · rename_i cs lcs hcs hlcs
       simp only [pure, Except.pure, Except.ok.injEq] at hv
       subst hv
-      exact ⟨⟨lm, hlm, rfl⟩, rfl, hmr ▸ rfl, ⟨b, allowTable, held, m, f, d, rfl, by simp [hcs]⟩, lcs, hlcs,
-        by simp⟩
+      exact ⟨⟨lm, hlm, rfl⟩, rfl, hmr ▸ rfl, ⟨b, allowTable, held, m, f, d, rfl, by simp [hcs]⟩, hnn, rfl,
+        lcs, hlcs, by simp⟩
     all_goals simp [throw, throwThe, MonadExceptOf.throw] at hv
 
 /-- Each let clause of the checked program is a clause that `rebuildLet` rebuilds. -/

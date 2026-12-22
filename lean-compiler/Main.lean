@@ -195,7 +195,26 @@ def main (args : List String) : IO UInt32 := do
           | .error e => IO.println s!"verified fragment: no ({e})"; return (0 : UInt32)
           | .ok lf =>
           match EF.compileFront sg py lf t with
-          | .ok _ => IO.println "verified fragment: yes"; return 0
+          | .ok _ =>
+            IO.println "verified fragment: yes"
+            -- with `EFC_LET_STATS`, the lets of the program the proof is about (for the proof's design)
+            if (← IO.getEnv "EFC_LET_STATS").isSome then
+              match EF.revalidate sg t true with
+              | .error _ => pure ()
+              | .ok t' =>
+                let kind : Option Enf.Switch → String
+                  | some (.now _) => "now" | some (.once ..) => "once" | some (.prev ..) => "prev"
+                  | some (.since ..) => "since" | some (.agg ..) => "agg" | some (.top ..) => "top"
+                  | none => "-"
+                let mainM : List String := match t'.mainReplay with
+                  | some (_, m, _) => m.map (fun (x : String × Enf.LetD) => x.1) | none => []
+                IO.println s!"lets {t'.letNames.length} main-map {mainM.length} checks {t'.letChecks.length}"
+                for (k, d) in t'.letMap do
+                  let pols := (EF.letPols t').filter (·.1 == k) |>.map (fun p => if p.2 then "-" else "+")
+                  let parts := (t'.letChecks.filter (·.1.name == k)).map fun (r, _) =>
+                    s!"{r.parts.length}{if r.extra.isSome then "x" else ""}:{r.parts.map fun (p : Enf.LetPart) => if p.t.isCausable then "C" else "S"}"
+                  IO.println s!"  {k}: pos={kind d.switchPos} neg={kind d.switchNeg} pols={pols} inMain={mainM.contains k} recipes={parts}"
+            return 0
           | .error e => IO.println s!"verified fragment: no ({e})"; return 0
         | "complexity", _ =>
           match EF.compileChecked sg py t with

@@ -106,7 +106,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
   rw [hmr] at hmr'
   simp only [Option.some.injEq, Prod.mk.injEq] at hmr'
   obtain ⟨-, rfl, rfl, rfl⟩ := hmr'
-  obtain ⟨tnf2, hrv2, hcomp, -, -, -, -, -, -, ⟨b2, at2, he2, m2, f2, d2, hmr2, hrep⟩, -⟩ := checked_main hcc
+  obtain ⟨tnf2, hrv2, hcomp, -, -, -, -, -, -, ⟨b2, at2, he2, m2, f2, d2, hmr2, hrep⟩, -, -, -⟩ := checked_main hcc
   rw [hrv] at hrv2; cases hrv2
   rw [hmr] at hmr2
   simp only [Option.some.injEq, Prod.mk.injEq] at hmr2
