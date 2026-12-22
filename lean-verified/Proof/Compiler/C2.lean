@@ -99,7 +99,8 @@ theorem c2_global {S : EnfflashCore.Sem V} {prog : EF.Program} {items : List EF.
     let σA := extItems M kept σP items
     Agree M sf ∧ Reord M s0.orders σP σC ∧ σC.τ = σP.τ ∧ FreshOk M B ∧ CmpOk M (namesOf M) σA ∧
       (∀ it' ∈ prog.items, ∃ it ∈ items, ItemRef M σA it it') ∧
-      (∀ it' ∈ prog.items, ∀ c ∈ it'.clauses, ∀ i, SameAt M σA σP i (EF.clauseNames c)) := by
+      (∀ it' ∈ prog.items, ∀ c ∈ it'.clauses, ∀ i, SameAt M σA σP i (EF.clauseNames c)) ∧
+      (∀ r ∈ prog.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger)) := by
   intro M kept σP σA
   set Nm := itemRelNames items ++ itemRelNames prog.items with hNm
   have hid' : ∀ n ∈ Nm, EF.isIdent n = true := by
@@ -134,7 +135,7 @@ theorem c2_global {S : EnfflashCore.Sem V} {prog : EF.Program} {items : List EF.
   have hordE : ∀ n o, sf.orders.find n = some o → (sf.numbers.find n).isSome := fun n o h => (horders n o h).1
   have hcmpE : ∀ op, ordE sf (M.cmp op) = none := ordE_cmp hoksf hoff hoffb hordE hco
   have hso : sf.orders = s0.orders := (hstep hok0).2.2
-  refine ⟨mkNames_agree hoksf hnb hvs hcalls (fun op p h => ?_), ?_, rfl, mkNames_fresh hoksf hvs hB, ?_, ?_, ?_⟩
+  refine ⟨mkNames_agree hoksf hnb hvs hcalls (fun op p h => ?_), ?_, rfl, mkNames_fresh hoksf hvs hB, ?_, ?_, ?_, ?_⟩
   · obtain ⟨q, hq⟩ := h; exact hoksf.cmpNum op q p hq
   · rw [← hso]
     exact unord_reord (ordE_rel hoksf hoff hoffb hordE) hcmpE σC
@@ -150,6 +151,12 @@ theorem c2_global {S : EnfflashCore.Sem V} {prog : EF.Program} {items : List EF.
     exact sameAt_ext hspec hinj hcmpNm hdropNm
       (fun n hn => ⟨List.mem_append_right _ (mem_itemRelNames_clause hit' hc hn),
         fun ho => refsKept_items hk hit' hc hn ho⟩) i
+  · intro r hr i
+    refine sameAt_ext' hspec (fun a ha => hcmpNm a.name (hdropNm a ha).1) (fun n hn a ha e => ?_) i
+    have hne : n ≠ a.name := fun h => by
+      subst h
+      exact ha.2 (refsKept_rules hk hr hn (hdropNm a ha).2)
+    exact mkNames_rel_unique hoksf hoff hoffb hD (known_or_D hoksf hoff hoffb hD (hdropNm a ha).1) hne e
 
 /-- The free variables of an aggregation are the same on both sides: those its trigger's guards
     bind (`aggVars_fv`), recorded in the item, and those of the engine's clause, which its check

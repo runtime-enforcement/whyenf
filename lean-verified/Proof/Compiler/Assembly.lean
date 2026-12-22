@@ -41,6 +41,29 @@ theorem sameAt_ext {S : EnfflashCore.Sem V} {M : EFNames V} {kept orig Nm : List
     exact ha.2 (hk hao)
   · exact hcmp a.name haN op (he.symm.trans hop)
 
+/-- `sameAt_ext` for names that only have to differ from those of the dropped lets. -/
+theorem sameAt_ext' {S : EnfflashCore.Sem V} {M : EFNames V} {kept : List String}
+    {its : List EF.Item} {σP σA : Str S.voc.toSignature} (hspec : ExtSpec (M := M) kept σP σA its)
+    (hcmp : ∀ a, Dropped kept its a → ∀ op, M.rel a.name ≠ M.cmp op)
+    {ns : List String} (hns : ∀ n ∈ ns, ∀ a, Dropped kept its a → M.rel n ≠ M.rel a.name) (i : ℕ) :
+    SameAt M σA σP i ns := by
+  intro ev hev
+  refine hspec.1 i ev fun a ha he => ?_
+  rcases hev with ⟨n, hn, hen⟩ | ⟨op, hop⟩
+  · exact hns n hn a ha (hen.symm.trans he)
+  · exact hcmp a ha op (he.symm.trans hop)
+
+/-- What `refsKept` checks of rules: a name that a rule's trigger mentions and that is among
+    `orig` is that of an item of the program. -/
+theorem refsKept_rules {orig : List String} {p : EF.Program} (h : EF.refsKept orig p = true)
+    {r : EF.RuleDef} (hr : r ∈ p.rules) {n : String}
+    (hn : n ∈ EF.clauseNames r.trigger) (ho : n ∈ orig) : n ∈ p.items.map EF.Item.defName := by
+  simp only [EF.refsKept, Bool.and_eq_true, List.all_eq_true, Function.comp_apply] at h
+  have := (h.2 r hr).1 n hn
+  have ho' : orig.contains n = true := List.contains_iff_mem.2 ho
+  rw [ho'] at this
+  simpa using this
+
 /-- What `refsKept` checks: a name that a clause of the program mentions and that is among
     `orig` is that of an item of the program. -/
 theorem refsKept_items {orig : List String} {p : EF.Program} (h : EF.refsKept orig p = true)
