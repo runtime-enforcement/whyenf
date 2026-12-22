@@ -7,6 +7,7 @@
 import Proof.Compiler.Checked
 import Proof.Compiler.Replay2
 import Proof.Compiler.LetTrigger
+import Proof.Logic.WithObl
 
 namespace EnfflashVerified
 open Paper Efc Logic
@@ -34,6 +35,58 @@ theorem rebuild_one {sg : Efc.Sig} {r : Enf.LetRecipe} {d : Enf.Deriv} {cs : Lis
     refine ⟨cs0, rfl, ?_⟩
     rw [← h]; simp
 
+/-- A clause with `x` added to its filter, as `rebuildLet` adds a recipe's conjunct. -/
+def addX (x : Enf.TF) (cl : Enf.Clause) : Enf.Clause :=
+  { cl with trigger := { cl.trigger with filter := Efc.acSimplify (Enf.andN [cl.trigger.filter, x]) } }
+
+theorem withFilter_flat (x : Enf.TF) (cs : List Enf.Clause) :
+    (Enf.withFilter (fun flt => Enf.andN [flt, x]) [(cs, Enf.Constr.conj [], Enf.Deriv.leaf)]).flatMap (·.1) =
+      cs.map (addX x) := by
+  simp [Enf.withFilter, addX]
+
+theorem rebuild_onex {sg : Efc.Sig} {r : Enf.LetRecipe} {d : Enf.Deriv} {cs : List Enf.Clause}
+    {p : Enf.LetPart} {x : Enf.TF} (hp : r.parts = [p]) (hx : r.extra = some x)
+    (h : Enf.rebuildLet sg r d = some cs) :
+    ∃ cs0, Enf.replay { sg, b := p.b, allowTable := p.allowTable, held := p.held } p.m p.t p.body d = some cs0 ∧
+      cs = ((cs0.map (renCl p.m)).map
+        (Enf.guardLetClause r.name (r.args.map fun (v, _) => Enf.dummyVar v) p.t)).map (addX x) := by
+  unfold Enf.rebuildLet at h
+  rw [hp, hx] at h
+  cases hr : Enf.replay { sg, b := p.b, allowTable := p.allowTable, held := p.held } p.m p.t p.body d with
+  | none => simp [hr] at h
+  | some cs0 =>
+    simp only [fixSols_flat, withFilter_flat] at h
+    simp [hr] at h
+    refine ⟨cs0, rfl, ?_⟩
+    rw [← h]; simp
+
+theorem rebuild_twox {sg : Efc.Sig} {r : Enf.LetRecipe} {d : Enf.Deriv} {cs : List Enf.Clause}
+    {p1 p2 : Enf.LetPart} {x : Enf.TF} (hp : r.parts = [p1, p2]) (hx : r.extra = some x)
+    (h : Enf.rebuildLet sg r d = some cs) :
+    ∃ d1 d2 cs1 cs2, d = .all [d1, d2] ∧
+      Enf.replay { sg, b := p1.b, allowTable := p1.allowTable, held := p1.held } p1.m p1.t p1.body d1 = some cs1 ∧
+      Enf.replay { sg, b := p2.b, allowTable := p2.allowTable, held := p2.held } p2.m p2.t p2.body d2 = some cs2 ∧
+      cs = (((cs1.map (renCl p1.m)).map
+        (Enf.guardLetClause r.name (r.args.map fun (v, _) => Enf.dummyVar v) p1.t)) ++
+        ((cs2.map (renCl p2.m)).map
+        (Enf.guardLetClause r.name (r.args.map fun (v, _) => Enf.dummyVar v) p2.t))).map (addX x) := by
+  unfold Enf.rebuildLet at h
+  rw [hp, hx] at h
+  rcases d with _ | _ | ds | _ | _
+  all_goals try (simp at h; done)
+  rcases ds with _ | ⟨d1, _ | ⟨d2, _ | _⟩⟩
+  all_goals try (simp at h; done)
+  cases h1 : Enf.replay { sg, b := p1.b, allowTable := p1.allowTable, held := p1.held } p1.m p1.t p1.body d1 with
+  | none => simp [h1] at h
+  | some cs1 =>
+  cases h2 : Enf.replay { sg, b := p2.b, allowTable := p2.allowTable, held := p2.held } p2.m p2.t p2.body d2 with
+  | none => simp [h1, h2] at h
+  | some cs2 =>
+    simp only [fixSols_flat, withFilter_flat] at h
+    simp [h1, h2] at h
+    refine ⟨d1, d2, cs1, cs2, rfl, h1, h2, ?_⟩
+    rw [← h]; simp
+
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
 /-- **The clauses of a one-part let cover an alternative of the part's body**, guarded. -/
@@ -51,5 +104,60 @@ theorem recipe_covers {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)
   obtain ⟨hpr, 𝒞, hrw, C, hC, hcov⟩ := replay_sound H _ d p.t p.body cs0 φ hrep hpl hφ hinjV
   refine ⟨hpr, 𝒞, hrw, C, hC, cs0.map (renCl p.m), covers_fix hcov H.ren, fun cl0 hcl0 => ?_⟩
   exact List.mem_map.2 ⟨cl0, hcl0, rfl⟩
+
+end EnfflashVerified
+
+namespace EnfflashVerified
+open Paper Efc Logic
+variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
+
+/-- A trigger with `x` added to its filter holds where the trigger and `x` do. -/
+theorem extra_trigger (hN : DomOk N) {t0 : Enf.Trigger} {τ0 : UFormula S.voc}
+    (h0 : formula N (EF.triggerFormula t0) = some τ0) (hp0 : (EF.triggerFormula t0).plain = true)
+    {x : Enf.TF} (hxp : x.plain = true) {χ : UFormula S.voc} (hx : formula N x = some χ) :
+    ∃ τ', formula N (EF.triggerFormula { t0 with filter := Efc.acSimplify (Enf.andN [t0.filter, x]) }) = some τ' ∧
+      ∀ (σ : Str S.voc.toSignature) w i, τ0.sat σ w i → χ.sat σ w i → τ'.sat σ w i := by
+  have hf := andN_filter (S := S) (N := N) hN [x]
+    (fun e he => by rw [List.mem_singleton.1 he]; exact ⟨hxp, χ, hx⟩)
+    (Q := fun σ w i => χ.sat σ w i) (X := χ.fv)
+    (fun σ w i hq e he => by rw [List.mem_singleton.1 he]; exact ⟨χ, hx, hq⟩)
+    (fun e he y hy => by
+      rw [List.mem_singleton.1 he] at hy
+      obtain ⟨φ, hφ, hy⟩ := hy
+      rw [hx] at hφ; cases hφ; exact hy)
+  obtain ⟨τ', hτ', -, -, hs⟩ := refilter h0 hp0 (F' := Efc.acSimplify (Enf.andN [t0.filter, x]))
+    (Q := fun σ w i => χ.sat σ w i) (X := χ.fv) (fun φf h1 h2 => hf _ φf h1 h2)
+  exact ⟨τ', hτ', hs⟩
+
+end EnfflashVerified
+
+namespace EnfflashVerified
+open Paper Efc Logic
+
+theorem evalList_mapVar {Voc : Vocabulary} {w : Val Voc} : ∀ {xs : List Voc.𝕍} {ds : List Voc.𝔻},
+    Term.evalList w (xs.map Term.var) = some ds → xs.map w = ds.map some
+  | [], ds, h => by simp [Term.evalList] at h; subst h; rfl
+  | x :: xs, ds, h => by
+    simp only [List.map_cons, Term.evalList, Term.eval] at h
+    cases hx : w x with
+    | none => simp [hx] at h
+    | some d =>
+      cases hr : Term.evalList w (xs.map Term.var) with
+      | none => simp [hx, hr] at h
+      | some rest =>
+        simp [hx, hr] at h; subst h
+        simp [hx, evalList_mapVar hr]
+
+/-- **A let holds in `withObl σA Γ` iff its predicate does on `σA`**, as no obligation is a let. -/
+theorem holds_pred {Voc : Vocabulary} {σA : Str Voc.toSignature} {Γ : Set (Obl Voc)} {ob : Obl Voc}
+    (hob : ob ∈ Γ) (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1) (xs : List Voc.𝕍) (i : ℕ) (w : Val Voc) :
+    Holds (withObl σA Γ) ob.1 xs i w ↔ (UFormula.pred ob.1 (xs.map Term.var)).sat σA w i := by
+  constructor
+  · rintro ⟨ds, hds, ev, hev, he, ha⟩
+    have hev' := (withObl_agree (fun o ho => he ▸ hdis ob hob o ho)).1 hev
+    exact ⟨ds, evalList_varsMap hds, ev, hev', he, ha⟩
+  · rintro ⟨ds, hds, ev, hev, he, ha⟩
+    have hev' := (withObl_agree (σ := σA) (fun o ho => he ▸ hdis ob hob o ho)).2 hev
+    exact ⟨ds, evalList_mapVar hds, ev, hev', he, ha⟩
 
 end EnfflashVerified
