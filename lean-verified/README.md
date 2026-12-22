@@ -967,6 +967,8 @@ is left relates them to the formula the compiler was given.
   `hexd` (the excuse of a deferred effect implies its `ξ`) is asked only of the rule `rd`
   compiled from the effect `e` (`EffRule`, `CoverMain.lean`): stated for every rule it was
   unsatisfiable, as the excuse of an unrelated rule says nothing of `e`.
+  It is also a conjunct of the per-run hypothesis `hrun` now (in `EndRun`, `EndLoad`, `EndC2`),
+  about the run's own `σA` and `Γ`: stated for every `σA`, `Γ` it was unsatisfiable too.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The

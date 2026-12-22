@@ -64,12 +64,13 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
         ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
           (cr.when = .now → rd.validate = none))
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
-    (hexd : ∀ {e : Enf.Effect} {hh : Enf.Held} {lfe : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
-      EF.Effect.held e = some hh → EffCorr (liftN N) { sg, b, allowTable, held } m e lfe →
-      RuleOf s0 sf l.prog.excuses rd cr →
-      ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
-      (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
-      (σA : Str S.voc.toSignature) (Γ : Set (Obl S.voc)), EffRule M σA known pg tnf' e rd →
+    (hrun : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
+      (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
+      ∃ (σA σP : Str S.voc.toSignature) (Γ : Set (Obl S.voc)) (P : Str S.voc.toSignature → Prop),
+        Q σA ∧ CmpOk M (liftN N) σA ∧ P (withObl σA Γ) ∧
+        (∀ {e : Enf.Effect} {hh : Enf.Held} {lfe : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
+          EF.Effect.held e = some hh → EffCorr (liftN N) { sg, b, allowTable, held } m e lfe →
+          RuleOf s0 sf l.prog.excuses rd cr → EffRule M σA known pg tnf' e rd →
       ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
       ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
@@ -78,11 +79,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
         j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N') →
         (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
           (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N')) v →
-          lfe.xi.sat (withObl σA Γ) v j)
-    (hrun : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
-      (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
-      ∃ (σA σP : Str S.voc.toSignature) (Γ : Set (Obl S.voc)) (P : Str S.voc.toSignature → Prop),
-        Q σA ∧ CmpOk M (liftN N) σA ∧ P (withObl σA Γ) ∧
+          lfe.xi.sat (withObl σA Γ) v j) ∧
         (∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x)) ∧
         (∀ x ∈ tnf'.letNames, (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ) ∧
         Reord M sf.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) ∧
@@ -123,7 +120,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
     hn hLN hAdm hAr ?_
   intro φ' hφ' ρ hρ hall
   have hφf : formula (S := S) (liftN N) f = some φ' := hfeq ▸ hφ'
-  obtain ⟨σA, σP, Γ, P, hQ, hσ, hP, hΓ, hΓl, hR, hS, htpIn, hevs, H, hτ, hE, hEo, hlets, hmean⟩ := hrun hρ hall
+  obtain ⟨σA, σP, Γ, P, hQ, hσ, hP, hexd, hΓ, hΓl, hR, hS, htpIn, hevs, H, hτ, hE, hEo, hlets, hmean⟩ := hrun hρ hall
   have hrule' : ∀ cl ∈ tnf'.clauses, ∀ e ∈ cl.effects, ∀ {lfe : LEff S.voc},
       EffCorr (liftN N) { sg, b, allowTable, held } m e lfe →
       ∃ trig labelOf r rd, EF.triggerToClause cl.trigger = .ok trig ∧ EF.effectRule labelOf trig e = some r ∧
@@ -136,7 +133,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
     run_derivation S table hok hr hF hp hk (hAr hρ hall) hN hC identVar_liftN hσ hP hchk hobk hsfr hha hsup
       hΓ hΓl har hinj hinj' hok0 hoksf hAg hR h0 hrule' hS htpIn hsv hevs
       (fun {_ _ _ _ _} he hc hro hER {_} k hl hx Vs hb N' hw j n v hv hs hj ht ha =>
-        hexd he hc hro hρ hall σA Γ hER k hl hx Vs hb N' hw j n v hv hs hj ht ha)
+        hexd he hc hro hER k hl hx Vs hb N' hw j n v hv hs hj ht ha)
       hrep (by simpa using (show f.plain = true from hplf)) hφf (link_inj hvar (fun x hx => (frontNames_lf hlf).1 x (hfvars x hx)) hone) H hτ
       (E0 := {e | e ∈ φ.names ∨ ∃ φ'', formula (liftN N) f = some φ'' ∧ e ∈ φ''.names})
       (fun e he => .inr ⟨φ', hφf, he⟩) (fun i ev he => hE i ev he) (fun e he o ho => hEo e he o ho) hlets

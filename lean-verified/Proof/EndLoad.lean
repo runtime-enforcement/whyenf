@@ -83,14 +83,17 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
         (∀ r ∈ perClause.flatten.map (EF.guardObligation known),
           (∀ x ∈ ruleOut r, x ∈ N0) ∧ ∀ x ∈ hostVars r.trigger, x ∈ N0) ∧ NamesInj M N0)
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
-    (hexd : ∀ {s0 : Load.St} {e : Enf.Effect} {hh : Enf.Held} {lfe : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
-      EF.Effect.held e = some hh → EffCorr (liftN N) { sg, b, allowTable, held } m e lfe →
-      RuleOf s0 sf l.prog.excuses rd cr →
-      ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
-      (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
-      (σA : Str S.voc.toSignature) (Γ : Set (Obl S.voc)),
-      (∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
-        EffRule M σA known pg tnf' e rd) →
+    (hrun : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
+      (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
+      ∃ (σA σP : Str S.voc.toSignature) (Γ : Set (Obl S.voc)) (P : Str S.voc.toSignature → Prop),
+        (∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
+          ∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ pg.items.map EF.Item.defName →
+            ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0) ∧ CmpOk M (liftN N) σA ∧ P (withObl σA Γ) ∧
+        (∀ {s0 : Load.St} {e : Enf.Effect} {hh : Enf.Held} {lfe : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
+          EF.Effect.held e = some hh → EffCorr (liftN N) { sg, b, allowTable, held } m e lfe →
+          RuleOf s0 sf l.prog.excuses rd cr →
+          (∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
+            EffRule M σA known pg tnf' e rd) →
       ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
       ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
@@ -99,13 +102,7 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
         j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N') →
         (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
           (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N')) v →
-          lfe.xi.sat (withObl σA Γ) v j)
-    (hrun : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
-      (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
-      ∃ (σA σP : Str S.voc.toSignature) (Γ : Set (Obl S.voc)) (P : Str S.voc.toSignature → Prop),
-        (∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
-          ∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ pg.items.map EF.Item.defName →
-            ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0) ∧ CmpOk M (liftN N) σA ∧ P (withObl σA Γ) ∧
+          lfe.xi.sat (withObl σA Γ) v j) ∧
         (∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x)) ∧
         (∀ x ∈ tnf'.letNames, (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ) ∧
         Reord M sf.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) ∧
@@ -142,11 +139,12 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
       ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0) (known := known)
     (fun σA hQ cl hcl e he _ hc => HR hN1 hN2 hNI0 (fun a0 ha hn i => (hQ a0 ha hn i).1)
       (fun a0 ha hn i => (hQ a0 ha hn i).2) cl hcl e he hc)
-    hsv (fun {_ _ _ _ _} he hc hro {_} hρ hall σA Γ hER => hexd he hc hro hρ hall σA Γ (fun items' pc' known' hst' => by
-      rw [hst] at hst'; cases hst'; exact hER)) ?_
+    hsv ?_
   intro ρ hρ hall
-  obtain ⟨σA, σP, Γ, P, hQ, rest⟩ := hrun hρ hall
-  exact ⟨σA, σP, Γ, P, hQ items perClause known hst, rest⟩
+  obtain ⟨σA, σP, Γ, P, hQ, hσ, hP, hexd, rest⟩ := hrun hρ hall
+  exact ⟨σA, σP, Γ, P, hQ items perClause known hst, hσ, hP,
+    fun he hc hro hER => hexd he hc hro (fun items' pc' known' hst' => by rw [hst] at hst'; cases hst'; exact hER),
+    rest⟩
 
 end main
 
