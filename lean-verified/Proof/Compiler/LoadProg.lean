@@ -212,6 +212,20 @@ theorem ruleWhen_step {r : EF.RuleDef} {e : Nat} {s t : St} {w : Core.When}
     split at h3 <;> (try split at h3) <;> first | exact pure_step h3 | exact throw_step h3
   exact s1.trans (s2.trans (pure_step h4))
 
+theorem throw_not {α : Type} {msg : String} {s t : St} {a : α} : ¬ Runs (throw msg : LM α) s a t := by
+  simp [Runs, throw, throwThe, MonadExceptOf.throw, StateT.run, StateT.lift, bind, Except.bind]
+
+theorem ruleEventCheck_is {n : String} {s t : St} {u : Unit} (h : Runs (ruleEventCheck n) s u t) :
+    s.orders.find n = none ∧ t = s := by
+  unfold ruleEventCheck at h
+  obtain ⟨s', t1, h1, h2⟩ := runs_bind h
+  obtain ⟨rfl, rfl⟩ := runs_get h1
+  split at h2
+  · exact absurd h2 throw_not
+  · rename_i hc
+    obtain ⟨-, rfl⟩ := runs_pure h2
+    exact ⟨by simpa using hc, rfl⟩
+
 theorem rule_step {rules : Array EF.RuleDef} {ex ex' : Array (List Core.Clause)} {i : Nat}
     {s t : St} {r : Core.Rule} (h : Runs (rule rules ex i) s (r, ex') t) : Step s t := by
   unfold rule at h
@@ -222,7 +236,9 @@ theorem rule_step {rules : Array EF.RuleDef} {ex ex' : Array (List Core.Clause)}
   obtain ⟨⟨exc, exl⟩, t2, h3, h4⟩ := runs_bind h2
   obtain ⟨w, t3, h5, h6⟩ := runs_bind h4
   obtain ⟨ev, t4, h7, h8⟩ := runs_bind h6
-  obtain ⟨as, t5, h9, h10⟩ := runs_bind h8
+  obtain ⟨_, t4', h7', h8'⟩ := runs_bind h8
+  obtain ⟨-, rfl⟩ := ruleEventCheck_is h7'
+  obtain ⟨as, t5, h9, h10⟩ := runs_bind h8'
   exact (clause_step h1).trans ((ruleExcuse_step h3).trans ((ruleWhen_step h5).trans
     ((number_step h7).trans ((mapM_step (fun _ _ _ _ h => term_step h) h9).trans (pure_step h10)))))
 

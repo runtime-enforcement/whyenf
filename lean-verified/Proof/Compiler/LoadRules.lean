@@ -35,7 +35,8 @@ def ExcuseIs (s0 sf : St) (exs : List (List Core.Clause)) (rd : EF.RuleDef) (tri
 
 /-- The rule `r` of the engine comes from the rule `rd` of the `.ef` program. -/
 def RuleOf (s0 sf : St) (exs : List (List Core.Clause)) (rd : EF.RuleDef) (r : Core.Rule) : Prop :=
-  LoadedIn s0 sf rd.trigger [] r.trigger ∧ sf.numbers.find rd.event = some r.event ∧
+  LoadedIn s0 sf rd.trigger [] r.trigger ∧
+    (sf.numbers.find rd.event = some r.event ∧ sf.orders.find rd.event = none) ∧
     r.cause = (rd.action == .cause) ∧ ArgsIn s0 sf rd.params r.args ∧
     ∃ e, WhenIs rd e r.when ∧ ExcuseIs s0 sf exs rd r.trigger e
 
@@ -48,7 +49,7 @@ theorem ruleOf_mono {s0 s0' sf sf' : St} {exs exs' : List (List Core.Clause)} (h
     (hf : Step sf sf') (hx : exs <+: exs') (hokf : Ok sf) {rd : EF.RuleDef} {r : Core.Rule}
     (h : RuleOf s0 sf exs rd r) : RuleOf s0' sf' exs' rd r := by
   obtain ⟨ht, hn, hc, ⟨s1, t1, ha, ha0, haf⟩, e, hw, hx'⟩ := h
-  refine ⟨loadedIn_mono h0 hf ht, (hf hokf).1.numbers _ _ hn, hc, ⟨s1, t1, ha, h0.trans ha0, haf.trans hf⟩,
+  refine ⟨loadedIn_mono h0 hf ht, ⟨(hf hokf).1.numbers _ _ hn.1, by rw [(hf hokf).2.2]; exact hn.2⟩, hc, ⟨s1, t1, ha, h0.trans ha0, haf.trans hf⟩,
     e, hw, ?_⟩
   unfold ExcuseIs at hx' ⊢
   split at hx'
@@ -67,9 +68,6 @@ theorem whenOf_is {rd : EF.RuleDef} {e : Nat} {s t : St} {w : Core.When} (h : Ru
   · obtain ⟨rfl, rfl⟩ := runs_pure h; rename_i n hd ho; exact ⟨⟨rfl, hd, ho⟩, rfl⟩
   · exact absurd h (by simp [Runs, throw, throwThe, MonadExceptOf.throw, StateT.run, StateT.lift,
       bind, StateT.bind, Except.bind])
-
-theorem throw_not {α : Type} {msg : String} {s t : St} {a : α} : ¬ Runs (throw msg : LM α) s a t := by
-  simp [Runs, throw, throwThe, MonadExceptOf.throw, StateT.run, StateT.lift, bind, Except.bind]
 
 theorem ruleWhen_is {rd : EF.RuleDef} {e : Nat} {s t : St} {w : Core.When} (h : Runs (ruleWhen rd e) s w t) :
     WhenIs rd e w ∧ (0 < e → w ≠ .now) ∧ t = s := by
@@ -171,7 +169,9 @@ theorem rule_out {rules : Array EF.RuleDef} {ex ex' : Array (List Core.Clause)} 
   obtain ⟨⟨exc, exl⟩, t2, h3, h4⟩ := runs_bind h2
   obtain ⟨w, t3, h5, h6⟩ := runs_bind h4
   obtain ⟨ev, t4, h7, h8⟩ := runs_bind h6
-  obtain ⟨as, t5, h9, h10⟩ := runs_bind h8
+  obtain ⟨_, t4', h7', h8'⟩ := runs_bind h8
+  obtain ⟨hord, rfl⟩ := ruleEventCheck_is h7'
+  obtain ⟨as, t5, h9, h10⟩ := runs_bind h8'
   obtain ⟨heq, rfl⟩ := runs_pure h10
   simp only [Prod.mk.injEq] at heq
   obtain ⟨rfl, rfl⟩ := heq
@@ -183,7 +183,8 @@ theorem rule_out {rules : Array EF.RuleDef} {ex ex' : Array (List Core.Clause)} 
   refine ⟨rd, hrd, hpre, hsz', s1.trans (s2.trans s5), ⟨⟨[], x, s, t1, h1, Step.refl _, s2.trans s5⟩, ?_, rfl,
     ⟨_, _, h9, s1.trans s2, Step.refl _⟩, exc, hw, ?_⟩, fun hn => ?_⟩
   · have ok2 := ((s1.trans s2) hok).2.1
-    exact (s5 ok2).1.numbers _ _ hnum
+    refine ⟨(s5 ok2).1.numbers _ _ hnum, ?_⟩
+    rw [(s5 ok2).2.2]; exact hord
   · unfold ExcuseIs at hexc ⊢
     split at hexc
     · exact hexc

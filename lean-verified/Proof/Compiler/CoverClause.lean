@@ -259,7 +259,7 @@ variable {S : Sem V} {M : EFNames V}
 theorem rule_event {s0 sf : Load.St} {exs : List (List Core.Clause)} {rd : EF.RuleDef} {cr : Core.Rule}
     (hof : RuleOf s0 sf exs rd cr) (hA : Agree M sf) {er : enfflash_core.engine.Rule V}
     (hl : liftRule cr = some er) : er.event = M.rel rd.event := by
-  obtain ⟨-, hn, -⟩ := hof
+  obtain ⟨-, ⟨hn, -⟩, -⟩ := hof
   have h1 := hA.rel _ _ hn
   simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
     Option.some.injEq] at hl

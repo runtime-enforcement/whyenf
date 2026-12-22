@@ -57,7 +57,7 @@ theorem rule_eff (hA : Agree M sf) (hC : Compat M N) {s0 : Load.St} (hok0 : Ok s
   have fa : r'.action = r.action := by rw [hshape]
   have fd : r'.delay = r.delay := by rw [hshape]
   have fo : r'.tpOffset = r.tpOffset := by rw [hshape]
-  obtain ⟨-, hev, hcause, hargs, x, hwhen, -⟩ := hof
+  obtain ⟨-, ⟨hev, -⟩, hcause, hargs, x, hwhen, -⟩ := hof
   simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
     Option.some.injEq] at hl
   obtain ⟨ev, hev', ets, hets, w, hw, ec, -, rfl⟩ := hl

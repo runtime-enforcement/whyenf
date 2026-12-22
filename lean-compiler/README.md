@@ -350,3 +350,6 @@ programs pass.
   `_ep0 == owner(_ep0, dataid)`, so a deletion was excused only when the data equals its owner.
   `snowTriggerToClause` and `exactTriggerToClause` now reject such formulas (`freshApart`, with
   the total `F.allVars`). Same output on all test programs.
+
+The loader rejects a rule whose event is an aggregation (`ruleEventCheck`): the engine stores
+an aggregation's rows with their columns reordered, and a rule's arguments are not.

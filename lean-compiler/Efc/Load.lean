@@ -416,6 +416,10 @@ def ruleWhen (r : RuleDef) (excuse : Nat) : LM Core.When := do
   checkWhen excuse when
   pure when
 
+/-- A rule's event is not an aggregation: those have their columns reordered. -/
+def ruleEventCheck (n : String) : LM Unit := do
+  if ((← get).orders.find n).isSome then throw s!"the rule's event {n} is an aggregation"
+
 /-- A rule of the engine, and the excuses so far. -/
 def rule (rules : Array RuleDef) (excuseList : Array (List Core.Clause)) (i : Nat) :
     LM (Core.Rule × Array (List Core.Clause)) := do
@@ -424,6 +428,7 @@ def rule (rules : Array RuleDef) (excuseList : Array (List Core.Clause)) (i : Na
   let (excuse, excuseList) ← ruleExcuse r trigger excuseList
   let when ← ruleWhen r excuse
   let event ← number r.event
+  ruleEventCheck r.event
   let args ← r.params.mapM term
   pure ({ cause := r.action == .cause, event, args, when, trigger }, excuseList)
 
