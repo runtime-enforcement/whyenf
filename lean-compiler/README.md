@@ -386,7 +386,10 @@ future, and all 17 are suppressed or unused, never caused, so the output is unch
 A let that some effect suppresses (`letSuppressed`: a `Sup_x` effect), and that is not forced
 or probed into a filter, must have an exact switch (`filterWeaker false` filter and exact
 guards), so that its rows imply its switch; none of the 332 benchmarks has an inexact one.
-Every suppressed `.now` let, filter lets included, must also bind the variables that `compileLets` closes in its switch formula
+A suppressed filter let whose guards are inexact (a function argument) and that is not caused
+gets an exact clause (`exactClause`, `snowExactTriggerToClause`): this changes the output of 5
+benchmarks (`deletion`, `gdpr`, `examples/extensions/functions`), where the wildcard made the
+let hold for events the formula does not match. Every suppressed `.now` let, filter lets included, must also bind the variables that `compileLets` closes in its switch formula
 (`switchBinds`): each is a variable argument of an atom of every list of guards, or of a
 conjunct of the filter, so that it has a value wherever the trigger holds. None of the 332
 benchmarks is refused (332/332 unchanged).

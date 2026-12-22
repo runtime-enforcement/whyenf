@@ -75,10 +75,14 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
         = .possible [tr] ∧
       (caused tl.name = true → Enf.isPast tr.filter = true) ∧
       ∃ f', Enf.makePastOnly true tr.filter = .ok f' ∧ pos = { tr with filter := f' } ∧
-        (suppressed tl.name = true → tl.forceFilter = false → tl.probeFilter = false →
-          EF.filterWeaker false pos.filter = true ∧ pos.guards.all (·.all EF.exactGuard) = true) ∧
-        (suppressed tl.name = true → EF.switchBinds tl.args pos = true)) ∨
-     (caused tl.name = false ∧ tl' = tl)) := by
+        (suppressed tl.name = true → tl.forceFilter = false →
+          EF.filterWeaker false pos.filter = true ∧
+          (pos.guards.all (·.all EF.exactGuard) = true ∨ tl'.exactClause = true)) ∧
+        (suppressed tl.name = true → tl.forceFilter = true → EF.filterWeaker false (EF.triggerFormula pos) = true) ∧
+        (suppressed tl.name = true → EF.switchBinds tl.args pos = true) ∧
+        (tl'.exactClause = true → suppressed tl.name = true ∧ caused tl.name = false ∧
+          tl.forceFilter = false ∧ tl.probeFilter = true ∧ tl.bodyNeg = none ∧ pos.guards.length = 1)) ∨
+     (caused tl.name = false ∧ tl' = { tl with exactClause := false })) := by
   unfold EF.rebuildNow at h
   split at h
   · rename_i p0 hsp
@@ -91,27 +95,46 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
           simp [throw, throwThe, MonadExceptOf.throw] at h
         · rw [if_neg (by simpa using hc)] at h
           obtain ⟨f', hf', h⟩ := bind_ok' h
-          by_cases hx : (suppressed tl.name && !tl.forceFilter && !tl.probeFilter &&
-              !(EF.filterWeaker false f' && tr.guards.all (·.all EF.exactGuard))) = true
+          simp only at h
+          generalize hE : (suppressed tl.name && !tl.forceFilter && tl.probeFilter && !caused tl.name &&
+            tl.bodyNeg.isNone && !tr.guards.all (·.all EF.exactGuard) && tr.guards.length == 1) = E at h
+          by_cases hx : (suppressed tl.name && !tl.forceFilter &&
+              !(EF.filterWeaker false f' && (tr.guards.all (·.all EF.exactGuard) || E))) = true
           · rw [if_pos hx] at h; simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
           rw [if_neg hx] at h
+          by_cases hx' : (suppressed tl.name && tl.forceFilter &&
+              !EF.filterWeaker false (EF.triggerFormula { tr with filter := f' })) = true
+          · rw [if_pos hx'] at h; simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+          rw [if_neg hx'] at h
           by_cases hy : (suppressed tl.name && !EF.switchBinds tl.args { tr with filter := f' }) = true
           · rw [if_pos hy] at h; simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
           rw [if_neg hy] at h
           simp only [pure, Except.pure, Except.ok.injEq, bind, Except.bind] at h
           subst h
           simp only [Option.some.injEq, Enf.Switch.now.injEq] at hs
-          refine ⟨rfl, rfl, .inl ⟨b, allowTable, held, m, vars, body, tr, hf, htr, ?_, f', hf', hs.symm, ?_, ?_⟩⟩
+          refine ⟨rfl, rfl, .inl ⟨b, allowTable, held, m, vars, body, tr, hf, htr, ?_, f', hf', hs.symm, ?_, ?_, ?_, ?_⟩⟩
           · intro hct; by_contra hp; exact hc ⟨hct, by simpa using hp⟩
-          · intro hsu hff hpf
+          · intro hsu hff
             subst hs
-            simp only [hsu, hff, hpf, Bool.not_false, Bool.true_and, Bool.not_eq_true',
-              Bool.and_eq_false_iff] at hx
-            simpa [Bool.and_eq_true] using hx
+            simp only [hsu, hff, Bool.not_false, Bool.true_and] at hx
+            show _ ∧ (_ ∨ E = true)
+            revert hx
+            cases EF.filterWeaker false f' <;> cases tr.guards.all (·.all EF.exactGuard) <;> cases E <;> simp
+          · intro hsu hff
+            subst hs
+            simp only [hsu, hff, Bool.true_and, Bool.not_eq_true'] at hx'
+            simpa using hx'
           · intro hsu
             subst hs
             simp only [hsu, Bool.true_and, Bool.not_eq_true'] at hy
             simpa using hy
+          · intro hE'
+            subst hs
+            simp only at hE'
+            rw [hE'] at hE
+            simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, Option.isNone_iff_eq_none] at hE
+            obtain ⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, -⟩, h7⟩ := hE
+            exact ⟨h1, h4, h2, h3, h5, h7⟩
       all_goals simp [throw, throwThe, MonadExceptOf.throw] at h
     · by_cases hc : caused tl.name = true
       · rw [if_pos hc] at h; simp [throw, throwThe, MonadExceptOf.throw] at h

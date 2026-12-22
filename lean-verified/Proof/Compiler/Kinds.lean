@@ -20,13 +20,14 @@ theorem cm_liftM {α : Type} {e : Except String α} {a : α} {n n' : ℕ}
 
 /-- What item a switch of a let gives (the facts that the C2 theorems need). -/
 def KindOf (sg : Efc.Sig) (letMap : Efc.AMap Efc.Enf.TLet) (args : List (Efc.TVar × Option Efc.Ty))
-    (ff held : Bool) : Efc.Enf.Switch → EF.Item → Prop
+    (ff held ex : Bool) : Efc.Enf.Switch → EF.Item → Prop
   | .now t, .let_ d =>
     (ff = true ∧ EF.filterWeaker true (EF.triggerFormula t) = true ∧
       d.clause = { patterns := [], filter := EF.filterOf (EF.triggerFormula t) }) ∨
     (ff = false ∧ (args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true ∧
       d.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)) ∧
-      ∃ n n', (EF.snowTriggerToClause sg letMap t).run n = .ok (d.clause, n'))
+      ∃ n n', (if ex then EF.snowExactTriggerToClause sg letMap t
+        else EF.snowTriggerToClause sg letMap t).run n = .ok (d.clause, n'))
   | .once iv t, .table d => d.remove = none ∧ d.lagged = false ∧ d.window = EF.intervalToWindow iv ∧
     d.columns = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)) ∧
     (if held then EF.filterWeaker false t.filter = true ∧
@@ -47,10 +48,10 @@ def KindOf (sg : Efc.Sig) (letMap : Efc.AMap Efc.Enf.TLet) (args : List (Efc.TVa
   | _, _ => False
 
 theorem compileLet_kind {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : String} {label : Option String}
-    {args : List (Efc.TVar × Option Efc.Ty)} {ff pf held : Bool} {sw : Efc.Enf.Switch}
+    {args : List (Efc.TVar × Option Efc.Ty)} {ff pf held ex : Bool} {sw : Efc.Enf.Switch}
     {it : EF.Item} {n n' : ℕ}
-    (h : (EF.compileLet sg letMap nm label args ff pf sw held).run n = .ok (it, n')) :
-    KindOf sg letMap args ff held sw it := by
+    (h : (EF.compileLet sg letMap nm label args ff pf sw held ex).run n = .ok (it, n')) :
+    KindOf sg letMap args ff held ex sw it := by
   cases sw with
   | since iv l r =>
     simp only [EF.compileLet] at h
@@ -89,17 +90,18 @@ theorem compileLet_kind {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : St
         · obtain ⟨_, _, -, h⟩ := cm_bind h; obtain ⟨rfl, -⟩ := cm_pure h; exact .inl ⟨hff, hw, rfl⟩
       · obtain ⟨_, _, -, h⟩ := cm_bind h; obtain ⟨rfl, -⟩ := cm_pure h; exact .inl ⟨hff, hw, rfl⟩
     · rename_i hff
-      obtain ⟨y, n2, hy, h⟩ := cm_bind h
       have hff' : ff = false := by simpa using hff
       have hpa : (args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true := by
         simpa [hff'] using hp
-      split at h
-      · split at h
-        · exact (cm_throw_bind h).elim
+      split at h <;> rename_i hex <;>
+      · obtain ⟨y, n2, hy, h⟩ := cm_bind h
+        split at h
+        · split at h
+          · exact (cm_throw_bind h).elim
+          · obtain ⟨_, _, -, h⟩ := cm_bind h; obtain ⟨rfl, -⟩ := cm_pure h
+            exact .inr ⟨hff', hpa, rfl, n1, n2, by simpa [hex] using hy⟩
         · obtain ⟨_, _, -, h⟩ := cm_bind h; obtain ⟨rfl, -⟩ := cm_pure h
-          exact .inr ⟨hff', hpa, rfl, n1, n2, hy⟩
-      · obtain ⟨_, _, -, h⟩ := cm_bind h; obtain ⟨rfl, -⟩ := cm_pure h
-        exact .inr ⟨hff', hpa, rfl, n1, n2, hy⟩
+          exact .inr ⟨hff', hpa, rfl, n1, n2, by simpa [hex] using hy⟩
   | once iv t =>
     simp only [EF.compileLet] at h
     split at h
@@ -157,9 +159,9 @@ theorem compileLet_kind {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : St
 
 /-- The item of a `.now` let is a let with its (sanitized) name. -/
 theorem compileLet_now_name {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : String} {label : Option String}
-    {args : List (Efc.TVar × Option Efc.Ty)} {ff pf held : Bool} {t : Efc.Enf.Trigger}
+    {args : List (Efc.TVar × Option Efc.Ty)} {ff pf held ex : Bool} {t : Efc.Enf.Trigger}
     {it : EF.Item} {n n' : ℕ}
-    (h : (EF.compileLet sg letMap nm label args ff pf (.now t) held).run n = .ok (it, n')) :
+    (h : (EF.compileLet sg letMap nm label args ff pf (.now t) held ex).run n = .ok (it, n')) :
     ∃ d, it = .let_ d ∧ d.name = EF.san nm := by
   simp only [EF.compileLet] at h
   split at h
@@ -168,18 +170,25 @@ theorem compileLet_now_name {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm 
   split at h
   · exact (cm_throw_bind h).elim
   obtain ⟨_, n1, -, h⟩ := cm_bind h
-  split at h <;>
+  split at h
   · obtain ⟨y, n2, hy, h⟩ := cm_bind h
     split at h
     · split at h
       · exact (cm_throw_bind h).elim
       · obtain ⟨_, _, -, h⟩ := cm_bind h; obtain ⟨rfl, -⟩ := cm_pure h; exact ⟨_, rfl, rfl⟩
     · obtain ⟨_, _, -, h⟩ := cm_bind h; obtain ⟨rfl, -⟩ := cm_pure h; exact ⟨_, rfl, rfl⟩
+  · split at h <;>
+    · obtain ⟨y, n2, hy, h⟩ := cm_bind h
+      split at h
+      · split at h
+        · exact (cm_throw_bind h).elim
+        · obtain ⟨_, _, -, h⟩ := cm_bind h; obtain ⟨rfl, -⟩ := cm_pure h; exact ⟨_, rfl, rfl⟩
+      · obtain ⟨_, _, -, h⟩ := cm_bind h; obtain ⟨rfl, -⟩ := cm_pure h; exact ⟨_, rfl, rfl⟩
 
 /-- What an item of a variant of a let is. -/
 def FromVariant (sg : Efc.Sig) (letMap : Efc.AMap Efc.Enf.TLet) (mh en : List String)
     (cl : Efc.Enf.TLet) (vname : String) : Option Efc.Enf.Switch → EF.Item → Prop
-  | some sw, it => ∃ it0, KindOf sg letMap cl.args cl.forceFilter (en.contains vname) sw it0 ∧
+  | some sw, it => ∃ it0, KindOf sg letMap cl.args cl.forceFilter (en.contains vname) cl.exactClause sw it0 ∧
       it = (match it0 with
         | .table td => if mh.contains vname then .table (EF.markHeld td) else .table td
         | it0 => it0)
@@ -198,7 +207,7 @@ theorem compileVariant_from {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {mh 
     have tail : ∀ {x : Except String Unit}, x = .ok () →
         (do x
             let d ← StateT.run (EF.compileLet sg letMap vname label cl.args cl.forceFilter cl.probeFilter sw
-              (en.contains vname)) n
+              (en.contains vname) cl.exactClause) n
             pure (match d.1 with
               | EF.Item.table td => if mh.contains vname = true then EF.Item.table (EF.markHeld td) else EF.Item.table td
               | it => it, d.2) : Except String (EF.Item × ℕ)) = .ok (it, n') →
@@ -304,7 +313,8 @@ theorem compileLets_now {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {mh en :
     ∃ d0, EF.Item.let_ d0 ∈ items ∧ d0.name = EF.san cl.name ∧
       (cl.args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true ∧
       d0.params = cl.args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)) ∧
-      ∃ n n', (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n') := by
+      ∃ n n', (if cl.exactClause then EF.snowExactTriggerToClause sg letMap t
+        else EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n') := by
   obtain ⟨c, it, c', hv, hit⟩ := compileLets_has h cl hcl
   rw [hs] at hv
   simp only [EF.compileVariant] at hv

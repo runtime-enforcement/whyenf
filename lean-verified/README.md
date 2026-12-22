@@ -770,11 +770,15 @@ is left relates them to the formula the compiler was given.
   clause: `snow_filter_def_means` (Assembly), `kept_snow_filter_row`,
   `kept_snow_filter_switch_plus`, and `kept_snow_filter_switch_minus` for an exact one. So every
   `.now` let kind has its switch meaning in both directions, except the minus direction of the
-  inexact suppressed filter lets noted below. **Open:** 5 benchmarks (`deletion`,
-  `gdpr`, the functions example) suppress a filter let whose clause is inexact (a function
-  argument of a guard becomes a wildcard), so its rows over-approximate its switch; the minus
-  direction for them needs either an exact compilation (fresh variable and equality, as for held
-  tables, changing their output) or a refusal.
+  suppressed filter lets with inexact guards, which get an exact clause (below). 5 benchmarks (`deletion`, `gdpr`, the
+  functions example) suppress a filter let whose guard has a function argument, which the snow
+  clause turned into a wildcard: its rows over-approximated its switch (a deletion request with
+  another owner caused a deletion). `rebuildNow` now marks such a let (`exactClause`: suppressed,
+  not caused, one conjunction of guards) and `compileLet` gives it an exact clause
+  (`snowExactTriggerToClause`: a fresh variable equal to the argument, as for held tables); the
+  minus direction is `kept_snowx_filter_switch_minus` (`snowExactTriggerToClause_exact`,
+  `Proof/Compiler/SnowExact.lean`). Every suppressed let is now exact, and `rebuildNow_now`
+  says so.
   The plus direction against the switch: `switch_body_trigger` (with `kept_let_row`, it gives
   `LetMeansFor … .plus` for the closure of the switch formula as the let's body).
   A kept let of the compiler's items has its counterpart in the program (`kept_let_ref`, from

@@ -129,6 +129,9 @@ structure TLet where
   filterTrigger : Option Trigger
   forceFilter : Bool := false
   probeFilter : Bool := false
+  /-- The clause of the let must hold only where its trigger does (`snowExactTriggerToClause`):
+      set by `rebuildNow` for a suppressed filter let. -/
+  exactClause : Bool := false
   /-- How `clauses` were made: a recipe and the chosen solution's derivation, per type. -/
   checks : List (LetRecipe × Deriv) := []
 

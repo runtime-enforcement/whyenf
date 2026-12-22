@@ -615,9 +615,22 @@ def aggBodyVars (t : Trigger) : Option (List String) := do
     if !((F.allVars t.filter).all fun x => vs.contains (san x.1)) then none
     pure vs
 
+/-- The clause of a let trigger with one conjunction of guards, which holds exactly where the
+    trigger does (given an exact filter): as `snowTriggerToClause`, but an argument of a guard
+    that is neither a variable nor a constant becomes a fresh variable equal to it, not a
+    wildcard (`exactPatterns`). -/
+def snowExactTriggerToClause (sg : Sig) (letMap : AMap TLet) (t : Trigger) : CM EClause :=
+  match t.guards with
+  | [gs] => do
+    if !freshApart t then throw "a variable has the name of a fresh variable (_ep…)"
+    let (gps, gex) ← exactPatterns gs
+    let c ← snowTriggerToClause sg letMap { t with guards := [] }
+    pure { patterns := [gps ++ c.patterns.flatten], filter := mergeFilters (c.filter :: gex) }
+  | _ => throw "a let with several conjunctions of guards cannot be translated exactly"
+
 def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option String)
     (args : List (TVar × Option Ty)) (forceFilter probeFilter : Bool) (sw : Switch)
-    (held : Bool := false) : CM Item := do
+    (held : Bool := false) (exact : Bool := false) : CM Item := do
   let columns := args.map fun (v, t) => (san v.1, t.getD v.2)
   let sname := san name
   match sw with
@@ -627,6 +640,7 @@ def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option S
     if !forceFilter && !(args.all fun (v, _) => !isPrefix (san v.1) "_ep") then
       throw "a parameter has the name of a fresh variable (_ep…)"
     let clause ← if forceFilter then pure { patterns := [], filter := filterOf (triggerFormula t) }
+      else if exact then snowExactTriggerToClause sg letMap t
       else snowTriggerToClause sg letMap t
     let hasPatterns := !clause.patterns.isEmpty || !clause.patterns.all (·.isEmpty)
     let isFilter := forceFilter || probeFilter || !hasPatterns
@@ -1146,7 +1160,7 @@ def compileVariant (sg : Sig) (letMap : AMap TLet) (markedHeld excuseNames : Lis
       | .once .. => pure ()
       | _ => throw s!"the held table {vname} is not a once table"
     let (it, c) ← (compileLet sg letMap vname label cl.args cl.forceFilter cl.probeFilter sw
-      (excuseNames.contains vname)).run counter
+      (excuseNames.contains vname) cl.exactClause).run counter
     let it := match it with
       | .table td => if markedHeld.contains vname then .table (markHeld td) else .table td
       | it => it
@@ -1682,16 +1696,22 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : Strin
         else do
           let f' ← Enf.makePastOnly true tr.filter
           let t' : Trigger := { tr with filter := f' }
-          -- the rows of a suppressed let must imply its switch: its clause must be exact
-          if suppressed tl.name && !tl.forceFilter && !tl.probeFilter &&
-              !(filterWeaker false t'.filter && t'.guards.all (·.all exactGuard)) then
+          -- the rows of a suppressed let must imply its switch: its clause must be exact; a
+          -- filter let that is only suppressed gets an exact clause for its guards
+          let exG := t'.guards.all (·.all exactGuard)
+          let exact := suppressed tl.name && !tl.forceFilter && tl.probeFilter && !caused tl.name &&
+            tl.bodyNeg.isNone && !exG && t'.guards.length == 1
+          if suppressed tl.name && !tl.forceFilter && !(filterWeaker false t'.filter && (exG || exact)) then
+            throw s!"the let {tl.name} is suppressed but its switch is not exact"
+          else if suppressed tl.name && tl.forceFilter && !filterWeaker false (triggerFormula t') then
             throw s!"the let {tl.name} is suppressed but its switch is not exact"
           else if suppressed tl.name && !switchBinds tl.args t' then
             throw s!"the let {tl.name} is suppressed but its switch does not bind its variables"
-          else pure { tl with switchPos := some (.now t') }
+          else pure { tl with switchPos := some (.now t'), exactClause := exact }
       | _ => throw s!"the switch of the let {tl.name} does not replay"
-    | none => if caused tl.name then throw s!"the switch of the let {tl.name} has no replay" else pure tl
-  | _ => pure tl
+    | none => if caused tl.name then throw s!"the switch of the let {tl.name} has no replay"
+      else pure { tl with exactClause := false }
+  | _ => pure { tl with exactClause := false }
 
 /-- The formula's clauses rebuilt by `replay` from the derivation of the solution, which is
     how they were checked when they were made (`replaySols`), and the lets' clauses rebuilt
