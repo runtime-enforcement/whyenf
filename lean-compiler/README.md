@@ -383,6 +383,9 @@ otherwise `makePastOnly true` under-approximates it, and the engine's rows of th
 miss some models of its body. That is fine for a suppressed let (a row still implies the body),
 but not for a caused one. Of the 332 benchmarks, 17 keep a let whose normalized filter reads the
 future, and all 17 are suppressed or unused, never caused, so the output is unchanged (332/332).
+A let that some effect suppresses (`letSuppressed`: a `Sup_x` effect), and that is not forced
+or probed into a filter, must have an exact switch (`filterWeaker false` filter and exact
+guards), so that its rows imply its switch; none of the 332 benchmarks has an inexact one.
 
 `normalizeTrigger` refuses a trigger with a quantifier in its filter or guards, as
 `quantStep` does for held lets: pulling a guard out of a quantifier would free its variable.

@@ -1645,9 +1645,13 @@ def Effect.caused : Effect → Option String
 def letCaused (tnf : TNFormula) (x : String) : Bool :=
   tnf.clauses.any fun c => c.effects.any fun e => Effect.caused e == some ("Cau_" ++ x)
 
+/-- Some effect causes the suppression obligation of the let `x`. -/
+def letSuppressed (tnf : TNFormula) (x : String) : Bool :=
+  tnf.clauses.any fun c => c.effects.any fun e => Effect.caused e == some ("Sup_" ++ x)
+
 /-- The switch of a `.now` let, made again from its body (`typeLet`); a let that is caused
     must not read the future, which its switch would under-approximate. -/
-def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused : String → Bool) (tl : TLet) :
+def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : String → Bool) (tl : TLet) :
     Except String TLet :=
   match tl.switchPos with
   | some (.now _) =>
@@ -1659,7 +1663,12 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused : String → Bool)
           throw s!"the let {tl.name} is caused but reads the future"
         else do
           let f' ← Enf.makePastOnly true tr.filter
-          pure { tl with switchPos := some (.now { tr with filter := f' }) }
+          let t' : Trigger := { tr with filter := f' }
+          -- the rows of a suppressed let must imply its switch: its clause must be exact
+          if suppressed tl.name && !tl.forceFilter && !tl.probeFilter &&
+              !(filterWeaker false t'.filter && t'.guards.all (·.all exactGuard)) then
+            throw s!"the let {tl.name} is suppressed but its switch is not exact"
+          pure { tl with switchPos := some (.now t') }
       | _ => throw s!"the switch of the let {tl.name} does not replay"
     | none => if caused tl.name then throw s!"the switch of the let {tl.name} has no replay" else pure tl
   | _ => pure tl
@@ -1680,7 +1689,7 @@ def revalidateClauses (sg : Sig) (tnf : TNFormula) : Except String TNFormula :=
 
 /-- `revalidateClauses`, after the switches of the `.now` lets are made again (`rebuildNow`). -/
 def revalidate (sg : Sig) (tnf : TNFormula) : Except String TNFormula := do
-  let letMap ← tnf.letMap.mapM fun (k, tl) => do pure (k, ← rebuildNow sg tnf.nowReplays (letCaused tnf) tl)
+  let letMap ← tnf.letMap.mapM fun (k, tl) => do pure (k, ← rebuildNow sg tnf.nowReplays (letCaused tnf) (letSuppressed tnf) tl)
   revalidateClauses sg { tnf with letMap }
 
 /-- `compile`, on the clauses that `revalidate` rebuilds. -/

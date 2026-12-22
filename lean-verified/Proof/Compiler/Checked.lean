@@ -11,7 +11,7 @@ open Efc
 theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {prog : EF.Program}
     (h : EF.compileChecked sg py tnf = .ok prog) :
     ∃ tnf' : Enf.TNFormula, EF.compile sg py tnf' = .ok prog ∧
-      tnf.letMap.mapM (fun (k, tl) => do pure (k, ← EF.rebuildNow sg tnf.nowReplays (EF.letCaused tnf) tl))
+      tnf.letMap.mapM (fun (k, tl) => do pure (k, ← EF.rebuildNow sg tnf.nowReplays (EF.letCaused tnf) (EF.letSuppressed tnf) tl))
         = .ok tnf'.letMap ∧
       tnf'.letNames = tnf.letNames ∧
       (∃ b allowTable held m f d, tnf.mainReplay = some ((b, allowTable, held), m, f, d) ∧
@@ -65,8 +65,8 @@ open Efc
 
 /-- **A `.now` let of the checked program has its switch made from its body** by `typeLet`'s
     steps, and, if it is caused, that switch's filter is past-only before `makePastOnly`. -/
-theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused : String → Bool}
-    {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused tl = .ok tl') {pos : Enf.Trigger}
+theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppressed : String → Bool}
+    {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused suppressed tl = .ok tl') {pos : Enf.Trigger}
     (hs : tl'.switchPos = some (.now pos)) :
     tl'.name = tl.name ∧ tl'.args = tl.args ∧
     ((∃ b allowTable held m vars body tr,
@@ -74,7 +74,9 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused : Stri
       Enf.normalizeTrigger { sg, b, allowTable, held } m vars (Enf.Trigger.make (Enf.stripExists body)) true
         = .possible [tr] ∧
       (caused tl.name = true → Enf.isPast tr.filter = true) ∧
-      ∃ f', Enf.makePastOnly true tr.filter = .ok f' ∧ pos = { tr with filter := f' }) ∨
+      ∃ f', Enf.makePastOnly true tr.filter = .ok f' ∧ pos = { tr with filter := f' } ∧
+        (suppressed tl.name = true → tl.forceFilter = false → tl.probeFilter = false →
+          EF.filterWeaker false pos.filter = true ∧ pos.guards.all (·.all EF.exactGuard) = true)) ∨
      (caused tl.name = false ∧ tl' = tl)) := by
   unfold EF.rebuildNow at h
   split at h
@@ -88,11 +90,20 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused : Stri
           simp [throw, throwThe, MonadExceptOf.throw] at h
         · rw [if_neg (by simpa using hc)] at h
           obtain ⟨f', hf', h⟩ := bind_ok' h
-          simp only [pure, Except.pure, Except.ok.injEq] at h
+          by_cases hx : (suppressed tl.name && !tl.forceFilter && !tl.probeFilter &&
+              !(EF.filterWeaker false f' && tr.guards.all (·.all EF.exactGuard))) = true
+          · rw [if_pos hx] at h; simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+          rw [if_neg hx] at h
+          simp only [pure, Except.pure, Except.ok.injEq, bind, Except.bind] at h
           subst h
           simp only [Option.some.injEq, Enf.Switch.now.injEq] at hs
-          refine ⟨rfl, rfl, .inl ⟨b, allowTable, held, m, vars, body, tr, hf, htr, ?_, f', hf', hs.symm⟩⟩
-          intro hct; by_contra hp; exact hc ⟨hct, by simpa using hp⟩
+          refine ⟨rfl, rfl, .inl ⟨b, allowTable, held, m, vars, body, tr, hf, htr, ?_, f', hf', hs.symm, ?_⟩⟩
+          · intro hct; by_contra hp; exact hc ⟨hct, by simpa using hp⟩
+          · intro hsu hff hpf
+            subst hs
+            simp only [hsu, hff, hpf, Bool.not_false, Bool.true_and, Bool.not_eq_true',
+              Bool.and_eq_false_iff] at hx
+            simpa [Bool.and_eq_true] using hx
       all_goals simp [throw, throwThe, MonadExceptOf.throw] at h
     · by_cases hc : caused tl.name = true
       · rw [if_pos hc] at h; simp [throw, throwThe, MonadExceptOf.throw] at h
@@ -112,8 +123,8 @@ open Efc
 
 /-- **A caused `.now` let's switch**, as `kept_now_let_means` takes it: the normalization of its
     recorded body, past-only, and `makePastOnly`'s (identity) result. -/
-theorem caused_now_switch {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused : String → Bool}
-    {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused tl = .ok tl') {pos : Enf.Trigger}
+theorem caused_now_switch {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppressed : String → Bool}
+    {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused suppressed tl = .ok tl') {pos : Enf.Trigger}
     (hs : tl'.switchPos = some (.now pos)) (hc : caused tl.name = true) :
     ∃ b allowTable held m vars body tr f',
       AMap.find reps tl.name = some ((b, allowTable, held), m, vars, body) ∧
@@ -121,7 +132,7 @@ theorem caused_now_switch {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused : S
         = .possible [tr] ∧
       Past tr.filter = true ∧ Enf.makePastOnly true tr.filter = .ok f' ∧ pos = { tr with filter := f' } := by
   obtain ⟨-, -, h | ⟨hnc, -⟩⟩ := rebuildNow_now h hs
-  · obtain ⟨b, a, hd, m, vars, body, tr, hf, hn, hp, f', hmp, hpos⟩ := h
+  · obtain ⟨b, a, hd, m, vars, body, tr, hf, hn, hp, f', hmp, hpos, -⟩ := h
     exact ⟨b, a, hd, m, vars, body, tr, f', hf, hn, hp hc, hmp, hpos⟩
   · rw [hc] at hnc; cases hnc
 

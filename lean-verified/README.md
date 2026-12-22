@@ -742,6 +742,12 @@ is left relates them to the formula the compiler was given.
   (`Proof/Compiler/Checked.lean`) gives the normalization, the past-only filter of a caused let
   and the `makePastOnly` result, and `checked_main` the rebuilt let map; `caused_now_switch`
   states them as `kept_now_let_means` takes them (`Past` is now the compiler's `isPast`).
+  **Design note.** A suppressed let's rows need not imply its *body*: a switch that reads the
+  future is under-approximated (`makePastOnly`), and the future part is enforced by other
+  obligations (e.g. a delayed `Cau_` rule for an `EVENTUALLY`). So C3 states a let's meaning
+  against its *switch* (the formula `TLet.bodyPos` is made from), and C4 relates the switch to
+  the let's body. For the minus direction the compiler now refuses a suppressed `.now` let with
+  an inexact switch (`rebuildNow_now` gives the exactness).
   A kept let of the compiler's items has its counterpart in the program (`kept_let_ref`, from
   `c2_global`'s map, unique names and `itemRef_name`), and a non-filter let of the program is
   loaded as a definition (`let_loaded`, from `load_full`). On the compiler's side, a `.now` let that is not forced
