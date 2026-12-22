@@ -87,5 +87,6 @@ import Proof.HeldRow
 import Proof.EvTime
 import Proof.TableRow
 import Proof.Compiler.ExDelayA
+import Proof.Compiler.ExDelayB
 import Proof.Compiler.ExcuseEf
 import Proof.Final
