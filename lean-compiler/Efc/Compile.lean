@@ -1740,7 +1740,8 @@ def letPols (tnf : TNFormula) : List (String × Bool) :=
 /-- The switch of a `.now` let, made again from its body (`typeLet`); a let that is caused
     must not read the future, which its switch would under-approximate. -/
 def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : String → Bool) (tl : TLet)
-    (strict : Bool := true) (need needMinus : String → Bool := fun _ => false) : Except String TLet :=
+    (strict : Bool := true) (need needMinus : String → Bool := fun _ => false)
+    (needPlus : String → Bool := fun _ => false) : Except String TLet :=
   match tl.switchPos with
   | some (.now _) =>
     match AMap.find reps tl.name with
@@ -1767,6 +1768,9 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : Strin
             throw s!"the let {tl.name} is suppressed but its switch is not exact"
           else if minus && !switchBinds tl.args t' then
             throw s!"the let {tl.name} is suppressed but its switch does not bind its variables"
+          -- an exact clause gives only rows that satisfy the body, not all of them
+          else if exact && needPlus tl.name then
+            throw s!"the let {tl.name} has an exact clause but occurs negatively"
           else pure { tl with switchPos := some (.now t'), exactClause := exact }
       | _ => throw s!"the switch of the let {tl.name} does not replay"
     | none => if caused tl.name || (strict && (suppressed tl.name || need tl.name)) then throw s!"the switch of the let {tl.name} has no replay"
@@ -1819,8 +1823,9 @@ def revalidate (sg : Sig) (tnf : TNFormula) (strict : Bool := true) : Except Str
   let pols := letPols tnf
   let need (x : String) : Bool := strict && pols.any (·.1 == x)
   let needMinus (x : String) : Bool := strict && pols.contains (x, true)
+  let needPlus (x : String) : Bool := strict && pols.contains (x, false)
   let letMap ← tnf.letMap.mapM fun (k, tl) => do
-    pure (k, ← rebuildNow sg tnf.nowReplays (letCaused tnf) (letSuppressed tnf) tl strict need needMinus)
+    pure (k, ← rebuildNow sg tnf.nowReplays (letCaused tnf) (letSuppressed tnf) tl strict need needMinus needPlus)
   revalidateClauses sg { tnf with letMap }
 
 /-- `compile`, on the clauses that `revalidate` rebuilds. -/

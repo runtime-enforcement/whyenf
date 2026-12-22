@@ -14,7 +14,8 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
       EF.nowRecipesOk tnf' = true ∧
       tnf.letMap.mapM (fun (k, tl) => do pure (k, ← EF.rebuildNow sg tnf.nowReplays (EF.letCaused tnf)
         (EF.letSuppressed tnf) tl true (fun x => true && (EF.letPols tnf).any (·.1 == x))
-        (fun x => true && (EF.letPols tnf).contains (x, true)))) = .ok tnf'.letMap ∧
+        (fun x => true && (EF.letPols tnf).contains (x, true))
+        (fun x => true && (EF.letPols tnf).contains (x, false)))) = .ok tnf'.letMap ∧
       tnf'.letNames = tnf.letNames ∧
       (∃ b allowTable held m f d, tnf.mainReplay = some ((b, allowTable, held), m, f, d) ∧
         Enf.replay { sg, b, allowTable, held } m .cau f d = some (tnf'.clauses.take tnf'.mainCount)) ∧
@@ -80,8 +81,8 @@ open Efc
 /-- **A `.now` let of the checked program has its switch made from its body** by `typeLet`'s
     steps; if it is caused, suppressed or occurs (`need`), that switch's filter is past-only
     before `makePastOnly`; if it is suppressed or occurs positively (`needMinus`), it is exact. -/
-theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppressed need needMinus : String → Bool}
-    {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused suppressed tl true need needMinus = .ok tl')
+theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppressed need needMinus needPlus : String → Bool}
+    {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused suppressed tl true need needMinus needPlus = .ok tl')
     {pos : Enf.Trigger} (hs : tl'.switchPos = some (.now pos)) :
     tl'.name = tl.name ∧ tl'.args = tl.args ∧
     ((∃ b allowTable held m vars body tr,
@@ -97,7 +98,8 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
           EF.filterWeaker false (EF.triggerFormula pos) = true) ∧
         (suppressed tl.name = true ∨ needMinus tl.name = true → EF.switchBinds tl.args pos = true) ∧
         (tl'.exactClause = true → suppressed tl.name = true ∧ caused tl.name = false ∧
-          tl.forceFilter = false ∧ tl.probeFilter = true ∧ tl.bodyNeg = none ∧ pos.guards.length = 1)) ∨
+          tl.forceFilter = false ∧ tl.probeFilter = true ∧ tl.bodyNeg = none ∧ pos.guards.length = 1 ∧
+          needPlus tl.name = false)) ∨
      (caused tl.name = false ∧ suppressed tl.name = false ∧ need tl.name = false ∧
        tl' = { tl with exactClause := false })) := by
   unfold EF.rebuildNow at h
@@ -123,6 +125,9 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
         split at h
         · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
         rename_i hy
+        split at h
+        · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+        rename_i hz
         simp only [pure, Except.pure, Except.ok.injEq, bind, Except.bind] at h
         subst h
         simp only [Option.some.injEq, Enf.Switch.now.injEq] at hs
@@ -151,7 +156,8 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
           rw [hE'] at hE
           simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, Option.isNone_iff_eq_none] at hE
           obtain ⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, -⟩, h7⟩ := hE
-          exact ⟨h1, h4, h2, h3, h5, h7⟩
+          refine ⟨h1, h4, h2, h3, h5, h7, ?_⟩
+          rw [← hE'] at hz; exact (by simpa using hz : E = true ∧ _).2
       all_goals simp [throw, throwThe, MonadExceptOf.throw] at h
     · split at h
       · simp [throw, throwThe, MonadExceptOf.throw] at h
@@ -181,8 +187,8 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
 /-- **A table of the checked program** that is suppressed or occurs positively has an exact add
     trigger that binds its variables (`rebuildNow`), and one with an obligation or that occurs is a
     `once` or `since` table. -/
-theorem rebuildNow_table {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppressed need needMinus : String → Bool}
-    {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused suppressed tl true need needMinus = .ok tl')
+theorem rebuildNow_table {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppressed need needMinus needPlus : String → Bool}
+    {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused suppressed tl true need needMinus needPlus = .ok tl')
     {sw : Enf.Switch} (hs : tl'.switchPos = some sw) (hnow : ∀ t, sw ≠ .now t) :
     tl'.name = tl.name ∧ tl'.args = tl.args ∧ tl.switchPos = some sw ∧
       (suppressed tl.name = true ∨ needMinus tl.name = true →
@@ -197,6 +203,8 @@ theorem rebuildNow_table {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused supp
         · simp [throw, throwThe, MonadExceptOf.throw] at h
         · obtain ⟨f', -, h⟩ := bind_ok' h
           simp only at h
+          split at h
+          · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
           split at h
           · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
           split at h
@@ -247,8 +255,8 @@ open Efc
 /-- **A `.now` let's switch** that is caused, suppressed or occurs: the normalization of its
     recorded body, past-only, and `makePastOnly`'s (identity) result. -/
 theorem caused_now_switch {sg : Efc.Sig} {reps : List Enf.NowReplay}
-    {caused suppressed need needMinus : String → Bool}
-    {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused suppressed tl true need needMinus = .ok tl')
+    {caused suppressed need needMinus needPlus : String → Bool}
+    {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused suppressed tl true need needMinus needPlus = .ok tl')
     {pos : Enf.Trigger} (hs : tl'.switchPos = some (.now pos))
     (hc : caused tl.name = true ∨ suppressed tl.name = true ∨ need tl.name = true) :
     ∃ b allowTable held m vars body tr f',

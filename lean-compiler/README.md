@@ -395,7 +395,7 @@ with `strict := false`, whose output is the same where the strict compile succee
 refusals). `efc in-fragment FORMULA SIG [PY]` says whether a program is in the fragment. Strict mode
 refuses a suppressed `.now` let that reads the future (its row at a time-point is that of the
 past-only switch, which does not wait for the future its obligation makes false), or that has no
-replay. Of the 188 benchmarks that compile, 140 are in the fragment; the 48 others all have such a
+replay. Of the 188 benchmarks that compile, 140 passed this check; the 48 others all have such a
 let (`Exists…`, e.g. the violation of `P IMPLIES EVENTUALLY Q`): covering them needs the logic to
 read a suppression obligation of such a let as its body made false, not its row absent.
 
@@ -403,7 +403,7 @@ Strict mode also asks a proved meaning of every let that occurs, in the main for
 the lets after it) in a let's body (`letPols`, from `F.occs`): a `.now`, `once` or `since` let, with a
 past-only switch if it is a `.now` let, and an exact one if it occurs positively (`needMinus`: the
 checks of suppressed lets, without the exact-clause option). This refuses lets that occur and are
-`prev` tables or aggregations (42 programs) or have only a best-effort trigger (10): 88 of the 188
+`prev` tables or aggregations (42 programs) or have only a best-effort trigger (10), or have an exact clause (only some rows) but occur negatively (1): 87 of the 188
 benchmarks that compile are in the fragment, 48 others being the suppressed lets that read the future.
 Strict mode also checks that the recipe of a let with a `.now` replay is made from the replay's
 body (`nowRecipesOk`; `typeLet` records both from the let's body).
