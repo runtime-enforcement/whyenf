@@ -361,9 +361,8 @@ instance : ToSexp (LetDef ν) where
   toSexp le := .list [.atom le.name, toSexp le.enftype, .list (le.args.map fun (x, t) => .list [toSexp x, toSexp t]),
     toSexp le.body, toSexp le.origin]
 
-partial def allExists (f : G ν) : List ν × List (G ν) :=
-  match f.form with
-  | .exists x g => let (xs, fs) := allExists g; (x :: xs, g :: fs)
+def allExists : G ν → List ν × List (G ν)
+  | .mk (.exists x g) _ => let (xs, fs) := allExists g; (x :: xs, g :: fs)
   | _ => ([], [])
 
 partial def allForall (h : G ν) : List ν × G ν := match h.form with
