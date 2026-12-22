@@ -972,6 +972,18 @@ is left relates them to the formula the compiler was given.
   The per-run hypotheses (`hAr`, `hder`, `hrun`, from `Final.lean` to `EndC2`) are asked only of
   admissible traces (`Adm ρ`), as `SoundEnforcer` is: facts such as arities or the events being
   of loaded relations hold only for well-formed input. `har` is asked only of the let names.
+  **`hexd` is now proved in `EndC2`** (`hexd_of`, `Proof/Compiler/HexdOf.lean`, from
+  `ex_delay`): the held let of the effect is the replay's (`heldOk_spec`; the compiler sets the
+  let map's entry from it, `heldFix`, and checks `heldNamesOk`), and its trigger's filter has a
+  formula (`heldOk_filter`, from `pastUnder_some`: `pastUnder` keeps formulas defined). Its
+  table comes from `held_prov` (`Proof/Compiler/HeldProv.lean`): `compileStages` makes it
+  (`stages_held_item`), compression keeps it (`kept_table_ref`), the loader loads it with its
+  window and without an order (`table_loaded`, `winOf_table`), and the engine has it
+  (`table_engine`). In place of `hexd`, `EndC2` assumes `Check.meaningOk l` (like `Check.ok`, a
+  check of the loaded program), that the loader numbers `_tp` and gives it no order (`htpn`,
+  `htpo`), that the engine's windows are the loaded ones (`hw`), and per run that table rows
+  have the relation's arity (`harT`), that the `_tp` rows at `k` are `[tpv k]` (`htp`), and
+  that `≥` on time-points in the tables orders them (`hge`).
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The
