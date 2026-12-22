@@ -858,11 +858,13 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
         let sols := sols.map fun (cs, c, d) => (cs, c, Deriv.ev held d)
         let sols ← liftE (sols.filterMapM fun (clauses, constr) => do
           let cls ← clauses.mapM fun cl => do
-            let trivial := match cl.trigger.filter.form with | .TT => true | _ => false
+            let trivial := cl.trigger.guards.isEmpty && match cl.trigger.filter.form with | .TT => true | _ => false
             if trivial && cl.effects.all (fun | .cau .. => true | _ => false) then
               pure (some { cl with effects := ← cl.effects.mapM (Effect.eventualize (setB ctx.b i) held) })
             else pure none
-          pure ((optAll cls).map (·, constr)))
+          pure (match optAll cls with
+            | some cls => if i.hasZero || cls.any (!·.effects.isEmpty) then some (cls, constr) else none
+            | none => none))
         ok sols
     | .until s i g h =>
       -- `g U_I h` with `0 ∈ I` holds at once if `h` does, and later only if `g` holds now:
@@ -950,7 +952,7 @@ def nextCls (is : List Interval) (cs : List Clause) : Option (List Clause) :=
 def evCls (i : Interval) (held : Option Held) (cauOnly : Bool) (cs : List Clause) :
     Option (List Clause) :=
   cs.mapM fun cl =>
-    let trivial := match cl.trigger.filter.form with | .TT => true | _ => false
+    let trivial := cl.trigger.guards.isEmpty && match cl.trigger.filter.form with | .TT => true | _ => false
     let simple := if cauOnly then cl.effects.all (fun | .cau .. => true | _ => false)
       else cl.effects.all Effect.isSimple
     if trivial && simple then
