@@ -106,12 +106,11 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
         (∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x)) ∧
         (∀ x ∈ tnf'.letNames, (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ) ∧
         Hyp P Γ (liftN N) m ∧
-        (∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ φ.names ∨ (∃ φ', formula (liftN N) f = some φ' ∧
-            ev.e ∈ φ'.names) →
+        (∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ φ.names → (∀ d ∈ lf.lets, N.ev d.name ≠ ev.e) →
           (ev ∈ (runA M sf (pg.items.map EF.Item.defName) items
             (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall)).D i ↔
             ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i)) ∧
-        (∀ e, (e ∈ φ.names ∨ ∃ φ', formula (liftN N) f = some φ' ∧ e ∈ φ'.names) → ∀ o ∈ Γ, e ≠ o.2.1) ∧
+        (∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → ∀ o ∈ Γ, e ≠ o.2.1) ∧
         (∃ obs : List (Obl S.voc), Γ = {o | o ∈ obs} ∧ ∀ k (hk : k < obs.length),
           LetObl (withObl (runA M sf (pg.items.map EF.Item.defName) items
             (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall)) Γ)

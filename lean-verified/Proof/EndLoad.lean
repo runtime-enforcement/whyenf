@@ -115,10 +115,9 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
           ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
             (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i)) ∧
         Hyp P Γ (liftN N) m ∧ σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ ∧
-        (∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ φ.names ∨ (∃ φ', formula (liftN N) f = some φ' ∧
-            ev.e ∈ φ'.names) →
+        (∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ φ.names → (∀ d ∈ lf.lets, N.ev d.name ≠ ev.e) →
           (ev ∈ σA.D i ↔ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i)) ∧
-        (∀ e, (e ∈ φ.names ∨ ∃ φ', formula (liftN N) f = some φ' ∧ e ∈ φ'.names) → ∀ o ∈ Γ, e ≠ o.2.1) ∧
+        (∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → ∀ o ∈ Γ, e ≠ o.2.1) ∧
         (∃ obs : List (Obl S.voc), Γ = {o | o ∈ obs} ∧ ∀ k (hk : k < obs.length),
           LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) {o | o ∈ obs.take k} P obs[k]) ∧
         ∀ d ∈ lf.lets, ∀ B, formula (liftN N) d.body = some B →

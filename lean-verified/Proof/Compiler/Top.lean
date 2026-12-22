@@ -65,7 +65,7 @@ theorem run_derivation (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     (hrep : Enf.replay ctx m .cau f d = some (tnf.clauses.take tnf.mainCount))
     (hpl : f.plain = true) (hφ : formula N f = some φ) (hinjV : Set.InjOn N.var (Vs f))
     (H : Hyp P Γ N m) (hτ : σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)
-    {E0 : Set S.voc.ℰ} (hφE : φ.names ⊆ E0)
+    {E0 : Set S.voc.ℰ}
     (hE : ∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ E0 →
       (ev ∈ σA.D i ↔ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i))
     (hEo : ∀ e ∈ E0, ∀ o ∈ Γ, e ≠ o.2.1)

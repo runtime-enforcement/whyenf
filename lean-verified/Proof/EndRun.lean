@@ -90,10 +90,9 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
           ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
             (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i)) ∧
         Hyp P Γ (liftN N) m ∧ σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ ∧
-        (∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ φ.names ∨ (∃ φ', formula (liftN N) f = some φ' ∧
-            ev.e ∈ φ'.names) →
+        (∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ φ.names → (∀ d ∈ lf.lets, N.ev d.name ≠ ev.e) →
           (ev ∈ σA.D i ↔ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i)) ∧
-        (∀ e, (e ∈ φ.names ∨ ∃ φ', formula (liftN N) f = some φ' ∧ e ∈ φ'.names) → ∀ o ∈ Γ, e ≠ o.2.1) ∧
+        (∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → ∀ o ∈ Γ, e ≠ o.2.1) ∧
         (∃ obs : List (Obl S.voc), Γ = {o | o ∈ obs} ∧ ∀ k (hk : k < obs.length),
           LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) {o | o ∈ obs.take k} P obs[k]) ∧
         ∀ d ∈ lf.lets, ∀ B, formula (liftN N) d.body = some B →
@@ -136,9 +135,9 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
       (fun {_ _ _ _ _} he hc hro hER {_} k hl hx Vs hb hfn N' hw j n v hv hs hj ht ha =>
         hexd he hc hro hER k hl hx Vs hb hfn N' hw j n v hv hs hj ht ha)
       hrep (by simpa using (show f.plain = true from hplf)) hφf (link_inj hvar (fun x hx => (frontNames_lf hlf).1 x (hfvars x hx)) hone) H hτ
-      (E0 := {e | e ∈ φ.names ∨ ∃ φ'', formula (liftN N) f = some φ'' ∧ e ∈ φ''.names})
-      (fun e he => .inr ⟨φ', hφf, he⟩) (fun i ev he => hE i ev he) (fun e he o ho => hEo e he o ho) hlets
-  exact ⟨_, E, Γ', P', 𝒞, C, hOS, fun e he _ => hE0 (.inl he), hob, hP', hrw, hC𝒞, hcov, hmean⟩
+      (E0 := {e | e ∈ φ.names ∧ ∀ d ∈ lf.lets, N.ev d.name ≠ e})
+      (fun i ev he => hE i ev he.1 he.2) (fun e he o ho => hEo e he.1 he.2 o ho) hlets
+  exact ⟨_, E, Γ', P', 𝒞, C, hOS, fun e he hn => hE0 ⟨he, hn⟩, hob, hP', hrw, hC𝒞, hcov, hmean⟩
 
 end main
 
