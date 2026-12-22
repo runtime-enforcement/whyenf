@@ -125,3 +125,57 @@ theorem guarded_trigger {g : Enf.TF} {γ : UFormula S.voc} (hg : formula N g = s
       · exact hall f' hf'
 
 end EnfflashVerified
+
+namespace EnfflashVerified
+open Efc
+
+theorem mem_fNamesL {ν ι : Type} : ∀ {fs : List (F ν ι)} {n : String},
+    n ∈ fNamesL fs ↔ ∃ f ∈ fs, n ∈ fNames f
+  | [], n => by simp [fNamesL]
+  | f :: fs, n => by
+    simp only [fNamesL, List.mem_append, mem_fNamesL, List.mem_cons]
+    constructor
+    · rintro (h | ⟨f', hf', h⟩)
+      · exact ⟨f, .inl rfl, h⟩
+      · exact ⟨f', .inr hf', h⟩
+    · rintro ⟨f', rfl | hf', h⟩
+      · exact .inl h
+      · exact .inr ⟨f', hf', h⟩
+
+/-- The names of a trigger's formula are those of its filter and guards. -/
+theorem trigger_names {t : Enf.Trigger} {n : String} (h : n ∈ fNames (EF.triggerFormula t)) :
+    n ∈ fNames t.filter ∨ ∃ fs ∈ t.guards, ∃ f ∈ fs, n ∈ fNames f := by
+  unfold EF.triggerFormula at h
+  split at h
+  · exact .inl h
+  · simp only [Enf.mkF, fNames, formNames, fNamesL, List.append_nil, List.mem_append] at h
+    rcases h with h | h
+    · obtain ⟨f, hf, hn⟩ := mem_fNamesL.1 h
+      obtain ⟨fs, hfs, rfl⟩ := List.mem_map.1 hf
+      simp only [fNames, formNames] at hn
+      obtain ⟨f', hf', hn'⟩ := mem_fNamesL.1 hn
+      exact .inr ⟨fs, hfs, f', hf', hn'⟩
+    · exact .inl h
+
+/-- **The body's part of a let clause's trigger names no obligation.** -/
+theorem let_body_reserved {tnf : Enf.TNFormula} (h : EF.letTriggersReservedOk tnf = true)
+    {cl : Enf.Clause} (hcl : cl ∈ tnf.clauses.drop tnf.mainCount) {g : Enf.TF} {t0 : Enf.Trigger}
+    (ht : cl.trigger = addG g t0) :
+    ∀ n ∈ fNames (EF.triggerFormula t0), !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true := by
+  intro n hn
+  simp only [EF.letTriggersReservedOk, List.all_eq_true, Bool.and_eq_true] at h
+  obtain ⟨hg, hf⟩ := h cl hcl
+  rw [ht] at hg hf
+  have key : EF.reservedName n = false := by
+    rcases trigger_names hn with hn | ⟨fs, hfs, f, hf', hn⟩
+    · simpa using hf n (by simpa [addG] using hn)
+    · have hne : t0.guards.isEmpty = false := by
+        cases hgs : t0.guards with
+        | nil => rw [hgs] at hfs; cases hfs
+        | cons _ _ => rfl
+      have := hg (g :: fs) (by simp only [addG, hne]; exact List.mem_map_of_mem hfs)
+      simp only [List.tail_cons, List.all_eq_true] at this
+      simpa using this n (mem_fNamesL.2 ⟨f, hf', hn⟩)
+  simpa [EF.reservedName] using key
+
+end EnfflashVerified
