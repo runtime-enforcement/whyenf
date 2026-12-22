@@ -24,6 +24,17 @@ def LetMeans (S : Str Voc.toSignature) (e : Voc.ℰ) (xs : List Voc.𝕍) (body 
 def Asked (S : Str Voc.toSignature) (o : Voc.ℰ) (xs : List Voc.𝕍) (i : ℕ) (w : Val Voc) : Prop :=
   ∃ ds, xs.map w = ds.map some ∧ ∃ ev ∈ S.D i, ev.e = o ∧ ev.args = ds
 
+/-- The let `e` holds for the parameters `xs` under `w` at `i`. -/
+def Holds (S : Str Voc.toSignature) (e : Voc.ℰ) (xs : List Voc.𝕍) (i : ℕ) (w : Val Voc) : Prop :=
+  ∃ ds, xs.map w = ds.map some ∧ ∃ ev ∈ S.D i, ev.e = e ∧ ev.args = ds
+
+/-- The obligation `ob` is not met yet under `w` at `i`: its let does not hold if it is to be
+    caused, holds if it is to be suppressed. -/
+def Pending (S : Str Voc.toSignature) (ob : Obl Voc) (xs : List Voc.𝕍) (i : ℕ) (w : Val Voc) : Prop :=
+  match ob.2.2 with
+  | .plus => ¬ Holds S ob.1 xs i w
+  | .minus => Holds S ob.1 xs i w
+
 /-- Every request of `ob` in `S` is one in the base structure `B`, or is already met in `S`. -/
 def AskedIn (S B : Str Voc.toSignature) (ob : Obl Voc) : Prop :=
   ∀ i ds, (∃ ev ∈ S.D i, ev.e = ob.2.1 ∧ ev.args = ds) →
@@ -32,13 +43,13 @@ def AskedIn (S B : Str Voc.toSignature) (ob : Obl Voc) : Prop :=
       (ob.2.2 = .minus ∧ ¬ ∃ ev ∈ S.D i, ev.e = ob.1 ∧ ev.args = ds)
 
 /-- The let of the obligation `ob` is enforced by its own clauses, with the obligations `Γ₀`,
-    where `ob` is asked in the base structure `B`. -/
+    where `ob` is asked in the base structure `B` and is not met yet. -/
 def LetObl (S B : Str Voc.toSignature) (dl : ℕ → ℕ) (Γ₀ : Set (Obl Voc)) (P : Str Voc.toSignature → Prop)
     (ob : Obl Voc) : Prop :=
   ∃ (xs : List Voc.𝕍) (body : UFormula Voc) (𝒞 : CSet Voc) (C : Set (LClause Voc)),
     xs.Nodup ∧ Voc.ι ob.2.1 = xs.length ∧ body.fv ⊆ {x | x ∈ xs} ∧ Clean body {x | x ∈ xs} ∧
     LetMeans S ob.1 xs body ∧ Rw Γ₀ P (Mode.ofSign ob.2.2) body 𝒞 ∧ C ∈ 𝒞 ∧ AskedIn S B ob ∧
-    ∀ i, ∀ c ∈ C, SatRel S dl (Asked B ob.2.1 xs i) c i
+    ∀ i, ∀ c ∈ C, SatRel S dl (fun w => Asked B ob.2.1 xs i w ∧ Pending S ob xs i w) c i
 
 theorem oblsem_one {S B : Str Voc.toSignature} {dl : ℕ → ℕ} {Γ₀ : Set (Obl Voc)} (hOS : OblSem S Γ₀)
     {P : Str Voc.toSignature → Prop} (hP : P S) {ob : Obl Voc} (h : LetObl S B dl Γ₀ P ob) : OblSem S {ob} := by
@@ -59,17 +70,29 @@ theorem oblsem_one {S B : Str Voc.toSignature} {dl : ℕ → ℕ} {Γ₀ : Set (
     obtain ⟨d, _, hd⟩ := List.mem_map.1 this
     rw [← hd]; rfl
   have hcov : v.Covers (body.fv ∪ {x | x ∈ xs}) := fun y hy => hy.elim (fun h => hcovxs y (hfv h)) (hcovxs y)
-  have hdep : DepOn (Asked B o.2.1 xs i) {x | x ∈ xs} := by
+  have hdep : DepOn (fun w => Asked B o.2.1 xs i w ∧ Pending S o xs i w) {x | x ∈ xs} := by
     intro w w' hw
     have : xs.map w = xs.map w' := List.map_congr_left fun y hy => hw y hy
-    simp only [Asked, this]
-  have hs := rw_sound S dl hOS hP hrw C hC {x | x ∈ xs} _ hdep hcl i v hcov ⟨ds, hv, ev, hev, he, ha⟩ (hsat i)
+    simp only [Asked, Pending, Holds, this]
+  have hhold : Holds S o.1 xs i v ↔ ∃ ev ∈ S.D i, ev.e = o.1 ∧ ev.args = ds := by
+    constructor
+    · rintro ⟨ds', hds', hx⟩
+      have : ds' = ds := List.map_injective_iff.2 (Option.some_injective _) (hds'.symm.trans hv)
+      exact this ▸ hx
+    · exact fun hx => ⟨ds, hv, hx⟩
   cases hsign : o.2.2 with
   | plus =>
-    refine ⟨fun _ => (hmean i ds).2 ⟨v, hv, (hs.1 ?_)⟩, (fun h => by cases h)⟩
+    refine ⟨fun _ => ?_, (fun h => by cases h)⟩
+    by_cases hx : ∃ ev ∈ S.D i, ev.e = o.1 ∧ ev.args = ds
+    · exact hx
+    have hs := rw_sound S dl hOS hP hrw C hC {x | x ∈ xs} _ hdep hcl i v hcov
+      ⟨⟨ds, hv, ev, hev, he, ha⟩, by simp only [Pending, hsign]; exact fun h => hx (hhold.1 h)⟩ (hsat i)
+    refine (hmean i ds).2 ⟨v, hv, (hs.1 ?_)⟩
     simp [Mode.ofSign, hsign]
   | minus =>
     refine ⟨(fun h => by cases h), fun _ hx => ?_⟩
+    have hs := rw_sound S dl hOS hP hrw C hC {x | x ∈ xs} _ hdep hcl i v hcov
+      ⟨⟨ds, hv, ev, hev, he, ha⟩, by simp only [Pending, hsign]; exact hhold.2 hx⟩ (hsat i)
     obtain ⟨v', hv', hb⟩ := (hmean i ds).1 hx
     have hag : ∀ y ∈ body.fv, v' y = v y := by
       intro y hy

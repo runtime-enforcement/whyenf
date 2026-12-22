@@ -326,7 +326,7 @@ theorem let_obl (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
   have hcu := covered_let S table hok hr hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
     hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hexd hshape hcov
   have hsat := satrel_under S table hok hAg hp hk hr hρ hall hAr (S' := withObl σA Γ) hτ hcu
-  refine ⟨_, body, 𝒞, C, hnd, hlen, hfv, hcl, hmean, hrw, hC𝒞, withObl_askedIn hob hdis hfun, fun i c hc => ?_⟩
-  rw [hn]; exact hsat i c hc
+  refine ⟨_, body, 𝒞, C, hnd, hlen, hfv, hcl, hmean, hrw, hC𝒞, withObl_askedIn hob hdis hfun,
+    fun i c hc w hw hΘ ht => hsat i c hc w hw (by rw [← hn]; exact hΘ.1) ht⟩
 
 end EnfflashVerified
