@@ -5,6 +5,8 @@
 -/
 import Proof.Compiler.Assembly
 import Proof.EngineLet
+import Proof.Compiler.PastOnly
+import Proof.Logic.WithObl
 
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace
@@ -26,7 +28,7 @@ theorem kept_let_row (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
     (hpa : (args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true)
     (hpar : d0.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)))
     {d' : EF.LetDef} (href : ItemRef M σA (.let_ d0) (.let_ d'))
-    {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf) (hAg : Agree M sf)
+    {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf)
     (hR : Reord M s0.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
     {p : ℕ} {cols : List ℕ} {body : Efc.Core.Clause} (hd : Efc.Core.Def.let_ p cols body ∈ l.prog.defs)
     (hdef : DefOf s0 sf (.let_ d') (.let_ p cols body))
@@ -39,5 +41,22 @@ theorem kept_let_row (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
   obtain ⟨-, -, hcols, hin⟩ := hdef
   refine ⟨p', xs, h1, h2, fun v i hs r hv => hrow i v r hv ?_⟩
   exact let_def_means hC hσ hF hsn hB hpa hpar href hok0 hoksf hAg hR hcols hin h3 (liftList_some h2) hb hS hs
+
+/-- **The meaning a caused let needs** (`LetMeansFor … .plus`): where its body holds on
+    `withObl σA Γ`, its trigger holds on `σA` for some values that agree on its parameters
+    (`hbody`), so it has a row on the output trace (`hrow`, from `kept_let_row`), which `σA` has
+    (`hev`). -/
+theorem let_means_plus {σA OSt : Str S.voc.toSignature} {Γ : Set (Logic.Obl S.voc)} {t : Efc.Enf.Trigger}
+    {e : S.voc.ℰ} {xs : List S.voc.𝕍} {body : UFormula S.voc}
+    (hrow : ∀ (v : Val S.voc) i, THolds N σA v i t → ∀ r : List S.voc.𝔻, xs.map v = r.map some →
+      ∃ ev ∈ OSt.D i, ev.e = e ∧ ev.args = r)
+    (hbody : ∀ v i, body.sat (Logic.withObl σA Γ) v i → ∃ v', (∀ x ∈ xs, v' x = v x) ∧ THolds N σA v' i t)
+    (hev : ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = e → ev ∈ OSt.D i → ev ∈ σA.D i) :
+    Logic.LetMeansFor (Logic.withObl σA Γ) .plus e xs body := by
+  rintro i ds ⟨v, hv, hb⟩
+  obtain ⟨v', hag, hT⟩ := hbody v i hb
+  have hv' : xs.map v' = ds.map some := by rw [← hv]; exact List.map_congr_left hag
+  obtain ⟨ev, hev', he, ha⟩ := hrow v' i hT ds hv'
+  exact ⟨ev, Or.inl (hev i ev he hev'), he, ha⟩
 
 end EnfflashVerified
