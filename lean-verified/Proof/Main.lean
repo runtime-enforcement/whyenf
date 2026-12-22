@@ -84,5 +84,6 @@ import Proof.Cover
 import Proof.SatFrom
 import Proof.Excuse
 import Proof.HeldRow
+import Proof.EvTime
 import Proof.Compiler.ExcuseEf
 import Proof.Final
