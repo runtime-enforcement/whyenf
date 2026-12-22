@@ -111,7 +111,7 @@ def main (args : List String) : IO UInt32 := do
           if fOk && gOk then none else some s!"{n}(filter {fOk}, guards {gOk})"
         IO.println s!"{trigs.length} rules {cl} defs {defs} since {sinces.length} inexact-remove {rm}"
         return 0
-    | "complexity" | "edg-dot" | "edg-dir" =>
+    | "complexity" | "edg-dot" | "edg-dir" | "in-fragment" =>
       let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
       let dropMonotone := (← IO.getEnv "EFC_DROP_MONOTONE").isSome
       match ← extracted fixSince sg sφ with
@@ -120,7 +120,7 @@ def main (args : List String) : IO UInt32 := do
         let py ← match stage, rest with
           | "edg-dot", _ => pure none
           | "edg-dir", _ :: _ :: pf :: _ => some <$> IO.FS.readFile pf
-          | "complexity", _ :: pf :: _ => some <$> IO.FS.readFile pf
+          | "complexity", _ :: pf :: _ | "in-fragment", _ :: pf :: _ => some <$> IO.FS.readFile pf
           | _, _ => pure none
         let edg := EF.EdgG.build (Enf.predMap t.letMap) t.clauses
         match stage, rest with
@@ -129,6 +129,11 @@ def main (args : List String) : IO UInt32 := do
           IO.FS.writeFile out edg.toDot
           IO.eprintln s!"[enfflash] EDG written to {out}"
           return 0
+        | "in-fragment", _ =>
+          -- is the program in the fragment the proof covers (`compileChecked (strict := true)`)?
+          match EF.compileChecked sg py t (strict := true) with
+          | .ok _ => IO.println "verified fragment: yes"; return 0
+          | .error e => IO.println s!"verified fragment: no ({e})"; return 0
         | "complexity", _ =>
           match EF.compileChecked sg py t with
           | .ok pg => IO.print (EF.complexityReport pg); return 0

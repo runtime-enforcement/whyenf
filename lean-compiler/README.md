@@ -390,7 +390,16 @@ The guards of the left side of a `since` table may only use its columns, like it
 `since` tables of the benchmarks do): the left side is `g → f`, and the table removes a row where
 some values of `g` hold and `f` does not. A let with an obligation (caused or suppressed) must be a `.now` let, a `once` table or a `since`
 table (`oblSwitch`; no benchmark has an obligation on a `prev` table or an aggregation, whose
-meaning is not proved). A held table (the excuse of a deferred effect) has no obligation (`heldObl`). A suppressed
+meaning is not proved). **Verified fragment.** `compileChecked (strict := true)` is what the proof covers; the CLI compiles
+with `strict := false`, whose output is the same where the strict compile succeeds (it only adds
+refusals). `efc in-fragment FORMULA SIG [PY]` says whether a program is in the fragment. Strict mode
+refuses a suppressed `.now` let that reads the future (its row at a time-point is that of the
+past-only switch, which does not wait for the future its obligation makes false), or that has no
+replay. Of the 188 benchmarks that compile, 140 are in the fragment; the 48 others all have such a
+let (`Exists…`, e.g. the violation of `P IMPLIES EVENTUALLY Q`): covering them needs the logic to
+read a suppression obligation of such a let as its body made false, not its row absent.
+
+A held table (the excuse of a deferred effect) has no obligation (`heldObl`). A suppressed
 `once`/`prev`/`since` table must have an exact add trigger (`tableExact`, checked in
 `rebuildNow`; all 5 benchmarks with one have). A suppressed filter let whose guards are inexact (a function argument) and that is not caused
 gets an exact clause (`exactClause`, `snowExactTriggerToClause`): this changes the output of 5

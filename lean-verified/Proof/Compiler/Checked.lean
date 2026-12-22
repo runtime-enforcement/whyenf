@@ -9,7 +9,7 @@ namespace EnfflashVerified
 open Efc
 
 theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {prog : EF.Program}
-    (h : EF.compileChecked sg py tnf = .ok prog) :
+    (h : EF.compileChecked sg py tnf (strict := true) = .ok prog) :
     ∃ tnf' : Enf.TNFormula, EF.compile sg py tnf' = .ok prog ∧ EF.heldObl tnf' = false ∧
       tnf.letMap.mapM (fun (k, tl) => do pure (k, ← EF.rebuildNow sg tnf.nowReplays (EF.letCaused tnf) (EF.letSuppressed tnf) tl))
         = .ok tnf'.letMap ∧
@@ -79,7 +79,7 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
       AMap.find reps tl.name = some ((b, allowTable, held), m, vars, body) ∧
       Enf.normalizeTrigger { sg, b, allowTable, held } m vars (Enf.Trigger.make (Enf.stripExists body)) true
         = .possible [tr] ∧
-      (caused tl.name = true → Enf.isPast tr.filter = true) ∧
+      (caused tl.name = true ∨ suppressed tl.name = true → Enf.isPast tr.filter = true) ∧
       ∃ f', Enf.makePastOnly true tr.filter = .ok f' ∧ pos = { tr with filter := f' } ∧
         (suppressed tl.name = true → tl.forceFilter = false →
           EF.filterWeaker false pos.filter = true ∧
@@ -88,7 +88,7 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
         (suppressed tl.name = true → EF.switchBinds tl.args pos = true) ∧
         (tl'.exactClause = true → suppressed tl.name = true ∧ caused tl.name = false ∧
           tl.forceFilter = false ∧ tl.probeFilter = true ∧ tl.bodyNeg = none ∧ pos.guards.length = 1)) ∨
-     (caused tl.name = false ∧ tl' = { tl with exactClause := false })) := by
+     (caused tl.name = false ∧ suppressed tl.name = false ∧ tl' = { tl with exactClause := false })) := by
   unfold EF.rebuildNow at h
   split at h
   · rename_i p0 hsp
@@ -96,8 +96,8 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
     · rename_i b allowTable held m vars body hf
       split at h
       · rename_i tr htr
-        by_cases hc : caused tl.name = true ∧ Enf.isPast tr.filter = false
-        · rw [if_pos (by simp [hc.1, hc.2])] at h
+        by_cases hc : (caused tl.name = true ∨ suppressed tl.name = true) ∧ Enf.isPast tr.filter = false
+        · rw [if_pos (by rcases hc with ⟨h0 | h0, h1⟩ <;> simp [h0, h1])] at h
           simp [throw, throwThe, MonadExceptOf.throw] at h
         · rw [if_neg (by simpa using hc)] at h
           obtain ⟨f', hf', h⟩ := bind_ok' h
@@ -142,12 +142,14 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
             obtain ⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, -⟩, h7⟩ := hE
             exact ⟨h1, h4, h2, h3, h5, h7⟩
       all_goals simp [throw, throwThe, MonadExceptOf.throw] at h
-    · by_cases hc : caused tl.name = true
-      · rw [if_pos hc] at h; simp [throw, throwThe, MonadExceptOf.throw] at h
-      · rw [if_neg hc] at h
+    · by_cases hc : caused tl.name = true ∨ suppressed tl.name = true
+      · rw [if_pos (by rcases hc with h0 | h0 <;> simp [h0])] at h
+        simp [throw, throwThe, MonadExceptOf.throw] at h
+      · rw [if_neg (by simpa using hc)] at h
         simp only [pure, Except.pure, Except.ok.injEq] at h
         subst h
-        exact ⟨rfl, rfl, .inr ⟨by simpa using hc, rfl⟩⟩
+        simp only [not_or, Bool.not_eq_true] at hc
+        exact ⟨rfl, rfl, .inr ⟨hc.1, hc.2, rfl⟩⟩
   · rename_i sw hne hsw
     by_cases ho : ((caused tl.name || suppressed tl.name) && !EF.oblSwitch sw) = true
     · rw [if_pos ho] at h; simp [throw, throwThe, MonadExceptOf.throw] at h
@@ -231,15 +233,17 @@ open Efc
     recorded body, past-only, and `makePastOnly`'s (identity) result. -/
 theorem caused_now_switch {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppressed : String → Bool}
     {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused suppressed tl = .ok tl') {pos : Enf.Trigger}
-    (hs : tl'.switchPos = some (.now pos)) (hc : caused tl.name = true) :
+    (hs : tl'.switchPos = some (.now pos)) (hc : caused tl.name = true ∨ suppressed tl.name = true) :
     ∃ b allowTable held m vars body tr f',
       AMap.find reps tl.name = some ((b, allowTable, held), m, vars, body) ∧
       Enf.normalizeTrigger { sg, b, allowTable, held } m vars (Enf.Trigger.make (Enf.stripExists body)) true
         = .possible [tr] ∧
       Past tr.filter = true ∧ Enf.makePastOnly true tr.filter = .ok f' ∧ pos = { tr with filter := f' } := by
-  obtain ⟨-, -, h | ⟨hnc, -⟩⟩ := rebuildNow_now h hs
+  obtain ⟨-, -, h | ⟨hnc, hns, -⟩⟩ := rebuildNow_now h hs
   · obtain ⟨b, a, hd, m, vars, body, tr, hf, hn, hp, f', hmp, hpos, -, -⟩ := h
     exact ⟨b, a, hd, m, vars, body, tr, f', hf, hn, hp hc, hmp, hpos⟩
-  · rw [hc] at hnc; cases hnc
+  · rcases hc with hc | hc
+    · rw [hc] at hnc; cases hnc
+    · rw [hc] at hns; cases hns
 
 end EnfflashVerified

@@ -1703,16 +1703,18 @@ def tableBinds (args : List (TVar × Option Ty)) : Switch → Bool
 
 /-- The switch of a `.now` let, made again from its body (`typeLet`); a let that is caused
     must not read the future, which its switch would under-approximate. -/
-def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : String → Bool) (tl : TLet) :
-    Except String TLet :=
+def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : String → Bool) (tl : TLet)
+    (strict : Bool := true) : Except String TLet :=
   match tl.switchPos with
   | some (.now _) =>
     match AMap.find reps tl.name with
     | some ((b, allowTable, held), m, vars, body) =>
       match Enf.normalizeTrigger { sg, b, allowTable, held } m vars (Enf.Trigger.make (Enf.stripExists body)) true with
       | .possible [tr] =>
-        if caused tl.name && !Enf.isPast tr.filter then
-          throw s!"the let {tl.name} is caused but reads the future"
+        -- a suppressed let that reads the future is outside the verified fragment (`strict`): its
+        -- row at a time-point does not wait for the future its obligation makes false
+        if (caused tl.name || (strict && suppressed tl.name)) && !Enf.isPast tr.filter then
+          throw s!"the let {tl.name} has an obligation but reads the future"
         else do
           let f' ← Enf.makePastOnly true tr.filter
           let t' : Trigger := { tr with filter := f' }
@@ -1729,7 +1731,7 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : Strin
             throw s!"the let {tl.name} is suppressed but its switch does not bind its variables"
           else pure { tl with switchPos := some (.now t'), exactClause := exact }
       | _ => throw s!"the switch of the let {tl.name} does not replay"
-    | none => if caused tl.name then throw s!"the switch of the let {tl.name} has no replay"
+    | none => if caused tl.name || (strict && suppressed tl.name) then throw s!"the switch of the let {tl.name} has no replay"
       else pure { tl with exactClause := false }
   | some sw =>
     -- an obligation of a `prev` table or an aggregation has no proof (no benchmark has one)
@@ -1763,13 +1765,14 @@ def heldObl (tnf : TNFormula) : Bool :=
     letCaused tnf n || letSuppressed tnf n
 
 /-- `revalidateClauses`, after the switches of the `.now` lets are made again (`rebuildNow`). -/
-def revalidate (sg : Sig) (tnf : TNFormula) : Except String TNFormula := do
-  let letMap ← tnf.letMap.mapM fun (k, tl) => do pure (k, ← rebuildNow sg tnf.nowReplays (letCaused tnf) (letSuppressed tnf) tl)
+def revalidate (sg : Sig) (tnf : TNFormula) (strict : Bool := true) : Except String TNFormula := do
+  let letMap ← tnf.letMap.mapM fun (k, tl) => do pure (k, ← rebuildNow sg tnf.nowReplays (letCaused tnf) (letSuppressed tnf) tl strict)
   revalidateClauses sg { tnf with letMap }
 
 /-- `compile`, on the clauses that `revalidate` rebuilds. -/
-def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Program := do
-  let tnf ← revalidate sg tnf
+def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : Bool := false) :
+    Except String Program := do
+  let tnf ← revalidate sg tnf strict
   -- a held table has no obligation (its meaning is only proved for excuses)
   if heldObl tnf then throw "a held table has an obligation"
   compile sg py tnf
