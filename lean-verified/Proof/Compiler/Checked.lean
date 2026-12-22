@@ -143,6 +143,9 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
         subst h
         exact ⟨rfl, rfl, .inr ⟨by simpa using hc, rfl⟩⟩
   · rename_i sw hne hsw
+    by_cases ho : ((caused tl.name || suppressed tl.name) && !EF.oblSwitch sw) = true
+    · rw [if_pos ho] at h; simp [throw, throwThe, MonadExceptOf.throw] at h
+    rw [if_neg ho] at h
     by_cases hx : (suppressed tl.name && !EF.tableExact sw) = true
     · rw [if_pos hx] at h; simp [throw, throwThe, MonadExceptOf.throw] at h
     · rw [if_neg hx] at h
@@ -163,7 +166,7 @@ theorem rebuildNow_table {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused supp
     {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused suppressed tl = .ok tl') {sw : Enf.Switch}
     (hs : tl'.switchPos = some sw) (hsup : suppressed tl.name = true) (hnow : ∀ t, sw ≠ .now t) :
     tl'.name = tl.name ∧ tl'.args = tl.args ∧ tl.switchPos = some sw ∧ EF.tableExact sw = true ∧
-      EF.tableBinds tl.args sw = true := by
+      EF.tableBinds tl.args sw = true ∧ EF.oblSwitch sw = true := by
   unfold EF.rebuildNow at h
   split at h
   · rename_i t0 hsp
@@ -191,6 +194,9 @@ theorem rebuildNow_table {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused supp
         simp only [hsp, Option.some.injEq] at hs
         exact absurd hs.symm (hnow _)
   · rename_i sw' hne hsw
+    by_cases ho : ((caused tl.name || suppressed tl.name) && !EF.oblSwitch sw') = true
+    · rw [if_pos ho] at h; simp [throw, throwThe, MonadExceptOf.throw] at h
+    rw [if_neg ho] at h
     by_cases hx : (suppressed tl.name && !EF.tableExact sw') = true
     · rw [if_pos hx] at h; simp [throw, throwThe, MonadExceptOf.throw] at h
     · rw [if_neg hx] at h
@@ -201,9 +207,10 @@ theorem rebuildNow_table {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused supp
       subst h
       simp only [hsw, Option.some.injEq] at hs
       subst hs
-      refine ⟨rfl, rfl, hsw, ?_, ?_⟩
+      refine ⟨rfl, rfl, hsw, ?_, ?_, ?_⟩
       · simpa [hsup] using hx
       · simpa [hsup] using hy
+      · simpa [hsup] using ho
   · simp only [pure, Except.pure, Except.ok.injEq] at h
     subst h
     rename_i hsw

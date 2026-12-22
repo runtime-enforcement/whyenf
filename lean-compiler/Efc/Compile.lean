@@ -1690,6 +1690,11 @@ def tableExact : Switch → Bool
   | .once _ t | .prev _ t | .since _ _ t => filterWeaker false t.filter && t.guards.all (·.all exactGuard)
   | _ => true
 
+/-- The switches whose obligations are proved: `.now`, `once` and `since`. -/
+def oblSwitch : Switch → Bool
+  | .now _ | .once .. | .since .. => true
+  | _ => false
+
 /-- The add trigger of a table binds the variables its switch formula closes (`switchBinds`). -/
 def tableBinds (args : List (TVar × Option Ty)) : Switch → Bool
   | .once _ t | .prev _ t | .since _ _ t => switchBinds args t
@@ -1726,8 +1731,11 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : Strin
     | none => if caused tl.name then throw s!"the switch of the let {tl.name} has no replay"
       else pure { tl with exactClause := false }
   | some sw =>
+    -- an obligation of a `prev` table or an aggregation has no proof (no benchmark has one)
+    if (caused tl.name || suppressed tl.name) && !oblSwitch sw then
+      throw s!"the let {tl.name} has an obligation but is a prev table or an aggregation"
     -- the rows of a suppressed table must imply its switch: its add clause must be exact
-    if suppressed tl.name && !tableExact sw then
+    else if suppressed tl.name && !tableExact sw then
       throw s!"the table {tl.name} is suppressed but its add clause is not exact"
     else if suppressed tl.name && !tableBinds tl.args sw then
       throw s!"the table {tl.name} is suppressed but its add trigger does not bind its variables"
