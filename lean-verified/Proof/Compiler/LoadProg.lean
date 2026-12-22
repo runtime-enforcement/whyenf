@@ -337,6 +337,106 @@ theorem loadedIn_mono {s0 s0' sf sf' : St} (h0 : Step s0' s0) (hf : Step sf sf')
   obtain ⟨reads, rs, s1, t1, hr, h1, h2⟩ := h
   exact ⟨reads, rs, s1, t1, hr, h0.trans h1, h2.trans hf⟩
 
+/-- **A let that is not a filter is loaded into a definition** of its number, columns and clause. -/
+theorem let_item_out {acc acc' : ItemsAcc} {d : EF.LetDef} {s t : St} (h : Runs (item acc (.let_ d)) s acc' t)
+    (hs : Ok s) (hf : d.isFilter = false) :
+    ∃ p cols body, acc'.defs = acc.defs.push (.let_ p cols body) ∧ t.numbers.find d.name = some p ∧
+      ColsIs t (d.params.map (·.1)) cols ∧ LoadedIn s t d.clause [] body ∧ Step s t := by
+  simp only [item, hf, Bool.false_eq_true, if_false] at h
+  obtain ⟨cols, t1, h1, h2⟩ := runs_bind h
+  obtain ⟨⟨body, reads⟩, t2, h3, h4⟩ := runs_bind h2
+  obtain ⟨p, t3, h5, h6⟩ := runs_bind h4
+  obtain ⟨rfl, rfl⟩ := runs_pure h6
+  obtain ⟨s1, hcols⟩ := vars_cols (fun c : String × Efc.Ty => c.1) h1 hs
+  have hok2 := ((clause_step h3) (s1 hs).2.1).2.1
+  obtain ⟨hle, hp, _, _, _, _⟩ := relation_le h5 hok2
+  have hle2 : Le t1 t3 := (((clause_step h3).trans (relation_step h5)) (s1 hs).2.1).1
+  exact ⟨p, cols, body, rfl, hp, cols_le hle2 hcols, ⟨[], reads, t1, t2, h3, s1, relation_step h5⟩,
+    s1.trans ((clause_step h3).trans (relation_step h5))⟩
+
+
+/-- An item only adds definitions. -/
+theorem item_prefix {acc acc' : ItemsAcc} {it : EF.Item} {s t : St}
+    (h : Runs (item acc it) s acc' t) : acc.defs.toList <+: acc'.defs.toList := by
+  cases it with
+  | table td =>
+    simp only [item] at h
+    obtain ⟨s', t0, hg, hh⟩ := runs_bind h
+    obtain ⟨rfl, rfl⟩ := runs_get hg
+    split at hh
+    · exact (runs_throw hh).elim
+    obtain ⟨p, t1, h1, h2⟩ := runs_bind hh
+    obtain ⟨cols, t2, h3, h4⟩ := runs_bind h2
+    obtain ⟨ar, t3, h5, h6⟩ := runs_bind h4
+    split at h6
+    · split at h6
+      · obtain ⟨u, t4, hu, _⟩ := runs_bind h6; exact (runs_throw hu).elim
+      · obtain ⟨u, t4, hu, h7⟩ := runs_bind h6
+        obtain ⟨rfl, rfl⟩ := runs_pure h7
+        simp
+    · split at h6
+      · obtain ⟨rr, t4, h7, h8⟩ := runs_bind h6
+        obtain ⟨rfl, rfl⟩ := runs_pure h8
+        simp
+      · obtain ⟨cr, t4, h7, h8⟩ := runs_bind h6
+        obtain ⟨rr, t5, h9, h10⟩ := runs_bind h8
+        obtain ⟨rfl, rfl⟩ := runs_pure h10
+        simp
+  | let_ d =>
+    simp only [item] at h
+    split at h
+    · obtain ⟨args, t1, h1, h2⟩ := runs_bind h
+      obtain ⟨br, t2, h3, h4⟩ := runs_bind h2
+      obtain ⟨p, t3, h5, h6⟩ := runs_bind h4
+      obtain ⟨u, t4, h7, h8⟩ := runs_bind h6
+      obtain ⟨rfl, rfl⟩ := runs_pure h8
+      exact List.prefix_refl _
+    · obtain ⟨cols, t1, h1, h2⟩ := runs_bind h
+      obtain ⟨br, t2, h3, h4⟩ := runs_bind h2
+      obtain ⟨p, t3, h5, h6⟩ := runs_bind h4
+      obtain ⟨rfl, rfl⟩ := runs_pure h6
+      simp
+  | agg d =>
+    simp only [item] at h
+    obtain ⟨r, t1, h1, h2⟩ := runs_bind h
+    obtain ⟨rfl, rfl⟩ := runs_pure h2
+    simp
+  | top d =>
+    simp only [item] at h
+    obtain ⟨r, t1, h1, h2⟩ := runs_bind h
+    obtain ⟨rfl, rfl⟩ := runs_pure h2
+    simp
+
+theorem items_prefix : ∀ {its : List EF.Item} {acc acc' : ItemsAcc} {s t : St},
+    Runs (items its acc) s acc' t → acc.defs.toList <+: acc'.defs.toList
+  | [], acc, acc', s, t, h => by
+    simp only [items] at h; obtain ⟨rfl, rfl⟩ := runs_pure h; exact List.prefix_refl _
+  | it :: its, acc, acc', s, t, h => by
+    simp only [items] at h
+    obtain ⟨a, t1, h1, h2⟩ := runs_bind h
+    exact (item_prefix h1).trans (items_prefix h2)
+
+/-- **Every let of the items that is not a filter is loaded into a definition.** -/
+theorem items_let_out : ∀ {its : List EF.Item} {acc acc' : ItemsAcc} {s t : St},
+    Runs (items its acc) s acc' t → Ok s → ∀ d, EF.Item.let_ d ∈ its → d.isFilter = false →
+      ∃ p cols body, Core.Def.let_ p cols body ∈ acc'.defs.toList ∧ t.numbers.find d.name = some p ∧
+        ColsIs t (d.params.map (·.1)) cols ∧ LoadedIn s t d.clause [] body
+  | [], _, _, _, _, _, _, d, hd, _ => by simp at hd
+  | it :: its, acc, acc', s, t, h, hs, d, hd, hf => by
+    simp only [items] at h
+    obtain ⟨a, t1, h1, h2⟩ := runs_bind h
+    have s1 := item_step h1
+    have s2 := items_step h2
+    rcases List.mem_cons.1 hd with rfl | hd
+    · obtain ⟨p, cols, body, hdefs, hp, hc, hl, -⟩ := let_item_out h1 hs hf
+      have hle := (s2 (s1 hs).2.1).1
+      refine ⟨p, cols, body, (items_prefix h2).subset ?_, hle.numbers _ _ hp, cols_le hle hc,
+        loadedIn_mono (Step.refl _) s2 hl⟩
+      rw [hdefs]; simp
+    · obtain ⟨p, cols, body, hm, hp, hc, hl⟩ := items_let_out h2 (s1 hs).2.1 d hd hf
+      exact ⟨p, cols, body, hm, hp, hc, loadedIn_mono s1 (Step.refl _) hl⟩
+
+
 theorem aggregation_out {name : String} {columns : List (String × Efc.Ty)} {f : Nat} {args : List EF.TE}
     {groups : List String} {results : List (String × Efc.Ty)} {body : EF.EClause} {reads : List Nat}
     {expected : List String} {s t : St} {d : Core.Def} {rs : List Nat}
