@@ -765,7 +765,12 @@ is left relates them to the formula the compiler was given.
   direction its obligation needs (`.plus`, or `.minus` with the exactness and binding that
   `rebuildNow` checks). For a forced filter let, the plus direction is
   `kept_filter_switch_plus` (with `kept_filter_row`), and for an exact one the minus direction
-  is `kept_filter_switch_minus` (with `engine_test_row_rev`, `kept_filter_row_rev`). **Open:** 5 benchmarks (`deletion`,
+  is `kept_filter_switch_minus` (with `engine_test_row_rev`, `kept_filter_row_rev`). A filter
+  let with a snow clause (a probe, or one without patterns) is loaded as a test of its snow
+  clause: `snow_filter_def_means` (Assembly), `kept_snow_filter_row`,
+  `kept_snow_filter_switch_plus`, and `kept_snow_filter_switch_minus` for an exact one. So every
+  `.now` let kind has its switch meaning in both directions, except the minus direction of the
+  inexact suppressed filter lets noted below. **Open:** 5 benchmarks (`deletion`,
   `gdpr`, the functions example) suppress a filter let whose clause is inexact (a function
   argument of a guard becomes a wildcard), so its rows over-approximate its switch; the minus
   direction for them needs either an exact compilation (fresh variable and equality, as for held

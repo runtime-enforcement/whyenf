@@ -340,6 +340,33 @@ theorem cmp_events_ext {oE : S.voc.ℰ → Option (List Nat)} (hcmp : ∀ op, oE
     have h1 : ev ∈ (unord oE σC).D i := ⟨ev, hev, rfl, by rw [he, hcmp]; rfl⟩
     exact ⟨ev, (hspec.1 i ev fun a ha h => hdrop a ha op (h.symm.trans he)).2 h1, he, rfl⟩
 
+
+/-- **A filter let with a snow clause** (a probe filter let, or one without patterns) **holds its
+    rows where its trigger holds.** -/
+theorem snow_filter_def_means (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
+    {n n' : ℕ} {d0 : EF.LetDef} (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n'))
+    (hB : n' ≤ B) {args : List (Efc.TVar × Option Efc.Ty)}
+    (hpa : (args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true)
+    (hp : d0.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)))
+    {d' : EF.LetDef} (href : ItemRef M σA (.let_ d0) (.let_ d'))
+    {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf) (hAg : Agree M sf) (hR : Reord M s0.orders σP σC)
+    {ks : List Nat} (hcols : ColsIs sf (d'.params.map (·.1)) ks) {body : Core.Clause}
+    (hin : LoadedIn s0 sf d'.clause (d'.params.map (·.1)) body) {ec : enfflash_core.eval.Clause V}
+    (hl : liftClause body = some ec) {xs : List U32} (hxs : List.Forall₂ (fun k y => u32 k = some y) ks xs)
+    (hb : Mean.FBinds (clauseBack S ec) xs) (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause))
+    {v : Val S.voc} {i : ℕ} (hs : THolds N σA v i t) :
+    (Mean.letF (clauseBack S ec) xs).sat σC v i := by
+  obtain ⟨hsame, hr⟩ := href
+  have hpar : d'.params = d0.params := by
+    have := congrArg EF.LetDef.params (hsame d0.clause); simpa using this
+  refine snow_filter_row_ref (S := S) hC hσ hF hsn hB hr.1 (loaded_of_in hok0 hoksf hAg hR hin hl) hS hb
+    (fun y hy => ?_) hs
+  obtain ⟨q, hq, rfl, hlt⟩ := cols_of hoksf hAg hcols hxs y hy
+  have hq0 : q ∈ d0.params.map (·.1) := hpar ▸ hq
+  obtain ⟨x, -, hx, rfl⟩ := snow_params_apart hpa hp q hq0
+  exact ⟨⟨x, hx, (hC.var x)⟩, hlt, _, hq0, rfl⟩
+
 end
 
 end EnfflashVerified
