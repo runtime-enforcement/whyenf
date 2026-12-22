@@ -451,4 +451,87 @@ theorem kept_filter_switch_plus (table : ℕ → table.Table V R) (hok : Efc.Che
   rw [← hxs] at hv
   exact hrow v i hT r hv
 
+/-- **A row of a kept exact forced filter let on the output trace is a model of its trigger** on
+    `σA`. -/
+theorem kept_filter_row_rev (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
+    (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
+    (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
+    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hN : DomOk N) (hC : Compat M N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    {t : Efc.Enf.Trigger} (htok : TOk (S := S) N t)
+    (hwf : EF.filterWeaker false (EF.triggerFormula t) = true)
+    {φ : UFormula S.voc} (hφ : formula N (EF.triggerFormula t) = some φ)
+    {d0 d' : EF.LetDef} (hc0 : d0.clause = { patterns := [], filter := EF.filterOf (EF.triggerFormula t) })
+    (href : ItemRef M σA (.let_ d0) (.let_ d'))
+    {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf)
+    (hR : Reord M s0.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
+    (hrels : l.rels = sf.rels.toList) (hfo : LoadProof.FilterOf s0 sf (.let_ d'))
+    (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause)) :
+    ∃ (p : ℕ) (p' : U32) (ks : List ℕ) (xs : alloc.vec.Vec U32), sf.numbers.find d'.name = some p ∧
+      u32 p = some p' ∧ ColsIs sf (d'.params.map (·.1)) ks ∧ liftList u32 ks = some xs ∧
+      ∀ i (ev : Paper.Event S.voc.toSignature), ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i →
+        ev.e = p' → ∃ w : Val S.voc, xs.val.map w = ev.args.map some ∧ THolds N σA w i t := by
+  obtain ⟨-, p, args, cbody, hnum, hrel, hin, ks, rfl, hcols⟩ := hfo
+  have hq : l.rels[p]? = some (.test (ks.map Efc.Core.Arg.var) cbody) := by
+    rw [hrels, Array.getElem?_toList]; exact hrel
+  obtain ⟨p', xs, ec, h1, h2, h3, hrow⟩ :=
+    engine_test_row_rev S table hok hA hp hk stable hflow hm hρ hall hAr hq
+  have hL := loaded_of_in hok0 hoksf hAg hR hin h3
+  refine ⟨p, p', ks, xs, hnum, h1, hcols, h2, fun i ev hev he => ?_⟩
+  obtain ⟨v, hv, hs⟩ := hrow i ev hev he
+  obtain ⟨w, hw, hc⟩ := Mean.letF_clauseF hs
+  have hE := loaded_ref_eholds href.2 hL hS hc
+  rw [hc0] at hE
+  have hφs : φ.sat σA w i := filterOf_stronger hC hσ hwf hφ w i hE.2
+  refine ⟨w, by rw [← hv]; exact List.map_congr_left hw, ?_⟩
+  exact ((trig_ok (S := S) htok).2.1 σA w i).1 ⟨φ, hφ, hφs⟩
+
+/-- **A kept exact forced filter let means its switch, minus direction.** -/
+theorem kept_filter_switch_minus (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
+    (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
+    (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
+    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hN : DomOk N) (hC : Compat M N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    {x : String} {t : Efc.Enf.Trigger} (htok : TOk (S := S) N t)
+    (hres : ∀ n ∈ Efc.fNames (t.toFormula true), !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true)
+    {args : List (Efc.TVar × Option Efc.Ty)} (hbinds : EF.switchBinds args t = true) {body : UFormula S.voc}
+    (hb : formula N (((Efc.fv (t.toFormula true)).filter (fun x => !(args.map (·.1)).contains x)).foldr
+      (fun x f => Efc.Enf.mkF (.exists x f)) (t.toFormula true)) = some body)
+    (hwf : EF.filterWeaker false (EF.triggerFormula t) = true)
+    {φ : UFormula S.voc} (hφ : formula N (EF.triggerFormula t) = some φ)
+    {d0 d' : EF.LetDef} (hc0 : d0.clause = { patterns := [], filter := EF.filterOf (EF.triggerFormula t) })
+    (hpar : d0.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2))) (hname : d0.name = EF.san x)
+    (href : ItemRef M σA (.let_ d0) (.let_ d'))
+    {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf)
+    (hR : Reord M s0.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
+    (hrels : l.rels = sf.rels.toList) (hfo : LoadProof.FilterOf s0 sf (.let_ d'))
+    (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause))
+    {Γ : Set (Logic.Obl S.voc)}
+    (hΓ : ∀ o ∈ Γ, ∃ x, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
+    (hinj : ∀ a x, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
+    (hinj' : ∀ a x, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
+    (hev : ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = N.ev x →
+      (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
+    (hxo : ∀ o ∈ Γ, N.ev x ≠ o.2.1) :
+    Logic.LetMeansFor (Logic.withObl σA Γ) .minus (N.ev x) (args.map fun a => N.var a.1) body := by
+  have hpar' : d'.params = d0.params := by
+    have := congrArg EF.LetDef.params (href.1 d0.clause); simpa using this
+  have hname' : d'.name = d0.name := by
+    have := congrArg EF.LetDef.name (href.1 d0.clause); simpa using this
+  obtain ⟨p, p', ks, xs, hnum, h1, hcols, h2, hrow⟩ := kept_filter_row_rev S table hok hA hp hk stable hflow hm hAr
+    hN hC hσ htok hwf hφ hc0 href hok0 hoksf hAg hR hrels hfo hS
+  rw [hpar', hpar] at hcols
+  rw [hname', hname] at hnum
+  have hxs : xs.val = args.map fun a => N.var a.1 := engine_cols hC hAg hcols (liftList_some h2)
+  have hp' : p' = N.ev x := engine_rel hC hAg hnum h1
+  subst hp'
+  rintro i ds ⟨ev, hevD, he, ha⟩
+  have hevO : ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i :=
+    (hev i ev he).2 ((Logic.withObl_agree (fun o ho => he ▸ hxo o ho)).1 hevD)
+  obtain ⟨w, hw, hT⟩ := hrow i ev hevO he
+  refine ⟨w, by rw [← hxs, hw, ha], ?_⟩
+  exact switch_trigger_body hN hC hΓ hinj hinj' htok hres hbinds hb w i hT
+
 end EnfflashVerified

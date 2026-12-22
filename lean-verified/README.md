@@ -764,7 +764,8 @@ is left relates them to the formula the compiler was given.
   let means, on `withObl σA Γ`, the existential closure of its switch formula, in the
   direction its obligation needs (`.plus`, or `.minus` with the exactness and binding that
   `rebuildNow` checks). For a forced filter let, the plus direction is
-  `kept_filter_switch_plus` (with `kept_filter_row`). **Open:** 5 benchmarks (`deletion`,
+  `kept_filter_switch_plus` (with `kept_filter_row`), and for an exact one the minus direction
+  is `kept_filter_switch_minus` (with `engine_test_row_rev`, `kept_filter_row_rev`). **Open:** 5 benchmarks (`deletion`,
   `gdpr`, the functions example) suppress a filter let whose clause is inexact (a function
   argument of a guard becomes a wildcard), so its rows over-approximate its switch; the minus
   direction for them needs either an exact compilation (fresh variable and equality, as for held
