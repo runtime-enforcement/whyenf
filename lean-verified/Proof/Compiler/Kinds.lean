@@ -28,6 +28,7 @@ def KindOf (sg : Efc.Sig) (letMap : Efc.AMap Efc.Enf.TLet) (args : List (Efc.TVa
       d.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)) ∧
       ∃ n n', (EF.snowTriggerToClause sg letMap t).run n = .ok (d.clause, n'))
   | .once iv t, .table d => d.remove = none ∧ d.lagged = false ∧ d.window = EF.intervalToWindow iv ∧
+    d.columns = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)) ∧
     (if held then EF.filterWeaker false t.filter = true ∧
         ∃ n n', (EF.exactTriggerToClause t).run n = .ok (d.add, n')
       else EF.triggerToClause t = .ok d.add)
@@ -109,13 +110,13 @@ theorem compileLet_kind {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : St
     · rename_i hheld
       obtain ⟨y, n2, hy, h⟩ := cm_bind h
       obtain ⟨rfl, -⟩ := cm_pure h
-      refine ⟨rfl, rfl, rfl, ?_⟩
+      refine ⟨rfl, rfl, rfl, rfl, ?_⟩
       simp only [hheld, if_true]
       exact ⟨by simpa [hheld] using hc, n1, n2, hy⟩
     · rename_i hheld
       obtain ⟨y, n2, hy, h⟩ := cm_bind h
       obtain ⟨rfl, -⟩ := cm_pure h
-      refine ⟨rfl, rfl, rfl, ?_⟩
+      refine ⟨rfl, rfl, rfl, rfl, ?_⟩
       simp only [hheld, Bool.false_eq_true, if_false]
       exact (cm_liftM hy).1
   | prev iv t =>
