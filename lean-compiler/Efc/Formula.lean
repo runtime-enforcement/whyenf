@@ -141,7 +141,7 @@ end Term
 /-- `Aggregation.op`. -/
 inductive AggOp where
   | sum | avg | med | cnt | min | max | std | assign
-  deriving BEq, Inhabited, Repr
+  deriving DecidableEq, Inhabited, Repr
 
 instance : ToSexp AggOp where
   toSexp a := .atom <| match a with

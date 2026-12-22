@@ -15,7 +15,7 @@ inductive Span where
   | day : Int → Int → Span
   | month : Int → Int → Span
   | year : Int → Int → Span
-  deriving BEq, Inhabited, Repr
+  deriving DecidableEq, Inhabited, Repr
 
 namespace Span
 
@@ -72,7 +72,7 @@ end Span
 inductive Interval where
   | B : Span → Span → Interval
   | U : Span → Interval
-  deriving BEq, Inhabited, Repr
+  deriving DecidableEq, Inhabited, Repr
 
 namespace Interval
 
@@ -173,7 +173,7 @@ instance : ToSexp Utop where
 
 inductive Side where
   | N | L | R | LR
-  deriving BEq, Inhabited, Repr
+  deriving DecidableEq, Inhabited, Repr
 
 def Side.ofString : String → Except String Side
   | "N" => .ok .N | "L" => .ok .L | "R" => .ok .R | "LR" => .ok .LR
@@ -185,7 +185,7 @@ instance : ToSexp Side where
 /-- `Dom.tt`. -/
 inductive Ty where
   | int | str | float
-  deriving BEq, Inhabited, Repr
+  deriving DecidableEq, Inhabited, Repr
 
 def Ty.ofString : String → Except String Ty
   | "int" => .ok .int | "string" => .ok .str | "float" => .ok .float
