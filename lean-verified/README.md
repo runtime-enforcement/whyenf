@@ -791,7 +791,9 @@ is left relates them to the formula the compiler was given.
   `kept_once_switch_minus`.
   `kept_now_means` (`KeptNow.lean`) dispatches a kept `.now` let to the theorem for its kind (forced
   filter, snow or exact snow filter, definition), from `KindOf` (which records `isFilter` and the
-  params; the compiler makes a let with an exact clause a filter) and `rebuildNow`'s checks. The theorems take the engine's window as `hwin : winOf ws p' = winNat d'.window`, which
+  params; the compiler makes a let with an exact clause a filter) and `rebuildNow`'s checks;
+  `kept_once_means` and `kept_since_means` do the same for tables (held tables have no obligation:
+  `compileChecked` checks `heldObl`, which `checked_main` returns). The theorems take the engine's window as `hwin : winOf ws p' = winNat d'.window`, which
   `winOf_table` (`WindowLoad.lean`) proves: the loader's windows are one per table without lag
   that has one (`items_windows` in `LoadWindow.lean`, now part of `load_full`), and numbers of
   distinct names differ (`Ok.numName`), given that the items' names are distinct (which

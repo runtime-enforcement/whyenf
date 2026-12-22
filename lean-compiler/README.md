@@ -390,7 +390,8 @@ The guards of the left side of a `since` table may only use its columns, like it
 `since` tables of the benchmarks do): the left side is `g → f`, and the table removes a row where
 some values of `g` hold and `f` does not. A let with an obligation (caused or suppressed) must be a `.now` let, a `once` table or a `since`
 table (`oblSwitch`; no benchmark has an obligation on a `prev` table or an aggregation, whose
-meaning is not proved). A suppressed `once`/`prev`/`since` table must have an exact add trigger (`tableExact`, checked in
+meaning is not proved). A held table (the excuse of a deferred effect) has no obligation (`heldObl`). A suppressed
+`once`/`prev`/`since` table must have an exact add trigger (`tableExact`, checked in
 `rebuildNow`; all 5 benchmarks with one have). A suppressed filter let whose guards are inexact (a function argument) and that is not caused
 gets an exact clause (`exactClause`, `snowExactTriggerToClause`): this changes the output of 5
 benchmarks (`deletion`, `gdpr`, `examples/extensions/functions`), where the wildcard made the

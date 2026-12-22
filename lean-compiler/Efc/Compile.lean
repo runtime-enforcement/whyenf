@@ -1757,6 +1757,11 @@ def revalidateClauses (sg : Sig) (tnf : TNFormula) : Except String TNFormula :=
     | _, none => throw "the lets' clauses do not replay"
   | none => throw "the formula's clauses have no derivation"
 
+/-- Some held table (the excuse of a deferred effect) has an obligation. -/
+def heldObl (tnf : TNFormula) : Bool :=
+  (tnf.clauses.flatMap fun c => (c.effects.filterMap Effect.held).map (·.name)).any fun n =>
+    letCaused tnf n || letSuppressed tnf n
+
 /-- `revalidateClauses`, after the switches of the `.now` lets are made again (`rebuildNow`). -/
 def revalidate (sg : Sig) (tnf : TNFormula) : Except String TNFormula := do
   let letMap ← tnf.letMap.mapM fun (k, tl) => do pure (k, ← rebuildNow sg tnf.nowReplays (letCaused tnf) (letSuppressed tnf) tl)
@@ -1764,7 +1769,10 @@ def revalidate (sg : Sig) (tnf : TNFormula) : Except String TNFormula := do
 
 /-- `compile`, on the clauses that `revalidate` rebuilds. -/
 def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Program := do
-  compile sg py (← revalidate sg tnf)
+  let tnf ← revalidate sg tnf
+  -- a held table has no obligation (its meaning is only proved for excuses)
+  if heldObl tnf then throw "a held table has an obligation"
+  compile sg py tnf
 
 end EF
 end Efc

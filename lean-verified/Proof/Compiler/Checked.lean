@@ -10,7 +10,7 @@ open Efc
 
 theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {prog : EF.Program}
     (h : EF.compileChecked sg py tnf = .ok prog) :
-    ∃ tnf' : Enf.TNFormula, EF.compile sg py tnf' = .ok prog ∧
+    ∃ tnf' : Enf.TNFormula, EF.compile sg py tnf' = .ok prog ∧ EF.heldObl tnf' = false ∧
       tnf.letMap.mapM (fun (k, tl) => do pure (k, ← EF.rebuildNow sg tnf.nowReplays (EF.letCaused tnf) (EF.letSuppressed tnf) tl))
         = .ok tnf'.letMap ∧
       tnf'.letNames = tnf.letNames ∧
@@ -20,7 +20,13 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
         tnf'.clauses.drop tnf'.mainCount = lcs.flatten.reverse := by
   simp only [EF.compileChecked] at h
   obtain ⟨tnf', hv, hc⟩ := bind_ok' h
-  refine ⟨tnf', hc, ?_⟩
+  have hho : EF.heldObl tnf' = false := by
+    cases hh : EF.heldObl tnf'
+    · rfl
+    · rw [hh] at hc; simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hc
+  rw [hho] at hc
+  simp only [Bool.false_eq_true, if_false, pure, Except.pure, bind, Except.bind] at hc
+  refine ⟨tnf', hc, hho, ?_⟩
   unfold EF.revalidate at hv
   obtain ⟨lm, hlm, hv⟩ := bind_ok' hv
   unfold EF.revalidateClauses at hv
