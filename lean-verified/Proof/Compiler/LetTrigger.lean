@@ -186,20 +186,20 @@ open Paper Efc Logic
 
 variable {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
-theorem evalList_vars {Voc : Vocabulary} {w : Val Voc} : ∀ {xs : List Voc.𝕍} {ds : List Voc.𝔻},
+theorem evalList_varsMap {Voc : Vocabulary} {w : Val Voc} : ∀ {xs : List Voc.𝕍} {ds : List Voc.𝔻},
     xs.map w = ds.map some → Term.evalList w (xs.map Term.var) = some ds
   | [], [], _ => rfl
   | [], _ :: _, h => by cases h
   | _ :: _, [], h => by cases h
   | x :: xs, d :: ds, h => by
     simp only [List.map_cons, List.cons.injEq] at h
-    simp [Term.evalList, Term.eval, h.1, evalList_vars h.2]
+    simp [Term.evalList, Term.eval, h.1, evalList_varsMap h.2]
 
 /-- **A request asked is its predicate.** -/
 theorem asked_pred {σ : Str S.voc.toSignature} {e : S.voc.ℰ} {xs : List S.voc.𝕍} {i : ℕ} {w : Val S.voc}
     (h : Asked σ e xs i w) : (UFormula.pred e (xs.map Term.var)).sat σ w i := by
   obtain ⟨ds, hds, ev, hev, he, ha⟩ := h
-  exact ⟨ds, evalList_vars hds, ev, hev, he, ha⟩
+  exact ⟨ds, evalList_varsMap hds, ev, hev, he, ha⟩
 
 /-- The request of a let, as `typeLetAuxSols` writes it, stands for its predicate on the
     parameters. -/
