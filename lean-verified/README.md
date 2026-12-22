@@ -724,7 +724,8 @@ is left relates them to the formula the compiler was given.
   of the program is loaded into a definition (`items_let_out`); and every model of a let
   definition's formula is one of its rows on the output trace (`engine_let_row`,
   `Proof/EngineLet.lean`, from `readback_means`; and the same for a filter let, read back from
-  its engine test: `test_in_readback`, `engine_test_row`); so a plain let kept in the program has a
+  its engine test: `test_in_readback`, `engine_test_row`, so a forced filter let kept in the
+  program has a row wherever its trigger holds: `kept_filter_row`, with `filter_def_means`); so a plain let kept in the program has a
   row on the output trace wherever its trigger holds (`kept_let_row`,
   `Proof/Compiler/KeptLet.lean`, with `let_def_means`); where a let's formula holds, so does
   the trigger of its definition (`now_trigger`); and these give the meaning a caused let

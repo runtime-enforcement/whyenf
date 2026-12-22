@@ -43,6 +43,34 @@ theorem kept_let_row (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
   refine ⟨p', xs, h1, h2, fun v i hs r hv => hrow i v r hv ?_⟩
   exact let_def_means hC hσ hF hsn hB hpa hpar href hok0 hoksf hAg hR hcols hin h3 (liftList_some h2) hb hS hs
 
+/-- **A forced filter let kept in the program has a row on the output trace wherever its trigger
+    holds** (`filter_def_means`, `engine_test_row`). -/
+theorem kept_filter_row (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
+    (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
+    (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
+    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hC : Compat M N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    {t : Efc.Enf.Trigger} (hw : EF.filterWeaker true (EF.triggerFormula t) = true)
+    {φ : UFormula S.voc} (hφ : formula N (EF.triggerFormula t) = some φ)
+    {d0 d' : EF.LetDef} (hc0 : d0.clause = { patterns := [], filter := EF.filterOf (EF.triggerFormula t) })
+    (href : ItemRef M σA (.let_ d0) (.let_ d'))
+    {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf)
+    (hR : Reord M s0.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
+    (hrels : l.rels = sf.rels.toList) (hfo : LoadProof.FilterOf s0 sf (.let_ d'))
+    (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause)) :
+    ∃ (p : ℕ) (p' : U32) (ks : List ℕ) (xs : alloc.vec.Vec U32), sf.numbers.find d'.name = some p ∧ u32 p = some p' ∧
+      ColsIs sf (d'.params.map (·.1)) ks ∧ liftList u32 ks = some xs ∧
+      ∀ (v : Val S.voc) i, THolds N σA v i t → ∀ r : List S.voc.𝔻, xs.val.map v = r.map some →
+        ∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e = p' ∧ ev.args = r := by
+  obtain ⟨-, p, args, body, hnum, hrel, hin, ks, rfl, hcols⟩ := hfo
+  have hq : l.rels[p]? = some (.test (ks.map Efc.Core.Arg.var) body) := by
+    rw [hrels, Array.getElem?_toList]; exact hrel
+  obtain ⟨p', xs, ec, h1, h2, h3, hfb, hrow⟩ :=
+    engine_test_row S table hok hA hp hk stable hflow hm hρ hall hAr hq
+  refine ⟨p, p', ks, xs, hnum, h1, hcols, h2, fun v i hs r hv => hrow i v r hv ?_⟩
+  exact filter_def_means hC hσ hw hφ hc0 href hok0 hoksf hAg hR hcols hin h3 (liftList_some h2) hfb hS hs
+
 /-- **The meaning a caused let needs** (`LetMeansFor … .plus`): where its body holds on
     `withObl σA Γ`, its trigger holds on `σA` for some values that agree on its parameters
     (`hbody`), so it has a row on the output trace (`hrow`, from `kept_let_row`), which `σA` has
