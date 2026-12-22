@@ -64,4 +64,19 @@ theorem applies_sat {e : ℕ} {RI : Paper.Interpretation S.voc} {E : Paper.Val S
 
 end
 
+/-- **The excuse `0` (of rules without one) never applies.** -/
+theorem applies_zero {R : Type} (S : Sem V) {l : Efc.Core.Loaded} {prog : engine.Program V}
+    {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+    (hp : liftProgram l.prog = some prog) (h0 : l.prog.excuses[0]? = some [])
+    {RI : Paper.Interpretation S.voc} {E : Paper.Val S.voc} :
+    ¬ (readback S l prog kinds ws tpv).applies 0 RI E := by
+  rintro ⟨c, hc, -⟩
+  rcases forall₂_getElem? (liftProgram_excuses hp) 0 with ⟨h1, -⟩ | ⟨cs, cs', h1, h2, h3⟩
+  · rw [h0] at h1; cases h1
+  · rw [h0] at h1; cases h1
+    have hf := liftList_some h3
+    rw [List.forall₂_nil_left_iff] at hf
+    simp only [h2, Option.map_some, Option.getD_some, hf] at hc
+    cases hc
+
 end EnfflashVerified
