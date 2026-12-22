@@ -13,7 +13,7 @@ open Efc LoadProof
 /-- A deferred rule's excuse index, lifted, is the one the loader gave it. -/
 theorem excuse_index {s0 sf : Load.St} {exs : List (List Core.Clause)} {rd : EF.RuleDef} {cr : Core.Rule}
     (h : RuleOf s0 sf exs rd cr) {er : engine.Rule V} (hl : liftRule cr = some er)
-    (hw : er.when ≠ .Now) : ExcuseIs s0 sf exs rd (whenExcuse er.when) := by
+    (hw : er.when ≠ .Now) : ExcuseIs s0 sf exs rd cr.trigger (whenExcuse er.when) := by
   obtain ⟨-, -, -, -, e, hwi, hex⟩ := h
   simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
     Option.some.injEq] at hl

@@ -25,18 +25,19 @@ def WhenIs (rd : EF.RuleDef) (e : Nat) : Core.When → Prop
 
 /-- The excuse number `e` of the rule `rd`: `0` without a validation filter, else the clauses
     that make it false. -/
-def ExcuseIs (s0 sf : St) (exs : List (List Core.Clause)) (rd : EF.RuleDef) (e : Nat) : Prop :=
+def ExcuseIs (s0 sf : St) (exs : List (List Core.Clause)) (rd : EF.RuleDef) (trig : Core.Clause) (e : Nat) : Prop :=
   match rd.validate with
   | none => e = 0
   | some f => 0 < e ∧ ∃ cs, exs[e]? = some cs ∧ ExcusesIn s0 sf (rd.trigger.patterns.flatMap guardVars) f cs ∧
       (∀ x ∈ feVars f, x = "_held" ∨ x ∈ rd.trigger.patterns.flatMap guardVars) ∧
-      ∀ x ∈ feVars f, ∃ k, sf.vars.find x = some k
+      (∀ x ∈ feVars f, ∃ k, sf.vars.find x = some k) ∧
+      ∀ x ∈ feVars f, x = "_held" ∨ ∃ k, sf.vars.find x = some k ∧ k ∈ firstNums trig
 
 /-- The rule `r` of the engine comes from the rule `rd` of the `.ef` program. -/
 def RuleOf (s0 sf : St) (exs : List (List Core.Clause)) (rd : EF.RuleDef) (r : Core.Rule) : Prop :=
   LoadedIn s0 sf rd.trigger [] r.trigger ∧ sf.numbers.find rd.event = some r.event ∧
     r.cause = (rd.action == .cause) ∧ ArgsIn s0 sf rd.params r.args ∧
-    ∃ e, WhenIs rd e r.when ∧ ExcuseIs s0 sf exs rd e
+    ∃ e, WhenIs rd e r.when ∧ ExcuseIs s0 sf exs rd r.trigger e
 
 theorem prefix_getElem? {α : Type} {l l' : List α} (h : l <+: l') {i : Nat} {a : α} (hi : l[i]? = some a) :
     l'[i]? = some a := by
@@ -52,9 +53,10 @@ theorem ruleOf_mono {s0 s0' sf sf' : St} {exs exs' : List (List Core.Clause)} (h
   unfold ExcuseIs at hx' ⊢
   split at hx'
   · exact hx'
-  · obtain ⟨hp, cs, hcs, ⟨s1, t1, hr, h1, h2⟩, hv, hk⟩ := hx'
+  · obtain ⟨hp, cs, hcs, ⟨s1, t1, hr, h1, h2⟩, hv, hk, hn⟩ := hx'
     exact ⟨hp, cs, prefix_getElem? hx hcs, ⟨s1, t1, hr, h0.trans h1, h2.trans hf⟩, hv,
-      fun x hx => let ⟨k, h⟩ := hk x hx; ⟨k, (hf hokf).1.vars _ _ h⟩⟩
+      fun x hx => let ⟨k, h⟩ := hk x hx; ⟨k, (hf hokf).1.vars _ _ h⟩,
+      fun x hx => (hn x hx).imp id fun ⟨k, h, hk⟩ => ⟨k, (hf hokf).1.vars _ _ h, hk⟩⟩
 
 theorem whenOf_is {rd : EF.RuleDef} {e : Nat} {s t : St} {w : Core.When} (h : Runs (whenOf rd e) s w t) :
     WhenIs rd e w ∧ t = s := by
@@ -94,9 +96,20 @@ theorem ruleWhen_is {rd : EF.RuleDef} {e : Nat} {s t : St} {w : Core.When} (h : 
     obtain ⟨-, rfl⟩ := runs_pure h3
     exact ⟨hw, fun _ h => (by cases h), rfl⟩
 
-theorem ruleExcuse_is {rd : EF.RuleDef} {ex : Array (List Core.Clause)} {s t : St}
-    {e : Nat} {ex' : Array (List Core.Clause)} (hsz : 1 ≤ ex.size) (h : Runs (ruleExcuse rd ex) s (e, ex') t) :
-    ex.toList <+: ex'.toList ∧ 1 ≤ ex'.size ∧ Step s t ∧ ExcuseIs s t ex'.toList rd e := by
+theorem zip_all_found {f : String → Option Nat} {P : String × Nat → Bool} :
+    ∀ {xs : List String} {ks : List Nat}, List.Forall₂ (fun x k => f x = some k) xs ks →
+      (xs.zip ks).all P = true → ∀ x ∈ xs, ∃ k, f x = some k ∧ P (x, k) = true
+  | [], [], .nil, _, x, hx => by cases hx
+  | x' :: xs, k' :: ks, .cons h1 h2, hall, x, hx => by
+    simp only [List.zip_cons_cons, List.all_cons, Bool.and_eq_true] at hall
+    rcases List.mem_cons.1 hx with rfl | hx
+    · exact ⟨k', h1, hall.1⟩
+    · exact zip_all_found h2 hall.2 x hx
+
+theorem ruleExcuse_is {rd : EF.RuleDef} {trig : Core.Clause} {ex : Array (List Core.Clause)} {s t : St}
+    {e : Nat} {ex' : Array (List Core.Clause)} (hok : Ok s) (hsz : 1 ≤ ex.size)
+    (h : Runs (ruleExcuse rd trig ex) s (e, ex') t) :
+    ex.toList <+: ex'.toList ∧ 1 ≤ ex'.size ∧ Step s t ∧ ExcuseIs s t ex'.toList rd trig e := by
   unfold ruleExcuse at h
   unfold ExcuseIs
   split at h
@@ -107,16 +120,31 @@ theorem ruleExcuse_is {rd : EF.RuleDef} {ex : Array (List Core.Clause)} {s t : S
     obtain ⟨_, t0, h0, h⟩ := runs_bind h
     obtain ⟨-, rfl⟩ := runs_pure h0
     obtain ⟨cs, t1, h1, h2⟩ := runs_bind h
-    obtain ⟨_, t2, h3, h4⟩ := runs_bind h2
+    obtain ⟨ks, t2, h3, h4⟩ := runs_bind h2
+    split at h4
+    · obtain ⟨_, _, h0, _⟩ := runs_bind h4; exact (runs_throw h0).elim
+    rename_i hz
+    obtain ⟨_, t3, h5, h4⟩ := runs_bind h4
+    obtain ⟨-, rfl⟩ := runs_pure h5
     obtain ⟨he, rfl⟩ := runs_pure h4
     simp only [Prod.mk.injEq] at he
     obtain ⟨rfl, rfl⟩ := he
     rw [hf]
     have s3 := mapM_step (fun _ _ _ _ h => var_step h) h3
     obtain ⟨-, hfound⟩ := mapM_var_found h3
+    have hok1 : Ok t1 := ((excuses_step h1) hok).2.1
+    have hcols := (vars_cols id (by simpa using h3) hok1).2
+    simp only [List.map_id] at hcols
+    have hz' : ((feVars f).zip ks).all (fun (x, k) => x == "_held" || (firstNums trig).contains k) = true := by
+      simp only [Bool.not_eq_true', Bool.not_eq_false] at hz
+      exact hz
     refine ⟨⟨[cs], by simp⟩, by simp, (excuses_step h1).trans s3, by simp; omega, cs, ?_,
-      ⟨s, t1, h1, Step.refl _, s3⟩, fun x hx => ?_, hfound⟩
+      ⟨s, t1, h1, Step.refl _, s3⟩, fun x hx => ?_, hfound, fun x hx => ?_⟩
     · simp
+    rotate_left
+    · obtain ⟨k, hk, hp⟩ := zip_all_found hcols hz' x hx
+      simp only [Bool.or_eq_true, beq_iff_eq, List.contains_iff_mem] at hp
+      exact hp.imp id fun h => ⟨k, hk, h⟩
     · have hv' : ∀ x ∈ feVars f, ¬x = "_held" → ∃ a, a ∈ rd.trigger.patterns ∧ x ∈ guardVars a := by
         simpa using hv
       by_cases hh : x = "_held"
@@ -148,7 +176,7 @@ theorem rule_out {rules : Array EF.RuleDef} {ex ex' : Array (List Core.Clause)} 
   simp only [Prod.mk.injEq] at heq
   obtain ⟨rfl, rfl⟩ := heq
   have s1 := clause_step h1
-  obtain ⟨hpre, hsz', s2, hexc⟩ := ruleExcuse_is hsz h3
+  obtain ⟨hpre, hsz', s2, hexc⟩ := ruleExcuse_is ((s1 hok).2.1) hsz h3
   obtain ⟨hw, hnow, rfl⟩ := ruleWhen_is h5
   obtain ⟨rfl, hnum⟩ := number_le h7
   have s5 := mapM_step (fun _ _ _ _ h => term_step h) h9
@@ -159,10 +187,11 @@ theorem rule_out {rules : Array EF.RuleDef} {ex ex' : Array (List Core.Clause)} 
   · unfold ExcuseIs at hexc ⊢
     split at hexc
     · exact hexc
-    · obtain ⟨hp, cs, hcs, ⟨u1, u2, hr, h1', h2'⟩, hv, hk⟩ := hexc
+    · obtain ⟨hp, cs, hcs, ⟨u1, u2, hr, h1', h2'⟩, hv, hk, hn⟩ := hexc
       have ok2 := ((s1.trans s2) hok).2.1
       exact ⟨hp, cs, hcs, ⟨u1, u2, hr, s1.trans h1', h2'.trans s5⟩, hv,
-        fun x hx => let ⟨k, h⟩ := hk x hx; ⟨k, (s5 ok2).1.vars _ _ h⟩⟩
+        fun x hx => let ⟨k, h⟩ := hk x hx; ⟨k, (s5 ok2).1.vars _ _ h⟩,
+        fun x hx => (hn x hx).imp id fun ⟨k, h, hk⟩ => ⟨k, (s5 ok2).1.vars _ _ h, hk⟩⟩
   · cases hv : rd.validate with
     | none => rfl
     | some f =>

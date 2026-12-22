@@ -182,8 +182,8 @@ theorem mapM_var_found : ∀ {xs : List String} {s t : St} {ks : List Nat}, Runs
     · exact ⟨k, hle2.vars _ _ hk⟩
     · exact hall y hy
 
-theorem ruleExcuse_step {r : EF.RuleDef} {ex : Array (List Core.Clause)} {s t : St}
-    {x : Nat × Array (List Core.Clause)} (h : Runs (ruleExcuse r ex) s x t) : Step s t := by
+theorem ruleExcuse_step {r : EF.RuleDef} {trig : Core.Clause} {ex : Array (List Core.Clause)} {s t : St}
+    {x : Nat × Array (List Core.Clause)} (h : Runs (ruleExcuse r trig ex) s x t) : Step s t := by
   unfold ruleExcuse at h
   split at h
   · split at h
@@ -192,6 +192,10 @@ theorem ruleExcuse_step {r : EF.RuleDef} {ex : Array (List Core.Clause)} {s t : 
     obtain ⟨-, rfl⟩ := runs_pure h0
     obtain ⟨cs, t1, h1, h2⟩ := runs_bind h
     obtain ⟨_, t2, h3, h4⟩ := runs_bind h2
+    split at h4
+    · obtain ⟨_, _, h0, _⟩ := runs_bind h4; exact (runs_throw h0).elim
+    obtain ⟨_, t3, h5, h4⟩ := runs_bind h4
+    obtain ⟨-, rfl⟩ := runs_pure h5
     exact (excuses_step h1).trans ((mapM_step (fun _ _ _ _ h => var_step h) h3).trans (pure_step h4))
   · exact pure_step h
 

@@ -91,7 +91,7 @@ theorem held_xi_keep (hN : DomOk N) (hid : IdentVar N) (hC : Compat M N) {ctx : 
   obtain ⟨-, -, -, -, ee, -, hexc⟩ := hof
   unfold ExcuseIs at hexc
   rw [hv'] at hexc
-  obtain ⟨-, -, -, -, -, hfound⟩ := hexc
+  obtain ⟨-, -, -, -, -, hfound, -⟩ := hexc
   have hkeep : ∀ y ∈ φg.fv, w' y = w y := by
     intro y hy
     obtain ⟨x, hx, rfl⟩ := formula_fvc hid g hφg y hy

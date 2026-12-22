@@ -366,7 +366,22 @@ def items : List Item → ItemsAcc → LM ItemsAcc
   | it :: its, acc => do items its (← item acc it)
 
 /-- The excuse of a rule (`0` if none), and the excuses so far. -/
-def ruleExcuse (r : RuleDef) (excuseList : Array (List Core.Clause)) :
+def argNums : List Core.Arg → List Nat
+  | [] => []
+  | .var x :: as => x :: argNums as
+  | .val _ :: as => argNums as
+
+def atomNums : Core.Atom → List Nat
+  | .pred _ args => argNums args
+  | .eq x _ => [x]
+
+/-- The variables of the first conjunction of guards of a loaded clause. -/
+def firstNums (c : Core.Clause) : List Nat :=
+  match c.guards with
+  | [] => []
+  | k :: _ => k.flatMap atomNums
+
+def ruleExcuse (r : RuleDef) (trig : Core.Clause) (excuseList : Array (List Core.Clause)) :
     LM (Nat × Array (List Core.Clause)) :=
   match r.validate with
   | some f => do
@@ -375,7 +390,10 @@ def ruleExcuse (r : RuleDef) (excuseList : Array (List Core.Clause)) :
       throw "an excuse has a variable that its trigger does not bind"
     let cs ← excuses (r.trigger.patterns.flatMap guardVars) f
     -- the variables of the excuse have numbers (they have already: this does not renumber)
-    let _ ← (feVars f).mapM var
+    let ks ← (feVars f).mapM var
+    -- ... which the first conjunction of the loaded trigger binds
+    if !((feVars f).zip ks).all (fun (x, k) => x == "_held" || (firstNums trig).contains k) then
+      throw "an excuse has a variable that its trigger does not bind"
     let excuseList := excuseList.push cs
     pure (excuseList.size - 1, excuseList)
   | none => pure (0, excuseList)
@@ -403,7 +421,7 @@ def rule (rules : Array RuleDef) (excuseList : Array (List Core.Clause)) (i : Na
     LM (Core.Rule × Array (List Core.Clause)) := do
   let some r := rules[i]? | throw s!"a section names the rule {i}, which does not exist"
   let (trigger, _) ← clause r.trigger [] []
-  let (excuse, excuseList) ← ruleExcuse r excuseList
+  let (excuse, excuseList) ← ruleExcuse r trigger excuseList
   let when ← ruleWhen r excuse
   let event ← number r.event
   let args ← r.params.mapM term

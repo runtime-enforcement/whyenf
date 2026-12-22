@@ -242,7 +242,10 @@ extracted formula; the clauses of the lets read their own obligation, as a guard
 needs both: the structure of the proof adds virtual obligation events, which triggers must not
 see. It also fails if an argument of a held let is a variable named `_held` or `_start`
 (`heldArgsOk`): the validation filter adds variables of these names, and the excuse must
-depend only on the variables the trigger binds. No test program changes.
+depend only on the variables the trigger binds. The loader also checks, by number, that each
+variable of an excuse (other than `_held`) is one of the first conjunction of guards of the
+loaded trigger (`firstNums`), which the proof reads back as the variables the trigger binds.
+No test program changes.
 
 ## The check: termination of `fixpoint` sections, finitely many values
 
