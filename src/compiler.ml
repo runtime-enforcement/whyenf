@@ -1364,11 +1364,6 @@ let compile
   let table_names =
     Set.of_list (module String)
       (List.map (List.rev !tables) ~f:(fun td -> td.Enfflash.td_name)) in
-  let once_names =
-    Set.of_list (module String)
-      (List.filter_map !tables ~f:(fun td ->
-           Option.some_if (not td.Enfflash.td_lagged && Option.is_none td.td_remove_clause)
-             td.Enfflash.td_name)) in
   let let_def_names =
     Set.of_list (module String)
       (List.map (List.rev !let_defs) ~f:(fun ld -> ld.Enfflash.ld_name)) in
@@ -1381,15 +1376,9 @@ let compile
           let target_name = String.drop_prefix rule.rd_event 4 in
           if Option.is_some rule.rd_delay || Option.is_some rule.rd_tp_offset then
             (* A deferred effect must hold when it is due: that T holds now does
-               not discharge it.  Check T then, provided that it is a [Once]
-               table: an event of the last time-point would not count. *)
-            if Set.mem once_names target_name then
-              let guard = Enfflash.FNot (
-                  Enfflash.FTableLookup (target_name, rule.rd_params)) in
-              { rule with rd_validate = Some (match rule.rd_validate with
-                    | None -> guard
-                    | Some f -> Enfflash.FAnd (f, guard)) }
-            else rule
+               not discharge it, and neither does a [Once] table holding at the
+               deadline, which may hold without T holding in the interval. *)
+            rule
           else if Set.mem known_names target_name then
             let guard = Enfflash.FNot (
                 Enfflash.FTableLookup (target_name, rule.rd_params)) in

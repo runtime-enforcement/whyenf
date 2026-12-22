@@ -192,6 +192,18 @@ that holds; `Term.subst` is total.
 and trigger that `heldOf` makes for the formula (`heldSpec`, the pure part of `heldOf`). No
 output changes.
 
+## Removed: excusing a deferred obligation by a `once` table
+
+A deferred rule causing the obligation `Cau_T(args)` of a let `T` realized by a `once` table
+(no remove clause) was excused when `T(args)` held at the deadline. A table read at the
+deadline, between time-points, may hold a row added before the interval of the deadline: with
+`EVENTUALLY[5,10] T(x)` and no time-point in `[τ+5, τ+10]`, a row of `T` from before excused the
+duty, and the formula failed. Both compilers now leave such rules as they are (no test program
+has one; the 332 `.ef` are unchanged). The guard `¬T(args)` of a rule that causes `Cau_T(args)`
+at once stays: if `T(args)` already holds, the obligation is not needed (the logic's `letC`).
+(On the `enfflash` branch, the OCaml compiler adds `¬T(args)` to the trigger of deferred
+obligations too, which is unsound when the interval does not contain 0.)
+
 ## The check: termination of `fixpoint` sections, finitely many values
 
 `Check.flowOk l stable` (run by `Check.run` with the functions declared strict in the

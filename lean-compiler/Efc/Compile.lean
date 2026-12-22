@@ -1262,16 +1262,14 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
   let allEvs := evs ++ syntheticDecls evs tnf.clauses
   let rules := fixRuleDefaults allEvs rules
   let tableNames := tables.map (·.name)
-  let onceNames := tables.filterMap fun td => if !td.lagged && td.remove.isNone then some td.name else none
   let known := tableNames ++ letDefs.map (·.name)
   let rules := rules.map fun r =>
     if r.action == .cause && isPrefix r.event "Cau_" then
       let target := dropPrefix r.event 4
       let guard := FE.not (.lookup target r.params)
-      if r.delay.isSome || r.tpOffset.isSome then
-        if onceNames.contains target then
-          { r with validate := some (match r.validate with | none => guard | some f => .and f guard) }
-        else r
+      -- A deferred obligation is not excused by its let holding at the deadline: a `once` table
+      -- read between time-points may hold without its let holding in the interval.
+      if r.delay.isSome || r.tpOffset.isSome then r
       else if known.contains target then
         { r with trigger := { r.trigger with filter := match r.trigger.filter with
             | .bool true => guard | f => .and f guard } }
