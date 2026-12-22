@@ -107,5 +107,6 @@ import Proof.Compiler.RuleOkNone
 import Proof.Compiler.CoverClause
 import Proof.Compiler.RuleDropped
 import Proof.Compiler.CoverMain
+import Proof.CoveredUnder
 import Proof.Compiler.ExcuseEf
 import Proof.Final
