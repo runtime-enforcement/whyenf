@@ -139,6 +139,15 @@ came less than 5 seconds after the first. Such a chain is now enforced only if e
 is `[0,∞)` (the OCaml compiler, `src/enforceability.ml`, has the same check: not changed
 there). A caused `NEXT` also needs a clause. The `.ef` of all 332 test programs is unchanged.
 
+## Fixed: deadlines of unbounded `EVENTUALLY`
+
+`◇_[a,∞) φ` is enforced at the deadline `τᵢ + b` (`-b`, by default 0), so `[a, ∞)` became
+`[a, b]`, empty when `b < a`: `EVENTUALLY[10,*) B(1)` gave `+B(1) [delay 0]`, which causes
+`B(1)` at once although the formula wants it 10 seconds later or more. `setB` now gives
+`[a, a]` when `b < a`, so the deadline is in the interval (`[delay 10]`). The OCaml compiler
+(`set_b` in `src/enforceability.ml`) has the same bug: not changed there. The `.ef` of all 332
+test programs is unchanged.
+
 ## Fixed: the simplifier
 
 Proving that `acSimplify` keeps the meaning of formulas (`acSimplify_sound`,

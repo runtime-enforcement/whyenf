@@ -636,8 +636,9 @@ abbrev EM := StateT St (Except String)
 
 def liftE {α} (x : Except String α) : EM α := StateT.lift x
 
+/-- `[a, ∞)` becomes `[a, b]`, or `[a, a]` if `b < a` (the deadline must be in the interval). -/
 def setB (b : Span) : Interval → Interval
-  | .U a => .B a b
+  | .U a => if a.minSeconds ≤ b.minSeconds then .B a b else .B a a
   | i => i
 
 def Interval.left : Interval → Span | .B a _ => a | .U a => a
