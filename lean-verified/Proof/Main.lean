@@ -137,6 +137,7 @@ import Proof.Front.QuantFvRev
 import Proof.Front.PullCount
 import Proof.Front.PullRel
 import Proof.Front.PullSem
+import Proof.Front.PullMain
 import Proof.Compiler.OccTr
 import Proof.Compiler.WindowLoad
 import Proof.Compiler.SnowRev
