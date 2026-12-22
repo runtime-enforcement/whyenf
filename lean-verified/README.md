@@ -799,6 +799,18 @@ is left relates them to the formula the compiler was given.
   **C4 for `.now` lets** (`NowBody.lean`): `now_switch_body_plus`/`now_switch_body_minus` move
   `LetMeansFor` from the closure of a past-only switch to the let's body (`normalize_iff`,
   `strip_intro`, `strip_sat_total`; valuations made total with `Val.ext`).
+  **C4 for tables.** `typeLet` now records what the switch of each `once`/`since` table is made
+  from (`tableReplays`), and `revalidate` makes it again from the let's body (`rebuildTable`,
+  before `rebuildNow`; a table with an obligation needs a past-only switch, which takes the
+  nokia `script1` benchmark out of the fragment: 77 programs). `replayBodiesOk` (strict) checks
+  that each replay has the body of its let in the formula's let map. `rebuildTable_once`
+  (`TableReplay.lean`) and `rebuildTable_since` (`SinceBody.lean`) state the rebuilt switch;
+  `once_switch_body_plus`/`_minus` and `since_switch_body_plus`/`_minus` move `LetMeansFor` from
+  the closure of the switch to the body `∃x̄. ◆_I f` / `∃x̄. f S_I g`. The left side of a `since`
+  is normalized with `p = false`; `normalize_iff_false` (`NormNeg.lean`) proves that this keeps
+  `guards → filter` (what `toFormula false` means), from `pg_aux`/`pr_aux` at `p = false`
+  (`PGI` no longer assumes the outer trigger, which it never used) and `dedup`
+  (`guards_dedup`).
   `kept_once_means` and `kept_since_means` do the same for tables (held tables have no obligation:
   `compileChecked` checks `heldObl`, which `checked_main` returns). The theorems take the engine's window as `hwin : winOf ws p' = winNat d'.window`, which
   `winOf_table` (`WindowLoad.lean`) proves: the loader's windows are one per table without lag

@@ -78,4 +78,82 @@ theorem compileLet_now_snow {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm 
     obtain ⟨rfl, rfl⟩ := cm_pure h
     exact ⟨_, n1, rfl, hy⟩
 
+
+/-- `compileVariant_run`, with the counter. -/
+theorem compileVariant_run' {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {mh en : List String}
+    {cl : Efc.Enf.TLet} {label : Option String} {vname : String} {sw : Efc.Enf.Switch}
+    {n n' : ℕ} {it : EF.Item}
+    (h : EF.compileVariant sg letMap mh en cl label vname (some sw) n = .ok (it, n')) :
+    ∃ it0, (EF.compileLet sg letMap vname label cl.args cl.forceFilter cl.probeFilter sw
+        (en.contains vname) cl.exactClause).run n = .ok (it0, n') ∧
+      it = (match it0 with
+        | .table td => if mh.contains vname then .table (EF.markHeld td) else .table td
+        | it0 => it0) := by
+  simp only [EF.compileVariant] at h
+  have tail : ∀ {x : Except String Unit}, x = .ok () →
+      (do x
+          let d ← StateT.run (EF.compileLet sg letMap vname label cl.args cl.forceFilter cl.probeFilter sw
+            (en.contains vname) cl.exactClause) n
+          pure (match d.1 with
+            | EF.Item.table td => if mh.contains vname = true then EF.Item.table (EF.markHeld td) else EF.Item.table td
+            | it => it, d.2) : Except String (EF.Item × ℕ)) = .ok (it, n') →
+      ∃ it0, (EF.compileLet sg letMap vname label cl.args cl.forceFilter cl.probeFilter sw
+          (en.contains vname) cl.exactClause).run n = .ok (it0, n') ∧
+        it = (match it0 with
+          | .table td => if mh.contains vname then .table (EF.markHeld td) else .table td
+          | it0 => it0) := by
+    intro x hx h
+    subst hx
+    obtain ⟨_, -, h⟩ := bind_ok' h
+    obtain ⟨⟨a, b⟩, hr, h⟩ := bind_ok' h
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨a, hr, rfl⟩
+  split at h
+  · split at h
+    · exact tail rfl h
+    · obtain ⟨_, he, -⟩ := bind_ok' h
+      simp [throw, throwThe, MonadExceptOf.throw] at he
+  · exact tail rfl h
+
+/-- The lets marked held in the effects (`compileStages`). -/
+def stagesMarked (tnf : Enf.TNFormula) : List String :=
+  tnf.clauses.flatMap fun c =>
+    (c.effects.filterMap EF.Effect.held).filterMap fun h => if h.marker then some h.name else none
+
+/-- The held lets of the effects (`compileStages`). -/
+def stagesExcuses (tnf : Enf.TNFormula) : List String :=
+  tnf.clauses.flatMap fun c => (c.effects.filterMap EF.Effect.held).map (·.name)
+
+/-- The largest counter of the lets' clauses in `compileStages`: the fresh variables of the
+    lets are `fname k` for `k` below it. -/
+def stagesMax (sg : Efc.Sig) (tnf : Enf.TNFormula) : ℕ :=
+  match tnf.letNames.mapM (EF.findLet tnf.letMap) with
+  | .ok lets => letsMax sg tnf.letMap (stagesMarked tnf) (stagesExcuses tnf) lets 0
+  | .error _ => 0
+
+/-- **The run of a let's `compileLet`** in `compileStages`, its counter below `stagesMax`. -/
+theorem stages_let_run {sg : Efc.Sig} {tnf : Efc.Enf.TNFormula} {items : List EF.Item}
+    {pc : List (List EF.RuleDef)} {known : List String}
+    (hst : EF.compileStages sg tnf = .ok (items, pc, known))
+    {x : String} (hmem : x ∈ tnf.letNames) {tl : Enf.TLet} (htl : AMap.find tnf.letMap x = some tl)
+    (hname : tl.name = x) {sw : Enf.Switch} (hsw : tl.switchPos = some sw) :
+    ∃ label n n' it0, (EF.compileLet sg tnf.letMap x label tl.args tl.forceFilter tl.probeFilter sw
+        ((stagesExcuses tnf).contains x) tl.exactClause).run n = .ok (it0, n') ∧ n' ≤ stagesMax sg tnf ∧
+      (match it0 with
+        | .table td => if (stagesMarked tnf).contains x then EF.Item.table (EF.markHeld td) else .table td
+        | it0 => it0) ∈ items := by
+  unfold EF.compileStages at hst
+  obtain ⟨lets, hlets, hst⟩ := bind_ok' hst
+  obtain ⟨its, hits, hst⟩ := bind_ok' hst
+  obtain ⟨_, -, hst⟩ := bind_ok' hst
+  simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hst
+  obtain ⟨rfl, -, -⟩ := hst
+  have htlm : tl ∈ lets := mapM_except_mem hlets _ hmem tl (by simp [EF.findLet, htl, pure, Except.pure])
+  obtain ⟨c, it, c', hv, hit, hle⟩ := compileLets_has_le hits tl htlm
+  rw [hsw, hname] at hv
+  obtain ⟨it0, hrun, rfl⟩ := compileVariant_run' hv
+  refine ⟨_, c, c', it0, hrun, ?_, hit⟩
+  unfold stagesMax; rw [hlets]; exact hle
+
 end EnfflashVerified
