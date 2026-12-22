@@ -99,6 +99,8 @@ structure AggLet where
   result : String × Ty
   clause : EClause
   incremental : Option String
+  /-- The variables of its trigger, which each conjunction of guards binds (not printed). -/
+  bodyVars : List String := []
 
 structure TopLet where
   label : Option String
@@ -109,6 +111,8 @@ structure TopLet where
   groups : List String
   results : List (String × Ty)
   clause : EClause
+  /-- The variables of its trigger, which each conjunction of guards binds (not printed). -/
+  bodyVars : List String := []
 
 structure TFunDecl where
   name : String
@@ -597,6 +601,29 @@ def exactTriggerToClause (t : Trigger) : CM EClause := do
       throw "a trigger with several conjunctions of guards cannot be translated exactly"
     StateT.lift (triggerToClause t)
 
+/-- The variables a guard binds (a predicate with variables and constants, or `x = c`). -/
+def guardVarNames (g : TF) : Option (List String) :=
+  match g.form with
+  | .pred _ args => if args.all (fun | .var _ | .const _ => true | _ => false)
+      then some (args.filterMap fun | .var x => some (san x.1) | _ => none) else none
+  | .eqConst (.var x) _ => some [san x.1]
+  | _ => none
+
+/-- The variables of the conjunction `c` of guards. -/
+def conjVarNames (c : List TF) : Option (List String) := do
+  pure (Enf.sortedStrings (← c.mapM guardVarNames).flatten)
+
+/-- The variables of an aggregation's trigger: every conjunction of guards binds the same ones
+    and the filter has no other. -/
+def aggBodyVars (t : Trigger) : Option (List String) := do
+  match t.guards with
+  | [] => none
+  | c :: cs =>
+    let vs ← conjVarNames c
+    if !(cs.all fun c' => conjVarNames c' == some vs) then none
+    if !((F.allVars t.filter).all fun x => vs.contains (san x.1)) then none
+    pure vs
+
 def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option String)
     (args : List (TVar × Option Ty)) (forceFilter probeFilter : Bool) (sw : Switch)
     (held : Bool := false) : CM Item := do
@@ -647,13 +674,19 @@ def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option S
       | .sum => .sum | .avg => .avg | .med => .med | .cnt => .cnt
       | .min | .assign => .min | .max => .max | .std => .std
     let clause ← triggerToClause t
-    let a : AggLet := { label, name := sname, columns, op, term := termToEf ai.term, groups := ai.groups.map (san ·.1), result := (san ai.result.1.1, ai.result.2), clause, incremental := ai.incremental.map san }
+    let bodyVars ← match aggBodyVars t with
+      | some vs => pure vs
+      | none => throw s!"the guards of the aggregation {sname} do not bind the same variables"
+    let a : AggLet := { label, name := sname, columns, op, term := termToEf ai.term, groups := ai.groups.map (san ·.1), result := (san ai.result.1.1, ai.result.2), clause, incremental := ai.incremental.map san, bodyVars }
     return .agg a
   | .top ti t =>
     if !(filterWeaker false t.filter && t.guards.all (·.all exactGuard)) then
       throw s!"the clause of the aggregation {sname} cannot be translated exactly"
     let clause ← triggerToClause t
-    let d : TopLet := { label, name := sname, columns, fn := ti.fn, args := ti.args.map termToEf, groups := ti.groups.map (san ·.1), results := ti.results.map fun (v, tt) => (san v.1, tt), clause }
+    let bodyVars ← match aggBodyVars t with
+      | some vs => pure vs
+      | none => throw s!"the guards of the aggregation {sname} do not bind the same variables"
+    let d : TopLet := { label, name := sname, columns, fn := ti.fn, args := ti.args.map termToEf, groups := ti.groups.map (san ·.1), results := ti.results.map fun (v, tt) => (san v.1, tt), clause, bodyVars }
     return .top d
 
 /-! ### Rules -/

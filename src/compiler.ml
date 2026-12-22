@@ -388,6 +388,29 @@ let rec all_vars (f : Tyformula.t) : string list =
   | Imp (_, g, h) | Since (_, _, g, h) | Until (_, _, g, h) -> all_vars g @ all_vars h
   | Exists (x, g) | Forall (x, g) -> fst x :: all_vars g
 
+(* An aggregation counts the valuations of its trigger: every conjunction of guards (predicates
+   with variables and constants, or x = c) binds the same variables, and the filter has no
+   other. *)
+let check_agg_body_vars (name : string) (trigger : Trigger.t) =
+  let fail () =
+    failwith (Printf.sprintf "the guards of the aggregation %s do not bind the same variables" name) in
+  let guard_vars (g : Tyformula.t) = match g.form with
+    | Predicate (_, ts) ->
+      List.map ts ~f:(fun t -> match t.trm with
+          | Var x -> Some [san (fst x)] | Const _ -> Some [] | _ -> fail ())
+      |> List.filter_opt |> List.concat
+    | EqConst ({ trm = Var x; _ }, _) -> [san (fst x)]
+    | _ -> fail () in
+  let conj_vars c =
+    List.dedup_and_sort ~compare:String.compare (List.concat_map c ~f:guard_vars) in
+  match trigger.guards with
+  | [] -> fail ()
+  | c :: cs ->
+    let vs = conj_vars c in
+    if not (List.for_all cs ~f:(fun c' -> List.equal String.equal (conj_vars c') vs)) then fail ();
+    if not (List.for_all (all_vars trigger.filter)
+              ~f:(fun x -> List.mem vs (san x) ~equal:String.equal)) then fail ()
+
 (* No variable of the trigger has the name of a fresh variable (it would be captured). *)
 let check_fresh_apart (trigger : Trigger.t) =
   let vs = List.concat_map (trigger.filter :: List.concat trigger.guards) ~f:all_vars in
@@ -876,6 +899,7 @@ let compile_let_from_switch
         td_window = interval_to_window i;
       }
   | Switch.Agg (ai, trigger) ->
+    check_agg_body_vars sanitized trigger;
     let agg_op = match ai.Nformula.ai_op with
       | Aggregation.ASum -> Enfflash.AggSum
       | Aggregation.AAvg -> Enfflash.AggAvg
@@ -897,6 +921,7 @@ let compile_let_from_switch
         agg_incremental = Option.map ai.ai_incremental ~f:sanitize_name;
       }
   | Switch.Top (ti, trigger) ->
+    check_agg_body_vars sanitized trigger;
     `Top Enfflash.{
         top_label = label;
         top_name  = sanitized;

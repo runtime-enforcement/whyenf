@@ -292,12 +292,16 @@ def bodyVarsOf (name : String) : List (List GP) → Except String (List String)
     pure vs
 
 def aggregation (name : String) (columns : List (String × Ty)) (f : Nat) (args : List TE)
-    (groups : List String) (results : List (String × Ty)) (body : EClause) (reads : List Nat) :
+    (groups : List String) (results : List (String × Ty)) (body : EClause) (reads : List Nat)
+    (expected : List String) :
     LM (Core.Def × List Nat) := do
   let order ← StateT.lift (aggOrder name columns groups results)
   if (← get).orders.find name != some order then
     throw s!"the order of the columns of {name} was not set"
   let bodyVars ← StateT.lift (bodyVarsOf name body.patterns)
+  -- the variables are those of the aggregation's trigger
+  if !(bodyVars.all expected.contains && expected.all bodyVars.contains) then
+    throw s!"the variables of {name} are not those of its trigger"
   let args ← args.mapM term
   let groups ← groups.mapM var
   let vars ← bodyVars.mapM var
@@ -347,11 +351,11 @@ def item (acc : ItemsAcc) : Item → LM ItemsAcc
       pure { acc with defs := acc.defs.push (.let_ p cols body), defReads := acc.defReads.push reads }
   | .agg d => do
     let operators := acc.operators.push (.builtin d.op)
-    let (def_, reads) ← aggregation d.name d.columns (operators.size - 1) [d.term] d.groups [d.result] d.clause []
+    let (def_, reads) ← aggregation d.name d.columns (operators.size - 1) [d.term] d.groups [d.result] d.clause [] d.bodyVars
     pure { acc with defs := acc.defs.push def_, defReads := acc.defReads.push reads, operators }
   | .top d => do
     let operators := acc.operators.push (.python d.fn)
-    let (def_, reads) ← aggregation d.name d.columns (operators.size - 1) d.args d.groups d.results d.clause []
+    let (def_, reads) ← aggregation d.name d.columns (operators.size - 1) d.args d.groups d.results d.clause [] d.bodyVars
     pure { acc with defs := acc.defs.push def_, defReads := acc.defReads.push reads, operators }
 
 /-- The definitions of the items, in order. -/
