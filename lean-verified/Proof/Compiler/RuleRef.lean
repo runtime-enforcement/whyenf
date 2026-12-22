@@ -1,0 +1,165 @@
+/-
+  The rules of a compiled program (`compress_rules`, `reorder_rules`): compression and
+  reordering keep each rule but its trigger, which refines the trigger of the rule before, on
+  the variables of its arguments and its validation filter.
+-/
+import Proof.Compiler.CompileRef
+open Paper Efc
+namespace EnfflashVerified
+
+variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Str S.voc.toSignature}
+
+/-- The names of the variables a rule reads outside its trigger. -/
+def ruleOut (r : EF.RuleDef) : List String := EF.tesVars r.params ++ (r.validate.map EF.feVars).getD []
+
+/-- `r'` is `r` with a trigger that refines its trigger on the variables of `ruleOut r`. -/
+def RuleRef (M : EFNames V) (σ : Str S.voc.toSignature) (r r' : EF.RuleDef) : Prop :=
+  r' = { r with trigger := r'.trigger } ∧
+    Ref M σ {y | ∃ x ∈ ruleOut r, y = M.var x} r.trigger r'.trigger
+
+theorem ruleRef_refl (r : EF.RuleDef) : RuleRef M σ r r := ⟨rfl, Ref.refl _ _⟩
+
+theorem RuleRef.trans {r r' r'' : EF.RuleDef} (h1 : RuleRef M σ r r') (h2 : RuleRef M σ r' r'') :
+    RuleRef M σ r r'' := by
+  obtain ⟨e1, c1⟩ := h1
+  obtain ⟨e2, c2⟩ := h2
+  have hout : ruleOut r' = ruleOut r := by rw [e1]; rfl
+  refine ⟨?_, c1.trans (by rw [← hout]; exact c2)⟩
+  rw [e2, e1]
+
+/-- The invariant of compression on rules: each refines a rule of `p0`, with names in `N0`. -/
+def InvR (M : EFNames V) (σ : Str S.voc.toSignature) (N0 : List String) (p0 pk : EF.Program) : Prop :=
+  ∀ r' ∈ pk.rules, (∃ r ∈ p0.rules, RuleRef M σ r r') ∧
+    (∀ x ∈ ruleOut r', x ∈ N0) ∧ ∀ x ∈ hostVars r'.trigger, x ∈ N0
+
+theorem namesAt_rule {p : EF.Program} {n : String} {r : EF.RuleDef} (hr : r ∈ p.rules)
+    (hm : EF.mentionsIn n r.trigger = true) : ∀ q ∈ ruleOut r, q ∈ p.namesAt n := by
+  intro q hq
+  unfold EF.Program.namesAt
+  refine List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hr, ?_⟩)
+  simp only [hm, Bool.not_true, Bool.false_eq_true, if_false]
+  simp only [ruleOut, List.mem_append] at hq
+  rcases hq with hq | hq
+  · exact List.mem_append_left _ (List.mem_append_left _ hq)
+  · exact List.mem_append_right _ hq
+
+theorem invR_step {N0 : List String} (hinj : NamesInj M N0) {p0 pk pk' : EF.Program} {a : EF.LetDef}
+    (hinv : Inv M σ N0 p0 pk) (hinvR : InvR M σ N0 p0 pk) (ha : EF.Item.let_ a ∈ pk.items)
+    (hs : EF.aliasSafe pk a = true)
+    (hm : EF.mapClauses pk (EF.inlineInClause a) a.name = .ok pk')
+    (hrows0 : ∀ a0, EF.Item.let_ a0 ∈ p0.items → ∀ i, RowsOut M σ i a0)
+    (hrowsIn0 : ∀ a0, EF.Item.let_ a0 ∈ p0.items → ∀ i, RowsIn M σ i a0) :
+    InvR M σ N0 p0 pk' := by
+  obtain ⟨-, hfresh⟩ := aliasSafe_out hs
+  obtain ⟨⟨ia, hia, hrefa⟩, hnames_a⟩ := hinv _ ha
+  have hrows : ∀ i, RowsOut M σ i a := by
+    cases ia with
+    | let_ a0 => exact fun i => rowsOut_ref hrefa (hrows0 a0 hia i)
+    | _ => exact absurd hrefa (by simp [ItemRef])
+  have hrowsIn : ∀ i, RowsIn M σ i a := by
+    cases ia with
+    | let_ a0 => exact fun i => rowsIn_ref hrefa (hrowsIn0 a0 hia i)
+    | _ => exact absurd hrefa (by simp [ItemRef])
+  have haN : ∀ x ∈ letVars a, x ∈ N0 := fun x hx =>
+    hnames_a x (List.mem_append_right _ (letVars_host a x hx))
+  have hinner : ∀ x ∈ EF.innerVars a, x ∈ N0 := fun x hx => haN x (innerVars_mem.1 hx).1
+  intro r' hr'
+  obtain ⟨rk, hrk, t, ht, rfl⟩ := (mapClauses_out hm).2 r' hr'
+  obtain ⟨⟨r0, hr0, href⟩, hout, hhost⟩ := hinvR rk hrk
+  have hY : EF.mentionsIn a.name rk.trigger = true →
+      ∀ y ∈ {y | ∃ x ∈ ruleOut rk, y = M.var x}, ∀ x ∈ EF.innerVars a, M.var x ≠ y := by
+    rintro hm' y ⟨q, hq, rfl⟩ x hx hxq
+    have := hinj x (hinner x hx) q (hout q hq) hxq; subst this
+    exact hfresh x hx (namesAt_rule hrk hm' x hq)
+  obtain ⟨hcr, hcn⟩ := clause_step ht hinj hhost haN hrows hrowsIn hY
+  have hout' : ruleOut { rk with trigger := t } = ruleOut rk := rfl
+  refine ⟨⟨r0, hr0, href.trans ⟨rfl, ?_⟩⟩, by rw [hout']; exact hout, hcn⟩
+  have : ruleOut rk = ruleOut r0 := by rw [href.1]; rfl
+  simpa [this] using hcr
+
+theorem invR_chain {N0 : List String} (hinj : NamesInj M N0) {p0 : EF.Program}
+    (hrows0 : ∀ a0, EF.Item.let_ a0 ∈ p0.items → ∀ i, RowsOut M σ i a0)
+    (hrowsIn0 : ∀ a0, EF.Item.let_ a0 ∈ p0.items → ∀ i, RowsIn M σ i a0) :
+    ∀ {pk q : EF.Program}, Compressed pk q → Inv M σ N0 p0 pk → InvR M σ N0 p0 pk → InvR M σ N0 p0 q
+  | _, _, .refl _, _, h => h
+  | _, _, .step a ha hs hm hq, h, hR =>
+    invR_chain hinj hrows0 hrowsIn0 hq
+      (inv_step hinj h ha hs hm (fun a0 h0 _ => hrows0 a0 h0) (fun a0 h0 _ => hrowsIn0 a0 h0))
+      (invR_step hinj h hR ha hs hm hrows0 hrowsIn0)
+
+/-- **Compression refines rules**: each rule of the compressed program is a rule of the program
+    with a trigger that refines its own. -/
+theorem compress_rules {p q : EF.Program} (h : EF.compressAliasLets p = .ok q) {N0 : List String}
+    (hN : ∀ it ∈ p.items, ∀ x ∈ itemNames it, x ∈ N0)
+    (hNr : ∀ r ∈ p.rules, (∀ x ∈ ruleOut r, x ∈ N0) ∧ ∀ x ∈ hostVars r.trigger, x ∈ N0)
+    (hinj : NamesInj M N0)
+    (hrows0 : ∀ a0, EF.Item.let_ a0 ∈ p.items → ∀ i, RowsOut M σ i a0)
+    (hrowsIn0 : ∀ a0, EF.Item.let_ a0 ∈ p.items → ∀ i, RowsIn M σ i a0) :
+    ∀ r' ∈ q.rules, ∃ r ∈ p.rules, RuleRef M σ r r' := fun r' hr' =>
+  (invR_chain hinj hrows0 hrowsIn0 (compress_chain h)
+    (fun it hit => ⟨⟨it, hit, itemRef_refl it⟩, hN it hit⟩)
+    (fun r hr => ⟨⟨r, hr, ruleRef_refl r⟩, hNr r hr⟩) r' hr').1
+
+/-- **Reordering guards keeps rules**, at the same values. -/
+theorem reorder_rules (p : EF.Program) :
+    ∀ r' ∈ (EF.reorderProgram p).rules, ∃ r ∈ p.rules, RuleRef M σ r r' := by
+  intro r' hr'
+  unfold EF.reorderProgram at hr'
+  split at hr'
+  · rename_i q hq
+    obtain ⟨r, hr, t, ht, rfl⟩ := (mapClauses_out hq).2 r' hr'
+    simp only [pure, Except.pure, Except.ok.injEq] at ht; subst ht
+    refine ⟨r, hr, rfl, keeps_cref (f := fun cl => (pure { cl with patterns := cl.patterns.map EF.reorderConj } :
+      Except String EF.EClause)) ?_ rfl _⟩
+    intro c c' hc v i
+    simp only [pure, Except.pure, Except.ok.injEq] at hc; subst hc
+    exact (reorder_eholds c).symm
+  · exact ⟨r', hr', ruleRef_refl r'⟩
+
+/-- **The rules of a compiled program** come from the rules `clauseRules` makes for the clauses,
+    with defaults fixed and obligations guarded, through compression and reordering. -/
+theorem compile_rules {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormula} {prog : EF.Program}
+    (h : EF.compile sg py tnf = .ok prog) :
+    ∃ mh en lets items, EF.compileLets sg tnf.letMap mh en lets 0 = .ok items ∧
+      ∃ perClause, tnf.clauses.mapM EF.clauseRules = .ok perClause ∧ ∃ evs known,
+      ∀ {N0 : List String}, (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) →
+      (∀ r ∈ (EF.fixRuleDefaults evs perClause.flatten).map (EF.guardObligation known),
+        (∀ x ∈ ruleOut r, x ∈ N0) ∧ ∀ x ∈ hostVars r.trigger, x ∈ N0) → NamesInj M N0 →
+      (∀ a0, EF.Item.let_ a0 ∈ items → ∀ i, RowsOut M σ i a0) →
+      (∀ a0, EF.Item.let_ a0 ∈ items → ∀ i, RowsIn M σ i a0) →
+      ∀ r' ∈ prog.rules, ∃ r ∈ (EF.fixRuleDefaults evs perClause.flatten).map (EF.guardObligation known),
+        RuleRef M σ r r' := by
+  simp only [EF.compile] at h
+  obtain ⟨lets, -, h⟩ := bind_ok' h
+  obtain ⟨items, hitems, h⟩ := bind_ok' h
+  split at h
+  · obtain ⟨_, he, -⟩ := bind_ok' h
+    simp [throw, throwThe, MonadExceptOf.throw] at he
+  obtain ⟨_, -, h⟩ := bind_ok' h
+  split at h
+  · obtain ⟨_, he, -⟩ := bind_ok' h
+    simp [throw, throwThe, MonadExceptOf.throw] at he
+  obtain ⟨_, -, h⟩ := bind_ok' h
+  split at h
+  · obtain ⟨_, he, -⟩ := bind_ok' h
+    simp [throw, throwThe, MonadExceptOf.throw] at he
+  obtain ⟨_, -, h⟩ := bind_ok' h
+  obtain ⟨perClause, hpc, h⟩ := bind_ok' h
+  obtain ⟨q, hq, h⟩ := bind_ok' h
+  split at h
+  · obtain ⟨_, he, -⟩ := bind_ok' h
+    simp [throw, throwThe, MonadExceptOf.throw] at he
+  obtain ⟨_, -, h⟩ := bind_ok' h
+  split at h
+  · obtain ⟨_, he, -⟩ := bind_ok' h
+    simp [throw, throwThe, MonadExceptOf.throw] at he
+  obtain ⟨_, -, h⟩ := bind_ok' h
+  simp only [pure, Except.pure, Except.ok.injEq] at h
+  refine ⟨_, _, _, items, hitems, perClause, hpc, EF.eventDecls sg ++ EF.syntheticDecls (EF.eventDecls sg) tnf.clauses,
+    (items.filterMap fun | .table d => some d | _ => none).map (·.name) ++
+      (items.filterMap fun | .let_ d => some d | _ => none).map (·.name),
+    fun hN hNr hinj hrows hrowsIn r' hr' => ?_⟩
+  rw [← h] at hr'
+  obtain ⟨r1, hr1, e1⟩ := reorder_rules (M := M) (σ := σ) q r' hr'
+  obtain ⟨r0, hr0, e0⟩ := compress_rules hq hN hNr hinj hrows hrowsIn r1 hr1
+  exact ⟨r0, hr0, e0.trans e1⟩

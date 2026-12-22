@@ -1237,6 +1237,21 @@ def isIdent (s : String) : Bool := s.toList.all fun c => c.isAlphanum || c == '_
 def namesIdent (its : List Item) : Bool :=
   its.all fun it => isIdent it.defName && it.clauses.all fun cl => (clauseNames cl).all isIdent
 
+/-- The rule that causes the obligation of a let known to the program fires only if the let does
+    not hold already. -/
+def guardObligation (known : List String) (r : RuleDef) : RuleDef :=
+  if r.action == .cause && isPrefix r.event "Cau_" then
+    let target := dropPrefix r.event 4
+    let guard := FE.not (.lookup target r.params)
+    -- A deferred obligation is not excused by its let holding at the deadline: a `once` table
+    -- read between time-points may hold without its let holding in the interval.
+    if r.delay.isSome || r.tpOffset.isSome then r
+    else if known.contains target then
+      { r with trigger := { r.trigger with filter := match r.trigger.filter with
+          | .bool true => guard | f => .and f guard } }
+    else r
+  else r
+
 def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Program := do
   let letMap := tnf.letMap
   let lets ← tnf.letNames.mapM fun n => match letMap.find n with
@@ -1263,18 +1278,7 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
   let rules := fixRuleDefaults allEvs rules
   let tableNames := tables.map (·.name)
   let known := tableNames ++ letDefs.map (·.name)
-  let rules := rules.map fun r =>
-    if r.action == .cause && isPrefix r.event "Cau_" then
-      let target := dropPrefix r.event 4
-      let guard := FE.not (.lookup target r.params)
-      -- A deferred obligation is not excused by its let holding at the deadline: a `once` table
-      -- read between time-points may hold without its let holding in the interval.
-      if r.delay.isSome || r.tpOffset.isSome then r
-      else if known.contains target then
-        { r with trigger := { r.trigger with filter := match r.trigger.filter with
-            | .bool true => guard | f => .and f guard } }
-      else r
-    else r
+  let rules := rules.map (guardObligation known)
   let prog : Program := {
     eventDecls := allEvs,
     pyPreamble := match py with | some s => pythonPreamble s | none => "",
