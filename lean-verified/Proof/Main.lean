@@ -114,6 +114,7 @@ import Proof.Compiler.LetRecipe
 import Proof.Compiler.Normalize
 import Proof.Compiler.PastOnly
 import Proof.EngineLet
+import Proof.Compiler.KeptLet
 import Proof.Compiler.Top
 import Proof.Compiler.ExcuseEf
 import Proof.Final

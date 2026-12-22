@@ -1,0 +1,43 @@
+/-
+  A plain let kept in the program has a row on the output trace wherever its trigger holds
+  (`kept_let_row`): its definition holds there (`let_def_means`), and the engine's rows are
+  the models of its definition (`engine_let_row`).
+-/
+import Proof.Compiler.Assembly
+import Proof.EngineLet
+
+namespace EnfflashVerified
+open Paper Efc LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace
+
+variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names Efc.TVar V} {l : Efc.Core.Loaded}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
+  {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
+
+theorem kept_let_row (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
+    (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
+    (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
+    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hC : Compat M N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
+    {n n' : ℕ} {d0 : EF.LetDef} (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n'))
+    (hB : n' ≤ B) {args : List (Efc.TVar × Option Efc.Ty)}
+    (hpa : (args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true)
+    (hpar : d0.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)))
+    {d' : EF.LetDef} (href : ItemRef M σA (.let_ d0) (.let_ d'))
+    {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf) (hAg : Agree M sf)
+    (hR : Reord M s0.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
+    {p : ℕ} {cols : List ℕ} {body : Efc.Core.Clause} (hd : Efc.Core.Def.let_ p cols body ∈ l.prog.defs)
+    (hdef : DefOf s0 sf (.let_ d') (.let_ p cols body))
+    (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause)) :
+    ∃ p' xs, u32 p = some p' ∧ liftList u32 cols = some xs ∧
+      ∀ (v : Val S.voc) i, THolds N σA v i t → ∀ r : List S.voc.𝔻, xs.val.map v = r.map some →
+        ∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e = p' ∧ ev.args = r := by
+  obtain ⟨p', xs, ec, h1, h2, h3, hb, hrow⟩ :=
+    engine_let_row S table hok hA hp hk stable hflow hm hρ hall hAr hd
+  obtain ⟨-, -, hcols, hin⟩ := hdef
+  refine ⟨p', xs, h1, h2, fun v i hs r hv => hrow i v r hv ?_⟩
+  exact let_def_means hC hσ hF hsn hB hpa hpar href hok0 hoksf hAg hR hcols hin h3 (liftList_some h2) hb hS hs
+
+end EnfflashVerified

@@ -723,7 +723,9 @@ is left relates them to the formula the compiler was given.
   filter as it is (`makePastOnly_past`, `Proof/Compiler/PastOnly.lean`); every non-filter let
   of the program is loaded into a definition (`items_let_out`); and every model of a let
   definition's formula is one of its rows on the output trace (`engine_let_row`,
-  `Proof/EngineLet.lean`, from `readback_means`).
+  `Proof/EngineLet.lean`, from `readback_means`); so a plain let kept in the program has a
+  row on the output trace wherever its trigger holds (`kept_let_row`,
+  `Proof/Compiler/KeptLet.lean`, with `let_def_means`).
 
   Left for `Covered`: discharging `ex_delay`'s hypotheses, the agreement of `S'` with the
   engine's structure on triggers (`htrans`, `SameAt`); then `OblSem` (`oblsem_list`, the lets'

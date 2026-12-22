@@ -50,11 +50,16 @@ theorem engine_let_row (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stabl
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     {p : ℕ} {cols : List ℕ} {body : Efc.Core.Clause} (hd : Efc.Core.Def.let_ p cols body ∈ l.prog.defs) :
     ∃ p' xs ec, u32 p = some p' ∧ liftList u32 cols = some xs ∧ liftClause body = some ec ∧
+      Mean.Binds (clauseBack S ec) xs.val ∧
       ∀ i (v : Paper.Val S.voc) (r : List S.voc.𝔻), (xs.val.map v) = r.map some →
         (Mean.letF (clauseBack S ec) xs.val).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v i →
         ∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e = p' ∧ ev.args = r := by
   obtain ⟨p', xs, ec, h1, h2, h3, hmem⟩ := let_in_readback S table hok hA hp hk (ws := ws) (tpv := tpv) hd
-  refine ⟨p', xs, ec, h1, h2, h3, fun i v r hv hs => ?_⟩
+  have hdb := (meaningPasses hm).defs _ hd
+  have hcj := (passes hok).conjDefs _ hd
+  have hb := binds_back S h3 (conjOk_lift h3 (hcj body (by simp [Efc.Check.defClauses]))) h2
+    (by simpa [Efc.Check.defBinds] using hdb)
+  refine ⟨p', xs, ec, h1, h2, h3, hb, fun i v r hv hs => ?_⟩
   have hdm := readback_means S table hok hA hp hk stable hflow hm (τI _ Cau Sup hρ hall)
     (τI_mono _ Cau Sup hρ hall) _ _ _ hAr _ hmem i
   simp only [Mean.DefMeans, colsBack, List.map_map] at hdm
