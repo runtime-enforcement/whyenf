@@ -246,4 +246,179 @@ theorem pullList_sem {Vs : Set ν} {k : Nat} (IH : SemAt S N Vs k) (hinj : Funct
       (fun x hx => hv x (by simp only [F.allVarsL]; exact List.mem_append_right _ hx))
     exact ⟨by simp only [F.hasPrimeL, q1, q2]; rfl, listGood_cons hinj r1 r2 hnd hap⟩
 
+/-- `until` with an interval the translation cannot take. -/
+theorem until_none {Vs : Set ν} {k : Nat} (IH : SemAt S N Vs k) {s : Side} {itv : Efc.Interval}
+    (hI : interval itv = none) {f f2 g1 g2 : G ν} {n n1 n' : Nat} {l1 l2 : List (LetDef ν)} {info : Unit}
+    (h1 : PullOk k [] f n l1 g1 n1) (h2 : PullOk k [] f2 n1 l2 g2 n')
+    (hpre : Pre S N Vs (F.mk (.until s itv f f2) info) (l1 ++ l2)) :
+    F.hasPrime (dummy (.until s itv g1 g2)) = false ∧
+      PullGood S N (F.mk (.until s itv f f2) info) (dummy (.until s itv g1 g2)) (l1 ++ l2) := by
+  have hp := hpre.prime; have ha := hpre.agg; have hc := hpre.count
+  simp only [F.hasPrime, Form.hasPrime, Bool.or_eq_false_iff] at hp
+  simp only [F.hasAgg, Form.hasAgg, Bool.or_eq_false_iff] at ha
+  simp only [F.fletCount, Form.fletCount, ucount_append] at hc
+  have c1 := count_le k [] f n l1 g1 n1 h1 hp.1 ha.1
+  have c2 := count_le k [] f2 n1 l2 g2 n' h2 hp.2 ha.2
+  have p1 : Pre S N Vs f l1 := hpre.sub (List.sublist_append_left _ _) hp.1 ha.1 (by omega)
+    (fun s hs => List.mem_append_left _ hs) (fun x hx => List.mem_append_left _ hx)
+  have p2 : Pre S N Vs f2 l2 := hpre.sub (List.sublist_append_right _ _) hp.2 ha.2 (by omega)
+    (fun s hs => List.mem_append_right _ hs) (fun x hx => List.mem_append_right _ hx)
+  obtain ⟨q1, -⟩ := IH f n l1 g1 n1 h1 p1
+  obtain ⟨q2, -⟩ := IH f2 n1 l2 g2 n' h2 p2
+  refine ⟨by simp [dummy, F.hasPrime, Form.hasPrime] at q1 q2 ⊢; exact ⟨q1, q2⟩, fun φ hφ => ?_⟩
+  simp [formula, form, hI] at hφ
+
+theorem hf_of {mk : G ν → Form ν Unit} {op : UFormula S.voc → UFormula S.voc}
+    (heq : ∀ x i, formula N (F.mk (mk x) i) = (formula N x).bind fun ψ => some (op ψ)) :
+    ∀ x i (φ : UFormula S.voc), formula N (F.mk (mk x) i) = some φ ↔ ∃ ψ, formula N x = some ψ ∧ φ = op ψ := by
+  intro x i φ; rw [heq]
+  cases formula (S := S) N x <;> simp [eq_comm]
+
+section
+variable (hid : ∀ x y : ν, VarLike.ident x = VarLike.ident y → N.var x = N.var y)
+  (hdi : ∀ x y : ν, N.var x = N.var y → VarLike.ident x = VarLike.ident y)
+  (Vs : Set ν) (hinjV : ∀ x ∈ Vs, ∀ y ∈ Vs, N.var x = N.var y → x = y) (hinj : Function.Injective N.ev)
+
+include hid hdi hinjV hinj in
+/-- **`pullLets` keeps the meaning.** -/
+theorem pull_sem : ∀ k, SemAt S N Vs k
+  | 0 => by
+    intro f n lets g n' h _
+    simp [PullOk, pullLetsF, throw, throwThe, MonadExceptOf.throw, StateT.lift] at h
+  | k + 1 => by
+    have IH := pull_sem k
+    intro f n lets g n' h hpre
+    obtain ⟨form0, info⟩ := f
+    cases form0 with
+    | TT =>
+      obtain ⟨rfl, rfl, -⟩ := pull_atom (.inl rfl) h
+      exact ⟨hpre.prime, good_refl _ fun φ hφ => by
+        simp only [formula, form, Option.some.injEq] at hφ; subst hφ; simp [UFormula.names]⟩
+    | FF =>
+      obtain ⟨rfl, rfl, -⟩ := pull_atom (.inr (.inl rfl)) h
+      exact ⟨hpre.prime, good_refl _ fun φ hφ => by
+        simp only [formula, form, Option.some.injEq] at hφ; subst hφ; simp [UFormula.bot, UFormula.names]⟩
+    | eqConst t c =>
+      obtain ⟨rfl, rfl, -⟩ := pull_atom (.inr (.inr ⟨t, c, rfl⟩)) h
+      exact ⟨hpre.prime, good_refl _ fun φ hφ => by
+        simp only [formula, form, Option.some.injEq] at hφ; subst hφ; simp [UFormula.names]⟩
+    | pred r ts =>
+      obtain ⟨rfl, rfl, -⟩ := pull_pred rfl h
+      exact ⟨hpre.prime, good_refl _ fun φ hφ => by
+        simp only [formula, form, Option.some.injEq] at hφ; subst hφ
+        intro e he; simp only [UFormula.names, Set.mem_singleton_iff] at he; subst he
+        exact ⟨r, by simp [F.freeEv, Form.freeEv], rfl⟩⟩
+    | pred' _ _ _ => exact absurd hpre.prime (by simp [F.hasPrime, Form.hasPrime])
+    | flet' _ _ _ _ _ => exact absurd hpre.prime (by simp [F.hasPrime, Form.hasPrime])
+    | agg _ _ _ _ _ => exact absurd hpre.agg (by simp [F.hasAgg, Form.hasAgg])
+    | top _ _ _ _ _ => exact absurd hpre.agg (by simp [F.hasAgg, Form.hasAgg])
+    | type f ty =>
+      have h' := pull_type h
+      have p : Pre S N Vs f lets := hpre.sub (List.Sublist.refl _) hpre.prime hpre.agg hpre.count
+        (fun s hs => hs) (fun x hx => hx)
+      obtain ⟨q, r⟩ := IH f n lets g n' h' p
+      exact ⟨q, good_same (mk := fun x => .type x ty) (fun _ _ => rfl) (fun _ _ => rfl) info r⟩
+    | label s f =>
+      obtain ⟨g', h', rfl⟩ := pull_unary (mk := fun x => .label s x) (.inr (.inr (.inr (.inl ⟨s, fun _ => rfl⟩)))) h
+      exact unary_case IH id (fun _ => rfl) (fun _ => rfl) (fun _ _ _ _ _ h => h)
+        (fun x i φ => by simp [formula, form]) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+        (fun _ _ => rfl) h' hpre
+    | neg f =>
+      obtain ⟨g', h', rfl⟩ := pull_unary (mk := fun x => .neg x) (.inr (.inr (.inr (.inr fun _ => rfl)))) h
+      exact unary_case IH UFormula.neg (fun _ => rfl) (fun _ => rfl) (fun _ _ _ _ _ h => rel_neg h)
+        (hf_of fun x i => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) h' hpre
+    | next itv f =>
+      obtain ⟨g', h', rfl⟩ := pull_unary (mk := fun x => .next itv x) (.inl ⟨itv, fun _ => rfl⟩) h
+      cases hI : interval itv with
+      | none =>
+        exact none_case IH (mk := fun x => .next itv x) (fun φ hφ => by simp [formula, form, hI] at hφ) (fun _ _ => rfl) (fun _ _ => rfl)
+          (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) h' hpre
+      | some I =>
+        exact unary_case IH (UFormula.next I) (fun _ => rfl) (fun _ => rfl)
+          (fun _ _ _ _ hτ h => rel_next hτ h) (hf_of fun x i => by simp only [formula, form, Option.bind_eq_bind, Option.bind_some, hI]) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+          (fun _ _ => rfl) (fun _ _ => rfl) h' hpre
+    | eventually itv f =>
+      obtain ⟨g', h', rfl⟩ := pull_unary (mk := fun x => .eventually itv x) (.inr (.inl ⟨itv, fun _ => rfl⟩)) h
+      cases hI : interval itv with
+      | none =>
+        exact none_case IH (mk := fun x => .eventually itv x) (fun φ hφ => by simp [formula, form, hI] at hφ) (fun _ _ => rfl) (fun _ _ => rfl)
+          (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) h' hpre
+      | some I =>
+        exact unary_case IH (UFormula.eventually I) (fun _ => by simp [UFormula.eventually, UFormula.fv])
+          (fun _ => by simp [UFormula.eventually, UFormula.names])
+          (fun _ _ _ _ hτ h => rel_until hτ rel_top h) (hf_of fun x i => by simp only [formula, form, Option.bind_eq_bind, Option.bind_some, hI]) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+          (fun _ _ => rfl) (fun _ _ => rfl) h' hpre
+    | always itv f =>
+      obtain ⟨g', h', rfl⟩ := pull_unary (mk := fun x => .always itv x) (.inr (.inr (.inl ⟨itv, fun _ => rfl⟩))) h
+      cases hI : interval itv with
+      | none =>
+        exact none_case IH (mk := fun x => .always itv x) (fun φ hφ => by simp [formula, form, hI] at hφ) (fun _ _ => rfl) (fun _ _ => rfl)
+          (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) h' hpre
+      | some I =>
+        exact unary_case IH (UFormula.alwaysI I)
+          (fun _ => by simp [UFormula.alwaysI, UFormula.eventually, UFormula.fv])
+          (fun _ => by simp [UFormula.alwaysI, UFormula.eventually, UFormula.names])
+          (fun _ _ _ _ hτ h => rel_neg (rel_until hτ rel_top (rel_neg h))) (hf_of fun x i => by simp only [formula, form, Option.bind_eq_bind, Option.bind_some, hI]) (fun _ _ => rfl)
+          (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) h' hpre
+    | imp s f f2 =>
+      obtain ⟨l1, g1, n1, l2, g2, h1, h2, rfl, rfl⟩ := pull_binary (mk := fun x y => .imp s x y) (.inr ⟨s, fun _ _ => rfl⟩) h
+      exact binary_case IH hinj UFormula.imp (fun _ _ => rfl) (fun _ _ => rfl)
+        (fun _ _ _ _ _ _ _ h h' => rel_neg (rel_and h (rel_neg h')))
+        (fun x y i φ => by
+          simp only [formula, form, Option.bind_eq_bind]
+          cases formula (S := S) N x <;> cases formula (S := S) N y <;> simp [eq_comm])
+        (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) h1 h2 hpre
+    | «until» s itv f f2 =>
+      obtain ⟨l1, g1, n1, l2, g2, h1, h2, rfl, rfl⟩ :=
+        pull_binary (mk := fun x y => .until s itv x y) (.inl ⟨s, itv, fun _ _ => rfl⟩) h
+      cases hI : interval itv with
+      | none =>
+        exact until_none IH hI h1 h2 hpre
+      | some I =>
+        exact binary_case IH hinj (UFormula.until I) (fun _ _ => rfl) (fun _ _ => rfl)
+          (fun _ _ _ _ _ _ hτ h h' => rel_until hτ h h')
+          (fun x y i φ => by
+            simp only [formula, form, Option.bind_eq_bind, hI, Option.bind_some]
+            cases formula (S := S) N x <;> cases formula (S := S) N y <;> simp [eq_comm])
+          (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ => rfl) h1 h2 hpre
+    | prev itv f =>
+      obtain ⟨la, f', n1, h1, rfl, rfl, rfl⟩ := pull_lift (mk := fun x => .prev itv x) (.inl ⟨⟨itv, fun _ => rfl⟩, rfl⟩) h
+      cases hI : interval itv with
+      | none =>
+        exact ⟨rfl, fun φ hφ => by simp [formula, form, hI] at hφ⟩
+      | some I =>
+        exact lift_case hid hdi IH hinj (UFormula.prev I) (fun _ => rfl) (fun _ => rfl)
+          (fun _ _ _ _ hτ h => rel_prev hτ h) (hf_of fun x i => by simp only [formula, form, Option.bind_eq_bind, Option.bind_some, hI]) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+          (fun _ _ => rfl) (fun _ _ => rfl) h1 hpre
+    | once itv f =>
+      obtain ⟨la, f', n1, h1, rfl, rfl, rfl⟩ := pull_lift (mk := fun x => .once itv x) (.inr (.inl ⟨⟨itv, fun _ => rfl⟩, rfl⟩)) h
+      cases hI : interval itv with
+      | none =>
+        exact ⟨rfl, fun φ hφ => by simp [formula, form, hI] at hφ⟩
+      | some I =>
+        exact lift_case hid hdi IH hinj (UFormula.once I) (fun _ => by simp [UFormula.once, UFormula.fv])
+          (fun _ => by simp [UFormula.once, UFormula.names])
+          (fun _ _ _ _ hτ h => rel_since hτ rel_top h) (hf_of fun x i => by simp only [formula, form, Option.bind_eq_bind, Option.bind_some, hI]) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+          (fun _ _ => rfl) (fun _ _ => rfl) h1 hpre
+    | historically itv f =>
+      obtain ⟨la, f', n1, h1, rfl, rfl, rfl⟩ :=
+        pull_lift (mk := fun x => .historically itv x) (.inr (.inr ⟨⟨itv, fun _ => rfl⟩, rfl⟩)) h
+      cases hI : interval itv with
+      | none =>
+        exact ⟨rfl, fun φ hφ => by simp [formula, form, hI] at hφ⟩
+      | some I =>
+        exact lift_case hid hdi IH hinj (UFormula.historically I)
+          (fun _ => by simp [UFormula.historically, UFormula.once, UFormula.fv])
+          (fun _ => by simp [UFormula.historically, UFormula.once, UFormula.names])
+          (fun _ _ _ _ hτ h => rel_neg (rel_since hτ rel_top (rel_neg h))) (hf_of fun x i => by simp only [formula, form, Option.bind_eq_bind, Option.bind_some, hI]) (fun _ _ => rfl)
+          (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) h1 hpre
+    | since s itv f f2 => sorry
+    | flet e ty vars a b => sorry
+    | «exists» x f => sorry
+    | «forall» x f => sorry
+    | and s fs => sorry
+    | or s fs => sorry
+
+end
+
 end EnfflashVerified.Front
