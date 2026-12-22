@@ -684,6 +684,14 @@ is left relates them to the formula the compiler was given.
   (`htpIn`), the run's events of each loaded name without a column order on `σA` (`hev`, now a conclusion of `c2_global`; the loader rejects a rule on an aggregation), (no obligation is named like a suppressing rule's event: `sup_nob`, from `supEffectsOk`), `M.var` injective at `_start`, and, for held excuses, `exDelay`
   (`hexd`, from `ex_delay`).
 
+  The lets' clauses are covered the same way under the let's request (`covered_let`, giving
+  `CoveredUnder` of `Proof/CoveredUnder.lean`, whose clauses hold under the request by
+  `satrel_under`): `covered_one` is the shared per-clause step; the trigger of a let clause is the
+  replayed body clause's with the request first in each conjunction (`addG`,
+  `Proof/Compiler/LetTrigger.lean`), which holds on `σA` where the request is asked
+  (`asked_pred`) and the body trigger holds (`guarded_trigger`); the body part names no
+  obligation (`letTriggersReservedOk`, `let_body_reserved`).
+
   Left for `Covered`: discharging `ex_delay`'s hypotheses, the agreement of `S'` with the
   engine's structure on triggers (`htrans`, `SameAt`); then `OblSem` (`oblsem_list`, the lets'
   clauses, with obligations asked on the structure without virtual events), `Mean.Arity`, and
