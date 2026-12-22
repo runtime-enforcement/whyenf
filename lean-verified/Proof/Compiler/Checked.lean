@@ -10,7 +10,8 @@ open Efc
 
 theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {prog : EF.Program}
     (h : EF.compileChecked sg py tnf (strict := true) = .ok prog) :
-    ∃ tnf' : Enf.TNFormula, EF.compile sg py tnf' = .ok prog ∧ EF.heldObl tnf' = false ∧
+    ∃ tnf' : Enf.TNFormula, EF.revalidate sg tnf true = .ok tnf' ∧ EF.compile sg py tnf' = .ok prog ∧
+      EF.heldObl tnf' = false ∧
       EF.nowRecipesOk tnf' = true ∧
       tnf.letMap.mapM (fun (k, tl) => do pure (k, ← EF.rebuildNow sg tnf.nowReplays (EF.letCaused tnf)
         (EF.letSuppressed tnf) tl true (fun x => true && (EF.letPols tnf).any (·.1 == x))
@@ -35,7 +36,7 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
     · rfl
   rw [hnr] at hc
   simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, if_false] at hc
-  refine ⟨tnf', hc, hho, hnr, ?_⟩
+  refine ⟨tnf', hv, hc, hho, hnr, ?_⟩
   unfold EF.revalidate at hv
   obtain ⟨lm, hlm, hv⟩ := bind_ok' hv
   unfold EF.revalidateClauses at hv

@@ -911,6 +911,16 @@ is left relates them to the formula the compiler was given.
   rewriting `Rw` of `lf`'s formula covered by the rules (`run_derivation`), `OblSem`, and
   `LetMeansFor` for each let and each of its polarities (the C3 let lemmas, `KeptNow.lean`,
   `KeptTable.lean`). All 79 programs of the fragment pass the new checks; `.ef` output unchanged.
+  **`readback_sound_run`** (`Proof/EndRun.lean`): `readback_sound_compiled` with the derivation
+  of each run from `run_derivation` (C3). The replayed formula is that of `lf` (`Front/Link.lean`:
+  `linkOk` now also checks that it is plain and has one type per variable name, so it means
+  what `lf`'s formula means, `link_formula`, and numbering by name is injective on its
+  variables, `link_inj`); the replay of the rebuilt clauses (`checked_main`) and the static
+  checks of `compile` (`compile_reserved`) are discharged; `run_derivation` now makes the
+  structure agree on any set of names `E0` with the formula's (here: the user formula's and the
+  replayed formula's). What remains assumed: the global facts of the loaded program (`hrule`,
+  `hexd`, `Agree`, `Compat`, ...) and, per run, the structure `σA`, its obligations `Γ` and what
+  `covered_main` and the lets' obligations ask of them (`hrun`).
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The
