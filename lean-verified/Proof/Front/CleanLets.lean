@@ -44,7 +44,7 @@ theorem front_clean (hvar : Function.Injective N.var) {fs m : Bool} {f : TyFormu
     (h : lformulaChecked fs m f = .ok lf) {L : List (LetB S.voc)} {φ' : UFormula S.voc}
     (hL : letsB (liftN N) lf.lets = some L) (hφ' : formula (liftN N) lf.formula = some φ') :
     Clean φ' ∅ ∧ ∀ b ∈ L, Clean b.2.2 {y | y ∈ b.2.1} := by
-  obtain ⟨-, -, hc⟩ := lformulaChecked_eq h
+  obtain ⟨-, -, hc, -⟩ := lformulaChecked_eq h
   simp only [cleanOk, Bool.and_eq_true] at hc
   have hid : ∀ x y : TVar, VarLike.ident x = VarLike.ident y → (liftN N).var x = (liftN N).var y := by
     intro x y e; show N.var x.1 = N.var y.1; rw [show x.1 = y.1 from e]

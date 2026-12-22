@@ -898,6 +898,19 @@ is left relates them to the formula the compiler was given.
   its bound variables (`uniq_clean`), so the formula is `Clean` in the empty context and each
   let's body in the context of its parameters (`front_clean`), and `readback_sound_front` no
   longer asks for it.
+  **The lets' chain** (`Front/Pols.lean`): the polarity of a name is what the compiler's
+  `letPols` lists for it (`polOf`). `compileFront` (the strict `compileChecked` on the
+  enforcement result of `lf`, after `linkOk`: that result replays `lf`'s formula and has its
+  lets) checks `polsFrontOk`: `letPols` is closed on `lf`'s formula and on the body of each let
+  with each of its polarities, a body has no occurrence of its own or a later let, and the let
+  names are distinct; `frontOutOk` (in `lformulaChecked`) adds that the formula and bodies have
+  no aggregation or let and that a body's free variables are parameters. Hence the formula
+  occurs as `polOf` allows (`occ_main`), and `ChainOk` holds for the lets when each means what
+  its polarities ask (`chain_of`). **`readback_sound_compiled`** (`Proof/EndFront.lean`): the
+  end theorem from `lformulaChecked` and `compileFront`; what a run must still give is the
+  rewriting `Rw` of `lf`'s formula covered by the rules (`run_derivation`), `OblSem`, and
+  `LetMeansFor` for each let and each of its polarities (the C3 let lemmas, `KeptNow.lean`,
+  `KeptTable.lean`). All 79 programs of the fragment pass the new checks; `.ef` output unchanged.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The

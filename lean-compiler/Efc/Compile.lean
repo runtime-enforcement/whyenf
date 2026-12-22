@@ -1838,17 +1838,6 @@ def linkOk (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
       | none => false
   | none => false
 
-/-- `letPols` is closed: the main formula's occurrences are in it, and so are those of the body
-    of a let with each polarity it has. -/
-def polsOk (tnf : TNFormula) : Bool :=
-  let pols := letPols tnf
-  match tnf.mainReplay with
-  | some (_, m, f, _) => (F.occs true f).all pols.contains && tnf.letNames.all fun x =>
-      match AMap.find m x with
-      | some ld => [true, false].all fun q => !pols.contains (x, q) || (F.occs q ld.body).all pols.contains
-      | none => true
-  | none => false
-
 /-- `compile`, on the clauses that `revalidate` rebuilds. -/
 def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : Bool := false) :
     Except String Program := do
@@ -1856,7 +1845,6 @@ def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : B
   -- a held table has no obligation (its meaning is only proved for excuses)
   if heldObl tnf then throw "a held table has an obligation"
   if strict && !nowRecipesOk tnf then throw "a let's recipe is not made from its body"
-  if strict && !polsOk tnf then throw "the polarities of the lets are not closed"
   compile sg py tnf
 
 /-- No body has an occurrence of its own let or of a later one. -/

@@ -429,7 +429,12 @@ height`; same output). 79 of the 188 programs pass all the checks (7 fewer: `pre
 inlined let). `lformulaChecked` finally checks `cleanOk`: in the returned formula and let bodies,
 each bound variable is bound once and occurs only where it is bound, and no body binds a
 parameter (`uniqF`, `bvF`, `apartV`; all 79 pass). The `□` strip of `lformula` is now the named
-function `stripAlways` (same output, 332/332 `.ef` files unchanged).
+function `stripAlways` (same output, 332/332 `.ef` files unchanged). `frontOutOk` (also in
+`lformulaChecked`): no aggregation or let left in the formula and bodies, each body names neither
+its let nor a later one, and a body's free variables are parameters. `compileFront lf tnf` (used by
+`efc in-fragment`) is the strict `compileChecked` after `linkOk` (the enforcement result `tnf`
+replays `lf`'s formula and has `lf`'s lets with their bodies and parameters) and `polsFrontOk`
+(`letPols` closed on `lf`, `occsScoped`, distinct let names). All 79 programs pass.
 Strict mode also checks that the recipe of a let with a `.now` replay is made from the replay's
 body (`nowRecipesOk`; `typeLet` records both from the let's body).
 
