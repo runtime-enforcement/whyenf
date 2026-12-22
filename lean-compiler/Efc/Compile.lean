@@ -1681,6 +1681,11 @@ def switchBinds (args : List (TVar × Option Ty)) (t : Trigger) : Bool :=
   | [] => zs.all conjV.contains
   | gs => gs.all fun g => zs.all fun z => (g.flatMap atomVars).contains z || conjV.contains z
 
+/-- The trigger that adds the rows of a table holds exactly where its clause does. -/
+def tableExact : Switch → Bool
+  | .once _ t | .prev _ t | .since _ _ t => filterWeaker false t.filter && t.guards.all (·.all exactGuard)
+  | _ => true
+
 /-- The switch of a `.now` let, made again from its body (`typeLet`); a let that is caused
     must not read the future, which its switch would under-approximate. -/
 def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : String → Bool) (tl : TLet) :
@@ -1711,7 +1716,12 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : Strin
       | _ => throw s!"the switch of the let {tl.name} does not replay"
     | none => if caused tl.name then throw s!"the switch of the let {tl.name} has no replay"
       else pure { tl with exactClause := false }
-  | _ => pure { tl with exactClause := false }
+  | some sw =>
+    -- the rows of a suppressed table must imply its switch: its add clause must be exact
+    if suppressed tl.name && !tableExact sw then
+      throw s!"the table {tl.name} is suppressed but its add clause is not exact"
+    else pure { tl with exactClause := false }
+  | none => pure { tl with exactClause := false }
 
 /-- The formula's clauses rebuilt by `replay` from the derivation of the solution, which is
     how they were checked when they were made (`replaySols`), and the lets' clauses rebuilt

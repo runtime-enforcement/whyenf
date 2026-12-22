@@ -386,7 +386,8 @@ future, and all 17 are suppressed or unused, never caused, so the output is unch
 A let that some effect suppresses (`letSuppressed`: a `Sup_x` effect), and that is not forced
 or probed into a filter, must have an exact switch (`filterWeaker false` filter and exact
 guards), so that its rows imply its switch; none of the 332 benchmarks has an inexact one.
-A suppressed filter let whose guards are inexact (a function argument) and that is not caused
+A suppressed `once`/`prev`/`since` table must have an exact add trigger (`tableExact`, checked in
+`rebuildNow`; all 5 benchmarks with one have). A suppressed filter let whose guards are inexact (a function argument) and that is not caused
 gets an exact clause (`exactClause`, `snowExactTriggerToClause`): this changes the output of 5
 benchmarks (`deletion`, `gdpr`, `examples/extensions/functions`), where the wildcard made the
 let hold for events the formula does not match. Every suppressed `.now` let, filter lets included, must also bind the variables that `compileLets` closes in its switch formula

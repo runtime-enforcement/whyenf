@@ -142,10 +142,64 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
         simp only [pure, Except.pure, Except.ok.injEq] at h
         subst h
         exact ⟨rfl, rfl, .inr ⟨by simpa using hc, rfl⟩⟩
+  · rename_i sw hne hsw
+    by_cases hx : (suppressed tl.name && !EF.tableExact sw) = true
+    · rw [if_pos hx] at h; simp [throw, throwThe, MonadExceptOf.throw] at h
+    · rw [if_neg hx] at h
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      subst h
+      simp only [hsw, Option.some.injEq] at hs
+      exact absurd hs (hne pos)
   · simp only [pure, Except.pure, Except.ok.injEq] at h
     subst h
-    rename_i hne
-    exact absurd hs (hne pos)
+    rename_i hsw
+    simp [hsw] at hs
+
+/-- **A suppressed table's add trigger is exact** (`rebuildNow`). -/
+theorem rebuildNow_table {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppressed : String → Bool}
+    {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused suppressed tl = .ok tl') {sw : Enf.Switch}
+    (hs : tl'.switchPos = some sw) (hsup : suppressed tl.name = true) (hnow : ∀ t, sw ≠ .now t) :
+    tl'.name = tl.name ∧ tl'.args = tl.args ∧ tl.switchPos = some sw ∧ EF.tableExact sw = true := by
+  unfold EF.rebuildNow at h
+  split at h
+  · rename_i t0 hsp
+    split at h
+    · split at h
+      · split at h
+        · simp [throw, throwThe, MonadExceptOf.throw] at h
+        · obtain ⟨f', -, h⟩ := bind_ok' h
+          simp only at h
+          split at h
+          · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+          split at h
+          · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+          split at h
+          · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+          simp only [pure, Except.pure, Except.ok.injEq] at h
+          subst h
+          simp only [Option.some.injEq] at hs
+          exact absurd hs.symm (hnow _)
+      all_goals simp [throw, throwThe, MonadExceptOf.throw] at h
+    · split at h
+      · simp [throw, throwThe, MonadExceptOf.throw] at h
+      · simp only [pure, Except.pure, Except.ok.injEq] at h
+        subst h
+        simp only [hsp, Option.some.injEq] at hs
+        exact absurd hs.symm (hnow _)
+  · rename_i sw' hne hsw
+    by_cases hx : (suppressed tl.name && !EF.tableExact sw') = true
+    · rw [if_pos hx] at h; simp [throw, throwThe, MonadExceptOf.throw] at h
+    · rw [if_neg hx] at h
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      subst h
+      simp only [hsw, Option.some.injEq] at hs
+      subst hs
+      refine ⟨rfl, rfl, hsw, ?_⟩
+      simpa [hsup] using hx
+  · simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    rename_i hsw
+    simp [hsw] at hs
 
 end EnfflashVerified
 
