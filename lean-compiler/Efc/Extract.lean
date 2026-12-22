@@ -156,6 +156,8 @@ structure TNFormula where
   letChecks : List (LetRecipe × Deriv) := []
   /-- What the `.now` lets' switches were made from. -/
   nowReplays : List NowReplay := []
+  /-- What the `once` and `since` tables' switches were made from. -/
+  tableReplays : List NowReplay := []
 
 instance : ToSexp TNFormula where
   toSexp t := .list [.list (t.letNames.map .atom),
@@ -654,7 +656,7 @@ def trySolution (sg : Sig) (nf : NFormula) (clauses : List Clause) (constr : Con
       let letMap := downgradeFilterLets letMap clauses
       return some { letNames := nfLetNames, letMap, clauses, mainCount,
                     mainReplay := nf.mainReplay.map fun (c, m, f) => (c, m, f, d), letChecks,
-                    nowReplays := nf.nowReplays }
+                    nowReplays := nf.nowReplays, tableReplays := nf.tableReplays }
 
 def extract (sg : Sig) (nf : NFormula) : ExceptT String IO TNFormula := do
   match nf.sols with

@@ -1862,6 +1862,46 @@ def heldNamesOk (tnf : TNFormula) : Bool :=
       hs.all fun h' => h'.name != h.name || h'.marker == h.marker
   | none => false
 
+/-- The switch of a `once` or `since` table made again from its body (`typeLet`), so that it is
+    known to be the normalized body. A table with an obligation (`obl`) needs a replay and a
+    past-only switch. -/
+def rebuildTable (sg : Sig) (reps : List Enf.NowReplay) (obl : Bool) (tl : TLet) : Except String TLet :=
+  match tl.switchPos with
+  | some (.once _ _) =>
+    match AMap.find reps tl.name with
+    | some ((b, allowTable, held), m, _, body) =>
+      match (Enf.stripExists body).form with
+      | .once i f =>
+        match Enf.normalizeTrigger { sg, b, allowTable, held } m none (Enf.Trigger.make f) true with
+        | .possible [tr] =>
+          if obl && !Enf.isPast tr.filter then
+            throw s!"the table {tl.name} has an obligation but reads the future"
+          else do
+            let f' ← Enf.makePastOnly true tr.filter
+            pure { tl with switchPos := some (.once i { tr with filter := f' }) }
+        | _ => throw s!"the switch of the table {tl.name} does not replay"
+      | _ => throw s!"the switch of the table {tl.name} does not replay"
+    | none => if obl then throw s!"the switch of the table {tl.name} has no replay" else pure tl
+  | some (.since _ _ _) =>
+    match AMap.find reps tl.name with
+    | some ((b, allowTable, held), m, _, body) =>
+      match (Enf.stripExists body).form with
+      | .since _ i f g =>
+        let ctx : Enf.Ctx := { sg, b, allowTable, held }
+        match Enf.normalizeTrigger ctx m none (Enf.Trigger.make f) false,
+            Enf.normalizeTrigger ctx m none (Enf.Trigger.make g) true with
+        | .possible [tf], .possible [tg] =>
+          if obl && !(Enf.isPast tf.filter && Enf.isPast tg.filter) then
+            throw s!"the table {tl.name} has an obligation but reads the future"
+          else do
+            let a ← Enf.makePastOnly true tf.filter
+            let c ← Enf.makePastOnly true tg.filter
+            pure { tl with switchPos := some (.since i { tf with filter := a } { tg with filter := c }) }
+        | _, _ => throw s!"the switch of the table {tl.name} does not replay"
+      | _ => throw s!"the switch of the table {tl.name} does not replay"
+    | none => if obl then throw s!"the switch of the table {tl.name} has no replay" else pure tl
+  | _ => pure tl
+
 /-- `revalidateClauses`, after the switches of the `.now` lets are made again (`rebuildNow`). -/
 def revalidate (sg : Sig) (tnf : TNFormula) (strict : Bool := true) : Except String TNFormula := do
   -- strict: every let that occurs needs a proved meaning, an exact one if it occurs positively
@@ -1870,6 +1910,7 @@ def revalidate (sg : Sig) (tnf : TNFormula) (strict : Bool := true) : Except Str
   let needMinus (x : String) : Bool := strict && pols.contains (x, true)
   let needPlus (x : String) : Bool := strict && pols.contains (x, false)
   let letMap ← tnf.letMap.mapM fun (k, tl) => do
+    let tl ← rebuildTable sg tnf.tableReplays (letCaused tnf tl.name || strict && (letSuppressed tnf tl.name || need tl.name)) tl
     pure (k, ← rebuildNow sg tnf.nowReplays (letCaused tnf) (letSuppressed tnf) tl strict need needMinus needPlus)
   let letMap := match tnf.mainReplay with
     | some ((_, _, held), _) => letMap.map fun (k, tl) => (k, heldFix held k tl)

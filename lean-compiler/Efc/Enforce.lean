@@ -395,6 +395,8 @@ structure NFormula where
   recipes : List (String × LetRecipe) := []
   /-- What the `.now` lets' switches were made from (`St.nowReplays`). -/
   nowReplays : List NowReplay := []
+  /-- What the `once` and `since` tables' switches were made from (`St.tableReplays`). -/
+  tableReplays : List NowReplay := []
 
 def sortedLets (m : LetMap) : List LetD :=
   (m.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
@@ -711,6 +713,8 @@ structure St where
   recipes : List (String × LetRecipe) := []
   /-- What the `.now` lets' switches were made from, latest first. -/
   nowReplays : List NowReplay := []
+  /-- What the `once` and `since` tables' switches were made from, latest first. -/
+  tableReplays : List NowReplay := []
 
 abbrev EM := StateT St (Except String)
 
@@ -1299,6 +1303,7 @@ def typeLet (ctx : Ctx) (m : LetMap) (errors : List Err) (ld : LetD) : EM (LetMa
       let sup := sup.map (withFilter fun flt => andN [flt, self])
       recipe ld "#cau" [pCG] (some (negF self))
       recipe ld "#sup" (if i.hasZero then [pSF, pSG] else [pSF]) (some self)
+      modify fun st => { st with tableReplays := (ld.name, (ctx.b, ctx.allowTable, ctx.held), m, none, body) :: st.tableReplays }
       return (m.set ld.name { ld with cauSols := cau, supSols := sup, switchPos := some swPos, switchNeg := swNeg }, errors)
     | _, _ => return (m, errors)
   | .once i f =>
@@ -1307,6 +1312,7 @@ def typeLet (ctx : Ctx) (m : LetMap) (errors : List Err) (ld : LetD) : EM (LetMa
     | .possible [trigger] =>
       let (cau, _, pos, neg, pC, _) ← typeLetAux ctx m { ld with body := f } trigger
       recipe ld "#cau" [pC] none
+      modify fun st => { st with tableReplays := (ld.name, (ctx.b, ctx.allowTable, ctx.held), m, none, body) :: st.tableReplays }
       let cau := if i.hasZero then cau else .impossible (.formula (some "once") g0 Enftype.cau)
       return (m.set ld.name { ld with cauSols := cau, switchPos := some (.once i pos), switchNeg := neg.map .now }, errors)
     | _ => return (m, errors)
@@ -1383,7 +1389,8 @@ def types (ctx : Ctx) (norm : LFormula TVar) : Except String (Verdict NFormula) 
         let mainReplay := some ((ctx.b, ctx.allowTable, st.held), m, norm.formula)
         let recipes := st.recipes
         let nowReplays := st.nowReplays
-        return .possible [{ letNames, letMap, sols, heldNames := st.held.map (·.name), mainReplay, recipes, nowReplays }]
+        let tableReplays := st.tableReplays
+        return .possible [{ letNames, letMap, sols, heldNames := st.held.map (·.name), mainReplay, recipes, nowReplays, tableReplays }]
     | errors => return .impossible (.conj errors)
   run.run' {}
 
