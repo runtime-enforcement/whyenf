@@ -234,6 +234,23 @@ theorem pull_list {fs : List (G ν)} {s : Side} {mk : Side → List (G ν) → F
       · simp [h1, bind, StateT.bind, Except.bind, pure, StateT.pure, Except.pure] at hr
         exact ⟨la, a', n2, h1, hr.symm⟩
 
+theorem pull_pred_lets {r : String} {ts : List (Term ν)}
+    (h : PullOk (k + 1) m (.mk (.pred r ts) info) n lets g n') : lets = [] := by
+  pull_unfold h
+  cases hm : m.find r with
+  | none =>
+    simp only [hm, pure, StateT.pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    exact h.1.1.symm
+  | some p =>
+    obtain ⟨vars, e⟩ := p
+    simp only [hm, bind, StateT.bind, StateT.lift, Except.bind, pure, StateT.pure, Except.pure] at h
+    split at h
+    · simp at h
+    · split at h
+      · simp at h
+      · simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        exact h.1.1.symm
+
 end
 
 end EnfflashVerified.Front
