@@ -249,7 +249,10 @@ loaded trigger (`firstNums`), which the proof reads back as the variables the tr
 `Cau_x` of a let `x` (`oblEffectsOk`): the guard `¬x(…)` that `guardObligation` adds to such
 a rule is sound because the obligation holds where `x` does. Finally, no variable of a clause's
 trigger or effects may be named `_start` (`startFree`): a rule with a marked held excuse binds
-`_start` to the time-point (`_tp(_start)`).
+`_start` to the time-point (`_tp(_start)`). `replay`'s check of a held let (`heldOk`) also
+requires the formula under the deferred effect to name no obligation (`EF.reservedName`, in
+the new `Efc/Names.lean` with `san` and the prefix helpers): its excuse is read on the structure
+with virtual obligation events.
 No test program changes.
 
 ## The check: termination of `fixpoint` sections, finitely many values

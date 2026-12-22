@@ -210,14 +210,16 @@ theorem list_tvar_beq : ∀ {xs ys : List Efc.TVar}, (xs == ys) = true → xs = 
 theorem heldOk_spec {ctx : Enf.Ctx} {m : Enf.LetMap} {hl : List Enf.LetD} {i : Efc.Interval} {f : Enf.TF}
     {h : Enf.Held} (hok : Enf.heldOk ctx m hl i f (some h) = true) :
     ∃ hs, Enf.heldSpec ctx m i f = .ok (some hs) ∧ (h.args == hs.args) = true ∧ h.marker = hs.marker ∧
+      (∀ n ∈ Efc.fNames f, EF.reservedName n = false) ∧
       ∃ ld ∈ hl, ld.name = h.name ∧ (hs.body == ld.body) = true ∧ ld.args.map (·.1) = hs.params ∧
         ∃ t, ld.switchPos = some (.once hs.window t) ∧ (hs.trigger == t) = true := by
   simp only [Enf.heldOk] at hok
   split at hok
   · rename_i hs hspec
     simp only [Bool.and_eq_true, List.any_eq_true] at hok
-    obtain ⟨⟨ha, hm⟩, ld, hld, ⟨⟨hn, hb⟩, hp⟩, hsw⟩ := hok
-    refine ⟨hs, hspec, ha, by simpa using hm, ld, hld, by simpa using hn, hb, list_tvar_beq hp, ?_⟩
+    obtain ⟨⟨⟨ha, hm⟩, hres⟩, ld, hld, ⟨⟨hn, hb⟩, hp⟩, hsw⟩ := hok
+    refine ⟨hs, hspec, ha, by simpa using hm, by simpa using hres, ld, hld, by simpa using hn, hb,
+      list_tvar_beq hp, ?_⟩
     split at hsw
     · rename_i w t hsp
       simp only [Bool.and_eq_true] at hsw
@@ -306,7 +308,7 @@ theorem heldOk_sound (hid : IdentVar N) {ctx : Enf.Ctx} {m : Enf.LetMap} {hl : L
         Term.evalList v (terms N h.args) = some ds →
         Term.evalList w (terms N ((ld.args.map (·.1)).map Enf.dummyVar)) = some ds →
         TS (S := S) N t σ w j → T N g σ v j := by
-  obtain ⟨hs, hspec, ha, hm, ld, hld, hn, -, hp, t, hsw, ht⟩ := heldOk_spec hok
+  obtain ⟨hs, hspec, ha, hm, -, ld, hld, hn, -, hp, t, hsw, ht⟩ := heldOk_spec hok
   obtain ⟨⟨a, b, rfl, hab, hw, hmk⟩, hpl, hsem⟩ := heldSpec_sound hN hid hspec hg
   refine ⟨ld, hld, hn, a, b, t, rfl, hab, by rw [hsw, hw], by rw [hm, hmk], fun σ v w j ds hv hw' hts => ?_⟩
   rw [terms_beq' hN ha] at hv

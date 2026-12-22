@@ -162,3 +162,22 @@ theorem xi_held (hN : DomOk N) (hid : IdentVar N) (hC : Compat M N) {ctx : Enf.C
   rw [(held_when hhe hr href hof hnow hl).1] at h2; cases h2
 
 end EnfflashVerified
+
+namespace EnfflashVerified
+open Paper Efc Logic EnfflashCore
+
+variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
+
+/-- **The held formula of a deferred effect reads `withObl σ Γ` as `σ`** (`hSX` of `ex_delay`):
+    `heldOk` checks that its names are no obligation's. -/
+theorem held_withObl (hC : Compat M N) {ctx : Enf.Ctx} {m : Enf.LetMap} {i : Efc.Interval} {g : Enf.TF}
+    {hh : Enf.Held} (hok : Enf.heldOk ctx m ctx.held i g (some hh) = true) {φg : UFormula S.voc}
+    (hg : formula N g = some φg) {σ : Str S.voc.toSignature} {Γ : Set (Obl S.voc)}
+    (hΓ : ∀ o ∈ Γ, ∃ x, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
+    (hinj : ∀ a x, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
+    (hinj' : ∀ a x, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
+    (w : Val S.voc) (j : ℕ) : φg.sat (withObl σ Γ) w j ↔ φg.sat σ w j := by
+  obtain ⟨-, -, -, -, hres, -⟩ := heldOk_spec hok
+  exact main_trigger_withObl hC hg (fun n hn => by simpa [EF.reservedName] using hres n hn) hΓ hinj hinj' w j
+
+end EnfflashVerified

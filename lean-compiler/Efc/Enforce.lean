@@ -1,4 +1,5 @@
 import Efc.Normalize
+import Efc.Names
 
 /-! Enforceability (`src/enforceability.ml` and the types of `src/nformula.ml`,
 `src/verdict.ml`). Formulas are typed (`TVar`). The OCaml code keeps the held tables
@@ -737,7 +738,7 @@ def heldOk (ctx : Ctx) (m : LetMap) (hl : List LetD) (i : Interval) (f : TF) : O
   | some h =>
     match heldSpec ctx m i f with
     | .ok (some hs) =>
-      h.args == hs.args && h.marker == hs.marker && hl.any fun ld =>
+      h.args == hs.args && h.marker == hs.marker && (fNames f).all (!EF.reservedName ·) && hl.any fun ld =>
         ld.name == h.name && hs.body == ld.body && ld.args.map (·.1) == hs.params &&
           match ld.switchPos with
           | some (.once w t) => w == hs.window && hs.trigger == t

@@ -145,8 +145,6 @@ def isWs (c : Char) : Bool := c == ' ' || c == '\t' || c == '\n' || c == '\r' ||
 def lstrip (s : String) : String := String.ofList (s.toList.dropWhile isWs)
 def rstrip (s : String) : String := String.ofList (s.toList.reverse.dropWhile isWs).reverse
 def strip (s : String) : String := lstrip (rstrip s)
-def isPrefix (s p : String) : Bool := p.toList.isPrefixOf s.toList
-def dropPrefix (s : String) (n : Nat) : String := String.ofList (s.toList.drop n)
 
 /-- `String.split_lines`. -/
 def splitLines (s : String) : List String :=
@@ -162,13 +160,6 @@ def lsplit2 (s : String) (c : Char) : Option (String × String) :=
   | some i => some (String.ofList (cs.take i), String.ofList (cs.drop (i + 1)))
   | none => none
 
-def isAlnum (c : Char) : Bool := c.isAlphanum
-
-/-- `sanitize_name`, byte by byte. -/
-def san (s : String) : String :=
-  String.join (s.toList.map fun c =>
-    if (c.toNat < 128 && isAlnum c) || c == '_' then c.toString
-    else String.ofList (List.replicate (String.utf8ByteSize c.toString) '_'))
 
 def sortStrs (xs : List String) : List String := xs.mergeSort fun a b => decide (a ≤ b)
 
