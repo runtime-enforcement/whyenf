@@ -511,8 +511,8 @@ def pullGuardAux (m : LetMap) (x : TVar) (allowTable : Bool) (trigger : Trigger)
   let xv := dummyVar x
   let guarded : Option Trigger := some { guards := baseGuards.map (filter :: ·), filter := mkF .TT }
   match form, p with
-  | .TT, false => some trigger
-  | .FF, true => some trigger
+  | .TT, false => none
+  | .FF, true => none
   | .pred r trms, true =>
     if trms.any (· == xv) then
       let (unguardable, isTable) := guardQuality m r
@@ -544,7 +544,7 @@ def pullGuardAux (m : LetMap) (x : TVar) (allowTable : Bool) (trigger : Trigger)
   | .imp _ f1 f2, true =>
     match pullGuardAux m x allowTable trigger baseGuards false f1,
         pullGuardAux m x allowTable trigger baseGuards true f2 with
-    | some t1, some t2 => some { trigger with guards := t1.guards ++ t2.guards }
+    | some t1, some t2 => some { guards := t1.guards ++ t2.guards, filter := filter }
     | _, _ => none
   | .exists y f, _ | .forall y f, _ =>
     if x.1 != y.1 then (pullGuardAux m x allowTable trigger baseGuards p f).map fun t => { t with filter := f }
@@ -643,6 +643,22 @@ def setB (b : Span) : Interval → Interval
 
 def Interval.left : Interval → Span | .B a _ => a | .U a => a
 
+mutual
+/-- The formula has a quantifier (outside aggregations and lets, which triggers do not have). -/
+def hasQuant : TF → Bool
+  | .mk f _ => hasQuantF f
+def hasQuantF : Form TVar Unit → Bool
+  | .exists .. | .forall .. => true
+  | .neg f | .prev _ f | .next _ f | .once _ f | .eventually _ f | .historically _ f | .always _ f
+  | .type f _ | .label _ f => hasQuant f
+  | .and _ fs | .or _ fs => hasQuantL fs
+  | .imp _ f g | .since _ _ f g | .until _ _ f g => hasQuant f || hasQuant g
+  | _ => false
+def hasQuantL : List TF → Bool
+  | [] => false
+  | f :: fs => hasQuant f || hasQuantL fs
+end
+
 /-- `held_of`. -/
 def heldOf (ctx : Ctx) (m : LetMap) (i : Interval) (f : TF) : EM (Option Held) := do
   let a := (Interval.left i).minSeconds
@@ -651,6 +667,7 @@ def heldOf (ctx : Ctx) (m : LetMap) (i : Interval) (f : TF) : EM (Option Held) :
     if bnd.minSeconds ≥ a then
       let window := Interval.B (.second 0) (.second (bnd.minSeconds - a))
       let make (params : List TVar) (f : TF) (args : List TT) : EM (Option Held) := do
+        if hasQuant f then return none
         match normalizeTrigger ctx m (some params) (Trigger.make f) true with
         | .possible [trigger] =>
           let trigger := { trigger with filter := ← liftE (pastUnder true trigger.filter) }
@@ -915,21 +932,6 @@ end
 def filterCls (f : TF → TF) (cs : List Clause) : List Clause :=
   cs.map fun cl => { cl with trigger := { cl.trigger with filter := acSimplify (f cl.trigger.filter) } }
 
-mutual
-/-- The formula has a quantifier (outside aggregations and lets, which triggers do not have). -/
-def hasQuant : TF → Bool
-  | .mk f _ => hasQuantF f
-def hasQuantF : Form TVar Unit → Bool
-  | .exists .. | .forall .. => true
-  | .neg f | .prev _ f | .next _ f | .once _ f | .eventually _ f | .historically _ f | .always _ f
-  | .type f _ | .label _ f => hasQuant f
-  | .and _ fs | .or _ fs => hasQuantL fs
-  | .imp _ f g | .since _ _ f g | .until _ _ f g => hasQuant f || hasQuant g
-  | _ => false
-def hasQuantL : List TF → Bool
-  | [] => false
-  | f :: fs => hasQuant f || hasQuantL fs
-end
 
 /-- A step of `normalizeTrigger` that refuses triggers with a quantifier: pulling a guard out
     of one frees its variable (no formula of the benchmarks needs it). -/

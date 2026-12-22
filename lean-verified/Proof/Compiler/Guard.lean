@@ -334,13 +334,9 @@ theorem pg_core : ∀ (g : Efc.Form Efc.TVar Unit) (u : Unit) (p : Bool) (t : En
     Ok (S := S) N (.mk g u) → Enf.hasQuantF g = false →
     Enf.pullGuardAux m x aT tr base p (.mk g u) = some t → PGI (S := S) N tr base p (.mk g u) t
   | .TT, u, p, t, hf, hq, h => by
-    cases p <;> simp only [Enf.pullGuardAux, Option.some.injEq, reduceCtorEq] at h
-    subst h
-    exact pgi_tr tr htr base hb false _ fun σ w i hp => by simpa using hp.1 (T_TT ())
+    cases p <;> simp only [Enf.pullGuardAux, reduceCtorEq] at h
   | .FF, u, p, t, hf, hq, h => by
-    cases p <;> simp only [Enf.pullGuardAux, Option.some.injEq, reduceCtorEq] at h
-    subst h
-    exact pgi_tr tr htr base hb true _ fun σ w i hp => T_FF () (hp.2 rfl)
+    cases p <;> simp only [Enf.pullGuardAux, reduceCtorEq] at h
   | .eqConst t0 d, u, p, t, hf, hq, h => by
     cases p <;> simp only [Enf.pullGuardAux, reduceCtorEq] at h
     split at h
@@ -592,7 +588,7 @@ theorem pg_core : ∀ (g : Efc.Form Efc.TVar Unit) (u : Unit) (p : Bool) (t : En
         cases h0
         obtain ⟨tok1, tv1, tsem1⟩ := pg_aux g false t1 hg hq.1 h1
         obtain ⟨tok2, tv2, tsem2⟩ := pg_aux h true t2 hh hq.2 h2
-        refine ⟨⟨fun l hl => ?_, htr.2⟩, ?_, fun σ w i h3 hB hp => ?_⟩
+        refine ⟨⟨fun l hl => ?_, hf⟩, ?_, fun σ w i h3 hB hp => ?_⟩
         · rcases List.mem_append.1 hl with hl | hl
           · exact tok1.1 l hl
           · exact tok2.1 l hl
@@ -604,9 +600,9 @@ theorem pg_core : ∀ (g : Efc.Form Efc.TVar Unit) (u : Unit) (p : Bool) (t : En
             · rcases tv2 (.inl ⟨l, hl, k, hk, hy⟩) with hy | hy
               · exact .inl hy
               · exact .inr (vi ▸ .inr hy)
-          · exact .inl (.inl (.inr hy))
+          · exact .inr hy
         · have himp := (si σ w i).1 (by simpa using hp)
-          refine ⟨?_, by simpa using h3.2⟩
+          refine ⟨?_, by simpa using hp⟩
           by_cases hgT : T N g σ w i
           · obtain ⟨l, hl, hall⟩ := (tsem2 σ w i h3 hB (by simpa using himp hgT)).1
             exact ⟨l, List.mem_append_right _ hl, hall⟩
