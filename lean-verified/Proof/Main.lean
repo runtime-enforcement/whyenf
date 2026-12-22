@@ -61,5 +61,6 @@ import Proof.Compiler.NamesM
 import Proof.Compiler.CmpOk
 import Proof.Compiler.LoadProg
 import Proof.Compiler.Assembly
+import Proof.Compiler.C2
 import Proof.Logic.Main
 import Proof.Logic.Lets

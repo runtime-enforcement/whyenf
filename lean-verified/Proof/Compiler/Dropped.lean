@@ -176,7 +176,7 @@ theorem compile_ref_dropped {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.T
       EF.refsKept (items.map EF.Item.defName) prog = true ∧
       EF.namesIdent items = true ∧ EF.namesIdent prog.items = true ∧
       (∀ n ∈ prog.items.map EF.Item.defName, n ∈ items.map EF.Item.defName) ∧
-      ∀ {N0 : List String}, (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) → NamesInj M N0 →
+      ∀ {M : EFNames V} {σ : Str S.voc.toSignature} {N0 : List String}, (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) → NamesInj M N0 →
       (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName → ∀ i, RowsOut M σ i a0) →
       (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName → ∀ i, RowsIn M σ i a0) →
       ∀ it' ∈ prog.items, ∃ it ∈ items, ItemRef M σ it it' := by
@@ -189,7 +189,7 @@ theorem compile_ref_dropped {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.T
   have hnq : pnames q = prog.items.map EF.Item.defName := by
     rw [hprog]; exact (reorder_names fun h => hne (hsub.subset h)).symm
   refine ⟨mh, en, lets, p0.items, hitems, hord, hnd, hk', hid, by rw [hprog]; exact hid2,
-    fun n hn => hsub.subset (hnq ▸ hn), fun hN hinj hrows hrowsIn it' hit' => ?_⟩
+    fun n hn => hsub.subset (hnq ▸ hn), @fun M σ N0 hN hinj hrows hrowsIn it' hit' => ?_⟩
   rw [hprog] at hit'
   obtain ⟨itq, hitq, h2⟩ := reorder_ref (M := M) (σ := σ) q it' hit'
   obtain ⟨it, hit, h1⟩ := compress_ref_dropped hq hnd hN hinj

@@ -500,8 +500,18 @@ is left relates them to the formula the compiler was given.
   of `mkNames` (`off`): a let's event must have as many arguments as `S.ι` says, in the
   formula's semantics (`letin`) as in `σA`, so the final theorem must assume that `S` has
   unused numbers of the right arities for them.
-  Left for the assembly: the top-level theorem over all definitions (picking `M`, `σA`, `B`,
-  the size bounds), `hfv` of aggregations.
+  `C2.lean`, **`c2_global`** (axioms: propext, choice, Quot.sound): for the compiled program
+  and the loader's final state, with `M = mkNames`, `σP = unord (ordE sf) σC` and
+  `σA = extItems M kept σP items`, all the global hypotheses of the per-kind theorems hold:
+  `Agree`, `Reord`, `σC.τ = σP.τ`, `FreshOk`, `CmpOk` on `σA`, `ItemRef` for every item of the
+  program, and `SameAt σA σP` on every clause of the program. The compiler now also checks that
+  the final items' names are identifiers. Its remaining hypotheses, to be discharged with the
+  final theorem: sizes (the numbers `off` of the names the loader does not know, the variables
+  `Xs` below its wildcards, `B`), the dropped lets' names unknown to the loader with numbers of
+  their arity in `S`, the events of `σC` in loaded relations, the comparisons of `σC` and the
+  comparison functions of `S` agreeing (`T`).
+  Left for C2: the per-kind theorems applied to every definition of `load_out` (matching the
+  `DefOf`/`FilterOf` of each item with its `KindOf`), and `hfv` of aggregations.
 * **C3, rules.** The compiler's solutions (clauses: a trigger and effects) come from `φ`
   by the rules of `Rw`. Either `Enf.aux` is proved to follow them, or it emits the
   derivation and a checker in Lean accepts it. Each rule of the program is then weaker
