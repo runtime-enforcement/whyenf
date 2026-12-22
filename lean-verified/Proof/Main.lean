@@ -146,6 +146,7 @@ import Proof.Front.Link
 import Proof.EndFront
 import Proof.EndRun
 import Proof.EndLoad
+import Proof.EndC2
 import Proof.Compiler.OccTr
 import Proof.Compiler.WindowLoad
 import Proof.Compiler.SnowRev

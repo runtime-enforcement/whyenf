@@ -6,6 +6,7 @@
 -/
 import Proof.EndRun
 import Proof.Compiler.RuleDropped
+import Proof.Compiler.NamesM
 import Proof.Compiler.Top
 import Proof.Compiler.CompileRef
 import Proof.Front.Link
@@ -14,6 +15,28 @@ namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
   Logic LoadProof Front
 open EnfflashCore.Ext
+
+/-- **Constants equal for `Dom.beq` have one value**, if floats with the same bits are equal
+    (Lean's `Float` is opaque: this is an assumption on its model). -/
+theorem domOk_namesOf (M : EFNames V) (hfloat : ∀ a b : Float, a.toBits = b.toBits → a = b) :
+    DomOk (namesOf M) := by
+  intro a b h
+  show M.val (EF.domToEf a) = M.val (EF.domToEf b)
+  cases a <;> cases b <;> simp [Efc.Dom.beq] at h
+  · subst h; rfl
+  · subst h; rfl
+  · rw [hfloat _ _ h]
+
+/-- The numbering of the names of formulas over strings that `namesOf M` lifts. -/
+def strNames (M : EFNames V) : Names String V where
+  ev e := M.rel (EF.san e)
+  fn := M.fn
+  agg _ := toU32 0
+  op _ := toU32 0
+  var x := M.var (EF.san x)
+  dom d := M.val (EF.domToEf d)
+
+theorem liftN_strNames (M : EFNames V) : liftN (strNames M) = namesOf M := rfl
 
 section main
 variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.Loaded}

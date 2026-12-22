@@ -27,6 +27,16 @@ def extItems (kept : List String) : Str S.voc.toSignature → List EF.Item → S
 
 variable {M}
 
+theorem extItems_τ (kept : List String) : ∀ (σ : Str S.voc.toSignature) (its : List EF.Item),
+    (extItems M kept σ its).τ = σ.τ
+  | σ, [] => rfl
+  | σ, .let_ a :: its => by
+    simp only [extItems]
+    split
+    · exact extItems_τ kept σ its
+    · exact extItems_τ kept _ its
+  | σ, .table _ :: its | σ, .agg _ :: its | σ, .top _ :: its => extItems_τ kept σ its
+
 /-- The lets among `its` that are dropped (their names are not in `kept`). -/
 def Dropped (kept : List String) (its : List EF.Item) (a : EF.LetDef) : Prop :=
   EF.Item.let_ a ∈ its ∧ a.name ∉ kept

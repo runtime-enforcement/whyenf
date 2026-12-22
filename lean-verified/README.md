@@ -951,6 +951,17 @@ is left relates them to the formula the compiler was given.
   the names of what `compileStages` returns get distinct numbers (`hNI`, to be discharged by
   `c2_global`'s `NamesInj`), and per run the rows of the lets compression drops come from their
   clause (`RowsOut`/`RowsIn`, also given by `c2_global` for its `σA`).
+  **`readback_sound_c2`** (`Proof/EndC2.lean`): `readback_sound_loaded` with the names
+  numbered by the loader: `M = mkNames sf off Ys` (the loader's numbers, and `off`/`Ys` for names
+  the loader does not number) and `N = strNames M` (`liftN N = namesOf M`). Discharged: `Compat`,
+  `DomOk` (assuming floats with the same bits are equal: Lean's `Float` is opaque), `Agree`
+  (`mkNames_agree`), `NamesInj` (`mkNames_namesInj`), and per run, through `c2_global` on the
+  engine's structure, the structure `σA` itself (`runA`: unordered, extended by the dropped
+  lets), `CmpOk`, `Reord` (`Step` keeps the orders), `SameAt`, the dropped lets' rows, the
+  events of the loaded names and `σA.τ` (`extItems_τ`). New assumptions: the loader-state facts
+  `c2_global` asks (`horders`, `hcalls`, the offsets `off`, `hvs`, and per item list `hstage`),
+  the comparison semantics `T` (`heq`, `hfn`), and per run that the engine's events are of
+  loaded relations and its comparison events are `T`'s.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The
