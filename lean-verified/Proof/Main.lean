@@ -148,6 +148,10 @@ import Proof.EndRun
 import Proof.EndLoad
 import Proof.EndC2
 import Proof.Compiler.HeldItem
+import Proof.Compiler.PastSome
+import Proof.Compiler.HeldFilter
+import Proof.Compiler.HexdOf
+import Proof.Compiler.HeldProv
 import Proof.Compiler.OccTr
 import Proof.Compiler.WindowLoad
 import Proof.Compiler.SnowRev

@@ -128,12 +128,12 @@ theorem hexd_of {M : EFNames V} {N : Names Efc.TVar V} (hN : DomOk N) (hid : Ide
     (hr : EF.effectRule labelOf trig e = some r) {known : List String}
     {r' : EF.RuleDef} (href : RuleRef M σA (EF.guardObligation known r) r') {cr : Core.Rule}
     (hof : RuleOf s0 sf l.prog.excuses r' cr) (hS : ∀ i, SameAt M σA σP i (EF.clauseNames r'.trigger))
-    (hord : sf.orders.find (EF.san hh.name) = none)
-    {xs : alloc.vec.Vec U32} {a : eval.Clause V} {rr : Option (eval.Clause V)}
-    (hd : engine.Def.Table (M.rel (EF.san hh.name)) xs a rr ∈ prog.defs.val)
     (hndh : (ctx.held.map (·.name)).Nodup)
-    (hheld : ∀ ld ∈ ctx.held, ld.name = hh.name → ∀ (lo hi : Efc.Span) (tr : Enf.Trigger),
-      ld.switchPos = some (.once (.B lo hi) tr) →
+    (hheld : ∀ ld ∈ ctx.held, ld.name = hh.name → ∀ (c : ℤ) (tr : Enf.Trigger), 0 ≤ c →
+      ld.switchPos = some (.once (.B (.second 0) (.second c)) tr) →
+      sf.orders.find (EF.san hh.name) = none ∧
+      ∃ (xs : alloc.vec.Vec U32) (a : eval.Clause V) (rr : Option (eval.Clause V)),
+      engine.Def.Table (M.rel (EF.san hh.name)) xs a rr ∈ prog.defs.val ∧
       ∃ (d0 d' : EF.TableDef) (n0 n0' : ℕ),
         (EF.exactTriggerToClause tr).run n0 = .ok (d0.add, n0') ∧ EF.filterWeaker false tr.filter = true ∧
         ItemRef M σA (.table (if hh.marker then EF.markHeld d0 else d0)) (.table d') ∧
@@ -141,7 +141,7 @@ theorem hexd_of {M : EFNames V} {N : Names Efc.TVar V} (hN : DomOk N) (hid : Ide
         (∀ i, SameAt M σA σP i (EF.clauseNames d'.add)) ∧
         (∃ cols, ColsIs sf (d'.columns.map (·.1)) cols ∧ List.Forall₂ (fun k y => u32 k = some y) cols xs.val) ∧
         d0.columns = ld.args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)) ∧
-        ∃ wn : ℕ, (winOf ws (M.rel (EF.san hh.name))).2 = (wn : ℕ∞) ∧ (wn : ℤ) = hi.minSeconds - lo.minSeconds) :
+        ∃ wn : ℕ, (winOf ws (M.rel (EF.san hh.name))).2 = (wn : ℕ∞) ∧ (wn : ℤ) = c) :
     ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
       ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
@@ -157,18 +157,30 @@ theorem hexd_of {M : EFNames V} {N : Names Efc.TVar V} (hN : DomOk N) (hid : Ide
   obtain ⟨hdl, i0, I, g, ψ, φg, hi, hI, hbI, hξ, hgp, hg, hψ, hokh⟩ := hev
   rw [hxi, hξ]
   rw [hxk] at happ
+  -- the held let of the effect
+  obtain ⟨hsp, hspec, -, -, -, ld1, hld1, hn1, -, -, t1, hsw1, -⟩ := heldOk_spec hokh
+  obtain ⟨⟨a1, b1, -, hle1, hw1, -⟩, -, -⟩ := heldSpec_sound hN hid hspec ⟨hgp, φg, hg⟩
+  rw [hw1] at hsw1
+  obtain ⟨hord, xs, a, rr, hd, hbody⟩ := hheld ld1 hld1 hn1 _ t1 (by omega) hsw1
   refine ex_delay S table hok hA hp hk hm hC hN hid hAr hσ (n := n) (j := j) rfl (harT n _) hok0 hoksf hAg hso
     hrel hcmp hR (fun cs' hcs' => by rw [hcs] at hcs'; cases hcs'; exact hin) hord hd
     (fun ld hld hn lo hi tr hsw => by
-      obtain ⟨d0, d', n0, n0', hex, hwf, rest⟩ := hheld ld hld hn lo hi tr hsw
+      have h1 : ld1 = ld := List.inj_on_of_nodup_map hndh hld1 hld (hn1.trans hn.symm)
+      subst h1
+      rw [hsw1] at hsw
+      simp only [Option.some.injEq, Enf.Switch.once.injEq, Efc.Interval.B.injEq] at hsw
+      obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hsw
+      obtain ⟨d0, d', n0, n0', hex, hwf, rest⟩ := hbody
       obtain ⟨ld0, hld0, hn0, w, t, hsw0, hfs⟩ := heldOk_filter hN hid hokh ⟨hgp, φg, hg⟩
-      have : ld0 = ld := List.inj_on_of_nodup_map hndh hld0 hld (hn0.trans hn.symm)
+      have : ld0 = ld1 := List.inj_on_of_nodup_map hndh hld0 hld (hn0.trans hn.symm)
       subst this
-      rw [hsw] at hsw0
+      rw [hsw1] at hsw0
       simp only [Option.some.injEq, Enf.Switch.once.injEq] at hsw0
       obtain ⟨-, rfl⟩ := hsw0
       obtain ⟨φ, hφ⟩ := Option.isSome_iff_exists.1 hfs
-      exact ⟨d0, d', n0, n0', φ, hex, hwf, hφ, rest⟩) htpA htpP htp
+      obtain ⟨r1, r2, r3, r4, r5, wn, hwn, hwc⟩ := rest
+      exact ⟨d0, d', n0, n0', φ, hex, hwf, hφ, r1, r2, r3, r4, r5, wn, hwn,
+        by rw [hwc]; simp only [Efc.Span.minSeconds]; omega⟩) htpA htpP htp
     (hge n _) (E := v) ?_ hi hI hdl hokh ⟨hgp, φg, hg⟩ hg hψ (SX := withObl σA Γ) hτA
     (fun w k h => (hψ _ w k).1 ((held_withObl hC hokh hg hΓ hinj hinj' w k).2 ((hψ _ w k).2 h))) ?_ happ
   · -- `_start` is the time-point's value

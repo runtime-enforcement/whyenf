@@ -235,6 +235,7 @@ theorem compile_ref_dropped {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.T
       (∀ n ∈ prog.items.map EF.Item.defName, n ∈ items.map EF.Item.defName) ∧
       (∃ pc known, EF.compileStages sg tnf = .ok (items, pc, known)) ∧
       (∀ it ∈ items, (∀ d, it ≠ .let_ d) → it.defName ∈ prog.items.map EF.Item.defName) ∧
+      (prog.items.map EF.Item.defName).Nodup ∧
       ∀ {M : EFNames V} {σ : Str S.voc.toSignature} {N0 : List String}, (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) → NamesInj M N0 →
       (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName → ∀ i, RowsOut M σ i a0) →
       (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName → ∀ i, RowsIn M σ i a0) →
@@ -248,7 +249,7 @@ theorem compile_ref_dropped {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.T
   have hnq : pnames q = prog.items.map EF.Item.defName := by
     rw [hprog]; exact (reorder_names fun h => hne (hsub.subset h)).symm
   refine ⟨mh, en, lets, p0.items, hitems, hord, hnd, hk', hid, by rw [hprog]; exact hid2,
-    fun n hn => hsub.subset (hnq ▸ hn), hst, fun it hit hnl => ?_, @fun M σ N0 hN hinj hrows hrowsIn it' hit' => ?_⟩
+    fun n hn => hsub.subset (hnq ▸ hn), hst, fun it hit hnl => ?_, hnq ▸ hsub.nodup hnd, @fun M σ N0 hN hinj hrows hrowsIn it' hit' => ?_⟩
   · rw [← hnq]
     refine chain_nonlet (compress_chain hq) _ (List.mem_map_of_mem (f := EF.Item.defName) hit) fun it' hit' he d hd => ?_
     have := List.inj_on_of_nodup_map hnd hit' hit he
