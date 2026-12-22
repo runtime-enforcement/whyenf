@@ -529,7 +529,7 @@ is left relates them to the formula the compiler was given.
   simplifier that `replay` applies to every filter keeps the meaning of plain formulas (no
   aggregation or let inside) and does not add free variables, given that equal constants
   (`Dom.beq`) are the same value. On the way, the compiler's simplifier was made total, its
-  `and`/`or` steps were given names (`andStep`, `finishAnd`, …), and four of its rewrites
+  `and`/`or` steps were given names (`andStep`, `finishAnd`, …), and five of its rewrites
   were found unsound and fixed (see `../lean-compiler/README.md`). Each rule of the program is then weaker
   than a clause of the derivation (`Weaker`), and `bridge_rule`, `os_sat_out`,
   `oblsem_list` and `enforced_always` give `□φ` on the output.

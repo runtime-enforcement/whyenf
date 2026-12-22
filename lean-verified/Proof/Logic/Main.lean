@@ -20,8 +20,9 @@ def OblSem (S : Str Voc.toSignature) (Γ : Set (Obl Voc)) : Prop :=
     (o.2.2 = .plus → ∃ ev ∈ S.D i, ev.e = o.1 ∧ ev.args = ds) ∧
     (o.2.2 = .minus → ¬ ∃ ev ∈ S.D i, ev.e = o.1 ∧ ev.args = ds)
 
-variable (Γ : Set (Obl Voc)) in
-/-- `φ ↪^α 𝒞`: enforcing any alternative `C ∈ 𝒞` makes `φ` true (`C`) or false (`S`). -/
+variable (Γ : Set (Obl Voc)) (P : Str Voc.toSignature → Prop) in
+/-- `φ ↪^α 𝒞`: enforcing any alternative `C ∈ 𝒞` makes `φ` true (`C`) or false (`S`), on the
+    structures where `P` holds (which the weakening of triggers may assume). -/
 inductive Rw : Mode → UFormula Voc → CSet Voc → Prop
   | top : Rw .C .top {∅}
   | predC (e : Voc.ℰ) (ts : List (Term Voc)) : Rw .C (.pred e ts) {{⟨.top, .now .plus e ts⟩}}
@@ -49,7 +50,7 @@ inductive Rw : Mode → UFormula Voc → CSet Voc → Prop
   | futNextS {Is : List Interval} {φ : UFormula Voc} {𝒞 : CSet Voc} : Is ≠ [] →
       Rw .S φ 𝒞 → Rw .S (nextsL Is φ) (nxSSet Is φ 𝒞)
   | weaken {α : Mode} {φ : UFormula Voc} {𝒞 𝒞' : CSet Voc} : Rw α φ 𝒞 →
-      (∀ C' ∈ 𝒞', ∃ C ∈ 𝒞, ∀ c ∈ C, ∃ c' ∈ C', Weaker c c') → Rw α φ 𝒞'
+      (∀ C' ∈ 𝒞', ∃ C ∈ 𝒞, ∀ c ∈ C, ∃ c' ∈ C', WeakerOn P c c') → Rw α φ 𝒞'
   | union {α : Mode} {φ : UFormula Voc} {𝒞₁ 𝒞₂ : CSet Voc} :
       Rw α φ 𝒞₁ → Rw α φ 𝒞₂ → Rw α φ (𝒞₁ ∪ 𝒞₂)
   /-- A let `e` made true by its obligation `o`. -/
@@ -89,7 +90,8 @@ theorem sound_union {S : Str Voc.toSignature} {dl : ℕ → ℕ} {α : Mode} {φ
 
 /-- **Local soundness of the enforcement rules.** -/
 theorem rw_sound (S : Str Voc.toSignature) (dl : ℕ → ℕ) {Γ : Set (Obl Voc)} (hOS : OblSem S Γ)
-    {α : Mode} {φ : UFormula Voc} {𝒞 : CSet Voc} (h : Rw Γ α φ 𝒞) : RwSoundP S dl α φ 𝒞 := by
+    {P : Str Voc.toSignature → Prop} (hP : P S)
+    {α : Mode} {φ : UFormula Voc} {𝒞 : CSet Voc} (h : Rw Γ P α φ 𝒞) : RwSoundP S dl α φ 𝒞 := by
   induction h with
   | top => exact sound_top S dl
   | predC e ts => exact sound_predC S dl e ts
@@ -107,7 +109,7 @@ theorem rw_sound (S : Str Voc.toSignature) (dl : ℕ → ℕ) {Γ : Set (Obl Voc
   | futNext1 d₀ h0 h1 _ ih => exact sound_futNext1 h0 h1 d₀ ih
   | futNextU hne hU _ ih => exact sound_futNextU hne hU ih
   | futNextS hne _ ih => exact sound_futNextS hne ih
-  | weaken _ hw ih => exact sound_weaken ih hw
+  | weaken _ hw ih => exact sound_weakenOn hP ih hw
   | union _ _ ih1 ih2 => exact sound_union ih1 ih2
   | letC e o ts h => exact sound_letC hOS h
   | letS e o ts h => exact sound_letS hOS h
@@ -115,11 +117,12 @@ theorem rw_sound (S : Str Voc.toSignature) (dl : ℕ → ℕ) {Γ : Set (Obl Voc
 /-- **Enforcing a closed formula at every time-point**: if the clauses of an alternative are
     satisfied at every time-point, the formula holds at every time-point, so `□φ` holds. -/
 theorem enforced_always (S : Str Voc.toSignature) (dl : ℕ → ℕ) {Γ : Set (Obl Voc)} (hOS : OblSem S Γ)
-    {φ : UFormula Voc} {𝒞 : CSet Voc} (h : Rw Γ .C φ 𝒞) {C : Set (LClause Voc)} (hC : C ∈ 𝒞) (hfv : φ.fv = ∅) (hcl : Clean φ ∅)
+    {P : Str Voc.toSignature → Prop} (hP : P S)
+    {φ : UFormula Voc} {𝒞 : CSet Voc} (h : Rw Γ P .C φ 𝒞) {C : Set (LClause Voc)} (hC : C ∈ 𝒞) (hfv : φ.fv = ∅) (hcl : Clean φ ∅)
     (hsat : ∀ i, ∀ c ∈ C, SatRel S dl (fun _ => True) c i) (v : Val Voc) :
     (UFormula.always φ).sat S v 0 := by
   have key : ∀ i, φ.sat S v i := fun i =>
-    (rw_sound S dl hOS h C hC ∅ (fun _ => True) (fun _ _ _ => Iff.rfl) hcl i v
+    (rw_sound S dl hOS hP h C hC ∅ (fun _ => True) (fun _ _ _ => Iff.rfl) hcl i v
       (fun y hy => by simp [hfv] at hy) trivial (hsat i)).1 rfl
   rintro ⟨j, _, _, hj, _⟩
   exact hj (key j)

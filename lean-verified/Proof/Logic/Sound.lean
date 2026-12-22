@@ -186,4 +186,18 @@ theorem sound_weaken {α : Mode} {φ : UFormula Voc} {𝒞 𝒞' : CSet Voc} (ih
   have := hsat c' hc' w (covers_mono hcov hvars) hΘw (ht S w i htr)
   rwa [he] at this
 
+/-- `Weaker` on the structures where `P` holds. -/
+def WeakerOn (P : Str Voc.toSignature → Prop) (c c' : LClause Voc) : Prop :=
+  c'.eff = c.eff ∧ c'.vars ⊆ c.vars ∧ ∀ (S : Str Voc.toSignature), P S → ∀ w i, c.trig.sat S w i → c'.trig.sat S w i
+
+theorem sound_weakenOn {P : Str Voc.toSignature → Prop} (hP : P S) {α : Mode} {φ : UFormula Voc}
+    {𝒞 𝒞' : CSet Voc} (ih : RwSoundP S dl α φ 𝒞)
+    (h : ∀ C' ∈ 𝒞', ∃ C ∈ 𝒞, ∀ c ∈ C, ∃ c' ∈ C', WeakerOn P c c') : RwSoundP S dl α φ 𝒞' := by
+  intro C' hC' G Θ hdep hcl i v hv hΘ hsat
+  obtain ⟨C, hC, hw⟩ := h C' hC'
+  refine ih C hC G Θ hdep hcl i v hv hΘ fun c hc w hcov hΘw htr => ?_
+  obtain ⟨c', hc', he, hvars, ht⟩ := hw c hc
+  have := hsat c' hc' w (covers_mono hcov hvars) hΘw (ht S hP w i htr)
+  rwa [he] at this
+
 end EnfflashVerified.Logic
