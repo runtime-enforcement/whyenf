@@ -817,6 +817,15 @@ is left relates them to the formula the compiler was given.
   engine's structure on triggers (`htrans`, `SameAt`); then `OblSem` (`oblsem_list`, the lets'
   clauses, with obligations asked on the structure without virtual events), `Mean.Arity`, and
   C4.
+* **C4, from the main formula to the formula with its lets** (`Proof/Logic/Polarity.lean`,
+  `Proof/Logic/LetChain.lean`). `readback_sound_lets` (`Final.lean`) lets the derivation be for
+  the main formula `φ'` (with let atoms, read on `S'`, whose events of a let are its rows), given
+  that `φ'` gives the user's `φ` on `S'`. `sat_mono`: satisfaction is monotone in the events of
+  names by polarity (`Pol`: `eq`, `pos`, `neg`, `absent`; `OccP`, `RelP`). `chain_sat`: if `f`
+  holds on `S'`, then `let x₁(xs₁) = B₁ in … in f` holds on `S'` without the lets' events
+  (`chain_start`), provided each let's rows include its body's models where it occurs negatively
+  (`LetMeansFor … .plus`) and are among them where it occurs positively (`.minus`), each body
+  using only earlier lets (`ChainOk`). So a let needs exactness only where it occurs positively.
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
   rewrite the formula: each rewrite must keep its meaning.
 

@@ -119,6 +119,8 @@ import Proof.Compiler.SnowExact
 import Proof.Compiler.KeptTable
 import Proof.Compiler.KeptNow
 import Proof.Compiler.NowBody
+import Proof.Logic.Polarity
+import Proof.Logic.LetChain
 import Proof.Compiler.WindowLoad
 import Proof.Compiler.SnowRev
 import Proof.Compiler.Top
