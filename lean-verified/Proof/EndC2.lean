@@ -75,6 +75,8 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
     (hvs : sf.nvars + Ys.length < sf.fresh)
     (hstart : (sf.vars.find "_start").isSome ∨ "_start" ∈ Ys)
     (htpn : (sf.numbers.find "_tp").isSome) (htpo : sf.orders.find "_tp" = none)
+    (hevn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) →
+      ∃ n, (sf.numbers.find n).isSome ∧ sf.orders.find n = none ∧ e = M.rel n)
     (hw : l.windows.mapM liftWindow = some ws)
     (hnumCS : ∀ x ∈ Xs, (sf.numbers.find (EF.san ("Cau_" ++ x))).isSome ∧ (sf.numbers.find (EF.san ("Sup_" ++ x))).isSome)
     (hstage : ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
@@ -106,10 +108,6 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
         (∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x)) ∧
         (∀ x ∈ tnf'.letNames, (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ) ∧
         Hyp P Γ (liftN N) m ∧
-        (∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ φ.names → (∀ d ∈ lf.lets, N.ev d.name ≠ ev.e) →
-          (ev ∈ (runA M sf (pg.items.map EF.Item.defName) items
-            (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall)).D i ↔
-            ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i)) ∧
         (∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → ∀ o ∈ Γ, e ≠ o.2.1) ∧
         (∃ obs : List (Obl S.voc), Γ = {o | o ∈ obs} ∧ ∀ k (hk : k < obs.length),
           LetObl (withObl (runA M sf (pg.items.map EF.Item.defName) items
@@ -154,7 +152,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
   obtain ⟨hσC, hTC, harT, htpk, hge, hR⟩ := hrun hρ hadm hall
   have hst := hst0
   obtain ⟨hD, hdk, harity, hXs, -⟩ := hstage _ _ _ hst
-  obtain ⟨Γ, P, hP, hΓ, hΓl, H, hE, hEo, hlets, hmean⟩ := hR _ _ _ hst
+  obtain ⟨Γ, P, hP, hΓ, hΓl, H, hEo, hlets, hmean⟩ := hR _ _ _ hst
   obtain ⟨-, hReord, hτ, -, hCmp, hiref, hSameI, hSame, -, hrows, hnum⟩ :=
     c2_global (S := S) hord hnd hkept hid hid2 hcore hok0 hstep hoksf horders hcalls hoff hoffb hD hdk harity
       hvs hXs (B := 0) (fun k hk => absurd hk (Nat.not_lt_zero k)) hσC T hTC hfn heq
@@ -163,7 +161,9 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
     fun items perClause known hst' => ?_, hCmp, hP, ?_, hΓ, hΓl, ?_, hSame, fun i => by
       obtain ⟨ev, hev, he, ha⟩ := (htpk i [tpv i]).2 rfl
       exact ⟨ev, (hnum "_tp" htpn htpo i ev he).1 hev, he, ha⟩, fun n hs hno i ev he => (hnum n hs hno i ev he),
-    H, ?_, hE, hEo, hlets, hmean⟩
+    H, ?_, fun i ev he hnl => by
+      obtain ⟨n, hn1, hn2, hn3⟩ := hevn _ he hnl
+      exact (hnum n hn1 hn2 i ev hn3).symm, hEo, hlets, hmean⟩
   · rw [hst] at hst'; cases hst'
     exact fun a0 ha hn i => hrows a0 ha hn i
   · -- the excuses of held lets: `hexd_of`, with the held table of `held_prov`
