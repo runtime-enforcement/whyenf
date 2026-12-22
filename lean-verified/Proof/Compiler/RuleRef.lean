@@ -194,6 +194,7 @@ theorem compile_rules {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormu
       List.Forall₂ (RuleRef M σ) (perClause.flatten.map (EF.guardObligation known))
         prog.rules := by
   simp only [EF.compile] at h
+  obtain ⟨_, -, h⟩ := bind_ok' h
   obtain ⟨lets, -, h⟩ := bind_ok' h
   obtain ⟨items, hitems, h⟩ := bind_ok' h
   split at h

@@ -19,6 +19,7 @@ theorem compile_items {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormu
         EF.refsKept (items.map EF.Item.defName) (EF.reorderProgram q) = true ∧
         EF.namesIdent (EF.reorderProgram q).items = true := by
   simp only [EF.compile] at h
+  obtain ⟨_, -, h⟩ := bind_ok' h
   obtain ⟨lets, -, h⟩ := bind_ok' h
   obtain ⟨items, hitems, h⟩ := bind_ok' h
   split at h
@@ -54,6 +55,20 @@ theorem compile_items {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormu
   simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, not_or, Bool.not_eq_true] at hnd
   exact ⟨_, _, _, items, hitems, by simpa using hord, by simpa using hnd.1, by simpa using hnd.2, by simpa using hid, _, q, rfl, hq,
     by rw [← h], by rw [← h], by simpa using hk, by simpa using hid2⟩
+
+/-- A compiled formula names no event or let as an obligation, and its triggers read none. -/
+theorem compile_reserved {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormula} {prog : EF.Program}
+    (h : EF.compile sg py tnf = .ok prog) : EF.reservedOk sg tnf = true ∧ EF.triggersReservedOk tnf = true := by
+  simp only [EF.compile] at h
+  obtain ⟨_, hc, -⟩ := bind_ok' h
+  unfold EF.reservedCheck at hc
+  split at hc
+  · simp [throw, throwThe, MonadExceptOf.throw] at hc
+  rename_i h1
+  split at hc
+  · simp [throw, throwThe, MonadExceptOf.throw] at hc
+  rename_i h2
+  exact ⟨by simpa using h1, by simpa using h2⟩
 
 /-- **The items of a compiled program refine those of `compileLets`**, if the rows of each
     let come from its clause and the names get distinct numbers. -/

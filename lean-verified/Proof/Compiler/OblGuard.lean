@@ -5,6 +5,7 @@
 -/
 import Proof.Compiler.Trigger
 import Proof.Logic.WithObl
+import Proof.Compiler.FormNames
 
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic
@@ -44,5 +45,34 @@ theorem obl_guard (hC : Compat M N) {σ : Str S.voc.toSignature} {Γ : Set (Obl 
   simp only [feF, UFormula.sat, not_not] at h
   rw [hC.rel, teTs_map hC] at h
   exact withObl_plus hΓ har h
+
+end EnfflashVerified
+
+namespace EnfflashVerified
+open Paper Efc Logic EnfflashCore
+
+theorem isPrefix_append (p y : String) : EF.isPrefix (p ++ y) p = true := by
+  unfold EF.isPrefix
+  rw [String.toList_append]
+  exact List.isPrefixOf_iff_prefix.2 (List.prefix_append _ _)
+
+theorem san_sup (x : String) : EF.san ("Sup_" ++ x) = "Sup_" ++ EF.san x := by
+  rw [san_append]; rfl
+
+/-- **A name that the compiler allows is no obligation's.** -/
+theorem reserved_ne {n : String} (h : !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true)
+    (x : String) : EF.san n ≠ EF.san ("Cau_" ++ x) ∧ EF.san n ≠ EF.san ("Sup_" ++ x) := by
+  refine ⟨fun e => ?_, fun e => ?_⟩
+  · rw [e, san_cau, isPrefix_append] at h; simp at h
+  · rw [e, san_sup, isPrefix_append] at h; simp at h
+
+variable {V : Type} {S : Sem V} {N : Names Efc.TVar V}
+
+/-- **A trigger that reads no obligation holds alike on `withObl σ Γ` and on `σ`.** -/
+theorem trigger_withObl {f : Efc.F Efc.TVar Unit} {τ : UFormula S.voc} (hτ : formula N f = some τ)
+    {σ : Str S.voc.toSignature} {Γ : Set (Obl S.voc)} (hres : ∀ n ∈ Efc.fNames f, ∀ o ∈ Γ, N.ev n ≠ o.2.1)
+    (w : Val S.voc) (i : ℕ) : τ.sat (withObl σ Γ) w i ↔ τ.sat σ w i :=
+  sat_agree τ (withObl σ Γ) σ {e | ∀ o ∈ Γ, e ≠ o.2.1} rfl (fun _ _ he => withObl_agree he)
+    (fun e he => by obtain ⟨n, hn, rfl⟩ := formula_names f hτ e he; exact hres n hn) w i
 
 end EnfflashVerified

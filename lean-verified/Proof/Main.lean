@@ -101,5 +101,6 @@ import Proof.Compiler.ArgVars
 import Proof.Compiler.Trigger
 import Proof.Compiler.HeldVars
 import Proof.Compiler.OblGuard
+import Proof.Compiler.FormNames
 import Proof.Compiler.ExcuseEf
 import Proof.Final

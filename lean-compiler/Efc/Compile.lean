@@ -1245,7 +1245,25 @@ def guardObligation (known : List String) (r : RuleDef) : RuleDef :=
 def sectionsCover (n : Nat) (secs : List (List (Bool × List Nat))) : Bool :=
   (List.range n).all fun i => secs.flatten.any (·.2.contains i)
 
+/-- No event or let of the formula has (sanitized) a name of an obligation: `Cau_…` and
+    `Sup_…` are the compiler's. -/
+def reservedOk (sg : Sig) (tnf : TNFormula) : Bool :=
+  ((sigEntries sg).map (·.1) ++ tnf.letNames).all fun n =>
+    !(isPrefix (san n) "Cau_" || isPrefix (san n) "Sup_")
+
+/-- No trigger of a clause of the formula reads an obligation (those of the lets read their
+    own, as a guard). -/
+def triggersReservedOk (tnf : TNFormula) : Bool :=
+  (tnf.clauses.take tnf.mainCount).all fun c =>
+    (fNames (triggerFormula c.trigger)).all fun n => !(isPrefix (san n) "Cau_" || isPrefix (san n) "Sup_")
+
+def reservedCheck (sg : Sig) (tnf : TNFormula) : Except String Unit :=
+  if !reservedOk sg tnf then throw "an event or let has the name of an obligation (Cau_…, Sup_…)"
+  else if !triggersReservedOk tnf then throw "a trigger reads an obligation (Cau_…, Sup_…)"
+  else pure ()
+
 def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Program := do
+  reservedCheck sg tnf
   let letMap := tnf.letMap
   let lets ← tnf.letNames.mapM fun n => match letMap.find n with
     | some l => pure l | none => throw "Map.find_exn"

@@ -142,6 +142,8 @@ structure TNFormula where
   letNames : List String
   letMap : AMap TLet
   clauses : List Clause
+  /-- The clauses of the formula come first, then those of the lets. -/
+  mainCount : Nat := 0
 
 instance : ToSexp TNFormula where
   toSexp t := .list [.list (t.letNames.map .atom),
@@ -610,6 +612,7 @@ def trySolution (sg : Sig) (nf : NFormula) (clauses : List Clause) (constr : Con
     | none => return none
     | some letMap =>
       let letClauses := ((letMap.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)).flatMap (·.clauses)
+      let mainCount := clauses.length
       let clauses := clauses ++ letClauses.reverse
       let held := clauses.flatMap fun c => c.effects.filterMap fun
         | .evCau _ _ _ (some h) | .evSup _ _ _ (some h) => some h.name
@@ -623,7 +626,7 @@ def trySolution (sg : Sig) (nf : NFormula) (clauses : List Clause) (constr : Con
       let flow ← (dataflowViolation sg nfLetMap clauses : Except String Bool)
       if conflict || flow then return none
       let letMap := downgradeFilterLets letMap clauses
-      return some { letNames := nfLetNames, letMap, clauses }
+      return some { letNames := nfLetNames, letMap, clauses, mainCount }
 
 def extract (sg : Sig) (nf : NFormula) : ExceptT String IO TNFormula := do
   match nf.sols with

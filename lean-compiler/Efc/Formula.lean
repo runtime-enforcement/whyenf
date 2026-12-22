@@ -316,6 +316,26 @@ def fvs : List (F ν ι) → List ν
   | f :: fs => fv f ++ fvs fs
 end
 
+mutual
+/-- The names of events and lets a formula reads or binds. -/
+def fNames : F ν ι → List String
+  | .mk form _ => formNames form
+
+def formNames : Form ν ι → List String
+  | .TT | .FF | .eqConst .. => []
+  | .pred e _ => [e]
+  | .pred' e _ f => e :: fNames f
+  | .flet e _ _ f g | .flet' e _ _ f g => e :: (fNames f ++ fNames g)
+  | .agg _ _ _ _ f | .top _ _ _ _ f | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f
+  | .once _ f | .eventually _ f | .historically _ f | .always _ f | .type f _ | .label _ f => fNames f
+  | .and _ fs | .or _ fs => fNamesL fs
+  | .imp _ f g | .since _ _ f g | .until _ _ f g => fNames f ++ fNames g
+
+def fNamesL : List (F ν ι) → List String
+  | [] => []
+  | f :: fs => fNames f ++ fNamesL fs
+end
+
 end
 
 /-! ### Plain formulas: no aggregation, table operator or let inside -/
