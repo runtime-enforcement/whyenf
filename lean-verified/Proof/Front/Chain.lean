@@ -153,13 +153,13 @@ variable {V : Type} {S : EnfflashCore.Sem V} {ν : Type} [VarLike ν] [LawfulBEq
 
 /-- `□` (of any interval) dropped: holding everywhere gives the formula at `0`. -/
 theorem stripOne_sat (f : G ν) {φ : UFormula S.voc} (hφ : formula N f = some φ) :
-    ∃ φ', formula N (stripOne f) = some φ' ∧ ∀ σ v, (∀ i, φ'.sat σ v i) → φ.sat σ v 0 := by
+    ∃ φ', formula N (stripOne f) = some φ' ∧ φ'.fv = φ.fv ∧ ∀ σ v, (∀ i, φ'.sat σ v i) → φ.sat σ v 0 := by
   obtain ⟨fm, info⟩ := f
   cases fm with
   | always itv g =>
     simp only [stripOne, F.form]
     cases hfull : itv.isFull
-    · exact ⟨φ, hφ, fun σ v h => h 0⟩
+    · exact ⟨φ, hφ, rfl, fun σ v h => h 0⟩
     · simp only [if_true]
       simp only [formula, form, Option.bind_eq_bind] at hφ
       cases hI : interval itv with
@@ -170,22 +170,28 @@ theorem stripOne_sat (f : G ν) {φ : UFormula S.voc} (hφ : formula N f = some 
         | some ψ =>
           simp only [hI, hg, Option.bind_some, Option.some.injEq] at hφ
           subst hφ
-          refine ⟨ψ, rfl, fun σ v h => ?_⟩
+          refine ⟨ψ, rfl, by simp [UFormula.alwaysI, UFormula.eventually, UFormula.fv], fun σ v h => ?_⟩
           simp only [UFormula.alwaysI, UFormula.eventually, UFormula.sat, not_exists, not_and]
           intro j _ _ hn; exact absurd (h j) hn
   | TT | FF | eqConst | pred | pred' | flet | flet' | agg | top | neg | and | or | imp | «exists» | «forall»
   | prev | next | once | eventually | historically | since | «until» | type | label =>
-    exact ⟨φ, hφ, fun σ v h => h 0⟩
+    exact ⟨φ, hφ, rfl, fun σ v h => h 0⟩
 
 theorem stripList : ∀ {fs : List (G ν)} {φs : List (UFormula S.voc)},
     List.Forall₂ (fun f φ => formula N f = some φ) fs φs →
     ∃ φs', List.Forall₂ (fun f φ => formula N f = some φ) (fs.map stripOne) φs' ∧
-      List.Forall₂ (fun φ' φ => ∀ σ v, (∀ i, φ'.sat σ v i) → φ.sat σ v 0) φs' φs
-  | [], [], .nil => ⟨[], .nil, .nil⟩
+      List.Forall₂ (fun φ' φ => ∀ σ v, (∀ i, φ'.sat σ v i) → φ.sat σ v 0) φs' φs ∧
+      List.Forall₂ (fun φ' φ => φ'.fv = φ.fv) φs' φs
+  | [], [], .nil => ⟨[], .nil, .nil, .nil⟩
   | f :: fs, φ :: φs, .cons h hs => by
-    obtain ⟨φ', h', hsat⟩ := stripOne_sat f h
-    obtain ⟨φs', hs', hsats⟩ := stripList hs
-    exact ⟨φ' :: φs', .cons h' hs', .cons hsat hsats⟩
+    obtain ⟨φ', h', hfv, hsat⟩ := stripOne_sat f h
+    obtain ⟨φs', hs', hsats, hfvs⟩ := stripList hs
+    exact ⟨φ' :: φs', .cons h' hs', .cons hsat hsats, .cons hfv hfvs⟩
+
+theorem forall₂_swap {α β : Type} {R : α → β → Prop} :
+    ∀ {l : List α} {l' : List β}, List.Forall₂ R l l' → List.Forall₂ (fun b a => R a b) l' l
+  | _, _, .nil => .nil
+  | _, _, .cons h hs => .cons h (forall₂_swap hs)
 
 theorem forall₂_conj {σ : Str S.voc.toSignature} {v : Val S.voc} :
     ∀ {φs' φs : List (UFormula S.voc)},
@@ -200,14 +206,16 @@ theorem forall₂_conj {σ : Str S.voc.toSignature} {v : Val S.voc} :
 
 /-- **The `□` strip**: the stripped formula holding everywhere gives the formula at `0`. -/
 theorem stripAlways_sat (f : G ν) {φ : UFormula S.voc} (hφ : formula N f = some φ) :
-    ∃ φ', formula N (stripAlways f) = some φ' ∧ ∀ σ v, (∀ i, φ'.sat σ v i) → φ.sat σ v 0 := by
+    ∃ φ', formula N (stripAlways f) = some φ' ∧ φ'.fv = φ.fv ∧ ∀ σ v, (∀ i, φ'.sat σ v i) → φ.sat σ v 0 := by
   obtain ⟨fm, info⟩ := f
   cases fm with
   | and s fs =>
     simp only [stripAlways, F.form]
     obtain ⟨φs, hφs, rfl⟩ := conj_some (N := N) (S := S) hφ
-    obtain ⟨φs', hs', hsat⟩ := stripList hφs
-    refine ⟨conjU φs', conj_of N hs', fun σ v h => ?_⟩
+    obtain ⟨φs', hs', hsat, hfvs⟩ := stripList hφs
+    refine ⟨conjU φs', conj_of N hs', ?_, fun σ v h => ?_⟩
+    · rw [fv_conjU, fv_conjU]
+      exact fv_list_eq (forall₂_swap hfvs)
     rw [conjU_sat]
     exact forall₂_conj hsat fun i => (conjU_sat φs' σ v i).1 (h i)
   | TT | FF | eqConst | pred | pred' | flet | flet' | agg | top | neg | or | imp | «exists» | «forall»
@@ -267,7 +275,7 @@ theorem front_sound (hvar : Function.Injective N.var) (hev : Function.Injective 
     (hφ : formula (liftN N) f = some φ)
     (har : ∀ d ∈ lf.lets, d.enftype = none → S.voc.ι (N.ev d.name) = d.args.length) :
     ∃ (L : List (LetB S.voc)) (φ' : UFormula S.voc), letsB (liftN N) lf.lets = some L ∧
-      formula (liftN N) lf.formula = some φ' ∧
+      formula (liftN N) lf.formula = some φ' ∧ φ'.fv = ∅ ∧
       ∀ σ0 : Str S.voc.toSignature, NoEv σ0 (lnames L) →
         (∀ i, (letins L φ').sat σ0 Val.empty i) → φ.sat σ0 Val.empty 0 := by
   obtain ⟨hc, hl⟩ := lformulaChecked_eq h
@@ -294,13 +302,14 @@ theorem front_sound (hvar : Function.Injective N.var) (hev : Function.Injective 
       have := har { d with body := acSimplify d.body } (by rw [hlets]; exact List.mem_map_of_mem hd) hn
       exact this, fun x hx => hx⟩
   obtain ⟨-, good⟩ := pull_sem hid hdi _ hinjV hev _ f7 0 lets g n' hrun hpre
-  obtain ⟨L, ψ, hL, hψ, -, -, -, hrel⟩ := good ψ7 e7
+  obtain ⟨L, ψ, hL, hψ, hfvψ, -, -, hrel⟩ := good ψ7 e7
   obtain ⟨ψa, ea, qa⟩ := pass_equiv hvar pg hψ
-  obtain ⟨φ', ef, hs⟩ := stripAlways_sat (acSimplify g) ea
+  obtain ⟨φ', ef, hfvs, hs⟩ := stripAlways_sat (acSimplify g) ea
   obtain ⟨L', hL', hnames, hext⟩ := letsB_ac hvar pbodies hL
   have hfv7' : ψ7.fv = ∅ := by
     rw [fv_corr hid hdi hp7 e7, hfv7]; simp
-  refine ⟨L', φ', by rw [hlets]; exact hL', by rw [hform]; exact ef, fun σ0 hno hall => ?_⟩
+  refine ⟨L', φ', by rw [hlets]; exact hL', by rw [hform]; exact ef,
+    by rw [hfvs, ← qa.1, hfvψ, hfv7'], fun σ0 hno hall => ?_⟩
   have hno' : NoEv σ0 (lnames L) := by
     intro j ev hev he; apply hno j ev hev
     simp only [lnames, Set.mem_setOf_eq] at he ⊢; rw [hnames]; exact he
