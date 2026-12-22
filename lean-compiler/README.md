@@ -405,6 +405,11 @@ past-only switch if it is a `.now` let, and an exact one if it occurs positively
 checks of suppressed lets, without the exact-clause option). This refuses lets that occur and are
 `prev` tables or aggregations (42 programs) or have only a best-effort trigger (10), or have an exact clause (only some rows) but occur negatively (1): 87 of the 188
 benchmarks that compile are in the fragment, 48 others being the suppressed lets that read the future.
+The `in-fragment` command also checks that the result of `convertVars` is α-equivalent to its
+input (`F.alpha`, `Efc/Rename.lean`): `convertVars` does not undo a renaming at the end of its
+scope, so it can capture a variable — `∀x. ((∃x. A(x)) → B(x))` becomes
+`∀x. ((∃x.1. A(x.1)) → B(x.1))`, where `x.1` is free (the OCaml `convert_vars` does the same). All 87
+programs of the fragment pass; the check covers formulas without aggregations.
 Strict mode also checks that the recipe of a let with a `.now` replay is made from the replay's
 body (`nowRecipesOk`; `typeLet` records both from the let's body).
 

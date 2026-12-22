@@ -131,6 +131,13 @@ def main (args : List String) : IO UInt32 := do
           return 0
         | "in-fragment", _ =>
           -- is the program in the fragment the proof covers (`compileChecked (strict := true)`)?
+          -- and is the result of `convertVars` α-equivalent to its input (`F.alpha`)?
+          let conv := (do
+            let f ← sφ >>= Formula.init
+            let g ← convertVars f
+            pure (F.alpha [] f g))
+          if !(match conv with | .ok true => true | _ => false) then
+            IO.println "verified fragment: no (convertVars is not an α-renaming)"; return 0
           match EF.compileChecked sg py t (strict := true) with
           | .ok _ => IO.println "verified fragment: yes"; return 0
           | .error e => IO.println s!"verified fragment: no ({e})"; return 0

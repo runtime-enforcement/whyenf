@@ -1,6 +1,7 @@
 import Efc.Parser
 import Efc.Formula
 import Efc.Convert
+import Efc.Rename
 import Efc.Typing
 import Efc.Normalize
 import Efc.Names
