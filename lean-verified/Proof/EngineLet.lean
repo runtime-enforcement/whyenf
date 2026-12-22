@@ -235,6 +235,7 @@ theorem engine_table_rows (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l st
     (hd : Efc.Core.Def.table p cols add rm ∈ l.prog.defs) :
     ∃ p' xs ea er, u32 p = some p' ∧ liftList u32 cols = some xs ∧ liftClause add = some ea ∧
       liftOpt liftClause rm = some er ∧ Mean.Binds (clauseBack S ea) xs.val ∧
+      (∀ e ∈ er, Mean.Binds (clauseBack S e) xs.val) ∧
       ∀ i (r : List S.voc.𝔻),
         (∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e = p' ∧ ev.args = r) ↔
         ∃ v : Paper.Val S.voc, xs.val.map v = r.map some ∧
@@ -247,7 +248,17 @@ theorem engine_table_rows (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l st
   have hb : Mean.Binds (clauseBack S ea) xs.val := by
     refine binds_back S h3 (conjOk_lift h3 (hcj add (by cases rm <;> simp [Efc.Check.defClauses]))) h2 ?_
     cases rm <;> simp_all [Efc.Check.defBinds]
-  refine ⟨p', xs, ea, er, h1, h2, h3, h4, hb, fun i r => ?_⟩
+  have hbr : ∀ e ∈ er, Mean.Binds (clauseBack S e) xs.val := by
+    intro e he
+    cases rm with
+    | none => simp [liftOpt] at h4; subst h4; cases he
+    | some rc =>
+      simp only [liftOpt, Option.map_eq_map, Option.map_eq_some_iff] at h4
+      obtain ⟨e', he', rfl⟩ := h4
+      cases he
+      refine binds_back S he' (conjOk_lift he' (hcj rc (by simp [Efc.Check.defClauses]))) h2 ?_
+      simp only [Efc.Check.defBinds, Bool.and_eq_true] at hdb; exact hdb.2
+  refine ⟨p', xs, ea, er, h1, h2, h3, h4, hb, hbr, fun i r => ?_⟩
   have hdm := readback_means S table hok hA hp hk stable hflow hm (τI _ Cau Sup hρ hall)
     (τI_mono _ Cau Sup hρ hall) _ _ _ hAr _ hmem i
   simp only [Mean.DefMeans, colsBack, List.map_map, Option.getD_some] at hdm

@@ -240,6 +240,28 @@ theorem toF_true_iff {t : Enf.Trigger} (h : TOk (S := S) N t) :
     rw [hF, gs]; simp only [TS]
     exact ⟨fun ⟨a, b⟩ => ⟨.inr a, b⟩, fun ⟨a, b⟩ => ⟨a.resolve_left hg, b⟩⟩
 
+/-- `toFormula false` means that the filter holds where the guards do. -/
+theorem toF_false_iff {t : Enf.Trigger} (h : TOk (S := S) N t) :
+    ∀ σ w i, T (S := S) N (t.toFormula false) σ w i ↔
+      ((t.guards = [] ∨ GS N t.guards σ w i) → T N t.filter σ w i) := by
+  obtain ⟨o1, s1, v1⟩ := T_pushNegs (S := S) (N := N) h.2
+  obtain ⟨o2, s2, v2⟩ := T_acs hN o1
+  have hF : ∀ σ w i, T (S := S) N (Efc.acSimplify (Efc.pushNegs true t.filter)) σ w i ↔ T N t.filter σ w i :=
+    fun σ w i => (s2 σ w i).trans (s1 σ w i)
+  obtain ⟨gok, gs, gv⟩ := guardF_ok h.1
+  unfold Enf.Trigger.toFormula
+  split
+  · rename_i hg
+    intro σ w i; rw [hF]; simp [hg]
+  · rename_i hg
+    have hgF : Enf.mkF (.or .N (t.guards.map fun fs => Enf.mkF (.and .N fs))) = guardF t.guards := rfl
+    simp only [Bool.false_eq_true, if_false, hgF]
+    obtain ⟨o3, s3, v3⟩ := T_imp (s := .N) (u := ()) gok o2
+    intro σ w i
+    show T N (Efc.F.mk _ ()) σ w i ↔ _
+    rw [s3, hF, gs]
+    exact ⟨fun k a => k (a.resolve_left hg), fun k a => k (.inr a)⟩
+
 end pull
 
 /-- What `pullGuardAux` gives for the part `f`, read with the polarity `p`. -/
