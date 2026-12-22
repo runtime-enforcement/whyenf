@@ -164,6 +164,24 @@ theorem excuses_step {env : List String} : ∀ {f : EF.FE} {s t : St} {cs : List
   | .bool _, s, t, cs, h | .lookup .., s, t, cs, h | .cmp .., s, t, cs, h | .or .., s, t, cs, h => by
     simp only [excuses] at h; exact throw_step h
 
+/-- The variables numbered by `mapM var` have numbers after it. -/
+theorem mapM_var_found : ∀ {xs : List String} {s t : St} {ks : List Nat}, Runs (xs.mapM var) s ks t →
+    Le s t ∧ ∀ x ∈ xs, ∃ k, t.vars.find x = some k
+  | [], s, t, ks, h => by
+    simp only [List.mapM_nil] at h; obtain ⟨-, rfl⟩ := runs_pure h
+    exact ⟨Le.refl _, fun _ h => by cases h⟩
+  | x :: xs, s, t, ks, h => by
+    simp only [List.mapM_cons] at h
+    obtain ⟨k, t1, h1, h2⟩ := runs_bind h
+    obtain ⟨ks', t2, h3, h4⟩ := runs_bind h2
+    obtain ⟨-, rfl⟩ := runs_pure h4
+    obtain ⟨hle1, hk, -⟩ := var_le h1
+    obtain ⟨hle2, hall⟩ := mapM_var_found h3
+    refine ⟨hle1.trans hle2, fun y hy => ?_⟩
+    rcases List.mem_cons.1 hy with rfl | hy
+    · exact ⟨k, hle2.vars _ _ hk⟩
+    · exact hall y hy
+
 theorem ruleExcuse_step {r : EF.RuleDef} {ex : Array (List Core.Clause)} {s t : St}
     {x : Nat × Array (List Core.Clause)} (h : Runs (ruleExcuse r ex) s x t) : Step s t := by
   unfold ruleExcuse at h
@@ -173,7 +191,8 @@ theorem ruleExcuse_step {r : EF.RuleDef} {ex : Array (List Core.Clause)} {s t : 
     obtain ⟨_, t0, h0, h⟩ := runs_bind h
     obtain ⟨-, rfl⟩ := runs_pure h0
     obtain ⟨cs, t1, h1, h2⟩ := runs_bind h
-    exact (excuses_step h1).trans (pure_step h2)
+    obtain ⟨_, t2, h3, h4⟩ := runs_bind h2
+    exact (excuses_step h1).trans ((mapM_step (fun _ _ _ _ h => var_step h) h3).trans (pure_step h4))
   · exact pure_step h
 
 theorem ruleWhen_step {r : EF.RuleDef} {e : Nat} {s t : St} {w : Core.When}

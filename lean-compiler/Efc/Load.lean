@@ -374,6 +374,8 @@ def ruleExcuse (r : RuleDef) (excuseList : Array (List Core.Clause)) :
     if !(feVars f).all (fun x => x == "_held" || (r.trigger.patterns.flatMap guardVars).contains x) then
       throw "an excuse has a variable that its trigger does not bind"
     let cs ← excuses (r.trigger.patterns.flatMap guardVars) f
+    -- the variables of the excuse have numbers (they have already: this does not renumber)
+    let _ ← (feVars f).mapM var
     let excuseList := excuseList.push cs
     pure (excuseList.size - 1, excuseList)
   | none => pure (0, excuseList)

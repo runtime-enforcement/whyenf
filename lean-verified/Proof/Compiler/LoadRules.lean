@@ -29,7 +29,8 @@ def ExcuseIs (s0 sf : St) (exs : List (List Core.Clause)) (rd : EF.RuleDef) (e :
   match rd.validate with
   | none => e = 0
   | some f => 0 < e ∧ ∃ cs, exs[e]? = some cs ∧ ExcusesIn s0 sf (rd.trigger.patterns.flatMap guardVars) f cs ∧
-      ∀ x ∈ feVars f, x = "_held" ∨ x ∈ rd.trigger.patterns.flatMap guardVars
+      (∀ x ∈ feVars f, x = "_held" ∨ x ∈ rd.trigger.patterns.flatMap guardVars) ∧
+      ∀ x ∈ feVars f, ∃ k, sf.vars.find x = some k
 
 /-- The rule `r` of the engine comes from the rule `rd` of the `.ef` program. -/
 def RuleOf (s0 sf : St) (exs : List (List Core.Clause)) (rd : EF.RuleDef) (r : Core.Rule) : Prop :=
@@ -51,8 +52,9 @@ theorem ruleOf_mono {s0 s0' sf sf' : St} {exs exs' : List (List Core.Clause)} (h
   unfold ExcuseIs at hx' ⊢
   split at hx'
   · exact hx'
-  · obtain ⟨hp, cs, hcs, ⟨s1, t1, hr, h1, h2⟩, hv⟩ := hx'
-    exact ⟨hp, cs, prefix_getElem? hx hcs, ⟨s1, t1, hr, h0.trans h1, h2.trans hf⟩, hv⟩
+  · obtain ⟨hp, cs, hcs, ⟨s1, t1, hr, h1, h2⟩, hv, hk⟩ := hx'
+    exact ⟨hp, cs, prefix_getElem? hx hcs, ⟨s1, t1, hr, h0.trans h1, h2.trans hf⟩, hv,
+      fun x hx => let ⟨k, h⟩ := hk x hx; ⟨k, (hf hokf).1.vars _ _ h⟩⟩
 
 theorem whenOf_is {rd : EF.RuleDef} {e : Nat} {s t : St} {w : Core.When} (h : Runs (whenOf rd e) s w t) :
     WhenIs rd e w ∧ t = s := by
@@ -105,12 +107,15 @@ theorem ruleExcuse_is {rd : EF.RuleDef} {ex : Array (List Core.Clause)} {s t : S
     obtain ⟨_, t0, h0, h⟩ := runs_bind h
     obtain ⟨-, rfl⟩ := runs_pure h0
     obtain ⟨cs, t1, h1, h2⟩ := runs_bind h
-    obtain ⟨he, rfl⟩ := runs_pure h2
+    obtain ⟨_, t2, h3, h4⟩ := runs_bind h2
+    obtain ⟨he, rfl⟩ := runs_pure h4
     simp only [Prod.mk.injEq] at he
     obtain ⟨rfl, rfl⟩ := he
     rw [hf]
-    refine ⟨⟨[cs], by simp⟩, by simp, excuses_step h1, by simp; omega, cs, ?_, ⟨s, t1, h1, Step.refl _,
-      Step.refl _⟩, fun x hx => ?_⟩
+    have s3 := mapM_step (fun _ _ _ _ h => var_step h) h3
+    obtain ⟨-, hfound⟩ := mapM_var_found h3
+    refine ⟨⟨[cs], by simp⟩, by simp, (excuses_step h1).trans s3, by simp; omega, cs, ?_,
+      ⟨s, t1, h1, Step.refl _, s3⟩, fun x hx => ?_, hfound⟩
     · simp
     · have hv' : ∀ x ∈ feVars f, ¬x = "_held" → ∃ a, a ∈ rd.trigger.patterns ∧ x ∈ guardVars a := by
         simpa using hv
@@ -154,8 +159,10 @@ theorem rule_out {rules : Array EF.RuleDef} {ex ex' : Array (List Core.Clause)} 
   · unfold ExcuseIs at hexc ⊢
     split at hexc
     · exact hexc
-    · obtain ⟨hp, cs, hcs, ⟨u1, u2, hr, h1', h2'⟩, hv⟩ := hexc
-      exact ⟨hp, cs, hcs, ⟨u1, u2, hr, s1.trans h1', h2'.trans s5⟩, hv⟩
+    · obtain ⟨hp, cs, hcs, ⟨u1, u2, hr, h1', h2'⟩, hv, hk⟩ := hexc
+      have ok2 := ((s1.trans s2) hok).2.1
+      exact ⟨hp, cs, hcs, ⟨u1, u2, hr, s1.trans h1', h2'.trans s5⟩, hv,
+        fun x hx => let ⟨k, h⟩ := hk x hx; ⟨k, (s5 ok2).1.vars _ _ h⟩⟩
   · cases hv : rd.validate with
     | none => rfl
     | some f =>

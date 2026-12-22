@@ -228,7 +228,8 @@ such a variable would be bound by the held table's row, so the excuse would hold
 of it rather than for the duty's. The check also requires that rules write events: relations
 that no definition or test defines and that are not checks (so that what a rule does is read
 by the formula as such), and the loader fails on a rule that is in no section (it would never
-run). No test program fails either.
+run). After loading an excuse, the loader numbers its variables explicitly (they have numbers
+already, so nothing is renumbered: this makes the fact easy to prove). No test program fails either.
 
 ## The check: termination of `fixpoint` sections, finitely many values
 
