@@ -1,0 +1,159 @@
+/-
+  **What `pullLets` gives means the formula** (case lemmas; the induction is `pull_sem`): the
+  pulled formula, on the structure extended by the lets, holds where the formula holds
+  (`PullGood`).
+-/
+import Proof.Front.PullCount
+import Proof.Front.PullRel
+import Proof.Front.QuantFvRev
+
+namespace EnfflashVerified.Front
+open Paper Logic Efc
+
+variable {V : Type} {S : EnfflashCore.Sem V} {ν : Type} [VarLike ν] [LawfulBEq ν] {N : Names ν V}
+
+/-- The let of a compiled let. -/
+def letB (N : Names ν V) (d : LetDef ν) : Option (LetB S.voc) := do
+  some (N.ev d.name, d.args.map (N.var ·.1), ← formula N d.body)
+
+def letsB (N : Names ν V) (ds : List (LetDef ν)) : Option (List (LetB S.voc)) := ds.mapM (letB N)
+
+/-- The numbers of the names `l`. -/
+def evs (N : Names ν V) (l : List String) : Set Aeneas.Std.U32 := {e | ∃ s ∈ l, N.ev s = e}
+
+/-- **`g` and the lets mean `f`.** -/
+def PullGood (S : EnfflashCore.Sem V) (N : Names ν V) (f g : G ν) (lets : List (LetDef ν)) : Prop :=
+  ∀ φ : UFormula S.voc, formula N f = some φ → ∃ (L : List (LetB S.voc)) (ψ : UFormula S.voc),
+    letsB N lets = some L ∧ formula N g = some ψ ∧ ψ.fv = φ.fv ∧ ψ.names ⊆ evs N (F.freeEv f) ∪ lnames L ∧
+    WfL (evs N (F.freeEv f)) L ∧ ∀ σ, NoEv σ (lnames L) → Rel (extL L σ) σ φ ψ
+
+theorem letsB_append (a b : List (LetDef ν)) :
+    letsB (S := S) N (a ++ b) = (do some ((← letsB N a) ++ (← letsB N b))) := by
+  simp only [letsB, List.mapM_append]
+  cases letsB (S := S) N a <;> cases letsB (S := S) N b <;> rfl
+
+/-- A unary connective that the translation maps to `op`. -/
+theorem good_unary {mk : G ν → Form ν Unit} (op : UFormula S.voc → UFormula S.voc)
+    (hfv : ∀ ψ, (op ψ).fv = ψ.fv) (hnm : ∀ ψ, (op ψ).names = ψ.names)
+    (hrel : ∀ σ₁ σ₂ φ ψ, σ₁.τ = σ₂.τ → Rel σ₁ σ₂ φ ψ → Rel σ₁ σ₂ (op φ) (op ψ))
+    (hf : ∀ x i (φ : UFormula S.voc), formula N (F.mk (mk x) i) = some φ ↔ ∃ ψ, formula N x = some ψ ∧ φ = op ψ)
+    (hev : ∀ x i, F.freeEv (F.mk (mk x) i) = F.freeEv x)
+    {f g : G ν} {lets : List (LetDef ν)} (info : Unit) (h : PullGood S N f g lets) :
+    PullGood S N (.mk (mk f) info) (dummy (mk g)) lets := by
+  intro φ hφ
+  obtain ⟨ψ0, h0, rfl⟩ := (hf f info φ).1 hφ
+  obtain ⟨L, ψ, hL, hψ, hfv', hn, hwf, hr⟩ := h ψ0 h0
+  refine ⟨L, op ψ, hL, (hf g () _).2 ⟨ψ, hψ, rfl⟩, by rw [hfv, hfv, hfv'], ?_, ?_, ?_⟩
+  · rw [hnm, hev]; exact hn
+  · rw [hev]; exact hwf
+  · intro σ hno; exact hrel _ _ _ _ (extL_τ L σ) (hr σ hno)
+
+/-- A connective the translation forgets (`type`, `label`). -/
+theorem good_same {mk : G ν → Form ν Unit}
+    (hf : ∀ x i, formula (S := S) N (F.mk (mk x) i) = formula N x)
+    (hev : ∀ x i, F.freeEv (F.mk (mk x) i) = F.freeEv x)
+    {f g : G ν} {lets : List (LetDef ν)} (info : Unit) (h : PullGood S N f g lets) :
+    PullGood S N (.mk (mk f) info) g lets := by
+  intro φ hφ; rw [hf] at hφ; rw [hev]; exact h φ hφ
+
+/-- Nothing pulled. -/
+theorem good_refl (f : G ν) (hn : ∀ φ : UFormula S.voc, formula N f = some φ → φ.names ⊆ evs N (F.freeEv f)) :
+    PullGood S N f f [] := by
+  intro φ hφ
+  refine ⟨[], φ, rfl, hφ, rfl, ?_, trivial, fun σ _ => ?_⟩
+  · intro e he; exact .inl (hn φ hφ he)
+  · exact rel_refl σ φ
+
+theorem letsB_names : ∀ {lets : List (LetDef ν)} {L : List (LetB S.voc)}, letsB N lets = some L →
+    L.map (·.1) = lets.map fun d => N.ev d.name
+  | [], L, h => by simp [letsB] at h; subst h; rfl
+  | d :: ds, L, h => by
+    simp only [letsB, List.mapM_cons, letB, Option.bind_eq_bind] at h
+    cases hb : formula (S := S) N d.body with
+    | none => simp [hb] at h
+    | some B =>
+      cases hr : letsB (S := S) N ds with
+      | none => simp [letsB] at hr; simp [hb, hr] at h
+      | some L' =>
+        simp only [letsB] at hr
+        simp [hb, hr, pure] at h; subst h
+        simp only [List.map_cons, letsB_names (by simpa [letsB] using hr)]
+
+theorem mem_lnames {lets : List (LetDef ν)} {L : List (LetB S.voc)} (h : letsB N lets = some L) {e : Aeneas.Std.U32} :
+    e ∈ lnames L ↔ ∃ d ∈ lets, N.ev d.name = e := by
+  simp only [lnames, Set.mem_setOf_eq, letsB_names h, List.mem_map]
+
+/-- Names not of the lets have numbers not of the lets. -/
+theorem evs_apart (hev : Function.Injective N.ev) {lets : List (LetDef ν)} {L : List (LetB S.voc)}
+    (h : letsB N lets = some L) {l : List String} (hl : ∀ d ∈ lets, d.name ∉ l) : ∀ e ∈ evs N l, e ∉ lnames L := by
+  rintro e ⟨s, hs, rfl⟩ he
+  obtain ⟨d, hd, he⟩ := (mem_lnames h).1 he
+  exact hl d hd (hev he ▸ hs)
+
+theorem nodup_lnames (hev : Function.Injective N.ev) {lets : List (LetDef ν)} {L : List (LetB S.voc)}
+    (h : letsB N lets = some L) (hnd : (lets.map (·.name)).Nodup) : (L.map (·.1)).Nodup := by
+  rw [letsB_names h]
+  have : (lets.map fun d => N.ev d.name) = (lets.map (·.name)).map N.ev := by simp
+  rw [this]; exact hnd.map hev
+
+theorem evs_append (a b : List String) : evs N (a ++ b) = evs N a ∪ evs N b := by
+  ext e; simp only [evs, List.mem_append, Set.mem_setOf_eq, Set.mem_union]
+  constructor
+  · rintro ⟨s, hs | hs, rfl⟩
+    · exact .inl ⟨s, hs, rfl⟩
+    · exact .inr ⟨s, hs, rfl⟩
+  · rintro (⟨s, hs, rfl⟩ | ⟨s, hs, rfl⟩)
+    · exact ⟨s, .inl hs, rfl⟩
+    · exact ⟨s, .inr hs, rfl⟩
+
+/-- **Two parts, each with its lets**, on the lets of both. -/
+theorem combine {Voc : Vocabulary} {L1 L2 : List (LetB Voc)} {F1 F2 F : Set Voc.ℰ} (hF1 : F1 ⊆ F) (hF2 : F2 ⊆ F)
+    (hnd : ((L1 ++ L2).map (·.1)).Nodup) (hap : ∀ e ∈ F, e ∉ lnames (L1 ++ L2))
+    (hw1 : WfL F1 L1) (hw2 : WfL F2 L2) {φ1 ψ1 φ2 ψ2 : UFormula Voc}
+    (hn1 : ψ1.names ⊆ F1 ∪ lnames L1) (hn2 : ψ2.names ⊆ F2 ∪ lnames L2)
+    (hr1 : ∀ σ, NoEv σ (lnames L1) → Rel (extL L1 σ) σ φ1 ψ1)
+    (hr2 : ∀ σ, NoEv σ (lnames L2) → Rel (extL L2 σ) σ φ2 ψ2) :
+    WfL F (L1 ++ L2) ∧ ψ1.names ∪ ψ2.names ⊆ F ∪ lnames (L1 ++ L2) ∧
+    ∀ σ, NoEv σ (lnames (L1 ++ L2)) → Rel (extL (L1 ++ L2) σ) σ φ1 ψ1 ∧ Rel (extL (L1 ++ L2) σ) σ φ2 ψ2 := by
+  rw [lnames_append] at hap ⊢
+  refine ⟨WfL.append (hw1.mono hF1) (hw2.mono (hF2.trans Set.subset_union_left)), ?_, fun σ hno => ⟨?_, ?_⟩⟩
+  · rintro e (he | he)
+    · rcases hn1 he with h | h
+      · exact .inl (hF1 h)
+      · exact .inr (.inl h)
+    · rcases hn2 he with h | h
+      · exact .inl (hF2 h)
+      · exact .inr (.inr h)
+  · refine rel_widen (List.sublist_append_left L1 L2) hnd (fun e he => ?_) hw1 hn1 hr1 σ ?_
+    · rw [lnames_append]; exact hap e (hF1 he)
+    · rw [lnames_append]; exact hno
+  · refine rel_widen (List.sublist_append_right L1 L2) hnd (fun e he => ?_) hw2 hn2 hr2 σ ?_
+    · rw [lnames_append]; exact hap e (hF2 he)
+    · rw [lnames_append]; exact hno
+
+/-- A binary connective that the translation maps to `op`. -/
+theorem good_binary {mk : G ν → G ν → Form ν Unit} (op : UFormula S.voc → UFormula S.voc → UFormula S.voc)
+    (hfv : ∀ ψ ψ', (op ψ ψ').fv = ψ.fv ∪ ψ'.fv) (hnm : ∀ ψ ψ', (op ψ ψ').names = ψ.names ∪ ψ'.names)
+    (hrel : ∀ σ₁ σ₂ φ ψ φ' ψ', σ₁.τ = σ₂.τ → Rel σ₁ σ₂ φ ψ → Rel σ₁ σ₂ φ' ψ' → Rel σ₁ σ₂ (op φ φ') (op ψ ψ'))
+    (hf : ∀ x y i (φ : UFormula S.voc), formula N (F.mk (mk x y) i) = some φ ↔
+      ∃ ψ ψ', formula N x = some ψ ∧ formula N y = some ψ' ∧ φ = op ψ ψ')
+    (hev : ∀ x y i, F.freeEv (F.mk (mk x y) i) = F.freeEv x ++ F.freeEv y)
+    (hinj : Function.Injective N.ev)
+    {f f2 g g2 : G ν} {l1 l2 : List (LetDef ν)} (info : Unit) (h1 : PullGood S N f g l1) (h2 : PullGood S N f2 g2 l2)
+    (hnd : ((l1 ++ l2).map (·.name)).Nodup) (hap : ∀ d ∈ l1 ++ l2, d.name ∉ F.freeEv (F.mk (mk f f2) info)) :
+    PullGood S N (.mk (mk f f2) info) (dummy (mk g g2)) (l1 ++ l2) := by
+  intro φ hφ
+  obtain ⟨φ1, φ2, e1, e2, rfl⟩ := (hf f f2 info φ).1 hφ
+  obtain ⟨L1, ψ1, hL1, hψ1, hfv1, hn1, hw1, hr1⟩ := h1 φ1 e1
+  obtain ⟨L2, ψ2, hL2, hψ2, hfv2, hn2, hw2, hr2⟩ := h2 φ2 e2
+  have hL : letsB (S := S) N (l1 ++ l2) = some (L1 ++ L2) := by rw [letsB_append, hL1, hL2]; rfl
+  rw [hev] at hap ⊢
+  rw [evs_append]
+  obtain ⟨hw, hn, hr⟩ := combine Set.subset_union_left Set.subset_union_right (nodup_lnames hinj hL hnd)
+    (by rw [← evs_append]; exact evs_apart hinj hL hap) hw1 hw2 hn1 hn2 hr1 hr2
+  refine ⟨L1 ++ L2, op ψ1 ψ2, hL, (hf g g2 () _).2 ⟨ψ1, ψ2, hψ1, hψ2, rfl⟩, by rw [hfv, hfv, hfv1, hfv2],
+    by rw [hnm]; exact hn, hw, fun σ hno => ?_⟩
+  obtain ⟨r1, r2⟩ := hr σ hno
+  exact hrel _ _ _ _ _ _ (extL_τ _ σ) r1 r2
+
+end EnfflashVerified.Front
