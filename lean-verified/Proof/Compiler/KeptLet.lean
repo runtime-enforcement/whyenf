@@ -321,3 +321,86 @@ theorem switch_trigger_body (hN : DomOk N) (hC : Compat M N) {σA : Str S.voc.to
   exact (hsem _ i).2 w (switch_bound hbinds hs) hβo
 
 end EnfflashVerified
+
+namespace EnfflashVerified
+open Paper Efc LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace
+
+variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names Efc.TVar V} {l : Efc.Core.Loaded}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
+  {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
+
+/-- **A kept `.now` let means its switch** on `withObl σA Γ`, in the direction its obligation
+    needs: for `.plus` (caused) the models of the closure of its switch formula are rows, for
+    `.minus` (suppressed, exact and binding) its rows are models. -/
+theorem kept_now_switch_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
+    (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
+    (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
+    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hN : DomOk N) (hC : Compat M N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet}
+    {x : String} {t : Efc.Enf.Trigger} (htok : TOk (S := S) N t)
+    (hres : ∀ n ∈ Efc.fNames (t.toFormula true), !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true)
+    {args : List (Efc.TVar × Option Efc.Ty)} {body : UFormula S.voc}
+    (hb : formula N (((Efc.fv (t.toFormula true)).filter (fun x => !(args.map (·.1)).contains x)).foldr
+      (fun x f => Efc.Enf.mkF (.exists x f)) (t.toFormula true)) = some body)
+    (hdisj : ∀ y ∈ args.map (fun a => N.var a.1),
+      y ∉ ((Efc.fv (t.toFormula true)).filter (fun x => !(args.map (·.1)).contains x)).map N.var)
+    {n n' : ℕ} {d0 : EF.LetDef}
+    (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n'))
+    (hB : n' ≤ B) (hpa : (args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true)
+    (hpar : d0.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2))) (hname : d0.name = EF.san x)
+    {d' : EF.LetDef} (href : ItemRef M σA (.let_ d0) (.let_ d'))
+    {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf)
+    (hR : Reord M s0.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
+    {p : ℕ} {cols : List ℕ} {cbody : Efc.Core.Clause} (hd : Efc.Core.Def.let_ p cols cbody ∈ l.prog.defs)
+    (hdef : DefOf s0 sf (.let_ d') (.let_ p cols cbody))
+    (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause))
+    {Γ : Set (Logic.Obl S.voc)}
+    (hΓ : ∀ o ∈ Γ, ∃ x, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
+    (hinj : ∀ a x, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
+    (hinj' : ∀ a x, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
+    (hev : ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = N.ev x →
+      (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
+    (hxo : ∀ o ∈ Γ, N.ev x ≠ o.2.1) (sgn : Sign)
+    (hexact : sgn = .minus → EF.filterWeaker false t.filter = true ∧
+      t.guards.all (·.all EF.exactGuard) = true ∧ EF.switchBinds args t = true)
+    {φf : UFormula S.voc} (hφf : formula N t.filter = some φf) :
+    Logic.LetMeansFor (Logic.withObl σA Γ) sgn (N.ev x) (args.map fun a => N.var a.1) body := by
+  have hpar' : d'.params = d0.params := by
+    have := congrArg EF.LetDef.params (href.1 d0.clause); simpa using this
+  have hname' : d'.name = d0.name := by
+    have := congrArg EF.LetDef.name (href.1 d0.clause); simpa using this
+  have hdef' := hdef
+  obtain ⟨-, hnum, hcols, -⟩ := hdef'
+  rw [hpar', hpar] at hcols
+  rw [hname', hname] at hnum
+  cases sgn with
+  | plus =>
+    obtain ⟨p', xs, h1, h2, hrow⟩ := kept_let_row S table hok hA hp hk stable hflow hm hAr hC hσ hF hsn hB hpa
+      hpar href hok0 hoksf hAg hR hd hdef hS
+    have hxs : xs.val = args.map fun a => N.var a.1 := engine_cols hC hAg hcols (liftList_some h2)
+    have hp' : p' = N.ev x := engine_rel hC hAg hnum h1
+    subst hp'
+    refine let_means_plus S (hrow := ?_) (switch_body_trigger hN hC hΓ hinj hinj' htok hres hb hdisj)
+      (fun i ev he h => (hev i ev he).1 h)
+    intro v i hT r hv
+    rw [← hxs] at hv
+    exact hrow v i hT r hv
+  | minus =>
+    obtain ⟨hwf, hex, hbinds⟩ := hexact rfl
+    obtain ⟨p', xs, h1, h2, hrow⟩ := kept_let_row_rev S table hok hA hp hk stable hflow hm hAr hC hσ hsn hwf hex
+      hφf href hok0 hoksf hAg hR hd hdef hS
+    have hxs : xs.val = args.map fun a => N.var a.1 := engine_cols hC hAg hcols (liftList_some h2)
+    have hp' : p' = N.ev x := engine_rel hC hAg hnum h1
+    subst hp'
+    rintro i ds ⟨ev, hevD, he, ha⟩
+    have hevO : ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i := by
+      have h1 := (Logic.withObl_agree (fun o ho => he ▸ hxo o ho)).1 hevD
+      exact (hev i ev he).2 h1
+    obtain ⟨w, hw, hT⟩ := hrow i ev hevO he
+    refine ⟨w, by rw [← hxs, hw, ha], ?_⟩
+    exact switch_trigger_body hN hC hΓ hinj hinj' htok hres hbinds hb w i hT
+
+end EnfflashVerified

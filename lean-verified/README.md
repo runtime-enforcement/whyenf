@@ -760,6 +760,10 @@ is left relates them to the formula the compiler was given.
   Where an atom holds its variables have values (`atom_bound`, `switch_bound`), so where the
   trigger holds on `σA` the closure holds on `withObl σA Γ` (`switch_trigger_body`); with
   `kept_let_row_rev` this is `LetMeansFor … .minus` against the switch.
+  `kept_now_switch_means` (`Proof/Compiler/KeptLet.lean`) puts both together: a kept `.now`
+  let means, on `withObl σA Γ`, the existential closure of its switch formula, in the
+  direction its obligation needs (`.plus`, or `.minus` with the exactness and binding that
+  `rebuildNow` checks).
   The plus direction against the switch: `switch_body_trigger` (with `kept_let_row`, it gives
   `LetMeansFor … .plus` for the closure of the switch formula as the let's body).
   A kept let of the compiler's items has its counterpart in the program (`kept_let_ref`, from
