@@ -154,6 +154,7 @@ import Proof.Compiler.HexdOf
 import Proof.Compiler.HeldProv
 import Proof.Compiler.NoNeg
 import Proof.Compiler.StagesLet
+import Proof.Compiler.Counter
 import Proof.Compiler.OccTr
 import Proof.Compiler.WindowLoad
 import Proof.Compiler.SnowRev
