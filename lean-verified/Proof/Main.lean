@@ -89,5 +89,6 @@ import Proof.TableRow
 import Proof.Compiler.ExDelayA
 import Proof.Compiler.ExDelayB
 import Proof.Compiler.ExDelayC
+import Proof.Compiler.ExDelayD
 import Proof.Compiler.ExcuseEf
 import Proof.Final

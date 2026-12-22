@@ -42,4 +42,22 @@ theorem setB_mem {i0 : Efc.Interval} {I : Paper.Interval} (hI : interval i0 = so
     show an ≤ d ∧ (d : ℕ∞) ≤ ⊤
     exact ⟨by omega, le_top⟩
 
+theorem setB_left {i0 : Efc.Interval} {I : Paper.Interval} (hI : interval i0 = some I) {cb a b : Efc.Span}
+    (hs : Enf.setB cb i0 = .B a b) : ∃ an : ℕ, a.minSeconds = (an : Int) := by
+  cases i0 with
+  | B a' b' =>
+    simp only [Enf.setB] at hs
+    cases hs
+    simp only [interval, Option.bind_eq_bind, Option.bind_eq_some_iff] at hI
+    obtain ⟨an, han, -⟩ := hI
+    exact ⟨an, seconds_min han⟩
+  | U a' =>
+    simp only [interval, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hI
+    obtain ⟨an, han, -⟩ := hI
+    have ha' : a' = a := by
+      simp only [Enf.setB] at hs
+      split_ifs at hs <;> cases hs <;> rfl
+    subst ha'
+    exact ⟨an, seconds_min han⟩
+
 end EnfflashVerified
