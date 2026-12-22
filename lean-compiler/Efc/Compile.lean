@@ -1690,6 +1690,11 @@ def tableExact : Switch → Bool
   | .once _ t | .prev _ t | .since _ _ t => filterWeaker false t.filter && t.guards.all (·.all exactGuard)
   | _ => true
 
+/-- The add trigger of a table binds the variables its switch formula closes (`switchBinds`). -/
+def tableBinds (args : List (TVar × Option Ty)) : Switch → Bool
+  | .once _ t | .prev _ t | .since _ _ t => switchBinds args t
+  | _ => true
+
 /-- The switch of a `.now` let, made again from its body (`typeLet`); a let that is caused
     must not read the future, which its switch would under-approximate. -/
 def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : String → Bool) (tl : TLet) :
@@ -1724,6 +1729,8 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : Strin
     -- the rows of a suppressed table must imply its switch: its add clause must be exact
     if suppressed tl.name && !tableExact sw then
       throw s!"the table {tl.name} is suppressed but its add clause is not exact"
+    else if suppressed tl.name && !tableBinds tl.args sw then
+      throw s!"the table {tl.name} is suppressed but its add trigger does not bind its variables"
     else pure { tl with exactClause := false }
   | none => pure { tl with exactClause := false }
 

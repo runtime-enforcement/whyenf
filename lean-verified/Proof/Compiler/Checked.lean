@@ -146,6 +146,9 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
     by_cases hx : (suppressed tl.name && !EF.tableExact sw) = true
     · rw [if_pos hx] at h; simp [throw, throwThe, MonadExceptOf.throw] at h
     · rw [if_neg hx] at h
+      by_cases hy : (suppressed tl.name && !EF.tableBinds tl.args sw) = true
+      · rw [if_pos hy] at h; simp [throw, throwThe, MonadExceptOf.throw] at h
+      rw [if_neg hy] at h
       simp only [pure, Except.pure, Except.ok.injEq] at h
       subst h
       simp only [hsw, Option.some.injEq] at hs
@@ -159,7 +162,8 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
 theorem rebuildNow_table {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppressed : String → Bool}
     {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused suppressed tl = .ok tl') {sw : Enf.Switch}
     (hs : tl'.switchPos = some sw) (hsup : suppressed tl.name = true) (hnow : ∀ t, sw ≠ .now t) :
-    tl'.name = tl.name ∧ tl'.args = tl.args ∧ tl.switchPos = some sw ∧ EF.tableExact sw = true := by
+    tl'.name = tl.name ∧ tl'.args = tl.args ∧ tl.switchPos = some sw ∧ EF.tableExact sw = true ∧
+      EF.tableBinds tl.args sw = true := by
   unfold EF.rebuildNow at h
   split at h
   · rename_i t0 hsp
@@ -190,12 +194,16 @@ theorem rebuildNow_table {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused supp
     by_cases hx : (suppressed tl.name && !EF.tableExact sw') = true
     · rw [if_pos hx] at h; simp [throw, throwThe, MonadExceptOf.throw] at h
     · rw [if_neg hx] at h
+      by_cases hy : (suppressed tl.name && !EF.tableBinds tl.args sw') = true
+      · rw [if_pos hy] at h; simp [throw, throwThe, MonadExceptOf.throw] at h
+      rw [if_neg hy] at h
       simp only [pure, Except.pure, Except.ok.injEq] at h
       subst h
       simp only [hsw, Option.some.injEq] at hs
       subst hs
-      refine ⟨rfl, rfl, hsw, ?_⟩
-      simpa [hsup] using hx
+      refine ⟨rfl, rfl, hsw, ?_, ?_⟩
+      · simpa [hsup] using hx
+      · simpa [hsup] using hy
   · simp only [pure, Except.pure, Except.ok.injEq] at h
     subst h
     rename_i hsw
