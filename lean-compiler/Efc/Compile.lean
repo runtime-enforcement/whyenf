@@ -1859,10 +1859,17 @@ def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : B
   if strict && !polsOk tnf then throw "the polarities of the lets are not closed"
   compile sg py tnf
 
+/-- `letPols` is closed on `lf`'s formula and lets. -/
+def polsFrontOk (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
+  let pols := letPols tnf
+  (F.occs true lf.formula).all pols.contains && lf.lets.all fun d =>
+    [true, false].all fun q => !pols.contains (d.name, q) || (F.occs q d.body).all pols.contains
+
 /-- `compileChecked`, strict, on the enforcement result of the front end's output `lf`. -/
 def compileFront (sg : Sig) (py : Option String) (lf : LFormula TVar) (tnf : TNFormula) :
     Except String Program := do
   if !linkOk lf tnf then throw "the enforcement result is not that of the formula"
+  if !polsFrontOk lf tnf then throw "the polarities of the lets are not closed"
   compileChecked sg py tnf (strict := true)
 
 end EF
