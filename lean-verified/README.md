@@ -486,9 +486,22 @@ is left relates them to the formula the compiler was given.
   the pairs its test accepts, when the function `lt`, `eq`, … gives `1` exactly there and the
   test of `==` is equality (`cmpOk_of`). These become hypotheses of the final theorem on the
   semantics `S` (what the comparison tests and functions mean).
-  Left for the assembly: `Apart` for the columns of lets, `SameAt σA σP` on the engine's
-  clauses, the columns below the loader's wildcards, `hfv` of aggregations, and gluing the
-  per-kind theorems along `load_out` and `compileLets_from`.
+  `Assembly.lean`: for each kind of definition, from what the compiler (`KindOf`, `ItemRef`)
+  and the loader (`DefOf`, `FilterOf`, `LoadedIn`, `ColsIs`) give for it, the engine's rows
+  mean its trigger: `let_def_means`, `once_def_means`, `prev_def_means`, `since_def_means`,
+  `agg_def_means`, `top_def_means`, `held_def_means`, `filter_def_means`,
+  `ftrigger_def_means`. The compiler now checks that no parameter of a let is named like a
+  fresh variable, and that the left side of a `since` table has only column variables (no
+  output changes; both compilers); `KindOf` records both and the columns of the item, so
+  `Apart` and `hfv` of `since` hold. `FilterOf` records the arguments of the test. `sameAt_ext`:
+  `SameAt σA σP` on the names that the engine's clauses mention (`refsKept_items`);
+  `cmp_events_ext`: the comparison events of `σA` are those of the engine's structure.
+  The numbers of the relations the loader does not know (the dropped aliases) are a parameter
+  of `mkNames` (`off`): a let's event must have as many arguments as `S.ι` says, in the
+  formula's semantics (`letin`) as in `σA`, so the final theorem must assume that `S` has
+  unused numbers of the right arities for them.
+  Left for the assembly: the top-level theorem over all definitions (picking `M`, `σA`, `B`,
+  the size bounds), `hfv` of aggregations.
 * **C3, rules.** The compiler's solutions (clauses: a trigger and effects) come from `φ`
   by the rules of `Rw`. Either `Enf.aux` is proved to follow them, or it emits the
   derivation and a checker in Lean accepts it. Each rule of the program is then weaker
