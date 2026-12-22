@@ -1844,6 +1844,24 @@ def heldObl (tnf : TNFormula) : Bool :=
   (tnf.clauses.flatMap fun c => (c.effects.filterMap Effect.held).map (·.name)).any fun n =>
     letCaused tnf n || letSuppressed tnf n
 
+/-- A held table's let, with the switch and the parameters of the held let that the replay
+    reads (`heldOk` checks the excuses against these). -/
+def heldFix (held : List Enf.LetD) (k : String) (tl : TLet) : TLet :=
+  match held.find? (·.name == k) with
+  | some ld => { tl with name := k, switchPos := ld.switchPos, args := ld.args }
+  | none => tl
+
+/-- The held lets of the replay have distinct names, the held tables of the effects are among
+    them and among the lets, and each is marked in every effect or in none. -/
+def heldNamesOk (tnf : TNFormula) : Bool :=
+  match tnf.mainReplay with
+  | some ((_, _, held), _) =>
+    let hs := tnf.clauses.flatMap fun c => c.effects.filterMap Effect.held
+    decide (held.map (·.name)).Nodup &&
+    hs.all fun h => held.any (·.name == h.name) && tnf.letNames.contains h.name &&
+      hs.all fun h' => h'.name != h.name || h'.marker == h.marker
+  | none => false
+
 /-- `revalidateClauses`, after the switches of the `.now` lets are made again (`rebuildNow`). -/
 def revalidate (sg : Sig) (tnf : TNFormula) (strict : Bool := true) : Except String TNFormula := do
   -- strict: every let that occurs needs a proved meaning, an exact one if it occurs positively
@@ -1853,6 +1871,9 @@ def revalidate (sg : Sig) (tnf : TNFormula) (strict : Bool := true) : Except Str
   let needPlus (x : String) : Bool := strict && pols.contains (x, false)
   let letMap ← tnf.letMap.mapM fun (k, tl) => do
     pure (k, ← rebuildNow sg tnf.nowReplays (letCaused tnf) (letSuppressed tnf) tl strict need needMinus needPlus)
+  let letMap := match tnf.mainReplay with
+    | some ((_, _, held), _) => letMap.map fun (k, tl) => (k, heldFix held k tl)
+    | none => letMap
   revalidateClauses sg { tnf with letMap }
 
 /-- The enforcement result `tnf` was made from `lf`: its replayed formula is `lf`'s, and each of
@@ -1872,6 +1893,7 @@ def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : B
   let tnf ← revalidate sg tnf strict
   -- a held table has no obligation (its meaning is only proved for excuses)
   if heldObl tnf then throw "a held table has an obligation"
+  if strict && !heldNamesOk tnf then throw "a held table is not a held let of the replay"
   if strict && !nowRecipesOk tnf then throw "a let's recipe is not made from its body"
   compile sg py tnf
 

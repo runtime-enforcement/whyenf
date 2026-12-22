@@ -12,11 +12,15 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
     (h : EF.compileChecked sg py tnf (strict := true) = .ok prog) :
     ∃ tnf' : Enf.TNFormula, EF.revalidate sg tnf true = .ok tnf' ∧ EF.compile sg py tnf' = .ok prog ∧
       EF.heldObl tnf' = false ∧
-      EF.nowRecipesOk tnf' = true ∧
-      tnf.letMap.mapM (fun (k, tl) => do pure (k, ← EF.rebuildNow sg tnf.nowReplays (EF.letCaused tnf)
+      EF.nowRecipesOk tnf' = true ∧ EF.heldNamesOk tnf' = true ∧
+      (∃ lm, tnf.letMap.mapM (fun (k, tl) => do pure (k, ← EF.rebuildNow sg tnf.nowReplays (EF.letCaused tnf)
         (EF.letSuppressed tnf) tl true (fun x => true && (EF.letPols tnf).any (·.1 == x))
         (fun x => true && (EF.letPols tnf).contains (x, true))
-        (fun x => true && (EF.letPols tnf).contains (x, false)))) = .ok tnf'.letMap ∧
+        (fun x => true && (EF.letPols tnf).contains (x, false)))) = .ok lm ∧
+        tnf'.letMap = (match tnf.mainReplay with
+          | some ((_, _, held), _) => lm.map fun (k, tl) => (k, EF.heldFix held k tl)
+          | none => lm)) ∧
+      tnf'.mainReplay = tnf.mainReplay ∧
       tnf'.letNames = tnf.letNames ∧
       (∃ b allowTable held m f d, tnf.mainReplay = some ((b, allowTable, held), m, f, d) ∧
         Enf.replay { sg, b, allowTable, held } m .cau f d = some (tnf'.clauses.take tnf'.mainCount)) ∧
@@ -30,25 +34,37 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
     · rw [hh] at hc; simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hc
   rw [hho] at hc
   simp only [Bool.false_eq_true, if_false, pure, Except.pure, bind, Except.bind] at hc
+  have hhn : EF.heldNamesOk tnf' = true := by
+    cases hh : EF.heldNamesOk tnf'
+    · rw [hh] at hc; simp [throw, throwThe, MonadExceptOf.throw, Except.bind] at hc
+    · rfl
+  rw [hhn] at hc
+  simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, if_false] at hc
   have hnr : EF.nowRecipesOk tnf' = true := by
     cases hh : EF.nowRecipesOk tnf'
     · rw [hh] at hc; simp [throw, throwThe, MonadExceptOf.throw] at hc
     · rfl
   rw [hnr] at hc
   simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, if_false] at hc
-  refine ⟨tnf', hv, hc, hho, hnr, ?_⟩
+  refine ⟨tnf', hv, hc, hho, hnr, hhn, ?_⟩
   unfold EF.revalidate at hv
   obtain ⟨lm, hlm, hv⟩ := bind_ok' hv
-  unfold EF.revalidateClauses at hv
-  split at hv
-  · rename_i b allowTable held m f d hm
+  cases hmr : tnf.mainReplay with
+  | none =>
+    unfold EF.revalidateClauses at hv
+    simp [hmr, throw, throwThe, MonadExceptOf.throw] at hv
+  | some val =>
+    obtain ⟨⟨b, allowTable, held⟩, m, f, d⟩ := val
+    simp only [hmr] at hv
+    unfold EF.revalidateClauses at hv
+    simp only [hmr] at hv
     split at hv
     · rename_i cs lcs hcs hlcs
       simp only [pure, Except.pure, Except.ok.injEq] at hv
       subst hv
-      exact ⟨hlm, rfl, ⟨b, allowTable, held, m, f, d, hm, by simp [hcs]⟩, lcs, hlcs, by simp⟩
+      exact ⟨⟨lm, hlm, rfl⟩, rfl, hmr ▸ rfl, ⟨b, allowTable, held, m, f, d, rfl, by simp [hcs]⟩, lcs, hlcs,
+        by simp⟩
     all_goals simp [throw, throwThe, MonadExceptOf.throw] at hv
-  · simp [throw, throwThe, MonadExceptOf.throw] at hv
 
 /-- Each let clause of the checked program is a clause that `rebuildLet` rebuilds. -/
 theorem checked_let {sg : Efc.Sig} {checks : List (Enf.LetRecipe × Enf.Deriv)} {lcs : List (List Enf.Clause)}

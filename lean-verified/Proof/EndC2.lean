@@ -82,7 +82,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.
         P (withObl (runA M sf (pg.items.map EF.Item.defName) items
           (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall)) Γ) ∧
         (∀ {s0 : Load.St} {e : Enf.Effect} {hh : Enf.Held} {lfe : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
-          EF.Effect.held e = some hh → EffCorr (liftN N) { sg, b, allowTable, held } m e lfe →
+          LoadProof.Ok s0 → Step s0 sf → EF.Effect.held e = some hh → EffCorr (liftN N) { sg, b, allowTable, held } m e lfe →
           RuleOf s0 sf l.prog.excuses rd cr → EffRule M (runA M sf (pg.items.map EF.Item.defName) items (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall)) known pg tnf' e rd →
       ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
@@ -154,7 +154,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.
       hvs hXs (B := 0) (fun k hk => absurd hk (Nat.not_lt_zero k)) hσC T hTC hfn heq
   refine ⟨runA _ sf' (pg.items.map EF.Item.defName) _ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall),
     unord (ordE sf') (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall), Γ, P,
-    fun items perClause known hst' => ?_, hCmp, hP, fun he hc hro hER => hexd he hc hro (hER _ _ _ hst), hΓ, hΓl, ?_, hSame, htp, fun n hs hno i ev he => (hnum n hs hno i ev he),
+    fun items perClause known hst' => ?_, hCmp, hP, fun hok0' hstep' he hc hro hER => hexd hok0' hstep' he hc hro (hER _ _ _ hst), hΓ, hΓl, ?_, hSame, htp, fun n hs hno i ev he => (hnum n hs hno i ev he),
     H, ?_, hE, hEo, hlets, hmean⟩
   · rw [hst] at hst'; cases hst'
     exact fun a0 ha hn i => hrows a0 ha hn i

@@ -90,7 +90,7 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
           ∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ pg.items.map EF.Item.defName →
             ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0) ∧ CmpOk M (liftN N) σA ∧ P (withObl σA Γ) ∧
         (∀ {s0 : Load.St} {e : Enf.Effect} {hh : Enf.Held} {lfe : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
-          EF.Effect.held e = some hh → EffCorr (liftN N) { sg, b, allowTable, held } m e lfe →
+          LoadProof.Ok s0 → Step s0 sf → EF.Effect.held e = some hh → EffCorr (liftN N) { sg, b, allowTable, held } m e lfe →
           RuleOf s0 sf l.prog.excuses rd cr →
           (∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
             EffRule M σA known pg tnf' e rd) →
@@ -128,7 +128,7 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
   obtain ⟨-, -, hcc⟩ := compileFront_spec hcf
   obtain ⟨tnf2, hrv2, hcomp, -⟩ := checked_main hcc
   rw [hrv] at hrv2; cases hrv2
-  obtain ⟨s0, sf', hok0, -, hoksf, h0, hrun', -, -, -, items, -, perClause, -, known, hst, HR⟩ :=
+  obtain ⟨s0, sf', hok0, hstep, hoksf, h0, hrun', -, -, -, items, -, perClause, -, known, hst, HR⟩ :=
     clause_rule (S := S) hcomp hL
   have hsf' : sf' = sf := by
     rw [hsf] at hrun'; cases hrun'; rfl
@@ -144,7 +144,7 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
   intro ρ hρ hadm hall
   obtain ⟨σA, σP, Γ, P, hQ, hσ, hP, hexd, rest⟩ := hrun hρ hadm hall
   exact ⟨σA, σP, Γ, P, hQ items perClause known hst, hσ, hP,
-    fun he hc hro hER => hexd he hc hro (fun items' pc' known' hst' => by rw [hst] at hst'; cases hst'; exact hER),
+    fun he hc hro hER => hexd hok0 hstep he hc hro (fun items' pc' known' hst' => by rw [hst] at hst'; cases hst'; exact hER),
     rest⟩
 
 end main
