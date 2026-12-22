@@ -40,9 +40,9 @@ def KindOf (sg : Efc.Sig) (letMap : Efc.AMap Efc.Enf.TLet) (args : List (Efc.TVa
     (∃ rm, EF.triggerToClause { l with filter := EF.simplifyNeg l.filter } = .ok rm ∧ d.remove = some rm) ∧
     EF.triggerToClause r = .ok d.add
   | .agg _ t, .agg d => EF.filterWeaker false t.filter = true ∧ t.guards.all (·.all EF.exactGuard) = true ∧
-    EF.triggerToClause t = .ok d.clause
+    EF.triggerToClause t = .ok d.clause ∧ EF.aggBodyVars t = some d.bodyVars
   | .top _ t, .top d => EF.filterWeaker false t.filter = true ∧ t.guards.all (·.all EF.exactGuard) = true ∧
-    EF.triggerToClause t = .ok d.clause
+    EF.triggerToClause t = .ok d.clause ∧ EF.aggBodyVars t = some d.bodyVars
   | _, _ => False
 
 theorem compileLet_kind {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : String} {label : Option String}
@@ -130,9 +130,14 @@ theorem compileLet_kind {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : St
     rename_i hc
     obtain ⟨_, n1, -, h⟩ := cm_bind h
     obtain ⟨y, n2, hy, h⟩ := cm_bind h
-    obtain ⟨rfl, -⟩ := cm_pure h
     simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true] at hc
-    exact ⟨hc.1, hc.2, (cm_liftM hy).1⟩
+    split at h
+    · rename_i vs hvs
+      obtain ⟨bv, n3, hbv, h⟩ := cm_bind h
+      obtain ⟨rfl, -⟩ := cm_pure hbv
+      obtain ⟨rfl, -⟩ := cm_pure h
+      exact ⟨hc.1, hc.2, (cm_liftM hy).1, hvs⟩
+    · exact (cm_throw_bind h).elim
   | top ti t =>
     simp only [EF.compileLet] at h
     split at h
@@ -140,9 +145,14 @@ theorem compileLet_kind {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : St
     rename_i hc
     obtain ⟨_, n1, -, h⟩ := cm_bind h
     obtain ⟨y, n2, hy, h⟩ := cm_bind h
-    obtain ⟨rfl, -⟩ := cm_pure h
     simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true] at hc
-    exact ⟨hc.1, hc.2, (cm_liftM hy).1⟩
+    split at h
+    · rename_i vs hvs
+      obtain ⟨bv, n3, hbv, h⟩ := cm_bind h
+      obtain ⟨rfl, -⟩ := cm_pure hbv
+      obtain ⟨rfl, -⟩ := cm_pure h
+      exact ⟨hc.1, hc.2, (cm_liftM hy).1, hvs⟩
+    · exact (cm_throw_bind h).elim
 
 /-- What an item of a variant of a let is. -/
 def FromVariant (sg : Efc.Sig) (letMap : Efc.AMap Efc.Enf.TLet) (mh en : List String)

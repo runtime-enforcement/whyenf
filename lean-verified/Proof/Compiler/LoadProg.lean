@@ -56,8 +56,8 @@ theorem removeClause_step {c : EF.EClause} {td : EF.TableDef} {reads : List Nat}
 
 theorem aggregation_step {name : String} {columns : List (String × Efc.Ty)} {f : Nat} {args : List EF.TE}
     {groups : List String} {results : List (String × Efc.Ty)} {body : EF.EClause} {reads : List Nat}
-    {s t : St} {r : Core.Def × List Nat}
-    (h : Runs (aggregation name columns f args groups results body reads) s r t) : Step s t := by
+    {expected : List String} {s t : St} {r : Core.Def × List Nat}
+    (h : Runs (aggregation name columns f args groups results body reads expected) s r t) : Step s t := by
   unfold aggregation at h
   obtain ⟨o, t1, h1, h2⟩ := runs_bind h
   have s1 := lift_step h1
@@ -69,6 +69,10 @@ theorem aggregation_step {name : String} {columns : List (String × Efc.Ty)} {f 
   obtain ⟨u, t3, hu, h4⟩ := runs_bind h3
   obtain ⟨-, rfl⟩ := runs_pure hu
   obtain ⟨bv, t4, h5, h6⟩ := runs_bind h4
+  split at h6
+  · obtain ⟨u, t3, hu, _⟩ := runs_bind h6; exact (runs_throw hu).elim
+  obtain ⟨u', t4', hu', h6⟩ := runs_bind h6
+  obtain ⟨-, rfl⟩ := runs_pure hu'
   obtain ⟨as, t5, h7, h8⟩ := runs_bind h6
   obtain ⟨gs, t6, h9, h10⟩ := runs_bind h8
   obtain ⟨vs, t7, h11, h12⟩ := runs_bind h10
@@ -233,8 +237,10 @@ def DefOf (s0 sf : St) : EF.Item → Core.Def → Prop
   | .let_ d, .let_ p cols body =>
     d.isFilter = false ∧ sf.numbers.find d.name = some p ∧ ColsIs sf (d.params.map (·.1)) cols ∧
       LoadedIn s0 sf d.clause [] body
-  | .agg d, .agg p _ _ _ _ body => sf.numbers.find d.name = some p ∧ LoadedIn s0 sf d.clause [] body
-  | .top d, .agg p _ _ _ _ body => sf.numbers.find d.name = some p ∧ LoadedIn s0 sf d.clause [] body
+  | .agg d, .agg p _ _ _ vs body => sf.numbers.find d.name = some p ∧ LoadedIn s0 sf d.clause [] body ∧
+    ∃ bv, (bv.all d.bodyVars.contains && d.bodyVars.all bv.contains) = true ∧ ColsIs sf bv vs
+  | .top d, .agg p _ _ _ vs body => sf.numbers.find d.name = some p ∧ LoadedIn s0 sf d.clause [] body ∧
+    ∃ bv, (bv.all d.bodyVars.contains && d.bodyVars.all bv.contains) = true ∧ ColsIs sf bv vs
   | _, _ => False
 
 theorem vars_cols {α : Type} (g : α → String) : ∀ {cs : List α} {s t : St} {ks : List Nat},
@@ -282,10 +288,11 @@ theorem loadedIn_mono {s0 s0' sf sf' : St} (h0 : Step s0' s0) (hf : Step sf sf')
 
 theorem aggregation_out {name : String} {columns : List (String × Efc.Ty)} {f : Nat} {args : List EF.TE}
     {groups : List String} {results : List (String × Efc.Ty)} {body : EF.EClause} {reads : List Nat}
-    {s t : St} {d : Core.Def} {rs : List Nat}
-    (h : Runs (aggregation name columns f args groups results body reads) s (d, rs) t) (hs : Ok s) :
+    {expected : List String} {s t : St} {d : Core.Def} {rs : List Nat}
+    (h : Runs (aggregation name columns f args groups results body reads expected) s (d, rs) t) (hs : Ok s) :
     ∃ p f' as gs vs cb, d = .agg p f' as gs vs cb ∧ t.numbers.find name = some p ∧
-      LoadedIn s t body [] cb := by
+      LoadedIn s t body [] cb ∧
+      ∃ bv, (bv.all expected.contains && expected.all bv.contains) = true ∧ ColsIs t bv vs := by
   unfold aggregation at h
   obtain ⟨o, t1, h1, h2⟩ := runs_bind h
   obtain ⟨-, rfl⟩ := runs_lift h1
@@ -298,6 +305,11 @@ theorem aggregation_out {name : String} {columns : List (String × Efc.Ty)} {f :
   obtain ⟨-, rfl⟩ := runs_pure hu
   obtain ⟨bv, t4, h5, h6⟩ := runs_bind h4
   obtain ⟨-, rfl⟩ := runs_lift h5
+  split at h6
+  · obtain ⟨u, t3, hu, _⟩ := runs_bind h6; exact (runs_throw hu).elim
+  rename_i hbv
+  obtain ⟨u', t4', hu', h6⟩ := runs_bind h6
+  obtain ⟨-, rfl⟩ := runs_pure hu'
   obtain ⟨as, t5, h7, h8⟩ := runs_bind h6
   obtain ⟨gs, t6, h9, h10⟩ := runs_bind h8
   obtain ⟨vs, t7, h11, h12⟩ := runs_bind h10
@@ -306,11 +318,16 @@ theorem aggregation_out {name : String} {columns : List (String × Efc.Ty)} {f :
   obtain ⟨he, rfl⟩ := runs_pure h16
   simp only [Prod.mk.injEq] at he
   obtain ⟨rfl, rfl⟩ := he
-  have s7 := (mapM_step (fun _ _ _ _ h => term_step h) h7).trans
-    ((mapM_step (fun _ _ _ _ h => var_step h) h9).trans (mapM_step (fun _ _ _ _ h => var_step h) h11))
+  have s6 := (mapM_step (fun _ _ _ _ h => term_step h) h7).trans
+    (mapM_step (fun _ _ _ _ h => var_step h) h9)
+  have s7 := s6.trans (mapM_step (fun _ _ _ _ h => var_step h) h11)
   have hok8 := ((s7.trans (clause_step h13)) hs).2.1
   obtain ⟨_, hp, _, _, _, _⟩ := relation_le h15 hok8
-  exact ⟨_, _, _, _, _, _, rfl, hp, _, _, t7, t8, h13, s7, relation_step h15⟩
+  obtain ⟨-, hcols⟩ := vars_cols (fun c : String => c) h11 (s6 hs).2.1
+  have hle : Le t7 t9 := (((clause_step h13).trans (relation_step h15)) (s7 hs).2.1).1
+  refine ⟨_, _, _, _, _, _, rfl, hp, ⟨_, _, t7, t8, h13, s7, relation_step h15⟩, bv, ?_, ?_⟩
+  · simpa using hbv
+  · simpa using cols_le hle hcols
 
 /-- A filter let: its relation tests its body. -/
 def FilterOf (s0 sf : St) : EF.Item → Prop
@@ -428,15 +445,17 @@ theorem item_out {acc acc' : ItemsAcc} {it : EF.Item} {s t sf : St}
     left
     obtain ⟨⟨df, rs⟩, t1, h1, h2⟩ := runs_bind h
     obtain ⟨rfl, rfl⟩ := runs_pure h2
-    obtain ⟨p, f', as, gs, vs, cb, rfl, hp, hl⟩ := aggregation_out h1 hs
-    exact ⟨_, Array.toList_push .., hle.numbers _ _ hp, loadedIn_mono (Step.refl _) hf hl⟩
+    obtain ⟨p, f', as, gs, vs, cb, rfl, hp, hl, bv, hbv, hcb⟩ := aggregation_out h1 hs
+    exact ⟨_, Array.toList_push .., hle.numbers _ _ hp, loadedIn_mono (Step.refl _) hf hl,
+      bv, hbv, cols_le hle hcb⟩
   | top d =>
     simp only [item] at h
     left
     obtain ⟨⟨df, rs⟩, t1, h1, h2⟩ := runs_bind h
     obtain ⟨rfl, rfl⟩ := runs_pure h2
-    obtain ⟨p, f', as, gs, vs, cb, rfl, hp, hl⟩ := aggregation_out h1 hs
-    exact ⟨_, Array.toList_push .., hle.numbers _ _ hp, loadedIn_mono (Step.refl _) hf hl⟩
+    obtain ⟨p, f', as, gs, vs, cb, rfl, hp, hl, bv, hbv, hcb⟩ := aggregation_out h1 hs
+    exact ⟨_, Array.toList_push .., hle.numbers _ _ hp, loadedIn_mono (Step.refl _) hf hl,
+      bv, hbv, cols_le hle hcb⟩
 
 theorem rmOf_mono {s0 s0' sf : St} (h0 : Step s0' s0) (r : Option EF.EClause) (rm : Option Core.Clause)
     (h : RmOf s0 sf r rm) : RmOf s0' sf r rm := by
@@ -450,6 +469,7 @@ theorem defOf_mono {s0 s0' sf : St} (h0 : Step s0' s0) {it : EF.Item} {d : Core.
     first
     | exact h.elim
     | exact ⟨h.1, m h.2⟩
+    | exact ⟨h.1, m h.2.1, h.2.2⟩
     | exact ⟨h.1, h.2.1, h.2.2.1, m h.2.2.2⟩
     | exact ⟨h.1, h.2.1, h.2.2.1, m h.2.2.2.1, rmOf_mono h0 _ _ h.2.2.2.2⟩
 
