@@ -105,5 +105,6 @@ import Proof.Compiler.FormNames
 import Proof.Compiler.CoverOne
 import Proof.Compiler.RuleOkNone
 import Proof.Compiler.CoverClause
+import Proof.Compiler.RuleDropped
 import Proof.Compiler.ExcuseEf
 import Proof.Final
