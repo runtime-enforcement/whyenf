@@ -53,14 +53,14 @@ end
 
 theorem linkOk_spec {lf : LFormula TVar} {tnf : Enf.TNFormula} (h : EF.linkOk lf tnf = true) :
     ∃ c m f d, tnf.mainReplay = some (c, m, f, d) ∧ F.beq lf.formula f = true ∧ f.plain = true ∧
-      oneTypeEach f = true ∧ ∀ e ∈ lf.lets, ∃ ld, AMap.find m e.name = some ld ∧
+      oneTypeEach f = true ∧ (∀ x ∈ F.allVars f, x ∈ F.allVars lf.formula) ∧ ∀ e ∈ lf.lets, ∃ ld, AMap.find m e.name = some ld ∧
         F.beq e.body ld.body = true ∧ ld.args = e.args ∧ e.name ∈ tnf.letNames := by
   unfold EF.linkOk at h
   split at h
   · rename_i c m f d hm
     simp only [Bool.and_eq_true] at h
-    obtain ⟨⟨⟨hb, hp⟩, ho⟩, hl⟩ := h
-    refine ⟨c, m, f, d, hm, hb, hp, ho, fun e he => ?_⟩
+    obtain ⟨⟨⟨⟨hb, hp⟩, ho⟩, hv⟩, hl⟩ := h
+    refine ⟨c, m, f, d, hm, hb, hp, ho, fun x hx => by simpa using List.all_eq_true.1 hv x hx, fun e he => ?_⟩
     have := List.all_eq_true.1 hl e he
     split at this
     · rename_i ld hld
@@ -77,8 +77,8 @@ theorem link_formula (hN : DomOk (liftN N)) {g f : Enf.TF} (hb : F.beq g f = tru
   formula_beq hN g f hb hp
 
 /-- **Numbering by name is injective on the replayed formula's variables.** -/
-theorem link_inj (hvar : Function.Injective N.var) {f : Enf.TF} (ho : oneTypeEach f = true) :
-    Set.InjOn (liftN N).var (Vs f) := fun x hx y hy e =>
-  oneType ho (Vs_all f x hx) (Vs_all f y hy) (hvar e)
+theorem link_inj {Xs : Set String} (hvar : VarInj N Xs) {f : Enf.TF} (hX : ∀ x ∈ F.allVars f, x.1 ∈ Xs)
+    (ho : oneTypeEach f = true) : Set.InjOn (liftN N).var (Vs f) := fun x hx y hy e =>
+  oneType ho (Vs_all f x hx) (Vs_all f y hy) (hvar _ (hX x (Vs_all f x hx)) _ (hX y (Vs_all f y hy)) e)
 
 end EnfflashVerified.Front

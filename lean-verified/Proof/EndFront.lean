@@ -28,8 +28,8 @@ include hok hA hp hk hflow hstab hι hcs
     positively, and their names are kept out of the input (`LN`). `Clean` comes from the compiler's
     check (`front_clean`). -/
 theorem readback_sound_front (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
-    {N : Names String V} (hvar : Function.Injective N.var) (hev : Function.Injective N.ev) {m : Bool}
-    {f : Efc.TyFormula} {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked false m f = .ok lf)
+    {N : Names String V} {m : Bool} {f : Efc.TyFormula}
+    (hvar : VarInj N {x | x ∈ (Efc.frontNames false m f).1}) (hev : EvInj N {e | e ∈ (Efc.frontNames false m f).2}) {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked false m f = .ok lf)
     {φ : UFormula S.voc} (hφ : formula (liftN N) f = some φ)
     (harl : ∀ d ∈ lf.lets, d.enftype = none → S.voc.ι (N.ev d.name) = d.args.length)
     (LN : Set S.voc.ℰ)
@@ -67,9 +67,11 @@ theorem readback_sound_front (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace
     kept out of the input, and on every run the rules cover an alternative that `Rw` derives for
     `lf`'s formula and each let means what its polarities in `letPols` ask. -/
 theorem readback_sound_compiled (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
-    {N : Names String V} (hvar : Function.Injective N.var) (hev : Function.Injective N.ev) {m : Bool}
-    {f : Efc.TyFormula} {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked false m f = .ok lf)
-    {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormula} {pg : Efc.EF.Program}
+    {N : Names String V} {m : Bool} {f : Efc.TyFormula} {tnf : Efc.Enf.TNFormula}
+    (hvar : VarInj N {x | x ∈ (Efc.frontNames false m f).1})
+    (hev : EvInj N {e | e ∈ (Efc.frontNames false m f).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)})
+    {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked false m f = .ok lf)
+    {sg : Efc.Sig} {py : Option String} {pg : Efc.EF.Program}
     (hcf : Efc.EF.compileFront sg py lf tnf = .ok pg)
     {φ : UFormula S.voc} (hφ : formula (liftN N) f = some φ)
     (harl : ∀ d ∈ lf.lets, d.enftype = none → S.voc.ι (N.ev d.name) = d.args.length)
@@ -100,7 +102,8 @@ theorem readback_sound_compiled (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Tr
   simp only [Efc.EF.polsFrontOk, Bool.and_eq_true, decide_eq_true_eq] at hpf
   obtain ⟨⟨⟨hmain, hsc⟩, hnd⟩, hcl⟩ := hpf
   set LN : Set S.voc.ℰ := {e | ∃ d ∈ lf.lets, N.ev d.name = e}
-  refine readback_sound_front S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hev hlf hφ harl LN
+  refine readback_sound_front S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar
+    (hev.mono fun e he => .inl he) hlf hφ harl LN
     (fun e he hne => hn e he fun d hd hde => hne ⟨d, hd, hde⟩)
     (fun e ⟨d, hd, hde⟩ => hde ▸ hLN d hd)
     (fun ρ hρ k ev hev' ⟨d, hd, hde⟩ => hAdm ρ hρ k ev hev' d hd hde.symm) hAr ?_
@@ -108,7 +111,8 @@ theorem readback_sound_compiled (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Tr
   obtain ⟨S', E, Γ, P, 𝒞, C, hOS, hnE, hob, hP, hRw, hC, hcov, hmean⟩ := hder φ' hφ' hρ hall
   refine ⟨S', E, Γ, P, 𝒞, C, polOf N (Efc.EF.letPols tnf), hOS,
     fun e he hne => hnE e he fun d hd hde => hne ⟨d, hd, hde⟩, hob, hP, hRw, hC, hcov,
-    chain_of hvar hev S' hL hsc hnd (fun d hd => List.all_eq_true.1 hbp d hd)
+    chain_of hev (fun p hp => .inr (List.mem_map_of_mem hp)) S'
+      (fun d hd => .inl ((frontNames_lf hlf).2.2 d hd)) hL hsc hnd (fun d hd => List.all_eq_true.1 hbp d hd)
       (fun d hd => List.all_eq_true.1 hfv d hd) (fun d hd => List.all_eq_true.1 hcl d hd) hmean,
     occ_main hmain hpl hφ', fun x hx => ?_, fun e ⟨d, hd, hde⟩ hne => absurd ?_ hne⟩
   · rw [letsB_names hL, List.mem_map] at hx

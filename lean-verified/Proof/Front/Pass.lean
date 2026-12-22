@@ -43,12 +43,18 @@ theorem disj_spec : ∀ (fs : List (Efc.F ν Unit)), disj (S := S) N (Efc.F.spec
     simp only [disj, formula_spec, this]
 end
 
-/-- **A pass that passes the check keeps the meaning.** -/
-theorem pass_equiv {N : Names String V} (hinj : Function.Injective N.var) {a b : Efc.TyFormula}
+/-- The numbering of variable names is injective on `X`. -/
+def VarInj (N : Names String V) (X : Set String) : Prop := ∀ x ∈ X, ∀ y ∈ X, N.var x = N.var y → x = y
+
+/-- **A pass that passes the check keeps the meaning**, when the numbering is injective on the
+    names of the variables of both formulas as the check reads them. -/
+theorem pass_equiv {N : Names String V} {X : Set String} (hinj : VarInj N X) {a b : Efc.TyFormula}
+    (haX : ∀ x ∈ Efc.F.allVars (Efc.F.spec (Efc.erase a)), x ∈ X)
+    (hbX : ∀ x ∈ Efc.F.allVars (Efc.F.spec (Efc.erase b)), x ∈ X)
     (h : Efc.passOk a b = true) {φ : UFormula S.voc} (ha : formula (liftN N) a = some φ) :
     ∃ ψ, formula (liftN N) b = some ψ ∧ Equiv φ ψ := by
   rw [formula_erase, ← formula_spec] at ha
-  obtain ⟨ψ, hb, he⟩ := convert_equiv hinj h ha
+  obtain ⟨ψ, hb, he⟩ := convert_equiv hinj haX hbX h ha
   rw [formula_spec, Efc.erase, ← formula_erase] at hb
   exact ⟨ψ, hb, he⟩
 
@@ -73,12 +79,12 @@ theorem oneType {f : Efc.TyFormula} (h : Efc.oneTypeEach f = true) {x y : Efc.TV
 
 /-- **`pushQuants [] f` means what `f` means**, when the names of the variables of `f` have one
     type each. -/
-theorem push_top {N : Names String V} (hinj : Function.Injective N.var) {f : Efc.TyFormula}
-    (hone : Efc.oneTypeEach f = true) {φ : UFormula S.voc} (hf : formula (liftN N) f = some φ) :
+theorem push_top {N : Names String V} {X : Set String} (hinj : VarInj N X) {f : Efc.TyFormula}
+    (hfX : ∀ x ∈ Efc.F.allVars f, x.1 ∈ X) (hone : Efc.oneTypeEach f = true) {φ : UFormula S.voc} (hf : formula (liftN N) f = some φ) :
     ∃ ψ, formula (liftN N) (Efc.pushQuants [] f) = some ψ ∧ Equiv φ ψ := by
   haveI : Nonempty S.voc.𝔻 := ⟨N.dom (.int 0)⟩
   obtain ⟨ψ, hψ, he⟩ := push_equiv (liftN N) (fun x y (e : x.1 = y.1) => by simp [liftN, e])
-    {x | x ∈ Efc.F.allVars f} (fun x hx y hy e => oneType hone hx hy (hinj e)) f [] φ hf
+    {x | x ∈ Efc.F.allVars f} (fun x hx y hy e => oneType hone hx hy (hinj _ (hfX x hx) _ (hfX y hy) e)) f [] φ hf
     (by simp) (fun x hx => hx)
   exact ⟨ψ, hψ, he.symm⟩
 

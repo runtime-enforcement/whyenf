@@ -921,6 +921,22 @@ is left relates them to the formula the compiler was given.
   replayed formula's). What remains assumed: the global facts of the loaded program (`hrule`,
   `hexd`, `Agree`, `Compat`, ...) and, per run, the structure `σA`, its obligations `Γ` and what
   `covered_main` and the lets' obligations ask of them (`hrun`).
+  **Injectivity on the names used** (fix of a vacuity): these theorems used to assume that the
+  numbering of names was injective on *all* strings (`Function.Injective N.var`, `N.ev`). Numbers
+  are `U32`, so no numbering is, and the theorems held vacuously. They now assume injectivity
+  only on finite lists that the compiler computes: `frontNames false m f` (`frontStages`) lists
+  the variable names of every formula of the front-end passes (typed, and as `passOk` reads
+  them) and of the lets' parameters, and the event names free in the formula `pullLets` reads
+  and of the lets. `front_sound`, `front_clean`, `readback_sound_front`, `readback_sound_compiled`
+  and `readback_sound_run` take `VarInj N {x | x ∈ (frontNames false m f).1}` and `EvInj` on its
+  second list (with `letPols`' names for the polarities). The lemmas below were localized:
+  `convert_equiv`/`pass_equiv`/`push_top`/`front_equiv` (on the variables of both formulas),
+  `formula_efv_rev` and `fv_corr` (on the formula's variables; `pull_sem` now also returns that
+  the pulled formula's variables are in `Vs`), the `pullLets` cases (`EvInj N E`, with `Pre`
+  recording that the free event names and the lets' names are in `E`), `formula_uniq`/`sep_list`
+  (on the formula's variables, `bvF_all`), `chain_of`/`polOf_let` (on the lets' and `letPols`'
+  names), and `link_inj` (`linkOk` now also checks that the replayed formula's variables are
+  `lf`'s). `frontNames_eq` and `frontNames_lf` relate the list to the passes' results.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The

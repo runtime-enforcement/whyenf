@@ -435,6 +435,11 @@ its let nor a later one, and a body's free variables are parameters. `compileFro
 `efc in-fragment`) is the strict `compileChecked` after `linkOk` (the enforcement result `tnf`
 replays `lf`'s formula and has `lf`'s lets with their bodies and parameters) and `polsFrontOk`
 (`letPols` closed on `lf`, `occsScoped`, distinct let names). All 79 programs pass.
+`linkOk` also checks that the replayed formula's variables are among `lf`'s formula's.
+`frontNames fixSince moderate f` (`frontStages`, `Efc/Normalize.lean`) reruns the front-end
+passes and lists the variable names of every intermediate formula and let parameter, and the
+event names free in the formula `pullLets` reads and of the lets: the proofs assume the
+numbering of names injective on these lists only. Output unchanged (332/332), fragment 79.
 Strict mode also checks that the recipe of a let with a `.now` replay is made from the replay's
 body (`nowRecipesOk`; `typeLet` records both from the let's body).
 

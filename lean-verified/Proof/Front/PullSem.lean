@@ -86,18 +86,29 @@ theorem mem_lnames {lets : List (LetDef ν)} {L : List (LetB S.voc)} (h : letsB 
     e ∈ lnames L ↔ ∃ d ∈ lets, N.ev d.name = e := by
   simp only [lnames, Set.mem_setOf_eq, letsB_names h, List.mem_map]
 
+/-- The numbering of names is injective on `E`. -/
+def EvInj (N : Names ν V) (E : Set String) : Prop := ∀ a ∈ E, ∀ b ∈ E, N.ev a = N.ev b → a = b
+
+theorem EvInj.mono {N : Names ν V} {E E' : Set String} (h : EvInj N E) (hs : E' ⊆ E) : EvInj N E' :=
+  fun a ha b hb e => h a (hs ha) b (hs hb) e
+
 /-- Names not of the lets have numbers not of the lets. -/
-theorem evs_apart (hev : Function.Injective N.ev) {lets : List (LetDef ν)} {L : List (LetB S.voc)}
-    (h : letsB N lets = some L) {l : List String} (hl : ∀ d ∈ lets, d.name ∉ l) : ∀ e ∈ evs N l, e ∉ lnames L := by
+theorem evs_apart {E : Set String} (hev : EvInj N E) {lets : List (LetDef ν)} {L : List (LetB S.voc)}
+    (hdE : ∀ d ∈ lets, d.name ∈ E) (h : letsB N lets = some L) {l : List String} (hlE : ∀ s ∈ l, s ∈ E)
+    (hl : ∀ d ∈ lets, d.name ∉ l) : ∀ e ∈ evs N l, e ∉ lnames L := by
   rintro e ⟨s, hs, rfl⟩ he
   obtain ⟨d, hd, he⟩ := (mem_lnames h).1 he
-  exact hl d hd (hev he ▸ hs)
+  exact hl d hd (hev _ (hdE d hd) _ (hlE s hs) he ▸ hs)
 
-theorem nodup_lnames (hev : Function.Injective N.ev) {lets : List (LetDef ν)} {L : List (LetB S.voc)}
-    (h : letsB N lets = some L) (hnd : (lets.map (·.name)).Nodup) : (L.map (·.1)).Nodup := by
+theorem nodup_lnames {E : Set String} (hev : EvInj N E) {lets : List (LetDef ν)} {L : List (LetB S.voc)}
+    (hdE : ∀ d ∈ lets, d.name ∈ E) (h : letsB N lets = some L) (hnd : (lets.map (·.name)).Nodup) :
+    (L.map (·.1)).Nodup := by
   rw [letsB_names h]
   have : (lets.map fun d => N.ev d.name) = (lets.map (·.name)).map N.ev := by simp
-  rw [this]; exact hnd.map hev
+  rw [this]
+  refine List.Nodup.map_on (fun a ha b hb e => hev a ?_ b ?_ e) hnd
+  · obtain ⟨d, hd, rfl⟩ := List.mem_map.1 ha; exact hdE d hd
+  · obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hb; exact hdE d hd
 
 theorem evs_append (a b : List String) : evs N (a ++ b) = evs N a ∪ evs N b := by
   ext e; simp only [evs, List.mem_append, Set.mem_setOf_eq, Set.mem_union]
@@ -141,19 +152,20 @@ theorem good_binary {mk : G ν → G ν → Form ν Unit} (op : UFormula S.voc �
     (hf : ∀ x y i (φ : UFormula S.voc), formula N (F.mk (mk x y) i) = some φ ↔
       ∃ ψ ψ', formula N x = some ψ ∧ formula N y = some ψ' ∧ φ = op ψ ψ')
     (hev : ∀ x y i, F.freeEv (F.mk (mk x y) i) = F.freeEv x ++ F.freeEv y)
-    (hinj : Function.Injective N.ev)
+    {E : Set String} (hinj : EvInj N E)
     {f f2 g g2 : G ν} {l1 l2 : List (LetDef ν)} (info : Unit) (h1 : PullGood S N f g l1) (h2 : PullGood S N f2 g2 l2)
-    (hnd : ((l1 ++ l2).map (·.name)).Nodup) (hap : ∀ d ∈ l1 ++ l2, d.name ∉ F.freeEv (F.mk (mk f f2) info)) :
+    (hnd : ((l1 ++ l2).map (·.name)).Nodup) (hap : ∀ d ∈ l1 ++ l2, d.name ∉ F.freeEv (F.mk (mk f f2) info))
+    (hLE : ∀ d ∈ l1 ++ l2, d.name ∈ E) (hFE : ∀ s ∈ F.freeEv (F.mk (mk f f2) info), s ∈ E) :
     PullGood S N (.mk (mk f f2) info) (dummy (mk g g2)) (l1 ++ l2) := by
   intro φ hφ
   obtain ⟨φ1, φ2, e1, e2, rfl⟩ := (hf f f2 info φ).1 hφ
   obtain ⟨L1, ψ1, hL1, hψ1, hfv1, hn1, hw1, hr1⟩ := h1 φ1 e1
   obtain ⟨L2, ψ2, hL2, hψ2, hfv2, hn2, hw2, hr2⟩ := h2 φ2 e2
   have hL : letsB (S := S) N (l1 ++ l2) = some (L1 ++ L2) := by rw [letsB_append, hL1, hL2]; rfl
-  rw [hev] at hap ⊢
+  rw [hev] at hap hFE ⊢
   rw [evs_append]
-  obtain ⟨hw, hn, hr⟩ := combine Set.subset_union_left Set.subset_union_right (nodup_lnames hinj hL hnd)
-    (by rw [← evs_append]; exact evs_apart hinj hL hap) hw1 hw2 hn1 hn2 hr1 hr2
+  obtain ⟨hw, hn, hr⟩ := combine Set.subset_union_left Set.subset_union_right (nodup_lnames hinj hLE hL hnd)
+    (by rw [← evs_append]; exact evs_apart hinj hLE hL hFE hap) hw1 hw2 hn1 hn2 hr1 hr2
   refine ⟨L1 ++ L2, op ψ1 ψ2, hL, (hf g g2 () _).2 ⟨ψ1, ψ2, hψ1, hψ2, rfl⟩, by rw [hfv, hfv, hfv1, hfv2],
     by rw [hnm]; exact hn, hw, fun σ hno => ?_⟩
   obtain ⟨r1, r2⟩ := hr σ hno
@@ -203,11 +215,12 @@ theorem letsB_single {d : LetDef ν} {b : LetB S.voc} (h : letB N d = some b) : 
   simp [letsB, h, pure]
 
 /-- The name of the last let is not of the others. -/
-theorem last_apart (hinj : Function.Injective N.ev) {la : List (LetDef ν)} {d : LetDef ν} {La : List (LetB S.voc)}
+theorem last_apart {E : Set String} (hinj : EvInj N E) {la : List (LetDef ν)} {d : LetDef ν}
+    {La : List (LetB S.voc)} (hLE : ∀ d' ∈ la ++ [d], d'.name ∈ E)
     (hL : letsB N la = some La) (hnd : ((la ++ [d]).map (·.name)).Nodup) : N.ev d.name ∉ lnames La := by
   intro h
   obtain ⟨d', hd', he⟩ := (mem_lnames hL).1 h
-  have := hinj he
+  have := hinj _ (hLE d' (List.mem_append_left _ hd')) _ (hLE d (by simp)) he
   simp only [List.map_append, List.map_cons, List.map_nil] at hnd
   have := List.nodup_append.1 hnd
   exact this.2.2 d'.name (List.mem_map_of_mem hd') d.name (by simp) ‹_›
@@ -220,8 +233,9 @@ theorem good_lift {mk : G ν → Form ν Unit} (op : UFormula S.voc → UFormula
     (hfv : ∀ ψ, (op ψ).fv = ψ.fv) (hnm : ∀ ψ, (op ψ).names = ψ.names)
     (hrel : ∀ σ₁ σ₂ φ ψ, σ₁.τ = σ₂.τ → Rel σ₁ σ₂ φ ψ → Rel σ₁ σ₂ (op φ) (op ψ))
     (hf : ∀ x i (φ : UFormula S.voc), formula N (F.mk (mk x) i) = some φ ↔ ∃ ψ, formula N x = some ψ ∧ φ = op ψ)
-    (hev : ∀ x i, F.freeEv (F.mk (mk x) i) = F.freeEv x) (hinj : Function.Injective N.ev)
+    (hev : ∀ x i, F.freeEv (F.mk (mk x) i) = F.freeEv x) {E : Set String} (hinj : EvInj N E)
     {f f' : G ν} {la : List (LetDef ν)} {p : String} {n : Nat} {o : G ν} (info : Unit) (h : PullGood S N f f' la)
+    (hLE : ∀ d ∈ la ++ [liftDef p n (fv f') (mk f') o], d.name ∈ E)
     (hfvc : ∀ ψ : UFormula S.voc, formula N f' = some ψ → ψ.fv = {y | ∃ x ∈ fv f', N.var x = y})
     (hnd : ((la ++ [liftDef p n (fv f') (mk f') o]).map (·.name)).Nodup)
     (hι : S.voc.ι (N.ev (p ++ toString n)) = (fv f').length) :
@@ -233,7 +247,7 @@ theorem good_lift {mk : G ν → Form ν Unit} (op : UFormula S.voc → UFormula
   have hL' : letsB (S := S) N (la ++ [liftDef p n (fv f') (mk f') o]) =
       some (La ++ [(N.ev (p ++ toString n), (fv f').map N.var, op ψ')]) := by
     rw [letsB_append, hL, letsB_single (letB_lift p n (fv f') (mk f') o hB)]; rfl
-  have hE := last_apart hinj hL hnd
+  have hE := last_apart hinj hLE hL hnd
   simp only [liftDef] at hE
   have hfvB : (op ψ').fv = {x | x ∈ (fv f').map N.var} := by rw [hfv, hfvc ψ' hψ, fv_list_set]
   obtain ⟨hw', hn', hfv'', hr'⟩ := lift_step (F := evs N (F.freeEv f)) (φ := op φ') _ ((fv f').map N.var) hw
@@ -271,7 +285,7 @@ theorem formula_since {s : Side} {itv : Efc.Interval} {a b : G ν} {i : Unit} {�
 theorem fv_since (I : Paper.Interval) (ψ ψ' : UFormula S.voc) : (UFormula.since I ψ ψ').fv = ψ.fv ∪ ψ'.fv := rfl
 
 /-- **`since`**: both sides pulled, then the `since` lifted. -/
-theorem good_since (hinj : Function.Injective N.ev) {s : Side} {itv : Efc.Interval} {f f2 g1 g2 : G ν}
+theorem good_since {E : Set String} (hinj : EvInj N E) {s : Side} {itv : Efc.Interval} {f f2 g1 g2 : G ν}
     {l1 l2 : List (LetDef ν)} {n : Nat} {o : G ν} (info : Unit) (h1 : PullGood S N f g1 l1) (h2 : PullGood S N f2 g2 l2)
     (hfvc1 : ∀ ψ : UFormula S.voc, formula N g1 = some ψ → ψ.fv = {y | ∃ x ∈ fv g1, N.var x = y})
     (hfvc2 : ∀ ψ : UFormula S.voc, formula N g2 = some ψ → ψ.fv = {y | ∃ x ∈ fv g2, N.var x = y})
@@ -279,6 +293,8 @@ theorem good_since (hinj : Function.Injective N.ev) {s : Side} {itv : Efc.Interv
     (hnd : ((l1 ++ l2 ++ [liftDef "Since" n ((fv g1).filter (fv g2).contains) (.since s itv g1 g2) o]).map
       (·.name)).Nodup)
     (hap : ∀ d ∈ l1 ++ l2, d.name ∉ F.freeEv (F.mk (.since s itv f f2) info))
+    (hLE : ∀ d ∈ l1 ++ l2 ++ [liftDef "Since" n ((fv g1).filter (fv g2).contains) (.since s itv g1 g2) o], d.name ∈ E)
+    (hFE : ∀ s' ∈ F.freeEv (F.mk (.since s itv f f2) info), s' ∈ E)
     (hι : S.voc.ι (N.ev ("Since" ++ toString n)) = ((fv g1).filter (fv g2).contains).length) :
     PullGood S N (.mk (.since s itv f f2) info) (liftPred "Since" n ((fv g1).filter (fv g2).contains))
       (l1 ++ l2 ++ [liftDef "Since" n ((fv g1).filter (fv g2).contains) (.since s itv g1 g2) o]) := by
@@ -288,19 +304,20 @@ theorem good_since (hinj : Function.Injective N.ev) {s : Side} {itv : Efc.Interv
   obtain ⟨L2, ψ2, hL2, hψ2, hfv2, hn2, hw2, hr2⟩ := h2 φ2 e2
   have hL12 : letsB (S := S) N (l1 ++ l2) = some (L1 ++ L2) := by rw [letsB_append, hL1, hL2]; rfl
   have hev : F.freeEv (F.mk (.since s itv f f2) info) = F.freeEv f ++ F.freeEv f2 := rfl
-  rw [hev] at hap ⊢
+  rw [hev] at hap hFE ⊢
   rw [evs_append]
   have hnd12 : ((l1 ++ l2).map (·.name)).Nodup := by
     rw [List.map_append] at hnd; exact (List.nodup_append.1 hnd).1
-  obtain ⟨hw, hn, hr⟩ := combine Set.subset_union_left Set.subset_union_right (nodup_lnames hinj hL12 hnd12)
-    (by rw [← evs_append]; exact evs_apart hinj hL12 hap) hw1 hw2 hn1 hn2 hr1 hr2
+  have hLE12 : ∀ d ∈ l1 ++ l2, d.name ∈ E := fun d hd => hLE d (List.mem_append_left _ hd)
+  obtain ⟨hw, hn, hr⟩ := combine Set.subset_union_left Set.subset_union_right (nodup_lnames hinj hLE12 hL12 hnd12)
+    (by rw [← evs_append]; exact evs_apart hinj hLE12 hL12 hFE hap) hw1 hw2 hn1 hn2 hr1 hr2
   set cols := (fv g1).filter (fv g2).contains
   have hB : formula N (dummy (.since s itv g1 g2)) = some (.since I ψ1 ψ2) :=
     formula_since.2 ⟨I, ψ1, ψ2, hI, hψ1, hψ2, rfl⟩
   have hL : letsB (S := S) N (l1 ++ l2 ++ [liftDef "Since" n cols (.since s itv g1 g2) o]) =
       some (L1 ++ L2 ++ [(N.ev ("Since" ++ toString n), cols.map N.var, .since I ψ1 ψ2)]) := by
     rw [letsB_append, hL12, letsB_single (letB_lift "Since" n cols _ o hB)]; rfl
-  have hE := last_apart hinj hL12 hnd
+  have hE := last_apart hinj hLE hL12 hnd
   simp only [liftDef] at hE
   have hfvB : (UFormula.since I ψ1 ψ2).fv = {x | x ∈ cols.map N.var} := by
     rw [fv_since, hfvc1 ψ1 hψ1, hfvc2 ψ2 hψ2, since_cols hs]
@@ -334,10 +351,12 @@ theorem formula_flet {e : String} {ty : Enftype} {vars : List (ν × Option Efc.
   cases formula (S := S) N a <;> cases formula (S := S) N b <;> simp [eq_comm]
 
 /-- **A user's let**, kept as a let. -/
-theorem good_flet (hinj : Function.Injective N.ev) {e : String} {ty : Enftype} {vars : List (ν × Option Efc.Ty)}
+theorem good_flet {E0 : Set String} (hinj : EvInj N E0) {e : String} {ty : Enftype} {vars : List (ν × Option Efc.Ty)}
     {a b a' g : G ν} {la lb : List (LetDef ν)} (info : Unit) (ha : PullGood S N a a' la) (hb : PullGood S N b g lb)
     (hnd : ((la ++ userDef e ty vars a' :: lb).map (·.name)).Nodup)
-    (hap : ∀ d ∈ la ++ userDef e ty vars a' :: lb, d.name ∉ F.freeEv (F.mk (.flet e ty vars a b) info)) :
+    (hap : ∀ d ∈ la ++ userDef e ty vars a' :: lb, d.name ∉ F.freeEv (F.mk (.flet e ty vars a b) info))
+    (hLE : ∀ d ∈ la ++ userDef e ty vars a' :: lb, d.name ∈ E0)
+    (hFE : ∀ s ∈ F.freeEv (F.mk (.flet e ty vars a b) info), s ∈ E0) :
     PullGood S N (.mk (.flet e ty vars a b) info) g
       (la ++ userDef e ty vars a' :: lb) := by
   intro φ hφ
@@ -347,22 +366,23 @@ theorem good_flet (hinj : Function.Injective N.ev) {e : String} {ty : Enftype} {
   set E := N.ev e
   set xs := vars.map fun p => N.var p.1
   have hev : F.freeEv (F.mk (.flet e ty vars a b) info) = F.freeEv a ++ (F.freeEv b).filter (· != e) := rfl
-  rw [hev] at hap ⊢
+  rw [hev] at hap hFE ⊢
+  have heE : e ∈ E0 := hLE (userDef e ty vars a') (by simp)
   have hd : letB (S := S) N (userDef e ty vars a') =
       some (E, xs, A') := by simp [letB, userDef, hA', E, xs]
   have hL : letsB (S := S) N (la ++ userDef e ty vars a' :: lb) =
       some (La ++ (E, xs, A') :: Lb) := by
     rw [letsB_append, hLa]; simp only [letsB, List.mapM_cons, hd]; simp only [letsB] at hLb; simp [hLb, pure]
-  have hndL := nodup_lnames hinj hL hnd
+  have hndL := nodup_lnames hinj hLE hL hnd
   -- names facts
   have hEa : E ∉ lnames La := by
     intro h; obtain ⟨d, hd', he⟩ := (mem_lnames hLa).1 h
-    have := hinj he
+    have := hinj _ (hLE d (List.mem_append_left _ hd')) _ heE he
     simp only [List.map_append, List.map_cons] at hnd
     exact (List.nodup_append.1 hnd).2.2 d.name (List.mem_map_of_mem hd') e List.mem_cons_self this
   have hEb : E ∉ lnames Lb := by
     intro h; obtain ⟨d, hd', he⟩ := (mem_lnames hLb).1 h
-    have := hinj he
+    have := hinj _ (hLE d (List.mem_append_right _ (List.mem_cons_of_mem _ hd'))) _ heE he
     simp only [List.map_append, List.map_cons] at hnd
     have hm : d.name ∈ lb.map (·.name) := List.mem_map_of_mem hd'
     rw [this] at hm
@@ -371,7 +391,8 @@ theorem good_flet (hinj : Function.Injective N.ev) {e : String} {ty : Enftype} {
     intro x hxb hxa
     obtain ⟨d1, hd1, rfl⟩ := (mem_lnames hLb).1 hxb
     obtain ⟨d2, hd2, he⟩ := (mem_lnames hLa).1 hxa
-    have := hinj he
+    have := hinj _ (hLE d2 (List.mem_append_left _ hd2)) _
+      (hLE d1 (List.mem_append_right _ (List.mem_cons_of_mem _ hd1))) he
     simp only [List.map_append, List.map_cons] at hnd
     exact (List.nodup_append.1 hnd).2.2 d2.name (List.mem_map_of_mem hd2) d1.name
       (List.mem_cons_of_mem _ (List.mem_map_of_mem hd1)) this
@@ -380,7 +401,7 @@ theorem good_flet (hinj : Function.Injective N.ev) {e : String} {ty : Enftype} {
     by_cases hse : s = e
     · exact .inl (by rw [hse])
     · exact .inr ⟨s, List.mem_append_right _ (List.mem_filter.2 ⟨hs, by simpa using hse⟩), rfl⟩
-  have hapF := evs_apart hinj hL hap
+  have hapF := evs_apart hinj hLE hL hFE hap
   set Fs := evs N (F.freeEv a ++ (F.freeEv b).filter (· != e))
   have hmemL : ∀ x, x ∈ lnames (La ++ (E, xs, A') :: Lb) ↔ x ∈ lnames La ∨ x = E ∨ x ∈ lnames Lb := by
     intro x
@@ -471,11 +492,12 @@ theorem formula_mk_form (g : G ν) (i : Unit) : formula (S := S) N (.mk g.form i
   cases g; rfl
 
 /-- **`∃`**: the body of the `∃` chain pulled, then the chain lifted. -/
-theorem good_exists (hinj : Function.Injective N.ev) {x : ν} {f b' : G ν} {lb : List (LetDef ν)} {n1 : Nat}
+theorem good_exists {E : Set String} (hinj : EvInj N E) {x : ν} {f b' : G ν} {lb : List (LetDef ν)} {n1 : Nat}
     (info : Unit) (h : PullGood S N (allExists (.mk (.exists x f) info)).2.getLast! b' lb)
     (hfvc : ∀ φ : UFormula S.voc, formula N (F.mk (.exists x f) info) = some φ →
       φ.fv = {y | ∃ z ∈ fv (F.mk (.exists x f) info), N.var z = y})
     (hnd : ((lb ++ [existsDef n1 (.mk (.exists x f) info) b']).map (·.name)).Nodup)
+    (hLE : ∀ d ∈ lb ++ [existsDef n1 (.mk (.exists x f) info) b'], d.name ∈ E)
     (hι : S.voc.ι (N.ev ("Exists" ++ toString n1)) = (fv (F.mk (.exists x f) info)).length) :
     PullGood S N (.mk (.exists x f) info) (liftPred "Exists" n1 (fv (F.mk (.exists x f) info)))
       (lb ++ [existsDef n1 (.mk (.exists x f) info) b']) := by
@@ -496,7 +518,7 @@ theorem good_exists (hinj : Function.Injective N.ev) {x : ν} {f b' : G ν} {lb 
   have hL : letsB (S := S) N (lb ++ [existsDef n1 form b']) =
       some (Lb ++ [(N.ev ("Exists" ++ toString n1), (fv form).map N.var, exB ys ψb)]) := by
     rw [letsB_append, hLb, letsB_single hd]; rfl
-  have hE := last_apart hinj hLb hnd
+  have hE := last_apart hinj hLE hLb hnd
   simp only [existsDef] at hE
   have hφfv := hfvc _ hφ
   have hfvB : (exB ys ψb).fv = {z | z ∈ (fv form).map N.var} := by
@@ -590,9 +612,10 @@ theorem forall₂_imp {α β : Type} {R R' : α → β → Prop} (h : ∀ a b, R
   | _, _, .nil => .nil
   | _, _, .cons h1 h2 => .cons (h _ _ h1) (forall₂_imp h h2)
 
-theorem listGood_cons (hinj : Function.Injective N.ev) {a a' : G ν} {rest rest' : List (G ν)} {la las : List (LetDef ν)}
+theorem listGood_cons {E : Set String} (hinj : EvInj N E) {a a' : G ν} {rest rest' : List (G ν)} {la las : List (LetDef ν)}
     (ha : PullGood S N a a' la) (has : ListGood S N rest rest' las) (hnd : ((la ++ las).map (·.name)).Nodup)
-    (hap : ∀ d ∈ la ++ las, d.name ∉ F.freeEvL (a :: rest)) :
+    (hap : ∀ d ∈ la ++ las, d.name ∉ F.freeEvL (a :: rest))
+    (hLE : ∀ d ∈ la ++ las, d.name ∈ E) (hFE : ∀ s ∈ F.freeEvL (a :: rest), s ∈ E) :
     ListGood S N (a :: rest) (a' :: rest') (la ++ las) := by
   intro φs hφs
   cases hφs with
@@ -602,11 +625,11 @@ theorem listGood_cons (hinj : Function.Injective N.ev) {a a' : G ν} {rest rest'
   obtain ⟨L2, ψs, hL2, hψs, hfvs, hns, hw2, hrs⟩ := has φs h2
   have hL : letsB (S := S) N (la ++ las) = some (L1 ++ L2) := by rw [letsB_append, hL1, hL2]; rfl
   have hev : F.freeEvL (a :: rest) = F.freeEv a ++ F.freeEvL rest := rfl
-  rw [hev] at hap ⊢
+  rw [hev] at hap hFE ⊢
   rw [evs_append]
-  have hndL := nodup_lnames hinj hL hnd
+  have hndL := nodup_lnames hinj hLE hL hnd
   have hapL : ∀ e ∈ evs N (F.freeEv a) ∪ evs N (F.freeEvL rest), e ∉ lnames (L1 ++ L2) := by
-    rw [← evs_append]; exact evs_apart hinj hL hap
+    rw [← evs_append]; exact evs_apart hinj hLE hL hFE hap
   refine ⟨L1 ++ L2, ψ1 :: ψs, hL, .cons hψ1 hψs, .cons hfv1 hfvs, ?_, ?_, fun σ hno => ?_⟩
   · intro ψ hψ
     rw [lnames_append]

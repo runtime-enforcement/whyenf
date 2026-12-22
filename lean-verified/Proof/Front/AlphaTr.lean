@@ -12,46 +12,58 @@ namespace EnfflashVerified.Front
 open Paper
 
 variable {V : Type} {S : EnfflashCore.Sem V} {ν : Type} [Efc.VarLike ν] [LawfulBEq ν] {N : Names ν V}
-  (hinj : Function.Injective N.var)
+  {X : Set ν} (hinj : ∀ x ∈ X, ∀ y ∈ X, N.var x = N.var y → x = y)
+
+/-- The variables of `env` are in `X`. -/
+def EnvIn (X : Set ν) (env : List (ν × ν)) : Prop := ∀ p ∈ env, p.1 ∈ X ∧ p.2 ∈ X
 
 def envN (N : Names ν V) (env : List (ν × ν)) : List (Aeneas.Std.U32 × Aeneas.Std.U32) :=
   env.map fun p => (N.var p.1, N.var p.2)
 
 include hinj in
-theorem vrel_rel : ∀ (env : List (ν × ν)) (x y : ν), Efc.vrel env x y = true →
+theorem vrel_rel : ∀ (env : List (ν × ν)) (x y : ν), EnvIn X env → x ∈ X → y ∈ X → Efc.vrel env x y = true →
     VarRel (Voc := S.voc) (envN N env) (N.var x) (N.var y)
-  | [], x, y, h => by simp only [Efc.vrel, beq_iff_eq] at h; subst h; rfl
-  | (a, b) :: env, x, y, h => by
+  | [], x, y, _, _, _, h => by simp only [Efc.vrel, beq_iff_eq] at h; subst h; rfl
+  | (a, b) :: env, x, y, he, hx, hy, h => by
     simp only [Efc.vrel, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true',
       beq_eq_false_iff_ne] at h
     rcases h with ⟨rfl, rfl⟩ | ⟨⟨h1, h2⟩, h3⟩
     · exact .inl ⟨rfl, rfl⟩
-    · exact .inr ⟨fun h => h1 (hinj h), fun h => h2 (hinj h), vrel_rel env x y h3⟩
+    · have hab := he (a, b) List.mem_cons_self
+      exact .inr ⟨fun h => h1 (hinj x hx a hab.1 h), fun h => h2 (hinj y hy b hab.2 h),
+        vrel_rel env x y (fun p hp => he p (List.mem_cons_of_mem _ hp)) hx hy h3⟩
 
 theorem dom_same {d d' : Efc.Dom} (h : Efc.Dom.same d d' = true) : d = d' := by
   cases d <;> cases d' <;> simp_all [Efc.Dom.same]
 
 include hinj in
 mutual
-theorem term_alpha (env : List (ν × ν)) : ∀ (t t' : Efc.Term ν), Efc.Term.alpha env t t' = true →
+theorem term_alpha (env : List (ν × ν)) (he : EnvIn X env) : ∀ (t t' : Efc.Term ν),
+    (∀ x ∈ Efc.Term.allVars t, x ∈ X) → (∀ x ∈ Efc.Term.allVars t', x ∈ X) → Efc.Term.alpha env t t' = true →
     TRel (envN N env) (term (S := S) N t) (term N t')
-  | .var x, .var y, h => .var (vrel_rel hinj env x y h)
-  | .const d, .const d', h => by
+  | .var x, .var y, hX, hX', h => .var (vrel_rel hinj env x y he (hX x (by simp [Efc.Term.allVars]))
+      (hX' y (by simp [Efc.Term.allVars])) h)
+  | .const d, .const d', _, _, h => by
     have : d = d' := dom_same (by simpa [Efc.Term.alpha] using h)
     subst this; exact .const _
-  | .app f ts, .app f' ts', h => by
+  | .app f ts, .app f' ts', hX, hX', h => by
     simp only [Efc.Term.alpha, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨rfl, h⟩ := h
-    exact .app _ (terms_alpha env ts ts' h)
-  | .var _, .const _, h | .var _, .app .., h | .const _, .var _, h | .const _, .app .., h
-  | .app .., .var _, h | .app .., .const _, h => by simp [Efc.Term.alpha] at h
-theorem terms_alpha (env : List (ν × ν)) : ∀ (ts ts' : List (Efc.Term ν)), Efc.Term.alphaList env ts ts' = true →
-    TRels (envN N env) (terms (S := S) N ts) (terms N ts')
-  | [], [], _ => .nil
-  | t :: ts, t' :: ts', h => by
+    exact .app _ (terms_alpha env he ts ts' (fun x hx => hX x (by simpa [Efc.Term.allVars] using hx))
+      (fun x hx => hX' x (by simpa [Efc.Term.allVars] using hx)) h)
+  | .var _, .const _, _, _, h | .var _, .app .., _, _, h | .const _, .var _, _, _, h | .const _, .app .., _, _, h
+  | .app .., .var _, _, _, h | .app .., .const _, _, _, h => by simp [Efc.Term.alpha] at h
+theorem terms_alpha (env : List (ν × ν)) (he : EnvIn X env) : ∀ (ts ts' : List (Efc.Term ν)),
+    (∀ x ∈ Efc.Term.allVarsL ts, x ∈ X) → (∀ x ∈ Efc.Term.allVarsL ts', x ∈ X) →
+    Efc.Term.alphaList env ts ts' = true → TRels (envN N env) (terms (S := S) N ts) (terms N ts')
+  | [], [], _, _, _ => .nil
+  | t :: ts, t' :: ts', hX, hX', h => by
     simp only [Efc.Term.alphaList, Bool.and_eq_true] at h
-    exact .cons (term_alpha env t t' h.1) (terms_alpha env ts ts' h.2)
-  | [], _ :: _, h | _ :: _, [], h => by simp [Efc.Term.alphaList] at h
+    exact .cons (term_alpha env he t t' (fun x hx => hX x (by simp [Efc.Term.allVarsL, hx]))
+      (fun x hx => hX' x (by simp [Efc.Term.allVarsL, hx])) h.1)
+      (terms_alpha env he ts ts' (fun x hx => hX x (by simp [Efc.Term.allVarsL, hx]))
+        (fun x hx => hX' x (by simp [Efc.Term.allVarsL, hx])) h.2)
+  | [], _ :: _, _, _, h | _ :: _, [], _, _, h => by simp [Efc.Term.alphaList] at h
 end
 
 
@@ -72,35 +84,36 @@ theorem nodupB_nodup : ∀ (xs : List ν), Efc.nodupB xs = true → xs.Nodup
     have := List.elem_eq_true_of_mem hm
     simp_all
 
+set_option maxHeartbeats 1000000 in
 include hinj in
 mutual
-theorem form_alpha (env : List (ν × ν)) : ∀ (f g : Efc.Form ν Unit) {φ : UFormula S.voc},
-    Efc.Form.alpha env f g = true → form N f = some φ →
+theorem form_alpha (env : List (ν × ν)) (he : EnvIn X env) : ∀ (f g : Efc.Form ν Unit) {φ : UFormula S.voc},
+    (∀ x ∈ Efc.Form.allVars f, x ∈ X) → (∀ x ∈ Efc.Form.allVars g, x ∈ X) → Efc.Form.alpha env f g = true → form N f = some φ →
     ∃ ψ, form N g = some ψ ∧ Alpha (envN N env) φ ψ
-  | .TT, g, φ, h, hf => by
+  | .TT, g, φ, hX, hX', h, hf => by
     cases g <;> simp [Efc.Form.alpha] at h
     simp only [form, Option.some.injEq] at hf; subst hf; exact ⟨_, rfl, .top _⟩
-  | .FF, g, φ, h, hf => by
+  | .FF, g, φ, hX, hX', h, hf => by
     cases g <;> simp [Efc.Form.alpha] at h
     simp only [form, Option.some.injEq] at hf; subst hf; exact ⟨_, rfl, .neg (.top _)⟩
-  | .eqConst t d, g, φ, h, hf => by
+  | .eqConst t d, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true, Bool.and_eq_true] at h
     rename_i t' d'
     have : d = d' := dom_same h.2
     subst this
     simp only [form, Option.some.injEq] at hf; subst hf
-    exact ⟨_, rfl, .eq _ _ (term_alpha hinj env t t' h.1)⟩
-  | .pred p ts, g, φ, h, hf => by
+    exact ⟨_, rfl, .eq _ _ (term_alpha hinj env he t t' (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h.1)⟩
+  | .pred p ts, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨rfl, h⟩ := h
     simp only [form, Option.some.injEq] at hf; subst hf
-    exact ⟨_, rfl, .pred _ _ (terms_alpha hinj env _ _ h)⟩
-  | .pred' p ts _, g, φ, h, hf => by
+    exact ⟨_, rfl, .pred _ _ (terms_alpha hinj env he _ _ (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h)⟩
+  | .pred' p ts _, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨rfl, h⟩ := h
     simp only [form, Option.some.injEq] at hf; subst hf
-    exact ⟨_, rfl, .pred _ _ (terms_alpha hinj env _ _ h)⟩
-  | .flet n ty vs a b, g, φ, h, hf | .flet' n ty vs a b, g, φ, h, hf => by
+    exact ⟨_, rfl, .pred _ _ (terms_alpha hinj env he _ _ (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h)⟩
+  | .flet n ty vs a b, g, φ, hX, hX', h, hf | .flet' n ty vs a b, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     rename_i n' ty' vs' a' b'
     obtain ⟨⟨⟨⟨⟨⟨⟨rfl, hl⟩, hnx⟩, hny⟩, -⟩, -⟩, ha⟩, hb⟩ := h
@@ -108,63 +121,76 @@ theorem form_alpha (env : List (ν × ν)) : ∀ (f g : Efc.Form ν Unit) {φ : 
     obtain ⟨x, hx, hf⟩ := bind_some hf
     obtain ⟨z, hz, hf⟩ := bind_some hf
     simp only [Option.some.injEq] at hf; subst hf
-    obtain ⟨x', hx', ex⟩ := formula_alpha _ a a' ha hx
-    obtain ⟨z', hz', ez⟩ := formula_alpha env b b' hb hz
+    obtain ⟨x', hx', ex⟩ := formula_alpha _ (fun p hp => by
+      have hz := List.of_mem_zip hp
+      exact ⟨hX _ (by simp only [Efc.Form.allVars, List.mem_append]; exact .inl (.inl hz.1)),
+        hX' _ (by simp only [Efc.Form.allVars, List.mem_append]; exact .inl (.inl hz.2))⟩) a a' (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) ha hx
+    obtain ⟨z', hz', ez⟩ := formula_alpha env he b b' (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) hb hz
     refine ⟨_, by simp only [form, hx', hz']; rfl, ?_⟩
     have hm : ∀ (us : List (ν × Option Efc.Ty)), us.map (fun p => N.var p.1) = (us.map (·.1)).map N.var := by
       intro us; simp
     rw [hm vs, hm vs']
-    refine .letin _ _ _ ((nodupB_nodup _ hnx).map hinj) ((nodupB_nodup _ hny).map hinj)
+    refine .letin _ _ _
+      (List.Nodup.map_on (fun x hx y hy e => hinj x (hX x (by simp only [Efc.Form.allVars, List.mem_append]; exact .inl (.inl hx)))
+        y (hX y (by simp only [Efc.Form.allVars, List.mem_append]; exact .inl (.inl hy))) e) (nodupB_nodup _ hnx))
+      (List.Nodup.map_on (fun x hx y hy e => hinj x (hX' x (by simp only [Efc.Form.allVars, List.mem_append]; exact .inl (.inl hx)))
+        y (hX' y (by simp only [Efc.Form.allVars, List.mem_append]; exact .inl (.inl hy))) e) (nodupB_nodup _ hny))
       (by simpa using hl) ?_ ez
     rw [← envN_zip]; exact ex
-  | .agg .., g, φ, h, _ | .top .., g, φ, h, _ => by cases g <;> simp [Efc.Form.alpha] at h
-  | .neg a, g, φ, h, hf => by
+  | .agg .., g, φ, _, _, h, _ | .top .., g, φ, _, _, h, _ => by cases g <;> simp [Efc.Form.alpha] at h
+  | .neg a, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true] at h
     simp only [form, Option.bind_eq_bind] at hf
     obtain ⟨x, hx, hf⟩ := bind_some hf
     simp only [Option.some.injEq] at hf; subst hf
-    obtain ⟨x', hx', ex⟩ := formula_alpha env a _ h hx
+    obtain ⟨x', hx', ex⟩ := formula_alpha env he a _ (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h hx
     exact ⟨_, by simp only [form, hx']; rfl, .neg ex⟩
-  | .and sd fs, g, φ, h, hf => by
+  | .and sd fs, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true] at h
     simp only [form] at hf ⊢
-    exact conj_alpha env fs _ h hf
-  | .or sd fs, g, φ, h, hf => by
+    exact conj_alpha env he fs _ (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h hf
+  | .or sd fs, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true] at h
     simp only [form] at hf ⊢
-    exact disj_alpha env fs _ h hf
-  | .imp sd a b, g, φ, h, hf => by
+    exact disj_alpha env he fs _ (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h hf
+  | .imp sd a b, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true, Bool.and_eq_true] at h
     simp only [form, Option.bind_eq_bind] at hf
     obtain ⟨x, hx, hf⟩ := bind_some hf
     obtain ⟨z, hz, hf⟩ := bind_some hf
     simp only [Option.some.injEq] at hf; subst hf
-    obtain ⟨x', hx', ex⟩ := formula_alpha env a _ h.1 hx
-    obtain ⟨z', hz', ez⟩ := formula_alpha env b _ h.2 hz
+    obtain ⟨x', hx', ex⟩ := formula_alpha env he a _ (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h.1 hx
+    obtain ⟨z', hz', ez⟩ := formula_alpha env he b _ (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h.2 hz
     exact ⟨_, by simp only [form, hx', hz']; rfl, .neg (.and ex (.neg ez))⟩
-  | .exists y a, g, φ, h, hf => by
+  | .exists y a, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true] at h
     simp only [form, Option.bind_eq_bind] at hf
     obtain ⟨x, hx, hf⟩ := bind_some hf
     simp only [Option.some.injEq] at hf; subst hf
-    obtain ⟨x', hx', ex⟩ := formula_alpha _ a _ h hx
+    obtain ⟨x', hx', ex⟩ := formula_alpha _ (fun p hp => by
+      rcases List.mem_cons.1 hp with rfl | hp
+      · exact ⟨hX _ (by simp [Efc.Form.allVars]), hX' _ (by simp [Efc.Form.allVars])⟩
+      · exact he p hp) a _ (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h hx
     exact ⟨_, by simp only [form, hx']; rfl, .ex _ _ ex⟩
-  | .forall y a, g, φ, h, hf => by
+  | .forall y a, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true] at h
     simp only [form, Option.bind_eq_bind] at hf
     obtain ⟨x, hx, hf⟩ := bind_some hf
     simp only [Option.some.injEq] at hf; subst hf
-    obtain ⟨x', hx', ex⟩ := formula_alpha _ a _ h hx
+    obtain ⟨x', hx', ex⟩ := formula_alpha _ (fun p hp => by
+      rcases List.mem_cons.1 hp with rfl | hp
+      · exact ⟨hX _ (by simp [Efc.Form.allVars]), hX' _ (by simp [Efc.Form.allVars])⟩
+      · exact he p hp) a _ (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h hx
     exact ⟨_, by simp only [form, hx']; rfl, .neg (.ex _ _ (.neg ex))⟩
-  | .prev i a, g, φ, h, hf | .next i a, g, φ, h, hf | .once i a, g, φ, h, hf
-  | .eventually i a, g, φ, h, hf | .historically i a, g, φ, h, hf | .always i a, g, φ, h, hf => by
+  | .prev i a, g, φ, hX, hX', h, hf | .next i a, g, φ, hX, hX', h, hf | .once i a, g, φ, hX, hX', h, hf
+  | .eventually i a, g, φ, hX, hX', h, hf | .historically i a, g, φ, hX, hX', h, hf | .always i a, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨rfl, h⟩ := h
     simp only [form, Option.bind_eq_bind] at hf
     obtain ⟨I, hI, hf⟩ := bind_some hf
     obtain ⟨x, hx, hf⟩ := bind_some hf
     simp only [Option.some.injEq] at hf; subst hf
-    obtain ⟨x', hx', ex⟩ := formula_alpha env a _ h hx
+    obtain ⟨x', hx', ex⟩ := formula_alpha env he a _ (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h hx
     refine ⟨_, by simp only [form, hx', hI]; rfl, ?_⟩
     first
       | exact .prev _ ex
@@ -173,7 +199,7 @@ theorem form_alpha (env : List (ν × ν)) : ∀ (f g : Efc.Form ν Unit) {φ : 
       | exact .«until» _ (.top _) ex
       | exact .neg (.since _ (.top _) (.neg ex))
       | exact .neg (.«until» _ (.top _) (.neg ex))
-  | .since sd i a b, g, φ, h, hf | .until sd i a b, g, φ, h, hf => by
+  | .since sd i a b, g, φ, hX, hX', h, hf | .until sd i a b, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨⟨rfl, ha⟩, hb⟩ := h
     simp only [form, Option.bind_eq_bind] at hf
@@ -181,74 +207,77 @@ theorem form_alpha (env : List (ν × ν)) : ∀ (f g : Efc.Form ν Unit) {φ : 
     obtain ⟨x, hx, hf⟩ := bind_some hf
     obtain ⟨z, hz, hf⟩ := bind_some hf
     simp only [Option.some.injEq] at hf; subst hf
-    obtain ⟨x', hx', ex⟩ := formula_alpha env a _ ha hx
-    obtain ⟨z', hz', ez⟩ := formula_alpha env b _ hb hz
+    obtain ⟨x', hx', ex⟩ := formula_alpha env he a _ (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) ha hx
+    obtain ⟨z', hz', ez⟩ := formula_alpha env he b _ (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) hb hz
     refine ⟨_, by simp only [form, hx', hz', hI]; rfl, ?_⟩
     first
       | exact .since _ ex ez
       | exact .«until» _ ex ez
-  | .type a _, g, φ, h, hf => by
+  | .type a _, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true] at h
     simp only [form] at hf ⊢
-    exact formula_alpha env a _ h hf
-  | .label _ a, g, φ, h, hf => by
+    exact formula_alpha env he a _ (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h hf
+  | .label _ a, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true] at h
     simp only [form] at hf ⊢
-    exact formula_alpha env a _ h hf
+    exact formula_alpha env he a _ (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h hf
 
-theorem formula_alpha (env : List (ν × ν)) : ∀ (f g : Efc.F ν Unit) {φ : UFormula S.voc},
+theorem formula_alpha (env : List (ν × ν)) (he : EnvIn X env) : ∀ (f g : Efc.F ν Unit) {φ : UFormula S.voc},
+    (∀ x ∈ Efc.F.allVars f, x ∈ X) → (∀ x ∈ Efc.F.allVars g, x ∈ X) →
     Efc.F.alpha env f g = true → formula N f = some φ →
     ∃ ψ, formula N g = some ψ ∧ Alpha (envN N env) φ ψ
-  | .mk f (), .mk g (), φ, h, hf => form_alpha env f g h hf
+  | .mk f (), .mk g (), φ, hX, hX', h, hf => form_alpha env he f g (fun x hx => hX x (by simpa [Efc.F.allVars] using hx))
+      (fun x hx => hX' x (by simpa [Efc.F.allVars] using hx)) h hf
 
-theorem conj_alpha (env : List (ν × ν)) : ∀ (fs gs : List (Efc.F ν Unit)) {φ : UFormula S.voc},
-    Efc.F.alphaList env fs gs = true → conj N fs = some φ →
+theorem conj_alpha (env : List (ν × ν)) (he : EnvIn X env) : ∀ (fs gs : List (Efc.F ν Unit)) {φ : UFormula S.voc},
+    (∀ x ∈ Efc.F.allVarsL fs, x ∈ X) → (∀ x ∈ Efc.F.allVarsL gs, x ∈ X) → Efc.F.alphaList env fs gs = true → conj N fs = some φ →
     ∃ ψ, conj N gs = some ψ ∧ Alpha (envN N env) φ ψ
-  | [], [], φ, _, hf => by
+  | [], [], φ, _, _, _, hf => by
     simp only [conj, Option.some.injEq] at hf; subst hf; exact ⟨_, rfl, .top _⟩
-  | [f], [g], φ, h, hf => by
+  | [f], [g], φ, hX, hX', h, hf => by
     simp only [Efc.F.alphaList, Bool.and_true] at h
-    exact formula_alpha env f g h hf
-  | f :: f2 :: fs, g :: g2 :: gs, φ, h, hf => by
+    exact formula_alpha env he f g (fun x hx => hX x (by rw [Efc.F.allVarsL, List.mem_append]; exact .inl hx)) (fun x hx => hX' x (by rw [Efc.F.allVarsL, List.mem_append]; exact .inl hx)) h hf
+  | f :: f2 :: fs, g :: g2 :: gs, φ, hX, hX', h, hf => by
     simp only [Efc.F.alphaList, Bool.and_eq_true] at h
     simp only [conj, Option.bind_eq_bind] at hf
     obtain ⟨x, hx, hf⟩ := bind_some hf
     obtain ⟨z, hz, hf⟩ := bind_some hf
     simp only [Option.some.injEq] at hf; subst hf
-    obtain ⟨x', hx', ex⟩ := formula_alpha env f g h.1 hx
-    obtain ⟨z', hz', ez⟩ := conj_alpha env (f2 :: fs) (g2 :: gs)
+    obtain ⟨x', hx', ex⟩ := formula_alpha env he f g (fun x hx => hX x (by rw [Efc.F.allVarsL, List.mem_append]; exact .inl hx)) (fun x hx => hX' x (by rw [Efc.F.allVarsL, List.mem_append]; exact .inl hx)) h.1 hx
+    obtain ⟨z', hz', ez⟩ := conj_alpha env he (f2 :: fs) (g2 :: gs) (fun x hx => hX x (by rw [Efc.F.allVarsL, List.mem_append]; exact .inr hx)) (fun x hx => hX' x (by rw [Efc.F.allVarsL, List.mem_append]; exact .inr hx))
       (by simp only [Efc.F.alphaList, Bool.and_eq_true]; exact h.2) hz
     exact ⟨_, by simp only [conj, hx', hz']; rfl, .and ex ez⟩
-  | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => by simp [Efc.F.alphaList] at h
-  | [_], _ :: _ :: _, _, h, _ | _ :: _ :: _, [_], _, h, _ => by simp [Efc.F.alphaList] at h
+  | [], _ :: _, _, _, _, h, _ | _ :: _, [], _, _, _, h, _ => by simp [Efc.F.alphaList] at h
+  | [_], _ :: _ :: _, _, _, _, h, _ | _ :: _ :: _, [_], _, _, _, h, _ => by simp [Efc.F.alphaList] at h
 
-theorem disj_alpha (env : List (ν × ν)) : ∀ (fs gs : List (Efc.F ν Unit)) {φ : UFormula S.voc},
-    Efc.F.alphaList env fs gs = true → disj N fs = some φ →
+theorem disj_alpha (env : List (ν × ν)) (he : EnvIn X env) : ∀ (fs gs : List (Efc.F ν Unit)) {φ : UFormula S.voc},
+    (∀ x ∈ Efc.F.allVarsL fs, x ∈ X) → (∀ x ∈ Efc.F.allVarsL gs, x ∈ X) → Efc.F.alphaList env fs gs = true → disj N fs = some φ →
     ∃ ψ, disj N gs = some ψ ∧ Alpha (envN N env) φ ψ
-  | [], [], φ, _, hf => by
+  | [], [], φ, _, _, _, hf => by
     simp only [disj, Option.some.injEq] at hf; subst hf; exact ⟨_, rfl, .neg (.top _)⟩
-  | [f], [g], φ, h, hf => by
+  | [f], [g], φ, hX, hX', h, hf => by
     simp only [Efc.F.alphaList, Bool.and_true] at h
-    exact formula_alpha env f g h hf
-  | f :: f2 :: fs, g :: g2 :: gs, φ, h, hf => by
+    exact formula_alpha env he f g (fun x hx => hX x (by rw [Efc.F.allVarsL, List.mem_append]; exact .inl hx)) (fun x hx => hX' x (by rw [Efc.F.allVarsL, List.mem_append]; exact .inl hx)) h hf
+  | f :: f2 :: fs, g :: g2 :: gs, φ, hX, hX', h, hf => by
     simp only [Efc.F.alphaList, Bool.and_eq_true] at h
     simp only [disj, Option.bind_eq_bind] at hf
     obtain ⟨x, hx, hf⟩ := bind_some hf
     obtain ⟨z, hz, hf⟩ := bind_some hf
     simp only [Option.some.injEq] at hf; subst hf
-    obtain ⟨x', hx', ex⟩ := formula_alpha env f g h.1 hx
-    obtain ⟨z', hz', ez⟩ := disj_alpha env (f2 :: fs) (g2 :: gs)
+    obtain ⟨x', hx', ex⟩ := formula_alpha env he f g (fun x hx => hX x (by rw [Efc.F.allVarsL, List.mem_append]; exact .inl hx)) (fun x hx => hX' x (by rw [Efc.F.allVarsL, List.mem_append]; exact .inl hx)) h.1 hx
+    obtain ⟨z', hz', ez⟩ := disj_alpha env he (f2 :: fs) (g2 :: gs) (fun x hx => hX x (by rw [Efc.F.allVarsL, List.mem_append]; exact .inr hx)) (fun x hx => hX' x (by rw [Efc.F.allVarsL, List.mem_append]; exact .inr hx))
       (by simp only [Efc.F.alphaList, Bool.and_eq_true]; exact h.2) hz
     exact ⟨_, by simp only [disj, hx', hz']; rfl, .neg (.and (.neg ex) (.neg ez))⟩
-  | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => by simp [Efc.F.alphaList] at h
-  | [_], _ :: _ :: _, _, h, _ | _ :: _ :: _, [_], _, h, _ => by simp [Efc.F.alphaList] at h
+  | [], _ :: _, _, _, _, h, _ | _ :: _, [], _, _, _, h, _ => by simp [Efc.F.alphaList] at h
+  | [_], _ :: _ :: _, _, _, _, h, _ | _ :: _ :: _, [_], _, _, _, h, _ => by simp [Efc.F.alphaList] at h
 end
 
 include hinj in
 /-- **A result of `convertVars` that passes the check means what its input means.** -/
-theorem convert_equiv {f g : Efc.F ν Unit} (h : Efc.F.alpha [] f g = true) {φ : UFormula S.voc}
+theorem convert_equiv {f g : Efc.F ν Unit} (hfX : ∀ x ∈ Efc.F.allVars f, x ∈ X)
+    (hgX : ∀ x ∈ Efc.F.allVars g, x ∈ X) (h : Efc.F.alpha [] f g = true) {φ : UFormula S.voc}
     (hf : formula N f = some φ) : ∃ ψ, formula N g = some ψ ∧ Equiv φ ψ := by
-  obtain ⟨ψ, hg, ha⟩ := formula_alpha hinj [] f g h hf
+  obtain ⟨ψ, hg, ha⟩ := formula_alpha hinj [] (fun p hp => by cases hp) f g hfX hgX h hf
   exact ⟨ψ, hg, alpha_equiv ha⟩
 
 end EnfflashVerified.Front

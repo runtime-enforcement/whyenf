@@ -757,4 +757,29 @@ def lformulaChecked (fixSince moderate : Bool) (f : TyFormula) : Except String (
   if !frontOutOk lf then throw "a let is left in the formula, or a body uses a later let"
   pure lf
 
+/-- The formulas of the front-end passes and the names they use: every variable name (of the
+    formulas, as typed and as the checks read them, and of the lets' parameters) and every event
+    name (free in the formula `pullLets` reads, and of the lets).  The proofs ask the numbering of
+    names to be injective on these lists only. -/
+def frontStages (fixSince moderate : Bool) (f : TyFormula) : Except String (List String × List String) := do
+  let f1 := pushNegs true f
+  let f2 ← convertVars f1
+  let f3 := (convertLets [] f2).run' []
+  let f4 := dropDeadParams [] f3
+  let f5 ← unrollLet moderate [] f4
+  let f6 := pushQuants [] f5
+  let f7 := acSimplify (simplify f6)
+  let (lets, g) ← (pullLets fixSince [] f7).run' 0
+  let fs := [f, f1, f2, f3, f4, f5, f6, f7, g, acSimplify g, stripAlways (acSimplify g)] ++
+    lets.map (·.body) ++ lets.map (acSimplify ·.body)
+  let vars := fs.flatMap (fun h => (F.allVars h).map (·.1) ++ (F.allVars (F.spec (Efc.erase h)) : List String)) ++
+    lets.flatMap (·.args.map (·.1.1))
+  pure (vars, F.freeEv f7 ++ lets.map (·.name))
+
+/-- The variable names and the event names of the front end (`frontStages`). -/
+def frontNames (fixSince moderate : Bool) (f : TyFormula) : List String × List String :=
+  match frontStages fixSince moderate f with
+  | .ok r => r
+  | .error _ => ([], [])
+
 end Efc
