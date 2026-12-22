@@ -275,14 +275,17 @@ def sortQuants (only : Option Bool) (quants : List (Bool × ν)) (fs : List (G �
   (g, o)
 
 mutual
-partial def addRelevantQuants (quants : List (Bool × ν)) (f : G ν) : G ν :=
+def addRelevantQuants (quants : List (Bool × ν)) (f : G ν) : G ν :=
   let vars := fv f
   pushQuants (quants.filter fun (_, x) => vars.contains x) f
+termination_by (sizeOf f, 1)
 
-partial def pushQuants (quants : List (Bool × ν)) (f : G ν) : G ν :=
+def pushQuants (quants : List (Bool × ν)) (f : G ν) : G ν :=
   let negq (qs : List (Bool × ν)) := qs.map fun (b, x) => (!b, x)
-  let form : Form ν Unit := match f.form with
-    | .TT | .FF | .eqConst .. | .pred .. | .pred' .. => addQuants f.form quants
+  match f with
+  | .mk form0 info =>
+  let form : Form ν Unit := match form0 with
+    | .TT | .FF | .eqConst .. | .pred .. | .pred' .. => addQuants form0 quants
     | .flet r e vs g h => .flet r e vs (pushQuants [] g) (pushQuants quants h)
     | .flet' r e vs g h => .flet' r e vs (pushQuants [] g) (pushQuants quants h)
     | .agg s op x y g => addQuants (.agg s op x y (pushQuants [] g)) quants
@@ -290,10 +293,10 @@ partial def pushQuants (quants : List (Bool × ν)) (f : G ν) : G ν :=
     | .neg g => .neg (pushQuants (negq quants) g)
     | .and s fs =>
       let (glob, one) := sortQuants none quants fs
-      addQuants (.and s (fs.map (addRelevantQuants one))) glob
+      addQuants (.and s (fs.attach.map fun ⟨g, _⟩ => addRelevantQuants one g)) glob
     | .or s fs =>
       let (glob, one) := sortQuants none quants fs
-      addQuants (.or s (fs.map (addRelevantQuants one))) glob
+      addQuants (.or s (fs.attach.map fun ⟨g, _⟩ => addRelevantQuants one g)) glob
     | .imp s g h =>
       let (glob, one) := sortQuants none quants [g, h]
       addQuants (.imp s (addRelevantQuants (negq one) g) (addRelevantQuants one h)) glob
@@ -315,7 +318,14 @@ partial def pushQuants (quants : List (Bool × ν)) (f : G ν) : G ν :=
     | .until s i g h => addQuants (.until s i (pushQuants [] g) (pushQuants [] h)) quants
     | .type g ty => .type (pushQuants quants g) ty
     | .label s g => .label s (pushQuants quants g)
-  .mk form f.info
+  .mk form info
+termination_by (sizeOf f, 0)
+decreasing_by
+  all_goals first
+    | (apply Prod.Lex.right; omega)
+    | (apply Prod.Lex.left; simp_wf; omega)
+    | (apply Prod.Lex.left; simp_wf
+       have := List.sizeOf_lt_of_mem ‹_ ∈ fs›; omega)
 end
 
 /-- `simplify`. -/
