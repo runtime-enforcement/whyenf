@@ -800,14 +800,14 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
         let (innerIs, innerFs) := destructNexts g
         let is := i :: innerIs
         let fs := g :: innerFs
-        let chainOk := is.length ≤ 1 || !is.any Interval.isBounded
+        let chainOk := is.length ≤ 1 || is.all fun i => !Enf.Interval.isBounded i && i.hasZero
         let is := is.map (setB ctx.b)
         let g := fs.getLast?.getD g
         match wrapS .one (← aux ctx m t g) with
         | .impossible e => pure (.impossible e)
         | .possible sols =>
           let sols := if !chainOk then [] else sols
-          match ← liftE (nextClauses is true sols) with
+          match (← liftE (nextClauses is true sols)).filter (!·.1.isEmpty) with
           | [] => pure (.impossible (.formula (some "next") g t))
           | sols => ok sols
       else pure (.impossible (.formula none f t))
@@ -1018,10 +1018,11 @@ def replay (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) (d : Deriv) : Option 
       let (innerIs, innerFs) := destructNexts g
       let is := i :: innerIs
       let fs := g :: innerFs
-      let chainOk := is.length ≤ 1 || !is.any Interval.isBounded
+      let chainOk := is.length ≤ 1 || is.all fun i => !Enf.Interval.isBounded i && i.hasZero
       let is := is.map (setB ctx.b)
       let g := fs.getLast?.getD g
-      if !chainOk then none else (replay ctx m t g d).bind (nextCls is)
+      if !chainOk then none else
+        (replay ctx m t g d).bind (nextCls is) |>.bind fun cls => if cls.isEmpty then none else some cls
     else none
   | true, false, .label s g, .one d =>
     (replay ctx m t g d).map (List.map fun cl => { cl with labels := s :: cl.labels })

@@ -130,6 +130,15 @@ formula is refused, and with `B` suppressable the program causes `A()` and suppr
 No program of the tests changes. Found while designing the check of the compiler's
 derivations (C3, `../lean-verified/README.md`).
 
+## Fixed: chains of `NEXT`
+
+A caused chain `○_{I₁} … ○_{Iₙ} φ` (n ≥ 2) became the effects of `φ` n time-points later
+(`[next n]`) when every interval was unbounded, but holds then only if each gap is in its
+interval: `NEXT[0,*) NEXT[5,*) B(1)` caused `B(1)` two time-points later even if the second
+came less than 5 seconds after the first. Such a chain is now enforced only if every interval
+is `[0,∞)` (the OCaml compiler, `src/enforceability.ml`, has the same check: not changed
+there). A caused `NEXT` also needs a clause. The `.ef` of all 332 test programs is unchanged.
+
 ## Fixed: the simplifier
 
 Proving that `acSimplify` keeps the meaning of formulas (`acSimplify_sound`,

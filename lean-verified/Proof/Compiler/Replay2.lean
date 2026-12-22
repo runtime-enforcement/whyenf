@@ -3,7 +3,7 @@
   the rules of the logic (`Logic.Rw`) derive for the formula (`replay_sound`).
 -/
 import Proof.Compiler.Subst
-import Proof.Compiler.Guard
+import Proof.Compiler.Future
 
 namespace EnfflashVerified
 open Paper Efc Logic
@@ -35,6 +35,7 @@ structure Hyp (P : Str S.voc.toSignature → Prop) (Γ : Set (Obl S.voc)) (N : N
   letS : ∀ (e : String) df, m.find e = some df → (N.ev e, N.ev s!"Sup_{e}", Sign.minus) ∈ Γ
   fixCau : ∀ (e : String) b, Enf.fixPredicateNames m b s!"Cau_{e}" = s!"Cau_{e}"
   fixSup : ∀ (e : String) b, Enf.fixPredicateNames m b s!"Sup_{e}" = s!"Sup_{e}"
+  fixIdem : FixIdem m
 
 /-- The conclusion of `replay_sound` for the derivation `d`. -/
 def RS (P : Str S.voc.toSignature → Prop) (Γ : Set (Obl S.voc)) (N : Names Efc.TVar V) (ctx : Enf.Ctx)
@@ -601,7 +602,26 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
   -- causing a universal: refused
   · cases h0
   -- causing an eventually
-  · sorry
+  · rename_i i g held d' hc hs hform
+    rw [hform] at hφ
+    simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hφ
+    obtain ⟨I, hI, φg, hφg, rfl⟩ := hφ
+    have hpg : g.plain = true := by rw [plain_form, hform] at hp; simpa [Efc.Form.plain] using hp
+    simp only [Option.bind_eq_some_iff] at h0
+    obtain ⟨cs1, h1, cls, hev, hck⟩ := h0
+    obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_ev held d') t g cs1 φg h1 hpg hφg (hi.mono (by vsub))
+    have hcs1 := h1
+    rw [Enf.replay.eq_def] at hcs1; simp only [Option.map_eq_some_iff] at hcs1
+    obtain ⟨cs1', -, rfl⟩ := hcs1
+    rw [fixSols_one] at hcov hev
+    split at hck
+    · rename_i hz
+      cases hck
+      rw [modeOf_C hc] at hr ⊢
+      obtain ⟨𝒞', hr', C', hC', hcov'⟩ :=
+        ev_sound H.fixIdem (N.dom (.int 0)) hI hr hC hcov hev (by simpa using hz)
+      exact ⟨hpr, 𝒞', hr', C', hC', hcov'⟩
+    · cases hck
   -- causing an until
   · rename_i s' i g h d' hc hs hform
     rw [hform] at hφ
@@ -766,7 +786,26 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
     rw [modeOf_S hc] at hr ⊢
     exact ⟨hpr, 𝒞, .exS _ hr, C, hC, covers_quantCls H.dom hcov hq⟩
   -- suppressing an always
-  · sorry
+  · rename_i i g held d' hc hs hform
+    rw [hform] at hφ
+    simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hφ
+    obtain ⟨I, hI, φg, hφg, rfl⟩ := hφ
+    have hpg : g.plain = true := by rw [plain_form, hform] at hp; simpa [Efc.Form.plain] using hp
+    simp only [Option.bind_eq_some_iff] at h0
+    obtain ⟨cs1, h1, cls, hev, hck⟩ := h0
+    obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_ev held d') t g cs1 φg h1 hpg hφg (hi.mono (by vsub))
+    have hcs1 := h1
+    rw [Enf.replay.eq_def] at hcs1; simp only [Option.map_eq_some_iff] at hcs1
+    obtain ⟨cs1', -, rfl⟩ := hcs1
+    rw [fixSols_one] at hcov hev
+    split at hck
+    · rename_i hz
+      cases hck
+      rw [modeOf_S hc] at hr ⊢
+      obtain ⟨𝒞', hr', C', hC', hcov'⟩ :=
+        ev_sound H.fixIdem (N.dom (.int 0)) hI (.neg hr : Rw Γ P .C (.neg φg) 𝒞) hC hcov hev (by simpa using hz)
+      exact ⟨hpr, 𝒞', (.neg hr' : Rw Γ P .S (.neg (.«until» I .top (.neg φg))) 𝒞'), C', hC', hcov'⟩
+    · cases hck
   -- suppressing an until
   · rename_i s' i g h d' hc hs hform
     rw [hform] at hφ
