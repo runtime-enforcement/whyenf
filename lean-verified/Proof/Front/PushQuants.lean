@@ -392,6 +392,18 @@ theorem sortQuants_sub (onl : Option Bool) (qs : List (Bool × ν)) (fs : List (
   obtain ⟨b, P, Bl, h1, -, -, -, h5⟩ := sortQuants_spec onl qs fs
   intro q hq; rw [h5] at hq; rw [h1]; exact List.mem_append_right _ (List.mem_filter.1 hq).1
 
+theorem sortQuants_congr (onl : Option Bool) (qs : List (Bool × ν)) {fs fs' : List (G ν)}
+    (h : ∀ x, (fs.filter fun f => (fv f).contains x).length = (fs'.filter fun f => (fv f).contains x).length) :
+    sortQuants onl qs fs = sortQuants onl qs fs' := by
+  unfold sortQuants; simp only [h]
+
+theorem neg_len (g h : G ν) (x : ν) :
+    ([F.mk (.neg g) (), h].filter fun f => (fv f).contains x).length =
+      ([g, h].filter fun f => (fv f).contains x).length := by
+  have e : fv (F.mk (.neg g) ()) = fv g := rfl
+  simp only [List.filter_cons, List.filter_nil, e]
+  split <;> split <;> rfl
+
 theorem attach_map {α β : Type} (l : List α) (F : α → β) : (l.attach.map fun ⟨g, _⟩ => F g) = l.map F := by
   induction l with
   | nil => rfl
@@ -539,7 +551,124 @@ theorem push_equiv [Nonempty S.voc.𝔻] (f : G ν) (qs : List (Bool × ν)) (φ
           (fun b B B2 ps h1 h2 h4 h5 => blk_disj (Voc := S.voc) b B B2 ps h1 h2 h4 h5) fs φs hφs qs hqs hfs ih
         rw [disj_of N h1]
         exact ⟨_, rfl, h2⟩
-  | _ => rw [h0] at hf hV; sorry
+  | prev i g =>
+    rw [h0] at hf hV
+    simp only [formula] at hf ⊢
+    rw [form_addQuants]
+    simp only [form, Option.bind_eq_bind, addRel_eq] at hf ⊢
+    obtain ⟨I, hI, hf⟩ := bind_some hf
+    obtain ⟨a, ha, hf⟩ := bind_some hf
+    simp only [Option.some.injEq] at hf; subst hf
+    obtain ⟨ψa, hψa, ea⟩ := push_equiv g (((sortQuants (some false) qs [g]).2).filter fun q => (fv g).contains q.2) a ha
+      (fun q hq => hqs q (sortQuants_sub _ qs [g] q (List.mem_filter.1 hq).1))
+      (fun x hx => hV x (by simp [F.allVars, Form.allVars, hx]))
+    simp only [hI, hψa, Option.bind_some, Option.map_some]
+    refine ⟨_, rfl, ?_⟩
+    exact temp_case N false (UFormula.prev I) (fun B O φ hO => prev_blk I B O φ hO) (fun e => Equiv.prev I e) g qs _ _
+      (sortQuants_spec _ qs [g]) a ψa ea
+  | once i g =>
+    rw [h0] at hf hV
+    simp only [formula] at hf ⊢
+    rw [form_addQuants]
+    simp only [form, Option.bind_eq_bind, addRel_eq] at hf ⊢
+    obtain ⟨I, hI, hf⟩ := bind_some hf
+    obtain ⟨a, ha, hf⟩ := bind_some hf
+    simp only [Option.some.injEq] at hf; subst hf
+    obtain ⟨ψa, hψa, ea⟩ := push_equiv g (((sortQuants (some false) qs [g]).2).filter fun q => (fv g).contains q.2) a ha
+      (fun q hq => hqs q (sortQuants_sub _ qs [g] q (List.mem_filter.1 hq).1))
+      (fun x hx => hV x (by simp [F.allVars, Form.allVars, hx]))
+    simp only [hI, hψa, Option.bind_some, Option.map_some]
+    refine ⟨_, rfl, ?_⟩
+    exact temp_case N false (UFormula.once I) (fun B O φ hO => once_blk I B O φ hO) (fun e => Equiv.since I (Equiv.refl _) e) g qs _ _
+      (sortQuants_spec _ qs [g]) a ψa ea
+  | historically i g =>
+    rw [h0] at hf hV
+    simp only [formula] at hf ⊢
+    rw [form_addQuants]
+    simp only [form, Option.bind_eq_bind, addRel_eq] at hf ⊢
+    obtain ⟨I, hI, hf⟩ := bind_some hf
+    obtain ⟨a, ha, hf⟩ := bind_some hf
+    simp only [Option.some.injEq] at hf; subst hf
+    obtain ⟨ψa, hψa, ea⟩ := push_equiv g (((sortQuants (some true) qs [g]).2).filter fun q => (fv g).contains q.2) a ha
+      (fun q hq => hqs q (sortQuants_sub _ qs [g] q (List.mem_filter.1 hq).1))
+      (fun x hx => hV x (by simp [F.allVars, Form.allVars, hx]))
+    simp only [hI, hψa, Option.bind_some, Option.map_some]
+    refine ⟨_, rfl, ?_⟩
+    exact temp_case N true (UFormula.historically I) (fun B O φ hO => hist_blk I B O φ hO) (fun e => (Equiv.since I (Equiv.refl _) e.neg).neg) g qs _ _
+      (sortQuants_spec _ qs [g]) a ψa ea
+  | imp s g h =>
+    rw [h0] at hf hV
+    simp only [formula] at hf ⊢
+    rw [form_addQuants]
+    simp only [form, Option.bind_eq_bind, addRel_eq] at hf ⊢
+    obtain ⟨a, ha, hf⟩ := bind_some hf
+    obtain ⟨c, hc, hf⟩ := bind_some hf
+    simp only [Option.some.injEq] at hf; subst hf
+    let ng : G ν := F.mk (.neg g) ()
+    have hsq : sortQuants none qs [ng, h] = sortQuants none qs [g, h] :=
+      sortQuants_congr none qs (neg_len g h)
+    have hφs : List.Forall₂ (fun f φ => formula N f = some φ) [ng, h] [.neg a, c] :=
+      .cons (by simp [ng, formula, form, ha]) (.cons hc .nil)
+    have hfs : ∀ g' ∈ [ng, h], ∀ x ∈ fv g', x ∈ Vs := by
+      intro g' hg' x hx
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hg'
+      rcases hg' with rfl | rfl
+      · exact hV x (by simp [F.allVars, Form.allVars, fv_allVars g x (show x ∈ fv g from hx)])
+      · exact hV x (by simp [F.allVars, Form.allVars, fv_allVars _ x hx])
+    have hsub : ∀ q ∈ (sortQuants none qs [ng, h]).2, q.2 ∈ Vs := fun q hq =>
+      hqs q (sortQuants_sub none qs _ q hq)
+    -- the formula with `g` negated
+    have ihg : ∀ Q : List (Bool × ν), (∀ q ∈ Q, q.2 ∈ Vs) → ∃ ψ : UFormula S.voc,
+        formula N (pushQuants (Q.map fun (b, x) => (!b, x)) g) = some ψ ∧
+        Equiv (.neg ψ) (qU (qE N Q) (.neg a)) := by
+      intro Q hQ
+      obtain ⟨ψg, hψg, eg⟩ := push_equiv g (Q.map fun (b, x) => (!b, x)) a ha
+        (by intro q hq; obtain ⟨⟨b', x'⟩, hq', rfl⟩ := List.mem_map.1 hq; exact hQ (b', x') hq')
+        (fun x hx => hV x (by simp [F.allVars, Form.allVars, hx]))
+      rw [qE_negq] at eg
+      exact ⟨ψg, hψg, eg.neg.trans (neg_qU _ a)⟩
+    have ihh : ∀ Q : List (Bool × ν), (∀ q ∈ Q, q.2 ∈ Vs) → ∃ ψ : UFormula S.voc,
+        formula N (pushQuants Q h) = some ψ ∧ Equiv ψ (qU (qE N Q) c) := fun Q hQ =>
+      push_equiv h Q c hc hQ (fun x hx => hV x (by simp [F.allVars, Form.allVars, hx]))
+    have ih : ∀ g' ∈ [ng, h], ∀ φ : UFormula S.voc, formula N g' = some φ → ∃ ψ : UFormula S.voc,
+        formula N (pushQuants (((sortQuants none qs [ng, h]).2).filter fun q => (fv g').contains q.2) g') = some ψ ∧
+        Equiv ψ (qU (qE N (((sortQuants none qs [ng, h]).2).filter fun q => (fv g').contains q.2)) φ) := by
+      intro g' hg' φ' hφ'
+      have hQ : ∀ q ∈ ((sortQuants none qs [ng, h]).2).filter (fun q => (fv g').contains q.2), q.2 ∈ Vs :=
+        fun q hq => hsub q (List.mem_filter.1 hq).1
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hg'
+      rcases hg' with rfl | rfl
+      · have : φ' = .neg a := by
+          simp only [ng, formula, form, Option.bind_eq_bind, ha, Option.bind_some, Option.some.injEq] at hφ'
+          exact hφ'.symm
+        subst this
+        obtain ⟨ψg, hψg, eg⟩ := ihg _ hQ
+        refine ⟨.neg ψg, ?_, eg⟩
+        rw [pushQuants.eq_def]
+        simp only [ng, formula, form, Option.bind_eq_bind, hψg, Option.bind_some]
+      · rw [hc] at hφ'; cases hφ'
+        exact ihh _ hQ
+    obtain ⟨ψs, h1, h2⟩ := list_case N hid Vs hinj disjU disjU_congr
+      (fun b B B2 ps h1 h2 h4 h5 => blk_disj (Voc := S.voc) b B B2 ps h1 h2 h4 h5) [ng, h] [.neg a, c] hφs
+      qs hqs hfs ih
+    rw [hsq] at h1 h2
+    obtain ⟨ψ1, ψ2, rfl⟩ : ∃ ψ1 ψ2, ψs = [ψ1, ψ2] := by
+      rcases h1 with _ | ⟨_, _ | ⟨_, h1⟩⟩; cases h1; exact ⟨_, _, rfl⟩
+    simp only [List.map_cons, List.map_nil] at h1
+    obtain ⟨h1a, h1b⟩ : _ ∧ _ := ⟨(List.forall₂_cons.1 h1).1, (List.forall₂_cons.1 (List.forall₂_cons.1 h1).2).1⟩
+    have hfg : fv ng = fv g := rfl
+    rw [hfg, pushQuants.eq_def] at h1a
+    simp only [ng, formula, form, Option.bind_eq_bind] at h1a
+    obtain ⟨ψg, hψg, h1a⟩ := bind_some h1a
+    simp only [Option.some.injEq] at h1a; subst h1a
+    have hnegq : (((sortQuants none qs [g, h]).2.map fun (b, x) => (!b, x)).filter
+          fun q => (fv g).contains q.2) =
+        (((sortQuants none qs [g, h]).2.filter fun q => (fv g).contains q.2).map fun (b, x) => (!b, x)) := by
+      rw [List.filter_map]; congr 1
+    simp only [hnegq, hψg, h1b, Option.bind_some, Option.map_some]
+    refine ⟨_, rfl, ?_⟩
+    exact (qU_congr _ (imp_disj ψg ψ2)).trans (h2.trans (qU_congr _ (imp_disj a c).symm))
+
 termination_by sizeOf f
 decreasing_by
   all_goals (simp_wf; subst_vars; first | (simp; omega) | (have := List.sizeOf_lt_of_mem ‹_ ∈ _›; simp; omega))
