@@ -117,6 +117,7 @@ import Proof.EngineLet
 import Proof.Compiler.KeptLet
 import Proof.Compiler.SnowExact
 import Proof.Compiler.KeptTable
+import Proof.Compiler.WindowLoad
 import Proof.Compiler.SnowRev
 import Proof.Compiler.Top
 import Proof.Compiler.ExcuseEf

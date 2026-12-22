@@ -5,6 +5,7 @@
   excuses.
 -/
 import Proof.Compiler.LoadProg
+import Proof.Compiler.LoadWindow
 
 namespace EnfflashVerified.LoadProof
 open Efc Efc.Load
@@ -274,7 +275,8 @@ theorem load_full {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l)
       (∀ n o, sf.orders.find n = some o → ∃ it ∈ pg.items, aggName it = some n) ∧
       SecsOf s0 sf l.prog.excuses pg.rules.toArray pg.sections.flatten l.prog.sections ∧
       l.prog.excuses[0]? = some [] ∧
-      ∀ i < pg.rules.length, i ∈ pg.sections.flatten.flatMap (·.2) := by
+      (∀ i < pg.rules.length, i ∈ pg.sections.flatten.flatMap (·.2)) ∧
+      l.windows = pg.items.flatMap (winEntries sf) := by
   unfold load at h
   split at h
   · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
@@ -314,8 +316,9 @@ theorem load_full {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l)
   have hord : t7.orders = t2.orders := by
     rw [((s6.trans s7) hok5).2.2, (s5 hok2).2.2]
   obtain ⟨hpre, -, l, hsecs, hfrom⟩ := sectionList_out hok6 (by simp) h13
+  have hwin := items_windows h11 hok5 s7
   refine ⟨t5, t7, hok5, s6.trans s7, (s7 hok6).2.1, by rw [← hl], fun d hd => ?_, fun it hit => ?_,
-    fun n o hn => ?_, ?_, ?_, hin'⟩
+    fun n o hn => ?_, ?_, ?_, hin', by rw [← hl]; simpa using hwin⟩
   · rw [← hl] at hd
     rcases o1 d hd with hd' | r'
     · simp at hd'
