@@ -153,6 +153,21 @@ The simplifier is now total (mutual structural recursion), and the steps of its
 `and`/`or` case have names (`andStep`, `disjunctsOf`, `finishAnd`, and their duals) so that
 the proof can refer to them.
 
+## Restricted: what `replay` accepts
+
+`replay`, which rebuilds the clauses of a derivation for the proof (C3), now refuses two
+derivations that no formula of the benchmarks uses (the `.ef` of all 332 test programs is
+unchanged), so the compiler fails on them instead:
+
+- causing `FORALL x. g` directly (normalization makes it `NOT EXISTS x. NOT g`, a let);
+- pulling the guard of a variable out of a trigger that has a quantifier (`quantStep`,
+  checked at each variable): pulling a guard out of `EXISTS y. f` makes `y` free in the
+  trigger, which is sound only if no other variable of the clause is named `y`.
+
+`Trigger.dedup` drops a list of guards for one that subsumes it if that one is shorter, or as
+long and earlier (it was: shorter or earlier), so that a list that holds always keeps one
+that holds; `Term.subst` is total.
+
 ## The check: termination of `fixpoint` sections, finitely many values
 
 `Check.flowOk l stable` (run by `Check.run` with the functions declared strict in the

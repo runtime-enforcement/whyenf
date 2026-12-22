@@ -530,7 +530,18 @@ is left relates them to the formula the compiler was given.
   aggregation or let inside) and does not add free variables, given that equal constants
   (`Dom.beq`) are the same value. On the way, the compiler's simplifier was made total, its
   `and`/`or` steps were given names (`andStep`, `finishAnd`, …), and five of its rewrites
-  were found unsound and fixed (see `../lean-compiler/README.md`). Each rule of the program is then weaker
+  were found unsound and fixed (see `../lean-compiler/README.md`). `replay_sound`
+  (`Replay2.lean`) is proved for every case but `EVENTUALLY`, `ALWAYS` and `NEXT`: the
+  clauses of each step are covered (`Covers`: each logic clause has a compiler clause whose
+  trigger it implies and whose effect is its own) by an alternative that `Rw` derives. Its
+  parts: filters (`covers_filterCls`), picks among disjuncts and conjuncts (`disj_pick`,
+  `conj_pick`), tensors of conjunctions (`conj_tensor`), `until` through `untilC0`,
+  `untilS` and `imply`; substituting a dummy constant for a caused `∃x`
+  (`Subst.lean`, `subst_sound`, given that `N.var` is injective on the variables of the
+  formula); guard pulling for a suppressed `∃x` (`Guard.lean`, `covers_quantCls`, through
+  `pushNegs_sound` in `PushNegs.lean`, the polarity invariant of `pullGuardAux` and
+  `dedup_ok`). Two derivations that no benchmark uses are refused by `replay` instead (see
+  `../lean-compiler/README.md`). Each rule of the program is then weaker
   than a clause of the derivation (`Weaker`), and `bridge_rule`, `os_sat_out`,
   `oblsem_list` and `enforced_always` give `□φ` on the output.
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
