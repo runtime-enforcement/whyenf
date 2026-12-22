@@ -357,3 +357,7 @@ an aggregation's rows with their columns reordered, and a rule's arguments are n
 No effect may suppress an obligation event (`supEffectsOk`): obligations are only caused, and
 the logic's structure with virtual obligation events keeps what a suppression does only for the
 other events.
+
+The triggers of the lets' clauses are checked too (`letTriggersReservedOk`): each conjunction of
+guards but its first atom, the let's own request that `typeLetAuxSols` puts there, and the
+filter name no obligation.

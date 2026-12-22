@@ -1248,6 +1248,13 @@ def triggersReservedOk (tnf : TNFormula) : Bool :=
   (tnf.clauses.take tnf.mainCount).all fun c =>
     (fNames (triggerFormula c.trigger)).all fun n => !(isPrefix (san n) "Cau_" || isPrefix (san n) "Sup_")
 
+/-- No trigger of a clause of a let reads an obligation, but for the let's own request, which
+    `typeLetAuxSols` puts first in each conjunction of guards. -/
+def letTriggersReservedOk (tnf : TNFormula) : Bool :=
+  (tnf.clauses.drop tnf.mainCount).all fun c =>
+    c.trigger.guards.all (fun fs => (fNamesL fs.tail).all (!reservedName ·)) &&
+      (fNames c.trigger.filter).all (!reservedName ·)
+
 /-- No argument of a held let is named as the variables the validation filter adds. -/
 def heldArgsOk (tnf : TNFormula) : Bool :=
   tnf.clauses.all fun c => c.effects.all fun e => match Effect.held e with
@@ -1285,6 +1292,7 @@ def reservedCheck (sg : Sig) (tnf : TNFormula) : Except String Unit :=
   else if !oblEffectsOk tnf then throw "an obligation is not that of a let"
   else if !startFree tnf then throw "a variable is named _start"
   else if !supEffectsOk tnf then throw "an obligation (Cau_…, Sup_…) is suppressed"
+  else if !letTriggersReservedOk tnf then throw "a trigger of a let reads an obligation (Cau_…, Sup_…)"
   else pure ()
 
 def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Program := do
