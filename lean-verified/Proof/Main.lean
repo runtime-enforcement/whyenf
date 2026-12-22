@@ -98,5 +98,6 @@ import Proof.RuleStatic
 import Proof.Compiler.RuleChain
 import Proof.Logic.WithObl
 import Proof.Compiler.ArgVars
+import Proof.Compiler.Trigger
 import Proof.Compiler.ExcuseEf
 import Proof.Final
