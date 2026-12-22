@@ -833,7 +833,10 @@ is left relates them to the formula the compiler was given.
   `transfer` (`Logic/Transfer.lean`) puts these together: from the main formula at every
   time-point of `S'` and `ChainOk`, any `φ` without let names that follows from `□ letins L f` on
   structures without let events holds on `S'` — `readback_sound_lets`'s transfer, up to the normal
-  forms.
+  forms. Since a let adds its body's models to the events of its name (`Str.extend`), the end
+  theorem needs inputs without events named like a let: the run's invariant (`Out`) records that
+  each output event is an input event (`inputs ρ`) or caused, and causable (`REv.InDB`), so a
+  name neither in the input nor causable has no output event (`out_free`).
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
   rewrite the formula: each rewrite must keep its meaning.
 

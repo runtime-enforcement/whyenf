@@ -12,6 +12,7 @@ namespace EnfflashVerified.Trace
 open Paper EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary} (X : XProgram Voc)
+variable {In : Set (Event Voc.toSignature)}
 
 /-- The state before the time-point `n` of the chain `tps` that ends with `st`. -/
 def stateAt (tps : List (TP Voc × DB Voc.toSignature)) (st : XState Voc) (n : ℕ) : XState Voc :=
@@ -162,9 +163,9 @@ theorem proLoop_log : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XSt
     {tps : List (TP Voc × DB Voc.toSignature)} {nus : List (ℕ × ℕ)}
     {σ' : Trace Voc.toSignature} {st' : XState Voc},
     ts.Pairwise (· < ·) → (∀ t ∈ ts, t₁ ≤ t) → (∀ e ∈ nus, ∀ t ∈ ts, e.1 < t) →
-    InvW X σ st t₁ tps → NuLog X tps st nus → LastLog tps nus →
+    InvW X Cau In σ st t₁ tps → NuLog X tps st nus → LastLog tps nus →
     (enforcer X Cau Sup).proLoop ts (some st, σ) = some (some st', σ') →
-    ∃ t₁' ext nus', InvW X σ' st' t₁' (tps ++ ext) ∧ NuLog X (tps ++ ext) st' (nus ++ nus') ∧
+    ∃ t₁' ext nus', InvW X Cau In σ' st' t₁' (tps ++ ext) ∧ NuLog X (tps ++ ext) st' (nus ++ nus') ∧
       LastLog (tps ++ ext) (nus ++ nus') ∧
       (∀ t ∈ ts, ∃ n, (t, n) ∈ nus') ∧ (∀ e ∈ nus', e.1 ∈ ts) ∧ (t₁' = t₁ ∨ t₁' ∈ ts)
   | [], _, _, _, _, _, _, _, _, _, _, hI, hL, hLL, h => by
@@ -216,7 +217,7 @@ theorem proLoop_log : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XSt
         split_ifs at h with hC
         · dsimp only at h
           obtain ⟨σ₁, hσ₁, h⟩ := Option.bind_eq_some_iff.1 h
-          have hI₁ := nu_inv X hI (hle t List.mem_cons_self) hn hσ₁
+          have hI₁ := nu_inv X Cau hI (hle t List.mem_cons_self) hn hσ₁ hC
           have hlen : σ.len = tps.length := by rw [len_fin hI.2.1]; simp
           have hL₁ := nulog_ins X (st' := st'') hL hle' (fun e he => hnus e he t List.mem_cons_self)
             (⟨st.T, st.Ω, true, σ.len, t, fixedEvents X σ.len,
@@ -250,11 +251,11 @@ theorem proLoop_log : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XSt
     the next; its first time-point is that of its input. -/
 theorem iter_log {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ) {σ0 : Trace Voc.toSignature}
     {st0 : XState Voc} {t₁ : ℕ} {tps : List (TP Voc × DB Voc.toSignature)} {nus : List (ℕ × ℕ)}
-    (hI : InvW X σ0 st0 t₁ tps) (hL : NuLog X tps st0 nus) (hLL : LastLog tps nus)
+    (hI : InvW X Cau In σ0 st0 t₁ tps) (hL : NuLog X tps st0 nus) (hLL : LastLog tps nus)
     (hnus : ∀ e ∈ nus, e.1 < ρ.τ k)
-    (ht₁ : t₁ ≤ ρ.τ k) {σ : Trace Voc.toSignature} {st : XState Voc}
+    (ht₁ : t₁ ≤ ρ.τ k) (hIn : ∀ k, ρ.D k ⊆ In) {σ : Trace Voc.toSignature} {st : XState Voc}
     (h : (enforcer X Cau Sup).iter ρ k (some st0, σ0) = some (some st, σ)) :
-    ∃ t₁' x ext nus', InvW X σ st t₁' (tps ++ x :: ext) ∧ NuLog X (tps ++ x :: ext) st (nus ++ nus') ∧
+    ∃ t₁' x ext nus', InvW X Cau In σ st t₁' (tps ++ x :: ext) ∧ NuLog X (tps ++ x :: ext) st (nus ++ nus') ∧
       LastLog (tps ++ x :: ext) (nus ++ nus') ∧ t₁' ≤ ρ.τ (k + 1) ∧ x.1.τ = ρ.τ k ∧
       (∀ t, ρ.τ k ≤ t → t < ρ.τ (k + 1) → ∃ n, (t, n) ∈ nus') ∧
       (∀ e ∈ nus', ρ.τ k ≤ e.1 ∧ e.1 < ρ.τ (k + 1)) := by
@@ -269,7 +270,7 @@ theorem iter_log {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ) 
     simp only [hm] at h
     split_ifs at h with hCN
     · obtain ⟨σ1, hσ1, h⟩ := Option.bind_eq_some_iff.1 h
-      have hI₁ := mu_inv X hI ht₁ hm hσ1
+      have hI₁ := mu_inv X Cau hI ht₁ hm hσ1 (hIn k) hCN.1
       have hL₁ := nulog_snoc X (st' := st') hL
         (⟨st0.T, st0.Ω, false, σ0.len, ρ.τ k, Event.raw '' ρ.D k ∪ fixedEvents X σ0.len,
           required X st0 (ρ.τ k) (.tp, σ0.len), st'.Ω, C, N⟩, (ρ.D k \ REv.toDB N) ∪ REv.toDB C)

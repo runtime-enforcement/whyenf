@@ -20,6 +20,19 @@ theorem out_τ {σ' : Trace Voc.toSignature} (h : (enforcer X Cau Sup).out ρ = 
     σ'.τ j = τI X Cau Sup hρ hall j := by
   simp [Trace.τ, out_at_get X Cau Sup hρ hall h j, τI]
 
+include hρ hall in
+/-- **A name that is not in the input and not causable has no event in the output.** -/
+theorem out_free {σ' : Trace Voc.toSignature} (h : (enforcer X Cau Sup).out ρ = some σ') {e : Voc.ℰ}
+    (hin : ∀ k, ∀ ev ∈ ρ.D k, ev.e ≠ e) (hcau : e ∉ Cau) (j : ℕ) :
+    ∀ ev ∈ σ'.D j, ev.e ≠ e := by
+  intro ev hev he
+  obtain ⟨⟨Din, hDin, -, hout, hC⟩, _⟩ := out_at X Cau Sup hρ hall j
+  rw [out_D X Cau Sup hρ hall h j, hout] at hev
+  rcases hev with ⟨hev, -⟩ | hev
+  · obtain ⟨k, hk⟩ := hDin hev
+    exact hin k ev hk he
+  · exact hcau (he ▸ (hC _ hev).1)
+
 /-- **The events done are those of the output trace**: caused, the event is in the output
     database; suppressed, it is not, if nothing is both caused and suppressed. -/
 theorem done_sat {σ' : Trace Voc.toSignature} (h : (enforcer X Cau Sup).out ρ = some σ') (j : ℕ)
@@ -29,7 +42,7 @@ theorem done_sat {σ' : Trace Voc.toSignature} (h : (enforcer X Cau Sup).out ρ 
     (hts : Term.evalList v ts = some a) :
     (α = .plus → (UFormula.pred p ts).sat σ'.toStr v j) ∧
       (α = .minus → ¬ (UFormula.pred p ts).sat σ'.toStr v j) := by
-  obtain ⟨⟨Din, _, hout⟩, _⟩ := out_at X Cau Sup hρ hall j
+  obtain ⟨⟨Din, -, _, hout, -⟩, _⟩ := out_at X Cau Sup hρ hall j
   have hD := out_D X Cau Sup hρ hall h j
   refine ⟨fun hα => ?_, fun hα => ?_⟩
   · subst hα

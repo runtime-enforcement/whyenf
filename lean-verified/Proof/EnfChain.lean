@@ -14,22 +14,27 @@ open Paper EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary} (X : XProgram Voc) (Cau Sup : Set Voc.ℰ)
 
+variable {In : Set (Event Voc.toSignature)}
+
+/-- The events of the input trace. -/
+def inputs (ρ : Trace Voc.toSignature) : Set (Event Voc.toSignature) := {ev | ∃ k, ev ∈ ρ.D k}
+
 /-- A committed time-point and its element of the output trace: its events are some input
     events with the fixed events, and the output has the input events not suppressed and
     those caused. -/
-def Out (p : TP Voc × DB Voc.toSignature) : Prop :=
-  (∃ Din : DB Voc.toSignature, p.1.D = Event.raw '' Din ∪ fixedEvents X p.1.len ∧
-    p.2 = (Din \ REv.toDB p.1.N) ∪ REv.toDB p.1.C) ∧
+def Out (Cau : Set Voc.ℰ) (In : Set (Event Voc.toSignature)) (p : TP Voc × DB Voc.toSignature) : Prop :=
+  (∃ Din : DB Voc.toSignature, Din ⊆ In ∧ p.1.D = Event.raw '' Din ∪ fixedEvents X p.1.len ∧
+    p.2 = (Din \ REv.toDB p.1.N) ∪ REv.toDB p.1.C ∧ REv.InDB p.1.C Cau) ∧
   required X ⟨p.1.T, p.1.Ω⟩ p.1.τ (.tp, p.1.len) ⊆ p.1.O ∧
   (p.1.last = true → required X ⟨p.1.T, p.1.Ω⟩ p.1.τ (.ts, p.1.τ) ⊆ p.1.O)
 
 /-- The output trace `σ` and the state `st` after the chain `tps` that ends at `t₁`. -/
-def InvW (σ : Trace Voc.toSignature) (st : XState Voc) (t₁ : ℕ) (tps : List (TP Voc × DB Voc.toSignature)) :
+def InvW (Cau : Set Voc.ℰ) (In : Set (Event Voc.toSignature)) (σ : Trace Voc.toSignature) (st : XState Voc) (t₁ : ℕ) (tps : List (TP Voc × DB Voc.toSignature)) :
     Prop :=
   Ends X (fun _ => ∅) ∅ 0 0 (tps.map (·.1)) st.T st.Ω t₁ ∧
-    σ.seq = .fin (tps.map fun p => (p.1.τ, p.2)) ∧ ∀ p ∈ tps, Out X p
+    σ.seq = .fin (tps.map fun p => (p.1.τ, p.2)) ∧ ∀ p ∈ tps, Out X Cau In p
 
-def Inv (σ : Trace Voc.toSignature) (st : XState Voc) (t₁ : ℕ) : Prop := ∃ tps, InvW X σ st t₁ tps
+def Inv (Cau : Set Voc.ℰ) (In : Set (Event Voc.toSignature)) (σ : Trace Voc.toSignature) (st : XState Voc) (t₁ : ℕ) : Prop := ∃ tps, InvW X Cau In σ st t₁ tps
 
 theorem snoc?_seq {σ σ' : Trace Voc.toSignature} {l : List (ℕ × DB Voc.toSignature)} {τ : ℕ}
     {D : DB Voc.toSignature} (hl : σ.seq = .fin l) (h : σ.snoc? τ D = some σ') :
@@ -79,10 +84,10 @@ theorem nu_some {st st' : XState Voc} {len τ : ℕ} {D : Set (REv Voc)} {C N : 
 
 /-- A `ν` step that inserts a time-point extends the chain by it. -/
 theorem nu_inv {σ : Trace Voc.toSignature} {st : XState Voc} {t₁ : ℕ} {tps : List (TP Voc × DB Voc.toSignature)}
-    (hI : InvW X σ st t₁ tps) {t : ℕ} (ht : t₁ ≤ t) {st' : XState Voc} {C N : Set (REv Voc)}
+    (hI : InvW X Cau In σ st t₁ tps) {t : ℕ} (ht : t₁ ≤ t) {st' : XState Voc} {C N : Set (REv Voc)}
     {σ₁ : Trace Voc.toSignature} (hn : Ext.nu X st σ.len t (fixedEvents X σ.len) = some (st', some (C, N)))
-    (hσ₁ : σ.snoc? t (REv.toDB C) = some σ₁) :
-    InvW X σ₁ st' t (tps ++ [(⟨st.T, st.Ω, true, σ.len, t, fixedEvents X σ.len,
+    (hσ₁ : σ.snoc? t (REv.toDB C) = some σ₁) (hC : REv.InDB C Cau) :
+    InvW X Cau In σ₁ st' t (tps ++ [(⟨st.T, st.Ω, true, σ.len, t, fixedEvents X σ.len,
       required X st t (.ts, t) ∪ required X st t (.tp, σ.len), st'.Ω, C, N⟩, REv.toDB C)]) := by
   have hsat := nu_some X hn
   have hst := saturate_state X hsat
@@ -98,15 +103,16 @@ theorem nu_inv {σ : Trace Voc.toSignature} {st : XState Voc} {t₁ : ℕ} {tps 
     rcases List.mem_append.1 hp with hp | hp
     · exact hout p hp
     · simp only [List.mem_singleton] at hp; subst hp
-      exact ⟨⟨∅, by simp, by simp⟩, Set.subset_union_right, fun _ => Set.subset_union_left⟩
+      exact ⟨⟨∅, Set.empty_subset _, by simp, by simp, hC⟩, Set.subset_union_right, fun _ => Set.subset_union_left⟩
 
 /-- A `μ` step extends the chain by the time-point of the input. -/
 theorem mu_inv {σ0 : Trace Voc.toSignature} {st0 : XState Voc} {t₁ : ℕ} {tps : List (TP Voc × DB Voc.toSignature)}
-    (hI : InvW X σ0 st0 t₁ tps) {τ : ℕ} (ht : t₁ ≤ τ) {Din : DB Voc.toSignature} {st' : XState Voc}
+    (hI : InvW X Cau In σ0 st0 t₁ tps) {τ : ℕ} (ht : t₁ ≤ τ) {Din : DB Voc.toSignature} {st' : XState Voc}
     {C N : Set (REv Voc)} {σ1 : Trace Voc.toSignature}
     (hm : Ext.mu X st0 σ0.len τ (Event.raw '' Din ∪ fixedEvents X σ0.len) = some (st', C, N))
-    (hσ1 : σ0.snoc? τ ((Din \ REv.toDB N) ∪ REv.toDB C) = some σ1) :
-    InvW X σ1 st' τ (tps ++ [(⟨st0.T, st0.Ω, false, σ0.len, τ, Event.raw '' Din ∪ fixedEvents X σ0.len,
+    (hσ1 : σ0.snoc? τ ((Din \ REv.toDB N) ∪ REv.toDB C) = some σ1) (hIn : Din ⊆ In)
+    (hC : REv.InDB C Cau) :
+    InvW X Cau In σ1 st' τ (tps ++ [(⟨st0.T, st0.Ω, false, σ0.len, τ, Event.raw '' Din ∪ fixedEvents X σ0.len,
       required X st0 τ (.tp, σ0.len), st'.Ω, C, N⟩, (Din \ REv.toDB N) ∪ REv.toDB C)]) := by
   have hsat : Ext.Saturate X false σ0.len st0.T st0.Ω τ (Event.raw '' Din ∪ fixedEvents X σ0.len)
       (required X st0 τ (.tp, σ0.len)) = some (st', C, N) := hm
@@ -122,7 +128,7 @@ theorem mu_inv {σ0 : Trace Voc.toSignature} {st0 : XState Voc} {t₁ : ℕ} {tp
     rcases List.mem_append.1 hp with hp | hp
     · exact hout p hp
     · simp only [List.mem_singleton] at hp; subst hp
-      exact ⟨⟨Din, rfl, rfl⟩, subset_rfl, fun h => by cases h⟩
+      exact ⟨⟨Din, hIn, rfl, rfl, hC⟩, subset_rfl, fun h => by cases h⟩
 
 theorem proLoop_cons (t : ℕ) (ts : List ℕ) (x : (enforcer X Cau Sup).𝒮 × Trace Voc.toSignature) :
     (enforcer X Cau Sup).proLoop (t :: ts) x =
@@ -136,8 +142,8 @@ theorem proLoop_cons (t : ℕ) (ts : List ℕ) (x : (enforcer X Cau Sup).𝒮 ×
 theorem proLoop_inv : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XState Voc} {t₁ : ℕ}
     {tps : List (TP Voc × DB Voc.toSignature)} {σ' : Trace Voc.toSignature} {st' : XState Voc},
     ts.Pairwise (· ≤ ·) → (∀ t ∈ ts, t₁ ≤ t) →
-    InvW X σ st t₁ tps → (enforcer X Cau Sup).proLoop ts (some st, σ) = some (some st', σ') →
-    ∃ t₁' ext, InvW X σ' st' t₁' (tps ++ ext) ∧ (t₁' = t₁ ∨ t₁' ∈ ts)
+    InvW X Cau In σ st t₁ tps → (enforcer X Cau Sup).proLoop ts (some st, σ) = some (some st', σ') →
+    ∃ t₁' ext, InvW X Cau In σ' st' t₁' (tps ++ ext) ∧ (t₁' = t₁ ∨ t₁' ∈ ts)
   | [], _, _, _, _, _, _, _, _, hI, h => by
     simp only [Enforcer.proLoop] at h
     injection h with h; injection h with h1 h2; injection h1 with h1
@@ -169,7 +175,7 @@ theorem proLoop_inv : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XSt
           have hlen : σ.len = (tps.map (·.1)).length := by rw [len_fin hseq]; simp
           let tp : TP Voc := ⟨st.T, st.Ω, true, σ.len, t, fixedEvents X σ.len,
             required X st t (.ts, t) ∪ required X st t (.tp, σ.len), st''.Ω, C, N⟩
-          have hI₁ : InvW X σ₁ st'' t (tps ++ [(tp, REv.toDB C)]) := by
+          have hI₁ : InvW X Cau In σ₁ st'' t (tps ++ [(tp, REv.toDB C)]) := by
             refine ⟨?_, ?_, ?_⟩
             · rw [List.map_append, hst]
               refine ends_snoc X tp he rfl rfl (by simp [tp, hlen]) (hle t List.mem_cons_self)
@@ -180,7 +186,7 @@ theorem proLoop_inv : ∀ (ts : List ℕ) {σ : Trace Voc.toSignature} {st : XSt
               rcases List.mem_append.1 hp with hp | hp
               · exact hout p hp
               · simp only [List.mem_singleton] at hp; subst hp
-                exact ⟨⟨∅, by simp [tp], by simp [tp]⟩, Set.subset_union_right, fun _ => Set.subset_union_left⟩
+                exact ⟨⟨∅, Set.empty_subset _, by simp [tp], by simp [tp], hC⟩, Set.subset_union_right, fun _ => Set.subset_union_left⟩
           obtain ⟨t₁', ext, hI', ht⟩ := proLoop_inv ts hp'.2 (fun t' ht' => hp'.1 t' ht') hI₁ h
           refine ⟨t₁', _ :: ext, by simpa using hI', ?_⟩
           exact ht.elim (fun e => .inr (e ▸ List.mem_cons_self)) (fun h => .inr (List.mem_cons_of_mem _ h))
@@ -205,10 +211,10 @@ theorem proRange_spec {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (i : 
 
 /-- One iteration of the outer loop extends the chain by at least the time-point of the input. -/
 theorem iter_inv {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ) {σ0 : Trace Voc.toSignature}
-    {st0 : XState Voc} {t₁ : ℕ} {tps : List (TP Voc × DB Voc.toSignature)} (hI : InvW X σ0 st0 t₁ tps)
-    (ht₁ : t₁ ≤ ρ.τ k) {σ : Trace Voc.toSignature} {st : XState Voc}
+    {st0 : XState Voc} {t₁ : ℕ} {tps : List (TP Voc × DB Voc.toSignature)} (hI : InvW X Cau In σ0 st0 t₁ tps)
+    (ht₁ : t₁ ≤ ρ.τ k) (hIn : ∀ k, ρ.D k ⊆ In) {σ : Trace Voc.toSignature} {st : XState Voc}
     (h : (enforcer X Cau Sup).iter ρ k (some st0, σ0) = some (some st, σ)) :
-    ∃ t₁' x ext, InvW X σ st t₁' (tps ++ x :: ext) ∧ t₁' ≤ ρ.τ (k + 1) := by
+    ∃ t₁' x ext, InvW X Cau In σ st t₁' (tps ++ x :: ext) ∧ t₁' ≤ ρ.τ (k + 1) := by
   simp only [Enforcer.iter, enforcer] at h
   cases hm : Ext.mu X st0 σ0.len (ρ.τ k) (Event.raw '' ρ.D k ∪ fixedEvents X σ0.len) with
   | none =>
@@ -227,7 +233,7 @@ theorem iter_inv {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ) 
       have hlen : σ0.len = (tps.map (·.1)).length := by rw [len_fin hseq]; simp
       let tp : TP Voc := ⟨st0.T, st0.Ω, false, σ0.len, ρ.τ k, Event.raw '' ρ.D k ∪ fixedEvents X σ0.len,
         required X st0 (ρ.τ k) (.tp, σ0.len), st'.Ω, C, N⟩
-      have hI₁ : InvW X σ1 st' (ρ.τ k) (tps ++ [(tp, (ρ.D k \ REv.toDB N) ∪ REv.toDB C)]) := by
+      have hI₁ : InvW X Cau In σ1 st' (ρ.τ k) (tps ++ [(tp, (ρ.D k \ REv.toDB N) ∪ REv.toDB C)]) := by
         refine ⟨?_, ?_, ?_⟩
         · rw [List.map_append, hst]
           refine ends_snoc X tp he rfl rfl (by simp [tp, hlen]) ht₁ (required_sub X _ _ _) ?_
@@ -237,7 +243,7 @@ theorem iter_inv {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ) 
           rcases List.mem_append.1 hp with hp | hp
           · exact hout p hp
           · simp only [List.mem_singleton] at hp; subst hp
-            exact ⟨⟨ρ.D k, rfl, rfl⟩, subset_rfl, fun h => by cases h⟩
+            exact ⟨⟨ρ.D k, hIn k, rfl, rfl, hCN.1⟩, subset_rfl, fun h => by cases h⟩
       obtain ⟨hpw, hr⟩ := proRange_spec hρ k
       obtain ⟨t₁', ext, hI', ht⟩ := proLoop_inv X Cau Sup _ hpw (fun t ht => (hr t ht).1) hI₁ h
       refine ⟨t₁', _, ext, by simpa using hI', ?_⟩
@@ -254,7 +260,7 @@ theorem iter_none (ρ : Trace Voc.toSignature) (k : ℕ) (σ0 : Trace Voc.toSign
   exact proLoop_none X Cau Sup _ _ h
 
 theorem run_inv {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) : ∀ (k : ℕ) {σ : Trace Voc.toSignature}
-    {st : XState Voc}, (enforcer X Cau Sup).run ρ k = some (some st, σ) → ∃ t₁, Inv X σ st t₁ ∧ t₁ ≤ ρ.τ k
+    {st : XState Voc}, (enforcer X Cau Sup).run ρ k = some (some st, σ) → ∃ t₁, Inv X Cau (inputs ρ) σ st t₁ ∧ t₁ ≤ ρ.τ k
   | 0, σ, st, h => by
     simp only [Enforcer.run] at h
     injection h with h; injection h with h1 h2
@@ -269,12 +275,12 @@ theorem run_inv {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) : ∀ (k : 
     | none => exact absurd (iter_none X Cau Sup ρ k σ0 h) (by simp)
     | some st0 =>
       obtain ⟨t₁, ⟨tps, hI⟩, ht₁⟩ := run_inv hρ k h0
-      obtain ⟨t₁', _, _, hI', ht⟩ := iter_inv X Cau Sup hρ k hI ht₁ h
+      obtain ⟨t₁', _, _, hI', ht⟩ := iter_inv X Cau Sup hρ k hI ht₁ (fun k _ h => ⟨k, h⟩) h
       exact ⟨t₁', ⟨_, hI'⟩, ht⟩
 
 /-- **A finite database can be appended to the output after a chain, at a time not before its end.** -/
 theorem snoc_ok {σ : Trace Voc.toSignature} {st : XState Voc} {t₁ : ℕ} {tps : List (TP Voc × DB Voc.toSignature)}
-    (hI : InvW X σ st t₁ tps) {τ : ℕ} (ht : t₁ ≤ τ) {D : DB Voc.toSignature} (hD : D.Finite) :
+    (hI : InvW X Cau In σ st t₁ tps) {τ : ℕ} (ht : t₁ ≤ τ) {D : DB Voc.toSignature} (hD : D.Finite) :
     ∃ σ', σ.snoc? τ D = some σ' := by
   obtain ⟨he, hseq, _⟩ := hI
   have hc : σ.CanSnoc τ D := by

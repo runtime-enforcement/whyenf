@@ -77,7 +77,7 @@ def plainEvents (X : XProgram Voc) : Set Voc.ℰ :=
 theorem os_agree {σ' : Paper.Trace Voc.toSignature} (h : (enforcer X Cau Sup).out ρ = some σ') (i : ℕ)
     (ev : Event Voc.toSignature) (he : ev.e ∈ plainEvents X) :
     ev ∈ (OS X Cau Sup hρ hall).D i ↔ ev ∈ σ'.toStr.D i := by
-  obtain ⟨⟨Din, hD, hout⟩, _⟩ := out_at X Cau Sup hρ hall i
+  obtain ⟨⟨Din, -, hD, hout, -⟩, _⟩ := out_at X Cau Sup hρ hall i
   change ev.args ∈ Mean.RI X _ _ _ _ i ev.e ↔ ev ∈ σ'.D i
   unfold Mean.RI
   rw [xinterp_event X.prog _ he.1, out_D X Cau Sup hρ hall h i, hout]

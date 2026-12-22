@@ -20,6 +20,7 @@ def CauSup (l : Efc.Core.Loaded) (Cau Sup : Set U32) : Prop :=
 
 section
 variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
+variable {In : Set (Paper.Event S.voc.toSignature)}
   {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
@@ -119,7 +120,7 @@ open Trace
 include hok hA hp hk hflow hstab hι hcs in
 theorem proLoop_ok : ∀ (ts : List ℕ), ts.Pairwise (· ≤ ·) → ∀ (σ : Paper.Trace S.voc.toSignature)
     (st : Ext.XState S.voc) (t₁ : ℕ) (tps : List (TP S.voc × Paper.DB S.voc.toSignature)),
-    InvW (readback S l prog kinds ws tpv) σ st t₁ tps → Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) (tpv := tpv) st →
+    InvW (readback S l prog kinds ws tpv) Cau In σ st t₁ tps → Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) (tpv := tpv) st →
     (∀ t ∈ ts, t₁ ≤ t) →
     ∃ st' σ', (enforcer (readback S l prog kinds ws tpv) Cau Sup).proLoop ts (some st, σ) = some (some st', σ') ∧
       Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) (tpv := tpv) st'
@@ -141,8 +142,8 @@ theorem proLoop_ok : ∀ (ts : List ℕ), ts.Pairwise (· ≤ ·) → ∀ (σ : 
         _ (Set.union_subset (required_sub X _ _ _) (required_sub X _ _ _))
       have hnu : Ext.nu X st σ.len t (fixedEvents X σ.len) = some (st', some (C, N)) := by
         unfold Ext.nu; rw [if_neg hc, hsat]; rfl
-      obtain ⟨σ₁, hσ₁⟩ := snoc_ok X hI (hle t List.mem_cons_self) (Keep.toDB_fin hCf)
-      have hI₁ := nu_inv X hI (hle t List.mem_cons_self) hnu hσ₁
+      obtain ⟨σ₁, hσ₁⟩ := snoc_ok X Cau hI (hle t List.mem_cons_self) (Keep.toDB_fin hCf)
+      have hI₁ := nu_inv X Cau hI (hle t List.mem_cons_self) hnu hσ₁ hC
       obtain ⟨st'', σ', h, ha''⟩ := proLoop_ok ts hp'.2 σ₁ st' t _ hI₁ ha' (fun t' ht' => hp'.1 t' ht')
       refine ⟨st'', σ', ?_, ha''⟩
       simp only [Paper.Enforcer.proLoop, enforcer, hnu]
@@ -153,8 +154,9 @@ theorem proLoop_ok : ∀ (ts : List ℕ), ts.Pairwise (· ≤ ·) → ∀ (σ : 
 include hok hA hp hk hflow hstab hι hcs in
 theorem iter_ok {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ)
     (σ0 : Paper.Trace S.voc.toSignature) (st0 : Ext.XState S.voc) (t₁ : ℕ)
-    (tps : List (TP S.voc × Paper.DB S.voc.toSignature)) (hI : InvW (readback S l prog kinds ws tpv) σ0 st0 t₁ tps)
-    (ha : Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) (tpv := tpv) st0) (ht : t₁ ≤ ρ.τ k) :
+    (tps : List (TP S.voc × Paper.DB S.voc.toSignature)) (hI : InvW (readback S l prog kinds ws tpv) Cau In σ0 st0 t₁ tps)
+    (ha : Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) (tpv := tpv) st0) (ht : t₁ ≤ ρ.τ k)
+    (hIn : ∀ k, ρ.D k ⊆ In) :
     ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).iter ρ k (some st0, σ0) = some (some st, σ) ∧
       Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) (tpv := tpv) st := by
   set X := readback S l prog kinds ws tpv
@@ -162,8 +164,8 @@ theorem iter_ok {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (k 
     false σ0.len st0 ha (ρ.τ k) (Paper.Event.raw '' ρ.D k ∪ fixedEvents X σ0.len)
     (input_vals S table hk _ (D_fin ρ k) σ0.len) _ (required_sub X _ _ _)
   have hmu : Ext.mu X st0 σ0.len (ρ.τ k) (Paper.Event.raw '' ρ.D k ∪ fixedEvents X σ0.len) = some (st', C, N) := hsat
-  obtain ⟨σ1, hσ1⟩ := snoc_ok X hI ht (((D_fin ρ k).diff).union (Keep.toDB_fin hCf))
-  have hI₁ := mu_inv X hI ht hmu hσ1
+  obtain ⟨σ1, hσ1⟩ := snoc_ok X Cau hI ht (((D_fin ρ k).diff).union (Keep.toDB_fin hCf))
+  have hI₁ := mu_inv X Cau hI ht hmu hσ1 (hIn k) hC
   obtain ⟨hpw, hr⟩ := proRange_spec hρ k
   obtain ⟨st'', σ', h, ha''⟩ := proLoop_ok S table hok hA hp hk stable hflow O hstab hι hcs _ hpw σ1 st' _ _
     hI₁ ha' (fun t ht => (hr t ht).1)
@@ -181,7 +183,7 @@ include hok hA hp hk hflow hstab hι hcs in
 theorem readback_never_fails {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) :
     ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ) := by
   have key : ∀ k, ∃ st σ t₁ tps, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ) ∧
-      InvW (readback S l prog kinds ws tpv) σ st t₁ tps ∧ Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) (tpv := tpv) st ∧
+      InvW (readback S l prog kinds ws tpv) Cau (Trace.inputs ρ) σ st t₁ tps ∧ Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) (tpv := tpv) st ∧
         t₁ ≤ ρ.τ k := by
     intro k
     induction k with
@@ -190,8 +192,8 @@ theorem readback_never_fails {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.leng
         ⟨finSt_init S, by simp, by simp⟩, Nat.zero_le _⟩
     | succ k ih =>
       obtain ⟨st0, σ0, t₁, tps, hr, hI, ha, ht⟩ := ih
-      obtain ⟨st, σ, h, ha'⟩ := iter_ok S table hok hA hp hk stable hflow O hstab hι hcs hρ k σ0 st0 t₁ tps hI ha ht
-      obtain ⟨t₁', x, ext, hI', ht'⟩ := iter_inv (readback S l prog kinds ws tpv) Cau Sup hρ k hI ht h
+      obtain ⟨st, σ, h, ha'⟩ := iter_ok S table hok hA hp hk stable hflow O hstab hι hcs hρ k σ0 st0 t₁ tps hI ha ht (fun k _ h => ⟨k, h⟩)
+      obtain ⟨t₁', x, ext, hI', ht'⟩ := iter_inv (readback S l prog kinds ws tpv) Cau Sup hρ k hI ht (fun k _ h => ⟨k, h⟩) h
       refine ⟨st, σ, t₁', _, ?_, hI', ha', ht'⟩
       simp only [Paper.Enforcer.run, hr, Option.bind_some]
       exact h

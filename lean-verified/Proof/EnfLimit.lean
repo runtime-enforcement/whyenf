@@ -26,7 +26,7 @@ theorem iter_K (k : ℕ) : (enforcer X Cau Sup).iter ρ k (some (stK X Cau Sup h
   simp only [Enforcer.run, run_K X Cau Sup hall k, Option.bind_some] at h
   exact h
 
-theorem init_K : InvW X (σK X Cau Sup hall 0) (stK X Cau Sup hall 0) 0 [] := by
+theorem init_K : InvW X Cau (inputs ρ) (σK X Cau Sup hall 0) (stK X Cau Sup hall 0) 0 [] := by
   have h := run_K X Cau Sup hall 0
   simp only [Enforcer.run] at h
   injection h with h; injection h with h1 h2
@@ -38,7 +38,7 @@ theorem init_K : InvW X (σK X Cau Sup hall 0) (stK X Cau Sup hall 0) 0 [] := by
 /-- What the chain after `k` iterations has: the invariant, its end, the log of the calls of
     `ν`, one for each time from that of the first input to that of the input `k`. -/
 def WOk (k : ℕ) (w : ℕ × List (TP Voc × DB Voc.toSignature) × List (ℕ × ℕ)) : Prop :=
-  InvW X (σK X Cau Sup hall k) (stK X Cau Sup hall k) w.1 w.2.1 ∧ w.1 ≤ ρ.τ k ∧
+  InvW X Cau (inputs ρ) (σK X Cau Sup hall k) (stK X Cau Sup hall k) w.1 w.2.1 ∧ w.1 ≤ ρ.τ k ∧
     NuLog X w.2.1 (stK X Cau Sup hall k) w.2.2 ∧
     (∀ t, ρ.τ 0 ≤ t → t < ρ.τ k → ∃ n, (t, n) ∈ w.2.2) ∧ (∀ e ∈ w.2.2, e.1 < ρ.τ k) ∧
     LastLog w.2.1 w.2.2
@@ -51,7 +51,7 @@ theorem step_K (k : ℕ) {w : ℕ × List (TP Voc × DB Voc.toSignature) × List
         q.2.1.1.τ = ρ.τ k := by
   obtain ⟨hI, ht, hL, hcov, hb, hLL⟩ := hw
   obtain ⟨t₁', x, ext, nus', h1, h2, hLL', h3, h4, h5, h6⟩ :=
-    iter_log X Cau Sup hρ k hI hL hLL hb ht (iter_K X Cau Sup hall k)
+    iter_log X Cau Sup hρ k hI hL hLL hb ht (fun k _ h => ⟨k, h⟩) (iter_K X Cau Sup hall k)
   refine ⟨(t₁', x, ext, nus'), ⟨h1, h3, h2, fun t ht0 htk => ?_, fun e he => ?_, hLL'⟩, h4⟩
   · by_cases htk' : t < ρ.τ k
     · obtain ⟨n, hn⟩ := hcov t ht0 htk'
@@ -151,7 +151,7 @@ theorem sat_at (j : ℕ) :
   chain_mem X (chain_W X Cau Sup hρ hall (j + 1)) _
     (List.mem_of_getElem? (get_W X Cau Sup hρ hall (j + 1) j (by omega)))
 
-theorem out_at (j : ℕ) : Out X (tpAt X Cau Sup hρ hall j) := by
+theorem out_at (j : ℕ) : Out X Cau (inputs ρ) (tpAt X Cau Sup hρ hall j) := by
   have hl : j < (W X Cau Sup hρ hall (j + 1)).1.2.1.length := by
     have := W_len X Cau Sup hρ hall (j + 1); omega
   have := (W X Cau Sup hρ hall (j + 1)).2.1.2.2 _ (List.getElem_mem hl)
