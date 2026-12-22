@@ -399,29 +399,40 @@ instance : ToSexp NFormula where
 
 /-! ### Helpers on formulas -/
 
+mutual
 /-- `make_past_only` (no case for aggregations, `Predicate'`, lets or types). -/
-partial def makePastOnly (p : Bool) (form : TF) : Except String TF := do
-  let keep (f : Form TVar Unit) : TF := .mk f form.info
-  match form.form with
-  | .TT | .FF | .eqConst .. | .pred .. => pure form
-  | .neg f => return keep (.neg (← makePastOnly (!p) f))
-  | .and s fs => return keep (.and s (← fs.mapM (makePastOnly p)))
-  | .or s fs => return keep (.or s (← fs.mapM (makePastOnly p)))
-  | .imp s f g => return keep (.imp s (← makePastOnly (!p) f) (← makePastOnly p g))
+def makePastOnly (p : Bool) : TF → Except String TF
+  | .mk f _ => makePastOnlyF p f
+
+def makePastOnlyF (p : Bool) : Form TVar Unit → Except String TF
+  | .TT => pure (mkF .TT)
+  | .FF => pure (mkF .FF)
+  | .eqConst t d => pure (mkF (.eqConst t d))
+  | .pred e ts => pure (mkF (.pred e ts))
+  | .neg f => do pure (mkF (.neg (← makePastOnly (!p) f)))
+  | .and s fs => do pure (mkF (.and s (← makePastOnlyL p fs)))
+  | .or s fs => do pure (mkF (.or s (← makePastOnlyL p fs)))
+  | .imp s f g => do pure (mkF (.imp s (← makePastOnly (!p) f) (← makePastOnly p g)))
   | .until _ i _ g => if p && i.hasZero then makePastOnly p g else if p then pure (mkF .FF) else pure (mkF .TT)
-  | .since s i f g => return keep (.since s i (← makePastOnly (!p) f) (← makePastOnly p g))
-  | .exists x f => return keep (.exists x (← makePastOnly p f))
-  | .forall x f => return keep (.forall x (← makePastOnly p f))
-  | .prev i f => return keep (.prev i (← makePastOnly p f))
+  | .since s i f g => do pure (mkF (.since s i (← makePastOnly (!p) f) (← makePastOnly p g)))
+  | .exists x f => do pure (mkF (.exists x (← makePastOnly p f)))
+  | .forall x f => do pure (mkF (.forall x (← makePastOnly p f)))
+  | .prev i f => do pure (mkF (.prev i (← makePastOnly p f)))
   | .next .. => if p then pure (mkF .FF) else pure (mkF .TT)
-  | .once i f => return keep (.once i (← makePastOnly p f))
+  | .once i f => do pure (mkF (.once i (← makePastOnly p f)))
   | .eventually i f => if i.hasZero then makePastOnly p f else if p then pure (mkF .FF) else pure (mkF .TT)
-  | .historically i f => return keep (.historically i (← makePastOnly p f))
+  | .historically i f => do pure (mkF (.historically i (← makePastOnly p f)))
   | .always i f =>
-    if p && i.hasZero then return keep (.neg (← makePastOnly (!p) (mkF (.neg f))))
+    -- `makePastOnly (!p) (mkF (.neg f))`, unfolded
+    if p && i.hasZero then do pure (mkF (.neg (mkF (.neg (← makePastOnly p f)))))
     else if p then pure (mkF .FF) else pure (mkF .TT)
-  | .label s f => return keep (.label s (← makePastOnly p f))
+  | .label s f => do pure (mkF (.label s (← makePastOnly p f)))
   | _ => throw "Match_failure: make_past_only"
+
+def makePastOnlyL (p : Bool) : List TF → Except String (List TF)
+  | [] => pure []
+  | f :: fs => do pure ((← makePastOnly p f) :: (← makePastOnlyL p fs))
+end
 
 mutual
 /-- A past-only formula that implies `form`, for the tables of held events (which excuse a
