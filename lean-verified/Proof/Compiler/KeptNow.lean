@@ -33,7 +33,7 @@ theorem kept_now_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     -- the compiler's item
     {ff held ex : Bool} {d0 : EF.LetDef} (hkind : KindOf sg letMap args ff held ex (.now t) (.let_ d0))
     (hname : d0.name = EF.san x)
-    (hB : ∀ n n', (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n') → n' ≤ B)
+    (hB : ex = false → ∃ n n', (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n') ∧ n' ≤ B)
     -- what `rebuildNow` checks
     (sgn : Sign)
     (hsupp : sgn = .minus → EF.switchBinds args t = true ∧
@@ -91,18 +91,19 @@ theorem kept_now_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
       obtain ⟨hbinds, hwf, -⟩ := hsupp hs
       obtain ⟨h1, h2⟩ := hwf hff
       exact ⟨h1, by simpa using h2, hbinds⟩
+    obtain ⟨n0, n0', hsn0, hB0⟩ := hB rfl
     rcases hload with ⟨cd, hd, hcd⟩ | hfo'
     · -- loaded as a definition
       cases cd with
       | let_ p cols cbody =>
         exact kept_now_switch_means S table hok hA hp hk stable hflow hm hAr hN hC hσ hF htok hres hb hdisj
-          hsn (hB _ _ hsn) hpa hpar hname href hok0 hoksf hAg hR hd hcd hS hΓ hinj hinj' hev hxo sgn hex hφf
+          hsn0 hB0 hpa hpar hname href hok0 hoksf hAg hR hd hcd hS hΓ hinj hinj' hev hxo sgn hex hφf
       | _ => simp [DefOf] at hcd
     · -- a filter let with a snow clause
       cases sgn with
       | plus =>
         exact kept_snow_filter_switch_plus S table hok hA hp hk stable hflow hm hAr hN hC hσ hF htok hres hb
-          hdisj hsn (hB _ _ hsn) hpa hpar hname href hok0 hoksf hAg hR hrels hfo' hS hΓ hinj hinj' hev
+          hdisj hsn0 hB0 hpa hpar hname href hok0 hoksf hAg hR hrels hfo' hS hΓ hinj hinj' hev
       | minus =>
         obtain ⟨hwf, hexg, hbinds⟩ := hex rfl
         exact kept_snow_filter_switch_minus S table hok hA hp hk stable hflow hm hAr hN hC hσ htok hres hbinds
