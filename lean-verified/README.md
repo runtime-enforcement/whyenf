@@ -845,7 +845,11 @@ is left relates them to the formula the compiler was given.
 - **The front end's normal forms** (`Proof/Front/`, C4): `Equiv` (same free variables, same models
   on every structure) is a congruence for every connective, `let` and aggregations included
   (`Front/Equiv.lean`). `formula_push` (`Front/PushNegs.lean`): `pushNegs p f` means `f` if `p`, `¬f`
-  otherwise. Next: the other passes of `lformula` (most are `partial def`s, to make total first).
+  otherwise. `convertVars` can capture a variable (see the compiler's README); the fragment
+  checks its result is α-equivalent to its input (`F.alpha`), and `convert_equiv`
+  (`Front/AlphaTr.lean`, from `alpha_sat` in `Front/Alpha.lean`) gives that the result then means
+  what the input means (variables numbered injectively). Next: `typeFormula` and the other passes
+  of `lformula` (most are `partial def`s, to make total first).
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
   rewrite the formula: each rewrite must keep its meaning.
 

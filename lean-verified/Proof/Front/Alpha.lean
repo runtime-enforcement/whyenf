@@ -5,6 +5,7 @@
   related under its parameters only. Aggregations are left out.
 -/
 import Proof.Logic.LetChain
+import Proof.Front.Equiv
 
 namespace EnfflashVerified.Front
 open Paper Classical
@@ -208,5 +209,14 @@ theorem alpha_sat : ∀ {env : List (Voc.𝕍 × Voc.𝕍)} {φ ψ : UFormula Vo
         have := varRel_swap hr; rw [zip_swap] at this
         rw [hvw x y this]; exact hc y hy'
     rw [hs]; exact alpha_sat h' _ v w i hv
+
+/-- **Closed-scope α-equivalence is equivalence.** -/
+theorem alpha_equiv {φ ψ : UFormula Voc} (h : Alpha [] φ ψ) : Equiv φ ψ := by
+  refine ⟨Set.Subset.antisymm (fun x hx => ?_) (fun y hy => ?_), fun σ v i => alpha_sat h σ v v i
+    (fun x y hxy => by cases hxy; rfl)⟩
+  · obtain ⟨y, hy, hr⟩ := alpha_fv (alpha_symm h) x hx
+    cases hr; exact hy
+  · obtain ⟨x, hx, hr⟩ := alpha_fv h y hy
+    cases hr; exact hx
 
 end EnfflashVerified.Front
