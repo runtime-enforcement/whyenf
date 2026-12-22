@@ -15,7 +15,6 @@ inductive TTT where
   | tvar : String → TTT
   deriving BEq, Inhabited, Repr
 
-instance : BEq Ty := ⟨fun a b => reprStr a == reprStr b⟩
 
 /-! ### Enforcement types -/
 

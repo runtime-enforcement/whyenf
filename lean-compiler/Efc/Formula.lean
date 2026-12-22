@@ -243,8 +243,6 @@ instance : ToSexp Unit := ⟨fun _ => unitSexp⟩
 
 /-! ### Equality (`Poly.equal`) -/
 
-instance : BEq Interval := ⟨fun a b => match a, b with
-  | .B i j, .B k l => i == k && j == l | .U i, .U k => i == k | _, _ => false⟩
 
 section
 variable {ν ι : Type} [VarLike ν] [BEq ι]
