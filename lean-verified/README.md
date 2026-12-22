@@ -787,7 +787,8 @@ is left relates them to the formula the compiler was given.
   `∃z̄. (g → f) S_I ψ` (`since_rm_ref'`, `toF_false_imp`: where `g → f` holds, the exact remove
   clause does not, as the guards' variables are columns); `kept_since_switch_minus`: the rows of
   a suppressed `since` table (exact add trigger, `tableBinds`) are models of it
-  (`simplifyNeg_complete` in `NegComplete.lean`, `toF_false_iff` in `Guard.lean`). **Seam:** that the loader hands the table's window to the engine
+  (`simplifyNeg_complete` in `NegComplete.lean`, `toF_false_iff` in `Guard.lean`); likewise
+  `kept_once_switch_minus`. **Seam:** that the loader hands the table's window to the engine
   (`hwin : winOf ws p' = winNat d'.window`) is a hypothesis for now.
   The plus direction against the switch: `switch_body_trigger` (with `kept_let_row`, it gives
   `LetMeansFor … .plus` for the closure of the switch formula as the let's body).
