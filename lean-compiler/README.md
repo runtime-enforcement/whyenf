@@ -204,6 +204,20 @@ at once stays: if `T(args)` already holds, the obligation is not needed (the log
 (On the `enfflash` branch, the OCaml compiler adds `¬T(args)` to the trigger of deferred
 obligations too, which is unsound when the interval does not contain 0.)
 
+## Removed: retyping `0` in the arguments of rules
+
+The OCaml compiler's `fix_rule_defaults` turns a literal `0` argument of a rule into `""` or
+`0.0` when the event declares a string or float there. Dummies are typed already
+(`dummyForVar`), so a `0` reaches such an argument only through an ill-typed constant (`false`
+is `0`): there the engine would emit an event that the formula does not say. The Lean compiler
+no longer does it (the 332 `.ef` are unchanged).
+
+## Added checks: rules in sections
+
+`compile` fails if a rule is in no section (`sectionsCover`), and the loader fails on a section
+that names a rule that does not exist: the proof needs every rule run by the engine. No test
+program fails either.
+
 ## The check: termination of `fixpoint` sections, finitely many values
 
 `Check.flowOk l stable` (run by `Check.run` with the functions declared strict in the

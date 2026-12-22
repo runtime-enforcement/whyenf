@@ -181,17 +181,17 @@ theorem reorder_rules (p : EF.Program) :
     exact this _
 
 /-- **The rules of a compiled program** come from the rules `clauseRules` makes for the clauses,
-    with defaults fixed and obligations guarded, through compression and reordering. -/
+    with obligations guarded, through compression and reordering. -/
 theorem compile_rules {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormula} {prog : EF.Program}
     (h : EF.compile sg py tnf = .ok prog) :
     ∃ mh en lets items, EF.compileLets sg tnf.letMap mh en lets 0 = .ok items ∧
-      ∃ perClause, tnf.clauses.mapM EF.clauseRules = .ok perClause ∧ ∃ evs known,
+      ∃ perClause, tnf.clauses.mapM EF.clauseRules = .ok perClause ∧ ∃ known,
       ∀ {N0 : List String}, (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) →
-      (∀ r ∈ (EF.fixRuleDefaults evs perClause.flatten).map (EF.guardObligation known),
+      (∀ r ∈ perClause.flatten.map (EF.guardObligation known),
         (∀ x ∈ ruleOut r, x ∈ N0) ∧ ∀ x ∈ hostVars r.trigger, x ∈ N0) → NamesInj M N0 →
       (∀ a0, EF.Item.let_ a0 ∈ items → ∀ i, RowsOut M σ i a0) →
       (∀ a0, EF.Item.let_ a0 ∈ items → ∀ i, RowsIn M σ i a0) →
-      List.Forall₂ (RuleRef M σ) ((EF.fixRuleDefaults evs perClause.flatten).map (EF.guardObligation known))
+      List.Forall₂ (RuleRef M σ) (perClause.flatten.map (EF.guardObligation known))
         prog.rules := by
   simp only [EF.compile] at h
   obtain ⟨lets, -, h⟩ := bind_ok' h
@@ -221,7 +221,7 @@ theorem compile_rules {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormu
   split at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
   simp only [pure, Except.pure, Except.ok.injEq] at h
-  refine ⟨_, _, _, items, hitems, perClause, hpc, EF.eventDecls sg ++ EF.syntheticDecls (EF.eventDecls sg) tnf.clauses,
+  refine ⟨_, _, _, items, hitems, perClause, hpc,
     (items.filterMap fun | .table d => some d | _ => none).map (·.name) ++
       (items.filterMap fun | .let_ d => some d | _ => none).map (·.name),
     fun hN hNr hinj hrows hrowsIn => ?_⟩

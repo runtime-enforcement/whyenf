@@ -52,17 +52,6 @@ theorem guardObligation_shape (known : List String) (r : EF.RuleDef) :
   simp only []
   split_ifs <;> rfl
 
-theorem fixRuleDefaults_mem {evs : List EF.EventDecl} {rs : List EF.RuleDef} {r' : EF.RuleDef}
-    (h : r' ∈ EF.fixRuleDefaults evs rs) :
-    ∃ r ∈ rs, r'.trigger = r.trigger ∧ r'.event = r.event ∧ r'.action = r.action ∧
-      r'.delay = r.delay ∧ r'.tpOffset = r.tpOffset ∧ r'.validate = r.validate := by
-  simp only [EF.fixRuleDefaults, List.mem_map] at h
-  obtain ⟨r, hr, rfl⟩ := h
-  refine ⟨r, hr, ?_⟩
-  split
-  · split <;> simp
-  · simp
-
 /-- What `effectRule` makes of an effect. -/
 theorem effectRule_out {labelOf : String → Option String} {trig : EF.EClause} {e : Enf.Effect}
     {r : EF.RuleDef} (h : EF.effectRule labelOf trig e = some r) :

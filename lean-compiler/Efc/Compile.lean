@@ -773,19 +773,6 @@ def syntheticDecls (existing : List EventDecl) (clauses : List Clause) : List Ev
   let ds := seen.map fun (n, ts) => ({ name := n, types := ts } : EventDecl)
   return ds.mergeSort fun a b => decide (a.name ≤ b.name)
 
-def fixRuleDefaults (decls : List EventDecl) (rules : List RuleDef) : List RuleDef :=
-  rules.map fun r =>
-    match (decls.reverse.find? (·.name == r.event)).map (·.types) with
-    | some tys =>
-      if tys.length == r.params.length then
-        { r with params := (r.params.zip tys).map fun (te, ty) =>
-            match te, ty with
-            | .lit (.int 0), .str => .lit (.str "")
-            | .lit (.int 0), .float => .lit (.float 0.0)
-            | te, _ => te }
-      else r
-    | none => r
-
 /-! ### Alias-let compression (`compress_alias_lets`) -/
 
 def renameVar (m : List (String × String)) (v : String) : String := ((m.find? (·.1 == v)).map (·.2)).getD v
@@ -1281,7 +1268,6 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
     (acc.1 ++ [(List.range rs.length).map (· + acc.2)], acc.2 + rs.length)) ([], 0)).1.toArray
   let evs := eventDecls sg
   let allEvs := evs ++ syntheticDecls evs tnf.clauses
-  let rules := fixRuleDefaults allEvs rules
   let tableNames := tables.map (·.name)
   let known := tableNames ++ letDefs.map (·.name)
   let rules := rules.map (guardObligation known)
