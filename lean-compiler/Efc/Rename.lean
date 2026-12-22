@@ -9,6 +9,13 @@ namespace Efc
 
 variable {ν : Type} [VarLike ν]
 
+/-- Equal constants, provably: integers and strings (floats are compared by bits elsewhere, which
+    Lean cannot relate to their equality; the check refuses them). -/
+def Dom.same : Dom → Dom → Bool
+  | .int a, .int b => a == b
+  | .str a, .str b => a == b
+  | _, _ => false
+
 /-- No variable twice. -/
 def nodupB : List ν → Bool
   | [] => true
@@ -23,7 +30,7 @@ def vrel : List (ν × ν) → ν → ν → Bool
 mutual
 def Term.alpha (env : List (ν × ν)) : Term ν → Term ν → Bool
   | .var x, .var y => vrel env x y
-  | .const d, .const d' => d == d'
+  | .const d, .const d' => Dom.same d d'
   | .app f ts, .app f' ts' => f == f' && Term.alphaList env ts ts'
   | _, _ => false
 def Term.alphaList (env : List (ν × ν)) : List (Term ν) → List (Term ν) → Bool
@@ -38,7 +45,7 @@ mutual
     have no other free variables. -/
 def Form.alpha (env : List (ν × ν)) : Form ν Unit → Form ν Unit → Bool
   | .TT, .TT | .FF, .FF => true
-  | .eqConst t d, .eqConst t' d' => Term.alpha env t t' && d == d'
+  | .eqConst t d, .eqConst t' d' => Term.alpha env t t' && Dom.same d d'
   | .pred p ts, .pred p' ts' => p == p' && Term.alphaList env ts ts'
   | .pred' p ts _, .pred' p' ts' _ => p == p' && Term.alphaList env ts ts'
   | .flet n ty vs f g, .flet n' ty' vs' f' g' | .flet' n ty vs f g, .flet' n' ty' vs' f' g' =>
