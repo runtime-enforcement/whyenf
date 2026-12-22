@@ -937,6 +937,11 @@ is left relates them to the formula the compiler was given.
   (on the formula's variables, `bvF_all`), `chain_of`/`polOf_let` (on the lets' and `letPols`'
   names), and `link_inj` (`linkOk` now also checks that the replayed formula's variables are
   `lf`'s). `frontNames_eq` and `frontNames_lf` relate the list to the passes' results.
+  The same flaw was in C3: `hinj`/`hinj'` (the number of `Cau_x`/`Sup_x` is no other name's)
+  ranged over all strings `x`, which no `U32` numbering satisfies. `x` now ranges over a set `Xs`
+  that also bounds the obligations of `Γ` (`hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, ...`), in practice the
+  lets' names (`main_trigger_withObl`, `covered_main` and their callers, `readback_sound_run`).
+  No other hypothesis of the end theorems ranges over all names.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The

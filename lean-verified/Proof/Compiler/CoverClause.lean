@@ -174,9 +174,9 @@ variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 theorem held_withObl (hC : Compat M N) {ctx : Enf.Ctx} {m : Enf.LetMap} {i : Efc.Interval} {g : Enf.TF}
     {hh : Enf.Held} (hok : Enf.heldOk ctx m ctx.held i g (some hh) = true) {φg : UFormula S.voc}
     (hg : formula N g = some φg) {σ : Str S.voc.toSignature} {Γ : Set (Obl S.voc)}
-    (hΓ : ∀ o ∈ Γ, ∃ x, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
-    (hinj : ∀ a x, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
-    (hinj' : ∀ a x, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
+    {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
+    (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
+    (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
     (w : Val S.voc) (j : ℕ) : φg.sat (withObl σ Γ) w j ↔ φg.sat σ w j := by
   obtain ⟨-, -, -, -, hres, -⟩ := heldOk_spec hok
   exact main_trigger_withObl hC hg (fun n hn => by simpa [EF.reservedName] using hres n hn) hΓ hinj hinj' w j
