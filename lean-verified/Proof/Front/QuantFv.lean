@@ -50,6 +50,69 @@ theorem terms_efv : ∀ (ts : List (Efc.Term ν)), ∀ y ∈ Term.varsList (term
         (terms_efv ts y hy)
 end
 
+theorem fvList_allVars : ∀ (ts : List (Efc.Term ν)), ∀ x ∈ Term.fvList ts, x ∈ Term.allVarsL ts
+  | [], x, hx => by simp [Term.fvList] at hx
+  | .var y :: ts, x, hx => by
+    simp only [Term.fvList, List.mem_append, List.mem_singleton] at hx
+    simp only [Term.allVarsL, Term.allVars, List.mem_append, List.mem_singleton]
+    rcases hx with hx | hx
+    · exact .inl hx
+    · exact .inr (fvList_allVars ts x hx)
+  | .const _ :: ts, x, hx => by
+    simp only [Term.fvList, List.nil_append] at hx
+    simp only [Term.allVarsL, Term.allVars, List.nil_append]
+    exact fvList_allVars ts x hx
+  | .app _ us :: ts, x, hx => by
+    simp only [Term.fvList, List.mem_append] at hx
+    simp only [Term.allVarsL, Term.allVars, List.mem_append]
+    rcases hx with hx | hx
+    · exact .inl (fvList_allVars us x hx)
+    · exact .inr (fvList_allVars ts x hx)
+
+mutual
+theorem fv_allVars : ∀ (f : Efc.F ν Unit), ∀ x ∈ Efc.fv f, x ∈ F.allVars f
+  | .mk f _, x, hx => by rw [Efc.fv] at hx; rw [F.allVars]; exact fvForm_allVars f x hx
+
+theorem fvForm_allVars : ∀ (f : Efc.Form ν Unit), ∀ x ∈ Efc.fvForm f, x ∈ Form.allVars f
+  | .TT, x, hx | .FF, x, hx => by simp [fvForm] at hx
+  | .eqConst t _, x, hx => by
+    rw [fvForm, mem_setOfList] at hx
+    have := fvList_allVars [t] x hx
+    simpa [Form.allVars, Term.allVarsL] using this
+  | .pred _ ts, x, hx => by
+    rw [fvForm, mem_setOfList] at hx; rw [Form.allVars]; exact fvList_allVars ts x hx
+  | .pred' _ ts f, x, hx => by
+    rw [fvForm, mem_setUnion] at hx; rw [Form.allVars, List.mem_append]
+    exact hx.imp (fvList_allVars ts x) (fv_allVars f x)
+  | .flet _ _ ps f g, x, hx | .flet' _ _ ps f g, x, hx => by
+    rw [fvForm] at hx; rw [Form.allVars, List.mem_append]; exact .inr (fv_allVars g x hx)
+  | .agg s _ t ys f, x, hx => by
+    rw [fvForm, mem_setOfList] at hx
+    simp only [Form.allVars, List.mem_append, List.mem_cons] at hx ⊢
+    tauto
+  | .top ss _ ts ys f, x, hx => by
+    rw [fvForm, mem_setOfList] at hx
+    simp only [Form.allVars, List.mem_append] at hx ⊢
+    tauto
+  | .neg f, x, hx | .prev _ f, x, hx | .next _ f, x, hx | .once _ f, x, hx
+  | .eventually _ f, x, hx | .historically _ f, x, hx | .always _ f, x, hx | .type f _, x, hx
+  | .label _ f, x, hx => by rw [fvForm] at hx; rw [Form.allVars]; exact fv_allVars f x hx
+  | .and _ fs, x, hx | .or _ fs, x, hx => by
+    rw [fvForm, mem_setOfList] at hx; rw [Form.allVars]; exact fvs_allVars fs x hx
+  | .imp _ f g, x, hx | .since _ _ f g, x, hx | .until _ _ f g, x, hx => by
+    rw [fvForm, mem_setUnion] at hx; rw [Form.allVars, List.mem_append]
+    exact hx.imp (fv_allVars f x) (fv_allVars g x)
+  | .exists y f, x, hx | .forall y f, x, hx => by
+    rw [fvForm, List.mem_filter] at hx; rw [Form.allVars]
+    exact List.mem_cons_of_mem _ (fv_allVars f x hx.1)
+
+theorem fvs_allVars : ∀ (fs : List (Efc.F ν Unit)), ∀ x ∈ Efc.fvs fs, x ∈ F.allVarsL fs
+  | [], x, hx => by simp [fvs] at hx
+  | f :: fs, x, hx => by
+    rw [fvs, List.mem_append] at hx; rw [F.allVarsL, List.mem_append]
+    exact hx.imp (fv_allVars f x) (fvs_allVars fs x)
+end
+
 variable (hid : ∀ x y : ν, VarLike.ident x = VarLike.ident y → N.var x = N.var y)
 include hid
 
