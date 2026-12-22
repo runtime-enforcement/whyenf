@@ -6,6 +6,7 @@ import Proof.Front.PullMain
 import Proof.Front.Pass
 import Proof.Front.Checked
 import Proof.Front.AlphaTr
+import Proof.Front.PushNegs
 
 namespace EnfflashVerified.Front
 open Paper Logic Efc
@@ -146,5 +147,176 @@ theorem lformula_spec {m : Bool} {f : TyFormula} {lf : LFormula TVar} (h : lform
   have h' := Except.ok.inj h
   subst h'
   exact ⟨rfl, rfl⟩
+
+section
+variable {V : Type} {S : EnfflashCore.Sem V} {ν : Type} [VarLike ν] [LawfulBEq ν] {N : Names ν V}
+
+/-- `□` (of any interval) dropped: holding everywhere gives the formula at `0`. -/
+theorem stripOne_sat (f : G ν) {φ : UFormula S.voc} (hφ : formula N f = some φ) :
+    ∃ φ', formula N (stripOne f) = some φ' ∧ ∀ σ v, (∀ i, φ'.sat σ v i) → φ.sat σ v 0 := by
+  obtain ⟨fm, info⟩ := f
+  cases fm with
+  | always itv g =>
+    simp only [stripOne, F.form]
+    cases hfull : itv.isFull
+    · exact ⟨φ, hφ, fun σ v h => h 0⟩
+    · simp only [if_true]
+      simp only [formula, form, Option.bind_eq_bind] at hφ
+      cases hI : interval itv with
+      | none => simp [hI] at hφ
+      | some I =>
+        cases hg : formula (S := S) N g with
+        | none => simp [hI, hg] at hφ
+        | some ψ =>
+          simp only [hI, hg, Option.bind_some, Option.some.injEq] at hφ
+          subst hφ
+          refine ⟨ψ, rfl, fun σ v h => ?_⟩
+          simp only [UFormula.alwaysI, UFormula.eventually, UFormula.sat, not_exists, not_and]
+          intro j _ _ hn; exact absurd (h j) hn
+  | TT | FF | eqConst | pred | pred' | flet | flet' | agg | top | neg | and | or | imp | «exists» | «forall»
+  | prev | next | once | eventually | historically | since | «until» | type | label =>
+    exact ⟨φ, hφ, fun σ v h => h 0⟩
+
+theorem stripList : ∀ {fs : List (G ν)} {φs : List (UFormula S.voc)},
+    List.Forall₂ (fun f φ => formula N f = some φ) fs φs →
+    ∃ φs', List.Forall₂ (fun f φ => formula N f = some φ) (fs.map stripOne) φs' ∧
+      List.Forall₂ (fun φ' φ => ∀ σ v, (∀ i, φ'.sat σ v i) → φ.sat σ v 0) φs' φs
+  | [], [], .nil => ⟨[], .nil, .nil⟩
+  | f :: fs, φ :: φs, .cons h hs => by
+    obtain ⟨φ', h', hsat⟩ := stripOne_sat f h
+    obtain ⟨φs', hs', hsats⟩ := stripList hs
+    exact ⟨φ' :: φs', .cons h' hs', .cons hsat hsats⟩
+
+theorem forall₂_conj {σ : Str S.voc.toSignature} {v : Val S.voc} :
+    ∀ {φs' φs : List (UFormula S.voc)},
+    List.Forall₂ (fun φ' φ => ∀ σ v, (∀ i, φ'.sat σ v i) → φ.sat σ v 0) φs' φs →
+    (∀ i, ∀ φ' ∈ φs', φ'.sat σ v i) → ∀ φ ∈ φs, φ.sat σ v 0
+  | [], [], .nil, _ => by simp
+  | φ' :: φs', φ :: φs, .cons h hs, hall => by
+    intro χ hχ
+    rcases List.mem_cons.1 hχ with rfl | hχ
+    · exact h σ v fun i => hall i φ' List.mem_cons_self
+    · exact forall₂_conj hs (fun i ψ hψ => hall i ψ (List.mem_cons_of_mem _ hψ)) χ hχ
+
+/-- **The `□` strip**: the stripped formula holding everywhere gives the formula at `0`. -/
+theorem stripAlways_sat (f : G ν) {φ : UFormula S.voc} (hφ : formula N f = some φ) :
+    ∃ φ', formula N (stripAlways f) = some φ' ∧ ∀ σ v, (∀ i, φ'.sat σ v i) → φ.sat σ v 0 := by
+  obtain ⟨fm, info⟩ := f
+  cases fm with
+  | and s fs =>
+    simp only [stripAlways, F.form]
+    obtain ⟨φs, hφs, rfl⟩ := conj_some (N := N) (S := S) hφ
+    obtain ⟨φs', hs', hsat⟩ := stripList hφs
+    refine ⟨conjU φs', conj_of N hs', fun σ v h => ?_⟩
+    rw [conjU_sat]
+    exact forall₂_conj hsat fun i => (conjU_sat φs' σ v i).1 (h i)
+  | TT | FF | eqConst | pred | pred' | flet | flet' | agg | top | neg | or | imp | «exists» | «forall»
+  | prev | next | once | eventually | historically | always | since | «until» | type | label =>
+    exact stripOne_sat _ hφ
+
+end
+
+section
+variable {V : Type} {S : EnfflashCore.Sem V} {N : Names String V}
+
+theorem extend_equiv {Voc : Vocabulary} (σ : Str Voc.toSignature) (e : Voc.ℰ) (xs : List Voc.𝕍) {B B' : UFormula Voc}
+    (h : Equiv B B') : σ.extend e xs B'.fv (fun v j => B'.sat σ v j) = σ.extend e xs B.fv (fun v j => B.sat σ v j) := by
+  rw [← h.1]
+  congr 1
+  funext v j
+  exact propext (h.2 σ v j).symm
+
+/-- `acSimplify` on the lets' bodies, checked by `passOk`, keeps the structures they extend. -/
+theorem letsB_ac (hvar : Function.Injective N.var) : ∀ {lets : List (LetDef TVar)} {L : List (LetB S.voc)},
+    (∀ d ∈ lets, passOk d.body (acSimplify d.body) = true) → letsB (liftN N) lets = some L →
+    ∃ L', letsB (liftN N) (lets.map fun le => { le with body := acSimplify le.body }) = some L' ∧
+      L'.map (·.1) = L.map (·.1) ∧ ∀ σ, extL L' σ = extL L σ
+  | [], L, _, h => by
+    simp [letsB] at h; subst h; exact ⟨[], rfl, rfl, fun _ => rfl⟩
+  | d :: ds, L, hp, h => by
+    simp only [letsB, List.mapM_cons, letB, Option.bind_eq_bind] at h
+    cases hb : formula (S := S) (liftN N) d.body with
+    | none => simp [hb] at h
+    | some B =>
+      cases hr : letsB (S := S) (liftN N) ds with
+      | none => simp [letsB] at hr; simp [hb, hr] at h
+      | some L1 =>
+        simp only [letsB] at hr
+        simp [hb, hr, pure] at h; subst h
+        obtain ⟨B', hB', hq⟩ := pass_equiv hvar (hp d List.mem_cons_self) hb
+        obtain ⟨L1', h1', hn1, he1⟩ := letsB_ac hvar (fun d' hd' => hp d' (List.mem_cons_of_mem _ hd'))
+          (by simpa [letsB] using hr)
+        refine ⟨((liftN N).ev d.name, d.args.map fun p => (liftN N).var p.1, B') :: L1', ?_, ?_, fun σ => ?_⟩
+        · simp only [letsB, List.map_cons, List.mapM_cons, letB, Option.bind_eq_bind, hB']
+          simp only [letsB] at h1'
+          simp [h1', pure]
+        · simp [hn1]
+        · simp only [extL]
+          rw [he1, extend_equiv σ _ _ hq]
+
+end
+
+section
+variable {V : Type} {S : EnfflashCore.Sem V} {N : Names String V}
+
+/-- **C4, the front end**: `lformulaChecked` gives lets `L` and a formula `φ'` such that, on every
+    structure without events of the lets' names, `□ (let L in φ')` gives the formula given (typed,
+    variables numbered by name) at `0`. Lifted lets need numbers of the arity of their columns. -/
+theorem front_sound (hvar : Function.Injective N.var) (hev : Function.Injective N.ev) {m : Bool}
+    {f : TyFormula} {lf : LFormula TVar} (h : lformulaChecked false m f = .ok lf) {φ : UFormula S.voc}
+    (hφ : formula (liftN N) f = some φ)
+    (har : ∀ d ∈ lf.lets, d.enftype = none → S.voc.ι (N.ev d.name) = d.args.length) :
+    ∃ (L : List (LetB S.voc)) (φ' : UFormula S.voc), letsB (liftN N) lf.lets = some L ∧
+      formula (liftN N) lf.formula = some φ' ∧
+      ∀ σ0 : Str S.voc.toSignature, NoEv σ0 (lnames L) →
+        (∀ i, (letins L φ').sat σ0 Val.empty i) → φ.sat σ0 Val.empty 0 := by
+  obtain ⟨hc, hl⟩ := lformulaChecked_eq h
+  obtain ⟨-, f2, f5, h2, p1, p2, p3, h5, p4, hone5, p6, hpc⟩ := frontChecks_spec hc
+  obtain ⟨hp7, ha7, hone7, hfv7, lets, g, n', hrun, hrun', hcount, hnd, hap, pg, pbodies⟩ := pullChecks_spec hpc
+  obtain ⟨hlets, hform⟩ := lformula_spec hl h2 h5 hrun'
+  obtain ⟨ψ1, e1, q1⟩ := formula_push (N := liftN N) f true hφ
+  obtain ⟨ψ2, e2, q2⟩ := pass_equiv hvar p1 e1
+  obtain ⟨ψ3, e3, q3⟩ := pass_equiv hvar p2 e2
+  obtain ⟨ψ4, e4, q4⟩ := pass_equiv hvar p3 e3
+  obtain ⟨ψ5, e5, q5⟩ := pass_equiv hvar p4 e4
+  obtain ⟨ψ6, e6, q6⟩ := push_top hvar hone5 e5
+  obtain ⟨ψ7, e7, q7⟩ := pass_equiv hvar p6 e6
+  set f7 := acSimplify (simplify (pushQuants [] f5))
+  have hid : ∀ x y : TVar, VarLike.ident x = VarLike.ident y → (liftN N).var x = (liftN N).var y := by
+    intro x y e; show N.var x.1 = N.var y.1; rw [show x.1 = y.1 from e]
+  have hdi : ∀ x y : TVar, (liftN N).var x = (liftN N).var y → VarLike.ident x = VarLike.ident y :=
+    fun x y e => hvar e
+  have hinjV : ∀ x ∈ {x | x ∈ F.allVars f7}, ∀ y ∈ {x | x ∈ F.allVars f7},
+      (liftN N).var x = (liftN N).var y → x = y :=
+    fun x hx y hy e => oneType hone7 hx hy (hvar e)
+  have hpre : Pre S (liftN N) {x | x ∈ F.allVars f7} f7 lets :=
+    ⟨hp7, ha7, hcount.symm, hnd, hap, fun d hd hn => by
+      have := har { d with body := acSimplify d.body } (by rw [hlets]; exact List.mem_map_of_mem hd) hn
+      exact this, fun x hx => hx⟩
+  obtain ⟨-, good⟩ := pull_sem hid hdi _ hinjV hev _ f7 0 lets g n' hrun hpre
+  obtain ⟨L, ψ, hL, hψ, -, -, -, hrel⟩ := good ψ7 e7
+  obtain ⟨ψa, ea, qa⟩ := pass_equiv hvar pg hψ
+  obtain ⟨φ', ef, hs⟩ := stripAlways_sat (acSimplify g) ea
+  obtain ⟨L', hL', hnames, hext⟩ := letsB_ac hvar pbodies hL
+  have hfv7' : ψ7.fv = ∅ := by
+    rw [fv_corr hid hdi hp7 e7, hfv7]; simp
+  refine ⟨L', φ', by rw [hlets]; exact hL', by rw [hform]; exact ef, fun σ0 hno hall => ?_⟩
+  have hno' : NoEv σ0 (lnames L) := by
+    intro j ev hev he; apply hno j ev hev
+    simp only [lnames, Set.mem_setOf_eq] at he ⊢; rw [hnames]; exact he
+  have s1 : ∀ i, φ'.sat (extL L' σ0) Val.empty i := fun i => (letins_sat L' φ' σ0 Val.empty i).1 (hall i)
+  have s2 := hs _ _ s1
+  rw [hext] at s2
+  have s3 : ψ.sat (extL L σ0) Val.empty 0 := (qa.2 _ _ _).2 s2
+  have s4 : ψ7.sat σ0 Val.empty 0 := (hrel σ0 hno' Val.empty (by rw [hfv7']; intro x hx; cases hx) 0).1 s3
+  have s5 := (q7.2 σ0 Val.empty 0).2 s4
+  have s6 := (q6.2 σ0 Val.empty 0).2 s5
+  have s7 := (q5.2 σ0 Val.empty 0).2 s6
+  have s8 := (q4.2 σ0 Val.empty 0).2 s7
+  have s9 := (q3.2 σ0 Val.empty 0).2 s8
+  have s10 := (q2.2 σ0 Val.empty 0).2 s9
+  exact (q1.2 σ0 Val.empty 0).1 s10
+
+end
 
 end EnfflashVerified.Front
