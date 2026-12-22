@@ -76,3 +76,38 @@ theorem trigger_withObl {f : Efc.F Efc.TVar Unit} {τ : UFormula S.voc} (hτ : f
     (fun e he => by obtain ⟨n, hn, rfl⟩ := formula_names f hτ e he; exact hres n hn) w i
 
 end EnfflashVerified
+
+namespace EnfflashVerified
+open Paper Efc Logic EnfflashCore
+
+variable {V : Type} {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
+
+/-- **A main trigger reads `withObl σ Γ` as `σ`**, if its names are allowed, the requests of
+    `Γ` are the obligation events of lets, and their numbers are their own. -/
+theorem main_trigger_withObl (hC : Compat M N) {f : Efc.F Efc.TVar Unit} {τ : UFormula S.voc}
+    (hτ : formula N f = some τ)
+    (hres : ∀ n ∈ Efc.fNames f, !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true)
+    {σ : Str S.voc.toSignature} {Γ : Set (Obl S.voc)}
+    (hΓ : ∀ o ∈ Γ, ∃ x, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
+    (hinj : ∀ a x, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
+    (hinj' : ∀ a x, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
+    (w : Val S.voc) (i : ℕ) : τ.sat (withObl σ Γ) w i ↔ τ.sat σ w i := by
+  refine trigger_withObl hτ (fun n hn o ho e => ?_) w i
+  obtain ⟨x, hx | hx⟩ := hΓ o ho <;> rw [hx, ← hC.rel, ← hC.rel] at e
+  · exact hinj _ x (reserved_ne (hres n hn) x).1 e
+  · exact hinj' _ x (reserved_ne (hres n hn) x).2 e
+
+end EnfflashVerified
+
+namespace EnfflashVerified
+
+theorem triggersReserved_mem {tnf : Efc.Enf.TNFormula} (h : Efc.EF.triggersReservedOk tnf = true)
+    {cl : Efc.Enf.Clause} (hcl : cl ∈ tnf.clauses.take tnf.mainCount) :
+    ∀ n ∈ Efc.fNames (Efc.EF.triggerFormula cl.trigger),
+      !(Efc.EF.isPrefix (Efc.EF.san n) "Cau_" || Efc.EF.isPrefix (Efc.EF.san n) "Sup_") = true := by
+  unfold Efc.EF.triggersReservedOk at h
+  intro n hn
+  have := List.all_eq_true.1 (List.all_eq_true.1 h cl hcl) n hn
+  simpa using this
+
+end EnfflashVerified
