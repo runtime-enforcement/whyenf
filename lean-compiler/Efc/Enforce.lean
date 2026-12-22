@@ -492,6 +492,8 @@ structure Ctx where
   sg : Sig
   b : Span
   allowTable : Bool
+  /-- The held lets made so far (for `replay`'s check of deferred effects). -/
+  held : List LetD := []
 
 def guardQuality (m : LetMap) (r : String) : Bool × Bool :=
   match m.find r with
@@ -664,32 +666,35 @@ end
 def quantStep (ctx : Ctx) (m : LetMap) (p : Bool) (x : TVar) (v : Option Trigger) : Option Trigger :=
   v.bind fun t => if hasQuant t.filter || t.guards.any (·.any hasQuant) then none else pullGuard ctx m x p t
 
-/-- `held_of`. -/
-def heldOf (ctx : Ctx) (m : LetMap) (i : Interval) (f : TF) : EM (Option Held) := do
+/-- What `heldOf` makes for a formula, but its name: the parameters of the held let, its
+    window, inner formula, body and trigger, and the arguments and marker of the excuse. -/
+structure HeldSpec where
+  params : List TVar
+  window : Interval
+  inner : TF
+  body : TF
+  trigger : Trigger
+  args : List TT
+  marker : Bool
+
+def heldSpecMake (ctx : Ctx) (m : LetMap) (window : Interval) (a : Int) (params : List TVar) (f : TF)
+    (args : List TT) : Except String (Option HeldSpec) := do
+  if hasQuant f then return none
+  match params.foldr (quantStep ctx m true) (some (Trigger.make f)) with
+  | some trigger =>
+    let trigger := { trigger with filter := ← pastUnder true trigger.filter }
+    return some { params, window, inner := f, body := mkF (.once window f), trigger, args, marker := a == 0 }
+  | none => return none
+
+/-- The pure part of `held_of`. -/
+def heldSpec (ctx : Ctx) (m : LetMap) (i : Interval) (f : TF) : Except String (Option HeldSpec) := do
   let a := (Interval.left i).minSeconds
   match i with
   | .B _ bnd =>
     if bnd.minSeconds ≥ a then
       let window := Interval.B (.second 0) (.second (bnd.minSeconds - a))
-      let make (params : List TVar) (f : TF) (args : List TT) : EM (Option Held) := do
-        if hasQuant f then return none
-        match params.foldr (quantStep ctx m true) (some (Trigger.make f)) with
-        | some trigger =>
-          let trigger := { trigger with filter := ← liftE (pastUnder true trigger.filter) }
-          let body := mkF (.once window f)
-          let st ← get
-          let name ← match st.held.find? (·.body == body) with
-            | some h => pure h.name
-            | none =>
-              let name := s!"Held{st.held.length}"
-              let imp : Sols := .impossible (.formula none f Enftype.obs)
-              let h : LetD := { name, enftype := none, args := params.map (·, none), body, origin := body, cauSols := imp, supSols := imp, switchPos := some (.once window trigger) }
-              set { st with held := st.held ++ [h] }
-              pure name
-          return some { name, args, marker := a == 0 }
-        | _ => return none
       let params := fv f
-      match ← make params f (params.map dummyVar) with
+      match ← heldSpecMake ctx m window a params f (params.map dummyVar) with
       | some h => return some h
       | none =>
         match f.form with
@@ -700,13 +705,44 @@ def heldOf (ctx : Ctx) (m : LetMap) (i : Interval) (f : TF) : EM (Option Held) :
               match ttt with | .const tt => some (s!"_h{k}", tt) | _ => none
             match optAll params with
             | some params =>
-              if params.length == trms.length then make params (mkF (.pred r (params.map dummyVar))) trms
+              if params.length == trms.length then
+                heldSpecMake ctx m window a params (mkF (.pred r (params.map dummyVar))) trms
               else return none
             | none => return none
           | _ => return none
         | _ => return none
     else return none
   | .U _ => return none
+
+/-- `held_of`. -/
+def heldOf (ctx : Ctx) (m : LetMap) (i : Interval) (f : TF) : EM (Option Held) := do
+  match ← liftE (heldSpec ctx m i f) with
+  | none => return none
+  | some hs =>
+    let st ← get
+    let name ← match st.held.find? (·.body == hs.body) with
+      | some h => pure h.name
+      | none =>
+        let name := s!"Held{st.held.length}"
+        let imp : Sols := .impossible (.formula none hs.inner Enftype.obs)
+        let args := hs.params.map fun v => (v, (none : Option Ty))
+        let h : LetD := { name, enftype := none, args, body := hs.body, origin := hs.body, cauSols := imp, supSols := imp, switchPos := some (.once hs.window hs.trigger) }
+        set { st with held := st.held ++ [h] }
+        pure name
+    return some { name, args := hs.args, marker := hs.marker }
+
+/-- The held let of a derivation is the one `heldOf` makes for `f` in `i`, among `hl`. -/
+def heldOk (ctx : Ctx) (m : LetMap) (hl : List LetD) (i : Interval) (f : TF) : Option Held → Bool
+  | none => true
+  | some h =>
+    match heldSpec ctx m i f with
+    | .ok (some hs) =>
+      h.args == hs.args && h.marker == hs.marker && hl.any fun ld =>
+        ld.name == h.name && ld.body == hs.body && ld.args.map (·.1) == hs.params &&
+          match ld.switchPos with
+          | some (.once w t) => w == hs.window && t == hs.trigger
+          | _ => false
+    | _ => false
 
 def addClauseLabel (s : String) (sols : Sols) : Sols :=
   sols.map fun ss => ss.map fun (cs, c) => (cs.map fun cl => { cl with labels := s :: cl.labels }, c)
@@ -1010,6 +1046,7 @@ def replay (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) (d : Deriv) : Option 
     | .error _ => none
   | true, false, .forall _ g, .one d => none
   | true, false, .eventually i g, .ev held d =>
+    if !heldOk ctx m ctx.held (setB ctx.b i) g held then none else
     (replay ctx m t g d).bind fun cs => (evCls (setB ctx.b i) held false cs).bind fun cls =>
       if i.hasZero || cls.any (!·.effects.isEmpty) then some cls else none
   | true, false, .until _ i g h, .one d =>
@@ -1067,6 +1104,7 @@ def replay (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) (d : Deriv) : Option 
     | .error _ => none
   | false, true, .exists _ g, .one d => (replay ctx m t g d).bind (quantCls ctx m true)
   | false, true, .always i g, .ev held d =>
+    if !heldOk ctx m ctx.held (setB ctx.b i) (acSimplify (negF g)) held then none else
     (replay ctx m t g d).bind fun cs => (evCls (setB ctx.b i) held true cs).bind fun cls =>
       if i.hasZero || cls.any (!·.effects.isEmpty) then some cls else none
   | false, true, .until s i g h, .one d =>
@@ -1113,8 +1151,10 @@ def replaySols (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) (v : Sols) : Exce
 
 def typeLetAuxSols (ctx : Ctx) (m : LetMap) (ld : LetD) : EM (Sols × Sols) := do
   let args := ld.args.map fun (v, _) => dummyVar v
-  let cau ← liftE (replaySols ctx m Enftype.cau ld.body (← aux ctx m Enftype.cau ld.body))
-  let sup ← liftE (replaySols ctx m Enftype.sup ld.body (← aux ctx m Enftype.sup ld.body))
+  let cau ← aux ctx m Enftype.cau ld.body
+  let cau ← liftE (replaySols { ctx with held := (← get).held } m Enftype.cau ld.body cau)
+  let sup ← aux ctx m Enftype.sup ld.body
+  let sup ← liftE (replaySols { ctx with held := (← get).held } m Enftype.sup ld.body sup)
   let cau := cau.map (fixSols m)
   let sup := sup.map (fixSols m)
   let setEnftype (e : String) (t : Enftype) (s : Sol) : Sol :=
@@ -1235,7 +1275,8 @@ def types (ctx : Ctx) (norm : LFormula TVar) : Except String (Verdict NFormula) 
       return (m, errors)) (([] : LetMap), ([] : List Err))
     match errors with
     | [] =>
-      let sols ← liftE (replaySols ctx m Enftype.cau norm.formula (← aux ctx m Enftype.cau norm.formula))
+      let sols ← aux ctx m Enftype.cau norm.formula
+      let sols ← liftE (replaySols { ctx with held := (← get).held } m Enftype.cau norm.formula sols)
       let st ← get
       match sols, st.unguarded with
       | .impossible e, _ => return .impossible e

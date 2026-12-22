@@ -607,6 +607,9 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hφ
     obtain ⟨I, hI, φg, hφg, rfl⟩ := hφ
     have hpg : g.plain = true := by rw [plain_form, hform] at hp; simpa [Efc.Form.plain] using hp
+    split at h0
+    · cases h0
+    rename_i hheld
     simp only [Option.bind_eq_some_iff] at h0
     obtain ⟨cs1, h1, cls, hev, hck⟩ := h0
     obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_ev held d') t g cs1 φg h1 hpg hφg (hi.mono (by vsub))
@@ -850,6 +853,9 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hφ
     obtain ⟨I, hI, φg, hφg, rfl⟩ := hφ
     have hpg : g.plain = true := by rw [plain_form, hform] at hp; simpa [Efc.Form.plain] using hp
+    split at h0
+    · cases h0
+    rename_i hheld
     simp only [Option.bind_eq_some_iff] at h0
     obtain ⟨cs1, h1, cls, hev, hck⟩ := h0
     obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_ev held d') t g cs1 φg h1 hpg hφg (hi.mono (by vsub))
