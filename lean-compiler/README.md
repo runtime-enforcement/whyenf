@@ -247,7 +247,9 @@ variable of an excuse (other than `_held`) is one of the first conjunction of gu
 loaded trigger (`firstNums`), which the proof reads back as the variables the trigger binds.
 `compile` fails, too, if a clause causes now an event named `Cau_…` that is not the obligation
 `Cau_x` of a let `x` (`oblEffectsOk`): the guard `¬x(…)` that `guardObligation` adds to such
-a rule is sound because the obligation holds where `x` does.
+a rule is sound because the obligation holds where `x` does. Finally, no variable of a clause's
+trigger or effects may be named `_start` (`startFree`): a rule with a marked held excuse binds
+`_start` to the time-point (`_tp(_start)`).
 No test program changes.
 
 ## The check: termination of `fixpoint` sections, finitely many values

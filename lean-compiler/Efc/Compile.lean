@@ -1269,11 +1269,24 @@ def oblEffectsOk (tnf : TNFormula) : Bool :=
     | .cau n _ => !isPrefix (san n) "Cau_" || (isPrefix n "Cau_" && tnf.letNames.contains (dropPrefix n 4))
     | _ => true
 
+/-- The terms of an effect. -/
+def effectTerms : Effect → List TT
+  | .cau _ ts | .sup _ ts | .evCau _ _ ts _ | .evSup _ _ ts _ | .nextCau _ _ ts | .nextSup _ _ ts => ts
+  | .nextTT _ => []
+
+/-- No variable of a clause's trigger or effects is named `_start`, which a rule with a marked
+    held excuse binds to the time-point. -/
+def startFree (tnf : TNFormula) : Bool :=
+  tnf.clauses.all fun c =>
+    (fv (triggerFormula c.trigger)).all (fun x => san x.1 != "_start") &&
+      c.effects.all fun e => (tesVars ((effectTerms e).map termToEf)).all (· != "_start")
+
 def reservedCheck (sg : Sig) (tnf : TNFormula) : Except String Unit :=
   if !reservedOk sg tnf then throw "an event or let has the name of an obligation (Cau_…, Sup_…)"
   else if !triggersReservedOk tnf then throw "a trigger reads an obligation (Cau_…, Sup_…)"
   else if !heldArgsOk tnf then throw "a held let has an argument named _held or _start"
   else if !oblEffectsOk tnf then throw "an obligation is not that of a let"
+  else if !startFree tnf then throw "a variable is named _start"
   else pure ()
 
 def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Program := do

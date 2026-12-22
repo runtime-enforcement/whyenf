@@ -110,9 +110,10 @@ theorem held_xi_keep (hN : DomOk N) (hid : IdentVar N) (hC : Compat M N) {ctx : 
     (hr : EF.effectRule labelOf trig e = some r) {known : List String} {σ : Str S.voc.toSignature}
     {r' : EF.RuleDef} (href : RuleRef M σ (EF.guardObligation known r) r') {s0 sf : Load.St}
     {exs : List (List Core.Clause)} {cr : Core.Rule} (hof : RuleOf s0 sf exs r' cr) (hA : Agree M sf)
-    (hoksf : LoadProof.Ok sf) (S' : Str S.voc.toSignature) :
-    ∀ (w w' : Val S.voc) j, (∀ x ∈ ruleOut (EF.guardObligation known r), (M.var x).val < sf.fresh →
-        w' (M.var x) = w (M.var x)) → l.xi.sat S' w' j → l.xi.sat S' w j := by
+    (hoksf : LoadProof.Ok sf) (hha : ∀ x ∈ EF.tesVars (hh.args.map EF.termToEf), x ≠ "_start")
+    (S' : Str S.voc.toSignature) :
+    ∀ (w w' : Val S.voc) j, (∀ x ∈ ruleOut (EF.guardObligation known r), x ≠ "_start" →
+        (M.var x).val < sf.fresh → w' (M.var x) = w (M.var x)) → l.xi.sat S' w' j → l.xi.sat S' w j := by
   intro w w' j hag hx
   obtain ⟨I, ψ, φg, hxi, hsem, hvars⟩ := held_shape hN hid hC hhe hcorr
   obtain ⟨hval, hv'⟩ := held_validate hhe hr href
@@ -127,7 +128,7 @@ theorem held_xi_keep (hN : DomOk N) (hid : IdentVar N) (hC : Compat M N) {ctx : 
   obtain ⟨k, hk⟩ := hfound z (by rw [feVars_eq]; exact hzv)
   have hlt : (M.var z).val < sf.fresh := by
     rw [(u32_some (hA.var z k hk)).1]; exact lt_trans (hoksf.vars z k hk) hoksf.apart
-  refine hag z ?_ hlt
+  refine hag z ?_ (hha z hz) hlt
   simp only [ruleOut, List.mem_append]
   right
   rw [guardObligation_shape known r]
