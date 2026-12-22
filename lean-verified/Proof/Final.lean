@@ -147,8 +147,9 @@ theorem readback_sound (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc
   exact (os_sat_out hout φ hn Paper.Val.empty 0).1 h1
 
 /-- **`readback_sound` with let atoms**: the derivation may be for a closed formula `φ'` (the
-    main formula, whose let atoms the structure `S'` reads), if `φ'` at `0` on `S'` gives `φ`
-    there (C4: the lets' meanings and the normal forms). -/
+    main formula, whose let atoms the structure `S'` reads), enforced at every time-point, if `φ'`
+    at every time-point of `S'` gives `φ` at `0` (C4: the lets' meanings, the normal forms, and the
+    `□` that `lformula` takes off the formula). -/
 theorem readback_sound_lets (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
     (φ : UFormula S.voc)
     (hn : φ.names ⊆ plainEvents (readback S l prog kinds ws tpv))
@@ -160,7 +161,7 @@ theorem readback_sound_lets (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace 
       (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
       ∃ (φ' : UFormula S.voc) (S' : Paper.Str S.voc.toSignature) (E : Set S.voc.ℰ) (Γ : Set (Obl S.voc))
         (P : Paper.Str S.voc.toSignature → Prop) (𝒞 : CSet S.voc) (C : Set (LClause S.voc)),
-        Clean φ' ∅ ∧ φ'.fv = ∅ ∧ (φ'.sat S' Paper.Val.empty 0 → φ.sat S' Paper.Val.empty 0) ∧
+        Clean φ' ∅ ∧ φ'.fv = ∅ ∧ ((∀ i, φ'.sat S' Paper.Val.empty i) → φ.sat S' Paper.Val.empty 0) ∧
         AgreesOS S _ Cau Sup hρ hall S' E ∧ φ.names ⊆ E ∧ OblSem S' Γ ∧ P S' ∧ Rw Γ P .C φ' 𝒞 ∧ C ∈ 𝒞 ∧
         Covered S _ Cau Sup hρ hall S' C) :
     SoundEnforcer (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
@@ -182,8 +183,9 @@ theorem readback_sound_lets (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace 
     rcases htrig w i hw ht with hd | ⟨w', htr, hcw', hs'⟩
     · exact hd
     exact htr (hb w' hcw' trivial hs')
-  have h0 := (rw_sound _ _ hOS hP hRw C hC ∅ (fun _ => True) (fun _ _ _ => Iff.rfl) hcl' 0 Paper.Val.empty
-    (fun y hy => by simp [hfv'] at hy) trivial (hsat 0)).1 rfl
+  have h0 : ∀ i, φ'.sat S' Paper.Val.empty i := fun i =>
+    (rw_sound _ _ hOS hP hRw C hC ∅ (fun _ => True) (fun _ _ _ => Iff.rfl) hcl' i Paper.Val.empty
+      (fun y hy => by simp [hfv'] at hy) trivial (hsat i)).1 rfl
   have h1 := (sat_agree φ S' (OS _ Cau Sup hρ hall) E hτ hD hnE Paper.Val.empty 0).1 (htr h0)
   exact (os_sat_out hout φ hn Paper.Val.empty 0).1 h1
 
