@@ -70,12 +70,13 @@ theorem triggerFormula_cons {t : Enf.Trigger} (h : t.guards ≠ []) :
 
 /-- The trigger with the filter `F'`, where `F'` holds where the filter and `χ` do. -/
 theorem refilter {t : Enf.Trigger} {τ : UFormula S.voc} (hτ : formula N (EF.triggerFormula t) = some τ)
-    (hp : (EF.triggerFormula t).plain = true) {F' : Enf.TF} {χ : UFormula S.voc}
+    (hp : (EF.triggerFormula t).plain = true) {F' : Enf.TF} {Q : Str S.voc.toSignature → Val S.voc → ℕ → Prop}
+    {X : Set S.voc.𝕍}
     (hF : ∀ φf, formula N t.filter = some φf → t.filter.plain = true → ∃ φ', formula N F' = some φ' ∧
-      F'.plain = true ∧ φ'.fv ⊆ φf.fv ∪ χ.fv ∧ ∀ σ w i, φf.sat σ w i → χ.sat σ w i → φ'.sat σ w i) :
+      F'.plain = true ∧ φ'.fv ⊆ φf.fv ∪ X ∧ ∀ σ w i, φf.sat σ w i → Q σ w i → φ'.sat σ w i) :
     ∃ τ', formula N (EF.triggerFormula { t with filter := F' }) = some τ' ∧
-      (EF.triggerFormula { t with filter := F' }).plain = true ∧ τ'.fv ⊆ τ.fv ∪ χ.fv ∧
-      ∀ σ w i, τ.sat σ w i → χ.sat σ w i → τ'.sat σ w i := by
+      (EF.triggerFormula { t with filter := F' }).plain = true ∧ τ'.fv ⊆ τ.fv ∪ X ∧
+      ∀ σ w i, τ.sat σ w i → Q σ w i → τ'.sat σ w i := by
   by_cases hg : t.guards = []
   · rw [triggerFormula_nil hg] at hτ hp
     rw [triggerFormula_nil (t := { t with filter := F' }) hg]
@@ -99,34 +100,43 @@ theorem refilter {t : Enf.Trigger} {τ : UFormula S.voc} (hτ : formula N (EF.tr
         · exact .inl (.inr hy)
         · exact .inr hy
 
-/-- The filters of the clauses become `acSimplify (f flt)`, which holds where `flt` and `χ` do;
-    every clause of `C'` has a clause of `C` whose trigger, with `χ`, it implies. -/
+/-- Every clause of `C'` has a clause of `C` with the same effect, whose trigger, with `Q`, it
+    implies (on the structures where `P` holds), and at least its variables and `X`. -/
+def RelQ (P : Str S.voc.toSignature → Prop) (C' C : Set (LClause S.voc))
+    (Q : Str S.voc.toSignature → Val S.voc → ℕ → Prop) (X : Set S.voc.𝕍) : Prop :=
+  ∀ c' ∈ C', ∃ c ∈ C, c'.eff = c.eff ∧ c.vars ∪ X ⊆ c'.vars ∧
+      ∀ σ, P σ → ∀ w i, c'.trig.sat σ w i → c.trig.sat σ w i ∧ Q σ w i
+
+/-- The filter `acSimplify (f flt)` holds where `flt` and `Q` do, and has no variables but
+    those of `flt` and `X`. -/
+def FiltQ (N : Names Efc.TVar V) (f : Enf.TF → Enf.TF) (Q : Str S.voc.toSignature → Val S.voc → ℕ → Prop)
+    (X : Set S.voc.𝕍) : Prop :=
+  ∀ flt φf, formula N flt = some φf → flt.plain = true → ∃ φ', formula N (acSimplify (f flt)) = some φ' ∧
+      (acSimplify (f flt)).plain = true ∧ φ'.fv ⊆ φf.fv ∪ X ∧
+      ∀ σ w i, φf.sat σ w i → Q σ w i → φ'.sat σ w i
+
+/-- The filters of the clauses become `acSimplify (f flt)`. -/
 theorem covers_filterCls {P : Str S.voc.toSignature → Prop} {m : Enf.LetMap} {C C' : Set (LClause S.voc)}
-    {cs : List Enf.Clause} (hcov : Covers P N m C cs) (f : Enf.TF → Enf.TF) (χ : UFormula S.voc)
-    (hrel : ∀ c' ∈ C', ∃ c ∈ C, c'.eff = c.eff ∧ c.vars ∪ χ.fv ⊆ c'.vars ∧
-      ∀ σ, P σ → ∀ w i, c'.trig.sat σ w i → c.trig.sat σ w i ∧ χ.sat σ w i)
-    (hf : ∀ flt φf, formula N flt = some φf → flt.plain = true → ∃ φ', formula N (acSimplify (f flt)) = some φ' ∧
-      (acSimplify (f flt)).plain = true ∧ φ'.fv ⊆ φf.fv ∪ χ.fv ∧
-      ∀ σ w i, φf.sat σ w i → χ.sat σ w i → φ'.sat σ w i) :
+    {cs : List Enf.Clause} (hcov : Covers P N m C cs) (f : Enf.TF → Enf.TF)
+    {Q : Str S.voc.toSignature → Val S.voc → ℕ → Prop} {X : Set S.voc.𝕍}
+    (hrel : RelQ P C' C Q X) (hf : FiltQ N f Q X) :
     Covers P N m C' (Enf.filterCls f cs) := by
   intro c' hc'
   obtain ⟨c, hc, heff, hvars, htrig⟩ := hrel c' hc'
   obtain ⟨cl, hcl, e, he, hp, hec, hfix, τ, hτ, hτfv, hmon⟩ := hcov c hc
-  obtain ⟨τ', hτ', hp', hfv', hs'⟩ := refilter hτ hp (F' := acSimplify (f cl.trigger.filter)) (χ := χ)
+  obtain ⟨τ', hτ', hp', hfv', hs'⟩ := refilter hτ hp (F' := acSimplify (f cl.trigger.filter)) (Q := Q) (X := X)
     (fun φf h1 h2 => hf _ φf h1 h2)
   refine ⟨_, List.mem_map.2 ⟨cl, hcl, rfl⟩, e, he, hp', heff ▸ hec, hfix, τ', hτ', ?_, fun σ hP w i h => ?_⟩
   · exact hfv'.trans (fun y hy => hvars (hy.elim (fun hy => .inl (hτfv hy)) .inr))
   · obtain ⟨h1, h2⟩ := htrig σ hP w i h
     exact hs' σ w i (hmon σ hP w i h1) h2
 
-/-- The filter `f flt = andN (flt :: extras)`, where `χ` implies every formula of `extras`. -/
+/-- The filter `f flt = andN (flt :: extras)`, where `Q` implies every formula of `extras`. -/
 theorem andN_filter (hN : DomOk N) (extras : List Enf.TF) (hx : ∀ e ∈ extras, e.plain = true ∧ Tr (S := S) N e)
-    (χ : UFormula S.voc) (hχ : ∀ σ w i, χ.sat σ w i → ∀ e ∈ extras, T N e σ w i)
-    (hχfv : ∀ e ∈ extras, TV (S := S) N e ⊆ χ.fv) :
-    ∀ flt φf, formula N flt = some φf → flt.plain = true →
-      ∃ φ', formula N (acSimplify (Enf.andN (flt :: extras))) = some φ' ∧
-        (acSimplify (Enf.andN (flt :: extras))).plain = true ∧ φ'.fv ⊆ φf.fv ∪ χ.fv ∧
-        ∀ σ w i, φf.sat σ w i → χ.sat σ w i → φ'.sat σ w i := by
+    {Q : Str S.voc.toSignature → Val S.voc → ℕ → Prop} {X : Set S.voc.𝕍}
+    (hχ : ∀ σ w i, Q σ w i → ∀ e ∈ extras, T N e σ w i)
+    (hχfv : ∀ e ∈ extras, TV (S := S) N e ⊆ X) :
+    FiltQ N (fun flt => Enf.andN (flt :: extras)) Q X := by
   intro flt φf hφf hpf
   have htr : ∀ e ∈ flt :: extras, Tr (S := S) N e := by
     intro e he; rcases List.mem_cons.1 he with rfl | he
@@ -159,8 +169,7 @@ theorem andN_filter (hN : DomOk N) (extras : List Enf.TF) (hx : ∀ e ∈ extras
 
 /-- `filt χ 𝒞`'s clauses imply those of `𝒞` with `χ`. -/
 theorem filt_rel {χ : UFormula S.voc} {C : Set (LClause S.voc)} (P : Str S.voc.toSignature → Prop) :
-    ∀ c' ∈ (fun c => (⟨.and c.trig χ, c.eff⟩ : LClause S.voc)) '' C, ∃ c ∈ C, c'.eff = c.eff ∧
-      c.vars ∪ χ.fv ⊆ c'.vars ∧ ∀ σ, P σ → ∀ w i, c'.trig.sat σ w i → c.trig.sat σ w i ∧ χ.sat σ w i := by
+    RelQ P ((fun c => (⟨.and c.trig χ, c.eff⟩ : LClause S.voc)) '' C) C (fun σ w i => χ.sat σ w i) χ.fv := by
   rintro _ ⟨c, hc, rfl⟩
   refine ⟨c, hc, rfl, ?_, fun σ _ w i h => h⟩
   intro y hy
@@ -200,6 +209,36 @@ theorem triggerFormula_ren (rn : Bool → String → String) (t : Enf.Trigger) :
     apply List.map_congr_left
     intro fs _
     simp [Enf.mapPredicate, mapPredicateList_eq]
+
+theorem RelQ.refl (P : Str S.voc.toSignature → Prop) (C : Set (LClause S.voc)) :
+    RelQ P C C (fun _ _ _ => True) ∅ :=
+  fun c hc => ⟨c, hc, rfl, by simp, fun _ _ _ _ h => ⟨h, trivial⟩⟩
+
+theorem RelQ.trans {P : Str S.voc.toSignature → Prop} {C'' C' C : Set (LClause S.voc)}
+    {Q Q' : Str S.voc.toSignature → Val S.voc → ℕ → Prop} {X X' : Set S.voc.𝕍}
+    (h2 : RelQ P C'' C' Q' X') (h1 : RelQ P C' C Q X) :
+    RelQ P C'' C (fun σ w i => Q σ w i ∧ Q' σ w i) (X ∪ X') := by
+  intro c'' hc''
+  obtain ⟨c', hc', he', hv', ht'⟩ := h2 c'' hc''
+  obtain ⟨c, hc, he, hv, ht⟩ := h1 c' hc'
+  refine ⟨c, hc, he'.trans he, ?_, fun σ hP w i h => ?_⟩
+  · intro y hy
+    rcases hy with hy | hy | hy
+    · exact hv' (.inl (hv (.inl hy)))
+    · exact hv' (.inl (hv (.inr hy)))
+    · exact hv' (.inr hy)
+  · obtain ⟨a, b⟩ := ht' σ hP w i h
+    obtain ⟨c1, d⟩ := ht σ hP w i a
+    exact ⟨c1, d, b⟩
+
+/-- Weakening the condition. -/
+theorem RelQ.mono {P : Str S.voc.toSignature → Prop} {C' C : Set (LClause S.voc)}
+    {Q Q' : Str S.voc.toSignature → Val S.voc → ℕ → Prop} {X X' : Set S.voc.𝕍}
+    (h : RelQ P C' C Q X) (hQ : ∀ σ w i, Q σ w i → Q' σ w i) (hX : X' ⊆ X) : RelQ P C' C Q' X' := by
+  intro c' hc'
+  obtain ⟨c, hc, he, hv, ht⟩ := h c' hc'
+  exact ⟨c, hc, he, (Set.union_subset_union_right _ hX).trans hv,
+    fun σ hP w i h => ⟨(ht σ hP w i h).1, hQ σ w i (ht σ hP w i h).2⟩⟩
 
 theorem covers_fix {P : Str S.voc.toSignature → Prop} {m : Enf.LetMap} {C : Set (LClause S.voc)}
     {cs : List Enf.Clause} (hcov : Covers P N m C cs)

@@ -53,6 +53,12 @@ inductive Rw : Mode → UFormula Voc → CSet Voc → Prop
       (∀ C' ∈ 𝒞', ∃ C ∈ 𝒞, ∀ c ∈ C, ∃ c' ∈ C', WeakerOn P c c') → Rw α φ 𝒞'
   | union {α : Mode} {φ : UFormula Voc} {𝒞₁ 𝒞₂ : CSet Voc} :
       Rw α φ 𝒞₁ → Rw α φ 𝒞₂ → Rw α φ (𝒞₁ ∪ 𝒞₂)
+  /-- Enforcing `φ'` enforces `φ` if `φ'` implies `φ` (causing) or `φ` implies `φ'`
+      (suppressing), on the structures where `P` holds. -/
+  | imply {α : Mode} {φ φ' : UFormula Voc} {𝒞 : CSet Voc} : Rw α φ' 𝒞 → φ'.fv ⊆ φ.fv →
+      (∀ G, Clean φ G → Clean φ' G) →
+      (∀ S, P S → ∀ v i, α = .C → φ'.sat S v i → φ.sat S v i) →
+      (∀ S, P S → ∀ v i, α = .S → φ.sat S v i → φ'.sat S v i) → Rw α φ 𝒞
   /-- A let `e` made true by its obligation `o`. -/
   | letC (e o : Voc.ℰ) (ts : List (Term Voc)) : (e, o, .plus) ∈ Γ →
       Rw .C (.pred e ts) {{⟨.top, .now .plus o ts⟩}}
@@ -88,6 +94,14 @@ theorem sound_union {S : Str Voc.toSignature} {dl : ℕ → ℕ} {α : Mode} {φ
     {𝒞₁ 𝒞₂ : CSet Voc} (h1 : RwSoundP S dl α φ 𝒞₁) (h2 : RwSoundP S dl α φ 𝒞₂) :
     RwSoundP S dl α φ (𝒞₁ ∪ 𝒞₂) := fun C hC => hC.elim (h1 C) (h2 C)
 
+theorem sound_imply {S : Str Voc.toSignature} {dl : ℕ → ℕ} {α : Mode} {φ φ' : UFormula Voc}
+    {𝒞 : CSet Voc} (ih : RwSoundP S dl α φ' 𝒞) (hfv : φ'.fv ⊆ φ.fv) (hcl : ∀ G, Clean φ G → Clean φ' G)
+    (hC : ∀ v i, α = .C → φ'.sat S v i → φ.sat S v i) (hS : ∀ v i, α = .S → φ.sat S v i → φ'.sat S v i) :
+    RwSoundP S dl α φ 𝒞 := by
+  intro C hC' G Θ hdep hcl' i v hv hΘ hsat
+  have := ih C hC' G Θ hdep (hcl G hcl') i v (covers_mono hv (Set.union_subset_union_left _ hfv)) hΘ hsat
+  exact ⟨fun h => hC v i h (this.1 h), fun h hφ => this.2 h (hS v i h hφ)⟩
+
 /-- **Local soundness of the enforcement rules.** -/
 theorem rw_sound (S : Str Voc.toSignature) (dl : ℕ → ℕ) {Γ : Set (Obl Voc)} (hOS : OblSem S Γ)
     {P : Str Voc.toSignature → Prop} (hP : P S)
@@ -113,6 +127,7 @@ theorem rw_sound (S : Str Voc.toSignature) (dl : ℕ → ℕ) {Γ : Set (Obl Voc
   | union _ _ ih1 ih2 => exact sound_union ih1 ih2
   | letC e o ts h => exact sound_letC hOS h
   | letS e o ts h => exact sound_letS hOS h
+  | imply _ hfv hcl hC hS ih => exact sound_imply ih hfv hcl (hC S hP) (hS S hP)
 
 /-- **Enforcing a closed formula at every time-point**: if the clauses of an alternative are
     satisfied at every time-point, the formula holds at every time-point, so `□φ` holds. -/
