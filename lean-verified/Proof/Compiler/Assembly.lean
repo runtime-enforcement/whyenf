@@ -280,6 +280,43 @@ theorem filter_def_means (hC : Compat M N) {σA σP σC : Str S.voc.toSignature}
   obtain ⟨q, hq, rfl, hlt⟩ := cols_of hoksf hAg hcols hxs y hy
   exact ⟨hlt, q, hpar ▸ hq, rfl⟩
 
+/-- **A filter let made from a trigger (`filterTrigger`) holds its rows where the trigger holds.** -/
+theorem ftrigger_def_means (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    {t : Efc.Enf.Trigger} {d0 d' : EF.LetDef} (hta : EF.triggerToClause t = .ok d0.clause)
+    (href : ItemRef M σA (.let_ d0) (.let_ d'))
+    {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf) (hAg : Agree M sf) (hR : Reord M s0.orders σP σC)
+    {ks : List Nat} (hcols : ColsIs sf (d'.params.map (·.1)) ks) {body : Core.Clause}
+    (hin : LoadedIn s0 sf d'.clause (d'.params.map (·.1)) body) {ec : enfflash_core.eval.Clause V}
+    (hl : liftClause body = some ec) {xs : List U32} (hxs : List.Forall₂ (fun k y => u32 k = some y) ks xs)
+    (hb : Mean.FBinds (clauseBack S ec) xs) (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause))
+    {v : Val S.voc} {i : ℕ} (hs : THolds N σA v i t) :
+    (Mean.letF (clauseBack S ec) xs).sat σC v i := by
+  obtain ⟨hsame, hr⟩ := href
+  have hpar : d'.params = d0.params := by
+    have := congrArg EF.LetDef.params (hsame d0.clause); simpa using this
+  obtain ⟨v', hv', hc⟩ := eholds_ref_loaded hr.1 (loaded_of_in hok0 hoksf hAg hR hin hl) hS
+    (triggerToClause_weaker hC hσ hta v i hs)
+  refine Mean.clauseF_letF_fbinds hb hc fun y hy => ?_
+  obtain ⟨q, hq, rfl, hlt⟩ := cols_of hoksf hAg hcols hxs y hy
+  exact hv' _ ⟨q, hpar ▸ hq, rfl⟩ hlt
+
+/-- **The comparisons of the engine's structure are those of the extended one.** -/
+theorem cmp_events_ext {oE : S.voc.ℰ → Option (List Nat)} (hcmp : ∀ op, oE (M.cmp op) = none)
+    {σC σA : Str S.voc.toSignature} {kept : List String} {its : List EF.Item}
+    (hspec : ExtSpec (M := M) kept (unord oE σC) σA its)
+    (hdrop : ∀ a, Dropped kept its a → ∀ op, M.rel a.name ≠ M.cmp op)
+    (op : EF.Cmp) (i : ℕ) (ds : List V) :
+    (∃ ev ∈ σA.D i, ev.e = M.cmp op ∧ ev.args = ds) ↔ (∃ ev ∈ σC.D i, ev.e = M.cmp op ∧ ev.args = ds) := by
+  constructor
+  · rintro ⟨ev, hev, he, rfl⟩
+    have h1 := (hspec.1 i ev fun a ha h => hdrop a ha op (h.symm.trans he)).1 hev
+    obtain ⟨ev', h', he', ha'⟩ := h1
+    rw [he, hcmp] at ha'
+    exact ⟨ev', h', he'.trans he, ha'⟩
+  · rintro ⟨ev, hev, he, rfl⟩
+    have h1 : ev ∈ (unord oE σC).D i := ⟨ev, hev, rfl, by rw [he, hcmp]; rfl⟩
+    exact ⟨ev, (hspec.1 i ev fun a ha h => hdrop a ha op (h.symm.trans he)).2 h1, he, rfl⟩
+
 end
 
 end EnfflashVerified
