@@ -31,18 +31,22 @@ theorem addGuard_fwd {g : EF.GP} {c : EF.EClause} {v : Val S.voc} {i : ℕ} (h :
 /-- The trigger of a rule its obligation guard keeps: with the guard where it adds one. -/
 theorem guardObligation_trigger (known : List String) (r : EF.RuleDef) {v : Val S.voc} {i : ℕ}
     (h : EHolds M σ v i r.trigger)
-    (hg : (feF M (.not (.lookup (EF.dropPrefix r.event 4) r.params))).sat σ v i) :
+    (hg : (r.action == .cause && EF.isPrefix r.event "Cau_") = true → (r.delay.isSome || r.tpOffset.isSome) = false →
+      known.contains (EF.dropPrefix r.event 4) = true →
+      (feF M (.not (.lookup (EF.dropPrefix r.event 4) r.params))).sat σ v i) :
     EHolds M σ v i (EF.guardObligation known r).trigger := by
   unfold EF.guardObligation
   simp only []
-  split_ifs
+  split_ifs with h1 h2 h3
   · exact h
-  · refine ⟨h.1, ?_⟩
+  · have hg' := hg h1 (by simpa using h2) h3
+    clear hg
+    refine ⟨h.1, ?_⟩
     have h2 := h.2
-    revert h2
+    revert h2 hg'
     cases r.trigger.filter with
-    | bool b => cases b <;> simp_all [feF]; exact fun h2 => ⟨h2, hg⟩
-    | _ => intro h2; exact ⟨h2, hg⟩
+    | bool b => cases b <;> simp [feF] <;> tauto
+    | _ => intro hg' h2; exact ⟨h2, hg'⟩
   · exact h
   · exact h
 
@@ -85,7 +89,9 @@ theorem rule_trigger_loaded (hC : Compat M N) (hσ : CmpOk M N σ) {σP σC : St
     (hS : ∀ i, SameAt M σ σP i (EF.clauseNames r'.trigger)) {v : Val S.voc} {i : ℕ}
     (hs : THolds N σ v i cl.trigger)
     (hstart : (EF.Effect.held e).any (·.marker) = true → GPHolds M σ v i (EF.outTp "_start"))
-    (hguard : (feF M (.not (.lookup (EF.dropPrefix r1.event 4) r1.params))).sat σ v i) :
+    (hguard : (r1.action == .cause && EF.isPrefix r1.event "Cau_") = true →
+      (r1.delay.isSome || r1.tpOffset.isSome) = false → known.contains (EF.dropPrefix r1.event 4) = true →
+      (feF M (.not (.lookup (EF.dropPrefix r1.event 4) r1.params))).sat σ v i) :
     ∃ v', (∀ x ∈ ruleOut (EF.guardObligation known r1), (M.var x).val < fr → v' (M.var x) = v (M.var x)) ∧
       (Mean.clauseF (clauseBack S ec)).sat σC v' i := by
   have e0 := triggerToClause_weaker hC hσ ht v i hs
