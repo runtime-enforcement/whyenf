@@ -34,7 +34,7 @@ def compileExport (formula sig py : String) (hasPy fixSince : UInt8) : IO (Excep
     | .ok t =>
       let pyo := if hasPy != 0 then some py else none
       return (do
-        let pg ← EF.compile sg pyo t
+        let pg ← EF.compileChecked sg pyo t
         let l ← Load.load pg
         -- what the proof of the engine assumes (lean-verified/Proof)
         Check.run l (Check.stableOf sg l)

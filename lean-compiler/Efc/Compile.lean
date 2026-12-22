@@ -1636,5 +1636,20 @@ def Program.toString (pg : Program) : Except String String := do
       for i in idxs do out := out ++ ruleStr rules[i]! ++ "\n\n"
   return out
 
+/-- The formula's clauses rebuilt by `replay` from the derivation of the solution, which is
+    how they were checked when they were made (`replaySols`): what the proof of the compiler
+    reads them as. -/
+def revalidate (sg : Sig) (tnf : TNFormula) : Except String TNFormula :=
+  match tnf.mainReplay with
+  | some ((b, allowTable, held), m, f, d) =>
+    match Enf.replay { sg, b, allowTable, held } m .cau f d with
+    | some cs => pure { tnf with clauses := cs ++ tnf.clauses.drop tnf.mainCount, mainCount := cs.length }
+    | none => throw "the formula's clauses do not replay"
+  | none => throw "the formula's clauses have no derivation"
+
+/-- `compile`, on the clauses that `revalidate` rebuilds. -/
+def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Program := do
+  compile sg py (← revalidate sg tnf)
+
 end EF
 end Efc

@@ -361,3 +361,10 @@ other events.
 The triggers of the lets' clauses are checked too (`letTriggersReservedOk`): each conjunction of
 guards but its first atom, the let's own request that `typeLetAuxSols` puts there, and the
 filter name no obligation.
+
+The CLI and the engine's entry point (`efc_compile`) call `compileChecked`: `revalidate` first
+rebuilds the formula's clauses with `replay` from the derivation of the chosen solution, which
+`extract` now keeps in the `TNFormula` (`mainReplay`, with the context and lets of `types`).
+These are the clauses `replaySols` already checked, so the output is unchanged (332/332); the
+proof reads the clauses as `replay`'s output (`checked_main`) and needs no reasoning about
+`extract`, which runs the SMT solver in `IO`.

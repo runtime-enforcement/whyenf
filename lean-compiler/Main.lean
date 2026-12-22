@@ -81,7 +81,7 @@ def main (args : List String) : IO UInt32 := do
         match ← (Enf.extract sg nf).run with
         | .error e => IO.eprintln e; return 1
         | .ok t =>
-          match EF.compile sg py t >>= EF.Program.toString with
+          match EF.compileChecked sg py t >>= EF.Program.toString with
           | .ok s => IO.print s; return 0
           | .error e => IO.eprintln e; return 1
     | "dump-filterstats" =>
@@ -130,11 +130,11 @@ def main (args : List String) : IO UInt32 := do
           IO.eprintln s!"[enfflash] EDG written to {out}"
           return 0
         | "complexity", _ =>
-          match EF.compile sg py t with
+          match EF.compileChecked sg py t with
           | .ok pg => IO.print (EF.complexityReport pg); return 0
           | .error e => IO.eprintln e; return 1
         | "edg-dir", _ :: dir :: _ =>
-          match EF.compile sg py t >>= fun pg => (EF.Program.toString pg).map (pg, ·) with
+          match EF.compileChecked sg py t >>= fun pg => (EF.Program.toString pg).map (pg, ·) with
           | .error e => IO.eprintln e; return 1
           | .ok (pg, text) =>
             IO.FS.createDirAll dir
@@ -156,7 +156,7 @@ def main (args : List String) : IO UInt32 := do
       match ← extracted fixSince sg sφ with
       | .error e => IO.eprintln e; return 1
       | .ok (sg, t) =>
-        match EF.compile sg py t >>= Load.load with
+        match EF.compileChecked sg py t >>= Load.load with
         | .ok l =>
           if let .error e := Check.run l (Check.stableOf sg l) then IO.eprintln s!"check: {e}"; return 1
           IO.print l.dump; return 0

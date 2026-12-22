@@ -144,6 +144,9 @@ structure TNFormula where
   clauses : List Clause
   /-- The clauses of the formula come first, then those of the lets. -/
   mainCount : Nat := 0
+  /-- What the clauses of the formula are replayed from: the context, the lets, the formula and
+      the derivation of the solution. -/
+  mainReplay : Option ((Span × Bool × List LetD) × LetMap × TF × Deriv) := none
 
 instance : ToSexp TNFormula where
   toSexp t := .list [.list (t.letNames.map .atom),
@@ -602,7 +605,7 @@ partial def predMap (m : AMap TLet) : AMap (List String) :=
   fix []
 
 /-- The result of one solution: `none` if it is rejected. -/
-def trySolution (sg : Sig) (nf : NFormula) (clauses : List Clause) (constr : Constr) :
+def trySolution (sg : Sig) (nf : NFormula) (clauses : List Clause) (constr : Constr) (d : Deriv) :
     ExceptT String IO (Option TNFormula) := do
   let constr := Constr.acSimplify constr
   match Constr.solve constr with
@@ -626,14 +629,15 @@ def trySolution (sg : Sig) (nf : NFormula) (clauses : List Clause) (constr : Con
       let flow ← (dataflowViolation sg nfLetMap clauses : Except String Bool)
       if conflict || flow then return none
       let letMap := downgradeFilterLets letMap clauses
-      return some { letNames := nfLetNames, letMap, clauses, mainCount }
+      return some { letNames := nfLetNames, letMap, clauses, mainCount,
+                    mainReplay := nf.mainReplay.map fun (c, m, f) => (c, m, f, d) }
 
 def extract (sg : Sig) (nf : NFormula) : ExceptT String IO TNFormula := do
   match nf.sols with
   | .impossible _ => throw "no satisfying enforcement assignment"
   | .possible sols =>
-    for (clauses, constr, _) in sols do
-      if let some r ← trySolution sg nf clauses constr then return r
+    for (clauses, constr, d) in sols do
+      if let some r ← trySolution sg nf clauses constr d then return r
     throw "no satisfying enforcement assignment"
 
 end Enf

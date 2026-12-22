@@ -366,6 +366,9 @@ structure NFormula where
   heldNames : List String
   letMap : LetMap
   sols : Sols
+  /-- What the solutions' clauses were replayed from: the context (but its signature), the lets
+      and the formula. -/
+  mainReplay : Option ((Span × Bool × List LetD) × LetMap × TF) := none
 
 def sortedLets (m : LetMap) : List LetD :=
   (m.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
@@ -1285,7 +1288,8 @@ def types (ctx : Ctx) (norm : LFormula TVar) : Except String (Verdict NFormula) 
       | _, _ =>
         let letNames := (lets ++ st.held).map (·.name)
         let letMap := st.held.foldl (fun (m : LetMap) h => AMap.set m h.name h) m
-        return .possible [{ letNames, letMap, sols, heldNames := st.held.map (·.name) }]
+        let mainReplay := some ((ctx.b, ctx.allowTable, st.held), m, norm.formula)
+        return .possible [{ letNames, letMap, sols, heldNames := st.held.map (·.name), mainReplay }]
     | errors => return .impossible (.conj errors)
   run.run' {}
 
