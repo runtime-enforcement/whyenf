@@ -435,40 +435,46 @@ def pastUnderList (p : Bool) : List TF → Except String (List TF)
   | f :: fs => do pure ((← pastUnder p f) :: (← pastUnderList p fs))
 end
 
+mutual
 /-- `map_predicate`. -/
-partial def mapPredicate (f : Bool → String → String) (pol : Bool) (ff : TF) : TF :=
-  let m := mapPredicate f
-  let form : Form TVar Unit := match ff.form with
-    | .TT | .FF | .eqConst .. => ff.form
-    | .agg s op t y g => .agg s op t y (m pol g)
-    | .top s op t y g => .top s op t y (m pol g)
+def mapPredicate (f : Bool → String → String) (pol : Bool) : TF → TF
+  | .mk form0 info =>
+  let form : Form TVar Unit := match form0 with
+    | .TT => .TT | .FF => .FF | .eqConst t c => .eqConst t c
+    | .agg s op t y g => .agg s op t y (mapPredicate f pol g)
+    | .top s op t y g => .top s op t y (mapPredicate f pol g)
     | .pred r ts => .pred (f pol r) ts
-    | .pred' r ts g => .pred' (f pol r) ts (m pol g)
-    | .exists x g => .exists x (m pol g)
-    | .forall x g => .forall x (m pol g)
-    | .flet r e vs g h => .flet r e vs (m pol g) (m pol h)
-    | .flet' r e vs g h => .flet' r e vs (m pol g) (m pol h)
-    | .neg g => .neg (m (!pol) g)
-    | .prev i g => .prev i (m pol g)
-    | .once i g => .once i (m pol g)
-    | .historically i g => .historically i (m pol g)
-    | .eventually i g => .eventually i (m pol g)
-    | .always i g => .always i (m pol g)
-    | .next i g => .next i (m pol g)
-    | .and s gs => .and s (gs.map (m pol))
-    | .or s gs => .or s (gs.map (m pol))
-    | .imp s g h => .imp s (m (!pol) g) (m pol h)
-    | .since s i g h => .since s i (m pol g) (m pol h)
-    | .until s i g h => .until s i (m pol g) (m pol h)
-    | .type g ty => .type (m pol g) ty
-    | .label s g => .label s (m pol g)
-  .mk form ff.info
+    | .pred' r ts g => .pred' (f pol r) ts (mapPredicate f pol g)
+    | .exists x g => .exists x (mapPredicate f pol g)
+    | .forall x g => .forall x (mapPredicate f pol g)
+    | .flet r e vs g h => .flet r e vs (mapPredicate f pol g) (mapPredicate f pol h)
+    | .flet' r e vs g h => .flet' r e vs (mapPredicate f pol g) (mapPredicate f pol h)
+    | .neg g => .neg (mapPredicate f (!pol) g)
+    | .prev i g => .prev i (mapPredicate f pol g)
+    | .once i g => .once i (mapPredicate f pol g)
+    | .historically i g => .historically i (mapPredicate f pol g)
+    | .eventually i g => .eventually i (mapPredicate f pol g)
+    | .always i g => .always i (mapPredicate f pol g)
+    | .next i g => .next i (mapPredicate f pol g)
+    | .and s gs => .and s (mapPredicateList f pol gs)
+    | .or s gs => .or s (mapPredicateList f pol gs)
+    | .imp s g h => .imp s (mapPredicate f (!pol) g) (mapPredicate f pol h)
+    | .since s i g h => .since s i (mapPredicate f pol g) (mapPredicate f pol h)
+    | .until s i g h => .until s i (mapPredicate f pol g) (mapPredicate f pol h)
+    | .type g ty => .type (mapPredicate f pol g) ty
+    | .label s g => .label s (mapPredicate f pol g)
+  .mk form info
+
+/-- `gs.map (mapPredicate f pol)`. -/
+def mapPredicateList (f : Bool → String → String) (pol : Bool) : List TF → List TF
+  | [] => []
+  | g :: gs => mapPredicate f pol g :: mapPredicateList f pol gs
+end
 
 def stripExists (f : TF) : TF := ((allExists f).2.getLast?).getD f
 
-partial def destructNexts (f : TF) : List Interval × List TF :=
-  match f.form with
-  | .next i g => let (is, fs) := destructNexts g; (i :: is, g :: fs)
+def destructNexts : TF → List Interval × List TF
+  | .mk (.next i g) _ => let (is, fs) := destructNexts g; (i :: is, g :: fs)
   | _ => ([], [])
 
 def Interval.isZero : Interval → Bool | .B a b => a.isZero && b.isZero | .U _ => false
@@ -498,12 +504,13 @@ def guardQuality (m : LetMap) (r : String) : Bool × Bool :=
 def findMapIdx {α β} (xs : List α) (f : α → Option β) : Option (Nat × β) :=
   (xs.zip (List.range xs.length)).findSome? fun (x, i) => (f x).map (i, ·)
 
-partial def pullGuardAux (m : LetMap) (x : TVar) (allowTable : Bool) (trigger : Trigger)
-    (baseGuards : List (List TF)) (p : Bool) (filter : TF) : Option Trigger :=
-  let aux := pullGuardAux m x allowTable trigger baseGuards
+mutual
+def pullGuardAux (m : LetMap) (x : TVar) (allowTable : Bool) (trigger : Trigger)
+    (baseGuards : List (List TF)) (p : Bool) : TF → Option Trigger
+  | filter@(.mk form info) =>
   let xv := dummyVar x
   let guarded : Option Trigger := some { guards := baseGuards.map (filter :: ·), filter := mkF .TT }
-  match filter.form, p with
+  match form, p with
   | .TT, false => some trigger
   | .FF, true => some trigger
   | .pred r trms, true =>
@@ -512,35 +519,60 @@ partial def pullGuardAux (m : LetMap) (x : TVar) (allowTable : Bool) (trigger : 
       if unguardable || (isTable && !allowTable) then none else guarded
     else none
   | .eqConst trm _, true => if trm == xv then guarded else none
-  | .neg f, _ => (aux (!p) f).map fun t => { t with filter := acSimplify (mkF (.neg t.filter)) }
+  | .neg f, _ => (pullGuardAux m x allowTable trigger baseGuards (!p) f).map fun t =>
+      { t with filter := acSimplify (mkF (.neg t.filter)) }
   | .and _ fs, true =>
-    (findMapIdx fs (aux true)).map fun (i, t) =>
+    (pullGuardFind m x allowTable trigger baseGuards true fs 0).map fun (i, t) =>
       let form := Form.and .N (fs.take i ++ t.filter :: (fs.drop i).drop 1)
-      { t with filter := acSimplify (.mk form filter.info) }
+      { t with filter := acSimplify (.mk form info) }
   | .and _ fs, false =>
-    (fs.mapM (aux false)).map fun ts =>
+    (pullGuardAll m x allowTable trigger baseGuards false fs).map fun ts =>
       { guards := ts.flatMap (·.guards), filter := acSimplify (mkF (.and .N (ts.map (Trigger.toFormula false)))) }
   | .or _ fs, false =>
-    (findMapIdx fs (aux false)).map fun (i, t) =>
+    (pullGuardFind m x allowTable trigger baseGuards false fs 0).map fun (i, t) =>
       let form := Form.or .N (fs.take i ++ t.filter :: (fs.drop i).drop 1)
-      { t with filter := acSimplify (.mk form filter.info) }
+      { t with filter := acSimplify (.mk form info) }
   | .or _ fs, true =>
-    (fs.mapM (aux true)).map fun ts =>
+    (pullGuardAll m x allowTable trigger baseGuards true fs).map fun ts =>
       { guards := ts.flatMap (·.guards), filter := acSimplify (mkF (.or .N (ts.map (Trigger.toFormula true)))) }
   | .imp _ f1 f2, false =>
-    match aux true f1, aux false f2 with
+    match pullGuardAux m x allowTable trigger baseGuards true f1,
+        pullGuardAux m x allowTable trigger baseGuards false f2 with
     | some t, _ => some { t with filter := acSimplify (mkF (.imp .N t.filter f2)) }
     | _, some t => some { t with filter := acSimplify (mkF (.imp .N f1 t.filter)) }
     | _, _ => none
   | .imp _ f1 f2, true =>
-    match aux false f1, aux true f2 with
+    match pullGuardAux m x allowTable trigger baseGuards false f1,
+        pullGuardAux m x allowTable trigger baseGuards true f2 with
     | some t1, some t2 => some { trigger with guards := t1.guards ++ t2.guards }
     | _, _ => none
   | .exists y f, _ | .forall y f, _ =>
-    if x.1 != y.1 then (aux p f).map fun t => { t with filter := f } else none
-  | .label s f, _ => (aux p f).map fun t => { t with filter := .mk (.label s t.filter) filter.info }
-  | .agg _ _ _ _ f, _ | .top _ _ _ _ f, _ => (aux p f).map fun t => { t with filter := filter }
+    if x.1 != y.1 then (pullGuardAux m x allowTable trigger baseGuards p f).map fun t => { t with filter := f }
+    else none
+  | .label s f, _ => (pullGuardAux m x allowTable trigger baseGuards p f).map fun t =>
+      { t with filter := .mk (.label s t.filter) info }
+  | .agg _ _ _ _ f, _ | .top _ _ _ _ f, _ =>
+    (pullGuardAux m x allowTable trigger baseGuards p f).map fun t => { t with filter := filter }
   | _, _ => none
+
+/-- `findMapIdx fs (pullGuardAux … p)`, counting from `i`. -/
+def pullGuardFind (m : LetMap) (x : TVar) (allowTable : Bool) (trigger : Trigger)
+    (baseGuards : List (List TF)) (p : Bool) : List TF → Nat → Option (Nat × Trigger)
+  | [], _ => none
+  | f :: fs, i =>
+    match pullGuardAux m x allowTable trigger baseGuards p f with
+    | some t => some (i, t)
+    | none => pullGuardFind m x allowTable trigger baseGuards p fs (i + 1)
+
+/-- `fs.mapM (pullGuardAux … p)`. -/
+def pullGuardAll (m : LetMap) (x : TVar) (allowTable : Bool) (trigger : Trigger)
+    (baseGuards : List (List TF)) (p : Bool) : List TF → Option (List Trigger)
+  | [] => some []
+  | f :: fs => do
+    let t ← pullGuardAux m x allowTable trigger baseGuards p f
+    let ts ← pullGuardAll m x allowTable trigger baseGuards p fs
+    pure (t :: ts)
+end
 
 def tryPullingGuard (m : LetMap) (x : TVar) (p : Bool) (trigger : Trigger) (allowTable : Bool) : Option Trigger :=
   let xv := dummyVar x

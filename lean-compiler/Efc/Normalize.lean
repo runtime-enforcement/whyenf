@@ -39,9 +39,11 @@ partial def height (f : G ν) : Nat :=
   | .imp _ f g | .since _ _ f g | .until _ _ f g | .flet _ _ _ f g => max (height f) (height g) + 1
   | .and _ fs | .or _ fs => 1 + (fs.map height).foldl max 0
 
+mutual
 /-- `subst`. -/
-partial def subst (v : VMap ν (Term ν)) (ff : G ν) : Except String (G ν) := do
-  let form : Form ν Unit ← match ff.form with
+def subst (v : VMap ν (Term ν)) : G ν → Except String (G ν)
+  | .mk form0 info => do
+  let form : Form ν Unit ← match form0 with
     | .TT => pure .TT | .FF => pure .FF
     | .eqConst t c => pure (.eqConst (t.subst v) c)
     | .agg s op t y f => pure (.agg (← substVar v s) op (t.subst v) (← y.mapM (substVar v)) (← subst v f))
@@ -61,14 +63,20 @@ partial def subst (v : VMap ν (Term ν)) (ff : G ν) : Except String (G ν) := 
     | .eventually i f => .eventually i <$> subst v f
     | .always i f => .always i <$> subst v f
     | .next i f => .next i <$> subst v f
-    | .and s fs => .and s <$> fs.mapM (subst v)
-    | .or s fs => .or s <$> fs.mapM (subst v)
+    | .and s fs => .and s <$> substList v fs
+    | .or s fs => .or s <$> substList v fs
     | .imp s f g => pure (.imp s (← subst v f) (← subst v g))
     | .since s i f g => pure (.since s i (← subst v f) (← subst v g))
     | .until s i f g => pure (.until s i (← subst v f) (← subst v g))
     | .type f ty => (.type · ty) <$> subst v f
     | .label s f => .label s <$> subst v f
-  return .mk form ff.info
+  return .mk form info
+
+/-- `fs.mapM (subst v)`. -/
+def substList (v : VMap ν (Term ν)) : List (G ν) → Except String (List (G ν))
+  | [] => pure []
+  | f :: fs => do return (← subst v f) :: (← substList v fs)
+end
 
 def zipExn {α β} (xs : List α) (ys : List β) : Except String (List (α × β)) :=
   if xs.length == ys.length then .ok (xs.zip ys) else .error "List.zip_exn: lengths differ"
@@ -76,9 +84,11 @@ def zipExn {α β} (xs : List α) (ys : List β) : Except String (List (α × β
 def substOf (vars : List ν) (trms : List (Term ν)) : Except String (VMap ν (Term ν)) := do
   VMap.ofListExn (← zipExn vars trms)
 
+mutual
 /-- `push_negs`. -/
-partial def pushNegs (p : Bool) (f : G ν) : G ν :=
-  let form : Form ν Unit := match f.form with
+def pushNegs (p : Bool) : G ν → G ν
+  | f@(.mk form0 info) =>
+  let form : Form ν Unit := match form0 with
     | .TT => if p then .TT else .FF
     | .FF => if p then .FF else .TT
     | .eqConst .. | .pred .. | .pred' .. => if p then f.form else .neg f
@@ -87,8 +97,8 @@ partial def pushNegs (p : Bool) (f : G ν) : G ν :=
     | .agg s op x y g => let form := Form.agg s op x y (pushNegs true g); if p then form else .neg (.mk form g.info)
     | .top s op x y g => let form := Form.top s op x y (pushNegs true g); if p then form else .neg (.mk form g.info)
     | .neg g => (pushNegs (!p) g).form
-    | .and s fs => if p then .and s (fs.map (pushNegs true)) else .or s (fs.map (pushNegs false))
-    | .or s fs => if p then .or s (fs.map (pushNegs true)) else .and s (fs.map (pushNegs false))
+    | .and s fs => if p then .and s (pushNegsList true fs) else .or s (pushNegsList false fs)
+    | .or s fs => if p then .or s (pushNegsList true fs) else .and s (pushNegsList false fs)
     | .imp s g h => if p then .imp s (pushNegs true g) (pushNegs true h) else .and s [pushNegs true g, pushNegs false h]
     | .exists x g => if p then .exists x (pushNegs true g) else .neg (.mk (.exists x (pushNegs true g)) g.info)
     | .forall x g => if p then .forall x (pushNegs true g) else .neg (.mk (.forall x (pushNegs true g)) g.info)
@@ -106,7 +116,13 @@ partial def pushNegs (p : Bool) (f : G ν) : G ν :=
       else .neg (.mk (.until s i (pushNegs true g) (pushNegs true h)) g.info)
     | .type g ty => if p then .type (pushNegs true g) ty else .type (pushNegs false g) (Enftype.neg ty)
     | .label s g => .label s (pushNegs p g)
-  .mk form f.info
+  .mk form info
+
+/-- `fs.map (pushNegs p)`. -/
+def pushNegsList (p : Bool) : List (G ν) → List (G ν)
+  | [] => []
+  | f :: fs => pushNegs p f :: pushNegsList p fs
+end
 
 /-- `convert_lets`: the counter map is threaded, the renaming passed down. -/
 partial def convertLets (v : AMap String) (f : G ν) : StateM (AMap Nat) (G ν) := do

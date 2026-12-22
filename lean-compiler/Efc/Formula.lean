@@ -76,11 +76,19 @@ inductive Term (ν : Type) where
 namespace Term
 variable {ν : Type} [VarLike ν]
 
-partial def beq : Term ν → Term ν → Bool
+mutual
+def beq : Term ν → Term ν → Bool
   | var x, var y => x == y
   | const a, const b => a == b
-  | app f ts, app g us => f == g && ts.length == us.length && (ts.zip us).all fun (a, b) => beq a b
+  | app f ts, app g us => f == g && beqList ts us
   | _, _ => false
+
+/-- Pairwise equality of two lists of the same length. -/
+def beqList : List (Term ν) → List (Term ν) → Bool
+  | [], [] => true
+  | t :: ts, u :: us => beq t u && beqList ts us
+  | _, _ => false
+end
 
 instance : BEq (Term ν) := ⟨beq⟩
 
@@ -93,7 +101,7 @@ partial def toSexp : Term ν → Sexp
 instance : ToSexp (Term ν) := ⟨toSexp⟩
 
 /-- `fv_list`: with repetitions, in order. -/
-partial def fvList : List (Term ν) → List ν
+def fvList : List (Term ν) → List ν
   | [] => []
   | t :: ts => (match t with
     | const _ => []
@@ -242,7 +250,7 @@ section
 variable {ν ι : Type} [VarLike ν] [BEq ι]
 
 mutual
-partial def Form.beq : Form ν ι → Form ν ι → Bool
+def Form.beq : Form ν ι → Form ν ι → Bool
   | .TT, .TT | .FF, .FF => true
   | .eqConst t d, .eqConst t' d' => t == t' && d == d'
   | .pred p ts, .pred p' ts' => p == p' && ts == ts'
@@ -264,10 +272,10 @@ partial def Form.beq : Form ν ι → Form ν ι → Bool
   | .label s f, .label s' f' => s == s' && F.beq f f'
   | _, _ => false
 
-partial def F.beq : F ν ι → F ν ι → Bool
+def F.beq : F ν ι → F ν ι → Bool
   | .mk f i, .mk f' i' => Form.beq f f' && i == i'
 
-partial def listBeq : List (F ν ι) → List (F ν ι) → Bool
+def listBeq : List (F ν ι) → List (F ν ι) → Bool
   | [], [] => true
   | f :: fs, g :: gs => F.beq f g && listBeq fs gs
   | _, _ => false
@@ -287,8 +295,11 @@ def setUnion {ν} [VarLike ν] (a b : List ν) : List ν := setOfList (a ++ b)
 section
 variable {ν ι : Type} [VarLike ν]
 
-partial def fv (f : F ν ι) : List ν :=
-  match f.form with
+mutual
+def fv : F ν ι → List ν
+  | .mk form _ => fvForm form
+
+def fvForm : Form ν ι → List ν
   | .TT | .FF => []
   | .eqConst t _ => setOfList (Term.fvList [t])
   | .pred _ ts => setOfList (Term.fvList ts)
@@ -298,8 +309,14 @@ partial def fv (f : F ν ι) : List ν :=
   | .agg s _ _ y _ => setOfList (s :: y)
   | .top s _ _ y _ => setOfList (s ++ y)
   | .exists x f | .forall x f => (fv f).filter (fun y => VarLike.ident y != VarLike.ident x)
-  | .and _ fs | .or _ fs => setOfList (fs.flatMap fv)
+  | .and _ fs | .or _ fs => setOfList (fvs fs)
   | .imp _ f g | .since _ _ f g | .until _ _ f g => setUnion (fv f) (fv g)
+
+/-- `fs.flatMap fv`. -/
+def fvs : List (F ν ι) → List ν
+  | [] => []
+  | f :: fs => fv f ++ fvs fs
+end
 
 end
 
@@ -336,7 +353,7 @@ def isTT : Form ν ι → Bool | .TT => true | _ => false
 def isFF : Form ν ι → Bool | .FF => true | _ => false
 
 mutual
-partial def acSimplifyCore : Form ν ι → Form ν ι
+def acSimplifyCore : Form ν ι → Form ν ι
   | .TT => .TT
   | .FF => .FF
   | .eqConst x v => .eqConst x v
@@ -351,7 +368,7 @@ partial def acSimplifyCore : Form ν ι → Form ν ι
     let f := acSimplify f
     match unpr' f with | .TT => .FF | .FF => .TT | _ => .neg f
   | .and s fs =>
-    let fs := fs.map acSimplify
+    let fs := acSimplifyList fs
     let fs := fs.foldl (fun fs f' => match unpr' f' with
       | .and s' fs' => if s == s' then fs ++ fs' else fs ++ [f']
       | .TT => fs
@@ -365,7 +382,7 @@ partial def acSimplifyCore : Form ν ι → Form ν ι
       | [f] => f.form
       | _ => .and s fs
   | .or s fs =>
-    let fs := fs.map acSimplify
+    let fs := acSimplifyList fs
     let fs := fs.foldl (fun fs f' => match unpr' f' with
       | .or s' fs' => if s == s' then fs ++ fs' else fs ++ [f']
       | .FF => fs
@@ -444,8 +461,12 @@ partial def acSimplifyCore : Form ν ι → Form ν ι
     let f := acSimplify f
     match unpr' f with | .FF => .FF | .TT => .TT | _ => .label s f
 
-partial def acSimplify : F ν ι → F ν ι
+def acSimplify : F ν ι → F ν ι
   | .mk f i => .mk (acSimplifyCore f) i
+
+def acSimplifyList : List (F ν ι) → List (F ν ι)
+  | [] => []
+  | f :: fs => acSimplify f :: acSimplifyList fs
 end
 end
 
