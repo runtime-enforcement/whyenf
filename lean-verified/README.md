@@ -640,9 +640,19 @@ is left relates them to the formula the compiler was given.
   The clauses compiled (`tnf.clauses`, `Extract.trySolution`) are those of the solution of `φ`
   that `replay` gave, followed by those of the lets. `extract` runs in `IO` (the SMT query),
   so the link is to be stated from the solution it returns.
-  Left for `Covered`: discharging `ex_delay`'s hypotheses, `S'` (`σA` with the virtual
-  events), the trigger condition (`rule_trigger_loaded`); then `OblSem` (`oblsem_list`, the
-  lets' clauses), `Mean.Arity`, and C4.
+  **The trigger condition** (`Trigger.lean`, `clause_trigger`): where a clause's trigger holds
+  on `S'`, either the obligation guard of its rule fails, and its effect must hold on `S'`
+  (`withObl_plus`: `S' = withObl σ Γ` holds `Cau_x(ds)` where `x(ds)` holds), or the engine's
+  clause holds under a valuation that covers what it binds (`rule_covers`) and keeps the
+  variables of the rule's parameters (`argsIn_vars`, below the loader's `fresh`). `Covered` asks
+  that the rule's effect, with its own excuse `ξ'`, give the clause's effect: `keep_eff` proves
+  it when `ξ'` gives the clause's excuse; `ξ' = ⊥` where the rule has no excuse (then
+  `RuleOk.exDelay`/`exNext` hold as excuse `0` never applies), the held excuse otherwise.
+  Left for `Covered`: the held case of `keep_eff` (the free variables of `◇ψ` are those of
+  the validation filter), discharging `ex_delay`'s hypotheses, the agreement of `S'` with the
+  engine's structure on triggers (`htrans`, `SameAt`); then `OblSem` (`oblsem_list`, the lets'
+  clauses, with obligations asked on the structure without virtual events), `Mean.Arity`, and
+  C4.
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
   rewrite the formula: each rewrite must keep its meaning.
 
