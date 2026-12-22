@@ -54,6 +54,46 @@ theorem ruleClause_args {Voc : Vocabulary} (α : Sign) (p : Voc.ℰ) (ts : List 
     (c : Paper.Clause Voc) (ξ : UFormula Voc) : (ruleClause α p ts dl nx c ξ).eff.args = ts := by
   unfold ruleClause; split <;> rfl
 
+/-- The effect `l` with the excuse `ξ`. -/
+def Logic.LEff.withX {Voc : Vocabulary} : LEff Voc → UFormula Voc → LEff Voc
+  | .now α e ts, _ => .now α e ts
+  | .ev α b e ts _, ξ => .ev α b e ts ξ
+  | .nexts α n e ts _, ξ => .nexts α n e ts ξ
+
+/-- The excuse of a deferred effect (`⊤` for one now, which has none). -/
+def Logic.LEff.xi {Voc : Vocabulary} : LEff Voc → UFormula Voc
+  | .now .. => .top
+  | .ev _ _ _ _ ξ | .nexts _ _ _ _ ξ => ξ
+
+theorem ruleClause_withX {Voc : Vocabulary} (α : Sign) (p : Voc.ℰ) (ts : List (Term Voc)) (dl nx : Option ℕ)
+    (c : Paper.Clause Voc) (ξ ξ' : UFormula Voc) :
+    (ruleClause α p ts dl nx c ξ').eff = (ruleClause α p ts dl nx c ξ).eff.withX ξ' := by
+  unfold ruleClause; split <;> rfl
+
+theorem signed_congr {Voc : Vocabulary} {S : Str Voc.toSignature} {α : Sign} {e : Voc.ℰ} {ts : List (Term Voc)}
+    {w w' : Val Voc} {j : ℕ} (h : ∀ y ∈ Term.varsList ts, w y = w' y) :
+    Signed α e ts S w j ↔ Signed α e ts S w' j := by
+  have hp := Mean.sat_congr (.pred e ts) S w w' j fun y hy => h y (by simpa [UFormula.fv] using hy)
+  cases α with
+  | plus => exact hp
+  | minus => exact not_congr hp
+
+/-- **An effect with another excuse gives the effect** under valuations that agree on its
+    arguments, if the other excuse gives its excuse. -/
+theorem holds_withX {Voc : Vocabulary} {S : Str Voc.toSignature} {dl : ℕ → ℕ} {l : LEff Voc} {ξ' : UFormula Voc}
+    {w w' : Val Voc} {i : ℕ} (hag : ∀ y ∈ Term.varsList l.args, w y = w' y)
+    (hξ : ξ'.sat S w' i → l.xi.sat S w i) (h : (l.withX ξ').Holds S dl w' i) : l.Holds S dl w i := by
+  cases l with
+  | now α e ts => exact (signed_congr hag).2 h
+  | ev α b e ts ξ =>
+    rcases h with h | ⟨h1, h2, h3⟩
+    · exact .inl (hξ h)
+    · exact .inr ⟨h1, h2, (signed_congr hag).2 h3⟩
+  | nexts α n e ts ξ =>
+    obtain ⟨h1, h | h⟩ := h
+    · exact ⟨h1, .inl (hξ h)⟩
+    · exact ⟨h1, .inr ((signed_congr hag).2 h)⟩
+
 /-- Valuations that agree on the variables of a loaded rule's parameters (below `fresh`) agree
     on its arguments. -/
 theorem keep_args {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hA : Agree M sf) {es : List EF.TE}
@@ -64,22 +104,24 @@ theorem keep_args {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hA : Agree M sf) {
   obtain ⟨x, hx, rfl, hlt⟩ := argsIn_vars hok0 hA h y hy
   exact (hag x hx hlt).symm
 
-/-- **An effect now**: the rule's effect is the clause's, and valuations that agree on the
-    rule's parameters give it alike. -/
-theorem keep_now {sf : Load.St} (hA : Agree M sf) (hC : Compat M N) {s0 : Load.St} (hok0 : LoadProof.Ok s0)
+/-- **The effect of a rule, with an excuse `ξ'`, gives the clause's effect** under the engine's
+    valuation, which agrees on the rule's parameters, if `ξ'` gives the clause's excuse there. -/
+theorem keep_eff {sf : Load.St} (hA : Agree M sf) (hC : Compat M N) {s0 : Load.St} (hok0 : LoadProof.Ok s0)
     {σ S' : Str S.voc.toSignature} {e : Enf.Effect} {trig : EF.EClause} {labelOf : String → Option String}
     {r : EF.RuleDef} (hr : EF.effectRule labelOf trig e = some r) {known : List String} {r' : EF.RuleDef}
     (href : RuleRef M σ (EF.guardObligation known r) r') {exs : List (List Core.Clause)} {cr : Core.Rule}
     (hof : RuleOf s0 sf exs r' cr) {er : engine.Rule V} (hl : liftRule cr = some er)
-    {ctx : Enf.Ctx} {m : Enf.LetMap} {l : LEff S.voc} (hcorr : EffCorr N ctx m e l)
-    (hnow : ∃ α p ts, l = .now α p ts) (dl : ℕ → ℕ) :
-    ∃ ξ, ∀ (w w' : Val S.voc) i, (∀ x ∈ ruleOut (EF.guardObligation known r), (M.var x).val < sf.fresh →
+    {ctx : Enf.Ctx} {m : Enf.LetMap} {l : LEff S.voc} (hcorr : EffCorr N ctx m e l) (dl : ℕ → ℕ)
+    (ξ' : UFormula S.voc)
+    (hξ : ∀ (w w' : Val S.voc) i, (∀ x ∈ ruleOut (EF.guardObligation known r), (M.var x).val < sf.fresh →
+        w' (M.var x) = w (M.var x)) → ξ'.sat S' w' i → l.xi.sat S' w i) :
+    ∀ (w w' : Val S.voc) i, (∀ x ∈ ruleOut (EF.guardObligation known r), (M.var x).val < sf.fresh →
         w' (M.var x) = w (M.var x)) →
       (ruleClause (signOf er.cause) er.event (Terms.abs S er.args) (whenBack er.when).1
-        (whenBack er.when).2 (clauseBack S er.trigger) ξ).eff.Holds S' dl w' i → l.Holds S' dl w i := by
+        (whenBack er.when).2 (clauseBack S er.trigger) ξ').eff.Holds S' dl w' i → l.Holds S' dl w i := by
   obtain ⟨ξ, heq⟩ := rule_eff hA hC hok0 hr href hof hl hcorr (clauseBack S er.trigger)
-  refine ⟨ξ, fun w w' i hag h => ?_⟩
-  rw [heq] at h
+  intro w w' i hag h
+  rw [ruleClause_withX _ _ _ _ _ _ ξ, heq] at h
   have hshape : r' = { EF.guardObligation known r with trigger := r'.trigger } := href.1
   have fp : r'.params = (EF.guardObligation known r).params := by rw [hshape]
   obtain ⟨-, -, -, hargs, -⟩ := hof
@@ -90,12 +132,9 @@ theorem keep_now {sf : Load.St} (hA : Agree M sf) (hC : Compat M N) {s0 : Load.S
       Option.some.injEq] at hl
     obtain ⟨_, _, ets, hets, _, _, _, _, rfl⟩ := hl
     exact argsIn_abs hA hok0 hargs hets
-  refine (holds_congr S' dl i l fun y hy => ?_).2 h
-  rcases hy with hy | hy
-  · rw [hargsM] at hy
-    refine keep_args hok0 hA hargs (fun x hx hlt => hag x ?_ hlt) y hy
-    simp only [ruleOut, List.mem_append]; left; rw [← fp]; exact hx
-  · obtain ⟨α, p, ts, rfl⟩ := hnow
-    simp [LEff.xfv] at hy
+  refine holds_withX (fun y hy => ?_) (hξ w w' i hag) h
+  rw [hargsM] at hy
+  refine keep_args hok0 hA hargs (fun x hx hlt => hag x ?_ hlt) y hy
+  simp only [ruleOut, List.mem_append]; left; rw [← fp]; exact hx
 
 end EnfflashVerified
