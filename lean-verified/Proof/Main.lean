@@ -75,4 +75,5 @@ import Proof.Compiler.Replay2
 import Proof.Compiler.C2
 import Proof.Logic.Main
 import Proof.Logic.Lets
+import Proof.Compiler.LoadRules
 import Proof.Final

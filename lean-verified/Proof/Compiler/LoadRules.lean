@@ -1,0 +1,265 @@
+/-
+  The rules of the loaded program (`rules_out`): every rule of a section comes from a rule of
+  the `.ef` program, with its trigger, event, arguments, time and excuse loaded between the
+  state after the declarations and the final one, its excuse clauses in the final list of
+  excuses.
+-/
+import Proof.Compiler.LoadProg
+
+namespace EnfflashVerified.LoadProof
+open Efc Efc.Load
+
+/-- The arguments `as` are the terms `es`, loaded between `s0` and `sf`. -/
+def ArgsIn (s0 sf : St) (es : List EF.TE) (as : List Core.Term) : Prop :=
+  ∃ s1 t1, Runs (es.mapM term) s1 as t1 ∧ Step s0 s1 ∧ Step t1 sf
+
+/-- The excuse clauses `cs` of the validation filter `f`, loaded between `s0` and `sf`. -/
+def ExcusesIn (s0 sf : St) (env : List String) (f : EF.FE) (cs : List Core.Clause) : Prop :=
+  ∃ s1 t1, Runs (excuses env f) s1 cs t1 ∧ Step s0 s1 ∧ Step t1 sf
+
+/-- The time of the rule `rd`, with the excuse number `e`. -/
+def WhenIs (rd : EF.RuleDef) (e : Nat) : Core.When → Prop
+  | .now => rd.delay = none ∧ rd.tpOffset = none
+  | .delay n x => x = e ∧ ∃ d, rd.delay = some d ∧ rd.tpOffset = none ∧ n = d.toNat
+  | .next n x => x = e ∧ rd.delay = none ∧ rd.tpOffset = some n
+
+/-- The excuse number `e` of the rule `rd`: `0` without a validation filter, else the clauses
+    that make it false. -/
+def ExcuseIs (s0 sf : St) (exs : List (List Core.Clause)) (rd : EF.RuleDef) (e : Nat) : Prop :=
+  match rd.validate with
+  | none => e = 0
+  | some f => 0 < e ∧ ∃ cs, exs[e]? = some cs ∧ ExcusesIn s0 sf (rd.trigger.patterns.flatMap guardVars) f cs
+
+/-- The rule `r` of the engine comes from the rule `rd` of the `.ef` program. -/
+def RuleOf (s0 sf : St) (exs : List (List Core.Clause)) (rd : EF.RuleDef) (r : Core.Rule) : Prop :=
+  LoadedIn s0 sf rd.trigger [] r.trigger ∧ sf.numbers.find rd.event = some r.event ∧
+    r.cause = (rd.action == .cause) ∧ ArgsIn s0 sf rd.params r.args ∧
+    ∃ e, WhenIs rd e r.when ∧ ExcuseIs s0 sf exs rd e
+
+theorem prefix_getElem? {α : Type} {l l' : List α} (h : l <+: l') {i : Nat} {a : α} (hi : l[i]? = some a) :
+    l'[i]? = some a := by
+  obtain ⟨t, rfl⟩ := h
+  rw [List.getElem?_append_left (List.getElem?_eq_some_iff.1 hi).1]; exact hi
+
+theorem ruleOf_mono {s0 s0' sf sf' : St} {exs exs' : List (List Core.Clause)} (h0 : Step s0' s0)
+    (hf : Step sf sf') (hx : exs <+: exs') (hokf : Ok sf) {rd : EF.RuleDef} {r : Core.Rule}
+    (h : RuleOf s0 sf exs rd r) : RuleOf s0' sf' exs' rd r := by
+  obtain ⟨ht, hn, hc, ⟨s1, t1, ha, ha0, haf⟩, e, hw, hx'⟩ := h
+  refine ⟨loadedIn_mono h0 hf ht, (hf hokf).1.numbers _ _ hn, hc, ⟨s1, t1, ha, h0.trans ha0, haf.trans hf⟩,
+    e, hw, ?_⟩
+  unfold ExcuseIs at hx' ⊢
+  split at hx'
+  · exact hx'
+  · obtain ⟨hp, cs, hcs, s1, t1, hr, h1, h2⟩ := hx'
+    exact ⟨hp, cs, prefix_getElem? hx hcs, s1, t1, hr, h0.trans h1, h2.trans hf⟩
+
+theorem whenOf_is {rd : EF.RuleDef} {e : Nat} {s t : St} {w : Core.When} (h : Runs (whenOf rd e) s w t) :
+    WhenIs rd e w ∧ t = s := by
+  unfold whenOf at h
+  split at h
+  · obtain ⟨rfl, rfl⟩ := runs_pure h; rename_i hd ho; exact ⟨⟨hd, ho⟩, rfl⟩
+  · obtain ⟨rfl, rfl⟩ := runs_pure h; rename_i n hd ho; exact ⟨⟨rfl, n, hd, ho, rfl⟩, rfl⟩
+  · obtain ⟨rfl, rfl⟩ := runs_pure h; rename_i n hd ho; exact ⟨⟨rfl, hd, ho⟩, rfl⟩
+  · exact absurd h (by simp [Runs, throw, throwThe, MonadExceptOf.throw, StateT.run, StateT.lift,
+      bind, StateT.bind, Except.bind])
+
+theorem throw_not {α : Type} {msg : String} {s t : St} {a : α} : ¬ Runs (throw msg : LM α) s a t := by
+  simp [Runs, throw, throwThe, MonadExceptOf.throw, StateT.run, StateT.lift, bind, Except.bind]
+
+theorem ruleWhen_is {rd : EF.RuleDef} {e : Nat} {s t : St} {w : Core.When} (h : Runs (ruleWhen rd e) s w t) :
+    WhenIs rd e w ∧ (0 < e → w ≠ .now) ∧ t = s := by
+  unfold ruleWhen at h
+  obtain ⟨w', t1, h1, h2⟩ := runs_bind h
+  obtain ⟨hw, rfl⟩ := whenOf_is h1
+  obtain ⟨u, t2, h3, h4⟩ := runs_bind h2
+  obtain ⟨rfl, rfl⟩ := runs_pure h4
+  unfold checkWhen at h3
+  cases w' with
+  | now =>
+    simp only [Bool.and_true] at h3
+    split at h3
+    · exact absurd h3 throw_not
+    · rename_i hc
+      obtain ⟨-, rfl⟩ := runs_pure h3
+      exact ⟨hw, fun he _ => hc (by simpa using he), rfl⟩
+  | delay n x =>
+    simp only [Bool.and_false] at h3
+    obtain ⟨-, rfl⟩ := runs_pure h3
+    exact ⟨hw, fun _ h => (by cases h), rfl⟩
+  | next n x =>
+    simp only [Bool.and_false] at h3
+    obtain ⟨-, rfl⟩ := runs_pure h3
+    exact ⟨hw, fun _ h => (by cases h), rfl⟩
+
+theorem ruleExcuse_is {rd : EF.RuleDef} {ex : Array (List Core.Clause)} {s t : St}
+    {e : Nat} {ex' : Array (List Core.Clause)} (hsz : 1 ≤ ex.size) (h : Runs (ruleExcuse rd ex) s (e, ex') t) :
+    ex.toList <+: ex'.toList ∧ 1 ≤ ex'.size ∧ Step s t ∧ ExcuseIs s t ex'.toList rd e := by
+  unfold ruleExcuse at h
+  unfold ExcuseIs
+  split at h
+  · rename_i f hf
+    obtain ⟨cs, t1, h1, h2⟩ := runs_bind h
+    obtain ⟨he, rfl⟩ := runs_pure h2
+    simp only [Prod.mk.injEq] at he
+    obtain ⟨rfl, rfl⟩ := he
+    rw [hf]
+    refine ⟨⟨[cs], by simp⟩, by simp, excuses_step h1, by simp; omega, cs, ?_, s, t1, h1, Step.refl _,
+      Step.refl _⟩
+    simp
+  · rename_i hf
+    obtain ⟨he, rfl⟩ := runs_pure h
+    simp only [Prod.mk.injEq] at he
+    obtain ⟨rfl, rfl⟩ := he
+    rw [hf]
+    exact ⟨List.prefix_refl _, hsz, Step.refl _, rfl⟩
+
+/-- **A rule of the engine comes from the rule it names.** -/
+theorem rule_out {rules : Array EF.RuleDef} {ex ex' : Array (List Core.Clause)} {i : Nat}
+    {s t : St} {r : Core.Rule} (hok : Ok s) (hsz : 1 ≤ ex.size) (h : Runs (rule rules ex i) s (r, ex') t) :
+    ∃ rd, rules[i]? = some rd ∧ ex.toList <+: ex'.toList ∧ 1 ≤ ex'.size ∧ Step s t ∧
+      RuleOf s t ex'.toList rd r ∧ (r.when = .now → rd.validate = none) := by
+  unfold rule at h
+  split at h
+  swap
+  · exact absurd h throw_not
+  rename_i rd hrd
+  obtain ⟨⟨trg, x⟩, t1, h1, h2⟩ := runs_bind h
+  obtain ⟨⟨exc, exl⟩, t2, h3, h4⟩ := runs_bind h2
+  obtain ⟨w, t3, h5, h6⟩ := runs_bind h4
+  obtain ⟨ev, t4, h7, h8⟩ := runs_bind h6
+  obtain ⟨as, t5, h9, h10⟩ := runs_bind h8
+  obtain ⟨heq, rfl⟩ := runs_pure h10
+  simp only [Prod.mk.injEq] at heq
+  obtain ⟨rfl, rfl⟩ := heq
+  have s1 := clause_step h1
+  obtain ⟨hpre, hsz', s2, hexc⟩ := ruleExcuse_is hsz h3
+  obtain ⟨hw, hnow, rfl⟩ := ruleWhen_is h5
+  obtain ⟨rfl, hnum⟩ := number_le h7
+  have s5 := mapM_step (fun _ _ _ _ h => term_step h) h9
+  refine ⟨rd, hrd, hpre, hsz', s1.trans (s2.trans s5), ⟨⟨[], x, s, t1, h1, Step.refl _, s2.trans s5⟩, ?_, rfl,
+    ⟨_, _, h9, s1.trans s2, Step.refl _⟩, exc, hw, ?_⟩, fun hn => ?_⟩
+  · have ok2 := ((s1.trans s2) hok).2.1
+    exact (s5 ok2).1.numbers _ _ hnum
+  · unfold ExcuseIs at hexc ⊢
+    split at hexc
+    · exact hexc
+    · obtain ⟨hp, cs, hcs, u1, u2, hr, h1', h2'⟩ := hexc
+      exact ⟨hp, cs, hcs, u1, u2, hr, s1.trans h1', h2'.trans s5⟩
+  · cases hv : rd.validate with
+    | none => rfl
+    | some f =>
+      unfold ExcuseIs at hexc
+      rw [hv] at hexc
+      exact absurd hn (hnow hexc.1)
+
+/-- The rules of a section come from rules of the `.ef` program. -/
+def RulesFrom (s0 sf : St) (exs : List (List Core.Clause)) (rules : Array EF.RuleDef) (l : List Core.Rule) :
+    Prop :=
+  ∀ x ∈ l, ∃ rd ∈ rules.toList, RuleOf s0 sf exs rd x ∧ (x.when = .now → rd.validate = none)
+
+theorem rulesFrom_mono {s0 s0' sf sf' : St} {exs exs' : List (List Core.Clause)} (h0 : Step s0' s0)
+    (hf : Step sf sf') (hx : exs <+: exs') (hokf : Ok sf) {rules : Array EF.RuleDef} {l : List Core.Rule}
+    (h : RulesFrom s0 sf exs rules l) : RulesFrom s0' sf' exs' rules l := fun x hx' =>
+  let ⟨rd, hrd, hr, hn⟩ := h x hx'
+  ⟨rd, hrd, ruleOf_mono h0 hf hx hokf hr, hn⟩
+
+theorem ruleList_out {rules : Array EF.RuleDef} : ∀ {is : List Nat} {ex : Array (List Core.Clause)}
+    {out : Array Core.Rule} {s t : St} {r : Array (List Core.Clause) × Array Core.Rule},
+    Ok s → 1 ≤ ex.size → Runs (ruleList rules is ex out) s r t →
+      ex.toList <+: r.1.toList ∧ 1 ≤ r.1.size ∧ Step s t ∧
+        ∃ l, r.2.toList = out.toList ++ l ∧ RulesFrom s t r.1.toList rules l
+  | [], ex, out, s, t, r, hok, hsz, h => by
+    simp only [ruleList] at h
+    obtain ⟨rfl, rfl⟩ := runs_pure h
+    exact ⟨List.prefix_refl _, hsz, Step.refl _, [], by simp, fun _ h => by cases h⟩
+  | i :: is, ex, out, s, t, r, hok, hsz, h => by
+    simp only [ruleList] at h
+    obtain ⟨⟨rr, ex1⟩, t1, h1, h2⟩ := runs_bind h
+    obtain ⟨rd, hrd, hp1, hsz1, st1, hof, hn⟩ := rule_out hok hsz h1
+    have hok1 := (st1 hok).2.1
+    obtain ⟨hp2, hsz2, st2, l, hl, hfrom⟩ := ruleList_out hok1 hsz1 h2
+    refine ⟨hp1.trans hp2, hsz2, st1.trans st2, rr :: l, by rw [hl]; simp, ?_⟩
+    intro x hx
+    rcases List.mem_cons.1 hx with rfl | hx
+    · refine ⟨rd, ?_, ruleOf_mono (Step.refl _) st2 hp2 hok1 hof, hn⟩
+      exact List.mem_of_getElem? (by simpa using hrd)
+    · exact rulesFrom_mono st1 (Step.refl _) (List.prefix_refl _) ((st2 hok1).2.1) hfrom x hx
+
+theorem sectionList_out {rules : Array EF.RuleDef} : ∀ {secs : List (Bool × List Nat)}
+    {ex : Array (List Core.Clause)} {acc : Array Core.Section} {s t : St}
+    {r : Array (List Core.Clause) × Array Core.Section},
+    Ok s → 1 ≤ ex.size → Runs (sectionList rules secs ex acc) s r t →
+      ex.toList <+: r.1.toList ∧ Step s t ∧
+        ∃ l, r.2.toList = acc.toList ++ l ∧ ∀ sec ∈ l, RulesFrom s t r.1.toList rules sec.rules
+  | [], ex, acc, s, t, r, hok, hsz, h => by
+    simp only [sectionList] at h
+    obtain ⟨rfl, rfl⟩ := runs_pure h
+    exact ⟨List.prefix_refl _, Step.refl _, [], by simp, fun _ h => by cases h⟩
+  | (fp, is) :: rest, ex, acc, s, t, r, hok, hsz, h => by
+    simp only [sectionList] at h
+    obtain ⟨⟨ex1, out⟩, t1, h1, h2⟩ := runs_bind h
+    obtain ⟨hp1, hsz1, st1, l1, hl1, hf1⟩ := ruleList_out hok hsz h1
+    have hok1 := (st1 hok).2.1
+    obtain ⟨hp2, st2, l, hl, hfrom⟩ := sectionList_out hok1 hsz1 h2
+    refine ⟨hp1.trans hp2, st1.trans st2, { fixpoint := fp, rules := out.toList } :: l, by rw [hl]; simp, ?_⟩
+    intro sec hsec
+    rcases List.mem_cons.1 hsec with rfl | hsec
+    · simp only [Array.toList_empty, List.nil_append] at hl1
+      rw [hl1]
+      exact rulesFrom_mono (Step.refl _) st2 hp2 hok1 hf1
+    · exact rulesFrom_mono st1 (Step.refl _) (List.prefix_refl _) ((st2 hok1).2.1) (hfrom sec hsec)
+
+/-- **The loaded program**: `load_out`, and every rule of its sections comes from a rule of the
+    `.ef` program, loaded between the same states, with its excuses in the program's list. -/
+theorem load_full {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l) :
+    ∃ s0 sf : St, Ok s0 ∧ Step s0 sf ∧ Ok sf ∧ l.rels = sf.rels.toList ∧
+      (∀ d ∈ l.prog.defs, ∃ it ∈ pg.items, DefOf s0 sf it d) ∧
+      (∀ it ∈ pg.items, (∃ d ∈ l.prog.defs, DefOf s0 sf it d) ∨ FilterOf s0 sf it) ∧
+      (∀ n o, sf.orders.find n = some o → ∃ it ∈ pg.items, aggName it = some n) ∧
+      ∀ sec ∈ l.prog.sections, RulesFrom s0 sf l.prog.excuses pg.rules.toArray sec.rules := by
+  unfold load at h
+  simp only [Except.map] at h
+  split at h
+  · cases h
+  rename_i r hr
+  simp only [Except.ok.injEq] at h
+  subst h
+  have hR : Runs _ {} r.1 r.2 := hr
+  obtain ⟨os, t1, h1, h2⟩ := runs_bind hR
+  obtain ⟨hos, rfl⟩ := runs_lift h1
+  obtain ⟨u1, t2, h3, h4⟩ := runs_bind h2
+  have hok2 := setOrders_ok h3 ok_init
+  obtain ⟨u2, t3, h5, h6⟩ := runs_bind h4
+  obtain ⟨u3, t4, h7, h8⟩ := runs_bind h6
+  obtain ⟨u4, t5, h9, h10⟩ := runs_bind h8
+  have s5 := (declare_step h5).trans ((declareBuiltins_step h7).trans (declare_step h9))
+  have hok5 := (s5 hok2).2.1
+  obtain ⟨acc, t6, h11, h12⟩ := runs_bind h10
+  have s6 := items_step h11
+  obtain ⟨⟨exl, secs⟩, t7, h13, h14⟩ := runs_bind h12
+  have s7 := sectionList_step h13
+  obtain ⟨sg, t8, hg, h15⟩ := runs_bind h14
+  obtain ⟨hsg, ht8⟩ := runs_get hg
+  subst sg; subst t8
+  obtain ⟨hl, -⟩ := runs_pure h15
+  have hok6 := (s6 hok5).2.1
+  obtain ⟨o1, o2, -⟩ := items_out h11 hok5 s7
+  have hord : t7.orders = t2.orders := by
+    rw [((s6.trans s7) hok5).2.2, (s5 hok2).2.2]
+  obtain ⟨-, -, l, hsecs, hfrom⟩ := sectionList_out hok6 (by simp) h13
+  refine ⟨t5, t7, hok5, s6.trans s7, (s7 hok6).2.1, by rw [← hl], fun d hd => ?_, fun it hit => ?_,
+    fun n o hn => ?_, fun sec hsec => ?_⟩
+  · rw [← hl] at hd
+    rcases o1 d hd with hd' | r'
+    · simp at hd'
+    · exact r'
+  · rw [← hl]; exact o2 it hit
+  · rw [hord] at hn
+    rcases setOrders_find h3 n o hn with h | h
+    · simp [AMap.find] at h
+    · exact aggOrders_mem hos n o h
+  · rw [← hl] at hsec ⊢
+    simp only [Array.toList_empty, List.nil_append] at hsecs
+    simp only at hsec ⊢
+    rw [hsecs] at hsec
+    exact rulesFrom_mono s6 (Step.refl _) (List.prefix_refl _) ((s7 hok6).2.1) (hfrom sec hsec)
