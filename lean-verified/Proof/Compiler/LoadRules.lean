@@ -276,7 +276,7 @@ theorem load_full {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l)
       SecsOf s0 sf l.prog.excuses pg.rules.toArray pg.sections.flatten l.prog.sections ∧
       l.prog.excuses[0]? = some [] ∧
       (∀ i < pg.rules.length, i ∈ pg.sections.flatten.flatMap (·.2)) ∧
-      l.windows = pg.items.flatMap (winEntries sf) := by
+      l.windows = pg.items.flatMap (winEntries sf) ∧ (loadGo pg).run {} = .ok (l, sf) := by
   unfold load at h
   split at h
   · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
@@ -293,7 +293,8 @@ theorem load_full {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l)
   rename_i r hr
   simp only [Except.ok.injEq] at h
   subst h
-  have hR : Runs _ {} r.1 r.2 := hr
+  have hR : Runs (loadGo pg) {} r.1 r.2 := hr
+  unfold loadGo at hR
   obtain ⟨os, t1, h1, h2⟩ := runs_bind hR
   obtain ⟨hos, rfl⟩ := runs_lift h1
   obtain ⟨u1, t2, h3, h4⟩ := runs_bind h2
@@ -310,7 +311,7 @@ theorem load_full {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l)
   obtain ⟨sg, t8, hg, h15⟩ := runs_bind h14
   obtain ⟨hsg, ht8⟩ := runs_get hg
   subst sg; subst t8
-  obtain ⟨hl, -⟩ := runs_pure h15
+  obtain ⟨hl, hsf⟩ := runs_pure h15
   have hok6 := (s6 hok5).2.1
   obtain ⟨o1, o2, -⟩ := items_out h11 hok5 s7
   have hord : t7.orders = t2.orders := by
@@ -318,7 +319,7 @@ theorem load_full {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l)
   obtain ⟨hpre, -, l, hsecs, hfrom⟩ := sectionList_out hok6 (by simp) h13
   have hwin := items_windows h11 hok5 s7
   refine ⟨t5, t7, hok5, s6.trans s7, (s7 hok6).2.1, by rw [← hl], fun d hd => ?_, fun it hit => ?_,
-    fun n o hn => ?_, ?_, ?_, hin', by rw [← hl]; simpa using hwin⟩
+    fun n o hn => ?_, ?_, ?_, hin', by rw [← hl]; simpa using hwin, by rw [hsf]; exact hr⟩
   · rw [← hl] at hd
     rcases o1 d hd with hd' | r'
     · simp at hd'

@@ -470,50 +470,52 @@ def declareBuiltins : List String → LM Unit
     if ((← get).numbers.find n).isNone then discard <| relation n (.rows 1 false)
     declareBuiltins rest
 
+/-- The loader's run: its result and its final state from the empty state (`load`). -/
+def loadGo (pg : Program) : LM Core.Loaded := do
+  setOrders (← StateT.lift (aggOrders pg.items))
+  declare (pg.eventDecls.map fun e => (e.name, .rows e.types.length true))
+  declareBuiltins ["tp", "ts", "_tp"]
+  declare (pg.tables.map fun t => (t.name, .rows t.columns.length false))
+  let acc ← items pg.items {}
+  let defs := acc.defs; let defReads := acc.defReads
+  let windows := acc.windows; let operators := acc.operators
+  let (excuseList, sections) ← sectionList pg.rules.toArray pg.sections.flatten #[[]] #[]
+  let s ← get
+  -- who reads a relation, through filter lets too
+  let closure (reads : List Nat) : List Nat := Id.run do
+    let mut all : List Nat := []
+    let mut todo := reads
+    let mut fuel := s.rels.size * s.rels.size + reads.length + 1
+    while fuel > 0 do
+      fuel := fuel - 1
+      match todo with
+      | [] => break
+      | p :: rest =>
+        todo := rest
+        if !all.contains p then
+          all := p :: all
+          todo := todo ++ ((s.testReads.find? (·.1 == p)).map (·.2)).getD []
+    return all
+  let readers : Array (List Nat) := Id.run do
+    let mut readers : Array (List Nat) := Array.replicate s.rels.size []
+    for (reads, i) in defReads.toList.zip (List.range defReads.size) do
+      for p in closure reads do readers := readers.modify p (· ++ [i])
+    return readers
+  let used (n : String) : Bool := match s.numbers.find n with
+    | some p => s.used.contains p
+    | none => false
+  pure { prog := { defs := defs.toList, sections := sections.toList, readers := readers.toList,
+                   excuses := excuseList.toList },
+         rels := s.rels.toList, windows := windows.toList, names := s.names.toList,
+         calls := s.calls.toList, tests := s.tests.toList, operators := operators.toList,
+         builtins := (used "tp", used "ts", used "_tp") }
+
 /-- The program of the engine. -/
 def load (pg : Program) : Except String Core.Loaded := do
-  let go : LM Core.Loaded := do
-    setOrders (← StateT.lift (aggOrders pg.items))
-    declare (pg.eventDecls.map fun e => (e.name, .rows e.types.length true))
-    declareBuiltins ["tp", "ts", "_tp"]
-    declare (pg.tables.map fun t => (t.name, .rows t.columns.length false))
-    let acc ← items pg.items {}
-    let defs := acc.defs; let defReads := acc.defReads
-    let windows := acc.windows; let operators := acc.operators
-    let (excuseList, sections) ← sectionList pg.rules.toArray pg.sections.flatten #[[]] #[]
-    let s ← get
-    -- who reads a relation, through filter lets too
-    let closure (reads : List Nat) : List Nat := Id.run do
-      let mut all : List Nat := []
-      let mut todo := reads
-      let mut fuel := s.rels.size * s.rels.size + reads.length + 1
-      while fuel > 0 do
-        fuel := fuel - 1
-        match todo with
-        | [] => break
-        | p :: rest =>
-          todo := rest
-          if !all.contains p then
-            all := p :: all
-            todo := todo ++ ((s.testReads.find? (·.1 == p)).map (·.2)).getD []
-      return all
-    let readers : Array (List Nat) := Id.run do
-      let mut readers : Array (List Nat) := Array.replicate s.rels.size []
-      for (reads, i) in defReads.toList.zip (List.range defReads.size) do
-        for p in closure reads do readers := readers.modify p (· ++ [i])
-      return readers
-    let used (n : String) : Bool := match s.numbers.find n with
-      | some p => s.used.contains p
-      | none => false
-    pure { prog := { defs := defs.toList, sections := sections.toList, readers := readers.toList,
-                     excuses := excuseList.toList },
-           rels := s.rels.toList, windows := windows.toList, names := s.names.toList,
-           calls := s.calls.toList, tests := s.tests.toList, operators := operators.toList,
-           builtins := (used "tp", used "ts", used "_tp") }
   -- every rule is in a section (else it would not be run)
   if !(List.range pg.rules.length).all (fun i => (pg.sections.flatten.flatMap (·.2)).contains i) then
     throw "a rule is in no section"
-  (go.run {}).map (·.1)
+  ((loadGo pg).run {}).map (·.1)
 
 end Load
 end Efc
