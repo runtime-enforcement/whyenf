@@ -77,4 +77,5 @@ import Proof.Logic.Main
 import Proof.Logic.Lets
 import Proof.Compiler.LoadRules
 import Proof.Compiler.RuleRef
+import Proof.Compiler.RuleSem
 import Proof.Final
