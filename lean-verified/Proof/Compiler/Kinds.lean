@@ -155,6 +155,27 @@ theorem compileLet_kind {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : St
       exact ⟨hc.1, hc.2, (cm_liftM hy).1, hvs⟩
     · exact (cm_throw_bind h).elim
 
+/-- The item of a `.now` let is a let with its (sanitized) name. -/
+theorem compileLet_now_name {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : String} {label : Option String}
+    {args : List (Efc.TVar × Option Efc.Ty)} {ff pf held : Bool} {t : Efc.Enf.Trigger}
+    {it : EF.Item} {n n' : ℕ}
+    (h : (EF.compileLet sg letMap nm label args ff pf (.now t) held).run n = .ok (it, n')) :
+    ∃ d, it = .let_ d ∧ d.name = EF.san nm := by
+  simp only [EF.compileLet] at h
+  split at h
+  · exact (cm_throw_bind h).elim
+  obtain ⟨_, n0, -, h⟩ := cm_bind h
+  split at h
+  · exact (cm_throw_bind h).elim
+  obtain ⟨_, n1, -, h⟩ := cm_bind h
+  split at h <;>
+  · obtain ⟨y, n2, hy, h⟩ := cm_bind h
+    split at h
+    · split at h
+      · exact (cm_throw_bind h).elim
+      · obtain ⟨_, _, -, h⟩ := cm_bind h; obtain ⟨rfl, -⟩ := cm_pure h; exact ⟨_, rfl, rfl⟩
+    · obtain ⟨_, _, -, h⟩ := cm_bind h; obtain ⟨rfl, -⟩ := cm_pure h; exact ⟨_, rfl, rfl⟩
+
 /-- What an item of a variant of a let is. -/
 def FromVariant (sg : Efc.Sig) (letMap : Efc.AMap Efc.Enf.TLet) (mh en : List String)
     (cl : Efc.Enf.TLet) (vname : String) : Option Efc.Enf.Switch → EF.Item → Prop
@@ -246,5 +267,57 @@ theorem compileLets_from {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {mh en 
       exact ⟨cl, .head _, v, hv, hf⟩
     · obtain ⟨cl', hcl', v, hv, hf⟩ := compileLets_from h2 it hit
       exact ⟨cl', .tail _ hcl', v, hv, hf⟩
+
+/-- The first variant of a let, `(cl.name, cl.switchPos)`, gives the first item. -/
+theorem compileLets_has {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {mh en : List String} :
+    ∀ {lets : List Efc.Enf.TLet} {n : ℕ} {items : List EF.Item},
+    EF.compileLets sg letMap mh en lets n = .ok items → ∀ cl ∈ lets,
+    ∃ c it c', EF.compileVariant sg letMap mh en cl (EF.parseLabelName cl.name).1 cl.name cl.switchPos c
+      = .ok (it, c') ∧ it ∈ items
+  | [], n, items, h, cl, hcl => by cases hcl
+  | cl0 :: lets, n, items, h, cl, hcl => by
+    simp only [EF.compileLets] at h
+    obtain ⟨⟨its, c⟩, h1, h⟩ := bind_ok' h
+    obtain ⟨rest, h2, h⟩ := bind_ok' h
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    rcases List.mem_cons.1 hcl with rfl | hcl
+    · have hv : ∃ vs, EF.letVariants cl = (cl.name, cl.switchPos) :: vs := by
+        unfold EF.letVariants; split <;> exact ⟨_, rfl⟩
+      obtain ⟨vs, hv⟩ := hv
+      rw [hv] at h1
+      simp only [EF.compileVariants] at h1
+      obtain ⟨⟨a, c1⟩, h1a, h1⟩ := bind_ok' h1
+      obtain ⟨⟨r, c2⟩, -, h1⟩ := bind_ok' h1
+      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h1
+      obtain ⟨rfl, -⟩ := h1
+      exact ⟨n, a, c1, h1a, List.mem_append_left _ (.head _)⟩
+    · obtain ⟨c, it, c', h3, hit⟩ := compileLets_has h2 cl hcl
+      exact ⟨c, it, c', h3, List.mem_append_right _ hit⟩
+
+/-- **A `.now` let that is not forced to be a filter has its let item**, with `KindOf`'s facts
+    and its name. -/
+theorem compileLets_now {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {mh en : List String}
+    {lets : List Efc.Enf.TLet} {n : ℕ} {items : List EF.Item}
+    (h : EF.compileLets sg letMap mh en lets n = .ok items) {cl : Efc.Enf.TLet} (hcl : cl ∈ lets)
+    {t : Efc.Enf.Trigger} (hs : cl.switchPos = some (.now t)) (hff : cl.forceFilter = false) :
+    ∃ d0, EF.Item.let_ d0 ∈ items ∧ d0.name = EF.san cl.name ∧
+      (cl.args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true ∧
+      d0.params = cl.args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)) ∧
+      ∃ n n', (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n') := by
+  obtain ⟨c, it, c', hv, hit⟩ := compileLets_has h cl hcl
+  rw [hs] at hv
+  simp only [EF.compileVariant] at hv
+  split at hv
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hv
+  obtain ⟨_, -, hv⟩ := bind_ok' hv
+  obtain ⟨⟨it0, c1⟩, h0, hv⟩ := bind_ok' hv
+  simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hv
+  obtain ⟨rfl, -⟩ := hv
+  have hk := compileLet_kind h0
+  obtain ⟨d, rfl, hname⟩ := compileLet_now_name h0
+  simp only [KindOf, hff, Bool.false_eq_true, false_and, false_or, true_and] at hk
+  obtain ⟨hpa, hpar, hsn⟩ := hk
+  exact ⟨d, hit, hname, hpa, hpar, hsn⟩
 
 end EnfflashVerified

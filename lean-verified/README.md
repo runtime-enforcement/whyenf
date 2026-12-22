@@ -742,7 +742,9 @@ is left relates them to the formula the compiler was given.
   states them as `kept_now_let_means` takes them (`Past` is now the compiler's `isPast`).
   A kept let of the compiler's items has its counterpart in the program (`kept_let_ref`, from
   `c2_global`'s map, unique names and `itemRef_name`), and a non-filter let of the program is
-  loaded as a definition (`let_loaded`, from `load_full`).
+  loaded as a definition (`let_loaded`, from `load_full`). On the compiler's side, a `.now` let that is not forced
+  to be a filter has its let item, named after it, with `KindOf`'s facts (`compileLets_now`,
+  with `compileLets_has` and `compileLet_now_name` in `Proof/Compiler/Kinds.lean`).
 
   Left for `Covered`: discharging `ex_delay`'s hypotheses, the agreement of `S'` with the
   engine's structure on triggers (`htrans`, `SameAt`); then `OblSem` (`oblsem_list`, the lets'
