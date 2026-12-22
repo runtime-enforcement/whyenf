@@ -1257,9 +1257,16 @@ def triggersReservedOk (tnf : TNFormula) : Bool :=
   (tnf.clauses.take tnf.mainCount).all fun c =>
     (fNames (triggerFormula c.trigger)).all fun n => !(isPrefix (san n) "Cau_" || isPrefix (san n) "Sup_")
 
+/-- No argument of a held let is named as the variables the validation filter adds. -/
+def heldArgsOk (tnf : TNFormula) : Bool :=
+  tnf.clauses.all fun c => c.effects.all fun e => match Effect.held e with
+    | some h => (tesVars (h.args.map termToEf)).all fun x => x != "_held" && x != "_start"
+    | none => true
+
 def reservedCheck (sg : Sig) (tnf : TNFormula) : Except String Unit :=
   if !reservedOk sg tnf then throw "an event or let has the name of an obligation (Cau_…, Sup_…)"
   else if !triggersReservedOk tnf then throw "a trigger reads an obligation (Cau_…, Sup_…)"
+  else if !heldArgsOk tnf then throw "a held let has an argument named _held or _start"
   else pure ()
 
 def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Program := do

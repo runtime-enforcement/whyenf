@@ -240,7 +240,9 @@ a synthetic event only if no event has its name). It also fails if a trigger of 
 formula reads such a name (`triggersReservedOk`, on the first `mainCount` clauses of the
 extracted formula; the clauses of the lets read their own obligation, as a guard). The proof
 needs both: the structure of the proof adds virtual obligation events, which triggers must not
-see. No test program changes.
+see. It also fails if an argument of a held let is a variable named `_held` or `_start`
+(`heldArgsOk`): the validation filter adds variables of these names, and the excuse must
+depend only on the variables the trigger binds. No test program changes.
 
 ## The check: termination of `fixpoint` sections, finitely many values
 
