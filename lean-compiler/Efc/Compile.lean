@@ -669,6 +669,10 @@ def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option S
     -- the rows the remove clause applies to are those of the columns
     if !((F.allVars l.filter).all fun x => args.any (·.1.1 == x.1)) then
       throw s!"the left side of the since table {sname} has a variable that is not a column"
+    -- and so are those of its guards: the left side is `g → f`, and the table removes a row
+    -- where some values of `g` hold and `f` does not
+    if !((l.guards.flatten.flatMap F.allVars).all fun x => args.any (·.1.1 == x.1)) then
+      throw s!"the left side of the since table {sname} has a guard variable that is not a column"
     let rm ← triggerToClause { l with filter := simplifyNeg l.filter }
     return .table { label, lagged := false, name := sname, columns, add := ← triggerToClause r, remove := some rm, window := intervalToWindow i }
   | .agg ai t =>

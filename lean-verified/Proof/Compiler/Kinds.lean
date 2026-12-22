@@ -37,6 +37,7 @@ def KindOf (sg : Efc.Sig) (letMap : Efc.AMap Efc.Enf.TLet) (args : List (Efc.TVa
     EF.triggerToClause t = .ok d.add
   | .since iv l r, .table d => d.lagged = false ∧ d.window = EF.intervalToWindow iv ∧
     ((Efc.F.allVars l.filter).all fun x => args.any (·.1.1 == x.1)) = true ∧
+    ((l.guards.flatten.flatMap Efc.F.allVars).all fun x => args.any (·.1.1 == x.1)) = true ∧
     d.columns = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)) ∧
     EF.filterWeaker false (EF.simplifyNeg l.filter) = true ∧ l.guards.all (·.all EF.exactGuard) = true ∧
     (∃ rm, EF.triggerToClause { l with filter := EF.simplifyNeg l.filter } = .ok rm ∧ d.remove = some rm) ∧
@@ -63,12 +64,16 @@ theorem compileLet_kind {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : St
     · exact (cm_throw_bind h).elim
     rename_i hv
     obtain ⟨_, n1', h0', h⟩ := cm_bind h
+    split at h
+    · exact (cm_throw_bind h).elim
+    rename_i hg
+    obtain ⟨_, n1'', h0'', h⟩ := cm_bind h
     obtain ⟨rm, n2, h1, h⟩ := cm_bind h
     obtain ⟨ad, n3, h2, h⟩ := cm_bind h
     obtain ⟨rfl, -⟩ := cm_pure h
     simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true] at hc
-    simp only [Bool.not_eq_true', Bool.not_eq_false] at hv
-    exact ⟨rfl, rfl, hv, rfl, hc.1, hc.2, ⟨rm, (cm_liftM h1).1, rfl⟩, (cm_liftM h2).1⟩
+    simp only [Bool.not_eq_true', Bool.not_eq_false] at hv hg
+    exact ⟨rfl, rfl, hv, hg, rfl, hc.1, hc.2, ⟨rm, (cm_liftM h1).1, rfl⟩, (cm_liftM h2).1⟩
   | now t =>
     simp only [EF.compileLet] at h
     split at h
