@@ -132,6 +132,8 @@ import Proof.Front.Quant
 import Proof.Front.QuantFv
 import Proof.Front.PushQuants
 import Proof.Front.Pass
+import Proof.Front.LetEnv
+import Proof.Front.QuantFvRev
 import Proof.Compiler.OccTr
 import Proof.Compiler.WindowLoad
 import Proof.Compiler.SnowRev
