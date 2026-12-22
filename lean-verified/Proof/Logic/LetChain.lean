@@ -118,4 +118,19 @@ theorem chain_start (S' : Str Voc.toSignature) (P : Voc.ℰ → Pol) (L : List (
     rw [h]
     exact ⟨fun _ => Iff.rfl, fun _ h => h, fun _ h => h⟩
 
+/-- **The start of the chain**, without the events of a set `LN` of names that includes the lets
+    and whose other names do not occur. -/
+theorem chain_start' (S' : Str Voc.toSignature) (P : Voc.ℰ → Pol) (L : List (LetB Voc))
+    (LN : Set Voc.ℰ) (hL : ∀ x ∈ L.map (·.1), x ∈ LN) (hP : ∀ e ∈ LN, e ∉ L.map (·.1) → P e = .absent) :
+    RelP (outside L P) S' (Str.strip S' LN) ∧
+      ∀ j, ∀ ev ∈ (Str.strip S' LN).D j, ev.e ∉ L.map (·.1) := by
+  refine ⟨⟨rfl, fun j ev => ?_⟩, fun j ev hev hx => hev.2 (hL _ hx)⟩
+  by_cases hx : ev.e ∈ L.map (·.1)
+  · simp [outside, hx]
+  by_cases hN : ev.e ∈ LN
+  · simp [outside, hx, hP _ hN hx]
+  · have h : ev ∈ (Str.strip S' LN).D j ↔ ev ∈ S'.D j := ⟨fun h => h.1, fun h => ⟨h, hN⟩⟩
+    rw [h]
+    exact ⟨fun _ => Iff.rfl, fun _ h => h, fun _ h => h⟩
+
 end EnfflashVerified.Logic

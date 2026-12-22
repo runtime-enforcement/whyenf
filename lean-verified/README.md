@@ -837,6 +837,11 @@ is left relates them to the formula the compiler was given.
   theorem needs inputs without events named like a let: the run's invariant (`Out`) records that
   each output event is an input event (`inputs ρ`) or caused, and causable (`REv.InDB`), so a
   name neither in the input nor causable has no output event (`out_free`).
+  `readback_sound_chain` (`Final.lean`) is the end theorem in the form the compiler's facts give:
+  the derivation is for the main formula, `ChainOk` and the polarities hold on the run's
+  structure, the input has no events of the let names `LN` (`Adm`), which are not causable, and
+  `φ` follows from `□ (let L in φ')` on structures without `LN` events (the normal forms, still a
+  hypothesis).
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
   rewrite the formula: each rewrite must keep its meaning.
 
