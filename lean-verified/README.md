@@ -623,7 +623,11 @@ is left relates them to the formula the compiler was given.
   on an excuse with a variable that the trigger does not bind (other than `_held`).
   **Rule events are plain** (`rule_plain`): with the new check, the event of every rule is
   in `plainEvents` of the program read back, which also gives `RuleOk.notDef`.
-  Left for `Covered`: the fields `binds`, `args`, `evals`, `arity` of `RuleOk`, discharging `ex_delay`'s hypotheses, and the structure `S'` (`σA`, with
+  **The static fields of `RuleOk`** (`rule_static`, `arity_plain`): the trigger binds a set
+  with the arguments' variables (`rule_binds_back`), the arguments then evaluate when the
+  semantics' functions have the arities the rules use (`FunTyped`, a new assumption on `S`,
+  like `Typed` for relations), and caused events have their relation's arity (`Mean.Arity`).
+  Left for `Covered`: discharging `ex_delay`'s hypotheses, and the structure `S'` (`σA`, with
   virtual events `Cau_x(ds)` where `x(ds)` holds, for the guard of obligations); then `OblSem`
   (`oblsem_list`), `Mean.Arity`, the clauses that `replay` gives being the compiled ones, and C4.
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
