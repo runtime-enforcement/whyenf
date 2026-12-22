@@ -141,3 +141,36 @@ theorem strip_sat : ∀ (f : Enf.TF) {φ : UFormula S.voc}, formula N f = some �
     exact h
 
 end EnfflashVerified
+
+namespace EnfflashVerified
+open Paper Efc
+
+variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
+
+/-- **The existential closure of a formula** (`compileLets`' `lift`): a model of it is one of the
+    formula changed on the closed variables, and conversely where they have values. -/
+theorem existsFold_sat : ∀ (zs : List Efc.TVar) (f : Enf.TF) {φ : UFormula S.voc}, formula N f = some φ →
+    ∃ ψ, formula N (zs.foldr (fun x f => Enf.mkF (.exists x f)) f) = some ψ ∧ ∀ (σ : Str S.voc.toSignature) i,
+      (∀ v, ψ.sat σ v i → ∃ v', (∀ y, y ∉ zs.map N.var → v' y = v y) ∧ φ.sat σ v' i) ∧
+      (∀ v, (∀ z ∈ zs, (v (N.var z)).isSome) → φ.sat σ v i → ψ.sat σ v i)
+  | [], f, φ, h => ⟨φ, h, fun σ i => ⟨fun v hs => ⟨v, fun _ _ => rfl, hs⟩, fun v _ hs => hs⟩⟩
+  | z :: zs, f, φ, h => by
+    obtain ⟨ψ, hψ, hs⟩ := existsFold_sat zs f h
+    refine ⟨.ex (N.var z) ψ, ?_, fun σ i => ⟨fun v ⟨d, hd⟩ => ?_, fun v hv hφ => ?_⟩⟩
+    · simp only [List.foldr_cons, Enf.mkF, formula, form, Option.bind_eq_bind]
+      simp only [Enf.mkF] at hψ; rw [hψ]; rfl
+    · obtain ⟨v', hag, hφ'⟩ := (hs σ i).1 _ hd
+      refine ⟨v', fun y hy => ?_, hφ'⟩
+      simp only [List.map_cons, List.mem_cons, not_or] at hy
+      rw [hag y hy.2]
+      simp [Val.upd, Function.update, hy.1]
+    · obtain ⟨d, hd⟩ := Option.isSome_iff_exists.1 (hv z (.head _))
+      refine ⟨d, ?_⟩
+      have hupd : Val.upd v (N.var z) d = v := by
+        funext y; by_cases e : y = N.var z
+        · subst e; simp [Val.upd, hd]
+        · simp [Val.upd, Function.update, e]
+      rw [hupd]
+      exact (hs σ i).2 v (fun z' hz' => hv z' (.tail _ hz')) hφ
+
+end EnfflashVerified

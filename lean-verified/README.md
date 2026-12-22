@@ -752,7 +752,11 @@ is left relates them to the formula the compiler was given.
   patterns and the equalities of the fresh variables, `eventPatterns_rev`, the rest through
   `filterOf_stronger`, the guards through `pattern_guard`). So a row of a kept exact plain let on the output
   trace is a model of its trigger on `σA` (`kept_let_row_rev`, with `engine_let_row_rev`,
-  `loaded_ref_eholds`): the minus direction against the switch.
+  `loaded_ref_eholds`): the minus direction against the switch. The switch formula means the trigger
+  (`toF_true_iff`, `Proof/Compiler/Guard.lean`, unconditionally for `toFormula true`), and its
+  existential closure (`existsFold_sat`) is a model of it changed on the closed variables, and
+  conversely where these have values. Still to do for the minus direction: the clause binds
+  every variable of the trigger, so the row's valuation has values for the closed variables.
   A kept let of the compiler's items has its counterpart in the program (`kept_let_ref`, from
   `c2_global`'s map, unique names and `itemRef_name`), and a non-filter let of the program is
   loaded as a definition (`let_loaded`, from `load_full`). On the compiler's side, a `.now` let that is not forced

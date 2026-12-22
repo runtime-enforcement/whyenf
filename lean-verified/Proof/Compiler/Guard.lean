@@ -213,6 +213,33 @@ theorem toF_ok {t : Enf.Trigger} (h : TOk (S := S) N t) (pos : Bool) :
         rw [s3]; simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
         rw [hF]; exact ⟨fun k => k.2, fun k => ⟨(gs σ w i).2 hG, k⟩⟩
 
+/-- `toFormula true` means the trigger. -/
+theorem toF_true_iff {t : Enf.Trigger} (h : TOk (S := S) N t) :
+    ∀ σ w i, T (S := S) N (t.toFormula true) σ w i ↔ TS N t σ w i := by
+  obtain ⟨o1, s1, v1⟩ := T_pushNegs (S := S) (N := N) h.2
+  obtain ⟨o2, s2, v2⟩ := T_acs hN o1
+  have hF : ∀ σ w i, T (S := S) N (Efc.acSimplify (Efc.pushNegs true t.filter)) σ w i ↔ T N t.filter σ w i :=
+    fun σ w i => (s2 σ w i).trans (s1 σ w i)
+  obtain ⟨gok, gs, gv⟩ := guardF_ok h.1
+  unfold Enf.Trigger.toFormula
+  split
+  · rename_i hg
+    intro σ w i; rw [hF]; simp [TS, hg]
+  · rename_i hg
+    have hgF : Enf.mkF (.or .N (t.guards.map fun fs => Enf.mkF (.and .N fs))) = guardF t.guards := rfl
+    simp only [if_true, hgF]
+    have hl : ∀ f ∈ [guardF t.guards, Efc.acSimplify (Efc.pushNegs true t.filter)], Ok (S := S) N f := by
+      intro f hf; simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+      rcases hf with rfl | rfl
+      · exact gok
+      · exact o2
+    obtain ⟨o3, s3, v3⟩ := T_and (s := .N) (u := ()) hl
+    intro σ w i
+    show T N (Efc.F.mk _ ()) σ w i ↔ _
+    rw [s3]; simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+    rw [hF, gs]; simp only [TS]
+    exact ⟨fun ⟨a, b⟩ => ⟨.inr a, b⟩, fun ⟨a, b⟩ => ⟨a.resolve_left hg, b⟩⟩
+
 end pull
 
 /-- What `pullGuardAux` gives for the part `f`, read with the polarity `p`. -/
