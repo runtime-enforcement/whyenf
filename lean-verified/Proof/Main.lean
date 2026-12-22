@@ -96,5 +96,6 @@ import Proof.Compiler.ExNext
 import Proof.RulePlain
 import Proof.RuleStatic
 import Proof.Compiler.RuleChain
+import Proof.Logic.WithObl
 import Proof.Compiler.ExcuseEf
 import Proof.Final
