@@ -595,11 +595,31 @@ is left relates them to the formula the compiler was given.
   (`sectionsCover`); the check requires that rules bind the variables of their arguments
   (`ruleBinds`) and do not write `_tp`; the Lean compiler no longer retypes `0` in rule
   arguments (`fixRuleDefaults`, see `../lean-compiler/README.md`).
-  Left for `Covered`: the rule's place in the program read back, `RuleOk` (`exDelay` through
-  `heldOk_sound`; the excuse's free variables among the clause's, from the held let's
-  parameters), and the structure `S'` (`σA`, with virtual events `Cau_x(ds)` where `x(ds)`
-  holds, for the guard of obligations); then `OblSem` (`oblsem_list`), `Mean.Arity`, the clauses
-  that `replay` gives being the compiled ones, and C4.
+  **The excuse of `◇_I ψ` (`RuleOk.exDelay`).** `Compiler/ExDelayF.lean`, `ex_delay`: where
+  the excuse of a duty deferred to `τⱼ + b` applies at the deadline, `◇_I ψ` held at `j`. In parts:
+  `Excuse.lean` (`applies_sat`: a clause of the excuse holds on the one-point structure of the
+  tables then, `ptStr`; `SatFrom.lean`), `Compiler/ExcuseEf.lean` (`excuse_eholds`,
+  `held_excuse_row`: its `.ef` filter, a row of the held table and `_held ≥ _start`),
+  `TableRow.lean` (`readback_table_row`: that row was added at a time-point `j'` in the table's
+  window, where its add clause held; `HeldRow.lean`, `ReadProgram.lean` `def_in_readback`),
+  `Compiler/ExDelayB.lean`/`ExDelayE.lean` (`held_tab_row`: the held let's trigger held at `j'`
+  with the row as parameters, and a marked row's `_held` is `j'`'s value of `_tp`),
+  `Compiler/ExDelayD.lean` (`held_ev_core`: `heldOk_sound` gives `ψ` at `j'`; `EvTime.lean`
+  `until_of_held` and `ExDelayC.lean` `setB_mem` give `◇_I ψ` at `j`). Its hypotheses, for the
+  final assembly: the held let's table as the compiler and loader made it (`hheld`: the C2
+  facts, its columns and window), `_tp` rows being exactly the time-points' values (`htp`, so
+  the input has no `_tp` events and the rules do not write it) and `σA` agreeing with the run on
+  them, comparisons of time-point values (`hge`), `_start` bound to `j`'s value by the rule's
+  trigger, and `ψ` meaning the same on `σA` and `S'`. Changes made for it: `RuleOk`'s excuse
+  obligations may assume the rule's trigger at `j` and a valuation covering its variables;
+  `Typed` constrains only relations of rows (it made comparisons nullary); the check requires
+  excuses without empty conjunctions; the loader fails on a table that has the column order of
+  an aggregation (so held rows are read back unchanged; `DefOf` records it); `KindOf` records
+  the columns of `once` tables. All 332 outputs unchanged.
+  Left for `Covered`: `exNext` and the other fields of `RuleOk`, the rule's place in the
+  program read back, discharging `ex_delay`'s hypotheses, and the structure `S'` (`σA`, with
+  virtual events `Cau_x(ds)` where `x(ds)` holds, for the guard of obligations); then `OblSem`
+  (`oblsem_list`), `Mean.Arity`, the clauses that `replay` gives being the compiled ones, and C4.
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
   rewrite the formula: each rewrite must keep its meaning.
 
