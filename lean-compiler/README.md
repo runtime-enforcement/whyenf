@@ -420,7 +420,13 @@ programs, only `pushNegs` (8 programs), `unrollLet` (7, only `pred'`/`flet'`), `
 `dropDeadParams` (1, refused) change the formula (`efc front-stages`): 86 of the 188 programs are in
 the fragment. `efc pull-stats` lists what `pullLets` meets in the formula before it: on the
 fragment, `◆` (31 programs), `S` (25), `∃` (47) and `∀` (66) subformulas pulled into lets, user lets
-(14), `pred'`/`flet'` (6), never a let that `pullLets` inlines nor a `●`.
+(14), `pred'`/`flet'` (6), never a `●`. `pullChecks` then checks what the proof of `pullLets`
+(`pull_sem`) needs: no `fixSince`, no `pred'`/`flet'` and no aggregation before it, one type per
+variable name, no free variable, a let with a type for each `flet` (`fletCount`; no let inlined),
+distinct let names that are not free event names (`F.freeEv`), and `passOk` for the `acSimplify`
+of the pulled formula and of each let's body. `pullLets` has fuel (`pullLetsF`, `1000 + 16 ·
+height`; same output). 79 of the 188 programs pass all the checks (7 fewer: `pred'`/`flet'` or an
+inlined let).
 Strict mode also checks that the recipe of a let with a `.now` replay is made from the replay's
 body (`nowRecipesOk`; `typeLet` records both from the let's body).
 

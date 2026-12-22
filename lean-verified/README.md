@@ -860,8 +860,24 @@ is left relates them to the formula the compiler was given.
   prefixes and mini-scoping of `∃`/`∀` blocks over `∧`/`∨` (`minis_conj`, `minis_disj` and their
   duals), commutation with `●`, `◆`, `■` and lets, void quantifiers (nonempty domain)
   (`Front/Quant.lean`), the compiler's free variables cover the formula's (`formula_efv`,
-  `Front/QuantFv.lean`), and what `sortQuants` returns (`sortQuants_spec`). Next: `pullLets`
-  (and the final `acSimplify` and `□` strip).
+  `Front/QuantFv.lean`; the converse without `pred'`, `formula_efv_rev`, `Front/QuantFvRev.lean`),
+  and what `sortQuants` returns (`sortQuants_spec`).
+  **`pull_sem`** (`Front/PullMain.lean`): `pullLets` keeps the meaning. When the formula has no
+  `pred'`, `flet'` or aggregation, keeps all its user's lets (one let with a type per `flet`,
+  `count_le` in `Front/PullCount.lean`, so none is inlined), the let names are distinct and not
+  free event names, the variables of a name have one number (a set `Vs` on which the numbering is
+  injective) and each lifted let's name has the arity of its columns, the pulled formula `ψ` and
+  the lets `L` (translated by `letsB`) satisfy `PullGood`: `ψ` has the free variables of `φ`,
+  uses only the free names and the lets, the lets' bodies only the free names and the earlier
+  lets (`WfL`), and on every structure `σ` without events of the let names, `ψ` holds on `σ`
+  extended by `L` (`extL`) where `φ` holds on `σ`, at valuations defined on its free variables
+  (`Rel`). Pieces: inversion lemmas for each step of `pullLetsF` (`Front/PullInv.lean`), the
+  structures extended by lets and their agreement (`Front/LetEnv.lean`: `ext_agree`,
+  `sub_agree`, `lift_sat` for a lifted let), `Rel` and its congruences and widening to more lets
+  (`Front/PullRel.lean`), and the cases (`Front/PullSem.lean`: unary, binary, lifted past
+  operators, `since`, user's lets `good_flet`, `∃` chains, `∀` as `¬∃¬`, `∧`/`∨` lists).
+  The compiler checks these conditions in `pullChecks` (79 of the 188 test programs pass all the
+  fragment checks). Next: the final `acSimplify` and `□` strip, then chaining the front passes.
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
   rewrite the formula: each rewrite must keep its meaning.
 
