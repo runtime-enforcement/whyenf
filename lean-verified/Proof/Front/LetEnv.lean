@@ -196,4 +196,66 @@ theorem sub_agree : ∀ {K L : List (LetB Voc)} (_ : K.Sublist L) {σ : Str Voc.
         Set.mem_singleton_iff]; tauto
     rw [e1]; exact h1
 
+theorem evalList_vars (v : Val Voc) : ∀ (xs : List Voc.𝕍) (ds : List Voc.𝔻),
+    Term.evalList v (xs.map Term.var) = some ds ↔ xs.map v = ds.map some
+  | [], ds => by cases ds <;> simp [Term.evalList]
+  | x :: xs, ds => by
+    simp only [List.map_cons, Term.evalList, Term.eval, Option.bind_eq_bind]
+    cases hx : v x with
+    | none =>
+      simp only [Option.bind_none, reduceCtorEq, false_iff]
+      intro h; cases ds with
+      | nil => simp at h
+      | cons d ds => simp at h
+    | some d =>
+      cases ds with
+      | nil =>
+        simp only [Option.bind_some, List.map_nil, reduceCtorEq, iff_false]
+        cases h : Term.evalList v (List.map Term.var xs) <;> simp [h, pure]
+      | cons d' ds =>
+        simp only [Option.bind_some, List.map_cons, List.cons.injEq, Option.some.injEq]
+        rw [← evalList_vars v xs ds]
+        cases h : Term.evalList v (List.map Term.var xs) <;> simp [h, pure]
+
+theorem defined_map {v : Val Voc} : ∀ (xs : List Voc.𝕍), (∀ x ∈ xs, (v x).isSome) →
+    ∃ ds : List Voc.𝔻, xs.map v = ds.map some
+  | [], _ => ⟨[], rfl⟩
+  | x :: xs, h => by
+    obtain ⟨d, hd⟩ := Option.isSome_iff_exists.1 (h x List.mem_cons_self)
+    obtain ⟨ds, hds⟩ := defined_map xs fun y hy => h y (List.mem_cons_of_mem _ hy)
+    exact ⟨d :: ds, by simp [hd, hds]⟩
+
+/-- **A lifted let**: its event at the valuation holds on the structure extended by the lets iff
+    its body holds on the structure before it (the columns are the body's free variables, defined
+    by the valuation, and their number is the name's arity). -/
+theorem lift_sat (La : List (LetB Voc)) (E : Voc.ℰ) (xs : List Voc.𝕍) (B : UFormula Voc)
+    (σ : Str Voc.toSignature) (v : Val Voc) (i : ℕ) (hE : E ∉ lnames La) (hσ : NoEv σ {E})
+    (hB : B.fv ⊆ {x | x ∈ xs}) (hv : ∀ x ∈ xs, (v x).isSome) (hι : Voc.ι E = xs.length) :
+    (UFormula.pred E (xs.map Term.var)).sat (extL (La ++ [(E, xs, B)]) σ) v i ↔ B.sat (extL La σ) v i := by
+  rw [extL_append]
+  simp only [extL, UFormula.sat, Str.extend, Set.mem_union, Set.mem_setOf_eq]
+  have hno : ∀ ev ∈ (extL La σ).D i, ev.e ≠ E := by
+    intro ev hev he
+    rw [extL_other La σ i ev (he ▸ hE)] at hev
+    exact hσ i ev hev (by rw [he]; rfl)
+  constructor
+  · rintro ⟨ds, hds, ev, hev, hee, hargs⟩
+    rcases hev with hev | ⟨-, v', hcov, hmap, hsat⟩
+    · exact absurd hee (hno ev hev)
+    · rw [evalList_vars] at hds
+      rw [hargs, ← hds] at hmap
+      refine (Mean.sat_congr B _ v' v i fun y hy => ?_).1 hsat
+      have hy' := hB hy
+      simp only [Set.mem_setOf_eq] at hy'
+      have := congrArg (fun l => l[xs.idxOf y]?) hmap
+      simp only [List.getElem?_map, List.getElem?_idxOf hy', Option.map_some] at this
+      exact Option.some.inj this
+  · intro hsat
+    obtain ⟨ds, hds⟩ := defined_map xs hv
+    have hlen : ds.length = Voc.ι E := by
+      rw [hι]; have := congrArg List.length hds; simpa using this.symm
+    refine ⟨ds, (evalList_vars v xs ds).2 hds, ⟨E, ds, hlen⟩, .inr ⟨rfl, v, ?_, ?_, hsat⟩, rfl, rfl⟩
+    · exact covers_of_map hds hB
+    · exact hds
+
 end EnfflashVerified.Front
