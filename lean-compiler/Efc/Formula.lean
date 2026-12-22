@@ -361,8 +361,10 @@ def removeSubsumed (partsOf : F ν ι → List (F ν ι)) (fs : List (F ν ι)) 
   let ifs := fs.zipIdx
   ifs.filterMap fun (f, i) =>
     let fp := partsOf f
+    -- `g` comes before `f` in the order of (length, position), which is well founded, so that
+    -- the formulas kept imply those removed
     if ifs.any (fun (g, j) => j != i && (partsOf g).all (fun c => fp.contains c) &&
-        ((partsOf g).length < fp.length || j < i)) then none else some f
+        ((partsOf g).length < fp.length || ((partsOf g).length == fp.length && j < i))) then none else some f
 
 def unpr' (f : F ν ι) : Form ν ι := f.form
 

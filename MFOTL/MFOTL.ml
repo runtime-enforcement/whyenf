@@ -1025,7 +1025,10 @@ module Make
         not (List.existsi fs ~f:(fun j g ->
             j <> i
             && List.for_all (parts_of g) ~f:(fun c -> List.mem fp c ~equal:Poly.equal)
-            && (List.length (parts_of g) < List.length fp || j < i))))
+            (* g comes before f in the order of (length, position), which is well founded,
+               so that the formulas kept imply those removed *)
+            && (List.length (parts_of g) < List.length fp
+                || (List.length (parts_of g) = List.length fp && j < i)))))
 
   let rec ac_simplify_core =
     (* a predicate is not replaced by its definition: it means its event *)
