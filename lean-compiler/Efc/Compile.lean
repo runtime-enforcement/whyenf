@@ -1894,6 +1894,22 @@ def noNegSwitch (tnf : TNFormula) : Bool :=
   (match tnf.mainReplay with | some (_, m, _) => ok m | none => true) &&
     tnf.letChecks.all fun (r, _) => r.parts.all fun p => ok p.m
 
+/-- The lets in order: those of the map of a part of a let's recipe come before the let in
+    `letNames`, and those of the main replay's map are in `letNames` (so that the proof can list
+    the obligations so that each let's clauses use only those of earlier lets). -/
+def letsOrdered (tnf : TNFormula) : Bool :=
+  let before (k x : String) : Bool := match tnf.letNames.idxOf? k, tnf.letNames.idxOf? x with
+    | some i, some j => decide (i < j)
+    | _, _ => false
+  (match tnf.mainReplay with
+   | some (_, m, _) => m.all fun (k, _) => tnf.letNames.contains k
+   | none => true) &&
+  tnf.letChecks.all fun (r, _) => tnf.letNames.contains r.name && r.parts.all fun p => p.m.all fun (k, _) => before k r.name
+
+/-- The lets and their obligations have distinct names in the program. -/
+def oblNamesOk (tnf : TNFormula) : Bool :=
+  decide (tnf.letNames.flatMap fun x => [san x, san ("Cau_" ++ x), san ("Sup_" ++ x)]).Nodup
+
 /-- `compile`, on the clauses that `revalidate` rebuilds. -/
 def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : Bool := false) :
     Except String Program := do
@@ -1903,6 +1919,8 @@ def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : B
   if strict && !heldNamesOk tnf then throw "a held table is not a held let of the replay"
   if strict && !nowRecipesOk tnf then throw "a let's recipe is not made from its body"
   if strict && !noNegSwitch tnf then throw "a let has a negative switch"
+  if strict && !letsOrdered tnf then throw "the lets of a recipe are not before its let"
+  if strict && !oblNamesOk tnf then throw "two lets or obligations have the same name"
   compile sg py tnf
 
 /-- No body has an occurrence of its own let or of a later one. -/

@@ -24,7 +24,8 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
       tnf'.letNames = tnf.letNames ∧
       (∃ b allowTable held m f d, tnf.mainReplay = some ((b, allowTable, held), m, f, d) ∧
         Enf.replay { sg, b, allowTable, held } m .cau f d = some (tnf'.clauses.take tnf'.mainCount)) ∧
-      EF.noNegSwitch tnf' = true ∧ tnf'.letChecks = tnf.letChecks ∧
+      EF.noNegSwitch tnf' = true ∧ EF.letsOrdered tnf' = true ∧ EF.oblNamesOk tnf' = true ∧
+      tnf'.letChecks = tnf.letChecks ∧
       ∃ lcs, tnf.letChecks.mapM (fun (r, d) => Enf.rebuildLet sg r d) = some lcs ∧
         tnf'.clauses.drop tnf'.mainCount = lcs.flatten.reverse := by
   simp only [EF.compileChecked] at h
@@ -53,6 +54,18 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
     · rfl
   rw [hnn] at hc
   simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, if_false] at hc
+  have hlo : EF.letsOrdered tnf' = true := by
+    cases hh : EF.letsOrdered tnf'
+    · rw [hh] at hc; simp [throw, throwThe, MonadExceptOf.throw] at hc
+    · rfl
+  rw [hlo] at hc
+  simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, if_false] at hc
+  have hon : EF.oblNamesOk tnf' = true := by
+    cases hh : EF.oblNamesOk tnf'
+    · rw [hh] at hc; simp [throw, throwThe, MonadExceptOf.throw] at hc
+    · rfl
+  rw [hon] at hc
+  simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, if_false] at hc
   refine ⟨tnf', hv, hc, hho, hnr, hhn, ?_⟩
   unfold EF.revalidate at hv
   obtain ⟨lm, hlm, hv⟩ := bind_ok' hv
@@ -69,7 +82,7 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
     · rename_i cs lcs hcs hlcs
       simp only [pure, Except.pure, Except.ok.injEq] at hv
       subst hv
-      exact ⟨⟨lm, hlm, rfl⟩, rfl, hmr ▸ rfl, ⟨b, allowTable, held, m, f, d, rfl, by simp [hcs]⟩, hnn, rfl,
+      exact ⟨⟨lm, hlm, rfl⟩, rfl, hmr ▸ rfl, ⟨b, allowTable, held, m, f, d, rfl, by simp [hcs]⟩, hnn, hlo, hon, rfl,
         lcs, hlcs, by simp⟩
     all_goals simp [throw, throwThe, MonadExceptOf.throw] at hv
 
