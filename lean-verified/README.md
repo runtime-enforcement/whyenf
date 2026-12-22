@@ -962,6 +962,8 @@ is left relates them to the formula the compiler was given.
   `c2_global` asks (`horders`, `hcalls`, the offsets `off`, `hvs`, and per item list `hstage`),
   the comparison semantics `T` (`heq`, `hfn`), and per run that the engine's events are of
   loaded relations and its comparison events are `T`'s.
+  `hsv`, `hinj`, `hinj'` are discharged too (`mkNames_var_unique`, `mkNames_rel_unique`), given
+  that the loader numbers `_start` (or it is in `Ys`) and `Cau_x`, `Sup_x` for `x ∈ Xs`.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The

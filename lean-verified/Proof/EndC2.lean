@@ -53,13 +53,14 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.
     {M : EFNames V} (hF : FunTyped S l) (hfloat : ∀ a b : Float, a.toBits = b.toBits → a = b)
     (hNM : N = strNames M)
     (har : ∀ x, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x))
-    {Xs : Set String} (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
-    (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
+    {Xs : Set String}
     (hL : Load.load pg = .ok l) {sf : Load.St} (hsf : (Load.loadGo pg).run {} = .ok (l, sf))
     {off : String → ℕ} {Ys : List String} (hM : M = mkNames sf off Ys)
     (horders : ∀ n o, sf.orders.find n = some o → (sf.numbers.find n).isSome ∧ EF.isIdent n = true)
     (hcalls : sf.calls.size < 2 ^ 32) (hoff : ∀ s, sf.names.size ≤ off s) (hoffb : ∀ s, off s < 2 ^ 32)
     (hvs : sf.nvars + Ys.length < sf.fresh)
+    (hstart : (sf.vars.find "_start").isSome ∨ "_start" ∈ Ys)
+    (hnumCS : ∀ x ∈ Xs, (sf.numbers.find (EF.san ("Cau_" ++ x))).isSome ∧ (sf.numbers.find (EF.san ("Sup_" ++ x))).isSome)
     (hstage : ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
       (∀ s ∈ (itemRelNames items ++ itemRelNames pg.items).filter (fun n => (sf.numbers.find n).isNone),
         ∀ s', s' ≠ s → off s' ≠ off s) ∧
@@ -71,7 +72,6 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.
     (T : EF.Cmp → V → V → Prop) (heq : ∀ x y, T .eq x y ↔ x = y)
     (hfn : ∀ op x y (v : Val S.voc), T op x y ↔
       Term.eval v (.app (M.fn (opFn op)) [.const x, .const y]) = some (M.val (EF.domToEf (.int 1))))
-    (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hexd : ∀ {s0 : Load.St} {e : Enf.Effect} {hh : Enf.Held} {lfe : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
       EF.Effect.held e = some hh → EffCorr (liftN N) { sg, b, allowTable, held } m e lfe →
       RuleOf s0 sf l.prog.excuses rd cr →
@@ -134,7 +134,9 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.
   have hnb : sf'.names.size < 2 ^ 32 := lt_of_le_of_lt (hoff "") (hoffb "")
   refine readback_sound_loaded S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hev hlf hcf hrv hmr hφ
     harl hn hLN hAdm hAr hF (by rw [liftN_strNames]; exact domOk_namesOf _ hfloat)
-    (by rw [liftN_strNames]; exact namesOf_compat _) har hinj hinj' hL hsf
+    (by rw [liftN_strNames]; exact namesOf_compat _) har
+    (fun a x hx hne => mkNames_rel_unique (D := []) hoksf hoff hoffb (by simp) (.inl (hnumCS x hx).1) hne)
+    (fun a x hx hne => mkNames_rel_unique (D := []) hoksf hoff hoffb (by simp) (.inl (hnumCS x hx).2) hne) hL hsf
     (mkNames_agree hoksf hnb hvs hcalls fun op p h => by obtain ⟨q, hq⟩ := h; exact hoksf.cmpNum op q p hq)
     (fun items perClause known hst => ⟨_, fun it hit x hx => List.mem_append_left _ (List.mem_flatMap.2 ⟨it, hit, hx⟩),
       fun r hr => ⟨fun x hx => List.mem_append_right _ (List.mem_flatMap.2 ⟨r, hr, List.mem_append_left _ hx⟩),
@@ -143,7 +145,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.
         rcases List.mem_append.1 hx with hx | hx
         · obtain ⟨it, hit, hx⟩ := List.mem_flatMap.1 hx; exact ((hstage _ _ _ hst).2.2.2.1) it hit x hx
         · obtain ⟨r, hr, hx⟩ := List.mem_flatMap.1 hx; exact ((hstage _ _ _ hst).2.2.2.2) r hr x hx⟩)
-    hsv hexd ?_
+    (fun x hx => mkNames_var_unique hoksf hvs hstart hx) hexd ?_
   intro ρ hρ hall
   obtain ⟨hσC, hTC, hR⟩ := hrun hρ hall
   have hst := hst0
