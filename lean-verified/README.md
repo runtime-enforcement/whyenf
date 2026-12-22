@@ -676,6 +676,15 @@ is left relates them to the formula the compiler was given.
   the trigger's first conjunction, `firstNums`) and `held_when` (no time-point offset, so
   `exNext` is vacuous), with `exDelay` from `ex_delay`.
 
+  `covered_main` (`Proof/Compiler/CoverMain.lean`) assembles these into `Covered` for every
+  clause that the main replayed clauses cover. Each effect's compiled and loaded rule comes from
+  `clause_rule` (`Proof/Compiler/RuleDropped.lean`), which needs row facts only for the lets
+  that compression drops (`compile_rules_dropped`), as `c2_global` now also gives. Its remaining
+  hypotheses are global facts about the run: a `_tp(tpv i)` event at every time-point of `σA`
+  (`htpIn`), the run's events of each rule's name on `σA` (`hev`), no obligation named like a
+  rule's event (`hnob`), `M.var` injective at `_start`, and, for held excuses, `exDelay`
+  (`hexd`, from `ex_delay`).
+
   Left for `Covered`: discharging `ex_delay`'s hypotheses, the agreement of `S'` with the
   engine's structure on triggers (`htrans`, `SameAt`); then `OblSem` (`oblsem_list`, the lets'
   clauses, with obligations asked on the structure without virtual events), `Mean.Arity`, and
