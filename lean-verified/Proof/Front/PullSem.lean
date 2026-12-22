@@ -308,4 +308,113 @@ theorem good_since (hinj : Function.Injective N.ev) {s : Side} {itv : Efc.Interv
     (by rw [fv_since, fv_since, hfv1, hfv2]) hE (by rw [hι, List.length_map])
   exact ⟨_, _, hL, formula_liftPred "Since" n cols, hfv'', hn', hw', hr'⟩
 
+/-- Extending by the pulled body agrees with extending by the body, off the body's lets. -/
+theorem flet_agree {Voc : Vocabulary} (La : List (LetB Voc)) (σ : Str Voc.toSignature) (E : Voc.ℰ)
+    (xs : List Voc.𝕍) {A A' : UFormula Voc} (hfv : A'.fv = A.fv) (hr : Rel (extL La σ) σ A A') :
+    Agree ((extL La σ).extend E xs A'.fv (fun v j => A'.sat (extL La σ) v j))
+      (σ.extend E xs A.fv (fun v j => A.sat σ v j)) {x | x ∉ lnames La} := by
+  refine ⟨extL_τ La σ, fun i ev he => ?_⟩
+  simp only [Str.extend, Set.mem_union, Set.mem_setOf_eq]
+  rw [extL_other La σ i ev he, hfv]
+  refine or_congr Iff.rfl (and_congr Iff.rfl (exists_congr fun v' => ?_))
+  constructor
+  · rintro ⟨hc, hm, hs⟩; exact ⟨hc, hm, (hr v' hc i).1 hs⟩
+  · rintro ⟨hc, hm, hs⟩; exact ⟨hc, hm, (hr v' hc i).2 hs⟩
+
+/-- A user's let, as `pullLets` keeps it. -/
+def userDef (e : String) (ty : Enftype) (vars : List (ν × Option Efc.Ty)) (a' : G ν) : LetDef ν :=
+  ⟨e, some ty, vars, a', a'⟩
+
+theorem formula_flet {e : String} {ty : Enftype} {vars : List (ν × Option Efc.Ty)} {a b : G ν} {i : Unit}
+    {φ : UFormula S.voc} :
+    formula N (F.mk (.flet e ty vars a b) i) = some φ ↔
+      ∃ A B, formula N a = some A ∧ formula N b = some B ∧ φ = .letin (N.ev e) (vars.map fun p => N.var p.1) A B := by
+  simp only [formula, form, Option.bind_eq_bind]
+  cases formula (S := S) N a <;> cases formula (S := S) N b <;> simp [eq_comm]
+
+/-- **A user's let**, kept as a let. -/
+theorem good_flet (hinj : Function.Injective N.ev) {e : String} {ty : Enftype} {vars : List (ν × Option Efc.Ty)}
+    {a b a' g : G ν} {la lb : List (LetDef ν)} (info : Unit) (ha : PullGood S N a a' la) (hb : PullGood S N b g lb)
+    (hnd : ((la ++ userDef e ty vars a' :: lb).map (·.name)).Nodup)
+    (hap : ∀ d ∈ la ++ userDef e ty vars a' :: lb, d.name ∉ F.freeEv (F.mk (.flet e ty vars a b) info)) :
+    PullGood S N (.mk (.flet e ty vars a b) info) g
+      (la ++ userDef e ty vars a' :: lb) := by
+  intro φ hφ
+  obtain ⟨A, Bφ, eA, eB, rfl⟩ := formula_flet.1 hφ
+  obtain ⟨La, A', hLa, hA', hfvA, hnA, hwA, hrA⟩ := ha A eA
+  obtain ⟨Lb, ψ, hLb, hψ, hfvB, hnB, hwB, hrB⟩ := hb Bφ eB
+  set E := N.ev e
+  set xs := vars.map fun p => N.var p.1
+  have hev : F.freeEv (F.mk (.flet e ty vars a b) info) = F.freeEv a ++ (F.freeEv b).filter (· != e) := rfl
+  rw [hev] at hap ⊢
+  have hd : letB (S := S) N (userDef e ty vars a') =
+      some (E, xs, A') := by simp [letB, userDef, hA', E, xs]
+  have hL : letsB (S := S) N (la ++ userDef e ty vars a' :: lb) =
+      some (La ++ (E, xs, A') :: Lb) := by
+    rw [letsB_append, hLa]; simp only [letsB, List.mapM_cons, hd]; simp only [letsB] at hLb; simp [hLb, pure]
+  have hndL := nodup_lnames hinj hL hnd
+  -- names facts
+  have hEa : E ∉ lnames La := by
+    intro h; obtain ⟨d, hd', he⟩ := (mem_lnames hLa).1 h
+    have := hinj he
+    simp only [List.map_append, List.map_cons] at hnd
+    exact (List.nodup_append.1 hnd).2.2 d.name (List.mem_map_of_mem hd') e List.mem_cons_self this
+  have hEb : E ∉ lnames Lb := by
+    intro h; obtain ⟨d, hd', he⟩ := (mem_lnames hLb).1 h
+    have := hinj he
+    simp only [List.map_append, List.map_cons] at hnd
+    have hm : d.name ∈ lb.map (·.name) := List.mem_map_of_mem hd'
+    rw [this] at hm
+    exact (List.nodup_cons.1 (List.nodup_append.1 hnd).2.1).1 hm
+  have hab : ∀ x ∈ lnames Lb, x ∉ lnames La := by
+    intro x hxb hxa
+    obtain ⟨d1, hd1, rfl⟩ := (mem_lnames hLb).1 hxb
+    obtain ⟨d2, hd2, he⟩ := (mem_lnames hLa).1 hxa
+    have := hinj he
+    simp only [List.map_append, List.map_cons] at hnd
+    exact (List.nodup_append.1 hnd).2.2 d2.name (List.mem_map_of_mem hd2) d1.name
+      (List.mem_cons_of_mem _ (List.mem_map_of_mem hd1)) this
+  have hFb : ∀ x ∈ evs N (F.freeEv b), x = E ∨ x ∈ evs N (F.freeEv a ++ (F.freeEv b).filter (· != e)) := by
+    rintro x ⟨s, hs, rfl⟩
+    by_cases hse : s = e
+    · exact .inl (by rw [hse])
+    · exact .inr ⟨s, List.mem_append_right _ (List.mem_filter.2 ⟨hs, by simpa using hse⟩), rfl⟩
+  have hapF := evs_apart hinj hL hap
+  set Fs := evs N (F.freeEv a ++ (F.freeEv b).filter (· != e))
+  have hmemL : ∀ x, x ∈ lnames (La ++ (E, xs, A') :: Lb) ↔ x ∈ lnames La ∨ x = E ∨ x ∈ lnames Lb := by
+    intro x
+    simp only [lnames, List.map_append, List.map_cons, Set.mem_setOf_eq, List.mem_append, List.mem_cons]
+  have hFa : evs N (F.freeEv a) ⊆ Fs := by
+    show _ ⊆ evs N _; rw [evs_append]; exact Set.subset_union_left
+  refine ⟨_, ψ, hL, hψ, hfvB, ?_, ?_, ?_⟩
+  · intro x hx
+    rcases hnB hx with hx | hx
+    · rcases hFb x hx with rfl | hx
+      · exact .inr ((hmemL _).2 (.inr (.inl rfl)))
+      · exact .inl hx
+    · exact .inr ((hmemL _).2 (.inr (.inr hx)))
+  · refine WfL.append (hwA.mono hFa) ⟨fun x hx => ?_, hwB.mono fun x hx => ?_⟩
+    · rcases hnA hx with hx | hx
+      · exact .inl (hFa hx)
+      · exact .inr hx
+    · rcases hFb x hx with rfl | hx
+      · exact .inr rfl
+      · exact .inl (.inl hx)
+  · intro σ hno v hv i
+    have hnoA : NoEv σ (lnames La) := fun j ev hev he => hno j ev hev ((hmemL _).2 (.inl he))
+    have hnoB : NoEv σ (lnames Lb) := fun j ev hev he => hno j ev hev ((hmemL _).2 (.inr (.inr he)))
+    have hnoB' := noEv_extend hnoB E hEb xs A.fv (fun v' j => A.sat σ v' j)
+    have hag := flet_agree La σ E xs hfvA (hrA σ hnoA)
+    have hag' := hag.mono (G' := evs N (F.freeEv b) ∪ lnames Lb) (by
+      rintro x (hx | hx)
+      · rcases hFb x hx with rfl | hx
+        · exact hEa
+        · exact fun h => hapF x hx ((hmemL _).2 (.inl h))
+      · exact hab x hx)
+    have hext := ext_agree Lb hag' hwB
+    rw [extL_append]
+    simp only [extL, UFormula.sat]
+    rw [hext.sat ψ hnB v i]
+    exact hrB _ hnoB' v hv i
+
 end EnfflashVerified.Front
