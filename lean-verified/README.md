@@ -565,6 +565,41 @@ is left relates them to the formula the compiler was given.
   plain formulas; triggers equal for `==` mean the same (`trigger_beq`; `==` on formulas is not
   equality, floats compare by bits). Left: the excuse at the deadline (the rows of the held
   table at `τ_j + b`, `virtual_rows`; `_held ≥ _start`) gives `◇_I ψ` at `j` (`RuleOk.exDelay`).
+* **Assembly, from the compiler's clauses to the enforcer.** `Final.lean`, `readback_sound`: the
+  program read back is a sound enforcer of `φ` (`SoundEnforcer`), given, on every run, a
+  structure `S'` that agrees with the run's (`AgreesOS`: times and plain events), obligations
+  `Γ` that mean what they ask on `S'` (`OblSem`), an alternative `C` that `Rw` derives for `φ`,
+  and rules that cover `C` (`Covered`: for each clause a rule of a section on a plain event, with
+  `RuleOk`, its effect, and a trigger that the clause's trigger implies on the run, unless the
+  clause's effect holds already: the rule causing an obligation does not fire if its let
+  holds); and that rows have the arities of their relations (`Mean.Arity`). `out_some`: an
+  enforcer that never fails has an output. Done towards `Covered`:
+  `Compiler/LoadRules.lean`, `load_full`: the loaded sections are the `.ef` sections
+  (`SecsOf`, a `Forall₂`), each rule loaded from the rule it numbers (`RuleOf`: trigger,
+  event, sign, arguments, time and excuse clauses, between the same states as the
+  definitions). `Compiler/RuleRef.lean`, `compile_rules`: the rules of the compiled program are
+  those `clauseRules` makes for the compiler's clauses, with obligations guarded
+  (`guardObligation`), each with a trigger that refines its own (`RuleRef`, on the variables of
+  its arguments and validation filter) through compression and reordering (a `Forall₂`, so
+  both ways). `Compiler/RuleSem.lean`, `rule_trigger_loaded`: where the trigger of the
+  compiler's clause holds (with `_start` the time-point if the excuse is marked, and the
+  obligation's let false if the rule guards it), the engine's clause of the rule holds, under
+  a valuation that keeps the variables of its arguments. `Compiler/RuleEff.lean`, `rule_eff`:
+  the effect of the rule read back is the logic's effect of the clause (`EffCorr`: event,
+  sign, arguments, and the delay or number of time-points). `RuleBinds.lean`,
+  `rule_binds_back`: the trigger of a rule binds a set of variables (`ABinds`, now also for
+  clauses without guards) that has those of its arguments; arguments whose applications have
+  their functions' arities evaluate where their variables are defined (`evalList_isSome`).
+  New in the compilers and the check, all 332 test outputs unchanged: the loader fails on a
+  section naming a missing rule; `compile` fails if a rule is in no section
+  (`sectionsCover`); the check requires that rules bind the variables of their arguments
+  (`ruleBinds`) and do not write `_tp`; the Lean compiler no longer retypes `0` in rule
+  arguments (`fixRuleDefaults`, see `../lean-compiler/README.md`).
+  Left for `Covered`: the rule's place in the program read back, `RuleOk` (`exDelay` through
+  `heldOk_sound`; the excuse's free variables among the clause's, from the held let's
+  parameters), and the structure `S'` (`σA`, with virtual events `Cau_x(ds)` where `x(ds)`
+  holds, for the guard of obligations); then `OblSem` (`oblsem_list`), `Mean.Arity`, the clauses
+  that `replay` gives being the compiled ones, and C4.
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
   rewrite the formula: each rewrite must keep its meaning.
 
