@@ -153,6 +153,58 @@ theorem prev_def_means (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (
   prev_table_ref hC hσ hτ hta href.2.1.1 (loaded_of_in hok0 hoksf hAg hR hin hl) hS hb
     (table_hcols hoksf hAg href hcols hxs) hi hI hr
 
+/-- Each name of a definition gives a column, its number. -/
+theorem col_of_name {sf : Load.St} (hAg : Agree M sf) {names : List String}
+    {cols : List Nat} (hcols : ColsIs sf names cols) {xs : List U32}
+    (hxs : List.Forall₂ (fun k y => u32 k = some y) cols xs) {q : String} (hq : q ∈ names) :
+    M.var q ∈ xs := by
+  obtain ⟨k, hk, hqk⟩ := f2_left hcols q hq
+  obtain ⟨y, hy, hky⟩ := f2_left hxs k hk
+  rw [Option.some.inj ((hky.symm.trans (hAg.var q k hqk)))] at hy
+  exact hy
+
+/-- **A `since` table holds its rows from its right trigger as long as its left one holds.** -/
+theorem since_def_means (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    (hτ : σC.τ = σP.τ) {l r : Efc.Enf.Trigger} {args : List (Efc.TVar × Option Efc.Ty)}
+    {d0 d' : EF.TableDef} {rm0 : EF.EClause}
+    (hvars : ((Efc.F.allVars l.filter).all fun x => args.any (·.1.1 == x.1)) = true)
+    (hcolsd : d0.columns = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)))
+    (hwf : EF.filterWeaker false (EF.simplifyNeg l.filter) = true)
+    (hex : l.guards.all (·.all EF.exactGuard) = true)
+    (htl : EF.triggerToClause { l with filter := EF.simplifyNeg l.filter } = .ok rm0)
+    (hrm0 : d0.remove = some rm0) (hta : EF.triggerToClause r = .ok d0.add)
+    {φl φn : UFormula S.voc} (hφl : formula N l.filter = some φl)
+    (hφn : formula N (EF.simplifyNeg l.filter) = some φn)
+    (href : ItemRef M σA (.table d0) (.table d'))
+    {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf) (hAg : Agree M sf) (hR : Reord M s0.orders σP σC)
+    {cols : List Nat} (hcols : ColsIs sf (d'.columns.map (·.1)) cols) {add : Core.Clause}
+    (hin : LoadedIn s0 sf d'.add [] add) {rm' : EF.EClause} (hrm' : d'.remove = some rm')
+    {rmc : Core.Clause} (hinr : LoadedIn s0 sf rm' [] rmc)
+    {ea el : enfflash_core.eval.Clause V} (hl : liftClause add = some ea) (hll : liftClause rmc = some el)
+    {xs : List U32} (hxs : List.Forall₂ (fun k y => u32 k = some y) cols xs)
+    (hb : Mean.Binds (clauseBack S ea) xs) (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.add))
+    (hSr : ∀ i, SameAt M σA σP i (EF.clauseNames rm'))
+    {I : Paper.Interval} {v : Val S.voc} {i j : ℕ} (hji : j ≤ i) (hI : σP.τ i - σP.τ j ∈ I)
+    (hr : THolds N σA v j r) (hlk : ∀ k, j < k → k ≤ i → THolds N σA v k l) :
+    (UFormula.since I (.neg (Mean.letF (clauseBack S el) xs)) (Mean.letF (clauseBack S ea) xs)).sat
+      σC v i := by
+  have hrr : Ref M σA (itemY (S := S) M (.table d0)) rm0 rm' := by
+    have h3 := href.2.2; rw [hrm0, hrm'] at h3; exact h3
+  have hfv : ∀ y ∈ φl.fv, y ∈ xs := by
+    intro y hy
+    obtain ⟨x, hx, rfl⟩ := formula_all l.filter hφl y hy
+    have ha := List.all_eq_true.1 hvars x hx
+    obtain ⟨a, ha, hax⟩ := List.any_eq_true.1 ha
+    have hax : a.1.1 = x.1 := beq_iff_eq.1 hax
+    have hq : EF.san x.1 ∈ d'.columns.map (·.1) := by
+      rw [table_cols_eq href, hcolsd, List.map_map, List.mem_map]
+      exact ⟨a, ha, by simp [hax]⟩
+    rw [← hC.var x]
+    exact col_of_name hAg hcols hxs hq
+  exact since_table_ref hC hσ hτ htl hta hwf hex hφl hφn hfv hrr href.2.1.1
+    (loaded_of_in hok0 hoksf hAg hR hinr hll) hSr (loaded_of_in hok0 hoksf hAg hR hin hl) hS hb
+    (table_hcols hoksf hAg href hcols hxs) hji hI hr hlk
+
 end
 
 end EnfflashVerified

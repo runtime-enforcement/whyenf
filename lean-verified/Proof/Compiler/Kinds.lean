@@ -34,7 +34,7 @@ def KindOf (sg : Efc.Sig) (letMap : Efc.AMap Efc.Enf.TLet) (args : List (Efc.TVa
   | .prev iv t, .table d => d.remove = none ∧ d.lagged = true ∧ d.window = EF.intervalToWindow iv ∧
     EF.triggerToClause t = .ok d.add
   | .since iv l r, .table d => d.lagged = false ∧ d.window = EF.intervalToWindow iv ∧
-    ((Efc.F.allVars l.filter).all fun x => args.any (·.1 == x)) = true ∧
+    ((Efc.F.allVars l.filter).all fun x => args.any (·.1.1 == x.1)) = true ∧
     d.columns = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)) ∧
     EF.filterWeaker false (EF.simplifyNeg l.filter) = true ∧ l.guards.all (·.all EF.exactGuard) = true ∧
     (∃ rm, EF.triggerToClause { l with filter := EF.simplifyNeg l.filter } = .ok rm ∧ d.remove = some rm) ∧
