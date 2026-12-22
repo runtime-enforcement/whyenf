@@ -298,3 +298,28 @@ theorem load_full {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l)
     simp only
     rw [← hk]
     rfl
+
+theorem forall₂_mem_left' {α β : Type} {R : α → β → Prop} :
+    ∀ {l : List α} {l' : List β}, List.Forall₂ R l l' → ∀ a ∈ l, ∃ b ∈ l', R a b
+  | _, _, .nil, _, h => by cases h
+  | _, _, .cons hab hs, a, h => by
+    rcases List.mem_cons.1 h with rfl | h
+    · exact ⟨_, List.mem_cons_self, hab⟩
+    · obtain ⟨b, hb, h⟩ := forall₂_mem_left' hs a h
+      exact ⟨b, List.mem_cons_of_mem _ hb, h⟩
+
+/-- **Each rule of the `.ef` program whose number is in the sections is loaded**, into a
+    section of the loaded program. -/
+theorem secsOf_rule {s0 sf : St} {exs : List (List Core.Clause)} {rules : Array EF.RuleDef} :
+    ∀ {secs : List (Bool × List Nat)} {l : List Core.Section}, SecsOf s0 sf exs rules secs l →
+      ∀ i ∈ secs.flatMap (·.2), ∀ rd, rules[i]? = some rd →
+        ∃ sec ∈ l, ∃ cr ∈ sec.rules, RuleOf s0 sf exs rd cr ∧ (cr.when = .now → rd.validate = none)
+  | [], [], .nil, i, hi, _, _ => by simp at hi
+  | sd :: secs, sec :: l, .cons ⟨_, hr⟩ hs, i, hi, rd, hrd => by
+    rw [List.flatMap_cons, List.mem_append] at hi
+    rcases hi with hi | hi
+    · obtain ⟨cr, hcr, rd', hrd', hof, hn⟩ := forall₂_mem_left' hr i hi
+      rw [hrd] at hrd'; cases hrd'
+      exact ⟨sec, List.mem_cons_self, cr, hcr, hof, hn⟩
+    · obtain ⟨sec', hs', cr, hcr, hof⟩ := secsOf_rule hs i hi rd hrd
+      exact ⟨sec', List.mem_cons_of_mem _ hs', cr, hcr, hof⟩
