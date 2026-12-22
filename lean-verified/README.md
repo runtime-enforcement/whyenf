@@ -531,7 +531,7 @@ is left relates them to the formula the compiler was given.
   (`Dom.beq`) are the same value. On the way, the compiler's simplifier was made total, its
   `and`/`or` steps were given names (`andStep`, `finishAnd`, …), and five of its rewrites
   were found unsound and fixed (see `../lean-compiler/README.md`). `replay_sound`
-  (`Replay2.lean`) is proved for every case but `EVENTUALLY`, `ALWAYS` and `NEXT`: the
+  (`Replay2.lean`) is proved for every case: the
   clauses of each step are covered (`Covers`: each logic clause has a compiler clause whose
   trigger it implies and whose effect is its own) by an alternative that `Rw` derives. Its
   parts: filters (`covers_filterCls`), picks among disjuncts and conjuncts (`disj_pick`,
@@ -540,8 +540,14 @@ is left relates them to the formula the compiler was given.
   (`Subst.lean`, `subst_sound`, given that `N.var` is injective on the variables of the
   formula); guard pulling for a suppressed `∃x` (`Guard.lean`, `covers_quantCls`, through
   `pushNegs_sound` in `PushNegs.lean`, the polarity invariant of `pullGuardAux` and
-  `dedup_ok`). Two derivations that no benchmark uses are refused by `replay` instead (see
-  `../lean-compiler/README.md`). Each rule of the program is then weaker
+  `dedup_ok`); deferred effects (`Future.lean`, `ev_sound` for a caused `EVENTUALLY` and a
+  suppressed `ALWAYS` by `futEv`; `Next.lean`, `next1_sound`, `nextU_sound`, `nextS_sound`
+  by `futNext1`, `futNextU`, `futNextS`), whose clauses of the logic are first weakened to
+  trigger `⊤`. Its hypotheses (`Hyp`) are that constants mean distinct values when they
+  differ, that renaming the lets keeps the meaning and is idempotent (`FixIdem`), and that
+  the lets' obligations are in `Γ`; and (`RS`) that `N.var` is injective on the variables of
+  the formula. Some derivations, none used by a benchmark, are refused by `replay` instead,
+  and a caused chain of `NEXT`s was unsound (see `../lean-compiler/README.md`). Each rule of the program is then weaker
   than a clause of the derivation (`Weaker`), and `bridge_rule`, `os_sat_out`,
   `oblsem_list` and `enforced_always` give `□φ` on the output.
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)

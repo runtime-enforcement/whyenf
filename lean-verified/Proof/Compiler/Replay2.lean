@@ -3,7 +3,7 @@
   the rules of the logic (`Logic.Rw`) derive for the formula (`replay_sound`).
 -/
 import Proof.Compiler.Subst
-import Proof.Compiler.Future
+import Proof.Compiler.Next
 
 namespace EnfflashVerified
 open Paper Efc Logic
@@ -643,7 +643,66 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
         exact ⟨hpr, 𝒞, .untilC0 ((interval_hasZero hI).1 hz) hr, C, hC, hcov⟩
       · cases h0
   -- causing a next
-  · sorry
+  · rename_i i g d' hc hs hform
+    have hφf : formula N f = some φ := by rw [formula_form]; exact hφ
+    have hf : f = .mk (.next i g) f.info := by
+      obtain ⟨ff, fi⟩ := f; simp only [Efc.F.form] at hform; subst hform; rfl
+    split at h0
+    · rename_i hcond
+      rcases hdn : Enf.destructNexts g with ⟨innerIs, innerFs⟩
+      rw [hdn] at h0
+      dsimp only at h0
+      split at h0
+      · cases h0
+      rename_i hchain
+      obtain ⟨Is, φ', hIs, hφ', rfl, hp', hvs⟩ := chain_inv f φ hφf hp
+      have hg' : (g :: innerFs).getLast?.getD g = lastN f := by
+        rw [hf, lastN_next, lastN, hdn]; exact getLast_cons_getD g innerFs
+      have hd1 : (Enf.destructNexts f).1 = i :: innerIs := by rw [hf, destructNexts_next, hdn]
+      rw [hd1] at hIs
+      have RI := mapM_forall₂ hIs
+      have hlen : ((i :: innerIs).map (Enf.setB ctx.b)).length = Is.length := by
+        rw [List.length_map]; exact RI.length_eq
+      have hIs0 : Is ≠ [] := by intro h; subst h; cases RI
+      simp only [Option.bind_eq_some_iff] at h0
+      obtain ⟨cls, ⟨cs1, h1, hnx⟩, hck⟩ := h0
+      rw [hg'] at h1
+      obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') t (lastN f) cs1 φ' h1 hp' hφ' (hi.mono hvs)
+      have hcs1 := h1
+      rw [Enf.replay.eq_def] at hcs1; simp only [Option.map_eq_some_iff] at hcs1
+      obtain ⟨cs1', -, rfl⟩ := hcs1
+      rw [fixSols_one] at hcov hnx
+      split at hck
+      · cases hck
+      rename_i hne
+      simp only [Option.some.injEq] at hck; subst hck
+      have hne' : cls ≠ [] := by simpa using hne
+      rw [modeOf_C hc] at hr ⊢
+      by_cases hall : ((i :: innerIs).all fun i => !Enf.Interval.isBounded i && i.hasZero) = true
+      · have hallI : ∀ I ∈ Is, ∀ k : ℕ, k ∈ I := by
+          intro I hI
+          obtain ⟨i', hi', hiI⟩ := forall₂_left RI I hI
+          have := List.all_eq_true.1 hall i' hi'
+          simp only [Bool.and_eq_true, Bool.not_eq_true'] at this
+          exact interval_all hiI this.2 this.1
+        obtain ⟨𝒞', hr', C', hC', hcov'⟩ := nextU_sound H.fixIdem hlen hIs0 hallI hr hC hcov hnx
+        exact ⟨hpr, 𝒞', hr', C', hC', hcov'⟩
+      · have hshort : innerIs = [] := by
+          simp only [hall, Bool.or_false, decide_eq_true_eq, List.length_cons] at hchain
+          cases innerIs with
+          | nil => rfl
+          | cons _ _ => simp at hchain
+        subst hshort
+        obtain ⟨I, rfl⟩ : ∃ I, Is = [I] := by
+          cases RI with
+          | cons _ t => cases t; exact ⟨_, rfl⟩
+        have hiI : interval i = some I := by cases RI; assumption
+        simp only [Bool.and_eq_true, Bool.not_eq_true'] at hcond
+        obtain ⟨h0', h1'⟩ := interval_next1 hiI hcond.2 hcond.1
+        obtain ⟨𝒞', hr', C', hC', hcov'⟩ :=
+          next1_sound H.fixIdem (N.dom (.int 0)) (by simp) h0' h1' hr hC hcov hnx hne'
+        exact ⟨hpr, 𝒞', hr', C', hC', hcov'⟩
+    · cases h0
   -- causing a label
   · rename_i l g d' hc hs hform
     rw [hform] at hφ; simp only [form] at hφ
@@ -832,7 +891,39 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
       rename_i hz
       exact ⟨hpr, 𝒞, .untilS (fun h0 => hz ((interval_hasZero hI).2 h0)) hr, C, hC, hcov⟩
   -- suppressing a next
-  · sorry
+  · rename_i i g d' hc hs hform
+    have hφf : formula N f = some φ := by rw [formula_form]; exact hφ
+    have hf : f = .mk (.next i g) f.info := by
+      obtain ⟨ff, fi⟩ := f; simp only [Efc.F.form] at hform; subst hform; rfl
+    split at h0
+    · rename_i hcond
+      rcases hdn : Enf.destructNexts g with ⟨innerIs, innerFs⟩
+      rw [hdn] at h0
+      dsimp only at h0
+      split at h0
+      · cases h0
+      rename_i hchain
+      obtain ⟨Is, φ', hIs, hφ', rfl, hp', hvs⟩ := chain_inv f φ hφf hp
+      have hg' : (g :: innerFs).getLast?.getD g = lastN f := by
+        rw [hf, lastN_next, lastN, hdn]; exact getLast_cons_getD g innerFs
+      have hd1 : (Enf.destructNexts f).1 = i :: innerIs := by rw [hf, destructNexts_next, hdn]
+      rw [hd1] at hIs
+      have RI := mapM_forall₂ hIs
+      have hlen : ((i :: innerIs).map (Enf.setB ctx.b)).length = Is.length := by
+        rw [List.length_map]; exact RI.length_eq
+      have hIs0 : Is ≠ [] := by intro h; subst h; cases RI
+      simp only [Option.bind_eq_some_iff] at h0
+      obtain ⟨cs1, h1, hnx⟩ := h0
+      rw [hg'] at h1
+      obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := ih d' (sizeOf_one d') t (lastN f) cs1 φ' h1 hp' hφ' (hi.mono hvs)
+      have hcs1 := h1
+      rw [Enf.replay.eq_def] at hcs1; simp only [Option.map_eq_some_iff] at hcs1
+      obtain ⟨cs1', -, rfl⟩ := hcs1
+      rw [fixSols_one] at hcov hnx
+      rw [modeOf_S hc] at hr ⊢
+      obtain ⟨𝒞', hr', C', hC', hcov'⟩ := nextS_sound H.fixIdem hlen hIs0 hr hC hcov hnx
+      exact ⟨hpr, 𝒞', hr', C', hC', hcov'⟩
+    · cases h0
   -- suppressing a label
   · rename_i l g d' hc hs hform
     rw [hform] at hφ; simp only [form] at hφ
