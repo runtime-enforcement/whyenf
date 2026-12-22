@@ -17,10 +17,11 @@ variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
     effect `e`. -/
 theorem covered_trig (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Str S.voc.toSignature}
     (hσ : CmpOk M N σ)
-    {P : Str S.voc.toSignature → Prop} (hP : P S') {ctx : Enf.Ctx} {m : Enf.LetMap}
-    {c : LClause S.voc} {cl : Enf.Clause} {e : Enf.Effect} (hcorr : Corr P N ctx m c cl e)
-    (htrans : ∀ τ : UFormula S.voc, formula N (EF.triggerFormula cl.trigger) = some τ →
-      ∀ w i, τ.sat S' w i → τ.sat σ w i)
+    {ctx : Enf.Ctx} {m : Enf.LetMap}
+    {c : LClause S.voc} {cl : Enf.Clause} {e : Enf.Effect} (hec : EffCorr N ctx m e c.eff)
+    {τ : UFormula S.voc} (hτ : formula N (EF.triggerFormula cl.trigger) = some τ)
+    (Θ : ℕ → Val S.voc → Prop)
+    (htσ : ∀ w i, w.Covers c.vars → Θ i w → c.trig.sat S' w i → τ.sat σ w i)
     {trig : EF.EClause} (ht : EF.triggerToClause cl.trigger = .ok trig)
     {labelOf : String → Option String} {r : EF.RuleDef} (hr : EF.effectRule labelOf trig e = some r)
     (known : List String) {r' : EF.RuleDef} (href : RuleRef M σ (EF.guardObligation known r) r')
@@ -40,7 +41,7 @@ theorem covered_trig (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Str S
     (ξ' : UFormula S.voc)
     (hξ : ∀ (w w' : Val S.voc) i, (∀ x ∈ ruleOut (EF.guardObligation known r), x ≠ "_start" →
         (M.var x).val < sf.fresh → w' (M.var x) = w (M.var x)) → ξ'.sat S' w' i → c.eff.xi.sat S' w i) :
-    ∀ w i, w.Covers c.vars → c.trig.sat S' w i →
+    ∀ w i, w.Covers c.vars → Θ i w → c.trig.sat S' w i →
       c.eff.Holds S' dl w i ∨ ∃ w' : Val S.voc,
         ((ruleClause (signOf er.cause) er.event (Terms.abs S er.args) (whenBack er.when).1
           (whenBack er.when).2 (clauseBack S er.trigger) ξ').eff.Holds S' dl w' i → c.eff.Holds S' dl w i) ∧
@@ -53,8 +54,8 @@ theorem covered_trig (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Str S
       obtain ⟨_, _, _, _, _, _, c', hc, rfl⟩ := hl
       exact hc
     exact loadedIn_Loaded hok0 hoksf hA hR hin hlc
-  have hkeep := keep_eff hA hC hok0 hr href hof hl hcorr.2.1 dl ξ' hpar hξ
-  exact clause_trigger hC hid hσ hP hcorr htrans ht hr known href hL hS dl hcov hstart hsv hsf hobl _
+  have hkeep := keep_eff hA hC hok0 hr href hof hl hec dl ξ' hpar hξ
+  exact clause_trigger_gen hC hid hσ hec hτ Θ htσ ht hr known href hL hS dl hcov hstart hsv hsf hobl _
     (fun w w' i h hE => hkeep w w' i h hE)
 
 end EnfflashVerified

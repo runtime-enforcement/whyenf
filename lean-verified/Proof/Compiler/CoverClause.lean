@@ -26,10 +26,11 @@ theorem covered_clause (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hC : Compat M N) (hid : IdentVar N) {σ S' σP : Str S.voc.toSignature} (hσ : CmpOk M N σ)
-    {P : Str S.voc.toSignature → Prop} (hP : P S') {ctx : Enf.Ctx} {m : Enf.LetMap}
-    {c : LClause S.voc} {cl : Enf.Clause} {e : Enf.Effect} (hcorr : Corr P N ctx m c cl e)
-    (htrans : ∀ τ : UFormula S.voc, formula N (EF.triggerFormula cl.trigger) = some τ →
-      ∀ w i, τ.sat S' w i → τ.sat σ w i)
+    {ctx : Enf.Ctx} {m : Enf.LetMap}
+    {c : LClause S.voc} {cl : Enf.Clause} {e : Enf.Effect} (hec : EffCorr N ctx m e c.eff)
+    {τ : UFormula S.voc} (hτ : formula N (EF.triggerFormula cl.trigger) = some τ)
+    (Θ : ℕ → Val S.voc → Prop)
+    (htσ : ∀ w i, w.Covers c.vars → Θ i w → c.trig.sat S' w i → τ.sat σ w i)
     {trig : EF.EClause} (ht : EF.triggerToClause cl.trigger = .ok trig)
     {labelOf : String → Option String} {r : EF.RuleDef} (hre : EF.effectRule labelOf trig e = some r)
     (known : List String) {r' : EF.RuleDef} (href : RuleRef M σ (EF.guardObligation known r) r')
@@ -76,7 +77,7 @@ theorem covered_clause (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
       p ∈ plainEvents (readback S l prog kinds ws tpv) ∧
       RuleOk (readback S l prog kinds ws tpv) Cau Sup hρ hall (.rule ℓ α p ts dl nx cl') α p ts dl nx cl' V' ξ S' ∧
       (∀ m w, Signed α p ts (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) w m → Signed α p ts S' w m) ∧
-      ∀ w i, w.Covers c.vars → c.trig.sat S' w i →
+      ∀ w i, w.Covers c.vars → Θ i w → c.trig.sat S' w i →
         c.eff.Holds S' (dlI _ Cau Sup hρ hall) w i ∨ ∃ w' : Paper.Val S.voc,
           ((ruleClause α p ts dl nx cl' ξ).eff.Holds S' (dlI _ Cau Sup hρ hall) w' i →
             c.eff.Holds S' (dlI _ Cau Sup hρ hall) w i) ∧
@@ -86,7 +87,7 @@ theorem covered_clause (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
   obtain ⟨Vs, hb, hrok⟩ := ruleok_of S table hok hr hF hp hk hAr hr₀ hl k ξ' S'
     (fun Vs hb hn => hx k hl hxk Vs hb hn)
   refine ⟨_, _, _, _, _, _, _, Vs, ξ', hitem, hsec, (rule_plain S table hr hp hk hr₀ hl), hrok, hsig hl, ?_⟩
-  exact covered_trig hC hid hσ hP hcorr htrans ht hre known href hok0 hoksf hA hR hof hl hS _
+  exact covered_trig hC hid hσ hec hτ Θ htσ ht hre known href hok0 hoksf hA hR hof hl hS _
     (fun v i hv => rule_covers S hok hr hr₀ hl hb hv) hstart hsv hsf hpar hobl ξ' hξ
 
 end EnfflashVerified

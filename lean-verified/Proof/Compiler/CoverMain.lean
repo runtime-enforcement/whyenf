@@ -120,20 +120,41 @@ theorem covered_main (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
       (hev rd.event (by rw [hof.2.1.1]; rfl) hof.2.1.2)
       (sup_nob S hC hsup hcl' he hre href hΓ hinj hinj') hl _ n w hs
   have hstart := hstart_of htpIn ((EF.Effect.held e).any (·.marker))
+  obtain ⟨-, hec, -, τ, hτ, -, hmon⟩ := hcorr
+  have htσ : ∀ w i, w.Covers c.vars → (fun _ _ => True : ℕ → Paper.Val S.voc → Prop) i w →
+      c.trig.sat (withObl σA Γ) w i → τ.sat σA w i :=
+    fun w i _ _ h => htrans τ hτ w i (hmon _ hP w i h)
+  suffices H : ∃ (ℓ : Option Paper.Label) (α : Paper.Sign) (p : S.voc.ℰ) (ts : List (Paper.Term S.voc))
+      (dl nx : Option ℕ) (cl' : Paper.Clause S.voc) (V' : Set S.voc.𝕍) (ξ : UFormula S.voc),
+      Paper.Item.rule ℓ α p ts dl nx cl' ∈ (readback S l prog kinds ws tpv).prog.items ∧
+      (∃ sec ∈ (readback S l prog kinds ws tpv).prog.sections, Paper.Item.rule ℓ α p ts dl nx cl' ∈ sec.2) ∧
+      p ∈ plainEvents (readback S l prog kinds ws tpv) ∧
+      RuleOk (readback S l prog kinds ws tpv) Cau Sup hρ hall (.rule ℓ α p ts dl nx cl') α p ts dl nx cl' V' ξ
+        (withObl σA Γ) ∧
+      (∀ m w, Signed α p ts (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) w m →
+        Signed α p ts (withObl σA Γ) w m) ∧
+      ∀ w i, w.Covers c.vars → (fun _ _ => True : ℕ → Paper.Val S.voc → Prop) i w →
+        c.trig.sat (withObl σA Γ) w i →
+        c.eff.Holds (withObl σA Γ) (dlI _ Cau Sup hρ hall) w i ∨ ∃ w' : Paper.Val S.voc,
+          ((ruleClause α p ts dl nx cl' ξ).eff.Holds (withObl σA Γ) (dlI _ Cau Sup hρ hall) w' i →
+            c.eff.Holds (withObl σA Γ) (dlI _ Cau Sup hρ hall) w i) ∧
+          w'.Covers V' ∧ (Mean.clauseF cl').sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) w' i by
+    obtain ⟨ℓ, α, p, ts, dl, nx, cl', V', ξ, h1, h2, h3, h4, h5, h6⟩ := H
+    exact ⟨ℓ, α, p, ts, dl, nx, cl', V', ξ, h1, h2, h3, h4, h5, fun w i hw ht => h6 w i hw trivial ht⟩
   cases hh : EF.Effect.held e with
   | none =>
-    exact covered_clause S table hok hr hF hp hk hAr hC hid hσ hP hcorr htrans ht hre known href hok0 hoksf
+    exact covered_clause S table hok hr hF hp hk hAr hC hid hσ hec hτ _ htσ ht hre known href hok0 hoksf
       hA hR hsec hcr hof (hS rd hrd) (fun i hm => hstart i hm) hsv (startFree_trig hsfr hcl')
       (startFree_params hsfr hcl' he hre) hobl hsig (.neg .top)
       (fun _ _ _ _ h => absurd h (by simp [UFormula.sat]))
       (xi_none S hp h0 hof (validate_none S href hre hh) _)
   | some hh' =>
-    exact covered_clause S table hok hr hF hp hk hAr hC hid hσ hP hcorr htrans ht hre known href hok0 hoksf
+    exact covered_clause S table hok hr hF hp hk hAr hC hid hσ hec hτ _ htσ ht hre known href hok0 hoksf
       hA hR hsec hcr hof (hS rd hrd) (fun i hm => hstart i hm) hsv (startFree_trig hsfr hcl')
       (startFree_params hsfr hcl' he hre) hobl hsig c.eff.xi
-      (held_xi_keep hN hid hC hh hcorr.2.1 hre href hof hA hoksf
+      (held_xi_keep hN hid hC hh hec hre href hof hA hoksf
         (fun x hx => (heldArgs_mem hha hcl' he hh x hx).2) _)
-      (xi_held S hN hid hC hh hcorr.2.1 (fun x hx => (heldArgs_mem hha hcl' he hh x hx).1) hre href hof hnow hA _
-        (hexd hh hcorr.2.1 hof))
+      (xi_held S hN hid hC hh hec (fun x hx => (heldArgs_mem hha hcl' he hh x hx).1) hre href hof hnow hA _
+        (hexd hh hec hof))
 
 end EnfflashVerified

@@ -31,12 +31,13 @@ theorem held_delay {ctx : Enf.Ctx} {m : Enf.LetMap} {e : Enf.Effect} {l : LEff S
     | U a => simp [delayOf] at hdl
   | _ => simp [EF.Effect.held] at hhe
 
-theorem clause_trigger (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Str S.voc.toSignature}
+theorem clause_trigger_gen (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Str S.voc.toSignature}
     (hσ : CmpOk M N σ)
-    {P : Str S.voc.toSignature → Prop} (hP : P S') {ctx : Enf.Ctx} {m : Enf.LetMap}
-    {c : LClause S.voc} {cl : Enf.Clause} {e : Enf.Effect} (hcorr : Corr P N ctx m c cl e)
-    (htrans : ∀ τ : UFormula S.voc, formula N (EF.triggerFormula cl.trigger) = some τ →
-      ∀ w i, τ.sat S' w i → τ.sat σ w i)
+    {ctx : Enf.Ctx} {m : Enf.LetMap}
+    {c : LClause S.voc} {cl : Enf.Clause} {e : Enf.Effect} (hec : EffCorr N ctx m e c.eff)
+    {τ : UFormula S.voc} (hτ : formula N (EF.triggerFormula cl.trigger) = some τ)
+    (Θ : ℕ → Val S.voc → Prop)
+    (htσ : ∀ w i, w.Covers c.vars → Θ i w → c.trig.sat S' w i → τ.sat σ w i)
     {trig : EF.EClause} (ht : EF.triggerToClause cl.trigger = .ok trig)
     {labelOf : String → Option String} {r : EF.RuleDef} (hr : EF.effectRule labelOf trig e = some r)
     (known : List String) {r' : EF.RuleDef} (href : RuleRef M σ (EF.guardObligation known r) r')
@@ -53,12 +54,11 @@ theorem clause_trigger (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Str
     (E' : Val S.voc → ℕ → Prop)
     (hkeep : ∀ w w' i, (∀ x ∈ ruleOut (EF.guardObligation known r), x ≠ "_start" → (M.var x).val < fr →
       w' (M.var x) = w (M.var x)) → E' w' i → c.eff.Holds S' dl w i) :
-    ∀ w i, w.Covers c.vars → c.trig.sat S' w i →
+    ∀ w i, w.Covers c.vars → Θ i w → c.trig.sat S' w i →
       c.eff.Holds S' dl w i ∨ ∃ w' : Val S.voc, (E' w' i → c.eff.Holds S' dl w i) ∧
         w'.Covers Vs ∧ (Mean.clauseF (clauseBack S ec)).sat σC w' i := by
-  intro w i _ htr
-  obtain ⟨-, hec, -, τ, hτ, -, hmon⟩ := hcorr
-  have hτσ := htrans τ hτ w i (hmon S' hP w i htr)
+  intro w i hcv hΘ htr
+  have hτσ := htσ w i hcv hΘ htr
   by_cases hg : (r.action == .cause && EF.isPrefix r.event "Cau_") = true ∧
       (r.delay.isSome || r.tpOffset.isSome) = false ∧ known.contains (EF.dropPrefix r.event 4) = true ∧
       ¬ (feF M (.not (.lookup (EF.dropPrefix r.event 4) r.params))).sat σ w i
@@ -95,6 +95,37 @@ theorem clause_trigger (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Str
     obtain ⟨v', hv', hsat⟩ := rule_trigger_loaded hC hσ ht hr rfl known href hL hS hs hst hguard₀
     refine .inr ⟨v', hkeep w v' i (fun x hx hne hlt => ?_), hcov v' i hsat, hsat⟩
     rw [hv' x hx hlt]; exact hw₀ _ (hsv x hne)
+
+theorem clause_trigger (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Str S.voc.toSignature}
+    (hσ : CmpOk M N σ)
+    {P : Str S.voc.toSignature → Prop} (hP : P S') {ctx : Enf.Ctx} {m : Enf.LetMap}
+    {c : LClause S.voc} {cl : Enf.Clause} {e : Enf.Effect} (hcorr : Corr P N ctx m c cl e)
+    (htrans : ∀ τ : UFormula S.voc, formula N (EF.triggerFormula cl.trigger) = some τ →
+      ∀ w i, τ.sat S' w i → τ.sat σ w i)
+    {trig : EF.EClause} (ht : EF.triggerToClause cl.trigger = .ok trig)
+    {labelOf : String → Option String} {r : EF.RuleDef} (hr : EF.effectRule labelOf trig e = some r)
+    (known : List String) {r' : EF.RuleDef} (href : RuleRef M σ (EF.guardObligation known r) r')
+    {ec : enfflash_core.eval.Clause V} {fr : Nat} (hL : Loaded M σP σC r'.trigger ec fr)
+    (hS : ∀ i, SameAt M σ σP i (EF.clauseNames r'.trigger)) (dl : ℕ → ℕ) {Vs : Set U32}
+    (hcov : ∀ v i, (Mean.clauseF (clauseBack S ec)).sat σC v i → v.Covers Vs)
+    (hstart : ∀ i, (EF.Effect.held e).any (·.marker) = true →
+      ∃ d, ∀ w : Val S.voc, w (M.var "_start") = some d → GPHolds M σ w i (EF.outTp "_start"))
+    (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
+    (hsf : ∀ x ∈ Efc.fv (EF.triggerFormula cl.trigger), EF.san x.1 ≠ "_start")
+    (hobl : ∀ w i, (r.action == .cause && EF.isPrefix r.event "Cau_") = true →
+      (r.delay.isSome || r.tpOffset.isSome) = false → known.contains (EF.dropPrefix r.event 4) = true →
+      ¬ (feF M (.not (.lookup (EF.dropPrefix r.event 4) r.params))).sat σ w i → c.eff.Holds S' dl w i)
+    (E' : Val S.voc → ℕ → Prop)
+    (hkeep : ∀ w w' i, (∀ x ∈ ruleOut (EF.guardObligation known r), x ≠ "_start" → (M.var x).val < fr →
+      w' (M.var x) = w (M.var x)) → E' w' i → c.eff.Holds S' dl w i) :
+    ∀ w i, w.Covers c.vars → c.trig.sat S' w i →
+      c.eff.Holds S' dl w i ∨ ∃ w' : Val S.voc, (E' w' i → c.eff.Holds S' dl w i) ∧
+        w'.Covers Vs ∧ (Mean.clauseF (clauseBack S ec)).sat σC w' i := by
+  intro w i hcv htr
+  obtain ⟨-, hec, -, τ, hτ, -, hmon⟩ := hcorr
+  exact clause_trigger_gen hC hid hσ hec hτ (fun _ _ => True)
+    (fun w i _ _ htr => htrans τ hτ w i (hmon S' hP w i htr)) ht hr known href hL hS dl hcov hstart hsv hsf
+    hobl E' hkeep w i hcv trivial htr
 
 theorem ruleClause_args {Voc : Vocabulary} (α : Sign) (p : Voc.ℰ) (ts : List (Term Voc)) (dl nx : Option ℕ)
     (c : Paper.Clause Voc) (ξ : UFormula Voc) : (ruleClause α p ts dl nx c ξ).eff.args = ts := by
