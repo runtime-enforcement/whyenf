@@ -477,7 +477,9 @@ def ruleBinds (r : Rule) : Bool :=
 def ruleConds (l : Loaded) : List (String × Bool) :=
   let pg := l.prog
   [ ("rules bind the variables of their arguments", (rules pg).all ruleBinds),
-    ("rules do not write _tp", (rules pg).all fun r => l.names[r.event]? != some "_tp"), ("no relation is both caused and suppressed", (rules pg).all fun r => (rules pg).all fun r' =>
+    ("rules do not write _tp", (rules pg).all fun r => l.names[r.event]? != some "_tp"),
+    ("rules write events, not definitions, tests or checks", (rules pg).all fun r =>
+      pg.defs.all (defName · != r.event) && match l.rels[r.event]? with | some (.rows ..) => true | _ => false), ("no relation is both caused and suppressed", (rules pg).all fun r => (rules pg).all fun r' =>
       r.cause == r'.cause || r.event != r'.event),
     ("no rule takes effect at once against what an earlier rule reads", sectionsOrdered l pg.sections),
     ("rules deferred to a later time-point defer by at least one", (rules pg).all fun r =>

@@ -421,14 +421,21 @@ structure RulePasses (l : Efc.Core.Loaded) : Prop where
   nextPos : ∀ r ∈ Efc.Check.rules l.prog, ∀ n e, r.when = .next n e → 1 ≤ n
   binds : ∀ r ∈ Efc.Check.rules l.prog, Efc.Check.ruleBinds r = true
   notTp : ∀ r ∈ Efc.Check.rules l.prog, l.names[r.event]? ≠ some "_tp"
+  notDef : ∀ r ∈ Efc.Check.rules l.prog, ∀ d ∈ l.prog.defs, Efc.Check.defName d ≠ r.event
+  rows : ∀ r ∈ Efc.Check.rules l.prog, ∃ w sp, l.rels[r.event]? = some (.rows w sp)
 
 theorem rulePasses (h : Efc.Check.ruleOk l = true) : RulePasses l := by
   simp only [Efc.Check.ruleOk, Efc.Check.ruleConds, List.all_cons, List.all_nil, Bool.and_true,
     Bool.and_eq_true, List.all_eq_true] at h
-  refine ⟨h.2.2.1, h.2.2.2.1, fun r hr n e hw => ?_, h.1, fun r hr => by simpa using h.2.1 r hr⟩
-  have := h.2.2.2.2 r hr
-  rw [hw] at this
-  simpa using this
+  refine ⟨h.2.2.2.1, h.2.2.2.2.1, fun r hr n e hw => ?_, h.1, fun r hr => by simpa using h.2.1 r hr,
+    fun r hr d hd => by simpa using (h.2.2.1 r hr).1 d hd, fun r hr => ?_⟩
+  · have := h.2.2.2.2.2 r hr
+    rw [hw] at this
+    simpa using this
+  have := (h.2.2.1 r hr).2
+  split at this
+  · rename_i w sp hrel; exact ⟨w, sp, hrel⟩
+  · cases this
 
 theorem secItems_writes : ∀ (k : ℕ) (ss : List (engine.Section V)) (it : Paper.Item S.voc),
     it ∈ secItems S k ss → Keep.writes it ≠ none →

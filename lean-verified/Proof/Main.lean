@@ -93,5 +93,6 @@ import Proof.Compiler.ExDelayD
 import Proof.Compiler.ExDelayE
 import Proof.Compiler.ExDelayF
 import Proof.Compiler.ExNext
+import Proof.RulePlain
 import Proof.Compiler.ExcuseEf
 import Proof.Final

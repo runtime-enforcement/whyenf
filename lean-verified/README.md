@@ -621,7 +621,9 @@ is left relates them to the formula the compiler was given.
   (`rule_in_readback`, `excuse_index`), so it never applies (`ex_next`). `exfv` (the excuse
   depends only on the trigger's variables) is now stated semantically, and the loader fails
   on an excuse with a variable that the trigger does not bind (other than `_held`).
-  Left for `Covered`: the other fields of `RuleOk`, discharging `ex_delay`'s hypotheses, and the structure `S'` (`σA`, with
+  **Rule events are plain** (`rule_plain`): with the new check, the event of every rule is
+  in `plainEvents` of the program read back, which also gives `RuleOk.notDef`.
+  Left for `Covered`: the fields `binds`, `args`, `evals`, `arity` of `RuleOk`, discharging `ex_delay`'s hypotheses, and the structure `S'` (`σA`, with
   virtual events `Cau_x(ds)` where `x(ds)` holds, for the guard of obligations); then `OblSem`
   (`oblsem_list`), `Mean.Arity`, the clauses that `replay` gives being the compiled ones, and C4.
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
