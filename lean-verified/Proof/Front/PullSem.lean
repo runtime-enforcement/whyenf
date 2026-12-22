@@ -505,4 +505,71 @@ theorem good_exists (hinj : Function.Injective N.ev) {x : ν} {f b' : G ν} {lb 
     (by rw [fv_exB, fv_exB, hfvb]) hE (by rw [hι, List.length_map])
   exact ⟨_, _, hL, formula_liftPred "Exists" n1 (fv form), hfv'', hn', hw', hr'⟩
 
+theorem names_qU {Voc : Vocabulary} : ∀ (qs : List (Bool × Voc.𝕍)) (φ : UFormula Voc), (qU qs φ).names = φ.names
+  | [], _ => rfl
+  | (b, x) :: qs, φ => by cases b <;> simp only [qU, quant] <;> simp [UFormula.names, names_qU qs φ]
+
+theorem allForall_formula : ∀ (h : G ν) (φ : UFormula S.voc), formula N h = some φ →
+    ∃ φb, formula N (allForall h).2 = some φb ∧ φ = qU ((allForall h).1.map fun y => (true, N.var y)) φb
+  | .mk (.forall x g) i, φ, hφ => by
+    simp only [formula, form, Option.bind_eq_bind] at hφ
+    cases hg : formula (S := S) N g with
+    | none => simp [hg] at hφ
+    | some φg =>
+      simp only [hg, Option.bind_some, Option.some.injEq] at hφ; subst hφ
+      obtain ⟨φb, hb, rfl⟩ := allForall_formula g φg hg
+      exact ⟨φb, hb, rfl⟩
+  | .mk (.TT) _, φ, h | .mk .FF _, φ, h | .mk (.eqConst ..) _, φ, h | .mk (.pred ..) _, φ, h
+  | .mk (.pred' ..) _, φ, h | .mk (.flet ..) _, φ, h | .mk (.flet' ..) _, φ, h | .mk (.agg ..) _, φ, h
+  | .mk (.top ..) _, φ, h | .mk (.neg ..) _, φ, h | .mk (.and ..) _, φ, h | .mk (.or ..) _, φ, h
+  | .mk (.imp ..) _, φ, h | .mk (.exists ..) _, φ, h | .mk (.prev ..) _, φ, h | .mk (.next ..) _, φ, h
+  | .mk (.once ..) _, φ, h | .mk (.eventually ..) _, φ, h | .mk (.historically ..) _, φ, h
+  | .mk (.always ..) _, φ, h | .mk (.since ..) _, φ, h | .mk (.until ..) _, φ, h | .mk (.type ..) _, φ, h
+  | .mk (.label ..) _, φ, h => ⟨φ, h, rfl⟩
+
+theorem foldr_ex_formula (b : G ν) : ∀ (ys : List ν),
+    formula (S := S) N (ys.foldr (fun y g => F.mk (.exists y g) ()) b) = (formula N b).map (exB (ys.map N.var))
+  | [] => by simp only [List.foldr_nil, List.map_nil]; cases formula (S := S) N b <;> rfl
+  | y :: ys => by
+    have ih := foldr_ex_formula b ys
+    simp only [List.foldr_cons]
+    simp only [formula, form, Option.bind_eq_bind] at ih ⊢
+    rw [ih]
+    cases formula (S := S) N b <;> rfl
+
+/-- `forallForm` means the `∀`. -/
+theorem forallForm_formula {x : ν} {f : G ν} {info : Unit} {φ : UFormula S.voc}
+    (hφ : formula N (F.mk (.forall x f) info) = some φ) :
+    ∃ φ', formula N (forallForm x f) = some φ' ∧ Equiv φ' φ ∧ φ'.names = φ.names := by
+  have hφ' : formula N (dummy (.forall x f)) = some φ := by cases info; exact hφ
+  obtain ⟨φb, hb, rfl⟩ := allForall_formula _ φ hφ'
+  set ys := (allForall (dummy (.forall x f))).1
+  refine ⟨.neg (exB (ys.map N.var) (.neg φb)), ?_, ?_, ?_⟩
+  · have e0 : formula (S := S) N (forallForm x f) =
+        (formula N (ys.foldr (fun y g => F.mk (.exists y g) ()) (F.mk (.neg (allForall (dummy (.forall x f))).2) ()))).bind
+          fun ψ => some (.neg ψ) := by
+      simp only [forallForm, dummy, ys]; rfl
+    rw [e0, foldr_ex_formula]
+    have e2 : formula (S := S) N (F.mk (.neg (allForall (dummy (.forall x f))).2) ()) = some (.neg φb) := by
+      simp only [formula, form, Option.bind_eq_bind] at hb ⊢; rw [hb]; rfl
+    rw [e2]; rfl
+  · have h1 := neg_qU (ys.map fun y => (true, N.var y)) (.neg φb)
+    have e1 : negq (Voc := S.voc) (ys.map fun y => (true, N.var y)) = (ys.map N.var).map fun y => (false, y) := by
+      simp [negq]
+    rw [e1] at h1
+    exact h1.trans (qU_congr _ (neg_neg φb))
+  · simp [UFormula.names, names_exB, names_qU]
+
+/-- **`∀`**, which `pullLets` rewrites to `¬∃¬`. -/
+theorem good_forall {x : ν} {f g : G ν} {lets : List (LetDef ν)} (info : Unit)
+    (h : PullGood S N (forallForm x f) g lets) : PullGood S N (.mk (.forall x f) info) g lets := by
+  intro φ hφ
+  obtain ⟨φ', h', he, hn⟩ := forallForm_formula hφ
+  obtain ⟨L, ψ, hL, hψ, hfv, hnm, hw, hr⟩ := h φ' h'
+  have hev : F.freeEv (forallForm x f) = F.freeEv (F.mk (.forall x f) info) :=
+    forallForm_inv F.freeEv (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) x f info
+  rw [hev] at hnm hw
+  exact ⟨L, ψ, hL, hψ, hfv.trans he.1, hnm, hw,
+    fun σ hno => rel_equiv (fun v i => he.2 σ v i) he.1 (hr σ hno)⟩
+
 end EnfflashVerified.Front
