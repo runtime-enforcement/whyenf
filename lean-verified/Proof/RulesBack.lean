@@ -316,7 +316,8 @@ theorem depPN_all (ho : Efc.Check.sectionsOrdered l l.prog.sections = true) (it 
 
 /-- A rule of the compiler's program and the rule read back from it. -/
 def RuleCorr (l : Efc.Core.Loaded) (r₀ : Efc.Core.Rule) (it : Paper.Item S.voc) : Prop :=
-  ∃ k r', liftRule r₀ = some r' ∧ it = ruleBack S k r' ∧ Erule S l it = Epn l r₀
+  ∃ k r', liftRule r₀ = some r' ∧ it = ruleBack S k r' ∧ Erule S l it = Epn l r₀ ∧
+    (Efc.Check.rules l.prog)[k]? = some r₀
 
 def SecCorr (l : Efc.Core.Loaded) (s₀ : Efc.Core.Section) (s' : Paper.SecKind × List (Paper.Item S.voc)) :
     Prop :=
@@ -325,7 +326,7 @@ def SecCorr (l : Efc.Core.Loaded) (s₀ : Efc.Core.Section) (s' : Paper.SecKind 
 theorem not_touches_corr {r₀ r₁ : Efc.Core.Rule} {it it' : Paper.Item S.voc} (hc : RuleCorr S l r₀ it)
     (hc' : RuleCorr S l r₁ it') (h : Efc.Check.ruleAllowed l r₀ r₁ = true) (last : Bool) :
     ¬ Keep.TouchesPN last (Erule S l it) it' := by
-  obtain ⟨_, _, _, _, he⟩ := hc
+  obtain ⟨_, _, _, _, he, -⟩ := hc
   obtain ⟨k, r', hl, rfl, _⟩ := hc'
   rw [he]
   exact not_touches_back S hl h last k
@@ -372,7 +373,7 @@ theorem rules_corr : ∀ {rs₀ : List Efc.Core.Rule} {rs : List (engine.Rule V)
   | [], [], _, .nil, _ => .nil
   | r₀ :: rs₀, r :: rs, k, .cons h hs, hidx => by
     rw [List.zipIdx_cons, List.map_cons]
-    refine .cons ⟨k, r, h, rfl, erule_eq S (by simpa using hidx 0 r₀ rfl) h⟩
+    refine .cons ⟨k, r, h, rfl, erule_eq S (by simpa using hidx 0 r₀ rfl) h, by simpa using hidx 0 r₀ rfl⟩
       (rules_corr (k + 1) hs fun j r₁ hj => ?_)
     have := hidx (j + 1) r₁ (by simpa using hj)
     rwa [show k + (j + 1) = k + 1 + j by omega] at this

@@ -7,6 +7,14 @@ import Proof.RuleBinds
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
+theorem forall₂_flatMap {α β γ δ : Type} {R : α → β → Prop} {Q : γ → δ → Prop} {f : α → List γ} {g : β → List δ} :
+    ∀ {l : List α} {l' : List β}, List.Forall₂ R l l' → (∀ a b, R a b → List.Forall₂ Q (f a) (g b)) →
+      List.Forall₂ Q (l.flatMap f) (l'.flatMap g)
+  | [], [], .nil, _ => .nil
+  | _ :: _, _ :: _, .cons h hs, H => by
+    simp only [List.flatMap_cons]
+    exact List.rel_append (H _ _ h) (forall₂_flatMap hs H)
+
 theorem mem_sectionsAux {Voc : Paper.Vocabulary} (its : List (Paper.Item Voc)) :
     ∀ (cur : Option (Paper.SecKind × List (Paper.Item Voc))) (sec : Paper.SecKind × List (Paper.Item Voc)),
     sec ∈ Paper.sectionsAux its cur → ∀ it ∈ sec.2, it ∈ its ∨ ∃ g, cur = some g ∧ it ∈ g.2 := by
@@ -68,10 +76,25 @@ include hp
 theorem rule_in_readback {sec₀ : Efc.Core.Section} (hs : sec₀ ∈ l.prog.sections) {cr : Efc.Core.Rule}
     (hr : cr ∈ sec₀.rules) :
     ∃ k er, liftRule cr = some er ∧ ruleBack S k er ∈ (readback S l prog kinds ws tpv).prog.items ∧
-      ∃ sec ∈ (readback S l prog kinds ws tpv).prog.sections, ruleBack S k er ∈ sec.2 := by
+      (∃ sec ∈ (readback S l prog kinds ws tpv).prog.sections, ruleBack S k er ∈ sec.2) ∧
+      (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when := by
   obtain ⟨sec, hsec, hcorr⟩ := forall₂_mem_left (sections_corr S hp (kinds := kinds) (ws := ws) (tpv := tpv)) hs
-  obtain ⟨it, hit, k, er, hl, rfl, -⟩ := forall₂_mem_left hcorr.2 hr
-  exact ⟨k, er, hl, mem_sections_items hsec hit, sec, hsec, hit⟩
+  obtain ⟨it, hit, k, er, hl, rfl, -, hk⟩ := forall₂_mem_left hcorr.2 hr
+  refine ⟨k, er, hl, mem_sections_items hsec hit, ⟨sec, hsec, hit⟩, ?_⟩
+  obtain ⟨_, hsecs, _⟩ := liftProgram_some hp
+  have hf : List.Forall₂ (fun r₀ r => liftRule r₀ = some r) (Efc.Check.rules l.prog) (allRules prog) := by
+    unfold Efc.Check.rules allRules
+    exact forall₂_flatMap hsecs fun s₀ s h => by
+      simp only [liftSection, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+        Option.some.injEq] at h
+      obtain ⟨rs, hrs, rfl⟩ := h
+      exact liftList_some hrs
+  have ha : (allRules prog)[k]? = some er := by
+    rcases forall₂_getElem? hf k with ⟨h1, -⟩ | ⟨a, b, h1, h2, h3⟩
+    · rw [hk] at h1; cases h1
+    · rw [hk] at h1; cases h1; rw [hl] at h3; cases h3; exact h2
+  show ((((allRules prog)[(label k).id.length]?).map (whenExcuse ·.when)).getD 0) = _
+  rw [label_length, ha]; rfl
 
 end
 
