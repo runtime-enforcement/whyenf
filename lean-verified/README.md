@@ -778,7 +778,7 @@ is left relates them to the formula the compiler was given.
   (`snowExactTriggerToClause`: a fresh variable equal to the argument, as for held tables); the
   minus direction is `kept_snowx_filter_switch_minus` (`snowExactTriggerToClause_exact`,
   `Proof/Compiler/SnowExact.lean`). Every suppressed let is now exact, and `rebuildNow_now`
-  says so.
+  says so; for a suppressed table, `rebuildNow_table` says its add trigger is exact.
   The plus direction against the switch: `switch_body_trigger` (with `kept_let_row`, it gives
   `LetMeansFor … .plus` for the closure of the switch formula as the let's body).
   A kept let of the compiler's items has its counterpart in the program (`kept_let_ref`, from
