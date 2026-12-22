@@ -69,6 +69,8 @@ import Proof.Compiler.PushNegs
 import Proof.Compiler.Guard
 import Proof.Compiler.Future
 import Proof.Compiler.Next
+import Proof.Compiler.FvVars
+import Proof.Compiler.HeldSem
 import Proof.Compiler.Replay2
 import Proof.Compiler.C2
 import Proof.Logic.Main

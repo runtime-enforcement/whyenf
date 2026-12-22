@@ -738,9 +738,9 @@ def heldOk (ctx : Ctx) (m : LetMap) (hl : List LetD) (i : Interval) (f : TF) : O
     match heldSpec ctx m i f with
     | .ok (some hs) =>
       h.args == hs.args && h.marker == hs.marker && hl.any fun ld =>
-        ld.name == h.name && ld.body == hs.body && ld.args.map (·.1) == hs.params &&
+        ld.name == h.name && hs.body == ld.body && ld.args.map (·.1) == hs.params &&
           match ld.switchPos with
-          | some (.once w t) => w == hs.window && t == hs.trigger
+          | some (.once w t) => w == hs.window && hs.trigger == t
           | _ => false
     | _ => false
 
