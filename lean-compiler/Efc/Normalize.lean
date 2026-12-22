@@ -560,11 +560,9 @@ def oneTypeEach (f : TyFormula) : Bool :=
   let xs := F.allVars f
   xs.all fun x => xs.all fun y => !(x.1 == y.1) || x.2 == y.2
 
-/-- **`lformula` with the checks of the verified fragment**: each pass but `pushNegs` and
-    `pushQuants` (proved) keeps the meaning as `passOk` checks it. Its result, when there is one,
-    is `lformula`'s (`lformulaChecked_eq`). -/
-def lformulaChecked (fixSince moderate : Bool) (f : TyFormula) : Except String (LFormula TVar) := do
-  let origin := f
+/-- **The checks of the verified fragment on `lformula`'s passes**: each pass but `pushNegs` and
+    `pushQuants` (proved) keeps the meaning as `passOk` checks it. -/
+def frontChecks (moderate : Bool) (f : TyFormula) : Except String Unit := do
   if !oneTypeEach f then throw "a variable name has two types"
   let f1 := pushNegs true f
   let f2 ← convertVars f1
@@ -576,17 +574,11 @@ def lformulaChecked (fixSince moderate : Bool) (f : TyFormula) : Except String (
   let f5 ← unrollLet moderate [] f4
   if !passOk f4 f5 then throw "unrollLet changed the formula"
   let f6 := pushQuants [] f5
-  let f7 := acSimplify (simplify f6)
-  if !passOk f6 f7 then throw "simplify changed the formula"
-  let (lets, f) ← (pullLets fixSince [] f7).run' 0
-  let f := acSimplify f
-  let lets := lets.map fun le => { le with body := acSimplify le.body }
-  let f := match f.form with
-    | .always itv g => if itv.isFull then g else f
-    | .and s fs => dummy (.and s (fs.map fun g => match g.form with
-        | .always itv h => if itv.isFull then h else g
-        | _ => g))
-    | _ => f
-  return { lets, formula := f, origin }
+  if !passOk f6 (acSimplify (simplify f6)) then throw "simplify changed the formula"
+
+/-- `lformula`, if its passes pass the fragment's checks. -/
+def lformulaChecked (fixSince moderate : Bool) (f : TyFormula) : Except String (LFormula TVar) := do
+  frontChecks moderate f
+  lformula fixSince moderate f
 
 end Efc

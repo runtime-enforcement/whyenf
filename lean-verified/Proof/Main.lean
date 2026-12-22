@@ -127,6 +127,7 @@ import Proof.Front.PushNegs
 import Proof.Front.Alpha
 import Proof.Front.AlphaTr
 import Proof.Front.Erase
+import Proof.Front.Checked
 import Proof.Compiler.OccTr
 import Proof.Compiler.WindowLoad
 import Proof.Compiler.SnowRev
