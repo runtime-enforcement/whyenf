@@ -126,6 +126,7 @@ theorem clause_rule {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormula
     (h : EF.compile sg py tnf = .ok prog) {l : Core.Loaded} (hL : Load.load prog = .ok l) :
     ∃ s0 sf : Load.St, LoadProof.Ok s0 ∧ Step s0 sf ∧ LoadProof.Ok sf ∧ l.prog.excuses[0]? = some [] ∧
     (Load.loadGo prog).run {} = .ok (l, sf) ∧
+    (∀ it ∈ prog.items, (∃ d ∈ l.prog.defs, DefOf s0 sf it d) ∨ FilterOf s0 sf it) ∧
     ∃ mh en lets items, EF.compileLets sg tnf.letMap mh en lets 0 = .ok items ∧
       ∃ perClause, tnf.clauses.mapM EF.clauseRules = .ok perClause ∧ ∃ known,
       EF.compileStages sg tnf = .ok (items, perClause, known) ∧
@@ -141,9 +142,9 @@ theorem clause_rule {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormula
           RuleRef M σ (EF.guardObligation known r) rd ∧ rd ∈ prog.rules ∧
           ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
             (cr.when = .now → rd.validate = none) := by
-  obtain ⟨s0, sf, hok0, hst, hoksf, h0, hrun, hload⟩ := rule_loaded hL
+  obtain ⟨s0, sf, hok0, hst, hoksf, h0, hrun, hits, hload⟩ := rule_loaded hL
   obtain ⟨mh, en, lets, items, hitems, perClause, hpc, known, hst', hR⟩ := compile_rules_dropped (S := S) h
-  refine ⟨s0, sf, hok0, hst, hoksf, h0, hrun, mh, en, lets, items, hitems, perClause, hpc, known, hst',
+  refine ⟨s0, sf, hok0, hst, hoksf, h0, hrun, hits, mh, en, lets, items, hitems, perClause, hpc, known, hst',
     fun {M σ _} hN hNr hinj hrows hrowsIn cl hcl e he ctx m lf hc => ?_⟩
   have hF := hR hN hNr hinj hrows hrowsIn
   obtain ⟨rs, hrs, -⟩ : ∃ rs, EF.clauseRules cl = .ok rs ∧ True := by

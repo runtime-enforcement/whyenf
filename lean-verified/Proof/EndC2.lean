@@ -8,11 +8,25 @@
 -/
 import Proof.EndLoad
 import Proof.Compiler.C2
+import Proof.Compiler.HexdOf
+import Proof.Compiler.HeldProv
 
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
   Logic LoadProof Front
 open EnfflashCore.Ext
+
+/-- An event of a relation without an order is in `unord` iff it is in the structure. -/
+theorem unord_mem_none {S : Sem V} {oE : S.voc.ℰ → Option (List Nat)} {σ : Str S.voc.toSignature}
+    {ev : Paper.Event S.voc.toSignature} (ho : oE ev.e = none) (i : ℕ) :
+    ev ∈ (unord (S := S) oE σ).D i ↔ ev ∈ σ.D i := by
+  constructor
+  · rintro ⟨ev', hev', he, ha⟩
+    rw [ho] at ha
+    have : ev' = ev := Paper.Event.ext he ha
+    exact this ▸ hev'
+  · intro h
+    exact ⟨ev, h, rfl, by rw [ho]; rfl⟩
 
 /-- The structure `c2_global` gives for a run: the engine's structure `σC` unordered and extended
     with the rows of the lets that compression drops. -/
@@ -32,7 +46,7 @@ variable (hok : Efc.Check.ok l = true) (hA : AggArity S l)
 include hok hA hp hk hflow hstab hι hcs
 
 /-- **The program loaded is a sound enforcer of the formula given, its names numbered by the loader.** -/
-theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
+theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meaningOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
     {N : Names String V} {mo : Bool} {f0 : Efc.TyFormula} {tnf : Efc.Enf.TNFormula}
     (hvar : Front.VarInj N {x | x ∈ (Efc.frontNames false mo f0).1})
     (hev : EvInj N {e | e ∈ (Efc.frontNames false mo f0).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)})
@@ -60,6 +74,8 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.
     (hcalls : sf.calls.size < 2 ^ 32) (hoff : ∀ s, sf.names.size ≤ off s) (hoffb : ∀ s, off s < 2 ^ 32)
     (hvs : sf.nvars + Ys.length < sf.fresh)
     (hstart : (sf.vars.find "_start").isSome ∨ "_start" ∈ Ys)
+    (htpn : (sf.numbers.find "_tp").isSome) (htpo : sf.orders.find "_tp" = none)
+    (hw : l.windows.mapM liftWindow = some ws)
     (hnumCS : ∀ x ∈ Xs, (sf.numbers.find (EF.san ("Cau_" ++ x))).isSome ∧ (sf.numbers.find (EF.san ("Sup_" ++ x))).isSome)
     (hstage : ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
       (∀ s ∈ (itemRelNames items ++ itemRelNames pg.items).filter (fun n => (sf.numbers.find n).isNone),
@@ -77,23 +93,16 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.
       (∀ i, ∀ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e.val < sf.names.size) ∧
       (∀ op i ds, (∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i,
           ev.e = M.cmp op ∧ ev.args = ds) ↔ ∃ x y, ds = [x, y] ∧ T op x y) ∧
+      (∀ n t p r, r ∈ Ext.tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) t p →
+        r.length = S.voc.ι p) ∧
+      (∀ k, ∀ r ∈ Mean.rowsAt (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) k (M.rel "_tp"),
+        r = [tpv k]) ∧
+      (∀ n t a' b', [tpv a', tpv b'] ∈ Ext.tablesAt (readback S l prog kinds ws tpv)
+        (TI _ Cau Sup hρ hall n) t (M.cmp .ge) → b' ≤ a') ∧
       ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
       ∃ (Γ : Set (Obl S.voc)) (P : Str S.voc.toSignature → Prop),
         P (withObl (runA M sf (pg.items.map EF.Item.defName) items
           (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall)) Γ) ∧
-        (∀ {s0 : Load.St} {e : Enf.Effect} {hh : Enf.Held} {lfe : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
-          LoadProof.Ok s0 → Step s0 sf → EF.Effect.held e = some hh → EffCorr (liftN N) { sg, b, allowTable, held } m e lfe →
-          RuleOf s0 sf l.prog.excuses rd cr → EffRule M (runA M sf (pg.items.map EF.Item.defName) items (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall)) known pg tnf' e rd →
-      ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
-      (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
-      ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
-      (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
-      ∀ N', (whenBack er.when).1 = some N' → ∀ j n v, v.Covers Vs →
-        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
-        j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N') →
-        (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
-          (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N')) v →
-          lfe.xi.sat (withObl (runA M sf (pg.items.map EF.Item.defName) items (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall)) Γ) v j) ∧
         (∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x)) ∧
         (∀ x ∈ tnf'.letNames, (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ) ∧
         (∀ i, ∃ ev ∈ (runA M sf (pg.items.map EF.Item.defName) items
@@ -122,9 +131,9 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.
     SoundEnforcer (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
   subst hNM hM
   obtain ⟨-, -, hcc⟩ := compileFront_spec hcf
-  obtain ⟨tnf2, hrv2, hcomp, -⟩ := checked_main hcc
+  obtain ⟨tnf2, hrv2, hcomp, hchk⟩ := checked_main hcc
   rw [hrv] at hrv2; cases hrv2
-  obtain ⟨s0, sf', hok0, hstep, hoksf, -, -, -, -, -, -, -, -, hrun'⟩ := load_full hL
+  obtain ⟨s0, sf', hok0, hstep, hoksf, -, -, -, -, -, -, -, hwl, hrun'⟩ := load_full hL
   have hsf' : sf' = sf := by rw [hsf] at hrun'; cases hrun'; rfl
   subst hsf'
   obtain ⟨-, -, -, items, -, hord, hnd, hkept, hid, hid2, -, hst0, hnonlet, hndp, hcore⟩ := compile_ref_dropped (S := S) hcomp
@@ -145,19 +154,54 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.
         · obtain ⟨r, hr, hx⟩ := List.mem_flatMap.1 hx; exact ((hstage _ _ _ hst).2.2.2.2) r hr x hx⟩)
     (fun x hx => mkNames_var_unique hoksf hvs hstart hx) ?_
   intro ρ hρ hadm hall
-  obtain ⟨hσC, hTC, hR⟩ := hrun hρ hadm hall
+  obtain ⟨hσC, hTC, harT, htpk, hge, hR⟩ := hrun hρ hadm hall
   have hst := hst0
   obtain ⟨hD, hdk, harity, hXs, -⟩ := hstage _ _ _ hst
-  obtain ⟨Γ, P, hP, hexd, hΓ, hΓl, htp, H, hE, hEo, hlets, hmean⟩ := hR _ _ _ hst
-  obtain ⟨-, hReord, hτ, -, hCmp, -, -, hSame, -, hrows, hnum⟩ :=
+  obtain ⟨Γ, P, hP, hΓ, hΓl, htp, H, hE, hEo, hlets, hmean⟩ := hR _ _ _ hst
+  obtain ⟨-, hReord, hτ, -, hCmp, hiref, hSameI, hSame, -, hrows, hnum⟩ :=
     c2_global (S := S) hord hnd hkept hid hid2 hcore hok0 hstep hoksf horders hcalls hoff hoffb hD hdk harity
       hvs hXs (B := 0) (fun k hk => absurd hk (Nat.not_lt_zero k)) hσC T hTC hfn heq
   refine ⟨runA _ sf' (pg.items.map EF.Item.defName) _ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall),
     unord (ordE sf') (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall), Γ, P,
-    fun items perClause known hst' => ?_, hCmp, hP, fun hok0' hstep' he hc hro hER => hexd hok0' hstep' he hc hro (hER _ _ _ hst), hΓ, hΓl, ?_, hSame, htp, fun n hs hno i ev he => (hnum n hs hno i ev he),
+    fun items perClause known hst' => ?_, hCmp, hP, ?_, hΓ, hΓl, ?_, hSame, htp, fun n hs hno i ev he => (hnum n hs hno i ev he),
     H, ?_, hE, hEo, hlets, hmean⟩
   · rw [hst] at hst'; cases hst'
     exact fun a0 ha hn i => hrows a0 ha hn i
+  · -- the excuses of held lets: `hexd_of`, with the held table of `held_prov`
+    intro s0' e hh lfe rd cr hok0' hstep' hits he hc hro hER
+    have hER' := hER _ _ _ hst
+    obtain ⟨cl, hcl, hecl, trig, labelOf, r, -, hr, hrr, hrd⟩ := hER'
+    have hso : sf'.orders = s0'.orders := (hstep' hok0').2.2
+    have horders' : ∀ n o, sf'.orders.find n = some o → (sf'.numbers.find n).isSome :=
+      fun n o h => (horders n o h).1
+    have hrel := ordE_rel (Xs := Ys) hoksf hoff hoffb horders'
+    have hcmp := ordE_cmp (Xs := Ys) hoksf hoff hoffb horders' fun op => by
+      cases h : sf'.orders.find (Load.cmpName op) with
+      | none => rfl
+      | some o => exact absurd (horders _ _ h).2 (by cases op <;> decide)
+    have htpE : ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = (mkNames sf' off Ys).rel "_tp" →
+        (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔
+          ev ∈ (unord (ordE sf') (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall)).D i) :=
+      fun i ev he => (unord_mem_none (by rw [he, hrel, htpo]) i).symm
+    obtain ⟨-, -, hhok, ⟨lm, -, hlm⟩, hmr', -⟩ := hchk
+    have hmr2 : tnf'.mainReplay = some ((b, allowTable, held), m, f, d) := hmr' ▸ hmr
+    rw [hmr] at hlm
+    obtain ⟨hndh, -⟩ := heldNamesOk_spec hhok hmr2
+    intro er
+    exact hexd_of S table hok hA hp hk hm (by rw [liftN_strNames]; exact domOk_namesOf _ hfloat) identVar_liftN
+      (by rw [liftN_strNames]; exact namesOf_compat _) (hAr hρ hadm hall) hCmp
+      ((extItems_τ _ _ _).trans hτ.symm) hok0' hoksf
+      (mkNames_agree hoksf hnb hvs hcalls fun op p h => by obtain ⟨q, hq⟩ := h; exact hoksf.cmpNum op q p hq)
+      hso hrel hcmp (by rw [← hso, (hstep hok0).2.2]; exact hReord) (harT)
+      (fun i ev he => (hnum "_tp" htpn htpo i ev he).symm.trans (htpE i ev he))
+      (fun i r ⟨ev, hev, he, ha⟩ => ⟨ev, (htpE i ev he).2 hev, he, ha⟩) htpk hge hΓ
+      (fun a x hx hne => mkNames_rel_unique (D := []) hoksf hoff hoffb (by simp) (.inl (hnumCS x hx).1) hne)
+      (fun a x hx hne => mkNames_rel_unique (D := []) hoksf hoff hoffb (by simp) (.inl (hnumCS x hx).2) hne)
+      he hc (fun x hx => (heldArgs_mem (compile_reserved hcomp).2.2.1 hcl hecl he x hx).1) hr hrr hro
+      (hSame rd hrd) hndh
+      (held_prov S table hok hA hp hk hst hhok hmr2 hlm hnd hiref hnonlet hndp hits hSameI hoksf hwl hw
+        (mkNames_agree hoksf hnb hvs hcalls fun op p h => by obtain ⟨q, hq⟩ := h; exact hoksf.cmpNum op q p hq)
+        hcl hecl he)
   · rw [(hstep hok0).2.2]; exact hReord
   · rw [runA, extItems_τ]; exact hτ.symm
 
