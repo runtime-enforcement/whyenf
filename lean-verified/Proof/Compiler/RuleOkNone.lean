@@ -6,6 +6,7 @@
 -/
 import Proof.RuleStatic
 import Proof.Compiler.ExNext
+import Proof.Compiler.HeldVars
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
@@ -72,5 +73,52 @@ theorem excuse_none (hp : liftProgram l.prog = some prog) (h0 : l.prog.excuses[0
       (hnow (b := (whenBack er.when).2) (Prod.ext h1 rfl) (by simp)) hxk)
 
 end
+
+end EnfflashVerified
+
+namespace EnfflashVerified
+open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
+
+/-- A held effect's rule has no time-point offset. -/
+theorem held_tpOffset {labelOf : String → Option String} {trig : EF.EClause} {e : Enf.Effect} {hh : Enf.Held}
+    (hhe : EF.Effect.held e = some hh) {r : EF.RuleDef} (h : EF.effectRule labelOf trig e = some r) :
+    r.tpOffset = none := by
+  unfold EF.effectRule at h
+  cases e <;> simp only [EF.Effect.held, reduceCtorEq] at hhe <;>
+    simp only [Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq] at h <;>
+    (subst h; rfl)
+
+/-- **A held effect's rule, loaded, is deferred by a delay**: it acts neither now (it has a
+    validation filter) nor at a later time-point. -/
+theorem held_when {labelOf : String → Option String} {trig : EF.EClause} {e : Enf.Effect}
+    {hh : Enf.Held} (hhe : EF.Effect.held e = some hh) {r : EF.RuleDef} (hr : EF.effectRule labelOf trig e = some r)
+    {known : List String} {S : Sem V} {M : EFNames V} {σ : Str S.voc.toSignature} {r' : EF.RuleDef}
+    (href : RuleRef M σ (EF.guardObligation known r) r') {s0 sf : Load.St} {exs : List (List Core.Clause)}
+    {cr : Core.Rule} (hof : RuleOf s0 sf exs r' cr) (hnow : cr.when = .now → r'.validate = none)
+    {er : engine.Rule V} (hl : liftRule cr = some er) :
+    (whenBack er.when).2 = none ∧ er.when ≠ .Now := by
+  have hshape : r' = { EF.guardObligation known r with trigger := r'.trigger } := href.1
+  have htp : r'.tpOffset = none := by
+    rw [hshape]; show (EF.guardObligation known r).tpOffset = none
+    rw [guardObligation_shape known r]; exact (held_tpOffset hhe hr :)
+  have hv : r'.validate = some (EF.validateOfHeld hh) := by
+    rw [hshape]; show (EF.guardObligation known r).validate = _
+    rw [guardObligation_shape known r, (effectRule_out hr).2, hhe]; rfl
+  obtain ⟨-, -, -, -, x, hw, -⟩ := hof
+  simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+    Option.some.injEq] at hl
+  obtain ⟨_, _, _, _, w, hw', _, _, rfl⟩ := hl
+  cases hc : cr.when with
+  | now => rw [hv] at hnow; exact absurd (hnow hc) (by simp)
+  | delay n y =>
+    rw [hc] at hw'
+    simp only [liftWhen, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hw'
+    obtain ⟨_, _, _, _, rfl⟩ := hw'
+    exact ⟨rfl, by simp⟩
+  | next n y =>
+    rw [hc] at hw
+    obtain ⟨-, -, h⟩ := hw
+    rw [htp] at h; cases h
 
 end EnfflashVerified
