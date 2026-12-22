@@ -457,3 +457,7 @@ benchmarks is refused (332/332 unchanged).
 `quantStep` does for held lets: pulling a guard out of a quantifier would free its variable.
 No benchmark has one (332/332 unchanged); with it, `normalize_iff` proves that the
 normalized trigger means the original one.
+
+`compileStages sg tnf` returns what `compile` makes before compression (items, rules of each
+clause, names of tables and lets), for the proofs; `loadGo` is the loader's run, whose final
+state the proofs name. Same `.ef` and loader output (332/332 each).

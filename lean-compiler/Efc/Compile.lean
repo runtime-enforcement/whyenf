@@ -1314,11 +1314,38 @@ def reservedCheck (sg : Sig) (tnf : TNFormula) : Except String Unit :=
   else if !letTriggersReservedOk tnf then throw "a trigger of a let reads an obligation (Cau_…, Sup_…)"
   else pure ()
 
+/-- The let of a name (`compile`, `compileStages`). -/
+def findLet (letMap : AMap TLet) (n : String) : Except String TLet :=
+  match letMap.find n with
+  | some l => pure l
+  | none => throw "Map.find_exn"
+
+def Item.letDef? : Item → Option LetDef
+  | .let_ d => some d
+  | _ => none
+
+def Item.table? : Item → Option TableDef
+  | .table d => some d
+  | _ => none
+
+/-- What `compile` makes before compression: the items, the rules of each clause and the names
+    of the tables and lets (`known`). For the proofs, which state what they ask of these. -/
+def compileStages (sg : Sig) (tnf : TNFormula) : Except String (List Item × List (List RuleDef) × List String) := do
+  let letMap := tnf.letMap
+  let lets ← tnf.letNames.mapM (findLet letMap)
+  let markedHeld := tnf.clauses.flatMap fun c =>
+    (c.effects.filterMap Effect.held).filterMap fun h => if h.marker then some h.name else none
+  let excuseNames := tnf.clauses.flatMap fun c => (c.effects.filterMap Effect.held).map (·.name)
+  let items ← compileLets sg letMap markedHeld excuseNames lets 0
+  let perClause ← tnf.clauses.mapM clauseRules
+  let letDefs := items.filterMap Item.letDef?
+  let tables := items.filterMap Item.table?
+  pure (items, perClause, tables.map (·.name) ++ letDefs.map (·.name))
+
 def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Program := do
   reservedCheck sg tnf
   let letMap := tnf.letMap
-  let lets ← tnf.letNames.mapM fun n => match letMap.find n with
-    | some l => pure l | none => throw "Map.find_exn"
+  let lets ← tnf.letNames.mapM (findLet letMap)
   let markedHeld := tnf.clauses.flatMap fun c =>
     (c.effects.filterMap Effect.held).filterMap fun h => if h.marker then some h.name else none
   let excuseNames := tnf.clauses.flatMap fun c => (c.effects.filterMap Effect.held).map (·.name)
@@ -1328,8 +1355,8 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
   if !(items.map Item.defName).Nodup || (items.map Item.defName).contains "" then
     throw "two lets have the same name, or one has none"
   if !namesIdent items then throw "a name is not an identifier"
-  let letDefs := items.filterMap fun | .let_ d => some d | _ => none
-  let tables := items.filterMap fun | .table d => some d | _ => none
+  let letDefs := items.filterMap Item.letDef?
+  let tables := items.filterMap Item.table?
   let aggLets := items.filterMap fun | .agg d => some d | _ => none
   let topLets := items.filterMap fun | .top d => some d | _ => none
   let perClause ← tnf.clauses.mapM clauseRules

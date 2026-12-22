@@ -10,7 +10,7 @@ import Proof.Compiler.RuleChain
 namespace EnfflashVerified
 open Paper Efc LoadProof
 
-variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Str S.voc.toSignature}
+variable {V : Type} {S : EnfflashCore.Sem V}
 
 theorem invR_chain_dropped {N0 : List String} (hinj : NamesInj M N0) {p0 q : EF.Program}
     (hrows0 : ∀ a0, EF.Item.let_ a0 ∈ p0.items → a0.name ∉ pnames q → ∀ i, RowsOut M σ i a0)
@@ -55,7 +55,9 @@ theorem compile_rules_dropped {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf
     {prog : EF.Program} (h : EF.compile sg py tnf = .ok prog) :
     ∃ mh en lets items, EF.compileLets sg tnf.letMap mh en lets 0 = .ok items ∧
       ∃ perClause, tnf.clauses.mapM EF.clauseRules = .ok perClause ∧ ∃ known,
-      ∀ {N0 : List String}, (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) →
+      EF.compileStages sg tnf = .ok (items, perClause, known) ∧
+      ∀ {M : EFNames V} {σ : Str S.voc.toSignature} {N0 : List String},
+      (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) →
       (∀ r ∈ perClause.flatten.map (EF.guardObligation known),
         (∀ x ∈ ruleOut r, x ∈ N0) ∧ ∀ x ∈ hostVars r.trigger, x ∈ N0) → NamesInj M N0 →
       (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName → ∀ i, RowsOut M σ i a0) →
@@ -63,7 +65,7 @@ theorem compile_rules_dropped {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf
       List.Forall₂ (RuleRef M σ) (perClause.flatten.map (EF.guardObligation known)) prog.rules := by
   simp only [EF.compile] at h
   obtain ⟨_, -, h⟩ := bind_ok' h
-  obtain ⟨lets, -, h⟩ := bind_ok' h
+  obtain ⟨lets, hlets, h⟩ := bind_ok' h
   obtain ⟨items, hitems, h⟩ := bind_ok' h
   split at h
   · obtain ⟨_, he, -⟩ := bind_ok' h
@@ -93,9 +95,9 @@ theorem compile_rules_dropped {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf
   simp only [pure, Except.pure, Except.ok.injEq] at h
   simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, not_or, Bool.not_eq_true] at hnd
   refine ⟨_, _, _, items, hitems, perClause, hpc,
-    (items.filterMap fun | .table d => some d | _ => none).map (·.name) ++
-      (items.filterMap fun | .let_ d => some d | _ => none).map (·.name),
-    fun hN hNr hinj hrows hrowsIn => ?_⟩
+    (items.filterMap EF.Item.table?).map (·.name) ++ (items.filterMap EF.Item.letDef?).map (·.name),
+    by simp only [EF.compileStages, hlets, hitems, hpc, bind, Except.bind, pure, Except.pure],
+    fun {M σ _} hN hNr hinj hrows hrowsIn => ?_⟩
   have aux : ∀ {p : EF.Program}, EF.compressAliasLets p = .ok q → p.items = items →
       (pnames p).Nodup ∧ "" ∉ pnames p := by
     intro p _ hi
@@ -116,16 +118,19 @@ end EnfflashVerified
 namespace EnfflashVerified
 open Paper Efc LoadProof
 
-variable {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Str S.voc.toSignature}
+variable {S : EnfflashCore.Sem V}
   {N : Names Efc.TVar V}
 
 /-- **The rule of an effect of a clause, compiled and loaded.** -/
 theorem clause_rule {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormula} {prog : EF.Program}
     (h : EF.compile sg py tnf = .ok prog) {l : Core.Loaded} (hL : Load.load prog = .ok l) :
     ∃ s0 sf : Load.St, LoadProof.Ok s0 ∧ Step s0 sf ∧ LoadProof.Ok sf ∧ l.prog.excuses[0]? = some [] ∧
+    (Load.loadGo prog).run {} = .ok (l, sf) ∧
     ∃ mh en lets items, EF.compileLets sg tnf.letMap mh en lets 0 = .ok items ∧
       ∃ perClause, tnf.clauses.mapM EF.clauseRules = .ok perClause ∧ ∃ known,
-      ∀ {N0 : List String}, (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) →
+      EF.compileStages sg tnf = .ok (items, perClause, known) ∧
+      ∀ {M : EFNames V} {σ : Str S.voc.toSignature} {N0 : List String},
+      (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) →
       (∀ r ∈ perClause.flatten.map (EF.guardObligation known),
         (∀ x ∈ ruleOut r, x ∈ N0) ∧ ∀ x ∈ hostVars r.trigger, x ∈ N0) → NamesInj M N0 →
       (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName → ∀ i, RowsOut M σ i a0) →
@@ -136,10 +141,10 @@ theorem clause_rule {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormula
           RuleRef M σ (EF.guardObligation known r) rd ∧ rd ∈ prog.rules ∧
           ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
             (cr.when = .now → rd.validate = none) := by
-  obtain ⟨s0, sf, hok0, hst, hoksf, h0, hload⟩ := rule_loaded hL
-  obtain ⟨mh, en, lets, items, hitems, perClause, hpc, known, hR⟩ := compile_rules_dropped (M := M) (σ := σ) h
-  refine ⟨s0, sf, hok0, hst, hoksf, h0, mh, en, lets, items, hitems, perClause, hpc, known,
-    fun hN hNr hinj hrows hrowsIn cl hcl e he ctx m lf hc => ?_⟩
+  obtain ⟨s0, sf, hok0, hst, hoksf, h0, hrun, hload⟩ := rule_loaded hL
+  obtain ⟨mh, en, lets, items, hitems, perClause, hpc, known, hst', hR⟩ := compile_rules_dropped (S := S) h
+  refine ⟨s0, sf, hok0, hst, hoksf, h0, hrun, mh, en, lets, items, hitems, perClause, hpc, known, hst',
+    fun {M σ _} hN hNr hinj hrows hrowsIn cl hcl e he ctx m lf hc => ?_⟩
   have hF := hR hN hNr hinj hrows hrowsIn
   obtain ⟨rs, hrs, -⟩ : ∃ rs, EF.clauseRules cl = .ok rs ∧ True := by
     obtain ⟨rs, hrs, hrel⟩ := rule_in_flatten.forall₂_mem_left'' (mapM_except_forall₂ hpc) cl hcl

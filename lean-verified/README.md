@@ -942,6 +942,15 @@ is left relates them to the formula the compiler was given.
   that also bounds the obligations of `Γ` (`hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, ...`), in practice the
   lets' names (`main_trigger_withObl`, `covered_main` and their callers, `readback_sound_run`).
   No other hypothesis of the end theorems ranges over all names.
+  **`readback_sound_loaded`** (`Proof/EndLoad.lean`): `readback_sound_run` on the loaded
+  program (`Load.load pg = .ok l`), with the rule of each effect from `clause_rule` instead of the
+  hypothesis `hrule`, and the loader's states (`hok0`, `hoksf`, `h0`) from the loader's run, now
+  a named function `loadGo` whose final state is `sf`. What `compile` makes before compression
+  is the compiler's `compileStages` (items, rules of each clause, `known`; `compile` and it share
+  `findLet`, `Item.letDef?`, `Item.table?`; same output). New assumptions in place of `hrule`:
+  the names of what `compileStages` returns get distinct numbers (`hNI`, to be discharged by
+  `c2_global`'s `NamesInj`), and per run the rows of the lets compression drops come from their
+  clause (`RowsOut`/`RowsIn`, also given by `c2_global` for its `σA`).
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The

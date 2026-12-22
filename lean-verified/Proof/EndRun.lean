@@ -56,10 +56,11 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
     (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
     {known : List String} {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf)
     (h0 : l.prog.excuses[0]? = some [])
-    (hrule : ∀ cl ∈ tnf'.clauses, ∀ e ∈ cl.effects, ∀ {lfe : LEff S.voc},
+    {Q : Str S.voc.toSignature → Prop}
+    (hrule : ∀ σA : Str S.voc.toSignature, Q σA → ∀ cl ∈ tnf'.clauses, ∀ e ∈ cl.effects, ∀ {lfe : LEff S.voc},
       EffCorr (liftN N) { sg, b, allowTable, held } m e lfe →
       ∃ trig labelOf r rd, EF.triggerToClause cl.trigger = .ok trig ∧ EF.effectRule labelOf trig e = some r ∧
-        ∀ σA : Str S.voc.toSignature, RuleRef M σA (EF.guardObligation known r) rd ∧ rd ∈ pg.rules ∧
+        RuleRef M σA (EF.guardObligation known r) rd ∧ rd ∈ pg.rules ∧
         ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
           (cr.when = .now → rd.validate = none))
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
@@ -81,7 +82,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
     (hrun : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
       (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
       ∃ (σA σP : Str S.voc.toSignature) (Γ : Set (Obl S.voc)) (P : Str S.voc.toSignature → Prop),
-        CmpOk M (liftN N) σA ∧ P (withObl σA Γ) ∧
+        Q σA ∧ CmpOk M (liftN N) σA ∧ P (withObl σA Γ) ∧
         (∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x)) ∧
         (∀ x ∈ tnf'.letNames, (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ) ∧
         Reord M sf.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) ∧
@@ -122,7 +123,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
     hn hLN hAdm hAr ?_
   intro φ' hφ' ρ hρ hall
   have hφf : formula (S := S) (liftN N) f = some φ' := hfeq ▸ hφ'
-  obtain ⟨σA, σP, Γ, P, hσ, hP, hΓ, hΓl, hR, hS, htpIn, hevs, H, hτ, hE, hEo, hlets, hmean⟩ := hrun hρ hall
+  obtain ⟨σA, σP, Γ, P, hQ, hσ, hP, hΓ, hΓl, hR, hS, htpIn, hevs, H, hτ, hE, hEo, hlets, hmean⟩ := hrun hρ hall
   have hrule' : ∀ cl ∈ tnf'.clauses, ∀ e ∈ cl.effects, ∀ {lfe : LEff S.voc},
       EffCorr (liftN N) { sg, b, allowTable, held } m e lfe →
       ∃ trig labelOf r rd, EF.triggerToClause cl.trigger = .ok trig ∧ EF.effectRule labelOf trig e = some r ∧
@@ -130,8 +131,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
         ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
           (cr.when = .now → rd.validate = none) := by
     intro cl hcl e he lfe hc
-    obtain ⟨trig, labelOf, r, rd, h1, h2, h3⟩ := hrule cl hcl e he hc
-    exact ⟨trig, labelOf, r, rd, h1, h2, h3 σA⟩
+    exact hrule σA hQ cl hcl e he hc
   obtain ⟨S', E, Γ', P', 𝒞, C, hOS, hE0, hob, hP', hrw, hC𝒞, hcov, rfl⟩ :=
     run_derivation S table hok hr hF hp hk (hAr hρ hall) hN hC identVar_liftN hσ hP hchk hobk hsfr hha hsup
       hΓ hΓl har hinj hinj' hok0 hoksf hAg hR h0 hrule' hS htpIn hsv hevs

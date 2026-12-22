@@ -225,8 +225,7 @@ theorem compile_rules {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormu
   · simp [throw, throwThe, MonadExceptOf.throw] at h
   simp only [pure, Except.pure, Except.ok.injEq] at h
   refine ⟨_, _, _, items, hitems, perClause, hpc,
-    (items.filterMap fun | .table d => some d | _ => none).map (·.name) ++
-      (items.filterMap fun | .let_ d => some d | _ => none).map (·.name),
+    (items.filterMap EF.Item.table?).map (·.name) ++ (items.filterMap EF.Item.letDef?).map (·.name),
     fun hN hNr hinj hrows hrowsIn => ?_⟩
   rw [← h]
   have e0 := compress_rules (M := M) (σ := σ) hq hN hNr hinj hrows hrowsIn
