@@ -126,7 +126,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.
   obtain ⟨s0, sf', hok0, hstep, hoksf, -, -, -, -, -, -, -, -, hrun'⟩ := load_full hL
   have hsf' : sf' = sf := by rw [hsf] at hrun'; cases hrun'; rfl
   subst hsf'
-  obtain ⟨-, -, -, items, -, hord, hnd, hkept, hid, hid2, -, hst0, hcore⟩ := compile_ref_dropped (S := S) hcomp
+  obtain ⟨-, -, -, items, -, hord, hnd, hkept, hid, hid2, -, hst0, -, hcore⟩ := compile_ref_dropped (S := S) hcomp
   obtain ⟨pc0, known0, hst0⟩ := hst0
   have hnb : sf'.names.size < 2 ^ 32 := lt_of_le_of_lt (hoff "") (hoffb "")
   refine readback_sound_loaded S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hev hlf hcf hrv hmr hφ

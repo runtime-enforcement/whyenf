@@ -161,6 +161,63 @@ theorem mapItems_keep {f : EF.EClause → Except String EF.EClause} {drop : Stri
         simp only [EF.mapItem] at h1
         obtain ⟨_, -, h1⟩ := bind_ok' h1; simp [pure, Except.pure] at h1
 
+/-- **`mapItems` keeps the name of every item that is not a let.** -/
+theorem mapItems_nonlet {f : EF.EClause → Except String EF.EClause} {drop : String} :
+    ∀ {its its' : List EF.Item}, EF.mapItems f drop its = .ok its' →
+      ∀ it ∈ its, (∀ d, it ≠ .let_ d) → it.defName ∈ its'.map EF.Item.defName
+  | [], _, _, it, hit, _ => by cases hit
+  | it :: its, its', h, it0, hit0, hnl => by
+    simp only [EF.mapItems] at h
+    obtain ⟨o, h1, h⟩ := bind_ok' h
+    obtain ⟨rest, h2, h⟩ := bind_ok' h
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    rcases List.mem_cons.1 hit0 with rfl | hit0
+    · cases o with
+      | some i0 => exact List.mem_cons.2 (.inl (mapItem_name h1).1.symm)
+      | none =>
+        exfalso
+        cases it0 with
+        | let_ d => exact hnl d rfl
+        | table d =>
+          simp only [EF.mapItem] at h1
+          obtain ⟨_, -, h1⟩ := bind_ok' h1; simp [pure, Except.pure] at h1
+        | agg d =>
+          simp only [EF.mapItem] at h1
+          obtain ⟨_, -, h1⟩ := bind_ok' h1; simp [pure, Except.pure] at h1
+        | top d =>
+          simp only [EF.mapItem] at h1
+          obtain ⟨_, -, h1⟩ := bind_ok' h1; simp [pure, Except.pure] at h1
+    · have := mapItems_nonlet h2 it0 hit0 hnl
+      cases o with
+      | some i0 => exact List.mem_cons_of_mem _ this
+      | none => exact this
+
+theorem chain_nonlet : ∀ {p q : EF.Program}, Compressed p q →
+    ∀ n ∈ pnames p, (∀ it ∈ p.items, it.defName = n → ∀ d, it ≠ .let_ d) → n ∈ pnames q
+  | _, _, .refl _, n, hn, _ => hn
+  | _, _, .step a ha _ hm hq, n, hn, hnl => by
+    have hi := mapClauses_items hm
+    obtain ⟨it, hit, rfl⟩ := List.mem_map.1 hn
+    have h1 := mapItems_nonlet hi it hit (hnl it hit rfl)
+    refine chain_nonlet hq _ h1 fun it' hit' he d hd => ?_
+    obtain ⟨-, hm'⟩ := mapItems_names hi
+    obtain ⟨it0, hit0, hmi, -⟩ := hm' it' hit'
+    subst hd
+    cases it0 with
+    | let_ d0 =>
+      have := (mapItem_name hmi).1
+      exact (hnl _ hit0 (by rw [← this]; exact he)) d0 rfl
+    | table d0 =>
+      simp only [EF.mapItem] at hmi
+      obtain ⟨_, -, hmi⟩ := bind_ok' hmi; simp [pure, Except.pure] at hmi
+    | agg d0 =>
+      simp only [EF.mapItem] at hmi
+      obtain ⟨_, -, hmi⟩ := bind_ok' hmi; simp [pure, Except.pure] at hmi
+    | top d0 =>
+      simp only [EF.mapItem] at hmi
+      obtain ⟨_, -, hmi⟩ := bind_ok' hmi; simp [pure, Except.pure] at hmi
+
 theorem reorder_names {p : EF.Program} (h : "" ∉ pnames p) : pnames (EF.reorderProgram p) = pnames p := by
   unfold EF.reorderProgram
   split
@@ -177,6 +234,7 @@ theorem compile_ref_dropped {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.T
       EF.namesIdent items = true ∧ EF.namesIdent prog.items = true ∧
       (∀ n ∈ prog.items.map EF.Item.defName, n ∈ items.map EF.Item.defName) ∧
       (∃ pc known, EF.compileStages sg tnf = .ok (items, pc, known)) ∧
+      (∀ it ∈ items, (∀ d, it ≠ .let_ d) → it.defName ∈ prog.items.map EF.Item.defName) ∧
       ∀ {M : EFNames V} {σ : Str S.voc.toSignature} {N0 : List String}, (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) → NamesInj M N0 →
       (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName → ∀ i, RowsOut M σ i a0) →
       (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName → ∀ i, RowsIn M σ i a0) →
@@ -190,7 +248,11 @@ theorem compile_ref_dropped {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.T
   have hnq : pnames q = prog.items.map EF.Item.defName := by
     rw [hprog]; exact (reorder_names fun h => hne (hsub.subset h)).symm
   refine ⟨mh, en, lets, p0.items, hitems, hord, hnd, hk', hid, by rw [hprog]; exact hid2,
-    fun n hn => hsub.subset (hnq ▸ hn), hst, @fun M σ N0 hN hinj hrows hrowsIn it' hit' => ?_⟩
+    fun n hn => hsub.subset (hnq ▸ hn), hst, fun it hit hnl => ?_, @fun M σ N0 hN hinj hrows hrowsIn it' hit' => ?_⟩
+  · rw [← hnq]
+    refine chain_nonlet (compress_chain hq) _ (List.mem_map_of_mem (f := EF.Item.defName) hit) fun it' hit' he d hd => ?_
+    have := List.inj_on_of_nodup_map hnd hit' hit he
+    subst this; exact hnl d hd
   rw [hprog] at hit'
   obtain ⟨itq, hitq, h2⟩ := reorder_ref (M := M) (σ := σ) q it' hit'
   obtain ⟨it, hit, h1⟩ := compress_ref_dropped hq hnd hN hinj

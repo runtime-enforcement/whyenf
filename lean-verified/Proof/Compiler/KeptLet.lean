@@ -275,6 +275,38 @@ theorem let_loaded {s0 sf : Load.St} {pg : EF.Program} {l : Efc.Core.Loaded}
     | _ => simp [LoadProof.DefOf] at hdef
   · simp [LoadProof.FilterOf, hnf] at hf
 
+/-- **A table of the compiler's items has its counterpart in the program** (compression keeps
+    every item that is not a let). -/
+theorem kept_table_ref {M : EFNames V} {σ : Str S.voc.toSignature} {items : List EF.Item} {prog : EF.Program}
+    (hnd : (items.map EF.Item.defName).Nodup)
+    (href : ∀ it' ∈ prog.items, ∃ it ∈ items, ItemRef (S := S) M σ it it')
+    (hkeep : ∀ it ∈ items, (∀ d, it ≠ .let_ d) → it.defName ∈ prog.items.map EF.Item.defName)
+    {d0 : EF.TableDef} (hd0 : EF.Item.table d0 ∈ items) :
+    ∃ d', EF.Item.table d' ∈ prog.items ∧ ItemRef (S := S) M σ (.table d0) (.table d') := by
+  obtain ⟨it', hit', hn'⟩ := List.mem_map.1 (hkeep _ hd0 (fun d h => by cases h))
+  obtain ⟨it, hit, hr⟩ := href it' hit'
+  have hn : it.defName = d0.name := by rw [← itemRef_name hr, hn']; rfl
+  have heq : it = .table d0 := by
+    have := List.inj_on_of_nodup_map hnd hit hd0 (by simpa [EF.Item.defName] using hn)
+    exact this
+  subst heq
+  cases it' with
+  | table d' => exact ⟨d', hit', hr⟩
+  | _ => exact hr.elim
+
+/-- **A table of the program is loaded as a definition**. -/
+theorem table_loaded {s0 sf : Load.St} {pg : EF.Program} {l : Efc.Core.Loaded}
+    (hitems : ∀ it ∈ pg.items, (∃ d ∈ l.prog.defs, LoadProof.DefOf s0 sf it d) ∨ LoadProof.FilterOf s0 sf it)
+    {d' : EF.TableDef} (hd : EF.Item.table d' ∈ pg.items) (hlag : d'.lagged = false) :
+    ∃ p cols add rm, Efc.Core.Def.table p cols add rm ∈ l.prog.defs ∧
+      LoadProof.DefOf s0 sf (.table d') (.table p cols add rm) := by
+  rcases hitems _ hd with ⟨d, hdm, hdef⟩ | hf
+  · cases d with
+    | table p cols add rm => exact ⟨p, cols, add, rm, hdm, hdef⟩
+    | lagged => simp [LoadProof.DefOf, hlag] at hdef
+    | _ => simp [LoadProof.DefOf] at hdef
+  · simp [LoadProof.FilterOf] at hf
+
 /-- **The plus direction against the switch**: where the closure of a `.now` let's switch formula
     holds on `withObl σA Γ`, its trigger holds on `σA` for values that agree on the parameters. -/
 theorem switch_body_trigger (hN : DomOk N) (hC : Compat M N) {σA : Str S.voc.toSignature}
