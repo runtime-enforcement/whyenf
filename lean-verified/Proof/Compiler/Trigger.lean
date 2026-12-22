@@ -28,10 +28,11 @@ theorem clause_trigger (hC : Compat M N) {σ S' σP σC : Str S.voc.toSignature}
     (hobl : ∀ w i, (r.action == .cause && EF.isPrefix r.event "Cau_") = true →
       (r.delay.isSome || r.tpOffset.isSome) = false → known.contains (EF.dropPrefix r.event 4) = true →
       ¬ (feF M (.not (.lookup (EF.dropPrefix r.event 4) r.params))).sat σ w i → c.eff.Holds S' dl w i)
+    (E' : Val S.voc → ℕ → Prop)
     (hkeep : ∀ w w' i, (∀ x ∈ ruleOut (EF.guardObligation known r), (M.var x).val < fr → w' (M.var x) = w (M.var x)) →
-      c.eff.Holds S' dl w' i → c.eff.Holds S' dl w i) :
+      E' w' i → c.eff.Holds S' dl w i) :
     ∀ w i, w.Covers c.vars → c.trig.sat S' w i →
-      c.eff.Holds S' dl w i ∨ ∃ w' : Val S.voc, (c.eff.Holds S' dl w' i → c.eff.Holds S' dl w i) ∧
+      c.eff.Holds S' dl w i ∨ ∃ w' : Val S.voc, (E' w' i → c.eff.Holds S' dl w i) ∧
         w'.Covers Vs ∧ (Mean.clauseF (clauseBack S ec)).sat σC w' i := by
   intro w i _ htr
   obtain ⟨-, -, -, τ, hτ, -, hmon⟩ := hcorr
