@@ -1126,7 +1126,8 @@ module Make
       let g = ac_simplify g in
       (match unpr' f, unpr' g with
        | _, FF -> FF
-       | FF, g -> g
+       (* FF S_I g holds iff g does now and 0 is in I *)
+       | FF, g -> if Interval.has_zero i then g else FF
        | TT, TT when Interval.has_zero i -> TT
        | TT, _ -> Once (i, g)
        | _, _ -> Since (s, i, f, g))
@@ -1135,7 +1136,7 @@ module Make
       let g = ac_simplify g in
       (match unpr' f, unpr' g with
        | _, FF -> FF
-       | FF, g -> g
+       | FF, g -> if Interval.has_zero i then g else FF
        | TT, TT when Interval.has_zero i -> TT
        | TT, _ -> Eventually (i, g)
        | _, _ -> Until (s, i, f, g))

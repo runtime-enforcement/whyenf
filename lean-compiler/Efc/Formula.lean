@@ -19,11 +19,13 @@ inductive Dom where
   | float : Float → Dom
   deriving Inhabited
 
-/-- OCaml's polymorphic equality: floats compare as IEEE numbers. -/
+/-- Equality of constants. Floats compare by their bits, so that equal constants are the same
+    value (OCaml's polymorphic equality, which compares them as IEEE numbers, has `0. = -0.`;
+    no test formula has both). -/
 def Dom.beq : Dom → Dom → Bool
   | .int a, .int b => a == b
   | .str a, .str b => a == b
-  | .float a, .float b => a == b
+  | .float a, .float b => a.toBits == b.toBits
   | _, _ => false
 
 instance : BEq Dom := ⟨Dom.beq⟩
@@ -422,7 +424,7 @@ partial def acSimplifyCore : Form ν ι → Form ν ι
     let g := acSimplify g
     match unpr' f, unpr' g with
     | _, .FF => .FF
-    | .FF, g' => g'  -- `g` is rebound to the unwrapped form in OCaml
+    | .FF, g' => if i.hasZero then g' else .FF  -- `⊥ S_I g` holds iff `g` does now and `0 ∈ I`
     | .TT, .TT => if i.hasZero then .TT else .once i g
     | .TT, _ => .once i g
     | _, _ => .since s i f g
@@ -431,7 +433,7 @@ partial def acSimplifyCore : Form ν ι → Form ν ι
     let g := acSimplify g
     match unpr' f, unpr' g with
     | _, .FF => .FF
-    | .FF, g' => g'
+    | .FF, g' => if i.hasZero then g' else .FF
     | .TT, .TT => if i.hasZero then .TT else .eventually i g
     | .TT, _ => .eventually i g
     | _, _ => .until s i f g
