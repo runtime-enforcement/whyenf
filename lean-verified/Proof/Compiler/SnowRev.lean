@@ -406,4 +406,79 @@ theorem snowTriggerToClause_exact {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet
     case pred nm args => exact ⟨nm, args, u, rfl⟩
     all_goals (simp only [Efc.F.form] at hf; cases hf)
 
+omit hC hσ in
+theorem evalList_var_some {w : Val S.voc} : ∀ {ts : List (Term S.voc)} {ds : List S.voc.𝔻},
+    Term.evalList w ts = some ds → ∀ y, Paper.Term.var y ∈ ts → (w y).isSome
+  | [], _, _, y, hy => by cases hy
+  | t :: ts, ds, h, y, hy => by
+    simp only [Term.evalList, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨d, hd, ds', hds', rfl⟩ := h
+    rcases List.mem_cons.1 hy with rfl | hy
+    · simp only [Term.eval] at hd; simp [hd]
+    · exact evalList_var_some hds' y hy
+
+omit hC hσ in
+/-- **Where an atom holds, the variables it binds have values.** -/
+theorem atom_bound {f : Efc.Enf.TF} {φ : UFormula S.voc} (hφ : formula N f = some φ) {w : Val S.voc} {i : ℕ}
+    (hs : φ.sat σ w i) : ∀ z ∈ EF.atomVars f, (w (N.var z)).isSome := by
+  intro z hz
+  obtain ⟨g, u⟩ := f
+  simp only [EF.atomVars, Efc.F.form] at hz
+  split at hz
+  · rename_i _ nm args
+    simp only [formula, form, Option.some.injEq] at hφ; subst hφ
+    obtain ⟨ds, hds, -⟩ := hs
+    obtain ⟨a, ha, hza⟩ := List.mem_filterMap.1 hz
+    cases a with
+    | var x =>
+      simp only [Option.some.injEq] at hza; subst hza
+      refine evalList_var_some hds _ ?_
+      have key : ∀ l : List (Efc.Term Efc.TVar), Efc.Term.var x ∈ l →
+          term (S := S) N (Efc.Term.var x) ∈ terms N l := by
+        intro l h
+        induction l with
+        | nil => cases h
+        | cons a l ih =>
+          rcases List.mem_cons.1 h with rfl | h
+          · exact .head _
+          · exact .tail _ (ih h)
+      simpa [term] using key args ha
+    | _ => simp at hza
+  · rename_i _ x c
+    simp only [List.mem_singleton] at hz; subst hz
+    simp only [formula, form, Option.some.injEq] at hφ; subst hφ
+    simp only [UFormula.sat, term, Term.eval] at hs
+    simp [hs]
+  · cases hz
+
+omit hC hσ in
+/-- **Where the trigger holds, the variables `switchBinds` checks have values.** -/
+theorem switch_bound {args : List (Efc.TVar × Option Efc.Ty)} {t : Efc.Enf.Trigger}
+    (hb : EF.switchBinds args t = true) {w : Val S.voc} {i : ℕ} (hs : THolds N σ w i t) :
+    ∀ z ∈ (Efc.fv (t.toFormula true)).filter (fun x => !(args.map (·.1)).contains x), (w (N.var z)).isSome := by
+  obtain ⟨hg, φ, hφ, hφs⟩ := hs
+  have hconj := flatten_sat t.filter hφ hφs
+  have hcv : ∀ z ∈ (EF.flattenConj t.filter).flatMap EF.atomVars, (w (N.var z)).isSome := by
+    intro z hz
+    obtain ⟨g, hg, hzg⟩ := List.mem_flatMap.1 hz
+    obtain ⟨ψ, hψ, hψs⟩ := hconj g hg
+    exact atom_bound hψ hψs z hzg
+  intro z hz
+  unfold EF.switchBinds at hb
+  simp only at hb
+  split at hb
+  · rename_i hgn
+    simp only [List.all_eq_true, List.contains_iff_mem] at hb
+    exact hcv z (hb z hz)
+  · rename_i gs hgn
+    rcases hg with hg | ⟨g, hgm, hall⟩
+    · exact absurd hg hgn
+    simp only [List.all_eq_true, Bool.or_eq_true, List.contains_iff_mem] at hb
+    rcases hb g hgm z hz with h1 | h1
+    · obtain ⟨f, hf, hzf⟩ := List.mem_flatMap.1 h1
+      obtain ⟨ψ, hψ, hψs⟩ := hall f hf
+      exact atom_bound hψ hψs z hzf
+    · exact hcv z h1
+
 end EnfflashVerified

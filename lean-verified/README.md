@@ -757,6 +757,9 @@ is left relates them to the formula the compiler was given.
   existential closure (`existsFold_sat`) is a model of it changed on the closed variables, and
   conversely where these have values. For the minus direction, the compiler now checks that
   the closed variables are bound by the trigger's atoms (`switchBinds`, in `rebuildNow_now`).
+  Where an atom holds its variables have values (`atom_bound`, `switch_bound`), so where the
+  trigger holds on `σA` the closure holds on `withObl σA Γ` (`switch_trigger_body`); with
+  `kept_let_row_rev` this is `LetMeansFor … .minus` against the switch.
   The plus direction against the switch: `switch_body_trigger` (with `kept_let_row`, it gives
   `LetMeansFor … .plus` for the closure of the switch formula as the let's body).
   A kept let of the compiler's items has its counterpart in the program (`kept_let_ref`, from

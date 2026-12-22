@@ -297,4 +297,27 @@ theorem switch_body_trigger (hN : DomOk N) (hC : Compat M N) {σA : Str S.voc.to
   have := (toF_true_iff (S := S) hN htok σA v' i).1 ⟨β, hβ, hβσ⟩
   exact this
 
+/-- **The minus direction against the switch**: where the trigger of a `.now` let holds on `σA`,
+    the closure of its switch formula holds on `withObl σA Γ`, at the same valuation; the
+    closed variables have values (`switch_bound`). -/
+theorem switch_trigger_body (hN : DomOk N) (hC : Compat M N) {σA : Str S.voc.toSignature}
+    {Γ : Set (Logic.Obl S.voc)}
+    (hΓ : ∀ o ∈ Γ, ∃ x, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
+    (hinj : ∀ a x, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
+    (hinj' : ∀ a x, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
+    {t : Efc.Enf.Trigger} (htok : TOk (S := S) N t)
+    (hres : ∀ n ∈ Efc.fNames (t.toFormula true), !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true)
+    {args : List (Efc.TVar × Option Efc.Ty)} (hbinds : EF.switchBinds args t = true) {body : UFormula S.voc}
+    (hb : formula N (((Efc.fv (t.toFormula true)).filter (fun x => !(args.map (·.1)).contains x)).foldr
+      (fun x f => Efc.Enf.mkF (.exists x f)) (t.toFormula true)) = some body)
+    (w : Val S.voc) (i : ℕ) (hs : THolds N σA w i t) : body.sat (Logic.withObl σA Γ) w i := by
+  obtain ⟨β, hβ⟩ := (toF_ok (S := S) hN htok true).1.2
+  obtain ⟨ψ, hψ, hsem⟩ := existsFold_sat (S := S) (N := N) _ _ hβ
+  rw [hb, Option.some.injEq] at hψ; subst hψ
+  have hT := (toF_true_iff (S := S) hN htok σA w i).2 hs
+  obtain ⟨β', hβ', hβs⟩ := hT
+  rw [hβ, Option.some.injEq] at hβ'; subst hβ'
+  have hβo : β.sat (Logic.withObl σA Γ) w i := (main_trigger_withObl hC hβ hres hΓ hinj hinj' w i).2 hβs
+  exact (hsem _ i).2 w (switch_bound hbinds hs) hβo
+
 end EnfflashVerified
