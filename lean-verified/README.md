@@ -750,7 +750,9 @@ is left relates them to the formula the compiler was given.
   an inexact switch (`rebuildNow_now` gives the exactness). With it, an exact let clause implies its trigger
   (`snowTriggerToClause_exact`, `Proof/Compiler/SnowRev.lean`: the event conjuncts from their
   patterns and the equalities of the fresh variables, `eventPatterns_rev`, the rest through
-  `filterOf_stronger`, the guards through `pattern_guard`).
+  `filterOf_stronger`, the guards through `pattern_guard`). So a row of a kept exact plain let on the output
+  trace is a model of its trigger on `σA` (`kept_let_row_rev`, with `engine_let_row_rev`,
+  `loaded_ref_eholds`): the minus direction against the switch.
   A kept let of the compiler's items has its counterpart in the program (`kept_let_ref`, from
   `c2_global`'s map, unique names and `itemRef_name`), and a non-filter let of the program is
   loaded as a definition (`let_loaded`, from `load_full`). On the compiler's side, a `.now` let that is not forced

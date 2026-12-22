@@ -8,6 +8,8 @@ import Proof.EngineLet
 import Proof.Compiler.PastOnly
 import Proof.Logic.WithObl
 import Proof.Compiler.OblGuard
+import Proof.Compiler.SnowRev
+import Proof.Compiler.Refined
 
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace
@@ -42,6 +44,38 @@ theorem kept_let_row (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
   obtain ⟨-, -, hcols, hin⟩ := hdef
   refine ⟨p', xs, h1, h2, fun v i hs r hv => hrow i v r hv ?_⟩
   exact let_def_means hC hσ hF hsn hB hpa hpar href hok0 hoksf hAg hR hcols hin h3 (liftList_some h2) hb hS hs
+
+/-- **A row of a kept exact plain let on the output trace is a model of its trigger** on `σA`
+    (`engine_let_row_rev`, `loaded_ref_eholds`, `snowTriggerToClause_exact`). -/
+theorem kept_let_row_rev (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
+    (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
+    (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
+    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hC : Compat M N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
+    {n n' : ℕ} {d0 : EF.LetDef} (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n'))
+    (hwf : EF.filterWeaker false t.filter = true) (hex : t.guards.all (·.all EF.exactGuard) = true)
+    {φ : UFormula S.voc} (hφ : formula N t.filter = some φ)
+    {d' : EF.LetDef} (href : ItemRef M σA (.let_ d0) (.let_ d'))
+    {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf)
+    (hR : Reord M s0.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
+    {p : ℕ} {cols : List ℕ} {body : Efc.Core.Clause} (hd : Efc.Core.Def.let_ p cols body ∈ l.prog.defs)
+    (hdef : DefOf s0 sf (.let_ d') (.let_ p cols body))
+    (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause)) :
+    ∃ p' xs, u32 p = some p' ∧ liftList u32 cols = some xs ∧
+      ∀ i (ev : Paper.Event S.voc.toSignature), ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i →
+        ev.e = p' → ∃ w : Val S.voc, xs.val.map w = ev.args.map some ∧ THolds N σA w i t := by
+  obtain ⟨p', xs, ec, h1, h2, h3, hrow⟩ :=
+    engine_let_row_rev S table hok hA hp hk stable hflow hm hρ hall hAr hd
+  obtain ⟨-, -, -, hin⟩ := hdef
+  have hL := loaded_of_in hok0 hoksf hAg hR hin h3
+  refine ⟨p', xs, h1, h2, fun i ev hev he => ?_⟩
+  obtain ⟨v, hv, hs⟩ := hrow i ev hev he
+  obtain ⟨w, hw, hc⟩ := Mean.letF_clauseF hs
+  have hE := loaded_ref_eholds href.2 hL hS hc
+  refine ⟨w, ?_, snowTriggerToClause_exact hC hσ hsn hwf hex hφ w i hE⟩
+  rw [← hv]; exact List.map_congr_left hw
 
 /-- **A forced filter let kept in the program has a row on the output trace wherever its trigger
     holds** (`filter_def_means`, `engine_test_row`). -/

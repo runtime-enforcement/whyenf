@@ -149,4 +149,27 @@ theorem engine_test_row (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stab
     rw [hdm]; exact ⟨v, by simpa [Function.comp_def] using hv, by simpa [Function.comp_def] using hs⟩
   exact ⟨⟨q', r, hAr i q' r hr⟩, hr, rfl, rfl⟩
 
+/-- **Every row of a let definition on the output trace is a model of its clause's formula.** -/
+theorem engine_let_row_rev (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
+    (hm : Efc.Check.meaningOk l = true) {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature}
+    (hρ : ρ.length = ⊤)
+    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
+    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    {p : ℕ} {cols : List ℕ} {body : Efc.Core.Clause} (hd : Efc.Core.Def.let_ p cols body ∈ l.prog.defs) :
+    ∃ p' xs ec, u32 p = some p' ∧ liftList u32 cols = some xs ∧ liftClause body = some ec ∧
+      ∀ i (ev : Paper.Event S.voc.toSignature), ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i →
+        ev.e = p' → ∃ v : Paper.Val S.voc, xs.val.map v = ev.args.map some ∧
+          (Mean.letF (clauseBack S ec) xs.val).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v i := by
+  obtain ⟨p', xs, ec, h1, h2, h3, hmem⟩ := let_in_readback S table hok hA hp hk (ws := ws) (tpv := tpv) hd
+  refine ⟨p', xs, ec, h1, h2, h3, fun i ev hev he => ?_⟩
+  have hdm := readback_means S table hok hA hp hk stable hflow hm (τI _ Cau Sup hρ hall)
+    (τI_mono _ Cau Sup hρ hall) _ _ _ hAr _ hmem i
+  simp only [Mean.DefMeans, colsBack, List.map_map] at hdm
+  have hr : ev.args ∈ Mean.RI (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) i p' := he ▸ hev
+  rw [hdm] at hr
+  obtain ⟨v, hv, hs⟩ := hr
+  exact ⟨v, by simpa [Function.comp_def] using hv, by simpa [Function.comp_def] using hs⟩
+
 end EnfflashVerified
