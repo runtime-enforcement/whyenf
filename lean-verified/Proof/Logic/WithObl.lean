@@ -7,6 +7,7 @@
   what rules do on `σ` holds on it (`withObl_signed`).
 -/
 import Proof.Logic.Main
+import Proof.Logic.Lets
 
 namespace EnfflashVerified.Logic
 open Paper
@@ -70,5 +71,34 @@ theorem withObl_minus {x c : Voc.ℰ} (ho : (x, c, Sign.minus) ∈ Γ) {ts : Lis
     {ds : List Voc.𝔻} (hds : Term.evalList w ts = some ds) (hl : ds.length = Voc.ι c)
     (h : ¬ (UFormula.pred x ts).sat σ w i) : (UFormula.pred c ts).sat (withObl σ Γ) w i := by
   refine ⟨ds, hds, ⟨c, ds, hl⟩, .inr ⟨_, ho, rfl, fun ⟨ev, hev, he, ha⟩ => h ⟨ds, hds, ev, hev, he, ha⟩⟩, rfl, rfl⟩
+
+/-- **The requests `withObl` adds are already met**, if no let of `Γ` is a request event. -/
+theorem withObl_askedIn {ob : Obl Voc} (hob : ob ∈ Γ) (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1)
+    (hfun : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.2.1 = o'.2.1 → o = o') :
+    AskedIn (withObl σ Γ) σ ob := by
+  intro i ds ⟨ev, hev, he, ha⟩
+  have hx : ∀ e, e = ob.1 → ((∃ ev ∈ (withObl σ Γ).D i, ev.e = e ∧ ev.args = ds) ↔
+      ∃ ev ∈ σ.D i, ev.e = e ∧ ev.args = ds) := by
+    intro e hee
+    constructor
+    · rintro ⟨ev', hev', he', ha'⟩
+      exact ⟨ev', (withObl_agree (fun o ho => by rw [he', hee]; exact hdis ob hob o ho)).1 hev', he', ha'⟩
+    · rintro ⟨ev', hev', he', ha'⟩
+      exact ⟨ev', withObl_sub hev', he', ha'⟩
+  rcases hev with hev | ⟨o, ho, heo, hv⟩
+  · exact .inl ⟨ev, hev, he, ha⟩
+  · right
+    have : o = ob := hfun o ho ob hob (by rw [← heo, he])
+    subst this
+    revert hv
+    cases hs : o.2.2 with
+    | plus =>
+      intro ⟨ev', hev', he', ha'⟩
+      exact .inl ⟨rfl, (hx _ rfl).2 ⟨ev', hev', he', by rw [ha', ha]⟩⟩
+    | minus =>
+      intro hn
+      refine .inr ⟨rfl, fun h => hn ?_⟩
+      obtain ⟨ev', hev', he', ha'⟩ := (hx _ rfl).1 h
+      exact ⟨ev', hev', he', by rw [ha', ha]⟩
 
 end EnfflashVerified.Logic

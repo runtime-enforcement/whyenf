@@ -1,7 +1,9 @@
 /-
   The obligations of the lets mean what they ask (`oblsem_list`), if each let means its body
   (`LetMeans`) and its own clauses, which use only the obligations of earlier lets, are
-  satisfied where its obligation is asked (`LetObl`).
+  satisfied where its obligation is asked (`LetObl`). The requests are those of a base
+  structure `B` (the engine's own events); the structure `S` may add requests that are
+  already met (`AskedIn`: the virtual `Cau_x(ds)` of `withObl` where `x(ds)` holds).
 -/
 import Proof.Logic.Main
 import Proof.Meaning
@@ -22,19 +24,31 @@ def LetMeans (S : Str Voc.toSignature) (e : Voc.ℰ) (xs : List Voc.𝕍) (body 
 def Asked (S : Str Voc.toSignature) (o : Voc.ℰ) (xs : List Voc.𝕍) (i : ℕ) (w : Val Voc) : Prop :=
   ∃ ds, xs.map w = ds.map some ∧ ∃ ev ∈ S.D i, ev.e = o ∧ ev.args = ds
 
-/-- The let of the obligation `ob` is enforced by its own clauses, with the obligations `Γ₀`. -/
-def LetObl (S : Str Voc.toSignature) (dl : ℕ → ℕ) (Γ₀ : Set (Obl Voc)) (P : Str Voc.toSignature → Prop)
+/-- Every request of `ob` in `S` is one in the base structure `B`, or is already met in `S`. -/
+def AskedIn (S B : Str Voc.toSignature) (ob : Obl Voc) : Prop :=
+  ∀ i ds, (∃ ev ∈ S.D i, ev.e = ob.2.1 ∧ ev.args = ds) →
+    (∃ ev ∈ B.D i, ev.e = ob.2.1 ∧ ev.args = ds) ∨
+      (ob.2.2 = .plus ∧ ∃ ev ∈ S.D i, ev.e = ob.1 ∧ ev.args = ds) ∨
+      (ob.2.2 = .minus ∧ ¬ ∃ ev ∈ S.D i, ev.e = ob.1 ∧ ev.args = ds)
+
+/-- The let of the obligation `ob` is enforced by its own clauses, with the obligations `Γ₀`,
+    where `ob` is asked in the base structure `B`. -/
+def LetObl (S B : Str Voc.toSignature) (dl : ℕ → ℕ) (Γ₀ : Set (Obl Voc)) (P : Str Voc.toSignature → Prop)
     (ob : Obl Voc) : Prop :=
   ∃ (xs : List Voc.𝕍) (body : UFormula Voc) (𝒞 : CSet Voc) (C : Set (LClause Voc)),
     xs.Nodup ∧ Voc.ι ob.2.1 = xs.length ∧ body.fv ⊆ {x | x ∈ xs} ∧ Clean body {x | x ∈ xs} ∧
-    LetMeans S ob.1 xs body ∧ Rw Γ₀ P (Mode.ofSign ob.2.2) body 𝒞 ∧ C ∈ 𝒞 ∧
-    ∀ i, ∀ c ∈ C, SatRel S dl (Asked S ob.2.1 xs i) c i
+    LetMeans S ob.1 xs body ∧ Rw Γ₀ P (Mode.ofSign ob.2.2) body 𝒞 ∧ C ∈ 𝒞 ∧ AskedIn S B ob ∧
+    ∀ i, ∀ c ∈ C, SatRel S dl (Asked B ob.2.1 xs i) c i
 
-theorem oblsem_one {S : Str Voc.toSignature} {dl : ℕ → ℕ} {Γ₀ : Set (Obl Voc)} (hOS : OblSem S Γ₀)
-    {P : Str Voc.toSignature → Prop} (hP : P S) {ob : Obl Voc} (h : LetObl S dl Γ₀ P ob) : OblSem S {ob} := by
-  intro o ho i ds hev
+theorem oblsem_one {S B : Str Voc.toSignature} {dl : ℕ → ℕ} {Γ₀ : Set (Obl Voc)} (hOS : OblSem S Γ₀)
+    {P : Str Voc.toSignature → Prop} (hP : P S) {ob : Obl Voc} (h : LetObl S B dl Γ₀ P ob) : OblSem S {ob} := by
+  intro o ho i ds hev0
   rw [Set.mem_singleton_iff] at ho; subst ho
-  obtain ⟨xs, body, 𝒞, C, hnd, har, hfv, hcl, hmean, hrw, hC, hsat⟩ := h
+  obtain ⟨xs, body, 𝒞, C, hnd, har, hfv, hcl, hmean, hrw, hC, hin, hsat⟩ := h
+  rcases hin i ds hev0 with hev | ⟨hpl, hx⟩ | ⟨hmi, hx⟩
+  rotate_left
+  · exact ⟨fun _ => hx, fun hm => (by rw [hpl] at hm; cases hm)⟩
+  · exact ⟨fun hp => (by rw [hmi] at hp; cases hp), fun _ => hx⟩
   obtain ⟨ev, hev, he, ha⟩ := hev
   have hlen : xs.length = ds.length := by rw [← har, ← he, ← ha]; exact ev.arity.symm
   let v : Val Voc := fun x => (xs.zip ds).lookup x
@@ -45,7 +59,7 @@ theorem oblsem_one {S : Str Voc.toSignature} {dl : ℕ → ℕ} {Γ₀ : Set (Ob
     obtain ⟨d, _, hd⟩ := List.mem_map.1 this
     rw [← hd]; rfl
   have hcov : v.Covers (body.fv ∪ {x | x ∈ xs}) := fun y hy => hy.elim (fun h => hcovxs y (hfv h)) (hcovxs y)
-  have hdep : DepOn (Asked S o.2.1 xs i) {x | x ∈ xs} := by
+  have hdep : DepOn (Asked B o.2.1 xs i) {x | x ∈ xs} := by
     intro w w' hw
     have : xs.map w = xs.map w' := List.map_congr_left fun y hy => hw y hy
     simp only [Asked, this]
@@ -72,8 +86,8 @@ theorem oblsem_union {S : Str Voc.toSignature} {Γ₁ Γ₂ : Set (Obl Voc)} (h1
 
 /-- **The obligations of the lets mean what they ask**, each let enforced with the obligations
     of the lets before it. -/
-theorem oblsem_list {S : Str Voc.toSignature} {dl : ℕ → ℕ} {P : Str Voc.toSignature → Prop} (hP : P S)
-    (obs : List (Obl Voc)) (h : ∀ k (hk : k < obs.length), LetObl S dl {o | o ∈ obs.take k} P obs[k]) :
+theorem oblsem_list {S B : Str Voc.toSignature} {dl : ℕ → ℕ} {P : Str Voc.toSignature → Prop} (hP : P S)
+    (obs : List (Obl Voc)) (h : ∀ k (hk : k < obs.length), LetObl S B dl {o | o ∈ obs.take k} P obs[k]) :
     OblSem S {o | o ∈ obs} := by
   have key : ∀ k, k ≤ obs.length → OblSem S {o | o ∈ obs.take k} := by
     intro k
