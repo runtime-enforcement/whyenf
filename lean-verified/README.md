@@ -627,9 +627,22 @@ is left relates them to the formula the compiler was given.
   with the arguments' variables (`rule_binds_back`), the arguments then evaluate when the
   semantics' functions have the arities the rules use (`FunTyped`, a new assumption on `S`,
   like `Typed` for relations), and caused events have their relation's arity (`Mean.Arity`).
-  Left for `Covered`: discharging `ex_delay`'s hypotheses, and the structure `S'` (`σA`, with
-  virtual events `Cau_x(ds)` where `x(ds)` holds, for the guard of obligations); then `OblSem`
-  (`oblsem_list`), `Mean.Arity`, the clauses that `replay` gives being the compiled ones, and C4.
+  **From an effect to its loaded rule** (`RuleChain.lean`): an effect that corresponds to one
+  of the logic has a rule (`effect_rule`), which, guarded, is at some index of the program's
+  rules (`rule_in_flatten`, `rule_index` with `compile_rules`), and the loader puts every rule
+  in a section (a new loader check), so it is loaded (`rule_loaded`).
+  **`S'` and `AgreesOS`.** `S'` must hold the virtual events `Cau_x(ds)` where `x(ds)` holds
+  (and `Sup_x(ds)` where it does not), since the rule causing an obligation is guarded by its
+  let being false. So `S'` need not agree with the run on every plain event: `AgreesOS` now
+  takes a set `E` of events with `φ.names ⊆ E`, and `Covered` asks per rule that what it does
+  on the run holds on `S'` (`Signed`), which holds as `S'` only adds obligation events and no
+  rule suppresses a caused relation.
+  The clauses compiled (`tnf.clauses`, `Extract.trySolution`) are those of the solution of `φ`
+  that `replay` gave, followed by those of the lets. `extract` runs in `IO` (the SMT query),
+  so the link is to be stated from the solution it returns.
+  Left for `Covered`: discharging `ex_delay`'s hypotheses, `S'` (`σA` with the virtual
+  events), the trigger condition (`rule_trigger_loaded`); then `OblSem` (`oblsem_list`, the
+  lets' clauses), `Mean.Arity`, and C4.
 * **C4, normal forms.** The stages before `Enf.aux` (`Normalize`, let pulling, typing)
   rewrite the formula: each rewrite must keep its meaning.
 
