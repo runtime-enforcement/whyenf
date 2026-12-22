@@ -218,6 +218,8 @@ theorem compile_rules {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormu
   · obtain ⟨_, he, -⟩ := bind_ok' h
     simp [throw, throwThe, MonadExceptOf.throw] at he
   obtain ⟨_, -, h⟩ := bind_ok' h
+  split at h
+  · simp [throw, throwThe, MonadExceptOf.throw] at h
   simp only [pure, Except.pure, Except.ok.injEq] at h
   refine ⟨_, _, _, items, hitems, perClause, hpc, EF.eventDecls sg ++ EF.syntheticDecls (EF.eventDecls sg) tnf.clauses,
     (items.filterMap fun | .table d => some d | _ => none).map (·.name) ++

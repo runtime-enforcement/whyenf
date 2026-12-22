@@ -1254,6 +1254,10 @@ def guardObligation (known : List String) (r : RuleDef) : RuleDef :=
     else r
   else r
 
+/-- Every rule number below `n` is in a section. -/
+def sectionsCover (n : Nat) (secs : List (List (Bool × List Nat))) : Bool :=
+  (List.range n).all fun i => secs.flatten.any (·.2.contains i)
+
 def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Program := do
   let letMap := tnf.letMap
   let lets ← tnf.letNames.mapM fun n => match letMap.find n with
@@ -1294,8 +1298,11 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
   if !namesIdent prog.items then throw "a name is not an identifier"
   let (secs, edges) := computeSections false tnf ruleIdx
   let (secsDrop, edgesDrop) := computeSections true tnf ruleIdx
-  return { prog with sections := secs, sectionsDrop := secsDrop, sectionEdges := edges,
-                     sectionEdgesDrop := edgesDrop }
+  -- the proof of the compiler needs every rule in a section
+  if !sectionsCover prog.rules.length secs then
+    throw "a rule is in no section"
+  else return { prog with sections := secs, sectionsDrop := secsDrop, sectionEdges := edges,
+                          sectionEdgesDrop := edgesDrop }
 
 /-! ### Complexity (`src/complexity.ml`) -/
 

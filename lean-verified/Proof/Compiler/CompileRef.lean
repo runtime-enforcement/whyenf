@@ -48,6 +48,8 @@ theorem compile_items {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormu
     simp [throw, throwThe, MonadExceptOf.throw] at he
   rename_i hid2
   obtain ⟨_, -, h⟩ := bind_ok' h
+  split at h
+  · simp [throw, throwThe, MonadExceptOf.throw] at h
   simp only [pure, Except.pure, Except.ok.injEq] at h
   simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, not_or, Bool.not_eq_true] at hnd
   exact ⟨_, _, _, items, hitems, by simpa using hord, by simpa using hnd.1, by simpa using hnd.2, by simpa using hid, _, q, rfl, hq,
