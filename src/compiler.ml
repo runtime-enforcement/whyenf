@@ -855,6 +855,11 @@ let compile_let_from_switch
       | Or (s, fs) -> { f with form = And (s, List.map ~f:simplify_neg fs) }
       | _ -> Tyformula.make_dummy (Tyformula.Neg f)
     in
+    (* the rows the remove clause applies to are those of the columns *)
+    if not (List.for_all (all_vars left_trigger.filter)
+              ~f:(fun x -> List.exists args ~f:(fun (v, _) -> String.equal (fst v) x))) then
+      failwith (Printf.sprintf
+                  "the left side of the since table %s has a variable that is not a column" sanitized);
     let neg_filter = simplify_neg left_trigger.filter in
     let neg_trigger = Trigger.{
         guards = left_trigger.guards;

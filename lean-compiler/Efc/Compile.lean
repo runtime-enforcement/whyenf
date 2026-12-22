@@ -634,6 +634,9 @@ def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option S
     -- the remove clause must be exact: it is used where the table must not lose rows
     if !(filterWeaker false (simplifyNeg l.filter) && l.guards.all (·.all exactGuard)) then
       throw s!"the remove clause of {sname} cannot be translated exactly"
+    -- the rows the remove clause applies to are those of the columns
+    if !((F.allVars l.filter).all fun x => args.any (·.1 == x)) then
+      throw s!"the left side of the since table {sname} has a variable that is not a column"
     let rm ← triggerToClause { l with filter := simplifyNeg l.filter }
     return .table { label, lagged := false, name := sname, columns, add := ← triggerToClause r, remove := some rm, window := intervalToWindow i }
   | .agg ai t =>
