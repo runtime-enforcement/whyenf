@@ -11,8 +11,10 @@ open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine Enf
 
 variable (S : Sem V)
 
-/-- The semantics gives each name the width the program gives it. -/
-def Typed (l : Efc.Core.Loaded) : Prop := ∀ p : U32, S.ι p = (Efc.Check.width l.rels p.val).getD 0
+/-- The semantics gives each relation of rows the width the program gives it (check relations,
+    such as comparisons, keep the arity of their tests). -/
+def Typed (l : Efc.Core.Loaded) : Prop :=
+  ∀ (p : U32) (w : ℕ), Efc.Check.width l.rels p.val = some w → S.ι p = w
 
 theorem terms_abs_length : ∀ {args : List Efc.Core.Term} {ts : eval.Terms V}, liftTerms args = some ts →
     (Terms.abs S ts).length = args.length
@@ -41,8 +43,7 @@ theorem effOk_arity (hι : Typed S l) :
   obtain ⟨p', hp', ts', hts, _, _, _, _, rfl⟩ := hl
   have hw := ((passes hok).rules r₀ hr₀).2.1
   show a.length = S.ι p'
-  rw [Fin.evalList_length ha, terms_abs_length S hts, hι p', (u32_some hp').1, hw]
-  rfl
+  rw [Fin.evalList_length ha, terms_abs_length S hts, hι p' _ (by rw [(u32_some hp').1]; exact hw)]
 
 end
 
