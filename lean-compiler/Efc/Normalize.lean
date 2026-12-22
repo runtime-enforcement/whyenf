@@ -376,8 +376,8 @@ def allExists : G ν → List ν × List (G ν)
   | .mk (.exists x g) _ => let (xs, fs) := allExists g; (x :: xs, g :: fs)
   | _ => ([], [])
 
-partial def allForall (h : G ν) : List ν × G ν := match h.form with
-  | .forall y g => let (ys, b) := allForall g; (y :: ys, b)
+def allForall (h : G ν) : List ν × G ν := match h with
+  | .mk (.forall y g) _ => let (ys, b) := allForall g; (y :: ys, b)
   | _ => ([], h)
 
 def addBackExists (f : G ν) (xs : List ν) (fs : List (G ν)) : G ν :=
@@ -385,8 +385,11 @@ def addBackExists (f : G ν) (xs : List ν) (fs : List (G ν)) : G ν :=
 
 abbrev PM (ν : Type) := StateT Nat (Except String)
 
-partial def pullLets (fixSince : Bool) (m : AMap (List ν × G ν)) (form : G ν) : PM ν (List (LetDef ν) × G ν) := do
-  let go := pullLets fixSince m
+/-- `pullLets`, with at most `fuel` nested calls (it fails when they run out). -/
+def pullLetsF : Nat → Bool → AMap (List ν × G ν) → G ν → PM ν (List (LetDef ν) × G ν)
+  | 0, _, _, _ => throw "pullLets: out of fuel"
+  | fuel + 1, fixSince, m, form => do
+  let go := pullLetsF fuel fixSince m
   let lift (n : String) (le : List (LetDef ν)) (fvs : List ν) (body : Form ν Unit) (origin : G ν) :
       PM ν (List (LetDef ν) × G ν) := do
     let i ← get
@@ -407,7 +410,7 @@ partial def pullLets (fixSince : Bool) (m : AMap (List ν × G ν)) (form : G ν
       let (letsg, g) ← go g
       return (letsf ++ { name := e, enftype := some enftype, args := vars, body := f, origin := f } :: letsg, g)
     else
-      let (letsg, g) ← pullLets fixSince (m.set e (vars.map (·.1), f)) g
+      let (letsg, g) ← pullLetsF fuel fixSince (m.set e (vars.map (·.1), f)) g
       return (letsf ++ letsg, g)
   | .neg f => let (l, f) ← go f; return (l, dummy (.neg f))
   | .exists x f | .forall x f =>
@@ -481,6 +484,10 @@ partial def pullLets (fixSince : Bool) (m : AMap (List ν × G ν)) (form : G ν
     let (letsg, g) ← go g
     return (letsf ++ letsg, dummy (.imp s f g))
   | .label s f => let (l, f) ← go f; return (l, dummy (.label s f))
+
+/-- `Lformula.pull_lets`: the lets of the formula, and the formula they leave. -/
+def pullLets (fixSince : Bool) (m : AMap (List ν × G ν)) (form : G ν) : PM ν (List (LetDef ν) × G ν) :=
+  pullLetsF (1000 + 16 * height form) fixSince m form
 
 /-- The result of `Lformula.make`. -/
 structure LFormula (ν : Type) where
