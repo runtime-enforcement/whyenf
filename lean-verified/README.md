@@ -696,6 +696,14 @@ is left relates them to the formula the compiler was given.
   `withObl σA Γ` with base `σA`, given the let's meaning (`LetMeans`), the `Rw` derivation of
   its body with the alternative its replayed clauses cover, and its parameters' well-formedness.
 
+  `Proof/Compiler/Top.lean` assembles these: `run_derivation` is the derivation
+  `readback_sound` asks of each run (from `replay_sound` on the formula's clauses, which
+  `compileChecked` rebuilds with `replay`, `checked_main`, and `covered_main`), given each
+  let's `LetObl`; `let_obl_recipe` gives that from the recipe `compileChecked` rebuilds the
+  let's clauses with (`checked_let`, `rebuild_one`, `recipe_covers` in
+  `Proof/Compiler/LetRecipe.lean`), for a recipe with one part and no filter conjunct (all
+  lets but `since`'s), with the let's meaning (`LetMeans`) as a hypothesis.
+
   Left for `Covered`: discharging `ex_delay`'s hypotheses, the agreement of `S'` with the
   engine's structure on triggers (`htrans`, `SameAt`); then `OblSem` (`oblsem_list`, the lets'
   clauses, with obligations asked on the structure without virtual events), `Mean.Arity`, and
