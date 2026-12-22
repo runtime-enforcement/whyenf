@@ -83,5 +83,6 @@ import Proof.RuleBinds
 import Proof.Cover
 import Proof.SatFrom
 import Proof.Excuse
+import Proof.HeldRow
 import Proof.Compiler.ExcuseEf
 import Proof.Final
