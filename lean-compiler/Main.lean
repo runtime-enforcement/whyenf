@@ -191,10 +191,10 @@ def main (args : List String) : IO UInt32 := do
           -- and does `lformula` pass its checks (`lformulaChecked`)?
           let lc := (do
             lformulaChecked fixSince true (← typeFormula sg (← sφ >>= Formula.init >>= convertVars)))
-          let lcErr : Option String := match lc with | .error e => some e | .ok _ => none
-          if let some e := lcErr then
-            IO.println s!"verified fragment: no ({e})"; return (0 : UInt32)
-          match EF.compileChecked sg py t (strict := true) with
+          match lc with
+          | .error e => IO.println s!"verified fragment: no ({e})"; return (0 : UInt32)
+          | .ok lf =>
+          match EF.compileFront sg py lf t with
           | .ok _ => IO.println "verified fragment: yes"; return 0
           | .error e => IO.println s!"verified fragment: no ({e})"; return 0
         | "complexity", _ =>

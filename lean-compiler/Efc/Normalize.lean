@@ -738,11 +738,22 @@ end
 def cleanOk (lf : LFormula TVar) : Bool :=
   uniqF lf.formula && lf.lets.all fun d => uniqF d.body && apartV (bvF d.body) (d.args.map (·.1))
 
+/-- Each let's body names neither itself nor a later let. -/
+def letsScoped : List (LetDef TVar) → Bool
+  | [] => true
+  | d :: ds => ((d :: ds).all fun e => !(fNames d.body).contains e.name) && letsScoped ds
+
+/-- What the proof of the front end's output needs: `cleanOk`, no aggregation or let left in the
+    formula and the bodies (`plain`), and bodies that use only earlier lets. -/
+def frontOutOk (lf : LFormula TVar) : Bool :=
+  cleanOk lf && lf.formula.plain && lf.lets.all (·.body.plain) && letsScoped lf.lets
+
 /-- `lformula`, if its passes pass the fragment's checks. -/
 def lformulaChecked (fixSince moderate : Bool) (f : TyFormula) : Except String (LFormula TVar) := do
   frontChecks fixSince moderate f
   let lf ← lformula fixSince moderate f
   if !cleanOk lf then throw "a bound variable is not unique"
+  if !frontOutOk lf then throw "a let is left in the formula, or a body uses a later let"
   pure lf
 
 end Efc

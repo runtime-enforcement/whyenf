@@ -1828,6 +1828,27 @@ def revalidate (sg : Sig) (tnf : TNFormula) (strict : Bool := true) : Except Str
     pure (k, ← rebuildNow sg tnf.nowReplays (letCaused tnf) (letSuppressed tnf) tl strict need needMinus needPlus)
   revalidateClauses sg { tnf with letMap }
 
+/-- The enforcement result `tnf` was made from `lf`: its replayed formula is `lf`'s, and each of
+    `lf`'s lets has its body and parameters in the let map. -/
+def linkOk (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
+  match tnf.mainReplay with
+  | some (_, m, f, _) => F.beq lf.formula f && lf.lets.all fun d =>
+      match AMap.find m d.name with
+      | some ld => F.beq d.body ld.body && ld.args == d.args && tnf.letNames.contains d.name
+      | none => false
+  | none => false
+
+/-- `letPols` is closed: the main formula's occurrences are in it, and so are those of the body
+    of a let with each polarity it has. -/
+def polsOk (tnf : TNFormula) : Bool :=
+  let pols := letPols tnf
+  match tnf.mainReplay with
+  | some (_, m, f, _) => (F.occs true f).all pols.contains && tnf.letNames.all fun x =>
+      match AMap.find m x with
+      | some ld => [true, false].all fun q => !pols.contains (x, q) || (F.occs q ld.body).all pols.contains
+      | none => true
+  | none => false
+
 /-- `compile`, on the clauses that `revalidate` rebuilds. -/
 def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : Bool := false) :
     Except String Program := do
@@ -1835,7 +1856,14 @@ def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : B
   -- a held table has no obligation (its meaning is only proved for excuses)
   if heldObl tnf then throw "a held table has an obligation"
   if strict && !nowRecipesOk tnf then throw "a let's recipe is not made from its body"
+  if strict && !polsOk tnf then throw "the polarities of the lets are not closed"
   compile sg py tnf
+
+/-- `compileChecked`, strict, on the enforcement result of the front end's output `lf`. -/
+def compileFront (sg : Sig) (py : Option String) (lf : LFormula TVar) (tnf : TNFormula) :
+    Except String Program := do
+  if !linkOk lf tnf then throw "the enforcement result is not that of the formula"
+  compileChecked sg py tnf (strict := true)
 
 end EF
 end Efc
