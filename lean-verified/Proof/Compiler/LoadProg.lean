@@ -183,6 +183,9 @@ theorem ruleWhen_step {r : EF.RuleDef} {e : Nat} {s t : St} {w : Core.When}
 theorem rule_step {rules : Array EF.RuleDef} {ex ex' : Array (List Core.Clause)} {i : Nat}
     {s t : St} {r : Core.Rule} (h : Runs (rule rules ex i) s (r, ex') t) : Step s t := by
   unfold rule at h
+  split at h
+  swap
+  · exact throw_step h
   obtain ⟨⟨trg, x⟩, t1, h1, h2⟩ := runs_bind h
   obtain ⟨⟨exc, exl⟩, t2, h3, h4⟩ := runs_bind h2
   obtain ⟨w, t3, h5, h6⟩ := runs_bind h4

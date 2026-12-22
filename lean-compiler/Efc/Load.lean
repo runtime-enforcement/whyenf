@@ -394,7 +394,7 @@ def ruleWhen (r : RuleDef) (excuse : Nat) : LM Core.When := do
 /-- A rule of the engine, and the excuses so far. -/
 def rule (rules : Array RuleDef) (excuseList : Array (List Core.Clause)) (i : Nat) :
     LM (Core.Rule × Array (List Core.Clause)) := do
-  let r := rules[i]!
+  let some r := rules[i]? | throw s!"a section names the rule {i}, which does not exist"
   let (trigger, _) ← clause r.trigger [] []
   let (excuse, excuseList) ← ruleExcuse r excuseList
   let when ← ruleWhen r excuse
