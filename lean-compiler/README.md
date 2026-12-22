@@ -116,6 +116,20 @@ through unchanged although it violates the formula. Both compilers now make `g �
 and `D(x)` for `¬(B(x) U[0,20] D(x))`. No program of the tests changes. Found while stating
 the correctness of the compiler for MFOTL with `until` (`../lean-verified/Spec/MFOTL.lean`).
 
+## Fixed: suppressing an implication
+
+To make `f → g` false, both compilers enforced one side under a filter on the other: cause
+`f` where `g` is false (side `L`), or suppress `g` where `f` holds (side `R`), or either
+(no side). That is unsound: where `g` holds (or `f` fails) and cannot be changed, `f → g`
+stays true. For `□ ¬((A() → B()) U[1,5] C())` with `B` and `C` observable (`test/imp/`), the
+program was the single rule `+A() if !B()`, and the trace `@0 B(); @2 B() C();` went through
+unchanged although it violates the formula. Normalization pushes negations through
+implications, so the case arises only under a temporal operator whose negation stays, such as
+`until`. Both compilers now make `f` true and `g` false, as they do for `¬f ∨ g`; that
+formula is refused, and with `B` suppressable the program causes `A()` and suppresses `B()`.
+No program of the tests changes. Found while designing the check of the compiler's
+derivations (C3, `../lean-verified/README.md`).
+
 ## The check: termination of `fixpoint` sections, finitely many values
 
 `Check.flowOk l stable` (run by `Check.run` with the functions declared strict in the

@@ -631,35 +631,16 @@ let types (t: Enftype.t) (norm: Lformula.t) (b: Interval.v) : 'a Verdict.v =
                           constr))
                   (run (f::left) right)
             in run [] fs
-          | Imp (L, f, g) ->
-            let* solutions = aux m (Enftype.neg t) f in
-            List.map solutions
-              ~f:(fun (clauses, constr) ->
-                  List.map clauses ~f:(fun { Clause.trigger; effects; labels } ->
-                      { Clause.trigger = { trigger with Trigger.filter = ac_simplify (make_dummy (And (N, [trigger.filter; make_dummy (Neg g)]))) };
-                        effects; labels }),
-                  constr)
-          | Imp (R, f, g) ->
-            let* solutions = aux m t g in
-            List.map solutions ~f:(fun (clauses, constr) ->
-                List.map clauses ~f:(fun { Clause.trigger; effects; labels } ->
-                    { Clause.trigger = { trigger with Trigger.filter = ac_simplify (make_dummy (And (N, [trigger.filter; f]))) };
-                      effects; labels }),
-                constr)
           | Imp (_, f, g) ->
-            disj
-              (let* solutions = aux m (Enftype.neg t) f in
-               List.map solutions ~f:(fun (clauses, constr) ->
-                   List.map clauses ~f:(fun { Clause.trigger; effects; labels } ->
-                       { Clause.trigger = { trigger with Trigger.filter = ac_simplify (make_dummy (And (N, [trigger.filter; make_dummy (Neg g)]))) };
-                         effects; labels }),
-                   constr))
-              (let* solutions = aux m t g in
-               List.map solutions ~f:(fun (clauses, constr) ->
-                   List.map clauses ~f:(fun { Clause.trigger; effects; labels } ->
-                       { Clause.trigger = { trigger with Trigger.filter = ac_simplify (make_dummy (And (N, [trigger.filter; f]))) };
-                         effects; labels }),
-                   constr))
+            (* f -> g is false only if f holds and g does not: both are enforced, as for
+               (not f) or g (enforcing one side under a filter on the other is unsound) *)
+            let enf_sols_list = [aux m (Enftype.neg t) f; aux m t g] in
+            let enf_sols = all enf_sols_list in
+            map ~f:(fun solutions_list ->
+                let solutions_comb = Etc.cartesian solutions_list in
+                List.filter_map solutions_comb ~f:(fun solutions ->
+                    let clauses, constrs = List.unzip solutions in
+                    Some (List.concat clauses, Constraints.CConj constrs))) enf_sols
           | Forall (x, f) ->
             aux m t (subst (Map.singleton (module Var) x (dummy_for_var x)) f)
           | Exists (x, f) ->

@@ -790,14 +790,13 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
       let fs := fs.dropLast
       return (← aux ctx m t g).map (withFilter fun flt => andN (flt :: fs))
     | .and _ fs => runAnd ctx m t [] fs
-    | .imp .L g h =>
-      return (← aux ctx m (Enftype.neg t) g).map (withFilter fun flt => andN [flt, negF h])
-    | .imp .R g h =>
-      return (← aux ctx m t h).map (withFilter fun flt => andN [flt, g])
     | .imp _ g h =>
-      let b ← aux ctx m t h
+      -- `g → h` is false only if `g` holds and `h` does not: both must be enforced, as for
+      -- `¬g ∨ h` (enforcing one side under a filter on the other is unsound).
       let a ← aux ctx m (Enftype.neg t) g
-      return Verdict.disj (a.map (withFilter fun flt => andN [flt, negF h])) (b.map (withFilter fun flt => andN [flt, g]))
+      let b ← aux ctx m t h
+      pure ((Verdict.all [a, b]).map fun solsList =>
+        (cartesian solsList).map fun ss => let (cs, ks) := ss.unzip; (cs.flatten, Constr.conj ks))
     | .forall x g => aux ctx m t (← liftE (subst [(x, dummyForVar x)] g))
     | .exists _ g =>
       match ← aux ctx m t g with
