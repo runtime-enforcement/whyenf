@@ -755,8 +755,8 @@ is left relates them to the formula the compiler was given.
   `loaded_ref_eholds`): the minus direction against the switch. The switch formula means the trigger
   (`toF_true_iff`, `Proof/Compiler/Guard.lean`, unconditionally for `toFormula true`), and its
   existential closure (`existsFold_sat`) is a model of it changed on the closed variables, and
-  conversely where these have values. Still to do for the minus direction: the clause binds
-  every variable of the trigger, so the row's valuation has values for the closed variables.
+  conversely where these have values. For the minus direction, the compiler now checks that
+  the closed variables are bound by the trigger's atoms (`switchBinds`, in `rebuildNow_now`).
   The plus direction against the switch: `switch_body_trigger` (with `kept_let_row`, it gives
   `LetMeansFor … .plus` for the closure of the switch formula as the let's body).
   A kept let of the compiler's items has its counterpart in the program (`kept_let_ref`, from

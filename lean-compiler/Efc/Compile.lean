@@ -1649,6 +1649,24 @@ def letCaused (tnf : TNFormula) (x : String) : Bool :=
 def letSuppressed (tnf : TNFormula) (x : String) : Bool :=
   tnf.clauses.any fun c => c.effects.any fun e => Effect.caused e == some ("Sup_" ++ x)
 
+/-- The variables an atom binds where it holds: the variable arguments of a predicate, and the
+    variable of an equality with a constant. -/
+def atomVars (f : TF) : List TVar :=
+  match f.form with
+  | .pred _ args => args.filterMap fun | .var x => some x | _ => none
+  | .eqConst (.var x) _ => [x]
+  | _ => []
+
+/-- Every variable that `compileLets` closes in the switch formula of a `.now` let is bound where
+    its trigger holds: by an atom of each list of guards or a conjunct of the filter. -/
+def switchBinds (args : List (TVar × Option Ty)) (t : Trigger) : Bool :=
+  let argVars := args.map (·.1)
+  let zs := (fv (t.toFormula true)).filter (!argVars.contains ·)
+  let conjV := (flattenConj t.filter).flatMap atomVars
+  match t.guards with
+  | [] => zs.all conjV.contains
+  | gs => gs.all fun g => zs.all fun z => (g.flatMap atomVars).contains z || conjV.contains z
+
 /-- The switch of a `.now` let, made again from its body (`typeLet`); a let that is caused
     must not read the future, which its switch would under-approximate. -/
 def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : String → Bool) (tl : TLet) :
@@ -1668,7 +1686,9 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : Strin
           if suppressed tl.name && !tl.forceFilter && !tl.probeFilter &&
               !(filterWeaker false t'.filter && t'.guards.all (·.all exactGuard)) then
             throw s!"the let {tl.name} is suppressed but its switch is not exact"
-          pure { tl with switchPos := some (.now t') }
+          else if suppressed tl.name && !tl.forceFilter && !tl.probeFilter && !switchBinds tl.args t' then
+            throw s!"the let {tl.name} is suppressed but its switch does not bind its variables"
+          else pure { tl with switchPos := some (.now t') }
       | _ => throw s!"the switch of the let {tl.name} does not replay"
     | none => if caused tl.name then throw s!"the switch of the let {tl.name} has no replay" else pure tl
   | _ => pure tl
