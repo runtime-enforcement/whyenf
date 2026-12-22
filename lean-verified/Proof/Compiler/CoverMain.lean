@@ -52,8 +52,9 @@ theorem covered_main (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
     (hS : ∀ r ∈ pg.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger))
     (htpIn : ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i])
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
-    (hev : ∀ r ∈ pg.rules, ∀ n (ev : Paper.Event S.voc.toSignature), ev.e = M.rel r.event →
-      (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D n ↔ ev ∈ σA.D n))
+    (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
+      ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
+        (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hnob : ∀ r ∈ pg.rules, ∀ o ∈ Γ, M.rel r.event ≠ o.2.1)
     (hexd : ∀ {e : Enf.Effect} {hh : Enf.Held} {lf : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
       EF.Effect.held e = some hh → EffCorr N ctx m e lf → RuleOf s0 sf l.prog.excuses rd cr →
@@ -80,7 +81,8 @@ theorem covered_main (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
   have hsig : ∀ {er : engine.Rule V}, liftRule cr = some er → ∀ n w,
       Signed (signOf er.cause) er.event (Terms.abs S er.args) (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) w n →
       Signed (signOf er.cause) er.event (Terms.abs S er.args) (withObl σA Γ) w n :=
-    fun hl n w hs => rule_signed hof hA (hev rd hrd) (hnob rd hrd) hl _ _ n w hs
+    fun hl n w hs => rule_signed hof hA
+      (hev rd.event (by rw [hof.2.1.1]; rfl) hof.2.1.2) (hnob rd hrd) hl _ _ n w hs
   have hstart := hstart_of htpIn ((EF.Effect.held e).any (·.marker))
   cases hh : EF.Effect.held e with
   | none =>
