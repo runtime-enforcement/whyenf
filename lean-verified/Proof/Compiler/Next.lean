@@ -169,19 +169,19 @@ section nx
 variable {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)} {m : Enf.LetMap}
 
 /-- Every clause of `C1` has the effect of one of a clause of `cs`, fixed by the renaming. -/
-def EffCov (N : Names Efc.TVar V) (m : Enf.LetMap) (C1 : Set (LClause S.voc)) (cs : List Enf.Clause) : Prop :=
-  ∀ c ∈ C1, ∃ cl ∈ cs, ∃ e ∈ cl.effects, EffCorr N e c.eff ∧
+def EffCov (N : Names Efc.TVar V) (ctx : Enf.Ctx) (m : Enf.LetMap) (C1 : Set (LClause S.voc)) (cs : List Enf.Clause) : Prop :=
+  ∀ c ∈ C1, ∃ cl ∈ cs, ∃ e ∈ cl.effects, EffCorr N ctx m e c.eff ∧
     Enf.Effect.mapPredicate (Enf.fixPredicateNames m) e = e
 
 /-- The clauses of the logic, with trigger `⊤`: nonempty if a compiler clause has an effect. -/
 theorem top_clauses (hid : FixIdem m) {α : Logic.Mode} {φ : UFormula S.voc} {𝒞 : Logic.CSet S.voc}
     (hr : Rw Γ P α φ 𝒞) {C : Set (LClause S.voc)} (hC : C ∈ 𝒞) {cs0 : List Enf.Clause}
-    (hcov : Covers P N m C (cs0.map (renCl m)))
+    (hcov : Covers P N ctx m C (cs0.map (renCl m)))
     (hsimp : ∀ cl ∈ cs0.map (renCl m), ∀ e ∈ cl.effects, Enf.Effect.isSimple e = true) :
-    ∃ C1 : Set (LClause S.voc), Rw Γ P α φ {C1} ∧ Uncond C1 ∧ EffCov N m C1 (cs0.map (renCl m)) ∧
+    ∃ C1 : Set (LClause S.voc), Rw Γ P α φ {C1} ∧ Uncond C1 ∧ EffCov N ctx m C1 (cs0.map (renCl m)) ∧
       ((∃ cl ∈ cs0.map (renCl m), cl.effects ≠ []) → C1 ≠ ∅) := by
   have hfixd := fixed_renCl hid (cs0 := cs0)
-  have now_of : ∀ e, Enf.Effect.isSimple e = true → ∀ l : LEff S.voc, EffCorr N e l → ∃ α e' ts, l = .now α e' ts := by
+  have now_of : ∀ e, Enf.Effect.isSimple e = true → ∀ l : LEff S.voc, EffCorr N ctx m e l → ∃ α e' ts, l = .now α e' ts := by
     intro e hs l hl
     cases e <;> simp [Enf.Effect.isSimple] at hs
     · exact ⟨_, _, _, hl⟩
@@ -193,7 +193,7 @@ theorem top_clauses (hid : FixIdem m) {α : Logic.Mode} {φ : UFormula S.voc} {�
     by_cases hany : ∃ cl ∈ cs0.map (renCl m), cl.effects ≠ []
     · obtain ⟨cl, hcl, hne⟩ := hany
       obtain ⟨e, he⟩ := List.exists_mem_of_ne_nil _ hne
-      obtain ⟨l, hl⟩ : ∃ l : LEff S.voc, EffCorr N e l := by
+      obtain ⟨l, hl⟩ : ∃ l : LEff S.voc, EffCorr N ctx m e l := by
         have := hsimp cl hcl e he
         cases e <;> simp [Enf.Effect.isSimple] at this
         · exact ⟨_, rfl⟩
@@ -221,8 +221,8 @@ theorem top_clauses (hid : FixIdem m) {α : Logic.Mode} {φ : UFormula S.voc} {�
 
 /-- Deferring the effects `n` time-points covers the deferred clauses. -/
 theorem covers_nx {is : List Efc.Interval} {C1 : Set (LClause S.voc)} {cs cls : List Enf.Clause}
-    (hc : EffCov N m C1 cs) (R : List.Forall₂ (NxRel is) cs cls) (ξ : UFormula S.voc) :
-    Covers P N m (deferNx is.length ξ '' C1) cls := by
+    (hc : EffCov N ctx m C1 cs) (R : List.Forall₂ (NxRel is) cs cls) (ξ : UFormula S.voc) :
+    Covers P N ctx m (deferNx is.length ξ '' C1) cls := by
   rintro _ ⟨c, hc1, rfl⟩
   obtain ⟨cl, hcl, e, he, hec, hfix⟩ := hc c hc1
   obtain ⟨cl', hcl', ht, -, -, RE⟩ := forall₂_right R cl hcl
@@ -255,9 +255,9 @@ theorem nx_some {is : List Efc.Interval} {cs cls : List Enf.Clause} (R : List.Fo
 theorem next1_sound (hid : FixIdem m) (d₀ : S.voc.𝔻) {is : List Efc.Interval} (hlen : is.length = 1)
     {I : Paper.Interval} (h0 : 0 ∈ I) (h1 : 1 ∈ I) {φ : UFormula S.voc} {𝒞 : Logic.CSet S.voc}
     (hr : Rw Γ P .C φ 𝒞) {C : Set (LClause S.voc)} (hC : C ∈ 𝒞) {cs0 cls : List Enf.Clause}
-    (hcov : Covers P N m C (cs0.map (renCl m))) (hnx : Enf.nextCls is (cs0.map (renCl m)) = some cls)
+    (hcov : Covers P N ctx m C (cs0.map (renCl m))) (hnx : Enf.nextCls is (cs0.map (renCl m)) = some cls)
     (hne : cls ≠ []) :
-    ∃ 𝒞' : Logic.CSet S.voc, Rw Γ P .C (.next I φ) 𝒞' ∧ ∃ C' ∈ 𝒞', Covers P N m C' cls := by
+    ∃ 𝒞' : Logic.CSet S.voc, Rw Γ P .C (.next I φ) 𝒞' ∧ ∃ C' ∈ 𝒞', Covers P N ctx m C' cls := by
   have R := nextCls_rel hnx
   obtain ⟨C1, hr1, hun, hec, hne1⟩ := top_clauses hid hr hC hcov (nx_simple R)
   have hcov' := covers_nx (P := P) hec R (.next I φ)
@@ -269,8 +269,8 @@ theorem nextU_sound (hid : FixIdem m) {is : List Efc.Interval} {Is : List Paper.
     (hlen : is.length = Is.length) (hIs : Is ≠ []) (hall : ∀ I ∈ Is, ∀ k : ℕ, k ∈ I)
     {φ : UFormula S.voc} {𝒞 : Logic.CSet S.voc}
     (hr : Rw Γ P .C φ 𝒞) {C : Set (LClause S.voc)} (hC : C ∈ 𝒞) {cs0 cls : List Enf.Clause}
-    (hcov : Covers P N m C (cs0.map (renCl m))) (hnx : Enf.nextCls is (cs0.map (renCl m)) = some cls) :
-    ∃ 𝒞' : Logic.CSet S.voc, Rw Γ P .C (nextsL Is φ) 𝒞' ∧ ∃ C' ∈ 𝒞', Covers P N m C' cls := by
+    (hcov : Covers P N ctx m C (cs0.map (renCl m))) (hnx : Enf.nextCls is (cs0.map (renCl m)) = some cls) :
+    ∃ 𝒞' : Logic.CSet S.voc, Rw Γ P .C (nextsL Is φ) 𝒞' ∧ ∃ C' ∈ 𝒞', Covers P N ctx m C' cls := by
   have R := nextCls_rel hnx
   obtain ⟨C1, hr1, hun, hec, -⟩ := top_clauses hid hr hC hcov (nx_simple R)
   have hcov' := covers_nx (P := P) hec R (nextsL Is φ)
@@ -281,8 +281,8 @@ theorem nextU_sound (hid : FixIdem m) {is : List Efc.Interval} {Is : List Paper.
 theorem nextS_sound (hid : FixIdem m) {is : List Efc.Interval} {Is : List Paper.Interval}
     (hlen : is.length = Is.length) (hIs : Is ≠ []) {φ : UFormula S.voc} {𝒞 : Logic.CSet S.voc}
     (hr : Rw Γ P .S φ 𝒞) {C : Set (LClause S.voc)} (hC : C ∈ 𝒞) {cs0 cls : List Enf.Clause}
-    (hcov : Covers P N m C (cs0.map (renCl m))) (hnx : Enf.nextCls is (cs0.map (renCl m)) = some cls) :
-    ∃ 𝒞' : Logic.CSet S.voc, Rw Γ P .S (nextsL Is φ) 𝒞' ∧ ∃ C' ∈ 𝒞', Covers P N m C' cls := by
+    (hcov : Covers P N ctx m C (cs0.map (renCl m))) (hnx : Enf.nextCls is (cs0.map (renCl m)) = some cls) :
+    ∃ 𝒞' : Logic.CSet S.voc, Rw Γ P .S (nextsL Is φ) 𝒞' ∧ ∃ C' ∈ 𝒞', Covers P N ctx m C' cls := by
   have R := nextCls_rel hnx
   obtain ⟨C1, hr1, hun, hec, -⟩ := top_clauses hid hr hC hcov (nx_simple R)
   have hcov' := covers_nx (P := P) hec R (.neg (nextsL Is φ))

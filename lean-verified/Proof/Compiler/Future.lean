@@ -59,8 +59,8 @@ def Trivial (t : Enf.Trigger) : Prop := t.guards = [] ∧ t.filter.form = .TT
     and its effect. -/
 theorem corr_trivial {P : Str S.voc.toSignature → Prop} {m : Enf.LetMap} {cl : Enf.Clause}
     {e : Enf.Effect} {l : LEff S.voc} (ht : Trivial cl.trigger)
-    (hfix : Enf.Effect.mapPredicate (Enf.fixPredicateNames m) e = e) (hec : EffCorr N e l) :
-    Corr P N m ⟨.top, l⟩ cl e := by
+    (hfix : Enf.Effect.mapPredicate (Enf.fixPredicateNames m) e = e) (hec : EffCorr N ctx m e l) :
+    Corr P N ctx m ⟨.top, l⟩ cl e := by
   obtain ⟨hg, hf⟩ := ht
   have htf : EF.triggerFormula cl.trigger = cl.trigger.filter := triggerFormula_nil hg
   rcases hfl : cl.trigger.filter with ⟨ff, fi⟩
@@ -116,17 +116,43 @@ theorem interval_mem {i : Efc.Interval} {I : Paper.Interval} (h : interval i = s
 
 theorem covers_one' {P : Str S.voc.toSignature → Prop} {m : Enf.LetMap} {c : LClause S.voc}
     {cs : List Enf.Clause} {cl : Enf.Clause} {e : Enf.Effect} (hcl : cl ∈ cs) (he : e ∈ cl.effects)
-    (h : Corr P N m c cl e) : Covers P N m {c} cs := by
+    (h : Corr P N ctx m c cl e) : Covers P N ctx m {c} cs := by
   intro c' hc'; rw [Set.mem_singleton_iff] at hc'; subst hc'
   exact ⟨cl, hcl, e, he, h⟩
+
+theorem seconds_min {a : Span} {x : ℕ} (h : seconds a = some x) : a.minSeconds = (x : Int) := by
+  cases a <;> simp only [seconds] at h <;> (try split at h) <;> simp_all [Span.minSeconds] <;> omega
+
+/-- The delay of `setB B i0` lies in the interval of `i0`. -/
+theorem setB_delay {i0 : Efc.Interval} {I : Paper.Interval} (hI : interval i0 = some I) (B : Span) :
+    ∃ b : ℕ, delayOf (Enf.setB B i0) = some (b : Int) ∧ b ∈ I := by
+  cases i0 with
+  | B a c =>
+    simp only [interval, Option.bind_eq_bind, Option.bind_eq_some_iff] at hI
+    obtain ⟨x, hx, y, hy, h⟩ := hI
+    split at h
+    · cases h; rename_i hxy
+      exact ⟨y, by simp [Enf.setB, delayOf, seconds_min hy], by exact_mod_cast hxy, le_rfl⟩
+    · cases h
+  | U a =>
+    simp only [interval, Option.bind_eq_bind, Option.bind_eq_some_iff] at hI
+    obtain ⟨x, hx, h⟩ := hI
+    cases h
+    have ha := seconds_min hx
+    by_cases hle : a.minSeconds ≤ B.minSeconds
+    · refine ⟨B.minSeconds.toNat, by simp [Enf.setB, hle, delayOf]; omega, ?_, le_top⟩
+      exact_mod_cast (by omega : x ≤ B.minSeconds.toNat)
+    · rw [ha] at hle
+      exact ⟨x, by simp [Enf.setB, delayOf, ha, hle], le_rfl, le_top⟩
 
 section ev
 variable {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)} {m : Enf.LetMap}
 
 /-- Deferring the effects of covered clauses with trivial triggers covers the deferred clauses. -/
 theorem covers_defer {i : Efc.Interval} {held : Option Enf.Held} {C : Set (LClause S.voc)}
-    {cs cls : List Enf.Clause} (hcov : Covers P N m C cs) (R : List.Forall₂ (EvRel i held) cs cls) (b : ℕ) (ξ : UFormula S.voc) :
-    Covers P N m (deferEv b ξ '' C) cls := by
+    {cs cls : List Enf.Clause} (hcov : Covers P N ctx m C cs) (R : List.Forall₂ (EvRel i held) cs cls) (b : ℕ)
+    (ξ : UFormula S.voc) (hevok : EvOk N ctx m i held b ξ) :
+    Covers P N ctx m (deferEv b ξ '' C) cls := by
   rintro _ ⟨c, hc, rfl⟩
   obtain ⟨cl, hcl, e, he, hcorr⟩ := hcov c hc
   obtain ⟨cl', hcl', ht, htr, -, RE⟩ := forall₂_right R cl hcl
@@ -139,27 +165,30 @@ theorem covers_defer {i : Efc.Interval} {held : Option Enf.Held} {C : Set (LClau
     have hd : deferEv b ξ c = ⟨.top, .ev .plus b (N.ev r) (terms N ts') ξ⟩ := by
       unfold deferEv; rw [hec]
     rw [hd]
-    exact corr_trivial htriv (by simpa [Enf.Effect.mapPredicate] using hfix) ⟨b, ξ, rfl⟩
+    exact corr_trivial htriv (by simpa [Enf.Effect.mapPredicate] using hfix) ⟨b, ξ, rfl, hevok⟩
   · simp only [EffCorr] at hec
     have hd : deferEv b ξ c = ⟨.top, .ev .minus b (N.ev r) (terms N ts') ξ⟩ := by
       unfold deferEv; rw [hec]
     rw [hd]
-    exact corr_trivial htriv (by simpa [Enf.Effect.mapPredicate] using hfix) ⟨b, ξ, rfl⟩
+    exact corr_trivial htriv (by simpa [Enf.Effect.mapPredicate] using hfix) ⟨b, ξ, rfl, hevok⟩
 
 /-- **`EVENTUALLY`**: the deferred clauses are covered by those of `futEv`. -/
-theorem ev_sound (hid : FixIdem m) (d₀ : S.voc.𝔻) {i i' : Efc.Interval} {I : Paper.Interval}
+theorem ev_sound (hid : FixIdem m) (d₀ : S.voc.𝔻) {i : Efc.Interval} {I : Paper.Interval}
     (hI : interval i = some I) {held : Option Enf.Held} {cauOnly : Bool} {φ : UFormula S.voc}
+    {g : Enf.TF} {φg : UFormula S.voc} (hpg : g.plain = true) (hφg : formula N g = some φg)
+    (hsem : ∀ σ v j, φg.sat σ v j ↔ φ.sat σ v j)
+    (hheld : Enf.heldOk ctx m ctx.held (Enf.setB ctx.b i) g held = true)
     {𝒞 : Logic.CSet S.voc} (hr : Rw Γ P .C φ 𝒞) {C : Set (LClause S.voc)} (hC : C ∈ 𝒞)
-    {cs0 cls : List Enf.Clause} (hcov : Covers P N m C (cs0.map (renCl m)))
-    (he : Enf.evCls i' held cauOnly (cs0.map (renCl m)) = some cls)
+    {cs0 cls : List Enf.Clause} (hcov : Covers P N ctx m C (cs0.map (renCl m)))
+    (he : Enf.evCls (Enf.setB ctx.b i) held cauOnly (cs0.map (renCl m)) = some cls)
     (hne : i.hasZero = true ∨ cls.any (!·.effects.isEmpty) = true) :
-    ∃ 𝒞' : Logic.CSet S.voc, Rw Γ P .C (.«until» I .top φ) 𝒞' ∧ ∃ C' ∈ 𝒞', Covers P N m C' cls := by
+    ∃ 𝒞' : Logic.CSet S.voc, Rw Γ P .C (.«until» I .top φ) 𝒞' ∧ ∃ C' ∈ 𝒞', Covers P N ctx m C' cls := by
   have R := evCls_rel he
   have hfixd := fixed_renCl hid (cs0 := cs0)
-  obtain ⟨b, hb⟩ := interval_mem hI
+  obtain ⟨b, hdl, hb⟩ := setB_delay hI ctx.b
   -- clauses with trigger `⊤`, covered by the compiler's, nonempty unless `0 ∈ I`
   obtain ⟨C1, hr1, hcov1, hun1, hne1⟩ : ∃ C1 : Set (LClause S.voc), Rw Γ P .C φ {C1} ∧
-      Covers P N m C1 (cs0.map (renCl m)) ∧ Uncond C1 ∧ (C1 ≠ ∅ ∨ 0 ∈ I) := by
+      Covers P N ctx m C1 (cs0.map (renCl m)) ∧ Uncond C1 ∧ (C1 ≠ ∅ ∨ 0 ∈ I) := by
     by_cases hC0 : C = ∅
     · subst hC0
       have weak : ∀ C1 : Set (LClause S.voc), Rw Γ P .C φ {C1} := fun C1 =>
@@ -175,7 +204,7 @@ theorem ev_sound (hid : FixIdem m) (d₀ : S.voc.𝔻) {i i' : Efc.Interval} {I 
           | nil => rw [hce, List.forall₂_nil_left_iff] at RE; simp [RE] at hne'
           | cons e _ => exact ⟨e, .head _⟩
         have hfe := hfixd cl hcl e he
-        obtain ⟨l, hl, hnow⟩ : ∃ l : LEff S.voc, EffCorr N e l ∧ ∃ α e' ts, l = .now α e' ts := by
+        obtain ⟨l, hl, hnow⟩ : ∃ l : LEff S.voc, EffCorr N ctx m e l ∧ ∃ α e' ts, l = .now α e' ts := by
           have := hsimp e he
           cases e <;> simp [Enf.Effect.isSimple] at this
           · exact ⟨_, rfl, _, _, _, rfl⟩
@@ -202,7 +231,8 @@ theorem ev_sound (hid : FixIdem m) (d₀ : S.voc.𝔻) {i i' : Efc.Interval} {I 
         cases e <;> simp [Enf.Effect.isSimple] at this
         · exact ⟨_, _, _, hec⟩
         · exact ⟨_, _, _, hec⟩
-  exact ⟨_, .futEv d₀ hb hr1, _, ⟨C1, rfl, hun1, hne1, rfl⟩, covers_defer hcov1 R b _⟩
+  exact ⟨_, .futEv d₀ hb hr1, _, ⟨C1, rfl, hun1, hne1, rfl⟩, covers_defer hcov1 R b _
+    ⟨hdl, i, I, g, φ, φg, rfl, hI, hb, rfl, hpg, hφg, hsem, hheld⟩⟩
 
 end ev
 

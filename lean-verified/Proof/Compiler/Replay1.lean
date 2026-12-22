@@ -3,7 +3,7 @@
   trigger, effects) and the clauses of the logic (`Logic.LClause`: a trigger formula and one
   effect), and the steps of `replay` that change triggers (filters, renaming).
 
-  `Covers P N m C cs`: every clause of the logic `c ∈ C` has a compiler clause `cl ∈ cs` and an
+  `Covers P N ctx m C cs`: every clause of the logic `c ∈ C` has a compiler clause `cl ∈ cs` and an
   effect of it that correspond (`Corr`): the formula of `cl`'s trigger follows from `c`'s
   trigger on the structures where `P` holds, has no other free variables, and the effects agree.
   Then the program's rules are weaker than `C`'s clauses (`Logic.WeakerOn`).
@@ -16,41 +16,57 @@ open Paper Efc Logic
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
+/-- The delay of a deferred effect: the end of its interval, in seconds. -/
+def delayOf : Efc.Interval → Option Int
+  | .B _ b => some b.minSeconds
+  | .U _ => none
+
+/-- A deferred effect in `i` with the held let `h`: its delay `b` is the end of `i`, which is
+    `setB` of the interval `i0` of the formula, and lies in it (`I`); its excuse `ξ` is `◇_I ψ`,
+    where `ψ` means the plain formula `g` whose held let `replay` checked. -/
+def EvOk (N : Names Efc.TVar V) (ctx : Enf.Ctx) (m : Enf.LetMap) (i : Efc.Interval) (h : Option Enf.Held)
+    (b : ℕ) (ξ : UFormula S.voc) : Prop :=
+  delayOf i = some (b : Int) ∧
+  ∃ (i0 : Efc.Interval) (I : Paper.Interval) (g : Enf.TF) (ψ φg : UFormula S.voc),
+    i = Enf.setB ctx.b i0 ∧ interval i0 = some I ∧ b ∈ I ∧ ξ = .«until» I .top ψ ∧
+    g.plain = true ∧ formula N g = some φg ∧ (∀ σ v j, φg.sat σ v j ↔ ψ.sat σ v j) ∧
+    Enf.heldOk ctx m ctx.held i g h = true
+
 /-- A compiler effect and an effect of the logic. Deferred effects: their time, delay and
     excuse are not fixed here yet. -/
-def EffCorr (N : Names Efc.TVar V) : Enf.Effect → LEff S.voc → Prop
+def EffCorr (N : Names Efc.TVar V) (ctx : Enf.Ctx) (m : Enf.LetMap) : Enf.Effect → LEff S.voc → Prop
   | .cau r ts, l => l = .now .plus (N.ev r) (terms N ts)
   | .sup r ts, l => l = .now .minus (N.ev r) (terms N ts)
-  | .evCau _ r ts _, l => ∃ b ξ, l = .ev .plus b (N.ev r) (terms N ts) ξ
-  | .evSup _ r ts _, l => ∃ b ξ, l = .ev .minus b (N.ev r) (terms N ts) ξ
+  | .evCau i r ts h, l => ∃ b ξ, l = .ev .plus b (N.ev r) (terms N ts) ξ ∧ EvOk N ctx m i h b ξ
+  | .evSup i r ts h, l => ∃ b ξ, l = .ev .minus b (N.ev r) (terms N ts) ξ ∧ EvOk N ctx m i h b ξ
   | .nextCau is r ts, l => ∃ ξ, l = .nexts .plus is.length (N.ev r) (terms N ts) ξ
   | .nextSup is r ts, l => ∃ ξ, l = .nexts .minus is.length (N.ev r) (terms N ts) ξ
   | .nextTT _, _ => False
 
 /-- The clause `c` of the logic and the effect `e` of the compiler clause `cl`. -/
-def Corr (P : Str S.voc.toSignature → Prop) (N : Names Efc.TVar V) (m : Enf.LetMap) (c : LClause S.voc)
+def Corr (P : Str S.voc.toSignature → Prop) (N : Names Efc.TVar V) (ctx : Enf.Ctx) (m : Enf.LetMap) (c : LClause S.voc)
     (cl : Enf.Clause) (e : Enf.Effect) : Prop :=
-  (EF.triggerFormula cl.trigger).plain = true ∧ EffCorr N e c.eff ∧
+  (EF.triggerFormula cl.trigger).plain = true ∧ EffCorr N ctx m e c.eff ∧
     Enf.Effect.mapPredicate (Enf.fixPredicateNames m) e = e ∧
     ∃ τ, formula N (EF.triggerFormula cl.trigger) = some τ ∧ τ.fv ⊆ c.vars ∧ ∀ σ, P σ → Mon σ c.trig τ
 
 /-- Every clause of `C` corresponds to a clause of `cs` and one of its effects. -/
-def Covers (P : Str S.voc.toSignature → Prop) (N : Names Efc.TVar V) (m : Enf.LetMap) (C : Set (LClause S.voc))
+def Covers (P : Str S.voc.toSignature → Prop) (N : Names Efc.TVar V) (ctx : Enf.Ctx) (m : Enf.LetMap) (C : Set (LClause S.voc))
     (cs : List Enf.Clause) : Prop :=
-  ∀ c ∈ C, ∃ cl ∈ cs, ∃ e ∈ cl.effects, Corr P N m c cl e
+  ∀ c ∈ C, ∃ cl ∈ cs, ∃ e ∈ cl.effects, Corr P N ctx m c cl e
 
 theorem covers_empty {P : Str S.voc.toSignature → Prop} {m : Enf.LetMap} (cs : List Enf.Clause) :
-    Covers P N m ∅ cs := fun _ h => h.elim
+    Covers P N ctx m ∅ cs := fun _ h => h.elim
 
 theorem covers_union {P : Str S.voc.toSignature → Prop} {m : Enf.LetMap} {C₁ C₂ : Set (LClause S.voc)}
-    {cs₁ cs₂ : List Enf.Clause} (h1 : Covers P N m C₁ cs₁) (h2 : Covers P N m C₂ cs₂) :
-    Covers P N m (C₁ ∪ C₂) (cs₁ ++ cs₂) := by
+    {cs₁ cs₂ : List Enf.Clause} (h1 : Covers P N ctx m C₁ cs₁) (h2 : Covers P N ctx m C₂ cs₂) :
+    Covers P N ctx m (C₁ ∪ C₂) (cs₁ ++ cs₂) := by
   rintro c (hc | hc)
   · obtain ⟨cl, hcl, e, he, h⟩ := h1 c hc; exact ⟨cl, List.mem_append_left _ hcl, e, he, h⟩
   · obtain ⟨cl, hcl, e, he, h⟩ := h2 c hc; exact ⟨cl, List.mem_append_right _ hcl, e, he, h⟩
 
 theorem covers_mono_cs {P : Str S.voc.toSignature → Prop} {m : Enf.LetMap} {C : Set (LClause S.voc)}
-    {cs cs' : List Enf.Clause} (h : Covers P N m C cs) (hs : cs ⊆ cs') : Covers P N m C cs' := by
+    {cs cs' : List Enf.Clause} (h : Covers P N ctx m C cs) (hs : cs ⊆ cs') : Covers P N ctx m C cs' := by
   intro c hc; obtain ⟨cl, hcl, e, he, h⟩ := h c hc; exact ⟨cl, hs hcl, e, he, h⟩
 
 /-! ## Triggers with another filter -/
@@ -117,10 +133,10 @@ def FiltQ (N : Names Efc.TVar V) (f : Enf.TF → Enf.TF) (Q : Str S.voc.toSignat
 
 /-- The filters of the clauses become `acSimplify (f flt)`. -/
 theorem covers_filterCls {P : Str S.voc.toSignature → Prop} {m : Enf.LetMap} {C C' : Set (LClause S.voc)}
-    {cs : List Enf.Clause} (hcov : Covers P N m C cs) (f : Enf.TF → Enf.TF)
+    {cs : List Enf.Clause} (hcov : Covers P N ctx m C cs) (f : Enf.TF → Enf.TF)
     {Q : Str S.voc.toSignature → Val S.voc → ℕ → Prop} {X : Set S.voc.𝕍}
     (hrel : RelQ P C' C Q X) (hf : FiltQ N f Q X) :
-    Covers P N m C' (Enf.filterCls f cs) := by
+    Covers P N ctx m C' (Enf.filterCls f cs) := by
   intro c' hc'
   obtain ⟨c, hc, heff, hvars, htrig⟩ := hrel c' hc'
   obtain ⟨cl, hcl, e, he, hp, hec, hfix, τ, hτ, hτfv, hmon⟩ := hcov c hc
@@ -241,9 +257,9 @@ theorem RelQ.mono {P : Str S.voc.toSignature → Prop} {C' C : Set (LClause S.vo
     fun σ hP w i h => ⟨(ht σ hP w i h).1, hQ σ w i (ht σ hP w i h).2⟩⟩
 
 theorem covers_fix {P : Str S.voc.toSignature → Prop} {m : Enf.LetMap} {C : Set (LClause S.voc)}
-    {cs : List Enf.Clause} (hcov : Covers P N m C cs)
+    {cs : List Enf.Clause} (hcov : Covers P N ctx m C cs)
     (hren : ∀ σ, P σ → RenOk (S := S) N (Enf.fixPredicateNames m) σ) :
-    Covers P N m C (cs.map (renCl m)) := by
+    Covers P N ctx m C (cs.map (renCl m)) := by
   intro c hc
   obtain ⟨cl, hcl, e, he, hp, hec, hfix, τ, hτ, hτfv, hmon⟩ := hcov c hc
   have hrt := triggerFormula_ren (Enf.fixPredicateNames m) cl.trigger

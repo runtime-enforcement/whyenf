@@ -42,7 +42,7 @@ def RS (P : Str S.voc.toSignature → Prop) (Γ : Set (Obl S.voc)) (N : Names Ef
     (m : Enf.LetMap) (d : Enf.Deriv) : Prop :=
   ∀ (t : Enftype) (f : Enf.TF) (cs : List Enf.Clause) (φ : UFormula S.voc),
     Enf.replay ctx m t f d = some cs → f.plain = true → formula N f = some φ → Set.InjOn N.var (Vs f) →
-    Proper t ∧ ∃ 𝒞 : Logic.CSet S.voc, Rw Γ P (modeOf t) φ 𝒞 ∧ ∃ C ∈ 𝒞, Covers P N m C cs
+    Proper t ∧ ∃ 𝒞 : Logic.CSet S.voc, Rw Γ P (modeOf t) φ 𝒞 ∧ ∃ C ∈ 𝒞, Covers P N ctx m C cs
 
 theorem fix_none {m : Enf.LetMap} {e : String} (h : m.find e = none) (b : Bool) :
     Enf.fixPredicateNames m b e = e := by
@@ -51,31 +51,31 @@ theorem fix_none {m : Enf.LetMap} {e : String} (h : m.find e = none) (b : Bool) 
 theorem triggerFormula_make (f : Enf.TF) : EF.triggerFormula (Enf.Trigger.make f) = f := rfl
 
 theorem covers_one {P : Str S.voc.toSignature → Prop} {m : Enf.LetMap} {c : LClause S.voc}
-    {cl : Enf.Clause} {e : Enf.Effect} (he : e ∈ cl.effects) (h : Corr P N m c cl e) :
-    Covers P N m {c} [cl] := by
+    {cl : Enf.Clause} {e : Enf.Effect} (he : e ∈ cl.effects) (h : Corr P N ctx m c cl e) :
+    Covers P N ctx m {c} [cl] := by
   intro c' hc'; rw [Set.mem_singleton_iff] at hc'; subst hc'
   exact ⟨cl, .head _, e, he, h⟩
 
 /-- The clause of a leaf with an unconditional trigger. -/
 theorem corr_top {P : Str S.voc.toSignature → Prop} {m : Enf.LetMap} {α : Sign} {r : String}
-    {ts : List Enf.TT} {e : Enf.Effect} (hec : EffCorr (S := S) N e (.now α (N.ev r) (terms N ts)))
+    {ts : List Enf.TT} {e : Enf.Effect} (hec : EffCorr (S := S) N ctx m e (.now α (N.ev r) (terms N ts)))
     (hfix : Enf.Effect.mapPredicate (Enf.fixPredicateNames m) e = e) :
-    Corr P N m ⟨.top, .now α (N.ev r) (terms N ts)⟩ ⟨Enf.Trigger.make (Enf.mkF .TT), [e], []⟩ e :=
+    Corr P N ctx m ⟨.top, .now α (N.ev r) (terms N ts)⟩ ⟨Enf.Trigger.make (Enf.mkF .TT), [e], []⟩ e :=
   ⟨rfl, hec, hfix, .top, rfl, fun _ h => h.elim, fun _ _ _ _ h => h⟩
 
 /-- The clause of a leaf triggered by its event. -/
 theorem corr_pred {P : Str S.voc.toSignature → Prop} {m : Enf.LetMap} {α : Sign} {r q : String}
     {ts : List Enf.TT} {e : Enf.Effect} {f : Enf.TF} (hf : f.form = .pred q ts) (hp : f.plain = true)
-    (hec : EffCorr (S := S) N e (.now α (N.ev r) (terms N ts)))
+    (hec : EffCorr (S := S) N ctx m e (.now α (N.ev r) (terms N ts)))
     (hfix : Enf.Effect.mapPredicate (Enf.fixPredicateNames m) e = e) :
-    Corr P N m ⟨.pred (N.ev q) (terms N ts), .now α (N.ev r) (terms N ts)⟩ ⟨Enf.Trigger.make f, [e], []⟩ e := by
+    Corr P N ctx m ⟨.pred (N.ev q) (terms N ts), .now α (N.ev r) (terms N ts)⟩ ⟨Enf.Trigger.make f, [e], []⟩ e := by
   refine ⟨by rw [triggerFormula_make]; exact hp, hec, hfix, .pred (N.ev q) (terms N ts), ?_,
     fun y hy => .inl hy, fun _ _ _ _ h => h⟩
   rw [triggerFormula_make, formula_form, hf]; rfl
 
 theorem covers_relabel {P : Str S.voc.toSignature → Prop} {m : Enf.LetMap} {C : Set (LClause S.voc)}
-    {cs : List Enf.Clause} (h : Covers P N m C cs) (s : String) :
-    Covers P N m C (cs.map fun cl => { trigger := cl.trigger, effects := cl.effects, labels := s :: cl.labels }) := by
+    {cs : List Enf.Clause} (h : Covers P N ctx m C cs) (s : String) :
+    Covers P N ctx m C (cs.map fun cl => { trigger := cl.trigger, effects := cl.effects, labels := s :: cl.labels }) := by
   intro c hc
   obtain ⟨cl, hcl, e, he, hcorr⟩ := h c hc
   exact ⟨_, List.mem_map.2 ⟨cl, hcl, rfl⟩, e, he, hcorr⟩
@@ -92,7 +92,7 @@ def PartsIH (P : Str S.voc.toSignature → Prop) (Γ : Set (Obl S.voc)) (N : Nam
     (m : Enf.LetMap) (t : Enftype) (fs : List Enf.TF) (ds : List Enf.Deriv) : Prop :=
   ∀ p ∈ fs.zip ds, ∀ (cs : List Enf.Clause) (φ : UFormula S.voc), Enf.replay ctx m t p.1 p.2 = some cs →
     p.1.plain = true → formula N p.1 = some φ →
-    Proper t ∧ ∃ 𝒞 : Logic.CSet S.voc, Rw Γ P (modeOf t) φ 𝒞 ∧ ∃ C ∈ 𝒞, Covers P N m C cs
+    Proper t ∧ ∃ 𝒞 : Logic.CSet S.voc, Rw Γ P (modeOf t) φ 𝒞 ∧ ∃ C ∈ 𝒞, Covers P N ctx m C cs
 
 theorem PartsIH.tail {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)} {ctx : Enf.Ctx} {m : Enf.LetMap}
     {t : Enftype} {f : Enf.TF} {fs : List Enf.TF} {d : Enf.Deriv} {ds : List Enf.Deriv}
@@ -105,7 +105,7 @@ theorem conj_tensor {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)} 
     ∀ (fs : List Enf.TF) (ds : List Enf.Deriv) (css : List (List Enf.Clause)) {φ : UFormula S.voc},
     PartsIH P Γ N ctx m t fs ds → fs.length = ds.length →
     (fs.zip ds).mapM (fun p => Enf.replay ctx m t p.1 p.2) = some css → Efc.F.plainList fs = true →
-    conj N fs = some φ → ∃ 𝒞 : Logic.CSet S.voc, Rw Γ P .C φ 𝒞 ∧ ∃ C ∈ 𝒞, Covers P N m C css.flatten
+    conj N fs = some φ → ∃ 𝒞 : Logic.CSet S.voc, Rw Γ P .C φ 𝒞 ∧ ∃ C ∈ 𝒞, Covers P N ctx m C css.flatten
   | [], [], css, φ, _, _, h, _, hφ => by
     simp only [List.zip_nil_left, List.mapM_nil, pure, Option.some.injEq] at h; subst h
     cases hφ
@@ -144,7 +144,7 @@ theorem disj_tensor {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)} 
     ∀ (fs : List Enf.TF) (ds : List Enf.Deriv) (css : List (List Enf.Clause)) {φ : UFormula S.voc},
     PartsIH P Γ N ctx m t fs ds → fs.length = ds.length →
     (fs.zip ds).mapM (fun p => Enf.replay ctx m t p.1 p.2) = some css → Efc.F.plainList fs = true →
-    disj N fs = some φ → ∃ 𝒞 : Logic.CSet S.voc, Rw Γ P .S φ 𝒞 ∧ ∃ C ∈ 𝒞, Covers P N m C css.flatten
+    disj N fs = some φ → ∃ 𝒞 : Logic.CSet S.voc, Rw Γ P .S φ 𝒞 ∧ ∃ C ∈ 𝒞, Covers P N ctx m C css.flatten
   | [], [], css, φ, _, _, h, _, hφ => by
     simp only [List.zip_nil_left, List.mapM_nil, pure, Option.some.injEq] at h; subst h
     cases hφ
@@ -348,7 +348,7 @@ theorem okList {fs : List Enf.TF} (hp : Efc.F.plainList fs = true) (htr : ∀ f 
 def SubIH (P : Str S.voc.toSignature → Prop) (Γ : Set (Obl S.voc)) (N : Names Efc.TVar V) (ctx : Enf.Ctx)
     (m : Enf.LetMap) (t : Enftype) (g : Enf.TF) (d : Enf.Deriv) : Prop :=
   ∀ (cs : List Enf.Clause) (φ : UFormula S.voc), Enf.replay ctx m t g d = some cs → g.plain = true →
-    formula N g = some φ → Proper t ∧ ∃ 𝒞 : Logic.CSet S.voc, Rw Γ P (modeOf t) φ 𝒞 ∧ ∃ C ∈ 𝒞, Covers P N m C cs
+    formula N g = some φ → Proper t ∧ ∃ 𝒞 : Logic.CSet S.voc, Rw Γ P (modeOf t) φ 𝒞 ∧ ∃ C ∈ 𝒞, Covers P N ctx m C cs
 
 /-- Causing the disjunct `g` of `L`, filtered by the failure of the others `ys`. -/
 theorem or_case {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)} {m : Enf.LetMap} (H : Hyp P Γ N m)
@@ -358,7 +358,7 @@ theorem or_case {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)} {m :
     (hpl : Efc.F.plainList L = true) {d : Enf.Deriv} (ih : SubIH P Γ N ctx m t g d) {cs1 : List Enf.Clause}
     (h1 : Enf.replay ctx m t g d = some cs1) :
     Proper t ∧ ∃ 𝒞 : Logic.CSet S.voc, Rw Γ P (modeOf t) φ 𝒞 ∧
-      ∃ C ∈ 𝒞, Covers P N m C (Enf.filterCls (fun flt => Enf.andN (flt :: ys.map Enf.negF)) cs1) := by
+      ∃ C ∈ 𝒞, Covers P N ctx m C (Enf.filterCls (fun flt => Enf.andN (flt :: ys.map Enf.negF)) cs1) := by
   have htr := (disj_iff L hφ).1
   have hgL : g ∈ L := List.mem_of_getElem? hk
   obtain ⟨φg, hφg⟩ := htr g hgL
@@ -376,7 +376,7 @@ theorem and_case {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)} {m 
     (hpl : Efc.F.plainList L = true) {d : Enf.Deriv} (ih : SubIH P Γ N ctx m t g d) {cs1 : List Enf.Clause}
     (h1 : Enf.replay ctx m t g d = some cs1) :
     Proper t ∧ ∃ 𝒞 : Logic.CSet S.voc, Rw Γ P (modeOf t) φ 𝒞 ∧
-      ∃ C ∈ 𝒞, Covers P N m C (Enf.filterCls (fun flt => Enf.andN (flt :: ys)) cs1) := by
+      ∃ C ∈ 𝒞, Covers P N ctx m C (Enf.filterCls (fun flt => Enf.andN (flt :: ys)) cs1) := by
   have htr := (conj_iff L hφ).1
   have hgL : g ∈ L := List.mem_of_getElem? hk
   obtain ⟨φg, hφg⟩ := htr g hgL
@@ -406,7 +406,7 @@ theorem impL_case {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)} {m
     (hpg : g.plain = true) (hph : h.plain = true) {d : Enf.Deriv} (ih : SubIH P Γ N ctx m (Enftype.neg t) g d)
     {cs1 : List Enf.Clause} (h1 : Enf.replay ctx m (Enftype.neg t) g d = some cs1) :
     Proper t ∧ ∃ 𝒞 : Logic.CSet S.voc, Rw Γ P (modeOf t) (UFormula.imp φg φh) 𝒞 ∧
-      ∃ C ∈ 𝒞, Covers P N m C (Enf.filterCls (fun flt => Enf.andN [flt, Enf.negF h]) cs1) := by
+      ∃ C ∈ 𝒞, Covers P N ctx m C (Enf.filterCls (fun flt => Enf.andN [flt, Enf.negF h]) cs1) := by
   have hpr : Proper t := by simp [Proper, hc, hs]
   obtain ⟨hpr', 𝒞, hr, C, hC, hcov⟩ := ih cs1 φg h1 hpg hg
   rw [modeOf_neg hpr hpr', modeOf_C hc] at hr
@@ -420,7 +420,7 @@ theorem impR_case {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)} {m
     (hpg : g.plain = true) (hph : h.plain = true) {d : Enf.Deriv} (ih : SubIH P Γ N ctx m t h d)
     {cs1 : List Enf.Clause} (h1 : Enf.replay ctx m t h d = some cs1) :
     Proper t ∧ ∃ 𝒞 : Logic.CSet S.voc, Rw Γ P (modeOf t) (UFormula.imp φg φh) 𝒞 ∧
-      ∃ C ∈ 𝒞, Covers P N m C (Enf.filterCls (fun flt => Enf.andN [flt, g]) cs1) := by
+      ∃ C ∈ 𝒞, Covers P N ctx m C (Enf.filterCls (fun flt => Enf.andN [flt, g]) cs1) := by
   have hpr : Proper t := by simp [Proper, hc, hs]
   obtain ⟨-, 𝒞, hr, C, hC, hcov⟩ := ih cs1 φh h1 hph hh
   rw [modeOf_C hc] at hr
@@ -462,7 +462,7 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
   simp only [Option.map_eq_some_iff] at h
   obtain ⟨cs0, h0, rfl⟩ := h
   rw [fixSols_one]
-  suffices Proper t ∧ ∃ 𝒞 : Logic.CSet S.voc, Rw Γ P (modeOf t) φ 𝒞 ∧ ∃ C ∈ 𝒞, Covers P N m C cs0 by
+  suffices Proper t ∧ ∃ 𝒞 : Logic.CSet S.voc, Rw Γ P (modeOf t) φ 𝒞 ∧ ∃ C ∈ 𝒞, Covers P N ctx m C cs0 by
     obtain ⟨hpr, 𝒞, hr, C, hC, hcov⟩ := this
     exact ⟨hpr, 𝒞, hr, C, hC, covers_fix hcov H.ren⟩
   rw [formula_form] at hφ
@@ -622,7 +622,8 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
       cases hck
       rw [modeOf_C hc] at hr ⊢
       obtain ⟨𝒞', hr', C', hC', hcov'⟩ :=
-        ev_sound H.fixIdem (N.dom (.int 0)) hI hr hC hcov hev (by simpa using hz)
+        ev_sound H.fixIdem (N.dom (.int 0)) hI hpg hφg (fun _ _ _ => Iff.rfl) (by simpa using hheld)
+          hr hC hcov hev (by simpa using hz)
       exact ⟨hpr, 𝒞', hr', C', hC', hcov'⟩
     · cases hck
   -- causing an until
@@ -867,8 +868,15 @@ theorem replay_sound {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
     · rename_i hz
       cases hck
       rw [modeOf_S hc] at hr ⊢
+      have hok : Ok (S := S) N g := ⟨hpg, φg, hφg⟩
+      obtain ⟨on, sn, -⟩ := T_neg (S := S) (N := N) (u := ()) hok
+      obtain ⟨oa, sa, -⟩ := T_acs H.dom on
+      obtain ⟨φ'', hφ''⟩ := oa.2
+      have hsem : ∀ σ v j, φ''.sat σ v j ↔ (UFormula.neg φg).sat σ v j := fun σ v j =>
+        (T_of hφ'').symm.trans ((sa σ v j).trans ((sn σ v j).trans (by rw [T_of hφg]; rfl)))
       obtain ⟨𝒞', hr', C', hC', hcov'⟩ :=
-        ev_sound H.fixIdem (N.dom (.int 0)) hI (.neg hr : Rw Γ P .C (.neg φg) 𝒞) hC hcov hev (by simpa using hz)
+        ev_sound H.fixIdem (N.dom (.int 0)) hI oa.1 hφ'' hsem (by simpa [Enf.negF, Enf.mkF] using hheld)
+          (.neg hr : Rw Γ P .C (.neg φg) 𝒞) hC hcov hev (by simpa using hz)
       exact ⟨hpr, 𝒞', (.neg hr' : Rw Γ P .S (.neg (.«until» I .top (.neg φg))) 𝒞'), C', hC', hcov'⟩
     · cases hck
   -- suppressing an until

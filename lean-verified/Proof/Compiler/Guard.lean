@@ -1343,9 +1343,9 @@ theorem tok_of_trig {t : Enf.Trigger} (hp : (EF.triggerFormula t).plain = true)
 
 /-- A trigger that keeps the old one's meaning keeps the correspondence. -/
 theorem corr_keeps {P : Str S.voc.toSignature → Prop} {m : Enf.LetMap} {c : Logic.LClause S.voc} {cl : Enf.Clause}
-    {e : Enf.Effect} {t' : Enf.Trigger} (hc : Corr P N m c cl e)
+    {e : Enf.Effect} {t' : Enf.Trigger} (hc : Corr P N ctx m c cl e)
     (hk : TOk (S := S) N cl.trigger → Keeps (S := S) N cl.trigger t') :
-    Corr P N m c { cl with trigger := t' } e := by
+    Corr P N ctx m c { cl with trigger := t' } e := by
   obtain ⟨hp, heff, hfix, τ, hτ, hfv, hmon⟩ := hc
   have htok := tok_of_trig hp ⟨τ, hτ⟩
   obtain ⟨tok', tv', ts'⟩ := hk htok
@@ -1367,8 +1367,8 @@ theorem mapM_forall₂ {α β : Type} {f : α → Option β} : ∀ {xs : List α
 
 /-- Pulling the guards of the variables of the effects keeps the clauses covered. -/
 theorem covers_quantCls (hN : DomOk N) {P : Str S.voc.toSignature → Prop} {ctx : Enf.Ctx} {m : Enf.LetMap}
-    {C : Set (Logic.LClause S.voc)} {cs cs' : List Enf.Clause} (hcov : Covers P N m C cs)
-    (hq : Enf.quantCls ctx m true cs = some cs') : Covers P N m C cs' := by
+    {C : Set (Logic.LClause S.voc)} {cs cs' : List Enf.Clause} (hcov : Covers P N ctx m C cs)
+    (hq : Enf.quantCls ctx m true cs = some cs') : Covers P N ctx m C cs' := by
   have R := mapM_forall₂ hq
   intro c hc
   obtain ⟨cl, hcl, e, he, hcorr⟩ := hcov c hc
