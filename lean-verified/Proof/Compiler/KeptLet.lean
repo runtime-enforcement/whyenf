@@ -7,6 +7,7 @@ import Proof.Compiler.Assembly
 import Proof.EngineLet
 import Proof.Compiler.PastOnly
 import Proof.Logic.WithObl
+import Proof.Compiler.OblGuard
 
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace
@@ -58,5 +59,28 @@ theorem let_means_plus {σA OSt : Str S.voc.toSignature} {Γ : Set (Logic.Obl S.
   have hv' : xs.map v' = ds.map some := by rw [← hv]; exact List.map_congr_left hag
   obtain ⟨ev, hev', he, ha⟩ := hrow v' i hT ds hv'
   exact ⟨ev, Or.inl (hev i ev he hev'), he, ha⟩
+
+/-- **`let_means_plus`'s `hbody` for a `.now` let**: a model of its body on `withObl σA Γ` gives
+    one of its formula without the leading existentials (`strip_sat`), on `σA` as it names no
+    obligation (`main_trigger_withObl`), where the trigger of its definition holds
+    (`now_trigger`); the existentials bind none of the parameters. -/
+theorem now_body (hN : DomOk N) (hC : Compat M N) {σA : Str S.voc.toSignature} {Γ : Set (Logic.Obl S.voc)}
+    (hΓ : ∀ o ∈ Γ, ∃ x, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
+    (hinj : ∀ a x, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
+    (hinj' : ∀ a x, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
+    {f : Efc.Enf.TF} {body : UFormula S.voc} (hf : formula N f = some body)
+    (hres : ∀ n ∈ Efc.fNames (Efc.Enf.stripExists f), !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true)
+    (hok : EnfflashVerified.Ok (S := S) N (Efc.Enf.stripExists f))
+    {ctx : Efc.Enf.Ctx} {m : Efc.Enf.LetMap} {vars : Option (List Efc.TVar)} {tr : Efc.Enf.Trigger}
+    (hn : Efc.Enf.normalizeTrigger ctx m vars (Efc.Enf.Trigger.make (Efc.Enf.stripExists f)) true = .possible [tr])
+    (hpast : Past tr.filter = true) {f' : Efc.Enf.TF} (hmp : Efc.Enf.makePastOnly true tr.filter = .ok f')
+    {xs : List S.voc.𝕍} (hdisj : ∀ x ∈ xs, x ∉ (Efc.allExists f).1.map N.var) :
+    ∀ v i, body.sat (Logic.withObl σA Γ) v i →
+      ∃ v', (∀ x ∈ xs, v' x = v x) ∧ THolds N σA v' i { tr with filter := f' } := by
+  intro v i hb
+  obtain ⟨φ0, h0, hs⟩ := strip_sat (S := S) (N := N) f hf
+  obtain ⟨v', hag, hs'⟩ := hs _ v i hb
+  have hσ : φ0.sat σA v' i := (main_trigger_withObl hC h0 hres hΓ hinj hinj' v' i).1 hs'
+  exact ⟨v', fun x hx => hag x (hdisj x hx), now_trigger hN hok hn hpast hmp σA v' i ⟨φ0, h0, hσ⟩⟩
 
 end EnfflashVerified

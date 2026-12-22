@@ -727,7 +727,8 @@ is left relates them to the formula the compiler was given.
   row on the output trace wherever its trigger holds (`kept_let_row`,
   `Proof/Compiler/KeptLet.lean`, with `let_def_means`); where a let's formula holds, so does
   the trigger of its definition (`now_trigger`); and these give the meaning a caused let
-  needs (`let_means_plus`), given that its body's models give its formula's on `σA`.
+  needs (`let_means_plus`), given that its body's models give its formula's on `σA`, which
+  `now_body` shows for a `.now` let (`strip_sat`, `main_trigger_withObl`, `now_trigger`).
 
   Left for `Covered`: discharging `ex_delay`'s hypotheses, the agreement of `S'` with the
   engine's structure on triggers (`htrans`, `SameAt`); then `OblSem` (`oblsem_list`, the lets'
