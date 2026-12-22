@@ -4,6 +4,7 @@
   and the body's trigger hold, so does the guarded one (`guarded_trigger`).
 -/
 import Proof.Compiler.FilterLet
+import Proof.Logic.Lets
 
 namespace EnfflashVerified
 open Paper Efc LoadProof
@@ -177,5 +178,39 @@ theorem let_body_reserved {tnf : Enf.TNFormula} (h : EF.letTriggersReservedOk tn
       simp only [List.tail_cons, List.all_eq_true] at this
       simpa using this n (mem_fNamesL.2 ⟨f, hf', hn⟩)
   simpa [EF.reservedName] using key
+
+end EnfflashVerified
+
+namespace EnfflashVerified
+open Paper Efc Logic
+
+variable {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
+
+theorem evalList_vars {Voc : Vocabulary} {w : Val Voc} : ∀ {xs : List Voc.𝕍} {ds : List Voc.𝔻},
+    xs.map w = ds.map some → Term.evalList w (xs.map Term.var) = some ds
+  | [], [], _ => rfl
+  | [], _ :: _, h => by cases h
+  | _ :: _, [], h => by cases h
+  | x :: xs, d :: ds, h => by
+    simp only [List.map_cons, List.cons.injEq] at h
+    simp [Term.evalList, Term.eval, h.1, evalList_vars h.2]
+
+/-- **A request asked is its predicate.** -/
+theorem asked_pred {σ : Str S.voc.toSignature} {e : S.voc.ℰ} {xs : List S.voc.𝕍} {i : ℕ} {w : Val S.voc}
+    (h : Asked σ e xs i w) : (UFormula.pred e (xs.map Term.var)).sat σ w i := by
+  obtain ⟨ds, hds, ev, hev, he, ha⟩ := h
+  exact ⟨ds, evalList_vars hds, ev, hev, he, ha⟩
+
+/-- The request of a let, as `typeLetAuxSols` writes it, stands for its predicate on the
+    parameters. -/
+theorem request_formula (n : String) (args : List (Efc.TVar × Option Efc.Ty)) :
+    formula (S := S) N (Enf.mkF (.pred n (args.map fun a => Enf.dummyVar a.1))) =
+      some (.pred (N.ev n) ((args.map fun a => N.var a.1).map Term.var)) := by
+  simp only [Enf.mkF, formula, form, Option.some.injEq, UFormula.pred.injEq, true_and]
+  induction args with
+  | nil => rfl
+  | cons a rest ih =>
+    simp only [Enf.dummyVar] at ih
+    simp only [List.map_cons, terms, term, Enf.dummyVar, ih]
 
 end EnfflashVerified
