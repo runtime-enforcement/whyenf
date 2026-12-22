@@ -746,7 +746,8 @@ def letsScoped : List (LetDef TVar) → Bool
 /-- What the proof of the front end's output needs: `cleanOk`, no aggregation or let left in the
     formula and the bodies (`plain`), and bodies that use only earlier lets. -/
 def frontOutOk (lf : LFormula TVar) : Bool :=
-  cleanOk lf && lf.formula.plain && lf.lets.all (·.body.plain) && letsScoped lf.lets
+  cleanOk lf && lf.formula.plain && lf.lets.all (·.body.plain) && letsScoped lf.lets &&
+    lf.lets.all fun d => (fv d.body).all fun x => (d.args.map (·.1)).contains x
 
 /-- `lformula`, if its passes pass the fragment's checks. -/
 def lformulaChecked (fixSince moderate : Bool) (f : TyFormula) : Except String (LFormula TVar) := do

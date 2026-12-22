@@ -1859,10 +1859,17 @@ def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : B
   if strict && !polsOk tnf then throw "the polarities of the lets are not closed"
   compile sg py tnf
 
-/-- `letPols` is closed on `lf`'s formula and lets. -/
+/-- No body has an occurrence of its own let or of a later one. -/
+def occsScoped : List (Efc.LetDef TVar) → Bool
+  | [] => true
+  | d :: ds => ([true, false].all fun q => (F.occs q d.body).all fun rq => (d :: ds).all (·.name != rq.1)) &&
+      occsScoped ds
+
+/-- `letPols` is closed on `lf`'s formula and lets, whose bodies occur only in later lets. -/
 def polsFrontOk (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
   let pols := letPols tnf
-  (F.occs true lf.formula).all pols.contains && lf.lets.all fun d =>
+  (F.occs true lf.formula).all pols.contains && occsScoped lf.lets && decide (lf.lets.map (·.name)).Nodup &&
+  lf.lets.all fun d =>
     [true, false].all fun q => !pols.contains (d.name, q) || (F.occs q d.body).all pols.contains
 
 /-- `compileChecked`, strict, on the enforcement result of the front end's output `lf`. -/
