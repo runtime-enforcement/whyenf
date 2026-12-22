@@ -594,6 +594,23 @@ def F.hasPrimeL : List (F ν Unit) → Bool
 end
 
 mutual
+/-- An aggregation occurs. -/
+def F.hasAgg : F ν Unit → Bool
+  | .mk f _ => Form.hasAgg f
+def Form.hasAgg : Form ν Unit → Bool
+  | .agg .. | .top .. => true
+  | .TT | .FF | .eqConst .. | .pred .. => false
+  | .pred' _ _ f => F.hasAgg f
+  | .flet _ _ _ f g | .flet' _ _ _ f g | .imp _ f g | .since _ _ f g | .until _ _ f g => F.hasAgg f || F.hasAgg g
+  | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f
+  | .once _ f | .eventually _ f | .historically _ f | .always _ f | .type f _ | .label _ f => F.hasAgg f
+  | .and _ fs | .or _ fs => F.hasAggL fs
+def F.hasAggL : List (F ν Unit) → Bool
+  | [] => false
+  | f :: fs => F.hasAgg f || F.hasAggL fs
+end
+
+mutual
 /-- The number of `flet`s. -/
 def F.fletCount : F ν Unit → Nat
   | .mk f _ => Form.fletCount f
@@ -634,6 +651,8 @@ end
 def pullChecks (fixSince : Bool) (f7 : TyFormula) : Except String Unit := do
   if fixSince then throw "fixSince is not in the fragment"
   if F.hasPrime f7 then throw "pred' or flet' before pullLets"
+  if F.hasAgg f7 then throw "an aggregation before pullLets"
+  if !oneTypeEach f7 then throw "a variable name has two types before pullLets"
   if !(fv f7).isEmpty then throw "the formula has free variables"
   let (lets, g) ← (pullLets false [] f7).run' 0
   if F.fletCount f7 != (lets.filter (·.enftype.isSome)).length then throw "pullLets inlined a let"
