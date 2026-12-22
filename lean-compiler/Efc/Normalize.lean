@@ -506,6 +506,18 @@ def prepull (moderate : Bool) (f : G ν) (n : Nat := 8) : Except String (G ν) :
      fun f => pure (simplify f), fun f => pure (acSimplify f)]
   (passes.take n).foldlM (fun f p => p f) f
 
+/-- A full `□` dropped. -/
+def stripOne (f : G ν) : G ν :=
+  match f.form with
+  | .always itv g => if itv.isFull then g else f
+  | _ => f
+
+/-- The last step of `lformula`: a full `□` dropped, at the top or in a top conjunction. -/
+def stripAlways (f : G ν) : G ν :=
+  match f.form with
+  | .and s fs => dummy (.and s (fs.map stripOne))
+  | _ => stripOne f
+
 /-- `Lformula.make`. -/
 def lformula (fixSince moderate : Bool) (f : G ν) : Except String (LFormula ν) := do
   let origin := f
@@ -518,12 +530,7 @@ def lformula (fixSince moderate : Bool) (f : G ν) : Except String (LFormula ν)
   let (lets, f) ← (pullLets fixSince [] f).run' 0
   let f := acSimplify f
   let lets := lets.map fun le => { le with body := acSimplify le.body }
-  let f := match f.form with
-    | .always itv g => if itv.isFull then g else f
-    | .and s fs => dummy (.and s (fs.map fun g => match g.form with
-        | .always itv h => if itv.isFull then h else g
-        | _ => g))
-    | _ => f
+  let f := stripAlways f
   return { lets, formula := f, origin }
 
 end
