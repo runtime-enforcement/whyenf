@@ -658,6 +658,11 @@ is left relates them to the formula the compiler was given.
   `S' = withObl B Γ` when no let of `Γ` is a request event and each request event has one
   obligation.
 
+  Main triggers hold alike on `S' = withObl σ Γ` and `σ` (`trigger_withObl`): the names of a
+  translated formula are those of `fNames` (`formula_names`, `Proof/Compiler/FormNames.lean`),
+  and the compiler now rejects main triggers that read an obligation (`compile_reserved`;
+  `reserved_ne` turns the check into distinct names).
+
   Left for `Covered`: discharging `ex_delay`'s hypotheses, the agreement of `S'` with the
   engine's structure on triggers (`htrans`, `SameAt`); then `OblSem` (`oblsem_list`, the lets'
   clauses, with obligations asked on the structure without virtual events), `Mean.Arity`, and

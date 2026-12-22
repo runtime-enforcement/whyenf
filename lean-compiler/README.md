@@ -231,6 +231,17 @@ by the formula as such), and the loader fails on a rule that is in no section (i
 run). After loading an excuse, the loader numbers its variables explicitly (they have numbers
 already, so nothing is renumbered: this makes the fact easy to prove). No test program fails either.
 
+## Added checks: names of obligations
+
+`compile` fails if an event of the signature or a let has, sanitized, a name that starts with
+`Cau_` or `Sup_` (`reservedOk`): the obligation events of the lets have such names, and a user
+event `Cau_x` was silently merged with the obligation of the let `x` (`syntheticDecls` declares
+a synthetic event only if no event has its name). It also fails if a trigger of a clause of the
+formula reads such a name (`triggersReservedOk`, on the first `mainCount` clauses of the
+extracted formula; the clauses of the lets read their own obligation, as a guard). The proof
+needs both: the structure of the proof adds virtual obligation events, which triggers must not
+see. No test program changes.
+
 ## The check: termination of `fixpoint` sections, finitely many values
 
 `Check.flowOk l stable` (run by `Check.run` with the functions declared strict in the
