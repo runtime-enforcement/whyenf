@@ -108,3 +108,47 @@ theorem now_trigger (hN : DomOk N) {ctx : Enf.Ctx} {m : Enf.LetMap} {vars : Opti
   exact h
 
 end EnfflashVerified
+
+namespace EnfflashVerified
+open Paper Efc
+
+variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
+
+theorem stripExists_ex (x : Efc.TVar) (g : Enf.TF) (u : Unit) :
+    Enf.stripExists (.mk (.exists x g) u) = Enf.stripExists g := by
+  simp only [Enf.stripExists, Efc.allExists]
+  rcases h : (Efc.allExists g).2 with _ | ⟨f, fs⟩
+  · simp
+  · simp [List.getLast?_cons]
+
+theorem stripExists_other (f : Efc.Form Efc.TVar Unit) (u : Unit) (h : ∀ x g, f ≠ .exists x g) :
+    Enf.stripExists (.mk f u) = .mk f u ∧ (Efc.allExists (.mk f u)).1 = [] := by
+  cases f <;> first | exact absurd rfl (h _ _) | simp [Enf.stripExists, Efc.allExists]
+
+/-- **A model of a formula extends to one of the formula without its leading existentials**,
+    changing only the variables they bind. -/
+theorem strip_sat : ∀ (f : Enf.TF) {φ : UFormula S.voc}, formula N f = some φ →
+    ∃ φ0, formula N (Enf.stripExists f) = some φ0 ∧ ∀ (σ : Str S.voc.toSignature) v i, φ.sat σ v i →
+      ∃ v', (∀ y, y ∉ (Efc.allExists f).1.map N.var → v' y = v y) ∧ φ0.sat σ v' i
+  | .mk (.exists x g) u, φ, h => by
+    simp only [formula, form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨φg, hg, rfl⟩ := h
+    obtain ⟨φ0, h0, hs⟩ := strip_sat g hg
+    refine ⟨φ0, by rw [stripExists_ex]; exact h0, fun σ v i ⟨d, hd⟩ => ?_⟩
+    obtain ⟨v', hag, hs'⟩ := hs σ _ i hd
+    refine ⟨v', fun y hy => ?_, hs'⟩
+    simp only [Efc.allExists, List.map_cons, List.mem_cons, not_or] at hy
+    rw [hag y hy.2]
+    simp [Val.upd, hy.1]
+  | .mk (.TT) u, φ, h | .mk .FF u, φ, h | .mk (.eqConst ..) u, φ, h | .mk (.pred ..) u, φ, h
+  | .mk (.pred' ..) u, φ, h | .mk (.flet ..) u, φ, h | .mk (.flet' ..) u, φ, h | .mk (.agg ..) u, φ, h
+  | .mk (.top ..) u, φ, h | .mk (.neg ..) u, φ, h | .mk (.and ..) u, φ, h | .mk (.or ..) u, φ, h
+  | .mk (.imp ..) u, φ, h | .mk (.forall ..) u, φ, h | .mk (.prev ..) u, φ, h | .mk (.next ..) u, φ, h
+  | .mk (.once ..) u, φ, h | .mk (.eventually ..) u, φ, h | .mk (.historically ..) u, φ, h
+  | .mk (.always ..) u, φ, h | .mk (.since ..) u, φ, h | .mk (.until ..) u, φ, h | .mk (.type ..) u, φ, h
+  | .mk (.label ..) u, φ, h => by
+    refine ⟨φ, ?_, fun σ v i hs => ⟨v, fun _ _ => rfl, hs⟩⟩
+    simp only [Enf.stripExists, Efc.allExists, List.getLast?_nil, Option.getD_none]
+    exact h
+
+end EnfflashVerified
