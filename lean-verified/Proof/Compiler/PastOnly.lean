@@ -3,6 +3,7 @@
   only the operators it handles) as it is (`makePastOnly_past`).
 -/
 import Proof.Compiler.Normalize
+import Proof.Compiler.Clause
 
 namespace EnfflashVerified
 open Efc
@@ -83,5 +84,27 @@ theorem makePastOnlyL_past : ∀ (fs : List Enf.TF), PastL fs = true → ∀ p, 
     simp [Enf.makePastOnlyL, makePastOnly_past f h.1, makePastOnlyL_past fs h.2, bind, Except.bind, pure,
       Except.pure]
 end
+
+end EnfflashVerified
+
+namespace EnfflashVerified
+open Paper Efc
+
+variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
+
+/-- **Where a let's formula holds, so does the trigger of its definition** (`typeLet`'s
+    `.now` switch: the formula normalized, and its filter made past-only, which a past-only
+    filter is already). -/
+theorem now_trigger (hN : DomOk N) {ctx : Enf.Ctx} {m : Enf.LetMap} {vars : Option (List Efc.TVar)}
+    {g0 : Enf.TF} {tr : Enf.Trigger} (hok : Ok (S := S) N g0)
+    (hn : Enf.normalizeTrigger ctx m vars (Enf.Trigger.make g0) true = .possible [tr])
+    (hpast : Past tr.filter = true) {f' : Enf.TF} (hmp : Enf.makePastOnly true tr.filter = .ok f')
+    (σ : Str S.voc.toSignature) (v : Val S.voc) (i : ℕ) (hs : T (S := S) N g0 σ v i) :
+    THolds N σ v i { tr with filter := f' } := by
+  rw [makePastOnly_past _ hpast true] at hmp
+  cases hmp
+  have hok0 : TOk (S := S) N (Enf.Trigger.make g0) := ⟨fun l hl => by simp [Enf.Trigger.make] at hl, hok⟩
+  have h := ((normalize_iff hN hok0 hn).2 σ v i).2 ⟨.inl rfl, hs⟩
+  exact h
 
 end EnfflashVerified
