@@ -648,8 +648,17 @@ is left relates them to the formula the compiler was given.
   that the rule's effect, with its own excuse `ξ'`, give the clause's effect: `keep_eff` proves
   it when `ξ'` gives the clause's excuse; `ξ' = ⊥` where the rule has no excuse (then
   `RuleOk.exDelay`/`exNext` hold as excuse `0` never applies), the held excuse otherwise.
-  Left for `Covered`: the held case of `keep_eff` (the free variables of `◇ψ` are those of
-  the validation filter), discharging `ex_delay`'s hypotheses, the agreement of `S'` with the
+  The held case of `keep_eff` is `held_xi_keep` (`Proof/Compiler/HeldVars.lean`): the free
+  variables of the held formula are the held let's arguments (`heldSpec_vars`), which the
+  validation filter looks up, and the loader numbers every variable of the filter below
+  `fresh` (`ExcuseIs`). Where the guard `¬x(ts)` of an obligation rule fails, `Cau_x(ts)`
+  holds on `S'` (`obl_guard`, `Proof/Compiler/OblGuard.lean`, through `san`/`dropPrefix`).
+  `LetObl` now asks on a base structure `B` (the engine's own events) and needs `AskedIn S' B`:
+  every request in `S'` is one in `B` or is already met; `withObl_askedIn` gives it for
+  `S' = withObl B Γ` when no let of `Γ` is a request event and each request event has one
+  obligation.
+
+  Left for `Covered`: discharging `ex_delay`'s hypotheses, the agreement of `S'` with the
   engine's structure on triggers (`htrans`, `SameAt`); then `OblSem` (`oblsem_list`, the lets'
   clauses, with obligations asked on the structure without virtual events), `Mean.Arity`, and
   C4.
