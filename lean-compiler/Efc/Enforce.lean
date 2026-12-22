@@ -1074,6 +1074,7 @@ def replaySols (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) (v : Sols) : Exce
   match v with
   | .impossible e => pure (.impossible e)
   | .possible sols => do
+    if !f.plain then throw s!"enforcing a formula with an aggregation or a let inside: {Sexp.render (toSexp f)}"
     let sols ← sols.mapM fun (cs, c, d) => do
       match replay ctx m t f d with
       | some cs' =>

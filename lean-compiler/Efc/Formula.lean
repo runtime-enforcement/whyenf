@@ -320,6 +320,25 @@ end
 
 end
 
+/-! ### Plain formulas: no aggregation, table operator or let inside -/
+
+mutual
+def F.plain {ν ι : Type} : F ν ι → Bool
+  | .mk form _ => Form.plain form
+
+def Form.plain {ν ι : Type} : Form ν ι → Bool
+  | .TT | .FF | .eqConst .. | .pred .. | .pred' .. => true
+  | .agg .. | .top .. | .flet .. | .flet' .. => false
+  | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f | .once _ f | .eventually _ f
+  | .historically _ f | .always _ f | .type f _ | .label _ f => F.plain f
+  | .and _ fs | .or _ fs => F.plainList fs
+  | .imp _ f g | .since _ _ f g | .until _ _ f g => F.plain f && F.plain g
+
+def F.plainList {ν ι : Type} : List (F ν ι) → Bool
+  | [] => true
+  | f :: fs => F.plain f && F.plainList fs
+end
+
 /-! ### AC simplification (`ac_simplify`) -/
 
 def Interval.isFull : Interval → Bool
