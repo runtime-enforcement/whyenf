@@ -719,7 +719,8 @@ is left relates them to the formula the compiler was given.
 
   For the lets' meaning: `normalize_iff` (`Proof/Compiler/Normalize.lean`) proves that
   `normalizeTrigger` (with `p = true`, as `typeLet` uses it) keeps the meaning of the trigger,
-  from `pullGuard_ok` and `pullGuard_rev`.
+  from `pullGuard_ok` and `pullGuard_rev`; `makePastOnly` (now total) leaves a past-only
+  filter as it is (`makePastOnly_past`, `Proof/Compiler/PastOnly.lean`).
 
   Left for `Covered`: discharging `ex_delay`'s hypotheses, the agreement of `S'` with the
   engine's structure on triggers (`htrans`, `SameAt`); then `OblSem` (`oblsem_list`, the lets'
