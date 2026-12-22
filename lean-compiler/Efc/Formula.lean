@@ -345,9 +345,7 @@ def removeSubsumed (partsOf : F ν ι → List (F ν ι)) (fs : List (F ν ι)) 
     if ifs.any (fun (g, j) => j != i && (partsOf g).all (fun c => fp.contains c) &&
         ((partsOf g).length < fp.length || j < i)) then none else some f
 
-def unpr' (f : F ν ι) : Form ν ι := match f.form with
-  | .pred' _ _ g => g.form
-  | x => x
+def unpr' (f : F ν ι) : Form ν ι := f.form
 
 def isTT : Form ν ι → Bool | .TT => true | _ => false
 def isFF : Form ν ι → Bool | .FF => true | _ => false

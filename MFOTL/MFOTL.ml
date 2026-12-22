@@ -1028,7 +1028,8 @@ module Make
             && (List.length (parts_of g) < List.length fp || j < i))))
 
   let rec ac_simplify_core =
-    let unpr' f = match f.form with Predicate' (_, _, f) -> f.form | _ -> f.form in
+    (* a predicate is not replaced by its definition: it means its event *)
+    let unpr' f = f.form in
     let or_bool f g = match unpr' f with TT -> TT | FF -> FF | _ -> g f in
     function
     | TT -> TT
