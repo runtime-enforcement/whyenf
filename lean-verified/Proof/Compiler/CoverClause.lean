@@ -90,3 +90,75 @@ theorem covered_clause (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     (fun v i hv => rule_covers S hok hr hr₀ hl hb hv) hstart hsv hsf hpar hobl ξ' hξ
 
 end EnfflashVerified
+
+namespace EnfflashVerified
+open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
+open EnfflashCore.Ext
+
+variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names Efc.TVar V} {l : Efc.Core.Loaded}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
+  {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
+
+/-- The excuse of a clause without a held let: `⊥`. -/
+theorem xi_none (hp : liftProgram l.prog = some prog) (h0 : l.prog.excuses[0]? = some [])
+    {s0 sf : Load.St} {rd : EF.RuleDef} {cr : Core.Rule} (hof : RuleOf s0 sf l.prog.excuses rd cr)
+    (hv : rd.validate = none) (S' : Str S.voc.toSignature) :
+    ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
+      (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
+      ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
+      (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
+      (∀ (v w : Paper.Val S.voc) j, (∀ y ∈ Vs, v y = w y) → (UFormula.neg .top).sat S' v j →
+        (UFormula.neg .top).sat S' w j) ∧
+      (∀ N, (whenBack er.when).1 = none → (whenBack er.when).2 = some N → ∀ j v, v.Covers Vs →
+        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
+        (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
+          (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall (j + N))
+            (τI _ Cau Sup hρ hall (j + N))) v → (UFormula.neg .top).sat S' v j) ∧
+      (∀ N, (whenBack er.when).1 = some N → ∀ j n v, v.Covers Vs →
+        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
+        j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N) →
+        (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
+          (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N)) v →
+          (UFormula.neg .top).sat S' v j) :=
+  fun k hl hxk Vs _ _ => excuse_none S hp h0 hof hv hl hxk S' Vs
+
+/-- The excuse of a clause with a held let: the clause's own, `◇_I ψ`; its `exDelay` given. -/
+theorem xi_held (hN : DomOk N) (hid : IdentVar N) (hC : Compat M N) {ctx : Enf.Ctx} {m : Enf.LetMap}
+    {e : Enf.Effect} {hh : Enf.Held} (hhe : EF.Effect.held e = some hh) {lf : LEff S.voc}
+    (hcorr : EffCorr N ctx m e lf) (hha : ∀ x ∈ EF.tesVars (hh.args.map EF.termToEf), x ≠ "_held")
+    {trig : EF.EClause} {labelOf : String → Option String} {r : EF.RuleDef}
+    (hr : EF.effectRule labelOf trig e = some r) {known : List String} {σ : Str S.voc.toSignature}
+    {r' : EF.RuleDef} (href : RuleRef M σ (EF.guardObligation known r) r') {s0 sf : Load.St}
+    {cr : Core.Rule} (hof : RuleOf s0 sf l.prog.excuses r' cr) (hnow : cr.when = .now → r'.validate = none)
+    (hA : Agree M sf) (S' : Str S.voc.toSignature)
+    (hexd : ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
+      (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
+      ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
+      ∀ N, (whenBack er.when).1 = some N → ∀ j n v, v.Covers Vs →
+        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
+        j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N) →
+        (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
+          (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N)) v →
+          lf.xi.sat S' v j) :
+    ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
+      (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
+      ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
+      (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
+      (∀ (v w : Paper.Val S.voc) j, (∀ y ∈ Vs, v y = w y) → lf.xi.sat S' v j → lf.xi.sat S' w j) ∧
+      (∀ N, (whenBack er.when).1 = none → (whenBack er.when).2 = some N → ∀ j v, v.Covers Vs →
+        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
+        (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
+          (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall (j + N))
+            (τI _ Cau Sup hρ hall (j + N))) v → lf.xi.sat S' v j) ∧
+      (∀ N, (whenBack er.when).1 = some N → ∀ j n v, v.Covers Vs →
+        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
+        j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N) →
+        (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
+          (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N)) v →
+          lf.xi.sat S' v j) := by
+  intro er k hl hxk Vs hb hn
+  refine ⟨held_xi_exfv hN hid hC hhe hcorr hha hr href hof hA hn S', fun N _ h2 => ?_, hexd k hl hxk Vs hb⟩
+  rw [(held_when hhe hr href hof hnow hl).1] at h2; cases h2
+
+end EnfflashVerified
