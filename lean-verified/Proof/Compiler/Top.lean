@@ -230,8 +230,8 @@ theorem let_obl_of_cu (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = 
     (hcu : CoveredUnder S (readback S l prog kinds ws tpv) Cau Sup hρ hall (withObl σA Γ) C
       (fun i w => Asked σA ob.2.1 xs i w ∧ Logic.Pending (withObl σA Γ) ob xs i w)) :
     LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob :=
-  ⟨xs, body, 𝒞, C, hnd, hlen, hfv, hcl, hmean, hrw, hC𝒞, withObl_askedIn hob hdis hfun,
-    satrel_under S table hok hAg hp hk hr hρ hall hAr (S' := withObl σA Γ) hτ hcu⟩
+  ⟨withObl_askedIn hob hdis hfun, .inr ⟨xs, body, 𝒞, C, hnd, hlen, hfv, hcl, hmean, hrw, hC𝒞,
+    satrel_under S table hok hAg hp hk hr hρ hall hAr (S' := withObl σA Γ) hτ hcu⟩⟩
 
 /-- **The obligation of a caused `since` let** (`0 ∈ I`): its clauses cause the right side, where the let does not hold yet. -/
 theorem let_obl_since_cau (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
@@ -502,5 +502,12 @@ theorem let_obl_since_sup (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
 theorem once_lift {Γ₀ : Set (Obl S.voc)} {P : Paper.Str S.voc.toSignature → Prop} {I : Paper.Interval}
     (hI : 0 ∈ I) {φ : UFormula S.voc} {𝒞 : Logic.CSet S.voc} (h : Rw Γ₀ P .C φ 𝒞) :
     Rw Γ₀ P .C (UFormula.since I .top φ) 𝒞 := .sinceC0 hI h
+
+/-- **An obligation the engine never asks** needs nothing of its let. -/
+theorem let_obl_never {σA : Str S.voc.toSignature} {Γ : Set (Obl S.voc)} {Γ₀ : Set (Obl S.voc)}
+    {P : Paper.Str S.voc.toSignature → Prop} {dl : ℕ → ℕ} {ob : Obl S.voc} (hob : ob ∈ Γ)
+    (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1) (hfun : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.2.1 = o'.2.1 → o = o')
+    (hna : NeverAsked σA ob) : LetObl (withObl σA Γ) σA dl Γ₀ P ob :=
+  ⟨withObl_askedIn hob hdis hfun, .inl hna⟩
 
 end EnfflashVerified

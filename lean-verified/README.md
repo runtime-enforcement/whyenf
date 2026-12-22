@@ -794,6 +794,8 @@ is left relates them to the formula the compiler was given.
   params; the compiler makes a let with an exact clause a filter) and `rebuildNow`'s checks;
   `checked_main` is about `compileChecked (strict := true)` (see the verified fragment in
   `lean-compiler/README.md`): obligated `.now` lets have past-only switches.
+  `LetObl` asks nothing of an obligation the base structure never asks (`NeverAsked`,
+  `let_obl_never`): `replay_sound` puts `Cau_x` and `Sup_x` in Γ for every let, most never asked.
   **C4 for `.now` lets** (`NowBody.lean`): `now_switch_body_plus`/`now_switch_body_minus` move
   `LetMeansFor` from the closure of a past-only switch to the let's body (`normalize_iff`,
   `strip_intro`, `strip_sat_total`; valuations made total with `Val.ext`).

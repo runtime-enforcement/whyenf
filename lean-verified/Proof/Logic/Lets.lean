@@ -56,20 +56,30 @@ def AskedIn (S B : Str Voc.toSignature) (ob : Obl Voc) : Prop :=
       (ob.2.2 = .plus ∧ ∃ ev ∈ S.D i, ev.e = ob.1 ∧ ev.args = ds) ∨
       (ob.2.2 = .minus ∧ ¬ ∃ ev ∈ S.D i, ev.e = ob.1 ∧ ev.args = ds)
 
+/-- The obligation `ob` is never asked in the base structure `B`. -/
+def NeverAsked (B : Str Voc.toSignature) (ob : Obl Voc) : Prop :=
+  ∀ i ds, ¬ ∃ ev ∈ B.D i, ev.e = ob.2.1 ∧ ev.args = ds
+
 /-- The let of the obligation `ob` is enforced by its own clauses, with the obligations `Γ₀`,
-    where `ob` is asked in the base structure `B` and is not met yet. -/
+    where `ob` is asked in the base structure `B` and is not met yet; nothing is needed of an
+    obligation that `B` never asks. -/
 def LetObl (S B : Str Voc.toSignature) (dl : ℕ → ℕ) (Γ₀ : Set (Obl Voc)) (P : Str Voc.toSignature → Prop)
     (ob : Obl Voc) : Prop :=
+  AskedIn S B ob ∧ (NeverAsked B ob ∨
   ∃ (xs : List Voc.𝕍) (body : UFormula Voc) (𝒞 : CSet Voc) (C : Set (LClause Voc)),
     xs.Nodup ∧ Voc.ι ob.2.1 = xs.length ∧ body.fv ⊆ {x | x ∈ xs} ∧ Clean body {x | x ∈ xs} ∧
-    LetMeansFor S ob.2.2 ob.1 xs body ∧ Rw Γ₀ P (Mode.ofSign ob.2.2) body 𝒞 ∧ C ∈ 𝒞 ∧ AskedIn S B ob ∧
-    ∀ i, ∀ c ∈ C, SatRel S dl (fun w => Asked B ob.2.1 xs i w ∧ Pending S ob xs i w) c i
+    LetMeansFor S ob.2.2 ob.1 xs body ∧ Rw Γ₀ P (Mode.ofSign ob.2.2) body 𝒞 ∧ C ∈ 𝒞 ∧
+    ∀ i, ∀ c ∈ C, SatRel S dl (fun w => Asked B ob.2.1 xs i w ∧ Pending S ob xs i w) c i)
 
 theorem oblsem_one {S B : Str Voc.toSignature} {dl : ℕ → ℕ} {Γ₀ : Set (Obl Voc)} (hOS : OblSem S Γ₀)
     {P : Str Voc.toSignature → Prop} (hP : P S) {ob : Obl Voc} (h : LetObl S B dl Γ₀ P ob) : OblSem S {ob} := by
   intro o ho i ds hev0
   rw [Set.mem_singleton_iff] at ho; subst ho
-  obtain ⟨xs, body, 𝒞, C, hnd, har, hfv, hcl, hmean, hrw, hC, hin, hsat⟩ := h
+  obtain ⟨hin, hna | ⟨xs, body, 𝒞, C, hnd, har, hfv, hcl, hmean, hrw, hC, hsat⟩⟩ := h
+  · rcases hin i ds hev0 with hev | ⟨hpl, hx⟩ | ⟨hmi, hx⟩
+    · exact absurd hev (hna i ds)
+    · exact ⟨fun _ => hx, fun hm => (by rw [hpl] at hm; cases hm)⟩
+    · exact ⟨fun hp => (by rw [hmi] at hp; cases hp), fun _ => hx⟩
   rcases hin i ds hev0 with hev | ⟨hpl, hx⟩ | ⟨hmi, hx⟩
   rotate_left
   · exact ⟨fun _ => hx, fun hm => (by rw [hpl] at hm; cases hm)⟩
