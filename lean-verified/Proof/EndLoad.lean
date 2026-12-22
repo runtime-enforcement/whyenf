@@ -89,6 +89,8 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
       ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
       (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
       (σA : Str S.voc.toSignature) (Γ : Set (Obl S.voc)),
+      (∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
+        EffRule M σA known pg tnf' e rd) →
       ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
       ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
@@ -140,7 +142,8 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
       ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0) (known := known)
     (fun σA hQ cl hcl e he _ hc => HR hN1 hN2 hNI0 (fun a0 ha hn i => (hQ a0 ha hn i).1)
       (fun a0 ha hn i => (hQ a0 ha hn i).2) cl hcl e he hc)
-    hsv hexd ?_
+    hsv (fun {_ _ _ _ _} he hc hro {_} hρ hall σA Γ hER => hexd he hc hro hρ hall σA Γ (fun items' pc' known' hst' => by
+      rw [hst] at hst'; cases hst'; exact hER)) ?_
   intro ρ hρ hall
   obtain ⟨σA, σP, Γ, P, hQ, rest⟩ := hrun hρ hall
   exact ⟨σA, σP, Γ, P, hQ items perClause known hst, rest⟩

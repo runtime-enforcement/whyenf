@@ -19,6 +19,12 @@ variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names Efc.TVar V} {l : Efc.
   {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
   {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
 
+/-- **The rule `rd` of the program is the one compiled from the effect `e`** of a clause of `tnf`. -/
+def EffRule {S : Sem V} (M : EFNames V) (σA : Str S.voc.toSignature) (known : List String) (pg : EF.Program)
+    (tnf : Enf.TNFormula) (e : Enf.Effect) (rd : EF.RuleDef) : Prop :=
+  ∃ cl ∈ tnf.clauses, e ∈ cl.effects ∧ ∃ trig labelOf r, EF.triggerToClause cl.trigger = .ok trig ∧
+    EF.effectRule labelOf trig e = some r ∧ RuleRef M σA (EF.guardObligation known r) rd ∧ rd ∈ pg.rules
+
 theorem validate_none {known : List String} {r rd : EF.RuleDef} {σ : Str S.voc.toSignature}
     (href : RuleRef M σ (EF.guardObligation known r) rd) {labelOf : String → Option String}
     {trig : EF.EClause} {e : Enf.Effect} (hre : EF.effectRule labelOf trig e = some r)
@@ -95,6 +101,7 @@ theorem covered_one (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = tr
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hexd : ∀ {e : Enf.Effect} {hh : Enf.Held} {lf : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
       EF.Effect.held e = some hh → EffCorr N ctx m e lf → RuleOf s0 sf l.prog.excuses rd cr →
+      EffRule M σA known pg tnf e rd →
       ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
       ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
@@ -147,7 +154,7 @@ theorem covered_one (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = tr
       (held_xi_keep hN hid hC hh hec hre href hof hA hoksf
         (fun x hx => (heldArgs_mem hha hcl' he hh x hx).2) _)
       (xi_held S hN hid hC hh hec (fun x hx => (heldArgs_mem hha hcl' he hh x hx).1) hre href hof hnow hA _
-        (hexd hh hec hof))
+        (hexd hh hec hof ⟨cl, hcl', he, trig, labelOf, r, ht, hre, href, hrd⟩))
 
 /-- **`Covered` for the clauses the main clauses cover.** -/
 theorem covered_main (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
@@ -181,6 +188,7 @@ theorem covered_main (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hexd : ∀ {e : Enf.Effect} {hh : Enf.Held} {lf : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
       EF.Effect.held e = some hh → EffCorr N ctx m e lf → RuleOf s0 sf l.prog.excuses rd cr →
+      EffRule M σA known pg tnf e rd →
       ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
       ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
@@ -237,6 +245,7 @@ theorem covered_let (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = tr
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hexd : ∀ {e : Enf.Effect} {hh : Enf.Held} {lf : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
       EF.Effect.held e = some hh → EffCorr N ctx m e lf → RuleOf s0 sf l.prog.excuses rd cr →
+      EffRule M σA known pg tnf e rd →
       ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
       ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
@@ -299,6 +308,7 @@ theorem let_obl (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hexd : ∀ {e : Enf.Effect} {hh : Enf.Held} {lf : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
       EF.Effect.held e = some hh → EffCorr N ctx m e lf → RuleOf s0 sf l.prog.excuses rd cr →
+      EffRule M σA known pg tnf e rd →
       ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
       ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →

@@ -964,6 +964,9 @@ is left relates them to the formula the compiler was given.
   loaded relations and its comparison events are `T`'s.
   `hsv`, `hinj`, `hinj'` are discharged too (`mkNames_var_unique`, `mkNames_rel_unique`), given
   that the loader numbers `_start` (or it is in `Ys`) and `Cau_x`, `Sup_x` for `x ∈ Xs`.
+  `hexd` (the excuse of a deferred effect implies its `ξ`) is asked only of the rule `rd`
+  compiled from the effect `e` (`EffRule`, `CoverMain.lean`): stated for every rule it was
+  unsatisfiable, as the excuse of an unrelated rule says nothing of `e`.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The

@@ -78,6 +78,8 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.
       ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
       (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
       (σA : Str S.voc.toSignature) (Γ : Set (Obl S.voc)),
+      (∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
+        EffRule M σA known pg tnf' e rd) →
       ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
       ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
