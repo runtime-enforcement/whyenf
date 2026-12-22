@@ -510,8 +510,15 @@ is left relates them to the formula the compiler was given.
   `Xs` below its wildcards, `B`), the dropped lets' names unknown to the loader with numbers of
   their arity in `S`, the events of `σC` in loaded relations, the comparisons of `σC` and the
   comparison functions of `S` agreeing (`T`).
+  `AggVars.lean`, `agg_fv_eq`: the free variables of an aggregation are the same on both sides.
+  The compiler now checks that the guards of an aggregation's trigger (predicates with
+  variables and constants, or `x = c`) bind the same variables in every conjunction and that
+  its filter has no others, and records them in the item (`bodyVars`, not printed); the loader
+  checks that the variables of the clause it loads are these (both compilers; `.ef` and loaded
+  programs unchanged on all 332). So the trigger formula's free variables are those names
+  (`aggVars_fv`), and the engine's check makes the clause's free variables their numbers.
   Left for C2: the per-kind theorems applied to every definition of `load_out` (matching the
-  `DefOf`/`FilterOf` of each item with its `KindOf`), and `hfv` of aggregations.
+  `DefOf`/`FilterOf` of each item with its `KindOf`).
 * **C3, rules.** The compiler's solutions (clauses: a trigger and effects) come from `φ`
   by the rules of `Rw`. Either `Enf.aux` is proved to follow them, or it emits the
   derivation and a checker in Lean accepts it. Each rule of the program is then weaker

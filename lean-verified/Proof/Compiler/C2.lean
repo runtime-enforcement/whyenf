@@ -3,6 +3,7 @@
   `Assembly.lean` take, chosen from the compiled program and the loader's final state.
 -/
 import Proof.Compiler.Assembly
+import Proof.Compiler.AggVars
 
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std
@@ -149,5 +150,34 @@ theorem c2_global {S : EnfflashCore.Sem V} {prog : EF.Program} {items : List EF.
     exact sameAt_ext hspec hinj hcmpNm hdropNm
       (fun n hn => ⟨List.mem_append_right _ (mem_itemRelNames_clause hit' hc hn),
         fun ho => refsKept_items hk hit' hc hn ho⟩) i
+
+/-- The free variables of an aggregation are the same on both sides: those its trigger's guards
+    bind (`aggVars_fv`), recorded in the item, and those of the engine's clause, which its check
+    makes the loader's numbers of the same names. -/
+theorem agg_fv_eq {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V} (hC : Compat M N)
+    {sf : Load.St} (hoksf : Ok sf) (hAg : Agree M sf) {t : Efc.Enf.Trigger} {bv0 : List String}
+    (hbv0 : EF.aggBodyVars t = some bv0) {φ : UFormula S.voc} (hφ : formula N (EF.triggerFormula t) = some φ)
+    {bv : List String} (hset : (bv.all bv0.contains && bv0.all bv.contains) = true)
+    {vs : List Nat} (hcols : ColsIs sf bv vs) {ec : enfflash_core.eval.Clause V}
+    (hfvE : (Mean.clauseF (clauseBack S ec)).fv = {y | ∃ n ∈ vs, u32 n = some y}) :
+    (Mean.clauseF (clauseBack S ec)).fv = φ.fv ∧ ∀ y ∈ φ.fv, y.val < sf.fresh := by
+  have hfv := aggVars_fv hC hbv0 hφ
+  simp only [Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at hset
+  have key : ∀ y, (∃ n ∈ vs, u32 n = some y) ↔ ∃ s ∈ bv0, y = M.var s := by
+    intro y
+    constructor
+    · rintro ⟨n, hn, hy⟩
+      obtain ⟨s, hs, hsn⟩ := f2_right hcols n hn
+      exact ⟨s, hset.1 s hs, Option.some.inj (hy.symm.trans (hAg.var s n hsn))⟩
+    · rintro ⟨s, hs, rfl⟩
+      obtain ⟨n, hn, hsn⟩ := f2_left hcols s (hset.2 s hs)
+      exact ⟨n, hn, hAg.var s n hsn⟩
+  refine ⟨?_, fun y hy => ?_⟩
+  · ext y; rw [hfvE, hfv y]; exact key y
+  · obtain ⟨s, hs, rfl⟩ := (hfv y).1 hy
+    obtain ⟨n, hn, hsn⟩ := f2_left hcols s (hset.2 s hs)
+    have := (u32_some (hAg.var s n hsn)).1
+    have := hoksf.vars s n hsn; have := hoksf.apart
+    omega
 
 end EnfflashVerified
