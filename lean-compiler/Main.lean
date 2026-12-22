@@ -62,6 +62,21 @@ def main (args : List String) : IO UInt32 := do
     | "dump-formula" => emit (sφ >>= Formula.init)
     | "dump-convert" => emit (sφ >>= Formula.init >>= convertVars)
     | "dump-typed" => emit (do typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars))
+    | "front-stages" =>
+      -- which passes of `lformula` change the formula (up to α, without types)?
+      let r := (do
+        let sg ← sg
+        let g ← typeFormula sg (← sφ >>= Formula.init >>= convertVars)
+        let mut prev := g
+        let mut out : List String := []
+        for n in [1, 2, 3, 4, 5, 6, 7, 8] do
+          let cur ← prepull true (n := n) g
+          out := out ++ [if F.alpha [] (erase prev) (erase cur) then "=" else s!"{n}"]
+          prev := cur
+        pure out)
+      match r with
+      | .ok out => IO.println (" ".intercalate out); return 0
+      | .error e => IO.println s!"error {e}"; return 0
     | "dump-prepull" =>
       let n := ((← IO.getEnv "PREPULL_N").bind String.toNat?).getD 8
       emit (do prepull true (n := n) (← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars)))
@@ -138,6 +153,12 @@ def main (args : List String) : IO UInt32 := do
             pure (frontOk f g))
           if !(match conv with | .ok true => true | _ => false) then
             IO.println "verified fragment: no (convertVars and typeFormula are not an α-renaming)"; return 0
+          -- and does `lformula` pass its checks (`lformulaChecked`)?
+          let lc := (do
+            lformulaChecked fixSince true (← typeFormula sg (← sφ >>= Formula.init >>= convertVars)))
+          let lcErr : Option String := match lc with | .error e => some e | .ok _ => none
+          if let some e := lcErr then
+            IO.println s!"verified fragment: no ({e})"; return (0 : UInt32)
           match EF.compileChecked sg py t (strict := true) with
           | .ok _ => IO.println "verified fragment: yes"; return 0
           | .error e => IO.println s!"verified fragment: no ({e})"; return 0

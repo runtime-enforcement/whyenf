@@ -1,5 +1,6 @@
 import Efc.Typing
 import Efc.Convert
+import Efc.Rename
 
 /-! Normalisation (`Lformula.make`, `src/lformula.ml`, and the passes of `MFOTL/MFOTL.ml`
 it calls): `push_negs`, `convert_vars`, `convert_lets`, `drop_dead_params`,
@@ -509,5 +510,83 @@ def lformula (fixSince moderate : Bool) (f : G ν) : Except String (LFormula ν)
   return { lets, formula := f, origin }
 
 end
+
+end Efc
+
+namespace Efc
+
+section
+variable {ν μ : Type}
+
+mutual
+/-- The formula the spec reads (`Spec/Formula.lean`): `pred'` is `pred`, `flet'` is `flet`. -/
+def Form.spec : Form ν Unit → Form ν Unit
+  | .pred' p ts _ => .pred p ts
+  | .flet' n ty vs f g => .flet n ty vs (F.spec f) (F.spec g)
+  | .flet n ty vs f g => .flet n ty vs (F.spec f) (F.spec g)
+  | .agg s op x y f => .agg s op x y (F.spec f)
+  | .top s op x y f => .top s op x y (F.spec f)
+  | .neg f => .neg (F.spec f)
+  | .and s fs => .and s (F.specList fs)
+  | .or s fs => .or s (F.specList fs)
+  | .imp s f g => .imp s (F.spec f) (F.spec g)
+  | .exists x f => .exists x (F.spec f)
+  | .forall x f => .forall x (F.spec f)
+  | .prev i f => .prev i (F.spec f)
+  | .next i f => .next i (F.spec f)
+  | .once i f => .once i (F.spec f)
+  | .eventually i f => .eventually i (F.spec f)
+  | .historically i f => .historically i (F.spec f)
+  | .always i f => .always i (F.spec f)
+  | .since s i f g => .since s i (F.spec f) (F.spec g)
+  | .until s i f g => .until s i (F.spec f) (F.spec g)
+  | .type f ty => .type (F.spec f) ty
+  | .label s f => .label s (F.spec f)
+  | f => f
+def F.spec : F ν Unit → F ν Unit
+  | .mk f i => .mk (Form.spec f) i
+def F.specList : List (F ν Unit) → List (F ν Unit)
+  | [] => []
+  | f :: fs => F.spec f :: F.specList fs
+end
+end
+
+/-- A pass kept the meaning, as the fragment checks it: its result is α-equivalent to its input,
+    without types, `pred'` and `flet'`. -/
+def passOk (a b : TyFormula) : Bool := F.alpha [] (F.spec (erase a)) (F.spec (erase b))
+
+/-- The names of the variables have one type each. -/
+def oneTypeEach (f : TyFormula) : Bool :=
+  let xs := F.allVars f
+  xs.all fun x => xs.all fun y => !(x.1 == y.1) || x.2 == y.2
+
+/-- **`lformula` with the checks of the verified fragment**: each pass but `pushNegs` and
+    `pushQuants` (proved) keeps the meaning as `passOk` checks it. Its result, when there is one,
+    is `lformula`'s (`lformulaChecked_eq`). -/
+def lformulaChecked (fixSince moderate : Bool) (f : TyFormula) : Except String (LFormula TVar) := do
+  let origin := f
+  if !oneTypeEach f then throw "a variable name has two types"
+  let f1 := pushNegs true f
+  let f2 ← convertVars f1
+  if !passOk f1 f2 then throw "convertVars changed the meaning"
+  let f3 := (convertLets [] f2).run' []
+  if !passOk f2 f3 then throw "convertLets changed the formula"
+  let f4 := dropDeadParams [] f3
+  if !passOk f3 f4 then throw "dropDeadParams changed the formula"
+  let f5 ← unrollLet moderate [] f4
+  if !passOk f4 f5 then throw "unrollLet changed the formula"
+  let f6 := pushQuants [] f5
+  let f7 := acSimplify (simplify f6)
+  if !passOk f6 f7 then throw "simplify changed the formula"
+  let (lets, f) ← (pullLets fixSince [] f7).run' 0
+  let f := acSimplify f
+  let lets := lets.map fun le => { le with body := acSimplify le.body }
+  let f := match f.form with
+    | .always itv g => if itv.isFull then g else f
+    | .and s fs => dummy (.and s (fs.map fun g => match g.form with
+        | .always itv h => if itv.isFull then h else g
+        | _ => g))
+    | _ => f
+  return { lets, formula := f, origin }
 
 end Efc

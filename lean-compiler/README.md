@@ -411,6 +411,13 @@ the types of its variables (`erase`), is α-equivalent to the formula given (`fr
 scope, so it can capture a variable — `∀x. ((∃x. A(x)) → B(x))` becomes
 `∀x. ((∃x.1. A(x.1)) → B(x.1))`, where `x.1` is free (the OCaml `convert_vars` does the same). All 87
 programs of the fragment pass; the check covers formulas without aggregations.
+`in-fragment` then runs `lformulaChecked` (`Efc/Normalize.lean`): `lformula` with a check after
+each pass but `pushNegs` and `pushQuants` (which are proved): its result keeps the meaning as
+`passOk` checks it (α-equivalent without types, `pred'` and `flet'`, which the spec reads as
+`pred` and `flet`), and each variable name has one type (`oneTypeEach`). On the fragment's
+programs, only `pushNegs` (8 programs), `unrollLet` (7, only `pred'`/`flet'`), `pushQuants` (44) and
+`dropDeadParams` (1, refused) change the formula (`efc front-stages`): 86 of the 188 programs are in
+the fragment.
 Strict mode also checks that the recipe of a let with a `.now` replay is made from the replay's
 body (`nowRecipesOk`; `typeLet` records both from the let's body).
 
