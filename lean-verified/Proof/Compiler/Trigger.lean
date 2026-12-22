@@ -7,9 +7,10 @@
 import Proof.Compiler.ArgVars
 import Proof.Compiler.FilterLet
 import Proof.Compiler.Agg
+import Proof.Final
 
 namespace EnfflashVerified
-open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic
+open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 
 variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
@@ -48,5 +49,53 @@ theorem clause_trigger (hC : Compat M N) {σ S' σP σC : Str S.voc.toSignature}
       intro h1 h2 h3; by_contra h4; exact hg ⟨h1, h2, h3, h4⟩
     obtain ⟨v', hv', hsat⟩ := rule_trigger_loaded hC hσ ht hr rfl known href hL hS hs (hstart w i) hguard
     exact .inr ⟨v', hkeep w v' i hv', hcov v' i hsat, hsat⟩
+
+theorem ruleClause_args {Voc : Vocabulary} (α : Sign) (p : Voc.ℰ) (ts : List (Term Voc)) (dl nx : Option ℕ)
+    (c : Paper.Clause Voc) (ξ : UFormula Voc) : (ruleClause α p ts dl nx c ξ).eff.args = ts := by
+  unfold ruleClause; split <;> rfl
+
+/-- Valuations that agree on the variables of a loaded rule's parameters (below `fresh`) agree
+    on its arguments. -/
+theorem keep_args {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hA : Agree M sf) {es : List EF.TE}
+    {cts : List Core.Term} (h : ArgsIn s0 sf es cts) {w w' : Val S.voc}
+    (hag : ∀ x ∈ EF.tesVars es, (M.var x).val < sf.fresh → w' (M.var x) = w (M.var x)) :
+    ∀ y ∈ Term.varsList (teTs (S := S) M es), w y = w' y := by
+  intro y hy
+  obtain ⟨x, hx, rfl, hlt⟩ := argsIn_vars hok0 hA h y hy
+  exact (hag x hx hlt).symm
+
+/-- **An effect now**: the rule's effect is the clause's, and valuations that agree on the
+    rule's parameters give it alike. -/
+theorem keep_now {sf : Load.St} (hA : Agree M sf) (hC : Compat M N) {s0 : Load.St} (hok0 : LoadProof.Ok s0)
+    {σ S' : Str S.voc.toSignature} {e : Enf.Effect} {trig : EF.EClause} {labelOf : String → Option String}
+    {r : EF.RuleDef} (hr : EF.effectRule labelOf trig e = some r) {known : List String} {r' : EF.RuleDef}
+    (href : RuleRef M σ (EF.guardObligation known r) r') {exs : List (List Core.Clause)} {cr : Core.Rule}
+    (hof : RuleOf s0 sf exs r' cr) {er : engine.Rule V} (hl : liftRule cr = some er)
+    {ctx : Enf.Ctx} {m : Enf.LetMap} {l : LEff S.voc} (hcorr : EffCorr N ctx m e l)
+    (hnow : ∃ α p ts, l = .now α p ts) (dl : ℕ → ℕ) :
+    ∃ ξ, ∀ (w w' : Val S.voc) i, (∀ x ∈ ruleOut (EF.guardObligation known r), (M.var x).val < sf.fresh →
+        w' (M.var x) = w (M.var x)) →
+      (ruleClause (signOf er.cause) er.event (Terms.abs S er.args) (whenBack er.when).1
+        (whenBack er.when).2 (clauseBack S er.trigger) ξ).eff.Holds S' dl w' i → l.Holds S' dl w i := by
+  obtain ⟨ξ, heq⟩ := rule_eff hA hC hok0 hr href hof hl hcorr (clauseBack S er.trigger)
+  refine ⟨ξ, fun w w' i hag h => ?_⟩
+  rw [heq] at h
+  have hshape : r' = { EF.guardObligation known r with trigger := r'.trigger } := href.1
+  have fp : r'.params = (EF.guardObligation known r).params := by rw [hshape]
+  obtain ⟨-, -, -, hargs, -⟩ := hof
+  have hargsM : l.args = teTs M r'.params := by
+    have := congrArg LEff.args heq
+    rw [← this, ruleClause_args]
+    simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hl
+    obtain ⟨_, _, ets, hets, _, _, _, _, rfl⟩ := hl
+    exact argsIn_abs hA hok0 hargs hets
+  refine (holds_congr S' dl i l fun y hy => ?_).2 h
+  rcases hy with hy | hy
+  · rw [hargsM] at hy
+    refine keep_args hok0 hA hargs (fun x hx hlt => hag x ?_ hlt) y hy
+    simp only [ruleOut, List.mem_append]; left; rw [← fp]; exact hx
+  · obtain ⟨α, p, ts, rfl⟩ := hnow
+    simp [LEff.xfv] at hy
 
 end EnfflashVerified
