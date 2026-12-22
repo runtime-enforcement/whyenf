@@ -1951,6 +1951,15 @@ def letsOrdered (tnf : TNFormula) : Bool :=
 def oblNamesOk (tnf : TNFormula) : Bool :=
   decide (tnf.letNames.flatMap fun x => [san x, san ("Cau_" ++ x), san ("Sup_" ++ x)]).Nodup
 
+/-- The replays of the switches have the bodies of their lets in the formula's let map. -/
+def replayBodiesOk (tnf : TNFormula) : Bool :=
+  match tnf.mainReplay with
+  | some (_, m, _) => (tnf.nowReplays ++ tnf.tableReplays).all fun (n, _, _, _, body) =>
+      match AMap.find m n with
+      | some ld => F.beq ld.body body
+      | none => false
+  | none => false
+
 /-- `compile`, on the clauses that `revalidate` rebuilds. -/
 def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : Bool := false) :
     Except String Program := do
@@ -1962,6 +1971,7 @@ def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : B
   if strict && !noNegSwitch tnf then throw "a let has a negative switch"
   if strict && !letsOrdered tnf then throw "the lets of a recipe are not before its let"
   if strict && !oblNamesOk tnf then throw "two lets or obligations have the same name"
+  if strict && !replayBodiesOk tnf then throw "a replay does not have the body of its let"
   compile sg py tnf
 
 /-- No body has an occurrence of its own let or of a later one. -/
