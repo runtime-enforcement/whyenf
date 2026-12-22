@@ -663,6 +663,19 @@ is left relates them to the formula the compiler was given.
   and the compiler now rejects main triggers that read an obligation (`compile_reserved`;
   `reserved_ne` turns the check into distinct names).
 
+  For one main clause, `covered_trig` (`Proof/Compiler/CoverOne.lean`) composes
+  `clause_trigger` and `keep_eff`. Its hypotheses now come from: `main_trigger_withObl`
+  (`htrans`), `hobl_main` (`hobl`: the compiler checks that an immediate cause of `Cau_…` is
+  the obligation of a let, `oblEffectsOk`), `c2_global` (`SameAt` for rule triggers too),
+  `rule_covers` (`hcov`), `held_xi_keep`/`⊥` (`hξ`). `clause_trigger` no longer assumes
+  `_tp(_start)` under every valuation: it sets `_start` to the time-point's `_tp` value, which no
+  clause variable can be named (`startFree`). `RuleOk` comes from `ruleok_of`
+  (`Proof/Compiler/RuleOkNone.lean`): the static fields from `rule_static`/`rule_plain`, the
+  excuse fields from `excuse_none` (`⊥`, rules without validation filter, via `ex_next`) or, for
+  held excuses, `held_xi_exfv` (the loader checks that the excuse's variables are numbers of
+  the trigger's first conjunction, `firstNums`) and `held_when` (no time-point offset, so
+  `exNext` is vacuous), with `exDelay` from `ex_delay`.
+
   Left for `Covered`: discharging `ex_delay`'s hypotheses, the agreement of `S'` with the
   engine's structure on triggers (`htrans`, `SameAt`); then `OblSem` (`oblsem_list`, the lets'
   clauses, with obligations asked on the structure without virtual events), `Mean.Arity`, and
