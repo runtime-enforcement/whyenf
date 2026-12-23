@@ -74,7 +74,7 @@ theorem now_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
     (hN : DomOk (liftN N)) (hC : Compat M (liftN N)) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M (liftN N) σA)
     {Bf : ℕ} (hF : FreshOk M Bf) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet}
     {d : Efc.LetDef TVar} {B : UFormula S.voc} (hBd : formula (liftN N) d.body = some B) (hdp : d.body.plain = true)
-    (hun : ∀ a ∈ d.args, ∀ y : String, y ≠ a.1.1 → N.var y ≠ N.var a.1.1)
+    (hun : ∀ a ∈ d.args, ∀ y : String, EF.san y ≠ EF.san a.1.1 → N.var y ≠ N.var a.1.1)
     {reps : List Enf.NowReplay} {caused suppressed need needMinus needPlus : String → Bool} {tl1 tl : Enf.TLet}
     (hrb : EF.rebuildNow sg reps caused suppressed tl1 true need needMinus needPlus = .ok tl)
     (hneed : need tl1.name = true) {pos : Enf.Trigger} (hsw : tl.switchPos = some (.now pos))
@@ -223,7 +223,7 @@ theorem once_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     (hN : DomOk (liftN N)) (hC : Compat M (liftN N)) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M (liftN N) σA)
     {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet}
     {d : Efc.LetDef TVar} {B : UFormula S.voc} (hBd : formula (liftN N) d.body = some B) (hdp : d.body.plain = true)
-    (hun : ∀ a ∈ d.args, ∀ y : String, y ≠ a.1.1 → N.var y ≠ N.var a.1.1)
+    (hun : ∀ a ∈ d.args, ∀ y : String, EF.san y ≠ EF.san a.1.1 → N.var y ≠ N.var a.1.1)
     {treps reps : List Enf.NowReplay} {caused suppressed need needMinus needPlus : String → Bool} {tl0 tl1 tl : Enf.TLet}
     (hrt : EF.rebuildTable sg treps true tl0 = .ok tl1)
     (hrb : EF.rebuildNow sg reps caused suppressed tl1 true need needMinus needPlus = .ok tl)
@@ -289,7 +289,7 @@ theorem since_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok
     (hN : DomOk (liftN N)) (hC : Compat M (liftN N)) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M (liftN N) σA)
     {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet}
     {d : Efc.LetDef TVar} {B : UFormula S.voc} (hBd : formula (liftN N) d.body = some B) (hdp : d.body.plain = true)
-    (hun : ∀ a ∈ d.args, ∀ y : String, y ≠ a.1.1 → N.var y ≠ N.var a.1.1)
+    (hun : ∀ a ∈ d.args, ∀ y : String, EF.san y ≠ EF.san a.1.1 → N.var y ≠ N.var a.1.1)
     {treps reps : List Enf.NowReplay} {caused suppressed need needMinus needPlus : String → Bool} {tl0 tl1 tl : Enf.TLet}
     (hrt : EF.rebuildTable sg treps true tl0 = .ok tl1)
     (hrb : EF.rebuildNow sg reps caused suppressed tl1 true need needMinus needPlus = .ok tl)

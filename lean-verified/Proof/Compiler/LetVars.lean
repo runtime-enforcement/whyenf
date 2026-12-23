@@ -22,11 +22,11 @@ theorem nmem_map_of_contains {α β : Type} [BEq β] [LawfulBEq β] {l : List α
 /-- What `letVarsOne` checks. -/
 theorem letVarsOne_spec {args : List (TVar × Option Ty)} {body : Enf.TF} {tl : Enf.TLet}
     (h : EF.letVarsOne args body tl = true) :
-    (∀ z ∈ fv body, ∃ a ∈ args, a.1 = z) ∧ (∀ z ∈ (allExists body).1, ∀ a ∈ args, z.1 ≠ a.1.1) ∧
+    (∀ z ∈ fv body, ∃ a ∈ args, a.1 = z) ∧ (∀ z ∈ (allExists body).1, ∀ a ∈ args, EF.san z.1 ≠ EF.san a.1.1) ∧
     (∀ t, (tl.switchPos = some (.now t) ∨ ∃ i, tl.switchPos = some (.once i t)) →
-      ∀ z ∈ fv (t.toFormula true), (∃ a ∈ args, a.1 = z) ∨ ∀ a ∈ args, z.1 ≠ a.1.1) ∧
+      ∀ z ∈ fv (t.toFormula true), (∃ a ∈ args, a.1 = z) ∨ ∀ a ∈ args, EF.san z.1 ≠ EF.san a.1.1) ∧
     (∀ i l r, tl.switchPos = some (.since i l r) →
-      (∀ z ∈ fv (r.toFormula true), (∃ a ∈ args, a.1 = z) ∨ ∀ a ∈ args, z.1 ≠ a.1.1) ∧
+      (∀ z ∈ fv (r.toFormula true), (∃ a ∈ args, a.1 = z) ∨ ∀ a ∈ args, EF.san z.1 ≠ EF.san a.1.1) ∧
       ∀ z ∈ fv (l.toFormula false), ∃ a ∈ args, a.1 = z) := by
   unfold EF.letVarsOne at h
   simp only [Bool.and_eq_true, List.all_eq_true, List.any_eq_true, beq_iff_eq] at h
@@ -48,8 +48,8 @@ theorem letVarsOne_spec {args : List (TVar × Option Ty)} {body : Enf.TF} {tl : 
 
 /-- Parameters and other variables apart: their numbers differ. -/
 theorem args_disj {args : List (TVar × Option Ty)} {zs : List TVar}
-    (hun : ∀ a ∈ args, ∀ y : String, y ≠ a.1.1 → N.var y ≠ N.var a.1.1)
-    (hz : ∀ z ∈ zs, ∀ a ∈ args, z.1 ≠ a.1.1) :
+    (hun : ∀ a ∈ args, ∀ y : String, EF.san y ≠ EF.san a.1.1 → N.var y ≠ N.var a.1.1)
+    (hz : ∀ z ∈ zs, ∀ a ∈ args, EF.san z.1 ≠ EF.san a.1.1) :
     ∀ y ∈ args.map (fun a => (liftN N).var a.1), y ∉ zs.map (liftN N).var := by
   intro y hy hy'
   obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hy
@@ -58,8 +58,8 @@ theorem args_disj {args : List (TVar × Option Ty)} {zs : List TVar}
 
 /-- The closed variables of a switch (not parameters) are apart from the parameters. -/
 theorem closed_disj {args : List (TVar × Option Ty)} {f : Enf.TF}
-    (hun : ∀ a ∈ args, ∀ y : String, y ≠ a.1.1 → N.var y ≠ N.var a.1.1)
-    (hz : ∀ z ∈ fv f, (∃ a ∈ args, a.1 = z) ∨ ∀ a ∈ args, z.1 ≠ a.1.1) :
+    (hun : ∀ a ∈ args, ∀ y : String, EF.san y ≠ EF.san a.1.1 → N.var y ≠ N.var a.1.1)
+    (hz : ∀ z ∈ fv f, (∃ a ∈ args, a.1 = z) ∨ ∀ a ∈ args, EF.san z.1 ≠ EF.san a.1.1) :
     ∀ y ∈ args.map (fun a => (liftN N).var a.1),
       y ∉ ((fv f).filter (fun x => !(args.map (·.1)).contains x)).map (liftN N).var := by
   refine args_disj hun fun z hz' => ?_
