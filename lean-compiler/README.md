@@ -442,6 +442,14 @@ event names free in the formula `pullLets` reads and of the lets: the proofs ass
 numbering of names injective on these lists only. Output unchanged (332/332), fragment 79.
 Strict mode also checks that the recipe of a let with a `.now` replay is made from the replay's
 body (`nowRecipesOk`; `typeLet` records both from the let's body).
+`efc in-fragment` checks that no event of the formula is sanitized like an obligation of a let
+(`evsApart`). Strict mode checks that every obligation an effect raises (its rule's event is
+sanitized like `Cau_x` or `Sup_x`) has a recipe of its sign with one part and no filter conjunct
+(`oblRecipesOk`), and `letPols` now also holds the polarities the obligations need (`oblPols`:
+causing `x` needs the body-to-rows direction of a negative occurrence, suppressing it that of a
+positive one), so strict mode asks those meanings too. Fragment 72 of 191 (the 6 programs lost
+have a `since` let with an obligation, whose two-part or filter-conjunct recipes are proved in
+`Top.lean` but not yet allowed); output unchanged (337/337 `.ef` and core).
 
 A held table (the excuse of a deferred effect) has no obligation (`heldObl`). A suppressed
 `once`/`prev`/`since` table must have an exact add trigger (`tableExact`, checked in

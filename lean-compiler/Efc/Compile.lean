@@ -1751,8 +1751,23 @@ def F.occsList (p : Bool) : List TF → List (String × Bool)
   | f :: fs => F.occs p f ++ F.occsList p fs
 end
 
+/-- The name of the event of an effect's rule (`effectRule`). -/
+def effRuleName? : Effect → Option String
+  | .cau n _ | .sup n _ | .evCau _ n _ _ | .evSup _ n _ _ | .nextCau _ n _ | .nextSup _ n _ => some n
+  | .nextTT _ => none
+
+/-- The polarities of the lets whose obligations an effect raises: causing `x` (`Cau_x`) needs
+    the direction of a negative occurrence, from the body to the rows, suppressing it (`Sup_x`)
+    that of a positive one. -/
+def oblPols (tnf : TNFormula) : List (String × Bool) :=
+  let ns := tnf.clauses.flatMap fun c => c.effects.filterMap effRuleName?
+  tnf.letNames.flatMap fun x =>
+    [true, false].filterMap fun b =>
+      if ns.any (fun n => san n == san ((if b then "Cau_" else "Sup_") ++ x)) then some (x, !b) else none
+
 /-- The polarities each let occurs with, in the main formula and, through the polarities of the
-    lets after it, in their bodies (a body uses only earlier lets). -/
+    lets after it, in their bodies (a body uses only earlier lets), and those its obligations
+    need (`oblPols`). -/
 def letPols (tnf : TNFormula) : List (String × Bool) :=
   match tnf.mainReplay with
   | some (_, m, f, _) =>
@@ -1761,7 +1776,7 @@ def letPols (tnf : TNFormula) : List (String × Bool) :=
       | some ld =>
         let ps := [true, false].filter fun q => acc.contains (x, q)
         acc ++ ps.flatMap fun q => F.occs q ld.body
-      | none => acc) (F.occs true f)
+      | none => acc) (F.occs true f ++ oblPols tnf)
   | none => []
 
 /-- The switch of a `.now` let, made again from its body (`typeLet`); a let that is caused
@@ -1983,6 +1998,22 @@ def droppedPlain (sg : Sig) (tnf : TNFormula) (pg : Program) : Bool :=
     | _ => true
   | .error _ => true
 
+/-- Every obligation that an effect raises (an effect whose rule's event is sanitized like
+    `Cau_x` or `Sup_x`) has a recipe for its let of the same sign, with one part and no filter
+    conjunct, and the let occurs with the polarity that the proof gives a meaning for
+    (`letPols`). The other obligations are never raised. -/
+def oblRecipesOk (tnf : TNFormula) : Bool :=
+  let pols := letPols tnf
+  tnf.clauses.all fun c => c.effects.all fun e => match effRuleName? e with
+    | none => true
+    | some n => tnf.letNames.all fun x =>
+      [true, false].all fun b =>
+        san n != san ((if b then "Cau_" else "Sup_") ++ x) ||
+          (pols.contains (x, !b) && tnf.letChecks.any fun (r, _) => r.name == x &&
+            match r.parts, r.extra with
+            | [p], none => Enftype.isCausable p.t == b
+            | _, _ => false)
+
 /-- `compile`, on the clauses that `revalidate` rebuilds. -/
 def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : Bool := false) :
     Except String Program := do
@@ -1996,6 +2027,7 @@ def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : B
   if strict && !oblNamesOk tnf then throw "two lets or obligations have the same name"
   if strict && !replayBodiesOk tnf then throw "a replay does not have the body of its let"
   if strict && !switchReservedOk tnf then throw "a switch reads an obligation"
+  if strict && !oblRecipesOk tnf then throw "an obligation has no recipe"
   let pg ← compile sg py tnf
   if strict && !droppedPlain sg tnf pg then throw "compression drops a filter let"
   pure pg
