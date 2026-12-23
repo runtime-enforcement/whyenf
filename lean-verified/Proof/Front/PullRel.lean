@@ -57,6 +57,20 @@ theorem rel_since {I : Interval} {φ ψ φ' ψ' : UFormula Voc} (hτ : σ₁.τ 
   intro v hv i; simp only [UFormula.sat]
   simp only [h v ((covers_mono hv Set.subset_union_left)), h' v ((covers_mono hv Set.subset_union_right)), hτ]
 
+/-- An aggregation over related bodies with the same free variables. -/
+theorem rel_agg {ys : List Voc.𝕍} {ω : Voc.Ω} {ss : List (Term Voc)} {gs : List Voc.𝕍} {φ ψ : UFormula Voc}
+    (h : Rel σ₁ σ₂ φ ψ) (hfv : ψ.fv = φ.fv) : Rel σ₁ σ₂ (.agg ys ω ss gs φ) (.agg ys ω ss gs ψ) := by
+  intro v _ i
+  simp only [UFormula.sat]
+  have hset : {v' : Val Voc | (∀ x, (v' x).isSome = true ↔ x ∈ ψ.fv) ∧ gs.map v' = gs.map v ∧ ψ.sat σ₁ v' i} =
+      {v' | (∀ x, (v' x).isSome = true ↔ x ∈ φ.fv) ∧ gs.map v' = gs.map v ∧ φ.sat σ₂ v' i} := by
+    ext v'
+    simp only [Set.mem_setOf_eq, hfv]
+    constructor
+    · rintro ⟨hd, hg, hs⟩; exact ⟨hd, hg, (h v' (fun x hx => (hd x).2 hx) i).1 hs⟩
+    · rintro ⟨hd, hg, hs⟩; exact ⟨hd, hg, (h v' (fun x hx => (hd x).2 hx) i).2 hs⟩
+  rw [hset]
+
 theorem rel_until {I : Interval} {φ ψ φ' ψ' : UFormula Voc} (hτ : σ₁.τ = σ₂.τ) (h : Rel σ₁ σ₂ φ ψ)
     (h' : Rel σ₁ σ₂ φ' ψ') : Rel σ₁ σ₂ (.«until» I φ φ') (.«until» I ψ ψ') := by
   intro v hv i; simp only [UFormula.sat]

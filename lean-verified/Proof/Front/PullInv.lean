@@ -95,6 +95,24 @@ theorem pull_lift {f : G ν} {mk : G ν → Form ν Unit} {p : String}
       obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
       exact ⟨l, g', n1, h1, rfl, rfl, rfl⟩
 
+/-- An aggregation is lifted to a let (`Agg`, `Top`) at its free variables, its body pulled. -/
+theorem pull_aggL {f : G ν} {mk : G ν → Form ν Unit} {p : String}
+    (hmk : (∃ s op t gs, ∀ x, mk x = .agg s op t gs x) ∧ p = "Agg" ∨
+      (∃ s op ts gs, ∀ x, mk x = .top s op ts gs x) ∧ p = "Top")
+    (h : PullOk (k + 1) m (.mk (mk f) info) n lets g n') :
+    ∃ la f' n1, PullOk k m f n la f' n1 ∧ n' = n1 + 1 ∧
+      lets = la ++ [liftDef p n1 (fv (F.mk (mk f) info)) (mk f') (.mk (mk f) info)] ∧
+      g = liftPred p n1 (fv (F.mk (mk f) info)) := by
+  rcases hmk with ⟨⟨s, op, t, gs, hm⟩, rfl⟩ | ⟨⟨s, op, t, gs, hm⟩, rfl⟩ <;>
+  · simp only [hm] at h ⊢
+    pull_unfold h
+    rcases h1 : pullLetsF k false m f n with e | ⟨⟨l, g'⟩, n1⟩
+    · simp [h1, bind, StateT.bind, Except.bind] at h
+    · simp [h1, bind, StateT.bind, Except.bind, pure, StateT.pure, Except.pure, get, getThe,
+        MonadStateOf.get, StateT.get, set, StateT.set, MonadStateOf.set] at h
+      obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
+      exact ⟨l, g', n1, h1, rfl, rfl, rfl⟩
+
 theorem pull_since {f f2 : G ν} {s : Side} {itv : Interval}
     (h : PullOk (k + 1) m (.mk (.since s itv f f2) info) n lets g n') :
     ∃ l1 g1 n1 l2 g2 n2, PullOk k m f n l1 g1 n1 ∧ PullOk k m f2 n1 l2 g2 n2 ∧

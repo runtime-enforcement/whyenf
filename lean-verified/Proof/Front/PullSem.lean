@@ -257,6 +257,39 @@ theorem good_lift {mk : G ν → Form ν Unit} (op : UFormula S.voc → UFormula
   · rw [hev]; exact hn'
   · rw [hev]; exact hw'
 
+/-- **An aggregation, lifted to a let** at its free variables (`Agg`, `Top`). -/
+theorem good_agg {mk : G ν → Form ν Unit} (op : UFormula S.voc → UFormula S.voc)
+    (hfv : ∀ ψ ψ', (op ψ).fv = (op ψ').fv) (hnm : ∀ ψ, (op ψ).names = ψ.names)
+    (hrel : ∀ σ₁ σ₂ φ ψ, ψ.fv = φ.fv → Rel σ₁ σ₂ φ ψ → Rel σ₁ σ₂ (op φ) (op ψ))
+    (hf : ∀ x i (φ : UFormula S.voc), formula N (F.mk (mk x) i) = some φ ↔ ∃ ψ, formula N x = some ψ ∧ φ = op ψ)
+    (hev : ∀ x i, F.freeEv (F.mk (mk x) i) = F.freeEv x) {E : Set String} (hinj : EvInj N E)
+    {f f' : G ν} {la : List (LetDef ν)} {p : String} {n : Nat} {o : G ν} (info : Unit) (h : PullGood S N f f' la)
+    (hLE : ∀ d ∈ la ++ [liftDef p n (fv (F.mk (mk f) info)) (mk f') o], d.name ∈ E)
+    (hfvc : ∀ φ : UFormula S.voc, formula N (F.mk (mk f) info) = some φ →
+      φ.fv = {y | ∃ x ∈ fv (F.mk (mk f) info), N.var x = y})
+    (hnd : ((la ++ [liftDef p n (fv (F.mk (mk f) info)) (mk f') o]).map (·.name)).Nodup)
+    (hι : S.voc.ι (N.ev (p ++ toString n)) = (fv (F.mk (mk f) info)).length) :
+    PullGood S N (.mk (mk f) info) (liftPred p n (fv (F.mk (mk f) info)))
+      (la ++ [liftDef p n (fv (F.mk (mk f) info)) (mk f') o]) := by
+  intro φ hφ
+  have hφfv := hfvc φ hφ
+  obtain ⟨φ', h0, rfl⟩ := (hf f info φ).1 hφ
+  obtain ⟨La, ψ', hL, hψ, hfv', hn, hw, hr⟩ := h φ' h0
+  have hB : formula N (dummy (mk f')) = some (op ψ') := (hf f' () _).2 ⟨ψ', hψ, rfl⟩
+  have hL' : letsB (S := S) N (la ++ [liftDef p n (fv (F.mk (mk f) info)) (mk f') o]) =
+      some (La ++ [(N.ev (p ++ toString n), (fv (F.mk (mk f) info)).map N.var, op ψ')]) := by
+    rw [letsB_append, hL, letsB_single (letB_lift p n _ (mk f') o hB)]; rfl
+  have hE := last_apart hinj hLE hL hnd
+  simp only [liftDef] at hE
+  have hfvB : (op ψ').fv = {x | x ∈ (fv (F.mk (mk f) info)).map N.var} := by
+    rw [hfv ψ' φ', hφfv, fv_list_set]
+  obtain ⟨hw', hn', hfv'', hr'⟩ := lift_step (F := evs N (F.freeEv f)) (φ := op φ') _ _ hw
+    (by rw [hnm]; exact hn) (fun σ hno => hrel _ _ _ _ hfv' (hr σ hno)) hfvB
+    (hfv φ' ψ') hE (by rw [hι, List.length_map])
+  refine ⟨_, _, hL', formula_liftPred p n _, hfv'', ?_, ?_, hr'⟩
+  · rw [hev]; exact hn'
+  · rw [hev]; exact hw'
+
 theorem isSub_mem {a b : List ν} (h : isSub a b = true) : ∀ x ∈ a, x ∈ b := by
   intro x hx
   simp only [isSub, List.all_eq_true] at h

@@ -905,7 +905,8 @@ is left relates them to the formula the compiler was given.
   `Front/QuantFv.lean`; the converse without `pred'`, `formula_efv_rev`, `Front/QuantFvRev.lean`),
   and what `sortQuants` returns (`sortQuants_spec`).
   **`pull_sem`** (`Front/PullMain.lean`): `pullLets` keeps the meaning. When the formula has no
-  `pred'`, `flet'` or aggregation, keeps all its user's lets (one let with a type per `flet`,
+  `pred'` or `flet'` (an aggregation is lifted to a let `Agg`/`Top` at its free variables, its body
+  pulled: `pull_aggL`, `good_agg`, `rel_agg`, `agg_case`), keeps all its user's lets (one let with a type per `flet`,
   `count_le` in `Front/PullCount.lean`, so none is inlined), the let names are distinct and not
   free event names, the variables of a name have one number (a set `Vs` on which the numbering is
   injective) and each lifted let's name has the arity of its columns, the pulled formula `ψ` and

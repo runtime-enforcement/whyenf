@@ -652,13 +652,13 @@ def F.freeEvL : List (F ν Unit) → List String
   | f :: fs => F.freeEv f ++ F.freeEvL fs
 end
 
-/-- The checks of the verified fragment on `pullLets` (no `fixSince`, no `pred'`/`flet'`, a closed
+/-- The checks of the verified fragment on `pullLets` (no `fixSince`, no `pred'`/`flet'` (aggregations
+    are lifted to lets), a closed
     formula, no let inlined, lets with distinct names that are not those of events) and on the
     `acSimplify` after it. -/
 def pullChecks (fixSince : Bool) (f7 : TyFormula) : Except String Unit := do
   if fixSince then throw "fixSince is not in the fragment"
   if F.hasPrime f7 then throw "pred' or flet' before pullLets"
-  if F.hasAgg f7 then throw "an aggregation before pullLets"
   if !oneTypeEach f7 then throw "a variable name has two types before pullLets"
   if !(fv f7).isEmpty then throw "the formula has free variables"
   let (lets, g) ← (pullLets false [] f7).run' 0

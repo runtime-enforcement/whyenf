@@ -81,7 +81,7 @@ theorem run'_ok {α : Type} {x : PM TVar α} {a : α} (h : x.run' 0 = .ok a) : �
 
 /-- What `pullChecks` checked. -/
 theorem pullChecks_spec {f7 : TyFormula} (h : pullChecks false f7 = .ok ()) :
-    F.hasPrime f7 = false ∧ F.hasAgg f7 = false ∧ oneTypeEach f7 = true ∧ fv f7 = [] ∧
+    F.hasPrime f7 = false ∧ oneTypeEach f7 = true ∧ fv f7 = [] ∧
     ∃ lets g n', pullLetsF (1000 + 16 * height f7) false [] f7 0 = .ok ((lets, g), n') ∧
       (pullLets false [] f7).run' 0 = .ok (lets, g) ∧
       F.fletCount f7 = (lets.filter (·.enftype.isSome)).length ∧ (lets.map (·.name)).Nodup ∧
@@ -93,9 +93,6 @@ theorem pullChecks_spec {f7 : TyFormula} (h : pullChecks false f7 = .ok ()) :
   by_cases h0 : F.hasPrime f7 = true
   · rw [if_pos h0] at h; exact absurd h (throw_bind_ne _ _ _)
   rw [if_neg h0, pure_bind] at h
-  by_cases h1 : F.hasAgg f7 = true
-  · rw [if_pos h1] at h; exact absurd h (throw_bind_ne _ _ _)
-  rw [if_neg h1, pure_bind] at h
   by_cases h2 : (!oneTypeEach f7) = true
   · rw [if_pos h2] at h; exact absurd h (throw_bind_ne _ _ _)
   rw [if_neg h2, pure_bind] at h
@@ -124,7 +121,7 @@ theorem pullChecks_spec {f7 : TyFormula} (h : pullChecks false f7 = .ok ()) :
   · rw [if_pos h8] at h; exact absurd h (throw_ne _ _)
   rw [if_neg h8] at h
   obtain ⟨n', hn⟩ := run'_ok hp
-  refine ⟨by simpa using h0, by simpa using h1, by simpa using h2, ?_, lets, g, n', hn, rfl, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨by simpa using h0, by simpa using h2, ?_, lets, g, n', hn, rfl, ?_, ?_, ?_, ?_, ?_⟩
   · simpa [List.isEmpty_iff] using h3
   · simpa using h4
   · exact nodupB_nodup _ (by simpa using h5)
@@ -264,7 +261,7 @@ theorem frontNames_lf {m : Bool} {f : TyFormula} {lf : LFormula TVar} (h : lform
     ∀ d ∈ lf.lets, d.name ∈ (frontNames false m f).2 := by
   obtain ⟨hc, hl, -, -⟩ := lformulaChecked_eq h
   obtain ⟨-, f2, f5, h2, -, -, -, h5, -, -, -, hpc⟩ := frontChecks_spec hc
-  obtain ⟨-, -, -, -, lets, g, -, -, hrun', -⟩ := pullChecks_spec hpc
+  obtain ⟨-, -, -, lets, g, -, -, hrun', -⟩ := pullChecks_spec hpc
   obtain ⟨hlets, hform⟩ := lformula_spec hl h2 h5 hrun'
   rw [frontNames_eq h2 h5 hrun', hlets, hform]
   refine ⟨(stageVars_mem (by simp)).1, fun d hd => ?_, fun d hd => ?_⟩
@@ -336,7 +333,7 @@ theorem front_sound {m : Bool} {f : TyFormula} (hvar : VarInj N {x | x ∈ (fron
         (∀ i, (letins L φ').sat σ0 Val.empty i) → φ.sat σ0 Val.empty 0 := by
   obtain ⟨hc, hl, -, -⟩ := lformulaChecked_eq h
   obtain ⟨-, f2, f5, h2, p1, p2, p3, h5, p4, hone5, p6, hpc⟩ := frontChecks_spec hc
-  obtain ⟨hp7, ha7, hone7, hfv7, lets, g, n', hrun, hrun', hcount, hnd, hap, pg, pbodies⟩ := pullChecks_spec hpc
+  obtain ⟨hp7, hone7, hfv7, lets, g, n', hrun, hrun', hcount, hnd, hap, pg, pbodies⟩ := pullChecks_spec hpc
   obtain ⟨hlets, hform⟩ := lformula_spec hl h2 h5 hrun'
   rw [frontNames_eq h2 h5 hrun'] at hvar hev
   have M := fun {h : TyFormula} (hh : h ∈ [f, pushNegs true f, f2, (convertLets [] f2).run' [],
@@ -358,7 +355,7 @@ theorem front_sound {m : Bool} {f : TyFormula} (hvar : VarInj N {x | x ∈ (fron
       (liftN N).var x = (liftN N).var y → x = y :=
     fun x hx y hy e => oneType hone7 hx hy (hvar _ (M7 x hx) _ (M7 y hy) e)
   have hpre : Pre S (liftN N) {x | x ∈ F.allVars f7} {e | e ∈ F.freeEv f7 ++ lets.map (·.name)} f7 lets :=
-    ⟨hp7, ha7, hcount.symm, hnd, hap, fun d hd hn => by
+    ⟨hp7, hcount.symm, hnd, hap, fun d hd hn => by
       have := har { d with body := acSimplify d.body } (by rw [hlets]; exact List.mem_map_of_mem hd) hn
       exact this, fun x hx => hx, fun s hs => List.mem_append_left _ hs,
       fun d hd => List.mem_append_right _ (List.mem_map_of_mem hd)⟩

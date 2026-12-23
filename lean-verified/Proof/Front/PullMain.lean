@@ -1,6 +1,6 @@
 /-
   **`pullLets` keeps the meaning** (`pull_sem`): for a formula without `pred'`, `flet'` and
-  aggregations, whose user's lets all stay lets, with distinct let names that are not free event
+  aggregations (lifted to lets like `once`), whose user's lets all stay lets, with distinct let names that are not free event
   names, and lifted lets of the arity of their columns, the pulled formula on the structure
   extended by the lets holds where the formula holds.
 -/
@@ -17,7 +17,6 @@ variable {V : Type} {S : EnfflashCore.Sem V} {ν : Type} [VarLike ν] [LawfulBEq
 structure Pre (S : EnfflashCore.Sem V) (N : Names ν V) (Vs : Set ν) (E : Set String) (f : G ν)
     (lets : List (LetDef ν)) : Prop where
   prime : F.hasPrime f = false
-  agg : F.hasAgg f = false
   count : ucount lets = F.fletCount f
   nodup : (lets.map (·.name)).Nodup
   apart : ∀ d ∈ lets, d.name ∉ F.freeEv f
@@ -138,10 +137,10 @@ theorem liftPred_vars {p : String} {i : Nat} {xs : List ν} {x : ν} (h : x ∈ 
   simpa [liftPred, dummy, F.allVars, Form.allVars, allVarsL_map_var] using h
 
 theorem Pre.sub {Vs : Set ν} {E : Set String} {f f' : G ν} {lets lets' : List (LetDef ν)} (h : Pre S N Vs E f lets)
-    (hs : lets'.Sublist lets) (hp : F.hasPrime f' = false) (ha : F.hasAgg f' = false)
+    (hs : lets'.Sublist lets) (hp : F.hasPrime f' = false)
     (hc : ucount lets' = F.fletCount f') (hev : ∀ s ∈ F.freeEv f', s ∈ F.freeEv f)
     (hv : ∀ x ∈ F.allVars f', x ∈ F.allVars f) : Pre S N Vs E f' lets' :=
-  ⟨hp, ha, hc, h.nodup.sublist (hs.map _), fun d hd he => h.apart d (hs.subset hd) (hev _ he),
+  ⟨hp, hc, h.nodup.sublist (hs.map _), fun d hd he => h.apart d (hs.subset hd) (hev _ he),
     fun d hd => h.arity d (hs.subset hd), fun x hx => h.vars x (hv x hx), fun s hs' => h.evE s (hev s hs'),
     fun d hd => h.letE d (hs.subset hd)⟩
 
@@ -163,7 +162,7 @@ theorem unary_case {Vs : Set ν} {E : Set String} {k : Nat} (IH : SemAt S N Vs E
     F.hasPrime (dummy (mk g')) = false ∧ (∀ x ∈ F.allVars (dummy (mk g')), x ∈ Vs) ∧
       PullGood S N (F.mk (mk f) info) (dummy (mk g')) lets := by
   have hpre' : Pre S N Vs E f lets := hpre.sub (List.Sublist.refl _) (by rw [← hpr f info]; exact hpre.prime)
-    (by rw [← hag f info]; exact hpre.agg) (by rw [← hfc f info]; exact hpre.count)
+    (by rw [← hfc f info]; exact hpre.count)
     (fun s hs => by rw [hev]; exact hs) (fun x hx => by rw [hav]; exact hx)
   obtain ⟨hp, hv, hg⟩ := IH f n lets g' n' h' hpre'
   exact ⟨by rw [dummy, hpr]; exact hp, fun x hx => hv x (by rw [dummy, hav] at hx; exact hx),
@@ -180,7 +179,7 @@ theorem none_case {Vs : Set ν} {E : Set String} {k : Nat} (IH : SemAt S N Vs E 
     F.hasPrime (dummy (mk g')) = false ∧ (∀ x ∈ F.allVars (dummy (mk g')), x ∈ Vs) ∧
       PullGood S N (F.mk (mk f) info) (dummy (mk g')) lets := by
   have hpre' : Pre S N Vs E f lets := hpre.sub (List.Sublist.refl _) (by rw [← hpr f info]; exact hpre.prime)
-    (by rw [← hag f info]; exact hpre.agg) (by rw [← hfc f info]; exact hpre.count)
+    (by rw [← hfc f info]; exact hpre.count)
     (fun s hs => by rw [hev]; exact hs) (fun x hx => by rw [hav]; exact hx)
   obtain ⟨hp, hv, -⟩ := IH f n lets g' n' h' hpre'
   exact ⟨by rw [dummy, hpr]; exact hp, fun x hx => hv x (by rw [dummy, hav] at hx; exact hx),
@@ -202,14 +201,14 @@ theorem binary_case {Vs : Set ν} {E : Set String} {k : Nat} (IH : SemAt S N Vs 
     (hpre : Pre S N Vs E (F.mk (mk f f2) info) (l1 ++ l2)) :
     F.hasPrime (dummy (mk g1 g2)) = false ∧ (∀ x ∈ F.allVars (dummy (mk g1 g2)), x ∈ Vs) ∧
       PullGood S N (F.mk (mk f f2) info) (dummy (mk g1 g2)) (l1 ++ l2) := by
-  have hp := hpre.prime; have ha := hpre.agg; have hc := hpre.count
-  rw [hpr, Bool.or_eq_false_iff] at hp; rw [hag, Bool.or_eq_false_iff] at ha
+  have hp := hpre.prime; have hc := hpre.count
+  rw [hpr, Bool.or_eq_false_iff] at hp
   rw [hfc, ucount_append] at hc
-  have c1 := count_le k [] f n l1 g1 n1 h1 hp.1 ha.1
-  have c2 := count_le k [] f2 n1 l2 g2 n' h2 hp.2 ha.2
-  have p1 : Pre S N Vs E f l1 := hpre.sub (List.sublist_append_left _ _) hp.1 ha.1 (by omega)
+  have c1 := count_le k [] f n l1 g1 n1 h1 hp.1
+  have c2 := count_le k [] f2 n1 l2 g2 n' h2 hp.2
+  have p1 : Pre S N Vs E f l1 := hpre.sub (List.sublist_append_left _ _) hp.1 (by omega)
     (fun s hs => by rw [hev]; exact List.mem_append_left _ hs) (fun x hx => by rw [hav]; exact List.mem_append_left _ hx)
-  have p2 : Pre S N Vs E f2 l2 := hpre.sub (List.sublist_append_right _ _) hp.2 ha.2 (by omega)
+  have p2 : Pre S N Vs E f2 l2 := hpre.sub (List.sublist_append_right _ _) hp.2 (by omega)
     (fun s hs => by rw [hev]; exact List.mem_append_right _ hs) (fun x hx => by rw [hav]; exact List.mem_append_right _ hx)
   obtain ⟨q1, v1, r1⟩ := IH f n l1 g1 n1 h1 p1
   obtain ⟨q2, v2, r2⟩ := IH f2 n1 l2 g2 n' h2 p2
@@ -235,7 +234,7 @@ theorem lift_case (hid : ∀ x y : ν, VarLike.ident x = VarLike.ident y → N.v
   have hc := hpre.count
   rw [ucount_append, ucount_lift, hfc] at hc
   have p1 : Pre S N Vs E f la := hpre.sub (List.sublist_append_left _ _) (by rw [← hpr f info]; exact hpre.prime)
-    (by rw [← hag f info]; exact hpre.agg) (by omega)
+    (by omega)
     (fun s hs => by rw [hev]; exact hs) (fun x hx => by rw [hav]; exact hx)
   obtain ⟨q, v, r⟩ := IH f n la f' n1 h' p1
   refine ⟨rfl, fun x hx => v x (fv_allVars f' x (liftPred_vars hx)),
@@ -254,35 +253,63 @@ theorem lift_vars {Vs : Set ν} {E : Set String} {k : Nat} (IH : SemAt S N Vs E 
   have hc := hpre.count
   rw [ucount_append, ucount_lift, hfc] at hc
   have p1 : Pre S N Vs E f la := hpre.sub (List.sublist_append_left _ _) (by rw [← hpr f info]; exact hpre.prime)
-    (by rw [← hag f info]; exact hpre.agg) (by omega)
+    (by omega)
     (fun s hs => by rw [hev]; exact hs) (fun x hx => by rw [hav]; exact hx)
   obtain ⟨-, v, -⟩ := IH f n la f' n1 h' p1
   exact fun x hx => v x (fv_allVars f' x (liftPred_vars hx))
 
+theorem agg_case (hid : ∀ x y : ν, VarLike.ident x = VarLike.ident y → N.var x = N.var y)
+    {Vs : Set ν} {E : Set String} {k : Nat} (IH : SemAt S N Vs E k)
+    (hinjV : ∀ x ∈ Vs, ∀ y ∈ Vs, N.var x = N.var y → x = y) (hinj : EvInj N E)
+    {mk : G ν → Form ν Unit} (op : UFormula S.voc → UFormula S.voc)
+    (hfv : ∀ ψ ψ', (op ψ).fv = (op ψ').fv) (hnm : ∀ ψ, (op ψ).names = ψ.names)
+    (hrel : ∀ σ₁ σ₂ φ ψ, ψ.fv = φ.fv → Rel σ₁ σ₂ φ ψ → Rel σ₁ σ₂ (op φ) (op ψ))
+    (hf : ∀ x i (φ : UFormula S.voc), formula N (F.mk (mk x) i) = some φ ↔ ∃ ψ, formula N x = some ψ ∧ φ = op ψ)
+    (hev : ∀ x i, F.freeEv (F.mk (mk x) i) = F.freeEv x) (hpr : ∀ x i, F.hasPrime (F.mk (mk x) i) = F.hasPrime x)
+    (hfc : ∀ x i, F.fletCount (F.mk (mk x) i) = F.fletCount x)
+    (hav : ∀ x i, ∀ z ∈ F.allVars x, z ∈ F.allVars (F.mk (mk x) i))
+    {f f' : G ν} {n n1 : Nat} {la : List (LetDef ν)} {p : String} {o : G ν} {info : Unit}
+    (h' : PullOk k [] f n la f' n1)
+    (hpre : Pre S N Vs E (F.mk (mk f) info) (la ++ [liftDef p n1 (fv (F.mk (mk f) info)) (mk f') o])) :
+    F.hasPrime (liftPred p n1 (fv (F.mk (mk f) info))) = false ∧
+      (∀ x ∈ F.allVars (liftPred p n1 (fv (F.mk (mk f) info))), x ∈ Vs) ∧
+      PullGood S N (F.mk (mk f) info) (liftPred p n1 (fv (F.mk (mk f) info)))
+        (la ++ [liftDef p n1 (fv (F.mk (mk f) info)) (mk f') o]) := by
+  have hc := hpre.count
+  rw [ucount_append, ucount_lift, hfc] at hc
+  have p1 : Pre S N Vs E f la := hpre.sub (List.sublist_append_left _ _) (by rw [← hpr f info]; exact hpre.prime)
+    (by omega) (fun s hs => by rw [hev]; exact hs) (fun x hx => hav f info x hx)
+  obtain ⟨-, -, r⟩ := IH f n la f' n1 h' p1
+  refine ⟨rfl, fun x hx => hpre.vars x (fv_allVars _ x (liftPred_vars hx)),
+    good_agg op hfv hnm hrel hf hev hinj info r hpre.letE
+      (fun φ hφ => fv_corr hid Vs hinjV hpre.prime hpre.vars hφ) hpre.nodup ?_⟩
+  have := hpre.arity _ (List.mem_append_right _ List.mem_cons_self) rfl
+  simpa [liftDef] using this
+
 theorem pullList_sem {Vs : Set ν} {E : Set String} {k : Nat} (IH : SemAt S N Vs E k) (hinj : EvInj N E) :
     ∀ {fs : List (G ν)} {n : Nat} {lets : List (LetDef ν)} {fs' : List (G ν)} {n' : Nat},
-    PullList k [] fs n lets fs' n' → F.hasPrimeL fs = false → F.hasAggL fs = false →
+    PullList k [] fs n lets fs' n' → F.hasPrimeL fs = false →
     ucount lets = F.fletCountL fs → (lets.map (·.name)).Nodup → (∀ d ∈ lets, d.name ∉ F.freeEvL fs) →
     (∀ d ∈ lets, d.enftype = none → S.voc.ι (N.ev d.name) = d.args.length) → (∀ x ∈ F.allVarsL fs, x ∈ Vs) →
     (∀ d ∈ lets, d.name ∈ E) → (∀ s ∈ F.freeEvL fs, s ∈ E) →
     F.hasPrimeL fs' = false ∧ (∀ x ∈ F.allVarsL fs', x ∈ Vs) ∧ ListGood S N fs fs' lets
-  | _, _, _, _, _, .nil _, _, _, _, _, _, _, _, _, _ => ⟨rfl, fun x hx => by simp [F.allVarsL] at hx, listGood_nil⟩
-  | _, _, _, _, _, @PullList.cons _ _ _ _ a rest n n1 n2 la las a' rest' hl ha, hp, hg, hc, hnd, hap, har, hv, hLE, hFE => by
-    simp only [F.hasPrimeL, F.hasAggL, Bool.or_eq_false_iff] at hp hg
+  | _, _, _, _, _, .nil _, _, _, _, _, _, _, _, _ => ⟨rfl, fun x hx => by simp [F.allVarsL] at hx, listGood_nil⟩
+  | _, _, _, _, _, @PullList.cons _ _ _ _ a rest n n1 n2 la las a' rest' hl ha, hp, hc, hnd, hap, har, hv, hLE, hFE => by
+    simp only [F.hasPrimeL, Bool.or_eq_false_iff] at hp
     rw [ucount_append, F.fletCountL] at hc
-    have c1 := count_le k [] a n1 la a' n2 ha hp.1 hg.1
-    have c2 := pullList_count (fun f n lets g n' h hp ha => count_le k [] f n lets g n' h hp ha) hl hp.2 hg.2
+    have c1 := count_le k [] a n1 la a' n2 ha hp.1
+    have c2 := pullList_count (fun f n lets g n' h hp => count_le k [] f n lets g n' h hp) hl hp.2
     have hnd1 : (la.map (·.name)).Nodup := by rw [List.map_append] at hnd; exact (List.nodup_append.1 hnd).1
     have hnd2 : (las.map (·.name)).Nodup := by rw [List.map_append] at hnd; exact (List.nodup_append.1 hnd).2.1
     have pa : Pre S N Vs E a la :=
-      ⟨hp.1, hg.1, by omega, hnd1,
+      ⟨hp.1, by omega, hnd1,
         fun d hd he => hap d (List.mem_append_left _ hd) (by simp only [F.freeEvL]; exact List.mem_append_left _ he),
         fun d hd => har d (List.mem_append_left _ hd),
         fun x hx => hv x (by simp only [F.allVarsL]; exact List.mem_append_left _ hx),
         fun s hs => hFE s (by simp only [F.freeEvL]; exact List.mem_append_left _ hs),
         fun d hd => hLE d (List.mem_append_left _ hd)⟩
     obtain ⟨q1, v1, r1⟩ := IH a n1 la a' n2 ha pa
-    obtain ⟨q2, v2, r2⟩ := pullList_sem IH hinj hl hp.2 hg.2 (by omega) hnd2
+    obtain ⟨q2, v2, r2⟩ := pullList_sem IH hinj hl hp.2 (by omega) hnd2
       (fun d hd he => hap d (List.mem_append_right _ hd) (by simp only [F.freeEvL]; exact List.mem_append_right _ he))
       (fun d hd => har d (List.mem_append_right _ hd))
       (fun x hx => hv x (by simp only [F.allVarsL]; exact List.mem_append_right _ hx))
@@ -299,15 +326,14 @@ theorem until_none {Vs : Set ν} {E : Set String} {k : Nat} (IH : SemAt S N Vs E
     (hpre : Pre S N Vs E (F.mk (.until s itv f f2) info) (l1 ++ l2)) :
     F.hasPrime (dummy (.until s itv g1 g2)) = false ∧ (∀ x ∈ F.allVars (dummy (.until s itv g1 g2)), x ∈ Vs) ∧
       PullGood S N (F.mk (.until s itv f f2) info) (dummy (.until s itv g1 g2)) (l1 ++ l2) := by
-  have hp := hpre.prime; have ha := hpre.agg; have hc := hpre.count
+  have hp := hpre.prime; have hc := hpre.count
   simp only [F.hasPrime, Form.hasPrime, Bool.or_eq_false_iff] at hp
-  simp only [F.hasAgg, Form.hasAgg, Bool.or_eq_false_iff] at ha
   simp only [F.fletCount, Form.fletCount, ucount_append] at hc
-  have c1 := count_le k [] f n l1 g1 n1 h1 hp.1 ha.1
-  have c2 := count_le k [] f2 n1 l2 g2 n' h2 hp.2 ha.2
-  have p1 : Pre S N Vs E f l1 := hpre.sub (List.sublist_append_left _ _) hp.1 ha.1 (by omega)
+  have c1 := count_le k [] f n l1 g1 n1 h1 hp.1
+  have c2 := count_le k [] f2 n1 l2 g2 n' h2 hp.2
+  have p1 : Pre S N Vs E f l1 := hpre.sub (List.sublist_append_left _ _) hp.1 (by omega)
     (fun s hs => List.mem_append_left _ hs) (fun x hx => List.mem_append_left _ hx)
-  have p2 : Pre S N Vs E f2 l2 := hpre.sub (List.sublist_append_right _ _) hp.2 ha.2 (by omega)
+  have p2 : Pre S N Vs E f2 l2 := hpre.sub (List.sublist_append_right _ _) hp.2 (by omega)
     (fun s hs => List.mem_append_right _ hs) (fun x hx => List.mem_append_right _ hx)
   obtain ⟨q1, v1, -⟩ := IH f n l1 g1 n1 h1 p1
   obtain ⟨q2, v2, -⟩ := IH f2 n1 l2 g2 n' h2 p2
@@ -358,11 +384,25 @@ theorem pull_sem : ∀ k, SemAt S N Vs E k
         exact ⟨r, by simp [F.freeEv, Form.freeEv], rfl⟩⟩
     | pred' _ _ _ => exact absurd hpre.prime (by simp [F.hasPrime, Form.hasPrime])
     | flet' _ _ _ _ _ => exact absurd hpre.prime (by simp [F.hasPrime, Form.hasPrime])
-    | agg _ _ _ _ _ => exact absurd hpre.agg (by simp [F.hasAgg, Form.hasAgg])
-    | top _ _ _ _ _ => exact absurd hpre.agg (by simp [F.hasAgg, Form.hasAgg])
+    | agg y op t gs f =>
+      obtain ⟨la, f', n1, h1, rfl, rfl, rfl⟩ :=
+        pull_aggL (mk := fun x => .agg y op t gs x) (.inl ⟨⟨y, op, t, gs, fun _ => rfl⟩, rfl⟩) h
+      exact agg_case hid IH hinjV hinj (fun ψ => UFormula.agg [N.var y] (N.agg op) [term N t] (gs.map N.var) ψ)
+        (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ _ hfv h => rel_agg h hfv)
+        (hf_of fun x i => by simp only [formula, form, Option.bind_eq_bind])
+        (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+        (fun x i z hz => by simp [F.allVars, Form.allVars, hz]) h1 hpre
+    | top ys op ts gs f =>
+      obtain ⟨la, f', n1, h1, rfl, rfl, rfl⟩ :=
+        pull_aggL (mk := fun x => .top ys op ts gs x) (.inr ⟨⟨ys, op, ts, gs, fun _ => rfl⟩, rfl⟩) h
+      exact agg_case hid IH hinjV hinj (fun ψ => UFormula.agg (ys.map N.var) (N.op op) (terms N ts) (gs.map N.var) ψ)
+        (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ _ hfv h => rel_agg h hfv)
+        (hf_of fun x i => by simp only [formula, form, Option.bind_eq_bind])
+        (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+        (fun x i z hz => by simp [F.allVars, Form.allVars, hz]) h1 hpre
     | type f ty =>
       have h' := pull_type h
-      have p : Pre S N Vs E f lets := hpre.sub (List.Sublist.refl _) hpre.prime hpre.agg hpre.count
+      have p : Pre S N Vs E f lets := hpre.sub (List.Sublist.refl _) hpre.prime hpre.count
         (fun s hs => hs) (fun x hx => hx)
       obtain ⟨q, v, r⟩ := IH f n lets g n' h' p
       exact ⟨q, v, good_same (mk := fun x => .type x ty) (fun _ _ => rfl) (fun _ _ => rfl) info r⟩
@@ -465,16 +505,15 @@ theorem pull_sem : ∀ k, SemAt S N Vs E k
           (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) h1 hpre
     | since s itv f f2 =>
       obtain ⟨l1, g1, n1, l2, g2, n2, h1, h2, hs, rfl, rfl, rfl⟩ := pull_since h
-      have hp := hpre.prime; have ha := hpre.agg; have hc := hpre.count
+      have hp := hpre.prime; have hc := hpre.count
       simp only [F.hasPrime, Form.hasPrime, Bool.or_eq_false_iff] at hp
-      simp only [F.hasAgg, Form.hasAgg, Bool.or_eq_false_iff] at ha
       simp only [F.fletCount, Form.fletCount, ucount_append, ucount_lift] at hc
-      have c1 := count_le k [] f n l1 g1 n1 h1 hp.1 ha.1
-      have c2 := count_le k [] f2 n1 l2 g2 n2 h2 hp.2 ha.2
+      have c1 := count_le k [] f n l1 g1 n1 h1 hp.1
+      have c2 := count_le k [] f2 n1 l2 g2 n2 h2 hp.2
       have p1 : Pre S N Vs E f l1 := hpre.sub ((List.sublist_append_left l1 l2).trans (List.sublist_append_left _ _))
-        hp.1 ha.1 (by omega) (fun s hs => List.mem_append_left _ hs) (fun x hx => List.mem_append_left _ hx)
+        hp.1 (by omega) (fun s hs => List.mem_append_left _ hs) (fun x hx => List.mem_append_left _ hx)
       have p2 : Pre S N Vs E f2 l2 := hpre.sub ((List.sublist_append_right l1 l2).trans (List.sublist_append_left _ _))
-        hp.2 ha.2 (by omega) (fun s hs => List.mem_append_right _ hs) (fun x hx => List.mem_append_right _ hx)
+        hp.2 (by omega) (fun s hs => List.mem_append_right _ hs) (fun x hx => List.mem_append_right _ hx)
       obtain ⟨q1, v1, r1⟩ := IH f n l1 g1 n1 h1 p1
       obtain ⟨q2, v2, r2⟩ := IH f2 n1 l2 g2 n2 h2 p2
       refine ⟨rfl, fun x hx => v1 x (fv_allVars g1 x (List.mem_filter.1 (liftPred_vars hx)).1),
@@ -484,24 +523,23 @@ theorem pull_sem : ∀ k, SemAt S N Vs E k
       have := hpre.arity _ (List.mem_append_right _ List.mem_cons_self) rfl
       simpa [liftDef] using this
     | flet e ty vars a b =>
-      have hp := hpre.prime; have ha := hpre.agg; have hc := hpre.count
+      have hp := hpre.prime; have hc := hpre.count
       simp only [F.hasPrime, Form.hasPrime, Bool.or_eq_false_iff] at hp
-      simp only [F.hasAgg, Form.hasAgg, Bool.or_eq_false_iff] at ha
       obtain ⟨la, a', n1, h1, ⟨-, lb, h2, rfl⟩ | ⟨-, lb, h2, rfl⟩⟩ := pull_flet h
       · have hcu : ucount (la ++ userDef e ty vars a' :: lb) = ucount la + ucount lb + 1 := by
           simp only [ucount, List.filter_append, List.filter_cons, userDef, Option.isSome_some, if_true,
             List.length_append, List.length_cons]; omega
         have hc' : ucount la + ucount lb + 1 = F.fletCount a + F.fletCount b + 1 := by
           rw [← hcu]; exact hc
-        have c1 := count_le k [] a n la a' n1 h1 hp.1 ha.1
-        have c2 := count_le k [] b n1 lb g n' h2 hp.2 ha.2
+        have c1 := count_le k [] a n la a' n1 h1 hp.1
+        have c2 := count_le k [] b n1 lb g n' h2 hp.2
         have hnd := hpre.nodup
         simp only [List.map_append, List.map_cons] at hnd
         have hnd' := List.nodup_append.1 hnd
-        have pa : Pre S N Vs E a la := hpre.sub (List.sublist_append_left _ _) hp.1 ha.1 (by omega)
+        have pa : Pre S N Vs E a la := hpre.sub (List.sublist_append_left _ _) hp.1 (by omega)
           (fun s hs => List.mem_append_left _ hs) (fun x hx => List.mem_append_left _ (List.mem_append_right _ hx))
         have pb : Pre S N Vs E b lb :=
-          ⟨hp.2, ha.2, by omega, (List.nodup_cons.1 hnd'.2.1).2,
+          ⟨hp.2, by omega, (List.nodup_cons.1 hnd'.2.1).2,
             fun d hd he => by
               by_cases hde : d.name = e
               · exact (List.nodup_cons.1 hnd'.2.1).1 (by rw [← hde]; exact List.mem_map_of_mem hd)
@@ -517,14 +555,14 @@ theorem pull_sem : ∀ k, SemAt S N Vs E k
         obtain ⟨-, -, ra⟩ := IH a n la a' n1 h1 pa
         obtain ⟨qb, vb, rb⟩ := IH b n1 lb g n' h2 pb
         exact ⟨qb, vb, good_flet hinj info ra rb hpre.nodup hpre.apart hpre.letE hpre.evE⟩
-      · have c1 := count_le k [] a n la a' n1 h1 hp.1 ha.1
-        have c2 := count_le k _ b n1 lb g n' h2 hp.2 ha.2
+      · have c1 := count_le k [] a n la a' n1 h1 hp.1
+        have c2 := count_le k _ b n1 lb g n' h2 hp.2
         rw [ucount_append] at hc
         simp only [F.fletCount, Form.fletCount] at hc
         omega
     | «exists» x f =>
       rcases pull_exists h with ⟨hx, h1⟩ | ⟨hx, lb, b', n1, h1, rfl, rfl, rfl⟩
-      · have p : Pre S N Vs E f lets := hpre.sub (List.Sublist.refl _) hpre.prime hpre.agg hpre.count
+      · have p : Pre S N Vs E f lets := hpre.sub (List.Sublist.refl _) hpre.prime hpre.count
           (fun s hs => hs) (fun y hy => List.mem_cons_of_mem _ hy)
         obtain ⟨q, v, r⟩ := IH f n lets g n' h1 p
         exact ⟨q, v, good_void hid Vs hinjV false info (fun x y => .exists x y)
@@ -537,7 +575,6 @@ theorem pull_sem : ∀ k, SemAt S N Vs E k
         rw [ucount_append, ucount_exists] at hc
         have p : Pre S N Vs E (allExists (F.mk (.exists x f) info)).2.getLast! lb := hpre.sub (List.sublist_append_left _ _)
           (by rw [allExists_inv F.hasPrime (fun _ _ _ => rfl) _ hne]; exact hpre.prime)
-          (by rw [allExists_inv F.hasAgg (fun _ _ _ => rfl) _ hne]; exact hpre.agg)
           (by rw [allExists_inv F.fletCount (fun _ _ _ => rfl) _ hne]; omega)
           (fun s hs => by rw [allExists_inv F.freeEv (fun _ _ _ => rfl) _ hne] at hs; exact hs)
           (allExists_vars _ hne)
@@ -548,7 +585,7 @@ theorem pull_sem : ∀ k, SemAt S N Vs E k
         simpa [existsDef] using this
     | «forall» x f =>
       rcases pull_forall h with ⟨hx, h1⟩ | ⟨hx, h1⟩
-      · have p : Pre S N Vs E f lets := hpre.sub (List.Sublist.refl _) hpre.prime hpre.agg hpre.count
+      · have p : Pre S N Vs E f lets := hpre.sub (List.Sublist.refl _) hpre.prime hpre.count
           (fun s hs => hs) (fun y hy => List.mem_cons_of_mem _ hy)
         obtain ⟨q, v, r⟩ := IH f n lets g n' h1 p
         exact ⟨q, v, good_void hid Vs hinjV true info (fun x y => .forall x y)
@@ -560,8 +597,6 @@ theorem pull_sem : ∀ k, SemAt S N Vs E k
         have p : Pre S N Vs E (forallForm x f) lets := hpre.sub (List.Sublist.refl _)
           (by rw [forallForm_inv F.hasPrime (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) x f info]
               exact hpre.prime)
-          (by rw [forallForm_inv F.hasAgg (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) x f info]
-              exact hpre.agg)
           (by rw [forallForm_inv F.fletCount (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) x f info]
               exact hpre.count)
           (fun s hs => by
@@ -572,12 +607,12 @@ theorem pull_sem : ∀ k, SemAt S N Vs E k
         exact ⟨q, v, good_forall info r⟩
     | and s fs =>
       obtain ⟨fs', hl, rfl⟩ := pull_list (mk := Form.and) (.inl fun _ _ => rfl) h
-      obtain ⟨q, v, r⟩ := pullList_sem IH hinj hl hpre.prime hpre.agg hpre.count hpre.nodup hpre.apart hpre.arity
+      obtain ⟨q, v, r⟩ := pullList_sem IH hinj hl hpre.prime hpre.count hpre.nodup hpre.apart hpre.arity
         hpre.vars hpre.letE hpre.evE
       exact ⟨q, fun x hx => v x (by simpa [dummy, F.allVars, Form.allVars] using hx), good_and info r⟩
     | or s fs =>
       obtain ⟨fs', hl, rfl⟩ := pull_list (mk := Form.or) (.inr fun _ _ => rfl) h
-      obtain ⟨q, v, r⟩ := pullList_sem IH hinj hl hpre.prime hpre.agg hpre.count hpre.nodup hpre.apart hpre.arity
+      obtain ⟨q, v, r⟩ := pullList_sem IH hinj hl hpre.prime hpre.count hpre.nodup hpre.apart hpre.arity
         hpre.vars hpre.letE hpre.evE
       exact ⟨q, fun x hx => v x (by simpa [dummy, F.allVars, Form.allVars] using hx), good_or info r⟩
 

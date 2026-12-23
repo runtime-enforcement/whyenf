@@ -81,26 +81,26 @@ theorem forallForm_inv {α : Type} (P : G ν → α) (hA : ∀ x g i, P (.mk (.f
   rw [hN', foldr_exists_inv P (fun x g => hE x g ()), hN', allForall_inv P hA, hA', hA]
 
 theorem pullList_count {k : Nat} {m : AMap (List ν × G ν)}
-    (ih : ∀ f n lets g n', PullOk k m f n lets g n' → F.hasPrime f = false → F.hasAgg f = false →
+    (ih : ∀ f n lets g n', PullOk k m f n lets g n' → F.hasPrime f = false →
       ucount lets ≤ F.fletCount f) :
-    ∀ {fs n lets fs' n'}, PullList k m fs n lets fs' n' → F.hasPrimeL fs = false → F.hasAggL fs = false →
+    ∀ {fs n lets fs' n'}, PullList k m fs n lets fs' n' → F.hasPrimeL fs = false →
       ucount lets ≤ F.fletCountL fs
-  | _, _, _, _, _, .nil _, _, _ => by simp [ucount]
-  | _, _, _, _, _, .cons hl ha, hp, hg => by
-    simp only [F.hasPrimeL, F.hasAggL, Bool.or_eq_false_iff] at hp hg
+  | _, _, _, _, _, .nil _, _ => by simp [ucount]
+  | _, _, _, _, _, .cons hl ha, hp => by
+    simp only [F.hasPrimeL, Bool.or_eq_false_iff] at hp
     rw [ucount_append, F.fletCountL]
-    have := ih _ _ _ _ _ ha hp.1 hg.1
-    have := pullList_count ih hl hp.2 hg.2
+    have := ih _ _ _ _ _ ha hp.1
+    have := pullList_count ih hl hp.2
     omega
 
 /-- **At most one user's let per `flet`.** -/
 theorem count_le : ∀ (k : Nat) (m : AMap (List ν × G ν)) (f : G ν) (n : Nat) (lets : List (LetDef ν))
-    (g : G ν) (n' : Nat), PullOk k m f n lets g n' → F.hasPrime f = false → F.hasAgg f = false →
+    (g : G ν) (n' : Nat), PullOk k m f n lets g n' → F.hasPrime f = false →
     ucount lets ≤ F.fletCount f
-  | 0, m, f, n, lets, g, n', h, _, _ => by
+  | 0, m, f, n, lets, g, n', h, _ => by
     simp [PullOk, pullLetsF, throw, throwThe, MonadExceptOf.throw, StateT.lift] at h
     cases h
-  | k + 1, m, .mk form0 info, n, lets, g, n', h, hp, ha => by
+  | k + 1, m, .mk form0 info, n, lets, g, n', h, hp => by
     have ih := count_le k
     cases form0 with
     | TT => obtain ⟨rfl, -, -⟩ := pull_atom (.inl rfl) h; simp [ucount]
@@ -109,85 +109,90 @@ theorem count_le : ∀ (k : Nat) (m : AMap (List ν × G ν)) (f : G ν) (n : Na
     | pred r ts => rw [pull_pred_lets h]; simp [ucount]
     | pred' _ _ _ => simp [F.hasPrime, Form.hasPrime] at hp
     | flet' _ _ _ _ _ => simp [F.hasPrime, Form.hasPrime] at hp
-    | agg _ _ _ _ _ => simp [F.hasAgg, Form.hasAgg] at ha
-    | top _ _ _ _ _ => simp [F.hasAgg, Form.hasAgg] at ha
+    | agg _ _ _ _ f | top _ _ _ _ f =>
+      simp only [F.hasPrime, Form.hasPrime] at hp
+      first
+        | obtain ⟨la, f', n1, h1, -, rfl, -⟩ := pull_aggL (.inl ⟨⟨_, _, _, _, fun _ => rfl⟩, rfl⟩) h
+          rw [ucount_append, ucount_lift]; have := ih m f n la f' n1 h1 hp
+          simp only [F.fletCount, Form.fletCount]; omega
+        | obtain ⟨la, f', n1, h1, -, rfl, -⟩ := pull_aggL (.inr ⟨⟨_, _, _, _, fun _ => rfl⟩, rfl⟩) h
+          rw [ucount_append, ucount_lift]; have := ih m f n la f' n1 h1 hp
+          simp only [F.fletCount, Form.fletCount]; omega
     | type f ty =>
-      simp only [F.hasPrime, Form.hasPrime, F.hasAgg, Form.hasAgg] at hp ha
-      exact ih m f n lets g n' (pull_type h) hp ha
+      simp only [F.hasPrime, Form.hasPrime] at hp
+      exact ih m f n lets g n' (pull_type h) hp
     | neg f | next _ f | eventually _ f | always _ f | label _ f =>
-      simp only [F.hasPrime, Form.hasPrime, F.hasAgg, Form.hasAgg] at hp ha
+      simp only [F.hasPrime, Form.hasPrime] at hp
       first
         | obtain ⟨g', h', -⟩ := pull_unary (mk := fun x => .neg x) (.inr (.inr (.inr (.inr fun _ => rfl)))) h
-          exact ih m f n lets g' n' h' hp ha
+          exact ih m f n lets g' n' h' hp
         | obtain ⟨g', h', -⟩ := pull_unary (.inl ⟨_, fun _ => rfl⟩) h
-          exact ih m f n lets g' n' h' hp ha
+          exact ih m f n lets g' n' h' hp
         | obtain ⟨g', h', -⟩ := pull_unary (.inr (.inl ⟨_, fun _ => rfl⟩)) h
-          exact ih m f n lets g' n' h' hp ha
+          exact ih m f n lets g' n' h' hp
         | obtain ⟨g', h', -⟩ := pull_unary (.inr (.inr (.inl ⟨_, fun _ => rfl⟩))) h
-          exact ih m f n lets g' n' h' hp ha
+          exact ih m f n lets g' n' h' hp
         | obtain ⟨g', h', -⟩ := pull_unary (.inr (.inr (.inr (.inl ⟨_, fun _ => rfl⟩)))) h
-          exact ih m f n lets g' n' h' hp ha
+          exact ih m f n lets g' n' h' hp
     | «until» s itv f f2 | imp s f f2 =>
-      simp only [F.hasPrime, Form.hasPrime, F.hasAgg, Form.hasAgg, Bool.or_eq_false_iff] at hp ha
+      simp only [F.hasPrime, Form.hasPrime, Bool.or_eq_false_iff] at hp
       first
         | obtain ⟨l1, g1, n1, l2, g2, h1, h2, rfl, -⟩ := pull_binary (.inl ⟨_, _, fun _ _ => rfl⟩) h
           rw [ucount_append, F.fletCount, Form.fletCount]
-          have := ih m f n l1 g1 n1 h1 hp.1 ha.1; have := ih m f2 n1 l2 g2 n' h2 hp.2 ha.2; omega
+          have := ih m f n l1 g1 n1 h1 hp.1; have := ih m f2 n1 l2 g2 n' h2 hp.2; omega
         | obtain ⟨l1, g1, n1, l2, g2, h1, h2, rfl, -⟩ := pull_binary (.inr ⟨_, fun _ _ => rfl⟩) h
           rw [ucount_append, F.fletCount, Form.fletCount]
-          have := ih m f n l1 g1 n1 h1 hp.1 ha.1; have := ih m f2 n1 l2 g2 n' h2 hp.2 ha.2; omega
+          have := ih m f n l1 g1 n1 h1 hp.1; have := ih m f2 n1 l2 g2 n' h2 hp.2; omega
     | prev _ f | once _ f | historically _ f =>
-      simp only [F.hasPrime, Form.hasPrime, F.hasAgg, Form.hasAgg] at hp ha
+      simp only [F.hasPrime, Form.hasPrime] at hp
       first
         | obtain ⟨la, f', n1, h1, -, rfl, -⟩ := pull_lift (.inl ⟨⟨_, fun _ => rfl⟩, rfl⟩) h
-          rw [ucount_append, ucount_lift]; have := ih m f n la f' n1 h1 hp ha
+          rw [ucount_append, ucount_lift]; have := ih m f n la f' n1 h1 hp
           simp only [F.fletCount, Form.fletCount]; omega
         | obtain ⟨la, f', n1, h1, -, rfl, -⟩ := pull_lift (.inr (.inl ⟨⟨_, fun _ => rfl⟩, rfl⟩)) h
-          rw [ucount_append, ucount_lift]; have := ih m f n la f' n1 h1 hp ha
+          rw [ucount_append, ucount_lift]; have := ih m f n la f' n1 h1 hp
           simp only [F.fletCount, Form.fletCount]; omega
         | obtain ⟨la, f', n1, h1, -, rfl, -⟩ := pull_lift (.inr (.inr ⟨⟨_, fun _ => rfl⟩, rfl⟩)) h
-          rw [ucount_append, ucount_lift]; have := ih m f n la f' n1 h1 hp ha
+          rw [ucount_append, ucount_lift]; have := ih m f n la f' n1 h1 hp
           simp only [F.fletCount, Form.fletCount]; omega
     | since s itv f f2 =>
-      simp only [F.hasPrime, Form.hasPrime, F.hasAgg, Form.hasAgg, Bool.or_eq_false_iff] at hp ha
+      simp only [F.hasPrime, Form.hasPrime, Bool.or_eq_false_iff] at hp
       obtain ⟨l1, g1, n1, l2, g2, n2, h1, h2, -, -, rfl, -⟩ := pull_since h
       rw [ucount_append, ucount_append, ucount_lift, F.fletCount, Form.fletCount]
-      have := ih m f n l1 g1 n1 h1 hp.1 ha.1; have := ih m f2 n1 l2 g2 n2 h2 hp.2 ha.2; omega
+      have := ih m f n l1 g1 n1 h1 hp.1; have := ih m f2 n1 l2 g2 n2 h2 hp.2; omega
     | flet e ty vars a b =>
-      simp only [F.hasPrime, Form.hasPrime, F.hasAgg, Form.hasAgg, Bool.or_eq_false_iff] at hp ha
+      simp only [F.hasPrime, Form.hasPrime, Bool.or_eq_false_iff] at hp
       obtain ⟨la, a', n1, h1, ⟨-, lb, h2, rfl⟩ | ⟨-, lb, h2, rfl⟩⟩ := pull_flet h
-      · have e1 := ih m a n la a' n1 h1 hp.1 ha.1; have e2 := ih m b n1 lb g n' h2 hp.2 ha.2
+      · have e1 := ih m a n la a' n1 h1 hp.1; have e2 := ih m b n1 lb g n' h2 hp.2
         simp only [ucount, List.filter_append, List.filter_cons, Option.isSome_some, if_true,
           List.length_append, List.length_cons] at e1 e2 ⊢
         simp only [F.fletCount, Form.fletCount]; omega
       · rw [ucount_append, F.fletCount, Form.fletCount]
-        have := ih m a n la a' n1 h1 hp.1 ha.1; have := ih _ b n1 lb g n' h2 hp.2 ha.2; omega
+        have := ih m a n la a' n1 h1 hp.1; have := ih _ b n1 lb g n' h2 hp.2; omega
     | «exists» x f =>
-      simp only [F.hasPrime, Form.hasPrime, F.hasAgg, Form.hasAgg] at hp ha
+      simp only [F.hasPrime, Form.hasPrime] at hp
       rcases pull_exists h with ⟨-, h1⟩ | ⟨-, lb, b', n1, h1, -, rfl, -⟩
-      · exact ih m f n lets g n' h1 hp ha
+      · exact ih m f n lets g n' h1 hp
       · have hne : (allExists (F.mk (.exists x f) info)).2 ≠ [] := by simp [allExists]
         have hc := allExists_inv F.fletCount (fun _ _ _ => rfl) _ hne
         have hp' := allExists_inv F.hasPrime (fun _ _ _ => rfl) _ hne
-        have ha' := allExists_inv F.hasAgg (fun _ _ _ => rfl) _ hne
         rw [ucount_append, ucount_exists]
-        have := ih m _ n lb b' n1 h1 (by rw [hp']; exact hp) (by rw [ha']; exact ha)
+        have := ih m _ n lb b' n1 h1 (by rw [hp']; exact hp)
         rw [hc] at this; simp only [F.fletCount, Form.fletCount] at this ⊢; omega
     | «forall» x f =>
-      simp only [F.hasPrime, Form.hasPrime, F.hasAgg, Form.hasAgg] at hp ha
+      simp only [F.hasPrime, Form.hasPrime] at hp
       rcases pull_forall h with ⟨-, h1⟩ | ⟨-, h1⟩
-      · exact ih m f n lets g n' h1 hp ha
+      · exact ih m f n lets g n' h1 hp
       · have hc := forallForm_inv F.fletCount (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) x f info
         have hp' := forallForm_inv F.hasPrime (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) x f info
-        have ha' := forallForm_inv F.hasAgg (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) x f info
-        have := ih m (forallForm x f) n lets g n' h1 (by rw [hp']; exact hp) (by rw [ha']; exact ha)
+        have := ih m (forallForm x f) n lets g n' h1 (by rw [hp']; exact hp)
         rw [hc] at this; exact this
     | and s fs | or s fs =>
-      simp only [F.hasPrime, Form.hasPrime, F.hasAgg, Form.hasAgg] at hp ha
+      simp only [F.hasPrime, Form.hasPrime] at hp
       first
         | obtain ⟨fs', hl, -⟩ := pull_list (mk := Form.and) (.inl fun _ _ => rfl) h
-          exact pullList_count (fun f n lets g n' h hp ha => ih m f n lets g n' h hp ha) hl hp ha
+          exact pullList_count (fun f n lets g n' h hp => ih m f n lets g n' h hp) hl hp
         | obtain ⟨fs', hl, -⟩ := pull_list (mk := Form.or) (.inr fun _ _ => rfl) h
-          exact pullList_count (fun f n lets g n' h hp ha => ih m f n lets g n' h hp ha) hl hp ha
+          exact pullList_count (fun f n lets g n' h hp => ih m f n lets g n' h hp) hl hp
 
 end EnfflashVerified.Front
