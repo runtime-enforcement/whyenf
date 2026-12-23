@@ -1,0 +1,184 @@
+/-
+  `covered_one` for any structure `S'` of the logic, not only `withObl σA Γ`: the trigger read
+  on `S'` implies the compiler's on `σA`, and the rule's events, the clause's effect and its
+  excuse carry over from `withObl σA Γ` to `S'` (for the lets that read the future, whose rows
+  on `S'` are their bodies' models: `Proof/Future`).
+-/
+import Proof.Compiler.CoverMain
+import Proof.Future.Rel
+
+namespace EnfflashVerified
+open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
+open EnfflashCore.Ext
+
+variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names Efc.TVar V} {l : Efc.Core.Loaded}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
+  {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
+
+/-- **`covered_one` on any structure `S'`** to which the trigger, the rules' events, the effect
+    and its excuse carry over. -/
+theorem covered_one_gen (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
+    (hr : Efc.Check.ruleOk l = true) (hF : FunTyped S l) (hp : liftProgram l.prog = some prog)
+    (hk : liftRels table l.rels = some kinds)
+    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    {Γ : Set (Obl S.voc)} {S' : Str S.voc.toSignature}
+    {ctx : Enf.Ctx} {m : Enf.LetMap} {tnf : Enf.TNFormula} {pg : EF.Program} {known : List String}
+    (hobk : EF.oblEffectsOk tnf = true)
+    (hsfr : EF.startFree tnf = true) (hha : EF.heldArgsOk tnf = true) (hsup : EF.supEffectsOk tnf = true)
+    {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
+    (hΓl : ∀ x ∈ tnf.letNames, (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ)
+    (har : ∀ x ∈ tnf.letNames, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x))
+    (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
+    (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
+    {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hA : Agree M sf)
+    (hR : Reord M sf.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
+    (h0 : l.prog.excuses[0]? = some [])
+    (hrule : ∀ cl ∈ tnf.clauses, ∀ e ∈ cl.effects, ∀ {lf : LEff S.voc}, EffCorr N ctx m e lf →
+      ∃ trig labelOf r rd, EF.triggerToClause cl.trigger = .ok trig ∧ EF.effectRule labelOf trig e = some r ∧
+        RuleRef M σA (EF.guardObligation known r) rd ∧ rd ∈ pg.rules ∧
+        ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
+          (cr.when = .now → rd.validate = none))
+    (hS : ∀ r ∈ pg.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger))
+    (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i])
+    (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
+    (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
+      ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
+        (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
+    {c : LClause S.voc} {cl : Enf.Clause} (hcl' : cl ∈ tnf.clauses) {e : Enf.Effect} (he : e ∈ cl.effects)
+    (hec : EffCorr N ctx m e c.eff) {τ : UFormula S.voc} (hτ : formula N (EF.triggerFormula cl.trigger) = some τ)
+    (Θ : ℕ → Paper.Val S.voc → Prop)
+    (htσ : ∀ w i, w.Covers c.vars → Θ i w → c.trig.sat S' w i → τ.sat σA w i)
+    (hexd : ∀ {hh : Enf.Held} {lf : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
+      EF.Effect.held e = some hh → EffCorr N ctx m e lf → RuleOf s0 sf l.prog.excuses rd cr →
+      EffRule M σA known pg tnf e rd →
+      ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
+      (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
+      ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
+      (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
+      ∀ N, (whenBack er.when).1 = some N → ∀ j n v, v.Covers Vs →
+        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
+        j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N) →
+        (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
+          (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N)) v →
+          lf.xi.sat (withObl σA Γ) v j)
+    (hsigT : ∀ (α : Paper.Sign) (p : S.voc.ℰ) ts w n, (∃ cr ∈ Efc.Check.rules l.prog, ∃ er : engine.Rule V,
+        liftRule cr = some er ∧ α = signOf er.cause ∧ p = er.event) →
+      Signed α p ts (withObl σA Γ) w n → Signed α p ts S' w n)
+    (heffT : ∀ w i, c.eff.Holds (withObl σA Γ) (dlI _ Cau Sup hρ hall) w i → c.eff.Holds S' (dlI _ Cau Sup hρ hall) w i)
+    (hxiT : ∀ v j, c.eff.xi.sat (withObl σA Γ) v j → c.eff.xi.sat S' v j) :
+    ∃ (ℓ : Option Paper.Label) (α : Paper.Sign) (p : S.voc.ℰ) (ts : List (Paper.Term S.voc))
+      (dl nx : Option ℕ) (cl' : Paper.Clause S.voc) (V' : Set S.voc.𝕍) (ξ : UFormula S.voc),
+      Paper.Item.rule ℓ α p ts dl nx cl' ∈ (readback S l prog kinds ws tpv).prog.items ∧
+      (∃ sec ∈ (readback S l prog kinds ws tpv).prog.sections, Paper.Item.rule ℓ α p ts dl nx cl' ∈ sec.2) ∧
+      p ∈ plainEvents (readback S l prog kinds ws tpv) ∧
+      RuleOk (readback S l prog kinds ws tpv) Cau Sup hρ hall (.rule ℓ α p ts dl nx cl') α p ts dl nx cl' V' ξ
+        S' ∧
+      (∀ m w, Signed α p ts (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) w m →
+        Signed α p ts S' w m) ∧
+      ∀ w i, w.Covers c.vars → Θ i w →
+        c.trig.sat S' w i →
+        c.eff.Holds S' (dlI _ Cau Sup hρ hall) w i ∨ ∃ w' : Paper.Val S.voc,
+          ((ruleClause α p ts dl nx cl' ξ).eff.Holds S' (dlI _ Cau Sup hρ hall) w' i →
+            c.eff.Holds S' (dlI _ Cau Sup hρ hall) w i) ∧
+          w'.Covers V' ∧ (Mean.clauseF cl').sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) w' i := by
+  obtain ⟨trig, labelOf, r, rd, ht, hre, href, hrd, sec, hsec, cr, hcr, hof, hnow⟩ :=
+    hrule cl hcl' e he hec
+  have hobl := hobl_main hC hobk hcl' he hec hre (σ := σA) hΓl har known (dlI _ Cau Sup hρ hall)
+  have hsig : ∀ {er : engine.Rule V}, liftRule cr = some er → ∀ n w,
+      Signed (signOf er.cause) er.event (Terms.abs S er.args) (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) w n →
+      Signed (signOf er.cause) er.event (Terms.abs S er.args) S' w n :=
+    fun hl n w hs => hsigT _ _ _ w n ⟨cr, mem_rules hsec hcr, _, hl, rfl, rfl⟩ <| rule_signed hof hA
+      (hev rd.event (by rw [hof.2.1.1]; rfl) hof.2.1.2)
+      (sup_nob S hC hsup hcl' he hre href hΓ hinj hinj') hl _ n w hs
+  have hstart := fun i (hb : (EF.Effect.held e).any (·.marker) = true) =>
+    hstart_of (htpIn ⟨cl, hcl', e, he, hb⟩) _ i hb
+  cases hh : EF.Effect.held e with
+  | none =>
+    exact covered_clause S table hok hr hF hp hk hAr hC hid hσ hec hτ _ htσ ht hre known href hok0 hoksf
+      hA hR hsec hcr hof (hS rd hrd) (fun i hm => hstart i hm) hsv (startFree_trig hsfr hcl')
+      (startFree_params hsfr hcl' he hre) (fun w i h1 h2 h3 h4 => heffT w i (hobl w i h1 h2 h3 h4)) hsig (.neg .top)
+      (fun _ _ _ _ h => absurd h (by simp [UFormula.sat]))
+      (xi_none S hp h0 hof (validate_none S href hre hh) _)
+  | some hh' =>
+    exact covered_clause S table hok hr hF hp hk hAr hC hid hσ hec hτ _ htσ ht hre known href hok0 hoksf
+      hA hR hsec hcr hof (hS rd hrd) (fun i hm => hstart i hm) hsv (startFree_trig hsfr hcl')
+      (startFree_params hsfr hcl' he hre) (fun w i h1 h2 h3 h4 => heffT w i (hobl w i h1 h2 h3 h4)) hsig c.eff.xi
+      (held_xi_keep hN hid hC hh hec hre href hof hA hoksf
+        (fun x hx => (heldArgs_mem hha hcl' he hh x hx).2) _)
+      (xi_held S hN hid hC hh hec (fun x hx => (heldArgs_mem hha hcl' he hh x hx).1) hre href hof hnow hA _
+        (fun k hl hx Vs hb hn N hw j n v hv hs hj ht' ha => hxiT v j
+          (hexd hh hec hof ⟨cl, hcl', he, trig, labelOf, r, ht, hre, href, hrd⟩ k hl hx Vs hb hn N hw j n v hv hs hj ht' ha)))
+
+/-- **`Covered` for the main clauses, on the logic's structure with the lets that read the
+    future** (`Future.withFut`): the main triggers read these lets positively. -/
+theorem covered_main_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
+    (hr : Efc.Check.ruleOk l = true) (hF : FunTyped S l) (hp : liftProgram l.prog = some prog)
+    (hk : liftRels table l.rels = some kinds)
+    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} {Fs : List (Future.FLet S.voc)}
+    (hP : P (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ))
+    (hRel : RelP (Future.futPol Γ Fs) (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) (withObl σA Γ))
+    {ctx : Enf.Ctx} {m : Enf.LetMap} {tnf : Enf.TNFormula} {pg : EF.Program} {known : List String}
+    (hchk : EF.triggersReservedOk tnf = true) (hobk : EF.oblEffectsOk tnf = true)
+    (hsfr : EF.startFree tnf = true) (hha : EF.heldArgsOk tnf = true) (hsup : EF.supEffectsOk tnf = true)
+    {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
+    (hΓl : ∀ x ∈ tnf.letNames, (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ)
+    (har : ∀ x ∈ tnf.letNames, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x))
+    (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
+    (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
+    {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hA : Agree M sf)
+    (hR : Reord M sf.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
+    (h0 : l.prog.excuses[0]? = some [])
+    (hrule : ∀ cl ∈ tnf.clauses, ∀ e ∈ cl.effects, ∀ {lf : LEff S.voc}, EffCorr N ctx m e lf →
+      ∃ trig labelOf r rd, EF.triggerToClause cl.trigger = .ok trig ∧ EF.effectRule labelOf trig e = some r ∧
+        RuleRef M σA (EF.guardObligation known r) rd ∧ rd ∈ pg.rules ∧
+        ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
+          (cr.when = .now → rd.validate = none))
+    (hS : ∀ r ∈ pg.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger))
+    (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i])
+    (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
+    (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
+      ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
+        (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
+    (hexd : ∀ {e : Enf.Effect} {hh : Enf.Held} {lf : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
+      EF.Effect.held e = some hh → EffCorr N ctx m e lf → RuleOf s0 sf l.prog.excuses rd cr →
+      EffRule M σA known pg tnf e rd →
+      ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
+      (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
+      ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
+      (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
+      ∀ N, (whenBack er.when).1 = some N → ∀ j n v, v.Covers Vs →
+        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
+        j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N) →
+        (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
+          (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N)) v →
+          lf.xi.sat (withObl σA Γ) v j)
+    {C : Set (LClause S.voc)} (hcov : Covers P N ctx m C (tnf.clauses.take tnf.mainCount))
+    (hocc : ∀ cl ∈ tnf.clauses.take tnf.mainCount, ∀ τ, formula N (EF.triggerFormula cl.trigger) = some τ →
+      OccP (Future.futPol Γ Fs) true τ)
+    (hsigT : ∀ (α : Paper.Sign) (p : S.voc.ℰ) ts w n, (∃ cr ∈ Efc.Check.rules l.prog, ∃ er : engine.Rule V,
+        liftRule cr = some er ∧ α = signOf er.cause ∧ p = er.event) →
+      Signed α p ts (withObl σA Γ) w n → Signed α p ts (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) w n)
+    (heffT : ∀ cl ∈ tnf.clauses.take tnf.mainCount, ∀ e ∈ cl.effects, ∀ {lf : LEff S.voc}, EffCorr N ctx m e lf →
+      (∀ w i, lf.Holds (withObl σA Γ) (dlI _ Cau Sup hρ hall) w i →
+        lf.Holds (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) (dlI _ Cau Sup hρ hall) w i) ∧
+      (∀ v j, lf.xi.sat (withObl σA Γ) v j → lf.xi.sat (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) v j)) :
+    Covered S (readback S l prog kinds ws tpv) Cau Sup hρ hall (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) C := by
+  intro c hc
+  obtain ⟨cl, hcl, e, he, hcorr⟩ := hcov c hc
+  have hcl' : cl ∈ tnf.clauses := List.mem_of_mem_take hcl
+  obtain ⟨-, hec, -, τ, hτ, -, hmon⟩ := hcorr
+  obtain ⟨ℓ, α, p, ts, dl, nx, cl', V', ξ, h1, h2, h3, h4, h5, h6⟩ :=
+    covered_one_gen S table hok hr hF hp hk hAr hN hC hid hσ hobk hsfr hha hsup hΓ hΓl har hinj hinj' hok0 hoksf hA
+      hR h0 hrule hS htpIn hsv hev hcl' he hec hτ (fun _ _ => True)
+      (fun w i _ _ h => (main_trigger_withObl hC hτ (triggersReserved_mem hchk hcl) hΓ hinj hinj' w i).1
+        (Future.sat_fut_eng hRel (hocc cl hcl τ hτ) w i (hmon _ hP w i h))) hexd hsigT
+      (heffT cl hcl e he hec).1 (heffT cl hcl e he hec).2
+  exact ⟨ℓ, α, p, ts, dl, nx, cl', V', ξ, h1, h2, h3, h4, h5, fun w i hw ht => h6 w i hw trivial ht⟩
+
+end EnfflashVerified
