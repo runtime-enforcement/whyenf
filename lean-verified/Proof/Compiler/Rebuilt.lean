@@ -128,3 +128,20 @@ theorem replayBodiesOk_spec {tnf : Enf.TNFormula} (h : EF.replayBodiesOk tnf = t
   · cases this
 
 end EnfflashVerified
+
+namespace EnfflashVerified
+open Efc
+
+/-- What `letVarsOk` checks, for a let of `lf` and its let in the revalidated formula. -/
+theorem letVarsOk_spec {sg : Efc.Sig} {lf : LFormula TVar} {tnf tnf' : Enf.TNFormula}
+    (h : EF.letVarsOk sg lf tnf = true) (hrv : EF.revalidate sg tnf true = .ok tnf')
+    {d : Efc.LetDef TVar} (hd : d ∈ lf.lets) {tl : Enf.TLet} (htl : AMap.find tnf'.letMap d.name = some tl) :
+    EF.letVarsOne d tl = true := by
+  unfold EF.letVarsOk at h
+  rw [hrv] at h
+  simp only at h
+  have := List.all_eq_true.1 h d hd
+  rw [htl] at this
+  exact this
+
+end EnfflashVerified

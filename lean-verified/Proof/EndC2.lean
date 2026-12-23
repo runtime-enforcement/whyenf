@@ -125,7 +125,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
               (d.args.map ((liftN N).var ·.1)) B)) :
     SoundEnforcer (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
   subst hNM hM
-  obtain ⟨-, -, hcc⟩ := compileFront_spec hcf
+  obtain ⟨hlk, -, hlv, hcc⟩ := compileFront_spec hcf
   obtain ⟨tnf2, hrv2, hcomp, hchk⟩ := checked_main hcc
   rw [hrv] at hrv2; cases hrv2
   obtain ⟨s0, sf', hok0, hstep, hoksf, -, -, -, -, -, -, -, hwl, hrun'⟩ := load_full hL

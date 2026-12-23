@@ -811,6 +811,23 @@ is left relates them to the formula the compiler was given.
   `guards → filter` (what `toFormula false` means), from `pg_aux`/`pr_aux` at `p = false`
   (`PGI` no longer assumes the outer trigger, which it never used) and `dedup`
   (`guards_dedup`).
+  **Dropped lets.** Compression drops many lets that occur in the formula, so their meaning
+  cannot come from the engine: `dropped_now_switch_means` (`DroppedMeans.lean`) reads it from
+  their rows on `σA`, which are those of their clause (`RowsIn`/`RowsOut`, given by
+  `c2_global`), with the snow clause of the switch (`snowTriggerToClause_weaker`, `_exact`).
+  `now_let_switch_means` (`LetMeaning.lean`) dispatches a `.now` let to the kept or dropped
+  case; the compiler checks (strict) that compression drops only plain lets (`droppedPlain`).
+  **Checks for the assembly** (none rejects any of the 77 programs): `switchReservedOk` (no
+  switch reads an obligation), `replayBodiesOk` (a replay has the plain body of its let in the
+  formula's let map; `replayBodiesOk_spec`), `linkOk` now also checks that each let of `lf`
+  has a plain body, is not named like a held let, and has its name and parameters in the
+  enforcement result's let map; `letVarsOk` (`compileFront`, on the revalidated formula):
+  the body's free variables are parameters, its leading existentials and the closed variables
+  of its switch have no parameter's name, and the left side of a `since` reads only
+  parameters (`letVarsOk_spec`). `rebuilt_let` (`Rebuilt.lean`) gives a let of the revalidated
+  formula as its let in the enforcement result after `rebuildTable` and `rebuildNow`;
+  `stages_let_run` (`Counter.lean`) its `compileLet` run, with the counter below `stagesMax`
+  (the bound of the fresh variables, for `FreshOk`).
   `kept_once_means` and `kept_since_means` do the same for tables (held tables have no obligation:
   `compileChecked` checks `heldObl`, which `checked_main` returns). The theorems take the engine's window as `hwin : winOf ws p' = winNat d'.window`, which
   `winOf_table` (`WindowLoad.lean`) proves: the loader's windows are one per table without lag

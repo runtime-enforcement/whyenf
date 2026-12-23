@@ -101,7 +101,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
           ((d.name, false) ∈ Efc.EF.letPols tnf →
             LetMeansFor (withObl σA Γ) .plus (N.ev d.name) (d.args.map ((liftN N).var ·.1)) B)) :
     SoundEnforcer (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
-  obtain ⟨hlk, -, hcc⟩ := compileFront_spec hcf
+  obtain ⟨hlk, -, -, hcc⟩ := compileFront_spec hcf
   obtain ⟨c', m', f', d', hmr', hbeq, hplf, hone, hfvars, -⟩ := linkOk_spec hlk
   rw [hmr] at hmr'
   simp only [Option.some.injEq, Prod.mk.injEq] at hmr'

@@ -96,7 +96,7 @@ theorem readback_sound_compiled (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Tr
             LetMeansFor S' .plus (N.ev d.name) (d.args.map ((liftN N).var ·.1)) B)) :
     SoundEnforcer (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
   obtain ⟨-, -, -, hout⟩ := lformulaChecked_eq hlf
-  obtain ⟨-, hpf, -⟩ := compileFront_spec hcf
+  obtain ⟨-, hpf, -, -⟩ := compileFront_spec hcf
   simp only [Efc.frontOutOk, Bool.and_eq_true] at hout
   obtain ⟨⟨⟨⟨-, hpl⟩, hbp⟩, -⟩, hfv⟩ := hout
   simp only [Efc.EF.polsFrontOk, Bool.and_eq_true, decide_eq_true_eq] at hpf

@@ -126,7 +126,7 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
           ((d.name, false) ∈ Efc.EF.letPols tnf →
             LetMeansFor (withObl σA Γ) .plus (N.ev d.name) (d.args.map ((liftN N).var ·.1)) B)) :
     SoundEnforcer (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
-  obtain ⟨-, -, hcc⟩ := compileFront_spec hcf
+  obtain ⟨-, -, -, hcc⟩ := compileFront_spec hcf
   obtain ⟨tnf2, hrv2, hcomp, -⟩ := checked_main hcc
   rw [hrv] at hrv2; cases hrv2
   obtain ⟨s0, sf', hok0, hstep, hoksf, h0, hrun', hits, -, -, -, items, -, perClause, -, known, hst, HR⟩ :=

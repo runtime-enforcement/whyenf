@@ -121,13 +121,17 @@ theorem chain_of {E : Set String} (hev : EvInj N E)
 
 theorem compileFront_spec {sg : Sig} {py : Option String} {lf : LFormula TVar} {tnf : Enf.TNFormula}
     {pg : EF.Program} (h : EF.compileFront sg py lf tnf = .ok pg) :
-    EF.linkOk lf tnf = true ∧ EF.polsFrontOk lf tnf = true ∧ EF.compileChecked sg py tnf true = .ok pg := by
+    EF.linkOk lf tnf = true ∧ EF.polsFrontOk lf tnf = true ∧ EF.letVarsOk sg lf tnf = true ∧
+      EF.compileChecked sg py tnf true = .ok pg := by
   unfold EF.compileFront at h
   by_cases h1 : EF.linkOk lf tnf = true
   · rw [if_neg (by simp [h1])] at h
     by_cases h2 : EF.polsFrontOk lf tnf = true
     · rw [if_neg (by simp [h2])] at h
-      exact ⟨h1, h2, by simpa [bind, Except.bind, pure, Except.pure] using h⟩
+      by_cases h3 : EF.letVarsOk sg lf tnf = true
+      · rw [if_neg (by simp [h3])] at h
+        exact ⟨h1, h2, h3, by simpa [bind, Except.bind, pure, Except.pure] using h⟩
+      · rw [if_pos (by simpa using h3)] at h; cases h
     · rw [if_pos (by simpa using h2)] at h; cases h
   · rw [if_pos (by simpa using h1)] at h; cases h
 
