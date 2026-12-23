@@ -3,6 +3,7 @@
   result made again: `rebuildTable`, then `rebuildNow` (`rebuilt_let`).
 -/
 import Proof.Compiler.SinceBody
+import Proof.Compiler.NoNeg
 
 namespace EnfflashVerified
 open Efc
@@ -143,5 +144,27 @@ theorem letVarsOk_spec {sg : Efc.Sig} {lf : LFormula TVar} {tnf tnf' : Enf.TNFor
   have := List.all_eq_true.1 h d hd
   rw [htl] at this
   exact this
+
+end EnfflashVerified
+
+namespace EnfflashVerified
+open Efc
+
+/-- What `switchReservedOk` checks for a let of the map: its switch reads no obligation. -/
+theorem switchReservedOk_spec {tnf : Enf.TNFormula} (h : EF.switchReservedOk tnf = true) {x : String}
+    {tl : Enf.TLet} (hf : AMap.find tnf.letMap x = some tl) :
+    (∀ t, tl.switchPos = some (.now t) → EF.trigNamesOk true t = true) ∧
+    (∀ i t, tl.switchPos = some (.once i t) → EF.trigNamesOk true t = true) ∧
+    (∀ i l r, tl.switchPos = some (.since i l r) → EF.trigNamesOk false l = true ∧ EF.trigNamesOk true r = true) := by
+  have hm := amap_find_mem hf
+  unfold EF.switchReservedOk at h
+  have := List.all_eq_true.1 h _ hm
+  simp only at this
+  refine ⟨fun t ht => ?_, fun i t ht => ?_, fun i l r ht => ?_⟩ <;> rw [ht] at this <;> simpa using this
+
+/-- `trigNamesOk` as the meaning lemmas read it. -/
+theorem trigNamesOk_spec {pos : Bool} {t : Enf.Trigger} (h : EF.trigNamesOk pos t = true) :
+    ∀ n ∈ Efc.fNames (t.toFormula pos), !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true :=
+  fun n hn => by simpa using List.all_eq_true.1 h n hn
 
 end EnfflashVerified
