@@ -1064,6 +1064,31 @@ is left relates them to the formula the compiler was given.
   - What `readback_sound_static` still assumes of the loader is the arity under `S` of the lets
     that compression drops (`hιD`), a fact about `S`.
 
+  **The end theorem: `endToEnd : EndToEnd`** (statement `Spec/Final.lean`, proof
+  `Proof/EndFinal.lean`; no `sorry`, axioms propext, Classical.choice, Quot.sound). For a typed
+  formula `f0` that the compiler compiles and loads into `o` (`Fragment.build`) and that is in
+  the verified fragment (`Fragment.inFragment`, `../lean-compiler/Efc/Fragment.lean`: the only
+  hypothesis on the compiler, and what `efc in-fragment` runs), the engine on the loaded program
+  (`EngineOf`) is a sound enforcer (`SoundEnforcer`) of the formula's meaning `φ`. The other
+  hypotheses are on the environment, and every definition they name is in `Spec/`
+  (`Spec/Env.lean` holds those moved out of `Proof/`):
+  - `VocOk`: the semantics `S` types the program's names (`Typed`, `AggArity`, `FunTyped`; filter
+    lets have their parameters' arity, comparisons are binary, lets and their obligations the
+    arity of their arguments, dropped lets that of their parameters; the strict functions are
+    stable);
+  - `CmpsOk`: the comparisons mean the functions of the formulas and the engine's tests, and `≥`
+    orders the values of the time-points;
+  - `AdmOk`: admissible inputs have events of the program's relations only, and none of its
+    lets, obligations, checks or `_tp`;
+  - `CauSup` and lets not causable; Lean's `Float` with equal bits equal.
+  The run facts of `readback_sound_static` are proved: the comparisons' events (`cmp_rows`,
+  the loader now declares all six comparison relations, else the theorem held vacuously), `≥`
+  (`cmp_tables`), `_tp` (`tp_rows`), the tables' rows' arity (`Run/Tables.lean`, `TabRB.lean`),
+  the arity of every interpretation of a run (`Run/Arity.lean`, `readback_arity`: inputs by
+  their type, fixed rows by the tests, caused events along the run by `run_evOk`, definitions by
+  `DefAr`). The names of the formula are numbered apart and its events not lets' plain
+  (`Names/Names.lean`, from `NameCheck.nameOk`). Fragment: 71 of 191 programs (unchanged).
+
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The
 past-only formula of a held table (`make_past_only true`) did not always imply the held
