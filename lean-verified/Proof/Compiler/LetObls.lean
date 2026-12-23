@@ -6,6 +6,10 @@
 -/
 import Proof.Compiler.Top
 import Proof.Logic.OblList
+import Proof.Compiler.NoNeg
+import Proof.Front.Erase
+import Proof.Front.PullSem
+import Efc.Extra
 
 namespace EnfflashVerified
 open Efc
@@ -117,6 +121,78 @@ theorem recipesFrontOk_spec {lf : LFormula TVar} {tnf t' : Enf.TNFormula} (h : E
   obtain ⟨ho, d, hd, hn, hv⟩ := h3 (r, dr) hrd p hp
   exact ⟨ho, d, hd, hn, hv⟩
 
+/-- An obligation of `x` that an effect of `tnf` raises (`b`: causing). -/
+def Raised (tnf : Enf.TNFormula) (x : String) (b : Bool) : Prop :=
+  ∃ c ∈ tnf.clauses, ∃ e ∈ c.effects, ∃ n, EF.effRuleName? e = some n ∧
+    EF.san n = EF.san ((if b then "Cau_" else "Sup_") ++ x)
+
+theorem letNames_nodup {tnf : Enf.TNFormula} (h : EF.oblNamesOk tnf = true) : tnf.letNames.Nodup := by
+  have hnd := of_decide_eq_true h
+  rw [List.nodup_flatMap] at hnd
+  exact hnd.2.imp fun {a b} hd heq => by
+    subst heq; exact hd List.mem_cons_self List.mem_cons_self
+
+theorem idx_self {xs : List String} (hnd : xs.Nodup) {j : ℕ} (hj : j < xs.length) : xs.idxOf? xs[j] = some j := by
+  rw [List.idxOf?_eq_some_iff]
+  exact ⟨hj, rfl, fun k hk e => by
+    have := (List.Nodup.getElem_inj_iff hnd).1 e
+    omega⟩
+
+theorem idx_take {xs : List String} {e : String} {i j : ℕ} (hi : xs.idxOf? e = some i) (hij : i < j) :
+    e ∈ xs.take j := by
+  obtain ⟨hl, he, -⟩ := List.idxOf?_eq_some_iff.1 hi
+  rw [← he, List.mem_iff_getElem]
+  exact ⟨i, by simp; omega, by simp⟩
+
+theorem part_noNeg {tnf : Enf.TNFormula} (h : EF.noNegSwitch tnf = true) {r : Enf.LetRecipe} {dr : Enf.Deriv}
+    (hrd : (r, dr) ∈ tnf.letChecks) {p : Enf.LetPart} (hp : p ∈ r.parts) :
+    p.m.all (fun x => x.2.switchNeg.isNone) = true := by
+  unfold EF.noNegSwitch at h
+  simp only [Bool.and_eq_true, List.all_eq_true] at h
+  exact List.all_eq_true.2 (h.2 (r, dr) hrd p hp)
+
+theorem part_before {tnf : Enf.TNFormula} (h : EF.letsOrdered tnf = true) {r : Enf.LetRecipe} {dr : Enf.Deriv}
+    (hrd : (r, dr) ∈ tnf.letChecks) {p : Enf.LetPart} (hp : p ∈ r.parts) {e : String} {df : Enf.LetD}
+    (hf : AMap.find p.m e = some df) :
+    ∃ i j, tnf.letNames.idxOf? e = some i ∧ tnf.letNames.idxOf? r.name = some j ∧ i < j := by
+  unfold EF.letsOrdered at h
+  simp only [Bool.and_eq_true, List.all_eq_true] at h
+  have h1 := (h.2 (r, dr) hrd).2 p hp (e, df) (amap_find_mem hf)
+  revert h1
+  cases h1 : tnf.letNames.idxOf? e <;> cases h2 : tnf.letNames.idxOf? r.name <;> intro hh <;>
+    simp [h1, h2] at hh
+  exact ⟨_, _, rfl, rfl, hh⟩
+
+
+theorem extraOk_spec {lf : LFormula TVar} {tnf' : Enf.TNFormula} (h : EF.extraOk lf tnf' = true)
+    {xb : String × Bool} (hx : xb ∈ EF.oblPols tnf') {d : LetDef TVar} (hd : d ∈ lf.lets) (hn : d.name = xb.1) :
+    d.enftype = none ∧ ∀ z ∈ fv d.body, ∃ a ∈ d.args, a.1 = z := by
+  unfold EF.extraOk at h
+  have h1 := List.all_eq_true.1 (List.all_eq_true.1 h xb hx) d hd
+  simp only [hn, bne_self_eq_false, Bool.false_or, Bool.and_eq_true, Option.isNone_iff_eq_none,
+    List.all_eq_true, List.any_eq_true, beq_iff_eq] at h1
+  exact h1
+
+theorem letsB_mem {V : Type} {S : EnfflashCore.Sem V} {N : Names TVar V} :
+    ∀ {lets : List (LetDef TVar)} {L : List (Logic.LetB S.voc)}, Front.letsB N lets = some L →
+    ∀ d ∈ lets, ∃ B, formula N d.body = some B ∧ (N.ev d.name, d.args.map (N.var ·.1), B) ∈ L
+  | [], L, h, d, hd => by simp at hd
+  | d0 :: ds, L, h, d, hd => by
+    simp only [Front.letsB, List.mapM_cons, Front.letB, Option.bind_eq_bind] at h
+    cases hb : formula (S := S) N d0.body with
+    | none => simp [hb] at h
+    | some B =>
+      cases hr : Front.letsB (S := S) N ds with
+      | none => simp [Front.letsB] at hr; simp [hb, hr] at h
+      | some L' =>
+        simp only [Front.letsB] at hr
+        simp [hb, hr, pure] at h; subst h
+        rcases List.mem_cons.1 hd with rfl | hd
+        · exact ⟨B, hb, List.mem_cons_self⟩
+        · obtain ⟨B', hB', hm⟩ := letsB_mem (by simpa [Front.letsB] using hr) d hd
+          exact ⟨B', hB', List.mem_cons_of_mem _ hm⟩
+
+
 section raised
 open Paper Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 open EnfflashCore.Ext
@@ -217,6 +293,102 @@ theorem let_obl_raised (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
       hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hpp hx hreb hcs hctx hm H hpl hφ
       hinjV hob hn (fun 𝒞 h => by
         rw [hsp]; unfold modeOf at h; rw [hcz] at h; exact once_lift S hI0 h) hnd hlen hfv hcl hmean
+/-- **The lets' obligations**: those an effect raises from their recipes (`let_obl_raised`), the
+    others never asked (`let_obl_never`), in the order of the lets (`letObls_list`). -/
+theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
+    (hr : Efc.Check.ruleOk l = true) (hAg : AggArity S l) (hF : FunTyped S l) (hp : liftProgram l.prog = some prog)
+    (hk : liftRels table l.rels = some kinds)
+    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} (hP : P (withObl σA Γ))
+    {tnf : Enf.TNFormula} {pg : EF.Program} {known : List String}
+    (hlr : EF.letTriggersReservedOk tnf = true) (hobk : EF.oblEffectsOk tnf = true)
+    (hsfr : EF.startFree tnf = true) (hha : EF.heldArgsOk tnf = true) (hsup : EF.supEffectsOk tnf = true)
+    {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
+    (hΓl : ∀ x ∈ tnf.letNames, (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ)
+    (har : ∀ x ∈ tnf.letNames, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x))
+    (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
+    (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
+    {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hA : Agree M sf)
+    (hR : Reord M sf.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
+    (h0 : l.prog.excuses[0]? = some [])
+    (hrule : ∀ {ctx : Enf.Ctx} {m : Enf.LetMap}, ∀ cl ∈ tnf.clauses, ∀ e ∈ cl.effects, ∀ {lf : LEff S.voc},
+      EffCorr N ctx m e lf →
+      ∃ trig labelOf r rd, EF.triggerToClause cl.trigger = .ok trig ∧ EF.effectRule labelOf trig e = some r ∧
+        RuleRef M σA (EF.guardObligation known r) rd ∧ rd ∈ pg.rules ∧
+        ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
+          (cr.when = .now → rd.validate = none))
+    (hS : ∀ r ∈ pg.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger))
+    (htpIn : ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i])
+    (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
+    (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
+      ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
+        (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
+    (hlhf : EF.letsHeldFree tnf = true)
+    (hτ : σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)
+    (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1) (hfun : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.2.1 = o'.2.1 → o = o')
+    {N0 : Names String V} (hNN : N = Front.liftN N0) (hΓeq : Γ = {o | o ∈ letObls (S := S) N0 tnf.letNames})
+    {sg : Efc.Sig} {lcs : List (List Enf.Clause)}
+    (hlcs : tnf.letChecks.mapM (fun (r, d) => Enf.rebuildLet sg r d) = some lcs)
+    (hdrop : tnf.clauses.drop tnf.mainCount = lcs.flatten.reverse)
+    {c0 : Span × Bool × List Enf.LetD} {m0 : Enf.LetMap} {f0 : Enf.TF} {d0 : Enf.Deriv}
+    (hmr : tnf.mainReplay = some (c0, m0, f0, d0)) (hrbd : EF.recipeBodiesOk tnf = true)
+    (hobr : EF.oblRecipesOk tnf = true) (hnn : EF.noNegSwitch tnf = true) (hlo : EF.letsOrdered tnf = true)
+    (hon : EF.oblNamesOk tnf = true)
+    (hinjR : ∀ r dr p, (r, dr) ∈ tnf.letChecks → p ∈ r.parts → Set.InjOn N.var (Vs p.body))
+    (hL : ∀ r dr p ld, (r, dr) ∈ tnf.letChecks → r.parts = [p] → AMap.find m0 r.name = some ld →
+      r.name ∈ tnf.letNames → ∀ b : Bool, Raised tnf r.name b → Enftype.isCausable p.t = b →
+      let ob : Obl S.voc := if b then cauObl N0 r.name else supObl N0 r.name
+      ∃ body : UFormula S.voc, formula N ld.body = some body ∧
+      (ld.args.map fun a => N.var a.1).Nodup ∧ S.voc.ι ob.2.1 = (ld.args.map fun a => N.var a.1).length ∧
+      body.fv ⊆ {x | x ∈ ld.args.map fun a => N.var a.1} ∧ Clean body {x | x ∈ ld.args.map fun a => N.var a.1} ∧
+      LetMeansFor (withObl σA Γ) ob.2.2 ob.1 (ld.args.map fun a => N.var a.1) body)
+    (hna : ∀ x ∈ tnf.letNames, ∀ b : Bool, ¬ Raised tnf x b →
+      NeverAsked σA (if b then cauObl (S := S) N0 x else supObl N0 x)) :
+    ∃ obs : List (Obl S.voc), Γ = {o | o ∈ obs} ∧ ∀ k (hk : k < obs.length),
+      LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) {o | o ∈ obs.take k} P obs[k] := by
+  subst hNN
+  have hnd : tnf.letNames.Nodup := letNames_nodup hon
+  refine ⟨letObls N0 tnf.letNames, hΓeq, fun k' hk' => ?_⟩
+  have := letObls_list (S := S) (Str' := withObl σA Γ) (B := σA) (dl := dlI _ Cau Sup hρ hall) (P := P)
+    tnf.letNames [] (fun j hj => ?_) k' hk'
+  · simpa [letObls] using this
+  -- the let `xs[j]` and its two obligations
+  have hxj : tnf.letNames[j] ∈ tnf.letNames := List.getElem_mem hj
+  have one : ∀ b : Bool, LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall)
+      {o | o ∈ letObls N0 ([] ++ tnf.letNames.take j)} P
+      (if b then cauObl (S := S) N0 tnf.letNames[j] else supObl N0 tnf.letNames[j]) := by
+    intro b
+    have hob : (if b then cauObl (S := S) N0 tnf.letNames[j] else supObl N0 tnf.letNames[j]) ∈ Γ := by
+      rw [hΓeq]; cases b <;> simp [letObls, List.mem_flatMap] <;> exact ⟨_, hxj, by simp⟩
+    by_cases hR : Raised tnf tnf.letNames[j] b
+    · obtain ⟨c, hc, e, he, n, hn, hs⟩ := hR
+      obtain ⟨-, r, dr, p, hrd, hname, hpp, hx, hcz⟩ := oblRecipesOk_spec hobr hc he hn hxj b hs
+      have hpm : p ∈ r.parts := by rw [hpp]; exact List.mem_cons_self
+      have H : Hyp P {o | o ∈ letObls (S := S) N0 ([] ++ tnf.letNames.take j)} (Front.liftN N0) p.m := by
+        have hbef : ∀ (e : String) df, AMap.find p.m e = some df → e ∈ tnf.letNames.take j := by
+          intro e df hf
+          obtain ⟨i, j', hi, hj', hij⟩ := part_before hlo hrd hpm hf
+          rw [hname, idx_self hnd hj] at hj'
+          cases hj'
+          exact idx_take hi hij
+        exact hyp_noNeg hN (part_noNeg hnn hrd hpm)
+          (fun e df h => List.mem_flatMap.2 ⟨e, by simpa using hbef e df h, by simp [cauObl, Front.liftN]; exact Or.inl rfl⟩)
+          (fun e df h => List.mem_flatMap.2 ⟨e, by simpa using hbef e df h, by simp [supObl, Front.liftN]; exact Or.inr rfl⟩)
+      have hRr : Raised tnf r.name b := hname ▸ ⟨c, hc, e, he, n, hn, hs⟩
+      have key := let_obl_raised S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har
+        hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hlcs hdrop hmr hrbd hrd hpp hx
+        rfl rfl H (hinjR r dr p hrd hpm) (ob := if b then cauObl (S := S) N0 r.name else supObl N0 r.name)
+        (by rw [← hname] at hob; exact hob)
+        (by rw [hcz]; cases b <;> simp [cauObl, supObl, Front.liftN] <;> rfl)
+        (by rw [hcz]; cases b <;> rfl)
+        (fun ld hld => hL r dr p ld hrd hpp hld (hname ▸ hxj) b hRr hcz)
+      rw [hname] at key
+      exact key
+    · exact let_obl_never S hob hdis hfun (hna _ hxj b hR)
+  exact ⟨one true, one false⟩
+
 end raised
 
 end EnfflashVerified

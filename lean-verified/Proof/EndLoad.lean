@@ -75,6 +75,11 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
         (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     {M : EFNames V} (hF : FunTyped S l) (hN : DomOk (liftN N)) (hC : Compat M (liftN N))
     (har : ∀ x ∈ tnf'.letNames, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x))
+    (har' : ∀ x ∈ tnf'.letNames, S.voc.ι (N.ev ("Sup_" ++ x)) = S.voc.ι (N.ev x))
+    (hextra : EF.extraOk lf tnf' = true)
+    (hdisL : ∀ o ∈ letObls (S := S) N tnf'.letNames, ∀ o' ∈ letObls (S := S) N tnf'.letNames, o.1 ≠ o'.2.1)
+    (hfunL : ∀ o ∈ letObls (S := S) N tnf'.letNames, ∀ o' ∈ letObls (S := S) N tnf'.letNames,
+      o.2.1 = o'.2.1 → o = o')
     {Xs : Set String} (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
     (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
     (hL : Load.load pg = .ok l) {sf : Load.St} (hsf : (Load.loadGo pg).run {} = .ok (l, sf)) (hAg : Agree M sf)
@@ -118,8 +123,9 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
         (∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ φ.names → (∀ d ∈ lf.lets, N.ev d.name ≠ ev.e) →
           (ev ∈ σA.D i ↔ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i)) ∧
         (∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → ∀ o ∈ Γ, e ≠ o.2.1) ∧
-        (∃ obs : List (Obl S.voc), Γ = {o | o ∈ obs} ∧ ∀ k (hk : k < obs.length),
-          LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) {o | o ∈ obs.take k} P obs[k]) ∧
+        Γ = {o | o ∈ letObls (S := S) N tnf'.letNames} ∧
+        (∀ x ∈ tnf'.letNames, ∀ b : Bool, ¬ Raised tnf' x b →
+          NeverAsked σA (if b then cauObl (S := S) N x else supObl N x)) ∧
         ∀ d ∈ lf.lets, ∀ B, formula (liftN N) d.body = some B →
           ((d.name, true) ∈ Efc.EF.letPols tnf →
             LetMeansFor (withObl σA Γ) .minus (N.ev d.name) (d.args.map ((liftN N).var ·.1)) B) ∧
@@ -136,10 +142,10 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
   subst hsf'
   obtain ⟨N0, hN1, hN2, hNI0⟩ := hNI items perClause known hst
   refine readback_sound_run S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hev hlf hcf hrv hmr hφ
-    harl hn hLN hAdm hAr hF hN hC har hinj hinj' hok0 hoksf hAg h0
+    harl hn hLN hAdm hAr hF hN hC har har' hextra hdisL hfunL hinj hinj' hok0 hoksf hAg h0
     (Q := fun σA => ∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ pg.items.map EF.Item.defName →
       ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0) (known := known)
-    (fun σA hQ cl hcl e he _ hc => HR hN1 hN2 hNI0 (fun a0 ha hn i => (hQ a0 ha hn i).1)
+    (fun σA hQ cl hcl e he _ _ _ hc => HR hN1 hN2 hNI0 (fun a0 ha hn i => (hQ a0 ha hn i).1)
       (fun a0 ha hn i => (hQ a0 ha hn i).2) cl hcl e he hc)
     hsv ?_
   intro ρ hρ hadm hall

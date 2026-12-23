@@ -1,4 +1,6 @@
 import Efc
+import Efc.Extra
+import Efc.StaticCheck
 
 open Efc
 
@@ -199,6 +201,13 @@ def main (args : List String) : IO UInt32 := do
           | .ok pg =>
             if !EF.evsApart f0 t then
               IO.println "verified fragment: no (a name of the formula is that of an obligation)"; return 0
+            match EF.revalidate sg t true, (Load.loadGo pg).run {} with
+            | .ok t', .ok (l, sf) =>
+              if !EF.extraOk lf t' then
+                IO.println "verified fragment: no (a raised let has a type or a free variable)"; return 0
+              if !StaticCheck.staticOk sf l pg sg t' lf f0 then
+                IO.println "verified fragment: no (a static check of the loaded program fails)"; return 0
+            | _, _ => IO.println "verified fragment: no (revalidate or load fails)"; return 0
             IO.println "verified fragment: yes"
             -- with `EFC_LET_STATS`, the lets of the program the proof is about (for the proof's design)
             if (← IO.getEnv "EFC_LET_STATS").isSome then

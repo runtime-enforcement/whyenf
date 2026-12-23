@@ -8,6 +8,8 @@
 -/
 import Proof.EndFront
 import Proof.Compiler.Top
+import Proof.Compiler.LetObls
+import Proof.Compiler.LetVars
 import Proof.Compiler.CompileRef
 import Proof.Front.Link
 
@@ -52,13 +54,18 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
         (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     {M : EFNames V} (hF : FunTyped S l) (hN : DomOk (liftN N)) (hC : Compat M (liftN N))
     (har : ∀ x ∈ tnf'.letNames, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x))
+    (har' : ∀ x ∈ tnf'.letNames, S.voc.ι (N.ev ("Sup_" ++ x)) = S.voc.ι (N.ev x))
+    (hextra : EF.extraOk lf tnf' = true)
+    (hdisL : ∀ o ∈ letObls (S := S) N tnf'.letNames, ∀ o' ∈ letObls (S := S) N tnf'.letNames, o.1 ≠ o'.2.1)
+    (hfunL : ∀ o ∈ letObls (S := S) N tnf'.letNames, ∀ o' ∈ letObls (S := S) N tnf'.letNames,
+      o.2.1 = o'.2.1 → o = o')
     {Xs : Set String} (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
     (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
     {known : List String} {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf)
     (h0 : l.prog.excuses[0]? = some [])
     {Q : Str S.voc.toSignature → Prop}
-    (hrule : ∀ σA : Str S.voc.toSignature, Q σA → ∀ cl ∈ tnf'.clauses, ∀ e ∈ cl.effects, ∀ {lfe : LEff S.voc},
-      EffCorr (liftN N) { sg, b, allowTable, held } m e lfe →
+    (hrule : ∀ σA : Str S.voc.toSignature, Q σA → ∀ cl ∈ tnf'.clauses, ∀ e ∈ cl.effects, ∀ {lfe : LEff S.voc}
+      {ctx : Enf.Ctx} {m' : Enf.LetMap}, EffCorr (liftN N) ctx m' e lfe →
       ∃ trig labelOf r rd, EF.triggerToClause cl.trigger = .ok trig ∧ EF.effectRule labelOf trig e = some r ∧
         RuleRef M σA (EF.guardObligation known r) rd ∧ rd ∈ pg.rules ∧
         ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
@@ -93,8 +100,9 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
         (∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ φ.names → (∀ d ∈ lf.lets, N.ev d.name ≠ ev.e) →
           (ev ∈ σA.D i ↔ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i)) ∧
         (∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → ∀ o ∈ Γ, e ≠ o.2.1) ∧
-        (∃ obs : List (Obl S.voc), Γ = {o | o ∈ obs} ∧ ∀ k (hk : k < obs.length),
-          LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) {o | o ∈ obs.take k} P obs[k]) ∧
+        Γ = {o | o ∈ letObls (S := S) N tnf'.letNames} ∧
+        (∀ x ∈ tnf'.letNames, ∀ b : Bool, ¬ Raised tnf' x b →
+          NeverAsked σA (if b then cauObl (S := S) N x else supObl N x)) ∧
         ∀ d ∈ lf.lets, ∀ B, formula (liftN N) d.body = some B →
           ((d.name, true) ∈ Efc.EF.letPols tnf →
             LetMeansFor (withObl σA Γ) .minus (N.ev d.name) (d.args.map ((liftN N).var ·.1)) B) ∧
@@ -102,16 +110,27 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
             LetMeansFor (withObl σA Γ) .plus (N.ev d.name) (d.args.map ((liftN N).var ·.1)) B)) :
     SoundEnforcer (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
   obtain ⟨hlk, -, -, hcc⟩ := compileFront_spec hcf
-  obtain ⟨c', m', f', d', hmr', hbeq, hplf, hone, hfvars, -⟩ := linkOk_spec hlk
+  obtain ⟨c', m', f', d', hmr', hbeq, hplf, hone, hfvars, hlinks⟩ := linkOk_spec hlk
   rw [hmr] at hmr'
   simp only [Option.some.injEq, Prod.mk.injEq] at hmr'
   obtain ⟨-, rfl, rfl, rfl⟩ := hmr'
-  obtain ⟨tnf2, hrv2, hcomp, -, -, -, -, -, -, -, ⟨b2, at2, he2, m2, f2, d2, hmr2, hrep⟩, -, -, -, -, -, -, -, -, -⟩ := checked_main hcc
+  obtain ⟨tnf2, hrv2, hcomp, -, -, -, -, -, hmr0, -, ⟨b2, at2, he2, m2, f2, d2, hmr2, hrep⟩, hnn, hlo, hon, -, -,
+    hobr, hrbd, hlhf, -, -, hlc, lcs, hlcs, hdrop⟩ := checked_main hcc
   rw [hrv] at hrv2; cases hrv2
   rw [hmr] at hmr2
   simp only [Option.some.injEq, Prod.mk.injEq] at hmr2
   obtain ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩ := hmr2
-  obtain ⟨-, hchk, hha, hobk, hsfr, hsup, -⟩ := compile_reserved hcomp
+  obtain ⟨-, hchk, hha, hobk, hsfr, hsup, hlr⟩ := compile_reserved hcomp
+  have hmrT : tnf'.mainReplay = some ((b, allowTable, held), m, f, d) := hmr0.trans hmr
+  have hrf := compileFront_recipes hcf hrv
+  obtain ⟨L, φL, hLB, hφL, -, -⟩ := front_sound hvar (fun a ha b' hb => hev a (.inl ha) b' (.inl hb)) hlf hφ harl
+  have hinjR : ∀ r dr p, (r, dr) ∈ tnf'.letChecks → p ∈ r.parts → Set.InjOn (liftN N).var (Vs p.body) := by
+    intro r dr p hrd hp
+    obtain ⟨ho, d0, hd0, -, hv⟩ := (recipesFrontOk_spec hrf).2.2 r dr hrd p hp
+    refine link_inj hvar (fun x hx => ?_) ho
+    rcases hv x hx with h | ⟨a, ha, rfl⟩
+    · exact ((frontNames_lf hlf).2.1 d0 hd0).1 x h
+    · exact ((frontNames_lf hlf).2.1 d0 hd0).2 a ha
   obtain ⟨-, -, -, hout⟩ := lformulaChecked_eq hlf
   simp only [Efc.frontOutOk, Bool.and_eq_true] at hout
   have hpl0 : lf.formula.plain = true := hout.1.1.1.2
@@ -120,7 +139,53 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
     hn hLN hAdm hAr ?_
   intro φ' hφ' ρ hρ hadm hall
   have hφf : formula (S := S) (liftN N) f = some φ' := hfeq ▸ hφ'
-  obtain ⟨σA, σP, Γ, P, hQ, hσ, hP, hexd, hΓ, hΓl, hR, hS, htpIn, hevs, H, hτ, hE, hEo, hlets, hmean⟩ := hrun hρ hadm hall
+  obtain ⟨σA, σP, Γ, P, hQ, hσ, hP, hexd, hΓ, hΓl, hR, hS, htpIn, hevs, H, hτ, hE, hEo, hΓeq, hna, hmean⟩ :=
+    hrun hρ hadm hall
+  have hL : ∀ r dr p ld, (r, dr) ∈ tnf'.letChecks → r.parts = [p] → AMap.find m r.name = some ld →
+      r.name ∈ tnf'.letNames → ∀ b : Bool, Raised tnf' r.name b → Enftype.isCausable p.t = b →
+      let ob : Obl S.voc := if b then cauObl N r.name else supObl N r.name
+      ∃ body : UFormula S.voc, formula (liftN N) ld.body = some body ∧
+      (ld.args.map fun a => (liftN N).var a.1).Nodup ∧
+      S.voc.ι ob.2.1 = (ld.args.map fun a => (liftN N).var a.1).length ∧
+      body.fv ⊆ {x | x ∈ ld.args.map fun a => (liftN N).var a.1} ∧
+      Clean body {x | x ∈ ld.args.map fun a => (liftN N).var a.1} ∧
+      LetMeansFor (withObl σA Γ) ob.2.2 ob.1 (ld.args.map fun a => (liftN N).var a.1) body := by
+    intro r dr p ld hrd hpp hld hxr b hRb hcz
+    obtain ⟨c, hc, e, he, n, hn, hs⟩ := hRb
+    have hop := oblPols_mem hc he hn hxr b hs
+    obtain ⟨hpol, d0, hd0, hdn⟩ := (recipesFrontOk_spec hrf).1 _ hop
+    simp only at hdn
+    obtain ⟨hen, hz⟩ := extraOk_spec hextra hop hd0 hdn
+    obtain ⟨ld', hld', hdb, hdpl, hda, -⟩ := hlinks d0 hd0
+    rw [hdn, hld] at hld'
+    cases hld'
+    obtain ⟨B, hB, hBL⟩ := letsB_mem hLB d0 hd0
+    have hnames := (frontNames_lf hlf).2.1 d0 hd0
+    have hmap : d0.args.map (fun a => (liftN N).var a.1) = (d0.args.map (·.1.1)).map N.var := by
+      simp [List.map_map, Function.comp_def, liftN]
+    refine ⟨B, (formula_beq hN _ _ hdb hdpl).symm.trans hB, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [hda, hmap]
+      refine ((recipesFrontOk_spec hrf).2.1 d0 hd0).map_on fun x hx y hy e => hvar x ?_ y ?_ e
+      · obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hx; exact hnames.2 a ha
+      · obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hy; exact hnames.2 a ha
+    · rw [hda, List.length_map, ← harl d0 hd0 hen, hdn]
+      cases b
+      · exact har' _ hxr
+      · exact har _ hxr
+    · rw [hda]; exact fv_args hB hz
+    · rw [hda]; exact (front_clean hvar hlf hLB hφL).2 _ hBL
+    · rw [hda]
+      cases b
+      · have := (hmean d0 hd0 B hB).1 (by rw [hdn]; exact hpol)
+        rw [hdn] at this; exact this
+      · have := (hmean d0 hd0 B hB).2 (by rw [hdn]; exact hpol)
+        rw [hdn] at this; exact this
+  have hlets := lets_obl_all S table hok hr hA hF hp hk (hAr hρ hadm hall) hN hC identVar_liftN hσ hP hlr hobk hsfr
+    hha hsup hΓ hΓl har hinj hinj' hok0 hoksf hAg hR h0
+    (fun cl hcl e he _ hc => hrule σA hQ cl hcl e he hc) hS htpIn hsv hevs hlhf hτ
+    (fun o ho o' ho' => hdisL o (by rw [hΓeq] at ho; exact ho) o' (by rw [hΓeq] at ho'; exact ho'))
+    (fun o ho o' ho' => hfunL o (by rw [hΓeq] at ho; exact ho) o' (by rw [hΓeq] at ho'; exact ho'))
+    (N0 := N) rfl hΓeq (hlc ▸ hlcs) hdrop hmrT hrbd hobr hnn hlo hon hinjR hL hna
   have hrule' : ∀ cl ∈ tnf'.clauses, ∀ e ∈ cl.effects, ∀ {lfe : LEff S.voc},
       EffCorr (liftN N) { sg, b, allowTable, held } m e lfe →
       ∃ trig labelOf r rd, EF.triggerToClause cl.trigger = .ok trig ∧ EF.effectRule labelOf trig e = some r ∧
