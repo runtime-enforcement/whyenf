@@ -12,6 +12,7 @@ import Proof.Run.Tp
 import Proof.Run.Cmp
 import Proof.Run.TabRB
 import Proof.Names.Names
+import Proof.Run.Arity
 
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
@@ -51,10 +52,6 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (harl : ∀ d ∈ lf.lets, d.enftype = none → S.voc.ι (N.ev d.name) = d.args.length)
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
-    (hAr : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
-      (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
-      Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
-        (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     {M : EFNames V} (hF : FunTyped S l) (hfloat : ∀ a b : Float, a.toBits = b.toBits → a = b)
     (hNM : N = strNames M)
     (har : ∀ x ∈ tnf'.letNames, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x))
@@ -85,6 +82,8 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (hcmps : RunCheck.cmpsOk sf l = true) (hchecks : RunCheck.checksOk l = true)
     (hTest : ∀ (f' : U32) op, l.tests[f'.val]? = some op → ∀ ds, ds ∈ S.test f' ↔ ∃ x y, ds = [x, y] ∧ T op x y)
     (hιC : ∀ (p : U32) f, l.rels[p.val]? = some (.check f) → S.voc.ι p = 2)
+    (hιT : ∀ (p : U32) args c, l.rels[p.val]? = some (.test args c) → S.voc.ι p = args.length)
+    (htpA : RunCheck.tpArOk l = true)
     (hAdmC : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ f, l.rels[ev.e.val]? ≠ some (.check f))
     (hTpv : ∀ a b, T .ge (tpv a) (tpv b) → b ≤ a)
     (htpOk : RunCheck.tpOk sf l tnf' = true) (hAdmT : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e ≠ M.rel "_tp")
@@ -132,7 +131,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
         simp only [numOfF, hq]; exact toU32_val (by have := num_lt hoksf hq; have := h3 ""; have := h4 ""; omega)
       exact plain_num S table hok hA hp hk hval (fun d hd e => hdefs d hd e) hkind htp
   refine readback_sound_c2 S table hok hA hp hk stable hflow O hstab hι hcs hr hm Adm hvar hev hlf hcf hrv hmr hφ
-    harl hn hLN hAdm hAr hF hfloat hNM har har' hextra hL hsf hM h1 h2 h3 h4 h5 h6 h7 h8
+    harl hn hLN hAdm (fun hρ _ hall => readback_arity S table hok hA hp hk hι hchecks htpA hTest hιC hιT hρ hall) hF hfloat hNM har har' hextra hL hsf hM h1 h2 h3 h4 h5 h6 h7 h8
     (by subst hNM hM; exact static_events hev' (fun x => rfl) hφ) hw h10 h11 (static_stage hstatic hιD)
     T heq hfn ?_ hapart h13 h14
   intro ρ hρ hadm hall

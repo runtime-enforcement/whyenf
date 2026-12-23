@@ -41,4 +41,8 @@ def cmpsOk (sf : Load.St) (l : Core.Loaded) : Bool :=
 def checksOk (l : Core.Loaded) : Bool :=
   l.rels.all fun | .check f => decide (f < l.tests.length) | _ => true
 
+/-- `_tp` has rows of width 1. -/
+def tpArOk (l : Core.Loaded) : Bool :=
+  (List.range l.names.length).all fun p => l.names[p]? != some "_tp" || Check.width l.rels p == some 1
+
 end Efc.RunCheck

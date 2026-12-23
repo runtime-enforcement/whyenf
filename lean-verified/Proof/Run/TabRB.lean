@@ -60,6 +60,41 @@ theorem readback_cols (hι : Typed S l) : ColsAr (readback S l prog kinds ws tpv
       simp [defBack] at h2
   · simp [testBack] at h2
 
+include hk in
+/-- **The fixed rows have the arity of their relation.** -/
+theorem readback_fixed_ar (hchecks : RunCheck.checksOk l = true)
+    {T : EF.Cmp → V → V → Prop}
+    (hTest : ∀ (f' : U32) op, l.tests[f'.val]? = some op → ∀ ds, ds ∈ S.test f' ↔ ∃ x y, ds = [x, y] ∧ T op x y)
+    (hιC : ∀ (p : U32) f, l.rels[p.val]? = some (.check f) → S.voc.ι p = 2) :
+    ∀ q r, r ∈ (readback S l prog kinds ws tpv).fixed q → r.length = S.voc.ι q := by
+  intro q r hfx
+  have hfx' : r ∈ (match kinds[q.val]? with
+      | some (.Check f) => S.test f
+      | _ => ∅) := hfx
+  split at hfx'
+  · rename_i f hkf
+    rcases liftRels_get hk q.val with ⟨-, h2⟩ | ⟨r0, kk, h1, h2, h3⟩
+    · rw [h2] at hkf; cases hkf
+    rw [h2] at hkf; cases hkf
+    cases r0 with
+    | rows w sp => simp only [liftRel, Option.some.injEq] at h3; cases h3
+    | test a c =>
+      simp only [liftRel, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+        Option.some.injEq] at h3
+      obtain ⟨_, _, _, _, h3⟩ := h3; cases h3
+    | check f₀ =>
+      simp only [liftRel, Option.map_eq_map, Option.map_eq_some_iff] at h3
+      obtain ⟨f', hf', hfe⟩ := h3
+      cases hfe
+      have hlt : f₀ < l.tests.length := by
+        unfold RunCheck.checksOk at hchecks
+        have := List.all_eq_true.1 hchecks _ (List.mem_of_getElem? h1)
+        simpa using this
+      obtain ⟨op, hop⟩ : ∃ op, l.tests[f₀]? = some op := ⟨_, List.getElem?_eq_getElem hlt⟩
+      obtain ⟨x, y, rfl, -⟩ := (hTest f op (by rw [(u32_some hf').1]; exact hop) r).1 hfx'
+      rw [hιC q f₀ h1]; rfl
+  · exact absurd hfx' (Set.notMem_empty _)
+
 include hok hA hp hk in
 /-- **The rows of `tablesAt` in a run have the arity of their relation.** -/
 theorem readback_tables_ar (hι : Typed S l) (hchecks : RunCheck.checksOk l = true)
