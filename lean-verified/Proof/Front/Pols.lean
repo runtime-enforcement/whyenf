@@ -49,7 +49,7 @@ theorem occ_main {lf : LFormula TVar} {tnf : Enf.TNFormula}
 theorem chain_of {E : Set String} (hev : EvInj N E)
     {pols : List (String × Bool)} (hPE : ∀ p ∈ pols, p.1 ∈ E) (S' : Str S.voc.toSignature) :
     ∀ {lets : List (LetDef TVar)} {L : List (LetB S.voc)}, (∀ d ∈ lets, d.name ∈ E) → letsB (liftN N) lets = some L →
-    EF.occsScoped lets = true → (lets.map (·.name)).Nodup → (∀ d ∈ lets, d.body.plain = true) →
+    EF.occsScoped lets = true → (lets.map (·.name)).Nodup → (∀ d ∈ lets, d.body.plain = true ∨ d.body.aggPlain = true) →
     (∀ d ∈ lets, (fv d.body).all (fun x => (d.args.map (·.1)).contains x) = true) →
     (∀ d ∈ lets, ([true, false].all fun q => !pols.contains (d.name, q) ||
       (EF.F.occs q d.body).all pols.contains) = true) →
@@ -99,7 +99,7 @@ theorem chain_of {E : Set String} (hev : EvInj N E)
           exact this
         have hsq : (EF.F.occs q d.body).all (fun rq => (d :: ds).all (·.name != rq.1)) = true :=
           List.all_eq_true.1 hsc q (by cases q <;> simp)
-        refine formula_occ (N := liftN N) _ d.body q hb (hpl d (.head _)) fun rq hrq => ?_
+        refine formula_occ_body (N := liftN N) _ d.body q hb (hpl d (.head _)) fun rq hrq => ?_
         have hmem : rq ∈ pols := by have := List.all_eq_true.1 hcq rq hrq; simpa using this
         have hsc1 : ∀ e ∈ d :: ds, e.name ≠ rq.1 := by
           have := List.all_eq_true.1 hsq rq hrq; simpa using this
@@ -119,9 +119,11 @@ theorem chain_of {E : Set String} (hev : EvInj N E)
       · exact ⟨hocc true ht, hm1 ht⟩
       · exact ⟨hocc false hf, hm2 hf⟩
 
-theorem compileFront_spec {sg : Sig} {py : Option String} {lf : LFormula TVar} {tnf : Enf.TNFormula}
+/-- **What `compileFront` checks.** -/
+theorem compileFront_all {sg : Sig} {py : Option String} {lf : LFormula TVar} {tnf : Enf.TNFormula}
     {pg : EF.Program} (h : EF.compileFront sg py lf tnf = .ok pg) :
     EF.linkOk lf tnf = true ∧ EF.polsFrontOk lf tnf = true ∧ EF.letVarsOk sg lf tnf = true ∧
+      EF.aggLetsOk sg lf tnf = true ∧ EF.recipesFrontAll sg lf tnf = true ∧ EF.futureAll sg lf tnf = true ∧
       EF.compileChecked sg py tnf true = .ok pg := by
   unfold EF.compileFront at h
   by_cases h1 : EF.linkOk lf tnf = true
@@ -130,34 +132,31 @@ theorem compileFront_spec {sg : Sig} {py : Option String} {lf : LFormula TVar} {
     · rw [if_neg (by simp [h2])] at h
       by_cases h3 : EF.letVarsOk sg lf tnf = true
       · rw [if_neg (by simp [h3])] at h
-        by_cases h4 : EF.recipesFrontAll sg lf tnf = true
+        by_cases h4 : EF.aggLetsOk sg lf tnf = true
         · rw [if_neg (by simp [h4])] at h
-          by_cases h5 : EF.futureAll sg lf tnf = true
+          by_cases h5 : EF.recipesFrontAll sg lf tnf = true
           · rw [if_neg (by simp [h5])] at h
-            exact ⟨h1, h2, h3, by simpa [bind, Except.bind, pure, Except.pure] using h⟩
+            by_cases h6 : EF.futureAll sg lf tnf = true
+            · rw [if_neg (by simp [h6])] at h
+              exact ⟨h1, h2, h3, h4, h5, h6, by simpa [bind, Except.bind, pure, Except.pure] using h⟩
+            · rw [if_pos (by simpa using h6)] at h; cases h
           · rw [if_pos (by simpa using h5)] at h; cases h
         · rw [if_pos (by simpa using h4)] at h; cases h
       · rw [if_pos (by simpa using h3)] at h; cases h
     · rw [if_pos (by simpa using h2)] at h; cases h
   · rw [if_pos (by simpa using h1)] at h; cases h
 
+theorem compileFront_spec {sg : Sig} {py : Option String} {lf : LFormula TVar} {tnf : Enf.TNFormula}
+    {pg : EF.Program} (h : EF.compileFront sg py lf tnf = .ok pg) :
+    EF.linkOk lf tnf = true ∧ EF.polsFrontOk lf tnf = true ∧ EF.letVarsOk sg lf tnf = true ∧
+      EF.compileChecked sg py tnf true = .ok pg :=
+  have h' := compileFront_all h
+  ⟨h'.1, h'.2.1, h'.2.2.1, h'.2.2.2.2.2.2⟩
+
 theorem compileFront_recipes {sg : Sig} {py : Option String} {lf : LFormula TVar} {tnf : Enf.TNFormula}
     {pg : EF.Program} (h : EF.compileFront sg py lf tnf = .ok pg) {tnf' : Enf.TNFormula}
     (hrv : EF.revalidate sg tnf true = .ok tnf') : EF.recipesFrontOk lf tnf tnf' = true := by
-  have h4 : EF.recipesFrontAll sg lf tnf = true := by
-    unfold EF.compileFront at h
-    by_cases h1 : EF.linkOk lf tnf = true
-    · rw [if_neg (by simp [h1])] at h
-      by_cases h2 : EF.polsFrontOk lf tnf = true
-      · rw [if_neg (by simp [h2])] at h
-        by_cases h3 : EF.letVarsOk sg lf tnf = true
-        · rw [if_neg (by simp [h3])] at h
-          by_cases h4 : EF.recipesFrontAll sg lf tnf = true
-          · exact h4
-          · rw [if_pos (by simpa using h4)] at h; cases h
-        · rw [if_pos (by simpa using h3)] at h; cases h
-      · rw [if_pos (by simpa using h2)] at h; cases h
-    · rw [if_pos (by simpa using h1)] at h; cases h
+  have h4 := (compileFront_all h).2.2.2.2.1
   unfold EF.recipesFrontAll at h4
   rw [hrv] at h4
   exact h4
@@ -165,25 +164,21 @@ theorem compileFront_recipes {sg : Sig} {py : Option String} {lf : LFormula TVar
 theorem compileFront_future {sg : Sig} {py : Option String} {lf : LFormula TVar} {tnf : Enf.TNFormula}
     {pg : EF.Program} (h : EF.compileFront sg py lf tnf = .ok pg) {tnf' : Enf.TNFormula}
     (hrv : EF.revalidate sg tnf true = .ok tnf') : EF.futureOk lf tnf' = true := by
-  have h5 : EF.futureAll sg lf tnf = true := by
-    unfold EF.compileFront at h
-    by_cases h1 : EF.linkOk lf tnf = true
-    · rw [if_neg (by simp [h1])] at h
-      by_cases h2 : EF.polsFrontOk lf tnf = true
-      · rw [if_neg (by simp [h2])] at h
-        by_cases h3 : EF.letVarsOk sg lf tnf = true
-        · rw [if_neg (by simp [h3])] at h
-          by_cases h4 : EF.recipesFrontAll sg lf tnf = true
-          · rw [if_neg (by simp [h4])] at h
-            by_cases h5 : EF.futureAll sg lf tnf = true
-            · exact h5
-            · rw [if_pos (by simpa using h5)] at h; cases h
-          · rw [if_pos (by simpa using h4)] at h; cases h
-        · rw [if_pos (by simpa using h3)] at h; cases h
-      · rw [if_pos (by simpa using h2)] at h; cases h
-    · rw [if_pos (by simpa using h1)] at h; cases h
+  have h5 := (compileFront_all h).2.2.2.2.2.1
   unfold EF.futureAll at h5
   rw [hrv] at h5
   exact h5
+
+/-- **An aggregation let has the switch of its body** (`aggLetsOk`). -/
+theorem compileFront_agg {sg : Sig} {py : Option String} {lf : LFormula TVar} {tnf : Enf.TNFormula}
+    {pg : EF.Program} (h : EF.compileFront sg py lf tnf = .ok pg) {tnf' : Enf.TNFormula}
+    (hrv : EF.revalidate sg tnf true = .ok tnf') {d : LetDef TVar} (hd : d ∈ lf.lets) {tl : Enf.TLet}
+    (htl : AMap.find tnf'.letMap d.name = some tl) : EF.aggLetOk d tl = true := by
+  have h3 := (compileFront_all h).2.2.2.1
+  unfold EF.aggLetsOk at h3
+  rw [hrv] at h3
+  have := List.all_eq_true.1 h3 d hd
+  rw [htl] at this
+  exact this
 
 end EnfflashVerified.Front

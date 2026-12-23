@@ -30,7 +30,8 @@ structure EngineOf {R : Type} (table : ℕ → table.Table V R) (l : Core.Loaded
 /-- **The semantics `S` types the names of the program**: relations have the widths of the
     program, filter lets that of their parameters, comparisons are binary, lets and their
     obligations have the arities of their arguments; functions and aggregations have the
-    arities they are used with; the functions declared stable are. -/
+    arities they are used with, and equal operators mean the same; the functions declared stable
+    are. -/
 structure VocOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Prop where
   typed : Typed S o.l
   agg : AggArity S o.l
@@ -38,14 +39,17 @@ structure VocOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Pro
   tests : ∀ (p : U32) args c, o.l.rels[p.val]? = some (.test args c) → S.voc.ι p = args.length
   checks : ∀ (p : U32) f, o.l.rels[p.val]? = some (.check f) → S.voc.ι p = 2
   lets : ∀ d ∈ o.lf.lets,
-    S.voc.ι ((strNames (fragNames sg f0 o)).ev d.name) = d.args.length
+    S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev d.name) = d.args.length
   obls : ∀ x ∈ o.tnf'.letNames, ∀ b : Bool,
-    S.voc.ι ((strNames (fragNames sg f0 o)).ev ((if b then "Cau_" else "Sup_") ++ x)) =
-      S.voc.ι ((strNames (fragNames sg f0 o)).ev x)
+    S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev ((if b then "Cau_" else "Sup_") ++ x)) =
+      S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev x)
   dropped : ∀ items perClause known, EF.compileStages sg o.tnf' = .ok (items, perClause, known) →
     ∀ a, Dropped (o.pg.items.map EF.Item.defName) items a →
       S.voc.ι (toU32 (StaticCheck.staticOff o.sf sg o.tnf' o.pg a.name)) = a.params.length
   stable : ∃ O : Paper.StabOrder S.voc, ∀ f ∈ stabOf (Check.stableOf sg o.l), Paper.Stable O f
+  /-- Equal operators of the program mean the same. -/
+  ops : ∀ k k' : U32, o.l.operators[k.val]? = o.l.operators[k'.val]? → (o.l.operators[k.val]?).isSome →
+    S.ι' k = S.ι' k' ∧ HEq (S.ωhat k) (S.ωhat k')
 
 /-- **The comparisons `T`**: `==` is equality, each is the function of the formulas that stands
     for it and the engine's test of it, and `≥` on the values of time-points orders them. -/
@@ -63,7 +67,7 @@ structure CmpsOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (tpv
 structure AdmOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out)
     (Adm : Paper.Trace S.voc.toSignature → Prop) : Prop where
   rels : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e.val < o.l.rels.length
-  lets : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ o.lf.lets, ev.e ≠ (strNames (fragNames sg f0 o)).ev d.name
+  lets : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ o.lf.lets, ev.e ≠ (strNames (fragNames sg f0 o) o.l.operators).ev d.name
   obls : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ x ∈ o.tnf'.letNames, ∀ b : Bool,
     ev.e ≠ (fragNames sg f0 o).rel (Never.oblName x b)
   checks : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ f, o.l.rels[ev.e.val]? ≠ some (.check f)
@@ -79,9 +83,9 @@ def EndToEnd : Prop :=
     EngineOf table o.l prog kinds ws →
   ∀ (Cau Sup : Set U32) (Adm : Paper.Trace S.voc.toSignature → Prop) (T : EF.Cmp → V → V → Prop),
     VocOk S sg f0 o → CmpsOk S sg f0 o tpv T → AdmOk S sg f0 o Adm →
-    CauSup o.l Cau Sup → (∀ d ∈ o.lf.lets, (strNames (fragNames sg f0 o)).ev d.name ∉ Cau) →
+    CauSup o.l Cau Sup → (∀ d ∈ o.lf.lets, (strNames (fragNames sg f0 o) o.l.operators).ev d.name ∉ Cau) →
     (∀ a b : Float, a.toBits = b.toBits → a = b) →
-  ∀ φ : UFormula S.voc, formula (Front.liftN (strNames (fragNames sg f0 o))) f0 = some φ →
+  ∀ φ : UFormula S.voc, formula (Front.liftN (strNames (fragNames sg f0 o) o.l.operators)) f0 = some φ →
     SoundEnforcer (readback S o.l prog kinds ws tpv) Cau Sup Adm φ
 
 end EnfflashVerified

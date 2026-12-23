@@ -88,6 +88,12 @@ structure RuleDef where
   deriving Inhabited
 
 inductive AggOp | sum | avg | med | cnt | min | max | std
+  deriving DecidableEq
+
+/-- The operator of an aggregation of the formulas. -/
+def aggOpOf : Efc.AggOp → AggOp
+  | .sum => .sum | .avg => .avg | .med => .med | .cnt => .cnt
+  | .min | .assign => .min | .max => .max | .std => .std
 
 structure AggLet where
   label : Option String
@@ -680,9 +686,7 @@ def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option S
     -- an aggregation counts the rows of its clause: these must be exactly those of the trigger
     if !(filterWeaker false t.filter && t.guards.all (·.all exactGuard)) then
       throw s!"the clause of the aggregation {sname} cannot be translated exactly"
-    let op : AggOp := match ai.op with
-      | .sum => .sum | .avg => .avg | .med => .med | .cnt => .cnt
-      | .min | .assign => .min | .max => .max | .std => .std
+    let op : AggOp := aggOpOf ai.op
     let clause ← triggerToClause t
     let bodyVars ← match aggBodyVars t with
       | some vs => pure vs
@@ -1733,6 +1737,11 @@ def oblSwitch : Switch → Bool
   | .now _ | .once .. | .since .. => true
   | _ => false
 
+/-- An aggregation's switch. -/
+def switchIsAgg : Switch → Bool
+  | .agg .. | .top .. => true
+  | _ => false
+
 /-- The add trigger of a table binds the variables its switch formula closes (`switchBinds`). -/
 def tableBinds (args : List (TVar × Option Ty)) : Switch → Bool
   | .once _ t | .prev _ t | .since _ _ t => switchBinds args t
@@ -1745,7 +1754,9 @@ mutual
 def Form.occs (p : Bool) : Form TVar Unit → List (String × Bool)
   | .TT | .FF | .eqConst .. => []
   | .pred r _ | .pred' r _ _ => [(r, p)]
-  | .flet .. | .flet' .. | .agg .. | .top .. => []
+  | .flet .. | .flet' .. => []
+  -- an aggregation is neither monotone nor antitone in its formula
+  | .agg _ _ _ _ g | .top _ _ _ _ g => F.occs true g ++ F.occs false g
   | .neg g => F.occs (!p) g
   | .and _ gs | .or _ gs => F.occsList p gs
   | .imp _ g h => F.occs (!p) g ++ F.occs p h
@@ -1836,8 +1847,9 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : Strin
     | none => if caused tl.name || (strict && (suppressed tl.name || need tl.name)) then throw s!"the switch of the let {tl.name} has no replay"
       else pure { tl with exactClause := false, future := false }
   | some sw =>
-    -- an obligation of a `prev` table or an aggregation has no proof (no benchmark has one)
-    if (caused tl.name || suppressed tl.name || need tl.name) && !oblSwitch sw then
+    -- an obligation of a `prev` table or an aggregation has no proof (no benchmark has one); an
+    -- aggregation that occurs means its body (`rebuildAgg`)
+    if (caused tl.name || suppressed tl.name || need tl.name && !switchIsAgg sw) && !oblSwitch sw then
       throw s!"the let {tl.name} has an obligation but is a prev table or an aggregation"
     -- the rows of a suppressed table must imply its switch: its add clause must be exact
     else if (suppressed tl.name || needMinus tl.name) && !tableExact sw then
@@ -1935,6 +1947,42 @@ def rebuildTable (sg : Sig) (reps : List Enf.NowReplay) (obl : Bool) (tl : TLet)
     | none => if obl then throw s!"the switch of the table {tl.name} has no replay" else pure tl
   | _ => pure tl
 
+/-- The switch of an aggregation, made again from its replayed body: the aggregation of the
+    normalized trigger of its body, which must not read the future. -/
+def rebuildAgg (sg : Sig) (reps : List Enf.NowReplay) (need : Bool) (tl : TLet) : Except String TLet :=
+  match tl.switchPos with
+  | some (.agg ai0 _) =>
+    match AMap.find reps tl.name with
+    | some ((b, allowTable, held), m, _, body) =>
+      match (Enf.stripExists body).form with
+      | .agg rv op term groups f =>
+        match Enf.normalizeTrigger { sg, b, allowTable, held } m none (Enf.Trigger.make f) true with
+        | .possible [tr] =>
+          if !Enf.isPast tr.filter then throw s!"the aggregation {tl.name} reads the future"
+          else do
+            let f' ← Enf.makePastOnly true tr.filter
+            let ai : Enf.AggInfo := { op, term, groups, result := (rv, rv.2), incremental := ai0.incremental }
+            pure { tl with switchPos := some (.agg ai { tr with filter := f' }) }
+        | _ => throw s!"the switch of the aggregation {tl.name} does not replay"
+      | _ => throw s!"the switch of the aggregation {tl.name} does not replay"
+    | none => if need then throw s!"the switch of the aggregation {tl.name} has no replay" else pure tl
+  | some (.top _ _) =>
+    match AMap.find reps tl.name with
+    | some ((b, allowTable, held), m, _, body) =>
+      match (Enf.stripExists body).form with
+      | .top results fn targs groups f =>
+        match Enf.normalizeTrigger { sg, b, allowTable, held } m none (Enf.Trigger.make f) true with
+        | .possible [tr] =>
+          if !Enf.isPast tr.filter then throw s!"the aggregation {tl.name} reads the future"
+          else do
+            let f' ← Enf.makePastOnly true tr.filter
+            let ti : Enf.TopInfo := { fn, args := targs, groups, results := results.map fun v => (v, v.2) }
+            pure { tl with switchPos := some (.top ti { tr with filter := f' }) }
+        | _ => throw s!"the switch of the aggregation {tl.name} does not replay"
+      | _ => throw s!"the switch of the aggregation {tl.name} does not replay"
+    | none => if need then throw s!"the switch of the aggregation {tl.name} has no replay" else pure tl
+  | _ => pure tl
+
 /-- `revalidateClauses`, after the switches of the `.now` lets are made again (`rebuildNow`). -/
 def revalidate (sg : Sig) (tnf : TNFormula) (strict : Bool := true) : Except String TNFormula := do
   -- strict: every let that occurs needs a proved meaning, an exact one if it occurs positively
@@ -1943,6 +1991,7 @@ def revalidate (sg : Sig) (tnf : TNFormula) (strict : Bool := true) : Except Str
   let needMinus (x : String) : Bool := strict && pols.contains (x, true)
   let needPlus (x : String) : Bool := strict && pols.contains (x, false)
   let letMap ← tnf.letMap.mapM fun (k, tl) => do
+    let tl ← rebuildAgg sg tnf.aggReplays (need tl.name) tl
     let tl ← rebuildTable sg tnf.tableReplays (letCaused tnf tl.name || strict && (letSuppressed tnf tl.name || need tl.name)) tl
     pure (k, ← rebuildNow sg tnf.nowReplays (letCaused tnf) (letSuppressed tnf) tl strict need needMinus needPlus)
   let letMap := match tnf.mainReplay with
@@ -1957,7 +2006,7 @@ def linkOk (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
   | some (c, m, f, _) => F.beq lf.formula f && f.plain && oneTypeEach f &&
     (F.allVars f).all (F.allVars lf.formula).contains && lf.lets.all fun d =>
       match AMap.find m d.name with
-      | some ld => F.beq d.body ld.body && d.body.plain && ld.args == d.args && tnf.letNames.contains d.name &&
+      | some ld => F.beq d.body ld.body && (d.body.plain || d.body.aggPlain) && ld.args == d.args && tnf.letNames.contains d.name &&
         !c.2.2.any (·.name == d.name) &&
         (match AMap.find tnf.letMap d.name with
           | some tl => tl.name == d.name && tl.args == d.args
@@ -1991,9 +2040,13 @@ def oblNamesOk (tnf : TNFormula) : Bool :=
 /-- The replays of the switches have the bodies of their lets in the formula's let map. -/
 def replayBodiesOk (tnf : TNFormula) : Bool :=
   match tnf.mainReplay with
-  | some (_, m, _) => (tnf.nowReplays ++ tnf.tableReplays).all fun (n, _, _, _, body) =>
+  | some (_, m, _) => (tnf.nowReplays ++ tnf.tableReplays).all (fun (n, _, _, _, body) =>
       match AMap.find m n with
       | some ld => F.beq ld.body body && ld.body.plain && body.plain && (Enf.stripExists body).plain
+      | none => false) &&
+    tnf.aggReplays.all fun (n, _, _, _, body) =>
+      match AMap.find m n with
+      | some ld => F.beq ld.body body && ld.body.aggPlain && body.aggPlain
       | none => false
   | none => false
 
@@ -2239,12 +2292,40 @@ def evsApart (f0 : TyFormula) (tnf : TNFormula) : Bool :=
   (fNames f0).all fun n => tnf.letNames.contains n ||
     tnf.letNames.all fun x => san n != san ("Cau_" ++ x) && san n != san ("Sup_" ++ x)
 
+/-- An aggregation let of `lf` has the switch of its body on the revalidated formula: the same
+    operator, term, groups and result (apart from the groups), a trigger whose guards bind the free
+    variables of its formula, a body that reads no obligation, has no `pred'` and one type for
+    each variable, and one parameter more than groups. Only the lets of `lf` that are
+    aggregations have such a switch. -/
+def aggLetOk (d : Efc.LetDef TVar) (tl : TLet) : Bool :=
+  let reserved (n : String) : Bool := isPrefix (san n) "Cau_" || isPrefix (san n) "Sup_"
+  match d.body.form, tl.switchPos with
+  | .agg y op t gs f, some (.agg ai tr) =>
+    !F.hasPrime f && (fNames d.body).all (fun n => !reserved n) && oneTypeEach d.body &&
+      ai.op == op && Term.beq ai.term t && ai.groups == gs && ai.result.1 == y &&
+      !gs.any (fun g => san g.1 == san y.1) && d.args.length == gs.length + 1 &&
+      (match aggBodyVars tr with
+        | some bv => bv.all ((fv f).map (san ·.1)).contains && ((fv f).map (san ·.1)).all bv.contains
+        | none => false)
+  | .agg .., _ => false
+  | _, some (.agg ..) | _, some (.top ..) => false
+  | _, _ => true
+
+/-- `aggLetOk` for each let of `lf`, on the revalidated formula. -/
+def aggLetsOk (sg : Sig) (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
+  match revalidate sg tnf true with
+  | .ok t' => lf.lets.all fun d => match AMap.find t'.letMap d.name with
+    | some tl => aggLetOk d tl
+    | none => true
+  | .error _ => true
+
 /-- `compileChecked`, strict, on the enforcement result of the front end's output `lf`. -/
 def compileFront (sg : Sig) (py : Option String) (lf : LFormula TVar) (tnf : TNFormula) :
     Except String Program := do
   if !linkOk lf tnf then throw "the enforcement result is not that of the formula"
   if !polsFrontOk lf tnf then throw "the polarities of the lets are not closed"
   if !letVarsOk sg lf tnf then throw "the variables of a let are not those of its parameters"
+  if !aggLetsOk sg lf tnf then throw "an aggregation let does not have the switch of its body"
   if !recipesFrontAll sg lf tnf then throw "an obligation or recipe is not of a let of the formula"
   if !futureAll sg lf tnf then throw s!"a let that reads the future is read as it is not proved for ({futureWhy sg lf tnf})"
   compileChecked sg py tnf (strict := true)

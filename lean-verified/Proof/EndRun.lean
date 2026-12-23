@@ -213,7 +213,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
     have hnames := (frontNames_lf hlf).2.1 d0 hd0
     have hmap : d0.args.map (fun a => (liftN N).var a.1) = (d0.args.map (·.1.1)).map N.var := by
       simp [List.map_map, Function.comp_def, liftN]
-    refine ⟨B, (formula_beq hN _ _ hdb hdpl).symm.trans hB, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨B, (formula_beq_body hN hdb hdpl).symm.trans hB, ?_, ?_, ?_, ?_, ?_⟩
     · rw [hda, hmap]
       refine ((recipesFrontOk_spec hrf).2.1 d0 hd0).map_on fun x hx y hy e => hvar x ?_ y ?_ e
       · obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hx; exact hnames.2 a ha

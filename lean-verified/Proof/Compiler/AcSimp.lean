@@ -302,6 +302,35 @@ theorem list_beq : ∀ (fs gs : List Enf.TF), Efc.listBeq fs gs = true → Efc.F
 end
 
 omit hN in
+theorem tvars_beq : ∀ {xs ys : List Efc.TVar}, (xs == ys) = true → xs = ys
+  | [], [], _ => rfl
+  | x :: xs, y :: ys, h => by
+    simp only [List.cons_beq_cons, Bool.and_eq_true] at h
+    rw [tvar_beq h.1, tvars_beq h.2]
+  | [], _ :: _, h | _ :: _, [], h => by simp at h
+
+/-- **Equal let bodies that are one aggregation mean the same.** -/
+theorem formula_beq_agg :
+    ∀ (f g : Enf.TF), F.beq f g = true → f.aggPlain = true → formula (S := S) N f = formula N g
+  | .mk f _, .mk g _, h, ha => by
+    simp only [Efc.F.beq, Bool.and_eq_true] at h
+    obtain ⟨h, -⟩ := h
+    cases f with
+    | agg s op x y b =>
+      cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+      obtain ⟨⟨⟨⟨rfl, rfl⟩, hx⟩, hy⟩, hb⟩ := h
+      try rw [tvars_beq hy]
+      try subst hy
+      simp only [Efc.F.aggPlain] at ha
+      simp only [formula, form, term_beq hN _ _ hx, formula_beq hN _ _ hb ha]
+    | _ => simp [Efc.F.aggPlain] at ha
+
+/-- **Equal let bodies mean the same**, plain or one aggregation. -/
+theorem formula_beq_body {f g : Enf.TF} (h : F.beq f g = true)
+    (hp : f.plain = true ∨ f.aggPlain = true) : formula (S := S) N f = formula N g :=
+  hp.elim (formula_beq hN f g h) (formula_beq_agg hN f g h)
+
+omit hN in
 theorem contains_beq {fs : List Enf.TF} {f : Enf.TF} (h : fs.contains f = true) : ∃ g ∈ fs, (f == g) = true := by
   induction fs with
   | nil => simp at h

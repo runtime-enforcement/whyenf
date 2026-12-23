@@ -83,6 +83,23 @@ theorem formula_occ : ∀ (f : Efc.Enf.TF) (p : Bool) {φ : UFormula S.voc}, for
     f.plain = true → (∀ rq ∈ Efc.EF.F.occs p f, Allow (P (N.ev rq.1)) rq.2) → OccP P p φ
   | .mk f _, p, φ, h, hp, ho => form_occ f p h hp (fun rq hr => ho rq (by simpa [Efc.EF.F.occs] using hr))
 
+/-- **The same for the body of a let**: a plain formula or an aggregation of one. -/
+theorem formula_occ_body (f : Efc.Enf.TF) (p : Bool) {φ : UFormula S.voc} (h : formula N f = some φ)
+    (hp : f.plain = true ∨ f.aggPlain = true) (ho : ∀ rq ∈ Efc.EF.F.occs p f, Allow (P (N.ev rq.1)) rq.2) :
+    OccP P p φ := by
+  rcases hp with hp | hp
+  · exact formula_occ f p h hp ho
+  · obtain ⟨fm, u⟩ := f
+    cases fm with
+    | agg y op t gs g =>
+      simp only [Efc.F.aggPlain] at hp
+      simp only [formula, form, Option.bind_eq_bind] at h
+      obtain ⟨x, hx, h⟩ := bind_some h
+      simp only [Option.some.injEq] at h; subst h
+      exact ⟨formula_occ g true hx hp (fun rq hr => ho rq (by simp [Efc.EF.F.occs, Efc.EF.Form.occs, hr])),
+        formula_occ g false hx hp (fun rq hr => ho rq (by simp [Efc.EF.F.occs, Efc.EF.Form.occs, hr]))⟩
+    | _ => simp [Efc.F.aggPlain] at hp
+
 theorem conj_occ : ∀ (fs : List Efc.Enf.TF) (p : Bool) {φ : UFormula S.voc}, conj N fs = some φ →
     Efc.F.plainList fs = true → (∀ rq ∈ Efc.EF.F.occsList p fs, Allow (P (N.ev rq.1)) rq.2) → OccP P p φ
   | [], p, φ, h, _, _ => by simp only [conj, Option.some.injEq] at h; subst h; trivial

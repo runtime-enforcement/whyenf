@@ -53,7 +53,9 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
     {M : EFNames V} (hF : FunTyped S l) (hfloat : ∀ a b : Float, a.toBits = b.toBits → a = b)
-    (hNM : N = strNames M)
+    (hNM : N = strNames M l.operators)
+    (hops : ∀ k k' : U32, l.operators[k.val]? = l.operators[k'.val]? → (l.operators[k.val]?).isSome →
+      S.ι' k = S.ι' k' ∧ HEq (S.ωhat k) (S.ωhat k'))
     (har : ∀ x ∈ tnf'.letNames, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x))
     (har' : ∀ x ∈ tnf'.letNames, S.voc.ι (N.ev ("Sup_" ++ x)) = S.voc.ι (N.ev x))
     (hextra : EF.extraOk lf tnf' = true)
@@ -99,7 +101,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, -, h10, h11, -, h13, h14⟩ := static_facts hstatic
   have hev' : StaticCheck.eventsOk sf lf f0 = true := by
     unfold StaticCheck.staticOk at hstatic; simp only [Bool.and_eq_true] at hstatic; exact hstatic.1.1.1.2
-  obtain ⟨s0, sf', -, -, hoksf, hrels, -, -, -, -, -, -, -, hrun'⟩ := load_full hL
+  obtain ⟨s0, sf', -, -, hoksf, hrels, -, -, -, -, -, -, -, -, hrun'⟩ := load_full hL
   have hsf' : sf' = sf := by rw [hsf] at hrun'; cases hrun'; rfl
   subst hsf'
   simp only [NameCheck.nameOk, Bool.and_eq_true] at hnameOk
@@ -131,7 +133,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
         simp only [numOfF, hq]; exact toU32_val (by have := num_lt hoksf hq; have := h3 ""; have := h4 ""; omega)
       exact plain_num S table hok hA hp hk hval (fun d hd e => hdefs d hd e) hkind htp
   refine readback_sound_c2 S table hok hA hp hk stable hflow O hstab hι hcs hr hm Adm hvar hev hlf hcf hrv hmr hφ
-    harl hn hLN hAdm (fun hρ _ hall => readback_arity S table hok hA hp hk hι hchecks htpA hTest hιC hιT hρ hall) hF hfloat hNM har har' hextra hL hsf hM h1 h2 h3 h4 h5 h6 h7 h8
+    harl hn hLN hAdm (fun hρ _ hall => readback_arity S table hok hA hp hk hι hchecks htpA hTest hιC hιT hρ hall) hF hfloat hNM hops har har' hextra hL hsf hM h1 h2 h3 h4 h5 h6 h7 h8
     (by subst hNM hM; exact static_events hev' (fun x => rfl) hφ) hw h10 h11 (static_stage hstatic hιD)
     T heq hfn ?_ hapart h13 h14
   intro ρ hρ hadm hall

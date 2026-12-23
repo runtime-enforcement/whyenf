@@ -743,10 +743,17 @@ def letsScoped : List (LetDef TVar) → Bool
   | [] => true
   | d :: ds => ((d :: ds).all fun e => !(fNames d.body).contains e.name) && letsScoped ds
 
+/-- A let body that is one aggregation (not a top-k one) of a `plain` formula (a let `pullLets`
+    lifted). -/
+def F.aggPlain {ι : Type} : F ν ι → Bool
+  | .mk (.agg _ _ _ _ g) _ => g.plain
+  | _ => false
+
 /-- What the proof of the front end's output needs: `cleanOk`, no aggregation or let left in the
-    formula and the bodies (`plain`), and bodies that use only earlier lets. -/
+    formula and the bodies (`plain`), but for the lifted aggregations (`aggPlain`), and bodies that
+    use only earlier lets. -/
 def frontOutOk (lf : LFormula TVar) : Bool :=
-  cleanOk lf && lf.formula.plain && lf.lets.all (·.body.plain) && letsScoped lf.lets &&
+  cleanOk lf && lf.formula.plain && lf.lets.all (fun d => d.body.plain || d.body.aggPlain) && letsScoped lf.lets &&
     lf.lets.all fun d => (fv d.body).all fun x => (d.args.map (·.1)).contains x
 
 /-- `lformula`, if its passes pass the fragment's checks. -/

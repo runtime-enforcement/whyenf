@@ -92,6 +92,7 @@ inductive Rel where
 inductive Operator where
   | builtin (op : EF.AggOp)
   | python (fn : String)
+  deriving DecidableEq
 
 /-- Everything the engine needs, and the names of its numbers. -/
 structure Loaded where

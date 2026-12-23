@@ -37,7 +37,8 @@ def OccP (P : Voc.ℰ → Pol) : Bool → UFormula Voc → Prop
   | p, .since _ φ ψ => OccP P p φ ∧ OccP P p ψ
   | p, .«until» _ φ ψ => OccP P p φ ∧ OccP P p ψ
   | _, .letin .. => False
-  | _, .agg .. => False
+  -- an aggregation only of the names that do not change
+  | _, .agg _ _ _ _ φ => OccP P true φ ∧ OccP P false φ
 
 /-- `σ'` has the times of `σ`, the same events of the names outside `P`, more of the positive ones
     and fewer of the negative ones. -/
@@ -112,6 +113,11 @@ theorem sat_mono (P : Voc.ℰ → Pol) {σ σ' : Str Voc.toSignature} (hR : RelP
       exact ⟨j, hj, hI, (sat_mono P hR ψ p h.2 v j).2 hp hψ,
         fun k h1 h2 => (sat_mono P hR φ p h.1 v k).2 hp (hφ k h1 h2)⟩
   | .letin .., _, h, _, _ => h.elim
-  | .agg .., _, h, _, _ => h.elim
+  | .agg ys ω ss gs φ, p, h, v, i => by
+    have hiff : ∀ w, φ.sat σ w i ↔ φ.sat σ' w i := fun w =>
+      ⟨(sat_mono P hR φ true h.1 w i).1 rfl, (sat_mono P hR φ false h.2 w i).2 rfl⟩
+    have heq : (UFormula.agg ys ω ss gs φ).sat σ v i ↔ (UFormula.agg ys ω ss gs φ).sat σ' v i := by
+      simp only [UFormula.sat, hiff]
+    exact ⟨fun _ => heq.1, fun _ => heq.2⟩
 
 end EnfflashVerified.Logic

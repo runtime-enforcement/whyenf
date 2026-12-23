@@ -97,7 +97,7 @@ theorem c2_global {S : EnfflashCore.Sem V} {prog : EF.Program} {items : List EF.
     let kept := prog.items.map EF.Item.defName
     let σP := unord (ordE sf) σC
     let σA := extItems M kept σP items
-    Agree M sf ∧ Reord M s0.orders σP σC ∧ σC.τ = σP.τ ∧ FreshOk M B ∧ CmpOk M (namesOf M) σA ∧
+    Agree M sf ∧ Reord M s0.orders σP σC ∧ σC.τ = σP.τ ∧ FreshOk M B ∧ (∀ ops : List Core.Operator, CmpOk M (namesOf M ops) σA) ∧
       (∀ it' ∈ prog.items, ∃ it ∈ items, ItemRef M σA it it') ∧
       (∀ it' ∈ prog.items, ∀ c ∈ it'.clauses, ∀ i, SameAt M σA σP i (EF.clauseNames c)) ∧
       (∀ r ∈ prog.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger)) ∧
@@ -105,7 +105,10 @@ theorem c2_global {S : EnfflashCore.Sem V} {prog : EF.Program} {items : List EF.
       (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName →
         ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0) ∧
       (∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
-        ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n → (ev ∈ σC.D i ↔ ev ∈ σA.D i)) := by
+        ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n → (ev ∈ σC.D i ↔ ev ∈ σA.D i)) ∧
+      (∀ n o, (sf.numbers.find n).isSome → sf.orders.find n = some o → ∀ i (ds : List V),
+        (∃ ev ∈ σA.D i, ev.e = M.rel n ∧ ev.args = ds) ↔
+          ∃ ev ∈ σC.D i, ev.e = M.rel n ∧ ev.args = ordFn (some o) ds) := by
   intro M kept σP σA
   set Nm := itemRelNames items ++ itemRelNames prog.items with hNm
   have hid' : ∀ n ∈ Nm, EF.isIdent n = true := by
@@ -142,11 +145,12 @@ theorem c2_global {S : EnfflashCore.Sem V} {prog : EF.Program} {items : List EF.
   have hso : sf.orders = s0.orders := (hstep hok0).2.2
   refine ⟨mkNames_agree hoksf hnb hvs hcalls (fun op p h => ?_), ?_, rfl, mkNames_fresh hoksf hvs hB, ?_, ?_, ?_, ?_,
     fun N0 hN0 => mkNames_namesInj hoksf hvs hN0, fun a0 ha hn i => hspec.2.1 a0 ⟨ha, hn⟩ i,
-    fun n hsome hno i ev he => ?_⟩
+    fun n hsome hno i ev he => ?_, fun n o hsome ho i ds => ?_⟩
   · obtain ⟨q, hq⟩ := h; exact hoksf.cmpNum op q p hq
   · rw [← hso]
     exact unord_reord (ordE_rel hoksf hoff hoffb hordE) hcmpE σC
-  · exact cmpOk_of M (namesOf_compat M) T
+  · intro ops
+    exact cmpOk_of M (namesOf_compat M) T
       (fun op i ds => (cmp_events_ext hcmpE hspec (fun a ha => hcmpNm a.name (hdropNm a ha).1) op i ds).trans
         (hTC op i ds)) hfn heq
   · refine hcore (N0 := items.flatMap itemNames) (fun it hit x hx => List.mem_flatMap.2 ⟨it, hit, hx⟩)
@@ -178,6 +182,23 @@ theorem c2_global {S : EnfflashCore.Sem V} {prog : EF.Program} {items : List EF.
     · rintro ⟨ev', hev', h1, h2⟩
       have : ev' = ev := Paper.Event.ext h1 h2
       exact this ▸ hev'
+  · have hsame : SameAt M σA σP i [n] := by
+      refine sameAt_ext' hspec (fun a ha => hcmpNm a.name (hdropNm a ha).1) (fun n' hn' a ha e => ?_) i
+      rw [List.mem_singleton] at hn'; subst hn'
+      have hne : a.name ≠ n' := fun h => by rw [← h, hdk a ha] at hsome; cases hsome
+      exact mkNames_rel_unique (Xs := Xs) (D := []) hoksf hoff hoffb (by simp) (.inl hsome) hne e.symm
+    have hord : ordE sf (M.rel n) = some o := by rw [ordE_rel hoksf hoff hoffb hordE n]; exact ho
+    constructor
+    · rintro ⟨ev, hev, he, rfl⟩
+      have hP := (hsame ev (.inl ⟨n, List.mem_singleton_self n, he⟩)).1 hev
+      obtain ⟨ev', hev', he', ha'⟩ := hP
+      rw [he, hord] at ha'
+      exact ⟨ev', hev', he'.trans he, ha'⟩
+    · rintro ⟨ev', hev', he', ha'⟩
+      have hlen : ds.length = S.voc.ι (M.rel n) := by
+        rw [← he', ← ev'.arity, ha']; simp [ordFn]
+      refine ⟨⟨M.rel n, ds, hlen⟩, (hsame _ (.inl ⟨n, List.mem_singleton_self n, rfl⟩)).2 ?_, rfl, rfl⟩
+      exact ⟨ev', hev', he', by rw [ha']; show _ = ordFn (ordE sf (M.rel n)) ds; rw [hord]⟩
 
 /-- The free variables of an aggregation are the same on both sides: those its trigger's guards
     bind (`aggVars_fv`), recorded in the item, and those of the engine's clause, which its check

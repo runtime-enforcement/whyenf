@@ -19,8 +19,8 @@ open EnfflashCore.Ext
 
 /-- **Constants equal for `Dom.beq` have one value**, if floats with the same bits are equal
     (Lean's `Float` is opaque: this is an assumption on its model). -/
-theorem domOk_namesOf (M : EFNames V) (hfloat : ∀ a b : Float, a.toBits = b.toBits → a = b) :
-    DomOk (namesOf M) := by
+theorem domOk_namesOf (M : EFNames V) {ops : List Core.Operator} (hfloat : ∀ a b : Float, a.toBits = b.toBits → a = b) :
+    DomOk (namesOf M ops) := by
   intro a b h
   show M.val (EF.domToEf a) = M.val (EF.domToEf b)
   cases a <;> cases b <;> simp [Efc.Dom.beq] at h
@@ -28,7 +28,7 @@ theorem domOk_namesOf (M : EFNames V) (hfloat : ∀ a b : Float, a.toBits = b.to
   · subst h; rfl
   · rw [hfloat _ _ h]
 
-theorem liftN_strNames (M : EFNames V) : liftN (strNames M) = namesOf M := rfl
+theorem liftN_strNames (M : EFNames V) {ops : List Core.Operator} : liftN (strNames M ops) = namesOf M ops := rfl
 
 section main
 variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.Loaded}

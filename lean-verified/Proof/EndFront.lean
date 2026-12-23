@@ -112,7 +112,7 @@ theorem readback_sound_compiled (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Tr
   refine ⟨S', E, Γ, P, 𝒞, C, polOf N (Efc.EF.letPols tnf), hOS,
     fun e he hne => hnE e he fun d hd hde => hne ⟨d, hd, hde⟩, hob, hP, hRw, hC, hcov,
     chain_of hev (fun p hp => .inr (List.mem_map_of_mem hp)) S'
-      (fun d hd => .inl ((frontNames_lf hlf).2.2 d hd)) hL hsc hnd (fun d hd => List.all_eq_true.1 hbp d hd)
+      (fun d hd => .inl ((frontNames_lf hlf).2.2 d hd)) hL hsc hnd (fun d hd => by simpa using List.all_eq_true.1 hbp d hd)
       (fun d hd => List.all_eq_true.1 hfv d hd) (fun d hd => List.all_eq_true.1 hcl d hd) hmean,
     occ_main hmain hpl hφ', fun x hx => ?_, fun e ⟨d, hd, hde⟩ hne => absurd ?_ hne⟩
   · rw [letsB_names hL, List.mem_map] at hx

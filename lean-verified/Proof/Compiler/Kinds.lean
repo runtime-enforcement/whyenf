@@ -163,6 +163,33 @@ theorem compileLet_kind {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : St
       exact ⟨hc.1, hc.2, (cm_liftM hy).1, hvs⟩
     · exact (cm_throw_bind h).elim
 
+/-- The item of an aggregation let: its name, columns, operator, term, groups and result. -/
+theorem compileLet_agg {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : String} {label : Option String}
+    {args : List (Efc.TVar × Option Efc.Ty)} {ff pf held ex : Bool} {ai : Efc.Enf.AggInfo} {t : Efc.Enf.Trigger}
+    {it : EF.Item} {n n' : ℕ}
+    (h : (EF.compileLet sg letMap nm label args ff pf (.agg ai t) held ex).run n = .ok (it, n')) :
+    ∃ a : EF.AggLet, it = .agg a ∧ a.name = EF.san nm ∧
+      a.columns = args.map (fun (v, t) => (EF.san v.1, t.getD v.2)) ∧ a.op = EF.aggOpOf ai.op ∧
+      a.term = EF.termToEf ai.term ∧ a.groups = ai.groups.map (EF.san ·.1) ∧
+      a.result = (EF.san ai.result.1.1, ai.result.2) ∧
+      EF.filterWeaker false t.filter = true ∧ t.guards.all (·.all EF.exactGuard) = true ∧
+      EF.triggerToClause t = .ok a.clause ∧ EF.aggBodyVars t = some a.bodyVars := by
+  simp only [EF.compileLet] at h
+  split at h
+  · exact (cm_throw_bind h).elim
+  rename_i hchk
+  simp only [Bool.not_eq_true, Bool.not_eq_false', Bool.and_eq_true] at hchk
+  obtain ⟨_, n1, -, h⟩ := cm_bind h
+  obtain ⟨y, n2, hy, h⟩ := cm_bind h
+  have hy' := (cm_liftM hy).1
+  split at h
+  · rename_i vs hvs
+    obtain ⟨bv, n3, hbv, h⟩ := cm_bind h
+    obtain ⟨rfl, -⟩ := cm_pure hbv
+    obtain ⟨rfl, -⟩ := cm_pure h
+    exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hchk.1, hchk.2, hy', hvs⟩
+  · exact (cm_throw_bind h).elim
+
 /-- The item of a `.now` let is a let with its (sanitized) name. -/
 theorem compileLet_now_name {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : String} {label : Option String}
     {args : List (Efc.TVar × Option Efc.Ty)} {ff pf held ex : Bool} {t : Efc.Enf.Trigger}

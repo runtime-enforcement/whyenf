@@ -397,6 +397,8 @@ structure NFormula where
   nowReplays : List NowReplay := []
   /-- What the `once` and `since` tables' switches were made from (`St.tableReplays`). -/
   tableReplays : List NowReplay := []
+  /-- What the aggregations' switches were made from (`St.aggReplays`). -/
+  aggReplays : List NowReplay := []
 
 def sortedLets (m : LetMap) : List LetD :=
   (m.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
@@ -715,6 +717,8 @@ structure St where
   nowReplays : List NowReplay := []
   /-- What the `once` and `since` tables' switches were made from, latest first. -/
   tableReplays : List NowReplay := []
+  /-- What the aggregations' switches were made from, latest first. -/
+  aggReplays : List NowReplay := []
 
 abbrev EM := StateT St (Except String)
 
@@ -1331,6 +1335,7 @@ def typeLet (ctx : Ctx) (m : LetMap) (errors : List Err) (ld : LetD) : EM (LetMa
     | .possible [trigger] =>
       let (_, _, pos, _, _, _) ← typeLetAux ctx m { ld with body := f } trigger
       let ai : AggInfo := { op, term, groups, result := (rv, rv.2), incremental := detectIncrementalOnce m op f }
+      modify fun st => { st with aggReplays := (ld.name, (ctx.b, ctx.allowTable, ctx.held), m, none, body) :: st.aggReplays }
       return (m.set ld.name { ld with switchPos := some (.agg ai pos) }, errors)
     | _ => return (m, errors)
   | .top results fn targs groups f =>
@@ -1339,6 +1344,7 @@ def typeLet (ctx : Ctx) (m : LetMap) (errors : List Err) (ld : LetD) : EM (LetMa
     | .possible [trigger] =>
       let (_, _, pos, _, _, _) ← typeLetAux ctx m { ld with body := f } trigger
       let ti : TopInfo := { fn, args := targs, groups, results := results.map fun v => (v, v.2) }
+      modify fun st => { st with aggReplays := (ld.name, (ctx.b, ctx.allowTable, ctx.held), m, none, body) :: st.aggReplays }
       return (m.set ld.name { ld with switchPos := some (.top ti pos) }, errors)
     | _ => return (m, errors)
   | _ =>
@@ -1392,7 +1398,8 @@ def types (ctx : Ctx) (norm : LFormula TVar) : Except String (Verdict NFormula) 
         let recipes := st.recipes
         let nowReplays := st.nowReplays
         let tableReplays := st.tableReplays
-        return .possible [{ letNames, letMap, sols, heldNames := st.held.map (·.name), mainReplay, recipes, nowReplays, tableReplays }]
+        let aggReplays := st.aggReplays
+        return .possible [{ letNames, letMap, sols, heldNames := st.held.map (·.name), mainReplay, recipes, nowReplays, tableReplays, aggReplays }]
     | errors => return .impossible (.conj errors)
   run.run' {}
 

@@ -63,6 +63,7 @@ theorem heldFix_find {held : List Enf.LetD} {lm : Efc.AMap Enf.TLet} {x : String
 theorem rebuilt_let {sg : Efc.Sig} {tnf tnf' : Enf.TNFormula}
     {lm : Efc.AMap Enf.TLet}
     (hm : tnf.letMap.mapM (fun (k, tl) => do
+        let tl ← EF.rebuildAgg sg tnf.aggReplays (true && (EF.letPols tnf).any (·.1 == tl.name)) tl
         let tl ← EF.rebuildTable sg tnf.tableReplays (EF.letCaused tnf tl.name || true &&
           (EF.letSuppressed tnf tl.name || true && (EF.letPols tnf).any (·.1 == tl.name))) tl
         pure (k, ← EF.rebuildNow sg tnf.nowReplays (EF.letCaused tnf)
@@ -71,7 +72,8 @@ theorem rebuilt_let {sg : Efc.Sig} {tnf tnf' : Enf.TNFormula}
         (fun x => true && (EF.letPols tnf).contains (x, false)))) = .ok lm)
     {held : List Enf.LetD} (hlm : tnf'.letMap = lm.map fun (k, tl) => (k, EF.heldFix held k tl))
     {x : String} (hx : ∀ ld ∈ held, ld.name ≠ x) {tl : Enf.TLet} (hf : AMap.find tnf'.letMap x = some tl) :
-    ∃ tl0 tl1, AMap.find tnf.letMap x = some tl0 ∧
+    ∃ tlo tl0 tl1, AMap.find tnf.letMap x = some tlo ∧
+      EF.rebuildAgg sg tnf.aggReplays (true && (EF.letPols tnf).any (·.1 == tlo.name)) tlo = .ok tl0 ∧
       EF.rebuildTable sg tnf.tableReplays (EF.letCaused tnf tl0.name || true &&
           (EF.letSuppressed tnf tl0.name || true && (EF.letPols tnf).any (·.1 == tl0.name))) tl0 = .ok tl1 ∧
       EF.rebuildNow sg tnf.nowReplays (EF.letCaused tnf) (EF.letSuppressed tnf) tl1 true
@@ -80,16 +82,18 @@ theorem rebuilt_let {sg : Efc.Sig} {tnf tnf' : Enf.TNFormula}
         (fun x => true && (EF.letPols tnf).contains (x, false)) = .ok tl := by
   rw [hlm] at hf
   have hf' := heldFix_find hx hf
-  obtain ⟨tl0, h0, hF⟩ := amap_mapM_find (fun k a k' a' h => by
+  obtain ⟨tlo, h0, hF⟩ := amap_mapM_find (fun k a k' a' h => by
+      obtain ⟨_, -, h⟩ := bind_ok' h
       obtain ⟨_, -, h⟩ := bind_ok' h
       obtain ⟨_, -, h⟩ := bind_ok' h
       simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
       exact h.1.symm) hm hf'
+  obtain ⟨tl0, ha, hF⟩ := bind_ok' hF
   obtain ⟨tl1, h1, hF⟩ := bind_ok' hF
   obtain ⟨tl2, h2, hF⟩ := bind_ok' hF
   simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hF
   obtain ⟨-, rfl⟩ := hF
-  exact ⟨tl0, tl1, h0, h1, h2⟩
+  exact ⟨tlo, tl0, tl1, h0, ha, h1, h2⟩
 
 end EnfflashVerified
 
@@ -120,13 +124,41 @@ theorem replayBodiesOk_spec {tnf : Enf.TNFormula} (h : EF.replayBodiesOk tnf = t
     rcases hreps with rfl | rfl
     · exact List.mem_append_left _ h1
     · exact List.mem_append_right _ h1
-  have := List.all_eq_true.1 h _ hmem
+  have := List.all_eq_true.1 (Bool.and_eq_true_iff.1 h).1 _ hmem
   obtain ⟨b, a, hd, m', vs, body⟩ := r
   simp only at this ⊢
   split at this
   · rename_i ld hld
     simp only [Bool.and_eq_true] at this
     exact ⟨ld, hld, this.1.1.1, this.1.1.2, this.1.2, this.2⟩
+  · cases this
+
+/-- What `replayBodiesOk` checks of the aggregations: a replay of a name has the body of its let
+    in the formula's let map, one aggregation of a plain formula. -/
+theorem replayBodiesOk_agg {tnf : Enf.TNFormula} (h : EF.replayBodiesOk tnf = true)
+    {c : Efc.Span × Bool × List Enf.LetD} {m : Enf.LetMap} {f : Enf.TF} {d : Enf.Deriv}
+    (hmr : tnf.mainReplay = some (c, m, f, d)) {x : String}
+    {r : (Efc.Span × Bool × List Enf.LetD) × Enf.LetMap × Option (List Efc.TVar) × Enf.TF}
+    (hr : AMap.find tnf.aggReplays x = some r) :
+    ∃ ld, AMap.find m x = some ld ∧ F.beq ld.body r.2.2.2 = true ∧ ld.body.aggPlain = true ∧
+      r.2.2.2.aggPlain = true := by
+  unfold EF.replayBodiesOk at h
+  rw [hmr] at h
+  simp only at h
+  have hmem : (x, r) ∈ tnf.aggReplays := by
+    unfold AMap.find at hr
+    simp only [Option.map_eq_some_iff] at hr
+    obtain ⟨⟨k, r'⟩, hf, rfl⟩ := hr
+    have := List.find?_some hf
+    simp only [beq_iff_eq] at this
+    subst this; exact List.mem_of_find?_eq_some hf
+  have := List.all_eq_true.1 (Bool.and_eq_true_iff.1 h).2 _ hmem
+  obtain ⟨b, a, hd, m', vs, body⟩ := r
+  simp only at this ⊢
+  split at this
+  · rename_i ld hld
+    simp only [Bool.and_eq_true] at this
+    exact ⟨ld, hld, this.1.1, this.1.2, this.2⟩
   · cases this
 
 end EnfflashVerified

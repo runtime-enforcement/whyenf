@@ -73,7 +73,7 @@ theorem now_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hN : DomOk (liftN N)) (hC : Compat M (liftN N)) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M (liftN N) σA)
     {Bf : ℕ} (hF : FreshOk M Bf) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet}
-    {d : Efc.LetDef TVar} {B : UFormula S.voc} (hBd : formula (liftN N) d.body = some B) (hdp : d.body.plain = true)
+    {d : Efc.LetDef TVar} {B : UFormula S.voc} (hBd : formula (liftN N) d.body = some B) (hdp : d.body.plain = true ∨ d.body.aggPlain = true)
     (hun : ∀ a ∈ d.args, ∀ y : String, EF.san y ≠ EF.san a.1.1 → N.var y ≠ N.var a.1.1)
     {reps : List Enf.NowReplay} {caused suppressed need needMinus needPlus : String → Bool} {tl1 tl : Enf.TLet}
     (hrb : EF.rebuildNow sg reps caused suppressed tl1 true need needMinus needPlus = .ok tl)
@@ -112,7 +112,7 @@ theorem now_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
   obtain ⟨g, hg1, hgp, hg2, hsp0, hlv⟩ := hrep _ hf
   simp only at hg2 hsp0 hlv
   have hfb : formula (S := S) (liftN N) fb = some B := by
-    rw [← formula_beq hN g fb hg2 hgp, ← formula_beq hN d.body g hg1 hdp, hBd]
+    rw [← formula_beq hN g fb hg2 hgp, ← formula_beq_body hN hg1 hdp, hBd]
   obtain ⟨φ0, hφ0, -⟩ := strip_sat_total (S := S) (N := liftN N) fb hfb
   have hokf : Ok (S := S) (liftN N) (Enf.stripExists fb) := ⟨hsp0, φ0, hφ0⟩
   obtain ⟨hv1, hv2, hv3, -⟩ := letVarsOne_spec hlv
@@ -224,7 +224,7 @@ theorem once_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hN : DomOk (liftN N)) (hC : Compat M (liftN N)) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M (liftN N) σA)
     {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet}
-    {d : Efc.LetDef TVar} {B : UFormula S.voc} (hBd : formula (liftN N) d.body = some B) (hdp : d.body.plain = true)
+    {d : Efc.LetDef TVar} {B : UFormula S.voc} (hBd : formula (liftN N) d.body = some B) (hdp : d.body.plain = true ∨ d.body.aggPlain = true)
     (hun : ∀ a ∈ d.args, ∀ y : String, EF.san y ≠ EF.san a.1.1 → N.var y ≠ N.var a.1.1)
     {treps reps : List Enf.NowReplay} {caused suppressed need needMinus needPlus : String → Bool} {tl0 tl1 tl : Enf.TLet}
     (hrt : EF.rebuildTable sg treps true tl0 = .ok tl1)
@@ -259,7 +259,7 @@ theorem once_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
   obtain ⟨g, hg1, hgp, hg2, hsp0, hlv⟩ := hrep _ hf
   simp only at hg2 hsp0 hlv
   have hfb : formula (S := S) (liftN N) fb = some B := by
-    rw [← formula_beq hN g fb hg2 hgp, ← formula_beq hN d.body g hg1 hdp, hBd]
+    rw [← formula_beq hN g fb hg2 hgp, ← formula_beq_body hN hg1 hdp, hBd]
   obtain ⟨φ0, hφ0, -⟩ := strip_sat_total (S := S) (N := liftN N) fb hfb
   obtain ⟨I, φf, -, hφf, -⟩ := strip_once hst hφ0
   have hokf : Ok (S := S) (liftN N) f := ⟨by
@@ -290,7 +290,7 @@ theorem since_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hN : DomOk (liftN N)) (hC : Compat M (liftN N)) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M (liftN N) σA)
     {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet}
-    {d : Efc.LetDef TVar} {B : UFormula S.voc} (hBd : formula (liftN N) d.body = some B) (hdp : d.body.plain = true)
+    {d : Efc.LetDef TVar} {B : UFormula S.voc} (hBd : formula (liftN N) d.body = some B) (hdp : d.body.plain = true ∨ d.body.aggPlain = true)
     (hun : ∀ a ∈ d.args, ∀ y : String, EF.san y ≠ EF.san a.1.1 → N.var y ≠ N.var a.1.1)
     {treps reps : List Enf.NowReplay} {caused suppressed need needMinus needPlus : String → Bool} {tl0 tl1 tl : Enf.TLet}
     (hrt : EF.rebuildTable sg treps true tl0 = .ok tl1)
@@ -326,7 +326,7 @@ theorem since_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok
   obtain ⟨g', hg1, hgp, hg2, hsp0, hlv⟩ := hrep _ hf
   simp only at hg2 hsp0 hlv
   have hfb : formula (S := S) (liftN N) fb = some B := by
-    rw [← formula_beq hN g' fb hg2 hgp, ← formula_beq hN d.body g' hg1 hdp, hBd]
+    rw [← formula_beq hN g' fb hg2 hgp, ← formula_beq_body hN hg1 hdp, hBd]
   obtain ⟨φ0, hφ0, -⟩ := strip_sat_total (S := S) (N := liftN N) fb hfb
   obtain ⟨I, φf, φg, -, hφf, hφg, -⟩ := strip_since hst hφ0
   have hpl : f.plain = true ∧ g.plain = true := by

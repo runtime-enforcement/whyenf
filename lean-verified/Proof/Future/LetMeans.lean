@@ -31,6 +31,7 @@ theorem future_let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
     (hrv : EF.revalidate sg tnf true = .ok tnf') (hdpl : EF.droppedPlain sg tnf' pg = true)
     (hhok : EF.heldNamesOk tnf' = true) {lm : Efc.AMap Enf.TLet}
     (hlm : tnf.letMap.mapM (fun (k, tl) => do
+        let tl ← EF.rebuildAgg sg tnf.aggReplays (true && (EF.letPols tnf).any (·.1 == tl.name)) tl
         let tl ← EF.rebuildTable sg tnf.tableReplays (EF.letCaused tnf tl.name || true &&
           (EF.letSuppressed tnf tl.name || true && (EF.letPols tnf).any (·.1 == tl.name))) tl
         pure (k, ← EF.rebuildNow sg tnf.nowReplays (EF.letCaused tnf)
@@ -74,14 +75,16 @@ theorem future_let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
     Logic.LetMeansFor (Logic.withObl σA Γ) .plus (N.ev d.name) (d.args.map fun a => (liftN N).var a.1) B ∧
       ∃ it ∈ items, it.defName = EF.san d.name := by
   obtain ⟨⟨b, at', held⟩, m, f, dv, hmr, -, -, -, -, hlets⟩ := linkOk_spec hlk
-  obtain ⟨ld, hld, hbeq, hdp, -, hmemN, hnh, tl0, htl0, htl0n, htl0a⟩ := hlets d hd
+  obtain ⟨ld, hld, hbeq, hdp, -, hmemN, hnh, tlA, htlA, htlAn, htlAa⟩ := hlets d hd
   have hmem' : d.name ∈ tnf'.letNames := hln ▸ hmemN
   obtain ⟨tl, htl⟩ := stages_find hst hmem'
   have hft : tl.future = true := by unfold EF.letFuture at hfx; rw [htl] at hfx; exact hfx
   have hmr2 : tnf'.mainReplay = some ((b, at', held), m, f, dv) := hmr'.trans hmr
   have hlm2 : tnf'.letMap = lm.map fun (k, tl) => (k, EF.heldFix held k tl) := by rw [hlm', hmr]
-  obtain ⟨tl0', tl1, htl0', hrt, hrb⟩ := rebuilt_let hlm hlm2 (fun ld hl => hnh ld hl) htl
-  rw [htl0] at htl0'; cases htl0'
+  obtain ⟨tlo, tl0, tl1, htlo, hra, hrt, hrb⟩ := rebuilt_let hlm hlm2 (fun ld hl => hnh ld hl) htl
+  rw [htlA] at htlo; cases htlo
+  have htl0n : tl0.name = d.name := (rebuildAgg_name hra).1.trans htlAn
+  have htl0a : tl0.args = d.args := (rebuildAgg_name hra).2.trans htlAa
   obtain ⟨hn1, ha1⟩ := rebuildTable_name hrt
   have hrep : ∀ (reps : List Enf.NowReplay), (reps = tnf.nowReplays ∨ reps = tnf.tableReplays) →
       ∀ r, AMap.find reps tl0.name = some r → ∃ g : Enf.TF, F.beq d.body g = true ∧ g.plain = true ∧

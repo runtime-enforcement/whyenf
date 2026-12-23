@@ -59,7 +59,7 @@ theorem rule_loaded {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok 
       ∀ i rd, i < pg.rules.length → pg.rules[i]? = some rd →
         ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
           (cr.when = .now → rd.validate = none) := by
-  obtain ⟨s0, sf, hok0, hst, hoksf, -, -, hits, -, hsecs, h0, hin, -, hrun⟩ := load_full h
+  obtain ⟨s0, sf, hok0, hst, hoksf, -, -, hits, -, -, hsecs, h0, hin, -, hrun⟩ := load_full h
   refine ⟨s0, sf, hok0, hst, hoksf, h0, hrun, hits, fun i rd hi hrd => ?_⟩
   exact secsOf_rule hsecs i (hin i hi) rd (by simpa using hrd)
 

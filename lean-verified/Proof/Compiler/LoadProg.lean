@@ -416,6 +416,67 @@ theorem items_prefix : ∀ {its : List EF.Item} {acc acc' : ItemsAcc} {s t : St}
     obtain ⟨a, t1, h1, h2⟩ := runs_bind h
     exact (item_prefix h1).trans (items_prefix h2)
 
+/-- An item only adds operators. -/
+theorem item_ops_prefix {acc acc' : ItemsAcc} {it : EF.Item} {s t : St}
+    (h : Runs (item acc it) s acc' t) : acc.operators.toList <+: acc'.operators.toList := by
+  cases it with
+  | table td =>
+    simp only [item] at h
+    obtain ⟨s', t0, hg, hh⟩ := runs_bind h
+    obtain ⟨rfl, rfl⟩ := runs_get hg
+    split at hh
+    · exact (runs_throw hh).elim
+    obtain ⟨p, t1, h1, h2⟩ := runs_bind hh
+    obtain ⟨cols, t2, h3, h4⟩ := runs_bind h2
+    obtain ⟨ar, t3, h5, h6⟩ := runs_bind h4
+    split at h6
+    · split at h6
+      · obtain ⟨u, t4, hu, _⟩ := runs_bind h6; exact (runs_throw hu).elim
+      · obtain ⟨u, t4, hu, h7⟩ := runs_bind h6
+        obtain ⟨rfl, rfl⟩ := runs_pure h7
+        simp
+    · split at h6
+      · obtain ⟨rr, t4, h7, h8⟩ := runs_bind h6
+        obtain ⟨rfl, rfl⟩ := runs_pure h8
+        simp
+      · obtain ⟨cr, t4, h7, h8⟩ := runs_bind h6
+        obtain ⟨rr, t5, h9, h10⟩ := runs_bind h8
+        obtain ⟨rfl, rfl⟩ := runs_pure h10
+        simp
+  | let_ d =>
+    simp only [item] at h
+    split at h
+    · obtain ⟨args, t1, h1, h2⟩ := runs_bind h
+      obtain ⟨br, t2, h3, h4⟩ := runs_bind h2
+      obtain ⟨p, t3, h5, h6⟩ := runs_bind h4
+      obtain ⟨u, t4, h7, h8⟩ := runs_bind h6
+      obtain ⟨rfl, rfl⟩ := runs_pure h8
+      exact List.prefix_refl _
+    · obtain ⟨cols, t1, h1, h2⟩ := runs_bind h
+      obtain ⟨br, t2, h3, h4⟩ := runs_bind h2
+      obtain ⟨p, t3, h5, h6⟩ := runs_bind h4
+      obtain ⟨rfl, rfl⟩ := runs_pure h6
+      simp
+  | agg d =>
+    simp only [item] at h
+    obtain ⟨r, t1, h1, h2⟩ := runs_bind h
+    obtain ⟨rfl, rfl⟩ := runs_pure h2
+    simp
+  | top d =>
+    simp only [item] at h
+    obtain ⟨r, t1, h1, h2⟩ := runs_bind h
+    obtain ⟨rfl, rfl⟩ := runs_pure h2
+    simp
+
+theorem items_ops_prefix : ∀ {its : List EF.Item} {acc acc' : ItemsAcc} {s t : St},
+    Runs (items its acc) s acc' t → acc.operators.toList <+: acc'.operators.toList
+  | [], acc, acc', s, t, h => by
+    simp only [items] at h; obtain ⟨rfl, rfl⟩ := runs_pure h; exact List.prefix_refl _
+  | it :: its, acc, acc', s, t, h => by
+    simp only [items] at h
+    obtain ⟨a, t1, h1, h2⟩ := runs_bind h
+    exact (item_ops_prefix h1).trans (items_ops_prefix h2)
+
 /-- **Every let of the items that is not a filter is loaded into a definition.** -/
 theorem items_let_out : ∀ {its : List EF.Item} {acc acc' : ItemsAcc} {s t : St},
     Runs (items its acc) s acc' t → Ok s → ∀ d, EF.Item.let_ d ∈ its → d.isFilter = false →
@@ -615,6 +676,127 @@ theorem item_out {acc acc' : ItemsAcc} {it : EF.Item} {s t sf : St}
     obtain ⟨p, f', as, gs, vs, cb, rfl, hp, hl, bv, hbv, hcb⟩ := aggregation_out h1 hs
     exact ⟨_, Array.toList_push .., hle.numbers _ _ hp, loadedIn_mono (Step.refl _) hf hl,
       bv, hbv, cols_le hle hcb⟩
+
+theorem mapM_term_is : ∀ {es : List EF.TE} {s t sf : St} {r : List Core.Term}, Runs (es.mapM term) s r t →
+    Ok s → Le t sf → TermIs.TermsIs sf es r
+  | [], s, t, sf, r, h, _, _ => by
+    simp only [List.mapM_nil] at h; obtain ⟨rfl, rfl⟩ := runs_pure h; trivial
+  | e :: es, s, t, sf, r, h, hok, hle => by
+    simp only [List.mapM_cons] at h
+    obtain ⟨a, t1, ha, h2⟩ := runs_bind h
+    obtain ⟨b, t2, hb, h3⟩ := runs_bind h2
+    obtain ⟨rfl, rfl⟩ := runs_pure h3
+    have s1 := term_step ha
+    have s2 := mapM_step (fun _ _ _ _ h => term_step h) hb
+    exact ⟨term_is ha hok ((s2 (s1 hok).2.1).1.trans hle), mapM_term_is hb (s1 hok).2.1 hle⟩
+
+/-- `aggregation_out`, with its operator, term, groups and the order of its columns. -/
+theorem aggregation_full {name : String} {columns : List (String × Efc.Ty)} {f : Nat} {args : List EF.TE}
+    {groups : List String} {results : List (String × Efc.Ty)} {body : EF.EClause} {reads : List Nat}
+    {expected : List String} {s t : St} {d : Core.Def} {rs : List Nat}
+    (h : Runs (aggregation name columns f args groups results body reads expected) s (d, rs) t) (hs : Ok s) :
+    ∃ p as gs vs cb o, d = .agg p f as gs vs cb ∧ t.numbers.find name = some p ∧
+      LoadedIn s t body [] cb ∧
+      (∃ bv, (bv.all expected.contains && expected.all bv.contains) = true ∧ ColsIs t bv vs) ∧
+      (∀ sf, Le t sf → TermIs.TermsIs sf args as) ∧ ColsIs t groups gs ∧
+      aggOrder name columns groups results = .ok o ∧ t.orders.find name = some o ∧
+      t.rels[p]? = some (.rows columns.length false) := by
+  unfold aggregation at h
+  obtain ⟨o, t1, h1, h2⟩ := runs_bind h
+  obtain ⟨ho, rfl⟩ := runs_lift h1
+  obtain ⟨s', t2, hg, h3⟩ := runs_bind h2
+  obtain ⟨rfl, rfl⟩ := runs_get hg
+  dsimp only at h3
+  split at h3
+  · obtain ⟨u, t3, hu, _⟩ := runs_bind h3; exact (runs_throw hu).elim
+  rename_i hof
+  obtain ⟨u, t3, hu, h4⟩ := runs_bind h3
+  obtain ⟨-, rfl⟩ := runs_pure hu
+  obtain ⟨bv, t4, h5, h6⟩ := runs_bind h4
+  obtain ⟨-, rfl⟩ := runs_lift h5
+  split at h6
+  · obtain ⟨u, t3, hu, _⟩ := runs_bind h6; exact (runs_throw hu).elim
+  rename_i hbv
+  obtain ⟨u', t4', hu', h6⟩ := runs_bind h6
+  obtain ⟨-, rfl⟩ := runs_pure hu'
+  obtain ⟨as, t5, h7, h8⟩ := runs_bind h6
+  obtain ⟨gs, t6, h9, h10⟩ := runs_bind h8
+  obtain ⟨vs, t7, h11, h12⟩ := runs_bind h10
+  obtain ⟨br, t8, h13, h14⟩ := runs_bind h12
+  obtain ⟨p, t9, h15, h16⟩ := runs_bind h14
+  obtain ⟨he, rfl⟩ := runs_pure h16
+  simp only [Prod.mk.injEq] at he
+  obtain ⟨rfl, rfl⟩ := he
+  have s5 := mapM_step (fun _ _ _ _ h => term_step h) h7
+  have s6 := s5.trans (mapM_step (fun _ _ _ _ h => var_step h) h9)
+  have s7 := s6.trans (mapM_step (fun _ _ _ _ h => var_step h) h11)
+  have hok8 := ((s7.trans (clause_step h13)) hs).2.1
+  obtain ⟨_, hp, hrel, _, _, _⟩ := relation_le h15 hok8
+  obtain ⟨-, hcols⟩ := vars_cols (fun c : String => c) h11 (s6 hs).2.1
+  obtain ⟨-, hgcols⟩ := vars_cols (fun c : String => c) h9 (s5 hs).2.1
+  have hle : Le t7 t9 := (((clause_step h13).trans (relation_step h15)) (s7 hs).2.1).1
+  have hall := (s7.trans ((clause_step h13).trans (relation_step h15))) hs
+  refine ⟨_, _, _, _, _, o, rfl, hp, ⟨_, _, t7, t8, h13, s7, relation_step h15⟩, ⟨bv, ?_, ?_⟩,
+    fun sf hsf => mapM_term_is h7 hs ((((mapM_step (fun _ _ _ _ h => var_step h) h9).trans
+      ((mapM_step (fun _ _ _ _ h => var_step h) h11).trans ((clause_step h13).trans (relation_step h15))))
+      (s5 hs).2.1).1.trans hsf), ?_, ho, ?_, ?_⟩
+  · simpa using hbv
+  · simpa using cols_le hle hcols
+  · have hle6 : Le t6 t9 := (((mapM_step (fun _ _ _ _ h => var_step h) h11).trans
+      ((clause_step h13).trans (relation_step h15))) (s6 hs).2.1).1
+    simpa using cols_le hle6 hgcols
+  · rw [hall.2.2]; simpa using hof
+  · exact hrel
+
+/-- An aggregation item and its definition: its number, its operator among `ops`, its clause, the
+    variables of its body, its term and groups, and the order of its columns. -/
+def AggOf (s0 sf : St) (ops : List Core.Operator) (d : EF.AggLet) : Core.Def → Prop
+  | .agg p f as gs vs body => sf.numbers.find d.name = some p ∧ ops[f]? = some (.builtin d.op) ∧
+      LoadedIn s0 sf d.clause [] body ∧
+      (∃ bv, (bv.all d.bodyVars.contains && d.bodyVars.all bv.contains) = true ∧ ColsIs sf bv vs) ∧
+      TermIs.TermsIs sf [d.term] as ∧ ColsIs sf d.groups gs ∧
+      (∃ o, aggOrder d.name d.columns d.groups [d.result] = .ok o ∧ sf.orders.find d.name = some o) ∧
+      sf.rels[p]? = some (.rows d.columns.length false)
+  | _ => False
+
+theorem aggOf_mono {s0 s0' sf : St} (h0 : Step s0' s0) {ops ops' : List Core.Operator}
+    (hops : ops <+: ops') {d : EF.AggLet} {df : Core.Def} (h : AggOf s0 sf ops d df) : AggOf s0' sf ops' d df := by
+  cases df <;> simp only [AggOf] at h ⊢
+  obtain ⟨h1, h2, h3, h4⟩ := h
+  obtain ⟨l, rfl⟩ := hops
+  exact ⟨h1, by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.1 h2).1]; exact h2,
+    loadedIn_mono h0 (Step.refl sf) h3, h4⟩
+
+theorem item_agg_out {acc acc' : ItemsAcc} {d : EF.AggLet} {s t sf : St}
+    (h : Runs (item acc (.agg d)) s acc' t) (hs : Ok s) (hf : Step t sf) :
+    ∃ df, acc'.defs.toList = acc.defs.toList ++ [df] ∧ AggOf s sf acc'.operators.toList d df := by
+  have hst := item_step h
+  have hle : Le t sf := (hf (hst hs).2.1).1
+  simp only [item] at h
+  obtain ⟨⟨df, rs⟩, t1, h1, h2⟩ := runs_bind h
+  obtain ⟨rfl, rfl⟩ := runs_pure h2
+  obtain ⟨p, as, gs, vs, cb, o, rfl, hp, hl, ⟨bv, hbv, hcb⟩, has, hgs, ho, hof, hrel⟩ := aggregation_full h1 hs
+  refine ⟨_, Array.toList_push .., hle.numbers _ _ hp, ?_, loadedIn_mono (Step.refl _) hf hl,
+    ⟨bv, hbv, cols_le hle hcb⟩, has sf hle, cols_le hle hgs, ⟨o, ho, ?_⟩, hle.rels _ _ hrel⟩
+  · simp
+  · rw [(hf (hst hs).2.1).2.2]; exact hof
+
+/-- **Every aggregation item is loaded into a definition with its operator.** -/
+theorem items_agg_out : ∀ {its : List EF.Item} {acc acc' : ItemsAcc} {s t sf : St},
+    Runs (items its acc) s acc' t → Ok s → Step t sf → ∀ d, EF.Item.agg d ∈ its →
+      ∃ df ∈ acc'.defs.toList, AggOf s sf acc'.operators.toList d df
+  | [], _, _, _, _, _, _, _, _, d, hd => by simp at hd
+  | it :: its, acc, acc', s, t, sf, h, hs, hf, d, hd => by
+    simp only [items] at h
+    obtain ⟨a, t1, h1, h2⟩ := runs_bind h
+    have s1 := item_step h1
+    have s2 := items_step h2
+    rcases List.mem_cons.1 hd with rfl | hd
+    · obtain ⟨df, hdefs, hdo⟩ := item_agg_out h1 hs (s2.trans hf)
+      refine ⟨df, (items_prefix h2).subset (by rw [hdefs]; simp), ?_⟩
+      exact aggOf_mono (Step.refl _) (items_ops_prefix h2) hdo
+    · obtain ⟨df, hm, hdo⟩ := items_agg_out h2 (s1 hs).2.1 hf d hd
+      exact ⟨df, hm, aggOf_mono s1 (List.prefix_refl _) hdo⟩
 
 theorem rmOf_mono {s0 s0' sf : St} (h0 : Step s0' s0) (r : Option EF.EClause) (rm : Option Core.Clause)
     (h : RmOf s0 sf r rm) : RmOf s0' sf r rm := by

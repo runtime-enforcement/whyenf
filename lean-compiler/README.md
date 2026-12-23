@@ -487,3 +487,17 @@ normalized trigger means the original one.
 `compileStages sg tnf` returns what `compile` makes before compression (items, rules of each
 clause, names of tables and lets), for the proofs; `loadGo` is the loader's run, whose final
 state the proofs name. Same `.ef` and loader output (332/332 each).
+
+**Aggregation lets in strict mode.** `typeLet` records the replay of an aggregation let's body
+(`aggReplays`, the context and let map it was typed in), and `revalidate` rebuilds the switch of
+an aggregation let that occurs (`rebuildAgg`): the normalized trigger of the aggregated formula,
+made past-only. `compileFront` checks on the revalidated formula that each aggregation let of
+the front end's output has its body's switch (`aggLetsOk`/`aggLetOk`: same operator, term,
+groups and result, guards that bind exactly the free variables of the aggregated formula, one
+type per variable name, no reserved name, one parameter more than groups); top-k lets are
+refused. `replayBodiesOk` checks the aggregation replays against the formula's lets
+(`F.aggPlain`), `linkOk` and `frontOutOk` accept a let body that is an aggregation of a plain
+formula, and `rebuildNow` asks no obligation of an aggregation switch that is only needed (it has
+no recipe: its relation is computed). `aggOpOf` names the engine's operator of an aggregation.
+`Form.occs` now lists the predicates of an aggregated formula with both polarities (an
+aggregation is neither monotone nor antitone). Fragment 120 of 191.

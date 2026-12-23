@@ -1079,7 +1079,8 @@ is left relates them to the formula the compiler was given.
   - `VocOk`: the semantics `S` types the program's names (`Typed`, `AggArity`, `FunTyped`; filter
     lets have their parameters' arity, comparisons are binary, lets and their obligations the
     arity of their arguments, dropped lets that of their parameters; the strict functions are
-    stable);
+    stable; equal operators of the program have the same arity and meaning, `VocOk.ops`, since
+    the formula's aggregation is numbered by the first of them, `aggNum`);
   - `CmpsOk`: the comparisons mean the functions of the formulas and the engine's tests, and `≥`
     orders the values of the time-points;
   - `AdmOk`: admissible inputs have events of the program's relations only, and none of its
@@ -1135,6 +1136,22 @@ is left relates them to the formula the compiler was given.
   α-renamings (`convertVars`), 14 future lets whose past-only switch is not an
   over-approximation, 8 `pred'`/`flet'`, 7 obligations on a `prev` table, 4+4+2+2+1 lets
   without a switch or with an inexact one, 3 inlined by `pullLets`, 1 `dropDeadParams`.
+- **Lets defined by an aggregation** (`let_means`, agg branch; `Compiler/AggLet.lean`). The
+  compiler records the replay of an aggregation let's body (`aggReplays`), rebuilds its switch
+  from it (`rebuildAgg`: the normalized trigger of the aggregated formula, past-only) and
+  checks on the revalidated formula that the switch is the body's (`aggLetsOk`/`aggLetOk`:
+  operator, term, groups and result, guards binding the formula's free variables, one type per
+  name, no reserved name). `agg_let_compiled` then chains: the let's events on `σA` are the
+  engine's events of its relation with columns reordered (new conjunct of `c2_global`); the
+  engine aggregates its clause (`engine_agg_rows`); the clause is the trigger's formula
+  (`agg_def_means`), which means what the body's formula does (`normalize_iff`) with the same
+  free variables (`aggVars_fv`, `fv_corr`); the program's operator is the formula's: the spec
+  numbers an aggregation by the first operator of the program that is it (`aggNum`,
+  `strNames M ops`), and the new `VocOk.ops` assumption says that equal operators of the program
+  have the same arity and meaning (`agg_sat_omega`); and the columns are in the order of the
+  groups then the result (`agg_cols`). Logic: an aggregation occurs in its formula with both
+  polarities (`OccP` of `.agg`, `sat_mono`; the compiler's `Form.occs` now lists them so).
+  Top-k aggregation lets stay outside the fragment (1 program). Fragment: 120 of 191.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The

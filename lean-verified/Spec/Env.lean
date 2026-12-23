@@ -85,11 +85,17 @@ def mkNames (sf : Load.St) (off : String → ℕ) (Xs : List String) : EFNames V
   val c := c
   cmp op := toU32 (numOfF sf.numbers.find off (Load.cmpName op))
 
-/-- The numbering of the names of formulas over strings that `namesOf M` lifts. -/
-def strNames (M : EFNames V) : Names String V where
+/-- The number of the aggregation `op` among the engine's operators `ops`: that of the first
+    operator that is it. -/
+def aggNum (ops : List Core.Operator) (op : Efc.AggOp) : U32 :=
+  toU32 (ops.idxOf (.builtin (EF.aggOpOf op)))
+
+/-- The numbering of the names of formulas over strings that `namesOf M` lifts, an aggregation
+    being the engine's operator of it among `ops` (top-k aggregations have none). -/
+def strNames (M : EFNames V) (ops : List Core.Operator := []) : Names String V where
   ev e := M.rel (EF.san e)
   fn := M.fn
-  agg _ := toU32 0
+  agg := aggNum ops
   op _ := toU32 0
   var x := M.var (EF.san x)
   dom d := M.val (EF.domToEf d)

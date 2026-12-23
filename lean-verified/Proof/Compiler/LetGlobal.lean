@@ -7,6 +7,7 @@
 import Proof.Compiler.LetAssembly
 import Proof.Compiler.HeldProv
 import Proof.Front.Link
+import Proof.Compiler.AggLet
 
 namespace EnfflashVerified
 open Efc
@@ -147,6 +148,7 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
     (hrv : EF.revalidate sg tnf true = .ok tnf') (hdpl : EF.droppedPlain sg tnf' pg = true)
     (hhok : EF.heldNamesOk tnf' = true) {lm : Efc.AMap Enf.TLet}
     (hlm : tnf.letMap.mapM (fun (k, tl) => do
+        let tl ← EF.rebuildAgg sg tnf.aggReplays (true && (EF.letPols tnf).any (·.1 == tl.name)) tl
         let tl ← EF.rebuildTable sg tnf.tableReplays (EF.letCaused tnf tl.name || true &&
           (EF.letSuppressed tnf tl.name || true && (EF.letPols tnf).any (·.1 == tl.name))) tl
         pure (k, ← EF.rebuildNow sg tnf.nowReplays (EF.letCaused tnf)
@@ -182,21 +184,34 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
     {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
     (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
     (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
+    -- the aggregations
+    (hNagg : ∀ op, N.agg op = toU32 (l.operators.idxOf (.builtin (EF.aggOpOf op))))
+    (hops : ∀ k k' : U32, l.operators[k.val]? = l.operators[k'.val]? → (l.operators[k.val]?).isSome →
+      S.ι' k = S.ι' k' ∧ HEq (S.ωhat k) (S.ωhat k'))
+    (hagl : ∀ d ∈ lf.lets, ∀ tl, AMap.find tnf'.letMap d.name = some tl → EF.aggLetOk d tl = true)
+    (haggl : ∀ d, EF.Item.agg d ∈ pg.items → ∃ df ∈ l.prog.defs, AggOf s0 sf l.operators d df)
+    (hnumO : ∀ n o, (sf.numbers.find n).isSome → sf.orders.find n = some o → ∀ i (ds : List V),
+      (∃ ev ∈ σA.D i, ev.e = M.rel n ∧ ev.args = ds) ↔
+        ∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e = M.rel n ∧
+          ev.args = ordFn (some o) ds)
     -- the let
     {d : Efc.LetDef TVar} (hd : d ∈ lf.lets) {B : UFormula S.voc} (hBd : formula (liftN N) d.body = some B)
+    (hvj : ∀ x ∈ F.allVars d.body, ∀ z ∈ F.allVars d.body, N.var x.1 = N.var z.1 → x.1 = z.1)
     (hun : ∀ a ∈ d.args, ∀ y : String, EF.san y ≠ EF.san a.1.1 → N.var y ≠ N.var a.1.1)
     (hxo : ∀ o ∈ Γ, N.ev d.name ≠ o.2.1)
     (sgn : Sign) (hpol : (d.name, sgn == .minus) ∈ EF.letPols tnf)
     (hnf : ∀ tl, AMap.find tnf'.letMap d.name = some tl → tl.future = false) :
     Logic.LetMeansFor (Logic.withObl σA Γ) sgn (N.ev d.name) (d.args.map fun a => (liftN N).var a.1) B := by
   obtain ⟨⟨b, at', held⟩, m, f, dv, hmr, -, -, -, -, hlets⟩ := linkOk_spec hlk
-  obtain ⟨ld, hld, hbeq, hdp, -, hmemN, hnh, tl0, htl0, htl0n, htl0a⟩ := hlets d hd
+  obtain ⟨ld, hld, hbeq, hdp, -, hmemN, hnh, tlA, htlA, htlAn, htlAa⟩ := hlets d hd
   have hmem' : d.name ∈ tnf'.letNames := hln ▸ hmemN
   obtain ⟨tl, htl⟩ := stages_find hst hmem'
   have hmr2 : tnf'.mainReplay = some ((b, at', held), m, f, dv) := hmr'.trans hmr
   have hlm2 : tnf'.letMap = lm.map fun (k, tl) => (k, EF.heldFix held k tl) := by rw [hlm', hmr]
-  obtain ⟨tl0', tl1, htl0', hrt, hrb⟩ := rebuilt_let hlm hlm2 (fun ld hl => hnh ld hl) htl
-  rw [htl0] at htl0'; cases htl0'
+  obtain ⟨tlo, tl0, tl1, htlo, hra, hrt, hrb⟩ := rebuilt_let hlm hlm2 (fun ld hl => hnh ld hl) htl
+  rw [htlA] at htlo; cases htlo
+  have htl0n : tl0.name = d.name := (rebuildAgg_name hra).1.trans htlAn
+  have htl0a : tl0.args = d.args := (rebuildAgg_name hra).2.trans htlAa
   have hany : (EF.letPols tnf).any (·.1 == d.name) = true :=
     List.any_eq_true.2 ⟨_, hpol, by simp⟩
   have hobl : (EF.letCaused tnf tl0.name || true && (EF.letSuppressed tnf tl0.name ||
@@ -314,8 +329,41 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
         (hev _ hd' rfl (by simp [EF.Item.defName, hname', hd0n])
           (by simp [EF.Item.defName, hnump])) hxo
     | _ => simp [KindOf] at hkind
+  | agg ai tr =>
+    obtain ⟨htn1, hta1, hs1, -, -⟩ := rebuildNow_table hrb hsw (fun _ h => by cases h)
+    have htl10 := rebuildTable_agg hrt hs1
+    subst htl10
+    have hneedA : (true && (EF.letPols tnf).any (·.1 == tlA.name)) = true := by simp [htlAn, hany]
+    rw [hneedA] at hra
+    obtain ⟨-, -, ai0, p0, b', at'', held', m', vs', body', rv, op', term', groups', f', -, hrep0, hsx, hnt, -⟩ :=
+      rebuildAgg_agg hra hs1
+    rw [htlAn, ← revalidate_aggReplays hrv] at hrep0
+    obtain ⟨ld', hld', hbeq', hldp, hbp⟩ := replayBodiesOk_agg hrbo hmr2 hrep0
+    rw [hld] at hld'; cases hld'
+    have hrB : formula (liftN N) body' = some B := by
+      rw [← formula_beq_agg hN _ _ hbeq' hldp, ← formula_beq_body hN hbeq hdp, hBd]
+    have htn : tl.name = d.name := by rw [htn1, htl0n]
+    obtain ⟨label, n, n', it0, hrun, hn', hit⟩ := stages_let_run hst hmem' htl htn hsw
+    obtain ⟨a, rfl, han, hacols, haop, haterm, hagr, hares, hwf, hex, htc, hbv0⟩ := compileLet_agg hrun
+    simp only at hit
+    obtain ⟨d', hd', hir⟩ := kept_agg_ref hnd hiref hkeep hit
+    obtain ⟨df, hdf, hAO⟩ := haggl d' hd'
+    have hnumd : (sf.numbers.find d'.name).isSome := by
+      cases df with
+      | agg p _ _ _ _ _ => rw [hAO.1]; rfl
+      | _ => exact hAO.elim
+    refine agg_let_compiled S table hok hA hp hk stable hflow hm hAr hN hC hσ hNagg hops hBd hdp hvj
+      hrB hbp hsx hnt hsw (hagl d hd tl htl) han ?_ haop haterm hagr hares hwf hex htc hbv0
+      hok0 hoksf hAg hR hrels hir hdf hAO (fun i => hSame _ hd' _ (by simp [EF.Item.clauses]) i)
+      (fun o ho => hnumO _ o hnumd ho) hΓ hinj hinj' hxo sgn
+    rw [hacols, hta1, htl0a]
+  | top ti tr =>
+    have := hagl d hd tl htl
+    unfold EF.aggLetOk at this
+    rw [hsw] at this
+    cases hf : d.body.form <;> rw [hf] at this <;> simp at this
   | _ =>
-    have := (rebuildNow_table hrb hsw (fun _ h => by cases h)).2.2.2.2 (.inr (.inr hneed))
+    have := (rebuildNow_table hrb hsw (fun _ h => by cases h)).2.2.2.2 (.inr (.inr ⟨hneed, rfl⟩))
     simp [EF.oblSwitch] at this
 
 end glue

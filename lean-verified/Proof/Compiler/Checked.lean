@@ -15,6 +15,7 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
       EF.heldObl tnf' = false ∧
       EF.nowRecipesOk tnf' = true ∧ EF.heldNamesOk tnf' = true ∧
       (∃ lm, tnf.letMap.mapM (fun (k, tl) => do
+        let tl ← EF.rebuildAgg sg tnf.aggReplays (true && (EF.letPols tnf).any (·.1 == tl.name)) tl
         let tl ← EF.rebuildTable sg tnf.tableReplays (EF.letCaused tnf tl.name || true &&
           (EF.letSuppressed tnf tl.name || true && (EF.letPols tnf).any (·.1 == tl.name))) tl
         pure (k, ← EF.rebuildNow sg tnf.nowReplays (EF.letCaused tnf)
@@ -296,7 +297,8 @@ theorem rebuildNow_table {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused supp
     tl'.name = tl.name ∧ tl'.args = tl.args ∧ tl.switchPos = some sw ∧
       (suppressed tl.name = true ∨ needMinus tl.name = true →
         EF.tableExact sw = true ∧ EF.tableBinds tl.args sw = true) ∧
-      (caused tl.name = true ∨ suppressed tl.name = true ∨ need tl.name = true → EF.oblSwitch sw = true) := by
+      (caused tl.name = true ∨ suppressed tl.name = true ∨ (need tl.name = true ∧ EF.switchIsAgg sw = false) →
+        EF.oblSwitch sw = true) := by
   unfold EF.rebuildNow at h
   split at h
   · rename_i t0 hsp
@@ -351,7 +353,10 @@ theorem rebuildNow_table {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused supp
     refine ⟨rfl, rfl, hsw, fun hsu => ⟨?_, ?_⟩, fun hc => ?_⟩
     · revert hx; rcases hsu with h0 | h0 <;> simp [h0]
     · revert hy; rcases hsu with h0 | h0 <;> simp [h0]
-    · revert ho; rcases hc with h0 | h0 | h0 <;> simp [h0]
+    · revert ho; rcases hc with h0 | h0 | ⟨h0, h1⟩
+      · simp [h0]
+      · simp [h0]
+      · simp [h0, h1]
   · split at h
     · simp [throw, throwThe, MonadExceptOf.throw] at h
     simp only [pure, Except.pure, Except.ok.injEq] at h
