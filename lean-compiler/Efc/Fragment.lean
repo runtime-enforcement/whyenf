@@ -1,0 +1,63 @@
+import Efc.Extra
+import Efc.StaticCheck
+import Efc.Never
+import Efc.RunCheck
+import Efc.NameCheck
+import Efc.Check
+
+/-! # The verified fragment
+
+`inFragment sg f0 py tnf`: the typed formula `f0`, with the signature `sg`, the functions `py`
+and the enforcement result `tnf`, compiles and loads (`build`), and passes every check the
+proof needs (`checks`). The end theorem (`../lean-verified/Spec/Final.lean`) has it as its only
+hypothesis on the compiler's side. -/
+
+namespace Efc.Fragment
+
+/-- What the compiler makes of the formula. -/
+structure Out where
+  lf : LFormula TVar
+  pg : EF.Program
+  tnf' : Enf.TNFormula
+  l : Core.Loaded
+  sf : Load.St
+
+/-- Compile and load. -/
+def build (sg : Sig) (f0 : TyFormula) (py : Option String) (tnf : Enf.TNFormula) : Except String Out := do
+  let lf ← lformulaChecked false true f0
+  let pg ← EF.compileFront sg py lf tnf
+  let tnf' ← EF.revalidate sg tnf true
+  let (l, sf) ← (Load.loadGo pg).run {}
+  let _ ← Load.load pg
+  pure ⟨lf, pg, tnf', l, sf⟩
+
+/-- The checks, by name. -/
+def checks (sg : Sig) (f0 : TyFormula) (tnf : Enf.TNFormula) (o : Out) : List (String × Bool) :=
+  [ ("the formula's names are not those of obligations", EF.evsApart f0 tnf),
+    ("the enforcement has a main replay", tnf.mainReplay.isSome),
+    ("the raised lets have no type and no free variable", EF.extraOk o.lf o.tnf'),
+    ("the static checks of the loaded program", StaticCheck.staticOk o.sf o.l o.pg sg o.tnf' o.lf f0),
+    ("the names of the formula are numbered apart and plain",
+      NameCheck.nameOk o.sf o.l sg o.pg o.lf f0 tnf o.tnf' (frontNames false true f0)),
+    ("an obligation never raised has no rule and no number in use", Never.neverOk o.sf o.l sg o.tnf'),
+    ("every relation has a name", RunCheck.namesOk o.l),
+    ("_tp is unary", RunCheck.tpArOk o.l),
+    ("every check has its test", RunCheck.checksOk o.l),
+    ("the comparisons have their relations", RunCheck.cmpsOk o.sf o.l),
+    ("_tp is the engine's", RunCheck.tpOk o.sf o.l o.tnf'),
+    ("the engine's checks", Check.ok o.l && Check.flowOk o.l (Check.stableOf sg o.l) &&
+      Check.meaningOk o.l && Check.ruleOk o.l) ]
+
+/-- **The formula is in the verified fragment.** -/
+def inFragment (sg : Sig) (f0 : TyFormula) (py : Option String) (tnf : Enf.TNFormula) : Bool :=
+  match build sg f0 py tnf with
+  | .ok o => (checks sg f0 tnf o).all (·.2)
+  | .error _ => false
+
+/-- Why not, if not. -/
+def why (sg : Sig) (f0 : TyFormula) (py : Option String) (tnf : Enf.TNFormula) : Option String :=
+  match build sg f0 py tnf with
+  | .ok o => ((checks sg f0 tnf o).find? (!·.2)).map (·.1)
+  | .error e => some e
+
+end Efc.Fragment

@@ -4,6 +4,7 @@ import Efc.StaticCheck
 import Efc.Never
 import Efc.RunCheck
 import Efc.NameCheck
+import Efc.Fragment
 
 open Efc
 
@@ -225,6 +226,8 @@ def main (args : List String) : IO UInt32 := do
               if !RunCheck.tpOk sf l t' then
                 IO.println "verified fragment: no (_tp is not the engine's)"; return 0
             | _, _ => IO.println "verified fragment: no (revalidate or load fails)"; return 0
+            if let some e := Fragment.why sg f0 py t then
+              IO.println s!"verified fragment: no ({e})"; return 0
             IO.println "verified fragment: yes"
             -- with `EFC_LET_STATS`, the lets of the program the proof is about (for the proof's design)
             if (← IO.getEnv "EFC_LET_STATS").isSome then
