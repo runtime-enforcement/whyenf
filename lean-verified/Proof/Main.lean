@@ -173,3 +173,8 @@ import Proof.Compiler.SnowRev
 import Proof.Compiler.Top
 import Proof.Compiler.ExcuseEf
 import Proof.Final
+import Proof.EndStatic
+import Proof.Compiler.LetObls
+import Proof.Never.Never
+import Proof.Static.Facts
+import Proof.Provenance

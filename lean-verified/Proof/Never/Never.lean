@@ -129,6 +129,52 @@ theorem never_os {Cau Sup : Set U32} {ρ : Paper.Trace S.voc.toSignature} (hρ :
     rw [← h1, hpk] at this
     exact hrules s₀ hs₀ r₀ hr₀ this.symm
 
+include hok hA hp hk in
+/-- **An obligation that no effect raises is never asked in the structure of a run**: its name
+    `n` passes `neverName`, and the input has no event of its number. -/
+theorem never_asked {M : EFNames V} {sf : Load.St} (hoksf : LoadProof.Ok sf) {off : String → ℕ} {Ys : List String}
+    (hM : M = mkNames sf off Ys) (hoff : ∀ s, sf.names.size ≤ off s) (hoffb : ∀ s, off s < 2 ^ 32)
+    {DO : List String} (hDO : ∀ s ∈ DO, ∀ s', s' ≠ s → off s' ≠ off s) {n : String}
+    (hnum : (sf.numbers.find n).isSome ∨ n ∈ DO) {sg : Efc.Sig} {tnf : Efc.Enf.TNFormula}
+    (hnever : Never.neverName sf l sg tnf n = true) {items : List EF.Item} {pc : List (List EF.RuleDef)}
+    {kn : List String} (hst : EF.compileStages sg tnf = .ok (items, pc, kn)) (kept : List String)
+    (oE : S.voc.ℰ → Option (List Nat)) {Cau Sup : Set U32} {ρ : Paper.Trace S.voc.toSignature}
+    (hρ : ρ.length = ⊤)
+    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
+    (hσC : ∀ i, ∀ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e.val < sf.names.size)
+    (hin : ∀ m, ∀ ev ∈ ρ.D m, ev.e ≠ M.rel n) :
+    ∀ i, ∀ ev ∈ (extItems M kept (unord oE (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall)) items).D i,
+      ev.e ≠ M.rel n := by
+  intro i ev hev he
+  have hnv := hnever
+  unfold Never.neverName at hnv
+  rw [hst] at hnv
+  simp only [Bool.and_eq_true, List.all_eq_true, bne_iff_ne, ne_eq] at hnv
+  obtain ⟨⟨-, hitems⟩, hfree⟩ := hnv
+  rcases extItems_src kept items _ hev with hu | ⟨a, ha, hea⟩
+  · obtain ⟨ev', hev', he', -⟩ := hu
+    rw [← he'] at he
+    have hlt := hσC i ev' hev'
+    have hsz : sf.names.size < 2 ^ 32 := lt_of_le_of_lt (hoff "") (hoffb "")
+    revert hfree
+    cases hkn : sf.numbers.find n with
+    | none =>
+      intro _
+      rw [hM] at he
+      simp only [mkNames, numOfF, hkn] at he
+      rw [he, toU32_val (hoffb n)] at hlt
+      exact absurd (hoff n) (by omega)
+    | some k =>
+      intro hfree
+      have hkl : k < sf.names.size := num_lt hoksf hkn
+      have hpk : (M.rel n).val = k := by
+        rw [hM]; simp only [mkNames, numOfF, hkn]; exact toU32_val (by omega)
+      exact never_os S table hok hA hp hk hρ hall hpk hfree hin i ev' hev' he
+  · have hne : a.name ≠ n := hitems _ ha
+    rw [hea] at he
+    rw [hM] at he
+    exact mkNames_rel_unique (Xs := Ys) (D := DO) hoksf hoff hoffb hDO hnum hne he
+
 end
 
 end EnfflashVerified

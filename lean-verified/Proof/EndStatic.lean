@@ -6,11 +6,22 @@
 -/
 import Proof.EndC2
 import Proof.Static.Facts
+import Proof.Never.Never
 
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
   Logic LoadProof Front StaticFacts
 open EnfflashCore.Ext
+
+theorem raisedB_raised {tnf : Efc.Enf.TNFormula} {x : String} {b : Bool} (h : Never.raisedB tnf x b = true) :
+    Raised tnf x b := by
+  unfold Never.raisedB at h
+  obtain ⟨c, hc, h⟩ := List.any_eq_true.1 h
+  obtain ⟨e, he, h⟩ := List.any_eq_true.1 h
+  revert h
+  cases hn : EF.effRuleName? e with
+  | none => simp
+  | some n => intro h; exact ⟨c, hc, e, he, n, hn, by simpa [Never.oblName] using h⟩
 
 section main
 variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.Loaded}
@@ -76,12 +87,10 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
       (∀ k r, r ∈ Mean.rowsAt (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) k (M.rel "_tp") ↔
         r = [tpv k]) ∧
       (∀ n t a' b', [tpv a', tpv b'] ∈ Ext.tablesAt (readback S l prog kinds ws tpv)
-        (TI _ Cau Sup hρ hall n) t (M.cmp .ge) → b' ≤ a') ∧
-      ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
-        ∀ x ∈ tnf'.letNames, ∀ b : Bool, ¬ Raised tnf' x b →
-          NeverAsked (runA M sf (pg.items.map EF.Item.defName) items
-            (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
-            (if b then cauObl (S := S) N x else supObl N x))
+        (TI _ Cau Sup hρ hall n) t (M.cmp .ge) → b' ≤ a'))
+    (hnever : Never.neverOk sf l sg tnf' = true)
+    (hAdmO : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ x ∈ tnf'.letNames, ∀ b : Bool,
+      ev.e ≠ M.rel (Never.oblName x b))
     -- the names of the fresh variables of the lets' clauses and of the lets' parameters are
     -- numbered; the obligations are those of lets
     (hapart : EF.evsApart f0 tnf = true)
@@ -92,10 +101,31 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, -, h10, h11, -, h13, h14⟩ := static_facts hstatic
   have hev' : StaticCheck.eventsOk sf lf f0 = true := by
     unfold StaticCheck.staticOk at hstatic; simp only [Bool.and_eq_true] at hstatic; exact hstatic.1.1.1.2
-  exact readback_sound_c2 S table hok hA hp hk stable hflow O hstab hι hcs hr hm Adm hvar hev hlf hcf hrv hmr hφ
+  refine readback_sound_c2 S table hok hA hp hk stable hflow O hstab hι hcs hr hm Adm hvar hev hlf hcf hrv hmr hφ
     harl hn hLN hAdm hAr hF hfloat hNM har har' hextra hL hsf hM h1 h2 h3 h4 h5 h6 h7 h8
     (by subst hNM hM; exact static_events hev' (fun x => rfl) hφ) hw h10 h11 (static_stage hstatic hιD)
-    T heq hfn hrun hapart h13 h14
+    T heq hfn ?_ hapart h13 h14
+  intro ρ hρ hadm hall
+  obtain ⟨hσC, hTC, harT, htpk, hge⟩ := hrun hρ hadm hall
+  refine ⟨hσC, hTC, harT, htpk, hge, fun items perClause known hst x hx b hnr => ?_⟩
+  obtain ⟨s0, sf', -, -, hoksf, -, -, -, -, -, -, -, -, hrun'⟩ := load_full hL
+  have hsf' : sf' = sf := by rw [hsf] at hrun'; cases hrun'; rfl
+  subst hsf'
+  have hnv := List.all_eq_true.1 hnever x hx
+  have hb := List.all_eq_true.1 hnv b (by cases b <;> simp)
+  have hrb : Never.raisedB tnf' x b = false := by
+    cases h : Never.raisedB tnf' x b
+    · rfl
+    · exact absurd (raisedB_raised h) hnr
+  rw [hrb, Bool.false_or] at hb
+  rintro i ds ⟨ev, hev, he, -⟩
+  have hn' : (if b then cauObl (S := S) N x else supObl N x).2.1 = M.rel (Never.oblName x b) := by
+    subst hNM; cases b <;> rfl
+  rw [hn'] at he
+  exact never_asked S table hok hA hp hk hoksf hM h3 h4 h10
+    (by cases b <;> simp only [Never.oblName, if_true, if_false, Bool.false_eq_true] <;>
+      first | exact (h11 x hx).1 | exact (h11 x hx).2)
+    hb hst _ _ hρ hall hσC (fun m ev hm => hAdmO ρ hadm m ev hm x hx b) i ev hev he
 
 end main
 

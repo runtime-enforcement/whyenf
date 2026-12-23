@@ -1042,6 +1042,28 @@ is left relates them to the formula the compiler was given.
   the lets' obligations with `LetObl` (from `let_obl_recipe` and its kin in `Top.lean`, given
   `let_means`).
 
+  **The lets' obligations are now proved, and the end theorem is `readback_sound_static`**
+  (`Proof/EndStatic.lean`; C3 complete, no `sorry`, only the standard axioms):
+  - `lets_obl_all` (`Proof/Compiler/LetObls.lean`) gives the `LetObl` list over
+    `letObls N tnf'.letNames` (`Proof/Logic/OblList.lean`, `letObls_list`): an obligation that an
+    effect raises (`Raised`) holds by its recipe (`let_obl_raised`, from `oblRecipesOk`,
+    `recipeBodiesOk`, `recipesFrontOk`, `letsHeldFree` and `extraOk`, `Efc/Extra.lean`); the
+    others are never asked (`let_obl_never`). `EndRun` proves it from the front end's lets
+    (`letsB_mem`, `front_clean`, `fv_args`); `EndC2` proves the names apart (`hdisL`, `hfunL`)
+    from `oblNamesOk` (`oblNamesOk_cs`).
+  - The loader's static facts (`horders` … `hargN`) are discharged by the check
+    `StaticCheck.staticOk` (`Efc/StaticCheck.lean`, `Proof/Static/Facts.lean`, `static_facts`),
+    with the numbers of the unnumbered names given explicitly (`staticOff`, `staticYs`).
+  - `NeverAsked` for the obligations no effect raises (`Proof/Never/Never.lean`,
+    `never_asked`): their events in a run's structure come from the dropped lets, the input, the
+    fixed events or the heads of rules (`extItems_src`, `os_event_src` of
+    `Proof/Provenance.lean`); the check `Never.neverOk` (`Efc/Never.lean`) excludes all but the
+    input, which `Adm` excludes (`hAdmO`).
+  - `efc in-fragment` runs `extraOk`, `staticOk` and `neverOk`; the fragment is 71 of 191
+    programs (one fewer than before: a since-shaped let recipe).
+  - What `readback_sound_static` still assumes of the loader is the arity under `S` of the lets
+    that compression drops (`hιD`), a fact about `S`.
+
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The
 past-only formula of a held table (`make_past_only true`) did not always imply the held
