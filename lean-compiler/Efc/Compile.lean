@@ -1960,7 +1960,7 @@ def replayBodiesOk (tnf : TNFormula) : Bool :=
   match tnf.mainReplay with
   | some (_, m, _) => (tnf.nowReplays ++ tnf.tableReplays).all fun (n, _, _, _, body) =>
       match AMap.find m n with
-      | some ld => F.beq ld.body body && ld.body.plain
+      | some ld => F.beq ld.body body && ld.body.plain && body.plain && (Enf.stripExists body).plain
       | none => false
   | none => false
 
@@ -2017,21 +2017,23 @@ def polsFrontOk (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
     `revalidate`): the body's free variables are parameters; its leading existentials and the
     closed variables of its switch have no parameter's name; the left side of a `since` reads
     only parameters. -/
-def letVarsOne (d : Efc.LetDef TVar) (tl : TLet) : Bool :=
-  let isArg (z : TVar) : Bool := d.args.any (·.1 == z)
-  let an := d.args.map (·.1.1)
+def letVarsOne (args : List (TVar × Option Ty)) (body : TF) (tl : TLet) : Bool :=
+  let isArg (z : TVar) : Bool := args.any (·.1 == z)
+  let an := args.map (·.1.1)
   let okZ (f : TF) : Bool := (fv f).all fun z => isArg z || !an.contains z.1
-  (fv d.body).all isArg && (allExists d.body).1.all (fun z => !an.contains z.1) &&
+  (fv body).all isArg && (allExists body).1.all (fun z => !an.contains z.1) &&
   match tl.switchPos with
   | some (.now t) | some (.once _ t) => okZ (t.toFormula true)
   | some (.since _ l r) => okZ (r.toFormula true) && (fv (l.toFormula false)).all isArg
   | _ => true
 
-/-- `letVarsOne` for each let of `lf`, on the revalidated formula. -/
+/-- `letVarsOne` for each let of `lf` and each replayed body of its name, on the revalidated
+    formula. -/
 def letVarsOk (sg : Sig) (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
   match revalidate sg tnf true with
   | .ok t' => lf.lets.all fun d => match AMap.find t'.letMap d.name with
-    | some tl => letVarsOne d tl
+    | some tl => (tnf.nowReplays ++ tnf.tableReplays).all fun r =>
+        r.1 != d.name || letVarsOne d.args r.2.2.2.2 tl
     | none => true
   | .error _ => true
 

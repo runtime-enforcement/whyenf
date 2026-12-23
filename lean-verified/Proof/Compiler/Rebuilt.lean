@@ -104,7 +104,8 @@ theorem replayBodiesOk_spec {tnf : Enf.TNFormula} (h : EF.replayBodiesOk tnf = t
     (hreps : reps = tnf.nowReplays ∨ reps = tnf.tableReplays) {x : String}
     {r : (Efc.Span × Bool × List Enf.LetD) × Enf.LetMap × Option (List Efc.TVar) × Enf.TF}
     (hr : AMap.find reps x = some r) :
-    ∃ ld, AMap.find m x = some ld ∧ F.beq ld.body r.2.2.2 = true ∧ ld.body.plain = true := by
+    ∃ ld, AMap.find m x = some ld ∧ F.beq ld.body r.2.2.2 = true ∧ ld.body.plain = true ∧
+      r.2.2.2.plain = true ∧ (Enf.stripExists r.2.2.2).plain = true := by
   unfold EF.replayBodiesOk at h
   rw [hmr] at h
   simp only at h
@@ -125,7 +126,7 @@ theorem replayBodiesOk_spec {tnf : Enf.TNFormula} (h : EF.replayBodiesOk tnf = t
   split at this
   · rename_i ld hld
     simp only [Bool.and_eq_true] at this
-    exact ⟨ld, hld, this.1, this.2⟩
+    exact ⟨ld, hld, this.1.1.1, this.1.1.2, this.1.2, this.2⟩
   · cases this
 
 end EnfflashVerified
@@ -136,14 +137,16 @@ open Efc
 /-- What `letVarsOk` checks, for a let of `lf` and its let in the revalidated formula. -/
 theorem letVarsOk_spec {sg : Efc.Sig} {lf : LFormula TVar} {tnf tnf' : Enf.TNFormula}
     (h : EF.letVarsOk sg lf tnf = true) (hrv : EF.revalidate sg tnf true = .ok tnf')
-    {d : Efc.LetDef TVar} (hd : d ∈ lf.lets) {tl : Enf.TLet} (htl : AMap.find tnf'.letMap d.name = some tl) :
-    EF.letVarsOne d tl = true := by
+    {d : Efc.LetDef TVar} (hd : d ∈ lf.lets) {tl : Enf.TLet} (htl : AMap.find tnf'.letMap d.name = some tl)
+    {r : Enf.NowReplay} (hr : r ∈ tnf.nowReplays ++ tnf.tableReplays) (hrn : r.1 = d.name) :
+    EF.letVarsOne d.args r.2.2.2.2 tl = true := by
   unfold EF.letVarsOk at h
   rw [hrv] at h
   simp only at h
   have := List.all_eq_true.1 h d hd
   rw [htl] at this
-  exact this
+  have := List.all_eq_true.1 this r hr
+  simpa [hrn] using this
 
 end EnfflashVerified
 
