@@ -213,6 +213,8 @@ def main (args : List String) : IO UInt32 := do
                 IO.println "verified fragment: no (an obligation never raised has a rule or a number in use)"; return 0
               if !RunCheck.namesOk l then
                 IO.println "verified fragment: no (a relation has no name)"; return 0
+              if !RunCheck.cmpsOk sf l then
+                IO.println "verified fragment: no (a comparison has no relation)"; return 0
               if !RunCheck.tpOk sf l t' then
                 IO.println "verified fragment: no (_tp is not the engine's)"; return 0
             | _, _ => IO.println "verified fragment: no (revalidate or load fails)"; return 0

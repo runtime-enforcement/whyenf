@@ -463,9 +463,15 @@ def declare : List (String × Core.Rel) → LM Unit
     discard <| relation n r
     declare rest
 
-/-- The builtin relations that are not declared yet. -/
-def declareBuiltins : List String → LM Unit
+-- The relations of the comparisons `ops`, whether the program uses them or not (so that the
+-- structure of a run has the events of every comparison).
+def declareTests : List Cmp → LM Unit
   | [] => pure ()
+  | op :: ops => do discard (test op); declareTests ops
+
+/-- The builtin relations that are not declared yet, then the comparisons. -/
+def declareBuiltins : List String → LM Unit
+  | [] => declareTests [.eq, .neq, .lt, .le, .gt, .ge]
   | n :: rest => do
     if ((← get).numbers.find n).isNone then discard <| relation n (.rows 1 false)
     declareBuiltins rest

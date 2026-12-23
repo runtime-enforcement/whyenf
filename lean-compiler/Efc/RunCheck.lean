@@ -25,4 +25,16 @@ def tpOk (sf : Load.St) (l : Core.Loaded) (tnf : Enf.TNFormula) : Bool :=
   | some k => tpFree l k && l.names[k]? == some "_tp" && (!tpUsedB tnf || l.builtins.2.2)
   | none => false
 
+/-- The comparison `op` has its relation: a check of the test `op`, named after it. -/
+def cmpOk (sf : Load.St) (l : Core.Loaded) (op : EF.Cmp) : Bool :=
+  match sf.numbers.find (Load.cmpName op) with
+  | some p =>
+    (match l.rels[p]? with
+     | some (.check f) => l.tests[f]? == some op
+     | _ => false) && l.names[p]? == some (Load.cmpName op)
+  | none => false
+
+def cmpsOk (sf : Load.St) (l : Core.Loaded) : Bool :=
+  [EF.Cmp.eq, .neq, .lt, .le, .gt, .ge].all (cmpOk sf l)
+
 end Efc.RunCheck

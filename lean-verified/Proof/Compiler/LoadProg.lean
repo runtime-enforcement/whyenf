@@ -711,9 +711,18 @@ theorem declare_step : ∀ {l : List (String × Core.Rel)} {s t : St} {u : Unit}
     obtain ⟨p, hp, -⟩ := runs_map h1
     exact (relation_step hp).trans (declare_step h2)
 
+theorem declareTests_step : ∀ {ops : List EF.Cmp} {s t : St} {u : Unit},
+    Runs (declareTests ops) s u t → Step s t
+  | [], s, t, u, h => by simp only [declareTests] at h; exact pure_step h
+  | op :: ops, s, t, u, h => by
+    simp only [declareTests] at h
+    obtain ⟨u1, t2, h3, h4⟩ := runs_bind h
+    obtain ⟨p, hp, -⟩ := runs_map h3
+    exact (test_step hp).trans (declareTests_step h4)
+
 theorem declareBuiltins_step : ∀ {l : List String} {s t : St} {u : Unit},
     Runs (declareBuiltins l) s u t → Step s t
-  | [], s, t, u, h => by simp only [declareBuiltins] at h; exact pure_step h
+  | [], s, t, u, h => by simp only [declareBuiltins] at h; exact declareTests_step h
   | n :: rest, s, t, u, h => by
     simp only [declareBuiltins] at h
     obtain ⟨s', t1, hg, h2⟩ := runs_bind h
