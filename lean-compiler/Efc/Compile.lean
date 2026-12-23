@@ -2012,6 +2012,10 @@ def recipeBodiesOk (tnf : TNFormula) : Bool :=
     | _, _ => true
   | none => false
 
+/-- The clauses of the lets (after the formula's) have no held excuse. -/
+def letsHeldFree (tnf : TNFormula) : Bool :=
+  (tnf.clauses.drop tnf.mainCount).all fun c => c.effects.all fun e => (Effect.held e).isNone
+
 /-- Every obligation that an effect raises (an effect whose rule's event is sanitized like
     `Cau_x` or `Sup_x`) has a recipe for its let of the same sign, with one part and no filter
     conjunct, and the let occurs with the polarity that the proof gives a meaning for
@@ -2043,6 +2047,7 @@ def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : B
   if strict && !switchReservedOk tnf then throw "a switch reads an obligation"
   if strict && !oblRecipesOk tnf then throw "an obligation has no recipe"
   if strict && !recipeBodiesOk tnf then throw "a recipe's body is not its let's"
+  if strict && !letsHeldFree tnf then throw "a let's clause has a held excuse"
   let pg ← compile sg py tnf
   if strict && !droppedPlain sg tnf pg then throw "compression drops a filter let"
   pure pg

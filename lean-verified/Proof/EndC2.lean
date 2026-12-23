@@ -160,7 +160,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
   obtain ⟨-, hReord, hτ, hFr, hCmp, hiref, hSameI, hSame, -, hrows, hnum⟩ :=
     c2_global (S := S) hord hnd hkept hid hid2 hcore hok0 hstep hoksf horders hcalls hoff hoffb hD hdk harity
       hvs hXs (B := stagesMax sg tnf') hfresh hσC T hTC hfn heq
-  obtain ⟨hdpl, -, -, hhok0, ⟨lm0, hlmM, hlm0⟩, hmr0, hln, -, hnn, hlo, hon, hrbo, hsr, hobr, hrbd, hnr, htr, -⟩ := hchk
+  obtain ⟨hdpl, -, -, hhok0, ⟨lm0, hlmM, hlm0⟩, hmr0, hln, -, hnn, hlo, hon, hrbo, hsr, hobr, hrbd, hlhf, hnr, htr, -⟩ := hchk
   have hmr2 : tnf'.mainReplay = some ((b, allowTable, held), m, f, d) := hmr0.trans hmr
   have hnm : m.all (fun x => x.2.switchNeg.isNone) = true := by
     unfold EF.noNegSwitch at hnn; rw [hmr2] at hnn; simp only [Bool.and_eq_true] at hnn; exact hnn.1

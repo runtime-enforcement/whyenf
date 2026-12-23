@@ -29,7 +29,7 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
       (∃ b allowTable held m f d, tnf.mainReplay = some ((b, allowTable, held), m, f, d) ∧
         Enf.replay { sg, b, allowTable, held } m .cau f d = some (tnf'.clauses.take tnf'.mainCount)) ∧
       EF.noNegSwitch tnf' = true ∧ EF.letsOrdered tnf' = true ∧ EF.oblNamesOk tnf' = true ∧
-      EF.replayBodiesOk tnf' = true ∧ EF.switchReservedOk tnf' = true ∧ EF.oblRecipesOk tnf' = true ∧ EF.recipeBodiesOk tnf' = true ∧ tnf'.nowReplays = tnf.nowReplays ∧ tnf'.tableReplays = tnf.tableReplays ∧
+      EF.replayBodiesOk tnf' = true ∧ EF.switchReservedOk tnf' = true ∧ EF.oblRecipesOk tnf' = true ∧ EF.recipeBodiesOk tnf' = true ∧ EF.letsHeldFree tnf' = true ∧ tnf'.nowReplays = tnf.nowReplays ∧ tnf'.tableReplays = tnf.tableReplays ∧
       tnf'.letChecks = tnf.letChecks ∧
       ∃ lcs, tnf.letChecks.mapM (fun (r, d) => Enf.rebuildLet sg r d) = some lcs ∧
         tnf'.clauses.drop tnf'.mainCount = lcs.flatten.reverse := by
@@ -95,6 +95,12 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
     · rfl
   rw [hrbd] at hc
   simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, if_false] at hc
+  have hlhf : EF.letsHeldFree tnf' = true := by
+    cases hh : EF.letsHeldFree tnf'
+    · rw [hh] at hc; simp [throw, throwThe, MonadExceptOf.throw] at hc
+    · rfl
+  rw [hlhf] at hc
+  simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, if_false] at hc
   cases hcp : EF.compile sg py tnf' with
   | error e => rw [hcp] at hc; cases hc
   | ok pg =>
@@ -124,7 +130,7 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
     · rename_i cs lcs hcs hlcs
       simp only [pure, Except.pure, Except.ok.injEq] at hv
       subst hv
-      exact ⟨⟨lm, hlm, rfl⟩, rfl, hmr ▸ rfl, ⟨b, allowTable, held, m, f, d, rfl, by simp [hcs]⟩, hnn, hlo, hon, hrb, hsr, hob, hrbd, rfl, rfl, rfl,
+      exact ⟨⟨lm, hlm, rfl⟩, rfl, hmr ▸ rfl, ⟨b, allowTable, held, m, f, d, rfl, by simp [hcs]⟩, hnn, hlo, hon, hrb, hsr, hob, hrbd, hlhf, rfl, rfl, rfl,
         lcs, hlcs, by simp⟩
     all_goals simp [throw, throwThe, MonadExceptOf.throw] at hv
 
