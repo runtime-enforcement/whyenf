@@ -84,14 +84,14 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
       (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
       (∀ n t p r, r ∈ Ext.tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) t p →
         r.length = S.voc.ι p) ∧
-      (∀ n t a' b', [tpv a', tpv b'] ∈ Ext.tablesAt (readback S l prog kinds ws tpv)
-        (TI _ Cau Sup hρ hall n) t (M.cmp .ge) → b' ≤ a'))
+      True)
     (hnever : Never.neverOk sf l sg tnf' = true) (hnamesOk : RunCheck.namesOk l = true)
     (hAdmN : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e.val < l.rels.length)
     (hcmps : RunCheck.cmpsOk sf l = true)
     (hTest : ∀ (f' : U32) op, l.tests[f'.val]? = some op → ∀ ds, ds ∈ S.test f' ↔ ∃ x y, ds = [x, y] ∧ T op x y)
     (hιC : ∀ (p : U32) f, l.rels[p.val]? = some (.check f) → S.voc.ι p = 2)
     (hAdmC : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ f, l.rels[ev.e.val]? ≠ some (.check f))
+    (hTpv : ∀ a b, T .ge (tpv a) (tpv b) → b ≤ a)
     (htpOk : RunCheck.tpOk sf l tnf' = true) (hAdmT : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e ≠ M.rel "_tp")
     (hAdmO : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ x ∈ tnf'.letNames, ∀ b : Bool,
       ev.e ≠ M.rel (Never.oblName x b))
@@ -110,7 +110,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (by subst hNM hM; exact static_events hev' (fun x => rfl) hφ) hw h10 h11 (static_stage hstatic hιD)
     T heq hfn ?_ hapart h13 h14
   intro ρ hρ hadm hall
-  obtain ⟨harT, hge⟩ := hrun hρ hadm hall
+  obtain ⟨harT, -⟩ := hrun hρ hadm hall
   obtain ⟨s0, sf', -, -, hoksf, hrels, -, -, -, -, -, -, -, hrun'⟩ := load_full hL
   have hsf' : sf' = sf := by rw [hsf] at hrun'; cases hrun'; rfl
   subst hsf'
@@ -120,9 +120,9 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     rw [hrels, Array.length_toList, ← hoksf.names] at this
     exact this
   have hsz : sf'.names.size < 2 ^ 32 := lt_of_le_of_lt (h3 "") (h4 "")
-  have hTC : ∀ op i ds, (∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i,
-      ev.e = M.cmp op ∧ ev.args = ds) ↔ ∃ x y, ds = [x, y] ∧ T op x y := by
-    intro op i ds
+  have hcmpP : ∀ op, ∃ f, l.rels[(M.cmp op).val]? = some (.check f) ∧ l.tests[f]? = some op ∧
+      l.names[(M.cmp op).val]? = some (Load.cmpName op) := by
+    intro op
     have hc : RunCheck.cmpOk sf' l op = true := by
       unfold RunCheck.cmpsOk at hcmps
       simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hcmps
@@ -140,6 +140,8 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     rw [hp0] at hc
     simp only [Bool.and_eq_true] at hc
     obtain ⟨hrel, hnm⟩ := hc
+    have hpk : (M.cmp op).val = p0 := by
+      rw [hM]; simp only [mkNames, numOfF, hp0]; exact toU32_val (by have := num_lt hoksf hp0; omega)
     cases hr0 : l.rels[p0]? with
     | none => rw [hr0] at hrel; cases hrel
     | some r0 =>
@@ -149,15 +151,25 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     | test _ _ => cases hrel
     | check f =>
     simp only at hrel
-    have htf := opt_cmp_beq hrel
-    have hnm' := (beq_iff_eq.1 hnm)
-    have hpk : (M.cmp op).val = p0 := by
-      rw [hM]; simp only [mkNames, numOfF, hp0]; exact toU32_val (by have := num_lt hoksf hp0; omega)
-    refine cmp_rows S table hok hA hp hk hρ hall (p := M.cmp op) (f := f) (by rw [hpk]; exact hr0)
+    exact ⟨f, by rw [hpk]; exact hr0, opt_cmp_beq hrel, by rw [hpk]; exact beq_iff_eq.1 hnm⟩
+  have hTC : ∀ op i ds, (∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i,
+      ev.e = M.cmp op ∧ ev.args = ds) ↔ ∃ x y, ds = [x, y] ∧ T op x y := by
+    intro op i ds
+    obtain ⟨f, hr0, htf, hnm⟩ := hcmpP op
+    exact cmp_rows S table hok hA hp hk hρ hall (p := M.cmp op) (f := f) hr0
       (fun f' hf' ds => hTest f' op (by rw [hf']; exact htf) ds)
-      (fun ds ⟨x, y, hds, _⟩ => by rw [hds, hιC _ f (by rw [hpk]; exact hr0)]; rfl)
-      (fun n hn => by rw [hpk, hnm'] at hn; cases hn; cases op <;> decide)
-      (fun m ev hm he => hAdmC ρ hadm m ev hm f (by rw [he, hpk]; exact hr0)) i ds
+      (fun ds ⟨x, y, hds, _⟩ => by rw [hds, hιC _ f hr0]; rfl)
+      (fun n hn => by rw [hnm] at hn; cases hn; cases op <;> decide)
+      (fun m ev hm he => hAdmC ρ hadm m ev hm f (by rw [he]; exact hr0)) i ds
+  have hge : ∀ n t a' b', [tpv a', tpv b'] ∈ Ext.tablesAt (readback S l prog kinds ws tpv)
+      (TI _ Cau Sup hρ hall n) t (M.cmp .ge) → b' ≤ a' := by
+    intro n t a' b' hr
+    obtain ⟨f, hr0, htf, -⟩ := hcmpP .ge
+    obtain ⟨x, y, hxy, hT⟩ := cmp_tables S table hok hA hp hk (p := M.cmp .ge) hr0
+      (fun f' hf' ds => hTest f' .ge (by rw [hf']; exact htf) ds) _ t _ hr
+    simp only [List.cons.injEq, and_true] at hxy
+    obtain ⟨rfl, rfl⟩ := hxy
+    exact hTpv a' b' hT
   have htp' := htpOk
   unfold RunCheck.tpOk at htp'
   cases hk0 : sf'.numbers.find "_tp" with

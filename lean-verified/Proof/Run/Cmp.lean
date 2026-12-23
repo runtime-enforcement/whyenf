@@ -131,6 +131,33 @@ theorem cmp_rows {Cau Sup : Set U32} {ρ : Paper.Trace S.voc.toSignature} (hρ :
         (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i := hmem
     exact ⟨_, hev, rfl, rfl⟩
 
+include hok hA hp hk in
+/-- **The tables of a comparison's relation** are the pairs its test accepts. -/
+theorem cmp_tables {p : U32} {f : ℕ} (hpf : l.rels[p.val]? = some (.check f)) {P : List V → Prop}
+    (hT : ∀ f' : U32, f'.val = f → ∀ ds, ds ∈ S.test f' ↔ P ds) (T : Tables S.voc) (t : ℕ) (r : List V)
+    (hr : r ∈ Ext.tablesAt (readback S l prog kinds ws tpv) T t p) : P r := by
+  have hw : Efc.Check.width l.rels p.val = none := by unfold Efc.Check.width; rw [hpf]
+  obtain ⟨hdp, -⟩ := norows_free (ws := ws) (tpv := tpv) S table hok hA hp hk hw
+    (fun a c h => by rw [hpf] at h; cases h)
+  rcases hr with ⟨ℓ, cols, w, a, r', hit, -⟩ | hfx
+  · have hmem : (p, Paper.Item.table ℓ false p cols w a r') ∈ (readback S l prog kinds ws tpv).prog.defs := by
+      simp only [Paper.Program.defs, List.mem_filterMap, Option.map_eq_some_iff]
+      exact ⟨_, hit, p, rfl, rfl⟩
+    exact absurd rfl (hdp _ hmem)
+  · obtain ⟨kk, hkk, f', hf', hkf⟩ : ∃ kk, kinds[p.val]? = some kk ∧ ∃ f' : U32, f'.val = f ∧ kk = .Check f' := by
+      rcases liftRels_get hk p.val with ⟨h1, -⟩ | ⟨r, kk, h1, h2, h3⟩
+      · rw [h1] at hpf; cases hpf
+      rw [h1] at hpf; cases hpf
+      simp only [liftRel, Option.map_eq_map, Option.map_eq_some_iff] at h3
+      obtain ⟨f', hf', rfl⟩ := h3
+      exact ⟨_, h2, f', (u32_some hf').1, rfl⟩
+    subst hkf
+    have hfx' : r ∈ (match kinds[p.val]? with
+        | some (.Check f) => S.test f
+        | _ => ∅) := hfx
+    rw [hkk] at hfx'
+    exact (hT f' hf' _).1 hfx'
+
 end
 
 end EnfflashVerified
