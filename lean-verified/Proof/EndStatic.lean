@@ -11,6 +11,7 @@ import Proof.Run.Bound
 import Proof.Run.Tp
 import Proof.Run.Cmp
 import Proof.Run.TabRB
+import Proof.Names.Names
 
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
@@ -40,17 +41,14 @@ include hok hA hp hk hflow hstab hι hcs
 
 /-- **The program loaded is a sound enforcer of the formula given**, its static loader facts checked. -/
 theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meaningOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
-    {N : Names String V} {mo : Bool} {f0 : Efc.TyFormula} {tnf : Efc.Enf.TNFormula}
-    (hvar : Front.VarInj N {x | x ∈ (Efc.frontNames false mo f0).1})
-    (hev : EvInj N {e | e ∈ (Efc.frontNames false mo f0).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)})
-    {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked false mo f0 = .ok lf)
+    {N : Names String V} {f0 : Efc.TyFormula} {tnf : Efc.Enf.TNFormula}
+    {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked false true f0 = .ok lf)
     {sg : Efc.Sig} {py : Option String} {tnf' : Efc.Enf.TNFormula} {pg : Efc.EF.Program}
     (hcf : Efc.EF.compileFront sg py lf tnf = .ok pg) (hrv : EF.revalidate sg tnf true = .ok tnf')
     {b : Span} {allowTable : Bool} {held : List Enf.LetD} {m : Enf.LetMap} {f : Enf.TF} {d : Enf.Deriv}
     (hmr : tnf.mainReplay = some ((b, allowTable, held), m, f, d))
     {φ : UFormula S.voc} (hφ : formula (liftN N) f0 = some φ)
     (harl : ∀ d ∈ lf.lets, d.enftype = none → S.voc.ι (N.ev d.name) = d.args.length)
-    (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
     (hAr : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
@@ -64,10 +62,11 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (hextra : EF.extraOk lf tnf' = true)
     (hL : Load.load pg = .ok l) {sf : Load.St} (hsf : (Load.loadGo pg).run {} = .ok (l, sf))
     (hstatic : StaticCheck.staticOk sf l pg sg tnf' lf f0 = true)
+    (hnameOk : NameCheck.nameOk sf l sg pg lf f0 tnf tnf' (Efc.frontNames false true f0) = true)
     (hιD : ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
       ∀ a, Dropped (pg.items.map EF.Item.defName) items a →
         S.voc.ι (toU32 (StaticCheck.staticOff sf sg tnf' pg a.name)) = a.params.length)
-    (hM : M = mkNames sf (StaticCheck.staticOff sf sg tnf' pg) (StaticCheck.staticYs sf sg tnf' lf))
+    (hM : M = mkNames sf (StaticCheck.staticOff sf sg tnf' pg) (StaticCheck.staticYs sf sg tnf' lf f0))
     
     
     
@@ -101,15 +100,43 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, -, h10, h11, -, h13, h14⟩ := static_facts hstatic
   have hev' : StaticCheck.eventsOk sf lf f0 = true := by
     unfold StaticCheck.staticOk at hstatic; simp only [Bool.and_eq_true] at hstatic; exact hstatic.1.1.1.2
+  obtain ⟨s0, sf', -, -, hoksf, hrels, -, -, -, -, -, -, -, hrun'⟩ := load_full hL
+  have hsf' : sf' = sf := by rw [hsf] at hrun'; cases hrun'; rfl
+  subst hsf'
+  simp only [NameCheck.nameOk, Bool.and_eq_true] at hnameOk
+  obtain ⟨⟨⟨hsan1, hsan2⟩, hnum⟩, hplain⟩ := hnameOk
+  have hvar : Front.VarInj N {x | x ∈ (Efc.frontNames false true f0).1} := by
+    subst hNM hM
+    exact names_var hoksf h5 (fun x hx => mem_ys (mem_cand_front hx)) hsan1
+  have hev : EvInj N {e | e ∈ (Efc.frontNames false true f0).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)} := by
+    subst hNM hM
+    refine EvInj.mono (names_ev hoksf h3 h4 h10 (fun e he => ?_) hsan2) (fun e he => List.mem_append.2 he)
+    have := List.all_eq_true.1 hnum e he
+    simp only [Bool.or_eq_true, List.contains_iff_mem] at this
+    exact this
+  have hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv) := by
+    intro e he hne
+    obtain ⟨n0, hn0, rfl⟩ := formula_names f0 hφ e he
+    have h := List.all_eq_true.1 hplain n0 hn0
+    simp only [Bool.or_eq_true, List.any_eq_true, beq_iff_eq] at h
+    rcases h with ⟨d, hd, hdn⟩ | h
+    · exact absurd (by rw [hdn]; rfl) (hne d hd)
+    · cases hq : sf'.numbers.find (EF.san n0) with
+      | none => rw [hq] at h; cases h
+      | some q =>
+      rw [hq] at h
+      simp only [Bool.and_eq_true, List.all_eq_true, bne_iff_ne, ne_eq] at h
+      obtain ⟨⟨hdefs, hkind⟩, htp⟩ := h
+      have hval : (N.ev n0).val = q := by
+        rw [hNM, hM]; show (toU32 (numOfF _ _ _)).val = q
+        simp only [numOfF, hq]; exact toU32_val (by have := num_lt hoksf hq; have := h3 ""; have := h4 ""; omega)
+      exact plain_num S table hok hA hp hk hval (fun d hd e => hdefs d hd e) hkind htp
   refine readback_sound_c2 S table hok hA hp hk stable hflow O hstab hι hcs hr hm Adm hvar hev hlf hcf hrv hmr hφ
     harl hn hLN hAdm hAr hF hfloat hNM har har' hextra hL hsf hM h1 h2 h3 h4 h5 h6 h7 h8
     (by subst hNM hM; exact static_events hev' (fun x => rfl) hφ) hw h10 h11 (static_stage hstatic hιD)
     T heq hfn ?_ hapart h13 h14
   intro ρ hρ hadm hall
   have harT := readback_tables_ar S table hok hA hp hk hι hchecks hTest hιC hρ hall
-  obtain ⟨s0, sf', -, -, hoksf, hrels, -, -, -, -, -, -, -, hrun'⟩ := load_full hL
-  have hsf' : sf' = sf := by rw [hsf] at hrun'; cases hrun'; rfl
-  subst hsf'
   have hσC : ∀ i, ∀ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e.val < sf'.names.size := by
     intro i ev hev
     have := os_lt S table hok hA hp hk hnamesOk hρ hall (hAdmN ρ hadm) i ev hev

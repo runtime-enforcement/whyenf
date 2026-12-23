@@ -76,9 +76,10 @@ def staticOff (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (pg : EF.Program)
   sf.names.size + (relD sf sg tnf' pg).idxOf s
 
 /-- The variable names that the proofs ask to be numbered apart. -/
-def ysCand (sg : Sig) (tnf' : Enf.TNFormula) (lf : LFormula TVar) : List String :=
+def ysCand (sg : Sig) (tnf' : Enf.TNFormula) (lf : LFormula TVar) (f0 : TyFormula) : List String :=
   ["_start"] ++ (List.range (stagesMax sg tnf')).map fname ++
     lf.lets.flatMap (fun d => d.args.map fun a => EF.san a.1.1) ++
+    (frontNames false true f0).1.map EF.san ++
     match EF.compileStages sg tnf' with
     | .ok (items, perClause, known) =>
       items.flatMap itemNames ++
@@ -86,8 +87,8 @@ def ysCand (sg : Sig) (tnf' : Enf.TNFormula) (lf : LFormula TVar) : List String 
     | .error _ => []
 
 /-- Those the loader does not number, once each. -/
-def staticYs (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (lf : LFormula TVar) : List String :=
-  (ysCand sg tnf' lf).eraseDups.filter fun x => (sf.vars.find x).isNone
+def staticYs (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (lf : LFormula TVar) (f0 : TyFormula) : List String :=
+  (ysCand sg tnf' lf f0).eraseDups.filter fun x => (sf.vars.find x).isNone
 
 /-! ### The checks -/
 
@@ -130,14 +131,14 @@ def stagesOk (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (pg : EF.Program) 
   decide (sf.names.size + (relD sf sg tnf' pg).length < 2 ^ 32)
 
 /-- The listed variables fit between the loader's variables and its wildcards. -/
-def varsOk (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (lf : LFormula TVar) : Bool :=
-  decide (sf.nvars + (staticYs sf sg tnf' lf).length < sf.fresh)
+def varsOk (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (lf : LFormula TVar) (f0 : TyFormula) : Bool :=
+  decide (sf.nvars + (staticYs sf sg tnf' lf f0).length < sf.fresh)
 
 /-- **All the static checks.** -/
 def staticOk (sf : Load.St) (l : Core.Loaded) (pg : EF.Program) (sg : Sig) (tnf' : Enf.TNFormula)
     (lf : LFormula TVar) (f0 : TyFormula) : Bool :=
   ordersOk sf && callsOk sf && tpOk sf && eventsOk sf lf f0 && windowsOk l &&
-    stagesOk sf sg tnf' pg && varsOk sf sg tnf' lf
+    stagesOk sf sg tnf' pg && varsOk sf sg tnf' lf f0
 
 end StaticCheck
 end Efc

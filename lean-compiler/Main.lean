@@ -3,6 +3,7 @@ import Efc.Extra
 import Efc.StaticCheck
 import Efc.Never
 import Efc.RunCheck
+import Efc.NameCheck
 
 open Efc
 
@@ -213,6 +214,8 @@ def main (args : List String) : IO UInt32 := do
                 IO.println "verified fragment: no (an obligation never raised has a rule or a number in use)"; return 0
               if !RunCheck.namesOk l then
                 IO.println "verified fragment: no (a relation has no name)"; return 0
+              if !NameCheck.nameOk sf l sg pg lf f0 t t' (frontNames false true f0) then
+                IO.println "verified fragment: no (a name of the formula is not numbered apart or not plain)"; return 0
               if !RunCheck.checksOk l then
                 IO.println "verified fragment: no (a check has no test)"; return 0
               if !RunCheck.cmpsOk sf l then

@@ -2,7 +2,7 @@
   **The static facts of the end theorem** (`readback_sound_c2`): the hypotheses on the loader's
   final state `sf` and on the numbering of the names the loader does not number, from the
   decidable checks of `Efc/StaticCheck.lean` (`staticOk`), with that numbering fixed:
-  `off := staticOff sf sg tnf' pg` and `Ys := staticYs sf sg tnf' lf`.
+  `off := staticOff sf sg tnf' pg` and `Ys := staticYs sf sg tnf' lf f0`.
 -/
 import Efc.StaticCheck
 import Proof.Compiler.C2
@@ -54,38 +54,44 @@ theorem stagesMax_eq (sg : Efc.Sig) (tnf : Enf.TNFormula) : StaticCheck.stagesMa
 
 /-! ### Membership -/
 
-theorem mem_ys {sf : Load.St} {sg : Efc.Sig} {tnf' : Enf.TNFormula} {lf : Efc.LFormula Efc.TVar} {x : String}
-    (hx : x ∈ ysCand sg tnf' lf) : (sf.vars.find x).isSome ∨ x ∈ staticYs sf sg tnf' lf := by
+theorem mem_ys {sf : Load.St} {sg : Efc.Sig} {tnf' : Enf.TNFormula} {lf : Efc.LFormula Efc.TVar} {f0 : Efc.TyFormula} {x : String}
+    (hx : x ∈ ysCand sg tnf' lf f0) : (sf.vars.find x).isSome ∨ x ∈ staticYs sf sg tnf' lf f0 := by
   by_cases h : (sf.vars.find x).isSome
   · exact .inl h
   · refine .inr (List.mem_filter.2 ⟨List.mem_eraseDups.2 hx, ?_⟩)
     simpa using h
 
-theorem mem_cand_start {sg : Efc.Sig} {tnf' : Enf.TNFormula} {lf : Efc.LFormula Efc.TVar} :
-    "_start" ∈ ysCand sg tnf' lf := by
+theorem mem_cand_start {sg : Efc.Sig} {tnf' : Enf.TNFormula} {lf : Efc.LFormula Efc.TVar} {f0 : Efc.TyFormula} :
+    "_start" ∈ ysCand sg tnf' lf f0 := by
   unfold StaticCheck.ysCand; simp
 
-theorem mem_cand_fresh {sg : Efc.Sig} {tnf' : Enf.TNFormula} {lf : Efc.LFormula Efc.TVar} {k : ℕ}
-    (hk : k < stagesMax sg tnf') : fname k ∈ ysCand sg tnf' lf := by
+theorem mem_cand_fresh {sg : Efc.Sig} {tnf' : Enf.TNFormula} {lf : Efc.LFormula Efc.TVar} {f0 : Efc.TyFormula} {k : ℕ}
+    (hk : k < stagesMax sg tnf') : fname k ∈ ysCand sg tnf' lf f0 := by
   have : fname k ∈ (List.range (StaticCheck.stagesMax sg tnf')).map StaticCheck.fname :=
     List.mem_map.2 ⟨k, List.mem_range.2 (by rw [stagesMax_eq]; exact hk), rfl⟩
   unfold StaticCheck.ysCand
   simp only [List.mem_append]
-  exact .inl (.inl (.inr this))
+  exact .inl (.inl (.inl (.inr this)))
 
-theorem mem_cand_arg {sg : Efc.Sig} {tnf' : Enf.TNFormula} {lf : Efc.LFormula Efc.TVar} {d : Efc.LetDef Efc.TVar}
-    (hd : d ∈ lf.lets) {a : Efc.TVar × Option Efc.Ty} (ha : a ∈ d.args) : EF.san a.1.1 ∈ ysCand sg tnf' lf := by
+theorem mem_cand_arg {sg : Efc.Sig} {tnf' : Enf.TNFormula} {lf : Efc.LFormula Efc.TVar} {f0 : Efc.TyFormula} {d : Efc.LetDef Efc.TVar}
+    (hd : d ∈ lf.lets) {a : Efc.TVar × Option Efc.Ty} (ha : a ∈ d.args) : EF.san a.1.1 ∈ ysCand sg tnf' lf f0 := by
   have : EF.san a.1.1 ∈ lf.lets.flatMap (fun d => d.args.map fun a => EF.san a.1.1) :=
     List.mem_flatMap.2 ⟨d, hd, List.mem_map.2 ⟨a, ha, rfl⟩⟩
   unfold StaticCheck.ysCand
   simp only [List.mem_append]
-  exact .inl (.inr this)
+  exact .inl (.inl (.inr this))
 
-theorem mem_cand_stages {sg : Efc.Sig} {tnf' : Enf.TNFormula} {lf : Efc.LFormula Efc.TVar} {items : List EF.Item}
+theorem mem_cand_front {sg : Efc.Sig} {tnf' : Enf.TNFormula} {lf : Efc.LFormula Efc.TVar} {f0 : Efc.TyFormula}
+    {x : String} (hx : x ∈ (Efc.frontNames false true f0).1) : EF.san x ∈ ysCand sg tnf' lf f0 := by
+  unfold StaticCheck.ysCand
+  simp only [List.mem_append]
+  exact .inl (.inr (List.mem_map.2 ⟨x, hx, rfl⟩))
+
+theorem mem_cand_stages {sg : Efc.Sig} {tnf' : Enf.TNFormula} {lf : Efc.LFormula Efc.TVar} {f0 : Efc.TyFormula} {items : List EF.Item}
     {pc : List (List EF.RuleDef)} {known : List String}
     (hst : EF.compileStages sg tnf' = .ok (items, pc, known)) {x : String}
     (hx : x ∈ items.flatMap StaticCheck.itemNames ++ (pc.flatten.map (EF.guardObligation known)).flatMap
-      fun r => StaticCheck.ruleOut r ++ StaticCheck.hostVars r.trigger) : x ∈ ysCand sg tnf' lf := by
+      fun r => StaticCheck.ruleOut r ++ StaticCheck.hostVars r.trigger) : x ∈ ysCand sg tnf' lf f0 := by
   unfold StaticCheck.ysCand
   rw [hst]
   exact List.mem_append_right _ hx
@@ -132,15 +138,15 @@ theorem windows_some {l : Efc.Core.Loaded} (h : StaticCheck.windowsOk l = true) 
 /-! ### The bundle -/
 
 /-- **The static facts**, in the shapes of `readback_sound_c2`'s hypotheses, from `staticOk`,
-    with `off := staticOff sf sg tnf' pg` and `Ys := staticYs sf sg tnf' lf`. -/
+    with `off := staticOff sf sg tnf' pg` and `Ys := staticYs sf sg tnf' lf f0`. -/
 theorem static_facts {pg : EF.Program} {l : Efc.Core.Loaded} {sf : Load.St} {sg : Efc.Sig}
     {tnf' : Enf.TNFormula} {lf : Efc.LFormula Efc.TVar} {f0 : Efc.TyFormula}
     (hc : StaticCheck.staticOk sf l pg sg tnf' lf f0 = true) :
     (∀ n o, sf.orders.find n = some o → (sf.numbers.find n).isSome ∧ EF.isIdent n = true) ∧
     sf.calls.size < 2 ^ 32 ∧ (∀ s, sf.names.size ≤ staticOff sf sg tnf' pg s) ∧
     (∀ s, staticOff sf sg tnf' pg s < 2 ^ 32) ∧
-    sf.nvars + (staticYs sf sg tnf' lf).length < sf.fresh ∧
-    ((sf.vars.find "_start").isSome ∨ "_start" ∈ staticYs sf sg tnf' lf) ∧
+    sf.nvars + (staticYs sf sg tnf' lf f0).length < sf.fresh ∧
+    ((sf.vars.find "_start").isSome ∨ "_start" ∈ staticYs sf sg tnf' lf f0) ∧
     (sf.numbers.find "_tp").isSome ∧ sf.orders.find "_tp" = none ∧
     (∃ ws, l.windows.mapM liftWindow = some ws) ∧
     (∀ s ∈ relD sf sg tnf' pg, ∀ s', s' ≠ s → staticOff sf sg tnf' pg s' ≠ staticOff sf sg tnf' pg s) ∧
@@ -151,12 +157,12 @@ theorem static_facts {pg : EF.Program} {l : Efc.Core.Loaded} {sf : Load.St} {sg 
       (∀ s ∈ (itemRelNames items ++ itemRelNames pg.items).filter (fun n => (sf.numbers.find n).isNone),
         ∀ s', s' ≠ s → staticOff sf sg tnf' pg s' ≠ staticOff sf sg tnf' pg s) ∧
       (∀ a, Dropped (pg.items.map EF.Item.defName) items a → sf.numbers.find a.name = none) ∧
-      (∀ it ∈ items, ∀ x ∈ itemNames it, (sf.vars.find x).isSome ∨ x ∈ staticYs sf sg tnf' lf) ∧
+      (∀ it ∈ items, ∀ x ∈ itemNames it, (sf.vars.find x).isSome ∨ x ∈ staticYs sf sg tnf' lf f0) ∧
       ∀ r ∈ perClause.flatten.map (EF.guardObligation known),
-        ∀ x ∈ ruleOut r ++ hostVars r.trigger, (sf.vars.find x).isSome ∨ x ∈ staticYs sf sg tnf' lf) ∧
-    (∀ k < stagesMax sg tnf', (sf.vars.find (fname k)).isSome ∨ fname k ∈ staticYs sf sg tnf' lf) ∧
+        ∀ x ∈ ruleOut r ++ hostVars r.trigger, (sf.vars.find x).isSome ∨ x ∈ staticYs sf sg tnf' lf f0) ∧
+    (∀ k < stagesMax sg tnf', (sf.vars.find (fname k)).isSome ∨ fname k ∈ staticYs sf sg tnf' lf f0) ∧
     (∀ d ∈ lf.lets, ∀ a ∈ d.args, (sf.vars.find (EF.san a.1.1)).isSome ∨
-      EF.san a.1.1 ∈ staticYs sf sg tnf' lf) := by
+      EF.san a.1.1 ∈ staticYs sf sg tnf' lf f0) := by
   simp only [StaticCheck.staticOk, Bool.and_eq_true] at hc
   obtain ⟨⟨⟨⟨⟨⟨hord, hcalls⟩, htp⟩, -⟩, hwin⟩, hstg⟩, hvars⟩ := hc
   simp only [StaticCheck.stagesOk, Bool.and_eq_true, decide_eq_true_eq] at hstg
@@ -222,9 +228,9 @@ theorem static_stage {S : EnfflashCore.Sem V} {pg : EF.Program} {l : Efc.Core.Lo
       (∀ a, Dropped (pg.items.map EF.Item.defName) items a → sf.numbers.find a.name = none) ∧
       (∀ a, Dropped (pg.items.map EF.Item.defName) items a →
         S.voc.ι (toU32 (staticOff sf sg tnf' pg a.name)) = a.params.length) ∧
-      (∀ it ∈ items, ∀ x ∈ itemNames it, (sf.vars.find x).isSome ∨ x ∈ staticYs sf sg tnf' lf) ∧
+      (∀ it ∈ items, ∀ x ∈ itemNames it, (sf.vars.find x).isSome ∨ x ∈ staticYs sf sg tnf' lf f0) ∧
       ∀ r ∈ perClause.flatten.map (EF.guardObligation known),
-        ∀ x ∈ ruleOut r ++ hostVars r.trigger, (sf.vars.find x).isSome ∨ x ∈ staticYs sf sg tnf' lf :=
+        ∀ x ∈ ruleOut r ++ hostVars r.trigger, (sf.vars.find x).isSome ∨ x ∈ staticYs sf sg tnf' lf f0 :=
   fun items perClause known hst =>
     let h := (static_facts hc).2.2.2.2.2.2.2.2.2.2.2.1 items perClause known hst
     ⟨h.1, h.2.1, hι items perClause known hst, h.2.2.1, h.2.2.2⟩

@@ -1,0 +1,34 @@
+import Efc.Never
+import Efc.Check
+import Efc.StaticCheck
+
+/-! Checks on the names of the formula (a leaf module, run by `efc in-fragment`): sanitizing
+    keeps its names apart; its events not lets' are plain (not defined, checked or `_tp`). -/
+
+namespace Efc.NameCheck
+
+/-- `EF.san` keeps the names of `xs` apart. -/
+def sanInj (xs : List String) : Bool :=
+  xs.all fun x => xs.all fun y => EF.san x != EF.san y || x == y
+
+/-- The events of the formula that are not lets' are plain. -/
+def plainOk (sf : Load.St) (l : Core.Loaded) (lf : LFormula TVar) (f0 : TyFormula) : Bool :=
+  (fNames f0).all fun n => lf.lets.any (·.name == n) ||
+    match sf.numbers.find (EF.san n) with
+    | some p =>
+      l.prog.defs.all (Never.coreDefName · != p) &&
+      (match l.rels[p]? with | some (.check _) | some (.test ..) => false | _ => true) &&
+      l.names[p]? != some "_tp"
+    | none => false
+
+/-- The events `es` are numbered by the loader or listed (`relD`). -/
+def evsNum (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (pg : EF.Program) (es : List String) : Bool :=
+  es.all fun e => (sf.numbers.find (EF.san e)).isSome || (StaticCheck.relD sf sg tnf' pg).contains (EF.san e)
+
+/-- **All the name checks**, for the names `fn` of the front formula. -/
+def nameOk (sf : Load.St) (l : Core.Loaded) (sg : Sig) (pg : EF.Program) (lf : LFormula TVar) (f0 : TyFormula)
+    (tnf tnf' : Enf.TNFormula) (fn : List String × List String) : Bool :=
+  sanInj fn.1 && sanInj (fn.2 ++ (EF.letPols tnf).map (·.1)) &&
+    evsNum sf sg tnf' pg (fn.2 ++ (EF.letPols tnf).map (·.1)) && plainOk sf l lf f0
+
+end Efc.NameCheck
