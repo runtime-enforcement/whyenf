@@ -123,4 +123,14 @@ theorem withFut_means {Γ : Set (Obl Voc)} (hnd : ∀ f ∈ Fs, ∀ g ∈ Fs, f.
       rw [har f hf, this]
     refine ⟨⟨f.e, ds, hlen⟩, .inl (.inr ⟨f, hf, rfl, v, hv, (sat_fut_off _ (hnames f hf) v i).1 hs⟩), rfl, rfl⟩
 
+/-- A request on `withObl (withFut σ B Fs) Γ` is one of `σ` where it is one of `withFut σ B Fs`:
+    obligations are not the lets `Fs`. -/
+theorem askedIn_fut {Γ : Set (Obl Voc)} (hob : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1) {ob : Obl Voc} (hobΓ : ob ∈ Γ)
+    {S' : Str Voc.toSignature} (h : AskedIn S' (withFut σ B Fs) ob) : AskedIn S' σ ob := by
+  intro i ds hev
+  rcases h i ds hev with ⟨ev, hev', he, ha⟩ | h2 | h3
+  · exact .inl ⟨ev, (withFut_off (fun f hf e => hob f hf ob hobΓ (e ▸ he))).1 hev', he, ha⟩
+  · exact .inr (.inl h2)
+  · exact .inr (.inr h3)
+
 end EnfflashVerified.Future
