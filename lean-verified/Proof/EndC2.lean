@@ -182,7 +182,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔
           ev ∈ (unord (ordE sf') (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall)).D i) :=
       fun i ev he => (unord_mem_none (by rw [he, hrel, htpo]) i).symm
-    obtain ⟨-, -, hhok, ⟨lm, -, hlm⟩, hmr', -⟩ := hchk
+    obtain ⟨-, -, -, hhok, ⟨lm, -, hlm⟩, hmr', -⟩ := hchk
     have hmr2 : tnf'.mainReplay = some ((b, allowTable, held), m, f, d) := hmr' ▸ hmr
     rw [hmr] at hlm
     obtain ⟨hndh, -⟩ := heldNamesOk_spec hhok hmr2

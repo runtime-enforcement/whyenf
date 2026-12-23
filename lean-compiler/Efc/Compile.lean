@@ -1921,10 +1921,14 @@ def revalidate (sg : Sig) (tnf : TNFormula) (strict : Bool := true) : Except Str
     `lf`'s lets has its body and parameters in the let map. -/
 def linkOk (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
   match tnf.mainReplay with
-  | some (_, m, f, _) => F.beq lf.formula f && f.plain && oneTypeEach f &&
+  | some (c, m, f, _) => F.beq lf.formula f && f.plain && oneTypeEach f &&
     (F.allVars f).all (F.allVars lf.formula).contains && lf.lets.all fun d =>
       match AMap.find m d.name with
-      | some ld => F.beq d.body ld.body && ld.args == d.args && tnf.letNames.contains d.name
+      | some ld => F.beq d.body ld.body && d.body.plain && ld.args == d.args && tnf.letNames.contains d.name &&
+        !c.2.2.any (·.name == d.name) &&
+        (match AMap.find tnf.letMap d.name with
+          | some tl => tl.name == d.name && tl.args == d.args
+          | none => false)
       | none => false
   | none => false
 
@@ -1960,6 +1964,25 @@ def replayBodiesOk (tnf : TNFormula) : Bool :=
       | none => false
   | none => false
 
+/-- The trigger, read with polarity `pos`, names no obligation. -/
+def trigNamesOk (pos : Bool) (t : Trigger) : Bool :=
+  (fNames (t.toFormula pos)).all fun n => !(isPrefix (san n) "Cau_" || isPrefix (san n) "Sup_")
+
+/-- No switch of a let reads an obligation. -/
+def switchReservedOk (tnf : TNFormula) : Bool :=
+  tnf.letMap.all fun (_, tl) => match tl.switchPos with
+    | some (.since _ l r) => trigNamesOk false l && trigNamesOk true r
+    | some (.now t) | some (.once _ t) | some (.prev _ t) | some (.agg _ t) | some (.top _ t) => trigNamesOk true t
+    | none => true
+
+/-- The lets that compression drops are plain (not filter) lets. -/
+def droppedPlain (sg : Sig) (tnf : TNFormula) (pg : Program) : Bool :=
+  match compileStages sg tnf with
+  | .ok (items, _, _) => items.all fun
+    | .let_ d => !d.isFilter || (pg.items.map Item.defName).contains d.name
+    | _ => true
+  | .error _ => true
+
 /-- `compile`, on the clauses that `revalidate` rebuilds. -/
 def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : Bool := false) :
     Except String Program := do
@@ -1972,7 +1995,10 @@ def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : B
   if strict && !letsOrdered tnf then throw "the lets of a recipe are not before its let"
   if strict && !oblNamesOk tnf then throw "two lets or obligations have the same name"
   if strict && !replayBodiesOk tnf then throw "a replay does not have the body of its let"
-  compile sg py tnf
+  if strict && !switchReservedOk tnf then throw "a switch reads an obligation"
+  let pg ← compile sg py tnf
+  if strict && !droppedPlain sg tnf pg then throw "compression drops a filter let"
+  pure pg
 
 /-- No body has an occurrence of its own let or of a later one. -/
 def occsScoped : List (Efc.LetDef TVar) → Bool

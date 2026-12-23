@@ -1,0 +1,93 @@
+/-
+  **A let of the revalidated formula** that is not a held let is its let in the enforcement
+  result made again: `rebuildTable`, then `rebuildNow` (`rebuilt_let`).
+-/
+import Proof.Compiler.SinceBody
+
+namespace EnfflashVerified
+open Efc
+
+/-- A key-keeping `mapM` over a map: each entry found comes from the entry of its key. -/
+theorem amap_mapM_find {α : Type} {F : String × α → Except String (String × α)}
+    (hF : ∀ k a k' a', F (k, a) = .ok (k', a') → k' = k) :
+    ∀ {m0 lm : List (String × α)}, m0.mapM F = .ok lm → ∀ {x : String} {a : α},
+      AMap.find lm x = some a → ∃ a0, AMap.find m0 x = some a0 ∧ F (x, a0) = .ok (x, a)
+  | [], lm, h, x, a, hf => by
+    simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h
+    subst h; simp [AMap.find] at hf
+  | (k, a0) :: m0, lm, h, x, a, hf => by
+    rw [List.mapM_cons] at h
+    obtain ⟨⟨k', a'⟩, h1, h⟩ := bind_ok' h
+    obtain ⟨rest, h2, h⟩ := bind_ok' h
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    have hk := hF _ _ _ _ h1
+    rw [hk] at h1
+    by_cases hkx : k = x
+    · subst hkx
+      have : a' = a := by simpa [AMap.find, hk] using hf
+      subst this
+      exact ⟨a0, by simp [AMap.find], h1⟩
+    · have hne : (k == x) = false := by simpa using hkx
+      have hne' : (k' == x) = false := by rw [hk]; exact hne
+      have hf' : AMap.find rest x = some a := by simpa [AMap.find, hne'] using hf
+      obtain ⟨b, hb, hfb⟩ := amap_mapM_find hF h2 hf'
+      exact ⟨b, by simpa [AMap.find, hne] using hb, hfb⟩
+
+/-- `heldFix` leaves a let that is not held as it is. -/
+theorem heldFix_find {held : List Enf.LetD} {lm : Efc.AMap Enf.TLet} {x : String}
+    (hx : ∀ ld ∈ held, ld.name ≠ x) {tl : Enf.TLet}
+    (hf : AMap.find (lm.map fun (k, tl) => (k, EF.heldFix held k tl)) x = some tl) :
+    AMap.find lm x = some tl := by
+  unfold AMap.find at hf ⊢
+  rw [List.find?_map] at hf
+  simp only [Option.map_map, Option.map_eq_some_iff] at hf
+  obtain ⟨⟨k, tl0⟩, hfd, he⟩ := hf
+  have hk : k = x := by
+    have := List.find?_some hfd
+    simpa [Function.comp_def] using this
+  subst hk
+  have hfd' : List.find? (fun p => p.1 == k) lm = some (k, tl0) := by
+    simpa [Function.comp_def] using hfd
+  rw [hfd']
+  simp only [Function.comp_apply, EF.heldFix] at he
+  cases hfl : held.find? (·.name == k) with
+  | none => rw [hfl] at he; simpa using he
+  | some ld' =>
+    have := List.mem_of_find?_eq_some hfl
+    have hn' : ld'.name = k := by simpa using List.find?_some hfl
+    exact absurd hn' (hx ld' this)
+
+/-- **The let of the revalidated formula**, for a let that is not held. -/
+theorem rebuilt_let {sg : Efc.Sig} {tnf tnf' : Enf.TNFormula}
+    {lm : Efc.AMap Enf.TLet}
+    (hm : tnf.letMap.mapM (fun (k, tl) => do
+        let tl ← EF.rebuildTable sg tnf.tableReplays (EF.letCaused tnf tl.name || true &&
+          (EF.letSuppressed tnf tl.name || true && (EF.letPols tnf).any (·.1 == tl.name))) tl
+        pure (k, ← EF.rebuildNow sg tnf.nowReplays (EF.letCaused tnf)
+        (EF.letSuppressed tnf) tl true (fun x => true && (EF.letPols tnf).any (·.1 == x))
+        (fun x => true && (EF.letPols tnf).contains (x, true))
+        (fun x => true && (EF.letPols tnf).contains (x, false)))) = .ok lm)
+    {held : List Enf.LetD} (hlm : tnf'.letMap = lm.map fun (k, tl) => (k, EF.heldFix held k tl))
+    {x : String} (hx : ∀ ld ∈ held, ld.name ≠ x) {tl : Enf.TLet} (hf : AMap.find tnf'.letMap x = some tl) :
+    ∃ tl0 tl1, AMap.find tnf.letMap x = some tl0 ∧
+      EF.rebuildTable sg tnf.tableReplays (EF.letCaused tnf tl0.name || true &&
+          (EF.letSuppressed tnf tl0.name || true && (EF.letPols tnf).any (·.1 == tl0.name))) tl0 = .ok tl1 ∧
+      EF.rebuildNow sg tnf.nowReplays (EF.letCaused tnf) (EF.letSuppressed tnf) tl1 true
+        (fun x => true && (EF.letPols tnf).any (·.1 == x))
+        (fun x => true && (EF.letPols tnf).contains (x, true))
+        (fun x => true && (EF.letPols tnf).contains (x, false)) = .ok tl := by
+  rw [hlm] at hf
+  have hf' := heldFix_find hx hf
+  obtain ⟨tl0, h0, hF⟩ := amap_mapM_find (fun k a k' a' h => by
+      obtain ⟨_, -, h⟩ := bind_ok' h
+      obtain ⟨_, -, h⟩ := bind_ok' h
+      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      exact h.1.symm) hm hf'
+  obtain ⟨tl1, h1, hF⟩ := bind_ok' hF
+  obtain ⟨tl2, h2, hF⟩ := bind_ok' hF
+  simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hF
+  obtain ⟨-, rfl⟩ := hF
+  exact ⟨tl0, tl1, h0, h1, h2⟩
+
+end EnfflashVerified

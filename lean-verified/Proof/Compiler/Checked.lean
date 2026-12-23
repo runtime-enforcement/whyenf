@@ -11,6 +11,7 @@ open Efc
 theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {prog : EF.Program}
     (h : EF.compileChecked sg py tnf (strict := true) = .ok prog) :
     ∃ tnf' : Enf.TNFormula, EF.revalidate sg tnf true = .ok tnf' ∧ EF.compile sg py tnf' = .ok prog ∧
+      EF.droppedPlain sg tnf' prog = true ∧
       EF.heldObl tnf' = false ∧
       EF.nowRecipesOk tnf' = true ∧ EF.heldNamesOk tnf' = true ∧
       (∃ lm, tnf.letMap.mapM (fun (k, tl) => do
@@ -28,7 +29,7 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
       (∃ b allowTable held m f d, tnf.mainReplay = some ((b, allowTable, held), m, f, d) ∧
         Enf.replay { sg, b, allowTable, held } m .cau f d = some (tnf'.clauses.take tnf'.mainCount)) ∧
       EF.noNegSwitch tnf' = true ∧ EF.letsOrdered tnf' = true ∧ EF.oblNamesOk tnf' = true ∧
-      EF.replayBodiesOk tnf' = true ∧ tnf'.nowReplays = tnf.nowReplays ∧ tnf'.tableReplays = tnf.tableReplays ∧
+      EF.replayBodiesOk tnf' = true ∧ EF.switchReservedOk tnf' = true ∧ tnf'.nowReplays = tnf.nowReplays ∧ tnf'.tableReplays = tnf.tableReplays ∧
       tnf'.letChecks = tnf.letChecks ∧
       ∃ lcs, tnf.letChecks.mapM (fun (r, d) => Enf.rebuildLet sg r d) = some lcs ∧
         tnf'.clauses.drop tnf'.mainCount = lcs.flatten.reverse := by
@@ -76,7 +77,26 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
     · rfl
   rw [hrb] at hc
   simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, if_false] at hc
-  refine ⟨tnf', hv, hc, hho, hnr, hhn, ?_⟩
+  have hsr : EF.switchReservedOk tnf' = true := by
+    cases hh : EF.switchReservedOk tnf'
+    · rw [hh] at hc; simp [throw, throwThe, MonadExceptOf.throw] at hc
+    · rfl
+  rw [hsr] at hc
+  simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, if_false] at hc
+  cases hcp : EF.compile sg py tnf' with
+  | error e => rw [hcp] at hc; cases hc
+  | ok pg =>
+  rw [hcp] at hc
+  simp only at hc
+  have hdp : EF.droppedPlain sg tnf' pg = true := by
+    cases hh : EF.droppedPlain sg tnf' pg
+    · rw [hh] at hc; simp [throw, throwThe, MonadExceptOf.throw] at hc
+    · rfl
+  rw [hdp] at hc
+  simp only [Bool.not_true, Bool.false_eq_true, if_false, Except.ok.injEq] at hc
+  subst hc
+  have hc := hcp
+  refine ⟨tnf', hv, hc, hdp, hho, hnr, hhn, ?_⟩
   unfold EF.revalidate at hv
   obtain ⟨lm, hlm, hv⟩ := bind_ok' hv
   cases hmr : tnf.mainReplay with
@@ -92,7 +112,7 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
     · rename_i cs lcs hcs hlcs
       simp only [pure, Except.pure, Except.ok.injEq] at hv
       subst hv
-      exact ⟨⟨lm, hlm, rfl⟩, rfl, hmr ▸ rfl, ⟨b, allowTable, held, m, f, d, rfl, by simp [hcs]⟩, hnn, hlo, hon, hrb, rfl, rfl, rfl,
+      exact ⟨⟨lm, hlm, rfl⟩, rfl, hmr ▸ rfl, ⟨b, allowTable, held, m, f, d, rfl, by simp [hcs]⟩, hnn, hlo, hon, hrb, hsr, rfl, rfl, rfl,
         lcs, hlcs, by simp⟩
     all_goals simp [throw, throwThe, MonadExceptOf.throw] at hv
 

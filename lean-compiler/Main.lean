@@ -212,6 +212,11 @@ def main (args : List String) : IO UInt32 := do
                 let kept := pg.items.map EF.Item.defName
                 let dropped := ((EF.letPols t').map (·.1)).eraseDups.filter fun x => !kept.contains (EF.san x)
                 IO.println s!"occurring-dropped {dropped}"
+                match EF.compileStages sg t' with
+                | .ok (its, _, _) =>
+                  let df := its.filterMap fun | .let_ d => (if d.isFilter && !kept.contains d.name then some d.name else none) | _ => none
+                  IO.println s!"dropped-filter {df}"
+                | .error _ => pure ()
                 for (k, d) in t'.letMap do
                   let pols := (EF.letPols t').filter (·.1 == k) |>.map (fun p => if p.2 then "-" else "+")
                   let parts := (t'.letChecks.filter (·.1.name == k)).map fun (r, _) =>

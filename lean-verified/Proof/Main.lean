@@ -159,6 +159,7 @@ import Proof.Compiler.TableReplay
 import Proof.Compiler.NormNeg
 import Proof.Compiler.SinceBody
 import Proof.Compiler.DroppedMeans
+import Proof.Compiler.Rebuilt
 import Proof.Compiler.OccTr
 import Proof.Compiler.WindowLoad
 import Proof.Compiler.SnowRev

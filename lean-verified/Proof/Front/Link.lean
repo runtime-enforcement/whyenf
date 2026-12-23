@@ -54,7 +54,9 @@ end
 theorem linkOk_spec {lf : LFormula TVar} {tnf : Enf.TNFormula} (h : EF.linkOk lf tnf = true) :
     ∃ c m f d, tnf.mainReplay = some (c, m, f, d) ∧ F.beq lf.formula f = true ∧ f.plain = true ∧
       oneTypeEach f = true ∧ (∀ x ∈ F.allVars f, x ∈ F.allVars lf.formula) ∧ ∀ e ∈ lf.lets, ∃ ld, AMap.find m e.name = some ld ∧
-        F.beq e.body ld.body = true ∧ ld.args = e.args ∧ e.name ∈ tnf.letNames := by
+        F.beq e.body ld.body = true ∧ e.body.plain = true ∧ ld.args = e.args ∧ e.name ∈ tnf.letNames ∧
+        (∀ h ∈ c.2.2, h.name ≠ e.name) ∧
+        ∃ tl, AMap.find tnf.letMap e.name = some tl ∧ tl.name = e.name ∧ tl.args = e.args := by
   unfold EF.linkOk at h
   split at h
   · rename_i c m f d hm
@@ -64,8 +66,15 @@ theorem linkOk_spec {lf : LFormula TVar} {tnf : Enf.TNFormula} (h : EF.linkOk lf
     have := List.all_eq_true.1 hl e he
     split at this
     · rename_i ld hld
-      simp only [Bool.and_eq_true, beq_iff_eq, List.contains_iff_mem] at this
-      exact ⟨ld, hld, this.1.1, this.1.2, this.2⟩
+      simp only [Bool.and_eq_true, beq_iff_eq, List.contains_iff_mem, Bool.not_eq_true',
+        List.any_eq_false] at this
+      obtain ⟨⟨⟨⟨⟨h1, h0⟩, h2⟩, h3⟩, h4⟩, h5⟩ := this
+      refine ⟨ld, hld, h1, h0, h2, h3, fun h hh he => h4 h hh he, ?_⟩
+      split at h5
+      · rename_i tl htl
+        simp only [Bool.and_eq_true, beq_iff_eq] at h5
+        exact ⟨tl, htl, h5.1, h5.2⟩
+      · cases h5
     · cases this
   · cases h
 
