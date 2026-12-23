@@ -164,6 +164,7 @@ import Proof.Compiler.LetMeaning
 import Proof.Compiler.LetVars
 import Proof.Compiler.LetAssembly
 import Proof.Compiler.LetGlobal
+import Proof.Provenance
 import Proof.Compiler.OccTr
 import Proof.Compiler.WindowLoad
 import Proof.Compiler.SnowRev
