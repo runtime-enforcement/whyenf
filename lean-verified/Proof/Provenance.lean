@@ -16,7 +16,8 @@ def Heads : Set Voc.ℰ :=
   {p | ∃ s ∈ X.prog.sections, ∃ ℓ α ts dl nx c, Item.rule ℓ α p ts dl nx c ∈ s.2}
 
 /-- The duties and caused events so far are on heads of rules. -/
-def HInv (x : Acts Voc) : Prop := (∀ d ∈ x.1, d.1.event.1 ∈ Heads X) ∧ ∀ e ∈ x.2.1, e.1 ∈ Heads X
+def HInv (x : Acts Voc) : Prop :=
+  (∀ d ∈ x.1, d.1.event.1 ∈ Heads X) ∧ (∀ e ∈ x.2.1, e.1 ∈ Heads X) ∧ ∀ e ∈ x.2.2, e.1 ∈ Heads X
 
 variable {X}
 
@@ -29,8 +30,8 @@ theorem update_inv {last : Bool} {len : ℕ} {T : Tables Voc} {τ : ℕ} {D : Se
     have hA : ∀ (A : Set (REv Voc)), (∀ e ∈ A, e.1 = p) → ∀ α, HInv X (happen α A x) := by
       intro A hA α
       cases α with
-      | plus => exact ⟨h.1, fun e he => he.elim (h.2 e) (fun he => (hA e he) ▸ hp)⟩
-      | minus => exact h
+      | plus => exact ⟨h.1, fun e he => he.elim (h.2.1 e) (fun he => (hA e he) ▸ hp), h.2.2⟩
+      | minus => exact ⟨h.1, h.2.1, fun e he => he.elim (h.2.2 e) (fun he => (hA e he) ▸ hp)⟩
     have hAe : ∀ e ∈ {e : REv Voc | ∃ v ∈ c.sem (XInterp X.prog ⟨T, τ, D, x.2.1, x.2.2⟩), ∃ a,
         Term.evalList v ts = some a ∧ e = (p, a)}, e.1 = p := by
       rintro e ⟨v, -, a, -, rfl⟩; rfl
@@ -91,7 +92,7 @@ theorem saturate_inv {last : Bool} {len : ℕ} {T : Tables Voc} {Ω : Duties Voc
     {D : Set (REv Voc)} {O : Set (Duty Voc)} {s : XState Voc} {C S : Set (REv Voc)}
     (hΩ : ∀ d ∈ Ω, d.1.event.1 ∈ Heads X) (hO : O ⊆ {o | ∃ k, (o, k) ∈ Ω})
     (h : Ext.Saturate X last len T Ω τ D O = some (s, C, S)) :
-    (∀ d ∈ s.Ω, d.1.event.1 ∈ Heads X) ∧ ∀ e ∈ C, e.1 ∈ Heads X := by
+    (∀ d ∈ s.Ω, d.1.event.1 ∈ Heads X) ∧ (∀ e ∈ C, e.1 ∈ Heads X) ∧ ∀ e ∈ S, e.1 ∈ Heads X := by
   unfold Ext.Saturate at h
   cases h1 : Ext.runSections X last len T τ D X.prog.sections
     (Ω, {e | ∃ o ∈ O, o.sign = .plus ∧ o.event = e}, {e | ∃ o ∈ O, o.sign = .minus ∧ o.event = e}) with
@@ -100,13 +101,17 @@ theorem saturate_inv {last : Bool} {len : ℕ} {T : Tables Voc} {Ω : Duties Voc
     rw [h1, Option.map_some] at h
     simp only [Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨hs, hCS⟩ := h
-    have hy := runSections_inv (fun s hs => hs) ⟨hΩ, ?_⟩ h1
+    have hy := runSections_inv (fun s hs => hs) ⟨hΩ, ?_, ?_⟩ h1
     · subst hs
       have hC : C = y.2.1 := by rw [hCS]
-      subst hC; exact hy
-    rintro e ⟨o, ho, -, rfl⟩
-    obtain ⟨k, hk⟩ := hO ho
-    exact hΩ _ hk
+      have hS : S = y.2.2 := by rw [hCS]
+      subst hC hS; exact hy
+    · rintro e ⟨o, ho, -, rfl⟩
+      obtain ⟨k, hk⟩ := hO ho
+      exact hΩ _ hk
+    · rintro e ⟨o, ho, -, rfl⟩
+      obtain ⟨k, hk⟩ := hO ho
+      exact hΩ _ hk
 
 section run
 variable (X) (Cau Sup : Set Voc.ℰ) {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤)
@@ -114,7 +119,7 @@ variable (X) (Cau Sup : Set Voc.ℰ) {ρ : Trace Voc.toSignature} (hρ : ρ.leng
 
 /-- **Along a run, the duties and the caused events are on heads of rules.** -/
 theorem run_heads : ∀ j, (∀ d ∈ (tpAt X Cau Sup hρ hall j).1.Ω, d.1.event.1 ∈ Heads X) ∧
-    ∀ e ∈ CI X Cau Sup hρ hall j, e.1 ∈ Heads X
+    (∀ e ∈ CI X Cau Sup hρ hall j, e.1 ∈ Heads X) ∧ ∀ e ∈ NI X Cau Sup hρ hall j, e.1 ∈ Heads X
   | j => by
     have hΩ : ∀ d ∈ (tpAt X Cau Sup hρ hall j).1.Ω, d.1.event.1 ∈ Heads X := by
       cases j with
@@ -136,7 +141,7 @@ theorem os_event_src {p : Voc.ℰ} (hp : ∀ d ∈ X.prog.defs, d.1 ≠ p) {i : 
   rw [he, Mean.RI, xinterp_event _ _ hp] at h'
   rcases h' with h' | h'
   · exact .inl h'.1
-  · exact .inr ((run_heads X Cau Sup hρ hall i).2 _ h')
+  · exact .inr ((run_heads X Cau Sup hρ hall i).2.1 _ h')
 
 end run
 

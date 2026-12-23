@@ -133,8 +133,9 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
           ev.e = M.cmp op ∧ ev.args = ds) ↔ ∃ x y, ds = [x, y] ∧ T op x y) ∧
       (∀ n t p r, r ∈ Ext.tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) t p →
         r.length = S.voc.ι p) ∧
-      (∀ k r, r ∈ Mean.rowsAt (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) k (M.rel "_tp") ↔
+      (∀ k r, r ∈ Mean.rowsAt (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) k (M.rel "_tp") →
         r = [tpv k]) ∧
+      (TpUsed tnf' → ∀ k, [tpv k] ∈ Mean.rowsAt (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) k (M.rel "_tp")) ∧
       (∀ n t a' b', [tpv a', tpv b'] ∈ Ext.tablesAt (readback S l prog kinds ws tpv)
         (TI _ Cau Sup hρ hall n) t (M.cmp .ge) → b' ≤ a') ∧
       ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
@@ -192,7 +193,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
         · obtain ⟨r, hr, hx⟩ := List.mem_flatMap.1 hx; exact ((hstage _ _ _ hst).2.2.2.2) r hr x hx⟩)
     (fun x hx => mkNames_var_unique hoksf hvs hstart hx) ?_
   intro ρ hρ hadm hall
-  obtain ⟨hσC, hTC, harT, htpk, hge, hR⟩ := hrun hρ hadm hall
+  obtain ⟨hσC, hTC, harT, htpk, htpk2, hge, hR⟩ := hrun hρ hadm hall
   have hst := hst0
   obtain ⟨hD, hdk, harity, hXs, -⟩ := hstage _ _ _ hst
   have hlets := hR _ _ _ hst
@@ -266,8 +267,8 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
   refine ⟨runA _ sf' (pg.items.map EF.Item.defName) _ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall),
     unord (ordE sf') (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall), Γ, fun _ => True,
     fun items perClause known hst' => ?_, hCmp, trivial, ?_, hΓ,
-    (fun x hx => List.mem_flatMap.2 ⟨x, hx, by simp [cauObl, supObl] <;> first | exact Or.inl rfl | exact Or.inr rfl | rfl | simp⟩), ?_, hSame, fun i => by
-      obtain ⟨ev, hev, he, ha⟩ := (htpk i [tpv i]).2 rfl
+    (fun x hx => List.mem_flatMap.2 ⟨x, hx, by simp [cauObl, supObl] <;> first | exact Or.inl rfl | exact Or.inr rfl | rfl | simp⟩), ?_, hSame, fun hU i => by
+      obtain ⟨ev, hev, he, ha⟩ := htpk2 hU i
       exact ⟨ev, (hnum "_tp" htpn htpo i ev he).1 hev, he, ha⟩, fun n hs hno i ev he => (hnum n hs hno i ev he),
     H, ?_, fun i ev he hnl => by
       obtain ⟨n, hn1, hn2, hn3⟩ := hevn _ he hnl
@@ -302,7 +303,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
       (mkNames_agree hoksf hnb hvs hcalls fun op p h => by obtain ⟨q, hq⟩ := h; exact hoksf.cmpNum op q p hq)
       hso hrel hcmp (by rw [← hso, (hstep hok0).2.2]; exact hReord) (harT)
       (fun i ev he => (hnum "_tp" htpn htpo i ev he).symm.trans (htpE i ev he))
-      (fun i r ⟨ev, hev, he, ha⟩ => ⟨ev, (htpE i ev he).2 hev, he, ha⟩) (fun k r hr => (htpk k r).1 hr) hge hΓ
+      (fun i r ⟨ev, hev, he, ha⟩ => ⟨ev, (htpE i ev he).2 hev, he, ha⟩) (fun k r hr => htpk k r hr) hge hΓ
       (fun a x hx hne => mkNames_rel_unique (D := DO) hoksf hoff hoffb hDO (hnumCS x hx).1 hne)
       (fun a x hx hne => mkNames_rel_unique (D := DO) hoksf hoff hoffb hDO (hnumCS x hx).2 hne)
       he hc (fun x hx => (heldArgs_mem (compile_reserved hcomp).2.2.1 hcl hecl he x hx).1) hr hrr hro

@@ -19,6 +19,10 @@ variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names Efc.TVar V} {l : Efc.
   {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
   {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
 
+/-- The formula has an effect whose held table is marked: only then are the `_tp` events read. -/
+def TpUsed (tnf : Enf.TNFormula) : Prop :=
+  ∃ cl ∈ tnf.clauses, ∃ e ∈ cl.effects, (EF.Effect.held e).any (·.marker) = true
+
 /-- **The rule `rd` of the program is the one compiled from the effect `e`** of a clause of `tnf`. -/
 def EffRule {S : Sem V} (M : EFNames V) (σA : Str S.voc.toSignature) (known : List String) (pg : EF.Program)
     (tnf : Enf.TNFormula) (e : Enf.Effect) (rd : EF.RuleDef) : Prop :=
@@ -101,7 +105,7 @@ theorem covered_one (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = tr
         ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
           (cr.when = .now → rd.validate = none))
     (hS : ∀ r ∈ pg.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger))
-    (htpIn : ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i])
+    (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i])
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
@@ -147,7 +151,8 @@ theorem covered_one (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = tr
     fun hl n w hs => rule_signed hof hA
       (hev rd.event (by rw [hof.2.1.1]; rfl) hof.2.1.2)
       (sup_nob S hC hsup hcl' he hre href hΓ hinj hinj') hl _ n w hs
-  have hstart := hstart_of htpIn ((EF.Effect.held e).any (·.marker))
+  have hstart := fun i (hb : (EF.Effect.held e).any (·.marker) = true) =>
+    hstart_of (htpIn ⟨cl, hcl', e, he, hb⟩) _ i hb
   cases hh : EF.Effect.held e with
   | none =>
     exact covered_clause S table hok hr hF hp hk hAr hC hid hσ hec hτ _ htσ ht hre known href hok0 hoksf
@@ -189,7 +194,7 @@ theorem covered_main (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
         ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
           (cr.when = .now → rd.validate = none))
     (hS : ∀ r ∈ pg.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger))
-    (htpIn : ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i])
+    (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i])
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
@@ -247,7 +252,7 @@ theorem covered_let (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = tr
         ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
           (cr.when = .now → rd.validate = none))
     (hS : ∀ r ∈ pg.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger))
-    (htpIn : ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i])
+    (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i])
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
@@ -300,7 +305,7 @@ theorem let_obl (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
         ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
           (cr.when = .now → rd.validate = none))
     (hS : ∀ r ∈ pg.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger))
-    (htpIn : ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i])
+    (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i])
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
