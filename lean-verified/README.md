@@ -832,6 +832,12 @@ is left relates them to the formula the compiler was given.
   `since_let_body_means` (`LetMeaning.lean`) give `LetMeansFor` of the let's own body from the
   engine's run, composing the kept/dropped switch meaning with the switch→body lemmas; what is
   left for EndC2 is to instantiate their side conditions from the compiler's exported facts.
+  `now_let_compiled`, `once_let_compiled`, `since_let_compiled` (`LetAssembly.lean`) do that
+  from `rebuildNow`/`rebuildTable` (with `rebuildTable_once_obl`/`_since_obl`: an obligated
+  table's switch is the normalized trigger of its replayed body, made past-only as it is),
+  `compileLet`, the replayed body's link to the let's body (`F.beq`, plain), `letVarsOne`
+  (`LetVars.lean`) and `switchReservedOk`; what remains per let is the run's placement facts
+  (kept/dropped, `c2_global`) and that the numbering keeps parameters apart.
   `kept_once_means` and `kept_since_means` do the same for tables (held tables have no obligation:
   `compileChecked` checks `heldObl`, which `checked_main` returns). The theorems take the engine's window as `hwin : winOf ws p' = winNat d'.window`, which
   `winOf_table` (`WindowLoad.lean`) proves: the loader's windows are one per table without lag
