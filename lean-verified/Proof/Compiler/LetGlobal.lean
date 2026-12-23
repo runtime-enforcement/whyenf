@@ -91,6 +91,39 @@ theorem let_numbered {s0 sf : Load.St} {l : Efc.Core.Loaded} {d' : EF.LetDef}
   · obtain ⟨-, p, -, -, hn, -⟩ := hfo
     rw [hn]; rfl
 
+/-- What `oblNamesOk` checks: a let's name is not the name of an obligation of a let. -/
+theorem oblNamesOk_apart {tnf : Enf.TNFormula} (h : EF.oblNamesOk tnf = true) {x y : String}
+    (hx : x ∈ tnf.letNames) (hy : y ∈ tnf.letNames) :
+    EF.san x ≠ EF.san ("Cau_" ++ y) ∧ EF.san x ≠ EF.san ("Sup_" ++ y) := by
+  have hnd := of_decide_eq_true h
+  rw [List.nodup_flatMap] at hnd
+  obtain ⟨h1, h2⟩ := hnd
+  by_cases hxy : x = y
+  · subst hxy
+    have := h1 x hx
+    simp only [List.nodup_cons, List.mem_cons, List.mem_singleton, not_or, List.not_mem_nil,
+      not_false_eq_true, List.nodup_nil, and_true] at this
+    exact ⟨this.1.1, this.1.2⟩
+  · haveI : Std.Symm (Function.onFun List.Disjoint fun x : String =>
+        [EF.san x, EF.san ("Cau_" ++ x), EF.san ("Sup_" ++ x)]) := ⟨fun a b hab => List.Disjoint.symm hab⟩
+    have hd := h2.forall hx hy hxy
+    refine ⟨fun e => hd (List.mem_cons_self) (by rw [e]; simp), fun e => hd (List.mem_cons_self) (by rw [e]; simp)⟩
+
+/-- An item of the program that is not an aggregation has no order. -/
+theorem order_none_of_item {pg : EF.Program} {sf : Load.St}
+    (hord : ∀ n o, sf.orders.find n = some o → ∃ it ∈ pg.items, LoadProof.aggName it = some n)
+    (hndp : (pg.items.map EF.Item.defName).Nodup) {it' : EF.Item} (hit : it' ∈ pg.items)
+    (hna : LoadProof.aggName it' = none) : sf.orders.find it'.defName = none := by
+  cases h : sf.orders.find it'.defName with
+  | none => rfl
+  | some o =>
+    obtain ⟨it, hit2, ha⟩ := hord _ o h
+    have hdn : it.defName = it'.defName := by
+      cases it <;> simp only [LoadProof.aggName, Option.some.injEq, reduceCtorEq] at ha <;>
+        simp [EF.Item.defName, ha]
+    have := List.inj_on_of_nodup_map hndp hit2 hit hdn
+    subst this; rw [hna] at ha; cases ha
+
 section glue
 open Paper LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace Front
 
@@ -144,7 +177,7 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
         ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
           (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hτ : (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ = σP.τ) (hτA : σA.τ = σP.τ)
-    (horderL : ∀ x ∈ tnf'.letNames, sf.orders.find (EF.san x) = none)
+    (hord : ∀ n o, sf.orders.find n = some o → ∃ it ∈ pg.items, LoadProof.aggName it = some n)
     {Γ : Set (Logic.Obl S.voc)}
     {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
     (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
@@ -196,11 +229,15 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
       ∀ r, AMap.find reps tl1.name = some r → ∃ g : Enf.TF, F.beq d.body g = true ∧ g.plain = true ∧
         F.beq g r.2.2.2 = true ∧ (Enf.stripExists r.2.2.2).plain = true ∧
         EF.letVarsOne d.args r.2.2.2 tl = true := fun reps h r hr => hrep reps h r (by rw [← hn1]; exact hr)
-  have hev : ∀ (n : String), n = EF.san d.name → (sf.numbers.find n).isSome →
+  have hev : ∀ it' ∈ pg.items, LoadProof.aggName it' = none → it'.defName = EF.san d.name →
+      (sf.numbers.find it'.defName).isSome →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = N.ev d.name →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i) := by
-    rintro n rfl hs i ev he
-    exact hnum _ hs (horderL d.name hmem') i ev (by rw [he, hNev])
+    intro it' hit' hna hn hs i ev he
+    rw [hn] at hs
+    have ho := order_none_of_item hord hndp hit' hna
+    rw [hn] at ho
+    exact hnum _ hs ho i ev (by rw [he, hNev])
   obtain ⟨hres1, hres2, hres3⟩ := switchReservedOk_spec hsr htl
   cases sw with
   | now pos =>
@@ -219,7 +256,8 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
         have := congrArg EF.LetDef.name (hir.1 d0.clause); simpa using this
       have hload := hitems _ hd'
       refine .inl ⟨d', hir, hload, fun i => hSame _ hd' _ (by simp [EF.Item.clauses]) i,
-        hev _ (by rw [hname', hd0n]) (let_numbered hload)⟩
+        hev _ hd' rfl (by simp [EF.Item.defName, hname', hd0n])
+          (by simpa [EF.Item.defName] using let_numbered hload)⟩
     · refine .inr ⟨?_, hrows d0 hit hkd⟩
       cases hf : d0.isFilter
       · rfl
@@ -246,7 +284,8 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
         (hrep _ (.inr rfl)) htl0a hsw (hres2 _ _ hsw) hrun sgn hsm hok0 hoksf hAg hR hir hdl hdef
         (fun i => hSame _ hd' _ (by simp [EF.Item.clauses]) i) hτ hτA
         (fun p' hp' => winOf_table hoksf hndp hwl hw hd' hlag' hnump hp') hΓ hinj hinj'
-        (hev d'.name (by rw [hname', hd0n]) (by rw [hnump]; rfl)) hxo
+        (hev _ hd' rfl (by simp [EF.Item.defName, hname', hd0n])
+          (by simp [EF.Item.defName, hnump])) hxo
     | _ => simp [KindOf] at hkind
   | since iv lt rt =>
     have htn : tl.name = d.name := by rw [(rebuildNow_table hrb hsw (fun _ h => by cases h)).1, hn1, htl0n]
@@ -270,7 +309,8 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
         (fun i => hSame _ hd' _ (by simp [EF.Item.clauses]) i)
         (fun rm' hrm i => hSame _ hd' rm' (by simp [EF.Item.clauses, hrm]) i) hτ hτA
         (fun p' hp' => winOf_table hoksf hndp hwl hw hd' hlag' hnump hp') hΓ hinj hinj'
-        (hev d'.name (by rw [hname', hd0n]) (by rw [hnump]; rfl)) hxo
+        (hev _ hd' rfl (by simp [EF.Item.defName, hname', hd0n])
+          (by simp [EF.Item.defName, hnump])) hxo
     | _ => simp [KindOf] at hkind
   | _ =>
     have := (rebuildNow_table hrb hsw (fun _ h => by cases h)).2.2.2.2 (.inr (.inr hneed))
