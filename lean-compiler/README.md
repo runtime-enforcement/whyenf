@@ -427,8 +427,10 @@ programs of the fragment pass. An aggregation is related by its result and group
 under the enclosing binders, and its terms and body under the pairing, by position, of the two
 scopes (`aggScope`: the group variables, then the variables of the terms and the body, without
 repeats), in which the group variables must be related too (`convertVars` renames the local
-variables of an aggregation freshly). Constants that are floats are refused (`Dom.same`: Lean
-cannot relate the equality of floats), which leaves 14 programs with aggregations out.
+variables of an aggregation freshly). Float constants are related when their bits are equal
+(`Dom.same`); the proof (`dom_same`, `Proof/Front/AlphaTr.lean`) assumes that floats with the
+same bits are the same float, the assumption `DomOk` already makes (Lean's `Float` is opaque).
+This brought 10 programs with float aggregations into the fragment (130 of 191).
 `in-fragment` then runs `lformulaChecked` (`Efc/Normalize.lean`): `lformula` with a check after
 each pass but `pushNegs` and `pushQuants` (which are proved): its result keeps the meaning as
 `passOk` checks it (α-equivalent without types, `pred'` and `flet'`, which the spec reads as

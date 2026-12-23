@@ -283,7 +283,7 @@ theorem extend_equiv {Voc : Vocabulary} (σ : Str Voc.toSignature) (e : Voc.ℰ)
   exact propext (h.2 σ v j).symm
 
 /-- `acSimplify` on the lets' bodies, checked by `passOk`, keeps the structures they extend. -/
-theorem letsB_ac {X : Set String} (hvar : VarInj N X) : ∀ {lets : List (LetDef TVar)} {L : List (LetB S.voc)},
+theorem letsB_ac {X : Set String} (hvar : VarInj N X) (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b) : ∀ {lets : List (LetDef TVar)} {L : List (LetB S.voc)},
     (∀ d ∈ lets, (∀ x ∈ (F.allVars (F.spec (Efc.erase d.body)) : List String), x ∈ X) ∧
       ∀ x ∈ (F.allVars (F.spec (Efc.erase (acSimplify d.body))) : List String), x ∈ X) →
     (∀ d ∈ lets, passOk d.body (acSimplify d.body) = true) → letsB (liftN N) lets = some L →
@@ -301,9 +301,9 @@ theorem letsB_ac {X : Set String} (hvar : VarInj N X) : ∀ {lets : List (LetDef
       | some L1 =>
         simp only [letsB] at hr
         simp [hb, hr, pure] at h; subst h
-        obtain ⟨B', hB', hq⟩ := pass_equiv hvar (hX d List.mem_cons_self).1 (hX d List.mem_cons_self).2
+        obtain ⟨B', hB', hq⟩ := pass_equiv hvar hfl (hX d List.mem_cons_self).1 (hX d List.mem_cons_self).2
           (hp d List.mem_cons_self) hb
-        obtain ⟨L1', h1', hn1, he1⟩ := letsB_ac hvar (fun d' hd' => hX d' (List.mem_cons_of_mem _ hd'))
+        obtain ⟨L1', h1', hn1, he1⟩ := letsB_ac hvar hfl (fun d' hd' => hX d' (List.mem_cons_of_mem _ hd'))
           (fun d' hd' => hp d' (List.mem_cons_of_mem _ hd'))
           (by simpa [letsB] using hr)
         refine ⟨((liftN N).ev d.name, d.args.map fun p => (liftN N).var p.1, B') :: L1', ?_, ?_, fun σ => ?_⟩
@@ -323,6 +323,7 @@ variable {V : Type} {S : EnfflashCore.Sem V} {N : Names String V}
     structure without events of the lets' names, `□ (let L in φ')` gives the formula given (typed,
     variables numbered by name) at `0`. Lifted lets need numbers of the arity of their columns. -/
 theorem front_sound {m : Bool} {f : TyFormula} (hvar : VarInj N {x | x ∈ (frontNames false m f).1})
+    (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b)
     (hev : EvInj N {e | e ∈ (frontNames false m f).2})
     {lf : LFormula TVar} (h : lformulaChecked false m f = .ok lf) {φ : UFormula S.voc}
     (hφ : formula (liftN N) f = some φ)
@@ -341,12 +342,12 @@ theorem front_sound {m : Bool} {f : TyFormula} (hvar : VarInj N {x | x ∈ (fron
         acSimplify (simplify (pushQuants [] f5)), g, acSimplify g, stripAlways (acSimplify g)] ++
         lets.map (·.body) ++ lets.map (acSimplify ·.body)) => stageVars_mem (lets := lets) hh
   obtain ⟨ψ1, e1, q1⟩ := formula_push (N := liftN N) f true hφ
-  obtain ⟨ψ2, e2, q2⟩ := pass_equiv hvar (M (by simp)).2 (M (by simp)).2 p1 e1
-  obtain ⟨ψ3, e3, q3⟩ := pass_equiv hvar (M (by simp)).2 (M (by simp)).2 p2 e2
-  obtain ⟨ψ4, e4, q4⟩ := pass_equiv hvar (M (by simp)).2 (M (by simp)).2 p3 e3
-  obtain ⟨ψ5, e5, q5⟩ := pass_equiv hvar (M (by simp)).2 (M (by simp)).2 p4 e4
+  obtain ⟨ψ2, e2, q2⟩ := pass_equiv hvar hfl (M (by simp)).2 (M (by simp)).2 p1 e1
+  obtain ⟨ψ3, e3, q3⟩ := pass_equiv hvar hfl (M (by simp)).2 (M (by simp)).2 p2 e2
+  obtain ⟨ψ4, e4, q4⟩ := pass_equiv hvar hfl (M (by simp)).2 (M (by simp)).2 p3 e3
+  obtain ⟨ψ5, e5, q5⟩ := pass_equiv hvar hfl (M (by simp)).2 (M (by simp)).2 p4 e4
   obtain ⟨ψ6, e6, q6⟩ := push_top hvar (M (by simp)).1 hone5 e5
-  obtain ⟨ψ7, e7, q7⟩ := pass_equiv hvar (M (by simp)).2 (M (by simp)).2 p6 e6
+  obtain ⟨ψ7, e7, q7⟩ := pass_equiv hvar hfl (M (by simp)).2 (M (by simp)).2 p6 e6
   set f7 := acSimplify (simplify (pushQuants [] f5))
   have hid : ∀ x y : TVar, VarLike.ident x = VarLike.ident y → (liftN N).var x = (liftN N).var y := by
     intro x y e; show N.var x.1 = N.var y.1; rw [show x.1 = y.1 from e]
@@ -361,9 +362,9 @@ theorem front_sound {m : Bool} {f : TyFormula} (hvar : VarInj N {x | x ∈ (fron
       fun d hd => List.mem_append_right _ (List.mem_map_of_mem hd)⟩
   obtain ⟨-, -, good⟩ := pull_sem hid _ hinjV hev _ f7 0 lets g n' hrun hpre
   obtain ⟨L, ψ, hL, hψ, hfvψ, -, -, hrel⟩ := good ψ7 e7
-  obtain ⟨ψa, ea, qa⟩ := pass_equiv hvar (M (by simp)).2 (M (by simp)).2 pg hψ
+  obtain ⟨ψa, ea, qa⟩ := pass_equiv hvar hfl (M (by simp)).2 (M (by simp)).2 pg hψ
   obtain ⟨φ', ef, hfvs, hs⟩ := stripAlways_sat (acSimplify g) ea
-  obtain ⟨L', hL', hnames, hext⟩ := letsB_ac hvar
+  obtain ⟨L', hL', hnames, hext⟩ := letsB_ac hvar hfl
     (fun d hd => ⟨(M (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hd)))).2,
       (M (List.mem_append_right _ (List.mem_map_of_mem (f := fun d : LetDef TVar => acSimplify d.body) hd))).2⟩)
     pbodies hL

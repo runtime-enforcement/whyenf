@@ -165,7 +165,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
   obtain ⟨-, -, -, items, -, hord, hnd, hkept, hid, hid2, -, hst0, hnonlet, hndp, hcore⟩ := compile_ref_dropped (S := S) hcomp
   obtain ⟨pc0, known0, hst0⟩ := hst0
   have hnb : sf'.names.size < 2 ^ 32 := lt_of_le_of_lt (hoff "") (hoffb "")
-  refine readback_sound_loaded S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hev hlf hcf hrv hmr hφ
+  refine readback_sound_loaded S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hfloat hev hlf hcf hrv hmr hφ
     harl hn hLN hAdm hAr hF (by rw [liftN_strNames]; exact domOk_namesOf _ hfloat)
     (by rw [liftN_strNames]; exact namesOf_compat _) har har' hextra
     (fun o ho o' ho' e => by

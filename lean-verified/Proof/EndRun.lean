@@ -38,7 +38,7 @@ include hok hA hp hk hflow hstab hι hcs
     `readback_sound_compiled`, with the derivation of each run from `run_derivation`. -/
 theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
     {N : Names String V} {mo : Bool} {f0 : Efc.TyFormula} {tnf : Efc.Enf.TNFormula}
-    (hvar : Front.VarInj N {x | x ∈ (Efc.frontNames false mo f0).1})
+    (hvar : Front.VarInj N {x | x ∈ (Efc.frontNames false mo f0).1}) (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b)
     (hev : EvInj N {e | e ∈ (Efc.frontNames false mo f0).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)})
     {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked false mo f0 = .ok lf)
     {sg : Efc.Sig} {py : Option String} {tnf' : Efc.Enf.TNFormula} {pg : Efc.EF.Program}
@@ -131,7 +131,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
   obtain ⟨-, hchk, hha, hobk, hsfr, hsup, hlr⟩ := compile_reserved hcomp
   have hmrT : tnf'.mainReplay = some ((b, allowTable, held), m, f, d) := hmr0.trans hmr
   have hrf := compileFront_recipes hcf hrv
-  obtain ⟨L, φL, hLB, hφL, -, -⟩ := front_sound hvar (fun a ha b' hb => hev a (.inl ha) b' (.inl hb)) hlf hφ (fun d hd _ => harl d hd)
+  obtain ⟨L, φL, hLB, hφL, -, -⟩ := front_sound hvar hfl (fun a ha b' hb => hev a (.inl ha) b' (.inl hb)) hlf hφ (fun d hd _ => harl d hd)
   have hinjR : ∀ r dr p, (r, dr) ∈ tnf'.letChecks → p ∈ r.parts → Set.InjOn (liftN N).var (Vs p.body) := by
     intro r dr p hrd hp
     obtain ⟨ho, d0, hd0, -, hv⟩ := (recipesFrontOk_spec hrf).2.2 r dr hrd p hp
@@ -143,7 +143,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
   simp only [Efc.frontOutOk, Bool.and_eq_true] at hout
   have hpl0 : lf.formula.plain = true := hout.1.1.1.2
   have hfeq : formula (S := S) (liftN N) lf.formula = formula (liftN N) f := link_formula hN hbeq hpl0
-  refine readback_sound_compiled S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hev hlf hcf hφ (fun d hd _ => harl d hd)
+  refine readback_sound_compiled S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hfl hev hlf hcf hφ (fun d hd _ => harl d hd)
     hn hLN hAdm hAr ?_
   intro φ' hφ' ρ hρ hadm hall
   have hφf : formula (S := S) (liftN N) f = some φ' := hfeq ▸ hφ'

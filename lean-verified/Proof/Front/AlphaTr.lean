@@ -14,6 +14,7 @@ open Paper
 
 variable {V : Type} {S : EnfflashCore.Sem V} {ν : Type} [Efc.VarLike ν] [LawfulBEq ν] {N : Names ν V}
   {X : Set ν} (hinj : ∀ x ∈ X, ∀ y ∈ X, N.var x = N.var y → x = y)
+  (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b)
 
 /-- The variables of `env` are in `X`. -/
 def EnvIn (X : Set ν) (env : List (ν × ν)) : Prop := ∀ p ∈ env, p.1 ∈ X ∧ p.2 ∈ X
@@ -34,10 +35,12 @@ theorem vrel_rel : ∀ (env : List (ν × ν)) (x y : ν), EnvIn X env → x ∈
       exact .inr ⟨fun h => h1 (hinj x hx a hab.1 h), fun h => h2 (hinj y hy b hab.2 h),
         vrel_rel env x y (fun p hp => he p (List.mem_cons_of_mem _ hp)) hx hy h3⟩
 
+include hfl in
 theorem dom_same {d d' : Efc.Dom} (h : Efc.Dom.same d d' = true) : d = d' := by
   cases d <;> cases d' <;> simp_all [Efc.Dom.same]
+  exact hfl _ _ h
 
-include hinj in
+include hinj hfl in
 mutual
 theorem term_alpha (env : List (ν × ν)) (he : EnvIn X env) : ∀ (t t' : Efc.Term ν),
     (∀ x ∈ Efc.Term.allVars t, x ∈ X) → (∀ x ∈ Efc.Term.allVars t', x ∈ X) → Efc.Term.alpha env t t' = true →
@@ -45,7 +48,7 @@ theorem term_alpha (env : List (ν × ν)) (he : EnvIn X env) : ∀ (t t' : Efc.
   | .var x, .var y, hX, hX', h => .var (vrel_rel hinj env x y he (hX x (by simp [Efc.Term.allVars]))
       (hX' y (by simp [Efc.Term.allVars])) h)
   | .const d, .const d', _, _, h => by
-    have : d = d' := dom_same (by simpa [Efc.Term.alpha] using h)
+    have : d = d' := dom_same hfl (by simpa [Efc.Term.alpha] using h)
     subst this; exact .const _
   | .app f ts, .app f' ts', hX, hX', h => by
     simp only [Efc.Term.alpha, Bool.and_eq_true, beq_iff_eq] at h
@@ -108,7 +111,7 @@ theorem pairs_rel (env : List (ν × ν)) (he : EnvIn X env) : ∀ (l1 l2 : List
   | [], _ :: _, _, _, h | _ :: _, [], _, _, h => by simp [Efc.pairsRel] at h
 
 set_option maxHeartbeats 1000000 in
-include hinj in
+include hinj hfl in
 mutual
 theorem form_alpha (env : List (ν × ν)) (he : EnvIn X env) : ∀ (f g : Efc.Form ν Unit) {φ : UFormula S.voc},
     (∀ x ∈ Efc.Form.allVars f, x ∈ X) → (∀ x ∈ Efc.Form.allVars g, x ∈ X) → Efc.Form.alpha env f g = true → form N f = some φ →
@@ -122,20 +125,20 @@ theorem form_alpha (env : List (ν × ν)) (he : EnvIn X env) : ∀ (f g : Efc.F
   | .eqConst t d, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true, Bool.and_eq_true] at h
     rename_i t' d'
-    have : d = d' := dom_same h.2
+    have : d = d' := dom_same hfl h.2
     subst this
     simp only [form, Option.some.injEq] at hf; subst hf
-    exact ⟨_, rfl, .eq _ _ (term_alpha hinj env he t t' (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h.1)⟩
+    exact ⟨_, rfl, .eq _ _ (term_alpha hinj hfl env he t t' (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h.1)⟩
   | .pred p ts, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨rfl, h⟩ := h
     simp only [form, Option.some.injEq] at hf; subst hf
-    exact ⟨_, rfl, .pred _ _ (terms_alpha hinj env he _ _ (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h)⟩
+    exact ⟨_, rfl, .pred _ _ (terms_alpha hinj hfl env he _ _ (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h)⟩
   | .pred' p ts _, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨rfl, h⟩ := h
     simp only [form, Option.some.injEq] at hf; subst hf
-    exact ⟨_, rfl, .pred _ _ (terms_alpha hinj env he _ _ (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h)⟩
+    exact ⟨_, rfl, .pred _ _ (terms_alpha hinj hfl env he _ _ (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h)⟩
   | .flet n ty vs a b, g, φ, hX, hX', h, hf | .flet' n ty vs a b, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     rename_i n' ty' vs' a' b'
@@ -189,7 +192,7 @@ theorem form_alpha (env : List (ν × ν)) (he : EnvIn X env) : ∀ (f g : Efc.F
       exact pairs_rel hinj _ heS gs gs' (fun z hz => hX z (by simp [Efc.Form.allVars, hz]))
         (fun z hz => hX' z (by simp [Efc.Form.allVars, hz])) hg'
     · rw [← envN_zip]
-      exact .cons (term_alpha hinj _ heS t t' (fun z hz => hX z (by simp [Efc.Form.allVars, hz]))
+      exact .cons (term_alpha hinj hfl _ heS t t' (fun z hz => hX z (by simp [Efc.Form.allVars, hz]))
         (fun z hz => hX' z (by simp [Efc.Form.allVars, hz])) ht) .nil
     · rw [← envN_zip]; exact ex
   | .top ys op ts gs a, g, φ, hX, hX', h, hf => by
@@ -222,7 +225,7 @@ theorem form_alpha (env : List (ν × ν)) (he : EnvIn X env) : ∀ (f g : Efc.F
       exact pairs_rel hinj _ heS gs gs' (fun z hz => hX z (by simp [Efc.Form.allVars, hz]))
         (fun z hz => hX' z (by simp [Efc.Form.allVars, hz])) hg'
     · rw [← envN_zip]
-      exact terms_alpha hinj _ heS ts ts' (fun z hz => hX z (by simp [Efc.Form.allVars, hz]))
+      exact terms_alpha hinj hfl _ heS ts ts' (fun z hz => hX z (by simp [Efc.Form.allVars, hz]))
         (fun z hz => hX' z (by simp [Efc.Form.allVars, hz])) ht
     · rw [← envN_zip]; exact ex
   | .neg a, g, φ, hX, hX', h, hf => by
@@ -359,12 +362,12 @@ theorem disj_alpha (env : List (ν × ν)) (he : EnvIn X env) : ∀ (fs gs : Lis
   | [_], _ :: _ :: _, _, _, _, h, _ | _ :: _ :: _, [_], _, _, _, h, _ => by simp [Efc.F.alphaList] at h
 end
 
-include hinj in
+include hinj hfl in
 /-- **A result of `convertVars` that passes the check means what its input means.** -/
 theorem convert_equiv {f g : Efc.F ν Unit} (hfX : ∀ x ∈ Efc.F.allVars f, x ∈ X)
     (hgX : ∀ x ∈ Efc.F.allVars g, x ∈ X) (h : Efc.F.alpha [] f g = true) {φ : UFormula S.voc}
     (hf : formula N f = some φ) : ∃ ψ, formula N g = some ψ ∧ Equiv φ ψ := by
-  obtain ⟨ψ, hg, ha⟩ := formula_alpha hinj [] (fun p hp => by cases hp) f g hfX hgX h hf
+  obtain ⟨ψ, hg, ha⟩ := formula_alpha hinj hfl [] (fun p hp => by cases hp) f g hfX hgX h hf
   exact ⟨ψ, hg, alpha_equiv ha⟩
 
 end EnfflashVerified.Front

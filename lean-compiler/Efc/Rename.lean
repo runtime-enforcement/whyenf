@@ -10,11 +10,12 @@ namespace Efc
 
 variable {ν : Type} [VarLike ν]
 
-/-- Equal constants, provably: integers and strings (floats are compared by bits elsewhere, which
-    Lean cannot relate to their equality; the check refuses them). -/
+/-- Equal constants: integers and strings, and floats with the same bits (which the proofs
+    assume to be the same float: Lean's `Float` is opaque). -/
 def Dom.same : Dom → Dom → Bool
   | .int a, .int b => a == b
   | .str a, .str b => a == b
+  | .float a, .float b => a.toBits == b.toBits
   | _, _ => false
 
 /-- No variable twice. -/

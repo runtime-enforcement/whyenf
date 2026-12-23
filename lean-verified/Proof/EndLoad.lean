@@ -49,7 +49,7 @@ include hok hA hp hk hflow hstab hι hcs
     compression drops come from their clause. -/
 theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
     {N : Names String V} {mo : Bool} {f0 : Efc.TyFormula} {tnf : Efc.Enf.TNFormula}
-    (hvar : Front.VarInj N {x | x ∈ (Efc.frontNames false mo f0).1})
+    (hvar : Front.VarInj N {x | x ∈ (Efc.frontNames false mo f0).1}) (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b)
     (hev : EvInj N {e | e ∈ (Efc.frontNames false mo f0).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)})
     {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked false mo f0 = .ok lf)
     {sg : Efc.Sig} {py : Option String} {tnf' : Efc.Enf.TNFormula} {pg : Efc.EF.Program}
@@ -139,7 +139,7 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
     rw [hsf] at hrun'; cases hrun'; rfl
   subst hsf'
   obtain ⟨N0, hN1, hN2, hNI0⟩ := hNI items perClause known hst
-  refine readback_sound_run S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hev hlf hcf hrv hmr hφ
+  refine readback_sound_run S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hfl hev hlf hcf hrv hmr hφ
     harl hn hLN hAdm hAr hF hN hC har har' hextra hdisL hfunL hinj hinj' hXs hok0 hoksf hAg h0
     (Q := fun σA => ∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ pg.items.map EF.Item.defName →
       ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0) (known := known)

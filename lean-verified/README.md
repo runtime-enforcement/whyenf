@@ -1152,6 +1152,10 @@ is left relates them to the formula the compiler was given.
   groups then the result (`agg_cols`). Logic: an aggregation occurs in its formula with both
   polarities (`OccP` of `.agg`, `sat_mono`; the compiler's `Form.occs` now lists them so).
   Top-k aggregation lets stay outside the fragment (1 program). Fragment: 120 of 191.
+- **Float constants in the α check.** `Dom.same` relates floats with equal bits; `convert_equiv`,
+  `pass_equiv`, `front_equiv`, `front_sound` and the `readback_sound_*` theorems take the
+  hypothesis `hfl : ∀ a b : Float, a.toBits = b.toBits → a = b` (the one `endToEnd` already
+  assumes for `DomOk`, so the top-level statement is unchanged). Fragment: 130 of 191.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The

@@ -71,11 +71,12 @@ end
 /-- **The front end** (`convertVars`, `typeFormula`): a typed formula that passes its check
     means what the formula given means. -/
 theorem front_equiv {X : Set String} (hinj : ∀ x ∈ X, ∀ y ∈ X, N.var x = N.var y → x = y)
+    (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b)
     {f : Efc.Formula} {g : Efc.TyFormula} (hfX : ∀ x ∈ Efc.F.allVars f, x ∈ X)
     (hgX : ∀ x ∈ Efc.F.allVars (Efc.erase g), x ∈ X)
     (h : Efc.frontOk f g = true) {φ : UFormula S.voc} (hf : formula N f = some φ) :
     ∃ ψ, formula (liftN N) g = some ψ ∧ Equiv φ ψ := by
-  obtain ⟨ψ, hg, he⟩ := convert_equiv hinj hfX hgX h hf
+  obtain ⟨ψ, hg, he⟩ := convert_equiv hinj hfl hfX hgX h hf
   exact ⟨ψ, by rw [formula_erase]; exact hg, he⟩
 
 end EnfflashVerified.Front
