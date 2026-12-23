@@ -1999,7 +1999,7 @@ def droppedPlain (sg : Sig) (tnf : TNFormula) (pg : Program) : Bool :=
   | .error _ => true
 
 /-- The body of a one-part recipe is its let's body in the main replay's map, or the let's body is
-    `once I` of it with `I` starting at `0` (`once_lift`); the recipe has the let's parameters, and
+    `once I` of it with `I` starting at `0` for a causing recipe (`once_lift`); the recipe has the let's parameters, and
     its body is plain. -/
 def recipeBodiesOk (tnf : TNFormula) : Bool :=
   match tnf.mainReplay with
@@ -2007,7 +2007,8 @@ def recipeBodiesOk (tnf : TNFormula) : Bool :=
     match r.parts, AMap.find m r.name with
     | [p], some ld => r.args == ld.args && p.body.plain && (F.beq p.body ld.body ||
         match ld.body.form with
-        | .once i g => F.beq g p.body && (match Enf.Interval.left i with | Span.second 0 => true | _ => false)
+        | .once i g => F.beq p.body g && Enftype.isCausable p.t &&
+            (match Enf.Interval.left i with | Span.second 0 => true | _ => false)
         | _ => false)
     | [_], none => false
     | _, _ => true
@@ -2032,6 +2033,22 @@ def oblRecipesOk (tnf : TNFormula) : Bool :=
             match r.parts, r.extra with
             | [p], none => Enftype.isCausable p.t == b
             | _, _ => false)
+
+/-- The obligations that the revalidated `t'` raises have the polarities that `revalidate`
+    asked meanings for (`letPols tnf`) and are those of lets of `lf`; the lets of `lf` have
+    distinct parameter names; the body of each part of a recipe has one type for each variable
+    name and only variables of a let of `lf` of the recipe's name (its body's or parameters). -/
+def recipesFrontOk (lf : LFormula TVar) (tnf t' : TNFormula) : Bool :=
+  (oblPols t').all (fun xb => (letPols tnf).contains xb && lf.lets.any (·.name == xb.1)) &&
+  lf.lets.all (fun d => decide (d.args.map (·.1.1)).Nodup) &&
+  t'.letChecks.all fun (r, _) => r.parts.all fun p => oneTypeEach p.body && lf.lets.any fun d =>
+    d.name == r.name && (F.allVars p.body).all fun v => (F.allVars d.body).contains v || d.args.any (·.1 == v)
+
+/-- `recipesFrontOk` on the result of `revalidate`. -/
+def recipesFrontAll (sg : Sig) (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
+  match revalidate sg tnf true with
+  | .ok t' => recipesFrontOk lf tnf t'
+  | .error _ => true
 
 /-- `compile`, on the clauses that `revalidate` rebuilds. -/
 def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : Bool := false) :
@@ -2102,6 +2119,7 @@ def compileFront (sg : Sig) (py : Option String) (lf : LFormula TVar) (tnf : TNF
   if !linkOk lf tnf then throw "the enforcement result is not that of the formula"
   if !polsFrontOk lf tnf then throw "the polarities of the lets are not closed"
   if !letVarsOk sg lf tnf then throw "the variables of a let are not those of its parameters"
+  if !recipesFrontAll sg lf tnf then throw "an obligation or recipe is not of a let of the formula"
   compileChecked sg py tnf (strict := true)
 
 end EF
