@@ -398,6 +398,15 @@ past-only switch, which does not wait for the future its obligation makes false)
 replay. Of the 188 benchmarks that compile, 140 passed this check; the 48 others all have such a
 let (`Exists…`, e.g. the violation of `P IMPLIES EVENTUALLY Q`): covering them needs the logic to
 read a suppression obligation of such a let as its body made false, not its row absent.
+Such a let is now accepted when its past-only switch over-approximates its body
+(`makePastOnly true` is `F.beq`-equal to `pastUnder false` and plain); it is marked
+`TLet.future` (`exactClause := false`), its rows then contain the body's models, and the proof
+reads it in a structure where it has exactly its body's models (`../lean-verified/README.md`,
+"Lets that read the future"). `compileFront` then checks `futureOk` (`Compile.lean`): plain
+triggers that read the future lets and their causation only positively and their suppression
+only negatively, effects that act on none of them except to cause a suppression, let bodies and
+held-let bodies that name none of them (`futFree`, `heldFree`), no other let with the sanitized
+name of one, distinct let names. Its error message names the failing conditions (`futureWhy`).
 
 Strict mode also asks a proved meaning of every let that occurs, in the main formula or (through
 the lets after it) in a let's body (`letPols`, from `F.occs`): a `.now`, `once` or `since` let, with a

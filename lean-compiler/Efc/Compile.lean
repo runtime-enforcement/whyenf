@@ -726,6 +726,16 @@ def labelFromEffectName (name : String) : Option String :=
     else if isPrefix name "Sup_" then some (dropPrefix name 4) else none
   suffix.bind fun s => (parseLabelName s).1
 
+/-- The event an effect acts on, and whether it causes it. -/
+def effTarget : Effect → Option (String × Bool)
+  | .cau n _ => some (n, true)
+  | .sup n _ => some (n, false)
+  | .evCau _ n _ _ => some (n, true)
+  | .evSup _ n _ _ => some (n, false)
+  | .nextCau _ n _ => some (n, true)
+  | .nextSup _ n _ => some (n, false)
+  | .nextTT _ => none
+
 /-- The rule for the effect `e` of a clause with the trigger `trig`; none for `nextTT`. -/
 def effectRule (labelOf : String → Option String) (trig : EClause) (e : Effect) : Option RuleDef := do
   let (n, ts, action, delay, tpOffset) ← match e with
@@ -1780,7 +1790,8 @@ def letPols (tnf : TNFormula) : List (String × Bool) :=
   | none => []
 
 /-- The switch of a `.now` let, made again from its body (`typeLet`); a let that is caused
-    must not read the future, which its switch would under-approximate. -/
+    must not read the future, which its switch would under-approximate. A let that is only
+    suppressed may (`future`), if its switch over-approximates its body. -/
 def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : String → Bool) (tl : TLet)
     (strict : Bool := true) (need needMinus : String → Bool := fun _ => false)
     (needPlus : String → Bool := fun _ => false) : Except String TLet :=
@@ -1790,9 +1801,16 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : Strin
     | some ((b, allowTable, held), m, vars, body) =>
       match Enf.normalizeTrigger { sg, b, allowTable, held } m vars (Enf.Trigger.make (Enf.stripExists body)) true with
       | .possible [tr] =>
-        -- a suppressed let that reads the future is outside the verified fragment (`strict`): its
-        -- row at a time-point does not wait for the future its obligation makes false
-        if (caused tl.name || (strict && (suppressed tl.name || need tl.name))) && !Enf.isPast tr.filter then
+        if strict && suppressed tl.name && !caused tl.name && !Enf.isPast tr.filter then
+          -- a suppressed let that reads the future: its rows (its switch, `makePastOnly true`) must
+          -- over-approximate its body (`pastUnder false`), which is its meaning
+          match Enf.makePastOnly true tr.filter, Enf.pastUnder false tr.filter with
+          | .ok f', .ok b =>
+            if F.beq f' b && f'.plain then
+              pure { tl with switchPos := some (.now { tr with filter := f' }), exactClause := false, future := true }
+            else throw s!"the let {tl.name} reads the future and its switch is not an over-approximation"
+          | _, _ => throw s!"the let {tl.name} reads the future and its switch is not an over-approximation"
+        else if (caused tl.name || (strict && (suppressed tl.name || need tl.name))) && !Enf.isPast tr.filter then
           throw s!"the let {tl.name} has an obligation but reads the future"
         else do
           let f' ← Enf.makePastOnly true tr.filter
@@ -1813,10 +1831,10 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : Strin
           -- an exact clause gives only rows that satisfy the body, not all of them
           else if exact && needPlus tl.name then
             throw s!"the let {tl.name} has an exact clause but occurs negatively"
-          else pure { tl with switchPos := some (.now t'), exactClause := exact }
+          else pure { tl with switchPos := some (.now t'), exactClause := exact, future := false }
       | _ => throw s!"the switch of the let {tl.name} does not replay"
     | none => if caused tl.name || (strict && (suppressed tl.name || need tl.name)) then throw s!"the switch of the let {tl.name} has no replay"
-      else pure { tl with exactClause := false }
+      else pure { tl with exactClause := false, future := false }
   | some sw =>
     -- an obligation of a `prev` table or an aggregation has no proof (no benchmark has one)
     if (caused tl.name || suppressed tl.name || need tl.name) && !oblSwitch sw then
@@ -1826,11 +1844,11 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : Strin
       throw s!"the table {tl.name} is suppressed but its add clause is not exact"
     else if (suppressed tl.name || needMinus tl.name) && !tableBinds tl.args sw then
       throw s!"the table {tl.name} is suppressed but its add trigger does not bind its variables"
-    else pure { tl with exactClause := false }
+    else pure { tl with exactClause := false, future := false }
   | none =>
     -- a let with only a best-effort trigger has no proved meaning
     if need tl.name then throw s!"the let {tl.name} occurs but has no switch"
-    else pure { tl with exactClause := false }
+    else pure { tl with exactClause := false, future := false }
 
 /-- The formula's clauses rebuilt by `replay` from the derivation of the solution, which is
     how they were checked when they were made (`replaySols`), and the lets' clauses rebuilt
@@ -2079,6 +2097,74 @@ def recipesFrontOk (lf : LFormula TVar) (tnf t' : TNFormula) : Bool :=
   t'.letChecks.all fun (r, _) => r.parts.all fun p => oneTypeEach p.body && lf.lets.any fun d =>
     d.name == r.name && (F.allVars p.body).all fun v => (F.allVars d.body).contains v || d.args.any (·.1 == v)
 
+/-- The lets whose switch over-approximates a body that reads the future (`rebuildNow`). -/
+def letFuture (tnf : TNFormula) (x : String) : Bool :=
+  match AMap.find tnf.letMap x with
+  | some tl => tl.future
+  | none => false
+
+/-- `n` is none of the lets `fs` and none of their obligations. -/
+def futFree (fs : List String) (n : String) : Bool :=
+  fs.all fun x => san n != san x && san n != san ("Cau_" ++ x) && san n != san ("Sup_" ++ x)
+
+/-- The trigger `t` is plain, and reads the lets `fs` and their causation only positively, and
+    their suppression only negatively. -/
+def futOcc (fs : List String) (t : Trigger) : Bool :=
+  (triggerFormula t).plain && (F.occs true (triggerFormula t)).all fun rq => fs.all fun x =>
+    (rq.2 || (san rq.1 != san x && san rq.1 != san ("Cau_" ++ x))) && (!rq.2 || san rq.1 != san ("Sup_" ++ x))
+
+/-- The held lets of `t'` read neither the lets `fs` nor their obligations. -/
+def heldFree (fs : List String) (t' : TNFormula) : Bool :=
+  match t'.mainReplay with
+  | some ((_, _, hl), _) => hl.all fun ld => (fNames ld.body).all (futFree fs)
+  | none => true
+
+/-- What the proof needs of the lets that read the future (`letFuture`): the triggers read
+    them positively (without a let clause's request), the effects act on neither them nor their
+    causation, and on their suppression only to cause it, the bodies of the lets and of the held
+    lets (excuses) read neither them nor their obligations, no other let has the name of one of
+    them once sanitized, and the lets have distinct names. -/
+def futureOk (lf : LFormula TVar) (t' : TNFormula) : Bool :=
+  let fs := t'.letNames.filter (letFuture t')
+  fs.isEmpty ||
+  ((t'.clauses.take t'.mainCount).all (fun cl => futOcc fs cl.trigger) &&
+   (t'.clauses.drop t'.mainCount).all (fun cl =>
+      futOcc fs { cl.trigger with guards := cl.trigger.guards.map List.tail } &&
+      futOcc fs { cl.trigger with guards := [] }) &&
+   t'.clauses.all (fun cl => cl.effects.all fun e => match effTarget e with
+      | some (n, c) => fs.all fun x => san n != san x && san n != san ("Cau_" ++ x) && (c || san n != san ("Sup_" ++ x))
+      | none => true) &&
+   lf.lets.all (fun d => (fNames d.body).all (futFree fs)) &&
+   lf.lets.all (fun d => fs.all fun x => d.name == x || san d.name != san x) &&
+   decide (lf.lets.map (·.name)).Nodup &&
+   heldFree fs t')
+
+/-- `futureOk` on the result of `revalidate`. -/
+def futureAll (sg : Sig) (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
+  match revalidate sg tnf true with
+  | .ok t' => futureOk lf t'
+  | .error _ => true
+
+/-- Which condition of `futureOk` fails, for the message. -/
+def futureWhy (sg : Sig) (lf : LFormula TVar) (tnf : TNFormula) : String :=
+  match revalidate sg tnf true with
+  | .error _ => ""
+  | .ok t' =>
+    let fs := t'.letNames.filter (letFuture t')
+    let c1 := (t'.clauses.take t'.mainCount).all (fun cl => futOcc fs cl.trigger)
+    let c2 := (t'.clauses.drop t'.mainCount).all (fun cl =>
+      futOcc fs { cl.trigger with guards := cl.trigger.guards.map List.tail } &&
+      futOcc fs { cl.trigger with guards := [] })
+    let c3 := heldFree fs t'
+    let c4 := t'.clauses.all (fun cl => cl.effects.all fun e => match effTarget e with
+      | some (n, c) => fs.all fun x => san n != san x && san n != san ("Cau_" ++ x) && (c || san n != san ("Sup_" ++ x))
+      | none => true)
+    let c5 := lf.lets.all (fun d => (fNames d.body).all (futFree fs))
+    let c6 := lf.lets.all (fun d => fs.all fun x => d.name == x || san d.name != san x) &&
+      decide (lf.lets.map (·.name)).Nodup
+    s!"lets {fs}: " ++ ", ".intercalate ([(c1, "main triggers"), (c2, "let triggers"), (c3, "held excuses"),
+      (c4, "effect targets"), (c5, "let bodies"), (c6, "let names")].filterMap fun (b, m) => if b then none else some m)
+
 /-- `recipesFrontOk` on the result of `revalidate`. -/
 def recipesFrontAll (sg : Sig) (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
   match revalidate sg tnf true with
@@ -2155,6 +2241,7 @@ def compileFront (sg : Sig) (py : Option String) (lf : LFormula TVar) (tnf : TNF
   if !polsFrontOk lf tnf then throw "the polarities of the lets are not closed"
   if !letVarsOk sg lf tnf then throw "the variables of a let are not those of its parameters"
   if !recipesFrontAll sg lf tnf then throw "an obligation or recipe is not of a let of the formula"
+  if !futureAll sg lf tnf then throw s!"a let that reads the future is read as it is not proved for ({futureWhy sg lf tnf})"
   compileChecked sg py tnf (strict := true)
 
 end EF

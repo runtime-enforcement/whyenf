@@ -186,7 +186,8 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
     {d : Efc.LetDef TVar} (hd : d ∈ lf.lets) {B : UFormula S.voc} (hBd : formula (liftN N) d.body = some B)
     (hun : ∀ a ∈ d.args, ∀ y : String, EF.san y ≠ EF.san a.1.1 → N.var y ≠ N.var a.1.1)
     (hxo : ∀ o ∈ Γ, N.ev d.name ≠ o.2.1)
-    (sgn : Sign) (hpol : (d.name, sgn == .minus) ∈ EF.letPols tnf) :
+    (sgn : Sign) (hpol : (d.name, sgn == .minus) ∈ EF.letPols tnf)
+    (hnf : ∀ tl, AMap.find tnf'.letMap d.name = some tl → tl.future = false) :
     Logic.LetMeansFor (Logic.withObl σA Γ) sgn (N.ev d.name) (d.args.map fun a => (liftN N).var a.1) B := by
   obtain ⟨⟨b, at', held⟩, m, f, dv, hmr, -, -, -, -, hlets⟩ := linkOk_spec hlk
   obtain ⟨ld, hld, hbeq, hdp, -, hmemN, hnh, tl0, htl0, htl0n, htl0a⟩ := hlets d hd
@@ -246,6 +247,7 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
     obtain ⟨d0, rfl, hd0n⟩ := compileLet_now_name hrun
     simp only at hit
     refine now_let_compiled S table hok hA hp hk stable hflow hm hAr hN hC hσ hF hBd hdp hun hrb hneed hsw
+      (hnf tl htl)
       (hrep' _ (.inl rfl)) (ha1.trans htl0a) (hres1 _ hsw) hrun hn' sgn hsm hsp hok0 hoksf hAg hR hrels ?_
       hΓ hinj hinj' hxo
     intro d1 hd1

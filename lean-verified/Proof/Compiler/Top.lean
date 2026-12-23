@@ -65,8 +65,8 @@ theorem run_derivation (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
         (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
           (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N)) v →
           lf.xi.sat (withObl σA Γ) v j)
-    (hsigT : Future.SigT S l σA Γ Fs) (hoccM : Future.OccMain S N σA Γ Fs tnf) (hoccL : Future.OccLet S N σA Γ Fs tnf)
-    (heffA : Future.EffAll S N σA Γ Fs (dlI _ Cau Sup hρ hall) tnf)
+    (hsigT : Future.SigE S N σA Γ Fs tnf) (hoccM : Future.OccMain S N σA Γ Fs tnf) (hoccL : Future.OccLet S N σA Γ Fs tnf)
+    (heffA : Future.EffAll S N σA Γ Fs tnf ctx)
     {f : Enf.TF} {d : Enf.Deriv} {φ : UFormula S.voc}
     (hrep : Enf.replay ctx m .cau f d = some (tnf.clauses.take tnf.mainCount))
     (hpl : f.plain = true) (hφ : formula N f = some φ) (hinjV : Set.InjOn N.var (Vs f))
@@ -92,7 +92,7 @@ theorem run_derivation (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     subset_rfl, hos, hP, hrw, hC𝒞, ?_, rfl⟩
   exact covered_main_fut S table hok hr hF hp hk hAr hN hC hid hσ hP hRel hchk hobk hsfr hha hsup hΓ hΓl har hinj hinj'
     hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hexd hcov hoccM hsigT
-    (fun cl hcl e he lf hc => heffA cl (List.mem_of_mem_take hcl) e he _ _ lf hc)
+    heffA
 
 /-- **A let's obligation, from the recipe of its clauses** (one part, no filter conjunct), when
     enforcing the part's body `φ` enforces the let's `body` (`hlift`: the same formula, or
@@ -146,8 +146,7 @@ theorem let_obl_recipe (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     (hfv : body.fv ⊆ {x | x ∈ r.args.map fun a => N.var a.1})
     (hcl : Clean body {x | x ∈ r.args.map fun a => N.var a.1})
     (hmean : LetMeansFor (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob.2.2 ob.1 (r.args.map fun a => N.var a.1) body)
-    (hsigT : Future.SigT S l σA Γ Fs) (hoccL : Future.OccLet S N σA Γ Fs tnf)
-    (heffA : Future.EffAll S N σA Γ Fs (dlI _ Cau Sup hρ hall) tnf) :
+    (hsigT : Future.SigE S N σA Γ Fs tnf) (hoccL : Future.OccLet S N σA Γ Fs tnf) :
     LetObl (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
   subst hctx hm
   obtain ⟨-, 𝒞, hrw, C, hC𝒞, cs1, hcov, hsh⟩ := recipe_covers hpp hx hreb H hpl hφ hinjV
@@ -156,7 +155,6 @@ theorem let_obl_recipe (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hob hn hnd hlen hfv hcl hmean hrw hC𝒞
     (fun cl0 h0 => hcs _ (hsh cl0 h0)) hcov
     (fun cl0 h0 τ hτ => hoccL _ (hcs _ (hsh cl0 h0)) _ _ rfl τ hτ) hsigT
-    (fun cl0 h0 e he lf hc => heffA _ (List.mem_of_mem_drop (hcs _ (hsh cl0 h0))) e he _ _ lf hc)
 
 /-- **`covered_let` for clauses with a filter conjunct `x`**, under a condition `Ψ` where `x` holds. -/
 theorem covered_let_x (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
@@ -199,8 +197,7 @@ theorem covered_let_x (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = 
         tnf.clauses.drop tnf.mainCount)
     (Ψ : ℕ → Paper.Val S.voc → Prop) (hΨ : ∀ i w, Ψ i w → χ.sat (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) w i)
     {C : Set (LClause S.voc)} (hcov : Covers P N ctx m C cs0)
-    (hsigT : Future.SigT S l σA Γ Fs) (hoccL : Future.OccLet S N σA Γ Fs tnf)
-    (heffA : Future.EffAll S N σA Γ Fs (dlI _ Cau Sup hρ hall) tnf) :
+    (hsigT : Future.SigE S N σA Γ Fs tnf) (hoccL : Future.OccLet S N σA Γ Fs tnf) :
     CoveredUnder S (readback S l prog kinds ws tpv) Cau Sup hρ hall (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) C
       (fun i w => Asked σA (N.ev n) (args.map fun a => N.var a.1) i w ∧ Ψ i w) := by
   intro c hc
@@ -214,8 +211,8 @@ theorem covered_let_x (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = 
     (fun w i _ hΘ h => himp σA w i (asked_pred hΘ.1)
       ((main_trigger_withObl hC hτ1 (let_body_reserved hlr hmem rfl) hΓ hinj hinj' w i).1
         (hoccL _ hmem _ _ rfl τ1 hτ1 w i (himp1 _ w i (hmon _ hP w i h) (hΨ i w hΘ.2)))))
-    (fun hh => by rw [letsHeldFree_spec hlhf hmem he] at hh; cases hh) hsigT
-    (heffA _ (List.mem_of_mem_drop hmem) e he _ _ _ hec).1 (heffA _ (List.mem_of_mem_drop hmem) e he _ _ _ hec).2
+    (fun hh => by rw [letsHeldFree_spec hlhf hmem he] at hh; cases hh) (hsigT _ (List.mem_of_mem_drop hmem) e he)
+    (fun hs => by rw [letsHeldFree_spec hlhf hmem he] at hs; cases hs)
 
 
 /-- **A let's obligation from its clauses covered under its pending request.** -/
@@ -293,8 +290,7 @@ theorem let_obl_since_cau (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     (hfv : (UFormula.since I φf φg).fv ⊆ {x | x ∈ r.args.map fun a => N.var a.1})
     (hcl : Clean (UFormula.since I φf φg) {x | x ∈ r.args.map fun a => N.var a.1})
     (hmean : LetMeansFor (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob.2.2 ob.1 (r.args.map fun a => N.var a.1) (UFormula.since I φf φg))
-    (hsigT : Future.SigT S l σA Γ Fs) (hoccL : Future.OccLet S N σA Γ Fs tnf)
-    (heffA : Future.EffAll S N σA Γ Fs (dlI _ Cau Sup hρ hall) tnf) :
+    (hsigT : Future.SigE S N σA Γ Fs tnf) (hoccL : Future.OccLet S N σA Γ Fs tnf) :
     LetObl (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
   subst hctx hm
   obtain ⟨cs0, hrep, rfl⟩ := rebuild_onex hpp hx hreb
@@ -309,7 +305,7 @@ theorem let_obl_since_cau (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     rw [this]; rfl
   replace hxf := (formula_beq hN _ _ hxb hxp).trans hxf
   have hcu := covered_let_x S table hok hr hF hp hk hAr hN hC hid hσ hP hRel hobF hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
-    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (hsigT := hsigT) (hoccL := hoccL) (heffA := heffA) (n := s!"Cau_{r.name}") (args := r.args) hxp hxf
+    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (hsigT := hsigT) (hoccL := hoccL) (n := s!"Cau_{r.name}") (args := r.args) hxp hxf
     (cs0 := cs0.map (renCl p.m))
     (fun cl0 h0 => hcs _ (List.mem_map.2 ⟨_, List.mem_map.2 ⟨cl0, h0, by rw [guardLetClause_eq, ht]; rfl⟩, rfl⟩))
     (fun i w => Logic.Pending (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob (r.args.map fun a => N.var a.1) i w)
@@ -374,8 +370,7 @@ theorem let_obl_since_sup0 (table : ℕ → table.Table V R) (hok : Efc.Check.ok
     (hfv : (UFormula.since I φf φg).fv ⊆ {x | x ∈ r.args.map fun a => N.var a.1})
     (hcl : Clean (UFormula.since I φf φg) {x | x ∈ r.args.map fun a => N.var a.1})
     (hmean : LetMeansFor (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob.2.2 ob.1 (r.args.map fun a => N.var a.1) (UFormula.since I φf φg))
-    (hsigT : Future.SigT S l σA Γ Fs) (hoccL : Future.OccLet S N σA Γ Fs tnf)
-    (heffA : Future.EffAll S N σA Γ Fs (dlI _ Cau Sup hρ hall) tnf) :
+    (hsigT : Future.SigE S N σA Γ Fs tnf) (hoccL : Future.OccLet S N σA Γ Fs tnf) :
     LetObl (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
   obtain ⟨d1, d2, cs1, cs2, rfl, hrep1, hrep2, rfl⟩ := rebuild_twox hpp hx hreb
   obtain ⟨-, 𝒞₁, hrw1, C₁, hC₁, hcov1⟩ := replay_sound H1 _ d1 p1.t p1.body cs1 φf hrep1 hpl1 hφ1 hinj1
@@ -394,13 +389,13 @@ theorem let_obl_since_sup0 (table : ℕ → table.Table V R) (hok : Efc.Check.ok
     rw [he1] at hev
     exact ⟨ds, evalList_varsMap hds, hev⟩
   have hcu1 := covered_let_x S table hok hr hF hp hk hAr hN hC hid hσ hP hRel hobF hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
-    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (hsigT := hsigT) (hoccL := hoccL) (heffA := heffA) (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
+    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (hsigT := hsigT) (hoccL := hoccL) (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
     (cs0 := cs1.map (renCl p1.m))
     (fun cl0 h0 => hcs _ (List.mem_map.2 ⟨_, List.mem_append_left _
       (List.mem_map.2 ⟨cl0, h0, by rw [guardLetClause_eq, ht1]; rfl⟩), rfl⟩))
     _ hΨ (covers_fix hcov1 H1.ren)
   have hcu2 := covered_let_x S table hok hr hF hp hk hAr hN hC hid hσ hP hRel hobF hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
-    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (hsigT := hsigT) (hoccL := hoccL) (heffA := heffA) (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
+    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (hsigT := hsigT) (hoccL := hoccL) (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
     (cs0 := cs2.map (renCl p2.m))
     (fun cl0 h0 => hcs _ (List.mem_map.2 ⟨_, List.mem_append_right _
       (List.mem_map.2 ⟨cl0, h0, by rw [guardLetClause_eq, ht2]; rfl⟩), rfl⟩))
@@ -463,8 +458,7 @@ theorem let_obl_since_sup (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     (hfv : (UFormula.since I φf φg).fv ⊆ {x | x ∈ r.args.map fun a => N.var a.1})
     (hcl : Clean (UFormula.since I φf φg) {x | x ∈ r.args.map fun a => N.var a.1})
     (hmean : LetMeansFor (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob.2.2 ob.1 (r.args.map fun a => N.var a.1) (UFormula.since I φf φg))
-    (hsigT : Future.SigT S l σA Γ Fs) (hoccL : Future.OccLet S N σA Γ Fs tnf)
-    (heffA : Future.EffAll S N σA Γ Fs (dlI _ Cau Sup hρ hall) tnf) :
+    (hsigT : Future.SigE S N σA Γ Fs tnf) (hoccL : Future.OccLet S N σA Γ Fs tnf) :
     LetObl (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
   subst hctx hm
   obtain ⟨cs0, hrep, rfl⟩ := rebuild_onex hpp hx hreb
@@ -475,7 +469,7 @@ theorem let_obl_since_sup (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
   have hxf := request_formula (S := S) (N := N) r.name r.args
   replace hxf := (formula_beq hN _ _ hxb hxp).trans hxf
   have hcu := covered_let_x S table hok hr hF hp hk hAr hN hC hid hσ hP hRel hobF hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
-    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (hsigT := hsigT) (hoccL := hoccL) (heffA := heffA) (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
+    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (hsigT := hsigT) (hoccL := hoccL) (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
     (cs0 := cs0.map (renCl p.m))
     (fun cl0 h0 => hcs _ (List.mem_map.2 ⟨_, List.mem_map.2 ⟨cl0, h0, by rw [guardLetClause_eq, ht]; rfl⟩, rfl⟩))
     (fun i w => Logic.Pending (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob (r.args.map fun a => N.var a.1) i w)

@@ -1100,6 +1100,28 @@ is left relates them to the formula the compiler was given.
   let's name its argument count, typed or not. Fragment: 78 of 191 (`13_let`, `clean_logs`
   twice): every program lost to C4 is back. cmpef/cmpcore 337/0; axioms of `endToEnd`:
   `propext`, `Classical.choice`, `Quot.sound`.
+- **Lets that read the future** (`Proof/Future/`). A let whose body reads the future is
+  compiled as a suppressed, non-caused let whose switch over-approximates the body
+  (`makePastOnly true`, checked `F.beq`-equal to `pastUnder false` and plain: `over_ts`,
+  `Switch.lean`); its rows then contain the body's models (`future_let_compiled`,
+  `LetPlus.lean`; `future_let_means`, `LetMeans.lean`, the `.plus` meaning). The logic's
+  structure is no longer the engine's `withObl σA Γ` but `withObl (withFut σA (withObl σA Γ) Fs) Γ`
+  (`Sem.lean`), in which the lets `Fs` that read the future have exactly their bodies' models
+  (`withFut_means`); the two structures differ by polarity (`futPol`, `rel_fut`, `Rel.lean`): the
+  future lets and their causation grow, their suppression shrinks. The derivation
+  (`covered_main_fut`, `let_obl_fut`, `run_derivation`, `lets_obl_all`) is carried out on the
+  logic's structure, given four transfer bundles (`OccMain`, `OccLet`, `SigE`, `EffAll`,
+  `Cover.lean`), which `Discharge.lean` and `Off.lean` derive from the compiler's check
+  `EF.futureOk` (`compileFront_future`): the triggers read the future lets and their causation
+  only positively and their suppression only negatively; effects act on none of them but to
+  cause a suppression; the bodies of the lets and of the held lets (held excuses) name none of
+  them (`heldOk_names`, `HeldNames.lean`); no other let has a future let's sanitized name; let
+  names are distinct. The loader's names tell the future lets apart (`hinjF`, from the item each
+  is compiled to, in `EndC2`). With no future let, `Fs = []` and the structures coincide
+  (`Nil.lean`). Fragment: 81 of 191; cmpef/cmpcore 337/0; axioms of `endToEnd`: `propext`,
+  `Classical.choice`, `Quot.sound`. The 25 programs whose future lets have held excuses now fail
+  only because a let's clause has a held excuse (`letsHeldFree`); 14 more have a future let whose
+  past-only switch is not an over-approximation.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The

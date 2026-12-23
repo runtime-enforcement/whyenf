@@ -78,6 +78,7 @@ theorem now_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
     {reps : List Enf.NowReplay} {caused suppressed need needMinus needPlus : String → Bool} {tl1 tl : Enf.TLet}
     (hrb : EF.rebuildNow sg reps caused suppressed tl1 true need needMinus needPlus = .ok tl)
     (hneed : need tl1.name = true) {pos : Enf.Trigger} (hsw : tl.switchPos = some (.now pos))
+    (hfut : tl.future = false)
     (hrep : ∀ r, AMap.find reps tl1.name = some r → ∃ g : Enf.TF, F.beq d.body g = true ∧ g.plain = true ∧
       F.beq g r.2.2.2 = true ∧ (Enf.stripExists r.2.2.2).plain = true ∧ EF.letVarsOne d.args r.2.2.2 tl = true)
     (hargs : tl1.args = d.args) (hres : EF.trigNamesOk true pos = true)
@@ -103,7 +104,7 @@ theorem now_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
   obtain ⟨hnm, hag, hcase⟩ := rebuildNow_now hrb hsw
   obtain ⟨hff, hpf⟩ := rebuildNow_flags hrb
   obtain ⟨b, a, hd, m, vars, fb, tr, f', hf, hn, hpast, hmp, hpos⟩ :=
-    caused_now_switch hrb hsw (.inr (.inr hneed))
+    caused_now_switch hrb hsw (.inr (.inr hneed)) hfut
   rw [makePastOnly_past _ hpast] at hmp
   cases hmp
   have hpt : pos = tr := by rw [hpos]
@@ -119,10 +120,11 @@ theorem now_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
   rw [htargs] at hrun
   obtain ⟨d0, rfl, hname⟩ := compileLet_now_name hrun
   have hkind := compileLet_kind hrun
-  rcases hcase with ⟨b', a', hd', m', vars', body', tr', hf', hn'', -, f'', -, -, hA1, hA2, hA3, hD⟩ |
-      ⟨-, -, hnn, -⟩
-  swap
+  rcases hcase with ⟨b', a', hd', m', vars', body', tr', hf', hn'', -, f'', -, -, hA1, hA2, hA3, hD, -⟩ |
+      ⟨-, -, hnn, -⟩ | ⟨-, -, hf3, -⟩
+  rotate_left
   · rw [hneed] at hnn; cases hnn
+  · rw [hfut] at hf3; cases hf3
   refine now_let_body_means S table hok hA hp hk stable hflow hm hAr hN (fun x y e => by
       show N.var x.1 = N.var y.1; rw [e]) hC hσ hF
     (fun n hn => trigNamesOk_spec hres n hn) (closed_disj hun (hv3 _ (.inl hsw))) hfb hokf hn

@@ -1,7 +1,7 @@
 /-
   Without lets that read the future (`Fs = []`), the logic's structure has the engine's events
   (`nil_agree`), so every formula reads alike (`nil_sat`) and the transfers of `Proof/Future`
-  hold (`sigT_nil`, `occMain_nil`, `occLet_nil`, `effAll_nil`, `rel_nil`).
+  hold (`sigE_nil`, `occMain_nil`, `occLet_nil`, `effAll_nil`, `rel_nil`).
 -/
 import Proof.Future.Cover
 
@@ -55,7 +55,7 @@ theorem holds_nil {dl : ℕ → ℕ} {lf : LEff Voc} {w : Val Voc} {i : ℕ}
 variable {R : Type} (S : Sem V) {l : Efc.Core.Loaded} {N : Names Efc.TVar V} {σA : Str S.voc.toSignature}
   {Γ : Set (Obl S.voc)}
 
-theorem sigT_nil : SigT S l σA Γ [] := fun _ _ _ _ _ _ h => signed_nil h
+theorem sigE_nil (tnf : Enf.TNFormula) : SigE S N σA Γ [] tnf := fun _ _ _ _ _ _ _ _ _ _ h => signed_nil h
 
 theorem occMain_nil (tnf : Enf.TNFormula) : OccMain S N σA Γ [] tnf :=
   fun _ _ τ _ w i h => (nil_sat τ w i).1 h
@@ -63,7 +63,7 @@ theorem occMain_nil (tnf : Enf.TNFormula) : OccMain S N σA Γ [] tnf :=
 theorem occLet_nil (tnf : Enf.TNFormula) : OccLet S N σA Γ [] tnf :=
   fun _ _ _ _ _ τ _ w i h => (nil_sat τ w i).1 h
 
-theorem effAll_nil (dl : ℕ → ℕ) (tnf : Enf.TNFormula) : EffAll S N σA Γ [] dl tnf :=
-  fun _ _ _ _ _ _ lf _ => ⟨fun _ _ h => holds_nil h, fun v j h => (nil_sat lf.xi v j).2 h⟩
+theorem effAll_nil (tnf : Enf.TNFormula) {ctx : Enf.Ctx} : EffAll S N σA Γ [] tnf ctx :=
+  fun _ _ _ _ _ _ lf _ v j h => (nil_sat lf.xi v j).2 h
 
 end EnfflashVerified.Future

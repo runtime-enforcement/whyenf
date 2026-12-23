@@ -132,7 +132,10 @@ theorem compileFront_spec {sg : Sig} {py : Option String} {lf : LFormula TVar} {
       · rw [if_neg (by simp [h3])] at h
         by_cases h4 : EF.recipesFrontAll sg lf tnf = true
         · rw [if_neg (by simp [h4])] at h
-          exact ⟨h1, h2, h3, by simpa [bind, Except.bind, pure, Except.pure] using h⟩
+          by_cases h5 : EF.futureAll sg lf tnf = true
+          · rw [if_neg (by simp [h5])] at h
+            exact ⟨h1, h2, h3, by simpa [bind, Except.bind, pure, Except.pure] using h⟩
+          · rw [if_pos (by simpa using h5)] at h; cases h
         · rw [if_pos (by simpa using h4)] at h; cases h
       · rw [if_pos (by simpa using h3)] at h; cases h
     · rw [if_pos (by simpa using h2)] at h; cases h
@@ -158,5 +161,29 @@ theorem compileFront_recipes {sg : Sig} {py : Option String} {lf : LFormula TVar
   unfold EF.recipesFrontAll at h4
   rw [hrv] at h4
   exact h4
+
+theorem compileFront_future {sg : Sig} {py : Option String} {lf : LFormula TVar} {tnf : Enf.TNFormula}
+    {pg : EF.Program} (h : EF.compileFront sg py lf tnf = .ok pg) {tnf' : Enf.TNFormula}
+    (hrv : EF.revalidate sg tnf true = .ok tnf') : EF.futureOk lf tnf' = true := by
+  have h5 : EF.futureAll sg lf tnf = true := by
+    unfold EF.compileFront at h
+    by_cases h1 : EF.linkOk lf tnf = true
+    · rw [if_neg (by simp [h1])] at h
+      by_cases h2 : EF.polsFrontOk lf tnf = true
+      · rw [if_neg (by simp [h2])] at h
+        by_cases h3 : EF.letVarsOk sg lf tnf = true
+        · rw [if_neg (by simp [h3])] at h
+          by_cases h4 : EF.recipesFrontAll sg lf tnf = true
+          · rw [if_neg (by simp [h4])] at h
+            by_cases h5 : EF.futureAll sg lf tnf = true
+            · exact h5
+            · rw [if_pos (by simpa using h5)] at h; cases h
+          · rw [if_pos (by simpa using h4)] at h; cases h
+        · rw [if_pos (by simpa using h3)] at h; cases h
+      · rw [if_pos (by simpa using h2)] at h; cases h
+    · rw [if_pos (by simpa using h1)] at h; cases h
+  unfold EF.futureAll at h5
+  rw [hrv] at h5
+  exact h5
 
 end EnfflashVerified.Front

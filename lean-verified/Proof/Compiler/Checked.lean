@@ -184,9 +184,16 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
         (suppressed tl.name = true ∨ needMinus tl.name = true → EF.switchBinds tl.args pos = true) ∧
         (tl'.exactClause = true → suppressed tl.name = true ∧ caused tl.name = false ∧
           tl.forceFilter = false ∧ tl.probeFilter = true ∧ tl.bodyNeg = none ∧ pos.guards.length = 1 ∧
-          needPlus tl.name = false)) ∨
+          needPlus tl.name = false) ∧ tl'.future = false) ∨
      (caused tl.name = false ∧ suppressed tl.name = false ∧ need tl.name = false ∧
-       tl' = { tl with exactClause := false })) := by
+       tl' = { tl with exactClause := false, future := false }) ∨
+     (suppressed tl.name = true ∧ caused tl.name = false ∧ tl'.future = true ∧ tl'.exactClause = false ∧
+      ∃ b allowTable held m vars body tr f' fb,
+      AMap.find reps tl.name = some ((b, allowTable, held), m, vars, body) ∧
+      Enf.normalizeTrigger { sg, b, allowTable, held } m vars (Enf.Trigger.make (Enf.stripExists body)) true
+        = .possible [tr] ∧
+      Enf.pastUnder false tr.filter = .ok fb ∧ Efc.F.beq f' fb = true ∧ f'.plain = true ∧
+      pos = { tr with filter := f' })) := by
   unfold EF.rebuildNow at h
   split at h
   · rename_i p0 hsp
@@ -194,6 +201,22 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
     · rename_i b allowTable held m vars body hf
       split at h
       · rename_i tr htr
+        split at h
+        · rename_i hfut
+          simp only [Bool.true_and, Bool.and_eq_true, Bool.not_eq_true'] at hfut
+          obtain ⟨⟨hsu, hca⟩, -⟩ := hfut
+          split at h
+          · rename_i f' fb hmp hpu
+            split at h
+            · rename_i hbp
+              simp only [Bool.and_eq_true] at hbp
+              simp only [pure, Except.pure, Except.ok.injEq] at h
+              subst h
+              simp only [Option.some.injEq, Enf.Switch.now.injEq] at hs
+              exact ⟨rfl, rfl, .inr (.inr ⟨hsu, hca, rfl, rfl, b, allowTable, held, m, vars, body, tr, f', fb, hf, htr,
+                hpu, hbp.1, hbp.2, hs.symm⟩)⟩
+            · simp [throw, throwThe, MonadExceptOf.throw] at h
+          · simp [throw, throwThe, MonadExceptOf.throw] at h
         split at h
         · simp [throw, throwThe, MonadExceptOf.throw] at h
         rename_i hc
@@ -219,7 +242,7 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
         have hm : suppressed tl.name = true ∨ needMinus tl.name = true →
             (suppressed tl.name || needMinus tl.name) = true := by
           rintro (h0 | h0) <;> simp [h0]
-        refine ⟨rfl, rfl, .inl ⟨b, allowTable, held, m, vars, body, tr, hf, htr, ?_, f', hf', hs.symm, ?_, ?_, ?_, ?_⟩⟩
+        refine ⟨rfl, rfl, .inl ⟨b, allowTable, held, m, vars, body, tr, hf, htr, ?_, f', hf', hs.symm, ?_, ?_, ?_, ?_, ?_⟩⟩
         · intro hct; revert hc; rcases hct with h0 | h0 | h0 <;> simp [h0]
         · intro hsu hff
           subst hs
@@ -243,13 +266,14 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
           obtain ⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, -⟩, h7⟩ := hE
           refine ⟨h1, h4, h2, h3, h5, h7, ?_⟩
           rw [← hE'] at hz; exact (by simpa using hz : E = true ∧ _).2
+        · subst hs; rfl
       all_goals simp [throw, throwThe, MonadExceptOf.throw] at h
     · split at h
       · simp [throw, throwThe, MonadExceptOf.throw] at h
       rename_i hc
       simp only [pure, Except.pure, Except.ok.injEq] at h
       subst h
-      refine ⟨rfl, rfl, .inr ⟨?_, ?_, ?_, rfl⟩⟩ <;> revert hc <;>
+      refine ⟨rfl, rfl, .inr (.inl ⟨?_, ?_, ?_, rfl⟩)⟩ <;> revert hc <;>
         cases caused tl.name <;> cases suppressed tl.name <;> cases need tl.name <;> simp
   · rename_i sw hne hsw
     split at h
@@ -285,6 +309,15 @@ theorem rebuildNow_table {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused supp
     split at h
     · split at h
       · split at h
+        · split at h
+          · split at h
+            · simp only [pure, Except.pure, Except.ok.injEq] at h
+              subst h
+              simp only [Option.some.injEq] at hs
+              exact absurd hs.symm (hnow _)
+            · simp [throw, throwThe, MonadExceptOf.throw] at h
+          · simp [throw, throwThe, MonadExceptOf.throw] at h
+        split at h
         · simp [throw, throwThe, MonadExceptOf.throw] at h
         · obtain ⟨f', -, h⟩ := bind_ok' h
           simp only at h
@@ -337,24 +370,72 @@ end EnfflashVerified
 namespace EnfflashVerified
 open Efc
 
+/-- A let that reads the future has a `.now` switch (`rebuildNow`'s `future` case). -/
+theorem rebuildNow_future {sg : Efc.Sig} {reps : List Enf.NowReplay}
+    {caused suppressed need needMinus needPlus : String → Bool}
+    {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused suppressed tl true need needMinus needPlus = .ok tl')
+    (hf : tl'.future = true) : ∃ pos, tl'.switchPos = some (.now pos) := by
+  unfold EF.rebuildNow at h
+  split at h
+  · split at h
+    · split at h
+      · split at h
+        · split at h
+          · split at h
+            · simp only [pure, Except.pure, Except.ok.injEq] at h; subst h; exact ⟨_, rfl⟩
+            · simp [throw, throwThe, MonadExceptOf.throw] at h
+          · simp [throw, throwThe, MonadExceptOf.throw] at h
+        split at h
+        · simp [throw, throwThe, MonadExceptOf.throw] at h
+        · obtain ⟨f', -, h⟩ := bind_ok' h
+          simp only at h
+          split at h
+          · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+          split at h
+          · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+          split at h
+          · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+          split at h
+          · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+          simp only [pure, Except.pure, Except.ok.injEq] at h
+          subst h; simp at hf
+      all_goals simp [throw, throwThe, MonadExceptOf.throw] at h
+    · split at h
+      · simp [throw, throwThe, MonadExceptOf.throw] at h
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      subst h; simp at hf
+  · split at h
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    split at h
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    split at h
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h; simp at hf
+  · split at h
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h; simp at hf
+
 /-- **A `.now` let's switch** that is caused, suppressed or occurs: the normalization of its
     recorded body, past-only, and `makePastOnly`'s (identity) result. -/
 theorem caused_now_switch {sg : Efc.Sig} {reps : List Enf.NowReplay}
     {caused suppressed need needMinus needPlus : String → Bool}
     {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused suppressed tl true need needMinus needPlus = .ok tl')
     {pos : Enf.Trigger} (hs : tl'.switchPos = some (.now pos))
-    (hc : caused tl.name = true ∨ suppressed tl.name = true ∨ need tl.name = true) :
+    (hc : caused tl.name = true ∨ suppressed tl.name = true ∨ need tl.name = true) (hfut : tl'.future = false) :
     ∃ b allowTable held m vars body tr f',
       AMap.find reps tl.name = some ((b, allowTable, held), m, vars, body) ∧
       Enf.normalizeTrigger { sg, b, allowTable, held } m vars (Enf.Trigger.make (Enf.stripExists body)) true
         = .possible [tr] ∧
       Past tr.filter = true ∧ Enf.makePastOnly true tr.filter = .ok f' ∧ pos = { tr with filter := f' } := by
-  obtain ⟨-, -, h | ⟨hnc, hns, hnn, -⟩⟩ := rebuildNow_now h hs
-  · obtain ⟨b, a, hd, m, vars, body, tr, hf, hn, hp, f', hmp, hpos, -, -⟩ := h
+  rcases (rebuildNow_now h hs).2.2 with h | ⟨hnc, hns, hnn, -⟩ | ⟨-, -, hf', -⟩
+  · obtain ⟨b, a, hd, m, vars, body, tr, hf, hn, hp, f', hmp, hpos, -, -, -⟩ := h
     exact ⟨b, a, hd, m, vars, body, tr, f', hf, hn, hp hc, hmp, hpos⟩
   · rcases hc with hc | hc | hc
     · rw [hc] at hnc; cases hnc
     · rw [hc] at hns; cases hns
     · rw [hc] at hnn; cases hnn
+  · rw [hfut] at hf'; cases hf'
 
 end EnfflashVerified

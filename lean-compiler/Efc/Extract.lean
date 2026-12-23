@@ -132,6 +132,9 @@ structure TLet where
   /-- The clause of the let must hold only where its trigger does (`snowExactTriggerToClause`):
       set by `rebuildNow` for a suppressed filter let. -/
   exactClause : Bool := false
+  /-- A suppressed let whose body reads the future (`rebuildNow`): its rows over-approximate
+      its body (`pastUnder false`), and its meaning is its body's. -/
+  future : Bool := false
   /-- How `clauses` were made: a recipe and the chosen solution's derivation, per type. -/
   checks : List (LetRecipe × Deriv) := []
 
