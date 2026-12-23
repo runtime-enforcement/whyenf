@@ -1088,6 +1088,13 @@ is left relates them to the formula the compiler was given.
   their type, fixed rows by the tests, caused events along the run by `run_evOk`, definitions by
   `DefAr`). The names of the formula are numbered apart and its events not lets' plain
   (`Names/Names.lean`, from `NameCheck.nameOk`). Fragment: 71 of 191 programs (unchanged).
+- Lets defined by `SINCE` (`f S_I g`) are in the fragment: their recipes have an extra filter
+  (`Sup_x`: the let itself; `Cau_x`: its negation) and one part (cause `g`, `0 ∈ I`; suppress
+  `f`, `0 ∉ I`) or two (suppress `f` and `g`, `0 ∈ I`). `EF.sinceRecipeOk` checks this shape
+  against the let's body (`F.beq`), `sinceRecipeOk_spec` (`Compiler/SinceRecipe.lean`) reads it
+  back, and `lets_obl_all` dispatches to `let_obl_since_cau`/`_sup0`/`_sup` (`Compiler/Top.lean`,
+  now for any extra filter `F.beq`-equal to the request). Fragment: 75 of 191 (`25_since_cau`,
+  `26_since_sup_lr`, `63_since_metric`, `66_since_lower_sup`); cmpef/cmpcore 337/0.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The

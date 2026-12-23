@@ -252,7 +252,8 @@ theorem let_obl_since_cau (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1) (hfun : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.2.1 = o'.2.1 → o = o')
     {sg : Efc.Sig} {r : Enf.LetRecipe} {d : Enf.Deriv} {cs : List Enf.Clause}
     {p : Enf.LetPart} (hpp : r.parts = [p])
-    (hx : r.extra = some (Enf.negF (Enf.mkF (.pred r.name (r.args.map fun a => Enf.dummyVar a.1)))))
+    {x : Enf.TF} (hx : r.extra = some x) (hxp : x.plain = true)
+    (hxb : Efc.F.beq x (Enf.negF (Enf.mkF (.pred r.name (r.args.map fun a => Enf.dummyVar a.1)))) = true)
     (hreb : Enf.rebuildLet sg r d = some cs)
     (hcs : ∀ cl ∈ cs, cl ∈ tnf.clauses.drop tnf.mainCount)
     (hctx : ctx = { sg, b := p.b, allowTable := p.allowTable, held := p.held }) (hm : m = p.m)
@@ -279,8 +280,7 @@ theorem let_obl_since_cau (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     have := request_formula (S := S) (N := N) r.name r.args
     simp only [Enf.negF, Enf.mkF, formula, form] at this ⊢
     rw [this]; rfl
-  have hxp : (Enf.negF (Enf.mkF (.pred r.name (r.args.map fun a => Enf.dummyVar a.1)))).plain = true := by
-    simp [Enf.negF, Enf.mkF, Efc.F.plain, Efc.Form.plain]
+  replace hxf := (formula_beq hN _ _ hxb hxp).trans hxf
   have hcu := covered_let_x S table hok hr hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
     hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (n := s!"Cau_{r.name}") (args := r.args) hxp hxf
     (cs0 := cs0.map (renCl p.m))
@@ -328,7 +328,8 @@ theorem let_obl_since_sup0 (table : ℕ → table.Table V R) (hok : Efc.Check.ok
     (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1) (hfun : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.2.1 = o'.2.1 → o = o')
     {sg : Efc.Sig} {r : Enf.LetRecipe} {d : Enf.Deriv} {cs : List Enf.Clause}
     {p1 p2 : Enf.LetPart} (hpp : r.parts = [p1, p2])
-    (hx : r.extra = some (Enf.mkF (.pred r.name (r.args.map fun a => Enf.dummyVar a.1))))
+    {x : Enf.TF} (hx : r.extra = some x) (hxp : x.plain = true)
+    (hxb : Efc.F.beq x (Enf.mkF (.pred r.name (r.args.map fun a => Enf.dummyVar a.1))) = true)
     (hreb : Enf.rebuildLet sg r d = some cs)
     (hcs : ∀ cl ∈ cs, cl ∈ tnf.clauses.drop tnf.mainCount)
     (ht1 : p1.t = .sup) (ht2 : p2.t = .sup)
@@ -352,8 +353,7 @@ theorem let_obl_since_sup0 (table : ℕ → table.Table V R) (hok : Efc.Check.ok
   have hrw' : Rw Γ₀ P (Mode.ofSign ob.2.2) (UFormula.since I φf φg) (tensor 𝒞₁ 𝒞₂) := by
     rw [hsg]; exact .sinceS0 hrw1 hrw2
   have hxf := request_formula (S := S) (N := N) r.name r.args
-  have hxp : (Enf.mkF (.pred r.name (r.args.map fun a => Enf.dummyVar a.1))).plain = true := by
-    simp [Enf.mkF, Efc.F.plain, Efc.Form.plain]
+  replace hxf := (formula_beq hN _ _ hxb hxp).trans hxf
   have hΨ : ∀ i w, Logic.Pending (withObl σA Γ) ob (r.args.map fun a => N.var a.1) i w →
       (UFormula.pred (N.ev r.name) ((r.args.map fun a => N.var a.1).map Term.var)).sat (withObl σA Γ) w i := by
     intro i w hpd
@@ -412,7 +412,8 @@ theorem let_obl_since_sup (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1) (hfun : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.2.1 = o'.2.1 → o = o')
     {sg : Efc.Sig} {r : Enf.LetRecipe} {d : Enf.Deriv} {cs : List Enf.Clause}
     {p : Enf.LetPart} (hpp : r.parts = [p])
-    (hx : r.extra = some (Enf.mkF (.pred r.name (r.args.map fun a => Enf.dummyVar a.1))))
+    {x : Enf.TF} (hx : r.extra = some x) (hxp : x.plain = true)
+    (hxb : Efc.F.beq x (Enf.mkF (.pred r.name (r.args.map fun a => Enf.dummyVar a.1))) = true)
     (hreb : Enf.rebuildLet sg r d = some cs)
     (hcs : ∀ cl ∈ cs, cl ∈ tnf.clauses.drop tnf.mainCount)
     (hctx : ctx = { sg, b := p.b, allowTable := p.allowTable, held := p.held }) (hm : m = p.m)
@@ -435,8 +436,7 @@ theorem let_obl_since_sup (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
   have hrw' : Rw Γ₀ P (Mode.ofSign ob.2.2) (UFormula.since I φf φg) 𝒞 := by
     rw [hsg]; exact .sinceS hI hrw
   have hxf := request_formula (S := S) (N := N) r.name r.args
-  have hxp : (Enf.mkF (.pred r.name (r.args.map fun a => Enf.dummyVar a.1))).plain = true := by
-    simp [Enf.mkF, Efc.F.plain, Efc.Form.plain]
+  replace hxf := (formula_beq hN _ _ hxb hxp).trans hxf
   have hcu := covered_let_x S table hok hr hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
     hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
     (cs0 := cs0.map (renCl p.m))

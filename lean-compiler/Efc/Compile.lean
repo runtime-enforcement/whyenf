@@ -2005,7 +2005,7 @@ def recipeBodiesOk (tnf : TNFormula) : Bool :=
   match tnf.mainReplay with
   | some (_, m, _, _) => tnf.letChecks.all fun (r, _) =>
     match r.parts, AMap.find m r.name with
-    | [p], some ld => r.args == ld.args && p.body.plain && (F.beq p.body ld.body ||
+    | [p], some ld => r.extra.isSome || r.args == ld.args && p.body.plain && (F.beq p.body ld.body ||
         match ld.body.form with
         | .once i g => F.beq p.body g && Enftype.isCausable p.t &&
             (match Enf.Interval.left i with | Span.second 0 => true | _ => false)
@@ -2017,6 +2017,38 @@ def recipeBodiesOk (tnf : TNFormula) : Bool :=
 /-- The clauses of the lets (after the formula's) have no held excuse. -/
 def letsHeldFree (tnf : TNFormula) : Bool :=
   (tnf.clauses.drop tnf.mainCount).all fun c => c.effects.all fun e => (Effect.held e).isNone
+
+def isCauT : Enftype → Bool
+  | (.Obs, .Cau) => true
+  | _ => false
+
+def isSupT : Enftype → Bool
+  | (.Sup, .NonCau) => true
+  | _ => false
+
+/-- The recipe `r` of a `since` let `f S_I g` of the let map `m`, for causing (`b`) or
+    suppressing: causing (`0 ∈ I`) causes `g` where the let does not hold yet; suppressing
+    suppresses `f` and, if `0 ∈ I`, `g`, where it holds. -/
+def sinceRecipeOk (m : Enf.LetMap) (r : Enf.LetRecipe) (b : Bool) : Bool :=
+  let self := Enf.mkF (.pred r.name (r.args.map fun a => Enf.dummyVar a.1))
+  match AMap.find m r.name with
+  | some ld => r.args == ld.args && match ld.body.form with
+    | .since _ i f g =>
+      let zero := decide (Enf.Interval.left i = .second 0)
+      let pos := match Enf.Interval.left i with | .second n => decide (0 < n) | _ => false
+      if b then
+        zero && (match r.parts, r.extra with
+          | [p], some x => isCauT p.t && p.body.plain && F.beq p.body g &&
+              F.beq x (Enf.negF self) && x.plain
+          | _, _ => false)
+      else (match r.extra with | some x => F.beq x self && x.plain | none => false) &&
+        (match r.parts with
+          | [p] => pos && isSupT p.t && p.body.plain && F.beq p.body f
+          | [p1, p2] => zero && isSupT p1.t && isSupT p2.t &&
+              p1.body.plain && p2.body.plain && F.beq p1.body f && F.beq p2.body g
+          | _ => false)
+    | _ => false
+  | none => false
 
 /-- Every obligation that an effect raises (an effect whose rule's event is sanitized like
     `Cau_x` or `Sup_x`) has a recipe for its let of the same sign, with one part and no filter
@@ -2030,9 +2062,12 @@ def oblRecipesOk (tnf : TNFormula) : Bool :=
       [true, false].all fun b =>
         san n != san ((if b then "Cau_" else "Sup_") ++ x) ||
           (pols.contains (x, !b) && tnf.letChecks.any fun (r, _) => r.name == x &&
-            match r.parts, r.extra with
-            | [p], none => Enftype.isCausable p.t == b
-            | _, _ => false)
+            ((match r.parts, r.extra with
+              | [p], none => Enftype.isCausable p.t == b
+              | _, _ => false) ||
+             match tnf.mainReplay with
+              | some (_, m, _, _) => sinceRecipeOk m r b
+              | none => false))
 
 /-- The obligations that the revalidated `t'` raises have the polarities that `revalidate`
     asked meanings for (`letPols tnf`) and are those of lets of `lf`; the lets of `lf` have

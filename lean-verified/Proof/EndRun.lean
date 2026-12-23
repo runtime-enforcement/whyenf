@@ -141,8 +141,8 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
   have hφf : formula (S := S) (liftN N) f = some φ' := hfeq ▸ hφ'
   obtain ⟨σA, σP, Γ, P, hQ, hσ, hP, hexd, hΓ, hΓl, hR, hS, htpIn, hevs, H, hτ, hE, hEo, hΓeq, hna, hmean⟩ :=
     hrun hρ hadm hall
-  have hL : ∀ r dr p ld, (r, dr) ∈ tnf'.letChecks → r.parts = [p] → AMap.find m r.name = some ld →
-      r.name ∈ tnf'.letNames → ∀ b : Bool, Raised tnf' r.name b → Enftype.isCausable p.t = b →
+  have hL : ∀ r dr ld, (r, dr) ∈ tnf'.letChecks → AMap.find m r.name = some ld →
+      r.name ∈ tnf'.letNames → ∀ b : Bool, Raised tnf' r.name b →
       let ob : Obl S.voc := if b then cauObl N r.name else supObl N r.name
       ∃ body : UFormula S.voc, formula (liftN N) ld.body = some body ∧
       (ld.args.map fun a => (liftN N).var a.1).Nodup ∧
@@ -150,7 +150,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
       body.fv ⊆ {x | x ∈ ld.args.map fun a => (liftN N).var a.1} ∧
       Clean body {x | x ∈ ld.args.map fun a => (liftN N).var a.1} ∧
       LetMeansFor (withObl σA Γ) ob.2.2 ob.1 (ld.args.map fun a => (liftN N).var a.1) body := by
-    intro r dr p ld hrd hpp hld hxr b hRb hcz
+    intro r dr ld hrd hld hxr b hRb
     obtain ⟨c, hc, e, he, n, hn, hs⟩ := hRb
     have hop := oblPols_mem hc he hn hxr b hs
     obtain ⟨hpol, d0, hd0, hdn⟩ := (recipesFrontOk_spec hrf).1 _ hop

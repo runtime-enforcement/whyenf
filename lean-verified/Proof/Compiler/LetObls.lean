@@ -5,6 +5,7 @@
   (`letsHeldFree_spec`); each recipe's clauses are among the rebuilt ones (`rebuild_mem`).
 -/
 import Proof.Compiler.Top
+import Proof.Compiler.SinceRecipe
 import Proof.Logic.OblList
 import Proof.Compiler.NoNeg
 import Proof.Front.Erase
@@ -19,8 +20,9 @@ theorem oblRecipesOk_spec {tnf : Enf.TNFormula} (h : EF.oblRecipesOk tnf = true)
     (hc : c ∈ tnf.clauses) {e : Enf.Effect} (he : e ∈ c.effects) {n : String}
     (hn : EF.effRuleName? e = some n) {x : String} (hx : x ∈ tnf.letNames) (b : Bool)
     (hs : EF.san n = EF.san ((if b then "Cau_" else "Sup_") ++ x)) :
-    (x, !b) ∈ EF.letPols tnf ∧ ∃ r dr p, (r, dr) ∈ tnf.letChecks ∧ r.name = x ∧ r.parts = [p] ∧
-      r.extra = none ∧ Enftype.isCausable p.t = b := by
+    (x, !b) ∈ EF.letPols tnf ∧ ∃ r dr, (r, dr) ∈ tnf.letChecks ∧ r.name = x ∧
+      ((∃ p, r.parts = [p] ∧ r.extra = none ∧ Enftype.isCausable p.t = b) ∨
+       ∃ c m f d, tnf.mainReplay = some (c, m, f, d) ∧ EF.sinceRecipeOk m r b = true) := by
   unfold EF.oblRecipesOk at h
   simp only [List.all_eq_true] at h
   have h1 := h c hc e he
@@ -33,16 +35,23 @@ theorem oblRecipesOk_spec {tnf : Enf.TNFormula} (h : EF.oblRecipesOk tnf = true)
   · exact absurd hs h2
   · simp only [Bool.and_eq_true, beq_iff_eq] at hm
     obtain ⟨hname, hm⟩ := hm
-    refine ⟨hp, r, dr, ?_⟩
-    split at hm
-    · rename_i p hpp hex
-      exact ⟨p, hrd, hname, hpp, hex, by simpa using hm⟩
-    · cases hm
+    refine ⟨hp, r, dr, hrd, hname, ?_⟩
+    rcases hm with hm | hm
+    · left
+      split at hm
+      · rename_i p hpp hex
+        exact ⟨p, hpp, hex, by simpa using hm⟩
+      · cases hm
+    · right
+      split at hm
+      · rename_i c m f d hmr
+        exact ⟨c, m, f, d, hmr, hm⟩
+      · cases hm
 
 theorem recipeBodiesOk_spec {tnf : Enf.TNFormula} (h : EF.recipeBodiesOk tnf = true)
     {c : Span × Bool × List Enf.LetD} {m : Enf.LetMap} {f : Enf.TF} {d : Enf.Deriv}
     (hmr : tnf.mainReplay = some (c, m, f, d)) {r : Enf.LetRecipe} {dr : Enf.Deriv}
-    (hrd : (r, dr) ∈ tnf.letChecks) {p : Enf.LetPart} (hp : r.parts = [p]) :
+    (hrd : (r, dr) ∈ tnf.letChecks) {p : Enf.LetPart} (hp : r.parts = [p]) (hx : r.extra = none) :
     ∃ ld, AMap.find m r.name = some ld ∧ r.args = ld.args ∧ p.body.plain = true ∧
       (F.beq p.body ld.body = true ∨ ∃ i g, ld.body.form = .once i g ∧ F.beq p.body g = true ∧
         Enftype.isCausable p.t = true ∧ Enf.Interval.left i = .second 0) := by
@@ -50,7 +59,7 @@ theorem recipeBodiesOk_spec {tnf : Enf.TNFormula} (h : EF.recipeBodiesOk tnf = t
   rw [hmr] at h
   simp only [List.all_eq_true] at h
   have h1 := h (r, dr) hrd
-  simp only [hp] at h1
+  simp only [hp, hx, Option.isSome_none, Bool.false_or] at h1
   cases hf : AMap.find m r.name with
   | none => rw [hf] at h1; cases h1
   | some ld =>
@@ -253,7 +262,7 @@ theorem let_obl_raised (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
       body.fv ⊆ {x | x ∈ ld.args.map fun a => N.var a.1} ∧ Clean body {x | x ∈ ld.args.map fun a => N.var a.1} ∧
       LetMeansFor (withObl σA Γ) ob.2.2 ob.1 (ld.args.map fun a => N.var a.1) body) :
     LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
-  obtain ⟨ld, hld, hargs, hpl, hbeq⟩ := recipeBodiesOk_spec hrbd hmr hrd hpp
+  obtain ⟨ld, hld, hargs, hpl, hbeq⟩ := recipeBodiesOk_spec hrbd hmr hrd hpp hx
   obtain ⟨body, hbody, hnd, hlen, hfv, hcl, hmean⟩ := hL ld hld
   rw [← hargs] at hnd hlen hfv hcl hmean
   obtain ⟨cs, hreb, hin⟩ := rebuild_mem hlcs hrd
@@ -337,8 +346,8 @@ theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
     (hobr : EF.oblRecipesOk tnf = true) (hnn : EF.noNegSwitch tnf = true) (hlo : EF.letsOrdered tnf = true)
     (hon : EF.oblNamesOk tnf = true)
     (hinjR : ∀ r dr p, (r, dr) ∈ tnf.letChecks → p ∈ r.parts → Set.InjOn N.var (Vs p.body))
-    (hL : ∀ r dr p ld, (r, dr) ∈ tnf.letChecks → r.parts = [p] → AMap.find m0 r.name = some ld →
-      r.name ∈ tnf.letNames → ∀ b : Bool, Raised tnf r.name b → Enftype.isCausable p.t = b →
+    (hL : ∀ r dr ld, (r, dr) ∈ tnf.letChecks → AMap.find m0 r.name = some ld →
+      r.name ∈ tnf.letNames → ∀ b : Bool, Raised tnf r.name b →
       let ob : Obl S.voc := if b then cauObl N0 r.name else supObl N0 r.name
       ∃ body : UFormula S.voc, formula N ld.body = some body ∧
       (ld.args.map fun a => N.var a.1).Nodup ∧ S.voc.ι ob.2.1 = (ld.args.map fun a => N.var a.1).length ∧
@@ -364,9 +373,9 @@ theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
       rw [hΓeq]; cases b <;> simp [letObls, List.mem_flatMap] <;> exact ⟨_, hxj, by simp⟩
     by_cases hR : Raised tnf tnf.letNames[j] b
     · obtain ⟨c, hc, e, he, n, hn, hs⟩ := hR
-      obtain ⟨-, r, dr, p, hrd, hname, hpp, hx, hcz⟩ := oblRecipesOk_spec hobr hc he hn hxj b hs
-      have hpm : p ∈ r.parts := by rw [hpp]; exact List.mem_cons_self
-      have H : Hyp P {o | o ∈ letObls (S := S) N0 ([] ++ tnf.letNames.take j)} (Front.liftN N0) p.m := by
+      obtain ⟨-, r, dr, hrd, hname, hcase⟩ := oblRecipesOk_spec hobr hc he hn hxj b hs
+      have Hof : ∀ p ∈ r.parts, Hyp P {o | o ∈ letObls (S := S) N0 ([] ++ tnf.letNames.take j)} (Front.liftN N0) p.m := by
+        intro p hpm
         have hbef : ∀ (e : String) df, AMap.find p.m e = some df → e ∈ tnf.letNames.take j := by
           intro e df hf
           obtain ⟨i, j', hi, hj', hij⟩ := part_before hlo hrd hpm hf
@@ -377,15 +386,57 @@ theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
           (fun e df h => List.mem_flatMap.2 ⟨e, by simpa using hbef e df h, by simp [cauObl, Front.liftN]; exact Or.inl rfl⟩)
           (fun e df h => List.mem_flatMap.2 ⟨e, by simpa using hbef e df h, by simp [supObl, Front.liftN]; exact Or.inr rfl⟩)
       have hRr : Raised tnf r.name b := hname ▸ ⟨c, hc, e, he, n, hn, hs⟩
-      have key := let_obl_raised S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har
-        hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hlcs hdrop hmr hrbd hrd hpp hx
-        rfl rfl H (hinjR r dr p hrd hpm) (ob := if b then cauObl (S := S) N0 r.name else supObl N0 r.name)
-        (by rw [← hname] at hob; exact hob)
-        (by rw [hcz]; cases b <;> simp [cauObl, supObl, Front.liftN] <;> rfl)
-        (by rw [hcz]; cases b <;> rfl)
-        (fun ld hld => hL r dr p ld hrd hpp hld (hname ▸ hxj) b hRr hcz)
-      rw [hname] at key
-      exact key
+      have hob' : (if b then cauObl (S := S) N0 r.name else supObl N0 r.name) ∈ Γ := by
+        rw [← hname] at hob; exact hob
+      rcases hcase with ⟨p, hpp, hx, hcz⟩ | ⟨c1, m1, f1, d1, hmr1, hsr⟩
+      · have hpm : p ∈ r.parts := by rw [hpp]; exact List.mem_cons_self
+        have key := let_obl_raised S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har
+          hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hlcs hdrop hmr hrbd hrd hpp hx
+          rfl rfl (Hof p hpm) (hinjR r dr p hrd hpm) (ob := if b then cauObl (S := S) N0 r.name else supObl N0 r.name)
+          hob'
+          (by rw [hcz]; cases b <;> simp [cauObl, supObl, Front.liftN] <;> rfl)
+          (by rw [hcz]; cases b <;> rfl)
+          (fun ld hld => hL r dr ld hrd hld (hname ▸ hxj) b hRr)
+        rw [hname] at key
+        exact key
+      · rw [hmr] at hmr1
+        simp only [Option.some.injEq, Prod.mk.injEq] at hmr1
+        obtain ⟨-, rfl, -, -⟩ := hmr1
+        obtain ⟨ld, sd, i, f, g, hld, hargs, hform, x, hx, hxp, hcau, hsup'⟩ := sinceRecipeOk_spec hsr
+        obtain ⟨body, hbody, hnd', hlen, hfv, hcl, hmean⟩ := hL r dr ld hrd hld (hname ▸ hxj) b hRr
+        rw [← hargs] at hnd' hlen hfv hcl hmean
+        have hfb : formula (S := S) (Front.liftN N0) ld.body = form (S := S) (Front.liftN N0) ld.body.form := by
+          obtain ⟨fb, ι⟩ := ld.body; rfl
+        rw [hfb, hform] at hbody
+        simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff] at hbody
+        obtain ⟨I, hI, φf, hf', φg, hg', hbe⟩ := hbody
+        cases hbe
+        obtain ⟨cs, hreb, hin⟩ := rebuild_mem hlcs hrd
+        have hcs : ∀ cl ∈ cs, cl ∈ tnf.clauses.drop tnf.mainCount := fun cl h => hdrop ▸ hin cl h
+        rw [← hname]
+        cases b with
+        | true =>
+          obtain ⟨hz, hxb, p, hpp, ht, hpl, hgb⟩ := hcau rfl
+          have hpm : p ∈ r.parts := by rw [hpp]; exact List.mem_cons_self
+          exact let_obl_since_cau S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har
+            hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hpp hx hxp hxb hreb hcs rfl rfl ht
+            (Hof p hpm) hpl ((formula_beq hN _ _ hgb hpl).trans hg') (hinjR r dr p hrd hpm) (zero_mem hI hz)
+            hob' (by simp [cauObl, Front.liftN]) (by simp [cauObl, Front.liftN]; rfl) rfl hnd' hlen hfv hcl hmean
+        | false =>
+          obtain ⟨hxb, hparts⟩ := hsup' rfl
+          rcases hparts with ⟨p, k, hpp, hkk, hk0, ht, hpl, hfb'⟩ | ⟨p1, p2, hpp, hz, ht1, ht2, hpl1, hpl2, hf1, hg2⟩
+          · have hpm : p ∈ r.parts := by rw [hpp]; exact List.mem_cons_self
+            exact let_obl_since_sup S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har
+              hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hpp hx hxp hxb hreb hcs rfl rfl ht
+              (Hof p hpm) hpl ((formula_beq hN _ _ hfb' hpl).trans hf') (hinjR r dr p hrd hpm) (pos_not_mem hI hkk hk0)
+              hob' (by simp [supObl, Front.liftN]) (by simp [supObl, Front.liftN]; rfl) rfl hnd' hlen hfv hcl hmean
+          · have hpm1 : p1 ∈ r.parts := by rw [hpp]; exact List.mem_cons_self
+            have hpm2 : p2 ∈ r.parts := by rw [hpp]; simp
+            exact let_obl_since_sup0 S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har
+              hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hpp hx hxp hxb hreb hcs ht1 ht2
+              (Hof p1 hpm1) (Hof p2 hpm2) hpl1 hpl2 ((formula_beq hN _ _ hf1 hpl1).trans hf')
+              ((formula_beq hN _ _ hg2 hpl2).trans hg') (hinjR r dr p1 hrd hpm1) (hinjR r dr p2 hrd hpm2)
+              hob' (by simp [supObl, Front.liftN]) (by simp [supObl, Front.liftN]; rfl) rfl hnd' hlen hfv hcl hmean
     · exact let_obl_never S hob hdis hfun (hna _ hxj b hR)
   exact ⟨one true, one false⟩
 
