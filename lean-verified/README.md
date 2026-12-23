@@ -828,6 +828,10 @@ is left relates them to the formula the compiler was given.
   formula as its let in the enforcement result after `rebuildTable` and `rebuildNow`;
   `stages_let_run` (`Counter.lean`) its `compileLet` run, with the counter below `stagesMax`
   (the bound of the fresh variables, for `FreshOk`).
+  **Per let, switch then body**: `now_let_body_means`, `once_let_body_means`,
+  `since_let_body_means` (`LetMeaning.lean`) give `LetMeansFor` of the let's own body from the
+  engine's run, composing the kept/dropped switch meaning with the switch→body lemmas; what is
+  left for EndC2 is to instantiate their side conditions from the compiler's exported facts.
   `kept_once_means` and `kept_since_means` do the same for tables (held tables have no obligation:
   `compileChecked` checks `heldObl`, which `checked_main` returns). The theorems take the engine's window as `hwin : winOf ws p' = winNat d'.window`, which
   `winOf_table` (`WindowLoad.lean`) proves: the loader's windows are one per table without lag
