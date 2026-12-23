@@ -7,6 +7,7 @@
 import Proof.EndC2
 import Proof.Static.Facts
 import Proof.Never.Never
+import Proof.Run.Bound
 
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
@@ -79,7 +80,6 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
       Term.eval v (.app (M.fn (opFn op)) [.const x, .const y]) = some (M.val (EF.domToEf (.int 1))))
     (hrun : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
       (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
-      (∀ i, ∀ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e.val < sf.names.size) ∧
       (∀ op i ds, (∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i,
           ev.e = M.cmp op ∧ ev.args = ds) ↔ ∃ x y, ds = [x, y] ∧ T op x y) ∧
       (∀ n t p r, r ∈ Ext.tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) t p →
@@ -88,7 +88,8 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
         r = [tpv k]) ∧
       (∀ n t a' b', [tpv a', tpv b'] ∈ Ext.tablesAt (readback S l prog kinds ws tpv)
         (TI _ Cau Sup hρ hall n) t (M.cmp .ge) → b' ≤ a'))
-    (hnever : Never.neverOk sf l sg tnf' = true)
+    (hnever : Never.neverOk sf l sg tnf' = true) (hnamesOk : RunCheck.namesOk l = true)
+    (hAdmN : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e.val < l.rels.length)
     (hAdmO : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ x ∈ tnf'.letNames, ∀ b : Bool,
       ev.e ≠ M.rel (Never.oblName x b))
     -- the names of the fresh variables of the lets' clauses and of the lets' parameters are
@@ -106,11 +107,16 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (by subst hNM hM; exact static_events hev' (fun x => rfl) hφ) hw h10 h11 (static_stage hstatic hιD)
     T heq hfn ?_ hapart h13 h14
   intro ρ hρ hadm hall
-  obtain ⟨hσC, hTC, harT, htpk, hge⟩ := hrun hρ hadm hall
-  refine ⟨hσC, hTC, harT, htpk, hge, fun items perClause known hst x hx b hnr => ?_⟩
-  obtain ⟨s0, sf', -, -, hoksf, -, -, -, -, -, -, -, -, hrun'⟩ := load_full hL
+  obtain ⟨hTC, harT, htpk, hge⟩ := hrun hρ hadm hall
+  obtain ⟨s0, sf', -, -, hoksf, hrels, -, -, -, -, -, -, -, hrun'⟩ := load_full hL
   have hsf' : sf' = sf := by rw [hsf] at hrun'; cases hrun'; rfl
   subst hsf'
+  have hσC : ∀ i, ∀ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e.val < sf'.names.size := by
+    intro i ev hev
+    have := os_lt S table hok hA hp hk hnamesOk hρ hall (hAdmN ρ hadm) i ev hev
+    rw [hrels, Array.length_toList, ← hoksf.names] at this
+    exact this
+  refine ⟨hσC, hTC, harT, htpk, hge, fun items perClause known hst x hx b hnr => ?_⟩
   have hnv := List.all_eq_true.1 hnever x hx
   have hb := List.all_eq_true.1 hnv b (by cases b <;> simp)
   have hrb : Never.raisedB tnf' x b = false := by

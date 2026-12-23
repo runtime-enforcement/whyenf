@@ -2,6 +2,7 @@ import Efc
 import Efc.Extra
 import Efc.StaticCheck
 import Efc.Never
+import Efc.RunCheck
 
 open Efc
 
@@ -210,6 +211,8 @@ def main (args : List String) : IO UInt32 := do
                 IO.println "verified fragment: no (a static check of the loaded program fails)"; return 0
               if !Never.neverOk sf l sg t' then
                 IO.println "verified fragment: no (an obligation never raised has a rule or a number in use)"; return 0
+              if !RunCheck.namesOk l then
+                IO.println "verified fragment: no (a relation has no name)"; return 0
             | _, _ => IO.println "verified fragment: no (revalidate or load fails)"; return 0
             IO.println "verified fragment: yes"
             -- with `EFC_LET_STATS`, the lets of the program the proof is about (for the proof's design)
