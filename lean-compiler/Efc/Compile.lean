@@ -1999,15 +1999,16 @@ def droppedPlain (sg : Sig) (tnf : TNFormula) (pg : Program) : Bool :=
   | .error _ => true
 
 /-- The body of a one-part recipe is its let's body in the main replay's map, or the let's body is
-    `once I` of it with `I` starting at `0` (`once_lift`). -/
+    `once I` of it with `I` starting at `0` (`once_lift`); the recipe has the let's parameters, and
+    its body is plain. -/
 def recipeBodiesOk (tnf : TNFormula) : Bool :=
   match tnf.mainReplay with
   | some (_, m, _, _) => tnf.letChecks.all fun (r, _) =>
     match r.parts, AMap.find m r.name with
-    | [p], some ld => F.beq p.body ld.body ||
+    | [p], some ld => r.args == ld.args && p.body.plain && (F.beq p.body ld.body ||
         match ld.body.form with
         | .once i g => F.beq g p.body && (match Enf.Interval.left i with | Span.second 0 => true | _ => false)
-        | _ => false
+        | _ => false)
     | [_], none => false
     | _, _ => true
   | none => false
