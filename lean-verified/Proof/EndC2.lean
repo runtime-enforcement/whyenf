@@ -10,6 +10,7 @@ import Proof.EndLoad
 import Proof.Compiler.C2
 import Proof.Compiler.HexdOf
 import Proof.Compiler.HeldProv
+import Proof.Compiler.LetGlobal
 
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
@@ -113,22 +114,18 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
           LetObl (withObl (runA M sf (pg.items.map EF.Item.defName) items
             (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall)) Γ)
             (runA M sf (pg.items.map EF.Item.defName) items (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
-            (dlI _ Cau Sup hρ hall) {o | o ∈ obs.take k} P obs[k]) ∧
-        ∀ d ∈ lf.lets, ∀ B, formula (liftN N) d.body = some B →
-          ((d.name, true) ∈ Efc.EF.letPols tnf →
-            LetMeansFor (withObl (runA M sf (pg.items.map EF.Item.defName) items
-              (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall)) Γ) .minus (N.ev d.name)
-              (d.args.map ((liftN N).var ·.1)) B) ∧
-          ((d.name, false) ∈ Efc.EF.letPols tnf →
-            LetMeansFor (withObl (runA M sf (pg.items.map EF.Item.defName) items
-              (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall)) Γ) .plus (N.ev d.name)
-              (d.args.map ((liftN N).var ·.1)) B)) :
+            (dlI _ Cau Sup hρ hall) {o | o ∈ obs.take k} P obs[k]))
+    -- the names of the fresh variables of the lets' clauses and of the lets' parameters are
+    -- numbered; the obligations are those of lets
+    (hfresh : ∀ k < stagesMax sg tnf', (sf.vars.find (fname k)).isSome ∨ fname k ∈ Ys)
+    (hargN : ∀ d ∈ lf.lets, ∀ a ∈ d.args, (sf.vars.find (EF.san a.1.1)).isSome ∨ EF.san a.1.1 ∈ Ys)
+    (hXsL : ∀ x ∈ Xs, x ∈ tnf'.letNames) :
     SoundEnforcer (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
   subst hNM hM
   obtain ⟨hlk, -, hlv, hcc⟩ := compileFront_spec hcf
   obtain ⟨tnf2, hrv2, hcomp, hchk⟩ := checked_main hcc
   rw [hrv] at hrv2; cases hrv2
-  obtain ⟨s0, sf', hok0, hstep, hoksf, -, -, -, -, -, -, -, hwl, hrun'⟩ := load_full hL
+  obtain ⟨s0, sf', hok0, hstep, hoksf, hrels, -, hitems, hordl, -, -, -, hwl, hrun'⟩ := load_full hL
   have hsf' : sf' = sf := by rw [hsf] at hrun'; cases hrun'; rfl
   subst hsf'
   obtain ⟨-, -, -, items, -, hord, hnd, hkept, hid, hid2, -, hst0, hnonlet, hndp, hcore⟩ := compile_ref_dropped (S := S) hcomp
@@ -152,10 +149,37 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
   obtain ⟨hσC, hTC, harT, htpk, hge, hR⟩ := hrun hρ hadm hall
   have hst := hst0
   obtain ⟨hD, hdk, harity, hXs, -⟩ := hstage _ _ _ hst
-  obtain ⟨Γ, P, hP, hΓ, hΓl, H, hEo, hlets, hmean⟩ := hR _ _ _ hst
-  obtain ⟨-, hReord, hτ, -, hCmp, hiref, hSameI, hSame, -, hrows, hnum⟩ :=
+  obtain ⟨Γ, P, hP, hΓ, hΓl, H, hEo, hlets⟩ := hR _ _ _ hst
+  obtain ⟨-, hReord, hτ, hFr, hCmp, hiref, hSameI, hSame, -, hrows, hnum⟩ :=
     c2_global (S := S) hord hnd hkept hid hid2 hcore hok0 hstep hoksf horders hcalls hoff hoffb hD hdk harity
-      hvs hXs (B := 0) (fun k hk => absurd hk (Nat.not_lt_zero k)) hσC T hTC hfn heq
+      hvs hXs (B := stagesMax sg tnf') hfresh hσC T hTC hfn heq
+  obtain ⟨hdpl, -, -, hhok0, ⟨lm0, hlmM, hlm0⟩, hmr0, hln, -, -, -, hon, hrbo, hsr, hnr, htr, -⟩ := hchk
+  have hmemL : ∀ d ∈ lf.lets, d.name ∈ tnf'.letNames := by
+    intro d hd
+    obtain ⟨_, _, _, _, -, -, -, -, -, hl⟩ := linkOk_spec hlk
+    obtain ⟨_, -, -, -, -, hm, -⟩ := hl d hd
+    exact hln ▸ hm
+  have hmean : ∀ d ∈ lf.lets, ∀ B, formula (liftN (strNames (mkNames sf' off Ys))) d.body = some B → ∀ sgn : Sign,
+      (d.name, sgn == .minus) ∈ Efc.EF.letPols tnf →
+      LetMeansFor (withObl (runA (mkNames sf' off Ys) sf' (pg.items.map EF.Item.defName) items
+        (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall)) Γ) sgn ((strNames (mkNames sf' off Ys)).ev d.name)
+        (d.args.map ((liftN (strNames (mkNames sf' off Ys))).var ·.1)) B := by
+    intro d hd B hB sgn hq
+    exact let_means S table hok hA hp hk stable hflow hm (hAr hρ hadm hall)
+      (by rw [liftN_strNames]; exact domOk_namesOf _ hfloat) (by rw [liftN_strNames]; exact namesOf_compat _)
+      (fun x => rfl) (by rw [liftN_strNames]; exact hCmp) hlk hlv hrv hdpl hhok0 hlmM hlm0 hmr0 hln hrbo hsr
+      hnr htr hst hnd hnonlet hndp hFr hok0 hoksf
+      (mkNames_agree hoksf hnb hvs hcalls fun op p h => by obtain ⟨q, hq⟩ := h; exact hoksf.cmpNum op q p hq)
+      hReord hrels hitems hwl hw hiref hSameI hrows hnum hτ (extItems_τ _ _ _) hordl hΓ
+      (fun a x hx hne => mkNames_rel_unique (D := []) hoksf hoff hoffb (by simp) (.inl (hnumCS x hx).1) hne)
+      (fun a x hx hne => mkNames_rel_unique (D := []) hoksf hoff hoffb (by simp) (.inl (hnumCS x hx).2) hne)
+      hd hB (fun a ha y hy => mkNames_var_unique (off := off) hoksf hvs (hargN d hd a ha) hy)
+      (fun o ho e => by
+        obtain ⟨x, hx, h1 | h1⟩ := hΓ o ho <;> rw [h1] at e
+        · exact mkNames_rel_unique (Xs := Ys) (D := []) hoksf hoff hoffb (by simp) (.inl (hnumCS x hx).1)
+            (oblNamesOk_apart hon (hmemL d hd) (hXsL x hx)).1 e
+        · exact mkNames_rel_unique (Xs := Ys) (D := []) hoksf hoff hoffb (by simp) (.inl (hnumCS x hx).2)
+            (oblNamesOk_apart hon (hmemL d hd) (hXsL x hx)).2 e) sgn hq
   refine ⟨runA _ sf' (pg.items.map EF.Item.defName) _ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall),
     unord (ordE sf') (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall), Γ, P,
     fun items perClause known hst' => ?_, hCmp, hP, ?_, hΓ, hΓl, ?_, hSame, fun i => by
@@ -163,7 +187,8 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
       exact ⟨ev, (hnum "_tp" htpn htpo i ev he).1 hev, he, ha⟩, fun n hs hno i ev he => (hnum n hs hno i ev he),
     H, ?_, fun i ev he hnl => by
       obtain ⟨n, hn1, hn2, hn3⟩ := hevn _ he hnl
-      exact (hnum n hn1 hn2 i ev hn3).symm, hEo, hlets, hmean⟩
+      exact (hnum n hn1 hn2 i ev hn3).symm, hEo, hlets,
+      fun d hd B hB => ⟨fun hq => hmean d hd B hB .minus hq, fun hq => hmean d hd B hB .plus hq⟩⟩
   · rw [hst] at hst'; cases hst'
     exact fun a0 ha hn i => hrows a0 ha hn i
   · -- the excuses of held lets: `hexd_of`, with the held table of `held_prov`
@@ -182,7 +207,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔
           ev ∈ (unord (ordE sf') (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall)).D i) :=
       fun i ev he => (unord_mem_none (by rw [he, hrel, htpo]) i).symm
-    obtain ⟨-, -, -, hhok, ⟨lm, -, hlm⟩, hmr', -⟩ := hchk
+    have hhok := hhok0; have hlm := hlm0; have hmr' := hmr0
     have hmr2 : tnf'.mainReplay = some ((b, allowTable, held), m, f, d) := hmr' ▸ hmr
     rw [hmr] at hlm
     obtain ⟨hndh, -⟩ := heldNamesOk_spec hhok hmr2

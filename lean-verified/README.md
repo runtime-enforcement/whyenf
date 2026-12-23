@@ -1024,6 +1024,17 @@ is left relates them to the formula the compiler was given.
   have the relation's arity (`harT`), that the `_tp` rows at `k` are `[tpv k]` (`htp`), and
   that `≥` on time-points in the tables orders them (`hge`).
 
+  **The lets' meaning is now proved in `EndC2`** (it was the conjunct `hmean` of `hrun`):
+  `let_means` (`Proof/Compiler/LetGlobal.lean`) gives, for every let of the user's formula and
+  each of its polarities, `LetMeansFor` of its body on the run's structure, from
+  `now/once/since_let_compiled` with the compiler's exported facts and `c2_global`'s placement
+  facts (kept items are loaded, numbered and, not being aggregations, have no order:
+  `order_none_of_item`; dropped lets are plain and have the rows of their clause). `c2_global`
+  now runs with the fresh-variable bound `stagesMax`. In place of `hmean`, `EndC2` assumes that
+  the loader numbers the fresh variables below `stagesMax` and the lets' parameters (`hfresh`,
+  `hargN`: static loader facts, like `hstage`), and that the obligations are those of lets
+  (`hXsL`); a let's event is not an obligation's by `oblNamesOk` (`oblNamesOk_apart`).
+
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The
 past-only formula of a held table (`make_past_only true`) did not always imply the held
