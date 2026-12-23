@@ -33,7 +33,7 @@ theorem now_let_switch_means (table : ℕ → table.Table V R) (hok : Efc.Check.
     {φf φ : UFormula S.voc} (hφf : formula N t.filter = some φf) (hφ : formula N (EF.triggerFormula t) = some φ)
     {ff held ex : Bool} {d0 : EF.LetDef} (hkind : KindOf sg letMap args ff held ex (.now t) (.let_ d0))
     (hname : d0.name = EF.san x)
-    (hB : ex = false → ∃ n n', (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n') ∧ n' ≤ B)
+    (hB : ff = false → ex = false → ∃ n n', (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n') ∧ n' ≤ B)
     (sgn : Sign)
     (hsupp : sgn = .minus → EF.switchBinds args t = true ∧
       (ff = false → EF.filterWeaker false t.filter = true ∧
@@ -45,17 +45,17 @@ theorem now_let_switch_means (table : ℕ → table.Table V R) (hok : Efc.Check.
     (hrels : l.rels = sf.rels.toList)
     (hplace : (∃ d', ItemRef M σA (.let_ d0) (.let_ d') ∧
         ((∃ cd ∈ l.prog.defs, DefOf s0 sf (.let_ d') cd) ∨ FilterOf s0 sf (.let_ d')) ∧
-        ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause)) ∨
+        (∀ i, SameAt M σA σP i (EF.clauseNames d'.clause)) ∧
+        ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = N.ev x →
+          (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i)) ∨
       (d0.isFilter = false ∧ ∀ i, RowsOut M σA i d0 ∧ RowsIn M σA i d0))
     {Γ : Set (Logic.Obl S.voc)}
     {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
     (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
     (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
-    (hev : ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = N.ev x →
-      (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hxo : ∀ o ∈ Γ, N.ev x ≠ o.2.1) :
     Logic.LetMeansFor (Logic.withObl σA Γ) sgn (N.ev x) (args.map fun a => N.var a.1) body := by
-  rcases hplace with ⟨d', href, hload, hS⟩ | ⟨hnf, hrows⟩
+  rcases hplace with ⟨d', href, hload, hS, hev⟩ | ⟨hnf, hrows⟩
   · exact kept_now_means S table hok hA hp hk stable hflow hm hAr hN hC hσ hF htok hres hb hdisj hφf hφ hkind
       hname hB sgn hsupp hexc href hok0 hoksf hAg hR hrels hload hS hΓ hinj hinj' hev hxo
   · rcases hkind with ⟨-, -, -, hif, -⟩ | ⟨hff, hpa, hpar, hexf, -⟩
@@ -63,7 +63,7 @@ theorem now_let_switch_means (table : ℕ → table.Table V R) (hok : Efc.Check.
     cases ex with
     | true => rw [hexf rfl] at hnf; cases hnf
     | false =>
-      obtain ⟨n0, n0', hsn0, hB0⟩ := hB rfl
+      obtain ⟨n0, n0', hsn0, hB0⟩ := hB hff rfl
       refine dropped_now_switch_means hN hC hσ hF htok hres hb hdisj hsn0 hB0 hpa hpar hname
         (fun i => (hrows i).2) (fun i => (hrows i).1) hΓ hinj hinj' hxo sgn ?_ hφf
       intro hs
@@ -94,7 +94,7 @@ theorem now_let_body_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok
     (dd : S.voc.𝔻)
     {ff held ex : Bool} {d0 : EF.LetDef} (hkind : KindOf sg letMap args ff held ex (.now t) (.let_ d0))
     (hname : d0.name = EF.san x)
-    (hB : ex = false → ∃ n n', (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n') ∧ n' ≤ B)
+    (hB : ff = false → ex = false → ∃ n n', (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n') ∧ n' ≤ B)
     (sgn : Sign)
     (hsupp : sgn = .minus → EF.switchBinds args t = true ∧
       (ff = false → EF.filterWeaker false t.filter = true ∧
@@ -106,14 +106,14 @@ theorem now_let_body_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok
     (hrels : l.rels = sf.rels.toList)
     (hplace : (∃ d', ItemRef M σA (.let_ d0) (.let_ d') ∧
         ((∃ cd ∈ l.prog.defs, DefOf s0 sf (.let_ d') cd) ∨ FilterOf s0 sf (.let_ d')) ∧
-        ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause)) ∨
+        (∀ i, SameAt M σA σP i (EF.clauseNames d'.clause)) ∧
+        ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = N.ev x →
+          (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i)) ∨
       (d0.isFilter = false ∧ ∀ i, RowsOut M σA i d0 ∧ RowsIn M σA i d0))
     {Γ : Set (Logic.Obl S.voc)}
     {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
     (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
     (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
-    (hev : ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = N.ev x →
-      (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hxo : ∀ o ∈ Γ, N.ev x ≠ o.2.1) :
     Logic.LetMeansFor (Logic.withObl σA Γ) sgn (N.ev x) (args.map fun a => N.var a.1) Bd := by
   have hok0' : TOk (S := S) N (Enf.Trigger.make (Enf.stripExists fb)) :=
@@ -125,7 +125,7 @@ theorem now_let_body_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok
   obtain ⟨φf, hφf⟩ := htok.2.2
   obtain ⟨φ, hφ⟩ : ∃ φ, formula (S := S) N (EF.triggerFormula t) = some φ := (trig_ok htok).1.2
   have hsw := now_let_switch_means S table hok hA hp hk stable hflow hm hAr hN hC hσ hF htok hres hb hdisj hφf hφ
-    hkind hname hB sgn hsupp hexc hok0 hoksf hAg hR hrels hplace hΓ hinj hinj' hev hxo
+    hkind hname hB sgn hsupp hexc hok0 hoksf hAg hR hrels hplace hΓ hinj hinj' hxo
   cases sgn with
   | plus => exact now_switch_body_plus hN hf hokf hn hb hfvb hdisjb dd hsw
   | minus => exact now_switch_body_minus hN hf hokf hn hb hdisj (hsupp rfl).1 hid dd hsw

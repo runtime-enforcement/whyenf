@@ -33,7 +33,7 @@ theorem kept_now_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     -- the compiler's item
     {ff held ex : Bool} {d0 : EF.LetDef} (hkind : KindOf sg letMap args ff held ex (.now t) (.let_ d0))
     (hname : d0.name = EF.san x)
-    (hB : ex = false → ∃ n n', (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n') ∧ n' ≤ B)
+    (hB : ff = false → ex = false → ∃ n n', (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n') ∧ n' ≤ B)
     -- what `rebuildNow` checks
     (sgn : Sign)
     (hsupp : sgn = .minus → EF.switchBinds args t = true ∧
@@ -91,7 +91,7 @@ theorem kept_now_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
       obtain ⟨hbinds, hwf, -⟩ := hsupp hs
       obtain ⟨h1, h2⟩ := hwf hff
       exact ⟨h1, by simpa using h2, hbinds⟩
-    obtain ⟨n0, n0', hsn0, hB0⟩ := hB rfl
+    obtain ⟨n0, n0', hsn0, hB0⟩ := hB hff rfl
     rcases hload with ⟨cd, hd, hcd⟩ | hfo'
     · -- loaded as a definition
       cases cd with

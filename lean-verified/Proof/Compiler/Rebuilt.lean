@@ -171,3 +171,20 @@ theorem trigNamesOk_spec {pos : Bool} {t : Enf.Trigger} (h : EF.trigNamesOk pos 
   fun n hn => by simpa using List.all_eq_true.1 h n hn
 
 end EnfflashVerified
+
+namespace EnfflashVerified
+open Efc
+
+/-- `rebuildNow` keeps the let's name, parameters and filter flags. -/
+theorem rebuildNow_flags {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppressed need needMinus needPlus : String → Bool}
+    {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused suppressed tl true need needMinus needPlus = .ok tl') :
+    tl'.forceFilter = tl.forceFilter ∧ tl'.probeFilter = tl.probeFilter := by
+  unfold EF.rebuildNow at h
+  repeat' (split at h <;> try simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
+    MonadExceptOf.throw] at h)
+  all_goals first
+    | (cases h; done)
+    | (injection h with h; subst h; exact ⟨rfl, rfl⟩)
+    | (simp_all; done)
+
+end EnfflashVerified
