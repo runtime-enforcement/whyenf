@@ -175,10 +175,10 @@ theorem part_before {tnf : Enf.TNFormula} (h : EF.letsOrdered tnf = true) {r : E
 
 theorem extraOk_spec {lf : LFormula TVar} {tnf' : Enf.TNFormula} (h : EF.extraOk lf tnf' = true)
     {xb : String × Bool} (hx : xb ∈ EF.oblPols tnf') {d : LetDef TVar} (hd : d ∈ lf.lets) (hn : d.name = xb.1) :
-    d.enftype = none ∧ ∀ z ∈ fv d.body, ∃ a ∈ d.args, a.1 = z := by
+    ∀ z ∈ fv d.body, ∃ a ∈ d.args, a.1 = z := by
   unfold EF.extraOk at h
   have h1 := List.all_eq_true.1 (List.all_eq_true.1 h xb hx) d hd
-  simp only [hn, bne_self_eq_false, Bool.false_or, Bool.and_eq_true, Option.isNone_iff_eq_none,
+  simp only [hn, bne_self_eq_false, Bool.false_or,
     List.all_eq_true, List.any_eq_true, beq_iff_eq] at h1
   exact h1
 

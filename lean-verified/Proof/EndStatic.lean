@@ -49,7 +49,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     {b : Span} {allowTable : Bool} {held : List Enf.LetD} {m : Enf.LetMap} {f : Enf.TF} {d : Enf.Deriv}
     (hmr : tnf.mainReplay = some ((b, allowTable, held), m, f, d))
     {φ : UFormula S.voc} (hφ : formula (liftN N) f0 = some φ)
-    (harl : ∀ d ∈ lf.lets, d.enftype = none → S.voc.ι (N.ev d.name) = d.args.length)
+    (harl : ∀ d ∈ lf.lets, S.voc.ι (N.ev d.name) = d.args.length)
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
     {M : EFNames V} (hF : FunTyped S l) (hfloat : ∀ a b : Float, a.toBits = b.toBits → a = b)

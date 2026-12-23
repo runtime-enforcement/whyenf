@@ -44,7 +44,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
     {b : Span} {allowTable : Bool} {held : List Enf.LetD} {m : Enf.LetMap} {f : Enf.TF} {d : Enf.Deriv}
     (hmr : tnf.mainReplay = some ((b, allowTable, held), m, f, d))
     {φ : UFormula S.voc} (hφ : formula (liftN N) f0 = some φ)
-    (harl : ∀ d ∈ lf.lets, d.enftype = none → S.voc.ι (N.ev d.name) = d.args.length)
+    (harl : ∀ d ∈ lf.lets, S.voc.ι (N.ev d.name) = d.args.length)
     (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
@@ -123,7 +123,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
   obtain ⟨-, hchk, hha, hobk, hsfr, hsup, hlr⟩ := compile_reserved hcomp
   have hmrT : tnf'.mainReplay = some ((b, allowTable, held), m, f, d) := hmr0.trans hmr
   have hrf := compileFront_recipes hcf hrv
-  obtain ⟨L, φL, hLB, hφL, -, -⟩ := front_sound hvar (fun a ha b' hb => hev a (.inl ha) b' (.inl hb)) hlf hφ harl
+  obtain ⟨L, φL, hLB, hφL, -, -⟩ := front_sound hvar (fun a ha b' hb => hev a (.inl ha) b' (.inl hb)) hlf hφ (fun d hd _ => harl d hd)
   have hinjR : ∀ r dr p, (r, dr) ∈ tnf'.letChecks → p ∈ r.parts → Set.InjOn (liftN N).var (Vs p.body) := by
     intro r dr p hrd hp
     obtain ⟨ho, d0, hd0, -, hv⟩ := (recipesFrontOk_spec hrf).2.2 r dr hrd p hp
@@ -135,7 +135,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
   simp only [Efc.frontOutOk, Bool.and_eq_true] at hout
   have hpl0 : lf.formula.plain = true := hout.1.1.1.2
   have hfeq : formula (S := S) (liftN N) lf.formula = formula (liftN N) f := link_formula hN hbeq hpl0
-  refine readback_sound_compiled S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hev hlf hcf hφ harl
+  refine readback_sound_compiled S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hev hlf hcf hφ (fun d hd _ => harl d hd)
     hn hLN hAdm hAr ?_
   intro φ' hφ' ρ hρ hadm hall
   have hφf : formula (S := S) (liftN N) f = some φ' := hfeq ▸ hφ'
@@ -155,7 +155,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
     have hop := oblPols_mem hc he hn hxr b hs
     obtain ⟨hpol, d0, hd0, hdn⟩ := (recipesFrontOk_spec hrf).1 _ hop
     simp only at hdn
-    obtain ⟨hen, hz⟩ := extraOk_spec hextra hop hd0 hdn
+    obtain hz := extraOk_spec hextra hop hd0 hdn
     obtain ⟨ld', hld', hdb, hdpl, hda, -⟩ := hlinks d0 hd0
     rw [hdn, hld] at hld'
     cases hld'
@@ -168,7 +168,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
       refine ((recipesFrontOk_spec hrf).2.1 d0 hd0).map_on fun x hx y hy e => hvar x ?_ y ?_ e
       · obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hx; exact hnames.2 a ha
       · obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hy; exact hnames.2 a ha
-    · rw [hda, List.length_map, ← harl d0 hd0 hen, hdn]
+    · rw [hda, List.length_map, ← harl d0 hd0, hdn]
       cases b
       · exact har' _ hxr
       · exact har _ hxr

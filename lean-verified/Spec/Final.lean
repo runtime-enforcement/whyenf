@@ -37,7 +37,7 @@ structure VocOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Pro
   fns : FunTyped S o.l
   tests : ∀ (p : U32) args c, o.l.rels[p.val]? = some (.test args c) → S.voc.ι p = args.length
   checks : ∀ (p : U32) f, o.l.rels[p.val]? = some (.check f) → S.voc.ι p = 2
-  lets : ∀ d ∈ o.lf.lets, d.enftype = none →
+  lets : ∀ d ∈ o.lf.lets,
     S.voc.ι ((strNames (fragNames sg f0 o)).ev d.name) = d.args.length
   obls : ∀ x ∈ o.tnf'.letNames, ∀ b : Bool,
     S.voc.ι ((strNames (fragNames sg f0 o)).ev ((if b then "Cau_" else "Sup_") ++ x)) =

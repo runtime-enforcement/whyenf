@@ -9,6 +9,6 @@ namespace Efc.EF
     bodies' free variables are parameters. -/
 def extraOk (lf : LFormula TVar) (tnf' : Enf.TNFormula) : Bool :=
   (oblPols tnf').all fun xb => lf.lets.all fun d =>
-    d.name != xb.1 || (d.enftype.isNone && (fv d.body).all fun z => d.args.any (·.1 == z))
+    d.name != xb.1 || (fv d.body).all fun z => d.args.any (·.1 == z)
 
 end Efc.EF

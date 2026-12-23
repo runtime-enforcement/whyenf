@@ -1095,6 +1095,11 @@ is left relates them to the formula the compiler was given.
   back, and `lets_obl_all` dispatches to `let_obl_since_cau`/`_sup0`/`_sup` (`Compiler/Top.lean`,
   now for any extra filter `F.beq`-equal to the request). Fragment: 75 of 191 (`25_since_cau`,
   `26_since_sup_lr`, `63_since_metric`, `66_since_lower_sup`); cmpef/cmpcore 337/0.
+- Raised lets may carry an enforcement type (`LET x(…)+ = …`): `extraOk` only asks that their
+  bodies' free variables be parameters, and `VocOk.lets` (`Spec/Final.lean`) now gives every
+  let's name its argument count, typed or not. Fragment: 78 of 191 (`13_let`, `clean_logs`
+  twice): every program lost to C4 is back. cmpef/cmpcore 337/0; axioms of `endToEnd`:
+  `propext`, `Classical.choice`, `Quot.sound`.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The
