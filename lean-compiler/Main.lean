@@ -190,12 +190,15 @@ def main (args : List String) : IO UInt32 := do
             IO.println "verified fragment: no (convertVars and typeFormula are not an α-renaming)"; return 0
           -- and does `lformula` pass its checks (`lformulaChecked`)?
           let lc := (do
-            lformulaChecked fixSince true (← typeFormula sg (← sφ >>= Formula.init >>= convertVars)))
+            let f0 ← typeFormula sg (← sφ >>= Formula.init >>= convertVars)
+            pure (f0, ← lformulaChecked fixSince true f0))
           match lc with
           | .error e => IO.println s!"verified fragment: no ({e})"; return (0 : UInt32)
-          | .ok lf =>
+          | .ok (f0, lf) =>
           match EF.compileFront sg py lf t with
           | .ok pg =>
+            if !EF.evsApart f0 t then
+              IO.println "verified fragment: no (a name of the formula is that of an obligation)"; return 0
             IO.println "verified fragment: yes"
             -- with `EFC_LET_STATS`, the lets of the program the proof is about (for the proof's design)
             if (← IO.getEnv "EFC_LET_STATS").isSome then

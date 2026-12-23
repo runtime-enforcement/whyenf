@@ -1033,7 +1033,14 @@ is left relates them to the formula the compiler was given.
   now runs with the fresh-variable bound `stagesMax`. In place of `hmean`, `EndC2` assumes that
   the loader numbers the fresh variables below `stagesMax` and the lets' parameters (`hfresh`,
   `hargN`: static loader facts, like `hstage`), and that the obligations are those of lets
-  (`hXsL`); a let's event is not an obligation's by `oblNamesOk` (`oblNamesOk_apart`).
+  ; a let's event is not an obligation's by `oblNamesOk` (`oblNamesOk_apart`).
+  **Γ, `P`, `Hyp` and `hEo` are proved too**: Γ is the `Cau_`/`Sup_` obligations of all let
+  names (`letObls`), `P` is `True`, `Hyp` comes from `hyp_noNeg` (`noNegSwitch`, `letsOrdered`),
+  and no event of the formula is an obligation's by the check `evsApart` (run by `efc
+  in-fragment`; an assumption `hapart` of `EndC2`, decidable) with `formula_names`. What `hrun`
+  still asks of a run, beyond engine facts (`hσC`, `hTC`, `harT`, `htp`, `hge`), is the list of
+  the lets' obligations with `LetObl` (from `let_obl_recipe` and its kin in `Top.lean`, given
+  `let_means`).
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The

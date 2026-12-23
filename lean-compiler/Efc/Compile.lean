@@ -2037,6 +2037,12 @@ def letVarsOk (sg : Sig) (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
     | none => true
   | .error _ => true
 
+/-- No name of the formula `f0` is sanitized like an obligation of a let of `tnf` (a let's own
+    name is apart from them by `oblNamesOk`). -/
+def evsApart (f0 : TyFormula) (tnf : TNFormula) : Bool :=
+  (fNames f0).all fun n => tnf.letNames.contains n ||
+    tnf.letNames.all fun x => san n != san ("Cau_" ++ x) && san n != san ("Sup_" ++ x)
+
 /-- `compileChecked`, strict, on the enforcement result of the front end's output `lf`. -/
 def compileFront (sg : Sig) (py : Option String) (lf : LFormula TVar) (tnf : TNFormula) :
     Except String Program := do
