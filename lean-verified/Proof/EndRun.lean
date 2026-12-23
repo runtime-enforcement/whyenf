@@ -9,6 +9,7 @@
 import Proof.EndFront
 import Proof.Compiler.Top
 import Proof.Compiler.LetObls
+import Proof.Future.Nil
 import Proof.Compiler.LetVars
 import Proof.Compiler.CompileRef
 import Proof.Front.Link
@@ -180,12 +181,16 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
         rw [hdn] at this; exact this
       · have := (hmean d0 hd0 B hB).2 (by rw [hdn]; exact hpol)
         rw [hdn] at this; exact this
-  have hlets := lets_obl_all S table hok hr hA hF hp hk (hAr hρ hadm hall) hN hC identVar_liftN hσ hP hlr hobk hsfr
+  have hfunΓ : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.2.1 = o'.2.1 → o = o' :=
+    fun o ho o' ho' => hfunL o (by rw [hΓeq] at ho; exact ho) o' (by rw [hΓeq] at ho'; exact ho')
+  have hlets := lets_obl_all S table hok hr hA hF hp hk (hAr hρ hadm hall) hN hC identVar_liftN hσ (Fs := []) (by simpa only [Future.withFut_nil] using hP) (Future.rel_nil hfunΓ) (fun _ h => by cases h)
+    (hsigT := Future.sigT_nil S) (hoccL := Future.occLet_nil S _) (heffA := Future.effAll_nil S _ _) hlr hobk hsfr
     hha hsup hΓ hΓl har hinj hinj' hok0 hoksf hAg hR h0
     (fun cl hcl e he _ hc => hrule σA hQ cl hcl e he hc) hS htpIn hsv hevs hlhf hτ
     (fun o ho o' ho' => hdisL o (by rw [hΓeq] at ho; exact ho) o' (by rw [hΓeq] at ho'; exact ho'))
     (fun o ho o' ho' => hfunL o (by rw [hΓeq] at ho; exact ho) o' (by rw [hΓeq] at ho'; exact ho'))
-    (N0 := N) rfl hΓeq (hlc ▸ hlcs) hdrop hmrT hrbd hobr hnn hlo hon hinjR hL hna
+    (N0 := N) rfl hΓeq (hlc ▸ hlcs) hdrop hmrT hrbd hobr hnn hlo hon hinjR
+    (fun r dr ld h1 h2 h3 b h4 => by simpa only [Future.withFut_nil] using hL r dr ld h1 h2 h3 b h4) hna
   have hrule' : ∀ cl ∈ tnf'.clauses, ∀ e ∈ cl.effects, ∀ {lfe : LEff S.voc},
       EffCorr (liftN N) { sg, b, allowTable, held } m e lfe →
       ∃ trig labelOf r rd, EF.triggerToClause cl.trigger = .ok trig ∧ EF.effectRule labelOf trig e = some r ∧
@@ -195,14 +200,16 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
     intro cl hcl e he lfe hc
     exact hrule σA hQ cl hcl e he hc
   obtain ⟨S', E, Γ', P', 𝒞, C, hOS, hE0, hob, hP', hrw, hC𝒞, hcov, rfl⟩ :=
-    run_derivation S table hok hr hF hp hk (hAr hρ hadm hall) hN hC identVar_liftN hσ hP hchk hobk hsfr hha hsup
+    run_derivation S table hok hr hF hp hk (hAr hρ hadm hall) hN hC identVar_liftN hσ (Fs := []) (by simpa only [Future.withFut_nil] using hP) (Future.rel_nil hfunΓ) (fun _ h => by cases h)
+    (hsigT := Future.sigT_nil S) (hoccM := Future.occMain_nil S _) (hoccL := Future.occLet_nil S _)
+    (heffA := Future.effAll_nil S _ _) hchk hobk hsfr hha hsup
       hΓ hΓl har hinj hinj' hok0 hoksf hAg hR h0 hrule' hS htpIn hsv hevs
       (fun {_ _ _ _ _} he hc hro hER {_} k hl hx Vs hb hfn N' hw j n v hv hs hj ht ha =>
         hexd he hc hro hER k hl hx Vs hb hfn N' hw j n v hv hs hj ht ha)
       hrep (by simpa using (show f.plain = true from hplf)) hφf (link_inj hvar (fun x hx => (frontNames_lf hlf).1 x (hfvars x hx)) hone) H hτ
       (E0 := {e | e ∈ φ.names ∧ ∀ d ∈ lf.lets, N.ev d.name ≠ e})
-      (fun i ev he => hE i ev he.1 he.2) (fun e he o ho => hEo e he.1 he.2 o ho) hlets
-  exact ⟨_, E, Γ', P', 𝒞, C, hOS, fun e he hn => hE0 ⟨he, hn⟩, hob, hP', hrw, hC𝒞, hcov, hmean⟩
+      (fun i ev he => hE i ev he.1 he.2) (fun e he o ho => hEo e he.1 he.2 o ho) (fun _ _ _ h => by cases h) hlets
+  exact ⟨_, E, Γ', P', 𝒞, C, hOS, fun e he hn => hE0 ⟨he, hn⟩, hob, hP', hrw, hC𝒞, hcov, by simpa only [Future.withFut_nil] using hmean⟩
 
 end main
 
