@@ -423,7 +423,12 @@ the types of its variables (`erase`), is α-equivalent to the formula given (`fr
 `Efc/Rename.lean`): `convertVars` does not undo a renaming at the end of its
 scope, so it can capture a variable — `∀x. ((∃x. A(x)) → B(x))` becomes
 `∀x. ((∃x.1. A(x.1)) → B(x.1))`, where `x.1` is free (the OCaml `convert_vars` does the same). All 87
-programs of the fragment pass; the check covers formulas without aggregations.
+programs of the fragment pass. An aggregation is related by its result and group variables
+under the enclosing binders, and its terms and body under the pairing, by position, of the two
+scopes (`aggScope`: the group variables, then the variables of the terms and the body, without
+repeats), in which the group variables must be related too (`convertVars` renames the local
+variables of an aggregation freshly). Constants that are floats are refused (`Dom.same`: Lean
+cannot relate the equality of floats), which leaves 14 programs with aggregations out.
 `in-fragment` then runs `lformulaChecked` (`Efc/Normalize.lean`): `lformula` with a check after
 each pass but `pushNegs` and `pushQuants` (which are proved): its result keeps the meaning as
 `passOk` checks it (α-equivalent without types, `pred'` and `flet'`, which the spec reads as

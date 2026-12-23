@@ -887,7 +887,10 @@ is left relates them to the formula the compiler was given.
   otherwise. `convertVars` can capture a variable (see the compiler's README); the fragment
   checks its result is α-equivalent to its input (`F.alpha`), and `convert_equiv`
   (`Front/AlphaTr.lean`, from `alpha_sat` in `Front/Alpha.lean`) gives that the result then means
-  what the input means (variables numbered injectively). The check is made after `typeFormula`
+  what the input means (variables numbered injectively). An aggregation is α-equivalent under
+  a pairing of the variables of its scope (`Alpha.agg`); `alpha_sat` carries its groups across
+  by a bijection of the valuations of the two bodies (`restrict_rel`, `rel_unique`,
+  `bij_multiset`). The check is made after `typeFormula`
   too (`frontOk`: the typed formula without its types, `erase`, is α-equivalent to the formula
   given), and `front_equiv` (`Front/Erase.lean`) gives that the typed formula, its variable
   `(x, t)` numbered as `x` (`liftN`), means what the formula given means.

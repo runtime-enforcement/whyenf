@@ -40,9 +40,25 @@ def Term.alphaList (env : List (ν × ν)) : List (Term ν) → List (Term ν) �
   | _, _ => false
 end
 
+/-- The list without repetitions (first occurrences kept). -/
+def uniqB : List ν → List ν
+  | [] => []
+  | x :: xs => x :: (uniqB xs).filter (fun y => !(y == x))
+
+/-- The two lists are as long and related pairwise. -/
+def pairsRel (env : List (ν × ν)) (as bs : List ν) : Bool :=
+  as.length == bs.length && (as.zip bs).all (fun p => vrel env p.1 p.2)
+
+/-- The scope of an aggregation's body: its group variables, then the variables of its terms
+    and body (without repeats). -/
+def aggScope (ts : List (Term ν)) (gs : List ν) (f : F ν Unit) : List ν :=
+  uniqB (gs ++ Term.allVarsL ts ++ F.allVars f)
+
 mutual
-/-- **α-equivalence** (`f` and `g` differ by the names of their bound variables), for formulas
-    without aggregations; a let's definition is checked under its parameters only, and must
+/-- **α-equivalence** (`f` and `g` differ by the names of their bound variables). An
+    aggregation's result and group variables are related under `env`; its terms and body under
+    the pairing of the two scopes (`aggScope`) only, in which the group variables are related
+    too; a let's definition is checked under its parameters only, and must
     have no other free variables. -/
 def Form.alpha (env : List (ν × ν)) : Form ν Unit → Form ν Unit → Bool
   | .TT, .TT | .FF, .FF => true
@@ -66,6 +82,18 @@ def Form.alpha (env : List (ν × ν)) : Form ν Unit → Form ν Unit → Bool
     i == i' && F.alpha env f f' && F.alpha env g g'
   | .type f _, .type f' _ => F.alpha env f f'
   | .label _ f, .label _ f' => F.alpha env f f'
+  | .agg y op t gs f, .agg y' op' t' gs' f' =>
+    let xs := aggScope [t] gs f
+    let xs' := aggScope [t'] gs' f'
+    op == op' && vrel env y y' && pairsRel env gs gs' && xs.length == xs'.length &&
+      nodupB xs && nodupB xs' && pairsRel (xs.zip xs') gs gs' &&
+      Term.alpha (xs.zip xs') t t' && F.alpha (xs.zip xs') f f'
+  | .top ys op ts gs f, .top ys' op' ts' gs' f' =>
+    let xs := aggScope ts gs f
+    let xs' := aggScope ts' gs' f'
+    op == op' && pairsRel env ys ys' && pairsRel env gs gs' && xs.length == xs'.length &&
+      nodupB xs && nodupB xs' && pairsRel (xs.zip xs') gs gs' &&
+      Term.alphaList (xs.zip xs') ts ts' && F.alpha (xs.zip xs') f f'
   | _, _ => false
 def F.alpha (env : List (ν × ν)) : F ν Unit → F ν Unit → Bool
   | .mk f _, .mk f' _ => Form.alpha env f f'

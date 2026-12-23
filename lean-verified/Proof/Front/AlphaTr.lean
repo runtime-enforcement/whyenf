@@ -2,7 +2,8 @@
   **The compiler's α-check gives `Alpha`** (`formula_alpha`): if `F.alpha env f g`, the formulas
   of `f` and `g` are α-equivalent under the numbers of `env`'s variables, if the numbering of
   variables is injective. With `alpha_sat`, the result of `convertVars`, when it passes the
-  check, means what its input means.
+  check, means what its input means. An aggregation's terms and body are related under the
+  pairing of the two scopes (`Efc.aggScope`).
 -/
 import Proof.Front.Alpha
 import Proof.Compiler.FormVars
@@ -84,6 +85,28 @@ theorem nodupB_nodup : ∀ (xs : List ν), Efc.nodupB xs = true → xs.Nodup
     have := List.elem_eq_true_of_mem hm
     simp_all
 
+omit [LawfulBEq ν] in
+theorem mem_uniqB : ∀ {xs : List ν} {x : ν}, x ∈ Efc.uniqB xs → x ∈ xs
+  | [], x, h => by simp [Efc.uniqB] at h
+  | a :: xs, x, h => by
+    simp only [Efc.uniqB, List.mem_cons, List.mem_filter] at h
+    rcases h with rfl | ⟨h, -⟩
+    · exact List.mem_cons_self
+    · exact List.mem_cons_of_mem _ (mem_uniqB h)
+
+include hinj in
+theorem pairs_rel (env : List (ν × ν)) (he : EnvIn X env) : ∀ (l1 l2 : List ν), (∀ x ∈ l1, x ∈ X) →
+    (∀ x ∈ l2, x ∈ X) → Efc.pairsRel env l1 l2 = true →
+    List.Forall₂ (VarRel (Voc := S.voc) (envN N env)) (l1.map N.var) (l2.map N.var)
+  | [], [], _, _, _ => .nil
+  | a :: l1, b :: l2, h1, h2, h => by
+    simp only [Efc.pairsRel, List.length_cons, beq_iff_eq, Nat.add_right_cancel_iff, List.zip_cons_cons,
+      List.all_cons, Bool.and_eq_true] at h
+    exact .cons (vrel_rel hinj env a b he (h1 a List.mem_cons_self) (h2 b List.mem_cons_self) h.2.1)
+      (pairs_rel env he l1 l2 (fun x hx => h1 x (List.mem_cons_of_mem _ hx))
+        (fun x hx => h2 x (List.mem_cons_of_mem _ hx)) (by simp [Efc.pairsRel, h.1, h.2.2]))
+  | [], _ :: _, _, _, h | _ :: _, [], _, _, h => by simp [Efc.pairsRel] at h
+
 set_option maxHeartbeats 1000000 in
 include hinj in
 mutual
@@ -137,7 +160,71 @@ theorem form_alpha (env : List (ν × ν)) (he : EnvIn X env) : ∀ (f g : Efc.F
         y (hX' y (by simp only [Efc.Form.allVars, List.mem_append]; exact .inl (.inl hy))) e) (nodupB_nodup _ hny))
       (by simpa using hl) ?_ ez
     rw [← envN_zip]; exact ex
-  | .agg .., g, φ, _, _, h, _ | .top .., g, φ, _, _, h, _ => by cases g <;> simp [Efc.Form.alpha] at h
+  | .agg y op t gs a, g, φ, hX, hX', h, hf => by
+    cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+    rename_i y' op' t' gs' a'
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨rfl, hy⟩, hg⟩, hl⟩, hn⟩, hn'⟩, hg'⟩, ht⟩, ha⟩ := h
+    simp only [form, Option.bind_eq_bind] at hf
+    obtain ⟨x, hx, hf⟩ := bind_some hf
+    simp only [Option.some.injEq] at hf; subst hf
+    have hS : ∀ z ∈ Efc.aggScope [t] gs a, z ∈ X := fun z hz => hX z (by
+      have := mem_uniqB hz; simp only [Efc.Term.allVarsL, List.mem_append, List.append_nil] at this
+      simp only [Efc.Form.allVars, List.mem_cons, List.mem_append]; tauto)
+    have hS' : ∀ z ∈ Efc.aggScope [t'] gs' a', z ∈ X := fun z hz => hX' z (by
+      have := mem_uniqB hz; simp only [Efc.Term.allVarsL, List.mem_append, List.append_nil] at this
+      simp only [Efc.Form.allVars, List.mem_cons, List.mem_append]; tauto)
+    have heS : EnvIn X ((Efc.aggScope [t] gs a).zip (Efc.aggScope [t'] gs' a')) := fun p hp =>
+      ⟨hS _ (List.of_mem_zip hp).1, hS' _ (List.of_mem_zip hp).2⟩
+    obtain ⟨x', hx', ex⟩ := formula_alpha _ heS a a' (fun z hz => hX z (by simp [Efc.Form.allVars, hz]))
+      (fun z hz => hX' z (by simp [Efc.Form.allVars, hz])) ha hx
+    refine ⟨_, by simp only [form, hx']; rfl, ?_⟩
+    refine .agg _ ((Efc.aggScope [t] gs a).map N.var) ((Efc.aggScope [t'] gs' a').map N.var)
+      (List.Nodup.map_on (fun z hz w hw e => hinj z (hS z hz) w (hS w hw) e) (nodupB_nodup _ hn))
+      (List.Nodup.map_on (fun z hz w hw e => hinj z (hS' z hz) w (hS' w hw) e) (nodupB_nodup _ hn'))
+      (by simpa using hl)
+      (.cons (vrel_rel hinj env y y' he (hX y (by simp [Efc.Form.allVars])) (hX' y' (by simp [Efc.Form.allVars])) hy) .nil)
+      (pairs_rel hinj env he gs gs' (fun z hz => hX z (by simp [Efc.Form.allVars, hz]))
+        (fun z hz => hX' z (by simp [Efc.Form.allVars, hz])) hg) ?_ ?_ ?_
+    · rw [← envN_zip]
+      exact pairs_rel hinj _ heS gs gs' (fun z hz => hX z (by simp [Efc.Form.allVars, hz]))
+        (fun z hz => hX' z (by simp [Efc.Form.allVars, hz])) hg'
+    · rw [← envN_zip]
+      exact .cons (term_alpha hinj _ heS t t' (fun z hz => hX z (by simp [Efc.Form.allVars, hz]))
+        (fun z hz => hX' z (by simp [Efc.Form.allVars, hz])) ht) .nil
+    · rw [← envN_zip]; exact ex
+  | .top ys op ts gs a, g, φ, hX, hX', h, hf => by
+    cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+    rename_i ys' op' ts' gs' a'
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨rfl, hy⟩, hg⟩, hl⟩, hn⟩, hn'⟩, hg'⟩, ht⟩, ha⟩ := h
+    simp only [form, Option.bind_eq_bind] at hf
+    obtain ⟨x, hx, hf⟩ := bind_some hf
+    simp only [Option.some.injEq] at hf; subst hf
+    have hS : ∀ z ∈ Efc.aggScope ts gs a, z ∈ X := fun z hz => hX z (by
+      have := mem_uniqB hz; simp only [List.mem_append] at this
+      simp only [Efc.Form.allVars, List.mem_append]; tauto)
+    have hS' : ∀ z ∈ Efc.aggScope ts' gs' a', z ∈ X := fun z hz => hX' z (by
+      have := mem_uniqB hz; simp only [List.mem_append] at this
+      simp only [Efc.Form.allVars, List.mem_append]; tauto)
+    have heS : EnvIn X ((Efc.aggScope ts gs a).zip (Efc.aggScope ts' gs' a')) := fun p hp =>
+      ⟨hS _ (List.of_mem_zip hp).1, hS' _ (List.of_mem_zip hp).2⟩
+    obtain ⟨x', hx', ex⟩ := formula_alpha _ heS a a' (fun z hz => hX z (by simp [Efc.Form.allVars, hz]))
+      (fun z hz => hX' z (by simp [Efc.Form.allVars, hz])) ha hx
+    refine ⟨_, by simp only [form, hx']; rfl, ?_⟩
+    refine .agg _ ((Efc.aggScope ts gs a).map N.var) ((Efc.aggScope ts' gs' a').map N.var)
+      (List.Nodup.map_on (fun z hz w hw e => hinj z (hS z hz) w (hS w hw) e) (nodupB_nodup _ hn))
+      (List.Nodup.map_on (fun z hz w hw e => hinj z (hS' z hz) w (hS' w hw) e) (nodupB_nodup _ hn'))
+      (by simpa using hl)
+      (pairs_rel hinj env he ys ys' (fun z hz => hX z (by simp [Efc.Form.allVars, hz]))
+        (fun z hz => hX' z (by simp [Efc.Form.allVars, hz])) hy)
+      (pairs_rel hinj env he gs gs' (fun z hz => hX z (by simp [Efc.Form.allVars, hz]))
+        (fun z hz => hX' z (by simp [Efc.Form.allVars, hz])) hg) ?_ ?_ ?_
+    · rw [← envN_zip]
+      exact pairs_rel hinj _ heS gs gs' (fun z hz => hX z (by simp [Efc.Form.allVars, hz]))
+        (fun z hz => hX' z (by simp [Efc.Form.allVars, hz])) hg'
+    · rw [← envN_zip]
+      exact terms_alpha hinj _ heS ts ts' (fun z hz => hX z (by simp [Efc.Form.allVars, hz]))
+        (fun z hz => hX' z (by simp [Efc.Form.allVars, hz])) ht
+    · rw [← envN_zip]; exact ex
   | .neg a, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true] at h
     simp only [form, Option.bind_eq_bind] at hf
