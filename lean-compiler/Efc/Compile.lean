@@ -1998,6 +1998,20 @@ def droppedPlain (sg : Sig) (tnf : TNFormula) (pg : Program) : Bool :=
     | _ => true
   | .error _ => true
 
+/-- The body of a one-part recipe is its let's body in the main replay's map, or the let's body is
+    `once I` of it with `I` starting at `0` (`once_lift`). -/
+def recipeBodiesOk (tnf : TNFormula) : Bool :=
+  match tnf.mainReplay with
+  | some (_, m, _, _) => tnf.letChecks.all fun (r, _) =>
+    match r.parts, AMap.find m r.name with
+    | [p], some ld => F.beq p.body ld.body ||
+        match ld.body.form with
+        | .once i g => F.beq g p.body && (match Enf.Interval.left i with | Span.second 0 => true | _ => false)
+        | _ => false
+    | [_], none => false
+    | _, _ => true
+  | none => false
+
 /-- Every obligation that an effect raises (an effect whose rule's event is sanitized like
     `Cau_x` or `Sup_x`) has a recipe for its let of the same sign, with one part and no filter
     conjunct, and the let occurs with the polarity that the proof gives a meaning for
@@ -2028,6 +2042,7 @@ def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : B
   if strict && !replayBodiesOk tnf then throw "a replay does not have the body of its let"
   if strict && !switchReservedOk tnf then throw "a switch reads an obligation"
   if strict && !oblRecipesOk tnf then throw "an obligation has no recipe"
+  if strict && !recipeBodiesOk tnf then throw "a recipe's body is not its let's"
   let pg ← compile sg py tnf
   if strict && !droppedPlain sg tnf pg then throw "compression drops a filter let"
   pure pg
