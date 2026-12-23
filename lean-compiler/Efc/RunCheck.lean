@@ -37,4 +37,8 @@ def cmpOk (sf : Load.St) (l : Core.Loaded) (op : EF.Cmp) : Bool :=
 def cmpsOk (sf : Load.St) (l : Core.Loaded) : Bool :=
   [EF.Cmp.eq, .neq, .lt, .le, .gt, .ge].all (cmpOk sf l)
 
+/-- Every check relation has its test. -/
+def checksOk (l : Core.Loaded) : Bool :=
+  l.rels.all fun | .check f => decide (f < l.tests.length) | _ => true
+
 end Efc.RunCheck

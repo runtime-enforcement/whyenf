@@ -10,6 +10,7 @@ import Proof.Never.Never
 import Proof.Run.Bound
 import Proof.Run.Tp
 import Proof.Run.Cmp
+import Proof.Run.TabRB
 
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
@@ -80,14 +81,9 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (T : EF.Cmp → V → V → Prop) (heq : ∀ x y, T .eq x y ↔ x = y)
     (hfn : ∀ op x y (v : Val S.voc), T op x y ↔
       Term.eval v (.app (M.fn (opFn op)) [.const x, .const y]) = some (M.val (EF.domToEf (.int 1))))
-    (hrun : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
-      (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
-      (∀ n t p r, r ∈ Ext.tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) t p →
-        r.length = S.voc.ι p) ∧
-      True)
     (hnever : Never.neverOk sf l sg tnf' = true) (hnamesOk : RunCheck.namesOk l = true)
     (hAdmN : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e.val < l.rels.length)
-    (hcmps : RunCheck.cmpsOk sf l = true)
+    (hcmps : RunCheck.cmpsOk sf l = true) (hchecks : RunCheck.checksOk l = true)
     (hTest : ∀ (f' : U32) op, l.tests[f'.val]? = some op → ∀ ds, ds ∈ S.test f' ↔ ∃ x y, ds = [x, y] ∧ T op x y)
     (hιC : ∀ (p : U32) f, l.rels[p.val]? = some (.check f) → S.voc.ι p = 2)
     (hAdmC : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ f, l.rels[ev.e.val]? ≠ some (.check f))
@@ -110,7 +106,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (by subst hNM hM; exact static_events hev' (fun x => rfl) hφ) hw h10 h11 (static_stage hstatic hιD)
     T heq hfn ?_ hapart h13 h14
   intro ρ hρ hadm hall
-  obtain ⟨harT, -⟩ := hrun hρ hadm hall
+  have harT := readback_tables_ar S table hok hA hp hk hι hchecks hTest hιC hρ hall
   obtain ⟨s0, sf', -, -, hoksf, hrels, -, -, -, -, -, -, -, hrun'⟩ := load_full hL
   have hsf' : sf' = sf := by rw [hsf] at hrun'; cases hrun'; rfl
   subst hsf'
