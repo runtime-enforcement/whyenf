@@ -118,19 +118,7 @@ theorem let_obl_recipe (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
-    (hexd : ∀ {e : Enf.Effect} {hh : Enf.Held} {lf : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
-      EF.Effect.held e = some hh → EffCorr N ctx m e lf → RuleOf s0 sf l.prog.excuses rd cr →
-      EffRule M σA known pg tnf e rd →
-      ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
-      (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
-      ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
-      (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
-      ∀ N, (whenBack er.when).1 = some N → ∀ j n v, v.Covers Vs →
-        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
-        j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N) →
-        (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
-          (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N)) v →
-          lf.xi.sat (withObl σA Γ) v j)
+    (hlhf : EF.letsHeldFree tnf = true)
     (hτ : σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)
     (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1) (hfun : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.2.1 = o'.2.1 → o = o')
     {sg : Efc.Sig} {r : Enf.LetRecipe} {d : Enf.Deriv} {cs : List Enf.Clause}
@@ -152,7 +140,7 @@ theorem let_obl_recipe (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
   obtain ⟨-, 𝒞, hrw, C, hC𝒞, cs1, hcov, hsh⟩ := recipe_covers hpp hx hreb H hpl hφ hinjV
   replace hrw := hlift _ hrw
   exact let_obl S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
-    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hexd hτ hdis hfun hob hn hnd hlen hfv hcl hmean hrw hC𝒞
+    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hob hn hnd hlen hfv hcl hmean hrw hC𝒞
     (fun cl0 h0 => hcs _ (hsh cl0 h0)) hcov
 
 /-- **`covered_let` for clauses with a filter conjunct `x`**, under a condition `Ψ` where `x` holds. -/
@@ -185,19 +173,7 @@ theorem covered_let_x (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = 
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
-    (hexd : ∀ {e : Enf.Effect} {hh : Enf.Held} {lf : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
-      EF.Effect.held e = some hh → EffCorr N ctx m e lf → RuleOf s0 sf l.prog.excuses rd cr →
-      EffRule M σA known pg tnf e rd →
-      ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
-      (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
-      ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
-      (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
-      ∀ N, (whenBack er.when).1 = some N → ∀ j n v, v.Covers Vs →
-        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
-        j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N) →
-        (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
-          (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N)) v →
-          lf.xi.sat (withObl σA Γ) v j)
+    (hlhf : EF.letsHeldFree tnf = true)
     {n : String} {args : List (Efc.TVar × Option Efc.Ty)} {cs0 : List Enf.Clause}
     {x : Enf.TF} (hxp : x.plain = true) {χ : UFormula S.voc} (hx : formula N x = some χ)
     (hshape : ∀ cl0 ∈ cs0, addX x { cl0 with
@@ -214,10 +190,11 @@ theorem covered_let_x (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = 
   obtain ⟨τ1, hτ1, himp1⟩ := extra_trigger hN hτ0 hp0 hxp hx
   obtain ⟨τ, hτ, himp⟩ := guarded_trigger (request_formula (S := S) (N := N) n args) hτ1
   exact covered_one S table hok hr hF hp hk hAr hN hC hid hσ hobk hsfr hha hsup hΓ hΓl har hinj hinj' hok0 hoksf hA
-    hR h0 hrule hS htpIn hsv hev hexd (List.mem_of_mem_drop hmem) he hec hτ _
+    hR h0 hrule hS htpIn hsv hev (List.mem_of_mem_drop hmem) he hec hτ _
     (fun w i _ hΘ h => himp σA w i (asked_pred hΘ.1)
       ((main_trigger_withObl hC hτ1 (let_body_reserved hlr hmem rfl) hΓ hinj hinj' w i).1
         (himp1 _ w i (hmon _ hP w i h) (hΨ i w hΘ.2))))
+    (fun hh => by rw [letsHeldFree_spec hlhf hmem he] at hh; cases hh)
 
 
 /-- **A let's obligation from its clauses covered under its pending request.** -/
@@ -270,19 +247,7 @@ theorem let_obl_since_cau (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
-    (hexd : ∀ {e : Enf.Effect} {hh : Enf.Held} {lf : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
-      EF.Effect.held e = some hh → EffCorr N ctx m e lf → RuleOf s0 sf l.prog.excuses rd cr →
-      EffRule M σA known pg tnf e rd →
-      ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
-      (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
-      ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
-      (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
-      ∀ N, (whenBack er.when).1 = some N → ∀ j n v, v.Covers Vs →
-        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
-        j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N) →
-        (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
-          (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N)) v →
-          lf.xi.sat (withObl σA Γ) v j)
+    (hlhf : EF.letsHeldFree tnf = true)
     (hτ : σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)
     (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1) (hfun : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.2.1 = o'.2.1 → o = o')
     {sg : Efc.Sig} {r : Enf.LetRecipe} {d : Enf.Deriv} {cs : List Enf.Clause}
@@ -317,7 +282,7 @@ theorem let_obl_since_cau (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
   have hxp : (Enf.negF (Enf.mkF (.pred r.name (r.args.map fun a => Enf.dummyVar a.1)))).plain = true := by
     simp [Enf.negF, Enf.mkF, Efc.F.plain, Efc.Form.plain]
   have hcu := covered_let_x S table hok hr hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
-    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hexd (n := s!"Cau_{r.name}") (args := r.args) hxp hxf
+    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (n := s!"Cau_{r.name}") (args := r.args) hxp hxf
     (cs0 := cs0.map (renCl p.m))
     (fun cl0 h0 => hcs _ (List.mem_map.2 ⟨_, List.mem_map.2 ⟨cl0, h0, by rw [guardLetClause_eq, ht]; rfl⟩, rfl⟩))
     (fun i w => Logic.Pending (withObl σA Γ) ob (r.args.map fun a => N.var a.1) i w)
@@ -358,19 +323,7 @@ theorem let_obl_since_sup0 (table : ℕ → table.Table V R) (hok : Efc.Check.ok
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
-    (hexd : ∀ {ctx : Enf.Ctx} {m : Enf.LetMap} {e : Enf.Effect} {hh : Enf.Held} {lf : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
-      EF.Effect.held e = some hh → EffCorr N ctx m e lf → RuleOf s0 sf l.prog.excuses rd cr →
-      EffRule M σA known pg tnf e rd →
-      ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
-      (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
-      ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
-      (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
-      ∀ N, (whenBack er.when).1 = some N → ∀ j n v, v.Covers Vs →
-        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
-        j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N) →
-        (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
-          (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N)) v →
-          lf.xi.sat (withObl σA Γ) v j)
+    (hlhf : EF.letsHeldFree tnf = true)
     (hτ : σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)
     (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1) (hfun : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.2.1 = o'.2.1 → o = o')
     {sg : Efc.Sig} {r : Enf.LetRecipe} {d : Enf.Deriv} {cs : List Enf.Clause}
@@ -409,13 +362,13 @@ theorem let_obl_since_sup0 (table : ℕ → table.Table V R) (hok : Efc.Check.ok
     rw [he1] at hev
     exact ⟨ds, evalList_varsMap hds, hev⟩
   have hcu1 := covered_let_x S table hok hr hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
-    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hexd (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
+    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
     (cs0 := cs1.map (renCl p1.m))
     (fun cl0 h0 => hcs _ (List.mem_map.2 ⟨_, List.mem_append_left _
       (List.mem_map.2 ⟨cl0, h0, by rw [guardLetClause_eq, ht1]; rfl⟩), rfl⟩))
     _ hΨ (covers_fix hcov1 H1.ren)
   have hcu2 := covered_let_x S table hok hr hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
-    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hexd (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
+    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
     (cs0 := cs2.map (renCl p2.m))
     (fun cl0 h0 => hcs _ (List.mem_map.2 ⟨_, List.mem_append_right _
       (List.mem_map.2 ⟨cl0, h0, by rw [guardLetClause_eq, ht2]; rfl⟩), rfl⟩))
@@ -454,19 +407,7 @@ theorem let_obl_since_sup (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
-    (hexd : ∀ {e : Enf.Effect} {hh : Enf.Held} {lf : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
-      EF.Effect.held e = some hh → EffCorr N ctx m e lf → RuleOf s0 sf l.prog.excuses rd cr →
-      EffRule M σA known pg tnf e rd →
-      ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
-      (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
-      ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
-      (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
-      ∀ N, (whenBack er.when).1 = some N → ∀ j n v, v.Covers Vs →
-        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
-        j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N) →
-        (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
-          (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N)) v →
-          lf.xi.sat (withObl σA Γ) v j)
+    (hlhf : EF.letsHeldFree tnf = true)
     (hτ : σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)
     (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1) (hfun : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.2.1 = o'.2.1 → o = o')
     {sg : Efc.Sig} {r : Enf.LetRecipe} {d : Enf.Deriv} {cs : List Enf.Clause}
@@ -497,7 +438,7 @@ theorem let_obl_since_sup (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
   have hxp : (Enf.mkF (.pred r.name (r.args.map fun a => Enf.dummyVar a.1))).plain = true := by
     simp [Enf.mkF, Efc.F.plain, Efc.Form.plain]
   have hcu := covered_let_x S table hok hr hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
-    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hexd (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
+    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
     (cs0 := cs0.map (renCl p.m))
     (fun cl0 h0 => hcs _ (List.mem_map.2 ⟨_, List.mem_map.2 ⟨cl0, h0, by rw [guardLetClause_eq, ht]; rfl⟩, rfl⟩))
     (fun i w => Logic.Pending (withObl σA Γ) ob (r.args.map fun a => N.var a.1) i w)

@@ -66,13 +66,6 @@ theorem recipeBodiesOk_spec {tnf : Enf.TNFormula} (h : EF.recipeBodiesOk tnf = t
         · cases hi
       · cases hb
 
-theorem letsHeldFree_spec {tnf : Enf.TNFormula} (h : EF.letsHeldFree tnf = true) {c : Enf.Clause}
-    (hc : c ∈ tnf.clauses.drop tnf.mainCount) {e : Enf.Effect} (he : e ∈ c.effects) :
-    EF.Effect.held e = none := by
-  unfold EF.letsHeldFree at h
-  simp only [List.all_eq_true, Option.isNone_iff_eq_none] at h
-  exact h c hc e he
-
 /-- The clauses `rebuildLet` makes for a recipe of `checks` are among those of all recipes. -/
 theorem rebuild_mem {sg : Sig} : ∀ {checks : List (Enf.LetRecipe × Enf.Deriv)} {lcs : List (List Enf.Clause)},
     checks.mapM (fun (r, d) => Enf.rebuildLet sg r d) = some lcs →
