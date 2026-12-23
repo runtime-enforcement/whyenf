@@ -6,6 +6,7 @@
 -/
 import Proof.Compiler.LetAssembly
 import Proof.Compiler.HeldProv
+import Proof.Front.Link
 
 namespace EnfflashVerified
 open Efc
@@ -66,5 +67,215 @@ theorem not_excused {tnf : Enf.TNFormula} (hhok : EF.heldNamesOk tnf = true)
     split at hif
     · cases hif; exact key cl hcl e he hh hhe rfl
     · cases hif
+
+/-- A let that occurs has a switch after `rebuildNow`. -/
+theorem rebuildNow_some {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppressed need needMinus needPlus : String → Bool}
+    {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused suppressed tl true need needMinus needPlus = .ok tl')
+    (hneed : need tl.name = true) : ∃ sw, tl'.switchPos = some sw := by
+  unfold EF.rebuildNow at h
+  repeat' (split at h <;> try simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
+    MonadExceptOf.throw] at h)
+  all_goals first
+    | (cases h; done)
+    | (injection h with h; subst h; exact ⟨_, rfl⟩)
+    | (injection h with h; subst h; simp_all)
+    | (simp_all; done)
+
+/-- A let the loader loads (as a definition or a filter) is numbered. -/
+theorem let_numbered {s0 sf : Load.St} {l : Efc.Core.Loaded} {d' : EF.LetDef}
+    (h : (∃ cd ∈ l.prog.defs, LoadProof.DefOf s0 sf (.let_ d') cd) ∨ LoadProof.FilterOf s0 sf (.let_ d')) :
+    (sf.numbers.find d'.name).isSome := by
+  rcases h with ⟨cd, -, hdef⟩ | hfo
+  · cases cd <;> simp only [LoadProof.DefOf] at hdef
+    rw [hdef.2.1]; rfl
+  · obtain ⟨-, p, -, -, hn, -⟩ := hfo
+    rw [hn]; rfl
+
+section glue
+open Paper LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace Front
+
+variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names String V} {l : Efc.Core.Loaded}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
+  {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
+
+/-- **A let of the user's formula means its body on the run**, in the direction of each of its
+    polarities. -/
+theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
+    (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
+    (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
+    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hN : DomOk (liftN N)) (hC : Compat M (liftN N)) (hNev : ∀ x, N.ev x = M.rel (EF.san x))
+    {σA σP : Str S.voc.toSignature} (hσ : CmpOk M (liftN N) σA)
+    -- the compiler
+    {sg : Efc.Sig} {lf : LFormula TVar} {tnf tnf' : Enf.TNFormula} {pg : EF.Program}
+    (hlk : EF.linkOk lf tnf = true) (hlv : EF.letVarsOk sg lf tnf = true)
+    (hrv : EF.revalidate sg tnf true = .ok tnf') (hdpl : EF.droppedPlain sg tnf' pg = true)
+    (hhok : EF.heldNamesOk tnf' = true) {lm : Efc.AMap Enf.TLet}
+    (hlm : tnf.letMap.mapM (fun (k, tl) => do
+        let tl ← EF.rebuildTable sg tnf.tableReplays (EF.letCaused tnf tl.name || true &&
+          (EF.letSuppressed tnf tl.name || true && (EF.letPols tnf).any (·.1 == tl.name))) tl
+        pure (k, ← EF.rebuildNow sg tnf.nowReplays (EF.letCaused tnf)
+        (EF.letSuppressed tnf) tl true (fun x => true && (EF.letPols tnf).any (·.1 == x))
+        (fun x => true && (EF.letPols tnf).contains (x, true))
+        (fun x => true && (EF.letPols tnf).contains (x, false)))) = .ok lm)
+    (hlm' : tnf'.letMap = (match tnf.mainReplay with
+          | some ((_, _, held), _) => lm.map fun (k, tl) => (k, EF.heldFix held k tl)
+          | none => lm))
+    (hmr' : tnf'.mainReplay = tnf.mainReplay) (hln : tnf'.letNames = tnf.letNames)
+    (hrbo : EF.replayBodiesOk tnf' = true) (hsr : EF.switchReservedOk tnf' = true)
+    (hnr : tnf'.nowReplays = tnf.nowReplays) (htr : tnf'.tableReplays = tnf.tableReplays)
+    {items : List EF.Item} {pc : List (List EF.RuleDef)} {known : List String}
+    (hst : EF.compileStages sg tnf' = .ok (items, pc, known)) (hnd : (items.map EF.Item.defName).Nodup)
+    (hkeep : ∀ it ∈ items, (∀ d, it ≠ .let_ d) → it.defName ∈ pg.items.map EF.Item.defName)
+    (hndp : (pg.items.map EF.Item.defName).Nodup)
+    -- the run
+    (hF : FreshOk M (stagesMax sg tnf')) {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf)
+    (hAg : Agree M sf) (hR : Reord M s0.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
+    (hrels : l.rels = sf.rels.toList)
+    (hitems : ∀ it ∈ pg.items, (∃ d ∈ l.prog.defs, DefOf s0 sf it d) ∨ FilterOf s0 sf it)
+    (hwl : l.windows = pg.items.flatMap (winEntries sf)) (hw : l.windows.mapM liftWindow = some ws)
+    (hiref : ∀ it' ∈ pg.items, ∃ it ∈ items, ItemRef M σA it it')
+    (hSame : ∀ it' ∈ pg.items, ∀ c ∈ it'.clauses, ∀ i, SameAt M σA σP i (EF.clauseNames c))
+    (hrows : ∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ pg.items.map EF.Item.defName →
+        ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0)
+    (hnum : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
+        ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
+          (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
+    (hτ : (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ = σP.τ) (hτA : σA.τ = σP.τ)
+    (horderL : ∀ x ∈ tnf'.letNames, sf.orders.find (EF.san x) = none)
+    {Γ : Set (Logic.Obl S.voc)}
+    {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
+    (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
+    (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
+    -- the let
+    {d : Efc.LetDef TVar} (hd : d ∈ lf.lets) {B : UFormula S.voc} (hBd : formula (liftN N) d.body = some B)
+    (hun : ∀ a ∈ d.args, ∀ y : String, EF.san y ≠ EF.san a.1.1 → N.var y ≠ N.var a.1.1)
+    (hxo : ∀ o ∈ Γ, N.ev d.name ≠ o.2.1)
+    (sgn : Sign) (hpol : (d.name, sgn == .minus) ∈ EF.letPols tnf) :
+    Logic.LetMeansFor (Logic.withObl σA Γ) sgn (N.ev d.name) (d.args.map fun a => (liftN N).var a.1) B := by
+  obtain ⟨⟨b, at', held⟩, m, f, dv, hmr, -, -, -, -, hlets⟩ := linkOk_spec hlk
+  obtain ⟨ld, hld, hbeq, hdp, -, hmemN, hnh, tl0, htl0, htl0n, htl0a⟩ := hlets d hd
+  have hmem' : d.name ∈ tnf'.letNames := hln ▸ hmemN
+  obtain ⟨tl, htl⟩ := stages_find hst hmem'
+  have hmr2 : tnf'.mainReplay = some ((b, at', held), m, f, dv) := hmr'.trans hmr
+  have hlm2 : tnf'.letMap = lm.map fun (k, tl) => (k, EF.heldFix held k tl) := by rw [hlm', hmr]
+  obtain ⟨tl0', tl1, htl0', hrt, hrb⟩ := rebuilt_let hlm hlm2 (fun ld hl => hnh ld hl) htl
+  rw [htl0] at htl0'; cases htl0'
+  have hany : (EF.letPols tnf).any (·.1 == d.name) = true :=
+    List.any_eq_true.2 ⟨_, hpol, by simp⟩
+  have hobl : (EF.letCaused tnf tl0.name || true && (EF.letSuppressed tnf tl0.name ||
+      true && (EF.letPols tnf).any (·.1 == tl0.name))) = true := by simp [htl0n, hany]
+  rw [hobl] at hrt
+  obtain ⟨hn1, ha1⟩ := rebuildTable_name hrt
+  have hneed : (true && (EF.letPols tnf).any (·.1 == tl1.name)) = true := by simp [hn1, htl0n, hany]
+  have hsm : sgn = .minus → (true && (EF.letPols tnf).contains (tl1.name, true)) = true := by
+    intro hs; subst hs; simp only [hn1, htl0n, Bool.true_and]; exact List.contains_iff_mem.2 hpol
+  have hsp : sgn = .plus → (true && (EF.letPols tnf).contains (tl1.name, false)) = true := by
+    intro hs; subst hs; simp only [hn1, htl0n, Bool.true_and]; exact List.contains_iff_mem.2 hpol
+  obtain ⟨hnx, hmx⟩ := not_excused hhok hmr2 (fun ld hl => hnh ld hl)
+  -- the replayed bodies
+  have hrep : ∀ (reps : List Enf.NowReplay), (reps = tnf.nowReplays ∨ reps = tnf.tableReplays) →
+      ∀ r, AMap.find reps tl0.name = some r → ∃ g : Enf.TF, F.beq d.body g = true ∧ g.plain = true ∧
+        F.beq g r.2.2.2 = true ∧ (Enf.stripExists r.2.2.2).plain = true ∧
+        EF.letVarsOne d.args r.2.2.2 tl = true := by
+    intro reps hreps r hr
+    rw [htl0n] at hr
+    obtain ⟨ld', hld', hb', hp', -, hsp'⟩ := replayBodiesOk_spec hrbo hmr2
+      (by rw [hnr, htr]; exact hreps) hr
+    rw [hld] at hld'; cases hld'
+    have hmemr : (d.name, r) ∈ tnf.nowReplays ++ tnf.tableReplays := by
+      rcases hreps with rfl | rfl
+      · exact List.mem_append_left _ (amap_find_mem hr)
+      · exact List.mem_append_right _ (amap_find_mem hr)
+    exact ⟨ld.body, hbeq, hp', hb', hsp', letVarsOk_spec hlv hrv hd htl hmemr rfl⟩
+  -- the switch
+  obtain ⟨sw, hsw⟩ := rebuildNow_some hrb hneed
+  have hrep' : ∀ (reps : List Enf.NowReplay), (reps = tnf.nowReplays ∨ reps = tnf.tableReplays) →
+      ∀ r, AMap.find reps tl1.name = some r → ∃ g : Enf.TF, F.beq d.body g = true ∧ g.plain = true ∧
+        F.beq g r.2.2.2 = true ∧ (Enf.stripExists r.2.2.2).plain = true ∧
+        EF.letVarsOne d.args r.2.2.2 tl = true := fun reps h r hr => hrep reps h r (by rw [← hn1]; exact hr)
+  have hev : ∀ (n : String), n = EF.san d.name → (sf.numbers.find n).isSome →
+      ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = N.ev d.name →
+        (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i) := by
+    rintro n rfl hs i ev he
+    exact hnum _ hs (horderL d.name hmem') i ev (by rw [he, hNev])
+  obtain ⟨hres1, hres2, hres3⟩ := switchReservedOk_spec hsr htl
+  cases sw with
+  | now pos =>
+    have htn : tl.name = d.name := by rw [(rebuildNow_now hrb hsw).1, hn1, htl0n]
+    obtain ⟨label, n, n', it0, hrun, hn', hit⟩ := stages_let_run hst hmem' htl htn hsw
+    obtain ⟨d0, rfl, hd0n⟩ := compileLet_now_name hrun
+    simp only at hit
+    refine now_let_compiled S table hok hA hp hk stable hflow hm hAr hN hC hσ hF hBd hdp hun hrb hneed hsw
+      (hrep' _ (.inl rfl)) (ha1.trans htl0a) (hres1 _ hsw) hrun hn' sgn hsm hsp hok0 hoksf hAg hR hrels ?_
+      hΓ hinj hinj' hxo
+    intro d1 hd1
+    cases hd1
+    by_cases hkd : d0.name ∈ pg.items.map EF.Item.defName
+    · obtain ⟨d', hd', hir⟩ := kept_let_ref hnd hiref hit hkd
+      have hname' : d'.name = d0.name := by
+        have := congrArg EF.LetDef.name (hir.1 d0.clause); simpa using this
+      have hload := hitems _ hd'
+      refine .inl ⟨d', hir, hload, fun i => hSame _ hd' _ (by simp [EF.Item.clauses]) i,
+        hev _ (by rw [hname', hd0n]) (let_numbered hload)⟩
+    · refine .inr ⟨?_, hrows d0 hit hkd⟩
+      cases hf : d0.isFilter
+      · rfl
+      · exact absurd (droppedPlain_spec hdpl hst hit hf) hkd
+  | once iv t =>
+    have htn : tl.name = d.name := by rw [(rebuildNow_table hrb hsw (fun _ h => by cases h)).1, hn1, htl0n]
+    obtain ⟨label, n, n', it0, hrun, hn', hit⟩ := stages_let_run hst hmem' htl htn hsw
+    rw [hnx] at hrun
+    have hkind := compileLet_kind hrun
+    cases it0 with
+    | table d0 =>
+      rw [hmx] at hit
+      simp only [Bool.false_eq_true, if_false] at hit
+      have hd0n : d0.name = EF.san d.name := by simpa [EF.Item.defName] using compileLet_name hrun
+      obtain ⟨-, hlag0, -⟩ := hkind
+      obtain ⟨d', hd', hir⟩ := kept_table_ref hnd hiref hkeep hit
+      have hsame := hir.1 d0.add d0.remove
+      have hname' : d'.name = d0.name := by have := congrArg EF.TableDef.name hsame; simpa using this
+      have hlag' : d'.lagged = false := by
+        have := congrArg EF.TableDef.lagged hsame; simp only at this; rw [this, hlag0]
+      obtain ⟨p, cols, add, rm, hdl, hdef⟩ := table_loaded hitems hd' hlag'
+      have hnump : sf.numbers.find d'.name = some p := hdef.2.1
+      exact once_let_compiled S table hok hA hp hk stable hflow hm hAr hN hC hσ hBd hdp hun hrt hrb
+        (hrep _ (.inr rfl)) htl0a hsw (hres2 _ _ hsw) hrun sgn hsm hok0 hoksf hAg hR hir hdl hdef
+        (fun i => hSame _ hd' _ (by simp [EF.Item.clauses]) i) hτ hτA
+        (fun p' hp' => winOf_table hoksf hndp hwl hw hd' hlag' hnump hp') hΓ hinj hinj'
+        (hev d'.name (by rw [hname', hd0n]) (by rw [hnump]; rfl)) hxo
+    | _ => simp [KindOf] at hkind
+  | since iv lt rt =>
+    have htn : tl.name = d.name := by rw [(rebuildNow_table hrb hsw (fun _ h => by cases h)).1, hn1, htl0n]
+    obtain ⟨label, n, n', it0, hrun, hn', hit⟩ := stages_let_run hst hmem' htl htn hsw
+    have hkind := compileLet_kind hrun
+    cases it0 with
+    | table d0 =>
+      rw [hmx] at hit
+      simp only [Bool.false_eq_true, if_false] at hit
+      have hd0n : d0.name = EF.san d.name := by simpa [EF.Item.defName] using compileLet_name hrun
+      obtain ⟨hlag0, -⟩ := hkind
+      obtain ⟨d', hd', hir⟩ := kept_table_ref hnd hiref hkeep hit
+      have hsame := hir.1 d0.add d0.remove
+      have hname' : d'.name = d0.name := by have := congrArg EF.TableDef.name hsame; simpa using this
+      have hlag' : d'.lagged = false := by
+        have := congrArg EF.TableDef.lagged hsame; simp only at this; rw [this, hlag0]
+      obtain ⟨p, cols, add, rm, hdl, hdef⟩ := table_loaded hitems hd' hlag'
+      have hnump : sf.numbers.find d'.name = some p := hdef.2.1
+      exact since_let_compiled S table hok hA hp hk stable hflow hm hAr hN hC hσ hBd hdp hun hrt hrb
+        (hrep _ (.inr rfl)) htl0a hsw (hres3 _ _ _ hsw) hrun sgn hsm hok0 hoksf hAg hR hir hdl hdef
+        (fun i => hSame _ hd' _ (by simp [EF.Item.clauses]) i)
+        (fun rm' hrm i => hSame _ hd' rm' (by simp [EF.Item.clauses, hrm]) i) hτ hτA
+        (fun p' hp' => winOf_table hoksf hndp hwl hw hd' hlag' hnump hp') hΓ hinj hinj'
+        (hev d'.name (by rw [hname', hd0n]) (by rw [hnump]; rfl)) hxo
+    | _ => simp [KindOf] at hkind
+  | _ =>
+    have := (rebuildNow_table hrb hsw (fun _ h => by cases h)).2.2.2.2 (.inr (.inr hneed))
+    simp [EF.oblSwitch] at this
+
+end glue
 
 end EnfflashVerified
