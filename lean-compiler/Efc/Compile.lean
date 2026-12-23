@@ -2019,9 +2019,9 @@ def polsFrontOk (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
     only parameters. -/
 def letVarsOne (args : List (TVar × Option Ty)) (body : TF) (tl : TLet) : Bool :=
   let isArg (z : TVar) : Bool := args.any (·.1 == z)
-  let an := args.map (·.1.1)
-  let okZ (f : TF) : Bool := (fv f).all fun z => isArg z || !an.contains z.1
-  (fv body).all isArg && (allExists body).1.all (fun z => !an.contains z.1) &&
+  let an := args.map (san ·.1.1)
+  let okZ (f : TF) : Bool := (fv f).all fun z => isArg z || !an.contains (san z.1)
+  (fv body).all isArg && (allExists body).1.all (fun z => !an.contains (san z.1)) &&
   match tl.switchPos with
   | some (.now t) | some (.once _ t) => okZ (t.toFormula true)
   | some (.since _ l r) => okZ (r.toFormula true) && (fv (l.toFormula false)).all isArg
