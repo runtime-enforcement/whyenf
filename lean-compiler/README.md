@@ -407,6 +407,10 @@ triggers that read the future lets and their causation only positively and their
 only negatively, effects that act on none of them except to cause a suppression, let bodies and
 held-let bodies that name none of them (`futFree`, `heldFree`), no other let with the sanitized
 name of one, distinct let names. Its error message names the failing conditions (`futureWhy`).
+`revalidateClauses` rebuilds the lets' clauses replaying each recipe part with the formula's held
+lets (`rebuildLet sg held`) rather than the part's own, a prefix of them (the held lets only grow):
+`replay` only checks that a held excuse's let is among them, so the clauses are unchanged, and
+strict mode no longer refuses a let clause with a held excuse (`letsHeldFree`, 25 programs).
 
 Strict mode also asks a proved meaning of every let that occurs, in the main formula or (through
 the lets after it) in a let's body (`letPols`, from `F.occs`): a `.now`, `once` or `since` let, with a

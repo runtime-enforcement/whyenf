@@ -22,12 +22,12 @@ theorem fixSols_flat (m : Enf.LetMap) (cs : List Enf.Clause) :
   simp [Enf.fixSols, renCl]
 
 theorem rebuild_one {sg : Efc.Sig} {r : Enf.LetRecipe} {d : Enf.Deriv} {cs : List Enf.Clause}
-    {p : Enf.LetPart} (hp : r.parts = [p]) (hx : r.extra = none) (h : Enf.rebuildLet sg r d = some cs) :
-    ∃ cs0, Enf.replay { sg, b := p.b, allowTable := p.allowTable, held := p.held } p.m p.t p.body d = some cs0 ∧
+    {p : Enf.LetPart} (hp : r.parts = [p]) (hx : r.extra = none) {Hd : List Enf.LetD} (h : Enf.rebuildLet sg Hd r d = some cs) :
+    ∃ cs0, Enf.replay { sg, b := p.b, allowTable := p.allowTable, held := Hd } p.m p.t p.body d = some cs0 ∧
       cs = (cs0.map (renCl p.m)).map (Enf.guardLetClause r.name (r.args.map fun (v, _) => Enf.dummyVar v) p.t) := by
   unfold Enf.rebuildLet at h
   rw [hp, hx] at h
-  cases hr : Enf.replay { sg, b := p.b, allowTable := p.allowTable, held := p.held } p.m p.t p.body d with
+  cases hr : Enf.replay { sg, b := p.b, allowTable := p.allowTable, held := Hd } p.m p.t p.body d with
   | none => simp [hr] at h
   | some cs0 =>
     simp only [fixSols_flat] at h
@@ -46,13 +46,13 @@ theorem withFilter_flat (x : Enf.TF) (cs : List Enf.Clause) :
 
 theorem rebuild_onex {sg : Efc.Sig} {r : Enf.LetRecipe} {d : Enf.Deriv} {cs : List Enf.Clause}
     {p : Enf.LetPart} {x : Enf.TF} (hp : r.parts = [p]) (hx : r.extra = some x)
-    (h : Enf.rebuildLet sg r d = some cs) :
-    ∃ cs0, Enf.replay { sg, b := p.b, allowTable := p.allowTable, held := p.held } p.m p.t p.body d = some cs0 ∧
+    {Hd : List Enf.LetD} (h : Enf.rebuildLet sg Hd r d = some cs) :
+    ∃ cs0, Enf.replay { sg, b := p.b, allowTable := p.allowTable, held := Hd } p.m p.t p.body d = some cs0 ∧
       cs = ((cs0.map (renCl p.m)).map
         (Enf.guardLetClause r.name (r.args.map fun (v, _) => Enf.dummyVar v) p.t)).map (addX x) := by
   unfold Enf.rebuildLet at h
   rw [hp, hx] at h
-  cases hr : Enf.replay { sg, b := p.b, allowTable := p.allowTable, held := p.held } p.m p.t p.body d with
+  cases hr : Enf.replay { sg, b := p.b, allowTable := p.allowTable, held := Hd } p.m p.t p.body d with
   | none => simp [hr] at h
   | some cs0 =>
     simp only [fixSols_flat, withFilter_flat] at h
@@ -62,10 +62,10 @@ theorem rebuild_onex {sg : Efc.Sig} {r : Enf.LetRecipe} {d : Enf.Deriv} {cs : Li
 
 theorem rebuild_twox {sg : Efc.Sig} {r : Enf.LetRecipe} {d : Enf.Deriv} {cs : List Enf.Clause}
     {p1 p2 : Enf.LetPart} {x : Enf.TF} (hp : r.parts = [p1, p2]) (hx : r.extra = some x)
-    (h : Enf.rebuildLet sg r d = some cs) :
+    {Hd : List Enf.LetD} (h : Enf.rebuildLet sg Hd r d = some cs) :
     ∃ d1 d2 cs1 cs2, d = .all [d1, d2] ∧
-      Enf.replay { sg, b := p1.b, allowTable := p1.allowTable, held := p1.held } p1.m p1.t p1.body d1 = some cs1 ∧
-      Enf.replay { sg, b := p2.b, allowTable := p2.allowTable, held := p2.held } p2.m p2.t p2.body d2 = some cs2 ∧
+      Enf.replay { sg, b := p1.b, allowTable := p1.allowTable, held := Hd } p1.m p1.t p1.body d1 = some cs1 ∧
+      Enf.replay { sg, b := p2.b, allowTable := p2.allowTable, held := Hd } p2.m p2.t p2.body d2 = some cs2 ∧
       cs = (((cs1.map (renCl p1.m)).map
         (Enf.guardLetClause r.name (r.args.map fun (v, _) => Enf.dummyVar v) p1.t)) ++
         ((cs2.map (renCl p2.m)).map
@@ -76,10 +76,10 @@ theorem rebuild_twox {sg : Efc.Sig} {r : Enf.LetRecipe} {d : Enf.Deriv} {cs : Li
   all_goals try (simp at h; done)
   rcases ds with _ | ⟨d1, _ | ⟨d2, _ | _⟩⟩
   all_goals try (simp at h; done)
-  cases h1 : Enf.replay { sg, b := p1.b, allowTable := p1.allowTable, held := p1.held } p1.m p1.t p1.body d1 with
+  cases h1 : Enf.replay { sg, b := p1.b, allowTable := p1.allowTable, held := Hd } p1.m p1.t p1.body d1 with
   | none => simp [h1] at h
   | some cs1 =>
-  cases h2 : Enf.replay { sg, b := p2.b, allowTable := p2.allowTable, held := p2.held } p2.m p2.t p2.body d2 with
+  cases h2 : Enf.replay { sg, b := p2.b, allowTable := p2.allowTable, held := Hd } p2.m p2.t p2.body d2 with
   | none => simp [h1, h2] at h
   | some cs2 =>
     simp only [fixSols_flat, withFilter_flat] at h
@@ -92,11 +92,11 @@ variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 /-- **The clauses of a one-part let cover an alternative of the part's body**, guarded. -/
 theorem recipe_covers {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
     {sg : Efc.Sig} {r : Enf.LetRecipe} {d : Enf.Deriv} {cs : List Enf.Clause}
-    {p : Enf.LetPart} (hp : r.parts = [p]) (hx : r.extra = none) (h : Enf.rebuildLet sg r d = some cs)
+    {p : Enf.LetPart} (hp : r.parts = [p]) (hx : r.extra = none) {Hd : List Enf.LetD} (h : Enf.rebuildLet sg Hd r d = some cs)
     (H : Hyp P Γ N p.m) (hpl : p.body.plain = true) {φ : UFormula S.voc} (hφ : formula N p.body = some φ)
     (hinjV : Set.InjOn N.var (Vs p.body)) :
     Proper p.t ∧ ∃ 𝒞 : Logic.CSet S.voc, Rw Γ P (modeOf p.t) φ 𝒞 ∧ ∃ C ∈ 𝒞, ∃ cs1 : List Enf.Clause,
-      Covers P N { sg, b := p.b, allowTable := p.allowTable, held := p.held } p.m C cs1 ∧
+      Covers P N { sg, b := p.b, allowTable := p.allowTable, held := Hd } p.m C cs1 ∧
       ∀ cl0 ∈ cs1, { cl0 with trigger := (addG (Enf.mkF (.pred
         (if Enftype.isCausable p.t then s!"Cau_{r.name}" else s!"Sup_{r.name}")
         (r.args.map fun a => Enf.dummyVar a.1))) cl0.trigger) } ∈ cs := by

@@ -1223,14 +1223,16 @@ def guardLetClause (e : String) (args : List TT) (t : Enftype) (cl : Clause) : C
   { cl with trigger := { guards := if cl.trigger.guards.isEmpty then [[g]] else cl.trigger.guards.map (g :: ·),
                          filter := cl.trigger.filter } }
 
-/-- The clauses of a let for one type, rebuilt from its recipe and a solution's derivation. -/
-def rebuildLet (sg : Sig) (r : LetRecipe) (d : Deriv) : Option (List Clause) := do
+/-- The clauses of a let for one type, rebuilt from its recipe and a solution's derivation,
+    replayed with the held lets `held` (those of the whole formula: a part's own held lets are
+    among them, and `replay` only checks that a held excuse's let is there). -/
+def rebuildLet (sg : Sig) (held : List LetD) (r : LetRecipe) (d : Deriv) : Option (List Clause) := do
   let ds ← match r.parts, d with
     | [_], d => some [d]
     | ps, .all ds => if ds.length = ps.length then some ds else none
     | _, _ => none
   let css ← (r.parts.zip ds).mapM fun (p, d) =>
-    (replay { sg, b := p.b, allowTable := p.allowTable, held := p.held } p.m p.t p.body d).map fun cs =>
+    (replay { sg, b := p.b, allowTable := p.allowTable, held } p.m p.t p.body d).map fun cs =>
       ((fixSols p.m [(cs, Constr.conj [], Deriv.leaf)]).flatMap (·.1)).map
         (guardLetClause r.name (r.args.map fun (v, _) => dummyVar v) p.t)
   let cs := css.flatten

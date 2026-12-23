@@ -81,17 +81,17 @@ theorem recipeBodiesOk_spec {tnf : Enf.TNFormula} (h : EF.recipeBodiesOk tnf = t
       · cases hb
 
 /-- The clauses `rebuildLet` makes for a recipe of `checks` are among those of all recipes. -/
-theorem rebuild_mem {sg : Sig} : ∀ {checks : List (Enf.LetRecipe × Enf.Deriv)} {lcs : List (List Enf.Clause)},
-    checks.mapM (fun (r, d) => Enf.rebuildLet sg r d) = some lcs →
+theorem rebuild_mem {sg : Sig} {Hd : List Enf.LetD} : ∀ {checks : List (Enf.LetRecipe × Enf.Deriv)} {lcs : List (List Enf.Clause)},
+    checks.mapM (fun (r, d) => Enf.rebuildLet sg Hd r d) = some lcs →
     ∀ {r : Enf.LetRecipe} {d : Enf.Deriv}, (r, d) ∈ checks →
-      ∃ cs, Enf.rebuildLet sg r d = some cs ∧ ∀ cl ∈ cs, cl ∈ lcs.flatten.reverse
+      ∃ cs, Enf.rebuildLet sg Hd r d = some cs ∧ ∀ cl ∈ cs, cl ∈ lcs.flatten.reverse
   | [], _, _, _, _, h => by cases h
   | (r0, d0) :: xs, lcs, h, r, d, hm => by
     simp only [List.mapM_cons] at h
-    cases h0 : Enf.rebuildLet sg r0 d0 with
+    cases h0 : Enf.rebuildLet sg Hd r0 d0 with
     | none => simp [h0] at h
     | some c0 =>
-    cases hrest : List.mapM (fun x => Enf.rebuildLet sg x.1 x.2) xs with
+    cases hrest : List.mapM (fun x => Enf.rebuildLet sg Hd x.1 x.2) xs with
     | none => simp [h0, hrest] at h
     | some rest =>
     simp only [h0, hrest, Option.bind_some, Option.pure_def, Option.some.injEq, bind, pure] at h
@@ -246,17 +246,17 @@ theorem let_obl_raised (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
-    (hlhf : EF.letsHeldFree tnf = true)
+    (hlhf : Future.HeldAll S M N hρ hall σA Γ Fs s0 sf known pg tnf (EF.mainHeld tnf))
     (hτ : σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)
     (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1) (hfun : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.2.1 = o'.2.1 → o = o')
     {sg : Efc.Sig} {lcs : List (List Enf.Clause)}
-    (hlcs : tnf.letChecks.mapM (fun (r, d) => Enf.rebuildLet sg r d) = some lcs)
+    (hlcs : tnf.letChecks.mapM (fun (r, d) => Enf.rebuildLet sg (EF.mainHeld tnf) r d) = some lcs)
     (hdrop : tnf.clauses.drop tnf.mainCount = lcs.flatten.reverse)
     {c0 : Span × Bool × List Enf.LetD} {m0 : Enf.LetMap} {f0 : Enf.TF} {d0 : Enf.Deriv}
     (hmr : tnf.mainReplay = some (c0, m0, f0, d0)) (hrbd : EF.recipeBodiesOk tnf = true)
     {r : Enf.LetRecipe} {d : Enf.Deriv} {p : Enf.LetPart} (hrd : (r, d) ∈ tnf.letChecks)
     (hpp : r.parts = [p]) (hx : r.extra = none)
-    (hctx : ctx = { sg, b := p.b, allowTable := p.allowTable, held := p.held }) (hm : m = p.m)
+    (hctx : ctx = { sg, b := p.b, allowTable := p.allowTable, held := EF.mainHeld tnf }) (hm : m = p.m)
     {Γ₀ : Set (Obl S.voc)} (H : Hyp P Γ₀ N p.m) (hinjV : Set.InjOn N.var (Vs p.body))
     {ob : Obl S.voc} (hob : ob ∈ Γ)
     (hn : ob.2.1 = N.ev (if Enftype.isCausable p.t then s!"Cau_{r.name}" else s!"Sup_{r.name}"))
@@ -342,12 +342,12 @@ theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
-    (hlhf : EF.letsHeldFree tnf = true)
+    (hlhf : Future.HeldAll S M N hρ hall σA Γ Fs s0 sf known pg tnf (EF.mainHeld tnf))
     (hτ : σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)
     (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1) (hfun : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.2.1 = o'.2.1 → o = o')
     {N0 : Names String V} (hNN : N = Front.liftN N0) (hΓeq : Γ = {o | o ∈ letObls (S := S) N0 tnf.letNames})
     {sg : Efc.Sig} {lcs : List (List Enf.Clause)}
-    (hlcs : tnf.letChecks.mapM (fun (r, d) => Enf.rebuildLet sg r d) = some lcs)
+    (hlcs : tnf.letChecks.mapM (fun (r, d) => Enf.rebuildLet sg (EF.mainHeld tnf) r d) = some lcs)
     (hdrop : tnf.clauses.drop tnf.mainCount = lcs.flatten.reverse)
     {c0 : Span × Bool × List Enf.LetD} {m0 : Enf.LetMap} {f0 : Enf.TF} {d0 : Enf.Deriv}
     (hmr : tnf.mainReplay = some (c0, m0, f0, d0)) (hrbd : EF.recipeBodiesOk tnf = true)

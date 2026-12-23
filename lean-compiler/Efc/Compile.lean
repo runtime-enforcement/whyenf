@@ -1857,7 +1857,7 @@ def revalidateClauses (sg : Sig) (tnf : TNFormula) : Except String TNFormula :=
   match tnf.mainReplay with
   | some ((b, allowTable, held), m, f, d) =>
     match Enf.replay { sg, b, allowTable, held } m .cau f d,
-        tnf.letChecks.mapM fun (r, d) => Enf.rebuildLet sg r d with
+        tnf.letChecks.mapM fun (r, d) => Enf.rebuildLet sg held r d with
     | some cs, some lcs =>
       pure { tnf with clauses := cs ++ lcs.flatten.reverse, mainCount := cs.length }
     | none, _ => throw "the formula's clauses do not replay"
@@ -2032,6 +2032,12 @@ def recipeBodiesOk (tnf : TNFormula) : Bool :=
     | _, _ => true
   | none => false
 
+/-- The held lets of the formula. -/
+def mainHeld (tnf : TNFormula) : List Enf.LetD :=
+  match tnf.mainReplay with
+  | some ((_, _, held), _) => held
+  | none => []
+
 /-- The clauses of the lets (after the formula's) have no held excuse. -/
 def letsHeldFree (tnf : TNFormula) : Bool :=
   (tnf.clauses.drop tnf.mainCount).all fun c => c.effects.all fun e => (Effect.held e).isNone
@@ -2186,7 +2192,6 @@ def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : B
   if strict && !switchReservedOk tnf then throw "a switch reads an obligation"
   if strict && !oblRecipesOk tnf then throw "an obligation has no recipe"
   if strict && !recipeBodiesOk tnf then throw "a recipe's body is not its let's"
-  if strict && !letsHeldFree tnf then throw "a let's clause has a held excuse"
   let pg ← compile sg py tnf
   if strict && !droppedPlain sg tnf pg then throw "compression drops a filter let"
   pure pg

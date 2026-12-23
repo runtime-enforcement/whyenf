@@ -78,8 +78,9 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
       (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
       ∃ (σA σP : Str S.voc.toSignature) (Γ : Set (Obl S.voc)) (P : Str S.voc.toSignature → Prop),
         Q σA ∧ CmpOk M (liftN N) σA ∧ (∀ S', P S') ∧
-        (∀ {e : Enf.Effect} {hh : Enf.Held} {lfe : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
-          EF.Effect.held e = some hh → EffCorr (liftN N) { sg, b, allowTable, held } m e lfe →
+        (∀ {ctx : Enf.Ctx} {m' : Enf.LetMap} {e : Enf.Effect} {hh : Enf.Held} {lfe : LEff S.voc} {rd : EF.RuleDef}
+          {cr : Core.Rule}, ctx.held = held →
+          EF.Effect.held e = some hh → EffCorr (liftN N) ctx m' e lfe →
           RuleOf s0 sf l.prog.excuses rd cr → EffRule M σA known pg tnf' e rd →
       ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
@@ -122,7 +123,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
   simp only [Option.some.injEq, Prod.mk.injEq] at hmr'
   obtain ⟨-, rfl, rfl, rfl⟩ := hmr'
   obtain ⟨tnf2, hrv2, hcomp, -, -, -, -, -, hmr0, hln, ⟨b2, at2, he2, m2, f2, d2, hmr2, hrep⟩, hnn, hlo, hon, -, -,
-    hobr, hrbd, hlhf, -, -, hlc, lcs, hlcs, hdrop⟩ := checked_main hcc
+    hobr, hrbd, -, -, hlc, lcs, hlcs, hdrop⟩ := checked_main hcc
   rw [hrv] at hrv2; cases hrv2
   rw [hmr] at hmr2
   simp only [Option.some.injEq, Prod.mk.injEq] at hmr2
@@ -167,6 +168,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
     · exact ⟨ev, h, he, ha⟩
     · exact absurd (he.symm.trans he') (Future.xo hC hXs hinj hinj' hmemL hon hd ho)
   have hRel := Future.rel_fut hplus hobF hfunΓ
+  have hmainH : EF.mainHeld tnf' = held := by simp [EF.mainHeld, hmrT]
   have hmeanF : ∀ d ∈ lf.lets, ∀ B, formula (liftN N) d.body = some B →
       ((d.name, true) ∈ Efc.EF.letPols tnf →
         LetMeansFor (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) .minus (N.ev d.name) (d.args.map ((liftN N).var ·.1)) B) ∧
@@ -232,10 +234,13 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
     (hsigT := Future.sigE_fut hC hinjF hXs hinj hinj' hmemL hfo hRel)
     (hoccL := Future.occLet_fut hC hinjF hXs hinj hinj' hmemL hfo hRel) hlr hobk hsfr
     hha hsup hΓ hΓl har hinj hinj' hok0 hoksf hAg hR h0
-    (fun cl hcl e he _ hc => hrule σA hQ cl hcl e he hc) hS htpIn hsv hevs hlhf hτ
+    (fun cl hcl e he _ hc => hrule σA hQ cl hcl e he hc) hS htpIn hsv hevs
+    (fun ctx' m' hH => ⟨fun h1 h2 h3 h4 => hexd (hH.trans hmainH) h1 h2 h3 h4,
+      Future.effAll_fut hC hXs hinj hinj' hmemL hinjF hfo hmrT (hH.trans hmainH)⟩) hτ
     (fun o ho o' ho' => hdisL o ho o' ho')
     (fun o ho o' ho' => hfunL o ho o' ho')
-    (N0 := N) rfl rfl (hlc ▸ hlcs) hdrop hmrT hrbd hobr hnn hlo hon hinjR
+    (N0 := N) rfl rfl
+    (by rw [show EF.mainHeld tnf' = EF.mainHeld tnf by simp only [EF.mainHeld, hmr0]]; exact hlc ▸ hlcs) hdrop hmrT hrbd hobr hnn hlo hon hinjR
     hL hna
   have hrule' : ∀ cl ∈ tnf'.clauses, ∀ e ∈ cl.effects, ∀ {lfe : LEff S.voc},
       EffCorr (liftN N) { sg, b, allowTable, held } m e lfe →
@@ -253,7 +258,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
     (heffA := Future.effAll_fut hC hXs hinj hinj' hmemL hinjF hfo hmrT rfl) hchk hobk hsfr hha hsup
       hΓ hΓl har hinj hinj' hok0 hoksf hAg hR h0 hrule' hS htpIn hsv hevs
       (fun {_ _ _ _ _} he hc hro hER {_} k hl hx Vs hb hfn N' hw j n v hv hs hj ht ha =>
-        hexd he hc hro hER k hl hx Vs hb hfn N' hw j n v hv hs hj ht ha)
+        hexd rfl he hc hro hER k hl hx Vs hb hfn N' hw j n v hv hs hj ht ha)
       hrep (by simpa using (show f.plain = true from hplf)) hφf (link_inj hvar (fun x hx => (frontNames_lf hlf).1 x (hfvars x hx)) hone) H hτ
       (E0 := {e | e ∈ φ.names ∧ ∀ d ∈ lf.lets, N.ev d.name ≠ e})
       (fun i ev he => hE i ev he.1 he.2) (fun e he o ho => hEo e he.1 he.2 o ho)

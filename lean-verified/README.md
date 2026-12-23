@@ -1047,7 +1047,7 @@ is left relates them to the formula the compiler was given.
   - `lets_obl_all` (`Proof/Compiler/LetObls.lean`) gives the `LetObl` list over
     `letObls N tnf'.letNames` (`Proof/Logic/OblList.lean`, `letObls_list`): an obligation that an
     effect raises (`Raised`) holds by its recipe (`let_obl_raised`, from `oblRecipesOk`,
-    `recipeBodiesOk`, `recipesFrontOk`, `letsHeldFree` and `extraOk`, `Efc/Extra.lean`); the
+    `recipeBodiesOk`, `recipesFrontOk` and `extraOk`, `Efc/Extra.lean`; held excuses: `HeldAll`); the
     others are never asked (`let_obl_never`). `EndRun` proves it from the front end's lets
     (`letsB_mem`, `front_clean`, `fv_args`); `EndC2` proves the names apart (`hdisL`, `hfunL`)
     from `oblNamesOk` (`oblNamesOk_cs`).
@@ -1119,9 +1119,18 @@ is left relates them to the formula the compiler was given.
   names are distinct. The loader's names tell the future lets apart (`hinjF`, from the item each
   is compiled to, in `EndC2`). With no future let, `Fs = []` and the structures coincide
   (`Nil.lean`). Fragment: 81 of 191; cmpef/cmpcore 337/0; axioms of `endToEnd`: `propext`,
-  `Classical.choice`, `Quot.sound`. The 25 programs whose future lets have held excuses now fail
-  only because a let's clause has a held excuse (`letsHeldFree`); 14 more have a future let whose
-  past-only switch is not an over-approximation.
+  `Classical.choice`, `Quot.sound`.
+- **Held excuses in the lets' clauses** (no more `letsHeldFree`). The compiler now rebuilds the
+  lets' clauses replaying each recipe part with the formula's held lets (`rebuildLet sg held`,
+  `EF.mainHeld`), not the part's own (a prefix of them: `replay` only checks that a held excuse's
+  let is there, so the clauses are the same; cmpef/cmpcore 337/0). The excuse hypothesis `hexd`
+  of the end theorems is now stated for every context whose held lets are the formula's, and
+  the let-obligation theorems take it with the transfer of the excuses to the logic's structure
+  (`Future.HeldAll`: `HexdOn` and `EffAll`, `Cover.lean`; `covered_let_fut`, `covered_let_x`,
+  `let_obl_*`, `lets_obl_all`). Fragment: 106 of 191; axioms of `endToEnd` standard. Left: 39
+  α-renamings (`convertVars`), 14 future lets whose past-only switch is not an
+  over-approximation, 8 `pred'`/`flet'`, 7 obligations on a `prev` table, 4+4+2+2+1 lets
+  without a switch or with an inexact one, 3 inlined by `pullLets`, 1 `dropDeadParams`.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The

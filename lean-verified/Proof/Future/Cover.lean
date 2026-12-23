@@ -40,6 +40,39 @@ def EffAll (N : Names Efc.TVar V) (σA : Str S.voc.toSignature) (Γ : Set (Obl S
   ∀ cl ∈ tnf.clauses, ∀ e ∈ cl.effects, (EF.Effect.held e).isSome → ∀ m (lf : LEff S.voc), EffCorr N ctx m e lf →
     ∀ v j, lf.xi.sat (withObl σA Γ) v j → lf.xi.sat (withObl (withFut σA (withObl σA Γ) Fs) Γ) v j
 
+
+/-- The held excuses of the effects in the context `ctx` and the let map `m` hold on
+    `withObl σA Γ` wherever the engine applies them (the `hexd` of `covered_one_gen`). -/
+abbrev HexdOn (M : EFNames V) (N : Names Efc.TVar V) {l : Efc.Core.Loaded} {prog : engine.Program V}
+    {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+    {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
+    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
+    (σA : Str S.voc.toSignature) (Γ : Set (Obl S.voc)) (s0 sf : Load.St) (known : List String)
+    (pg : EF.Program) (tnf : Enf.TNFormula) (ctx : Enf.Ctx) (m : Enf.LetMap) : Prop :=
+  ∀ {e : Enf.Effect} {hh : Enf.Held} {lf : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
+    EF.Effect.held e = some hh → EffCorr N ctx m e lf → RuleOf s0 sf l.prog.excuses rd cr →
+    EffRule M σA known pg tnf e rd →
+    ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
+    (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
+    ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
+    (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
+    ∀ N', (whenBack er.when).1 = some N' → ∀ j n v, v.Covers Vs →
+      (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
+      j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N') →
+      (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
+        (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N')) v →
+        lf.xi.sat (withObl σA Γ) v j
+
+/-- In every context whose held lets are `Hd` (those of the formula, which the lets' clauses are
+    replayed with), the held excuses hold (`HexdOn`) and carry over (`EffAll`). -/
+abbrev HeldAll (M : EFNames V) (N : Names Efc.TVar V) {l : Efc.Core.Loaded} {prog : engine.Program V}
+    {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+    {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
+    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
+    (σA : Str S.voc.toSignature) (Γ : Set (Obl S.voc)) (Fs : List (FLet S.voc)) (s0 sf : Load.St)
+    (known : List String) (pg : EF.Program) (tnf : Enf.TNFormula) (Hd : List Enf.LetD) : Prop :=
+  ∀ ctx m, ctx.held = Hd → HexdOn S M N hρ hall σA Γ s0 sf known pg tnf ctx m ∧ EffAll S N σA Γ Fs tnf ctx
+
 end Future
 
 /-- **The rule of an effect acts on the effect's event**, with the effect's sign. -/
@@ -285,7 +318,7 @@ theorem covered_let_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l 
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
-    (hlhf : EF.letsHeldFree tnf = true)
+    {Hd : List Enf.LetD} (hlhf : Future.HeldAll S M N hρ hall σA Γ Fs s0 sf known pg tnf Hd) (hctxH : ctx.held = Hd)
     {n : String} {args : List (Efc.TVar × Option Efc.Ty)} {cs0 : List Enf.Clause}
     (hshape : ∀ cl0 ∈ cs0, { cl0 with
       trigger := (addG (Enf.mkF (.pred n (args.map fun a => Enf.dummyVar a.1))) cl0.trigger) } ∈
@@ -306,8 +339,8 @@ theorem covered_let_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l 
     (fun w i _ hΘ h => himp σA w i (asked_pred hΘ)
       ((main_trigger_withObl hC hτ0 (let_body_reserved hlr hmem rfl) hΓ hinj hinj' w i).1
         (hocc cl0 hcl0 τ0 hτ0 w i (hmon _ hP w i h))))
-    (fun hh => by rw [letsHeldFree_spec hlhf hmem he] at hh; cases hh) (hsigT _ (List.mem_of_mem_drop hmem) e he)
-    (fun hs => by rw [letsHeldFree_spec hlhf hmem he] at hs; cases hs)
+    (fun hh hc hro hER => (hlhf ctx m hctxH).1 hh hc hro hER) (hsigT _ (List.mem_of_mem_drop hmem) e he)
+    (fun hs => (hlhf ctx m hctxH).2 _ (List.mem_of_mem_drop hmem) e he hs _ _ hec)
 
 /-- **`let_obl` on the logic's structure with the lets that read the future.** -/
 theorem let_obl_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
@@ -342,7 +375,7 @@ theorem let_obl_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = tr
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
-    (hlhf : EF.letsHeldFree tnf = true)
+    {Hd : List Enf.LetD} (hlhf : Future.HeldAll S M N hρ hall σA Γ Fs s0 sf known pg tnf Hd) (hctxH : ctx.held = Hd)
     (hτ : σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)
     (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1) (hfun : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.2.1 = o'.2.1 → o = o')
     {ob : Obl S.voc} (hob : ob ∈ Γ) {n : String} (hn : ob.2.1 = N.ev n)
@@ -362,7 +395,7 @@ theorem let_obl_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = tr
     (hsigT : Future.SigE S N σA Γ Fs tnf) :
     LetObl (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
   have hcu := covered_let_fut S table hok hr hF hp hk hAr hN hC hid hσ hP hRel hlr hobk hsfr hha hsup hΓ hΓl har
-    hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hshape hcov hocc hsigT
+    hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hctxH hshape hcov hocc hsigT
   have hsat := satrel_under S table hok hAg hp hk hr hρ hall hAr (S' := (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ)) hτ hcu
   refine ⟨Future.askedIn_fut hobF hob (withObl_askedIn hob hdis hfun), .inr ⟨_, body, 𝒞, C, hnd, hlen, hfv, hcl, hmean, hrw, hC𝒞,
     fun i c hc w hw hΘ ht => hsat i c hc w hw (by rw [← hn]; exact hΘ.1) ht⟩⟩
