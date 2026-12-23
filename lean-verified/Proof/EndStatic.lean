@@ -1,0 +1,102 @@
+/-
+  **The end theorem with the static facts of the loader checked** (`readback_sound_static`):
+  `readback_sound_c2` with the numbering of the extra names (`staticOff`, `staticYs`) given
+  explicitly and its static hypotheses discharged by `StaticCheck.staticOk` (`static_facts`).
+  What remains of the loader is the arity under `S` of the lets compression drops (`hιD`).
+-/
+import Proof.EndC2
+import Proof.Static.Facts
+
+namespace EnfflashVerified
+open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
+  Logic LoadProof Front StaticFacts
+open EnfflashCore.Ext
+
+section main
+variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.Loaded}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+
+variable (hok : Efc.Check.ok l = true) (hA : AggArity S l)
+  (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
+  (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
+  (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
+  (hι : Typed S l) {Cau Sup : Set U32} (hcs : CauSup l Cau Sup)
+include hok hA hp hk hflow hstab hι hcs
+
+/-- **The program loaded is a sound enforcer of the formula given**, its static loader facts checked. -/
+theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meaningOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
+    {N : Names String V} {mo : Bool} {f0 : Efc.TyFormula} {tnf : Efc.Enf.TNFormula}
+    (hvar : Front.VarInj N {x | x ∈ (Efc.frontNames false mo f0).1})
+    (hev : EvInj N {e | e ∈ (Efc.frontNames false mo f0).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)})
+    {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked false mo f0 = .ok lf)
+    {sg : Efc.Sig} {py : Option String} {tnf' : Efc.Enf.TNFormula} {pg : Efc.EF.Program}
+    (hcf : Efc.EF.compileFront sg py lf tnf = .ok pg) (hrv : EF.revalidate sg tnf true = .ok tnf')
+    {b : Span} {allowTable : Bool} {held : List Enf.LetD} {m : Enf.LetMap} {f : Enf.TF} {d : Enf.Deriv}
+    (hmr : tnf.mainReplay = some ((b, allowTable, held), m, f, d))
+    {φ : UFormula S.voc} (hφ : formula (liftN N) f0 = some φ)
+    (harl : ∀ d ∈ lf.lets, d.enftype = none → S.voc.ι (N.ev d.name) = d.args.length)
+    (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
+    (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
+    (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
+    (hAr : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
+      (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
+      Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+        (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    {M : EFNames V} (hF : FunTyped S l) (hfloat : ∀ a b : Float, a.toBits = b.toBits → a = b)
+    (hNM : N = strNames M)
+    (har : ∀ x ∈ tnf'.letNames, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x))
+    (har' : ∀ x ∈ tnf'.letNames, S.voc.ι (N.ev ("Sup_" ++ x)) = S.voc.ι (N.ev x))
+    (hextra : EF.extraOk lf tnf' = true)
+    (hL : Load.load pg = .ok l) {sf : Load.St} (hsf : (Load.loadGo pg).run {} = .ok (l, sf))
+    (hstatic : StaticCheck.staticOk sf l pg sg tnf' lf f0 = true)
+    (hιD : ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
+      ∀ a, Dropped (pg.items.map EF.Item.defName) items a →
+        S.voc.ι (toU32 (StaticCheck.staticOff sf sg tnf' pg a.name)) = a.params.length)
+    (hM : M = mkNames sf (StaticCheck.staticOff sf sg tnf' pg) (StaticCheck.staticYs sf sg tnf' lf))
+    
+    
+    
+    
+    
+    
+    (hw : l.windows.mapM liftWindow = some ws)
+    
+    
+    
+    (T : EF.Cmp → V → V → Prop) (heq : ∀ x y, T .eq x y ↔ x = y)
+    (hfn : ∀ op x y (v : Val S.voc), T op x y ↔
+      Term.eval v (.app (M.fn (opFn op)) [.const x, .const y]) = some (M.val (EF.domToEf (.int 1))))
+    (hrun : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
+      (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
+      (∀ i, ∀ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e.val < sf.names.size) ∧
+      (∀ op i ds, (∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i,
+          ev.e = M.cmp op ∧ ev.args = ds) ↔ ∃ x y, ds = [x, y] ∧ T op x y) ∧
+      (∀ n t p r, r ∈ Ext.tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) t p →
+        r.length = S.voc.ι p) ∧
+      (∀ k r, r ∈ Mean.rowsAt (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) k (M.rel "_tp") ↔
+        r = [tpv k]) ∧
+      (∀ n t a' b', [tpv a', tpv b'] ∈ Ext.tablesAt (readback S l prog kinds ws tpv)
+        (TI _ Cau Sup hρ hall n) t (M.cmp .ge) → b' ≤ a') ∧
+      ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
+        ∀ x ∈ tnf'.letNames, ∀ b : Bool, ¬ Raised tnf' x b →
+          NeverAsked (runA M sf (pg.items.map EF.Item.defName) items
+            (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
+            (if b then cauObl (S := S) N x else supObl N x))
+    -- the names of the fresh variables of the lets' clauses and of the lets' parameters are
+    -- numbered; the obligations are those of lets
+    (hapart : EF.evsApart f0 tnf = true)
+    
+    
+ :
+    SoundEnforcer (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, -, h10, h11, -, h13, h14⟩ := static_facts hstatic
+  have hev' : StaticCheck.eventsOk sf lf f0 = true := by
+    unfold StaticCheck.staticOk at hstatic; simp only [Bool.and_eq_true] at hstatic; exact hstatic.1.1.1.2
+  exact readback_sound_c2 S table hok hA hp hk stable hflow O hstab hι hcs hr hm Adm hvar hev hlf hcf hrv hmr hφ
+    harl hn hLN hAdm hAr hF hfloat hNM har har' hextra hL hsf hM h1 h2 h3 h4 h5 h6 h7 h8
+    (by subst hNM hM; exact static_events hev' (fun x => rfl) hφ) hw h10 h11 (static_stage hstatic hιD)
+    T heq hfn hrun hapart h13 h14
+
+end main
+
+end EnfflashVerified
