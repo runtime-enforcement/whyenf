@@ -91,3 +91,40 @@ theorem rebuilt_let {sg : Efc.Sig} {tnf tnf' : Enf.TNFormula}
   exact ⟨tl0, tl1, h0, h1, h2⟩
 
 end EnfflashVerified
+
+namespace EnfflashVerified
+open Efc
+
+/-- What `replayBodiesOk` checks: a replay of a name has the (plain) body of its let in the
+    formula's let map. -/
+theorem replayBodiesOk_spec {tnf : Enf.TNFormula} (h : EF.replayBodiesOk tnf = true)
+    {c : Efc.Span × Bool × List Enf.LetD} {m : Enf.LetMap} {f : Enf.TF} {d : Enf.Deriv}
+    (hmr : tnf.mainReplay = some (c, m, f, d)) {reps : List Enf.NowReplay}
+    (hreps : reps = tnf.nowReplays ∨ reps = tnf.tableReplays) {x : String}
+    {r : (Efc.Span × Bool × List Enf.LetD) × Enf.LetMap × Option (List Efc.TVar) × Enf.TF}
+    (hr : AMap.find reps x = some r) :
+    ∃ ld, AMap.find m x = some ld ∧ F.beq ld.body r.2.2.2 = true ∧ ld.body.plain = true := by
+  unfold EF.replayBodiesOk at h
+  rw [hmr] at h
+  simp only at h
+  have hmem : (x, r) ∈ tnf.nowReplays ++ tnf.tableReplays := by
+    have h1 := List.mem_of_find?_eq_some (l := reps) (p := fun p => p.1 == x) (a := (x, r)) (by
+      unfold AMap.find at hr
+      simp only [Option.map_eq_some_iff] at hr
+      obtain ⟨⟨k, r'⟩, hf, rfl⟩ := hr
+      have := List.find?_some hf
+      simp only [beq_iff_eq] at this
+      subst this; exact hf)
+    rcases hreps with rfl | rfl
+    · exact List.mem_append_left _ h1
+    · exact List.mem_append_right _ h1
+  have := List.all_eq_true.1 h _ hmem
+  obtain ⟨b, a, hd, m', vs, body⟩ := r
+  simp only at this ⊢
+  split at this
+  · rename_i ld hld
+    simp only [Bool.and_eq_true] at this
+    exact ⟨ld, hld, this.1, this.2⟩
+  · cases this
+
+end EnfflashVerified

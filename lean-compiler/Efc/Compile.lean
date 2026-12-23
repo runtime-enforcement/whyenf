@@ -1960,7 +1960,7 @@ def replayBodiesOk (tnf : TNFormula) : Bool :=
   match tnf.mainReplay with
   | some (_, m, _) => (tnf.nowReplays ++ tnf.tableReplays).all fun (n, _, _, _, body) =>
       match AMap.find m n with
-      | some ld => F.beq ld.body body
+      | some ld => F.beq ld.body body && ld.body.plain
       | none => false
   | none => false
 
