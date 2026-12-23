@@ -5,15 +5,12 @@
   is equality (`cmpOk_of`).
 -/
 import Proof.Compiler.NamesM
+import Spec.Env
 
 namespace EnfflashVerified
 open Paper Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V}
-
-/-- The function of the formulas that a comparison stands for. -/
-def opFn : EF.Cmp → String
-  | .eq => "eq" | .neq => "neq" | .lt => "lt" | .le => "leq" | .gt => "gt" | .ge => "geq"
 
 theorem tryRelop_some {t : Efc.Enf.TT} {c : Efc.Dom} {l : EF.TE} {op : EF.Cmp} {r : EF.TE}
     (h : EF.tryRelop t c = some (l, op, r)) :

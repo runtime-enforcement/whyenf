@@ -8,15 +8,12 @@ import Proof.Saturate
 import Proof.Arity
 import Proof.FinEvents
 import Proof.EnfChain
+import Spec.Env
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
 variable (S : Sem V)
-
-/-- The rules cause only causable names, and suppress only suppressable ones. -/
-def CauSup (l : Efc.Core.Loaded) (Cau Sup : Set U32) : Prop :=
-  ∀ r ∈ Efc.Check.rules l.prog, ∀ p, u32 r.event = some p → (r.cause = true → p ∈ Cau) ∧ (r.cause = false → p ∈ Sup)
 
 section
 variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}

@@ -8,20 +8,12 @@
 import Spec.Formula
 import Efc.Compile
 import Proof.Compiler.PastUnder
+import Spec.Env
 
 namespace EnfflashVerified
 open Paper Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V}
-
-/-- The numbers of the names of the `.ef` program, and the values of its constants. -/
-structure EFNames (V : Type) where
-  rel : String → Aeneas.Std.U32
-  var : String → Aeneas.Std.U32
-  fn : String → Aeneas.Std.U32
-  val : EF.Val → V
-  /-- The relation of each comparison. -/
-  cmp : EF.Cmp → Aeneas.Std.U32
 
 variable (M : EFNames V)
 

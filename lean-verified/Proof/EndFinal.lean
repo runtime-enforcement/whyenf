@@ -1,0 +1,56 @@
+/-
+  **The end theorem** (`endToEnd : EndToEnd`, stated in `Spec/Final.lean`): `readback_sound_static`
+  with its checks read off `Fragment.inFragment` and its compiler's results off `Fragment.build`.
+-/
+import Proof.EndStatic
+import Spec.Final
+
+namespace EnfflashVerified
+open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
+
+theorem endToEnd : EndToEnd := by
+  intro sg f0 py tnf o hb hin R S table prog kinds ws tpv hE Cau Sup Adm T hV hC hAd hcs hLN hfloat φ hφ
+  unfold Fragment.inFragment at hin
+  rw [hb] at hin
+  simp only [Fragment.checks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hin
+  obtain ⟨hapart, hmr, hextra, hstatic, hnameOk, hnever, hnamesOk, htpA, hchecks, hcmps, htpOk,
+    ⟨⟨hok, hflow⟩, hm⟩, hr⟩ := hin
+  obtain ⟨⟨⟨b, allowTable, held⟩, m, f, d⟩, hmr'⟩ := Option.isSome_iff_exists.1 hmr
+  obtain ⟨O, hstab⟩ := hV.stable
+  obtain ⟨lf', pg', t', l0, sf0⟩ := o
+  simp only [Fragment.build] at hb
+  cases hlf : Efc.lformulaChecked false true f0 with
+  | error e => simp [hlf, Bind.bind, Except.bind] at hb
+  | ok lf' =>
+  simp only [hlf, Bind.bind, Except.bind] at hb
+  cases hcf : EF.compileFront sg py lf' tnf with
+  | error e => simp [hcf, Bind.bind, Except.bind] at hb
+  | ok pg' =>
+  simp only [hcf, Bind.bind, Except.bind] at hb
+  cases hrv : EF.revalidate sg tnf true with
+  | error e => simp [hrv, Bind.bind, Except.bind] at hb
+  | ok t' =>
+  simp only [hrv, Bind.bind, Except.bind] at hb
+  cases hsf : (Load.loadGo pg').run {} with
+  | error e => simp [hsf, Bind.bind, Except.bind] at hb
+  | ok ls =>
+  simp only [hsf, Bind.bind, Except.bind] at hb
+  cases hL : Load.load pg' with
+  | error e => simp [hL, Bind.bind, Except.bind] at hb
+  | ok l' =>
+  obtain ⟨l0, sf0⟩ := ls
+  simp only [hL, Bind.bind, Except.bind, Pure.pure, Except.pure, Except.ok.injEq, Fragment.Out.mk.injEq] at hb
+  obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hb
+  have hL' : Load.load pg' = .ok l0 := by
+    unfold Load.load at hL ⊢
+    split at hL
+    · cases hL
+    · rename_i hc
+      rw [if_neg hc, hsf]; rfl
+  exact readback_sound_static S table hok hV.agg hE.prog hE.rels (Check.stableOf sg l0) hflow O hstab
+    hV.typed hcs hr hm Adm (N := strNames (fragNames sg f0 ⟨lf', pg', t', l0, sf0⟩)) hlf hcf hrv hmr' hφ
+    hV.lets hLN hAd.lets hV.fns hfloat rfl (fun x hx => hV.obls x hx true) (fun x hx => hV.obls x hx false)
+    hextra hL' hsf hstatic hnameOk hV.dropped rfl hE.windows T hC.eq hC.fn hnever hnamesOk hAd.rels hcmps
+    hchecks hC.test hV.checks hV.tests htpA hAd.checks hC.tp htpOk hAd.tp hAd.obls hapart
+
+end EnfflashVerified

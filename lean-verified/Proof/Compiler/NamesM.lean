@@ -6,11 +6,9 @@
   (`mkNames_fresh`), and the column order of a relation number is that of its name (`ordE_rel`).
 -/
 import Proof.Compiler.Unord
+import Spec.Env
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std
-
-/-- A number below `2³²` as a `U32` (`0` otherwise). -/
-def toU32 (n : ℕ) : U32 := (u32 n).getD (UScalar.ofNatCore 0 (by decide))
 
 theorem toU32_some {n : ℕ} (h : n < 2 ^ 32) : u32 n = some (toU32 n) := by
   unfold toU32 u32; rw [dif_pos h]; rfl
@@ -19,13 +17,6 @@ theorem toU32_inj {n m : ℕ} (hn : n < 2 ^ 32) (hm : m < 2 ^ 32) (h : toU32 n =
   (u32_inj (toU32_some hn) (toU32_some hm)).1 h
 
 theorem toU32_val {n : ℕ} (h : n < 2 ^ 32) : (toU32 n).val = n := (u32_some (toU32_some h)).1
-
-/-- The number of a name: the one `find` gives, else `base` plus its place in `extra` (so
-    `base + extra.length` for all the other names). -/
-def numOf (find : String → Option ℕ) (base : ℕ) (extra : List String) (s : String) : ℕ :=
-  match find s with
-  | some k => k
-  | none => base + extra.idxOf s
 
 theorem numOf_le {find : String → Option ℕ} {base : ℕ} {extra : List String}
     (hlt : ∀ s k, find s = some k → k < base) (s : String) : numOf find base extra s ≤ base + extra.length := by
@@ -63,12 +54,6 @@ theorem numOf_unique {find : String → Option ℕ} {base : ℕ} {extra : List S
       · rw [List.idxOf_eq_length hs'] at hi
         have := List.idxOf_lt_length_of_mem hse'; omega
 
-/-- The number of a name: the one `find` gives, else `off`'s. -/
-def numOfF (find : String → Option ℕ) (off : String → ℕ) (s : String) : ℕ :=
-  match find s with
-  | some k => k
-  | none => off s
-
 /-- **A name that `find` knows, or in `D`, has a number no other name has**, when `off` is
     above the numbers of `find` and keeps the names of `D` apart from all others. -/
 theorem numOfF_unique {find : String → Option ℕ} {base : ℕ} {off : String → ℕ} {D : List String}
@@ -92,10 +77,6 @@ theorem numOfF_unique {find : String → Option ℕ} {base : ℕ} {off : String 
     | some k' => simp only [numOfF, h1, h2] at he; have := hlt s' k' h2; have := hoff s; omega
     | none => simp only [numOfF, h1, h2] at he; exact hD s hsD s' hne he
 
-/-- The offsets of the names that the loader does not know: those of `D` in order, then one
-    for all the others. -/
-def offD (base : ℕ) (D : List String) (s : String) : ℕ := base + D.idxOf s
-
 theorem offD_apart (base : ℕ) (D : List String) : ∀ s ∈ D, ∀ s', s' ≠ s → offD base D s' ≠ offD base D s := by
   intro s hs s' hne he
   simp only [offD] at he
@@ -103,16 +84,6 @@ theorem offD_apart (base : ℕ) (D : List String) : ∀ s ∈ D, ∀ s', s' ≠ 
   by_cases hs' : s' ∈ D
   · exact hne ((List.idxOf_inj hs').1 hi)
   · rw [List.idxOf_eq_length hs'] at hi; have := List.idxOf_lt_length_of_mem hs; omega
-
-/-- **The names of the program**: the loader's numbers; for the relations it does not know,
-    `off`'s; for the variables it does not know, numbers above its own (`Xs` in order, all
-    others share one). -/
-def mkNames (sf : Load.St) (off : String → ℕ) (Xs : List String) : EFNames V where
-  rel n := toU32 (numOfF sf.numbers.find off n)
-  var x := toU32 (numOf sf.vars.find sf.nvars Xs x)
-  fn f := toU32 ((sf.calls.findIdx? (· == f)).getD 0)
-  val c := c
-  cmp op := toU32 (numOfF sf.numbers.find off (Load.cmpName op))
 
 section
 variable {sf : Load.St} (hok : Ok sf) {off : String → ℕ} {Xs : List String}

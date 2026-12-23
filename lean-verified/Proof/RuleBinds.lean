@@ -5,6 +5,7 @@
 -/
 import Proof.Binds
 import Proof.Clauses
+import Spec.Env
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
@@ -62,16 +63,6 @@ theorem evalList_length {v : Paper.Val Voc} : ∀ {ts : List (Paper.Term Voc)} {
       Option.some.injEq] at h
     obtain ⟨d, -, ds', hds, rfl⟩ := h
     simp [evalList_length hds]
-
-mutual
-/-- Every application in a term has the arity of its function. -/
-def TermArity : Paper.Term Voc → Prop
-  | .var _ | .const _ => True
-  | .app f ts => ts.length = Voc.ιF f ∧ TermsArity ts
-def TermsArity : List (Paper.Term Voc) → Prop
-  | [] => True
-  | t :: ts => TermArity t ∧ TermsArity ts
-end
 
 mutual
 theorem eval_isSome {v : Paper.Val Voc} : ∀ {t : Paper.Term Voc}, TermArity t →

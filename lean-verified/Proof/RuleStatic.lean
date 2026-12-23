@@ -6,13 +6,10 @@
 -/
 import Proof.RulePlain
 import Proof.Bridge
+import Spec.Env
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
-
-/-- The functions of the semantics have the arities that the rules' arguments use. -/
-def FunTyped (S : Sem V) (l : Efc.Core.Loaded) : Prop :=
-  ∀ r₀ ∈ Efc.Check.rules l.prog, ∀ ets : eval.Terms V, liftTerms r₀.args = some ets → TermsArity (Terms.abs S ets)
 
 theorem rule_static (S : Sem V) {l : Efc.Core.Loaded} (hok : Efc.Check.ok l = true) (hr : Efc.Check.ruleOk l = true)
     (hF : FunTyped S l) {r₀ : Efc.Core.Rule} (hr₀ : r₀ ∈ Efc.Check.rules l.prog) {er : engine.Rule V}

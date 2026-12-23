@@ -5,6 +5,7 @@
   (`extItems_spec`).
 -/
 import Proof.Compiler.Dropped
+import Spec.Env
 namespace EnfflashVerified
 open Paper Efc
 
@@ -36,10 +37,6 @@ theorem extItems_τ (kept : List String) : ∀ (σ : Str S.voc.toSignature) (its
     · exact extItems_τ kept σ its
     · exact extItems_τ kept _ its
   | σ, .table _ :: its | σ, .agg _ :: its | σ, .top _ :: its => extItems_τ kept σ its
-
-/-- The lets among `its` that are dropped (their names are not in `kept`). -/
-def Dropped (kept : List String) (its : List EF.Item) (a : EF.LetDef) : Prop :=
-  EF.Item.let_ a ∈ its ∧ a.name ∉ kept
 
 /-- What adding the rows of the dropped lets gives: the other events are unchanged, and the
     dropped lets have the rows of their clauses. -/

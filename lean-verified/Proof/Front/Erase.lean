@@ -5,15 +5,12 @@
   the formula given, without its types) means what the formula given means.
 -/
 import Proof.Front.AlphaTr
+import Spec.Env
 
 namespace EnfflashVerified.Front
 open Paper
 
 variable {V : Type} {S : EnfflashCore.Sem V}
-
-/-- The numbers of typed variables: those of their names. -/
-def liftN (N : Names String V) : Names Efc.TVar V :=
-  { ev := N.ev, fn := N.fn, agg := N.agg, op := N.op, var := fun x => N.var x.1, dom := N.dom }
 
 variable {N : Names String V}
 

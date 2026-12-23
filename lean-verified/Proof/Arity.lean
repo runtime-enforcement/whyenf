@@ -5,16 +5,12 @@
 import Proof.EvOk
 import Proof.RulesBack
 import Proof.Values
+import Spec.Env
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
 variable (S : Sem V)
-
-/-- The semantics gives each relation of rows the width the program gives it (check relations,
-    such as comparisons, keep the arity of their tests). -/
-def Typed (l : Efc.Core.Loaded) : Prop :=
-  ∀ (p : U32) (w : ℕ), Efc.Check.width l.rels p.val = some w → S.ι p = w
 
 theorem terms_abs_length : ∀ {args : List Efc.Core.Term} {ts : eval.Terms V}, liftTerms args = some ts →
     (Terms.abs S ts).length = args.length

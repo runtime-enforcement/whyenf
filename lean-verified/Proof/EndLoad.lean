@@ -10,6 +10,7 @@ import Proof.Compiler.NamesM
 import Proof.Compiler.Top
 import Proof.Compiler.CompileRef
 import Proof.Front.Link
+import Spec.Env
 
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
@@ -26,15 +27,6 @@ theorem domOk_namesOf (M : EFNames V) (hfloat : ∀ a b : Float, a.toBits = b.to
   · subst h; rfl
   · subst h; rfl
   · rw [hfloat _ _ h]
-
-/-- The numbering of the names of formulas over strings that `namesOf M` lifts. -/
-def strNames (M : EFNames V) : Names String V where
-  ev e := M.rel (EF.san e)
-  fn := M.fn
-  agg _ := toU32 0
-  op _ := toU32 0
-  var x := M.var (EF.san x)
-  dom d := M.val (EF.domToEf d)
 
 theorem liftN_strNames (M : EFNames V) : liftN (strNames M) = namesOf M := rfl
 

@@ -7,6 +7,7 @@
 -/
 import Proof.Ends
 import Proof.ReadRules
+import Spec.Env
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
@@ -140,8 +141,6 @@ theorem guard_src {c₀ : Efc.Core.Clause} {c' : eval.Clause V} (hc : liftClause
 
 /-- The levels that the check computes, on positions of the paper. -/
 def lvlOf (lv : List ((ℕ × ℕ) × ℕ)) (q : U32 × ℕ) : ℕ := Efc.Check.levelOf lv (q.1.val, q.2)
-
-def stabOf (stable : ℕ → Bool) : Set U32 := {f | stable f.val = true}
 
 theorem levelsOk_mem {fs : List Efc.Check.Flow} {lv : List ((ℕ × ℕ) × ℕ)}
     (h : Efc.Check.levelsOk fs lv = true) {f : Efc.Check.Flow} (hf : f ∈ fs) :
