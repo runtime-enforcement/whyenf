@@ -16,6 +16,38 @@ variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names Efc.TVar V} {l : Efc.
   {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
   {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
 
+
+namespace Future
+
+/-- The rules' events carry over from the engine's structure to the logic's. -/
+def SigT (l : Efc.Core.Loaded) (σA : Str S.voc.toSignature) (Γ : Set (Obl S.voc)) (Fs : List (FLet S.voc)) : Prop :=
+  ∀ (α : Paper.Sign) (p : S.voc.ℰ) ts w n, (∃ cr ∈ Efc.Check.rules l.prog, ∃ er : engine.Rule V,
+      liftRule cr = some er ∧ α = signOf er.cause ∧ p = er.event) →
+    Signed α p ts (withObl σA Γ) w n → Signed α p ts (withObl (withFut σA (withObl σA Γ) Fs) Γ) w n
+
+/-- The main triggers carry over from the logic's structure to the engine's (they read the lets
+    that read the future positively, and not their obligations). -/
+def OccMain (N : Names Efc.TVar V) (σA : Str S.voc.toSignature) (Γ : Set (Obl S.voc)) (Fs : List (FLet S.voc))
+    (tnf : Enf.TNFormula) : Prop :=
+  ∀ cl ∈ tnf.clauses.take tnf.mainCount, ∀ τ, formula N (EF.triggerFormula cl.trigger) = some τ →
+    ∀ w i, τ.sat (withObl (withFut σA (withObl σA Γ) Fs) Γ) w i → τ.sat (withObl σA Γ) w i
+
+/-- The let clauses' triggers, without the request, carry over from the logic's structure to the
+    engine's. -/
+def OccLet (N : Names Efc.TVar V) (σA : Str S.voc.toSignature) (Γ : Set (Obl S.voc)) (Fs : List (FLet S.voc))
+    (tnf : Enf.TNFormula) : Prop :=
+  ∀ cl ∈ tnf.clauses.drop tnf.mainCount, ∀ g t0, cl.trigger = addG g t0 → ∀ τ,
+    formula N (EF.triggerFormula t0) = some τ → ∀ w i, τ.sat (withObl (withFut σA (withObl σA Γ) Fs) Γ) w i → τ.sat (withObl σA Γ) w i
+
+/-- The clauses' effects and their excuses carry over from the engine's structure to the logic's. -/
+def EffAll (N : Names Efc.TVar V) (σA : Str S.voc.toSignature) (Γ : Set (Obl S.voc)) (Fs : List (FLet S.voc))
+    (dl : ℕ → ℕ) (tnf : Enf.TNFormula) : Prop :=
+  ∀ cl ∈ tnf.clauses, ∀ e ∈ cl.effects, ∀ ctx m (lf : LEff S.voc), EffCorr N ctx m e lf →
+    (∀ w i, lf.Holds (withObl σA Γ) dl w i → lf.Holds (withObl (withFut σA (withObl σA Γ) Fs) Γ) dl w i) ∧
+    (∀ v j, lf.xi.sat (withObl σA Γ) v j → lf.xi.sat (withObl (withFut σA (withObl σA Γ) Fs) Γ) v j)
+
+end Future
+
 /-- **`covered_one` on any structure `S'`** to which the trigger, the rules' events, the effect
     and its excuse carry over. -/
 theorem covered_one_gen (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
@@ -159,8 +191,7 @@ theorem covered_main_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
           (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N)) v →
           lf.xi.sat (withObl σA Γ) v j)
     {C : Set (LClause S.voc)} (hcov : Covers P N ctx m C (tnf.clauses.take tnf.mainCount))
-    (hocc : ∀ cl ∈ tnf.clauses.take tnf.mainCount, ∀ τ, formula N (EF.triggerFormula cl.trigger) = some τ →
-      OccP (Future.futPol Γ Fs) true τ)
+    (hocc : Future.OccMain S N σA Γ Fs tnf)
     (hsigT : ∀ (α : Paper.Sign) (p : S.voc.ℰ) ts w n, (∃ cr ∈ Efc.Check.rules l.prog, ∃ er : engine.Rule V,
         liftRule cr = some er ∧ α = signOf er.cause ∧ p = er.event) →
       Signed α p ts (withObl σA Γ) w n → Signed α p ts (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) w n)
@@ -177,7 +208,7 @@ theorem covered_main_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
     covered_one_gen S table hok hr hF hp hk hAr hN hC hid hσ hobk hsfr hha hsup hΓ hΓl har hinj hinj' hok0 hoksf hA
       hR h0 hrule hS htpIn hsv hev hcl' he hec hτ (fun _ _ => True)
       (fun w i _ _ h => (main_trigger_withObl hC hτ (triggersReserved_mem hchk hcl) hΓ hinj hinj' w i).1
-        (Future.sat_fut_eng hRel (hocc cl hcl τ hτ) w i (hmon _ hP w i h))) hexd hsigT
+        (hocc cl hcl τ hτ w i (hmon _ hP w i h))) hexd hsigT
       (heffT cl hcl e he hec).1 (heffT cl hcl e he hec).2
   exact ⟨ℓ, α, p, ts, dl, nx, cl', V', ξ, h1, h2, h3, h4, h5, fun w i hw ht => h6 w i hw trivial ht⟩
 
@@ -219,7 +250,8 @@ theorem covered_let_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l 
       trigger := (addG (Enf.mkF (.pred n (args.map fun a => Enf.dummyVar a.1))) cl0.trigger) } ∈
         tnf.clauses.drop tnf.mainCount)
     {C : Set (LClause S.voc)} (hcov : Covers P N ctx m C cs0)
-    (hocc : ∀ cl0 ∈ cs0, ∀ τ, formula N (EF.triggerFormula cl0.trigger) = some τ → OccP (Future.futPol Γ Fs) true τ)
+    (hocc : ∀ cl0 ∈ cs0, ∀ τ, formula N (EF.triggerFormula cl0.trigger) = some τ →
+      ∀ w i, τ.sat (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) w i → τ.sat (withObl σA Γ) w i)
     (hsigT : ∀ (α : Paper.Sign) (p : S.voc.ℰ) ts w n, (∃ cr ∈ Efc.Check.rules l.prog, ∃ er : engine.Rule V,
         liftRule cr = some er ∧ α = signOf er.cause ∧ p = er.event) →
       Signed α p ts (withObl σA Γ) w n → Signed α p ts (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) w n)
@@ -238,7 +270,7 @@ theorem covered_let_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l 
     hR h0 hrule hS htpIn hsv hev (List.mem_of_mem_drop hmem) he hec hτ _
     (fun w i _ hΘ h => himp σA w i (asked_pred hΘ)
       ((main_trigger_withObl hC hτ0 (let_body_reserved hlr hmem rfl) hΓ hinj hinj' w i).1
-        (Future.sat_fut_eng hRel (hocc cl0 hcl0 τ0 hτ0) w i (hmon _ hP w i h))))
+        (hocc cl0 hcl0 τ0 hτ0 w i (hmon _ hP w i h))))
     (fun hh => by rw [letsHeldFree_spec hlhf hmem he] at hh; cases hh) hsigT
     (heffT cl0 hcl0 e he hec).1 (heffT cl0 hcl0 e he hec).2
 
@@ -290,7 +322,8 @@ theorem let_obl_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = tr
       trigger := (addG (Enf.mkF (.pred n (args.map fun a => Enf.dummyVar a.1))) cl0.trigger) } ∈
         tnf.clauses.drop tnf.mainCount)
     (hcov : Covers P N ctx m C cs0)
-    (hocc : ∀ cl0 ∈ cs0, ∀ τ, formula N (EF.triggerFormula cl0.trigger) = some τ → OccP (Future.futPol Γ Fs) true τ)
+    (hocc : ∀ cl0 ∈ cs0, ∀ τ, formula N (EF.triggerFormula cl0.trigger) = some τ →
+      ∀ w i, τ.sat (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) w i → τ.sat (withObl σA Γ) w i)
     (hsigT : ∀ (α : Paper.Sign) (p : S.voc.ℰ) ts w n, (∃ cr ∈ Efc.Check.rules l.prog, ∃ er : engine.Rule V,
         liftRule cr = some er ∧ α = signOf er.cause ∧ p = er.event) →
       Signed α p ts (withObl σA Γ) w n → Signed α p ts (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) w n)

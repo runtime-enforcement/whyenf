@@ -219,8 +219,13 @@ theorem let_obl_raised (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
-    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} (hP : P (withObl σA Γ))
+    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} {Fs : List (Future.FLet S.voc)}
+    (hP : P (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ))
+    (hRel : RelP (Future.futPol Γ Fs) (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) (withObl σA Γ))
+    (hobF : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1)
     {ctx : Enf.Ctx} {m : Enf.LetMap} {tnf : Enf.TNFormula} {pg : EF.Program} {known : List String}
+    (hsigT : Future.SigT S l σA Γ Fs) (hoccL : Future.OccLet S N σA Γ Fs tnf)
+    (heffA : Future.EffAll S N σA Γ Fs (dlI _ Cau Sup hρ hall) tnf)
     (hlr : EF.letTriggersReservedOk tnf = true) (hobk : EF.oblEffectsOk tnf = true)
     (hsfr : EF.startFree tnf = true) (hha : EF.heldArgsOk tnf = true) (hsup : EF.supEffectsOk tnf = true)
     {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
@@ -260,8 +265,8 @@ theorem let_obl_raised (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     (hL : ∀ ld, AMap.find m0 r.name = some ld → ∃ body : UFormula S.voc, formula N ld.body = some body ∧
       (ld.args.map fun a => N.var a.1).Nodup ∧ S.voc.ι ob.2.1 = (ld.args.map fun a => N.var a.1).length ∧
       body.fv ⊆ {x | x ∈ ld.args.map fun a => N.var a.1} ∧ Clean body {x | x ∈ ld.args.map fun a => N.var a.1} ∧
-      LetMeansFor (withObl σA Γ) ob.2.2 ob.1 (ld.args.map fun a => N.var a.1) body) :
-    LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
+      LetMeansFor (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob.2.2 ob.1 (ld.args.map fun a => N.var a.1) body) :
+    LetObl (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
   obtain ⟨ld, hld, hargs, hpl, hbeq⟩ := recipeBodiesOk_spec hrbd hmr hrd hpp hx
   obtain ⟨body, hbody, hnd, hlen, hfv, hcl, hmean⟩ := hL ld hld
   rw [← hargs] at hnd hlen hfv hcl hmean
@@ -271,7 +276,7 @@ theorem let_obl_raised (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
   · have hφ : formula N p.body = some body := (formula_beq hN _ _ hb hpl).trans hbody
     have hmo : modeOf p.t = Mode.ofSign ob.2.2 := by
       rw [hsg]; unfold modeOf; split <;> rfl
-    exact let_obl_recipe S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har
+    exact let_obl_recipe S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hRel hobF (hsigT := hsigT) (hoccL := hoccL) (heffA := heffA) hlr hobk hsfr hha hsup hΓ hΓl har
       hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hpp hx hreb hcs hctx hm H hpl hφ
       hinjV hob hn (fun 𝒞 h => hmo ▸ h) hnd hlen hfv hcl hmean
   · have hfb : formula (S := S) N ld.body = form (S := S) N ld.body.form := by
@@ -298,7 +303,7 @@ theorem let_obl_raised (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
         simp at ha; subst ha
         cases hI; exact ⟨le_rfl, bot_le⟩
     have hsp : ob.2.2 = .plus := by rw [hsg, hcz]; rfl
-    exact let_obl_recipe S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har
+    exact let_obl_recipe S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hRel hobF (hsigT := hsigT) (hoccL := hoccL) (heffA := heffA) hlr hobk hsfr hha hsup hΓ hΓl har
       hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hpp hx hreb hcs hctx hm H hpl hφ
       hinjV hob hn (fun 𝒞 h => by
         rw [hsp]; unfold modeOf at h; rw [hcz] at h; exact once_lift S hI0 h) hnd hlen hfv hcl hmean
@@ -310,8 +315,13 @@ theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
     (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
-    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} (hP : P (withObl σA Γ))
+    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} {Fs : List (Future.FLet S.voc)}
+    (hP : P (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ))
+    (hRel : RelP (Future.futPol Γ Fs) (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) (withObl σA Γ))
+    (hobF : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1)
     {tnf : Enf.TNFormula} {pg : EF.Program} {known : List String}
+    (hsigT : Future.SigT S l σA Γ Fs) (hoccL : Future.OccLet S N σA Γ Fs tnf)
+    (heffA : Future.EffAll S N σA Γ Fs (dlI _ Cau Sup hρ hall) tnf)
     (hlr : EF.letTriggersReservedOk tnf = true) (hobk : EF.oblEffectsOk tnf = true)
     (hsfr : EF.startFree tnf = true) (hha : EF.heldArgsOk tnf = true) (hsup : EF.supEffectsOk tnf = true)
     {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
@@ -352,20 +362,20 @@ theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
       ∃ body : UFormula S.voc, formula N ld.body = some body ∧
       (ld.args.map fun a => N.var a.1).Nodup ∧ S.voc.ι ob.2.1 = (ld.args.map fun a => N.var a.1).length ∧
       body.fv ⊆ {x | x ∈ ld.args.map fun a => N.var a.1} ∧ Clean body {x | x ∈ ld.args.map fun a => N.var a.1} ∧
-      LetMeansFor (withObl σA Γ) ob.2.2 ob.1 (ld.args.map fun a => N.var a.1) body)
+      LetMeansFor (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob.2.2 ob.1 (ld.args.map fun a => N.var a.1) body)
     (hna : ∀ x ∈ tnf.letNames, ∀ b : Bool, ¬ Raised tnf x b →
       NeverAsked σA (if b then cauObl (S := S) N0 x else supObl N0 x)) :
     ∃ obs : List (Obl S.voc), Γ = {o | o ∈ obs} ∧ ∀ k (hk : k < obs.length),
-      LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) {o | o ∈ obs.take k} P obs[k] := by
+      LetObl (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) σA (dlI _ Cau Sup hρ hall) {o | o ∈ obs.take k} P obs[k] := by
   subst hNN
   have hnd : tnf.letNames.Nodup := letNames_nodup hon
   refine ⟨letObls N0 tnf.letNames, hΓeq, fun k' hk' => ?_⟩
-  have := letObls_list (S := S) (Str' := withObl σA Γ) (B := σA) (dl := dlI _ Cau Sup hρ hall) (P := P)
+  have := letObls_list (S := S) (Str' := (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ)) (B := σA) (dl := dlI _ Cau Sup hρ hall) (P := P)
     tnf.letNames [] (fun j hj => ?_) k' hk'
   · simpa [letObls] using this
   -- the let `xs[j]` and its two obligations
   have hxj : tnf.letNames[j] ∈ tnf.letNames := List.getElem_mem hj
-  have one : ∀ b : Bool, LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall)
+  have one : ∀ b : Bool, LetObl (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) σA (dlI _ Cau Sup hρ hall)
       {o | o ∈ letObls N0 ([] ++ tnf.letNames.take j)} P
       (if b then cauObl (S := S) N0 tnf.letNames[j] else supObl N0 tnf.letNames[j]) := by
     intro b
@@ -390,7 +400,7 @@ theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
         rw [← hname] at hob; exact hob
       rcases hcase with ⟨p, hpp, hx, hcz⟩ | ⟨c1, m1, f1, d1, hmr1, hsr⟩
       · have hpm : p ∈ r.parts := by rw [hpp]; exact List.mem_cons_self
-        have key := let_obl_raised S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har
+        have key := let_obl_raised S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hRel hobF hsigT hoccL heffA hlr hobk hsfr hha hsup hΓ hΓl har
           hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hlcs hdrop hmr hrbd hrd hpp hx
           rfl rfl (Hof p hpm) (hinjR r dr p hrd hpm) (ob := if b then cauObl (S := S) N0 r.name else supObl N0 r.name)
           hob'
@@ -418,7 +428,7 @@ theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
         | true =>
           obtain ⟨hz, hxb, p, hpp, ht, hpl, hgb⟩ := hcau rfl
           have hpm : p ∈ r.parts := by rw [hpp]; exact List.mem_cons_self
-          exact let_obl_since_cau S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har
+          exact let_obl_since_cau S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hRel hobF (hsigT := hsigT) (hoccL := hoccL) (heffA := heffA) hlr hobk hsfr hha hsup hΓ hΓl har
             hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hpp hx hxp hxb hreb hcs rfl rfl ht
             (Hof p hpm) hpl ((formula_beq hN _ _ hgb hpl).trans hg') (hinjR r dr p hrd hpm) (zero_mem hI hz)
             hob' (by simp [cauObl, Front.liftN]) (by simp [cauObl, Front.liftN]; rfl) rfl hnd' hlen hfv hcl hmean
@@ -426,18 +436,18 @@ theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
           obtain ⟨hxb, hparts⟩ := hsup' rfl
           rcases hparts with ⟨p, k, hpp, hkk, hk0, ht, hpl, hfb'⟩ | ⟨p1, p2, hpp, hz, ht1, ht2, hpl1, hpl2, hf1, hg2⟩
           · have hpm : p ∈ r.parts := by rw [hpp]; exact List.mem_cons_self
-            exact let_obl_since_sup S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har
+            exact let_obl_since_sup S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hRel hobF (hsigT := hsigT) (hoccL := hoccL) (heffA := heffA) hlr hobk hsfr hha hsup hΓ hΓl har
               hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hpp hx hxp hxb hreb hcs rfl rfl ht
               (Hof p hpm) hpl ((formula_beq hN _ _ hfb' hpl).trans hf') (hinjR r dr p hrd hpm) (pos_not_mem hI hkk hk0)
               hob' (by simp [supObl, Front.liftN]) (by simp [supObl, Front.liftN]; rfl) rfl hnd' hlen hfv hcl hmean
           · have hpm1 : p1 ∈ r.parts := by rw [hpp]; exact List.mem_cons_self
             have hpm2 : p2 ∈ r.parts := by rw [hpp]; simp
-            exact let_obl_since_sup0 S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har
+            exact let_obl_since_sup0 S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hRel hobF (hsigT := hsigT) (hoccL := hoccL) (heffA := heffA) hlr hobk hsfr hha hsup hΓ hΓl har
               hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hpp hx hxp hxb hreb hcs ht1 ht2
               (Hof p1 hpm1) (Hof p2 hpm2) hpl1 hpl2 ((formula_beq hN _ _ hf1 hpl1).trans hf')
               ((formula_beq hN _ _ hg2 hpl2).trans hg') (hinjR r dr p1 hrd hpm1) (hinjR r dr p2 hrd hpm2)
               hob' (by simp [supObl, Front.liftN]) (by simp [supObl, Front.liftN]; rfl) rfl hnd' hlen hfv hcl hmean
-    · exact let_obl_never S hob hdis hfun (hna _ hxj b hR)
+    · exact let_obl_never S hobF hob hdis hfun (hna _ hxj b hR)
   exact ⟨one true, one false⟩
 
 end raised

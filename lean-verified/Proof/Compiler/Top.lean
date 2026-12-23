@@ -5,6 +5,7 @@
   `let_obl` gives for each).
 -/
 import Proof.Compiler.CoverMain
+import Proof.Future.Cover
 import Proof.Compiler.Checked
 import Proof.Compiler.Replay2
 import Proof.Compiler.LetRecipe
@@ -25,7 +26,10 @@ theorem run_derivation (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
-    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} (hP : P (withObl σA Γ))
+    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} {Fs : List (Future.FLet S.voc)}
+    (hP : P (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ))
+    (hRel : RelP (Future.futPol Γ Fs) (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) (withObl σA Γ))
+    (hobF : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1)
     {ctx : Enf.Ctx} {m : Enf.LetMap} {tnf : Enf.TNFormula} {pg : EF.Program} {known : List String}
     (hchk : EF.triggersReservedOk tnf = true) (hobk : EF.oblEffectsOk tnf = true)
     (hsfr : EF.startFree tnf = true) (hha : EF.heldArgsOk tnf = true) (hsup : EF.supEffectsOk tnf = true)
@@ -61,6 +65,8 @@ theorem run_derivation (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
         (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
           (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N)) v →
           lf.xi.sat (withObl σA Γ) v j)
+    (hsigT : Future.SigT S l σA Γ Fs) (hoccM : Future.OccMain S N σA Γ Fs tnf) (hoccL : Future.OccLet S N σA Γ Fs tnf)
+    (heffA : Future.EffAll S N σA Γ Fs (dlI _ Cau Sup hρ hall) tnf)
     {f : Enf.TF} {d : Enf.Deriv} {φ : UFormula S.voc}
     (hrep : Enf.replay ctx m .cau f d = some (tnf.clauses.take tnf.mainCount))
     (hpl : f.plain = true) (hφ : formula N f = some φ) (hinjV : Set.InjOn N.var (Vs f))
@@ -68,23 +74,25 @@ theorem run_derivation (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     {E0 : Set S.voc.ℰ}
     (hE : ∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ E0 →
       (ev ∈ σA.D i ↔ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i))
-    (hEo : ∀ e ∈ E0, ∀ o ∈ Γ, e ≠ o.2.1)
+    (hEo : ∀ e ∈ E0, ∀ o ∈ Γ, e ≠ o.2.1) (hE0F : ∀ e ∈ E0, ∀ f ∈ Fs, e ≠ f.e)
     (hlets : ∃ obs : List (Obl S.voc), Γ = {o | o ∈ obs} ∧ ∀ k (hk : k < obs.length),
-      LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) {o | o ∈ obs.take k} P obs[k]) :
+      LetObl (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) σA (dlI _ Cau Sup hρ hall) {o | o ∈ obs.take k} P obs[k]) :
     ∃ (S' : Paper.Str S.voc.toSignature) (E : Set S.voc.ℰ) (Γ' : Set (Obl S.voc))
       (P' : Paper.Str S.voc.toSignature → Prop) (𝒞 : Logic.CSet S.voc) (C : Set (LClause S.voc)),
       AgreesOS S _ Cau Sup hρ hall S' E ∧ E0 ⊆ E ∧ OblSem S' Γ' ∧ P' S' ∧ Rw Γ' P' .C φ 𝒞 ∧ C ∈ 𝒞 ∧
-      Covered S (readback S l prog kinds ws tpv) Cau Sup hρ hall S' C ∧ S' = withObl σA Γ := by
+      Covered S (readback S l prog kinds ws tpv) Cau Sup hρ hall S' C ∧ S' = (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) := by
   obtain ⟨-, 𝒞, hrw, C, hC𝒞, hcov⟩ := replay_sound H ctx d .cau f _ φ hrep hpl hφ hinjV
   rw [modeOf_C rfl] at hrw
   obtain ⟨obs, hobs, hko⟩ := hlets
-  have hos : OblSem (withObl σA Γ) Γ := by
+  have hos : OblSem (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) Γ := by
     have := oblsem_list hP obs hko
     rwa [← hobs] at this
-  refine ⟨withObl σA Γ, E0, Γ, P, 𝒞, C, ⟨by rw [withObl_τ, hτ], fun i ev he =>
-    (withObl_agree (hEo ev.e he)).trans (hE i ev he)⟩, subset_rfl, hos, hP, hrw, hC𝒞, ?_, rfl⟩
-  exact covered_main S table hok hr hF hp hk hAr hN hC hid hσ hP hchk hobk hsfr hha hsup hΓ hΓl har hinj hinj'
-    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hexd hcov
+  refine ⟨(withObl (Future.withFut σA (withObl σA Γ) Fs) Γ), E0, Γ, P, 𝒞, C, ⟨by rw [withObl_τ, Future.withFut_τ, hτ], fun i ev he =>
+    (withObl_agree (hEo ev.e he)).trans ((Future.withFut_off (hE0F ev.e he)).trans (hE i ev he))⟩,
+    subset_rfl, hos, hP, hrw, hC𝒞, ?_, rfl⟩
+  exact covered_main_fut S table hok hr hF hp hk hAr hN hC hid hσ hP hRel hchk hobk hsfr hha hsup hΓ hΓl har hinj hinj'
+    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hexd hcov hoccM hsigT
+    (fun cl hcl e he lf hc => heffA cl (List.mem_of_mem_take hcl) e he _ _ lf hc)
 
 /-- **A let's obligation, from the recipe of its clauses** (one part, no filter conjunct), when
     enforcing the part's body `φ` enforces the let's `body` (`hlift`: the same formula, or
@@ -95,7 +103,10 @@ theorem let_obl_recipe (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
-    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} (hP : P (withObl σA Γ))
+    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} {Fs : List (Future.FLet S.voc)}
+    (hP : P (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ))
+    (hRel : RelP (Future.futPol Γ Fs) (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) (withObl σA Γ))
+    (hobF : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1)
     {ctx : Enf.Ctx} {m : Enf.LetMap} {tnf : Enf.TNFormula} {pg : EF.Program} {known : List String}
     (hlr : EF.letTriggersReservedOk tnf = true) (hobk : EF.oblEffectsOk tnf = true)
     (hsfr : EF.startFree tnf = true) (hha : EF.heldArgsOk tnf = true) (hsup : EF.supEffectsOk tnf = true)
@@ -134,14 +145,18 @@ theorem let_obl_recipe (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     (hlen : S.voc.ι ob.2.1 = (r.args.map fun a => N.var a.1).length)
     (hfv : body.fv ⊆ {x | x ∈ r.args.map fun a => N.var a.1})
     (hcl : Clean body {x | x ∈ r.args.map fun a => N.var a.1})
-    (hmean : LetMeansFor (withObl σA Γ) ob.2.2 ob.1 (r.args.map fun a => N.var a.1) body) :
-    LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
+    (hmean : LetMeansFor (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob.2.2 ob.1 (r.args.map fun a => N.var a.1) body)
+    (hsigT : Future.SigT S l σA Γ Fs) (hoccL : Future.OccLet S N σA Γ Fs tnf)
+    (heffA : Future.EffAll S N σA Γ Fs (dlI _ Cau Sup hρ hall) tnf) :
+    LetObl (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
   subst hctx hm
   obtain ⟨-, 𝒞, hrw, C, hC𝒞, cs1, hcov, hsh⟩ := recipe_covers hpp hx hreb H hpl hφ hinjV
   replace hrw := hlift _ hrw
-  exact let_obl S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
-    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hob hn hnd hlen hfv hcl hmean hrw hC𝒞
+  exact let_obl_fut S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hRel hobF hlr hobk hsfr hha hsup hΓ hΓl har
+    hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hob hn hnd hlen hfv hcl hmean hrw hC𝒞
     (fun cl0 h0 => hcs _ (hsh cl0 h0)) hcov
+    (fun cl0 h0 τ hτ => hoccL _ (hcs _ (hsh cl0 h0)) _ _ rfl τ hτ) hsigT
+    (fun cl0 h0 e he lf hc => heffA _ (List.mem_of_mem_drop (hcs _ (hsh cl0 h0))) e he _ _ lf hc)
 
 /-- **`covered_let` for clauses with a filter conjunct `x`**, under a condition `Ψ` where `x` holds. -/
 theorem covered_let_x (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
@@ -150,7 +165,10 @@ theorem covered_let_x (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = 
     (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
-    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} (hP : P (withObl σA Γ))
+    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} {Fs : List (Future.FLet S.voc)}
+    (hP : P (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ))
+    (hRel : RelP (Future.futPol Γ Fs) (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) (withObl σA Γ))
+    (hobF : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1)
     {ctx : Enf.Ctx} {m : Enf.LetMap} {tnf : Enf.TNFormula} {pg : EF.Program} {known : List String}
     (hlr : EF.letTriggersReservedOk tnf = true) (hobk : EF.oblEffectsOk tnf = true)
     (hsfr : EF.startFree tnf = true) (hha : EF.heldArgsOk tnf = true) (hsup : EF.supEffectsOk tnf = true)
@@ -179,9 +197,11 @@ theorem covered_let_x (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = 
     (hshape : ∀ cl0 ∈ cs0, addX x { cl0 with
       trigger := (addG (Enf.mkF (.pred n (args.map fun a => Enf.dummyVar a.1))) cl0.trigger) } ∈
         tnf.clauses.drop tnf.mainCount)
-    (Ψ : ℕ → Paper.Val S.voc → Prop) (hΨ : ∀ i w, Ψ i w → χ.sat (withObl σA Γ) w i)
-    {C : Set (LClause S.voc)} (hcov : Covers P N ctx m C cs0) :
-    CoveredUnder S (readback S l prog kinds ws tpv) Cau Sup hρ hall (withObl σA Γ) C
+    (Ψ : ℕ → Paper.Val S.voc → Prop) (hΨ : ∀ i w, Ψ i w → χ.sat (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) w i)
+    {C : Set (LClause S.voc)} (hcov : Covers P N ctx m C cs0)
+    (hsigT : Future.SigT S l σA Γ Fs) (hoccL : Future.OccLet S N σA Γ Fs tnf)
+    (heffA : Future.EffAll S N σA Γ Fs (dlI _ Cau Sup hρ hall) tnf) :
+    CoveredUnder S (readback S l prog kinds ws tpv) Cau Sup hρ hall (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) C
       (fun i w => Asked σA (N.ev n) (args.map fun a => N.var a.1) i w ∧ Ψ i w) := by
   intro c hc
   obtain ⟨cl0, hcl0, e, he, hcorr⟩ := hcov c hc
@@ -189,12 +209,13 @@ theorem covered_let_x (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = 
   obtain ⟨hp0, hec, -, τ0, hτ0, -, hmon⟩ := hcorr
   obtain ⟨τ1, hτ1, himp1⟩ := extra_trigger hN hτ0 hp0 hxp hx
   obtain ⟨τ, hτ, himp⟩ := guarded_trigger (request_formula (S := S) (N := N) n args) hτ1
-  exact covered_one S table hok hr hF hp hk hAr hN hC hid hσ hobk hsfr hha hsup hΓ hΓl har hinj hinj' hok0 hoksf hA
+  exact covered_one_gen S table hok hr hF hp hk hAr hN hC hid hσ hobk hsfr hha hsup hΓ hΓl har hinj hinj' hok0 hoksf hA
     hR h0 hrule hS htpIn hsv hev (List.mem_of_mem_drop hmem) he hec hτ _
     (fun w i _ hΘ h => himp σA w i (asked_pred hΘ.1)
       ((main_trigger_withObl hC hτ1 (let_body_reserved hlr hmem rfl) hΓ hinj hinj' w i).1
-        (himp1 _ w i (hmon _ hP w i h) (hΨ i w hΘ.2))))
-    (fun hh => by rw [letsHeldFree_spec hlhf hmem he] at hh; cases hh)
+        (hoccL _ hmem _ _ rfl τ1 hτ1 w i (himp1 _ w i (hmon _ hP w i h) (hΨ i w hΘ.2)))))
+    (fun hh => by rw [letsHeldFree_spec hlhf hmem he] at hh; cases hh) hsigT
+    (heffA _ (List.mem_of_mem_drop hmem) e he _ _ _ hec).1 (heffA _ (List.mem_of_mem_drop hmem) e he _ _ _ hec).2
 
 
 /-- **A let's obligation from its clauses covered under its pending request.** -/
@@ -203,19 +224,20 @@ theorem let_obl_of_cu (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = 
     (hk : liftRels table l.rels = some kinds)
     (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
-    {σA : Paper.Str S.voc.toSignature} {Γ : Set (Obl S.voc)}
+    {σA : Paper.Str S.voc.toSignature} {Γ : Set (Obl S.voc)} {Fs : List (Future.FLet S.voc)}
+    (hobF : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1)
     (hτ : σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)
     (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1) (hfun : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.2.1 = o'.2.1 → o = o')
     {ob : Obl S.voc} (hob : ob ∈ Γ) {xs : List S.voc.𝕍} (hnd : xs.Nodup) (hlen : S.voc.ι ob.2.1 = xs.length)
     {body : UFormula S.voc} (hfv : body.fv ⊆ {x | x ∈ xs}) (hcl : Clean body {x | x ∈ xs})
-    (hmean : LetMeansFor (withObl σA Γ) ob.2.2 ob.1 xs body)
+    (hmean : LetMeansFor (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob.2.2 ob.1 xs body)
     {Γ₀ : Set (Obl S.voc)} {P : Paper.Str S.voc.toSignature → Prop} {𝒞 : Logic.CSet S.voc}
     (hrw : Rw Γ₀ P (Mode.ofSign ob.2.2) body 𝒞) {C : Set (LClause S.voc)} (hC𝒞 : C ∈ 𝒞)
-    (hcu : CoveredUnder S (readback S l prog kinds ws tpv) Cau Sup hρ hall (withObl σA Γ) C
-      (fun i w => Asked σA ob.2.1 xs i w ∧ Logic.Pending (withObl σA Γ) ob xs i w)) :
-    LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob :=
-  ⟨withObl_askedIn hob hdis hfun, .inr ⟨xs, body, 𝒞, C, hnd, hlen, hfv, hcl, hmean, hrw, hC𝒞,
-    satrel_under S table hok hAg hp hk hr hρ hall hAr (S' := withObl σA Γ) hτ hcu⟩⟩
+    (hcu : CoveredUnder S (readback S l prog kinds ws tpv) Cau Sup hρ hall (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) C
+      (fun i w => Asked σA ob.2.1 xs i w ∧ Logic.Pending (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob xs i w)) :
+    LetObl (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob :=
+  ⟨Future.askedIn_fut hobF hob (withObl_askedIn hob hdis hfun), .inr ⟨xs, body, 𝒞, C, hnd, hlen, hfv, hcl, hmean, hrw, hC𝒞,
+    satrel_under S table hok hAg hp hk hr hρ hall hAr (S' := (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ)) hτ hcu⟩⟩
 
 /-- **The obligation of a caused `since` let** (`0 ∈ I`): its clauses cause the right side, where the let does not hold yet. -/
 theorem let_obl_since_cau (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
@@ -224,7 +246,10 @@ theorem let_obl_since_cau (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
-    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} (hP : P (withObl σA Γ))
+    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} {Fs : List (Future.FLet S.voc)}
+    (hP : P (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ))
+    (hRel : RelP (Future.futPol Γ Fs) (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) (withObl σA Γ))
+    (hobF : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1)
     {ctx : Enf.Ctx} {m : Enf.LetMap} {tnf : Enf.TNFormula} {pg : EF.Program} {known : List String}
     (hlr : EF.letTriggersReservedOk tnf = true) (hobk : EF.oblEffectsOk tnf = true)
     (hsfr : EF.startFree tnf = true) (hha : EF.heldArgsOk tnf = true) (hsup : EF.supEffectsOk tnf = true)
@@ -267,8 +292,10 @@ theorem let_obl_since_cau (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     (hlen : S.voc.ι ob.2.1 = (r.args.map fun a => N.var a.1).length)
     (hfv : (UFormula.since I φf φg).fv ⊆ {x | x ∈ r.args.map fun a => N.var a.1})
     (hcl : Clean (UFormula.since I φf φg) {x | x ∈ r.args.map fun a => N.var a.1})
-    (hmean : LetMeansFor (withObl σA Γ) ob.2.2 ob.1 (r.args.map fun a => N.var a.1) (UFormula.since I φf φg)) :
-    LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
+    (hmean : LetMeansFor (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob.2.2 ob.1 (r.args.map fun a => N.var a.1) (UFormula.since I φf φg))
+    (hsigT : Future.SigT S l σA Γ Fs) (hoccL : Future.OccLet S N σA Γ Fs tnf)
+    (heffA : Future.EffAll S N σA Γ Fs (dlI _ Cau Sup hρ hall) tnf) :
+    LetObl (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
   subst hctx hm
   obtain ⟨cs0, hrep, rfl⟩ := rebuild_onex hpp hx hreb
   obtain ⟨-, 𝒞, hrw, C, hC𝒞, hcov⟩ := replay_sound H _ d p.t p.body cs0 φg hrep hpl hφ hinjV
@@ -281,16 +308,16 @@ theorem let_obl_since_cau (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     simp only [Enf.negF, Enf.mkF, formula, form] at this ⊢
     rw [this]; rfl
   replace hxf := (formula_beq hN _ _ hxb hxp).trans hxf
-  have hcu := covered_let_x S table hok hr hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
-    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (n := s!"Cau_{r.name}") (args := r.args) hxp hxf
+  have hcu := covered_let_x S table hok hr hF hp hk hAr hN hC hid hσ hP hRel hobF hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
+    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (hsigT := hsigT) (hoccL := hoccL) (heffA := heffA) (n := s!"Cau_{r.name}") (args := r.args) hxp hxf
     (cs0 := cs0.map (renCl p.m))
     (fun cl0 h0 => hcs _ (List.mem_map.2 ⟨_, List.mem_map.2 ⟨cl0, h0, by rw [guardLetClause_eq, ht]; rfl⟩, rfl⟩))
-    (fun i w => Logic.Pending (withObl σA Γ) ob (r.args.map fun a => N.var a.1) i w)
+    (fun i w => Logic.Pending (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob (r.args.map fun a => N.var a.1) i w)
     (fun i w hpd hsat => by
       unfold Logic.Pending at hpd; rw [hsg] at hpd
       exact hpd (by rw [he1]; obtain ⟨ds, hds, hev⟩ := hsat; exact ⟨ds, evalList_mapVar hds, hev⟩))
     (covers_fix hcov H.ren)
-  refine let_obl_of_cu S table hok hr hAg hp hk hAr hτ hdis hfun hob hnd hlen hfv hcl hmean hrw' hC𝒞 ?_
+  refine let_obl_of_cu S table hok hr hAg hp hk hAr hobF hτ hdis hfun hob hnd hlen hfv hcl hmean hrw' hC𝒞 ?_
   rw [hn]; exact hcu
 
 /-- **The obligation of a suppressed `since` let** with two parts: its clauses suppress both sides, where the let holds. -/
@@ -300,7 +327,10 @@ theorem let_obl_since_sup0 (table : ℕ → table.Table V R) (hok : Efc.Check.ok
     (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
-    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} (hP : P (withObl σA Γ))
+    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} {Fs : List (Future.FLet S.voc)}
+    (hP : P (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ))
+    (hRel : RelP (Future.futPol Γ Fs) (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) (withObl σA Γ))
+    (hobF : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1)
     {tnf : Enf.TNFormula} {pg : EF.Program} {known : List String}
     (hlr : EF.letTriggersReservedOk tnf = true) (hobk : EF.oblEffectsOk tnf = true)
     (hsfr : EF.startFree tnf = true) (hha : EF.heldArgsOk tnf = true) (hsup : EF.supEffectsOk tnf = true)
@@ -343,8 +373,10 @@ theorem let_obl_since_sup0 (table : ℕ → table.Table V R) (hok : Efc.Check.ok
     (hlen : S.voc.ι ob.2.1 = (r.args.map fun a => N.var a.1).length)
     (hfv : (UFormula.since I φf φg).fv ⊆ {x | x ∈ r.args.map fun a => N.var a.1})
     (hcl : Clean (UFormula.since I φf φg) {x | x ∈ r.args.map fun a => N.var a.1})
-    (hmean : LetMeansFor (withObl σA Γ) ob.2.2 ob.1 (r.args.map fun a => N.var a.1) (UFormula.since I φf φg)) :
-    LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
+    (hmean : LetMeansFor (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob.2.2 ob.1 (r.args.map fun a => N.var a.1) (UFormula.since I φf φg))
+    (hsigT : Future.SigT S l σA Γ Fs) (hoccL : Future.OccLet S N σA Γ Fs tnf)
+    (heffA : Future.EffAll S N σA Γ Fs (dlI _ Cau Sup hρ hall) tnf) :
+    LetObl (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
   obtain ⟨d1, d2, cs1, cs2, rfl, hrep1, hrep2, rfl⟩ := rebuild_twox hpp hx hreb
   obtain ⟨-, 𝒞₁, hrw1, C₁, hC₁, hcov1⟩ := replay_sound H1 _ d1 p1.t p1.body cs1 φf hrep1 hpl1 hφ1 hinj1
   obtain ⟨-, 𝒞₂, hrw2, C₂, hC₂, hcov2⟩ := replay_sound H2 _ d2 p2.t p2.body cs2 φg hrep2 hpl2 hφ2 hinj2
@@ -354,26 +386,26 @@ theorem let_obl_since_sup0 (table : ℕ → table.Table V R) (hok : Efc.Check.ok
     rw [hsg]; exact .sinceS0 hrw1 hrw2
   have hxf := request_formula (S := S) (N := N) r.name r.args
   replace hxf := (formula_beq hN _ _ hxb hxp).trans hxf
-  have hΨ : ∀ i w, Logic.Pending (withObl σA Γ) ob (r.args.map fun a => N.var a.1) i w →
-      (UFormula.pred (N.ev r.name) ((r.args.map fun a => N.var a.1).map Term.var)).sat (withObl σA Γ) w i := by
+  have hΨ : ∀ i w, Logic.Pending (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob (r.args.map fun a => N.var a.1) i w →
+      (UFormula.pred (N.ev r.name) ((r.args.map fun a => N.var a.1).map Term.var)).sat (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) w i := by
     intro i w hpd
     unfold Logic.Pending at hpd; rw [hsg] at hpd
     obtain ⟨ds, hds, hev⟩ := hpd
     rw [he1] at hev
     exact ⟨ds, evalList_varsMap hds, hev⟩
-  have hcu1 := covered_let_x S table hok hr hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
-    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
+  have hcu1 := covered_let_x S table hok hr hF hp hk hAr hN hC hid hσ hP hRel hobF hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
+    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (hsigT := hsigT) (hoccL := hoccL) (heffA := heffA) (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
     (cs0 := cs1.map (renCl p1.m))
     (fun cl0 h0 => hcs _ (List.mem_map.2 ⟨_, List.mem_append_left _
       (List.mem_map.2 ⟨cl0, h0, by rw [guardLetClause_eq, ht1]; rfl⟩), rfl⟩))
     _ hΨ (covers_fix hcov1 H1.ren)
-  have hcu2 := covered_let_x S table hok hr hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
-    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
+  have hcu2 := covered_let_x S table hok hr hF hp hk hAr hN hC hid hσ hP hRel hobF hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
+    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (hsigT := hsigT) (hoccL := hoccL) (heffA := heffA) (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
     (cs0 := cs2.map (renCl p2.m))
     (fun cl0 h0 => hcs _ (List.mem_map.2 ⟨_, List.mem_append_right _
       (List.mem_map.2 ⟨cl0, h0, by rw [guardLetClause_eq, ht2]; rfl⟩), rfl⟩))
     _ hΨ (covers_fix hcov2 H2.ren)
-  refine let_obl_of_cu S table hok hr hAg hp hk hAr hτ hdis hfun hob hnd hlen hfv hcl hmean hrw'
+  refine let_obl_of_cu S table hok hr hAg hp hk hAr hobF hτ hdis hfun hob hnd hlen hfv hcl hmean hrw'
     ⟨C₁, hC₁, C₂, hC₂, rfl⟩ ?_
   rw [hn]; exact fun c hc => hc.elim (hcu1 c) (hcu2 c)
 
@@ -384,7 +416,10 @@ theorem let_obl_since_sup (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
-    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} (hP : P (withObl σA Γ))
+    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} {Fs : List (Future.FLet S.voc)}
+    (hP : P (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ))
+    (hRel : RelP (Future.futPol Γ Fs) (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) (withObl σA Γ))
+    (hobF : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1)
     {ctx : Enf.Ctx} {m : Enf.LetMap} {tnf : Enf.TNFormula} {pg : EF.Program} {known : List String}
     (hlr : EF.letTriggersReservedOk tnf = true) (hobk : EF.oblEffectsOk tnf = true)
     (hsfr : EF.startFree tnf = true) (hha : EF.heldArgsOk tnf = true) (hsup : EF.supEffectsOk tnf = true)
@@ -427,8 +462,10 @@ theorem let_obl_since_sup (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     (hlen : S.voc.ι ob.2.1 = (r.args.map fun a => N.var a.1).length)
     (hfv : (UFormula.since I φf φg).fv ⊆ {x | x ∈ r.args.map fun a => N.var a.1})
     (hcl : Clean (UFormula.since I φf φg) {x | x ∈ r.args.map fun a => N.var a.1})
-    (hmean : LetMeansFor (withObl σA Γ) ob.2.2 ob.1 (r.args.map fun a => N.var a.1) (UFormula.since I φf φg)) :
-    LetObl (withObl σA Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
+    (hmean : LetMeansFor (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob.2.2 ob.1 (r.args.map fun a => N.var a.1) (UFormula.since I φf φg))
+    (hsigT : Future.SigT S l σA Γ Fs) (hoccL : Future.OccLet S N σA Γ Fs tnf)
+    (heffA : Future.EffAll S N σA Γ Fs (dlI _ Cau Sup hρ hall) tnf) :
+    LetObl (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
   subst hctx hm
   obtain ⟨cs0, hrep, rfl⟩ := rebuild_onex hpp hx hreb
   obtain ⟨-, 𝒞, hrw, C, hC𝒞, hcov⟩ := replay_sound H _ d p.t p.body cs0 φf hrep hpl hφ hinjV
@@ -437,18 +474,18 @@ theorem let_obl_since_sup (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     rw [hsg]; exact .sinceS hI hrw
   have hxf := request_formula (S := S) (N := N) r.name r.args
   replace hxf := (formula_beq hN _ _ hxb hxp).trans hxf
-  have hcu := covered_let_x S table hok hr hF hp hk hAr hN hC hid hσ hP hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
-    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
+  have hcu := covered_let_x S table hok hr hF hp hk hAr hN hC hid hσ hP hRel hobF hlr hobk hsfr hha hsup hΓ hΓl har hinj hinj'
+    hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf (hsigT := hsigT) (hoccL := hoccL) (heffA := heffA) (n := s!"Sup_{r.name}") (args := r.args) hxp hxf
     (cs0 := cs0.map (renCl p.m))
     (fun cl0 h0 => hcs _ (List.mem_map.2 ⟨_, List.mem_map.2 ⟨cl0, h0, by rw [guardLetClause_eq, ht]; rfl⟩, rfl⟩))
-    (fun i w => Logic.Pending (withObl σA Γ) ob (r.args.map fun a => N.var a.1) i w)
+    (fun i w => Logic.Pending (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob (r.args.map fun a => N.var a.1) i w)
     (fun i w hpd => by
       unfold Logic.Pending at hpd; rw [hsg] at hpd
       obtain ⟨ds, hds, hev⟩ := hpd
       rw [he1] at hev
       exact ⟨ds, evalList_varsMap hds, hev⟩)
     (covers_fix hcov H.ren)
-  refine let_obl_of_cu S table hok hr hAg hp hk hAr hτ hdis hfun hob hnd hlen hfv hcl hmean hrw' hC𝒞 ?_
+  refine let_obl_of_cu S table hok hr hAg hp hk hAr hobF hτ hdis hfun hob hnd hlen hfv hcl hmean hrw' hC𝒞 ?_
   rw [hn]; exact hcu
 
 
@@ -459,9 +496,10 @@ theorem once_lift {Γ₀ : Set (Obl S.voc)} {P : Paper.Str S.voc.toSignature →
 
 /-- **An obligation the engine never asks** needs nothing of its let. -/
 theorem let_obl_never {σA : Str S.voc.toSignature} {Γ : Set (Obl S.voc)} {Γ₀ : Set (Obl S.voc)}
+    {Fs : List (Future.FLet S.voc)} (hobF : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1)
     {P : Paper.Str S.voc.toSignature → Prop} {dl : ℕ → ℕ} {ob : Obl S.voc} (hob : ob ∈ Γ)
     (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1) (hfun : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.2.1 = o'.2.1 → o = o')
-    (hna : NeverAsked σA ob) : LetObl (withObl σA Γ) σA dl Γ₀ P ob :=
-  ⟨withObl_askedIn hob hdis hfun, .inl hna⟩
+    (hna : NeverAsked σA ob) : LetObl (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) σA dl Γ₀ P ob :=
+  ⟨Future.askedIn_fut hobF hob (withObl_askedIn hob hdis hfun), .inl hna⟩
 
 end EnfflashVerified
