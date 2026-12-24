@@ -688,6 +688,39 @@ def stripAlways (f : G ν) : G ν :=
   | .and s fs => dummy (.and s (fs.map stripOne))
   | _ => stripOne f
 
+mutual
+/-- **The formula `pullLets` reads**: `pred'` is its body (the instance `unrollLet` made of its
+    let), `flet'` its continuation. -/
+def Form.inl : Form ν Unit → Form ν Unit
+  | .pred' _ _ b => (F.inl b).form
+  | .flet' _ _ _ _ h => (F.inl h).form
+  | .flet n ty vs f g => .flet n ty vs (F.inl f) (F.inl g)
+  | .agg s op x y f => .agg s op x y (F.inl f)
+  | .top s op x y f => .top s op x y (F.inl f)
+  | .neg f => .neg (F.inl f)
+  | .and s fs => .and s (F.inlList fs)
+  | .or s fs => .or s (F.inlList fs)
+  | .imp s f g => .imp s (F.inl f) (F.inl g)
+  | .exists x f => .exists x (F.inl f)
+  | .forall x f => .forall x (F.inl f)
+  | .prev i f => .prev i (F.inl f)
+  | .next i f => .next i (F.inl f)
+  | .once i f => .once i (F.inl f)
+  | .eventually i f => .eventually i (F.inl f)
+  | .historically i f => .historically i (F.inl f)
+  | .always i f => .always i (F.inl f)
+  | .since s i f g => .since s i (F.inl f) (F.inl g)
+  | .until s i f g => .until s i (F.inl f) (F.inl g)
+  | .type f ty => .type (F.inl f) ty
+  | .label s f => .label s (F.inl f)
+  | f => f
+def F.inl : F ν Unit → F ν Unit
+  | .mk f i => .mk (Form.inl f) i
+def F.inlList : List (F ν Unit) → List (F ν Unit)
+  | [] => []
+  | f :: fs => F.inl f :: F.inlList fs
+end
+
 /-- `Lformula.make`. -/
 def lformula (fixSince moderate : Bool) (f : G ν) : Except String (LFormula ν) := do
   let origin := f
@@ -697,7 +730,7 @@ def lformula (fixSince moderate : Bool) (f : G ν) : Except String (LFormula ν)
   let f := dropDeadParams [] f
   let f ← unrollLet moderate [] f
   let f := acSimplify (simplify (pushQuants [] f))
-  let (lets, f) ← pullLetsRun (fixIf fixSince f)
+  let (lets, f) ← pullLetsRun (F.inl (fixIf fixSince f))
   let f := acSimplify f
   let lets := lets.map fun le => { le with body := acSimplify le.body }
   let f := stripAlways f
@@ -805,40 +838,6 @@ def F.fletCountL : List (F ν Unit) → Nat
 end
 
 
-/-- The checks of the verified fragment on `pullLets` (after `fixSince`, no `pred'`/`flet'`
-    (aggregations are lifted to lets), a closed formula, lets of distinct names, its run that
-    substitutes the lets it inlines (`subE`, the run `lformula` takes when it succeeds) succeeds and
-    keeps lets of distinct names that are not those of events) and on the `acSimplify` after it. -/
-def pullChecks (fixSince : Bool) (f7 : TyFormula) : Except String Unit := do
-  let f7 := fixIf fixSince f7
-  if F.hasPrime f7 then throw "pred' or flet' before pullLets"
-  if !oneTypeEach f7 then throw "a variable name has two types before pullLets"
-  if !(fv f7).isEmpty then throw "the formula has free variables"
-  if !nodupB (F.letNames f7) then throw "two lets have the same name"
-  let (lets, g) ← (pullLets true [] f7).run' 0
-  if !nodupB (lets.map (·.name)) then throw "two lets have the same name"
-  if lets.any (fun d => (F.freeEv f7).contains d.name) then throw "a let has the name of an event"
-  if !passOk g (acSimplify g) then throw "acSimplify changed the formula"
-  if !(lets.all fun d => passOk d.body (acSimplify d.body)) then throw "acSimplify changed a let"
-
-/-- **The checks of the verified fragment on `lformula`'s passes**: each pass but `pushNegs` and
-    `pushQuants` (proved) keeps the meaning as `passOk` checks it. -/
-def frontChecks (fixSince moderate : Bool) (f : TyFormula) : Except String Unit := do
-  if !oneTypeEach f then throw "a variable name has two types"
-  let f1 := pushNegs true f
-  let f2 ← convertVars f1
-  if !passOk f1 f2 then throw "convertVars changed the meaning"
-  let f3 := (convertLets [] f2).run' []
-  if !passOk f2 f3 then throw "convertLets changed the formula"
-  let f4 := dropDeadParams [] f3
-  if !passOk f3 f4 then throw "dropDeadParams changed the formula"
-  let f5 ← unrollLet moderate [] f4
-  if !passOk f4 f5 then throw "unrollLet changed the formula"
-  if !oneTypeEach f5 then throw "a variable name has two types after unrollLet"
-  let f6 := pushQuants [] f5
-  if !passOk f6 (acSimplify (simplify f6)) then throw "simplify changed the formula"
-  pullChecks fixSince (acSimplify (simplify f6))
-
 section
 variable {ν ι : Type} [VarLike ν]
 
@@ -886,6 +885,115 @@ def uniqFs : List (F ν ι) → Bool
 end
 end
 
+/-- An instance `pred' r ts b`, for the let `r(vars) = g` it is in, read without types: the
+    arguments are variables and constants, the let body (read as `pullLets` reads it, `F.inl`) has
+    no aggregation or let, its free variables are parameters and it binds none of the arguments'
+    variables, and the body `b`, with the arguments' variables free, as `pullLets` reads it, is α-equivalent with `g` at `ts`. -/
+def instOk (vars : List TVar) (g : TyFormula) (ts : List (Term TVar)) (b : TyFormula) : Bool :=
+  let g := erase (F.inl g)
+  let ts := Term.mapVList Prod.fst ts
+  let xs := vars.map (·.1)
+  ts.all Term.isAtom && g.plain && (fv g).all xs.contains &&
+    (bvF g).all (fun z => !(Term.fvList ts).contains z) &&
+    setEq (fv (erase (F.inl b))) (Term.fvList ts) &&
+    match substOf xs ts >>= fun m => subst m g with
+    | .ok b' => F.alpha [] (F.spec b') (F.spec (erase (F.inl b)))
+    | .error _ => false
+
+/-- The variables `instOk` reads: those that must be numbered apart. -/
+def instVars (vars : List TVar) (g : TyFormula) (ts : List (Term TVar)) (b : TyFormula) : List String :=
+  let g := erase (F.inl g)
+  let ts := Term.mapVList Prod.fst ts
+  vars.map (·.1) ++ F.allVars g ++ Term.fvList ts ++ Term.allVarsL ts ++ F.allVars (erase (F.inl b)) ++
+    F.allVars (F.spec (erase (F.inl b))) ++
+    match substOf (vars.map (·.1)) ts >>= fun m => subst m g with
+    | .ok b' => F.allVars (F.spec b')
+    | .error _ => []
+
+mutual
+/-- **Every `pred'` is an instance of its let** (`instOk`), with the lets in scope `env` (name,
+    whether `unrollLet` dropped it (`flet'`), parameters, body): no `pred` reads a dropped let, and a
+    let's name is not read by its body or by the bodies of the lets in scope. -/
+def F.primeOk (env : List (String × Bool × List TVar × TyFormula)) : TyFormula → Bool
+  | .mk form _ => match form with
+    | .pred' r ts b =>
+      match env.find? (·.1 == r) with
+      | some (_, _, vars, g) => instOk vars g ts b
+      | none => false
+    | .pred r _ => !((env.find? (·.1 == r)).any (·.2.1))
+    | .flet' r _ vs g h => F.primeOk env g && ((r, true, vs.map (·.1), g) :: env).all
+        (fun p => !(fNames (F.inl p.2.2.2)).contains r) && F.primeOk ((r, true, vs.map (·.1), g) :: env) h
+    | .flet r _ vs g h => F.primeOk env g && ((r, false, vs.map (·.1), g) :: env).all
+        (fun p => !(fNames (F.inl p.2.2.2)).contains r) && F.primeOk ((r, false, vs.map (·.1), g) :: env) h
+    | .TT | .FF | .eqConst .. => true
+    | .agg _ _ _ _ f | .top _ _ _ _ f | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f
+    | .once _ f | .eventually _ f | .historically _ f | .always _ f | .type f _ | .label _ f => F.primeOk env f
+    | .imp _ f g | .since _ _ f g | .until _ _ f g => F.primeOk env f && F.primeOk env g
+    | .and _ fs | .or _ fs => F.primeOkL env fs
+def F.primeOkL (env : List (String × Bool × List TVar × TyFormula)) : List TyFormula → Bool
+  | [] => true
+  | f :: fs => F.primeOk env f && F.primeOkL env fs
+end
+
+mutual
+/-- The variables of the instances (`instVars`), with the lets in scope `env` as for `F.primeOk`. -/
+def F.primeVars (env : List (String × Bool × List TVar × TyFormula)) : TyFormula → List String
+  | .mk form _ => match form with
+    | .pred' r ts b =>
+      match env.find? (·.1 == r) with
+      | some (_, _, vars, g) => instVars vars g ts b
+      | none => []
+    | .flet' r _ vs g h => F.primeVars env g ++ F.primeVars ((r, true, vs.map (·.1), g) :: env) h
+    | .flet r _ vs g h => F.primeVars env g ++ F.primeVars ((r, false, vs.map (·.1), g) :: env) h
+    | .TT | .FF | .eqConst .. | .pred .. => []
+    | .agg _ _ _ _ f | .top _ _ _ _ f | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f
+    | .once _ f | .eventually _ f | .historically _ f | .always _ f | .type f _ | .label _ f => F.primeVars env f
+    | .imp _ f g | .since _ _ f g | .until _ _ f g => F.primeVars env f ++ F.primeVars env g
+    | .and _ fs | .or _ fs => F.primeVarsL env fs
+def F.primeVarsL (env : List (String × Bool × List TVar × TyFormula)) : List TyFormula → List String
+  | [] => []
+  | f :: fs => F.primeVars env f ++ F.primeVarsL env fs
+end
+
+/-- The checks of the verified fragment on `pullLets` (after `fixSince`, no `pred'`/`flet'`
+    (aggregations are lifted to lets), a closed formula, lets of distinct names, its run that
+    substitutes the lets it inlines (`subE`, the run `lformula` takes when it succeeds) succeeds and
+    keeps lets of distinct names that are not those of events) and on the `acSimplify` after it. -/
+def pullChecks (fixSince : Bool) (f7 : TyFormula) : Except String Unit := do
+  let f7 := fixIf fixSince f7
+  if !F.primeOk [] f7 then throw "a pred' is not an instance of its let"
+  if !nodupB (F.letNames f7) then throw "two lets have the same name"
+  if (F.letNames f7).any (F.freeEv f7).contains then throw "a let has the name of a free event"
+  let f7 := F.inl f7
+  if F.hasPrime f7 then throw "pred' or flet' before pullLets"
+  if !oneTypeEach f7 then throw "a variable name has two types before pullLets"
+  if !(fv f7).isEmpty then throw "the formula has free variables"
+  if !nodupB (F.letNames f7) then throw "two lets have the same name"
+  let (lets, g) ← (pullLets true [] f7).run' 0
+  if !nodupB (lets.map (·.name)) then throw "two lets have the same name"
+  if lets.any (fun d => (F.freeEv f7).contains d.name) then throw "a let has the name of an event"
+  if !passOk g (acSimplify g) then throw "acSimplify changed the formula"
+  if !(lets.all fun d => passOk d.body (acSimplify d.body)) then throw "acSimplify changed a let"
+
+/-- **The checks of the verified fragment on `lformula`'s passes**: each pass but `pushNegs` and
+    `pushQuants` (proved) keeps the meaning as `passOk` checks it. -/
+def frontChecks (fixSince moderate : Bool) (f : TyFormula) : Except String Unit := do
+  if !oneTypeEach f then throw "a variable name has two types"
+  let f1 := pushNegs true f
+  let f2 ← convertVars f1
+  if !passOk f1 f2 then throw "convertVars changed the meaning"
+  let f3 := (convertLets [] f2).run' []
+  if !passOk f2 f3 then throw "convertLets changed the formula"
+  let f4 := dropDeadParams [] f3
+  if !passOk f3 f4 then throw "dropDeadParams changed the formula"
+  let f5 ← unrollLet moderate [] f4
+  if !passOk f4 f5 then throw "unrollLet changed the formula"
+  if !oneTypeEach f5 then throw "a variable name has two types after unrollLet"
+  let f6 := pushQuants [] f5
+  if !passOk f6 (acSimplify (simplify f6)) then throw "simplify changed the formula"
+  pullChecks fixSince (acSimplify (simplify f6))
+
+
 /-- The formula and the lets' bodies bind each variable once, apart from where it is free, and a
     body binds none of its parameters. -/
 def cleanOk (lf : LFormula TVar) : Bool :=
@@ -932,12 +1040,13 @@ def frontStages (fixSince moderate : Bool) (f : TyFormula) :
   let f6 := pushQuants [] f5
   let f7 := acSimplify (simplify f6)
   let f8 := fixIf fixSince f7
-  let (lets, g) ← pullLetsRun f8
-  let fs := [f, f1, f2, f3, f4, f5, f6, f7, f8, g, acSimplify g, stripAlways (acSimplify g)] ++
+  let (lets, g) ← pullLetsRun (F.inl f8)
+  let fs := [f, f1, f2, f3, f4, f5, f6, f7, f8, F.inl f8, g, acSimplify g, stripAlways (acSimplify g)] ++
     lets.map (·.body) ++ lets.map (acSimplify ·.body)
   let vars := fs.flatMap (fun h => (F.allVars h).map (·.1) ++ (F.allVars (F.spec (Efc.erase h)) : List String)) ++
-    lets.flatMap (·.args.map (·.1.1))
-  pure (vars, F.freeEv f7 ++ F.freeEv f8 ++ lets.map (·.name) ++ (F.letArs f8).map (·.1), F.letArs f8)
+    lets.flatMap (·.args.map (·.1.1)) ++ F.primeVars [] f8
+  pure (vars, F.freeEv f7 ++ F.freeEv f8 ++ lets.map (·.name) ++ (F.letArs f8).map (·.1) ++
+    F.freeEv (F.inl f8) ++ fNames f8, F.letArs f8)
 
 /-- The variable names and the event names of the front end (`frontStages`). -/
 def frontNamesAt (fixSince moderate : Bool) (f : TyFormula) : List String × List String :=

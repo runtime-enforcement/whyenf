@@ -1248,3 +1248,25 @@ with a fresh variable equal to the term).
   premise "not a kept let's number" of `hn`, `hevn` and of the agreement domain (`hnE`, `E0` in
   `EndRun.lean`) is joined by "not the number of a let `pullLets` reads", which the kept-out
   names `LN` of `readback_sound_compiled` cover.
+- **`unrollLet`'s instances proved** (`Front/SubstSem.lean`, `Front/Unroll.lean`; 158 of 191, +10:
+  the programs with a `pred'`/`flet'`). `unrollLet` keeps a let `r(x̄) = g` of height ≤ 1 as
+  `flet'` (dropped) or `flet` and writes each use `r(ts)` as `pred' r ts b`, `b` the body at
+  the arguments; `pullLets` reads `pred'` as `b` and `flet'` as its continuation (`F.inl`), so
+  the compiler now runs `pullLets` on `F.inl f8` (`lformula`, `frontStages`) and `pullChecks`
+  checks, before that, `F.primeOk`: each `pred'` is an instance of the let in scope
+  (`instOk`, on names without types: the arguments are variables and constants, the let's body
+  read by `F.inl` has no aggregation or let, its free variables are parameters, it binds no
+  variable of the arguments, the instance's free variables are the arguments', and `F.inl b` is
+  α-equivalent to the body with the arguments substituted, `subst`), no `pred r` reads a dropped
+  let, and no let body in scope reads a let's name. `sbs_formula`: on a formula without
+  aggregation or let, `subst m g` at `v` means `g` at `v'` when `v` gives what `m` puts for each
+  variable the value `v'` gives it (`Ag`) and nothing `m` puts has a variable `g` binds.
+  `inst_sem`: an instance means its let's body at the arguments (with `convert_equiv` for the
+  α-check and `fv_corr` for the free variables). `unroll_sem`: `F.inl f` means `f` on every
+  structure without events of `f`'s lets, by a logical relation (`UInv`: the two structures
+  agree but on the dropped lets, every let's events are its body's on the inlined side, no
+  events of the lets to come; `UR`). `front_sound` now chains `unroll_sem` before `pull_sem` (on
+  `F.inl f8`, with `Ar := F.letArs f8`, `letArs_inl`). `frontStages` lists `F.inl f8` among the
+  stages, the instances' variables (`F.primeVars`) among the variables and `F.freeEv (F.inl f8)`,
+  `fNames f8` among the event names. cmpef/cmpcore 337/0; axioms of `endToEnd` standard, no
+  `sorry`.

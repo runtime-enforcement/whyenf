@@ -535,3 +535,14 @@ an inlined let has no polarity in `tnf`. `StaticCheck.eventsOk` and
 `NameCheck.plainOk` accept a name of `f0` that is a let of the formula `pullLets` reads
 (`frontLetsAt fixSince`; `staticOk`, `nameOk` and `Fragment.checks` take `fixSince`). Fragment
 148 of 191.
+
+Instances of `unrollLet`: `lformula` and `frontStages` run `pullLets` on `F.inl f8`, the formula
+it reads (`pred' r ts b` as `b`, `flet'` as its continuation); `pullChecks` checks `F.primeOk`
+(each `pred'` an instance of its let, `instOk`: arguments of variables and constants, a body
+without aggregation or let whose free variables are parameters and which binds no argument's
+variable, the instance's free variables the arguments', and `F.inl b` α-equivalent to the body
+with the arguments substituted; no `pred` of a dropped let; no let body in scope reading a let's
+name), distinct let names, and no let named as a free event. `frontStages` adds `F.inl f8` to
+the stages, `F.primeVars` (the instances' variables, `instVars`) to the variables and
+`F.freeEv (F.inl f8)`, `fNames f8` to the event names. Outputs unchanged (337/337). Fragment 158
+of 191.
