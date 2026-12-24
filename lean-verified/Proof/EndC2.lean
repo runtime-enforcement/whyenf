@@ -90,7 +90,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
     (hmr : tnf.mainReplay = some ((b, allowTable, held), m, f, d))
     {φ : UFormula S.voc} (hφ : formula (liftN N) f0 = some φ)
     (harl : ∀ d ∈ lf.lets, S.voc.ι (N.ev d.name) = d.args.length)
-    (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
+    (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs mo f0, N.ev p.1 ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
     (hinl : ∀ p ∈ Efc.frontLetsAt fs mo f0, S.voc.ι (N.ev p.1) = p.2)
@@ -115,7 +115,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
     (hvs : sf.nvars + Ys.length < sf.fresh)
     (hstart : (sf.vars.find "_start").isSome ∨ "_start" ∈ Ys)
     (htpn : (sf.numbers.find "_tp").isSome) (htpo : sf.orders.find "_tp" = none)
-    (hevn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) →
+    (hevn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs mo f0, N.ev p.1 ≠ e) →
       ∃ n, (sf.numbers.find n).isSome ∧ sf.orders.find n = none ∧ e = M.rel n)
     (hw : l.windows.mapM liftWindow = some ws)
     {DO : List String} (hDO : ∀ s ∈ DO, ∀ s', s' ≠ s → off s' ≠ off s)
@@ -316,9 +316,9 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
     (fun x hx => List.mem_flatMap.2 ⟨x, hx, by simp [cauObl, supObl] <;> first | exact Or.inl rfl | exact Or.inr rfl | rfl | simp⟩), ?_, hSame, fun hU i => by
       obtain ⟨ev, hev, he, ha⟩ := htpk2 hU i
       exact ⟨ev, (hnum "_tp" htpn htpo i ev he).1 hev, he, ha⟩, fun n hs hno i ev he => (hnum n hs hno i ev he),
-    H, ?_, fun i ev he hnl => by
-      obtain ⟨n, hn1, hn2, hn3⟩ := hevn _ he hnl
-      exact (hnum n hn1 hn2 i ev hn3).symm, hEo, rfl, hlets, hinjF, fun d hd B hB hfx => (hfutp d hd B hB hfx).1,
+    H, ?_, fun i ev he hnl hnl' => by
+      obtain ⟨n, hn1, hn2, hn3⟩ := hevn _ he hnl hnl'
+      exact (hnum n hn1 hn2 i ev hn3).symm, fun e he hn _ => hEo e he hn, rfl, hlets, hinjF, fun d hd B hB hfx => (hfutp d hd B hB hfx).1,
       fun d hd B hB hnf => ⟨fun hq => hmean d hd B hB hnf .minus hq, fun hq => hmean d hd B hB hnf .plus hq⟩⟩
   · rw [hst] at hst'; cases hst'
     exact fun a0 ha hn i => hrows a0 ha hn i

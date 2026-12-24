@@ -209,13 +209,13 @@ def main (args : List String) : IO UInt32 := do
             | .ok t', .ok (l, sf) =>
               if !EF.extraOk lf t' then
                 IO.println "verified fragment: no (a raised let has a type or a free variable)"; return 0
-              if !StaticCheck.staticOk sf l pg sg t' lf f0 then
+              if !StaticCheck.staticOk sf l pg sg t' lf f0 fixSince then
                 IO.println "verified fragment: no (a static check of the loaded program fails)"; return 0
               if !Never.neverOk sf l sg t' then
                 IO.println "verified fragment: no (an obligation never raised has a rule or a number in use)"; return 0
               if !RunCheck.namesOk l then
                 IO.println "verified fragment: no (a relation has no name)"; return 0
-              if !NameCheck.nameOk sf l sg pg lf f0 t t' (frontNames true f0) then
+              if !NameCheck.nameOk sf l sg pg lf f0 t t' (frontNames true f0) fixSince then
                 IO.println "verified fragment: no (a name of the formula is not numbered apart or not plain)"; return 0
               if !RunCheck.tpArOk l then
                 IO.println "verified fragment: no (_tp is not unary)"; return 0

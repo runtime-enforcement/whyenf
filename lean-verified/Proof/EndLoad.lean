@@ -58,7 +58,7 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
     (hmr : tnf.mainReplay = some ((b, allowTable, held), m, f, d))
     {φ : UFormula S.voc} (hφ : formula (liftN N) f0 = some φ)
     (harl : ∀ d ∈ lf.lets, S.voc.ι (N.ev d.name) = d.args.length)
-    (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
+    (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs mo f0, N.ev p.1 ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
     (hinl : ∀ p ∈ Efc.frontLetsAt fs mo f0, S.voc.ι (N.ev p.1) = p.2)
@@ -118,9 +118,9 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
           ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
             (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i)) ∧
         Hyp P Γ (liftN N) m ∧ σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ ∧
-        (∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ φ.names → (∀ d ∈ lf.lets, N.ev d.name ≠ ev.e) →
+        (∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ φ.names → (∀ d ∈ lf.lets, N.ev d.name ≠ ev.e) → (∀ p ∈ Efc.frontLetsAt fs mo f0, N.ev p.1 ≠ ev.e) →
           (ev ∈ σA.D i ↔ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i)) ∧
-        (∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → ∀ o ∈ Γ, e ≠ o.2.1) ∧
+        (∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs mo f0, N.ev p.1 ≠ e) → ∀ o ∈ Γ, e ≠ o.2.1) ∧
         Γ = {o | o ∈ letObls (S := S) N tnf'.letNames} ∧
         (∀ x ∈ tnf'.letNames, ∀ b : Bool, ¬ Raised tnf' x b →
           NeverAsked σA (if b then cauObl (S := S) N x else supObl N x)) ∧

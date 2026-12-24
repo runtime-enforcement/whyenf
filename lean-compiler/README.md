@@ -531,4 +531,7 @@ names of the formula be distinct (`nodupB`). `frontStages` lists the lets of the
 with their arities (`frontLetsAt`, `frontLets`) and their names among the event names;
 `StaticCheck.relD` (and `staticOff`, `stagesOk`, `NameCheck.evsNum`, which now take `f0`)
 numbers the front end's event names that the loader does not; `NameCheck.inlPolsOk` checks that
-an inlined let has no polarity in `tnf`.
+an inlined let has no polarity in `tnf`. `StaticCheck.eventsOk` and
+`NameCheck.plainOk` accept a name of `f0` that is a let of the formula `pullLets` reads
+(`frontLetsAt fixSince`; `staticOk`, `nameOk` and `Fragment.checks` take `fixSince`). Fragment
+148 of 191.

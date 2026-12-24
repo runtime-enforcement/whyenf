@@ -63,8 +63,8 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (har' : ∀ x ∈ tnf'.letNames, S.voc.ι (N.ev ("Sup_" ++ x)) = S.voc.ι (N.ev x))
     (hextra : EF.extraOk lf tnf' = true)
     (hL : Load.load pg = .ok l) {sf : Load.St} (hsf : (Load.loadGo pg).run {} = .ok (l, sf))
-    (hstatic : StaticCheck.staticOk sf l pg sg tnf' lf f0 = true)
-    (hnameOk : NameCheck.nameOk sf l sg pg lf f0 tnf tnf' (Efc.frontNames true f0) = true)
+    (hstatic : StaticCheck.staticOk sf l pg sg tnf' lf f0 fs = true)
+    (hnameOk : NameCheck.nameOk sf l sg pg lf f0 tnf tnf' (Efc.frontNames true f0) fs = true)
     (hιD : ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
       ∀ a, Dropped (pg.items.map EF.Item.defName) items a →
         S.voc.ι (toU32 (StaticCheck.staticOff sf sg tnf' pg f0 a.name)) = a.params.length)
@@ -102,7 +102,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
  :
     SoundEnforcer (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, -, h10, h11, -, h13, h14⟩ := static_facts hstatic
-  have hev' : StaticCheck.eventsOk sf lf f0 = true := by
+  have hev' : StaticCheck.eventsOk sf lf f0 fs = true := by
     unfold StaticCheck.staticOk at hstatic; simp only [Bool.and_eq_true] at hstatic; exact hstatic.1.1.1.2
   obtain ⟨s0, sf', -, -, hoksf, hrels, -, -, -, -, -, -, -, -, hrun'⟩ := load_full hL
   have hsf' : sf' = sf := by rw [hsf] at hrun'; cases hrun'; rfl
@@ -131,13 +131,15 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     have := List.all_eq_true.1 hnum e he
     simp only [Bool.or_eq_true, List.contains_iff_mem] at this
     exact this
-  have hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv) := by
-    intro e he hne
+  have hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs true f0, N.ev p.1 ≠ e) →
+      e ∈ plainEvents (readback S l prog kinds ws tpv) := by
+    intro e he hne hne'
     obtain ⟨n0, hn0, rfl⟩ := formula_names f0 hφ e he
     have h := List.all_eq_true.1 hplain n0 hn0
     simp only [Bool.or_eq_true, List.any_eq_true, beq_iff_eq] at h
-    rcases h with ⟨d, hd, hdn⟩ | h
+    rcases h with (⟨d, hd, hdn⟩ | ⟨p, hp, hpn⟩) | h
     · exact absurd (by rw [hdn]; rfl) (hne d hd)
+    · exact absurd (by rw [hpn]; rfl) (hne' p hp)
     · cases hq : sf'.numbers.find (EF.san n0) with
       | none => rw [hq] at h; cases h
       | some q =>

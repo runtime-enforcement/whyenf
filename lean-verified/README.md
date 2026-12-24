@@ -1241,3 +1241,10 @@ with a fresh variable equal to the term).
   that inlined lets are not causable. Fragment unchanged (145 of 191): the 10 programs with an
   inlined let now pass `pullLets` and stop later (3 static checks, 5 a let left in the formula, 2 a
   future `compute` let); axioms of `endToEnd` standard, no `sorry`.
+- **Programs with an inlined let in the fragment** (148 of 191, +3: `agent_banking` b2, b7,
+  b8). `eventsOk` and `plainOk` asked every event name of `f0` to be a kept let or numbered by
+  the loader; they now also let it be a let of the formula `pullLets` reads (`frontLetsAt
+  fixSince`: `staticOk`, `nameOk` and `Fragment.checks` take `fixSince`). In the proofs, the
+  premise "not a kept let's number" of `hn`, `hevn` and of the agreement domain (`hnE`, `E0` in
+  `EndRun.lean`) is joined by "not the number of a let `pullLets` reads", which the kept-out
+  names `LN` of `readback_sound_compiled` cover.

@@ -47,7 +47,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
     (hmr : tnf.mainReplay = some ((b, allowTable, held), m, f, d))
     {φ : UFormula S.voc} (hφ : formula (liftN N) f0 = some φ)
     (harl : ∀ d ∈ lf.lets, S.voc.ι (N.ev d.name) = d.args.length)
-    (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
+    (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs mo f0, N.ev p.1 ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
     (hinl : ∀ p ∈ Efc.frontLetsAt fs mo f0, S.voc.ι (N.ev p.1) = p.2)
@@ -105,9 +105,9 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
           ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
             (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i)) ∧
         Hyp P Γ (liftN N) m ∧ σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ ∧
-        (∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ φ.names → (∀ d ∈ lf.lets, N.ev d.name ≠ ev.e) →
+        (∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ φ.names → (∀ d ∈ lf.lets, N.ev d.name ≠ ev.e) → (∀ p ∈ Efc.frontLetsAt fs mo f0, N.ev p.1 ≠ ev.e) →
           (ev ∈ σA.D i ↔ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i)) ∧
-        (∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → ∀ o ∈ Γ, e ≠ o.2.1) ∧
+        (∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs mo f0, N.ev p.1 ≠ e) → ∀ o ∈ Γ, e ≠ o.2.1) ∧
         Γ = {o | o ∈ letObls (S := S) N tnf'.letNames} ∧
         (∀ x ∈ tnf'.letNames, ∀ b : Bool, ¬ Raised tnf' x b →
           NeverAsked σA (if b then cauObl (S := S) N x else supObl N x)) ∧
@@ -264,12 +264,12 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
       (fun {_ _ _ _ _} he hc hro hER {_} k hl hx Vs hb hfn N' hw j n v hv hs hj ht ha =>
         hexd rfl he hc hro hER k hl hx Vs hb hfn N' hw j n v hv hs hj ht ha)
       hrep (by simpa using (show f.plain = true from hplf)) hφf (link_inj hvar (fun x hx => (frontNames_lf hlf).1 x (hfvars x hx)) hone) H hτ
-      (E0 := {e | e ∈ φ.names ∧ ∀ d ∈ lf.lets, N.ev d.name ≠ e})
-      (fun i ev he => hE i ev he.1 he.2) (fun e he o ho => hEo e he.1 he.2 o ho)
+      (E0 := {e | e ∈ φ.names ∧ (∀ d ∈ lf.lets, N.ev d.name ≠ e) ∧ ∀ p ∈ Efc.frontLetsAt fs mo f0, N.ev p.1 ≠ e})
+      (fun i ev he => hE i ev he.1 he.2.1 he.2.2) (fun e he o ho => hEo e he.1 he.2.1 he.2.2 o ho)
       (fun e he f hf => by
         obtain ⟨d, hd, -, B, -, rfl⟩ := Future.mem_futLets hf
-        exact fun h => he.2 d hd h.symm) hlets
-  exact ⟨_, E, Γ', P', 𝒞, C, hOS, fun e he hn => hE0 ⟨he, hn⟩, hob, hP', hrw, hC𝒞, hcov, hmeanF⟩
+        exact fun h => he.2.1 d hd h.symm) hlets
+  exact ⟨_, E, Γ', P', 𝒞, C, hOS, fun e he hn hn' => hE0 ⟨he, hn, hn'⟩, hob, hP', hrw, hC𝒞, hcov, hmeanF⟩
 
 end main
 

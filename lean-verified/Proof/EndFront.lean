@@ -81,7 +81,7 @@ theorem readback_sound_compiled (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Tr
     (harl : ∀ d ∈ lf.lets, d.enftype = none → S.voc.ι (N.ev d.name) = d.args.length)
     (hinl : ∀ p ∈ Efc.frontLetsAt fs m f, S.voc.ι (N.ev p.1) = p.2)
     (hpi : ∀ p ∈ Efc.frontLetsAt fs m f, p.1 ∈ lf.lets.map (·.name) ∨ p.1 ∉ (Efc.EF.letPols tnf).map (·.1))
-    (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
+    (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs m f, N.ev p.1 ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau) (hLNi : ∀ p ∈ Efc.frontLetsAt fs m f, N.ev p.1 ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
     (hAdmi : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLetsAt fs m f, ev.e ≠ N.ev p.1)
@@ -94,7 +94,7 @@ theorem readback_sound_compiled (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Tr
       (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
       ∃ (S' : Paper.Str S.voc.toSignature) (E : Set S.voc.ℰ) (Γ : Set (Obl S.voc))
         (P : Paper.Str S.voc.toSignature → Prop) (𝒞 : CSet S.voc) (C : Set (LClause S.voc)),
-        AgreesOS S _ Cau Sup hρ hall S' E ∧ (∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → e ∈ E) ∧
+        AgreesOS S _ Cau Sup hρ hall S' E ∧ (∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs m f, N.ev p.1 ≠ e) → e ∈ E) ∧
         OblSem S' Γ ∧ P S' ∧ Rw Γ P .C φ' 𝒞 ∧ C ∈ 𝒞 ∧ Covered S _ Cau Sup hρ hall S' C ∧
         ∀ d ∈ lf.lets, ∀ B, formula (liftN N) d.body = some B →
           ((d.name, true) ∈ Efc.EF.letPols tnf →
@@ -111,7 +111,7 @@ theorem readback_sound_compiled (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Tr
   set LN : Set S.voc.ℰ := {e | (∃ d ∈ lf.lets, N.ev d.name = e) ∨ ∃ p ∈ Efc.frontLetsAt fs m f, N.ev p.1 = e}
   refine readback_sound_front S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hfl
     (hev.mono fun e he => .inl he) hlf hφ harl hinl LN (fun p hp => .inr ⟨p, hp, rfl⟩)
-    (fun e he hne => hn e he fun d hd hde => hne (.inl ⟨d, hd, hde⟩))
+    (fun e he hne => hn e he (fun d hd hde => hne (.inl ⟨d, hd, hde⟩)) (fun p hp hpe => hne (.inr ⟨p, hp, hpe⟩)))
     (fun e he => by
       rcases he with ⟨d, hd, hde⟩ | ⟨p, hp, hpe⟩
       · exact hde ▸ hLN d hd
@@ -123,7 +123,8 @@ theorem readback_sound_compiled (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Tr
   intro L φ' hL hφ' ρ hρ hadm hall
   obtain ⟨S', E, Γ, P, 𝒞, C, hOS, hnE, hob, hP, hRw, hC, hcov, hmean⟩ := hder φ' hφ' hρ hadm hall
   refine ⟨S', E, Γ, P, 𝒞, C, polOf N (Efc.EF.letPols tnf), hOS,
-    fun e he hne => hnE e he fun d hd hde => hne (.inl ⟨d, hd, hde⟩), hob, hP, hRw, hC, hcov,
+    fun e he hne => hnE e he (fun d hd hde => hne (.inl ⟨d, hd, hde⟩)) (fun p hp hpe => hne (.inr ⟨p, hp, hpe⟩)),
+    hob, hP, hRw, hC, hcov,
     chain_of hev (fun p hp => .inr (List.mem_map_of_mem hp)) S'
       (fun d hd => .inl ((frontNames_lf hlf).2.2 d hd)) hL hsc hnd (fun d hd => by simpa using List.all_eq_true.1 hbp d hd)
       (fun d hd => List.all_eq_true.1 hfv d hd) (fun d hd => List.all_eq_true.1 hcl d hd) hmean,

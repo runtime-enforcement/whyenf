@@ -110,8 +110,8 @@ def cauSupOk (sf : Load.St) (tnf' : Enf.TNFormula) : Bool :=
     (sf.numbers.find (EF.san ("Cau_" ++ x))).isSome && (sf.numbers.find (EF.san ("Sup_" ++ x))).isSome
 
 /-- Each event name of the formula is a let's, or is numbered and has no column order. -/
-def eventsOk (sf : Load.St) (lf : LFormula TVar) (f0 : TyFormula) : Bool :=
-  (fNames f0).all fun n => lf.lets.any (·.name == n) ||
+def eventsOk (sf : Load.St) (lf : LFormula TVar) (f0 : TyFormula) (fs : Bool) : Bool :=
+  (fNames f0).all fun n => lf.lets.any (·.name == n) || (frontLetsAt fs true f0).any (·.1 == n) ||
     ((sf.numbers.find (EF.san n)).isSome && (sf.orders.find (EF.san n)).isNone)
 
 /-- The windows fit in `u32`/`u64`. -/
@@ -138,8 +138,8 @@ def varsOk (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (lf : LFormula TVar)
 
 /-- **All the static checks.** -/
 def staticOk (sf : Load.St) (l : Core.Loaded) (pg : EF.Program) (sg : Sig) (tnf' : Enf.TNFormula)
-    (lf : LFormula TVar) (f0 : TyFormula) : Bool :=
-  ordersOk sf && callsOk sf && tpOk sf && eventsOk sf lf f0 && windowsOk l &&
+    (lf : LFormula TVar) (f0 : TyFormula) (fs : Bool) : Bool :=
+  ordersOk sf && callsOk sf && tpOk sf && eventsOk sf lf f0 fs && windowsOk l &&
     stagesOk sf sg tnf' pg f0 && varsOk sf sg tnf' lf f0
 
 end StaticCheck

@@ -152,7 +152,7 @@ theorem windows_some {l : Efc.Core.Loaded} (h : StaticCheck.windowsOk l = true) 
     with `off := staticOff sf sg tnf' pg f0` and `Ys := staticYs sf sg tnf' lf f0`. -/
 theorem static_facts {pg : EF.Program} {l : Efc.Core.Loaded} {sf : Load.St} {sg : Efc.Sig}
     {tnf' : Enf.TNFormula} {lf : Efc.LFormula Efc.TVar} {f0 : Efc.TyFormula}
-    (hc : StaticCheck.staticOk sf l pg sg tnf' lf f0 = true) :
+    {fs : Bool} (hc : StaticCheck.staticOk sf l pg sg tnf' lf f0 fs = true) :
     (∀ n o, sf.orders.find n = some o → (sf.numbers.find n).isSome ∧ EF.isIdent n = true) ∧
     sf.calls.size < 2 ^ 32 ∧ (∀ s, sf.names.size ≤ staticOff sf sg tnf' pg f0 s) ∧
     (∀ s, staticOff sf sg tnf' pg f0 s < 2 ^ 32) ∧
@@ -212,24 +212,25 @@ theorem static_facts {pg : EF.Program} {l : Efc.Core.Loaded} {sf : Load.St} {sg 
     have no column order, from `eventsOk`, for the numbering `N` of the names of formulas that
     `strNames (mkNames sf off Ys)` is (`hN`). -/
 theorem static_events {S : EnfflashCore.Sem V} {sf : Load.St} {lf : Efc.LFormula Efc.TVar} {f0 : Efc.TyFormula}
-    (hc : StaticCheck.eventsOk sf lf f0 = true) {off : String → ℕ} {Ys : List String}
+    {fs : Bool} (hc : StaticCheck.eventsOk sf lf f0 fs = true) {off : String → ℕ} {Ys : List String}
     {N : Names String V} (hN : ∀ x, N.ev x = (mkNames sf off Ys).rel (EF.san x))
     {φ : UFormula S.voc} (hφ : formula (liftN N) f0 = some φ) :
-    ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) →
+    ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs true f0, N.ev p.1 ≠ e) →
       ∃ n, (sf.numbers.find n).isSome ∧ sf.orders.find n = none ∧ e = (mkNames sf off Ys).rel n := by
-  intro e he hne
+  intro e he hne hne'
   obtain ⟨n, hn, rfl⟩ := formula_names f0 hφ e he
   have h := List.all_eq_true.1 hc n hn
   simp only [Bool.or_eq_true, List.any_eq_true, beq_iff_eq, Bool.and_eq_true,
     Option.isNone_iff_eq_none] at h
-  rcases h with ⟨d, hd, rfl⟩ | ⟨h1, h2⟩
+  rcases h with (⟨d, hd, rfl⟩ | ⟨p, hp, rfl⟩) | ⟨h1, h2⟩
   · exact absurd rfl (hne d hd)
+  · exact absurd rfl (hne' p hp)
   · exact ⟨EF.san n, h1, h2, hN n⟩
 
 /-- **`hstage`** with the arities of the dropped lets (`hι`, an assumption on `S`). -/
 theorem static_stage {S : EnfflashCore.Sem V} {pg : EF.Program} {l : Efc.Core.Loaded} {sf : Load.St} {sg : Efc.Sig}
     {tnf' : Enf.TNFormula} {lf : Efc.LFormula Efc.TVar} {f0 : Efc.TyFormula}
-    (hc : StaticCheck.staticOk sf l pg sg tnf' lf f0 = true)
+    {fs : Bool} (hc : StaticCheck.staticOk sf l pg sg tnf' lf f0 fs = true)
     (hι : ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
       ∀ a, Dropped (pg.items.map EF.Item.defName) items a →
         S.voc.ι (toU32 (staticOff sf sg tnf' pg f0 a.name)) = a.params.length) :
