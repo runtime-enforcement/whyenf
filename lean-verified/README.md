@@ -1398,3 +1398,11 @@ with a fresh variable equal to the term).
   `CmpsOk` and `withArities` are gone from the spec (they are proof-side in
   `Proof/ArityOf.lean`, proved for `semOf` in `Proof/SemOf.lean` from the check `Arity.fnOk`,
   which now also checks the engine's table of functions is the loader's).
+- **TCB: the numbering is hidden.** The end theorem concludes `∃ N, NamesOk sg f0 o I N ∧ ∀ φ,
+  formula (liftN N) f0 = some φ → SoundEnforcer …`: `NamesOk` says what the numbering means —
+  injective on `f0`'s events (`fNames`) and variables (`F.allVars`), events named by their
+  sanitized name in the program's table `o.l.names`, functions the signature's with `I.fn` of
+  their name and arity, aggregations/table operators the program's operators of their kind with
+  the arities of `f0` (`F.uses`), constants themselves. `fragNames`/`mkNames`/`staticOff` are gone
+  from the spec (proof-side, `Proof/NamesOf.lean namesOk_of`). New fragment check `Arity.usesOk`;
+  `frontNames` also lists `f0`'s own names. 186/191 unchanged, GDPR 10 s.

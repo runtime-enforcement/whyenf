@@ -17,11 +17,6 @@ import Efc.Fragment
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
-/-- The numbers the compiler gives the names of the program (`f0` compiled into `o`). -/
-def fragNames (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : EFNames V :=
-  mkNames o.sf (StaticCheck.staticOff o.sf sg o.tnf' o.pg f0) (StaticCheck.staticYs o.sf sg o.tnf' o.lf f0)
-    (fun f => o.sf.calls.size + (Efc.Arity.sigFuns sg).idxOf f)
-
 /-- The engine's input: the loaded program `l`, lifted. -/
 structure EngineOf {R : Type} (table : ℕ → table.Table V R) (l : Core.Loaded) (prog : engine.Program V)
     (kinds : List (eval.Relation V R)) (ws : List (U32 × U64 × Option U64)) : Prop where
@@ -82,6 +77,23 @@ def SigEvent (sg : Sig) (o : Fragment.Out) (p : U32) : Prop :=
 structure AdmOk (S : Sem V) (sg : Sig) (o : Fragment.Out) (Adm : Paper.Trace S.voc.toSignature → Prop) : Prop where
   sig : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, SigEvent sg o ev.e
 
+/-- **What the numbering `N` of the formula's names means**: distinct events of `f0` have
+    distinct numbers, and the program's table of names (which the driver reads the input with) names
+    each by its (sanitized) name; distinct variables have distinct numbers; each function is the
+    signature's, of its arity, meaning `I.fn` of its name; each aggregation and table operator is
+    the program's operator of its kind, of the arities it has in `f0`; constants are themselves. -/
+structure NamesOk (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (I : Interp) (N : Names String V) : Prop where
+  ev : ∀ e ∈ fNames f0, ∀ e' ∈ fNames f0, N.ev e = N.ev e' → e = e'
+  evName : ∀ e ∈ fNames f0, ∀ n, o.l.names[(N.ev e).val]? = some n → n = EF.san e
+  var : ∀ x ∈ F.allVars f0, ∀ y ∈ F.allVars f0, N.var x.1 = N.var y.1 → x.1 = y.1
+  fn : ∀ f, Use.fn f ∈ F.uses f0 → ∃ fn, sg.find? f = some (.func fn) ∧
+    (semOf sg f0 o I).ιF (N.fn f) = fn.arity ∧ ∀ a, (semOf sg f0 o I).fhat (N.fn f) a = I.fn f (List.ofFn a)
+  agg : ∀ op, Use.agg op ∈ F.uses f0 →
+    o.l.operators[(N.agg op).val]? = some (.builtin (EF.aggOpOf op)) ∧ (semOf sg f0 o I).ι' (N.agg op) = (1, 1)
+  top : ∀ op n m, Use.top op n m ∈ F.uses f0 →
+    o.l.operators[(N.op op).val]? = some (.python op) ∧ (semOf sg f0 o I).ι' (N.op op) = (n, m)
+  dom : ∀ d, N.dom d = EF.domToEf d
+
 /-- **The end theorem.** (The floats hypothesis is one on Lean's model of `Float`, which is
     opaque.) -/
 def EndToEnd : Prop :=
@@ -94,7 +106,8 @@ def EndToEnd : Prop :=
   ∀ (Cau Sup : Set U32) (Adm : Paper.Trace S.voc.toSignature → Prop),
     InterpOk sg I tpv → AdmOk S sg o Adm → CauSup o.l Cau Sup → (∀ p ∈ Cau, SigEvent sg o p) →
     (∀ a b : Float, a.toBits = b.toBits → a = b) →
-  ∀ φ : UFormula S.voc, formula (Front.liftN (strNames (fragNames sg f0 o) o.l.operators)) f0 = some φ →
-    SoundEnforcer (readback S o.l prog kinds ws tpv) Cau Sup Adm φ
+  ∃ N : Names String V, NamesOk sg f0 o I N ∧
+    ∀ φ : UFormula S.voc, formula (Front.liftN N) f0 = some φ →
+      SoundEnforcer (readback S o.l prog kinds ws tpv) Cau Sup Adm φ
 
 end EnfflashVerified

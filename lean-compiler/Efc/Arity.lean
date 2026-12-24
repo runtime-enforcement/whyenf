@@ -177,4 +177,14 @@ def fnOk : Bool :=
       | .agg _ f _ _ _ _ => f < l.operators.length
       | _ => true
 
+/-- **The check of the formula's names**: the engine's table of names is the loader's, the
+    formula's functions are the signature's, and its aggregations and table operators are among the
+    program's operators, with the arities they have in the formula. -/
+def usesOk : Bool :=
+  l.names == sf.names.toList && decide (l.operators.length < 4294967296) &&
+    (F.uses f0).all fun
+      | .fn f => (sigArity sg f).isSome
+      | .agg op => l.operators.contains (.builtin (EF.aggOpOf op)) && opOf l (.builtin (EF.aggOpOf op)) == (1, 1)
+      | .top op n m => l.operators.contains (.python op) && opOf l (.python op) == (n, m)
+
 end Efc.Arity

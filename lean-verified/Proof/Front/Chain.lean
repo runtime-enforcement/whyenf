@@ -386,8 +386,9 @@ theorem frontFunsAt_sub {fs m : Bool} {f : TyFormula} : ∀ p ∈ frontFunsAt fs
 theorem frontNamesAt_sub {fs m : Bool} {f : TyFormula} :
     (∀ x ∈ (frontNamesAt fs m f).1, x ∈ (frontNames m f).1) ∧
       ∀ e ∈ (frontNamesAt fs m f).2, e ∈ (frontNames m f).2 := by
-  cases fs <;> simp only [frontNames, mem_nubSort, List.mem_append] <;>
-    first | exact ⟨fun x hx => Or.inl hx, fun x hx => Or.inl hx⟩ | exact ⟨fun x hx => Or.inr hx, fun x hx => Or.inr hx⟩
+  cases fs <;> simp only [frontNames, mem_nubSort, List.mem_append]
+  · exact ⟨fun x hx => Or.inl (Or.inl hx), fun x hx => Or.inl (Or.inl hx)⟩
+  · exact ⟨fun x hx => Or.inl (Or.inr hx), fun x hx => Or.inl (Or.inr hx)⟩
 
 section
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names String V}

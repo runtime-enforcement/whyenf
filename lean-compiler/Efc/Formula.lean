@@ -615,4 +615,44 @@ def F.allVarsL {ν ι : Type} : List (F ν ι) → List ν
   | f :: fs => F.allVars f ++ F.allVarsL fs
 end
 
+/-! ### The functions and operators a formula uses -/
+
+/-- A function, an aggregation or a table operator. -/
+inductive Use where
+  | fn (f : String)
+  | agg (op : AggOp)
+  | top (op : String) (nArgs nRes : Nat)
+  deriving BEq
+
+mutual
+def Term.uses {ν : Type} : Term ν → List Use
+  | .var _ | .const _ => []
+  | .app f ts => .fn f :: Term.usesL ts
+def Term.usesL {ν : Type} : List (Term ν) → List Use
+  | [] => []
+  | t :: ts => Term.uses t ++ Term.usesL ts
+end
+
+mutual
+def Form.uses {ν ι : Type} : Form ν ι → List Use
+  | .TT | .FF => []
+  | .eqConst t _ => Term.uses t
+  | .pred _ ts => Term.usesL ts
+  | .pred' _ ts f => Term.usesL ts ++ F.uses f
+  | .flet _ _ _ f g | .flet' _ _ _ f g => F.uses f ++ F.uses g
+  | .agg _ op t _ f => .agg op :: Term.uses t ++ F.uses f
+  | .top ys op ts _ f => .top op ts.length ys.length :: Term.usesL ts ++ F.uses f
+  | .neg f | .prev _ f | .next _ f | .once _ f | .eventually _ f | .historically _ f
+  | .always _ f | .type f _ | .label _ f => F.uses f
+  | .and _ fs | .or _ fs => F.usesL fs
+  | .imp _ f g | .since _ _ f g | .until _ _ f g => F.uses f ++ F.uses g
+  | .exists _ f | .forall _ f => F.uses f
+def F.uses {ν ι : Type} : F ν ι → List Use
+  | .mk f _ => Form.uses f
+def F.usesL {ν ι : Type} : List (F ν ι) → List Use
+  | [] => []
+  | f :: fs => F.uses f ++ F.usesL fs
+end
+
+
 end Efc

@@ -49,6 +49,7 @@ def checks (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (tnf : Enf.TNFormula) (
     ("each name of the program has one arity", Arity.ok sg f0 o.sf o.l o.pg o.tnf' o.lf),
     ("no name of the program is an event of the signature", Arity.ownOk sg f0 o.sf o.l o.pg o.tnf' o.lf),
     ("each function and operator has one arity", Arity.fnOk sg f0 o.sf o.l),
+    ("the formula's functions and operators are known", Arity.usesOk sg f0 o.sf o.l),
     ("the engine's checks", Check.ok o.l && Check.flowOk o.l (Check.stableOf sg o.l) &&
       Check.meaningOk o.l && Check.ruleOk o.l) ]
 

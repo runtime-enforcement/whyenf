@@ -1476,9 +1476,10 @@ def frontFunsAt (fixSince drop : Bool) (f : TyFormula) : List (String × Nat) :=
 def frontNames (drop : Bool) (f : TyFormula) : List String × List String :=
   let a := frontNamesAt false drop f
   let b := frontNamesAt true drop f
-  (nubSort (a.1 ++ b.1), nubSort (a.2 ++ b.2))
+  (nubSort (a.1 ++ b.1 ++ (F.allVars f).map (·.1)), nubSort (a.2 ++ b.2 ++ fNames f))
 
-/-- The lets of the front end, with and without `fixSince`. -/
+/-- The lets of the front end, with and without `fixSince`. (`frontNames` also lists the names of
+    `f` itself.) -/
 def frontLets (drop : Bool) (f : TyFormula) : List (String × Nat) :=
   frontLetsAt false drop f ++ frontLetsAt true drop f
 

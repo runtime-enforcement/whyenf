@@ -10,6 +10,11 @@ import Spec.Final
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
+/-- The numbers the compiler gives the names of the program (`f0` compiled into `o`). -/
+def fragNames (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : EFNames V :=
+  mkNames o.sf (StaticCheck.staticOff o.sf sg o.tnf' o.pg f0) (StaticCheck.staticYs o.sf sg o.tnf' o.lf f0)
+    (fun f => o.sf.calls.size + (Efc.Arity.sigFuns sg).idxOf f)
+
 /-- **The arities of the program's names**: `S` with each number given the arity the compiler
     gives it (`Efc.Arity.of`: the widths of the relations, the parameters of the lets, and for an
     obligation that of its let; `Fragment.inFragment` checks that they are one per number). The
