@@ -1299,3 +1299,20 @@ with a fresh variable equal to the term).
   `vn = x_neg`). New fragment check `posApart` (formula names apart from `x_pos`; an assumption
   `hposA` of `EndC2`/`EndStatic`). cmpef/cmpcore 337/0, GDPR 3/3 same; axioms of `endToEnd`
   standard, no `sorry`.
+- **Exact clauses for lets that occur positively, in both directions** (`Compiler/SnowExactW.lean`;
+  183 of 191, +5: GDPR-style `Exists…` lets with a guard such as `ds_deletion_request(d, i,
+  owner(d, i))`, and one exact let that also occurs negatively). **Compiler change (strict mode
+  only):** a `.now` let with inexact guards that is suppressed *or occurs positively*
+  (`needMinus`) gets the exact clause (`snowExactTriggerToClause`: the guard's terms become
+  fresh variables equal to them) without having to be a probe filter let, and stays a pattern
+  let (`isFilter` no longer forced by `exact`); an exact clause may now also occur negatively.
+  The OCaml compiler gives such a guard a wildcard (`ds_deletion_request(d, i, _)`), which
+  over-approximates the let and so can cause `notify_proc` for a deletion request whose third
+  argument is not the owner; the strict program keeps `_ep0 == owner(d, i)`. Proof:
+  `exactPatterns_sem` (guards to patterns with fresh variables, the forward converse of
+  `exactPatterns_rev`), `snow_nil_weaker`, `snowExactTriggerToClause_weaker`; `snowC ex` (exact or
+  snow clause) with `snowC_weaker`/`snowC_exact` replaces `snowTriggerToClause` in the let
+  lemmas (`let_row`, `let_row_ref`, `let_def_means`, `kept_*`, `dropped_now_switch_means`), so
+  `kept_now_means` loses `hexc` (exact ⇒ minus) and `KindOf` loses `ex → isFilter`.
+  cmpef/cmpcore 337/0 (non-strict output unchanged), GDPR 3/3 same; axioms of `endToEnd`
+  standard, no `sorry`.

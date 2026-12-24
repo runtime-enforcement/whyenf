@@ -4,6 +4,7 @@
 -/
 import Proof.Compiler.CompileRef
 import Proof.Compiler.LetRow
+import Proof.Compiler.SnowExactW
 import Proof.Compiler.Since
 import Proof.Compiler.C1Rev
 import Proof.Compiler.Same
@@ -16,7 +17,7 @@ variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
     refine it (`CRef`), when the columns are among the values a refinement keeps. -/
 theorem let_row_ref (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σA)
     {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
-    {n n' : ℕ} {c : EF.EClause} (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (c, n'))
+    {ex : Bool} {n n' : ℕ} {c : EF.EClause} (hsn : (snowC sg letMap ex t).run n = .ok (c, n'))
     (hB : n' ≤ B)
     {Y : Set S.voc.𝕍} {c' : EF.EClause} (href : CRef M σA Y c c')
     {ec : enfflash_core.eval.Clause V} {fr : Nat} (hL : Loaded M σP σC c' ec fr)
@@ -26,7 +27,7 @@ theorem let_row_ref (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (hσ
     {v : Val S.voc} {i : ℕ} (hs : THolds N σA v i t) :
     (Mean.letF (clauseBack S ec) xs).sat σC v i := by
   obtain ⟨params, reads, rs, s, t', sf, cc, hrun, hok, hle, hoksf, hA, hR, hl, rfl⟩ := hL
-  obtain ⟨v1, hv1, he⟩ := snowTriggerToClause_weaker hC hσ hF hsn hB v i hs
+  obtain ⟨v1, hv1, he⟩ := snowC_weaker hC hσ hF hsn hB v i hs
   obtain ⟨w, hw, he'⟩ := href v1 i he
   obtain ⟨v', hv', hc⟩ := eholds_loaded hrun hok hle hoksf hA hR hl ((eholds_congr (hS i) w).1 he')
   refine Mean.clauseF_letF_binds hb hc fun y hy => ?_
@@ -138,7 +139,7 @@ theorem prev_table_ref (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (
 /-- A filter let with a snow clause holds its rows where its trigger holds, with a refined clause. -/
 theorem snow_filter_row_ref (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σA)
     {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
-    {n n' : ℕ} {c : EF.EClause} (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (c, n'))
+    {ex : Bool} {n n' : ℕ} {c : EF.EClause} (hsn : (snowC sg letMap ex t).run n = .ok (c, n'))
     (hB : n' ≤ B)
     {Y : Set S.voc.𝕍} {c' : EF.EClause} (href : CRef M σA Y c c')
     {ec : enfflash_core.eval.Clause V} {fr : Nat} (hL : Loaded M σP σC c' ec fr)
@@ -148,7 +149,7 @@ theorem snow_filter_row_ref (hC : Compat M N) {σA σP σC : Str S.voc.toSignatu
     {v : Val S.voc} {i : ℕ} (hs : THolds N σA v i t) :
     (Mean.letF (clauseBack S ec) xs).sat σC v i := by
   obtain ⟨params, reads, rs, s, t', sf, cc, hrun, hok, hle, hoksf, hA, hR, hl, rfl⟩ := hL
-  obtain ⟨v1, hv1, he⟩ := snowTriggerToClause_weaker hC hσ hF hsn hB v i hs
+  obtain ⟨v1, hv1, he⟩ := snowC_weaker hC hσ hF hsn hB v i hs
   obtain ⟨w, hw, he'⟩ := href v1 i he
   obtain ⟨v', hv', hc⟩ := eholds_loaded hrun hok hle hoksf hA hR hl ((eholds_congr (hS i) w).1 he')
   refine Mean.clauseF_letF_fbinds hb hc fun y hy => ?_

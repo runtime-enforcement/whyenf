@@ -4,6 +4,7 @@
 -/
 import Proof.Compiler.C1
 import Proof.Compiler.Snow
+import Proof.Compiler.SnowExactW
 import Proof.Compiler.Defs
 
 namespace EnfflashVerified
@@ -14,7 +15,7 @@ variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 /-- **A let's trigger gives its definition's formula.** -/
 theorem let_row (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σP)
     {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
-    {n n' : ℕ} {c : EF.EClause} (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (c, n'))
+    {ex : Bool} {n n' : ℕ} {c : EF.EClause} (hsn : (snowC sg letMap ex t).run n = .ok (c, n'))
     (hB : n' ≤ B)
     {params : List String} {reads rs : List Nat} {s t' sf : Load.St} {cc : Core.Clause}
     (hrun : Runs (Load.clause c params reads) s (cc, rs) t') (hok : Ok s) (hle : Le t' sf)
@@ -24,7 +25,7 @@ theorem let_row (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : CmpOk
     (hcols : ∀ y ∈ xs, (∃ x, Apart x ∧ y = N.var x) ∧ y.val < sf.fresh)
     {v : Val S.voc} {i : ℕ} (hs : THolds N σP v i t) :
     (Mean.letF (clauseBack S ec) xs).sat σC v i := by
-  obtain ⟨v1, hv1, he⟩ := snowTriggerToClause_weaker hC hσ hF hsn hB v i hs
+  obtain ⟨v1, hv1, he⟩ := snowC_weaker hC hσ hF hsn hB v i hs
   obtain ⟨v', hv', hc⟩ := eholds_loaded hrun hok hle hoksf hA hR hl he
   refine Mean.clauseF_letF_binds hb hc fun y hy => ?_
   obtain ⟨⟨x, hx, rfl⟩, hlt⟩ := hcols _ hy

@@ -90,11 +90,11 @@ theorem future_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.o
   obtain ⟨φ, hφ⟩ : ∃ φ, formula (S := S) (liftN N) (EF.triggerFormula sw) = some φ := (trig_ok htok).1.2
   have hsw' := now_let_switch_means S table hok hA hp hk stable hflow hm hAr hN hC hσ hF htok
     (fun n hn => trigNamesOk_spec hres n hn) hb (closed_disj hun hcl) hφf hφ hkind hname ?_ .plus
-    (fun h => by cases h) (fun h => by rw [hex0] at h; cases h) hok0 hoksf hAg hR hrels (hplace _ rfl) hΓ hinj hinj' hxo
+    (fun h => by cases h) hok0 hoksf hAg hR hrels (hplace _ rfl) hΓ hinj hinj' hxo
   · exact now_switch_body_plus_over hN hfb hokf hn htok hTT hb (fv_args hfb hv1) (args_disj hun hv2)
       (Classical.arbitrary _) hsw'
-  · intro h1 h2
-    rw [h1, h2] at hrun
+  · intro h1
+    rw [h1] at hrun
     obtain ⟨d1, n0, he, hsn⟩ := compileLet_now_snow hrun
     cases he
     exact ⟨n0, n', hsn, hn'⟩

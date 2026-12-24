@@ -4,6 +4,7 @@
   ends at its `compileLet`'s counter (`compileLet_now_snow`).
 -/
 import Proof.Compiler.StagesLet
+import Proof.Compiler.SnowExactW
 
 namespace EnfflashVerified
 open Paper Efc LoadProof
@@ -96,10 +97,10 @@ theorem compileLets_has_neg {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {mh 
 /-- The snow clause of a `.now` let (neither forced to be a filter nor exact) ends at the
     counter of its `compileLet`. -/
 theorem compileLet_now_snow {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : String}
-    {label : Option String} {args : List (Efc.TVar × Option Efc.Ty)} {pf held : Bool}
+    {label : Option String} {args : List (Efc.TVar × Option Efc.Ty)} {pf held ex : Bool}
     {t : Efc.Enf.Trigger} {it : EF.Item} {n n' : ℕ}
-    (h : (EF.compileLet sg letMap nm label args false pf (.now t) held false).run n = .ok (it, n')) :
-    ∃ d n0, it = .let_ d ∧ (EF.snowTriggerToClause sg letMap t).run n0 = .ok (d.clause, n') := by
+    (h : (EF.compileLet sg letMap nm label args false pf (.now t) held ex).run n = .ok (it, n')) :
+    ∃ d n0, it = .let_ d ∧ (snowC sg letMap ex t).run n0 = .ok (d.clause, n') := by
   simp only [EF.compileLet] at h
   split at h
   · exact (cm_throw_bind h).elim
@@ -107,18 +108,19 @@ theorem compileLet_now_snow {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm 
   split at h
   · exact (cm_throw_bind h).elim
   obtain ⟨_, n1, -, h⟩ := cm_bind h
-  obtain ⟨y, n2, hy, h⟩ := cm_bind h
-  split at h
-  · split at h
-    · exact (cm_throw_bind h).elim
+  cases ex <;> simp only [Bool.false_eq_true, ↓reduceIte] at h <;>
+  · obtain ⟨y, n2, hy, h⟩ := cm_bind h
+    split at h
+    · split at h
+      · exact (cm_throw_bind h).elim
+      · obtain ⟨_, n3, h3, h⟩ := cm_bind h
+        obtain ⟨-, rfl⟩ := cm_pure h3
+        obtain ⟨rfl, rfl⟩ := cm_pure h
+        exact ⟨_, n1, rfl, hy⟩
     · obtain ⟨_, n3, h3, h⟩ := cm_bind h
       obtain ⟨-, rfl⟩ := cm_pure h3
       obtain ⟨rfl, rfl⟩ := cm_pure h
       exact ⟨_, n1, rfl, hy⟩
-  · obtain ⟨_, n3, h3, h⟩ := cm_bind h
-    obtain ⟨-, rfl⟩ := cm_pure h3
-    obtain ⟨rfl, rfl⟩ := cm_pure h
-    exact ⟨_, n1, rfl, hy⟩
 
 
 /-- `compileVariant_run`, with the counter. -/

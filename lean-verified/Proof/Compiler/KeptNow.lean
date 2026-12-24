@@ -33,14 +33,13 @@ theorem kept_now_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     -- the compiler's item
     {ff held ex : Bool} {d0 : EF.LetDef} (hkind : KindOf sg letMap args ff held ex (.now t) (.let_ d0))
     (hname : d0.name = EF.san x)
-    (hB : ff = false → ex = false → ∃ n n', (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n') ∧ n' ≤ B)
+    (hB : ff = false → ∃ n n', (snowC sg letMap ex t).run n = .ok (d0.clause, n') ∧ n' ≤ B)
     -- what `rebuildNow` checks
     (sgn : Sign)
     (hsupp : sgn = .minus → EF.switchBinds args t = true ∧
       (ff = false → EF.filterWeaker false t.filter = true ∧
         (t.guards.all (·.all EF.exactGuard) = true ∨ ex = true)) ∧
       (ff = true → EF.filterWeaker false (EF.triggerFormula t) = true))
-    (hexc : ex = true → sgn = .minus)
     -- its item in the program, loaded
     {d' : EF.LetDef} (href : ItemRef M σA (.let_ d0) (.let_ d'))
     {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf)
@@ -65,7 +64,7 @@ theorem kept_now_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     · cases cd <;> simp only [DefOf] at hcd
       rw [hfil, hf] at hcd; exact absurd hcd.1 (by simp)
     · exact hfo
-  rcases hkind with ⟨hff, hw, hc0, hif, hpar⟩ | ⟨hff, hpa, hpar, hexf, n, n', hsn⟩
+  rcases hkind with ⟨hff, hw, hc0, hif, hpar⟩ | ⟨hff, hpa, hpar, n, n', hsn⟩
   · -- a forced filter let
     cases sgn with
     | plus =>
@@ -75,39 +74,29 @@ theorem kept_now_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
       obtain ⟨hbinds, -, hwf⟩ := hsupp rfl
       exact kept_filter_switch_minus S table hok hA hp hk stable hflow hm hAr hN hC hσ htok hres hbinds hb
         (hwf hff) hφ hc0 hpar hname href hok0 hoksf hAg hR hrels (hfo hif) hS hΓ hinj hinj' hev hxo
-  cases ex with
-  | true =>
-    -- an exact snow clause: a suppressed filter let
-    obtain rfl := hexc rfl
-    obtain ⟨hbinds, hwf, -⟩ := hsupp rfl
-    simp only [if_true] at hsn
-    exact kept_snowx_filter_switch_minus S table hok hA hp hk stable hflow hm hAr hN hC hσ htok hres hbinds hb
-      hsn (hwf hff).1 hφf hpar hname href hok0 hoksf hAg hR hrels (hfo (hexf rfl)) hS hΓ hinj hinj' hev hxo
-  | false =>
-    simp only [Bool.false_eq_true, if_false] at hsn
-    have hex : sgn = .minus → EF.filterWeaker false t.filter = true ∧
-        t.guards.all (·.all EF.exactGuard) = true ∧ EF.switchBinds args t = true := by
-      intro hs
-      obtain ⟨hbinds, hwf, -⟩ := hsupp hs
-      obtain ⟨h1, h2⟩ := hwf hff
-      exact ⟨h1, by simpa using h2, hbinds⟩
-    obtain ⟨n0, n0', hsn0, hB0⟩ := hB hff rfl
-    rcases hload with ⟨cd, hd, hcd⟩ | hfo'
-    · -- loaded as a definition
-      cases cd with
-      | let_ p cols cbody =>
-        exact kept_now_switch_means S table hok hA hp hk stable hflow hm hAr hN hC hσ hF htok hres hb hdisj
-          hsn0 hB0 hpa hpar hname href hok0 hoksf hAg hR hd hcd hS hΓ hinj hinj' hev hxo sgn hex hφf
-      | _ => simp [DefOf] at hcd
-    · -- a filter let with a snow clause
-      cases sgn with
-      | plus =>
-        exact kept_snow_filter_switch_plus S table hok hA hp hk stable hflow hm hAr hN hC hσ hF htok hres hb
-          hdisj hsn0 hB0 hpa hpar hname href hok0 hoksf hAg hR hrels hfo' hS hΓ hinj hinj' hev
-      | minus =>
-        obtain ⟨hwf, hexg, hbinds⟩ := hex rfl
-        exact kept_snow_filter_switch_minus S table hok hA hp hk stable hflow hm hAr hN hC hσ htok hres hbinds
-          hb hsn hwf hexg hφf hpar hname href hok0 hoksf hAg hR hrels hfo' hS hΓ hinj hinj' hev hxo
+  have hex : sgn = .minus → EF.filterWeaker false t.filter = true ∧
+      (t.guards.all (·.all EF.exactGuard) = true ∨ ex = true) ∧ EF.switchBinds args t = true := by
+    intro hs
+    obtain ⟨hbinds, hwf, -⟩ := hsupp hs
+    obtain ⟨h1, h2⟩ := hwf hff
+    exact ⟨h1, h2, hbinds⟩
+  obtain ⟨n0, n0', hsn0, hB0⟩ := hB hff
+  rcases hload with ⟨cd, hd, hcd⟩ | hfo'
+  · -- loaded as a definition
+    cases cd with
+    | let_ p cols cbody =>
+      exact kept_now_switch_means S table hok hA hp hk stable hflow hm hAr hN hC hσ hF htok hres hb hdisj
+        hsn0 hB0 hpa hpar hname href hok0 hoksf hAg hR hd hcd hS hΓ hinj hinj' hev hxo sgn hex hφf
+    | _ => simp [DefOf] at hcd
+  · -- a filter let with a snow clause
+    cases sgn with
+    | plus =>
+      exact kept_snow_filter_switch_plus S table hok hA hp hk stable hflow hm hAr hN hC hσ hF htok hres hb
+        hdisj hsn0 hB0 hpa hpar hname href hok0 hoksf hAg hR hrels hfo' hS hΓ hinj hinj' hev
+    | minus =>
+      obtain ⟨hwf, hexg, hbinds⟩ := hex rfl
+      exact kept_snow_filter_switch_minus S table hok hA hp hk stable hflow hm hAr hN hC hσ htok hres hbinds
+        hb hsn0 hwf hexg hφf hpar hname href hok0 hoksf hAg hR hrels hfo' hS hΓ hinj hinj' hev hxo
 
 end EnfflashVerified
 

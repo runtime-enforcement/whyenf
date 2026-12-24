@@ -92,7 +92,7 @@ theorem loaded_of_in {σP σC : Str S.voc.toSignature} {s0 sf : Load.St} (hok0 :
     compiler and the loader give for it. -/
 theorem let_def_means (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σA)
     {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
-    {n n' : ℕ} {d0 : EF.LetDef} (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n'))
+    {ex : Bool} {n n' : ℕ} {d0 : EF.LetDef} (hsn : (snowC sg letMap ex t).run n = .ok (d0.clause, n'))
     (hB : n' ≤ B) {args : List (Efc.TVar × Option Efc.Ty)}
     (hpa : (args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true)
     (hp : d0.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)))
@@ -345,7 +345,7 @@ theorem cmp_events_ext {oE : S.voc.ℰ → Option (List Nat)} (hcmp : ∀ op, oE
     rows where its trigger holds.** -/
 theorem snow_filter_def_means (hC : Compat M N) {σA σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σA)
     {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
-    {n n' : ℕ} {d0 : EF.LetDef} (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n'))
+    {ex : Bool} {n n' : ℕ} {d0 : EF.LetDef} (hsn : (snowC sg letMap ex t).run n = .ok (d0.clause, n'))
     (hB : n' ≤ B) {args : List (Efc.TVar × Option Efc.Ty)}
     (hpa : (args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true)
     (hp : d0.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)))

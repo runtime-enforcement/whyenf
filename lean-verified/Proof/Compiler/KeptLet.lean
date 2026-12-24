@@ -28,7 +28,7 @@ theorem kept_let_row (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hC : Compat M N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
     {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
-    {n n' : ℕ} {d0 : EF.LetDef} (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n'))
+    {ex : Bool} {n n' : ℕ} {d0 : EF.LetDef} (hsn : (snowC sg letMap ex t).run n = .ok (d0.clause, n'))
     (hB : n' ≤ B) {args : List (Efc.TVar × Option Efc.Ty)}
     (hpa : (args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true)
     (hpar : d0.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)))
@@ -56,8 +56,8 @@ theorem kept_let_row_rev (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hC : Compat M N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
     {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
-    {n n' : ℕ} {d0 : EF.LetDef} (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n'))
-    (hwf : EF.filterWeaker false t.filter = true) (hex : t.guards.all (·.all EF.exactGuard) = true)
+    {ex : Bool} {n n' : ℕ} {d0 : EF.LetDef} (hsn : (snowC sg letMap ex t).run n = .ok (d0.clause, n'))
+    (hwf : EF.filterWeaker false t.filter = true) (hex : t.guards.all (·.all EF.exactGuard) = true ∨ ex = true)
     {φ : UFormula S.voc} (hφ : formula N t.filter = some φ)
     {d' : EF.LetDef} (href : ItemRef M σA (.let_ d0) (.let_ d'))
     {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf)
@@ -76,7 +76,7 @@ theorem kept_let_row_rev (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
   obtain ⟨v, hv, hs⟩ := hrow i ev hev he
   obtain ⟨w, hw, hc⟩ := Mean.letF_clauseF hs
   have hE := loaded_ref_eholds href.2 hL hS hc
-  refine ⟨w, ?_, snowTriggerToClause_exact hC hσ hsn hwf hex hφ w i hE⟩
+  refine ⟨w, ?_, snowC_exact hC hσ hsn hwf hex hφ w i hE⟩
   rw [← hv]; exact List.map_congr_left hw
 
 /-- **A forced filter let kept in the program has a row on the output trace wherever its trigger
@@ -189,8 +189,8 @@ theorem kept_now_let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok
     {args : List (Efc.TVar × Option Efc.Ty)}
     (hdisj : ∀ y ∈ args.map (fun a => N.var a.1), y ∉ (Efc.allExists f).1.map N.var)
     -- its item in the compiler's items and in the program
-    {n n' : ℕ} {d0 : EF.LetDef}
-    (hsn : (EF.snowTriggerToClause sg letMap { tr with filter := f' }).run n = .ok (d0.clause, n'))
+    {ex : Bool} {n n' : ℕ} {d0 : EF.LetDef}
+    (hsn : (snowC sg letMap ex { tr with filter := f' }).run n = .ok (d0.clause, n'))
     (hB : n' ≤ B) (hpa : (args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true)
     (hpar : d0.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2))) (hname : d0.name = EF.san x)
     {d' : EF.LetDef} (href : ItemRef M σA (.let_ d0) (.let_ d'))
@@ -380,8 +380,8 @@ theorem kept_now_switch_means (table : ℕ → table.Table V R) (hok : Efc.Check
       (fun x f => Efc.Enf.mkF (.exists x f)) (t.toFormula true)) = some body)
     (hdisj : ∀ y ∈ args.map (fun a => N.var a.1),
       y ∉ ((Efc.fv (t.toFormula true)).filter (fun x => !(args.map (·.1)).contains x)).map N.var)
-    {n n' : ℕ} {d0 : EF.LetDef}
-    (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n'))
+    {ex : Bool} {n n' : ℕ} {d0 : EF.LetDef}
+    (hsn : (snowC sg letMap ex t).run n = .ok (d0.clause, n'))
     (hB : n' ≤ B) (hpa : (args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true)
     (hpar : d0.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2))) (hname : d0.name = EF.san x)
     {d' : EF.LetDef} (href : ItemRef M σA (.let_ d0) (.let_ d'))
@@ -398,7 +398,7 @@ theorem kept_now_switch_means (table : ℕ → table.Table V R) (hok : Efc.Check
       (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hxo : ∀ o ∈ Γ, N.ev x ≠ o.2.1) (sgn : Sign)
     (hexact : sgn = .minus → EF.filterWeaker false t.filter = true ∧
-      t.guards.all (·.all EF.exactGuard) = true ∧ EF.switchBinds args t = true)
+      (t.guards.all (·.all EF.exactGuard) = true ∨ ex = true) ∧ EF.switchBinds args t = true)
     {φf : UFormula S.voc} (hφf : formula N t.filter = some φf) :
     Logic.LetMeansFor (Logic.withObl σA Γ) sgn (N.ev x) (args.map fun a => N.var a.1) body := by
   have hpar' : d'.params = d0.params := by
@@ -575,7 +575,7 @@ theorem kept_snow_filter_row (table : ℕ → table.Table V R) (hok : Efc.Check.
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hC : Compat M N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
     {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
-    {n n' : ℕ} {d0 : EF.LetDef} (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n'))
+    {ex : Bool} {n n' : ℕ} {d0 : EF.LetDef} (hsn : (snowC sg letMap ex t).run n = .ok (d0.clause, n'))
     (hB : n' ≤ B) {args : List (Efc.TVar × Option Efc.Ty)}
     (hpa : (args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true)
     (hpar : d0.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)))
@@ -612,8 +612,8 @@ theorem kept_snow_filter_switch_plus (table : ℕ → table.Table V R) (hok : Ef
       (fun x f => Efc.Enf.mkF (.exists x f)) (t.toFormula true)) = some body)
     (hdisj : ∀ y ∈ args.map (fun a => N.var a.1),
       y ∉ ((Efc.fv (t.toFormula true)).filter (fun x => !(args.map (·.1)).contains x)).map N.var)
-    {n n' : ℕ} {d0 : EF.LetDef}
-    (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n'))
+    {ex : Bool} {n n' : ℕ} {d0 : EF.LetDef}
+    (hsn : (snowC sg letMap ex t).run n = .ok (d0.clause, n'))
     (hB : n' ≤ B) (hpa : (args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true)
     (hpar : d0.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2))) (hname : d0.name = EF.san x)
     {d' : EF.LetDef} (href : ItemRef M σA (.let_ d0) (.let_ d'))
@@ -658,8 +658,8 @@ theorem kept_snow_filter_switch_minus (table : ℕ → table.Table V R) (hok : E
     {args : List (Efc.TVar × Option Efc.Ty)} (hbinds : EF.switchBinds args t = true) {body : UFormula S.voc}
     (hb : formula N (((Efc.fv (t.toFormula true)).filter (fun x => !(args.map (·.1)).contains x)).foldr
       (fun x f => Efc.Enf.mkF (.exists x f)) (t.toFormula true)) = some body)
-    {n n' : ℕ} {d0 : EF.LetDef} (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n'))
-    (hwf : EF.filterWeaker false t.filter = true) (hex : t.guards.all (·.all EF.exactGuard) = true)
+    {ex : Bool} {n n' : ℕ} {d0 : EF.LetDef} (hsn : (snowC sg letMap ex t).run n = .ok (d0.clause, n'))
+    (hwf : EF.filterWeaker false t.filter = true) (hex : t.guards.all (·.all EF.exactGuard) = true ∨ ex = true)
     {φf : UFormula S.voc} (hφf : formula N t.filter = some φf)
     (hpar : d0.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2))) (hname : d0.name = EF.san x)
     {d' : EF.LetDef} (href : ItemRef M σA (.let_ d0) (.let_ d'))
@@ -696,63 +696,7 @@ theorem kept_snow_filter_switch_minus (table : ℕ → table.Table V R) (hok : E
   obtain ⟨v, hv, hs⟩ := hrow i ev hevO he
   obtain ⟨w, hw, hc⟩ := Mean.letF_clauseF hs
   have hE := loaded_ref_eholds href.2 hL hS hc
-  have hT := snowTriggerToClause_exact hC hσ hsn hwf hex hφf w i hE
-  refine ⟨w, ?_, switch_trigger_body hN hC hΓ hinj hinj' htok hres hbinds hb w i hT⟩
-  rw [← hxs, ← ha, ← hv]; exact List.map_congr_left hw
-
-/-- **A kept filter let with an exact snow clause (`snowExactTriggerToClause`) means its switch,
-    minus direction.** -/
-theorem kept_snowx_filter_switch_minus (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
-    (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
-    (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
-    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
-      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
-    (hN : DomOk N) (hC : Compat M N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
-    {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet}
-    {x : String} {t : Efc.Enf.Trigger} (htok : TOk (S := S) N t)
-    (hres : ∀ n ∈ Efc.fNames (t.toFormula true), !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true)
-    {args : List (Efc.TVar × Option Efc.Ty)} (hbinds : EF.switchBinds args t = true) {body : UFormula S.voc}
-    (hb : formula N (((Efc.fv (t.toFormula true)).filter (fun x => !(args.map (·.1)).contains x)).foldr
-      (fun x f => Efc.Enf.mkF (.exists x f)) (t.toFormula true)) = some body)
-    {n n' : ℕ} {d0 : EF.LetDef} (hsn : (EF.snowExactTriggerToClause sg letMap t).run n = .ok (d0.clause, n'))
-    (hwf : EF.filterWeaker false t.filter = true)
-    {φf : UFormula S.voc} (hφf : formula N t.filter = some φf)
-    (hpar : d0.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2))) (hname : d0.name = EF.san x)
-    {d' : EF.LetDef} (href : ItemRef M σA (.let_ d0) (.let_ d'))
-    {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf)
-    (hR : Reord M s0.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
-    (hrels : l.rels = sf.rels.toList) (hfo : LoadProof.FilterOf s0 sf (.let_ d'))
-    (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause))
-    {Γ : Set (Logic.Obl S.voc)}
-    {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
-    (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
-    (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
-    (hev : ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = N.ev x →
-      (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
-    (hxo : ∀ o ∈ Γ, N.ev x ≠ o.2.1) :
-    Logic.LetMeansFor (Logic.withObl σA Γ) .minus (N.ev x) (args.map fun a => N.var a.1) body := by
-  have hpar' : d'.params = d0.params := by
-    have := congrArg EF.LetDef.params (href.1 d0.clause); simpa using this
-  have hname' : d'.name = d0.name := by
-    have := congrArg EF.LetDef.name (href.1 d0.clause); simpa using this
-  obtain ⟨-, p, args', cbody, hnum, hrel, hin, ks, rfl, hcols⟩ := hfo
-  have hq : l.rels[p]? = some (.test (ks.map Efc.Core.Arg.var) cbody) := by
-    rw [hrels, Array.getElem?_toList]; exact hrel
-  obtain ⟨p', xs, ec, h1, h2, h3, hrow⟩ :=
-    engine_test_row_rev S table hok hA hp hk stable hflow hm hρ hall hAr hq
-  have hL := loaded_of_in hok0 hoksf hAg hR hin h3
-  rw [hpar', hpar] at hcols
-  rw [hname', hname] at hnum
-  have hxs : xs.val = args.map fun a => N.var a.1 := engine_cols hC hAg hcols (liftList_some h2)
-  have hp' : p' = N.ev x := engine_rel hC hAg hnum h1
-  subst hp'
-  rintro i ds ⟨ev, hevD, he, ha⟩
-  have hevO : ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i :=
-    (hev i ev he).2 ((Logic.withObl_agree (fun o ho => he ▸ hxo o ho)).1 hevD)
-  obtain ⟨v, hv, hs⟩ := hrow i ev hevO he
-  obtain ⟨w, hw, hc⟩ := Mean.letF_clauseF hs
-  have hE := loaded_ref_eholds href.2 hL hS hc
-  have hT := snowExactTriggerToClause_exact hC hσ hsn hwf hφf hE
+  have hT := snowC_exact hC hσ hsn hwf hex hφf w i hE
   refine ⟨w, ?_, switch_trigger_body hN hC hΓ hinj hinj' htok hres hbinds hb w i hT⟩
   rw [← hxs, ← ha, ← hv]; exact List.map_congr_left hw
 

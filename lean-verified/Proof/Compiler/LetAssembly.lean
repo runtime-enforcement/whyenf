@@ -121,7 +121,7 @@ theorem now_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
   rw [htargs] at hrun
   obtain ⟨d0, rfl, hname⟩ := compileLet_now_name hrun
   have hkind := compileLet_kind hrun
-  rcases hcase with ⟨b', a', hd', m', vars', body', tr', hf', hn'', -, f'', -, -, hA1, hA2, hA3, hD, -⟩ |
+  rcases hcase with ⟨b', a', hd', m', vars', body', tr', hf', hn'', -, f'', -, -, hA1, hA2, hA3, -, -⟩ |
       ⟨-, -, hnn, -⟩ | ⟨-, -, hf3, -⟩
   rotate_left
   · rw [hneed] at hnn; cases hnn
@@ -129,10 +129,10 @@ theorem now_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
   refine now_let_body_means S table hok hA hp hk stable hflow hm hAr hN (fun x y e => by
       show N.var x.1 = N.var y.1; rw [e]) hC hσ hF
     (fun n hn => trigNamesOk_spec hres n hn) (closed_disj hun (hv3 _ (.inl hsw))) hfb hokf hn
-    (fv_args hfb hv1) (args_disj hun hv2) (Classical.arbitrary _) hkind hname ?_ sgn ?_ ?_ hok0 hoksf hAg hR hrels
+    (fv_args hfb hv1) (args_disj hun hv2) (Classical.arbitrary _) hkind hname ?_ sgn ?_ hok0 hoksf hAg hR hrels
     (hplace _ rfl) hΓ hinj hinj' hxo
-  · intro h1 h2
-    rw [h1, h2] at hrun
+  · intro h1
+    rw [h1] at hrun
     obtain ⟨d1, n0, he, hsn⟩ := compileLet_now_snow hrun
     cases he
     exact ⟨n0, n', hsn, hn'⟩
@@ -141,10 +141,6 @@ theorem now_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
     rw [hargs] at hA3
     rw [← hff] at hA1 hA2
     exact ⟨hA3 (.inr hmi), hA1 (.inr hmi), hA2 (.inr hmi)⟩
-  · intro hex
-    cases sgn with
-    | minus => rfl
-    | plus => have := (hD hex).2.2.2.2.2.2; rw [hsp rfl] at this; cases this
 
 /-- `rebuildTable` keeps a let that is not a `once` or `since` table as it is. -/
 theorem rebuildTable_other {sg : Efc.Sig} {reps : List Enf.NowReplay} {obl : Bool} {tl tl' : Enf.TLet}

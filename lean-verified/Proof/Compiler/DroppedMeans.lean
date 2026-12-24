@@ -36,8 +36,8 @@ theorem dropped_now_switch_means (hN : DomOk N) (hC : Compat M N) {σA : Str S.v
       (fun x f => Efc.Enf.mkF (.exists x f)) (t.toFormula true)) = some body)
     (hdisj : ∀ y ∈ args.map (fun a => N.var a.1),
       y ∉ ((Efc.fv (t.toFormula true)).filter (fun x => !(args.map (·.1)).contains x)).map N.var)
-    {n n' : ℕ} {d0 : EF.LetDef}
-    (hsn : (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n'))
+    {ex : Bool} {n n' : ℕ} {d0 : EF.LetDef}
+    (hsn : (snowC sg letMap ex t).run n = .ok (d0.clause, n'))
     (hB : n' ≤ B) (hpa : (args.all fun a => !EF.isPrefix (EF.san a.1.1) "_ep") = true)
     (hpar : d0.params = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2))) (hname : d0.name = EF.san x)
     (hin : ∀ i, RowsIn M σA i d0) (hout : ∀ i, RowsOut M σA i d0)
@@ -47,7 +47,7 @@ theorem dropped_now_switch_means (hN : DomOk N) (hC : Compat M N) {σA : Str S.v
     (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
     (hxo : ∀ o ∈ Γ, N.ev x ≠ o.2.1) (sgn : Sign)
     (hexact : sgn = .minus → EF.filterWeaker false t.filter = true ∧
-      t.guards.all (·.all EF.exactGuard) = true ∧ EF.switchBinds args t = true)
+      (t.guards.all (·.all EF.exactGuard) = true ∨ ex = true) ∧ EF.switchBinds args t = true)
     {φf : UFormula S.voc} (hφf : formula N t.filter = some φf) :
     Logic.LetMeansFor (Logic.withObl σA Γ) sgn (N.ev x) (args.map fun a => N.var a.1) body := by
   have hrel : M.rel d0.name = N.ev x := by rw [hname, hC.rel]
@@ -58,7 +58,7 @@ theorem dropped_now_switch_means (hN : DomOk N) (hC : Compat M N) {σA : Str S.v
     refine let_means_plus S (OSt := σA) (hrow := ?_) (switch_body_trigger hN hC hΓ hinj hinj' htok hres hb hdisj)
       (fun i ev he h => h)
     intro v i hT r hv
-    obtain ⟨v1, hv1, hE⟩ := snowTriggerToClause_weaker hC hσ hF hsn hB v i hT
+    obtain ⟨v1, hv1, hE⟩ := snowC_weaker hC hσ hF hsn hB v i hT
     obtain ⟨ev, hev, he, ha⟩ := hin i r ⟨v1, hE, by
       rw [hps, List.forall₂_map_left_iff]
       refine (f2_of_map (f := fun a => N.var a.1) (v := v1) args r ?_).imp fun a d h => by
@@ -74,7 +74,7 @@ theorem dropped_now_switch_means (hN : DomOk N) (hC : Compat M N) {σA : Str S.v
     rintro i ds ⟨ev, hevD, he, ha⟩
     have hevσ : ev ∈ σA.D i := (Logic.withObl_agree (fun o ho => he ▸ hxo o ho)).1 hevD
     obtain ⟨w, hE, hf2⟩ := hout i ev hevσ (he.trans hrel.symm)
-    have hT := snowTriggerToClause_exact hC hσ hsn hwf hex hφf w i hE
+    have hT := snowC_exact hC hσ hsn hwf hex hφf w i hE
     refine ⟨w, ?_, switch_trigger_body hN hC hΓ hinj hinj' htok hres hbinds hb w i hT⟩
     rw [hps, List.forall₂_map_left_iff] at hf2
     have hf2' : List.Forall₂ (fun a d => w (N.var a.1) = some d) args ev.args :=

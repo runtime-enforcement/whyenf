@@ -559,3 +559,10 @@ OCaml compiler gives `x` and `x_pos` `makePastOnly true`; no trigger reads them)
 `negNamesOk` and `posUnread` check that; `posApart` (fragment) keeps the formula's names apart
 from `x_pos`. `efc dump-ef` stays non-strict (outputs unchanged, 337/337); `EFC_STRICT=1`
 prints the strict program. Fragment 178 of 191.
+
+Exact clauses: in strict mode a `.now` let with inexact guards that is suppressed or occurs
+positively (`needMinus`) gets an exact clause (`snowExactTriggerToClause`) and stays a pattern
+let (it used to need `probeFilter`, and to be refused if it also occurs negatively). The OCaml
+compiler's wildcard for such a guard (e.g. `ds_deletion_request(d, i, _)` for
+`ds_deletion_request(d, i, owner(d, i))`) over-approximates the let; the strict program keeps
+the equality. Outputs of `dump-ef` unchanged (337/337). Fragment 183 of 191.

@@ -171,9 +171,9 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
         (suppressed tl.name = true ∨ needMinus tl.name = true → tl.forceFilter = true →
           EF.filterWeaker false (EF.triggerFormula pos) = true) ∧
         (suppressed tl.name = true ∨ needMinus tl.name = true → EF.switchBinds tl.args pos = true) ∧
-        (tl'.exactClause = true → suppressed tl.name = true ∧ caused tl.name = false ∧
-          tl.forceFilter = false ∧ tl.probeFilter = true ∧ tl.bodyNeg = none ∧ pos.guards.length = 1 ∧
-          needPlus tl.name = false) ∧ tl'.future = false) ∨
+        (tl'.exactClause = true → (suppressed tl.name = true ∨ needMinus tl.name = true) ∧
+          caused tl.name = false ∧ tl.forceFilter = false ∧ tl.bodyNeg = none ∧ pos.guards.length = 1) ∧
+        tl'.future = false) ∨
      (caused tl.name = false ∧ suppressed tl.name = false ∧ need tl.name = false ∧
        tl' = { tl with exactClause := false, future := false }) ∨
      (suppressed tl.name = true ∧ caused tl.name = false ∧ tl'.future = true ∧ tl'.exactClause = false ∧
@@ -228,7 +228,7 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
         rename_i hc
         obtain ⟨f', hf', h⟩ := bind_ok' h
         simp only at h
-        generalize hE : (suppressed tl.name && !tl.forceFilter && tl.probeFilter && !caused tl.name &&
+        generalize hE : ((suppressed tl.name || needMinus tl.name) && !tl.forceFilter && !caused tl.name &&
           tl.bodyNeg.isNone && !tr.guards.all (·.all EF.exactGuard) && tr.guards.length == 1) = E at h
         split at h
         · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
@@ -239,9 +239,6 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
         split at h
         · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
         rename_i hy
-        split at h
-        · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-        rename_i hz
         simp only [pure, Except.pure, Except.ok.injEq, bind, Except.bind] at h
         subst h
         simp only [Option.some.injEq, Enf.Switch.now.injEq] at hs
@@ -268,10 +265,10 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
           subst hs
           simp only at hE'
           rw [hE'] at hE
-          simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, Option.isNone_iff_eq_none] at hE
-          obtain ⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, -⟩, h7⟩ := hE
-          refine ⟨h1, h4, h2, h3, h5, h7, ?_⟩
-          rw [← hE'] at hz; exact (by simpa using hz : E = true ∧ _).2
+          simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, Option.isNone_iff_eq_none,
+            Bool.or_eq_true] at hE
+          obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, -⟩, h7⟩ := hE
+          exact ⟨h1, h3, h2, h4, h7⟩
         · subst hs; rfl
       all_goals simp [throw, throwThe, MonadExceptOf.throw] at h
     · split at h
@@ -329,8 +326,6 @@ theorem rebuildNow_table {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused supp
         · simp [throw, throwThe, MonadExceptOf.throw] at h
         · obtain ⟨f', -, h⟩ := bind_ok' h
           simp only at h
-          split at h
-          · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
           split at h
           · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
           split at h
@@ -401,8 +396,6 @@ theorem rebuildNow_future {sg : Efc.Sig} {reps : List Enf.NowReplay}
         · simp [throw, throwThe, MonadExceptOf.throw] at h
         · obtain ⟨f', -, h⟩ := bind_ok' h
           simp only at h
-          split at h
-          · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
           split at h
           · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
           split at h

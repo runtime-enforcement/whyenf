@@ -649,8 +649,7 @@ def compileLet (sg : Sig) (letMap : AMap TLet) (name : String) (label : Option S
       else if exact then snowExactTriggerToClause sg letMap t
       else snowTriggerToClause sg letMap t
     let hasPatterns := !clause.patterns.isEmpty || !clause.patterns.all (·.isEmpty)
-    -- (`exact` is only asked for filter lets: the proof reads it from here)
-    let isFilter := forceFilter || probeFilter || exact || !hasPatterns
+    let isFilter := forceFilter || probeFilter || !hasPatterns
     let guardBound := match clause.patterns with
       | [] => []
       | conj :: rest =>
@@ -1841,10 +1840,11 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : Strin
         else do
           let f' ← Enf.makePastOnly true tr.filter
           let t' : Trigger := { tr with filter := f' }
-          -- the rows of a suppressed let must imply its switch: its clause must be exact; a
-          -- filter let that is only suppressed gets an exact clause for its guards
+          -- the rows of a suppressed let, or of one that occurs positively, must imply its
+          -- switch: with inexact guards, it gets an exact clause (the guards' terms become fresh
+          -- variables equal to them), which also gives all the rows of its switch
           let exG := t'.guards.all (·.all exactGuard)
-          let exact := suppressed tl.name && !tl.forceFilter && tl.probeFilter && !caused tl.name &&
+          let exact := (suppressed tl.name || needMinus tl.name) && !tl.forceFilter && !caused tl.name &&
             tl.bodyNeg.isNone && !exG && t'.guards.length == 1
           -- (`needMinus`: the let occurs positively, so its rows must imply its switch too)
           let minus := suppressed tl.name || needMinus tl.name
@@ -1854,9 +1854,6 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : Strin
             throw s!"the let {tl.name} is suppressed but its switch is not exact"
           else if minus && !switchBinds tl.args t' then
             throw s!"the let {tl.name} is suppressed but its switch does not bind its variables"
-          -- an exact clause gives only rows that satisfy the body, not all of them
-          else if exact && needPlus tl.name then
-            throw s!"the let {tl.name} has an exact clause but occurs negatively"
           else pure { tl with switchPos := some (.now t'), exactClause := exact, future := false }
       | _ => throw s!"the switch of the let {tl.name} does not replay"
     | none => if caused tl.name || (strict && (suppressed tl.name || need tl.name)) then throw s!"the switch of the let {tl.name} has no replay"

@@ -33,13 +33,12 @@ theorem now_let_switch_means (table : ℕ → table.Table V R) (hok : Efc.Check.
     {φf φ : UFormula S.voc} (hφf : formula N t.filter = some φf) (hφ : formula N (EF.triggerFormula t) = some φ)
     {ff held ex : Bool} {d0 : EF.LetDef} (hkind : KindOf sg letMap args ff held ex (.now t) (.let_ d0))
     (hname : d0.name = EF.san x)
-    (hB : ff = false → ex = false → ∃ n n', (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n') ∧ n' ≤ B)
+    (hB : ff = false → ∃ n n', (snowC sg letMap ex t).run n = .ok (d0.clause, n') ∧ n' ≤ B)
     (sgn : Sign)
     (hsupp : sgn = .minus → EF.switchBinds args t = true ∧
       (ff = false → EF.filterWeaker false t.filter = true ∧
         (t.guards.all (·.all EF.exactGuard) = true ∨ ex = true)) ∧
       (ff = true → EF.filterWeaker false (EF.triggerFormula t) = true))
-    (hexc : ex = true → sgn = .minus)
     {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf)
     (hR : Reord M s0.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
     (hrels : l.rels = sf.rels.toList)
@@ -57,19 +56,16 @@ theorem now_let_switch_means (table : ℕ → table.Table V R) (hok : Efc.Check.
     Logic.LetMeansFor (Logic.withObl σA Γ) sgn (N.ev x) (args.map fun a => N.var a.1) body := by
   rcases hplace with ⟨d', href, hload, hS, hev⟩ | ⟨hnf, hrows⟩
   · exact kept_now_means S table hok hA hp hk stable hflow hm hAr hN hC hσ hF htok hres hb hdisj hφf hφ hkind
-      hname hB sgn hsupp hexc href hok0 hoksf hAg hR hrels hload hS hΓ hinj hinj' hev hxo
-  · rcases hkind with ⟨-, -, -, hif, -⟩ | ⟨hff, hpa, hpar, hexf, -⟩
+      hname hB sgn hsupp href hok0 hoksf hAg hR hrels hload hS hΓ hinj hinj' hev hxo
+  · rcases hkind with ⟨-, -, -, hif, -⟩ | ⟨hff, hpa, hpar, -⟩
     · rw [hnf] at hif; cases hif
-    cases ex with
-    | true => rw [hexf rfl] at hnf; cases hnf
-    | false =>
-      obtain ⟨n0, n0', hsn0, hB0⟩ := hB hff rfl
-      refine dropped_now_switch_means hN hC hσ hF htok hres hb hdisj hsn0 hB0 hpa hpar hname
-        (fun i => (hrows i).2) (fun i => (hrows i).1) hΓ hinj hinj' hxo sgn ?_ hφf
-      intro hs
-      obtain ⟨hbinds, hwf, -⟩ := hsupp hs
-      obtain ⟨h1, h2⟩ := hwf hff
-      exact ⟨h1, h2.resolve_right (by simp), hbinds⟩
+    obtain ⟨n0, n0', hsn0, hB0⟩ := hB hff
+    refine dropped_now_switch_means hN hC hσ hF htok hres hb hdisj hsn0 hB0 hpa hpar hname
+      (fun i => (hrows i).2) (fun i => (hrows i).1) hΓ hinj hinj' hxo sgn ?_ hφf
+    intro hs
+    obtain ⟨hbinds, hwf, -⟩ := hsupp hs
+    obtain ⟨h1, h2⟩ := hwf hff
+    exact ⟨h1, h2, hbinds⟩
 
 /-- **A `.now` let of the compiler's items means its body** (`now_let_switch_means`, then
     `now_switch_body_plus`/`_minus`), where its switch `t` is its body's normalized trigger. -/
@@ -94,13 +90,12 @@ theorem now_let_body_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok
     (dd : S.voc.𝔻)
     {ff held ex : Bool} {d0 : EF.LetDef} (hkind : KindOf sg letMap args ff held ex (.now t) (.let_ d0))
     (hname : d0.name = EF.san x)
-    (hB : ff = false → ex = false → ∃ n n', (EF.snowTriggerToClause sg letMap t).run n = .ok (d0.clause, n') ∧ n' ≤ B)
+    (hB : ff = false → ∃ n n', (snowC sg letMap ex t).run n = .ok (d0.clause, n') ∧ n' ≤ B)
     (sgn : Sign)
     (hsupp : sgn = .minus → EF.switchBinds args t = true ∧
       (ff = false → EF.filterWeaker false t.filter = true ∧
         (t.guards.all (·.all EF.exactGuard) = true ∨ ex = true)) ∧
       (ff = true → EF.filterWeaker false (EF.triggerFormula t) = true))
-    (hexc : ex = true → sgn = .minus)
     {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf)
     (hR : Reord M s0.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
     (hrels : l.rels = sf.rels.toList)
@@ -125,7 +120,7 @@ theorem now_let_body_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok
   obtain ⟨φf, hφf⟩ := htok.2.2
   obtain ⟨φ, hφ⟩ : ∃ φ, formula (S := S) N (EF.triggerFormula t) = some φ := (trig_ok htok).1.2
   have hsw := now_let_switch_means S table hok hA hp hk stable hflow hm hAr hN hC hσ hF htok hres hb hdisj hφf hφ
-    hkind hname hB sgn hsupp hexc hok0 hoksf hAg hR hrels hplace hΓ hinj hinj' hxo
+    hkind hname hB sgn hsupp hok0 hoksf hAg hR hrels hplace hΓ hinj hinj' hxo
   cases sgn with
   | plus => exact now_switch_body_plus hN hf hokf hn hb hfvb hdisjb dd hsw
   | minus => exact now_switch_body_minus hN hf hokf hn hb hdisj (hsupp rfl).1 hid dd hsw
