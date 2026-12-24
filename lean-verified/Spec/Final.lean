@@ -43,7 +43,7 @@ structure VocOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Pro
     S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev d.name) = d.args.length
   /-- The lets of the formula the front end pulls (those it inlines and those it keeps) have the
       arities of their parameters. -/
-  inl : ∀ p ∈ Efc.frontLets true f0, S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev p.1) = p.2
+  inl : ∀ p ∈ Efc.frontLets false f0, S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev p.1) = p.2
   obls : ∀ x ∈ o.tnf'.letNames, ∀ b : Bool,
     S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev ((if b then "Cau_" else "Sup_") ++ x)) =
       S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev x)
@@ -73,7 +73,7 @@ structure AdmOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out)
   rels : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e.val < o.l.rels.length
   lets : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ o.lf.lets, ev.e ≠ (strNames (fragNames sg f0 o) o.l.operators).ev d.name
   /-- nor of the lets the front end pulls (those it inlines included) -/
-  inl : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLets true f0,
+  inl : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLets false f0,
     ev.e ≠ (strNames (fragNames sg f0 o) o.l.operators).ev p.1
   obls : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ x ∈ o.tnf'.letNames, ∀ b : Bool,
     ev.e ≠ (fragNames sg f0 o).rel (Never.oblName x b)
@@ -92,7 +92,7 @@ def EndToEnd : Prop :=
   ∀ (Cau Sup : Set U32) (Adm : Paper.Trace S.voc.toSignature → Prop) (T : EF.Cmp → V → V → Prop),
     VocOk S sg f0 o → CmpsOk S sg f0 o tpv T → AdmOk S sg f0 o Adm →
     CauSup o.l Cau Sup → (∀ d ∈ o.lf.lets, (strNames (fragNames sg f0 o) o.l.operators).ev d.name ∉ Cau) →
-    (∀ p ∈ Efc.frontLets true f0, (strNames (fragNames sg f0 o) o.l.operators).ev p.1 ∉ Cau) →
+    (∀ p ∈ Efc.frontLets false f0, (strNames (fragNames sg f0 o) o.l.operators).ev p.1 ∉ Cau) →
     (∀ a b : Float, a.toBits = b.toBits → a = b) →
   ∀ φ : UFormula S.voc, formula (Front.liftN (strNames (fragNames sg f0 o) o.l.operators)) f0 = some φ →
     SoundEnforcer (readback S o.l prog kinds ws tpv) Cau Sup Adm φ

@@ -570,3 +570,14 @@ the equality. Outputs of `dump-ef` unchanged (337/337). Fragment 183 of 191.
 `HISTORICALLY`: `pushNegs` turns a positive `■_I g` into `¬⧫_I ¬g` in both compilers (the OCaml
 compiler used to compile a positive `■` to `true`, which under-enforced nokia `del-1-2`). This
 changes `dump-ef` on `del-1-2` only (2 of 337, OCaml and Lean agree). Fragment 185 of 191.
+
+Dead parameters in the verified fragment (`efc in-fragment`, `Fragment.build`): the OCaml
+`dropDeadParams` drops the parameters a let's body does not use and keeps the let's name, so
+the input's let `E(d, ds, e, i)` and the program's let `E(d, ds)` would share a name with two
+arities, which `Event.arity` rules out. The verified mode (`dropDead false`, `dropDeadRen`)
+renames a let that loses parameters (`E` → `E_dd`, `ddName`) and keeps the input's let as it
+is; the check is `dropOk` (`ddRel`: the formulas agree up to the renaming and the kept
+arguments, the dropped arguments are variables; the free variables agree; distinct let names;
+no event named `E_dd`). `frontLets` lists the lets before and after the drop. `efc dump-ef` and
+the other modes keep the OCaml drop (`dropDead true`), so their outputs are unchanged. Fragment
+186 of 191 (+1: 229).

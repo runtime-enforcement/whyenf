@@ -9,11 +9,11 @@ import Efc.Fragment
 open Efc
 
 /-- The result of extraction, or the error. -/
-def extracted (fixSince : Bool) (sg : Except String Sig) (sφ : Except String SFormula) :
+def extracted (fixSince : Bool) (sg : Except String Sig) (sφ : Except String SFormula) (drop := true) :
     IO (Except String (Sig × Enf.TNFormula)) := do
   let nf := (do
     let sg ← sg
-    let lf ← lformula fixSince true (← typeFormula sg (← sφ >>= Formula.init >>= convertVars))
+    let lf ← lformula fixSince drop (← typeFormula sg (← sφ >>= Formula.init >>= convertVars))
     let nf ← Enf.enforce sg Span.zero true lf
     pure (sg, nf))
   match nf with
@@ -126,9 +126,11 @@ def main (args : List String) : IO UInt32 := do
       let py ← match rest with
         | _ :: pf :: _ => some <$> IO.FS.readFile pf
         | _ => pure none
+      -- EFC_STRICT: the program of the verified fragment (`Fragment.build`)
+      let strict := (← IO.getEnv "EFC_STRICT").isSome
       let nf := (do
         let sg ← sg
-        let lf ← lformula fixSince true (← typeFormula sg (← sφ >>= Formula.init >>= convertVars))
+        let lf ← lformula fixSince (!strict) (← typeFormula sg (← sφ >>= Formula.init >>= convertVars))
         let nf ← Enf.enforce sg Span.zero true lf
         pure (sg, nf))
       match nf with
@@ -137,7 +139,6 @@ def main (args : List String) : IO UInt32 := do
         match ← (Enf.extract sg nf).run with
         | .error e => IO.eprintln e; return 1
         | .ok t =>
-          let strict := (← IO.getEnv "EFC_STRICT").isSome
           match EF.compileChecked sg py t strict >>= EF.Program.toString with
           | .ok s => IO.print s; return 0
           | .error e => IO.eprintln e; return 1
@@ -171,7 +172,8 @@ def main (args : List String) : IO UInt32 := do
     | "complexity" | "edg-dot" | "edg-dir" | "in-fragment" =>
       let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
       let dropMonotone := (← IO.getEnv "EFC_DROP_MONOTONE").isSome
-      match ← extracted fixSince sg sφ with
+      -- the verified fragment keeps the lets' parameters (`lformula … (drop := false)`)
+      match ← extracted fixSince sg sφ (drop := stage != "in-fragment") with
       | .error e => IO.eprintln e; return 1
       | .ok (sg, t) =>
         let py ← match stage, rest with
@@ -198,7 +200,7 @@ def main (args : List String) : IO UInt32 := do
           -- and does `lformula` pass its checks (`lformulaChecked`)?
           let lc := (do
             let f0 ← typeFormula sg (← sφ >>= Formula.init >>= convertVars)
-            pure (f0, ← lformulaChecked fixSince true f0))
+            pure (f0, ← lformulaChecked fixSince false f0))
           match lc with
           | .error e => IO.println s!"verified fragment: no ({e})"; return (0 : UInt32)
           | .ok (f0, lf) =>
@@ -211,7 +213,11 @@ def main (args : List String) : IO UInt32 := do
               if !EF.extraOk lf t' then
                 IO.println "verified fragment: no (a raised let has a type or a free variable)"; return 0
               if !StaticCheck.staticOk sf l pg sg t' lf f0 fixSince then
-                IO.println "verified fragment: no (a static check of the loaded program fails)"; return 0
+                let parts := [("orders", StaticCheck.ordersOk sf), ("calls", StaticCheck.callsOk sf),
+                  ("tp", StaticCheck.tpOk sf), ("events", StaticCheck.eventsOk sf lf f0 fixSince),
+                  ("windows", StaticCheck.windowsOk l), ("stages", StaticCheck.stagesOk sf sg t' pg f0),
+                  ("vars", StaticCheck.varsOk sf sg t' lf f0)]
+                IO.println s!"verified fragment: no (a static check of the loaded program fails: {(parts.filter (!·.2)).map (·.1)})"; return 0
               if !Never.neverOk sf l sg t' then
                 IO.println "verified fragment: no (an obligation never raised has a rule or a number in use)"; return 0
               if !RunCheck.namesOk l then
@@ -310,7 +316,8 @@ def main (args : List String) : IO UInt32 := do
         Enf.enforce sg Span.zero true lf)
     | "dump-lformula" =>
       let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
-      emit (do lformula fixSince true (← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars)))
+      let strict := (← IO.getEnv "EFC_STRICT").isSome
+      emit (do lformula fixSince (!strict) (← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars)))
     | _ => IO.eprintln s!"unknown stage {stage}"; return 2
   | _ =>
     IO.eprintln "usage: efc dump-STAGE FORMULA [SIG]\n       efc complexity FORMULA SIG [PY]\n       efc edg-dot FORMULA SIG OUT.dot\n       efc edg-dir FORMULA SIG DIR [PY]   (EFC_DROP_MONOTONE=1 for -drop-monotone-deps)"

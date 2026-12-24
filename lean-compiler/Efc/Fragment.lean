@@ -24,7 +24,7 @@ structure Out where
 
 /-- Compile and load. -/
 def build (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (py : Option String) (tnf : Enf.TNFormula) : Except String Out := do
-  let lf ← lformulaChecked fixSince true f0
+  let lf ← lformulaChecked fixSince false f0
   let pg ← EF.compileFront sg py lf tnf
   let tnf' ← EF.revalidate sg tnf true
   let (l, sf) ← (Load.loadGo pg).run {}
@@ -38,7 +38,7 @@ def checks (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (tnf : Enf.TNFormula) (
     ("the raised lets have no type and no free variable", EF.extraOk o.lf o.tnf'),
     ("the static checks of the loaded program", StaticCheck.staticOk o.sf o.l o.pg sg o.tnf' o.lf f0 fixSince),
     ("the names of the formula are numbered apart and plain",
-      NameCheck.nameOk o.sf o.l sg o.pg o.lf f0 tnf o.tnf' (frontNames true f0) fixSince),
+      NameCheck.nameOk o.sf o.l sg o.pg o.lf f0 tnf o.tnf' (frontNames false f0) fixSince),
     ("an obligation never raised has no rule and no number in use", Never.neverOk o.sf o.l sg o.tnf'),
     ("every relation has a name", RunCheck.namesOk o.l),
     ("_tp is unary", RunCheck.tpArOk o.l),

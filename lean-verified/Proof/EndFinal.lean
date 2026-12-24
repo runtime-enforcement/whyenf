@@ -19,7 +19,7 @@ theorem endToEnd : EndToEnd := by
   obtain ⟨O, hstab⟩ := hV.stable
   obtain ⟨lf', pg', t', l0, sf0⟩ := o
   simp only [Fragment.build] at hb
-  cases hlf : Efc.lformulaChecked fs true f0 with
+  cases hlf : Efc.lformulaChecked fs false f0 with
   | error e => simp [hlf, Bind.bind, Except.bind] at hb
   | ok lf' =>
   simp only [hlf, Bind.bind, Except.bind] at hb

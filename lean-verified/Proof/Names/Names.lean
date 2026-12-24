@@ -17,7 +17,11 @@ open EnfflashCore.Ext Trace Logic LoadProof
 theorem sanInj_spec {xs : List String} (h : NameCheck.sanInj xs = true) {x y : String} (hx : x ∈ xs)
     (hy : y ∈ xs) (e : EF.san x = EF.san y) : x = y := by
   unfold NameCheck.sanInj at h
-  have := List.all_eq_true.1 (List.all_eq_true.1 h x hx) y hy
+  have hx' : (x, EF.san x) ∈ xs.eraseDups.map fun x => (x, EF.san x) :=
+    List.mem_map_of_mem (List.mem_eraseDups.2 hx)
+  have hy' : (y, EF.san y) ∈ xs.eraseDups.map fun x => (x, EF.san x) :=
+    List.mem_map_of_mem (List.mem_eraseDups.2 hy)
+  have := List.all_eq_true.1 (List.all_eq_true.1 h _ hx') _ hy'
   simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at this
   rcases this with h | h
   · exact absurd e h

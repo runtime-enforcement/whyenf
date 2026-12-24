@@ -1324,3 +1324,17 @@ with a fresh variable equal to the term).
   **OCaml bug fix**; the 2 cmpef/cmpcore diffs, 64 and 300, are both `del-1-2`, and OCaml and Lean
   agree on the new output). Proofs: `Front/PushNegs.lean` (`Equiv.since … |>.neg`) and
   `Compiler/PushNegs.lean` (`Eqv.neg (Eqv.once I he)`, with `UFormula.historically` unfolded).
+- **Dead parameters with renaming** (186 of 191, +1: 229; also the first GDPR blocker). The
+  verified mode drops a let's dead parameters under a new name (`ddName`, `E_dd`) and keeps the
+  input's let, of its source arity (events have one arity per name). Proof:
+  `Front/DropDead.lean`. The invariant `DInv` between the structure of the input (`σ₁`) and that
+  of the output (`σ₂`): they agree but on the lets' names; the input's lets out of scope and the
+  output's (`W`) have no events; a let in scope has at its arguments the events its new version
+  has at the kept ones (`bnd`). `DR env φ ψ`: `ψ.fv ⊆ φ.fv` and `Rel σ₂ σ₁ φ ψ` wherever `DInv`
+  holds. `dd_form`/`dd_formula`/`dd_list` (mutual, on `ddForm`): the predicate case (`keepOnly`,
+  `evalList_unkeep`: dropped arguments are variables, covered), the let case (`body_rel`,
+  `dinv_extend`), aggregations (free variables equal, `fvS`). `drop_sem`: from `dropOk`, on a
+  structure without events of the lets' names (before and after), `ψ` means `φ`, `ψ.fv = φ.fv`.
+  `front_sound` (Chain) takes the drop as `passOk` (`m = true`) or `drop_sem` (`m = false`); the
+  end theorem and the static checks use `m = false`. No `sorry`, standard axioms.
+

@@ -43,7 +43,7 @@ include hok hA hp hk hflow hstab hι hcs
 /-- **The program loaded is a sound enforcer of the formula given**, its static loader facts checked. -/
 theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meaningOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
     {N : Names String V} {fs : Bool} {f0 : Efc.TyFormula} {tnf : Efc.Enf.TNFormula}
-    {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked fs true f0 = .ok lf)
+    {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked fs false f0 = .ok lf)
     {sg : Efc.Sig} {py : Option String} {tnf' : Efc.Enf.TNFormula} {pg : Efc.EF.Program}
     (hcf : Efc.EF.compileFront sg py lf tnf = .ok pg) (hrv : EF.revalidate sg tnf true = .ok tnf')
     {b : Span} {allowTable : Bool} {held : List Enf.LetD} {m : Enf.LetMap} {f : Enf.TF} {d : Enf.Deriv}
@@ -52,9 +52,9 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (harl : ∀ d ∈ lf.lets, S.voc.ι (N.ev d.name) = d.args.length)
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
-    (hinl : ∀ p ∈ Efc.frontLets true f0, S.voc.ι (N.ev p.1) = p.2)
-    (hLNi : ∀ p ∈ Efc.frontLets true f0, N.ev p.1 ∉ Cau)
-    (hAdmi : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLets true f0, ev.e ≠ N.ev p.1)
+    (hinl : ∀ p ∈ Efc.frontLets false f0, S.voc.ι (N.ev p.1) = p.2)
+    (hLNi : ∀ p ∈ Efc.frontLets false f0, N.ev p.1 ∉ Cau)
+    (hAdmi : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLets false f0, ev.e ≠ N.ev p.1)
     {M : EFNames V} (hF : FunTyped S l) (hfloat : ∀ a b : Float, a.toBits = b.toBits → a = b)
     (hNM : N = strNames M l.operators)
     (hops : ∀ k k' : U32, l.operators[k.val]? = l.operators[k'.val]? → (l.operators[k.val]?).isSome →
@@ -64,7 +64,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (hextra : EF.extraOk lf tnf' = true)
     (hL : Load.load pg = .ok l) {sf : Load.St} (hsf : (Load.loadGo pg).run {} = .ok (l, sf))
     (hstatic : StaticCheck.staticOk sf l pg sg tnf' lf f0 fs = true)
-    (hnameOk : NameCheck.nameOk sf l sg pg lf f0 tnf tnf' (Efc.frontNames true f0) fs = true)
+    (hnameOk : NameCheck.nameOk sf l sg pg lf f0 tnf tnf' (Efc.frontNames false f0) fs = true)
     (hιD : ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
       ∀ a, Dropped (pg.items.map EF.Item.defName) items a →
         S.voc.ι (toU32 (StaticCheck.staticOff sf sg tnf' pg f0 a.name)) = a.params.length)
@@ -109,7 +109,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
   subst hsf'
   simp only [NameCheck.nameOk, Bool.and_eq_true] at hnameOk
   obtain ⟨⟨⟨⟨hsan1, hsan2⟩, hnum⟩, hplain⟩, hipols⟩ := hnameOk
-  have hpi : ∀ p ∈ Efc.frontLetsAt fs true f0, p.1 ∈ lf.lets.map (·.name) ∨
+  have hpi : ∀ p ∈ Efc.frontLetsAt fs false f0, p.1 ∈ lf.lets.map (·.name) ∨
       p.1 ∉ (Efc.EF.letPols tnf).map (·.1) := by
     intro p hp
     have := List.all_eq_true.1 hipols p (Front.frontLetsAt_sub p hp)
@@ -119,19 +119,19 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     · refine .inr fun hm => ?_
       simp only [Bool.not_eq_true'] at h
       rw [List.contains_iff_mem.2 hm] at h; cases h
-  have hvar0 : Front.VarInj N {x | x ∈ (Efc.frontNames true f0).1} := by
+  have hvar0 : Front.VarInj N {x | x ∈ (Efc.frontNames false f0).1} := by
     subst hNM hM
     exact names_var hoksf h5 (fun x hx => mem_ys (mem_cand_front hx)) hsan1
-  have hvar : Front.VarInj N {x | x ∈ (Efc.frontNamesAt fs true f0).1} := fun x hx y hy e =>
+  have hvar : Front.VarInj N {x | x ∈ (Efc.frontNamesAt fs false f0).1} := fun x hx y hy e =>
     hvar0 x (Front.frontNamesAt_sub.1 x hx) y (Front.frontNamesAt_sub.1 y hy) e
-  have hev : EvInj N {e | e ∈ (Efc.frontNamesAt fs true f0).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)} := by
+  have hev : EvInj N {e | e ∈ (Efc.frontNamesAt fs false f0).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)} := by
     subst hNM hM
     refine EvInj.mono (names_ev hoksf h3 h4 h10 (fun e he => ?_) hsan2)
       (fun e he => List.mem_append.2 (he.imp_left (Front.frontNamesAt_sub.2 e)))
     have := List.all_eq_true.1 hnum e he
     simp only [Bool.or_eq_true, List.contains_iff_mem] at this
     exact this
-  have hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs true f0, N.ev p.1 ≠ e) →
+  have hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs false f0, N.ev p.1 ≠ e) →
       e ∈ plainEvents (readback S l prog kinds ws tpv) := by
     intro e he hne hne'
     obtain ⟨n0, hn0, rfl⟩ := formula_names f0 hφ e he

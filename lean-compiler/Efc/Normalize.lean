@@ -722,14 +722,115 @@ def F.inlList : List (F ν Unit) → List (F ν Unit)
   | f :: fs => F.inl f :: F.inlList fs
 end
 
-/-- `Lformula.make`. -/
-def lformula (fixSince moderate : Bool) (f : G ν) : Except String (LFormula ν) := do
+/-- The elements of `xs` whose position `keep` marks. -/
+def keepOnly {α : Type} : List Bool → List α → List α
+  | b :: k, x :: xs => if b then x :: keepOnly k xs else keepOnly k xs
+  | _, _ => []
+
+/-- The name a let gets when `dropDeadRen` drops some of its parameters. -/
+def ddName (r : String) : String := r ++ "_dd"
+
+/-- **`dropDeadParams` with renaming** (the verified fragment): a let that loses parameters is
+    renamed (`ddName`), so that the input's let keeps its arity and the program's let, of fewer
+    parameters, has a name of its own. `alive` maps a let in scope to its new name and the
+    parameters it keeps. -/
+partial def dropDeadRen (alive : AMap (String × List Bool)) (f : G ν) : G ν :=
+  let go := dropDeadRen alive
+  let form : Form ν Unit := match f.form with
+    | .TT | .FF | .eqConst .. | .pred' .. | .flet' .. => f.form
+    | .pred r ts => match alive.find r with
+      | some (r', keep) => .pred r' (keepOnly keep ts)
+      | none => f.form
+    | .flet r e vars body g =>
+      let body := go body
+      let keep := if Enftype.isSuppressable e || Enftype.isCausable e then vars.map fun _ => true
+        else
+          let used := fv body
+          vars.map fun (x, _) => used.any (VarLike.ident · == VarLike.ident x)
+      if keep.all id then .flet r e vars body (dropDeadRen (alive.set r (r, keep)) g)
+      else .flet (ddName r) e (keepOnly keep vars) body (dropDeadRen (alive.set r (ddName r, keep)) g)
+    | .agg s op x y g => .agg s op x y (go g)
+    | .top s op x y g => .top s op x y (go g)
+    | .neg g => .neg (go g)
+    | .and s gs => .and s (gs.map go)
+    | .or s gs => .or s (gs.map go)
+    | .imp s g h => .imp s (go g) (go h)
+    | .exists x g => .exists x (go g)
+    | .forall x g => .forall x (go g)
+    | .prev i g => .prev i (go g)
+    | .next i g => .next i (go g)
+    | .once i g => .once i (go g)
+    | .eventually i g => .eventually i (go g)
+    | .historically i g => .historically i (go g)
+    | .always i g => .always i (go g)
+    | .since s i g h => .since s i (go g) (go h)
+    | .until s i g h => .until s i (go g) (go h)
+    | .type g ty => .type (go g) ty
+    | .label s g => .label s (go g)
+  .mk form f.info
+
+/-- The parameters a let keeps (`dropDeadRen`): all if it is causable or suppressable, else those
+    free in its body `f'` (as `dropDeadRen` gives it). -/
+def ddKeep (e : Enftype) (vars : List (ν × Option Ty)) (f' : G ν) : List Bool :=
+  vars.map fun p => Enftype.isSuppressable e || Enftype.isCausable e || (fv f').any (VarLike.ident · == VarLike.ident p.1)
+
+mutual
+/-- **`b` is `a` with dead let parameters dropped** (the check of `dropDeadRen`, on formulas
+    without types, `pred'` and `flet'`): equal but for the lets of `env` (a let in scope: its name
+    in `b` and the parameters it keeps), whose uses keep those arguments; a let keeps the
+    parameters `ddKeep` gives and is renamed (`ddName`) if it loses some; a let body has its free
+    variables among its parameters, and an aggregation's body keeps its free variables. -/
+def ddRel (env : AMap (String × List Bool)) : G ν → G ν → Bool
+  | .mk f _, .mk f' _ => ddForm env f f'
+
+def ddForm (env : AMap (String × List Bool)) : Form ν Unit → Form ν Unit → Bool
+  | .TT, .TT | .FF, .FF => true
+  | .eqConst t c, .eqConst t' c' => t == t' && c == c'
+  | .pred r ts, .pred r' ts' => match env.find r with
+    | some (n, k) => r' == n && ts.length == k.length && ts' == keepOnly k ts &&
+      (keepOnly (k.map (!·)) ts).all Term.isAtom
+    | none => r' == r && ts' == ts
+  | .flet r e vs f g, .flet r' e' vs' f' g' =>
+    let k := ddKeep e vs f'
+    e == e' && ddRel env f f' && isSub (fv f) (vs.map (·.1)) && nodupB (vs.map (·.1)) &&
+      if k.all id then r' == r && vs' == vs && ddRel (env.set r (r, k)) g g'
+      else r' == ddName r && vs' == keepOnly k vs && ddRel (env.set r (ddName r, k)) g g'
+  | .agg s op x y f, .agg s' op' x' y' f' =>
+    s == s' && op == op' && x == x' && y == y' && ddRel env f f' && isSub (fv f) (fv f') && isSub (fv f') (fv f)
+  | .top s op x y f, .top s' op' x' y' f' =>
+    s == s' && op == op' && x == x' && y == y' && ddRel env f f' && isSub (fv f) (fv f') && isSub (fv f') (fv f)
+  | .neg f, .neg f' => ddRel env f f'
+  | .and s fs, .and s' fs' | .or s fs, .or s' fs' => s == s' && ddRelL env fs fs'
+  | .imp s f g, .imp s' f' g' => s == s' && ddRel env f f' && ddRel env g g'
+  | .exists x f, .exists x' f' | .forall x f, .forall x' f' => x == x' && ddRel env f f'
+  | .prev i f, .prev i' f' | .next i f, .next i' f' | .once i f, .once i' f'
+  | .eventually i f, .eventually i' f' | .historically i f, .historically i' f'
+  | .always i f, .always i' f' => i == i' && ddRel env f f'
+  | .since s i f g, .since s' i' f' g' | .until s i f g, .until s' i' f' g' =>
+    s == s' && i == i' && ddRel env f f' && ddRel env g g'
+  | .type f ty, .type f' ty' => ty == ty' && ddRel env f f'
+  | .label l f, .label l' f' => l == l' && ddRel env f f'
+  | _, _ => false
+
+def ddRelL (env : AMap (String × List Bool)) : List (G ν) → List (G ν) → Bool
+  | [], [] => true
+  | f :: fs, f' :: fs' => ddRel env f f' && ddRelL env fs fs'
+  | _, _ => false
+end
+
+/-- `dropDeadParams` if `drop` (as the OCaml compiler always does), else `dropDeadRen` (the
+    verified fragment, `Fragment.build`), which renames the lets that lose parameters. -/
+def dropDead (drop : Bool) (f : G ν) : G ν := if drop then dropDeadParams [] f else dropDeadRen [] f
+
+/-- `Lformula.make` (`drop`: run `dropDeadParams`; `unrollLet` is always moderate, as in the OCaml
+    compiler). -/
+def lformula (fixSince drop : Bool) (f : G ν) : Except String (LFormula ν) := do
   let origin := f
   let f := pushNegs true f
   let f ← convertVars f
   let f := (convertLets [] f).run' []
-  let f := dropDeadParams [] f
-  let f ← unrollLet moderate [] f
+  let f := dropDead drop f
+  let f ← unrollLet true [] f
   let f := acSimplify (simplify (pushQuants [] f))
   let (lets, f) ← pullLetsRun (F.inl (fixIf fixSince f))
   let f := acSimplify f
@@ -803,6 +904,17 @@ def F.hasPrimeL : List (F ν Unit) → Bool
   | [] => false
   | f :: fs => F.hasPrime f || F.hasPrimeL fs
 end
+
+/-- **`dropDeadRen` kept the meaning**, as the fragment checks it: `ddRel` on the formulas without
+    types, `pred'` and `flet'`; the free variables of `a` free in `b`; in `a`, lets of distinct names, no `pred'` or `flet'` (nor in `b`),
+    and no event named as a let's new name (`ddName`); the lets of `b` named as one of `a` or as
+    its new name. -/
+def dropOk (a b : TyFormula) : Bool :=
+  let a' := F.spec (erase a)
+  let b' := F.spec (erase b)
+  ddRel [] a' b' && isSub (fv a') (fv b') && nodupB (F.letNames a') && !F.hasPrime a' && !F.hasPrime b' &&
+    (F.letNames a').all (fun r => (fNames a').contains r && !(fNames a').contains (ddName r)) &&
+    (F.letNames b').all fun n => (F.letNames a').contains n || (F.letNames a').any (fun r => ddName r == n)
 
 mutual
 /-- An aggregation occurs. -/
@@ -976,18 +1088,21 @@ def pullChecks (fixSince : Bool) (f7 : TyFormula) : Except String Unit := do
   if !passOk g (acSimplify g) then throw "acSimplify changed the formula"
   if !(lets.all fun d => passOk d.body (acSimplify d.body)) then throw "acSimplify changed a let"
 
+/-- The check of the drop of dead parameters: a pass (`dropDeadParams`), or the renaming drop. -/
+def dropCheck (drop : Bool) (a b : TyFormula) : Bool := if drop then passOk a b else dropOk a b
+
 /-- **The checks of the verified fragment on `lformula`'s passes**: each pass but `pushNegs` and
-    `pushQuants` (proved) keeps the meaning as `passOk` checks it. -/
-def frontChecks (fixSince moderate : Bool) (f : TyFormula) : Except String Unit := do
+    `pushQuants` (proved) keeps the meaning as `passOk` checks it (`dropOk` for the renaming drop). -/
+def frontChecks (fixSince drop : Bool) (f : TyFormula) : Except String Unit := do
   if !oneTypeEach f then throw "a variable name has two types"
   let f1 := pushNegs true f
   let f2 ← convertVars f1
   if !passOk f1 f2 then throw "convertVars changed the meaning"
   let f3 := (convertLets [] f2).run' []
   if !passOk f2 f3 then throw "convertLets changed the formula"
-  let f4 := dropDeadParams [] f3
-  if !passOk f3 f4 then throw "dropDeadParams changed the formula"
-  let f5 ← unrollLet moderate [] f4
+  let f4 := dropDead drop f3
+  if !dropCheck drop f3 f4 then throw "dropDeadParams changed the formula"
+  let f5 ← unrollLet true [] f4
   if !passOk f4 f5 then throw "unrollLet changed the formula"
   if !oneTypeEach f5 then throw "a variable name has two types after unrollLet"
   let f6 := pushQuants [] f5
@@ -1020,9 +1135,9 @@ def frontOutOk (lf : LFormula TVar) : Bool :=
     lf.lets.all fun d => (fv d.body).all fun x => (d.args.map (·.1)).contains x
 
 /-- `lformula`, if its passes pass the fragment's checks. -/
-def lformulaChecked (fixSince moderate : Bool) (f : TyFormula) : Except String (LFormula TVar) := do
-  frontChecks fixSince moderate f
-  let lf ← lformula fixSince moderate f
+def lformulaChecked (fixSince drop : Bool) (f : TyFormula) : Except String (LFormula TVar) := do
+  frontChecks fixSince drop f
+  let lf ← lformula fixSince drop f
   if !cleanOk lf then throw "a bound variable is not unique"
   if !frontOutOk lf then throw "a let is left in the formula, or a body uses a later let"
   pure lf
@@ -1032,13 +1147,13 @@ def lformulaChecked (fixSince moderate : Bool) (f : TyFormula) : Except String (
     name (free in the formula `pullLets` reads, of the lets, and of the lets it reads, inlined or
     kept), and the lets it reads with their arities.  The proofs ask the numbering of names to be
     injective on these lists only. -/
-def frontStages (fixSince moderate : Bool) (f : TyFormula) :
+def frontStages (fixSince drop : Bool) (f : TyFormula) :
     Except String (List String × List String × List (String × Nat)) := do
   let f1 := pushNegs true f
   let f2 ← convertVars f1
   let f3 := (convertLets [] f2).run' []
-  let f4 := dropDeadParams [] f3
-  let f5 ← unrollLet moderate [] f4
+  let f4 := dropDead drop f3
+  let f5 ← unrollLet true [] f4
   let f6 := pushQuants [] f5
   let f7 := acSimplify (simplify f6)
   let f8 := fixIf fixSince f7
@@ -1047,30 +1162,33 @@ def frontStages (fixSince moderate : Bool) (f : TyFormula) :
     lets.map (·.body) ++ lets.map (acSimplify ·.body)
   let vars := fs.flatMap (fun h => (F.allVars h).map (·.1) ++ (F.allVars (F.spec (Efc.erase h)) : List String)) ++
     lets.flatMap (·.args.map (·.1.1)) ++ F.primeVars [] f8
+  -- the lets before and after the drop of dead parameters
+  let ls := F.letArs (F.spec (erase f3)) ++ F.letArs (F.spec (erase f4))
   pure (vars, F.freeEv f7 ++ F.freeEv f8 ++ lets.map (·.name) ++ (F.letArs f8).map (·.1) ++
-    F.freeEv (F.inl f8) ++ fNames f8, F.letArs f8)
+    F.freeEv (F.inl f8) ++ fNames f8 ++ ls.map (·.1) ++ fNames (F.spec (erase f3)) ++
+    (F.letNames (F.spec (erase f3))).map ddName, F.letArs f8 ++ ls)
 
 /-- The variable names and the event names of the front end (`frontStages`). -/
-def frontNamesAt (fixSince moderate : Bool) (f : TyFormula) : List String × List String :=
-  match frontStages fixSince moderate f with
+def frontNamesAt (fixSince drop : Bool) (f : TyFormula) : List String × List String :=
+  match frontStages fixSince drop f with
   | .ok r => (r.1, r.2.1)
   | .error _ => ([], [])
 
 /-- **The lets of the formula `pullLets` reads**, with the number of their parameters: those it
     inlines and those it keeps. -/
-def frontLetsAt (fixSince moderate : Bool) (f : TyFormula) : List (String × Nat) :=
-  match frontStages fixSince moderate f with
+def frontLetsAt (fixSince drop : Bool) (f : TyFormula) : List (String × Nat) :=
+  match frontStages fixSince drop f with
   | .ok r => r.2.2
   | .error _ => []
 
 /-- The names of the front end, with and without `fixSince`. -/
-def frontNames (moderate : Bool) (f : TyFormula) : List String × List String :=
-  let a := frontNamesAt false moderate f
-  let b := frontNamesAt true moderate f
+def frontNames (drop : Bool) (f : TyFormula) : List String × List String :=
+  let a := frontNamesAt false drop f
+  let b := frontNamesAt true drop f
   (a.1 ++ b.1, a.2 ++ b.2)
 
 /-- The lets of the front end, with and without `fixSince`. -/
-def frontLets (moderate : Bool) (f : TyFormula) : List (String × Nat) :=
-  frontLetsAt false moderate f ++ frontLetsAt true moderate f
+def frontLets (drop : Bool) (f : TyFormula) : List (String × Nat) :=
+  frontLetsAt false drop f ++ frontLetsAt true drop f
 
 end Efc

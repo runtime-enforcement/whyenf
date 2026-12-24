@@ -82,7 +82,7 @@ theorem mem_cand_arg {sg : Efc.Sig} {tnf' : Enf.TNFormula} {lf : Efc.LFormula Ef
   exact .inl (.inl (.inr this))
 
 theorem mem_cand_front {sg : Efc.Sig} {tnf' : Enf.TNFormula} {lf : Efc.LFormula Efc.TVar} {f0 : Efc.TyFormula}
-    {x : String} (hx : x ∈ (Efc.frontNames true f0).1) : EF.san x ∈ ysCand sg tnf' lf f0 := by
+    {x : String} (hx : x ∈ (Efc.frontNames false f0).1) : EF.san x ∈ ysCand sg tnf' lf f0 := by
   unfold StaticCheck.ysCand
   simp only [List.mem_append]
   exact .inl (.inr (List.mem_map.2 ⟨x, hx, rfl⟩))
@@ -101,7 +101,7 @@ theorem relD_eq {sf : Load.St} {sg : Efc.Sig} {tnf' : Enf.TNFormula} {pg : EF.Pr
     (hst : EF.compileStages sg tnf' = .ok (items, pc, known)) :
     relD sf sg tnf' pg f0 =
       (itemRelNames items ++ itemRelNames pg.items ++ StaticCheck.csNames tnf' ++
-        (Efc.frontNames true f0).2.map EF.san).filter
+        (Efc.frontNames false f0).2.map EF.san).filter
         fun n => (sf.numbers.find n).isNone := by
   unfold StaticCheck.relD; rw [hst]; rfl
 
@@ -115,7 +115,7 @@ theorem mem_relD_cs {sf : Load.St} {sg : Efc.Sig} {tnf' : Enf.TNFormula} {pg : E
 
 /-- The event names of the front end are numbered by the loader or listed. -/
 theorem mem_relD_front {sf : Load.St} {sg : Efc.Sig} {tnf' : Enf.TNFormula} {pg : EF.Program} {f0 : Efc.TyFormula}
-    {n : String} (hn : n ∈ (Efc.frontNames true f0).2) :
+    {n : String} (hn : n ∈ (Efc.frontNames false f0).2) :
     (sf.numbers.find (EF.san n)).isSome ∨ EF.san n ∈ relD sf sg tnf' pg f0 := by
   by_cases h : (sf.numbers.find (EF.san n)).isSome
   · exact .inl h
@@ -215,7 +215,7 @@ theorem static_events {S : EnfflashCore.Sem V} {sf : Load.St} {lf : Efc.LFormula
     {fs : Bool} (hc : StaticCheck.eventsOk sf lf f0 fs = true) {off : String → ℕ} {Ys : List String}
     {N : Names String V} (hN : ∀ x, N.ev x = (mkNames sf off Ys).rel (EF.san x))
     {φ : UFormula S.voc} (hφ : formula (liftN N) f0 = some φ) :
-    ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs true f0, N.ev p.1 ≠ e) →
+    ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs false f0, N.ev p.1 ≠ e) →
       ∃ n, (sf.numbers.find n).isSome ∧ sf.orders.find n = none ∧ e = (mkNames sf off Ys).rel n := by
   intro e he hne hne'
   obtain ⟨n, hn, rfl⟩ := formula_names f0 hφ e he

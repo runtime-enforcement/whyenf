@@ -70,7 +70,7 @@ def csNames (tnf' : Enf.TNFormula) : List String :=
 def relD (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (pg : EF.Program) (f0 : TyFormula) : List String :=
   ((match EF.compileStages sg tnf' with
     | .ok (items, _, _) => itemRelNames items ++ itemRelNames pg.items
-    | .error _ => []) ++ csNames tnf' ++ (frontNames true f0).2.map EF.san).filter
+    | .error _ => []) ++ csNames tnf' ++ (frontNames false f0).2.map EF.san).filter
       fun n => (sf.numbers.find n).isNone
 
 /-- Their numbers: from `sf.names.size` up, in order; all others share the next one. -/
@@ -81,7 +81,7 @@ def staticOff (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (pg : EF.Program)
 def ysCand (sg : Sig) (tnf' : Enf.TNFormula) (lf : LFormula TVar) (f0 : TyFormula) : List String :=
   ["_start"] ++ (List.range (stagesMax sg tnf')).map fname ++
     lf.lets.flatMap (fun d => d.args.map fun a => EF.san a.1.1) ++
-    (frontNames true f0).1.map EF.san ++
+    (frontNames false f0).1.map EF.san ++
     match EF.compileStages sg tnf' with
     | .ok (items, perClause, known) =>
       items.flatMap itemNames ++
@@ -111,7 +111,8 @@ def cauSupOk (sf : Load.St) (tnf' : Enf.TNFormula) : Bool :=
 
 /-- Each event name of the formula is a let's, or is numbered and has no column order. -/
 def eventsOk (sf : Load.St) (lf : LFormula TVar) (f0 : TyFormula) (fs : Bool) : Bool :=
-  (fNames f0).all fun n => lf.lets.any (·.name == n) || (frontLetsAt fs true f0).any (·.1 == n) ||
+  let fl := frontLetsAt fs false f0
+  (fNames f0).all fun n => lf.lets.any (·.name == n) || fl.any (·.1 == n) ||
     ((sf.numbers.find (EF.san n)).isSome && (sf.orders.find (EF.san n)).isNone)
 
 /-- The windows fit in `u32`/`u64`. -/
