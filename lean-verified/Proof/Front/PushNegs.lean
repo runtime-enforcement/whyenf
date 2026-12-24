@@ -171,9 +171,10 @@ theorem form_push : ∀ (f : Efc.Form ν Unit) (p : Bool) {φ : UFormula S.voc},
     · obtain ⟨x', hx', ex⟩ := formula_push a false hx
       refine ⟨_, by simp only [Efc.pushNegs, Bool.false_eq_true, if_false, formula, form, hx', hI]; rfl, ?_⟩
       exact (Equiv.since _ (Equiv.refl _) ex).trans (neg_neg _).symm
-    · obtain ⟨x', hx', ex⟩ := formula_push a true hx
+    · -- `historically i a` is `¬once i ¬a`
+      obtain ⟨x', hx', ex⟩ := formula_push a false hx
       refine ⟨_, by simp only [Efc.pushNegs, if_true, formula, form, hx', hI]; rfl, ?_⟩
-      exact (Equiv.since _ (Equiv.refl _) ex.neg).neg
+      exact (Equiv.since _ (Equiv.refl _) ex).neg
   | .always i a, p, φ, h => by
     simp only [form, Option.bind_eq_bind] at h
     obtain ⟨I, hI, h⟩ := bind_some h

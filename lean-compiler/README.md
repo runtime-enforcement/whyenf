@@ -566,3 +566,7 @@ let (it used to need `probeFilter`, and to be refused if it also occurs negative
 compiler's wildcard for such a guard (e.g. `ds_deletion_request(d, i, _)` for
 `ds_deletion_request(d, i, owner(d, i))`) over-approximates the let; the strict program keeps
 the equality. Outputs of `dump-ef` unchanged (337/337). Fragment 183 of 191.
+
+`HISTORICALLY`: `pushNegs` turns a positive `■_I g` into `¬⧫_I ¬g` in both compilers (the OCaml
+compiler used to compile a positive `■` to `true`, which under-enforced nokia `del-1-2`). This
+changes `dump-ef` on `del-1-2` only (2 of 337, OCaml and Lean agree). Fragment 185 of 191.

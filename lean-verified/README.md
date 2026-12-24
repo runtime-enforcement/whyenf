@@ -1316,3 +1316,11 @@ with a fresh variable equal to the term).
   `kept_now_means` loses `hexc` (exact ⇒ minus) and `KindOf` loses `ex → isFilter`.
   cmpef/cmpcore 337/0 (non-strict output unchanged), GDPR 3/3 same; axioms of `endToEnd`
   standard, no `sorry`.
+- **`HISTORICALLY` as `¬ONCE ¬`** (185 of 191, +2: nokia `del-1-2`; a third, `event_platform`,
+  was already in but took 112 s against the script's 120 s timeout, now 400 s). **Compiler change
+  (both compilers, all modes):** `pushNegs` turns a positive `■_I g` into `¬⧫_I ¬g`, as it
+  already did for a negative one (`⧫_I ¬g`). There is no historically switch, and the OCaml
+  compiler compiled a positive `■` to `true`, so the old program under-enforced `del-1-2` (an
+  **OCaml bug fix**; the 2 cmpef/cmpcore diffs, 64 and 300, are both `del-1-2`, and OCaml and Lean
+  agree on the new output). Proofs: `Front/PushNegs.lean` (`Equiv.since … |>.neg`) and
+  `Compiler/PushNegs.lean` (`Eqv.neg (Eqv.once I he)`, with `UFormula.historically` unfolded).

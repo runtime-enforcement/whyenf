@@ -1413,7 +1413,8 @@ module Make
         | Next (i, f) -> let f' = aux true f in if p then Next (i, f') else Neg { f with form = Next (i, f') }
         | Once (i, f) -> let f' = aux true f in if p then Once (i, f') else Neg { f with form = Once (i, f') }
         | Eventually (i, f) -> if p then Eventually (i, aux true f) else Always (i, aux false f)
-        | Historically (i, f) -> if p then Historically (i, aux true f) else Once (i, aux false f)
+        (* historically i f is not (once i (not f)): a once table, as there is no historically switch *)
+        | Historically (i, f) -> if p then Neg { f with form = Once (i, aux false f) } else Once (i, aux false f)
         | Always (i, f) -> if p then Always (i, aux true f) else Eventually (i, aux false f)
         | Since (s, i, f, g) ->
           if p then Since (s, i, aux true f, aux true g)

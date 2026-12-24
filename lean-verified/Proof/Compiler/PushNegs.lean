@@ -227,14 +227,15 @@ theorem pushNegsCore_sound : ∀ (g : Efc.Form Efc.TVar Unit) (u : Unit) (p : Bo
     · exact ⟨_, by simp [Efc.pushNegs, formula, form, hI, h', UFormula.alwaysI], Eqv.neg (Eqv.eventually I he.flip)⟩
     · exact ⟨_, by simp [Efc.pushNegs, formula, form, hI, h'], Eqv.eventually I he⟩
   | .historically i g, u, p, hp => by
-    have i1 := pushNegs_sound g p hp
+    -- `historically i g` becomes `¬once i ¬g`
+    have i1 := pushNegs_sound g false hp
     refine ⟨by cases p <;> simpa [Efc.pushNegs, Efc.F.plain, Efc.Form.plain] using i1.1, fun φ hφ => ?_⟩
     simp only [formula, form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hφ
     obtain ⟨I, hI, φg, hφg, rfl⟩ := hφ
     obtain ⟨φ', h', he⟩ := i1.2 φg hφg
     cases p
     · exact ⟨_, by simp [Efc.pushNegs, formula, form, hI, h'], (Eqv.dneg _).trans (Eqv.once I he)⟩
-    · exact ⟨_, by simp [Efc.pushNegs, formula, form, hI, h'], Eqv.historically I he⟩
+    · exact ⟨_, by simp [Efc.pushNegs, formula, form, hI, h', UFormula.historically], Eqv.neg (Eqv.once I he)⟩
   | .always i g, u, p, hp => by
     have i1 := pushNegs_sound g p hp
     refine ⟨by cases p <;> simpa [Efc.pushNegs, Efc.F.plain, Efc.Form.plain] using i1.1, fun φ hφ => ?_⟩

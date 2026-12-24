@@ -13,9 +13,9 @@ y=0; n=0
 while IFS=$'\t' read -r f sig fn; do
   [ -z "$sig" ] && continue
   la=(); [ -n "$fn" ] && la=("$fn")
-  timeout 120 $EFC dump-ef $f $sig "${la[@]}" > $T/p.ef 2>/dev/null < /dev/null || continue
+  timeout 400 $EFC dump-ef $f $sig "${la[@]}" > $T/p.ef 2>/dev/null < /dev/null || continue
   grep -q "^event\|^rule" $T/p.ef || continue
-  r=$(timeout 120 $EFC in-fragment $f $sig "${la[@]}" 2>&1 < /dev/null | head -1)
+  r=$(timeout 400 $EFC in-fragment $f $sig "${la[@]}" 2>&1 < /dev/null | head -1)
   case "$r" in *": yes"*) y=$((y+1));; *) n=$((n+1)); echo "$f $r" >> $T/no.txt;; esac
 done < <(python3 lean-compiler/test/pairs.py)
 echo "fragment: yes=$y no=$n"

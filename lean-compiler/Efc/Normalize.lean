@@ -107,7 +107,8 @@ def pushNegs (p : Bool) : G ν → G ν
     | .next i g => let g' := pushNegs true g; if p then .next i g' else .neg (.mk (.next i g') g.info)
     | .once i g => let g' := pushNegs true g; if p then .once i g' else .neg (.mk (.once i g') g.info)
     | .eventually i g => if p then .eventually i (pushNegs true g) else .always i (pushNegs false g)
-    | .historically i g => if p then .historically i (pushNegs true g) else .once i (pushNegs false g)
+    -- `historically i g` is `¬once i ¬g` (a `once` table: there is no `historically` switch)
+    | .historically i g => if p then .neg (.mk (.once i (pushNegs false g)) g.info) else .once i (pushNegs false g)
     | .always i g => if p then .always i (pushNegs true g) else .eventually i (pushNegs false g)
     | .since s i g h =>
       if p then .since s i (pushNegs true g) (pushNegs true h)
