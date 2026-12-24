@@ -799,6 +799,56 @@ theorem items_agg_out : ∀ {its : List EF.Item} {acc acc' : ItemsAcc} {s t sf :
     · obtain ⟨df, hm, hdo⟩ := items_agg_out h2 (s1 hs).2.1 hf d hd
       exact ⟨df, hm, aggOf_mono s1 (List.prefix_refl _) hdo⟩
 
+/-- What the loader makes of a table operator `d` (`.top`): an aggregation of its clause over
+    the Python operator of its function, with its terms, groups and results. -/
+def TopOf (s0 sf : St) (ops : List Core.Operator) (d : EF.TopLet) : Core.Def → Prop
+  | .agg p f as gs vs body => sf.numbers.find d.name = some p ∧ ops[f]? = some (.python d.fn) ∧
+      LoadedIn s0 sf d.clause [] body ∧
+      (∃ bv, (bv.all d.bodyVars.contains && d.bodyVars.all bv.contains) = true ∧ ColsIs sf bv vs) ∧
+      TermIs.TermsIs sf d.args as ∧ ColsIs sf d.groups gs ∧
+      (∃ o, aggOrder d.name d.columns d.groups d.results = .ok o ∧ sf.orders.find d.name = some o) ∧
+      sf.rels[p]? = some (.rows d.columns.length false)
+  | _ => False
+
+theorem topOf_mono {s0 s0' sf : St} (h0 : Step s0' s0) {ops ops' : List Core.Operator}
+    (hops : ops <+: ops') {d : EF.TopLet} {df : Core.Def} (h : TopOf s0 sf ops d df) : TopOf s0' sf ops' d df := by
+  cases df <;> simp only [TopOf] at h ⊢
+  obtain ⟨h1, h2, h3, h4⟩ := h
+  obtain ⟨l, rfl⟩ := hops
+  exact ⟨h1, by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.1 h2).1]; exact h2,
+    loadedIn_mono h0 (Step.refl sf) h3, h4⟩
+
+theorem item_top_out {acc acc' : ItemsAcc} {d : EF.TopLet} {s t sf : St}
+    (h : Runs (item acc (.top d)) s acc' t) (hs : Ok s) (hf : Step t sf) :
+    ∃ df, acc'.defs.toList = acc.defs.toList ++ [df] ∧ TopOf s sf acc'.operators.toList d df := by
+  have hst := item_step h
+  have hle : Le t sf := (hf (hst hs).2.1).1
+  simp only [item] at h
+  obtain ⟨⟨df, rs⟩, t1, h1, h2⟩ := runs_bind h
+  obtain ⟨rfl, rfl⟩ := runs_pure h2
+  obtain ⟨p, as, gs, vs, cb, o, rfl, hp, hl, ⟨bv, hbv, hcb⟩, has, hgs, ho, hof, hrel⟩ := aggregation_full h1 hs
+  refine ⟨_, Array.toList_push .., hle.numbers _ _ hp, ?_, loadedIn_mono (Step.refl _) hf hl,
+    ⟨bv, hbv, cols_le hle hcb⟩, has sf hle, cols_le hle hgs, ⟨o, ho, ?_⟩, hle.rels _ _ hrel⟩
+  · simp
+  · rw [(hf (hst hs).2.1).2.2]; exact hof
+
+/-- **Every table operator item is loaded into a definition with its operator.** -/
+theorem items_top_out : ∀ {its : List EF.Item} {acc acc' : ItemsAcc} {s t sf : St},
+    Runs (items its acc) s acc' t → Ok s → Step t sf → ∀ d, EF.Item.top d ∈ its →
+      ∃ df ∈ acc'.defs.toList, TopOf s sf acc'.operators.toList d df
+  | [], _, _, _, _, _, _, _, _, d, hd => by simp at hd
+  | it :: its, acc, acc', s, t, sf, h, hs, hf, d, hd => by
+    simp only [items] at h
+    obtain ⟨a, t1, h1, h2⟩ := runs_bind h
+    have s1 := item_step h1
+    have s2 := items_step h2
+    rcases List.mem_cons.1 hd with rfl | hd
+    · obtain ⟨df, hdefs, hdo⟩ := item_top_out h1 hs (s2.trans hf)
+      refine ⟨df, (items_prefix h2).subset (by rw [hdefs]; simp), ?_⟩
+      exact topOf_mono (Step.refl _) (items_ops_prefix h2) hdo
+    · obtain ⟨df, hm, hdo⟩ := items_top_out h2 (s1 hs).2.1 hf d hd
+      exact ⟨df, hm, topOf_mono s1 (List.prefix_refl _) hdo⟩
+
 theorem rmOf_mono {s0 s0' sf : St} (h0 : Step s0' s0) (r : Option EF.EClause) (rm : Option Core.Clause)
     (h : RmOf s0 sf r rm) : RmOf s0' sf r rm := by
   cases r <;> cases rm <;> simp only [RmOf] at h ⊢

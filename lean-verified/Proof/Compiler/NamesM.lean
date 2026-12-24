@@ -198,13 +198,12 @@ theorem ordE_cmp {sf : Load.St} (hok : Ok sf) {off : String → ℕ} {Xs : List 
   (ordE_rel (Xs := Xs) hok hoff hoffb horders (Load.cmpName op)).trans (hco op)
 
 /-- **The compiler's names from the program's**: each name is the program's number of its
-    sanitized form, an aggregation that of the engine's operator of it among `ops` (table
-    operators are not numbered here). -/
+    sanitized form, an aggregation or a table operator that of the engine's operator of it among `ops`. -/
 def namesOf (M : EFNames V) (ops : List Core.Operator := []) : Names Efc.TVar V where
   ev e := M.rel (EF.san e)
   fn := M.fn
   agg := aggNum ops
-  op _ := toU32 0
+  op := topNum ops
   var x := M.var (EF.san x.1)
   dom d := M.val (EF.domToEf d)
 

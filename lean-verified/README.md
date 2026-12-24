@@ -1270,3 +1270,15 @@ with a fresh variable equal to the term).
   stages, the instances' variables (`F.primeVars`) among the variables and `F.freeEv (F.inl f8)`,
   `fNames f8` among the event names. cmpef/cmpcore 337/0; axioms of `endToEnd` standard, no
   `sorry`.
+- **Table operator lets proved** (`Compiler/TopLet.lean`; 164 of 191, +6: `dbscan` ×2,
+  `grubbs` ×2, `52_grubbs`, `83_afun_result_order`). A let whose body is a table operator
+  `[ȳ] <- fn(t̄; ḡ; φ)` (`.top`) now passes the front end (`F.aggPlain` accepts `.top`) and
+  `aggLetOk` checks its switch as it does an aggregation's: function, terms (`Term.beqList`),
+  groups and results, results distinct and none a group (after `san`), one parameter per group
+  and result, guards binding the free variables of `φ`. **Spec change:** a table operator `fn`
+  is numbered as the program's first Python operator `fn` (`topNum`, `strNames M ops`; it was
+  `0`), as `aggNum` numbers aggregations; `VocOk.ops` (equal operators mean the same) is
+  unchanged. Proof: `top_let_compiled` follows `agg_let_compiled` with a list of result
+  columns (`rebuildAgg_top`, `rebuildTable_top`, `compileLet_top`, `kept_top_ref`, the loader's
+  `TopOf`/`items_top_out` in `load_full`, and the existing `top_def_means`). cmpef/cmpcore
+  337/0, GDPR 3/3 same; axioms of `endToEnd` standard, no `sorry`.

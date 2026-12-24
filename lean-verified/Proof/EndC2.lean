@@ -163,7 +163,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
   rw [hrv] at hrv2; cases hrv2
   have hon : EF.oblNamesOk tnf' = true := by
     obtain ⟨-, -, -, -, -, -, -, -, -, -, hon, -⟩ := hchk; exact hon
-  obtain ⟨s0, sf', hok0, hstep, hoksf, hrels, -, hitems, hordl, haggl, -, -, -, hwl, hrun'⟩ := load_full hL
+  obtain ⟨s0, sf', hok0, hstep, hoksf, hrels, -, hitems, hordl, haggl, htopl, -, -, -, hwl, hrun'⟩ := load_full hL
   have hsf' : sf' = sf := by rw [hsf] at hrun'; cases hrun'; rfl
   subst hsf'
   obtain ⟨-, -, -, items, -, hord, hnd, hkept, hid, hid2, -, hst0, hnonlet, hndp, hcore⟩ := compile_ref_dropped (S := S) hcomp
@@ -265,7 +265,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
       hReord hrels hitems hwl hw hiref hSameI hrows hnum hτ (extItems_τ _ _ _) hordl hΓ
       (fun a x hx hne => mkNames_rel_unique (D := DO) hoksf hoff hoffb hDO (hnumCS x hx).1 hne)
       (fun a x hx hne => mkNames_rel_unique (D := DO) hoksf hoff hoffb hDO (hnumCS x hx).2 hne)
-      (fun _ => rfl) hops (fun d hd tl htl => compileFront_agg hcf hrv hd htl) haggl
+      (fun _ => rfl) (fun _ => rfl) hops (fun d hd tl htl => compileFront_agg hcf hrv hd htl) haggl htopl
       (fun n o hn ho i ds => (hnumO n o hn ho i ds).trans Iff.rfl)
       hd hB (fun x hx z hz e => hvar _ (((frontNames_lf hlf).2.1 d hd).1 x hx) _
         (((frontNames_lf hlf).2.1 d hd).1 z hz) e)

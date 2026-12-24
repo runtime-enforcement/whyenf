@@ -323,6 +323,13 @@ theorem formula_beq_agg :
       try subst hy
       simp only [Efc.F.aggPlain] at ha
       simp only [formula, form, term_beq hN _ _ hx, formula_beq hN _ _ hb ha]
+    | top s op x y b =>
+      cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+      obtain ⟨⟨⟨⟨rfl, rfl⟩, hx⟩, hy⟩, hb⟩ := h
+      try rw [tvars_beq hy]
+      try subst hy
+      simp only [Efc.F.aggPlain] at ha
+      simp only [formula, form, terms_beq' hN hx, formula_beq hN _ _ hb ha]
     | _ => simp [Efc.F.aggPlain] at ha
 
 /-- **Equal let bodies mean the same**, plain or one aggregation. -/

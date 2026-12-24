@@ -1008,6 +1008,7 @@ def letsScoped : List (LetDef TVar) → Bool
     lifted). -/
 def F.aggPlain {ι : Type} : F ν ι → Bool
   | .mk (.agg _ _ _ _ g) _ => g.plain
+  | .mk (.top _ _ _ _ g) _ => g.plain
   | _ => false
 
 /-- What the proof of the front end's output needs: `cleanOk`, no aggregation or let left in the

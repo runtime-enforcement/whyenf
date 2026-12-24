@@ -546,3 +546,8 @@ name), distinct let names, and no let named as a free event. `frontStages` adds 
 the stages, `F.primeVars` (the instances' variables, `instVars`) to the variables and
 `F.freeEv (F.inl f8)`, `fNames f8` to the event names. Outputs unchanged (337/337). Fragment 158
 of 191.
+
+Table operator lets: `F.aggPlain` accepts a let body `.top ys fn ts gs φ` with `φ` plain, and
+`aggLetOk` checks a `.top` switch against it (function, terms, groups, results; results
+distinct and not groups after `san`; one parameter per group and result; the guards bind the
+free variables of `φ`). Outputs unchanged (337/337). Fragment 164 of 191.

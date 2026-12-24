@@ -98,6 +98,13 @@ theorem formula_occ_body (f : Efc.Enf.TF) (p : Bool) {φ : UFormula S.voc} (h : 
       simp only [Option.some.injEq] at h; subst h
       exact ⟨formula_occ g true hx hp (fun rq hr => ho rq (by simp [Efc.EF.F.occs, Efc.EF.Form.occs, hr])),
         formula_occ g false hx hp (fun rq hr => ho rq (by simp [Efc.EF.F.occs, Efc.EF.Form.occs, hr]))⟩
+    | top ys op ts gs g =>
+      simp only [Efc.F.aggPlain] at hp
+      simp only [formula, form, Option.bind_eq_bind] at h
+      obtain ⟨x, hx, h⟩ := bind_some h
+      simp only [Option.some.injEq] at h; subst h
+      exact ⟨formula_occ g true hx hp (fun rq hr => ho rq (by simp [Efc.EF.F.occs, Efc.EF.Form.occs, hr])),
+        formula_occ g false hx hp (fun rq hr => ho rq (by simp [Efc.EF.F.occs, Efc.EF.Form.occs, hr]))⟩
     | _ => simp [Efc.F.aggPlain] at hp
 
 theorem conj_occ : ∀ (fs : List Efc.Enf.TF) (p : Bool) {φ : UFormula S.voc}, conj N fs = some φ →

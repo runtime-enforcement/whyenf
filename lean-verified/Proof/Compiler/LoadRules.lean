@@ -274,6 +274,7 @@ theorem load_full {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l)
       (∀ it ∈ pg.items, (∃ d ∈ l.prog.defs, DefOf s0 sf it d) ∨ FilterOf s0 sf it) ∧
       (∀ n o, sf.orders.find n = some o → ∃ it ∈ pg.items, aggName it = some n) ∧
       (∀ d, EF.Item.agg d ∈ pg.items → ∃ df ∈ l.prog.defs, AggOf s0 sf l.operators d df) ∧
+      (∀ d, EF.Item.top d ∈ pg.items → ∃ df ∈ l.prog.defs, TopOf s0 sf l.operators d df) ∧
       SecsOf s0 sf l.prog.excuses pg.rules.toArray pg.sections.flatten l.prog.sections ∧
       l.prog.excuses[0]? = some [] ∧
       (∀ i < pg.rules.length, i ∈ pg.sections.flatten.flatMap (·.2)) ∧
@@ -320,7 +321,7 @@ theorem load_full {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l)
   obtain ⟨hpre, -, l, hsecs, hfrom⟩ := sectionList_out hok6 (by simp) h13
   have hwin := items_windows h11 hok5 s7
   refine ⟨t5, t7, hok5, s6.trans s7, (s7 hok6).2.1, by rw [← hl], fun d hd => ?_, fun it hit => ?_,
-    fun n o hn => ?_, fun d hd => ?_, ?_, ?_, hin', by rw [← hl]; simpa using hwin, by rw [hsf]; exact hr⟩
+    fun n o hn => ?_, fun d hd => ?_, fun d hd => ?_, ?_, ?_, hin', by rw [← hl]; simpa using hwin, by rw [hsf]; exact hr⟩
   · rw [← hl] at hd
     rcases o1 d hd with hd' | r'
     · simp at hd'
@@ -332,6 +333,8 @@ theorem load_full {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l)
     · exact aggOrders_mem hos n o h
   · rw [← hl]
     exact items_agg_out h11 hok5 s7 d hd
+  · rw [← hl]
+    exact items_top_out h11 hok5 s7 d hd
   · rw [← hl]
     simp only [Array.toList_empty, List.nil_append] at hsecs
     simp only

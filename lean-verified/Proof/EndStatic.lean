@@ -104,7 +104,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, -, h10, h11, -, h13, h14⟩ := static_facts hstatic
   have hev' : StaticCheck.eventsOk sf lf f0 fs = true := by
     unfold StaticCheck.staticOk at hstatic; simp only [Bool.and_eq_true] at hstatic; exact hstatic.1.1.1.2
-  obtain ⟨s0, sf', -, -, hoksf, hrels, -, -, -, -, -, -, -, -, hrun'⟩ := load_full hL
+  obtain ⟨s0, sf', -, -, hoksf, hrels, -, -, -, -, -, -, -, -, -, hrun'⟩ := load_full hL
   have hsf' : sf' = sf := by rw [hsf] at hrun'; cases hrun'; rfl
   subst hsf'
   simp only [NameCheck.nameOk, Bool.and_eq_true] at hnameOk

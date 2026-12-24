@@ -8,6 +8,7 @@ import Proof.Compiler.LetAssembly
 import Proof.Compiler.HeldProv
 import Proof.Front.Link
 import Proof.Compiler.AggLet
+import Proof.Compiler.TopLet
 import Proof.Compiler.PrevLet
 import Proof.Compiler.BestKept
 
@@ -213,10 +214,12 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
     (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
     -- the aggregations
     (hNagg : ∀ op, N.agg op = toU32 (l.operators.idxOf (.builtin (EF.aggOpOf op))))
+    (hNtop : ∀ fn, N.op fn = toU32 (l.operators.idxOf (.python fn)))
     (hops : ∀ k k' : U32, l.operators[k.val]? = l.operators[k'.val]? → (l.operators[k.val]?).isSome →
       S.ι' k = S.ι' k' ∧ HEq (S.ωhat k) (S.ωhat k'))
     (hagl : ∀ d ∈ lf.lets, ∀ tl, AMap.find tnf'.letMap d.name = some tl → EF.aggLetOk d tl = true)
     (haggl : ∀ d, EF.Item.agg d ∈ pg.items → ∃ df ∈ l.prog.defs, AggOf s0 sf l.operators d df)
+    (htopl : ∀ d, EF.Item.top d ∈ pg.items → ∃ df ∈ l.prog.defs, TopOf s0 sf l.operators d df)
     (hnumO : ∀ n o, (sf.numbers.find n).isSome → sf.orders.find n = some o → ∀ i (ds : List V),
       (∃ ev ∈ σA.D i, ev.e = M.rel n ∧ ev.args = ds) ↔
         ∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e = M.rel n ∧
@@ -427,10 +430,33 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
       (fun o ho => hnumO _ o hnumd ho) hΓ hinj hinj' hxo sgn
     rw [hacols, hta1, htl0a]
   | top ti tr =>
-    have := hagl d hd tl htl
-    unfold EF.aggLetOk at this
-    rw [hsw] at this
-    cases hf : d.body.form <;> rw [hf] at this <;> simp at this
+    obtain ⟨htn1, hta1, hs1, -, -⟩ := rebuildNow_table hrb hsw (fun _ h => by cases h)
+    have htl10 := rebuildTable_top hrt hs1
+    subst htl10
+    have hneedA : (true && (EF.letPols tnf).any (·.1 == tlA.name)) = true := by simp [htlAn, hany]
+    rw [hneedA] at hra
+    obtain ⟨-, -, ti0, p0, b', at'', held', m', vs', body', ys', fn', ts', groups', f', -, hrep0, hsx, hnt, -, -⟩ :=
+      rebuildAgg_top hra hs1
+    rw [htlAn, ← revalidate_aggReplays hrv] at hrep0
+    obtain ⟨ld', hld', hbeq', hldp, hbp⟩ := replayBodiesOk_agg hrbo hmr2 hrep0
+    rw [hld] at hld'; cases hld'
+    have hrB : formula (liftN N) body' = some B := by
+      rw [← formula_beq_agg hN _ _ hbeq' hldp, ← formula_beq_body hN hbeq hdp, hBd]
+    have htn : tl.name = d.name := by rw [htn1, htl0n]
+    obtain ⟨label, n, n', it0, hrun, hn', hit⟩ := stages_let_run hst hmem' htl htn hsw
+    obtain ⟨a, rfl, han, hacols, hafn, haargs, hagr, hares, hwf, hex, htc, hbv0⟩ := compileLet_top hrun
+    simp only at hit
+    obtain ⟨d', hd', hir⟩ := kept_top_ref hnd hiref hkeep hit
+    obtain ⟨df, hdf, hAO⟩ := htopl d' hd'
+    have hnumd : (sf.numbers.find d'.name).isSome := by
+      cases df with
+      | agg p _ _ _ _ _ => rw [hAO.1]; rfl
+      | _ => exact hAO.elim
+    refine top_let_compiled S table hok hA hp hk stable hflow hm hAr hN hC hσ hNtop hops hBd hdp hvj
+      hrB hbp hsx hnt hsw (hagl d hd tl htl) han ?_ hafn haargs hagr hares hwf hex htc hbv0
+      hok0 hoksf hAg hR hrels hir hdf hAO (fun i => hSame _ hd' _ (by simp [EF.Item.clauses]) i)
+      (fun o ho => hnumO _ o hnumd ho) hΓ hinj hinj' hxo sgn
+    rw [hacols, hta1, htl0a]
   | prev iv t =>
     have htn : tl.name = d.name := by rw [(rebuildNow_table hrb hsw (fun _ h => by cases h)).1, hn1, htl0n]
     obtain ⟨label, n, n', it0, hrun, hn', hit⟩ := stages_let_run hst hmem' htl htn hsw

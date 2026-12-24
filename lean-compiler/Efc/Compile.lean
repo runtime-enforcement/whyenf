@@ -2339,7 +2339,15 @@ def aggLetOk (d : Efc.LetDef TVar) (tl : TLet) : Bool :=
       (match aggBodyVars tr with
         | some bv => bv.all ((fv f).map (san ·.1)).contains && ((fv f).map (san ·.1)).all bv.contains
         | none => false)
-  | .agg .., _ => false
+  | .top ys fn ts gs f, some (.top ti tr) =>
+    !F.hasPrime f && (fNames d.body).all (fun n => !reserved n) && oneTypeEach d.body &&
+      ti.fn == fn && Term.beqList ti.args ts && ti.groups == gs && ti.results.map (·.1) == ys &&
+      !gs.any (fun g => ys.any fun y => san g.1 == san y.1) && decide ((ys.map (san ·.1)).Nodup) &&
+      d.args.length == gs.length + ys.length &&
+      (match aggBodyVars tr with
+        | some bv => bv.all ((fv f).map (san ·.1)).contains && ((fv f).map (san ·.1)).all bv.contains
+        | none => false)
+  | .agg .., _ | .top .., _ => false
   | _, some (.agg ..) | _, some (.top ..) => false
   | _, _ => true
 

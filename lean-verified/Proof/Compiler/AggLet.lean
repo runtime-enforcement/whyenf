@@ -72,6 +72,9 @@ theorem ts_make_iff {f : Enf.TF} {φ : UFormula S.voc} (hφ : formula N f = some
 theorem stripExists_agg {y : Efc.TVar} {op : Efc.AggOp} {t : Efc.Term Efc.TVar} {gs : List Efc.TVar}
     {f : Enf.TF} {u : Unit} : Enf.stripExists (.mk (.agg y op t gs f) u) = .mk (.agg y op t gs f) u := rfl
 
+theorem stripExists_top {ys : List Efc.TVar} {fn : String} {ts : List (Efc.Term Efc.TVar)} {gs : List Efc.TVar}
+  {f : Enf.TF} {u : Unit} : Enf.stripExists (.mk (.top ys fn ts gs f) u) = .mk (.top ys fn ts gs f) u := rfl
+
 end
 
 /-! ### Small facts -/
@@ -227,6 +230,7 @@ theorem agg_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
   rcases rb with ⟨fm', u'⟩
   cases fm' with
   | agg rv0 op0 t0 gs0 f0 => ?_
+  | top => rw [stripExists_top] at hsx; simp [F.form] at hsx
   | _ => simp [F.aggPlain] at hrp
   simp only [stripExists_agg, F.form, Form.agg.injEq] at hsx
   obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hsx
