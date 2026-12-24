@@ -157,3 +157,104 @@ theorem vocFull_of {S0 : Sem V} {sg : Sig} {f0 : TyFormula} {o : Fragment.Out}
     rw [staticOff_eq _ rfl, toU32_val (claim_lt hok hm)]; exact of_claim hok hm
 
 end EnfflashVerified
+
+namespace EnfflashVerified
+open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
+
+/-! ### The input's names -/
+
+/-- What the proofs ask of the admissible inputs (`AdmOk` with the check `Arity.ownOk`). -/
+structure AdmFull (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out)
+    (Adm : Paper.Trace S.voc.toSignature → Prop) : Prop where
+  rels : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e.val < o.l.rels.length
+  lets : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ o.lf.lets, ev.e ≠ (strNames (fragNames sg f0 o) o.l.operators).ev d.name
+  inl : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLets false f0,
+    ev.e ≠ (strNames (fragNames sg f0 o) o.l.operators).ev p.1
+  obls : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ x ∈ o.tnf'.letNames, ∀ b : Bool,
+    ev.e ≠ (fragNames sg f0 o).rel (Never.oblName x b)
+  checks : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ f, o.l.rels[ev.e.val]? ≠ some (.check f)
+  tp : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e ≠ (fragNames sg f0 o).rel "_tp"
+
+section
+variable {sg : Sig} {f0 : TyFormula} {o : Fragment.Out}
+  (hown : Arity.ownOk sg f0 o.sf o.l o.pg o.tnf' o.lf = true)
+include hown
+
+/-- A number of the program's own names is no event of the signature. -/
+theorem own_not_sig {k : ℕ}
+    (hk : k ∈ Arity.ownNumsD f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0))
+    {p : U32} (hp : p = toU32 k) (hs : SigEvent sg o p) : False := by
+  unfold Arity.ownOk Arity.ownOkD at hown
+  have h := List.all_eq_true.1 hown k hk
+  rw [Bool.and_eq_true] at h
+  obtain ⟨hlt, hn⟩ := h
+  have hlt : k < 2 ^ 32 := by simpa using hlt
+  obtain ⟨n, hnm, hev⟩ := hs
+  subst hp
+  rw [toU32_val hlt] at hnm
+  rw [hnm] at hn
+  simp only [hev, Bool.not_true, Bool.false_eq_true] at hn
+
+omit hown in
+theorem lets_own {d : LetDef TVar} (hd : d ∈ o.lf.lets) :
+    Arity.evNum sg f0 o.sf o.pg o.tnf' d.name ∈ Arity.ownNumsD f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
+  unfold Arity.ownNumsD
+  simp only [List.mem_append]
+  exact .inl (.inl (.inl (.inl (List.mem_map.2 ⟨d, hd, rfl⟩))))
+
+omit hown in
+theorem inl_own {q : String × ℕ} (hq : q ∈ Efc.frontLets false f0) :
+    Arity.evNum sg f0 o.sf o.pg o.tnf' q.1 ∈ Arity.ownNumsD f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
+  unfold Arity.ownNumsD
+  simp only [List.mem_append]
+  exact .inl (.inl (.inl (.inr (List.mem_map.2 ⟨q, hq, rfl⟩))))
+
+omit hown in
+theorem obls_own {x : String} (hx : x ∈ o.tnf'.letNames) (b : Bool) :
+    ((fragNames sg f0 o).rel (Never.oblName x b)) =
+      toU32 (Arity.evNum sg f0 o.sf o.pg o.tnf' ((if b then "Cau_" else "Sup_") ++ x)) ∧
+    Arity.evNum sg f0 o.sf o.pg o.tnf' ((if b then "Cau_" else "Sup_") ++ x) ∈
+      Arity.ownNumsD f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
+  refine ⟨by cases b <;> rfl, ?_⟩
+  unfold Arity.ownNumsD
+  simp only [List.mem_append]
+  refine .inl (.inl (.inr (List.mem_flatMap.2 ⟨x, hx, ?_⟩)))
+  cases b <;> simp [Arity.evNum]
+
+/-- **`AdmOk` and the check give `AdmFull`**, and the causable events are no lets. -/
+theorem admFull_of {S : Sem V} {Adm : Paper.Trace S.voc.toSignature → Prop}
+    (hnames : RunCheck.namesOk o.l = true) (hA : AdmOk S sg o Adm) : AdmFull S sg f0 o Adm := by
+  refine ⟨fun ρ hρ k ev hev => ?_, fun ρ hρ k ev hev d hd e => ?_, fun ρ hρ k ev hev q hq e => ?_,
+    fun ρ hρ k ev hev x hx b e => ?_, fun ρ hρ k ev hev f hc => ?_, fun ρ hρ k ev hev e => ?_⟩
+  · obtain ⟨n, hn, -⟩ := hA.sig ρ hρ k ev hev
+    have := (List.getElem?_eq_some_iff.1 hn).1
+    unfold RunCheck.namesOk at hnames
+    rw [← beq_iff_eq.1 hnames]; exact this
+  · exact own_not_sig hown (lets_own hd) e (hA.sig ρ hρ k ev hev)
+  · exact own_not_sig hown (inl_own hq) e (hA.sig ρ hρ k ev hev)
+  · obtain ⟨h1, h2⟩ := obls_own hx b
+    exact own_not_sig hown h2 (e.trans h1) (hA.sig ρ hρ k ev hev)
+  · have hm : ev.e.val ∈ Arity.ownNumsD f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
+      unfold Arity.ownNumsD
+      simp only [List.mem_append]
+      refine .inl (.inr (List.mem_filterMap.2 ⟨(.check f, ev.e.val), List.mk_mem_zipIdx_iff_getElem?.2 hc, rfl⟩))
+    have hs := hA.sig ρ hρ k ev hev
+    obtain ⟨n, hn, hev'⟩ := hs
+    unfold Arity.ownOk Arity.ownOkD at hown
+    have h := List.all_eq_true.1 hown _ hm
+    simp only [Bool.and_eq_true, hn] at h
+    simp [hev'] at h
+  · have hm : Arity.numOfF o.sf.numbers.find (fun n => o.sf.names.size + (StaticCheck.relD o.sf sg o.tnf' o.pg f0).idxOf n) "_tp" ∈
+        Arity.ownNumsD f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
+      unfold Arity.ownNumsD; simp
+    exact own_not_sig hown hm e (hA.sig ρ hρ k ev hev)
+
+theorem cau_lets {Cau : Set U32} (hC : ∀ p ∈ Cau, SigEvent sg o p) :
+    (∀ d ∈ o.lf.lets, (strNames (fragNames sg f0 o) o.l.operators).ev d.name ∉ Cau) ∧
+    (∀ q ∈ Efc.frontLets false f0, (strNames (fragNames sg f0 o) o.l.operators).ev q.1 ∉ Cau) :=
+  ⟨fun d hd hc => own_not_sig hown (lets_own hd) rfl (hC _ hc),
+   fun q hq hc => own_not_sig hown (inl_own hq) rfl (hC _ hc)⟩
+
+end
+
+end EnfflashVerified

@@ -1375,3 +1375,10 @@ with a fresh variable equal to the term).
   lets' arities; 186 of 191 unchanged, GDPR about 11 s) gives the seven arity fields `VocOk` had
   (`Proof/ArityOf.lean`, `vocFull_of`); `VocOk` keeps the five on functions and operators. Also:
   `enfflash --core --formula` runs the proved program whenever the formula is in the fragment.
+- **TCB: the inputs are those of the signature.** `AdmOk` is now one field: every input event
+  is named, in the program's table of names (`o.l.names`, which the driver reads the log with),
+  by an event of the signature (`SigEvent`, `Efc.Arity.isEvent`); the causable events likewise
+  (replacing the two hypotheses that kept lets out of `Cau`). The new fragment check
+  `Arity.ownOk` (the program's own names — lets, pulled lets, obligations, checks, `_tp` — are
+  no events of the signature; 186 of 191 unchanged) gives the six fields `AdmOk` had
+  (`admFull_of`, `cau_lets` in `Proof/ArityOf.lean`).

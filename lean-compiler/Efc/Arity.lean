@@ -82,4 +82,31 @@ def functional (L : List (Nat × Nat)) : Bool :=
     arities. -/
 def ok : Bool := okD sg f0 sf l pg tnf' lf (StaticCheck.relD sf sg tnf' pg f0)
 
+/-! ### The names of the input -/
+
+/-- `n` is an event of the signature. -/
+def isEvent (sg : Sig) (n : String) : Bool :=
+  match sg.find? n with
+  | some (.pred _) => true
+  | _ => false
+
+/-- The numbers of the program's own names: its lets (kept and pulled), their obligations, its
+    checks and `_tp`. -/
+def ownNumsD (D : List String) : List Nat :=
+  lf.lets.map (fun d => evNumD sf D d.name) ++ (frontLets false f0).map (fun p => evNumD sf D p.1) ++
+    tnf'.letNames.flatMap (fun x => [evNumD sf D ("Cau_" ++ x), evNumD sf D ("Sup_" ++ x)]) ++
+    ((l.rels.zipIdx).filterMap fun x => match x.1 with | .check _ => some x.2 | _ => none) ++
+    [numOfF sf.numbers.find (fun n => sf.names.size + D.idxOf n) "_tp"]
+
+/-- The program's own names are below `2³²` and none is named, in the program's table of names,
+    by an event of the signature. -/
+@[noinline] def ownOkD (D : List String) : Bool :=
+  (ownNumsD f0 sf l tnf' lf D).all fun k =>
+    k < 4294967296 && match l.names[k]? with
+      | some n => !isEvent sg n
+      | none => true
+
+/-- **The check of the input's names**. -/
+def ownOk : Bool := ownOkD sg f0 sf l tnf' lf (StaticCheck.relD sf sg tnf' pg f0)
+
 end Efc.Arity

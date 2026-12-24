@@ -7,8 +7,8 @@
   the verified fragment (`Fragment.inFragment`, the only hypothesis on the compiler): the
   engine, given the loaded program (`EngineOf`), is a sound enforcer of the formula, for every
   semantics `S` with the program's arities (`withArities`) whose functions are typed (`VocOk`), comparisons that mean what the
-  engine's tests do (`CmpsOk`), causable and suppressable events that cover the rules'
-  (`CauSup`), and admissible inputs with no events of the program's own names (`AdmOk`).
+  engine's tests do (`CmpsOk`), causable events of the signature and suppressable ones that cover the rules' (`CauSup`), and
+  inputs with events of the signature only (`AdmOk`).
 -/
 import Spec.Env
 import Spec.Enforce
@@ -60,19 +60,13 @@ structure CmpsOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (tpv
   test : ∀ (f' : U32) op, o.l.tests[f'.val]? = some op → ∀ ds, ds ∈ S.test f' ↔ ∃ x y, ds = [x, y] ∧ T op x y
   tp : ∀ a b, T .ge (tpv a) (tpv b) → b ≤ a
 
-/-- **The admissible inputs** have events of the program's relations only, and none of its
-    lets, their obligations, its checks or `_tp`. -/
-structure AdmOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out)
-    (Adm : Paper.Trace S.voc.toSignature → Prop) : Prop where
-  rels : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e.val < o.l.rels.length
-  lets : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ o.lf.lets, ev.e ≠ (strNames (fragNames sg f0 o) o.l.operators).ev d.name
-  /-- nor of the lets the front end pulls (those it inlines included) -/
-  inl : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLets false f0,
-    ev.e ≠ (strNames (fragNames sg f0 o) o.l.operators).ev p.1
-  obls : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ x ∈ o.tnf'.letNames, ∀ b : Bool,
-    ev.e ≠ (fragNames sg f0 o).rel (Never.oblName x b)
-  checks : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ f, o.l.rels[ev.e.val]? ≠ some (.check f)
-  tp : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e ≠ (fragNames sg f0 o).rel "_tp"
+/-- **The admissible inputs** have only events of the signature: each event's number is that of
+    an event of `sg` in the program's table of names (the table the driver reads the input with). -/
+def SigEvent (sg : Sig) (o : Fragment.Out) (p : U32) : Prop :=
+  ∃ n, o.l.names[p.val]? = some n ∧ Efc.Arity.isEvent sg n = true
+
+structure AdmOk (S : Sem V) (sg : Sig) (o : Fragment.Out) (Adm : Paper.Trace S.voc.toSignature → Prop) : Prop where
+  sig : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, SigEvent sg o ev.e
 
 /-- **The end theorem.** (The floats hypothesis is one on Lean's model of `Float`, which is
     opaque.) -/
@@ -84,9 +78,8 @@ def EndToEnd : Prop :=
     (kinds : List (eval.Relation V R)) (ws : List (U32 × U64 × Option U64)) (tpv : ℕ → V),
     EngineOf table o.l prog kinds ws →
   ∀ (Cau Sup : Set U32) (Adm : Paper.Trace S.voc.toSignature → Prop) (T : EF.Cmp → V → V → Prop),
-    VocOk S sg f0 o → CmpsOk S sg f0 o tpv T → AdmOk S sg f0 o Adm →
-    CauSup o.l Cau Sup → (∀ d ∈ o.lf.lets, (strNames (fragNames sg f0 o) o.l.operators).ev d.name ∉ Cau) →
-    (∀ p ∈ Efc.frontLets false f0, (strNames (fragNames sg f0 o) o.l.operators).ev p.1 ∉ Cau) →
+    VocOk S sg f0 o → CmpsOk S sg f0 o tpv T → AdmOk S sg o Adm →
+    CauSup o.l Cau Sup → (∀ p ∈ Cau, SigEvent sg o p) →
     (∀ a b : Float, a.toBits = b.toBits → a = b) →
   ∀ φ : UFormula S.voc, formula (Front.liftN (strNames (fragNames sg f0 o) o.l.operators)) f0 = some φ →
     SoundEnforcer (readback S o.l prog kinds ws tpv) Cau Sup Adm φ
