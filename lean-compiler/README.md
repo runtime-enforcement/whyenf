@@ -392,7 +392,10 @@ some values of `g` hold and `f` does not. A let with an obligation (caused or su
 `since` table (`oblSwitch`); an aggregation that occurs means its body (`rebuildAgg`). A `prev`
 table's switch is rebuilt from its replayed body like a `once` table's (`typeLet` records the
 replay, `rebuildTable`), which brought the 7 programs with obligations on `prev` tables into
-the fragment (137 of 191). **Verified fragment.** `compileChecked (strict := true)` is what the proof covers; the CLI compiles
+the fragment (137 of 191). A let with only a best-effort trigger (its body does not normalize)
+that occurs has its trigger made again from its replayed body (`normalizeTriggerBestChecked`,
+refusing quantified triggers); if it occurs positively, the trigger must be exact and bind the
+let's parameters; it must not be caused or suppressed (145 of 191). **Verified fragment.** `compileChecked (strict := true)` is what the proof covers; the CLI compiles
 with `strict := false`, whose output is the same where the strict compile succeeds (it only adds
 refusals). `efc in-fragment FORMULA SIG [PY]` says whether a program is in the fragment. Strict mode
 refuses a suppressed `.now` let that reads the future (its row at a time-point is that of the

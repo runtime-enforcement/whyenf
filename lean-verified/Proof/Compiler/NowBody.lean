@@ -173,4 +173,76 @@ theorem now_switch_body_plus {f : Enf.TF} {body : UFormula S.voc} (hf : formula 
   simp only [Function.comp_apply]
   rw [hag _ (hdisjb _ (List.mem_map_of_mem ha)), ext_of_some d (args_some hv a ha)]
 
+/-- `now_switch_body_minus` for any trigger with the models of the body (`hni`). -/
+theorem now_switch_body_minus_of {f : Enf.TF} {body : UFormula S.voc} (hf : formula N f = some body)
+    {tr : Enf.Trigger} (hni : TOk (S := S) N tr ∧ ∀ (σ : Str S.voc.toSignature) w i,
+      TS (S := S) N tr σ w i ↔ TS N (Enf.Trigger.make (Enf.stripExists f)) σ w i)
+    {args : List (Efc.TVar × Option Efc.Ty)} {bsw : UFormula S.voc}
+    (hb : formula N (((Efc.fv (tr.toFormula true)).filter (fun x => !(args.map (·.1)).contains x)).foldr
+      (fun x f => Efc.Enf.mkF (.exists x f)) (tr.toFormula true)) = some bsw)
+    (hdisj : ∀ y ∈ args.map (fun a => N.var a.1),
+      y ∉ ((Efc.fv (tr.toFormula true)).filter (fun x => !(args.map (·.1)).contains x)).map N.var)
+    (hbinds : EF.switchBinds args tr = true) (hid : IdentVar N) (d : S.voc.𝔻) {σ : Str S.voc.toSignature}
+    {e : S.voc.ℰ} (hsw : Logic.LetMeansFor σ .minus e (args.map fun a => N.var a.1) bsw) :
+    Logic.LetMeansFor σ .minus e (args.map fun a => N.var a.1) body := by
+  obtain ⟨htok, hiff⟩ := hni
+  rintro i ds hev
+  obtain ⟨v, hv, hs⟩ := hsw i ds hev
+  obtain ⟨β, hβ⟩ := (toF_ok (S := S) hN htok true).1.2
+  obtain ⟨ψ, hψ, hsem⟩ := existsFold_sat (S := S) (N := N) _ _ hβ
+  rw [hb, Option.some.injEq] at hψ; subst hψ
+  obtain ⟨v', hag, hφ'⟩ := (hsem σ i).1 v hs
+  have hT : TS N tr σ v' i := (toF_true_iff hN htok σ v' i).1 ⟨β, hβ, hφ'⟩
+  have hxs : ∀ a ∈ args, v' (N.var a.1) = v (N.var a.1) :=
+    fun a ha => hag _ (hdisj _ (List.mem_map_of_mem ha))
+  have hzs := switch_bound hbinds hT
+  have hfv : ∀ y ∈ β.fv, (v' y).isSome := by
+    intro y hy
+    obtain ⟨x, hx, rfl⟩ := formula_fvc hid _ hβ y hy
+    by_cases hxa : (args.map (·.1)).contains x = true
+    · obtain ⟨a, ha, rfl⟩ := List.mem_map.1 (List.contains_iff_mem.1 hxa)
+      rw [hxs a ha]; exact args_some hv a ha
+    · exact hzs x (List.mem_filter.2 ⟨hx, by simpa using hxa⟩)
+  have hTw : TS N tr σ (v'.ext d) i := (toF_true_iff hN htok σ _ i).1 ⟨β, hβ, sat_ext d hfv hφ'⟩
+  obtain ⟨-, φ1, hφ1, hs1⟩ := (hiff σ (v'.ext d) i).1 hTw
+  obtain ⟨φ0, hφ0, hint⟩ := strip_intro (S := S) (N := N) f hf
+  have hg : formula (S := S) N (Enf.Trigger.make (Enf.stripExists f)).filter = formula N (Enf.stripExists f) := rfl
+  rw [hg, hφ0, Option.some.injEq] at hφ1; subst hφ1
+  refine ⟨v'.ext d, ?_, hint σ _ i (fun y _ => ext_some _ d _) hs1⟩
+  rw [← hv, List.map_map, List.map_map]
+  refine List.map_congr_left fun a ha => ?_
+  simp only [Function.comp_apply]
+  rw [ext_of_some d (by rw [hxs a ha]; exact args_some hv a ha), hxs a ha]
+
+/-- `now_switch_body_plus` for any trigger with the models of the body (`hni`). -/
+theorem now_switch_body_plus_of {f : Enf.TF} {body : UFormula S.voc} (hf : formula N f = some body)
+    {tr : Enf.Trigger} (hni : TOk (S := S) N tr ∧ ∀ (σ : Str S.voc.toSignature) w i,
+      TS (S := S) N tr σ w i ↔ TS N (Enf.Trigger.make (Enf.stripExists f)) σ w i)
+    {args : List (Efc.TVar × Option Efc.Ty)} {bsw : UFormula S.voc}
+    (hb : formula N (((Efc.fv (tr.toFormula true)).filter (fun x => !(args.map (·.1)).contains x)).foldr
+      (fun x f => Efc.Enf.mkF (.exists x f)) (tr.toFormula true)) = some bsw)
+    (hfvb : body.fv ⊆ {x | x ∈ args.map fun a => N.var a.1})
+    (hdisjb : ∀ y ∈ args.map (fun a => N.var a.1), y ∉ (Efc.allExists f).1.map N.var)
+    (d : S.voc.𝔻) {σ : Str S.voc.toSignature} {e : S.voc.ℰ}
+    (hsw : Logic.LetMeansFor σ .plus e (args.map fun a => N.var a.1) bsw) :
+    Logic.LetMeansFor σ .plus e (args.map fun a => N.var a.1) body := by
+  obtain ⟨htok, hiff⟩ := hni
+  rintro i ds ⟨v, hv, hbs⟩
+  have hvs : ∀ y ∈ body.fv, (v y).isSome := by
+    intro y hy
+    obtain ⟨a, ha, rfl⟩ := List.mem_map.1 (hfvb hy)
+    exact args_some hv a ha
+  obtain ⟨φ0, hφ0, hs⟩ := strip_sat_total (S := S) (N := N) f hf
+  obtain ⟨v', htot, hag, hs0⟩ := hs σ (v.ext d) i (ext_some v d) (sat_ext d hvs hbs)
+  have hT0 : TS N (Enf.Trigger.make (Enf.stripExists f)) σ v' i := ⟨.inl rfl, φ0, hφ0, hs0⟩
+  have hT := (hiff σ v' i).2 hT0
+  obtain ⟨β, hβ, hβs⟩ := (toF_true_iff hN htok σ v' i).2 hT
+  obtain ⟨ψ, hψ, hsem⟩ := existsFold_sat (S := S) (N := N) _ _ hβ
+  rw [hb, Option.some.injEq] at hψ; subst hψ
+  refine hsw i ds ⟨v', ?_, (hsem σ i).2 v' (fun z _ => htot _) hβs⟩
+  rw [← hv, List.map_map, List.map_map]
+  refine List.map_congr_left fun a ha => ?_
+  simp only [Function.comp_apply]
+  rw [hag _ (hdisjb _ (List.mem_map_of_mem ha)), ext_of_some d (args_some hv a ha)]
+
 end EnfflashVerified

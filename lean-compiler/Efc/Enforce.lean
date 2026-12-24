@@ -690,6 +690,14 @@ def normalizeTriggerBestEffort (ctx : Ctx) (m : LetMap) (vars : Option (List TVa
   let vars := vars.getD (triggerVars trigger)
   vars.foldr (fun x t => (pullGuard ctx m x p t).getD t) trigger
 
+/-- `normalizeTriggerBestEffort` with `p = true`, refusing a quantified trigger (`rebuildNow`). -/
+def normalizeTriggerBestChecked (ctx : Ctx) (m : LetMap) (vars : Option (List TVar)) (trigger : Trigger) :
+    Option Trigger :=
+  let vars := vars.getD (triggerVars trigger)
+  vars.foldr (fun x o => o.bind fun t =>
+    if hasQuant t.filter || t.guards.any (·.any hasQuant) then none
+    else some ((pullGuard ctx m x true t).getD t)) (some trigger)
+
 def mergeClausesConstr (a b : List Sol) : List Sol :=
   (cartesian [a, b]).map fun ccs =>
     (ccs.flatMap (·.1), Constr.acSimplify (.conj (ccs.map (·.2.1))), .all (ccs.map (·.2.2)))
@@ -1358,6 +1366,9 @@ def typeLet (ctx : Ctx) (m : LetMap) (errors : List Err) (ld : LetD) : EM (LetMa
       let nonArg := (fv g0).filter (!argSet.contains ·)
       let unguarded := nonArg.filter (!guardedVars.contains ·)
       let m := m.set ld.name { ld with filterTrigger := some ft }
+      -- what the best-effort trigger was made from (`rebuildNow` makes it again)
+      let rep : NowReplay := (ld.name, (ctx.b, ctx.allowTable, ctx.held), m, some vars, body)
+      modify fun st => { st with nowReplays := rep :: st.nowReplays }
       if !unguarded.isEmpty then
         modify fun st => { st with unguarded := st.unguarded ++ [.rule "unguarded"] }
       return (m, errors)

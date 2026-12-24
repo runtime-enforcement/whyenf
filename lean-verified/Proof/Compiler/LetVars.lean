@@ -47,6 +47,20 @@ theorem letVarsOne_spec {args : List (TVar × Option Ty)} {body : Enf.TF} {tl : 
     · exact .inl h
     · exact .inr fun a ha e => nmem_map_of_contains h a ha e.symm
 
+/-- What `letVarsOne` checks of the best-effort trigger of a let without a switch. -/
+theorem letVarsOne_none {args : List (TVar × Option Ty)} {body : Enf.TF} {tl : Enf.TLet}
+    (h : EF.letVarsOne args body tl = true) (hs : tl.switchPos = none) {t : Enf.Trigger}
+    (ht : tl.filterTrigger = some t) :
+    ∀ z ∈ fv (t.toFormula true), (∃ a ∈ args, a.1 = z) ∨ ∀ a ∈ args, EF.san z.1 ≠ EF.san a.1.1 := by
+  unfold EF.letVarsOne at h
+  rw [hs, ht] at h
+  simp only [Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, List.any_eq_true, beq_iff_eq,
+    Bool.not_eq_true'] at h
+  intro z hz
+  rcases h.2 z hz with h | h
+  · exact .inl h
+  · exact .inr fun a ha e => nmem_map_of_contains h a ha e.symm
+
 /-- Parameters and other variables apart: their numbers differ. -/
 theorem args_disj {args : List (TVar × Option Ty)} {zs : List TVar}
     (hun : ∀ a ∈ args, ∀ y : String, EF.san y ≠ EF.san a.1.1 → N.var y ≠ N.var a.1.1)

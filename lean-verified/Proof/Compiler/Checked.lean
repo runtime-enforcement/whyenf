@@ -282,7 +282,9 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
     simp only [hsw, Option.some.injEq] at hs
     exact absurd hs (hne pos)
   · split at h
-    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    · repeat' (split at h <;> try simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
+        MonadExceptOf.throw] at h)
+      all_goals first | (cases h; done) | (injection h with h; subst h; simp_all)
     simp only [pure, Except.pure, Except.ok.injEq] at h
     subst h
     rename_i hsw _
@@ -358,7 +360,9 @@ theorem rebuildNow_table {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused supp
       · simp [h0]
       · simp [h0, h1]
   · split at h
-    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    · repeat' (split at h <;> try simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
+        MonadExceptOf.throw] at h)
+      all_goals first | (cases h; done) | (injection h with h; subst h; simp_all)
     simp only [pure, Except.pure, Except.ok.injEq] at h
     subst h
     rename_i hsw _
@@ -412,7 +416,9 @@ theorem rebuildNow_future {sg : Efc.Sig} {reps : List Enf.NowReplay}
     simp only [pure, Except.pure, Except.ok.injEq] at h
     subst h; simp at hf
   · split at h
-    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    · repeat' (split at h <;> try simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
+        MonadExceptOf.throw] at h)
+      all_goals first | (cases h; done) | (injection h with h; subst h; simp_all)
     simp only [pure, Except.pure, Except.ok.injEq] at h
     subst h; simp at hf
 

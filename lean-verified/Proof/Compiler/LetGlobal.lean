@@ -9,6 +9,7 @@ import Proof.Compiler.HeldProv
 import Proof.Front.Link
 import Proof.Compiler.AggLet
 import Proof.Compiler.PrevLet
+import Proof.Compiler.BestKept
 
 namespace EnfflashVerified
 open Efc
@@ -22,6 +23,16 @@ theorem switchReservedOk_prev {tnf : Enf.TNFormula} (h : EF.switchReservedOk tnf
   have := List.all_eq_true.1 h _ hm
   simp only at this
   intro i t ht; rw [ht] at this; simpa using this
+
+/-- `switchReservedOk` on the best-effort trigger of a let without a switch. -/
+theorem switchReservedOk_none {tnf : Enf.TNFormula} (h : EF.switchReservedOk tnf = true) {x : String}
+    {tl : Enf.TLet} (hf : AMap.find tnf.letMap x = some tl) (hs : tl.switchPos = none) {t : Enf.Trigger}
+    (ht : tl.filterTrigger = some t) : EF.trigNamesOk true t = true := by
+  have hm := amap_find_mem hf
+  unfold EF.switchReservedOk at h
+  have := List.all_eq_true.1 h _ hm
+  simp only at this
+  rw [hs, ht] at this; simpa using this
 
 /-- `rebuildTable` keeps the let's name and parameters. -/
 theorem rebuildTable_name {sg : Efc.Sig} {reps : List Enf.NowReplay} {obl : Bool} {tl tl' : Enf.TLet}
@@ -88,7 +99,7 @@ theorem not_excused {tnf : Enf.TNFormula} (hhok : EF.heldNamesOk tnf = true)
 /-- A let that occurs has a switch after `rebuildNow`. -/
 theorem rebuildNow_some {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppressed need needMinus needPlus : String → Bool}
     {tl tl' : Enf.TLet} (h : EF.rebuildNow sg reps caused suppressed tl true need needMinus needPlus = .ok tl')
-    (hneed : need tl.name = true) : ∃ sw, tl'.switchPos = some sw := by
+    (hneed : need tl.name = true) (h0 : ¬ tl.switchPos = none) : ∃ sw, tl'.switchPos = some sw := by
   unfold EF.rebuildNow at h
   repeat' (split at h <;> try simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
     MonadExceptOf.throw] at h)
@@ -256,7 +267,6 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
       · exact List.mem_append_right _ (amap_find_mem hr)
     exact ⟨ld.body, hbeq, hp', hb', hsp', letVarsOk_spec hlv hrv hd htl hmemr rfl⟩
   -- the switch
-  obtain ⟨sw, hsw⟩ := rebuildNow_some hrb hneed
   have hrep' : ∀ (reps : List Enf.NowReplay), (reps = tnf.nowReplays ∨ reps = tnf.tableReplays) →
       ∀ r, AMap.find reps tl1.name = some r → ∃ g : Enf.TF, F.beq d.body g = true ∧ g.plain = true ∧
         F.beq g r.2.2.2 = true ∧ (Enf.stripExists r.2.2.2).plain = true ∧
@@ -271,6 +281,49 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
     rw [hn] at ho
     exact hnum _ hs ho i ev (by rw [he, hNev])
   obtain ⟨hres1, hres2, hres3⟩ := switchReservedOk_spec hsr htl
+  by_cases hs0 : tl1.switchPos = none
+  · -- a let with only a best-effort trigger
+    obtain ⟨htn1, hta1, hsn, -, -, b, a, hd0, mm, vars, fb, ft, hf, hn, hft, hmin⟩ :=
+      rebuildNow_none hrb hneed hs0
+    have htn : tl.name = d.name := by rw [htn1, hn1, htl0n]
+    obtain ⟨label, ft', c, hft', hta, hit⟩ := stages_let_none hst hmem' htl htn hsn
+    rw [hft] at hft'; cases hft'
+    obtain ⟨g, hg1, hgp, hg2, hsp0, hlv⟩ := hrep' _ (.inl rfl) _ hf
+    simp only at hg2 hsp0 hlv
+    have hfb : formula (S := S) (liftN N) fb = some B := by
+      rw [← formula_beq hN g fb hg2 hgp, ← formula_beq_body hN hg1 hdp, hBd]
+    obtain ⟨φ0, hφ0, -⟩ := strip_sat_total (S := S) (N := liftN N) fb hfb
+    have hokf : Ok (S := S) (liftN N) (Enf.stripExists fb) := ⟨hsp0, φ0, hφ0⟩
+    obtain ⟨hv1, hv2, -, -⟩ := letVarsOne_spec hlv
+    have hz := letVarsOne_none hlv hsn hft
+    have htargs : tl.args = d.args := hta1.trans (ha1.trans htl0a)
+    rw [htargs] at hit
+    have hkd : EF.san d.name ∈ pg.items.map EF.Item.defName :=
+      droppedPlain_spec hdpl hst hit rfl
+    obtain ⟨d', hd', hir⟩ := kept_let_ref hnd hiref hit hkd
+    have hname' : d'.name = EF.san d.name := by
+      have := congrArg EF.LetDef.name (hir.1 c); simpa using this
+    have hfil : d'.isFilter = true := by
+      have := congrArg EF.LetDef.isFilter (hir.1 c); simpa using this
+    have hload := hitems _ hd'
+    have hfo : FilterOf s0 sf (.let_ d') := by
+      rcases hload with ⟨cd, -, hcd⟩ | hfo
+      · cases cd <;> simp only [DefOf] at hcd
+        rw [hfil] at hcd; exact absurd hcd.1 (by simp)
+      · exact hfo
+    refine best_let_body_means S table hok hA hp hk stable hflow hm hAr hN (fun x y e => by
+        show N.var x.1 = N.var y.1; rw [e]) hC hσ (x := d.name)
+      (fun n hn => trigNamesOk_spec (switchReservedOk_none hsr htl hsn hft) n hn) (closed_disj hun hz)
+      hfb hokf hn (fv_args hfb hv1) (args_disj hun hv2) (Classical.arbitrary _) (d0 := EF.LetDef.mk label
+        true (EF.san d.name) (d.args.map fun (v, t) => (EF.san v.1, t.getD v.2)) c) hta rfl rfl sgn ?_ hir
+      hok0 hoksf hAg hR hrels hfo (fun i => hSame _ hd' _ (by simp [EF.Item.clauses]) i) hΓ hinj hinj'
+      (hev _ hd' rfl (by simp [EF.Item.defName, hname'])
+        (by simpa [EF.Item.defName] using let_numbered hload)) hxo
+    intro hs
+    obtain ⟨h1, h2, h3⟩ := hmin (by rw [hn1, htl0n] at hsm ⊢; exact hsm hs)
+    rw [ha1, htl0a] at h3
+    exact ⟨h3, h1, h2⟩
+  obtain ⟨sw, hsw⟩ := rebuildNow_some hrb hneed hs0
   cases sw with
   | now pos =>
     have htn : tl.name = d.name := by rw [(rebuildNow_now hrb hsw).1, hn1, htl0n]

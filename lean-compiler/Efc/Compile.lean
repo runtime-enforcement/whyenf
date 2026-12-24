@@ -1858,8 +1858,20 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : Strin
       throw s!"the table {tl.name} is suppressed but its add trigger does not bind its variables"
     else pure { tl with exactClause := false, future := false }
   | none =>
-    -- a let with only a best-effort trigger has no proved meaning
-    if need tl.name then throw s!"the let {tl.name} occurs but has no switch"
+    -- a let with only a best-effort trigger (a filter let): made again from its body, it means
+    -- the body where its clause does; if it occurs positively, its clause must be exact
+    if need tl.name then
+      if caused tl.name || suppressed tl.name then throw s!"the let {tl.name} has an obligation but no switch"
+      else match AMap.find reps tl.name with
+      | some ((b, allowTable, held), m, vars, body) =>
+        match Enf.normalizeTriggerBestChecked { sg, b, allowTable, held } m vars (Enf.Trigger.make (Enf.stripExists body)) with
+        | some ft =>
+          if needMinus tl.name && !(filterWeaker false ft.filter && ft.guards.all (·.all exactGuard) &&
+              switchBinds tl.args ft) then
+            throw s!"the let {tl.name} occurs positively but its trigger is not exact"
+          else pure { tl with filterTrigger := some ft, exactClause := false, future := false }
+        | none => throw s!"the trigger of the let {tl.name} is quantified"
+      | none => throw s!"the let {tl.name} occurs but has no switch"
     else pure { tl with exactClause := false, future := false }
 
 /-- The formula's clauses rebuilt by `replay` from the derivation of the solution, which is
@@ -2074,7 +2086,9 @@ def switchReservedOk (tnf : TNFormula) : Bool :=
   tnf.letMap.all fun (_, tl) => match tl.switchPos with
     | some (.since _ l r) => trigNamesOk false l && trigNamesOk true r
     | some (.now t) | some (.once _ t) | some (.prev _ t) | some (.agg _ t) | some (.top _ t) => trigNamesOk true t
-    | none => true
+    | none => match tl.filterTrigger with
+      | some t => trigNamesOk true t
+      | none => true
 
 /-- The lets that compression drops are plain (not filter) lets. -/
 def droppedPlain (sg : Sig) (tnf : TNFormula) (pg : Program) : Bool :=
@@ -2289,6 +2303,9 @@ def letVarsOne (args : List (TVar × Option Ty)) (body : TF) (tl : TLet) : Bool 
   match tl.switchPos with
   | some (.now t) | some (.once _ t) | some (.prev _ t) => okZ (t.toFormula true)
   | some (.since _ l r) => okZ (r.toFormula true) && (fv (l.toFormula false)).all isArg
+  | none => match tl.filterTrigger with
+    | some t => okZ (t.toFormula true)
+    | none => true
   | _ => true
 
 /-- `letVarsOne` for each let of `lf` and each replayed body of its name, on the revalidated

@@ -1168,6 +1168,19 @@ is left relates them to the formula the compiler was given.
   switch means the body (`prev_switch_body_plus`/`_minus`). `KindOf` of a `prev` table now has
   its columns, and `letVarsOne` checks a `prev` table's switch like a `once` table's.
   Fragment: 137 of 191.
+- **Lets with only a best-effort trigger** (`let_means`, no-switch branch; `Compiler/BestLet.lean`,
+  `Compiler/BestKept.lean`). A let whose body does not normalize is a filter let whose clause is
+  its best-effort trigger. `typeLet` now records its body's replay (`nowReplays`), and when the
+  let occurs `rebuildNow` makes the trigger again (`normalizeTriggerBestChecked`: the guards
+  pulled where they can be, a quantified trigger refused) and requires it exact, binding the
+  parameters, if the let occurs positively; caused or suppressed such lets are refused. The
+  trigger has the models of the body (`bestChecked_iff`, from `pullGuard_ok`/`_rev`); the let's
+  item is a filter with the trigger's clause (`stages_let_none`); where the trigger holds the
+  engine has a row (`kept_ftrigger_switch_plus`, via `ftrigger_def_means`) and a row is a model
+  of the exact clause, hence of the trigger (`kept_ftrigger_switch_minus`, via
+  `triggerToClause_exact`); `now_switch_body_plus_of`/`_minus_of` (the `.now` lemmas for any
+  trigger with the body's models) give the body. `letVarsOne` and `switchReservedOk` now also
+  check the best-effort trigger. Fragment: 145 of 191.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The
