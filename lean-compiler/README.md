@@ -594,3 +594,11 @@ proofs read): `nodupStr` (hash set), `polsFrontOkFast`, `recipesFrontOkFast`, `p
 `evsApartFast`, `sectionsOrderedFast`; `SMap` hash maps for let graphs; `refCounts`.
 `in-fragment` runs `Fragment.why` (the detailed check) only on failure; `EFC_TIME=1` and the
 `time-fragment` stage time the parts.
+
+`enfflash --core --formula …` (the FFI, `compileExport`) now runs **the program the end theorem
+covers** whenever the formula is in the verified fragment: the verified mode's enforcement
+(`lformula … (drop := false)`), `Fragment.why` (no failing check) and `Fragment.build`; it falls
+back to the OCaml-mode program otherwise. `EFC_REPORT=1` prints which (and why not),
+`EFC_NO_STRICT=1` forces the OCaml-mode program. On `tests/core_objects.py` all 63 tests run the
+proved program and agree with the default engine; minitwit GDPR runs its proved program (about
+16 s of compilation).
