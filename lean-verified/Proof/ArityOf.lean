@@ -10,6 +10,38 @@ import Spec.Final
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
+/-- **The arities of the program's names**: `S` with each number given the arity the compiler
+    gives it (`Efc.Arity.of`: the widths of the relations, the parameters of the lets, and for an
+    obligation that of its let; `Fragment.inFragment` checks that they are one per number). The
+    end theorem is about `S` with these arities: the names of the input and of the formula are
+    the signature's events, whose arities are their widths in the program. -/
+def withArities (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (S : Sem V) : Sem V :=
+  { S with ι := fun p => Efc.Arity.of sg f0 o.sf o.l o.pg o.tnf' o.lf p.val }
+
+/-- **The functions of `S`**: they and the aggregations have the arities they are used with,
+    equal operators mean the same, and the functions declared stable are. -/
+structure VocOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Prop where
+  agg : AggArity S o.l
+  fns : FunTyped S o.l
+  /-- The functions applied in the arguments of the instances of the lets the front end inlines
+      take as many arguments as they are applied to. -/
+  funs : ∀ p ∈ Efc.frontFuns false f0, S.voc.ιF ((strNames (fragNames sg f0 o) o.l.operators).fn p.1) = p.2
+  stable : ∃ O : Paper.StabOrder S.voc, ∀ f ∈ stabOf (Check.stableOf sg o.l), Paper.Stable O f
+  /-- Equal operators of the program mean the same. -/
+  ops : ∀ k k' : U32, o.l.operators[k.val]? = o.l.operators[k'.val]? → (o.l.operators[k.val]?).isSome →
+    S.ι' k = S.ι' k' ∧ HEq (S.ωhat k) (S.ωhat k')
+
+/-- **The comparisons `T`**: `==` is equality, each is the function of the formulas that stands
+    for it and the engine's test of it, and `≥` on the values of time-points orders them. -/
+structure CmpsOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (tpv : ℕ → V)
+    (T : EF.Cmp → V → V → Prop) : Prop where
+  eq : ∀ x y, T .eq x y ↔ x = y
+  fn : ∀ op x y (v : Val S.voc), T op x y ↔
+    Term.eval v (.app ((fragNames sg f0 o).fn (opFn op)) [.const x, .const y]) =
+      some ((fragNames sg f0 o).val (EF.domToEf (.int 1)))
+  test : ∀ (f' : U32) op, o.l.tests[f'.val]? = some op → ∀ ds, ds ∈ S.test f' ↔ ∃ x y, ds = [x, y] ∧ T op x y
+  tp : ∀ a b, T .ge (tpv a) (tpv b) → b ≤ a
+
 /-- What the proofs ask of the semantics `S` (`VocOk` with the arities). -/
 structure VocFull (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Prop where
   typed : Typed S o.l

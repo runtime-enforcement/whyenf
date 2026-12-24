@@ -168,6 +168,7 @@ def opOf (op : Core.Operator) : Nat × Nat := ((opClaims l).lookup op).getD (0, 
 def fnOk : Bool :=
   let L := fnClaims sg f0 sf l
   functional L && L.all (fun p => p.1 < 4294967296) &&
+    l.calls == sf.calls.toList && sf.calls.toList.zipIdx.all (fun (g, k) => fnNum sg sf g == k) &&
     (frontFuns false f0).all (fun p => (sigFuns sg).contains p.1) &&
     ["eq", "neq", "lt", "leq", "gt", "geq"].all (fun f => (sigFuns sg).contains f && sigArity sg f == some 2) &&
     (let O := opClaims l

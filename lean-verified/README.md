@@ -1388,3 +1388,13 @@ with a fresh variable equal to the term).
   function `0` to be several comparisons at once. New fragment check `Arity.fnOk`: one arity per
   function number and per aggregation operator, the inlined functions and the six comparisons
   in the signature (186/191 unchanged, GDPR 10 s).
+- **TCB: the semantics is built from an interpretation by name** (`Spec/Final.lean`). The end
+  theorem now quantifies over `I : Interp`: functions by their name in the signature
+  (`String → List V → V`), aggregation operators by operator (on lists of rows), comparisons
+  (`I.cmp`). `semOf sg f0 o I` gives every number its arity from the compiler (`Efc.Arity`) and its
+  meaning from `I`; tests are the comparisons they test. What remains asked of `I` is
+  `InterpOk`: `==` is equality, each comparison is where its function gives `1`, `≥` orders the
+  time-points, and the strict functions decrease some well-founded order. `VocOk`,
+  `CmpsOk` and `withArities` are gone from the spec (they are proof-side in
+  `Proof/ArityOf.lean`, proved for `semOf` in `Proof/SemOf.lean` from the check `Arity.fnOk`,
+  which now also checks the engine's table of functions is the loader's).

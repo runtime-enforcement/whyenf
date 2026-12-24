@@ -6,9 +6,9 @@
   into `o` (`Fragment.build`) and that is in
   the verified fragment (`Fragment.inFragment`, the only hypothesis on the compiler): the
   engine, given the loaded program (`EngineOf`), is a sound enforcer of the formula, for every
-  semantics `S` with the program's arities (`withArities`) whose functions are typed (`VocOk`), comparisons that mean what the
-  engine's tests do (`CmpsOk`), causable events of the signature and suppressable ones that cover the rules' (`CauSup`), and
-  inputs with events of the signature only (`AdmOk`).
+  meaning `I` of the functions, operators and comparisons (`semOf`) with the properties
+  `InterpOk`, causable events of the signature and suppressable ones that cover the rules'
+  (`CauSup`), and inputs with events of the signature only (`AdmOk`).
 -/
 import Spec.Env
 import Spec.Enforce
@@ -29,37 +29,50 @@ structure EngineOf {R : Type} (table : ℕ → table.Table V R) (l : Core.Loaded
   rels : liftRels table l.rels = some kinds
   windows : l.windows.mapM liftWindow = some ws
 
-/-- **The arities of the program's names**: `S` with each number given the arity the compiler
-    gives it (`Efc.Arity.of`: the widths of the relations, the parameters of the lets, and for an
-    obligation that of its let; `Fragment.inFragment` checks that they are one per number). The
-    end theorem is about `S` with these arities: the names of the input and of the formula are
-    the signature's events, whose arities are their widths in the program. -/
-def withArities (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (S : Sem V) : Sem V :=
-  { S with ι := fun p => Efc.Arity.of sg f0 o.sf o.l o.pg o.tnf' o.lf p.val }
+/-- **The meaning of the functions, aggregation operators and comparisons**, by name. -/
+structure Interp where
+  /-- The function named `f` in the signature, applied to a list of arguments. -/
+  fn : String → List V → V
+  /-- The aggregation operator `op` (a builtin aggregation or a Python function): from the
+      multiset of the argument rows, the set of the result rows. -/
+  agg : Core.Operator → Multiset (List V) → Finset (List V)
+  /-- The comparisons. -/
+  cmp : EF.Cmp → V → V → Prop
 
-/-- **The functions of `S`**: they and the aggregations have the arities they are used with,
-    equal operators mean the same, and the functions declared stable are. -/
-structure VocOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Prop where
-  agg : AggArity S o.l
-  fns : FunTyped S o.l
-  /-- The functions applied in the arguments of the instances of the lets the front end inlines
-      take as many arguments as they are applied to. -/
-  funs : ∀ p ∈ Efc.frontFuns false f0, S.voc.ιF ((strNames (fragNames sg f0 o) o.l.operators).fn p.1) = p.2
-  stable : ∃ O : Paper.StabOrder S.voc, ∀ f ∈ stabOf (Check.stableOf sg o.l), Paper.Stable O f
-  /-- Equal operators of the program mean the same. -/
-  ops : ∀ k k' : U32, o.l.operators[k.val]? = o.l.operators[k'.val]? → (o.l.operators[k.val]?).isSome →
-    S.ι' k = S.ι' k' ∧ HEq (S.ωhat k) (S.ωhat k')
+/-- The arguments and results of the operator `op` in the program `l` (the compiler's). -/
+def opArity (l : Core.Loaded) : Option Core.Operator → ℕ × ℕ
+  | some op => Efc.Arity.opOf l op
+  | none => (0, 0)
 
-/-- **The comparisons `T`**: `==` is equality, each is the function of the formulas that stands
-    for it and the engine's test of it, and `≥` on the values of time-points orders them. -/
-structure CmpsOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (tpv : ℕ → V)
-    (T : EF.Cmp → V → V → Prop) : Prop where
-  eq : ∀ x y, T .eq x y ↔ x = y
-  fn : ∀ op x y (v : Val S.voc), T op x y ↔
-    Term.eval v (.app ((fragNames sg f0 o).fn (opFn op)) [.const x, .const y]) =
-      some ((fragNames sg f0 o).val (EF.domToEf (.int 1)))
-  test : ∀ (f' : U32) op, o.l.tests[f'.val]? = some op → ∀ ds, ds ∈ S.test f' ↔ ∃ x y, ds = [x, y] ∧ T op x y
-  tp : ∀ a b, T .ge (tpv a) (tpv b) → b ≤ a
+/-- `I.agg op` on rows of the arities of `opArity`. -/
+noncomputable def opMeaning (l : Core.Loaded) (I : Interp) :
+    (x : Option Core.Operator) → Multiset (Fin (opArity l x).1 → V) → Finset (Fin (opArity l x).2 → V)
+  | some op, M => by classical exact (I.agg op (M.map List.ofFn)).image fun r i => r.getD i.val (.int 0)
+  | none, _ => ∅
+
+/-- **The semantics of the program's numbers** from `I`: each event, function and operator number
+    gets the arity the compiler gives it (`Efc.Arity`, checked to be one per number by
+    `Fragment.inFragment`), each function number the function `I.fn` of its name, each operator
+    number `I.agg` of its operator, and each test the comparison `I.cmp` it tests. -/
+noncomputable def semOf (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (I : Interp) : Sem V where
+  ι p := Efc.Arity.of sg f0 o.sf o.l o.pg o.tnf' o.lf p.val
+  ιF f := Efc.Arity.fnOf sg f0 o.sf o.l f.val
+  fhat f a := I.fn (Efc.Arity.fnName sg o.sf f.val) (List.ofFn a)
+  ι' k := opArity o.l o.l.operators[k.val]?
+  ωhat k := opMeaning o.l I o.l.operators[k.val]?
+  test f := {ds | ∃ op, o.l.tests[f.val]? = some op ∧ ∃ x y, ds = [x, y] ∧ I.cmp op x y}
+
+/-- **What the end theorem asks of `I`**: `==` is equality, each comparison holds where the
+    function of its name (`eq`, `neq`, `lt`, `leq`, `gt`, `geq`) gives `1`, `≥` on the values of the
+    time-points `tpv` orders them, and some order with finite down-sets is decreased by the
+    functions the signature declares strict (on their arguments). -/
+structure InterpOk (sg : Sig) (I : Interp) (tpv : ℕ → V) : Prop where
+  eq : ∀ x y, I.cmp .eq x y ↔ x = y
+  cmp : ∀ op x y, I.cmp op x y ↔ I.fn (opFn op) [x, y] = EF.domToEf (.int 1)
+  tp : ∀ a b, I.cmp .ge (tpv a) (tpv b) → b ≤ a
+  stable : ∃ le : V → V → Prop, (∀ a b c, le a b → le b c → le a c) ∧ (∀ d, {d' | le d' d}.Finite) ∧
+    ∀ g fn, sg.find? g = some (.func fn) → fn.strict = true → ∀ args : List V, args.length = fn.arity →
+      ∃ a ∈ args, le (I.fn g args) a
 
 /-- **The admissible inputs** have only events of the signature: each event's number is that of
     an event of `sg` in the program's table of names (the table the driver reads the input with). -/
@@ -75,12 +88,11 @@ def EndToEnd : Prop :=
   ∀ (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (py : Option String) (tnf : Enf.TNFormula)
     (o : Fragment.Out),
     Fragment.build fixSince sg f0 py tnf = .ok o → Fragment.inFragment fixSince sg f0 py tnf = true →
-  ∀ {R : Type} (S0 : Sem V), let S := withArities sg f0 o S0; ∀ (table : ℕ → table.Table V R) (prog : engine.Program V)
+  ∀ {R : Type} (I : Interp), let S := semOf sg f0 o I; ∀ (table : ℕ → table.Table V R) (prog : engine.Program V)
     (kinds : List (eval.Relation V R)) (ws : List (U32 × U64 × Option U64)) (tpv : ℕ → V),
     EngineOf table o.l prog kinds ws →
-  ∀ (Cau Sup : Set U32) (Adm : Paper.Trace S.voc.toSignature → Prop) (T : EF.Cmp → V → V → Prop),
-    VocOk S sg f0 o → CmpsOk S sg f0 o tpv T → AdmOk S sg o Adm →
-    CauSup o.l Cau Sup → (∀ p ∈ Cau, SigEvent sg o p) →
+  ∀ (Cau Sup : Set U32) (Adm : Paper.Trace S.voc.toSignature → Prop),
+    InterpOk sg I tpv → AdmOk S sg o Adm → CauSup o.l Cau Sup → (∀ p ∈ Cau, SigEvent sg o p) →
     (∀ a b : Float, a.toBits = b.toBits → a = b) →
   ∀ φ : UFormula S.voc, formula (Front.liftN (strNames (fragNames sg f0 o) o.l.operators)) f0 = some φ →
     SoundEnforcer (readback S o.l prog kinds ws tpv) Cau Sup Adm φ
