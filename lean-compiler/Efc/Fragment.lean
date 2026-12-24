@@ -23,8 +23,8 @@ structure Out where
   sf : Load.St
 
 /-- Compile and load. -/
-def build (sg : Sig) (f0 : TyFormula) (py : Option String) (tnf : Enf.TNFormula) : Except String Out := do
-  let lf ← lformulaChecked false true f0
+def build (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (py : Option String) (tnf : Enf.TNFormula) : Except String Out := do
+  let lf ← lformulaChecked fixSince true f0
   let pg ← EF.compileFront sg py lf tnf
   let tnf' ← EF.revalidate sg tnf true
   let (l, sf) ← (Load.loadGo pg).run {}
@@ -38,7 +38,7 @@ def checks (sg : Sig) (f0 : TyFormula) (tnf : Enf.TNFormula) (o : Out) : List (S
     ("the raised lets have no type and no free variable", EF.extraOk o.lf o.tnf'),
     ("the static checks of the loaded program", StaticCheck.staticOk o.sf o.l o.pg sg o.tnf' o.lf f0),
     ("the names of the formula are numbered apart and plain",
-      NameCheck.nameOk o.sf o.l sg o.pg o.lf f0 tnf o.tnf' (frontNames false true f0)),
+      NameCheck.nameOk o.sf o.l sg o.pg o.lf f0 tnf o.tnf' (frontNames true f0)),
     ("an obligation never raised has no rule and no number in use", Never.neverOk o.sf o.l sg o.tnf'),
     ("every relation has a name", RunCheck.namesOk o.l),
     ("_tp is unary", RunCheck.tpArOk o.l),
@@ -49,14 +49,14 @@ def checks (sg : Sig) (f0 : TyFormula) (tnf : Enf.TNFormula) (o : Out) : List (S
       Check.meaningOk o.l && Check.ruleOk o.l) ]
 
 /-- **The formula is in the verified fragment.** -/
-def inFragment (sg : Sig) (f0 : TyFormula) (py : Option String) (tnf : Enf.TNFormula) : Bool :=
-  match build sg f0 py tnf with
+def inFragment (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (py : Option String) (tnf : Enf.TNFormula) : Bool :=
+  match build fixSince sg f0 py tnf with
   | .ok o => (checks sg f0 tnf o).all (·.2)
   | .error _ => false
 
 /-- Why not, if not. -/
-def why (sg : Sig) (f0 : TyFormula) (py : Option String) (tnf : Enf.TNFormula) : Option String :=
-  match build sg f0 py tnf with
+def why (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (py : Option String) (tnf : Enf.TNFormula) : Option String :=
+  match build fixSince sg f0 py tnf with
   | .ok o => ((checks sg f0 tnf o).find? (!·.2)).map (·.1)
   | .error e => some e
 

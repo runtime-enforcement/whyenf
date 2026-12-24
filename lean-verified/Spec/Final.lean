@@ -2,7 +2,8 @@
   **The end theorem's statement** (`EndToEnd`, proved in `Proof/EndFinal.lean`).
 
   For a typed formula `f0` with the signature `sg`, the functions `py` and the enforcement
-  result `tnf`, that the compiler compiles and loads into `o` (`Fragment.build`) and that is in
+  result `tnf`, that the compiler compiles (with `-fix-since` or not: `fixSince`) and loads
+  into `o` (`Fragment.build`) and that is in
   the verified fragment (`Fragment.inFragment`, the only hypothesis on the compiler): the
   engine, given the loaded program (`EngineOf`), is a sound enforcer of the formula, for every
   semantics `S` that types the program's names (`VocOk`), comparisons that mean what the
@@ -76,8 +77,9 @@ structure AdmOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out)
 /-- **The end theorem.** (The floats hypothesis is one on Lean's model of `Float`, which is
     opaque.) -/
 def EndToEnd : Prop :=
-  ∀ (sg : Sig) (f0 : TyFormula) (py : Option String) (tnf : Enf.TNFormula) (o : Fragment.Out),
-    Fragment.build sg f0 py tnf = .ok o → Fragment.inFragment sg f0 py tnf = true →
+  ∀ (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (py : Option String) (tnf : Enf.TNFormula)
+    (o : Fragment.Out),
+    Fragment.build fixSince sg f0 py tnf = .ok o → Fragment.inFragment fixSince sg f0 py tnf = true →
   ∀ {R : Type} (S : Sem V) (table : ℕ → table.Table V R) (prog : engine.Program V)
     (kinds : List (eval.Relation V R)) (ws : List (U32 × U64 × Option U64)) (tpv : ℕ → V),
     EngineOf table o.l prog kinds ws →

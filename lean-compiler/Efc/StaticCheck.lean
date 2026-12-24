@@ -79,7 +79,7 @@ def staticOff (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (pg : EF.Program)
 def ysCand (sg : Sig) (tnf' : Enf.TNFormula) (lf : LFormula TVar) (f0 : TyFormula) : List String :=
   ["_start"] ++ (List.range (stagesMax sg tnf')).map fname ++
     lf.lets.flatMap (fun d => d.args.map fun a => EF.san a.1.1) ++
-    (frontNames false true f0).1.map EF.san ++
+    (frontNames true f0).1.map EF.san ++
     match EF.compileStages sg tnf' with
     | .ok (items, perClause, known) =>
       items.flatMap itemNames ++

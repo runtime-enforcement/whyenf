@@ -48,16 +48,16 @@ theorem letsB_clean {Xs : Set String} (hvar : VarInj N Xs) :
             (by simpa [letsB] using hr) b hbm
 
 /-- **What `lformulaChecked` returns is `Clean`.** -/
-theorem front_clean {m : Bool} {f : TyFormula} (hvar : VarInj N {x | x ∈ (frontNames false m f).1})
-    {lf : LFormula TVar} (h : lformulaChecked false m f = .ok lf) {L : List (LetB S.voc)} {φ' : UFormula S.voc}
+theorem front_clean {fs m : Bool} {f : TyFormula} (hvar : VarInj N {x | x ∈ (frontNamesAt fs m f).1})
+    {lf : LFormula TVar} (h : lformulaChecked fs m f = .ok lf) {L : List (LetB S.voc)} {φ' : UFormula S.voc}
     (hL : letsB (liftN N) lf.lets = some L) (hφ' : formula (liftN N) lf.formula = some φ') :
     Clean φ' ∅ ∧ ∀ b ∈ L, Clean b.2.2 {y | y ∈ b.2.1} := by
   obtain ⟨-, -, hc, -⟩ := lformulaChecked_eq h
   simp only [cleanOk, Bool.and_eq_true] at hc
   have hid : ∀ x y : TVar, VarLike.ident x = VarLike.ident y → (liftN N).var x = (liftN N).var y := by
     intro x y e; show N.var x.1 = N.var y.1; rw [show x.1 = y.1 from e]
-  have hdi : ∀ x ∈ {x : TVar | x.1 ∈ {x | x ∈ (frontNames false m f).1}},
-      ∀ y ∈ {x : TVar | x.1 ∈ {x | x ∈ (frontNames false m f).1}},
+  have hdi : ∀ x ∈ {x : TVar | x.1 ∈ {x | x ∈ (frontNamesAt fs m f).1}},
+      ∀ y ∈ {x : TVar | x.1 ∈ {x | x ∈ (frontNamesAt fs m f).1}},
       (liftN N).var x = (liftN N).var y → VarLike.ident x = VarLike.ident y :=
     fun x hx y hy e => hvar _ hx _ hy e
   obtain ⟨hfX, hlX, -⟩ := frontNames_lf h

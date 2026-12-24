@@ -42,8 +42,8 @@ include hok hA hp hk hflow hstab hι hcs
 
 /-- **The program loaded is a sound enforcer of the formula given**, its static loader facts checked. -/
 theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meaningOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
-    {N : Names String V} {f0 : Efc.TyFormula} {tnf : Efc.Enf.TNFormula}
-    {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked false true f0 = .ok lf)
+    {N : Names String V} {fs : Bool} {f0 : Efc.TyFormula} {tnf : Efc.Enf.TNFormula}
+    {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked fs true f0 = .ok lf)
     {sg : Efc.Sig} {py : Option String} {tnf' : Efc.Enf.TNFormula} {pg : Efc.EF.Program}
     (hcf : Efc.EF.compileFront sg py lf tnf = .ok pg) (hrv : EF.revalidate sg tnf true = .ok tnf')
     {b : Span} {allowTable : Bool} {held : List Enf.LetD} {m : Enf.LetMap} {f : Enf.TF} {d : Enf.Deriv}
@@ -61,7 +61,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (hextra : EF.extraOk lf tnf' = true)
     (hL : Load.load pg = .ok l) {sf : Load.St} (hsf : (Load.loadGo pg).run {} = .ok (l, sf))
     (hstatic : StaticCheck.staticOk sf l pg sg tnf' lf f0 = true)
-    (hnameOk : NameCheck.nameOk sf l sg pg lf f0 tnf tnf' (Efc.frontNames false true f0) = true)
+    (hnameOk : NameCheck.nameOk sf l sg pg lf f0 tnf tnf' (Efc.frontNames true f0) = true)
     (hιD : ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
       ∀ a, Dropped (pg.items.map EF.Item.defName) items a →
         S.voc.ι (toU32 (StaticCheck.staticOff sf sg tnf' pg a.name)) = a.params.length)
@@ -106,12 +106,15 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
   subst hsf'
   simp only [NameCheck.nameOk, Bool.and_eq_true] at hnameOk
   obtain ⟨⟨⟨hsan1, hsan2⟩, hnum⟩, hplain⟩ := hnameOk
-  have hvar : Front.VarInj N {x | x ∈ (Efc.frontNames false true f0).1} := by
+  have hvar0 : Front.VarInj N {x | x ∈ (Efc.frontNames true f0).1} := by
     subst hNM hM
     exact names_var hoksf h5 (fun x hx => mem_ys (mem_cand_front hx)) hsan1
-  have hev : EvInj N {e | e ∈ (Efc.frontNames false true f0).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)} := by
+  have hvar : Front.VarInj N {x | x ∈ (Efc.frontNamesAt fs true f0).1} := fun x hx y hy e =>
+    hvar0 x (Front.frontNamesAt_sub.1 x hx) y (Front.frontNamesAt_sub.1 y hy) e
+  have hev : EvInj N {e | e ∈ (Efc.frontNamesAt fs true f0).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)} := by
     subst hNM hM
-    refine EvInj.mono (names_ev hoksf h3 h4 h10 (fun e he => ?_) hsan2) (fun e he => List.mem_append.2 he)
+    refine EvInj.mono (names_ev hoksf h3 h4 h10 (fun e he => ?_) hsan2)
+      (fun e he => List.mem_append.2 (he.imp_left (Front.frontNamesAt_sub.2 e)))
     have := List.all_eq_true.1 hnum e he
     simp only [Bool.or_eq_true, List.contains_iff_mem] at this
     exact this

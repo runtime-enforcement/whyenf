@@ -489,6 +489,61 @@ def pullLetsF : Nat → Bool → AMap (List ν × G ν) → G ν → PM ν (List
 def pullLets (fixSince : Bool) (m : AMap (List ν × G ν)) (form : G ν) : PM ν (List (LetDef ν) × G ν) :=
   pullLetsF (1000 + 16 * height form) fixSince m form
 
+/-- `pullLets`' rewriting of `S` with `fixSince`, as a pass before it: `f S g` with `fv f ⊄ fv g`
+    and a full interval is `◆g ∧ ¬((¬g ∨ ¬◆x) S x)` with `x = ¬f ∧ ¬g ∧ ●◆g`, and `f S_I g`
+    with `fv g ⊄ fv f` is `(f ∨ ¬◆g) S_I g`. -/
+def fixSA (f g : G ν) : G ν :=
+  let onceG := dummy (.once Interval.full g)
+  let neg (h : G ν) := dummy (.neg h)
+  let x := dummy (.and .N [neg f, neg g, dummy (.prev Interval.full onceG)])
+  dummy (.and .N [onceG, neg (dummy (.since .N Interval.full
+    (dummy (.or .N [neg g, dummy (.neg (dummy (.once Interval.full x)))])) x))])
+
+mutual
+/-- `fixSince` as a pass. -/
+def fixS : G ν → G ν
+  | .mk form i =>
+    match form with
+    | .since s itv f g =>
+      let f := fixS f
+      let g := fixS g
+      if itv.isFull && !isSub (fv f) (fv g) then fixSA f g
+      else if !isSub (fv g) (fv f) then
+        dummy (.since s itv (dummy (.or .N [f, dummy (.neg (dummy (.once Interval.full g)))])) g)
+      else .mk (.since s itv f g) i
+    | .TT => .mk .TT i
+    | .FF => .mk .FF i
+    | .eqConst t c => .mk (.eqConst t c) i
+    | .pred r ts => .mk (.pred r ts) i
+    | .pred' r ts f => .mk (.pred' r ts (fixS f)) i
+    | .flet r e vs f g => .mk (.flet r e vs (fixS f) (fixS g)) i
+    | .flet' r e vs f g => .mk (.flet' r e vs (fixS f) (fixS g)) i
+    | .agg s op t y f => .mk (.agg s op t y (fixS f)) i
+    | .top s op t y f => .mk (.top s op t y (fixS f)) i
+    | .neg f => .mk (.neg (fixS f)) i
+    | .and s fs => .mk (.and s (fixSL fs)) i
+    | .or s fs => .mk (.or s (fixSL fs)) i
+    | .imp s f g => .mk (.imp s (fixS f) (fixS g)) i
+    | .exists x f => .mk (.exists x (fixS f)) i
+    | .forall x f => .mk (.forall x (fixS f)) i
+    | .prev itv f => .mk (.prev itv (fixS f)) i
+    | .next itv f => .mk (.next itv (fixS f)) i
+    | .once itv f => .mk (.once itv (fixS f)) i
+    | .eventually itv f => .mk (.eventually itv (fixS f)) i
+    | .historically itv f => .mk (.historically itv (fixS f)) i
+    | .always itv f => .mk (.always itv (fixS f)) i
+    | .until s itv f g => .mk (.until s itv (fixS f) (fixS g)) i
+    | .type f ty => .mk (.type (fixS f) ty) i
+    | .label l f => .mk (.label l (fixS f)) i
+
+def fixSL : List (G ν) → List (G ν)
+  | [] => []
+  | f :: fs => fixS f :: fixSL fs
+end
+
+/-- `fixS` if `fixSince`. -/
+def fixIf (fixSince : Bool) (f : G ν) : G ν := if fixSince then fixS f else f
+
 /-- The result of `Lformula.make`. -/
 structure LFormula (ν : Type) where
   lets : List (LetDef ν)
@@ -527,7 +582,7 @@ def lformula (fixSince moderate : Bool) (f : G ν) : Except String (LFormula ν)
   let f := dropDeadParams [] f
   let f ← unrollLet moderate [] f
   let f := acSimplify (simplify (pushQuants [] f))
-  let (lets, f) ← (pullLets fixSince [] f).run' 0
+  let (lets, f) ← (pullLets false [] (fixIf fixSince f)).run' 0
   let f := acSimplify f
   let lets := lets.map fun le => { le with body := acSimplify le.body }
   let f := stripAlways f
@@ -657,7 +712,7 @@ end
     formula, no let inlined, lets with distinct names that are not those of events) and on the
     `acSimplify` after it. -/
 def pullChecks (fixSince : Bool) (f7 : TyFormula) : Except String Unit := do
-  if fixSince then throw "fixSince is not in the fragment"
+  let f7 := fixIf fixSince f7
   if F.hasPrime f7 then throw "pred' or flet' before pullLets"
   if !oneTypeEach f7 then throw "a variable name has two types before pullLets"
   if !(fv f7).isEmpty then throw "the formula has free variables"
@@ -776,17 +831,24 @@ def frontStages (fixSince moderate : Bool) (f : TyFormula) : Except String (List
   let f5 ← unrollLet moderate [] f4
   let f6 := pushQuants [] f5
   let f7 := acSimplify (simplify f6)
-  let (lets, g) ← (pullLets fixSince [] f7).run' 0
-  let fs := [f, f1, f2, f3, f4, f5, f6, f7, g, acSimplify g, stripAlways (acSimplify g)] ++
+  let f8 := fixIf fixSince f7
+  let (lets, g) ← (pullLets false [] f8).run' 0
+  let fs := [f, f1, f2, f3, f4, f5, f6, f7, f8, g, acSimplify g, stripAlways (acSimplify g)] ++
     lets.map (·.body) ++ lets.map (acSimplify ·.body)
   let vars := fs.flatMap (fun h => (F.allVars h).map (·.1) ++ (F.allVars (F.spec (Efc.erase h)) : List String)) ++
     lets.flatMap (·.args.map (·.1.1))
-  pure (vars, F.freeEv f7 ++ lets.map (·.name))
+  pure (vars, F.freeEv f7 ++ F.freeEv f8 ++ lets.map (·.name))
 
 /-- The variable names and the event names of the front end (`frontStages`). -/
-def frontNames (fixSince moderate : Bool) (f : TyFormula) : List String × List String :=
+def frontNamesAt (fixSince moderate : Bool) (f : TyFormula) : List String × List String :=
   match frontStages fixSince moderate f with
   | .ok r => r
   | .error _ => ([], [])
+
+/-- The names of the front end, with and without `fixSince`. -/
+def frontNames (moderate : Bool) (f : TyFormula) : List String × List String :=
+  let a := frontNamesAt false moderate f
+  let b := frontNamesAt true moderate f
+  (a.1 ++ b.1, a.2 ++ b.2)
 
 end Efc

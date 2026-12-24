@@ -9,7 +9,7 @@ namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
 theorem endToEnd : EndToEnd := by
-  intro sg f0 py tnf o hb hin R S table prog kinds ws tpv hE Cau Sup Adm T hV hC hAd hcs hLN hfloat φ hφ
+  intro fs sg f0 py tnf o hb hin R S table prog kinds ws tpv hE Cau Sup Adm T hV hC hAd hcs hLN hfloat φ hφ
   unfold Fragment.inFragment at hin
   rw [hb] at hin
   simp only [Fragment.checks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hin
@@ -19,7 +19,7 @@ theorem endToEnd : EndToEnd := by
   obtain ⟨O, hstab⟩ := hV.stable
   obtain ⟨lf', pg', t', l0, sf0⟩ := o
   simp only [Fragment.build] at hb
-  cases hlf : Efc.lformulaChecked false true f0 with
+  cases hlf : Efc.lformulaChecked fs true f0 with
   | error e => simp [hlf, Bind.bind, Except.bind] at hb
   | ok lf' =>
   simp only [hlf, Bind.bind, Except.bind] at hb

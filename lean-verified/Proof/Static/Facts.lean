@@ -82,7 +82,7 @@ theorem mem_cand_arg {sg : Efc.Sig} {tnf' : Enf.TNFormula} {lf : Efc.LFormula Ef
   exact .inl (.inl (.inr this))
 
 theorem mem_cand_front {sg : Efc.Sig} {tnf' : Enf.TNFormula} {lf : Efc.LFormula Efc.TVar} {f0 : Efc.TyFormula}
-    {x : String} (hx : x ∈ (Efc.frontNames false true f0).1) : EF.san x ∈ ysCand sg tnf' lf f0 := by
+    {x : String} (hx : x ∈ (Efc.frontNames true f0).1) : EF.san x ∈ ysCand sg tnf' lf f0 := by
   unfold StaticCheck.ysCand
   simp only [List.mem_append]
   exact .inl (.inr (List.mem_map.2 ⟨x, hx, rfl⟩))

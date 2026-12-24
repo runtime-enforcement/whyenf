@@ -1186,6 +1186,22 @@ is left relates them to the formula the compiler was given.
   form of a plain formula, and `acSimplify_sound` is unchanged. The three `-fix-since` GDPR
   policies are reported apart from the 191 (OCaml and Lean outputs identical); they are not in
   the fragment yet (`dropDeadParams`, then `fixSince`).
+- **`fixSince` proved** (`Front/FixSince.lean`). The compiler's `pullLets` rewrote `S` under
+  `fixSince` inside its recursion; the rewriting is now a pass of its own before it, `fixS`
+  (`Efc/Normalize.lean`; `pullLets false` then runs on its result; output unchanged, 337/337 `.ef`
+  files and the three GDPR policies), and `pullChecks` runs on `fixIf fixSince f7` instead of
+  refusing `fixSince`. `fixA_equiv`: with a full interval, `f S g ≡ ◆g ∧ ¬((¬g ∨ ¬◆x) S x)` for
+  `x = ¬f ∧ ¬g ∧ ●◆g` (the last `g`, `Nat.findGreatest`, is before any `x` that is after it);
+  `fixB_equiv`: `f S_I g ≡ (f ∨ ¬◆g) S_I g`. `formula_fixS` lifts both through every connective
+  (`Equiv` congruences). `front_sound` and the end theorems take `fixSince` as a parameter
+  (`lformulaChecked fs`); `frontNamesAt fs` lists the names of the passes with or without it, and
+  `frontNames` (used by the static and name checks) is the union of both, so that the end
+  theorem's statement (`Spec/Final.lean`) quantifies over `fixSince` (`Fragment.build`,
+  `Fragment.inFragment` take it). The GDPR policies now stop at `dropDeadParams` (the next
+  blockers, peeled off one by one: `unrollLet`, `simplify`, `acSimplify` of a let; past those the
+  compiler-side checks all pass). Scripts: `../lean-compiler/test/fragment.sh` counts the
+  fragment and reports the GDPR policies (with `-fix-since`) apart; `compare.sh` compares them
+  too.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The

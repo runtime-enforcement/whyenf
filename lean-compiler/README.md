@@ -40,6 +40,10 @@ does; `test/compare.sh STAGE` compares both on all formulas, with their signatur
 `prepull`, the formula before `pull_lets`, after the first `PREPULL_N` passes). Extra OCaml
 flags go in `OCAML_FLAGS`; for `-fix-since`, also set `EFC_FIX_SINCE=1` for the Lean side:
 `OCAML_FLAGS=-fix-since EFC_FIX_SINCE=1 test/compare.sh lformula`.
+`compare.sh` also compares, apart, the three miniTwitter GDPR policies (examples/paper_gdpr and
+the two copies next to the repository, where they exist) with `-fix-since`.
+`test/fragment.sh` counts the compiled programs in the verified fragment (`efc in-fragment`),
+then reports the GDPR policies apart (same output in both compilers, and in the fragment or not).
 
 `efc dump-ef FILE SIG [PY]` prints the `.ef` program that `enfflash.exe -sig SIG -formula FILE
 -func PY` compiles, so the whole compiler can already be replaced by the Lean one. For the
@@ -451,7 +455,7 @@ programs, only `pushNegs` (8 programs), `unrollLet` (7, only `pred'`/`flet'`), `
 the fragment. `efc pull-stats` lists what `pullLets` meets in the formula before it: on the
 fragment, `◆` (31 programs), `S` (25), `∃` (47) and `∀` (66) subformulas pulled into lets, user lets
 (14), `pred'`/`flet'` (6), never a `●`. `pullChecks` then checks what the proof of `pullLets`
-(`pull_sem`) needs: no `fixSince`, no `pred'`/`flet'` and no aggregation before it, one type per
+(`pull_sem`) needs: (`fixSince` is now the pass `fixS` before it, proved), no `pred'`/`flet'` and no aggregation before it, one type per
 variable name, no free variable, a let with a type for each `flet` (`fletCount`; no let inlined),
 distinct let names that are not free event names (`F.freeEv`), and `passOk` for the `acSimplify`
 of the pulled formula and of each let's body. `pullLets` has fuel (`pullLetsF`, `1000 + 16 ·
@@ -466,7 +470,7 @@ its let nor a later one, and a body's free variables are parameters. `compileFro
 replays `lf`'s formula and has `lf`'s lets with their bodies and parameters) and `polsFrontOk`
 (`letPols` closed on `lf`, `occsScoped`, distinct let names). All 79 programs pass.
 `linkOk` also checks that the replayed formula's variables are among `lf`'s formula's.
-`frontNames fixSince moderate f` (`frontStages`, `Efc/Normalize.lean`) reruns the front-end
+`frontNamesAt fixSince moderate f` (`frontStages`, `Efc/Normalize.lean`; `frontNames moderate f` is the union of both values of `fixSince`) reruns the front-end
 passes and lists the variable names of every intermediate formula and let parameter, and the
 event names free in the formula `pullLets` reads and of the lets: the proofs assume the
 numbering of names injective on these lists only. Output unchanged (332/332), fragment 79.

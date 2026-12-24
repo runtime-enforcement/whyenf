@@ -28,8 +28,8 @@ include hok hA hp hk hflow hstab hι hcs
     positively, and their names are kept out of the input (`LN`). `Clean` comes from the compiler's
     check (`front_clean`). -/
 theorem readback_sound_front (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
-    {N : Names String V} {m : Bool} {f : Efc.TyFormula}
-    (hvar : VarInj N {x | x ∈ (Efc.frontNames false m f).1}) (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b) (hev : EvInj N {e | e ∈ (Efc.frontNames false m f).2}) {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked false m f = .ok lf)
+    {N : Names String V} {fs m : Bool} {f : Efc.TyFormula}
+    (hvar : VarInj N {x | x ∈ (Efc.frontNamesAt fs m f).1}) (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b) (hev : EvInj N {e | e ∈ (Efc.frontNamesAt fs m f).2}) {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked fs m f = .ok lf)
     {φ : UFormula S.voc} (hφ : formula (liftN N) f = some φ)
     (harl : ∀ d ∈ lf.lets, d.enftype = none → S.voc.ι (N.ev d.name) = d.args.length)
     (LN : Set S.voc.ℰ)
@@ -67,10 +67,10 @@ theorem readback_sound_front (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace
     kept out of the input, and on every run the rules cover an alternative that `Rw` derives for
     `lf`'s formula and each let means what its polarities in `letPols` ask. -/
 theorem readback_sound_compiled (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
-    {N : Names String V} {m : Bool} {f : Efc.TyFormula} {tnf : Efc.Enf.TNFormula}
-    (hvar : VarInj N {x | x ∈ (Efc.frontNames false m f).1}) (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b)
-    (hev : EvInj N {e | e ∈ (Efc.frontNames false m f).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)})
-    {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked false m f = .ok lf)
+    {N : Names String V} {fs m : Bool} {f : Efc.TyFormula} {tnf : Efc.Enf.TNFormula}
+    (hvar : VarInj N {x | x ∈ (Efc.frontNamesAt fs m f).1}) (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b)
+    (hev : EvInj N {e | e ∈ (Efc.frontNamesAt fs m f).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)})
+    {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked fs m f = .ok lf)
     {sg : Efc.Sig} {py : Option String} {pg : Efc.EF.Program}
     (hcf : Efc.EF.compileFront sg py lf tnf = .ok pg)
     {φ : UFormula S.voc} (hφ : formula (liftN N) f = some φ)

@@ -16,3 +16,15 @@ while IFS=$'\t' read -r f sig fn; do
   else diff=$((diff+1)); echo "DIFF $f"; [ -n "$KEEP" ] && { echo "$o" > "$KEEP/$(basename $f).ocaml"; echo "$l" > "$KEEP/$(basename $f).lean"; }; fi
 done < <(python3 lean-compiler/test/pairs.py)
 echo "$stage: same=$same diff=$diff bothfail=$both ocamlonly=$onlyo leanonly=$onlyl"
+# the miniTwitter GDPR policies with -fix-since (EFC_FIX_SINCE), reported apart
+gs=0; gd=0
+for dir in examples/paper_gdpr/minitwit_gdpr ~/Git/proactive-enforcement-library/miniTwitter_gdpr/policies \
+    ~/Git/Lex/example/GDPR; do
+  f=$dir/minitwit_gdpr.mfotl; [ -f $f ] || continue
+  sa=(); case $stage in sformula|formula|convert) ;; *) sa=(-sig $dir/minitwit_gdpr.sig);; esac
+  fa=(); la=(); [ "$stage" == ef ] && fa=(-func $dir/gdpr.py) && la=($dir/gdpr.py)
+  o=$(ENFFLASH_DUMP=$stage timeout 300 ./_build/default/bin/enfflash.exe -fix-since "${sa[@]}" -formula $f "${fa[@]}" 2>/dev/null < /dev/null)
+  l=$(EFC_FIX_SINCE=1 timeout 300 ./lean-compiler/.lake/build/bin/efc dump-$stage $f "${sa[@]:1}" "${la[@]}" 2>/dev/null < /dev/null)
+  if [ -n "$o" ] && [ "$o" == "$l" ]; then gs=$((gs+1)); else gd=$((gd+1)); echo "GDPR DIFF $f"; fi
+done
+echo "$stage gdpr (-fix-since): same=$gs diff=$gd"
