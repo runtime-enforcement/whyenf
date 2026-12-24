@@ -28,13 +28,13 @@ theorem sanInj_spec {xs : List String} (h : NameCheck.sanInj xs = true) {x y : S
   · exact h
 
 section
-variable {sf : Load.St} (hok : LoadProof.Ok sf) {off : String → ℕ} {Xs : List String}
+variable {sf : Load.St} (hok : LoadProof.Ok sf) {off : String → ℕ} {Xs : List String} {fnOff : String → ℕ}
 
 include hok in
 /-- **The numbering of the variables `vs` is injective.** -/
 theorem names_var (hvs : sf.nvars + Xs.length < sf.fresh) {vs : List String}
     (hnum : ∀ x ∈ vs, (sf.vars.find (EF.san x)).isSome ∨ EF.san x ∈ Xs) (hsan : NameCheck.sanInj vs = true) :
-    Front.VarInj (strNames (mkNames sf off Xs)) {x | x ∈ vs} := by
+    Front.VarInj (strNames (mkNames sf off Xs fnOff)) {x | x ∈ vs} := by
   intro x hx y hy e
   by_contra hne
   by_cases hs : EF.san y = EF.san x
@@ -46,7 +46,7 @@ include hok in
 theorem names_ev (hoff : ∀ s, sf.names.size ≤ off s) (hoffb : ∀ s, off s < 2 ^ 32)
     {D : List String} (hD : ∀ s ∈ D, ∀ s', s' ≠ s → off s' ≠ off s) {es : List String}
     (hnum : ∀ e ∈ es, (sf.numbers.find (EF.san e)).isSome ∨ EF.san e ∈ D) (hsan : NameCheck.sanInj es = true) :
-    Front.EvInj (strNames (mkNames sf off Xs)) {e | e ∈ es} := by
+    Front.EvInj (strNames (mkNames sf off Xs fnOff)) {e | e ∈ es} := by
   intro x hx y hy e
   by_contra hne
   by_cases hs : EF.san y = EF.san x

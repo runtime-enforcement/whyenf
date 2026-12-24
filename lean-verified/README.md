@@ -1382,3 +1382,9 @@ with a fresh variable equal to the term).
   `Arity.ownOk` (the program's own names — lets, pulled lets, obligations, checks, `_tp` — are
   no events of the signature; 186 of 191 unchanged) gives the six fields `AdmOk` had
   (`admFull_of`, `cau_lets` in `Proof/ArityOf.lean`).
+- **Functions are numbered apart.** `mkNames` takes the numbers of the functions the loader did
+  not number (`fnOff`); `fragNames` numbers them after the loader's in the signature's order
+  (`Efc.Arity.fnNum`). Before, every such function had number `0`, so `CmpsOk.fn` could ask
+  function `0` to be several comparisons at once. New fragment check `Arity.fnOk`: one arity per
+  function number and per aggregation operator, the inlined functions and the six comparisons
+  in the signature (186/191 unchanged, GDPR 10 s).

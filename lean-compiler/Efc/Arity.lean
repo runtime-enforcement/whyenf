@@ -1,4 +1,5 @@
 import Efc.StaticCheck
+import Efc.Check
 
 /-! # The arities of the program's names
 
@@ -108,5 +109,71 @@ def ownNumsD (D : List String) : List Nat :=
 
 /-- **The check of the input's names**. -/
 def ownOk : Bool := ownOkD sg f0 sf l tnf' lf (StaticCheck.relD sf sg tnf' pg f0)
+
+/-! ### Functions and operators -/
+
+/-- The functions of the signature (the builtins among them), in order. -/
+def sigFuns (sg : Sig) : List String := sg.filterMap fun (n, e) => match e with | .func _ => some n | _ => none
+
+/-- The arity the signature gives the function `f`. -/
+def sigArity (sg : Sig) (f : String) : Option Nat :=
+  match sg.find? f with
+  | some (.func fn) => some fn.arity
+  | _ => none
+
+/-- The number of the function `f`: the loader's, else after them in the order of the signature's
+    functions. -/
+def fnNum (sg : Sig) (sf : Load.St) (f : String) : Nat :=
+  (sf.calls.findIdx? (· == f)).getD (sf.calls.size + (sigFuns sg).idxOf f)
+
+/-- The function of the number `k` (`fnNum`'s inverse). -/
+def fnName (sg : Sig) (sf : Load.St) (k : Nat) : String :=
+  match sf.calls[k]? with
+  | some f => f
+  | none => (sigFuns sg).getD (k - sf.calls.size) ""
+
+mutual
+/-- The applications in a term of the engine, with their numbers of arguments. -/
+def termApps : Core.Term → List (Nat × Nat)
+  | .var _ | .const _ => []
+  | .app f ts => (f, ts.length) :: termsApps ts
+def termsApps : List Core.Term → List (Nat × Nat)
+  | [] => []
+  | t :: ts => termApps t ++ termsApps ts
+end
+
+/-- The arities of the functions: the signature's, and those of their applications in the rules
+    and in the instances the front end inlines. -/
+def fnClaims : List (Nat × Nat) :=
+  (sigFuns sg).filterMap (fun f => (sigArity sg f).map (fnNum sg sf f, ·)) ++
+    (Check.rules l.prog).flatMap (fun r => termsApps r.args) ++
+    (frontFuns false f0).map (fun p => (fnNum sg sf p.1, p.2))
+
+/-- The arity of the function number `k`. -/
+def fnOf (k : Nat) : Nat := ((fnClaims sg f0 sf l).lookup k).getD 0
+
+/-- The arities of the aggregation operators: the arguments and results of their aggregations. -/
+def opClaims : List (Core.Operator × Nat × Nat) :=
+  l.prog.defs.filterMap fun
+    | .agg p f args groups _ _ => (l.operators[f]?).map fun op =>
+        (op, args.length, (Check.width l.rels p).getD 0 - groups.length)
+    | _ => none
+
+/-- The arity of the operator `op`. -/
+def opOf (op : Core.Operator) : Nat × Nat := ((opClaims l).lookup op).getD (0, 0)
+
+/-- **The check of the functions and operators**: one arity each, function numbers below `2³²`,
+    the functions of the instances and the comparisons named in the signature, and every
+    aggregation's operator in the table. -/
+def fnOk : Bool :=
+  let L := fnClaims sg f0 sf l
+  functional L && L.all (fun p => p.1 < 4294967296) &&
+    (frontFuns false f0).all (fun p => (sigFuns sg).contains p.1) &&
+    ["eq", "neq", "lt", "leq", "gt", "geq"].all (fun f => (sigFuns sg).contains f && sigArity sg f == some 2) &&
+    (let O := opClaims l
+     O.all fun (p, a) => O.all fun (q, b) => p != q || a == b) &&
+    l.prog.defs.all fun
+      | .agg _ f _ _ _ _ => f < l.operators.length
+      | _ => true
 
 end Efc.Arity

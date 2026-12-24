@@ -133,7 +133,7 @@ include hok hA hp hk in
 /-- **An obligation that no effect raises is never asked in the structure of a run**: its name
     `n` passes `neverName`, and the input has no event of its number. -/
 theorem never_asked {M : EFNames V} {sf : Load.St} (hoksf : LoadProof.Ok sf) {off : String → ℕ} {Ys : List String}
-    (hM : M = mkNames sf off Ys) (hoff : ∀ s, sf.names.size ≤ off s) (hoffb : ∀ s, off s < 2 ^ 32)
+    {fnOff : String → ℕ} (hM : M = mkNames sf off Ys fnOff) (hoff : ∀ s, sf.names.size ≤ off s) (hoffb : ∀ s, off s < 2 ^ 32)
     {DO : List String} (hDO : ∀ s ∈ DO, ∀ s', s' ≠ s → off s' ≠ off s) {n : String}
     (hnum : (sf.numbers.find n).isSome ∨ n ∈ DO) {sg : Efc.Sig} {tnf : Efc.Enf.TNFormula}
     (hnever : Never.neverName sf l sg tnf n = true) {items : List EF.Item} {pc : List (List EF.RuleDef)}

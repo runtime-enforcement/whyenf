@@ -69,7 +69,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (hιD : ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
       ∀ a, Dropped (pg.items.map EF.Item.defName) items a →
         S.voc.ι (toU32 (StaticCheck.staticOff sf sg tnf' pg f0 a.name)) = a.params.length)
-    (hM : M = mkNames sf (StaticCheck.staticOff sf sg tnf' pg f0) (StaticCheck.staticYs sf sg tnf' lf f0))
+    {fnOff : String → ℕ} (hM : M = mkNames sf (StaticCheck.staticOff sf sg tnf' pg f0) (StaticCheck.staticYs sf sg tnf' lf f0) fnOff)
     
     
     
@@ -155,7 +155,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     harl hn hLN hAdm (fun p hp => hinl p (Front.frontLetsAt_sub p hp)) (fun p hp => hfun p (Front.frontFunsAt_sub p hp)) hpi
     (fun p hp => hLNi p (Front.frontLetsAt_sub p hp)) (fun ρ hρ k ev hev p hp => hAdmi ρ hρ k ev hev p (Front.frontLetsAt_sub p hp))
     (fun hρ _ hall => readback_arity S table hok hA hp hk hι hchecks htpA hTest hιC hιT hρ hall) hF hfloat hNM hops har har' hextra hL hsf hM h1 h2 h3 h4 h5 h6 h7 h8
-    (by subst hNM hM; exact static_events hev' (fun x => rfl) hφ) hw h10 h11 (static_stage hstatic hιD)
+    (by subst hNM hM; exact static_events (Ys := StaticCheck.staticYs sf' sg tnf' lf f0) hev' (fun x => rfl) hφ) hw h10 h11 (static_stage hstatic hιD)
     T heq hfn ?_ hapart hposA h13 h14
   intro ρ hρ hadm hall
   have harT := readback_tables_ar S table hok hA hp hk hι hchecks hTest hιC hρ hall

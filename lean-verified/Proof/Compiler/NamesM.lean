@@ -86,7 +86,7 @@ theorem offD_apart (base : ℕ) (D : List String) : ∀ s ∈ D, ∀ s', s' ≠ 
   · rw [List.idxOf_eq_length hs'] at hi; have := List.idxOf_lt_length_of_mem hs; omega
 
 section
-variable {sf : Load.St} (hok : Ok sf) {off : String → ℕ} {Xs : List String}
+variable {sf : Load.St} (hok : Ok sf) {off : String → ℕ} {Xs : List String} {fnOff : String → ℕ}
 include hok
 
 theorem num_lt {n : String} {p : ℕ} (h : sf.numbers.find n = some p) : p < sf.names.size := by
@@ -100,7 +100,7 @@ theorem num_inj : ∀ s s' k, sf.numbers.find s = some k → sf.numbers.find s' 
 theorem mkNames_agree (hnb : sf.names.size < 2 ^ 32) (hvs : sf.nvars + Xs.length < sf.fresh)
     (hcalls : sf.calls.size < 2 ^ 32)
     (hcmp : ∀ op p, CmpIs sf op p → sf.numbers.find (Load.cmpName op) = some p) :
-    Agree (mkNames sf off Xs) sf where
+    Agree (mkNames sf off Xs fnOff) sf where
   rel n p h := by
     have hp := num_lt hok h
     have := hok.bound; have := hok.apart
@@ -112,7 +112,7 @@ theorem mkNames_agree (hnb : sf.names.size < 2 ^ 32) (hvs : sf.nvars + Xs.length
     show u32 k = some (toU32 (numOf sf.vars.find sf.nvars Xs x))
     simp only [numOf, h]; exact toU32_some (by omega)
   fn f i h := by
-    show u32 i = some (toU32 ((sf.calls.findIdx? (· == f)).getD 0))
+    show u32 i = some (toU32 ((sf.calls.findIdx? (· == f)).getD (fnOff f)))
     rw [h]
     have : i < sf.calls.size := (Array.findIdx?_eq_some_iff_findIdx_eq.1 h).1
     exact toU32_some (by omega)
@@ -152,15 +152,15 @@ theorem mkNames_rel_unique (hoff : ∀ s, sf.names.size ≤ off s) (hoffb : ∀ 
 
 /-- **Distinct names of the program have distinct numbers**, if each is the loader's or listed. -/
 theorem mkNames_namesInj (hvs : sf.nvars + Xs.length < sf.fresh) {N0 : List String}
-    (hN0 : ∀ x ∈ N0, (sf.vars.find x).isSome ∨ x ∈ Xs) : NamesInj (mkNames sf off Xs) N0 :=
+    (hN0 : ∀ x ∈ N0, (sf.vars.find x).isSome ∨ x ∈ Xs) : NamesInj (mkNames sf off Xs fnOff) N0 :=
   fun x hx y _ e => by
     by_contra hne
-    exact mkNames_var_unique hok hvs (hN0 x hx) (Ne.symm hne) e.symm
+    exact mkNames_var_unique (off := off) hok hvs (hN0 x hx) (Ne.symm hne) e.symm
 
 /-- **The fresh variables below `B` have numbers of their own**, if each is the loader's or listed. -/
 theorem mkNames_fresh (hvs : sf.nvars + Xs.length < sf.fresh) {B : ℕ}
-    (hB : ∀ k < B, (sf.vars.find (fname k)).isSome ∨ fname k ∈ Xs) : FreshOk (mkNames sf off Xs) B :=
-  ⟨fun k hk s hne => mkNames_var_unique hok hvs (hB k hk) hne⟩
+    (hB : ∀ k < B, (sf.vars.find (fname k)).isSome ∨ fname k ∈ Xs) : FreshOk (mkNames sf off Xs fnOff) B :=
+  ⟨fun k hk s hne => mkNames_var_unique (off := off) hok hvs (hB k hk) hne⟩
 
 end
 
@@ -171,7 +171,7 @@ def ordE (sf : Load.St) (e : U32) : Option (List Nat) :=
 theorem ordE_rel {sf : Load.St} (hok : Ok sf) {off : String → ℕ} {Xs : List String}
     (hoff : ∀ s, sf.names.size ≤ off s) (hoffb : ∀ s, off s < 2 ^ 32)
     (horders : ∀ n o, sf.orders.find n = some o → (sf.numbers.find n).isSome) (n : String) :
-    ordE sf ((mkNames sf off Xs).rel n) = sf.orders.find n := by
+    ordE sf ((mkNames sf off Xs fnOff).rel n) = sf.orders.find n := by
   show ordE sf (toU32 (numOfF sf.numbers.find off n)) = _
   unfold ordE
   rw [toU32_val (numOfF_lt hok hoff hoffb n)]
@@ -194,8 +194,8 @@ theorem ordE_cmp {sf : Load.St} (hok : Ok sf) {off : String → ℕ} {Xs : List 
     (hoff : ∀ s, sf.names.size ≤ off s) (hoffb : ∀ s, off s < 2 ^ 32)
     (horders : ∀ n o, sf.orders.find n = some o → (sf.numbers.find n).isSome)
     (hco : ∀ op, sf.orders.find (Load.cmpName op) = none) (op : EF.Cmp) :
-    ordE sf ((mkNames sf off Xs).cmp op) = none :=
-  (ordE_rel (Xs := Xs) hok hoff hoffb horders (Load.cmpName op)).trans (hco op)
+    ordE sf ((mkNames sf off Xs fnOff).cmp op) = none :=
+  (ordE_rel (Xs := Xs) (fnOff := fnOff) hok hoff hoffb horders (Load.cmpName op)).trans (hco op)
 
 /-- **The compiler's names from the program's**: each name is the program's number of its
     sanitized form, an aggregation or a table operator that of the engine's operator of it among `ops`. -/

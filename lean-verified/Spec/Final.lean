@@ -20,6 +20,7 @@ open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.
 /-- The numbers the compiler gives the names of the program (`f0` compiled into `o`). -/
 def fragNames (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : EFNames V :=
   mkNames o.sf (StaticCheck.staticOff o.sf sg o.tnf' o.pg f0) (StaticCheck.staticYs o.sf sg o.tnf' o.lf f0)
+    (fun f => o.sf.calls.size + (Efc.Arity.sigFuns sg).idxOf f)
 
 /-- The engine's input: the loaded program `l`, lifted. -/
 structure EngineOf {R : Type} (table : ℕ → table.Table V R) (l : Core.Loaded) (prog : engine.Program V)

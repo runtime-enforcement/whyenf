@@ -78,10 +78,11 @@ def offD (base : ℕ) (D : List String) (s : String) : ℕ := base + D.idxOf s
 /-- **The names of the program**: the loader's numbers; for the relations it does not know,
     `off`'s; for the variables it does not know, numbers above its own (`Xs` in order, all
     others share one). -/
-def mkNames (sf : Load.St) (off : String → ℕ) (Xs : List String) : EFNames V where
+def mkNames (sf : Load.St) (off : String → ℕ) (Xs : List String) (fnOff : String → ℕ := fun _ => 0) :
+    EFNames V where
   rel n := toU32 (numOfF sf.numbers.find off n)
   var x := toU32 (numOf sf.vars.find sf.nvars Xs x)
-  fn f := toU32 ((sf.calls.findIdx? (· == f)).getD 0)
+  fn f := toU32 ((sf.calls.findIdx? (· == f)).getD (fnOff f))
   val c := c
   cmp op := toU32 (numOfF sf.numbers.find off (Load.cmpName op))
 

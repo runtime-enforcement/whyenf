@@ -34,16 +34,16 @@ theorem known_or_D {n : String} (hn : n ∈ Nm) :
   · left; rfl
 
 /-- Distinct names of `Nm` have distinct numbers. -/
-theorem rel_inj_Nm : ∀ n ∈ Nm, ∀ m ∈ Nm, (mkNames sf off Xs).rel n = (mkNames sf off Xs).rel m → n = m :=
+theorem rel_inj_Nm {fnOff : String → ℕ} : ∀ n ∈ Nm, ∀ m ∈ Nm, (mkNames sf off Xs fnOff).rel n = (mkNames sf off Xs fnOff).rel m → n = m :=
   fun n hn m _ e => by
     by_contra hne
-    exact mkNames_rel_unique hok hoff hoffb hD (known_or_D hok hoff hoffb hD hn) (Ne.symm hne) e.symm
+    exact mkNames_rel_unique (Xs := Xs) hok hoff hoffb hD (known_or_D hok hoff hoffb hD hn) (Ne.symm hne) e.symm
 
 /-- No identifier of `Nm` has the number of a comparison. -/
-theorem rel_cmp_Nm (hid : ∀ n ∈ Nm, EF.isIdent n = true) :
-    ∀ n ∈ Nm, ∀ op, (mkNames sf off Xs).rel n ≠ (mkNames sf off Xs).cmp op :=
+theorem rel_cmp_Nm {fnOff : String → ℕ} (hid : ∀ n ∈ Nm, EF.isIdent n = true) :
+    ∀ n ∈ Nm, ∀ op, (mkNames sf off Xs fnOff).rel n ≠ (mkNames sf off Xs fnOff).cmp op :=
   fun n hn op e =>
-    mkNames_rel_unique hok hoff hoffb hD (known_or_D hok hoff hoffb hD hn)
+    mkNames_rel_unique (Xs := Xs) hok hoff hoffb hD (known_or_D hok hoff hoffb hD hn)
       (fun h => ident_ne_cmp (hid n hn) op h.symm) e.symm
 
 end
@@ -82,18 +82,18 @@ theorem c2_global {S : EnfflashCore.Sem V} {prog : EF.Program} {items : List EF.
       ∀ s', s' ≠ s → off s' ≠ off s)
     (hdk : ∀ a, Dropped (prog.items.map EF.Item.defName) items a → sf.numbers.find a.name = none)
     (harity : ∀ a, Dropped (prog.items.map EF.Item.defName) items a → S.voc.ι (toU32 (off a.name)) = a.params.length)
-    {Xs : List String} (hvs : sf.nvars + Xs.length < sf.fresh)
+    {Xs : List String} {fnOff : String → ℕ} (hvs : sf.nvars + Xs.length < sf.fresh)
     (hXs : ∀ it ∈ items, ∀ x ∈ itemNames it, (sf.vars.find x).isSome ∨ x ∈ Xs)
     {B : ℕ} (hB : ∀ k < B, (sf.vars.find (fname k)).isSome ∨ fname k ∈ Xs)
     {σC : Str S.voc.toSignature} (hσC : ∀ i, ∀ ev ∈ σC.D i, ev.e.val < sf.names.size)
     (T : EF.Cmp → V → V → Prop)
-    (hTC : ∀ op i ds, (∃ ev ∈ σC.D i, ev.e = (mkNames sf off Xs).cmp op ∧ ev.args = ds) ↔
+    (hTC : ∀ op i ds, (∃ ev ∈ σC.D i, ev.e = (mkNames sf off Xs fnOff).cmp op ∧ ev.args = ds) ↔
       ∃ x y, ds = [x, y] ∧ T op x y)
     (hfn : ∀ op x y (v : Val S.voc), T op x y ↔
-      Term.eval v (.app ((mkNames sf off Xs).fn (opFn op)) [.const x, .const y]) =
-        some ((mkNames sf off Xs).val (EF.domToEf (.int 1))))
+      Term.eval v (.app ((mkNames sf off Xs fnOff).fn (opFn op)) [.const x, .const y]) =
+        some ((mkNames sf off Xs fnOff).val (EF.domToEf (.int 1))))
     (heq : ∀ x y, T .eq x y ↔ x = y) :
-    let M := mkNames sf off Xs
+    let M := mkNames sf off Xs fnOff
     let kept := prog.items.map EF.Item.defName
     let σP := unord (ordE sf) σC
     let σA := extItems M kept σP items
@@ -116,8 +116,8 @@ theorem c2_global {S : EnfflashCore.Sem V} {prog : EF.Program} {items : List EF.
     rcases List.mem_append.1 hn with h | h
     · exact namesIdent_mem hid h
     · exact namesIdent_mem hid2 h
-  have hinj := rel_inj_Nm (Xs := Xs) hoksf hoff hoffb hD
-  have hcmpNm := rel_cmp_Nm (Xs := Xs) hoksf hoff hoffb hD hid'
+  have hinj := rel_inj_Nm (Xs := Xs) (fnOff := fnOff) hoksf hoff hoffb hD
+  have hcmpNm := rel_cmp_Nm (Xs := Xs) (fnOff := fnOff) hoksf hoff hoffb hD hid'
   have hnb : sf.names.size < 2 ^ 32 := lt_of_le_of_lt (hoff "") (hoffb "")
   have hdropNm : ∀ a, Dropped kept items a → a.name ∈ Nm ∧ a.name ∈ items.map EF.Item.defName :=
     fun a ha => ⟨List.mem_append_left _ (mem_itemRelNames_name ha.1),
@@ -167,7 +167,7 @@ theorem c2_global {S : EnfflashCore.Sem V} {prog : EF.Program} {items : List EF.
     have hne : n ≠ a.name := fun h => by
       subst h
       exact ha.2 (refsKept_rules hk hr hn (hdropNm a ha).2)
-    exact mkNames_rel_unique hoksf hoff hoffb hD (known_or_D hoksf hoff hoffb hD (hdropNm a ha).1) hne e
+    exact mkNames_rel_unique (Xs := Xs) hoksf hoff hoffb hD (known_or_D hoksf hoff hoffb hD (hdropNm a ha).1) hne e
   · have hsame : SameAt M σA σP i [n] := by
       refine sameAt_ext' hspec (fun a ha => hcmpNm a.name (hdropNm a ha).1) (fun n' hn' a ha e => ?_) i
       rw [List.mem_singleton] at hn'; subst hn'

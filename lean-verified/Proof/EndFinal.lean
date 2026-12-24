@@ -15,7 +15,7 @@ theorem endToEnd : EndToEnd := by
   rw [hb] at hin
   simp only [Fragment.checks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hin
   obtain ⟨⟨hapart, hposA⟩, hmr, hextra, hstatic, hnameOk, hnever, hnamesOk, htpA, hchecks, hcmps, htpOk,
-    harity, hown, ⟨⟨hok, hflow⟩, hm⟩, hr⟩ := hin
+    harity, hown, hfnok, ⟨⟨hok, hflow⟩, hm⟩, hr⟩ := hin
   have hV := vocFull_of harity hV0
   have hAd := admFull_of (f0 := f0) hown hnamesOk hAd0
   obtain ⟨hLN, hLNi⟩ := cau_lets hown hCau
