@@ -443,8 +443,10 @@ def immediate (r : Rule) : Bool :=
   | .next .. => false
 
 /-- `r'`, run after `r`, does not take effect at once against what `r` reads. -/
-def ruleAllowed (l : Loaded) (r r' : Rule) : Bool :=
-  !immediate r' || !(if r'.cause then (readsPN l r.trigger).1 else (readsPN l r.trigger).2).contains r'.event
+def ruleAllowedPN (pn : List Nat × List Nat) (r' : Rule) : Bool :=
+  !immediate r' || !(if r'.cause then pn.1 else pn.2).contains r'.event
+
+def ruleAllowed (l : Loaded) (r r' : Rule) : Bool := ruleAllowedPN (readsPN l r.trigger) r'
 
 /-- What `r` reads is closed and has what its trigger reads. -/
 def ruleReadsOk (l : Loaded) (r : Rule) : Bool :=
@@ -455,14 +457,51 @@ def ruleReadsOk (l : Loaded) (r : Rule) : Bool :=
 /-- In a `once` section, each rule allows itself and the rules after it. -/
 def onceRules (l : Loaded) : List Rule → Bool
   | [] => true
-  | r :: rs => (r :: rs).all (ruleAllowed l r) && onceRules l rs
+  | r :: rs => (r :: rs).all (ruleAllowedPN (readsPN l r.trigger)) && onceRules l rs
 
 /-- Each rule allows the rules of the later sections, and those of its `once` section from it on. -/
 def sectionsOrdered (l : Loaded) : List Section → Bool
   | [] => true
   | s :: ss => (s.fixpoint || onceRules l s.rules) &&
-      s.rules.all (fun r => ruleReadsOk l r && (ss.flatMap (·.rules)).all (ruleAllowed l r)) &&
+      s.rules.all (fun r => ruleReadsOk l r && (ss.flatMap (·.rules)).all (ruleAllowedPN (readsPN l r.trigger))) &&
       sectionsOrdered l ss
+
+/-! `sectionsOrdered` with the items computed once (`itemsPN` lists the whole program, and
+    `readsPN` would make it again for each rule); `@[csimp]` makes the compiled code use it. -/
+
+def readsPNWith (its : List (Nat × List Nat × List Nat)) (c : Clause) : List Nat × List Nat :=
+  closePN its (2 * its.length + 2) (clausePN c)
+
+def ruleReadsOkWith (its : List (Nat × List Nat × List Nat)) (r : Rule) : Bool :=
+  let pn := readsPNWith its r.trigger
+  closedPN its pn && (clausePN r.trigger).1.all pn.1.contains && (clausePN r.trigger).2.all pn.2.contains
+
+def onceRulesWith (its : List (Nat × List Nat × List Nat)) : List Rule → Bool
+  | [] => true
+  | r :: rs => (r :: rs).all (ruleAllowedPN (readsPNWith its r.trigger)) && onceRulesWith its rs
+
+def sectionsOrderedWith (its : List (Nat × List Nat × List Nat)) : List Section → Bool
+  | [] => true
+  | s :: ss => (s.fixpoint || onceRulesWith its s.rules) &&
+      s.rules.all (fun r => ruleReadsOkWith its r && (ss.flatMap (·.rules)).all (ruleAllowedPN (readsPNWith its r.trigger))) &&
+      sectionsOrderedWith its ss
+
+@[noinline] def sectionsOrderedIts (its : List (Nat × List Nat × List Nat)) (ss : List Section) : Bool :=
+  sectionsOrderedWith its ss
+
+def sectionsOrderedFast (l : Loaded) (ss : List Section) : Bool := sectionsOrderedIts (itemsPN l) ss
+
+theorem onceRules_with (l : Loaded) : ∀ rs, onceRules l rs = onceRulesWith (itemsPN l) rs
+  | [] => rfl
+  | r :: rs => by simp only [onceRules, onceRulesWith, onceRules_with l rs]; rfl
+
+theorem sectionsOrdered_with (l : Loaded) : ∀ ss, sectionsOrdered l ss = sectionsOrderedWith (itemsPN l) ss
+  | [] => rfl
+  | s :: ss => by
+    simp only [sectionsOrdered, sectionsOrderedWith, sectionsOrdered_with l ss, onceRules_with]; rfl
+
+@[csimp] theorem sectionsOrdered_fast : @sectionsOrdered = @sectionsOrderedFast := by
+  funext l ss; exact sectionsOrdered_with l ss
 
 /-- The trigger of a rule binds the variables of its arguments: each conjunction of guards
     binds the same variables, which have those of the filter and of the arguments; without
@@ -476,13 +515,14 @@ def ruleBinds (r : Rule) : Bool :=
 
 def ruleConds (l : Loaded) : List (String × Bool) :=
   let pg := l.prog
-  [ ("rules bind the variables of their arguments", (rules pg).all ruleBinds),
-    ("rules do not write _tp", (rules pg).all fun r => l.names[r.event]? != some "_tp"),
-    ("rules write events, not definitions, tests or checks", (rules pg).all fun r =>
-      pg.defs.all (defName · != r.event) && match l.rels[r.event]? with | some (.rows ..) => true | _ => false), ("no relation is both caused and suppressed", (rules pg).all fun r => (rules pg).all fun r' =>
+  let rs := rules pg
+  [ ("rules bind the variables of their arguments", rs.all ruleBinds),
+    ("rules do not write _tp", rs.all fun r => l.names[r.event]? != some "_tp"),
+    ("rules write events, not definitions, tests or checks", rs.all fun r =>
+      pg.defs.all (defName · != r.event) && match l.rels[r.event]? with | some (.rows ..) => true | _ => false), ("no relation is both caused and suppressed", rs.all fun r => rs.all fun r' =>
       r.cause == r'.cause || r.event != r'.event),
     ("no rule takes effect at once against what an earlier rule reads", sectionsOrdered l pg.sections),
-    ("rules deferred to a later time-point defer by at least one", (rules pg).all fun r =>
+    ("rules deferred to a later time-point defer by at least one", rs.all fun r =>
       match r.when with | .next n _ => decide (1 ≤ n) | _ => true) ]
 
 def ruleOk (l : Loaded) : Bool := (ruleConds l).all (·.2)

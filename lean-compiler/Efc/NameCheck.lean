@@ -31,7 +31,8 @@ def evsNum (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (pg : EF.Program) (f
 
 /-- The lets the front end pulls from `f0` and inlines are not lets of `tnf` with a polarity. -/
 def inlPolsOk (lf : LFormula TVar) (tnf : Enf.TNFormula) (f0 : TyFormula) : Bool :=
-  (frontLets false f0).all fun p => lf.lets.any (·.name == p.1) || !((EF.letPols tnf).map (·.1)).contains p.1
+  let ps := (EF.letPols tnf).map (·.1)
+  (frontLets false f0).all fun p => lf.lets.any (·.name == p.1) || !ps.contains p.1
 
 /-- **All the name checks**, for the names `fn` of the front formula. -/
 def nameOk (sf : Load.St) (l : Core.Loaded) (sg : Sig) (pg : EF.Program) (lf : LFormula TVar) (f0 : TyFormula)

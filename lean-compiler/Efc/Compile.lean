@@ -1,4 +1,6 @@
 import Efc.Extract
+import Std.Data.HashMap
+import Efc.Nodup
 
 /-! Compilation to EF programs (`src/compiler.ml`), and their text form, with the
 alias-let compression and the complexity estimate printed in the header
@@ -835,6 +837,11 @@ def Program.clauses (p : Program) : List EClause :=
 def countRefs (p : Program) (n : String) : Nat :=
   ((p.clauses.flatMap clauseNames) ++ p.rules.flatMap (fun r => r.validate.toList.flatMap feNames)).count n
 
+/-- `countRefs p` for all names at once (one pass over the program). -/
+def refCounts (p : Program) : Std.HashMap String Nat :=
+  ((p.clauses.flatMap clauseNames) ++ p.rules.flatMap (fun r => r.validate.toList.flatMap feNames)).foldl
+    (fun m n => m.insert n (m.getD n 0 + 1)) {}
+
 def conjStep (acc f : FE) : FE :=
   match acc, f with
   | .bool true, _ => f
@@ -998,8 +1005,9 @@ def compressAliasLetsN : Nat → Program → Except String Program
   let fresh (a : LetDef) : Bool :=
     let names := p.namesAt a.name
     (innerVars a).all (!names.contains ·)
+  let counts := refCounts p
   let cand := p.itemLets.find? fun a =>
-    let u := countRefs p a.name
+    let u := counts.getD a.name 0
     u ≥ 1 && u ≤ 4 && a.clause.patterns.length ≤ 1 && !selfRecursive a && paramsGuardBound a &&
     noFilterRefs a && guardSitesSafe a && fresh a && aliasSafe p a
   match cand with
@@ -1059,22 +1067,22 @@ def sUnion (a b : List String) : List String := Enf.sortedStrings (a ++ b)
 
 /-- `Tyformula.non_monotone_predicates`: the predicates that occur non-monotonically and
     non-anti-monotonically in `f`. -/
-partial def nonMonotone (ctxMon ctxAnti : AMap (List String)) (initMon initAnti : List String)
+partial def nonMonotone (ctxMon ctxAnti : Enf.SMap) (initMon initAnti : List String)
     (f : TF) : List String × List String :=
   match f.form with
   | .TT | .FF | .eqConst .. => (initMon, initAnti)
   | .pred r _ =>
-    let mon := match ctxMon.find r with | some m => sUnion initMon m | none => initMon
-    let anti := match ctxAnti.find r with | some m => sUnion initAnti m | none => sUnion initAnti [r]
+    let mon := match ctxMon.get? r with | some m => sUnion initMon m | none => initMon
+    let anti := match ctxAnti.get? r with | some m => sUnion initAnti m | none => sUnion initAnti [r]
     (mon, anti)
   | .neg g =>
     let (anti, mon) := nonMonotone ctxMon ctxAnti initAnti initMon g
     (mon, anti)
   | .flet e _ _ g h =>
     let (gm, ga) := nonMonotone ctxMon ctxAnti initMon initAnti g
-    nonMonotone (ctxMon.set e gm) (ctxAnti.set e ga) gm ga h
+    nonMonotone (ctxMon.insert e gm) (ctxAnti.insert e ga) gm ga h
   | .agg _ _ _ _ g | .top _ _ _ _ g =>
-    let ps := Enf.predicates [] g
+    let ps := Enf.predicates {} g
     (sUnion initMon ps, sUnion initAnti ps)
   | .and _ gs | .or _ gs =>
     let rs := gs.map (nonMonotone ctxMon ctxAnti initMon initAnti)
@@ -1092,28 +1100,27 @@ partial def nonMonotone (ctxMon ctxAnti : AMap (List String)) (initMon initAnti 
     nonMonotone ctxMon ctxAnti initMon initAnti g
 
 /-- `Trigger.non_monotone_predicates`. -/
-def triggerNonMonotone (ctxMon ctxAnti : AMap (List String)) (t : Enf.Trigger) : List String × List String :=
+def triggerNonMonotone (ctxMon ctxAnti : Enf.SMap) (t : Enf.Trigger) : List String × List String :=
   let rs := (t.filter :: t.guards.flatten).map (nonMonotone ctxMon ctxAnti [] [])
   (Enf.sortedStrings (rs.flatMap (·.1)), Enf.sortedStrings (rs.flatMap (·.2)))
 
 /-- The monotonicity maps of `Splitting.maps_of_lets`. -/
-partial def monMaps (m : AMap Enf.TLet) : AMap (List String) × AMap (List String) :=
+partial def monMaps (m : AMap Enf.TLet) : Enf.SMap × Enf.SMap :=
   let sorted := (m.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
-  let step (init : AMap (List String) × AMap (List String)) :=
+  let step (init : Enf.SMap × Enf.SMap) :=
     sorted.foldl (fun (cm, ca) le =>
       let (mon, anti) := nonMonotone cm ca [] [] le.bodyPos
-      let cm := (cm.set le.name mon).set (le.name ++ "_pos") mon
-      let ca := (ca.set le.name anti).set (le.name ++ "_pos") anti
+      let cm := (cm.insert le.name mon).insert (le.name ++ "_pos") mon
+      let ca := (ca.insert le.name anti).insert (le.name ++ "_pos") anti
       match le.bodyNeg with
       | some bn =>
         let (mon, anti) := nonMonotone cm ca [] [] bn
-        (cm.set (le.name ++ "_neg") mon, ca.set (le.name ++ "_neg") anti)
+        (cm.insert (le.name ++ "_neg") mon, ca.insert (le.name ++ "_neg") anti)
       | none => (cm, ca)) init
-  let norm (x : AMap (List String)) := x.mergeSort fun a b => decide (a.1 ≤ b.1)
-  let rec fix (x : AMap (List String) × AMap (List String)) :=
+  let rec fix (x : Enf.SMap × Enf.SMap) :=
     let y := step x
-    if norm x.1 == norm y.1 && norm x.2 == norm y.2 then x else fix y
-  fix ([], [])
+    if Enf.smapEq x.1 y.1 && Enf.smapEq x.2 y.2 then x else fix y
+  fix ({}, {})
 
 /-- `Splitting.EventSplit.build_cdg`: the edges `i → j` where an effect of clause `i` is read
     by the trigger of clause `j`; if `filtered`, without the monotone ones. -/
@@ -1123,7 +1130,7 @@ def cdgEdges (filtered : Bool) (tnf : TNFormula) : List (Nat × Nat) :=
   let n := cls.size
   let trig := cls.map (·.trigger.predicates lets)
   let effs := cls.map (·.effects.filterMap Enf.effectAction)
-  let (cm, ca) := if filtered then monMaps tnf.letMap else ([], [])
+  let (cm, ca) := if filtered then monMaps tnf.letMap else ({}, {})
   let nm := cls.map fun c => if filtered then triggerNonMonotone cm ca c.trigger else ([], [])
   (List.range n).flatMap fun i => (List.range n).flatMap fun j =>
     let keep (p : String) (a : Enf.Action) : Bool :=
@@ -1780,10 +1787,11 @@ def effRuleName? : Effect → Option String
     the direction of a negative occurrence, from the body to the rows, suppressing it (`Sup_x`)
     that of a positive one. -/
 def oblPols (tnf : TNFormula) : List (String × Bool) :=
-  let ns := tnf.clauses.flatMap fun c => c.effects.filterMap effRuleName?
+  -- the sanitized names once (`san` builds strings)
+  let ns := (tnf.clauses.flatMap fun c => c.effects.filterMap effRuleName?).map san
   tnf.letNames.flatMap fun x =>
     [true, false].filterMap fun b =>
-      if ns.any (fun n => san n == san ((if b then "Cau_" else "Sup_") ++ x)) then some (x, !b) else none
+      if ns.contains (san ((if b then "Cau_" else "Sup_") ++ x)) then some (x, !b) else none
 
 /-- The polarities each let occurs with, in the main formula and, through the polarities of the
     lets after it, in their bodies (a body uses only earlier lets), and those its obligations
@@ -2260,6 +2268,18 @@ def recipesFrontOk (lf : LFormula TVar) (tnf t' : TNFormula) : Bool :=
   t'.letChecks.all fun (r, _) => r.parts.all fun p => oneTypeEach p.body && lf.lets.any fun d =>
     d.name == r.name && (F.allVars p.body).all fun v => (F.allVars d.body).contains v || d.args.any (·.1 == v)
 
+@[noinline] def recipesFrontOkWith (pols : List (String × Bool)) (lf : LFormula TVar) (t' : TNFormula) : Bool :=
+  (oblPols t').all (fun xb => pols.contains xb && lf.lets.any (·.name == xb.1)) &&
+  lf.lets.all (fun d => decide (d.args.map (·.1.1)).Nodup) &&
+  t'.letChecks.all fun (r, _) => r.parts.all fun p => oneTypeEach p.body && lf.lets.any fun d =>
+    d.name == r.name && (F.allVars p.body).all fun v => (F.allVars d.body).contains v || d.args.any (·.1 == v)
+
+def recipesFrontOkFast (lf : LFormula TVar) (tnf t' : TNFormula) : Bool :=
+  recipesFrontOkWith (letPols tnf) lf t'
+
+/-- `recipesFrontOk` with `letPols` computed once. -/
+@[csimp] theorem recipesFrontOk_fast : @recipesFrontOk = @recipesFrontOkFast := rfl
+
 /-- The lets whose switch over-approximates a body that reads the future (`rebuildNow`). -/
 def letFuture (tnf : TNFormula) (x : String) : Bool :=
   match AMap.find tnf.letMap x with
@@ -2365,6 +2385,18 @@ def polsFrontOk (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
   lf.lets.all fun d =>
     [true, false].all fun q => !pols.contains (d.name, q) || (F.occs q d.body).all pols.contains
 
+/-- `polsFrontOk` with `letPols` computed once (the compiler would otherwise recompute it in the
+    loops); `@[csimp]` makes the compiled code use it. -/
+@[noinline] def polsFrontOkWith (pols : List (String × Bool)) (lf : LFormula TVar) : Bool :=
+  (F.occs true lf.formula).all pols.contains && occsScoped lf.lets && nodupStr (lf.lets.map (·.name)) &&
+  lf.lets.all fun d =>
+    [true, false].all fun q => !pols.contains (d.name, q) || (F.occs q d.body).all pols.contains
+
+def polsFrontOkFast (lf : LFormula TVar) (tnf : TNFormula) : Bool := polsFrontOkWith (letPols tnf) lf
+
+@[csimp] theorem polsFrontOk_fast : @polsFrontOk = @polsFrontOkFast := by
+  funext lf tnf; simp only [polsFrontOk, polsFrontOkFast, polsFrontOkWith, nodupStr_eq]
+
 /-- The variables of a let `d` as the proof of its meaning reads them (with `tl` its let after
     `revalidate`): the body's free variables are parameters; its leading existentials and the
     closed variables of its switch have no parameter's name; the left side of a `since` reads
@@ -2397,11 +2429,43 @@ def letVarsOk (sg : Sig) (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
 def posApart (f0 : TyFormula) (tnf : TNFormula) : Bool :=
   (fNames f0).all fun n => (negLets tnf).all fun x => san n != san (x ++ "_pos")
 
+@[noinline] def posApartWith (ps : List String) (f0 : TyFormula) : Bool :=
+  (fNames f0).all fun n => ps.all fun x => san n != san (x ++ "_pos")
+
+def posApartFast (f0 : TyFormula) (tnf : TNFormula) : Bool := posApartWith (negLets tnf) f0
+
+/-- `posApart` with `negLets` computed once. -/
+@[csimp] theorem posApart_fast : @posApart = @posApartFast := rfl
+
 /-- No name of the formula `f0` is sanitized like an obligation of a let of `tnf` (a let's own
     name is apart from them by `oblNamesOk`). -/
 def evsApart (f0 : TyFormula) (tnf : TNFormula) : Bool :=
   (fNames f0).all fun n => tnf.letNames.contains n ||
     tnf.letNames.all fun x => san n != san ("Cau_" ++ x) && san n != san ("Sup_" ++ x)
+
+@[noinline] def evsApartWith (ls obls : List String) (f0 : TyFormula) : Bool :=
+  (fNames f0).all fun n => ls.contains n || !obls.contains (san n)
+
+def evsApartFast (f0 : TyFormula) (tnf : TNFormula) : Bool :=
+  evsApartWith tnf.letNames (tnf.letNames.flatMap fun x => [san ("Cau_" ++ x), san ("Sup_" ++ x)]) f0
+
+theorem evsApart_inner (m : String) (l : List String) :
+    (l.all fun x => m != san ("Cau_" ++ x) && m != san ("Sup_" ++ x)) =
+      !(l.flatMap fun x => [san ("Cau_" ++ x), san ("Sup_" ++ x)]).contains m := by
+  rw [Bool.eq_iff_iff]
+  simp only [List.all_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true',
+    List.elem_eq_mem, decide_eq_false_iff_not, List.mem_flatMap,
+    List.mem_cons, List.not_mem_nil, or_false, not_exists, not_and]
+  constructor
+  · intro h x hx hm; rcases hm with hm | hm
+    · exact (h x hx).1 hm
+    · exact (h x hx).2 hm
+  · intro h x hx; exact ⟨fun e => h x hx (.inl e), fun e => h x hx (.inr e)⟩
+
+/-- `evsApart` with the sanitized obligation names computed once. -/
+@[csimp] theorem evsApart_fast : @evsApart = @evsApartFast := by
+  funext f0 tnf
+  simp only [evsApart, evsApartFast, evsApartWith, evsApart_inner]
 
 /-- An aggregation let of `lf` has the switch of its body on the revalidated formula: the same
     operator, term, groups and result (apart from the groups), a trigger whose guards bind the free

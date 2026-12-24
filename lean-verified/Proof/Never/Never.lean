@@ -147,7 +147,7 @@ theorem never_asked {M : EFNames V} {sf : Load.St} (hoksf : LoadProof.Ok sf) {of
       ev.e ≠ M.rel n := by
   intro i ev hev he
   have hnv := hnever
-  unfold Never.neverName at hnv
+  unfold Never.neverName Never.neverNameAt at hnv
   rw [hst] at hnv
   simp only [Bool.and_eq_true, List.all_eq_true, bne_iff_ne, ne_eq] at hnv
   obtain ⟨⟨-, hitems⟩, hfree⟩ := hnv

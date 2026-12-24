@@ -44,6 +44,9 @@ structure VocOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Pro
   /-- The lets of the formula the front end pulls (those it inlines and those it keeps) have the
       arities of their parameters. -/
   inl : ∀ p ∈ Efc.frontLets false f0, S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev p.1) = p.2
+  /-- The functions applied in the arguments of the instances of these lets take as many
+      arguments as they are applied to. -/
+  funs : ∀ p ∈ Efc.frontFuns false f0, S.voc.ιF ((strNames (fragNames sg f0 o) o.l.operators).fn p.1) = p.2
   obls : ∀ x ∈ o.tnf'.letNames, ∀ b : Bool,
     S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev ((if b then "Cau_" else "Sup_") ++ x)) =
       S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev x)

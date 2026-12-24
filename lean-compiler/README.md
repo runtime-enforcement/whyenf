@@ -581,3 +581,16 @@ arguments, the dropped arguments are variables; the free variables agree; distin
 no event named `E_dd`). `frontLets` lists the lets before and after the drop. `efc dump-ef` and
 the other modes keep the OCaml drop (`dropDead true`), so their outputs are unchanged. Fragment
 186 of 191 (+1: 229).
+
+minitwit GDPR (`examples/paper_gdpr/minitwit_gdpr`, with `-fix-since`) is in the verified
+fragment (about 10 s). The verified mode (`drop = false`) simplifies before `unrollLet`
+(`vsimp`: `cfold []`, which folds the lets whose bodies are `⊥` or a parameterless `⊤`, then
+`acPlain`, `acSimplify` on the plain parts), pushes quantifiers into instances (`pushQ`:
+`pushInst`), and does not simplify after `unrollLet` (`simpIf`, `acIf`). New checks:
+`vsimpChecks` (closed formula; `F.vsimpOk`: a let body's free variables are parameters; distinct
+let names) and `F.primeOk FA` with the functions' arities (`frontFuns`). `efc dump-ef` and the
+other modes keep the OCaml passes. Faster checks (`@[csimp]`, proved equal to the definitions the
+proofs read): `nodupStr` (hash set), `polsFrontOkFast`, `recipesFrontOkFast`, `posApartFast`,
+`evsApartFast`, `sectionsOrderedFast`; `SMap` hash maps for let graphs; `refCounts`.
+`in-fragment` runs `Fragment.why` (the detailed check) only on failure; `EFC_TIME=1` and the
+`time-fragment` stage time the parts.

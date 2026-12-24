@@ -33,6 +33,7 @@ theorem readback_sound_front (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace
     {φ : UFormula S.voc} (hφ : formula (liftN N) f = some φ)
     (harl : ∀ d ∈ lf.lets, d.enftype = none → S.voc.ι (N.ev d.name) = d.args.length)
     (hinl : ∀ p ∈ Efc.frontLetsAt fs m f, S.voc.ι (N.ev p.1) = p.2)
+    (hfun : ∀ p ∈ Efc.frontFunsAt fs m f, S.voc.ιF (N.fn p.1) = p.2) (hN : DomOk (liftN N))
     (LN : Set S.voc.ℰ) (hLI : ∀ p ∈ Efc.frontLetsAt fs m f, N.ev p.1 ∈ LN)
     (hn : ∀ e ∈ φ.names, e ∉ LN → e ∈ plainEvents (readback S l prog kinds ws tpv))
     (hLN : ∀ e ∈ LN, e ∉ Cau)
@@ -53,7 +54,7 @@ theorem readback_sound_front (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace
         ChainOk S' Pl L ∧ OccP Pl true φ' ∧ (∀ x ∈ L.map (·.1), x ∈ LN) ∧
         (∀ e ∈ LN, e ∉ L.map (·.1) → Pl e = .absent)) :
     SoundEnforcer (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
-  obtain ⟨L, φ', hL, hφ', hfv', hnf⟩ := front_sound hvar hfl hev hlf hφ harl hinl
+  obtain ⟨L, φ', hL, hφ', hfv', hnf⟩ := front_sound hvar hfl hev hN hlf hφ harl hinl hfun
   refine readback_sound_chain S table hok hA hp hk stable hflow O hstab hι hcs hr Adm φ LN hn hLN hAdm hAr ?_
   intro ρ hρ hadm hall
   have hcl := (front_clean hvar hlf hL hφ').1
@@ -80,6 +81,7 @@ theorem readback_sound_compiled (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Tr
     {φ : UFormula S.voc} (hφ : formula (liftN N) f = some φ)
     (harl : ∀ d ∈ lf.lets, d.enftype = none → S.voc.ι (N.ev d.name) = d.args.length)
     (hinl : ∀ p ∈ Efc.frontLetsAt fs m f, S.voc.ι (N.ev p.1) = p.2)
+    (hfun : ∀ p ∈ Efc.frontFunsAt fs m f, S.voc.ιF (N.fn p.1) = p.2) (hN : DomOk (liftN N))
     (hpi : ∀ p ∈ Efc.frontLetsAt fs m f, p.1 ∈ lf.lets.map (·.name) ∨ p.1 ∉ (Efc.EF.letPols tnf).map (·.1))
     (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs m f, N.ev p.1 ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau) (hLNi : ∀ p ∈ Efc.frontLetsAt fs m f, N.ev p.1 ∉ Cau)
@@ -110,7 +112,7 @@ theorem readback_sound_compiled (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Tr
   obtain ⟨⟨⟨hmain, hsc⟩, hnd⟩, hcl⟩ := hpf
   set LN : Set S.voc.ℰ := {e | (∃ d ∈ lf.lets, N.ev d.name = e) ∨ ∃ p ∈ Efc.frontLetsAt fs m f, N.ev p.1 = e}
   refine readback_sound_front S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hfl
-    (hev.mono fun e he => .inl he) hlf hφ harl hinl LN (fun p hp => .inr ⟨p, hp, rfl⟩)
+    (hev.mono fun e he => .inl he) hlf hφ harl hinl hfun hN LN (fun p hp => .inr ⟨p, hp, rfl⟩)
     (fun e he hne => hn e he (fun d hd hde => hne (.inl ⟨d, hd, hde⟩)) (fun p hp hpe => hne (.inr ⟨p, hp, hpe⟩)))
     (fun e he => by
       rcases he with ⟨d, hd, hde⟩ | ⟨p, hp, hpe⟩

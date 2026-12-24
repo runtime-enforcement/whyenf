@@ -148,29 +148,47 @@ theorem terms_sub (hag : Ag N m Y v v') : ∀ (us : List (Efc.Term ν)), (∀ y 
 end
 end
 
-/-- A term that is a variable or a constant, without the variable `x`: its value does not
-    depend on `x`. -/
-theorem eval_upd_atom {X : Set ν} (hinj : ∀ a ∈ X, ∀ b ∈ X, N.var a = N.var b → a = b)
-    {t : Efc.Term ν} (ht : Term.isAtom t = true) {x : ν} (hx : x ∈ X) (htX : ∀ z ∈ Term.fvList [t], z ∈ X)
-    (hxt : x ∉ Term.fvList [t]) (v : Val S.voc) (d : S.voc.𝔻) :
-    Paper.Term.eval (v.upd (N.var x) d) (term (S := S) N t) = Paper.Term.eval v (term N t) := by
-  cases t with
-  | var z =>
+section Upd
+variable {X : Set ν} (hinj : ∀ a ∈ X, ∀ b ∈ X, N.var a = N.var b → a = b) {x : ν} (hx : x ∈ X)
+  (v : Val S.voc) (d : S.voc.𝔻)
+include hinj hx
+
+mutual
+/-- A term without the variable `x`: its value does not depend on `x`. -/
+theorem eval_upd : ∀ (t : Efc.Term ν), (∀ z ∈ Term.fvList [t], z ∈ X) → x ∉ Term.fvList [t] →
+    Paper.Term.eval (v.upd (N.var x) d) (term (S := S) N t) = Paper.Term.eval v (term N t)
+  | .var z, htX, hxt => by
     have hz : z ∈ X := htX z (by simp [Term.fvList])
     have hne : z ≠ x := fun e => hxt (by simp [Term.fvList, e])
     have : N.var z ≠ N.var x := fun e => hne (hinj z hz x hx e)
     simp only [term, Paper.Term.eval, Val.upd, Function.update_of_ne this]
-  | const c => rfl
-  | app => simp [Term.isAtom] at ht
+  | .const c, _, _ => rfl
+  | .app f us, htX, hxt => by
+    simp only [term, Paper.Term.eval]
+    rw [evalList_upd us (fun z hz => htX z (by simpa [Term.fvList] using hz))
+      (fun h => hxt (by simpa [Term.fvList] using h))]
+
+theorem evalList_upd : ∀ (us : List (Efc.Term ν)), (∀ z ∈ Term.fvList us, z ∈ X) → x ∉ Term.fvList us →
+    Paper.Term.evalList (v.upd (N.var x) d) (terms (S := S) N us) = Paper.Term.evalList v (terms N us)
+  | [], _, _ => rfl
+  | u :: us, h1, h2 => by
+    rw [terms_cons]
+    simp only [Paper.Term.evalList]
+    rw [eval_upd u (fun z hz => h1 z (by rw [fvList_cons]; exact List.mem_append_left _ hz))
+        (fun h => h2 (by rw [fvList_cons]; exact List.mem_append_left _ h)),
+      evalList_upd us (fun z hz => h1 z (by rw [fvList_cons]; exact List.mem_append_right _ hz))
+        (fun h => h2 (by rw [fvList_cons]; exact List.mem_append_right _ h))]
+end
+end Upd
 
 /-! ### Formulas -/
 
 section Sub
 variable {X : Set ν} (hinj : ∀ a ∈ X, ∀ b ∈ X, N.var a = N.var b → a = b)
 
-/-- What `m` puts is a variable or a constant, of variables of `X`. -/
+/-- What `m` puts has its variables in `X`. -/
 def MapOk (X : Set ν) (m : VMap ν (Efc.Term ν)) : Prop :=
-  ∀ y t, m.find y = some t → Term.isAtom t = true ∧ ∀ z ∈ Term.fvList [t], z ∈ X
+  ∀ y t, m.find y = some t → ∀ z ∈ Term.fvList [t], z ∈ X
 
 /-- No variable bound in `bv` occurs in what `m` puts. -/
 def MapFree (bv : List ν) (m : VMap ν (Efc.Term ν)) : Prop :=
@@ -214,8 +232,7 @@ theorem ag_upd {m : VMap ν (Efc.Term ν)} {Y : Set ν} {v v' : Val S.voc} (hag 
       exact Function.update_of_ne hne _ _
     | some t =>
       simp only [Option.getD_some]
-      obtain ⟨hta, htX⟩ := hok y t hf
-      exact eval_upd_atom hinj hta hx htX (hfree x (by simp) y t hf) v d
+      exact eval_upd hinj hx v d t (hok y t hf) (hfree x (by simp) y t hf)
 
 theorem mem_bvF_ex {x : ν} {c : F ν Unit} {i : Unit} {z : ν} (h : z ∈ bvF c) :
     z ∈ bvF (.mk (.exists x c) i) := by simp [bvF, bvForm, h]

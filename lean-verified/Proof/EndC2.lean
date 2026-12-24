@@ -94,6 +94,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
     (hinl : ∀ p ∈ Efc.frontLetsAt fs mo f0, S.voc.ι (N.ev p.1) = p.2)
+    (hfun : ∀ p ∈ Efc.frontFunsAt fs mo f0, S.voc.ιF (N.fn p.1) = p.2)
     (hpi : ∀ p ∈ Efc.frontLetsAt fs mo f0, p.1 ∈ lf.lets.map (·.name) ∨ p.1 ∉ (Efc.EF.letPols tnf).map (·.1))
     (hLNi : ∀ p ∈ Efc.frontLetsAt fs mo f0, N.ev p.1 ∉ Cau)
     (hAdmi : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLetsAt fs mo f0, ev.e ≠ N.ev p.1)
@@ -170,7 +171,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
   obtain ⟨pc0, known0, hst0⟩ := hst0
   have hnb : sf'.names.size < 2 ^ 32 := lt_of_le_of_lt (hoff "") (hoffb "")
   refine readback_sound_loaded S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hfloat hev hlf hcf hrv hmr hφ
-    harl hn hLN hAdm hinl hpi hLNi hAdmi hAr hF (by rw [liftN_strNames]; exact domOk_namesOf _ hfloat)
+    harl hn hLN hAdm hinl hfun hpi hLNi hAdmi hAr hF (by rw [liftN_strNames]; exact domOk_namesOf _ hfloat)
     (by rw [liftN_strNames]; exact namesOf_compat _) har har' hextra
     (fun o ho o' ho' e => by
       obtain ⟨x, hx, bx, rfl⟩ := mem_letObls ho

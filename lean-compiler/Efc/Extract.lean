@@ -1,5 +1,6 @@
 import Efc.Enforce
 import Efc.FloatFmt
+import Std.Data.HashMap
 
 /-! Extraction (`src/extraction.ml`): solve the constraints of a solution, choose the
 clauses of the lets, and accept the solution only if the event dependency graph
@@ -94,12 +95,19 @@ def Switch.toFormula (pos : Bool) : Switch → TF
   | .now t => t.toFormula pos
   | .agg _ t | .top _ t => t.toFormula pos
 
+/-- The predicates each let stands for (a hash map: the maps of all the lets are large). -/
+abbrev SMap := Std.HashMap String (List String)
+
+/-- The same keys and values. -/
+def smapEq (x y : SMap) : Bool :=
+  x.size == y.size && x.fold (fun b k v => b && y.get? k == some v) true
+
 /-- `predicates ~lets`. -/
-partial def predicates (lets : AMap (List String)) (f : TF) : List String :=
+partial def predicates (lets : SMap) (f : TF) : List String :=
   match f.form with
   | .TT | .FF | .eqConst .. => []
-  | .pred r _ => (lets.find r).getD [r]
-  | .flet r _ _ g h => predicates (lets.set r (predicates lets g)) h
+  | .pred r _ => lets.getD r [r]
+  | .flet r _ _ g h => predicates (lets.insert r (predicates lets g)) h
   | .pred' _ _ g | .flet' _ _ _ _ g | .neg g | .exists _ g | .forall _ g | .prev _ g | .next _ g
   | .once _ g | .eventually _ g | .historically _ g | .always _ g | .agg _ _ _ _ g | .top _ _ _ _ g
   | .type g _ | .label _ g => predicates lets g
@@ -109,11 +117,11 @@ where sSet (xs : List String) : List String := (xs.mergeSort fun a b => decide (
 
 def sortedStrings (xs : List String) : List String := (xs.mergeSort fun a b => decide (a ≤ b)).eraseDups
 
-def Trigger.predicates (lets : AMap (List String)) (t : Trigger) : List String :=
+def Trigger.predicates (lets : SMap) (t : Trigger) : List String :=
   sortedStrings ((t.filter :: t.guards.flatten).flatMap (Enf.predicates lets))
 
 def Trigger.guardPredicates (t : Trigger) : List String :=
-  sortedStrings (t.guards.flatten.flatMap (Enf.predicates []))
+  sortedStrings (t.guards.flatten.flatMap (Enf.predicates {}))
 
 /-! ### Lets of the result (`Tnformula.let_def`) -/
 
@@ -340,7 +348,7 @@ structure Edg where
   /-- For each SCC, the events of the SCCs upstream of it. -/
   upstream : Array (List String)
 
-def Edg.build (lets : AMap (List String)) (clauses : List Clause) : Edg :=
+def Edg.build (lets : SMap) (clauses : List Clause) : Edg :=
   let trig := clauses.map (·.trigger.predicates lets)
   let effs := clauses.map (·.effects.filterMap effectAction)
   let nodes := (sortedStrings (trig.flatten ++ effs.flatten.map (·.1))).toArray
@@ -618,20 +626,19 @@ def dataflowViolation (sg : Sig) (lets : LetMap) (clauses : List Clause) : Excep
 /-! ### `extract` -/
 
 /-- `Splitting.maps_of_lets`: the predicates each let stands for. -/
-partial def predMap (m : AMap TLet) : AMap (List String) :=
+partial def predMap (m : AMap TLet) : SMap :=
   let sorted := (m.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
-  let step (init : AMap (List String)) : AMap (List String) :=
+  let step (init : SMap) : SMap :=
     sorted.foldl (fun lets le =>
       let preds := predicates lets le.bodyPos
-      let lets := (lets.set le.name preds).set (le.name ++ "_pos") preds
+      let lets := (lets.insert le.name preds).insert (le.name ++ "_pos") preds
       match le.bodyNeg with
-      | some bn => lets.set (le.name ++ "_neg") (predicates lets bn)
+      | some bn => lets.insert (le.name ++ "_neg") (predicates lets bn)
       | none => lets) init
-  let norm (x : AMap (List String)) := x.mergeSort fun a b => decide (a.1 ≤ b.1)
-  let rec fix (x : AMap (List String)) : AMap (List String) :=
+  let rec fix (x : SMap) : SMap :=
     let y := step x
-    if norm x == norm y then x else fix y
-  fix []
+    if smapEq x y then x else fix y
+  fix {}
 
 /-- The result of one solution: `none` if it is rejected. -/
 def trySolution (sg : Sig) (nf : NFormula) (clauses : List Clause) (constr : Constr) (d : Deriv) :

@@ -49,7 +49,7 @@ theorem endToEnd : EndToEnd := by
       rw [if_neg hc, hsf]; rfl
   exact readback_sound_static S table hok hV.agg hE.prog hE.rels (Check.stableOf sg l0) hflow O hstab
     hV.typed hcs hr hm Adm (N := strNames (fragNames sg f0 ⟨lf', pg', t', l0, sf0⟩) l0.operators) hlf hcf hrv hmr' hφ
-    hV.lets hLN hAd.lets hV.inl hLNi hAd.inl hV.fns hfloat rfl hV.ops (fun x hx => hV.obls x hx true) (fun x hx => hV.obls x hx false)
+    hV.lets hLN hAd.lets hV.inl hV.funs hLNi hAd.inl hV.fns hfloat rfl hV.ops (fun x hx => hV.obls x hx true) (fun x hx => hV.obls x hx false)
     hextra hL' hsf hstatic hnameOk hV.dropped rfl hE.windows T hC.eq hC.fn hnever hnamesOk hAd.rels hcmps
     hchecks hC.test hV.checks hV.tests htpA hAd.checks hC.tp htpOk hAd.tp hAd.obls hapart hposA
 

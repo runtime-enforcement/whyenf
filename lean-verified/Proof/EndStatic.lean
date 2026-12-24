@@ -53,6 +53,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
     (hinl : ∀ p ∈ Efc.frontLets false f0, S.voc.ι (N.ev p.1) = p.2)
+    (hfun : ∀ p ∈ Efc.frontFuns false f0, S.voc.ιF (N.fn p.1) = p.2)
     (hLNi : ∀ p ∈ Efc.frontLets false f0, N.ev p.1 ∉ Cau)
     (hAdmi : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLets false f0, ev.e ≠ N.ev p.1)
     {M : EFNames V} (hF : FunTyped S l) (hfloat : ∀ a b : Float, a.toBits = b.toBits → a = b)
@@ -151,7 +152,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
         simp only [numOfF, hq]; exact toU32_val (by have := num_lt hoksf hq; have := h3 ""; have := h4 ""; omega)
       exact plain_num S table hok hA hp hk hval (fun d hd e => hdefs d hd e) hkind htp
   refine readback_sound_c2 S table hok hA hp hk stable hflow O hstab hι hcs hr hm Adm hvar hev hlf hcf hrv hmr hφ
-    harl hn hLN hAdm (fun p hp => hinl p (Front.frontLetsAt_sub p hp)) hpi
+    harl hn hLN hAdm (fun p hp => hinl p (Front.frontLetsAt_sub p hp)) (fun p hp => hfun p (Front.frontFunsAt_sub p hp)) hpi
     (fun p hp => hLNi p (Front.frontLetsAt_sub p hp)) (fun ρ hρ k ev hev p hp => hAdmi ρ hρ k ev hev p (Front.frontLetsAt_sub p hp))
     (fun hρ _ hall => readback_arity S table hok hA hp hk hι hchecks htpA hTest hιC hιT hρ hall) hF hfloat hNM hops har har' hextra hL hsf hM h1 h2 h3 h4 h5 h6 h7 h8
     (by subst hNM hM; exact static_events hev' (fun x => rfl) hφ) hw h10 h11 (static_stage hstatic hιD)

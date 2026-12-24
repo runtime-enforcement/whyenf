@@ -212,12 +212,14 @@ partial def dropDeadParams (alive : AMap (List Bool)) (f : G ν) : G ν :=
     | .label s g => .label s (go g)
   .mk form f.info
 
-/-- `unroll_let`. -/
-partial def unrollLet (moderate : Bool) (v : AMap (Bool × List ν × G ν)) (f : G ν) : Except String (G ν) := do
+/-- `unroll_let` (`ac`: `acSimplify` the lets' bodies, as the OCaml compiler does; the verified
+    mode does not, as `acSimplify` reads a `pred'` as its instance). -/
+partial def unrollLet (moderate : Bool) (v : AMap (Bool × List ν × G ν)) (f : G ν) (ac : Bool := true) :
+    Except String (G ν) := do
   let isLinear (trms : List (Term ν)) : Bool :=
     !trms.any Term.isConst &&
       (trms.foldl (fun (seen : List (Term ν)) t => if seen.contains t then seen else seen ++ [t]) []).length == trms.length
-  let go := unrollLet moderate v
+  let go := fun g => unrollLet moderate v g ac
   let form : Form ν Unit ← match f.form with
     | .TT => pure .TT | .FF => pure .FF
     | .eqConst x c => pure (.eqConst x c)
@@ -229,12 +231,13 @@ partial def unrollLet (moderate : Bool) (v : AMap (Bool × List ν × G ν)) (f 
         if isLinear trms then pure (.pred r trms)
         else pure (.pred' r trms (← subst (← substOf vars trms) e))
     | .flet r e vars g h =>
-      let g := acSimplify (← go g)
+      let g ← go g
+      let g := if ac then acSimplify g else g
       let v' (b : Bool) := v.set r (b, vars.map (·.1), g)
       if moderate && height g > 1 && isSub (fv g) (vars.map (·.1)) then
-        pure (.flet r e vars g (← unrollLet moderate (v' true) h))
+        pure (.flet r e vars g (← unrollLet moderate (v' true) h ac))
       else
-        pure (.flet' r e vars g (← unrollLet moderate (v' false) h))
+        pure (.flet' r e vars g (← unrollLet moderate (v' false) h ac))
     | .agg s op x y g => .agg s op x y <$> go g
     | .top s op x y g => .top s op x y <$> go g
     | .neg g => .neg <$> go g
@@ -442,6 +445,27 @@ end
 def Term.isAtom : Term ν → Bool
   | .var _ | .const _ => true
   | .app .. => false
+
+mutual
+/-- Every application in the term has an arity of `FA` (its function's, as the semantics must
+    give it). -/
+def Term.arOk (FA : List (String × Nat)) : Term ν → Bool
+  | .var _ | .const _ => true
+  | .app f ts => FA.contains (f, ts.length) && Term.arOkL FA ts
+def Term.arOkL (FA : List (String × Nat)) : List (Term ν) → Bool
+  | [] => true
+  | t :: ts => Term.arOk FA t && Term.arOkL FA ts
+end
+
+mutual
+/-- The applications of a term, with their numbers of arguments. -/
+def Term.funArs : Term ν → List (String × Nat)
+  | .var _ | .const _ => []
+  | .app f ts => (f, ts.length) :: Term.funArsL ts
+def Term.funArsL : List (Term ν) → List (String × Nat)
+  | [] => []
+  | t :: ts => Term.funArs t ++ Term.funArsL ts
+end
 
 /-- An event whose arguments are variables or constants. -/
 def F.isAtomPred : G ν → Bool
@@ -669,14 +693,6 @@ structure LFormula (ν : Type) where
 instance : ToSexp (LFormula ν) where
   toSexp lf := .list [toSexp lf.lets, toSexp lf.formula]
 
-/-- The formula before `pull_lets`. -/
-def prepull (moderate : Bool) (f : G ν) (n : Nat := 8) : Except String (G ν) := do
-  let passes : List (G ν → Except String (G ν)) :=
-    [fun f => pure (pushNegs true f), convertVars, fun f => pure ((convertLets [] f).run' []),
-     fun f => pure (dropDeadParams [] f), unrollLet moderate [], fun f => pure (pushQuants [] f),
-     fun f => pure (simplify f), fun f => pure (acSimplify f)]
-  (passes.take n).foldlM (fun f p => p f) f
-
 /-- A full `□` dropped. -/
 def stripOne (f : G ν) : G ν :=
   match f.form with
@@ -822,6 +838,173 @@ end
     verified fragment, `Fragment.build`), which renames the lets that lose parameters. -/
 def dropDead (drop : Bool) (f : G ν) : G ν := if drop then dropDeadParams [] f else dropDeadRen [] f
 
+/-- A constant formula (`⊤` or `⊥`). -/
+def constOf : Form ν Unit → Option Bool
+  | .TT => some true
+  | .FF => some false
+  | _ => none
+
+def ofConst (b : Bool) : Form ν Unit := if b then .TT else .FF
+
+/-- The environment of a let's scope: the let `r` with the folded body `g'` and the parameters
+    `vs` gives its value to its uses if it is `⊥`, or `⊤` without parameters. -/
+def cfoldEnv {α : Type} (env : AMap Bool) (r : String) (g' : Form ν Unit) (vs : List α) : AMap Bool :=
+  match constOf g' with
+  | some false => env.set r false
+  | some true => if vs.isEmpty then env.set r true else env.filter (·.1 != r)
+  | none => env.filter (·.1 != r)
+
+mutual
+/-- **Constant folding** (the verified mode's simplification): a let whose body is `⊤` or `⊥`
+    (after folding) gives its value to its uses, and `⊤`/`⊥` propagate through the connectives,
+    quantifiers and the temporal operators where the value follows (not into aggregations, whose
+    bodies keep their free variables). -/
+def cfold (env : AMap Bool) : G ν → G ν
+  | .mk f u => .mk (cfoldForm env f) u
+def cfoldForm (env : AMap Bool) : Form ν Unit → Form ν Unit
+  | .pred r ts => match env.find r with
+    | some false => .FF
+    | some true => if ts.isEmpty then .TT else .pred r ts
+    | none => .pred r ts
+  | .flet r e vs g h =>
+    let g' := cfold env g
+    .flet r e vs g' (cfold (cfoldEnv env r g'.form vs) h)
+  | .neg g =>
+    let g' := cfold env g
+    match constOf g'.form with
+    | some b => ofConst (!b)
+    | none => .neg g'
+  | .and s fs =>
+    let fs' := cfoldList env fs
+    if fs'.any (fun g => constOf g.form == some false) then .FF
+    else match fs'.filter (fun g => constOf g.form != some true) with
+      | [] => .TT
+      | [g] => g.form
+      | gs => .and s gs
+  | .or s fs =>
+    let fs' := cfoldList env fs
+    if fs'.any (fun g => constOf g.form == some true) then .TT
+    else match fs'.filter (fun g => constOf g.form != some false) with
+      | [] => .FF
+      | [g] => g.form
+      | gs => .or s gs
+  | .exists x g =>
+    let g' := cfold env g
+    if constOf g'.form == some false then .FF else .exists x g'
+  | .forall x g =>
+    let g' := cfold env g
+    if constOf g'.form == some true then .TT else .forall x g'
+  | .imp s g h => .imp s (cfold env g) (cfold env h)
+  | .prev i g => .prev i (cfold env g)
+  | .next i g => .next i (cfold env g)
+  | .once i g =>
+    let g' := cfold env g
+    if constOf g'.form == some false then .FF else .once i g'
+  | .eventually i g =>
+    let g' := cfold env g
+    if constOf g'.form == some false then .FF else .eventually i g'
+  | .historically i g => .historically i (cfold env g)
+  | .always i g => .always i (cfold env g)
+  | .since s i g h =>
+    let h' := cfold env h
+    if constOf h'.form == some false then .FF else .since s i (cfold env g) h'
+  | .until s i g h =>
+    let h' := cfold env h
+    if constOf h'.form == some false then .FF else .until s i (cfold env g) h'
+  | .type g ty => .type (cfold env g) ty
+  | .label l g => .label l (cfold env g)
+  | f => f
+def cfoldList (env : AMap Bool) : List (G ν) → List (G ν)
+  | [] => []
+  | g :: gs => cfold env g :: cfoldList env gs
+end
+
+/-- The formula before `pull_lets`. -/
+def prepull (moderate : Bool) (f : G ν) (n : Nat := 8) (drop : Bool := true) : Except String (G ν) := do
+  let passes : List (G ν → Except String (G ν)) :=
+    [fun f => pure (pushNegs true f), convertVars, fun f => pure ((convertLets [] f).run' []),
+     fun f => pure (dropDead drop f), unrollLet moderate [], fun f => pure (pushQuants [] f),
+     fun f => pure (simplify f), fun f => pure (acSimplify f)]
+  (passes.take n).foldlM (fun f p => p f) f
+
+
+mutual
+/-- `pushQuants` inside the instances of `pred'` too (the verified mode), so that an instance
+    stays the instance of its let's body, which `pushQuants` pushes. -/
+def pushInst : G ν → G ν
+  | .mk f u => .mk (pushInstForm f) u
+def pushInstForm : Form ν Unit → Form ν Unit
+  | .pred' r ts b => .pred' r ts (pushQuants [] (pushInst b))
+  | .flet r e vs g h => .flet r e vs (pushInst g) (pushInst h)
+  | .flet' r e vs g h => .flet' r e vs (pushInst g) (pushInst h)
+  | .agg s op x y g => .agg s op x y (pushInst g)
+  | .top s op x y g => .top s op x y (pushInst g)
+  | .neg g => .neg (pushInst g)
+  | .and s fs => .and s (pushInstList fs)
+  | .or s fs => .or s (pushInstList fs)
+  | .imp s g h => .imp s (pushInst g) (pushInst h)
+  | .exists x g => .exists x (pushInst g)
+  | .forall x g => .forall x (pushInst g)
+  | .prev i g => .prev i (pushInst g)
+  | .next i g => .next i (pushInst g)
+  | .once i g => .once i (pushInst g)
+  | .eventually i g => .eventually i (pushInst g)
+  | .historically i g => .historically i (pushInst g)
+  | .always i g => .always i (pushInst g)
+  | .since s i g h => .since s i (pushInst g) (pushInst h)
+  | .until s i g h => .until s i (pushInst g) (pushInst h)
+  | .type g ty => .type (pushInst g) ty
+  | .label l g => .label l (pushInst g)
+  | f => f
+def pushInstList : List (G ν) → List (G ν)
+  | [] => []
+  | g :: gs => pushInst g :: pushInstList gs
+end
+
+/-- `pushQuants`, and in the verified mode (`drop = false`) also inside the instances. -/
+def pushQ (drop : Bool) (f : G ν) : G ν := if drop then pushQuants [] f else pushInst (pushQuants [] f)
+
+mutual
+/-- `acSimplify` on the maximal plain parts (no let, aggregation or instance in them): the
+    verified mode's `acSimplify`, which keeps the lets and aggregations where they are and does
+    not enter aggregations (whose meaning depends on the body's exact free variables). -/
+def acPlain : G ν → G ν
+  | .mk form u => if Form.plain form then acSimplify (.mk form u) else .mk (acPlainForm form) u
+def acPlainForm : Form ν Unit → Form ν Unit
+  | .flet r e vs g h => .flet r e vs (acPlain g) (acPlain h)
+  | .neg g => .neg (acPlain g)
+  | .and s gs => .and s (acPlainList gs)
+  | .or s gs => .or s (acPlainList gs)
+  | .imp s g h => .imp s (acPlain g) (acPlain h)
+  | .exists x g => .exists x (acPlain g)
+  | .forall x g => .forall x (acPlain g)
+  | .prev i g => .prev i (acPlain g)
+  | .next i g => .next i (acPlain g)
+  | .once i g => .once i (acPlain g)
+  | .eventually i g => .eventually i (acPlain g)
+  | .historically i g => .historically i (acPlain g)
+  | .always i g => .always i (acPlain g)
+  | .since s i g h => .since s i (acPlain g) (acPlain h)
+  | .until s i g h => .until s i (acPlain g) (acPlain h)
+  | .type g ty => .type (acPlain g) ty
+  | .label l g => .label l (acPlain g)
+  | f => f
+def acPlainList : List (G ν) → List (G ν)
+  | [] => []
+  | g :: gs => acPlain g :: acPlainList gs
+end
+
+/-- The verified mode's simplification (`drop = false`), before `unrollLet` (no `pred'` yet):
+    constant folding, then `acSimplify` on the plain parts (`acPlain`). The OCaml mode
+    simplifies later. -/
+def vsimp (drop : Bool) (f : G ν) : G ν := if drop then f else acPlain (cfold [] f)
+
+/-- `acSimplify` (`b`), or nothing: the verified mode does not simplify, as `acSimplify` reads
+    a `pred'` as its instance (it looks through `pred'`), which the checks do not. -/
+def acIf (b : Bool) (f : G ν) : G ν := if b then acSimplify f else f
+/-- `acSimplify ∘ simplify` (`b`), or nothing. -/
+def simpIf (b : Bool) (f : G ν) : G ν := if b then acSimplify (simplify f) else f
+
 /-- `Lformula.make` (`drop`: run `dropDeadParams`; `unrollLet` is always moderate, as in the OCaml
     compiler). -/
 def lformula (fixSince drop : Bool) (f : G ν) : Except String (LFormula ν) := do
@@ -830,11 +1013,12 @@ def lformula (fixSince drop : Bool) (f : G ν) : Except String (LFormula ν) := 
   let f ← convertVars f
   let f := (convertLets [] f).run' []
   let f := dropDead drop f
-  let f ← unrollLet true [] f
-  let f := acSimplify (simplify (pushQuants [] f))
+  let f := vsimp drop f
+  let f ← unrollLet true [] f drop
+  let f := simpIf drop (pushQ drop f)
   let (lets, f) ← pullLetsRun (F.inl (fixIf fixSince f))
-  let f := acSimplify f
-  let lets := lets.map fun le => { le with body := acSimplify le.body }
+  let f := acIf drop f
+  let lets := lets.map fun le => { le with body := acIf drop le.body }
   let f := stripAlways f
   return { lets, formula := f, origin }
 
@@ -1002,13 +1186,14 @@ end
     arguments are variables and constants, the let body (read as `pullLets` reads it, `F.inl`) has
     no aggregation or let, its free variables are parameters and it binds none of the arguments'
     variables, and the body `b`, with the arguments' variables free, as `pullLets` reads it, is α-equivalent with `g` at `ts`. -/
-def instOk (vars : List TVar) (g : TyFormula) (ts : List (Term TVar)) (b : TyFormula) : Bool :=
+def instOk (FA : List (String × Nat)) (vars : List TVar) (g : TyFormula) (ts : List (Term TVar)) (b : TyFormula) :
+    Bool :=
   let g := erase (F.inl g)
   let ts := Term.mapVList Prod.fst ts
   let xs := vars.map (·.1)
-  ts.all Term.isAtom && g.plain && (fv g).all xs.contains &&
+  ts.all (Term.arOk FA) && g.plain && (fv g).all xs.contains &&
     (bvF g).all (fun z => !(Term.fvList ts).contains z) &&
-    setEq (fv (erase (F.inl b))) (Term.fvList ts) &&
+    isSub (fv (erase (F.inl b))) (Term.fvList ts) &&
     match substOf xs ts >>= fun m => subst m g with
     | .ok b' => F.alpha [] (F.spec b') (F.spec (erase (F.inl b)))
     | .error _ => false
@@ -1027,25 +1212,43 @@ mutual
 /-- **Every `pred'` is an instance of its let** (`instOk`), with the lets in scope `env` (name,
     whether `unrollLet` dropped it (`flet'`), parameters, body): no `pred` reads a dropped let, and a
     let's name is not read by its body or by the bodies of the lets in scope. -/
-def F.primeOk (env : List (String × Bool × List TVar × TyFormula)) : TyFormula → Bool
+def F.primeOk (FA : List (String × Nat)) (env : List (String × Bool × List TVar × TyFormula)) : TyFormula → Bool
   | .mk form _ => match form with
     | .pred' r ts b =>
       match env.find? (·.1 == r) with
-      | some (_, _, vars, g) => instOk vars g ts b
+      | some (_, _, vars, g) => instOk FA vars g ts b
       | none => false
     | .pred r _ => !((env.find? (·.1 == r)).any (·.2.1))
-    | .flet' r _ vs g h => F.primeOk env g && ((r, true, vs.map (·.1), g) :: env).all
-        (fun p => !(fNames (F.inl p.2.2.2)).contains r) && F.primeOk ((r, true, vs.map (·.1), g) :: env) h
-    | .flet r _ vs g h => F.primeOk env g && ((r, false, vs.map (·.1), g) :: env).all
-        (fun p => !(fNames (F.inl p.2.2.2)).contains r) && F.primeOk ((r, false, vs.map (·.1), g) :: env) h
+    | .flet' r _ vs g h => F.primeOk FA env g && isSub (fv g) (fv (F.inl g)) && ((r, true, vs.map (·.1), g) :: env).all
+        (fun p => !(fNames (F.inl p.2.2.2)).contains r) && F.primeOk FA ((r, true, vs.map (·.1), g) :: env) h
+    | .flet r _ vs g h => F.primeOk FA env g && isSub (fv g) (fv (F.inl g)) && ((r, false, vs.map (·.1), g) :: env).all
+        (fun p => !(fNames (F.inl p.2.2.2)).contains r) && F.primeOk FA ((r, false, vs.map (·.1), g) :: env) h
     | .TT | .FF | .eqConst .. => true
-    | .agg _ _ _ _ f | .top _ _ _ _ f | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f
-    | .once _ f | .eventually _ f | .historically _ f | .always _ f | .type f _ | .label _ f => F.primeOk env f
-    | .imp _ f g | .since _ _ f g | .until _ _ f g => F.primeOk env f && F.primeOk env g
-    | .and _ fs | .or _ fs => F.primeOkL env fs
-def F.primeOkL (env : List (String × Bool × List TVar × TyFormula)) : List TyFormula → Bool
+    | .agg _ _ _ _ f | .top _ _ _ _ f => F.primeOk FA env f && isSub (fv f) (fv (F.inl f))
+    | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f
+    | .once _ f | .eventually _ f | .historically _ f | .always _ f | .type f _ | .label _ f => F.primeOk FA env f
+    | .imp _ f g | .since _ _ f g | .until _ _ f g => F.primeOk FA env f && F.primeOk FA env g
+    | .and _ fs | .or _ fs => F.primeOkL FA env fs
+def F.primeOkL (FA : List (String × Nat)) (env : List (String × Bool × List TVar × TyFormula)) : List TyFormula → Bool
   | [] => true
-  | f :: fs => F.primeOk env f && F.primeOkL env fs
+  | f :: fs => F.primeOk FA env f && F.primeOkL FA env fs
+end
+
+mutual
+/-- The applications in the arguments of the `pred'` (`instOk` reads them), with their numbers
+    of arguments. -/
+def F.primeFuns : TyFormula → List (String × Nat)
+  | .mk form _ => match form with
+    | .pred' _ ts b => Term.funArsL (Term.mapVList Prod.fst ts) ++ F.primeFuns b
+    | .TT | .FF | .eqConst .. | .pred .. => []
+    | .flet' _ _ _ g h | .flet _ _ _ g h | .imp _ g h | .since _ _ g h | .until _ _ g h =>
+      F.primeFuns g ++ F.primeFuns h
+    | .agg _ _ _ _ f | .top _ _ _ _ f | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f
+    | .once _ f | .eventually _ f | .historically _ f | .always _ f | .type f _ | .label _ f => F.primeFuns f
+    | .and _ fs | .or _ fs => F.primeFunsL fs
+def F.primeFunsL : List TyFormula → List (String × Nat)
+  | [] => []
+  | f :: fs => F.primeFuns f ++ F.primeFunsL fs
 end
 
 mutual
@@ -1056,10 +1259,14 @@ def F.primeVars (env : List (String × Bool × List TVar × TyFormula)) : TyForm
       match env.find? (·.1 == r) with
       | some (_, _, vars, g) => instVars vars g ts b
       | none => []
-    | .flet' r _ vs g h => F.primeVars env g ++ F.primeVars ((r, true, vs.map (·.1), g) :: env) h
-    | .flet r _ vs g h => F.primeVars env g ++ F.primeVars ((r, false, vs.map (·.1), g) :: env) h
+    | .flet' r _ vs g h => F.primeVars env g ++ (F.allVars (F.inl g)).map (·.1) ++
+        F.primeVars ((r, true, vs.map (·.1), g) :: env) h
+    | .flet r _ vs g h => F.primeVars env g ++ (F.allVars (F.inl g)).map (·.1) ++
+        F.primeVars ((r, false, vs.map (·.1), g) :: env) h
     | .TT | .FF | .eqConst .. | .pred .. => []
-    | .agg _ _ _ _ f | .top _ _ _ _ f | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f
+    -- the bodies of lets and aggregations, inlined: their free variables are read (`isSub`)
+    | .agg _ _ _ _ f | .top _ _ _ _ f => F.primeVars env f ++ (F.allVars (F.inl f)).map (·.1)
+    | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f
     | .once _ f | .eventually _ f | .historically _ f | .always _ f | .type f _ | .label _ f => F.primeVars env f
     | .imp _ f g | .since _ _ f g | .until _ _ f g => F.primeVars env f ++ F.primeVars env g
     | .and _ fs | .or _ fs => F.primeVarsL env fs
@@ -1068,13 +1275,54 @@ def F.primeVarsL (env : List (String × Bool × List TVar × TyFormula)) : List 
   | f :: fs => F.primeVars env f ++ F.primeVarsL env fs
 end
 
+/-- Debugging: why `instOk` fails. -/
+def instWhy (vars : List TVar) (g : TyFormula) (ts : List (Term TVar)) (b : TyFormula) : String :=
+  let g := erase (F.inl g)
+  let ts := Term.mapVList Prod.fst ts
+  let xs := vars.map (·.1)
+  if !g.plain then "body not plain"
+  else if !(fv g).all xs.contains then "body fv not params"
+  else if !(bvF g).all (fun z => !(Term.fvList ts).contains z) then "body binds an argument variable"
+  else if !isSub (fv (erase (F.inl b))) (Term.fvList ts) then
+    s!"instance fv {fv (erase (F.inl b))} vs args {Term.fvList ts}"
+  else match substOf xs ts >>= fun m => subst m g with
+    | .ok b' => if F.alpha [] (F.spec b') (F.spec (erase (F.inl b))) then "ok" else
+        s!"not alpha\nSUBST {Sexp.render (F.spec b').toSexp}\nINST {Sexp.render (F.spec (erase (F.inl b))).toSexp}"
+    | .error e => s!"subst error {e}"
+
+/-- Debugging: the first `pred'` that `F.primeOk` refuses. -/
+partial def F.primeWhy (env : List (String × Bool × List TVar × TyFormula)) (f : TyFormula) : Option String :=
+  let first (l : List TyFormula) (e := env) : Option String := l.findSome? (F.primeWhy e)
+  match f.form with
+  | .pred' r ts b =>
+    match env.find? (·.1 == r) with
+    | some (_, _, vars, g) => if instOk (Term.funArsL (Term.mapVList Prod.fst ts)) vars g ts b then first [b]
+      else some s!"{r}: {instWhy vars g ts b}"
+    | none => some s!"{r}: not in scope"
+  | .pred r _ => if (env.find? (·.1 == r)).any (·.2.1) then some s!"{r}: pred of a dropped let" else none
+  | .flet' r _ vs g h | .flet r _ vs g h =>
+    let d := match f.form with | .flet' .. => true | _ => false
+    let env' := (r, d, vs.map (·.1), g) :: env
+    match F.primeWhy env g with
+    | some w => some w
+    | none => if !(env'.all fun p => !(fNames (F.inl p.2.2.2)).contains r) then some s!"{r}: name read by a body"
+      else F.primeWhy env' h
+  | .TT | .FF | .eqConst .. => none
+  | .agg _ _ _ _ g | .top _ _ _ _ g | .neg g | .exists _ g | .forall _ g | .prev _ g | .next _ g
+  | .once _ g | .eventually _ g | .historically _ g | .always _ g | .type g _ | .label _ g => F.primeWhy env g
+  | .imp _ g h | .since _ _ g h | .until _ _ g h => first [g, h]
+  | .and _ fs | .or _ fs => first fs
+
 /-- The checks of the verified fragment on `pullLets` (after `fixSince`, no `pred'`/`flet'`
     (aggregations are lifted to lets), a closed formula, lets of distinct names, its run that
     substitutes the lets it inlines (`subE`, the run `lformula` takes when it succeeds) succeeds and
     keeps lets of distinct names that are not those of events) and on the `acSimplify` after it. -/
-def pullChecks (fixSince : Bool) (f7 : TyFormula) : Except String Unit := do
+def pullChecks (fixSince drop : Bool) (f7 : TyFormula) : Except String Unit := do
   let f7 := fixIf fixSince f7
-  if !F.primeOk [] f7 then throw "a pred' is not an instance of its let"
+  let FA := (F.primeFuns f7).eraseDups
+  if !nodupB (FA.map (·.1)) then throw "a function is applied to two numbers of arguments"
+  if !F.primeOk FA [] f7 then throw "a pred' is not an instance of its let"
+  if !(fv f7).isEmpty then throw "the formula has free variables before pullLets"
   if !nodupB (F.letNames f7) then throw "two lets have the same name"
   if (F.letNames f7).any (F.freeEv f7).contains then throw "a let has the name of a free event"
   let f7 := F.inl f7
@@ -1085,8 +1333,33 @@ def pullChecks (fixSince : Bool) (f7 : TyFormula) : Except String Unit := do
   let (lets, g) ← (pullLets true [] f7).run' 0
   if !nodupB (lets.map (·.name)) then throw "two lets have the same name"
   if lets.any (fun d => (F.freeEv f7).contains d.name) then throw "a let has the name of an event"
-  if !passOk g (acSimplify g) then throw "acSimplify changed the formula"
-  if !(lets.all fun d => passOk d.body (acSimplify d.body)) then throw "acSimplify changed a let"
+  if !passOk g (acIf drop g) then throw "acSimplify changed the formula"
+  if !(lets.all fun d => passOk d.body (acIf drop d.body)) then throw "acSimplify changed a let"
+
+mutual
+/-- What the proof of `vsimp` needs: each let's body has only its parameters free (a smaller
+    body then has the same events). `vsimp` does not enter aggregations. -/
+def F.vsimpOk : TyFormula → Bool
+  | .mk form _ => match form with
+    | .flet _ _ vs g h | .flet' _ _ vs g h => isSub (fv g) (vs.map (·.1)) && F.vsimpOk g && F.vsimpOk h
+    | .agg .. | .top .. => true
+    | .TT | .FF | .eqConst .. | .pred .. => true
+    | .pred' _ _ g | .neg g | .exists _ g | .forall _ g | .prev _ g | .next _ g | .once _ g | .eventually _ g
+    | .historically _ g | .always _ g | .type g _ | .label _ g => F.vsimpOk g
+    | .imp _ g h | .since _ _ g h | .until _ _ g h => F.vsimpOk g && F.vsimpOk h
+    | .and _ gs | .or _ gs => F.vsimpOkL gs
+def F.vsimpOkL : List TyFormula → Bool
+  | [] => true
+  | g :: gs => F.vsimpOk g && F.vsimpOkL gs
+end
+
+/-- What the proof of `vsimp` needs: a closed formula, and in the verified mode `F.vsimpOk` before
+    and after constant folding, and distinct let names. -/
+def vsimpChecks (drop : Bool) (f4 : TyFormula) : Except String Unit :=
+  if !(fv f4).isEmpty then throw "the formula has free variables"
+  else if !drop && !(F.vsimpOk f4 && F.vsimpOk (cfold [] f4) && nodupB (F.letNames f4)) then
+    throw "a let body has a free variable that is not a parameter, or two lets have the same name"
+  else pure ()
 
 /-- The check of the drop of dead parameters: a pass (`dropDeadParams`), or the renaming drop. -/
 def dropCheck (drop : Bool) (a b : TyFormula) : Bool := if drop then passOk a b else dropOk a b
@@ -1102,12 +1375,14 @@ def frontChecks (fixSince drop : Bool) (f : TyFormula) : Except String Unit := d
   if !passOk f2 f3 then throw "convertLets changed the formula"
   let f4 := dropDead drop f3
   if !dropCheck drop f3 f4 then throw "dropDeadParams changed the formula"
-  let f5 ← unrollLet true [] f4
+  vsimpChecks drop f4
+  let f4 := vsimp drop f4
+  let f5 ← unrollLet true [] f4 drop
   if !passOk f4 f5 then throw "unrollLet changed the formula"
   if !oneTypeEach f5 then throw "a variable name has two types after unrollLet"
-  let f6 := pushQuants [] f5
-  if !passOk f6 (acSimplify (simplify f6)) then throw "simplify changed the formula"
-  pullChecks fixSince (acSimplify (simplify f6))
+  let f6 := pushQ drop f5
+  if !passOk f6 (simpIf drop f6) then throw "simplify changed the formula"
+  pullChecks fixSince drop (simpIf drop f6)
 
 
 /-- The formula and the lets' bodies bind each variable once, apart from where it is free, and a
@@ -1148,47 +1423,67 @@ def lformulaChecked (fixSince drop : Bool) (f : TyFormula) : Except String (LFor
     kept), and the lets it reads with their arities.  The proofs ask the numbering of names to be
     injective on these lists only. -/
 def frontStages (fixSince drop : Bool) (f : TyFormula) :
-    Except String (List String × List String × List (String × Nat)) := do
+    Except String (List String × List String × List (String × Nat) × List (String × Nat)) := do
   let f1 := pushNegs true f
   let f2 ← convertVars f1
   let f3 := (convertLets [] f2).run' []
   let f4 := dropDead drop f3
-  let f5 ← unrollLet true [] f4
-  let f6 := pushQuants [] f5
-  let f7 := acSimplify (simplify f6)
+  let f4c := vsimp drop f4
+  let f5 ← unrollLet true [] f4c drop
+  let f6 := pushQ drop f5
+  let f7 := simpIf drop f6
   let f8 := fixIf fixSince f7
   let (lets, g) ← pullLetsRun (F.inl f8)
-  let fs := [f, f1, f2, f3, f4, f5, f6, f7, f8, F.inl f8, g, acSimplify g, stripAlways (acSimplify g)] ++
-    lets.map (·.body) ++ lets.map (acSimplify ·.body)
+  let fs := [f, f1, f2, f3, f4, cfold [] f4, f4c, f5, f6, f7, f8, F.inl f8, g, acIf drop g, stripAlways (acIf drop g)] ++
+    lets.map (·.body) ++ lets.map (acIf drop ·.body)
   let vars := fs.flatMap (fun h => (F.allVars h).map (·.1) ++ (F.allVars (F.spec (Efc.erase h)) : List String)) ++
     lets.flatMap (·.args.map (·.1.1)) ++ F.primeVars [] f8
   -- the lets before and after the drop of dead parameters
-  let ls := F.letArs (F.spec (erase f3)) ++ F.letArs (F.spec (erase f4))
+  let ls := F.letArs (F.spec (erase f3)) ++ F.letArs (F.spec (erase f4)) ++ F.letArs f4
   pure (vars, F.freeEv f7 ++ F.freeEv f8 ++ lets.map (·.name) ++ (F.letArs f8).map (·.1) ++
     F.freeEv (F.inl f8) ++ fNames f8 ++ ls.map (·.1) ++ fNames (F.spec (erase f3)) ++
-    (F.letNames (F.spec (erase f3))).map ddName, F.letArs f8 ++ ls)
+    (F.letNames (F.spec (erase f3))).map ddName ++ fNames f4, F.letArs f8 ++ ls, (F.primeFuns f8).eraseDups)
+
+/-- Adjacent duplicates removed. -/
+def dedupAdj : List String → List String
+  | a :: b :: t => if a == b then dedupAdj (b :: t) else a :: dedupAdj (b :: t)
+  | l => l
+
+/-- Each string once (sorted): the lists of the front end repeat their names many times. -/
+def nubSort (l : List String) : List String := dedupAdj (l.mergeSort fun a b => decide (a ≤ b))
 
 /-- The variable names and the event names of the front end (`frontStages`). -/
 def frontNamesAt (fixSince drop : Bool) (f : TyFormula) : List String × List String :=
   match frontStages fixSince drop f with
-  | .ok r => (r.1, r.2.1)
+  | .ok r => (nubSort r.1, nubSort r.2.1)
   | .error _ => ([], [])
 
 /-- **The lets of the formula `pullLets` reads**, with the number of their parameters: those it
     inlines and those it keeps. -/
 def frontLetsAt (fixSince drop : Bool) (f : TyFormula) : List (String × Nat) :=
   match frontStages fixSince drop f with
-  | .ok r => r.2.2
+  | .ok r => r.2.2.1
+  | .error _ => []
+
+/-- **The applications in the instances' arguments**, with their numbers of arguments: the
+    semantics must give their functions these arities. -/
+def frontFunsAt (fixSince drop : Bool) (f : TyFormula) : List (String × Nat) :=
+  match frontStages fixSince drop f with
+  | .ok r => r.2.2.2
   | .error _ => []
 
 /-- The names of the front end, with and without `fixSince`. -/
 def frontNames (drop : Bool) (f : TyFormula) : List String × List String :=
   let a := frontNamesAt false drop f
   let b := frontNamesAt true drop f
-  (a.1 ++ b.1, a.2 ++ b.2)
+  (nubSort (a.1 ++ b.1), nubSort (a.2 ++ b.2))
 
 /-- The lets of the front end, with and without `fixSince`. -/
 def frontLets (drop : Bool) (f : TyFormula) : List (String × Nat) :=
   frontLetsAt false drop f ++ frontLetsAt true drop f
+
+/-- The applications in the instances' arguments, with and without `fixSince`. -/
+def frontFuns (drop : Bool) (f : TyFormula) : List (String × Nat) :=
+  frontFunsAt false drop f ++ frontFunsAt true drop f
 
 end Efc

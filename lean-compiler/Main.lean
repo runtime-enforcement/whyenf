@@ -118,9 +118,20 @@ def main (args : List String) : IO UInt32 := do
           | .error e => s!"pullerror:{e}"
         IO.println (" ".intercalate (ks.map fun k => s!"{k}:{(fs.filter (· == k)).length}") ++ " " ++ pulled); return 0
       | .error e => IO.println s!"error {e}"; return 0
+    | "debug-prime" =>
+      let fs := (← IO.getEnv "EFC_FIX_SINCE") == some "1"
+      match (do
+        let g ← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars)
+        let f2 ← convertVars (pushNegs true g)
+        let f4 := vsimp false (dropDead false ((convertLets [] f2).run' []))
+        let f5 ← unrollLet true [] f4 false
+        pure (fixIf fs (pushQ false f5))) with
+      | .ok f8 => IO.println (repr (F.primeWhy [] f8)); return 0
+      | .error e => IO.println s!"error {e}"; return 0
     | "dump-prepull" =>
       let n := ((← IO.getEnv "PREPULL_N").bind String.toNat?).getD 8
-      emit (do prepull true (n := n) (← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars)))
+      let drop := (← IO.getEnv "PREPULL_DROP") != some "0"
+      emit (do prepull true (n := n) (drop := drop) (← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars)))
     | "dump-ef" =>
       let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
       let py ← match rest with
@@ -169,17 +180,22 @@ def main (args : List String) : IO UInt32 := do
           if fOk && gOk then none else some s!"{n}(filter {fOk}, guards {gOk})"
         IO.println s!"{trigs.length} rules {cl} defs {defs} since {sinces.length} inexact-remove {rm}"
         return 0
-    | "complexity" | "edg-dot" | "edg-dir" | "in-fragment" =>
+    | "complexity" | "edg-dot" | "edg-dir" | "in-fragment" | "time-fragment" =>
+      let timing := (← IO.getEnv "EFC_TIME").isSome
+      let t0 ← IO.monoMsNow
+      let tick (l : String) : IO Unit := do
+        if timing then IO.eprintln s!"[time] {l} {(← IO.monoMsNow) - t0} ms"
       let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
       let dropMonotone := (← IO.getEnv "EFC_DROP_MONOTONE").isSome
       -- the verified fragment keeps the lets' parameters (`lformula … (drop := false)`)
-      match ← extracted fixSince sg sφ (drop := stage != "in-fragment") with
+      match ← extracted fixSince sg sφ (drop := stage != "in-fragment" && stage != "time-fragment") with
       | .error e => IO.eprintln e; return 1
       | .ok (sg, t) =>
         let py ← match stage, rest with
           | "edg-dot", _ => pure none
           | "edg-dir", _ :: _ :: pf :: _ => some <$> IO.FS.readFile pf
-          | "complexity", _ :: pf :: _ | "in-fragment", _ :: pf :: _ => some <$> IO.FS.readFile pf
+          | "complexity", _ :: pf :: _ | "in-fragment", _ :: pf :: _ | "time-fragment", _ :: pf :: _ =>
+            some <$> IO.FS.readFile pf
           | _, _ => pure none
         let edg := EF.EdgG.build (Enf.predMap t.letMap) t.clauses
         match stage, rest with
@@ -188,6 +204,106 @@ def main (args : List String) : IO UInt32 := do
           IO.FS.writeFile out edg.toDot
           IO.eprintln s!"[enfflash] EDG written to {out}"
           return 0
+        | "time-fragment", _ =>
+          -- each part of `Fragment.build` and `Fragment.checks`, timed (to find the slow ones)
+          let t0 ← IO.monoMsNow
+          let tm (l : String) (b : Unit → Bool) : IO Unit := do
+            let t1 ← IO.monoMsNow
+            let v ← IO.lazyPure b
+            IO.eprintln s!"[time] {l}: {v} {(← IO.monoMsNow) - t1} ms (at {t1 - t0})"
+          match (do pure (← typeFormula sg (← sφ >>= Formula.init >>= convertVars))) with
+          | .error e => IO.println e; return 1
+          | .ok f0 =>
+          let t1 ← IO.monoMsNow
+          match lformulaChecked fixSince false f0 with
+          | .error e => IO.println e; return 1
+          | .ok lf =>
+          IO.eprintln s!"[time] lformulaChecked {(← IO.monoMsNow) - t1} ms"
+          let tr ← IO.monoMsNow
+          let rv ← IO.lazyPure fun _ => EF.revalidate sg t true
+          IO.eprintln s!"[time] revalidate {(← IO.monoMsNow) - tr} ms {match rv with | .ok _ => "ok" | .error _ => "err"}"
+          let tr ← IO.monoMsNow
+          let lp ← IO.lazyPure fun _ => EF.letPols t
+          IO.eprintln s!"[time] letPols {(← IO.monoMsNow) - tr} ms {lp.length}"
+          let tr ← IO.monoMsNow
+          let rv ← IO.lazyPure fun _ => EF.revalidateClauses sg t
+          IO.eprintln s!"[time] revalidateClauses {(← IO.monoMsNow) - tr} ms {match rv with | .ok _ => "ok" | .error _ => "err"}"
+          match EF.revalidate sg t true with
+          | .error e => IO.println e; return 1
+          | .ok tv =>
+          tm "heldObl" fun _ => (EF.heldObl tv)
+          tm "heldNamesOk" fun _ => (EF.heldNamesOk tv)
+          tm "nowRecipesOk" fun _ => (EF.nowRecipesOk tv)
+          tm "letsOrdered" fun _ => (EF.letsOrdered tv)
+          tm "oblNamesOk" fun _ => (EF.oblNamesOk tv)
+          tm "replayBodiesOk" fun _ => (EF.replayBodiesOk tv)
+          tm "switchReservedOk" fun _ => (EF.switchReservedOk tv)
+          tm "oblRecipesOk" fun _ => (EF.oblRecipesOk tv)
+          tm "recipeBodiesOk" fun _ => (EF.recipeBodiesOk tv)
+          tm "compile" fun _ => (match EF.compile sg py tv with | .ok _ => true | .error _ => false)
+          tm "pfWith" fun _ => (EF.polsFrontOkWith (EF.letPols t) lf)
+          tm "pfFast" fun _ => (EF.polsFrontOkFast lf t)
+          tm "pf" fun _ => (EF.polsFrontOk lf t)
+          tm "nodup" fun _ => (decide (lf.lets.map (·.name)).Nodup)
+          IO.eprintln s!"[size] lf.lets {lf.lets.length}"
+          tm "occsScoped" fun _ => (EF.occsScoped lf.lets)
+          tm "pf.main" fun _ => ((EF.F.occs true lf.formula).all (EF.letPols t).contains)
+          tm "pf.lets" fun _ => (let pols := EF.letPols t; lf.lets.all fun d =>
+            [true, false].all fun q => !pols.contains (d.name, q) || (EF.F.occs q d.body).all pols.contains)
+          tm "rf.obl" fun _ => ((EF.oblPols tv).all (fun xb => (EF.letPols t).contains xb && lf.lets.any (·.name == xb.1)))
+          tm "rf.checks" fun _ => (tv.letChecks.all fun (r, _) => r.parts.all fun p => oneTypeEach p.body && lf.lets.any fun d =>
+            d.name == r.name && (F.allVars p.body).all fun v => (F.allVars d.body).contains v || d.args.any (·.1 == v))
+          tm "linkOk" fun _ => (EF.linkOk lf t)
+          tm "polsFrontOk" fun _ => (EF.polsFrontOk lf t)
+          tm "letVarsOk" fun _ => (EF.letVarsOk sg lf t)
+          tm "aggLetsOk" fun _ => (EF.aggLetsOk sg lf t)
+          tm "recipesFrontAll" fun _ => (EF.recipesFrontAll sg lf t)
+          tm "futureAll" fun _ => (EF.futureAll sg lf t)
+          let t2 ← IO.monoMsNow
+          match EF.compileChecked sg py t (strict := true) with
+          | .error e => IO.println e; return 1
+          | .ok pg =>
+          IO.eprintln s!"[time] compileChecked {(← IO.monoMsNow) - t2} ms"
+          tm "negAll" fun _ => (EF.negAll sg lf t pg)
+          let t3 ← IO.monoMsNow
+          match EF.revalidate sg t true, (Load.loadGo pg).run {} with
+          | .ok t', .ok (l, sf) =>
+            IO.eprintln s!"[time] revalidate+loadGo {(← IO.monoMsNow) - t3} ms"
+            tm "load" fun _ => (match Load.load pg with | .ok _ => true | .error _ => false)
+            tm "negLets" fun _ => ((EF.negLets t').length > 0)
+            tm "posUnread" fun _ => (EF.posUnread t')
+            tm "negNamesOk" fun _ => (EF.negNamesOk lf t')
+            tm "negOk" fun _ => (EF.negOk lf t' pg)
+            tm "letPols" fun _ => ((EF.letPols t).length > 0)
+            IO.eprintln s!"[size] letPols {(EF.letPols t).length} dedup {(EF.letPols t).eraseDups.length} letNames {t.letNames.length} clauses {t.clauses.length}"
+            tm "recipesFrontOk" fun _ => (EF.recipesFrontOk lf t t')
+            tm "evsApart" fun _ => (EF.evsApart f0 t)
+            tm "posApart" fun _ => (EF.posApart f0 t')
+            tm "extraOk" fun _ => (EF.extraOk lf t')
+            tm "ordersOk" fun _ => (StaticCheck.ordersOk sf)
+            tm "eventsOk" fun _ => (StaticCheck.eventsOk sf lf f0 fixSince)
+            tm "stagesOk" fun _ => (StaticCheck.stagesOk sf sg t' pg f0)
+            tm "varsOk" fun _ => (StaticCheck.varsOk sf sg t' lf f0)
+            tm "staticOk" fun _ => (StaticCheck.staticOk sf l pg sg t' lf f0 fixSince)
+            let fn := frontNames false f0
+            tm "frontNames" fun _ => (fn.1.length + fn.2.length > 0)
+            tm "sanInj vars" fun _ => (NameCheck.sanInj fn.1)
+            tm "sanInj evs" fun _ => (NameCheck.sanInj (fn.2 ++ (EF.letPols t).map (·.1)))
+            tm "evsNum" fun _ => (NameCheck.evsNum sf sg t' pg f0 (fn.2 ++ (EF.letPols t).map (·.1)))
+            tm "plainOk" fun _ => (NameCheck.plainOk sf l lf f0 fixSince)
+            tm "inlPolsOk" fun _ => (NameCheck.inlPolsOk lf t f0)
+            tm "neverOk" fun _ => (Never.neverOk sf l sg t')
+            tm "namesOk" fun _ => (RunCheck.namesOk l)
+            tm "tpArOk" fun _ => (RunCheck.tpArOk l)
+            tm "checksOk" fun _ => (RunCheck.checksOk l)
+            tm "cmpsOk" fun _ => (RunCheck.cmpsOk sf l)
+            tm "tpOk" fun _ => (RunCheck.tpOk sf l t')
+            tm "Check.ok" fun _ => (Check.ok l)
+            tm "flowOk" fun _ => (Check.flowOk l (Check.stableOf sg l))
+            tm "meaningOk" fun _ => (Check.meaningOk l)
+            tm "ruleOk" fun _ => (Check.ruleOk l)
+            return 0
+          | _, _ => IO.println "revalidate or load fails"; return 1
         | "in-fragment", _ =>
           -- is the program in the fragment the proof covers (`compileChecked (strict := true)`)?
           -- and is the typed formula α-equivalent to the input (`frontOk`)?
@@ -195,8 +311,18 @@ def main (args : List String) : IO UInt32 := do
             let f ← sφ >>= Formula.init
             let g ← typeFormula sg (← convertVars f)
             pure (frontOk f g))
+          tick "extracted"
           if !(match conv with | .ok true => true | _ => false) then
             IO.println "verified fragment: no (convertVars and typeFormula are not an α-renaming)"; return 0
+          tick "frontOk"
+          -- the checks once (`Fragment.why`); the detailed path below only says why not
+          if (← IO.getEnv "EFC_LET_STATS").isNone then
+            match typeFormula sg (← IO.ofExcept (sφ >>= Formula.init >>= convertVars)) with
+            | .ok f0 =>
+              if (Fragment.why fixSince sg f0 py t).isNone then
+                tick "Fragment.why"
+                IO.println "verified fragment: yes"; return 0
+            | .error _ => pure ()
           -- and does `lformula` pass its checks (`lformulaChecked`)?
           let lc := (do
             let f0 ← typeFormula sg (← sφ >>= Formula.init >>= convertVars)
@@ -204,26 +330,38 @@ def main (args : List String) : IO UInt32 := do
           match lc with
           | .error e => IO.println s!"verified fragment: no ({e})"; return (0 : UInt32)
           | .ok (f0, lf) =>
+          tick "lformulaChecked"
           match EF.compileFront sg py lf t with
           | .ok pg =>
+            tick "compileFront"
             if !EF.evsApart f0 t then
               IO.println "verified fragment: no (a name of the formula is that of an obligation)"; return 0
             match EF.revalidate sg t true, (Load.loadGo pg).run {} with
             | .ok t', .ok (l, sf) =>
+              tick "revalidate+load"
               if !EF.extraOk lf t' then
                 IO.println "verified fragment: no (a raised let has a type or a free variable)"; return 0
+              tick "extraOk"
               if !StaticCheck.staticOk sf l pg sg t' lf f0 fixSince then
                 let parts := [("orders", StaticCheck.ordersOk sf), ("calls", StaticCheck.callsOk sf),
                   ("tp", StaticCheck.tpOk sf), ("events", StaticCheck.eventsOk sf lf f0 fixSince),
                   ("windows", StaticCheck.windowsOk l), ("stages", StaticCheck.stagesOk sf sg t' pg f0),
                   ("vars", StaticCheck.varsOk sf sg t' lf f0)]
                 IO.println s!"verified fragment: no (a static check of the loaded program fails: {(parts.filter (!·.2)).map (·.1)})"; return 0
+              tick "staticOk"
               if !Never.neverOk sf l sg t' then
                 IO.println "verified fragment: no (an obligation never raised has a rule or a number in use)"; return 0
               if !RunCheck.namesOk l then
                 IO.println "verified fragment: no (a relation has no name)"; return 0
-              if !NameCheck.nameOk sf l sg pg lf f0 t t' (frontNames true f0) fixSince then
-                IO.println "verified fragment: no (a name of the formula is not numbered apart or not plain)"; return 0
+              tick "never+namesOk"
+              if !NameCheck.nameOk sf l sg pg lf f0 t t' (frontNames false f0) fixSince then
+                let fn := frontNames false f0
+                let parts := [("vars apart", NameCheck.sanInj fn.1),
+                  ("events apart", NameCheck.sanInj (fn.2 ++ (EF.letPols t).map (·.1))),
+                  ("numbered", NameCheck.evsNum sf sg t' pg f0 (fn.2 ++ (EF.letPols t).map (·.1))),
+                  ("plain", NameCheck.plainOk sf l lf f0 fixSince), ("inlined pols", NameCheck.inlPolsOk lf t f0)]
+                IO.println s!"verified fragment: no (a name of the formula is not numbered apart or not plain: {(parts.filter (!·.2)).map (·.1)})"; return 0
+              tick "nameOk"
               if !RunCheck.tpArOk l then
                 IO.println "verified fragment: no (_tp is not unary)"; return 0
               if !RunCheck.checksOk l then
@@ -233,8 +371,10 @@ def main (args : List String) : IO UInt32 := do
               if !RunCheck.tpOk sf l t' then
                 IO.println "verified fragment: no (_tp is not the engine's)"; return 0
             | _, _ => IO.println "verified fragment: no (revalidate or load fails)"; return 0
+            tick "runChecks"
             if let some e := Fragment.why fixSince sg f0 py t then
               IO.println s!"verified fragment: no ({e})"; return 0
+            tick "Fragment.why"
             IO.println "verified fragment: yes"
             -- with `EFC_LET_STATS`, the lets of the program the proof is about (for the proof's design)
             if (← IO.getEnv "EFC_LET_STATS").isSome then

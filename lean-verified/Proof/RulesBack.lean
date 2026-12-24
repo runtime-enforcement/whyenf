@@ -239,8 +239,8 @@ theorem not_touches_back {r₀ r₁ : Efc.Core.Rule} {r' : engine.Rule V} (hl : 
         Option.some.injEq] at hw
       obtain ⟨n', hn', _, _, rfl⟩ := hw
       simp [ruleBack, whenBack, Keep.Imm] at hi
-  simp only [Efc.Check.ruleAllowed, himm, Bool.not_true, Bool.false_or, Bool.not_eq_eq_eq_not,
-    Bool.not_true] at h
+  simp only [Efc.Check.ruleAllowed, Efc.Check.ruleAllowedPN, himm, Bool.not_true, Bool.false_or,
+    Bool.not_eq_eq_eq_not, Bool.not_true] at h
   have hv := (u32_some hp).1
   rcases hs with ⟨hs, hq⟩ | ⟨hs, hq⟩
   · have hc : r₁.cause = true := by

@@ -52,6 +52,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
     (hinl : ∀ p ∈ Efc.frontLetsAt fs mo f0, S.voc.ι (N.ev p.1) = p.2)
+    (hfun : ∀ p ∈ Efc.frontFunsAt fs mo f0, S.voc.ιF (N.fn p.1) = p.2)
     (hpi : ∀ p ∈ Efc.frontLetsAt fs mo f0, p.1 ∈ lf.lets.map (·.name) ∨ p.1 ∉ (Efc.EF.letPols tnf).map (·.1))
     (hLNi : ∀ p ∈ Efc.frontLetsAt fs mo f0, N.ev p.1 ∉ Cau)
     (hAdmi : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLetsAt fs mo f0, ev.e ≠ N.ev p.1)
@@ -141,7 +142,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
   obtain ⟨-, hchk, hha, hobk, hsfr, hsup, hlr⟩ := compile_reserved hcomp
   have hmrT : tnf'.mainReplay = some ((b, allowTable, held), m, f, d) := hmr0.trans hmr
   have hrf := compileFront_recipes hcf hrv
-  obtain ⟨L, φL, hLB, hφL, -, -⟩ := front_sound hvar hfl (fun a ha b' hb => hev a (.inl ha) b' (.inl hb)) hlf hφ (fun d hd _ => harl d hd) hinl
+  obtain ⟨L, φL, hLB, hφL, -, -⟩ := front_sound hvar hfl (fun a ha b' hb => hev a (.inl ha) b' (.inl hb)) hN hlf hφ (fun d hd _ => harl d hd) hinl hfun
   have hinjR : ∀ r dr p, (r, dr) ∈ tnf'.letChecks → p ∈ r.parts → Set.InjOn (liftN N).var (Vs p.body) := by
     intro r dr p hrd hp
     obtain ⟨ho, d0, hd0, -, hv⟩ := (recipesFrontOk_spec hrf).2.2 r dr hrd p hp
@@ -154,7 +155,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
   have hpl0 : lf.formula.plain = true := hout.1.1.1.2
   have hfeq : formula (S := S) (liftN N) lf.formula = formula (liftN N) f := link_formula hN hbeq hpl0
   refine readback_sound_compiled S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hfl hev hlf hcf hφ (fun d hd _ => harl d hd)
-    hinl hpi hn hLN hLNi hAdm hAdmi hAr ?_
+    hinl hfun hN hpi hn hLN hLNi hAdm hAdmi hAr ?_
   intro φ' hφ' ρ hρ hadm hall
   have hφf : formula (S := S) (liftN N) f = some φ' := hfeq ▸ hφ'
   obtain ⟨σA, σP, Γ, P, hQ, hσ, hP, hexd, hΓ, hΓl, hR, hS, htpIn, hevs, H, hτ, hE, hEo, hΓeq, hna, hinjP, hinjN, hφP, hnegp, hinjF, hfutp, hmean⟩ :=

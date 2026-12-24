@@ -29,16 +29,22 @@ def freeNum (l : Core.Loaded) (k : Nat) : Bool :=
 
 /-- The name `n` of an obligation never raised: no order, not an item of the stages, and its
     number (if any) is free. -/
-def neverName (sf : Load.St) (l : Core.Loaded) (sg : Sig) (tnf : Enf.TNFormula) (n : String) : Bool :=
+def neverNameAt (sf : Load.St) (l : Core.Loaded) (st : Except String (List EF.Item × List (List EF.RuleDef) × List String))
+    (n : String) : Bool :=
   (sf.orders.find n).isNone &&
-  (match EF.compileStages sg tnf with
+  (match st with
    | .ok (items, _, _) => items.all (·.defName != n)
    | .error _ => true) &&
   match sf.numbers.find n with
   | none => true
   | some k => freeNum l k
 
+def neverName (sf : Load.St) (l : Core.Loaded) (sg : Sig) (tnf : Enf.TNFormula) (n : String) : Bool :=
+  neverNameAt sf l (EF.compileStages sg tnf) n
+
 def neverOk (sf : Load.St) (l : Core.Loaded) (sg : Sig) (tnf : Enf.TNFormula) : Bool :=
-  tnf.letNames.all fun x => [true, false].all fun b => raisedB tnf x b || neverName sf l sg tnf (oblName x b)
+  -- the stages once (a compilation)
+  let st := EF.compileStages sg tnf
+  tnf.letNames.all fun x => [true, false].all fun b => raisedB tnf x b || neverNameAt sf l st (oblName x b)
 
 end Efc.Never

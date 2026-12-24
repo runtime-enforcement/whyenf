@@ -69,20 +69,20 @@ theorem forall₂_some {α β : Type} {R : α → β → Prop} : ∀ {l : List �
 /-- **An instance means its let's body at the arguments.** -/
 theorem inst_sem (hinj : VarInj N X) (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b)
     {xs : List String} {G B b' : Efc.F String Unit} {ts : List (Efc.Term String)} {m : VMap String (Efc.Term String)}
-    (hts : ts.all Term.isAtom = true) (hpl : F.plain G = true) (hfvG : ∀ x ∈ fv G, x ∈ xs)
-    (hbv : ∀ z ∈ bvF G, z ∉ Term.fvList ts) (hfvB : ∀ x, x ∈ fv B ↔ x ∈ Term.fvList ts)
+    (hpl : F.plain G = true) (hfvG : ∀ x ∈ fv G, x ∈ xs)
+    (hbv : ∀ z ∈ bvF G, z ∉ Term.fvList ts) (hfvB : ∀ x ∈ fv B, x ∈ Term.fvList ts)
     (hm : substOf xs ts = .ok m) (hb' : subst m G = .ok b') (hal : F.alpha [] (F.spec b') (F.spec B) = true)
     (hxX : ∀ x ∈ xs, x ∈ X) (hGX : ∀ x ∈ F.allVars G, x ∈ X) (htX : ∀ x ∈ Term.fvList ts, x ∈ X)
     (htX' : ∀ x ∈ Term.allVarsL ts, x ∈ X) (hBX : ∀ x ∈ F.allVars B, x ∈ X)
     (hsBX : ∀ x ∈ F.allVars (F.spec B), x ∈ X) (hsbX : ∀ x ∈ F.allVars (F.spec b'), x ∈ X)
     (hpB : F.hasPrime B = false) {A : UFormula S.voc} (hA : formula N G = some A) :
-    ∃ ψ, formula N B = some ψ ∧ ψ.fv = Paper.Term.varsList (terms (S := S) N ts) ∧
+    ∃ ψ, formula N B = some ψ ∧ ψ.fv ⊆ Paper.Term.varsList (terms (S := S) N ts) ∧
       ∀ σ v i ds, Paper.Term.evalList v (terms (S := S) N ts) = some ds →
         (ψ.sat σ v i ↔ ∃ v' : Val S.voc, v'.Covers A.fv ∧ (xs.map N.var).map v' = ds.map some ∧ A.sat σ v' i) := by
   obtain ⟨hl, hnd, hf⟩ := substOf_spec hm
   have hok : MapOk X m := fun y t hyt => by
     obtain ⟨-, ht⟩ := substOf_val hm hyt
-    exact ⟨List.all_eq_true.1 hts t ht, fun z hz => htX z (fvList_mem ht z hz)⟩
+    exact fun z hz => htX z (fvList_mem ht z hz)
   have hfree : MapFree (bvF G) m := fun x hx y t hyt hxt => by
     obtain ⟨-, ht⟩ := substOf_val hm hyt
     exact hbv x hx (fvList_mem ht x hxt)
@@ -95,9 +95,8 @@ theorem inst_sem (hinj : VarInj N X) (hfl : ∀ a b : Float, a.toBits = b.toBits
   · have hp := fv_corr hid X hinj (g := .mk (.pred "" ts) ()) rfl (fun x hx => htX' x hx) (ψ := (UFormula.pred (N.ev "") (terms (S := S) N ts) : UFormula S.voc)) rfl
     rw [fv_corr hid X hinj hpB hBX hψ]
     simp only [UFormula.fv] at hp; rw [hp]
-    ext y; simp only [Set.mem_setOf_eq]
-    refine exists_congr fun x => and_congr ?_ Iff.rfl
-    rw [hfvB x]; simp [Efc.fv, fvForm, mem_setOfList]
+    rintro y ⟨x, hx, rfl⟩
+    exact ⟨x, by simpa [Efc.fv, fvForm, mem_setOfList] using hfvB x hx, rfl⟩
   · have hds2 := (evalList_iff v ts ds).1 hds
     have hag : Ag N m {y | y ∈ F.allVars G} v (instVal N xs ts v) := by
       intro y hy
@@ -257,40 +256,40 @@ structure UInv (L : List (LetS Voc)) (P : Set Voc.ℰ) (σ₁ σ₂ : Str Voc.to
 
 /-- `ψ` is how `pullLets` reads `φ`. -/
 def UR (L : List (LetS Voc)) (P : Set Voc.ℰ) (φ ψ : UFormula Voc) : Prop :=
-  ψ.fv = φ.fv ∧ ∀ σ₁ σ₂, UInv L P σ₁ σ₂ → Rel σ₂ σ₁ φ ψ
+  ψ.fv ⊆ φ.fv ∧ ∀ σ₁ σ₂, UInv L P σ₁ σ₂ → Rel σ₂ σ₁ φ ψ
 
 variable {L : List (LetS Voc)} {P : Set Voc.ℰ}
 
-theorem ur_top : UR L P (.top : UFormula Voc) .top := ⟨rfl, fun _ _ _ => rel_top⟩
+theorem ur_top : UR L P (.top : UFormula Voc) .top := ⟨fun _ h => h, fun _ _ _ => rel_top⟩
 
-theorem ur_eq (t : Paper.Term Voc) (c : Voc.𝔻) : UR L P (.eq t c) (.eq t c) := ⟨rfl, fun _ _ _ _ _ _ => Iff.rfl⟩
+theorem ur_eq (t : Paper.Term Voc) (c : Voc.𝔻) : UR L P (.eq t c) (.eq t c) := ⟨fun _ h => h, fun _ _ _ _ _ _ => Iff.rfl⟩
 
 theorem ur_neg {B B1 : UFormula Voc} (h : UR L P B B1) : UR L P (.neg B) (.neg B1) :=
-  ⟨by simp only [UFormula.fv, h.1], fun σ₁ σ₂ hI => rel_neg (h.2 σ₁ σ₂ hI)⟩
+  ⟨by simp only [UFormula.fv]; exact h.1, fun σ₁ σ₂ hI => rel_neg (h.2 σ₁ σ₂ hI)⟩
 
 theorem ur_and {B B1 C C1 : UFormula Voc} (h : UR L P B B1) (h' : UR L P C C1) : UR L P (.and B C) (.and B1 C1) :=
-  ⟨by simp only [UFormula.fv, h.1, h'.1], fun σ₁ σ₂ hI => rel_and (h.2 σ₁ σ₂ hI) (h'.2 σ₁ σ₂ hI)⟩
+  ⟨by simp only [UFormula.fv]; exact Set.union_subset_union h.1 h'.1, fun σ₁ σ₂ hI => rel_and (h.2 σ₁ σ₂ hI) (h'.2 σ₁ σ₂ hI)⟩
 
 theorem ur_ex (x : Voc.𝕍) {B B1 : UFormula Voc} (h : UR L P B B1) : UR L P (.ex x B) (.ex x B1) :=
-  ⟨by simp only [UFormula.fv, h.1], fun σ₁ σ₂ hI => rel_ex x (h.2 σ₁ σ₂ hI)⟩
+  ⟨by simp only [UFormula.fv]; exact Set.diff_subset_diff_left h.1, fun σ₁ σ₂ hI => rel_ex x (h.2 σ₁ σ₂ hI)⟩
 
 theorem ur_next (I : Paper.Interval) {B B1 : UFormula Voc} (h : UR L P B B1) : UR L P (.next I B) (.next I B1) :=
-  ⟨by simp only [UFormula.fv, h.1], fun σ₁ σ₂ hI => rel_next hI.τ.symm (h.2 σ₁ σ₂ hI)⟩
+  ⟨by simp only [UFormula.fv]; exact h.1, fun σ₁ σ₂ hI => rel_next hI.τ.symm (h.2 σ₁ σ₂ hI)⟩
 
 theorem ur_prev (I : Paper.Interval) {B B1 : UFormula Voc} (h : UR L P B B1) : UR L P (.prev I B) (.prev I B1) :=
-  ⟨by simp only [UFormula.fv, h.1], fun σ₁ σ₂ hI => rel_prev hI.τ.symm (h.2 σ₁ σ₂ hI)⟩
+  ⟨by simp only [UFormula.fv]; exact h.1, fun σ₁ σ₂ hI => rel_prev hI.τ.symm (h.2 σ₁ σ₂ hI)⟩
 
 theorem ur_since (I : Paper.Interval) {B B1 C C1 : UFormula Voc} (h : UR L P B B1) (h' : UR L P C C1) :
     UR L P (.since I B C) (.since I B1 C1) :=
-  ⟨by simp only [UFormula.fv, h.1, h'.1], fun σ₁ σ₂ hI => rel_since hI.τ.symm (h.2 σ₁ σ₂ hI) (h'.2 σ₁ σ₂ hI)⟩
+  ⟨by simp only [UFormula.fv]; exact Set.union_subset_union h.1 h'.1, fun σ₁ σ₂ hI => rel_since hI.τ.symm (h.2 σ₁ σ₂ hI) (h'.2 σ₁ σ₂ hI)⟩
 
 theorem ur_until (I : Paper.Interval) {B B1 C C1 : UFormula Voc} (h : UR L P B B1) (h' : UR L P C C1) :
     UR L P (.«until» I B C) (.«until» I B1 C1) :=
-  ⟨by simp only [UFormula.fv, h.1, h'.1], fun σ₁ σ₂ hI => rel_until hI.τ.symm (h.2 σ₁ σ₂ hI) (h'.2 σ₁ σ₂ hI)⟩
+  ⟨by simp only [UFormula.fv]; exact Set.union_subset_union h.1 h'.1, fun σ₁ σ₂ hI => rel_until hI.τ.symm (h.2 σ₁ σ₂ hI) (h'.2 σ₁ σ₂ hI)⟩
 
 theorem ur_agg {ys : List Voc.𝕍} {ω : Voc.Ω} {ss : List (Paper.Term Voc)} {gs : List Voc.𝕍} {B B1 : UFormula Voc}
-    (h : UR L P B B1) : UR L P (.agg ys ω ss gs B) (.agg ys ω ss gs B1) :=
-  ⟨rfl, fun σ₁ σ₂ hI => rel_agg (h.2 σ₁ σ₂ hI) h.1⟩
+    (h : UR L P B B1) (hr : B.fv ⊆ B1.fv) : UR L P (.agg ys ω ss gs B) (.agg ys ω ss gs B1) :=
+  ⟨fun _ h => h, fun σ₁ σ₂ hI => rel_agg (h.2 σ₁ σ₂ hI) (Set.Subset.antisymm h.1 hr)⟩
 
 theorem ur_conjU : ∀ {φs ψs : List (UFormula Voc)}, List.Forall₂ (UR L P) φs ψs → UR L P (conjU φs) (conjU ψs)
   | [], [], _ => ur_top
@@ -404,15 +403,29 @@ theorem setEq_mem {a b : List String} (h : setEq a b = true) (x : String) : x �
   simp only [setEq, Bool.and_eq_true] at h
   exact ⟨isSub_mem h.1 x, isSub_mem h.2 x⟩
 
+/-- A body whose free variables are those of its inlined version (`isSub`, checked by
+    `F.primeOk`) means as many free variables inlined. -/
+theorem fv_sub_inl (hinj : VarInj N X) {g : TyFormula} (hs : isSub (fv g) (fv (F.inl g)) = true)
+    (hX : ∀ x ∈ (F.allVars (F.inl g)).map (·.1), x ∈ X) {G A : UFormula S.voc}
+    (hG : formula (liftN N) g = some G) (hA : formula (liftN N) (F.inl g) = some A) : G.fv ⊆ A.fv := by
+  intro y hy
+  obtain ⟨x, hx, rfl⟩ := formula_efv (N := liftN N) (fun a b e => by
+    show N.var a.1 = N.var b.1; rw [show a.1 = b.1 from e]) g hG y hy
+  have hx' : x ∈ fv (F.inl g) := by
+    simp only [isSub, List.all_eq_true, List.contains_iff_mem] at hs; exact hs x hx
+  exact formula_efv_rev (N := liftN N) (X := {z : TVar | z.1 ∈ X}) (fun a ha b hb e => hinj _ ha _ hb e)
+    (F.inl g) (fun z hz => hX z.1 (List.mem_map_of_mem hz)) (hasPrime_inl g) hA x hx'
+
+variable {FA : List (String × Nat)} (hFA : ∀ p ∈ FA, S.voc.ιF (N.fn p.1) = p.2)
 variable (hEN : EvInj N EN) (hinj : VarInj N X) (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b)
-include hEN hinj hfl
+include hFA hEN hinj hfl
 
 mutual
 /-- **`pullLets` reads a formula whose instances pass `F.primeOk` as the formula.** -/
 theorem unr_form : ∀ (f : Form TVar Unit) (i : Unit) {env : List PEnt} {L : List (LetS S.voc)}
     {P : Set Aeneas.Std.U32} {φ : UFormula S.voc}, List.Forall₂ (LetRel N) env L →
     UH (S := S) N EN X P env (formNames f) (Form.letNames f) (F.primeVars env (.mk f i)) (Form.letArs f) →
-    F.primeOk env (.mk f i) = true → form (liftN N) f = some φ →
+    F.primeOk FA env (.mk f i) = true → form (liftN N) f = some φ →
     ∃ ψ, formula (liftN N) (F.inl (.mk f i)) = some ψ ∧ UR L P φ ψ
   | .TT, i, env, L, P, φ, hL, hu, hp, hφ => by
     simp only [form, Option.some.injEq] at hφ; subst hφ; exact ⟨_, rfl, ur_top⟩
@@ -422,7 +435,7 @@ theorem unr_form : ∀ (f : Form TVar Unit) (i : Unit) {env : List PEnt} {L : Li
     simp only [form, Option.some.injEq] at hφ; subst hφ; exact ⟨_, rfl, ur_eq _ _⟩
   | .pred e ts, i, env, L, P, φ, hL, hu, hp, hφ => by
     simp only [form, Option.some.injEq] at hφ; subst hφ
-    refine ⟨_, rfl, rfl, fun σ₁ σ₂ hI v _ j => ?_⟩
+    refine ⟨_, rfl, fun _ h => h, fun σ₁ σ₂ hI v _ j => ?_⟩
     have hnd : (N.ev e) ∉ dropped L := by
       rintro ⟨xs, A, hs⟩
       obtain ⟨q, hq, hrel⟩ := forall₂_right hL _ hs
@@ -465,10 +478,10 @@ theorem unr_form : ∀ (f : Form TVar Unit) (i : Unit) {env : List PEnt} {L : Li
       | ok b' =>
         obtain ⟨m, hm, hb'⟩ := bind_ok' hS
         rw [formula_erase] at hA
-        obtain ⟨ψ, hψ, hfvψ, hsat⟩ := inst_sem hinj hfl (S := S) hts hpl
+        obtain ⟨ψ, hψ, hfvψ, hsat⟩ := inst_sem hinj hfl (S := S) hpl
           (fun x hx => by simpa [List.contains_iff_mem] using List.all_eq_true.1 hfvG x hx)
           (fun z hz => by simpa [List.contains_iff_mem] using List.all_eq_true.1 hbv z hz)
-          (setEq_mem hfvB) hm hb' hal
+          (fun x hx => by simpa [isSub, List.contains_iff_mem] using List.all_eq_true.1 hfvB x hx) hm hb' hal
           (fun x hx => hpv x (by tauto)) (fun x hx => hpv x (by tauto)) (fun x hx => hpv x (by tauto))
           (fun x hx => hpv x (by tauto)) (fun x hx => hpv x (by tauto)) (fun x hx => hpv x (by tauto))
           (fun x hx => hpv x (by tauto)) (by rw [Efc.erase, hasPrime_mapV, hasPrime_inl]) hA
@@ -476,9 +489,9 @@ theorem unr_form : ∀ (f : Form TVar Unit) (i : Unit) {env : List PEnt} {L : Li
           rw [show formula (liftN N) (F.inl (F.mk (Form.pred' r' ts (F.mk b bi)) i)) =
             formula (liftN N) (F.inl (F.mk b bi)) from rfl, formula_erase]
           exact hψ
-        refine ⟨ψ, hψ', by rw [hfvψ, UFormula.fv, terms_erase], fun σ₁ σ₂ hI v hv j => ?_⟩
+        refine ⟨ψ, hψ', by rw [UFormula.fv, terms_erase]; exact hfvψ, fun σ₁ σ₂ hI v hv j => ?_⟩
         rw [UFormula.fv, terms_erase] at hv
-        obtain ⟨ds, hds⟩ := evalList_atoms hts hv
+        obtain ⟨ds, hds⟩ := evalList_arOk hFA _ (arOkL_all hts) hv
         have hds' := (evalList_iff v _ ds).2 hds
         obtain ⟨hl, -, -⟩ := substOf_spec hm
         have hdl : ds.length = vars.length := by
@@ -501,7 +514,7 @@ theorem unr_form : ∀ (f : Form TVar Unit) (i : Unit) {env : List PEnt} {L : Li
     obtain ⟨H, hH, hφ⟩ := bsome hφ
     simp only [Option.some.injEq] at hφ; subst hφ
     simp only [F.primeOk, Bool.and_eq_true] at hp
-    obtain ⟨⟨hpg, hck⟩, hph⟩ := hp
+    obtain ⟨⟨⟨hpg, hsg⟩, hck⟩, hph⟩ := hp
     have hrE : r ∈ EN := hu.fn r (by simp [formNames])
     have hnd := hu.nd
     simp only [Form.letNames, F.letNames] at hnd
@@ -510,8 +523,10 @@ theorem unr_form : ∀ (f : Form TVar Unit) (i : Unit) {env : List PEnt} {L : Li
     have hug : UH (S := S) N EN X P env (fNames (.mk g gi)) (F.letNames (.mk g gi)) (F.primeVars env (.mk g gi))
         (F.letArs (.mk g gi)) :=
       hu.sub (fun n hn => by simp [formNames, hn]) (((List.sublist_append_left _ _).cons _))
-        (fun x hx => by simp only [F.primeVars, List.mem_append]; exact .inl hx) (fun p hp => by simp [Form.letArs, hp])
+        (fun x hx => by simp only [F.primeVars, List.mem_append]; exact .inl (.inl hx)) (fun p hp => by simp [Form.letArs, hp])
     obtain ⟨A, hA, iG⟩ := unr_formula (.mk g gi) hL hug hpg hG
+    have hGA : A.fv = G.fv := Set.Subset.antisymm iG.1 (fv_sub_inl hinj hsg
+      (fun x hx => hu.pv x (by simp only [F.primeVars, List.mem_append]; exact .inl (.inr hx))) hG hA)
     let q : PEnt := (r, true, vs.map (·.1), .mk g gi)
     let s : LetS S.voc := (N.ev r, true, vs.map fun p => (liftN N).var p.1, A)
     have hL' : List.Forall₂ (LetRel N) (q :: env) (s :: L) :=
@@ -554,7 +569,7 @@ theorem unr_form : ∀ (f : Form TVar Unit) (i : Unit) {env : List PEnt} {L : Li
         rw [str_ext_eq he' (fun hm => hI.no1 k ev hm (he' ▸ hrP))]
         refine exists_congr fun v' => ?_
         show _ ↔ (v'.Covers A.fv ∧ _ ∧ A.sat σ₂ v' k)
-        rw [iG.1]
+        rw [hGA]
         exact ⟨fun ⟨hc, hm, hs'⟩ => ⟨hc, hm, (iG.2 σ₁ σ₂ hI v' hc k).2 hs'⟩,
           fun ⟨hc, hm, hs'⟩ => ⟨hc, hm, (iG.2 σ₁ σ₂ hI v' hc k).1 hs'⟩⟩
       · rw [str_ext_ne (he ▸ hsne q' hq')]; exact hI.ch q' hq' k ev he
@@ -568,7 +583,7 @@ theorem unr_form : ∀ (f : Form TVar Unit) (i : Unit) {env : List PEnt} {L : Li
     obtain ⟨H, hH, hφ⟩ := bsome hφ
     simp only [Option.some.injEq] at hφ; subst hφ
     simp only [F.primeOk, Bool.and_eq_true] at hp
-    obtain ⟨⟨hpg, hck⟩, hph⟩ := hp
+    obtain ⟨⟨⟨hpg, hsg⟩, hck⟩, hph⟩ := hp
     have hrE : r ∈ EN := hu.fn r (by simp [formNames])
     have hnd := hu.nd
     simp only [Form.letNames, F.letNames] at hnd
@@ -577,8 +592,10 @@ theorem unr_form : ∀ (f : Form TVar Unit) (i : Unit) {env : List PEnt} {L : Li
     have hug : UH (S := S) N EN X P env (fNames (.mk g gi)) (F.letNames (.mk g gi)) (F.primeVars env (.mk g gi))
         (F.letArs (.mk g gi)) :=
       hu.sub (fun n hn => by simp [formNames, hn]) (((List.sublist_append_left _ _).cons _))
-        (fun x hx => by simp only [F.primeVars, List.mem_append]; exact .inl hx) (fun p hp => by simp [Form.letArs, hp])
+        (fun x hx => by simp only [F.primeVars, List.mem_append]; exact .inl (.inl hx)) (fun p hp => by simp [Form.letArs, hp])
     obtain ⟨A, hA, iG⟩ := unr_formula (.mk g gi) hL hug hpg hG
+    have hGA : A.fv = G.fv := Set.Subset.antisymm iG.1 (fv_sub_inl hinj hsg
+      (fun x hx => hu.pv x (by simp only [F.primeVars, List.mem_append]; exact .inl (.inr hx))) hG hA)
     let q : PEnt := (r, false, vs.map (·.1), .mk g gi)
     let s : LetS S.voc := (N.ev r, false, vs.map fun p => (liftN N).var p.1, A)
     have hL' : List.Forall₂ (LetRel N) (q :: env) (s :: L) :=
@@ -633,7 +650,7 @@ theorem unr_form : ∀ (f : Form TVar Unit) (i : Unit) {env : List PEnt} {L : Li
     · by_cases hne : ev.e = N.ev r
       · rw [str_ext_eq hne (fun hm => hI.no1 k ev hm (hne ▸ hrP)), str_ext_eq hne (fun hm => hI.no2 k ev hm (hne ▸ hrP))]
         refine exists_congr fun v' => ?_
-        rw [iG.1]
+        rw [hGA]
         exact ⟨fun ⟨hc, hm, hs'⟩ => ⟨hc, hm, (iG.2 σ₁ σ₂ hI v' hc k).2 hs'⟩,
           fun ⟨hc, hm, hs'⟩ => ⟨hc, hm, (iG.2 σ₁ σ₂ hI v' hc k).1 hs'⟩⟩
       · rw [str_ext_ne hne, str_ext_ne hne]
@@ -643,7 +660,7 @@ theorem unr_form : ∀ (f : Form TVar Unit) (i : Unit) {env : List PEnt} {L : Li
         rw [str_ext_eq he' (fun hm => hI.no1 k ev hm (he' ▸ hrP))]
         refine exists_congr fun v' => ?_
         show _ ↔ (v'.Covers A.fv ∧ _ ∧ A.sat _ v' k)
-        rw [hag2 A hrA, iG.1]
+        rw [hag2 A hrA, hGA]
         exact ⟨fun ⟨hc, hm, hs'⟩ => ⟨hc, hm, (iG.2 σ₁ σ₂ hI v' hc k).2 hs'⟩,
           fun ⟨hc, hm, hs'⟩ => ⟨hc, hm, (iG.2 σ₁ σ₂ hI v' hc k).1 hs'⟩⟩
       · rw [str_ext_ne (he ▸ hsne q' hq'), hI.ch q' hq' k ev he]
@@ -679,14 +696,20 @@ theorem unr_form : ∀ (f : Form TVar Unit) (i : Unit) {env : List PEnt} {L : Li
     simp only [form, Option.bind_eq_bind] at hφ
     obtain ⟨C, hC, hφ⟩ := bsome hφ
     simp only [Option.some.injEq] at hφ; subst hφ
-    obtain ⟨C1, hC1, iC⟩ := unr_formula c hL hu hp hC
-    exact ⟨_, by simp only [F.inl, Form.inl, formula, form, hC1]; rfl, ur_agg iC⟩
+    simp only [F.primeOk, Bool.and_eq_true] at hp
+    obtain ⟨C1, hC1, iC⟩ := unr_formula c hL (hu.sub (fun n hn => hn) (List.Sublist.refl _)
+      (fun x hx => by simp only [F.primeVars, List.mem_append]; exact .inl hx) (fun p hp => hp)) hp.1 hC
+    exact ⟨_, by simp only [F.inl, Form.inl, formula, form, hC1]; rfl, ur_agg iC (fv_sub_inl hinj hp.2
+      (fun x hx => hu.pv x (by simp only [F.primeVars, List.mem_append]; exact .inr hx)) hC hC1)⟩
   | .top ys op ts gs c, i, env, L, P, φ, hL, hu, hp, hφ => by
     simp only [form, Option.bind_eq_bind] at hφ
     obtain ⟨C, hC, hφ⟩ := bsome hφ
     simp only [Option.some.injEq] at hφ; subst hφ
-    obtain ⟨C1, hC1, iC⟩ := unr_formula c hL hu hp hC
-    exact ⟨_, by simp only [F.inl, Form.inl, formula, form, hC1]; rfl, ur_agg iC⟩
+    simp only [F.primeOk, Bool.and_eq_true] at hp
+    obtain ⟨C1, hC1, iC⟩ := unr_formula c hL (hu.sub (fun n hn => hn) (List.Sublist.refl _)
+      (fun x hx => by simp only [F.primeVars, List.mem_append]; exact .inl hx) (fun p hp => hp)) hp.1 hC
+    exact ⟨_, by simp only [F.inl, Form.inl, formula, form, hC1]; rfl, ur_agg iC (fv_sub_inl hinj hp.2
+      (fun x hx => hu.pv x (by simp only [F.primeVars, List.mem_append]; exact .inr hx)) hC hC1)⟩
   | .prev itv c, i, env, L, P, φ, hL, hu, hp, hφ => by
     simp only [form, Option.bind_eq_bind] at hφ
     obtain ⟨I, hI, hφ⟩ := bsome hφ
@@ -786,14 +809,14 @@ theorem unr_form : ∀ (f : Form TVar Unit) (i : Unit) {env : List PEnt} {L : Li
 theorem unr_formula : ∀ (f : TyFormula) {env : List PEnt} {L : List (LetS S.voc)}
     {P : Set Aeneas.Std.U32} {φ : UFormula S.voc}, List.Forall₂ (LetRel N) env L →
     UH (S := S) N EN X P env (fNames f) (F.letNames f) (F.primeVars env f) (F.letArs f) →
-    F.primeOk env f = true → formula (liftN N) f = some φ →
+    F.primeOk FA env f = true → formula (liftN N) f = some φ →
     ∃ ψ, formula (liftN N) (F.inl f) = some ψ ∧ UR L P φ ψ
   | .mk f i, _, _, _, _, hL, hu, hp, hφ => unr_form f i hL hu hp hφ
 
 theorem unr_list : ∀ (fs : List TyFormula) {env : List PEnt} {L : List (LetS S.voc)}
     {P : Set Aeneas.Std.U32} {φs : List (UFormula S.voc)}, List.Forall₂ (LetRel N) env L →
     UH (S := S) N EN X P env (fNamesL fs) (F.letNamesL fs) (F.primeVarsL env fs) (F.letArsL fs) →
-    F.primeOkL env fs = true → List.Forall₂ (fun f φ => formula (liftN N) f = some φ) fs φs →
+    F.primeOkL FA env fs = true → List.Forall₂ (fun f φ => formula (liftN N) f = some φ) fs φs →
     ∃ ψs, List.Forall₂ (fun f ψ => formula (liftN N) f = some ψ) (F.inlList fs) ψs ∧ List.Forall₂ (UR L P) φs ψs
   | [], _, _, _, _, _, _, _, hφs => by cases hφs; exact ⟨[], .nil, .nil⟩
   | c :: fs, env, L, P, φs, hL, hu, hp, hφs => by
@@ -807,17 +830,17 @@ theorem unr_list : ∀ (fs : List TyFormula) {env : List PEnt} {L : List (LetS S
       exact ⟨C1 :: ψs, .cons hC1 hψs, .cons iC iψ⟩
 end
 
-include hEN hinj hfl in
+include hFA hEN hinj hfl in
 /-- **`pullLets` reads `f` as `f`**: `F.inl f` means `f` on every structure without events of the
     lets of `f`, when `F.primeOk` holds, the lets have distinct names, and the names and the
     variables of the instances are numbered injectively. -/
-theorem unroll_sem {f : TyFormula} (hp : F.primeOk [] f = true) (hfn : ∀ n ∈ fNames f, n ∈ EN)
+theorem unroll_sem {f : TyFormula} (hp : F.primeOk FA [] f = true) (hfn : ∀ n ∈ fNames f, n ∈ EN)
     (hlnE : ∀ n ∈ F.letNames f, n ∈ EN) (hnd : (F.letNames f).Nodup) (hpv : ∀ x ∈ F.primeVars [] f, x ∈ X)
     (har : ∀ p ∈ F.letArs f, S.voc.ι (N.ev p.1) = p.2) {φ : UFormula S.voc} (hφ : formula (liftN N) f = some φ) :
-    ∃ ψ, formula (liftN N) (F.inl f) = some ψ ∧ ψ.fv = φ.fv ∧
+    ∃ ψ, formula (liftN N) (F.inl f) = some ψ ∧ ψ.fv ⊆ φ.fv ∧
       ∀ σ : Str S.voc.toSignature, NoEv σ (evs N (F.letNames f)) → ∀ v : Val S.voc, v.Covers φ.fv → ∀ i,
         (ψ.sat σ v i ↔ φ.sat σ v i) := by
-  obtain ⟨ψ, hψ, hu⟩ := unr_formula hEN hinj hfl f (env := []) (L := []) (P := evs N (F.letNames f)) .nil
+  obtain ⟨ψ, hψ, hu⟩ := unr_formula hFA hEN hinj hfl f (env := []) (L := []) (P := evs N (F.letNames f)) .nil
     ⟨hfn, hlnE, by simpa using hnd, fun n hn => ⟨n, hn, rfl⟩, hpv, har, by simp⟩ hp hφ
   exact ⟨ψ, hψ, hu.1, fun σ hno v hv i =>
     hu.2 σ σ ⟨rfl, fun _ _ _ => Iff.rfl, fun q hq => (by cases hq), hno, hno⟩ v hv i⟩

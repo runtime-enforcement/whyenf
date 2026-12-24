@@ -115,8 +115,8 @@ theorem oblPols_mem {tnf : Enf.TNFormula} {c : Enf.Clause} (hc : c ∈ tnf.claus
   simp only [List.mem_flatMap, List.mem_filterMap]
   refine ⟨x, hx, b, by cases b <;> simp, ?_⟩
   rw [if_pos]
-  simp only [List.any_eq_true, List.mem_flatMap, List.mem_filterMap, beq_iff_eq]
-  exact ⟨n, ⟨c, hc, e, he, hn⟩, hs⟩
+  rw [List.contains_iff_mem, List.mem_map]
+  exact ⟨n, List.mem_flatMap.2 ⟨c, hc, List.mem_filterMap.2 ⟨e, he, hn⟩⟩, hs⟩
 
 theorem recipesFrontOk_spec {lf : LFormula TVar} {tnf t' : Enf.TNFormula} (h : EF.recipesFrontOk lf tnf t' = true) :
     (∀ xb ∈ EF.oblPols t', xb ∈ EF.letPols tnf ∧ ∃ d ∈ lf.lets, d.name = xb.1) ∧

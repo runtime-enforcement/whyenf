@@ -58,7 +58,7 @@ structure EdgG where
   sccCount : Nat
   sccOf : Array Nat
 
-def EdgG.build (lets : AMap (List String)) (clauses : List Enf.Clause) : EdgG :=
+def EdgG.build (lets : Enf.SMap) (clauses : List Enf.Clause) : EdgG :=
   let trig := clauses.map (·.trigger.predicates lets)
   let effs := clauses.map (·.effects.filterMap Enf.effectAction)
   let nodes := (Enf.sortedStrings (trig.flatten ++ effs.flatten.map (·.1))).toArray

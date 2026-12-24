@@ -139,6 +139,44 @@ theorem evalList_atoms {v : Val S.voc} : ∀ {ts : List (Efc.Term ν)}, ts.all T
     obtain ⟨ds, hds⟩ := evalList_atoms h.2 (fun x hx => hv x (.inr hx))
     exact ⟨d :: ds, .cons hd hds⟩
 
+theorem arOkL_all {FA : List (String × Nat)} : ∀ {us : List (Efc.Term ν)}, us.all (Term.arOk FA) = true →
+    Term.arOkL FA us = true
+  | [], _ => rfl
+  | u :: us, h => by
+    simp only [List.all_cons, Bool.and_eq_true] at h
+    simp only [Term.arOkL, h.1, arOkL_all h.2, Bool.and_self]
+
+section Ar
+variable {FA : List (String × Nat)} (hFA : ∀ p ∈ FA, S.voc.ιF (N.fn p.1) = p.2) {v : Val S.voc}
+include hFA
+
+mutual
+/-- A term whose applications have their functions' arities is defined where its variables are. -/
+theorem eval_arOk : ∀ (t : Efc.Term ν), Term.arOk FA t = true → v.Covers (term (S := S) N t).vars →
+    ∃ d, Paper.Term.eval v (term (S := S) N t) = some d
+  | .var x, _, hv => eval_atom rfl hv
+  | .const c, _, _ => ⟨_, rfl⟩
+  | .app f us, ht, hv => by
+    simp only [Term.arOk, Bool.and_eq_true, List.contains_iff_mem] at ht
+    obtain ⟨ds, hds⟩ := evalList_arOk us ht.2 (by simpa [term, Paper.Term.vars] using hv)
+    have hev := (evalList_iff v us ds).2 hds
+    have hl : ds.length = S.voc.ιF (N.fn f) := by rw [hFA _ ht.1, ← hds.length_eq]
+    simp only [term, Paper.Term.eval, hev, Option.bind_eq_bind, Option.bind_some, toVec, hl, dite_true]
+    exact ⟨_, rfl⟩
+
+theorem evalList_arOk : ∀ (us : List (Efc.Term ν)), Term.arOkL FA us = true →
+    v.Covers (Paper.Term.varsList (terms (S := S) N us)) →
+    ∃ ds, List.Forall₂ (fun t d => Paper.Term.eval v (term (S := S) N t) = some d) us ds
+  | [], _, _ => ⟨[], .nil⟩
+  | u :: us, h, hv => by
+    simp only [Term.arOkL, Bool.and_eq_true] at h
+    rw [varsList_cons'] at hv
+    obtain ⟨d, hd⟩ := eval_arOk u h.1 (fun x hx => hv x (.inl hx))
+    obtain ⟨ds, hds⟩ := evalList_arOk us h.2 (fun x hx => hv x (.inr hx))
+    exact ⟨d :: ds, .cons hd hds⟩
+end
+end Ar
+
 /-- `v'` gives each parameter the value under `v` of its argument. -/
 def ArgsAt (N : Names ν V) (xs : List ν) (ts : List (Efc.Term ν)) (v v' : Val S.voc) : Prop :=
   ∀ p ∈ xs.zip ts, v' (N.var p.1) = Paper.Term.eval v (term (S := S) N p.2)

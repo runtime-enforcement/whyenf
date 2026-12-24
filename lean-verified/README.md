@@ -1338,3 +1338,32 @@ with a fresh variable equal to the term).
   `front_sound` (Chain) takes the drop as `passOk` (`m = true`) or `drop_sem` (`m = false`); the
   end theorem and the static checks use `m = false`. No `sorry`, standard axioms.
 
+- **minitwit GDPR in the verified fragment** (`efc in-fragment`: yes, about 10 s; 186 of 191
+  unchanged; with `-fix-since`). The verified mode's front end now simplifies before `unrollLet`
+  (`vsimp false = acPlain ∘ cfold []`), checks the instances `unrollLet` builds against their
+  lets with the functions' arities (`F.primeOk FA`, `frontFuns`), pushes quantifiers into the
+  instances (`pushQ false = pushInst ∘ pushQuants []`), and runs no `simplify`/`acSimplify` after
+  `unrollLet` (`simpIf`/`acIf false` are the identity). Proofs, all without `sorry`:
+  - `Front/CFold.lean` (`cfold_sem`): constant folding keeps the meaning on every structure
+    where the lets have no events, with fewer free variables. `CR C φ φ'` (fewer free variables,
+    same meaning where `C` holds); the environment `CEnv` (a let folded to `⊥` has no events, one
+    folded to a parameterless `⊤` has the empty tuple everywhere); `cr_flet` (a let's body with
+    fewer free variables has the same events, as its free variables are parameters:
+    `F.vsimpOk`); `cf_form`/`cf_formula`/`cf_list` (mutual, on `cfoldForm`).
+  - `Front/AcPlain.lean` (`acPlain_sem`): `acSimplify` on each maximal plain part
+    (`acs_sound`), the lets and aggregations kept where they are (aggregation bodies are not
+    entered: their meaning depends on the body's exact free variables); `cr_letin`.
+  - `Front/PushInst.lean` (`formula_pushInst`): pushing quantifiers into instances keeps the
+    formula `formula` reads (it reads a `pred'` as its atom).
+  - `Front/Unroll.lean`: instances' arguments may be any terms (`eval_upd`, `MapOk`); a function
+    keeps its arity (`hFA`, `eval_arOk`); `unroll_sem` gives `ψ.fv ⊆ φ.fv`.
+  - `Front/Chain.lean` (`front_sound`): the new passes; `vsimpChecks` (a closed formula after the
+    drop, and in the verified mode `F.vsimpOk` before and after `cfold`, distinct let names);
+    the closed formula gives `ψ.fv = ∅` all along. New hypotheses: `DomOk (liftN N)` and the
+    functions' arities (`frontFunsAt`), carried up to the spec as `VocOk.funs`.
+  The fragment check takes seconds: proved `@[csimp]` replacements of the quadratic checks
+  (`Efc/Nodup.lean`, `polsFrontOk_fast`, `recipesFrontOk_fast`, `posApart_fast`,
+  `evsApart_fast`, `sectionsOrdered_fast`), hash maps in the let graphs, and `in-fragment` runs
+  the detailed check only when the fast one fails (GDPR: 19 min 48 s → about 10 s). cmpef/cmpcore
+  337 with the 2 known `del-1-2` diffs, GDPR strict `dump-ef` byte-identical; axioms of
+  `endToEnd` standard, no `sorry`.
