@@ -13,7 +13,7 @@ theorem endToEnd : EndToEnd := by
   unfold Fragment.inFragment at hin
   rw [hb] at hin
   simp only [Fragment.checks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hin
-  obtain ⟨hapart, hmr, hextra, hstatic, hnameOk, hnever, hnamesOk, htpA, hchecks, hcmps, htpOk,
+  obtain ⟨⟨hapart, hposA⟩, hmr, hextra, hstatic, hnameOk, hnever, hnamesOk, htpA, hchecks, hcmps, htpOk,
     ⟨⟨hok, hflow⟩, hm⟩, hr⟩ := hin
   obtain ⟨⟨⟨b, allowTable, held⟩, m, f, d⟩, hmr'⟩ := Option.isSome_iff_exists.1 hmr
   obtain ⟨O, hstab⟩ := hV.stable
@@ -51,6 +51,6 @@ theorem endToEnd : EndToEnd := by
     hV.typed hcs hr hm Adm (N := strNames (fragNames sg f0 ⟨lf', pg', t', l0, sf0⟩) l0.operators) hlf hcf hrv hmr' hφ
     hV.lets hLN hAd.lets hV.inl hLNi hAd.inl hV.fns hfloat rfl hV.ops (fun x hx => hV.obls x hx true) (fun x hx => hV.obls x hx false)
     hextra hL' hsf hstatic hnameOk hV.dropped rfl hE.windows T hC.eq hC.fn hnever hnamesOk hAd.rels hcmps
-    hchecks hC.test hV.checks hV.tests htpA hAd.checks hC.tp htpOk hAd.tp hAd.obls hapart
+    hchecks hC.test hV.checks hV.tests htpA hAd.checks hC.tp htpOk hAd.tp hAd.obls hapart hposA
 
 end EnfflashVerified

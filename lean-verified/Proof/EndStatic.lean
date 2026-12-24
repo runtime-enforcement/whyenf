@@ -96,7 +96,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
       ev.e ≠ M.rel (Never.oblName x b))
     -- the names of the fresh variables of the lets' clauses and of the lets' parameters are
     -- numbered; the obligations are those of lets
-    (hapart : EF.evsApart f0 tnf = true)
+    (hapart : EF.evsApart f0 tnf = true) (hposA : EF.posApart f0 tnf' = true)
     
     
  :
@@ -155,7 +155,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (fun p hp => hLNi p (Front.frontLetsAt_sub p hp)) (fun ρ hρ k ev hev p hp => hAdmi ρ hρ k ev hev p (Front.frontLetsAt_sub p hp))
     (fun hρ _ hall => readback_arity S table hok hA hp hk hι hchecks htpA hTest hιC hιT hρ hall) hF hfloat hNM hops har har' hextra hL hsf hM h1 h2 h3 h4 h5 h6 h7 h8
     (by subst hNM hM; exact static_events hev' (fun x => rfl) hφ) hw h10 h11 (static_stage hstatic hιD)
-    T heq hfn ?_ hapart h13 h14
+    T heq hfn ?_ hapart hposA h13 h14
   intro ρ hρ hadm hall
   have harT := readback_tables_ar S table hok hA hp hk hι hchecks hTest hιC hρ hall
   have hσC : ∀ i, ∀ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e.val < sf'.names.size := by

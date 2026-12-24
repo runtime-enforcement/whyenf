@@ -70,10 +70,13 @@ theorem future_let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
     -- the let
     {d : Efc.LetDef TVar} (hd : d ∈ lf.lets) {B : UFormula S.voc} (hBd : formula (liftN N) d.body = some B)
     (hun : ∀ a ∈ d.args, ∀ y : String, EF.san y ≠ EF.san a.1.1 → N.var y ≠ N.var a.1.1)
-    (hxo : ∀ o ∈ Γ, N.ev d.name ≠ o.2.1)
+    {vn : String}
+    (hvn : vn = d.name ∨ (vn = d.name ++ "_neg" ∧ ∀ tl, AMap.find tnf'.letMap d.name = some tl →
+      tl.switchNeg.isSome = true ∧ tl.bodyNeg.isSome = true))
+    (hxo : ∀ o ∈ Γ, N.ev vn ≠ o.2.1)
     (hfx : EF.letFuture tnf' d.name = true) :
-    Logic.LetMeansFor (Logic.withObl σA Γ) .plus (N.ev d.name) (d.args.map fun a => (liftN N).var a.1) B ∧
-      ∃ it ∈ items, it.defName = EF.san d.name := by
+    Logic.LetMeansFor (Logic.withObl σA Γ) .plus (N.ev vn) (d.args.map fun a => (liftN N).var a.1) B ∧
+      ∃ it ∈ items, it.defName = EF.san vn := by
   obtain ⟨⟨b, at', held⟩, m, f, dv, hmr, -, -, -, -, hlets⟩ := linkOk_spec hlk
   obtain ⟨ld, hld, hbeq, hdp, -, hmemN, hnh, tlA, htlA, htlAn, htlAa⟩ := hlets d hd
   have hmem' : d.name ∈ tnf'.letNames := hln ▸ hmemN
@@ -105,9 +108,9 @@ theorem future_let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
       ∀ r, AMap.find reps tl1.name = some r → ∃ g : Enf.TF, F.beq d.body g = true ∧ g.plain = true ∧
         F.beq g r.2.2.2 = true ∧ (Enf.stripExists r.2.2.2).plain = true ∧
         EF.letVarsOne d.args r.2.2.2 tl = true := fun reps h r hr => hrep reps h r (by rw [← hn1]; exact hr)
-  have hev : ∀ it' ∈ pg.items, LoadProof.aggName it' = none → it'.defName = EF.san d.name →
+  have hev : ∀ it' ∈ pg.items, LoadProof.aggName it' = none → it'.defName = EF.san vn →
       (sf.numbers.find it'.defName).isSome →
-      ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = N.ev d.name →
+      ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = N.ev vn →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i) := by
     intro it' hit' hna hn hs i ev he
     rw [hn] at hs
@@ -116,11 +119,35 @@ theorem future_let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
     exact hnum _ hs ho i ev (by rw [he, hNev])
   obtain ⟨hres1, -, -⟩ := switchReservedOk_spec hsr htl
   have htn : tl.name = d.name := by rw [(rebuildNow_now hrb hsw).1, hn1, htl0n]
-  obtain ⟨label, n, n', it0, hrun, hn', hit⟩ := stages_let_run hst hmem' htl htn hsw
+  -- the variant: the let itself, or its `_neg` version if it has a negative switch
+  obtain ⟨-, -, hcase⟩ := rebuildNow_now hrb hsw
+  have hfc := hcase
+  rcases hfc with ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hf0⟩ | ⟨-, -, -, htl'⟩ |
+      ⟨-, -, -, -, -, -, -, -, -, -, tr, f', -, -, -, -, -, -, hpos0⟩
+  · rw [hft] at hf0; cases hf0
+  · rw [htl'] at hft; cases hft
+  have key : ∃ sw label n n' it0, ((vn = d.name ∧ sw = pos) ∨
+      (tl1.switchNeg.isSome = true ∧ vn = d.name ++ "_neg" ∧ tl.switchNeg = some (.now sw))) ∧
+      (EF.compileLet sg tnf'.letMap vn label tl.args tl.forceFilter tl.probeFilter (.now sw)
+        ((stagesExcuses tnf').contains vn) tl.exactClause).run n = .ok (it0, n') ∧ n' ≤ stagesMax sg tnf' ∧
+      (match it0 with
+        | .table td => if (stagesMarked tnf').contains vn then EF.Item.table (EF.markHeld td) else .table td
+        | it0 => it0) ∈ items ∧ EF.trigNamesOk true sw = true := by
+    rcases hvn with hv | ⟨hv, hneg⟩
+    · obtain ⟨label, n, n', it0, hrun, hn', hit⟩ := stages_let_run hst hmem' htl htn hsw
+      exact ⟨pos, label, n, n', it0, .inl ⟨hv, rfl⟩, hv ▸ hrun, hn', hv ▸ hit, hres1 _ hsw⟩
+    · obtain ⟨hsn', hbn⟩ := hneg tl htl
+      rcases hpos0.2 with ⟨-, hsn⟩ | ⟨hsn1, hsn⟩
+      · rw [hsn] at hsn'; cases hsn'
+      · obtain ⟨bn, hbn'⟩ := Option.isSome_iff_exists.1 hbn
+        obtain ⟨label, n, n', it0, hrun, hn', hit⟩ := stages_neg_run hst hmem' htl htn hbn' hsn
+        exact ⟨_, label, n, n', it0, .inr ⟨hsn1, hv, hsn⟩, hv ▸ hrun, hn', hv ▸ hit, switchReservedOk_neg hsr htl hsn⟩
+  obtain ⟨sw, label, n, n', it0, hvar, hrun, hn', hit⟩ := key
+  obtain ⟨hit, hresw⟩ := hit
   obtain ⟨d0, rfl, hd0n⟩ := compileLet_now_name hrun
   simp only at hit
   refine ⟨future_let_compiled S table hok hA hp hk stable hflow hm hAr hN hC hσ hF hBd hdp hun hrb hsw hft
-    (hrep' _ (.inl rfl)) (ha1.trans htl0a) (hres1 _ hsw) hrun hn' hok0 hoksf hAg hR hrels ?_
+    hvar (hrep' _ (.inl rfl)) (ha1.trans htl0a) hresw hrun hn' hok0 hoksf hAg hR hrels ?_
     hΓ hinj hinj' hxo, _, hit, by simp [EF.Item.defName, hd0n]⟩
   intro d1 hd1
   cases hd1

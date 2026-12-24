@@ -1039,7 +1039,7 @@ is left relates them to the formula the compiler was given.
   `hargN`: static loader facts, like `hstage`), and that the obligations are those of lets
   ; a let's event is not an obligation's by `oblNamesOk` (`oblNamesOk_apart`).
   **Γ, `P`, `Hyp` and `hEo` are proved too**: Γ is the `Cau_`/`Sup_` obligations of all let
-  names (`letObls`), `P` is `True`, `Hyp` comes from `hyp_noNeg` (`noNegSwitch`, `letsOrdered`),
+  names (`letObls`), `P` is `NegP` (was `True`), `Hyp` comes from `hyp_neg` (was `hyp_noNeg`),
   and no event of the formula is an obligation's by the check `evsApart` (run by `efc
   in-fragment`; an assumption `hapart` of `EndC2`, decidable) with `formula_names`. What `hrun`
   still asks of a run, beyond engine facts (`hσC`, `hTC`, `harT`, `htp`, `hge`), is the list of
@@ -1282,3 +1282,20 @@ with a fresh variable equal to the term).
   columns (`rebuildAgg_top`, `rebuildTable_top`, `compileLet_top`, `kept_top_ref`, the loader's
   `TopOf`/`items_top_out` in `load_full`, and the existing `top_def_means`). cmpef/cmpcore
   337/0, GDPR 3/3 same; axioms of `endToEnd` standard, no `sorry`.
+- **Future lets with a negative switch proved** (`Compiler/NegHyp.lean`, `Compiler/NegOk.lean`,
+  `Future/NegP.lean`; 178 of 191, +14: the GDPR-style `Exists…` lets read under a negation that
+  look into the future). Such a let `x` gets three relations: `x`, `x_pos` and `x_neg`;
+  `fixPredicateNames` makes the triggers read `x_neg` where they read `x` positively and
+  `x_pos` where they read it negatively. **Compiler change (strict mode only):** `x` and
+  `x_pos` now get the over-approximating switch (`makePastOnly false`, checked `F.beq` to
+  `pastUnder false`), like `x_neg`. The OCaml compiler gives them `makePastOnly true`, but no
+  trigger reads either of them (`negOk`/`negNamesOk`/`posUnread`), so the programs behave alike;
+  `efc dump-ef` in non-strict mode is unchanged (cmpef/cmpcore 337/0). Logic side: `P` is
+  `NegP N G` (for `x ∈ G = negLets tnf`, `x → x_neg` and `x_pos → x`); `Hyp` comes from
+  `hyp_neg`, which replaces `hyp_noNeg`/`noNegSwitch`. In `EndRun`, `futLets` adds a dead let
+  `x_pos := ¬⊤` for each `x ∈ G` (`deadLet`, `DeadOk`), and `negP_fut` proves `P σF`. `hrun`
+  gains four conjuncts: injectivity of `san (x_pos)` and `san (x_neg)`, no formula event equal
+  to an `x_pos`, and the plus meaning of `x_neg` (`hnegp`, from `future_let_means` with
+  `vn = x_neg`). New fragment check `posApart` (formula names apart from `x_pos`; an assumption
+  `hposA` of `EndC2`/`EndStatic`). cmpef/cmpcore 337/0, GDPR 3/3 same; axioms of `endToEnd`
+  standard, no `sorry`.

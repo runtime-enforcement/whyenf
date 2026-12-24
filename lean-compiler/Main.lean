@@ -137,7 +137,8 @@ def main (args : List String) : IO UInt32 := do
         match ← (Enf.extract sg nf).run with
         | .error e => IO.eprintln e; return 1
         | .ok t =>
-          match EF.compileChecked sg py t >>= EF.Program.toString with
+          let strict := (← IO.getEnv "EFC_STRICT").isSome
+          match EF.compileChecked sg py t strict >>= EF.Program.toString with
           | .ok s => IO.print s; return 0
           | .error e => IO.eprintln e; return 1
     | "dump-filterstats" =>

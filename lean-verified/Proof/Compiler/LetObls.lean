@@ -8,6 +8,7 @@ import Proof.Compiler.Top
 import Proof.Compiler.SinceRecipe
 import Proof.Logic.OblList
 import Proof.Compiler.NoNeg
+import Proof.Compiler.NegOk
 import Proof.Front.Erase
 import Proof.Front.PullSem
 import Efc.Extra
@@ -351,7 +352,8 @@ theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
     (hdrop : tnf.clauses.drop tnf.mainCount = lcs.flatten.reverse)
     {c0 : Span × Bool × List Enf.LetD} {m0 : Enf.LetMap} {f0 : Enf.TF} {d0 : Enf.Deriv}
     (hmr : tnf.mainReplay = some (c0, m0, f0, d0)) (hrbd : EF.recipeBodiesOk tnf = true)
-    (hobr : EF.oblRecipesOk tnf = true) (hnn : EF.noNegSwitch tnf = true) (hlo : EF.letsOrdered tnf = true)
+    (hobr : EF.oblRecipesOk tnf = true) {G : List String} (hPG : ∀ σ, P σ → NegP (S := S) N G σ)
+    (hGp : ∀ r dr p, (r, dr) ∈ tnf.letChecks → p ∈ r.parts → NegIn p.m G) (hGc : NegClean G) (hlo : EF.letsOrdered tnf = true)
     (hon : EF.oblNamesOk tnf = true)
     (hinjR : ∀ r dr p, (r, dr) ∈ tnf.letChecks → p ∈ r.parts → Set.InjOn N.var (Vs p.body))
     (hL : ∀ r dr ld, (r, dr) ∈ tnf.letChecks → AMap.find m0 r.name = some ld →
@@ -390,7 +392,7 @@ theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
           rw [hname, idx_self hnd hj] at hj'
           cases hj'
           exact idx_take hi hij
-        exact hyp_noNeg hN (part_noNeg hnn hrd hpm)
+        exact hyp_neg hN hPG (hGp r dr p hrd hpm) hGc
           (fun e df h => List.mem_flatMap.2 ⟨e, by simpa using hbef e df h, by simp [cauObl, Front.liftN]; exact Or.inl rfl⟩)
           (fun e df h => List.mem_flatMap.2 ⟨e, by simpa using hbef e df h, by simp [supObl, Front.liftN]; exact Or.inr rfl⟩)
       have hRr : Raised tnf r.name b := hname ▸ ⟨c, hc, e, he, n, hn, hs⟩

@@ -29,7 +29,7 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
       tnf'.letNames = tnf.letNames ∧
       (∃ b allowTable held m f d, tnf.mainReplay = some ((b, allowTable, held), m, f, d) ∧
         Enf.replay { sg, b, allowTable, held } m .cau f d = some (tnf'.clauses.take tnf'.mainCount)) ∧
-      EF.noNegSwitch tnf' = true ∧ EF.letsOrdered tnf' = true ∧ EF.oblNamesOk tnf' = true ∧
+      EF.letsOrdered tnf' = true ∧ EF.oblNamesOk tnf' = true ∧
       EF.replayBodiesOk tnf' = true ∧ EF.switchReservedOk tnf' = true ∧ EF.oblRecipesOk tnf' = true ∧ EF.recipeBodiesOk tnf' = true ∧ tnf'.nowReplays = tnf.nowReplays ∧ tnf'.tableReplays = tnf.tableReplays ∧
       tnf'.letChecks = tnf.letChecks ∧
       ∃ lcs, tnf.letChecks.mapM (fun (r, d) => Enf.rebuildLet sg (EF.mainHeld tnf) r d) = some lcs ∧
@@ -53,12 +53,6 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
     · rw [hh] at hc; simp [throw, throwThe, MonadExceptOf.throw] at hc
     · rfl
   rw [hnr] at hc
-  simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, if_false] at hc
-  have hnn : EF.noNegSwitch tnf' = true := by
-    cases hh : EF.noNegSwitch tnf'
-    · rw [hh] at hc; simp [throw, throwThe, MonadExceptOf.throw] at hc
-    · rfl
-  rw [hnn] at hc
   simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, if_false] at hc
   have hlo : EF.letsOrdered tnf' = true := by
     cases hh : EF.letsOrdered tnf'
@@ -125,7 +119,7 @@ theorem checked_main {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula} {
     · rename_i cs lcs hcs hlcs
       simp only [pure, Except.pure, Except.ok.injEq] at hv
       subst hv
-      exact ⟨⟨lm, hlm, rfl⟩, rfl, hmr ▸ rfl, ⟨b, allowTable, held, m, f, d, rfl, by simp [hcs]⟩, hnn, hlo, hon, hrb, hsr, hob, hrbd, rfl, rfl, rfl,
+      exact ⟨⟨lm, hlm, rfl⟩, rfl, hmr ▸ rfl, ⟨b, allowTable, held, m, f, d, rfl, by simp [hcs]⟩, hlo, hon, hrb, hsr, hob, hrbd, rfl, rfl, rfl,
         lcs, by simpa [EF.mainHeld, hmr] using hlcs, by simp⟩
     all_goals simp [throw, throwThe, MonadExceptOf.throw] at hv
 
@@ -188,7 +182,9 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
       Enf.normalizeTrigger { sg, b, allowTable, held } m vars (Enf.Trigger.make (Enf.stripExists body)) true
         = .possible [tr] ∧
       Enf.pastUnder false tr.filter = .ok fb ∧ Efc.F.beq f' fb = true ∧ f'.plain = true ∧
-      pos = { tr with filter := f' })) := by
+      pos = { tr with filter := f' } ∧
+      ((tl.switchNeg = none ∧ tl'.switchNeg = none) ∨
+       (tl.switchNeg.isSome = true ∧ tl'.switchNeg = some (.now { tr with filter := f' }))))) := by
   unfold EF.rebuildNow at h
   split at h
   · rename_i p0 hsp
@@ -201,17 +197,32 @@ theorem rebuildNow_now {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused suppre
           simp only [Bool.true_and, Bool.and_eq_true, Bool.not_eq_true'] at hfut
           obtain ⟨⟨hsu, hca⟩, -⟩ := hfut
           split at h
-          · rename_i f' fb hmp hpu
+          · rename_i hsn
             split at h
-            · rename_i hbp
-              simp only [Bool.and_eq_true] at hbp
-              simp only [pure, Except.pure, Except.ok.injEq] at h
-              subst h
-              simp only [Option.some.injEq, Enf.Switch.now.injEq] at hs
-              exact ⟨rfl, rfl, .inr (.inr ⟨hsu, hca, rfl, rfl, b, allowTable, held, m, vars, body, tr, f', fb, hf, htr,
-                hpu, hbp.1, hbp.2, hs.symm⟩)⟩
+            · rename_i f' fb hmp hpu
+              split at h
+              · rename_i hbp
+                simp only [Bool.and_eq_true] at hbp
+                simp only [pure, Except.pure, Except.ok.injEq] at h
+                subst h
+                simp only [Option.some.injEq, Enf.Switch.now.injEq] at hs
+                exact ⟨rfl, rfl, .inr (.inr ⟨hsu, hca, rfl, rfl, b, allowTable, held, m, vars, body, tr, f', fb, hf, htr,
+                  hpu, hbp.1, hbp.2, hs.symm, .inl ⟨hsn, hsn⟩⟩)⟩
+              · simp [throw, throwThe, MonadExceptOf.throw] at h
             · simp [throw, throwThe, MonadExceptOf.throw] at h
-          · simp [throw, throwThe, MonadExceptOf.throw] at h
+          · rename_i sn0 hsn
+            split at h
+            · rename_i fn fb hmn hpu
+              split at h
+              · rename_i hbp
+                simp only [Bool.and_eq_true] at hbp
+                simp only [pure, Except.pure, Except.ok.injEq] at h
+                subst h
+                simp only [Option.some.injEq, Enf.Switch.now.injEq] at hs
+                exact ⟨rfl, rfl, .inr (.inr ⟨hsu, hca, rfl, rfl, b, allowTable, held, m, vars, body, tr, fn, fb, hf, htr,
+                  hpu, hbp.1, hbp.2, hs.symm, .inr ⟨by simp [hsn], rfl⟩⟩)⟩
+              · simp [throw, throwThe, MonadExceptOf.throw] at h
+            · simp [throw, throwThe, MonadExceptOf.throw] at h
         split at h
         · simp [throw, throwThe, MonadExceptOf.throw] at h
         rename_i hc
@@ -307,14 +318,13 @@ theorem rebuildNow_table {sg : Efc.Sig} {reps : List Enf.NowReplay} {caused supp
     split at h
     · split at h
       · split at h
-        · split at h
-          · split at h
-            · simp only [pure, Except.pure, Except.ok.injEq] at h
-              subst h
-              simp only [Option.some.injEq] at hs
-              exact absurd hs.symm (hnow _)
-            · simp [throw, throwThe, MonadExceptOf.throw] at h
-          · simp [throw, throwThe, MonadExceptOf.throw] at h
+        · split at h <;> split at h <;> (try split at h) <;>
+            first
+            | (simp only [pure, Except.pure, Except.ok.injEq] at h
+               subst h
+               simp only [Option.some.injEq] at hs
+               exact absurd hs.symm (hnow _))
+            | simp [throw, throwThe, MonadExceptOf.throw] at h
         split at h
         · simp [throw, throwThe, MonadExceptOf.throw] at h
         · obtain ⟨f', -, h⟩ := bind_ok' h
@@ -383,11 +393,10 @@ theorem rebuildNow_future {sg : Efc.Sig} {reps : List Enf.NowReplay}
   · split at h
     · split at h
       · split at h
-        · split at h
-          · split at h
-            · simp only [pure, Except.pure, Except.ok.injEq] at h; subst h; exact ⟨_, rfl⟩
-            · simp [throw, throwThe, MonadExceptOf.throw] at h
-          · simp [throw, throwThe, MonadExceptOf.throw] at h
+        · split at h <;> split at h <;> (try split at h) <;>
+            first
+            | (simp only [pure, Except.pure, Except.ok.injEq] at h; subst h; exact ⟨_, rfl⟩)
+            | simp [throw, throwThe, MonadExceptOf.throw] at h
         split at h
         · simp [throw, throwThe, MonadExceptOf.throw] at h
         · obtain ⟨f', -, h⟩ := bind_ok' h

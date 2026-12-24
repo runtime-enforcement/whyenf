@@ -42,7 +42,7 @@ def letsMax (sg : Sig) (letMap : AMap Enf.TLet) (mh en : List String) :
     match EF.compileVariants sg letMap mh en cl (EF.parseLabelName cl.name).1 (EF.letVariants cl) c with
     | .ok (_, c') =>
       max (match EF.compileVariant sg letMap mh en cl (EF.parseLabelName cl.name).1 cl.name cl.switchPos c with
-        | .ok (_, c1) => c1 | .error _ => 0) (letsMax sg letMap mh en rest c')
+        | .ok (_, c1) => c1 | .error _ => 0) (max c' (letsMax sg letMap mh en rest c'))
     | .error _ => c
 
 def stagesMarked (tnf : Enf.TNFormula) : List String :=

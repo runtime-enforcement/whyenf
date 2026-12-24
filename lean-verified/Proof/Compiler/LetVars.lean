@@ -31,7 +31,7 @@ theorem letVarsOne_spec {args : List (TVar × Option Ty)} {body : Enf.TF} {tl : 
       ∀ z ∈ fv (l.toFormula false), ∃ a ∈ args, a.1 = z) := by
   unfold EF.letVarsOne at h
   simp only [Bool.and_eq_true, List.all_eq_true, List.any_eq_true, beq_iff_eq] at h
-  obtain ⟨⟨h1, h2⟩, h3⟩ := h
+  obtain ⟨⟨⟨-, h1⟩, h2⟩, h3⟩ := h
   refine ⟨h1, fun z hz a ha e => ?_, fun t ht z hz => ?_, fun i l r ht => ?_⟩
   · have := h2 z hz
     simp only [Bool.not_eq_true'] at this
@@ -46,6 +46,19 @@ theorem letVarsOne_spec {args : List (TVar × Option Ty)} {body : Enf.TF} {tl : 
     rcases h3.1 z hz with h | h
     · exact .inl h
     · exact .inr fun a ha e => nmem_map_of_contains h a ha e.symm
+
+/-- What `letVarsOne` checks of a negative `.now` switch. -/
+theorem letVarsOne_neg {args : List (TVar × Option Ty)} {body : Enf.TF} {tl : Enf.TLet}
+    (h : EF.letVarsOne args body tl = true) {t : Enf.Trigger} (ht : tl.switchNeg = some (.now t)) :
+    ∀ z ∈ fv (t.toFormula true), (∃ a ∈ args, a.1 = z) ∨ ∀ a ∈ args, EF.san z.1 ≠ EF.san a.1.1 := by
+  unfold EF.letVarsOne at h
+  rw [ht] at h
+  simp only [Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, List.any_eq_true, beq_iff_eq,
+    Bool.not_eq_true'] at h
+  intro z hz
+  rcases h.1.1.1 z hz with h | h
+  · exact .inl h
+  · exact .inr fun a ha e => nmem_map_of_contains h a ha e.symm
 
 /-- What `letVarsOne` checks of the best-effort trigger of a let without a switch. -/
 theorem letVarsOne_none {args : List (TVar × Option Ty)} {body : Enf.TF} {tl : Enf.TLet}

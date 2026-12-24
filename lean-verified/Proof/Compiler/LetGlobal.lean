@@ -21,7 +21,7 @@ theorem switchReservedOk_prev {tnf : Enf.TNFormula} (h : EF.switchReservedOk tnf
     ∀ i t, tl.switchPos = some (.prev i t) → EF.trigNamesOk true t = true := by
   have hm := amap_find_mem hf
   unfold EF.switchReservedOk at h
-  have := List.all_eq_true.1 h _ hm
+  have := (Bool.and_eq_true_iff.1 (List.all_eq_true.1 h _ hm)).2
   simp only at this
   intro i t ht; rw [ht] at this; simpa using this
 
@@ -31,7 +31,7 @@ theorem switchReservedOk_none {tnf : Enf.TNFormula} (h : EF.switchReservedOk tnf
     (ht : tl.filterTrigger = some t) : EF.trigNamesOk true t = true := by
   have hm := amap_find_mem hf
   unfold EF.switchReservedOk at h
-  have := List.all_eq_true.1 h _ hm
+  have := (Bool.and_eq_true_iff.1 (List.all_eq_true.1 h _ hm)).2
   simp only at this
   rw [hs, ht] at this; simpa using this
 

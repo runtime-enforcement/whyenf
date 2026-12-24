@@ -53,27 +53,31 @@ theorem xo (hon : EF.oblNamesOk tnf = true) {d : LetDef TVar} (hd : d ∈ lf.let
 
 variable (hinjF : ∀ d ∈ lf.lets, ∀ B, formula (S := S) (liftN N) d.body = some B → EF.letFuture tnf d.name = true →
     ∀ a, a ≠ EF.san d.name → M.rel a ≠ M.rel (EF.san d.name))
-  (hfo : EF.futureOk lf tnf = true)
-include hC hXs hinj hinj' hln hinjF hfo
+  (hfo : EF.futureOk lf tnf = true) (hDd : DeadOk M lf tnf)
+include hC hXs hinj hinj' hln hinjF hfo hDd
 
 theorem futLets_nil' (he : (tnf.letNames.filter (EF.letFuture tnf)).isEmpty = true) :
     futLets (S := S) N lf tnf = [] := by
   rcases hF : futLets (S := S) N lf tnf with _ | ⟨f, _⟩
   · rfl
-  obtain ⟨d, hd, hf, -⟩ := mem_futLets (hF ▸ List.mem_cons_self : f ∈ futLets (S := S) N lf tnf)
-  have := List.mem_filter.2 ⟨hln d hd, hf⟩
   simp only [List.isEmpty_iff] at he
-  rw [he] at this; cases this
+  rcases mem_futLets (hF ▸ List.mem_cons_self : f ∈ futLets (S := S) N lf tnf) with ⟨d, hd, hf, -⟩ | ⟨x, hx, -⟩
+  · have := List.mem_filter.2 ⟨hln d hd, hf⟩
+    rw [he] at this; cases this
+  · have := List.mem_filter.2 (hDd.fut x hx)
+    rw [he] at this; cases this
 
 /-- A let that does not read the future is none that does, nor an obligation's event. -/
 theorem name_off (hon : EF.oblNamesOk tnf = true) {d : LetDef TVar} (hd : d ∈ lf.lets)
     (hnf : EF.letFuture tnf d.name = false) :
     N.ev d.name ∉ futNames {o | o ∈ letObls (S := S) N tnf.letNames} (futLets (S := S) N lf tnf) := by
   rintro (⟨f, hf, he⟩ | ⟨o, ho, he, -⟩)
-  · obtain ⟨d', hd', hf', B, hB, rfl⟩ := mem_futLets hf
+  · obtain ⟨d', hd', hf', B, hB, rfl⟩ | ⟨x, hx, rfl⟩ := mem_futLets hf
+    swap
+    · exact hDd.let_ne hC hx (hln d hd) he
     have hs := san_of_ev hC hinjF hd' hB hf' he
     by_cases hE : (tnf.letNames.filter (EF.letFuture tnf)).isEmpty = true
-    · have := futLets_nil' hC hXs hinj hinj' hln hinjF hfo hE
+    · have := futLets_nil' hC hXs hinj hinj' hln hinjF hfo hDd hE
       rw [this] at hf; cases hf
     simp only [EF.futureOk, hE, Bool.false_or, Bool.and_eq_true, List.all_eq_true] at hfo
     have h := hfo.1.1.2 d hd d'.name (List.mem_filter.2 ⟨hln d' hd', hf'⟩)
@@ -89,17 +93,20 @@ theorem body_off {d : LetDef TVar} (hd : d ∈ lf.lets) {B : UFormula S.voc}
     ∀ e ∈ B.names, e ∉ futNames {o | o ∈ letObls (S := S) N tnf.letNames} (futLets (S := S) N lf tnf) := by
   intro e he
   by_cases hE : (tnf.letNames.filter (EF.letFuture tnf)).isEmpty = true
-  · rw [futLets_nil' hC hXs hinj hinj' hln hinjF hfo hE]
+  · rw [futLets_nil' hC hXs hinj hinj' hln hinjF hfo hDd hE]
     rintro (⟨f, hf, -⟩ | ⟨o, -, -, f, hf, -⟩) <;> cases hf
   simp only [EF.futureOk, hE, Bool.false_or, Bool.and_eq_true, List.all_eq_true] at hfo
   obtain ⟨n, hn, rfl⟩ := formula_names _ hB e he
   have hff := hfo.1.1.1.2 d hd n hn
   simp only [EF.futFree, List.all_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq] at hff
   rintro (⟨f, hf, he⟩ | ⟨o, ho, he, f, hf, h1⟩)
-  · obtain ⟨d', hd', hf', B', hB', rfl⟩ := mem_futLets hf
-    exact (hff d'.name (List.mem_filter.2 ⟨hln d' hd', hf'⟩)).1.1 (san_of_ev hC hinjF hd' hB' hf' he)
-  · obtain ⟨d', hd', hf', B', hB', rfl⟩ := mem_futLets hf
-    obtain ⟨x, hx, b, rfl⟩ := mem_letObls' ho
+  · obtain ⟨d', hd', hf', B', hB', rfl⟩ | ⟨z, hz, rfl⟩ := mem_futLets hf
+    · exact (hff d'.name (List.mem_filter.2 ⟨hln d' hd', hf'⟩)).1.1 (san_of_ev hC hinjF hd' hB' hf' he)
+    · exact hDd.bodies d hd n hn z hz (hDd.san_of hC hz he)
+  · obtain ⟨x, hx, b, rfl⟩ := mem_letObls' ho
+    obtain ⟨d', hd', hf', B', hB', rfl⟩ | ⟨z, hz, rfl⟩ := mem_futLets hf
+    swap
+    · exact hDd.let_ne hC hz hx h1
     have hsx : EF.san x = EF.san d'.name := san_of_ev hC hinjF hd' hB' hf' h1
     have h2 := hff d'.name (List.mem_filter.2 ⟨hln d' hd', hf'⟩)
     cases b
@@ -115,14 +122,18 @@ theorem body_off {d : LetDef TVar} (hd : d ∈ lf.lets) {B : UFormula S.voc}
       exact h2.1.2 this
 
 /-- A name that `futFree` accepts is neither a let that reads the future nor an obligation of one. -/
-theorem free_off {n : String} (hn : EF.futFree (tnf.letNames.filter (EF.letFuture tnf)) n = true) :
+theorem free_off {n : String} (hn : EF.futFree (tnf.letNames.filter (EF.letFuture tnf)) n = true)
+    (hp : ∀ x ∈ EF.negLets tnf, EF.san n ≠ EF.san (x ++ "_pos")) :
     N.ev n ∉ futNames {o | o ∈ letObls (S := S) N tnf.letNames} (futLets (S := S) N lf tnf) := by
   simp only [EF.futFree, List.all_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq] at hn
   rintro (⟨f, hf, he⟩ | ⟨o, ho, he, f, hf, h1⟩)
-  · obtain ⟨d', hd', hf', B', hB', rfl⟩ := mem_futLets hf
-    exact (hn d'.name (List.mem_filter.2 ⟨hln d' hd', hf'⟩)).1.1 (san_of_ev hC hinjF hd' hB' hf' he)
-  · obtain ⟨d', hd', hf', B', hB', rfl⟩ := mem_futLets hf
-    obtain ⟨x, hx, b, rfl⟩ := mem_letObls' ho
+  · obtain ⟨d', hd', hf', B', hB', rfl⟩ | ⟨z, hz, rfl⟩ := mem_futLets hf
+    · exact (hn d'.name (List.mem_filter.2 ⟨hln d' hd', hf'⟩)).1.1 (san_of_ev hC hinjF hd' hB' hf' he)
+    · exact hp z hz (hDd.san_of hC hz he)
+  · obtain ⟨x, hx, b, rfl⟩ := mem_letObls' ho
+    obtain ⟨d', hd', hf', B', hB', rfl⟩ | ⟨z, hz, rfl⟩ := mem_futLets hf
+    swap
+    · exact hDd.let_ne hC hz hx h1
     have hsx : EF.san x = EF.san d'.name := san_of_ev hC hinjF hd' hB' hf' h1
     have h2 := hn d'.name (List.mem_filter.2 ⟨hln d' hd', hf'⟩)
     cases b
@@ -146,7 +157,7 @@ theorem effAll_fut {σA : Str S.voc.toSignature} {ctx : Enf.Ctx} {b : Span} {at'
   intro cl hcl e he hh m' lf' hec v j h
   have hfo0 := hfo
   by_cases hE : (tnf.letNames.filter (EF.letFuture tnf)).isEmpty = true
-  · rw [futLets_nil' hC hXs hinj hinj' hln hinjF hfo hE, withFut_nil]
+  · rw [futLets_nil' hC hXs hinj hinj' hln hinjF hfo hDd hE, withFut_nil]
     exact h
   simp only [EF.futureOk, hE, Bool.false_or, Bool.and_eq_true, List.all_eq_true] at hfo
   have hG := hfo.2
@@ -164,7 +175,8 @@ theorem effAll_fut {σA : Str S.voc.toSignature} {ctx : Enf.Ctx} {b : Span} {at'
     have hoff : ∀ e ∈ φg.names, e ∉ futNames {o | o ∈ letObls (S := S) N tnf.letNames} (futLets (S := S) N lf tnf) := by
       intro e he
       obtain ⟨n, hn, rfl⟩ := formula_names _ hφg e he
-      exact free_off hC hXs hinj hinj' hln hinjF hfo0 (hG ld (hctx ▸ hld) n (hnames n hn))
+      exact free_off hC hXs hinj hinj' hln hinjF hfo0 hDd (hG ld (hctx ▸ hld) n (hnames n hn))
+        (hDd.held _ _ _ _ hmr ld (hctx ▸ hld) n (hnames n hn))
     obtain ⟨k, hk, hI, hs, -⟩ := hξ
     exact ⟨k, hk, hI, (hψ _ v k).1 ((sat_fut_off φg hoff v k).2 ((hψ _ v k).2 hs)), fun _ _ _ => trivial⟩
   cases e with
@@ -179,8 +191,12 @@ theorem effAll_fut {σA : Str S.voc.toSignature} {ctx : Enf.Ctx} {b : Span} {at'
 /-- The lets that read the future are determined by their events. -/
 theorem fut_nd : ∀ f ∈ futLets (S := S) N lf tnf, ∀ g ∈ futLets (S := S) N lf tnf, f.e = g.e → f = g := by
   intro f hf g hg he
-  obtain ⟨d, hd, hf', B, hB, rfl⟩ := mem_futLets hf
-  obtain ⟨d', hd', hg', B', hB', rfl⟩ := mem_futLets hg
+  obtain ⟨d, hd, hf', B, hB, rfl⟩ | ⟨x, hx, rfl⟩ := mem_futLets hf <;>
+    obtain ⟨d', hd', hg', B', hB', rfl⟩ | ⟨y, hy, rfl⟩ := mem_futLets hg
+  rotate_left
+  · exact absurd he (hDd.let_ne hC hy (hln d hd))
+  · exact absurd he.symm (hDd.let_ne hC hx (hln d' hd'))
+  · simp only [deadLet] at he ⊢; rw [he]
   have hs := san_of_ev hC hinjF hd' hB' hg' he
   have hE : (tnf.letNames.filter (EF.letFuture tnf)).isEmpty = false := by
     cases h : (tnf.letNames.filter (EF.letFuture tnf)).isEmpty

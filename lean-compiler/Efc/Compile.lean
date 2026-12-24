@@ -1815,12 +1815,27 @@ def rebuildNow (sg : Sig) (reps : List Enf.NowReplay) (caused suppressed : Strin
         if strict && suppressed tl.name && !caused tl.name && !Enf.isPast tr.filter then
           -- a suppressed let that reads the future: its rows (its switch, `makePastOnly true`) must
           -- over-approximate its body (`pastUnder false`), which is its meaning
-          match Enf.makePastOnly true tr.filter, Enf.pastUnder false tr.filter with
-          | .ok f', .ok b =>
-            if F.beq f' b && f'.plain then
-              pure { tl with switchPos := some (.now { tr with filter := f' }), exactClause := false, future := true }
-            else throw s!"the let {tl.name} reads the future and its switch is not an over-approximation"
-          | _, _ => throw s!"the let {tl.name} reads the future and its switch is not an over-approximation"
+          match tl.switchNeg with
+          | none =>
+            match Enf.makePastOnly true tr.filter, Enf.pastUnder false tr.filter with
+            | .ok f', .ok b =>
+              if F.beq f' b && f'.plain then
+                pure { tl with switchPos := some (.now { tr with filter := f' }), exactClause := false, future := true }
+              else throw s!"the let {tl.name} reads the future and its switch is not an over-approximation"
+            | _, _ => throw s!"the let {tl.name} reads the future and its switch is not an over-approximation"
+          | some _ =>
+            -- with a negative switch (`makePastOnly false`), the triggers read it (`_neg`) where
+            -- they read the let positively: it must over-approximate the body. The let itself
+            -- and its `_pos` version, which no trigger reads (`negOk`), get the same switch (the
+            -- OCaml compiler gives them `makePastOnly true`, an under-approximation: as they are
+            -- read nowhere, the programs behave alike)
+            match Enf.makePastOnly false tr.filter, Enf.pastUnder false tr.filter with
+            | .ok fn, .ok b =>
+              if F.beq fn b && fn.plain then
+                let sw : Switch := .now { tr with filter := fn }
+                pure { tl with switchPos := some sw, switchNeg := some sw, exactClause := false, future := true }
+              else throw s!"the let {tl.name} reads the future and its negative switch is not an over-approximation"
+            | _, _ => throw s!"the let {tl.name} reads the future and its negative switch is not an over-approximation"
         else if (caused tl.name || (strict && (suppressed tl.name || need tl.name))) && !Enf.isPast tr.filter then
           throw s!"the let {tl.name} has an obligation but reads the future"
         else do
@@ -2048,6 +2063,68 @@ def noNegSwitch (tnf : TNFormula) : Bool :=
   (match tnf.mainReplay with | some (_, m, _) => ok m | none => true) &&
     tnf.letChecks.all fun (r, _) => r.parts.all fun p => ok p.m
 
+/-- The lets with a negative switch, which `fixPredicateNames` renames in the triggers (`_neg`
+    where they occur positively, `_pos` where negatively). -/
+def negLets (tnf : TNFormula) : List String :=
+  tnf.letNames.filter fun x => match AMap.find tnf.letMap x with
+    | some tl => tl.switchNeg.isSome
+    | none => false
+
+/-- The `_pos` names of the lets with a negative switch are read by no trigger of the formula's
+    clauses (nor their variants without the let clause's request) and are no effect's target. -/
+def posUnread (tnf : TNFormula) : Bool :=
+  let ps := (negLets tnf).map (· ++ "_pos")
+  let unread (t : Trigger) : Bool := (F.occs true (triggerFormula t)).all fun rq => ps.all (san rq.1 != san ·)
+  tnf.clauses.all fun cl =>
+    unread cl.trigger && unread { cl.trigger with guards := cl.trigger.guards.map List.tail } &&
+    unread { cl.trigger with guards := [] } &&
+    cl.effects.all fun e => match effTarget e with
+      | some (n, _) => ps.all (san n != san ·)
+      | none => true
+
+/-- The lets with a negative switch are lets of the formula, and their `_pos` and `_neg` names
+    are distinct from each other and from the lets' once sanitized, and name no obligation. -/
+def negNamesOk (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
+  let G := negLets tnf
+  G.all (fun x => lf.lets.any (·.name == x) &&
+    !isPrefix (san (x ++ "_pos")) "Cau_" && !isPrefix (san (x ++ "_pos")) "Sup_" &&
+    !isPrefix (san (x ++ "_neg")) "Cau_" && !isPrefix (san (x ++ "_neg")) "Sup_") &&
+  decide ((tnf.letNames ++ G.map (· ++ "_pos") ++ G.map (· ++ "_neg")).map san).Nodup &&
+  posUnread tnf
+
+/-- What the proof needs of the lets with a negative switch (`negLets`): they read the future
+    (their `_neg` rows over-approximate their bodies), every negative switch of the replays' maps
+    is one of theirs, the renaming leaves the obligations and the renamed names as they are, their
+    `_pos` and `_neg` versions are items of the program, and neither the program's clauses,
+    rules and effects nor the bodies, held lets and formula read such a let or its `_pos`
+    version. -/
+def negOk (lf : LFormula TVar) (tnf : TNFormula) (pg : Program) : Bool :=
+  let G := negLets tnf
+  let ok (m : Enf.LetMap) : Bool := m.all fun (k, ld) => ld.switchNeg.isNone || G.contains k
+  let banned := G.flatMap fun x => [san x, san (x ++ "_pos")]
+  let posFree (n : String) : Bool := G.all fun x => san n != san (x ++ "_pos")
+  let defs := pg.items.map Item.defName
+  let names := (pg.items.flatMap Item.clauses ++ pg.rules.map (·.trigger)).flatMap clauseNames ++
+    pg.rules.flatMap (fun r => r.validate.toList.flatMap feNames) ++ pg.rules.map (·.event)
+  (match tnf.mainReplay with | some (_, m, _) => ok m | none => true) &&
+  tnf.letChecks.all (fun (r, _) => r.parts.all fun p => ok p.m) &&
+  G.all (fun x => (match AMap.find tnf.letMap x with | some tl => tl.future && tl.bodyNeg.isSome | none => false) && !isPrefix x "Cau_" && !isPrefix x "Sup_" &&
+    !G.contains (x ++ "_pos") && !G.contains (x ++ "_neg") &&
+    defs.contains (san (x ++ "_pos")) && defs.contains (san (x ++ "_neg"))) &&
+  names.all (fun n => !banned.contains n) &&
+  lf.lets.all (fun d => (fNames d.body).all posFree) &&
+  (fNames lf.formula).all posFree &&
+  (match tnf.mainReplay with
+   | some ((_, _, hl), _) => hl.all fun ld => (fNames ld.body).all posFree
+   | none => true) &&
+  negNamesOk lf tnf
+
+/-- `negOk` on the result of `revalidate`. -/
+def negAll (sg : Sig) (lf : LFormula TVar) (tnf : TNFormula) (pg : Program) : Bool :=
+  match revalidate sg tnf true with
+  | .ok t' => negOk lf t' pg
+  | .error _ => true
+
 /-- The lets in order: those of the map of a part of a let's recipe come before the let in
     `letNames`, and those of the main replay's map are in `letNames` (so that the proof can list
     the obligations so that each let's clauses use only those of earlier lets). -/
@@ -2083,7 +2160,8 @@ def trigNamesOk (pos : Bool) (t : Trigger) : Bool :=
 
 /-- No switch of a let reads an obligation. -/
 def switchReservedOk (tnf : TNFormula) : Bool :=
-  tnf.letMap.all fun (_, tl) => match tl.switchPos with
+  tnf.letMap.all fun (_, tl) => (match tl.switchNeg with | some (.now t) => trigNamesOk true t | _ => true) &&
+    match tl.switchPos with
     | some (.since _ l r) => trigNamesOk false l && trigNamesOk true r
     | some (.now t) | some (.once _ t) | some (.prev _ t) | some (.agg _ t) | some (.top _ t) => trigNamesOk true t
     | none => match tl.filterTrigger with
@@ -2267,7 +2345,6 @@ def compileChecked (sg : Sig) (py : Option String) (tnf : TNFormula) (strict : B
   if heldObl tnf then throw "a held table has an obligation"
   if strict && !heldNamesOk tnf then throw "a held table is not a held let of the replay"
   if strict && !nowRecipesOk tnf then throw "a let's recipe is not made from its body"
-  if strict && !noNegSwitch tnf then throw "a let has a negative switch"
   if strict && !letsOrdered tnf then throw "the lets of a recipe are not before its let"
   if strict && !oblNamesOk tnf then throw "two lets or obligations have the same name"
   if strict && !replayBodiesOk tnf then throw "a replay does not have the body of its let"
@@ -2299,6 +2376,7 @@ def letVarsOne (args : List (TVar × Option Ty)) (body : TF) (tl : TLet) : Bool 
   let isArg (z : TVar) : Bool := args.any (·.1 == z)
   let an := args.map (san ·.1.1)
   let okZ (f : TF) : Bool := (fv f).all fun z => isArg z || !an.contains (san z.1)
+  (match tl.switchNeg with | some (.now t) => okZ (t.toFormula true) | _ => true) &&
   (fv body).all isArg && (allExists body).1.all (fun z => !an.contains (san z.1)) &&
   match tl.switchPos with
   | some (.now t) | some (.once _ t) | some (.prev _ t) => okZ (t.toFormula true)
@@ -2317,6 +2395,10 @@ def letVarsOk (sg : Sig) (lf : LFormula TVar) (tnf : TNFormula) : Bool :=
         r.1 != d.name || letVarsOne d.args r.2.2.2.2 tl
     | none => true
   | .error _ => true
+
+/-- The formula reads no `_pos` version of a let with a negative switch. -/
+def posApart (f0 : TyFormula) (tnf : TNFormula) : Bool :=
+  (fNames f0).all fun n => (negLets tnf).all fun x => san n != san (x ++ "_pos")
 
 /-- No name of the formula `f0` is sanitized like an obligation of a let of `tnf` (a let's own
     name is apart from them by `oblNamesOk`). -/
@@ -2368,7 +2450,9 @@ def compileFront (sg : Sig) (py : Option String) (lf : LFormula TVar) (tnf : TNF
   if !aggLetsOk sg lf tnf then throw "an aggregation let does not have the switch of its body"
   if !recipesFrontAll sg lf tnf then throw "an obligation or recipe is not of a let of the formula"
   if !futureAll sg lf tnf then throw s!"a let that reads the future is read as it is not proved for ({futureWhy sg lf tnf})"
-  compileChecked sg py tnf (strict := true)
+  let pg ← compileChecked sg py tnf (strict := true)
+  if !negAll sg lf tnf pg then throw "a let with a negative switch is read as it is not proved for"
+  pure pg
 
 end EF
 end Efc

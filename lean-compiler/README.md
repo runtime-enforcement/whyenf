@@ -551,3 +551,11 @@ Table operator lets: `F.aggPlain` accepts a let body `.top ys fn ts gs φ` with 
 `aggLetOk` checks a `.top` switch against it (function, terms, groups, results; results
 distinct and not groups after `san`; one parameter per group and result; the guards bind the
 free variables of `φ`). Outputs unchanged (337/337). Fragment 164 of 191.
+
+Future lets with a negative switch: in strict mode (`compileChecked … true`, the verified
+fragment), a suppressed future let with a negative switch gets the over-approximating switch
+(`makePastOnly false`, equal to `pastUnder false`) for `x`, `x_pos` and `x_neg` alike (the
+OCaml compiler gives `x` and `x_pos` `makePastOnly true`; no trigger reads them). `negOk`,
+`negNamesOk` and `posUnread` check that; `posApart` (fragment) keeps the formula's names apart
+from `x_pos`. `efc dump-ef` stays non-strict (outputs unchanged, 337/337); `EFC_STRICT=1`
+prints the strict program. Fragment 178 of 191.

@@ -90,7 +90,7 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
       ∃ (σA σP : Str S.voc.toSignature) (Γ : Set (Obl S.voc)) (P : Str S.voc.toSignature → Prop),
         (∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
           ∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ pg.items.map EF.Item.defName →
-            ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0) ∧ CmpOk M (liftN N) σA ∧ (∀ S', P S') ∧
+            ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0) ∧ CmpOk M (liftN N) σA ∧ (∀ S', P S' ↔ NegP (S := S) (liftN N) (EF.negLets tnf') S') ∧
         (∀ {s0 : Load.St} {ctx : Enf.Ctx} {m' : Enf.LetMap} {e : Enf.Effect} {hh : Enf.Held} {lfe : LEff S.voc}
           {rd : EF.RuleDef} {cr : Core.Rule},
           LoadProof.Ok s0 → Step s0 sf →
@@ -124,6 +124,11 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
         Γ = {o | o ∈ letObls (S := S) N tnf'.letNames} ∧
         (∀ x ∈ tnf'.letNames, ∀ b : Bool, ¬ Raised tnf' x b →
           NeverAsked σA (if b then cauObl (S := S) N x else supObl N x)) ∧
+        (∀ x ∈ EF.negLets tnf', ∀ a, a ≠ EF.san (x ++ "_pos") → M.rel a ≠ M.rel (EF.san (x ++ "_pos"))) ∧
+        (∀ x ∈ EF.negLets tnf', ∀ a, a ≠ EF.san (x ++ "_neg") → M.rel a ≠ M.rel (EF.san (x ++ "_neg"))) ∧
+        (∀ e ∈ φ.names, ∀ x ∈ EF.negLets tnf', e ≠ N.ev (x ++ "_pos")) ∧
+        (∀ d ∈ lf.lets, ∀ B, formula (liftN N) d.body = some B → d.name ∈ EF.negLets tnf' →
+          LetMeansFor (withObl σA Γ) .plus (N.ev (d.name ++ "_neg")) (d.args.map ((liftN N).var ·.1)) B) ∧
         (∀ d ∈ lf.lets, ∀ B : UFormula S.voc, formula (liftN N) d.body = some B → EF.letFuture tnf' d.name = true →
           ∀ a, a ≠ EF.san d.name → M.rel a ≠ M.rel (EF.san d.name)) ∧
         (∀ d ∈ lf.lets, ∀ B, formula (liftN N) d.body = some B → EF.letFuture tnf' d.name = true →

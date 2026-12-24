@@ -29,11 +29,14 @@ theorem future_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.o
     (hrb : EF.rebuildNow sg reps caused suppressed tl1 true need needMinus needPlus = .ok tl)
     {pos : Enf.Trigger} (hsw : tl.switchPos = some (.now pos))
     (hfut : tl.future = true)
+    {vn : String} {sw : Enf.Trigger}
+    (hvar : (vn = d.name ∧ sw = pos) ∨
+      (tl1.switchNeg.isSome = true ∧ vn = d.name ++ "_neg" ∧ tl.switchNeg = some (.now sw)))
     (hrep : ∀ r, AMap.find reps tl1.name = some r → ∃ g : Enf.TF, F.beq d.body g = true ∧ g.plain = true ∧
       F.beq g r.2.2.2 = true ∧ (Enf.stripExists r.2.2.2).plain = true ∧ EF.letVarsOne d.args r.2.2.2 tl = true)
-    (hargs : tl1.args = d.args) (hres : EF.trigNamesOk true pos = true)
+    (hargs : tl1.args = d.args) (hres : EF.trigNamesOk true sw = true)
     {label : Option String} {held : Bool} {n n' : ℕ} {it0 : EF.Item}
-    (hrun : (EF.compileLet sg letMap d.name label tl.args tl.forceFilter tl.probeFilter (.now pos) held
+    (hrun : (EF.compileLet sg letMap vn label tl.args tl.forceFilter tl.probeFilter (.now sw) held
       tl.exactClause).run n = .ok (it0, n')) (hn' : n' ≤ Bf)
     {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf)
     (hR : Reord M s0.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
@@ -41,18 +44,18 @@ theorem future_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.o
     (hplace : ∀ d0, it0 = .let_ d0 → (∃ d', ItemRef M σA (.let_ d0) (.let_ d') ∧
         ((∃ cd ∈ l.prog.defs, DefOf s0 sf (.let_ d') cd) ∨ FilterOf s0 sf (.let_ d')) ∧
         (∀ i, SameAt M σA σP i (EF.clauseNames d'.clause)) ∧
-        ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = N.ev d.name →
+        ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = N.ev vn →
           (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i)) ∨
       (d0.isFilter = false ∧ ∀ i, RowsOut M σA i d0 ∧ RowsIn M σA i d0))
     {Γ : Set (Logic.Obl S.voc)}
     {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
     (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
     (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
-    (hxo : ∀ o ∈ Γ, N.ev d.name ≠ o.2.1) :
-    Logic.LetMeansFor (Logic.withObl σA Γ) .plus (N.ev d.name) (d.args.map fun a => (liftN N).var a.1) B := by
+    (hxo : ∀ o ∈ Γ, N.ev vn ≠ o.2.1) :
+    Logic.LetMeansFor (Logic.withObl σA Γ) .plus (N.ev vn) (d.args.map fun a => (liftN N).var a.1) B := by
   obtain ⟨-, hag, hcase⟩ := rebuildNow_now hrb hsw
   rcases hcase with ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hf0⟩ | ⟨-, -, -, htl'⟩ |
-      ⟨-, -, -, hex0, b, a, hd, m, vars, fb, tr, f', fbo, hf, hn, hpu, hbeq, hpl, hpos⟩
+      ⟨-, -, -, hex0, b, a, hd, m, vars, fb, tr, f', fbo, hf, hn, hpu, hbeq, hpl, hpos0⟩
   · rw [hfut] at hf0; cases hf0
   · rw [htl'] at hfut; cases hfut
   obtain ⟨g, hg1, hgp, hg2, hsp0, hlv⟩ := hrep _ hf
@@ -62,6 +65,15 @@ theorem future_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.o
   obtain ⟨φ0, hφ0, -⟩ := strip_sat_total (S := S) (N := liftN N) fb hfb
   have hokf : Ok (S := S) (liftN N) (Enf.stripExists fb) := ⟨hsp0, φ0, hφ0⟩
   obtain ⟨hv1, hv2, hv3, -⟩ := letVarsOne_spec hlv
+  have hpos : sw = { tr with filter := f' } := by
+    obtain ⟨hp, hn⟩ := hpos0
+    rcases hvar with ⟨-, rfl⟩ | ⟨-, -, hsn'⟩
+    · exact hp
+    · rcases hn with ⟨-, h⟩ | ⟨-, h⟩
+      · rw [hsn'] at h; cases h
+      · rw [hsn'] at h; simpa using h
+  have hcl : ∀ z ∈ fv (sw.toFormula true), (∃ a ∈ d.args, a.1 = z) ∨ ∀ a ∈ d.args, EF.san z.1 ≠ EF.san a.1.1 := by
+    rw [hpos, ← hpos0.1]; exact hv3 _ (.inl hsw)
   have htargs : tl.args = d.args := hag.trans hargs
   rw [htargs] at hrun
   obtain ⟨d0, rfl, hname⟩ := compileLet_now_name hrun
@@ -73,11 +85,11 @@ theorem future_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.o
   rw [← hpos] at htok hTT
   obtain ⟨β, hβ⟩ := (toF_ok (S := S) hN htok true).1.2
   obtain ⟨bsw, hb, -⟩ := existsFold_sat (S := S) (N := liftN N)
-    ((Efc.fv (pos.toFormula true)).filter (fun x => !(d.args.map (·.1)).contains x)) _ hβ
+    ((Efc.fv (sw.toFormula true)).filter (fun x => !(d.args.map (·.1)).contains x)) _ hβ
   obtain ⟨φf, hφf⟩ := htok.2.2
-  obtain ⟨φ, hφ⟩ : ∃ φ, formula (S := S) (liftN N) (EF.triggerFormula pos) = some φ := (trig_ok htok).1.2
+  obtain ⟨φ, hφ⟩ : ∃ φ, formula (S := S) (liftN N) (EF.triggerFormula sw) = some φ := (trig_ok htok).1.2
   have hsw' := now_let_switch_means S table hok hA hp hk stable hflow hm hAr hN hC hσ hF htok
-    (fun n hn => trigNamesOk_spec hres n hn) hb (closed_disj hun (hv3 _ (.inl hsw))) hφf hφ hkind hname ?_ .plus
+    (fun n hn => trigNamesOk_spec hres n hn) hb (closed_disj hun hcl) hφf hφ hkind hname ?_ .plus
     (fun h => by cases h) (fun h => by rw [hex0] at h; cases h) hok0 hoksf hAg hR hrels (hplace _ rfl) hΓ hinj hinj' hxo
   · exact now_switch_body_plus_over hN hfb hokf hn htok hTT hb (fv_args hfb hv1) (args_disj hun hv2)
       (Classical.arbitrary _) hsw'

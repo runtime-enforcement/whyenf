@@ -124,7 +124,7 @@ theorem compileFront_all {sg : Sig} {py : Option String} {lf : LFormula TVar} {t
     {pg : EF.Program} (h : EF.compileFront sg py lf tnf = .ok pg) :
     EF.linkOk lf tnf = true ∧ EF.polsFrontOk lf tnf = true ∧ EF.letVarsOk sg lf tnf = true ∧
       EF.aggLetsOk sg lf tnf = true ∧ EF.recipesFrontAll sg lf tnf = true ∧ EF.futureAll sg lf tnf = true ∧
-      EF.compileChecked sg py tnf true = .ok pg := by
+      EF.compileChecked sg py tnf true = .ok pg ∧ EF.negAll sg lf tnf pg = true := by
   unfold EF.compileFront at h
   by_cases h1 : EF.linkOk lf tnf = true
   · rw [if_neg (by simp [h1])] at h
@@ -138,7 +138,15 @@ theorem compileFront_all {sg : Sig} {py : Option String} {lf : LFormula TVar} {t
           · rw [if_neg (by simp [h5])] at h
             by_cases h6 : EF.futureAll sg lf tnf = true
             · rw [if_neg (by simp [h6])] at h
-              exact ⟨h1, h2, h3, h4, h5, h6, by simpa [bind, Except.bind, pure, Except.pure] using h⟩
+              simp only [bind, Except.bind, pure, Except.pure] at h
+              split at h
+              · cases h
+              rename_i pg' hpg
+              split at h
+              · simp [throw, throwThe, MonadExceptOf.throw] at h
+              rename_i hng
+              cases h
+              exact ⟨h1, h2, h3, h4, h5, h6, hpg, by simpa using hng⟩
             · rw [if_pos (by simpa using h6)] at h; cases h
           · rw [if_pos (by simpa using h5)] at h; cases h
         · rw [if_pos (by simpa using h4)] at h; cases h
@@ -151,7 +159,7 @@ theorem compileFront_spec {sg : Sig} {py : Option String} {lf : LFormula TVar} {
     EF.linkOk lf tnf = true ∧ EF.polsFrontOk lf tnf = true ∧ EF.letVarsOk sg lf tnf = true ∧
       EF.compileChecked sg py tnf true = .ok pg :=
   have h' := compileFront_all h
-  ⟨h'.1, h'.2.1, h'.2.2.1, h'.2.2.2.2.2.2⟩
+  ⟨h'.1, h'.2.1, h'.2.2.1, h'.2.2.2.2.2.2.1⟩
 
 theorem compileFront_recipes {sg : Sig} {py : Option String} {lf : LFormula TVar} {tnf : Enf.TNFormula}
     {pg : EF.Program} (h : EF.compileFront sg py lf tnf = .ok pg) {tnf' : Enf.TNFormula}
@@ -168,6 +176,14 @@ theorem compileFront_future {sg : Sig} {py : Option String} {lf : LFormula TVar}
   unfold EF.futureAll at h5
   rw [hrv] at h5
   exact h5
+
+theorem compileFront_neg {sg : Sig} {py : Option String} {lf : LFormula TVar} {tnf : Enf.TNFormula}
+    {pg : EF.Program} (h : EF.compileFront sg py lf tnf = .ok pg) {tnf' : Enf.TNFormula}
+    (hrv : EF.revalidate sg tnf true = .ok tnf') : EF.negOk lf tnf' pg = true := by
+  have h7 := (compileFront_all h).2.2.2.2.2.2.2
+  unfold EF.negAll at h7
+  rw [hrv] at h7
+  exact h7
 
 /-- **An aggregation let has the switch of its body** (`aggLetsOk`). -/
 theorem compileFront_agg {sg : Sig} {py : Option String} {lf : LFormula TVar} {tnf : Enf.TNFormula}

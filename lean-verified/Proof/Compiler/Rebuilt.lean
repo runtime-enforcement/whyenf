@@ -193,9 +193,16 @@ theorem switchReservedOk_spec {tnf : Enf.TNFormula} (h : EF.switchReservedOk tnf
     (∀ i l r, tl.switchPos = some (.since i l r) → EF.trigNamesOk false l = true ∧ EF.trigNamesOk true r = true) := by
   have hm := amap_find_mem hf
   unfold EF.switchReservedOk at h
-  have := List.all_eq_true.1 h _ hm
+  have := (Bool.and_eq_true_iff.1 (List.all_eq_true.1 h _ hm)).2
   simp only at this
   refine ⟨fun t ht => ?_, fun i t ht => ?_, fun i l r ht => ?_⟩ <;> rw [ht] at this <;> simpa using this
+
+/-- `switchReservedOk` of a negative `.now` switch. -/
+theorem switchReservedOk_neg {tnf : Enf.TNFormula} (h : EF.switchReservedOk tnf = true) {x : String}
+    {tl : Enf.TLet} (hf : AMap.find tnf.letMap x = some tl) {t : Enf.Trigger} (ht : tl.switchNeg = some (.now t)) :
+    EF.trigNamesOk true t = true := by
+  have := (Bool.and_eq_true_iff.1 (List.all_eq_true.1 h _ (amap_find_mem hf))).1
+  rw [ht] at this; simpa using this
 
 /-- `trigNamesOk` as the meaning lemmas read it. -/
 theorem trigNamesOk_spec {pos : Bool} {t : Enf.Trigger} (h : EF.trigNamesOk pos t = true) :

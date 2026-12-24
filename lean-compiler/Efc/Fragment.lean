@@ -33,7 +33,7 @@ def build (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (py : Option String) (tn
 
 /-- The checks, by name. -/
 def checks (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (tnf : Enf.TNFormula) (o : Out) : List (String × Bool) :=
-  [ ("the formula's names are not those of obligations", EF.evsApart f0 tnf),
+  [ ("the formula's names are not those of obligations nor _pos versions", EF.evsApart f0 tnf && EF.posApart f0 o.tnf'),
     ("the enforcement has a main replay", tnf.mainReplay.isSome),
     ("the raised lets have no type and no free variable", EF.extraOk o.lf o.tnf'),
     ("the static checks of the loaded program", StaticCheck.staticOk o.sf o.l o.pg sg o.tnf' o.lf f0 fixSince),
