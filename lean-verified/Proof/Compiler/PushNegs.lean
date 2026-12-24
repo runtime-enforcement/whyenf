@@ -140,11 +140,7 @@ theorem pushNegsCore_sound : ∀ (g : Efc.Form Efc.TVar Unit) (u : Unit) (p : Bo
     cases p
     · exact ⟨_, by simp [Efc.pushNegs, formula, form] at hφ ⊢; rw [hφ]; rfl, Eqv.refl _⟩
     · exact ⟨_, hφ, Eqv.refl _⟩
-  | .pred' r ts g, u, p, _ => by
-    refine ⟨by cases p <;> rfl, fun φ hφ => ?_⟩
-    cases p
-    · exact ⟨_, by simp [Efc.pushNegs, formula, form] at hφ ⊢; rw [hφ]; rfl, Eqv.refl _⟩
-    · exact ⟨_, hφ, Eqv.refl _⟩
+  | .pred' .., _, _, hp => by simp [Efc.Form.plain] at hp
   | .flet .., _, _, hp | .flet' .., _, _, hp | .agg .., _, _, hp | .top .., _, _, hp => by
     simp [Efc.Form.plain] at hp
   | .neg g, u, p, hp => by

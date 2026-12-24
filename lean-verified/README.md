@@ -1181,6 +1181,11 @@ is left relates them to the formula the compiler was given.
   `triggerToClause_exact`); `now_switch_body_plus_of`/`_minus_of` (the `.now` lemmas for any
   trigger with the body's models) give the body. `letVarsOne` and `switchReservedOk` now also
   check the best-effort trigger. Fragment: 145 of 191.
+- **`acSimplify` looks through `pred'` again** (in both compilers, so that the minitwit GDPR
+  policies compile). `Form.plain` now excludes `pred'`, `unpr'_plain` says that `unpr'` is the
+  form of a plain formula, and `acSimplify_sound` is unchanged. The three `-fix-since` GDPR
+  policies are reported apart from the 191 (OCaml and Lean outputs identical); they are not in
+  the fragment yet (`dropDeadParams`, then `fixSince`).
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The

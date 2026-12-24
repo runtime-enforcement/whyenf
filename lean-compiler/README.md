@@ -160,8 +160,13 @@ unchanged:
 - the subsumption step removed every conjunct of which another conjunct's disjuncts are a
   part, so that of two equal ones (up to order) both went; it now removes one only if the
   other comes before it in the order of (number of parts, position), which is well founded;
-- the simplifier looked through `pred'` (a let used as an event) to the let's body;
-  `unpr'` is now the formula itself;
+- the simplifier looked through `pred'` (a let used as an event) to the let's body. This
+  was made `unpr'` = the formula itself for a while, but the minitwit GDPR policies (231 lets,
+  many defined as `⊥` or `⊤`, compiled with `-fix-since`) then became unenforceable, so the
+  look-through is back in both compilers. It is sound where the trace has no event of the
+  let's name. The proof does not need it: `plain` formulas (the ones `acSimplify_sound` is
+  about) now exclude `pred'`, and the verified fragment refuses `pred'` before `pullLets`
+  anyway;
 - equality of constants took `0.0` and `-0.0` as equal (and `NaN` as unequal to itself):
   floats now compare by their bits;
 - `Span.isZero` of minutes and hours with an offset (`u*60 + o`) looked at `u` only; it now

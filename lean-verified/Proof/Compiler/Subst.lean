@@ -400,11 +400,7 @@ theorem substCore_sound : ∀ (g : Efc.Form Efc.TVar Unit) (u : Unit) (o : Optio
   | .pred r ts, u, o, f', _, hn, h => by
     simp only [Efc.subst, pure_bind, epure_ok] at h; subst h
     intro φ hφ; cases hφ; exact ⟨rfl, _, rfl, SR.pred _ ts hn⟩
-  | .pred' r ts g, u, o, f', _, hn, h => by
-    simp only [Efc.subst, ebind_ok, pure_bind, epure_ok] at h
-    obtain ⟨g', -, rfl⟩ := h
-    intro φ hφ; cases hφ; exact ⟨rfl, _, rfl, SR.pred _ ts hn⟩
-  | .flet .., _, _, _, hp, _, _ | .flet' .., _, _, _, hp, _, _ | .agg .., _, _, _, hp, _, _
+  | .pred' .., _, _, _, hp, _, _ | .flet .., _, _, _, hp, _, _ | .flet' .., _, _, _, hp, _, _ | .agg .., _, _, _, hp, _, _
   | .top .., _, _, _, hp, _, _ => by simp [Efc.Form.plain] at hp
   | .neg g, u, o, f', hp, hn, h => by
     simp only [Efc.subst, ebind_ok, emap_ok, epure_ok] at h

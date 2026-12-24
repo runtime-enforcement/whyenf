@@ -195,14 +195,7 @@ theorem renCore_sound : ∀ (g : Efc.Form Efc.TVar Unit) (pol : Bool) (φ : UFor
     cases pol
     · exact fun w i => (hr r _ w i).1
     · exact fun w i => (hr r _ w i).2
-  | .pred' r ts g, pol, φ, _, h => by
-    simp only [form, Option.some.injEq] at h; subst h
-    simp only [Enf.mapPredicate]
-    refine ⟨_, rfl, rfl, rfl, fun σ hr => ?_⟩
-    cases pol
-    · exact fun w i => (hr r _ w i).1
-    · exact fun w i => (hr r _ w i).2
-  | .flet .., _, _, hp, _ | .flet' .., _, _, hp, _ | .agg .., _, _, hp, _ | .top .., _, _, hp, _ => by
+  | .pred' .., _, _, hp, _ | .flet .., _, _, hp, _ | .flet' .., _, _, hp, _ | .agg .., _, _, hp, _ | .top .., _, _, hp, _ => by
     simp [Efc.Form.plain] at hp
   | .neg g, pol, φ, hp, h => by
     simp only [Efc.Form.plain] at hp

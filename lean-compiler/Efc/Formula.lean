@@ -345,8 +345,8 @@ def F.plain {ν ι : Type} : F ν ι → Bool
   | .mk form _ => Form.plain form
 
 def Form.plain {ν ι : Type} : Form ν ι → Bool
-  | .TT | .FF | .eqConst .. | .pred .. | .pred' .. => true
-  | .agg .. | .top .. | .flet .. | .flet' .. => false
+  | .TT | .FF | .eqConst .. | .pred .. => true
+  | .pred' .. | .agg .. | .top .. | .flet .. | .flet' .. => false
   | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f | .once _ f | .eventually _ f
   | .historically _ f | .always _ f | .type f _ | .label _ f => F.plain f
   | .and _ fs | .or _ fs => F.plainList fs
@@ -384,7 +384,9 @@ def removeSubsumed (partsOf : F ν ι → List (F ν ι)) (fs : List (F ν ι)) 
     if ifs.any (fun (g, j) => j != i && (partsOf g).all (fun c => fp.contains c) &&
         ((partsOf g).length < fp.length || ((partsOf g).length == fp.length && j < i))) then none else some f
 
-def unpr' (f : F ν ι) : Form ν ι := f.form
+def unpr' (f : F ν ι) : Form ν ι := match f.form with
+  | .pred' _ _ g => g.form
+  | x => x
 
 def isTT : Form ν ι → Bool | .TT => true | _ => false
 def isFF : Form ν ι → Bool | .FF => true | _ => false

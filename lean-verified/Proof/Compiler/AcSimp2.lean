@@ -273,14 +273,8 @@ theorem and_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
     | _ => [f']
   have hF : ∀ acc f', Efc.andStep s acc f' = acc ++ L f' := by
     intro acc f'
-    simp only [Efc.andStep]
-    obtain ⟨form, u⟩ := f'
-    cases form
-    case and s' fs' =>
-      dsimp only [Efc.unpr', Efc.F.form, L]
-      by_cases hc : (s == s') = true <;> simp [hc]
-    case TT => dsimp only [Efc.unpr', Efc.F.form, L]; simp
-    all_goals rfl
+    simp only [Efc.andStep, L]
+    split <;> split <;> simp_all
   have h2 : LSim (S := S) N true fs1 fs2 := by
     have : fs2 = fs1.flatMap L := by
       simp only [fs2]; rw [foldl_append _ L hF]; rfl
@@ -311,6 +305,7 @@ theorem and_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
       refine ⟨(fun g hg => by cases hg), (fun y ⟨g, hg, _⟩ => by cases hg), fun σ v i => ?_⟩
       simp only [LMeans, LAll, if_true, List.not_mem_nil, false_imp_iff, implies_true, true_iff]
       exact T_TT u
+    case pred' => simp [Efc.F.plain, Efc.Form.plain] at hp
     all_goals
       dsimp only [L, Efc.unpr', Efc.F.form]
       refine ⟨fun g hg => ?_, fun y ⟨g, hg, hy⟩ => ?_, fun σ v i => ?_⟩
@@ -330,6 +325,7 @@ theorem and_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
       simp only [Efc.F.plain, Efc.Form.plain] at hp
       refine ⟨fun g hg => ⟨plainList_mem hp g hg, htr g hg⟩, fun σ v i => ?_⟩
       rw [T_of (show formula N (.mk (.or s' gs) u) = some φ from hφ), hsat]; rfl
+    case pred' => simp [Efc.F.plain, Efc.Form.plain] at hp
     all_goals
       dsimp only [Efc.disjunctsOf, Efc.unpr', Efc.F.form]
       refine ⟨fun g hg => by rw [List.mem_singleton.1 hg]; exact ⟨hp, φ, hφ⟩, fun σ v i => ?_⟩
@@ -341,8 +337,10 @@ theorem and_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
   split
   · rename_i hff
     obtain ⟨f', hf', hff⟩ := List.any_eq_true.1 hff
+    have hp' := (h4.ok _ hf').1
     obtain ⟨form, u⟩ := f'
-    have : form = .FF := by cases form <;> simp_all [Efc.isFF, Efc.unpr', Efc.F.form]
+    have : form = .FF := by
+      cases form <;> simp_all [Efc.isFF, Efc.unpr', Efc.F.form, Efc.F.plain, Efc.Form.plain]
     subst this
     refine ⟨⟨_, rfl⟩, fun σ v i => ⟨fun h => (T_FF () h).elim, fun h => ?_⟩, by rw [TV_FF]; exact fun _ h => h.elim, rfl⟩
     exact (T_FF u (((hall σ v i).2 h) _ hf')).elim
@@ -386,14 +384,8 @@ theorem or_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
     | _ => [f']
   have hF : ∀ acc f', Efc.orStep s acc f' = acc ++ L f' := by
     intro acc f'
-    simp only [Efc.orStep]
-    obtain ⟨form, u⟩ := f'
-    cases form
-    case or s' fs' =>
-      dsimp only [Efc.unpr', Efc.F.form, L]
-      by_cases hc : (s == s') = true <;> simp [hc]
-    case FF => dsimp only [Efc.unpr', Efc.F.form, L]; simp
-    all_goals rfl
+    simp only [Efc.orStep, L]
+    split <;> split <;> simp_all
   have h2 : LSim (S := S) N false fs1 fs2 := by
     have : fs2 = fs1.flatMap L := by
       simp only [fs2]; rw [foldl_append _ L hF]; rfl
@@ -424,6 +416,7 @@ theorem or_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
       refine ⟨(fun g hg => by cases hg), (fun y ⟨g, hg, _⟩ => by cases hg), fun σ v i => ?_⟩
       simp only [LMeans, LAny, Bool.false_eq_true, if_false, List.not_mem_nil, false_and, exists_false, false_iff]
       exact T_FF u
+    case pred' => simp [Efc.F.plain, Efc.Form.plain] at hp
     all_goals
       dsimp only [L, Efc.unpr', Efc.F.form]
       refine ⟨fun g hg => ?_, fun y ⟨g, hg, hy⟩ => ?_, fun σ v i => ?_⟩
@@ -443,6 +436,7 @@ theorem or_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
       simp only [Efc.F.plain, Efc.Form.plain] at hp
       refine ⟨fun g hg => ⟨plainList_mem hp g hg, htr g hg⟩, fun σ v i => ?_⟩
       rw [T_of (show formula N (.mk (.and s' gs) u) = some φ from hφ), hsat]; rfl
+    case pred' => simp [Efc.F.plain, Efc.Form.plain] at hp
     all_goals
       dsimp only [Efc.conjunctsOf, Efc.unpr', Efc.F.form]
       refine ⟨fun g hg => by rw [List.mem_singleton.1 hg]; exact ⟨hp, φ, hφ⟩, fun σ v i => ?_⟩
@@ -454,8 +448,10 @@ theorem or_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
   split
   · rename_i hff
     obtain ⟨f', hf', hff⟩ := List.any_eq_true.1 hff
+    have hp' := (h4.ok _ hf').1
     obtain ⟨form, u⟩ := f'
-    have : form = .TT := by cases form <;> simp_all [Efc.isTT, Efc.unpr', Efc.F.form]
+    have : form = .TT := by
+      cases form <;> simp_all [Efc.isTT, Efc.unpr', Efc.F.form, Efc.F.plain, Efc.Form.plain]
     subst this
     refine ⟨⟨_, rfl⟩, fun σ v i => ⟨fun _ => (hall σ v i).1 ⟨_, hf', T_TT u⟩, fun _ => T_TT ()⟩, by rw [TV_TT]; exact fun _ h => h.elim, rfl⟩
   · rename_i hnff

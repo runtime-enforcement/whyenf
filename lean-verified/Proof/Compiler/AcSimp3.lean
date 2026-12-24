@@ -8,6 +8,11 @@ open Paper Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
+/-- A plain formula is not a `pred'`: `unpr'` is its form. -/
+theorem unpr'_plain {ν ι : Type} {f : Efc.F ν ι} (h : f.plain = true) : Efc.unpr' f = f.form := by
+  obtain ⟨g, u⟩ := f
+  cases g <;> simp_all [Efc.unpr', Efc.F.plain, Efc.Form.plain, Efc.F.form]
+
 /-! ## Equivalent formulas of MFOTL -/
 
 /-- `ψ` means what `φ` does, and has no other free variables. -/
@@ -216,8 +221,7 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
   | .FF, φ, _, h => by rw [acSimplifyCore]; exact ⟨φ, h, Eqv.refl _, rfl⟩
   | .eqConst _ _, φ, _, h => by rw [acSimplifyCore]; exact ⟨φ, h, Eqv.refl _, rfl⟩
   | .pred _ _, φ, _, h => by rw [acSimplifyCore]; exact ⟨φ, h, Eqv.refl _, rfl⟩
-  | .pred' _ _ _, φ, _, h => by rw [acSimplifyCore]; exact ⟨φ, by simpa [form] using h, Eqv.refl _, rfl⟩
-  | .flet .., _, hp, _ | .flet' .., _, hp, _ | .agg .., _, hp, _ | .top .., _, hp, _ => by
+  | .pred' .., _, hp, _ | .flet .., _, hp, _ | .flet' .., _, hp, _ | .agg .., _, hp, _ | .top .., _, hp, _ => by
     simp [Efc.Form.plain] at hp
   | .neg f, φ, hp, h => by
     simp only [Efc.Form.plain] at hp
@@ -237,7 +241,7 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
     all_goals
       rw [acSimplifyCore]
       generalize (acSimplify (.mk _ u) : Enf.TF) = f' at h' hp' ⊢
-      simp only [unpr']
+      simp (disch := assumption) only [unpr'_plain]
       split
       · rename_i heq; cases arg_TT h' heq
         exact good_FF fun σ v i hs => hs (he.top_sat σ v i)
@@ -260,7 +264,7 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
     generalize acSimplify g = g' at hg' hpg' ⊢
-    simp only [unpr']
+    simp (disch := assumption) only [unpr'_plain]
     split
     · rename_i heq; cases arg_FF h' heq
       exact good_TT fun σ v i hs => he.bot_sat σ v i hs.1
@@ -291,7 +295,7 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
     obtain ⟨φ', h', he, hp'⟩ := acs_sound f φf hp hφf
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
-    simp only [unpr']
+    simp (disch := assumption) only [unpr'_plain]
     split
     · rename_i heq; cases arg_TT h' heq
       exact good_TT fun σ v i => ⟨N.dom (.int 0), he.top_sat _ _ _⟩
@@ -305,7 +309,7 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
     obtain ⟨φ', h', he, hp'⟩ := acs_sound f φf hp hφf
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
-    simp only [unpr']
+    simp (disch := assumption) only [unpr'_plain]
     split
     · rename_i heq; cases arg_TT h' heq
       exact good_TT fun σ v i ⟨d, hd⟩ => hd (he.top_sat _ _ _)
@@ -333,7 +337,7 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
     obtain ⟨φ', h', he, hp'⟩ := acs_sound f φf hp hφf
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
-    simp only [unpr']
+    simp (disch := assumption) only [unpr'_plain]
     split
     · rename_i heq; cases arg_FF h' heq
       exact good_FF (once_false he.bot_sat)
@@ -350,7 +354,7 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
     obtain ⟨φ', h', he, hp'⟩ := acs_sound f φf hp hφf
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
-    simp only [unpr']
+    simp (disch := assumption) only [unpr'_plain]
     split
     · rename_i heq; cases arg_FF h' heq
       exact good_FF (ev_false he.bot_sat)
@@ -367,7 +371,7 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
     obtain ⟨φ', h', he, hp'⟩ := acs_sound f φf hp hφf
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
-    simp only [unpr']
+    simp (disch := assumption) only [unpr'_plain]
     split
     · rename_i heq; cases arg_FF h' heq
       split
@@ -385,7 +389,7 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
     obtain ⟨φ', h', he, hp'⟩ := acs_sound f φf hp hφf
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
-    simp only [unpr']
+    simp (disch := assumption) only [unpr'_plain]
     split
     · rename_i heq; cases arg_FF h' heq
       split
@@ -405,7 +409,7 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
     generalize acSimplify g = g' at hg' hpg' ⊢
-    simp only [unpr']
+    simp (disch := assumption) only [unpr'_plain]
     split
     · rename_i heq; cases arg_FF hg' heq
       exact good_FF (since_false heg.bot_sat)
@@ -440,7 +444,7 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
     generalize acSimplify g = g' at hg' hpg' ⊢
-    simp only [unpr']
+    simp (disch := assumption) only [unpr'_plain]
     split
     · rename_i heq; cases arg_FF hg' heq
       exact good_FF (until_false heg.bot_sat)
@@ -472,7 +476,7 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
     obtain ⟨φ', h', he, hp'⟩ := acs_sound f φ hp h
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
-    simp only [unpr']
+    simp (disch := assumption) only [unpr'_plain]
     split
     · rename_i heq; cases arg_FF h' heq; exact good_FF he.bot_sat
     · rename_i heq; cases arg_TT h' heq; exact good_TT he.top_sat
@@ -483,7 +487,7 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
     obtain ⟨φ', h', he, hp'⟩ := acs_sound f φ hp h
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
-    simp only [unpr']
+    simp (disch := assumption) only [unpr'_plain]
     split
     · rename_i heq; cases arg_FF h' heq; exact good_FF he.bot_sat
     · rename_i heq; cases arg_TT h' heq; exact good_TT he.top_sat
