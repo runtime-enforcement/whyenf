@@ -92,13 +92,14 @@ end
     event has them. -/
 theorem rel_widen {K L : List (LetB Voc)} (hKL : K.Sublist L) (hnd : (L.map (·.1)).Nodup) {F : Set Voc.ℰ}
     (hF : ∀ e ∈ F, e ∉ lnames L) {φ ψ : UFormula Voc} (hwf : WfL F K) (hn : ψ.names ⊆ F ∪ lnames K)
-    (h : ∀ σ, NoEv σ (lnames K) → Rel (extL K σ) σ φ ψ) :
-    ∀ σ, NoEv σ (lnames L) → Rel (extL L σ) σ φ ψ := by
+    {X X' : Set Voc.ℰ} (hX : X ⊆ X')
+    (h : ∀ σ, NoEv σ (lnames K ∪ X) → Rel (extL K σ) σ φ ψ) :
+    ∀ σ, NoEv σ (lnames L ∪ X') → Rel (extL L σ) σ φ ψ := by
   intro σ hno v hv i
   have hsub : lnames K ⊆ lnames L := fun e he => by
     simp only [lnames, Set.mem_setOf_eq, List.mem_map] at he ⊢
     obtain ⟨b, hb, rfl⟩ := he; exact ⟨b, hKL.subset hb, rfl⟩
-  rw [(sub_agree hKL hnd hno hF hwf).sat ψ hn v i]
-  exact h σ (fun j ev hev he => hno j ev hev (hsub he)) v hv i
+  rw [(sub_agree hKL hnd (hno.mono Set.subset_union_left) hF hwf).sat ψ hn v i]
+  exact h σ (hno.mono (Set.union_subset_union hsub hX)) v hv i
 
 end EnfflashVerified.Front

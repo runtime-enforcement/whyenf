@@ -906,8 +906,8 @@ is left relates them to the formula the compiler was given.
   and what `sortQuants` returns (`sortQuants_spec`).
   **`pull_sem`** (`Front/PullMain.lean`): `pullLets` keeps the meaning. When the formula has no
   `pred'` or `flet'` (an aggregation is lifted to a let `Agg`/`Top` at its free variables, its body
-  pulled: `pull_aggL`, `good_agg`, `rel_agg`, `agg_case`), keeps all its user's lets (one let with a type per `flet`,
-  `count_le` in `Front/PullCount.lean`, so none is inlined), the let names are distinct and not
+  pulled: `pull_aggL`, `good_agg`, `rel_agg`, `agg_case`), inlines a let only where its pulled body is an event of variables and constants (see the inlined
+  lets below), the let names are distinct and not
   free event names, the variables of a name have one number (a set `Vs` on which the numbering is
   injective) and each lifted let's name has the arity of its columns, the pulled formula `ψ` and
   the lets `L` (translated by `letsB`) satisfy `PullGood`: `ψ` has the free variables of `φ`,
@@ -1078,14 +1078,15 @@ is left relates them to the formula the compiler was given.
   (`Spec/Env.lean` holds those moved out of `Proof/`):
   - `VocOk`: the semantics `S` types the program's names (`Typed`, `AggArity`, `FunTyped`; filter
     lets have their parameters' arity, comparisons are binary, lets and their obligations the
-    arity of their arguments, dropped lets that of their parameters; the strict functions are
+    arity of their arguments, dropped lets that of their parameters, and so do the lets of the
+    formula the front end pulls, inlined or kept (`VocOk.inl`, `Efc.frontLets`); the strict functions are
     stable; equal operators of the program have the same arity and meaning, `VocOk.ops`, since
     the formula's aggregation is numbered by the first of them, `aggNum`);
   - `CmpsOk`: the comparisons mean the functions of the formulas and the engine's tests, and `≥`
     orders the values of the time-points;
   - `AdmOk`: admissible inputs have events of the program's relations only, and none of its
-    lets, obligations, checks or `_tp`;
-  - `CauSup` and lets not causable; Lean's `Float` with equal bits equal.
+    lets (`AdmOk.inl`: nor of the lets the front end inlines), obligations, checks or `_tp`;
+  - `CauSup` and lets (kept or inlined by the front end) not causable; Lean's `Float` with equal bits equal.
   The run facts of `readback_sound_static` are proved: the comparisons' events (`cmp_rows`,
   the loader now declares all six comparison relations, else the theorem held vacuously), `≥`
   (`cmp_tables`), `_tp` (`tp_rows`), the tables' rows' arity (`Run/Tables.lean`, `TabRB.lean`),
@@ -1211,3 +1212,32 @@ The add clause of a held table made a guard's argument that is neither a variabl
 constant a wildcard, so that `delete(d, i, "bob")` excused the duty `◇ delete(d, i, owner(d, i))`
 (`deletion.mfotl`, `gdpr.mfotl` of the benchmarks); fixed in both compilers (an exact clause,
 with a fresh variable equal to the term).
+- **The lets `pullLets` inlines proved** (`Front/Inline.lean`, the `flet` case of `pull_sem`).
+  `pullLets` inlines a let without a type (enforcement) whose pulled body has height ≤ 1. Its
+  normal run keeps such a let in its map and substitutes it at its uses; the compiler now runs
+  `pullLets true` (`pullLetsRun`, falling back to the normal run outside the fragment; output
+  unchanged, cmpef/cmpcore 337/0), whose inlining substitutes the let in the rest of the formula
+  (`subE`) before pulling it, and the proof covers this run. In this run the compiler inlines a
+  let only when (else it throws, so the program is outside the fragment): the pulled body is an
+  event `r0(ts)` of variables and constants (`F.isAtomPred`) that uses exactly the parameters,
+  the let's name is not in it nor bound again, the event `r0` is free in the body or one of
+  its lets, the uses of the let have variable or constant arguments (`subAtom`), no later let
+  has the name of `r0` or of a let of the body, and all lets of the formula have distinct names
+  (`pullChecks`; it no longer counts the lets, `fletCount` and `PullCount.count_le` are gone, and
+  it no longer compares the two runs). `good_inline`: the let `e(x̄) := r0(ts) in b` means `b`
+  with `r0(ts)[x̄ ↦ us]` for `e(us)` (`sub_formula`, the semantic substitution lemma over every
+  connective; `atom_rel`, `substOf_spec`), when the numbering is injective on the names involved,
+  `e` has the arity of its parameters and the structure has no `e` events; `syn_formula` gives
+  the syntax facts of the result (same lets, no `pred'`, names and variables among the
+  original's). `PullGood`'s structures have no events of the lets of the formula (`lnm`, kept or
+  inlined), and `pull_sem` takes the list `Ar` of all the lets of the formula with their arities
+  (`F.letArs`; distinct names, numbered injectively, of the arities of their parameters).
+  End to end: `frontStages` lists the let names of the formula `pullLets` reads among the event
+  names (`frontLetsAt`/`frontLets` lists them with their arities), `relD` gives every event
+  name of the front end that the loader does not number a number of its own (so the static
+  checks' injectivity covers inlined lets), `nameOk` checks that an inlined let has no polarity
+  in `tnf` (`inlPolsOk`), and the kept-out names `LN` of `readback_sound_compiled` include the
+  inlined lets'. The end theorem's statement gains `VocOk.inl`, `AdmOk.inl` and the hypothesis
+  that inlined lets are not causable. Fragment unchanged (145 of 191): the 10 programs with an
+  inlined let now pass `pullLets` and stop later (3 static checks, 5 a let left in the formula, 2 a
+  future `compute` let); axioms of `endToEnd` standard, no `sorry`.

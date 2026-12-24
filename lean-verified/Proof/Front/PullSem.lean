@@ -24,11 +24,21 @@ def letsB (N : Names ν V) (ds : List (LetDef ν)) : Option (List (LetB S.voc)) 
 /-- The numbers of the names `l`. -/
 def evs (N : Names ν V) (l : List String) : Set Aeneas.Std.U32 := {e | ∃ s ∈ l, N.ev s = e}
 
+/-- The names of the lets of a formula. -/
+def lnm (f : G ν) : List String := (F.letArs f).map (·.1)
+def lnmL (fs : List (G ν)) : List String := (F.letArsL fs).map (·.1)
+
+theorem evs_map_sub {l l' : List (String × Nat)} (h : l ⊆ l') :
+    evs N (l.map (·.1)) ⊆ evs N (l'.map (·.1)) := by
+  rintro _ ⟨s, hs, rfl⟩
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hs
+  exact ⟨p.1, List.mem_map_of_mem (h hp), rfl⟩
+
 /-- **`g` and the lets mean `f`.** -/
 def PullGood (S : EnfflashCore.Sem V) (N : Names ν V) (f g : G ν) (lets : List (LetDef ν)) : Prop :=
   ∀ φ : UFormula S.voc, formula N f = some φ → ∃ (L : List (LetB S.voc)) (ψ : UFormula S.voc),
     letsB N lets = some L ∧ formula N g = some ψ ∧ ψ.fv = φ.fv ∧ ψ.names ⊆ evs N (F.freeEv f) ∪ lnames L ∧
-    WfL (evs N (F.freeEv f)) L ∧ ∀ σ, NoEv σ (lnames L) → Rel (extL L σ) σ φ ψ
+    WfL (evs N (F.freeEv f)) L ∧ ∀ σ, NoEv σ (lnames L ∪ evs N (lnm f)) → Rel (extL L σ) σ φ ψ
 
 theorem letsB_append (a b : List (LetDef ν)) :
     letsB (S := S) N (a ++ b) = (do some ((← letsB N a) ++ (← letsB N b))) := by
@@ -40,7 +50,7 @@ theorem good_unary {mk : G ν → Form ν Unit} (op : UFormula S.voc → UFormul
     (hfv : ∀ ψ, (op ψ).fv = ψ.fv) (hnm : ∀ ψ, (op ψ).names = ψ.names)
     (hrel : ∀ σ₁ σ₂ φ ψ, σ₁.τ = σ₂.τ → Rel σ₁ σ₂ φ ψ → Rel σ₁ σ₂ (op φ) (op ψ))
     (hf : ∀ x i (φ : UFormula S.voc), formula N (F.mk (mk x) i) = some φ ↔ ∃ ψ, formula N x = some ψ ∧ φ = op ψ)
-    (hev : ∀ x i, F.freeEv (F.mk (mk x) i) = F.freeEv x)
+    (hev : ∀ x i, F.freeEv (F.mk (mk x) i) = F.freeEv x) (hln : ∀ x i, F.letArs (F.mk (mk x) i) = F.letArs x)
     {f g : G ν} {lets : List (LetDef ν)} (info : Unit) (h : PullGood S N f g lets) :
     PullGood S N (.mk (mk f) info) (dummy (mk g)) lets := by
   intro φ hφ
@@ -49,15 +59,15 @@ theorem good_unary {mk : G ν → Form ν Unit} (op : UFormula S.voc → UFormul
   refine ⟨L, op ψ, hL, (hf g () _).2 ⟨ψ, hψ, rfl⟩, by rw [hfv, hfv, hfv'], ?_, ?_, ?_⟩
   · rw [hnm, hev]; exact hn
   · rw [hev]; exact hwf
-  · intro σ hno; exact hrel _ _ _ _ (extL_τ L σ) (hr σ hno)
+  · intro σ hno; simp only [lnm, hln] at hno; exact hrel _ _ _ _ (extL_τ L σ) (hr σ hno)
 
 /-- A connective the translation forgets (`type`, `label`). -/
 theorem good_same {mk : G ν → Form ν Unit}
     (hf : ∀ x i, formula (S := S) N (F.mk (mk x) i) = formula N x)
-    (hev : ∀ x i, F.freeEv (F.mk (mk x) i) = F.freeEv x)
+    (hev : ∀ x i, F.freeEv (F.mk (mk x) i) = F.freeEv x) (hln : ∀ x i, F.letArs (F.mk (mk x) i) = F.letArs x)
     {f g : G ν} {lets : List (LetDef ν)} (info : Unit) (h : PullGood S N f g lets) :
     PullGood S N (.mk (mk f) info) g lets := by
-  intro φ hφ; rw [hf] at hφ; rw [hev]; exact h φ hφ
+  intro φ hφ; rw [hf] at hφ; rw [hev]; simp only [lnm, hln]; exact h φ hφ
 
 /-- Nothing pulled. -/
 theorem good_refl (f : G ν) (hn : ∀ φ : UFormula S.voc, formula N f = some φ → φ.names ⊆ evs N (F.freeEv f)) :
@@ -124,26 +134,26 @@ theorem evs_append (a b : List String) : evs N (a ++ b) = evs N a ∪ evs N b :=
 theorem combine {Voc : Vocabulary} {L1 L2 : List (LetB Voc)} {F1 F2 F : Set Voc.ℰ} (hF1 : F1 ⊆ F) (hF2 : F2 ⊆ F)
     (hnd : ((L1 ++ L2).map (·.1)).Nodup) (hap : ∀ e ∈ F, e ∉ lnames (L1 ++ L2))
     (hw1 : WfL F1 L1) (hw2 : WfL F2 L2) {φ1 ψ1 φ2 ψ2 : UFormula Voc}
-    (hn1 : ψ1.names ⊆ F1 ∪ lnames L1) (hn2 : ψ2.names ⊆ F2 ∪ lnames L2)
-    (hr1 : ∀ σ, NoEv σ (lnames L1) → Rel (extL L1 σ) σ φ1 ψ1)
-    (hr2 : ∀ σ, NoEv σ (lnames L2) → Rel (extL L2 σ) σ φ2 ψ2) :
+    (hn1 : ψ1.names ⊆ F1 ∪ lnames L1) (hn2 : ψ2.names ⊆ F2 ∪ lnames L2) {X1 X2 X : Set Voc.ℰ}
+    (hX1 : X1 ⊆ X) (hX2 : X2 ⊆ X)
+    (hr1 : ∀ σ, NoEv σ (lnames L1 ∪ X1) → Rel (extL L1 σ) σ φ1 ψ1)
+    (hr2 : ∀ σ, NoEv σ (lnames L2 ∪ X2) → Rel (extL L2 σ) σ φ2 ψ2) :
     WfL F (L1 ++ L2) ∧ ψ1.names ∪ ψ2.names ⊆ F ∪ lnames (L1 ++ L2) ∧
-    ∀ σ, NoEv σ (lnames (L1 ++ L2)) → Rel (extL (L1 ++ L2) σ) σ φ1 ψ1 ∧ Rel (extL (L1 ++ L2) σ) σ φ2 ψ2 := by
-  rw [lnames_append] at hap ⊢
-  refine ⟨WfL.append (hw1.mono hF1) (hw2.mono (hF2.trans Set.subset_union_left)), ?_, fun σ hno => ⟨?_, ?_⟩⟩
-  · rintro e (he | he)
+    ∀ σ, NoEv σ (lnames (L1 ++ L2) ∪ X) →
+      Rel (extL (L1 ++ L2) σ) σ φ1 ψ1 ∧ Rel (extL (L1 ++ L2) σ) σ φ2 ψ2 := by
+  refine ⟨?_, ?_, fun σ hno => ⟨?_, ?_⟩⟩
+  · rw [lnames_append] at hap
+    exact WfL.append (hw1.mono hF1) (hw2.mono (hF2.trans Set.subset_union_left))
+  · rw [lnames_append] at hap ⊢
+    rintro e (he | he)
     · rcases hn1 he with h | h
       · exact .inl (hF1 h)
       · exact .inr (.inl h)
     · rcases hn2 he with h | h
       · exact .inl (hF2 h)
       · exact .inr (.inr h)
-  · refine rel_widen (List.sublist_append_left L1 L2) hnd (fun e he => ?_) hw1 hn1 hr1 σ ?_
-    · rw [lnames_append]; exact hap e (hF1 he)
-    · rw [lnames_append]; exact hno
-  · refine rel_widen (List.sublist_append_right L1 L2) hnd (fun e he => ?_) hw2 hn2 hr2 σ ?_
-    · rw [lnames_append]; exact hap e (hF2 he)
-    · rw [lnames_append]; exact hno
+  · exact rel_widen (List.sublist_append_left L1 L2) hnd (fun e he => hap e (hF1 he)) hw1 hn1 hX1 hr1 σ hno
+  · exact rel_widen (List.sublist_append_right L1 L2) hnd (fun e he => hap e (hF2 he)) hw2 hn2 hX2 hr2 σ hno
 
 /-- A binary connective that the translation maps to `op`. -/
 theorem good_binary {mk : G ν → G ν → Form ν Unit} (op : UFormula S.voc → UFormula S.voc → UFormula S.voc)
@@ -152,6 +162,7 @@ theorem good_binary {mk : G ν → G ν → Form ν Unit} (op : UFormula S.voc �
     (hf : ∀ x y i (φ : UFormula S.voc), formula N (F.mk (mk x y) i) = some φ ↔
       ∃ ψ ψ', formula N x = some ψ ∧ formula N y = some ψ' ∧ φ = op ψ ψ')
     (hev : ∀ x y i, F.freeEv (F.mk (mk x y) i) = F.freeEv x ++ F.freeEv y)
+    (hln : ∀ x y i, F.letArs (F.mk (mk x y) i) = F.letArs x ++ F.letArs y)
     {E : Set String} (hinj : EvInj N E)
     {f f2 g g2 : G ν} {l1 l2 : List (LetDef ν)} (info : Unit) (h1 : PullGood S N f g l1) (h2 : PullGood S N f2 g2 l2)
     (hnd : ((l1 ++ l2).map (·.name)).Nodup) (hap : ∀ d ∈ l1 ++ l2, d.name ∉ F.freeEv (F.mk (mk f f2) info))
@@ -165,7 +176,9 @@ theorem good_binary {mk : G ν → G ν → Form ν Unit} (op : UFormula S.voc �
   rw [hev] at hap hFE ⊢
   rw [evs_append]
   obtain ⟨hw, hn, hr⟩ := combine Set.subset_union_left Set.subset_union_right (nodup_lnames hinj hLE hL hnd)
-    (by rw [← evs_append]; exact evs_apart hinj hLE hL hFE hap) hw1 hw2 hn1 hn2 hr1 hr2
+    (by rw [← evs_append]; exact evs_apart hinj hLE hL hFE hap) hw1 hw2 hn1 hn2
+    (X := evs N (lnm (F.mk (mk f f2) info))) (evs_map_sub (by rw [hln]; exact List.subset_append_left _ _))
+    (evs_map_sub (by rw [hln]; exact List.subset_append_right _ _)) hr1 hr2
   refine ⟨L1 ++ L2, op ψ1 ψ2, hL, (hf g g2 () _).2 ⟨ψ1, ψ2, hψ1, hψ2, rfl⟩, by rw [hfv, hfv, hfv1, hfv2],
     by rw [hnm]; exact hn, hw, fun σ hno => ?_⟩
   obtain ⟨r1, r2⟩ := hr σ hno
@@ -179,12 +192,12 @@ theorem varsList_vars {Voc : Vocabulary} : ∀ (xs : List Voc.𝕍), Term.varsLi
 
 /-- **A lifted let**, from its body: the event at the body's free variables. -/
 theorem lift_step {Voc : Vocabulary} {La : List (LetB Voc)} {F : Set Voc.ℰ} {φ B : UFormula Voc} (E : Voc.ℰ)
-    (xs : List Voc.𝕍) (hw : WfL F La) (hnB : B.names ⊆ F ∪ lnames La)
-    (hr : ∀ σ, NoEv σ (lnames La) → Rel (extL La σ) σ φ B) (hB : B.fv = {x | x ∈ xs}) (hφ : φ.fv = B.fv)
+    (xs : List Voc.𝕍) (hw : WfL F La) (hnB : B.names ⊆ F ∪ lnames La) {X X' : Set Voc.ℰ} (hX : X ⊆ X')
+    (hr : ∀ σ, NoEv σ (lnames La ∪ X) → Rel (extL La σ) σ φ B) (hB : B.fv = {x | x ∈ xs}) (hφ : φ.fv = B.fv)
     (hE : E ∉ lnames La) (hι : Voc.ι E = xs.length) :
     WfL F (La ++ [(E, xs, B)]) ∧ (UFormula.pred E (xs.map Term.var)).names ⊆ F ∪ lnames (La ++ [(E, xs, B)]) ∧
     (UFormula.pred E (xs.map Term.var)).fv = φ.fv ∧
-    ∀ σ, NoEv σ (lnames (La ++ [(E, xs, B)])) →
+    ∀ σ, NoEv σ (lnames (La ++ [(E, xs, B)]) ∪ X') →
       Rel (extL (La ++ [(E, xs, B)]) σ) σ φ (UFormula.pred E (xs.map Term.var)) := by
   refine ⟨WfL.append hw ⟨hnB, trivial⟩, ?_, ?_, fun σ hno v hv i => ?_⟩
   · intro e he
@@ -192,8 +205,8 @@ theorem lift_step {Voc : Vocabulary} {La : List (LetB Voc)} {F : Set Voc.ℰ} {�
     exact .inr (by simp [lnames])
   · simp only [UFormula.fv]; rw [varsList_vars, hφ, hB]
   · rw [lnames_append] at hno
-    have hσ : NoEv σ (lnames La) := fun j ev hev he => hno j ev hev (.inl he)
-    have hσE : NoEv σ {E} := fun j ev hev he => hno j ev hev (.inr (by simp [lnames, he]))
+    have hσ : NoEv σ (lnames La ∪ X) := hno.mono (Set.union_subset_union Set.subset_union_left hX)
+    have hσE : NoEv σ {E} := fun j ev hev he => hno j ev hev (.inl (.inr (by simp [lnames, he])))
     rw [lift_sat La E xs B σ v i hE hσE (by rw [hB]) (fun x hx => hv x (by rw [hφ, hB]; exact hx)) hι]
     exact hr σ hσ v hv i
 
@@ -233,7 +246,8 @@ theorem good_lift {mk : G ν → Form ν Unit} (op : UFormula S.voc → UFormula
     (hfv : ∀ ψ, (op ψ).fv = ψ.fv) (hnm : ∀ ψ, (op ψ).names = ψ.names)
     (hrel : ∀ σ₁ σ₂ φ ψ, σ₁.τ = σ₂.τ → Rel σ₁ σ₂ φ ψ → Rel σ₁ σ₂ (op φ) (op ψ))
     (hf : ∀ x i (φ : UFormula S.voc), formula N (F.mk (mk x) i) = some φ ↔ ∃ ψ, formula N x = some ψ ∧ φ = op ψ)
-    (hev : ∀ x i, F.freeEv (F.mk (mk x) i) = F.freeEv x) {E : Set String} (hinj : EvInj N E)
+    (hev : ∀ x i, F.freeEv (F.mk (mk x) i) = F.freeEv x) (hln : ∀ x i, F.letArs (F.mk (mk x) i) = F.letArs x)
+    {E : Set String} (hinj : EvInj N E)
     {f f' : G ν} {la : List (LetDef ν)} {p : String} {n : Nat} {o : G ν} (info : Unit) (h : PullGood S N f f' la)
     (hLE : ∀ d ∈ la ++ [liftDef p n (fv f') (mk f') o], d.name ∈ E)
     (hfvc : ∀ ψ : UFormula S.voc, formula N f' = some ψ → ψ.fv = {y | ∃ x ∈ fv f', N.var x = y})
@@ -251,7 +265,7 @@ theorem good_lift {mk : G ν → Form ν Unit} (op : UFormula S.voc → UFormula
   simp only [liftDef] at hE
   have hfvB : (op ψ').fv = {x | x ∈ (fv f').map N.var} := by rw [hfv, hfvc ψ' hψ, fv_list_set]
   obtain ⟨hw', hn', hfv'', hr'⟩ := lift_step (F := evs N (F.freeEv f)) (φ := op φ') _ ((fv f').map N.var) hw
-    (by rw [hnm]; exact hn) (fun σ hno => hrel _ _ _ _ (extL_τ La σ) (hr σ hno)) hfvB
+    (by rw [hnm]; exact hn) (X' := evs N (lnm (F.mk (mk f) info))) (evs_map_sub (by rw [hln]; exact fun _ h => h)) (fun σ hno => hrel _ _ _ _ (extL_τ La σ) (hr σ hno)) hfvB
     (by rw [hfv, hfv, hfv']) hE (by rw [hι, List.length_map])
   refine ⟨_, _, hL', formula_liftPred p n (fv f'), hfv'', ?_, ?_, hr'⟩
   · rw [hev]; exact hn'
@@ -262,7 +276,8 @@ theorem good_agg {mk : G ν → Form ν Unit} (op : UFormula S.voc → UFormula 
     (hfv : ∀ ψ ψ', (op ψ).fv = (op ψ').fv) (hnm : ∀ ψ, (op ψ).names = ψ.names)
     (hrel : ∀ σ₁ σ₂ φ ψ, ψ.fv = φ.fv → Rel σ₁ σ₂ φ ψ → Rel σ₁ σ₂ (op φ) (op ψ))
     (hf : ∀ x i (φ : UFormula S.voc), formula N (F.mk (mk x) i) = some φ ↔ ∃ ψ, formula N x = some ψ ∧ φ = op ψ)
-    (hev : ∀ x i, F.freeEv (F.mk (mk x) i) = F.freeEv x) {E : Set String} (hinj : EvInj N E)
+    (hev : ∀ x i, F.freeEv (F.mk (mk x) i) = F.freeEv x) (hln : ∀ x i, F.letArs (F.mk (mk x) i) = F.letArs x)
+    {E : Set String} (hinj : EvInj N E)
     {f f' : G ν} {la : List (LetDef ν)} {p : String} {n : Nat} {o : G ν} (info : Unit) (h : PullGood S N f f' la)
     (hLE : ∀ d ∈ la ++ [liftDef p n (fv (F.mk (mk f) info)) (mk f') o], d.name ∈ E)
     (hfvc : ∀ φ : UFormula S.voc, formula N (F.mk (mk f) info) = some φ →
@@ -284,7 +299,8 @@ theorem good_agg {mk : G ν → Form ν Unit} (op : UFormula S.voc → UFormula 
   have hfvB : (op ψ').fv = {x | x ∈ (fv (F.mk (mk f) info)).map N.var} := by
     rw [hfv ψ' φ', hφfv, fv_list_set]
   obtain ⟨hw', hn', hfv'', hr'⟩ := lift_step (F := evs N (F.freeEv f)) (φ := op φ') _ _ hw
-    (by rw [hnm]; exact hn) (fun σ hno => hrel _ _ _ _ hfv' (hr σ hno)) hfvB
+    (by rw [hnm]; exact hn) (X' := evs N (lnm (F.mk (mk f) info))) (evs_map_sub (by rw [hln]; exact fun _ h => h))
+    (fun σ hno => hrel _ _ _ _ hfv' (hr σ hno)) hfvB
     (hfv φ' ψ') hE (by rw [hι, List.length_map])
   refine ⟨_, _, hL', formula_liftPred p n _, hfv'', ?_, ?_, hr'⟩
   · rw [hev]; exact hn'
@@ -343,7 +359,9 @@ theorem good_since {E : Set String} (hinj : EvInj N E) {s : Side} {itv : Efc.Int
     rw [List.map_append] at hnd; exact (List.nodup_append.1 hnd).1
   have hLE12 : ∀ d ∈ l1 ++ l2, d.name ∈ E := fun d hd => hLE d (List.mem_append_left _ hd)
   obtain ⟨hw, hn, hr⟩ := combine Set.subset_union_left Set.subset_union_right (nodup_lnames hinj hLE12 hL12 hnd12)
-    (by rw [← evs_append]; exact evs_apart hinj hLE12 hL12 hFE hap) hw1 hw2 hn1 hn2 hr1 hr2
+    (by rw [← evs_append]; exact evs_apart hinj hLE12 hL12 hFE hap) hw1 hw2 hn1 hn2
+    (X := evs N (lnm (F.mk (.since s itv f f2) info))) (evs_map_sub (List.subset_append_left _ _))
+    (evs_map_sub (List.subset_append_right _ _)) hr1 hr2
   set cols := (fv g1).filter (fv g2).contains
   have hB : formula N (dummy (.since s itv g1 g2)) = some (.since I ψ1 ψ2) :=
     formula_since.2 ⟨I, ψ1, ψ2, hI, hψ1, hψ2, rfl⟩
@@ -355,7 +373,7 @@ theorem good_since {E : Set String} (hinj : EvInj N E) {s : Side} {itv : Efc.Int
   have hfvB : (UFormula.since I ψ1 ψ2).fv = {x | x ∈ cols.map N.var} := by
     rw [fv_since, hfvc1 ψ1 hψ1, hfvc2 ψ2 hψ2, since_cols hs]
   obtain ⟨hw', hn', hfv'', hr'⟩ := lift_step (φ := .since I φ1 φ2) (B := .since I ψ1 ψ2) _ (cols.map N.var) hw hn
-    (fun σ hno => rel_since (extL_τ _ σ) (hr σ hno).1 (hr σ hno).2) hfvB
+    (X' := evs N (lnm (F.mk (.since s itv f f2) info))) (fun _ h => h) (fun σ hno => rel_since (extL_τ _ σ) (hr σ hno).1 (hr σ hno).2) hfvB
     (by rw [fv_since, fv_since, hfv1, hfv2]) hE (by rw [hι, List.length_map])
   exact ⟨_, _, hL, formula_liftPred "Since" n cols, hfv'', hn', hw', hr'⟩
 
@@ -389,7 +407,8 @@ theorem good_flet {E0 : Set String} (hinj : EvInj N E0) {e : String} {ty : Enfty
     (hnd : ((la ++ userDef e ty vars a' :: lb).map (·.name)).Nodup)
     (hap : ∀ d ∈ la ++ userDef e ty vars a' :: lb, d.name ∉ F.freeEv (F.mk (.flet e ty vars a b) info))
     (hLE : ∀ d ∈ la ++ userDef e ty vars a' :: lb, d.name ∈ E0)
-    (hFE : ∀ s ∈ F.freeEv (F.mk (.flet e ty vars a b) info), s ∈ E0) :
+    (hFE : ∀ s ∈ F.freeEv (F.mk (.flet e ty vars a b) info), s ∈ E0)
+    (hlnE : ∀ s ∈ lnm b, s ∈ E0) (hnb : e ∉ lnm b) :
     PullGood S N (.mk (.flet e ty vars a b) info) g
       (la ++ userDef e ty vars a' :: lb) := by
   intro φ hφ
@@ -456,9 +475,23 @@ theorem good_flet {E0 : Set String} (hinj : EvInj N E0) {e : String} {ty : Enfty
       · exact .inr rfl
       · exact .inl (.inl hx)
   · intro σ hno v hv i
-    have hnoA : NoEv σ (lnames La) := fun j ev hev he => hno j ev hev ((hmemL _).2 (.inl he))
-    have hnoB : NoEv σ (lnames Lb) := fun j ev hev he => hno j ev hev ((hmemL _).2 (.inr (.inr he)))
-    have hnoB' := noEv_extend hnoB E hEb xs A.fv (fun v' j => A.sat σ v' j)
+    have hsa : evs N (lnm a) ⊆ evs N (lnm (F.mk (.flet e ty vars a b) info)) :=
+      evs_map_sub (fun p hp => List.mem_cons_of_mem _ (List.mem_append_left _ hp))
+    have hsb : evs N (lnm b) ⊆ evs N (lnm (F.mk (.flet e ty vars a b) info)) :=
+      evs_map_sub (fun p hp => List.mem_cons_of_mem _ (List.mem_append_right _ hp))
+    have hnoA : NoEv σ (lnames La ∪ evs N (lnm a)) := fun j ev hev he => hno j ev hev (by
+      rcases he with he | he
+      · exact .inl ((hmemL _).2 (.inl he))
+      · exact .inr (hsa he))
+    have hnoB : NoEv σ (lnames Lb ∪ evs N (lnm b)) := fun j ev hev he => hno j ev hev (by
+      rcases he with he | he
+      · exact .inl ((hmemL _).2 (.inr (.inr he)))
+      · exact .inr (hsb he))
+    have hEb' : E ∉ lnames Lb ∪ evs N (lnm b) := by
+      rintro (h | ⟨s, hs, hse⟩)
+      · exact hEb h
+      · exact hnb (hinj _ (hlnE s hs) _ heE hse ▸ hs)
+    have hnoB' := noEv_extend hnoB E hEb' xs A.fv (fun v' j => A.sat σ v' j)
     have hag := flet_agree La σ E xs hfvA (hrA σ hnoA)
     have hag' := hag.mono (G' := evs N (F.freeEv b) ∪ lnames Lb) (by
       rintro x (hx | hx)
@@ -556,8 +589,10 @@ theorem good_exists {E : Set String} (hinj : EvInj N E) {x : ν} {f b' : G ν} {
   have hφfv := hfvc _ hφ
   have hfvB : (exB ys ψb).fv = {z | z ∈ (fv form).map N.var} := by
     rw [fv_exB, hfvb, ← fv_exB, hφfv, fv_list_set]
+  have hlnq : F.letArs (allExists form).2.getLast! = F.letArs form :=
+    allExists_inv F.letArs (fun _ _ _ => rfl) _ hne
   obtain ⟨hw', hn', hfv'', hr'⟩ := lift_step (φ := exB ys φb) (B := exB ys ψb) _ ((fv form).map N.var) hwb
-    (by rw [names_exB]; exact hnb) (fun σ hno => rel_exB ys (hrb σ hno)) hfvB
+    (by rw [names_exB]; exact hnb) (X' := evs N (lnm form)) (evs_map_sub (by rw [hlnq]; exact fun _ h => h)) (fun σ hno => rel_exB ys (hrb σ hno)) hfvB
     (by rw [fv_exB, fv_exB, hfvb]) hE (by rw [hι, List.length_map])
   exact ⟨_, _, hL, formula_liftPred "Exists" n1 (fv form), hfv'', hn', hw', hr'⟩
 
@@ -624,9 +659,11 @@ theorem good_forall {x : ν} {f g : G ν} {lets : List (LetDef ν)} (info : Unit
   obtain ⟨L, ψ, hL, hψ, hfv, hnm, hw, hr⟩ := h φ' h'
   have hev : F.freeEv (forallForm x f) = F.freeEv (F.mk (.forall x f) info) :=
     forallForm_inv F.freeEv (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) x f info
+  have hln : F.letArs (forallForm x f) = F.letArs (F.mk (.forall x f) info) :=
+    forallForm_inv F.letArs (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) x f info
   rw [hev] at hnm hw
   exact ⟨L, ψ, hL, hψ, hfv.trans he.1, hnm, hw,
-    fun σ hno => rel_equiv (fun v i => he.2 σ v i) he.1 (hr σ hno)⟩
+    fun σ hno => rel_equiv (fun v i => he.2 σ v i) he.1 (hr σ (by simp only [lnm, hln]; exact hno))⟩
 
 /-- **A list pulled element by element.** -/
 def ListGood (S : EnfflashCore.Sem V) (N : Names ν V) (fs fs' : List (G ν)) (lets : List (LetDef ν)) : Prop :=
@@ -634,7 +671,7 @@ def ListGood (S : EnfflashCore.Sem V) (N : Names ν V) (fs fs' : List (G ν)) (l
     ∃ (L : List (LetB S.voc)) (ψs : List (UFormula S.voc)), letsB N lets = some L ∧
       List.Forall₂ (fun f ψ => formula N f = some ψ) fs' ψs ∧ List.Forall₂ (fun φ ψ => ψ.fv = φ.fv) φs ψs ∧
       (∀ ψ ∈ ψs, ψ.names ⊆ evs N (F.freeEvL fs) ∪ lnames L) ∧ WfL (evs N (F.freeEvL fs)) L ∧
-      ∀ σ, NoEv σ (lnames L) → List.Forall₂ (Rel (extL L σ) σ) φs ψs
+      ∀ σ, NoEv σ (lnames L ∪ evs N (lnmL fs)) → List.Forall₂ (Rel (extL L σ) σ) φs ψs
 
 theorem listGood_nil : ListGood S N [] [] [] := by
   intro φs h; cases h
@@ -678,12 +715,15 @@ theorem listGood_cons {E : Set String} (hinj : EvInj N E) {a a' : G ν} {rest re
   · exact WfL.append (hw1.mono Set.subset_union_left)
       (hw2.mono (Set.subset_union_right.trans Set.subset_union_left))
   · refine .cons ?_ ?_
-    · exact rel_widen (List.sublist_append_left L1 L2) hndL (fun e he => hapL e (.inl he)) hw1 hn1 hr1 σ hno
-    · have hno2 : NoEv σ (lnames L2) := fun j ev hev he => hno j ev hev (by rw [lnames_append]; exact .inr he)
+    · exact rel_widen (List.sublist_append_left L1 L2) hndL (fun e he => hapL e (.inl he)) hw1 hn1
+        (X' := evs N (lnmL (a :: rest))) (evs_map_sub (List.subset_append_left _ _)) hr1 σ hno
+    · have hno2 : NoEv σ (lnames L2 ∪ evs N (lnmL rest)) := hno.mono (by
+        rw [lnames_append]
+        exact Set.union_subset_union Set.subset_union_right (evs_map_sub (List.subset_append_right _ _)))
       -- widen each element
       have key : ∀ {φs' : List (UFormula S.voc)} {ψs' : List (UFormula S.voc)},
           (∀ ψ ∈ ψs', ψ.names ⊆ evs N (F.freeEvL rest) ∪ lnames L2) →
-          (∀ σ, NoEv σ (lnames L2) → List.Forall₂ (Rel (extL L2 σ) σ) φs' ψs') →
+          (∀ σ, NoEv σ (lnames L2 ∪ evs N (lnmL rest)) → List.Forall₂ (Rel (extL L2 σ) σ) φs' ψs') →
           List.Forall₂ (Rel (extL (L1 ++ L2) σ) σ) φs' ψs' := by
         intro φs' ψs' hn' hr'
         have h0 := hr' σ hno2
@@ -694,7 +734,7 @@ theorem listGood_cons {E : Set String} (hinj : EvInj N E) {a a' : G ν} {rest re
           refine .cons ?_ (ih fun ψ hψ => hn' ψ (List.mem_cons_of_mem _ hψ))
           intro v hv i
           have hag := sub_agree (List.sublist_append_right L1 L2) hndL
-            (by rw [lnames_append] at hno ⊢; exact hno) (fun e he => hapL e (.inr he)) hw2
+            (hno.mono Set.subset_union_left) (fun e he => hapL e (.inr he)) hw2
           rw [hag.sat ψ0 (hn' ψ0 List.mem_cons_self) v i]
           exact hh v hv i
       exact key hns hrs

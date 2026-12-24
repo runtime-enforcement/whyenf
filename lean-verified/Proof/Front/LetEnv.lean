@@ -117,6 +117,9 @@ theorem ext_agree : ∀ {σ₁ σ₂ : Str Voc.toSignature} {G : Set Voc.ℰ} (K
 /-- No event has a name of `E`. -/
 def NoEv (σ : Str Voc.toSignature) (E : Set Voc.ℰ) : Prop := ∀ j, ∀ ev ∈ σ.D j, ev.e ∉ E
 
+theorem NoEv.mono {σ : Str Voc.toSignature} {E E' : Set Voc.ℰ} (h : NoEv σ E) (hs : E' ⊆ E) : NoEv σ E' :=
+  fun j ev hev he => h j ev hev (hs he)
+
 theorem noEv_extend {σ : Str Voc.toSignature} {E : Set Voc.ℰ} (h : NoEv σ E) (e : Voc.ℰ) (he : e ∉ E)
     (xs : List Voc.𝕍) (X : Set Voc.𝕍) (P : Val Voc → ℕ → Prop) : NoEv (σ.extend e xs X P) E := by
   intro j ev hev

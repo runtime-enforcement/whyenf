@@ -1,5 +1,6 @@
 /-
-  What a successful step of `pullLetsF` (without `fixSince`) did, case by case (inversion lemmas).
+  What a successful step of `pullLetsF` (with `sub`: an inlined let is substituted) did, case by case
+  (inversion lemmas).
 -/
 import Efc.Normalize
 
@@ -8,10 +9,10 @@ open Efc
 
 variable {ν : Type} [VarLike ν]
 
-/-- A successful run of `pullLetsF`, without `fixSince`. -/
+/-- A successful run of `pullLetsF`, with `sub`. -/
 abbrev PullOk (fuel : Nat) (m : AMap (List ν × G ν)) (f : G ν) (n : Nat) (lets : List (LetDef ν)) (g : G ν)
     (n' : Nat) : Prop :=
-  pullLetsF fuel false m f n = .ok ((lets, g), n')
+  pullLetsF fuel true m f n = .ok ((lets, g), n')
 
 /-- A lifted let: its name `p ++ i`, columns `fvs` and body. -/
 def liftDef (p : String) (i : Nat) (fvs : List ν) (body : Form ν Unit) (origin : G ν) : LetDef ν :=
@@ -57,7 +58,7 @@ theorem pull_unary {f : G ν} {mk : G ν → Form ν Unit}
   rcases hmk with ⟨itv, hm⟩ | ⟨itv, hm⟩ | ⟨itv, hm⟩ | ⟨s, hm⟩ | hm <;>
   · simp only [hm] at h ⊢
     pull_unfold h
-    rcases h1 : pullLetsF k false m f n with e | ⟨⟨l, g'⟩, n''⟩
+    rcases h1 : pullLetsF k true m f n with e | ⟨⟨l, g'⟩, n''⟩
     · simp [h1, bind, StateT.bind, Except.bind] at h
     · simp [h1, bind, StateT.bind, Except.bind, pure, StateT.pure, Except.pure] at h
       obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
@@ -71,9 +72,9 @@ theorem pull_binary {f f2 : G ν} {mk : G ν → G ν → Form ν Unit}
   rcases hmk with ⟨s, itv, hm⟩ | ⟨s, hm⟩ <;>
   · simp only [hm] at h ⊢
     pull_unfold h
-    rcases h1 : pullLetsF k false m f n with e | ⟨⟨l1, g1⟩, n1⟩
+    rcases h1 : pullLetsF k true m f n with e | ⟨⟨l1, g1⟩, n1⟩
     · simp [h1, bind, StateT.bind, Except.bind] at h
-    · rcases h2 : pullLetsF k false m f2 n1 with e | ⟨⟨l2, g2⟩, n2⟩
+    · rcases h2 : pullLetsF k true m f2 n1 with e | ⟨⟨l2, g2⟩, n2⟩
       · simp [h1, h2, bind, StateT.bind, Except.bind] at h
       · simp [h1, h2, bind, StateT.bind, Except.bind, pure, StateT.pure, Except.pure] at h
         obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
@@ -88,7 +89,7 @@ theorem pull_lift {f : G ν} {mk : G ν → Form ν Unit} {p : String}
   rcases hmk with ⟨⟨itv, hm⟩, rfl⟩ | ⟨⟨itv, hm⟩, rfl⟩ | ⟨⟨itv, hm⟩, rfl⟩ <;>
   · simp only [hm] at h ⊢
     pull_unfold h
-    rcases h1 : pullLetsF k false m f n with e | ⟨⟨l, g'⟩, n1⟩
+    rcases h1 : pullLetsF k true m f n with e | ⟨⟨l, g'⟩, n1⟩
     · simp [h1, bind, StateT.bind, Except.bind] at h
     · simp [h1, bind, StateT.bind, Except.bind, pure, StateT.pure, Except.pure, get, getThe,
         MonadStateOf.get, StateT.get, set, StateT.set, MonadStateOf.set] at h
@@ -106,7 +107,7 @@ theorem pull_aggL {f : G ν} {mk : G ν → Form ν Unit} {p : String}
   rcases hmk with ⟨⟨s, op, t, gs, hm⟩, rfl⟩ | ⟨⟨s, op, t, gs, hm⟩, rfl⟩ <;>
   · simp only [hm] at h ⊢
     pull_unfold h
-    rcases h1 : pullLetsF k false m f n with e | ⟨⟨l, g'⟩, n1⟩
+    rcases h1 : pullLetsF k true m f n with e | ⟨⟨l, g'⟩, n1⟩
     · simp [h1, bind, StateT.bind, Except.bind] at h
     · simp [h1, bind, StateT.bind, Except.bind, pure, StateT.pure, Except.pure, get, getThe,
         MonadStateOf.get, StateT.get, set, StateT.set, MonadStateOf.set] at h
@@ -121,10 +122,9 @@ theorem pull_since {f f2 : G ν} {s : Side} {itv : Interval}
         (.mk (.since s itv f f2) info)] ∧
       g = liftPred "Since" n2 ((fv g1).filter (fv g2).contains) := by
   pull_unfold h
-  simp only [Bool.false_and, Bool.false_eq_true, if_false] at h
-  rcases h1 : pullLetsF k false m f n with e | ⟨⟨l1, g1⟩, n1⟩
+  rcases h1 : pullLetsF k true m f n with e | ⟨⟨l1, g1⟩, n1⟩
   · simp [h1, bind, StateT.bind, Except.bind] at h
-  · rcases h2 : pullLetsF k false m f2 n1 with e | ⟨⟨l2, g2⟩, n2⟩
+  · rcases h2 : pullLetsF k true m f2 n1 with e | ⟨⟨l2, g2⟩, n2⟩
     · simp [h1, h2, bind, StateT.bind, Except.bind] at h
     · by_cases hs : setEq (fv g1) (fv g2) = true
       · simp [h1, h2, hs, bind, StateT.bind, Except.bind, pure, StateT.pure, Except.pure, get, getThe,
@@ -141,15 +141,19 @@ theorem pull_flet {a b : G ν} {e : String} {ty : Enftype} {vars : List (ν × O
         ∃ lb, PullOk k m b n1 lb g n' ∧
           lets = la ++ { name := e, enftype := some ty, args := vars, body := a', origin := a' } :: lb) ∨
        ((Enftype.isSuppressable ty || Enftype.isCausable ty || decide (height a' > 1)) = false ∧
-        ∃ lb, PullOk k (m.set e (vars.map (·.1), a')) b n1 lb g n' ∧ lets = la ++ lb)) := by
+        F.isAtomPred a' = true ∧ setEq (fv a') (vars.map (·.1)) = true ∧ (F.freeEv a').contains e = false ∧
+        (F.letNames b).contains e = false ∧
+        (F.freeEv a').all (fun r => (F.freeEv a).contains r || la.any (·.name == r)) = true ∧
+        (F.letNames b).any (fun r => (F.freeEv a').contains r || la.any (·.name == r)) = false ∧
+        ∃ b1 lb, subE e (vars.map (·.1)) a' b = .ok b1 ∧ PullOk k m b1 n1 lb g n' ∧ lets = la ++ lb)) := by
   pull_unfold h
-  rcases h1 : pullLetsF k false m a n with err | ⟨⟨la, a'⟩, n1⟩
+  rcases h1 : pullLetsF k true m a n with err | ⟨⟨la, a'⟩, n1⟩
   · simp [h1, bind, StateT.bind, Except.bind] at h
   · refine ⟨la, a', n1, h1, ?_⟩
     by_cases hc : (Enftype.isSuppressable ty || Enftype.isCausable ty || decide (height a' > 1)) = true
     · left; refine ⟨hc, ?_⟩
       simp only [h1, hc, bind, StateT.bind, Except.bind, if_true] at h
-      rcases h2 : pullLetsF k false m b n1 with err | ⟨⟨lb, b'⟩, n2⟩
+      rcases h2 : pullLetsF k true m b n1 with err | ⟨⟨lb, b'⟩, n2⟩
       · simp [h2, Except.bind] at h
       · simp [h2, Except.bind, pure, StateT.pure, Except.pure] at h
         obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
@@ -157,12 +161,52 @@ theorem pull_flet {a b : G ν} {e : String} {ty : Enftype} {vars : List (ν × O
     · right
       simp only [Bool.not_eq_true] at hc
       refine ⟨hc, ?_⟩
-      simp only [h1, hc, bind, StateT.bind, Except.bind, Bool.false_eq_true, if_false] at h
-      rcases h2 : pullLetsF k false (m.set e (vars.map (·.1), a')) b n1 with err | ⟨⟨lb, b'⟩, n2⟩
-      · simp [h2, Except.bind] at h
-      · simp [h2, Except.bind, pure, StateT.pure, Except.pure] at h
-        obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
-        exact ⟨lb, h2, rfl⟩
+      simp only [h1, hc, bind, StateT.bind, Except.bind, Bool.false_eq_true, if_false, if_true] at h
+      by_cases h0 : F.isAtomPred a' = false
+      · simp [h0, throw, throwThe, MonadExceptOf.throw, StateT.lift, StateT.bind, Except.bind, bind] at h
+      simp only [Bool.not_eq_false] at h0
+      by_cases hs : setEq (fv a') (vars.map (·.1)) = false
+      · simp [h0, hs, throw, throwThe, MonadExceptOf.throw, StateT.lift, StateT.bind, Except.bind, bind,
+          pure, StateT.pure, Except.pure] at h
+      simp only [Bool.not_eq_false] at hs
+      by_cases he : ((F.freeEv a').contains e || (F.letNames b).contains e) = true
+      · have he' : e ∈ F.freeEv a' ∨ e ∈ F.letNames b := by simpa using he
+        simp [h0, hs, he', throw, throwThe, MonadExceptOf.throw, StateT.lift, StateT.bind, Except.bind, bind,
+          pure, StateT.pure, Except.pure] at h
+      have he' : ¬ (e ∈ F.freeEv a' ∨ e ∈ F.letNames b) := by simpa using he
+      by_cases hq : (F.freeEv a').all (fun r => (F.freeEv a).contains r || la.any (·.name == r)) = false
+      · have hq' : ∃ x, x ∈ F.freeEv a' ∧ ¬x ∈ F.freeEv a ∧ ∀ (x_1 : LetDef ν), x_1 ∈ la → ¬x_1.name = x := by
+          simpa using hq
+        simp [h0, hs, he', hq', throw, throwThe, MonadExceptOf.throw, StateT.lift, StateT.bind, Except.bind, bind,
+          pure, StateT.pure, Except.pure] at h
+      simp only [Bool.not_eq_false] at hq
+      have hq' : ¬ ∃ x, x ∈ F.freeEv a' ∧ ¬x ∈ F.freeEv a ∧ ∀ (x_1 : LetDef ν), x_1 ∈ la → ¬x_1.name = x := by
+        rintro ⟨x, hx, hn, hall⟩
+        have := List.all_eq_true.1 hq x hx
+        simp only [Bool.or_eq_true, List.contains_iff_mem, List.any_eq_true, beq_iff_eq] at this
+        rcases this with h' | ⟨y, hy, hye⟩
+        · exact hn h'
+        · exact hall y hy hye
+      by_cases hl : (F.letNames b).any (fun r => (F.freeEv a').contains r || la.any (·.name == r)) = true
+      · have hl' := hl
+        simp only [List.any_eq_true, Bool.or_eq_true, List.contains_iff_mem, beq_iff_eq] at hl'
+        simp [h0, hs, he', hq', hl', throw, throwThe, MonadExceptOf.throw, StateT.lift, StateT.bind, Except.bind, bind,
+          pure, StateT.pure, Except.pure] at h
+      have hl' := hl
+      simp only [List.any_eq_true, Bool.or_eq_true, List.contains_iff_mem, beq_iff_eq, Bool.not_eq_true] at hl'
+      simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at he hl
+      refine ⟨h0, hs, he.1, he.2, hq, hl, ?_⟩
+      cases hb : subE e (vars.map (·.1)) a' b with
+      | error err =>
+        simp [h0, hs, he', hq', hl', hb, StateT.lift, StateT.bind, StateT.pure, Except.bind, Except.pure, bind, pure] at h
+      | ok b1 =>
+        rcases h2 : pullLetsF k true m b1 n1 with err | ⟨⟨lb, b'⟩, n2⟩
+        · simp [h0, hs, he', hq', hl', hb, h2, bind, StateT.bind, StateT.lift, Except.bind, pure, StateT.pure, Except.pure,
+            Functor.map, Except.map] at h
+        · simp [h0, hs, he', hq', hl', hb, h2, bind, StateT.bind, StateT.lift, Except.bind, pure, StateT.pure, Except.pure,
+            Functor.map, Except.map] at h
+          obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
+          exact ⟨b1, lb, rfl, h2, rfl⟩
 
 theorem pull_exists {f : G ν} {x : ν} (h : PullOk (k + 1) m (.mk (.exists x f) info) n lets g n') :
     ((fv f).contains x = false ∧ PullOk k m f n lets g n') ∨
@@ -247,7 +291,7 @@ theorem pull_list {fs : List (G ν)} {s : Side} {mk : Side → List (G ν) → F
       obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
       refine ⟨fs', pull_foldr _ ?_ fs n ls fs' n1 hv, rfl⟩
       intro a acc n0 r hr
-      rcases h1 : pullLetsF k false m a n0 with e | ⟨⟨la, a'⟩, n2⟩
+      rcases h1 : pullLetsF k true m a n0 with e | ⟨⟨la, a'⟩, n2⟩
       · simp [h1, bind, StateT.bind, Except.bind] at hr
       · simp [h1, bind, StateT.bind, Except.bind, pure, StateT.pure, Except.pure] at hr
         exact ⟨la, a', n2, h1, hr.symm⟩

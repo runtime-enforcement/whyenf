@@ -9,7 +9,7 @@ namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
 theorem endToEnd : EndToEnd := by
-  intro fs sg f0 py tnf o hb hin R S table prog kinds ws tpv hE Cau Sup Adm T hV hC hAd hcs hLN hfloat φ hφ
+  intro fs sg f0 py tnf o hb hin R S table prog kinds ws tpv hE Cau Sup Adm T hV hC hAd hcs hLN hLNi hfloat φ hφ
   unfold Fragment.inFragment at hin
   rw [hb] at hin
   simp only [Fragment.checks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hin
@@ -49,7 +49,7 @@ theorem endToEnd : EndToEnd := by
       rw [if_neg hc, hsf]; rfl
   exact readback_sound_static S table hok hV.agg hE.prog hE.rels (Check.stableOf sg l0) hflow O hstab
     hV.typed hcs hr hm Adm (N := strNames (fragNames sg f0 ⟨lf', pg', t', l0, sf0⟩) l0.operators) hlf hcf hrv hmr' hφ
-    hV.lets hLN hAd.lets hV.fns hfloat rfl hV.ops (fun x hx => hV.obls x hx true) (fun x hx => hV.obls x hx false)
+    hV.lets hLN hAd.lets hV.inl hLNi hAd.inl hV.fns hfloat rfl hV.ops (fun x hx => hV.obls x hx true) (fun x hx => hV.obls x hx false)
     hextra hL' hsf hstatic hnameOk hV.dropped rfl hE.windows T hC.eq hC.fn hnever hnamesOk hAd.rels hcmps
     hchecks hC.test hV.checks hV.tests htpA hAd.checks hC.tp htpOk hAd.tp hAd.obls hapart
 

@@ -22,13 +22,18 @@ def plainOk (sf : Load.St) (l : Core.Loaded) (lf : LFormula TVar) (f0 : TyFormul
     | none => false
 
 /-- The events `es` are numbered by the loader or listed (`relD`). -/
-def evsNum (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (pg : EF.Program) (es : List String) : Bool :=
-  es.all fun e => (sf.numbers.find (EF.san e)).isSome || (StaticCheck.relD sf sg tnf' pg).contains (EF.san e)
+def evsNum (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (pg : EF.Program) (f0 : TyFormula) (es : List String) : Bool :=
+  es.all fun e => (sf.numbers.find (EF.san e)).isSome || (StaticCheck.relD sf sg tnf' pg f0).contains (EF.san e)
+
+/-- The lets the front end pulls from `f0` and inlines are not lets of `tnf` with a polarity. -/
+def inlPolsOk (lf : LFormula TVar) (tnf : Enf.TNFormula) (f0 : TyFormula) : Bool :=
+  (frontLets true f0).all fun p => lf.lets.any (·.name == p.1) || !((EF.letPols tnf).map (·.1)).contains p.1
 
 /-- **All the name checks**, for the names `fn` of the front formula. -/
 def nameOk (sf : Load.St) (l : Core.Loaded) (sg : Sig) (pg : EF.Program) (lf : LFormula TVar) (f0 : TyFormula)
     (tnf tnf' : Enf.TNFormula) (fn : List String × List String) : Bool :=
   sanInj fn.1 && sanInj (fn.2 ++ (EF.letPols tnf).map (·.1)) &&
-    evsNum sf sg tnf' pg (fn.2 ++ (EF.letPols tnf).map (·.1)) && plainOk sf l lf f0
+    evsNum sf sg tnf' pg f0 (fn.2 ++ (EF.letPols tnf).map (·.1)) && plainOk sf l lf f0 &&
+    inlPolsOk lf tnf f0
 
 end Efc.NameCheck

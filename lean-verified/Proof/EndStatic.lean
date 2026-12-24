@@ -52,6 +52,9 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (harl : ∀ d ∈ lf.lets, S.voc.ι (N.ev d.name) = d.args.length)
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
+    (hinl : ∀ p ∈ Efc.frontLets true f0, S.voc.ι (N.ev p.1) = p.2)
+    (hLNi : ∀ p ∈ Efc.frontLets true f0, N.ev p.1 ∉ Cau)
+    (hAdmi : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLets true f0, ev.e ≠ N.ev p.1)
     {M : EFNames V} (hF : FunTyped S l) (hfloat : ∀ a b : Float, a.toBits = b.toBits → a = b)
     (hNM : N = strNames M l.operators)
     (hops : ∀ k k' : U32, l.operators[k.val]? = l.operators[k'.val]? → (l.operators[k.val]?).isSome →
@@ -64,8 +67,8 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (hnameOk : NameCheck.nameOk sf l sg pg lf f0 tnf tnf' (Efc.frontNames true f0) = true)
     (hιD : ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
       ∀ a, Dropped (pg.items.map EF.Item.defName) items a →
-        S.voc.ι (toU32 (StaticCheck.staticOff sf sg tnf' pg a.name)) = a.params.length)
-    (hM : M = mkNames sf (StaticCheck.staticOff sf sg tnf' pg) (StaticCheck.staticYs sf sg tnf' lf f0))
+        S.voc.ι (toU32 (StaticCheck.staticOff sf sg tnf' pg f0 a.name)) = a.params.length)
+    (hM : M = mkNames sf (StaticCheck.staticOff sf sg tnf' pg f0) (StaticCheck.staticYs sf sg tnf' lf f0))
     
     
     
@@ -105,7 +108,17 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
   have hsf' : sf' = sf := by rw [hsf] at hrun'; cases hrun'; rfl
   subst hsf'
   simp only [NameCheck.nameOk, Bool.and_eq_true] at hnameOk
-  obtain ⟨⟨⟨hsan1, hsan2⟩, hnum⟩, hplain⟩ := hnameOk
+  obtain ⟨⟨⟨⟨hsan1, hsan2⟩, hnum⟩, hplain⟩, hipols⟩ := hnameOk
+  have hpi : ∀ p ∈ Efc.frontLetsAt fs true f0, p.1 ∈ lf.lets.map (·.name) ∨
+      p.1 ∉ (Efc.EF.letPols tnf).map (·.1) := by
+    intro p hp
+    have := List.all_eq_true.1 hipols p (Front.frontLetsAt_sub p hp)
+    simp only [Bool.or_eq_true, List.any_eq_true, beq_iff_eq] at this
+    rcases this with ⟨d, hd, hde⟩ | h
+    · exact .inl (List.mem_map.2 ⟨d, hd, hde⟩)
+    · refine .inr fun hm => ?_
+      simp only [Bool.not_eq_true'] at h
+      rw [List.contains_iff_mem.2 hm] at h; cases h
   have hvar0 : Front.VarInj N {x | x ∈ (Efc.frontNames true f0).1} := by
     subst hNM hM
     exact names_var hoksf h5 (fun x hx => mem_ys (mem_cand_front hx)) hsan1
@@ -136,7 +149,9 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
         simp only [numOfF, hq]; exact toU32_val (by have := num_lt hoksf hq; have := h3 ""; have := h4 ""; omega)
       exact plain_num S table hok hA hp hk hval (fun d hd e => hdefs d hd e) hkind htp
   refine readback_sound_c2 S table hok hA hp hk stable hflow O hstab hι hcs hr hm Adm hvar hev hlf hcf hrv hmr hφ
-    harl hn hLN hAdm (fun hρ _ hall => readback_arity S table hok hA hp hk hι hchecks htpA hTest hιC hιT hρ hall) hF hfloat hNM hops har har' hextra hL hsf hM h1 h2 h3 h4 h5 h6 h7 h8
+    harl hn hLN hAdm (fun p hp => hinl p (Front.frontLetsAt_sub p hp)) hpi
+    (fun p hp => hLNi p (Front.frontLetsAt_sub p hp)) (fun ρ hρ k ev hev p hp => hAdmi ρ hρ k ev hev p (Front.frontLetsAt_sub p hp))
+    (fun hρ _ hall => readback_arity S table hok hA hp hk hι hchecks htpA hTest hιC hιT hρ hall) hF hfloat hNM hops har har' hextra hL hsf hM h1 h2 h3 h4 h5 h6 h7 h8
     (by subst hNM hM; exact static_events hev' (fun x => rfl) hφ) hw h10 h11 (static_stage hstatic hιD)
     T heq hfn ?_ hapart h13 h14
   intro ρ hρ hadm hall

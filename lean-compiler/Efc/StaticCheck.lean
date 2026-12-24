@@ -65,15 +65,17 @@ def csNames (tnf' : Enf.TNFormula) : List String :=
   tnf'.letNames.flatMap fun x => [EF.san ("Cau_" ++ x), EF.san ("Sup_" ++ x)]
 
 /-- The relation names of the compiled and of the kept items, and the lets' obligations, that
-    the loader does not number. -/
-def relD (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (pg : EF.Program) : List String :=
+    the loader does not number, then the event names of the front end of `f0` it does not number
+    (such as those of the lets `pullLets` inlines). -/
+def relD (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (pg : EF.Program) (f0 : TyFormula) : List String :=
   ((match EF.compileStages sg tnf' with
     | .ok (items, _, _) => itemRelNames items ++ itemRelNames pg.items
-    | .error _ => []) ++ csNames tnf').filter fun n => (sf.numbers.find n).isNone
+    | .error _ => []) ++ csNames tnf' ++ (frontNames true f0).2.map EF.san).filter
+      fun n => (sf.numbers.find n).isNone
 
 /-- Their numbers: from `sf.names.size` up, in order; all others share the next one. -/
-def staticOff (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (pg : EF.Program) (s : String) : Nat :=
-  sf.names.size + (relD sf sg tnf' pg).idxOf s
+def staticOff (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (pg : EF.Program) (f0 : TyFormula) (s : String) : Nat :=
+  sf.names.size + (relD sf sg tnf' pg f0).idxOf s
 
 /-- The variable names that the proofs ask to be numbered apart. -/
 def ysCand (sg : Sig) (tnf' : Enf.TNFormula) (lf : LFormula TVar) (f0 : TyFormula) : List String :=
@@ -124,11 +126,11 @@ def droppedOk (sf : Load.St) (pg : EF.Program) (items : List EF.Item) : Bool :=
     | _ => true
 
 /-- The checks on the compilation: dropped lets unnumbered, `staticOff` below `2³²`. -/
-def stagesOk (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (pg : EF.Program) : Bool :=
+def stagesOk (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (pg : EF.Program) (f0 : TyFormula) : Bool :=
   (match EF.compileStages sg tnf' with
     | .ok (items, _, _) => droppedOk sf pg items
     | .error _ => true) &&
-  decide (sf.names.size + (relD sf sg tnf' pg).length < 2 ^ 32)
+  decide (sf.names.size + (relD sf sg tnf' pg f0).length < 2 ^ 32)
 
 /-- The listed variables fit between the loader's variables and its wildcards. -/
 def varsOk (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (lf : LFormula TVar) (f0 : TyFormula) : Bool :=
@@ -138,7 +140,7 @@ def varsOk (sf : Load.St) (sg : Sig) (tnf' : Enf.TNFormula) (lf : LFormula TVar)
 def staticOk (sf : Load.St) (l : Core.Loaded) (pg : EF.Program) (sg : Sig) (tnf' : Enf.TNFormula)
     (lf : LFormula TVar) (f0 : TyFormula) : Bool :=
   ordersOk sf && callsOk sf && tpOk sf && eventsOk sf lf f0 && windowsOk l &&
-    stagesOk sf sg tnf' pg && varsOk sf sg tnf' lf f0
+    stagesOk sf sg tnf' pg f0 && varsOk sf sg tnf' lf f0
 
 end StaticCheck
 end Efc

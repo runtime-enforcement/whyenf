@@ -2,7 +2,7 @@
   **The static facts of the end theorem** (`readback_sound_c2`): the hypotheses on the loader's
   final state `sf` and on the numbering of the names the loader does not number, from the
   decidable checks of `Efc/StaticCheck.lean` (`staticOk`), with that numbering fixed:
-  `off := staticOff sf sg tnf' pg` and `Ys := staticYs sf sg tnf' lf f0`.
+  `off := staticOff sf sg tnf' pg f0` and `Ys := staticYs sf sg tnf' lf f0`.
 -/
 import Efc.StaticCheck
 import Proof.Compiler.C2
@@ -96,21 +96,32 @@ theorem mem_cand_stages {sg : Efc.Sig} {tnf' : Enf.TNFormula} {lf : Efc.LFormula
   rw [hst]
   exact List.mem_append_right _ hx
 
-theorem relD_eq {sf : Load.St} {sg : Efc.Sig} {tnf' : Enf.TNFormula} {pg : EF.Program} {items : List EF.Item}
+theorem relD_eq {sf : Load.St} {sg : Efc.Sig} {tnf' : Enf.TNFormula} {pg : EF.Program} {f0 : Efc.TyFormula} {items : List EF.Item}
     {pc : List (List EF.RuleDef)} {known : List String}
     (hst : EF.compileStages sg tnf' = .ok (items, pc, known)) :
-    relD sf sg tnf' pg =
-      (itemRelNames items ++ itemRelNames pg.items ++ StaticCheck.csNames tnf').filter
+    relD sf sg tnf' pg f0 =
+      (itemRelNames items ++ itemRelNames pg.items ++ StaticCheck.csNames tnf' ++
+        (Efc.frontNames true f0).2.map EF.san).filter
         fun n => (sf.numbers.find n).isNone := by
   unfold StaticCheck.relD; rw [hst]; rfl
 
-theorem mem_relD_cs {sf : Load.St} {sg : Efc.Sig} {tnf' : Enf.TNFormula} {pg : EF.Program} {n : String}
-    (hn : n ∈ StaticCheck.csNames tnf') : (sf.numbers.find n).isSome ∨ n ∈ relD sf sg tnf' pg := by
+theorem mem_relD_cs {sf : Load.St} {sg : Efc.Sig} {tnf' : Enf.TNFormula} {pg : EF.Program} {f0 : Efc.TyFormula} {n : String}
+    (hn : n ∈ StaticCheck.csNames tnf') : (sf.numbers.find n).isSome ∨ n ∈ relD sf sg tnf' pg f0 := by
   by_cases h : (sf.numbers.find n).isSome
   · exact .inl h
   · refine .inr ?_
     unfold StaticCheck.relD
-    exact List.mem_filter.2 ⟨List.mem_append_right _ hn, by simpa using h⟩
+    exact List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_append_right _ hn), by simpa using h⟩
+
+/-- The event names of the front end are numbered by the loader or listed. -/
+theorem mem_relD_front {sf : Load.St} {sg : Efc.Sig} {tnf' : Enf.TNFormula} {pg : EF.Program} {f0 : Efc.TyFormula}
+    {n : String} (hn : n ∈ (Efc.frontNames true f0).2) :
+    (sf.numbers.find (EF.san n)).isSome ∨ EF.san n ∈ relD sf sg tnf' pg f0 := by
+  by_cases h : (sf.numbers.find (EF.san n)).isSome
+  · exact .inl h
+  · refine .inr ?_
+    unfold StaticCheck.relD
+    exact List.mem_filter.2 ⟨List.mem_append_right _ (List.mem_map_of_mem hn), by simpa using h⟩
 
 /-! ### Windows -/
 
@@ -138,24 +149,24 @@ theorem windows_some {l : Efc.Core.Loaded} (h : StaticCheck.windowsOk l = true) 
 /-! ### The bundle -/
 
 /-- **The static facts**, in the shapes of `readback_sound_c2`'s hypotheses, from `staticOk`,
-    with `off := staticOff sf sg tnf' pg` and `Ys := staticYs sf sg tnf' lf f0`. -/
+    with `off := staticOff sf sg tnf' pg f0` and `Ys := staticYs sf sg tnf' lf f0`. -/
 theorem static_facts {pg : EF.Program} {l : Efc.Core.Loaded} {sf : Load.St} {sg : Efc.Sig}
     {tnf' : Enf.TNFormula} {lf : Efc.LFormula Efc.TVar} {f0 : Efc.TyFormula}
     (hc : StaticCheck.staticOk sf l pg sg tnf' lf f0 = true) :
     (∀ n o, sf.orders.find n = some o → (sf.numbers.find n).isSome ∧ EF.isIdent n = true) ∧
-    sf.calls.size < 2 ^ 32 ∧ (∀ s, sf.names.size ≤ staticOff sf sg tnf' pg s) ∧
-    (∀ s, staticOff sf sg tnf' pg s < 2 ^ 32) ∧
+    sf.calls.size < 2 ^ 32 ∧ (∀ s, sf.names.size ≤ staticOff sf sg tnf' pg f0 s) ∧
+    (∀ s, staticOff sf sg tnf' pg f0 s < 2 ^ 32) ∧
     sf.nvars + (staticYs sf sg tnf' lf f0).length < sf.fresh ∧
     ((sf.vars.find "_start").isSome ∨ "_start" ∈ staticYs sf sg tnf' lf f0) ∧
     (sf.numbers.find "_tp").isSome ∧ sf.orders.find "_tp" = none ∧
     (∃ ws, l.windows.mapM liftWindow = some ws) ∧
-    (∀ s ∈ relD sf sg tnf' pg, ∀ s', s' ≠ s → staticOff sf sg tnf' pg s' ≠ staticOff sf sg tnf' pg s) ∧
+    (∀ s ∈ relD sf sg tnf' pg f0, ∀ s', s' ≠ s → staticOff sf sg tnf' pg f0 s' ≠ staticOff sf sg tnf' pg f0 s) ∧
     (∀ x ∈ tnf'.letNames,
-      ((sf.numbers.find (EF.san ("Cau_" ++ x))).isSome ∨ EF.san ("Cau_" ++ x) ∈ relD sf sg tnf' pg) ∧
-      ((sf.numbers.find (EF.san ("Sup_" ++ x))).isSome ∨ EF.san ("Sup_" ++ x) ∈ relD sf sg tnf' pg)) ∧
+      ((sf.numbers.find (EF.san ("Cau_" ++ x))).isSome ∨ EF.san ("Cau_" ++ x) ∈ relD sf sg tnf' pg f0) ∧
+      ((sf.numbers.find (EF.san ("Sup_" ++ x))).isSome ∨ EF.san ("Sup_" ++ x) ∈ relD sf sg tnf' pg f0)) ∧
     (∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
       (∀ s ∈ (itemRelNames items ++ itemRelNames pg.items).filter (fun n => (sf.numbers.find n).isNone),
-        ∀ s', s' ≠ s → staticOff sf sg tnf' pg s' ≠ staticOff sf sg tnf' pg s) ∧
+        ∀ s', s' ≠ s → staticOff sf sg tnf' pg f0 s' ≠ staticOff sf sg tnf' pg f0 s) ∧
       (∀ a, Dropped (pg.items.map EF.Item.defName) items a → sf.numbers.find a.name = none) ∧
       (∀ it ∈ items, ∀ x ∈ itemNames it, (sf.vars.find x).isSome ∨ x ∈ staticYs sf sg tnf' lf f0) ∧
       ∀ r ∈ perClause.flatten.map (EF.guardObligation known),
@@ -170,20 +181,20 @@ theorem static_facts {pg : EF.Program} {l : Efc.Core.Loaded} {sf : Load.St} {sg 
   simp only [StaticCheck.tpOk, Bool.and_eq_true, Option.isNone_iff_eq_none] at htp
   refine ⟨fun n o h => ?_, by simpa [StaticCheck.callsOk] using hcalls, fun s => Nat.le_add_right _ _,
     fun s => ?_, by simpa [StaticCheck.varsOk] using hvars, mem_ys mem_cand_start, htp.1, htp.2,
-    windows_some hwin, offD_apart sf.names.size (relD sf sg tnf' pg), fun x hx => ⟨mem_relD_cs ?_, mem_relD_cs ?_⟩, fun items perClause known hst => ⟨?_, ?_, ?_, ?_⟩,
+    windows_some hwin, offD_apart sf.names.size (relD sf sg tnf' pg f0), fun x hx => ⟨mem_relD_cs ?_, mem_relD_cs ?_⟩, fun items perClause known hst => ⟨?_, ?_, ?_, ?_⟩,
     fun k hk => mem_ys (mem_cand_fresh hk), fun d hd a ha => mem_ys (mem_cand_arg hd ha)⟩
   · have := List.all_eq_true.1 hord _ (amap_find_mem h)
     simpa using this
-  · have := List.idxOf_le_length (a := s) (l := relD sf sg tnf' pg)
-    show sf.names.size + (relD sf sg tnf' pg).idxOf s < 2 ^ 32
+  · have := List.idxOf_le_length (a := s) (l := relD sf sg tnf' pg f0)
+    show sf.names.size + (relD sf sg tnf' pg f0).idxOf s < 2 ^ 32
     omega
   · exact List.mem_flatMap.2 ⟨x, hx, by simp⟩
   · exact List.mem_flatMap.2 ⟨x, hx, by simp⟩
   · intro s hs s' hne
-    refine offD_apart sf.names.size (relD sf sg tnf' pg) s ?_ s' hne
+    refine offD_apart sf.names.size (relD sf sg tnf' pg f0) s ?_ s' hne
     rw [relD_eq hst]
     obtain ⟨h1, h2⟩ := List.mem_filter.1 hs
-    exact List.mem_filter.2 ⟨List.mem_append_left _ h1, h2⟩
+    exact List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_append_left _ h1), h2⟩
   · intro a ⟨ha, hk⟩
     rw [hst] at hdrop
     have := List.all_eq_true.1 hdrop _ ha
@@ -221,13 +232,13 @@ theorem static_stage {S : EnfflashCore.Sem V} {pg : EF.Program} {l : Efc.Core.Lo
     (hc : StaticCheck.staticOk sf l pg sg tnf' lf f0 = true)
     (hι : ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
       ∀ a, Dropped (pg.items.map EF.Item.defName) items a →
-        S.voc.ι (toU32 (staticOff sf sg tnf' pg a.name)) = a.params.length) :
+        S.voc.ι (toU32 (staticOff sf sg tnf' pg f0 a.name)) = a.params.length) :
     ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
       (∀ s ∈ (itemRelNames items ++ itemRelNames pg.items).filter (fun n => (sf.numbers.find n).isNone),
-        ∀ s', s' ≠ s → staticOff sf sg tnf' pg s' ≠ staticOff sf sg tnf' pg s) ∧
+        ∀ s', s' ≠ s → staticOff sf sg tnf' pg f0 s' ≠ staticOff sf sg tnf' pg f0 s) ∧
       (∀ a, Dropped (pg.items.map EF.Item.defName) items a → sf.numbers.find a.name = none) ∧
       (∀ a, Dropped (pg.items.map EF.Item.defName) items a →
-        S.voc.ι (toU32 (staticOff sf sg tnf' pg a.name)) = a.params.length) ∧
+        S.voc.ι (toU32 (staticOff sf sg tnf' pg f0 a.name)) = a.params.length) ∧
       (∀ it ∈ items, ∀ x ∈ itemNames it, (sf.vars.find x).isSome ∨ x ∈ staticYs sf sg tnf' lf f0) ∧
       ∀ r ∈ perClause.flatten.map (EF.guardObligation known),
         ∀ x ∈ ruleOut r ++ hostVars r.trigger, (sf.vars.find x).isSome ∨ x ∈ staticYs sf sg tnf' lf f0 :=

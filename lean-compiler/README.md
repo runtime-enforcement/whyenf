@@ -456,8 +456,11 @@ the fragment. `efc pull-stats` lists what `pullLets` meets in the formula before
 fragment, `◆` (31 programs), `S` (25), `∃` (47) and `∀` (66) subformulas pulled into lets, user lets
 (14), `pred'`/`flet'` (6), never a `●`. `pullChecks` then checks what the proof of `pullLets`
 (`pull_sem`) needs: (`fixSince` is now the pass `fixS` before it, proved), no `pred'`/`flet'` and no aggregation before it, one type per
-variable name, no free variable, a let with a type for each `flet` (`fletCount`; no let inlined),
-distinct let names that are not free event names (`F.freeEv`), and `passOk` for the `acSimplify`
+variable name, no free variable, distinct let names in the formula, that the run of `pullLets`
+that substitutes the lets it inlines (`pullLets true`, the run `lformula` takes through
+`pullLetsRun` when it succeeds) succeeds (it inlines only a let whose pulled body is an event of
+variables and constants, used with variables and constants), distinct kept let names that are not
+free event names (`F.freeEv`), and `passOk` for the `acSimplify`
 of the pulled formula and of each let's body. `pullLets` has fuel (`pullLetsF`, `1000 + 16 ·
 height`; same output). 79 of the 188 programs pass all the checks (7 fewer: `pred'`/`flet'` or an
 inlined let). `lformulaChecked` finally checks `cleanOk`: in the returned formula and let bodies,
@@ -517,3 +520,15 @@ formula, and `rebuildNow` asks no obligation of an aggregation switch that is on
 no recipe: its relation is computed). `aggOpOf` names the engine's operator of an aggregation.
 `Form.occs` now lists the predicates of an aggregated formula with both polarities (an
 aggregation is neither monotone nor antitone). Fragment 120 of 191.
+
+Inlined lets: `lformula` and `frontStages` run `pullLetsRun`, the run of `pullLets` that
+substitutes the lets it inlines (`pullLets true`, `subE`/`subAtom`) when it succeeds and the
+normal one otherwise (outputs unchanged, 337/337). `pullChecks` asks that run to succeed (its
+checks: the pulled body is an event of variables and constants with exactly the parameters, from
+the body or its lets, the let's name is not in it nor bound again, its uses have variable or
+constant arguments, no later let has the name of the event or of a body's let) and that the let
+names of the formula be distinct (`nodupB`). `frontStages` lists the lets of the formula it reads
+with their arities (`frontLetsAt`, `frontLets`) and their names among the event names;
+`StaticCheck.relD` (and `staticOff`, `stagesOk`, `NameCheck.evsNum`, which now take `f0`)
+numbers the front end's event names that the loader does not; `NameCheck.inlPolsOk` checks that
+an inlined let has no polarity in `tnf`.
