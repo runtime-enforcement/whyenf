@@ -6,7 +6,7 @@
   into `o` (`Fragment.build`) and that is in
   the verified fragment (`Fragment.inFragment`, the only hypothesis on the compiler): the
   engine, given the loaded program (`EngineOf`), is a sound enforcer of the formula, for every
-  semantics `S` that types the program's names (`VocOk`), comparisons that mean what the
+  semantics `S` with the program's arities (`withArities`) whose functions are typed (`VocOk`), comparisons that mean what the
   engine's tests do (`CmpsOk`), causable and suppressable events that cover the rules'
   (`CauSup`), and admissible inputs with no events of the program's own names (`AdmOk`).
 -/
@@ -28,31 +28,22 @@ structure EngineOf {R : Type} (table : ℕ → table.Table V R) (l : Core.Loaded
   rels : liftRels table l.rels = some kinds
   windows : l.windows.mapM liftWindow = some ws
 
-/-- **The semantics `S` types the names of the program**: relations have the widths of the
-    program, filter lets that of their parameters, comparisons are binary, lets and their
-    obligations have the arities of their arguments; functions and aggregations have the
-    arities they are used with, and equal operators mean the same; the functions declared stable
-    are. -/
+/-- **The arities of the program's names**: `S` with each number given the arity the compiler
+    gives it (`Efc.Arity.of`: the widths of the relations, the parameters of the lets, and for an
+    obligation that of its let; `Fragment.inFragment` checks that they are one per number). The
+    end theorem is about `S` with these arities: the names of the input and of the formula are
+    the signature's events, whose arities are their widths in the program. -/
+def withArities (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (S : Sem V) : Sem V :=
+  { S with ι := fun p => Efc.Arity.of sg f0 o.sf o.l o.pg o.tnf' o.lf p.val }
+
+/-- **The functions of `S`**: they and the aggregations have the arities they are used with,
+    equal operators mean the same, and the functions declared stable are. -/
 structure VocOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Prop where
-  typed : Typed S o.l
   agg : AggArity S o.l
   fns : FunTyped S o.l
-  tests : ∀ (p : U32) args c, o.l.rels[p.val]? = some (.test args c) → S.voc.ι p = args.length
-  checks : ∀ (p : U32) f, o.l.rels[p.val]? = some (.check f) → S.voc.ι p = 2
-  lets : ∀ d ∈ o.lf.lets,
-    S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev d.name) = d.args.length
-  /-- The lets of the formula the front end pulls (those it inlines and those it keeps) have the
-      arities of their parameters. -/
-  inl : ∀ p ∈ Efc.frontLets false f0, S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev p.1) = p.2
-  /-- The functions applied in the arguments of the instances of these lets take as many
-      arguments as they are applied to. -/
+  /-- The functions applied in the arguments of the instances of the lets the front end inlines
+      take as many arguments as they are applied to. -/
   funs : ∀ p ∈ Efc.frontFuns false f0, S.voc.ιF ((strNames (fragNames sg f0 o) o.l.operators).fn p.1) = p.2
-  obls : ∀ x ∈ o.tnf'.letNames, ∀ b : Bool,
-    S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev ((if b then "Cau_" else "Sup_") ++ x)) =
-      S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev x)
-  dropped : ∀ items perClause known, EF.compileStages sg o.tnf' = .ok (items, perClause, known) →
-    ∀ a, Dropped (o.pg.items.map EF.Item.defName) items a →
-      S.voc.ι (toU32 (StaticCheck.staticOff o.sf sg o.tnf' o.pg f0 a.name)) = a.params.length
   stable : ∃ O : Paper.StabOrder S.voc, ∀ f ∈ stabOf (Check.stableOf sg o.l), Paper.Stable O f
   /-- Equal operators of the program mean the same. -/
   ops : ∀ k k' : U32, o.l.operators[k.val]? = o.l.operators[k'.val]? → (o.l.operators[k.val]?).isSome →
@@ -89,7 +80,7 @@ def EndToEnd : Prop :=
   ∀ (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (py : Option String) (tnf : Enf.TNFormula)
     (o : Fragment.Out),
     Fragment.build fixSince sg f0 py tnf = .ok o → Fragment.inFragment fixSince sg f0 py tnf = true →
-  ∀ {R : Type} (S : Sem V) (table : ℕ → table.Table V R) (prog : engine.Program V)
+  ∀ {R : Type} (S0 : Sem V), let S := withArities sg f0 o S0; ∀ (table : ℕ → table.Table V R) (prog : engine.Program V)
     (kinds : List (eval.Relation V R)) (ws : List (U32 × U64 × Option U64)) (tpv : ℕ → V),
     EngineOf table o.l prog kinds ws →
   ∀ (Cau Sup : Set U32) (Adm : Paper.Trace S.voc.toSignature → Prop) (T : EF.Cmp → V → V → Prop),

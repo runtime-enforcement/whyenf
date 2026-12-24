@@ -4,17 +4,19 @@
 -/
 import Proof.EndStatic
 import Spec.Final
+import Proof.ArityOf
 
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
 theorem endToEnd : EndToEnd := by
-  intro fs sg f0 py tnf o hb hin R S table prog kinds ws tpv hE Cau Sup Adm T hV hC hAd hcs hLN hLNi hfloat φ hφ
+  intro fs sg f0 py tnf o hb hin R S0 S table prog kinds ws tpv hE Cau Sup Adm T hV0 hC hAd hcs hLN hLNi hfloat φ hφ
   unfold Fragment.inFragment at hin
   rw [hb] at hin
   simp only [Fragment.checks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hin
   obtain ⟨⟨hapart, hposA⟩, hmr, hextra, hstatic, hnameOk, hnever, hnamesOk, htpA, hchecks, hcmps, htpOk,
-    ⟨⟨hok, hflow⟩, hm⟩, hr⟩ := hin
+    harity, ⟨⟨hok, hflow⟩, hm⟩, hr⟩ := hin
+  have hV := vocFull_of harity hV0
   obtain ⟨⟨⟨b, allowTable, held⟩, m, f, d⟩, hmr'⟩ := Option.isSome_iff_exists.1 hmr
   obtain ⟨O, hstab⟩ := hV.stable
   obtain ⟨lf', pg', t', l0, sf0⟩ := o

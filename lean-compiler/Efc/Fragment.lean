@@ -4,6 +4,7 @@ import Efc.Never
 import Efc.RunCheck
 import Efc.NameCheck
 import Efc.Check
+import Efc.Arity
 
 /-! # The verified fragment
 
@@ -45,6 +46,7 @@ def checks (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (tnf : Enf.TNFormula) (
     ("every check has its test", RunCheck.checksOk o.l),
     ("the comparisons have their relations", RunCheck.cmpsOk o.sf o.l),
     ("_tp is the engine's", RunCheck.tpOk o.sf o.l o.tnf'),
+    ("each name of the program has one arity", Arity.ok sg f0 o.sf o.l o.pg o.tnf' o.lf),
     ("the engine's checks", Check.ok o.l && Check.flowOk o.l (Check.stableOf sg o.l) &&
       Check.meaningOk o.l && Check.ruleOk o.l) ]
 

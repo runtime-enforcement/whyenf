@@ -180,7 +180,7 @@ def main (args : List String) : IO UInt32 := do
           if fOk && gOk then none else some s!"{n}(filter {fOk}, guards {gOk})"
         IO.println s!"{trigs.length} rules {cl} defs {defs} since {sinces.length} inexact-remove {rm}"
         return 0
-    | "complexity" | "edg-dot" | "edg-dir" | "in-fragment" | "time-fragment" =>
+    | "complexity" | "edg-dot" | "edg-dir" | "in-fragment" | "time-fragment" | "debug-arity" =>
       let timing := (← IO.getEnv "EFC_TIME").isSome
       let t0 ← IO.monoMsNow
       let tick (l : String) : IO Unit := do
@@ -188,13 +188,13 @@ def main (args : List String) : IO UInt32 := do
       let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
       let dropMonotone := (← IO.getEnv "EFC_DROP_MONOTONE").isSome
       -- the verified fragment keeps the lets' parameters (`lformula … (drop := false)`)
-      match ← extracted fixSince sg sφ (drop := stage != "in-fragment" && stage != "time-fragment") with
+      match ← extracted fixSince sg sφ (drop := stage != "in-fragment" && stage != "time-fragment" && stage != "debug-arity") with
       | .error e => IO.eprintln e; return 1
       | .ok (sg, t) =>
         let py ← match stage, rest with
           | "edg-dot", _ => pure none
           | "edg-dir", _ :: _ :: pf :: _ => some <$> IO.FS.readFile pf
-          | "complexity", _ :: pf :: _ | "in-fragment", _ :: pf :: _ | "time-fragment", _ :: pf :: _ =>
+          | "complexity", _ :: pf :: _ | "in-fragment", _ :: pf :: _ | "time-fragment", _ :: pf :: _ | "debug-arity", _ :: pf :: _ =>
             some <$> IO.FS.readFile pf
           | _, _ => pure none
         let edg := EF.EdgG.build (Enf.predMap t.letMap) t.clauses
@@ -203,6 +203,25 @@ def main (args : List String) : IO UInt32 := do
           IO.eprint edg.summary
           IO.FS.writeFile out edg.toDot
           IO.eprintln s!"[enfflash] EDG written to {out}"
+          return 0
+        | "debug-arity", _ =>
+          -- the arity claims that conflict (`Arity.ok`)
+          match typeFormula sg (← IO.ofExcept (sφ >>= Formula.init >>= convertVars)) with
+          | .error e => IO.println e; return 1
+          | .ok f0 =>
+          match Fragment.build fixSince sg f0 py t with
+          | .error e => IO.println e; return 1
+          | .ok o =>
+          let L := Arity.claims sg f0 o.sf o.l o.pg o.tnf' o.lf
+          IO.println s!"{L.length} claims"
+          for (p, a) in L do
+            for (q, b) in L do
+              if p == q && a != b then IO.println s!"conflict {p}: {a} vs {b} ({o.sf.names[p]?})"
+          for x in o.tnf'.letNames do
+            for b in [true, false] do
+              let c := Arity.evNum sg f0 o.sf o.pg o.tnf' ((if b then "Cau_" else "Sup_") ++ x)
+              let n := Arity.evNum sg f0 o.sf o.pg o.tnf' x
+              if L.lookup c != L.lookup n then IO.println s!"obligation {b} {x}: {c} {L.lookup c} vs {n} {L.lookup n}"
           return 0
         | "time-fragment", _ =>
           -- each part of `Fragment.build` and `Fragment.checks`, timed (to find the slow ones)

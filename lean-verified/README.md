@@ -1367,3 +1367,11 @@ with a fresh variable equal to the term).
   the detailed check only when the fast one fails (GDPR: 19 min 48 s → about 10 s). cmpef/cmpcore
   337 with the 2 known `del-1-2` diffs, GDPR strict `dump-ef` byte-identical; axioms of
   `endToEnd` standard, no `sorry`.
+- **TCB: the arities of the program's names leave the spec** (`Spec/Final.lean`). The end theorem
+  is now about `withArities sg f0 o S0`: the user's semantics `S0` with each number given the
+  arity the compiler gives it (`Efc.Arity.of`, `../lean-compiler/Efc/Arity.lean`: relation
+  widths, tests' arguments, checks, lets kept/pulled/dropped, obligations as their lets). The new
+  fragment check `Arity.ok` (one arity per number, numbers below `2³²`, obligations of their
+  lets' arities; 186 of 191 unchanged, GDPR about 11 s) gives the seven arity fields `VocOk` had
+  (`Proof/ArityOf.lean`, `vocFull_of`); `VocOk` keeps the five on functions and operators. Also:
+  `enfflash --core --formula` runs the proved program whenever the formula is in the fragment.
