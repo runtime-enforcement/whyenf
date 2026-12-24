@@ -388,9 +388,11 @@ or probed into a filter, must have an exact switch (`filterWeaker false` filter 
 guards), so that its rows imply its switch; none of the 332 benchmarks has an inexact one.
 The guards of the left side of a `since` table may only use its columns, like its filter (all 107
 `since` tables of the benchmarks do): the left side is `g → f`, and the table removes a row where
-some values of `g` hold and `f` does not. A let with an obligation (caused or suppressed) must be a `.now` let, a `once` table or a `since`
-table (`oblSwitch`; no benchmark has an obligation on a `prev` table or an aggregation, whose
-meaning is not proved). **Verified fragment.** `compileChecked (strict := true)` is what the proof covers; the CLI compiles
+some values of `g` hold and `f` does not. A let with an obligation (caused or suppressed) must be a `.now` let, a `once`, `prev` or
+`since` table (`oblSwitch`); an aggregation that occurs means its body (`rebuildAgg`). A `prev`
+table's switch is rebuilt from its replayed body like a `once` table's (`typeLet` records the
+replay, `rebuildTable`), which brought the 7 programs with obligations on `prev` tables into
+the fragment (137 of 191). **Verified fragment.** `compileChecked (strict := true)` is what the proof covers; the CLI compiles
 with `strict := false`, whose output is the same where the strict compile succeeds (it only adds
 refusals). `efc in-fragment FORMULA SIG [PY]` says whether a program is in the fragment. Strict mode
 refuses a suppressed `.now` let that reads the future (its row at a time-point is that of the

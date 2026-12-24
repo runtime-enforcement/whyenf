@@ -279,9 +279,10 @@ def RmOf (s0 sf : St) : Option EF.EClause → Option Core.Clause → Prop
 
 /-- The definition `d` of the engine comes from the item `it`. -/
 def DefOf (s0 sf : St) : EF.Item → Core.Def → Prop
-  | .table td, .lagged p cols _ _ add =>
+  | .table td, .lagged p cols a b add =>
     td.lagged = true ∧ sf.numbers.find td.name = some p ∧ ColsIs sf (td.columns.map (·.1)) cols ∧
-      LoadedIn s0 sf td.add [] add ∧ sf.orders.find td.name = none
+      LoadedIn s0 sf td.add [] add ∧ sf.orders.find td.name = none ∧
+      a = (td.window.getD (0, none)).1.toNat ∧ b = (td.window.getD (0, none)).2.map Int.toNat
   | .table td, .table p cols add rm =>
     td.lagged = false ∧ sf.numbers.find td.name = some p ∧ ColsIs sf (td.columns.map (·.1)) cols ∧
       LoadedIn s0 sf td.add [] add ∧ sf.orders.find td.name = none ∧ RmOf s0 sf td.remove rm
@@ -601,7 +602,7 @@ theorem item_out {acc acc' : ItemsAcc} {it : EF.Item} {s t sf : St}
       · obtain ⟨u, t4, hu, h7⟩ := runs_bind h6
         obtain ⟨-, rfl⟩ := runs_pure hu
         obtain ⟨rfl, -⟩ := runs_pure h7
-        exact ⟨_, Array.toList_push .., hlag, hpf, hcolsf, hadd, hordf⟩
+        exact ⟨_, Array.toList_push .., hlag, hpf, hcolsf, hadd, hordf, rfl, rfl⟩
     · rename_i hlag
       have hlag' : td.lagged = false := by simpa using hlag
       split at h6

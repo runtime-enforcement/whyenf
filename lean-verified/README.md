@@ -1156,6 +1156,18 @@ is left relates them to the formula the compiler was given.
   `pass_equiv`, `front_equiv`, `front_sound` and the `readback_sound_*` theorems take the
   hypothesis `hfl : ∀ a b : Float, a.toBits = b.toBits → a = b` (the one `endToEnd` already
   assumes for `DomOk`, so the top-level statement is unchanged). Fragment: 130 of 191.
+- **`prev` tables with obligations** (`let_means`, prev branch; `Compiler/PrevTable.lean`,
+  `Compiler/KeptPrev.lean`, `Compiler/PrevLet.lean`, `EngineLagged.lean`). The compiler records
+  the replay of a `prev` table's body (`tableReplays`), rebuilds its switch from it
+  (`rebuildTable`: the past-only normalized trigger of the body under `●_I`), and `oblSwitch`
+  admits it. The proof mirrors `once` tables: the loader makes the table a lagged definition
+  whose window is the table's (`DefOf` now records it; `lagWin_eq`); the engine's rows of a
+  lagged definition are the models of `●_I` its clause (`engine_lagged_rows`, from
+  `lagged_meaning`); so the kept table means its switch in both directions
+  (`kept_prev_switch_plus`/`_minus`, via `prev_def_means` and `triggerToClause_exact`), and the
+  switch means the body (`prev_switch_body_plus`/`_minus`). `KindOf` of a `prev` table now has
+  its columns, and `letVarsOne` checks a `prev` table's switch like a `once` table's.
+  Fragment: 137 of 191.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
 time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The

@@ -35,7 +35,7 @@ def KindOf (sg : Efc.Sig) (letMap : Efc.AMap Efc.Enf.TLet) (args : List (Efc.TVa
         ∃ n n', (EF.exactTriggerToClause t).run n = .ok (d.add, n')
       else EF.triggerToClause t = .ok d.add)
   | .prev iv t, .table d => d.remove = none ∧ d.lagged = true ∧ d.window = EF.intervalToWindow iv ∧
-    EF.triggerToClause t = .ok d.add
+    d.columns = args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)) ∧ EF.triggerToClause t = .ok d.add
   | .since iv l r, .table d => d.lagged = false ∧ d.window = EF.intervalToWindow iv ∧
     ((Efc.F.allVars l.filter).all fun x => args.any (·.1.1 == x.1)) = true ∧
     ((l.guards.flatten.flatMap Efc.F.allVars).all fun x => args.any (·.1.1 == x.1)) = true ∧
@@ -131,7 +131,7 @@ theorem compileLet_kind {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : St
     simp only [EF.compileLet] at h
     obtain ⟨y, n2, hy, h⟩ := cm_bind h
     obtain ⟨rfl, -⟩ := cm_pure h
-    exact ⟨rfl, rfl, rfl, (cm_liftM hy).1⟩
+    exact ⟨rfl, rfl, rfl, rfl, (cm_liftM hy).1⟩
   | agg ai t =>
     simp only [EF.compileLet] at h
     split at h

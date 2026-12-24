@@ -1734,7 +1734,7 @@ def tableExact : Switch → Bool
 
 /-- The switches whose obligations are proved: `.now`, `once` and `since`. -/
 def oblSwitch : Switch → Bool
-  | .now _ | .once .. | .since .. => true
+  | .now _ | .once .. | .prev .. | .since .. => true
   | _ => false
 
 /-- An aggregation's switch. -/
@@ -1924,6 +1924,21 @@ def rebuildTable (sg : Sig) (reps : List Enf.NowReplay) (obl : Bool) (tl : TLet)
           else do
             let f' ← Enf.makePastOnly true tr.filter
             pure { tl with switchPos := some (.once i { tr with filter := f' }) }
+        | _ => throw s!"the switch of the table {tl.name} does not replay"
+      | _ => throw s!"the switch of the table {tl.name} does not replay"
+    | none => if obl then throw s!"the switch of the table {tl.name} has no replay" else pure tl
+  | some (.prev _ _) =>
+    match AMap.find reps tl.name with
+    | some ((b, allowTable, held), m, _, body) =>
+      match (Enf.stripExists body).form with
+      | .prev i f =>
+        match Enf.normalizeTrigger { sg, b, allowTable, held } m none (Enf.Trigger.make f) true with
+        | .possible [tr] =>
+          if obl && !Enf.isPast tr.filter then
+            throw s!"the table {tl.name} has an obligation but reads the future"
+          else do
+            let f' ← Enf.makePastOnly true tr.filter
+            pure { tl with switchPos := some (.prev i { tr with filter := f' }) }
         | _ => throw s!"the switch of the table {tl.name} does not replay"
       | _ => throw s!"the switch of the table {tl.name} does not replay"
     | none => if obl then throw s!"the switch of the table {tl.name} has no replay" else pure tl
@@ -2272,7 +2287,7 @@ def letVarsOne (args : List (TVar × Option Ty)) (body : TF) (tl : TLet) : Bool 
   let okZ (f : TF) : Bool := (fv f).all fun z => isArg z || !an.contains (san z.1)
   (fv body).all isArg && (allExists body).1.all (fun z => !an.contains (san z.1)) &&
   match tl.switchPos with
-  | some (.now t) | some (.once _ t) => okZ (t.toFormula true)
+  | some (.now t) | some (.once _ t) | some (.prev _ t) => okZ (t.toFormula true)
   | some (.since _ l r) => okZ (r.toFormula true) && (fv (l.toFormula false)).all isArg
   | _ => true
 

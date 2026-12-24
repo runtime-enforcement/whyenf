@@ -23,7 +23,8 @@ theorem nmem_map_of_contains {α β : Type} [BEq β] [LawfulBEq β] {l : List α
 theorem letVarsOne_spec {args : List (TVar × Option Ty)} {body : Enf.TF} {tl : Enf.TLet}
     (h : EF.letVarsOne args body tl = true) :
     (∀ z ∈ fv body, ∃ a ∈ args, a.1 = z) ∧ (∀ z ∈ (allExists body).1, ∀ a ∈ args, EF.san z.1 ≠ EF.san a.1.1) ∧
-    (∀ t, (tl.switchPos = some (.now t) ∨ ∃ i, tl.switchPos = some (.once i t)) →
+    (∀ t, (tl.switchPos = some (.now t) ∨ (∃ i, tl.switchPos = some (.once i t)) ∨
+        ∃ i, tl.switchPos = some (.prev i t)) →
       ∀ z ∈ fv (t.toFormula true), (∃ a ∈ args, a.1 = z) ∨ ∀ a ∈ args, EF.san z.1 ≠ EF.san a.1.1) ∧
     (∀ i l r, tl.switchPos = some (.since i l r) →
       (∀ z ∈ fv (r.toFormula true), (∃ a ∈ args, a.1 = z) ∨ ∀ a ∈ args, EF.san z.1 ≠ EF.san a.1.1) ∧
@@ -35,7 +36,7 @@ theorem letVarsOne_spec {args : List (TVar × Option Ty)} {body : Enf.TF} {tl : 
   · have := h2 z hz
     simp only [Bool.not_eq_true'] at this
     exact nmem_map_of_contains this a ha e.symm
-  · rcases ht with ht | ⟨i, ht⟩ <;> rw [ht] at h3 <;> simp only [List.all_eq_true, Bool.or_eq_true,
+  · rcases ht with ht | ⟨i, ht⟩ | ⟨i, ht⟩ <;> rw [ht] at h3 <;> simp only [List.all_eq_true, Bool.or_eq_true,
       List.any_eq_true, beq_iff_eq, Bool.not_eq_true'] at h3 <;> rcases h3 z hz with h | h
     all_goals first | exact .inl h | exact .inr fun a ha e => nmem_map_of_contains h a ha e.symm
   · rw [ht] at h3

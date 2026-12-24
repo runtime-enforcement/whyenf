@@ -5,6 +5,7 @@
   `switchReservedOk` give.
 -/
 import Proof.Compiler.LetMeaning
+import Proof.Compiler.PrevTable
 import Proof.Compiler.LetVars
 import Proof.Compiler.Counter
 
@@ -148,13 +149,15 @@ theorem now_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
 /-- `rebuildTable` keeps a let that is not a `once` or `since` table as it is. -/
 theorem rebuildTable_other {sg : Efc.Sig} {reps : List Enf.NowReplay} {obl : Bool} {tl tl' : Enf.TLet}
     (h : EF.rebuildTable sg reps obl tl = .ok tl') (h1 : ∀ i t, tl.switchPos ≠ some (.once i t))
-    (h2 : ∀ i l r, tl.switchPos ≠ some (.since i l r)) : tl' = tl := by
+    (h2 : ∀ i l r, tl.switchPos ≠ some (.since i l r)) (h3 : ∀ i t, tl.switchPos ≠ some (.prev i t)) :
+    tl' = tl := by
   cases hs0 : tl.switchPos with
   | none => unfold EF.rebuildTable at h; rw [hs0] at h; simp only [pure, Except.pure, Except.ok.injEq] at h; exact h.symm
   | some sw =>
     cases sw with
     | once i t => exact absurd hs0 (h1 i t)
     | since i l r => exact absurd hs0 (h2 i l r)
+    | prev i t => exact absurd hs0 (h3 i t)
     | _ => unfold EF.rebuildTable at h; rw [hs0] at h; simp only [pure, Except.pure, Except.ok.injEq] at h; exact h.symm
 
 /-- A `once` table after `rebuildTable` with an obligation: its switch is the past-only
@@ -167,7 +170,7 @@ theorem rebuildTable_once_obl {sg : Efc.Sig} {reps : List Enf.NowReplay} {tl tl'
       Enf.normalizeTrigger { sg, b, allowTable, held } m none (Enf.Trigger.make f) true = .possible [t] ∧
       tl'.name = tl.name ∧ tl'.args = tl.args := by
   cases hs0 : tl.switchPos with
-  | none => rw [rebuildTable_other h (by simp [hs0]) (by simp [hs0])] at hs; rw [hs0] at hs; cases hs
+  | none => rw [rebuildTable_other h (by simp [hs0]) (by simp [hs0]) (by simp [hs0])] at hs; rw [hs0] at hs; cases hs
   | some sw =>
     cases sw with
     | once i0 t0 =>
@@ -184,7 +187,12 @@ theorem rebuildTable_once_obl {sg : Efc.Sig} {reps : List Enf.NowReplay} {tl tl'
       · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hx⟩ := hx
         rw [hx.2.2.2.2.2.2.2] at hs; simp at hs
       · cases h'
-    | _ => rw [rebuildTable_other h (by simp [hs0]) (by simp [hs0]), hs0] at hs; cases hs
+    | prev i0 t0 =>
+      rcases rebuildTable_prev h hs0 with hx | ⟨-, h', -⟩
+      · obtain ⟨_, _, _, _, _, _, _, _, _, _, hx⟩ := hx
+        rw [hx.2.2.2.2.2] at hs; simp at hs
+      · cases h'
+    | _ => rw [rebuildTable_other h (by simp [hs0]) (by simp [hs0]) (by simp [hs0]), hs0] at hs; cases hs
 
 /-- A `since` table after `rebuildTable` with an obligation. -/
 theorem rebuildTable_since_obl {sg : Efc.Sig} {reps : List Enf.NowReplay} {tl tl' : Enf.TLet}
@@ -196,7 +204,7 @@ theorem rebuildTable_since_obl {sg : Efc.Sig} {reps : List Enf.NowReplay} {tl tl
       Enf.normalizeTrigger { sg, b, allowTable, held } m none (Enf.Trigger.make g) true = .possible [rt] ∧
       tl'.name = tl.name ∧ tl'.args = tl.args := by
   cases hs0 : tl.switchPos with
-  | none => rw [rebuildTable_other h (by simp [hs0]) (by simp [hs0])] at hs; rw [hs0] at hs; cases hs
+  | none => rw [rebuildTable_other h (by simp [hs0]) (by simp [hs0]) (by simp [hs0])] at hs; rw [hs0] at hs; cases hs
   | some sw =>
     cases sw with
     | since i0 l0 r0 =>
@@ -214,7 +222,12 @@ theorem rebuildTable_since_obl {sg : Efc.Sig} {reps : List Enf.NowReplay} {tl tl
       · obtain ⟨_, _, _, _, _, _, _, _, _, _, hx⟩ := hx
         rw [hx.2.2.2.2.2] at hs; simp at hs
       · cases h'
-    | _ => rw [rebuildTable_other h (by simp [hs0]) (by simp [hs0]), hs0] at hs; cases hs
+    | prev i0 t0 =>
+      rcases rebuildTable_prev h hs0 with hx | ⟨-, h', -⟩
+      · obtain ⟨_, _, _, _, _, _, _, _, _, _, hx⟩ := hx
+        rw [hx.2.2.2.2.2] at hs; simp at hs
+      · cases h'
+    | _ => rw [rebuildTable_other h (by simp [hs0]) (by simp [hs0]) (by simp [hs0]), hs0] at hs; cases hs
 
 /-- **A `once` table of the formula means its body**, from the compiler's facts about it. -/
 theorem once_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
@@ -277,7 +290,7 @@ theorem once_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
   exact once_let_body_means S table hok hA hp hk stable hflow hm hAr hN (fun x y e => by
       show N.var x.1 = N.var y.1; rw [e]) hC hσ hfb (fv_args hfb hv1) (args_disj hun hv2)
     (Classical.arbitrary _) hst hokf hn rfl (fun n hn => trigNamesOk_spec hres n hn)
-    (closed_disj hun (hv3 _ (.inr ⟨iv, hsw⟩))) (sg := sg) (letMap := letMap)
+    (closed_disj hun (hv3 _ (.inr (.inl ⟨iv, hsw⟩)))) (sg := sg) (letMap := letMap)
     (by unfold KindOf at hkind ⊢; exact hkind) hname sgn
     (fun hs => by have := hex1 (.inr (hsm hs)); rwa [hag0, hargs] at this)
     href hok0 hoksf hAg hR hd hdef hS hτ hτA hwin hΓ hinj hinj' hev hxo

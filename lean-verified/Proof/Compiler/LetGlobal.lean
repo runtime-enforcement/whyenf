@@ -8,15 +8,26 @@ import Proof.Compiler.LetAssembly
 import Proof.Compiler.HeldProv
 import Proof.Front.Link
 import Proof.Compiler.AggLet
+import Proof.Compiler.PrevLet
 
 namespace EnfflashVerified
 open Efc
+
+/-- `switchReservedOk` on a `prev` table. -/
+theorem switchReservedOk_prev {tnf : Enf.TNFormula} (h : EF.switchReservedOk tnf = true) {x : String}
+    {tl : Enf.TLet} (hf : AMap.find tnf.letMap x = some tl) :
+    ∀ i t, tl.switchPos = some (.prev i t) → EF.trigNamesOk true t = true := by
+  have hm := amap_find_mem hf
+  unfold EF.switchReservedOk at h
+  have := List.all_eq_true.1 h _ hm
+  simp only at this
+  intro i t ht; rw [ht] at this; simpa using this
 
 /-- `rebuildTable` keeps the let's name and parameters. -/
 theorem rebuildTable_name {sg : Efc.Sig} {reps : List Enf.NowReplay} {obl : Bool} {tl tl' : Enf.TLet}
     (h : EF.rebuildTable sg reps obl tl = .ok tl') : tl'.name = tl.name ∧ tl'.args = tl.args := by
   cases hs0 : tl.switchPos with
-  | none => rw [rebuildTable_other h (by simp [hs0]) (by simp [hs0])]; exact ⟨rfl, rfl⟩
+  | none => rw [rebuildTable_other h (by simp [hs0]) (by simp [hs0]) (by simp [hs0])]; exact ⟨rfl, rfl⟩
   | some sw =>
     cases sw with
     | once i0 t0 =>
@@ -29,7 +40,12 @@ theorem rebuildTable_name {sg : Efc.Sig} {reps : List Enf.NowReplay} {obl : Bool
       · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hx⟩ := hx
         rw [hx.2.2.2.2.2.2.2]; exact ⟨rfl, rfl⟩
       · exact ⟨rfl, rfl⟩
-    | _ => rw [rebuildTable_other h (by simp [hs0]) (by simp [hs0])]; exact ⟨rfl, rfl⟩
+    | prev i0 t0 =>
+      rcases rebuildTable_prev h hs0 with hx | ⟨-, -, rfl⟩
+      · obtain ⟨_, _, _, _, _, _, _, _, _, _, hx⟩ := hx
+        rw [hx.2.2.2.2.2]; exact ⟨rfl, rfl⟩
+      · exact ⟨rfl, rfl⟩
+    | _ => rw [rebuildTable_other h (by simp [hs0]) (by simp [hs0]) (by simp [hs0])]; exact ⟨rfl, rfl⟩
 
 /-- What `droppedPlain` checks: a filter let of the items is kept. -/
 theorem droppedPlain_spec {sg : Efc.Sig} {tnf : Enf.TNFormula} {pg : EF.Program}
@@ -362,9 +378,30 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
     unfold EF.aggLetOk at this
     rw [hsw] at this
     cases hf : d.body.form <;> rw [hf] at this <;> simp at this
-  | _ =>
-    have := (rebuildNow_table hrb hsw (fun _ h => by cases h)).2.2.2.2 (.inr (.inr ⟨hneed, rfl⟩))
-    simp [EF.oblSwitch] at this
+  | prev iv t =>
+    have htn : tl.name = d.name := by rw [(rebuildNow_table hrb hsw (fun _ h => by cases h)).1, hn1, htl0n]
+    obtain ⟨label, n, n', it0, hrun, hn', hit⟩ := stages_let_run hst hmem' htl htn hsw
+    rw [hnx] at hrun
+    have hkind := compileLet_kind hrun
+    cases it0 with
+    | table d0 =>
+      rw [hmx] at hit
+      simp only [Bool.false_eq_true, if_false] at hit
+      have hd0n : d0.name = EF.san d.name := by simpa [EF.Item.defName] using compileLet_name hrun
+      obtain ⟨-, hlag0, -⟩ := hkind
+      obtain ⟨d', hd', hir⟩ := kept_table_ref hnd hiref hkeep hit
+      have hsame := hir.1 d0.add d0.remove
+      have hname' : d'.name = d0.name := by have := congrArg EF.TableDef.name hsame; simpa using this
+      have hlag' : d'.lagged = true := by
+        have := congrArg EF.TableDef.lagged hsame; simp only at this; rw [this, hlag0]
+      obtain ⟨p, cols, a, b, add, hdl, hdef⟩ := lagged_loaded hitems hd' hlag'
+      have hnump : sf.numbers.find d'.name = some p := hdef.2.1
+      exact prev_let_compiled S table hok hA hp hk stable hflow hm hAr hN hC hσ hBd hdp hun hrt hrb
+        (hrep _ (.inr rfl)) htl0a hsw (switchReservedOk_prev hsr htl _ _ hsw) hrun sgn hsm hok0 hoksf hAg hR
+        hir hdl hdef (fun i => hSame _ hd' _ (by simp [EF.Item.clauses]) i) hτ hτA hΓ hinj hinj'
+        (hev _ hd' rfl (by simp [EF.Item.defName, hname', hd0n])
+          (by simp [EF.Item.defName, hnump])) hxo
+    | _ => simp [KindOf] at hkind
 
 end glue
 

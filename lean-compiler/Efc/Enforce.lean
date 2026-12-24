@@ -1327,6 +1327,7 @@ def typeLet (ctx : Ctx) (m : LetMap) (errors : List Err) (ld : LetD) : EM (LetMa
     | .impossible e => return (m, e :: errors)
     | .possible [trigger] =>
       let (_, _, pos, _, _, _) ← typeLetAux ctx m { ld with body := f } trigger
+      modify fun st => { st with tableReplays := (ld.name, (ctx.b, ctx.allowTable, ctx.held), m, none, body) :: st.tableReplays }
       return (m.set ld.name { ld with switchPos := some (.prev i pos) }, errors)
     | _ => return (m, errors)
   | .agg rv op term groups f =>

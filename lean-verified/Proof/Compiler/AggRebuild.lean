@@ -100,7 +100,7 @@ theorem rebuildTable_agg {sg : Efc.Sig} {reps : List Enf.NowReplay} {obl : Bool}
     (h : EF.rebuildTable sg reps obl tl = .ok tl') {ai : Enf.AggInfo} {t : Enf.Trigger}
     (hs : tl'.switchPos = some (.agg ai t)) : tl' = tl := by
   cases hs0 : tl.switchPos with
-  | none => exact rebuildTable_other h (by simp [hs0]) (by simp [hs0])
+  | none => exact rebuildTable_other h (by simp [hs0]) (by simp [hs0]) (by simp [hs0])
   | some sw =>
     cases sw with
     | once i0 t0 =>
@@ -113,6 +113,11 @@ theorem rebuildTable_agg {sg : Efc.Sig} {reps : List Enf.NowReplay} {obl : Bool}
       · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, -, -, -, -, -, -, -, hx⟩ := hx
         rw [hx] at hs; simp at hs
       · rfl
-    | _ => exact rebuildTable_other h (by simp [hs0]) (by simp [hs0])
+    | prev i0 t0 =>
+      rcases rebuildTable_prev h hs0 with hx | ⟨-, -, rfl⟩
+      · obtain ⟨_, _, _, _, _, _, _, _, _, _, -, -, -, -, -, hx⟩ := hx
+        rw [hx] at hs; simp at hs
+      · rfl
+    | _ => exact rebuildTable_other h (by simp [hs0]) (by simp [hs0]) (by simp [hs0])
 
 end EnfflashVerified
