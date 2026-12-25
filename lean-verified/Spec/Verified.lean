@@ -14,8 +14,7 @@
     number the driver gives its name;
   * for the engine started on `o` by the driver loop (`Spec/Driver.lean`, trusted), with
     Rust functions that behave as `I` says (`Lawful`), rows as `coll.rs` makes them
-    (`Rowlike`), the program copied into the engine's types (`EngineOf`, new tables), causable
-    events of the signature or obligations (`Cau`, as Theorem 4.3 of the paper), and every
+    (`Rowlike`), the program copied into the engine's types (`EngineOf`, new tables), and every
     input `inp` that the driver sees as an infinite trace `ρ` over the signature (`Sees`, which
     leaves out the time-points that are exactly `tick()`; `AdmOk`): there is an infinite trace
     `σ'` that satisfies `φ`, such that the driver's output after any `k` time-points of the
@@ -60,12 +59,12 @@ def Verified : Prop :=
   ∀ (rels : alloc.vec.Vec (eval.Relation V R)) (windows : alloc.vec.Vec (U32 × U64 × Option U64)),
     rels.val = kinds → windows.val = ws →
   -- the input
-  ∀ (Cau Sup : Set U32) (Adm : Trace S.voc.toSignature → Prop),
-    InterpOk sg I (fun n => EF.domToEf (.int n)) → AdmOk S sg o Adm → CauSup o.l Cau Sup →
-    (∀ p ∈ Cau, SigEvent sg o p ∨ Internal o p) → (∀ a b : Float, a.toBits = b.toBits → a = b) →
+  ∀ (Adm : Trace S.voc.toSignature → Prop),
+    InterpOk sg I (fun n => EF.domToEf (.int n)) → AdmOk S sg o Adm →
+    (∀ a b : Float, a.toBits = b.toBits → a = b) →
   ∀ (inp : ℕ → TimePoint) (ρ : Trace S.voc.toSignature), ρ.length = ⊤ → Adm ρ → Sees o.l inp ρ →
   ∃ σ' : Trace S.voc.toSignature, σ'.length = ⊤ ∧ φ.satTr σ' Val.empty 0 ∧
     ∀ k, Ret (driverRun K Tup J cells o.l prog funs rels windows inp k) fun outs =>
-        k ≤ outs.length ∧ PrefixOf outs σ'
+        (List.range k).countP (fun n => !isTick (inp n)) ≤ outs.length ∧ PrefixOf outs σ'
 
 end EnfflashVerified

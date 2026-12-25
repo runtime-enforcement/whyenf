@@ -1454,3 +1454,13 @@ with a fresh variable equal to the term).
     that agrees with the compiler's on `f0`.
   - Still missing from the statement: `Cau` and `Sup` are any sets containing what the rules
     cause and suppress, not the ones the signature's enforcement types fix.
+- **Renamed events and the effects of rules** (found by Hector). A signature event `B!` is
+  sanitized to `B_`: the program caused `B_`, which is neither in the signature nor an
+  obligation (the end theorem's hypotheses could not hold), and the driver, which looks up input
+  events by their raw name, would drop an input `A!`. New checks: "the policy's events of the
+  signature keep their names" (`Arity.namesKept`, `EF.san e = e`) and "rules cause causable events
+  or obligations and suppress suppressable events" (`Arity.effectsOk`, from the enforcement types
+  of the signature). Sweep unchanged, 186/191. Known bug of the unverified path: `enfflash --core`
+  outputs `Cause: B_(1)` for a renamed event. `Verified` no longer takes `Cau`, `Sup`: the proof
+  uses the signature's causable events with the obligations, and its suppressable events.
+  `Verified`'s bound now counts the input's time-points that are not `tick()`.

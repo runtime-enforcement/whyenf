@@ -121,6 +121,24 @@ def isInternal (n : String) : Bool := n.startsWith "Cau_" || n.startsWith "Sup_"
 
 def internalOk : Bool := internalOkD sg f0 sf l lf (StaticCheck.relD sf sg tnf' pg f0)
 
+/-- `n` is an event of the signature whose enforcement type `ok` accepts. -/
+def sigEvWith (sg : Sig) (n : String) (ok : Enftype → Bool) : Bool :=
+  match sg.find? n with
+  | some (.pred p) => ok p.enftype
+  | _ => false
+
+/-- Every event a rule causes is a causable event of the signature or an obligation, every event a
+    rule suppresses a suppressable event of the signature. -/
+def effectsOk (sg : Sig) (l : Core.Loaded) : Bool :=
+  (Check.rules l.prog).all fun r => match l.names[r.event]? with
+    | some n => if r.cause then sigEvWith sg n Enftype.isCausable || isInternal n
+                else sigEvWith sg n Enftype.isSuppressable
+    | none => false
+
+/-- No event of the signature that the formula names is renamed by sanitizing. -/
+def namesKept (sg : Sig) (f0 : TyFormula) : Bool :=
+  (fNames f0).all fun e => !isEvent sg e || EF.san e == e
+
 /-- **The check of the input's names**. -/
 def ownOk : Bool := ownOkD sg f0 sf l tnf' lf (StaticCheck.relD sf sg tnf' pg f0)
 
