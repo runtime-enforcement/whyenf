@@ -184,3 +184,6 @@ import Proof.DriverSim
 import Proof.Hide
 import Proof.DriverRun
 import Proof.Glue
+import Proof.Named.Final
+import Proof.Named.Nonempty
+import Proof.FormNames

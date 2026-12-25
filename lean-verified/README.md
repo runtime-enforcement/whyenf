@@ -1464,3 +1464,21 @@ with a fresh variable equal to the term).
   outputs `Cause: B_(1)` for a renamed event. `Verified` no longer takes `Cau`, `Sup`: the proof
   uses the signature's causable events with the obligations, and its suppressable events.
   `Verified`'s bound now counts the input's time-points that are not `tick()`.
+- **`Verified` proved** (`Proof/Glue.lean`, `verified : Verified`): the driver simulation
+  (`Proof/DriverSim.lean`, `Proof/DriverRun.lean`, `driver_sim`) and the new compiler checks
+  of `../lean-compiler/Efc/Sizes.lean` (sizes, arities of the signature and of lets, inputs,
+  calls, `sigNamed`, `sanApart`). `Verified` is now an internal lemma.
+- **The small theorem `Enforces` is proved** (`Spec/Enforces.lean`, the spec to inspect;
+  `Proof/Named/Final.lean`, `enforces : Enforces`, standard axioms only). It has five lemmas:
+  1. `formula_rf`/`rf_sat` (Hector);
+  2. lemma 2 (Hector);
+  3. `create_new` (`Proof/Named/Create.lean`, Hector);
+  4. `engine_ideal` (`Proof/Named/Engine.lean`): the engine as the named enforcer never
+     becomes `illegal`, its run is always defined on an infinite trace, and while it has not
+     stopped its trace is that of the ideal enforcer of Algorithm 1 with `X`'s `μ`/`ν`
+     (`mu_sim`, `nu_sim`, `loop_sim`, `sim_run`; `run_last`: the run's trace stays finite
+     and ordered);
+  5. `ideal_out` (Hector);
+  plus the assembly `enforces_of` (`Proof/Named/Enforces.lean`, Hector).
+  `NamesOk` gained `letAr` (from `letArity` and `Arity.ok`). The sweep is unchanged at 186/191,
+  and minitwit_gdpr is in the fragment.
