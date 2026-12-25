@@ -8,7 +8,7 @@ use enfflash_core::engine as core;
 use enfflash_core::eval::{Arg, Atom, Clause as CClause, Filter, Relation, Term, Terms};
 use enfflash_core::table::Table;
 use crate::ast::*;
-use crate::engine::{is_internal, EnfOutput};
+use crate::output::{is_internal, EnfOutput};
 use crate::functions::{agg_reduce, Functions};
 
 /// The rows of the verified engine: shared, so that copying one costs a counter.

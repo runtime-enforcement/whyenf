@@ -6,6 +6,7 @@ mod table;
 mod engine;
 mod core_engine;
 mod core_state;
+mod output;
 mod functions;
 mod fast_log;
 mod sections;
@@ -363,7 +364,7 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
         None => Box::new(io::BufReader::new(io::stdin())),
     };
     let mut buf = String::new();
-    let print = |outputs: Vec<engine::EnfOutput>, history: &mut core_state::History| {
+    let print = |outputs: Vec<output::EnfOutput>, history: &mut core_state::History| {
         for o in outputs { if cli.state.is_some() { history.output(&o); } o.print(cli.json, false); }
     };
     for line in reader.lines() {

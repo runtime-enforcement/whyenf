@@ -25,7 +25,7 @@
 use sha2::{Digest, Sha256};
 use std::io::Write;
 
-use crate::engine::EnfOutput;
+use crate::output::EnfOutput;
 
 const MAGIC: &str = "enfflash-core-state 1";
 
