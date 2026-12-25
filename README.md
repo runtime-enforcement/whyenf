@@ -187,6 +187,12 @@ access("alice", "/billing/invoices")
 OK.
 ```
 
+The file is run as it is, as a module of its own: the declared functions may call the
+file's other functions and use its imports and globals. The tool takes each declared
+function from the loaded file by its name, and stops before reading the log if the file
+does not have it at the top level once loaded (say, a `def` inside an `if` that did not
+run) or has it with another number of parameters.
+
 A function's arguments must be known when it is called: bind them through events (here,
 `p` comes from `access`), and name its result with `=`, as `a` above. Three kinds of
 declarations exist:
@@ -209,7 +215,7 @@ happens, and read its decision before letting the action proceed.
 |---|---|
 | `--json` | one JSON object per time-point, with the events to suppress or cause |
 | `--state FILE` | save the input so far on exit, and replay it on a fresh engine on start. The file holds the whole input history (mode 0600); writing and reading it are not proved |
-| `--func FILE` | Python file defining functions used in the formula (deterministic, without side effects). A function that the policy calls must be defined there with the signature's number of parameters; otherwise the policy is refused |
+| `--func FILE` | Python file defining functions used in the formula (deterministic, without side effects). A function that the policy calls must be defined there, by `def`, with the signature's number of parameters; otherwise the policy is refused. The file runs as it is, so the functions may use its other functions, imports and globals |
 | `--log FILE` | read events from a file instead of standard input |
 | `--fix-since` | the compiler's `-fix-since` option |
 | `--unverified` | run a policy outside the verified fragment, with a warning (no theorem covers it) |

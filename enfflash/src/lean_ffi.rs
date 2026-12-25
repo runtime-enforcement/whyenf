@@ -43,9 +43,9 @@ pub struct Compiled {
     pub widths: Vec<usize>,
     /// The declarations that the Python functions need (`Functions::new`).
     pub python: PyDecls,
-    /// The types of the functions, and of the events of the signature (for the errors).
+    /// The types of the functions (for the errors).
     pub fun_types: NameMap<FunTypes>,
-    /// with whether the policy uses each.
+    /// The types of the events of the signature, and whether the policy uses each (for the errors).
     pub event_types: NameMap<(Vec<Ty>, bool)>,
     /// The types of the columns of the table functions.
     pub columns: NameMap<Vec<Ty>>,
@@ -119,7 +119,7 @@ pub fn compile(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unve
         }),
         load::Operator::Python(n) => Operator::Python(name(n)?),
     })).collect::<Res<Vec<_>>>()?;
-    // the Python block: the preamble, the functions (name, parameters, body), the table functions
+    // the Python block: the whole Python file, the functions (name, parameters, body), the table functions
     // (name, body), the events of the signature (name, number of arguments)
     type Py = (Vec<u8>, Vec<(Vec<u8>, Vec<Vec<u8>>, Vec<u8>)>, Vec<(Vec<u8>, Vec<u8>)>);
     let ((preamble, funs, tfuns), i) = <Py as Code>::read(y, 0).ok_or("the Python block cannot be read")?;
@@ -127,11 +127,11 @@ pub fn compile(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unve
     let funs = funs.into_iter().map(|(n, ps, b)| Ok(PyFun {
         name: name(n)?, params: ps.into_iter().map(name).collect::<Res<Vec<_>>>()?, body: text(b)?,
     })).collect::<Res<Vec<_>>>()?;
-    let tables = tfuns.into_iter().map(|(n, b)| Ok(PyTable { name: name(n)?, body: text(b)? })).collect::<Res<Vec<_>>>()?;
+    let tables = tfuns.into_iter().map(|(n, b)| { text(b)?; Ok(PyTable { name: name(n)? }) }).collect::<Res<Vec<_>>>()?;
     let python = PyDecls { preamble: text(preamble)?, funs, tables };
     // the types block (`Efc/Types.lean`), for the errors only: the functions (name, the types of the
-    // parameters and of the result, whether a built-in), the events of the signature (name, types)
-    // , the table functions (name, the types of the columns)
+    // parameters and of the result, whether a built-in), the events of the signature (name, types,
+    // whether used), the table functions (name, the types of the columns)
     type Types = (Vec<(Vec<u8>, Vec<u8>, (u8, bool))>, (Vec<(Vec<u8>, (Vec<u8>, bool))>, Vec<(Vec<u8>, Vec<u8>)>));
     let bad = || "the types block cannot be read".to_string();
     let ((fs, (es, cs)), i) = <Types as Code>::read(z, 0).ok_or_else(bad)?;

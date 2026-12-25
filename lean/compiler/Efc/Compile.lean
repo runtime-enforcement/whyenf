@@ -119,6 +119,7 @@ inductive Item where
 
 structure Program where
   eventDecls : List EventDecl
+  /-- The whole Python file: the tool runs it as it is, and takes the declared functions from it by name. -/
   pyPreamble : String
   funDecls : List FunDecl
   tfunDecls : List TFunDecl
@@ -383,23 +384,6 @@ def eventDecls (sg : Sig) : List EventDecl :=
         some ({ name := k, types := p.argTtts.map fun (_, t) => tttToEf t } : EventDecl) else none
     | _ => none
   es.mergeSort fun a b => decide (a.name ≤ b.name)
-
-/-- `python_preamble`. -/
-def pythonPreamble (src : String) : String :=
-  let rec skip : List String → List String
-    | [] => []
-    | next :: more =>
-      if (lstrip next).isEmpty || (next.length > 0 && isWs next.front) then skip more else next :: more
-  let rec collect (fuel : Nat) (lines : List String) (acc : List String) : List String :=
-    match fuel, lines with
-    | 0, _ | _, [] => acc.reverse
-    | fuel + 1, line :: rest =>
-      let st := lstrip line
-      if isPrefix st "def " then collect fuel (skip rest) acc
-      else if st.isEmpty then collect fuel rest acc
-      else collect fuel rest (line :: acc)
-  let ls := splitLines src
-  "\n".intercalate (collect (ls.length + 1) ls [])
 
 /-- `parse_python_functions`: name ↦ (parameters, body). -/
 def parsePythonFunctions (src : String) : AMap (List String × String) := Id.run do
@@ -1376,7 +1360,7 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
   let rules := rules.map (guardObligation known)
   let prog : Program := {
     eventDecls := allEvs,
-    pyPreamble := match py with | some s => pythonPreamble s | none => "",
+    pyPreamble := py.getD "",
     funDecls := funDecls sg py,
     tfunDecls := tfunDecls py (topLets.map (·.fn)),
     letDefs, aggLets, topLets, tables, rules, items }

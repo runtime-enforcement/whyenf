@@ -97,8 +97,8 @@ pub struct CoreEngine {
     enforcer: Enforcer<Value, CRow>,
     functions: Interpretation,
     names: Vec<Name>,
-    /// The types of the events of the signature (few: a list is faster than a map).
-    /// and whether the program reads it (otherwise nothing sees its values: they are checked, not converted).
+    /// The types of the events of the signature, and whether the program reads each (otherwise
+    /// nothing sees its values: they are checked, not converted). Few: a list is faster than a map.
     event_types: Vec<(Name, Vec<Ty>, bool)>,
     start: Instant,
 }
@@ -118,7 +118,7 @@ impl CoreEngine {
         CoreEngine {
             event_types: c.event_types.into_iter().map(|(n, (ts, used))| (n, ts, used)).collect(),
             enforcer: c.enforcer, names: c.names,
-            functions: Interpretation { functions: Functions::new(&c.python, c.fun_types, c.columns), calls: c.calls,
+            functions: Interpretation { functions: Functions::new(&c.python, c.fun_types, c.columns, &c.calls), calls: c.calls,
                                         tests: c.tests, operators: c.operators, widths: c.widths },
             start: Instant::now(),
         }

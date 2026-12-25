@@ -81,7 +81,7 @@ def missingFunction (sig : String) (py : Option String) (l : Core.Loaded) : Opti
   | .ok sg =>
     let bodies := match py with | some s => EF.parsePythonFunctions s | none => []
     let undefined (what n : String) := if py.isSome
-      then s!"the {what} {n} is declared in the signature but not defined in the Python file"
+      then s!"the {what} {n} is declared in the signature but not defined in the Python file (the tool looks for `def {n}(…)` in it)"
       else s!"the {what} {n} is declared in the signature, but no Python file was given (--func)"
     let call (n : String) : Option String := match sg.find? n with
       | some (.func f) => match f.kind with

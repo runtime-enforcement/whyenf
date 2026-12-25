@@ -80,12 +80,12 @@ is what the compiler writes into the two blocks (`../compiler/Efc/Encode.lean`):
 ## Trusted code outside this folder
 
 - **Lean, about 800 lines** in `../compiler/Efc`: `Lexer` 139, `Parser` 256, `Sig` 208, `Formula.init` 75 (in
-  `Formula.lean`), and the Python text of the functions, 125 (in `Compile.lean`, "Declarations"). Also that
+  `Formula.lean`), and the Python text of the functions, 110 (in `Compile.lean`, "Declarations"). Also that
   `compileExport` (`Export.lean`) runs `compileWith`, which `Compiles` is about, and that `compileBytes` (`FFI.lean`)
   puts the two blocks unchanged, each after its length, into what the tool gets.
-- **Rust and C, 1579 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 235; the end
+- **Rust and C, 1572 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 235; the end
   of `core/src/engine.rs` (from line 864) 8, and `finish_step` in `core/src/enforcer.rs` 9 (the steps after a finite
-  log); in `src/` `functions.rs` 320, `lean_ffi.rs` 113, `core_engine.rs` 174, `main.rs` 173, `ast.rs` 110,
+  log); in `src/` `functions.rs` 313, `lean_ffi.rs` 113, `core_engine.rs` 174, `main.rs` 173, `ast.rs` 110,
   `core_state.rs` 97, `output.rs` 79, `fast_log.rs` 77, `log_parser.lalrpop` 72, `names.rs` 39, `stop.rs` 11;
   `lean/shim.c` 29, `build.rs` 31 (of these, about 20 lines are `--complexity`, an estimate that no theorem covers).
   Of them, the errors that depend on the data (`functions.rs`, `stop.rs`, and the reading of the log's arguments in

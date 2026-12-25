@@ -2,7 +2,7 @@
 /// aggregation operators.
 
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyList};
+use pyo3::types::PyList;
 use crate::ast::*;
 /// The Python functions by name (only looked up, never iterated).
 pub type NameMap<T> = rustc_hash::FxHashMap<Name, T>;
@@ -39,8 +39,8 @@ fn shown(v: &Value) -> String {
 
 fn list(args: &[Value]) -> String { args.iter().map(shown).collect::<Vec<_>>().join(", ") }
 
-/// Whether `v` is of the type `t`; `None`: an integer where a float is declared, which is still
-/// accepted as before (the meaning of that case is not decided yet).
+/// Whether `v` is of the type `t`; `None`: an integer where a float is declared. Coming in (the log,
+/// a Python result) it is read as a float; given to a built-in, its Python version computes it.
 pub fn fits(v: &Value, t: Ty) -> Option<bool> {
     match (v, t) {
         (_, Ty::Any) | (Value::Int(_), Ty::Int) | (Value::Str(_), Ty::Str) | (Value::Float(_), Ty::Float) => Some(true),
@@ -198,102 +198,99 @@ fn from_py(obj: &Bound<PyAny>, t: Ty) -> Result<Value, (String, bool)> {
     }
 }
 
-/// What the Python functions need of the compiled program: the module-level preamble of the
-/// `--func` file (imports and shared globals), the functions (`fun`) and the table functions
-/// (`tfun`), each with the text of its body.
+/// What the Python functions need of the compiled program: the `--func` file as it is, the
+/// functions (`fun`, the built-ins' Python versions among them) and the table functions (`tfun`).
+/// The tool takes the user's functions from the file by name; it uses the bodies only for the
+/// built-ins.
 pub struct PyDecls {
+    /// The whole `--func` file.
     pub preamble: String,
     pub funs: Vec<PyFun>,
     pub tables: Vec<PyTable>,
 }
 
 pub struct PyFun { pub name: Name, pub params: Vec<Name>, pub body: String }
-pub struct PyTable { pub name: Name, pub body: String }
+/// A table function: the tool takes it from the file by its name.
+pub struct PyTable { pub name: Name }
 
 /// The Python functions of a program.
 pub struct Functions {
     /// The types of the functions, and of the columns of the table functions (`Efc/Types.lean`).
     types: NameMap<FunTypes>,
     columns: NameMap<Vec<Ty>>,
-    scalar: NameMap<(Vec<String>, Py<PyAny>)>,
+    /// Called with the arguments in order.
+    scalar: NameMap<Py<PyAny>>,
     table: NameMap<Py<PyAny>>,
 }
 
 impl Functions {
-    pub fn new(program: &PyDecls, types: NameMap<FunTypes>, columns: NameMap<Vec<Ty>>) -> Functions {
+    /// `calls`: the functions that the program calls; only these must be in the file.
+    pub fn new(program: &PyDecls, types: NameMap<FunTypes>, columns: NameMap<Vec<Ty>>, calls: &[(Name, usize)]) -> Functions {
         // The built-ins of the compiler (`Sig.builtins`) are those evaluated here, and `match`.
         let mut theirs: Vec<&str> = types.iter().filter(|(_, t)| t.builtin).map(|(n, _)| n.as_str()).collect();
         let mut ours: Vec<&str> = IN_RUST.iter().copied().filter(|n| *n != "add_time_span").chain(["match"]).collect();
         theirs.sort(); ours.sort();
         assert!(theirs == ours, "the built-ins of the compiler {:?} are not those of the tool {:?}", theirs, ours);
-        // Compile all Python functions (scalar `fun` + table `tfun`) into a
-        // SINGLE shared module, preceded by the module-level preamble (imports +
-        // shared globals).  Hosting them together means they share one global
-        // namespace: imports are visible to every function, stateful globals
-        // (e.g. `consent = set()`) persist across calls, and functions can call
-        // one another — matching how the legacy tool loads the whole --func file.
-        let escape_py_kw = |name: &str| -> String {
-            match name {
-                "match" | "class" | "def" | "return" | "import" | "from"
-                | "if" | "else" | "elif" | "for" | "while" | "with" | "as"
-                | "try" | "except" | "finally" | "raise" | "pass" | "break"
-                | "continue" | "and" | "or" | "not" | "is" | "in" | "lambda"
-                | "global" | "nonlocal" | "del" | "yield" | "assert" | "True"
-                | "False" | "None" | "async" | "await" | "type" | "case"
-                    => format!("_ef_{}", name),
-                _ => name.to_string(),
-            }
-        };
+        // Two modules. The user's file, run as it is: the declared functions and table functions
+        // are taken from it by name, so they see its helpers, imports and globals. And the tool's:
+        // the Python versions of the built-ins (`builtinToPython`), apart, so that a helper of the
+        // file may have a built-in's name, and a def of a built-in in the file is not used.
         let indent = |body: &str| -> String {
             body.lines().map(|l| format!("    {}", l)).collect::<Vec<_>>().join("\n")
         };
-    let needs_module = !program.funs.is_empty() || !program.tables.is_empty();
-        let (py_functions, tfun_functions): (
-            NameMap<(Vec<String>, Py<PyAny>)>,
-            NameMap<Py<PyAny>>,
-        ) = if !needs_module {
-            (NameMap::default(), NameMap::default())
-        } else {
-            Python::with_gil(|py| {
-                // Build the single module source: preamble, then every def.
-                let mut src = String::new();
-                if !program.preamble.is_empty() {
-                    src.push_str(&program.preamble);
-                    src.push('\n');
+        let builtin = |fd: &PyFun| types.get(&fd.name).map_or(false, |t| t.builtin);
+        let called = |fd: &PyFun| calls.iter().any(|(n, _)| *n == fd.name);
+        let users = program.funs.iter().any(|fd| !builtin(fd) && called(fd)) || !program.tables.is_empty();
+        let mut scalar = NameMap::default();
+        let mut table = NameMap::default();
+        Python::with_gil(|py| {
+            // The tool's module.
+            let mut src = String::new();
+            for fd in program.funs.iter().filter(|fd| builtin(fd)) {
+                let ps: Vec<String> = fd.params.iter().map(|n| n.to_string()).collect();
+                src.push_str(&format!("def _ef_{}({}):\n{}\n", fd.name, ps.join(", "), indent(&fd.body)));
+            }
+            if !src.is_empty() {
+                let tool = PyModule::from_code_bound(py, &src, "builtins_ef.py", "builtins_ef")
+                    .unwrap_or_else(|e| panic!("the Python versions of the built-ins do not load: {}", e));
+                for fd in program.funs.iter().filter(|fd| builtin(fd)) {
+                    let f = tool.getattr(format!("_ef_{}", fd.name).as_str())
+                        .unwrap_or_else(|e| panic!("no Python version of the built-in {}: {}", fd.name, e));
+                    scalar.insert(fd.name, f.unbind());
                 }
-                let params = |fd: &PyFun| -> Vec<String> {
-                    fd.params.iter().map(|n| n.to_string()).collect()
+            }
+            if !users { return; }
+            // The user's module.
+            crate::stop::at("loading the Python file (--func)".into());
+            let module = PyModule::from_code_bound(py, &program.preamble, "funcs.py", "funcs")
+                .unwrap_or_else(|e| crate::stop::stop(&format!("{}", e)));
+            let get = |name: Name, what: &str, n: usize| -> Py<PyAny> {
+                let f = match module.getattr(name.as_str()) {
+                    Ok(f) if f.is_callable() => f,
+                    _ => crate::stop::stop(&format!(
+                        "the Python file defines no {} '{}' at the top level once it is loaded \
+                         (a def in an if or try that did not run, or in a class?)", what, name)),
                 };
-                for fd in &program.funs {
-                    src.push_str(&format!(
-                        "def {}({}):\n{}\n",
-                        escape_py_kw(fd.name.as_str()), params(fd).join(", "), indent(&fd.body)
-                    ));
+                let params = py.import_bound("inspect")
+                    .and_then(|m| m.call_method1("signature", (&f,)))
+                    .and_then(|s| s.getattr("parameters"))
+                    .and_then(|p| p.len());
+                match params {
+                    Ok(k) if k == n => {}
+                    Ok(k) => crate::stop::stop(&format!(
+                        "the Python {} '{}' takes {} parameter(s) once the file is loaded; the policy passes {}", what, name, k, n)),
+                    Err(e) => crate::stop::stop(&format!("the parameters of the Python {} '{}' cannot be read: {}", what, name, e)),
                 }
-                for td in &program.tables {
-                    src.push_str(&format!(
-                        "def _eftf_{}(rows):\n{}\n", td.name, indent(&td.body)
-                    ));
-                }
-                crate::stop::at("loading the Python file (--func)".into());
-                let module = PyModule::from_code_bound(py, &src, "funcs.py", "funcs")
-                    .unwrap_or_else(|e| crate::stop::stop(&format!("{}", e)));
-                let mut py_fns = NameMap::default();
-                for fd in &program.funs {
-                    let func = module.getattr(escape_py_kw(fd.name.as_str()).as_str())
-                        .unwrap_or_else(|_| crate::stop::stop(&format!("the Python file defines no function '{}'", fd.name)));
-                    py_fns.insert(fd.name, (params(fd), func.into_any().unbind()));
-                }
-                let mut tfun_fns = NameMap::default();
-                for td in &program.tables {
-                    let func = module.getattr(format!("_eftf_{}", td.name).as_str())
-                        .unwrap_or_else(|_| crate::stop::stop(&format!("the Python file defines no table function '{}'", td.name)));
-                    tfun_fns.insert(td.name, func.into_any().unbind());
-                }
-                (py_fns, tfun_fns)
-            })
-        };
-        Functions { types, columns, scalar: py_functions, table: tfun_functions }
+                f.unbind()
+            };
+            for fd in program.funs.iter().filter(|fd| !builtin(fd) && called(fd)) {
+                scalar.insert(fd.name, get(fd.name, "function", fd.params.len()));
+            }
+            for td in &program.tables {
+                table.insert(td.name, get(td.name, "table function", 1));
+            }
+        });
+        Functions { types, columns, scalar, table }
     }
 
     pub fn call(&self, name: Name, args: &[Value]) -> Value {
@@ -316,20 +313,21 @@ impl Functions {
             }
             if kept { ret = Ty::Any; }
         }
-        let Some((param_names, py_func)) = self.scalar.get(&name) else {
-            panic!("Unknown function '{}' (not a built-in and not defined as a Python fun)", name);
+        let Some(py_func) = self.scalar.get(&name) else {
+            // every function that the program calls was taken from the file at the start, or the tool stopped
+            stop(&format!("no function '{}' was loaded", name))
         };
         Python::with_gil(|py| {
-            let kwargs = PyDict::new_bound(py);
-            for (pname, val) in param_names.iter().zip(args.iter()) {
+            let xs = PyList::empty_bound(py);
+            for val in args {
                 match val {
-                    Value::Int(i)         => kwargs.set_item(pname, *i).unwrap(),
-                    Value::Float(OrderedFloat(f)) => kwargs.set_item(pname, *f).unwrap(),
-                    Value::Str(s)         => kwargs.set_item(pname, &**s).unwrap(),
-                    Value::Bool(b)        => kwargs.set_item(pname, *b).unwrap(),
+                    Value::Int(i)         => xs.append(*i).unwrap(),
+                    Value::Float(OrderedFloat(f)) => xs.append(*f).unwrap(),
+                    Value::Str(s)         => xs.append(&**s).unwrap(),
+                    Value::Bool(b)        => xs.append(*b).unwrap(),
                 }
             }
-            let result = py_func.call_bound(py, (), Some(&kwargs)).unwrap_or_else(|e| {
+            let result = py_func.call1(py, xs.to_tuple()).unwrap_or_else(|e| {
                 let invalid = name.as_str() == "match" && py.import_bound("re")
                     .and_then(|re| re.getattr("error")).map_or(false, |c| e.is_instance_bound(py, &c));
                 if invalid {
@@ -346,7 +344,8 @@ impl Functions {
 
     /// The rows of the table function `name` on `rows`, each with `width` cells.
     pub fn call_table(&self, name: Name, rows: &[Vec<Value>], width: usize) -> Vec<Vec<Value>> {
-        let func = match self.table.get(&name) { Some(f) => f, None => return Vec::new() };
+        // every table function of the program was taken from the file at the start, or the tool stopped
+        let Some(func) = self.table.get(&name) else { stop(&format!("no table function '{}' was loaded", name)) };
         let cols = self.columns.get(&name);
         Python::with_gil(|py| {
             let py_rows = PyList::empty_bound(py);
