@@ -36,7 +36,8 @@ pub struct Compiled {
     pub rels: Vec<Relation<Value, CRow>>,
     pub windows: Vec<(u32, u64, Option<u64>)>,
     pub names: Vec<Name>,
-    pub calls: Vec<Name>,
+    /// The functions that the program calls, and their numbers of arguments.
+    pub calls: Vec<(Name, usize)>,
     pub tests: Vec<CmpOp>,
     pub operators: Vec<Operator>,
     pub builtins: [bool; 3],
@@ -168,7 +169,6 @@ unsafe fn compiled(e: O) -> Res<Compiled> {
         Ok((num(field(w, 0))?, nat(field(rest, 0))? as u64, option(field(rest, 1), |b| Ok(nat(b)? as u64))?))
     })?;
     let names = list(field(l, 3), |n| Ok(Name::new(&string(n))))?;
-    let calls = list(field(l, 4), |n| Ok(Name::new(&string(n))))?;
     let tests = list(field(l, 5), |t| Ok(CMP_OPS[tag(t) as usize]))?;
     let operators = list(field(l, 6), |o| Ok(if tag(o) == 0 { Operator::Builtin(AGG_OPS[efc_u8(o, 0) as usize]) }
                                              else { Operator::Python(Name::new(&string(field(o, 0)))) }))?;
@@ -183,6 +183,11 @@ unsafe fn compiled(e: O) -> Res<Compiled> {
         params: list(field(f, 1), |n| Ok(Name::new(&string(n))))?,
         body: string(field(f, 3)),
     }))?;
+    let calls = list(field(l, 4), |n| {
+        let n = Name::new(&string(n));
+        let f = funs.iter().find(|f| f.name == n).ok_or_else(|| format!("the function {n} has no definition"))?;
+        Ok((n, f.params.len()))
+    })?;
     let tables = list(field(e, 3), |f| Ok(PyTable { name: Name::new(&string(field(f, 0))), body: string(field(f, 1)) }))?;
     let python = PyDecls { preamble: string(field(e, 1)), funs, tables };
     let declared = list(field(e, 5), |d| Ok((Name::new(&string(field(d, 0))), list(field(d, 1), |_| Ok(()))?.len())))?;

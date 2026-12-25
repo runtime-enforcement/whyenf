@@ -1,0 +1,67 @@
+/-
+  **Hosts whose calls all return.** `Ideal.Behaves` and `Ideal.Enforces` are `Behaves` and `Enforces` as they
+  were in `trusted/Enforces.lean` until its `Behaves` allowed calls that do not return. They say less than the
+  present ones. The proof still goes through them: `enforces_of` (`Proof/Named/Enforces.lean`) proves
+  `Ideal.Enforces`, and `enforces_of_ideal` (`Proof/Named/RealHost.lean`) gives `Enforces` from it.
+-/
+import trusted.Enforces
+
+namespace EnfflashVerified.Named.Ideal
+open Paper Aeneas Aeneas.Std enfflash_core
+
+variable (M : Meaning) (H : Host) (l : Efc.Core.Loaded)
+
+/-- Every call of a function returns, with the value that `M` gives. -/
+structure Behaves (num : Numbers) : Prop where
+  /-- A function gives its value (`None` on a wrong number of arguments). -/
+  call : ∀ f (args : Row), H.calls.call H.funs f args =
+    .ok (if args.val.length = (num.fn f.val).2 then some (M.fn (num.fn f.val).1 args.val) else none)
+  /-- A test holds if its comparison gives `1` on its two arguments. -/
+  check : ∀ f (args : Row), ∃ b, H.calls.check H.funs f args = .ok b ∧
+    (b = true ↔ ∃ op x y, l.tests[f.val]? = some op ∧ args.val = [x, y] ∧ M.fn (opFn op) [x, y] = .int 1)
+  /-- An aggregation, if it returns, gives the rows of its value, in any order. -/
+  aggregate : ∀ f (rows : alloc.vec.Vec Row) (X : Multiset (Fin (num.op f.val).1 → V)),
+    X.map some = ((rows.val.map fun r => toVec (num.op f.val).1 r.val : List _) : Multiset _) →
+    ∀ out, H.calls.aggregate H.funs f rows = .ok out → ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔
+      ∃ op, l.operators[f.val]? = some op ∧ ∃ w ∈ M.agg op _ (num.op f.val).2 X, r = List.ofFn w
+
+/-- The statement for hosts whose calls all return. -/
+def Enforces : Prop :=
+  ∀ (py : Option String) (fixSince : Bool) (sg : Efc.Sig) (f : Efc.Formula) (l : Efc.Core.Loaded),
+  -- the compiler accepts the policy `f` and gives the program `l`
+  Efc.Compiles py fixSince sg f l →
+  -- the user's functions; Lean's floats with the same bits are equal (`Float` is opaque in Lean)
+  ∀ M : Meaning, M.Ok sg → (∀ a b : Float, a.toBits = b.toBits → a = b) →
+  -- the policy is a closed formula `φ`, over events `E` that include the signature's
+  ∃ E : Finset (String × ℕ), (∀ n p, sg.find? n = some (.pred p) → (n, p.arity) ∈ E) ∧
+  ∃ φ : UFormula (voc M E), formula M E f = some φ ∧ φ.fv = ∅ ∧
+  -- the numbers by which the engine calls the user's functions
+  ∃ num : Numbers, num.Of M l ∧
+  ∀ H : Host, Behaves M H l num →
+  ∀ ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature),
+    (∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D) →
+  -- every infinite input trace of events of the signature
+  ∀ ρ : Trace (voc M E).toSignature, ρ.length = ⊤ →
+    (∀ i, ∀ ev ∈ ρ.D i, ∃ p, sg.find? ev.e.1.1 = some (.pred p) ∧ p.arity = ev.e.1.2) →
+  -- Algorithm 1, as long as the engine's calls return, outputs a prefix of a trace that satisfies `φ`
+  -- at every time-point
+  ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧
+    ∀ k, ∃ s σ, (enforcer M E H sg l ord).run ρ k = some (s, σ) ∧ s ≠ .illegal ∧
+      (s ≠ .stopped → ∀ i x, σ.seq.get? i = some x → σ'.seq.get? i = some x)
+
+/-- Such a host behaves as the present `Behaves` asks. -/
+theorem Behaves.weaken {M : Meaning} {H : Host} {l : Efc.Core.Loaded} {num : Numbers} (h : Behaves M H l num) :
+    Named.Behaves M H l num where
+  call f args r hr := (Result.ok_injective ((h.call f args).symm.trans hr)).symm
+  check f args b hb := by
+    obtain ⟨b', h1, h2⟩ := h.check f args
+    cases Result.ok_injective (h1.symm.trans hb); exact h2
+  aggregate := h.aggregate
+
+/-- The present statement implies the one for such hosts. -/
+theorem of_enforces (h : Named.Enforces) : Enforces := by
+  intro py fs sg f l hc M hM hfl
+  obtain ⟨E, hE, φ, h1, h2, num, h3, h4⟩ := h py fs sg f l hc M hM hfl
+  exact ⟨E, hE, φ, h1, h2, num, h3, fun H hH => h4 H hH.weaken⟩
+
+end EnfflashVerified.Named.Ideal

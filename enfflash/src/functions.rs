@@ -24,13 +24,13 @@ fn dispatch_builtin(name: &str, args: &[Value]) -> Option<Value> {
         ("pow",          [Int(x), Int(y)])       => Int(x.wrapping_pow(*y as u32)),
         ("usub",         [Int(x)])               => Int(x.wrapping_neg()),
         ("add_time_span",[Int(x), Int(y)])       => Int(x.wrapping_add(*y)),
-        // ── Integer comparisons (return 0 / 1) ─────────────────────────────
-        ("eq",  [Int(x), Int(y)]) => Int(if x == y { 1 } else { 0 }),
-        ("neq", [Int(x), Int(y)]) => Int(if x != y { 1 } else { 0 }),
-        ("leq", [Int(x), Int(y)]) => Int(if x <= y { 1 } else { 0 }),
-        ("geq", [Int(x), Int(y)]) => Int(if x >= y { 1 } else { 0 }),
-        ("lt",  [Int(x), Int(y)]) => Int(if x <  y { 1 } else { 0 }),
-        ("gt",  [Int(x), Int(y)]) => Int(if x >  y { 1 } else { 0 }),
+        // ── Comparisons (return 0 / 1), on all values as in `Interpretation::check` ─
+        ("eq",  [x, y]) => Int((x == y) as i64),
+        ("neq", [x, y]) => Int((x != y) as i64),
+        ("leq", [x, y]) => Int((x <= y) as i64),
+        ("geq", [x, y]) => Int((x >= y) as i64),
+        ("lt",  [x, y]) => Int((x <  y) as i64),
+        ("gt",  [x, y]) => Int((x >  y) as i64),
         // ── Boolean ─────────────────────────────────────────────────────────
         ("not", [Int(x)])  => Int(if *x == 0 { 1 } else { 0 }),
         ("not", [Value::Bool(b)]) => Int(if !b { 1 } else { 0 }),

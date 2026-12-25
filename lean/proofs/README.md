@@ -1480,7 +1480,9 @@ with a fresh variable equal to the term).
      (`mu_sim`, `nu_sim`, `loop_sim`, `sim_run`; `run_last`: the run's trace stays finite
      and ordered);
   5. `ideal_out` (Hector);
-  plus the assembly `enforces_of` (`Proof/Named/Enforces.lean`, Hector).
+  plus the assembly `enforces_of` (`Proof/Named/Enforces.lean`, Hector). These prove `Ideal.Enforces`
+  (`Proof/Named/IdealHost.lean`), for hosts whose calls all return; `enforces_of_ideal`
+  (`Proof/Named/RealHost.lean`, with `Monotone.lean`) gives `Enforces`, where a call may fail to return.
   `NamesOk` gained `letAr` (from `letArity` and `Arity.ok`). The sweep is unchanged at 186/191,
   and minitwit_gdpr is in the fragment.
 - **id 2 (all.mfotl, Hector)**: `convertLets` renames a let whose name is already used, which

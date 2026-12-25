@@ -24,12 +24,9 @@
     what it put out before is covered by the smaller `k`;
   * no claim that the engine returns (it may fail, as on a timestamp beyond `u64`, or not end), nor
     that it changes no more than needed (transparency);
-  * every call of a function, built-in or the user's, returns the value that `M` gives it (`Behaves`).
-    The tool does not always do so: division by zero stops it, and floating-point sums depend on the
-    order of the rows (`README.md`, limits 1 and 2);
-  * `Behaves` also says what the host does on function numbers that are not in the program and on
-    wrong numbers of arguments (`None`), where the Rust host does something else (it may panic). That
-    the engine never makes such calls is not proved.
+  * a call of a function that returns gives the value that `M` says (`Behaves`); one that does not return
+    stops the engine. Floating-point sums depend on the order of the rows, so they are not covered
+    (`README.md`, limits 1 and 2);
 -/
 import trusted.Engine
 import Efc.Export
@@ -54,15 +51,16 @@ structure Numbers.Of (num : Numbers) : Prop where
   op : ∀ p k args groups vars c, Efc.Core.Def.agg p k args groups vars c ∈ l.prog.defs →
     num.op k = (args.length, (Efc.Check.width l.rels p).getD 0 - groups.length)
 
-/-- The functions that the engine calls behave as `M` says, on all arguments: an ideal host. -/
+/-- The functions that the engine calls behave as `M` says, whenever they return. A call that does not return
+    (division by zero, an exception in Python) stops the engine. -/
 structure Behaves (num : Numbers) : Prop where
   /-- A function gives its value (`None` on a wrong number of arguments). -/
-  call : ∀ f (args : Row), H.calls.call H.funs f args =
-    .ok (if args.val.length = (num.fn f.val).2 then some (M.fn (num.fn f.val).1 args.val) else none)
+  call : ∀ f (args : Row) r, H.calls.call H.funs f args = .ok r →
+    r = if args.val.length = (num.fn f.val).2 then some (M.fn (num.fn f.val).1 args.val) else none
   /-- A test holds if its comparison gives `1` on its two arguments. -/
-  check : ∀ f (args : Row), ∃ b, H.calls.check H.funs f args = .ok b ∧
+  check : ∀ f (args : Row) b, H.calls.check H.funs f args = .ok b →
     (b = true ↔ ∃ op x y, l.tests[f.val]? = some op ∧ args.val = [x, y] ∧ M.fn (opFn op) [x, y] = .int 1)
-  /-- An aggregation, if it returns, gives the rows of its value, in any order. -/
+  /-- An aggregation gives the rows of its value, in any order. -/
   aggregate : ∀ f (rows : alloc.vec.Vec Row) (X : Multiset (Fin (num.op f.val).1 → V)),
     X.map some = ((rows.val.map fun r => toVec (num.op f.val).1 r.val : List _) : Multiset _) →
     ∀ out, H.calls.aggregate H.funs f rows = .ok out → ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔

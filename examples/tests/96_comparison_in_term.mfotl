@@ -1,0 +1,1 @@
+ALWAYS (FORALL x, y. A(x, y) IMPLIES (B(x = y) AND ((x = y) IMPLIES D(x, y))))

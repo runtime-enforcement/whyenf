@@ -1,5 +1,5 @@
 /-
-  **The compiler and the engine enforce the policy**: `Enforces` (`trusted/Enforces.lean`), from the end
+  **The compiler and the engine enforce the policy**: `Ideal.Enforces` (`Proof/Named/IdealHost.lean`), from the end
   theorem `endToEnd`, given lemma 4 (`EngineIdeal`): the engine as an enforcer runs as the ideal
   enforcer of its program.
 -/
@@ -197,8 +197,8 @@ theorem compiles_iff {py : Option String} {fs : Bool} {sg : Efc.Sig} {f : Efc.Fo
     rw [h1]; exact h2
 
 open Efc in
-/-- **`Enforces`**, given lemma 4. -/
-theorem enforces_of (h4 : EngineIdeal) : Enforces := by
+/-- **`Ideal.Enforces`**, given lemma 4. -/
+theorem enforces_of (h4 : EngineIdeal) : Ideal.Enforces := by
   intro py fs sg f l hcomp M hM hfloat
   obtain ⟨f0, -, t, o, -, hbuild, rfl⟩ := compiles_iff.1 hcomp
   obtain ⟨hfOk, hfv, hfsecs, hlen, hin, hb, -, hnames⟩ := verifiedBuild_parts hbuild

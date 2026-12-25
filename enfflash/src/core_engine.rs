@@ -23,7 +23,8 @@ impl coll::Tuple<Value> for CRow {
 /// What the numbers of functions, tests and aggregation operators stand for.
 struct Interpretation {
     functions: Functions,
-    calls: Vec<Name>,
+    /// With their numbers of arguments.
+    calls: Vec<(Name, usize)>,
     tests: Vec<CmpOp>,
     operators: Vec<Operator>,
 }
@@ -32,7 +33,9 @@ pub enum Operator { Builtin(AggOp), Python(Name) }
 
 impl coll::Functions<Value> for Interpretation {
     fn call(&self, f: u32, args: &Vec<Value>) -> Option<Value> {
-        Some(self.functions.call(self.calls[f as usize], args))
+        let (name, arity) = self.calls[f as usize];
+        if args.len() != arity { return None; }
+        Some(self.functions.call(name, args))
     }
     fn check(&self, f: u32, args: &Vec<Value>) -> bool {
         let [l, r] = &args[..] else { return false };

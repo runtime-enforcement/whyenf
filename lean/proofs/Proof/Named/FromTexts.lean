@@ -3,7 +3,8 @@
   **the former statement follows from the present one** (`before_of_enforces`). `Before.Enforces` is the
   statement as it was in `Spec/Enforces.lean` until 25 Dec 2026 (commit 43e6d3c6), word for word, with
   the definitions that have changed since: it started from the texts of the policy and the signature,
-  held for all results `t` of the extraction, and had longer definitions of `snoc?`, `input` and `Behaves`.
+  held for all results `t` of the extraction, and had longer definitions of `snoc?`, `input` and `Behaves`,
+  whose calls of functions and tests all returned.
   The definitions are copied, not tidied up. What differs from the old files: `σ.snoc?` is written
   `snoc? σ`, `E.proLoop`, `E.iter` and `E.run` are written `proLoop E`, `iter E` and `run E`, with the
   variables of the old files as arguments, so that the definitions of this file are meant.
@@ -195,7 +196,7 @@ theorem enforcer_run (ord : ℕ → DB (voc M E).toSignature → List (Event (vo
   exact run_congr rfl hμ hν
 
 theorem behaves (num : Numbers) (h : Behaves M H l num) : Named.Behaves M H l num :=
-  ⟨h.call, h.check, fun f rows X hX _ hout => (h.aggregate f rows X hX).eq_ok hout⟩
+  Ideal.Behaves.weaken ⟨h.call, h.check, fun f rows X hX _ hout => (h.aggregate f rows X hX).eq_ok hout⟩
 
 open Efc in
 /-- **For all results of the extraction, or for some**: the two forms say the same. -/

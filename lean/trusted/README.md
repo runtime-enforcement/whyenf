@@ -14,19 +14,14 @@ the engine causes and suppresses only events that the signature allows. "The com
 
 ## Limits, the most important first
 
-1. **Functions are ideal.** The theorem assumes that every call returns, for all arguments, with the value that `M` gives
-   it (`Behaves`). Read strictly, this is false for the tool: division by zero stops it, for example. So the theorem
-   describes the tool only in runs in which every call that the engine makes returns, always with the value that one and
-   the same `M` gives (that this is enough is clear, but not proved). This can fail for:
-   - **an argument of a wrong type**, which the tool does not check in the log and which can stop it;
-   - **a comparison inside a term**, as in `B(x = y)`: there 0.0 and -0.0, or 5 and 5.0, are equal, and NaN is not equal to
-     itself. As a condition of its own, `x = y` holds only of identical values, as `M` requires, but also tells apart
-     NaNs with different bits, which Lean does not. The other comparisons also differ between the two uses;
-   - **`SUM`, `AVG` and `STD`** in floating-point numbers, for `STD` also of integers: their result depends on the order
+1. **Functions give the values of `M`, or the engine stops** (`Behaves`). Division by zero, an argument of a wrong type
+   that raises an error, and exceptions in Python count as "the engine stopped" (limit 3). Not covered are runs with:
+   - **`SUM`, `AVG` and `STD`** in floating-point numbers, for `STD` also of integers, if the result depends on the order
      of the rows (1 + 10^16 - 10^16 gives 1 or 0);
-   - **Python functions**: they must be deterministic and not raise, and one declared `sfun` must be strict
-     (`Meaning.Ok`). Table functions (`afun`) must not depend on the order of the rows, and must return rows with the
-     declared number of columns: other rows are lost without an error. The tool checks none of this.
+   - **Python functions** that are not deterministic, or declared `sfun` but not strict (`Meaning.Ok`), and table functions
+     (`afun`) that depend on the order of the rows or return rows with another number of columns than declared: these
+     rows are lost without an error. The tool checks none of this;
+   - **NaNs with different bits**: the tool tells them apart, Lean does not.
 2. **Built-in functions and aggregations mean what the code computes** (`functions.rs`, and the tests in
    `core_engine.rs`); 64-bit integers wrap around, for example. The theorem fixes only equality, and that `geq` holds of
    two natural numbers only if the first is not smaller. A function that is declared but missing in the Python
@@ -48,19 +43,19 @@ the engine causes and suppresses only events that the signature allows. "The com
 
 | file | lines | |
 |---|---|---|
-| **What the theorem claims** | **496** | |
+| **What the theorem claims** | **497** | |
 | `Traces.lean` | 55 | events, traces, appending a time-point |
 | `MFOTL.lean` | 137 | the logic: formulas, and when a trace satisfies them |
 | `Algorithm1.lean` | 32 | enforcers, and Algorithm 1 of the paper |
 | `Syntax.lean` | 122 | the policy's syntax tree, and the signature |
 | `Policy.lean` | 93 | which formula a policy stands for |
-| `Enforces.lean` | 57 | what is assumed of the functions, and the statement |
+| `Enforces.lean` | 58 | what is assumed of the functions, and the statement |
 | **How the engine is described** | **443** | written by hand to match the Rust code |
 | `Program.lean` | 104 | the program that the compiler gives the engine |
 | `Engine.lean` | 177 | this program in the engine's types, its initial state, the engine as an enforcer |
 | `CollectionTypes.lean`, `Collections.lean` | 162 | what the Rust collections do |
 
-Total: 939 lines. The statement also names the engine that Aeneas translates from Rust
+Total: 940 lines. The statement also names the engine that Aeneas translates from Rust
 (`../engine/EnfflashCore/Extracted/`): about 120 lines of its types are worth reading; its functions are not.
 
 ## Trusted code outside this folder
@@ -68,8 +63,8 @@ Total: 939 lines. The statement also names the engine that Aeneas translates fro
 - **Lean, about 800 lines** in `../compiler/Efc`: `Lexer` 139, `Parser` 256, `Sig` 208, `Formula.init` 75 (in
   `Formula.lean`), and the Python text of the functions, 125 (in `Compile.lean`, "Declarations"). Also that
   `compileExport` (`Export.lean`) runs `compileWith`, which `Compiles` is about.
-- **Rust and C, 1525 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 235; the end
-  of `core/src/engine.rs` (from line 859) 9; in `src/` `functions.rs` 211, `lean_ffi.rs` 181, `core_engine.rs` 183,
+- **Rust and C, 1531 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 235; the end
+  of `core/src/engine.rs` (from line 859) 9; in `src/` `functions.rs` 211, `lean_ffi.rs` 185, `core_engine.rs` 185,
   `main.rs` 155, `ast.rs` 105, `core_state.rs` 97, `output.rs` 79, `fast_log.rs` 77, `log_parser.lalrpop` 68, `names.rs` 43;
   `lean/shim.c` 51, `build.rs` 31.
 - **Tools:** Charon and Aeneas with its Lean library; Lean's kernel, compiler and runtime; the definitions of Mathlib;

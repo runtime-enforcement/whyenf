@@ -1,9 +1,10 @@
 /-
   **The hypotheses of `Enforces` on the user's functions can hold**: for every signature that the
   compiler accepts there is a `Meaning` with `Meaning.Ok` (`meaning_exists`), and for every meaning,
-  program and numbers there is a host whose functions behave as it says (`host_exists`).
+  program and numbers there is a host whose functions behave as it says and whose calls of functions and
+  tests all return (`host_exists`).
 -/
-import trusted.Enforces
+import Proof.Named.IdealHost
 import Spec.Driver
 import Proof.Nonvacuous
 
@@ -18,7 +19,7 @@ theorem meaning_exists {sg : Efc.Sig} (h : Nonvacuous.StrictArgs sg) : ∃ M : M
   · exact (hI.cmp .eq x y).symm.trans (hI.eq x y)
   · exact hI.tp a b ((hI.cmp .ge _ _).2 hab)
 
-theorem host_exists (M : Meaning) (l : Efc.Core.Loaded) (num : Numbers) : ∃ H : Host, Behaves M H l num := by
+theorem host_exists (M : Meaning) (l : Efc.Core.Loaded) (num : Numbers) : ∃ H : Host, Ideal.Behaves M H l num := by
   let Agg (f : U32) (rows out : alloc.vec.Vec Row) : Prop := ∀ X : Multiset (Fin (num.op f.val).1 → V),
     X.map some = ((rows.val.map fun r => toVec (num.op f.val).1 r.val : List _) : Multiset _) →
     ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔

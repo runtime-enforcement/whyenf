@@ -2,9 +2,10 @@
   **The user's functions, by name and by number** (lemma 2 of the plan): the interpretation
   `interpOf M l` and the numbers `numOf` give the program the semantics that `Meaning` says
   (`semOf`), with the properties that the end theorem asks (`interpOk`), computed by functions that
-  behave as `Behaves` says (`lawful_of`).
+  behave as `Ideal.Behaves` says (`lawful_of`).
 -/
 import Proof.Named.Translate
+import Proof.Named.IdealHost
 import Proof.NamesOf
 
 namespace EnfflashVerified.Named
@@ -100,7 +101,7 @@ theorem num_ofOk (hP : FnParts sg f0 o) (hM : M.Ok sg) (hcalls : Sizes.callsOk s
     exact List.mem_filterMap.2 ⟨_, hd, by simp [List.getElem?_eq_getElem hlt]⟩
 
 /-- **The functions are lawful.** -/
-theorem lawful_of {H : Host} (h : Behaves M H o.l (numOf sg f0 o)) :
+theorem lawful_of {H : Host} (h : Ideal.Behaves M H o.l (numOf sg f0 o)) :
     Lawful H.calls H.funs (semOf sg f0 o (interpOf M o.l)) where
   call f args := by
     rw [h.call]

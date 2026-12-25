@@ -1,0 +1,20 @@
+[Enforcer] @1 reactively commands:
+Cause:
+B(0)
+OK.
+[Enforcer] @1 nothing to do proactively.
+[Enforcer] @2 reactively commands:
+Cause:
+B(0)
+OK.
+[Enforcer] @2 nothing to do proactively.
+[Enforcer] @3 reactively commands:
+Cause:
+B(1), D(1.5, 1.5)
+OK.
+[Enforcer] @3 nothing to do proactively.
+[Enforcer] @4 reactively commands:
+Cause:
+B(0)
+OK.
+[Enforcer] @4 nothing to do proactively.

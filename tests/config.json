@@ -561,5 +561,12 @@
         "log": "simplify.log",
         "output": "95_simplify_agg.out",
         "success": false
+    },
+    {
+        "label": "96_comparison_in_term",
+        "sig": "comparison.sig",
+        "formula": "96_comparison_in_term.mfotl",
+        "log": "comparison.log",
+        "output": "96_comparison_in_term.out"
     }
 ]
