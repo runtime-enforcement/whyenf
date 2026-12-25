@@ -15,7 +15,7 @@ PARTS (default: tests random large sweep; bench is slow):
 
 Environment (paths from the root of the repository):
   ENGINE        the verified tool, with its options   (enfflash/target/release/enfflash --core)
-  EFC           the compiler in Lean                  (lean-compiler/.lake/build/bin/efc)
+  EFC           the compiler in Lean                  (lean/compiler/.lake/build/bin/efc)
   BENCH         the benchmarks with their logs        (eval/enforcement/benchmarks); the logs of ic and
                 nokia are not in the repository: a benchmark without its log is skipped
   LOCK          a command put before each run, for example 'flock FILE'
@@ -27,7 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); os.chdir(ROO
 R = 'tests/reference/'; E = 'examples/tests/'; G = 'examples/paper_gdpr/minitwit_gdpr/'
 get = lambda k, d: os.environ.get(k, d)
 ENGINE = shlex.split(get('ENGINE', 'enfflash/target/release/enfflash --core'))
-EFC = get('EFC', 'lean-compiler/.lake/build/bin/efc')
+EFC = get('EFC', 'lean/compiler/.lake/build/bin/efc')
 BENCH = get('BENCH', 'eval/enforcement/benchmarks'); LOCK = shlex.split(get('LOCK', ''))
 LIMIT = {'ic': 150000, 'nokia': 150000, 'agg': 4000}   # lines of the log used
 TIMEOUT = int(get('TIMEOUT', '600'))

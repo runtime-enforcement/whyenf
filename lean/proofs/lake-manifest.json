@@ -1,6 +1,6 @@
 {
  "version": "1.2.0",
- "packagesDir": "../lean-rust/.lake/packages",
+ "packagesDir": "../engine/.lake/packages",
  "packages": [
   {
    "type": "path",
@@ -8,7 +8,7 @@
    "name": "enfflash_core",
    "manifestFile": "lake-manifest.json",
    "inherited": false,
-   "dir": "../lean-rust",
+   "dir": "../engine",
    "configFile": "lakefile.toml"
   },
   {
@@ -17,7 +17,7 @@
    "name": "efc",
    "manifestFile": "lake-manifest.json",
    "inherited": false,
-   "dir": "../lean-compiler",
+   "dir": "../compiler",
    "configFile": "lakefile.toml"
   },
   {
@@ -26,7 +26,7 @@
    "name": "enfflash_paper",
    "manifestFile": "lake-manifest.json",
    "inherited": true,
-   "dir": "../lean",
+   "dir": "../paper",
    "configFile": "lakefile.toml"
   },
   {

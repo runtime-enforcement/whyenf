@@ -57,6 +57,5 @@ eval/vendor/pel/**/*.so
 eval/vendor/pel/**/__pycache__/
 eval/vendor/pel/**/.venv/
 eval/vendor/pel/**/.claude/
-lean-compiler/.lake/
-lean/.lake/
+.lake/
 enfflash/target/

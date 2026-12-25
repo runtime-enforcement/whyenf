@@ -1,17 +1,17 @@
 name = "enfflash_verified"
 defaultTargets = ["Spec", "Proof"]
-# The packages of lean-rust (Mathlib, Aeneas), not downloaded again.
-packagesDir = "../lean-rust/.lake/packages"
+# The packages of ../engine (Mathlib, Aeneas), not downloaded again.
+packagesDir = "../engine/.lake/packages"
 
-# The proofs of the engine, with the semantics of EF (`../lean`), Mathlib and Aeneas.
+# The proofs of the engine, with the semantics of EF (`../paper`), Mathlib and Aeneas.
 [[require]]
 name = "enfflash_core"
-path = "../lean-rust"
+path = "../engine"
 
 # The compiler in Lean.
 [[require]]
 name = "efc"
-path = "../lean-compiler"
+path = "../compiler"
 
 # What a human must read: the statements, with the definitions they use.
 [[lean_lib]]

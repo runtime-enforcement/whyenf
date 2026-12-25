@@ -2,7 +2,7 @@
 
 This directory verifies Rust code of the EnfFlash engine with
 [Aeneas](https://github.com/AeneasVerif/aeneas), which translates it to Lean, against
-the semantics of EF in [`../lean`](../lean).
+the semantics of EF in [`../paper`](../paper).
 
 ## The main theorem
 
@@ -40,7 +40,7 @@ What the theorem does **not** say:
 
 ## What is proved about each file
 
-The crate [`enfflash/core`](../enfflash/core), which the engine uses, holds the verified
+The crate [`enfflash/core`](../../enfflash/core), which the engine uses, holds the verified
 code.
 
 **`window.rs`**, the sliding windows behind metric `ONCE` and `SINCE`. `Holds w T` states

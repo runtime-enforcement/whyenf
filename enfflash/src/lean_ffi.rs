@@ -1,4 +1,4 @@
-//! The compiler in Lean (`lean-compiler`, linked as a library: see `build.rs`) gives the
+//! The compiler in Lean (`lean/compiler`, linked as a library: see `build.rs`) gives the
 //! engine its program as Lean objects (`Efc.Export`, with `Efc.Core.Loaded`); this module
 //! copies them into the types of the engine, one constructor to one constructor.  The
 //! layouts are those of Lean 4.31: an inductive's constructors with fields are objects with

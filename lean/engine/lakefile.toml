@@ -9,7 +9,7 @@ rev = "v4.31.0"
 # The formalization of the paper, which defines the semantics of EF.
 [[require]]
 name = "enfflash_paper"
-path = "../lean"
+path = "../paper"
 
 # The translation of Rust's primitives, as of the release nightly-2026.10.11.
 [[require]]

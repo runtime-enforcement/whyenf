@@ -10,7 +10,7 @@ cd "$(dirname "$0")"
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 die()  { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
-[[ -f lean-compiler/lakefile.toml ]] || die "lean-compiler is missing: this copy of the repository is incomplete"
+[[ -f lean/compiler/lakefile.toml ]] || die "lean/compiler is missing: this copy of the repository is incomplete"
 
 # ── Rust ──────────────────────────────────────────────────────────────────
 step "Rust"
@@ -72,7 +72,7 @@ EOF
 fi
 
 # ── Lean ──────────────────────────────────────────────────────────────────
-# The compiler is written in Lean; elan installs the version in lean-compiler/lean-toolchain.
+# The compiler is written in Lean; elan installs the version in lean/compiler/lean-toolchain.
 step "Lean"
 [[ -f "$HOME/.elan/env" ]] && source "$HOME/.elan/env"
 if ! command -v lake >/dev/null; then
@@ -80,7 +80,7 @@ if ! command -v lake >/dev/null; then
     curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
     source "$HOME/.elan/env"
 fi
-(cd lean-compiler && lake --version)
+(cd lean/compiler && lake --version)
 
 # ── Z3 ────────────────────────────────────────────────────────────────────
 # The compiler checks the policy's rules with the z3 executable.

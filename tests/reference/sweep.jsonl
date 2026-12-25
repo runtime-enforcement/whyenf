@@ -215,7 +215,7 @@
 {"formula": "examples/tests/92_since_closed_pending.mfotl", "sig": "examples/tests/since_closed.sig", "func": "", "fix_since": false, "verdict": "yes", "reason": "", "old_compiler_accepts": true}
 {"formula": "examples/tests/93_agg_exists_count.mfotl", "sig": "examples/tests/agg_exists.sig", "func": "", "fix_since": false, "verdict": "yes", "reason": "", "old_compiler_accepts": true}
 {"formula": "examples/tests/9_complex_terms.mfotl", "sig": "examples/tests/complex.sig", "func": "examples/tests/complex.py", "fix_since": false, "verdict": "yes", "reason": "", "old_compiler_accepts": true}
-{"formula": "lean-compiler/test/imp/both.mfotl", "sig": "lean-compiler/test/imp/both.sig", "func": "", "fix_since": false, "verdict": "yes", "reason": "", "old_compiler_accepts": true}
-{"formula": "lean-compiler/test/imp/observable.mfotl", "sig": "lean-compiler/test/imp/observable.sig", "func": "", "fix_since": false, "verdict": "rejected", "reason": "this formula is not enforceable", "old_compiler_accepts": false}
-{"formula": "lean-compiler/test/until/both.mfotl", "sig": "lean-compiler/test/until/both.sig", "func": "", "fix_since": false, "verdict": "yes", "reason": "", "old_compiler_accepts": true}
-{"formula": "lean-compiler/test/until/observable.mfotl", "sig": "lean-compiler/test/until/observable.sig", "func": "", "fix_since": false, "verdict": "rejected", "reason": "this formula is not enforceable", "old_compiler_accepts": false}
+{"formula": "lean/compiler/test/imp/both.mfotl", "sig": "lean/compiler/test/imp/both.sig", "func": "", "fix_since": false, "verdict": "yes", "reason": "", "old_compiler_accepts": true}
+{"formula": "lean/compiler/test/imp/observable.mfotl", "sig": "lean/compiler/test/imp/observable.sig", "func": "", "fix_since": false, "verdict": "rejected", "reason": "this formula is not enforceable", "old_compiler_accepts": false}
+{"formula": "lean/compiler/test/until/both.mfotl", "sig": "lean/compiler/test/until/both.sig", "func": "", "fix_since": false, "verdict": "yes", "reason": "", "old_compiler_accepts": true}
+{"formula": "lean/compiler/test/until/observable.mfotl", "sig": "lean/compiler/test/until/observable.sig", "func": "", "fix_since": false, "verdict": "rejected", "reason": "this formula is not enforceable", "old_compiler_accepts": false}

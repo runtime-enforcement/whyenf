@@ -1,4 +1,4 @@
-/* Access to the Lean objects that the compiler (lean-compiler, `efc_compile`) returns, for
+/* Access to the Lean objects that the compiler (lean/compiler, `efc_compile`) returns, for
    src/lean_ffi.rs: lean.h defines its accessors as inline functions. */
 #include <lean/lean.h>
 #include <string.h>

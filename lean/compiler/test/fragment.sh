@@ -1,14 +1,14 @@
 #!/bin/bash
 # fragment.sh: how many compiled programs (with events or rules) are in the verified fragment
 # (`efc in-fragment`), on the policies of the repository with their signatures, as stored in
-# tests/reference/sweep.jsonl (written at the tag before-cleanup by lean-compiler/test/pairs.py,
+# tests/reference/sweep.jsonl (written at the tag before-cleanup by lean/compiler/test/pairs.py,
 # which needed the OCaml compiler). Reasons for "no" go to $TMPDIR/efc-fragment/no.txt.
 # tests/reference.py check sweep compares each verdict with the stored one.
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 T=${TMPDIR:-/tmp}/efc-fragment; rm -rf $T; mkdir -p $T/pystub/numpy $T/pystub/scipy $T/pystub/sklearn
 # function files that import these only for some functions
 export PYTHONPATH=$T/pystub
-EFC=./lean-compiler/.lake/build/bin/efc
+EFC=./lean/compiler/.lake/build/bin/efc
 y=0; n=0
 while IFS=$'\t' read -r f sig fn fix; do
   [ -z "$sig" ] && continue

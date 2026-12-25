@@ -8,7 +8,7 @@
    "name": "enfflash_paper",
    "manifestFile": "lake-manifest.json",
    "inherited": false,
-   "dir": "../lean",
+   "dir": "../paper",
    "configFile": "lakefile.toml"
   },
   {

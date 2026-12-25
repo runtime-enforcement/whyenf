@@ -3,8 +3,8 @@
 This directory rewrites the OCaml compiler (`src`, `MFOTL`, `bin/enfflash.ml` at the tag
 `before-cleanup` and on the branch `enfflash`; removed from this branch since),
 which translates MFOTL policies to EF programs, in Lean. It is now the only compiler. The aim is a compiler whose output
-the verified engine (`../lean-rust`) runs, and whose correctness can be proved against the
-paper's compilation (`../lean`, Theorem 4.3).
+the verified engine (`../engine`) runs, and whose correctness can be proved against the
+paper's compilation (`../paper`, Theorem 4.3).
 
 The port follows the OCaml code stage by stage. Each stage prints its result as the
 OCaml one does with `sexp_of` (`Efc/Sexp.lean`), and `ENFFLASH_DUMP=<stage>` makes the
@@ -13,7 +13,7 @@ formulas of the repository and of the benchmarks. The comparisons below were mad
 tag `before-cleanup`, where the scripts that ran them (`test/compare.sh`, `test/graphs.sh`,
 `test/pairs.py`, `test/core.sh`, `tests/core_objects.py`) still are; the OCaml files named in
 the table are there too. The old tools' outputs that the tests still use are stored in
-`../tests/reference/` (`tests/reference.py check`).
+`../../tests/reference/` (`tests/reference.py check`).
 
 ## Status
 
@@ -48,7 +48,7 @@ flags go in `OCAML_FLAGS`; for `-fix-since`, also set `EFC_FIX_SINCE=1` for the 
 `compare.sh` also compares, apart, the three miniTwitter GDPR policies (examples/paper_gdpr and
 the two copies next to the repository, where they exist) with `-fix-since`.
 `test/fragment.sh` counts the compiled programs in the verified fragment (`efc in-fragment`),
-on the policies and signatures stored in `../tests/reference/sweep.jsonl` (the list that
+on the policies and signatures stored in `../../tests/reference/sweep.jsonl` (the list that
 `test/pairs.py` gave, the GDPR policy with `-fix-since`); now: yes=145, no=2.
 `test/imp/run.sh` and `test/until/run.sh` check two fixed soundness bugs with `efc dump-ef`.
 
@@ -73,11 +73,11 @@ the `.ef` of the OCaml compiler (62 tests agree).
 
 **The engine's assumptions are checked.** Before the engine gets a program,
 `Efc/Check.lean` checks what the proof of the engine assumes of it (`Good`, `WindowsAre`
-and `RuleOk` in `../lean-rust`): the numbers fit, filter lets read only earlier relations,
+and `RuleOk` in `../engine`): the numbers fit, filter lets read only earlier relations,
 each relation is defined once, readers are complete, definitions read only earlier ones
 (lagged tables aside), the columns and clauses are well formed, and rules cause events.
 `efc_compile` and `efc dump-core` fail on a program that does not pass. All 188 programs
-pass; `../lean-verified` proves that the engine then runs the EF program that its program
+pass; `../proofs` proves that the engine then runs the EF program that its program
 reads back as (`engine_runs_its_program`).
 
 `efc complexity FILE SIG [PY]`, `efc edg-dot FILE SIG OUT.dot` and `efc edg-dir FILE SIG DIR
@@ -126,7 +126,7 @@ suppressed `D(x)` only at a time-point with `A(x)`, and the trace `@0 A(1); @1 D
 through unchanged although it violates the formula. Both compilers now make `g ∨ h` false
 (`¬g ∧ ¬h` at `i` excludes every `j`), which refuses that formula and suppresses both `B(x)`
 and `D(x)` for `¬(B(x) U[0,20] D(x))`. No program of the tests changes. Found while stating
-the correctness of the compiler for MFOTL with `until` (`../lean-verified/Spec/MFOTL.lean`).
+the correctness of the compiler for MFOTL with `until` (`../proofs/Spec/MFOTL.lean`).
 
 ## Fixed: suppressing an implication
 
@@ -140,7 +140,7 @@ implications, so the case arises only under a temporal operator whose negation s
 `until`. Both compilers now make `f` true and `g` false, as they do for `¬f ∨ g`; that
 formula is refused, and with `B` suppressable the program causes `A()` and suppresses `B()`.
 No program of the tests changes. Found while designing the check of the compiler's
-derivations (C3, `../lean-verified/README.md`).
+derivations (C3, `../proofs/README.md`).
 
 ## Fixed: chains of `NEXT`
 
@@ -163,7 +163,7 @@ test programs is unchanged.
 ## Fixed: the simplifier
 
 Proving that `acSimplify` keeps the meaning of formulas (`acSimplify_sound`,
-`../lean-verified/Proof/Compiler/AcSimp3.lean`) found five unsound rewrites, fixed in both
+`../proofs/Proof/Compiler/AcSimp3.lean`) found five unsound rewrites, fixed in both
 compilers where they exist there (`MFOTL/MFOTL.ml`); the `.ef` of all 332 test programs is
 unchanged:
 
@@ -286,7 +286,7 @@ clause without guards gives its effects and its filter no variables, and aggrega
 guards. These conditions hold in every section, not only the `fixpoint` ones: a `once`
 section then also makes finitely many values, which the proof that every time-point has
 finitely many values uses. All programs pass. The termination proof under these conditions is
-`lean-verified/Proof/Ends.lean` (`section_ends`).
+`lean/proofs/Proof/Ends.lean` (`section_ends`).
 
 ## The check: what the definitions mean
 
@@ -295,7 +295,7 @@ its columns and the variables of its filter (a clause without guards has neither
 each conjunction of guards of a filter let bind, with its parameters, the variables of its
 filter, and that each conjunction of guards of an aggregation bind the variables of its
 filter. Then each definition means a formula over its columns
-(`../lean-verified/Proof/Meaning.lean`, `Proof/FormMean.lean`). All 188 programs that pass the
+(`../proofs/Proof/Meaning.lean`, `Proof/FormMean.lean`). All 188 programs that pass the
 other conditions pass these.
 
 ## The check: the rules hold
@@ -316,7 +316,7 @@ programs pass.
 - `Load.var`/`Load.fresh` fail rather than let variable numbers (up from 0) meet wildcard
   numbers (down from 2³²-1); `Load.ordered` fails unless the column order is a permutation of
   the arguments. Neither changes the output of any test program; both are facts the proof of
-  `Load.clause` (`lean-verified/Proof/Compiler/Load.lean`) needs.
+  `Load.clause` (`lean/proofs/Proof/Compiler/Load.lean`) needs.
 
 - A `since` table's remove clause must be exact (`filterWeaker false` of its negated filter,
   and guards with only variables and constants as arguments, `exactGuard`): it is used where
@@ -423,7 +423,7 @@ read a suppression obligation of such a let as its body made false, not its row 
 Such a let is now accepted when its past-only switch over-approximates its body
 (`makePastOnly true` is `F.beq`-equal to `pastUnder false` and plain); it is marked
 `TLet.future` (`exactClause := false`), its rows then contain the body's models, and the proof
-reads it in a structure where it has exactly its body's models (`../lean-verified/README.md`,
+reads it in a structure where it has exactly its body's models (`../proofs/README.md`,
 "Lets that read the future"). `compileFront` then checks `futureOk` (`Compile.lean`): plain
 triggers that read the future lets and their causation only positively and their suppression
 only negatively, effects that act on none of them except to cause a suppression, let bodies and

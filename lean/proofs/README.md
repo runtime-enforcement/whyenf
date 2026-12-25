@@ -1,14 +1,14 @@
 # End-to-end verification of EnfFlash
 
-Two libraries, which use the definitions of the engine's proofs (`../lean-rust`, with the
-semantics of EF and MFOTL of `../lean`) and the compiler in Lean (`../lean-compiler`):
+Two libraries, which use the definitions of the engine's proofs (`../engine`, with the
+semantics of EF and MFOTL of `../paper`) and the compiler in Lean (`../compiler`):
 
 * `Spec/`: what a human must read: the statements, and the few definitions they need that
   are not already those of the engine or of the paper. Nothing in `Spec/` is a proof.
 * `Proof/`: the proofs.
 
-`lake build` builds both, reusing the packages of `../lean-rust` (Mathlib, Aeneas): build
-`../lean-rust` first.
+`lake build` builds both, reusing the packages of `../engine` (Mathlib, Aeneas): build
+`../engine` first.
 
 ## Plan
 
@@ -18,7 +18,7 @@ implements on the program the compiler gives it is sound for the formula.
 1. **The program reaches the engine as objects** (done): `Efc.Load` builds the program of
    the engine (`Efc.Core`, the shapes of the engine's types) from the compiled program, and
    `enfflash --core --formula` gets it from the compiler linked into it, with no text in
-   between (`../lean-compiler/README.md`).
+   between (`../compiler/README.md`).
 2. **The engine's assumptions hold for these programs** (done, see below): from `Efc.Core.Loaded`, the
    `Setup` of the engine (`lift`), and proofs of `Good`, `WindowsAre` and `ProgramIs` for
    the semantic program that the compiled program denotes. The loader rewrites clauses
@@ -26,11 +26,11 @@ implements on the program the compiler gives it is sound for the formula.
    comparisons become tests, the columns of aggregations are reordered): each rewrite must
    be shown to keep the semantics.
 3. **The statement** (`Spec/`): the meaning of the compiler's input (a translation of the
-   typed formula into the MFOTL of `../lean/Paper/MFOTL.lean`), the enforcer that the engine
+   typed formula into the MFOTL of `../paper/Paper/MFOTL.lean`), the enforcer that the engine
    implements (from `engine.Engine.new`, `react` and `act`), and soundness
    (`Paper.Enforcer.Sound`).
 4. **The compiler**: its functions are `partial` and must be made total; then each stage
-   is related to the paper's (`../lean/Paper`: let-normal form, `TypeLets`, `Rw`,
+   is related to the paper's (`../paper/Paper`: let-normal form, `TypeLets`, `Rw`,
    `Generate`, `ConflictCheck`, `DFGCheck`, `Compile`), so that Theorem 4.3
    (`theorem_4_3`) applies, extended to what the compiler does beyond the paper
    (alias-let compression, waves of sections, probe filter lets, validated deferred
@@ -65,7 +65,7 @@ The proofs (`Proof/`, about 1,650 lines):
   reads only earlier ones;
 * `Engine`: the theorem, from `engine_correct`.
 
-`Efc.Check` (in `../lean-compiler`) decides the conditions, including what reading back
+`Efc.Check` (in `../compiler`) decides the conditions, including what reading back
 needs: an order of evaluation (computed, then verified), no empty conjunction of guards,
 filter lets with variables as parameters, excuses that read tables and comparisons. All 188
 programs pass. All theorems use only `propext`, `Classical.choice` and `Quot.sound`.
@@ -81,7 +81,7 @@ Found on the way: the engine's semantics gave excuses no comparisons (25 program
   existential variables is no longer inlined into an aggregation (3 programs change, among
   them the IC benchmark `block_validation_latency`, which counted `(node, address)` pairs per
   subnet instead of nodes). Not fixed in the main branch.
-`gdpr.mfotl` among them, were not covered by `engine_correct`; fixed in `../lean-rust`), and
+`gdpr.mfotl` among them, were not covered by `engine_correct`; fixed in `../engine`), and
 the loaders left comparisons out of the readers that `Good` requires (fixed in both).
 
 ## Next: the compiler
@@ -110,7 +110,7 @@ The plan, and where it stands:
      satisfies `□φ`. The compiler emits how it obtained the rules from `φ` (its typing and
      clauses), and a verified checker, run by the compiler, accepts only valid derivations.
      Soundness of each rule of the derivation is proved once, extending the paper's local
-     soundness (`RwSound`, `../lean`) to `until` and to the compiler's other rules.
+     soundness (`RwSound`, `../paper`) to `until` and to the compiler's other rules.
 
    Done so far of the first half: `Proof/Keep.lean`, `keep`: after the sections of a
    time-point have run, every rule that takes effect at once has done its effect for every
@@ -530,7 +530,7 @@ is left relates them to the formula the compiler was given.
   aggregation or let inside) and does not add free variables, given that equal constants
   (`Dom.beq`) are the same value. On the way, the compiler's simplifier was made total, its
   `and`/`or` steps were given names (`andStep`, `finishAnd`, …), and five of its rewrites
-  were found unsound and fixed (see `../lean-compiler/README.md`). `replay_sound`
+  were found unsound and fixed (see `../compiler/README.md`). `replay_sound`
   (`Replay2.lean`) is proved for every case: the
   clauses of each step are covered (`Covers`: each logic clause has a compiler clause whose
   trigger it implies and whose effect is its own) by an alternative that `Rw` derives. Its
@@ -547,7 +547,7 @@ is left relates them to the formula the compiler was given.
   differ, that renaming the lets keeps the meaning and is idempotent (`FixIdem`), and that
   the lets' obligations are in `Γ`; and (`RS`) that `N.var` is injective on the variables of
   the formula. Some derivations, none used by a benchmark, are refused by `replay` instead,
-  and a caused chain of `NEXT`s was unsound (see `../lean-compiler/README.md`). Each rule of the program is then weaker
+  and a caused chain of `NEXT`s was unsound (see `../compiler/README.md`). Each rule of the program is then weaker
   than a clause of the derivation (`Weaker`), and `bridge_rule`, `os_sat_out`,
   `oblsem_list` and `enforced_always` give `□φ` on the output.
   Deferred effects: `replay` now checks that the held let of an `EVENTUALLY` (or suppressed
@@ -594,7 +594,7 @@ is left relates them to the formula the compiler was given.
   section naming a missing rule; `compile` fails if a rule is in no section
   (`sectionsCover`); the check requires that rules bind the variables of their arguments
   (`ruleBinds`) and do not write `_tp`; the Lean compiler no longer retypes `0` in rule
-  arguments (`fixRuleDefaults`, see `../lean-compiler/README.md`).
+  arguments (`fixRuleDefaults`, see `../compiler/README.md`).
   **The excuse of `◇_I ψ` (`RuleOk.exDelay`).** `Compiler/ExDelayF.lean`, `ex_delay`: where
   the excuse of a duty deferred to `τⱼ + b` applies at the deadline, `◇_I ψ` held at `j`. In parts:
   `Excuse.lean` (`applies_sat`: a clause of the excuse holds on the one-point structure of the
@@ -793,7 +793,7 @@ is left relates them to the formula the compiler was given.
   filter, snow or exact snow filter, definition), from `KindOf` (which records `isFilter` and the
   params; the compiler makes a let with an exact clause a filter) and `rebuildNow`'s checks;
   `checked_main` is about `compileChecked (strict := true)` (see the verified fragment in
-  `lean-compiler/README.md`): obligated `.now` lets have past-only switches.
+  `lean/compiler/README.md`): obligated `.now` lets have past-only switches.
   `LetObl` asks nothing of an obligation the base structure never asks (`NeverAsked`,
   `let_obl_never`): `replay_sound` puts `Cau_x` and `Sup_x` in Γ for every let, most never asked.
   **C4 for `.now` lets** (`NowBody.lean`): `now_switch_body_plus`/`now_switch_body_minus` move
@@ -1071,7 +1071,7 @@ is left relates them to the formula the compiler was given.
   **The end theorem: `endToEnd : EndToEnd`** (statement `Spec/Final.lean`, proof
   `Proof/EndFinal.lean`; no `sorry`, axioms propext, Classical.choice, Quot.sound). For a typed
   formula `f0` that the compiler compiles and loads into `o` (`Fragment.build`) and that is in
-  the verified fragment (`Fragment.inFragment`, `../lean-compiler/Efc/Fragment.lean`: the only
+  the verified fragment (`Fragment.inFragment`, `../compiler/Efc/Fragment.lean`: the only
   hypothesis on the compiler, and what `efc in-fragment` runs), the engine on the loaded program
   (`EngineOf`) is a sound enforcer (`SoundEnforcer`) of the formula's meaning `φ`. The other
   hypotheses are on the environment, and every definition they name is in `Spec/`
@@ -1200,12 +1200,12 @@ is left relates them to the formula the compiler was given.
   theorem's statement (`Spec/Final.lean`) quantifies over `fixSince` (`Fragment.build`,
   `Fragment.inFragment` take it). The GDPR policies now stop at `dropDeadParams` (the next
   blockers, peeled off one by one: `unrollLet`, `simplify`, `acSimplify` of a let; past those the
-  compiler-side checks all pass). Scripts: `../lean-compiler/test/fragment.sh` counts the
+  compiler-side checks all pass). Scripts: `../compiler/test/fragment.sh` counts the
   fragment and reports the GDPR policies (with `-fix-since`) apart; `compare.sh` compares them
   too.
 
 Found on the way: suppressing `g U_I h` with `0 ∈ I` made only `g ∧ h` false at the current
-time-point, which is unsound; fixed in both compilers (`../lean-compiler/README.md`). The
+time-point, which is unsound; fixed in both compilers (`../compiler/README.md`). The
 past-only formula of a held table (`make_past_only true`) did not always imply the held
 formula; held tables now use `pastUnder` (no test program changes).
 The add clause of a held table made a guard's argument that is neither a variable nor a
@@ -1369,7 +1369,7 @@ with a fresh variable equal to the term).
   `endToEnd` standard, no `sorry`.
 - **TCB: the arities of the program's names leave the spec** (`Spec/Final.lean`). The end theorem
   is now about `withArities sg f0 o S0`: the user's semantics `S0` with each number given the
-  arity the compiler gives it (`Efc.Arity.of`, `../lean-compiler/Efc/Arity.lean`: relation
+  arity the compiler gives it (`Efc.Arity.of`, `../compiler/Efc/Arity.lean`: relation
   widths, tests' arguments, checks, lets kept/pulled/dropped, obligations as their lets). The new
   fragment check `Arity.ok` (one arity per number, numbers below `2³²`, obligations of their
   lets' arities; 186 of 191 unchanged, GDPR about 11 s) gives the seven arity fields `VocOk` had
@@ -1466,7 +1466,7 @@ with a fresh variable equal to the term).
   `Verified`'s bound now counts the input's time-points that are not `tick()`.
 - **`Verified` proved** (`Proof/Glue.lean`, `verified : Verified`): the driver simulation
   (`Proof/DriverSim.lean`, `Proof/DriverRun.lean`, `driver_sim`) and the new compiler checks
-  of `../lean-compiler/Efc/Sizes.lean` (sizes, arities of the signature and of lets, inputs,
+  of `../compiler/Efc/Sizes.lean` (sizes, arities of the signature and of lets, inputs,
   calls, `sigNamed`, `sanApart`). `Verified` is now an internal lemma.
 - **The small theorem `Enforces` is proved** (`Spec/Enforces.lean`, the spec to inspect;
   `Proof/Named/Final.lean`, `enforces : Enforces`, standard axioms only). It has five lemmas:
