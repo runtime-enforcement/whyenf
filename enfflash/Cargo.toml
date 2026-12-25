@@ -17,6 +17,7 @@ rustc-hash = "2"
 libc = "0.2"
 smallvec = { version = "1", features = ["serde", "union"] }
 mimalloc = { version = "0.1", default-features = false }
+sha2 = "0.10"
 
 [build-dependencies]
 lalrpop = "0.22"

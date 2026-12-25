@@ -140,9 +140,35 @@ Trusted, hence not proved:
 `enfflash --core` runs an engine whose core is entirely in `enfflash/core`
 (`engine.rs`), and proved correct (see "The main theorem"). It gives the same output as
 the default engine on all tests (`tests/core.py`) and on random policies
-(`tests/fuzz/check.py`). It cannot yet save its state, print labels, explain itself, or run rules as one
-fixpoint: it refuses `--state`, `--label`, `--verbose` and `--flat` (and `--complexity` with
-`--formula`) with exit code 2 instead of ignoring them.
+(`tests/fuzz/check.py`). It cannot print labels, explain itself, or run rules as one fixpoint: it refuses
+`--label`, `--verbose` and `--flat` (and `--complexity` with `--formula`) with exit code 2
+instead of ignoring them.
+
+**`--state` with `--core`** (`enfflash/src/core_state.rs`, trusted, not proved). The engine's
+state is never written: the state file holds the text of every time-point received so far,
+ticks included, and **a resumed run replays the saved input on a fresh engine** without
+printing, then goes on with the new input. Writing and reading the state file and the hash
+checks are not proved; no theorem is about `--state`.
+- With `--state`, the end of input is not the end of the trace: pending obligations are not
+  flushed (a longer log would not flush them either), so part 1 + resumed part 2 print exactly
+  what the uninterrupted run prints (`tests/core_state.py`: 280 splits of the tests of
+  `tests/config.json`, including next to ticks).
+- The file is rejected (exit code 2) and **left as it is**, never overwritten or deleted, if it
+  is damaged (checksum), was written for another policy (a SHA-256 of the formula, signature,
+  Python functions and `--fix-since`, or of the `.ef` text) or by another version of enfflash,
+  was written by the default engine, or if its replay does not give the outputs that were
+  printed (their number and a hash chain over them). A missing file means a fresh start.
+- The state is saved at the end of input and on SIGINT, atomically (`<file>.tmp`, renamed).
+  It is not saved if the run panics (a log that does not parse, a failed call).
+- **The file holds the whole input history**, for miniTwitter also the personal data of deleted
+  users. It and its `.tmp` file are created with mode 0600.
+- **Python functions are called again on replay**: they must be deterministic and without side
+  effects. The output hash catches a different output, but not side effects.
+- Load time is start-up plus replay. For minitwit_gdpr: start-up (compilation and the fragment
+  check) about 20 s here, plus the replay, which costs as much as the first run of the same
+  input (about 1.3 s for 6655 time-points).
+- The default engine's state files are not accepted; `examples/tests/54_consent_preloaded.state`
+  is one, and `tests/core_state.py` checks that it is rejected.
 
 `src/core_engine.rs`, which translates programs and inserts the builtin events, is trusted.
 

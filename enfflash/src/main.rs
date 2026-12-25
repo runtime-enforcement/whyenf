@@ -5,6 +5,7 @@ mod monotonicity;
 mod table;
 mod engine;
 mod core_engine;
+mod core_state;
 mod functions;
 mod fast_log;
 mod sections;
@@ -73,8 +74,11 @@ struct Cli {
     #[arg(long)]
     flat: bool,
 
-    /// Use the formally verified engine (experimental). It refuses --state, --label, --verbose
-    /// and --flat.
+    /// Use the formally verified engine (experimental). It refuses --label, --verbose and --flat.
+    /// With --state, the state file holds the whole input so far (mode 0600), and a resumed run
+    /// replays it on a fresh engine; writing and reading the state file and its checks are not
+    /// proved. With --state the end of input is not the end of the trace: pending obligations
+    /// are not flushed.
     #[arg(long)]
     core: bool,
 
@@ -183,7 +187,8 @@ fn main() {
             eprintln!("[enfflash] The verified engine does not support this program: {}", e);
             std::process::exit(3);
         });
-        run_core(&cli, engine);
+        let policy = core_state::policy_digest(&[b"ef", prog_src.as_bytes()]);
+        run_core(&cli, engine, policy);
         return;
     }
 
@@ -279,7 +284,11 @@ fn run_formula(cli: &Cli, formula: &str) {
         std::process::exit(1);
     });
     let engine = core_engine::CoreEngine::from_compiled(compiled);
-    run_core(cli, engine);
+    let fs_ = if cli.fix_since { "1" } else { "0" };
+    let func = py.as_deref().map(|f| format!("1{}", f)).unwrap_or_else(|| "0".to_string());
+    let policy = core_state::policy_digest(&[b"formula", read(formula).as_bytes(), sig.as_bytes(),
+                                             func.as_bytes(), fs_.as_bytes()]);
+    run_core(cli, engine, policy);
 }
 
 #[cfg(not(lean_compiler))]
@@ -292,7 +301,6 @@ fn run_formula(_: &Cli, _: &str) {
 /// those it does not support instead of ignoring them silently.
 fn refuse_unsupported(cli: &Cli) {
     let mut unsupported = Vec::new();
-    if cli.state.is_some() { unsupported.push("--state"); }
     if cli.label { unsupported.push("--label"); }
     if cli.verbose > 0 { unsupported.push("--verbose"); }
     if cli.flat { unsupported.push("--flat"); }
@@ -304,28 +312,71 @@ fn refuse_unsupported(cli: &Cli) {
     }
 }
 
-/// Run the verified engine on the log.
-fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine) {
+/// Run the verified engine on the log. With `--state`, first replay the saved input on the
+/// fresh engine (see `core_state`), and save the input at the end instead of flushing the
+/// pending obligations.
+fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
+    let parser = log_parser::SingleTimePointParser::new();
+    let parse = |buf: &str| fast_log::parse(buf).unwrap_or_else(|| parser.parse(buf)
+        .unwrap_or_else(|e| panic!("Log parse error: {}", e)));
+    let mut history = core_state::History::new();
+    let interrupted = Arc::new(AtomicBool::new(false));
+    if let Some(path) = &cli.state {
+        let saved = core_state::load(path, &policy).unwrap_or_else(|e| {
+            eprintln!("[enfflash] {}", e);
+            std::process::exit(2);
+        });
+        match saved {
+            None => eprintln!("[enfflash] No state file found at {}, starting fresh", path),
+            Some(saved) => {
+                for tp in &saved.tps {
+                    for o in engine.process_one(&parse(tp)) { history.output(&o); }
+                    history.tps.push(tp.clone());
+                }
+                if history.outputs != saved.outputs || history.chain != saved.chain {
+                    eprintln!("[enfflash] replaying the state file '{}' does not give the outputs it \
+                               recorded; it was left as it is", path);
+                    std::process::exit(2);
+                }
+                eprintln!("[enfflash] State loaded from {} ({} time-points replayed)", path, saved.tps.len());
+            }
+        }
+        let interrupted = Arc::clone(&interrupted);
+        ctrlc::set_handler(move || {
+            eprintln!("\n[enfflash] Interrupted (SIGINT)");
+            interrupted.store(true, Ordering::SeqCst);
+        }).expect("Error setting Ctrl-C handler");
+    }
     let reader: Box<dyn BufRead> = match &cli.log {
         Some(path) => Box::new(io::BufReader::new(
             fs::File::open(path).unwrap_or_else(|e| panic!("Cannot open log file '{}': {}", path, e)))),
         None => Box::new(io::BufReader::new(io::stdin())),
     };
-    let parser = log_parser::SingleTimePointParser::new();
     let mut buf = String::new();
-    let print = |outputs: Vec<engine::EnfOutput>| {
-        for o in outputs { o.print(cli.json, false); }
+    let print = |outputs: Vec<engine::EnfOutput>, history: &mut core_state::History| {
+        for o in outputs { history.output(&o); o.print(cli.json, false); }
     };
     for line in reader.lines() {
+        if interrupted.load(Ordering::SeqCst) { break; }
         let line = line.unwrap_or_else(|e| panic!("Read error: {}", e));
         buf.push_str(&line);
         buf.push('\n');
         if line.trim_end().ends_with(';') {
-            let tp = fast_log::parse(&buf).unwrap_or_else(|| parser.parse(&buf)
-                .unwrap_or_else(|e| panic!("Log parse error: {}", e)));
-            print(engine.process_one(&tp));
+            let tp = parse(&buf);
+            print(engine.process_one(&tp), &mut history);
+            if cli.state.is_some() { history.tps.push(std::mem::take(&mut buf)); }
             buf.clear();
         }
     }
-    print(engine.finish());
+    match &cli.state {
+        None => print(engine.finish(), &mut history),
+        Some(path) => {
+            let _ = io::Write::flush(&mut io::stdout());
+            core_state::save(path, &policy, &history).unwrap_or_else(|e| {
+                eprintln!("[enfflash] cannot write the state file '{}': {}", path, e);
+                std::process::exit(1);
+            });
+            eprintln!("[enfflash] State saved to {}", path);
+        }
+    }
 }
