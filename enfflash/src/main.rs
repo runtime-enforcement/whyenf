@@ -74,7 +74,8 @@ struct Cli {
     #[arg(long)]
     flat: bool,
 
-    /// Use the formally verified engine (experimental). It refuses --label, --verbose and --flat.
+    /// Use the formally verified engine (experimental). It refuses --label and --flat; --verbose
+    /// prints table sizes and pending obligations (output only).
     /// With --state, the state file holds the whole input so far (mode 0600), and a resumed run
     /// replays it on a fresh engine; writing and reading the state file and its checks are not
     /// proved. With --state the end of input is not the end of the trace: pending obligations
@@ -301,14 +302,17 @@ fn run_formula(_: &Cli, _: &str) {
 /// those it does not support instead of ignoring them silently.
 fn refuse_unsupported(cli: &Cli) {
     let mut unsupported = Vec::new();
-    if cli.label { unsupported.push("--label"); }
-    if cli.verbose > 0 { unsupported.push("--verbose"); }
-    if cli.flat { unsupported.push("--flat"); }
+    if cli.label { unsupported.push("--label (the verified engine does not record which rule gave an action)"); }
+    if cli.flat { unsupported.push("--flat (it changes how rules are evaluated, not only the output)"); }
     if cli.complexity && cli.formula.is_some() { unsupported.push("--complexity (with --formula)"); }
     if !unsupported.is_empty() {
         eprintln!("[enfflash] the verified engine (--core) does not support {}; \
                    run without --core to use them", unsupported.join(", "));
         std::process::exit(2);
+    }
+    if cli.verbose > 1 {
+        eprintln!("[enfflash] --verbose {} with --core prints what --verbose 1 prints: the verified engine \
+                   does not report bindings", cli.verbose);
     }
 }
 
@@ -320,6 +324,7 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
     let parse = |buf: &str| fast_log::parse(buf).unwrap_or_else(|| parser.parse(buf)
         .unwrap_or_else(|e| panic!("Log parse error: {}", e)));
     let mut history = core_state::History::new();
+    if cli.verbose > 0 { engine.print_program(); }
     let interrupted = Arc::new(AtomicBool::new(false));
     if let Some(path) = &cli.state {
         let saved = core_state::load(path, &policy).unwrap_or_else(|e| {
@@ -363,7 +368,10 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
         buf.push('\n');
         if line.trim_end().ends_with(';') {
             let tp = parse(&buf);
-            print(engine.process_one(&tp), &mut history);
+            let outputs = engine.process_one(&tp);
+            let reactive = outputs.last().filter(|o| !o.proactive).map(|o| (o.ts, o.dur_nanos));
+            print(outputs, &mut history);
+            if cli.verbose > 0 { if let Some((ts, nanos)) = reactive { engine.print_stats(ts, nanos); } }
             if cli.state.is_some() { history.tps.push(std::mem::take(&mut buf)); }
             buf.clear();
         }

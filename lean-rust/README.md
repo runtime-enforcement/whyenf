@@ -140,9 +140,12 @@ Trusted, hence not proved:
 `enfflash --core` runs an engine whose core is entirely in `enfflash/core`
 (`engine.rs`), and proved correct (see "The main theorem"). It gives the same output as
 the default engine on all tests (`tests/core.py`) and on random policies
-(`tests/fuzz/check.py`). It cannot print labels, explain itself, or run rules as one fixpoint: it refuses
-`--label`, `--verbose` and `--flat` (and `--complexity` with `--formula`) with exit code 2
-instead of ignoring them.
+(`tests/fuzz/check.py`). It refuses `--label` (it does not record which rule gave an action) and `--flat` (which
+changes how rules are evaluated), and `--complexity` with `--formula`, with exit code 2 instead
+of ignoring them. `--verbose` is output only, on stderr: the program's size once, then after
+each time-point its time, the rows of each table and the obligations pending (from read-only
+accessors of `enfflash/core` that exist only with the `runtime` feature, so not in the
+extracted Lean). `--verbose 2` prints the same, with a note: the engine does not report bindings.
 
 **`--state` with `--core`** (`enfflash/src/core_state.rs`, trusted, not proved). The engine's
 state is never written: the state file holds the text of every time-point received so far,

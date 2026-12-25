@@ -863,4 +863,12 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
 
     /// The relations that may have events, perhaps several times.
     pub fn eventful(&self) -> &Vec<u32> { &self.eventful }
+
+    /// For `--verbose`: the number of rows of each relation that holds rows.
+    pub fn sizes(&self) -> Vec<Option<usize>> {
+        self.rels.iter().map(|r| match r { Relation::Rows(t) => Some(t.rows().len()), _ => None }).collect()
+    }
+
+    /// For `--verbose`: the number of obligations pending, by time and by time-point.
+    pub fn pending(&self) -> (usize, usize) { (self.timed.count(), self.counted.count()) }
 }

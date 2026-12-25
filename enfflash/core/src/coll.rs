@@ -251,6 +251,12 @@ impl<K: Key, T> Map<K, T> {
 #[cfg_attr(feature = "runtime", derive(Debug, Clone, Serialize, Deserialize))]
 pub struct Agenda<T>(BTreeMap<u64, Vec<T>>);
 
+#[cfg(feature = "runtime")]
+impl<T> Agenda<T> {
+    /// The number of entries.
+    pub fn count(&self) -> usize { self.0.values().map(|v| v.len()).sum() }
+}
+
 impl<T> Agenda<T> {
     pub fn new() -> Self { Agenda(BTreeMap::new()) }
     #[inline]

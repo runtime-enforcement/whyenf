@@ -513,6 +513,26 @@ impl CoreEngine {
         }
     }
 
+    /// `--verbose`: what the program has, once.
+    pub fn print_program(&self) {
+        let rules: usize = self.program.sections.iter().map(|s| s.rules.len()).sum();
+        eprintln!("[enfflash] Loaded program: {} relations, {} definitions, {} sections, {} rules",
+                  self.names.len(), self.program.defs.len(), self.program.sections.len(), rules);
+    }
+
+    /// `--verbose`: the size of each table and the obligations pending.
+    pub fn print_stats(&self, ts: u64, nanos: Option<u64>) {
+        if let Some(n) = nanos { eprintln!("── Timing @{}: total {:.1?}", ts, std::time::Duration::from_nanos(n)); }
+        eprintln!("=== Engine state at timestamp {} ===", ts);
+        eprintln!("Tables:");
+        for (p, n) in self.engine.sizes().iter().enumerate() {
+            if let Some(n) = n { if !is_internal(self.names[p]) || n > &0 { eprintln!("  {}: {} rows", self.names[p], n); } }
+        }
+        let (timed, counted) = self.engine.pending();
+        eprintln!("Pending obligations: {} by time, {} by time-point", timed, counted);
+        eprintln!("===============================");
+    }
+
     fn builtin(&self, name: Name, i: i64) -> (u32, CRow) {
         (self.numbers[&name], CRow(std::rc::Rc::new([Value::Int(i)].into_iter().collect())))
     }
