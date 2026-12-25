@@ -27,7 +27,8 @@ theorem inv_start {enf : enforcer.Enforcer V Row} (h : Started l G ds tp ts otp 
     Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp ⟨enf, 0, []⟩ ⟨fun _ => ∅, ∅⟩ Trace.empty 0 0 := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
   refine ⟨h1, by rw [OnLoaded.len_empty]; exact h2, hS.init, by rw [OnLoaded.len_empty]; exact h5, Nat.zero_le _, Nat.zero_le _,
-    rfl, h4, ?_, by simp, by simp, .inl ⟨rfl, h3, h7, rfl, h6⟩⟩
+    rfl, h4, ?_, by simp, by simp, .inl ⟨rfl, h3, h7, rfl, h6⟩,
+    fun t ht => by have ht : enf.now = some t := ht; rw [h3] at ht; cases ht⟩
   have : done inp ⟨enf, 0, []⟩ = 0 := by
     unfold done; dsimp only
     rw [h7, if_neg (by simp), cnt_zero]
@@ -35,22 +36,24 @@ theorem inv_start {enf : enforcer.Enforcer V Row} (h : Started l G ds tp ts otp 
 
 variable (hstart : Ret (start H c) (Started l G ds tp ts otp))
   (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (some (xs, k), σ))
-include hstart hrun
+  (hres : Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l) (X := X) (Cau := Cau) (Sup := Sup) (W := W)
+    (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H)
+include hstart hrun hres
 
 /-- **The tool follows Algorithm 1**, or has stopped for a reason of the statement. -/
-theorem turns_inv : ∀ n, (∃ d xs σ t₀ τ, turns H c inp n = .ok d ∧ Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ) ∨
-    ∃ s, turns H c inp n = .error s ∧ StopOk sg c inp s
+theorem turns_inv (stops : ℕ → ℕ) : ∀ n, (∃ d xs σ t₀ τ, turns H c stops inp n = .ok d ∧ Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ) ∨
+    ∃ s, turns H c stops inp n = .error s ∧ StopOk sg c inp s
   | 0 => by
     rcases outcome_ret hstart with ⟨enf, -, hr, hp⟩ | ⟨e, he, hr⟩
     · exact .inl ⟨⟨enf, 0, []⟩, _, _, 0, 0, by unfold turns; rw [hr], inv_start hS hp⟩
     · exact .inr ⟨.failed (some e), by unfold turns; rw [hr], e, he, rfl⟩
   | n + 1 => by
-    rcases turns_inv n with ⟨d, xs, σ, t₀, τ, hd, hI⟩ | ⟨s, hs, hok⟩
-    · have h1 : turns H c inp (n + 1) = turn H inp d := by rw [turns, hd]
-      rw [h1]; exact turn_inv hS hrun hI
+    rcases turns_inv stops n with ⟨d, xs, σ, t₀, τ, hd, hI⟩ | ⟨s, hs, hok⟩
+    · have h1 : turns H c stops inp (n + 1) = turn H c stops inp d := by rw [turns, hd]
+      rw [h1]; exact turn_inv hS hrun hres stops hI
     · exact .inr ⟨s, by rw [turns, hs], hok⟩
 
-omit hS hstart in
+omit hS hstart hres in
 /-- **While the tool runs, its output is correct.** -/
 theorem Inv.correct {d : Tool} {xs σ t₀ τ} (h : Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ)
     {σ' : Trace (voc M E).toSignature}

@@ -18,35 +18,58 @@ variable {R V F : Type}
 
 /-! ### The rows of one event -/
 
+/-- A loop over `rs` that adds `(p, r)` to the output for the rows `r` with `q r`. -/
+theorem push_rows (p : U32) (q : R → Prop) [DecidablePred q] (rs : alloc.vec.Vec R) (n : ℕ) (hn : n < rs.val.length) (l₀ l l' : List (U32 × R))
+    (h : l = l₀ ++ ((rs.val.take n).filter fun r => q r).map fun r => (p, r))
+    (h' : l' = l ++ if q rs.val[n] then [(p, rs.val[n])] else []) :
+    l' = l₀ ++ ((rs.val.take (n + 1)).filter fun r => q r).map fun r => (p, r) := by
+  rw [h', h, ← List.take_append_getElem hn, List.filter_append, List.map_append, List.append_assoc]
+  by_cases hq : q rs.val[n] <;> simp [hq]
+
+/-- What such a loop gives. -/
+theorem pushed (p : U32) (q : R → Prop) [DecidablePred q] (rs l l' : _) (h : l' = l ++ ((rs : List R).filter fun r => q r).map fun r => (p, r)) :
+    (∀ x : U32 × R, x ∈ l' ↔ x ∈ l ∨ (x.1 = p ∧ x.2 ∈ rs ∧ q x.2)) ∧
+      (rs.Nodup → l.Nodup → (∀ x ∈ l, x.1 ≠ p) → l'.Nodup) := by
+  subst h
+  constructor
+  · rintro ⟨p', r⟩
+    simp only [List.mem_append, List.mem_map, List.mem_filter, decide_eq_true_eq, Prod.mk.injEq]
+    constructor
+    · rintro (h | ⟨r', ⟨h₁, h₂⟩, rfl, rfl⟩)
+      · exact .inl h
+      · exact .inr ⟨rfl, h₁, h₂⟩
+    · rintro (h | ⟨rfl, h₁, h₂⟩)
+      · exact .inl h
+      · exact .inr ⟨r, ⟨h₁, h₂⟩, rfl, rfl⟩
+  · intro hr hl hp
+    refine List.nodup_append'.2 ⟨hl, (hr.filter _).map fun a b hab => (Prod.mk.inj hab).2, ?_⟩
+    intro x hx hx'
+    obtain ⟨r, -, rfl⟩ := List.mem_map.1 hx'
+    exact hp _ hx rfl
+
 theorem causes_spec (K : coll.Key R) (p : U32) (added : alloc.vec.Vec R) (input : coll.Rows R)
     (out : alloc.vec.Vec (U32 × R)) :
     Ret (enforcer.causes K p added input out) fun out' =>
-      ∀ x, x ∈ out'.val ↔ x ∈ out.val ∨ (x.1 = p ∧ x.2 ∈ added.val ∧ x.2 ∉ input) := by
+      (∀ x, x ∈ out'.val ↔ x ∈ out.val ∨ (x.1 = p ∧ x.2 ∈ added.val ∧ x.2 ∉ input)) ∧
+        (added.val.Nodup → out.val.Nodup → (∀ x ∈ out.val, x.1 ≠ p) → out'.val.Nodup) := by
+  refine Ret.mono (p := fun out' : alloc.vec.Vec (U32 × R) =>
+    out'.val = out.val ++ (added.val.filter fun r => r ∉ input).map fun r => (p, r)) ?_ fun o h => pushed p (· ∉ input) _ _ _ h
   unfold enforcer.causes enforcer.causes_loop
   refine Ret.vec_loop added (fun n (o : alloc.vec.Vec (U32 × R)) =>
-    ∀ x, x ∈ o.val ↔ x ∈ out.val ∨ (x.1 = p ∧ x.2 ∈ added.val.take n ∧ x.2 ∉ input)) _ ?_ ?_ (by simp)
+    o.val = out.val ++ ((added.val.take n).filter fun r => r ∉ input).map fun r => (p, r)) _ ?_ ?_ (by simp)
   · intro o i hi ho
     unfold enforcer.causes_loop.body
     simp only [(lt_len _ i).2 hi, if_true]
     refine rgo (index_eq _ i hi) (rgo (x := decide (added.val[i.val] ∈ input)) rfl ?_)
-    refine Ret.bind (p := fun o' : alloc.vec.Vec (U32 × R) => ∀ x, x ∈ o'.val ↔ x ∈ o.val ∨
-        (x = (p, added.val[i.val]) ∧ added.val[i.val] ∉ input)) ?_ fun o' ho' => ?_
+    refine Ret.bind (p := fun o' : alloc.vec.Vec (U32 × R) => o'.val = o.val ++
+        if added.val[i.val] ∉ input then [(p, added.val[i.val])] else []) ?_ fun o' ho' => ?_
     · refine rgo_if (fun h => ret_ok.2 ?_) (fun h => ?_)
       · have h : added.val[i.val] ∈ input := by simpa using h
-        intro x; simp [h]
+        simp [h]
       · have h : added.val[i.val] ∉ input := by simpa using h
-        exact rgo (x := added.val[i.val]) rfl ((ret_push _ _).mono fun o' ho' x => by rw [ho']; simp [h])
-    · refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, fun x => ?_⟩
-      rw [ho', ho, ← List.take_append_getElem hi, List.mem_append, List.mem_singleton]
-      constructor
-      · rintro ((h | ⟨h₁, h₂, h₃⟩) | ⟨rfl, h⟩)
-        · exact .inl h
-        · exact .inr ⟨h₁, .inl h₂, h₃⟩
-        · exact .inr ⟨rfl, .inr rfl, h⟩
-      · rintro (h | ⟨h₁, h₂ | h₂, h₃⟩)
-        · exact .inl (.inl h)
-        · exact .inl (.inr ⟨h₁, h₂, h₃⟩)
-        · exact .inr ⟨Prod.ext h₁ h₂, h₂ ▸ h₃⟩
+        exact rgo (x := added.val[i.val]) rfl ((ret_push _ _).mono fun o' ho' => by rw [ho']; simp [h])
+    · refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, ?_⟩
+      exact push_rows p (· ∉ input) added i.val hi _ _ _ ho ho'
   · intro o i ho hi
     unfold enforcer.causes_loop.body
     simp only [(lt_len _ i).not.2 hi, if_false]
@@ -55,46 +78,41 @@ theorem causes_spec (K : coll.Key R) (p : U32) (added : alloc.vec.Vec R) (input 
 theorem suppresses_spec (K : coll.Key R) (p : U32) (removed : alloc.vec.Vec R) (input caused : coll.Rows R)
     (out : alloc.vec.Vec (U32 × R)) :
     Ret (enforcer.suppresses K p removed input caused out) fun out' =>
-      ∀ x, x ∈ out'.val ↔ x ∈ out.val ∨ (x.1 = p ∧ x.2 ∈ removed.val ∧ x.2 ∈ input ∧ x.2 ∉ caused) := by
+      (∀ x, x ∈ out'.val ↔ x ∈ out.val ∨ (x.1 = p ∧ x.2 ∈ removed.val ∧ x.2 ∈ input ∧ x.2 ∉ caused)) ∧
+        (removed.val.Nodup → out.val.Nodup → (∀ x ∈ out.val, x.1 ≠ p) → out'.val.Nodup) := by
+  refine Ret.mono (p := fun out' : alloc.vec.Vec (U32 × R) =>
+    out'.val = out.val ++ (removed.val.filter fun r => r ∈ input ∧ r ∉ caused).map fun r => (p, r)) ?_
+    fun o h => pushed p (fun r => r ∈ input ∧ r ∉ caused) _ _ _ h
   unfold enforcer.suppresses enforcer.suppresses_loop
   refine Ret.vec_loop removed (fun n (o : alloc.vec.Vec (U32 × R)) =>
-    ∀ x, x ∈ o.val ↔ x ∈ out.val ∨ (x.1 = p ∧ x.2 ∈ removed.val.take n ∧ x.2 ∈ input ∧ x.2 ∉ caused)) _ ?_ ?_ (by simp)
+    o.val = out.val ++ ((removed.val.take n).filter fun r => r ∈ input ∧ r ∉ caused).map fun r => (p, r)) _ ?_ ?_ (by simp)
   · intro o i hi ho
     unfold enforcer.suppresses_loop.body
     simp only [(lt_len _ i).2 hi, if_true]
     refine rgo (index_eq _ i hi) (rgo (x := decide (removed.val[i.val] ∈ input)) rfl ?_)
-    refine Ret.bind (p := fun o' : alloc.vec.Vec (U32 × R) => ∀ x, x ∈ o'.val ↔ x ∈ o.val ∨
-        (x = (p, removed.val[i.val]) ∧ removed.val[i.val] ∈ input ∧ removed.val[i.val] ∉ caused)) ?_ fun o' ho' => ?_
+    refine Ret.bind (p := fun o' : alloc.vec.Vec (U32 × R) => o'.val = o.val ++
+        if removed.val[i.val] ∈ input ∧ removed.val[i.val] ∉ caused then [(p, removed.val[i.val])] else []) ?_ fun o' ho' => ?_
     · refine rgo_if (fun h => ?_) (fun h => ret_ok.2 ?_)
       · have h : removed.val[i.val] ∈ input := by simpa using h
         refine rgo (x := decide (removed.val[i.val] ∈ caused)) rfl (rgo_if (fun h' => ret_ok.2 ?_) (fun h' => ?_))
         · have h' : removed.val[i.val] ∈ caused := by simpa using h'
-          intro x; simp [h']
+          simp [h']
         · have h' : removed.val[i.val] ∉ caused := by simpa using h'
-          exact rgo (x := removed.val[i.val]) rfl ((ret_push _ _).mono fun o' ho' x => by rw [ho']; simp [h, h'])
+          exact rgo (x := removed.val[i.val]) rfl ((ret_push _ _).mono fun o' ho' => by rw [ho']; simp [h, h'])
       · have h : removed.val[i.val] ∉ input := by simpa using h
-        intro x; simp [h]
-    · refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, fun x => ?_⟩
-      rw [ho', ho, ← List.take_append_getElem hi, List.mem_append, List.mem_singleton]
-      constructor
-      · rintro ((h | ⟨h₁, h₂, h₃⟩) | ⟨rfl, h⟩)
-        · exact .inl h
-        · exact .inr ⟨h₁, .inl h₂, h₃⟩
-        · exact .inr ⟨rfl, .inr rfl, h⟩
-      · rintro (h | ⟨h₁, h₂ | h₂, h₃⟩)
-        · exact .inl (.inl h)
-        · exact .inl (.inr ⟨h₁, h₂, h₃⟩)
-        · exact .inr ⟨Prod.ext h₁ h₂, h₂ ▸ h₃⟩
+        simp [h]
+    · refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, ?_⟩
+      exact push_rows p (fun r => r ∈ input ∧ r ∉ caused) removed i.val hi _ _ _ ho ho'
   · intro o i ho hi
     unfold enforcer.suppresses_loop.body
     simp only [(lt_len _ i).not.2 hi, if_false]
     exact ret_ok.2 (by simpa using ho)
 
 theorem to_vec_spec (K : coll.Key R) (s : coll.Rows R) :
-    Ret (coll.Rows.to_vec K s) fun v => ∀ r, r ∈ v.val ↔ r ∈ s := by
+    Ret (coll.Rows.to_vec K s) fun v => (∀ r, r ∈ v.val ↔ r ∈ s) ∧ v.val.Nodup := by
   unfold coll.Rows.to_vec
   split_ifs
-  · exact ret_ok.2 fun r => by simp
+  · exact ret_ok.2 ⟨fun r => by simp, by simpa using s.nodup_toList⟩
   · exact ret_fail
 
 /-! ### All events -/
@@ -120,7 +138,7 @@ theorem commands_spec (K : coll.Key V) (C : load.Constant V) (I : coll.Tuple R V
       r.1.time = time ∧ r.1.proactive = pro ∧ r.1.inserted = ins ∧
       Lists cells self.hidden.val (evSet cells self.engine.caused.val \ evSet cells self.engine.input.val) r.1.cause.val ∧
       Lists cells self.hidden.val ((evSet cells self.engine.suppressed.val ∩ evSet cells self.engine.input.val) \
-        evSet cells self.engine.caused.val) r.1.suppress.val := by
+        evSet cells self.engine.caused.val) r.1.suppress.val ∧ r.1.cause.val.Nodup ∧ r.1.suppress.val.Nodup := by
   unfold enforcer.Enforcer.commands
   refine rgo (x := self.engine.eventful) rfl ?_
   set ev := self.engine.eventful with hev
@@ -128,7 +146,7 @@ theorem commands_spec (K : coll.Key V) (C : load.Constant V) (I : coll.Tuple R V
       x.1 = self.engine ∧ x.2.1.val.length = n ∧ (∀ q : ℕ, x.2.1.val[q]? = some true → ∃ p ∈ ev.val, p.val = q) ∧
       Lists cells self.hidden.val (evSet cells self.engine.caused.val \ evSet cells self.engine.input.val) x.2.2.1.val ∧
       Lists cells self.hidden.val ((evSet cells self.engine.suppressed.val ∩ evSet cells self.engine.input.val) \
-        evSet cells self.engine.caused.val) x.2.2.2.val) ?_ ?_
+        evSet cells self.engine.caused.val) x.2.2.2.val ∧ x.2.2.1.val.Nodup ∧ x.2.2.2.val.Nodup) ?_ ?_
   · -- the first loop
     unfold enforcer.Enforcer.commands_loop0
     let inv : ℕ → engine.Engine V R → alloc.vec.Vec Bool → alloc.vec.Vec (U32 × R) → alloc.vec.Vec (U32 × R) → Prop :=
@@ -139,11 +157,11 @@ theorem commands_spec (K : coll.Key V) (C : load.Constant V) (I : coll.Tuple R V
           (x.1, cells x.2) ∈ evSet cells self.engine.caused.val \ evSet cells self.engine.input.val) ∧
         (∀ x, x ∈ su.val ↔ x.1 ∈ ev.val.take k ∧ self.hidden.val[x.1.val]? = some false ∧
           (x.1, cells x.2) ∈ (evSet cells self.engine.suppressed.val ∩ evSet cells self.engine.input.val) \
-            evSet cells self.engine.caused.val)
+            evSet cells self.engine.caused.val) ∧ ca.val.Nodup ∧ su.val.Nodup
     refine Ret.loop (fun x => x.2.2.2.2.val ≤ ev.val.length ∧ inv x.2.2.2.2.val x.1 x.2.1 x.2.2.1 x.2.2.2.1)
       (fun x => ev.val.length - x.2.2.2.2.val) _ ?_ ?_
-    · rintro ⟨e, v, ca, su, i⟩ ⟨hi, rfl, hv, hvt, hve, hca, hsu⟩
-      dsimp only at hi hv hvt hve hca hsu ⊢
+    · rintro ⟨e, v, ca, su, i⟩ ⟨hi, rfl, hv, hvt, hve, hca, hsu, hcn, hsn⟩
+      dsimp only at hi hv hvt hve hca hsu hcn hsn ⊢
       unfold enforcer.Enforcer.commands_loop0.body
       refine rgo_if (fun h => ?_) (fun h => ?_)
       · have h := (lt_len _ i).1 h
@@ -164,7 +182,7 @@ theorem commands_spec (K : coll.Key V) (C : load.Constant V) (I : coll.Tuple R V
             intro hs
             have hs' : ∀ q : U32, self.hidden.val[q.val]? = some false → (q ∈ ev.val.take (i.val + 1) ↔ q ∈ ev.val.take i.val) :=
               fun q hh => (htake q).trans ⟨fun h => h.elim id fun h => hs q h hh, .inl⟩
-            refine ⟨rfl, hv, fun q hqn => (hvt q hqn).trans ?_, hve, fun x => (hca x).trans ?_, fun x => (hsu x).trans ?_⟩
+            refine ⟨rfl, hv, fun q hqn => (hvt q hqn).trans ?_, hve, fun x => (hca x).trans ?_, fun x => (hsu x).trans ?_, hcn, hsn⟩
             · exact ⟨fun h => ⟨(hs' q h.2).2 h.1, h.2⟩, fun h => ⟨(hs' q h.2).1 h.1, h.2⟩⟩
             · exact ⟨fun h => ⟨(hs' _ h.2.1).2 h.1, h.2⟩, fun h => ⟨(hs' _ h.2.1).1 h.1, h.2⟩⟩
             · exact ⟨fun h => ⟨(hs' _ h.2.1).2 h.1, h.2⟩, fun h => ⟨(hs' _ h.2.1).1 h.1, h.2⟩⟩
@@ -191,19 +209,20 @@ theorem commands_spec (K : coll.Key V) (C : load.Constant V) (I : coll.Tuple R V
               dsimp only at hback ⊢
               rw [hq] at hback
               refine rgo (index_eq self.engine.caused _ (by rw [hq, hlen.2.1]; exact hpn)) ?_
-              refine (to_vec_spec _ _).bind fun v₃ hv₃ => ?_
+              refine (to_vec_spec _ _).bind fun v₃ ⟨hv₃, hn₃⟩ => ?_
               refine rgo (index_eq self.engine.input _ (by rw [hq, hlen.1]; exact hpn)) ?_
-              refine (causes_spec _ p v₃ _ ca).bind fun ca' hca' => ?_
+              refine (causes_spec _ p v₃ _ ca).bind fun ca' ⟨hca', hcn'⟩ => ?_
               refine rgo (index_eq self.engine.suppressed _ (by rw [hq, hlen.2.2]; exact hpn)) ?_
-              refine (to_vec_spec _ _).bind fun v₄ hv₄ => ?_
-              refine (suppresses_spec _ p v₄ _ _ su).bind fun su' hsu' => ret_ok.2 ?_
+              refine (to_vec_spec _ _).bind fun v₄ ⟨hv₄, hn₄⟩ => ?_
+              refine (suppresses_spec _ p v₄ _ _ su).bind fun su' ⟨hsu', hsn'⟩ => ret_ok.2 ?_
               have hget : ∀ (l : List (Finset R)) (hl : l.length = n) (r : R),
                   (p, cells r) ∈ evSet cells l ↔ r ∈ l[(UScalar.cast .Usize p : Usize).val]'(by rw [hq, hl]; exact hpn) := by
                 intro l hl r
                 rw [evSet_row hinj, List.getElem?_eq_getElem (by rw [hl]; exact hpn)]
                 simp only [Option.some.injEq, hq]
                 exact ⟨fun ⟨s, hs, hr⟩ => hs ▸ hr, fun h => ⟨_, rfl, h⟩⟩
-              refine ⟨rfl, by dsimp only; rw [hback, List.length_set, hv], fun q hqn => ?_, fun q hqt => ?_, fun x => ?_, fun x => ?_⟩
+              refine ⟨rfl, by dsimp only; rw [hback, List.length_set, hv], fun q hqn => ?_, fun q hqt => ?_, fun x => ?_, fun x => ?_,
+                hcn' hn₃ hcn fun x hx he => hnot (he ▸ ((hca x).1 hx).1), hsn' hn₄ hsn fun x hx he => hnot (he ▸ ((hsu x).1 hx).1)⟩
               · dsimp only
                 rw [hback, htake]
                 by_cases hqp : q = p
@@ -249,16 +268,16 @@ theorem commands_spec (K : coll.Key V) (C : load.Constant V) (I : coll.Tuple R V
       · have h := (lt_len _ i).not.1 h
         have hall : ev.val.take i.val = ev.val := List.take_of_length_le (by omega)
         rw [hall] at hca hsu
-        refine ret_ok.2 ⟨rfl, hv, hve, fun x => (hca x).trans ?_, fun x => (hsu x).trans ?_⟩
+        refine ret_ok.2 ⟨rfl, hv, hve, fun x => (hca x).trans ?_, fun x => (hsu x).trans ?_, hcn, hsn⟩
         · exact ⟨And.right, fun h => ⟨hlist (x.1, cells x.2) (.inl h.2.1), h⟩⟩
         · exact ⟨And.right, fun h => ⟨hlist (x.1, cells x.2) (.inr h.2.1.1), h⟩⟩
     · dsimp only
-      refine ⟨by simp, rfl, by rw [hseen]; simp, fun q hq => ?_, fun q hq => ?_, fun x => by simp, fun x => by simp⟩
+      refine ⟨by simp, rfl, by rw [hseen]; simp, fun q hq => ?_, fun q hq => ?_, fun x => by simp, fun x => by simp, by simp, by simp⟩
       · rw [hseen, List.getElem?_replicate]; split_ifs <;> simp
       · rw [hseen, List.getElem?_replicate] at hq; split_ifs at hq; cases hq
   · -- the second loop
-    rintro ⟨e, v, ca, su⟩ ⟨rfl, hv, hve, hca, hsu⟩
-    dsimp only at hv hve hca hsu ⊢
+    rintro ⟨e, v, ca, su⟩ ⟨rfl, hv, hve, hca, hsu, hcn, hsn⟩
+    dsimp only at hv hve hca hsu hcn hsn ⊢
     refine Ret.bind (p := fun v' : alloc.vec.Vec Bool => v'.val = List.replicate n false) ?_ fun v' hv' => ret_ok.2 ?_
     · unfold enforcer.Enforcer.commands_loop1
       refine Ret.vec_loop ev (fun k (w : alloc.vec.Vec Bool) => w.val.length = n ∧
@@ -298,6 +317,6 @@ theorem commands_spec (K : coll.Key V) (C : load.Constant V) (I : coll.Tuple R V
           rw [List.drop_length] at hp; cases hp
     · have : v' = self.seen := alloc.vec.Vec.ext _ _ (by rw [hv', hseen])
       subst this
-      exact ⟨rfl, rfl, rfl, rfl, hca, hsu⟩
+      exact ⟨rfl, rfl, rfl, rfl, hca, hsu, hcn, hsn⟩
 
 end EnfflashCore

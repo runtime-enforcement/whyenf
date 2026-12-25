@@ -418,4 +418,134 @@ mod tests {
             }
         }
     }
+    /// `v` sorted, to compare it with a model that gives the elements in some order.
+    fn bag<T: Ord>(mut v: Vec<T>) -> Vec<T> { v.sort(); v }
+
+    /// The accessors of the state file, against their models in `Collections.lean`: the same
+    /// elements (and copies) in some order; the Rust functions also sort them.
+    #[test]
+    fn state_accessors() {
+        for seed in 0..300 {
+            let mut g = Rng(seed);
+            let (mut rows, mut set, mut counts) = (Rows::new(), Set::new(), Counts::new());
+            let (mut sched, mut agenda): (Schedule<Bad>, Agenda<u64>) = (Schedule::new(), Agenda::new());
+            let (mut mrows, mut mset) = ([false; ROWS as usize], [false; ROWS as usize]);
+            let mut mcounts: [Option<u64>; ROWS as usize] = [None; ROWS as usize];
+            let mut msched: Model = vec![vec![]; TIMES as usize];
+            let mut magenda: Vec<Vec<u64>> = vec![vec![]; TIMES as usize];
+            let (mut mr, mut mv): (Map<Bad, Rows<Bad>>, Map<Bad, Vec<Bad>>) = (Map::new(), Map::new());
+            let mut mmr: Vec<Option<Vec<bool>>> = vec![None; ROWS as usize];
+            let mut mmv: Vec<Option<Vec<Bad>>> = vec![None; ROWS as usize];
+            for _ in 0..200 {
+                let (i, t) = (g.below(ROWS) as usize, g.below(TIMES));
+                let r = Bad(i as u64);
+                match g.below(14) {
+                    0 => { rows.insert(r); mrows[i] = true; }
+                    1 => { rows.remove(&r); mrows[i] = false; }
+                    2 => { set.insert(r); mset[i] = true; }
+                    3 => { set.remove(&r); mset[i] = false; }
+                    4 => { let n = g.below(9); counts.set(r, n); mcounts[i] = Some(n); }
+                    5 => { counts.remove(&r); mcounts[i] = None; }
+                    6 => { sched.push(t, &r); msched[t as usize].push(r); }
+                    7 => { let k = (0..=t as usize).find(|k| !msched[*k].is_empty());
+                           assert_eq!(sched.pop_until(t), k.map(|k| std::mem::take(&mut msched[k]))); }
+                    8 => { let x = g.below(100); agenda.push(t, x); magenda[t as usize].push(x); }
+                    9 => { assert_eq!(agenda.take(t), std::mem::take(&mut magenda[t as usize])); }
+                    10 => {
+                        let mut rs = Rows::new();
+                        let mut m = vec![false; ROWS as usize];
+                        for j in 0..ROWS { if g.below(2) == 0 { rs.insert(Bad(j)); m[j as usize] = true; } }
+                        mr.insert(r, rs); mmr[i] = Some(m);
+                    }
+                    11 => {
+                        let v: Vec<Bad> = (0..g.below(4)).map(|_| Bad(g.below(ROWS))).collect();
+                        mv.insert(r.clone(), v.clone()); mmv[i] = Some(v);
+                    }
+                    12 => { mr.remove(&r); mmr[i] = None; }
+                    _ => { mv.remove(&r); mmv[i] = None; }
+                }
+                let all = |m: &[bool]| (0..ROWS).filter(|j| m[*j as usize]).map(Bad).collect::<Vec<_>>();
+                assert_eq!(bag(rows.sorted()), all(&mrows));
+                assert_eq!(rows.sorted(), bag(rows.sorted()));
+                assert_eq!(bag(set.sorted()), all(&mset));
+                assert_eq!(set.sorted(), bag(set.sorted()));
+                let mc: Vec<(Bad, u64)> = (0..ROWS).filter_map(|j| mcounts[j as usize].map(|n| (Bad(j), n))).collect();
+                assert_eq!(bag(counts.sorted()), mc);
+                assert_eq!(counts.sorted(), bag(counts.sorted()));
+                // the times with rows, each with all its rows in order
+                let me: Vec<(u64, Vec<Bad>)> = (0..TIMES).filter(|t| !msched[*t as usize].is_empty())
+                    .map(|t| (t, msched[t as usize].clone())).collect();
+                assert_eq!(bag(sched.entries()), me);
+                let mt: Vec<u64> = (0..TIMES).filter(|t| !magenda[*t as usize].is_empty()).collect();
+                assert_eq!(bag(agenda.times()), mt);
+                for t in 0..TIMES + 1 {
+                    let m = if t < TIMES { magenda[t as usize].clone() } else { vec![] };
+                    assert_eq!(agenda.at(t).to_vec(), m);
+                }
+                let keys = |m: Vec<bool>| (0..ROWS).filter(|j| m[*j as usize]).map(Bad).collect::<Vec<_>>();
+                assert_eq!(bag(mr.sorted_keys()), keys(mmr.iter().map(Option::is_some).collect()));
+                assert_eq!(bag(mv.sorted_keys()), keys(mmv.iter().map(Option::is_some).collect()));
+                assert_eq!(mv.sorted_keys(), bag(mv.sorted_keys()));
+                for j in 0..ROWS + 1 {
+                    let k = Bad(j);
+                    let ar = mmr.get(j as usize).cloned().flatten();
+                    assert_eq!(bag(mr.rows_at(&k)), ar.as_ref().map(|m| all(m)).unwrap_or_default());
+                    let av = mmv.get(j as usize).cloned().flatten();
+                    assert_eq!(mv.vec_at(&k), av.clone().unwrap_or_default());
+                    assert_eq!(mv.find(&k), av);
+                }
+                let v: Vec<Bad> = (0..g.below(6)).map(|_| Bad(g.below(ROWS))).collect();
+                assert_eq!(sorted_rows(&v), bag(v.clone()));
+            }
+        }
+    }
 }
+
+// ─── For the state file (`save.rs`): the contents in a fixed order ───────────
+// Their models in `trusted/Collections.lean` give the same elements as the
+// collection, in some order: the order only makes the file the same for the
+// same state, and no theorem needs it.
+
+impl<R: Key> Rows<R> {
+    /// The rows, sorted.
+    pub fn sorted(&self) -> Vec<R> { let mut v = self.to_vec(); v.sort(); v }
+}
+impl<R: Key> Set<R> {
+    /// The rows, sorted.
+    pub fn sorted(&self) -> Vec<R> { let mut v = self.to_vec(); v.sort(); v }
+}
+impl<R: Key> Counts<R> {
+    /// The rows with their numbers, sorted.
+    pub fn sorted(&self) -> Vec<(R, u64)> {
+        let mut v: Vec<(R, u64)> = self.0.iter().map(|(r, n)| (r.clone(), *n)).collect(); v.sort(); v
+    }
+}
+impl<R: Key> Schedule<R> {
+    /// The times with rows, in the order of the times, each with its rows in theirs.
+    pub fn entries(&self) -> Vec<(u64, Vec<R>)> {
+        self.0.iter().filter(|(_, v)| !v.is_empty()).map(|(t, v)| (*t, v.clone())).collect()
+    }
+}
+impl<T> Agenda<T> {
+    /// The times with something planned, in order.
+    pub fn times(&self) -> Vec<u64> { self.0.iter().filter(|(_, v)| !v.is_empty()).map(|(t, _)| *t).collect() }
+    /// What is planned at `time`, in order (empty if nothing).
+    pub fn at(&self, time: u64) -> &[T] { match self.0.get(&time) { Some(v) => v, None => &[] } }
+}
+impl<K: Key, T> Map<K, T> {
+    /// The keys, sorted.
+    pub fn sorted_keys(&self) -> Vec<K> { let mut v = self.keys(); v.sort(); v }
+    /// A copy of the value at `k`.
+    pub fn find(&self, k: &K) -> Option<T> where T: Clone { self.0.get(k).cloned() }
+}
+impl<K: Key, R: Key> Map<K, Rows<R>> {
+    /// The rows at `k`, sorted (none if `k` is absent).
+    pub fn rows_at(&self, k: &K) -> Vec<R> { match self.0.get(k) { Some(rs) => rs.sorted(), None => Vec::new() } }
+}
+impl<K: Key, R: Clone> Map<K, Vec<R>> {
+    /// A copy of the rows at `k`, in order (none if `k` is absent).
+    pub fn vec_at(&self, k: &K) -> Vec<R> { match self.0.get(k) { Some(v) => v.clone(), None => Vec::new() } }
+}
+
+/// The rows of `v`, sorted (for the state file: equal rows next to each other).
+pub fn sorted_rows<R: Key>(v: &Vec<R>) -> Vec<R> { let mut w = v.clone(); w.sort(); w }

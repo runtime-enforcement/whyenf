@@ -62,6 +62,15 @@ noncomputable def constant : load.Constant V where
   float u := .ok ((the fun x : Float => x.toBits.toNat = u.val).map .float)
   str v := .ok ((the fun s : String => utf8 s = v.val).map .str)
 
+/-- What a value is in the state file (`impl Inspect for Value`): the inverse of `constant`. The Rust code has no
+    integers beyond 64 bits. -/
+noncomputable def inspect : save.Inspect V where
+  view
+    | .int i => do let i ← IScalar.tryMk .I64 i; .ok (.Int i)
+    | .bool b => .ok (.Bool b)
+    | .float x => do let u ← u64Of x.toBits.toNat; .ok (.Float u)
+    | .str s => do let v ← vecOf (utf8 s); .ok (.Str v)
+
 abbrev Row := alloc.vec.Vec V
 
 /-- What the engine calls: comparison and hashing of values and rows (any), and the functions. -/
@@ -101,9 +110,11 @@ structure Tool where
   begun : ℕ
   outs : List (ℕ × enforcer.Out Row)
 
-/-- Why the tool stops: it refuses entry `m` (in a step of `m`, or before it begins it), or a call fails (`none`: it runs forever). -/
+/-- Why the tool stops: it refuses entry `m` (in a step of `m`, or before it begins it), it refuses to save its state or
+    refuses the state file, or a call fails (`none`: it runs forever). -/
 inductive Stop where
   | refused (m : ℕ) (r : enforcer.Refusal)
+  | state
   | failed (why : Option Error)
 
 /-- The value that `m` returns, or why it returns none. -/
@@ -133,26 +144,47 @@ noncomputable def begin (enf : enforcer.Enforcer V Row) (e : Entry) :
   let evs ← vecOf evs
   enforcer.Enforcer.begin H.key constant H.row logEvent enf time evs
 
-/-- **One turn of the loop**: a step, whose output is given out at once, or the next entry if no step is left. -/
-noncomputable def turn (inp : ℕ → Entry) (d : Tool) : Except Stop Tool :=
+/-- The tool is stopped and resumed: `save` gives the bytes of the state file, and `restore` reads them into a new
+    enforcer, made from the same program. -/
+noncomputable def resume (enf : enforcer.Enforcer V Row) : Except Stop (enforcer.Enforcer V Row) :=
+  match outcome (do
+    let b ← save.save H.key constant inspect H.row enf
+    match b with
+    | none => .ok none
+    | some b =>
+      let new ← start H c
+      let (r, enf) ← restore.restore H.key constant H.row new b.slice
+      .ok (r.map fun _ => enf)) with
+  | .error s => .error s
+  | .ok none => .error .state
+  | .ok (some enf) => .ok enf
+
+/-- This, `k` times in a row. -/
+noncomputable def resumes : ℕ → enforcer.Enforcer V Row → Except Stop (enforcer.Enforcer V Row)
+  | 0, enf => .ok enf
+  | k + 1, enf => resume H c enf >>= resumes k
+
+/-- **One turn of the loop**: a step, whose output is given out at once, or the next entry if no step is left. Before
+    entry `m`, the tool is stopped and resumed `stops m` times. -/
+noncomputable def turn (stops : ℕ → ℕ) (inp : ℕ → Entry) (d : Tool) : Except Stop Tool :=
   match outcome (enforcer.Enforcer.step H.key constant H.row H.calls d.enf H.funs) with
   | .error s => .error s
   | .ok (.Err r, _) => .error (.refused (d.begun - 1) r)
   | .ok (.Ok (some o), enf) => .ok { d with enf, outs := d.outs ++ [(d.begun - 1, o)] }
   | .ok (.Ok none, enf) =>
-    match outcome (begin H enf (inp d.begun)) with
+    match resumes H c (stops d.begun) enf >>= fun enf => outcome (begin H enf (inp d.begun)) with
     | .error s => .error s
     | .ok (.Err r, _) => .error (.refused d.begun r)
     | .ok (.Ok _, enf) => .ok { d with enf, begun := d.begun + 1 }
 
 /-- The tool after `n` turns, or why it stopped before. -/
-noncomputable def turns (inp : ℕ → Entry) : ℕ → Except Stop Tool
+noncomputable def turns (stops : ℕ → ℕ) (inp : ℕ → Entry) : ℕ → Except Stop Tool
   | 0 => match outcome (start H c) with
     | .error s => .error s
     | .ok enf => .ok ⟨enf, 0, []⟩
-  | n + 1 => match turns inp n with
+  | n + 1 => match turns stops inp n with
     | .error s => .error s
-    | .ok d => turn H inp d
+    | .ok d => turn H c stops inp d
 
 end Named
 

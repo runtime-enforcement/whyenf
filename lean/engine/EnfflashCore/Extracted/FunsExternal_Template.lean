@@ -323,3 +323,78 @@ axiom coll.Stack.push {T : Type} : coll.Stack T → T → Result (coll.Stack T)
 axiom coll.Stack.pop
   {T : Type} : coll.Stack T → Result ((Option T) × (coll.Stack T))
 
+/-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::sorted]:
+    Source: 'src/coll.rs', lines 511:4-511:77
+    Visibility: public -/
+axiom coll.Rows.sorted
+  {R : Type} (KeyInst : coll.Key R) : coll.Rows R → Result (alloc.vec.Vec R)
+
+/-- [enfflash_core::coll::{enfflash_core::coll::Set<R>}::sorted]:
+    Source: 'src/coll.rs', lines 515:4-515:77
+    Visibility: public -/
+axiom coll.Set.sorted
+  {R : Type} (KeyInst : coll.Key R) : coll.Set R → Result (alloc.vec.Vec R)
+
+/-- [enfflash_core::coll::{enfflash_core::coll::Counts<R>}::sorted]:
+    Source: 'src/coll.rs', lines 519:4-521:5
+    Visibility: public -/
+axiom coll.Counts.sorted
+  {R : Type} (KeyInst : coll.Key R) :
+  coll.Counts R → Result (alloc.vec.Vec (R × Std.U64))
+
+/-- [enfflash_core::coll::{enfflash_core::coll::Schedule<R>}::entries]:
+    Source: 'src/coll.rs', lines 525:4-527:5
+    Visibility: public -/
+axiom coll.Schedule.entries
+  {R : Type} (KeyInst : coll.Key R) :
+  coll.Schedule R → Result (alloc.vec.Vec (Std.U64 × (alloc.vec.Vec R)))
+
+/-- [enfflash_core::coll::{enfflash_core::coll::Agenda<T>}::times]:
+    Source: 'src/coll.rs', lines 531:4-531:111
+    Visibility: public -/
+axiom coll.Agenda.times
+  {T : Type} : coll.Agenda T → Result (alloc.vec.Vec Std.U64)
+
+/-- [enfflash_core::coll::{enfflash_core::coll::Agenda<T>}::at]:
+    Source: 'src/coll.rs', lines 533:4-533:97
+    Visibility: public -/
+axiom coll.Agenda.at
+  {T : Type} : coll.Agenda T → Std.U64 → Result (Slice T)
+
+/-- [enfflash_core::coll::{enfflash_core::coll::Map<K, T>}::sorted_keys]:
+    Source: 'src/coll.rs', lines 537:4-537:80
+    Visibility: public -/
+axiom coll.Map.sorted_keys
+  {K : Type} {T : Type} (KeyInst : coll.Key K) :
+  coll.Map K T → Result (alloc.vec.Vec K)
+
+/-- [enfflash_core::coll::{enfflash_core::coll::Map<K, T>}::find]:
+    Source: 'src/coll.rs', lines 539:4-539:84
+    Visibility: public -/
+axiom coll.Map.find
+  {K : Type} {T : Type} (KeyInst : coll.Key K) (corecloneCloneInst :
+  core.clone.Clone T) :
+  coll.Map K T → K → Result (Option T)
+
+/-- [enfflash_core::coll::{enfflash_core::coll::Map<K, enfflash_core::coll::Rows<R>>}::rows_at]:
+    Source: 'src/coll.rs', lines 543:4-543:114
+    Visibility: public -/
+axiom coll.MapKRows.rows_at
+  {K : Type} {R : Type} (KeyInst : coll.Key K) (KeyInst1 : coll.Key R) :
+  coll.Map K (coll.Rows R) → K → Result (alloc.vec.Vec R)
+
+/-- [enfflash_core::coll::{enfflash_core::coll::Map<K, alloc::vec::Vec<R>>}::vec_at]:
+    Source: 'src/coll.rs', lines 547:4-547:110
+    Visibility: public -/
+axiom coll.MapKVec.vec_at
+  {K : Type} {R : Type} (KeyInst : coll.Key K) (corecloneCloneInst :
+  core.clone.Clone R) :
+  coll.Map K (alloc.vec.Vec R) → K → Result (alloc.vec.Vec R)
+
+/-- [enfflash_core::coll::sorted_rows]:
+    Source: 'src/coll.rs', lines 551:0-551:87
+    Visibility: public -/
+axiom coll.sorted_rows
+  {R : Type} (KeyInst : coll.Key R) :
+  alloc.vec.Vec R → Result (alloc.vec.Vec R)
+

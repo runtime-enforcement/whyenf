@@ -1,10 +1,13 @@
 /-
   **The compiler and the tool enforce the policy** (`enforces`, stated in `trusted/Enforces.lean`): the tool runs
   Algorithm 1 as long as the functions return (`turns_inv`), Algorithm 1 enforces the policy (`endToEnd`), and the tool
-  with the real functions differs only once a function goes wrong (`turns_real`).
+  with the real functions differs only once a function goes wrong (`turns_real`). A resumed enforcer is at the same place
+  (`resume_ok`), so stopping changes no output (`turns_same`).
 -/
 import Proof.Named.Tool.Setup
 import Proof.Named.Tool.Real
+import Proof.Named.Tool.Twin
+import Proof.Named.Tool.Resume
 import Proof.Named.Bytes.Final
 
 namespace EnfflashVerified.Named
@@ -253,28 +256,45 @@ theorem enforces : Enforces := by
       tp := htp
       ts := hts
       otp := hotp }
-  have hT := turns_inv hS (hinp := hinp) hstart hrun
-  have hend : ∀ n, turns H' (Encode.compiled sg o.l) inp n ≠ .error (.failed none) := by
-    intro n h
-    rcases hT n with ⟨d, _, _, _, _, hd, -⟩ | ⟨s, hs, hok⟩
+  have hres := @resume_ok _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ inp hinp hS hstart hfloat
+  have hT := fun stops => turns_inv hS (hinp := hinp) hstart hrun hres stops
+  have hend : ∀ stops n, turns H' (Encode.compiled sg o.l) stops inp n ≠ .error (.failed none) := by
+    intro stops n h
+    rcases hT stops n with ⟨d, _, _, _, _, hd, -⟩ | ⟨s, hs, hok⟩
     · rw [h] at hd; cases hd
     · rw [h] at hs; cases hs; obtain ⟨e, -, he⟩ := hok; cases he
-  refine ⟨σ', fun i => ⟨hσ', ?_⟩, fun n => ⟨fun d hd => ?_, fun m r hr => ?_, fun errs why hrep hw => ?_⟩⟩
+  -- what the real tool does while it runs or when it refuses, the one with the ideal host does
+  have hreal : ∀ stops n, turns H (Encode.compiled sg o.l) stops inp n = turns H' (Encode.compiled sg o.l) stops inp n ∨
+      ∃ why, turns H (Encode.compiled sg o.l) stops inp n = .error (.failed why) := fun stops n => by
+    rcases turns_real rfl (funsLe_any hB') stops (hend stops) n with h | ⟨why, h, -⟩
+    · exact .inl h
+    · exact .inr ⟨why, h⟩
+  have hok : ∀ stops n d, turns H (Encode.compiled sg o.l) stops inp n = .ok d → turns H' (Encode.compiled sg o.l) stops inp n = .ok d := by
+    intro stops n d hd
+    rcases hreal stops n with h | ⟨_, h⟩
+    · exact h.symm.trans hd
+    · cases hd.symm.trans h
+  refine ⟨σ', fun i => ⟨hσ', ?_⟩, fun stops n => ⟨fun d hd => ?_, fun d d' hd hd' => ?_, fun m r hr => ?_, fun hr => ?_, fun errs why hrep hw => ?_⟩⟩
   · refine (rf_sat hRF hSR Val.empty Val.empty (fun _ _ => rfl) i).2 ?_
     exact (hlink hfloat φ' φ0 hφ' hφ0 σo.toStr Val.empty i).2 (hsat0 i).2
-  · rcases turns_real rfl (funsLe_any hB') hend n with h | ⟨_, h, -⟩
-    · rcases hT n with ⟨d', xs, σ, _, _, hd', hI⟩ | ⟨s, hs, -⟩
-      · cases hd.symm.trans (h.trans hd')
-        exact hI.correct hrun hpre
-      · cases hd.symm.trans (h.trans hs)
-    · cases hd.symm.trans h
-  · rcases turns_real rfl (funsLe_any hB') hend n with h | ⟨_, h, -⟩
-    · rcases hT n with ⟨d', _, _, _, _, hd', -⟩ | ⟨s, hs, hok⟩
+  · rcases hT stops n with ⟨d', xs, σ, _, _, hd', hI⟩ | ⟨s, hs, -⟩
+    · cases (hok _ _ _ hd).symm.trans hd'
+      exact hI.correct hrun hpre
+    · cases (hok _ _ _ hd).symm.trans hs
+  · have h := turns_same hS (hinp := hinp) hres hstart hrun stops (fun _ => 0) n d d' (hok _ _ _ hd) (hok _ _ _ hd')
+    exact ⟨h.begun, h.outs⟩
+  · rcases hreal stops n with h | ⟨_, h⟩
+    · rcases hT stops n with ⟨d', _, _, _, _, hd', -⟩ | ⟨s, hs, hok⟩
       · cases hr.symm.trans (h.trans hd')
       · cases hr.symm.trans (h.trans hs); exact hok
     · cases hr.symm.trans h
-  · rcases turns_real rfl (funsLe_reports hB' hrep) hend n with h | ⟨_, h, h' | ⟨h', -⟩⟩
-    · rcases hT n with ⟨d', _, _, _, _, hd', -⟩ | ⟨s, hs, hok⟩
+  · rcases hreal stops n with h | ⟨_, h⟩
+    · rcases hT stops n with ⟨d', _, _, _, _, hd', -⟩ | ⟨s, hs, hok⟩
+      · cases hr.symm.trans (h.trans hd')
+      · cases hr.symm.trans (h.trans hs); exact hok
+    · cases hr.symm.trans h
+  · rcases turns_real rfl (funsLe_reports hB' hrep) stops (hend stops) n with h | ⟨_, h, h' | ⟨h', -⟩⟩
+    · rcases hT stops n with ⟨d', _, _, _, _, hd', -⟩ | ⟨s, hs, hok⟩
       · cases hw.symm.trans (h.trans hd')
       · cases hw.symm.trans (h.trans hs)
         obtain ⟨e, he, rfl⟩ := hok

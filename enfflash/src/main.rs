@@ -108,9 +108,9 @@ fn main() {
     run_core(&cli, engine, policy);
 }
 
-/// Run the verified engine on the log. With `--state`, first replay the saved input on the
-/// fresh engine (see `core_state`), and save the input at the end instead of flushing the
-/// pending obligations.
+/// Run the verified engine on the log. With `--state`, first read the saved state into the fresh
+/// engine (see `core_state`), and save the state at the end instead of flushing the pending
+/// obligations.
 fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
     let parser = log_parser::SingleTimePointParser::new();
     let parse = |buf: &str| -> Result<ast::TimePoint, String> {
@@ -122,37 +122,29 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
         eprintln!("[enfflash] log error, line {}: {}", line, reason);
         std::process::exit(1);
     };
-    let mut history = core_state::History::new();
     if cli.verbose > 0 { engine.print_program(); }
     let interrupted = Arc::new(AtomicBool::new(false));
     if let Some(path) = &cli.state {
+        // The Python functions' own data would be lost after a restart (one place for this rule).
+        if let Some(why) = engine.own_state() {
+            eprintln!("[enfflash] --state cannot be used with this Python file: {}. That data would not be kept in \
+                       the state file, and would be lost after a restart. Run without --state, or, if the data never \
+                       changes, make it a tuple, a frozenset or a types.MappingProxyType", why);
+            std::process::exit(2);
+        }
         let saved = core_state::load(path, &policy).unwrap_or_else(|e| {
             eprintln!("[enfflash] {}", e);
             std::process::exit(2);
         });
         match saved {
             None => eprintln!("[enfflash] No state file found at {}, starting fresh", path),
-            Some(saved) => {
-                for (k, tp) in saved.tps.iter().enumerate() {
-                    stop::at(format!("time-point {} of the state file '{}'", k + 1, path));
-                    let mut tp_ = parse(tp).unwrap_or_else(|e| {
-                        eprintln!("[enfflash] the state file '{}' holds a time-point that cannot be read ({}); \
-                                   it was left as it is", path, e);
-                        std::process::exit(2);
-                    });
-                    engine.process_one(&mut tp_, &mut |o| history.output(&o)).unwrap_or_else(|e| {
-                        eprintln!("[enfflash] the state file '{}' holds a time-point that cannot be read ({}); \
-                                   it was left as it is", path, e);
-                        std::process::exit(2);
-                    });
-                    history.tps.push(tp.clone());
-                }
-                if history.outputs != saved.outputs || history.chain != saved.chain {
-                    eprintln!("[enfflash] replaying the state file '{}' does not give the outputs it \
-                               recorded; it was left as it is", path);
+            Some(bytes) => {
+                if !engine.restore(&bytes) {
+                    eprintln!("[enfflash] the state file '{}' holds a state that this policy cannot have; \
+                               it was left as it is", path);
                     std::process::exit(2);
                 }
-                eprintln!("[enfflash] State loaded from {} ({} time-points replayed)", path, saved.tps.len());
+                eprintln!("[enfflash] State loaded from {} ({} bytes)", path, bytes.len());
             }
         }
         let interrupted = Arc::clone(&interrupted);
@@ -170,7 +162,6 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
         None => Box::new(io::BufReader::new(io::stdin())),
     };
     let mut buf = String::new();
-    let state = cli.state.is_some();
     let json = cli.json;
     // `start`: the line of the log where the time-point in `buf` begins (its first non-blank line)
     let mut start = 0;
@@ -207,11 +198,9 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
                 since[3] += o.suppress.len() as u64;
                 if o.proactive && !o.cause.is_empty() { since[4] += 1; }
                 if !o.proactive { reactive = Some((o.ts, o.dur_nanos)); }
-                if state { history.output(&o); }
                 o.print(json);
             }).unwrap_or_else(|e| log_error(start, &e));
             if cli.verbose > 0 { if let Some((ts, nanos)) = reactive { engine.print_stats(ts, nanos); } }
-            if cli.state.is_some() { history.tps.push(std::mem::take(&mut buf)); }
             buf.clear();
         }
     }
@@ -230,7 +219,8 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
             // every time-point read was done to the end (an error stops the tool before this)
             assert!(engine.idle());
             let _ = io::Write::flush(&mut io::stdout());
-            core_state::save(path, &policy, &history).unwrap_or_else(|e| {
+            let bytes = engine.save().expect("the enforcer is between two entries");
+            core_state::save(path, &policy, &bytes).unwrap_or_else(|e| {
                 eprintln!("[enfflash] cannot write the state file '{}': {}", path, e);
                 std::process::exit(1);
             });

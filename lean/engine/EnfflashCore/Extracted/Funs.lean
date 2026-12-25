@@ -7367,6 +7367,3520 @@ def load.program
       ok (some (prog, e))
     else ok none
 
+/-- [enfflash_core::restore::number]: loop body 0:
+    Source: 'src/restore.rs', lines 27:4-38:5 -/
+@[rust_loop_body]
+def restore.number_loop.body
+  (b : Slice Std.U8) (n : Std.U64) (m : Std.U64) (k : Std.I32) (i : Std.Usize)
+  (done1 : Bool) (ok1 : Bool) :
+  Result (ControlFlow (Std.U64 × Std.U64 × Std.I32 × Std.Usize × Bool ×
+    Bool) (Std.U64 × Std.Usize × Bool))
+  := do
+  if ok1
+  then
+    if done1
+    then ok (done (n, i, ok1))
+    else
+      let i1 := Slice.len b
+      if i >= i1
+      then ok (cont (n, m, k, i, done1, false))
+      else
+        let x ← Slice.index_usize b i
+        let i2 ← i + 1#usize
+        let i3 ← x % 128#u8
+        let g ← lift (UScalar.cast .U64 i3)
+        if k = 9#i32
+        then
+          if g > 1#u64
+          then ok (cont (n, m, k, i2, done1, false))
+          else
+            if x >= 128#u8
+            then ok (cont (n, m, k, i2, done1, false))
+            else
+              let i4 ← g * m
+              let n1 ← n + i4
+              if x < 128#u8
+              then ok (cont (n1, m, k, i2, true, ok1))
+              else
+                let m1 ← m * 128#u64
+                let k1 ← k + 1#i32
+                ok (cont (n1, m1, k1, i2, done1, ok1))
+        else
+          let i4 ← g * m
+          let n1 ← n + i4
+          if x < 128#u8
+          then ok (cont (n1, m, k, i2, true, ok1))
+          else
+            let m1 ← m * 128#u64
+            let k1 ← k + 1#i32
+            ok (cont (n1, m1, k1, i2, done1, ok1))
+  else ok (done (n, i, ok1))
+
+/-- [enfflash_core::restore::number]: loop 0:
+    Source: 'src/restore.rs', lines 27:4-38:5 -/
+@[rust_loop]
+def restore.number_loop
+  (b : Slice Std.U8) (n : Std.U64) (m : Std.U64) (k : Std.I32) (i : Std.Usize)
+  (done1 : Bool) (ok1 : Bool) :
+  Result (Std.U64 × Std.Usize × Bool)
+  := do
+  loop
+    (fun (n1, m1, k1, i1, done2, ok2) => restore.number_loop.body b n1 m1 k1 i1
+      done2 ok2)
+    (n, m, k, i, done1, ok1)
+
+/-- [enfflash_core::restore::number]:
+    Source: 'src/restore.rs', lines 20:0-40:1 -/
+def restore.number
+  (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option (Std.U64 × Std.Usize))
+  := do
+  let (n, i1, ok1) ← restore.number_loop b 0#u64 1#u64 0#i32 i false true
+  if ok1
+  then ok (some (n, i1))
+  else ok none
+
+/-- [enfflash_core::restore::usize_]:
+    Source: 'src/restore.rs', lines 42:0-47:1 -/
+def restore.usize_
+  (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option (Std.Usize × Std.Usize))
+  := do
+  let o ← restore.number b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (n, j) := p
+    let i1 ← lift (UScalar.cast .U64 core.num.Usize.MAX)
+    if n <= i1
+    then let i2 ← lift (UScalar.cast .Usize n)
+         ok (some (i2, j))
+    else ok none
+
+/-- [enfflash_core::restore::u32_]:
+    Source: 'src/restore.rs', lines 49:0-54:1 -/
+def restore.u32_
+  (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option (Std.U32 × Std.Usize))
+  := do
+  let o ← restore.number b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (n, j) := p
+    if n <= 4294967295#u64
+    then let i1 ← lift (UScalar.cast .U32 n)
+         ok (some (i1, j))
+    else ok none
+
+/-- [enfflash_core::restore::bool_]:
+    Source: 'src/restore.rs', lines 56:0-62:1 -/
+def restore.bool_
+  (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option (Bool × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 0#uscalar => ok (some (false, j))
+    | 1#uscalar => ok (some (true, j))
+    | _ => ok none
+
+/-- [enfflash_core::restore::opt_u64]:
+    Source: 'src/restore.rs', lines 64:0-70:1 -/
+def restore.opt_u64
+  (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option ((Option Std.U64) × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 0#uscalar => ok (some (none, j))
+    | 1#uscalar =>
+      let o1 ← restore.number b j
+      match o1 with
+      | none => ok none
+      | some p1 => let (n, k) := p1
+                   ok (some (some n, k))
+    | _ => ok none
+
+/-- [enfflash_core::restore::bytes]: loop body 0:
+    Source: 'src/restore.rs', lines 77:4-77:47 -/
+@[rust_loop_body]
+def restore.bytes_loop.body
+  (b : Slice Std.U8) (i : Std.Usize) (len : Std.Usize)
+  (s : alloc.vec.Vec Std.U8) (k : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Std.Usize) (alloc.vec.Vec
+    Std.U8))
+  := do
+  if k < len
+  then
+    let i1 ← i + k
+    let i2 ← Slice.index_usize b i1
+    let s1 ← alloc.vec.Vec.push s i2
+    let k1 ← k + 1#usize
+    ok (cont (s1, k1))
+  else ok (done s)
+
+/-- [enfflash_core::restore::bytes]: loop 0:
+    Source: 'src/restore.rs', lines 77:4-77:47 -/
+@[rust_loop]
+def restore.bytes_loop
+  (b : Slice Std.U8) (i : Std.Usize) (len : Std.Usize)
+  (s : alloc.vec.Vec Std.U8) (k : Std.Usize) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun (s1, k1) => restore.bytes_loop.body b i len s1 k1)
+    (s, k)
+
+/-- [enfflash_core::restore::bytes]:
+    Source: 'src/restore.rs', lines 73:0-79:1 -/
+def restore.bytes
+  (b : Slice Std.U8) (i : Std.Usize) (len : Std.Usize) :
+  Result (Option ((alloc.vec.Vec Std.U8) × Std.Usize))
+  := do
+  let i1 := Slice.len b
+  if len > i1
+  then ok none
+  else
+    let i2 := Slice.len b
+    let i3 ← i2 - len
+    if i > i3
+    then ok none
+    else
+      let s ← restore.bytes_loop b i len (alloc.vec.Vec.new Std.U8) 0#usize
+      let i4 ← i + len
+      ok (some (s, i4))
+
+/-- [enfflash_core::restore::texts]: loop body 0:
+    Source: 'src/restore.rs', lines 87:4-95:5 -/
+@[rust_loop_body]
+def restore.texts_loop.body
+  {V : Type} (loadConstantInst : load.Constant V) (b : Slice Std.U8)
+  (n : Std.Usize) (v : alloc.vec.Vec V) (i : Std.Usize) (ok1 : Bool) :
+  Result (ControlFlow ((alloc.vec.Vec V) × Std.Usize × Bool) ((alloc.vec.Vec
+    V) × Std.Usize × Bool))
+  := do
+  if ok1
+  then
+    let i1 := alloc.vec.Vec.len v
+    if i1 < n
+    then
+      let o ← restore.usize_ b i
+      match o with
+      | none => ok (cont (v, i, false))
+      | some p =>
+        let (len, j) := p
+        let o1 ← restore.bytes b j len
+        match o1 with
+        | none => ok (cont (v, i, false))
+        | some p1 =>
+          let (s, k) := p1
+          let o2 ← loadConstantInst.str s
+          match o2 with
+          | none => ok (cont (v, i, false))
+          | some x => let v1 ← alloc.vec.Vec.push v x
+                      ok (cont (v1, k, ok1))
+    else ok (done (v, i, ok1))
+  else ok (done (v, i, ok1))
+
+/-- [enfflash_core::restore::texts]: loop 0:
+    Source: 'src/restore.rs', lines 87:4-95:5 -/
+@[rust_loop]
+def restore.texts_loop
+  {V : Type} (loadConstantInst : load.Constant V) (b : Slice Std.U8)
+  (n : Std.Usize) (v : alloc.vec.Vec V) (i : Std.Usize) (ok1 : Bool) :
+  Result ((alloc.vec.Vec V) × Std.Usize × Bool)
+  := do
+  loop
+    (fun (v1, i1, ok2) => restore.texts_loop.body loadConstantInst b n v1 i1
+      ok2)
+    (v, i, ok1)
+
+/-- [enfflash_core::restore::texts]:
+    Source: 'src/restore.rs', lines 82:0-97:1 -/
+def restore.texts
+  {V : Type} (loadConstantInst : load.Constant V) (b : Slice Std.U8)
+  (i : Std.Usize) («end» : Std.Usize) :
+  Result (Option (alloc.vec.Vec V))
+  := do
+  let o ← restore.usize_ b i
+  match o with
+  | none => ok none
+  | some x =>
+    let (n, i1) := x
+    let (v, i2, ok1) ←
+      restore.texts_loop loadConstantInst b n (alloc.vec.Vec.new V) i1 true
+    if ok1
+    then if i2 = «end»
+         then ok (some v)
+         else ok none
+    else ok none
+
+/-- [enfflash_core::restore::value]: loop body 0:
+    Source: 'src/restore.rs', lines 116:16-116:66 -/
+@[rust_loop_body]
+def restore.value_loop.body
+  (s : alloc.vec.Vec Std.U8) (u : Std.U64) (m : Std.Usize) :
+  Result (ControlFlow (Std.U64 × Std.Usize) Std.U64)
+  := do
+  if m > 0#usize
+  then
+    let m1 ← m - 1#usize
+    let i ← u * 256#u64
+    let i1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U8) s m1
+    let i2 ← lift (UScalar.cast .U64 i1)
+    let u1 ← i + i2
+    ok (cont (u1, m1))
+  else ok (done u)
+
+/-- [enfflash_core::restore::value]: loop 0:
+    Source: 'src/restore.rs', lines 116:16-116:66 -/
+@[rust_loop]
+def restore.value_loop
+  (s : alloc.vec.Vec Std.U8) (u : Std.U64) (m : Std.Usize) :
+  Result Std.U64
+  := do
+  loop
+    (fun (u1, m1) => restore.value_loop.body s u1 m1)
+    (u, m)
+
+/-- [enfflash_core::restore::value]:
+    Source: 'src/restore.rs', lines 99:0-124:1 -/
+def restore.value
+  {V : Type} (collKeyInst : coll.Key V) (loadConstantInst : load.Constant V)
+  (b : Slice Std.U8) (ts : alloc.vec.Vec V) (i : Std.Usize) :
+  Result (Option (V × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 0#uscalar =>
+      let o1 ← restore.number b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let (n, k) := p1
+        let i2 ← n / 2#u64
+        let h ← lift (UScalar.hcast .I64 i2)
+        let i3 ← n % 2#u64
+        let h1 ← if i3 = 0#u64
+                   then ok h
+                   else (-1)#i64 - h
+        let t ← loadConstantInst.int h1
+        ok (some (t, k))
+    | 1#uscalar =>
+      let o1 ← restore.usize_ b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let (p2, k) := p1
+        let i2 := alloc.vec.Vec.len ts
+        if p2 < i2
+        then
+          let t ←
+            alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice V) ts p2
+          let t1 ← coll.dup collKeyInst t
+          ok (some (t1, k))
+        else ok none
+    | 2#uscalar =>
+      let o1 ← restore.bytes b j 8#usize
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let (s, k) := p1
+        let u ← restore.value_loop s 0#u64 8#usize
+        let o2 ← loadConstantInst.float u
+        match o2 with
+        | none => ok none
+        | some v => ok (some (v, k))
+    | 3#uscalar =>
+      let o1 ← restore.bool_ b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let (v, k) := p1
+        let t ← loadConstantInst.bool v
+        ok (some (t, k))
+    | _ => ok none
+
+/-- [enfflash_core::restore::row]: loop body 0:
+    Source: 'src/restore.rs', lines 134:4-136:5 -/
+@[rust_loop_body]
+def restore.row_loop.body
+  {V : Type} (collKeyInst : coll.Key V) (loadConstantInst : load.Constant V)
+  (b : Slice Std.U8) (ts : alloc.vec.Vec V) (n : Std.Usize)
+  (cells : alloc.vec.Vec V) (i : Std.Usize) (ok1 : Bool) :
+  Result (ControlFlow ((alloc.vec.Vec V) × Std.Usize × Bool) ((alloc.vec.Vec
+    V) × Std.Usize × Bool))
+  := do
+  if ok1
+  then
+    let i1 := alloc.vec.Vec.len cells
+    if i1 < n
+    then
+      let o ← restore.value collKeyInst loadConstantInst b ts i
+      match o with
+      | none => ok (cont (cells, i, false))
+      | some p =>
+        let (v, j) := p
+        let cells1 ← alloc.vec.Vec.push cells v
+        ok (cont (cells1, j, ok1))
+    else ok (done (cells, i, ok1))
+  else ok (done (cells, i, ok1))
+
+/-- [enfflash_core::restore::row]: loop 0:
+    Source: 'src/restore.rs', lines 134:4-136:5 -/
+@[rust_loop]
+def restore.row_loop
+  {V : Type} (collKeyInst : coll.Key V) (loadConstantInst : load.Constant V)
+  (b : Slice Std.U8) (ts : alloc.vec.Vec V) (n : Std.Usize)
+  (cells : alloc.vec.Vec V) (i : Std.Usize) (ok1 : Bool) :
+  Result ((alloc.vec.Vec V) × Std.Usize × Bool)
+  := do
+  loop
+    (fun (cells1, i1, ok2) => restore.row_loop.body collKeyInst
+      loadConstantInst b ts n cells1 i1 ok2)
+    (cells, i, ok1)
+
+/-- [enfflash_core::restore::row]:
+    Source: 'src/restore.rs', lines 127:0-138:1 -/
+def restore.row
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (i : Std.Usize) (width : Option Std.Usize) :
+  Result (Option (R × Std.Usize))
+  := do
+  let o ← restore.usize_ b i
+  match o with
+  | none => ok none
+  | some v =>
+    let (n, i1) := v
+    let fits ← match width with
+                 | none => ok true
+                 | some w => ok (n = w)
+    if fits
+    then
+      let (cells, i2, ok1) ←
+        restore.row_loop collKeyInst loadConstantInst b ts n (alloc.vec.Vec.new
+          V) i1 true
+      if ok1
+      then let t ← collTupleInst.make cells
+           ok (some (t, i2))
+      else ok none
+    else ok none
+
+/-- [enfflash_core::restore::rows_list]: loop body 0:
+    Source: 'src/restore.rs', lines 145:4-147:5 -/
+@[rust_loop_body]
+def restore.rows_list_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (width : Option Std.Usize) (n : Std.Usize)
+  (v : alloc.vec.Vec R) (i : Std.Usize) (ok1 : Bool) :
+  Result (ControlFlow ((alloc.vec.Vec R) × Std.Usize × Bool) ((alloc.vec.Vec
+    R) × Std.Usize × Bool))
+  := do
+  if ok1
+  then
+    let i1 := alloc.vec.Vec.len v
+    if i1 < n
+    then
+      let o ←
+        restore.row collKeyInst loadConstantInst collTupleInst b ts i width
+      match o with
+      | none => ok (cont (v, i, false))
+      | some p =>
+        let (r, j) := p
+        let v1 ← alloc.vec.Vec.push v r
+        ok (cont (v1, j, ok1))
+    else ok (done (v, i, ok1))
+  else ok (done (v, i, ok1))
+
+/-- [enfflash_core::restore::rows_list]: loop 0:
+    Source: 'src/restore.rs', lines 145:4-147:5 -/
+@[rust_loop]
+def restore.rows_list_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (width : Option Std.Usize) (n : Std.Usize)
+  (v : alloc.vec.Vec R) (i : Std.Usize) (ok1 : Bool) :
+  Result ((alloc.vec.Vec R) × Std.Usize × Bool)
+  := do
+  loop
+    (fun (v1, i1, ok2) => restore.rows_list_loop.body collKeyInst
+      loadConstantInst collTupleInst b ts width n v1 i1 ok2)
+    (v, i, ok1)
+
+/-- [enfflash_core::restore::rows_list]:
+    Source: 'src/restore.rs', lines 140:0-149:1 -/
+def restore.rows_list
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (i : Std.Usize) (width : Option Std.Usize) :
+  Result (Option ((alloc.vec.Vec R) × Std.Usize))
+  := do
+  let o ← restore.usize_ b i
+  match o with
+  | none => ok none
+  | some v =>
+    let (n, i1) := v
+    let (v1, i2, ok1) ←
+      restore.rows_list_loop collKeyInst loadConstantInst collTupleInst b ts
+        width n (alloc.vec.Vec.new R) i1 true
+    if ok1
+    then ok (some (v1, i2))
+    else ok none
+
+/-- [enfflash_core::restore::rows]: loop body 0:
+    Source: 'src/restore.rs', lines 157:4-159:5 -/
+@[rust_loop_body]
+def restore.rows_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (width : Std.Usize) (n : Std.Usize) (s : coll.Rows R)
+  (i : Std.Usize) (k : Std.Usize) (ok1 : Bool) :
+  Result (ControlFlow ((coll.Rows R) × Std.Usize × Std.Usize × Bool)
+    ((coll.Rows R) × Std.Usize × Bool))
+  := do
+  if ok1
+  then
+    if k < n
+    then
+      let o ←
+        restore.row collKeyInst loadConstantInst collTupleInst b ts i (some
+          width)
+      match o with
+      | none => ok (cont (s, i, k, false))
+      | some p =>
+        let (r, j) := p
+        let (_, s1) ← coll.Rows.insert collTupleInst.KeyInst s r
+        let k1 ← k + 1#usize
+        ok (cont (s1, j, k1, ok1))
+    else ok (done (s, i, ok1))
+  else ok (done (s, i, ok1))
+
+/-- [enfflash_core::restore::rows]: loop 0:
+    Source: 'src/restore.rs', lines 157:4-159:5 -/
+@[rust_loop]
+def restore.rows_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (width : Std.Usize) (n : Std.Usize) (s : coll.Rows R)
+  (i : Std.Usize) (k : Std.Usize) (ok1 : Bool) :
+  Result ((coll.Rows R) × Std.Usize × Bool)
+  := do
+  loop
+    (fun (s1, i1, k1, ok2) => restore.rows_loop.body collKeyInst
+      loadConstantInst collTupleInst b ts width n s1 i1 k1 ok2)
+    (s, i, k, ok1)
+
+/-- [enfflash_core::restore::rows]:
+    Source: 'src/restore.rs', lines 151:0-161:1 -/
+def restore.rows
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (i : Std.Usize) (width : Std.Usize) :
+  Result (Option ((coll.Rows R) × Std.Usize))
+  := do
+  let o ← restore.usize_ b i
+  match o with
+  | none => ok none
+  | some v =>
+    let (n, i1) := v
+    let s ← coll.Rows.new collTupleInst.KeyInst
+    let (s1, i2, ok1) ←
+      restore.rows_loop collKeyInst loadConstantInst collTupleInst b ts width n
+        s i1 0#usize true
+    if ok1
+    then ok (some (s1, i2))
+    else ok none
+
+/-- [enfflash_core::restore::set]: loop body 0:
+    Source: 'src/restore.rs', lines 169:4-171:5 -/
+@[rust_loop_body]
+def restore.set_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (width : Std.Usize) (n : Std.Usize) (s : coll.Set R)
+  (i : Std.Usize) (k : Std.Usize) (ok1 : Bool) :
+  Result (ControlFlow ((coll.Set R) × Std.Usize × Std.Usize × Bool)
+    ((coll.Set R) × Std.Usize × Bool))
+  := do
+  if ok1
+  then
+    if k < n
+    then
+      let o ←
+        restore.row collKeyInst loadConstantInst collTupleInst b ts i (some
+          width)
+      match o with
+      | none => ok (cont (s, i, k, false))
+      | some p =>
+        let (r, j) := p
+        let (_, s1) ← coll.Set.insert collTupleInst.KeyInst s r
+        let k1 ← k + 1#usize
+        ok (cont (s1, j, k1, ok1))
+    else ok (done (s, i, ok1))
+  else ok (done (s, i, ok1))
+
+/-- [enfflash_core::restore::set]: loop 0:
+    Source: 'src/restore.rs', lines 169:4-171:5 -/
+@[rust_loop]
+def restore.set_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (width : Std.Usize) (n : Std.Usize) (s : coll.Set R)
+  (i : Std.Usize) (k : Std.Usize) (ok1 : Bool) :
+  Result ((coll.Set R) × Std.Usize × Bool)
+  := do
+  loop
+    (fun (s1, i1, k1, ok2) => restore.set_loop.body collKeyInst
+      loadConstantInst collTupleInst b ts width n s1 i1 k1 ok2)
+    (s, i, k, ok1)
+
+/-- [enfflash_core::restore::set]:
+    Source: 'src/restore.rs', lines 163:0-173:1 -/
+def restore.set
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (i : Std.Usize) (width : Std.Usize) :
+  Result (Option ((coll.Set R) × Std.Usize))
+  := do
+  let o ← restore.usize_ b i
+  match o with
+  | none => ok none
+  | some v =>
+    let (n, i1) := v
+    let s ← coll.Set.new collTupleInst.KeyInst
+    let (s1, i2, ok1) ←
+      restore.set_loop collKeyInst loadConstantInst collTupleInst b ts width n
+        s i1 0#usize true
+    if ok1
+    then ok (some (s1, i2))
+    else ok none
+
+/-- [enfflash_core::restore::counts]: loop body 0:
+    Source: 'src/restore.rs', lines 182:4-190:5 -/
+@[rust_loop_body]
+def restore.counts_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (width : Std.Usize) (n : Std.Usize)
+  (c : coll.Counts R) (i : Std.Usize) (k : Std.Usize) (ok1 : Bool) :
+  Result (ControlFlow ((coll.Counts R) × Std.Usize × Std.Usize × Bool)
+    ((coll.Counts R) × Std.Usize × Bool))
+  := do
+  if ok1
+  then
+    if k < n
+    then
+      let o ←
+        restore.row collKeyInst loadConstantInst collTupleInst b ts i (some
+          width)
+      match o with
+      | none => ok (cont (c, i, k, false))
+      | some p =>
+        let (r, j) := p
+        let o1 ← restore.number b j
+        match o1 with
+        | none => ok (cont (c, i, k, false))
+        | some p1 =>
+          let (m, j1) := p1
+          if m = 0#u64
+          then ok (cont (c, i, k, false))
+          else
+            let c1 ← coll.Counts.set collTupleInst.KeyInst c r m
+            let k1 ← k + 1#usize
+            ok (cont (c1, j1, k1, ok1))
+    else ok (done (c, i, ok1))
+  else ok (done (c, i, ok1))
+
+/-- [enfflash_core::restore::counts]: loop 0:
+    Source: 'src/restore.rs', lines 182:4-190:5 -/
+@[rust_loop]
+def restore.counts_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (width : Std.Usize) (n : Std.Usize)
+  (c : coll.Counts R) (i : Std.Usize) (k : Std.Usize) (ok1 : Bool) :
+  Result ((coll.Counts R) × Std.Usize × Bool)
+  := do
+  loop
+    (fun (c1, i1, k1, ok2) => restore.counts_loop.body collKeyInst
+      loadConstantInst collTupleInst b ts width n c1 i1 k1 ok2)
+    (c, i, k, ok1)
+
+/-- [enfflash_core::restore::counts]:
+    Source: 'src/restore.rs', lines 176:0-192:1 -/
+def restore.counts
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (i : Std.Usize) (width : Std.Usize) :
+  Result (Option ((coll.Counts R) × Std.Usize))
+  := do
+  let o ← restore.usize_ b i
+  match o with
+  | none => ok none
+  | some v =>
+    let (n, i1) := v
+    let c ← coll.Counts.new collTupleInst.KeyInst
+    let (c1, i2, ok1) ←
+      restore.counts_loop collKeyInst loadConstantInst collTupleInst b ts width
+        n c i1 0#usize true
+    if ok1
+    then ok (some (c1, i2))
+    else ok none
+
+/-- [enfflash_core::restore::push_copies]: loop body 0:
+    Source: 'src/restore.rs', lines 215:4-215:41 -/
+@[rust_loop_body]
+def restore.push_copies_loop.body
+  {R : Type} (collKeyInst : coll.Key R) (t : Std.U64) (r : R) (c : Std.Usize)
+  (s : coll.Schedule R) (k : Std.Usize) :
+  Result (ControlFlow ((coll.Schedule R) × Std.Usize) (coll.Schedule R))
+  := do
+  if k < c
+  then
+    let s1 ← coll.Schedule.push collKeyInst s t r
+    let k1 ← k + 1#usize
+    ok (cont (s1, k1))
+  else ok (done s)
+
+/-- [enfflash_core::restore::push_copies]: loop 0:
+    Source: 'src/restore.rs', lines 215:4-215:41 -/
+@[rust_loop]
+def restore.push_copies_loop
+  {R : Type} (collKeyInst : coll.Key R) (s : coll.Schedule R) (t : Std.U64)
+  (r : R) (c : Std.Usize) (k : Std.Usize) :
+  Result (coll.Schedule R)
+  := do
+  loop
+    (fun (s1, k1) => restore.push_copies_loop.body collKeyInst t r c s1 k1)
+    (s, k)
+
+/-- [enfflash_core::restore::push_copies]:
+    Source: 'src/restore.rs', lines 213:0-216:1 -/
+@[reducible]
+def restore.push_copies
+  {R : Type} (collKeyInst : coll.Key R) (s : coll.Schedule R) (t : Std.U64)
+  (r : R) (c : Std.Usize) :
+  Result (coll.Schedule R)
+  := do
+  restore.push_copies_loop collKeyInst s t r c 0#usize
+
+/-- [enfflash_core::restore::due]: loop body 0:
+    Source: 'src/restore.rs', lines 200:4-208:5 -/
+@[rust_loop_body]
+def restore.due_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (width : Std.Usize) (t : Std.U64) (n : Std.Usize)
+  (s : coll.Schedule R) (i : Std.Usize) (k : Std.Usize) (ok1 : Bool) :
+  Result (ControlFlow ((coll.Schedule R) × Std.Usize × Std.Usize × Bool)
+    ((coll.Schedule R) × Std.Usize × Bool))
+  := do
+  if ok1
+  then
+    if k < n
+    then
+      let o ←
+        restore.row collKeyInst loadConstantInst collTupleInst b ts i (some
+          width)
+      match o with
+      | none => ok (cont (s, i, k, false))
+      | some p =>
+        let (r, j) := p
+        let o1 ← restore.usize_ b j
+        match o1 with
+        | none => ok (cont (s, i, k, false))
+        | some p1 =>
+          let (c, j1) := p1
+          if c = 0#usize
+          then ok (cont (s, i, k, false))
+          else
+            let s1 ← restore.push_copies collTupleInst.KeyInst s t r c
+            let k1 ← k + 1#usize
+            ok (cont (s1, j1, k1, ok1))
+    else ok (done (s, i, ok1))
+  else ok (done (s, i, ok1))
+
+/-- [enfflash_core::restore::due]: loop 0:
+    Source: 'src/restore.rs', lines 200:4-208:5 -/
+@[rust_loop]
+def restore.due_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (width : Std.Usize) (t : Std.U64)
+  (s : coll.Schedule R) (n : Std.Usize) (i : Std.Usize) (k : Std.Usize)
+  (ok1 : Bool) :
+  Result ((coll.Schedule R) × Std.Usize × Bool)
+  := do
+  loop
+    (fun (s1, i1, k1, ok2) => restore.due_loop.body collKeyInst
+      loadConstantInst collTupleInst b ts width t n s1 i1 k1 ok2)
+    (s, i, k, ok1)
+
+/-- [enfflash_core::restore::due]:
+    Source: 'src/restore.rs', lines 195:0-210:1 -/
+def restore.due
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (i : Std.Usize) (width : Std.Usize) (t : Std.U64)
+  (s : coll.Schedule R) :
+  Result ((Option Std.Usize) × (coll.Schedule R))
+  := do
+  let o ← restore.usize_ b i
+  match o with
+  | none => ok (none, s)
+  | some v =>
+    let (n, i1) := v
+    let (s1, i2, ok1) ←
+      restore.due_loop collKeyInst loadConstantInst collTupleInst b ts width t
+        s n i1 0#usize true
+    if ok1
+    then ok (some i2, s1)
+    else ok (none, s1)
+
+/-- [enfflash_core::restore::schedule]: loop body 0:
+    Source: 'src/restore.rs', lines 224:4-229:5 -/
+@[rust_loop_body]
+def restore.schedule_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (width : Std.Usize) (n : Std.Usize)
+  (s : coll.Schedule R) (i : Std.Usize) (k : Std.Usize) (ok1 : Bool) :
+  Result (ControlFlow ((coll.Schedule R) × Std.Usize × Std.Usize × Bool)
+    ((coll.Schedule R) × Std.Usize × Bool))
+  := do
+  if ok1
+  then
+    if k < n
+    then
+      let o ← restore.number b i
+      match o with
+      | none => ok (cont (s, i, k, false))
+      | some p =>
+        let (t, j) := p
+        let (o1, s1) ←
+          restore.due collKeyInst loadConstantInst collTupleInst b ts j width t
+            s
+        match o1 with
+        | none => ok (cont (s1, i, k, false))
+        | some j1 => let k1 ← k + 1#usize
+                     ok (cont (s1, j1, k1, ok1))
+    else ok (done (s, i, ok1))
+  else ok (done (s, i, ok1))
+
+/-- [enfflash_core::restore::schedule]: loop 0:
+    Source: 'src/restore.rs', lines 224:4-229:5 -/
+@[rust_loop]
+def restore.schedule_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (width : Std.Usize) (n : Std.Usize)
+  (s : coll.Schedule R) (i : Std.Usize) (k : Std.Usize) (ok1 : Bool) :
+  Result ((coll.Schedule R) × Std.Usize × Bool)
+  := do
+  loop
+    (fun (s1, i1, k1, ok2) => restore.schedule_loop.body collKeyInst
+      loadConstantInst collTupleInst b ts width n s1 i1 k1 ok2)
+    (s, i, k, ok1)
+
+/-- [enfflash_core::restore::schedule]:
+    Source: 'src/restore.rs', lines 218:0-231:1 -/
+def restore.schedule
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (i : Std.Usize) (width : Std.Usize) :
+  Result (Option ((coll.Schedule R) × Std.Usize))
+  := do
+  let o ← restore.usize_ b i
+  match o with
+  | none => ok none
+  | some v =>
+    let (n, i1) := v
+    let s ← coll.Schedule.new collTupleInst.KeyInst
+    let (s1, i2, ok1) ←
+      restore.schedule_loop collKeyInst loadConstantInst collTupleInst b ts
+        width n s i1 0#usize true
+    if ok1
+    then ok (some (s1, i2))
+    else ok none
+
+/-- [enfflash_core::restore::window]:
+    Source: 'src/restore.rs', lines 234:0-243:1 -/
+def restore.window
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (i : Std.Usize) (width : Std.Usize) :
+  Result (Option ((window.Window R) × Std.Usize))
+  := do
+  let o ← restore.number b i
+  match o with
+  | none => ok none
+  | some v =>
+    let (a, i1) := v
+    let o1 ← restore.opt_u64 b i1
+    match o1 with
+    | none => ok none
+    | some v1 =>
+      let (up, i2) := v1
+      let o2 ← restore.number b i2
+      match o2 with
+      | none => ok none
+      | some v2 =>
+        let (now, i3) := v2
+        let o3 ←
+          restore.counts collKeyInst loadConstantInst collTupleInst b ts i3
+            width
+        match o3 with
+        | none => ok none
+        | some v3 =>
+          let (active, i4) := v3
+          let o4 ←
+            restore.schedule collKeyInst loadConstantInst collTupleInst b ts i4
+              width
+          match o4 with
+          | none => ok none
+          | some v4 =>
+            let (entering, i5) := v4
+            let o5 ←
+              restore.schedule collKeyInst loadConstantInst collTupleInst b ts
+                i5 width
+            match o5 with
+            | none => ok none
+            | some v5 =>
+              let (leaving, i6) := v5
+              let o6 ←
+                restore.set collKeyInst loadConstantInst collTupleInst b ts i6
+                  width
+              match o6 with
+              | none => ok none
+              | some v6 =>
+                let (latest, i7) := v6
+                ok (some
+                  ({ a, b := up, now, active, entering, leaving, latest }, i7))
+
+/-- [enfflash_core::restore::table]: loop body 0:
+    Source: 'src/restore.rs', lines 259:4-259:65 -/
+@[rust_loop_body]
+def restore.table_loop0.body
+  {R : Type} (v : alloc.vec.Vec (table.Feed R)) (k : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec (table.Feed R)) × Std.Usize)
+    (alloc.vec.Vec (table.Feed R)))
+  := do
+  let i := alloc.vec.Vec.len v
+  if k < i
+  then
+    let (_, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+        (table.Feed R)) v k
+    let k1 ← k + 1#usize
+    let v1 := index_mut_back table.Feed.Stale
+    ok (cont (v1, k1))
+  else ok (done v)
+
+/-- [enfflash_core::restore::table]: loop 0:
+    Source: 'src/restore.rs', lines 259:4-259:65 -/
+@[rust_loop]
+def restore.table_loop0
+  {R : Type} (v : alloc.vec.Vec (table.Feed R)) (k : Std.Usize) :
+  Result (alloc.vec.Vec (table.Feed R))
+  := do
+  loop
+    (fun (v1, k1) => restore.table_loop0.body v1 k1)
+    (v, k)
+
+/-- [enfflash_core::restore::table]: loop body 1:
+    Source: 'src/restore.rs', lines 259:4-259:65 -/
+@[rust_loop_body]
+def restore.table_loop1.body
+  {R : Type} (v : alloc.vec.Vec (table.Feed R)) (k : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec (table.Feed R)) × Std.Usize)
+    (alloc.vec.Vec (table.Feed R)))
+  := do
+  let i := alloc.vec.Vec.len v
+  if k < i
+  then
+    let (_, index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+        (table.Feed R)) v k
+    let k1 ← k + 1#usize
+    let v1 := index_mut_back table.Feed.Stale
+    ok (cont (v1, k1))
+  else ok (done v)
+
+/-- [enfflash_core::restore::table]: loop 1:
+    Source: 'src/restore.rs', lines 259:4-259:65 -/
+@[rust_loop]
+def restore.table_loop1
+  {R : Type} (v : alloc.vec.Vec (table.Feed R)) (k : Std.Usize) :
+  Result (alloc.vec.Vec (table.Feed R))
+  := do
+  loop
+    (fun (v1, k1) => restore.table_loop1.body v1 k1)
+    (v, k)
+
+/-- [enfflash_core::restore::table]:
+    Source: 'src/restore.rs', lines 246:0-263:1 -/
+def restore.table
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (i : Std.Usize) (t : table.Table V R) :
+  Result ((Option Std.Usize) × (table.Table V R))
+  := do
+  let o ←
+    restore.rows collKeyInst loadConstantInst collTupleInst b ts i t.width
+  match o with
+  | none => ok (none, t)
+  | some v =>
+    let (rs, i1) := v
+    let o1 ← load.byte b i1
+    match o1 with
+    | none => ok (none, t)
+    | some p =>
+      let (i2, j) := p
+      match i2 with
+      | 0#uscalar =>
+        let o2 ← restore.usize_ b j
+        match o2 with
+        | none => ok (none, t)
+        | some v1 =>
+          let (added, i3) := v1
+          let v2 ← restore.table_loop0 t.feeds 0#usize
+          let t1 ←
+            table.Table.build_index collKeyInst collTupleInst
+              {
+                t
+                  with
+                  rows := rs,
+                  index := (alloc.vec.Vec.new (coll.Buckets V R)),
+                  window := none,
+                  added,
+                  feeds := v2
+              }
+          ok (some i3, t1)
+      | 1#uscalar =>
+        let o2 ←
+          restore.window collKeyInst loadConstantInst collTupleInst b ts j
+            t.width
+        match o2 with
+        | none => ok (none, t)
+        | some p1 =>
+          let (w, k) := p1
+          let o3 ← restore.usize_ b k
+          match o3 with
+          | none => ok (none, t)
+          | some v1 =>
+            let (added, i3) := v1
+            let v2 ← restore.table_loop1 t.feeds 0#usize
+            let t1 ←
+              table.Table.build_index collKeyInst collTupleInst
+                {
+                  t
+                    with
+                    rows := rs,
+                    index := (alloc.vec.Vec.new (coll.Buckets V R)),
+                    window := (some w),
+                    added,
+                    feeds := v2
+                }
+            ok (some i3, t1)
+      | _ => ok (none, t)
+
+/-- [enfflash_core::restore::env]: loop body 0:
+    Source: 'src/restore.rs', lines 270:4-275:5 -/
+@[rust_loop_body]
+def restore.env_loop.body
+  {V : Type} (collKeyInst : coll.Key V) (loadConstantInst : load.Constant V)
+  (b : Slice Std.U8) (ts : alloc.vec.Vec V) (n : Std.Usize)
+  (vars : alloc.vec.Vec (Std.U32 × V)) (i : Std.Usize) (ok1 : Bool) :
+  Result (ControlFlow ((alloc.vec.Vec (Std.U32 × V)) × Std.Usize × Bool)
+    ((alloc.vec.Vec (Std.U32 × V)) × Std.Usize × Bool))
+  := do
+  if ok1
+  then
+    let i1 := alloc.vec.Vec.len vars
+    if i1 < n
+    then
+      let o ← restore.u32_ b i
+      match o with
+      | none => ok (cont (vars, i, false))
+      | some p =>
+        let (p1, j) := p
+        let o1 ← restore.value collKeyInst loadConstantInst b ts j
+        match o1 with
+        | none => ok (cont (vars, i, false))
+        | some p2 =>
+          let (v, j1) := p2
+          let vars1 ← alloc.vec.Vec.push vars (p1, v)
+          ok (cont (vars1, j1, ok1))
+    else ok (done (vars, i, ok1))
+  else ok (done (vars, i, ok1))
+
+/-- [enfflash_core::restore::env]: loop 0:
+    Source: 'src/restore.rs', lines 270:4-275:5 -/
+@[rust_loop]
+def restore.env_loop
+  {V : Type} (collKeyInst : coll.Key V) (loadConstantInst : load.Constant V)
+  (b : Slice Std.U8) (ts : alloc.vec.Vec V) (n : Std.Usize)
+  (vars : alloc.vec.Vec (Std.U32 × V)) (i : Std.Usize) (ok1 : Bool) :
+  Result ((alloc.vec.Vec (Std.U32 × V)) × Std.Usize × Bool)
+  := do
+  loop
+    (fun (vars1, i1, ok2) => restore.env_loop.body collKeyInst loadConstantInst
+      b ts n vars1 i1 ok2)
+    (vars, i, ok1)
+
+/-- [enfflash_core::restore::env]:
+    Source: 'src/restore.rs', lines 265:0-277:1 -/
+def restore.env
+  {V : Type} (collKeyInst : coll.Key V) (loadConstantInst : load.Constant V)
+  (b : Slice Std.U8) (ts : alloc.vec.Vec V) (i : Std.Usize) :
+  Result (Option ((eval.Env V) × Std.Usize))
+  := do
+  let o ← restore.usize_ b i
+  match o with
+  | none => ok none
+  | some v =>
+    let (n, i1) := v
+    let (vars, i2, ok1) ←
+      restore.env_loop collKeyInst loadConstantInst b ts n (alloc.vec.Vec.new
+        (Std.U32 × V)) i1 true
+    if ok1
+    then ok (some ({ vars }, i2))
+    else ok none
+
+/-- [enfflash_core::restore::width]:
+    Source: 'src/restore.rs', lines 280:0-283:1 -/
+def restore.width
+  {V : Type} {R : Type} (rels : alloc.vec.Vec (eval.Relation V R))
+  (p : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  let i := alloc.vec.Vec.len rels
+  if p >= i
+  then ok none
+  else
+    let r ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (eval.Relation
+        V R)) rels p
+    match r with
+    | eval.Relation.Rows t => ok (some t.width)
+    | eval.Relation.Test _ _ => ok none
+    | eval.Relation.Check _ => ok none
+
+/-- [enfflash_core::restore::obligation]:
+    Source: 'src/restore.rs', lines 285:0-296:1 -/
+def restore.obligation
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (i : Std.Usize)
+  (rels : alloc.vec.Vec (eval.Relation V R)) (excuses : Std.Usize) :
+  Result (Option ((engine.Obligation V R) × Std.Usize))
+  := do
+  let o ← restore.bool_ b i
+  match o with
+  | none => ok none
+  | some v =>
+    let (cause, i1) := v
+    let o1 ← restore.u32_ b i1
+    match o1 with
+    | none => ok none
+    | some v1 =>
+      let (event, i2) := v1
+      let i3 ← lift (UScalar.cast .Usize event)
+      let o2 ← restore.width rels i3
+      match o2 with
+      | none => ok none
+      | some _ =>
+        let o3 ←
+          restore.row collKeyInst loadConstantInst collTupleInst b ts i2 o2
+        match o3 with
+        | none => ok none
+        | some v2 =>
+          let (r, i4) := v2
+          let o4 ← restore.usize_ b i4
+          match o4 with
+          | none => ok none
+          | some v3 =>
+            let (excuse, i5) := v3
+            if excuse >= excuses
+            then ok none
+            else
+              let o5 ← restore.env collKeyInst loadConstantInst b ts i5
+              match o5 with
+              | none => ok none
+              | some v4 =>
+                let (e, i6) := v4
+                ok (some ({ cause, event, row := r, excuse, env := e }, i6))
+
+/-- [enfflash_core::restore::obligations]: loop body 0:
+    Source: 'src/restore.rs', lines 305:4-307:5 -/
+@[rust_loop_body]
+def restore.obligations_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (rels : alloc.vec.Vec (eval.Relation V R))
+  (excuses : Std.Usize) (t : Std.U64) (n : Std.Usize)
+  (a : coll.Agenda (engine.Obligation V R)) (i : Std.Usize) (k : Std.Usize)
+  (ok1 : Bool) :
+  Result (ControlFlow ((coll.Agenda (engine.Obligation V R)) × Std.Usize ×
+    Std.Usize × Bool) ((coll.Agenda (engine.Obligation V R)) × Std.Usize ×
+    Bool))
+  := do
+  if ok1
+  then
+    if k < n
+    then
+      let o ←
+        restore.obligation collKeyInst loadConstantInst collTupleInst b ts i
+          rels excuses
+      match o with
+      | none => ok (cont (a, i, k, false))
+      | some p =>
+        let (o1, j) := p
+        let a1 ← coll.Agenda.push a t o1
+        let k1 ← k + 1#usize
+        ok (cont (a1, j, k1, ok1))
+    else ok (done (a, i, ok1))
+  else ok (done (a, i, ok1))
+
+/-- [enfflash_core::restore::obligations]: loop 0:
+    Source: 'src/restore.rs', lines 305:4-307:5 -/
+@[rust_loop]
+def restore.obligations_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (rels : alloc.vec.Vec (eval.Relation V R))
+  (excuses : Std.Usize) (t : Std.U64) (a : coll.Agenda (engine.Obligation V R))
+  (n : Std.Usize) (i : Std.Usize) (k : Std.Usize) (ok1 : Bool) :
+  Result ((coll.Agenda (engine.Obligation V R)) × Std.Usize × Bool)
+  := do
+  loop
+    (fun (a1, i1, k1, ok2) => restore.obligations_loop.body collKeyInst
+      loadConstantInst collTupleInst b ts rels excuses t n a1 i1 k1 ok2)
+    (a, i, k, ok1)
+
+/-- [enfflash_core::restore::obligations]:
+    Source: 'src/restore.rs', lines 299:0-309:1 -/
+def restore.obligations
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (i : Std.Usize)
+  (rels : alloc.vec.Vec (eval.Relation V R)) (excuses : Std.Usize)
+  (t : Std.U64) (a : coll.Agenda (engine.Obligation V R)) :
+  Result ((Option Std.Usize) × (coll.Agenda (engine.Obligation V R)))
+  := do
+  let o ← restore.usize_ b i
+  match o with
+  | none => ok (none, a)
+  | some v =>
+    let (n, i1) := v
+    let (a1, i2, ok1) ←
+      restore.obligations_loop collKeyInst loadConstantInst collTupleInst b ts
+        rels excuses t a n i1 0#usize true
+    if ok1
+    then ok (some i2, a1)
+    else ok (none, a1)
+
+/-- [enfflash_core::restore::agenda]: loop body 0:
+    Source: 'src/restore.rs', lines 319:4-324:5 -/
+@[rust_loop_body]
+def restore.agenda_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (rels : alloc.vec.Vec (eval.Relation V R))
+  (excuses : Std.Usize) (n : Std.Usize)
+  (a : coll.Agenda (engine.Obligation V R)) (i : Std.Usize) (k : Std.Usize)
+  (ok1 : Bool) :
+  Result (ControlFlow ((coll.Agenda (engine.Obligation V R)) × Std.Usize ×
+    Std.Usize × Bool) ((coll.Agenda (engine.Obligation V R)) × Std.Usize ×
+    Bool))
+  := do
+  if ok1
+  then
+    if k < n
+    then
+      let o ← restore.number b i
+      match o with
+      | none => ok (cont (a, i, k, false))
+      | some p =>
+        let (t, j) := p
+        let (o1, a1) ←
+          restore.obligations collKeyInst loadConstantInst collTupleInst b ts j
+            rels excuses t a
+        match o1 with
+        | none => ok (cont (a1, i, k, false))
+        | some j1 => let k1 ← k + 1#usize
+                     ok (cont (a1, j1, k1, ok1))
+    else ok (done (a, i, ok1))
+  else ok (done (a, i, ok1))
+
+/-- [enfflash_core::restore::agenda]: loop 0:
+    Source: 'src/restore.rs', lines 319:4-324:5 -/
+@[rust_loop]
+def restore.agenda_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (rels : alloc.vec.Vec (eval.Relation V R))
+  (excuses : Std.Usize) (n : Std.Usize)
+  (a : coll.Agenda (engine.Obligation V R)) (i : Std.Usize) (k : Std.Usize)
+  (ok1 : Bool) :
+  Result ((coll.Agenda (engine.Obligation V R)) × Std.Usize × Bool)
+  := do
+  loop
+    (fun (a1, i1, k1, ok2) => restore.agenda_loop.body collKeyInst
+      loadConstantInst collTupleInst b ts rels excuses n a1 i1 k1 ok2)
+    (a, i, k, ok1)
+
+/-- [enfflash_core::restore::agenda]:
+    Source: 'src/restore.rs', lines 311:0-326:1 -/
+def restore.agenda
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (i : Std.Usize)
+  (rels : alloc.vec.Vec (eval.Relation V R)) (excuses : Std.Usize) :
+  Result (Option ((coll.Agenda (engine.Obligation V R)) × Std.Usize))
+  := do
+  let o ← restore.usize_ b i
+  match o with
+  | none => ok none
+  | some v =>
+    let (n, i1) := v
+    let a ← coll.Agenda.new (engine.Obligation V R)
+    let (a1, i2, ok1) ←
+      restore.agenda_loop collKeyInst loadConstantInst collTupleInst b ts rels
+        excuses n a i1 0#usize true
+    if ok1
+    then ok (some (a1, i2))
+    else ok none
+
+/-- [enfflash_core::restore::bools]: loop body 0:
+    Source: 'src/restore.rs', lines 334:4-334:110 -/
+@[rust_loop_body]
+def restore.bools_loop.body
+  (b : Slice Std.U8) (n : Std.Usize) (v : alloc.vec.Vec Bool) (i : Std.Usize)
+  (ok1 : Bool) :
+  Result (ControlFlow ((alloc.vec.Vec Bool) × Std.Usize × Bool)
+    ((alloc.vec.Vec Bool) × Std.Usize × Bool))
+  := do
+  if ok1
+  then
+    let i1 := alloc.vec.Vec.len v
+    if i1 < n
+    then
+      let o ← restore.bool_ b i
+      match o with
+      | none => ok (cont (v, i, false))
+      | some p =>
+        let (y, j) := p
+        let v1 ← alloc.vec.Vec.push v y
+        ok (cont (v1, j, ok1))
+    else ok (done (v, i, ok1))
+  else ok (done (v, i, ok1))
+
+/-- [enfflash_core::restore::bools]: loop 0:
+    Source: 'src/restore.rs', lines 334:4-334:110 -/
+@[rust_loop]
+def restore.bools_loop
+  (b : Slice Std.U8) (n : Std.Usize) (v : alloc.vec.Vec Bool) (i : Std.Usize)
+  (ok1 : Bool) :
+  Result ((alloc.vec.Vec Bool) × Std.Usize × Bool)
+  := do
+  loop
+    (fun (v1, i1, ok2) => restore.bools_loop.body b n v1 i1 ok2)
+    (v, i, ok1)
+
+/-- [enfflash_core::restore::bools]:
+    Source: 'src/restore.rs', lines 328:0-336:1 -/
+def restore.bools
+  (b : Slice Std.U8) (i : Std.Usize) (n : Std.Usize) :
+  Result (Option ((alloc.vec.Vec Bool) × Std.Usize))
+  := do
+  let o ← restore.usize_ b i
+  match o with
+  | none => ok none
+  | some v =>
+    let (m, i1) := v
+    if m != n
+    then ok none
+    else
+      let (v1, i2, ok1) ←
+        restore.bools_loop b n (alloc.vec.Vec.new Bool) i1 true
+      if ok1
+      then ok (some (v1, i2))
+      else ok none
+
+/-- [enfflash_core::restore::filled]: loop body 0:
+    Source: 'src/restore.rs', lines 344:4-344:112 -/
+@[rust_loop_body]
+def restore.filled_loop.body
+  (b : Slice Std.U8) (n : Std.Usize) (v : alloc.vec.Vec (Option Std.U64))
+  (i : Std.Usize) (ok1 : Bool) :
+  Result (ControlFlow ((alloc.vec.Vec (Option Std.U64)) × Std.Usize × Bool)
+    ((alloc.vec.Vec (Option Std.U64)) × Std.Usize × Bool))
+  := do
+  if ok1
+  then
+    let i1 := alloc.vec.Vec.len v
+    if i1 < n
+    then
+      let o ← restore.opt_u64 b i
+      match o with
+      | none => ok (cont (v, i, false))
+      | some p =>
+        let (y, j) := p
+        let v1 ← alloc.vec.Vec.push v y
+        ok (cont (v1, j, ok1))
+    else ok (done (v, i, ok1))
+  else ok (done (v, i, ok1))
+
+/-- [enfflash_core::restore::filled]: loop 0:
+    Source: 'src/restore.rs', lines 344:4-344:112 -/
+@[rust_loop]
+def restore.filled_loop
+  (b : Slice Std.U8) (n : Std.Usize) (v : alloc.vec.Vec (Option Std.U64))
+  (i : Std.Usize) (ok1 : Bool) :
+  Result ((alloc.vec.Vec (Option Std.U64)) × Std.Usize × Bool)
+  := do
+  loop
+    (fun (v1, i1, ok2) => restore.filled_loop.body b n v1 i1 ok2)
+    (v, i, ok1)
+
+/-- [enfflash_core::restore::filled]:
+    Source: 'src/restore.rs', lines 338:0-346:1 -/
+def restore.filled
+  (b : Slice Std.U8) (i : Std.Usize) (n : Std.Usize) :
+  Result (Option ((alloc.vec.Vec (Option Std.U64)) × Std.Usize))
+  := do
+  let o ← restore.usize_ b i
+  match o with
+  | none => ok none
+  | some v =>
+    let (m, i1) := v
+    if m != n
+    then ok none
+    else
+      let (v1, i2, ok1) ←
+        restore.filled_loop b n (alloc.vec.Vec.new (Option Std.U64)) i1 true
+      if ok1
+      then ok (some (v1, i2))
+      else ok none
+
+/-- [enfflash_core::restore::members]: loop body 0:
+    Source: 'src/restore.rs', lines 355:4-360:5 -/
+@[rust_loop_body]
+def restore.members_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (w : Std.Usize) (n : Std.Usize)
+  (m : coll.Map R (coll.Rows R)) (i : Std.Usize) (k : Std.Usize) (ok1 : Bool) :
+  Result (ControlFlow ((coll.Map R (coll.Rows R)) × Std.Usize × Std.Usize ×
+    Bool) ((coll.Map R (coll.Rows R)) × Std.Usize × Bool))
+  := do
+  if ok1
+  then
+    if k < n
+    then
+      let o ←
+        restore.row collKeyInst loadConstantInst collTupleInst b ts i none
+      match o with
+      | none => ok (cont (m, i, k, false))
+      | some p =>
+        let (key, j) := p
+        let o1 ←
+          restore.rows collKeyInst loadConstantInst collTupleInst b ts j w
+        match o1 with
+        | none => ok (cont (m, i, k, false))
+        | some p1 =>
+          let (rs, j1) := p1
+          let (_, m1) ← coll.Map.insert collTupleInst.KeyInst m key rs
+          let k1 ← k + 1#usize
+          ok (cont (m1, j1, k1, ok1))
+    else ok (done (m, i, ok1))
+  else ok (done (m, i, ok1))
+
+/-- [enfflash_core::restore::members]: loop 0:
+    Source: 'src/restore.rs', lines 355:4-360:5 -/
+@[rust_loop]
+def restore.members_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (w : Std.Usize) (n : Std.Usize)
+  (m : coll.Map R (coll.Rows R)) (i : Std.Usize) (k : Std.Usize) (ok1 : Bool) :
+  Result ((coll.Map R (coll.Rows R)) × Std.Usize × Bool)
+  := do
+  loop
+    (fun (m1, i1, k1, ok2) => restore.members_loop.body collKeyInst
+      loadConstantInst collTupleInst b ts w n m1 i1 k1 ok2)
+    (m, i, k, ok1)
+
+/-- [enfflash_core::restore::members]:
+    Source: 'src/restore.rs', lines 349:0-362:1 -/
+def restore.members
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (i : Std.Usize) (w : Std.Usize) :
+  Result (Option ((coll.Map R (coll.Rows R)) × Std.Usize))
+  := do
+  let o ← restore.usize_ b i
+  match o with
+  | none => ok none
+  | some v =>
+    let (n, i1) := v
+    let m ← coll.Map.new (coll.Rows R) collTupleInst.KeyInst
+    let (m1, i2, ok1) ←
+      restore.members_loop collKeyInst loadConstantInst collTupleInst b ts w n
+        m i1 0#usize true
+    if ok1
+    then ok (some (m1, i2))
+    else ok none
+
+/-- [enfflash_core::restore::results]: loop body 0:
+    Source: 'src/restore.rs', lines 370:4-375:5 -/
+@[rust_loop_body]
+def restore.results_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (n : Std.Usize) (m : coll.Map R (alloc.vec.Vec R))
+  (i : Std.Usize) (k : Std.Usize) (ok1 : Bool) :
+  Result (ControlFlow ((coll.Map R (alloc.vec.Vec R)) × Std.Usize × Std.Usize
+    × Bool) ((coll.Map R (alloc.vec.Vec R)) × Std.Usize × Bool))
+  := do
+  if ok1
+  then
+    if k < n
+    then
+      let o ←
+        restore.row collKeyInst loadConstantInst collTupleInst b ts i none
+      match o with
+      | none => ok (cont (m, i, k, false))
+      | some p =>
+        let (key, j) := p
+        let o1 ←
+          restore.rows_list collKeyInst loadConstantInst collTupleInst b ts j
+            none
+        match o1 with
+        | none => ok (cont (m, i, k, false))
+        | some p1 =>
+          let (rs, j1) := p1
+          let (_, m1) ← coll.Map.insert collTupleInst.KeyInst m key rs
+          let k1 ← k + 1#usize
+          ok (cont (m1, j1, k1, ok1))
+    else ok (done (m, i, ok1))
+  else ok (done (m, i, ok1))
+
+/-- [enfflash_core::restore::results]: loop 0:
+    Source: 'src/restore.rs', lines 370:4-375:5 -/
+@[rust_loop]
+def restore.results_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (n : Std.Usize) (m : coll.Map R (alloc.vec.Vec R))
+  (i : Std.Usize) (k : Std.Usize) (ok1 : Bool) :
+  Result ((coll.Map R (alloc.vec.Vec R)) × Std.Usize × Bool)
+  := do
+  loop
+    (fun (m1, i1, k1, ok2) => restore.results_loop.body collKeyInst
+      loadConstantInst collTupleInst b ts n m1 i1 k1 ok2)
+    (m, i, k, ok1)
+
+/-- [enfflash_core::restore::results]:
+    Source: 'src/restore.rs', lines 364:0-377:1 -/
+def restore.results
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (i : Std.Usize) :
+  Result (Option ((coll.Map R (alloc.vec.Vec R)) × Std.Usize))
+  := do
+  let o ← restore.usize_ b i
+  match o with
+  | none => ok none
+  | some v =>
+    let (n, i1) := v
+    let m ← coll.Map.new (alloc.vec.Vec R) collTupleInst.KeyInst
+    let (m1, i2, ok1) ←
+      restore.results_loop collKeyInst loadConstantInst collTupleInst b ts n m
+        i1 0#usize true
+    if ok1
+    then ok (some (m1, i2))
+    else ok none
+
+/-- [enfflash_core::restore::vars]: loop body 0:
+    Source: 'src/restore.rs', lines 384:4-384:109 -/
+@[rust_loop_body]
+def restore.vars_loop.body
+  (b : Slice Std.U8) (n : Std.Usize) (v : alloc.vec.Vec Std.U32)
+  (i : Std.Usize) (ok1 : Bool) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U32) × Std.Usize × Bool)
+    ((alloc.vec.Vec Std.U32) × Std.Usize × Bool))
+  := do
+  if ok1
+  then
+    let i1 := alloc.vec.Vec.len v
+    if i1 < n
+    then
+      let o ← restore.u32_ b i
+      match o with
+      | none => ok (cont (v, i, false))
+      | some p =>
+        let (x, j) := p
+        let v1 ← alloc.vec.Vec.push v x
+        ok (cont (v1, j, ok1))
+    else ok (done (v, i, ok1))
+  else ok (done (v, i, ok1))
+
+/-- [enfflash_core::restore::vars]: loop 0:
+    Source: 'src/restore.rs', lines 384:4-384:109 -/
+@[rust_loop]
+def restore.vars_loop
+  (b : Slice Std.U8) (n : Std.Usize) (v : alloc.vec.Vec Std.U32)
+  (i : Std.Usize) (ok1 : Bool) :
+  Result ((alloc.vec.Vec Std.U32) × Std.Usize × Bool)
+  := do
+  loop
+    (fun (v1, i1, ok2) => restore.vars_loop.body b n v1 i1 ok2)
+    (v, i, ok1)
+
+/-- [enfflash_core::restore::vars]:
+    Source: 'src/restore.rs', lines 379:0-386:1 -/
+def restore.vars
+  (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option ((alloc.vec.Vec Std.U32) × Std.Usize))
+  := do
+  let o ← restore.usize_ b i
+  match o with
+  | none => ok none
+  | some v =>
+    let (n, i1) := v
+    let (v1, i2, ok1) ←
+      restore.vars_loop b n (alloc.vec.Vec.new Std.U32) i1 true
+    if ok1
+    then ok (some (v1, i2))
+    else ok none
+
+/-- [enfflash_core::restore::among]: loop body 0:
+    Source: 'src/restore.rs', lines 391:4-391:66 -/
+@[rust_loop_body]
+def restore.among_loop.body
+  (xs : alloc.vec.Vec Std.U32) (x : Std.U32) (found : Bool) (i : Std.Usize) :
+  Result (ControlFlow (Bool × Std.Usize) Bool)
+  := do
+  let i1 := alloc.vec.Vec.len xs
+  if i < i1
+  then
+    let i2 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U32) xs i
+    let found1 ← if i2 = x
+                   then ok true
+                   else ok found
+    let i3 ← i + 1#usize
+    ok (cont (found1, i3))
+  else ok (done found)
+
+/-- [enfflash_core::restore::among]: loop 0:
+    Source: 'src/restore.rs', lines 391:4-391:66 -/
+@[rust_loop]
+def restore.among_loop
+  (xs : alloc.vec.Vec Std.U32) (x : Std.U32) (found : Bool) (i : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun (found1, i1) => restore.among_loop.body xs x found1 i1)
+    (found, i)
+
+/-- [enfflash_core::restore::among]:
+    Source: 'src/restore.rs', lines 388:0-393:1 -/
+@[reducible]
+def restore.among
+  (xs : alloc.vec.Vec Std.U32) (x : Std.U32) : Result Bool := do
+  restore.among_loop xs x false 0#usize
+
+/-- [enfflash_core::restore::all_among]: loop body 0:
+    Source: 'src/restore.rs', lines 398:4-398:71 -/
+@[rust_loop_body]
+def restore.all_among_loop.body
+  (xs : alloc.vec.Vec Std.U32) (ys : alloc.vec.Vec Std.U32) (ok1 : Bool)
+  (i : Std.Usize) :
+  Result (ControlFlow (Bool × Std.Usize) Bool)
+  := do
+  let i1 := alloc.vec.Vec.len xs
+  if i < i1
+  then
+    let i2 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U32) xs i
+    let b ← restore.among ys i2
+    let ok2 ← if b
+                then ok ok1
+                else ok false
+    let i3 ← i + 1#usize
+    ok (cont (ok2, i3))
+  else ok (done ok1)
+
+/-- [enfflash_core::restore::all_among]: loop 0:
+    Source: 'src/restore.rs', lines 398:4-398:71 -/
+@[rust_loop]
+def restore.all_among_loop
+  (xs : alloc.vec.Vec Std.U32) (ys : alloc.vec.Vec Std.U32) (ok1 : Bool)
+  (i : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun (ok2, i1) => restore.all_among_loop.body xs ys ok2 i1)
+    (ok1, i)
+
+/-- [enfflash_core::restore::all_among]:
+    Source: 'src/restore.rs', lines 395:0-400:1 -/
+@[reducible]
+def restore.all_among
+  (xs : alloc.vec.Vec Std.U32) (ys : alloc.vec.Vec Std.U32) : Result Bool := do
+  restore.all_among_loop xs ys true 0#usize
+
+mutual
+
+/-- [enfflash_core::restore::term_in]:
+    Source: 'src/restore.rs', lines 403:0-409:1 -/
+def restore.term_in
+  {V : Type} (t : eval.Term V) (cols : alloc.vec.Vec Std.U32) :
+  Result Bool
+  := do
+  match t with
+  | eval.Term.Var x => restore.among cols x
+  | eval.Term.Const _ => ok true
+  | eval.Term.App _ ts => restore.terms_in ts cols
+partial_fixpoint
+
+/-- [enfflash_core::restore::terms_in]:
+    Source: 'src/restore.rs', lines 411:0-416:1 -/
+def restore.terms_in
+  {V : Type} (ts : eval.Terms V) (cols : alloc.vec.Vec Std.U32) :
+  Result Bool
+  := do
+  match ts with
+  | eval.Terms.Nil => ok true
+  | eval.Terms.Cons t ts1 =>
+    let b ← restore.term_in t cols
+    if b
+    then restore.terms_in ts1 cols
+    else ok false
+partial_fixpoint
+
+end
+
+/-- [enfflash_core::restore::fits]:
+    Source: 'src/restore.rs', lines 420:0-426:1 -/
+def restore.fits
+  {V : Type} (prog : engine.Program V) (d : Std.Usize)
+  (cols : alloc.vec.Vec Std.U32) :
+  Result Bool
+  := do
+  let i := alloc.vec.Vec.len prog.defs
+  if d >= i
+  then ok false
+  else
+    let d1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (engine.Def
+        V)) prog.defs d
+    match d1 with
+    | engine.Def.Table _ _ _ _ => ok false
+    | engine.Def.Lagged _ _ _ _ _ => ok false
+    | engine.Def.Let _ _ _ => ok false
+    | engine.Def.Agg _ _ args groups _ _ =>
+      let b ← restore.all_among groups cols
+      if b
+      then restore.terms_in args cols
+      else ok false
+
+/-- [enfflash_core::restore::live]:
+    Source: 'src/restore.rs', lines 430:0-441:1 -/
+def restore.live
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (i : Std.Usize)
+  (rels : alloc.vec.Vec (eval.Relation V R)) (prog : engine.Program V)
+  (d : Std.Usize) :
+  Result (Option ((engine.Live R) × Std.Usize))
+  := do
+  let o ← restore.u32_ b i
+  match o with
+  | none => ok none
+  | some v =>
+    let (source, i1) := v
+    let o1 ← restore.vars b i1
+    match o1 with
+    | none => ok none
+    | some v1 =>
+      let (cols, i2) := v1
+      let i3 ← lift (UScalar.cast .Usize source)
+      let o2 ← restore.width rels i3
+      match o2 with
+      | none => ok none
+      | some w =>
+        let i4 := alloc.vec.Vec.len cols
+        if w != i4
+        then ok none
+        else
+          let b1 ← restore.fits prog d cols
+          if b1
+          then
+            let o3 ←
+              restore.rows collKeyInst loadConstantInst collTupleInst b ts i2 w
+            match o3 with
+            | none => ok none
+            | some v2 =>
+              let (snap, i5) := v2
+              let o4 ←
+                restore.members collKeyInst loadConstantInst collTupleInst b ts
+                  i5 w
+              match o4 with
+              | none => ok none
+              | some v3 =>
+                let (members, i6) := v3
+                let o5 ←
+                  restore.results collKeyInst loadConstantInst collTupleInst b
+                    ts i6
+                match o5 with
+                | none => ok none
+                | some v4 =>
+                  let (results, i7) := v4
+                  ok (some ({ source, snap, cols, members, results }, i7))
+          else ok none
+
+/-- [enfflash_core::restore::relation]:
+    Source: 'src/restore.rs', lines 444:0-450:1 -/
+def restore.relation
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (i : Std.Usize) (r : eval.Relation V R) :
+  Result ((Option Std.Usize) × (eval.Relation V R))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok (none, r)
+  | some p =>
+    let (i1, k) := p
+    match i1 with
+    | 0#uscalar =>
+      match r with
+      | eval.Relation.Rows _ => ok (none, r)
+      | eval.Relation.Test _ _ => ok (some k, r)
+      | eval.Relation.Check _ => ok (some k, r)
+    | 1#uscalar =>
+      match r with
+      | eval.Relation.Rows t =>
+        let (o1, t1) ←
+          restore.table collKeyInst loadConstantInst collTupleInst b ts k t
+        ok (o1, eval.Relation.Rows t1)
+      | eval.Relation.Test _ _ => ok (none, r)
+      | eval.Relation.Check _ => ok (none, r)
+    | _ => ok (none, r)
+
+/-- [enfflash_core::restore::aggregation]:
+    Source: 'src/restore.rs', lines 452:0-460:1 -/
+def restore.aggregation
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (i : Std.Usize)
+  (rels : alloc.vec.Vec (eval.Relation V R)) (prog : engine.Program V)
+  (d : Std.Usize) :
+  Result (Option ((Option (engine.Live R)) × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, k) := p
+    match i1 with
+    | 0#uscalar => ok (some (none, k))
+    | 1#uscalar =>
+      let o1 ←
+        restore.live collKeyInst loadConstantInst collTupleInst b ts k rels
+          prog d
+      match o1 with
+      | none => ok none
+      | some p1 => let (l, j) := p1
+                   ok (some (some l, j))
+    | _ => ok none
+
+/-- [enfflash_core::restore::engine]: loop body 0:
+    Source: 'src/restore.rs', lines 469:4-471:5 -/
+@[rust_loop_body]
+def restore.engine_loop0.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (n : Std.Usize)
+  (v : alloc.vec.Vec (eval.Relation V R)) (i : Std.Usize) (p : Std.Usize)
+  (ok1 : Bool) :
+  Result (ControlFlow ((alloc.vec.Vec (eval.Relation V R)) × Std.Usize ×
+    Std.Usize × Bool) ((alloc.vec.Vec (eval.Relation V R)) × Std.Usize ×
+    Bool))
+  := do
+  if ok1
+  then
+    if p < n
+    then
+      let (r, index_mut_back) ←
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+          (eval.Relation V R)) v p
+      let (o, r1) ←
+        restore.relation collKeyInst loadConstantInst collTupleInst b ts i r
+      match o with
+      | none => let v1 := index_mut_back r1
+                ok (cont (v1, i, p, false))
+      | some j =>
+        let p1 ← p + 1#usize
+        let v1 := index_mut_back r1
+        ok (cont (v1, j, p1, ok1))
+    else ok (done (v, i, ok1))
+  else ok (done (v, i, ok1))
+
+/-- [enfflash_core::restore::engine]: loop 0:
+    Source: 'src/restore.rs', lines 469:4-471:5 -/
+@[rust_loop]
+def restore.engine_loop0
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (v : alloc.vec.Vec (eval.Relation V R))
+  (n : Std.Usize) (i : Std.Usize) (p : Std.Usize) (ok1 : Bool) :
+  Result ((alloc.vec.Vec (eval.Relation V R)) × Std.Usize × Bool)
+  := do
+  loop
+    (fun (v1, i1, p1, ok2) => restore.engine_loop0.body collKeyInst
+      loadConstantInst collTupleInst b ts n v1 i1 p1 ok2)
+    (v, i, p, ok1)
+
+/-- [enfflash_core::restore::engine]: loop body 1:
+    Source: 'src/restore.rs', lines 485:4-487:5 -/
+@[rust_loop_body]
+def restore.engine_loop1.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (v : alloc.vec.Vec (eval.Relation V R))
+  (v1 : alloc.vec.Vec (engine.Def V)) (v2 : alloc.vec.Vec (engine.Section V))
+  (v3 : alloc.vec.Vec (alloc.vec.Vec Std.Usize))
+  (v4 : alloc.vec.Vec (alloc.vec.Vec (eval.Clause V))) (m : Std.Usize)
+  (ok1 : Bool) (lives : alloc.vec.Vec (Option (engine.Live R))) (i : Std.Usize)
+  :
+  Result (ControlFlow (Bool × (alloc.vec.Vec (Option (engine.Live R))) ×
+    Std.Usize) (Bool × (alloc.vec.Vec (Option (engine.Live R))) × Std.Usize))
+  := do
+  if ok1
+  then
+    let i1 := alloc.vec.Vec.len lives
+    if i1 < m
+    then
+      let i2 := alloc.vec.Vec.len lives
+      let o ←
+        restore.aggregation collKeyInst loadConstantInst collTupleInst b ts i v
+          { defs := v1, sections := v2, readers := v3, excuses := v4 } i2
+      match o with
+      | none => ok (cont (false, lives, i))
+      | some p =>
+        let (l, j) := p
+        let lives1 ← alloc.vec.Vec.push lives l
+        ok (cont (ok1, lives1, j))
+    else ok (done (ok1, lives, i))
+  else ok (done (ok1, lives, i))
+
+/-- [enfflash_core::restore::engine]: loop 1:
+    Source: 'src/restore.rs', lines 485:4-487:5 -/
+@[rust_loop]
+def restore.engine_loop1
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (v : alloc.vec.Vec (eval.Relation V R))
+  (v1 : alloc.vec.Vec (engine.Def V)) (v2 : alloc.vec.Vec (engine.Section V))
+  (v3 : alloc.vec.Vec (alloc.vec.Vec Std.Usize))
+  (v4 : alloc.vec.Vec (alloc.vec.Vec (eval.Clause V))) (ok1 : Bool)
+  (m : Std.Usize) (lives : alloc.vec.Vec (Option (engine.Live R)))
+  (i : Std.Usize) :
+  Result (Bool × (alloc.vec.Vec (Option (engine.Live R))) × Std.Usize)
+  := do
+  loop
+    (fun (ok2, lives1, i1) => restore.engine_loop1.body collKeyInst
+      loadConstantInst collTupleInst b ts v v1 v2 v3 v4 m ok2 lives1 i1)
+    (ok1, lives, i)
+
+/-- [enfflash_core::restore::engine]:
+    Source: 'src/restore.rs', lines 463:0-489:1 -/
+def restore.engine
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (ts : alloc.vec.Vec V) (i : Std.Usize) (e : engine.Engine V R)
+  (prog : engine.Program V) :
+  Result ((Option Std.Usize) × (engine.Engine V R))
+  := do
+  let o ← restore.usize_ b i
+  match o with
+  | none => ok (none, e)
+  | some v =>
+    let (n, i1) := v
+    let i2 := alloc.vec.Vec.len e.rels
+    if n != i2
+    then ok (none, e)
+    else
+      let (v1, i3, ok1) ←
+        restore.engine_loop0 collKeyInst loadConstantInst collTupleInst b ts
+          e.rels n i1 0#usize true
+      if ok1
+      then
+        let i4 := alloc.vec.Vec.len e.dirty
+        let o1 ← restore.bools b i3 i4
+        match o1 with
+        | none => ok (none, { e with rels := v1 })
+        | some v2 =>
+          let (dirty, i5) := v2
+          let i6 := alloc.vec.Vec.len e.active
+          let o2 ← restore.bools b i5 i6
+          match o2 with
+          | none => ok (none, { e with rels := v1 })
+          | some v3 =>
+            let (active, i7) := v3
+            let i8 := alloc.vec.Vec.len e.filled
+            let o3 ← restore.filled b i7 i8
+            match o3 with
+            | none => ok (none, { e with rels := v1 })
+            | some v4 =>
+              let (fl, i9) := v4
+              let i10 := alloc.vec.Vec.len prog.excuses
+              let o4 ←
+                restore.agenda collKeyInst loadConstantInst collTupleInst b ts
+                  i9 v1 i10
+              match o4 with
+              | none => ok (none, { e with rels := v1 })
+              | some v5 =>
+                let (timed, i11) := v5
+                let i12 := alloc.vec.Vec.len prog.excuses
+                let o5 ←
+                  restore.agenda collKeyInst loadConstantInst collTupleInst b
+                    ts i11 v1 i12
+                match o5 with
+                | none => ok (none, { e with rels := v1 })
+                | some v6 =>
+                  let (counted, i13) := v6
+                  let o6 ← restore.number b i13
+                  match o6 with
+                  | none => ok (none, { e with rels := v1 })
+                  | some v7 =>
+                    let (len, i14) := v7
+                    let o7 ← restore.usize_ b i14
+                    match o7 with
+                    | none =>
+                      ok (none,
+                        {
+                          e
+                            with
+                            rels := v1,
+                            dirty,
+                            active,
+                            filled := fl,
+                            timed,
+                            counted,
+                            len
+                        })
+                    | some v8 =>
+                      let (m, i15) := v8
+                      let i16 := alloc.vec.Vec.len prog.defs
+                      if m != i16
+                      then
+                        ok (none,
+                          {
+                            e
+                              with
+                              rels := v1,
+                              dirty,
+                              active,
+                              filled := fl,
+                              timed,
+                              counted,
+                              len
+                          })
+                      else
+                        let (ok2, lives, i17) ←
+                          restore.engine_loop1 collKeyInst loadConstantInst
+                            collTupleInst b ts v1 prog.defs prog.sections
+                            prog.readers prog.excuses ok1 m (alloc.vec.Vec.new
+                            (Option (engine.Live R))) i15
+                        if ok2
+                        then
+                          ok (some i17,
+                            {
+                              e
+                                with
+                                rels := v1,
+                                dirty,
+                                active,
+                                filled := fl,
+                                timed,
+                                counted,
+                                len,
+                                live := lives
+                            })
+                        else
+                          ok (none,
+                            {
+                              e
+                                with
+                                rels := v1,
+                                dirty,
+                                active,
+                                filled := fl,
+                                timed,
+                                counted,
+                                len
+                            })
+      else ok (none, { e with rels := v1 })
+
+/-- [enfflash_core::restore::restore]: loop body 0:
+    Source: 'src/restore.rs', lines 498:4-498:68
+    Visibility: public -/
+@[rust_loop_body]
+def restore.restore_loop.body
+  (b : Slice Std.U8) («end» : Std.Usize) (start : Std.U64) (k : Std.Usize) :
+  Result (ControlFlow (Std.U64 × Std.Usize) Std.U64)
+  := do
+  if k > 0#usize
+  then
+    let k1 ← k - 1#usize
+    let i ← start * 256#u64
+    let i1 ← «end» + k1
+    let i2 ← Slice.index_usize b i1
+    let i3 ← lift (UScalar.cast .U64 i2)
+    let start1 ← i + i3
+    ok (cont (start1, k1))
+  else ok (done start)
+
+/-- [enfflash_core::restore::restore]: loop 0:
+    Source: 'src/restore.rs', lines 498:4-498:68
+    Visibility: public -/
+@[rust_loop]
+def restore.restore_loop
+  (b : Slice Std.U8) («end» : Std.Usize) (start : Std.U64) (k : Std.Usize) :
+  Result Std.U64
+  := do
+  loop
+    (fun (start1, k1) => restore.restore_loop.body b «end» start1 k1)
+    (start, k)
+
+/-- [enfflash_core::restore::restore]:
+    Source: 'src/restore.rs', lines 493:0-516:1
+    Visibility: public -/
+def restore.restore
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (x : enforcer.Enforcer V R)
+  (b : Slice Std.U8) :
+  Result ((Option Unit) × (enforcer.Enforcer V R))
+  := do
+  let i := Slice.len b
+  if i < 8#usize
+  then ok (none, x)
+  else
+    let i1 := Slice.len b
+    let «end» ← i1 - 8#usize
+    let start ← restore.restore_loop b «end» 0#u64 8#usize
+    let i2 ← lift (UScalar.cast .U64 «end»)
+    if start > i2
+    then ok (none, x)
+    else
+      let start1 ← lift (UScalar.cast .Usize start)
+      let o ← restore.texts loadConstantInst b start1 «end»
+      match o with
+      | none => ok (none, x)
+      | some v =>
+        let b1 ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) b
+            { «end» := start1 }
+        let o1 ← restore.opt_u64 b1 0#usize
+        match o1 with
+        | none => ok (none, x)
+        | some v1 =>
+          let (now, i3) := v1
+          let o2 ← restore.number b1 i3
+          match o2 with
+          | none => ok (none, x)
+          | some v2 =>
+            let (received, i4) := v2
+            let o3 ← restore.number b1 i4
+            match o3 with
+            | none => ok (none, x)
+            | some v3 =>
+              let (output, i5) := v3
+              if received > 9223372036854775807#u64
+              then ok (none, x)
+              else
+                if output > 9223372036854775807#u64
+                then ok (none, x)
+                else
+                  match now with
+                  | none =>
+                    let (o4, e) ←
+                      restore.engine collKeyInst loadConstantInst collTupleInst
+                        b1 v i5 x.engine x.program
+                    match o4 with
+                    | none => ok (none, { x with engine := e })
+                    | some j =>
+                      if j != start1
+                      then ok (none, { x with engine := e })
+                      else
+                        let i6 ← lift (UScalar.hcast .I64 received)
+                        let i7 ← lift (UScalar.hcast .I64 output)
+                        ok (some (),
+                          {
+                            x
+                              with
+                              engine := e,
+                              now := none,
+                              received := i6,
+                              output := i7,
+                              next := 0#u64,
+                              react := false
+                          })
+                  | some t =>
+                    if t > 9223372036854775807#u64
+                    then ok (none, x)
+                    else
+                      let (o4, e) ←
+                        restore.engine collKeyInst loadConstantInst
+                          collTupleInst b1 v i5 x.engine x.program
+                      match o4 with
+                      | none => ok (none, { x with engine := e })
+                      | some j =>
+                        if j != start1
+                        then ok (none, { x with engine := e })
+                        else
+                          let i6 ← lift (UScalar.hcast .I64 received)
+                          let i7 ← lift (UScalar.hcast .I64 output)
+                          ok (some (),
+                            {
+                              x
+                                with
+                                engine := e,
+                                now,
+                                received := i6,
+                                output := i7,
+                                next := t,
+                                react := false
+                            })
+
+/-- [enfflash_core::save::{enfflash_core::save::Texts<V>}::new]:
+    Source: 'src/save.rs', lines 40:4-40:74
+    Visibility: public -/
+def save.Texts.new
+  {V : Type} (collKeyInst : coll.Key V) : Result (save.Texts V) := do
+  let m ← coll.Map.new Std.U64 collKeyInst
+  ok { «at» := m, all := (alloc.vec.Vec.new V) }
+
+/-- [enfflash_core::save::{enfflash_core::save::Texts<V>}::position]:
+    Source: 'src/save.rs', lines 42:4-52:5 -/
+def save.Texts.position
+  {V : Type} (collKeyInst : coll.Key V) (self : save.Texts V) (v : V) :
+  Result (Std.U64 × (save.Texts V))
+  := do
+  let o ← coll.Map.find collKeyInst core.clone.CloneU64 self.at v
+  match o with
+  | none =>
+    let i := alloc.vec.Vec.len self.all
+    let p ← lift (UScalar.cast .U64 i)
+    let t ← coll.dup collKeyInst v
+    let (_, m) ← coll.Map.insert collKeyInst self.at t p
+    let v1 ← alloc.vec.Vec.push self.all t
+    ok (p, { «at» := m, all := v1 })
+  | some p => ok (p, self)
+
+/-- [enfflash_core::save::number]: loop body 0:
+    Source: 'src/save.rs', lines 57:4-57:68
+    Visibility: public -/
+@[rust_loop_body]
+def save.number_loop.body
+  (out : alloc.vec.Vec Std.U8) (n : Std.U64) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Std.U64) ((alloc.vec.Vec
+    Std.U8) × Std.U64))
+  := do
+  if n >= 128#u64
+  then
+    let i ← n % 128#u64
+    let i1 ← i + 128#u64
+    let i2 ← lift (UScalar.cast .U8 i1)
+    let out1 ← alloc.vec.Vec.push out i2
+    let n1 ← n / 128#u64
+    ok (cont (out1, n1))
+  else ok (done (out, n))
+
+/-- [enfflash_core::save::number]: loop 0:
+    Source: 'src/save.rs', lines 57:4-57:68
+    Visibility: public -/
+@[rust_loop]
+def save.number_loop
+  (out : alloc.vec.Vec Std.U8) (n : Std.U64) :
+  Result ((alloc.vec.Vec Std.U8) × Std.U64)
+  := do
+  loop
+    (fun (out1, n1) => save.number_loop.body out1 n1)
+    (out, n)
+
+/-- [enfflash_core::save::number]:
+    Source: 'src/save.rs', lines 55:0-59:1
+    Visibility: public -/
+def save.number
+  (out : alloc.vec.Vec Std.U8) (n : Std.U64) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  let (out1, n1) ← save.number_loop out n
+  let i ← lift (UScalar.cast .U8 n1)
+  alloc.vec.Vec.push out1 i
+
+/-- [enfflash_core::save::usize_]:
+    Source: 'src/save.rs', lines 61:0-61:64 -/
+def save.usize_
+  (out : alloc.vec.Vec Std.U8) (n : Std.Usize) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  let i ← lift (UScalar.cast .U64 n)
+  save.number out i
+
+/-- [enfflash_core::save::bool_]:
+    Source: 'src/save.rs', lines 62:0-62:73 -/
+def save.bool_
+  (out : alloc.vec.Vec Std.U8) (b : Bool) : Result (alloc.vec.Vec Std.U8) := do
+  if b
+  then alloc.vec.Vec.push out 1#u8
+  else alloc.vec.Vec.push out 0#u8
+
+/-- [enfflash_core::save::opt_u64]:
+    Source: 'src/save.rs', lines 63:0-65:1 -/
+def save.opt_u64
+  (out : alloc.vec.Vec Std.U8) (x : Option Std.U64) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  match x with
+  | none => alloc.vec.Vec.push out 0#u8
+  | some n => let out1 ← alloc.vec.Vec.push out 1#u8
+              save.number out1 n
+
+/-- [enfflash_core::save::value]: loop body 0:
+    Source: 'src/save.rs', lines 75:12-75:75 -/
+@[rust_loop_body]
+def save.value_loop.body
+  (out : alloc.vec.Vec Std.U8) (u : Std.U64) (k : Std.I32) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Std.U64 × Std.I32)
+    (alloc.vec.Vec Std.U8))
+  := do
+  if k < 8#i32
+  then
+    let i ← u % 256#u64
+    let i1 ← lift (UScalar.cast .U8 i)
+    let out1 ← alloc.vec.Vec.push out i1
+    let u1 ← u / 256#u64
+    let k1 ← k + 1#i32
+    ok (cont (out1, u1, k1))
+  else ok (done out)
+
+/-- [enfflash_core::save::value]: loop 0:
+    Source: 'src/save.rs', lines 75:12-75:75 -/
+@[rust_loop]
+def save.value_loop
+  (out : alloc.vec.Vec Std.U8) (u : Std.U64) (k : Std.I32) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun (out1, u1, k1) => save.value_loop.body out1 u1 k1)
+    (out, u, k)
+
+/-- [enfflash_core::save::value]:
+    Source: 'src/save.rs', lines 67:0-79:1 -/
+def save.value
+  {V : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect V)
+  (out : alloc.vec.Vec Std.U8) (t : save.Texts V) (v : V) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  let v1 ← InspectInst.view v
+  match v1 with
+  | save.View.Int i =>
+    let out1 ← alloc.vec.Vec.push out 0#u8
+    if i >= 0#i64
+    then
+      let i1 ← lift (IScalar.hcast .U64 i)
+      let i2 ← 2#u64 * i1
+      let out2 ← save.number out1 i2
+      ok (out2, t)
+    else
+      let i1 ← (-1)#i64 - i
+      let i2 ← lift (IScalar.hcast .U64 i1)
+      let i3 ← 2#u64 * i2
+      let i4 ← i3 + 1#u64
+      let out2 ← save.number out1 i4
+      ok (out2, t)
+  | save.View.Str _ =>
+    let out1 ← alloc.vec.Vec.push out 1#u8
+    let (p, t1) ← save.Texts.position collKeyInst t v
+    let out2 ← save.number out1 p
+    ok (out2, t1)
+  | save.View.Float u =>
+    let out1 ← alloc.vec.Vec.push out 2#u8
+    let out2 ← save.value_loop out1 u 0#i32
+    ok (out2, t)
+  | save.View.Bool b =>
+    let out1 ← alloc.vec.Vec.push out 3#u8
+    let out2 ← save.bool_ out1 b
+    ok (out2, t)
+
+/-- [enfflash_core::save::row]: loop body 0:
+    Source: 'src/save.rs', lines 85:4-85:63 -/
+@[rust_loop_body]
+def save.row_loop.body
+  {V : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect V)
+  (cells : Slice V) (out : alloc.vec.Vec Std.U8) (t : save.Texts V)
+  (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × (save.Texts V) × Std.Usize)
+    ((alloc.vec.Vec Std.U8) × (save.Texts V)))
+  := do
+  let i1 := Slice.len cells
+  if i < i1
+  then
+    let t1 ← Slice.index_usize cells i
+    let (out1, t2) ← save.value collKeyInst InspectInst out t t1
+    let i2 ← i + 1#usize
+    ok (cont (out1, t2, i2))
+  else ok (done (out, t))
+
+/-- [enfflash_core::save::row]: loop 0:
+    Source: 'src/save.rs', lines 85:4-85:63 -/
+@[rust_loop]
+def save.row_loop
+  {V : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect V)
+  (out : alloc.vec.Vec Std.U8) (t : save.Texts V) (cells : Slice V)
+  (i : Std.Usize) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  loop
+    (fun (out1, t1, i1) => save.row_loop.body collKeyInst InspectInst cells
+      out1 t1 i1)
+    (out, t, i)
+
+/-- [enfflash_core::save::row]:
+    Source: 'src/save.rs', lines 81:0-86:1 -/
+def save.row
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (r : R) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  let cells ← collTupleInst.cells r
+  let i := Slice.len cells
+  let out1 ← save.usize_ out i
+  save.row_loop collKeyInst InspectInst out1 t cells 0#usize
+
+/-- [enfflash_core::save::rows_list]: loop body 0:
+    Source: 'src/save.rs', lines 91:4-91:55 -/
+@[rust_loop_body]
+def save.rows_list_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (rs : alloc.vec.Vec R)
+  (out : alloc.vec.Vec Std.U8) (t : save.Texts V) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × (save.Texts V) × Std.Usize)
+    ((alloc.vec.Vec Std.U8) × (save.Texts V)))
+  := do
+  let i1 := alloc.vec.Vec.len rs
+  if i < i1
+  then
+    let t1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) rs i
+    let (out1, t2) ← save.row collKeyInst InspectInst collTupleInst out t t1
+    let i2 ← i + 1#usize
+    ok (cont (out1, t2, i2))
+  else ok (done (out, t))
+
+/-- [enfflash_core::save::rows_list]: loop 0:
+    Source: 'src/save.rs', lines 91:4-91:55 -/
+@[rust_loop]
+def save.rows_list_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (rs : alloc.vec.Vec R) (i : Std.Usize) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  loop
+    (fun (out1, t1, i1) => save.rows_list_loop.body collKeyInst InspectInst
+      collTupleInst rs out1 t1 i1)
+    (out, t, i)
+
+/-- [enfflash_core::save::rows_list]:
+    Source: 'src/save.rs', lines 88:0-92:1 -/
+def save.rows_list
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (rs : alloc.vec.Vec R) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  let i := alloc.vec.Vec.len rs
+  let out1 ← save.usize_ out i
+  save.rows_list_loop collKeyInst InspectInst collTupleInst out1 t rs 0#usize
+
+/-- [enfflash_core::save::rows]:
+    Source: 'src/save.rs', lines 94:0-94:126 -/
+def save.rows
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (rs : coll.Rows R) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  let v ← coll.Rows.sorted collTupleInst.KeyInst rs
+  save.rows_list collKeyInst InspectInst collTupleInst out t v
+
+/-- [enfflash_core::save::set]:
+    Source: 'src/save.rs', lines 96:0-96:124 -/
+def save.set
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (rs : coll.Set R) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  let v ← coll.Set.sorted collTupleInst.KeyInst rs
+  save.rows_list collKeyInst InspectInst collTupleInst out t v
+
+/-- [enfflash_core::save::counts]: loop body 0:
+    Source: 'src/save.rs', lines 102:4-102:76 -/
+@[rust_loop_body]
+def save.counts_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (v : alloc.vec.Vec (R × Std.U64))
+  (out : alloc.vec.Vec Std.U8) (t : save.Texts V) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × (save.Texts V) × Std.Usize)
+    ((alloc.vec.Vec Std.U8) × (save.Texts V)))
+  := do
+  let i1 := alloc.vec.Vec.len v
+  if i < i1
+  then
+    let (t1, i2) ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (R ×
+        Std.U64)) v i
+    let (out1, t2) ← save.row collKeyInst InspectInst collTupleInst out t t1
+    let out2 ← save.number out1 i2
+    let i3 ← i + 1#usize
+    ok (cont (out2, t2, i3))
+  else ok (done (out, t))
+
+/-- [enfflash_core::save::counts]: loop 0:
+    Source: 'src/save.rs', lines 102:4-102:76 -/
+@[rust_loop]
+def save.counts_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (v : alloc.vec.Vec (R × Std.U64)) (i : Std.Usize) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  loop
+    (fun (out1, t1, i1) => save.counts_loop.body collKeyInst InspectInst
+      collTupleInst v out1 t1 i1)
+    (out, t, i)
+
+/-- [enfflash_core::save::counts]:
+    Source: 'src/save.rs', lines 98:0-103:1 -/
+def save.counts
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (c : coll.Counts R) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  let v ← coll.Counts.sorted collTupleInst.KeyInst c
+  let i := alloc.vec.Vec.len v
+  let out1 ← save.usize_ out i
+  save.counts_loop collKeyInst InspectInst collTupleInst out1 t v 0#usize
+
+/-- [enfflash_core::save::same]: loop body 0:
+    Source: 'src/save.rs', lines 112:4-112:70 -/
+@[rust_loop_body]
+def save.same_loop.body
+  {V : Type} (collKeyInst : coll.Key V) (x : Slice V) (y : Slice V)
+  (ok1 : Bool) (i : Std.Usize) :
+  Result (ControlFlow (Bool × Std.Usize) Bool)
+  := do
+  let i1 := Slice.len x
+  if i < i1
+  then
+    let t ← Slice.index_usize x i
+    let t1 ← Slice.index_usize y i
+    let b ← coll.eq collKeyInst t t1
+    let ok2 ← if b
+                then ok ok1
+                else ok false
+    let i2 ← i + 1#usize
+    ok (cont (ok2, i2))
+  else ok (done ok1)
+
+/-- [enfflash_core::save::same]: loop 0:
+    Source: 'src/save.rs', lines 112:4-112:70 -/
+@[rust_loop]
+def save.same_loop
+  {V : Type} (collKeyInst : coll.Key V) (x : Slice V) (y : Slice V)
+  (ok1 : Bool) (i : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun (ok2, i1) => save.same_loop.body collKeyInst x y ok2 i1)
+    (ok1, i)
+
+/-- [enfflash_core::save::same]:
+    Source: 'src/save.rs', lines 106:0-114:1 -/
+def save.same
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (a : R) (b : R) :
+  Result Bool
+  := do
+  let x ← collTupleInst.cells a
+  let y ← collTupleInst.cells b
+  let i := Slice.len x
+  let i1 := Slice.len y
+  if i != i1
+  then ok false
+  else save.same_loop collKeyInst x y true 0#usize
+
+/-- [enfflash_core::save::copies]: loop body 0:
+    Source: 'src/save.rs', lines 121:4-121:87 -/
+@[rust_loop_body]
+def save.copies_loop0.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (v : alloc.vec.Vec R) (groups : Std.Usize) (i : Std.Usize) :
+  Result (ControlFlow (Std.Usize × Std.Usize) Std.Usize)
+  := do
+  let i1 := alloc.vec.Vec.len v
+  if i < i1
+  then
+    let groups1 ←
+      if i = 0#usize
+      then groups + 1#usize
+      else
+        do
+        let t ←
+          alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) v i
+        let i2 ← i - 1#usize
+        let t1 ←
+          alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) v i2
+        let b ← save.same collKeyInst collTupleInst t t1
+        if b
+        then ok groups
+        else groups + 1#usize
+    let i2 ← i + 1#usize
+    ok (cont (groups1, i2))
+  else ok (done groups)
+
+/-- [enfflash_core::save::copies]: loop 0:
+    Source: 'src/save.rs', lines 121:4-121:87 -/
+@[rust_loop]
+def save.copies_loop0
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (v : alloc.vec.Vec R) (groups : Std.Usize) (i : Std.Usize) :
+  Result Std.Usize
+  := do
+  loop
+    (fun (groups1, i1) => save.copies_loop0.body collKeyInst collTupleInst v
+      groups1 i1)
+    (groups, i)
+
+/-- [enfflash_core::save::copies]: loop body 2:
+    Source: 'src/save.rs', lines 126:8-126:59 -/
+@[rust_loop_body]
+def save.copies_loop1_loop0.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (v : alloc.vec.Vec R) (i : Std.Usize) (j : Std.Usize) :
+  Result (ControlFlow Std.Usize Std.Usize)
+  := do
+  let i1 := alloc.vec.Vec.len v
+  if j < i1
+  then
+    let t ← alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) v j
+    let t1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) v i
+    let b ← save.same collKeyInst collTupleInst t t1
+    if b
+    then let j1 ← j + 1#usize
+         ok (cont j1)
+    else ok (done j)
+  else ok (done j)
+
+/-- [enfflash_core::save::copies]: loop 2:
+    Source: 'src/save.rs', lines 126:8-126:59 -/
+@[rust_loop]
+def save.copies_loop1_loop0
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (collTupleInst : coll.Tuple
+  R V) (v : alloc.vec.Vec R) (i : Std.Usize) (j : Std.Usize) :
+  Result Std.Usize
+  := do
+  loop
+    (fun j1 => save.copies_loop1_loop0.body collKeyInst collTupleInst v i j1)
+    j
+
+/-- [enfflash_core::save::copies]: loop body 1:
+    Source: 'src/save.rs', lines 124:4-130:5 -/
+@[rust_loop_body]
+def save.copies_loop1.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (v : alloc.vec.Vec R)
+  (out : alloc.vec.Vec Std.U8) (t : save.Texts V) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × (save.Texts V) × Std.Usize)
+    ((alloc.vec.Vec Std.U8) × (save.Texts V)))
+  := do
+  let i1 := alloc.vec.Vec.len v
+  if i < i1
+  then
+    let j ← i + 1#usize
+    let j1 ← save.copies_loop1_loop0 collKeyInst collTupleInst v i j
+    let t1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) v i
+    let (out1, t2) ← save.row collKeyInst InspectInst collTupleInst out t t1
+    let i2 ← j1 - i
+    let out2 ← save.usize_ out1 i2
+    ok (cont (out2, t2, j1))
+  else ok (done (out, t))
+
+/-- [enfflash_core::save::copies]: loop 1:
+    Source: 'src/save.rs', lines 124:4-130:5 -/
+@[rust_loop]
+def save.copies_loop1
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (v : alloc.vec.Vec R) (i : Std.Usize) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  loop
+    (fun (out1, t1, i1) => save.copies_loop1.body collKeyInst InspectInst
+      collTupleInst v out1 t1 i1)
+    (out, t, i)
+
+/-- [enfflash_core::save::copies]:
+    Source: 'src/save.rs', lines 117:0-131:1 -/
+def save.copies
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (rs : alloc.vec.Vec R) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  let v ← coll.sorted_rows collTupleInst.KeyInst rs
+  let groups ← save.copies_loop0 collKeyInst collTupleInst v 0#usize 0#usize
+  let out1 ← save.usize_ out groups
+  save.copies_loop1 collKeyInst InspectInst collTupleInst out1 t v 0#usize
+
+/-- [enfflash_core::save::schedule]: loop body 0:
+    Source: 'src/save.rs', lines 137:4-137:79 -/
+@[rust_loop_body]
+def save.schedule_loop.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V)
+  (v : alloc.vec.Vec (Std.U64 × (alloc.vec.Vec R)))
+  (out : alloc.vec.Vec Std.U8) (t : save.Texts V) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × (save.Texts V) × Std.Usize)
+    ((alloc.vec.Vec Std.U8) × (save.Texts V)))
+  := do
+  let i1 := alloc.vec.Vec.len v
+  if i < i1
+  then
+    let (i2, v1) ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Std.U64 ×
+        (alloc.vec.Vec R))) v i
+    let out1 ← save.number out i2
+    let (out2, t1) ←
+      save.copies collKeyInst InspectInst collTupleInst out1 t v1
+    let i3 ← i + 1#usize
+    ok (cont (out2, t1, i3))
+  else ok (done (out, t))
+
+/-- [enfflash_core::save::schedule]: loop 0:
+    Source: 'src/save.rs', lines 137:4-137:79 -/
+@[rust_loop]
+def save.schedule_loop
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (v : alloc.vec.Vec (Std.U64 × (alloc.vec.Vec R)))
+  (i : Std.Usize) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  loop
+    (fun (out1, t1, i1) => save.schedule_loop.body collKeyInst InspectInst
+      collTupleInst v out1 t1 i1)
+    (out, t, i)
+
+/-- [enfflash_core::save::schedule]:
+    Source: 'src/save.rs', lines 133:0-138:1 -/
+def save.schedule
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (s : coll.Schedule R) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  let v ← coll.Schedule.entries collTupleInst.KeyInst s
+  let i := alloc.vec.Vec.len v
+  let out1 ← save.usize_ out i
+  save.schedule_loop collKeyInst InspectInst collTupleInst out1 t v 0#usize
+
+/-- [enfflash_core::save::window]:
+    Source: 'src/save.rs', lines 140:0-148:1 -/
+def save.window
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (w : window.Window R) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  let out1 ← save.number out w.a
+  let out2 ← save.opt_u64 out1 w.b
+  let out3 ← save.number out2 w.now
+  let (out4, t1) ←
+    save.counts collKeyInst InspectInst collTupleInst out3 t w.active
+  let (out5, t2) ←
+    save.schedule collKeyInst InspectInst collTupleInst out4 t1 w.entering
+  let (out6, t3) ←
+    save.schedule collKeyInst InspectInst collTupleInst out5 t2 w.leaving
+  save.set collKeyInst InspectInst collTupleInst out6 t3 w.latest
+
+/-- [enfflash_core::save::table]:
+    Source: 'src/save.rs', lines 151:0-155:1 -/
+def save.table
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (x : table.Table V R) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  let (out1, t1) ←
+    save.rows collKeyInst InspectInst collTupleInst out t x.rows
+  let (out2, t2) ←
+    match x.window with
+    | none => do
+              let out3 ← alloc.vec.Vec.push out1 0#u8
+              ok (out3, t1)
+    | some w =>
+      do
+      let out3 ← alloc.vec.Vec.push out1 1#u8
+      save.window collKeyInst InspectInst collTupleInst out3 t1 w
+  let out3 ← save.usize_ out2 x.added
+  ok (out3, t2)
+
+/-- [enfflash_core::save::env]: loop body 0:
+    Source: 'src/save.rs', lines 160:4-160:100 -/
+@[rust_loop_body]
+def save.env_loop.body
+  {V : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect V)
+  (v : alloc.vec.Vec (Std.U32 × V)) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × (save.Texts V) × Std.Usize)
+    ((alloc.vec.Vec Std.U8) × (save.Texts V)))
+  := do
+  let i1 := alloc.vec.Vec.len v
+  if i < i1
+  then
+    let (i2, t1) ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Std.U32 ×
+        V)) v i
+    let i3 ← lift (UScalar.cast .U64 i2)
+    let out1 ← save.number out i3
+    let (out2, t2) ← save.value collKeyInst InspectInst out1 t t1
+    let i4 ← i + 1#usize
+    ok (cont (out2, t2, i4))
+  else ok (done (out, t))
+
+/-- [enfflash_core::save::env]: loop 0:
+    Source: 'src/save.rs', lines 160:4-160:100 -/
+@[rust_loop]
+def save.env_loop
+  {V : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect V)
+  (out : alloc.vec.Vec Std.U8) (t : save.Texts V)
+  (v : alloc.vec.Vec (Std.U32 × V)) (i : Std.Usize) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  loop
+    (fun (out1, t1, i1) => save.env_loop.body collKeyInst InspectInst v out1 t1
+      i1)
+    (out, t, i)
+
+/-- [enfflash_core::save::env]:
+    Source: 'src/save.rs', lines 157:0-161:1 -/
+def save.env
+  {V : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect V)
+  (out : alloc.vec.Vec Std.U8) (t : save.Texts V) (e : eval.Env V) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  let i := alloc.vec.Vec.len e.vars
+  let out1 ← save.usize_ out i
+  save.env_loop collKeyInst InspectInst out1 t e.vars 0#usize
+
+/-- [enfflash_core::save::obligation]:
+    Source: 'src/save.rs', lines 163:0-169:1 -/
+def save.obligation
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (o : engine.Obligation V R) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  let out1 ← save.bool_ out o.cause
+  let i ← lift (UScalar.cast .U64 o.event)
+  let out2 ← save.number out1 i
+  let (out3, t1) ←
+    save.row collKeyInst InspectInst collTupleInst out2 t o.row
+  let out4 ← save.usize_ out3 o.excuse
+  save.env collKeyInst InspectInst out4 t1 o.env
+
+/-- [enfflash_core::save::agenda]: loop body 1:
+    Source: 'src/save.rs', lines 180:8-180:66 -/
+@[rust_loop_body]
+def save.agenda_loop0_loop0.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (os : Slice (engine.Obligation V R))
+  (out : alloc.vec.Vec Std.U8) (t : save.Texts V) (j : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × (save.Texts V) × Std.Usize)
+    ((alloc.vec.Vec Std.U8) × (save.Texts V)))
+  := do
+  let i := Slice.len os
+  if j < i
+  then
+    let o ← Slice.index_usize os j
+    let (out1, t1) ←
+      save.obligation collKeyInst InspectInst collTupleInst out t o
+    let j1 ← j + 1#usize
+    ok (cont (out1, t1, j1))
+  else ok (done (out, t))
+
+/-- [enfflash_core::save::agenda]: loop 1:
+    Source: 'src/save.rs', lines 180:8-180:66 -/
+@[rust_loop]
+def save.agenda_loop0_loop0
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (os : Slice (engine.Obligation V R)) (j : Std.Usize) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  loop
+    (fun (out1, t1, j1) => save.agenda_loop0_loop0.body collKeyInst InspectInst
+      collTupleInst os out1 t1 j1)
+    (out, t, j)
+
+/-- [enfflash_core::save::agenda]: loop body 0:
+    Source: 'src/save.rs', lines 175:4-182:5 -/
+@[rust_loop_body]
+def save.agenda_loop0.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (a : coll.Agenda (engine.Obligation V R))
+  (times : alloc.vec.Vec Std.U64) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × (save.Texts V) × Std.Usize)
+    ((alloc.vec.Vec Std.U8) × (save.Texts V)))
+  := do
+  let i1 := alloc.vec.Vec.len times
+  if i < i1
+  then
+    let i2 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U64) times
+        i
+    let out1 ← save.number out i2
+    let os ← coll.Agenda.at a i2
+    let i3 := Slice.len os
+    let out2 ← save.usize_ out1 i3
+    let (out3, t1) ←
+      save.agenda_loop0_loop0 collKeyInst InspectInst collTupleInst out2 t os
+        0#usize
+    let i4 ← i + 1#usize
+    ok (cont (out3, t1, i4))
+  else ok (done (out, t))
+
+/-- [enfflash_core::save::agenda]: loop 0:
+    Source: 'src/save.rs', lines 175:4-182:5 -/
+@[rust_loop]
+def save.agenda_loop0
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (a : coll.Agenda (engine.Obligation V R))
+  (times : alloc.vec.Vec Std.U64) (i : Std.Usize) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  loop
+    (fun (out1, t1, i1) => save.agenda_loop0.body collKeyInst InspectInst
+      collTupleInst a times out1 t1 i1)
+    (out, t, i)
+
+/-- [enfflash_core::save::agenda]:
+    Source: 'src/save.rs', lines 171:0-183:1 -/
+def save.agenda
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (a : coll.Agenda (engine.Obligation V R)) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  let times ← coll.Agenda.times a
+  let i := alloc.vec.Vec.len times
+  let out1 ← save.usize_ out i
+  save.agenda_loop0 collKeyInst InspectInst collTupleInst out1 t a times
+    0#usize
+
+/-- [enfflash_core::save::live]: loop body 0:
+    Source: 'src/save.rs', lines 189:4-189:69 -/
+@[rust_loop_body]
+def save.live_loop0.body
+  (v : alloc.vec.Vec Std.U32) (out : alloc.vec.Vec Std.U8) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Std.Usize) (alloc.vec.Vec
+    Std.U8))
+  := do
+  let i1 := alloc.vec.Vec.len v
+  if i < i1
+  then
+    let i2 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U32) v i
+    let i3 ← lift (UScalar.cast .U64 i2)
+    let out1 ← save.number out i3
+    let i4 ← i + 1#usize
+    ok (cont (out1, i4))
+  else ok (done out)
+
+/-- [enfflash_core::save::live]: loop 0:
+    Source: 'src/save.rs', lines 189:4-189:69 -/
+@[rust_loop]
+def save.live_loop0
+  (out : alloc.vec.Vec Std.U8) (v : alloc.vec.Vec Std.U32) (i : Std.Usize) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun (out1, i1) => save.live_loop0.body v out1 i1)
+    (out, i)
+
+/-- [enfflash_core::save::live]: loop body 1:
+    Source: 'src/save.rs', lines 194:4-194:108 -/
+@[rust_loop_body]
+def save.live_loop1.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (m : coll.Map R (coll.Rows R))
+  (keys : alloc.vec.Vec R) (out : alloc.vec.Vec Std.U8) (t : save.Texts V)
+  (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × (save.Texts V) × Std.Usize)
+    ((alloc.vec.Vec Std.U8) × (save.Texts V)))
+  := do
+  let i1 := alloc.vec.Vec.len keys
+  if i < i1
+  then
+    let t1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) keys i
+    let (out1, t2) ← save.row collKeyInst InspectInst collTupleInst out t t1
+    let v ←
+      coll.MapKRows.rows_at collTupleInst.KeyInst collTupleInst.KeyInst m t1
+    let (out2, t3) ←
+      save.rows_list collKeyInst InspectInst collTupleInst out1 t2 v
+    let i2 ← i + 1#usize
+    ok (cont (out2, t3, i2))
+  else ok (done (out, t))
+
+/-- [enfflash_core::save::live]: loop 1:
+    Source: 'src/save.rs', lines 194:4-194:108 -/
+@[rust_loop]
+def save.live_loop1
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (m : coll.Map R (coll.Rows R)) (keys : alloc.vec.Vec R)
+  (i : Std.Usize) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  loop
+    (fun (out1, t1, i1) => save.live_loop1.body collKeyInst InspectInst
+      collTupleInst m keys out1 t1 i1)
+    (out, t, i)
+
+/-- [enfflash_core::save::live]: loop body 2:
+    Source: 'src/save.rs', lines 198:4-198:107 -/
+@[rust_loop_body]
+def save.live_loop2.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (m : coll.Map R (alloc.vec.Vec R))
+  (keys : alloc.vec.Vec R) (out : alloc.vec.Vec Std.U8) (t : save.Texts V)
+  (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × (save.Texts V) × Std.Usize)
+    ((alloc.vec.Vec Std.U8) × (save.Texts V)))
+  := do
+  let i1 := alloc.vec.Vec.len keys
+  if i < i1
+  then
+    let t1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice R) keys i
+    let (out1, t2) ← save.row collKeyInst InspectInst collTupleInst out t t1
+    let v ←
+      coll.MapKVec.vec_at collTupleInst.KeyInst
+        collTupleInst.KeyInst.corecloneCloneInst m t1
+    let (out2, t3) ←
+      save.rows_list collKeyInst InspectInst collTupleInst out1 t2 v
+    let i2 ← i + 1#usize
+    ok (cont (out2, t3, i2))
+  else ok (done (out, t))
+
+/-- [enfflash_core::save::live]: loop 2:
+    Source: 'src/save.rs', lines 198:4-198:107 -/
+@[rust_loop]
+def save.live_loop2
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (m : coll.Map R (alloc.vec.Vec R))
+  (keys : alloc.vec.Vec R) (i : Std.Usize) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  loop
+    (fun (out1, t1, i1) => save.live_loop2.body collKeyInst InspectInst
+      collTupleInst m keys out1 t1 i1)
+    (out, t, i)
+
+/-- [enfflash_core::save::live]:
+    Source: 'src/save.rs', lines 185:0-199:1 -/
+def save.live
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (l : engine.Live R) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  let i ← lift (UScalar.cast .U64 l.source)
+  let out1 ← save.number out i
+  let i1 := alloc.vec.Vec.len l.cols
+  let out2 ← save.usize_ out1 i1
+  let out3 ← save.live_loop0 out2 l.cols 0#usize
+  let (out4, t1) ←
+    save.rows collKeyInst InspectInst collTupleInst out3 t l.snap
+  let keys ← coll.Map.sorted_keys collTupleInst.KeyInst l.members
+  let i2 := alloc.vec.Vec.len keys
+  let out5 ← save.usize_ out4 i2
+  let (out6, t2) ←
+    save.live_loop1 collKeyInst InspectInst collTupleInst out5 t1 l.members
+      keys 0#usize
+  let keys1 ← coll.Map.sorted_keys collTupleInst.KeyInst l.results
+  let i3 := alloc.vec.Vec.len keys1
+  let out7 ← save.usize_ out6 i3
+  save.live_loop2 collKeyInst InspectInst collTupleInst out7 t2 l.results keys1
+    0#usize
+
+/-- [enfflash_core::save::bools]: loop body 0:
+    Source: 'src/save.rs', lines 204:4-204:51 -/
+@[rust_loop_body]
+def save.bools_loop.body
+  (v : alloc.vec.Vec Bool) (out : alloc.vec.Vec Std.U8) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Std.Usize) (alloc.vec.Vec
+    Std.U8))
+  := do
+  let i1 := alloc.vec.Vec.len v
+  if i < i1
+  then
+    let b ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Bool) v i
+    let out1 ← save.bool_ out b
+    let i2 ← i + 1#usize
+    ok (cont (out1, i2))
+  else ok (done out)
+
+/-- [enfflash_core::save::bools]: loop 0:
+    Source: 'src/save.rs', lines 204:4-204:51 -/
+@[rust_loop]
+def save.bools_loop
+  (out : alloc.vec.Vec Std.U8) (v : alloc.vec.Vec Bool) (i : Std.Usize) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun (out1, i1) => save.bools_loop.body v out1 i1)
+    (out, i)
+
+/-- [enfflash_core::save::bools]:
+    Source: 'src/save.rs', lines 201:0-205:1 -/
+def save.bools
+  (out : alloc.vec.Vec Std.U8) (v : alloc.vec.Vec Bool) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  let i := alloc.vec.Vec.len v
+  let out1 ← save.usize_ out i
+  save.bools_loop out1 v 0#usize
+
+/-- [enfflash_core::save::settled]: loop body 0:
+    Source: 'src/save.rs', lines 211:4-217:5 -/
+@[rust_loop_body]
+def save.settled_loop.body
+  {V : Type} {R : Type} (e : engine.Engine V R) (ok1 : Bool) (i : Std.Usize) :
+  Result (ControlFlow (Bool × Std.Usize) Bool)
+  := do
+  let i1 := alloc.vec.Vec.len e.rels
+  if i < i1
+  then
+    let r ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (eval.Relation
+        V R)) e.rels i
+    let ok2 ←
+      match r with
+      | eval.Relation.Rows x =>
+        match x.journal with
+        | none => ok ok1
+        | some _ => ok false
+      | eval.Relation.Test _ _ => ok ok1
+      | eval.Relation.Check _ => ok ok1
+    let i2 ← i + 1#usize
+    ok (cont (ok2, i2))
+  else ok (done ok1)
+
+/-- [enfflash_core::save::settled]: loop 0:
+    Source: 'src/save.rs', lines 211:4-217:5 -/
+@[rust_loop]
+def save.settled_loop
+  {V : Type} {R : Type} (e : engine.Engine V R) (ok1 : Bool) (i : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun (ok2, i1) => save.settled_loop.body e ok2 i1)
+    (ok1, i)
+
+/-- [enfflash_core::save::settled]:
+    Source: 'src/save.rs', lines 208:0-219:1 -/
+@[reducible]
+def save.settled
+  {V : Type} {R : Type} (e : engine.Engine V R) : Result Bool := do
+  save.settled_loop e true 0#usize
+
+/-- [enfflash_core::save::engine]: loop body 0:
+    Source: 'src/save.rs', lines 224:4-230:5 -/
+@[rust_loop_body]
+def save.engine_loop0.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (v : alloc.vec.Vec (eval.Relation V R))
+  (out : alloc.vec.Vec Std.U8) (t : save.Texts V) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × (save.Texts V) × Std.Usize)
+    ((alloc.vec.Vec Std.U8) × (save.Texts V)))
+  := do
+  let i1 := alloc.vec.Vec.len v
+  if i < i1
+  then
+    let r ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (eval.Relation
+        V R)) v i
+    let (out1, t1) ←
+      match r with
+      | eval.Relation.Rows x =>
+        do
+        let out2 ← alloc.vec.Vec.push out 1#u8
+        save.table collKeyInst InspectInst collTupleInst out2 t x
+      | eval.Relation.Test _ _ =>
+        do
+        let out2 ← alloc.vec.Vec.push out 0#u8
+        ok (out2, t)
+      | eval.Relation.Check _ =>
+        do
+        let out2 ← alloc.vec.Vec.push out 0#u8
+        ok (out2, t)
+    let i2 ← i + 1#usize
+    ok (cont (out1, t1, i2))
+  else ok (done (out, t))
+
+/-- [enfflash_core::save::engine]: loop 0:
+    Source: 'src/save.rs', lines 224:4-230:5 -/
+@[rust_loop]
+def save.engine_loop0
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (v : alloc.vec.Vec (eval.Relation V R)) (i : Std.Usize) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  loop
+    (fun (out1, t1, i1) => save.engine_loop0.body collKeyInst InspectInst
+      collTupleInst v out1 t1 i1)
+    (out, t, i)
+
+/-- [enfflash_core::save::engine]: loop body 1:
+    Source: 'src/save.rs', lines 235:4-235:68 -/
+@[rust_loop_body]
+def save.engine_loop1.body
+  (v : alloc.vec.Vec (Option Std.U64)) (out : alloc.vec.Vec Std.U8)
+  (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Std.Usize) (alloc.vec.Vec
+    Std.U8))
+  := do
+  let i1 := alloc.vec.Vec.len v
+  if i < i1
+  then
+    let o ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option
+        Std.U64)) v i
+    let out1 ← save.opt_u64 out o
+    let i2 ← i + 1#usize
+    ok (cont (out1, i2))
+  else ok (done out)
+
+/-- [enfflash_core::save::engine]: loop 1:
+    Source: 'src/save.rs', lines 235:4-235:68 -/
+@[rust_loop]
+def save.engine_loop1
+  (out : alloc.vec.Vec Std.U8) (v : alloc.vec.Vec (Option Std.U64))
+  (i : Std.Usize) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun (out1, i1) => save.engine_loop1.body v out1 i1)
+    (out, i)
+
+/-- [enfflash_core::save::engine]: loop body 2:
+    Source: 'src/save.rs', lines 242:4-245:5 -/
+@[rust_loop_body]
+def save.engine_loop2.body
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V)
+  (v : alloc.vec.Vec (Option (engine.Live R)))
+  (v1 : alloc.vec.Vec (engine.Def V)) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × (save.Texts V) × Std.Usize)
+    ((alloc.vec.Vec Std.U8) × (save.Texts V)))
+  := do
+  let i1 := alloc.vec.Vec.len v1
+  if i < i1
+  then
+    let o ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option
+        (engine.Live R))) v i
+    let (out1, t1) ←
+      match o with
+      | none => do
+                let out2 ← alloc.vec.Vec.push out 0#u8
+                ok (out2, t)
+      | some l =>
+        do
+        let out2 ← alloc.vec.Vec.push out 1#u8
+        save.live collKeyInst InspectInst collTupleInst out2 t l
+    let i2 ← i + 1#usize
+    ok (cont (out1, t1, i2))
+  else ok (done (out, t))
+
+/-- [enfflash_core::save::engine]: loop 2:
+    Source: 'src/save.rs', lines 242:4-245:5 -/
+@[rust_loop]
+def save.engine_loop2
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (v : alloc.vec.Vec (Option (engine.Live R)))
+  (v1 : alloc.vec.Vec (engine.Def V)) (i : Std.Usize) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  loop
+    (fun (out1, t1, i1) => save.engine_loop2.body collKeyInst InspectInst
+      collTupleInst v v1 out1 t1 i1)
+    (out, t, i)
+
+/-- [enfflash_core::save::engine]:
+    Source: 'src/save.rs', lines 221:0-246:1 -/
+def save.engine
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect
+  V) (collTupleInst : coll.Tuple R V) (out : alloc.vec.Vec Std.U8)
+  (t : save.Texts V) (e : engine.Engine V R) (prog : engine.Program V) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  let i := alloc.vec.Vec.len e.rels
+  let out1 ← save.usize_ out i
+  let (out2, t1) ←
+    save.engine_loop0 collKeyInst InspectInst collTupleInst out1 t e.rels
+      0#usize
+  let out3 ← save.bools out2 e.dirty
+  let out4 ← save.bools out3 e.active
+  let i1 := alloc.vec.Vec.len e.filled
+  let out5 ← save.usize_ out4 i1
+  let out6 ← save.engine_loop1 out5 e.filled 0#usize
+  let (out7, t2) ←
+    save.agenda collKeyInst InspectInst collTupleInst out6 t1 e.timed
+  let (out8, t3) ←
+    save.agenda collKeyInst InspectInst collTupleInst out7 t2 e.counted
+  let out9 ← save.number out8 e.len
+  let i2 := alloc.vec.Vec.len prog.defs
+  let out10 ← save.usize_ out9 i2
+  save.engine_loop2 collKeyInst InspectInst collTupleInst out10 t3 e.live
+    prog.defs 0#usize
+
+/-- [enfflash_core::save::write]:
+    Source: 'src/save.rs', lines 249:0-255:1
+    Visibility: public -/
+def save.write
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (InspectInst : save.Inspect V) (collTupleInst : coll.Tuple R
+  V) (out : alloc.vec.Vec Std.U8) (t : save.Texts V)
+  (x : enforcer.Enforcer V R) :
+  Result ((alloc.vec.Vec Std.U8) × (save.Texts V))
+  := do
+  let out1 ← save.opt_u64 out x.now
+  let i ← lift (IScalar.hcast .U64 x.received)
+  let out2 ← save.number out1 i
+  let i1 ← lift (IScalar.hcast .U64 x.output)
+  let out3 ← save.number out2 i1
+  save.engine collKeyInst InspectInst collTupleInst out3 t x.engine x.program
+
+/-- [enfflash_core::save::finish]: loop body 1:
+    Source: 'src/save.rs', lines 268:16-268:61
+    Visibility: public -/
+@[rust_loop_body]
+def save.finish_loop0_loop0.body
+  (s : alloc.vec.Vec Std.U8) (out : alloc.vec.Vec Std.U8) (j : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Std.Usize) (alloc.vec.Vec
+    Std.U8))
+  := do
+  let i := alloc.vec.Vec.len s
+  if j < i
+  then
+    let i1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U8) s j
+    let out1 ← alloc.vec.Vec.push out i1
+    let j1 ← j + 1#usize
+    ok (cont (out1, j1))
+  else ok (done out)
+
+/-- [enfflash_core::save::finish]: loop 1:
+    Source: 'src/save.rs', lines 268:16-268:61
+    Visibility: public -/
+@[rust_loop]
+def save.finish_loop0_loop0
+  (out : alloc.vec.Vec Std.U8) (s : alloc.vec.Vec Std.U8) (j : Std.Usize) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun (out1, j1) => save.finish_loop0_loop0.body s out1 j1)
+    (out, j)
+
+/-- [enfflash_core::save::finish]: loop body 0:
+    Source: 'src/save.rs', lines 263:4-273:5
+    Visibility: public -/
+@[rust_loop_body]
+def save.finish_loop0.body
+  {V : Type} (InspectInst : save.Inspect V) (v : alloc.vec.Vec V)
+  (out : alloc.vec.Vec Std.U8) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Std.Usize) (alloc.vec.Vec
+    Std.U8))
+  := do
+  let i1 := alloc.vec.Vec.len v
+  if i < i1
+  then
+    let t ← alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice V) v i
+    let v1 ← InspectInst.view t
+    match v1 with
+    | save.View.Int _ =>
+      let out1 ← save.usize_ out 0#usize
+      let i2 ← i + 1#usize
+      ok (cont (out1, i2))
+    | save.View.Str s =>
+      let i2 := alloc.vec.Vec.len s
+      let out1 ← save.usize_ out i2
+      let out2 ← save.finish_loop0_loop0 out1 s 0#usize
+      let i3 ← i + 1#usize
+      ok (cont (out2, i3))
+    | save.View.Float _ =>
+      let out1 ← save.usize_ out 0#usize
+      let i2 ← i + 1#usize
+      ok (cont (out1, i2))
+    | save.View.Bool _ =>
+      let out1 ← save.usize_ out 0#usize
+      let i2 ← i + 1#usize
+      ok (cont (out1, i2))
+  else ok (done out)
+
+/-- [enfflash_core::save::finish]: loop 0:
+    Source: 'src/save.rs', lines 263:4-273:5
+    Visibility: public -/
+@[rust_loop]
+def save.finish_loop0
+  {V : Type} (InspectInst : save.Inspect V) (v : alloc.vec.Vec V)
+  (out : alloc.vec.Vec Std.U8) (i : Std.Usize) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun (out1, i1) => save.finish_loop0.body InspectInst v out1 i1)
+    (out, i)
+
+/-- [enfflash_core::save::finish]: loop body 2:
+    Source: 'src/save.rs', lines 276:4-276:67
+    Visibility: public -/
+@[rust_loop_body]
+def save.finish_loop1.body
+  (out : alloc.vec.Vec Std.U8) (u : Std.U64) (k : Std.I32) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Std.U64 × Std.I32)
+    (alloc.vec.Vec Std.U8))
+  := do
+  if k < 8#i32
+  then
+    let i ← u % 256#u64
+    let i1 ← lift (UScalar.cast .U8 i)
+    let out1 ← alloc.vec.Vec.push out i1
+    let u1 ← u / 256#u64
+    let k1 ← k + 1#i32
+    ok (cont (out1, u1, k1))
+  else ok (done out)
+
+/-- [enfflash_core::save::finish]: loop 2:
+    Source: 'src/save.rs', lines 276:4-276:67
+    Visibility: public -/
+@[rust_loop]
+def save.finish_loop1
+  (out : alloc.vec.Vec Std.U8) (u : Std.U64) (k : Std.I32) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun (out1, u1, k1) => save.finish_loop1.body out1 u1 k1)
+    (out, u, k)
+
+/-- [enfflash_core::save::finish]:
+    Source: 'src/save.rs', lines 258:0-278:1
+    Visibility: public -/
+def save.finish
+  {V : Type} (collKeyInst : coll.Key V) (InspectInst : save.Inspect V)
+  (out : alloc.vec.Vec Std.U8) (t : save.Texts V) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  let i := alloc.vec.Vec.len out
+  let start ← lift (UScalar.cast .U64 i)
+  let i1 := alloc.vec.Vec.len t.all
+  let out1 ← save.usize_ out i1
+  let out2 ← save.finish_loop0 InspectInst t.all out1 0#usize
+  save.finish_loop1 out2 start 0#i32
+
+/-- [enfflash_core::save::prepare]:
+    Source: 'src/save.rs', lines 281:0-286:1
+    Visibility: public -/
+def save.prepare
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (x : enforcer.Enforcer V R)
+  :
+  Result (Option (enforcer.Enforcer V R))
+  := do
+  let b ← enforcer.Enforcer.idle collKeyInst loadConstantInst collTupleInst x
+  if b
+  then
+    let b1 ← save.settled x.engine
+    if b1
+    then
+      let e ←
+        engine.Engine.forget_events collKeyInst collTupleInst x.engine
+          x.program
+      ok (some { x with engine := e })
+    else ok none
+  else ok none
+
+/-- [enfflash_core::save::save]:
+    Source: 'src/save.rs', lines 290:0-300:1
+    Visibility: public -/
+def save.save
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (loadConstantInst :
+  load.Constant V) (InspectInst : save.Inspect V) (collTupleInst : coll.Tuple R
+  V) (x : enforcer.Enforcer V R) :
+  Result (Option (alloc.vec.Vec Std.U8))
+  := do
+  let o ← save.prepare collKeyInst loadConstantInst collTupleInst x
+  match o with
+  | none => ok none
+  | some x1 =>
+    let t ← save.Texts.new collKeyInst
+    let (out, t1) ←
+      save.write collKeyInst loadConstantInst InspectInst collTupleInst
+        (alloc.vec.Vec.new Std.U8) t x1
+    let v ← save.finish collKeyInst InspectInst out t1
+    ok (some v)
+
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::version]:
     Source: 'src/table.rs', lines 120:4-120:49
     Visibility: public -/

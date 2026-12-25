@@ -217,7 +217,7 @@ happens, and read its decision before letting the action proceed.
 | Option | |
 |---|---|
 | `--json` | one JSON object per time-point, with the events to suppress or cause |
-| `--state FILE` | save the input so far on exit, and replay it on a fresh engine on start. The file holds the whole input history (mode 0600); writing and reading it are not proved |
+| `--state FILE` | save the enforcer's state at the end of the log, and resume from it on start (mode 0600). The file holds the state, not the input: its size depends on what the policy keeps. Saving and reading the state are translated and proved; the header and checksum are not. A file written for another policy, signature, Python file or options is refused, and so is `--state` with a Python file that keeps data of its own (a mutable global, or a function that changes a global) |
 | `--func FILE` | Python file defining functions used in the formula (deterministic, without side effects). A function that the policy calls must be defined there, by `def`, with the signature's number of parameters; otherwise the policy is refused. The file runs as it is, so the functions may use its other functions, imports and globals |
 | `--log FILE` | read events from a file instead of standard input |
 | `--fix-since` | the compiler's `-fix-since` option |

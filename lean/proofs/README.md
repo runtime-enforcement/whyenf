@@ -1522,3 +1522,11 @@ with a fresh variable equal to the term).
   * `Setup.lean` and `Final.lean` put this together with the compiler's checks. New checks: `Sizes.builtinsOk`, and
     delays are below 2^63 seconds.
   Algorithm 1 is no longer in `../trusted`; the theorem about it is `enforces_traces`, above.
+- **Stopping and resuming** (`--state`; Alice, Hector), part of `Enforces`: `turns` may stop and resume the tool before
+  any entry. `enfflash/core/src/save.rs` and `restore.rs` are translated by Aeneas. In `Proof/Named/State/`:
+  * `Format.lean` to `Lives.lean`, one kind of data after the other: what is written is read back. `Whole.lean` and
+    `File.lean` put this together (`file_round`): `restore` gets from the bytes everything that `save` wrote;
+  * `Same.lean`: an engine between two time-points can be written (`engine_fits`), and the restored one is in the same
+    state of the semantics (`engine_same`).
+  `Tool/Resume.lean` concludes that the run goes on where it was (`resume_ok`), and `Tool/Twin.lean` that the outputs
+  are those of the run that is never stopped, up to the order of the commands within one output (`turns_same`).

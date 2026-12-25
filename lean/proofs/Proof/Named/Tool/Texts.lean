@@ -27,19 +27,7 @@ theorem enforces_texts (text sig : String) (py : Option String) (fixSince : Bool
   ∀ H : Host, Behaves M H c num →
   -- every infinite log in which time passes every bound at some entry other than `tick()`
   ∀ inp : ℕ → Entry, (∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) →
-  -- one trace that satisfies `φ` at every time-point, for all moments `n` of the run
-  ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧ ∀ n,
-    -- while the tool runs, its output is correct
-    (∀ d, turns H c inp n = .ok d → Correct M E sg c inp σ' d) ∧
-    -- it refuses an entry only if this is wrong, or if its time or the number of time-points so far (at most one for
-    -- each time unit and one for each entry) is beyond 63 bits
-    (∀ m r, turns H c inp n = .error (.refused m r) → match r with
-      | .Pending => False
-      | .Overflow => 2 ^ 63 ≤ timeAt inp m + m + 1
-      | _ => (inp m).wrong sg c) ∧
-    -- a call fails only with an error of a function, or because a number or a size is beyond 64 bits
-    ∀ errs why, Reports H errs → turns H c inp n = .error (.failed why) →
-      ∃ e, why = some e ∧ (e ∈ errs ∨ e = .integerOverflow ∨ e = .maximumSizeExceeded) :=
+  Runs M E H sg c inp φ :=
   enforces py fixSince sg f c h.2.2
 
 end EnfflashVerified.Named

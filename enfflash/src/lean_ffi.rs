@@ -23,6 +23,19 @@ extern "C" {
     fn efc_dec(o: O);
 }
 
+/// What a value is, for the state file (trusted: the value that `Constant` makes is seen as made).
+impl enfflash_core::save::Inspect for Value {
+    fn view(&self) -> enfflash_core::save::View {
+        use enfflash_core::save::View;
+        match self {
+            Value::Int(i) => View::Int(*i),
+            Value::Str(s) => View::Str(s.as_bytes().to_vec()),
+            Value::Float(OrderedFloat(f)) => View::Float(f.to_bits()),
+            Value::Bool(b) => View::Bool(*b),
+        }
+    }
+}
+
 impl Constant for Value {
     fn int(i: i64) -> Self { Value::Int(i) }
     fn bool(b: bool) -> Self { Value::Bool(b) }

@@ -142,6 +142,7 @@ structure Inv (inp : ℕ → Entry) (hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ 
       d.outs.map stamp = (List.range n).flatMap (due inp) ++
         ((List.range' (timeAt inp (n - 1)) (d.enf.next.val - timeAt inp (n - 1))).map (n, true, ·) ++
           if d.enf.react = true ∨ (inp n).isTick then [] else [(n, false, timeAt inp n)])
+  top : ∀ t, d.enf.now = some t → t.val < 2 ^ 63
 
 omit hS in
 theorem points_snoc (inp : ℕ → Entry) (outs : List (ℕ × enforcer.Out Row)) (x : ℕ × enforcer.Out Row) :
@@ -168,7 +169,7 @@ theorem Setting.commands {db : DB (voc M E).toSignature} {D C N : Set (U32 × Li
     (db \ named M E c o.suppress) ∪ named M E c o.cause =
       (db \ (OnLoaded.visible M E l (Suppressable M E sg) N).1) ∪ (OnLoaded.visible M E l (Causable M E sg) C).1 ∧
     Commands M E c (Causable M E sg) o.cause ∧ Commands M E c (Suppressable M E sg) o.suppress := by
-  obtain ⟨h1, h2, h3⟩ := h
+  obtain ⟨h1, h2, h3, -⟩ := h
   rw [hS.cells] at h1 h2
   exact ⟨points_eq hS.nd hS.names (hS.cau C hC) (hS.sup N hN) hD1 hD2 hS.noTp hS.noBuiltin (hS.rows h3) h1 h2,
     commands_ok hS.names h1 (fun _ h => h.1) (hS.cau C hC),
@@ -180,6 +181,7 @@ def StopOk (sg : Efc.Sig) (c : Efc.Core.Compiled) (inp : ℕ → Entry) : Named.
     | .Pending => False
     | .Overflow => 2 ^ 63 ≤ timeAt inp m + m + 1
     | _ => (inp m).wrong sg c
+  | .state => False
   | .failed why => ∃ e, EnfflashCore.Stop e ∧ why = some e
 
 /-- The next proactive or reactive step of Algorithm 1 does not fail. -/
@@ -214,102 +216,173 @@ theorem At.zero {Sig : Signature} {Cau Sup : Set Sig.ℰ} {A : Enforcer Sig Cau 
   · exact .inl h
   · cases h
 
+/-- Neither a step of the last entry nor its reaction is left. -/
+def IdleNow (enf : enforcer.Enforcer V Row) : Prop := ∀ t, enf.now = some t → enf.next = t ∧ enf.react = false
+
+/-- The next entry begins, or the tool stops for a reason of the statement. -/
+theorem begin_inv {d : Tool} {xs σ t₀ τ} (h : Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ) (hidle : IdleNow d.enf) :
+    (∃ enf', outcome (begin H d.enf (inp d.begun)) = .ok (.Ok (), enf') ∧
+      Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp ⟨enf', d.begun + 1, d.outs⟩ xs σ t₀ τ ∧
+      enf'.next.val = timeAt inp (d.begun - 1) ∧ (enf'.react = true ↔ ¬ (inp d.begun).isTick)) ∨
+    (∃ r enf', outcome (begin H d.enf (inp d.begun)) = .ok (.Err r, enf') ∧ StopOk sg c inp (.refused d.begun r)) ∨
+    ∃ e, EnfflashCore.Stop e ∧ outcome (begin H d.enf (inp d.begun)) = .error (.failed (some e)) := by
+  have hnr : d.enf.react = false := by
+    rcases h.phase with ⟨-, -, h0, -⟩ | ⟨n, t, -, h2, -⟩
+    · exact h0
+    · exact (hidle t h2).2
+  have hpos : done inp d = cnt inp d.begun := by unfold done; rw [hnr]; rfl
+  have htime : max ((d.enf.now.map (·.val)).getD 0) (inp d.begun).ts = timeAt inp d.begun := by
+    rcases h.phase with ⟨h0, h1, -⟩ | ⟨n, t, h1, h2, h3, -⟩
+    · rw [h0, h1, timeAt_zero]; simp
+    · rw [h1, h2, timeAt_succ, ← h3]; rfl
+  have hbeg := begin_ret (M := M) hS.cells H hS.nd hS.h32 hS.names hS.decls hS.events hS.tp hS.ts h.fixed hidle inp d.begun
+    h.received htime
+  rcases outcome_ret hbeg with ⟨r, -, hr, hp⟩ | ⟨e, he, hr⟩
+  swap
+  · exact .inr (.inr ⟨e, he, hr⟩)
+  rcases hp with ⟨rfl, hov⟩ | ⟨why, rfl, h1, h2, hw⟩ | ⟨nw, nx, k, es, tick, rfl, h1, hmax, h2, h3, h4, h5, h6⟩
+  · exact .inr (.inl ⟨_, _, hr, hov⟩)
+  · refine .inr (.inl ⟨_, _, hr, ?_⟩)
+    unfold StopOk; cases why <;> first | exact hw | exact absurd rfl h1 | exact absurd rfl h2
+  have hdone : done inp { d with enf := { d.enf with now := some nw, received := k, events := es, next := nx, react := !tick }, begun := d.begun + 1 } = done inp d := by
+    rw [hpos]; unfold done; dsimp only
+    cases tick with
+    | true => rw [Bool.not_true, if_neg (by simp), cnt_tick (h4.1 rfl)]
+    | false => rw [Bool.not_false, if_pos rfl, Nat.add_sub_cancel]
+  -- the time from which the steps of the new entry go
+  have hnx : d.enf.next.val ≤ nx.val ∧ nx.val = timeAt inp (d.begun - 1) ∧ (d.begun = 0 ∨ nx = d.enf.next) := by
+    rcases h.phase with ⟨h0, h1', -, -, hz⟩ | ⟨n, t, h1', h2', h3', -⟩
+    · rw [h1'] at h2
+      have : nx = nw := h2
+      rw [h0] at h1 ⊢
+      exact ⟨by rw [hz]; exact Nat.zero_le _, by rw [this, h1], .inl rfl⟩
+    · rw [h2'] at h2
+      have h7 : nx = t := h2
+      have h8 := (hidle t h2').1
+      rw [h7, h8]
+      exact ⟨le_rfl, by rw [h3', h1', Nat.add_sub_cancel], .inr rfl⟩
+  have hstamps : d.outs.map stamp = (List.range d.begun).flatMap (due inp) := by
+    rcases h.phase with ⟨h0, -, -, h1', -⟩ | ⟨n, t, h1', h2', h3', -, -, -, -, h4'⟩
+    · rw [h0, h1']; rfl
+    · rw [h4', h1', List.range_succ, List.flatMap_append, List.flatMap_singleton, due_eq n, (hidle t h2').1, h3', hnr]
+      simp
+  refine .inl ⟨_, hr, ?_, hnx.2.1, ?_⟩
+  swap
+  · show (!tick) = true ↔ _
+    rw [← h4]; cases tick <;> simp
+  refine ⟨⟨h.fixed.program, h.fixed.hidden, h.fixed.len, h.fixed.seen, h.fixed.sorted, h.fixed.inputs, h.fixed.tp, h.fixed.ts, h.fixed.out_tp⟩,
+    h.state, h.keeps, h.output, h.ht₀.trans hnx.1, h.hτ.trans hnx.1, h.seq, h3, ?_, h.allowed, ?_, .inr ⟨d.begun, nw, rfl, rfl, h1, hnx.2.1.ge, ?_, ?_, ?_, ?_⟩, fun t ht => by cases ht; exact hmax⟩
+  · rw [hdone]
+    rcases hnx.2.2 with h0 | h0
+    · have h7 := h.pos
+      have : done inp d = 0 := by rw [hpos, h0, cnt_zero]
+      rw [this] at h7 ⊢; exact At.zero h7
+    · show At _ _ _ nx.val _
+      rw [h0]; exact h.pos
+  · intro m hm
+    rcases Nat.lt_succ_iff_lt_or_eq.1 hm with hm | rfl
+    · exact h.right m hm
+    · exact h5
+  · show nx.val ≤ nw.val
+    rw [hnx.2.1, h1]; exact timeAt_mono inp (Nat.sub_le _ _)
+  · intro ht
+    have ht : tick = false := by simpa using ht
+    exact ⟨fun hh => (by rw [h4.2 hh] at ht; cases ht), h6 ht⟩
+  · intro ht hh
+    have ht : tick = true := by simpa using ht
+    exact absurd (h4.1 ht) hh
+  · have hor : (!tick) = true ∨ (inp d.begun).isTick := by
+      cases tick with
+      | true => exact .inr (h4.1 rfl)
+      | false => exact .inl rfl
+    show d.outs.map stamp = _ ++ (List.map _ (List.range' _ (nx.val - _)) ++ if (!tick) = true ∨ _ then _ else _)
+    rw [if_pos hor, hnx.2.1, Nat.sub_self, hstamps]; simp
+
+/-- One stop and resumption: the same place in the log, the same state of the semantics, or a stop at the limits. -/
+def Resumes (inp : ℕ → Entry) (hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) (H : Host) : Prop :=
+  ∀ {d : Tool} {xs σ t₀ τ}, Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ → IdleNow d.enf →
+    (∃ enf', resume H c d.enf = .ok enf' ∧ enf'.now = d.enf.now ∧ enf'.next = d.enf.next ∧ enf'.react = d.enf.react ∧
+      Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp ⟨enf', d.begun, d.outs⟩ xs σ t₀ τ) ∨
+    ∃ e, EnfflashCore.Stop e ∧ resume H c d.enf = .error (.failed (some e))
+
+omit hS in
+theorem resumes_inv (hres : Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l) (X := X) (Cau := Cau) (Sup := Sup) (W := W)
+      (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H) : ∀ (k : ℕ) {d : Tool} {xs σ t₀ τ},
+    Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ → IdleNow d.enf →
+    (∃ enf', resumes H c k d.enf = .ok enf' ∧ IdleNow enf' ∧
+      Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp ⟨enf', d.begun, d.outs⟩ xs σ t₀ τ) ∨
+    ∃ e, EnfflashCore.Stop e ∧ resumes H c k d.enf = .error (.failed (some e))
+  | 0, d, _, _, _, _, h, hi => .inl ⟨d.enf, rfl, hi, h⟩
+  | k + 1, d, _, _, _, _, h, hi => by
+    rcases hres h hi with ⟨enf', hr, h1, h2, h3, h'⟩ | ⟨e, he, hr⟩
+    · have hi' : IdleNow enf' := by unfold IdleNow; rw [h1, h2, h3]; exact hi
+      have e1 : resumes H c (k + 1) d.enf = resumes H c k enf' := by
+        show resume H c d.enf >>= resumes H c k = _
+        rw [hr]; rfl
+      rw [e1]
+      exact resumes_inv hres k (d := ⟨enf', d.begun, d.outs⟩) h' hi'
+    · refine .inr ⟨e, he, ?_⟩
+      show resume H c d.enf >>= resumes H c k = _
+      rw [hr]; rfl
+
+/-- What a turn does when no step is left. -/
+theorem turn_idle {d : Tool} (hidle : IdleNow d.enf) (stops : ℕ → ℕ) : turn H c stops inp d =
+    match resumes H c (stops d.begun) d.enf >>= fun enf => outcome (begin H enf (inp d.begun)) with
+    | .error s => .error s
+    | .ok (.Err r, _) => .error (.refused d.begun r)
+    | .ok (.Ok _, enf) => .ok { d with enf, begun := d.begun + 1 } := by
+  have hstep := step_none (R := Row) H.key (C := constant) (I := H.row) H.calls (funs := H.funs) d.enf hidle
+  unfold turn; rw [outcome_ok hstep]; rfl
+
+/-- The next entry, after any number of stops. -/
+theorem turn_next (hres : Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l) (X := X) (Cau := Cau) (Sup := Sup) (W := W)
+      (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H) {d : Tool} {xs σ t₀ τ}
+    (h : Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ) (hidle : IdleNow d.enf) (stops : ℕ → ℕ) :
+    (∃ enf', turn H c stops inp d = .ok ⟨enf', d.begun + 1, d.outs⟩ ∧
+      Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp ⟨enf', d.begun + 1, d.outs⟩ xs σ t₀ τ ∧
+      enf'.next.val = timeAt inp (d.begun - 1) ∧ (enf'.react = true ↔ ¬ (inp d.begun).isTick)) ∨
+    ∃ s, turn H c stops inp d = .error s ∧ StopOk sg c inp s := by
+  rw [turn_idle hS hidle]
+  rcases resumes_inv hres (stops d.begun) h hidle with ⟨enf₁, hr, hi, h₁⟩ | ⟨e, he, hr⟩
+  swap
+  · exact .inr ⟨.failed (some e), by rw [hr]; rfl, e, he, rfl⟩
+  have e1 : (resumes H c (stops d.begun) d.enf >>= fun enf => outcome (begin H enf (inp d.begun))) = outcome (begin H enf₁ (inp d.begun)) := by
+    rw [hr]; rfl
+  rw [e1]
+  rcases begin_inv hS h₁ hi with ⟨enf', hb, h2, h3, h4⟩ | ⟨r, enf', hb, h2⟩ | ⟨e, he, hb⟩
+  · have hb : outcome (begin H enf₁ (inp d.begun)) = .ok (.Ok (), enf') := hb
+    exact .inl ⟨enf', by rw [hb], h2, h3, h4⟩
+  · have hb : outcome (begin H enf₁ (inp d.begun)) = .ok (.Err r, enf') := hb
+    exact .inr ⟨_, by rw [hb], h2⟩
+  · have hb : outcome (begin H enf₁ (inp d.begun)) = .error (.failed (some e)) := hb
+    exact .inr ⟨.failed (some e), by rw [hb], e, he, rfl⟩
+
 theorem turn_inv (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (some (xs, k), σ))
+    (hres : Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l) (X := X) (Cau := Cau) (Sup := Sup) (W := W)
+      (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H) (stops : ℕ → ℕ)
     {d : Tool} {xs σ t₀ τ} (h : Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ) :
-    (∃ d' xs' σ' t₀' τ', turn H inp d = .ok d' ∧ Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d' xs' σ' t₀' τ') ∨
-      ∃ s, turn H inp d = .error s ∧ StopOk sg c inp s := by
+    (∃ d' xs' σ' t₀' τ', turn H c stops inp d = .ok d' ∧ Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d' xs' σ' t₀' τ') ∨
+      ∃ s, turn H c stops inp d = .error s ∧ StopOk sg c inp s := by
   have hR : Rowlike H.row G.cells := hS.cells ▸ OnLoaded.rowlike_host H
   have hρ : (logTrace M E sg inp hinp).length = ⊤ := rfl
   have hC : ∀ i : I64, constant.int i = .ok ((fun i => (.int i : V)) i.val) := fun _ => rfl
   by_cases hidle : ∀ t, d.enf.now = some t → d.enf.next = t ∧ d.enf.react = false
-  · -- the next entry
-    have hstep := step_none (R := Row) H.key (C := constant) (I := H.row) H.calls (funs := H.funs) d.enf hidle
-    have hnr : d.enf.react = false := by
-      rcases h.phase with ⟨-, -, h0, -⟩ | ⟨n, t, -, h2, -⟩
-      · exact h0
-      · exact (hidle t h2).2
-    have hpos : done inp d = cnt inp d.begun := by unfold done; rw [hnr]; rfl
-    have htime : max ((d.enf.now.map (·.val)).getD 0) (inp d.begun).ts = timeAt inp d.begun := by
-      rcases h.phase with ⟨h0, h1, -⟩ | ⟨n, t, h1, h2, h3, -⟩
-      · rw [h0, h1, timeAt_zero]; simp
-      · rw [h1, h2, timeAt_succ, ← h3]; rfl
-    have hbeg := begin_ret (M := M) hS.cells H hS.nd hS.h32 hS.names hS.decls hS.events hS.tp hS.ts h.fixed hidle inp d.begun
-      h.received htime
-    rcases outcome_ret hbeg with ⟨r, -, hr, hp⟩ | ⟨e, he, hr⟩
-    swap
-    · refine .inr ⟨.failed (some e), ?_, e, he, rfl⟩
-      unfold turn; rw [outcome_ok hstep]; simp only; rw [hr]
-    rcases hp with ⟨rfl, hov⟩ | ⟨why, rfl, h1, h2, hw⟩ | ⟨nw, nx, k, es, tick, rfl, h1, h2, h3, h4, h5, h6⟩
-    · refine .inr ⟨.refused d.begun .Overflow, ?_, hov⟩
-      unfold turn; rw [outcome_ok hstep]; simp only; rw [hr]
-    · refine .inr ⟨.refused d.begun why, ?_, ?_⟩
-      · unfold turn; rw [outcome_ok hstep]; simp only; rw [hr]
-      · unfold StopOk; cases why <;> first | exact hw | exact absurd rfl h1 | exact absurd rfl h2
-    refine .inl ⟨{ d with enf := { d.enf with now := some nw, received := k, events := es, next := nx, react := !tick }, begun := d.begun + 1 },
-      xs, σ, t₀, τ, ?_, ?_⟩
-    · unfold turn; rw [outcome_ok hstep]; simp only; rw [hr]
-    have hdone : done inp { d with enf := { d.enf with now := some nw, received := k, events := es, next := nx, react := !tick }, begun := d.begun + 1 } = done inp d := by
-      rw [hpos]; unfold done; dsimp only
-      cases tick with
-      | true => rw [Bool.not_true, if_neg (by simp), cnt_tick (h4.1 rfl)]
-      | false => rw [Bool.not_false, if_pos rfl, Nat.add_sub_cancel]
-    -- the time from which the steps of the new entry go
-    have hnx : d.enf.next.val ≤ nx.val ∧ nx.val = timeAt inp (d.begun - 1) ∧ (d.begun = 0 ∨ nx = d.enf.next) := by
-      rcases h.phase with ⟨h0, h1', -, -, hz⟩ | ⟨n, t, h1', h2', h3', -⟩
-      · rw [h1'] at h2
-        have : nx = nw := h2
-        rw [h0] at h1 ⊢
-        exact ⟨by rw [hz]; exact Nat.zero_le _, by rw [this, h1], .inl rfl⟩
-      · rw [h2'] at h2
-        have h7 : nx = t := h2
-        have h8 := (hidle t h2').1
-        rw [h7, h8]
-        exact ⟨le_rfl, by rw [h3', h1', Nat.add_sub_cancel], .inr rfl⟩
-    have hstamps : d.outs.map stamp = (List.range d.begun).flatMap (due inp) := by
-      rcases h.phase with ⟨h0, -, -, h1', -⟩ | ⟨n, t, h1', h2', h3', -, -, -, -, h4'⟩
-      · rw [h0, h1']; rfl
-      · rw [h4', h1', List.range_succ, List.flatMap_append, List.flatMap_singleton, due_eq n, (hidle t h2').1, h3', hnr]
-        simp
-    refine ⟨⟨h.fixed.program, h.fixed.hidden, h.fixed.len, h.fixed.seen, h.fixed.sorted, h.fixed.inputs, h.fixed.tp, h.fixed.ts, h.fixed.out_tp⟩,
-      h.state, h.keeps, h.output, h.ht₀.trans hnx.1, h.hτ.trans hnx.1, h.seq, h3, ?_, h.allowed, ?_, .inr ⟨d.begun, nw, rfl, rfl, h1, hnx.2.1.ge, ?_, ?_, ?_, ?_⟩⟩
-    · rw [hdone]
-      rcases hnx.2.2 with h0 | h0
-      · have h7 := h.pos
-        have : done inp d = 0 := by rw [hpos, h0, cnt_zero]
-        rw [this] at h7 ⊢; exact At.zero h7
-      · show At _ _ _ nx.val _
-        rw [h0]; exact h.pos
-    · intro m hm
-      rcases Nat.lt_succ_iff_lt_or_eq.1 hm with hm | rfl
-      · exact h.right m hm
-      · exact h5
-    · show nx.val ≤ nw.val
-      rw [hnx.2.1, h1]; exact timeAt_mono inp (Nat.sub_le _ _)
-    · intro ht
-      have ht : tick = false := by simpa using ht
-      exact ⟨fun hh => (by rw [h4.2 hh] at ht; cases ht), h6 ht⟩
-    · intro ht hh
-      have ht : tick = true := by simpa using ht
-      exact absurd (h4.1 ht) hh
-    · have hor : (!tick) = true ∨ (inp d.begun).isTick := by
-        cases tick with
-        | true => exact .inr (h4.1 rfl)
-        | false => exact .inl rfl
-      show d.outs.map stamp = _ ++ (List.map _ (List.range' _ (nx.val - _)) ++ if (!tick) = true ∨ _ then _ else _)
-      rw [if_pos hor, hnx.2.1, Nat.sub_self, hstamps]; simp
+  · rcases turn_next hS hres h hidle stops with ⟨enf', h1, h2, -⟩ | hs
+    · exact .inl ⟨_, _, _, _, _, h1, h2⟩
+    · exact .inr hs
   · -- a step of the entry begun last
     rcases h.phase with ⟨-, h1, -⟩ | ⟨n, t, hn, hnow, ht, hprev, hle, hre, hnre, hst⟩
     · exact absurd (fun t ht => by rw [h1] at ht; cases ht) hidle
     have hbeg : d.begun - 1 = n := by omega
     have hτle : timeAt inp n ≤ (logTrace M E sg inp hinp).τ (done inp d) := now_le (M := M) (E := E) (sg := sg) (hinp := hinp) hn fun hr => (hre hr).1
     have hfail : ∀ e, EnfflashCore.Stop e → outcome (enforcer.Enforcer.step H.key constant H.row H.calls d.enf H.funs) = .error (.failed (some e)) →
-        ∃ s, turn H inp d = .error s ∧ StopOk sg c inp s := by
+        ∃ s, turn H c stops inp d = .error s ∧ StopOk sg c inp s := by
       intro e he hr
       refine ⟨.failed (some e), ?_, e, he, rfl⟩
       unfold turn; rw [hr]
     have hover : (d.enf.react = true ∨ (inp n).isTick) → σ.len = 2 ^ 63 - 1 →
         outcome (enforcer.Enforcer.step H.key constant H.row H.calls d.enf H.funs) = .ok (.Err .Overflow, d.enf) →
-        ∃ s, turn H inp d = .error s ∧ StopOk sg c inp s := by
+        ∃ s, turn H c stops inp d = .error s ∧ StopOk sg c inp s := by
       intro hl hlen hr
       refine ⟨.refused (d.begun - 1) .Overflow, ?_, ?_⟩
       · unfold turn; rw [hr]
@@ -335,7 +408,7 @@ theorem turn_inv (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (lo
       rcases hp with ⟨rfl, hov⟩ | ⟨o, e, k, nx, rfl, hnx, hfix, ho1, ho2, hp⟩
       · exact .inr (hover hleft hov hr)
       left
-      have hturn : turn H inp d = .ok { d with enf := { d.enf with engine := e, output := k, next := nx }, outs := d.outs ++ [(d.begun - 1, o)] } := by
+      have hturn : turn H c stops inp d = .ok { d with enf := { d.enf with engine := e, output := k, next := nx }, outs := d.outs ++ [(d.begun - 1, o)] } := by
         unfold turn; rw [hr]
       have hstamps : (d.outs ++ [(d.begun - 1, o)]).map stamp = (List.range n).flatMap (due inp) ++
           ((List.range' (timeAt inp (n - 1)) (nx.val - timeAt inp (n - 1))).map (n, true, ·) ++
@@ -354,7 +427,7 @@ theorem turn_inv (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (lo
         ⟨n, t, hn, hnow, ht, by omega, by omega, hre, fun h1 h2 => by rcases hleft with h | h; exacts [(by rw [h] at h1; cases h1), absurd h h2], hstamps⟩
       rcases hp with ⟨hi, hk, hnu, hc1, hc2, τ', hτ', hst'⟩ | ⟨hi, hk, s', C, N, hnu, hst', hcmd⟩
       · refine ⟨_, xs, σ, d.enf.next.val + 1, τ', hturn, hfix, hst', h.keeps, by rw [show k = d.enf.output from hk]; exact h.output, hnx.ge, by
-          show τ' ≤ nx.val; omega, ?_, h.received, ?_, ?_, h.right, .inr hphase⟩
+          show τ' ≤ nx.val; omega, ?_, h.received, ?_, ?_, h.right, .inr hphase, h.top⟩
         · rw [points_snoc, h.seq]; simp [ho2, hi]
         · show At (algo M E sg l X Cau Sup inp) _ (done inp d) nx.val (some (xs, done inp d), σ)
           rw [hnx]
@@ -390,7 +463,7 @@ theorem turn_inv (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (lo
           have hlen := (OnLoaded.len_snoc h.seq hs').1
           rw [← hlen] at hst'
           refine ⟨_, s', σ', d.enf.next.val + 1, d.enf.next.val, hturn, hfix, hst', hW, by rw [hlen]; exact hk, hnx.ge, by
-            show _ ≤ nx.val; omega, ?_, h.received, ?_, ?_, h.right, .inr hphase⟩
+            show _ ≤ nx.val; omega, ?_, h.received, ?_, ?_, h.right, .inr hphase, h.top⟩
           · rw [snoc_seq h.seq hs', points_snoc]
             simp only [ho1, ho2, hi, Bool.not_true, Bool.or_true, if_true]
             rw [hpt]; simp
@@ -422,10 +495,10 @@ theorem turn_inv (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (lo
           (hnext ▸ h.hτ) (hnext ▸ h.ht₀) hD) with ⟨r, -, hr, hp⟩ | ⟨e, he, hr⟩
       swap
       · exact .inr (hfail e he hr)
-      rcases hp with ⟨rfl, hov⟩ | ⟨o, e, k, es, rfl, hfix, ho1, ho2, hk, s', C, N, hmu, hst', hcmd⟩
+      rcases hp with ⟨rfl, hov⟩ | ⟨o, e, k, es, rfl, hfix, ho1, ho2, -, hk, s', C, N, hmu, hst', hcmd⟩
       · exact .inr (hover (.inl hreact) hov hr)
       left
-      have hturn : turn H inp d = .ok { d with enf := { d.enf with engine := e, output := k, events := es, react := false }, outs := d.outs ++ [(d.begun - 1, o)] } := by
+      have hturn : turn H c stops inp d = .ok { d with enf := { d.enf with engine := e, output := k, events := es, react := false }, outs := d.outs ++ [(d.begun - 1, o)] } := by
         unfold turn; rw [hr]
       have h7 := h.pos
       rw [hdone, hnext, ← hτn] at h7
@@ -457,7 +530,7 @@ theorem turn_inv (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (lo
         unfold done; dsimp only
         rw [if_neg (by simp), hn, cnt_ev hntick]
       refine ⟨_, s', σ', t.val, t.val, hturn, hfix, hst', hS.keepMu _ _ _ _ _ _ _ h.keeps hmu, by rw [hlen]; exact hk, hnext.symm ▸ le_rfl, hnext.symm ▸ le_rfl,
-        ?_, h.received, ?_, ?_, h.right, .inr ⟨n, t, hn, hnow, ht, hprev, hle, fun h => (by cases h), fun _ _ => hnext, ?_⟩⟩
+        ?_, h.received, ?_, ?_, h.right, .inr ⟨n, t, hn, hnow, ht, hprev, hle, fun h => (by cases h), fun _ _ => hnext, ?_⟩, h.top⟩
       · rw [snoc_seq h.seq hs', points_snoc]
         simp only [ho1, ho2, Bool.not_false, Bool.true_or, if_true, hbeg]
         rw [if_neg (by simp), hpt]

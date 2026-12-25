@@ -142,4 +142,46 @@ def coll.Agenda.take {T : Type} (a : coll.Agenda T) (time : Std.U64) :
   if h : (a time).length ≤ Usize.max then ok (.from (a time) h, Function.update a time [])
   else fail .maximumSizeExceeded
 
+/-! ### For the state file (`save.rs`): the contents as lists
+
+The elements of the collection, each once, in some order: the Rust functions sort them, which only
+makes the file the same for the same state; no theorem uses the order. -/
+
+/-- `l` as a vector, if it is not too long. -/
+def ofList {T : Type} (l : List T) : Result (alloc.vec.Vec T) :=
+  if h : l.length ≤ Usize.max then ok (.from l h) else fail .maximumSizeExceeded
+
+/-- A finite set as a list; a panic if it is infinite (the collections are finite). -/
+def listOf {T : Type} (s : _root_.Set T) : Result (alloc.vec.Vec T) :=
+  if hf : s.Finite then ofList hf.toFinset.toList else fail .panic
+
+def coll.Rows.sorted (_ : coll.Key R) (s : coll.Rows R) : Result (alloc.vec.Vec R) := ofList s.toList
+def coll.Set.sorted (_ : coll.Key R) (s : coll.Set R) : Result (alloc.vec.Vec R) := listOf s
+/-- The rows with a number, and the number. -/
+def coll.Counts.sorted (_ : coll.Key R) (c : coll.Counts R) : Result (alloc.vec.Vec (R × Std.U64)) :=
+  listOf {p | c p.1 = some p.2}
+/-- The times with rows, each with its rows in order. -/
+def coll.Schedule.entries (_ : coll.Key R) (s : coll.Schedule R) :
+    Result (alloc.vec.Vec (Std.U64 × alloc.vec.Vec R)) :=
+  if hf : {t | s t ≠ []}.Finite then
+    if h : ∀ t, (s t).length ≤ Usize.max then
+      ofList (hf.toFinset.toList.map fun t => (t, alloc.vec.Vec.from (s t) (h t)))
+    else fail .maximumSizeExceeded
+  else fail .panic
+/-- The times with something planned. -/
+def coll.Agenda.times {T : Type} (a : coll.Agenda T) : Result (alloc.vec.Vec Std.U64) := listOf {t | a t ≠ []}
+def coll.Agenda.at {T : Type} (a : coll.Agenda T) (time : Std.U64) : Result (Slice T) :=
+  if h : (a time).length ≤ Usize.max then ok (.from (a time) h) else fail .maximumSizeExceeded
+def coll.Map.sorted_keys {K T : Type} (_ : coll.Key K) (m : coll.Map K T) : Result (alloc.vec.Vec K) :=
+  ofList (m.map (·.1))
+def coll.Map.find {K T : Type} (_ : coll.Key K) (_ : core.clone.Clone T) (m : coll.Map K T) (k : K) :
+    Result (Option T) := ok (m.lookup k)
+def coll.MapKRows.rows_at {K : Type} (_ : coll.Key K) (_ : coll.Key R) (m : coll.Map K (coll.Rows R)) (k : K) :
+    Result (alloc.vec.Vec R) := ofList (((m.lookup k).map Finset.toList).getD [])
+/-- The rows of `v`, in some order (the Rust function sorts them, so that equal rows are together;
+`save.rs` is right in either case). -/
+def coll.sorted_rows (_ : coll.Key R) (v : alloc.vec.Vec R) : Result (alloc.vec.Vec R) := ok v
+def coll.MapKVec.vec_at {K : Type} (_ : coll.Key K) (_ : core.clone.Clone R) (m : coll.Map K (alloc.vec.Vec R))
+    (k : K) : Result (alloc.vec.Vec R) := ok ((m.lookup k).getD (alloc.vec.Vec.new R))
+
 end

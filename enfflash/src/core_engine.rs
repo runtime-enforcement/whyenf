@@ -145,6 +145,16 @@ impl CoreEngine {
         eprintln!("===============================");
     }
 
+    /// `--state`: the state, if the steps of the last time-point are all done. It takes the engine,
+    /// which `save` changes: nothing goes on with it.
+    pub fn save(self) -> Option<Vec<u8>> { enfflash_core::save::save(self.enforcer) }
+
+    /// `--state`: read the state `b` into this engine, just made; false if it cannot be one of the program.
+    pub fn restore(&mut self, b: &[u8]) -> bool { enfflash_core::restore::restore(&mut self.enforcer, b).is_some() }
+
+    /// `--state`: why the Python functions keep data of their own, if they do.
+    pub fn own_state(&self) -> Option<String> { self.functions.functions.own_state() }
+
     /// Whether the steps of the last time-point are all done (for `--state`).
     pub fn idle(&self) -> bool { self.enforcer.idle() }
 

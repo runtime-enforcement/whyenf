@@ -198,6 +198,62 @@ fn from_py(obj: &Bound<PyAny>, t: Ty) -> Result<Value, (String, bool)> {
     }
 }
 
+/// `Functions::own_state`, in Python.
+const OWN_STATE: &str = r#"
+import dis, re, types
+_FIXED = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, type, re.Pattern,
+          int, float, complex, str, bytes, bool, type(None), range, type(Ellipsis))
+
+def _fixed(v):
+    if isinstance(v, (tuple, frozenset)):
+        return all(_fixed(x) for x in v)
+    if isinstance(v, types.MappingProxyType):
+        return all(_fixed(k) and _fixed(x) for k, x in v.items())
+    return isinstance(v, _FIXED)
+
+def _rebinds(code):
+    for i in dis.get_instructions(code):
+        if i.opname in ('STORE_GLOBAL', 'DELETE_GLOBAL'):
+            return i.argval
+    for c in code.co_consts:
+        if isinstance(c, types.CodeType):
+            g = _rebinds(c)
+            if g is not None:
+                return g
+    return None
+
+def _code(v):
+    if isinstance(v, (staticmethod, classmethod)):
+        v = v.__func__
+    if isinstance(v, property):
+        return [f.__code__ for f in (v.fget, v.fset, v.fdel) if isinstance(f, types.FunctionType)]
+    return [v.__code__] if isinstance(v, types.FunctionType) else []
+
+def own_state(m):
+    for k, v in vars(m).items():
+        if k.startswith('__'):
+            continue
+        if not _fixed(v):
+            return f"the global '{k}' is a {type(v).__name__}, which can change"
+    for k, v in vars(m).items():
+        if isinstance(v, types.FunctionType) and v.__module__ == m.__name__:
+            g = _rebinds(v.__code__)
+            if g is not None:
+                return f"the function '{k}' changes the global '{g}'"
+        # the classes of the module: their attributes are shared by every call
+        if isinstance(v, type) and v.__module__ == m.__name__:
+            for a, x in vars(v).items():
+                if a.startswith('__'):
+                    continue
+                for c in _code(x):
+                    g = _rebinds(c)
+                    if g is not None:
+                        return f"the method '{k}.{a}' changes the global '{g}'"
+                if not _code(x) and not isinstance(x, (staticmethod, classmethod, property)) and not _fixed(x):
+                    return f"the attribute '{k}.{a}' is a {type(x).__name__}, which can change"
+    return None
+"#;
+
 /// What the Python functions need of the compiled program: the `--func` file as it is, the
 /// functions (`fun`, the built-ins' Python versions among them) and the table functions (`tfun`).
 /// The tool takes the user's functions from the file by name; it uses the bodies only for the
@@ -218,6 +274,8 @@ pub struct Functions {
     /// The types of the functions, and of the columns of the table functions (`Efc/Types.lean`).
     types: NameMap<FunTypes>,
     columns: NameMap<Vec<Ty>>,
+    /// The user's module (the `--func` file), if it was loaded.
+    module: Option<Py<PyAny>>,
     /// Called with the arguments in order.
     scalar: NameMap<Py<PyAny>>,
     table: NameMap<Py<PyAny>>,
@@ -243,6 +301,7 @@ impl Functions {
         let users = program.funs.iter().any(|fd| !builtin(fd) && called(fd)) || !program.tables.is_empty();
         let mut scalar = NameMap::default();
         let mut table = NameMap::default();
+        let mut user = None;
         Python::with_gil(|py| {
             // The tool's module.
             let mut src = String::new();
@@ -289,8 +348,9 @@ impl Functions {
             for td in &program.tables {
                 table.insert(td.name, get(td.name, "table function", 1));
             }
+            user = Some(module.into_any().unbind());
         });
-        Functions { types, columns, scalar, table }
+        Functions { types, columns, module: user, scalar, table }
     }
 
     pub fn call(&self, name: Name, args: &[Value]) -> Value {
@@ -339,6 +399,18 @@ impl Functions {
                 if declared { stop(&format!("the Python function {} returned {}; the signature declares {}", name, m, ret.name())) }
                 stop(&format!("the Python function {} returned {}", name, m))
             })
+        })
+    }
+
+    /// Whether the Python functions keep data of their own, which a state file would not hold: a global
+    /// of the user's module that is a mutable object, or a function that rebinds a global. `None` if
+    /// neither is found; data hidden elsewhere (default arguments, closures, files, other modules) is not.
+    pub fn own_state(&self) -> Option<String> {
+        let module = self.module.as_ref()?;
+        Python::with_gil(|py| {
+            let check = PyModule::from_code_bound(py, OWN_STATE, "ef_own_state.py", "ef_own_state").ok()?;
+            let r = check.getattr("own_state").ok()?.call1((module.bind(py),)).ok()?;
+            r.extract::<Option<String>>().ok().flatten()
         })
     }
 

@@ -107,7 +107,7 @@ theorem begin_ret {enf : enforcer.Enforcer V Row}
       (∃ why, r = (.Err why, enf) ∧ why ≠ .Overflow ∧ why ≠ .Pending ∧ (inp n).wrong sg c) ∨
       ∃ (nw nx : U64) (k : I64) (es : alloc.vec.Vec (U32 × Row)) (tick : Bool),
         r = (.Ok (), { enf with now := some nw, received := k, events := es, next := nx, react := !tick }) ∧
-        nw.val = timeAt inp n ∧ nx = enf.now.getD nw ∧ k.val = (n + 1 : ℕ) ∧
+        nw.val = timeAt inp n ∧ nw.val < 2 ^ 63 ∧ nx = enf.now.getD nw ∧ k.val = (n + 1 : ℕ) ∧
         (tick = true ↔ (inp n).isTick) ∧ ¬ (inp n).wrong sg c ∧
         (tick = false → {x | x ∈ pairs G.cells es.val} = inSet M E sg l inp n) := by
   have hR : Rowlike H.row G.cells := hc ▸ OnLoaded.rowlike_host H
@@ -131,11 +131,11 @@ theorem begin_ret {enf : enforcer.Enforcer V Row}
     · rintro ⟨m, args, hm, h1, h2⟩
       obtain ⟨e, he, hb, rfl⟩ := (hmem _ _).1 hm
       exact ⟨e, he, (wrong_iff hds h32).2 ⟨m, hb, h1, h2⟩⟩
-  rintro r (⟨rfl, hov⟩ | ⟨why, rfl, h1, h2, hw⟩ | ⟨nw, nx, k, es, tick, rfl, h1, h2, h3, h4, h5, h6⟩)
+  rintro r (⟨rfl, hov⟩ | ⟨why, rfl, h1, h2, hw⟩ | ⟨nw, nx, k, es, tick, rfl, h1, h1', h2, h3, h4, h5, h6⟩)
   · refine .inl ⟨rfl, ?_⟩
     omega
   · exact .inr (.inl ⟨why, rfl, h1, h2, hwrong.1 hw⟩)
-  refine .inr (.inr ⟨nw, nx, k, es, tick, rfl, h1, h2, by rw [h3]; push_cast; rfl, ?_, ?_, fun ht => ?_⟩)
+  refine .inr (.inr ⟨nw, nx, k, es, tick, rfl, h1, h1', h2, by rw [h3]; push_cast; rfl, ?_, ?_, fun ht => ?_⟩)
   · rw [h4]
     unfold Entry.isTick
     rw [← hevs, utf8_tick]

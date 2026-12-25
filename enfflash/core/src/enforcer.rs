@@ -51,28 +51,28 @@ pub struct Enforcer<V, R> {
     pub program: Program<V>,
     pub engine: Engine<V, R>,
     pub names: Vec<Vec<u8>>,
-    hidden: Vec<bool>,
+    pub(crate) hidden: Vec<bool>,
     /// All false between steps (`commands`).
-    seen: Vec<bool>,
+    pub(crate) seen: Vec<bool>,
     /// What each name of the log is, sorted by name.
-    inputs: Vec<(Vec<u8>, Input)>,
+    pub(crate) inputs: Vec<(Vec<u8>, Input)>,
     /// The numbers of `tp`, `ts` and `_tp`, if the program reads them.
-    tp: Option<u32>,
-    ts: Option<u32>,
-    out_tp: Option<u32>,
+    pub(crate) tp: Option<u32>,
+    pub(crate) ts: Option<u32>,
+    pub(crate) out_tp: Option<u32>,
     /// The largest time so far; the number of entries taken, and of output time-points.
-    now: Option<u64>,
-    received: i64,
-    output: i64,
+    pub(crate) now: Option<u64>,
+    pub(crate) received: i64,
+    pub(crate) output: i64,
     /// The entry in progress: its events for the reaction (with `tp` and `ts`), the next time
     /// unit of a proactive step (up to `now`, excluded), and whether the reaction is to come.
     /// Nothing is in progress when `next` is `now` and `react` is false.
-    events: Vec<(u32, R)>,
-    next: u64,
-    react: bool,
+    pub(crate) events: Vec<(u32, R)>,
+    pub(crate) next: u64,
+    pub(crate) react: bool,
     /// `finish_step`: the last time unit, once computed.
     #[cfg(feature = "runtime")]
-    last: Option<u64>,
+    pub(crate) last: Option<u64>,
 }
 
 const MAX: u64 = 9223372036854775807;

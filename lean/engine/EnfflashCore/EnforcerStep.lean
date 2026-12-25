@@ -231,7 +231,7 @@ theorem begin_spec {self : enforcer.Enforcer V R} (h : Fixed G names kind tp ts 
         ∃ e ∈ evs.val, WrongEv G.cells kind (nm e) (rw' e)) ∨
       ∃ (nw nx : U64) (k : I64) (es : alloc.vec.Vec (U32 × R)) (tick : Bool),
         r = (.Ok (), { self with now := some nw, received := k, events := es, next := nx, react := !tick }) ∧
-        nw.val = max ((self.now.map (·.val)).getD 0) time.val ∧ nx = self.now.getD nw ∧ k.val = self.received.val + 1 ∧
+        nw.val = max ((self.now.map (·.val)).getD 0) time.val ∧ nw.val < 2 ^ 63 ∧ nx = self.now.getD nw ∧ k.val = self.received.val + 1 ∧
         (tick = true ↔ ∃ e, evs.val = [e] ∧ nm e = tickBytes) ∧
         (∀ e ∈ evs.val, ¬ WrongEv G.cells kind (nm e) (rw' e)) ∧
         (tick = false → ∀ x, x ∈ pairs G.cells es.val ↔ x ∈ builtinEv tp (intV self.received.val) ∨
@@ -289,9 +289,9 @@ theorem begin_spec {self : enforcer.Enforcer V R} (h : Fixed G names kind tp ts 
     | none => exact ret_ok.2 rfl
     | some t => exact ret_ok.2 rfl
   refine rgo_if (fun ht => ret_ok.2 (.inr (.inr ?_))) (fun ht => ?_)
-  · exact ⟨nw, nx, k, es, tick, by simp, hnw, hnx, hk, htick, hgood, fun h => by rw [ht] at h; cases h⟩
+  · exact ⟨nw, nx, k, es, tick, by simp, hnw, by omega, hnx, hk, htick, hgood, fun h => by rw [ht] at h; cases h⟩
   · refine (builtin_spec hC hR _ _ _).bind fun e₁ he₁ => rgo rfl ((builtin_spec hC hR _ _ _).bind fun e₂ he₂ => ret_ok.2 (.inr (.inr ?_)))
-    refine ⟨nw, nx, k, e₂, tick, by simp, hnw, hnx, hk, htick, hgood, fun _ x => ?_⟩
+    refine ⟨nw, nx, k, e₂, tick, by simp, hnw, by omega, hnx, hk, htick, hgood, fun _ x => ?_⟩
     rw [he₂, he₁, hcast_val nw hmax, h.tp, h.ts]
     simp only [List.mem_append]
     have : x ∈ pairs G.cells es.val ↔ ∃ e ∈ evs.val, x.2 = G.cells (rw' e) ∧ ∃ k, kind (nm e) (.Event (some x.1) k) := by
@@ -323,7 +323,7 @@ variable {G : Setup R V} {names : List (List U8)} {kind : List U8 → enforcer.I
 def CommandsAre (G : Setup R V) (names : List (List U8)) (D C N : Set (U32 × List V)) (o : enforcer.Out R) : Prop :=
   Lists G.cells (names.map fun n => decide (OwnName n)) (C \ D) o.cause.val ∧
     Lists G.cells (names.map fun n => decide (OwnName n)) ((N ∩ D) \ C) o.suppress.val ∧
-    ∀ x ∈ C ∪ N, ∃ r, G.cells r = x.2
+    (∀ x ∈ C ∪ N, ∃ r, G.cells r = x.2) ∧ o.cause.val.Nodup ∧ o.suppress.val.Nodup
 
 /-- `commands` after a step of the engine. -/
 theorem commands_after (hR : Rowlike I G.cells) {self : enforcer.Enforcer V R} (h : Fixed G names kind tp ts otp self)
@@ -340,7 +340,7 @@ theorem commands_after (hR : Rowlike I G.cells) {self : enforcer.Enforcer V R} (
   rw [← h.hidden]
   refine (commands_spec K C I hR.inj self time pro ins G.kinds.length h.seen (by rw [h.hidden, List.length_map, h.len])
     hI.lens hI.inRange fun x hx => hI.listed x ?_).mono fun r hr =>
-    ⟨hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2.1, hr.2.2.2.2.2, hrows⟩
+    ⟨hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2.1, hr.2.2.2.2.2.1, hrows, hr.2.2.2.2.2.2⟩
   rcases hx with hx | hx
   · exact .inl (.inr hx)
   · exact .inr hx
@@ -394,7 +394,7 @@ theorem step_react {self : enforcer.Enforcer V R} (h : Fixed G names kind tp ts 
     Ret (enforcer.Enforcer.step K C I J self funs) fun r =>
       (r = (.Err .Overflow, self) ∧ len = 2 ^ 63 - 1) ∨ ∃ o e k es, r = (.Ok (some o), { self with engine := e, output := k, events := es, react := false }) ∧
         Fixed G names kind tp ts otp { self with engine := e, output := k, events := es, react := false } ∧
-        o.time = t ∧ o.proactive = false ∧ k.val = (len + 1 : ℕ) ∧ ∃ s' C N, Ext.mu X s len t.val D = some (s', C, N) ∧
+        o.time = t ∧ o.proactive = false ∧ o.inserted = false ∧ k.val = (len + 1 : ℕ) ∧ ∃ s' C N, Ext.mu X s len t.val D = some (s', C, N) ∧
           StateIs G t.val t.val (len + 1) s' e ∧
           CommandsAre G names {x | x ∈ pairs G.cells self.events.val ∨ x ∈ builtinEv otp (intV len)} C N o := by
   obtain ⟨pr, en, nms, hid, se, inp, tp', ts', otp', now, rec, out, evts, nx0, rct⟩ := self
@@ -416,7 +416,7 @@ theorem step_react {self : enforcer.Enforcer V R} (h : Fixed G names kind tp ts 
   refine (commands_after K hR hfix hst' t false false).bind ?_
   rintro ⟨o, self'⟩ ⟨hs, h₁, h₂, h₃, h₄⟩
   dsimp only at hs h₁ h₂ h₃ h₄ ⊢; subst hs
-  refine ret_ok.2 (.inr ⟨o, e, k, _, rfl, hfix, h₁, h₂, by rw [hk, hlen]; push_cast; rfl, s', C', N, hmu, hst', ?_⟩)
+  refine ret_ok.2 (.inr ⟨o, e, k, _, rfl, hfix, h₁, h₂, h₃, by rw [hk, hlen]; push_cast; rfl, s', C', N, hmu, hst', ?_⟩)
   rw [hC', hN, hin] at h₄
   convert h₄ using 1
   ext x; rw [← mem_pairs, hevs, List.mem_append]; rfl

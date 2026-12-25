@@ -11,26 +11,26 @@ const SCAN_MAX: usize = 8;
 #[cfg_attr(feature = "runtime", derive(Debug, Clone))]
 pub struct Table<V, R> {
     /// The number of columns.
-    width: usize,
-    rows: Rows<R>,
+    pub(crate) width: usize,
+    pub(crate) rows: Rows<R>,
     /// The rows by the value of each column; empty if there are few rows, or if the
     /// table is never indexed.
-    index: Vec<Buckets<V, R>>,
+    pub(crate) index: Vec<Buckets<V, R>>,
     /// Index the rows if there are more than this.
-    scan_max: usize,
+    pub(crate) scan_max: usize,
     /// If present, the rows are the active ones of this window.
-    window: Option<Window<R>>,
+    pub(crate) window: Option<Window<R>>,
     /// Incremented whenever the rows change.
-    version: u64,
+    pub(crate) version: u64,
     /// The number of times a row was added.  It bounds that of the rows and
     /// observations, so that the proofs need not assume that these can be counted.
-    added: usize,
+    pub(crate) added: usize,
     /// Whether the rows have changed since the last call of `take_changed`.
-    changed: bool,
+    pub(crate) changed: bool,
     /// If present, how to return to the checkpoint.
-    journal: Option<Stack<Change<R>>>,
+    pub(crate) journal: Option<Stack<Change<R>>>,
     /// What each reader has yet to see.
-    feeds: Vec<Feed<R>>,
+    pub(crate) feeds: Vec<Feed<R>>,
 }
 
 /// A modification of a table.

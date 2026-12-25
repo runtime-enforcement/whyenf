@@ -15,17 +15,17 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "runtime", serde(bound(deserialize = "R: Key + Deserialize<'de>")))]
 pub struct Window<R> {
     /// The bounds `[a, b]` of the window; no `b` means no upper bound.
-    a: u64,
-    b: Option<u64>,
-    now: u64,
+    pub(crate) a: u64,
+    pub(crate) b: Option<u64>,
+    pub(crate) now: u64,
     /// Number of observations in the window, for each row that has any.
-    active: Counts<R>,
+    pub(crate) active: Counts<R>,
     /// Observations that are too recent, by the time at which they enter.
-    entering: Schedule<R>,
+    pub(crate) entering: Schedule<R>,
     /// Observations that have not left the window, by the time at which they do.
-    leaving: Schedule<R>,
+    pub(crate) leaving: Schedule<R>,
     /// The rows observed since the last call of `advance`.
-    latest: Set<R>,
+    pub(crate) latest: Set<R>,
 }
 
 /// A modification of a window, recorded to be undone.

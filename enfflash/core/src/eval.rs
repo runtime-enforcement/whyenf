@@ -58,7 +58,7 @@ pub enum Relation<V, R> {
 /// The values of some variables.
 #[cfg_attr(feature = "runtime", derive(Debug, Clone, serde::Serialize, serde::Deserialize))]
 pub struct Env<V> {
-    vars: Vec<(u32, V)>,
+    pub(crate) vars: Vec<(u32, V)>,
 }
 
 impl<V: Key> Env<V> {

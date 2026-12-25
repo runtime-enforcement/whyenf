@@ -411,4 +411,27 @@ inductive table.Scan (R : Type) where
 structure load.Code (Self : Type) where
   read : Slice Std.U8 → Std.Usize → Result (Option (Self × Std.Usize))
 
+/-- [enfflash_core::save::View]
+    Source: 'src/save.rs', lines 28:0-28:64
+    Visibility: public -/
+@[discriminant isize]
+inductive save.View where
+| Int : Std.I64 → save.View
+| Str : alloc.vec.Vec Std.U8 → save.View
+| Float : Std.U64 → save.View
+| Bool : Bool → save.View
+
+/-- Trait declaration: [enfflash_core::save::Inspect]
+    Source: 'src/save.rs', lines 32:0-34:1
+    Visibility: public -/
+structure save.Inspect (Self : Type) where
+  view : Self → Result save.View
+
+/-- [enfflash_core::save::Texts]
+    Source: 'src/save.rs', lines 37:0-37:52
+    Visibility: public -/
+structure save.Texts (V : Type) where
+  «at» : coll.Map V Std.U64
+  all : alloc.vec.Vec V
+
 end enfflash_core

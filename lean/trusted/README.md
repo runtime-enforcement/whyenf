@@ -22,6 +22,11 @@ function ends (`Reports`), and does not cover running out of memory. That a numb
 when a call fails with `integerOverflow` or `maximumSizeExceeded` is how Aeneas and `Collections.lean` define these two
 errors; the theorem does not say it.
 
+**Stopping and resuming (`--state`).** A run may be stopped between two entries of the log and resumed from the state
+file, any number of times (`stops`). All of the above holds for every such run, with one trace for all of them, and its
+outputs are those of the run that is never stopped (`SameOutputs`), as long as neither has ended with a failure. A state
+file that the tool wrote is never refused. Saving and resuming can fail only because a number or a size is beyond 64 bits.
+
 "The compiler accepts" is `Efc.Compiles` (`../compiler/Efc/Export.lean`); its checks need not be read, as the theorem
 holds whatever they accept. The compiler gives the program as two blocks of bytes (`Compiled`). The tool of the theorem
 starts from what the Rust functions of `enfflash/core/src/load.rs` read from these bytes, and the theorem also says that
@@ -48,8 +53,11 @@ the names, functions, comparisons, aggregation operators and events in the secon
 4. **Empty time-points that the engine inserts are not printed**: the tool prints "nothing to do proactively", as when it
    inserts none. For `A(x) IMPLIES (NEXT (NOT C(x)) AND NEXT NEXT NEXT B(x))` it can show `B(1)` two time-points after
    `A(1)` instead of three, because an inserted one is not shown. So with `NEXT` or `PREV` a correct output can look wrong.
-5. **The end of a log and `--state` are not covered**: logs are infinite here. (The output for a finite log, up to its last
-   entry, is that for any infinite log that begins with it.)
+5. **The end of a log is not covered**: logs are infinite here. (The output for a finite log, up to its last entry, is that
+   for any infinite log that begins with it.) For `--state` it is trusted that the bytes read are the bytes written (the
+   header, the checksum and the file system), that a file is used only with the policy, signature, Python file and options
+   it was written with (the digest), and that the resumed run gets the log from the next entry on. Not covered are files
+   not written by the tool, and Python functions that keep data of their own.
 6. **Smaller points.** Rows have one fixed order in the Lean model of the collections and varying orders in Rust; that
    this makes no difference is not proved. The tool may change more than needed. Days, months and years are fixed
    numbers of seconds. The compiler refuses integer constants beyond 64 bits, functions, aggregations and events with
@@ -62,21 +70,22 @@ Start with `Enforces` at the end of `Enforces.lean` and follow the names back. I
 
 | file | lines | |
 |---|---|---|
-| **What the theorem claims** | **517** | |
+| **What the theorem claims** | **530** | |
 | `Traces.lean` | 40 | events, traces |
 | `MFOTL.lean` | 137 | the logic: formulas, and when a trace satisfies them |
 | `Syntax.lean` | 122 | the policy's syntax tree, and the signature |
 | `Policy.lean` | 93 | which formula a policy stands for |
-| `Enforces.lean` | 125 | what is assumed of the functions; the log; the output; the statement |
-| **How the tool is described** | **305** | written by hand to match the Rust code |
+| `Enforces.lean` | 138 | what is assumed of the functions; the log; the output; the statement |
+| **How the tool is described** | **370** | written by hand to match the Rust code |
 | `Program.lean` | 37 | what the compiler gives: the program as bytes, and what its numbers stand for |
-| `Engine.lean` | 106 | what the tool reads from the bytes, and its loop |
-| `CollectionTypes.lean`, `Collections.lean` | 162 | what the Rust collections do |
+| `Engine.lean` | 135 | what the tool reads from the bytes, and its loop, with stopping and resuming |
+| `CollectionTypes.lean`, `Collections.lean` | 198 | what the Rust collections do |
 
-Total: 822 lines. The statement also names the enforcer that Aeneas translates from Rust
+Total: 900 lines. The statement also names the enforcer that Aeneas translates from Rust
 (`../engine/EnfflashCore/Extracted/`): about 80 lines of its types are worth reading (`coll.Key`, `Tuple`, `Functions`,
-the types of `load`, `engine.Engine`, and of `enforcer`: `Event`, `Refusal`, `Out`, `Enforcer`); its functions are not. Nor
-is what the compiler writes into the two blocks (`../compiler/Efc/Encode.lean`): if it were wrong, the proof would fail.
+the types of `load`, `save.Inspect` and `save.View`, `engine.Engine`, and of `enforcer`: `Event`, `Refusal`, `Out`,
+`Enforcer`); its functions are not. Nor is what the compiler writes into the two blocks (`../compiler/Efc/Encode.lean`):
+if it were wrong, the proof would fail.
 
 ## Trusted code outside this folder
 
@@ -84,10 +93,10 @@ is what the compiler writes into the two blocks (`../compiler/Efc/Encode.lean`):
   `Formula.lean`), and the Python text of the functions, 110 (in `Compile.lean`, "Declarations"). Also that
   `compileExport` (`Export.lean`) runs `compileWith`, which `Compiles` is about, and that `compileBytes` (`FFI.lean`)
   puts the two blocks unchanged, each after its length, into what the tool gets.
-- **Rust and C, 1587 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 235; the end
+- **Rust and C, 1657 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 266; the end
   of `core/src/engine.rs` (from line 864) 8, and `finish_step` in `core/src/enforcer.rs` 9 (the steps after a finite
-  log); in `src/` `functions.rs` 313, `lean_ffi.rs` 113, `core_engine.rs` 174, `main.rs` 188, `ast.rs` 110,
-  `core_state.rs` 97, `output.rs` 79, `fast_log.rs` 77, `log_parser.lalrpop` 72, `names.rs` 39, `stop.rs` 11;
+  log); in `src/` `functions.rs` 374, `lean_ffi.rs` 124, `core_engine.rs` 177, `main.rs` 177, `ast.rs` 110,
+  `core_state.rs` 72, `output.rs` 79, `fast_log.rs` 77, `log_parser.lalrpop` 72, `names.rs` 39, `stop.rs` 11;
   `lean/shim.c` 29, `build.rs` 31 (of these, about 20 lines are `--complexity`, an estimate that no theorem covers).
   Of them, the errors that depend on the data (`functions.rs`, `stop.rs`, and the reading of the log's arguments in
   `core_engine.rs`) take about 170, with `lean/compiler/Efc/Types.lean` (36 lines), which writes the types they use.
@@ -101,6 +110,10 @@ is what the compiler writes into the two blocks (`../compiler/Efc/Encode.lean`):
   makes the constants (`constant` in `Engine.lean`); `lean_ffi.rs` turns the bytes of names into strings, and the
   comparisons and operators into the tool's types; and it reads the third and fourth blocks, the Python declarations
   and the types for the errors, which the theorem does not mention.
+  For `--state`, `core/src/save.rs` and `core/src/restore.rs`, which write and read the state, are translated and proved.
+  Trusted are `core_state.rs`, which puts these bytes into the file and takes them out; that `core_engine.rs` saves only
+  between two entries and restores into a new enforcer, as `resume` in `Engine.lean` does; `impl Inspect for Value`
+  (`inspect` in `Engine.lean`); and the functions of `coll.rs` that list what a collection holds.
 - **Tools:** Charon and Aeneas with its Lean library; Lean's kernel, compiler and runtime; the definitions of Mathlib;
   the Rust and C compilers and the crates used; Python and the user's functions.
 

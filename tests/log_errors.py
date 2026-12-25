@@ -74,8 +74,11 @@ with tempfile.TemporaryDirectory() as d:
     r = run('@2 consent("bob", "ads");\n@-5 consent("c", "ads");\n', '--state', st)
     check(r.returncode == 1 and open(st, 'rb').read() == before, '--state: not written after a log error')
     r = run('@2 consent("bob", "ads");\n@3 consent("c", "ads")', '--state', st)
-    saved = open(st).read()
-    check(r.returncode == 0 and '@2 consent("bob", "ads");' in saved and '@3' not in saved,
+    # the state is that of the run without the last time-point (the same bytes)
+    st2 = d + '/s2'
+    run(FIRST, '--state', st2)
+    run('@2 consent("bob", "ads");\n', '--state', st2)
+    check(r.returncode == 0 and open(st, 'rb').read() == open(st2, 'rb').read(),
           '--state: the time-point without `;` is not saved')
 
 # 5. events that the theorem does not cover: a declared event with another number of arguments
@@ -116,17 +119,24 @@ with tempfile.TemporaryDirectory() as d:
             log_error(r, 2, f'the event {ev[:ev.index("(")]} has {n} argument(s), but the signature declares {k}', f'{ev} ({f})')
         r = run_abc('@0 A(1);\n@1 _tp(7);\n', f)
         log_error(r, 2, '_tp is not an event of the signature, but a name that the program uses inside', f'_tp(7) ({f})')
-    # a state file that holds such a time-point is refused (exit code 2) and left as it is
+    # a state file whose state the program cannot have (a row A(9,9) of ONCE A(x), with a good checksum)
+    # is refused (exit code 2) and left as it is
     st = d + '/st'
-    r = run_abc('@0 C(9);\n', 'f.mfotl', '--state', st)
-    text = open(st).read()
-    check(r.returncode == 0 and '@0 C(9);' in text, '--state: written')
-    body = text[:text.rindex('checksum ')].replace('\n9\n@0 C(9);\n', '\n11\n@0 C(9,9);\n')
-    bad = body + 'checksum ' + hashlib.sha256(body.encode()).hexdigest() + '\n'
-    open(st, 'w').write(bad)
+    r = run_abc('@0 A(9);\n', 'f.mfotl', '--state', st)
+    good = open(st, 'rb').read()
+    check(r.returncode == 0 and good.startswith(b'enfflash-core-state 2\n'), '--state: written')
+    head, rest = good.split(b'\nstate ', 1)
+    n, rest = rest.split(b'\n', 1)
+    state = rest[:int(n)]
+    # rows are written as their number of cells, then the cells: a 1 before a cell becomes a 2
+    k = state.find(b'\x01\x00\x12')                         # one cell: the integer 9 (zigzag 18)
+    forged = state[:k] + b'\x02\x00\x12\x00\x12' + state[k + 3:]
+    body = head + b'\nstate ' + str(len(forged)).encode() + b'\n' + forged + b'\n'
+    bad = body + b'checksum ' + hashlib.sha256(body).hexdigest().encode() + b'\n'
+    open(st, 'wb').write(bad)
     r = run_abc('@1 A(1);\n', 'f.mfotl', '--state', st)
-    check(r.returncode == 2 and 'the signature declares 1' in r.stderr and 'cannot be read' in r.stderr
-          and open(st).read() == bad, '--state: a saved C(9,9) is refused, the file left as it is')
+    check(k >= 0 and r.returncode == 2 and 'holds a state that this policy cannot have' in r.stderr and open(st, 'rb').read() == bad,
+          '--state: a saved row A(9,9) is refused, the file left as it is')
 
 # One step at a time: B(2) is due at time 4, and the division by zero comes at time 9, in the same
 # entry; what was done before the stop is printed.

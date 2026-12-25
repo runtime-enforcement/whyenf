@@ -58,54 +58,54 @@ pub enum When {
 /// A deferred effect.
 #[cfg_attr(feature = "runtime", derive(Debug, Clone, serde::Serialize, serde::Deserialize))]
 pub struct Obligation<V, R> {
-    cause: bool,
-    event: u32,
-    row: R,
-    excuse: usize,
-    env: Env<V>,
+    pub(crate) cause: bool,
+    pub(crate) event: u32,
+    pub(crate) row: R,
+    pub(crate) excuse: usize,
+    pub(crate) env: Env<V>,
 }
 
 /// An aggregation over a single table, maintained from the changes of that table.
 pub struct Live<R> {
     /// The table, and the rows it had when last seen.
-    source: u32,
-    snap: Rows<R>,
+    pub(crate) source: u32,
+    pub(crate) snap: Rows<R>,
     /// The variable of each of its columns.
-    cols: Vec<u32>,
+    pub(crate) cols: Vec<u32>,
     /// The rows of the table, by group.
-    members: Map<R, Rows<R>>,
+    pub(crate) members: Map<R, Rows<R>>,
     /// The rows of the result, by group.
-    results: Map<R, Vec<R>>,
+    pub(crate) results: Map<R, Vec<R>>,
 }
 
 /// The state of an enforcer.
 pub struct Engine<V, R> {
     /// The current value of each relation.
-    rels: Vec<Relation<V, R>>,
+    pub(crate) rels: Vec<Relation<V, R>>,
     /// The events of this time-point, by name: those that happened, and those caused
     /// and suppressed so far.
     pub input: Vec<Rows<R>>,
     pub caused: Vec<Rows<R>>,
     pub suppressed: Vec<Rows<R>>,
     /// The relations that have events in `input`, `caused` or `suppressed`, perhaps twice.
-    eventful: Vec<u32>,
+    pub(crate) eventful: Vec<u32>,
     /// Definitions that must be evaluated again, or lagged tables that must be filled
     /// again at the end of the time-point.
-    dirty: Vec<bool>,
+    pub(crate) dirty: Vec<bool>,
     /// Tables whose clauses were satisfied when last evaluated.
-    active: Vec<bool>,
+    pub(crate) active: Vec<bool>,
     /// When each lagged table was filled.
-    filled: Vec<Option<u64>>,
+    pub(crate) filled: Vec<Option<u64>>,
     /// Obligations by time, and by the number of the time-point.
-    timed: Agenda<Obligation<V, R>>,
-    counted: Agenda<Obligation<V, R>>,
+    pub(crate) timed: Agenda<Obligation<V, R>>,
+    pub(crate) counted: Agenda<Obligation<V, R>>,
     /// The number of time-points so far.
-    len: u64,
+    pub(crate) len: u64,
     /// Whether the current time-point is the last one at its time.
-    last: bool,
+    pub(crate) last: bool,
     /// For each definition, if it is an aggregation maintained from the changes of its
     /// table, its state.
-    live: Vec<Option<Live<R>>>,
+    pub(crate) live: Vec<Option<Live<R>>>,
 }
 
 fn table_mut<'a, V, R>(rels: &'a mut Vec<Relation<V, R>>, p: u32) -> &'a mut Table<V, R> {
@@ -600,7 +600,7 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
     }
 
     /// Forget the events of the previous time-point.
-    fn forget_events(&mut self, prog: &Program<V>) {
+    pub(crate) fn forget_events(&mut self, prog: &Program<V>) {
         let eventful = std::mem::replace(&mut self.eventful, Vec::new());
         let mut i = 0;
         while i < eventful.len() {
