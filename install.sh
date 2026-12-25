@@ -14,11 +14,13 @@ die()  { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
 # ── Rust ──────────────────────────────────────────────────────────────────
 step "Rust"
-[[ -f "$HOME/.cargo/env" ]] && source "$HOME/.cargo/env"
+# rustup and elan put their programs in CARGO_HOME and ELAN_HOME (default: ~/.cargo, ~/.elan).
+CARGO_ENV="${CARGO_HOME:-$HOME/.cargo}/env"
+[[ -f "$CARGO_ENV" ]] && source "$CARGO_ENV"
 if ! command -v cargo >/dev/null; then
     echo "Installing Rust with rustup (https://rustup.rs) ..."
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
-    source "$HOME/.cargo/env"
+    source "$CARGO_ENV"
 fi
 cargo --version
 
@@ -74,11 +76,12 @@ fi
 # ── Lean ──────────────────────────────────────────────────────────────────
 # The compiler is written in Lean; elan installs the version in lean/compiler/lean-toolchain.
 step "Lean"
-[[ -f "$HOME/.elan/env" ]] && source "$HOME/.elan/env"
+ELAN_ENV="${ELAN_HOME:-$HOME/.elan}/env"
+[[ -f "$ELAN_ENV" ]] && source "$ELAN_ENV"
 if ! command -v lake >/dev/null; then
     echo "Installing Lean with elan (https://github.com/leanprover/elan) ..."
     curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
-    source "$HOME/.elan/env"
+    source "$ELAN_ENV"
 fi
 (cd lean/compiler && lake --version)
 

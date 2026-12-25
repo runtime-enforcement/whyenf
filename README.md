@@ -78,12 +78,17 @@ Events arrive as a log, one time-point per line (`@timestamp event; …`):
 $ ./enfflash/target/release/enfflash --sig examples/quickstart/consent.sig \
                                      --formula examples/quickstart/consent.mfotl \
                                      --log examples/quickstart/consent.log
+[Enforcer] @0 OK.
 [Enforcer] @5 OK.
 [Enforcer] @10 OK.
 [Enforcer] @12 reactively commands:
 Suppress:
 use("ads", "d2", "alice")
+OK.
 ```
+
+(Here and below, the lines `[Enforcer] @t nothing to do proactively.` are left out: EnfFlash
+prints one for each time unit in which it causes nothing.)
 
 Obligations work the same way. In `examples/quickstart/erasure.*`, `delete` is marked `+`
 (EnfFlash may cause it), and every deletion request must be honored within 30 time units:
@@ -96,12 +101,14 @@ ALWAYS (FORALL u, d. deletion_request(u, d) IMPLIES EVENTUALLY[0,30] delete(u, d
 $ ./enfflash/target/release/enfflash --sig examples/quickstart/erasure.sig \
                                      --formula examples/quickstart/erasure.mfotl \
                                      --log examples/quickstart/erasure.log
+[Enforcer] @0 OK.
+[Enforcer] @10 OK.
 [Enforcer] @30 proactively commands:
 Cause:
 delete("alice", "d1")
+OK.
+[Enforcer] @40 OK.
 ```
-
-(Output abridged: EnfFlash also reports the time-points where nothing happens.)
 
 ## Writing policies
 
@@ -145,9 +152,12 @@ $ ./enfflash/target/release/enfflash --sig examples/quickstart/access.sig \
                                      --formula examples/quickstart/access.mfotl \
                                      --func examples/quickstart/access.py \
                                      --log examples/quickstart/access.log
+[Enforcer] @0 OK.
+[Enforcer] @1 OK.
 [Enforcer] @2 reactively commands:
 Suppress:
 access("alice", "/billing/invoices")
+OK.
 ```
 
 A function's arguments must be known when it is called: bind them through events (here,
