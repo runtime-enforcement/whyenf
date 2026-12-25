@@ -14,14 +14,23 @@ the engine causes and suppresses only events that the signature allows. "The com
 
 ## Limits, the most important first
 
-1. **Functions are ideal.** In the theorem every call returns, with the value that `M` gives it (`Behaves`). The tool is
-   covered only as long as its calls do the same. `SUM`, `AVG` and `STD` of floating-point numbers are not covered: their
-   result depends on the order of the rows (1 + 10^16 - 10^16 gives 1 or 0). Division by zero stops the tool, and so can an
-   argument of a wrong type, which it does not check in the log. Python functions must be deterministic and not raise.
+1. **Functions are ideal.** The theorem assumes that every call returns, for all arguments, with the value that `M` gives
+   it (`Behaves`). Read strictly, this is false for the tool: division by zero stops it, for example. So the theorem
+   describes the tool only in runs in which every call that the engine makes returns, always with the value that one and
+   the same `M` gives (that this is enough is clear, but not proved). This can fail for:
+   - **an argument of a wrong type**, which the tool does not check in the log and which can stop it;
+   - **a comparison inside a term**, as in `B(x = y)`: there 0.0 and -0.0, or 5 and 5.0, are equal, and NaN is not equal to
+     itself. As a condition of its own, `x = y` holds only of identical values, as `M` requires, but also tells apart
+     NaNs with different bits, which Lean does not. The other comparisons also differ between the two uses;
+   - **`SUM`, `AVG` and `STD`** in floating-point numbers, for `STD` also of integers: their result depends on the order
+     of the rows (1 + 10^16 - 10^16 gives 1 or 0);
+   - **Python functions**: they must be deterministic and not raise, and one declared `sfun` must be strict
+     (`Meaning.Ok`). Table functions (`afun`) must not depend on the order of the rows, and must return rows with the
+     declared number of columns: other rows are lost without an error. The tool checks none of this.
 2. **Built-in functions and aggregations mean what the code computes** (`functions.rs`, and the tests in
    `core_engine.rs`); 64-bit integers wrap around, for example. The theorem fixes only equality, and that `geq` holds of
    two natural numbers only if the first is not smaller. A function that is declared but missing in the Python
-   file is refused.
+   file is refused. A user's function `add_time_span` is not called on two integers: the tool adds them.
 3. **The engine may stop** with an error or run forever; nothing is claimed about the output after that. An engine that
    always stopped at once would satisfy the theorem.
 4. **Empty time-points that the engine inserts are not visible**: the tool prints "nothing to do proactively", as when it
