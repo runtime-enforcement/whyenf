@@ -1,10 +1,12 @@
 /* The compiler in Lean (lean/compiler, `Efc.compileBytes`) for src/lean_ffi.rs: start it, compile, and
-   give the block of bytes of the result. */
+   give the block of bytes of the result (or of `Efc.complexityBytes`, for --complexity). */
 #include <lean/lean.h>
 
 extern lean_object *initialize_efc_Efc(uint8_t builtin, lean_object *w);
 extern lean_object *efc_compile_bytes(lean_object *formula, lean_object *sig, lean_object *py,
                                       uint8_t has_py, uint8_t fix_since, uint8_t unverified, lean_object *w);
+extern lean_object *efc_complexity_bytes(lean_object *formula, lean_object *sig, lean_object *py,
+                                         uint8_t has_py, uint8_t fix_since, lean_object *w);
 
 static int initialized = 0;
 
@@ -17,11 +19,12 @@ void efc_init(void) {
     lean_io_mark_end_initialization();
 }
 
-/* The `ByteArray` of `compileBytes`, or NULL if the IO action failed. */
+/* The `ByteArray` of `compileBytes` (of `complexityBytes` if `complexity`), or NULL if the IO action failed. */
 lean_object *efc_compile_c(const char *formula, const char *sig, const char *py,
-                           uint8_t has_py, uint8_t fix_since, uint8_t unverified) {
-    lean_object *res = efc_compile_bytes(lean_mk_string(formula), lean_mk_string(sig), lean_mk_string(py),
-                                         has_py, fix_since, unverified, lean_io_mk_world());
+                           uint8_t has_py, uint8_t fix_since, uint8_t unverified, uint8_t complexity) {
+    lean_object *f = lean_mk_string(formula), *s = lean_mk_string(sig), *p = lean_mk_string(py);
+    lean_object *res = complexity ? efc_complexity_bytes(f, s, p, has_py, fix_since, lean_io_mk_world())
+                                  : efc_compile_bytes(f, s, p, has_py, fix_since, unverified, lean_io_mk_world());
     if (!lean_io_result_is_ok(res)) { lean_dec_ref(res); return NULL; }
     lean_object *v = lean_io_result_get_value(res);
     lean_inc(v);

@@ -141,8 +141,9 @@ Trusted, hence not proved:
 proved correct (see "The main theorem"); since the tag `before-cleanup` it is the only engine,
 and the program comes only from `--formula` (`--core` is accepted and ignored). It gave the
 same output as the old default engine on all tests and on random policies; the old engine's
-outputs are kept in `tests/reference/` (`tests/reference.py check`). `--label`, `--flat`,
-`--complexity` and `--program` (the `.ef` input) went with the old engine. `--verbose` is output only, on stderr: the program's size once, then after
+outputs are kept in `tests/reference/` (`tests/reference.py check`). `--label`, `--flat`
+and `--program` (the `.ef` input) went with the old engine; `--complexity` prints the estimate of
+`efc complexity` (not proved). `--verbose` is output only, on stderr: the program's size once, then after
 each time-point its time, the rows of each table and the obligations pending (from read-only
 accessors of `enfflash/core` that exist only with the `runtime` feature, so not in the
 extracted Lean). `--verbose 2` prints the same, with a note: the engine does not report bindings.

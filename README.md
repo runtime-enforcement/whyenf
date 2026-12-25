@@ -196,9 +196,10 @@ happens, and read its decision before letting the action proceed.
 | `--fix-since` | the compiler's `-fix-since` option |
 | `--unverified` | run a policy outside the verified fragment, with a warning (no theorem covers it) |
 | `--verbose 1` | table sizes and pending obligations after each time-point, on stderr |
+| `--complexity` | print an estimate of the policy's complexity (as `efc complexity`; an estimate, not proved), also outside the verified fragment, and exit without reading a log |
 
 Run `./enfflash/target/release/enfflash --help` for all options. The OCaml compiler, the old
-engine, its `.ef` programs and the options `-label`, `-flat` and `-complexity` are at the tag
+engine, its `.ef` programs and the options `-label` and `-flat` are at the tag
 `before-cleanup` and on the branch `enfflash`.
 [Instrlib](https://doi.org/10.1007/978-3-032-05435-7_10) instruments Python web applications
 with EnfFlash as their enforcement backend.

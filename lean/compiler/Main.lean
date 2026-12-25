@@ -9,18 +9,6 @@ import Efc.First
 
 open Efc
 
-/-- The result of extraction, or the error. -/
-def extracted (fixSince : Bool) (sg : Except String Sig) (sφ : Except String SFormula) (drop := true) :
-    IO (Except String (Sig × Enf.TNFormula)) := do
-  let nf := (do
-    let sg ← sg
-    let lf ← lformula fixSince drop (← typeFormula sg (← sφ >>= Formula.init >>= convertVars ∘ simpFirst))
-    let nf ← Enf.enforce sg Span.zero true lf
-    pure (sg, nf))
-  match nf with
-  | .error e => return .error e
-  | .ok (sg, nf) => return (← (Enf.extract sg nf).run).map (sg, ·)
-
 /-- Write `content` to `dir/name`, and draw it with Graphviz if it is small, as `edg_dir` does. -/
 def emitGraph (dir name content : String) (haveDot : Bool) : IO Unit := do
   let path := s!"{dir}/{name}"

@@ -71,10 +71,10 @@ the types of `load`, `engine.Engine`); its functions are not. Nor is what the co
   `Formula.lean`), and the Python text of the functions, 125 (in `Compile.lean`, "Declarations"). Also that
   `compileExport` (`Export.lean`) runs `compileWith`, which `Compiles` is about, and that `compileBytes` (`FFI.lean`)
   puts the two blocks unchanged, each after its length, into what the tool gets.
-- **Rust and C, 1412 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 235; the end
-  of `core/src/engine.rs` (from line 859) 9; in `src/` `functions.rs` 211, `lean_ffi.rs` 91, `core_engine.rs` 185,
-  `main.rs` 155, `ast.rs` 105, `core_state.rs` 97, `output.rs` 79, `fast_log.rs` 77, `log_parser.lalrpop` 68, `names.rs` 43;
-  `lean/shim.c` 26, `build.rs` 31. `core/src/load.rs`, which reads the bytes, is translated and proved. Of the hand-over,
+- **Rust and C, 1430 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 235; the end
+  of `core/src/engine.rs` (from line 859) 9; in `src/` `functions.rs` 211, `lean_ffi.rs` 98, `core_engine.rs` 185,
+  `main.rs` 163, `ast.rs` 105, `core_state.rs` 97, `output.rs` 79, `fast_log.rs` 77, `log_parser.lalrpop` 68, `names.rs` 43;
+  `lean/shim.c` 29, `build.rs` 31 (of these, about 20 lines are `--complexity`, an estimate that no theorem covers). `core/src/load.rs`, which reads the bytes, is translated and proved. Of the hand-over,
   this remains trusted: `shim.c` and `lean_ffi.rs` pass the two blocks unchanged to `load.rs`; `impl Constant for Value`
   makes the constants (`constant` in `Engine.lean`); `lean_ffi.rs` turns the bytes of names into strings, and the
   comparisons and operators into the tool's types; and it reads the third block, the Python declarations, which the

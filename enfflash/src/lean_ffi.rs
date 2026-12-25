@@ -16,7 +16,7 @@ type O = *mut c_void;
 
 extern "C" {
     fn efc_init();
-    fn efc_compile_c(formula: *const c_char, sig: *const c_char, py: *const c_char, has_py: u8, fix_since: u8, unverified: u8) -> O;
+    fn efc_compile_c(formula: *const c_char, sig: *const c_char, py: *const c_char, has_py: u8, fix_since: u8, unverified: u8, complexity: u8) -> O;
     fn efc_size(o: O) -> usize;
     fn efc_bytes(o: O) -> *const u8;
     fn efc_dec(o: O);
@@ -63,24 +63,36 @@ fn blocks(b: &[u8]) -> Option<[&[u8]; 3]> {
     if i == b.len() { Some(out) } else { None }
 }
 
-/// Compile `formula` (MFOTL) with the signature `sig` and the Python functions `py`. Outside the
-/// verified fragment, an error, unless `unverified`.
-pub fn compile(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unverified: bool) -> Res<Compiled> {
+/// The bytes that the compiler gives for `formula`, `sig` and `py`, after the leading `1`; its message if
+/// it gives `0`.
+fn call(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unverified: bool, complexity: bool) -> Res<Vec<u8>> {
     let c = |s: &str| CString::new(s).map_err(|_| "a NUL character in the input".to_string());
     let (f, s, p) = (c(formula)?, c(sig)?, c(py.unwrap_or(""))?);
     let bytes = unsafe {
         efc_init();
-        let r = efc_compile_c(f.as_ptr(), s.as_ptr(), p.as_ptr(), py.is_some() as u8, fix_since as u8, unverified as u8);
+        let r = efc_compile_c(f.as_ptr(), s.as_ptr(), p.as_ptr(), py.is_some() as u8, fix_since as u8, unverified as u8,
+                              complexity as u8);
         if r.is_null() { return Err("the compiler failed".into()); }
         let v = std::slice::from_raw_parts(efc_bytes(r), efc_size(r)).to_vec();
         efc_dec(r);
         v
     };
     match bytes.first() {
-        Some(0) => return Err(text(bytes[1..].to_vec())?),
-        Some(1) => {}
-        _ => return Err("the compiler gave no result".into()),
+        Some(0) => Err(text(bytes[1..].to_vec())?),
+        Some(1) => Ok(bytes),
+        _ => Err("the compiler gave no result".into()),
     }
+}
+
+/// `--complexity`: what `efc complexity` prints, an estimate (not proved), also outside the verified fragment.
+pub fn complexity(formula: &str, sig: &str, py: Option<&str>, fix_since: bool) -> Res<String> {
+    text(call(formula, sig, py, fix_since, false, true)?[1..].to_vec())
+}
+
+/// Compile `formula` (MFOTL) with the signature `sig` and the Python functions `py`. Outside the
+/// verified fragment, an error, unless `unverified`.
+pub fn compile(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unverified: bool) -> Res<Compiled> {
+    let bytes = call(formula, sig, py, fix_since, unverified, false)?;
     let [t, p, y] = blocks(&bytes).ok_or("the result of the compiler cannot be split")?;
     let t = load::tables(t).ok_or("the tables of the program cannot be read")?;
     let (prog, engine) = load::program::<Value, CRow>(p)

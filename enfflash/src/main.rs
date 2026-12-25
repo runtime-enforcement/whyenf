@@ -63,6 +63,11 @@ struct Cli {
     #[arg(long)]
     state: Option<String>,
 
+    /// Print an estimate of the policy's complexity, as `efc complexity` does (an estimate, not
+    /// proved), and exit without reading a log. Also outside the verified fragment.
+    #[arg(long, conflicts_with_all = ["log", "state", "json"])]
+    complexity: bool,
+
     /// Accepted for compatibility: the verified engine is the only one.
     #[arg(long)]
     core: bool,
@@ -83,13 +88,19 @@ fn main() {
     let formula = read(&cli.formula);
     let sig = cli.sig.as_deref().map(read).unwrap_or_default();
     let py = cli.func.as_deref().map(read);
+    let fail = |e: String| -> ! {
+        // the compiler sees the text of the Python file, not its name
+        let e = match &cli.func { Some(p) => e.replace("the Python file", &format!("the Python file '{}'", p)), None => e };
+        eprintln!("[enfflash] {}", e);
+        std::process::exit(1);
+    };
+    if cli.complexity {
+        let r = lean_ffi::complexity(&formula, &sig, py.as_deref(), cli.fix_since).unwrap_or_else(|e| fail(e));
+        print!("{}", r);
+        return;
+    }
     let compiled = lean_ffi::compile(&formula, &sig, py.as_deref(), cli.fix_since, cli.unverified)
-        .unwrap_or_else(|e| {
-            // the compiler sees the text of the Python file, not its name
-            let e = match &cli.func { Some(p) => e.replace("the Python file", &format!("the Python file '{}'", p)), None => e };
-            eprintln!("[enfflash] {}", e);
-            std::process::exit(1);
-        });
+        .unwrap_or_else(|e| fail(e));
     let engine = core_engine::CoreEngine::from_compiled(compiled);
     let fs_ = if cli.fix_since { "1" } else { "0" };
     let func = py.as_deref().map(|f| format!("1{}", f)).unwrap_or_else(|| "0".to_string());
