@@ -359,7 +359,7 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
     };
     let mut buf = String::new();
     let print = |outputs: Vec<engine::EnfOutput>, history: &mut core_state::History| {
-        for o in outputs { history.output(&o); o.print(cli.json, false); }
+        for o in outputs { if cli.state.is_some() { history.output(&o); } o.print(cli.json, false); }
     };
     for line in reader.lines() {
         if interrupted.load(Ordering::SeqCst) { break; }

@@ -162,7 +162,10 @@ checks are not proved; no theorem is about `--state`.
   was written by the default engine, or if its replay does not give the outputs that were
   printed (their number and a hash chain over them). A missing file means a fresh start.
 - The state is saved at the end of input and on SIGINT, atomically (`<file>.tmp`, renamed).
-  It is not saved if the run panics (a log that does not parse, a failed call).
+  It is not saved if the run panics (a log that does not parse, a failed call): then the whole
+  session's state is lost, and the state file is the one from before the session. Ctrl-C
+  while waiting for input takes effect only at the next line, as in the default engine.
+  Without `--state` no output is hashed.
 - **The file holds the whole input history**, for miniTwitter also the personal data of deleted
   users. It and its `.tmp` file are created with mode 0600.
 - **Python functions are called again on replay**: they must be deterministic and without side
