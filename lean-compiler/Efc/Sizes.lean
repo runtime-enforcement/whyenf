@@ -1,0 +1,51 @@
+import Efc.Check
+import Efc.Arity
+
+/-! # Three checks that make the fragment stricter
+
+* `noOblNames`: no name of the formula is written like an obligation's (`Cau_…`, `Sup_…`);
+  the driver hides those events, so the policy must not read them.
+* `builtinsOk`: `tp` and `ts`, if the program reads them, are unary events of the signature.
+* `sizesOk`: the program's lists are shorter than `2³²`, its widths below it, and the bounds
+  of its lagged tables below `2⁶⁴`, so that it can be copied into the engine's integer types.
+-/
+
+namespace Efc.Sizes
+open Efc.Core Efc.Check
+
+def noOblNames (f0 : TyFormula) : Bool := (fNames f0).all fun n => !Arity.isInternal (EF.san n)
+
+/-- The builtin event `n`, if the program reads it, is a unary event of the signature. -/
+def builtinOk (sg : Sig) (l : Loaded) (used : Bool) (n : String) : Bool :=
+  !used || !decide (n ∈ l.names) || (Arity.isEvent sg n && width l.rels (l.names.idxOf n) == some 1)
+
+def builtinsOk (sg : Sig) (l : Loaded) : Bool :=
+  builtinOk sg l l.builtins.1 "tp" && builtinOk sg l l.builtins.2.1 "ts"
+
+def atomSizes : Atom → Bool
+  | .pred _ args => decide (args.length < big)
+  | .eq .. => true
+
+def clauseSizes (c : Clause) : Bool :=
+  decide (c.guards.length < big) && c.guards.all fun k => decide (k.length < big) && k.all atomSizes
+
+def defSizes : Def → Bool
+  | .table _ cols a r => decide (cols.length < big) && clauseSizes a && r.all clauseSizes
+  | .lagged _ cols a b c =>
+    decide (cols.length < big) && decide (a < big * big) && b.all (fun b => decide (b < big * big)) && clauseSizes c
+  | .let_ _ cols c => decide (cols.length < big) && clauseSizes c
+  | .agg _ _ _ groups vars c => decide (groups.length < big) && decide (vars.length < big) && clauseSizes c
+
+def relSizes : Rel → Bool
+  | .rows w _ => decide (w < big)
+  | .test args c => decide (args.length < big) && clauseSizes c
+  | .check _ => true
+
+def sizesOk (l : Loaded) : Bool :=
+  l.prog.defs.all defSizes && l.rels.all relSizes &&
+    decide (l.prog.sections.length < big) &&
+    l.prog.sections.all (fun s => decide (s.rules.length < big) && s.rules.all fun r => clauseSizes r.trigger) &&
+    decide (l.prog.excuses.length < big) &&
+    l.prog.excuses.all (fun cs => decide (cs.length < big) && cs.all clauseSizes)
+
+end Efc.Sizes

@@ -5,6 +5,7 @@ import Efc.RunCheck
 import Efc.NameCheck
 import Efc.Check
 import Efc.Arity
+import Efc.Sizes
 
 /-! # The verified fragment
 
@@ -57,6 +58,9 @@ def checks (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (tnf : Enf.TNFormula) (
       Arity.effectsOk sg o.l),
     ("no let and no event of the signature has an obligation's name",
       Arity.internalOk sg f0 o.sf o.l o.pg o.tnf' o.lf),
+    ("no name of the formula is an obligation's", Sizes.noOblNames f0),
+    ("tp and ts are unary events of the signature", Sizes.builtinsOk sg o.l),
+    ("the program's lists and numbers fit the engine's types", Sizes.sizesOk o.l),
     ("each function and operator has one arity", Arity.fnOk sg f0 o.sf o.l),
     ("the formula's functions and operators are known", Arity.usesOk sg f0 o.sf o.l),
     ("the engine's checks", Check.ok o.l && Check.flowOk o.l (Check.stableOf sg o.l) &&
