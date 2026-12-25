@@ -32,6 +32,8 @@ def verifiedBuild (fs : Bool) (sg : Sig) (f : Formula) (f0 : TyFormula) (py : Op
   if !frontOk f f0 then throw "convertVars and typeFormula are not an α-renaming"
   if !((fv f).isEmpty && F.secsOk f) then throw "the formula is not closed or has an interval not in seconds"
   if !(decide ((F.allVars f).length + (F.allVars f0).length < 4294967296)) then throw "too many variables"
+  if !((fNames f).all (· ∈ fNames f0) && (fNames f0).all (· ∈ fNames f)) then
+    throw "convertVars and typeFormula change the formula's names"
   if let some e := Fragment.why fs sg f0 py t then throw e
   let o ← Fragment.build fs sg f0 py t
   Check.run o.l (Check.stableOf sg o.l)

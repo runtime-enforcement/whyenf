@@ -68,4 +68,11 @@ def inputsOk (sg : Sig) (l : Loaded) : Bool :=
     !(Arity.isEvent sg n || (n == "_tp" && l.builtins.2.2)) ||
       ((match l.rels[p]? with | some (.rows _ _) => true | _ => false) && l.prog.defs.all fun d => defName d != p)
 
+/-- Every function the program calls is declared in the signature. -/
+def callsOk (sg : Sig) (l : Loaded) : Bool := l.calls.all fun g => (Arity.sigArity sg g).isSome
+
+/-- Every event of the signature that the formula names is in the table of names. -/
+def sigNamed (sg : Sig) (f0 : TyFormula) (l : Loaded) : Bool :=
+  (fNames f0).all fun e => !Arity.isEvent sg e || decide (e ∈ l.names)
+
 end Efc.Sizes
