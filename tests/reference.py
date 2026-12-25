@@ -154,7 +154,8 @@ BY_VERIFIED = {'fun/sharing': 'The old tools give 4366 outputs, 3 with commands,
     'requests by any person. No policy event registers an owner, so owner(data, dataid) is always "None", and no '
     'request of the log is by "None": nothing has to be done.'}
 # Benchmarks outside the verified fragment: the tool must say so (refuse them, or run them with a warning).
-OUTSIDE = {'ic/logging_behavior__exe'}
+# (ic/logging_behavior__exe was, until its enfflash copy became the past-only version.)
+OUTSIDE = set()
 def check_bench():
     rows, bad, n = read('bench.jsonl'), [], 0
     with tempfile.TemporaryDirectory() as d:
