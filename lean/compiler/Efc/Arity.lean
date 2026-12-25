@@ -200,7 +200,7 @@ def opOf (op : Core.Operator) : Nat × Nat := ((opClaims l).lookup op).getD (0, 
 
 /-- **The check of the functions and operators**: one arity each, function numbers below `2³²`,
     the functions of the instances and the comparisons named in the signature, and every
-    aggregation's operator in the table. -/
+    aggregation's operator in the table, and the functions in its arguments called with their arity. -/
 def fnOk : Bool :=
   let L := fnClaims sg f0 sf l
   functional L && L.all (fun p => p.1 < 4294967296) &&
@@ -210,7 +210,7 @@ def fnOk : Bool :=
     (let O := opClaims l
      O.all fun (p, a) => O.all fun (q, b) => p != q || a == b) &&
     l.prog.defs.all fun
-      | .agg _ f _ _ _ _ => f < l.operators.length
+      | .agg _ f args _ _ _ => f < l.operators.length && (termsApps args).all fun q => L.lookup q.1 == some q.2
       | _ => true
 
 /-- **The check of the formula's names**: the engine's table of names is the loader's, the

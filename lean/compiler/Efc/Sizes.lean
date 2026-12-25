@@ -5,7 +5,7 @@ import Efc.Arity
 
 * `noOblNames`: no name of the formula is written like an obligation's (`Cau_…`, `Sup_…`);
   the driver hides those events, so the policy must not read them.
-* `builtinsOk`: `tp` and `ts`, if the program reads them, are unary events of the signature.
+* `builtinsOk`: `tp` and `ts` are unary events of the signature, which the program reads if the formula names them.
 * `sizesOk`: the program's lists are shorter than `2³²`, its widths below it, and the bounds
   of its lagged tables below `2⁶⁴`, so that it can be copied into the engine's integer types.
 -/
@@ -19,8 +19,22 @@ def noOblNames (f0 : TyFormula) : Bool := (fNames f0).all fun n => !Arity.isInte
 def builtinOk (sg : Sig) (l : Loaded) (used : Bool) (n : String) : Bool :=
   !used || !decide (n ∈ l.names) || (Arity.isEvent sg n && width l.rels (l.names.idxOf n) == some 1)
 
-def builtinsOk (sg : Sig) (l : Loaded) : Bool :=
-  builtinOk sg l l.builtins.1 "tp" && builtinOk sg l l.builtins.2.1 "ts"
+/-- `tp` and `ts` are unary events of the signature, neither causable nor suppressable, and `tick` is one without
+    arguments. (True of every signature that `parseSig` gives.) -/
+def builtinEvents (sg : Sig) : Bool :=
+  (["tp", "ts"].all fun n => match sg.find? n with
+    | some (.pred p) => p.arity == 1 && !p.enftype.isCausable && !p.enftype.isSuppressable
+    | _ => false) &&
+  match sg.find? "tick" with
+    | some (.pred p) => p.arity == 0
+    | _ => false
+
+/-- If the formula names `tp` or `ts`, the program reads it: the tool adds these events only then. -/
+def builtinsRead (f0 : TyFormula) (l : Loaded) : Bool :=
+  (fNames f0).all fun n => (n != "tp" || l.builtins.1) && (n != "ts" || l.builtins.2.1)
+
+def builtinsOk (sg : Sig) (f0 : TyFormula) (l : Loaded) : Bool :=
+  builtinOk sg l l.builtins.1 "tp" && builtinOk sg l l.builtins.2.1 "ts" && builtinEvents sg && builtinsRead f0 l
 
 def atomSizes : Atom → Bool
   | .pred _ args => decide (args.length < big)
@@ -48,10 +62,11 @@ def sizesOk (l : Loaded) : Bool :=
     decide (l.prog.excuses.length < big) &&
     l.prog.excuses.all (fun cs => decide (cs.length < big) && cs.all clauseSizes)
 
-/-- Each event of the signature in the table of names has, as a relation, the signature's arity. -/
+/-- Each event of the signature in the table of names has, as a relation, the signature's arity, which is the
+    number of its declared arguments. -/
 def sigArity (sg : Sig) (l : Loaded) : Bool :=
   l.names.zipIdx.all fun (n, p) => match sg.find? n with
-    | some (.pred q) => width l.rels p == some q.arity
+    | some (.pred q) => width l.rels p == some q.arity && q.argTtts.length == q.arity
     | _ => true
 
 /-- Each let of the formula has, as a relation, its number of parameters. -/

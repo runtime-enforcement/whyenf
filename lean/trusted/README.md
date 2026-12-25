@@ -42,7 +42,8 @@ comparisons, aggregation operators and events that they read from the second blo
 6. **Smaller points.** Rows have one fixed order in the Lean model of the collections and varying orders in Rust; that
    this makes no difference is not proved. The engine may change more than needed. Days, months and years are fixed
    numbers of seconds. The compiler refuses integer constants beyond 64 bits, functions, aggregations and events with
-   2^32 or more arguments or columns, and programs of which one block has 2^32 bytes or more.
+   2^32 or more arguments or columns, delays of 2^63 seconds or more, and programs of which one block has 2^32 bytes
+   or more.
 
 ## Reading order
 

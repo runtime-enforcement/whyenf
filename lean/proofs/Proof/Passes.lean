@@ -31,15 +31,28 @@ structure Passes (l : Loaded) : Prop where
   testVars : ∀ (q : ℕ) args c, l.rels[q]? = some (Rel.test args c) → ∀ a ∈ args, ∃ x, a = .var x
   excuseReads : ∀ cs ∈ l.prog.excuses, ∀ c ∈ cs, ∀ p ∈ clauseReads c,
     isCheck l.rels p = true ∨ ∃ d ∈ l.prog.defs, isTable d = true ∧ defName d = p
+  guardsDefs : ∀ d ∈ l.prog.defs, ∀ c ∈ defClauses d, guardsRows l.rels c = true
+  guardsTests : ∀ (q : ℕ) args c, l.rels[q]? = some (Rel.test args c) → guardsRows l.rels c = true
+  guardsExcuses : ∀ cs ∈ l.prog.excuses, ∀ c ∈ cs, guardsRows l.rels c = true
+  guardsRules : ∀ r ∈ Efc.Check.rules l.prog, guardsRows l.rels r.trigger = true
+  readsDefs : ∀ d ∈ l.prog.defs, ∀ p ∈ defReads d, p < l.rels.length
+  readsRules : ∀ r ∈ Efc.Check.rules l.prog, ∀ p ∈ clauseReads r.trigger, p < l.rels.length
+  ruleExcuse : ∀ r ∈ Efc.Check.rules l.prog, ∀ n e, r.when = .delay n e ∨ r.when = .next n e →
+    e < l.prog.excuses.length
+  readersOk : ∀ rs ∈ l.prog.readers, ∀ j ∈ rs, j < l.prog.defs.length
+  aggVars : ∀ p f args groups vars c, .agg p f args groups vars c ∈ l.prog.defs →
+    (∀ x ∈ groups, x ∈ vars) ∧ ∀ x ∈ termsVars args, x ∈ vars
 
 theorem passes {l : Loaded} (h : ok l = true) : Passes l := by
-  simp only [ok, conds, readbackConds, List.cons_append, List.nil_append, List.all_cons, List.all_nil,
+  simp only [ok, conds, readbackConds, returnConds, List.cons_append, List.nil_append, List.all_cons, List.all_nil,
     Bool.and_true, Bool.and_eq_true] at h
-  obtain ⟨h1, _, _, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, r1, ⟨⟨⟨r2, r3⟩, r4⟩, r4'⟩, r5, r6⟩ := h
+  obtain ⟨h1, _, _, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, r1, ⟨⟨⟨r2, r3⟩, r4⟩, r4'⟩, r5, r6,
+    _, ⟨⟨⟨g1, g2⟩, g3⟩, g4⟩, ⟨g5, g6⟩, g7, g8, g9⟩ := h
   simp only [List.all_eq_true, List.mem_range, decide_eq_true_eq, beq_iff_eq,
     List.any_eq_true, Bool.and_eq_true, List.contains_iff_mem, Option.all_eq_true_iff_get,
     bne_iff_ne, ne_eq] at *
-  refine ⟨by simpa [big] using h1, ?_, h5, h6, h7, ?_, ?_, ?_, h11, h12, ?_, ?_, r1, r2, ?_, r4, r4', ?_, ?_⟩
+  refine ⟨by simpa [big] using h1, ?_, h5, h6, h7, ?_, ?_, ?_, h11, h12, ?_, ?_, r1, r2, ?_, r4, r4', ?_, ?_,
+    g1, ?_, g3, g4, g5, g6, ?_, g8, ?_⟩
   · intro q args c hq p hp
     have := h4 q (List.getElem?_eq_some_iff.1 hq).1
     rw [hq] at this; simp only [List.all_eq_true, decide_eq_true_eq] at this; exact this p hp
@@ -78,5 +91,13 @@ theorem passes {l : Loaded} (h : ok l = true) : Passes l := by
     have := r6 cs hcs c hc p hp
     simp only [Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at this
     exact this
+  · intro q args c hq
+    have := g2 _ (List.mem_of_getElem? hq); simpa using this
+  · intro r hr n e he
+    have := g7 r hr
+    rcases he with he | he <;> · rw [he] at this; simpa using this
+  · intro p f args groups vars c hd
+    have := g9 _ hd
+    simpa only [Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] using this
 
 end EnfflashVerified

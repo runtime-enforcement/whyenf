@@ -319,6 +319,25 @@ def defClause : Def → Option Clause
   | .let_ _ _ c | .agg _ _ _ _ _ c | .table _ _ c _ => some c
   | .lagged .. => none
 
+/-- What the engine needs so that it never fails because of the program itself, only on an error of a function or on a
+    number or size beyond 64 bits. The compiler already ensures all of this but the bound on delays. -/
+def returnConds (l : Loaded) : List (String × Bool) :=
+  let pg := l.prog
+  let rels := l.rels
+  [ ("no effect is delayed by 2^63 seconds or more", (rules pg).all fun r =>
+      match r.when with | .delay m _ => decide (m < 2 ^ 63) | _ => true),
+    ("all guards read relations of rows", pg.defs.all (fun d => (defClauses d).all (guardsRows rels)) &&
+      rels.all (fun | .test _ c => guardsRows rels c | _ => true) && pg.excuses.all (·.all (guardsRows rels)) &&
+      (rules pg).all (guardsRows rels ·.trigger)),
+    ("clauses read relations of the program", pg.defs.all (fun d => (defReads d).all (· < rels.length)) &&
+      (rules pg).all fun r => (clauseReads r.trigger).all (· < rels.length)),
+    ("rules have an excuse", (rules pg).all fun r =>
+      match r.when with | .now => true | .delay _ e | .next _ e => decide (e < pg.excuses.length)),
+    ("readers are definitions", pg.readers.all (·.all (· < pg.defs.length))),
+    ("aggregations bind their groups and arguments", pg.defs.all fun
+      | .agg _ _ args groups vars _ => groups.all vars.contains && (termsVars args).all vars.contains
+      | _ => true) ]
+
 /-- `stable f`: the function `f` is declared strict, i.e. stable: its value is below one of its
     arguments in an order where every value has finitely many below it. -/
 def flowConds (l : Loaded) (stable : Nat → Bool) : List (String × Bool) :=
@@ -342,7 +361,7 @@ def flowConds (l : Loaded) (stable : Nat → Bool) : List (String × Bool) :=
         | .agg _ _ _ _ _ c => !c.guards.isEmpty
         | _ => true) ]
 
-def ok (l : Loaded) : Bool := (conds l ++ readbackConds l).all (·.2)
+def ok (l : Loaded) : Bool := (conds l ++ readbackConds l ++ returnConds l).all (·.2)
 
 /-! ### What the definitions mean
 
@@ -528,7 +547,7 @@ def flowOk (l : Loaded) (stable : Nat → Bool) : Bool := (flowConds l stable).a
 /-- Passes, or fails with the first condition that fails. -/
 def run (l : Loaded) (stable : Nat → Bool) : Except String Unit :=
   if ok l && flowOk l stable && meaningOk l && ruleOk l then pure ()
-  else match (conds l ++ readbackConds l ++ flowConds l stable ++ meaningConds l ++ ruleConds l).find?
+  else match (conds l ++ readbackConds l ++ returnConds l ++ flowConds l stable ++ meaningConds l ++ ruleConds l).find?
       (!·.2) with
     | some (c, _) => throw s!"the program does not pass the check: {c}"
     | none => throw "the program does not pass the check"

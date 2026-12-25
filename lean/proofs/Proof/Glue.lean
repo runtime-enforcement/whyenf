@@ -59,8 +59,8 @@ theorem sigArity_of (h : Sizes.sigArity sg l = true) {p : ℕ} {m : String} {q :
   unfold Sizes.sigArity at h
   have hm : (m, p) ∈ l.names.zipIdx := by rw [List.mem_zipIdx_iff_getElem?]; simpa using hn
   have h' := List.all_eq_true.1 h _ hm
-  simp only [hf, beq_iff_eq] at h'
-  exact h'
+  simp only [hf, Bool.and_eq_true, beq_iff_eq] at h'
+  exact h'.1
 
 /-- **The driver's input to the engine is an input of the engine** (`InputIs`): any list of
     events of the signature, of their arities, followed by `_tp(n)`. -/

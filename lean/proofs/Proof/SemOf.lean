@@ -57,7 +57,7 @@ theorem fnParts (h : Arity.fnOk sg f0 o.sf o.l = true) : FnParts sg f0 o := by
   · rcases hops x hx y hy with h | h
     · exact absurd e h
     · exact h
-  · simpa using hag _ hd
+  · have := hag _ hd; simp only [Bool.and_eq_true, decide_eq_true_eq] at this; exact this.1
 
 theorem mem_sigFuns {g : String} {fn : Func} (h : sg.find? g = some (.func fn)) :
     g ∈ Arity.sigFuns sg ∧ Arity.sigArity sg g = some fn.arity := by
