@@ -202,15 +202,15 @@ theorem lformula_spec {fs m : Bool} {f : TyFormula} {lf : LFormula TVar} (h : lf
 section
 variable {V : Type} {S : EnfflashCore.Sem V} {ν : Type} [VarLike ν] [LawfulBEq ν] {N : Names ν V}
 
-/-- `□` (of any interval) dropped: holding everywhere gives the formula at `0`. -/
+/-- `□` dropped: holding everywhere gives the formula everywhere. -/
 theorem stripOne_sat (f : G ν) {φ : UFormula S.voc} (hφ : formula N f = some φ) :
-    ∃ φ', formula N (stripOne f) = some φ' ∧ φ'.fv = φ.fv ∧ ∀ σ v, (∀ i, φ'.sat σ v i) → φ.sat σ v 0 := by
+    ∃ φ', formula N (stripOne f) = some φ' ∧ φ'.fv = φ.fv ∧ ∀ σ v, (∀ i, φ'.sat σ v i) → ∀ i, φ.sat σ v i := by
   obtain ⟨fm, info⟩ := f
   cases fm with
   | always itv g =>
     simp only [stripOne, F.form]
     cases hfull : itv.isFull
-    · exact ⟨φ, hφ, rfl, fun σ v h => h 0⟩
+    · exact ⟨φ, hφ, rfl, fun σ v h => h⟩
     · simp only [if_true]
       simp only [formula, form, Option.bind_eq_bind] at hφ
       cases hI : interval itv with
@@ -221,17 +221,17 @@ theorem stripOne_sat (f : G ν) {φ : UFormula S.voc} (hφ : formula N f = some 
         | some ψ =>
           simp only [hI, hg, Option.bind_some, Option.some.injEq] at hφ
           subst hφ
-          refine ⟨ψ, rfl, by simp [UFormula.alwaysI, UFormula.eventually, UFormula.fv], fun σ v h => ?_⟩
+          refine ⟨ψ, rfl, by simp [UFormula.alwaysI, UFormula.eventually, UFormula.fv], fun σ v h i => ?_⟩
           simp only [UFormula.alwaysI, UFormula.eventually, UFormula.sat, not_exists, not_and]
           intro j _ _ hn; exact absurd (h j) hn
   | TT | FF | eqConst | pred | pred' | flet | flet' | agg | top | neg | and | or | imp | «exists» | «forall»
   | prev | next | once | eventually | historically | since | «until» | type | label =>
-    exact ⟨φ, hφ, rfl, fun σ v h => h 0⟩
+    exact ⟨φ, hφ, rfl, fun σ v h => h⟩
 
 theorem stripList : ∀ {fs : List (G ν)} {φs : List (UFormula S.voc)},
     List.Forall₂ (fun f φ => formula N f = some φ) fs φs →
     ∃ φs', List.Forall₂ (fun f φ => formula N f = some φ) (fs.map stripOne) φs' ∧
-      List.Forall₂ (fun φ' φ => ∀ σ v, (∀ i, φ'.sat σ v i) → φ.sat σ v 0) φs' φs ∧
+      List.Forall₂ (fun φ' φ => ∀ σ v, (∀ i, φ'.sat σ v i) → ∀ i, φ.sat σ v i) φs' φs ∧
       List.Forall₂ (fun φ' φ => φ'.fv = φ.fv) φs' φs
   | [], [], .nil => ⟨[], .nil, .nil, .nil⟩
   | f :: fs, φ :: φs, .cons h hs => by
@@ -246,8 +246,8 @@ theorem forall₂_swap {α β : Type} {R : α → β → Prop} :
 
 theorem forall₂_conj {σ : Str S.voc.toSignature} {v : Val S.voc} :
     ∀ {φs' φs : List (UFormula S.voc)},
-    List.Forall₂ (fun φ' φ => ∀ σ v, (∀ i, φ'.sat σ v i) → φ.sat σ v 0) φs' φs →
-    (∀ i, ∀ φ' ∈ φs', φ'.sat σ v i) → ∀ φ ∈ φs, φ.sat σ v 0
+    List.Forall₂ (fun φ' φ => ∀ σ v, (∀ i, φ'.sat σ v i) → ∀ i, φ.sat σ v i) φs' φs →
+    (∀ i, ∀ φ' ∈ φs', φ'.sat σ v i) → ∀ φ ∈ φs, ∀ i, φ.sat σ v i
   | [], [], .nil, _ => by simp
   | φ' :: φs', φ :: φs, .cons h hs, hall => by
     intro χ hχ
@@ -256,18 +256,18 @@ theorem forall₂_conj {σ : Str S.voc.toSignature} {v : Val S.voc} :
     · exact forall₂_conj hs (fun i ψ hψ => hall i ψ (List.mem_cons_of_mem _ hψ)) χ hχ
 
 mutual
-/-- **The `□` strip**: the stripped formula holding everywhere gives the formula at `0`. -/
+/-- **The `□` strip**: the stripped formula holding everywhere gives the formula everywhere. -/
 theorem stripAlways_sat : ∀ (f : F ν Unit) {φ : UFormula S.voc}, formula N f = some φ →
-    ∃ φ', formula N (stripAlways f) = some φ' ∧ φ'.fv = φ.fv ∧ ∀ σ v, (∀ i, φ'.sat σ v i) → φ.sat σ v 0
+    ∃ φ', formula N (stripAlways f) = some φ' ∧ φ'.fv = φ.fv ∧ ∀ σ v, (∀ i, φ'.sat σ v i) → ∀ i, φ.sat σ v i
   | .mk (.and s fs) u, φ, hφ => by
     simp only [stripAlways]
     obtain ⟨φs, hφs, rfl⟩ := conj_some (N := N) (S := S) hφ
     obtain ⟨φs', hs', hsat, hfvs⟩ := stripAlwaysL_sat fs hφs
-    refine ⟨conjU φs', conj_of N hs', ?_, fun σ v h => ?_⟩
+    refine ⟨conjU φs', conj_of N hs', ?_, fun σ v h i => ?_⟩
     · rw [fv_conjU, fv_conjU]
       exact fv_list_eq (forall₂_swap hfvs)
     rw [conjU_sat]
-    exact forall₂_conj hsat fun i => (conjU_sat φs' σ v i).1 (h i)
+    exact fun χ hχ => forall₂_conj hsat (fun i => (conjU_sat φs' σ v i).1 (h i)) χ hχ i
   | .mk .TT _, _, hφ | .mk .FF _, _, hφ | .mk (.eqConst ..) _, _, hφ | .mk (.pred ..) _, _, hφ
   | .mk (.pred' ..) _, _, hφ | .mk (.flet ..) _, _, hφ | .mk (.flet' ..) _, _, hφ | .mk (.agg ..) _, _, hφ
   | .mk (.top ..) _, _, hφ | .mk (.neg ..) _, _, hφ | .mk (.or ..) _, _, hφ | .mk (.imp ..) _, _, hφ
@@ -278,7 +278,7 @@ theorem stripAlways_sat : ∀ (f : F ν Unit) {φ : UFormula S.voc}, formula N f
 theorem stripAlwaysL_sat : ∀ (fs : List (F ν Unit)) {φs : List (UFormula S.voc)},
     List.Forall₂ (fun f φ => formula N f = some φ) fs φs →
     ∃ φs', List.Forall₂ (fun f φ => formula N f = some φ) (stripAlwaysL fs) φs' ∧
-      List.Forall₂ (fun φ' φ => ∀ σ v, (∀ i, φ'.sat σ v i) → φ.sat σ v 0) φs' φs ∧
+      List.Forall₂ (fun φ' φ => ∀ σ v, (∀ i, φ'.sat σ v i) → ∀ i, φ.sat σ v i) φs' φs ∧
       List.Forall₂ (fun φ' φ => φ'.fv = φ.fv) φs' φs
   | [], [], .nil => ⟨[], .nil, .nil, .nil⟩
   | f :: fs, φ :: φs, .cons h hs => by
@@ -460,7 +460,7 @@ variable {V : Type} {S : EnfflashCore.Sem V} {N : Names String V}
 
 /-- **C4, the front end**: `lformulaChecked` gives lets `L` and a formula `φ'` such that, on every
     structure without events of the lets' names, `□ (let L in φ')` gives the formula given (typed,
-    variables numbered by name) at `0`. Lifted lets need numbers of the arity of their columns, and
+    variables numbered by name) at every time-point. Lifted lets need numbers of the arity of their columns, and
     the functions in instances' arguments the arities they are applied with. -/
 theorem front_sound {fs m : Bool} {f : TyFormula} (hvar : VarInj N {x | x ∈ (frontNamesAt fs m f).1})
     (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b)
@@ -474,7 +474,7 @@ theorem front_sound {fs m : Bool} {f : TyFormula} (hvar : VarInj N {x | x ∈ (f
       formula (liftN N) lf.formula = some φ' ∧ φ'.fv = ∅ ∧
       ∀ σ0 : Str S.voc.toSignature, NoEv σ0 (lnames L) →
         NoEv σ0 (evs N ((frontLetsAt fs m f).map (·.1))) →
-        (∀ i, (letins L φ').sat σ0 Val.empty i) → φ.sat σ0 Val.empty 0 := by
+        (∀ i, (letins L φ').sat σ0 Val.empty i) → ∀ i, φ.sat σ0 Val.empty i := by
   obtain ⟨hc, hl, -, -⟩ := lformulaChecked_eq h
   obtain ⟨-, f2, f5, h2, p1, p2, p3, hfv4, hvs, h5, p4, hone5, p6, hpc⟩ := frontChecks_spec hc
   obtain ⟨hpo, hlnd8, hp7, hone7, hfv7, hlnd, lets, g, n', hrun, hrun', hnd, hap, pg, pbodies⟩ := pullChecks_spec hpc
@@ -589,7 +589,7 @@ theorem front_sound {fs m : Bool} {f : TyFormula} (hvar : VarInj N {x | x ∈ (f
     pbodies hL
   have hfv7' : ψ9.fv = ∅ := Set.eq_empty_of_subset_empty (h8fv ▸ hfv9)
   refine ⟨L', φ', by rw [hlets]; exact hL', by rw [hform]; exact ef,
-    by rw [hfvs, ← qa.1, hfvψ, hfv7'], fun σ0 hno hnoA hall => ?_⟩
+    by rw [hfvs, ← qa.1, hfvψ, hfv7'], fun σ0 hno hnoA hall i => ?_⟩
   have hnoI : NoEv σ0 (evs N ((F.letArs f8).map (·.1))) := hnoA.mono fun e ⟨n, hn, he⟩ =>
     ⟨n, by rw [List.map_append]; exact List.mem_append_left _ hn, he⟩
   have hnoD : NoEv σ0 (evs N ((F.letArs (F.spec (erase ((convertLets [] f2).run' []))) ++
@@ -601,29 +601,29 @@ theorem front_sound {fs m : Bool} {f : TyFormula} (hvar : VarInj N {x | x ∈ (f
     intro j ev hev he; apply hno j ev hev
     simp only [lnames, Set.mem_setOf_eq] at he ⊢; rw [hnames]; exact he
   have s1 : ∀ i, φ'.sat (extL L' σ0) Val.empty i := fun i => (letins_sat L' φ' σ0 Val.empty i).1 (hall i)
-  have s2 := hs _ _ s1
+  have s2 := hs _ _ s1 i
   rw [hext] at s2
-  have s3 : ψ.sat (extL L σ0) Val.empty 0 := (qa.2 _ _ _).2 s2
+  have s3 : ψ.sat (extL L σ0) Val.empty i := (qa.2 _ _ _).2 s2
   have hlnm9 : ∀ e ∈ evs (liftN N) (lnm f9), e ∈ evs N ((F.letArs f8).map (·.1)) := by
     rintro e ⟨n, hn, rfl⟩
     exact ⟨n, by simp only [lnm] at hn; exact ((letArs_inl f8).map Prod.fst).subset hn, rfl⟩
   have hno'' : NoEv σ0 (lnames L ∪ evs (liftN N) (lnm f9)) := fun j ev hev he =>
     he.elim (hno' j ev hev) (fun h => hnoI j ev hev (hlnm9 _ h))
-  have s4'' : ψ9.sat σ0 Val.empty 0 := (hrel σ0 hno'' Val.empty (by rw [hfv7']; intro x hx; cases hx) 0).1 s3
+  have s4'' : ψ9.sat σ0 Val.empty i := (hrel σ0 hno'' Val.empty (by rw [hfv7']; intro x hx; cases hx) i).1 s3
   have hnoL : NoEv σ0 (evs N (F.letNames f8)) := fun j ev hev ⟨n, hn, he⟩ =>
     hnoI j ev hev ⟨n, hln8 n hn, he⟩
-  have s4' : ψ8.sat σ0 Val.empty 0 := (q9 σ0 hnoL Val.empty (by rw [h8fv]; intro x hx; cases hx) 0).1 s4''
-  have s4 : ψ7.sat σ0 Val.empty 0 := (q8.2 σ0 Val.empty 0).2 s4'
-  have s5 := (q7.2 σ0 Val.empty 0).2 s4
-  have s6 := (q6.2 σ0 Val.empty 0).2 s5
-  have s7c := (q5.2 σ0 Val.empty 0).2 s6
-  have s7 := (q4c σ0 hno4 Val.empty 0).1 s7c
+  have s4' : ψ8.sat σ0 Val.empty i := (q9 σ0 hnoL Val.empty (by rw [h8fv]; intro x hx; cases hx) i).1 s4''
+  have s4 : ψ7.sat σ0 Val.empty i := (q8.2 σ0 Val.empty i).2 s4'
+  have s5 := (q7.2 σ0 Val.empty i).2 s4
+  have s6 := (q6.2 σ0 Val.empty i).2 s5
+  have s7c := (q5.2 σ0 Val.empty i).2 s6
+  have s7 := (q4c σ0 hno4 Val.empty i).1 s7c
   have h3fv : ψ3.fv = ∅ := by rw [← q4f, h4fv]
-  have s8 := (q4 σ0 hnoD Val.empty (by rw [h3fv]; intro x hx; cases hx) 0).1 s7
+  have s8 := (q4 σ0 hnoD Val.empty (by rw [h3fv]; intro x hx; cases hx) i).1 s7
   have s9 := (q3 σ0 (hnoD.mono fun e ⟨n, hn, he⟩ =>
-    ⟨n, by rw [List.map_append]; exact List.mem_append_left _ hn, he⟩) Val.empty 0).1 s8
-  have s10 := (q2.2 σ0 Val.empty 0).2 s9
-  exact (q1.2 σ0 Val.empty 0).1 s10
+    ⟨n, by rw [List.map_append]; exact List.mem_append_left _ hn, he⟩) Val.empty i).1 s8
+  have s10 := (q2.2 σ0 Val.empty i).2 s9
+  exact (q1.2 σ0 Val.empty i).1 s10
 end
 
 end EnfflashVerified.Front

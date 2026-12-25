@@ -186,3 +186,4 @@ import Proof.DriverRun
 import Proof.Glue
 import Proof.Named.Final
 import Proof.Named.Nonempty
+import Proof.Example.PastOnly

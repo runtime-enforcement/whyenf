@@ -329,9 +329,9 @@ theorem enforces_of (h4 : EngineIdeal) : Enforces := by
         · rw [he] at hm
           obtain rfl := hN0.evName n hn0 m hm
           rw [hplain] at h; cases h
-  refine ⟨σ', ⟨hσ', ?_⟩, fun k => ?_⟩
-  · refine (rf_sat hRF hSR Val.empty Val.empty (fun _ _ => rfl) 0).2 ?_
-    exact (hlink hfloat φ' φ0 hφ' hφ0 σo.toStr Val.empty 0).2 hsat0.2
+  refine ⟨σ', fun i => ⟨hσ', ?_⟩, fun k => ?_⟩
+  · refine (rf_sat hRF hSR Val.empty Val.empty (fun _ _ => rfl) i).2 ?_
+    exact (hlink hfloat φ' φ0 hφ' hφ0 σo.toStr Val.empty i).2 (hsat0 i).2
   · have hsz : o.l.names.length < 2 ^ 32 := by
       obtain ⟨-, -, h3, h4', -⟩ := StaticFacts.static_facts hstatic
       rw [hU.names, Array.length_toList]

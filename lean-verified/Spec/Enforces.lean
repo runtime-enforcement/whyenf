@@ -2,7 +2,7 @@
   **What the compiler and the engine guarantee** (`Enforces`).
 
   If the compiler accepts a policy, then Algorithm 1 of the paper, run with the engine's `react`
-  as `μ` and `act` as `ν`, outputs only prefixes of infinite traces that satisfy the policy.
+  as `μ` and `act` as `ν`, outputs only prefixes of infinite traces that satisfy the policy at every time-point.
 
   To understand this claim, read:
   * the paper's traces, MFOTL and Algorithm 1: `../lean/Paper/Traces.lean`, `MFOTL.lean` (without
@@ -271,7 +271,8 @@ def Enforces : Prop :=
   ∀ ρ : Trace (voc M E).toSignature, ρ.length = ⊤ →
     (∀ i, ∀ ev ∈ ρ.D i, ∃ p, sg.find? ev.e.1.1 = some (.pred p) ∧ p.arity = ev.e.1.2) →
   -- Algorithm 1, as long as the engine's calls return, outputs a prefix of a trace that satisfies `φ`
-  ∃ σ' : Trace (voc M E).toSignature, φ.satTr σ' Val.empty 0 ∧
+  -- at every time-point
+  ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧
     ∀ k, ∃ s σ, (enforcer M E H sg l ord).run ρ k = some (s, σ) ∧ s ≠ .illegal ∧
       (s ≠ .stopped → ∀ i x, σ.seq.get? i = some x → σ'.seq.get? i = some x)
 

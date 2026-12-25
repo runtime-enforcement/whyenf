@@ -17,7 +17,7 @@
     (`Rowlike`), the program copied into the engine's types (`EngineOf`, new tables), and every
     input `inp` that the driver sees as an infinite trace `ρ` over the signature (`Sees`, which
     leaves out the time-points that are exactly `tick()`; `AdmOk`): there is an infinite trace
-    `σ'` that satisfies `φ`, such that the driver's output after any `k` time-points of the
+    `σ'` that satisfies `φ` at every time-point, such that the driver's output after any `k` time-points of the
     input, if the run returns, is a prefix of `σ'` with at least as many time-points as the
     input had that are not `tick()`.
 
@@ -63,7 +63,7 @@ def Verified : Prop :=
     InterpOk sg I (fun n => EF.domToEf (.int n)) → AdmOk S sg o Adm →
     (∀ a b : Float, a.toBits = b.toBits → a = b) →
   ∀ (inp : ℕ → TimePoint) (ρ : Trace S.voc.toSignature), ρ.length = ⊤ → Adm ρ → Sees o.l inp ρ →
-  ∃ σ' : Trace S.voc.toSignature, σ'.length = ⊤ ∧ φ.satTr σ' Val.empty 0 ∧
+  ∃ σ' : Trace S.voc.toSignature, σ'.length = ⊤ ∧ (∀ i, φ.satTr σ' Val.empty i) ∧
     ∀ k, Ret (driverRun K Tup J cells o.l prog funs rels windows inp k) fun outs =>
         (List.range k).countP (fun n => !isTick (inp n)) ≤ outs.length ∧ PrefixOf outs σ'
 

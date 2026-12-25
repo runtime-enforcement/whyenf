@@ -369,10 +369,10 @@ theorem verified : Verified := by
   have hφH : ∀ e ∈ φ.names, e ∉ {p | Internal o p} :=
     names_notInternal (N := { N0 with var := r }) hφ (fun n hn => (hnames n).1 hn)
       (fun n hn => notInternal_of_plain hN0 hnoObl hn)
-  refine ⟨hideTrace σo {p | Internal o p} hσo, (hide_spec _ _ _).1, ?_, fun k => (hds k).mono ?_⟩
+  refine ⟨hideTrace σo {p | Internal o p} hσo, (hide_spec _ _ _).1, fun i => ?_, fun k => (hds k).mono ?_⟩
   · rw [hide_sat φ σo _ hσo hφH]
-    obtain ⟨hl, hs⟩ := hsat0
-    exact ⟨hl, (hlink hfloat φ φ0 hφ hφ0 σo.toStr Val.empty 0).2 hs⟩
+    obtain ⟨hl, hs⟩ := hsat0 i
+    exact ⟨hl, (hlink hfloat φ φ0 hφ hφ0 σo.toStr Val.empty i).2 hs⟩
   · rintro outs ⟨h1, h2⟩
     refine ⟨h1, fun j hj => ?_⟩
     obtain ⟨a, b⟩ := h2 j hj

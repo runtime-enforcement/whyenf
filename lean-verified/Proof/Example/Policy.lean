@@ -313,7 +313,7 @@ theorem policy_enforced (hV : Verified) (hfl : ∀ a b : Float, a.toBits = b.toB
       (windows : alloc.vec.Vec (U32 × U64 × Option U64)) (ρ : Paper.Trace S.voc.toSignature),
       Rowlike Tup cells ∧ Lawful J funs S ∧ EngineOf table l prog kinds ws ∧ rels.val = kinds ∧ windows.val = ws ∧
       ρ.length = ⊤ ∧ Sees l input ρ ∧
-      ∃ σ' : Paper.Trace S.voc.toSignature, σ'.length = ⊤ ∧ φ.satTr σ' Val.empty 0 ∧
+      ∃ σ' : Paper.Trace S.voc.toSignature, σ'.length = ⊤ ∧ (∀ i, φ.satTr σ' Val.empty i) ∧
         ∀ k, Ret (driverRun K Tup J cells l prog funs rels windows input k) fun outs =>
           (List.range k).countP (fun n => !isTick (input n)) ≤ outs.length ∧ PrefixOf outs σ' := by
   obtain ⟨hinf, hp, ha⟩ := input_ok hc.loaded

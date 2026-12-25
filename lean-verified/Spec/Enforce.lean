@@ -56,11 +56,11 @@ noncomputable def enforcer (P : Ext.XProgram Voc) (Cau Sup : Set Voc.ℰ) :
 
 /-- `P` is a sound enforcer of the closed formula `φ` on the input traces `Adm`: on every
     such infinite input, Algorithm 1 never fails, and its output satisfies `φ`
-    (as `Paper.Program.SoundEnforcer`). -/
+    at every time-point (`Paper.Program.SoundEnforcer`, for `□φ`). -/
 def SoundEnforcer (P : Ext.XProgram Voc) (Cau Sup : Set Voc.ℰ)
     (Adm : Trace Voc.toSignature → Prop) (φ : UFormula Voc) : Prop :=
   φ.fv = ∅ → ∀ σ : Trace Voc.toSignature, σ.length = ⊤ → Adm σ →
     (∀ k st, (enforcer P Cau Sup).run σ k = some st → st.1.isSome) ∧
-    ∃ σ', (enforcer P Cau Sup).out σ = some σ' ∧ φ.satTr σ' Val.empty 0
+    ∃ σ', (enforcer P Cau Sup).out σ = some σ' ∧ ∀ i, φ.satTr σ' Val.empty i
 
 end EnfflashVerified
