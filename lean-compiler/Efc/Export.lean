@@ -40,11 +40,12 @@ def verifiedBuild (fs : Bool) (sg : Sig) (f : Formula) (f0 : TyFormula) (py : Op
   pure o
 
 /-- Compile `formula` with the signature `sig` and the Python file `py` (if `hasPy`). In the
-    verified fragment, the program is `verifiedBuild`'s, the one the end theorem covers (set
-    `EFC_NO_STRICT` for the OCaml-mode program instead); otherwise the OCaml mode's, and the
-    reason is printed on stderr. -/
+    verified fragment, the program is `verifiedBuild`'s, the one the end theorem covers. Outside
+    it, the policy is refused with the reason, unless `unverified`: then the OCaml mode's program,
+    which no theorem covers, with a warning on stderr. -/
 @[export efc_compile]
-def compileExport (formula sig py : String) (hasPy fixSince : UInt8) : IO (Except String Export) := do
+def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) :
+    IO (Except String Export) := do
   let pyo := if hasPy != 0 then some py else none
   let fs := fixSince != 0
   let verified ← (do
@@ -60,13 +61,17 @@ def compileExport (formula sig py : String) (hasPy fixSince : UInt8) : IO (Excep
       | .error e => pure (.error e)
       | .ok t => pure (verifiedBuild fs sg f f0 pyo t) : IO (Except String Fragment.Out))
   match verified with
-  | .ok _ => if (← IO.getEnv "EFC_REPORT").isSome then IO.eprintln "in the verified fragment: yes"
-  | .error e => IO.eprintln s!"warning: not in the verified fragment ({e}); running the unverified program"
-  if let .ok o := verified then
-    if (← IO.getEnv "EFC_NO_STRICT").isNone then
-      return .ok { loaded := o.l, pyPreamble := o.pg.pyPreamble, funs := o.pg.funDecls,
-                   tfuns := o.pg.tfunDecls, events := o.pg.eventDecls }
-  -- otherwise the OCaml mode's program
+  | .ok o =>
+    if (← IO.getEnv "EFC_REPORT").isSome then IO.eprintln "in the verified fragment: yes"
+    return .ok { loaded := o.l, pyPreamble := o.pg.pyPreamble, funs := o.pg.funDecls,
+                 tfuns := o.pg.tfunDecls, events := o.pg.eventDecls }
+  | .error e =>
+    if unverified == 0 then
+      return .error s!"the policy is not in the verified fragment ({e}); refused \
+        (--unverified runs a program that no theorem covers)"
+    IO.eprintln s!"warning: not in the verified fragment ({e}); running the unverified program, \
+      which no theorem covers"
+  -- `unverified`: the OCaml mode's program
   let nf := (do
     let sg ← parseSig sig
     let lf ← lformula fs true

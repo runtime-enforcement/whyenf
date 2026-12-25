@@ -599,6 +599,8 @@ proofs read): `nodupStr` (hash set), `polsFrontOkFast`, `recipesFrontOkFast`, `p
 covers** whenever the formula is in the verified fragment: the verified mode's enforcement
 (`lformula … (drop := false)`), `Fragment.why` (no failing check) and `Fragment.build`; it falls
 back to the OCaml-mode program otherwise. `EFC_REPORT=1` prints which (and why not),
-`EFC_NO_STRICT=1` forces the OCaml-mode program. On `tests/core_objects.py` all 63 tests run the
+`EFC_NO_STRICT=1` forces the OCaml-mode program. **Since then:** outside the fragment the policy
+is refused with the reason (non-zero exit code); `--unverified` runs the OCaml-mode program
+instead, with a warning, and `EFC_NO_STRICT` is gone. On `tests/core_objects.py` all 63 tests run the
 proved program and agree with the default engine; minitwit GDPR runs its proved program (about
 16 s of compilation).

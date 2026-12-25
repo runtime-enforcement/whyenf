@@ -50,6 +50,11 @@ struct Cli {
     #[arg(long)]
     fix_since: bool,
 
+    /// With --formula: outside the verified fragment, run the unverified program (with a warning)
+    /// instead of refusing the policy. No theorem covers that program.
+    #[arg(long)]
+    unverified: bool,
+
     /// Path to the log file (reads from stdin if omitted)
     #[arg(short, long)]
     log: Option<String>,
@@ -280,7 +285,7 @@ fn run_formula(cli: &Cli, formula: &str) {
     let read = |p: &str| fs::read_to_string(p).unwrap_or_else(|e| panic!("Cannot read '{}': {}", p, e));
     let sig = cli.sig.as_deref().map(read).unwrap_or_default();
     let py = cli.func.as_deref().map(read);
-    let compiled = lean_ffi::compile(&read(formula), &sig, py.as_deref(), cli.fix_since).unwrap_or_else(|e| {
+    let compiled = lean_ffi::compile(&read(formula), &sig, py.as_deref(), cli.fix_since, cli.unverified).unwrap_or_else(|e| {
         eprintln!("[enfflash] {}", e);
         std::process::exit(1);
     });

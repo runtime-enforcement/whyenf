@@ -18,7 +18,7 @@ type O = *mut c_void;
 
 extern "C" {
     fn efc_init();
-    fn efc_compile_c(formula: *const c_char, sig: *const c_char, py: *const c_char, has_py: u8, fix_since: u8) -> O;
+    fn efc_compile_c(formula: *const c_char, sig: *const c_char, py: *const c_char, has_py: u8, fix_since: u8, unverified: u8) -> O;
     fn efc_dec(o: O);
     fn efc_tag(o: O) -> u32;
     fn efc_field(o: O, i: u32) -> O;
@@ -191,13 +191,14 @@ unsafe fn compiled(e: O) -> Res<Compiled> {
     Ok(Compiled { prog, rels, windows, names, calls, tests, operators, builtins, program })
 }
 
-/// Compile `formula` (MFOTL) with the signature `sig` and the Python functions `py`.
-pub fn compile(formula: &str, sig: &str, py: Option<&str>, fix_since: bool) -> Res<Compiled> {
+/// Compile `formula` (MFOTL) with the signature `sig` and the Python functions `py`. Outside the
+/// verified fragment, an error, unless `unverified`.
+pub fn compile(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unverified: bool) -> Res<Compiled> {
     let c = |s: &str| CString::new(s).map_err(|_| "a NUL character in the input".to_string());
     let (f, s, p) = (c(formula)?, c(sig)?, c(py.unwrap_or(""))?);
     unsafe {
         efc_init();
-        let r = efc_compile_c(f.as_ptr(), s.as_ptr(), p.as_ptr(), py.is_some() as u8, fix_since as u8);
+        let r = efc_compile_c(f.as_ptr(), s.as_ptr(), p.as_ptr(), py.is_some() as u8, fix_since as u8, unverified as u8);
         if r.is_null() { return Err("the compiler failed".into()); }
         let out = if tag(r) == 0 { Err(string(field(r, 0))) } else { compiled(field(r, 0)) };
         efc_dec(r);

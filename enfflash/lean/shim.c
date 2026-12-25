@@ -5,7 +5,7 @@
 
 extern lean_object *initialize_efc_Efc(uint8_t builtin, lean_object *w);
 extern lean_object *efc_compile(lean_object *formula, lean_object *sig, lean_object *py,
-                                uint8_t has_py, uint8_t fix_since, lean_object *w);
+                                uint8_t has_py, uint8_t fix_since, uint8_t unverified, lean_object *w);
 
 static int initialized = 0;
 
@@ -20,9 +20,9 @@ void efc_init(void) {
 
 /* The result of `efc_compile`: an `Except String Export`, or NULL if the IO action failed. */
 lean_object *efc_compile_c(const char *formula, const char *sig, const char *py,
-                           uint8_t has_py, uint8_t fix_since) {
+                           uint8_t has_py, uint8_t fix_since, uint8_t unverified) {
     lean_object *res = efc_compile(lean_mk_string(formula), lean_mk_string(sig), lean_mk_string(py),
-                                   has_py, fix_since, lean_io_mk_world());
+                                   has_py, fix_since, unverified, lean_io_mk_world());
     if (!lean_io_result_is_ok(res)) { lean_dec_ref(res); return NULL; }
     lean_object *v = lean_io_result_get_value(res);
     lean_inc(v);
