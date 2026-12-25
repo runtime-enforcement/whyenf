@@ -1,24 +1,16 @@
 #!/usr/bin/env bash
-# Build EnfFlash and install what it needs: Rust (rustup), OCaml (opam), and the
-# OCaml libraries.  Safe to run again: steps that are already done are skipped.
+# Build EnfFlash and install what it needs: Rust (rustup), Lean (elan), Z3, and a
+# Python with its development files.  Safe to run again: steps that are already done
+# are skipped.
 #
 # Usage: ./install.sh
-#
-# Builds in an opam switch of its own, "enfflash" (OCaml 4.13.1), with the library
-# versions used for the paper.  OPAM_SWITCH=<name> builds in that existing switch
-# instead, with any library versions that enfflash.opam allows.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 die()  { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
-[[ -f enfflash.opam ]] || die "enfflash.opam is missing: this copy of the repository is incomplete"
-
-# The library versions used for the paper (also in eval/paper/docker/Dockerfile).
-PINNED=(dune.3.20.2 base.v0.15.1 core.v0.15.1 core_kernel.v0.15.0 core_unix.v0.15.2
-        ppx_jane.v0.15.0 ppx_let.v0.15.0 menhir.20250912 zarith.1.12
-        zarith_stubs_js.v0.15.0 calendar.3.0.0 pyml.20250807 z3.4.15.2)
+[[ -f lean-compiler/lakefile.toml ]] || die "lean-compiler is missing: this copy of the repository is incomplete"
 
 # ── Rust ──────────────────────────────────────────────────────────────────
 step "Rust"
@@ -79,46 +71,30 @@ EOF
     echo "$("$python" --version), $python"
 fi
 
-# ── opam ──────────────────────────────────────────────────────────────────
-step "opam"
-if ! command -v opam >/dev/null; then
+# ── Lean ──────────────────────────────────────────────────────────────────
+# The compiler is written in Lean; elan installs the version in lean-compiler/lean-toolchain.
+step "Lean"
+[[ -f "$HOME/.elan/env" ]] && source "$HOME/.elan/env"
+if ! command -v lake >/dev/null; then
+    echo "Installing Lean with elan (https://github.com/leanprover/elan) ..."
+    curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+    source "$HOME/.elan/env"
+fi
+(cd lean-compiler && lake --version)
+
+# ── Z3 ────────────────────────────────────────────────────────────────────
+# The compiler checks the policy's rules with the z3 executable.
+step "Z3"
+if ! command -v z3 >/dev/null; then
     if command -v apt-get >/dev/null; then
-        sudo apt-get update && sudo apt-get install -y opam
+        sudo apt-get update && sudo apt-get install -y z3
     elif command -v brew >/dev/null; then
-        brew install opam
+        brew install z3
     else
-        die "please install opam (https://opam.ocaml.org/doc/Install.html) and run this script again"
+        die "please install Z3 (https://github.com/Z3Prover/z3) and run this script again"
     fi
 fi
-if ! opam switch list >/dev/null 2>&1; then
-    opam init -y --bare
-fi
-opam --version
-
-# ── OCaml switch ──────────────────────────────────────────────────────────
-step "OCaml"
-SWITCH="${OPAM_SWITCH:-enfflash}"
-if ! opam switch list --short 2>/dev/null | grep -qx "$SWITCH"; then
-    [[ -z "${OPAM_SWITCH:-}" ]] || die "there is no opam switch $SWITCH"
-    echo "Creating the opam switch $SWITCH (OCaml 4.13.1); this takes a few minutes ..."
-    opam switch create "$SWITCH" 4.13.1 -y
-fi
-eval "$(opam env --switch="$SWITCH" --set-switch)"
-echo "switch $SWITCH, $(ocaml -version)"
-
-# ── OCaml libraries ───────────────────────────────────────────────────────
-step "OCaml libraries (the first time, building z3 takes a while)"
-# opam also installs the system packages they need (e.g. GMP), asking for sudo.
-if [[ -z "${OPAM_SWITCH:-}" ]]; then
-    opam install -y "${PINNED[@]}"
-fi
-opam install . --deps-only -y
-missing=()
-for lib in base core core_kernel core_unix.command_unix ppx_jane ppx_let menhirLib \
-           zarith calendar pyml z3; do
-    ocamlfind query "$lib" >/dev/null 2>&1 || missing+=("$lib")
-done
-[[ ${#missing[@]} -eq 0 ]] || die "OCaml libraries missing from the opam switch $SWITCH: ${missing[*]}"
+z3 --version
 
 # ── Build ─────────────────────────────────────────────────────────────────
 step "Building EnfFlash"
@@ -126,12 +102,10 @@ make
 
 step "Done"
 cat <<EOF
-EnfFlash is built: bin/enfflash.exe
+EnfFlash is built: enfflash/target/release/enfflash
 
 Try it:
-  ./bin/enfflash.exe -sig examples/quickstart/consent.sig \\
-                     -formula examples/quickstart/consent.mfotl \\
-                     -log examples/quickstart/consent.log
-
-In a new shell, run  eval \$(opam env --switch=$SWITCH)  before rebuilding with  make.
+  ./enfflash/target/release/enfflash --sig examples/quickstart/consent.sig \\
+                                     --formula examples/quickstart/consent.mfotl \\
+                                     --log examples/quickstart/consent.log
 EOF

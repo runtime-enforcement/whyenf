@@ -2,8 +2,14 @@
 
 Requirements: x86-64 Linux, Docker ≥ 23, git, ~12 GB of disk.
 
+The evaluation runs the tools of the paper: the OCaml compiler, the old engine with its `.ef`
+programs and the `> … <` protocol. On the branch `enfflash-verified` these were removed after
+the tag `before-cleanup`, so check out that tag or the branch `enfflash` first (`git checkout
+before-cleanup`).
+
 ```sh
 git clone --recurse-submodules <repository URL> enfflash && cd enfflash
+git checkout before-cleanup        # on the branch enfflash-verified only
 eval/paper/docker/run.sh build     # build the image (~25 min)
 eval/paper/docker/run.sh tables    # regenerate Tables 1-4 and the figures from the paper's results
 ```

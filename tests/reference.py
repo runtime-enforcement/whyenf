@@ -3,11 +3,12 @@
 tests/reference/, to test the verified tool after the old tools are gone.
 
   tests/reference.py check [PART...]      compare the verified tool with the stored references
-  tests/reference.py save  [PART...]      write the references with the old tools (needs both old programs)
+
+The references were written with the old tools at the tag `before-cleanup` (`save` there).
 
 PARTS (default: tests random large sweep; bench is slow):
   tests    the policies of tests/config.json that the old tools accept
-  random   random policies and logs (tests/fuzz/check.py, seeds 0 to 299) that the old compiler accepts
+  random   random policies and logs (tests/fuzz/check.py at before-cleanup, seeds 0 to 299) that the old compiler accepts
   large    examples/paper_gdpr/minitwit_gdpr (-fix-since) on a random log
   sweep    for each policy of the repository: is it in the verified fragment?
   bench    a hash of the outputs for each policy of eval/enforcement/benchmarks
@@ -15,8 +16,6 @@ PARTS (default: tests random large sweep; bench is slow):
 Environment (paths from the root of the repository):
   ENGINE        the verified tool, with its options   (enfflash/target/release/enfflash --core)
   EFC           the compiler in Lean                  (lean-compiler/.lake/build/bin/efc)
-  OLD_COMPILER  the OCaml compiler, for `save`        (_build/default/bin/enfflash.exe)
-  OLD_ENGINE    the old engine, for `save`            (enfflash/target/release/enfflash)
   BENCH         the benchmarks with their logs        (eval/enforcement/benchmarks); the logs of ic and
                 nokia are not in the repository: a benchmark without its log is skipped
   LOCK          a command put before each run, for example 'flock FILE'
@@ -29,7 +28,6 @@ R = 'tests/reference/'; E = 'examples/tests/'; G = 'examples/paper_gdpr/minitwit
 get = lambda k, d: os.environ.get(k, d)
 ENGINE = shlex.split(get('ENGINE', 'enfflash/target/release/enfflash --core'))
 EFC = get('EFC', 'lean-compiler/.lake/build/bin/efc')
-OLDC, OLDE = get('OLD_COMPILER', '_build/default/bin/enfflash.exe'), get('OLD_ENGINE', 'enfflash/target/release/enfflash')
 BENCH = get('BENCH', 'eval/enforcement/benchmarks'); LOCK = shlex.split(get('LOCK', ''))
 LIMIT = {'ic': 150000, 'nokia': 150000, 'agg': 4000}   # lines of the log used
 TIMEOUT = int(get('TIMEOUT', '600'))
@@ -56,17 +54,6 @@ def run(cmd, log):
 def new(f, sig, func, log, fix=False):
     return run(ENGINE + ['--formula', f, '--sig', sig] + (['--func', func] if func else []) + (['--fix-since'] if fix else []), log)
 
-def old(f, sig, func, log, d, fix=False):
-    """The output of the old tools; None if the old compiler rejects the policy."""
-    ef = d + '/p.ef'
-    if os.path.exists(ef): os.remove(ef)
-    subprocess.run([OLDC, '-sig', sig, '-formula', f, '-no-run', '-output', ef] + (['-func', func] if func else []) +
-                   (['-fix-since'] if fix else []), capture_output=True, env=ENV, timeout=TIMEOUT)
-    if not os.path.exists(ef): return None
-    lines, err = run([OLDE, '--program', ef], log)
-    if err: raise SystemExit(f'the old tools fail on {f}: {err}')
-    return lines
-
 def digest(lines):
     h, n, c = hashlib.sha256(), 0, 0
     for o in outputs(lines): h.update(json.dumps(o).encode()); n += 1; c += bool(o[2] or o[3])
@@ -91,13 +78,6 @@ def cases():
     for c in json.load(open('tests/config.json')):
         if 'state' in c or not c.get('success', True) or any(o != '-fix-since' for o in c.get('options', [])): continue
         yield c['label'], E + c['formula'], E + c['sig'], E + c['func'] if 'func' in c else None, E + c['log'], '-fix-since' in c.get('options', [])
-def save_tests():
-    rows = []
-    with tempfile.TemporaryDirectory() as d:
-        for label, f, sig, func, log, fix in cases():
-            o = old(f, sig, func, log, d, fix)
-            if o is not None: rows.append(dict(label=label, formula=f, sig=sig, func=func, log=log, fix_since=fix, output=list(outputs(o))))
-    write('tests.jsonl', rows)
 def check_tests():
     rows, bad = read('tests.jsonl'), []
     for r in rows:
@@ -109,16 +89,6 @@ def check_tests():
 def put(d, name, text):
     with open(d + '/' + name, 'w') as f: f.write(text)
     return d + '/' + name
-def save_random():
-    sys.path.insert(0, 'tests/fuzz'); import check as fuzz
-    rows = []
-    with tempfile.TemporaryDirectory() as d:
-        for seed in range(300):
-            rules, log = fuzz.gen(seed); fuzz.wr(d + '/log', log)
-            f = 'ALWAYS (' + ' AND '.join(map(fuzz.show, rules)) + ')\n'
-            o = old(put(d, 'f', f), put(d, 's', fuzz.SIG), None, d + '/log', d)
-            if o is not None: rows.append(dict(seed=seed, formula=f, sig=fuzz.SIG, log=open(d + '/log').read(), output=list(outputs(o))))
-    write('random.jsonl', rows)
 def check_random():
     rows, bad = read('random.jsonl'), []
     with tempfile.TemporaryDirectory() as d:
@@ -140,10 +110,6 @@ def large_log():
                for n, args in rnd.choices(sig, k=rnd.randint(1, 4))}
         out.append(f'@{t} ' + ' '.join(sorted(evs)) + ';\n')
     return ''.join(out)
-def save_large():
-    open(R + 'minitwit_gdpr.log', 'w').write(large_log())
-    with tempfile.TemporaryDirectory() as d:
-        write('large.jsonl', [dict(policy='minitwit_gdpr', **digest(old(G + 'minitwit_gdpr.mfotl', G + 'minitwit_gdpr.sig', G + 'gdpr.py', R + 'minitwit_gdpr.log', d, True)))])
 def check_large():
     r = read('large.jsonl')[0]
     lines, err = new(G + 'minitwit_gdpr.mfotl', G + 'minitwit_gdpr.sig', G + 'gdpr.py', R + 'minitwit_gdpr.log', True)
@@ -157,26 +123,6 @@ def verdict(f, sig, func, fix):
     l = ((r.stdout + r.stderr).strip().splitlines() or [''])[0]
     m = re.match(r'verified fragment: (yes|no)(?: \((.*)\))?', l)
     return (m[1], m[2] or '') if m else ('rejected', l[:200])
-def save_sweep():
-    """The policies and their signatures: the output of lean-compiler/test/pairs.py, which needs the old compiler."""
-    pairs = subprocess.run([sys.executable, 'lean-compiler/test/pairs.py'], capture_output=True, text=True, env=ENV).stdout
-    rows = []
-    for l in pairs.splitlines():
-        f, sig, func = l.split('\t')
-        if not f.startswith(ROOT + '/') or not sig: continue
-        f, sig, func = [os.path.relpath(x, ROOT) if x else '' for x in (f, sig, func)]
-        if subprocess.run(['git', 'ls-files', '--error-unmatch', f], capture_output=True).returncode: continue
-        fix = f == G + 'minitwit_gdpr.mfotl'
-        if fix: sig, func = G + 'minitwit_gdpr.sig', G + 'gdpr.py'
-        v, why = verdict(f, sig, func, fix)
-        ef = R + 'tmp.ef'
-        subprocess.run([OLDC, '-sig', sig, '-formula', f, '-no-run', '-output', ef] + (['-func', func] if func else []) +
-                       (['-fix-since'] if fix else []), capture_output=True, env=ENV, timeout=TIMEOUT)
-        accepted = os.path.exists(ef)
-        if accepted: os.remove(ef)
-        elif 'lifeboat' in f: accepted = 'not testable here (sklearn missing)'  # their functions.py needs it
-        rows.append(dict(formula=f, sig=sig, func=func, fix_since=fix, verdict=v, reason=why, old_compiler_accepts=accepted))
-    write('sweep.jsonl', rows); print('  ', dict(collections.Counter(r['verdict'] for r in rows)))
 def check_sweep():
     rows, bad, now = read('sweep.jsonl'), [], collections.Counter()
     for r in rows:
@@ -209,22 +155,6 @@ BY_VERIFIED = {'fun/sharing': 'The old tools give 4366 outputs, 3 with commands,
     'request of the log is by "None": nothing has to be done.'}
 # Benchmarks outside the verified fragment: the tool must say so (refuse them, or run them with a warning).
 OUTSIDE = {'ic/logging_behavior__exe'}
-def save_bench():
-    rows = []
-    with tempfile.TemporaryDirectory() as d:
-        for b, name, f, sig, func in bench_policies():
-            log = bench_log(b, d)
-            if not log: print('no log for', name); continue
-            try: o, by = old(f, sig, func, log, d), 'old tools'
-            except SystemExit as e: print(name, e, flush=True); continue
-            if o is None: print(name, 'is rejected by the old compiler', flush=True); continue
-            if name in BY_VERIFIED:
-                (o, err), by = new(f, sig, func, log), 'verified tool'
-                if err: raise SystemExit(f'the verified tool fails on {f}: {err}')
-            rows.append(dict(policy=name, formula=f, sig=sig, func=func, log_lines=LIMIT.get(b), log_sha256=sha(log), by=by,
-                             note=BY_VERIFIED.get(name, ''), verdict='no' if name in OUTSIDE else 'yes', **digest(o)))
-            print(name, rows[-1]['outputs'], rows[-1]['with_commands'], flush=True)
-    write('bench.jsonl', rows)
 def check_bench():
     rows, bad, n = read('bench.jsonl'), [], 0
     with tempfile.TemporaryDirectory() as d:
@@ -240,7 +170,7 @@ def check_bench():
 
 if __name__ == '__main__':
     mode, parts = (sys.argv[1:] + [''])[0], sys.argv[2:] or ['tests', 'random', 'large', 'sweep']
-    if mode not in ('save', 'check') or any(p not in ('tests', 'random', 'large', 'sweep', 'bench') for p in parts): sys.exit(__doc__)
+    if mode != 'check' or any(p not in ('tests', 'random', 'large', 'sweep', 'bench') for p in parts): sys.exit(__doc__)
     os.makedirs(R, exist_ok=True)
     ok = [globals()[f'{mode}_{p}']() for p in parts]
     sys.exit(mode == 'check' and not all(ok))

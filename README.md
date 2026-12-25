@@ -18,6 +18,13 @@ Policies can refer to data values, to the past and the future, and to time windo
 compiles them into small imperative programs, so a decision typically takes well under a
 millisecond, even with long histories.
 
+**Verified.** The compiler (written in Lean) and the engine (written in Rust, translated to Lean
+with [Aeneas](https://github.com/AeneasVerif/aeneas)) are proved correct together: for every
+policy that the compiler accepts, the engine's output is a prefix of a trace that satisfies the
+policy at every time-point (`lean-verified/`, statement in `lean-verified/Spec/Enforces.lean`).
+A policy outside the verified fragment is refused; `--unverified` runs it anyway, with a warning,
+and no theorem covers that run.
+
 ## Install
 
 On Linux or macOS, clone this repository, or download and unpack its zip archive. Then run
@@ -28,13 +35,11 @@ cd <repository directory>
 ./install.sh
 ```
 
-The script installs what is missing (Rust via [rustup](https://rustup.rs/), OCaml via
-[opam](https://opam.ocaml.org/), and the OCaml libraries in `enfflash.opam`) and builds
-`bin/enfflash.exe`. It creates an opam switch `enfflash` with OCaml 4.13.1 and the library
-versions used for the paper; to build in an existing switch instead, set `OPAM_SWITCH=<name>`.
-It also needs Python 3.8–3.13 with its development files (`PYO3_PYTHON=<path>` selects one).
-The first run takes a while, mostly to build the Z3 library. Afterwards, rebuild with `make`
-(in a new shell, first run `eval $(opam env --switch=enfflash)`).
+The script installs what is missing (Rust via [rustup](https://rustup.rs/), Lean via
+[elan](https://github.com/leanprover/elan), and the `z3` executable) and builds
+`enfflash/target/release/enfflash`. It also needs Python 3.8–3.13 with its development files
+(`PYO3_PYTHON=<path>` selects one). Afterwards, rebuild with `make`; `make test` runs the tests,
+and `make proofs` checks the proofs (long: it builds Mathlib and Aeneas' library).
 
 ## Quick start
 
@@ -66,9 +71,9 @@ Events arrive as a log, one time-point per line (`@timestamp event; …`):
 ```
 
 ```sh
-$ ./bin/enfflash.exe -sig examples/quickstart/consent.sig \
-                     -formula examples/quickstart/consent.mfotl \
-                     -log examples/quickstart/consent.log
+$ ./enfflash/target/release/enfflash --sig examples/quickstart/consent.sig \
+                                     --formula examples/quickstart/consent.mfotl \
+                                     --log examples/quickstart/consent.log
 [Enforcer] @5 OK.
 [Enforcer] @10 OK.
 [Enforcer] @12 reactively commands:
@@ -84,9 +89,9 @@ ALWAYS (FORALL u, d. deletion_request(u, d) IMPLIES EVENTUALLY[0,30] delete(u, d
 ```
 
 ```sh
-$ ./bin/enfflash.exe -sig examples/quickstart/erasure.sig \
-                     -formula examples/quickstart/erasure.mfotl \
-                     -log examples/quickstart/erasure.log
+$ ./enfflash/target/release/enfflash --sig examples/quickstart/erasure.sig \
+                                     --formula examples/quickstart/erasure.mfotl \
+                                     --log examples/quickstart/erasure.log
 [Enforcer] @30 proactively commands:
 Cause:
 delete("alice", "d1")
@@ -118,7 +123,7 @@ Intervals are optional (`ONCE φ` means "at some point in the past") and may be 
 **Functions.** Formulas can call the built-in arithmetic and comparison operators
 (`+`, `-`, `*`, `/`, `=`, `<`, `^` for string concatenation, …) and your own functions,
 written in Python. Declare each function in the signature with its argument and result
-types, define it in a Python file, and pass the file with `-func`:
+types, define it in a Python file, and pass the file with `--func`:
 
 ```
 # examples/quickstart/access.sig          # examples/quickstart/access.py
@@ -132,10 +137,10 @@ ALWAYS (FORALL u, p. access(u, p) IMPLIES (EXISTS a. a = area(p) AND ONCE grant(
 ```
 
 ```sh
-$ ./bin/enfflash.exe -sig examples/quickstart/access.sig \
-                     -formula examples/quickstart/access.mfotl \
-                     -func examples/quickstart/access.py \
-                     -log examples/quickstart/access.log
+$ ./enfflash/target/release/enfflash --sig examples/quickstart/access.sig \
+                                     --formula examples/quickstart/access.mfotl \
+                                     --func examples/quickstart/access.py \
+                                     --log examples/quickstart/access.log
 [Enforcer] @2 reactively commands:
 Suppress:
 access("alice", "/billing/invoices")
@@ -161,34 +166,40 @@ happens, and read its decision before letting the action proceed.
 
 | Option | |
 |---|---|
-| `-json` | one JSON object per time-point, with the events to suppress or cause |
-| `-state FILE` | save the enforcer's state on exit and restore it on start |
-| `-func FILE` | Python file defining functions used in the formula |
-| `-log FILE` | read events from a file instead of standard input |
-| `-label` | report which rule triggered each action |
-| `-no-run -output FILE` | only compile the policy to an `.ef` program |
-| `-complexity` | print the estimated cost per time-point and exit |
+| `--json` | one JSON object per time-point, with the events to suppress or cause |
+| `--state FILE` | save the input so far on exit, and replay it on a fresh engine on start. The file holds the whole input history (mode 0600); writing and reading it are not proved |
+| `--func FILE` | Python file defining functions used in the formula (deterministic, without side effects) |
+| `--log FILE` | read events from a file instead of standard input |
+| `--fix-since` | the compiler's `-fix-since` option |
+| `--unverified` | run a policy outside the verified fragment, with a warning (no theorem covers it) |
+| `--verbose 1` | table sizes and pending obligations after each time-point, on stderr |
 
-Run `./bin/enfflash.exe -help` for all options.
+Run `./enfflash/target/release/enfflash --help` for all options. The OCaml compiler, the old
+engine, its `.ef` programs and the options `-label`, `-flat` and `-complexity` are at the tag
+`before-cleanup` and on the branch `enfflash`.
 [Instrlib](https://doi.org/10.1007/978-3-032-05435-7_10) instruments Python web applications
 with EnfFlash as their enforcement backend.
 
 ## Reproducing the paper's evaluation
 
-See [REPRODUCE.md](REPRODUCE.md): one Docker image, one command per table.
+See [REPRODUCE.md](REPRODUCE.md): one Docker image, one command per table. The scripts of
+`eval/` need the old tools (the OCaml compiler, the old engine, `.ef` programs and the
+`> … <` protocol): use the tag `before-cleanup` or the branch `enfflash`.
 
 ## Repository
 
 | | |
 |---|---|
-| `src/`, `bin/` | MFOTL-to-EF compiler (OCaml) |
-| `enfflash/` | EF enforcement engine (Rust) |
-| `lean/` | Lean 4 formalization of the compilation and its correctness ([lean/README.md](lean/README.md)) |
+| `lean-compiler/` | the MFOTL-to-EF compiler, in Lean ([lean-compiler/README.md](lean-compiler/README.md)) |
+| `enfflash/` | the enforcement engine: `enfflash/core` (verified) and the driver (Rust) |
+| `lean-rust/` | the engine translated to Lean by Aeneas, and its proofs ([lean-rust/README.md](lean-rust/README.md)) |
+| `lean-verified/` | the end-to-end theorem: `Spec/` to read, `Proof/` the proofs ([lean-verified/README.md](lean-verified/README.md)) |
+| `lean/` | the paper's semantics of MFOTL and EF in Lean, and proofs of its theorems |
 | `eval/paper/` | scripts that regenerate the paper's tables and figures ([eval/paper/README.md](eval/paper/README.md)) |
 | `eval/enforcement/` | benchmark suite and the competing tools ([eval/enforcement/README.md](eval/enforcement/README.md)) |
 | `eval/agent_banking/` | case study: security policies for an LLM banking agent (AgentDojo) |
 | `eval/vendor/` | the tools and case studies the evaluation compares with (EnfGuard and MonPoly as submodules, proactive-enforcement-library as a copy) |
-| `examples/tests/`, `tests/` | regression tests (`make test`) |
+| `examples/tests/`, `tests/` | regression tests (`make test`); `tests/reference/` holds the old tools' outputs |
 
 ## License
 

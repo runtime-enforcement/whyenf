@@ -1,14 +1,19 @@
 # The compiler of EnfFlash, in Lean
 
-This directory rewrites the OCaml compiler (`../src`, `../MFOTL`, `../bin/enfflash.ml`),
-which translates MFOTL policies to EF programs, in Lean. The aim is a compiler whose output
+This directory rewrites the OCaml compiler (`src`, `MFOTL`, `bin/enfflash.ml` at the tag
+`before-cleanup` and on the branch `enfflash`; removed from this branch since),
+which translates MFOTL policies to EF programs, in Lean. It is now the only compiler. The aim is a compiler whose output
 the verified engine (`../lean-rust`) runs, and whose correctness can be proved against the
 paper's compilation (`../lean`, Theorem 4.3).
 
 The port follows the OCaml code stage by stage. Each stage prints its result as the
 OCaml one does with `sexp_of` (`Efc/Sexp.lean`), and `ENFFLASH_DUMP=<stage>` makes the
 OCaml compiler print the same stage and stop, so that both can be compared on all the
-formulas of the repository and of the benchmarks.
+formulas of the repository and of the benchmarks. The comparisons below were made at the
+tag `before-cleanup`, where the scripts that ran them (`test/compare.sh`, `test/graphs.sh`,
+`test/pairs.py`, `test/core.sh`, `tests/core_objects.py`) still are; the OCaml files named in
+the table are there too. The old tools' outputs that the tests still use are stored in
+`../tests/reference/` (`tests/reference.py check`).
 
 ## Status
 
@@ -35,18 +40,20 @@ computed exactly from their bits (`Efc/FloatFmt.lean`).
 
 `lake build` (Lean 4.31, no Mathlib) builds `.lake/build/bin/efc`.
 `efc dump-STAGE FILE` prints a stage, as `ENFFLASH_DUMP=STAGE enfflash.exe -formula FILE`
-does; `test/compare.sh STAGE` compares both on all formulas, with their signatures
-(`test/pairs.py`; stages: `sformula`, `formula`, `convert`, `typed`, `lformula`, `nformula`, `tnformula`, `ef` (the `.ef` program), and
+did; `test/compare.sh STAGE` (at `before-cleanup`) compared both on all formulas, with their
+signatures (`test/pairs.py`; stages: `sformula`, `formula`, `convert`, `typed`, `lformula`, `nformula`, `tnformula`, `ef` (the `.ef` program), and
 `prepull`, the formula before `pull_lets`, after the first `PREPULL_N` passes). Extra OCaml
 flags go in `OCAML_FLAGS`; for `-fix-since`, also set `EFC_FIX_SINCE=1` for the Lean side:
 `OCAML_FLAGS=-fix-since EFC_FIX_SINCE=1 test/compare.sh lformula`.
 `compare.sh` also compares, apart, the three miniTwitter GDPR policies (examples/paper_gdpr and
 the two copies next to the repository, where they exist) with `-fix-since`.
 `test/fragment.sh` counts the compiled programs in the verified fragment (`efc in-fragment`),
-then reports the GDPR policies apart (same output in both compilers, and in the fragment or not).
+on the policies and signatures stored in `../tests/reference/sweep.jsonl` (the list that
+`test/pairs.py` gave, the GDPR policy with `-fix-since`); now: yes=145, no=2.
+`test/imp/run.sh` and `test/until/run.sh` check two fixed soundness bugs with `efc dump-ef`.
 
 `efc dump-ef FILE SIG [PY]` prints the `.ef` program that `enfflash.exe -sig SIG -formula FILE
--func PY` compiles, so the whole compiler can already be replaced by the Lean one. For the
+-func PY` compiled (identical on all programs but the two known `nokia del-1-2` ones). For the
 `ef` stage the OCaml compiler loads the Python file (pyml): run `compare.sh` without linuxbrew
 on the `PATH`, and, if the system's numpy and scipy do not fit together, with stub `numpy`,
 `scipy` and `sklearn` packages first on `PYTHONPATH` (only the text of the file matters for
@@ -55,13 +62,13 @@ compiling).
 **The engine gets its program as objects.** `Efc/Export.lean` exports `efc_compile`, which
 gives the program of the engine (`Core.Loaded`) and the Python functions as Lean objects.
 `lake build Efc:static` builds the library; `enfflash` built with
-`EFC_LEAN=<this directory> cargo build --release` links it, and `enfflash --core --formula F
+`EFC_LEAN=<this directory> cargo build --release` links it, and `enfflash --formula F
 --sig S [--func PY] [--fix-since]` compiles `F` and copies the objects into the engine's
 types, one constructor to one constructor (`enfflash/src/lean_ffi.rs`, with the accessors
 of `enfflash/lean/shim.c`): no `.ef` text is written or parsed, and floats keep all their
 bits. `test/core.sh` (removed after the tag `before-cleanup`) checked that the three ways to build the program of the engine agree
 (the Rust driver from the `.ef` text, `efc dump-core`, and the objects), and
-`tests/core_objects.py` that the engine on the objects enforces as the default engine on
+`tests/core_objects.py` (also removed) that the engine on the objects enforces as the default engine on
 the `.ef` of the OCaml compiler (62 tests agree).
 
 **The engine's assumptions are checked.** Before the engine gets a program,
@@ -75,7 +82,8 @@ reads back as (`engine_runs_its_program`).
 
 `efc complexity FILE SIG [PY]`, `efc edg-dot FILE SIG OUT.dot` and `efc edg-dir FILE SIG DIR
 [PY]` give the outputs of `-complexity`, `-edg-dot` and `-edg-dir`; `EFC_DROP_MONOTONE=1`
-stands for `-drop-monotone-deps`. `test/graphs.sh` compares the three with OCaml on all
+stands for `-drop-monotone-deps`; `edg-dir` writes the graphs only (no longer the `.ef`
+program). `test/graphs.sh` (at `before-cleanup`) compared the three with OCaml on all
 formulas (`OCAML_FLAGS=-drop-monotone-deps EFC_DROP_MONOTONE=1` for that option); it
 replaces Graphviz by commands that do nothing, as drawing every graph takes long.
 

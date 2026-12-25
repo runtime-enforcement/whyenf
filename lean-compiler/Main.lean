@@ -433,18 +433,17 @@ def main (args : List String) : IO UInt32 := do
           | .ok pg => IO.print (EF.complexityReport pg); return 0
           | .error e => IO.eprintln e; return 1
         | "edg-dir", _ :: dir :: _ =>
-          match EF.compileChecked sg py t >>= fun pg => (EF.Program.toString pg).map (pg, ·) with
+          match EF.compileChecked sg py t with
           | .error e => IO.eprintln e; return 1
-          | .ok (pg, text) =>
+          | .ok pg =>
             IO.FS.createDirAll dir
-            IO.FS.writeFile s!"{dir}/policy.ef" text
             let haveDot := (← IO.Process.output { cmd := "sh", args := #["-c", "command -v dot >/dev/null 2>&1"] }).exitCode == 0
             emitGraph dir "edg.dot" edg.toDot haveDot
             emitGraph dir "focus.dot" edg.focusedDot haveDot
             for s in edg.cyclic do emitGraph dir s!"scc_{s}.dot" (edg.sccDot s) haveDot
             for (name, content) in EF.rdgExport dropMonotone pg do emitGraph dir name content haveDot
             IO.eprint edg.summary
-            IO.eprintln s!"[enfflash] EDG graphs + policy.ef written to {dir}/ ({if haveDot then "DOT + rendered SVG" else "DOT only — install graphviz for SVG"})"
+            IO.eprintln s!"[enfflash] EDG graphs written to {dir}/ ({if haveDot then "DOT + rendered SVG" else "DOT only — install graphviz for SVG"})"
             return 0
         | _, _ => IO.eprintln s!"usage: efc {stage} FORMULA SIG ..."; return 2
     | "dump-core" =>
