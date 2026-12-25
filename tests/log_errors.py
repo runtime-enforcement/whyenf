@@ -107,6 +107,15 @@ with tempfile.TemporaryDirectory() as d:
     check(r.returncode == 0 and r.stderr == '' and 'Suppress:\nC(1)' in r.stdout, 'unknown names: passed on, as before')
     r = run_abc('@1 A(1) tp(5) ts(5);\n@2 tick();\n@3 C(1);\n')
     check(r.returncode == 0 and r.stderr == '' and '@3 OK.' in r.stdout, 'tp, ts, tick: as before')
+    # the built-in names: tp and ts with one argument, tick with none, _tp never; whether the program
+    # reads them or not
+    open(d + '/t.mfotl', 'w').write('ALWAYS (FORALL x, t. (C(x) AND ts(t)) IMPLIES t >= 5)\n')
+    for f in ['f.mfotl', 't.mfotl']:
+        for ev, n, k in [('ts(1,2)', 2, 1), ('ts()', 0, 1), ('tp()', 0, 1), ('tp(1,2)', 2, 1), ('tick(1)', 1, 0)]:
+            r = run_abc(f'@0 A(1);\n@1 {ev};\n', f)
+            log_error(r, 2, f'the event {ev[:ev.index("(")]} has {n} argument(s), but the signature declares {k}', f'{ev} ({f})')
+        r = run_abc('@0 A(1);\n@1 _tp(7);\n', f)
+        log_error(r, 2, '_tp is not an event of the signature, but a name that the program uses inside', f'_tp(7) ({f})')
     # a state file that holds such a time-point is refused (exit code 2) and left as it is
     st = d + '/st'
     r = run_abc('@0 C(9);\n', 'f.mfotl', '--state', st)

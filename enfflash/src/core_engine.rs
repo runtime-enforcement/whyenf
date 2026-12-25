@@ -77,11 +77,10 @@ pub struct CoreEngine {
 
 /// The kinds of the names that the log may give.
 enum Input {
-    /// `tp`, `ts`, `tick` or `_tp`, which the program reads: as an event, whatever its arguments.
-    Builtin(u32),
-    /// An event of the signature with its number of arguments, and its number if the program reads it.
+    /// An event of the signature, or `tp`, `ts` (one argument) or `tick` (none): its number of
+    /// arguments, and its number if the program reads it.
     Event(Option<u32>, usize),
-    /// The name of something inside the program that is not an event of the signature.
+    /// The name of something inside the program that is not an event of the signature, or `_tp`.
     Internal,
 }
 
@@ -93,10 +92,14 @@ impl CoreEngine {
         let mut numbers = HashMap::new();
         for (i, n) in c.names.iter().enumerate() { numbers.insert(*n, i as u32); }
         let mut inputs = HashMap::new();
-        for (n, &i) in &numbers { inputs.insert(*n, if is_builtin(*n) { Input::Builtin(i) } else { Input::Internal }); }
+        for n in numbers.keys() { inputs.insert(*n, Input::Internal); }
         for &(n, k) in &c.declared {
             if !is_builtin(n) { inputs.insert(n, Input::Event(numbers.get(&n).copied(), k)); }
         }
+        for (n, k) in [(Name::TP, 1), (Name::TS, 1), (Name::TICK, 0)] {
+            inputs.insert(n, Input::Event(numbers.get(&n).copied(), k));
+        }
+        inputs.insert(Name::OUT_TP, Input::Internal);
         let engine = core::Engine::new(&c.prog, c.rels, &c.windows);
         CoreEngine {
             engine, program: c.prog, names: c.names, numbers, inputs, now: None, received: 0, output: 0,
@@ -137,7 +140,6 @@ impl CoreEngine {
         for e in &tp.events {
             let p = match self.inputs.get(&e.name) {
                 None => continue,
-                Some(Input::Builtin(p)) => *p,
                 Some(Input::Event(p, k)) => {
                     if e.args.len() != *k {
                         return Err(format!("the event {} has {} argument(s), but the signature declares {}",

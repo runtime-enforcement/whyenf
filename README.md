@@ -30,8 +30,9 @@ the Rust code around the engine (log reading, printing, `--state`) and the user'
 functions are trusted, not proved. A timestamp lower than the one before it is read as that one,
 so the engine sees the non-decreasing times the theorem speaks of. A log event that the theorem
 does not cover is a log error (exit code 1, the output so far kept): an event of the signature
-with another number of arguments, or a name that the program uses inside. An event that is not
-in the signature is passed on, unread.
+with another number of arguments, `tp` or `ts` with other than one argument, `tick` with any, or
+a name that the program uses inside (`_tp` among them). An event that is not in the signature is
+passed on, unread.
 
 ## Install
 
