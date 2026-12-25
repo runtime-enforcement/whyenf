@@ -272,6 +272,127 @@ theorem process_core {ρ : Trace G.S.voc.toSignature} {inp : ℕ → TimePoint} 
     simp only [nowD, nowOpt, Option.getD_some]
     rw [hτj', hN, Nat.sub_self]; rfl
 
+theorem process_one_inv {ρ : Trace G.S.voc.toSignature} {inp : ℕ → TimePoint} {ν : ℕ → ℕ}
+    (hS : SimOK l Cau Sup (X := X) ρ inp ν) (n : ℕ) (d : Driver R) (outs : List OutTP)
+    (h : Inv l Cau Sup (X := X) ρ inp n d outs) :
+    Ret (processOne K I J G.cells l G.prog funs d (inp n)) fun r =>
+      Inv l Cau Sup (X := X) ρ inp (n + 1) r.1 (outs ++ r.2) := by
+  have hnow := h.2.1
+  unfold processOne
+  cases n with
+  | zero =>
+    rw [hnow]
+    exact process_core K I J hR hf hG hX l Cau Sup hS 0 (inp 0).ts [] d outs (by rw [nowAt_zero])
+      (Or.inl ⟨rfl, rfl⟩) h
+  | succ m =>
+    rw [hnow]
+    exact process_core K I J hR hf hG hX l Cau Sup hS (m + 1) (max (nowAt inp m) (inp (m + 1)).ts)
+      (List.range' (nowAt inp m) (max (nowAt inp m) (inp (m + 1)).ts - nowAt inp m)) d outs
+      (by rw [nowAt_succ]) (Or.inr ⟨m, rfl, rfl⟩) h
+
+theorem process_inv {ρ : Trace G.S.voc.toSignature} {inp : ℕ → TimePoint} {ν : ℕ → ℕ}
+    (hS : SimOK l Cau Sup (X := X) ρ inp ν) :
+    ∀ (k n : ℕ) (d : Driver R) (outs : List OutTP), Inv l Cau Sup (X := X) ρ inp n d outs →
+      Ret (processAll K I J G.cells l G.prog funs ((List.range' n k).map inp) d) fun r =>
+        Inv l Cau Sup (X := X) ρ inp (n + k) r.1 (outs ++ r.2)
+  | 0, n, d, outs, h => ret_ok.2 (by simpa using h)
+  | k + 1, n, d, outs, h => by
+    rw [List.range'_succ, List.map_cons]
+    simp only [processAll]
+    refine (process_one_inv K I J hR hf hG hX l Cau Sup hS n d outs h).bind ?_
+    rintro ⟨d1, o1⟩ h1
+    refine (process_inv hS k (n + 1) d1 (outs ++ o1) h1).bind ?_
+    rintro ⟨d2, o2⟩ h2
+    refine ret_ok.2 ?_
+    show Inv l Cau Sup (X := X) ρ inp (n + (k + 1)) d2 (outs ++ (o1 ++ o2))
+    rw [← List.append_assoc, show n + (k + 1) = n + 1 + k by omega]
+    exact h2
+
+end
+
+theorem inv_init {R : Type} {G : Setup R V} {X : Ext.XProgram G.S.voc} (l : Efc.Core.Loaded) (Cau Sup : Set U32)
+    (ρ : Trace G.S.voc.toSignature) (inp : ℕ → TimePoint) {e : engine.Engine V R}
+    (he : StateIs G 0 0 0 ⟨fun _ => ∅, ∅⟩ e) :
+    Inv l Cau Sup (X := X) ρ inp 0 ⟨e, none, 0, 0⟩ [] :=
+  ⟨rfl, rfl, by simp [cnt_zero], fun _ => ⟨rfl, rfl, 0, 0, Nat.zero_le _, Nat.zero_le _, he⟩,
+    fun j hj => by simp [cnt_zero] at hj⟩
+
+/-- At any point of the driver's run, its output is the visible part of a prefix of `ℰ(ρ)`. -/
+theorem inv_out {R : Type} {G : Setup R V} {X : Ext.XProgram G.S.voc} (l : Efc.Core.Loaded) (Cau Sup : Set U32)
+    {ρ : Trace G.S.voc.toSignature} {inp : ℕ → TimePoint} {ν : ℕ → ℕ}
+    (hS : SimOK l Cau Sup (X := X) ρ inp ν) {σo : Trace G.S.voc.toSignature}
+    (hout : (enforcer X Cau Sup).out ρ = some σo) {k : ℕ} {d : Driver R} {outs : List OutTP}
+    (h : Inv l Cau Sup (X := X) ρ inp k d outs) :
+    cnt inp k ≤ outs.length ∧ ∀ i (hi : i < outs.length),
+      σo.τ i = outs[i].ts ∧ visible l (Event.raw '' σo.D i) = outs[i].db := by
+  obtain ⟨-, -, hc, h0, hj⟩ := h
+  by_cases hc0 : cnt inp k = 0
+  · obtain ⟨ho, -⟩ := h0 hc0; subst ho; simp [hc0]
+  obtain ⟨j, hcj⟩ : ∃ j, cnt inp k = j + 1 := ⟨cnt inp k - 1, by omega⟩
+  obtain ⟨hτj, st, t₁, τ', -, -, hmid, xs, -, -, hfl, L, hL, hmap⟩ := hj j hcj
+  have hlen : L.length = outs.length := by simpa using congrArg List.length hmap
+  rw [flen_of_fin hL] at hfl
+  refine ⟨by omega, fun i hi => ?_⟩
+  -- `ℰ(ρ)` is the limit of the run
+  obtain ⟨f, hseq⟩ : ∃ f, ρ.seq = .inf f := by
+    have := hS.len
+    cases hs : ρ.seq with
+    | fin l' => simp [Trace.length, hs, Seq.length] at this
+    | inf f => exact ⟨f, rfl⟩
+  simp only [Enforcer.out, hseq] at hout
+  split_ifs at hout with hall hex
+  cases hout
+  have hσo := hex.choose_spec
+  -- the driver's state is a prefix of a later state of the run
+  have hk : k ≠ 0 := by rintro rfl; simp [cnt_zero] at hcj
+  have hle : nowD inp k ≤ ρ.τ (j + 1) := by
+    obtain ⟨m, rfl⟩ : ∃ m, k = m + 1 := ⟨k - 1, by omega⟩
+    rw [hS.τ, ← hcj]
+    simp only [nowD, nowOpt, Option.getD_some]
+    exact nowAt_mono inp (by have := (nu_cnt hS.mono hS.tick (m + 1)).1; omega)
+  have hrun := run_succ_eq (enforcer X Cau Sup) ρ j
+  rw [proRange_inf hS.len, range'_split hτj hle, bind_proLoop_append, hmid] at hrun
+  obtain ⟨st'', h1, -⟩ := hS.run (j + 1)
+  have h1' := h1
+  rw [hrun] at h1'
+  obtain ⟨hpre, hflen, -⟩ := proLoop_spec _ _ st st'' h1' ⟨L, hL⟩
+  rw [flen_of_fin hL] at hflen
+  have hget : st.2.seq.get? i = some L[i] := by rw [hL]; simp [Seq.get?, hlen ▸ hi]
+  have hlim := (enforcer X Cau Sup).limitElem_spec ρ hall i (j + 1) st'' h1 (by omega)
+  rw [hpre i _ hget] at hlim
+  have hmi := congrArg (fun l => l[i]?) hmap
+  simp only [List.getElem?_map, List.getElem?_eq_getElem (hlen ▸ hi), List.getElem?_eq_getElem hi,
+    Option.map_some, Option.some.injEq, Prod.mk.injEq] at hmi
+  refine ⟨?_, ?_⟩
+  · simp only [Trace.τ, hσo, Seq.get?, ← Option.some.inj hlim, Option.map_some, Option.getD_some]; exact hmi.1
+  · simp only [Trace.D, hσo, Seq.get?, ← Option.some.inj hlim, Option.map_some, Option.getD_some]; exact hmi.2
+
+section
+variable {R F : Type} (K : coll.Key V) (I : coll.Tuple R V) (J : coll.Functions F V) {G : Setup R V}
+  (hR : Rowlike I G.cells) {funs : F} (hf : Lawful J funs G.S) (hG : Good G)
+  {X : Ext.XProgram G.S.voc} (hX : ProgramIs G X) (l : Efc.Core.Loaded) (Cau Sup : Set U32)
+include hR hf hG hX
+
+/-- **Step 7: the driver's run is Algorithm 1.**  Each prefix of the driver's output is the
+    visible part of a prefix of `ℰ(ρ)`, with at least one time-point per input time-point that
+    is not `tick()`. -/
+theorem driver_sim {ρ : Trace G.S.voc.toSignature} {inp : ℕ → TimePoint} {ν : ℕ → ℕ}
+    (hS : SimOK l Cau Sup (X := X) ρ inp ν)
+    {σo : Trace G.S.voc.toSignature} (hout : (enforcer X Cau Sup).out ρ = some σo)
+    (rels : alloc.vec.Vec (eval.Relation V R)) (windows : alloc.vec.Vec (U32 × U64 × Option U64))
+    (hnew : Ret (engine.Engine.new K I G.prog rels windows) fun e => StateIs G 0 0 0 ⟨fun _ => ∅, ∅⟩ e)
+    (k : ℕ) :
+    Ret (driverRun K I J G.cells l G.prog funs rels windows inp k) fun outs =>
+      cnt inp k ≤ outs.length ∧ ∀ i (h : i < outs.length),
+        σo.τ i = outs[i].ts ∧ visible l (Event.raw '' σo.D i) = outs[i].db := by
+  unfold driverRun
+  refine hnew.bind fun e he => ?_
+  rw [List.range_eq_range']
+  refine (process_inv K I J hR hf hG hX l Cau Sup hS k 0 ⟨e, none, 0, 0⟩ [] (inv_init l Cau Sup ρ inp he)).bind ?_
+  rintro ⟨d, o⟩ hinv
+  simp only [Nat.zero_add, List.nil_append] at hinv
+  exact ret_ok.2 (inv_out l Cau Sup hS hout hinv)
+
 end
 
 end EnfflashVerified
