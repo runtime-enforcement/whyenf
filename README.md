@@ -28,7 +28,10 @@ limits. It holds for the time-points the engine answers: it says nothing about c
 that never end, nor that the engine changes no more than needed. The formula and log parsers,
 the Rust code around the engine (log reading, printing, `--state`) and the user's Python
 functions are trusted, not proved. A timestamp lower than the one before it is read as that one,
-so the engine sees the non-decreasing times the theorem speaks of.
+so the engine sees the non-decreasing times the theorem speaks of. A log event that the theorem
+does not cover is a log error (exit code 1, the output so far kept): an event of the signature
+with another number of arguments, or a name that the program uses inside. An event that is not
+in the signature is passed on, unread.
 
 ## Install
 

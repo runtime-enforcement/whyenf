@@ -18,6 +18,9 @@ structure Export where
   funs : List EF.FunDecl
   tfuns : List EF.TFunDecl
   events : List EF.EventDecl
+  /-- The events of the signature, with their types: enfflash refuses a log event of one of these
+      names with another number of arguments. -/
+  declared : List EF.EventDecl
 
 /-- The verified mode's front: the formula `f` given (parsed, `Formula.init`), simplified
     (`simpFirst`) and typed into `f0` (`convertVars`, `typeFormula`), and its enforcement, for
@@ -58,6 +61,12 @@ def Compiles (py : Option String) (fs : Bool) (sg : Sig) (f : Formula) (l : Core
   ∃ (t : Except String Enf.TNFormula) (o : Fragment.Out),
     compileWith (m := Id) (fun _ => t) py fs sg f = .ok o ∧ o.l = l
 
+/-- The events that the signature `sig` declares (none if it does not parse). -/
+def declaredOf (sig : String) : List EF.EventDecl :=
+  match parseSig sig with
+  | .ok sg => EF.eventDecls sg
+  | .error _ => []
+
 /-- Compile `formula` with the signature `sig` and the Python file `py` (if `hasPy`). In the
     verified fragment, the program is `verifiedBuild`'s, the one the end theorem covers. Outside
     it, the policy is refused with the reason, unless `unverified`: then the OCaml mode's program,
@@ -74,7 +83,8 @@ def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) 
   | .ok o =>
     if (← IO.getEnv "EFC_REPORT").isSome then IO.eprintln "in the verified fragment: yes"
     return .ok { loaded := o.l, pyPreamble := o.pg.pyPreamble, funs := o.pg.funDecls,
-                 tfuns := o.pg.tfunDecls, events := o.pg.eventDecls }
+                 tfuns := o.pg.tfunDecls, events := o.pg.eventDecls,
+                 declared := declaredOf sig }
   | .error e =>
     if unverified == 0 then
       return .error s!"the policy is not in the verified fragment ({e}); refused \
@@ -100,6 +110,6 @@ def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) 
         -- what the proof of the engine assumes (lean/proofs/Proof)
         Check.run l (Check.stableOf sg l)
         pure { loaded := l, pyPreamble := pg.pyPreamble, funs := pg.funDecls, tfuns := pg.tfunDecls,
-               events := pg.eventDecls })
+               events := pg.eventDecls, declared := declaredOf sig })
 
 end Efc

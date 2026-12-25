@@ -127,7 +127,12 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
                                    it was left as it is", path, e);
                         std::process::exit(2);
                     });
-                    for o in engine.process_one(&tp_) { history.output(&o); }
+                    let outputs = engine.process_one(&tp_).unwrap_or_else(|e| {
+                        eprintln!("[enfflash] the state file '{}' holds a time-point that cannot be read ({}); \
+                                   it was left as it is", path, e);
+                        std::process::exit(2);
+                    });
+                    for o in outputs { history.output(&o); }
                     history.tps.push(tp.clone());
                 }
                 if history.outputs != saved.outputs || history.chain != saved.chain {
@@ -163,7 +168,7 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
         buf.push('\n');
         if line.trim_end().ends_with(';') {
             let tp = parse(&buf).unwrap_or_else(|e| log_error(start, &e));
-            let outputs = engine.process_one(&tp);
+            let outputs = engine.process_one(&tp).unwrap_or_else(|e| log_error(start, &e));
             let reactive = outputs.last().filter(|o| !o.proactive).map(|o| (o.ts, o.dur_nanos));
             print(outputs, &mut history);
             if cli.verbose > 0 { if let Some((ts, nanos)) = reactive { engine.print_stats(ts, nanos); } }

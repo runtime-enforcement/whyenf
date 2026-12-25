@@ -63,6 +63,8 @@ pub struct CoreEngine {
     functions: Interpretation,
     names: Vec<Name>,
     numbers: HashMap<Name, u32>,
+    /// What an event of the log is, by its name; a name not here is passed on, unread.
+    inputs: HashMap<Name, Input>,
     now: Option<u64>,
     /// The number of time-points received, and in the output.
     received: i64,
@@ -73,14 +75,31 @@ pub struct CoreEngine {
     builtins: [bool; 3],
 }
 
+/// The kinds of the names that the log may give.
+enum Input {
+    /// `tp`, `ts`, `tick` or `_tp`, which the program reads: as an event, whatever its arguments.
+    Builtin(u32),
+    /// An event of the signature with its number of arguments, and its number if the program reads it.
+    Event(Option<u32>, usize),
+    /// The name of something inside the program that is not an event of the signature.
+    Internal,
+}
+
+fn is_builtin(n: Name) -> bool { n == Name::TP || n == Name::TS || n == Name::TICK || n == Name::OUT_TP }
+
 impl CoreEngine {
     /// The engine for the program that the compiler in Lean gives as objects.
     pub fn from_compiled(c: crate::lean_ffi::Compiled) -> CoreEngine {
         let mut numbers = HashMap::new();
         for (i, n) in c.names.iter().enumerate() { numbers.insert(*n, i as u32); }
+        let mut inputs = HashMap::new();
+        for (n, &i) in &numbers { inputs.insert(*n, if is_builtin(*n) { Input::Builtin(i) } else { Input::Internal }); }
+        for &(n, k) in &c.declared {
+            if !is_builtin(n) { inputs.insert(n, Input::Event(numbers.get(&n).copied(), k)); }
+        }
         let engine = core::Engine::new(&c.prog, c.rels, &c.windows);
         CoreEngine {
-            engine, program: c.prog, names: c.names, numbers, now: None, received: 0, output: 0,
+            engine, program: c.prog, names: c.names, numbers, inputs, now: None, received: 0, output: 0,
             functions: Interpretation { functions: Functions::new(&c.python), calls: c.calls, tests: c.tests,
                                         operators: c.operators },
             start: Instant::now(), builtins: c.builtins,
@@ -111,8 +130,34 @@ impl CoreEngine {
         (self.numbers[&name], CRow(std::rc::Rc::new([Value::Int(i)].into_iter().collect())))
     }
 
-    pub fn process_one(&mut self, tp: &TimePoint) -> Vec<EnfOutput> {
+    /// The engine's numbers and rows of the events of `tp`; an error, before anything is done, on
+    /// an event of the signature with another number of arguments, or on an internal name.
+    fn events(&self, tp: &TimePoint) -> Result<Vec<(u32, CRow)>, String> {
+        let mut events = Vec::with_capacity(tp.events.len());
+        for e in &tp.events {
+            let p = match self.inputs.get(&e.name) {
+                None => continue,
+                Some(Input::Builtin(p)) => *p,
+                Some(Input::Event(p, k)) => {
+                    if e.args.len() != *k {
+                        return Err(format!("the event {} has {} argument(s), but the signature declares {}",
+                                           e.name, e.args.len(), k));
+                    }
+                    match p { Some(p) => *p, None => continue }
+                }
+                Some(Input::Internal) => return Err(format!(
+                    "{} is not an event of the signature, but a name that the program uses inside", e.name)),
+            };
+            events.push((p, CRow(std::rc::Rc::new(e.args.clone()))));
+        }
+        Ok(events)
+    }
+
+    /// The outputs for the time-point `tp`, or an error (see `events`), in which case nothing
+    /// has changed.
+    pub fn process_one(&mut self, tp: &TimePoint) -> Result<Vec<EnfOutput>, String> {
         self.start = Instant::now();
+        let mut events = self.events(tp)?;
         let mut out = Vec::new();
         // A time in the past is taken for the current one.
         let now = self.now.map_or(tp.timestamp, |t| t.max(tp.timestamp));
@@ -120,9 +165,7 @@ impl CoreEngine {
         self.now = Some(now);
         let index = self.received;
         self.received += 1;
-        if tp.events.len() == 1 && tp.events[0].name == Name::TICK && tp.events[0].args.is_empty() { return out; }
-        let mut events: Vec<(u32, CRow)> = tp.events.iter()
-            .filter_map(|e| Some((*self.numbers.get(&e.name)?, CRow(std::rc::Rc::new(e.args.clone()))))).collect();
+        if tp.events.len() == 1 && tp.events[0].name == Name::TICK && tp.events[0].args.is_empty() { return Ok(out); }
         if self.builtins[0] { events.push(self.builtin(Name::TP, index)); }
         if self.builtins[1] { events.push(self.builtin(Name::TS, now as i64)); }
         if self.builtins[2] { events.push(self.builtin(Name::OUT_TP, self.output)); }
@@ -130,7 +173,7 @@ impl CoreEngine {
         self.engine.react(&self.program, &self.functions, now, &events);
         let nanos = self.start.elapsed().as_nanos() as u64;
         out.push(self.commands(now, false, Some(nanos)));
-        out
+        Ok(out)
     }
 
     fn act(&mut self, now: u64, out: &mut Vec<EnfOutput>) {

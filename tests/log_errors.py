@@ -78,4 +78,45 @@ with tempfile.TemporaryDirectory() as d:
     check(r.returncode == 0 and '@2 consent("bob", "ads");' in saved and '@3' not in saved,
           '--state: the time-point without `;` is not saved')
 
+# 5. events that the theorem does not cover: a declared event with another number of arguments
+# (used by the policy or not), and a name that the program uses inside; an unknown name is passed on
+import hashlib
+with tempfile.TemporaryDirectory() as d:
+    open(d + '/s.sig', 'w').write('A(x:int)+-\nB(x:int)+-\nC(x:int)+-\n')
+    open(d + '/f.mfotl', 'w').write('ALWAYS (FORALL x. C(x) IMPLIES (ONCE A(x)))\n')
+    open(d + '/g.mfotl', 'w').write('LET P(x) = A(x) OR B(x) IN ALWAYS (FORALL x. C(x) IMPLIES (P(x) AND NEXT A(x)))\n')
+    def run_abc(log, formula='f.mfotl', *extra):
+        open(d + '/l.log', 'w').write(log)
+        return subprocess.run([ENGINE, '--sig', d + '/s.sig', '--formula', d + '/' + formula, '--log', d + '/l.log', *extra],
+                              capture_output=True, text=True, timeout=120)
+    A1 = '[Enforcer] @0 OK.\n'
+    r = run_abc('@0 A(1);\n@1 C(1,2);\n')
+    log_error(r, 2, 'the event C has 2 argument(s), but the signature declares 1', 'C(1,2)')
+    check(r.stdout == A1, 'C(1,2): the earlier output stays')
+    r = run_abc('@1 C();\n')
+    log_error(r, 1, 'the event C has 0 argument(s), but the signature declares 1', 'C()')
+    r = run_abc('@1 B(1,2);\n')
+    log_error(r, 1, 'the event B has 2 argument(s), but the signature declares 1', 'B(1,2), B not in the policy')
+    r = run_abc('@0 A(1);\n@1 Exists1(1);\n')
+    log_error(r, 2, 'Exists1 is not an event of the signature, but a name that the program uses inside', 'Exists1(1)')
+    check(r.stdout == A1, 'Exists1(1): the earlier output stays')
+    for ev in ['P(1)', 'Sup_Exists0(1)', 'Exists0_neg(1)']:
+        r = run_abc(f'@1 {ev};\n', 'g.mfotl')
+        log_error(r, 1, f'{ev[:ev.index("(")]} is not an event of the signature, but a name that the program uses inside', ev)
+    r = run_abc('@1 D(1, 2) Cau_A(1);\n@2 C(1);\n')
+    check(r.returncode == 0 and r.stderr == '' and 'Suppress:\nC(1)' in r.stdout, 'unknown names: passed on, as before')
+    r = run_abc('@1 A(1) tp(5) ts(5);\n@2 tick();\n@3 C(1);\n')
+    check(r.returncode == 0 and r.stderr == '' and '@3 OK.' in r.stdout, 'tp, ts, tick: as before')
+    # a state file that holds such a time-point is refused (exit code 2) and left as it is
+    st = d + '/st'
+    r = run_abc('@0 C(9);\n', 'f.mfotl', '--state', st)
+    text = open(st).read()
+    check(r.returncode == 0 and '@0 C(9);' in text, '--state: written')
+    body = text[:text.rindex('checksum ')].replace('\n9\n@0 C(9);\n', '\n11\n@0 C(9,9);\n')
+    bad = body + 'checksum ' + hashlib.sha256(body.encode()).hexdigest() + '\n'
+    open(st, 'w').write(bad)
+    r = run_abc('@1 A(1);\n', 'f.mfotl', '--state', st)
+    check(r.returncode == 2 and 'the signature declares 1' in r.stderr and 'cannot be read' in r.stderr
+          and open(st).read() == bad, '--state: a saved C(9,9) is refused, the file left as it is')
+
 sys.exit(0 if ok else 1)

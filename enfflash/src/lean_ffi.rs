@@ -40,6 +40,8 @@ pub struct Compiled {
     pub tests: Vec<CmpOp>,
     pub operators: Vec<Operator>,
     pub builtins: [bool; 3],
+    /// The events of the signature and their numbers of arguments.
+    pub declared: Vec<(Name, usize)>,
     /// The declarations that the Python functions need (`Functions::new`).
     pub python: PyDecls,
 }
@@ -174,7 +176,8 @@ unsafe fn compiled(e: O) -> Res<Compiled> {
     let b2 = field(b, 1);
     let builtins = [tag(field(b, 0)) != 0, tag(field(b2, 0)) != 0, tag(field(b2, 1)) != 0];
     // the Python declarations: field 2 the functions (name, parameters, types, body), field 3 the
-    // table functions (name, body); the types (and the events of field 4) are not needed here
+    // table functions (name, body); the types (and the events of field 4) are not needed here.
+    // Field 5: the events of the signature (name, types).
     let funs = list(field(e, 2), |f| Ok(PyFun {
         name: Name::new(&string(field(f, 0))),
         params: list(field(f, 1), |n| Ok(Name::new(&string(n))))?,
@@ -182,7 +185,8 @@ unsafe fn compiled(e: O) -> Res<Compiled> {
     }))?;
     let tables = list(field(e, 3), |f| Ok(PyTable { name: Name::new(&string(field(f, 0))), body: string(field(f, 1)) }))?;
     let python = PyDecls { preamble: string(field(e, 1)), funs, tables };
-    Ok(Compiled { prog, rels, windows, names, calls, tests, operators, builtins, python })
+    let declared = list(field(e, 5), |d| Ok((Name::new(&string(field(d, 0))), list(field(d, 1), |_| Ok(()))?.len())))?;
+    Ok(Compiled { prog, rels, windows, names, calls, tests, operators, builtins, declared, python })
 }
 
 /// Compile `formula` (MFOTL) with the signature `sig` and the Python functions `py`. Outside the
