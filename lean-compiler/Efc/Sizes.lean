@@ -48,4 +48,24 @@ def sizesOk (l : Loaded) : Bool :=
     decide (l.prog.excuses.length < big) &&
     l.prog.excuses.all (fun cs => decide (cs.length < big) && cs.all clauseSizes)
 
+/-- Each event of the signature in the table of names has, as a relation, the signature's arity. -/
+def sigArity (sg : Sig) (l : Loaded) : Bool :=
+  l.names.zipIdx.all fun (n, p) => match sg.find? n with
+    | some (.pred q) => width l.rels p == some q.arity
+    | _ => true
+
+/-- Each let of the formula has, as a relation, its number of parameters. -/
+def letArity (sg : Sig) (f0 : TyFormula) (sf : Load.St) (l : Loaded) (pg : EF.Program) (tnf' : Enf.TNFormula)
+    (lf : LFormula TVar) : Bool :=
+  let D := StaticCheck.relD sf sg tnf' pg f0
+  let cs := Arity.claimsD sg f0 sf l pg tnf' lf D
+  (F.letArs f0).all fun (n, k) => cs.lookup (Arity.evNumD sf D n) == some k
+
+/-- The events the driver gives the engine (those of the signature, and `_tp` if the program
+    reads it) are tables of the program that no definition writes. -/
+def inputsOk (sg : Sig) (l : Loaded) : Bool :=
+  l.names.zipIdx.all fun (n, p) =>
+    !(Arity.isEvent sg n || (n == "_tp" && l.builtins.2.2)) ||
+      ((match l.rels[p]? with | some (.rows _ _) => true | _ => false) && l.prog.defs.all fun d => defName d != p)
+
 end Efc.Sizes

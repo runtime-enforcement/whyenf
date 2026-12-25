@@ -61,6 +61,9 @@ def checks (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (tnf : Enf.TNFormula) (
     ("no name of the formula is an obligation's", Sizes.noOblNames f0),
     ("tp and ts are unary events of the signature", Sizes.builtinsOk sg o.l),
     ("the program's lists and numbers fit the engine's types", Sizes.sizesOk o.l),
+    ("the signature's events have their arities", Sizes.sigArity sg o.l),
+    ("the formula's lets have their arities", Sizes.letArity sg f0 o.sf o.l o.pg o.tnf' o.lf),
+    ("the input's events are tables no definition writes", Sizes.inputsOk sg o.l),
     ("each function and operator has one arity", Arity.fnOk sg f0 o.sf o.l),
     ("the formula's functions and operators are known", Arity.usesOk sg f0 o.sf o.l),
     ("the engine's checks", Check.ok o.l && Check.flowOk o.l (Check.stableOf sg o.l) &&
