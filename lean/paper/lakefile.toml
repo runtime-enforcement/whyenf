@@ -1,5 +1,7 @@
 name = "enfflash_paper"
 defaultTargets = ["Paper"]
+# The packages of ../engine (Mathlib), not downloaded again.
+packagesDir = "../engine/.lake/packages"
 
 [[require]]
 name = "mathlib"

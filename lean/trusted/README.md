@@ -1,5 +1,8 @@
 # The trusted part
 
+To read the theorems, open the root folder of the repository in VS Code and start with `../Theorems.lean`: it states
+the main theorems in full, `Enforces` first, and proves each by the existing theorem.
+
 These nine files hold the statement of the main theorem, `Enforces`, and the definitions it needs; the proof is in
 `../proofs/Proof/Named/Tool/Final.lean`. `../check-trusted.sh` checks that nothing is missing or unused, and prints the
 line counts below (without blank lines, imports, `open` and `namespace` lines and file headers; other comments count).

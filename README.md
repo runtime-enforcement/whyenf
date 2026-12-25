@@ -22,11 +22,14 @@ millisecond, even with long histories.
 with [Aeneas](https://github.com/AeneasVerif/aeneas)) are proved correct together: for every
 policy that the compiler accepts, the tool's output is a prefix of a trace that satisfies the
 policy at every time-point, and the tool stops only if a function reports an error, or if a number
-or a size no longer fits in 64 bits (`lean/proofs/`; what to read and trust is in `lean/trusted/`,
-starting with its `README.md`). A policy outside the verified fragment is refused;
-`--unverified` runs it anyway, with a warning, and no theorem covers that run. The theorem has
-limits. It says nothing about running out of memory or Python functions that never end, nor that
-the engine changes no more than needed. The formula and log parsers,
+or a size no longer fits in 64 bits. To read the theorems, open the root folder in VS Code and
+start with [lean/Theorems.lean](lean/Theorems.lean): it states the main theorems in full, the
+end-to-end guarantee first, and the paper's theorems after it. What to read and trust is in
+`lean/trusted/`, starting with its `README.md`; the proofs are in `lean/proofs/`. A policy
+outside the verified fragment is refused; `--unverified` runs it anyway, with a warning, and no
+theorem covers that run. The theorem has limits. It says nothing about running out of memory or
+Python functions that never end, nor that the engine changes no more than needed. The formula and
+log parsers,
 the Rust code around the enforcer (log reading, printing, `--state`) and the user's Python
 functions are trusted, not proved; the program reaches the engine as bytes, which a verified
 decoder reads back. The full list of limits, such as floating-point sums and
@@ -253,6 +256,7 @@ See [REPRODUCE.md](REPRODUCE.md): one Docker image, one command per table. The s
 | `lean/compiler/` | the MFOTL-to-EF compiler, in Lean ([lean/compiler/README.md](lean/compiler/README.md)) |
 | `enfflash/` | the enforcement engine: `enfflash/core` (verified) and the driver (Rust) |
 | `lean/engine/` | the engine translated to Lean by Aeneas, and its proofs ([lean/engine/README.md](lean/engine/README.md)) |
+| `lean/Theorems.lean` | the main theorems in one file, where to start (open the root folder: it is a Lean project) |
 | `lean/trusted/` | the statement of the end-to-end theorem and its definitions: what a human must read ([lean/trusted/README.md](lean/trusted/README.md)) |
 | `lean/proofs/` | the proofs of the end-to-end theorem ([lean/proofs/README.md](lean/proofs/README.md)) |
 | `lean/paper/` | the paper's semantics of MFOTL and EF in Lean, and proofs of its theorems |

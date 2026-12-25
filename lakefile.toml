@@ -1,0 +1,11 @@
+name = "enfflash_root"
+defaultTargets = ["Theorems"]
+packagesDir = "lean/engine/.lake/packages"
+
+[[require]]
+name = "enfflash_verified"
+path = "lean/proofs"
+
+[[lean_lib]]
+name = "Theorems"
+srcDir = "lean"

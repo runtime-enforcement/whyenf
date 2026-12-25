@@ -12,11 +12,13 @@ compiler:
 rust: compiler
 	cd enfflash && EFC_LEAN=$(CURDIR)/lean/compiler cargo build --release
 
-# The proofs (long: Mathlib and Aeneas; build lean/engine first), then the check that the
-# statement depends on nothing outside lean/trusted, the translated engine and the libraries.
+# The proofs (long: Mathlib and Aeneas; build lean/engine first), lean/Theorems.lean (the root
+# project), then the check that the statement depends on nothing outside lean/trusted, the
+# translated engine and the libraries.
 proofs:
 	cd lean/engine && lake build
 	cd lean/proofs && lake build
+	lake build
 	bash lean/check-trusted.sh
 
 clean:
