@@ -9,65 +9,16 @@ namespace Efc
 
 /-! ### Types with variables (`Ctxt.ttt`) -/
 
-inductive TTT where
-  | const : Ty → TTT
-  | named : String → TTT
-  | tvar : String → TTT
-  deriving BEq, Inhabited, Repr
-
-
 /-! ### Enforcement types -/
-
-def Sup.value : Efc.Sup → Nat
-  | .NonObs => 0 | .Obs => 1 | .Sup => 2 | .TSup => 3 | .Itl => 4 | .Abs => 5
-
-def Cau.value : Efc.Cau → Nat
-  | .NonCau => 0 | .Cau => 1 | .TCau => 2 | .Itl => 3
 
 namespace Enftype
 def caubot : Enftype := (.NonObs, .Cau)
-def isCausable (a : Enftype) : Bool := Cau.value a.2 ≥ Cau.value .Cau
-def isSuppressable (a : Enftype) : Bool := Sup.value a.1 ≥ Sup.value .Sup
 def isObservable (a : Enftype) : Bool := Sup.value a.1 ≥ Sup.value .Obs
 end Enftype
 
 /-! ### The table -/
 
-inductive PredKind where
-  | Trace | Predicate | External | Builtin | Let
-  deriving BEq, Inhabited, Repr
-
-structure Pred where
-  arity : Nat
-  argTtts : List (String × TTT)
-  enftype : Enftype
-  rank : Nat
-  kind : PredKind
-  deriving Inhabited
-
-inductive FunKind where
-  | Builtin | Table | External
-  deriving BEq, Inhabited, Repr
-
-structure Func where
-  arity : Nat
-  argTtts : List (String × TTT)
-  retTtts : List TTT
-  kind : FunKind
-  strict : Bool
-  deriving Inhabited
-
-inductive SigEntry where
-  | pred : Pred → SigEntry
-  | func : Func → SigEntry
-  deriving Inhabited
-
-/-- The table, in the order of insertion. -/
-abbrev Sig := List (String × SigEntry)
-
 namespace Sig
-
-def find? (s : Sig) (k : String) : Option SigEntry := (List.find? (·.1 == k) s).map (·.2)
 
 def addExn (s : Sig) (k : String) (e : SigEntry) : Except String Sig :=
   if (s.find? k).isSome then .error s!"duplicate entry {k}" else .ok (s ++ [(k, e)])

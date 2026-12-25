@@ -92,6 +92,15 @@ theorem ret_true {α : Type u} (m : Result α) : Ret m fun _ => True := by
   | div => exact DWLP.div
   | vis e k => exact DWLP.vis trivial
 
+unseal Result in
+/-- `Ret`, written out. -/
+theorem ret_of_eq_ok {α : Type u} {m : Result α} {p : α → Prop} (h : ∀ x, m = ok x → p x) : Ret m p := by
+  unfold Ret
+  induction m using ITree.cases with
+  | ret r => exact DWLP.ret_iff.2 (h r rfl)
+  | div => exact DWLP.div
+  | vis e k => exact DWLP.vis trivial
+
 theorem Ret.eq_ok {α : Type u} {m : Result α} {p : α → Prop} (h : Ret m p) {x : α}
     (hx : m = ok x) : p x := by
   subst hx; exact ret_ok.1 h

@@ -1,5 +1,5 @@
 //! The part of EnfFlash that is translated to Lean with Aeneas and verified
-//! (see `lean-rust/` at the root of the repository).
+//! (see `lean/engine/` at the root of the repository).
 //!
 //! [`table`] and [`window`] are verified.  [`coll`] is trusted: it wraps the collections of the
 //! standard library, whose behaviour is modelled by hand in Lean.

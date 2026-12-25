@@ -1,5 +1,5 @@
 /-
-  The meaning of the compiler's formulas (`Efc.F`, `../lean-compiler/Efc/Formula.lean`): their
+  The meaning of the compiler's formulas (`Efc.F`, `../trusted/Syntax.lean`): their
   translation into MFOTL with `until` (`Spec/MFOTL.lean`), given the numbers of the names of
   events, functions and aggregation operators, of the variables, and the value of each constant.
 
@@ -18,28 +18,10 @@
 -/
 import Spec.MFOTL
 import Efc.Formula
+import trusted.Policy
 
 namespace EnfflashVerified
 open Paper Aeneas.Std
-
-/-- The length of a span in seconds, if it has one. -/
-def seconds : Efc.Span → Option ℕ
-  | .second u => if 0 ≤ u then some u.toNat else none
-  | .minute u o => if 0 ≤ u * 60 + o then some (u * 60 + o).toNat else none
-  | .hour u o => if 0 ≤ u * 3600 + o then some (u * 3600 + o).toNat else none
-  | .day u o => if 0 < u * 86400 - 3600 + o then some (u * 86400 - 3600 + o).toNat else none
-  | .month u o => if 0 < u * 86400 * 28 - 3600 + o then some (u * 86400 * 28 - 3600 + o).toNat else none
-  | .year u o => if 0 < u * 86400 * 365 - 3600 + o then some (u * 86400 * 365 - 3600 + o).toNat else none
-
-/-- `[a, b]` or `[a, ∞)` in seconds. -/
-def interval : Efc.Interval → Option Interval
-  | .B a b => do
-    let a ← seconds a
-    let b ← seconds b
-    if h : a ≤ b then some (Interval.icc a b (by exact_mod_cast h)) else none
-  | .U a => do
-    let a ← seconds a
-    some (Interval.icc a ⊤ le_top)
 
 /-- The numbers of the names, and the values of the constants. -/
 structure Names (ν V : Type) where

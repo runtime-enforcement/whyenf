@@ -5,12 +5,13 @@ fn main() {
         .process_current_dir()
         .unwrap();
     // Link the compiler in Lean, the only way to give the engine a program: EFC_LEAN is the
-    // lean/compiler directory, after `lake build Efc:static` there.
+    // lean/compiler directory, after `lake build Efc:static TrustedSyntax:static` there. TrustedSyntax
+    // holds the types that both sides use (lean/trusted/Syntax.lean and Program.lean).
     println!("cargo:rerun-if-env-changed=EFC_LEAN");
     println!("cargo:rerun-if-changed=lean/shim.c");
     println!("cargo:rerun-if-changed=src/log_parser.lalrpop");
     let dir = std::env::var("EFC_LEAN")
-        .expect("set EFC_LEAN to the lean/compiler directory (after `lake build Efc:static` there)");
+        .expect("set EFC_LEAN to the lean/compiler directory (after `lake build Efc:static TrustedSyntax:static` there)");
     let prefix = String::from_utf8(std::process::Command::new("lean").arg("--print-prefix")
         .current_dir(&dir).output().expect("lean --print-prefix").stdout).unwrap().trim().to_string();
     let out = std::env::var("OUT_DIR").unwrap();
@@ -26,8 +27,11 @@ fn main() {
     println!("cargo:rustc-link-lib=static=efcshim");
     println!("cargo:rustc-link-search=native={dir}/.lake/build/lib");
     println!("cargo:rustc-link-lib=static=efc_Efc");
+    // after efc_Efc, which uses it (static libraries are searched in order)
+    println!("cargo:rustc-link-lib=static=efc_TrustedSyntax");
     println!("cargo:rustc-link-search=native={prefix}/lib/lean");
     println!("cargo:rustc-link-lib=dylib=leanshared");
     println!("cargo:rustc-link-arg=-Wl,-rpath,{prefix}/lib/lean");
     println!("cargo:rerun-if-changed={dir}/.lake/build/lib/libefc_Efc.a");
+    println!("cargo:rerun-if-changed={dir}/.lake/build/lib/libefc_TrustedSyntax.a");
 }

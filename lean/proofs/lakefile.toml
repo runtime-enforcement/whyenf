@@ -13,10 +13,16 @@ path = "../engine"
 name = "efc"
 path = "../compiler"
 
-# What a human must read: the statements, with the definitions they use.
+# Statements that the proofs use on the way, with their definitions (to read: ../trusted).
 [[lean_lib]]
 name = "Spec"
 
 # The proofs.
 [[lean_lib]]
 name = "Proof"
+
+# The trusted definitions of this package, in ../trusted (see ../trusted/README.md).
+[[lean_lib]]
+name = "TrustedStatement"
+srcDir = ".."
+roots = ["trusted.Policy", "trusted.Engine", "trusted.Enforces"]

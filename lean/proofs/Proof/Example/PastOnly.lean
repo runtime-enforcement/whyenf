@@ -10,7 +10,8 @@
   The syntax trees are those of the texts: `#guard` runs the parser on the texts at each build and
   compares its result (the kernel does not check that, the parser being `partial`).
 -/
-import Spec.Enforces
+import trusted.Enforces
+import Spec.Driver
 import Efc.Export
 
 namespace EnfflashVerified.Named.PastOnly

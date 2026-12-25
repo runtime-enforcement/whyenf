@@ -1,7 +1,7 @@
 //! Sliding windows: which rows have been observed between `a` and `b` time units
 //! ago.
 //!
-//! VERIFIED, see `lean-rust/EnfflashCore/Proofs`.  In Lean, the observations
+//! VERIFIED, see `lean/engine/EnfflashCore/Proofs`.  In Lean, the observations
 //! made are a set `T` of pairs `(time, row)`, as in the semantics of EF, and the
 //! active rows are shown to be `{r | (t, r) ∈ T, a ≤ now - t ≤ b}`.
 

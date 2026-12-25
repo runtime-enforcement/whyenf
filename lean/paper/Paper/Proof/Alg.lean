@@ -30,7 +30,7 @@ theorem snoc?_fin {Sig : Signature} {σ : Trace Sig} {l : List (ℕ × DB Sig)} 
     obtain ⟨p, hp, rfl⟩ := h
     obtain ⟨m, hm, rfl⟩ := List.getElem_of_mem (List.mem_of_getLast? hp)
     exact hτ m hm
-  refine ⟨σ.snoc τ D hc, by simp [Trace.snoc?, hc], ?_⟩
+  refine ⟨σ.snoc τ D hc, by rw [Trace.snoc?_eq, dif_pos hc], ?_⟩
   have hs' : Seq.fin (Classical.choose hc.1) = Seq.fin l := (Classical.choose_spec hc.1).symm.trans hs
   injection hs' with h
   simp only [Trace.snoc, h]

@@ -1,9 +1,10 @@
 /-
   **Formulas by names and by numbers hold alike**: `RF Q` relates a formula over the named
-  vocabulary of `Spec/Enforces.lean` with one over the numbers of a semantics `S`; related formulas
+  vocabulary of `trusted/Enforces.lean` with one over the numbers of a semantics `S`; related formulas
   hold alike on structures with the same events up to the numbering `Q` (`rf_sat`).
 -/
-import Spec.Enforces
+import trusted.Enforces
+import Spec.Driver
 
 namespace EnfflashVerified.Named
 open Paper Aeneas Aeneas.Std EnfflashCore

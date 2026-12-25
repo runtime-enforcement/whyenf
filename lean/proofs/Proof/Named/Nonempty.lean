@@ -3,7 +3,8 @@
   compiler accepts there is a `Meaning` with `Meaning.Ok` (`meaning_exists`), and for every meaning,
   program and numbers there is a host whose functions behave as it says (`host_exists`).
 -/
-import Spec.Enforces
+import trusted.Enforces
+import Spec.Driver
 import Proof.Nonvacuous
 
 namespace EnfflashVerified.Named
@@ -28,6 +29,8 @@ theorem host_exists (M : Meaning) (l : Efc.Core.Loaded) (num : Numbers) : ∃ H 
       aggregate := fun _ f rows => if h : ∃ out, Agg f rows out then .ok h.choose else .fail .maximumSizeExceeded }
   refine ⟨⟨Unit, (), Nonvacuous.key _, Nonvacuous.key _, J⟩, fun _ _ => rfl, fun _ _ => ⟨_, rfl, decide_eq_true_iff⟩,
     fun f rows X hX => ?_⟩
+  refine fun out hout => Ret.eq_ok (p := fun out => ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔
+    ∃ op, l.operators[f.val]? = some op ∧ ∃ w ∈ M.agg op _ (num.op f.val).2 X, r = List.ofFn w) ?_ hout
   show Ret (if h : ∃ out, Agg f rows out then .ok h.choose else .fail .maximumSizeExceeded) _
   split
   · rename_i h; exact ret_ok.2 (h.choose_spec X hX)

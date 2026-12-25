@@ -39,7 +39,7 @@ def Inv (Cau : Set Voc.ℰ) (In : Set (Event Voc.toSignature)) (σ : Trace Voc.t
 theorem snoc?_seq {σ σ' : Trace Voc.toSignature} {l : List (ℕ × DB Voc.toSignature)} {τ : ℕ}
     {D : DB Voc.toSignature} (hl : σ.seq = .fin l) (h : σ.snoc? τ D = some σ') :
     σ'.seq = .fin (l ++ [(τ, D)]) := by
-  unfold Trace.snoc? at h
+  rw [Trace.snoc?_eq] at h
   split_ifs at h with hc
   cases h
   have hs := Classical.choose_spec hc.1
@@ -295,7 +295,7 @@ theorem snoc_ok {σ : Trace Voc.toSignature} {st : XState Voc} {t₁ : ℕ} {tps
     have := ends_last X he q.1 (by rw [hl', hq]; rfl)
     simp only [Prod.mk.injEq] at hq'
     rw [← hq'.1, this]; exact ht
-  exact ⟨_, dif_pos hc⟩
+  exact ⟨_, by rw [Trace.snoc?_eq, dif_pos hc]⟩
 
 theorem D_fin (ρ : Trace Voc.toSignature) (k : ℕ) : (ρ.D k).Finite := by
   unfold Trace.D

@@ -1,6 +1,6 @@
 /-
   Local soundness of the enforcement rules for MFOTL with until: the paper's Figure 5
-  (`../lean/Paper/Proof/RwSound.lean`), with the rules of the compiler (`Efc/Enforce.lean`).
+  (`../paper/Paper/Proof/RwSound.lean`), with the rules of the compiler (`Efc/Enforce.lean`).
   A clause is a trigger and one effect: an event caused (`+`) or suppressed (`−`) now, at the
   time `τᵢ + b` (`ev`), or `n` time-points later (`nexts`). A deferred effect has an excuse `ξ`,
   the formula that it serves: the effect is not needed if `ξ` holds already. The time-point at

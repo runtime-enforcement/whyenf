@@ -7,7 +7,7 @@ The arities the proofs give the numbers of the program's names (`claims`): the w
 relations, the arguments of its tests, two for a check, the parameters of the lets (kept, pulled
 or dropped), and for an obligation `Cau_x`/`Sup_x` that of `x`. The check `ok` asks that no number
 gets two arities, that every number is below `2³²`, and that each obligation has the arity of its
-let. The end theorem (`../lean-verified/Spec/Final.lean`) gives the semantics these arities
+let. The end theorem (`../proofs/Spec/Final.lean`) gives the semantics these arities
 (`Arity.of`), so that the user need not. -/
 
 namespace Efc.Arity

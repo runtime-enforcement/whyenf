@@ -11,7 +11,7 @@ import Efc.Sizes
 
 `inFragment sg f0 py tnf`: the typed formula `f0`, with the signature `sg`, the functions `py`
 and the enforcement result `tnf`, compiles and loads (`build`), and passes every check the
-proof needs (`checks`). The end theorem (`../lean-verified/Spec/Final.lean`) has it as its only
+proof needs (`checks`). The end theorem (`../proofs/Spec/Final.lean`) has it as its only
 hypothesis on the compiler's side. -/
 
 namespace Efc.Fragment

@@ -6,7 +6,7 @@
   the semantics `S` says (`Lawful`, with the arities the program uses: `AggArity`), and
   rows that are lists of values (`Rowlike`): whatever steps the engine is given (times that
   do not decrease, events of the program), the engine starts and produces exactly the
-  output of the semantics (`runSpec`, from `../lean-rust/EnfflashCore/EngineRun.lean`) of
+  output of the semantics (`runSpec`, from `../engine/EnfflashCore/EngineRun.lean`) of
   the EF program that the engine's program reads back as (`Spec/Readback.lean`).
 
   `Proof/Engine.lean` proves it (`engine_runs_its_program`).

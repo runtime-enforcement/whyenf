@@ -7,3 +7,10 @@ name = "Efc"
 [[lean_exe]]
 name = "efc"
 root = "Main"
+
+# The trusted definitions of this package, in ../trusted (see ../trusted/README.md).
+# enfflash links this library with Efc: `lake build Efc:static TrustedSyntax:static`.
+[[lean_lib]]
+name = "TrustedSyntax"
+srcDir = ".."
+roots = ["trusted.Syntax", "trusted.Program"]

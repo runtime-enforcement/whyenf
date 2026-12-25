@@ -21,13 +21,14 @@ millisecond, even with long histories.
 **Verified.** The compiler (written in Lean) and the engine (written in Rust, translated to Lean
 with [Aeneas](https://github.com/AeneasVerif/aeneas)) are proved correct together: for every
 policy that the compiler accepts, the engine's output is a prefix of a trace that satisfies the
-policy at every time-point (`lean/proofs/`, statement in `lean/proofs/Spec/Enforces.lean`).
-A policy outside the verified fragment is refused; `--unverified` runs it anyway, with a warning,
-and no theorem covers that run. The theorem has limits. It holds for the time-points the engine
-answers: it says nothing about crashes or runs that never end, nor that the engine changes no
-more than needed. The formula and log parsers, the Rust code around the engine (log reading,
-printing, `--state`) and the user's Python functions are trusted, not proved. A timestamp lower than the one before it is read as
-that one, so the engine sees the non-decreasing times the theorem speaks of.
+policy at every time-point (`lean/proofs/`; what to read and trust is in `lean/trusted/`,
+starting with its `README.md`). A policy outside the verified fragment is refused;
+`--unverified` runs it anyway, with a warning, and no theorem covers that run. The theorem has
+limits. It holds for the time-points the engine answers: it says nothing about crashes or runs
+that never end, nor that the engine changes no more than needed. The formula and log parsers,
+the Rust code around the engine (log reading, printing, `--state`) and the user's Python
+functions are trusted, not proved. A timestamp lower than the one before it is read as that one,
+so the engine sees the non-decreasing times the theorem speaks of.
 
 ## Install
 
@@ -207,7 +208,8 @@ See [REPRODUCE.md](REPRODUCE.md): one Docker image, one command per table. The s
 | `lean/compiler/` | the MFOTL-to-EF compiler, in Lean ([lean/compiler/README.md](lean/compiler/README.md)) |
 | `enfflash/` | the enforcement engine: `enfflash/core` (verified) and the driver (Rust) |
 | `lean/engine/` | the engine translated to Lean by Aeneas, and its proofs ([lean/engine/README.md](lean/engine/README.md)) |
-| `lean/proofs/` | the end-to-end theorem: `Spec/` to read, `Proof/` the proofs ([lean/proofs/README.md](lean/proofs/README.md)) |
+| `lean/trusted/` | the statement of the end-to-end theorem and its definitions: what a human must read ([lean/trusted/README.md](lean/trusted/README.md)) |
+| `lean/proofs/` | the proofs of the end-to-end theorem ([lean/proofs/README.md](lean/proofs/README.md)) |
 | `lean/paper/` | the paper's semantics of MFOTL and EF in Lean, and proofs of its theorems |
 | `eval/paper/` | scripts that regenerate the paper's tables and figures ([eval/paper/README.md](eval/paper/README.md)) |
 | `eval/enforcement/` | benchmark suite and the competing tools ([eval/enforcement/README.md](eval/enforcement/README.md)) |

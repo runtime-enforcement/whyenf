@@ -1,5 +1,5 @@
 /-
-  **The compiler and the engine enforce the policy**: `Enforces` (`Spec/Enforces.lean`), from the end
+  **The compiler and the engine enforce the policy**: `Enforces` (`trusted/Enforces.lean`), from the end
   theorem `endToEnd`, given lemma 4 (`EngineIdeal`): the engine as an enforcer runs as the ideal
   enforcer of its program.
 -/
@@ -179,20 +179,28 @@ theorem sigEvWith_iff {sg : Efc.Sig} {n : String} {ok : Efc.Enftype → Bool} :
 /-! ### The theorem -/
 
 open Efc in
+/-- What `Compiles` says, step by step. -/
+theorem compiles_iff {py : Option String} {fs : Bool} {sg : Efc.Sig} {f : Efc.Formula} {l : Efc.Core.Loaded} :
+    Compiles py fs sg f l ↔ ∃ f0 nf t o, verifiedFront fs sg f = .ok (f0, nf) ∧
+      verifiedBuild fs sg f f0 py t = .ok o ∧ o.l = l := by
+  unfold Compiles compileWith
+  constructor
+  · rintro ⟨t, o, h, hl⟩
+    split at h
+    · cases h
+    · rename_i f0 nf h1
+      cases t with
+      | error e => cases h
+      | ok t => exact ⟨f0, nf, t, o, h1, h, hl⟩
+  · rintro ⟨f0, nf, t, o, h1, h2, hl⟩
+    refine ⟨.ok t, o, ?_, hl⟩
+    rw [h1]; exact h2
+
+open Efc in
 /-- **`Enforces`**, given lemma 4. -/
 theorem enforces_of (h4 : EngineIdeal) : Enforces := by
-  intro text sig py fs sg f t l hsig hparse hcomp M hM hfloat
-  obtain ⟨f0, o, hbuild, rfl⟩ : ∃ f0 o, verifiedBuild fs sg f f0 py t = .ok o ∧ o.l = l := by
-    unfold compile at hcomp
-    cases h1 : verifiedFront fs sg f with
-    | error e => simp [h1, Bind.bind, Except.bind] at hcomp
-    | ok r =>
-      obtain ⟨f0, nf⟩ := r
-      cases h2 : verifiedBuild fs sg f f0 py t with
-      | error e => simp [h1, h2, Bind.bind, Except.bind] at hcomp
-      | ok o =>
-        simp only [h1, h2, Bind.bind, Except.bind, Pure.pure, Except.pure, Except.ok.injEq] at hcomp
-        exact ⟨f0, o, h2, hcomp⟩
+  intro py fs sg f l hcomp M hM hfloat
+  obtain ⟨f0, -, t, o, -, hbuild, rfl⟩ := compiles_iff.1 hcomp
   obtain ⟨hfOk, hfv, hfsecs, hlen, hin, hb, -, hnames⟩ := verifiedBuild_parts hbuild
   have hin' := hin
   unfold Fragment.inFragment at hin'

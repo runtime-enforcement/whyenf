@@ -1,7 +1,7 @@
 //! Thin wrappers around the collections of the standard library.
 //!
 //! TRUSTED: these functions are opaque to Aeneas, and are modelled by hand in
-//! `lean-rust/EnfflashCore/FunsExternal.lean`.  Keep them as small as possible.
+//! `lean/trusted/Collections.lean`.  Keep them as small as possible.
 //!
 //! `R` is a row, and `V` one of its values.  The models assume that their `Clone`,
 //! `Eq`, `Hash` and `Ord` agree with equality.
@@ -325,7 +325,7 @@ mod ser {
 }
 
 /// Compare the collections with transcriptions of their Lean models
-/// (`lean-rust/EnfflashCore/Model.lean`) on random operations.
+/// (`lean/trusted/Collections.lean`) on random operations.
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -6,16 +6,18 @@ build: compiler rust
 
 # The compiler in Lean, as a program (efc) and as the library that enfflash links.
 compiler:
-	cd lean/compiler && lake build && lake build Efc:static
+	cd lean/compiler && lake build && lake build Efc:static TrustedSyntax:static
 
 # The engine (enfflash/core, verified) and its driver, with the compiler linked in.
 rust: compiler
 	cd enfflash && EFC_LEAN=$(CURDIR)/lean/compiler cargo build --release
 
-# The proofs (long: Mathlib and Aeneas; build lean/engine first).
+# The proofs (long: Mathlib and Aeneas; build lean/engine first), then the check that the
+# statement depends on nothing outside lean/trusted, the translated engine and the libraries.
 proofs:
 	cd lean/engine && lake build
 	cd lean/proofs && lake build
+	bash lean/check-trusted.sh
 
 clean:
 	cd lean/compiler && lake clean

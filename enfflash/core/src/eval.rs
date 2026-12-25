@@ -1,6 +1,6 @@
 //! The evaluation of terms, filters and clauses.
 //!
-//! In Lean, see `lean-rust/EnfflashCore/Eval*.lean`.
+//! In Lean, see `lean/engine/EnfflashCore/Eval*.lean`.
 
 use crate::coll::{dup, eq, Functions, Key, Tuple};
 use crate::table::Table;

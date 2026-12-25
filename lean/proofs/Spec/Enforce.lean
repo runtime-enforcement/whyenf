@@ -1,10 +1,10 @@
 /-
   Enforcement by an EF program of the engine (`Ext.XProgram`): Algorithm 1 of the paper
-  (`Paper.Enforcer`, `../lean/Paper/Enforcer.lean`) with the `μ` and `ν` of `Ext`, as
-  `Paper.Program.enforcer` (`../lean/Paper/Compile.lean`) does with those of the paper.
+  (`Paper.Enforcer`, `../trusted/Algorithm1.lean`) with the `μ` and `ν` of `Ext`, as
+  `Paper.Program.enforcer` (`../paper/Paper/Compile.lean`) does with those of the paper.
 
   The engine adds to every time-point the rows of the relations that never change, such as
-  comparisons (`inputOf` in `../lean-rust/EnfflashCore/EngineRun.lean`), and its caller adds
+  comparisons (`inputOf` in `../engine/EnfflashCore/EngineRun.lean`), and its caller adds
   `_tp(n)` to the `n`-th time-point of the output (`Ext.XProgram.outTp`, `enfflash/src/core_engine.rs`).
   Together they are `fixedEvents`; they are not events of the trace.  An inserted
   time-point (`ν`) has the events caused.

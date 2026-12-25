@@ -1,6 +1,6 @@
 //! Tables: sets of rows with indexes, whose changes can be undone and followed.
 //!
-//! VERIFIED, see `lean-rust/EnfflashCore/Table*.lean`.
+//! VERIFIED, see `lean/engine/EnfflashCore/Table*.lean`.
 
 use crate::coll::{dup, eq, Buckets, Changes, Key, Rows, Set, Stack, Tuple};
 use crate::window::{Op, Window};

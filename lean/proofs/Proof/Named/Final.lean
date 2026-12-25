@@ -1,6 +1,6 @@
 /-
   **The compiler and the engine enforce the policy** (`enforces : Enforces`, stated in
-  `Spec/Enforces.lean`), without hypotheses: the assembly `enforces_of` with lemma 4
+  `trusted/Enforces.lean`), without hypotheses: the assembly `enforces_of` with lemma 4
   (`engine_ideal`).
 -/
 import Proof.Named.Enforces

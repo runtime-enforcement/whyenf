@@ -32,7 +32,7 @@ theorem flen_of_fin {σ : Trace Sig} {l} (hs : σ.seq = .fin l) : flen σ = l.le
 theorem snoc?_spec {σ σ' : Trace Sig} {τ : ℕ} {D : DB Sig} (h : σ.snoc? τ D = some σ') :
     Prefix σ σ' ∧ flen σ' = flen σ + 1 ∧ σ'.seq.get? (flen σ) = some (τ, D) ∧
       (∃ l, σ'.seq = .fin l) := by
-  unfold Trace.snoc? at h
+  rw [Trace.snoc?_eq] at h
   split_ifs at h with hc
   cases h
   have hs := Classical.choose_spec hc.1

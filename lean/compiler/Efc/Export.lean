@@ -28,7 +28,7 @@ def verifiedFront (fs : Bool) (sg : Sig) (f : Formula) : Except String (TyFormul
   pure (f0, nf)
 
 /-- **The program the verified mode runs**, given the extraction's result `t`: the checks of the
-    end theorem (`../lean-verified/Spec/Verified.lean`) on `f` and `f0`, then `Fragment.build`. -/
+    end theorem (`../proofs/Spec/Verified.lean`) on `f` and `f0`, then `Fragment.build`. -/
 def verifiedBuild (fs : Bool) (sg : Sig) (f : Formula) (f0 : TyFormula) (py : Option String)
     (t : Enf.TNFormula) : Except String Fragment.Out := do
   if !frontOk (simpFirst f) f0 then throw "convertVars and typeFormula are not an α-renaming"
@@ -41,6 +41,23 @@ def verifiedBuild (fs : Bool) (sg : Sig) (f : Formula) (f0 : TyFormula) (py : Op
   Check.run o.l (Check.stableOf sg o.l)
   pure o
 
+/-- **What the verified mode runs**, with `extract` for the extraction (which is in `IO`): `compileExport`
+    calls this function, and `Compiles` is about this function. -/
+def compileWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m (Except String Enf.TNFormula))
+    (py : Option String) (fs : Bool) (sg : Sig) (f : Formula) : m (Except String Fragment.Out) :=
+  match verifiedFront fs sg f with
+  | .error e => pure (.error e)
+  | .ok (f0, nf) => do
+    match ← extract nf with
+    | .error e => pure (.error e)
+    | .ok t => pure (verifiedBuild fs sg f f0 py t)
+
+/-- **The compiler can give the program `l` for the policy `f`**: with some result `t` of the extraction,
+    which is not verified (`verifiedBuild` checks `t`). The tool runs `compileExport`, below. -/
+def Compiles (py : Option String) (fs : Bool) (sg : Sig) (f : Formula) (l : Core.Loaded) : Prop :=
+  ∃ (t : Except String Enf.TNFormula) (o : Fragment.Out),
+    compileWith (m := Id) (fun _ => t) py fs sg f = .ok o ∧ o.l = l
+
 /-- Compile `formula` with the signature `sig` and the Python file `py` (if `hasPy`). In the
     verified fragment, the program is `verifiedBuild`'s, the one the end theorem covers. Outside
     it, the policy is refused with the reason, unless `unverified`: then the OCaml mode's program,
@@ -50,18 +67,9 @@ def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) 
     IO (Except String Export) := do
   let pyo := if hasPy != 0 then some py else none
   let fs := fixSince != 0
-  let verified ← (do
-    let pre := (do
-      let sg ← parseSig sig
-      let f ← parseFormula formula >>= Formula.init
-      let (f0, nf) ← verifiedFront fs sg f
-      pure (sg, f, f0, nf))
-    match pre with
+  let verified ← match (do pure (← parseSig sig, ← parseFormula formula >>= Formula.init)) with
     | .error e => pure (.error e)
-    | .ok (sg, f, f0, nf) =>
-      match ← (Enf.extract sg nf).run with
-      | .error e => pure (.error e)
-      | .ok t => pure (verifiedBuild fs sg f f0 pyo t) : IO (Except String Fragment.Out))
+    | .ok (sg, f) => compileWith (fun nf => (Enf.extract sg nf).run) pyo fs sg f
   match verified with
   | .ok o =>
     if (← IO.getEnv "EFC_REPORT").isSome then IO.eprintln "in the verified fragment: yes"
@@ -89,7 +97,7 @@ def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) 
       return (do
         let pg ← EF.compileChecked sg pyo t
         let l ← Load.load pg
-        -- what the proof of the engine assumes (lean-verified/Proof)
+        -- what the proof of the engine assumes (lean/proofs/Proof)
         Check.run l (Check.stableOf sg l)
         pure { loaded := l, pyPreamble := pg.pyPreamble, funs := pg.funDecls, tfuns := pg.tfunDecls,
                events := pg.eventDecls })

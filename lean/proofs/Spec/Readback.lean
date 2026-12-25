@@ -1,6 +1,6 @@
 /-
   The EF program that the engine runs: the program of the engine (lifted from the
-  compiler's, `Spec/Lift.lean`) read back in the syntax of the paper (`../lean/Paper`), with
+  compiler's, `Spec/Lift.lean`) read back in the syntax of the paper (`../paper/Paper`), with
   the excuses of deferred effects (`Ext.XProgram`). Its semantics (`Ext.runSpec`) is what
   the engine does (`Spec/Engine.lean`).
 

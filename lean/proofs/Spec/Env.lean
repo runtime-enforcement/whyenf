@@ -106,10 +106,6 @@ def strNames (M : EFNames V) (ops : List Core.Operator := []) : Names String V w
   var x := M.var (EF.san x)
   dom d := M.val (EF.domToEf d)
 
-/-- The function of the formulas that a comparison stands for. -/
-def opFn : EF.Cmp → String
-  | .eq => "eq" | .neq => "neq" | .lt => "lt" | .le => "leq" | .gt => "gt" | .ge => "geq"
-
 /-- The lets among `its` that are dropped (their names are not in `kept`). -/
 def Dropped (kept : List String) (its : List EF.Item) (a : EF.LetDef) : Prop :=
   EF.Item.let_ a ∈ its ∧ a.name ∉ kept

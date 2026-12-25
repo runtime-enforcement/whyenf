@@ -8,3 +8,9 @@ rev = "v4.31.0"
 
 [[lean_lib]]
 name = "Paper"
+
+# The trusted definitions of this package, in ../trusted (see ../trusted/README.md).
+[[lean_lib]]
+name = "TrustedPaper"
+srcDir = ".."
+roots = ["trusted.Traces", "trusted.MFOTL", "trusted.Algorithm1"]

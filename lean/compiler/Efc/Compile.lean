@@ -1,4 +1,5 @@
 import Efc.Extract
+import trusted.Program
 import Std.Data.HashMap
 import Efc.Nodup
 
@@ -12,11 +13,6 @@ namespace EF
 open Enf (TF TT Trigger Clause Effect Held Switch TLet TNFormula)
 
 /-! ### Programs (`Enfflash.program`) -/
-
-inductive Val where
-  | int (i : Int) | str (s : String) | float (f : Float) | bool (b : Bool)
-
-inductive Cmp | eq | neq | lt | le | gt | ge deriving BEq
 
 inductive TE where
   | var (x : String)
@@ -89,14 +85,6 @@ structure RuleDef where
   validate : Option FE
   deriving Inhabited
 
-inductive AggOp | sum | avg | med | cnt | min | max | std
-  deriving DecidableEq
-
-/-- The operator of an aggregation of the formulas. -/
-def aggOpOf : Efc.AggOp → AggOp
-  | .sum => .sum | .avg => .avg | .med => .med | .cnt => .cnt
-  | .min | .assign => .min | .max => .max | .std => .std
-
 structure AggLet where
   label : Option String
   name : String
@@ -168,15 +156,11 @@ def lsplit2 (s : String) (c : Char) : Option (String × String) :=
   | some i => some (String.ofList (cs.take i), String.ofList (cs.drop (i + 1)))
   | none => none
 
-
 def sortStrs (xs : List String) : List String := xs.mergeSort fun a b => decide (a ≤ b)
 
 /-! ### Terms and filters -/
 
 def tyEf (t : Ty) : Ty := t
-
-def domToEf : Dom → Val
-  | .int i => .int i | .str s => .str s | .float f => .float f
 
 mutual
 def termToEf : TT → TE

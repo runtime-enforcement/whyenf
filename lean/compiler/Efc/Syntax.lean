@@ -1,4 +1,5 @@
 import Efc.Sexp
+import trusted.Syntax
 import Efc.FloatFmt
 
 /-! The surface syntax of MFOTL formulas (`Sformula`, `MFOTL/interval.ml`, `MFOTL/time.ml`). -/
@@ -6,16 +7,6 @@ import Efc.FloatFmt
 namespace Efc
 
 /-! ### Time spans and intervals (`Time.Span`, `Interval`) -/
-
-/-- A duration in a unit; the units other than seconds carry extra seconds (`Offset`). -/
-inductive Span where
-  | second : Int → Span
-  | minute : Int → Int → Span
-  | hour : Int → Int → Span
-  | day : Int → Int → Span
-  | month : Int → Int → Span
-  | year : Int → Int → Span
-  deriving DecidableEq, Inhabited, Repr
 
 namespace Span
 
@@ -67,12 +58,6 @@ instance : ToSexp Span where
     | year u o => .ctor "Year" [toSexp (u, o)]
 
 end Span
-
-/-- `B (i, j)` is `[i, j]`, and `U i` is `[i, ∞)`. -/
-inductive Interval where
-  | B : Span → Span → Interval
-  | U : Span → Interval
-  deriving DecidableEq, Inhabited, Repr
 
 namespace Interval
 
@@ -171,21 +156,12 @@ instance : ToSexp Utop where
     | .next => "UNext" | .prev => "UPrev" | .always => "UAlways"
     | .historically => "UHistorically" | .eventually => "UEventually" | .once => "UOnce"
 
-inductive Side where
-  | N | L | R | LR
-  deriving DecidableEq, Inhabited, Repr
-
 def Side.ofString : String → Except String Side
   | "N" => .ok .N | "L" => .ok .L | "R" => .ok .R | "LR" => .ok .LR
   | s => .error s!"invalid input for side: {s}"
 
 instance : ToSexp Side where
   toSexp s := .atom <| match s with | .N => "N" | .L => "L" | .R => "R" | .LR => "LR"
-
-/-- `Dom.tt`. -/
-inductive Ty where
-  | int | str | float
-  deriving DecidableEq, Inhabited, Repr
 
 def Ty.ofString : String → Except String Ty
   | "int" => .ok .int | "string" => .ok .str | "float" => .ok .float
@@ -194,14 +170,6 @@ def Ty.ofString : String → Except String Ty
 instance : ToSexp Ty where
   toSexp t := .atom <| match t with | .int => "TInt" | .str => "TStr" | .float => "TFloat"
 
-inductive Sup where
-  | Abs | Itl | TSup | Sup | Obs | NonObs
-  deriving BEq, Inhabited, Repr
-
-inductive Cau where
-  | Itl | TCau | Cau | NonCau
-  deriving BEq, Inhabited, Repr
-
 instance : ToSexp Sup where
   toSexp s := .atom <| match s with
     | .Abs => "Abs" | .Itl => "Itl" | .TSup => "TSup" | .Sup => "Sup" | .Obs => "Obs" | .NonObs => "NonObs"
@@ -209,9 +177,6 @@ instance : ToSexp Sup where
 instance : ToSexp Cau where
   toSexp c := .atom <| match c with
     | .Itl => "Itl" | .TCau => "TCau" | .Cau => "Cau" | .NonCau => "NonCau"
-
-/-- `Enftype.t`. -/
-abbrev Enftype := Sup × Cau
 
 namespace Enftype
 def bot : Enftype := (.NonObs, .NonCau)

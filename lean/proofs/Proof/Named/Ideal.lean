@@ -1,7 +1,7 @@
 /-
   **The ideal enforcer** (`ideal`): Algorithm 1 over the named vocabulary, with the `μ` and `ν` of
   the program `X` over numbers.  It stands between the engine as an enforcer
-  (`Named.enforcer`, `Spec/Enforces.lean`), which it equals as long as the engine's calls return,
+  (`Named.enforcer`, `trusted/Enforces.lean`), which it equals as long as the engine's calls return,
   and the enforcer of `X` over numbers (`EnfflashVerified.enforcer`, `Spec/Enforce.lean`).
 -/
 import Proof.Named.Rename

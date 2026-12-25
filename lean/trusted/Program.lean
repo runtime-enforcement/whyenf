@@ -1,16 +1,36 @@
-import Efc.Compile
-
-/-! # The programs of the engine
-
-The program that the engine (`enfflash/core`, `engine.rs` and `eval.rs`) runs, with the
-same shapes as its types: relations, variables, functions and tests are numbers. These
-types have no Mathlib and no Aeneas, so that `efc` stays small; `lean-proof/` maps them to
-the types that Aeneas extracts from the Rust code (`engine.Program V`, …) one constructor
-to one constructor, and the Rust driver copies them in the same way.
-
-The constants are the values of the compiler (`EF.Val`). -/
+/-
+  **The program that the compiler gives the engine** (`Core.Loaded`). Relations, variables, functions
+  and tests are numbers. The types have the shapes of the engine's own types, and `Engine.lean` copies
+  one into the other.
+-/
+import trusted.Syntax
 
 namespace Efc
+
+namespace EF
+
+/-- The values of the engine. -/
+inductive Val where
+  | int (i : Int) | str (s : String) | float (f : Float) | bool (b : Bool)
+
+/-- Comparisons. -/
+inductive Cmp | eq | neq | lt | le | gt | ge deriving BEq
+
+/-- The aggregation operators of the engine. -/
+inductive AggOp | sum | avg | med | cnt | min | max | std
+  deriving DecidableEq
+
+/-- The operator of an aggregation of the formulas. -/
+def aggOpOf : Efc.AggOp → AggOp
+  | .sum => .sum | .avg => .avg | .med => .med | .cnt => .cnt
+  | .min | .assign => .min | .max => .max | .std => .std
+
+/-- The value of a constant. -/
+def domToEf : Dom → Val
+  | .int i => .int i | .str s => .str s | .float f => .float f
+
+end EF
+
 namespace Core
 
 inductive Term where
@@ -111,4 +131,11 @@ structure Loaded where
   builtins : Bool × Bool × Bool
 
 end Core
+
+/-- The number of columns of the relation `p`, if it has rows. -/
+def Check.width (rels : List Core.Rel) (p : Nat) : Option Nat :=
+  match rels[p]? with
+  | some (.rows w _) => some w
+  | _ => none
+
 end Efc

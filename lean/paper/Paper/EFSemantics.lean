@@ -195,10 +195,6 @@ def Interp (𝒮 : WorkingSet Voc) : Interpretation Voc :=
   let R₀ : Interpretation Voc := fun p => {r | (p, r) ∈ (𝒮.D \ 𝒮.S) ∪ 𝒮.C}
   P.defs.foldl (fun R d => Function.update R d.1 (Eval d.2 R 𝒮.T 𝒮.τ)) R₀
 
-/-- `|σ|` as a natural number; Algorithm 1 only calls `μ` and `ν` on finite
-    `σ` (NOTES.md, F3). -/
-def Trace.len {Sig : Signature} (σ : Trace Sig) : ℕ := σ.length.toNat
-
 /-- `Update(r, Ω, 𝒮, σ)` (l.972–986). -/
 def Update (r : Item Voc) (Ω : Set (Obligation Voc)) (𝒮 : WorkingSet Voc)
     (σ : Trace Voc.toSignature) : Set (Obligation Voc) × Set (REv Voc) × Set (REv Voc) :=

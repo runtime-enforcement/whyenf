@@ -19,7 +19,7 @@ the table are there too. The old tools' outputs that the tests still use are sto
 
 | Stage | OCaml | Lean | Compared |
 |---|---|---|---|
-| Lexing and parsing formulas | `formula_lexer.mll`, `formula_parser.mly`, `sformula.ml` | `Efc/Lexer.lean`, `Efc/Parser.lean`, `Efc/Syntax.lean` | identical on the 310 formulas that parse; the 22 others fail in both |
+| Lexing and parsing formulas | `formula_lexer.mll`, `formula_parser.mly`, `sformula.ml` | `Efc/Lexer.lean`, `Efc/Parser.lean`, `../trusted/Syntax.lean`, `Efc/Syntax.lean` | identical on the 310 formulas that parse; the 22 others fail in both |
 | Desugaring (`Formula.init`, `ac_simplify`) | `formula.ml`, `MFOTL/MFOTL.ml`, `src/term.ml` | `Efc/Formula.lean` | identical on the 310 |
 | Alpha-conversion (`convert_vars`) | `MFOTL/MFOTL.ml` | `Efc/Convert.lean` | identical on the 310 |
 | Signatures | `other_lexer.mll`, `other_parser.ml`, `sig.ml`, `funcs.ml` | `Efc/Sig.lean` | through typing |
@@ -28,7 +28,7 @@ the table are there too. The old tools' outputs that the tests still use are sto
 | Enforceability (`Enforceability.enforce`) | `enforceability.ml`, `nformula.ml`, `verdict.ml` | `Efc/Enforce.lean` | identical on the 195 enforceable formulas (200 with `-fix-since`); the others fail in both. Error messages, and the table-guard warnings, are not ported yet: the dump shows only the structure of errors |
 | Extraction (`Extraction.extract`), with the event dependency graph, the SMT incompatibility check and the data-flow check | `extraction.ml`, `tnformula.ml`, `edg.ml`, `splitting.ml`, `graph_util.ml`, `smt_check.ml`, `dataflow.ml` | `Efc/Extract.lean` | identical on the 188 formulas that extract (193 with `-fix-since`); the 7 others are rejected by both, 2 by the SMT check and 5 by the data-flow check |
 | Graphs and complexity report (`-edg-dot`, `-edg-dir`, `-complexity`, `-drop-monotone-deps`): the event dependency graph, the rule dependency graph, the waves of sections, and the definitions the complexity estimate mentions | `edg.ml`, `graph_util.ml`, `enfflash.ml` (`build_rdg`, `rdg_export`, `waves_dot`, `relevant_definitions_to_string`), `compiler.ml` (`edg_dot`, `edg_dir`, `compute_sections`), `splitting.ml` (`build_cdg`), `MFOTL.ml` (`non_monotone_predicates`) | `Efc/Graphs.lean`, `Efc/Compile.lean` | identical on the 188 formulas, with and without `-drop-monotone-deps`, but for the order of the SCC clusters in `edg.dot` and `rdg.dot` (`test/graphs.sh`) |
-| Loading: the program of the engine, with numbers for names (`Efc.Core`, same shapes as the Rust engine's types), from the compiled program | `enfflash/src/core_engine.rs` (`Loader`, `CoreEngine::new`) | `Efc/Core.lean`, `Efc/Load.lean` | was the same as the Rust driver's on all 188 programs, floats aside (`test/core.sh`, removed with the `.ef` input after the tag `before-cleanup`; `efc dump-core` stays) |
+| Loading: the program of the engine, with numbers for names (`Efc.Core`, same shapes as the Rust engine's types), from the compiled program | `enfflash/src/core_engine.rs` (`Loader`, `CoreEngine::new`) | `../trusted/Program.lean`, `Efc/Load.lean` | was the same as the Rust driver's on all 188 programs, floats aside (`test/core.sh`, removed with the `.ef` input after the tag `before-cleanup`; `efc dump-core` stays) |
 | Compilation to EF (`Compiler.compile`), with the alias-let compression, the evaluation sections and the complexity estimate, and the `.ef` text | `compiler.ml`, `enfflash.ml`, `complexity.ml`, `splitting.ml`, `graph_util.ml` | `Efc/Compile.lean` | the `.ef` programs are byte-identical on all 188 formulas that extract (193 with `-fix-since`), including the 19 with a Python functions file |
 
 The lexer works on bytes and takes the longest match, the first rule winning ties, as
@@ -61,8 +61,8 @@ compiling).
 
 **The engine gets its program as objects.** `Efc/Export.lean` exports `efc_compile`, which
 gives the program of the engine (`Core.Loaded`) and the Python functions as Lean objects.
-`lake build Efc:static` builds the library; `enfflash` built with
-`EFC_LEAN=<this directory> cargo build --release` links it, and `enfflash --formula F
+`lake build Efc:static TrustedSyntax:static` builds the libraries; `enfflash` built with
+`EFC_LEAN=<this directory> cargo build --release` links them, and `enfflash --formula F
 --sig S [--func PY] [--fix-since]` compiles `F` and copies the objects into the engine's
 types, one constructor to one constructor (`enfflash/src/lean_ffi.rs`, with the accessors
 of `enfflash/lean/shim.c`): no `.ef` text is written or parsed, and floats keep all their

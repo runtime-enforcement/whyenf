@@ -129,7 +129,7 @@ a `usize` can count.
 Trusted, hence not proved:
 
 * `coll.rs`, the wrappers around the collections of the standard library. Their models are
-  `Model.lean` and `Extracted/*External.lean`; `cargo test` compares both on random operations.
+  `../trusted/CollectionTypes.lean` and `../trusted/Collections.lean`; `cargo test` compares both on random operations.
 * Rows are cloned, hashed and compared faithfully, and memory does not run out.
 * Charon, Aeneas, the Rust compiler, and Lean.
 

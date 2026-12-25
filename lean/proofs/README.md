@@ -3,8 +3,9 @@
 Two libraries, which use the definitions of the engine's proofs (`../engine`, with the
 semantics of EF and MFOTL of `../paper`) and the compiler in Lean (`../compiler`):
 
-* `Spec/`: what a human must read: the statements, and the few definitions they need that
-  are not already those of the engine or of the paper. Nothing in `Spec/` is a proof.
+* `Spec/`: statements that the proofs use on the way, and `Verified` (`Spec/Verified.lean`),
+  a second checked theorem. What a human must read is not here but in `../trusted`
+  (start with `../trusted/README.md`).
 * `Proof/`: the proofs.
 
 `lake build` builds both, reusing the packages of `../engine` (Mathlib, Aeneas): build
@@ -47,7 +48,7 @@ program uses (`Lawful`, `AggArity`); rows are lists of values (`Rowlike`); the s
 to the engine are well formed (`StepsOk`); and the Rust driver does what `Spec/Lift.lean`
 says (copying the objects) and makes new tables.
 
-What a human must read (`Spec/`, about 300 lines):
+The statement (`Spec/`, about 300 lines):
 
 * `Lift.lean`: the program of the compiler in the engine's types, and the setup of the
   engine's proof for it;
@@ -1468,7 +1469,7 @@ with a fresh variable equal to the term).
   (`Proof/DriverSim.lean`, `Proof/DriverRun.lean`, `driver_sim`) and the new compiler checks
   of `../compiler/Efc/Sizes.lean` (sizes, arities of the signature and of lets, inputs,
   calls, `sigNamed`, `sanApart`). `Verified` is now an internal lemma.
-- **The small theorem `Enforces` is proved** (`Spec/Enforces.lean`, the spec to inspect;
+- **The small theorem `Enforces` is proved** (`../trusted/Enforces.lean`, the spec to inspect;
   `Proof/Named/Final.lean`, `enforces : Enforces`, standard axioms only). It has five lemmas:
   1. `formula_rf`/`rf_sat` (Hector);
   2. lemma 2 (Hector);

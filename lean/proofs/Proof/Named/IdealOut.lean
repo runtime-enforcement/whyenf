@@ -119,7 +119,7 @@ theorem TR.len {σ : Trace (voc M E).toSignature} {σN : Trace S.voc.toSignature
   rw [len_eq_flen h1, len_eq_flen h2, flen_of_fin h1, flen_of_fin h2, h3]
 
 theorem canSnoc_of {Sig : Signature} {σ σ' : Trace Sig} {t : ℕ} {D : DB Sig} (h : σ.snoc? t D = some σ') : σ.CanSnoc t D := by
-  unfold Trace.snoc? at h; split_ifs at h with hc; exact hc
+  rw [Trace.snoc?_eq] at h; split_ifs at h with hc; exact hc
 
 theorem TR.snoc {σ : Trace (voc M E).toSignature} {σN σN' : Trace S.voc.toSignature} (h : TR (S := S) l P σ σN)
     {t : ℕ} {D : DB (voc M E).toSignature} {D' : DB S.voc.toSignature} (hs : σN.snoc? t D' = some σN')
@@ -135,7 +135,7 @@ theorem TR.snoc {σ : Trace (voc M E).toSignature} {σN σN' : Trace S.voc.toSig
     refine ⟨LN[L.length - 1], ?_, ?_⟩
     · rw [show LN.length - 1 = L.length - 1 by rw [h3]]; exact List.getElem?_eq_getElem _
     · exact (h4 _ _ _ ha (List.getElem?_eq_getElem (by omega))).1.symm
-  have hs' : σ.snoc? t D = some (σ.snoc t D hc) := by unfold Trace.snoc?; exact dif_pos hc
+  have hs' : σ.snoc? t D = some (σ.snoc t D hc) := by rw [Trace.snoc?_eq]; exact dif_pos hc
   refine ⟨_, hs', L ++ [(t, D)], LN ++ [(t, D')], snoc_seq h1 hs', snoc_seq h2 hs, by simp [h3], fun i a b ha hb => ?_⟩
   by_cases hi : i < L.length
   · rw [List.getElem?_append_left hi] at ha

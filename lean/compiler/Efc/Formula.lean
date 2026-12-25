@@ -12,13 +12,6 @@ def AMap.set {α} (m : AMap α) (k : String) (a : α) : AMap α := (k, a) :: m.f
 
 /-! ### Values, terms -/
 
-/-- `Dom.t`. -/
-inductive Dom where
-  | int : Int → Dom
-  | str : String → Dom
-  | float : Float → Dom
-  deriving Inhabited
-
 /-- Equality of constants. Floats compare by their bits, so that equal constants are the same
     value (OCaml's polymorphic equality, which compares them as IEEE numbers, has `0. = -0.`;
     no test formula has both). -/
@@ -65,13 +58,6 @@ def remove (m : VMap ν α) (k : ν) : VMap ν α := m.filter (·.1 != k)
 def ofListExn (kvs : List (ν × α)) : Except String (VMap ν α) :=
   kvs.foldlM (fun m (k, a) => if (m.find k).isSome then .error "Map.of_alist_exn: duplicate key" else .ok (m.set k a)) []
 end VMap
-
-/-- Terms with trivial information (`Term.Make(Var)(Dom)(NoOp)(NoOp)(TrivialInfo)`). -/
-inductive Term (ν : Type) where
-  | var : ν → Term ν
-  | const : Dom → Term ν
-  | app : String → List (Term ν) → Term ν
-  deriving Inhabited
 
 namespace Term
 variable {ν : Type} [VarLike ν]
@@ -138,11 +124,6 @@ end Term
 
 /-! ### Formulas -/
 
-/-- `Aggregation.op`. -/
-inductive AggOp where
-  | sum | avg | med | cnt | min | max | std | assign
-  deriving DecidableEq, Inhabited, Repr
-
 instance : ToSexp AggOp where
   toSexp a := .atom <| match a with
     | .sum => "ASum" | .avg => "AAvg" | .med => "AMed" | .cnt => "ACnt"
@@ -154,39 +135,6 @@ def AggOp.ofAop : Aop → AggOp
 instance : BEq Sup := ⟨fun a b => reprStr a == reprStr b⟩
 instance : BEq Cau := ⟨fun a b => reprStr a == reprStr b⟩
 
-mutual
-/-- `_core_t`. -/
-inductive Form (ν ι : Type) where
-  | TT | FF
-  | eqConst : Term ν → Dom → Form ν ι
-  | pred : String → List (Term ν) → Form ν ι
-  | pred' : String → List (Term ν) → F ν ι → Form ν ι
-  | flet : String → Enftype → List (ν × Option Ty) → F ν ι → F ν ι → Form ν ι
-  | flet' : String → Enftype → List (ν × Option Ty) → F ν ι → F ν ι → Form ν ι
-  | agg : ν → AggOp → Term ν → List ν → F ν ι → Form ν ι
-  | top : List ν → String → List (Term ν) → List ν → F ν ι → Form ν ι
-  | neg : F ν ι → Form ν ι
-  | and : Side → List (F ν ι) → Form ν ι
-  | or : Side → List (F ν ι) → Form ν ι
-  | imp : Side → F ν ι → F ν ι → Form ν ι
-  | «exists» : ν → F ν ι → Form ν ι
-  | «forall» : ν → F ν ι → Form ν ι
-  | prev : Interval → F ν ι → Form ν ι
-  | next : Interval → F ν ι → Form ν ι
-  | once : Interval → F ν ι → Form ν ι
-  | eventually : Interval → F ν ι → Form ν ι
-  | historically : Interval → F ν ι → Form ν ι
-  | always : Interval → F ν ι → Form ν ι
-  | since : Side → Interval → F ν ι → F ν ι → Form ν ι
-  | until : Side → Interval → F ν ι → F ν ι → Form ν ι
-  | type : F ν ι → Enftype → Form ν ι
-  | label : String → F ν ι → Form ν ι
-
-/-- `_t`: a formula and its information. -/
-inductive F (ν ι : Type) where
-  | mk : Form ν ι → ι → F ν ι
-end
-
 instance {ν ι} : Inhabited (Form ν ι) := ⟨.TT⟩
 instance {ν ι} [Inhabited ι] : Inhabited (F ν ι) := ⟨.mk .TT default⟩
 
@@ -195,9 +143,6 @@ variable {ν ι : Type}
 def form : F ν ι → Form ν ι | mk f _ => f
 def info : F ν ι → ι | mk _ i => i
 end F
-
-/-- `Formula.t`: formulas with trivial information. -/
-abbrev Formula := F String Unit
 
 def mk {ν} (f : Form ν Unit) : F ν Unit := .mk f ()
 
@@ -242,7 +187,6 @@ end
 instance : ToSexp Unit := ⟨fun _ => unitSexp⟩
 
 /-! ### Equality (`Poly.equal`) -/
-
 
 section
 variable {ν ι : Type} [VarLike ν] [BEq ι]
@@ -341,7 +285,7 @@ end
 /-! ### Intervals of a fixed length in seconds -/
 
 /-- The length of a span in seconds, if it has one: for days, months and years, their
-    `minSeconds` if positive (`seconds` in `../lean-verified/Spec/Formula.lean`). -/
+    `minSeconds` if positive (`seconds` in `../trusted/Policy.lean`). -/
 def Span.secs? : Span → Option Nat
   | .second u => if 0 ≤ u then some u.toNat else none
   | .minute u o => if 0 ≤ u * 60 + o then some (u * 60 + o).toNat else none
@@ -701,6 +645,5 @@ def F.usesL {ν ι : Type} : List (F ν ι) → List Use
   | [] => []
   | f :: fs => F.uses f ++ F.usesL fs
 end
-
 
 end Efc

@@ -58,9 +58,6 @@ section
 variable {R F : Type} (K : coll.Key V) (I : coll.Tuple R V) (J : coll.Functions F V)
   (cells : R → List V) (l : Efc.Core.Loaded) (prog : engine.Program V) (funs : F)
 
-/-- `numbers.get(name)`. -/
-def number (n : String) : Option U32 := if n ∈ l.names then u32 (l.names.idxOf n) else none
-
 /-- The input's events with a number, as the driver numbers them. -/
 def numbered (tp : TimePoint) : List (U32 × List V) :=
   tp.events.filterMap fun (n, args) => (number l n).map fun p => (p, args)
@@ -69,15 +66,6 @@ def numbered (tp : TimePoint) : List (U32 × List V) :=
 def tpTs (i τ : ℕ) : List (U32 × List V) :=
   (if l.builtins.1 then ((number l "tp").map fun p => (p, [Efc.EF.domToEf (.int i)])).toList else []) ++
   (if l.builtins.2.1 then ((number l "ts").map fun p => (p, [Efc.EF.domToEf (.int τ)])).toList else [])
-
-/-- `_tp(n)`, if the program reads it (`builtins[2]`). -/
-def outTpEv (n : ℕ) : List (U32 × List V) :=
-  if l.builtins.2.2 then ((number l "_tp").map fun p => (p, [Efc.EF.domToEf (.int n)])).toList else []
-
-def vecOf {α : Type} (xs : List α) : Result (alloc.vec.Vec α) :=
-  if h : xs.length ≤ Usize.max then .ok (alloc.vec.Vec.from xs h) else .fail .maximumSizeExceeded
-
-def u64Of (n : ℕ) : Result U64 := Result.ofOption (u64 n) .integerOverflow
 
 /-- The rows of the events, made by `coll::Tuple::make` (`CRow::make`). -/
 def rows : List (U32 × List V) → Result (List (U32 × R))

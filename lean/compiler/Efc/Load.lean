@@ -1,4 +1,4 @@
-import Efc.Core
+import Efc.Compile
 
 /-! # From the EF program to the program of the engine
 

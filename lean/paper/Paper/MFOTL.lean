@@ -2,41 +2,15 @@
   §2.2 Metric first-order temporal logic (main.tex l.517–628, Figure 1).
 -/
 import Paper.Traces
+import trusted.MFOTL
 
 namespace Paper
-
-/-- The fixed vocabulary of MFOTL (l.530–538): variables `𝕍`, function symbols
-    `𝔽` with arity `ι` and interpretation `f̂ : 𝔻^{ι(f)} → 𝔻`, aggregation
-    operator symbols `Ω` with arity `ι' : Ω → ℕ²` and interpretation `ω̂` mapping
-    finite multisets over `𝔻ⁿ` to finite subsets of `𝔻ᵐ`, where `ι'(ω) = (n, m)`. -/
-structure Vocabulary extends Signature where
-  𝕍 : Type
-  [decV : DecidableEq 𝕍]
-  𝔽 : Type
-  ιF : 𝔽 → ℕ
-  fhat : (f : 𝔽) → (Fin (ιF f) → 𝔻) → 𝔻
-  Ω : Type
-  ι' : Ω → ℕ × ℕ
-  ωhat : (ω : Ω) → Multiset (Fin (ι' ω).1 → 𝔻) → Finset (Fin (ι' ω).2 → 𝔻)
-
-attribute [instance] Vocabulary.decV
 
 variable {Voc : Vocabulary}
 
 /-! ## Intervals -/
 
-/-- `𝕀`: the non-empty intervals of `ℕ` (l.545). -/
-def Interval : Type := {I : Set ℕ // I.Nonempty ∧ I.OrdConnected}
-
-instance : Membership ℕ Interval := ⟨fun I n => n ∈ I.1⟩
-
 namespace Interval
-
-/-- `[a, b]` for `a ≤ b ∈ ℕ ∪ {∞}`. -/
-def icc (a : ℕ) (b : ℕ∞) (h : (a : ℕ∞) ≤ b) : Interval :=
-  ⟨{n | a ≤ n ∧ (n : ℕ∞) ≤ b}, ⟨a, le_rfl, h⟩, ⟨by
-    intro x hx y hy z hz
-    exact ⟨hx.1.trans hz.1, (Nat.cast_le.2 hz.2).trans hy.2⟩⟩⟩
 
 /-- `[0, ∞)`, omitted from subscripts (l.558). -/
 def univ : Interval := icc 0 ⊤ le_top
@@ -44,56 +18,6 @@ def univ : Interval := icc 0 ⊤ le_top
 end Interval
 
 /-! ## Terms -/
-
-/-- Valuations `v : 𝕍 ⇀ 𝔻` (l.619). -/
-abbrev Val (Voc : Vocabulary) := Voc.𝕍 → Option Voc.𝔻
-
-/-- `v[x ↦ d]`. -/
-def Val.upd (v : Val Voc) (x : Voc.𝕍) (d : Voc.𝔻) : Val Voc := Function.update v x (some d)
-
-/-- The empty valuation `∅`. -/
-def Val.empty : Val Voc := fun _ => none
-
-/-- Terms `t ::= x ∣ c ∣ f(t̄)` (l.540). -/
-inductive Term (Voc : Vocabulary) where
-  | var : Voc.𝕍 → Term Voc
-  | const : Voc.𝔻 → Term Voc
-  | app : Voc.𝔽 → List (Term Voc) → Term Voc
-
-/-- Read a list of exactly `n` values as a tuple in `𝔻ⁿ`. -/
-def toVec {α : Type} (n : ℕ) (l : List α) : Option (Fin n → α) :=
-  if h : l.length = n then some (fun i => l[i.1]'(h ▸ i.2)) else none
-
-mutual
-/-- `⟦t⟧_v` (l.620–621): `⟦x⟧_v = v(x)`, `⟦c⟧_v = c`, `⟦f(t̄)⟧_v = f̂(⟦t̄⟧_v)`.
-    Undefined (`none`) if `v` is undefined on a variable of `t`, or if `f` is
-    applied to a wrong number of arguments. -/
-def Term.eval (v : Val Voc) : Term Voc → Option Voc.𝔻
-  | .var x => v x
-  | .const c => some c
-  | .app f ts => do
-      let ds ← Term.evalList v ts
-      let a ← toVec (Voc.ιF f) ds
-      pure (Voc.fhat f a)
-/-- `⟦t̄⟧_v`. -/
-def Term.evalList (v : Val Voc) : List (Term Voc) → Option (List Voc.𝔻)
-  | [] => some []
-  | t :: ts => do
-      let d ← Term.eval v t
-      let ds ← Term.evalList v ts
-      pure (d :: ds)
-end
-
-mutual
-/-- Variables of a term. -/
-def Term.vars : Term Voc → Set Voc.𝕍
-  | .var x => {x}
-  | .const _ => ∅
-  | .app _ ts => Term.varsList ts
-def Term.varsList : List (Term Voc) → Set Voc.𝕍
-  | [] => ∅
-  | t :: ts => Term.vars t ∪ Term.varsList ts
-end
 
 mutual
 /-- `t[d/x]`. -/
@@ -203,31 +127,6 @@ def subst (d : Voc.𝔻) (x : Voc.𝕍) : Formula Voc → Option (Formula Voc)
 end Formula
 
 /-! ## Semantics (Figure 1) -/
-
-/-- The structure a formula is evaluated on: Figure 1 fixes an *infinite*
-    trace `σ` (caption, l.610).  `σ[e ↦ φ]` may have infinite databases, so the
-    semantics is defined on infinite sequences of timestamps and (possibly
-    infinite) databases; `Trace.toStr` embeds the infinite traces. -/
-structure Str (Sig : Signature) where
-  τ : ℕ → ℕ
-  D : ℕ → DB Sig
-
-/-- An infinite trace as a `Str`. -/
-def Trace.toStr {Sig : Signature} (σ : Trace Sig) : Str Sig := ⟨σ.τ, σ.D⟩
-
-/-- `v` is defined on all of `X` (Figure 1 is given for valuations "whose
-    domain includes" the free variables, l.619). -/
-def Val.Covers (v : Val Voc) (X : Set Voc.𝕍) : Prop := ∀ x ∈ X, (v x).isSome
-
-/-- `σ[e ↦ φ]` (Figure 1 caption, l.612–613): extends each `D_j` with
-    `{e(⟦x̄⟧_{v'}) ∣ v', j ⊨_σ φ}`.  `sat` stands for `v', j ⊨_σ φ` and `fvφ` for
-    `fv(φ)`: as everywhere in Figure 1, `v'` ranges over the valuations whose
-    domain includes `fv(φ)`. -/
-def Str.extend (σ : Str Voc.toSignature) (e : Voc.ℰ) (xs : List Voc.𝕍) (fvφ : Set Voc.𝕍)
-    (sat : Val Voc → ℕ → Prop) : Str Voc.toSignature where
-  τ := σ.τ
-  D := fun j => σ.D j ∪
-    {ev | ev.e = e ∧ ∃ v' : Val Voc, v'.Covers fvφ ∧ xs.map v' = ev.args.map some ∧ sat v' j}
 
 /-- `v, i ⊨_σ φ` (Figure 1). -/
 def Formula.sat : Formula Voc → Str Voc.toSignature → Val Voc → ℕ → Prop

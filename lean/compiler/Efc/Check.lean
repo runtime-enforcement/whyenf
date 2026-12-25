@@ -3,8 +3,8 @@ import Efc.Load
 /-! # The assumptions of the engine's proof, checked on the program
 
 `Check.conds` decides, on the program that the engine gets (`Core.Loaded`), what the proof
-of the engine assumes about it (`Good`, `WindowsAre` and `RuleOk` in `../lean-rust`), and
-that its numbers fit the types of the engine. `../lean-verified/Proof/Good.lean` shows that
+of the engine assumes about it (`Good`, `WindowsAre` and `RuleOk` in `../engine`), and
+that its numbers fit the types of the engine. `../proofs/Proof/Good.lean` shows that
 a program that passes (`Check.ok`) has these properties; `efc_compile` gives the engine no
 other program.
 
@@ -84,11 +84,6 @@ def defReads : Def → List Nat
 def isLagged : Def → Bool
   | .lagged .. => true
   | _ => false
-
-def width (rels : List Rel) (p : Nat) : Option Nat :=
-  match rels[p]? with
-  | some (.rows w _) => some w
-  | _ => none
 
 /-- No guards, no variables. -/
 def clauseOk (c : Clause) : Bool := !c.guards.isEmpty || (filterVars c.filter).isEmpty
@@ -221,7 +216,7 @@ def isCheck (rels : List Rel) (p : Nat) : Bool :=
   | _ => false
 
 /-- The conditions under which the program of the engine reads back as an EF program
-    (`../lean-verified/Spec/Readback.lean`). -/
+    (`../proofs/Spec/Readback.lean`). -/
 def readbackConds (l : Loaded) : List (String × Bool) :=
   let pg := l.prog
   let rels := l.rels
@@ -351,7 +346,7 @@ def ok (l : Loaded) : Bool := (conds l ++ readbackConds l).all (·.2)
 
 /-! ### What the definitions mean
 
-A let, table or lagged table means a formula over its columns (`../lean-verified/Proof/Meaning.lean`)
+A let, table or lagged table means a formula over its columns (`../proofs/Proof/Meaning.lean`)
 if each conjunction of guards binds the columns and the variables of the filter (an
 aggregation, if each binds the variables of the filter); a filter
 let, if each conjunction of guards binds, with the parameters, the variables of the filter. -/
@@ -392,7 +387,7 @@ reads; a lagged table reads nothing at the time-point (`readsPN`, which the chec
 closed). After the sections have run, every rule that takes effect at once has done its
 effects if no rule of a later section, nor in a `once` section the rule itself or a rule
 after it, takes effect at once by causing a relation that the rule reads positively or by
-suppressing one that it reads negatively (`../lean-verified/Proof/Keep.lean`); and no event
+suppressing one that it reads negatively (`../proofs/Proof/Keep.lean`); and no event
 is both caused and suppressed if no relation is. -/
 
 def filterPN : Core.Filter → List Nat × List Nat

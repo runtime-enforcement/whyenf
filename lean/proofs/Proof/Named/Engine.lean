@@ -1,6 +1,6 @@
 /-
   **Lemma 4 of `Enforces`** (`engine_ideal`): the engine as the named enforcer
-  (`Named.enforcer`, `Spec/Enforces.lean`) never becomes `illegal`, its run is always defined,
+  (`Named.enforcer`, `trusted/Enforces.lean`) never becomes `illegal`, its run is always defined,
   and while it has not stopped its trace is that of the ideal enforcer (`ideal`,
   `Proof/Named/Ideal.lean`): each `react` is one `μ` step of `X` and each `act` one `ν` step.
 -/
@@ -115,15 +115,23 @@ theorem number_iff (hnd : l.names.Nodup) (p : U32) (n : String) :
     have hidx : l.names.idxOf n = p.val := by rw [← he]; exact hnd.idxOf_getElem _ hlt
     unfold number; rw [if_pos hm, hidx, u32_val]
 
-theorem mem_numbered (hnd : l.names.Nodup) (evs : List (Event (voc M E).toSignature)) (x : U32 × List V) :
-    x ∈ numbered l ⟨0, evs.map fun ev => (ev.e.1.1, ev.args)⟩ ↔ ∃ ev ∈ evs, Is M E l ev x := by
-  unfold numbered
-  simp only [List.mem_filterMap, List.mem_map, Option.map_eq_some_iff]
+theorem mem_known (hnd : l.names.Nodup) (evs : List (Event (voc M E).toSignature)) (x : U32 × List V) :
+    x ∈ (evs.filterMap fun ev => (number l ev.e.1.1).map (·, ev.args)) ↔ ∃ ev ∈ evs, Is M E l ev x := by
+  simp only [List.mem_filterMap, Option.map_eq_some_iff]
   constructor
-  · rintro ⟨_, ⟨ev, hev, rfl⟩, p, hp, rfl⟩
+  · rintro ⟨ev, hev, p, hp, rfl⟩
     exact ⟨ev, hev, (number_iff l hnd p _).1 hp, rfl⟩
   · rintro ⟨ev, hev, hn, ha⟩
-    exact ⟨_, ⟨ev, hev, rfl⟩, x.1, (number_iff l hnd x.1 _).2 hn, by rw [ha]⟩
+    exact ⟨ev, hev, x.1, (number_iff l hnd x.1 _).2 hn, by rw [ha]⟩
+
+/-- The rows as the driver loop makes them (`rows`). -/
+theorem mapM_rows : ∀ xs : List (U32 × List V),
+    (xs.mapM fun x : U32 × List V => do let row ← vecOf x.2; .ok (x.1, row) : Result (List (U32 × Row))) = rows H.row xs
+  | [] => rfl
+  | x :: xs => by
+    rw [List.mapM_cons, mapM_rows xs, rows]
+    refine (bind_assoc_eq (vecOf x.2) _ _).trans (congrArg (Bind.bind (vecOf x.2)) (funext fun v => ?_))
+    exact (bind_tc_ok (x.1, v) _).trans (bind_tc_ok v fun r => do let rs ← rows H.row xs; .ok ((x.1, r) :: rs)).symm
 
 end
 
@@ -152,18 +160,19 @@ variable (M : Meaning) (E : Finset (String × ℕ)) (H : Host) (sg : Efc.Sig) (l
   (hnd : l.names.Nodup)
   (hord : ∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D)
 
-include hin hnd in
+include H hin hnd in
 theorem input_ret (n : ℕ) (evs : List (Event (voc M E).toSignature))
     (hevs : ∀ ev ∈ evs, ∃ p, sg.find? ev.e.1.1 = some (.pred p) ∧ p.arity = ev.e.1.2) :
-    Ret (input M E H l n evs) fun ev => InputIs G ({x | ∃ e ∈ evs, Is M E l e x} ∪ fixedEvents X n) ev := by
+    Ret (input M E l n evs) fun ev => InputIs G ({x | ∃ e ∈ evs, Is M E l e x} ∪ fixedEvents X n) ev := by
   unfold input
+  simp only [mapM_rows H]
   refine (ret_rows (rowlike_host H) _).bind fun rs hrs => (ret_vecOf rs).mono fun v hv => ?_
   have h := hin n _ v ?_ (by rw [hv]; exact hrs)
-  · have hs : {x | x ∈ numbered l ⟨0, evs.map fun ev => (ev.e.1.1, ev.args)⟩} = {x | ∃ e ∈ evs, Is M E l e x} := by
-      ext x; exact mem_numbered M E l hnd evs x
+  · have hs : {x | x ∈ evs.filterMap fun ev => (number l ev.e.1.1).map (·, ev.args)} = {x | ∃ e ∈ evs, Is M E l e x} := by
+      ext x; exact mem_known M E l hnd evs x
     rwa [hs] at h
   · intro x hx
-    obtain ⟨ev, hev, hn, ha⟩ := (mem_numbered M E l hnd evs x).1 hx
+    obtain ⟨ev, hev, hn, ha⟩ := (mem_known M E l hnd evs x).1 hx
     obtain ⟨p, hp, hpa⟩ := hevs ev hev
     refine ⟨_, p, hn, hp, ?_⟩
     rw [← ha, ev.arity]; exact hpa
@@ -227,6 +236,8 @@ theorem mu_sim {t₀ τ now : ℕ} {e : engine.Engine V Row} {xs : Ext.XState G.
     obtain ⟨s', C, N, hmu, hst', hC, hN⟩ := hreact.eq_ok he'
     have hv := value?_ok he'
     rw [hc] at hC hN
+    change events e'.caused.val = C at hC
+    change events e'.suppressed.val = N at hN
     have hin2 : REv.InDB C Cau ∧ REv.InDB N Sup := by
       by_contra hno
       simp only [ideal, hmu, if_neg hno] at hg
@@ -279,6 +290,7 @@ theorem nu_sim {t₀ τ t : ℕ} {e : engine.Engine V Row} {xs : Ext.XState G.S.
       · simp only [ideal, hnu]
     · simp only at hb hst' hC; subst hb
       rw [hc] at hC
+      change events _ = C at hC
       have hin2 : REv.InDB C Cau := by
         by_contra hno
         simp only [ideal, hnu, if_neg hno] at hg
@@ -293,14 +305,14 @@ theorem nu_sim {t₀ τ t : ℕ} {e : engine.Engine V Row} {xs : Ext.XState G.S.
 
 theorem snoc_fin {Sig : Signature} {σ σ' : Trace Sig} {τ : ℕ} {D : DB Sig} (h : σ.snoc? τ D = some σ') :
     ∃ L, σ.seq = .fin L := by
-  unfold Trace.snoc? at h
+  rw [Trace.snoc?_eq] at h
   split at h
   · rename_i hc; exact hc.1
   · cases h
 
 theorem snoc_ok {Sig : Signature} {σ : Trace Sig} {τ : ℕ} {D : DB Sig} (h1 : ∃ L, σ.seq = .fin L)
     (h2 : D.Finite) (h3 : ∀ τ' ∈ σ.lastTs?, τ' ≤ τ) : ∃ σ', σ.snoc? τ D = some σ' := by
-  unfold Trace.snoc?; rw [dif_pos ⟨h1, h2, h3⟩]; exact ⟨_, rfl⟩
+  rw [Trace.snoc?_eq, dif_pos ⟨h1, h2, h3⟩]; exact ⟨_, rfl⟩
 
 theorem run_succ' {Sig : Signature} {Cau' Sup' : Set Sig.ℰ} (E' : Enforcer Sig Cau' Sup') {ρ : Trace Sig} {k : ℕ}
     {st} (h : E'.run ρ k = some st) : E'.run ρ (k + 1) = E'.iter ρ k st := by

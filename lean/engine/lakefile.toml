@@ -19,3 +19,9 @@ rev = "d119a47"
 
 [[lean_lib]]
 name = "EnfflashCore"
+
+# The trusted definitions of this package, in ../trusted (see ../trusted/README.md).
+[[lean_lib]]
+name = "TrustedCollections"
+srcDir = ".."
+roots = ["trusted.CollectionTypes", "trusted.Collections"]

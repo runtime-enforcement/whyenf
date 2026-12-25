@@ -2,7 +2,7 @@
 name = "enfflash-core"
 version = "0.1.0"
 edition = "2021"
-description = "The formally verified part of EnfFlash (see ../../lean-rust)"
+description = "The formally verified part of EnfFlash (see ../../lean/engine)"
 
 [features]
 # What the engine needs but is not translated to Lean: printing, copying and
