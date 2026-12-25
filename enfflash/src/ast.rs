@@ -101,6 +101,15 @@ pub type Row = smallvec::SmallVec<[Value; 3]>;
 pub struct EventInstance {
     pub name: Name,
     pub args: Row,
+    /// The arguments written as an integer with a leading zero or as `-0` (bit `k` for argument `k`,
+    /// bit 63 for all from 63 on): such a text is not that of the number.
+    pub odd: u64,
+}
+
+/// An integer written with a leading zero, or `-0`.
+pub fn odd_int(w: &str) -> bool {
+    let d = w.strip_prefix('-').unwrap_or(w);
+    (d.len() > 1 && d.starts_with('0')) || w == "-0"
 }
 
 impl fmt::Display for EventInstance {

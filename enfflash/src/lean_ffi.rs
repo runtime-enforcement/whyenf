@@ -1,8 +1,9 @@
 //! The compiler in Lean (`lean/compiler`, linked as a library: see `build.rs`) gives the engine its
-//! program as one block of bytes (`Efc.compileBytes`): `0` and a message, or `1` and three blocks,
+//! program as one block of bytes (`Efc.compileBytes`): `0` and a message, or `1` and four blocks,
 //! each after its length in eight bytes. The engine reads the first two (`enfflash_core::load`,
 //! verified): the tables (names, functions, tests, operators, built-in events, the events of the
-//! signature) and the program; the third holds the Python declarations, which no theorem uses.
+//! signature) and the program. The third holds the Python declarations, and the fourth the types of
+//! the functions and events, for the errors (`Efc/Types.lean`); no theorem uses these two.
 
 use std::ffi::{c_char, c_void, CString};
 use std::sync::Arc;
@@ -10,7 +11,7 @@ use enfflash_core::enforcer::Enforcer;
 use enfflash_core::load::{self, Code, Constant};
 use crate::ast::*;
 use crate::core_engine::{CRow, Operator};
-use crate::functions::{PyDecls, PyFun, PyTable};
+use crate::functions::{FunTypes, NameMap, PyDecls, PyFun, PyTable, Ty};
 
 type O = *mut c_void;
 
@@ -38,8 +39,16 @@ pub struct Compiled {
     pub calls: Vec<(Name, usize)>,
     pub tests: Vec<CmpOp>,
     pub operators: Vec<Operator>,
+    /// The number of columns that each operator gives.
+    pub widths: Vec<usize>,
     /// The declarations that the Python functions need (`Functions::new`).
     pub python: PyDecls,
+    /// The types of the functions, and of the events of the signature (for the errors).
+    pub fun_types: NameMap<FunTypes>,
+    /// with whether the policy uses each.
+    pub event_types: NameMap<(Vec<Ty>, bool)>,
+    /// The types of the columns of the table functions.
+    pub columns: NameMap<Vec<Ty>>,
 }
 
 type Res<T> = Result<T, String>;
@@ -47,11 +56,11 @@ type Res<T> = Result<T, String>;
 fn text(b: Vec<u8>) -> Res<String> { String::from_utf8(b).map_err(|_| "a text of the compiler is not UTF-8".to_string()) }
 fn name(b: Vec<u8>) -> Res<Name> { Ok(Name::new(&text(b)?)) }
 
-/// The three blocks of a result.
-fn blocks(b: &[u8]) -> Option<[&[u8]; 3]> {
-    let mut out: [&[u8]; 3] = [&[], &[], &[]];
+/// The four blocks of a result.
+fn blocks(b: &[u8]) -> Option<[&[u8]; 4]> {
+    let mut out: [&[u8]; 4] = [&[], &[], &[], &[]];
     let mut i = 1;
-    for k in 0..3 {
+    for k in 0..4 {
         let (n, j) = load::dword(b, i)?;
         let end = j.checked_add(usize::try_from(n).ok()?)?;
         out[k] = b.get(j..end)?;
@@ -90,7 +99,7 @@ pub fn complexity(formula: &str, sig: &str, py: Option<&str>, fix_since: bool) -
 /// verified fragment, an error, unless `unverified`.
 pub fn compile(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unverified: bool) -> Res<Compiled> {
     let bytes = call(formula, sig, py, fix_since, unverified, false)?;
-    let [t, p, y] = blocks(&bytes).ok_or("the result of the compiler cannot be split")?;
+    let [t, p, y, z] = blocks(&bytes).ok_or("the result of the compiler cannot be split")?;
     let t = load::tables(t).ok_or("the tables of the program cannot be read")?;
     let (prog, engine) = load::program::<Value, CRow>(p)
         .ok_or("the program cannot be read: a number of it is too large for the engine")?;
@@ -101,6 +110,7 @@ pub fn compile(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unve
         load::Cmp::Eq => CmpOp::Eq, load::Cmp::Neq => CmpOp::Neq, load::Cmp::Lt => CmpOp::Lt,
         load::Cmp::Le => CmpOp::Le, load::Cmp::Gt => CmpOp::Gt, load::Cmp::Ge => CmpOp::Ge,
     }).collect();
+    let widths = t.operators.iter().map(|(_, _, w)| *w).collect();
     let operators = t.operators.into_iter().map(|(o, _, _)| Ok(match o {
         load::Operator::Builtin(op) => Operator::Builtin(match op {
             load::AggOp::Sum => AggOp::Sum, load::AggOp::Avg => AggOp::Avg, load::AggOp::Med => AggOp::Med,
@@ -119,5 +129,21 @@ pub fn compile(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unve
     })).collect::<Res<Vec<_>>>()?;
     let tables = tfuns.into_iter().map(|(n, b)| Ok(PyTable { name: name(n)?, body: text(b)? })).collect::<Res<Vec<_>>>()?;
     let python = PyDecls { preamble: text(preamble)?, funs, tables };
-    Ok(Compiled { enforcer, names, calls, tests, operators, python })
+    // the types block (`Efc/Types.lean`), for the errors only: the functions (name, the types of the
+    // parameters and of the result, whether a built-in), the events of the signature (name, types)
+    // , the table functions (name, the types of the columns)
+    type Types = (Vec<(Vec<u8>, Vec<u8>, (u8, bool))>, (Vec<(Vec<u8>, (Vec<u8>, bool))>, Vec<(Vec<u8>, Vec<u8>)>));
+    let bad = || "the types block cannot be read".to_string();
+    let ((fs, (es, cs)), i) = <Types as Code>::read(z, 0).ok_or_else(bad)?;
+    if i != z.len() { return Err(bad()); }
+    let tys = |v: Vec<u8>| v.into_iter().map(Ty::of_byte).collect::<Option<Vec<_>>>().ok_or_else(bad);
+    let mut fun_types = NameMap::default();
+    for (n, ps, (r, builtin)) in fs {
+        fun_types.insert(name(n)?, FunTypes { params: tys(ps)?, ret: Ty::of_byte(r).ok_or_else(bad)?, builtin });
+    }
+    let mut event_types = NameMap::default();
+    for (n, (ts, used)) in es { event_types.insert(name(n)?, (tys(ts)?, used)); }
+    let mut columns = NameMap::default();
+    for (n, ts) in cs { columns.insert(name(n)?, tys(ts)?); }
+    Ok(Compiled { enforcer, names, calls, tests, operators, widths, python, fun_types, event_types, columns })
 }

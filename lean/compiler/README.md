@@ -61,7 +61,9 @@ compiling).
 
 **The engine gets its program as bytes.** `Efc/FFI.lean` exports `efc_compile_bytes`, which
 gives one block of bytes: the program of the engine and its tables (`Encode.checked`, in the
-layout of `Efc/Bytes.lean`), then the Python functions. `lake build Efc:static
+layout of `Efc/Bytes.lean`), then the Python functions, then the types of the functions, the
+events and the table functions' columns (`Efc/Types.lean`), which enfflash uses only to stop
+with a message on a value of another type, outside the theorem. `lake build Efc:static
 TrustedSyntax:static` builds the libraries; `enfflash` built with `EFC_LEAN=<this directory>
 cargo build --release` links them, and `enfflash --formula F --sig S [--func PY]
 [--fix-since]` compiles `F`; `enfflash/core/src/load.rs`, which Aeneas translates, reads the

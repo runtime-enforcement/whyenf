@@ -6,6 +6,7 @@ mod output;
 mod functions;
 mod fast_log;
 mod lean_ffi;
+mod stop;
 
 use clap::Parser as ClapParser;
 use std::fs;
@@ -134,13 +135,14 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
         match saved {
             None => eprintln!("[enfflash] No state file found at {}, starting fresh", path),
             Some(saved) => {
-                for tp in &saved.tps {
-                    let tp_ = parse(tp).unwrap_or_else(|e| {
+                for (k, tp) in saved.tps.iter().enumerate() {
+                    stop::at(format!("time-point {} of the state file '{}'", k + 1, path));
+                    let mut tp_ = parse(tp).unwrap_or_else(|e| {
                         eprintln!("[enfflash] the state file '{}' holds a time-point that cannot be read ({}); \
                                    it was left as it is", path, e);
                         std::process::exit(2);
                     });
-                    engine.process_one(&tp_, &mut |o| history.output(&o)).unwrap_or_else(|e| {
+                    engine.process_one(&mut tp_, &mut |o| history.output(&o)).unwrap_or_else(|e| {
                         eprintln!("[enfflash] the state file '{}' holds a time-point that cannot be read ({}); \
                                    it was left as it is", path, e);
                         std::process::exit(2);
@@ -178,9 +180,10 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
         buf.push_str(&line);
         buf.push('\n');
         if line.trim_end().ends_with(';') {
-            let tp = parse(&buf).unwrap_or_else(|e| log_error(start, &e));
+            let mut tp = parse(&buf).unwrap_or_else(|e| log_error(start, &e));
+            stop::at(format!("log line {}, time {}", start, tp.timestamp));
             let mut reactive = None;
-            engine.process_one(&tp, &mut |o| {
+            engine.process_one(&mut tp, &mut |o| {
                 if !o.proactive { reactive = Some((o.ts, o.dur_nanos)); }
                 if state { history.output(&o); }
                 o.print(json);
@@ -194,6 +197,7 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
     if !buf.trim().is_empty() && !interrupted.load(Ordering::SeqCst) {
         eprintln!("[enfflash] warning: the time-point at line {} has no `;` at the end of the log; it was ignored", start);
     }
+    stop::at("after the end of the log".into());
     match &cli.state {
         None => engine.finish(&mut |o| o.print(json)).unwrap_or_else(|e| {
             let _ = io::Write::flush(&mut io::stdout());

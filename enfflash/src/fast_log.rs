@@ -48,7 +48,8 @@ impl<'a> Cursor<'a> {
             "true" => Some(Value::Bool(true)),
             "false" => Some(Value::Bool(false)),
             w if is_ident(w) => Some(Value::Str(intern(w))),
-            w if is_num(w) => w.parse().ok().map(Value::Int),
+            // an unusual spelling: left to the other parser, which marks it
+            w if is_num(w) => if odd_int(w) { None } else { w.parse().ok().map(Value::Int) },
             w => {
                 let (int, frac) = w.split_once('.')?;
                 if !is_num(int) || !is_digits(frac) { return None; }
@@ -92,7 +93,7 @@ pub fn parse(src: &str) -> Option<TimePoint> {
             match c.peek() { b',' => c.pos += 1, b')' => {} _ => return None }
         }
         c.pos += 1;
-        events.push(EventInstance { name: Name::new(name), args });
+        events.push(EventInstance { name: Name::new(name), args, odd: 0 });
     }
     c.pos += 1;
     c.skip_space();

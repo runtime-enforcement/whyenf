@@ -6,7 +6,7 @@ use enfflash_core::coll;
 use enfflash_core::enforcer::{Enforcer, Event, Out, Refusal};
 use crate::ast::*;
 use crate::output::{is_internal, EnfOutput};
-use crate::functions::{agg_reduce, Functions};
+use crate::functions::{agg_reduce, fits, type_name, Functions, Ty};
 
 /// The rows of the verified engine: shared, so that copying one costs a counter.
 #[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
@@ -26,6 +26,8 @@ struct Interpretation {
     calls: Vec<(Name, usize)>,
     tests: Vec<CmpOp>,
     operators: Vec<Operator>,
+    /// The number of columns that each operator gives.
+    widths: Vec<usize>,
 }
 
 pub enum Operator { Builtin(AggOp), Python(Name) }
@@ -49,7 +51,7 @@ impl coll::Functions<Value> for Interpretation {
     }
     fn aggregate(&self, f: u32, rows: &Vec<Vec<Value>>) -> Vec<Vec<Value>> {
         match &self.operators[f as usize] {
-            Operator::Python(name) => self.functions.call_table(*name, rows),
+            Operator::Python(name) => self.functions.call_table(*name, rows, self.widths[f as usize]),
             Operator::Builtin(op) => {
                 let vals: Vec<Value> = rows.iter().map(|r| r[0].clone()).collect();
                 agg_reduce(*op, &vals).into_iter().map(|v| vec![v]).collect()
@@ -59,10 +61,45 @@ impl coll::Functions<Value> for Interpretation {
 }
 
 
+/// The reading of the whole number `i`, the argument `k` of the event `name` (with the mask `odd`), where the signature declares a
+/// string (the one place for this rule): its usual text, if the event is read (`read`); an error if
+/// it is written with a leading zero or as `-0`, whose text would not be the one in the log.
+fn string_of_int(name: &str, odd: u64, k: usize, i: i64, read: bool) -> Result<Option<Value>, String> {
+    // bit 63 stands for all the arguments from 64 on
+    if k >= 63 && odd >> 63 != 0 {
+        return Err(format!("an argument of {} from the 64th on is a number written with a leading zero or as -0, \
+                            where the signature declares string at place {}; write it in quotes", name, k + 1));
+    }
+    if odd & (1 << k.min(63)) != 0 {
+        return Err(format!("the argument {} of {} is a number written with a leading zero or as -0, where the \
+                            signature declares string; write it in quotes", k + 1, name));
+    }
+    Ok(if read { Some(Value::Str(decimal(i))) } else { None })
+}
+
+/// The decimal text of `i`, in one allocation.
+fn decimal(i: i64) -> std::sync::Arc<str> {
+    let mut buf = [0u8; 20];
+    let mut k = buf.len();
+    let mut n = i.unsigned_abs();
+    loop {
+        k -= 1;
+        buf[k] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 { break; }
+    }
+    if i < 0 { k -= 1; buf[k] = b'-'; }
+    // ASCII digits and '-'
+    std::sync::Arc::from(std::str::from_utf8(&buf[k..]).unwrap_or(""))
+}
+
 pub struct CoreEngine {
     enforcer: Enforcer<Value, CRow>,
     functions: Interpretation,
     names: Vec<Name>,
+    /// The types of the events of the signature (few: a list is faster than a map).
+    /// and whether the program reads it (otherwise nothing sees its values: they are checked, not converted).
+    event_types: Vec<(Name, Vec<Ty>, bool)>,
     start: Instant,
 }
 
@@ -79,9 +116,10 @@ impl CoreEngine {
     /// The engine for the program that the compiler in Lean gives (`lean_ffi`).
     pub fn from_compiled(c: crate::lean_ffi::Compiled) -> CoreEngine {
         CoreEngine {
+            event_types: c.event_types.into_iter().map(|(n, (ts, used))| (n, ts, used)).collect(),
             enforcer: c.enforcer, names: c.names,
-            functions: Interpretation { functions: Functions::new(&c.python), calls: c.calls, tests: c.tests,
-                                        operators: c.operators },
+            functions: Interpretation { functions: Functions::new(&c.python, c.fun_types, c.columns), calls: c.calls,
+                                        tests: c.tests, operators: c.operators, widths: c.widths },
             start: Instant::now(),
         }
     }
@@ -111,7 +149,7 @@ impl CoreEngine {
     pub fn idle(&self) -> bool { self.enforcer.idle() }
 
     fn output(&self, o: Out<CRow>) -> EnfOutput {
-        let event = |(p, r): (u32, CRow)| EventInstance { name: self.names[p as usize], args: (*r.0).clone() };
+        let event = |(p, r): (u32, CRow)| EventInstance { name: self.names[p as usize], args: (*r.0).clone(), odd: 0 };
         let mut cause: Vec<_> = o.cause.into_iter().map(event).collect();
         let mut suppress: Vec<_> = o.suppress.into_iter().map(event).collect();
         // The rows are in no particular order.
@@ -135,8 +173,35 @@ impl CoreEngine {
 
     /// The time-point `tp`: each output is given to `emit` as soon as it is made, so that what
     /// was done before an error is kept. On an error in the time-point's events, nothing is done.
-    pub fn process_one(&mut self, tp: &TimePoint, emit: &mut dyn FnMut(EnfOutput)) -> Result<(), String> {
+    pub fn process_one(&mut self, tp: &mut TimePoint, emit: &mut dyn FnMut(EnfOutput)) -> Result<(), String> {
         self.start = Instant::now();
+        // The arguments as the signature declares them, before `begin`: a whole number is read as a
+        // float or a string where one is declared (exactly: within 2^53, and in its usual spelling);
+        // another type is refused.
+        for e in tp.events.iter_mut() {
+            if let Some((_, ts, read)) = self.event_types.iter().find(|(n, _, _)| *n == e.name) {
+                let read = *read;
+                if ts.len() != e.args.len() { continue; }  // refused by `begin`
+                let (odd, name) = (e.odd, e.name);
+                for (k, (v, t)) in e.args.iter_mut().zip(ts).enumerate() {
+                    if let Value::Int(i) = v {
+                        match t {
+                            Ty::Str => { if let Some(x) = string_of_int(name.as_str(), odd, k, *i, read)? { *v = x; } continue; }
+                            Ty::Float if i.unsigned_abs() > 1 << 53 => return Err(format!(
+                                "the argument {} of {} is the integer {}, which is not exact as a float \
+                                 (beyond 2^53), where the signature declares float", k + 1, e.name, i)),
+                            Ty::Float => { if read { *v = Value::Float(OrderedFloat(*i as f64)); } continue; }
+                            _ => {}
+                        }
+                    }
+                    if fits(v, *t) == Some(false) {
+                        let an = if type_name(v) == "int" { "an" } else { "a" };
+                        return Err(format!("the argument {} of {} is {} {}, but the signature declares {}",
+                                           k + 1, e.name, an, type_name(v), t.name()));
+                    }
+                }
+            }
+        }
         self.enforcer.begin(tp.timestamp, &tp.events).map_err(|r| Self::refusal(Some(tp), r))?;
         while let Some(o) = self.enforcer.step(&self.functions).map_err(|r| Self::refusal(None, r))? {
             emit(self.output(o));

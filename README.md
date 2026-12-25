@@ -35,8 +35,25 @@ time-points that the output does not show, is in
 read as that one, so the engine sees the non-decreasing times the theorem speaks of. A log event
 that the theorem does not cover is a log error (exit code 1, the output so far kept): an event
 of the signature with another number of arguments, `tp` or `ts` with other than one argument,
-`tick` with any, or a name that the program uses inside (`_tp` among them). An event that is not
-in the signature is passed on, unread.
+`tick` with any, or a name that the program uses inside (`_tp` among them). The arguments are
+read as the signature declares them: a whole number is a float where a float is declared (`5` is
+`5.0`), and a string where a string is declared (`155752964` is `"155752964"`). A number that a
+float cannot hold exactly (beyond 2^53), a number written as `007` or `-0` where a string is
+declared, and an argument of any other type than declared are log errors. An event of the
+signature that the policy never names is checked in the same way, but its numbers stay numbers.
+An event that is not in the signature is passed on, unread.
+
+Errors in the data stop the tool with a message, `[enfflash] error, log line L, time T: …`, and
+exit code 1: division by zero; integer overflow (in `+`, `-`, `*`, `/`, `**`, unary `-`, `SUM`),
+`**` with a negative exponent or one beyond 32 bits, `int_of_float` of a value beyond 64 bits or
+NaN; `substr` at a negative position or inside a character; an invalid `match` pattern; a
+built-in function or aggregation (`SUM`, `AVG`, `STD`, `MIN`, `MAX`, `MED`) on a value of another
+type; a Python function that raises (or calls `sys.exit`) or returns a value of another type than
+declared, or an integer beyond 64 bits; a table function that returns no list of rows, a row of
+another width than the policy uses, or a cell of another type than declared. Python's `True` and
+`False` are 1 and 0 where an int is declared, and a whole number that a Python function returns
+is a float where a float is declared, exactly (within 2^53), as in the log. The
+time-points done before the error are printed, and the state file is not written.
 
 ## Install
 

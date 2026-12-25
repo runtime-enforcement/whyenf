@@ -31,23 +31,24 @@ TimePointEntry: TimePoint = {
 };
 
 Event: EventInstance = {
-    <name:Ident> "(" <args:Comma<Val>> ")" => EventInstance {
-        name: Name::new(&name),
-        args: args.into(),
+    <name:Ident> "(" <args:Comma<Val>> ")" => {
+        let odd = args.iter().enumerate().fold(0u64, |m, (k, (_, o))| if *o { m | 1 << k.min(63) } else { m });
+        EventInstance { name: Name::new(&name), args: args.into_iter().map(|(v, _)| v).collect(), odd }
     },
 };
 
 // ─── Values ──────────────────────────────────────────────────────────────────
 
-Val: Value = {
-    <n:Num> => Value::Int(n),
-    <f:Float> => Value::Float(OrderedFloat(f)),
-    <s:StrLit> => Value::Str(crate::ast::intern(&s)),
-    "true" => Value::Bool(true),
-    "false" => Value::Bool(false),
+// with whether it is an integer of an unusual spelling (`odd_int`)
+Val: (Value, bool) = {
+    <n:NumText> => (Value::Int(n.0), n.1),
+    <f:Float> => (Value::Float(OrderedFloat(f)), false),
+    <s:StrLit> => (Value::Str(crate::ast::intern(&s)), false),
+    "true" => (Value::Bool(true), false),
+    "false" => (Value::Bool(false), false),
     // Bare (unquoted) string atoms, MonPoly-style: e.g. subnet/node ids like
     // `lkr47-pyu6b-...-qae` or hex hashes like `1b34671991e24e4f...`.
-    <s:Ident> => Value::Str(crate::ast::intern(&s)),
+    <s:Ident> => (Value::Str(crate::ast::intern(&s)), false),
 };
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -70,7 +71,12 @@ Ident: String = {
 };
 
 Num: i64 = {
-    r"-?[0-9]+" =>? <>.parse().map_err(|_| ParseError::User { error: "a number that does not fit in 64 bits" }),
+    <n:NumText> => n.0,
+};
+
+NumText: (i64, bool) = {
+    r"-?[0-9]+" =>? <>.parse().map(|n| (n, odd_int(<>)))
+        .map_err(|_| ParseError::User { error: "a number that does not fit in 64 bits" }),
 };
 
 Float: f64 = {

@@ -17,11 +17,10 @@ one proactive step for each time unit since the entry before, and then its react
 program uses inside (`Entry.wrong`), or whose time, or the number of time-points so far, is beyond 63 bits; there is at
 most one time-point for each time unit and one for each entry, hence the bound in the statement. Otherwise the tool
 stops only if a function reports an error, such as a division by zero or an exception in Python, or if a number or a size
-is beyond 64 bits. In this version these errors make the tool panic instead of giving a clear message; what it put
-out before is correct all the same. The clear errors come with the next commit. The step that stops puts nothing out,
-and everything before it is correct. This assumes that each function ends (`Reports`), and does not cover running out
-of memory. That a number or a size is really beyond 64 bits when a call fails with `integerOverflow` or
-`maximumSizeExceeded` is how Aeneas and `Collections.lean` define these two errors; the theorem does not say it.
+is beyond 64 bits. The step that stops puts nothing out, and everything before it is correct. This assumes that each
+function ends (`Reports`), and does not cover running out of memory. That a number or a size is really beyond 64 bits
+when a call fails with `integerOverflow` or `maximumSizeExceeded` is how Aeneas and `Collections.lean` define these two
+errors; the theorem does not say it.
 
 "The compiler accepts" is `Efc.Compiles` (`../compiler/Efc/Export.lean`); its checks need not be read, as the theorem
 holds whatever they accept. The compiler gives the program as two blocks of bytes (`Compiled`). The tool of the theorem
@@ -34,17 +33,17 @@ the names, functions, comparisons, aggregation operators and events in the secon
    - **`SUM`, `AVG` and `STD`** in floating-point numbers, for `STD` also of integers, if the result depends on the order
      of the rows (1 + 10^16 - 10^16 gives 1 or 0);
    - **Python functions** that are not deterministic, that do not end, or that are declared `sfun` but not strict
-     (`Meaning.Ok`), and table functions (`afun`) that depend on the order of the rows or return rows with another
-     number of columns than declared: these rows are lost without an error. The tool checks none of this;
+     (`Meaning.Ok`), and table functions (`afun`) that depend on the order of the rows;
    - **NaNs with different bits**: the tool tells them apart, Lean does not.
 2. **Built-in functions and aggregations mean what the code computes** (`functions.rs`, and the tests in
-   `core_engine.rs`); 64-bit integers wrap around, for example. The theorem fixes only equality, and that `geq` holds of
-   two natural numbers only if the first is not smaller. A function that is declared but missing in the Python file is
-   refused. A user's function `add_time_span` is not called on two integers: the tool adds them.
+   `core_engine.rs`). The theorem fixes only equality, and that `geq` holds of two natural numbers only if the first is
+   not smaller. A function that is declared but missing in the Python file is refused. A user's function
+   `add_time_span` is not called on two integers: the tool adds them.
 3. **The log of the theorem is the log as the tool has read it.** The tool may refuse an entry before the enforcer sees
-   it (a line that does not parse). It takes each argument as written, whatever the signature declares: `5` is an
-   integer, `5.0` a float, `"5"` a string; the types are not checked. A timestamp in the past counts as the current
-   time. Events whose name is neither declared nor used by the program are ignored.
+   it (a line that does not parse, an argument of a wrong type), and it reads a whole number as the declared type: `5` is
+   `5.0` for a float and `"5"` for a string. An event that the policy never names is checked for its types but not
+   converted: a `5` stays a whole number in the theorem's log, which changes nothing for the policy. A timestamp in the
+   past counts as the current time. Events whose name is neither declared nor used by the program are ignored.
 4. **Empty time-points that the engine inserts are not printed**: the tool prints "nothing to do proactively", as when it
    inserts none. For `A(x) IMPLIES (NEXT (NOT C(x)) AND NEXT NEXT NEXT B(x))` it can show `B(1)` two time-points after
    `A(1)` instead of three, because an inserted one is not shown. So with `NEXT` or `PREV` a correct output can look wrong.
@@ -84,11 +83,14 @@ is what the compiler writes into the two blocks (`../compiler/Efc/Encode.lean`):
   `Formula.lean`), and the Python text of the functions, 125 (in `Compile.lean`, "Declarations"). Also that
   `compileExport` (`Export.lean`) runs `compileWith`, which `Compiles` is about, and that `compileBytes` (`FFI.lean`)
   puts the two blocks unchanged, each after its length, into what the tool gets.
-- **Rust and C, 1377 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 235; the end
+- **Rust and C, 1579 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 235; the end
   of `core/src/engine.rs` (from line 864) 8, and `finish_step` in `core/src/enforcer.rs` 9 (the steps after a finite
-  log); in `src/` `functions.rs` 211, `lean_ffi.rs` 95, `core_engine.rs` 123, `main.rs` 169, `ast.rs` 105,
-  `core_state.rs` 97, `output.rs` 79, `fast_log.rs` 77, `log_parser.lalrpop` 68, `names.rs` 39; `lean/shim.c` 29,
-  `build.rs` 31 (of these, about 20 lines are `--complexity`, an estimate that no theorem covers). The loop around
+  log); in `src/` `functions.rs` 320, `lean_ffi.rs` 113, `core_engine.rs` 174, `main.rs` 173, `ast.rs` 110,
+  `core_state.rs` 97, `output.rs` 79, `fast_log.rs` 77, `log_parser.lalrpop` 72, `names.rs` 39, `stop.rs` 11;
+  `lean/shim.c` 29, `build.rs` 31 (of these, about 20 lines are `--complexity`, an estimate that no theorem covers).
+  Of them, the errors that depend on the data (`functions.rs`, `stop.rs`, and the reading of the log's arguments in
+  `core_engine.rs`) take about 170, with `lean/compiler/Efc/Types.lean` (36 lines), which writes the types they use.
+  The loop around
   the engine (`core/src/enforcer.rs`: the events of an entry by name, `tp`, `ts`, `_tp`, the steps over the time
   units, the commands) is translated and proved. What `core_engine.rs` does with it is trusted to be `turn` in `Engine.lean`:
   it gives the entry to `begin` with its events (`impl Event for EventInstance`, 4 lines: `name` is the UTF-8 of the
@@ -96,8 +98,8 @@ is what the compiler writes into the two blocks (`../compiler/Efc/Encode.lean`):
   before it runs the next. The commands that it prints name the events by `names`. `core/src/load.rs`, which reads the bytes, is translated and proved. Of the hand-over,
   this remains trusted: `shim.c` and `lean_ffi.rs` pass the two blocks unchanged to `load.rs`; `impl Constant for Value`
   makes the constants (`constant` in `Engine.lean`); `lean_ffi.rs` turns the bytes of names into strings, and the
-  comparisons and operators into the tool's types; and it reads the third block, the Python declarations, which the
-  theorem does not mention.
+  comparisons and operators into the tool's types; and it reads the third and fourth blocks, the Python declarations
+  and the types for the errors, which the theorem does not mention.
 - **Tools:** Charon and Aeneas with its Lean library; Lean's kernel, compiler and runtime; the definitions of Mathlib;
   the Rust and C compilers and the crates used; Python and the user's functions.
 
