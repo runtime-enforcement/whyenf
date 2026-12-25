@@ -183,3 +183,4 @@ import Proof.FrontLink
 import Proof.DriverSim
 import Proof.Hide
 import Proof.DriverRun
+import Proof.Glue
