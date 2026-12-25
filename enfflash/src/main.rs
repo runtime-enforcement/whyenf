@@ -78,8 +78,6 @@ struct Cli {
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
-    // Restore the default SIGPIPE behaviour: a closed stdout ends the process quietly.
-    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL); }
     let cli = Cli::parse();
     if cli.verbose > 1 {
         eprintln!("[enfflash] --verbose {} prints what --verbose 1 prints: the verified engine \
@@ -163,6 +161,9 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
             interrupted.store(true, Ordering::SeqCst);
         }).expect("Error setting Ctrl-C handler");
     }
+    // Restore the default SIGPIPE behaviour: a closed stdout ends the process quietly (as when the
+    // replayer stops reading). Here, after the Lean and Python runtimes have started: they ignore it.
+    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL); }
     let reader: Box<dyn BufRead> = match &cli.log {
         Some(path) => Box::new(io::BufReader::new(
             fs::File::open(path).unwrap_or_else(|e| panic!("Cannot open log file '{}': {}", path, e)))),
@@ -173,17 +174,38 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
     let json = cli.json;
     // `start`: the line of the log where the time-point in `buf` begins (its first non-blank line)
     let mut start = 0;
+    // For the latency markers of eval/enforcement/replayer.py, since the last one: events read
+    // (`tick()` alone not counted), time-points read, events caused and suppressed, and time-points
+    // inserted (proactive outputs that cause events).
+    let mut since = [0u64; 5];
     for (n, line) in reader.lines().enumerate() {
         if interrupted.load(Ordering::SeqCst) { break; }
         let line = line.unwrap_or_else(|e| log_error(n + 1, &e.to_string()));
+        // A latency marker `> text <`, between two entries: not an entry. The tool answers once all
+        // the steps of the entries before it are printed: `> text` and the five numbers above, then
+        // the time in milliseconds since 1970, and `<`.
+        let marker = line.trim();
+        if buf.trim().is_empty() && marker.len() >= 2 && marker.starts_with('>') && marker.ends_with('<') {
+            let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+            let [e, t, c, s, i] = since;
+            println!("> {} {} {} {} {} {} {} <", marker[1..marker.len() - 1].trim(), e, t, c, s, i, ms);
+            let _ = io::Write::flush(&mut io::stdout());
+            since = [0; 5];
+            continue;
+        }
         if buf.trim().is_empty() { start = n + 1; }
         buf.push_str(&line);
         buf.push('\n');
         if line.trim_end().ends_with(';') {
             let mut tp = parse(&buf).unwrap_or_else(|e| log_error(start, &e));
             stop::at(format!("log line {}, time {}", start, tp.timestamp));
+            since[0] += tp.events.iter().filter(|e| !(e.name.as_str() == "tick" && e.args.is_empty())).count() as u64;
+            since[1] += 1;
             let mut reactive = None;
             engine.process_one(&mut tp, &mut |o| {
+                since[2] += o.cause.len() as u64;
+                since[3] += o.suppress.len() as u64;
+                if o.proactive && !o.cause.is_empty() { since[4] += 1; }
                 if !o.proactive { reactive = Some((o.ts, o.dur_nanos)); }
                 if state { history.output(&o); }
                 o.print(json);

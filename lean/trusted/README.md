@@ -43,7 +43,8 @@ the names, functions, comparisons, aggregation operators and events in the secon
    it (a line that does not parse, an argument of a wrong type), and it reads a whole number as the declared type: `5` is
    `5.0` for a float and `"5"` for a string. An event that the policy never names is checked for its types but not
    converted: a `5` stays a whole number in the theorem's log, which changes nothing for the policy. A timestamp in the
-   past counts as the current time. Events whose name is neither declared nor used by the program are ignored.
+   past counts as the current time. Events whose name is neither declared nor used by the program are ignored. A line
+   `> … <` between two entries is a latency marker, not an entry: the tool answers it on stdout.
 4. **Empty time-points that the engine inserts are not printed**: the tool prints "nothing to do proactively", as when it
    inserts none. For `A(x) IMPLIES (NEXT (NOT C(x)) AND NEXT NEXT NEXT B(x))` it can show `B(1)` two time-points after
    `A(1)` instead of three, because an inserted one is not shown. So with `NEXT` or `PREV` a correct output can look wrong.
@@ -83,9 +84,9 @@ is what the compiler writes into the two blocks (`../compiler/Efc/Encode.lean`):
   `Formula.lean`), and the Python text of the functions, 110 (in `Compile.lean`, "Declarations"). Also that
   `compileExport` (`Export.lean`) runs `compileWith`, which `Compiles` is about, and that `compileBytes` (`FFI.lean`)
   puts the two blocks unchanged, each after its length, into what the tool gets.
-- **Rust and C, 1572 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 235; the end
+- **Rust and C, 1587 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 235; the end
   of `core/src/engine.rs` (from line 864) 8, and `finish_step` in `core/src/enforcer.rs` 9 (the steps after a finite
-  log); in `src/` `functions.rs` 313, `lean_ffi.rs` 113, `core_engine.rs` 174, `main.rs` 173, `ast.rs` 110,
+  log); in `src/` `functions.rs` 313, `lean_ffi.rs` 113, `core_engine.rs` 174, `main.rs` 188, `ast.rs` 110,
   `core_state.rs` 97, `output.rs` 79, `fast_log.rs` 77, `log_parser.lalrpop` 72, `names.rs` 39, `stop.rs` 11;
   `lean/shim.c` 29, `build.rs` 31 (of these, about 20 lines are `--complexity`, an estimate that no theorem covers).
   Of them, the errors that depend on the data (`functions.rs`, `stop.rs`, and the reading of the log's arguments in

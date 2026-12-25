@@ -29,6 +29,7 @@ test:
 	python3 tests/log_errors.py
 	python3 tests/data_errors.py
 	python3 tests/python_helpers.py
+	python3 tests/latency_markers.py
 	python3 tests/complexity.py
 	python3 tests/core_state.py
 	python3 tests/reference.py check

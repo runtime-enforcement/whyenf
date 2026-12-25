@@ -222,6 +222,14 @@ happens, and read its decision before letting the action proceed.
 | `--verbose 1` | table sizes and pending obligations after each time-point, on stderr |
 | `--complexity` | print an estimate of the policy's complexity (as `efc complexity`; an estimate, not proved), also outside the verified fragment, and exit without reading a log |
 
+To measure latency, write a line `> text <` between two time-points (as
+`eval/enforcement/replayer.py` does). It is not a time-point: EnfFlash answers on stdout,
+after the output of the time-points before it, with `> text E T C S I MS <`. Here E and T
+are the events (without a lone `tick()`) and time-points read since the last marker, C and
+S the events caused and suppressed, I the time-points inserted, and MS the time in
+milliseconds. The proactive steps for the time before an entry run when that entry comes,
+so they count at the next marker.
+
 Run `./enfflash/target/release/enfflash --help` for all options. The OCaml compiler, the old
 engine, its `.ef` programs and the options `-label` and `-flat` are at the tag
 `before-cleanup` and on the branch `enfflash`.
