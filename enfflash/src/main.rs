@@ -101,8 +101,15 @@ fn main() {
 /// pending obligations.
 fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
     let parser = log_parser::SingleTimePointParser::new();
-    let parse = |buf: &str| fast_log::parse(buf).unwrap_or_else(|| parser.parse(buf)
-        .unwrap_or_else(|e| panic!("Log parse error: {}", e)));
+    let parse = |buf: &str| -> Result<ast::TimePoint, String> {
+        match fast_log::parse(buf) { Some(tp) => Ok(tp), None => parser.parse(buf).map_err(|e| e.to_string()) }
+    };
+    // A log error: what was printed stays, the state file is not written, exit code 1.
+    let log_error = |line: usize, reason: &str| -> ! {
+        let _ = io::Write::flush(&mut io::stdout());
+        eprintln!("[enfflash] log error, line {}: {}", line, reason);
+        std::process::exit(1);
+    };
     let mut history = core_state::History::new();
     if cli.verbose > 0 { engine.print_program(); }
     let interrupted = Arc::new(AtomicBool::new(false));
@@ -115,7 +122,12 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
             None => eprintln!("[enfflash] No state file found at {}, starting fresh", path),
             Some(saved) => {
                 for tp in &saved.tps {
-                    for o in engine.process_one(&parse(tp)) { history.output(&o); }
+                    let tp_ = parse(tp).unwrap_or_else(|e| {
+                        eprintln!("[enfflash] the state file '{}' holds a time-point that cannot be read ({}); \
+                                   it was left as it is", path, e);
+                        std::process::exit(2);
+                    });
+                    for o in engine.process_one(&tp_) { history.output(&o); }
                     history.tps.push(tp.clone());
                 }
                 if history.outputs != saved.outputs || history.chain != saved.chain {
@@ -141,13 +153,16 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
     let print = |outputs: Vec<output::EnfOutput>, history: &mut core_state::History| {
         for o in outputs { if cli.state.is_some() { history.output(&o); } o.print(cli.json); }
     };
-    for line in reader.lines() {
+    // `start`: the line of the log where the time-point in `buf` begins (its first non-blank line)
+    let mut start = 0;
+    for (n, line) in reader.lines().enumerate() {
         if interrupted.load(Ordering::SeqCst) { break; }
-        let line = line.unwrap_or_else(|e| panic!("Read error: {}", e));
+        let line = line.unwrap_or_else(|e| log_error(n + 1, &e.to_string()));
+        if buf.trim().is_empty() { start = n + 1; }
         buf.push_str(&line);
         buf.push('\n');
         if line.trim_end().ends_with(';') {
-            let tp = parse(&buf);
+            let tp = parse(&buf).unwrap_or_else(|e| log_error(start, &e));
             let outputs = engine.process_one(&tp);
             let reactive = outputs.last().filter(|o| !o.proactive).map(|o| (o.ts, o.dur_nanos));
             print(outputs, &mut history);
@@ -155,6 +170,10 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
             if cli.state.is_some() { history.tps.push(std::mem::take(&mut buf)); }
             buf.clear();
         }
+    }
+    // A last time-point without `;` may be half-written: it is not processed.
+    if !buf.trim().is_empty() && !interrupted.load(Ordering::SeqCst) {
+        eprintln!("[enfflash] warning: the time-point at line {} has no `;` at the end of the log; it was ignored", start);
     }
     match &cli.state {
         None => print(engine.finish(), &mut history),

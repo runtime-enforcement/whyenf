@@ -24,5 +24,6 @@ clean:
 test:
 	python3 tests/suite.py
 	python3 tests/fragment_refusal.py
+	python3 tests/log_errors.py
 	python3 tests/core_state.py
 	python3 tests/reference.py check

@@ -1,6 +1,11 @@
 use crate::ast::*;
+use lalrpop_util::ParseError;
 
 grammar;
+
+extern {
+    type Error = &'static str;
+}
 
 match {
     r"\s*" => {},  // skip whitespace
@@ -18,9 +23,10 @@ pub SingleTimePoint: TimePoint = {
 };
 
 TimePointEntry: TimePoint = {
-    "@" <ts:Num> <evts:Event*> ";" => TimePoint {
-        timestamp: ts as u64,
-        events: evts,
+    "@" <ts:Num> <evts:Event*> ";" =>? if ts < 0 {
+        Err(ParseError::User { error: "a negative timestamp" })
+    } else {
+        Ok(TimePoint { timestamp: ts as u64, events: evts })
     },
 };
 
@@ -64,7 +70,7 @@ Ident: String = {
 };
 
 Num: i64 = {
-    r"-?[0-9]+" => <>.parse().unwrap(),
+    r"-?[0-9]+" =>? <>.parse().map_err(|_| ParseError::User { error: "a number that does not fit in 64 bits" }),
 };
 
 Float: f64 = {

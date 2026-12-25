@@ -1,6 +1,7 @@
 // auto-generated: "lalrpop 0.22.2"
-// sha3: 7afce63dc910c29a20d4ae2bd10515bcb8b85867734564d5e3024c6cbd047d5b
+// sha3: 0860afa8357b779d7a996bea2d113938b46ef72fb60a678a6e2f08026a69c0d4
 use crate::ast::*;
+use lalrpop_util::ParseError;
 #[allow(unused_extern_crates)]
 extern crate lalrpop_util as __lalrpop_util;
 #[allow(unused_imports)]
@@ -13,6 +14,7 @@ extern crate alloc;
 mod __parse__Log {
 
     use crate::ast::*;
+    use lalrpop_util::ParseError;
     #[allow(unused_extern_crates)]
     extern crate lalrpop_util as __lalrpop_util;
     #[allow(unused_imports)]
@@ -740,7 +742,16 @@ mod __parse__Log {
                 __reduce17(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
             }
             18 => {
-                __reduce18(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
+                // Num = r#"-?[0-9]+"# => ActionFn(13);
+                let __sym0 = __pop_Variant0(__symbols);
+                let __start = __sym0.0;
+                let __end = __sym0.2;
+                let __nt = match super::__action13::<>(input, __sym0) {
+                    Ok(v) => v,
+                    Err(e) => return Some(Err(e)),
+                };
+                __symbols.push((__start, __Symbol::Variant9(__nt), __end));
+                (1, 10)
             }
             19 => {
                 __reduce19(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
@@ -749,10 +760,35 @@ mod __parse__Log {
                 __reduce20(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
             }
             21 => {
-                __reduce21(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
+                // TimePointEntry = "@", Num, ";" => ActionFn(36);
+                assert!(__symbols.len() >= 3);
+                let __sym2 = __pop_Variant0(__symbols);
+                let __sym1 = __pop_Variant9(__symbols);
+                let __sym0 = __pop_Variant0(__symbols);
+                let __start = __sym0.0;
+                let __end = __sym2.2;
+                let __nt = match super::__action36::<>(input, __sym0, __sym1, __sym2) {
+                    Ok(v) => v,
+                    Err(e) => return Some(Err(e)),
+                };
+                __symbols.push((__start, __Symbol::Variant10(__nt), __end));
+                (3, 13)
             }
             22 => {
-                __reduce22(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
+                // TimePointEntry = "@", Num, Event+, ";" => ActionFn(37);
+                assert!(__symbols.len() >= 4);
+                let __sym3 = __pop_Variant0(__symbols);
+                let __sym2 = __pop_Variant5(__symbols);
+                let __sym1 = __pop_Variant9(__symbols);
+                let __sym0 = __pop_Variant0(__symbols);
+                let __start = __sym0.0;
+                let __end = __sym3.2;
+                let __nt = match super::__action37::<>(input, __sym0, __sym1, __sym2, __sym3) {
+                    Ok(v) => v,
+                    Err(e) => return Some(Err(e)),
+                };
+                __symbols.push((__start, __Symbol::Variant10(__nt), __end));
+                (4, 13)
             }
             23 => {
                 __reduce23(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
@@ -1274,23 +1310,6 @@ mod __parse__Log {
         __symbols.push((__start, __Symbol::Variant8(__nt), __end));
         (1, 9)
     }
-    fn __reduce18<
-        'input,
-    >(
-        input: &'input str,
-        __lookahead_start: Option<&usize>,
-        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>,
-        _: core::marker::PhantomData<(&'input ())>,
-    ) -> (usize, usize)
-    {
-        // Num = r#"-?[0-9]+"# => ActionFn(13);
-        let __sym0 = __pop_Variant0(__symbols);
-        let __start = __sym0.0;
-        let __end = __sym0.2;
-        let __nt = super::__action13::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant9(__nt), __end));
-        (1, 10)
-    }
     fn __reduce19<
         'input,
     >(
@@ -1324,47 +1343,6 @@ mod __parse__Log {
         let __nt = super::__action15::<>(input, __sym0);
         __symbols.push((__start, __Symbol::Variant7(__nt), __end));
         (1, 12)
-    }
-    fn __reduce21<
-        'input,
-    >(
-        input: &'input str,
-        __lookahead_start: Option<&usize>,
-        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>,
-        _: core::marker::PhantomData<(&'input ())>,
-    ) -> (usize, usize)
-    {
-        // TimePointEntry = "@", Num, ";" => ActionFn(36);
-        assert!(__symbols.len() >= 3);
-        let __sym2 = __pop_Variant0(__symbols);
-        let __sym1 = __pop_Variant9(__symbols);
-        let __sym0 = __pop_Variant0(__symbols);
-        let __start = __sym0.0;
-        let __end = __sym2.2;
-        let __nt = super::__action36::<>(input, __sym0, __sym1, __sym2);
-        __symbols.push((__start, __Symbol::Variant10(__nt), __end));
-        (3, 13)
-    }
-    fn __reduce22<
-        'input,
-    >(
-        input: &'input str,
-        __lookahead_start: Option<&usize>,
-        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>,
-        _: core::marker::PhantomData<(&'input ())>,
-    ) -> (usize, usize)
-    {
-        // TimePointEntry = "@", Num, Event+, ";" => ActionFn(37);
-        assert!(__symbols.len() >= 4);
-        let __sym3 = __pop_Variant0(__symbols);
-        let __sym2 = __pop_Variant5(__symbols);
-        let __sym1 = __pop_Variant9(__symbols);
-        let __sym0 = __pop_Variant0(__symbols);
-        let __start = __sym0.0;
-        let __end = __sym3.2;
-        let __nt = super::__action37::<>(input, __sym0, __sym1, __sym2, __sym3);
-        __symbols.push((__start, __Symbol::Variant10(__nt), __end));
-        (4, 13)
     }
     fn __reduce23<
         'input,
@@ -1596,6 +1574,7 @@ pub use self::__parse__Log::LogParser;
 mod __parse__SingleTimePoint {
 
     use crate::ast::*;
+    use lalrpop_util::ParseError;
     #[allow(unused_extern_crates)]
     extern crate lalrpop_util as __lalrpop_util;
     #[allow(unused_imports)]
@@ -2311,7 +2290,16 @@ mod __parse__SingleTimePoint {
                 __reduce17(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
             }
             18 => {
-                __reduce18(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
+                // Num = r#"-?[0-9]+"# => ActionFn(13);
+                let __sym0 = __pop_Variant0(__symbols);
+                let __start = __sym0.0;
+                let __end = __sym0.2;
+                let __nt = match super::__action13::<>(input, __sym0) {
+                    Ok(v) => v,
+                    Err(e) => return Some(Err(e)),
+                };
+                __symbols.push((__start, __Symbol::Variant9(__nt), __end));
+                (1, 10)
             }
             19 => {
                 __reduce19(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
@@ -2320,10 +2308,35 @@ mod __parse__SingleTimePoint {
                 __reduce20(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
             }
             21 => {
-                __reduce21(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
+                // TimePointEntry = "@", Num, ";" => ActionFn(36);
+                assert!(__symbols.len() >= 3);
+                let __sym2 = __pop_Variant0(__symbols);
+                let __sym1 = __pop_Variant9(__symbols);
+                let __sym0 = __pop_Variant0(__symbols);
+                let __start = __sym0.0;
+                let __end = __sym2.2;
+                let __nt = match super::__action36::<>(input, __sym0, __sym1, __sym2) {
+                    Ok(v) => v,
+                    Err(e) => return Some(Err(e)),
+                };
+                __symbols.push((__start, __Symbol::Variant10(__nt), __end));
+                (3, 13)
             }
             22 => {
-                __reduce22(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
+                // TimePointEntry = "@", Num, Event+, ";" => ActionFn(37);
+                assert!(__symbols.len() >= 4);
+                let __sym3 = __pop_Variant0(__symbols);
+                let __sym2 = __pop_Variant5(__symbols);
+                let __sym1 = __pop_Variant9(__symbols);
+                let __sym0 = __pop_Variant0(__symbols);
+                let __start = __sym0.0;
+                let __end = __sym3.2;
+                let __nt = match super::__action37::<>(input, __sym0, __sym1, __sym2, __sym3) {
+                    Ok(v) => v,
+                    Err(e) => return Some(Err(e)),
+                };
+                __symbols.push((__start, __Symbol::Variant10(__nt), __end));
+                (4, 13)
             }
             23 => {
                 __reduce23(input, __lookahead_start, __symbols, core::marker::PhantomData::<(&())>)
@@ -2845,23 +2858,6 @@ mod __parse__SingleTimePoint {
         __symbols.push((__start, __Symbol::Variant8(__nt), __end));
         (1, 9)
     }
-    fn __reduce18<
-        'input,
-    >(
-        input: &'input str,
-        __lookahead_start: Option<&usize>,
-        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>,
-        _: core::marker::PhantomData<(&'input ())>,
-    ) -> (usize, usize)
-    {
-        // Num = r#"-?[0-9]+"# => ActionFn(13);
-        let __sym0 = __pop_Variant0(__symbols);
-        let __start = __sym0.0;
-        let __end = __sym0.2;
-        let __nt = super::__action13::<>(input, __sym0);
-        __symbols.push((__start, __Symbol::Variant9(__nt), __end));
-        (1, 10)
-    }
     fn __reduce19<
         'input,
     >(
@@ -2895,47 +2891,6 @@ mod __parse__SingleTimePoint {
         let __nt = super::__action15::<>(input, __sym0);
         __symbols.push((__start, __Symbol::Variant7(__nt), __end));
         (1, 12)
-    }
-    fn __reduce21<
-        'input,
-    >(
-        input: &'input str,
-        __lookahead_start: Option<&usize>,
-        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>,
-        _: core::marker::PhantomData<(&'input ())>,
-    ) -> (usize, usize)
-    {
-        // TimePointEntry = "@", Num, ";" => ActionFn(36);
-        assert!(__symbols.len() >= 3);
-        let __sym2 = __pop_Variant0(__symbols);
-        let __sym1 = __pop_Variant9(__symbols);
-        let __sym0 = __pop_Variant0(__symbols);
-        let __start = __sym0.0;
-        let __end = __sym2.2;
-        let __nt = super::__action36::<>(input, __sym0, __sym1, __sym2);
-        __symbols.push((__start, __Symbol::Variant10(__nt), __end));
-        (3, 13)
-    }
-    fn __reduce22<
-        'input,
-    >(
-        input: &'input str,
-        __lookahead_start: Option<&usize>,
-        __symbols: &mut alloc::vec::Vec<(usize,__Symbol<'input>,usize)>,
-        _: core::marker::PhantomData<(&'input ())>,
-    ) -> (usize, usize)
-    {
-        // TimePointEntry = "@", Num, Event+, ";" => ActionFn(37);
-        assert!(__symbols.len() >= 4);
-        let __sym3 = __pop_Variant0(__symbols);
-        let __sym2 = __pop_Variant5(__symbols);
-        let __sym1 = __pop_Variant9(__symbols);
-        let __sym0 = __pop_Variant0(__symbols);
-        let __start = __sym0.0;
-        let __end = __sym3.2;
-        let __nt = super::__action37::<>(input, __sym0, __sym1, __sym2, __sym3);
-        __symbols.push((__start, __Symbol::Variant10(__nt), __end));
-        (4, 13)
     }
     fn __reduce23<
         'input,
@@ -3165,6 +3120,7 @@ pub use self::__parse__SingleTimePoint::SingleTimePointParser;
 mod __intern_token {
     #![allow(unused_imports)]
     use crate::ast::*;
+    use lalrpop_util::ParseError;
     #[allow(unused_extern_crates)]
     extern crate lalrpop_util as __lalrpop_util;
     #[allow(unused_imports)]
@@ -3249,11 +3205,12 @@ fn __action4<
     (_, ts, _): (usize, i64, usize),
     (_, evts, _): (usize, alloc::vec::Vec<EventInstance>, usize),
     (_, _, _): (usize, &'input str, usize),
-) -> TimePoint
+) -> Result<TimePoint,__lalrpop_util::ParseError<usize,Token<'input>,&'static str>>
 {
-    TimePoint {
-        timestamp: ts as u64,
-        events: evts,
+    if ts < 0 {
+        Err(ParseError::User { error: "a negative timestamp" })
+    } else {
+        Ok(TimePoint { timestamp: ts as u64, events: evts })
     }
 }
 
@@ -3366,9 +3323,9 @@ fn __action13<
 >(
     input: &'input str,
     (_, __0, _): (usize, &'input str, usize),
-) -> i64
+) -> Result<i64,__lalrpop_util::ParseError<usize,Token<'input>,&'static str>>
 {
-    __0.parse().unwrap()
+    __0.parse().map_err(|_| ParseError::User { error: "a number that does not fit in 64 bits" })
 }
 
 #[allow(unused_variables)]
@@ -3724,7 +3681,7 @@ fn __action36<
     __0: (usize, &'input str, usize),
     __1: (usize, i64, usize),
     __2: (usize, &'input str, usize),
-) -> TimePoint
+) -> Result<TimePoint,__lalrpop_util::ParseError<usize,Token<'input>,&'static str>>
 {
     let __start0 = __1.2;
     let __end0 = __2.0;
@@ -3754,7 +3711,7 @@ fn __action37<
     __1: (usize, i64, usize),
     __2: (usize, alloc::vec::Vec<EventInstance>, usize),
     __3: (usize, &'input str, usize),
-) -> TimePoint
+) -> Result<TimePoint,__lalrpop_util::ParseError<usize,Token<'input>,&'static str>>
 {
     let __start0 = __2.0;
     let __end0 = __2.2;

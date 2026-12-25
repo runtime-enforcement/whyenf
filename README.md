@@ -26,7 +26,8 @@ A policy outside the verified fragment is refused; `--unverified` runs it anyway
 and no theorem covers that run. The theorem has limits. It holds for the time-points the engine
 answers: it says nothing about crashes or runs that never end, nor that the engine changes no
 more than needed. The formula and log parsers, the Rust code around the engine (log reading,
-printing, `--state`) and the user's Python functions are trusted, not proved.
+printing, `--state`) and the user's Python functions are trusted, not proved. A timestamp lower than the one before it is read as
+that one, so the engine sees the non-decreasing times the theorem speaks of.
 
 ## Install
 
