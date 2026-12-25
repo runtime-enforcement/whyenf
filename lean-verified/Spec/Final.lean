@@ -85,6 +85,8 @@ structure AdmOk (S : Sem V) (sg : Sig) (o : Fragment.Out) (Adm : Paper.Trace S.v
 structure NamesOk (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (I : Interp) (N : Names String V) : Prop where
   ev : ∀ e ∈ fNames f0, ∀ e' ∈ fNames f0, N.ev e = N.ev e' → e = e'
   evName : ∀ e ∈ fNames f0, ∀ n, o.l.names[(N.ev e).val]? = some n → n = EF.san e
+  /-- An event whose name is in the table has the number of its place there. -/
+  evNum : ∀ e ∈ fNames f0, ∀ p : ℕ, o.l.names[p]? = some (EF.san e) → (N.ev e).val = p
   var : ∀ x ∈ F.allVars f0, ∀ y ∈ F.allVars f0, N.var x.1 = N.var y.1 → x.1 = y.1
   fn : ∀ f, Use.fn f ∈ F.uses f0 → ∃ fn, sg.find? f = some (.func fn) ∧
     (semOf sg f0 o I).ιF (N.fn f) = fn.arity ∧ ∀ a, (semOf sg f0 o I).fhat (N.fn f) a = I.fn f (List.ofFn a)
@@ -100,14 +102,15 @@ def EndToEnd : Prop :=
   ∀ (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (py : Option String) (tnf : Enf.TNFormula)
     (o : Fragment.Out),
     Fragment.build fixSince sg f0 py tnf = .ok o → Fragment.inFragment fixSince sg f0 py tnf = true →
-  ∀ {R : Type} (I : Interp), let S := semOf sg f0 o I; ∀ (table : ℕ → table.Table V R) (prog : engine.Program V)
+  ∀ (I : Interp), let S := semOf sg f0 o I;
+  ∃ N : Names String V, NamesOk sg f0 o I N ∧
+  ∃ φ : UFormula S.voc, formula (Front.liftN N) f0 = some φ ∧ φ.fv = ∅ ∧
+  ∀ {R : Type} (table : ℕ → table.Table V R) (prog : engine.Program V)
     (kinds : List (eval.Relation V R)) (ws : List (U32 × U64 × Option U64)) (tpv : ℕ → V),
     EngineOf table o.l prog kinds ws →
   ∀ (Cau Sup : Set U32) (Adm : Paper.Trace S.voc.toSignature → Prop),
     InterpOk sg I tpv → AdmOk S sg o Adm → CauSup o.l Cau Sup → (∀ p ∈ Cau, SigEvent sg o p) →
     (∀ a b : Float, a.toBits = b.toBits → a = b) →
-  ∃ N : Names String V, NamesOk sg f0 o I N ∧
-    ∀ φ : UFormula S.voc, formula (Front.liftN N) f0 = some φ →
-      SoundEnforcer (readback S o.l prog kinds ws tpv) Cau Sup Adm φ
+    SoundEnforcer (readback S o.l prog kinds ws tpv) Cau Sup Adm φ
 
 end EnfflashVerified

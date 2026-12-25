@@ -9,13 +9,13 @@ namespace EnfflashVerified
 open Paper Efc
 
 theorem seconds_min : ∀ {s : Efc.Span} {n : ℕ}, seconds s = some n → s.minSeconds = (n : Int)
-  | .second u, n, h | .minute u o, n, h | .hour u o, n, h => by
+  | .second u, n, h | .minute u o, n, h | .hour u o, n, h | .day u o, n, h | .month u o, n, h
+  | .year u o, n, h => by
     simp only [seconds] at h
     split_ifs at h with h0
     cases h
     simp only [Efc.Span.minSeconds]
     omega
-  | .day .., _, h | .month .., _, h | .year .., _, h => by simp [seconds] at h
 
 theorem setB_mem {i0 : Efc.Interval} {I : Paper.Interval} (hI : interval i0 = some I) {cb a b : Efc.Span}
     (hs : Enf.setB cb i0 = .B a b) (d : ℕ) (ha : a.minSeconds ≤ d) (hb : (d : Int) ≤ b.minSeconds) : d ∈ I := by

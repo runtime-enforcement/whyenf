@@ -35,6 +35,15 @@ theorem sigArity_some {sg : Sig} {f : String} {a : ℕ} (h : Arity.sigArity sg f
   · rename_i fn hfn; exact ⟨fn, hfn, by simpa using h⟩
   · cases h
 
+/-- From `namesApart`: a name of the table has the number of its place. -/
+theorem find_of_names {sf : Load.St} (h : Arity.namesApart sf = true) {p : ℕ} {n : String}
+    (hp : sf.names[p]? = some n) : sf.numbers.find n = some p := by
+  unfold Arity.namesApart at h
+  rw [List.all_eq_true] at h
+  have hm : (n, p) ∈ sf.names.toList.zipIdx := by
+    rw [List.mem_zipIdx_iff_getElem?]; simpa using hp
+  simpa using h _ hm
+
 section
 variable {sg : Sig} {f0 : TyFormula} {o : Fragment.Out} {I : Interp} {fs : Bool} {tnf : Enf.TNFormula}
 
@@ -42,7 +51,7 @@ variable {sg : Sig} {f0 : TyFormula} {o : Fragment.Out} {I : Interp} {fs : Bool}
 theorem namesOk_of (hoksf : LoadProof.Ok o.sf)
     (hstatic : StaticCheck.staticOk o.sf o.l o.pg sg o.tnf' o.lf f0 fs = true)
     (hnameOk : NameCheck.nameOk o.sf o.l sg o.pg o.lf f0 tnf o.tnf' (frontNames false f0) fs = true)
-    (hP : FnParts sg f0 o) (hU : UsesParts sg f0 o) :
+    (hP : FnParts sg f0 o) (hU : UsesParts sg f0 o) (hA : Arity.namesApart o.sf = true) :
     NamesOk sg f0 o I (strNames (fragNames sg f0 o) o.l.operators) := by
   obtain ⟨-, -, h3, h4, h5, -, -, -, -, h10, -⟩ := static_facts hstatic
   simp only [NameCheck.nameOk, Bool.and_eq_true] at hnameOk
@@ -57,7 +66,7 @@ theorem namesOk_of (hoksf : LoadProof.Ok o.sf)
     names_var hoksf h5 (fun x hx => mem_ys (mem_cand_front hx)) hsan1
   have hevm : ∀ e ∈ fNames f0, e ∈ (frontNames false f0).2 ++ (EF.letPols tnf).map (·.1) := fun e he =>
     List.mem_append_left _ (by simp only [frontNames, Front.mem_nubSort, List.mem_append]; exact Or.inr he)
-  refine ⟨fun e he e' he' h => hev e (hevm e he) e' (hevm e' he') h, fun e he n hn => ?_,
+  refine ⟨fun e he e' he' h => hev e (hevm e he) e' (hevm e' he') h, fun e he n hn => ?_, fun e he p hp => ?_,
     fun x hx y hy h => hvar x.1 ?_ y.1 ?_ h, fun f hf => ?_, fun op hop => ?_, fun op n m hop => ?_,
     fun d => rfl⟩
   · -- the name of an event's number
@@ -77,6 +86,13 @@ theorem namesOk_of (hoksf : LoadProof.Ok o.sf)
       simp only [hk] at hn
       rw [toU32_val (h4 _), Array.getElem?_toList, Array.getElem?_eq_none (h3 _)] at hn
       cases hn
+  · -- the number of an event's name
+    rw [hU.names, Array.getElem?_toList] at hp
+    have hk := find_of_names hA hp
+    have hp' := num_lt hoksf hk
+    have hb : o.sf.names.size < 2 ^ 32 := lt_of_le_of_lt (h3 "") (h4 "")
+    change (toU32 (numOfF o.sf.numbers.find (StaticCheck.staticOff o.sf sg o.tnf' o.pg f0) (EF.san e))).val = p
+    unfold numOfF; simp only [hk]; exact toU32_val (by omega)
   · simp only [Set.mem_setOf_eq, frontNames, Front.mem_nubSort, List.mem_append]
     exact Or.inr (List.mem_map_of_mem hx)
   · simp only [Set.mem_setOf_eq, frontNames, Front.mem_nubSort, List.mem_append]

@@ -1406,3 +1406,23 @@ with a fresh variable equal to the term).
   the arities of `f0` (`F.uses`), constants themselves. `fragNames`/`mkNames`/`staticOff` are gone
   from the spec (proof-side, `Proof/NamesOf.lean namesOk_of`). New fragment check `Arity.usesOk`;
   `frontNames` also lists `f0`'s own names. 186/191 unchanged, GDPR 10 s.
+- **The end theorem is no longer vacuous; months have the compiler's length.** Before, a
+  formula with a span of days, months or years (all of `minitwit_gdpr.mfotl`) had no
+  translation, so `EndToEnd`'s `∀ φ, formula … = some φ → …` held trivially for it; an `N`
+  sending events to numbers outside the table also satisfied `NamesOk.evName`. Now:
+  - `Spec/Formula.lean seconds`: a day, month, year is the compiler's `Span.minSeconds` (86400 s,
+    28 days, 365 days, each minus one hour, plus the offset), when it is positive (`0d`, which
+    measures −1 h, has none). These are fixed lengths, not calendar units (François's decision):
+    `ONCE[1M,∞)` may hold a few days before a calendar month has passed. The compiler uses
+    `minSeconds` for all bounds; `Span.leq` (maxSeconds) only rejects intervals.
+  - New fragment checks: "the formula is closed and its intervals are in seconds"
+    (`(fv f0).isEmpty && F.secsOk f0`, `Span.secs?` is `seconds`: `seconds_eq`) and "the program's
+    names are distinct" (`Arity.namesApart`).
+  - `EndToEnd` concludes `∃ N, NamesOk … ∧ ∃ φ, formula (liftN N) f0 = some φ ∧ φ.fv = ∅ ∧ ∀ engine,
+    Cau, Sup, Adm …, SoundEnforcer … φ` (`Proof/Translate.lean`: `formula_some_secs`,
+    `formula_closed`); `N` and `φ` come before the engine, `Cau`, `Sup` and `Adm`.
+  - `NamesOk.evNum`: an event whose name is at place `p` of the table has number `p`.
+  - 186/191 in the fragment, unchanged. `efc in-fragment` (run, not a Lean proof) says yes for
+    `examples/paper_gdpr/minitwit_gdpr` and the identical `eval/vendor/pel/miniTwitter_gdpr/policies`
+    version; the third (`…/baseline/minitwitter_bl/policies`) is a different formula that the
+    compiler rejects as not enforceable.

@@ -110,6 +110,10 @@ def ownNumsD (D : List String) : List Nat :=
 /-- **The check of the input's names**. -/
 def ownOk : Bool := ownOkD sg f0 sf l tnf' lf (StaticCheck.relD sf sg tnf' pg f0)
 
+/-- Each name of the table of names has the number of its place: the names are distinct. -/
+def namesApart (sf : Load.St) : Bool :=
+  sf.names.toList.zipIdx.all fun (n, p) => sf.numbers.find n == some p
+
 /-! ### Functions and operators -/
 
 /-- The functions of the signature (the builtins among them), in order. -/

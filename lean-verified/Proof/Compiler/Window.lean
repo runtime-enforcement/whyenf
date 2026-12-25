@@ -13,21 +13,8 @@ def winNat : Option (Int × Option Int) → ℕ × ℕ∞
   | some (a, b) => (a.toNat, match b with | none => ⊤ | some b => (b.toNat : ℕ∞))
   | none => (0, ⊤)
 
-theorem seconds_min {s : Efc.Span} {k : ℕ} (h : seconds s = some k) : s.minSeconds = (k : Int) := by
-  cases s with
-  | second u =>
-    simp only [seconds] at h; split at h
-    · simp only [Option.some.injEq] at h; subst h; simp [Efc.Span.minSeconds]; omega
-    · cases h
-  | minute u o =>
-    simp only [seconds] at h; split at h
-    · simp only [Option.some.injEq] at h; subst h; simp [Efc.Span.minSeconds]; omega
-    · cases h
-  | hour u o =>
-    simp only [seconds] at h; split at h
-    · simp only [Option.some.injEq] at h; subst h; simp [Efc.Span.minSeconds]; omega
-    · cases h
-  | _ => simp [seconds] at h
+theorem seconds_minW {s : Efc.Span} {k : ℕ} (h : seconds s = some k) : s.minSeconds = (k : Int) := by
+  cases s <;> simp only [seconds] at h <;> split_ifs at h <;> cases h <;> simp only [Efc.Span.minSeconds] <;> omega
 
 /-- **The window of a table is the interval of its formula.** -/
 theorem interval_window {iv : Efc.Interval} {I : Interval} (h : interval iv = some I) :
@@ -40,8 +27,8 @@ theorem interval_window {iv : Efc.Interval} {I : Interval} (h : interval iv = so
     · rename_i hab
       simp only [Option.some.injEq] at h; subst h
       have hw : Efc.EF.intervalToWindow (.B a b) = some ((ka : Int), some (kb : Int)) := by
-        simp [Efc.EF.intervalToWindow, Efc.EF.Interval.right, Efc.Enf.Interval.left, seconds_min ha,
-          seconds_min hb]
+        simp [Efc.EF.intervalToWindow, Efc.EF.Interval.right, Efc.Enf.Interval.left, seconds_minW ha,
+          seconds_minW hb]
       rw [hw]
       refine ⟨by simp only [winNat, Int.toNat_natCast]; exact_mod_cast hab, ?_⟩
       simp only [winNat, Int.toNat_natCast]
@@ -53,10 +40,10 @@ theorem interval_window {iv : Efc.Interval} {I : Interval} (h : interval iv = so
     by_cases h0 : ka = 0
     · subst h0
       have hw : Efc.EF.intervalToWindow (.U a) = none := by
-        simp [Efc.EF.intervalToWindow, Efc.EF.Interval.right, Efc.Enf.Interval.left, seconds_min ha]
+        simp [Efc.EF.intervalToWindow, Efc.EF.Interval.right, Efc.Enf.Interval.left, seconds_minW ha]
       rw [hw]; exact ⟨le_top, rfl⟩
     · have hw : Efc.EF.intervalToWindow (.U a) = some ((ka : Int), none) := by
-        simp [Efc.EF.intervalToWindow, Efc.EF.Interval.right, Efc.Enf.Interval.left, seconds_min ha, h0]
+        simp [Efc.EF.intervalToWindow, Efc.EF.Interval.right, Efc.Enf.Interval.left, seconds_minW ha, h0]
       rw [hw]; exact ⟨le_top, rfl⟩
 
 end EnfflashVerified

@@ -8,9 +8,13 @@
   `◇_I φ = ⊤ U_I φ`, `□_I φ = ¬◇_I ¬φ`.  A filter let is a let; `ȳ ← op(t̄; ḡ) φ` (a Python
   table operator) and `y ← agg(t; ḡ) φ` are aggregations.  Types and labels are ignored.
 
-  Intervals are in seconds.  Spans of days, months and years have no fixed length (`Span.minSeconds`
-  and `Span.maxSeconds` differ): a formula with them has no translation (`none`), nor one
-  with an empty interval.
+  Intervals are in seconds.  Days, months and years are not calendar units here: they have the
+  fixed lengths the compiler gives the bounds of intervals (`Span.minSeconds`), a day 86400 s
+  minus one hour, a month 28 days minus one hour, a year 365 days minus one hour, plus the offset
+  that `(` and `)` add.  The guarantee is about these lengths, so a bound on the past such as
+  `ONCE[1M,∞)` may hold a few days before a calendar month has passed.  A span of days, months or
+  years of length 0 or less (such as `0d`, which measures minus one hour) has no translation
+  (`none`), nor has a negative span or an empty interval.
 -/
 import Spec.MFOTL
 import Efc.Formula
@@ -23,7 +27,9 @@ def seconds : Efc.Span → Option ℕ
   | .second u => if 0 ≤ u then some u.toNat else none
   | .minute u o => if 0 ≤ u * 60 + o then some (u * 60 + o).toNat else none
   | .hour u o => if 0 ≤ u * 3600 + o then some (u * 3600 + o).toNat else none
-  | _ => none
+  | .day u o => if 0 < u * 86400 - 3600 + o then some (u * 86400 - 3600 + o).toNat else none
+  | .month u o => if 0 < u * 86400 * 28 - 3600 + o then some (u * 86400 * 28 - 3600 + o).toNat else none
+  | .year u o => if 0 < u * 86400 * 365 - 3600 + o then some (u * 86400 * 365 - 3600 + o).toNat else none
 
 /-- `[a, b]` or `[a, ∞)` in seconds. -/
 def interval : Efc.Interval → Option Interval

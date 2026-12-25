@@ -338,6 +338,48 @@ end
 
 end
 
+/-! ### Intervals of a fixed length in seconds -/
+
+/-- The length of a span in seconds, if it has one: for days, months and years, their
+    `minSeconds` if positive (`seconds` in `../lean-verified/Spec/Formula.lean`). -/
+def Span.secs? : Span → Option Nat
+  | .second u => if 0 ≤ u then some u.toNat else none
+  | .minute u o => if 0 ≤ u * 60 + o then some (u * 60 + o).toNat else none
+  | .hour u o => if 0 ≤ u * 3600 + o then some (u * 3600 + o).toNat else none
+  | .day u o => if 0 < u * 86400 - 3600 + o then some (u * 86400 - 3600 + o).toNat else none
+  | .month u o => if 0 < u * 86400 * 28 - 3600 + o then some (u * 86400 * 28 - 3600 + o).toNat else none
+  | .year u o => if 0 < u * 86400 * 365 - 3600 + o then some (u * 86400 * 365 - 3600 + o).toNat else none
+
+/-- The interval has bounds in seconds and is not empty. -/
+def Interval.secsOk : Interval → Bool
+  | .B a b => match a.secs?, b.secs? with
+    | some a, some b => decide (a ≤ b)
+    | _, _ => false
+  | .U a => a.secs?.isSome
+
+section
+variable {ν ι : Type}
+mutual
+/-- Every interval of the formula is in seconds and not empty. -/
+def F.secsOk : F ν ι → Bool
+  | .mk form _ => Form.secsOk form
+
+def Form.secsOk : Form ν ι → Bool
+  | .TT | .FF | .eqConst .. | .pred .. | .pred' .. => true
+  | .flet _ _ _ f g | .flet' _ _ _ f g => F.secsOk f && F.secsOk g
+  | .agg _ _ _ _ f | .top _ _ _ _ f | .neg f | .exists _ f | .forall _ f | .type f _ | .label _ f => F.secsOk f
+  | .prev i f | .next i f | .once i f | .eventually i f | .historically i f | .always i f =>
+    i.secsOk && F.secsOk f
+  | .and _ fs | .or _ fs => F.secsOkL fs
+  | .imp _ f g => F.secsOk f && F.secsOk g
+  | .since _ i f g | .until _ i f g => i.secsOk && F.secsOk f && F.secsOk g
+
+def F.secsOkL : List (F ν ι) → Bool
+  | [] => true
+  | f :: fs => F.secsOk f && F.secsOkL fs
+end
+end
+
 /-! ### Plain formulas: no aggregation, table operator or let inside -/
 
 mutual
