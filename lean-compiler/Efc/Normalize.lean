@@ -699,11 +699,15 @@ def stripOne (f : G ν) : G ν :=
   | .always itv g => if itv.isFull then g else f
   | _ => f
 
-/-- The last step of `lformula`: a full `□` dropped, at the top or in a top conjunction. -/
-def stripAlways (f : G ν) : G ν :=
-  match f.form with
-  | .and s fs => dummy (.and s (fs.map stripOne))
-  | _ => stripOne f
+mutual
+/-- The last step of `lformula`: a full `□` dropped, at the top or in a conjunction, however nested. -/
+def stripAlways : G ν → G ν
+  | .mk (.and s fs) u => .mk (.and s (stripAlwaysL fs)) u
+  | f => stripOne f
+def stripAlwaysL : List (G ν) → List (G ν)
+  | [] => []
+  | f :: fs => stripAlways f :: stripAlwaysL fs
+end
 
 mutual
 /-- **The formula `pullLets` reads**: `pred'` is its body (the instance `unrollLet` made of its
@@ -1361,18 +1365,97 @@ def vsimpChecks (drop : Bool) (f4 : TyFormula) : Except String Unit :=
     throw "a let body has a free variable that is not a parameter, or two lets have the same name"
   else pure ()
 
+/-! ### Renamed lets
+
+`convertLets` gives a let whose name was already used a new one (`Known`, then `Known.1`), which
+`passOk` does not accept, as it compares the names of lets literally. -/
+
+section
+variable {ν ι : Type}
+
+mutual
+/-- `f` with the names of its events and lets mapped by `g`. -/
+def F.mapE (g : String → String) : F ν ι → F ν ι
+  | .mk f i => .mk (Form.mapE g f) i
+def Form.mapE (g : String → String) : Form ν ι → Form ν ι
+  | .TT => .TT
+  | .FF => .FF
+  | .eqConst t d => .eqConst t d
+  | .pred e ts => .pred (g e) ts
+  | .pred' e ts f => .pred' (g e) ts (F.mapE g f)
+  | .flet e ty ps a b => .flet (g e) ty ps (F.mapE g a) (F.mapE g b)
+  | .flet' e ty ps a b => .flet' (g e) ty ps (F.mapE g a) (F.mapE g b)
+  | .agg y op t gs a => .agg y op t gs (F.mapE g a)
+  | .top ys op ts gs a => .top ys op ts gs (F.mapE g a)
+  | .neg a => .neg (F.mapE g a)
+  | .and s fs => .and s (F.mapEL g fs)
+  | .or s fs => .or s (F.mapEL g fs)
+  | .imp s a b => .imp s (F.mapE g a) (F.mapE g b)
+  | .exists x a => .exists x (F.mapE g a)
+  | .forall x a => .forall x (F.mapE g a)
+  | .prev i a => .prev i (F.mapE g a)
+  | .next i a => .next i (F.mapE g a)
+  | .once i a => .once i (F.mapE g a)
+  | .eventually i a => .eventually i (F.mapE g a)
+  | .historically i a => .historically i (F.mapE g a)
+  | .always i a => .always i (F.mapE g a)
+  | .since s i a b => .since s i (F.mapE g a) (F.mapE g b)
+  | .until s i a b => .until s i (F.mapE g a) (F.mapE g b)
+  | .type a t => .type (F.mapE g a) t
+  | .label s a => .label s (F.mapE g a)
+def F.mapEL (g : String → String) : List (F ν ι) → List (F ν ι)
+  | [] => []
+  | f :: fs => F.mapE g f :: F.mapEL g fs
+end
+
+mutual
+/-- With the lets `K` in scope: each name is one of theirs, or `g` keeps it and maps none of them to
+    it; and each let is new, before and after `g`. -/
+def F.scOk (g : String → String) (K : List String) : F ν ι → Bool
+  | .mk f _ => Form.scOk g K f
+def Form.scOk (g : String → String) (K : List String) : Form ν ι → Bool
+  | .TT | .FF | .eqConst .. => true
+  | .pred e _ | .pred' e _ _ => K.contains e || (g e == e && K.all fun k => g k != e)
+  | .flet e _ _ a b | .flet' e _ _ a b =>
+    !K.contains e && (K.all fun k => g k != g e) && F.scOk g K a && F.scOk g (e :: K) b
+  | .agg _ _ _ _ a | .top _ _ _ _ a | .neg a | .exists _ a | .forall _ a | .prev _ a | .next _ a | .once _ a
+  | .eventually _ a | .historically _ a | .always _ a | .type a _ | .label _ a => F.scOk g K a
+  | .and _ fs | .or _ fs => F.scOkL g K fs
+  | .imp _ a b | .since _ _ a b | .until _ _ a b => F.scOk g K a && F.scOk g K b
+def F.scOkL (g : String → String) (K : List String) : List (F ν ι) → Bool
+  | [] => true
+  | f :: fs => F.scOk g K f && F.scOkL g K fs
+end
+
+/-- The names of `b`'s lets back to those of `a`'s, in order. -/
+def renBack (a b : F ν ι) (n : String) : String := (((F.letNames b).zip (F.letNames a)).lookup n).getD n
+
+/-- **`b` is `a` with lets renamed.** -/
+def renOk (a b : TyFormula) : Bool :=
+  let a' := F.spec (erase a)
+  let b' := F.spec (erase b)
+  let g := renBack a' b'
+  F.alpha [] a' (F.mapE g b') && F.scOk g [] b' &&
+    (F.letArs b').all fun p => (F.letArs b').contains (g p.1, p.2)
+
+/-- **The check of `convertLets`**: a pass, or lets renamed. -/
+def letsOk (a b : TyFormula) : Bool := passOk a b || renOk a b
+
+end
+
 /-- The check of the drop of dead parameters: a pass (`dropDeadParams`), or the renaming drop. -/
 def dropCheck (drop : Bool) (a b : TyFormula) : Bool := if drop then passOk a b else dropOk a b
 
 /-- **The checks of the verified fragment on `lformula`'s passes**: each pass but `pushNegs` and
-    `pushQuants` (proved) keeps the meaning as `passOk` checks it (`dropOk` for the renaming drop). -/
+    `pushQuants` (proved) keeps the meaning as `passOk` checks it (`letsOk` for the renaming of lets,
+    `dropOk` for the renaming drop). -/
 def frontChecks (fixSince drop : Bool) (f : TyFormula) : Except String Unit := do
   if !oneTypeEach f then throw "a variable name has two types"
   let f1 := pushNegs true f
   let f2 ← convertVars f1
   if !passOk f1 f2 then throw "convertVars changed the meaning"
   let f3 := (convertLets [] f2).run' []
-  if !passOk f2 f3 then throw "convertLets changed the formula"
+  if !letsOk f2 f3 then throw "convertLets changed the formula"
   let f4 := dropDead drop f3
   if !dropCheck drop f3 f4 then throw "dropDeadParams changed the formula"
   vsimpChecks drop f4

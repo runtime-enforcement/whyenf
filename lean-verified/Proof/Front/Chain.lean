@@ -12,6 +12,7 @@ import Proof.Front.Unroll
 import Proof.Front.DropDead
 import Proof.Front.AcPlain
 import Proof.Front.PushInst
+import Proof.Front.LetRename
 
 namespace EnfflashVerified.Front
 open Paper Logic Efc
@@ -44,7 +45,7 @@ theorem vsimpChecks_spec {m : Bool} {f : TyFormula} (h : vsimpChecks m f = .ok (
 /-- What `frontChecks` checked. -/
 theorem frontChecks_spec {fs m : Bool} {f : TyFormula} (h : frontChecks fs m f = .ok ()) :
     oneTypeEach f = true ∧ ∃ f2 f5, convertVars (pushNegs true f) = .ok f2 ∧ passOk (pushNegs true f) f2 = true ∧
-      passOk f2 ((convertLets [] f2).run' []) = true ∧
+      letsOk f2 ((convertLets [] f2).run' []) = true ∧
       dropCheck m ((convertLets [] f2).run' []) (dropDead m ((convertLets [] f2).run' [])) = true ∧
       fv (dropDead m ((convertLets [] f2).run' [])) = [] ∧
       (m = false → F.vsimpOk (dropDead m ((convertLets [] f2).run' [])) = true ∧
@@ -254,23 +255,37 @@ theorem forall₂_conj {σ : Str S.voc.toSignature} {v : Val S.voc} :
     · exact h σ v fun i => hall i φ' List.mem_cons_self
     · exact forall₂_conj hs (fun i ψ hψ => hall i ψ (List.mem_cons_of_mem _ hψ)) χ hχ
 
+mutual
 /-- **The `□` strip**: the stripped formula holding everywhere gives the formula at `0`. -/
-theorem stripAlways_sat (f : G ν) {φ : UFormula S.voc} (hφ : formula N f = some φ) :
-    ∃ φ', formula N (stripAlways f) = some φ' ∧ φ'.fv = φ.fv ∧ ∀ σ v, (∀ i, φ'.sat σ v i) → φ.sat σ v 0 := by
-  obtain ⟨fm, info⟩ := f
-  cases fm with
-  | and s fs =>
-    simp only [stripAlways, F.form]
+theorem stripAlways_sat : ∀ (f : F ν Unit) {φ : UFormula S.voc}, formula N f = some φ →
+    ∃ φ', formula N (stripAlways f) = some φ' ∧ φ'.fv = φ.fv ∧ ∀ σ v, (∀ i, φ'.sat σ v i) → φ.sat σ v 0
+  | .mk (.and s fs) u, φ, hφ => by
+    simp only [stripAlways]
     obtain ⟨φs, hφs, rfl⟩ := conj_some (N := N) (S := S) hφ
-    obtain ⟨φs', hs', hsat, hfvs⟩ := stripList hφs
+    obtain ⟨φs', hs', hsat, hfvs⟩ := stripAlwaysL_sat fs hφs
     refine ⟨conjU φs', conj_of N hs', ?_, fun σ v h => ?_⟩
     · rw [fv_conjU, fv_conjU]
       exact fv_list_eq (forall₂_swap hfvs)
     rw [conjU_sat]
     exact forall₂_conj hsat fun i => (conjU_sat φs' σ v i).1 (h i)
-  | TT | FF | eqConst | pred | pred' | flet | flet' | agg | top | neg | or | imp | «exists» | «forall»
-  | prev | next | once | eventually | historically | always | since | «until» | type | label =>
-    exact stripOne_sat _ hφ
+  | .mk .TT _, _, hφ | .mk .FF _, _, hφ | .mk (.eqConst ..) _, _, hφ | .mk (.pred ..) _, _, hφ
+  | .mk (.pred' ..) _, _, hφ | .mk (.flet ..) _, _, hφ | .mk (.flet' ..) _, _, hφ | .mk (.agg ..) _, _, hφ
+  | .mk (.top ..) _, _, hφ | .mk (.neg ..) _, _, hφ | .mk (.or ..) _, _, hφ | .mk (.imp ..) _, _, hφ
+  | .mk (.exists ..) _, _, hφ | .mk (.forall ..) _, _, hφ | .mk (.prev ..) _, _, hφ | .mk (.next ..) _, _, hφ
+  | .mk (.once ..) _, _, hφ | .mk (.eventually ..) _, _, hφ | .mk (.historically ..) _, _, hφ
+  | .mk (.always ..) _, _, hφ | .mk (.since ..) _, _, hφ | .mk (.until ..) _, _, hφ | .mk (.type ..) _, _, hφ
+  | .mk (.label ..) _, _, hφ => stripOne_sat _ hφ
+theorem stripAlwaysL_sat : ∀ (fs : List (F ν Unit)) {φs : List (UFormula S.voc)},
+    List.Forall₂ (fun f φ => formula N f = some φ) fs φs →
+    ∃ φs', List.Forall₂ (fun f φ => formula N f = some φ) (stripAlwaysL fs) φs' ∧
+      List.Forall₂ (fun φ' φ => ∀ σ v, (∀ i, φ'.sat σ v i) → φ.sat σ v 0) φs' φs ∧
+      List.Forall₂ (fun φ' φ => φ'.fv = φ.fv) φs' φs
+  | [], [], .nil => ⟨[], .nil, .nil, .nil⟩
+  | f :: fs, φ :: φs, .cons h hs => by
+    obtain ⟨φ', h', hfv, hsat⟩ := stripAlways_sat f h
+    obtain ⟨φs', hs', hsats, hfvs⟩ := stripAlwaysL_sat fs hs
+    exact ⟨φ' :: φs', .cons h' hs', .cons hsat hsats, .cons hfv hfvs⟩
+end
 
 end
 
@@ -477,7 +492,9 @@ theorem front_sound {fs m : Bool} {f : TyFormula} (hvar : VarInj N {x | x ∈ (f
       stageVars_mem (lets := lets) (pv := F.primeVars [] (fixIf fs (simpIf m (pushQ m f5)))) hh
   obtain ⟨ψ1, e1, q1⟩ := formula_push (N := liftN N) f true hφ
   obtain ⟨ψ2, e2, q2⟩ := pass_equiv hvar hfl (M (by simp)).2 (M (by simp)).2 p1 e1
-  obtain ⟨ψ3, e3, q3⟩ := pass_equiv hvar hfl (M (by simp)).2 (M (by simp)).2 p2 e2
+  obtain ⟨ψ3, e3, f3, q3⟩ := lets_sem hvar hfl p2 (M (by simp)).2 (M (by simp)).2
+    (hev.mono fun s hs => List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ hs)))
+    (fun p hp => hinl p (List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ hp)))) e2
   -- the drop of dead parameters: a pass (`passOk`), or the renaming drop (`dropOk`)
   have D4 : ∃ ψ4, formula (liftN N) (dropDead m ((convertLets [] f2).run' [])) = some ψ4 ∧ ψ4.fv = ψ3.fv ∧
       ∀ σ0 : Str S.voc.toSignature, NoEv σ0 (evs N ((F.letArs (F.spec (erase ((convertLets [] f2).run' []))) ++
@@ -603,7 +620,8 @@ theorem front_sound {fs m : Bool} {f : TyFormula} (hvar : VarInj N {x | x ∈ (f
   have s7 := (q4c σ0 hno4 Val.empty 0).1 s7c
   have h3fv : ψ3.fv = ∅ := by rw [← q4f, h4fv]
   have s8 := (q4 σ0 hnoD Val.empty (by rw [h3fv]; intro x hx; cases hx) 0).1 s7
-  have s9 := (q3.2 σ0 Val.empty 0).2 s8
+  have s9 := (q3 σ0 (hnoD.mono fun e ⟨n, hn, he⟩ =>
+    ⟨n, by rw [List.map_append]; exact List.mem_append_left _ hn, he⟩) Val.empty 0).1 s8
   have s10 := (q2.2 σ0 Val.empty 0).2 s9
   exact (q1.2 σ0 Val.empty 0).1 s10
 end

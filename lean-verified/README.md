@@ -1482,3 +1482,8 @@ with a fresh variable equal to the term).
   plus the assembly `enforces_of` (`Proof/Named/Enforces.lean`, Hector).
   `NamesOk` gained `letAr` (from `letArity` and `Arity.ok`). The sweep is unchanged at 186/191,
   and minitwit_gdpr is in the fragment.
+- **id 2 (all.mfotl, Hector)**: `convertLets` renames a let whose name is already used, which
+  `passOk` rejected. The new check `letsOk` accepts a pass or lets renamed (`renOk`), proved in
+  `Proof/Front/LetRename.lean`; `stripAlways` drops a full `□` in nested conjunctions. Sweep:
+  187/191 (all.mfotl is new). `.ef` outputs unchanged on all 337 formulas, except the two known
+  differences (nokia del-1-2).
