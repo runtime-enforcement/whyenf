@@ -50,8 +50,7 @@ impl History {
 
     /// Add an output to the chain. Times measured (latency, duration) are left out.
     pub fn output(&mut self, o: &EnfOutput) {
-        let ev = |v: &Vec<(crate::ast::EventInstance, Vec<String>)>|
-            v.iter().map(|(e, _)| e.to_json()).collect::<Vec<_>>().join(",");
+        let ev = |v: &Vec<crate::ast::EventInstance>| v.iter().map(|e| e.to_json()).collect::<Vec<_>>().join(",");
         let mut h = Sha256::new();
         h.update(self.chain);
         h.update(format!("{} {} [{}] [{}]", o.ts, o.proactive, ev(&o.cause), ev(&o.suppress)).as_bytes());

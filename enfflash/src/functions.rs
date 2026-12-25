@@ -4,7 +4,8 @@
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use crate::ast::*;
-use crate::names::NameMap;
+/// The Python functions by name (only looked up, never iterated).
+type NameMap<T> = rustc_hash::FxHashMap<Name, T>;
 
 // ─── Native built-in function dispatch ──────────────────────────────────────
 
@@ -187,7 +188,7 @@ impl Functions {
     pub fn call(&self, name: Name, arg_vals: &[Value]) -> Value {
         // Avoids a round-trip to Python.
         if let Some(result) = dispatch_builtin(name.as_str(), arg_vals) { return result; }
-        let Some((param_names, py_func)) = self.scalar.get(name) else {
+        let Some((param_names, py_func)) = self.scalar.get(&name) else {
             panic!("Unknown function '{}' (not a built-in and not defined as a Python fun)", name);
         };
         Python::with_gil(|py| {
@@ -217,7 +218,7 @@ impl Functions {
     }
 
     pub fn call_table(&self, name: Name, rows: &[Vec<Value>]) -> Vec<Vec<Value>> {
-        let func = match self.table.get(name) { Some(f) => f, None => return Vec::new() };
+        let func = match self.table.get(&name) { Some(f) => f, None => return Vec::new() };
         Python::with_gil(|py| {
             let py_rows = PyList::empty_bound(py);
             for r in rows {

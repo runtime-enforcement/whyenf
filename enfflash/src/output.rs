@@ -4,20 +4,15 @@ use crate::ast::*;
 use crate::names::Name;
 use std::io::Write;
 
-
-// ─── Public output type ──────────────────────────────────────────────────────
-
-/// The enforcement decision for one timepoint from one engine instance.
-/// Returned by [`Engine::process_one`] and [`Engine::finish`]; callers
-/// decide how to print or aggregate these values.
+/// The enforcement decision for one time-point (`CoreEngine::process`, `CoreEngine::finish`).
 #[derive(Debug, Clone)]
 pub struct EnfOutput {
     pub ts:             u64,
     pub proactive:      bool,
-    /// Cause actions — filtered (no `Cau_` / `Sup_` synthetics).
-    pub cause:          Vec<(EventInstance, Vec<String>)>,
-    /// Suppress actions — filtered.
-    pub suppress:       Vec<(EventInstance, Vec<String>)>,
+    /// Events to cause, without the synthetic `Cau_` / `Sup_` ones.
+    pub cause:          Vec<EventInstance>,
+    /// Events to suppress, likewise.
+    pub suppress:       Vec<EventInstance>,
     /// Wall-clock processing time for reactive output; `None` for proactive.
     pub dur_nanos:      Option<u64>,
     /// Wall-clock microseconds elapsed since the engine was created.
@@ -25,20 +20,16 @@ pub struct EnfOutput {
 }
 
 impl EnfOutput {
-    pub fn print(&self, json_mode: bool, label_mode: bool) {
-        if json_mode {
-            self.print_json();
-        } else {
-            self.print_textual(label_mode);
-        }
+    pub fn print(&self, json_mode: bool) {
+        if json_mode { self.print_json() } else { self.print_textual() }
     }
 
     fn print_json(&self) {
         let ts = self.ts;
         let cause_json = format!("[ {} ]",
-            self.cause.iter().map(|(e, _)| e.to_json()).collect::<Vec<_>>().join(", "));
+            self.cause.iter().map(|e| e.to_json()).collect::<Vec<_>>().join(", "));
         let suppress_json = format!("[ {} ]",
-            self.suppress.iter().map(|(e, _)| e.to_json()).collect::<Vec<_>>().join(", "));
+            self.suppress.iter().map(|e| e.to_json()).collect::<Vec<_>>().join(", "));
         if self.proactive {
             if !self.cause.is_empty() {
                 println!("{{ \"ts\": {}, \"cause\": {}, \"proactive\": true, \"latency\": {} }}",
@@ -68,39 +59,23 @@ impl EnfOutput {
         let _ = std::io::stdout().flush();
     }
 
-    fn print_textual(&self, label_mode: bool) {
+    fn print_textual(&self) {
         let ts = self.ts;
+        let list = |v: &Vec<EventInstance>| v.iter().map(|e| e.to_string()).collect::<Vec<_>>().join(", ");
         if self.proactive {
             if !self.cause.is_empty() {
-                if label_mode {
-                    for (ev, labels) in &self.cause {
-                        let fmt = labels.iter().map(|l| format!("\"{}\"", l)).collect::<Vec<_>>().join(", ");
-                        println!("[Enforcer:Label] Cause {}: {}", ev, fmt);
-                    }
-                }
-                println!("[Enforcer] @{} proactively commands:\nCause:\n{}\nOK.", ts,
-                    self.cause.iter().map(|(e, _)| e.to_string()).collect::<Vec<_>>().join(", "));
+                println!("[Enforcer] @{} proactively commands:\nCause:\n{}\nOK.", ts, list(&self.cause));
             } else {
                 println!("[Enforcer] @{} nothing to do proactively.", ts);
             }
         } else {
-            if label_mode {
-                for (ev, labels) in &self.suppress {
-                    let fmt = labels.iter().map(|l| format!("\"{}\"", l)).collect::<Vec<_>>().join(", ");
-                    println!("[Enforcer:Label] Suppress {}: {}", ev, fmt);
-                }
-                for (ev, labels) in &self.cause {
-                    let fmt = labels.iter().map(|l| format!("\"{}\"", l)).collect::<Vec<_>>().join(", ");
-                    println!("[Enforcer:Label] Cause {}: {}", ev, fmt);
-                }
-            }
             if !self.suppress.is_empty() || !self.cause.is_empty() {
                 println!("[Enforcer] @{} reactively commands:", ts);
                 if !self.suppress.is_empty() {
-                    println!("Suppress:\n{}", self.suppress.iter().map(|(e,_)| e.to_string()).collect::<Vec<_>>().join(", "));
+                    println!("Suppress:\n{}", list(&self.suppress));
                 }
                 if !self.cause.is_empty() {
-                    println!("Cause:\n{}", self.cause.iter().map(|(e,_)| e.to_string()).collect::<Vec<_>>().join(", "));
+                    println!("Cause:\n{}", list(&self.cause));
                 }
                 println!("OK.");
             } else {

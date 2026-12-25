@@ -165,15 +165,15 @@ impl CoreEngine {
         for p in eventful {
             let (p, name) = (p as usize, &self.names[p as usize]);
             if is_internal(*name) { continue; }
-            let event = |r: &CRow| (EventInstance { name: *name, args: (*r.0).clone() }, vec![]);
+            let event = |r: &CRow| EventInstance { name: *name, args: (*r.0).clone() };
             let (input, caused) = (&self.engine.input[p], &self.engine.caused[p]);
             cause.extend(caused.iter().filter(|r| !input.contains(r)).map(event));
             suppress.extend(self.engine.suppressed[p].iter()
                 .filter(|r| input.contains(r) && !caused.contains(r)).map(event));
         }
         // The rows are in no particular order.
-        cause.sort_by(|a, b| (a.0.name.as_str(), &a.0.args).cmp(&(b.0.name.as_str(), &b.0.args)));
-        suppress.sort_by(|a, b| (a.0.name.as_str(), &a.0.args).cmp(&(b.0.name.as_str(), &b.0.args)));
+        cause.sort_by(|a, b| (a.name.as_str(), &a.args).cmp(&(b.name.as_str(), &b.args)));
+        suppress.sort_by(|a, b| (a.name.as_str(), &a.args).cmp(&(b.name.as_str(), &b.args)));
         EnfOutput { ts, proactive, cause, suppress, dur_nanos, latency_micros: self.start.elapsed().as_micros() as u64 }
     }
 }
