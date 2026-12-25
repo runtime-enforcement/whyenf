@@ -85,6 +85,17 @@ theorem windowsAre (hok : Efc.Check.ok l = true) (hp : liftProgram l.prog = some
     unfold winOf
     rw [List.find?_eq_none.2 (fun w hw' => by simpa using hne w hw')]
 
+/-- When a rule acts, lifted: the numbers of the excuses. -/
+theorem liftWhen_excuse {w : Efc.Core.When} {w' : engine.When} (h : liftWhen w = some w') {n : U64} {i : Usize}
+    (hw : w' = .Delay n i ∨ w' = .Next n i) : ∃ m, w = .delay m i.val ∨ w = .next m i.val := by
+  cases w <;>
+    simp only [liftWhen, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+  · subst h; simp at hw
+  · obtain ⟨_, _, e, he, rfl⟩ := h; rcases hw with hw | hw <;> cases hw
+    exact ⟨_, .inl (by rw [usize_some he])⟩
+  · obtain ⟨_, _, e, he, rfl⟩ := h; rcases hw with hw | hw <;> cases hw
+    exact ⟨_, .inr (by rw [usize_some he])⟩
+
 theorem ruleOk (hok : Efc.Check.ok l = true) (hp : liftProgram l.prog = some prog)
     (hk : liftRels table l.rels = some kinds) (ws : List (U32 × U64 × Option U64)) :
     ∀ s ∈ prog.sections.val, ∀ r ∈ s.rules.val, RuleOk (setupOf S cells l prog kinds ws) r := by
@@ -98,10 +109,12 @@ theorem ruleOk (hok : Efc.Check.ok l = true) (hp : liftProgram l.prog = some pro
   obtain ⟨r₀, hr₀, hrr⟩ := forall₂_mem_right (liftList_some hrs) hr
   simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
     Option.some.injEq] at hrr
-  obtain ⟨e, he, args, hargs, w, _, c, hc, rfl⟩ := hrr
-  obtain ⟨hcok, hw, hnd⟩ := P.rules r₀ (by simp only [Efc.Check.rules, List.mem_flatMap]; exact ⟨s₀, hs₀, hr₀⟩)
+  obtain ⟨e, he, args, hargs, w, hwhen, c, hc, rfl⟩ := hrr
+  have hrm : r₀ ∈ Efc.Check.rules l.prog := by
+    simp only [Efc.Check.rules, List.mem_flatMap]; exact ⟨s₀, hs₀, hr₀⟩
+  obtain ⟨hcok, hw, hnd⟩ := P.rules r₀ hrm
   have hev := (u32_some he).1
-  refine ⟨clauseOk_lift S hc hcok, ⟨?_, fun d hd hn => ?_⟩, ?_⟩
+  refine ⟨clauseOk_lift S hc hcok, ⟨?_, fun d hd hn => ?_⟩, ?_, ?_, ?_⟩
   · show ∃ t, kinds[e.val]? = some (.Rows t)
     rw [hev]
     simp only [Efc.Check.width] at hw
@@ -117,5 +130,12 @@ theorem ruleOk (hok : Efc.Check.ok l = true) (hp : liftProgram l.prog = some pro
     exact hnd d₀ hd₀ this
   · show (Terms.abs S args).length = (Efc.Check.width l.rels e.val).getD 0
     rw [terms_length S hargs, hev, hw]; rfl
+  · show ReadsOk kinds kinds.length c
+    rw [liftRels_length hk]
+    exact readsOk_lift hk hc (P.guardsRules r₀ hrm) (P.readsRules r₀ hrm)
+  · intro n i hni
+    obtain ⟨m, hm⟩ := liftWhen_excuse hwhen hni
+    show i.val < prog.excuses.val.length
+    rw [← (liftProgram_excuses hp).length_eq]; exact P.ruleExcuse r₀ hrm m _ hm
 
 end EnfflashVerified

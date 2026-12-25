@@ -856,13 +856,16 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
     }
 }
 
+impl<V: Key, R: Tuple<V>> Engine<V, R> {
+    /// The relations that may have events, perhaps several times.
+    pub fn eventful(&self) -> &Vec<u32> { &self.eventful }
+}
+
 #[cfg(feature = "runtime")]
 impl<V: Key, R: Tuple<V>> Engine<V, R> {
     /// The last time at which an effect is due.
     pub fn last_deadline(&self) -> Option<u64> { self.timed.last() }
 
-    /// The relations that may have events, perhaps several times.
-    pub fn eventful(&self) -> &Vec<u32> { &self.eventful }
 
     /// For `--verbose`: the number of rows of each relation that holds rows.
     pub fn sizes(&self) -> Vec<Option<usize>> {

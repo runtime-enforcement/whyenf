@@ -2,7 +2,7 @@
   §2.3 Enforcers (main.tex l.631–677, Algorithm 1).
 -/
 import Paper.MFOTL
-import trusted.Algorithm1
+import Paper.Algorithm1
 
 namespace Paper
 

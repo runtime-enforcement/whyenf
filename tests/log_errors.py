@@ -128,4 +128,15 @@ with tempfile.TemporaryDirectory() as d:
     check(r.returncode == 2 and 'the signature declares 1' in r.stderr and 'cannot be read' in r.stderr
           and open(st).read() == bad, '--state: a saved C(9,9) is refused, the file left as it is')
 
+# One step at a time: B(2) is due at time 4, and the division by zero comes at time 9, in the same
+# entry; what was done before the stop is printed.
+with tempfile.TemporaryDirectory() as d:
+    open(d + '/j.sig', 'w').write('A(x:int, y:int)\nB(x:int)+\nC(x:int)+\n')
+    open(d + '/j.mfotl', 'w').write('ALWAYS (FORALL x, y. A(x,y) IMPLIES (EVENTUALLY[0,3] B(y)) AND C(x / y))\n')
+    open(d + '/j.log', 'w').write('@1 A(6,2);\n@9 A(7,0);\n')
+    r = subprocess.run([ENGINE, '--sig', d + '/j.sig', '--formula', d + '/j.mfotl', '--log', d + '/j.log'],
+                       capture_output=True, text=True, timeout=120)
+    check(r.returncode != 0 and '@4 proactively commands:\nCause:\nB(2)' in r.stdout,
+          'a stop in a later step of an entry keeps the proactive step at 4 (B(2)) printed')
+
 sys.exit(0 if ok else 1)

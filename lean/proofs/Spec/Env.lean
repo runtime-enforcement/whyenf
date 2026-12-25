@@ -14,20 +14,6 @@ open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.
 
 /-! ### Typing -/
 
-section
-variable {Voc : Paper.Vocabulary}
-
-mutual
-/-- Every application in a term has the arity of its function. -/
-def TermArity : Paper.Term Voc → Prop
-  | .var _ | .const _ => True
-  | .app f ts => ts.length = Voc.ιF f ∧ TermsArity ts
-def TermsArity : List (Paper.Term Voc) → Prop
-  | [] => True
-  | t :: ts => TermArity t ∧ TermsArity ts
-end
-end
-
 /-- The semantics gives each relation of rows the width the program gives it (check relations,
     such as comparisons, keep the arity of their tests). -/
 def Typed (S : Sem V) (l : Efc.Core.Loaded) : Prop :=

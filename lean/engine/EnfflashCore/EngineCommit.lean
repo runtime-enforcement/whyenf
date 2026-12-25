@@ -145,7 +145,8 @@ variable (K : coll.Key V) (I : coll.Tuple R V) {G : Setup R V}
 include hR hG
 
 theorem commit_one_spec {T : U32 → Set (ℕ × List V)} {RI : Paper.Interpretation G.S.voc}
-    {E : U32 → Set (List V)} {now : U64} {e : engine.Engine V R} (i : Usize)
+    {E : U32 → Set (List V)} {now : U64} {e : engine.Engine V R} (i : Usize) (hi : i.val < G.prog.defs.val.length)
+    (hflen : e.filled.val.length = G.prog.defs.val.length)
     {fills : List (Option (alloc.vec.Vec R))}
     (M : Kept G now.val T RI E fills i.val e.rels.val e.dirty.val e.active.val e.filled.val)
     (hL : LiveAll G e.live.val e.rels.val)
@@ -157,7 +158,7 @@ theorem commit_one_spec {T : U32 → Set (ℕ × List V)} {RI : Paper.Interpreta
       Kept G now.val T RI E fills (i.val + 1) e'.rels.val e'.dirty.val e'.active.val e'.filled.val ∧
       LiveAll G e'.live.val e'.rels.val := by
   unfold engine.Engine.commit_one
-  refine (index_ret G.prog.defs i).bind fun d hd => ?_
+  refine (index_ret G.prog.defs i hi).bind fun d hd => ?_
   have hmem := List.mem_of_getElem? hd
   have hstay : (∀ t, Pending G.cells (G.win (defName d)) now.val (T (defName d)) RI (some rows) d t →
         Rested G.cells (G.win (defName d)) now.val (e.filled.val[i.val]?.getD none)
@@ -184,7 +185,7 @@ theorem commit_one_spec {T : U32 → Set (ℕ × List V)} {RI : Paper.Interpreta
   | Agg p f a g v c =>
     exact ret_ok.2 (hstay (fun t h => by obtain ⟨_, h⟩ := h; exact ⟨_, h⟩) (fun _ _ h => h))
   | Table p xs a r =>
-    refine (table_mut_ret e.rels p).bind ?_
+    refine (table_mut_ret e.rels p (M.table hG hmem)).bind ?_
     rintro ⟨t, back⟩ ⟨ht, hback⟩
     dsimp only at ht hback
     obtain ⟨h₁, h₂⟩ := M.defs i.val _ t hd ht
@@ -217,7 +218,7 @@ theorem commit_one_spec {T : U32 → Set (ℕ × List V)} {RI : Paper.Interpreta
     · show LiveAll G e.live.val (back t₁).val
       rw [hback]; exact liveAll_step hG hL hd (by intros; simp) ht t₁
   | Lagged p xs a b c =>
-    refine (index_mut_ret e.filled i).bind ?_
+    refine (index_mut_ret e.filled i (by rw [hflen]; exact hi)).bind ?_
     rintro ⟨_, b₂⟩ ⟨hfi, h₂⟩
     dsimp only at h₂ hfi
     have hlt := (List.getElem?_eq_some_iff.1 hfi).1
@@ -260,7 +261,7 @@ theorem commit_one_spec {T : U32 → Set (ℕ × List V)} {RI : Paper.Interpreta
       · obtain ⟨g₁, g₂⟩ := hother j d' t hji hj
         exact ⟨g₁ h, fun b hb _ => ⟨hb, g₂ _ b⟩⟩
     | some rows =>
-      refine (table_mut_ret e.rels p).bind ?_
+      refine (table_mut_ret e.rels p (M.table hG hmem)).bind ?_
       rintro ⟨t, back⟩ ⟨ht, hback⟩
       dsimp only at ht hback
       obtain ⟨h₁, h₃⟩ := M.defs i.val _ t hd ht
@@ -307,7 +308,7 @@ include hf
 /-- `commit` keeps the tables as they are now, and fills the lagged ones. -/
 theorem commit_engine_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (List V)} {now : U64}
     {e : engine.Engine V R} (M : Mid G now.val T E e.live.val e.rels.val e.dirty.val e.active.val)
-    (hc : Clean G e) :
+    (hc : Clean G e) (hflen : e.filled.val.length = G.prog.defs.val.length) :
     Ret (engine.Engine.commit K I J e G.prog funs now) fun e' =>
       (∃ v w f, e' = { e with rels := v, dirty := w, filled := f }) ∧
       e'.filled.val.length = e.filled.val.length ∧ LiveAll G e'.live.val e'.rels.val ∧
@@ -331,8 +332,8 @@ theorem commit_engine_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (L
     ∃ w fills, x = ({ e with dirty := w }, G.prog.defs, G.prog.sections, G.prog.readers,
         G.prog.excuses, fills) ∧
       Kept G now.val T RI E fills.val 0 e.rels.val w.val e.active.val e.filled.val ∧
-      ∀ (i : ℕ) d rows, G.prog.defs.val[i]? = some d → fills.val[i]? = some (some rows) →
-        FillOk G.cells RI d rows) ?_ ?_
+      (∀ (i : ℕ) d rows, G.prog.defs.val[i]? = some d → fills.val[i]? = some (some rows) →
+        FillOk G.cells RI d rows) ∧ fills.val.length = G.prog.defs.val.length) ?_ ?_
   · unfold engine.Engine.commit_loop0
     refine Ret.loop (fun y : engine.Engine V R × alloc.vec.Vec (Option (alloc.vec.Vec R)) × Usize =>
       ∃ w, y.1 = { e with dirty := w } ∧ y.2.1.val.length = y.2.2.val ∧
@@ -342,7 +343,7 @@ theorem commit_engine_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (L
         (∀ (j : ℕ) d rows, G.prog.defs.val[j]? = some d → y.2.1.val[j]? = some (some rows) →
           FillOk G.cells RI d rows) ∧
         (∀ (j : ℕ) d, G.prog.defs.val[j]? = some d → y.2.1.val[j]? = some none → isLagged d →
-          e.dirty.val[j]? = some false)) _ ?_
+          e.dirty.val[j]? = some false)) (fun y => G.prog.defs.val.length - y.2.2.val) _ ?_
       ⟨e.dirty, rfl, by simp [alloc.vec.Vec.new], by simp, rfl, fun _ _ => rfl, fun _ h => by simp at h,
         fun _ _ _ _ h => by simp [alloc.vec.Vec.new] at h, fun _ _ _ h => by simp [alloc.vec.Vec.new] at h⟩
     rintro ⟨e₁, fills, i⟩ ⟨w, he₁, hfl, hle, hwl, hrest, hdone, hF, hN⟩
@@ -353,7 +354,7 @@ theorem commit_engine_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (L
     · simp only [(lt_len _ i).2 hi, if_true]
       have hwi : i.val < w.val.length := by rw [hwl, M.dirtyLen]; exact hi
       have hdi : G.prog.defs.val[i.val]? = some G.prog.defs.val[i.val] := List.getElem?_eq_getElem hi
-      refine (index_ret w i).bind fun bd hbd => ?_
+      refine (index_ret w i hwi).bind fun bd hbd => ?_
       have hbe : e.dirty.val[i.val]? = some bd := by rw [← hrest i.val le_rfl]; exact hbd
       -- the facts about the fills, after a push
       have hpush : ∀ (o : Option (alloc.vec.Vec R)) (fills' : alloc.vec.Vec (Option (alloc.vec.Vec R))),
@@ -385,22 +386,23 @@ theorem commit_engine_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (L
         | Lagged p xs a b' c =>
           refine rgo (x := true) rfl ?_
           simp only [if_true]
-          refine (index_mut_ret w i).bind ?_
+          refine (index_mut_ret w i hwi).bind ?_
           rintro ⟨_, back⟩ ⟨_, hback⟩
           dsimp only at hback
           refine Ret.bind (p := fun rows => FillOk G.cells RI (.Lagged p xs a b' c) rows) ?_ ?_
           · have hok := hG.defOk _ (List.getElem_mem hi)
             rw [hdc] at hok
             unfold engine.fill
-            exact rows_of_spec K I J hR hf hrels c hok.2 xs
+            exact rows_of_spec K I J hR hf hrels c hok.2
+              (hG.reads M.kinds (List.getElem_mem hi) c (by rw [hdc]; simp [defClauses])) xs
           intro rows hrows
           refine (ret_push fills (some rows)).bind fun fills' hf' => ?_
           refine (ret_succ i).bind fun j hj => ret_ok.2 ?_
           dsimp only
           obtain ⟨h₁, h₂⟩ := hpush (some rows) fills' hf' (fun r hr => by
             cases hr; rw [hdc]; exact hrows) (fun h => by cases h)
-          refine ⟨back false, rfl, by rw [hf', hj]; simp [hfl], by omega, by rw [hback, List.length_set, hwl],
-            fun k hk => ?_, fun k hk => ?_, h₁, h₂⟩
+          refine ⟨⟨back false, rfl, by rw [hf', hj]; simp [hfl], by omega, by rw [hback, List.length_set, hwl],
+            fun k hk => ?_, fun k hk => ?_, h₁, h₂⟩, by omega⟩
           · rw [hback, List.getElem?_set_ne (by omega)]; exact hrest k (by omega)
           · rw [hback]
             by_cases hki : k = i.val
@@ -419,14 +421,14 @@ theorem commit_engine_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (L
         refine (ret_succ i).bind fun j hj => ret_ok.2 ?_
         dsimp only
         obtain ⟨h₁, h₂⟩ := hpush none fills' hf' (fun r hr => by cases hr) (fun _ _ => hbe)
-        refine ⟨w, rfl, by rw [hf', hj]; simp [hfl], by omega, hwl, fun k hk => hrest k (by omega),
-          fun k hk => ?_, h₁, h₂⟩
+        refine ⟨⟨w, rfl, by rw [hf', hj]; simp [hfl], by omega, hwl, fun k hk => hrest k (by omega),
+          fun k hk => ?_, h₁, h₂⟩, by omega⟩
         by_cases hki : k = i.val
         · subst hki; exact hbd
         · exact hdone k (by omega)
     · simp only [(lt_len _ i).not.2 hi, if_false]
       have hin : i.val = G.prog.defs.val.length := by omega
-      refine ret_ok.2 ⟨w, fills, rfl, ?_, hF⟩
+      refine ret_ok.2 ⟨w, fills, rfl, ?_, hF, by omega⟩
       refine M.monoW (by rw [hwl]) fun j d t hd ht h hFr => ?_
       have hj := (List.getElem?_eq_some_iff.1 hd).1
       have hja : j < e.active.val.length := by rw [M.activeLen]; exact hj
@@ -455,7 +457,7 @@ theorem commit_engine_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (L
           | Table p xs a r => exact ⟨hF'.2.2.2, stable_updated _ _ _ _⟩
           | Let => exact hF'
           | Agg => exact hF'
-  rintro _ ⟨w, fills, rfl, hK, hF⟩
+  rintro _ ⟨w, fills, rfl, hK, hF, hfills⟩
   unfold engine.Engine.commit_loop1
   refine Ret.vec_loop G.prog.defs (fun n (e' : engine.Engine V R) =>
     (∃ v w f, e' = { e with rels := v, dirty := w, filled := f }) ∧
@@ -465,8 +467,8 @@ theorem commit_engine_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (L
   · rintro e₁ i hi ⟨⟨v, w, f, rfl⟩, hl, hM, hL₁⟩
     unfold engine.Engine.commit_loop1.body
     simp only [(lt_len _ i).2 hi, if_true]
-    refine (index_ret fills i).bind fun rows hrows => ?_
-    refine (commit_one_spec K I hR hG i hM hL₁ rows hrows
+    refine (index_ret fills i (by rw [hfills]; exact hi)).bind fun rows hrows => ?_
+    refine (commit_one_spec K I hR hG i hi (hl.trans hflen) hM hL₁ rows hrows
       fun d r hd hr => hF _ d r hd (by rw [hrows, hr])).bind ?_
     rintro e₂ ⟨⟨v', w', f', rfl⟩, hl₂, hM₂, hL₂⟩
     exact (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, ⟨_, _, _, rfl⟩, hl₂.trans hl, hM₂, hL₂⟩

@@ -174,7 +174,7 @@ theorem readback_defAr (hι : Typed S l)
       rw [hwd] at hw
       simp only [decide_eq_true_eq] at hw
       simp only [defBack]
-      rw [hA _ _ _ _ _ _ hd₀ ff hff, hwd, Option.getD_some, (liftList_some hgs).length_eq.symm,
+      rw [hA.1 _ _ _ _ _ _ hd₀ ff hff, hwd, Option.getD_some, (liftList_some hgs).length_eq.symm,
         hι _ _ (by rw [(u32_some hpp).1]; exact hwd)]
       omega
   · rw [h2]

@@ -34,9 +34,9 @@ theorem ret_add_u64 (a b : U64) : Ret (a + b) fun c => c.val = a.val + b.val := 
 def dutyOf (G : Setup R V) (q : engine.Obligation V R) : Ext.Duty G.S.voc :=
   ⟨(q.event, G.cells q.row), signOf q.cause, q.excuse.val, envVal q.env⟩
 
-/-- An obligation is about an event, with the right number of arguments. -/
+/-- An obligation is about an event, with the right number of arguments, and has an excuse of the program. -/
 def ObligationOk (G : Setup R V) (q : engine.Obligation V R) : Prop :=
-  IsEvent G q.event ∧ (G.cells q.row).length = G.ar q.event
+  IsEvent G q.event ∧ (G.cells q.row).length = G.ar q.event ∧ q.excuse.val < G.prog.excuses.val.length
 
 /-- The plans of the engine are the duties `Ω` due from the time `t₀` and the time-point
     `n₀` on.  The others do not matter any more. -/
@@ -158,6 +158,8 @@ structure RuleOk (G : Setup R V) (r : engine.Rule V) : Prop where
   clause : ClauseOk G.S r.trigger
   event : IsEvent G r.event
   args : (Terms.abs G.S r.args).length = G.ar r.event
+  reads : ReadsOk G.kinds G.kinds.length r.trigger
+  excuse : ∀ n i, r.when = .Delay n i ∨ r.when = .Next n i → i.val < G.prog.excuses.val.length
 
 /-- The state of the engine at a time-point at `τ`, when the semantics has done `x`. -/
 structure Full (G : Setup R V) (t₀ τ : ℕ) (last : Bool) (len : ℕ) (T : U32 → Set (ℕ × List V))
@@ -188,7 +190,7 @@ theorem apply_for_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : U32 → Set (
       let x' := upd last len now.val (signOf r.cause) r.event (Terms.abs G.S r.args) delay next exc
         {envVal env} x
       SameInput e y.2 ∧ Full G t₀ now.val last len T D y.2 x' ∧
-        (y.1 = false → x'.2 = x.2 ∧ y.2.dirty = e.dirty) := by
+        (y.1 = false → x'.2 = x.2 ∧ y.2.dirty = e.dirty) ∧ Grows y.1 e y.2 := by
   unfold engine.Engine.apply_for
   refine (terms_spec K hf env r.args _).bind ?_
   rintro ⟨b, args⟩ hb
@@ -198,7 +200,7 @@ theorem apply_for_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : U32 → Set (
     have hb : Paper.Term.evalList (Voc := G.S.voc) (envVal env) (Terms.abs G.S r.args) = none := hb
     dsimp only
     rw [upd_none _ _ _ _ _ _ _ _ _ _ _ (by rintro v rfl; exact hb)]
-    exact ⟨.refl e, h, fun _ => ⟨rfl, rfl⟩⟩
+    exact ⟨.refl e, h, fun _ => ⟨rfl, rfl⟩, by simp [Grows]⟩
   | true =>
     obtain ⟨l, hl, hv⟩ := hb
     have hv : args.val = l := by simpa using hv
@@ -227,31 +229,31 @@ theorem apply_for_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : U32 → Set (
     have hnow : Ret (engine.Engine.happen K I e G.prog r.cause r.event row) fun y =>
         let x' := Ext.happen (Voc := G.S.voc) (signOf r.cause) {(r.event, G.cells row)} x
         SameInput e y.2 ∧ Full G t₀ now.val last len T D y.2 x' ∧
-          (y.1 = false → x'.2 = x.2 ∧ y.2.dirty = e.dirty) := by
+          (y.1 = false → x'.2 = x.2 ∧ y.2.dirty = e.dirty) ∧ Grows y.1 e y.2 := by
       refine (happen_spec K I hR hG h.run r.cause hr.event row hlen).mono ?_
-      rintro ⟨b, e'⟩ ⟨⟨h₁, h₂, h₃, h₄, h₅, h₆⟩, h₇, h₈, h₉⟩
-      dsimp only at h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ ⊢
+      rintro ⟨b, e'⟩ ⟨⟨h₁, h₂, h₃, h₄, h₅, h₆⟩, h₇, h₈, h₉, h₁₀⟩
+      dsimp only at h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ ⊢
       cases hc : r.cause with
       | true =>
         rw [hc] at h₇ h₈
         refine ⟨⟨h₁, h₂⟩, ⟨h₇, by rw [h₃, h₄]; exact h.duties, h₆.trans h.last, by rw [h₅]; exact h.len⟩,
-          fun hb => ⟨?_, h₉ hb⟩⟩
+          fun hb => ⟨?_, h₉ hb⟩, h₁₀⟩
         have hin : (r.event, G.cells row) ∈ x.2.1 := h₈.1 hb
         show (x.2.1 ∪ {(r.event, G.cells row)}, x.2.2) = x.2
         rw [Set.union_eq_self_of_subset_right (by rintro _ rfl; exact hin)]
       | false =>
         rw [hc] at h₇ h₈
         refine ⟨⟨h₁, h₂⟩, ⟨h₇, by rw [h₃, h₄]; exact h.duties, h₆.trans h.last, by rw [h₅]; exact h.len⟩,
-          fun hb => ⟨?_, h₉ hb⟩⟩
+          fun hb => ⟨?_, h₉ hb⟩, h₁₀⟩
         have hin : (r.event, G.cells row) ∈ x.2.2 := h₈.1 hb
         show (x.2.1, x.2.2 ∪ {(r.event, G.cells row)}) = x.2
         rw [Set.union_eq_self_of_subset_right (by rintro _ rfl; exact hin)]
     -- planning a duty
-    have hobl : ∀ i : Usize, Ret (engine.obligation K I r row i env) fun q =>
+    have hobl : ∀ i : Usize, i.val < G.prog.excuses.val.length → Ret (engine.obligation K I r row i env) fun q =>
         dutyOf G q = ⟨(r.event, G.cells row), signOf r.cause, i.val, envVal env⟩ ∧ ObligationOk G q := by
-      intro i
+      intro i hi
       unfold engine.obligation
-      refine (env_copy_spec K env).bind fun env' he => ret_ok.2 ⟨?_, hr.event, hlen⟩
+      refine (env_copy_spec K env).bind fun env' he => ret_ok.2 ⟨?_, hr.event, hlen, hi⟩
       unfold dutyOf; rw [he]
     cases hw : r.when with
     | Now =>
@@ -278,14 +280,14 @@ theorem apply_for_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : U32 → Set (
                 (x.1 ∪ {(⟨(r.event, G.cells row), signOf r.cause, i.val, envVal env⟩, (.ts, now.val + n.val))}, x.2)) ∧
             (y.1 = false → (if last = true ∧ n.val = 0 then Ext.happen (Voc := G.S.voc) (signOf r.cause) {(r.event, G.cells row)} x else
                 (x.1 ∪ {(⟨(r.event, G.cells row), signOf r.cause, i.val, envVal env⟩, (.ts, now.val + n.val))}, x.2)).2 = x.2 ∧
-              y.2.dirty = e.dirty) := by
+              y.2.dirty = e.dirty) ∧ Grows y.1 e y.2 := by
         intro hne
         rw [if_neg hne]
         refine (ret_add_u64 now n).bind fun u hu => ?_
-        refine (hobl i).bind fun q hq => ?_
-        refine rgo rfl (ret_ok.2 ⟨⟨rfl, rfl⟩, ⟨⟨h.run.mid, h.run.caused, h.run.suppressed, h.run.events, h.run.lens, h.run.listed⟩,
+        refine (hobl i (hr.excuse n i (.inl hw))).bind fun q hq => ?_
+        refine rgo rfl (ret_ok.2 ⟨⟨rfl, rfl⟩, ⟨⟨h.run.mid, h.run.caused, h.run.suppressed, h.run.events, h.run.lens, h.run.listed, h.run.inRange⟩,
           ⟨?_, ?_, agenda_push_ok h.duties.timedOk hq.2, h.duties.countedOk⟩, h.last, h.len⟩,
-          fun _ => ⟨rfl, rfl⟩⟩)
+          fun _ => ⟨rfl, rfl⟩, by simp [Grows]⟩)
         · intro w o hw'
           rw [agenda_push, ← h.duties.timed w o hw', hq.1]
           refine or_congr_right ?_
@@ -317,10 +319,10 @@ theorem apply_for_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : U32 → Set (
       simp only [upd, hduty]
       refine (ret_add_u64 e.len n).bind fun u hu => ?_
       rw [h.len] at hu
-      refine (hobl i).bind fun q hq => ?_
-      refine rgo rfl (ret_ok.2 ⟨⟨rfl, rfl⟩, ⟨⟨h.run.mid, h.run.caused, h.run.suppressed, h.run.events, h.run.lens, h.run.listed⟩,
+      refine (hobl i (hr.excuse n i (.inr hw))).bind fun q hq => ?_
+      refine rgo rfl (ret_ok.2 ⟨⟨rfl, rfl⟩, ⟨⟨h.run.mid, h.run.caused, h.run.suppressed, h.run.events, h.run.lens, h.run.listed, h.run.inRange⟩,
         ⟨?_, ?_, h.duties.timedOk, agenda_push_ok h.duties.countedOk hq.2⟩, h.last, h.len⟩,
-        fun _ => ⟨trivial, rfl⟩⟩)
+        fun _ => ⟨trivial, rfl⟩, by simp [Grows]⟩)
       · intro w o hw'
         rw [← h.duties.timed w o hw']
         constructor
@@ -403,19 +405,19 @@ theorem apply_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.
     Ret (engine.Engine.apply K I J e G.prog funs now r) fun y =>
       let x' := Ext.Update X last len T now.val D it x
       SameInput e y.2 ∧ Full G t₀ now.val last len T D y.2 x' ∧ Clean G y.2 ∧
-        (y.1 = false → x'.2 = x.2) := by
+        (y.1 = false → x'.2 = x.2) ∧ Grows y.1 e y.2 := by
   cases it with
   | rule ℓ α p ts delay next c =>
     obtain ⟨rfl, rfl, rfl, hwhen, hcl⟩ := hit
     have hrels := h.run.mid.relsOk hG
     have hint := interp_eq hG hX h.run.mid hc (hD.events h.run.events)
     unfold engine.Engine.apply
-    refine (clause_spec K I hR hf hrels r.trigger hr.clause).bind fun envs henvs => ?_
+    refine (clause_spec K I hR hf hrels r.trigger hr.clause (hr.reads.rels h.run.mid.kinds)).bind fun envs henvs => ?_
     refine Ret.bind (p := fun y : engine.Engine V R × Bool =>
       let x' := Ext.Update X last len T now.val D
         (.rule ℓ (signOf r.cause) r.event (Terms.abs G.S r.args) delay next c) x
       SameInput e y.1 ∧ Full G t₀ now.val last len T D y.1 x' ∧
-        (y.2 = false → x'.2 = x.2 ∧ y.1.dirty = e.dirty)) ?_ ?_
+        (y.2 = false → x'.2 = x.2 ∧ y.1.dirty = e.dirty) ∧ Grows y.2 e y.1) ?_ ?_
     · unfold engine.Engine.apply_loop
       have hupd : Ext.Update X last len T now.val D
           (.rule ℓ (signOf r.cause) r.event (Terms.abs G.S r.args) delay next c) x =
@@ -431,16 +433,17 @@ theorem apply_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.
             (X.excuse (.rule ℓ (signOf r.cause) r.event (Terms.abs G.S r.args) delay next c))
             {v | InVals (envs.val.take y.2.2.val) v} x
         y.2.2.val ≤ envs.val.length ∧ SameInput e y.1 ∧ Full G t₀ now.val last len T D y.1 x' ∧
-          (y.2.1 = false → x'.2 = x.2 ∧ y.1.dirty = e.dirty)) _ ?_ ?_
-      · rintro ⟨e₁, b, i⟩ ⟨hi, hS, hF, hb⟩
-        dsimp only at hi hS hF hb
+          (y.2.1 = false → x'.2 = x.2 ∧ y.1.dirty = e.dirty) ∧ Grows y.2.1 e y.1)
+        (fun y => envs.val.length - y.2.2.val) _ ?_ ?_
+      · rintro ⟨e₁, b, i⟩ ⟨hi, hS, hF, hb, hgr⟩
+        dsimp only at hi hS hF hb hgr
         unfold engine.Engine.apply_loop.body
         by_cases hlt : i.val < envs.val.length
         · simp only [(lt_len _ i).2 hlt, if_true]
           refine rgo (index_eq _ i hlt) ?_
           refine (apply_for_spec K I J hR hf hG now hF r hr envs.val[i.val] hwhen).bind ?_
-          rintro ⟨b₂, e₂⟩ ⟨hS₂, hF₂, hb₂⟩
-          dsimp only at hS₂ hF₂ hb₂
+          rintro ⟨b₂, e₂⟩ ⟨hS₂, hF₂, hb₂, hgr₂⟩
+          dsimp only at hS₂ hF₂ hb₂ hgr₂
           have hset : {v | InVals (envs.val.take (i.val + 1)) v} =
               {v | InVals (envs.val.take i.val) v} ∪ {envVal envs.val[i.val]} := by
             ext v
@@ -460,27 +463,27 @@ theorem apply_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.
           refine (ret_succ i).bind fun j hj => ret_ok.2 ?_
           dsimp only
           rw [hj]
-          refine ⟨by omega, hS.trans hS₂, hF₂, fun hbb => ?_⟩
+          refine ⟨⟨by omega, hS.trans hS₂, hF₂, fun hbb => ?_, hgr.trans hgr₂⟩, by omega⟩
           rw [Bool.or_eq_false_iff] at hbb
           exact ⟨(hb₂ hbb.2).1.trans (hb hbb.1).1, (hb₂ hbb.2).2.trans (hb hbb.1).2⟩
         · simp only [(lt_len _ i).not.2 hlt, if_false]
           rw [List.take_of_length_le (by omega)] at hF hb
-          exact ret_ok.2 ⟨hS, hF, hb⟩
+          exact ret_ok.2 ⟨hS, hF, hb, hgr⟩
       · dsimp only
         rw [upd_none _ _ _ _ _ _ _ _ _ _ _ (by rintro v ⟨e, he, _⟩; simp at he)]
-        exact ⟨by simp, .refl e, h, fun _ => ⟨rfl, rfl⟩⟩
-    · rintro ⟨e₁, b⟩ ⟨hS, hF, hb⟩
-      dsimp only at hS hF hb
+        exact ⟨by simp, .refl e, h, fun _ => ⟨rfl, rfl⟩, by simp [Grows]⟩
+    · rintro ⟨e₁, b⟩ ⟨hS, hF, hb, hgr⟩
+      dsimp only at hS hF hb hgr
       refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
       · refine (refresh_spec K I J hR hf hG hF.run.mid).bind ?_
         rintro e₂ ⟨⟨rels, dirty, active, live, rfl⟩, hM₂, hc₂⟩
-        refine ret_ok.2 ⟨hS.trans ⟨rfl, rfl⟩, ⟨⟨hM₂, hF.run.caused, hF.run.suppressed, hF.run.events, hF.run.lens, hF.run.listed⟩,
-          hF.duties, hF.last, hF.len⟩, hc₂, fun hbf => ?_⟩
+        refine ret_ok.2 ⟨hS.trans ⟨rfl, rfl⟩, ⟨⟨hM₂, hF.run.caused, hF.run.suppressed, hF.run.events, hF.run.lens, hF.run.listed, hF.run.inRange⟩,
+          hF.duties, hF.last, hF.len⟩, hc₂, fun hbf => ?_, hgr⟩
         have hbf : b = false := hbf
         have hbt : b = true := hbt
         rw [hbf] at hbt; cases hbt
       · have hbf : b = false := by simpa using hbf
-        refine ret_ok.2 ⟨hS, hF, ?_, fun _ => (hb hbf).1⟩
+        refine ret_ok.2 ⟨hS, hF, ?_, fun _ => (hb hbf).1, hgr⟩
         intro j d hd hnl; show e₁.dirty.val[j]? ≠ _; rw [(hb hbf).2]; exact hc j d hd hnl
   | _ => exact hit.elim
 
@@ -492,15 +495,16 @@ theorem pass_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.v
     Ret (engine.Engine.pass K I J e G.prog funs now s) fun y =>
       let x' := Ext.pass X last len rs T now.val D x
       SameInput e y.2 ∧ Full G t₀ now.val last len T D y.2 x' ∧ Clean G y.2 ∧
-        (y.1 = false → x'.2 = x.2) := by
+        (y.1 = false → x'.2 = x.2) ∧ Grows y.1 e y.2 := by
   have hlen := hrs.length_eq
   unfold engine.Engine.pass engine.Engine.pass_loop
   refine Ret.loop (fun y : engine.Engine V R × Bool × Usize =>
     let x' := Ext.pass X last len (rs.take y.2.2.val) T now.val D x
     y.2.2.val ≤ s.rules.val.length ∧ SameInput e y.1 ∧ Full G t₀ now.val last len T D y.1 x' ∧
-      Clean G y.1 ∧ (y.2.1 = false → x'.2 = x.2)) _ ?_ ?_
-  · rintro ⟨e₁, b, i⟩ ⟨hi, hS, hF, hc₁, hb⟩
-    dsimp only at hi hS hF hb hc₁
+      Clean G y.1 ∧ (y.2.1 = false → x'.2 = x.2) ∧ Grows y.2.1 e y.1)
+    (fun y => s.rules.val.length - y.2.2.val) _ ?_ ?_
+  · rintro ⟨e₁, b, i⟩ ⟨hi, hS, hF, hc₁, hb, hgr⟩
+    dsimp only at hi hS hF hb hc₁ hgr
     unfold engine.Engine.pass_loop.body
     by_cases hlt : i.val < s.rules.val.length
     · simp only [(lt_len _ i).2 hlt, if_true]
@@ -508,8 +512,8 @@ theorem pass_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.v
       have hlt' : i.val < rs.length := by rw [← hlen]; exact hlt
       refine (apply_spec K I J hR hf hG hX hD now hF hc₁ _ (hs _ (List.getElem_mem hlt))
         (it := rs[i.val]) (hrs.get hlt hlt')).bind ?_
-      rintro ⟨b₂, e₂⟩ ⟨hS₂, hF₂, hc₂, hb₂⟩
-      dsimp only at hS₂ hF₂ hb₂ hc₂
+      rintro ⟨b₂, e₂⟩ ⟨hS₂, hF₂, hc₂, hb₂, hgr₂⟩
+      dsimp only at hS₂ hF₂ hb₂ hc₂ hgr₂
       have hstep : Ext.pass X last len (rs.take (i.val + 1)) T now.val D x =
           Ext.Update X last len T now.val D rs[i.val] (Ext.pass X last len (rs.take i.val) T now.val D x) := by
         unfold Ext.pass
@@ -521,13 +525,13 @@ theorem pass_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.v
       refine (ret_succ i).bind fun j hj => ret_ok.2 ?_
       dsimp only
       rw [hj]
-      refine ⟨by omega, hS.trans hS₂, hF₂, hc₂, fun hbb => ?_⟩
+      refine ⟨⟨by omega, hS.trans hS₂, hF₂, hc₂, fun hbb => ?_, hgr.trans hgr₂⟩, by omega⟩
       rw [Bool.or_eq_false_iff] at hbb
       exact (hb₂ hbb.2).trans (hb hbb.1)
     · simp only [(lt_len _ i).not.2 hlt, if_false]
       rw [List.take_of_length_le (by omega)] at hF hb
-      exact ret_ok.2 ⟨hS, hF, hc₁, hb⟩
-  · exact ⟨by simp, .refl e, h, hc, fun _ => rfl⟩
+      exact ret_ok.2 ⟨hS, hF, hc₁, hb, hgr⟩
+  · exact ⟨by simp, .refl e, h, hc, fun _ => rfl, by simp [Grows]⟩
 
 /-- `s'` is the section `s` in the semantics. -/
 def SectionIs (S : Sem V) (X : Ext.XProgram S.voc) (s : engine.Section V)
@@ -546,12 +550,13 @@ theorem run_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.vo
   set f := Ext.pass X last len s'.2 T now.val D with hfdef
   unfold engine.Engine.run
   refine (pass_spec K I J hR hf hG hX hD now h hc s hs hrs).bind ?_
-  rintro ⟨b, e₁⟩ ⟨hS, hF, hc₁, hb⟩
+  rintro ⟨b, e₁⟩ ⟨hS, hF, hc₁, hb, _⟩
   dsimp only at hS hF hc₁ hb
   unfold engine.Engine.run_loop
   refine Ret.loop (fun y : engine.Engine V R × Bool => ∃ j, SameInput e y.1 ∧
     Full G t₀ now.val last len T D y.1 (f^[j + 1] x) ∧ Clean G y.1 ∧
-    (y.2 = false → (f (f^[j] x)).2 = (f^[j] x).2) ∧ (s.fixpoint = false → j = 0)) _ ?_
+    (y.2 = false → (f (f^[j] x)).2 = (f^[j] x).2) ∧ (s.fixpoint = false → j = 0))
+    (fun y => 2 * (Usize.max - y.1.eventful.val.length) + if y.2 then 1 else 0) _ ?_
     ⟨0, hS, hF, hc₁, hb, fun _ => rfl⟩
   rintro ⟨e₂, b₂⟩ ⟨j, hS₂, hF₂, hc₂, hb₂, hj⟩
   dsimp only at hS₂ hF₂ hc₂ hb₂ hj
@@ -564,9 +569,17 @@ theorem run_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.vo
   refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
   · refine rgo_if (fun hfx => ?_) (fun hfx => ?_)
     · refine (pass_spec K I J hR hf hG hX hD now hF₂ hc₂ s hs hrs).bind ?_
-      rintro ⟨b₃, e₃⟩ ⟨hS₃, hF₃, hc₃, hb₃⟩
-      dsimp only at hS₃ hF₃ hc₃ hb₃
-      refine ret_ok.2 ⟨j + 1, hS₂.trans hS₃, ?_, hc₃, hb₃, fun h => by rw [hfx] at h; cases h⟩
+      rintro ⟨b₃, e₃⟩ ⟨hS₃, hF₃, hc₃, hb₃, hgr⟩
+      dsimp only at hS₃ hF₃ hc₃ hb₃ hgr
+      -- something happened in the last pass; if in this one too, there is another event, and at most `Usize.max` fit
+      have hmax := e₃.eventful.property
+      have hbt : b₂ = true := hbt
+      refine ret_ok.2 ⟨⟨j + 1, hS₂.trans hS₃, ?_, hc₃, hb₃, fun h => by rw [hfx] at h; cases h⟩, by
+        have h₁ : e₃.eventful.val.length ≤ Usize.max := hmax
+        unfold Grows at hgr
+        dsimp only
+        rw [hbt]
+        cases b₃ <;> simp at hgr ⊢ <;> omega⟩
       rw [Function.iterate_succ_apply']; exact hF₃
     · exact ret_ok.2 ⟨_, honce (by simpa using hfx), hS₂, hF₂, hc₂⟩
   · have hbf : b₂ = false := by simpa using hbf

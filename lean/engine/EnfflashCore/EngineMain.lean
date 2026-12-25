@@ -91,18 +91,19 @@ theorem saturate_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G
     Ret (engine.Engine.saturate K I J e G.prog funs now events due) fun e' => ∃ s' C N,
       Ext.Saturate X last len T Ω now.val D (dutiesOf G due.val) = some (s', C, N) ∧
       StateIs G t₀ now.val (len + 1) s' e' ∧ evSet G.cells e'.caused.val = C ∧
-      evSet G.cells e'.suppressed.val = N := by
+      evSet G.cells e'.suppressed.val = N ∧
+      evSet G.cells e'.input.val = evsOf G.cells events.val := by
   unfold engine.Engine.saturate
   refine (forget_events_spec K I hR hG hI).bind ?_
   rintro e₁ ⟨hS₁, hI₁, hin₁, hca₁, hsu₁⟩
-  refine (prepare_spec K I hR hG hI₁.rest hI₁.liveOk).bind ?_
+  refine (prepare_spec K I hR hG hI₁.filledLen hI₁.rest hI₁.liveOk).bind ?_
   rintro e₂ ⟨⟨v, w, rfl⟩, hM₂⟩
   have hrun : Run G now.val T (evSet G.cells e₁.input.val) { e₁ with rels := v, dirty := w } ∅ ∅ := by
-    refine ⟨hM₂.congrE fun p _ => ?_, hca₁, hsu₁, fun x hx => by simp at hx, hI₁.lens.2, fun x hx => ?_⟩
+    refine ⟨hM₂.congrE fun p _ => ?_, hca₁, hsu₁, fun x hx => by simp at hx, hI₁.lens.2, fun x hx => ?_, hI₁.inRange⟩
     · rw [hin₁]; ext l; simp [evRows]
     · have hx : x ∈ evSet G.cells e₁.input.val ∪ ∅ ∪ ∅ := hx
       rw [hin₁] at hx; simp at hx
-  refine (receive_spec K I hR hG hrun events hD.given).bind ?_
+  refine (receive_spec K I hR hG hrun (by exact hI₁.lens.1) events hD.given).bind ?_
   rintro e₃ ⟨hS₃, hl₃, hin₃, hM₃⟩
   have hin₃ : evSet G.cells e₃.input.val = evsOf G.cells events.val := by
     rw [hin₃]; dsimp only; rw [hin₁, Set.empty_union]
@@ -114,7 +115,7 @@ theorem saturate_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G
   -- the state of the semantics after fulfilling the duties
   have hfull : Full G t₀ now.val last len T D { e₄ with rels := v₅, dirty := w₅, active := a₅, live := l₅ }
       (Ω, duEvents .plus (dutiesOf G due.val), duEvents .minus (dutiesOf G due.val)) := by
-    refine ⟨⟨hM₅, hM₄.caused, hM₄.suppressed, hM₄.events, hM₄.lens, hM₄.listed⟩, ?_, ?_, ?_⟩
+    refine ⟨⟨hM₅, hM₄.caused, hM₄.suppressed, hM₄.events, hM₄.lens, hM₄.listed, hM₄.inRange⟩, ?_, ?_, ?_⟩
     · dsimp only
       rw [hS₄.2.2.1, hS₄.2.2.2.1, hS₃.2.1, hS₃.2.2.1, hS₁.2.1, hS₁.2.2.1]; exact hΩ
     · dsimp only
@@ -124,18 +125,21 @@ theorem saturate_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G
   refine (sections_spec K I J hR hf hG hX hD.ok now hfull hc₅).bind ?_
   rintro _ ⟨e₆, x, rfl, hx, hS₆, hF, hc₆⟩
   have hint := interp_eq hG hX.defs hF.run.mid hc₆ (hD.ok.events hF.run.events)
-  refine (commit_engine_spec K I hR hG J hf hF.run.mid hc₆).bind ?_
+  have hfl₆ : e₆.filled.val.length = G.prog.defs.val.length := by
+    rw [hS₆.2]; dsimp only
+    rw [hS₄.2.1, hS₃.1]; exact hI₁.filledLen
+  refine (commit_engine_spec K I hR hG J hf hF.run.mid hc₆ hfl₆).bind ?_
   rintro e₇ ⟨⟨v₇, w₇, f₇, rfl⟩, hl₇, hL₇, hrest⟩
   refine (ret_add_u64 e₆.len 1#u64).bind fun l hl => ret_ok.2 ?_
   refine ⟨⟨Ext.commit X T now.val D x.2.1 x.2.2, x.1⟩, x.2.1, x.2.2, ?_, ⟨⟨evRows D x.2.2 x.2.1, ?_⟩, ?_, ?_⟩,
-    hF.run.caused, hF.run.suppressed⟩
+    hF.run.caused, hF.run.suppressed, by dsimp only; rw [hS₆.1.trans hS₄.1]; exact hin₃⟩
   · unfold Ext.Saturate
     have hx : Ext.runSections X last len T now.val D X.prog.sections
         (Ω, {e | ∃ o ∈ dutiesOf G due.val, o.sign = .plus ∧ o.event = e},
           {e | ∃ o ∈ dutiesOf G due.val, o.sign = .minus ∧ o.event = e}) = some x := hx
     rw [hx]; rfl
   · have hin₆ : e₆.input = e₃.input := hS₆.1.trans hS₄.1
-    refine ⟨hrest _ ?_, ?_, ?_, ?_, ?_, ?_, hL₇⟩
+    refine ⟨hrest _ ?_, ?_, ?_, ?_, hl₇.trans hfl₆, ?_, hF.run.inRange, hL₇⟩
     · intro d hd
       show Ext.commit X T now.val D x.2.1 x.2.2 (defName d) = _
       rw [commit_defs hX.defs T now.val D x.2.1 x.2.2 d hd, ← hint]
@@ -153,9 +157,6 @@ theorem saturate_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G
     · dsimp only
       rw [hin₆]
       exact ⟨hl₃.trans hI₁.lens.1, hF.run.lens⟩
-    · refine hl₇.trans ?_
-      rw [hS₆.2]; dsimp only
-      rw [hS₄.2.1, hS₃.1]; exact hI₁.filledLen
     · dsimp only
       rw [hF.run.caused, hF.run.suppressed]; exact hF.run.listed
   · exact hF.duties
@@ -208,7 +209,7 @@ theorem advance_idle {τ : ℕ} {T : Paper.Tables G.S.voc} {E : U32 → Set (Lis
       (∃ v w, e' = { e with rels := v, dirty := w }) ∧ Idle G now.val T E e' := by
   refine (advance_all_spec K I hR hG hτ h.rest h.liveOk).mono ?_
   rintro _ ⟨⟨v, w, rfl⟩, hM, hL⟩
-  exact ⟨⟨_, _, rfl⟩, hM, h.events, h.known, h.lens, h.filledLen, h.listed, hL⟩
+  exact ⟨⟨_, _, rfl⟩, hM, h.events, h.known, h.lens, h.filledLen, h.listed, h.inRange, hL⟩
 
 /-- **`react` is `μ`.**  If the engine is in the state `s`, then after reacting to a
     time-point at `now` with the events `D`, if it returns at all, it is in the state that `μ`
@@ -218,7 +219,8 @@ theorem react_spec {t₀ τ len : ℕ} {s : Ext.XState G.S.voc} {e : engine.Engi
     {D : Set (U32 × List V)} {events : alloc.vec.Vec (U32 × R)} (hD : InputIs G D events) :
     Ret (engine.Engine.react K I J e G.prog funs now events) fun e' => ∃ s' C N,
       Ext.mu X s len now.val D = some (s', C, N) ∧ StateIs G now.val now.val (len + 1) s' e' ∧
-      evSet G.cells e'.caused.val = C ∧ evSet G.cells e'.suppressed.val = N := by
+      evSet G.cells e'.caused.val = C ∧ evSet G.cells e'.suppressed.val = N ∧
+      evSet G.cells e'.input.val = evsOf G.cells events.val := by
   obtain ⟨⟨E, hI⟩, hΩ, hl⟩ := h
   subst hl
   unfold engine.Engine.react
@@ -233,10 +235,10 @@ theorem react_spec {t₀ τ len : ℕ} {s : Ext.XState G.S.voc} {e : engine.Engi
   refine (required_spec K I J hR hf hG hX.defs hX.excuses (e := e₀) hI₁.rest due hok).bind ?_
   rintro due' ⟨hO, hok'⟩
   refine (saturate_spec K I J hR hf hG hX (e := { e₀ with last := false }) (Ω := s.Ω) now
-    ⟨hI₁.rest, hI₁.events, hI₁.known, hI₁.lens, hI₁.filledLen, hI₁.listed, hI₁.liveOk⟩
+    ⟨hI₁.rest, hI₁.events, hI₁.known, hI₁.lens, hI₁.filledLen, hI₁.listed, hI₁.inRange, hI₁.liveOk⟩
     (hΩ.takeCounted.later ht (le_refl _)) rfl rfl hD due' hok').mono ?_
-  rintro e' ⟨s', C, N, hs, hst, hC, hN⟩
-  refine ⟨s', C, N, ?_, hst, hC, hN⟩
+  rintro e' ⟨s', C, N, hs, hst, hC, hN, hin⟩
+  refine ⟨s', C, N, ?_, hst, hC, hN, hin⟩
   unfold Ext.mu
   rw [hO, needed_required (k := (.tp, e.len.val))] at hs
   · exact hs
@@ -261,16 +263,17 @@ theorem act_go_spec {t₀ : ℕ} {s : Ext.XState G.S.voc} {E : U32 → Set (List
       ok (true, self2)) fun y => y.1 = true ∧ ∃ s' C N,
         Ext.nu X s e.len.val now.val D = some (s', some (C, N)) ∧
         StateIs G t₀ now.val (e.len.val + 1) s' y.2 ∧
-        evSet G.cells y.2.caused.val = C ∧ evSet G.cells y.2.suppressed.val = N := by
+        evSet G.cells y.2.caused.val = C ∧ evSet G.cells y.2.suppressed.val = N ∧
+        evSet G.cells y.2.input.val = evsOf G.cells events.val := by
   refine (required_spec K I J hR hf hG hX.defs hX.excuses hI.rest next hnext').bind ?_
   rintro next₁ ⟨hO, hok⟩
   refine (append_spec K I required next₁ hreq' hok).bind ?_
   rintro ⟨all, _⟩ ⟨hall, hallok⟩
   dsimp only at hall hallok
   refine (saturate_spec K I J hR hf hG hX (e := { e with last := true }) (Ω := s.Ω) now
-    ⟨hI.rest, hI.events, hI.known, hI.lens, hI.filledLen, hI.listed, hI.liveOk⟩ hΩ rfl rfl hD all hallok).bind ?_
-  rintro e' ⟨s', C, N, hs, hst, hC, hN⟩
-  refine ret_ok.2 ⟨rfl, s', C, N, ?_, hst, hC, hN⟩
+    ⟨hI.rest, hI.events, hI.known, hI.lens, hI.filledLen, hI.listed, hI.inRange, hI.liveOk⟩ hΩ rfl rfl hD all hallok).bind ?_
+  rintro e' ⟨s', C, N, hs, hst, hC, hN, hin⟩
+  refine ret_ok.2 ⟨rfl, s', C, N, ?_, hst, hC, hN, hin⟩
   rw [hall, hO, hreq, needed_required hnext] at hs
   unfold Ext.nu
   rw [if_neg hne]
@@ -308,7 +311,8 @@ theorem act_spec {t₀ τ len : ℕ} {s : Ext.XState G.S.voc} {e : engine.Engine
         ∃ τ' ≤ now.val, StateIs G (now.val + 1) τ' len s y.2) ∨
       (y.1 = true ∧ ∃ s' C N, Ext.nu X s len now.val D = some (s', some (C, N)) ∧
         StateIs G (now.val + 1) now.val (len + 1) s' y.2 ∧
-        evSet G.cells y.2.caused.val = C ∧ evSet G.cells y.2.suppressed.val = N) := by
+        evSet G.cells y.2.caused.val = C ∧ evSet G.cells y.2.suppressed.val = N ∧
+        evSet G.cells y.2.input.val = evsOf G.cells events.val) := by
   obtain ⟨⟨E, hI⟩, hΩ, hl⟩ := h
   subst hl
   unfold engine.Engine.act
@@ -348,7 +352,7 @@ theorem act_spec {t₀ τ len : ℕ} {s : Ext.XState G.S.voc} {e : engine.Engine
     intro k post hk
     refine (advance_idle K I J hR hf hG hX (e := { e with
       timed := Function.update e.timed now [], counted := Function.update e.counted e.len [] })
-      ⟨hI.rest, hI.events, hI.known, hI.lens, hI.filledLen, hI.listed, hI.liveOk⟩ hτ).bind ?_
+      ⟨hI.rest, hI.events, hI.known, hI.lens, hI.filledLen, hI.listed, hI.inRange, hI.liveOk⟩ hτ).bind ?_
     rintro _ ⟨⟨v, w, rfl⟩, hI₁⟩
     refine (required_spec K I J hR hf hG hX.defs hX.excuses hI₁.rest due hdok).bind ?_
     rintro required ⟨hO, hok⟩
@@ -367,7 +371,8 @@ theorem act_spec {t₀ τ len : ℕ} {s : Ext.XState G.S.voc} {e : engine.Engine
         ok (true, self2)) fun y => y.1 = true ∧ ∃ s' C N,
           Ext.nu X s e.len.val now.val D = some (s', some (C, N)) ∧
           StateIs G (now.val + 1) now.val (e.len.val + 1) s' y.2 ∧
-          evSet G.cells y.2.caused.val = C ∧ evSet G.cells y.2.suppressed.val = N) := by
+          evSet G.cells y.2.caused.val = C ∧ evSet G.cells y.2.suppressed.val = N ∧
+        evSet G.cells y.2.input.val = evsOf G.cells events.val) := by
     intro e₁ required hI₁ hl₁ ht₁ hc₁ hreq hrok
     have hcond : (Ext.required X s now.val (.ts, now.val) = ∅ ∧
         {o | (o, (Paper.DKind.tp, e.len.val)) ∈ s.Ω} = ∅) ↔ required.val = [] ∧ next.val = [] := by
@@ -402,7 +407,8 @@ theorem act_spec {t₀ τ len : ℕ} {s : Ext.XState G.S.voc} {e : engine.Engine
           ∃ τ' ≤ now.val, StateIs G (now.val + 1) τ' e.len.val s y.2) ∨
         (y.1 = true ∧ ∃ s' C N, Ext.nu X s e.len.val now.val D = some (s', some (C, N)) ∧
           StateIs G (now.val + 1) now.val (e.len.val + 1) s' y.2 ∧
-          evSet G.cells y.2.caused.val = C ∧ evSet G.cells y.2.suppressed.val = N) := by
+          evSet G.cells y.2.caused.val = C ∧ evSet G.cells y.2.suppressed.val = N ∧
+        evSet G.cells y.2.input.val = evsOf G.cells events.val) := by
     intro e₁ required hI₁ hl₁ ht₁ hc₁ hreq hrok
     obtain ⟨g₁, g₂⟩ := hrest e₁ required hI₁ hl₁ ht₁ hc₁ hreq hrok
     refine rgo_if (fun h₁ => ?_) (fun h₁ => ?_)
@@ -416,7 +422,7 @@ theorem act_spec {t₀ τ len : ℕ} {s : Ext.XState G.S.voc} {e : engine.Engine
     · -- no effect is due
       have hd := (vec_len_zero _).1 h₁
       have hn := (vec_len_zero _).1 h₂
-      refine ret_ok.2 (Or.inl ⟨rfl, ?_, τ, hτ, ⟨E, hI.rest, hI.events, hI.known, hI.lens, hI.filledLen, hI.listed, hI.liveOk⟩,
+      refine ret_ok.2 (Or.inl ⟨rfl, ?_, τ, hτ, ⟨E, hI.rest, hI.events, hI.known, hI.lens, hI.filledLen, hI.listed, hI.inRange, hI.liveOk⟩,
         hΩ₀ hn, rfl⟩)
       unfold Ext.nu
       rw [if_pos]

@@ -12,7 +12,6 @@ namespace EnfflashCore
 open Aeneas Aeneas.Std Result ControlFlow
 open enfflash_core enfflash_core.eval enfflash_core.table
 open Classical
-open Lean.Order (admissible admissible_pi admissible_apply)
 
 variable {R V F : Type} {S : Sem V}
 
@@ -92,6 +91,30 @@ theorem clauseSem_filter (RI : Paper.Interpretation S.voc) (c : eval.Clause V)
     clauseSem RI c = Paper.Clause.sem RI (.filter (Filter.abs S c.filter)) := by
   unfold clauseSem; rw [if_pos h]; rfl
 
+/-! ### What clauses read -/
+
+def freads : eval.Filter V → Set U32
+  | .True => ∅
+  | .False => ∅
+  | .Pred p _ => {p}
+  | .And f g => freads f ∪ freads g
+  | .Or f g => freads f ∪ freads g
+  | .Not f => freads f
+
+def creads (c : eval.Clause V) : Set U32 :=
+  {p | (∃ κ ∈ c.guards.val, ∃ args, eval.Atom.Pred p args ∈ κ.val) ∨ p ∈ freads c.filter}
+
+/-- `p` is the number of a table. -/
+def IsRows (rels : List (Relation V R)) (p : U32) : Prop := ∃ t, rels[p.val]? = some (.Rows t)
+
+/-- The guards of `c` read tables, and its filter relations with numbers below `n`. -/
+structure ReadsOk (rels : List (Relation V R)) (n : ℕ) (c : eval.Clause V) : Prop where
+  guards : ∀ κ ∈ c.guards.val, ∀ p args, eval.Atom.Pred p args ∈ κ.val → IsRows rels p
+  filter : ∀ p ∈ freads c.filter, p.val < n
+
+theorem IsRows.lt {rels : List (Relation V R)} {p : U32} (h : IsRows rels p) : p.val < rels.length :=
+  (List.getElem?_eq_some_iff.1 h.choose_spec).1
+
 /-! ### Relations -/
 
 /-- The variables of the guards of `κ`. -/
@@ -116,13 +139,13 @@ def Sat (RI : Paper.Interpretation S.voc) (E : Val V) (c : eval.Clause V) : Prop
 def testRows (RI : Paper.Interpretation S.voc) (params : List (eval.Arg V)) (c : eval.Clause V) :
     Set (List V) := {row | ∃ E, Binds (fun _ => none) params row E ∧ Sat RI E c}
 
-/-- `rels` represents the interpretation `RI`. -/
+/-- `rels` represents the interpretation `RI`, and its filter lets read earlier relations. -/
 def RelsOk (cells : R → List V) (rels : List (Relation V R)) (RI : Paper.Interpretation S.voc) :
     Prop :=
   ∀ (p : U32) r, rels[p.val]? = some r → match r with
     | .Rows t => ∃ (Sf : Finset R) (seen : List (Set R)), RowsOk cells t Sf seen ∧
         RI p = cells '' ↑Sf
-    | .Test params c => RI p = testRows RI params.val c
+    | .Test params c => RI p = testRows RI params.val c ∧ ReadsOk rels p.val c
     | .Check f => RI p = S.test f
 
 /-- Rows are determined by their values, and can be made from any. -/
@@ -152,15 +175,10 @@ theorem cast_val (p : U32) : (UScalar.cast .Usize p).val = p.val := by
     · rw [h]; norm_num
   exact Nat.mod_eq_of_lt (by omega)
 
-theorem index_ret {α : Type} (v : alloc.vec.Vec α) (i : Usize) :
+theorem index_ret {α : Type} (v : alloc.vec.Vec α) (i : Usize) (h : i.val < v.val.length) :
     Ret (alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice α) v i) fun x =>
       v.val[i.val]? = some x := by
-  by_cases h : i.val < v.val.length
-  · rw [index_eq v i h]; exact ret_ok.2 (List.getElem?_eq_getElem h)
-  · rw [alloc.vec.Vec.index_slice_index]
-    unfold alloc.vec.Vec.index_usize
-    have : v[i.val]? = none := by simpa using h
-    rw [this]; exact ret_fail
+  rw [index_eq v i h]; exact ret_ok.2 (List.getElem?_eq_getElem h)
 
 section
 variable (K : coll.Key V) (I : coll.Tuple R V) {cells : R → List V} (hR : Rowlike I cells)
@@ -168,19 +186,20 @@ variable (K : coll.Key V) (I : coll.Tuple R V) {cells : R → List V} (hR : Rowl
   (hrels : RelsOk cells rels.val RI)
 include hR hrels
 
-theorem extend_spec (e : Env V) (γ : eval.Atom V) (out : alloc.vec.Vec (Env V)) :
+theorem extend_spec (e : Env V) (γ : eval.Atom V) (hγ : ∀ p args, γ = .Pred p args → IsRows rels.val p) (out : alloc.vec.Vec (Env V)) :
     Ret (extend K I rels e γ out) fun out' => ∀ E', InVals out'.val E' ↔
       InVals out.val E' ∨ E' ∈ extensions S (envVal e) ((Atom.abs S γ).sem RI) := by
   unfold extend
   cases γ with
   | Pred p args =>
     refine rgo (x := UScalar.cast .Usize p) rfl ?_
-    refine (index_ret rels _).bind fun r hr => ?_
+    obtain ⟨t₀, ht₀⟩ := hγ p args rfl
+    refine (index_ret rels _ (by rw [cast_val]; exact (hγ p args rfl).lt)).bind fun r hr => ?_
     rw [cast_val] at hr
     have hp := hrels p r hr
     cases r with
-    | Test params c => exact ret_fail
-    | Check f => exact ret_fail
+    | Test params c => rw [ht₀] at hr; cases hr
+    | Check f => rw [ht₀] at hr; cases hr
     | Rows t =>
       obtain ⟨Sf, seen, hT, hRI⟩ := hp
       refine (constraints_spec K e args).bind fun cs hcs => ?_
@@ -223,7 +242,8 @@ theorem extend_spec (e : Env V) (γ : eval.Atom V) (out : alloc.vec.Vec (Env V))
         rw [h, inVals_append, ← ho]
         simp [InVals]
 
-theorem join_spec (e : Env V) (κ : alloc.vec.Vec (eval.Atom V)) :
+theorem join_spec (e : Env V) (κ : alloc.vec.Vec (eval.Atom V))
+    (hκ : ∀ p args, eval.Atom.Pred p args ∈ κ.val → IsRows rels.val p) :
     Ret (join K I rels e κ) fun out => ∀ E', InVals out.val E' ↔
       E' ∈ joinAll RI {envVal e} κ.val := by
   unfold join
@@ -245,7 +265,8 @@ theorem join_spec (e : Env V) (κ : alloc.vec.Vec (eval.Atom V)) :
         simp only [(lt_len _ j).2 hj, if_true]
         refine rgo (index_eq _ j hj) ?_
         refine rgo (index_eq _ i h) ?_
-        refine (extend_spec K I hR hrels envs.val[j.val] κ.val[i.val] next).bind fun next' hn => ?_
+        refine (extend_spec K I hR hrels envs.val[j.val] κ.val[i.val]
+          (fun p args h' => hκ p args (h' ▸ List.getElem_mem h)) next).bind fun next' hn => ?_
         refine (ret_succ j).bind fun j' hj' => ret_ok.2 ⟨hj', fun E' => ?_⟩
         rw [hn, hJ, ← List.take_append_getElem hj]
         simp only [List.mem_append, List.mem_singleton, or_and_right, exists_or, exists_eq_left]
@@ -273,10 +294,10 @@ theorem join_spec (e : Env V) (κ : alloc.vec.Vec (eval.Atom V)) :
     simp [InVals, joinAll, eq_comm]
 
 /-- If `empty` says so, the relation has no rows. -/
-theorem empty_spec (p : U32) : Ret (eval.empty K I rels p) fun b => b = true → RI p = ∅ := by
+theorem empty_spec (p : U32) (h : p.val < rels.val.length) : Ret (eval.empty K I rels p) fun b => b = true → RI p = ∅ := by
   unfold eval.empty
   refine rgo (x := UScalar.cast .Usize p) rfl ?_
-  refine (index_ret rels _).bind fun r hr => ?_
+  refine (index_ret rels _ (by rw [cast_val]; exact h)).bind fun r hr => ?_
   rw [cast_val] at hr
   have hp := hrels p r hr
   cases r with
@@ -292,7 +313,7 @@ theorem empty_spec (p : U32) : Ret (eval.empty K I rels p) fun b => b = true →
 
 /-- `may_hold` is `false` only if the filter cannot hold, and `may_fail` only if it cannot
     fail. -/
-theorem may_spec (f : eval.Filter V) :
+theorem may_spec (f : eval.Filter V) (hr : ∀ p ∈ freads f, p.val < rels.val.length) :
     Ret (eval.may_hold K I rels f) (fun b => b = false → ∀ v, ¬ (Filter.abs S f).holds RI v) ∧
     Ret (eval.may_fail K I rels f) (fun b => b = false → ∀ v, (Filter.abs S f).holds RI v) := by
   induction f with
@@ -307,13 +328,15 @@ theorem may_spec (f : eval.Filter V) :
   | Pred p ts =>
     constructor
     · unfold eval.may_hold
-      refine (empty_spec K I hR hrels p).bind fun b hb => ret_ok.2 fun hb' v hv => ?_
+      refine (empty_spec K I hR hrels p (hr p rfl)).bind fun b hb => ret_ok.2 fun hb' v hv => ?_
       have : b = true := by simpa using hb'
       obtain ⟨ds, _, hds⟩ := hv
       have h := hb this
       rw [h] at hds; exact hds
     · unfold eval.may_fail; exact ret_ok.2 (by simp)
   | And f g ihf ihg =>
+    replace ihf := ihf fun p h => hr p (Or.inl h)
+    replace ihg := ihg fun p h => hr p (Or.inr h)
     constructor
     · unfold eval.may_hold
       refine ihf.1.bind fun b hb => rgo_if (fun hbt => ?_) (fun hbf => ?_)
@@ -324,6 +347,8 @@ theorem may_spec (f : eval.Filter V) :
       · exact ret_ok.2 (by simp)
       · exact ihg.2.mono fun b' hb' h v => ⟨hb (by simpa using hbf) v, hb' h v⟩
   | Or f g ihf ihg =>
+    replace ihf := ihf fun p h => hr p (Or.inl h)
+    replace ihg := ihg fun p h => hr p (Or.inr h)
     constructor
     · unfold eval.may_hold
       refine ihf.1.bind fun b hb => rgo_if (fun hbt => ?_) (fun hbf => ?_)
@@ -335,6 +360,7 @@ theorem may_spec (f : eval.Filter V) :
       · exact ihg.2.mono fun b' hb' h v => Or.inr (hb' h v)
       · exact ret_ok.2 fun _ v => Or.inl (hb (by simpa using hbf) v)
   | Not f ih =>
+    replace ih := ih hr
     constructor
     · unfold eval.may_hold
       exact ih.2.mono fun b hb h v hv => hv (hb h v)
@@ -373,25 +399,26 @@ theorem joinAll_empty (RI : Paper.Interpretation S.voc) {γ : eval.Atom V}
     · exact ih _ h
 
 /-- `may_join` is `false` only if no valuation satisfies the atoms. -/
-theorem may_join_spec (κ : alloc.vec.Vec (eval.Atom V)) :
+theorem may_join_spec (κ : alloc.vec.Vec (eval.Atom V))
+    (hκ : ∀ p args, eval.Atom.Pred p args ∈ κ.val → IsRows rels.val p) :
     Ret (eval.may_join K I rels κ) fun b => b = false → ∀ A, joinAll RI A κ.val = ∅ := by
   unfold eval.may_join eval.may_join_loop
-  refine Ret.loop (fun _ => True) _ (fun i _ => ?_) trivial
+  refine Ret.loop (fun _ => True) (fun i => κ.val.length - i.val) _ (fun i _ => ?_) trivial
   unfold eval.may_join_loop.body
   by_cases h : i.val < κ.val.length
   · refine rgo_if (fun _ => ?_) (fun hn => absurd ((lt_len κ i).2 h) hn)
     refine rgo (index_eq κ i h) ?_
     cases hγ : κ.val[i.val] with
     | Pred p args =>
-      refine (empty_spec K I hR hrels p).bind fun b hb => rgo_if (fun hbt => ?_) (fun hbf => ?_)
+      refine (empty_spec K I hR hrels p (hκ p args (hγ ▸ List.getElem_mem h)).lt).bind fun b hb => rgo_if (fun hbt => ?_) (fun hbf => ?_)
       · refine ret_ok.2 fun _ A => joinAll_empty RI ?_ κ.val A (hγ ▸ List.getElem_mem h)
         ext v
         simp only [Atom.abs, Paper.Atom.sem, Set.mem_setOf_eq, Set.mem_empty_iff_false, iff_false,
           not_and, not_exists]
         intro _ ds _ hds
         rw [hb hbt] at hds; exact hds
-      · exact (ret_succ i).bind fun _ _ => ret_ok.2 trivial
-    | Eq x v => exact (ret_succ i).bind fun _ _ => ret_ok.2 trivial
+      · exact (ret_succ i).bind fun j hj => ret_ok.2 ⟨trivial, by omega⟩
+    | Eq x v => exact (ret_succ i).bind fun j hj => ret_ok.2 ⟨trivial, by omega⟩
   · refine rgo_if (fun hn => absurd ((lt_len κ i).1 hn) h) (fun _ => ?_)
     exact ret_ok.2 (by simp)
 
@@ -585,98 +612,202 @@ include hR hf hrels
 /-- `b` says whether `p` holds. -/
 abbrev Tells (m : Result Bool) (p : Prop) : Prop := Ret m fun b => b = true ↔ p
 
-theorem holds_all :
-    (∀ e f, Tells (holds K I J rels funs e f) ((Filter.abs S f).holds RI (envVal e))) ∧
-    (∀ (p : U32) row, Tells (contains K I J rels funs p row) (row.val ∈ RI p)) ∧
-    (∀ e c, Tells (satisfiable K I J rels funs e c) (Sat RI (envVal e) c)) := by
-  have adm₂ : ∀ {α β : Type} (P : α → β → Prop), admissible fun g : α → β → Result Bool =>
-      ∀ a b, Tells (g a b) (P a b) := by
-    intro α β P
-    refine admissible_pi _ fun a => admissible_pi _ fun b => ?_
-    exact admissible_apply (fun _ (g : β → Result Bool) => Tells (g b) (P a b)) a
-      (admissible_apply (fun _ m => Tells m (P a b)) b (ret_admissible _))
-  have h := holds.mutual_fixpoint_induct K I J rels funs
-    (motive_1 := fun g => ∀ e f, Tells (g e f) ((Filter.abs S f).holds RI (envVal e)))
-    (motive_2 := fun g => ∀ (p : U32) row, Tells (g p row) (row.val ∈ RI p))
-    (motive_3 := fun g => ∀ e c, Tells (g e c) (Sat RI (envVal e) c))
-    (motive_4 := fun g => ∀ e gs f i, Tells (g e gs f i)
-      (∃ κ ∈ gs.val.drop i.val, ∃ u ∈ joinAll RI {envVal e} κ.val, (Filter.abs S f).holds RI u))
-    (motive_5 := fun g => ∀ e gs f i, Ret (g e gs f i) fun r => match r with
-      | .done b => b = true ↔ ∃ κ ∈ gs.val.drop i.val, ∃ u ∈ joinAll RI {envVal e} κ.val,
-          (Filter.abs S f).holds RI u
-      | .cont j => (∃ κ ∈ gs.val.drop j.val, ∃ u ∈ joinAll RI {envVal e} κ.val,
-          (Filter.abs S f).holds RI u) ↔ ∃ κ ∈ gs.val.drop i.val, ∃ u ∈ joinAll RI {envVal e} κ.val,
-          (Filter.abs S f).holds RI u)
-    (motive_6 := fun g => ∀ es f, Tells (g es f) (∃ e ∈ es.val, (Filter.abs S f).holds RI (envVal e)))
-    (motive_7 := fun g => ∀ es f i, Tells (g es f i)
-      (∃ e ∈ es.val.drop i.val, (Filter.abs S f).holds RI (envVal e)))
-    (motive_8 := fun g => ∀ es f i, Ret (g es f i) fun r => match r with
+omit hR hrels in
+/-- A filter, given that the relations that it reads are tested correctly. -/
+theorem holds_of {n : ℕ} (hc : ∀ (p : U32) row, p.val < n → Tells (contains K I J rels funs p row) (row.val ∈ RI p))
+    (e : Env V) (f : eval.Filter V) (hr : ∀ p ∈ freads f, p.val < n) :
+    Tells (holds K I J rels funs e f) ((Filter.abs S f).holds RI (envVal e)) := by
+  induction f with
+  | True => rw [eval.holds]; exact ret_ok.2 (by simp [Filter.abs, Paper.Filter.holds])
+  | False => rw [eval.holds]; exact ret_ok.2 (by simp [Filter.abs, Paper.Filter.holds])
+  | Pred p ts =>
+    rw [eval.holds]
+    refine (terms_spec K hf e ts (alloc.vec.Vec.new V)).bind ?_
+    rintro ⟨b, args⟩ hb
+    simp only [Filter.abs, Paper.Filter.holds]
+    refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
+    · subst hbt
+      obtain ⟨l, hl, ha⟩ := hb
+      refine (hc p args (hr p rfl)).mono fun b hb' => ?_
+      rw [hb', hl]
+      have : args.val = l := by simpa using ha
+      rw [this]; simp
+    · have hbf : b = false := by simpa using hbf
+      subst hbf
+      have hb : Paper.Term.evalList (Voc := S.voc) (envVal e) (Terms.abs S ts) = none := hb
+      refine ret_ok.2 ?_
+      rw [hb]; simp
+  | And f g ihf ihg =>
+    rw [eval.holds]
+    replace ihf := ihf fun p h => hr p (Or.inl h)
+    replace ihg := ihg fun p h => hr p (Or.inr h)
+    refine ihf.bind fun b hb => ?_
+    simp only [Filter.abs, Paper.Filter.holds]
+    refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
+    · exact ihg.mono fun b' hb' => by rw [hb', ← hb]; simp [hbt]
+    · exact ret_ok.2 (by rw [← hb]; simp [hbf])
+  | Or f g ihf ihg =>
+    rw [eval.holds]
+    replace ihf := ihf fun p h => hr p (Or.inl h)
+    replace ihg := ihg fun p h => hr p (Or.inr h)
+    refine ihf.bind fun b hb => ?_
+    simp only [Filter.abs, Paper.Filter.holds]
+    refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
+    · exact ret_ok.2 (by rw [← hb]; simp [hbt])
+    · exact ihg.mono fun b' hb' => by rw [hb', ← hb]; simp [hbf]
+  | Not f ih =>
+    rw [eval.holds]
+    refine (ih hr).bind fun b hb => ?_
+    simp only [Filter.abs, Paper.Filter.holds]
+    exact ret_ok.2 (by rw [← hb]; simp)
+
+section
+variable {f : eval.Filter V} (hh : ∀ e, Tells (holds K I J rels funs e f) ((Filter.abs S f).holds RI (envVal e)))
+include hh
+
+theorem any_of (es : alloc.vec.Vec (Env V)) :
+    Tells (any_holds K I J rels funs es f) (∃ e ∈ es.val, (Filter.abs S f).holds RI (envVal e)) := by
+  have hb : ∀ i : Usize, Ret (any_holds_loop.body K I J rels funs es f i) fun r => match r with
       | .done b => b = true ↔ ∃ e ∈ es.val.drop i.val, (Filter.abs S f).holds RI (envVal e)
-      | .cont j => (∃ e ∈ es.val.drop j.val, (Filter.abs S f).holds RI (envVal e)) ↔
-          ∃ e ∈ es.val.drop i.val, (Filter.abs S f).holds RI (envVal e))
-    (adm₂ _) (adm₂ _) (adm₂ _)
-    (admissible_pi _ fun a => admissible_pi _ fun b => admissible_pi _ fun c =>
-      admissible_pi _ fun d => admissible_apply (fun _ (g : _ → _ → _ → Result Bool) => Tells (g b c d) _) a
-        (admissible_apply (fun _ (g : _ → _ → Result Bool) => Tells (g c d) _) b
-          (admissible_apply (fun _ (g : _ → Result Bool) => Tells (g d) _) c
-            (admissible_apply (fun _ m => Tells m _) d (ret_admissible _)))))
-    (admissible_pi _ fun a => admissible_pi _ fun b => admissible_pi _ fun c =>
-      admissible_pi _ fun d => admissible_apply (fun _ (g : _ → _ → _ → Result _) => Ret (g b c d) _) a
-        (admissible_apply (fun _ (g : _ → _ → Result _) => Ret (g c d) _) b
-          (admissible_apply (fun _ (g : _ → Result _) => Ret (g d) _) c
-            (admissible_apply (fun _ m => Ret m _) d (ret_admissible _)))))
-    (adm₂ _)
-    (admissible_pi _ fun a => admissible_pi _ fun b => admissible_pi _ fun c =>
-      admissible_apply (fun _ (g : _ → _ → Result Bool) => Tells (g b c) _) a
-        (admissible_apply (fun _ (g : _ → Result Bool) => Tells (g c) _) b
-          (admissible_apply (fun _ m => Tells m _) c (ret_admissible _))))
-    (admissible_pi _ fun a => admissible_pi _ fun b => admissible_pi _ fun c =>
-      admissible_apply (fun _ (g : _ → _ → Result _) => Ret (g b c) _) a
-        (admissible_apply (fun _ (g : _ → Result _) => Ret (g c) _) b
-          (admissible_apply (fun _ m => Ret m _) c (ret_admissible _))))
-    ?holds ?contains ?sat ?satLoop ?satBody ?any ?anyLoop ?anyBody
-  · exact ⟨h.1, h.2.1, h.2.2.1⟩
-  case holds =>
-    intro holds contains hh hc e f
-    cases f with
-    | True => exact ret_ok.2 (by simp [Filter.abs, Paper.Filter.holds])
-    | False => exact ret_ok.2 (by simp [Filter.abs, Paper.Filter.holds])
-    | Pred p ts =>
-      refine (terms_spec K hf e ts (alloc.vec.Vec.new V)).bind ?_
-      rintro ⟨b, args⟩ hb
-      simp only [Filter.abs, Paper.Filter.holds]
+      | .cont j => ((∃ e ∈ es.val.drop j.val, (Filter.abs S f).holds RI (envVal e)) ↔
+          ∃ e ∈ es.val.drop i.val, (Filter.abs S f).holds RI (envVal e)) ∧
+          es.val.length - j.val < es.val.length - i.val := by
+    intro i
+    rw [any_holds_loop.body]
+    by_cases h : i.val < es.val.length
+    · refine rgo_if (fun _ => ?_) (fun hn => absurd ((lt_len es i).2 h) hn)
+      refine rgo (index_eq es i h) ?_
+      refine (hh _).bind fun b hb => ?_
       refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
-      · subst hbt
-        obtain ⟨l, hl, ha⟩ := hb
-        refine (hc p args).mono fun b hb' => ?_
-        rw [hb', hl]
-        have : args.val = l := by simpa using ha
-        rw [this]; simp
-      · have hbf : b = false := by simpa using hbf
-        subst hbf
-        have hb : Paper.Term.evalList (Voc := S.voc) (envVal e) (Terms.abs S ts) = none := hb
-        refine ret_ok.2 ?_
-        rw [hb]; simp
-    | And f g =>
-      refine (hh e f).bind fun b hb => ?_
-      simp only [Filter.abs, Paper.Filter.holds]
+      · refine ret_ok.2 ?_
+        rw [List.drop_eq_getElem_cons h]
+        simp only [true_iff, List.mem_cons, exists_eq_or_imp]
+        exact Or.inl (hb.1 hbt)
+      · refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨?_, by rw [hj]; omega⟩
+        rw [List.drop_eq_getElem_cons h, hj]
+        simp only [List.mem_cons, exists_eq_or_imp]
+        exact ⟨Or.inr, fun h => h.resolve_left fun h => hbf (hb.2 h)⟩
+    · refine rgo_if (fun hn => absurd ((lt_len es i).1 hn) h) (fun _ => ?_)
+      refine ret_ok.2 ?_
+      rw [List.drop_eq_nil_of_le (by omega)]; simp
+
+  have hl : ∀ i : Usize, Tells (any_holds_loop K I J rels funs es f i)
+      (∃ e ∈ es.val.drop i.val, (Filter.abs S f).holds RI (envVal e)) := by
+    intro i
+    rw [any_holds_loop]
+    refine Ret.loop (fun j : Usize => (∃ e ∈ es.val.drop j.val, (Filter.abs S f).holds RI (envVal e)) ↔
+      ∃ e ∈ es.val.drop i.val, (Filter.abs S f).holds RI (envVal e)) (fun j => es.val.length - j.val) _ ?_ Iff.rfl
+    intro j hj
+    refine (hb j).mono ?_
+    rintro (j' | b) hr
+    · exact ⟨hr.1.trans hj, hr.2⟩
+    · exact hr.trans hj
+
+  rw [any_holds]
+  simpa using hl 0#usize
+
+/-- A clause, given that its filter is evaluated correctly. -/
+theorem sat_of' (c : eval.Clause V) (hf' : c.filter = f) (hlt : ∀ p ∈ freads f, p.val < rels.val.length)
+    (hg : ∀ κ ∈ c.guards.val, ∀ p args, eval.Atom.Pred p args ∈ κ.val → IsRows rels.val p) (e : Env V) :
+    Tells (satisfiable K I J rels funs e c) (Sat RI (envVal e) c) := by
+  subst hf'
+  generalize hgs : c.guards = gs at hg
+  have hb : ∀ i : Usize, Ret (satisfiable_loop.body K I J rels funs e gs c.filter i) fun r => match r with
+      | .done b => b = true ↔ ∃ κ ∈ gs.val.drop i.val, ∃ u ∈ joinAll RI {envVal e} κ.val,
+          (Filter.abs S c.filter).holds RI u
+      | .cont j => ((∃ κ ∈ gs.val.drop j.val, ∃ u ∈ joinAll RI {envVal e} κ.val,
+          (Filter.abs S c.filter).holds RI u) ↔ ∃ κ ∈ gs.val.drop i.val, ∃ u ∈ joinAll RI {envVal e} κ.val,
+          (Filter.abs S c.filter).holds RI u) ∧ gs.val.length - j.val < gs.val.length - i.val := by
+    intro i
+    rw [satisfiable_loop.body]
+    by_cases h : i.val < gs.val.length
+    · refine rgo_if (fun _ => ?_) (fun hn => absurd ((lt_len gs i).2 h) hn)
+      refine rgo (index_eq gs i h) ?_
+      refine (may_join_spec K I hR hrels gs.val[i.val] (hg _ (List.getElem_mem h))).bind fun bj hbj =>
+        rgo_if (fun hjt => ?_) (fun hjf => ?_)
+      swap
+      · refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨?_, by rw [hj]; omega⟩
+        rw [List.drop_eq_getElem_cons h, hj]
+        simp only [List.mem_cons, exists_eq_or_imp]
+        refine ⟨Or.inr, fun h => h.resolve_left ?_⟩
+        rintro ⟨u, hu, _⟩
+        exact Set.eq_empty_iff_forall_notMem.1 (hbj (by simpa using hjf) _) u hu
+      refine (env_copy_spec K e).bind fun e₁ he₁ => ?_
+      refine (join_spec K I hR hrels e₁ gs.val[i.val] (hg _ (List.getElem_mem h))).bind fun es hes => ?_
+      rw [he₁] at hes
+      refine (any_of K I hR hf hrels hh es).bind fun b hb => ?_
+      have hb' : b = true ↔ ∃ u ∈ joinAll RI {envVal e} gs.val[i.val].val,
+          (Filter.abs S c.filter).holds RI u := by
+        rw [hb]
+        constructor
+        · rintro ⟨e', he', hh⟩; exact ⟨_, (hes _).1 ⟨e', he', rfl⟩, hh⟩
+        · rintro ⟨u, hu, hh⟩
+          obtain ⟨e', he', rfl⟩ := (hes u).2 hu
+          exact ⟨e', he', hh⟩
       refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
-      · exact (hh e g).mono fun b' hb' => by rw [hb', ← hb]; simp [hbt]
-      · exact ret_ok.2 (by rw [← hb]; simp [hbf])
-    | Or f g =>
-      refine (hh e f).bind fun b hb => ?_
-      simp only [Filter.abs, Paper.Filter.holds]
-      refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
-      · exact ret_ok.2 (by rw [← hb]; simp [hbt])
-      · exact (hh e g).mono fun b' hb' => by rw [hb', ← hb]; simp [hbf]
-    | Not f =>
-      refine (hh e f).bind fun b hb => ?_
-      simp only [Filter.abs, Paper.Filter.holds]
-      exact ret_ok.2 (by rw [← hb]; simp)
-  case contains =>
-    intro sat hs p row
+      · refine ret_ok.2 ?_
+        rw [List.drop_eq_getElem_cons h]
+        simp only [true_iff, List.mem_cons, exists_eq_or_imp]
+        exact Or.inl (hb'.1 hbt)
+      · refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨?_, by rw [hj]; omega⟩
+        rw [List.drop_eq_getElem_cons h, hj]
+        simp only [List.mem_cons, exists_eq_or_imp]
+        exact ⟨Or.inr, fun h => h.resolve_left fun h => hbf (hb'.2 h)⟩
+    · refine rgo_if (fun hn => absurd ((lt_len gs i).1 hn) h) (fun _ => ?_)
+      refine ret_ok.2 ?_
+      rw [List.drop_eq_nil_of_le (by omega)]; simp
+
+  have hl : ∀ i : Usize, Tells (satisfiable_loop K I J rels funs e gs c.filter i)
+      (∃ κ ∈ gs.val.drop i.val, ∃ u ∈ joinAll RI {envVal e} κ.val, (Filter.abs S c.filter).holds RI u) := by
+    intro i
+    rw [satisfiable_loop]
+    refine Ret.loop (fun j : Usize => (∃ κ ∈ gs.val.drop j.val, ∃ u ∈ joinAll RI {envVal e} κ.val,
+      (Filter.abs S c.filter).holds RI u) ↔ ∃ κ ∈ gs.val.drop i.val, ∃ u ∈ joinAll RI {envVal e} κ.val,
+      (Filter.abs S c.filter).holds RI u) (fun j => gs.val.length - j.val) _ ?_ Iff.rfl
+    intro j hj
+    refine (hb j).mono ?_
+    rintro (j' | b) hr
+    · exact ⟨hr.1.trans hj, hr.2⟩
+    · exact hr.trans hj
+
+  subst hgs
+  rw [satisfiable]
+  unfold Sat
+  refine rgo_if (fun h0 => ?_) (fun h0 => ?_)
+  · have : c.guards.val = [] := by
+      have : c.guards.val.length = 0 := by scalar_tac
+      exact List.length_eq_zero_iff.1 this
+    rw [if_pos this]; exact hh e
+  · have : c.guards.val ≠ [] := by
+      intro h; apply h0
+      have : c.guards.val.length = 0 := by rw [h]; rfl
+      scalar_tac
+    rw [if_neg this]
+    refine (may_spec K I hR hrels c.filter hlt).1.bind fun b hbm =>
+      rgo_if (fun hbt => ?_) (fun hbf => ?_)
+    · simpa using hl 0#usize
+    · refine ret_ok.2 ⟨fun h => by simp at h, ?_⟩
+      rintro ⟨κ, -, u, -, hu⟩
+      exact absurd hu (hbm (by simpa using hbf) u)
+
+end
+
+theorem sat_of {n : ℕ} (hc : ∀ (p : U32) row, p.val < n → Tells (contains K I J rels funs p row) (row.val ∈ RI p))
+    {c : eval.Clause V} (hr : ReadsOk rels.val n c) (hn : n ≤ rels.val.length) (e : Env V) :
+    Tells (satisfiable K I J rels funs e c) (Sat RI (envVal e) c) :=
+  sat_of' K I hR hf hrels (fun e => holds_of K I hf hc e c.filter hr.filter) c rfl
+    (fun p hp => (hr.filter p hp).trans_le hn) hr.guards e
+
+/-- By induction on the number of the relation: filter lets read earlier ones. -/
+theorem contains_spec (p : U32) (hp' : p.val < rels.val.length) (row : alloc.vec.Vec V) :
+    Tells (contains K I J rels funs p row) (row.val ∈ RI p) := by
+  generalize hn : p.val = n
+  induction n using Nat.strong_induction_on generalizing p row with
+  | _ n ih =>
+    subst hn
+    rw [eval.contains]
     refine rgo (x := UScalar.cast .Usize p) rfl ?_
-    refine (index_ret rels _).bind fun r hr => ?_
+    refine (index_ret rels _ (by rw [cast_val]; exact hp')).bind fun r hr => ?_
     rw [cast_val] at hr
     have hp := hrels p r hr
     cases r with
@@ -697,7 +828,7 @@ theorem holds_all :
       rw [hf.check, hp]
       exact ret_ok.2 (by simp)
     | Test params c =>
-      have hRI : RI p = testRows RI params.val c := hp
+      obtain ⟨hRI, hrc⟩ : RI p = testRows RI params.val c ∧ ReadsOk rels.val p.val c := hp
       obtain ⟨e₀, he₀, hv₀⟩ := env_new K
       refine rgo he₀ ?_
       refine (with_cells_spec K e₀ params (alloc.vec.Vec.deref row)).bind fun o ho => ?_
@@ -712,119 +843,27 @@ theorem holds_all :
         cases h
       | some e =>
         have hB := (ho (envVal e)).1 ⟨e, rfl, rfl⟩
-        refine (hs e c).mono fun b hb => ?_
+        refine (sat_of K I hR hf hrels (fun q row' hq => ih q.val hq q (hq.trans hp') row' rfl) hrc hp'.le e).mono fun b hb => ?_
         rw [hb]
         simp only [testRows, Set.mem_setOf_eq]
         constructor
         · intro h; exact ⟨envVal e, hB, h⟩
         · rintro ⟨E, hE, h⟩; rw [Binds.unique hB hE]; exact h
-  case sat =>
-    intro holds loop hh hl e c
-    unfold Sat
-    refine rgo_if (fun h0 => ?_) (fun h0 => ?_)
-    · have : c.guards.val = [] := by
-        have : c.guards.val.length = 0 := by scalar_tac
-        exact List.length_eq_zero_iff.1 this
-      rw [if_pos this]; exact hh e c.filter
-    · have : c.guards.val ≠ [] := by
-        intro h; apply h0
-        have : c.guards.val.length = 0 := by rw [h]; rfl
-        scalar_tac
-      rw [if_neg this]
-      refine (may_spec K I hR hrels c.filter).1.bind fun b hb =>
-        rgo_if (fun hbt => ?_) (fun hbf => ?_)
-      · simpa using hl e c.guards c.filter 0#usize
-      · refine ret_ok.2 ⟨fun h => by simp at h, ?_⟩
-        rintro ⟨κ, -, u, -, hu⟩
-        exact absurd hu (hb (by simpa using hbf) u)
-  case satLoop =>
-    intro body hb e gs f i
-    refine Ret.loop (fun j : Usize => (∃ κ ∈ gs.val.drop j.val, ∃ u ∈ joinAll RI {envVal e} κ.val,
-      (Filter.abs S f).holds RI u) ↔ ∃ κ ∈ gs.val.drop i.val, ∃ u ∈ joinAll RI {envVal e} κ.val,
-      (Filter.abs S f).holds RI u) _ ?_ Iff.rfl
-    intro j hj
-    refine (hb e gs f j).mono ?_
-    rintro (j' | b) hr
-    · exact hr.trans hj
-    · exact hr.trans hj
-  case satBody =>
-    intro any ha e gs f i
-    by_cases h : i.val < gs.val.length
-    · refine rgo_if (fun _ => ?_) (fun hn => absurd ((lt_len gs i).2 h) hn)
-      refine rgo (index_eq gs i h) ?_
-      refine (may_join_spec K I hR hrels gs.val[i.val]).bind fun bj hbj =>
-        rgo_if (fun hjt => ?_) (fun hjf => ?_)
-      swap
-      · refine (ret_succ i).bind fun j hj => ret_ok.2 ?_
-        dsimp only
-        rw [List.drop_eq_getElem_cons h, hj]
-        simp only [List.mem_cons, exists_eq_or_imp]
-        refine ⟨Or.inr, fun h => h.resolve_left ?_⟩
-        rintro ⟨u, hu, _⟩
-        exact Set.eq_empty_iff_forall_notMem.1 (hbj (by simpa using hjf) _) u hu
-      refine (env_copy_spec K e).bind fun e₁ he₁ => ?_
-      refine (join_spec K I hR hrels e₁ gs.val[i.val]).bind fun es hes => ?_
-      rw [he₁] at hes
-      refine (ha es f).bind fun b hb => ?_
-      have hb' : b = true ↔ ∃ u ∈ joinAll RI {envVal e} gs.val[i.val].val,
-          (Filter.abs S f).holds RI u := by
-        rw [hb]
-        constructor
-        · rintro ⟨e', he', hh⟩; exact ⟨_, (hes _).1 ⟨e', he', rfl⟩, hh⟩
-        · rintro ⟨u, hu, hh⟩
-          obtain ⟨e', he', rfl⟩ := (hes u).2 hu
-          exact ⟨e', he', hh⟩
-      refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
-      · refine ret_ok.2 ?_
-        rw [List.drop_eq_getElem_cons h]
-        simp only [true_iff, List.mem_cons, exists_eq_or_imp]
-        exact Or.inl (hb'.1 hbt)
-      · refine (ret_succ i).bind fun j hj => ret_ok.2 ?_
-        dsimp only
-        rw [List.drop_eq_getElem_cons h, hj]
-        simp only [List.mem_cons, exists_eq_or_imp]
-        exact ⟨Or.inr, fun h => h.resolve_left fun h => hbf (hb'.2 h)⟩
-    · refine rgo_if (fun hn => absurd ((lt_len gs i).1 hn) h) (fun _ => ?_)
-      refine ret_ok.2 ?_
-      rw [List.drop_eq_nil_of_le (by omega)]; simp
-  case any =>
-    intro loop hl es f
-    simpa using hl es f 0#usize
-  case anyLoop =>
-    intro body hb es f i
-    refine Ret.loop (fun j : Usize => (∃ e ∈ es.val.drop j.val, (Filter.abs S f).holds RI (envVal e)) ↔
-      ∃ e ∈ es.val.drop i.val, (Filter.abs S f).holds RI (envVal e)) _ ?_ Iff.rfl
-    intro j hj
-    refine (hb es f j).mono ?_
-    rintro (j' | b) hr
-    · exact hr.trans hj
-    · exact hr.trans hj
-  case anyBody =>
-    intro holds hh es f i
-    by_cases h : i.val < es.val.length
-    · refine rgo_if (fun _ => ?_) (fun hn => absurd ((lt_len es i).2 h) hn)
-      refine rgo (index_eq es i h) ?_
-      refine (hh _ f).bind fun b hb => ?_
-      refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
-      · refine ret_ok.2 ?_
-        rw [List.drop_eq_getElem_cons h]
-        simp only [true_iff, List.mem_cons, exists_eq_or_imp]
-        exact Or.inl (hb.1 hbt)
-      · refine (ret_succ i).bind fun j hj => ret_ok.2 ?_
-        dsimp only
-        rw [List.drop_eq_getElem_cons h, hj]
-        simp only [List.mem_cons, exists_eq_or_imp]
-        exact ⟨Or.inr, fun h => h.resolve_left fun h => hbf (hb.2 h)⟩
-    · refine rgo_if (fun hn => absurd ((lt_len es i).1 hn) h) (fun _ => ?_)
-      refine ret_ok.2 ?_
-      rw [List.drop_eq_nil_of_le (by omega)]; simp
+
+theorem holds_spec (e : Env V) (f : eval.Filter V) (hr : ∀ p ∈ freads f, p.val < rels.val.length) :
+    Tells (holds K I J rels funs e f) ((Filter.abs S f).holds RI (envVal e)) :=
+  holds_of K I hf (fun p row hp => contains_spec K I hR hf hrels p hp row) e f hr
+
+theorem satisfiable_spec (e : Env V) (c : eval.Clause V) (hr : ReadsOk rels.val rels.val.length c) :
+    Tells (satisfiable K I J rels funs e c) (Sat RI (envVal e) c) :=
+  sat_of K I hR hf hrels (fun p row hp => contains_spec K I hR hf hrels p hp row) hr le_rfl e
 
 /-- The valuations that `clause` returns are those that satisfy the clause.  Without
     guards, the filter must have no variables. -/
 theorem clause_spec (c : eval.Clause V)
-    (hc : c.guards.val = [] → (Filter.abs S c.filter).fv = ∅) :
+    (hc : c.guards.val = [] → (Filter.abs S c.filter).fv = ∅) (hr : ReadsOk rels.val rels.val.length c) :
     Ret (clause K I J rels funs c) fun out => ∀ v, InVals out.val v ↔ v ∈ clauseSem RI c := by
-  have hh := (holds_all K I hR hf hrels).1
+  have hh := fun e => holds_spec K I hR hf hrels e c.filter hr.filter
   unfold clause
   refine Ret.bind (p := fun out : alloc.vec.Vec (Env V) => ∀ v, InVals out.val v ↔
     c.guards.val = [] ∧ v ∈ clauseSem RI c) ?_ ?_
@@ -834,7 +873,7 @@ theorem clause_spec (c : eval.Clause V)
         exact List.length_eq_zero_iff.1 this
       obtain ⟨e₀, he₀, hv₀⟩ := env_new K
       refine rgo he₀ ?_
-      refine (hh e₀ c.filter).bind fun b hb => ?_
+      refine (hh e₀).bind fun b hb => ?_
       have hv : ∀ v, v ∈ clauseSem RI c ↔ v = (fun _ => none) ∧ b = true := by
         intro v
         unfold clauseSem
@@ -864,7 +903,7 @@ theorem clause_spec (c : eval.Clause V)
         scalar_tac
       simp [InVals, this]
   · intro out₀ h₀
-    refine (may_spec K I hR hrels c.filter).1.bind fun b hb =>
+    refine (may_spec K I hR hrels c.filter hr.filter).1.bind fun b hb =>
       rgo_if (fun hbt => ?_) (fun hbf => ?_)
     swap
     · refine ret_ok.2 fun v => ?_
@@ -882,7 +921,7 @@ theorem clause_spec (c : eval.Clause V)
       unfold clause_loop0.body
       simp only [(lt_len _ i).2 h, if_true]
       refine rgo (index_eq _ i h) ?_
-      refine (may_join_spec K I hR hrels c.guards.val[i.val]).bind fun bj hbj =>
+      refine (may_join_spec K I hR hrels c.guards.val[i.val] (hr.guards _ (List.getElem_mem h))).bind fun bj hbj =>
         rgo_if (fun hjt => ?_) (fun hjf => ?_)
       swap
       · refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, fun v => ?_⟩
@@ -893,7 +932,7 @@ theorem clause_spec (c : eval.Clause V)
           or_assoc, hz, false_and, or_false]
       obtain ⟨e₀, he₀, hv₀⟩ := env_new K
       refine rgo he₀ ?_
-      refine (join_spec K I hR hrels e₀ c.guards.val[i.val]).bind fun es hes => ?_
+      refine (join_spec K I hR hrels e₀ c.guards.val[i.val] (hr.guards _ (List.getElem_mem h))).bind fun es hes => ?_
       rw [hv₀] at hes
       refine Ret.bind (p := fun out' : alloc.vec.Vec (Env V) => ∀ v, InVals out'.val v ↔
         InVals out.val v ∨ InVals es.val v ∧ (Filter.abs S c.filter).holds RI v) ?_ ?_
@@ -905,7 +944,7 @@ theorem clause_spec (c : eval.Clause V)
           unfold clause_loop0_loop0.body
           simp only [(lt_len _ j).2 hj, if_true]
           refine rgo (index_eq _ j hj) ?_
-          refine (hh _ c.filter).bind fun b hb => ?_
+          refine (hh _).bind fun b hb => ?_
           refine Ret.bind (p := fun out'' : alloc.vec.Vec (Env V) => ∀ v, InVals out''.val v ↔
             InVals out'.val v ∨ envVal es.val[j.val] = v ∧ (Filter.abs S c.filter).holds RI v) ?_ ?_
           · refine rgo_if (fun hbt => ?_) (fun hbf => ?_)

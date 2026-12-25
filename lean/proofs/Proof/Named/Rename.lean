@@ -3,8 +3,8 @@
   vocabulary of `trusted/Enforces.lean` with one over the numbers of a semantics `S`; related formulas
   hold alike on structures with the same events up to the numbering `Q` (`rf_sat`).
 -/
-import trusted.Enforces
-import Spec.Driver
+import Spec.Algorithm
+import Spec.Final
 
 namespace EnfflashVerified.Named
 open Paper Aeneas Aeneas.Std EnfflashCore

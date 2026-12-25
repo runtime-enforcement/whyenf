@@ -4,6 +4,7 @@
   `Ideal.Enforces`, and `enforces_of_ideal` (`Proof/Named/RealHost.lean`) gives `Enforces` from it.
 -/
 import Spec.OnLoaded
+import EnfflashCore.Partial
 
 namespace EnfflashVerified.Named.OnLoaded.Ideal
 open Paper Aeneas Aeneas.Std enfflash_core
@@ -23,6 +24,8 @@ structure Behaves (num : Numbers) : Prop where
     X.map some = ((rows.val.map fun r => toVec (num.op f.val).1 r.val : List _) : Multiset _) →
     ∀ out, H.calls.aggregate H.funs f rows = .ok out → ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔
       ∃ op, l.operators[f.val]? = some op ∧ ∃ w ∈ M.agg op _ (num.op f.val).2 X, r = List.ofFn w
+  /-- An aggregation returns, or fails because a size is beyond 64 bits. -/
+  returns : ∀ f (rows : alloc.vec.Vec Row), EnfflashCore.Ret (H.calls.aggregate H.funs f rows) fun _ => True
 
 /-- The statement for hosts whose calls all return. -/
 def Enforces : Prop :=

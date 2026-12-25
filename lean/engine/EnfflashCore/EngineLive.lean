@@ -140,6 +140,22 @@ theorem live_aggC (RI : Paper.Interpretation S.voc) {cells : R → List V} (hi :
       exact Finset.mem_coe.2 (Finset.mem_image_of_mem _ hr')
     exact ⟨_, hrv r hr, gv, hp, hfin, M, by rw [hM, hval gv _ hp hfin], w, hw', rfl⟩
 
+/-- What the variables of the body have, the columns have. -/
+theorem AggOk.live {c : eval.Clause V} {q : U32} {cols vars groups : List U32} {args : eval.Terms V}
+    (hc : LiveClause c q cols) (hb : BodyOk S vars c) (h : AggOk S vars groups args) :
+    AggOk S cols groups args := by
+  intro v hv
+  obtain ⟨ds, hds⟩ := Option.ne_none_iff_exists'.1 (mapM_ne_none v cols hv)
+  have hl : ds.length = cols.length := by
+    have := congrArg List.length ((mapM_some _ _ _).1 hds); simpa using this.symm
+  refine h v fun x hx => ?_
+  have hm : rowVal cols ds ∈ clauseSem (S := S) (fun _ => {ds}) c := by
+    rw [live_clauseSem _ hc]; exact ⟨ds, rfl, hl, rfl⟩
+  have hne := (hb.2 _ _ hm x).2 hx
+  by_cases hx' : x ∈ cols
+  · exact hv x hx'
+  · exact absurd (by unfold rowVal; rw [if_neg hx']) hne
+
 /-! ### Maps -/
 
 section
@@ -488,7 +504,8 @@ variable (K : coll.Key V) (I : coll.Tuple R V) (J : coll.Functions F V) {cells :
 include hR
 
 theorem member_spec (l : engine.Live R) (groups : alloc.vec.Vec U32) (active : Bool) (r : R)
-    (touched : coll.Rows R) (hn : l.cols.val.Nodup) (hnd : (l.members.map Prod.fst).Nodup) :
+    (touched : coll.Rows R) (hn : l.cols.val.Nodup) (hnd : (l.members.map Prod.fst).Nodup)
+    (hl : l.cols.val.length ≤ (cells r).length) (hgr : keyOf cells l.cols.val groups.val r ≠ none) :
     Ret (engine.member K I l groups active r touched) fun x =>
       ∃ k, keyOf cells l.cols.val groups.val r = some (cells k) ∧ x.2 = insert k touched ∧
         x.1 = { l with members := x.1.members } ∧ (x.1.members.map Prod.fst).Nodup ∧
@@ -498,10 +515,10 @@ theorem member_spec (l : engine.Live R) (groups : alloc.vec.Vec U32) (active : B
   unfold engine.member
   obtain ⟨cs, hcs, hcv⟩ := hR.rows r
   refine rgo hcs ?_
-  refine (valuation_spec K l.cols hn cs).bind fun e he => ?_
+  refine (valuation_spec K l.cols hn cs (by rw [hcv]; exact hl)).bind fun e he => ?_
   refine (project_spec K e groups).bind fun o ho => ?_
   cases o with
-  | none => exact ret_fail
+  | none => exact absurd (by unfold keyOf; rw [← hcv, ← he, ← ho]; rfl) hgr
   | some kv =>
     obtain ⟨k, hk, hkv⟩ := hR.make kv
     refine rgo hk ?_
@@ -537,7 +554,8 @@ theorem member_spec (l : engine.Live R) (groups : alloc.vec.Vec U32) (active : B
 
 theorem group_results_spec (hf : Lawful J funs S) (f : U32) (args : eval.Terms V)
     (hargs : (Terms.abs S args).length = (S.ι' f).1) (cols : alloc.vec.Vec U32)
-    (hn : cols.val.Nodup) (key : R) (rows : coll.Rows R) :
+    (hn : cols.val.Nodup) {groups : List U32} (ha : AggOk S cols.val groups args) (key : R) (rows : coll.Rows R)
+    (hw : ∀ r ∈ rows, (cells r).length = cols.val.length) :
     Ret (engine.group_results K I J funs f args cols key rows) fun out =>
       rowSet cells out.val = groupAgg S cells cols.val f args key rows := by
   unfold engine.group_results
@@ -561,16 +579,17 @@ theorem group_results_spec (hf : Lawful J funs S) (f : U32) (args : eval.Terms V
       refine rgo (index_eq _ i h) ?_
       obtain ⟨cs, hcs, hcv⟩ := hR.rows ms.val[i.val]
       refine rgo hcs ?_
-      refine (valuation_spec K cols hn cs).bind fun e he => ?_
+      have hl' : cols.val.length ≤ (cells ms.val[i.val]).length :=
+        (hw _ (by rw [← Finset.mem_toList, ← hmv]; exact List.getElem_mem h)).ge
+      refine (valuation_spec K cols hn cs (by rw [hcv]; exact hl')).bind fun e he => ?_
       refine (terms_spec K hf e args _).bind ?_
       rintro ⟨b, v⟩ hb
       cases b with
       | false =>
-        simp only [massert, Bool.false_eq_true, if_false]
-        exact (ret_fail (p := fun _ => False)).bind fun _ h => h.elim
+        exact absurd (by unfold argsOf; rw [← hcv, ← he]; exact hb) (ha.args hl')
       | true =>
         obtain ⟨l, hl', hv⟩ := hb
-        refine rgo (x := ()) rfl ?_
+        refine rgo (x := ()) (by simp [massert]) ?_
         refine (ret_push vals v).bind fun vals' hv' => ?_
         refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, ?_⟩
         rw [hv', List.map_append, hI, ← List.take_append_getElem h, List.map_append]
@@ -636,7 +655,8 @@ theorem regroup_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R)
     (l : engine.Live R) (hn : l.cols.val.Nodup) {snap stale : Finset R}
     (hm : MembersOk cells l.cols.val groups snap l.members)
     (hr : ResultsOk S cells l.cols.val f args groups l.members l.results stale)
-    (hP : Plain cells t (resRows cells l.results)) (key : R) :
+    (hP : Plain cells t (resRows cells l.results)) (ha : AggOk S l.cols.val groups args)
+    (hsw : ∀ r ∈ snap, (cells r).length = l.cols.val.length) (key : R) :
     Ret (engine.regroup K I J rels funs p f args l key) fun x =>
       ∃ t', x.1.val = rels.val.set p.val (.Rows t') ∧ Same t t' ∧
         x.2 = { l with members := x.2.members, results := x.2.results } ∧
@@ -644,7 +664,7 @@ theorem regroup_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R)
         ResultsOk S cells l.cols.val f args groups x.2.members x.2.results (stale.erase key) ∧
         Plain cells t' (resRows cells x.2.results) := by
   unfold engine.regroup
-  refine (table_mut_ret rels p).bind ?_
+  refine (table_mut_ret rels p ⟨t, ht⟩).bind ?_
   rintro ⟨t₀, back⟩ ⟨ht₀, hback⟩
   rw [ht] at ht₀
   have e : t = t₀ := by simpa using ht₀
@@ -695,7 +715,8 @@ theorem regroup_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R)
     have hkr : (key, rows) ∈ l.members := (lookup_iff hm.nodup key rows).1 hlk
     have hkl := hm.keyLen hkr
     dsimp only
-    refine (group_results_spec K I J hR hf f args hargs l.cols hn key rows).bind fun out hout => ?_
+    refine (group_results_spec K I J hR hf f args hargs l.cols hn ha key rows
+      fun r hr' => hsw r ((hm.sub key rows hkr).2 r hr').1).bind fun out hout => ?_
     have hwo : ∀ r ∈ out.val, (cells r).length = t.width.val := by
       intro r hr'
       have : cells r ∈ groupAgg S cells l.cols.val f args key rows := by
@@ -783,7 +804,7 @@ theorem update_live_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation 
     (hwd : groups.val.length + (S.ι' f).2 = t.width.val)
     {l : engine.Live R} (hL : LiveAgg S cells ar kinds f args groups.val c l t)
     {tq : Table V R} (hq : rels.val[l.source.val]? = some (.Rows tq))
-    (hqw : ∀ r ∈ tq.rows, (cells r).length = l.cols.val.length) :
+    (hqw : ∀ r ∈ tq.rows, (cells r).length = l.cols.val.length) (ha : AggOk S l.cols.val groups.val args) :
     Ret (engine.update_live K I J rels funs (.Agg p f args groups vars c) l) fun x =>
       ∃ t', x.1.val = rels.val.set p.val (.Rows t') ∧ Same t t' ∧ x.2.source = l.source ∧
         x.2.cols = l.cols ∧ x.2.snap = tq.rows ∧ LiveAgg S cells ar kinds f args groups.val c x.2 t' := by
@@ -791,7 +812,7 @@ theorem update_live_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation 
   unfold engine.update_live
   dsimp only
   refine rgo (x := (∅ : coll.Rows R)) rfl ?_
-  refine (table_mut_ret rels l.source).bind ?_
+  refine (table_mut_ret rels l.source ⟨tq, hq⟩).bind ?_
   rintro ⟨t₀, back⟩ ⟨ht₀, hback⟩
   rw [hq] at ht₀
   have e : tq = t₀ := by simpa using ht₀
@@ -813,7 +834,8 @@ theorem update_live_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation 
       x.1.snap = l.snap ∪ (added.val.take x.2.2.val).toFinset ∧
       (∀ r ∈ x.1.snap, (cells r).length = l.cols.val.length) ∧
       MembersOk cells l.cols.val groups.val x.1.snap x.1.members ∧
-      ResultsOk S cells l.cols.val f args groups.val x.1.members l.results x.2.1) _ ?_
+      ResultsOk S cells l.cols.val f args groups.val x.1.members l.results x.2.1)
+      (fun x => added.val.length - x.2.2.val) _ ?_
       ⟨by simp, rfl, rfl, rfl, by simp, hL.snap, hL.members, hL.results.mono (by simp)⟩
     rintro ⟨l₁, touched, j⟩ ⟨hj, hs, hc, hres, hsnap, hsw, hm, hr⟩
     dsimp only at hj hs hc hres hsnap hsw hm hr
@@ -832,14 +854,16 @@ theorem update_live_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation 
         have hnd : added.val.Nodup := by rw [hav]; exact Finset.nodup_toList _
         exact getElem_not_mem_take hnd h h'
       refine (member_spec K I hR { l₁ with snap := insert added.val[j.val] l₁.snap } groups true
-        added.val[j.val] touched (by rw [hc]; exact hn) hm.nodup).bind ?_
+        added.val[j.val] touched (by rw [hc]; exact hn) hm.nodup
+        (by rw [hc]; exact (hqw _ (Finset.mem_sdiff.1 hra).1).ge)
+        (by rw [hc]; exact ha.key (hqw _ (Finset.mem_sdiff.1 hra).1).ge)).bind ?_
       rintro ⟨l₂, touched₂⟩ ⟨k, hk, ht₂, hl₂, hnd₂, hother, hself⟩
       dsimp only at hk ht₂ hl₂ hnd₂ hother hself
       refine (ret_succ j).bind fun j' hj' => ret_ok.2 ?_
       dsimp only
       rw [hl₂]
       dsimp only
-      refine ⟨by omega, hs, hc, hres, ?_, ?_, ?_, ?_⟩
+      refine ⟨⟨by omega, hs, hc, hres, ?_, ?_, ?_, ?_⟩, by omega⟩
       · rw [hj', hsnap, ← List.take_append_getElem h, List.toFinset_append]
         simp [Finset.union_insert, Finset.insert_union]
       · intro r hr'
@@ -867,7 +891,8 @@ theorem update_live_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation 
       x.1.source = l.source ∧ x.1.cols = l.cols ∧ x.1.results = l.results ∧
       x.1.snap = (l.snap ∪ (tq.rows \ l.snap)) \ (removed.val.take x.2.2.val).toFinset ∧
       MembersOk cells l.cols.val groups.val x.1.snap x.1.members ∧
-      ResultsOk S cells l.cols.val f args groups.val x.1.members l.results x.2.1) _ ?_
+      ResultsOk S cells l.cols.val f args groups.val x.1.members l.results x.2.1)
+      (fun x => removed.val.length - x.2.2.val) _ ?_
       ⟨by simp, hs₁, hc₁, hres₁, by simp [hsnap₁], hm₁, hr₁⟩
     rintro ⟨l₂, touched, j⟩ ⟨hj, hs, hc, hres, hsnap, hm, hr⟩
     dsimp only at hj hs hc hres hsnap hm hr
@@ -885,14 +910,16 @@ theorem update_live_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation 
         have hnd : removed.val.Nodup := by rw [hrv]; exact Finset.nodup_toList _
         exact getElem_not_mem_take hnd h h'
       refine (member_spec K I hR { l₂ with snap := l₂.snap.erase removed.val[j.val] } groups false
-        removed.val[j.val] touched (by rw [hc]; exact hn) hm.nodup).bind ?_
+        removed.val[j.val] touched (by rw [hc]; exact hn) hm.nodup
+        (by rw [hc]; exact (hL.snap _ (Finset.mem_sdiff.1 hrr).1).ge)
+        (by rw [hc]; exact ha.key (hL.snap _ (Finset.mem_sdiff.1 hrr).1).ge)).bind ?_
       rintro ⟨l₃, touched₃⟩ ⟨k, hk, ht₃, hl₃, hnd₃, hother, hself⟩
       dsimp only at hk ht₃ hl₃ hnd₃ hother hself
       refine (ret_succ j).bind fun j' hj' => ret_ok.2 ?_
       dsimp only
       rw [hl₃]
       dsimp only
-      refine ⟨by omega, hs, hc, hres, ?_, ?_, ?_⟩
+      refine ⟨⟨by omega, hs, hc, hres, ?_, ?_, ?_⟩, by omega⟩
       · rw [hj', hsnap, ← List.take_append_getElem h, List.toFinset_append]
         ext r
         simp only [Finset.mem_erase, Finset.mem_sdiff, Finset.mem_union, List.toFinset_cons,
@@ -919,7 +946,7 @@ theorem update_live_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation 
       MembersOk cells l.cols.val groups.val tq.rows x.2.1.members ∧
       ResultsOk S cells l.cols.val f args groups.val x.2.1.members x.2.1.results
         (keys.val.drop x.2.2.val).toFinset ∧
-      Plain cells t' (resRows cells x.2.1.results)) _ ?_ ⟨by simp, t, by rw [hval, set_self ht],
+      Plain cells t' (resRows cells x.2.1.results)) (fun x => keys.val.length - x.2.2.val) _ ?_ ⟨by simp, t, by rw [hval, set_self ht],
         Same.refl t, hs₂, hc₂, hsnap₂, by rw [← hsnap₂]; exact hm₂,
         by rw [hres₂, hkv]; simpa using hr₂, by rw [hres₂]; exact hL.table⟩
   rintro ⟨rels₃, l₃, k⟩ ⟨hk, t₃, hrels₃, hS₃, hs₃, hc₃, hsnap₃, hm₃, hr₃, hP₃⟩
@@ -931,12 +958,13 @@ theorem update_live_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation 
     have ht₃ : rels₃.val[p.val]? = some (.Rows t₃) := by
       rw [hrels₃, List.getElem?_set_self (List.getElem?_eq_some_iff.1 ht).1]
     refine (regroup_spec K I J hR hf ht₃ f args hargs (groups := groups.val) (by rw [hS₃.width]; exact hwd) l₃
-      (by rw [hc₃]; exact hn) (by rw [hc₃]; exact hm₃) (by rw [hc₃]; exact hr₃) hP₃ keys.val[k.val]).bind ?_
+      (by rw [hc₃]; exact hn) (by rw [hc₃]; exact hm₃) (by rw [hc₃]; exact hr₃) hP₃
+      (by rw [hc₃]; exact ha) (by rw [hc₃]; exact hqw) keys.val[k.val]).bind ?_
     rintro ⟨rels₄, l₄⟩ ⟨t₄, hrels₄, hS₄, hl₄, hm₄, hr₄, hP₄⟩
     dsimp only at hrels₄ hS₄ hl₄ hm₄ hr₄ hP₄
     refine (ret_succ k).bind fun k' hk' => ret_ok.2 ?_
     dsimp only
-    refine ⟨by omega, t₄, by rw [hrels₄, hrels₃, List.set_set], hS₃.trans hS₄, ?_, ?_, ?_, ?_, ?_, hP₄⟩
+    refine ⟨⟨by omega, t₄, by rw [hrels₄, hrels₃, List.set_set], hS₃.trans hS₄, ?_, ?_, ?_, ?_, ?_, hP₄⟩, by omega⟩
     · rw [hl₄]; exact hs₃
     · rw [hl₄]; exact hc₃
     · rw [hl₄]; exact hsnap₃

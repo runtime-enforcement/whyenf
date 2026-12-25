@@ -1,33 +1,14 @@
 /-
-  **What the compiler and the engine guarantee** (`Enforces`). If the compiler accepts a policy, then
-  Algorithm 1 of the paper, run with the engine's `react` as `μ` and `act` as `ν`, outputs only prefixes
-  of infinite traces that satisfy the policy at every time-point. `README.md` says in which order to read
-  this folder, and lists the code outside it that is trusted.
+  **What the compiler and the tool guarantee** (`Enforces`). If the compiler accepts a policy, then for every log the
+  output of the tool is at any moment a beginning of an infinite trace that satisfies the policy at every time-point.
+  The tool refuses only wrong entries, and stops only at the limits of 64 bits or if a function reports an error.
+  `README.md` says in which order to read this folder, what is trusted outside it, and what is not covered.
 
-  In the paper (§2.3) an enforcer is sound if its output satisfies the formula at the first time-point, for
-  finite and infinite inputs; here at every time-point, for infinite inputs.
+  The policies that the theorem covers are those that `Compiles` accepts. Its checks need not be read: if they reject a
+  policy there is no program, and if they accept one the theorem holds for it.
 
-  The fragment that the theorem covers is what `Compiles` accepts. Its checks need not be
-  read: if they reject a policy there is no program, and if they accept one the theorem holds for it.
-
-  Trusted to match other code, by hand:
-  * the parsers: that `f` and `sg` are what the texts of the policy and the signature say;
-  * the tool gives the bytes of `c` unchanged to the functions that read them, and `constant` is `impl Constant
-    for Value`; `input`, `react`, `act`, `visible` and `enforcer` are what
-    `enfflash/src/core_engine.rs` does around the engine. That loop also handles `tick()` and adds the
-    events `tp(i)` and `ts(τ)`: here `tp` and `ts` are events of the input as the others, and the claim
-    holds whatever they are. The loop itself is the subject of a second theorem, `Verified`
-    (`lean/proofs/Spec/Verified.lean`);
-  * Aeneas: that the engine's functions here are the Rust ones.
-
-  Limits:
-  * once the engine has stopped (`s ≠ .stopped →`), nothing is claimed about the output after that `k`;
-    what it put out before is covered by the smaller `k`;
-  * no claim that the engine returns (it may fail, as on a timestamp beyond `u64`, or not end), nor
-    that it changes no more than needed (transparency);
-  * a call of a function that returns gives the value that `M` says (`Behaves`); one that does not return
-    stops the engine. Floating-point sums depend on the order of the rows, so they are not covered
-    (`README.md`, limits 1 and 2);
+  In the paper (§2.3) an enforcer is sound if its output satisfies the formula at the first time-point, for finite and
+  infinite inputs; here at every time-point, for infinite inputs.
 -/
 import trusted.Engine
 import Efc.Export
@@ -37,7 +18,9 @@ namespace EnfflashVerified
 namespace Named
 open Paper Aeneas Aeneas.Std enfflash_core
 
-variable (M : Meaning) (H : Host) (sg : Efc.Sig) (c : Efc.Core.Compiled)
+variable (M : Meaning) (E : Finset (String × ℕ)) (H : Host) (sg : Efc.Sig) (c : Efc.Core.Compiled)
+
+/-! ## 1. The functions -/
 
 /-- What the numbers of the engine's functions and operators stand for: the name and the number of
     arguments of each function, and the numbers of columns that each operator takes and gives. -/
@@ -66,6 +49,12 @@ structure Behaves (num : Numbers) : Prop where
     ∀ out, H.calls.aggregate H.funs f rows = .ok out → ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔
       ∃ op, (∃ a, c.operators[f.val]? = some (op, a)) ∧ ∃ w ∈ M.agg op _ (num.op f.val).2 X, r = List.ofFn w
 
+/-- Each call of a function returns, or fails with an error of `errs`; none runs forever. -/
+structure Reports (errs : Set Error) : Prop where
+  call : ∀ f a, (∃ r, H.calls.call H.funs f a = .ok r) ∨ ∃ e ∈ errs, H.calls.call H.funs f a = .fail e
+  check : ∀ f a, (∃ r, H.calls.check H.funs f a = .ok r) ∨ ∃ e ∈ errs, H.calls.check H.funs f a = .fail e
+  aggregate : ∀ f a, (∃ r, H.calls.aggregate H.funs f a = .ok r) ∨ ∃ e ∈ errs, H.calls.aggregate H.funs f a = .fail e
+
 /-- What the functions must satisfy, built-in or the user's: they have the arities the signature declares,
     `eq` is equality, `geq` holds of natural numbers only if the first is not smaller, and the functions declared
     strict decrease some order in which no value has infinitely many below it. -/
@@ -77,7 +66,81 @@ structure Meaning.Ok : Prop where
     ∀ g fn, sg.find? g = some (.func fn) → fn.strict = true → ∀ args : List V, args.length = fn.arity →
       ∃ a ∈ args, le (M.fn g args) a
 
-/-- **The compiler and the engine enforce the policy.** -/
+/-! ## 2. The log -/
+
+/-- `tick()` alone: the entry only advances time. -/
+def Entry.isTick (e : Entry) : Prop := e.events = [(utf8 "tick", [])]
+
+/-- The time of entry `n`: the largest timestamp so far. -/
+def timeAt (inp : ℕ → Entry) (n : ℕ) : ℕ := (Finset.range (n + 1)).sup fun m => (inp m).ts
+
+/-- `n` with `k` arguments is an event of the log: one that the signature declares, `tp`, `ts` or `tick`. (The names
+    left out are those that the signature has for the compiler's use.) -/
+def IsEvent (n : String) (k : ℕ) : Prop :=
+  (∃ p, sg.find? n = some (.pred p) ∧ p.kind = .Trace ∧ p.argTtts.length = k ∧ n ∉ ["~tp", "_tp", "tp", "ts", "tick"]) ∨
+  (n, k) ∈ [("tp", 1), ("ts", 1), ("tick", 0)]
+
+/-- An entry that the tool must refuse: an event with a wrong number of arguments, or a name that the program uses
+    inside. (Other names that are no events are ignored.) -/
+def Entry.wrong (e : Entry) : Prop :=
+  ∃ n args, (utf8 n, args) ∈ e.events ∧ ¬ IsEvent sg n args.length ∧
+    ((∃ k, IsEvent sg n k) ∨ n ∈ c.names ∨ n = "_tp")
+
+/-- The database of entry `n`: its events, and `tp(n)` and `ts(t)` for its time `t`. -/
+def dbAt (inp : ℕ → Entry) (n : ℕ) : DB (voc M E).toSignature :=
+  {ev | IsEvent sg ev.e.1.1 ev.e.1.2 ∧
+    ((utf8 ev.e.1.1, ev.args) ∈ (inp n).events ∨
+      (ev.e.1.1, ev.args) ∈ [("tp", [.int n]), ("ts", [.int (timeAt inp n)])])}
+
+open Classical in
+/-- The outputs that entry `m` must give, as (entry, proactive, time): one proactive step for each time unit since
+    the entry before, in order, then the reaction, unless the entry is `tick()` alone. -/
+noncomputable def due (inp : ℕ → Entry) (m : ℕ) : List (ℕ × Bool × ℕ) :=
+  (if m = 0 then [] else (List.range' (timeAt inp (m - 1)) (timeAt inp m - timeAt inp (m - 1))).map (m, true, ·)) ++
+  if (inp m).isTick then [] else [(m, false, timeAt inp m)]
+
+/-! ## 3. The output -/
+
+/-- The events of the signature whose enforcement type satisfies `ok`. -/
+def allowed (ok : Efc.Enftype → Bool) : Set (voc M E).ℰ :=
+  {e | ∃ p, sg.find? e.1.1 = some (.pred p) ∧ ok p.enftype = true}
+abbrev Causable := allowed M E sg Efc.Enftype.isCausable
+abbrev Suppressable := allowed M E sg Efc.Enftype.isSuppressable
+
+/-- `ev` is the event that the number and the arguments `x` stand for. -/
+def Is (ev : Event (voc M E).toSignature) (x : U32 × List V) : Prop :=
+  c.names[x.1.val]? = some ev.e.1.1 ∧ ev.args = x.2
+
+/-- The events that a list of commands names. -/
+def named (xs : alloc.vec.Vec (U32 × Row)) : DB (voc M E).toSignature := {ev | ∃ x ∈ xs.val, Is M E c ev (x.1, x.2.val)}
+
+/-- Each command of the list names one event of `A`. -/
+def Commands (A : Set (voc M E).ℰ) (xs : alloc.vec.Vec (U32 × Row)) : Prop :=
+  ∀ x ∈ xs.val, ∃ ev, Is M E c ev (x.1, x.2.val) ∧ ev.e ∈ A
+
+/-- The output trace. A reaction gives the database of its entry without the suppressed events and with the caused
+    ones; a proactive step that inserts a time-point gives the caused events. -/
+def points (inp : ℕ → Entry) (outs : List (ℕ × enforcer.Out Row)) : List (ℕ × DB (voc M E).toSignature) :=
+  (outs.filter fun x => !x.2.proactive || x.2.inserted).map fun x =>
+    (x.2.time.val, ((if x.2.proactive then ∅ else dbAt M E sg inp x.1) \ named M E c x.2.suppress) ∪ named M E c x.2.cause)
+
+/-- What an output is for: its entry, whether it is proactive, and its time. -/
+def stamp (x : ℕ × enforcer.Out Row) : ℕ × Bool × ℕ := (x.1, x.2.proactive, x.2.time.val)
+
+/-- What holds of the tool while it runs. -/
+structure Correct (inp : ℕ → Entry) (σ' : Trace (voc M E).toSignature) (d : Tool) : Prop where
+  /-- The output so far is a beginning of `σ'`. -/
+  output : ∀ i x, (points M E sg c inp d.outs)[i]? = some x → σ'.seq.get? i = some x
+  /-- The signature allows the commands. -/
+  allowed : ∀ x ∈ d.outs, Commands M E c (Causable M E sg) x.2.cause ∧ Commands M E c (Suppressable M E sg) x.2.suppress
+  /-- The entries begun before the last one gave all outputs due, and there are no others, except that … -/
+  complete : (List.range (d.begun - 1)).flatMap (due inp) <+: d.outs.map stamp
+  /-- … the last entry gave a beginning of its own. -/
+  inOrder : d.outs.map stamp <+: (List.range d.begun).flatMap (due inp)
+  /-- No entry begun is wrong. -/
+  right : ∀ m < d.begun, ¬ (inp m).wrong sg c
+
+/-- **The compiler and the tool enforce the policy.** -/
 def Enforces : Prop :=
   ∀ (py : Option String) (fixSince : Bool) (sg : Efc.Sig) (f : Efc.Formula) (c : Efc.Core.Compiled),
   -- the compiler accepts the policy `f` and gives `c`
@@ -86,22 +149,27 @@ def Enforces : Prop :=
   (∃ v t, vecOf (bytes c.tables) = .ok v ∧ load.tables v.slice = .ok (some t) ∧ Same t c) ∧
   -- the functions; Lean's floats with the same bits are equal (`Float` is opaque in Lean)
   ∀ M : Meaning, M.Ok sg → (∀ a b : Float, a.toBits = b.toBits → a = b) →
-  -- the policy is a closed formula `φ`, over events `E` that include the signature's
-  ∃ E : Finset (String × ℕ), (∀ n p, sg.find? n = some (.pred p) → (n, p.arity) ∈ E) ∧
+  -- the policy is a closed formula `φ`, over events `E` that include those of the log
+  ∃ E : Finset (String × ℕ), (∀ n k, IsEvent sg n k → (n, k) ∈ E) ∧
   ∃ φ : UFormula (voc M E), formula M E f = some φ ∧ φ.fv = ∅ ∧
   -- the numbers by which the engine calls the user's functions
   ∃ num : Numbers, num.Of c ∧
   ∀ H : Host, Behaves M H c num →
-  ∀ ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature),
-    (∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D) →
-  -- every infinite input trace of events that the signature declares, with that number of arguments
-  ∀ ρ : Trace (voc M E).toSignature, ρ.length = ⊤ →
-    (∀ i, ∀ ev ∈ ρ.D i, ∃ p, sg.find? ev.e.1.1 = some (.pred p) ∧ p.arity = ev.e.1.2) →
-  -- Algorithm 1, as long as the engine's calls return, outputs a prefix of a trace that satisfies `φ`
-  -- at every time-point
-  ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧
-    ∀ k, ∃ s σ, (enforcer M E H sg c ord).run ρ k = some (s, σ) ∧ s ≠ .illegal ∧
-      (s ≠ .stopped → ∀ i x, σ.seq.get? i = some x → σ'.seq.get? i = some x)
+  -- every infinite log in which time passes every bound at some entry other than `tick()`
+  ∀ inp : ℕ → Entry, (∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) →
+  -- one trace that satisfies `φ` at every time-point, for all moments `n` of the run
+  ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧ ∀ n,
+    -- while the tool runs, its output is correct
+    (∀ d, turns H c inp n = .ok d → Correct M E sg c inp σ' d) ∧
+    -- it refuses an entry only if this is wrong, or if its time or the number of time-points so far (at most one for
+    -- each time unit and one for each entry) is beyond 63 bits
+    (∀ m r, turns H c inp n = .error (.refused m r) → match r with
+      | .Pending => False
+      | .Overflow => 2 ^ 63 ≤ timeAt inp m + m + 1
+      | _ => (inp m).wrong sg c) ∧
+    -- a call fails only with an error of a function, or because a number or a size is beyond 64 bits
+    ∀ errs why, Reports H errs → turns H c inp n = .error (.failed why) →
+      ∃ e, why = some e ∧ (e ∈ errs ∨ e = .integerOverflow ∨ e = .maximumSizeExceeded)
 
 end Named
 

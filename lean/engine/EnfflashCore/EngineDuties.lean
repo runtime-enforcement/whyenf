@@ -27,7 +27,7 @@ variable (K : coll.Key V) (I : coll.Tuple R V) {G : Setup R V}
 include hR hG
 
 theorem receive_one_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × List V)}
-    (h : Run G τ T (evSet G.cells e.input.val) e ∅ ∅) (x : U32 × R) (hx : EventOk G x) :
+    (h : Run G τ T (evSet G.cells e.input.val) e ∅ ∅) (hil : e.input.val.length = G.kinds.length) (x : U32 × R) (hx : EventOk G x) :
     Ret (engine.Engine.receive_one K I e G.prog x.1 x.2) fun e' => SamePlans e e' ∧
       e'.input.val.length = e.input.val.length ∧
       evSet G.cells e'.input.val = evSet G.cells e.input.val ∪ {(x.1, G.cells x.2)} ∧
@@ -38,7 +38,7 @@ theorem receive_one_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (�
   obtain ⟨t, ht, hP, hwd⟩ := h.mid.eventTable hp
   unfold engine.Engine.receive_one
   refine rgo (x := UScalar.cast .Usize p) rfl ?_
-  refine (index_mut_ret e.input _).bind ?_
+  refine (index_mut_ret e.input _ (by rw [cast_val, hil]; exact hp.lt)).bind ?_
   rintro ⟨s, back⟩ ⟨hs, hback⟩
   rw [cast_val] at hs hback
   dsimp only at hs hback
@@ -50,10 +50,11 @@ theorem receive_one_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (�
   have hlen : (back (insert r s)).val.length = e.input.val.length := by rw [hback, List.length_set]
   refine rgo_if (fun hn => ?_) (fun hn => ?_)
   · refine (ret_push e.eventful p).bind fun ev hev_ => ?_
+    have hrange := inRange_push h.inRange hev_ hp.lt
     have hlist : ∀ x ∈ evSet G.cells (back (insert r s)).val ∪ ∅ ∪ ∅, x.1 ∈ ev.val :=
       listed_add h.listed hev_ fun x hx => by
         rw [hI] at hx; simp only [Set.mem_union, Set.mem_singleton_iff] at hx ⊢; tauto
-    refine (table_mut_ret e.rels p).bind ?_
+    refine (table_mut_ret e.rels p ⟨t, ht⟩).bind ?_
     rintro ⟨t₁, back₁⟩ ⟨ht₁, hback₁⟩
     rw [ht] at ht₁
     have ht₁ : t = t₁ := by simpa using ht₁
@@ -72,18 +73,18 @@ theorem receive_one_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (�
       intro q hq; ext l; unfold evRows
       simp [hq]
     refine rgo_if (fun hb => ?_) (fun hb => ?_)
-    · refine (index_ret G.prog.readers _).bind fun rs hrs => ?_
+    · refine (index_ret G.prog.readers _ (by rw [cast_val, hG.readersLen]; exact hp.lt)).bind fun rs hrs => ?_
       rw [cast_val] at hrs
-      refine (mark_spec e.dirty rs).bind ?_
+      refine (mark_spec e.dirty rs (by rw [h.mid.dirtyLen]; exact hG.readersOk rs (List.mem_of_getElem? hrs))).bind ?_
       rintro dirty' ⟨hl, hd⟩
       refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, hlen, hI,
-        ⟨?_, h.caused, h.suppressed, h.events, h.lens, hlist⟩⟩
+        ⟨?_, h.caused, h.suppressed, h.events, h.lens, hlist, hrange⟩⟩
       dsimp only
       rw [hback₁, hI]
       exact h.mid.event hG (fresh_isLocal G τ T) hp ht hw₂ hl (Or.inr ⟨rs, hrs, hd⟩) hP₃ hE
     · have hb : b = false := by simpa using hb
       refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, hlen, hI,
-        ⟨?_, h.caused, h.suppressed, h.events, h.lens, hlist⟩⟩
+        ⟨?_, h.caused, h.suppressed, h.events, h.lens, hlist, hrange⟩⟩
       dsimp only
       rw [hback₁, hI]
       exact h.mid.event hG (fresh_isLocal G τ T) hp ht hw₂ rfl (Or.inl ⟨hsame hb, rfl⟩) hP₃ hE
@@ -91,12 +92,12 @@ theorem receive_one_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (�
     have hCC : evSet G.cells e.input.val ∪ {(p, G.cells r)} = evSet G.cells e.input.val :=
       Set.union_eq_self_of_subset_right (by rintro _ rfl; exact hmem.2 hn)
     refine ret_ok.2 ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, hlen, hI,
-      ⟨?_, h.caused, h.suppressed, h.events, h.lens, by rw [hI, hCC]; exact h.listed⟩⟩
+      ⟨?_, h.caused, h.suppressed, h.events, h.lens, by rw [hI, hCC]; exact h.listed, h.inRange⟩⟩
     dsimp only
     rw [hI, hCC]; exact h.mid
 
 theorem receive_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × List V)}
-    (h : Run G τ T (evSet G.cells e.input.val) e ∅ ∅) (events : alloc.vec.Vec (U32 × R))
+    (h : Run G τ T (evSet G.cells e.input.val) e ∅ ∅) (hil : e.input.val.length = G.kinds.length) (events : alloc.vec.Vec (U32 × R))
     (hev : ∀ x ∈ events.val, EventOk G x) :
     Ret (engine.Engine.receive K I e G.prog events) fun e' => SamePlans e e' ∧
       e'.input.val.length = e.input.val.length ∧
@@ -111,7 +112,7 @@ theorem receive_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ ×
     unfold engine.Engine.receive_loop.body
     simp only [(lt_len _ i).2 hi, if_true]
     refine rgo (index_eq _ i hi) ?_
-    refine (receive_one_spec K I hR hG hM events.val[i.val] (hev _ (List.getElem_mem hi))).bind ?_
+    refine (receive_one_spec K I hR hG hM (hl.trans hil) events.val[i.val] (hev _ (List.getElem_mem hi))).bind ?_
     rintro e₂ ⟨hS₂, hl₂, hI₂, hM₂⟩
     refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, hS.trans hS₂, hl₂.trans hl, ?_, hM₂⟩
     rw [hI₂, hI, Set.union_assoc]
@@ -138,7 +139,7 @@ omit hR hG in
 theorem Run.congrD {τ : ℕ} {T : U32 → Set (ℕ × List V)} {D D' : Set (U32 × List V)}
     {e : engine.Engine V R} {C N : Set (U32 × List V)} (h : Run G τ T D e C N)
     (hD : ∀ p r, IsEvent G p → ((p, r) ∈ D' ↔ (p, r) ∈ D)) : Run G τ T D' e C N := by
-  refine ⟨h.mid.congrE fun p hp => ?_, h.caused, h.suppressed, h.events, h.lens, h.listed⟩
+  refine ⟨h.mid.congrE fun p hp => ?_, h.caused, h.suppressed, h.events, h.lens, h.listed, h.inRange⟩
   ext r
   show (_ ∧ _) ∨ _ ↔ (_ ∧ _) ∨ _
   rw [hD p r hp]
@@ -198,7 +199,7 @@ theorem fulfil_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
     unfold engine.Engine.fulfil_loop.body
     simp only [(lt_len _ i).2 hi, if_true]
     refine rgo (index_eq _ i hi) ?_
-    obtain ⟨h₁, h₂⟩ := hdue _ (List.getElem_mem hi)
+    obtain ⟨h₁, h₂, _⟩ := hdue _ (List.getElem_mem hi)
     refine (happen_spec K I hR hG hM due.val[i.val].cause h₁ due.val[i.val].row h₂).bind ?_
     rintro ⟨b, e₂⟩ ⟨hS₂, hM₂, _⟩
     dsimp only at hS₂ hM₂
@@ -358,22 +359,23 @@ variable (K : coll.Key V) (I : coll.Tuple R V) (J : coll.Functions F V) {G : Set
 include hR hf
 
 theorem excused_spec {rels : alloc.vec.Vec (Relation V R)} {RI : Paper.Interpretation G.S.voc}
-    (hrels : RelsOk G.cells rels.val RI) (env : Env V) (cs : alloc.vec.Vec (eval.Clause V)) :
+    (hrels : RelsOk G.cells rels.val RI) (env : Env V) (cs : alloc.vec.Vec (eval.Clause V))
+    (hr : ∀ c ∈ cs.val, ReadsOk rels.val rels.val.length c) :
     Ret (engine.excused K I J rels funs env cs) fun b => b = true ↔ ∃ c ∈ cs.val, Sat RI (envVal env) c := by
   unfold engine.excused engine.excused_loop
-  refine Ret.loop (fun i : Usize => ∀ c ∈ cs.val.take i.val, ¬ Sat RI (envVal env) c) _ ?_ (by simp)
+  refine Ret.loop (fun i : Usize => ∀ c ∈ cs.val.take i.val, ¬ Sat RI (envVal env) c)
+    (fun i => cs.val.length - i.val) _ ?_ (by simp)
   intro i hi
   unfold engine.excused_loop.body
   by_cases hlt : i.val < cs.val.length
   · simp only [(lt_len _ i).2 hlt, if_true]
     refine (env_copy_spec K env).bind fun env' he => ?_
     refine rgo (index_eq _ i hlt) ?_
-    refine ((holds_all K I hR hf hrels).2.2 env' cs.val[i.val]).bind fun b hb => ?_
+    refine (satisfiable_spec K I hR hf hrels env' cs.val[i.val] (hr _ (List.getElem_mem hlt))).bind fun b hb => ?_
     rw [he] at hb
     refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
     · exact ret_ok.2 ⟨fun _ => ⟨_, List.getElem_mem hlt, hb.1 hbt⟩, fun _ => rfl⟩
-    · refine (ret_succ i).bind fun j hj => ret_ok.2 ?_
-      dsimp only
+    · refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨?_, by omega⟩
       rw [hj]
       intro c hc
       rcases (mem_take_succ hlt _).1 hc with hc | rfl
@@ -415,8 +417,9 @@ theorem required_spec {e : engine.Engine V R} {τ : ℕ} {T : Paper.Tables G.S.v
     unfold engine.Engine.required_loop.body
     simp only [(lt_len _ i).2 hi, if_true]
     refine rgo (index_eq _ i hi) ?_
-    refine (index_ret G.prog.excuses _).bind fun cs hcs => ?_
-    refine (excused_spec K I J hR hf hrels due.val[i.val].env cs).bind fun b hb => ?_
+    refine (index_ret G.prog.excuses _ (hdue _ (List.getElem_mem hi)).2.2).bind fun cs hcs => ?_
+    refine (excused_spec K I J hR hf hrels due.val[i.val].env cs
+      fun c hc => (hG.excReads cs (List.mem_of_getElem? hcs) c hc).rels M.kinds).bind fun b hb => ?_
     have hb' : b = true ↔ X.applies due.val[i.val].excuse.val (Ext.tablesAt X T τ)
         (envVal due.val[i.val].env) := by
       rw [hb, hE.applies _ cs hcs]

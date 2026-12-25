@@ -4,7 +4,7 @@
   (`trusted/Engine.lean`). The proofs still go through them: `load_encode` (`Proof/Named/Bytes/Load.lean`) proves
   that the engine reads from the bytes what this copy gives.
 -/
-import trusted.Engine
+import Spec.Algorithm
 import Efc.Loaded
 
 namespace EnfflashVerified

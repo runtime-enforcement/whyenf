@@ -82,6 +82,13 @@ theorem isEvent (cells : R → List V) (t : Table V R) {p : U32} (h : p = 0#u32 
   subst hd
   rcases h with rfl | rfl <;> simp [defName]
 
+theorem readsOk (cells : R → List V) (t : Table V R) {p : U32} (h : p = 0#u32 ∨ p = 2#u32) :
+    ReadsOk (setup S cells t).kinds (setup S cells t).kinds.length (clause p) := by
+  refine ⟨fun κ hκ q args ha => ?_, fun q hq => hq.elim⟩
+  have := creads_clause p q (.inl ⟨κ, hκ, args, ha⟩)
+  subst this
+  exact ⟨t, by rcases h with rfl | rfl <;> rfl⟩
+
 theorem good (cells : R → List V) (t : Table V R) : Good (setup S cells t) := by
   have hdef : ∀ {i : ℕ} {d}, (setup S cells t).prog.defs.val[i]? = some d →
       i = 0 ∧ d = .Table 2#u32 (vec [0#u32]) (clause 0#u32) none := by
@@ -92,13 +99,26 @@ theorem good (cells : R → List V) (t : Table V R) : Good (setup S cells t) := 
   have hno : ∀ (q : ℕ) a c, (setup S cells t).kinds[q]? ≠ some (Relation.Test a c) := by
     intro q a c h
     rcases q with _ | _ | _ | q <;> simp [setup] at h
-  refine ⟨by simp [setup], ?_, trivial, ?_, by simp [setup, prog], ?_, ?_, ?_, ?_⟩
+  refine ⟨by simp [setup], ?_, trivial, ?_, fun p a c h => absurd h (hno _ _ _), ?_, ?_, ?_, by simp [setup, prog],
+    ?_, ?_, ?_, ?_⟩
   · intro q a c
     exact ⟨fun h => by simp [setup] at h, fun ⟨a', _, h⟩ => absurd h (hno _ _ _)⟩
   · intro d hd
     obtain ⟨i, hi⟩ := List.getElem?_of_mem hd
     obtain ⟨_, rfl⟩ := hdef hi
     exact ⟨t, rfl⟩
+  · intro d hd c hc
+    obtain ⟨i, hi⟩ := List.getElem?_of_mem hd
+    obtain ⟨_, rfl⟩ := hdef hi
+    simp only [defClauses, List.mem_singleton] at hc; subst hc
+    exact readsOk S cells t (.inl rfl)
+  · intro cs hcs c hc
+    simp [setup, prog] at hcs
+    subst hcs; simp at hc
+  · intro rs hrs j hj
+    simp [setup, prog] at hrs
+    rcases hrs with rfl | rfl | rfl <;> simp at hj
+    subst hj; simp [setup, prog]
   · intro i j d d' hi hj _
     rw [(hdef hi).1, (hdef hj).1]
   · intro d hd
@@ -182,7 +202,7 @@ theorem programIs (cells : R → List V) (t : Table V R) (ty : Paper.Ty) :
     subst hs
     simp at hr
     subst hr
-    exact ⟨clauseOk S _, isEvent S cells t (Or.inr rfl), rfl⟩
+    exact ⟨clauseOk S _, isEvent S cells t (Or.inr rfl), rfl, readsOk S cells t (.inr rfl), by simp [rule]⟩
 
 theorem windowsAre (cells : R → List V) (t : Table V R) :
     WindowsAre (setup S cells t) [(2#u32, 0#u64, some 5#u64)] := by

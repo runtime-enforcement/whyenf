@@ -57,7 +57,8 @@ variable (M : Meaning) (E : Finset (String × ℕ)) (H : Host) (sg : Efc.Sig) (l
 /-- The events that the engine gets: those of `evs` that the program knows and, if it reads `_tp`,
     the number `n` of time-points output so far. -/
 def input (n : ℕ) (evs : List (Event (voc M E).toSignature)) : Result (alloc.vec.Vec (U32 × Row)) := do
-  let rs ← rows H.row (numbered l ⟨0, evs.map fun ev => (ev.e.1.1, ev.args)⟩ ++ EnfflashVerified.outTpEv l n)
+  let xs := evs.filterMap fun ev => (EnfflashVerified.number l ev.e.1.1).map (·, ev.args)
+  let rs ← rows H.row (xs ++ EnfflashVerified.outTpEv l n)
   vecOf rs
 
 /-- `react` and `act` of the engine, at time `τ`, after `n` time-points of the output. -/
@@ -115,7 +116,7 @@ structure Behaves (num : Numbers) : Prop where
   /-- An aggregation, if it returns, gives the rows of its value, in any order. -/
   aggregate : ∀ f (rows : alloc.vec.Vec Row) (X : Multiset (Fin (num.op f.val).1 → V)),
     X.map some = ((rows.val.map fun r => toVec (num.op f.val).1 r.val : List _) : Multiset _) →
-    Ret (H.calls.aggregate H.funs f rows) fun out => ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔
+    May (H.calls.aggregate H.funs f rows) fun out => ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔
       ∃ op, l.operators[f.val]? = some op ∧ ∃ w ∈ M.agg op _ (num.op f.val).2 X, r = List.ofFn w
 
 /-- **The compiler and the engine enforce the policy.** -/
@@ -170,10 +171,7 @@ end
 
 theorem input_eq (n : ℕ) (evs : List (Event (voc M E).toSignature)) : input M E H l n evs = OnLoaded.input M E l n evs := by
   unfold input OnLoaded.input
-  have h : numbered l ⟨0, evs.map fun ev => (ev.e.1.1, ev.args)⟩ =
-      evs.filterMap fun ev => (EnfflashVerified.number l ev.e.1.1).map (·, ev.args) := by
-    unfold numbered; rw [List.filterMap_map]; rfl
-  rw [h]; simp only [mapM_rows H]
+  simp only [mapM_rows H]
 
 theorem run_congr {Sig : Signature} {Cau Sup : Set Sig.ℰ} {𝒮 : Type} {s s' : 𝒮}
     {μ μ' : 𝒮 → Trace Sig → ℕ → DB Sig → 𝒮 × DBOf Sig Cau × DBOf Sig Sup}
@@ -196,7 +194,10 @@ theorem enforcer_run (ord : ℕ → DB (voc M E).toSignature → List (Event (vo
   exact run_congr rfl hμ hν
 
 theorem behaves (num : Numbers) (h : Behaves M H l num) : OnLoaded.Behaves M H l num :=
-  Ideal.Behaves.weaken ⟨h.call, h.check, fun f rows X hX _ hout => (h.aggregate f rows X hX).eq_ok hout⟩
+  ⟨fun f args r hr => (Result.ok_injective ((h.call f args).symm.trans hr)).symm, fun f args b hb => by
+    obtain ⟨b', h1, h2⟩ := h.check f args
+    cases Result.ok_injective (h1.symm.trans hb); exact h2,
+   fun f rows X hX _ hout => (h.aggregate f rows X hX).eq_ok hout⟩
 
 open Efc in
 /-- **For all results of the extraction, or for some**: the two forms say the same. -/

@@ -5,6 +5,7 @@
 //! standard library, whose behaviour is modelled by hand in Lean.
 
 pub mod coll;
+pub mod enforcer;
 pub mod engine;
 pub mod eval;
 pub mod load;

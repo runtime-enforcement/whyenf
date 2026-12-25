@@ -1,6 +1,6 @@
 /-
   Enforcement by an EF program of the engine (`Ext.XProgram`): Algorithm 1 of the paper
-  (`Paper.Enforcer`, `../trusted/Algorithm1.lean`) with the `μ` and `ν` of `Ext`, as
+  (`Paper.Enforcer`, `../paper/Paper/Algorithm1.lean`) with the `μ` and `ν` of `Ext`, as
   `Paper.Program.enforcer` (`../paper/Paper/Compile.lean`) does with those of the paper.
 
   The engine adds to every time-point the rows of the relations that never change, such as

@@ -1,15 +1,13 @@
 /-
-  **The hypotheses of the end-to-end theorem can hold together** (`hypotheses_hold`): for every
-  program that `verifiedBuild` gives and that passes two checks more (`moreChecks`), and
-  every reasonable input (`ticking` is one, with time-points that are exactly `tick()`), there
-  are rows, functions and a meaning for them, tables, a program and windows for the engine, `Adm`
-  and an infinite trace as the theorem asks. The hypothesis on Lean's floats (their type
-  is opaque) is left out: it is not proved here.
+  **The functions that the theorems assume exist**: rows and functions as `Rowlike` and `Lawful` ask (`rowlike_vec`,
+  `lawful_functions`), and for each signature of an accepted policy a meaning `std` of its functions as `InterpOk` asks
+  (`interpOk_std`, `strictArgs_of`). `Proof/Named/Nonempty.lean` uses them for `Enforces`.
 
-  `InterpOk` cannot hold for a signature with a strict function without arguments
-  (`not_interpOk_of_nullary`); the compiler's checks reject such a signature.
+  `InterpOk` cannot hold for a signature with a strict function without arguments (`not_interpOk_of_nullary`); the
+  compiler's checks reject such a signature.
 -/
-import Spec.Verified
+import Spec.Engine
+import Efc.Export
 import Proof.ArityOf
 import Proof.TextFront
 import Proof.LiftExists
@@ -198,101 +196,7 @@ theorem not_interpOk_of_nullary {sg : Sig} {g : String} {fn : Func} (hg : sg.fin
   obtain ⟨a, hm, -⟩ := hst g fn hg hs [] ha.symm
   cases hm
 
-/-! ### Inputs -/
-
-section
-variable {S : Sem V} {l : Efc.Core.Loaded} {inp : ℕ → TimePoint}
-
-theorem le_foldl_max : ∀ (l : List ℕ) (a : ℕ), a ≤ l.foldl max a ∧ ∀ x ∈ l, x ≤ l.foldl max a
-  | [], a => ⟨le_refl a, fun _ h => absurd h List.not_mem_nil⟩
-  | b :: l, a => by
-    obtain ⟨h1, h2⟩ := le_foldl_max l (max a b)
-    refine ⟨(le_max_left a b).trans h1, fun x hx => ?_⟩
-    rcases List.mem_cons.1 hx with rfl | hx
-    · exact (le_max_right a x).trans h1
-    · exact h2 x hx
-
-theorem ts_le_nowAt {m n : ℕ} (h : m ≤ n) : (inp m).ts ≤ nowAt inp n :=
-  (le_foldl_max _ 0).2 _ (List.mem_map.2 ⟨m, List.mem_range.2 (by omega), rfl⟩)
-
-theorem nowAt_succ (n : ℕ) : nowAt inp (n + 1) = max (nowAt inp n) (inp (n + 1)).ts := by
-  unfold nowAt
-  rw [List.range_succ (n := n + 1), List.map_append, List.foldl_append]; rfl
-
-theorem nowAt_mono : Monotone (nowAt inp) :=
-  monotone_nat_of_le_succ fun n => by rw [nowAt_succ]; exact le_max_left _ _
-
-/-- **Every input whose timestamps have no bound, with infinitely many time-points that are not
-    `tick()`, and whose events have their arities is seen as an infinite trace.** Its timestamps
-    need not be in order, and it may have time-points that are exactly `tick()`. -/
-theorem trace_of_input (hinf : ∀ n, ∃ m ≥ n, isTick (inp m) = false) (hp : ∀ t, ∃ i, t < (inp i).ts)
-    (ha : ∀ n, isTick (inp n) = false → ∀ x ∈ numbered l (inp n) ++ tpTs l n (nowAt inp n), x.2.length = S.ι x.1) :
-    ∃ ρ : Paper.Trace S.voc.toSignature, ρ.length = ⊤ ∧ Sees l inp ρ := by
-  have hI : (setOf fun n => isTick (inp n) = false).Infinite :=
-    Set.infinite_of_not_bddAbove fun ⟨b, hb⟩ => by
-      obtain ⟨m, hm, h⟩ := hinf (b + 1)
-      have := hb h; omega
-  let ν : ℕ → ℕ := Nat.nth fun n => isTick (inp n) = false
-  have hν : StrictMono ν := Nat.nth_strictMono hI
-  have hνt : ∀ j, isTick (inp (ν j)) = false := fun j => Nat.nth_mem_of_infinite hI j
-  let L : ℕ → List (U32 × List V) := fun j => numbered l (inp (ν j)) ++ tpTs l (ν j) (nowAt inp (ν j))
-  let D : ℕ → Paper.DB S.voc.toSignature := fun j => {ev | Paper.Event.raw ev ∈ L j}
-  have hfin : ∀ j, (D j).Finite := by
-    intro j
-    refine Set.Finite.of_finite_image (f := Paper.Event.raw) ((List.finite_toSet (L j)).subset ?_) ?_
-    · rintro _ ⟨ev, h, rfl⟩; exact h
-    · rintro ⟨e, a, h⟩ - ⟨e', a', h'⟩ - he
-      cases he; rfl
-  let ρ : Paper.Trace S.voc.toSignature :=
-    { seq := .inf fun j => (nowAt inp (ν j), D j)
-      finite := by rintro j p hp; cases hp; exact hfin j
-      mono := by rintro j p q hp hq; cases hp; cases hq; exact nowAt_mono (hν.monotone (Nat.le_succ j))
-      progress := by
-        intro _ t
-        obtain ⟨i, hi⟩ := hp t
-        exact ⟨i, _, rfl, hi.trans_le (ts_le_nowAt (hν.id_le i))⟩ }
-  refine ⟨ρ, rfl, ν, hν, fun n => ?_, fun j => ⟨rfl, ?_⟩⟩
-  · constructor
-    · intro h
-      have : n ∈ Set.range ν := by rw [Nat.range_nth_of_infinite hI]; exact h
-      exact this
-    · rintro ⟨j, rfl⟩; exact hνt j
-  · ext x
-    constructor
-    · rintro ⟨ev, h, rfl⟩; exact h
-    · intro h; exact ⟨⟨x.1, x.2, ha (ν j) (hνt j) x h⟩, h, rfl⟩
-
-/-- The traces with events of the signature only: the largest `Adm` that `AdmOk` allows. -/
-def SigTraces (S : Sem V) (sg : Sig) (o : Fragment.Out) (ρ : Paper.Trace S.voc.toSignature) : Prop :=
-  ∀ k, ∀ ev ∈ ρ.D k, SigEvent sg o ev.e
-
-theorem admOk_sigTraces (S : Sem V) (sg : Sig) (o : Fragment.Out) : AdmOk S sg o (SigTraces S sg o) := ⟨fun _ h => h⟩
-
-theorem sees_sigTraces {sg : Sig} {o : Fragment.Out} {ρ : Paper.Trace S.voc.toSignature}
-    (hs : Sees o.l inp ρ) (he : ∀ n, isTick (inp n) = false →
-      ∀ x ∈ numbered o.l (inp n) ++ tpTs o.l n (nowAt inp n), SigEvent sg o x.1) : SigTraces S sg o ρ := by
-  obtain ⟨ν, -, hν, hs⟩ := hs
-  intro k ev hev
-  have := (hs k).2 ▸ Set.mem_image_of_mem Paper.Event.raw hev
-  rw [(hs k).1] at this
-  exact he (ν k) ((hν _).2 ⟨k, rfl⟩) _ this
-end
-
-/-! ### The checks that the compiler does not make -/
-
-/-- The builtin event `n`, if the program reads it, is a unary event of the signature. -/
-def builtinOk (sg : Sig) (l : Efc.Core.Loaded) (used : Bool) (n : String) : Bool :=
-  !used || !decide (n ∈ l.names) || (Arity.isEvent sg n && Check.width l.rels (l.names.idxOf n) == some 1)
-
-def builtinsOk (sg : Sig) (l : Efc.Core.Loaded) : Bool :=
-  builtinOk sg l l.builtins.1 "tp" && builtinOk sg l l.builtins.2.1 "ts"
-
-/-- **The missing checks.** -/
-def moreChecks (sg : Sig) (l : Efc.Core.Loaded) : List (String × Bool) :=
-  [ ("tp and ts are unary events of the signature", builtinsOk sg l),
-    ("the program's lists and numbers fit the engine's types", LiftExists.sizesOk l) ]
-
-/-! ### Together -/
+/-! ### For the signature of an accepted policy -/
 
 theorem strictArgs_of {fs : Bool} {sg : Sig} {f : Efc.Formula} {f0 : TyFormula} {py : Option String}
     {t : Enf.TNFormula} {o : Fragment.Out} (h : verifiedBuild fs sg f f0 py t = .ok o) :
@@ -313,102 +217,5 @@ theorem strictArgs_of {fs : Bool} {sg : Sig} {f : Efc.Formula} {f0 : TyFormula} 
   simp only at he
   subst he
   simp [hs, ha] at this
-
-/-- An event as the input gives it: its relation has as many columns as it has arguments, and
-    it is one of the signature. -/
-def EventOk (sg : Sig) (o : Fragment.Out) (x : U32 × List V) : Prop :=
-  Check.width o.l.rels x.1.val = some x.2.length ∧ SigEvent sg o x.1
-
-theorem builtin_event {sg : Sig} {o : Fragment.Out} {used : Bool} {n : String} (h : builtinOk sg o.l used n = true)
-    (hu : used = true) {p : U32} (hp : number o.l n = some p) (v : V) : EventOk sg o (p, [v]) := by
-  unfold number at hp
-  split at hp
-  · rename_i hm
-    simp only [builtinOk, hu, hm, decide_true, Bool.not_true, Bool.false_or, Bool.and_eq_true, beq_iff_eq] at h
-    have hv := (u32_some hp).1
-    refine ⟨?_, n, ?_, h.1⟩
-    · show Check.width o.l.rels p.val = _
-      rw [hv]; exact h.2
-    · show o.l.names[p.val]? = _
-      rw [hv]; exact List.getElem?_idxOf hm
-  · cases hp
-
-theorem tpTs_ok {sg : Sig} {o : Fragment.Out} (h : builtinsOk sg o.l = true) (i τ : ℕ) :
-    ∀ x ∈ tpTs o.l i τ, EventOk sg o x := by
-  simp only [builtinsOk, Bool.and_eq_true] at h
-  intro x hx
-  unfold tpTs at hx
-  rcases List.mem_append.1 hx with hx | hx <;> split at hx
-  · rename_i hu
-    rw [Option.mem_toList, Option.map_eq_some_iff] at hx
-    obtain ⟨p, hp, rfl⟩ := hx
-    exact builtin_event h.1 hu hp _
-  · cases hx
-  · rename_i hu
-    rw [Option.mem_toList, Option.map_eq_some_iff] at hx
-    obtain ⟨p, hp, rfl⟩ := hx
-    exact builtin_event h.2 hu hp _
-  · cases hx
-
-/-- **The hypotheses of the end-to-end theorem hold together**, but the one on Lean's floats: for
-    every program that `verifiedBuild` gives and that passes `moreChecks`, and every input whose
-    timestamps have no bound, with infinitely many time-points that are not `tick()` and events
-    of the signature with their arities. -/
-theorem hypotheses_hold {fs : Bool} {sg : Sig} {f : Efc.Formula} {f0 : TyFormula} {py : Option String}
-    {t : Enf.TNFormula} {o : Fragment.Out} (h : verifiedBuild fs sg f f0 py t = .ok o)
-    (hmore : (moreChecks sg o.l).all (·.2) = true)
-    {inp : ℕ → TimePoint} (hinf : ∀ n, ∃ m ≥ n, isTick (inp m) = false) (hp : ∀ t, ∃ i, t < (inp i).ts)
-    (ha : ∀ n, isTick (inp n) = false → ∀ x ∈ numbered o.l (inp n), EventOk sg o x) :
-    ∃ I : Interp, let S := semOf sg f0 o I
-    ∃ (R F : Type) (_ : coll.Key V) (Tup : coll.Tuple R V) (J : coll.Functions F V) (cells : R → List V) (funs : F),
-      Rowlike Tup cells ∧ Lawful J funs S ∧
-    ∃ (table : ℕ → table.Table V R) (prog : engine.Program V) (kinds : List (eval.Relation V R))
-      (ws : List (U32 × U64 × Option U64)), EngineOf table o.l prog kinds ws ∧
-      (∀ p < o.l.rels.length, Blank cells (table p) ∧
-        (table p).width.val = (Efc.Check.width o.l.rels p).getD 0) ∧
-    ∃ (rels : alloc.vec.Vec (eval.Relation V R)) (windows : alloc.vec.Vec (U32 × U64 × Option U64)),
-      (rels.val = kinds ∧ windows.val = ws) ∧
-    ∃ (Adm : Paper.Trace S.voc.toSignature → Prop),
-      InterpOk sg I (fun n => EF.domToEf (.int n)) ∧ AdmOk S sg o Adm ∧
-    ∃ ρ : Paper.Trace S.voc.toSignature, ρ.length = ⊤ ∧ Adm ρ ∧ Sees o.l inp ρ := by
-  simp only [moreChecks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hmore
-  obtain ⟨hbu, hsz⟩ := hmore
-  obtain ⟨hstr, har, hok⟩ := strictArgs_of h
-  have hev : ∀ n, isTick (inp n) = false → ∀ x ∈ numbered o.l (inp n) ++ tpTs o.l n (nowAt inp n), EventOk sg o x :=
-    fun n hn x hx => (List.mem_append.1 hx).elim (ha n hn x) (tpTs_ok hbu _ _ x)
-  have hι : ∀ x : U32 × List V, EventOk sg o x → x.2.length = (semOf sg f0 o std).ι x.1 := by
-    intro x hx
-    have hw := hx.1
-    unfold Check.width at hw
-    split at hw
-    · rename_i w b hr
-      cases hw
-      exact (of_claim har (rel_claim har hr rfl)).symm
-    · cases hw
-  obtain ⟨table, prog, kinds, ws, hE, hB, hv⟩ := LiftExists.engineOf_exists (key V) (tuple V)
-    (fun v : alloc.vec.Vec V => v.val) hok hsz
-  obtain ⟨rels, windows, hrw⟩ := hv
-  obtain ⟨ρ, hl, hs⟩ := trace_of_input (S := semOf sg f0 o std) (l := o.l) hinf hp
-    fun n hn x hx => hι x (hev n hn x hx)
-  exact ⟨std, _, _, key V, tuple V, functions _, _, (), rowlike_vec V, lawful_functions _, table, prog, kinds, ws,
-    hE, hB, rels, windows, hrw, SigTraces _ sg o, interpOk_std hstr,
-    admOk_sigTraces _ _ _, ρ, hl,
-    sees_sigTraces hs fun n hn x hx => (hev n hn x hx).2, hs⟩
-
-/-- An input with a time-point each second, those at odd times being exactly `tick()`, the others
-    without events. -/
-def ticking : ℕ → TimePoint := fun i => ⟨i, if i % 2 = 1 then [("tick", [])] else []⟩
-
-theorem ticking_isTick (n : ℕ) : isTick (ticking n) = decide (n % 2 = 1) := by
-  unfold isTick ticking
-  by_cases h : n % 2 = 1 <;> simp [h]
-
-/-- `hypotheses_hold`'s conditions on the input hold for `ticking`. -/
-theorem ticking_ok (sg : Sig) (o : Fragment.Out) :
-    (∀ n, ∃ m ≥ n, isTick (ticking m) = false) ∧ (∀ t, ∃ i, t < (ticking i).ts) ∧
-    (∀ n, isTick (ticking n) = false → ∀ x ∈ numbered o.l (ticking n), EventOk sg o x) := by
-  refine ⟨fun n => ⟨2 * n, by omega, by rw [ticking_isTick]; simp⟩, fun t => ⟨t + 1, Nat.lt_succ_self t⟩, fun n hn x hx => ?_⟩
-  rw [ticking_isTick, decide_eq_false_iff_not] at hn
-  simp [numbered, ticking, hn] at hx
 
 end EnfflashVerified.Nonvacuous

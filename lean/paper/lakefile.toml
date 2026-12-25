@@ -13,4 +13,4 @@ name = "Paper"
 [[lean_lib]]
 name = "TrustedPaper"
 srcDir = ".."
-roots = ["trusted.Traces", "trusted.MFOTL", "trusted.Algorithm1"]
+roots = ["trusted.Traces", "trusted.MFOTL"]

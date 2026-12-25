@@ -3,8 +3,8 @@
 Two libraries, which use the definitions of the engine's proofs (`../engine`, with the
 semantics of EF and MFOTL of `../paper`) and the compiler in Lean (`../compiler`):
 
-* `Spec/`: statements that the proofs use on the way, and `Verified` (`Spec/Verified.lean`),
-  a second checked theorem. What a human must read is not here but in `../trusted`
+* `Spec/`: statements that the proofs use on the way, and `EnforcesTraces` (`Spec/Algorithm.lean`),
+  a second checked theorem, about Algorithm 1 of the paper. What a human must read is not here but in `../trusted`
   (start with `../trusted/README.md`).
 * `Proof/`: the proofs.
 
@@ -1468,7 +1468,8 @@ with a fresh variable equal to the term).
 - **`Verified` proved** (`Proof/Glue.lean`, `verified : Verified`): the driver simulation
   (`Proof/DriverSim.lean`, `Proof/DriverRun.lean`, `driver_sim`) and the new compiler checks
   of `../compiler/Efc/Sizes.lean` (sizes, arities of the signature and of lets, inputs,
-  calls, `sigNamed`, `sanApart`). `Verified` is now an internal lemma.
+  calls, `sigNamed`, `sanApart`). `Verified` and these files
+  are gone since the theorem about the tool, below, covers them.
 - **The small theorem is proved** for the engine made from the program itself (`OnLoaded.Enforces`,
   `Spec/OnLoaded.lean`; `Proof/Named/Final.lean`, `OnLoaded.enforces`, standard axioms only); from the
   compiler's bytes, see the next entry. It has five lemmas:
@@ -1486,10 +1487,10 @@ with a fresh variable equal to the term).
   (`Proof/Named/RealHost.lean`, with `Monotone.lean`) gives `Enforces`, where a call may fail to return.
   `NamesOk` gained `letAr` (from `letArity` and `Arity.ok`). The sweep is unchanged at 186/191,
   and minitwit_gdpr is in the fragment.
-- **The program reaches the engine as bytes, and this is proved** (Alice, Hector). The spec to inspect,
-  `Enforces` (`../trusted/Enforces.lean`), now speaks of the engine that the Rust function
+- **The program reaches the engine as bytes, and this is proved** (Alice, Hector). `EnforcesTraces`
+  (`Spec/Algorithm.lean`, then the statement to read) speaks of the engine that the Rust function
   `load.program` (`enfflash/core/src/load.rs`, translated by Aeneas) makes from the compiler's bytes
-  (`Efc.Core.Compiled`). Proved in `Proof/Named/Bytes/Final.lean`, `enforces : Enforces`, standard
+  (`Efc.Core.Compiled`). Proved in `Proof/Named/Bytes/Final.lean`, `enforces_traces : EnforcesTraces`, standard
   axioms only, from `OnLoaded.enforces` and, in `Proof/Named/Bytes/`:
   * `load_encode`: for a program that the compiler accepts, the engine that `load.program` (Rust, translated
     by Aeneas) makes from the compiler's bytes is the one that the former `create` made from the program itself.
@@ -1509,3 +1510,15 @@ with a fresh variable equal to the term).
   `Proof/Front/LetRename.lean`; `stripAlways` drops a full `□` in nested conjunctions. Sweep:
   187/191 (all.mfotl is new). `.ef` outputs unchanged on all 337 formulas, except the two known
   differences (nokia del-1-2).
+- **The theorem about the tool** (`Enforces`, `../trusted/Enforces.lean`; Alice, Hector), proved in
+  `Proof/Named/Tool/Final.lean`, `enforces : Enforces`, standard axioms only. The loop around the engine (the events of an
+  entry by name, `tp`, `ts`, `_tp`, the steps over the time units, the commands) is Rust code translated by Aeneas
+  (`enfflash/core/src/enforcer.rs`), and the tool stops only for the reasons that the statement gives. The steps, in
+  `Proof/Named/Tool/`:
+  * the engine's proofs (`../engine/EnfflashCore`) say of each function that it returns, or fails with
+    `integerOverflow` or `maximumSizeExceeded` (`Ret`, `Partial.lean`); before, they said nothing of a failure;
+  * for a host whose calls all return, `turns` is a run of Algorithm 1 on the trace of the log (`Sim.lean`, `Points.lean`);
+  * `Real.lean` goes from such a host to one whose calls may fail, or run forever (`HostMono`);
+  * `Setup.lean` and `Final.lean` put this together with the compiler's checks. New checks: `Sizes.builtinsOk`, and
+    delays are below 2^63 seconds.
+  Algorithm 1 is no longer in `../trusted`; the theorem about it is `enforces_traces`, above.

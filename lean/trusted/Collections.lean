@@ -43,7 +43,7 @@ def coll.Schedule.pop_until (_ : coll.Key R) (s : coll.Schedule R) (until_ : Std
   | none => ok (none, s)
   | some k =>
     if h : (s k).length ≤ Usize.max then ok (some (.from (s k) h), Function.update s k [])
-    else fail .panic
+    else fail .maximumSizeExceeded
 def coll.Schedule.unpush (_ : coll.Key R) (s : coll.Schedule R) (time : Std.U64) (r : R) :
     Result (coll.Schedule R) :=
   ok (Model.Schedule.unpush s time r)
@@ -79,10 +79,10 @@ def coll.Rows.exceed (_ : coll.Key R) (s : coll.Rows R) (n : Std.Usize) : Result
 /-- Here equal sets give the same list; in Rust the order can differ. Fails if the rows do not fit in
     a vector, which cannot happen in Rust. -/
 def coll.Rows.to_vec (_ : coll.Key R) (s : coll.Rows R) : Result (alloc.vec.Vec R) :=
-  if h : s.toList.length ≤ Usize.max then ok (.from s.toList h) else fail .panic
+  if h : s.toList.length ≤ Usize.max then ok (.from s.toList h) else fail .maximumSizeExceeded
 /-- As `to_vec`, of the rows not in `o`. -/
 def coll.Rows.minus (_ : coll.Key R) (s o : coll.Rows R) : Result (alloc.vec.Vec R) :=
-  if h : (s \ o).toList.length ≤ Usize.max then ok (.from (s \ o).toList h) else fail .panic
+  if h : (s \ o).toList.length ≤ Usize.max then ok (.from (s \ o).toList h) else fail .maximumSizeExceeded
 
 def coll.Buckets.new (_ : coll.Key V) (_ : coll.Key R) : Result (coll.Buckets V R) :=
   ok fun _ => ∅
@@ -100,7 +100,7 @@ def coll.Buckets.get (_ : coll.Key V) (_ : coll.Key R) (b : coll.Buckets V R) (v
 def coll.Set.to_vec (_ : coll.Key R) (s : coll.Set R) : Result (alloc.vec.Vec R) :=
   if hf : s.Finite then
     if h : hf.toFinset.toList.length ≤ Usize.max then ok (.from hf.toFinset.toList h)
-    else fail .panic
+    else fail .maximumSizeExceeded
   else fail .panic
 def coll.Set.smaller {R : Type} (s t : coll.Set R) : Result Bool :=
   ok (decide (s.ncard < t.ncard))
@@ -122,7 +122,7 @@ def coll.Groups.next {T : Type} (_ : coll.Key R) (g : coll.Groups R T) :
   match g with
   | [] => ok (none, [])
   | (key, xs) :: g =>
-    if h : xs.length ≤ Usize.max then ok (some (key, .from xs h), g) else fail .panic
+    if h : xs.length ≤ Usize.max then ok (some (key, .from xs h), g) else fail .maximumSizeExceeded
 
 def coll.Map.new {K : Type} (T : Type) (_ : coll.Key K) : Result (coll.Map K T) := ok []
 /-- Returns the previous value. -/
@@ -140,6 +140,6 @@ def coll.Agenda.push {T : Type} (a : coll.Agenda T) (time : Std.U64) (x : T) :
 def coll.Agenda.take {T : Type} (a : coll.Agenda T) (time : Std.U64) :
     Result (alloc.vec.Vec T × coll.Agenda T) :=
   if h : (a time).length ≤ Usize.max then ok (.from (a time) h, Function.update a time [])
-  else fail .panic
+  else fail .maximumSizeExceeded
 
 end

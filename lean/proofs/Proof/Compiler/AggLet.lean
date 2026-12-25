@@ -302,7 +302,7 @@ theorem agg_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
       List.any_eq_true.2 ⟨g, hg, by rw [h1]; exact beq_self_eq_true _⟩
     rw [hgy] at this; cases this
   have hys3 : ys.length = (S.voc.ι' fe).2 := by
-    have h := hA p fo ast gsn vsn body hdf fe hfe
+    have h := hA.1 p fo ast gsn vsn body hdf fe hfe
     have hw : Efc.Check.width l.rels p = some d'.columns.length := by
       simp only [Efc.Check.width, hrels, Array.getElem?_toList, hrelp]
     show 1 = (S.ι' fe).2

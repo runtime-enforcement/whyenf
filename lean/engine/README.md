@@ -10,8 +10,8 @@ the semantics of EF in [`../paper`](../paper).
 > below), with no axioms but the three standard ones of Lean.
 
 `engine_correct` (`EngineRun.lean`): start the engine of `enfflash/core` (`enfflash --core`)
-with new tables, and let it react to any time-points and act at the end of any times. If it
-returns, it has caused and suppressed exactly the events that the semantics prescribes, and
+with new tables, and let it react to any time-points and act at the end of any times. It
+ends, with an error only if a number or a size is beyond 64 bits; if it returns, it has caused and suppressed exactly the events that the semantics prescribes, and
 inserted the same time-points. It rests on
 
 | Rust | Theorem | Statement |
@@ -26,8 +26,7 @@ proofs use no axioms but the three standard ones of Lean.
 
 What the theorem does **not** say:
 
-* That the engine returns. It may panic (on overflow, or if a program is malformed), or not
-  terminate, as a `fixpoint` section of the paper may not.
+* That there is no overflow: a number or a size may be beyond 64 bits (`integerOverflow`, `maximumSizeExceeded`).
 * That a program satisfies its assumptions, which nothing checks when `enfflash` runs:
   `Good` (the program is well-formed), `ProgramIs` (it is the program of the semantics),
   `WindowsAre`, and `StepsOk` (times do not decrease, and events have the right arguments).
@@ -76,9 +75,8 @@ that undoing the journal of `t` leads from `s` back to `s₀`.
 Each theorem includes that the function terminates and does not panic or overflow.
 
 **`eval.rs`**, the evaluation of terms, filters and clauses. Only `--core` uses it.
-Here, `Ret m p` states that if `m` returns a result, it satisfies `p`: the function may
-also panic (if a vector overflows, or the program is malformed) or not terminate, as in the
-paper, where `Saturate` is partial. `envVal e` is the valuation that `e` represents.
+Here, `Ret m p` states that `m` ends, with a result that satisfies `p`, or with an error because a
+number or a size is beyond 64 bits (`Stop`, `Partial.lean`). `envVal e` is the valuation that `e` represents.
 
 | Rust | Theorem | Statement |
 |---|---|---|

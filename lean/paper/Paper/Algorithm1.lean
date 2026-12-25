@@ -6,7 +6,34 @@ import trusted.Traces
 
 namespace Paper
 
-variable {Sig : Signature}
+variable (Sig : Signature)
+
+/-- `𝔻𝔹_E ≔ {D ∈ 𝔻𝔹 ∣ ∀ (e, d̄) ∈ D. e ∈ E}`. -/
+def DBOf (E : Set Sig.ℰ) : Set (DB Sig) := {D | ∀ ev ∈ D, ev.e ∈ E}
+
+namespace Trace
+variable {Sig}
+
+/-- The empty trace `ε`. -/
+def empty : Trace Sig where
+  seq := .fin []
+  finite := by simp [Seq.get?]
+  mono := by simp [Seq.get?]
+  progress := by simp [Seq.length]
+
+/-- `|σ|` as a natural number, for finite `σ`. -/
+def len (σ : Trace Sig) : ℕ := σ.length.toNat
+
+open Classical in
+/-- `σ · (τ, D)`: the trace that is `σ` followed by `(τ, D)`, if `σ` is finite and there is one.
+    (There is at most one, and one exists if `D` is finite and `τ` is not before the end of `σ`:
+    `snoc?_unique` and `snoc?_isSome` in the proofs.) -/
+noncomputable def snoc? (σ : Trace Sig) (τ : ℕ) (D : DB Sig) : Option (Trace Sig) :=
+  if h : ∃ σ' : Trace Sig, ∃ l, σ.seq = .fin l ∧ σ'.seq = .fin (l ++ [(τ, D)]) then some h.choose else none
+
+end Trace
+
+variable {Sig}
 
 /-- A proactive enforcer `ℰ = (𝒮, s₀, μ, ν)` for the fixed sets
     `ℂ ⊆ ℰ` of causable and `𝕊 ⊆ ℰ` of suppressable event names:

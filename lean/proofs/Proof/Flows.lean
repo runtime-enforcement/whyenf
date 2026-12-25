@@ -477,7 +477,7 @@ theorem defFlows_back
     have hdef := hPs.defOk _ hd₀
     simp only [Efc.Check.defOk] at hdef
     have hglen : groups'.val.length = groups.length := (liftList_some hgroups).length_eq.symm
-    have har := hA p f args groups vars c hd₀ f' hf
+    have har := hA.1 p f args groups vars c hd₀ f' hf
     refine ⟨aggFlows_back S hlv hc hconj hp (hF.defRows _ hd₀ c rfl) (hF.aggGuards _ _ _ _ _ _ hd₀)
       (fun j hj s hs => hsub _ ?_) _ ?_, hx⟩
     · simp only [Efc.Check.defFlows, List.mem_flatMap, List.mem_range, List.mem_map]

@@ -140,12 +140,11 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
                                    it was left as it is", path, e);
                         std::process::exit(2);
                     });
-                    let outputs = engine.process_one(&tp_).unwrap_or_else(|e| {
+                    engine.process_one(&tp_, &mut |o| history.output(&o)).unwrap_or_else(|e| {
                         eprintln!("[enfflash] the state file '{}' holds a time-point that cannot be read ({}); \
                                    it was left as it is", path, e);
                         std::process::exit(2);
                     });
-                    for o in outputs { history.output(&o); }
                     history.tps.push(tp.clone());
                 }
                 if history.outputs != saved.outputs || history.chain != saved.chain {
@@ -168,9 +167,8 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
         None => Box::new(io::BufReader::new(io::stdin())),
     };
     let mut buf = String::new();
-    let print = |outputs: Vec<output::EnfOutput>, history: &mut core_state::History| {
-        for o in outputs { if cli.state.is_some() { history.output(&o); } o.print(cli.json); }
-    };
+    let state = cli.state.is_some();
+    let json = cli.json;
     // `start`: the line of the log where the time-point in `buf` begins (its first non-blank line)
     let mut start = 0;
     for (n, line) in reader.lines().enumerate() {
@@ -181,9 +179,12 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
         buf.push('\n');
         if line.trim_end().ends_with(';') {
             let tp = parse(&buf).unwrap_or_else(|e| log_error(start, &e));
-            let outputs = engine.process_one(&tp).unwrap_or_else(|e| log_error(start, &e));
-            let reactive = outputs.last().filter(|o| !o.proactive).map(|o| (o.ts, o.dur_nanos));
-            print(outputs, &mut history);
+            let mut reactive = None;
+            engine.process_one(&tp, &mut |o| {
+                if !o.proactive { reactive = Some((o.ts, o.dur_nanos)); }
+                if state { history.output(&o); }
+                o.print(json);
+            }).unwrap_or_else(|e| log_error(start, &e));
             if cli.verbose > 0 { if let Some((ts, nanos)) = reactive { engine.print_stats(ts, nanos); } }
             if cli.state.is_some() { history.tps.push(std::mem::take(&mut buf)); }
             buf.clear();
@@ -194,8 +195,14 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
         eprintln!("[enfflash] warning: the time-point at line {} has no `;` at the end of the log; it was ignored", start);
     }
     match &cli.state {
-        None => print(engine.finish(), &mut history),
+        None => engine.finish(&mut |o| o.print(json)).unwrap_or_else(|e| {
+            let _ = io::Write::flush(&mut io::stdout());
+            eprintln!("[enfflash] {}", e);
+            std::process::exit(1);
+        }),
         Some(path) => {
+            // every time-point read was done to the end (an error stops the tool before this)
+            assert!(engine.idle());
             let _ = io::Write::flush(&mut io::stdout());
             core_state::save(path, &policy, &history).unwrap_or_else(|e| {
                 eprintln!("[enfflash] cannot write the state file '{}': {}", path, e);

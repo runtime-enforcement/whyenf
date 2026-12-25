@@ -6,10 +6,11 @@
   * the compiler, which is entered only through `Efc.Compiles`, or
   * the libraries of Lean, Mathlib and Aeneas.
   It also fails if a definition in `trusted/` is not used by the statement, if `enforces` does not prove
-  `Enforces`, or if its proof uses other axioms than the three of Lean. Proofs inside definitions are
+  `Enforces`, or if its proof uses other axioms than the three of Lean. The last two are also checked of the second
+  theorem, `enforces_traces` (`EnforcesTraces`, `Spec/Algorithm.lean`). Proofs inside definitions are
   not followed: Lean checks them, and they do not change what a definition says.
 -/
-import Proof.Named.Bytes.Final
+import Proof.Named.Tool.Final
 
 open Lean Elab Command
 
@@ -92,11 +93,14 @@ run_cmd liftCoreM do
         if used.contains n then files := files.insert m (files.getD m 0 + 1)
         else
           failed := true; logError m!"{n} ({m}, line {r.range.pos.line}) is in trusted/, but the statement does not use it"
-  let some ci := env.find? proof | throwError "{proof} is missing"
-  unless ci.isTheorem && ci.type == .const goal [] do failed := true; logError m!"{proof} does not prove {goal}"
-  let ax ← collectAxioms proof
-  for a in ax do
-    unless [``propext, ``Classical.choice, ``Quot.sound].contains a do failed := true; logError m!"{proof} uses the axiom {a}"
+  let mut axs : List (Name × List Name) := []
+  for (proof, goal) in [(proof, goal), (``EnfflashVerified.Named.enforces_traces, ``EnfflashVerified.Named.EnforcesTraces)] do
+    let some ci := env.find? proof | throwError "{proof} is missing"
+    unless ci.isTheorem && ci.type == .const goal [] do failed := true; logError m!"{proof} does not prove {goal}"
+    let ax ← collectAxioms proof
+    for a in ax do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains a do failed := true; logError m!"{proof} uses the axiom {a}"
+    axs := axs ++ [(proof, ax.toList)]
   let mut direct : NameSet := {}
   for n in s.seen.toList do
     if isTrusted (moduleOf env n) then
@@ -110,7 +114,7 @@ run_cmd liftCoreM do
   for n in s.seen.toList do if compiler.contains n then IO.println s!"  {n} ({moduleOf env n}), not followed further"
   IO.println s!"  the translated engine: {all.length} definitions; trusted/ names these {direct.toList.length}:"
   for n in direct.toList do IO.println s!"    {n}"
-  IO.println s!"axioms of {proof}: {ax.toList}"
+  for (p, ax) in axs do IO.println s!"axioms of {p}: {ax}"
   IO.println (if failed then "FAILED" else "The trusted part is complete.")
 
 end CheckTrusted

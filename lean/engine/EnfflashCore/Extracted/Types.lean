@@ -43,150 +43,40 @@ structure coll.Functions (Self : Type) (V : Type) where
   aggregate : Self → Std.U32 → alloc.vec.Vec (alloc.vec.Vec V) → Result
     (alloc.vec.Vec (alloc.vec.Vec V))
 
-/-- [enfflash_core::eval::Arg]
-    Source: 'src/eval.rs', lines 31:0-34:1
+/-- Trait declaration: [enfflash_core::enforcer::Event]
+    Source: 'src/enforcer.rs', lines 11:0-14:1
+    Visibility: public -/
+structure enforcer.Event (Self : Type) (R : Type) where
+  «name» : Self → Result (Slice Std.U8)
+  row : Self → Result R
+
+/-- [enfflash_core::enforcer::Input]
+    Source: 'src/enforcer.rs', lines 18:0-24:1
     Visibility: public -/
 @[discriminant isize]
-inductive eval.Arg (V : Type) where
-| Var : Std.U32 → eval.Arg V
-| Val : V → eval.Arg V
+inductive enforcer.Input where
+| Event : Option Std.U32 → Std.Usize → enforcer.Input
+| Internal : enforcer.Input
 
-/-- [enfflash_core::eval::Atom]
-    Source: 'src/eval.rs', lines 36:0-39:1
+/-- [enfflash_core::enforcer::Refusal]
+    Source: 'src/enforcer.rs', lines 27:0-36:1
     Visibility: public -/
 @[discriminant isize]
-inductive eval.Atom (V : Type) where
-| Pred : Std.U32 → alloc.vec.Vec (eval.Arg V) → eval.Atom V
-| Eq : Std.U32 → V → eval.Atom V
+inductive enforcer.Refusal where
+| Arity : Std.Usize → Std.Usize → Std.Usize → enforcer.Refusal
+| Internal : Std.Usize → enforcer.Refusal
+| Overflow : enforcer.Refusal
+| Pending : enforcer.Refusal
 
-mutual
-
-/-- [enfflash_core::eval::Term]
-    Source: 'src/eval.rs', lines 9:0-13:1
+/-- [enfflash_core::enforcer::Out]
+    Source: 'src/enforcer.rs', lines 42:0-48:1
     Visibility: public -/
-@[discriminant isize]
-inductive eval.Term (V : Type) where
-| Var : Std.U32 → eval.Term V
-| Const : V → eval.Term V
-| App : Std.U32 → eval.Terms V → eval.Term V
-
-/-- [enfflash_core::eval::Terms]
-    Source: 'src/eval.rs', lines 15:0-18:1
-    Visibility: public -/
-@[discriminant isize]
-inductive eval.Terms (V : Type) where
-| Nil : eval.Terms V
-| Cons : eval.Term V → eval.Terms V → eval.Terms V
-
-end
-
-/-- [enfflash_core::eval::Filter]
-    Source: 'src/eval.rs', lines 21:0-28:1
-    Visibility: public -/
-@[discriminant isize]
-inductive eval.Filter (V : Type) where
-| True : eval.Filter V
-| False : eval.Filter V
-| Pred : Std.U32 → eval.Terms V → eval.Filter V
-| And : eval.Filter V → eval.Filter V → eval.Filter V
-| Or : eval.Filter V → eval.Filter V → eval.Filter V
-| Not : eval.Filter V → eval.Filter V
-
-/-- [enfflash_core::eval::Clause]
-    Source: 'src/eval.rs', lines 42:0-45:1
-    Visibility: public -/
-structure eval.Clause (V : Type) where
-  guards : alloc.vec.Vec (alloc.vec.Vec (eval.Atom V))
-  filter : eval.Filter V
-
-/-- [enfflash_core::engine::When]
-    Source: 'src/engine.rs', lines 49:0-56:1
-    Visibility: public -/
-@[discriminant isize]
-inductive engine.When where
-| Now : engine.When
-| Delay : Std.U64 → Std.Usize → engine.When
-| Next : Std.U64 → Std.Usize → engine.When
-
-/-- [enfflash_core::engine::Rule]
-    Source: 'src/engine.rs', lines 41:0-47:1
-    Visibility: public -/
-structure engine.Rule (V : Type) where
-  cause : Bool
-  event : Std.U32
-  args : eval.Terms V
-  when : engine.When
-  trigger : eval.Clause V
-
-/-- [enfflash_core::engine::Section]
-    Source: 'src/engine.rs', lines 34:0-38:1
-    Visibility: public -/
-structure engine.Section (V : Type) where
-  fixpoint : Bool
-  rules : alloc.vec.Vec (engine.Rule V)
-
-/-- [enfflash_core::engine::Def]
-    Source: 'src/engine.rs', lines 22:0-32:1
-    Visibility: public -/
-@[discriminant isize]
-inductive engine.Def (V : Type) where
-| Table :
-  Std.U32 →
-  alloc.vec.Vec Std.U32 →
-  eval.Clause V →
-  Option (eval.Clause V) →
-  engine.Def V
-| Lagged :
-  Std.U32 →
-  alloc.vec.Vec Std.U32 →
-  Std.U64 →
-  Option Std.U64 →
-  eval.Clause V →
-  engine.Def V
-| Let : Std.U32 → alloc.vec.Vec Std.U32 → eval.Clause V → engine.Def V
-| Agg :
-  Std.U32 →
-  Std.U32 →
-  eval.Terms V →
-  alloc.vec.Vec Std.U32 →
-  alloc.vec.Vec Std.U32 →
-  eval.Clause V →
-  engine.Def V
-
-/-- [enfflash_core::engine::Program]
-    Source: 'src/engine.rs', lines 10:0-20:1
-    Visibility: public -/
-structure engine.Program (V : Type) where
-  defs : alloc.vec.Vec (engine.Def V)
-  sections : alloc.vec.Vec (engine.Section V)
-  readers : alloc.vec.Vec (alloc.vec.Vec Std.Usize)
-  excuses : alloc.vec.Vec (alloc.vec.Vec (eval.Clause V))
-
-/-- [enfflash_core::eval::Env]
-    Source: 'src/eval.rs', lines 60:0-62:1
-    Visibility: public -/
-structure eval.Env (V : Type) where
-  vars : alloc.vec.Vec (Std.U32 × V)
-
-/-- [enfflash_core::engine::Obligation]
-    Source: 'src/engine.rs', lines 60:0-66:1
-    Visibility: public -/
-structure engine.Obligation (V : Type) (R : Type) where
-  cause : Bool
-  event : Std.U32
-  row : R
-  excuse : Std.Usize
-  env : eval.Env V
-
-/-- [enfflash_core::engine::Live]
-    Source: 'src/engine.rs', lines 69:0-79:1
-    Visibility: public -/
-structure engine.Live (R : Type) where
-  source : Std.U32
-  snap : coll.Rows R
-  cols : alloc.vec.Vec Std.U32
-  members : coll.Map R (coll.Rows R)
-  results : coll.Map R (alloc.vec.Vec R)
+structure enforcer.Out (R : Type) where
+  time : Std.U64
+  proactive : Bool
+  inserted : Bool
+  cause : alloc.vec.Vec (Std.U32 × R)
+  suppress : alloc.vec.Vec (Std.U32 × R)
 
 /-- [enfflash_core::window::Window]
     Source: 'src/window.rs', lines 16:0-29:1
@@ -251,6 +141,62 @@ structure table.Table (V : Type) (R : Type) where
   journal : Option (coll.Stack (table.Change R))
   feeds : alloc.vec.Vec (table.Feed R)
 
+/-- [enfflash_core::eval::Arg]
+    Source: 'src/eval.rs', lines 31:0-34:1
+    Visibility: public -/
+@[discriminant isize]
+inductive eval.Arg (V : Type) where
+| Var : Std.U32 → eval.Arg V
+| Val : V → eval.Arg V
+
+/-- [enfflash_core::eval::Atom]
+    Source: 'src/eval.rs', lines 36:0-39:1
+    Visibility: public -/
+@[discriminant isize]
+inductive eval.Atom (V : Type) where
+| Pred : Std.U32 → alloc.vec.Vec (eval.Arg V) → eval.Atom V
+| Eq : Std.U32 → V → eval.Atom V
+
+mutual
+
+/-- [enfflash_core::eval::Term]
+    Source: 'src/eval.rs', lines 9:0-13:1
+    Visibility: public -/
+@[discriminant isize]
+inductive eval.Term (V : Type) where
+| Var : Std.U32 → eval.Term V
+| Const : V → eval.Term V
+| App : Std.U32 → eval.Terms V → eval.Term V
+
+/-- [enfflash_core::eval::Terms]
+    Source: 'src/eval.rs', lines 15:0-18:1
+    Visibility: public -/
+@[discriminant isize]
+inductive eval.Terms (V : Type) where
+| Nil : eval.Terms V
+| Cons : eval.Term V → eval.Terms V → eval.Terms V
+
+end
+
+/-- [enfflash_core::eval::Filter]
+    Source: 'src/eval.rs', lines 21:0-28:1
+    Visibility: public -/
+@[discriminant isize]
+inductive eval.Filter (V : Type) where
+| True : eval.Filter V
+| False : eval.Filter V
+| Pred : Std.U32 → eval.Terms V → eval.Filter V
+| And : eval.Filter V → eval.Filter V → eval.Filter V
+| Or : eval.Filter V → eval.Filter V → eval.Filter V
+| Not : eval.Filter V → eval.Filter V
+
+/-- [enfflash_core::eval::Clause]
+    Source: 'src/eval.rs', lines 42:0-45:1
+    Visibility: public -/
+structure eval.Clause (V : Type) where
+  guards : alloc.vec.Vec (alloc.vec.Vec (eval.Atom V))
+  filter : eval.Filter V
+
 /-- [enfflash_core::eval::Relation]
     Source: 'src/eval.rs', lines 48:0-56:1
     Visibility: public -/
@@ -259,6 +205,32 @@ inductive eval.Relation (V : Type) (R : Type) where
 | Rows : table.Table V R → eval.Relation V R
 | Test : alloc.vec.Vec (eval.Arg V) → eval.Clause V → eval.Relation V R
 | Check : Std.U32 → eval.Relation V R
+
+/-- [enfflash_core::engine::Live]
+    Source: 'src/engine.rs', lines 69:0-79:1
+    Visibility: public -/
+structure engine.Live (R : Type) where
+  source : Std.U32
+  snap : coll.Rows R
+  cols : alloc.vec.Vec Std.U32
+  members : coll.Map R (coll.Rows R)
+  results : coll.Map R (alloc.vec.Vec R)
+
+/-- [enfflash_core::eval::Env]
+    Source: 'src/eval.rs', lines 60:0-62:1
+    Visibility: public -/
+structure eval.Env (V : Type) where
+  vars : alloc.vec.Vec (Std.U32 × V)
+
+/-- [enfflash_core::engine::Obligation]
+    Source: 'src/engine.rs', lines 60:0-66:1
+    Visibility: public -/
+structure engine.Obligation (V : Type) (R : Type) where
+  cause : Bool
+  event : Std.U32
+  row : R
+  excuse : Std.Usize
+  env : eval.Env V
 
 /-- [enfflash_core::engine::Engine]
     Source: 'src/engine.rs', lines 82:0-109:1
@@ -278,14 +250,96 @@ structure engine.Engine (V : Type) (R : Type) where
   last : Bool
   live : alloc.vec.Vec (Option (engine.Live R))
 
-/-- [enfflash_core::table::Scan]
-    Source: 'src/table.rs', lines 55:0-62:1
+/-- [enfflash_core::engine::When]
+    Source: 'src/engine.rs', lines 49:0-56:1
     Visibility: public -/
 @[discriminant isize]
-inductive table.Scan (R : Type) where
-| Nothing : table.Scan R
-| Bucket : coll.Set R → table.Scan R
-| All : table.Scan R
+inductive engine.When where
+| Now : engine.When
+| Delay : Std.U64 → Std.Usize → engine.When
+| Next : Std.U64 → Std.Usize → engine.When
+
+/-- [enfflash_core::engine::Rule]
+    Source: 'src/engine.rs', lines 41:0-47:1
+    Visibility: public -/
+structure engine.Rule (V : Type) where
+  cause : Bool
+  event : Std.U32
+  args : eval.Terms V
+  when : engine.When
+  trigger : eval.Clause V
+
+/-- [enfflash_core::engine::Section]
+    Source: 'src/engine.rs', lines 34:0-38:1
+    Visibility: public -/
+structure engine.Section (V : Type) where
+  fixpoint : Bool
+  rules : alloc.vec.Vec (engine.Rule V)
+
+/-- [enfflash_core::engine::Def]
+    Source: 'src/engine.rs', lines 22:0-32:1
+    Visibility: public -/
+@[discriminant isize]
+inductive engine.Def (V : Type) where
+| Table :
+  Std.U32 →
+  alloc.vec.Vec Std.U32 →
+  eval.Clause V →
+  Option (eval.Clause V) →
+  engine.Def V
+| Lagged :
+  Std.U32 →
+  alloc.vec.Vec Std.U32 →
+  Std.U64 →
+  Option Std.U64 →
+  eval.Clause V →
+  engine.Def V
+| Let : Std.U32 → alloc.vec.Vec Std.U32 → eval.Clause V → engine.Def V
+| Agg :
+  Std.U32 →
+  Std.U32 →
+  eval.Terms V →
+  alloc.vec.Vec Std.U32 →
+  alloc.vec.Vec Std.U32 →
+  eval.Clause V →
+  engine.Def V
+
+/-- [enfflash_core::engine::Program]
+    Source: 'src/engine.rs', lines 10:0-20:1
+    Visibility: public -/
+structure engine.Program (V : Type) where
+  defs : alloc.vec.Vec (engine.Def V)
+  sections : alloc.vec.Vec (engine.Section V)
+  readers : alloc.vec.Vec (alloc.vec.Vec Std.Usize)
+  excuses : alloc.vec.Vec (alloc.vec.Vec (eval.Clause V))
+
+/-- [enfflash_core::enforcer::Enforcer]
+    Source: 'src/enforcer.rs', lines 50:0-76:1
+    Visibility: public -/
+structure enforcer.Enforcer (V : Type) (R : Type) where
+  program : engine.Program V
+  engine : engine.Engine V R
+  names : alloc.vec.Vec (alloc.vec.Vec Std.U8)
+  hidden : alloc.vec.Vec Bool
+  seen : alloc.vec.Vec Bool
+  inputs : alloc.vec.Vec ((alloc.vec.Vec Std.U8) × enforcer.Input)
+  tp : Option Std.U32
+  ts : Option Std.U32
+  out_tp : Option Std.U32
+  now : Option Std.U64
+  received : Std.I64
+  output : Std.I64
+  events : alloc.vec.Vec (Std.U32 × R)
+  next : Std.U64
+  react : Bool
+
+/-- [enfflash_core::enforcer::Order]
+    Source: 'src/enforcer.rs', lines 80:0-80:35 -/
+@[discriminant isize]
+inductive enforcer.Order where
+| Less : enforcer.Order
+| Equal : enforcer.Order
+| Greater : enforcer.Order
 
 /-- Trait declaration: [enfflash_core::load::Constant]
     Source: 'src/load.rs', lines 12:0-19:1
@@ -295,24 +349,6 @@ structure load.Constant (Self : Type) where
   bool : Bool → Result Self
   float : Std.U64 → Result (Option Self)
   str : alloc.vec.Vec Std.U8 → Result (Option Self)
-
-/-- Trait declaration: [enfflash_core::load::Code]
-    Source: 'src/load.rs', lines 22:0-24:1
-    Visibility: public -/
-structure load.Code (Self : Type) where
-  read : Slice Std.U8 → Std.Usize → Result (Option (Self × Std.Usize))
-
-/-- [enfflash_core::load::Cmp]
-    Source: 'src/load.rs', lines 432:0-432:40
-    Visibility: public -/
-@[discriminant isize]
-inductive load.Cmp where
-| Eq : load.Cmp
-| Neq : load.Cmp
-| Lt : load.Cmp
-| Le : load.Cmp
-| Gt : load.Cmp
-| Ge : load.Cmp
 
 /-- [enfflash_core::load::AggOp]
     Source: 'src/load.rs', lines 449:0-449:52
@@ -335,6 +371,18 @@ inductive load.Operator where
 | Builtin : load.AggOp → load.Operator
 | Python : alloc.vec.Vec Std.U8 → load.Operator
 
+/-- [enfflash_core::load::Cmp]
+    Source: 'src/load.rs', lines 432:0-432:40
+    Visibility: public -/
+@[discriminant isize]
+inductive load.Cmp where
+| Eq : load.Cmp
+| Neq : load.Cmp
+| Lt : load.Cmp
+| Le : load.Cmp
+| Gt : load.Cmp
+| Ge : load.Cmp
+
 /-- [enfflash_core::load::Tables]
     Source: 'src/load.rs', lines 477:0-492:1
     Visibility: public -/
@@ -347,5 +395,20 @@ structure load.Tables where
   ts : Bool
   out_tp : Bool
   declared : alloc.vec.Vec ((alloc.vec.Vec Std.U8) × Std.Usize)
+
+/-- [enfflash_core::table::Scan]
+    Source: 'src/table.rs', lines 55:0-62:1
+    Visibility: public -/
+@[discriminant isize]
+inductive table.Scan (R : Type) where
+| Nothing : table.Scan R
+| Bucket : coll.Set R → table.Scan R
+| All : table.Scan R
+
+/-- Trait declaration: [enfflash_core::load::Code]
+    Source: 'src/load.rs', lines 22:0-24:1
+    Visibility: public -/
+structure load.Code (Self : Type) where
+  read : Slice Std.U8 → Std.Usize → Result (Option (Self × Std.Usize))
 
 end enfflash_core

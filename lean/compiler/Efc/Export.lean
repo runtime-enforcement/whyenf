@@ -32,7 +32,7 @@ def verifiedFront (fs : Bool) (sg : Sig) (f : Formula) : Except String (TyFormul
   pure (f0, nf)
 
 /-- **The program the verified mode runs**, given the extraction's result `t`: the checks of the
-    end theorem (`../proofs/Spec/Verified.lean`) on `f` and `f0`, then `Fragment.build`. -/
+    end theorem (`../proofs/Proof/Glue.lean`) on `f` and `f0`, then `Fragment.build`. -/
 def verifiedBuild (fs : Bool) (sg : Sig) (f : Formula) (f0 : TyFormula) (py : Option String)
     (t : Enf.TNFormula) : Except String Fragment.Out := do
   if !frontOk (simpFirst f) f0 then throw "convertVars and typeFormula are not an α-renaming"

@@ -38,11 +38,27 @@ def setupOf {R : Type} (S : Sem V) (cells : R → List V) (l : Efc.Core.Loaded) 
   ar p := (Efc.Check.width l.rels p.val).getD 0
   win := winOf ws
 
-/-- The functions and aggregation operators that the engine is given have the arities that
-    the program uses them with. -/
+section
+variable {Voc : Paper.Vocabulary}
+
+mutual
+/-- Every application in a term has the arity of its function. -/
+def TermArity : Paper.Term Voc → Prop
+  | .var _ | .const _ => True
+  | .app f ts => ts.length = Voc.ιF f ∧ TermsArity ts
+def TermsArity : List (Paper.Term Voc) → Prop
+  | [] => True
+  | t :: ts => TermArity t ∧ TermsArity ts
+end
+end
+
+/-- The aggregation operators that the engine is given have the arities that the program uses them with, and so do
+    the functions in the arguments of the aggregations. -/
 def AggArity (S : Sem V) (l : Efc.Core.Loaded) : Prop :=
-  ∀ p f args groups vars c, Efc.Core.Def.agg p f args groups vars c ∈ l.prog.defs →
+  (∀ p f args groups vars c, Efc.Core.Def.agg p f args groups vars c ∈ l.prog.defs →
     ∀ f', u32 f = some f' →
-      S.ι' f' = (args.length, (Efc.Check.width l.rels p).getD 0 - groups.length)
+      S.ι' f' = (args.length, (Efc.Check.width l.rels p).getD 0 - groups.length)) ∧
+  ∀ p f args groups vars c, Efc.Core.Def.agg p f args groups vars c ∈ l.prog.defs →
+    ∀ args' : eval.Terms V, liftTerms args = some args' → TermsArity (Terms.abs S args')
 
 end EnfflashVerified

@@ -82,7 +82,7 @@ and 4.3; see the section "Theorem 4.3 with the let-normal form of Theorem 4.1".
 | `fv(φ)`, `φ[d/x]` | `Formula.fv` (N3), `Formula.subst` (N2) |
 | Figure 1, `σ[e ↦ φ]` | `Formula.sat`, `Str.extend` (F2) |
 
-### §2.3 Enforcers — `../trusted/Algorithm1.lean`, `Paper/Enforcer.lean`
+### §2.3 Enforcers — `Paper/Algorithm1.lean`, `Paper/Enforcer.lean`
 
 | Paper | Lean |
 |---|---|

@@ -42,6 +42,8 @@ structure FnParts (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Prop where
   cmps : ∀ g ∈ ["eq", "neq", "lt", "leq", "gt", "geq"], g ∈ Arity.sigFuns sg ∧ Arity.sigArity sg g = some 2
   ops : ∀ x ∈ Arity.opClaims o.l, ∀ y ∈ Arity.opClaims o.l, x.1 = y.1 → x.2 = y.2
   aggs : ∀ p f args groups vars c, Core.Def.agg p f args groups vars c ∈ o.l.prog.defs → f < o.l.operators.length
+  aggFns : ∀ p f args groups vars c, Core.Def.agg p f args groups vars c ∈ o.l.prog.defs →
+    ∀ q ∈ Arity.termsApps args, Arity.fnOf sg f0 o.sf o.l q.1 = q.2
 
 theorem fnParts (h : Arity.fnOk sg f0 o.sf o.l = true) : FnParts sg f0 o := by
   unfold Arity.fnOk at h
@@ -49,7 +51,8 @@ theorem fnParts (h : Arity.fnOk sg f0 o.sf o.l = true) : FnParts sg f0 o := by
     bne_iff_ne, ne_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨hf, hlt⟩, hc⟩, hn⟩, hfr⟩, hcm⟩, hops⟩, hag⟩ := h
   refine ⟨fun hk => ?_, hlt, hc, fun g k hm => hn (g, k) hm, fun p hp => ?_, fun g hg => ?_,
-    fun x hx y hy e => ?_, fun p f args groups vars c hd => ?_⟩
+    fun x hx y hy e => ?_, fun p f args groups vars c hd => ?_,
+    fun p f args groups vars c hd q hq => ?_⟩
   · unfold Arity.fnOf; rw [lookup_functional hf hk]; rfl
   · simpa using hfr p hp
   · have := hcm g hg; simp only [List.contains_iff_mem, Option.some.injEq] at this
@@ -57,7 +60,11 @@ theorem fnParts (h : Arity.fnOk sg f0 o.sf o.l = true) : FnParts sg f0 o := by
   · rcases hops x hx y hy with h | h
     · exact absurd e h
     · exact h
-  · have := hag _ hd; simp only [Bool.and_eq_true, decide_eq_true_eq] at this; exact this.1
+  · have := hag _ hd
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at this; exact this.1
+  · have := hag _ hd
+    simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at this
+    unfold Arity.fnOf; rw [this.2 q hq]; rfl
 
 theorem mem_sigFuns {g : String} {fn : Func} (h : sg.find? g = some (.func fn)) :
     g ∈ Arity.sigFuns sg ∧ Arity.sigArity sg g = some fn.arity := by
@@ -109,8 +116,8 @@ section
 variable {sg : Sig} {f0 : TyFormula} {o : Fragment.Out} {I : Interp}
 
 mutual
-theorem term_arity (hP : FnParts sg f0 o) {r : Core.Rule} (hr : r ∈ Check.rules o.l.prog) :
-    ∀ (t : Core.Term), (∀ q ∈ Arity.termApps t, q ∈ Arity.termsApps r.args) → ∀ {et : eval.Term V},
+theorem term_arity :
+    ∀ (t : Core.Term), (∀ q ∈ Arity.termApps t, Arity.fnOf sg f0 o.sf o.l q.1 = q.2) → ∀ {et : eval.Term V},
       liftTerm t = some et → TermArity (Term.abs (semOf sg f0 o I) et)
   | .var x, _, et, h => by
     simp only [liftTerm, Option.map_eq_map, Option.map_eq_some_iff] at h
@@ -121,20 +128,19 @@ theorem term_arity (hP : FnParts sg f0 o) {r : Core.Rule} (hr : r ∈ Check.rule
     simp only [liftTerm, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.some.injEq] at h
     obtain ⟨f', hf', ets, hets, rfl⟩ := h
-    have hq : (f, ts.length) ∈ Arity.fnClaims sg f0 o.sf o.l := rule_claim hr (hs _ (by simp [Arity.termApps]))
-    refine ⟨?_, terms_arity hP hr ts (fun q hq => hs q (by simp [Arity.termApps, hq])) hets⟩
+    refine ⟨?_, terms_arity ts (fun q hq => hs q (by simp [Arity.termApps, hq])) hets⟩
     show (Terms.abs _ ets).length = Arity.fnOf sg f0 o.sf o.l f'.val
-    rw [(u32_some hf').1, hP.fn hq, sem_terms_length hets]
-theorem terms_arity (hP : FnParts sg f0 o) {r : Core.Rule} (hr : r ∈ Check.rules o.l.prog) :
-    ∀ (ts : List Core.Term), (∀ q ∈ Arity.termsApps ts, q ∈ Arity.termsApps r.args) → ∀ {ets : eval.Terms V},
+    rw [(u32_some hf').1, hs (f, ts.length) (by simp [Arity.termApps]), sem_terms_length hets]
+theorem terms_arity :
+    ∀ (ts : List Core.Term), (∀ q ∈ Arity.termsApps ts, Arity.fnOf sg f0 o.sf o.l q.1 = q.2) → ∀ {ets : eval.Terms V},
       liftTerms ts = some ets → TermsArity (Terms.abs (semOf sg f0 o I) ets)
   | [], _, ets, h => by simp only [liftTerms, Option.some.injEq] at h; subst h; trivial
   | t :: ts, hs, ets, h => by
     simp only [liftTerms, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.some.injEq] at h
     obtain ⟨et, het, ets', hets', rfl⟩ := h
-    exact ⟨term_arity hP hr t (fun q hq => hs q (by simp [Arity.termsApps, hq])) het,
-      terms_arity hP hr ts (fun q hq => hs q (by simp [Arity.termsApps, hq])) hets'⟩
+    exact ⟨term_arity t (fun q hq => hs q (by simp [Arity.termsApps, hq])) het,
+      terms_arity ts (fun q hq => hs q (by simp [Arity.termsApps, hq])) hets'⟩
 theorem sem_terms_length : ∀ {ts : List Core.Term} {ets : eval.Terms V}, liftTerms ts = some ets →
     (Terms.abs (semOf sg f0 o I) ets).length = ts.length
   | [], ets, h => by simp only [liftTerms, Option.some.injEq] at h; subst h; rfl
@@ -152,14 +158,16 @@ theorem opArity_some {op : Core.Operator} {a : ℕ × ℕ} (hP : FnParts sg f0 o
 /-- **`semOf` meets the old hypotheses on the functions.** -/
 theorem vocOk_semOf (hP : FnParts sg f0 o) {tpv : ℕ → V} (hI : InterpOk sg I tpv) :
     VocOk (withArities sg f0 o (semOf sg f0 o I)) sg f0 o where
-  agg p f args groups vars c hd f' hf' := by
+  agg := by
+    refine ⟨fun p f args groups vars c hd f' hf' => ?_, fun p f args groups vars c hd args' ha =>
+      terms_arity args (hP.aggFns p f args groups vars c hd) ha⟩
     show opArity o.l o.l.operators[f'.val]? = _
     have hlt := hP.aggs p f args groups vars c hd
     rw [(u32_some hf').1, List.getElem?_eq_getElem hlt]
     apply opArity_some hP
     unfold Arity.opClaims
     exact List.mem_filterMap.2 ⟨_, hd, by simp [List.getElem?_eq_getElem hlt]⟩
-  fns r hr ets hets := terms_arity hP hr r.args (fun q hq => hq) hets
+  fns r hr ets hets := terms_arity r.args (fun q hq => hP.fn (rule_claim hr hq)) hets
   funs p hp := by
     show Arity.fnOf sg f0 o.sf o.l (toU32 (Arity.fnNum sg o.sf p.1)).val = p.2
     have hq := front_claim (sg := sg) (o := o) hp

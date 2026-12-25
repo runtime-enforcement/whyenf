@@ -125,7 +125,7 @@ theorem lawful_of {H : Host} (h : Ideal.Behaves M H o.l (numOf sg f0 o)) :
     · rintro ⟨op, x, y, h1, h2, h3⟩; exact ⟨op, h1, x, y, h2, h3⟩
     · rintro ⟨op, h1, x, y, h2, h3⟩; exact ⟨op, x, y, h1, h2, h3⟩
   aggregate f rows X hX := by
-    refine (ret_of_eq_ok (h.aggregate f rows X hX)).mono fun out hout r => (hout r).trans ?_
+    refine ((h.returns f rows).and (may_of_eq_ok (h.aggregate f rows X hX))).mono fun out ⟨_, hout⟩ r => (hout r).trans ?_
     exact aggMeaning_iff M o.l o.l.operators[f.val]? X r
 
 /-- **The numbering of the formula's names gives them their meaning.** -/

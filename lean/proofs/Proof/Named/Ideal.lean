@@ -6,7 +6,7 @@
 -/
 import Spec.OnLoaded
 import Proof.Named.Rename
-import Proof.DriverSim
+import Proof.AlgRun
 
 namespace EnfflashVerified.Named.OnLoaded
 open Paper Aeneas Aeneas.Std enfflash_core EnfflashCore

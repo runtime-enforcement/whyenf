@@ -15,18 +15,7 @@ open Classical
 
 variable {R V F : Type} {S : Sem V}
 
-/-! ### What clauses read -/
-
-def freads : eval.Filter V → Set U32
-  | .True => ∅
-  | .False => ∅
-  | .Pred p _ => {p}
-  | .And f g => freads f ∪ freads g
-  | .Or f g => freads f ∪ freads g
-  | .Not f => freads f
-
-def creads (c : eval.Clause V) : Set U32 :=
-  {p | (∃ κ ∈ c.guards.val, ∃ args, eval.Atom.Pred p args ∈ κ.val) ∨ p ∈ freads c.filter}
+/-! ### Clauses depend on what they read -/
 
 theorem filter_abs_local {RI RI' : Paper.Interpretation S.voc} (v : Val V) : ∀ (f : eval.Filter V),
     (∀ p ∈ freads f, RI p = RI' p) → ((Filter.abs S f).holds RI v ↔ (Filter.abs S f).holds RI' v)
@@ -190,6 +179,27 @@ def SameKinds (kinds rels : List (Relation V R)) : Prop :=
     | .Check f, .Check f' => f = f'
     | _, _ => False
 
+theorem IsRows.same {kinds rels : List (Relation V R)} (hk : SameKinds kinds rels) {p : U32} (h : IsRows kinds p) :
+    IsRows rels p := by
+  have hlt := h.lt
+  obtain ⟨t, ht⟩ := h
+  rw [hk.1] at hlt
+  have := hk.2 p.val _ _ ht (List.getElem?_eq_getElem hlt)
+  unfold IsRows
+  rw [List.getElem?_eq_getElem hlt]
+  cases h : rels[p.val] with
+  | Rows t => exact ⟨t, rfl⟩
+  | Test a c => rw [h] at this; exact this.elim
+  | Check f => rw [h] at this; exact this.elim
+
+theorem ReadsOk.same {kinds rels : List (Relation V R)} (hk : SameKinds kinds rels) {n : ℕ} {c : eval.Clause V}
+    (h : ReadsOk kinds n c) : ReadsOk rels n c :=
+  ⟨fun κ hκ p args ha => (h.guards κ hκ p args ha).same hk, h.filter⟩
+
+theorem ReadsOk.rels {kinds rels : List (Relation V R)} (hk : SameKinds kinds rels) {c : eval.Clause V}
+    (h : ReadsOk kinds kinds.length c) : ReadsOk rels rels.length c := by
+  have := h.same hk; rwa [hk.1] at this
+
 /-- The filter lets among `kinds` are `ts`. -/
 def TestsAre (kinds : List (Relation V R)) (ts : List (TestDef V)) : Prop :=
   ∀ (q : U32) a c, (q, a, c) ∈ ts ↔ ∃ a', a = a'.val ∧ kinds[q.val]? = some (.Test a' c)
@@ -209,7 +219,8 @@ def RowsAre (cells : R → List V) (S : Sem V) (rels : List (Relation V R)) (row
 /-- Then the relations represent the interpretation `denote S ts rows`. -/
 theorem relsOk_denote {cells : R → List V} {ts : List (TestDef V)} (ho : Ordered (ts.map (testDefn S)))
     {kinds rels : List (Relation V R)} (hk : SameKinds kinds rels) (ht : TestsAre kinds ts)
-    {rows : U32 → Set (List V)} (hr : RowsAre cells S rels rows) :
+    {rows : U32 → Set (List V)} (hr : RowsAre cells S rels rows)
+    (hreads : ∀ (p : U32) a c, kinds[p.val]? = some (.Test a c) → ReadsOk kinds p.val c) :
     RelsOk cells rels (denote S ts rows) := by
   intro p r hp
   have hlt : p.val < kinds.length := by rw [hk.1]; exact (List.getElem?_eq_some_iff.1 hp).1
@@ -242,6 +253,6 @@ theorem relsOk_denote {cells : R → List V} {ts : List (TestDef V)} (ho : Order
       | Rows t => rw [h] at hk'; exact hk'.elim
       | Check f => rw [h] at hk'; exact hk'.elim
       | Test a₁ c₁ => rw [h] at hk'; rw [hk'.1, hk'.2]
-    exact denote_test ho rows (t := (p, a.val, c)) ((ht p a.val c).2 ⟨a, rfl, hkp⟩)
+    exact ⟨denote_test ho rows (t := (p, a.val, c)) ((ht p a.val c).2 ⟨a, rfl, hkp⟩), (hreads p a c hkp).same hk⟩
 
 end EnfflashCore

@@ -29,6 +29,17 @@ theorem mapM_some {α β : Type} (f : α → Option β) : ∀ (l : List α) (m :
         | none => rw [h] at this; simp [ha, h]; intro _ e; exact absurd (this.2 e) (by simp)
         | some m' => rw [h] at this; simp [ha, h, ← this]
 
+theorem mapM_ne_none {α β : Type} (f : α → Option β) : ∀ (l : List α), (∀ x ∈ l, f x ≠ none) → l.mapM f ≠ none
+  | [], _, h => by simp at h
+  | x :: l, hl, h => by
+    rw [List.mapM_cons] at h
+    cases hx : f x with
+    | none => exact hl x (by simp) hx
+    | some c =>
+      cases h' : l.mapM f with
+      | none => exact mapM_ne_none f l (fun y hy => hl y (by simp [hy])) h'
+      | some m => rw [hx, h'] at h; simp at h
+
 /-! ### Valuations as rows -/
 
 /-- The valuation of `vars` that has the values `cs`. -/
@@ -52,12 +63,9 @@ theorem rowVal_proj {vars : List U32} {cs : List V} {v : Val V}
   · by_contra hne
     exact hx (hd x (fun h => hne h.symm))
 
-theorem slice_index_ret {α : Type} (v : Slice α) (i : Usize) :
+theorem slice_index_ret {α : Type} (v : Slice α) (i : Usize) (h : i.val < v.val.length) :
     Ret (Slice.index_usize v i) fun x => v.val[i.val]? = some x := by
-  unfold Slice.index_usize
-  cases h : v[i.val]? with
-  | none => exact ret_fail
-  | some x => exact ret_ok.2 (by simpa using h)
+  rw [slice_index_eq v i h]; exact ret_ok.2 (List.getElem?_eq_getElem h)
 
 theorem mem_take_succ {α : Type} {l : List α} {i : ℕ} (h : i < l.length) (x : α) :
     x ∈ l.take (i + 1) ↔ x ∈ l.take i ∨ x = l[i] := by
@@ -73,7 +81,7 @@ theorem not_mem_take {α : Type} {l : List α} (hn : l.Nodup) {i : ℕ} (h : i <
   omega
 
 theorem valuation_spec (K : coll.Key V) (vars : alloc.vec.Vec U32) (hn : vars.val.Nodup)
-    (cs : Slice V) : Ret (engine.valuation K vars cs) fun e => envVal e = rowVal vars.val cs.val := by
+    (cs : Slice V) (hl : vars.val.length ≤ cs.val.length) : Ret (engine.valuation K vars cs) fun e => envVal e = rowVal vars.val cs.val := by
   unfold engine.valuation engine.valuation_loop
   obtain ⟨e₀, he₀, hv₀⟩ := env_new K
   refine rgo he₀ ?_
@@ -83,7 +91,7 @@ theorem valuation_spec (K : coll.Key V) (vars : alloc.vec.Vec U32) (hn : vars.va
     unfold engine.valuation_loop.body
     simp only [(lt_len _ i).2 h, if_true]
     refine rgo (index_eq _ i h) ?_
-    refine (slice_index_ret cs i).bind fun c hc => ?_
+    refine (slice_index_ret cs i (h.trans_le hl)).bind fun c hc => ?_
     refine rgo (x := c) rfl ?_
     have hnot := not_mem_take hn h
     refine (env_bind_spec K e _ c (by rw [hI]; simp [hnot])).bind fun e' he' => ?_
@@ -114,6 +122,26 @@ noncomputable def keyOf (cells : R → List V) (vars groups : List U32) (r : R) 
 noncomputable def argsOf (S : Sem V) (cells : R → List V) (vars : List U32) (args : eval.Terms V)
     (r : R) : Option (List V) :=
   Paper.Term.evalList (Voc := S.voc) (rowVal vars (cells r)) (Terms.abs S args)
+
+/-- Where the variables of the body have values, the groups and the arguments of the aggregation have. -/
+def AggOk (S : Sem V) (vars groups : List U32) (args : eval.Terms V) : Prop :=
+  ∀ v : Val V, (∀ x ∈ vars, v x ≠ none) → (∀ x ∈ groups, v x ≠ none) ∧
+    Paper.Term.evalList (Voc := S.voc) v (Terms.abs S args) ≠ none
+
+theorem rowVal_dom {vars : List U32} {cs : List V} (hl : vars.length ≤ cs.length) :
+    ∀ x ∈ vars, rowVal vars cs x ≠ none := by
+  intro x hx
+  have := (List.idxOf_lt_length_iff.2 hx).trans_le hl
+  unfold rowVal
+  rw [if_pos hx, List.getElem?_eq_getElem this]; simp
+
+theorem AggOk.args {cells : R → List V} {vars groups : List U32} {args : eval.Terms V} (h : AggOk S vars groups args)
+    {r : R} (hl : vars.length ≤ (cells r).length) : argsOf S cells vars args r ≠ none :=
+  (h _ (rowVal_dom hl)).2
+
+theorem AggOk.key {cells : R → List V} {vars groups : List U32} {args : eval.Terms V} (h : AggOk S vars groups args)
+    {r : R} (hl : vars.length ≤ (cells r).length) : keyOf cells vars groups r ≠ none :=
+  mapM_ne_none _ _ (h _ (rowVal_dom hl)).1
 
 /-- `g` groups the arguments of the rows `L` by their keys. -/
 structure Grouped (cells : R → List V) (key args : R → Option (List V)) (L : List R)
@@ -202,24 +230,25 @@ include hR
 
 theorem group_spec (hf : Lawful J funs S) (g : coll.Groups R (alloc.vec.Vec V)) (row : R)
     (args : eval.Terms V) (groups vars : alloc.vec.Vec U32) (hn : vars.val.Nodup) {L : List R}
-    (h : Grouped cells (keyOf cells vars.val groups.val) (argsOf S cells vars.val args) L g) :
+    (h : Grouped cells (keyOf cells vars.val groups.val) (argsOf S cells vars.val args) L g)
+    (hlen : vars.val.length ≤ (cells row).length) (ha : AggOk S vars.val groups.val args) :
     Ret (engine.group K I J g funs row args groups vars) fun g' =>
       Grouped cells (keyOf cells vars.val groups.val) (argsOf S cells vars.val args) (L ++ [row]) g' := by
   obtain ⟨cs, hcs, hcv⟩ := hR.rows row
   unfold engine.group
   refine rgo hcs ?_
-  refine (valuation_spec K vars hn cs).bind fun e he => ?_
+  refine (valuation_spec K vars hn cs (by rw [hcv]; exact hlen)).bind fun e he => ?_
   rw [hcv] at he
   refine (terms_spec K hf e args _).bind ?_
   rintro ⟨b, vals⟩ hb
   cases b with
-  | false => exact (ret_fail (p := fun _ => False)).bind fun _ h => h.elim
+  | false => exact absurd (by unfold argsOf; rw [← he]; exact hb) (ha.args hlen)
   | true =>
     obtain ⟨l, hl, hv⟩ := hb
     refine rgo (x := ()) (by simp [massert]) ?_
     refine (project_spec K e groups).bind fun o ho => ?_
     cases o with
-    | none => exact ret_fail
+    | none => exact absurd (by unfold keyOf; rw [← he, ← ho]; rfl) (ha.key hlen)
     | some key =>
       obtain ⟨k, hk, hkc⟩ := hR.make key
       refine rgo hk ?_
@@ -233,7 +262,7 @@ theorem concat_spec (a : Slice V) (b : alloc.vec.Vec V) :
   refine Ret.bind (p := fun o : alloc.vec.Vec V => o.val = a.val) ?_ fun o ho => ?_
   · unfold engine.concat_loop0
     refine Ret.loop (fun x : alloc.vec.Vec V × Usize => x.2.val ≤ a.val.length ∧ x.1.val = a.val.take x.2.val)
-      _ ?_ (by simp)
+      (fun x => a.val.length - x.2.val) _ ?_ (by simp)
     rintro ⟨o, i⟩ ⟨hi, hI⟩
     dsimp only at hi hI
     unfold engine.concat_loop0.body
@@ -242,7 +271,7 @@ theorem concat_spec (a : Slice V) (b : alloc.vec.Vec V) :
       refine rgo (slice_index_eq a i h) ?_
       refine rgo (x := a.val[i.val]) rfl ?_
       refine (ret_push _ _).bind fun o' ho' => ?_
-      refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨by dsimp only; omega, ?_⟩
+      refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨⟨by dsimp only; omega, ?_⟩, by dsimp only; omega⟩
       dsimp only
       rw [ho', hI, hj, List.take_append_getElem h]
     · simp only [(slice_lt _ i).not.2 h, if_false]
@@ -358,22 +387,7 @@ theorem group_vals {cells : R → List V} {RI : Paper.Interpretation S.voc} {var
       have : ∃ cs, vars.mapM (m := Option) v = some cs := by
         cases h : vars.mapM (m := Option) v with
         | some cs => exact ⟨cs, rfl⟩
-        | none =>
-          exfalso
-          have key : ∀ l : List U32, (∀ x ∈ l, v x ≠ none) → l.mapM (m := Option) v ≠ none := by
-            intro l
-            induction l with
-            | nil => intro _ h; simp at h
-            | cons x l ih =>
-              intro hl h
-              rw [List.mapM_cons] at h
-              cases hx : v x with
-              | none => exact hl x (by simp) hx
-              | some c =>
-                cases h' : l.mapM (m := Option) v with
-                | none => exact ih (fun y hy => hl y (by simp [hy])) h'
-                | some m => rw [hx, h'] at h; simp at h
-          exact key vars (fun x => (hb.2 RI v hv x).2) h
+        | none => exact absurd h (mapM_ne_none v vars fun x => (hb.2 RI v hv x).2)
       obtain ⟨cs, hcs⟩ := this
       have : cs ∈ rowSet cells L := by rw [hrows]; exact ⟨v, hv, hcs⟩
       obtain ⟨r, hr, rfl⟩ := this
@@ -418,11 +432,12 @@ theorem aggregate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V 
     (args : eval.Terms V) (hargs : (Terms.abs S args).length = (S.ι' f).1)
     (groups vars : alloc.vec.Vec U32) (body : eval.Clause V)
     (hc : body.guards.val = [] → (Filter.abs S body.filter).fv = ∅)
-    (hb : BodyOk S vars.val body) :
+    (hb : BodyOk S vars.val body) (hr : ReadsOk rels.val rels.val.length body)
+    (ha : AggOk S vars.val groups.val args) :
     Ret (engine.aggregate K I J rels funs f args groups vars body) fun out =>
       rowSet cells out.val = aggC RI f args groups.val body := by
   unfold engine.aggregate
-  refine (rows_of_spec K I J hR hf hrels body hc vars).bind fun all hall => ?_
+  refine (rows_of_spec K I J hR hf hrels body hc hr vars).bind fun all hall => ?_
   refine rgo (x := ∅) rfl ?_
   refine rgo (x := []) rfl ?_
   set key := keyOf cells vars.val groups.val with hkey
@@ -433,7 +448,7 @@ theorem aggregate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V 
   · unfold engine.aggregate_loop0
     refine Ret.loop (fun x : coll.Rows R × coll.Groups R (alloc.vec.Vec V) × Usize =>
       x.2.2.val ≤ all.val.length ∧ ∃ L : List R, L.Nodup ∧ (∀ r, r ∈ L ↔ r ∈ all.val.take x.2.2.val) ∧
-        (∀ r, r ∈ x.1 ↔ r ∈ L) ∧ Grouped cells key ar L x.2.1) _ ?_ ?_
+        (∀ r, r ∈ x.1 ↔ r ∈ L) ∧ Grouped cells key ar L x.2.1) (fun x => all.val.length - x.2.2.val) _ ?_ ?_
     · rintro ⟨seen, g, i⟩ ⟨hi, L, hn, hL, hs, hg⟩
       dsimp only at hi hL hs hg
       unfold engine.aggregate_loop0.body
@@ -444,7 +459,8 @@ theorem aggregate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V 
         refine rgo (x := (decide (all.val[i.val] ∉ seen), Insert.insert all.val[i.val] seen)) rfl ?_
         by_cases hm : all.val[i.val] ∈ seen
         · refine rgo (x := g) (by simp [hm]) ?_
-          refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨by dsimp only; omega, L, hn, ?_, ?_, hg⟩
+          refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨⟨by dsimp only; omega, L, hn, ?_, ?_, hg⟩,
+            by dsimp only; omega⟩
           · intro r
             dsimp only
             rw [hj, mem_take_succ h, hL]
@@ -458,10 +474,15 @@ theorem aggregate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V 
             rw [Finset.insert_eq_of_mem hm]; exact hs r
         · refine Ret.bind (p := fun g' => Grouped cells key ar (L ++ [all.val[i.val]]) g') ?_ ?_
           · refine rgo_if (fun _ => ?_) (fun hn => absurd (by simpa using hm) hn)
-            exact group_spec K I J hR hf g _ args groups vars hb.1 hg
+            have hin : cells all.val[i.val] ∈ rowsC RI body vars.val := by
+              rw [← hall]; exact ⟨_, List.getElem_mem h, rfl⟩
+            obtain ⟨v, hv, hp⟩ := hin
+            have := congrArg List.length ((mapM_some _ _ _).1 hp)
+            simp only [List.length_map] at this
+            exact group_spec K I J hR hf g _ args groups vars hb.1 hg this.le ha
           · intro g' hg'
-            refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨by dsimp only; omega, L ++ [all.val[i.val]],
-              ?_, ?_, ?_, hg'⟩
+            refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨⟨by dsimp only; omega, L ++ [all.val[i.val]],
+              ?_, ?_, ?_, hg'⟩, by dsimp only; omega⟩
             · rw [List.nodup_append]
               refine ⟨hn, by simp, ?_⟩
               rintro a ha b hb' rfl
@@ -530,7 +551,7 @@ theorem aggregate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V 
       (∀ p ∈ x.1, p ∈ g) ∧ ∀ row, row ∈ aggC RI f args groups.val body ↔
         row ∈ rowSet cells x.2.val ∨ ∃ p ∈ x.1, ∃ M : Multiset (Fin (S.ι' f).1 → V),
           M.map some = ((p.2.map fun x => Paper.toVec (S.ι' f).1 x.val : List _) : Multiset _) ∧
-          ∃ w ∈ S.ωhat f M, row = cells p.1 ++ List.ofFn w) _ ?_ ?_
+          ∃ w ∈ S.ωhat f M, row = cells p.1 ++ List.ofFn w) (fun x => x.1.length) _ ?_ ?_
     · rintro ⟨g', out⟩ ⟨hsub, hI⟩
       dsimp only at hsub hI
       unfold engine.aggregate_loop1.body
@@ -548,7 +569,7 @@ theorem aggregate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V 
           have hval : (alloc.vec.Vec.from xs hlen).val = xs := by simp
           refine (hf.aggregate f _ M (by rw [hval]; exact hM)).bind fun res hres => ?_
           refine (append_results_spec K I hR out k res).bind fun out' ho' => ret_ok.2
-            ⟨fun p hp => hsub p (by simp [hp]), fun row => ?_⟩
+            ⟨⟨fun p hp => hsub p (by simp [hp]), fun row => ?_⟩, by simp⟩
           rw [hI, ho', or_assoc]
           refine or_congr_right ?_
           constructor
@@ -563,7 +584,7 @@ theorem aggregate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V 
             · obtain ⟨w, hw, hrw⟩ := (hres r.val).1 ⟨r, hr, rfl⟩
               exact ⟨_, List.mem_cons_self, M, hM, w, hw, by rw [← hrw]; exact e⟩
             · exact ⟨p, List.mem_cons_of_mem _ hp, h⟩
-        · have : coll.Groups.next I.KeyInst ((k, xs) :: g') = fail .panic := by
+        · have : coll.Groups.next I.KeyInst ((k, xs) :: g') = fail .maximumSizeExceeded := by
             unfold coll.Groups.next; exact dif_neg hlen
           exact (show Ret (coll.Groups.next I.KeyInst ((k, xs) :: g')) fun _ => False by
             rw [this]; exact ret_fail).bind fun _ h => h.elim

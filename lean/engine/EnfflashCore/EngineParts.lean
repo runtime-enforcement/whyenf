@@ -15,30 +15,25 @@ open Classical
 
 variable {R V F : Type} {S : Sem V}
 
-theorem index_mut_ret {α : Type} (v : alloc.vec.Vec α) (i : Usize) :
+theorem index_mut_ret {α : Type} (v : alloc.vec.Vec α) (i : Usize) (h : i.val < v.val.length) :
     Ret (alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice α) v i) fun x =>
       v.val[i.val]? = some x.1 ∧ ∀ y, (x.2 y).val = v.val.set i.val y := by
-  by_cases h : i.val < v.val.length
-  · rw [index_mut_eq v i h]
-    exact ret_ok.2 ⟨List.getElem?_eq_getElem h, fun y => by simp [alloc.vec.Vec.set]⟩
-  · rw [alloc.vec.Vec.index_mut_slice_index]
-    unfold alloc.vec.Vec.index_mut_usize alloc.vec.Vec.index_usize
-    have : v[i.val]? = none := by simpa using h
-    rw [this]
-    exact (ret_fail (p := fun _ => False)).bind fun _ h => h.elim
+  rw [index_mut_eq v i h]
+  exact ret_ok.2 ⟨List.getElem?_eq_getElem h, fun y => by simp [alloc.vec.Vec.set]⟩
 
-theorem table_mut_ret (rels : alloc.vec.Vec (Relation V R)) (p : U32) :
+theorem table_mut_ret (rels : alloc.vec.Vec (Relation V R)) (p : U32) (h : IsRows rels.val p) :
     Ret (engine.table_mut rels p) fun x => rels.val[p.val]? = some (.Rows x.1) ∧
       ∀ t, (x.2 t).val = rels.val.set p.val (.Rows t) := by
   unfold engine.table_mut
   refine rgo (x := UScalar.cast .Usize p) rfl ?_
-  refine (index_mut_ret rels _).bind fun x hx => ?_
+  refine (index_mut_ret rels _ (by rw [cast_val]; exact h.lt)).bind fun x hx => ?_
   obtain ⟨r, back⟩ := x
   rw [cast_val] at hx
+  obtain ⟨t₀, ht₀⟩ := h
   cases r with
   | Rows t => exact ret_ok.2 ⟨hx.1, fun t' => hx.2 _⟩
-  | Test a c => exact ret_fail
-  | Check f => exact ret_fail
+  | Test a c => rw [ht₀] at hx; cases hx.1
+  | Check f => rw [ht₀] at hx; cases hx.1
 
 /-! ### Rows -/
 
@@ -103,11 +98,11 @@ theorem push_row_spec (out : alloc.vec.Vec R) (o : Option (alloc.vec.Vec V)) :
 
 theorem rows_of_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R)}
     {RI : Paper.Interpretation S.voc} (hrels : RelsOk cells rels.val RI) (c : eval.Clause V)
-    (hc : c.guards.val = [] → (Filter.abs S c.filter).fv = ∅) (xs : alloc.vec.Vec U32) :
+    (hc : c.guards.val = [] → (Filter.abs S c.filter).fv = ∅) (hr : ReadsOk rels.val rels.val.length c) (xs : alloc.vec.Vec U32) :
     Ret (engine.rows_of K I J rels funs c xs) fun out =>
       rowSet cells out.val = rowsC RI c xs.val := by
   unfold engine.rows_of
-  refine (clause_spec K I hR hf hrels c hc).bind fun envs he => ?_
+  refine (clause_spec K I hR hf hrels c hc hr).bind fun envs he => ?_
   unfold engine.rows_of_loop
   refine Ret.vec_loop envs (fun n (out : alloc.vec.Vec R) => ∀ x, x ∈ rowSet cells out.val ↔
     ∃ e ∈ envs.val.take n, xs.val.mapM (m := Option) (envVal e) = some x) _ ?_ ?_ ?_
@@ -191,7 +186,8 @@ end
 
 /-! ### Scheduling definitions -/
 
-theorem mark_spec (dirty : alloc.vec.Vec Bool) (readers : alloc.vec.Vec Usize) :
+theorem mark_spec (dirty : alloc.vec.Vec Bool) (readers : alloc.vec.Vec Usize)
+    (hr : ∀ j ∈ readers.val, j.val < dirty.val.length) :
     Ret (engine.mark dirty readers) fun d => d.val.length = dirty.val.length ∧
       ∀ i : ℕ, d.val[i]? = some true ↔
         dirty.val[i]? = some true ∨ ∃ j ∈ readers.val, j.val = i ∧ i < dirty.val.length := by
@@ -204,7 +200,7 @@ theorem mark_spec (dirty : alloc.vec.Vec Bool) (readers : alloc.vec.Vec Usize) :
     unfold engine.mark_loop.body
     simp only [(lt_len _ i).2 h, if_true]
     refine rgo (index_eq _ i h) ?_
-    refine (index_mut_ret d _).bind ?_
+    refine (index_mut_ret d _ (by rw [hl]; exact hr _ (List.getElem_mem h))).bind ?_
     rintro ⟨b, back⟩ ⟨hb, hback⟩
     dsimp only at hb hback
     refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, ?_, fun k => ?_⟩

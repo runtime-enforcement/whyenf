@@ -1,3 +1,4 @@
+import Paper.Algorithm1
 import Paper.Traces
 import Paper.MFOTL
 import Paper.Enforcer

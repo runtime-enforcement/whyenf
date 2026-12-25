@@ -1,5 +1,5 @@
 /-
-  **The compiler and the engine enforce the policy** (`enforces : Enforces`, stated in `trusted/Enforces.lean`),
+  **The compiler and the engine enforce the policy** for every trace (`enforces_traces`, stated in `Spec/Algorithm.lean`),
   from the former theorem (`OnLoaded.enforces`), in which the engine does not start from bytes, and `load_encode`.
 -/
 import Proof.Named.Bytes.Tables
@@ -88,7 +88,7 @@ theorem compiles_checked {py : Option String} {fs : Bool} {sg : Sig} {f : Formul
     show (do let c ← Encode.checked sg o.l; pure (o, c)) = Except.ok (o, c)
     rw [h3]; rfl
 /-- **The compiler and the engine enforce the policy**, the engine being loaded from the compiler's bytes. -/
-theorem enforces : Enforces := by
+theorem enforces_traces : EnforcesTraces := by
   intro py fs sg f c h
   obtain ⟨l, hl, hc⟩ := compiles_checked.1 h
   obtain ⟨rfl, hv, h1, h2, h2', h3, h4⟩ := checked_ok hc

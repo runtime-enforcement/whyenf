@@ -20,13 +20,14 @@ millisecond, even with long histories.
 
 **Verified.** The compiler (written in Lean) and the engine (written in Rust, translated to Lean
 with [Aeneas](https://github.com/AeneasVerif/aeneas)) are proved correct together: for every
-policy that the compiler accepts, the engine's output is a prefix of a trace that satisfies the
-policy at every time-point (`lean/proofs/`; what to read and trust is in `lean/trusted/`,
+policy that the compiler accepts, the tool's output is a prefix of a trace that satisfies the
+policy at every time-point, and the tool stops only if a function reports an error, or if a number
+or a size no longer fits in 64 bits (`lean/proofs/`; what to read and trust is in `lean/trusted/`,
 starting with its `README.md`). A policy outside the verified fragment is refused;
 `--unverified` runs it anyway, with a warning, and no theorem covers that run. The theorem has
-limits. It holds for the time-points the engine answers: it says nothing about crashes or runs
-that never end, nor that the engine changes no more than needed. The formula and log parsers,
-the Rust code around the engine (log reading, printing, `--state`) and the user's Python
+limits. It says nothing about running out of memory or Python functions that never end, nor that
+the engine changes no more than needed. The formula and log parsers,
+the Rust code around the enforcer (log reading, printing, `--state`) and the user's Python
 functions are trusted, not proved; the program reaches the engine as bytes, which a verified
 decoder reads back. The full list of limits, such as floating-point sums and
 time-points that the output does not show, is in

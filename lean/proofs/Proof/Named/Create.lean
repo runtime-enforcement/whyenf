@@ -4,7 +4,7 @@
   tables, in the initial state of the semantics, if it returns.
 -/
 import Spec.OnLoaded
-import Spec.Driver
+import Spec.Final
 import Proof.LiftExists
 import Proof.Engine
 

@@ -11,13 +11,6 @@ open Efc.Core (Loaded)
 variable {R : Type} (S : Sem V) (cells : R → List V) (table : ℕ → table.Table V R) {l : Loaded}
   {prog : engine.Program V} {kinds : List (eval.Relation V R)}
 
-theorem liftProgram_excuses {pg : Efc.Core.Program} {prog : engine.Program V} (h : liftProgram pg = some prog) :
-    List.Forall₂ (fun cs cs' => liftList liftClause cs = some cs') pg.excuses prog.excuses.val := by
-  simp only [liftProgram, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-    Option.some.injEq] at h
-  obtain ⟨_, _, _, _, _, _, _, h4, rfl⟩ := h
-  exact liftList_some h4
-
 /-! ### Sections -/
 
 theorem sectionsAux_nonsec {Voc : Paper.Vocabulary} : ∀ (A rest : List (Paper.Item Voc)),

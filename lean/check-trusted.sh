@@ -10,7 +10,7 @@ lake --log-level=error lean CheckTrusted.lean
 cd ../trusted
 python3 - <<'PY'
 import re
-F = 'Traces MFOTL Algorithm1 Syntax Policy Enforces Program Engine CollectionTypes Collections'.split()
+F = 'Traces MFOTL Syntax Policy Enforces Program Engine CollectionTypes Collections'.split()
 total = 0
 for f in F:
     text = re.sub(r'\A/-.*?-/\n', '', open(f + '.lean').read(), flags=re.S)

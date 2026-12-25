@@ -41,7 +41,15 @@ def DefOk (S : Sem V) (n : ℕ) : engine.Def V → Prop
   | .Lagged _ cols _ _ a => cols.val.length = n ∧ ClauseOk S a
   | .Let _ cols c => cols.val.length = n ∧ ClauseOk S c
   | .Agg _ f args groups vars c => groups.val.length + (S.ι' f).2 = n ∧ ClauseOk S c ∧
-      BodyOk S vars.val c ∧ (Terms.abs S args).length = (S.ι' f).1
+      BodyOk S vars.val c ∧ (Terms.abs S args).length = (S.ι' f).1 ∧ AggOk S vars.val groups.val args
+
+/-- The clauses of a definition. -/
+def defClauses : engine.Def V → List (eval.Clause V)
+  | .Table _ _ a none => [a]
+  | .Table _ _ a (some r) => [a, r]
+  | .Lagged _ _ _ _ c => [c]
+  | .Let _ _ c => [c]
+  | .Agg _ _ _ _ _ c => [c]
 
 /-- What a table removes and adds. -/
 def removals (RI : Paper.Interpretation S.voc) : engine.Def V → Set (List V)
@@ -359,10 +367,12 @@ theorem evaluate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R
     {RI : Paper.Interpretation S.voc} (hrels : RelsOk cells rels.val RI) (d : engine.Def V)
     {t : Table V R} (ht : rels.val[(defName d).val]? = some (.Rows t))
     {win : ℕ × ℕ∞} {τ : ℕ} {X : Set (ℕ × List V)} (hd : DefOk S t.width.val d)
+    (hrd : ∀ c ∈ defClauses d, ReadsOk rels.val rels.val.length c)
     (h : Held cells win τ X d t) (hl : ¬ ∃ p xs a b c, d = .Lagged p xs a b c) :
     Ret (engine.evaluate K I J rels funs d) fun x => ∃ t',
       x.2.val = rels.val.set (defName d).val (.Rows t') ∧ Fresh cells win τ X RI x.1 d t' ∧
       t'.width = t.width ∧ Quiet t t' := by
+  have hisr : IsRows rels.val (defName d) := ⟨t, ht⟩
   have hmut : ∀ {p : U32} {x : Table V R × (Table V R → alloc.vec.Vec (Relation V R))},
       p = defName d → (rels.val[p.val]? = some (.Rows x.1) ∧
         ∀ t, (x.2 t).val = rels.val.set p.val (.Rows t)) →
@@ -380,9 +390,9 @@ theorem evaluate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R
       ?_ fun rm hrm => ?_
     · cases r with
       | none => exact ret_ok.2 (by ext x; simp [rowSet, removals])
-      | some c => exact rows_of_spec K I J hR hf hrels c (hr c rfl) cols
-    refine (rows_of_spec K I J hR hf hrels a ha cols).bind fun ad had => ?_
-    refine (table_mut_ret rels p).bind fun x hx => ?_
+      | some c => exact rows_of_spec K I J hR hf hrels c (hr c rfl) (hrd c (by simp [defClauses])) cols
+    refine (rows_of_spec K I J hR hf hrels a ha (hrd a (by cases r <;> simp [defClauses])) cols).bind fun ad had => ?_
+    refine (table_mut_ret rels p hisr).bind fun x hx => ?_
     obtain ⟨t₀, back⟩ := x
     obtain ⟨e, hback⟩ := hmut rfl hx
     have e : t₀ = t := e
@@ -421,8 +431,8 @@ theorem evaluate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R
     obtain ⟨hlen, hc⟩ := hd
     obtain ⟨A, hP⟩ := h
     unfold engine.evaluate
-    refine (rows_of_spec K I J hR hf hrels c hc cols).bind fun rows hrows => ?_
-    refine (table_mut_ret rels p).bind fun x hx => ?_
+    refine (rows_of_spec K I J hR hf hrels c hc (hrd c (by simp [defClauses])) cols).bind fun rows hrows => ?_
+    refine (table_mut_ret rels p hisr).bind fun x hx => ?_
     obtain ⟨t₀, back⟩ := x
     obtain ⟨e, hback⟩ := hmut rfl hx
     have e : t₀ = t := e
@@ -437,12 +447,12 @@ theorem evaluate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R
     rw [hrows] at hP₂
     exact hP₂
   | Agg p f args groups vars c =>
-    obtain ⟨hlen, hc, hb, hargs⟩ := hd
+    obtain ⟨hlen, hc, hb, hargs, hag⟩ := hd
     obtain ⟨A, hP⟩ := h
     unfold engine.evaluate
-    refine (aggregate_spec K I J hR hf hrels f args hargs groups vars c hc hb).bind
+    refine (aggregate_spec K I J hR hf hrels f args hargs groups vars c hc hb (hrd c (by simp [defClauses])) hag).bind
       fun rows hrows => ?_
-    refine (table_mut_ret rels p).bind fun x hx => ?_
+    refine (table_mut_ret rels p hisr).bind fun x hx => ?_
     obtain ⟨t₀, back⟩ := x
     obtain ⟨e, hback⟩ := hmut rfl hx
     have e : t₀ = t := e

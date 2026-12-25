@@ -14,7 +14,8 @@ open Classical
 variable (M : Meaning) (H : Host) (sg : Efc.Sig) (l : Efc.Core.Loaded)
 
 /-- The ideal host for `H`: every call of a function or a test returns, with the value that `M` gives;
-    aggregations, comparison and hashing are those of `H`. -/
+    comparison and hashing are those of `H`, and so are aggregations, which fail with one fixed error where `H`
+    gives no rows. -/
 noncomputable def idealHost (num : Numbers) : Host where
   F := H.F
   funs := H.funs
@@ -23,13 +24,25 @@ noncomputable def idealHost (num : Numbers) : Host where
   calls :=
     { call := fun _ f args => .ok (if args.val.length = (num.fn f.val).2 then some (M.fn (num.fn f.val).1 args.val) else none)
       check := fun _ f args => .ok (decide (∃ op x y, l.tests[f.val]? = some op ∧ args.val = [x, y] ∧ M.fn (opFn op) [x, y] = .int 1))
-      aggregate := H.calls.aggregate }
+      aggregate := fun x f rows => if h : ∃ out, H.calls.aggregate x f rows = .ok out then .ok h.choose
+        else .fail .maximumSizeExceeded }
 
 /-- **An ideal host exists for every real one.** -/
 theorem idealHost_behaves {num : Numbers} (h : Behaves M H l num) : Ideal.Behaves M (idealHost M H l num) l num where
   call _ _ := rfl
   check _ _ := ⟨_, rfl, decide_eq_true_iff⟩
-  aggregate := h.aggregate
+  aggregate f rows X hX out ho := by
+    change (if h : ∃ out, H.calls.aggregate H.funs f rows = .ok out then Result.ok h.choose
+      else .fail .maximumSizeExceeded) = _ at ho
+    split at ho
+    · rename_i hx; cases Result.ok_injective ho; exact h.aggregate f rows X hX _ hx.choose_spec
+    · simp at ho
+  returns f rows := by
+    show Ret (if h : ∃ out, H.calls.aggregate H.funs f rows = .ok out then Result.ok h.choose
+      else .fail .maximumSizeExceeded) _
+    split
+    · exact ret_ok.2 trivial
+    · exact ret_fail
 
 /-- `J` returns at least where `I` does, with the same result. -/
 def CallsLe {F : Type} (I J : coll.Functions F V) (funs : F) : Prop :=
@@ -40,7 +53,12 @@ def CallsLe {F : Type} (I J : coll.Functions F V) (funs : F) : Prop :=
 theorem idealHost_le {num : Numbers} (h : Behaves M H l num) : CallsLe H.calls (idealHost M H l num).calls H.funs :=
   ⟨fun f a r hr => congrArg Result.ok (h.call f a r hr).symm,
    fun f a r hr => congrArg Result.ok (Bool.eq_iff_iff.2 (decide_eq_true_iff.trans (h.check f a r hr).symm)),
-   fun _ _ _ hr => hr⟩
+   fun f a r hr => by
+     show (if h : ∃ out, H.calls.aggregate H.funs f a = .ok out then Result.ok h.choose
+       else .fail .maximumSizeExceeded) = _
+     have hx : ∃ out, H.calls.aggregate H.funs f a = .ok out := ⟨r, hr⟩
+     rw [dif_pos hx]
+     exact congrArg Result.ok (Result.ok_injective (hx.choose_spec.symm.trans hr))⟩
 
 /-- **The key lemma**: whenever the engine returns with the calls `I`, it returns the same with `J`. -/
 def KeyLemma : Prop :=
@@ -54,7 +72,7 @@ def KeyLemma : Prop :=
 
 theorem keyLemma : KeyLemma := by
   intro F V R K T I J funs h1 h2 h3 e prog now D
-  have h : HostMono.FunsLe I J funs :=
+  have h : HostMono.FunsLe ⟨Set.univ, True, true⟩ I J funs :=
     ⟨fun f a => .of (h1 f a), fun f a => .of (h2 f a), fun f a => .of (h3 f a)⟩
   exact ⟨fun _ hr => (HostMono.engine_Engine_react_le K T h _ _ _ _).eq_ok hr,
     fun _ hr => (HostMono.engine_Engine_act_le K T h _ _ _ _).eq_ok hr⟩
@@ -68,22 +86,22 @@ include hb
 theorem react_ideal {prog e n τ evs e'} (h : react M E H l prog e n τ evs = .ok e') :
     react M E (idealHost M H l num) l prog e n τ evs = .ok e' := by
   have hc := idealHost_le M H l hb
-  refine Ret.eq_ok (p := fun e' => react M E (idealHost M H l num) l prog e n τ evs = .ok e') ?_ h
+  refine May.eq_ok (p := fun e' => react M E (idealHost M H l num) l prog e n τ evs = .ok e') ?_ h
   unfold react
-  refine Ret.bind (ret_of_eq_ok fun _ h => h) fun now hnow => ?_
-  refine Ret.bind (ret_of_eq_ok fun _ h => h) fun D hD => ?_
+  refine May.bind (may_of_eq_ok fun _ h => h) fun now hnow => ?_
+  refine May.bind (may_of_eq_ok fun _ h => h) fun D hD => ?_
   simp only [hnow, hD, Std.bind_ok]
-  exact ret_of_eq_ok fun _ hr => (keyLemma _ _ _ _ _ hc.1 hc.2.1 hc.2.2 _ _ _ _).1 _ hr
+  exact may_of_eq_ok fun _ hr => (keyLemma _ _ _ _ _ hc.1 hc.2.1 hc.2.2 _ _ _ _).1 _ hr
 
 theorem act_ideal {prog e n τ x} (h : act M E H l prog e n τ = .ok x) :
     act M E (idealHost M H l num) l prog e n τ = .ok x := by
   have hc := idealHost_le M H l hb
-  refine Ret.eq_ok (p := fun x => act M E (idealHost M H l num) l prog e n τ = .ok x) ?_ h
+  refine May.eq_ok (p := fun x => act M E (idealHost M H l num) l prog e n τ = .ok x) ?_ h
   unfold act
-  refine Ret.bind (ret_of_eq_ok fun _ h => h) fun now hnow => ?_
-  refine Ret.bind (ret_of_eq_ok fun _ h => h) fun D hD => ?_
+  refine May.bind (may_of_eq_ok fun _ h => h) fun now hnow => ?_
+  refine May.bind (may_of_eq_ok fun _ h => h) fun D hD => ?_
   simp only [hnow, hD, Std.bind_ok]
-  exact ret_of_eq_ok fun _ hr => (keyLemma _ _ _ _ _ hc.1 hc.2.1 hc.2.2 _ _ _ _).2 _ hr
+  exact may_of_eq_ok fun _ hr => (keyLemma _ _ _ _ _ hc.1 hc.2.1 hc.2.2 _ _ _ _).2 _ hr
 
 theorem mu_alike (s : State) (σ τ D) :
     (enforcer M E H sg l ord).μ s σ τ D = (.stopped, visible M E l _ ∅, visible M E l _ ∅) ∨

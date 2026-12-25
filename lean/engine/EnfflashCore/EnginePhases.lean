@@ -184,9 +184,10 @@ theorem replace_spec {H H' : ℕ → engine.Def V → Table V R → Prop}
   refine rgo rfl ?_
   refine rgo_if (fun hch => ?_) (fun hch => ?_)
   · refine rgo (x := UScalar.cast .Usize (defName d)) rfl ?_
-    refine (index_ret G.prog.readers _).bind fun rs hrs => ?_
+    refine (index_ret G.prog.readers _ (by
+      rw [cast_val, hG.readersLen, M.kinds.1]; exact (List.getElem?_eq_some_iff.1 ht).1)).bind fun rs hrs => ?_
     rw [cast_val] at hrs
-    refine (mark_spec e.dirty rs).bind ?_
+    refine (mark_spec e.dirty rs (by rw [M.dirtyLen]; exact hG.readersOk rs (List.mem_of_getElem? hrs))).bind ?_
     rintro dirty' ⟨hl, hm⟩
     obtain ⟨h₁, h₂, h₃⟩ := he₀ (back { t₁ with changed := false }) dirty'
     refine ret_ok.2 ⟨⟨_, _, rfl⟩, ⟨{ t₁ with changed := false }, by rw [h₁, hback]⟩, ?_⟩
@@ -242,7 +243,7 @@ theorem liveAll_step {live : List (Option (engine.Live R))} {rels : List (Relati
 /-! ### Moving to a later time -/
 
 theorem advance_one_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (List V)} {τ : ℕ} {now : U64}
-    (hτ : τ ≤ now.val) {e : engine.Engine V R} (i : Usize)
+    (hτ : τ ≤ now.val) {e : engine.Engine V R} (i : Usize) (hi : i.val < G.prog.defs.val.length)
     (M : Rest G (fun j => if j < i.val then now.val else τ) T E e.rels.val e.dirty.val e.active.val e.filled.val)
     (hL : LiveAll G e.live.val e.rels.val) :
     Ret (engine.Engine.advance_one K I e G.prog now i) fun e' =>
@@ -255,7 +256,7 @@ theorem advance_one_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (Lis
     · rw [if_pos h, if_pos (by omega)]
     · rw [if_neg h, if_neg (by omega)]
   unfold engine.Engine.advance_one
-  refine (index_ret G.prog.defs i).bind fun d hd => ?_
+  refine (index_ret G.prog.defs i hi).bind fun d hd => ?_
   -- a definition without window
   have hstay : (∀ p xs a r, d ≠ .Table p xs a r) →
       (∃ v w, e = { e with rels := v, dirty := w }) ∧
@@ -290,7 +291,7 @@ theorem advance_one_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (Lis
   | Let p xs c => exact ret_ok.2 (hstay (by intros; simp))
   | Agg p f a g v c => exact ret_ok.2 (hstay (by intros; simp))
   | Table p xs a r =>
-    refine (table_mut_ret e.rels p).bind ?_
+    refine (table_mut_ret e.rels p (M.table hG (List.mem_of_getElem? hd))).bind ?_
     rintro ⟨t, back⟩ ⟨ht, hback⟩
     dsimp only at ht hback
     obtain ⟨h₁, h₂⟩ := M.defs i.val _ t hd ht
@@ -332,7 +333,7 @@ theorem advance_all_spec {T : U32 → Set (ℕ × List V)} {E : U32 → Set (Lis
   · rintro e₁ i h ⟨⟨v, w, rfl⟩, hM, hL₁⟩
     unfold engine.Engine.advance_loop.body
     simp only [(lt_len _ i).2 h, if_true]
-    refine (advance_one_spec K I hR hG hτ i hM hL₁).bind ?_
+    refine (advance_one_spec K I hR hG hτ i h hM hL₁).bind ?_
     rintro e₂ ⟨⟨v', w', rfl⟩, hM₂, hL₂⟩
     exact (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, ⟨_, _, rfl⟩, hM₂, hL₂⟩
   · rintro e₁ i ⟨hS, hM, hL₁⟩ h

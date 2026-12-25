@@ -335,7 +335,7 @@ theorem candidates_spec (K : coll.Key V) (I : coll.Tuple R V) {cells : R → Lis
         simpa using hx.1 this
       · exact h₂ r (by simpa using hx.2 r hr hm) hm
     · exact Ret.bind (p := fun _ => False) ret_fail fun _ h => h.elim
-    · exact Ret.bind (p := fun _ => False) ret_fail fun _ h => h.elim
+    · exact absurd (S.finite_toSet.subset hx.1) hf
   | All =>
     have hall : ∀ v : alloc.vec.Vec R, v.val = t.rows.toList →
         (∀ r ∈ v.val, r ∈ S) ∧ ∀ r ∈ S, r ∈ v.val := fun v hv =>

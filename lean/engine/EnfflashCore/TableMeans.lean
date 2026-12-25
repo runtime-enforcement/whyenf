@@ -258,7 +258,7 @@ theorem tab_add {t : Table V R} {s₀ s : State R} (h : Tab cells t s₀ s) (r :
                have hW := hok'.window w' hw'
                refine (card_observed ?_).trans hobs
                rw [← hW.active]; exact active_observed hW.holds)
-  · exact (add_count K I t r hR.rows hw).mono fun x hx => absurd hx.1 ha
+  · exact add_full K I t r hR.rows hw ha _
 
 theorem tab_remove {t : Table V R} {s₀ s : State R} (h : Tab cells t s₀ s) (r : R)
     {τ : ℕ} {X : Set (ℕ × List V)} (hm : Means cells t.window τ s X) :

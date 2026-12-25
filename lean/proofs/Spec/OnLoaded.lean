@@ -4,7 +4,7 @@
   The definitions are those of commit b23dcac7, word for word, except that `Numbers.Of` says one thing more. They
   have their old names, in the namespace `OnLoaded`; the present ones are in `trusted/`.
 -/
-import trusted.Enforces
+import Spec.Algorithm
 import Spec.Loaded
 
 namespace EnfflashVerified.Named.OnLoaded

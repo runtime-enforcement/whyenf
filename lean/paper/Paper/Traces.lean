@@ -5,7 +5,7 @@
   choices and the remaining differences with the paper are listed in
   `NOTES.md`.
 -/
-import trusted.Traces
+import Paper.Algorithm1
 
 namespace Paper
 

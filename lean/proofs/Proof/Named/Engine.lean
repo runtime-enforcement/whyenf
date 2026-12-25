@@ -5,7 +5,7 @@
   `Proof/Named/Ideal.lean`): each `react` is one `μ` step of `X` and each `act` one `ν` step.
 -/
 import Proof.Named.Ideal
-import Proof.DriverRun
+import Proof.AlgRun
 import Proof.Basics
 
 namespace EnfflashVerified.Named.OnLoaded
@@ -228,7 +228,7 @@ theorem mu_sim {t₀ τ now : ℕ} {e : engine.Engine V Row} {xs : Ext.XState G.
       · rintro ⟨ev, h1, h2⟩; exact ⟨ev, (hord _ D hD ev).2 h1, h2⟩
     rw [hset] at hevs
     refine (react_spec H.key H.row H.calls hR hf hG hX hst nowU (by omega) (by omega) hevs).mono ?_
-    rintro e' ⟨s', C, N, hmu, hst', hC, hN⟩
+    rintro e' ⟨s', C, N, hmu, hst', hC, hN, -⟩
     rw [hnow] at hmu hst'
     exact ⟨s', C, N, hmu, hst', hC, hN⟩
   by_cases hex : ∃ a, react M E H l G.prog e σ.len now (ord σ.len D) = .ok a

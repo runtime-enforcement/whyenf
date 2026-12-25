@@ -83,13 +83,15 @@ theorem Ret.vec_loop {α σ β : Type} (v : alloc.vec.Vec α) {body : σ × Usiz
         | .done y => post y
         | .cont _ => False)
     {s : σ} (h0 : inv 0 s) : Ret (Std.loop body (s, 0#usize)) post := by
-  refine Ret.loop (fun x => x.2.val ≤ v.val.length ∧ inv x.2.val x.1) post ?_ ⟨by simp, by simpa using h0⟩
+  refine Ret.loop (fun x => x.2.val ≤ v.val.length ∧ inv x.2.val x.1)
+    (fun x => v.val.length - x.2.val) post ?_ ⟨by simp, by simpa using h0⟩
   rintro ⟨s, i⟩ ⟨hi, hI⟩
   dsimp only at hi hI
   by_cases h : i.val < v.val.length
   · refine (hs s i h hI).mono ?_
     rintro (⟨s', j⟩ | y) hr
-    · exact ⟨by dsimp only; rw [hr.1]; omega, by dsimp only; rw [hr.1]; exact hr.2⟩
+    · exact ⟨⟨by dsimp only; rw [hr.1]; omega, by dsimp only; rw [hr.1]; exact hr.2⟩,
+        by dsimp only; rw [hr.1]; omega⟩
     · exact hr
   · have : i.val = v.val.length := by omega
     rw [this] at hI
@@ -110,7 +112,7 @@ theorem env_get_spec (K : coll.Key V) (e : Env V) (x : U32) :
     Ret (Env.get K e x) fun o => o = envVal e x := by
   unfold Env.get Env.get_loop
   refine Ret.loop (fun i => i.val ≤ e.vars.val.length ∧ (e.vars.val.take i.val).find? (·.1 = x) = none)
-    _ ?_ (by simp)
+    (fun i => e.vars.val.length - i.val) _ ?_ (by simp)
   rintro i ⟨hi, hn⟩
   unfold Env.get_loop.body
   by_cases h : i.val < e.vars.val.length
@@ -126,7 +128,7 @@ theorem env_get_spec (K : coll.Key V) (e : Env V) (x : U32) :
       unfold envVal
       rw [hd, List.find?_append, hn]
       simp [hy]
-    · refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨by omega, ?_⟩
+    · refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨⟨by omega, ?_⟩, by omega⟩
       rw [hj, ← List.take_append_getElem h, List.find?_append, hn, hp]
       simp [hy]
   · simp only [(lt_len _ i).not.2 h, if_false]

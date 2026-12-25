@@ -37,6 +37,11 @@ structure Good (G : Setup R V) : Prop where
   tests : TestsAre G.kinds G.ts
   ordered : Ordered (G.ts.map (testDefn G.S))
   names : ∀ d ∈ G.prog.defs.val, ∃ t, G.kinds[(defName d).val]? = some (Relation.Rows t)
+  /-- Filter lets read earlier relations, and all guards read tables. -/
+  testReads : ∀ (p : U32) a c, G.kinds[p.val]? = some (.Test a c) → ReadsOk G.kinds p.val c
+  bodyReads : ∀ d ∈ G.prog.defs.val, ∀ c ∈ defClauses d, ReadsOk G.kinds G.kinds.length c
+  excReads : ∀ cs ∈ G.prog.excuses.val, ∀ c ∈ cs.val, ReadsOk G.kinds G.kinds.length c
+  readersOk : ∀ rs ∈ G.prog.readers.val, ∀ j ∈ rs.val, j.val < G.prog.defs.val.length
   readersLen : G.prog.readers.val.length = G.kinds.length
   nodup : ∀ (i j : ℕ) d d', G.prog.defs.val[i]? = some d → G.prog.defs.val[j]? = some d' →
     defName d = defName d' → i = j
@@ -85,10 +90,11 @@ def IsLocal {S : Sem V}
     (Fr : Paper.Interpretation S.voc → Bool → ℕ → engine.Def V → Table V R → Prop) : Prop :=
   ∀ RI RI' b i d t, (∀ p ∈ defReads d, RI p = RI' p) → Fr RI b i d t → Fr RI' b i d t
 
-/-- If the definition `i` is a live aggregation, its state `live[i]` is right for its table. -/
+/-- If the definition `i` is a live aggregation, its state `live[i]` is right for its table.
+    There is an entry for each definition. -/
 def LiveH (G : Setup R V) (live : List (Option (engine.Live R))) (i : ℕ) (d : engine.Def V)
     (t : Table V R) : Prop :=
-  ∀ l, live[i]? = some (some l) → LiveOk G.S G.cells G.ar G.kinds d l t
+  i < live.length ∧ ∀ l, live[i]? = some (some l) → LiveOk G.S G.cells G.ar G.kinds d l t
 
 /-- The states of all live aggregations are right for their tables. -/
 def LiveAll (G : Setup R V) (live : List (Option (engine.Live R))) (rels : List (Relation V R)) : Prop :=
@@ -99,8 +105,8 @@ def LiveAll (G : Setup R V) (live : List (Option (engine.Live R))) (rels : List 
 theorem LiveH.other {G : Setup R V} {live : List (Option (engine.Live R))} {i : ℕ}
     {d : engine.Def V} {t t' : Table V R} (hd : ∀ p f a g v c, d ≠ .Agg p f a g v c)
     (h : LiveH G live i d t) : LiveH G live i d t' := by
-  intro l hl
-  have h' := h l hl
+  refine ⟨h.1, fun l hl => ?_⟩
+  have h' := h.2 l hl
   cases d with
   | Agg p f a g v c => exact absurd rfl (hd p f a g v c)
   | Table => exact h'.elim
@@ -137,6 +143,15 @@ theorem fresh_isLocal (G : Setup R V) (τ : ℕ) (T : U32 → Set (ℕ × List V
 
 variable {G : Setup R V}
 
+theorem lt_of_getElem?_eq {α : Type} {l l' : List α} {i : ℕ} (h : l'[i]? = l[i]?) (hi : i < l.length) :
+    i < l'.length := by
+  rw [List.getElem?_eq_getElem hi] at h; exact (List.getElem?_eq_some_iff.1 h).1
+
+/-- The clauses that a definition reads, during a time-point. -/
+theorem Good.reads (hG : Good G) {rels : List (Relation V R)} (hk : SameKinds G.kinds rels) {d : engine.Def V}
+    (hd : d ∈ G.prog.defs.val) : ∀ c ∈ defClauses d, ReadsOk rels rels.length c :=
+  fun c hc => (hG.bodyReads d hd c hc).rels hk
+
 theorem Held.rows {cells : R → List V} {win : ℕ × ℕ∞} {τ : ℕ} {X : Set (ℕ × List V)}
     {d : engine.Def V} {t : Table V R} (h : Held cells win τ X d t) :
     HasRows cells t (cells '' ↑t.rows) := by
@@ -161,7 +176,7 @@ theorem Inv.relsOk (hG : Good G) {H : ℕ → engine.Def V → Table V R → Pro
     {E : U32 → Set (List V)} {rels : List (Relation V R)} {dirty active : List Bool}
     (M : Inv G H Fr E rels dirty active) :
     RelsOk G.cells rels (interp G rels) := by
-  refine relsOk_denote hG.ordered M.kinds hG.tests ?_
+  refine relsOk_denote hG.ordered M.kinds hG.tests ?_ hG.testReads
   intro p r hp
   cases r with
   | Rows t =>
@@ -328,7 +343,7 @@ theorem Mid.step (hG : Good G) {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E E
     · exact (hev fun d hd he => h ⟨d, hd, he⟩).rows.1
   · intro j d t₁ hd hne _
     have h₁ := (hother j d hd hne).1
-    refine ⟨fun h => ⟨h.1, fun l hl => h.2 l (by rw [← h₁]; exact hl)⟩, fun hj =>
+    refine ⟨fun h => ⟨h.1, lt_of_getElem?_eq h₁ h.2.1, fun l hl => h.2.2 l (by rw [← h₁]; exact hl)⟩, fun hj =>
       ⟨((hother j d hd hne).2 hj).1, ((hother j d hd hne).2 hj).2, fun _ _ => id⟩⟩
   · intro j d hd he
     subst he
@@ -368,7 +383,7 @@ theorem Inv.rows_of_kind {H : ℕ → engine.Def V → Table V R → Prop}
 
 theorem refresh_one_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × List V)}
     {E : U32 → Set (List V)} (M : Mid G τ T E e.live.val e.rels.val e.dirty.val e.active.val)
-    (i : Usize) (hnl : ∀ d, G.prog.defs.val[i.val]? = some d → ¬ isLagged d)
+    (i : Usize) (hlt : i.val < G.prog.defs.val.length) (hnl : ∀ d, G.prog.defs.val[i.val]? = some d → ¬ isLagged d)
     (hi : ∀ j < i.val, ∀ d, G.prog.defs.val[j]? = some d → ¬ isLagged d → e.dirty.val[j]? ≠ some true) :
     Ret (engine.Engine.refresh_one K I J e G.prog funs i) fun e' =>
       (∃ rels dirty active live,
@@ -377,14 +392,13 @@ theorem refresh_one_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (�
       ∀ j < i.val + 1, ∀ d, G.prog.defs.val[j]? = some d → ¬ isLagged d →
         e'.dirty.val[j]? ≠ some true := by
   unfold engine.Engine.refresh_one
-  refine (index_mut_ret e.dirty i).bind ?_
+  refine (index_mut_ret e.dirty i (by rw [M.dirtyLen]; exact hlt)).bind ?_
   rintro ⟨_, back₁⟩ ⟨hd₁, hback₁⟩
-  refine (index_mut_ret e.live i).bind ?_
+  obtain ⟨_, ht'⟩ := M.table hG (List.getElem_mem hlt)
+  refine (index_mut_ret e.live i (M.defs i.val _ _ (List.getElem?_eq_getElem hlt) ht').1.2.1).bind ?_
   rintro ⟨o, back₄⟩ ⟨ho, hback₄⟩
   dsimp only at hd₁ hback₁ ho hback₄
   -- the definition
-  have hlt : i.val < G.prog.defs.val.length := by
-    have := (List.getElem?_eq_some_iff.1 hd₁).1; rw [M.dirtyLen] at this; exact this
   set d := G.prog.defs.val[i.val] with hdd
   have hd : G.prog.defs.val[i.val]? = some d := List.getElem?_eq_getElem hlt
   have hidx := index_eq G.prog.defs i hlt
@@ -404,14 +418,14 @@ theorem refresh_one_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (�
     | none =>
       dsimp only
       refine rgo hidx ?_
-      refine (evaluate_spec K I J hR hf hrels d ht hwd hheld ?_).bind ?_
+      refine (evaluate_spec K I J hR hf hrels d ht hwd (hG.reads M.kinds (List.mem_of_getElem? hd)) hheld ?_).bind ?_
       · rintro ⟨p, xs, a, b, c, h⟩; exact hnl d hd (by rw [h]; trivial)
       rintro ⟨b, v⟩ ⟨t₁, hv, hF, hw₁, hq₁⟩
       exact ret_ok.2 ⟨rfl, t₁, hv, hF, hw₁, hq₁, fun l hl => by cases hl⟩
     | some l =>
       dsimp only
       refine rgo hidx ?_
-      have hL := hlive l ho
+      have hL := hlive.2 l ho
       show Ret (Bind.bind (engine.update_live K I J e.rels funs d l) _) _
       cases hdc : d with
       | Table => rw [hdc] at hL; exact hL.elim
@@ -420,14 +434,14 @@ theorem refresh_one_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (�
       | Agg p f args groups vars c =>
         rw [hdc] at hL hwd ht
         have hL : LiveAgg G.S G.cells G.ar G.kinds f args groups.val c l t := hL
-        obtain ⟨hlen, _, _, hargs⟩ := hwd
+        obtain ⟨hlen, _, hbd, hargs, hag⟩ := hwd
         obtain ⟨tq, hq⟩ := M.rows_of_kind hL.source.choose_spec
         obtain ⟨Sf, seen, hok', hRq⟩ := hrels l.source (.Rows tq) hq
         have hqw : ∀ r ∈ tq.rows, (G.cells r).length = l.cols.val.length := by
           intro r hr'
           rw [hok'.rows] at hr'
           rw [hok'.width r hr', M.width _ _ hq, hL.width]
-        refine (update_live_spec K I J hR hf hargs ht hlen hL hq hqw).bind ?_
+        refine (update_live_spec K I J hR hf hargs ht hlen hL hq hqw (hag.live hL.clause hbd)).bind ?_
         rintro ⟨v, l'⟩ ⟨t', hv, hS, hsrc, hcols, hsnap, hL'⟩
         dsimp only at hv hS hsrc hcols hsnap hL'
         refine ret_ok.2 ⟨rfl, t', hv, ?_, hS.width, hS.quiet, fun l₁ hl₁ => ?_⟩
@@ -440,11 +454,12 @@ theorem refresh_one_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (�
   rintro ⟨v, v1, b, o1⟩ ⟨hv1, t₁, hv, hF, hw₁, hq₁, hlive₁⟩
   dsimp only at hv1 hv hF hw₁ hq₁ hlive₁
   subst hv1
-  refine (index_mut_ret e.active i).bind ?_
+  refine (index_mut_ret e.active i (by rw [M.activeLen]; exact hlt)).bind ?_
   rintro ⟨_, back₂⟩ ⟨ha₁, hback₂⟩
   refine rgo hidx ?_
   refine rgo (defined_eq d) ?_
-  refine (table_mut_ret v (defName d)).bind ?_
+  refine (table_mut_ret v (defName d) ⟨t₁, by
+    rw [hv, getElem?_set_u32 _ _ _ _ (List.getElem?_eq_some_iff.1 ht).1, if_pos rfl]⟩).bind ?_
   rintro ⟨t₂, back₃⟩ ⟨ht₂, hback₃⟩
   have hlt' : (defName d).val < e.rels.val.length := (List.getElem?_eq_some_iff.1 ht).1
   rw [hv, getElem?_set_u32 _ _ _ _ hlt', if_pos rfl] at ht₂
@@ -478,7 +493,7 @@ theorem refresh_one_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (�
     have : j = i.val := hG.nodup _ _ _ _ hd' hd he
     subst this
     rw [hd] at hd'; cases hd'
-    refine ⟨⟨hF'.held, fun l hl => ?_⟩, fun b' _ hb' => ?_⟩
+    refine ⟨⟨hF'.held, by rw [hback₄, List.length_set]; exact hll, fun l hl => ?_⟩, fun b' _ hb' => ?_⟩
     · rw [hback₄, List.getElem?_set_self hll] at hl
       cases hl
       exact (hlive₁ l rfl).take hTk rfl rfl
@@ -492,9 +507,11 @@ theorem refresh_one_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (�
   refine rgo_if (fun hch => ?_) (fun hch => ?_)
   · -- the readers are to be evaluated again
     refine rgo (x := UScalar.cast .Usize (defName d)) rfl ?_
-    refine (index_ret G.prog.readers _).bind fun rs hrs => ?_
+    refine (index_ret G.prog.readers _ (by
+      rw [cast_val, hG.readersLen, M.kinds.1]; exact (List.getElem?_eq_some_iff.1 ht).1)).bind fun rs hrs => ?_
     rw [cast_val] at hrs
-    refine (mark_spec _ rs).bind ?_
+    refine (mark_spec _ rs (by
+      rw [hback₁, List.length_set, M.dirtyLen]; exact hG.readersOk rs (List.mem_of_getElem? hrs))).bind ?_
     rintro dirty' ⟨hdl', hd'⟩
     rw [hback₁] at hdl'
     rw [hback₁, List.length_set] at hd'
@@ -584,7 +601,7 @@ theorem refresh_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ ×
   · rintro e₁ i h ⟨hS, hM, hi⟩
     unfold engine.Engine.refresh_loop.body
     simp only [(lt_len _ i).2 h, if_true]
-    refine (index_ret e₁.dirty i).bind fun b hb => ?_
+    refine (index_ret e₁.dirty i (by rw [hM.dirtyLen]; exact h)).bind fun b hb => ?_
     have hd : G.prog.defs.val[i.val]? = some G.prog.defs.val[i.val] := List.getElem?_eq_getElem h
     refine Ret.bind (p := fun e₂ : engine.Engine V R => SameEvents e₁ e₂ ∧
       Mid G τ T E e₂.live.val e₂.rels.val e₂.dirty.val e₂.active.val ∧
@@ -604,7 +621,7 @@ theorem refresh_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ ×
         | _ =>
           refine rgo (x := false) rfl ?_
           simp only [Bool.false_eq_true, if_false]
-          refine refresh_one_spec K I J hR hf hG hM i ?_ hi
+          refine refresh_one_spec K I J hR hf hG hM i h ?_ hi
           intro d hd'; rw [hd, hdi] at hd'; cases hd'; exact id
       · refine ret_ok.2 ⟨.refl _, hM, fun j hj d hdj hnl => ?_⟩
         by_cases e' : j = i.val

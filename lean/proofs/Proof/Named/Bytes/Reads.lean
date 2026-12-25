@@ -2,7 +2,7 @@
   **What a reader finds** (`Reads`): the bytes of a value at some place, wherever they stand, give this value and the
   place after them. The readers are the functions of `enfflash/core/src/load.rs`, translated by Aeneas.
 -/
-import trusted.Engine
+import Spec.Algorithm
 import Efc.Bytes
 
 namespace EnfflashVerified.Named.Bytes

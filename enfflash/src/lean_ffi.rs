@@ -6,7 +6,7 @@
 
 use std::ffi::{c_char, c_void, CString};
 use std::sync::Arc;
-use enfflash_core::engine as core;
+use enfflash_core::enforcer::Enforcer;
 use enfflash_core::load::{self, Code, Constant};
 use crate::ast::*;
 use crate::core_engine::{CRow, Operator};
@@ -31,16 +31,13 @@ impl Constant for Value {
 
 /// What the compiler gives the engine.
 pub struct Compiled {
-    pub prog: core::Program<Value>,
-    pub engine: core::Engine<Value, CRow>,
+    /// The verified loop around the engine, with the program.
+    pub enforcer: Enforcer<Value, CRow>,
     pub names: Vec<Name>,
     /// The functions that the program calls, and their numbers of arguments.
     pub calls: Vec<(Name, usize)>,
     pub tests: Vec<CmpOp>,
     pub operators: Vec<Operator>,
-    pub builtins: [bool; 3],
-    /// The events of the signature and their numbers of arguments.
-    pub declared: Vec<(Name, usize)>,
     /// The declarations that the Python functions need (`Functions::new`).
     pub python: PyDecls,
 }
@@ -97,6 +94,7 @@ pub fn compile(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unve
     let t = load::tables(t).ok_or("the tables of the program cannot be read")?;
     let (prog, engine) = load::program::<Value, CRow>(p)
         .ok_or("the program cannot be read: a number of it is too large for the engine")?;
+    let enforcer = Enforcer::new(prog, engine, &t);
     let names = t.names.into_iter().map(name).collect::<Res<Vec<_>>>()?;
     let calls = t.calls.into_iter().map(|(n, k)| Ok((name(n)?, k))).collect::<Res<Vec<_>>>()?;
     let tests = t.tests.into_iter().map(|c| match c {
@@ -120,7 +118,6 @@ pub fn compile(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unve
         name: name(n)?, params: ps.into_iter().map(name).collect::<Res<Vec<_>>>()?, body: text(b)?,
     })).collect::<Res<Vec<_>>>()?;
     let tables = tfuns.into_iter().map(|(n, b)| Ok(PyTable { name: name(n)?, body: text(b)? })).collect::<Res<Vec<_>>>()?;
-    let declared = t.declared.into_iter().map(|(n, k)| Ok((name(n)?, k))).collect::<Res<Vec<_>>>()?;
     let python = PyDecls { preamble: text(preamble)?, funs, tables };
-    Ok(Compiled { prog, engine, names, calls, tests, operators, builtins: [t.tp, t.ts, t.out_tp], declared, python })
+    Ok(Compiled { enforcer, names, calls, tests, operators, python })
 }
