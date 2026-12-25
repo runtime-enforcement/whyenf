@@ -1436,3 +1436,21 @@ with a fresh variable equal to the term).
   signature (`Sees`): an infinite `σ' ⊨ φ` of which every run of the first `k` time-points
   outputs a prefix, with every engine call returning. `NoTick` (no time-point is exactly
   `tick()`) is an assumption of the draft, kept apart, pending François.
+- **Corrected draft statement; two vacuities fixed.**
+  - `EndToEnd` was vacuous since aec1cfcf for every program with obligation rules: `CauSup`
+    puts the `Cau_x`/`Sup_x` rule events in `Cau`, and `Cau` had to be signature events. Now, as
+    in Theorem 4.3 of the paper, `∀ p ∈ Cau, SigEvent sg o p ∨ Internal o p` (`Internal`: the
+    name starts with `Cau_`/`Sup_`, as Rust's `is_internal`). New check "no let and no event of
+    the signature has an obligation's name" (`Arity.internalOk`, used by `cau_lets`).
+  - New check "no strict function of the signature is without arguments": `InterpOk.stable`
+    cannot hold for one (found by Hector, `Proof/Nonvacuous.lean`). No such signature in the
+    tree; sweep unchanged, 186/191.
+  - `Verified` (Charlie's review): the driver makes rows with `coll::Tuple::make` (the draft's
+    `mk` with `cells (mk vs) = vs` contradicted `Rowlike`); outputs hide internal events, as
+    `commands` does; `tick()` time-points are left out of the trace by `Sees` (no hypothesis), the
+    trace's timestamps are the driver's `now`, `tp` keeps the input's index; the names of `f` are
+    those of `f0`, and each signature event of `f` has the number the driver gives its name.
+  - `Proof/FrontLink.lean` (Hector): `front_link`, `f` and `f0` mean the same under a numbering
+    that agrees with the compiler's on `f0`.
+  - Still missing from the statement: `Cau` and `Sup` are any sets containing what the rules
+    cause and suppress, not the ones the signature's enforcement types fix.

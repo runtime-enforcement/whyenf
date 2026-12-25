@@ -286,11 +286,31 @@ theorem admFull_of {S : Sem V} {Adm : Paper.Trace S.voc.toSignature → Prop}
       unfold Arity.ownNumsD; simp
     exact own_not_sig hown hm e (hA.sig ρ hρ k ev hev)
 
-theorem cau_lets {Cau : Set U32} (hC : ∀ p ∈ Cau, SigEvent sg o p) :
+theorem cau_lets (hint : Arity.internalOk sg f0 o.sf o.l o.pg o.tnf' o.lf = true) {Cau : Set U32}
+    (hC : ∀ p ∈ Cau, SigEvent sg o p ∨ Internal o p) :
     (∀ d ∈ o.lf.lets, (strNames (fragNames sg f0 o) o.l.operators).ev d.name ∉ Cau) ∧
-    (∀ q ∈ Efc.frontLets false f0, (strNames (fragNames sg f0 o) o.l.operators).ev q.1 ∉ Cau) :=
-  ⟨fun d hd hc => own_not_sig hown (lets_own hd) rfl (hC _ hc),
-   fun q hq hc => own_not_sig hown (inl_own hq) rfl (hC _ hc)⟩
+    (∀ q ∈ Efc.frontLets false f0, (strNames (fragNames sg f0 o) o.l.operators).ev q.1 ∉ Cau) := by
+  unfold Arity.internalOk Arity.internalOkD at hint
+  rw [Bool.and_eq_true, List.all_eq_true] at hint
+  have hnot : ∀ k ∈ o.lf.lets.map (fun d => Arity.evNum sg f0 o.sf o.pg o.tnf' d.name) ++
+      (Efc.frontLets false f0).map (fun p => Arity.evNum sg f0 o.sf o.pg o.tnf' p.1),
+      k ∈ Arity.ownNumsD f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) →
+      ¬ Internal o (toU32 k) := by
+    intro k hk hown' ⟨n, hn, hi⟩
+    have h := hint.1 k hk
+    have hlt : k < 2 ^ 32 := by
+      unfold Arity.ownOk Arity.ownOkD at hown
+      have := List.all_eq_true.1 hown k hown'
+      rw [Bool.and_eq_true] at this; simpa using this.1
+    rw [toU32_val hlt] at hn
+    rw [hn] at h; simp [hi] at h
+  refine ⟨fun d hd hc => ?_, fun q hq hc => ?_⟩
+  · rcases hC _ hc with hs | hi
+    · exact own_not_sig hown (lets_own hd) rfl hs
+    · exact hnot _ (List.mem_append_left _ (List.mem_map.2 ⟨d, hd, rfl⟩)) (lets_own hd) hi
+  · rcases hC _ hc with hs | hi
+    · exact own_not_sig hown (inl_own hq) rfl hs
+    · exact hnot _ (List.mem_append_right _ (List.mem_map.2 ⟨q, hq, rfl⟩)) (inl_own hq) hi
 
 end
 

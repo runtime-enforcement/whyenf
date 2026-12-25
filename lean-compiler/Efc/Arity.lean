@@ -107,6 +107,20 @@ def ownNumsD (D : List String) : List Nat :=
       | some n => !isEvent sg n
       | none => true
 
+/-- The name is one the driver hides from its output (`is_internal` in `enfflash/src/engine.rs`):
+    an obligation's. -/
+def isInternal (n : String) : Bool := n.startsWith "Cau_" || n.startsWith "Sup_"
+
+/-- No let of the program and no event of the signature has an obligation's name. -/
+@[noinline] def internalOkD (D : List String) : Bool :=
+  (lf.lets.map (fun d => evNumD sf D d.name) ++ (frontLets false f0).map (fun p => evNumD sf D p.1)).all
+    (fun k => match l.names[k]? with
+      | some n => !isInternal n
+      | none => true) &&
+  sg.all fun (n, _) => !(isEvent sg n && isInternal n)
+
+def internalOk : Bool := internalOkD sg f0 sf l lf (StaticCheck.relD sf sg tnf' pg f0)
+
 /-- **The check of the input's names**. -/
 def ownOk : Bool := ownOkD sg f0 sf l tnf' lf (StaticCheck.relD sf sg tnf' pg f0)
 

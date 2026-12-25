@@ -16,7 +16,7 @@ theorem endToEnd : EndToEnd := by
   rw [hb] at hin
   simp only [Fragment.checks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hin
   obtain ⟨⟨hcl, hsecs⟩, ⟨hapart, hposA⟩, hmr, hextra, hstatic, hnameOk, hnever, hnamesOk, htpA, hchecks, hcmps, htpOk,
-    harity, hown, hnapart, hfnok, huses, ⟨⟨hok, hflow⟩, hm⟩, hr⟩ := hin
+    harity, hown, -, hnapart, hint, hfnok, huses, ⟨⟨hok, hflow⟩, hm⟩, hr⟩ := hin
   have hP := fnParts hfnok
   obtain ⟨⟨⟨b, allowTable, held⟩, m, f, d⟩, hmr'⟩ := Option.isSome_iff_exists.1 hmr
   obtain ⟨lf', pg', t', l0, sf0⟩ := o
@@ -60,7 +60,7 @@ theorem endToEnd : EndToEnd := by
   have hV : VocFull S sg f0 ⟨lf', pg', t', l0, sf'⟩ := vocFull_of harity (vocOk_semOf hP hI)
   have hC := cmpsOk_semOf hP hI
   have hAd := admFull_of (f0 := f0) hown hnamesOk hAd0
-  obtain ⟨hLN, hLNi⟩ := cau_lets hown hCau
+  obtain ⟨hLN, hLNi⟩ := cau_lets hown hint hCau
   obtain ⟨O, hstab⟩ := hV.stable
   exact readback_sound_static S table hok hV.agg hE.prog hE.rels (Check.stableOf sg l0) hflow O hstab
     hV.typed hcs hr hm Adm (N := strNames (fragNames sg f0 ⟨lf', pg', t', l0, sf'⟩) l0.operators) hlf hcf hrv hmr' hφ

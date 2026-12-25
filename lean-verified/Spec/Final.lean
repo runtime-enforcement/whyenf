@@ -74,6 +74,12 @@ structure InterpOk (sg : Sig) (I : Interp) (tpv : ℕ → V) : Prop where
 def SigEvent (sg : Sig) (o : Fragment.Out) (p : U32) : Prop :=
   ∃ n, o.l.names[p.val]? = some n ∧ Efc.Arity.isEvent sg n = true
 
+/-- `p` is the number of an obligation's event (`Cau_x` or `Sup_x`): the events, besides those
+    of the signature, that a program may cause (Theorem 4.3 of the paper), and that the driver
+    hides from its output (`is_internal`). -/
+def Internal (o : Fragment.Out) (p : U32) : Prop :=
+  ∃ n, o.l.names[p.val]? = some n ∧ Efc.Arity.isInternal n = true
+
 structure AdmOk (S : Sem V) (sg : Sig) (o : Fragment.Out) (Adm : Paper.Trace S.voc.toSignature → Prop) : Prop where
   sig : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, SigEvent sg o ev.e
 
@@ -109,7 +115,7 @@ def EndToEnd : Prop :=
     (kinds : List (eval.Relation V R)) (ws : List (U32 × U64 × Option U64)) (tpv : ℕ → V),
     EngineOf table o.l prog kinds ws →
   ∀ (Cau Sup : Set U32) (Adm : Paper.Trace S.voc.toSignature → Prop),
-    InterpOk sg I tpv → AdmOk S sg o Adm → CauSup o.l Cau Sup → (∀ p ∈ Cau, SigEvent sg o p) →
+    InterpOk sg I tpv → AdmOk S sg o Adm → CauSup o.l Cau Sup → (∀ p ∈ Cau, SigEvent sg o p ∨ Internal o p) →
     (∀ a b : Float, a.toBits = b.toBits → a = b) →
     SoundEnforcer (readback S o.l prog kinds ws tpv) Cau Sup Adm φ
 

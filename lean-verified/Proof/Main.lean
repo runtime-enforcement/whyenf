@@ -179,3 +179,4 @@ import Proof.Compiler.LetObls
 import Proof.Never.Never
 import Proof.Static.Facts
 import Proof.Provenance
+import Proof.FrontLink
