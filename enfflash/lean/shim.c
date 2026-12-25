@@ -45,10 +45,25 @@ size_t efc_nat(lean_object *o, int *ok) {
     if (lean_is_scalar(o)) { *ok = 1; return lean_unbox(o); }
     *ok = 0; return 0;
 }
-/* An `Int`; `ok` is 0 if it does not fit. */
+/* An `Int`; `ok` is 0 if it does not fit in 64 bits. A large one (not a scalar) is checked against
+   the bounds, then read in four pieces of 16 bits (Euclidean division: the pieces are non-negative,
+   so they are the two's complement of the number). */
 int64_t efc_int(lean_object *o, int *ok) {
     if (lean_is_scalar(o)) { *ok = 1; return lean_scalar_to_int64(o); }
-    *ok = 0; return 0;
+    lean_object *lo = lean_int64_to_int(INT64_MIN), *hi = lean_int64_to_int(INT64_MAX);
+    int in = lean_int_le(lo, o) && lean_int_le(o, hi);
+    lean_dec(lo); lean_dec(hi);
+    if (!in) { *ok = 0; return 0; }
+    lean_object *b = lean_int64_to_int(65536), *x = o;
+    uint64_t r = 0;
+    lean_inc(x);
+    for (int k = 0; k < 4; k++) {
+        lean_object *m = lean_int_emod(x, b), *q = lean_int_ediv(x, b);
+        r |= (uint64_t)lean_scalar_to_int64(m) << (16 * k);
+        lean_dec(m); lean_dec(x); x = q;
+    }
+    lean_dec(x); lean_dec(b);
+    *ok = 1; return (int64_t)r;
 }
 const char *efc_str(lean_object *o, size_t *len) {
     *len = lean_string_size(o) - 1;

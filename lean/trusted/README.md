@@ -37,7 +37,7 @@ the engine causes and suppresses only events that the signature allows. "The com
    (`../proofs/Spec/Verified.lean`), covers `tick()`, `tp` and `ts`.
 6. **Smaller points.** Rows have one fixed order in the Lean model of the collections and varying orders in Rust; that
    this makes no difference is not proved. The engine may change more than needed. Days, months and years are fixed
-   numbers of seconds. The tool refuses integer constants beyond 32 bits.
+   numbers of seconds. The tool refuses integer constants beyond 64 bits.
 
 ## Reading order
 

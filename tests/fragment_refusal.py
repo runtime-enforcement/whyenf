@@ -87,4 +87,18 @@ with tempfile.TemporaryDirectory() as d:
     # a built-in name cannot be declared again, so every built-in that a program calls has a definition
     r = run(w('b.mfotl', 'ALWAYS (FORALL x. A(x) IMPLIES B(add(x,x,x)))\n'), w('b.sig', 'fun add(x:int, y:int, z:int) : int\nA(x:int)\nB(x:int)+\n'), log)
     check(r.returncode == 1 and 'duplicate entry add' in r.stderr, 'a built-in declared again: refused')
+
+# Integer constants: all of i64 (the engine's integers), refused beyond
+with tempfile.TemporaryDirectory() as d:
+    open(d + '/a.sig', 'w').write('A(x:int)+-\n')
+    for c, v in [('2147483648', '2147483648'), ('-2147483649', '-2147483649'),
+                 ('9223372036854775807', '9223372036854775807'), ('-9223372036854775807 - 1', '-9223372036854775808')]:
+        open(d + '/f.mfotl', 'w').write(f'ALWAYS (FORALL x. A(x) IMPLIES NOT (x = {c}))\n')
+        open(d + '/l.log', 'w').write(f'@1 A({v});\n@2 A(5);\n')
+        r = run(d + '/f.mfotl', d + '/a.sig', d + '/l.log')
+        check(r.returncode == 0 and f'Suppress:\nA({v})' in r.stdout and '@2 OK.' in r.stdout, f'the constant {c}: accepted')
+    for c in ['9223372036854775808', '-9223372036854775809']:
+        open(d + '/f.mfotl', 'w').write(f'ALWAYS (FORALL x. A(x) IMPLIES NOT (x = {c}))\n')
+        r = run(d + '/f.mfotl', d + '/a.sig', d + '/l.log')
+        check(r.returncode == 1 and r.stdout == '' and 'an integer constant is too large' in r.stderr, f'the constant {c}: refused')
 sys.exit(0 if ok else 1)

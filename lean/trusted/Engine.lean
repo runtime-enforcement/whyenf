@@ -4,7 +4,7 @@
   by hand and trusted to match the Rust code:
   * parts 1 and 2 (the program in the engine's types, and the initial state) are `enfflash/src/lean_ffi.rs`.
     Both fail on numbers that are too large, but not with the same bounds: the Rust code also refuses
-    integer constants beyond 32 bits, and then the tool refuses the policy;
+    integer constants beyond 64 bits, and then the tool refuses the policy;
   * part 3 is what `enfflash/src/core_engine.rs` does around the engine.
 -/
 import EnfflashCore.Extracted.Funs
