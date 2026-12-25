@@ -73,7 +73,8 @@ struct Cli {
     #[arg(long)]
     flat: bool,
 
-    /// Use the formally verified engine (experimental)
+    /// Use the formally verified engine (experimental). It refuses --state, --label, --verbose
+    /// and --flat.
     #[arg(long)]
     core: bool,
 
@@ -105,6 +106,8 @@ fn main() {
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL); }
 
     let cli = Cli::parse();
+
+    if cli.core { refuse_unsupported(&cli); }
 
     if let Some(formula) = &cli.formula {
         if !cli.core { eprintln!("[enfflash] --formula needs --core"); std::process::exit(2); }
@@ -283,6 +286,22 @@ fn run_formula(cli: &Cli, formula: &str) {
 fn run_formula(_: &Cli, _: &str) {
     eprintln!("[enfflash] this build has no compiler: build it with EFC_LEAN=<lean-compiler directory>");
     std::process::exit(2);
+}
+
+/// The verified engine (`--core`) does not support every flag of the default engine. It refuses
+/// those it does not support instead of ignoring them silently.
+fn refuse_unsupported(cli: &Cli) {
+    let mut unsupported = Vec::new();
+    if cli.state.is_some() { unsupported.push("--state"); }
+    if cli.label { unsupported.push("--label"); }
+    if cli.verbose > 0 { unsupported.push("--verbose"); }
+    if cli.flat { unsupported.push("--flat"); }
+    if cli.complexity && cli.formula.is_some() { unsupported.push("--complexity (with --formula)"); }
+    if !unsupported.is_empty() {
+        eprintln!("[enfflash] the verified engine (--core) does not support {}; \
+                   run without --core to use them", unsupported.join(", "));
+        std::process::exit(2);
+    }
 }
 
 /// Run the verified engine on the log.

@@ -140,8 +140,9 @@ Trusted, hence not proved:
 `enfflash --core` runs an engine whose core is entirely in `enfflash/core`
 (`engine.rs`), and proved correct (see "The main theorem"). It gives the same output as
 the default engine on all tests (`tests/core.py`) and on random policies
-(`tests/fuzz/check.py`). It cannot yet save its state, print labels, or explain itself
-(`--state`, `--label`, `--verbose`).
+(`tests/fuzz/check.py`). It cannot yet save its state, print labels, explain itself, or run rules as one
+fixpoint: it refuses `--state`, `--label`, `--verbose` and `--flat` (and `--complexity` with
+`--formula`) with exit code 2 instead of ignoring them.
 
 `src/core_engine.rs`, which translates programs and inserts the builtin events, is trusted.
 
