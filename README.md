@@ -204,7 +204,10 @@ declarations exist:
 | `afun f(k:int, v:int): (int, int)` | an aggregation: receives the list of tuples satisfying a formula and returns a list of tuples, as in `[k, l] <- f([k, v];; φ)` (see `examples/tests/grubbs.*`) |
 
 Not every formula is enforceable: EnfFlash rejects a policy if it cannot guarantee to
-enforce it by suppressing `-` events and causing `+` events, and explains why.
+enforce it by suppressing `-` events and causing `+` events, and says why: the signature
+or the formula cannot be read, the formula does not fit the signature (an event not declared,
+another number of arguments, another type), a variable is not bound, EnfFlash finds no way to
+enforce it, or EnfFlash can enforce it but it is outside the verified fragment (see `--unverified`).
 
 ## Using EnfFlash in an application
 

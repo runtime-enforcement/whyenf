@@ -63,7 +63,10 @@ compiling).
 gives one block of bytes: the program of the engine and its tables (`Encode.checked`, in the
 layout of `Efc/Bytes.lean`), then the Python functions, then the types of the functions, the
 events and the table functions' columns (`Efc/Types.lean`), which enfflash uses only to stop
-with a message on a value of another type, outside the theorem. `lake build Efc:static
+with a message on a value of another type, outside the theorem. When the policy is refused,
+`Efc/Explain.lean` says which part is wrong: it runs the front stages again (the signature, the
+formula's text, the formula against the signature, whether EnfFlash finds a way to enforce it), and says "not in the verified
+fragment" only of a policy that passes them all. It changes only the message; no theorem uses it. `lake build Efc:static
 TrustedSyntax:static` builds the libraries; `enfflash` built with `EFC_LEAN=<this directory>
 cargo build --release` links them, and `enfflash --formula F --sig S [--func PY]
 [--fix-since]` compiles `F`; `enfflash/core/src/load.rs`, which Aeneas translates, reads the

@@ -6,6 +6,7 @@
 import Efc.Export
 import Efc.Types
 import Efc.Graphs
+import Efc.Explain
 
 namespace Efc
 
@@ -14,7 +15,9 @@ namespace Efc
 @[export efc_compile_bytes]
 def compileBytes (formula sig py : String) (hasPy fixSince unverified : UInt8) : IO ByteArray := do
   match ← compileExport formula sig py hasPy fixSince unverified with
-  | .error e => pure ⟨(0 :: e.toUTF8.toList).toArray⟩
+  | .error e =>
+    let e := Explain.explain formula sig (fixSince != 0) (unverified != 0) e
+    pure ⟨(0 :: e.toUTF8.toList).toArray⟩
   | .ok x =>
     let t := x.compiled.tables
     let p := x.compiled.program
