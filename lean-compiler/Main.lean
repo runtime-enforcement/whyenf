@@ -336,11 +336,17 @@ def main (args : List String) : IO UInt32 := do
           tick "frontOk"
           -- the checks once (`Fragment.why`); the detailed path below only says why not
           if (← IO.getEnv "EFC_LET_STATS").isNone then
-            match typeFormula sg (← IO.ofExcept (sφ >>= Formula.init >>= convertVars)) with
+            let f ← IO.ofExcept (sφ >>= Formula.init)
+            match typeFormula sg (← IO.ofExcept (convertVars f)) with
             | .ok f0 =>
-              if (Fragment.why fixSince sg f0 py t).isNone then
-                tick "Fragment.why"
+              -- the program the verified mode runs (`verifiedBuild`, as `compileExport`)
+              match verifiedBuild fixSince sg f f0 py t with
+              | .ok _ =>
+                tick "verifiedBuild"
                 IO.println "verified fragment: yes"; return 0
+              | .error e =>
+                if (Fragment.why fixSince sg f0 py t).isNone then
+                  IO.println s!"verified fragment: no ({e})"; return 0
             | .error _ => pure ()
           -- and does `lformula` pass its checks (`lformulaChecked`)?
           let lc := (do

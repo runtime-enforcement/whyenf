@@ -1426,3 +1426,13 @@ with a fresh variable equal to the term).
     `examples/paper_gdpr/minitwit_gdpr` and the identical `eval/vendor/pel/miniTwitter_gdpr/policies`
     version; the third (`…/baseline/minitwitter_bl/policies`) is a different formula that the
     compiler rejects as not enforceable.
+- **Draft of the end-to-end statement** (`Spec/Verified.lean` `Verified`, not yet proved), from
+  the policy text to the driver's output: parse (`parseSig`, `parseFormula`, `Formula.init`), the
+  verified mode of `compileExport` (now the pure `Efc.verifiedFront` and `Efc.verifiedBuild` of
+  `Efc/Export.lean`, which `compileExport` and `efc in-fragment` both run; the fallback to the
+  unverified program now always warns on stderr), the meaning `φ` of the user's formula `f`
+  (closed, exists), and the driver loop (`Spec/Driver.lean`, a trusted model of
+  `CoreEngine::process_one`/`act`) on any input the driver sees as an infinite trace over the
+  signature (`Sees`): an infinite `σ' ⊨ φ` of which every run of the first `k` time-points
+  outputs a prefix, with every engine call returning. `NoTick` (no time-point is exactly
+  `tick()`) is an assumption of the draft, kept apart, pending François.
