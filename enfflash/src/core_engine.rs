@@ -56,8 +56,6 @@ impl coll::Functions<Value> for Interpretation {
     }
 }
 
-type Res<T> = Result<T, String>;
-
 
 pub struct CoreEngine {
     program: core::Program<Value>,
@@ -83,7 +81,7 @@ impl CoreEngine {
         let engine = core::Engine::new(&c.prog, c.rels, &c.windows);
         CoreEngine {
             engine, program: c.prog, names: c.names, numbers, now: None, received: 0, output: 0,
-            functions: Interpretation { functions: Functions::new(&c.program), calls: c.calls, tests: c.tests,
+            functions: Interpretation { functions: Functions::new(&c.python), calls: c.calls, tests: c.tests,
                                         operators: c.operators },
             start: Instant::now(), builtins: c.builtins,
         }

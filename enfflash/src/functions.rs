@@ -4,6 +4,7 @@
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use crate::ast::*;
+use crate::names::NameMap;
 
 // ─── Native built-in function dispatch ──────────────────────────────────────
 
@@ -94,8 +95,17 @@ fn py_to_value(py: Python, obj: &Py<PyAny>) -> Value {
     else { Value::Bool(false) }
 }
 
-// ─── State persistence ───────────────────────────────────────────────────────
+/// What the Python functions need of the compiled program: the module-level preamble of the
+/// `--func` file (imports and shared globals), the functions (`fun`) and the table functions
+/// (`tfun`), each with the text of its body.
+pub struct PyDecls {
+    pub preamble: String,
+    pub funs: Vec<PyFun>,
+    pub tables: Vec<PyTable>,
+}
 
+pub struct PyFun { pub name: Name, pub params: Vec<Name>, pub body: String }
+pub struct PyTable { pub name: Name, pub body: String }
 
 /// The Python functions of a program.
 pub struct Functions {
@@ -104,7 +114,7 @@ pub struct Functions {
 }
 
 impl Functions {
-    pub fn new(program: &Program) -> Functions {
+    pub fn new(program: &PyDecls) -> Functions {
         // Compile all Python functions (scalar `fun` + table `tfun`) into a
         // SINGLE shared module, preceded by the module-level preamble (imports +
         // shared globals).  Hosting them together means they share one global
@@ -126,7 +136,7 @@ impl Functions {
         let indent = |body: &str| -> String {
             body.lines().map(|l| format!("    {}", l)).collect::<Vec<_>>().join("\n")
         };
-    let needs_module = !program.fun_decls.is_empty() || !program.tfun_decls.is_empty();
+    let needs_module = !program.funs.is_empty() || !program.tables.is_empty();
         let (py_functions, tfun_functions): (
             NameMap<(Vec<String>, Py<PyAny>)>,
             NameMap<Py<PyAny>>,
@@ -136,20 +146,20 @@ impl Functions {
             Python::with_gil(|py| {
                 // Build the single module source: preamble, then every def.
                 let mut src = String::new();
-                if !program.py_preamble.is_empty() {
-                    src.push_str(&program.py_preamble);
+                if !program.preamble.is_empty() {
+                    src.push_str(&program.preamble);
                     src.push('\n');
                 }
-                let params = |fd: &FunDecl| -> Vec<String> {
-                    fd.param_names.iter().map(|n| n.to_string()).collect()
+                let params = |fd: &PyFun| -> Vec<String> {
+                    fd.params.iter().map(|n| n.to_string()).collect()
                 };
-                for fd in &program.fun_decls {
+                for fd in &program.funs {
                     src.push_str(&format!(
                         "def {}({}):\n{}\n",
                         escape_py_kw(fd.name.as_str()), params(fd).join(", "), indent(&fd.body)
                     ));
                 }
-                for td in &program.tfun_decls {
+                for td in &program.tables {
                     src.push_str(&format!(
                         "def _eftf_{}(rows):\n{}\n", td.name, indent(&td.body)
                     ));
@@ -157,13 +167,13 @@ impl Functions {
                 let module = PyModule::from_code_bound(py, &src, "funcs.py", "funcs")
                     .unwrap_or_else(|e| panic!("Python compilation error in --func module: {}", e));
                 let mut py_fns = NameMap::default();
-                for fd in &program.fun_decls {
+                for fd in &program.funs {
                     let func = module.getattr(escape_py_kw(fd.name.as_str()).as_str())
                         .unwrap_or_else(|e| panic!("Cannot find Python function '{}': {}", fd.name, e));
                     py_fns.insert(fd.name, (params(fd), func.into_any().unbind()));
                 }
                 let mut tfun_fns = NameMap::default();
-                for td in &program.tfun_decls {
+                for td in &program.tables {
                     let func = module.getattr(format!("_eftf_{}", td.name).as_str())
                         .unwrap_or_else(|e| panic!("Cannot find tfun '{}': {}", td.name, e));
                     tfun_fns.insert(td.name, func.into_any().unbind());

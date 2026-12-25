@@ -13,6 +13,7 @@ use enfflash_core::eval::{Arg, Atom, Clause, Filter, Relation, Term, Terms};
 use enfflash_core::table::Table;
 use crate::ast::*;
 use crate::core_engine::{CRow, Operator};
+use crate::functions::{PyDecls, PyFun, PyTable};
 
 type O = *mut c_void;
 
@@ -40,7 +41,7 @@ pub struct Compiled {
     pub operators: Vec<Operator>,
     pub builtins: [bool; 3],
     /// The declarations that the Python functions need (`Functions::new`).
-    pub program: Program,
+    pub python: PyDecls,
 }
 
 type Res<T> = Result<T, String>;
@@ -149,8 +150,6 @@ unsafe fn relation(o: O) -> Res<Relation<Value, CRow>> {
 }
 const AGG_OPS: [AggOp; 7] = [AggOp::Sum, AggOp::Avg, AggOp::Med, AggOp::Cnt, AggOp::Min, AggOp::Max, AggOp::Std];
 const CMP_OPS: [CmpOp; 6] = [CmpOp::Eq, CmpOp::Neq, CmpOp::Lt, CmpOp::Le, CmpOp::Gt, CmpOp::Ge];
-const TYS: [Ty; 3] = [Ty::Int, Ty::Str, Ty::Float];
-unsafe fn ty(o: O) -> Res<Ty> { Ok(TYS[tag(o) as usize].clone()) }
 
 unsafe fn compiled(e: O) -> Res<Compiled> {
     let l = field(e, 0);
@@ -174,21 +173,16 @@ unsafe fn compiled(e: O) -> Res<Compiled> {
     let b = field(l, 7);
     let b2 = field(b, 1);
     let builtins = [tag(field(b, 0)) != 0, tag(field(b2, 0)) != 0, tag(field(b2, 1)) != 0];
-    let fun_decls = list(field(e, 2), |f| Ok(FunDecl {
+    // the Python declarations: field 2 the functions (name, parameters, types, body), field 3 the
+    // table functions (name, body); the types (and the events of field 4) are not needed here
+    let funs = list(field(e, 2), |f| Ok(PyFun {
         name: Name::new(&string(field(f, 0))),
-        param_names: list(field(f, 1), |n| Ok(Name::new(&string(n))))?,
-        param_types: list(field(f, 2), |t| ty(t))?,
-        ret_type: TYS[efc_u8(f, 0) as usize].clone(),
+        params: list(field(f, 1), |n| Ok(Name::new(&string(n))))?,
         body: string(field(f, 3)),
     }))?;
-    let tfun_decls = list(field(e, 3), |f| Ok(TfunDecl { name: Name::new(&string(field(f, 0))), body: string(field(f, 1)) }))?;
-    let event_decls = list(field(e, 4), |d| Ok(EventDecl {
-        name: Name::new(&string(field(d, 0))), param_types: list(field(d, 1), |t| ty(t))? }))?;
-    let program = Program {
-        event_decls, py_preamble: string(field(e, 1)), fun_decls, tfun_decls, let_defs: vec![], agg_lets: vec![],
-        top_lets: vec![], tables: vec![], rules: vec![], items: vec![], waves: vec![],
-    };
-    Ok(Compiled { prog, rels, windows, names, calls, tests, operators, builtins, program })
+    let tables = list(field(e, 3), |f| Ok(PyTable { name: Name::new(&string(field(f, 0))), body: string(field(f, 1)) }))?;
+    let python = PyDecls { preamble: string(field(e, 1)), funs, tables };
+    Ok(Compiled { prog, rels, windows, names, calls, tests, operators, builtins, python })
 }
 
 /// Compile `formula` (MFOTL) with the signature `sig` and the Python functions `py`. Outside the
