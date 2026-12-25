@@ -153,6 +153,124 @@ theorem acts_sim :
     refine ret_ok.2 ⟨st2, τ2, by omega, (heq _).trans h2, h3, ?_, h5.trans hn1, h6.trans hr1⟩
     simpa [Nat.add_assoc, Nat.add_comm 1, List.append_assoc] using h4
 
+/-- **Ticks before the first time-point**: `act` on the initial state does nothing. -/
+theorem acts_init : ∀ (m a τ : ℕ) (d : Driver R), StateIs G a τ 0 ⟨fun _ => ∅, ∅⟩ d.engine → d.output = 0 →
+      τ ≤ a →
+      Ret (driverActs K I J G.cells l G.prog funs (List.range' a m) d) fun r =>
+        r.2 = [] ∧ r.1.output = 0 ∧ (∃ τ', τ' ≤ a + m ∧ StateIs G (a + m) τ' 0 ⟨fun _ => ∅, ∅⟩ r.1.engine) ∧
+          r.1.now = d.now ∧ r.1.received = d.received
+  | 0, a, τ, d, h, h0, hτ => ret_ok.2 ⟨rfl, h0, ⟨τ, by omega, by simpa using h⟩, rfl, rfl⟩
+  | m + 1, a, τ, d, h, h0, hτ => by
+    rw [List.range'_succ]
+    unfold driverActs driverAct
+    rw [← h0] at h
+    refine Ret.bind (p := fun r => r.2 = [] ∧ r.1.output = 0 ∧
+      (∃ τ', τ' ≤ a ∧ StateIs G (a + 1) τ' 0 ⟨fun _ => ∅, ∅⟩ r.1.engine) ∧ r.1.now = d.now ∧ r.1.received = d.received) ?_ ?_
+    · refine (ret_u64Of a).bind fun now hnow => ?_
+      refine (ret_rows hR _).bind fun rs hrs => ?_
+      refine (ret_vecOf rs).bind fun evs hevs => ?_
+      have hD : InputIs G (fixedEvents X d.output) evs := hInA _ _ (by rw [hevs]; exact hrs)
+      refine (act_spec K I J hR hf hG hX h now (by omega) (by omega) hD).bind ?_
+      have hnu0 : ∀ D, Ext.nu X ⟨fun _ => ∅, ∅⟩ d.output now.val D = some (⟨fun _ => ∅, ∅⟩, none) := by
+        intro D; unfold Ext.nu Ext.required; simp
+      rintro ⟨b, e⟩ (⟨hb, hnu, τ', hτ', hst'⟩ | ⟨hb, s', C, N, hnu, hst', hC, hN⟩)
+      · simp only at hb; subst hb
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        rw [hnow] at hτ' hst'
+        exact ret_ok.2 ⟨rfl, h0, ⟨τ', hτ', by rw [← h0]; exact hst'⟩, rfl, rfl⟩
+      · rw [hnu0] at hnu; cases hnu
+    · rintro ⟨d1, o1⟩ ⟨ho1, hd1, ⟨τ1, hτ1, hst1⟩, hn1, hr1⟩
+      refine (acts_init m (a + 1) τ1 d1 hst1 hd1 (by omega)).bind ?_
+      rintro ⟨d2, o2⟩ ⟨ho2, hd2, ⟨τ2, hτ2, hst2⟩, hn2, hr2⟩
+      simp only at ho1 ho2
+      refine ret_ok.2 ⟨by simp [ho1, ho2], hd2, ⟨τ2, by omega, by simpa [Nat.add_assoc, Nat.add_comm 1] using hst2⟩,
+        hn2.trans hn1, hr2.trans hr1⟩
+
+end
+
+/-! ### `μ` -/
+
+section
+variable {Sig : Signature} {Cau Sup : Set Sig.ℰ} (E : Enforcer Sig Cau Sup)
+
+/-- The first half of an iteration of Algorithm 1: `μ`, and the time-point it outputs. -/
+noncomputable def mu1 (τ : ℕ) (D : DB Sig) : E.𝒮 × Trace Sig → Option (E.𝒮 × Trace Sig)
+  | (s, σ) => match E.μ s σ τ D with
+    | (s', C, S) => (σ.snoc? τ ((D \ S.1) ∪ C.1)).map fun σ' => (s', σ')
+
+theorem iter_eq (ρ : Trace Sig) (i : ℕ) (st : E.𝒮 × Trace Sig) :
+    E.iter ρ i st = (mu1 E (ρ.τ i) (ρ.D i) st).bind (E.proLoop (proRange ρ i)) := by
+  obtain ⟨s, σ⟩ := st
+  simp only [iter, mu1]
+  cases σ.snoc? (ρ.τ i) _ <;> rfl
+
+end
+
+theorem raw_diff_union {Voc : Vocabulary} (A B C : Set (Event Voc.toSignature)) :
+    Event.raw '' ((A \ B) ∪ C) = (Event.raw '' A \ Event.raw '' B) ∪ Event.raw '' C := by
+  have hinj : Function.Injective (Event.raw (Voc := Voc)) := by
+    intro x y h; simp only [Event.raw, Prod.mk.injEq] at h; exact Event.ext h.1 h.2
+  rw [Set.image_union, Set.image_diff hinj]
+
+section
+variable {R F : Type} (K : coll.Key V) (I : coll.Tuple R V) (J : coll.Functions F V) {G : Setup R V}
+  (hR : Rowlike I G.cells) {funs : F} (hf : Lawful J funs G.S) (hG : Good G)
+  {X : Ext.XProgram G.S.voc} (hX : ProgramIs G X) (l : Efc.Core.Loaded) (Cau Sup : Set U32)
+include hR hf hG hX
+
+/-- **One `react` is one `μ` step.** -/
+theorem react_step (t₀ τ now : ℕ) (xs : Ext.XState G.S.voc) (σ : Trace G.S.voc.toSignature) (d : Driver R)
+    (outs : List OutTP) (Dρ : DB G.S.voc.toSignature) (Dl : List (U32 × List V))
+    (hDl : Event.raw '' Dρ = {x | x ∈ Dl})
+    (hIn : ∀ n (ev : alloc.vec.Vec (U32 × R)), ev.val.map (fun y => (y.1, G.cells y.2)) = Dl ++ outTpEv l n →
+      InputIs G (Event.raw '' Dρ ∪ fixedEvents X n) ev)
+    (h : Rel l t₀ τ (some xs, σ) d outs) (ht : t₀ ≤ now) (hτ : τ ≤ now)
+    (g : Option (Ext.XState G.S.voc) × Trace G.S.voc.toSignature → Option (Option (Ext.XState G.S.voc) × Trace G.S.voc.toSignature))
+    (hgn : ∀ σ, ¬ GoodS (g (none, σ)))
+    (hg : GoodS ((mu1 (enforcer X Cau Sup) now Dρ (some xs, σ)).bind g)) :
+    Ret (do
+      let nowU ← u64Of now
+      let rs ← rows I (Dl ++ outTpEv l d.output)
+      let evs ← vecOf rs
+      let e ← engine.Engine.react K I J d.engine G.prog funs nowU evs
+      Result.ok ({ d with engine := e, output := d.output + 1 },
+        [(⟨now, visible l (({x | x ∈ Dl} \ evSet G.cells e.suppressed.val) ∪ evSet G.cells e.caused.val)⟩ : OutTP)]))
+      fun r => ∃ st', mu1 (enforcer X Cau Sup) now Dρ (some xs, σ) = some st' ∧ GoodS (g st') ∧
+        Rel l now now st' r.1 (outs ++ r.2) ∧ r.1.now = d.now ∧ r.1.received = d.received := by
+  obtain ⟨xs, hs, hst, hfl, L, hL, hout⟩ := h
+  simp only [Option.some.injEq] at hs; subst hs
+  have hlen : σ.len = d.output := (len_eq_flen hL).trans hfl
+  refine (ret_u64Of now).bind fun nowU hnow => ?_
+  refine (ret_rows hR _).bind fun rs hrs => ?_
+  refine (ret_vecOf rs).bind fun evs hevs => ?_
+  have hD := hIn d.output evs (by rw [hevs]; exact hrs)
+  refine (react_spec K I J hR hf hG hX hst nowU (by omega) (by omega) hD).bind ?_
+  rintro e ⟨s', C, N, hmu, hst', hC, hN⟩
+  rw [hnow] at hmu hst'
+  by_cases hin : REv.InDB C Cau ∧ REv.InDB N Sup
+  · have hstep : mu1 (enforcer X Cau Sup) now Dρ (some xs, σ) =
+        (σ.snoc? now ((Dρ \ REv.toDB N) ∪ REv.toDB C)).map fun σ' => (some s', σ') := by
+      simp only [mu1, enforcer, hlen, hmu, dif_pos hin]
+    rw [hstep] at hg
+    obtain ⟨stE, hE, hEs⟩ := hg
+    obtain ⟨st1, h1, h2⟩ := Option.bind_eq_some_iff.1 hE
+    obtain ⟨σ', hσ', rfl⟩ := Option.map_eq_some_iff.1 h1
+    have hL' := snoc_seq hL hσ'
+    refine ret_ok.2 ⟨(some s', σ'), by rw [hstep, hσ']; rfl, ⟨stE, h2, hEs⟩, ⟨s', rfl, hst', ?_, _, hL', ?_⟩, rfl, rfl⟩
+    · show flen σ' = d.output + 1
+      rw [flen_of_fin hL', List.length_append, ← flen_of_fin hL, hfl]; rfl
+    · simp only [List.map_append, hout, List.map_cons, List.map_nil]
+      rw [raw_diff_union, raw_toDB hin.1, raw_toDB hin.2, hDl, hC, hN]
+  · exfalso
+    have hstep : mu1 (enforcer X Cau Sup) now Dρ (some xs, σ) =
+        (σ.snoc? now ((Dρ \ ∅) ∪ ∅)).map fun σ' => (none, σ') := by
+      simp only [mu1, enforcer, hlen, hmu, dif_neg hin]
+    rw [hstep] at hg
+    obtain ⟨stE, hE, hEs⟩ := hg
+    obtain ⟨st1, h1, h2⟩ := Option.bind_eq_some_iff.1 hE
+    obtain ⟨σ', -, rfl⟩ := Option.map_eq_some_iff.1 h1
+    exact hgn σ' ⟨stE, h2, hEs⟩
+
 end
 
 end EnfflashVerified
