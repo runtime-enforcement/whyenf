@@ -237,7 +237,8 @@ theorem react_step (t₀ τ now : ℕ) (xs : Ext.XState G.S.voc) (σ : Trace G.S
       Result.ok ({ d with engine := e, output := d.output + 1 },
         o ++ [(⟨now, visible l (({x | x ∈ Dl} \ evSet G.cells e.suppressed.val) ∪ evSet G.cells e.caused.val)⟩ : OutTP)]))
       fun r => ∃ st', mu1 (enforcer X Cau Sup) now Dρ (some xs, σ) = some st' ∧ GoodS (g st') ∧
-        Rel l now now st' r.1 (outs ++ r.2) ∧ r.1.now = d.now ∧ r.1.received = d.received := by
+        Rel l now now st' r.1 (outs ++ r.2) ∧ r.1.now = d.now ∧ r.1.received = d.received ∧
+        r.1.output = d.output + 1 := by
   obtain ⟨xs, hs, hst, hfl, L, hL, hout⟩ := h
   simp only [Option.some.injEq] at hs; subst hs
   have hlen : σ.len = d.output := (len_eq_flen hL).trans hfl
@@ -257,7 +258,7 @@ theorem react_step (t₀ τ now : ℕ) (xs : Ext.XState G.S.voc) (σ : Trace G.S
     obtain ⟨st1, h1, h2⟩ := Option.bind_eq_some_iff.1 hE
     obtain ⟨σ', hσ', rfl⟩ := Option.map_eq_some_iff.1 h1
     have hL' := snoc_seq hL hσ'
-    refine ret_ok.2 ⟨(some s', σ'), by rw [hstep, hσ']; rfl, ⟨stE, h2, hEs⟩, ⟨s', rfl, hst', ?_, _, hL', ?_⟩, rfl, rfl⟩
+    refine ret_ok.2 ⟨(some s', σ'), by rw [hstep, hσ']; rfl, ⟨stE, h2, hEs⟩, ⟨s', rfl, hst', ?_, _, hL', ?_⟩, rfl, rfl, rfl⟩
     · show flen σ' = d.output + 1
       rw [flen_of_fin hL', List.length_append, ← flen_of_fin hL, hfl]; rfl
     · simp only [List.map_append, hout, List.map_cons, List.map_nil, List.append_assoc]
