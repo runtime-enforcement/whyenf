@@ -7,7 +7,7 @@ import Proof.Compiler.AcSimp
 namespace EnfflashVerified
 open Paper Efc
 
-variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
+variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V} {P : Allowed}
 
 /-! ## Intervals -/
 
@@ -46,27 +46,27 @@ def LAny (N : Names Efc.TVar V) (fs : List Enf.TF) (σ : Str S.voc.toSignature) 
 def LV (N : Names Efc.TVar V) (fs : List Enf.TF) : Set S.voc.𝕍 := {y | ∃ f ∈ fs, y ∈ TV (S := S) N f}
 
 /-- Every formula of the list is plain and has a translation. -/
-def LOk (N : Names Efc.TVar V) (fs : List Enf.TF) : Prop := ∀ f ∈ fs, f.plain = true ∧ Tr (S := S) N f
+def LOk (P : Allowed) (N : Names Efc.TVar V) (fs : List Enf.TF) : Prop := ∀ f ∈ fs, acOkF P f = true ∧ Tr (S := S) N f
 
 /-- The second list means what the first does: all its formulas hold together (`b = true`) or
     some formula holds (`b = false`) exactly where those of the first do. -/
 def LMeans (N : Names Efc.TVar V) (b : Bool) (fs : List Enf.TF) (σ : Str S.voc.toSignature) (v : Val S.voc) (i : ℕ) : Prop :=
   if b then LAll N fs σ v i else LAny N fs σ v i
 
-structure LSim (N : Names Efc.TVar V) (b : Bool) (fs gs : List Enf.TF) : Prop where
-  ok : LOk (S := S) N gs
+structure LSim (P : Allowed) (N : Names Efc.TVar V) (b : Bool) (fs gs : List Enf.TF) : Prop where
+  ok : LOk (S := S) P N gs
   sem : ∀ σ v i, LMeans (S := S) N b gs σ v i ↔ LMeans N b fs σ v i
   fv : LV (S := S) N gs ⊆ LV N fs
 
-theorem LSim.trans {b : Bool} {fs gs hs : List Enf.TF} (h1 : LSim (S := S) N b fs gs) (h2 : LSim (S := S) N b gs hs) :
-    LSim (S := S) N b fs hs :=
+theorem LSim.trans {b : Bool} {fs gs hs : List Enf.TF} (h1 : LSim (S := S) P N b fs gs) (h2 : LSim (S := S) P N b gs hs) :
+    LSim (S := S) P N b fs hs :=
   ⟨h2.ok, fun σ v i => (h2.sem σ v i).trans (h1.sem σ v i), h2.fv.trans h1.fv⟩
 
-theorem LSim.refl {b : Bool} {fs : List Enf.TF} (h : LOk (S := S) N fs) : LSim (S := S) N b fs fs :=
+theorem LSim.refl {b : Bool} {fs : List Enf.TF} (h : LOk (S := S) P N fs) : LSim (S := S) P N b fs fs :=
   ⟨h, fun _ _ _ => Iff.rfl, le_rfl⟩
 
 theorem lsim_forall₂ (b : Bool) : ∀ {fs gs : List Enf.TF},
-    List.Forall₂ (fun f g => Sim (S := S) N f g ∧ g.plain = true) fs gs → LSim (S := S) N b fs gs
+    List.Forall₂ (fun f g => Sim (S := S) N f g ∧ acOkF P g = true) fs gs → LSim (S := S) P N b fs gs
   | [], [], .nil => LSim.refl fun f hf => by cases hf
   | f :: fs, g :: gs, .cons ⟨hs, hp⟩ h => by
     have ih := lsim_forall₂ b h
@@ -102,9 +102,9 @@ theorem foldl_append {α β : Type} (F : List β → α → List β) (L : α →
 
 /-- Replacing each formula of a list by parts that mean it together. -/
 theorem lsim_flatMap {b : Bool} (L : Enf.TF → List Enf.TF) {fs : List Enf.TF}
-    (hL : ∀ f ∈ fs, LOk (S := S) N (L f) ∧ LV (S := S) N (L f) ⊆ TV N f ∧
+    (hL : ∀ f ∈ fs, LOk (S := S) P N (L f) ∧ LV (S := S) N (L f) ⊆ TV N f ∧
       ∀ σ v i, LMeans (S := S) N b (L f) σ v i ↔ T N f σ v i) :
-    LSim (S := S) N b fs (fs.flatMap L) := by
+    LSim (S := S) P N b fs (fs.flatMap L) := by
   refine ⟨fun g hg => ?_, fun σ v i => ?_, ?_⟩
   · obtain ⟨f, hf, hg⟩ := List.mem_flatMap.1 hg; exact (hL f hf).1 g hg
   · cases b
@@ -136,24 +136,53 @@ theorem lsim_flatMap {b : Bool} (L : Enf.TF → List Enf.TF) {fs : List Enf.TF}
 variable (hN : DomOk N)
 include hN
 
-theorem T_beq {f g : Enf.TF} (hp : f.plain = true) (h : (f == g) = true) {σ v i} :
+theorem T_beqP {f g : Enf.TF} (hp : acOkF P f = true) (h : (f == g) = true) {σ v i} :
     T (S := S) N f σ v i ↔ T N g σ v i := by
-  have := formula_beq (S := S) hN f g h hp
+  have := formula_beqP (S := S) hN f g h hp
   simp only [T, this]
 
-theorem TV_beq {f g : Enf.TF} (hp : f.plain = true) (h : (f == g) = true) : TV (S := S) N f = TV N g := by
-  have := formula_beq (S := S) hN f g h hp
+theorem TV_beqP {f g : Enf.TF} (hp : acOkF P f = true) (h : (f == g) = true) : TV (S := S) N f = TV N g := by
+  have := formula_beqP (S := S) hN f g h hp
   simp only [TV, this]
 
-theorem lsim_dedup {b : Bool} {fs : List Enf.TF} (hok : LOk (S := S) N fs) :
-    LSim (S := S) N b fs (Efc.stableDedup fs) := by
+omit hN in
+theorem acOkL_mem : ∀ {fs : List Enf.TF}, acOkL P fs = true → ∀ f ∈ fs, acOkF P f = true
+  | [], _, f, hf => by cases hf
+  | g :: fs, h, f, hf => by
+    simp only [acOkL, Bool.and_eq_true] at h
+    rcases List.mem_cons.1 hf with rfl | hf
+    · exact h.1
+    · exact acOkL_mem h.2 f hf
+
+omit hN in
+theorem acOkL_of : ∀ {fs : List Enf.TF}, (∀ f ∈ fs, acOkF P f = true) → acOkL P fs = true
+  | [], _ => rfl
+  | g :: fs, h => by
+    simp only [acOkL, Bool.and_eq_true]
+    exact ⟨h g (.head _), acOkL_of fun f hf => h f (.tail _ hf)⟩
+
+omit hN in
+theorem plainList_mem {fs : List Enf.TF} (h : Efc.F.plainList fs = true) (f : Enf.TF) (hf : f ∈ fs) :
+    f.plain = true := by
+  rw [← acOkF_none]; exact acOkL_mem (P := none) (by rw [acOkL_none]; exact h) f hf
+
+omit hN in
+theorem plainList_of {fs : List Enf.TF} (h : ∀ f ∈ fs, f.plain = true) : Efc.F.plainList fs = true := by
+  rw [← acOkL_none]; exact acOkL_of fun f hf => by rw [acOkF_none]; exact h f hf
+
+theorem T_beq {f g : Enf.TF} (hp : f.plain = true) (h : (f == g) = true) {σ v i} :
+    T (S := S) N f σ v i ↔ T N g σ v i :=
+  T_beqP hN (P := none) (by rw [acOkF_none]; exact hp) h
+
+theorem lsim_dedup {b : Bool} {fs : List Enf.TF} (hok : LOk (S := S) P N fs) :
+    LSim (S := S) P N b fs (Efc.stableDedup fs) := by
   obtain ⟨hsub, hcov⟩ := stableDedup_spec fs
   have heq : ∀ f ∈ fs, ∃ g ∈ Efc.stableDedup fs, (∀ σ v i, T (S := S) N f σ v i ↔ T N g σ v i) ∧
       TV (S := S) N f = TV N g := by
     intro f hf
     obtain ⟨g, hg, rfl | hb⟩ := hcov f hf
     · exact ⟨f, hg, fun _ _ _ => Iff.rfl, rfl⟩
-    · exact ⟨g, hg, fun _ _ _ => T_beq hN (hok f hf).1 hb, TV_beq hN (hok f hf).1 hb⟩
+    · exact ⟨g, hg, fun _ _ _ => T_beqP hN (hok f hf).1 hb, TV_beqP hN (hok f hf).1 hb⟩
   refine ⟨fun g hg => hok g (hsub g hg), fun σ v i => ?_, fun y ⟨g, hg, hy⟩ => ⟨g, hsub g hg, hy⟩⟩
   cases b
   · simp only [LMeans, LAny, Bool.false_eq_true, if_false]
@@ -170,19 +199,19 @@ theorem lsim_dedup {b : Bool} {fs : List Enf.TF} (hok : LOk (S := S) N fs) :
     · intro h g hg; exact h g (hsub g hg)
 
 /-- The parts of a formula that are equal to parts of another mean the same. -/
-theorem parts_contains {ps qs : List Enf.TF} (hps : LOk (S := S) N ps)
+theorem parts_contains {ps qs : List Enf.TF} (hps : LOk (S := S) P N ps)
     (h : (ps.all fun c => qs.contains c) = true) :
     ∀ c ∈ ps, ∃ c' ∈ qs, ∀ σ v i, T (S := S) N c σ v i ↔ T N c' σ v i := by
   intro c hc
   have := List.all_eq_true.1 h c hc
   obtain ⟨c', hc', hb⟩ := contains_beq this
-  exact ⟨c', hc', fun _ _ _ => T_beq hN (hps c hc).1 hb⟩
+  exact ⟨c', hc', fun _ _ _ => T_beqP hN (hps c hc).1 hb⟩
 
 /-- Removing the conjuncts of which another one's disjuncts are a part keeps the conjunction. -/
 theorem lsim_removeSubsumed_all (partsOf : Enf.TF → List Enf.TF) {fs : List Enf.TF}
-    (hok : LOk (S := S) N fs)
-    (hparts : ∀ f ∈ fs, LOk (S := S) N (partsOf f) ∧ ∀ σ v i, T (S := S) N f σ v i ↔ LAny N (partsOf f) σ v i) :
-    LSim (S := S) N true fs (Efc.removeSubsumed partsOf fs) := by
+    (hok : LOk (S := S) P N fs)
+    (hparts : ∀ f ∈ fs, LOk (S := S) P N (partsOf f) ∧ ∀ σ v i, T (S := S) N f σ v i ↔ LAny N (partsOf f) σ v i) :
+    LSim (S := S) P N true fs (Efc.removeSubsumed partsOf fs) := by
   obtain ⟨hsub, hcov⟩ := removeSubsumed_spec partsOf fs
   have key := hcov (fun g f => ∀ σ v i, T (S := S) N g σ v i → T N f σ v i) (fun _ _ _ _ h => h)
     (fun _ _ _ h1 h2 σ v i h => h2 σ v i (h1 σ v i h)) (by
@@ -200,9 +229,9 @@ theorem lsim_removeSubsumed_all (partsOf : Enf.TF → List Enf.TF) {fs : List En
 
 /-- Removing the disjuncts of which another one's conjuncts are a part keeps the disjunction. -/
 theorem lsim_removeSubsumed_any (partsOf : Enf.TF → List Enf.TF) {fs : List Enf.TF}
-    (hok : LOk (S := S) N fs)
-    (hparts : ∀ f ∈ fs, LOk (S := S) N (partsOf f) ∧ ∀ σ v i, T (S := S) N f σ v i ↔ LAll N (partsOf f) σ v i) :
-    LSim (S := S) N false fs (Efc.removeSubsumed partsOf fs) := by
+    (hok : LOk (S := S) P N fs)
+    (hparts : ∀ f ∈ fs, LOk (S := S) P N (partsOf f) ∧ ∀ σ v i, T (S := S) N f σ v i ↔ LAll N (partsOf f) σ v i) :
+    LSim (S := S) P N false fs (Efc.removeSubsumed partsOf fs) := by
   obtain ⟨hsub, hcov⟩ := removeSubsumed_spec partsOf fs
   have key := hcov (fun g f => ∀ σ v i, T (S := S) N f σ v i → T N g σ v i) (fun _ _ _ _ h => h)
     (fun _ _ _ h1 h2 σ v i h => h1 σ v i (h2 σ v i h)) (by
@@ -218,22 +247,6 @@ theorem lsim_removeSubsumed_any (partsOf : Enf.TF → List Enf.TF) {fs : List En
   · rintro ⟨f, hf, ht⟩
     obtain ⟨g, hg, himp⟩ := key f hf
     exact ⟨g, hg, himp σ v i ht⟩
-
-omit hN in
-theorem plainList_mem : ∀ {fs : List Enf.TF}, Efc.F.plainList fs = true → ∀ f ∈ fs, f.plain = true
-  | [], _, f, hf => by cases hf
-  | g :: fs, h, f, hf => by
-    simp only [Efc.F.plainList, Bool.and_eq_true] at h
-    rcases List.mem_cons.1 hf with rfl | hf
-    · exact h.1
-    · exact plainList_mem h.2 f hf
-
-omit hN in
-theorem plainList_of : ∀ {fs : List Enf.TF}, (∀ f ∈ fs, f.plain = true) → Efc.F.plainList fs = true
-  | [], _ => rfl
-  | g :: fs, h => by
-    simp only [Efc.F.plainList, Bool.and_eq_true]
-    exact ⟨h g (.head _), plainList_of fun f hf => h f (.tail _ hf)⟩
 
 omit hN in
 theorem formula_mk (f : Efc.Form Efc.TVar Unit) (u : Unit) : formula (S := S) N (.mk f u) = form N f := rfl
@@ -259,13 +272,13 @@ theorem form_of_mk (f : Enf.TF) : formula (S := S) N (.mk f.form ()) = formula N
 
 /-- The end of the conjunction case: flattening, removing duplicates and subsumed conjuncts,
     and the result. -/
-theorem and_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
+theorem and_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) P N fs1) :
     let fs2 := fs1.foldl (Efc.andStep s) []
     let fs3 := Efc.stableDedup fs2
     let fs4 := Efc.removeSubsumed Efc.disjunctsOf fs3
     let r := Efc.finishAnd s fs4
     Tr (S := S) N (.mk r ()) ∧ (∀ σ v i, T (S := S) N (.mk r ()) σ v i ↔ LAll N fs1 σ v i) ∧
-      TV (S := S) N (.mk r ()) ⊆ LV N fs1 ∧ r.plain = true := by
+      TV (S := S) N (.mk r ()) ⊆ LV N fs1 ∧ acOkForm P r = true := by
   intro fs2 fs3 fs4 r
   let L : Enf.TF → List Enf.TF := fun f' => match Efc.unpr' f' with
     | .and s' fs' => if s == s' then fs' else [f']
@@ -275,7 +288,7 @@ theorem and_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
     intro acc f'
     simp only [Efc.andStep, L]
     split <;> split <;> simp_all
-  have h2 : LSim (S := S) N true fs1 fs2 := by
+  have h2 : LSim (S := S) P N true fs1 fs2 := by
     have : fs2 = fs1.flatMap L := by
       simp only [fs2]; rw [foldl_append _ L hF]; rfl
     rw [this]
@@ -289,8 +302,8 @@ theorem and_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
         simp only [hs, if_true]
         simp only [formula_mk, form] at hφ
         obtain ⟨htr, hsat, hfv⟩ := conj_iff fs' hφ
-        simp only [Efc.F.plain, Efc.Form.plain] at hp
-        refine ⟨fun g hg => ⟨plainList_mem hp g hg, htr g hg⟩, ?_, fun σ v i => ?_⟩
+        simp only [acOkF, acOkForm] at hp
+        refine ⟨fun g hg => ⟨acOkL_mem hp g hg, htr g hg⟩, ?_, fun σ v i => ?_⟩
         · rw [TV_of (by simpa [formula_mk, form] using hφ), hfv]; exact fun y hy => hy
         · simp only [LMeans, if_true, T_of (show formula N (.mk (.and s' fs') u) = some φ from hφ), hsat, LAll]
       · dsimp only [L, Efc.unpr', Efc.F.form]
@@ -305,15 +318,15 @@ theorem and_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
       refine ⟨(fun g hg => by cases hg), (fun y ⟨g, hg, _⟩ => by cases hg), fun σ v i => ?_⟩
       simp only [LMeans, LAll, if_true, List.not_mem_nil, false_imp_iff, implies_true, true_iff]
       exact T_TT u
-    case pred' => simp [Efc.F.plain, Efc.Form.plain] at hp
+    case pred' => simp [acOkF, acOkForm] at hp
     all_goals
       dsimp only [L, Efc.unpr', Efc.F.form]
       refine ⟨fun g hg => ?_, fun y ⟨g, hg, hy⟩ => ?_, fun σ v i => ?_⟩
       · rw [List.mem_singleton.1 hg]; exact ⟨hp, φ, hφ⟩
       · rw [List.mem_singleton.1 hg] at hy; exact hy
       · simp [LMeans, LAll]
-  have h3 : LSim (S := S) N true fs1 fs3 := h2.trans (lsim_dedup hN h2.ok)
-  have h4 : LSim (S := S) N true fs1 fs4 := by
+  have h3 : LSim (S := S) P N true fs1 fs3 := h2.trans (lsim_dedup hN h2.ok)
+  have h4 : LSim (S := S) P N true fs1 fs4 := by
     refine h3.trans (lsim_removeSubsumed_all hN Efc.disjunctsOf h3.ok fun f hf => ?_)
     obtain ⟨hp, φ, hφ⟩ := h3.ok f hf
     obtain ⟨form, u⟩ := f
@@ -322,10 +335,10 @@ theorem and_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
       dsimp only [Efc.disjunctsOf, Efc.unpr', Efc.F.form]
       simp only [formula_mk, form] at hφ
       obtain ⟨htr, hsat, -⟩ := disj_iff gs hφ
-      simp only [Efc.F.plain, Efc.Form.plain] at hp
-      refine ⟨fun g hg => ⟨plainList_mem hp g hg, htr g hg⟩, fun σ v i => ?_⟩
+      simp only [acOkF, acOkForm] at hp
+      refine ⟨fun g hg => ⟨acOkL_mem hp g hg, htr g hg⟩, fun σ v i => ?_⟩
       rw [T_of (show formula N (.mk (.or s' gs) u) = some φ from hφ), hsat]; rfl
-    case pred' => simp [Efc.F.plain, Efc.Form.plain] at hp
+    case pred' => simp [acOkF, acOkForm] at hp
     all_goals
       dsimp only [Efc.disjunctsOf, Efc.unpr', Efc.F.form]
       refine ⟨fun g hg => by rw [List.mem_singleton.1 hg]; exact ⟨hp, φ, hφ⟩, fun σ v i => ?_⟩
@@ -340,13 +353,13 @@ theorem and_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
     have hp' := (h4.ok _ hf').1
     obtain ⟨form, u⟩ := f'
     have : form = .FF := by
-      cases form <;> simp_all [Efc.isFF, Efc.unpr', Efc.F.form, Efc.F.plain, Efc.Form.plain]
+      cases form <;> simp_all [Efc.isFF, Efc.unpr', Efc.F.form, acOkF, acOkForm]
     subst this
     refine ⟨⟨_, rfl⟩, fun σ v i => ⟨fun h => (T_FF () h).elim, fun h => ?_⟩, by rw [TV_FF]; exact fun _ h => h.elim, rfl⟩
     exact (T_FF u (((hall σ v i).2 h) _ hf')).elim
   · rename_i hnff
     generalize hfs : fs4 = l at hall hfv hnff ⊢
-    have hok4 : LOk (S := S) N l := hfs ▸ h4.ok
+    have hok4 : LOk (S := S) P N l := hfs ▸ h4.ok
     match l, hok4, hall, hfv with
     | [], _, hall, _ =>
       refine ⟨⟨_, rfl⟩, fun σ v i => ⟨fun _ => ?_, fun _ => T_TT ()⟩, by rw [TV_TT]; exact fun _ h => h.elim, rfl⟩
@@ -367,16 +380,16 @@ theorem and_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
       refine ⟨⟨φ, hφ'⟩, fun σ v i => ?_, ?_, ?_⟩
       · rw [T_of hφ', hsat, ← hall σ v i]; rfl
       · rw [TV_of hφ', hfv']; exact hfv
-      · simp only [Efc.Form.plain]; exact plainList_of fun k hk => (hok4 k hk).1
+      · simp only [acOkForm]; exact acOkL_of fun k hk => (hok4 k hk).1
 
 /-- The end of the disjunction case. -/
-theorem or_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
+theorem or_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) P N fs1) :
     let fs2 := fs1.foldl (Efc.orStep s) []
     let fs3 := Efc.stableDedup fs2
     let fs4 := Efc.removeSubsumed Efc.conjunctsOf fs3
     let r := Efc.finishOr s fs4
     Tr (S := S) N (.mk r ()) ∧ (∀ σ v i, T (S := S) N (.mk r ()) σ v i ↔ LAny N fs1 σ v i) ∧
-      TV (S := S) N (.mk r ()) ⊆ LV N fs1 ∧ r.plain = true := by
+      TV (S := S) N (.mk r ()) ⊆ LV N fs1 ∧ acOkForm P r = true := by
   intro fs2 fs3 fs4 r
   let L : Enf.TF → List Enf.TF := fun f' => match Efc.unpr' f' with
     | .or s' fs' => if s == s' then fs' else [f']
@@ -386,7 +399,7 @@ theorem or_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
     intro acc f'
     simp only [Efc.orStep, L]
     split <;> split <;> simp_all
-  have h2 : LSim (S := S) N false fs1 fs2 := by
+  have h2 : LSim (S := S) P N false fs1 fs2 := by
     have : fs2 = fs1.flatMap L := by
       simp only [fs2]; rw [foldl_append _ L hF]; rfl
     rw [this]
@@ -400,8 +413,8 @@ theorem or_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
         simp only [hs, if_true]
         simp only [formula_mk, form] at hφ
         obtain ⟨htr, hsat, hfv⟩ := disj_iff fs' hφ
-        simp only [Efc.F.plain, Efc.Form.plain] at hp
-        refine ⟨fun g hg => ⟨plainList_mem hp g hg, htr g hg⟩, ?_, fun σ v i => ?_⟩
+        simp only [acOkF, acOkForm] at hp
+        refine ⟨fun g hg => ⟨acOkL_mem hp g hg, htr g hg⟩, ?_, fun σ v i => ?_⟩
         · rw [TV_of (by simpa [formula_mk, form] using hφ), hfv]; exact fun y hy => hy
         · simp only [LMeans, Bool.false_eq_true, if_false, T_of (show formula N (.mk (.or s' fs') u) = some φ from hφ), hsat, LAny]
       · dsimp only [L, Efc.unpr', Efc.F.form]
@@ -416,15 +429,15 @@ theorem or_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
       refine ⟨(fun g hg => by cases hg), (fun y ⟨g, hg, _⟩ => by cases hg), fun σ v i => ?_⟩
       simp only [LMeans, LAny, Bool.false_eq_true, if_false, List.not_mem_nil, false_and, exists_false, false_iff]
       exact T_FF u
-    case pred' => simp [Efc.F.plain, Efc.Form.plain] at hp
+    case pred' => simp [acOkF, acOkForm] at hp
     all_goals
       dsimp only [L, Efc.unpr', Efc.F.form]
       refine ⟨fun g hg => ?_, fun y ⟨g, hg, hy⟩ => ?_, fun σ v i => ?_⟩
       · rw [List.mem_singleton.1 hg]; exact ⟨hp, φ, hφ⟩
       · rw [List.mem_singleton.1 hg] at hy; exact hy
       · simp [LMeans, LAny]
-  have h3 : LSim (S := S) N false fs1 fs3 := h2.trans (lsim_dedup hN h2.ok)
-  have h4 : LSim (S := S) N false fs1 fs4 := by
+  have h3 : LSim (S := S) P N false fs1 fs3 := h2.trans (lsim_dedup hN h2.ok)
+  have h4 : LSim (S := S) P N false fs1 fs4 := by
     refine h3.trans (lsim_removeSubsumed_any hN Efc.conjunctsOf h3.ok fun f hf => ?_)
     obtain ⟨hp, φ, hφ⟩ := h3.ok f hf
     obtain ⟨form, u⟩ := f
@@ -433,10 +446,10 @@ theorem or_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
       dsimp only [Efc.conjunctsOf, Efc.unpr', Efc.F.form]
       simp only [formula_mk, form] at hφ
       obtain ⟨htr, hsat, -⟩ := conj_iff gs hφ
-      simp only [Efc.F.plain, Efc.Form.plain] at hp
-      refine ⟨fun g hg => ⟨plainList_mem hp g hg, htr g hg⟩, fun σ v i => ?_⟩
+      simp only [acOkF, acOkForm] at hp
+      refine ⟨fun g hg => ⟨acOkL_mem hp g hg, htr g hg⟩, fun σ v i => ?_⟩
       rw [T_of (show formula N (.mk (.and s' gs) u) = some φ from hφ), hsat]; rfl
-    case pred' => simp [Efc.F.plain, Efc.Form.plain] at hp
+    case pred' => simp [acOkF, acOkForm] at hp
     all_goals
       dsimp only [Efc.conjunctsOf, Efc.unpr', Efc.F.form]
       refine ⟨fun g hg => by rw [List.mem_singleton.1 hg]; exact ⟨hp, φ, hφ⟩, fun σ v i => ?_⟩
@@ -451,12 +464,12 @@ theorem or_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
     have hp' := (h4.ok _ hf').1
     obtain ⟨form, u⟩ := f'
     have : form = .TT := by
-      cases form <;> simp_all [Efc.isTT, Efc.unpr', Efc.F.form, Efc.F.plain, Efc.Form.plain]
+      cases form <;> simp_all [Efc.isTT, Efc.unpr', Efc.F.form, acOkF, acOkForm]
     subst this
     refine ⟨⟨_, rfl⟩, fun σ v i => ⟨fun _ => (hall σ v i).1 ⟨_, hf', T_TT u⟩, fun _ => T_TT ()⟩, by rw [TV_TT]; exact fun _ h => h.elim, rfl⟩
   · rename_i hnff
     generalize hfs : fs4 = l at hall hfv hnff ⊢
-    have hok4 : LOk (S := S) N l := hfs ▸ h4.ok
+    have hok4 : LOk (S := S) P N l := hfs ▸ h4.ok
     match l, hok4, hall, hfv with
     | [], _, hall, _ =>
       refine ⟨⟨_, rfl⟩, fun σ v i => ⟨fun h => (T_FF () h).elim, fun h => ?_⟩, by rw [TV_FF]; exact fun _ h => h.elim, rfl⟩
@@ -477,6 +490,6 @@ theorem or_tail (s : Side) (fs1 : List Enf.TF) (hok : LOk (S := S) N fs1) :
       refine ⟨⟨φ, hφ'⟩, fun σ v i => ?_, ?_, ?_⟩
       · rw [T_of hφ', hsat, ← hall σ v i]; rfl
       · rw [TV_of hφ', hfv']; exact hfv
-      · simp only [Efc.Form.plain]; exact plainList_of fun k hk => (hok4 k hk).1
+      · simp only [acOkForm]; exact acOkL_of fun k hk => (hok4 k hk).1
 
 end EnfflashVerified

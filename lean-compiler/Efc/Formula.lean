@@ -399,6 +399,39 @@ def F.plainList {ν ι : Type} : List (F ν ι) → Bool
   | f :: fs => F.plain f && F.plainList fs
 end
 
+/-! ### All the variables of a formula (free or bound), for the proof -/
+
+mutual
+def Term.allVars {ν : Type} : Term ν → List ν
+  | .var x => [x]
+  | .const _ => []
+  | .app _ ts => Term.allVarsL ts
+def Term.allVarsL {ν : Type} : List (Term ν) → List ν
+  | [] => []
+  | t :: ts => Term.allVars t ++ Term.allVarsL ts
+end
+
+mutual
+def Form.allVars {ν ι : Type} : Form ν ι → List ν
+  | .TT | .FF => []
+  | .eqConst t _ => Term.allVars t
+  | .pred _ ts => Term.allVarsL ts
+  | .pred' _ ts f => Term.allVarsL ts ++ F.allVars f
+  | .flet _ _ ps f g | .flet' _ _ ps f g => ps.map (·.1) ++ F.allVars f ++ F.allVars g
+  | .agg s _ t ys f => s :: Term.allVars t ++ ys ++ F.allVars f
+  | .top ss _ ts ys f => ss ++ Term.allVarsL ts ++ ys ++ F.allVars f
+  | .neg f | .prev _ f | .next _ f | .once _ f | .eventually _ f | .historically _ f
+  | .always _ f | .type f _ | .label _ f => F.allVars f
+  | .and _ fs | .or _ fs => F.allVarsL fs
+  | .imp _ f g | .since _ _ f g | .until _ _ f g => F.allVars f ++ F.allVars g
+  | .exists x f | .forall x f => x :: F.allVars f
+def F.allVars {ν ι : Type} : F ν ι → List ν
+  | .mk f _ => Form.allVars f
+def F.allVarsL {ν ι : Type} : List (F ν ι) → List ν
+  | [] => []
+  | f :: fs => F.allVars f ++ F.allVarsL fs
+end
+
 /-! ### AC simplification (`ac_simplify`) -/
 
 def Interval.isFull : Interval → Bool
@@ -463,6 +496,12 @@ def finishOr (s : Side) (fs : List (F ν ι)) : Form ν ι :=
     | [f] => f.form
     | _ => .or s fs
 
+/-- The simplified body `f'` of an aggregation, if it has the free variables of `f` (and no
+    variable that `f` has not): an aggregation reads the rows of all the free variables of its
+    body, so a body with fewer has another meaning. Otherwise `f`. -/
+def keepVars (f f' : F ν ι) : F ν ι :=
+  if (fv f).all (fv f').contains && (F.allVars f').all (F.allVars f).eraseDups.contains then f' else f
+
 mutual
 def acSimplifyCore : Form ν ι → Form ν ι
   | .TT => .TT
@@ -472,8 +511,8 @@ def acSimplifyCore : Form ν ι → Form ν ι
   | .pred' e t f => .pred' e t (acSimplify f)
   | .flet r e vs f g => .flet r e vs (acSimplify f) (acSimplify g)
   | .flet' r e vs f g => .flet' r e vs (acSimplify f) (acSimplify g)
-  | .agg s op x y f => .agg s op x y (acSimplify f)
-  | .top s op x y f => .top s op x y (acSimplify f)
+  | .agg s op x y f => .agg s op x y (keepVars f (acSimplify f))
+  | .top s op x y f => .top s op x y (keepVars f (acSimplify f))
   | .neg (.mk (.neg f) _) => (acSimplify f).form
   | .neg f =>
     let f := acSimplify f
@@ -617,45 +656,12 @@ partial def initForm : SFormula → Except String Formula
         pure (.neg (mk (.since (side s) i (mk (.neg f)) (mk (.neg g)))))
       | .label s t => pure (.label s (← initForm t))
       | _ => throw "Expression is not a valid MFOTL formula"
-    return acSimplify (mk form)
+    return mk form
 
 /-- `Formula.init`. -/
 def init (sf : SFormula) : Except String Formula := initForm sf
 
 end Formula
-
-/-! ### All the variables of a formula (free or bound), for the proof -/
-
-mutual
-def Term.allVars {ν : Type} : Term ν → List ν
-  | .var x => [x]
-  | .const _ => []
-  | .app _ ts => Term.allVarsL ts
-def Term.allVarsL {ν : Type} : List (Term ν) → List ν
-  | [] => []
-  | t :: ts => Term.allVars t ++ Term.allVarsL ts
-end
-
-mutual
-def Form.allVars {ν ι : Type} : Form ν ι → List ν
-  | .TT | .FF => []
-  | .eqConst t _ => Term.allVars t
-  | .pred _ ts => Term.allVarsL ts
-  | .pred' _ ts f => Term.allVarsL ts ++ F.allVars f
-  | .flet _ _ ps f g | .flet' _ _ ps f g => ps.map (·.1) ++ F.allVars f ++ F.allVars g
-  | .agg s _ t ys f => s :: Term.allVars t ++ ys ++ F.allVars f
-  | .top ss _ ts ys f => ss ++ Term.allVarsL ts ++ ys ++ F.allVars f
-  | .neg f | .prev _ f | .next _ f | .once _ f | .eventually _ f | .historically _ f
-  | .always _ f | .type f _ | .label _ f => F.allVars f
-  | .and _ fs | .or _ fs => F.allVarsL fs
-  | .imp _ f g | .since _ _ f g | .until _ _ f g => F.allVars f ++ F.allVars g
-  | .exists x f | .forall x f => x :: F.allVars f
-def F.allVars {ν ι : Type} : F ν ι → List ν
-  | .mk f _ => Form.allVars f
-def F.allVarsL {ν ι : Type} : List (F ν ι) → List ν
-  | [] => []
-  | f :: fs => F.allVars f ++ F.allVarsL fs
-end
 
 /-! ### The functions and operators a formula uses -/
 

@@ -2,16 +2,17 @@
   `acSimplify` keeps the meaning of plain formulas (`acSimplify_sound`).
 -/
 import Proof.Compiler.AcSimp2
+import Proof.FormMean
 
 namespace EnfflashVerified
 open Paper Efc
 
-variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
+variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V} {P : Allowed}
 
-/-- A plain formula is not a `pred'`: `unpr'` is its form. -/
-theorem unpr'_plain {ν ι : Type} {f : Efc.F ν ι} (h : f.plain = true) : Efc.unpr' f = f.form := by
+/-- A formula without instances is not a `pred'`: `unpr'` is its form. -/
+theorem unpr'_ok {f : Enf.TF} (h : acOkF P f = true) : Efc.unpr' f = f.form := by
   obtain ⟨g, u⟩ := f
-  cases g <;> simp_all [Efc.unpr', Efc.F.plain, Efc.Form.plain, Efc.F.form]
+  cases g <;> simp_all [Efc.unpr', acOkF, acOkForm, Efc.F.form]
 
 /-! ## Equivalent formulas of MFOTL -/
 
@@ -80,26 +81,65 @@ theorem top_sat (h : Eqv φ .top) σ v i : φ.sat σ v i := (h.1 σ v i).1 trivi
 theorem bot_sat (h : Eqv φ UFormula.bot) σ v i : ¬ φ.sat σ v i := fun hs =>
   ((h.1 σ v i).2 hs) trivial
 
+theorem covers {xs : List S.voc.𝕍} {v : Val S.voc} {ds : List S.voc.𝔻} (h : xs.map v = ds.map some) :
+    ∀ y ∈ xs, (v y).isSome := by
+  intro y hy
+  have : v y ∈ ds.map some := h ▸ List.mem_map_of_mem hy
+  obtain ⟨d, -, hd⟩ := List.mem_map.1 this
+  rw [← hd]; rfl
+
+/-- A let whose body means the same: the variables that its body has lost may have any value. -/
+theorem letin (E : S.voc.ℰ) (xs : List S.voc.𝕍) (d : S.voc.𝔻) (h : Eqv φ φ') (h' : Eqv ψ ψ') :
+    Eqv (.letin E xs φ ψ) (.letin E xs φ' ψ') := by
+  refine ⟨fun σ v i => ?_, h'.2⟩
+  simp only [UFormula.sat]
+  have heq : σ.extend E xs φ'.fv (fun v' j => φ'.sat σ v' j) = σ.extend E xs φ.fv (fun v' j => φ.sat σ v' j) := by
+    simp only [Str.extend, Str.mk.injEq, true_and]
+    funext j; ext ev
+    simp only [Set.mem_union, Set.mem_setOf_eq]
+    refine or_congr_right (and_congr_right fun _ => ⟨?_, ?_⟩)
+    · rintro ⟨v', hc, hm, hs⟩
+      -- the variables without a value get `d`
+      let w : Val S.voc := fun y => some ((v' y).getD d)
+      have hw : ∀ y, (v' y).isSome → w y = v' y := fun y hy => by
+        obtain ⟨e, he⟩ := Option.isSome_iff_exists.1 hy
+        simp only [w, he, Option.getD_some]
+      refine ⟨w, fun y _ => rfl, ?_, (h.1 σ w j).1 ?_⟩
+      · rw [← hm]; exact List.map_congr_left fun y hy => hw y (covers hm y hy)
+      · exact (Mean.sat_congr φ' σ w v' j fun y hy => hw y (hc y hy)).2 hs
+    · rintro ⟨v', hc, hm, hs⟩
+      exact ⟨v', fun y hy => hc y (h.2 hy), hm, (h.1 σ v' j).2 hs⟩
+  rw [heq]
+  exact h'.1 _ v i
+
+/-- An aggregation whose body means the same, and has the same free variables. -/
+theorem agg (ys : List S.voc.𝕍) (ω : S.voc.Ω) (ss : List (Term S.voc)) (gs : List S.voc.𝕍) (hx : φ.fv ⊆ φ'.fv)
+    (h : Eqv φ φ') : Eqv (.agg ys ω ss gs φ) (.agg ys ω ss gs φ') := by
+  have hf : φ'.fv = φ.fv := h.2.antisymm hx
+  exact ⟨fun σ v i => by simp only [UFormula.sat, hf, h.1], le_rfl⟩
+
 end Eqv
 
 /-! ## Compiler formulas -/
 
 theorem formula_form (g : Enf.TF) : formula (S := S) N g = form N g.form := by cases g; rfl
 
+theorem acOkF_form (g : Enf.TF) : acOkF P g = acOkForm P g.form := by cases g; rfl
+
 theorem plain_form (g : Enf.TF) : g.plain = g.form.plain := by cases g; rfl
 
 /-- The result of a step that keeps the meaning. -/
-def Good (N : Names Efc.TVar V) (φ : UFormula S.voc) (r : Efc.Form Efc.TVar Unit) : Prop :=
-  ∃ φ', form N r = some φ' ∧ Eqv φ φ' ∧ r.plain = true
+def Good (P : Allowed) (N : Names Efc.TVar V) (φ : UFormula S.voc) (r : Efc.Form Efc.TVar Unit) : Prop :=
+  ∃ φ', form N r = some φ' ∧ Eqv φ φ' ∧ acOkForm P r = true
 
-theorem good_TT {φ : UFormula S.voc} (h : ∀ σ v i, φ.sat σ v i) : Good N φ .TT :=
+theorem good_TT {φ : UFormula S.voc} (h : ∀ σ v i, φ.sat σ v i) : Good P N φ .TT :=
   ⟨.top, rfl, Eqv.to_top h, rfl⟩
 
-theorem good_FF {φ : UFormula S.voc} (h : ∀ σ v i, ¬ φ.sat σ v i) : Good N φ .FF :=
+theorem good_FF {φ : UFormula S.voc} (h : ∀ σ v i, ¬ φ.sat σ v i) : Good P N φ .FF :=
   ⟨UFormula.bot, rfl, Eqv.to_bot h, rfl⟩
 
 theorem good_of {φ φ' : UFormula S.voc} {r : Efc.Form Efc.TVar Unit} (h : form N r = some φ') (he : Eqv φ φ')
-    (hp : r.plain = true) : Good N φ r := ⟨φ', h, he, hp⟩
+    (hp : acOkForm P r = true) : Good P N φ r := ⟨φ', h, he, hp⟩
 
 /-- The simplified argument, when it is `⊤` or `⊥`. -/
 theorem arg_TT {g : Enf.TF} {φ' : UFormula S.voc} (h : formula N g = some φ') (hg : g.form = .TT) :
@@ -165,8 +205,8 @@ theorem sim_of_eqv {f g : Enf.TF} {φ φ' : UFormula S.voc} (hf : formula N f = 
   ⟨⟨φ', hg⟩, fun σ v i => by rw [T_of hf, T_of hg]; exact he.1 σ v i, by rw [TV_of hf, TV_of hg]; exact he.2⟩
 
 theorem and_good (s : Side) (fs : List Enf.TF) {φ : UFormula S.voc} (h : conj N fs = some φ)
-    (hl : List.Forall₂ (fun f g => Sim (S := S) N f g ∧ g.plain = true) fs (acSimplifyList fs)) :
-    Good N φ (acSimplifyCore (.and s fs)) := by
+    (hl : List.Forall₂ (fun f g => Sim (S := S) N f g ∧ acOkF P g = true) fs (acSimplifyList fs)) :
+    Good P N φ (acSimplifyCore (.and s fs)) := by
   obtain ⟨-, hsat, hfv⟩ := conj_iff fs h
   have hL := lsim_forall₂ true hl
   obtain ⟨⟨φ', hφ'⟩, hsem, hsub, hpl⟩ := and_tail hN s (acSimplifyList fs) hL.ok
@@ -181,8 +221,8 @@ theorem and_good (s : Side) (fs : List Enf.TF) {φ : UFormula S.voc} (h : conj N
     rw [hfv]; exact this.trans hL.fv
 
 theorem or_good (s : Side) (fs : List Enf.TF) {φ : UFormula S.voc} (h : disj N fs = some φ)
-    (hl : List.Forall₂ (fun f g => Sim (S := S) N f g ∧ g.plain = true) fs (acSimplifyList fs)) :
-    Good N φ (acSimplifyCore (.or s fs)) := by
+    (hl : List.Forall₂ (fun f g => Sim (S := S) N f g ∧ acOkF P g = true) fs (acSimplifyList fs)) :
+    Good P N φ (acSimplifyCore (.or s fs)) := by
   obtain ⟨-, hsat, hfv⟩ := disj_iff fs h
   have hL := lsim_forall₂ false hl
   obtain ⟨⟨φ', hφ'⟩, hsem, hsub, hpl⟩ := or_tail hN s (acSimplifyList fs) hL.ok
@@ -197,7 +237,7 @@ theorem or_good (s : Side) (fs : List Enf.TF) {φ : UFormula S.voc} (h : disj N 
     rw [hfv]; exact this.trans hL.fv
 
 omit hN in
-theorem plain_of_form {g : Enf.TF} (h : g.plain = true) : g.form.plain = true := by rw [← plain_form]; exact h
+theorem acOk_of_form {g : Enf.TF} (h : acOkF P g = true) : acOkForm P g.form = true := by rw [← acOkF_form]; exact h
 
 omit hN in
 theorem formula_of_form {g : Enf.TF} {φ : UFormula S.voc} (h : formula N g = some φ) : form N g.form = some φ := by
@@ -205,66 +245,125 @@ theorem formula_of_form {g : Enf.TF} {φ : UFormula S.voc} (h : formula N g = so
 
 omit hN in
 theorem good_iff {φ φ' : UFormula S.voc} {r : Efc.Form Efc.TVar Unit} (h : form N r = some φ')
-    (hs : ∀ σ v i, φ'.sat σ v i ↔ φ.sat σ v i) (hfv : φ'.fv ⊆ φ.fv) (hp : r.plain = true) : Good N φ r :=
+    (hs : ∀ σ v i, φ'.sat σ v i ↔ φ.sat σ v i) (hfv : φ'.fv ⊆ φ.fv) (hp : acOkForm P r = true) : Good P N φ r :=
   ⟨φ', h, ⟨hs, hfv⟩, hp⟩
 
+/-- What the bodies of aggregations need, if `P` allows these. -/
+structure AcBodyOk (S : EnfflashCore.Sem V) (P : Allowed) (N : Names Efc.TVar V) : Prop where
+  /-- The simplified body that `keepVars` keeps has all the free variables. -/
+  keep : ∀ {f f' : Enf.TF} {φ φ' : UFormula S.voc}, P.body f = true → acOkF P f' = true →
+    (fv f).all (fv f').contains = true → (∀ x ∈ F.allVars f', x ∈ F.allVars f) →
+    formula N f = some φ → formula N f' = some φ' → φ.fv ⊆ φ'.fv
+
+omit hN in
+theorem bodyOk_none : AcBodyOk S none N := ⟨fun h => by simp [Allowed.body] at h⟩
+
+omit hN in
+/-- The body that `keepVars` gives, for a simplified body. -/
+theorem keepVars_good (hB : AcBodyOk S P N) {f f' : Enf.TF} {φ φ' : UFormula S.voc} (hb : P.body f = true)
+    (hf : acOkF P f = true) (h : formula N f = some φ) (h' : formula N f' = some φ') (he : Eqv φ φ')
+    (hf' : acOkF P f' = true) :
+    ∃ ψ, formula N (keepVars f f') = some ψ ∧ Eqv φ ψ ∧ φ.fv ⊆ ψ.fv ∧
+      (P.body (keepVars f f') && acOkF P (keepVars f f')) = true := by
+  unfold keepVars
+  split
+  · rename_i hk
+    rw [Bool.and_eq_true] at hk
+    have hs : ∀ x ∈ F.allVars f', x ∈ F.allVars f := fun x hx => by
+      have := List.all_eq_true.1 hk.2 x hx
+      obtain ⟨y, hy, he⟩ := List.any_eq_true.1 (by rw [List.contains_eq_any_beq] at this; exact this)
+      rw [tvar_beq (x := x) (y := y) he]
+      exact List.mem_eraseDups.1 hy
+    refine ⟨φ', h', he, hB.keep hb hf' hk.1 hs h h', ?_⟩
+    rw [Bool.and_eq_true]; refine ⟨?_, hf'⟩
+    cases P with
+    | none => cases hb
+    | some p => exact List.all_eq_true.2 fun x hx => List.all_eq_true.1 hb x (hs x hx)
+  · exact ⟨φ, h, Eqv.refl _, le_rfl, by rw [hb, hf]; rfl⟩
+
+variable (hB : AcBodyOk S P N)
+include hB
+
 mutual
-theorem acs_sound : ∀ (f : Enf.TF) (φ : UFormula S.voc), f.plain = true → formula N f = some φ →
-    ∃ φ', formula N (acSimplify f) = some φ' ∧ Eqv φ φ' ∧ (acSimplify f).plain = true
+theorem acs_soundP : ∀ (f : Enf.TF) (φ : UFormula S.voc), acOkF P f = true → formula N f = some φ →
+    ∃ φ', formula N (acSimplify f) = some φ' ∧ Eqv φ φ' ∧ acOkF P (acSimplify f) = true
   | .mk f u, φ, hp, h => by
-    simp only [acSimplify, formula, Efc.F.plain] at hp h ⊢
+    simp only [acSimplify, formula, acOkF] at hp h ⊢
     exact acsCore_sound f φ hp h
 
-theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), f.plain = true → form N f = some φ →
-    Good N φ (acSimplifyCore f)
+theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), acOkForm P f = true → form N f = some φ →
+    Good P N φ (acSimplifyCore f)
   | .TT, φ, _, h => by rw [acSimplifyCore]; exact ⟨φ, h, Eqv.refl _, rfl⟩
   | .FF, φ, _, h => by rw [acSimplifyCore]; exact ⟨φ, h, Eqv.refl _, rfl⟩
   | .eqConst _ _, φ, _, h => by rw [acSimplifyCore]; exact ⟨φ, h, Eqv.refl _, rfl⟩
   | .pred _ _, φ, _, h => by rw [acSimplifyCore]; exact ⟨φ, h, Eqv.refl _, rfl⟩
-  | .pred' .., _, hp, _ | .flet .., _, hp, _ | .flet' .., _, hp, _ | .agg .., _, hp, _ | .top .., _, hp, _ => by
-    simp [Efc.Form.plain] at hp
-  | .neg f, φ, hp, h => by
-    simp only [Efc.Form.plain] at hp
+  | .pred' .., _, hp, _ | .flet' .., _, hp, _ => by simp [acOkForm] at hp
+  | .agg y op t gs f, φ, hp, h => by
+    simp only [acOkForm, Bool.and_eq_true] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨φf, hφf, rfl⟩ := h
-    obtain ⟨φ', h', he, hp'⟩ := acs_sound f φf hp hφf
+    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φf hp.2 hφf
+    obtain ⟨ψ, hψ, heψ, hv, hpψ⟩ := keepVars_good hB hp.1 hp.2 hφf h' he hp'
+    rw [acSimplifyCore]
+    exact good_of (by simp [form, hψ]) (Eqv.agg _ _ _ _ hv heψ) (by rw [acOkForm]; exact hpψ)
+  | .top ys op ts gs f, φ, hp, h => by
+    simp only [acOkForm, Bool.and_eq_true] at hp
+    simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨φf, hφf, rfl⟩ := h
+    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φf hp.2 hφf
+    obtain ⟨ψ, hψ, heψ, hv, hpψ⟩ := keepVars_good hB hp.1 hp.2 hφf h' he hp'
+    rw [acSimplifyCore]
+    exact good_of (by simp [form, hψ]) (Eqv.agg _ _ _ _ hv heψ) (by rw [acOkForm]; exact hpψ)
+  | .flet r e vs f g, φ, hp, h => by
+    simp only [acOkForm, Bool.and_eq_true] at hp
+    simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨φf, hφf, φg, hφg, rfl⟩ := h
+    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φf hp.1.2 hφf
+    obtain ⟨ψ', hg', heg, hpg'⟩ := acs_soundP g φg hp.2 hφg
+    rw [acSimplifyCore]
+    exact good_of (by simp [form, h', hg']) (Eqv.letin _ _ (N.dom (.int 0)) he heg) (by simp [acOkForm, hp.1.1, hp', hpg'])
+  | .neg f, φ, hp, h => by
+    simp only [acOkForm] at hp
+    simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨φf, hφf, rfl⟩ := h
+    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φf hp hφf
     rcases f with ⟨g, u⟩
     cases g
     case neg f2 =>
-      simp only [Efc.F.plain, Efc.Form.plain] at hp
+      simp only [acOkF, acOkForm] at hp
       simp only [formula, form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hφf
       obtain ⟨φ2, hφ2, rfl⟩ := hφf
-      obtain ⟨φ'', h'', he'', hp''⟩ := acs_sound f2 φ2 hp hφ2
+      obtain ⟨φ'', h'', he'', hp''⟩ := acs_soundP f2 φ2 hp hφ2
       rw [acSimplifyCore]
       exact good_iff (formula_of_form h'') (fun σ v i => by simp only [UFormula.sat, not_not]; exact he''.1 σ v i)
-        he''.2 (plain_of_form hp'')
+        he''.2 (acOk_of_form hp'')
     all_goals
       rw [acSimplifyCore]
       generalize (acSimplify (.mk _ u) : Enf.TF) = f' at h' hp' ⊢
-      simp (disch := assumption) only [unpr'_plain]
+      simp (disch := assumption) only [unpr'_ok]
       split
       · rename_i heq; cases arg_TT h' heq
         exact good_FF fun σ v i hs => hs (he.top_sat σ v i)
       · rename_i heq; cases arg_FF h' heq
         exact good_TT fun σ v i => he.bot_sat σ v i
-      · exact good_of (by simp [form, h']) he.neg (by simpa [Efc.Form.plain] using hp')
+      · exact good_of (by simp [form, h']) he.neg (by simpa [acOkForm] using hp')
     all_goals (intro _ _ h; cases h)
   | .and s fs, φ, hp, h => by
-    simp only [Efc.Form.plain] at hp
+    simp only [acOkForm] at hp
     exact and_good hN s fs h (acsList_sound fs hp (conj_iff fs h).1)
   | .or s fs, φ, hp, h => by
-    simp only [Efc.Form.plain] at hp
+    simp only [acOkForm] at hp
     exact or_good hN s fs h (acsList_sound fs hp (disj_iff fs h).1)
   | .imp s f g, φ, hp, h => by
-    simp only [Efc.Form.plain, Bool.and_eq_true] at hp
+    simp only [acOkForm, Bool.and_eq_true] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨φf, hφf, φg, hφg, rfl⟩ := h
-    obtain ⟨φ', h', he, hp'⟩ := acs_sound f φf hp.1 hφf
-    obtain ⟨ψ', hg', heg, hpg'⟩ := acs_sound g φg hp.2 hφg
+    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φf hp.1 hφf
+    obtain ⟨ψ', hg', heg, hpg'⟩ := acs_soundP g φg hp.2 hφg
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
     generalize acSimplify g = g' at hg' hpg' ⊢
-    simp (disch := assumption) only [unpr'_plain]
+    simp (disch := assumption) only [unpr'_ok]
     split
     · rename_i heq; cases arg_FF h' heq
       exact good_TT fun σ v i hs => he.bot_sat σ v i hs.1
@@ -277,67 +376,67 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
       exact good_FF fun σ v i hs => hs ⟨he.top_sat σ v i, heg.bot_sat σ v i⟩
     · have heq : f'.form = .TT := by assumption
       cases arg_TT h' heq
-      refine good_iff (formula_of_form hg') (fun σ v i => ?_) ?_ (plain_of_form hpg')
+      refine good_iff (formula_of_form hg') (fun σ v i => ?_) ?_ (acOk_of_form hpg')
       · simp only [UFormula.imp, UFormula.sat, not_and, not_not]
         rw [heg.1 σ v i]; exact ⟨fun h _ => h, fun h => h (he.top_sat σ v i)⟩
       · exact heg.2.trans Set.subset_union_right
     · have heq : g'.form = .FF := by assumption
       cases arg_FF hg' heq
-      refine good_iff (φ' := .neg φ') (by simp [form, h']) (fun σ v i => ?_) ?_ (by simpa [Efc.Form.plain] using hp')
+      refine good_iff (φ' := .neg φ') (by simp [form, h']) (fun σ v i => ?_) ?_ (by simpa [acOkForm] using hp')
       · simp only [UFormula.imp, UFormula.sat, not_and, not_not]
         rw [he.1 σ v i]; exact ⟨fun h h' => (h h').elim, fun h h' => (heg.bot_sat σ v i (h h')).elim⟩
       · exact he.2.trans Set.subset_union_left
-    · exact good_of (by simp [form, h', hg']) (he.imp heg) (by simp [Efc.Form.plain, hp', hpg'])
+    · exact good_of (by simp [form, h', hg']) (he.imp heg) (by simp [acOkForm, hp', hpg'])
   | .exists x f, φ, hp, h => by
-    simp only [Efc.Form.plain] at hp
+    simp only [acOkForm] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨φf, hφf, rfl⟩ := h
-    obtain ⟨φ', h', he, hp'⟩ := acs_sound f φf hp hφf
+    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φf hp hφf
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
-    simp (disch := assumption) only [unpr'_plain]
+    simp (disch := assumption) only [unpr'_ok]
     split
     · rename_i heq; cases arg_TT h' heq
       exact good_TT fun σ v i => ⟨N.dom (.int 0), he.top_sat _ _ _⟩
     · rename_i heq; cases arg_FF h' heq
       exact good_FF fun σ v i ⟨d, hd⟩ => he.bot_sat _ _ _ hd
-    · exact good_of (by simp [form, h']) (he.ex _) (by simpa [Efc.Form.plain] using hp')
+    · exact good_of (by simp [form, h']) (he.ex _) (by simpa [acOkForm] using hp')
   | .forall x f, φ, hp, h => by
-    simp only [Efc.Form.plain] at hp
+    simp only [acOkForm] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨φf, hφf, rfl⟩ := h
-    obtain ⟨φ', h', he, hp'⟩ := acs_sound f φf hp hφf
+    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φf hp hφf
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
-    simp (disch := assumption) only [unpr'_plain]
+    simp (disch := assumption) only [unpr'_ok]
     split
     · rename_i heq; cases arg_TT h' heq
       exact good_TT fun σ v i ⟨d, hd⟩ => hd (he.top_sat _ _ _)
     · rename_i heq; cases arg_FF h' heq
       exact good_FF fun σ v i hs => hs ⟨N.dom (.int 0), he.bot_sat _ _ _⟩
-    · exact good_of (by simp [form, h']) (he.all _) (by simpa [Efc.Form.plain] using hp')
+    · exact good_of (by simp [form, h']) (he.all _) (by simpa [acOkForm] using hp')
   | .prev i f, φ, hp, h => by
-    simp only [Efc.Form.plain] at hp
+    simp only [acOkForm] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨I, hI, φf, hφf, rfl⟩ := h
-    obtain ⟨φ', h', he, hp'⟩ := acs_sound f φf hp hφf
+    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φf hp hφf
     rw [acSimplifyCore]
-    exact good_of (by simp [form, hI, h']) (he.prev I) (by simpa [Efc.Form.plain] using hp')
+    exact good_of (by simp [form, hI, h']) (he.prev I) (by simpa [acOkForm] using hp')
   | .next i f, φ, hp, h => by
-    simp only [Efc.Form.plain] at hp
+    simp only [acOkForm] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨I, hI, φf, hφf, rfl⟩ := h
-    obtain ⟨φ', h', he, hp'⟩ := acs_sound f φf hp hφf
+    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φf hp hφf
     rw [acSimplifyCore]
-    exact good_of (by simp [form, hI, h']) (he.next I) (by simpa [Efc.Form.plain] using hp')
+    exact good_of (by simp [form, hI, h']) (he.next I) (by simpa [acOkForm] using hp')
   | .once i f, φ, hp, h => by
-    simp only [Efc.Form.plain] at hp
+    simp only [acOkForm] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨I, hI, φf, hφf, rfl⟩ := h
-    obtain ⟨φ', h', he, hp'⟩ := acs_sound f φf hp hφf
+    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φf hp hφf
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
-    simp (disch := assumption) only [unpr'_plain]
+    simp (disch := assumption) only [unpr'_ok]
     split
     · rename_i heq; cases arg_FF h' heq
       exact good_FF (once_false he.bot_sat)
@@ -345,16 +444,16 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
       split
       · rename_i hz
         exact good_TT (once_true ((interval_hasZero hI).1 hz) he.top_sat)
-      · exact good_of (by simp [form, hI, h']) (he.once I) (by simpa [Efc.Form.plain] using hp')
-    · exact good_of (by simp [form, hI, h']) (he.once I) (by simpa [Efc.Form.plain] using hp')
+      · exact good_of (by simp [form, hI, h']) (he.once I) (by simpa [acOkForm] using hp')
+    · exact good_of (by simp [form, hI, h']) (he.once I) (by simpa [acOkForm] using hp')
   | .eventually i f, φ, hp, h => by
-    simp only [Efc.Form.plain] at hp
+    simp only [acOkForm] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨I, hI, φf, hφf, rfl⟩ := h
-    obtain ⟨φ', h', he, hp'⟩ := acs_sound f φf hp hφf
+    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φf hp hφf
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
-    simp (disch := assumption) only [unpr'_plain]
+    simp (disch := assumption) only [unpr'_ok]
     split
     · rename_i heq; cases arg_FF h' heq
       exact good_FF (ev_false he.bot_sat)
@@ -362,54 +461,54 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
       split
       · rename_i hz
         exact good_TT (ev_true ((interval_hasZero hI).1 hz) he.top_sat)
-      · exact good_of (by simp [form, hI, h']) (he.eventually I) (by simpa [Efc.Form.plain] using hp')
-    · exact good_of (by simp [form, hI, h']) (he.eventually I) (by simpa [Efc.Form.plain] using hp')
+      · exact good_of (by simp [form, hI, h']) (he.eventually I) (by simpa [acOkForm] using hp')
+    · exact good_of (by simp [form, hI, h']) (he.eventually I) (by simpa [acOkForm] using hp')
   | .historically i f, φ, hp, h => by
-    simp only [Efc.Form.plain] at hp
+    simp only [acOkForm] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨I, hI, φf, hφf, rfl⟩ := h
-    obtain ⟨φ', h', he, hp'⟩ := acs_sound f φf hp hφf
+    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φf hp hφf
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
-    simp (disch := assumption) only [unpr'_plain]
+    simp (disch := assumption) only [unpr'_ok]
     split
     · rename_i heq; cases arg_FF h' heq
       split
       · rename_i hz
         exact good_FF fun σ v i hs => hs (once_true (φ := .neg φf) ((interval_hasZero hI).1 hz)
           (fun σ v i => he.bot_sat σ v i) σ v i)
-      · exact good_of (by simp [form, hI, h']) (he.historically I) (by simpa [Efc.Form.plain] using hp')
+      · exact good_of (by simp [form, hI, h']) (he.historically I) (by simpa [acOkForm] using hp')
     · rename_i heq; cases arg_TT h' heq
       exact good_TT fun σ v i => once_false (φ := .neg φf) (fun σ v i hn => hn (he.top_sat σ v i)) σ v i
-    · exact good_of (by simp [form, hI, h']) (he.historically I) (by simpa [Efc.Form.plain] using hp')
+    · exact good_of (by simp [form, hI, h']) (he.historically I) (by simpa [acOkForm] using hp')
   | .always i f, φ, hp, h => by
-    simp only [Efc.Form.plain] at hp
+    simp only [acOkForm] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨I, hI, φf, hφf, rfl⟩ := h
-    obtain ⟨φ', h', he, hp'⟩ := acs_sound f φf hp hφf
+    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φf hp hφf
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
-    simp (disch := assumption) only [unpr'_plain]
+    simp (disch := assumption) only [unpr'_ok]
     split
     · rename_i heq; cases arg_FF h' heq
       split
       · rename_i hz
         exact good_FF fun σ v i hs => hs (ev_true (φ := .neg φf) ((interval_hasZero hI).1 hz)
           (fun σ v i => he.bot_sat σ v i) σ v i)
-      · exact good_of (by simp [form, hI, h']) (he.alwaysI I) (by simpa [Efc.Form.plain] using hp')
+      · exact good_of (by simp [form, hI, h']) (he.alwaysI I) (by simpa [acOkForm] using hp')
     · rename_i heq; cases arg_TT h' heq
       exact good_TT fun σ v i => ev_false (φ := .neg φf) (fun σ v i hn => hn (he.top_sat σ v i)) σ v i
-    · exact good_of (by simp [form, hI, h']) (he.alwaysI I) (by simpa [Efc.Form.plain] using hp')
+    · exact good_of (by simp [form, hI, h']) (he.alwaysI I) (by simpa [acOkForm] using hp')
   | .since s i f g, φ, hp, h => by
-    simp only [Efc.Form.plain, Bool.and_eq_true] at hp
+    simp only [acOkForm, Bool.and_eq_true] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨I, hI, φf, hφf, φg, hφg, rfl⟩ := h
-    obtain ⟨φ', h', he, hp'⟩ := acs_sound f φf hp.1 hφf
-    obtain ⟨ψ', hg', heg, hpg'⟩ := acs_sound g φg hp.2 hφg
+    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φf hp.1 hφf
+    obtain ⟨ψ', hg', heg, hpg'⟩ := acs_soundP g φg hp.2 hφg
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
     generalize acSimplify g = g' at hg' hpg' ⊢
-    simp (disch := assumption) only [unpr'_plain]
+    simp (disch := assumption) only [unpr'_ok]
     split
     · rename_i heq; cases arg_FF hg' heq
       exact good_FF (since_false heg.bot_sat)
@@ -418,7 +517,7 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
       split
       · rename_i hz
         refine good_iff (formula_of_form hg') (fun σ v i => ?_) (heg.2.trans Set.subset_union_right)
-          (plain_of_form hpg')
+          (acOk_of_form hpg')
         rw [since_now he.bot_sat, heg.1 σ v i]
         exact ⟨fun h => ⟨(interval_hasZero hI).1 hz, h⟩, fun h => h.2⟩
       · rename_i hz
@@ -430,21 +529,21 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
       · rename_i hz
         exact good_TT fun σ v i => ⟨i, le_rfl, by simpa using (interval_hasZero hI).1 hz, heg.top_sat σ v i,
           fun k _ _ => he.top_sat σ v k⟩
-      · exact good_of (by simp [form, hI, hg', UFormula.once]) (he.since I heg) (by simpa [Efc.Form.plain] using hpg')
+      · exact good_of (by simp [form, hI, hg', UFormula.once]) (he.since I heg) (by simpa [acOkForm] using hpg')
     · have heq : f'.form = .TT := by assumption
       cases arg_TT h' heq
-      exact good_of (by simp [form, hI, hg', UFormula.once]) (he.since I heg) (by simpa [Efc.Form.plain] using hpg')
-    · exact good_of (by simp [form, hI, h', hg']) (he.since I heg) (by simp [Efc.Form.plain, hp', hpg'])
+      exact good_of (by simp [form, hI, hg', UFormula.once]) (he.since I heg) (by simpa [acOkForm] using hpg')
+    · exact good_of (by simp [form, hI, h', hg']) (he.since I heg) (by simp [acOkForm, hp', hpg'])
   | .until s i f g, φ, hp, h => by
-    simp only [Efc.Form.plain, Bool.and_eq_true] at hp
+    simp only [acOkForm, Bool.and_eq_true] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨I, hI, φf, hφf, φg, hφg, rfl⟩ := h
-    obtain ⟨φ', h', he, hp'⟩ := acs_sound f φf hp.1 hφf
-    obtain ⟨ψ', hg', heg, hpg'⟩ := acs_sound g φg hp.2 hφg
+    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φf hp.1 hφf
+    obtain ⟨ψ', hg', heg, hpg'⟩ := acs_soundP g φg hp.2 hφg
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
     generalize acSimplify g = g' at hg' hpg' ⊢
-    simp (disch := assumption) only [unpr'_plain]
+    simp (disch := assumption) only [unpr'_ok]
     split
     · rename_i heq; cases arg_FF hg' heq
       exact good_FF (until_false heg.bot_sat)
@@ -453,7 +552,7 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
       split
       · rename_i hz
         refine good_iff (formula_of_form hg') (fun σ v i => ?_) (heg.2.trans Set.subset_union_right)
-          (plain_of_form hpg')
+          (acOk_of_form hpg')
         rw [until_now he.bot_sat, heg.1 σ v i]
         exact ⟨fun h => ⟨(interval_hasZero hI).1 hz, h⟩, fun h => h.2⟩
       · rename_i hz
@@ -465,45 +564,53 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
       · rename_i hz
         exact good_TT fun σ v i => ⟨i, le_rfl, by simpa using (interval_hasZero hI).1 hz, heg.top_sat σ v i,
           fun k _ _ => he.top_sat σ v k⟩
-      · exact good_of (by simp [form, hI, hg', UFormula.eventually]) (he.«until» I heg) (by simpa [Efc.Form.plain] using hpg')
+      · exact good_of (by simp [form, hI, hg', UFormula.eventually]) (he.«until» I heg) (by simpa [acOkForm] using hpg')
     · have heq : f'.form = .TT := by assumption
       cases arg_TT h' heq
-      exact good_of (by simp [form, hI, hg', UFormula.eventually]) (he.«until» I heg) (by simpa [Efc.Form.plain] using hpg')
-    · exact good_of (by simp [form, hI, h', hg']) (he.«until» I heg) (by simp [Efc.Form.plain, hp', hpg'])
+      exact good_of (by simp [form, hI, hg', UFormula.eventually]) (he.«until» I heg) (by simpa [acOkForm] using hpg')
+    · exact good_of (by simp [form, hI, h', hg']) (he.«until» I heg) (by simp [acOkForm, hp', hpg'])
   | .type f ty, φ, hp, h => by
-    simp only [Efc.Form.plain] at hp
+    simp only [acOkForm] at hp
     simp only [form] at h
-    obtain ⟨φ', h', he, hp'⟩ := acs_sound f φ hp h
+    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φ hp h
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
-    simp (disch := assumption) only [unpr'_plain]
+    simp (disch := assumption) only [unpr'_ok]
     split
     · rename_i heq; cases arg_FF h' heq; exact good_FF he.bot_sat
     · rename_i heq; cases arg_TT h' heq; exact good_TT he.top_sat
-    · exact good_of (by simpa [form] using h') he (by simpa [Efc.Form.plain] using hp')
+    · exact good_of (by simpa [form] using h') he (by simpa [acOkForm] using hp')
   | .label l f, φ, hp, h => by
-    simp only [Efc.Form.plain] at hp
+    simp only [acOkForm] at hp
     simp only [form] at h
-    obtain ⟨φ', h', he, hp'⟩ := acs_sound f φ hp h
+    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φ hp h
     rw [acSimplifyCore]
     generalize acSimplify f = f' at h' hp' ⊢
-    simp (disch := assumption) only [unpr'_plain]
+    simp (disch := assumption) only [unpr'_ok]
     split
     · rename_i heq; cases arg_FF h' heq; exact good_FF he.bot_sat
     · rename_i heq; cases arg_TT h' heq; exact good_TT he.top_sat
-    · exact good_of (by simpa [form] using h') he (by simpa [Efc.Form.plain] using hp')
+    · exact good_of (by simpa [form] using h') he (by simpa [acOkForm] using hp')
 
-theorem acsList_sound : ∀ (fs : List Enf.TF), Efc.F.plainList fs = true → (∀ f ∈ fs, Tr (S := S) N f) →
-    List.Forall₂ (fun f g => Sim (S := S) N f g ∧ g.plain = true) fs (acSimplifyList fs)
+theorem acsList_sound : ∀ (fs : List Enf.TF), acOkL P fs = true → (∀ f ∈ fs, Tr (S := S) N f) →
+    List.Forall₂ (fun f g => Sim (S := S) N f g ∧ acOkF P g = true) fs (acSimplifyList fs)
   | [], _, _ => by rw [acSimplifyList]; exact .nil
   | f :: fs, hp, htr => by
-    simp only [Efc.F.plainList, Bool.and_eq_true] at hp
+    simp only [acOkL, Bool.and_eq_true] at hp
     rw [acSimplifyList]
     obtain ⟨φ, hφ⟩ := htr f (.head _)
-    obtain ⟨φ', h', he, hp'⟩ := acs_sound f φ hp.1 hφ
+    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φ hp.1 hφ
     exact .cons ⟨sim_of_eqv hN hφ h' he, hp'⟩ (acsList_sound fs hp.2 fun g hg => htr g (.tail _ hg))
 end
 
+omit hB in
+/-- **`acSimplify` keeps the meaning of a plain formula**, and gives one. -/
+theorem acs_sound (f : Enf.TF) (φ : UFormula S.voc) (hp : f.plain = true) (h : formula N f = some φ) :
+    ∃ φ', formula N (acSimplify f) = some φ' ∧ Eqv φ φ' ∧ (acSimplify f).plain = true := by
+  have := acs_soundP hN (P := none) bodyOk_none f φ (by rw [acOkF_none]; exact hp) h
+  simpa only [acOkF_none] using this
+
+omit hB in
 /-- `acSimplify` keeps the meaning of a plain formula, and its free variables shrink. -/
 theorem acSimplify_sound {f : Enf.TF} (hp : f.plain = true) (htr : Tr (S := S) N f) :
     Sim (S := S) N f (acSimplify f) ∧ (acSimplify f).plain = true := by

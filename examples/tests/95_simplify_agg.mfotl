@@ -1,0 +1,1 @@
+ALWAYS (FORALL x. P(x) IMPLIES (EXISTS n. n <- CNT(z; ; A(z) AND (A(z) OR D(z, y)))))

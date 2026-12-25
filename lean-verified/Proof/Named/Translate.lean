@@ -7,6 +7,7 @@ import Proof.Named.Rename
 import Proof.Named.Items
 
 namespace EnfflashVerified.Named
+open Efc (items itemsF itemsL)
 open Paper Aeneas Aeneas.Std EnfflashCore
 open Classical
 

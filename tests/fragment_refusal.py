@@ -27,6 +27,9 @@ with tempfile.NamedTemporaryFile('w', suffix='.log') as log:
     r = run(F, SIG, log.name, '--unverified')
     check(r.returncode == 0 and '[Enforcer]' in r.stdout, '--unverified: it runs')
     check('warning: not in the verified fragment' in r.stderr and 'no theorem covers' in r.stderr, '--unverified: the warning')
+    # As written, CNT counts all values of y; y must not vanish by simplifying before the check of the variables
+    r = run('examples/tests/95_simplify_agg.mfotl', 'examples/tests/simplify.sig', 'examples/tests/simplify.log')
+    check(r.returncode == 1 and r.stdout == '' and 'not enforceable' in r.stderr, 'a variable without a guard, in a part of an aggregation that is redundant: refused')
     r = run(*IN, log.name)
     check(r.returncode == 0 and '[Enforcer]' in r.stdout and 'warning' not in r.stderr, 'in the fragment: it runs, no warning')
 sys.exit(0 if ok else 1)

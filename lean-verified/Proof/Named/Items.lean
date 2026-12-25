@@ -1,40 +1,17 @@
 /-
-  **What the meaning of a formula reads of its names** (`items`): the events with their numbers of
+  **What the meaning of a formula reads of its names** (`Efc.items`): the events with their numbers of
   arguments, the lets with their numbers of parameters, the functions and operators.  (The second
   argument of `pred'`, which has no part in the meaning, is left out.)  α-equivalent formulas have
   the same (`alpha_items`), so the formula given and its typed copy have (`front_items`), and they
   are among the names and uses that the compiler's checks go through.
 -/
-import Efc.Rename
-import Efc.Normalize
+import Efc.First
 import Mathlib.Data.Nat.Notation
 
 namespace EnfflashVerified.Named
 open Efc
 
-inductive Item where
-  | ev (e : String) (n : ℕ)
-  | letd (e : String) (n : ℕ)
-  | use (u : Use)
-
-mutual
-def items {ν ι : Type} : F ν ι → List Item
-  | .mk f _ => itemsF f
-def itemsF {ν ι : Type} : Form ν ι → List Item
-  | .TT | .FF => []
-  | .eqConst t _ => (Term.uses t).map .use
-  | .pred e ts | .pred' e ts _ => .ev e ts.length :: (Term.usesL ts).map .use
-  | .flet e _ ps f g | .flet' e _ ps f g => .letd e ps.length :: (items f ++ items g)
-  | .agg _ op t _ f => .use (.agg op) :: ((Term.uses t).map .use ++ items f)
-  | .top ys op ts _ f => .use (.top op ts.length ys.length) :: ((Term.usesL ts).map .use ++ items f)
-  | .neg f | .prev _ f | .next _ f | .once _ f | .eventually _ f | .historically _ f
-  | .always _ f | .type f _ | .label _ f | .exists _ f | .forall _ f => items f
-  | .and _ fs | .or _ fs => itemsL fs
-  | .imp _ f g | .since _ _ f g | .until _ _ f g => items f ++ items g
-def itemsL {ν ι : Type} : List (F ν ι) → List Item
-  | [] => []
-  | f :: fs => items f ++ itemsL fs
-end
+abbrev Item := Efc.Item
 
 section
 variable {ν : Type} [VarLike ν]

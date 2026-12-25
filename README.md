@@ -23,7 +23,10 @@ with [Aeneas](https://github.com/AeneasVerif/aeneas)) are proved correct togethe
 policy that the compiler accepts, the engine's output is a prefix of a trace that satisfies the
 policy at every time-point (`lean-verified/`, statement in `lean-verified/Spec/Enforces.lean`).
 A policy outside the verified fragment is refused; `--unverified` runs it anyway, with a warning,
-and no theorem covers that run.
+and no theorem covers that run. The theorem has limits. It holds for the time-points the engine
+answers: it says nothing about crashes or runs that never end, nor that the engine changes no
+more than needed. The formula and log parsers, the Rust code around the engine (log reading,
+printing, `--state`) and the user's Python functions are trusted, not proved.
 
 ## Install
 

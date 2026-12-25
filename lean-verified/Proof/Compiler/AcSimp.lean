@@ -10,6 +10,52 @@ open Paper Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
+/-! ## The formulas simplified -/
+
+/-- Which formulas: `none` for plain ones; `some p` for those that may also have lets and
+    aggregations, the variables of each aggregation's body being among those of `p`. -/
+abbrev Allowed := Option (Efc.TVar → Bool)
+
+/-- An aggregation of this body is allowed. -/
+def Allowed.body : Allowed → Enf.TF → Bool
+  | none, _ => false
+  | some p, f => (Efc.F.allVars f).all p
+
+mutual
+/-- `f` is a formula without instances (`pred'`, `flet'`) that `P` allows. -/
+def acOkF (P : Allowed) : Enf.TF → Bool
+  | .mk f _ => acOkForm P f
+def acOkForm (P : Allowed) : Efc.Form Efc.TVar Unit → Bool
+  | .TT | .FF | .eqConst .. | .pred .. => true
+  | .pred' .. | .flet' .. => false
+  | .flet _ _ _ f g => P.isSome && acOkF P f && acOkF P g
+  | .agg _ _ _ _ f | .top _ _ _ _ f => P.body f && acOkF P f
+  | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f | .once _ f | .eventually _ f
+  | .historically _ f | .always _ f | .type f _ | .label _ f => acOkF P f
+  | .and _ fs | .or _ fs => acOkL P fs
+  | .imp _ f g | .since _ _ f g | .until _ _ f g => acOkF P f && acOkF P g
+def acOkL (P : Allowed) : List Enf.TF → Bool
+  | [] => true
+  | f :: fs => acOkF P f && acOkL P fs
+end
+
+mutual
+theorem acOkF_none : ∀ f : Enf.TF, acOkF none f = f.plain
+  | .mk f _ => by rw [acOkF, Efc.F.plain]; exact acOkForm_none f
+theorem acOkForm_none : ∀ f : Efc.Form Efc.TVar Unit, acOkForm none f = f.plain
+  | .TT | .FF | .eqConst .. | .pred .. | .pred' .. | .flet' .. => rfl
+  | .flet .. | .agg .. | .top .. => by simp [acOkForm, Efc.Form.plain, Allowed.body]
+  | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f | .once _ f | .eventually _ f
+  | .historically _ f | .always _ f | .type f _ | .label _ f => by rw [acOkForm, Efc.Form.plain, acOkF_none f]
+  | .and _ fs | .or _ fs => by rw [acOkForm, Efc.Form.plain, acOkL_none fs]
+  | .imp _ f g | .since _ _ f g | .until _ _ f g => by rw [acOkForm, Efc.Form.plain, acOkF_none f, acOkF_none g]
+theorem acOkL_none : ∀ fs : List Enf.TF, acOkL none fs = Efc.F.plainList fs
+  | [] => rfl
+  | f :: fs => by rw [acOkL, Efc.F.plainList, acOkF_none f, acOkL_none fs]
+end
+
+variable {P : Allowed}
+
 /-! ## Compiler formulas, read through their translation -/
 
 /-- The formula `f` holds. -/
@@ -138,6 +184,13 @@ theorem tvar_beq {x y : Efc.TVar} (h : (x == y) = true) : x = y := by
   simp only [Bool.and_eq_true, beq_iff_eq] at h
   exact Prod.ext h.1 h.2
 
+theorem tvars_beq : ∀ {xs ys : List Efc.TVar}, (xs == ys) = true → xs = ys
+  | [], [], _ => rfl
+  | x :: xs, y :: ys, h => by
+    simp only [List.cons_beq_cons, Bool.and_eq_true] at h
+    rw [tvar_beq h.1, tvars_beq h.2]
+  | [], _ :: _, h | _ :: _, [], h => by simp at h
+
 /-- Constants equal for `==` have the same value (floats compare by their bits). -/
 def DomOk (N : Names Efc.TVar V) : Prop := ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b
 
@@ -188,13 +241,13 @@ theorem conj_congr : ∀ {fs gs : List Enf.TF}, List.Forall₂ (fun f g => formu
   | _ :: _ :: _, [_], .cons _ h => by cases h
 
 mutual
-theorem formula_beq : ∀ (f g : Enf.TF), Efc.F.beq f g = true → f.plain = true →
+theorem formula_beqP : ∀ (f g : Enf.TF), Efc.F.beq f g = true → acOkF P f = true →
     formula (S := S) N f = formula N g
   | .mk f _, .mk g _, h, hp => by
     simp only [Efc.F.beq, Bool.and_eq_true] at h
     simp only [formula]; exact form_beq f g h.1 hp
 
-theorem form_beq : ∀ (f g : Efc.Form Efc.TVar Unit), Efc.Form.beq f g = true → Efc.Form.plain f = true →
+theorem form_beq : ∀ (f g : Efc.Form Efc.TVar Unit), Efc.Form.beq f g = true → acOkForm P f = true →
     form (S := S) N f = form N g
   | .TT, g, h, _ => by cases g <;> simp_all [Efc.Form.beq]
   | .FF, g, h, _ => by cases g <;> simp_all [Efc.Form.beq]
@@ -213,101 +266,112 @@ theorem form_beq : ∀ (f g : Efc.Form Efc.TVar Unit), Efc.Form.beq f g = true �
     simp only [form, terms_beq' hN h]
   | .neg f, g, h, hp => by
     cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true] at h
-    simp only [Efc.Form.plain] at hp
-    simp only [form, formula_beq f _ h hp]
+    simp only [acOkForm] at hp
+    simp only [form, formula_beqP f _ h hp]
   | .and s fs, g, h, hp => by
     cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨rfl, h⟩ := h
-    simp only [Efc.Form.plain] at hp
+    simp only [acOkForm] at hp
     simp only [form, (conj_congr hN (list_beq fs _ h hp)).1]
   | .or s fs, g, h, hp => by
     cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨rfl, h⟩ := h
-    simp only [Efc.Form.plain] at hp
+    simp only [acOkForm] at hp
     simp only [form, (conj_congr hN (list_beq fs _ h hp)).2]
   | .imp s f1 f2, g, h, hp => by
     cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨⟨-, h1⟩, h2⟩ := h
-    simp only [Efc.Form.plain, Bool.and_eq_true] at hp
-    simp only [form, formula_beq f1 _ h1 hp.1, formula_beq f2 _ h2 hp.2]
+    simp only [acOkForm, Bool.and_eq_true] at hp
+    simp only [form, formula_beqP f1 _ h1 hp.1, formula_beqP f2 _ h2 hp.2]
   | .exists x f, g, h, hp => by
     cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true] at h
     obtain ⟨hx, h⟩ := h
-    simp only [Efc.Form.plain] at hp
-    simp only [form, tvar_beq hx, formula_beq f _ h hp]
+    simp only [acOkForm] at hp
+    simp only [form, tvar_beq hx, formula_beqP f _ h hp]
   | .forall x f, g, h, hp => by
     cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true] at h
     obtain ⟨hx, h⟩ := h
-    simp only [Efc.Form.plain] at hp
-    simp only [form, tvar_beq hx, formula_beq f _ h hp]
+    simp only [acOkForm] at hp
+    simp only [form, tvar_beq hx, formula_beqP f _ h hp]
   | .prev i f, g, h, hp => by
     cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨rfl, h⟩ := h
-    simp only [Efc.Form.plain] at hp
-    simp only [form, formula_beq f _ h hp]
+    simp only [acOkForm] at hp
+    simp only [form, formula_beqP f _ h hp]
   | .next i f, g, h, hp => by
     cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨rfl, h⟩ := h
-    simp only [Efc.Form.plain] at hp
-    simp only [form, formula_beq f _ h hp]
+    simp only [acOkForm] at hp
+    simp only [form, formula_beqP f _ h hp]
   | .once i f, g, h, hp => by
     cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨rfl, h⟩ := h
-    simp only [Efc.Form.plain] at hp
-    simp only [form, formula_beq f _ h hp]
+    simp only [acOkForm] at hp
+    simp only [form, formula_beqP f _ h hp]
   | .eventually i f, g, h, hp => by
     cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨rfl, h⟩ := h
-    simp only [Efc.Form.plain] at hp
-    simp only [form, formula_beq f _ h hp]
+    simp only [acOkForm] at hp
+    simp only [form, formula_beqP f _ h hp]
   | .historically i f, g, h, hp => by
     cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨rfl, h⟩ := h
-    simp only [Efc.Form.plain] at hp
-    simp only [form, formula_beq f _ h hp]
+    simp only [acOkForm] at hp
+    simp only [form, formula_beqP f _ h hp]
   | .always i f, g, h, hp => by
     cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨rfl, h⟩ := h
-    simp only [Efc.Form.plain] at hp
-    simp only [form, formula_beq f _ h hp]
+    simp only [acOkForm] at hp
+    simp only [form, formula_beqP f _ h hp]
   | .since s i f1 f2, g, h, hp => by
     cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨⟨⟨-, rfl⟩, h1⟩, h2⟩ := h
-    simp only [Efc.Form.plain, Bool.and_eq_true] at hp
-    simp only [form, formula_beq f1 _ h1 hp.1, formula_beq f2 _ h2 hp.2]
+    simp only [acOkForm, Bool.and_eq_true] at hp
+    simp only [form, formula_beqP f1 _ h1 hp.1, formula_beqP f2 _ h2 hp.2]
   | .until s i f1 f2, g, h, hp => by
     cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨⟨⟨-, rfl⟩, h1⟩, h2⟩ := h
-    simp only [Efc.Form.plain, Bool.and_eq_true] at hp
-    simp only [form, formula_beq f1 _ h1 hp.1, formula_beq f2 _ h2 hp.2]
+    simp only [acOkForm, Bool.and_eq_true] at hp
+    simp only [form, formula_beqP f1 _ h1 hp.1, formula_beqP f2 _ h2 hp.2]
   | .type f _, g, h, hp => by
     cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true] at h
-    simp only [Efc.Form.plain] at hp
-    simp only [form, formula_beq f _ h.1 hp]
+    simp only [acOkForm] at hp
+    simp only [form, formula_beqP f _ h.1 hp]
   | .label _ f, g, h, hp => by
     cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true] at h
-    simp only [Efc.Form.plain] at hp
-    simp only [form, formula_beq f _ h.2 hp]
-  | .agg .., _, _, hp | .top .., _, _, hp | .flet .., _, _, hp | .flet' .., _, _, hp => by
-    simp [Efc.Form.plain] at hp
+    simp only [acOkForm] at hp
+    simp only [form, formula_beqP f _ h.2 hp]
+  | .agg s op x y b, g, h, hp => by
+    cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨⟨⟨hs, rfl⟩, hx⟩, hy⟩, hb⟩ := h
+    simp only [acOkForm, Bool.and_eq_true] at hp
+    simp only [form, hs, hy, term_beq hN _ _ hx, formula_beqP b _ hb hp.2]
+  | .top s op x y b, g, h, hp => by
+    cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨⟨⟨hs, rfl⟩, hx⟩, hy⟩, hb⟩ := h
+    simp only [acOkForm, Bool.and_eq_true] at hp
+    simp only [form, hs, hy, terms_beq' hN hx, formula_beqP b _ hb hp.2]
+  | .flet r e vs a b, g, h, hp => by
+    cases g <;> simp only [Efc.Form.beq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨⟨⟨rfl, -⟩, hv⟩, ha⟩, hb⟩ := h
+    simp only [acOkForm, Bool.and_eq_true] at hp
+    simp only [form, hv, formula_beqP a _ ha hp.1.2, formula_beqP b _ hb hp.2]
+  | .flet' .., _, _, hp => by simp [acOkForm] at hp
 
-theorem list_beq : ∀ (fs gs : List Enf.TF), Efc.listBeq fs gs = true → Efc.F.plainList fs = true →
+theorem list_beq : ∀ (fs gs : List Enf.TF), Efc.listBeq fs gs = true → acOkL P fs = true →
     List.Forall₂ (fun f g => formula (S := S) N f = formula N g) fs gs
   | [], [], _, _ => .nil
   | f :: fs, g :: gs, h, hp => by
     simp only [Efc.listBeq, Bool.and_eq_true] at h
-    simp only [Efc.F.plainList, Bool.and_eq_true] at hp
-    exact .cons (formula_beq f g h.1 hp.1) (list_beq fs gs h.2 hp.2)
+    simp only [acOkL, Bool.and_eq_true] at hp
+    exact .cons (formula_beqP f g h.1 hp.1) (list_beq fs gs h.2 hp.2)
   | [], _ :: _, h, _ | _ :: _, [], h, _ => by simp [Efc.listBeq] at h
 end
 
-omit hN in
-theorem tvars_beq : ∀ {xs ys : List Efc.TVar}, (xs == ys) = true → xs = ys
-  | [], [], _ => rfl
-  | x :: xs, y :: ys, h => by
-    simp only [List.cons_beq_cons, Bool.and_eq_true] at h
-    rw [tvar_beq h.1, tvars_beq h.2]
-  | [], _ :: _, h | _ :: _, [], h => by simp at h
+/-- **Equal plain formulas mean the same.** -/
+theorem formula_beq (f g : Enf.TF) (h : Efc.F.beq f g = true) (hp : f.plain = true) :
+    formula (S := S) N f = formula N g :=
+  formula_beqP (P := none) hN f g h (by rw [acOkF_none]; exact hp)
 
 /-- **Equal let bodies that are one aggregation mean the same.** -/
 theorem formula_beq_agg :

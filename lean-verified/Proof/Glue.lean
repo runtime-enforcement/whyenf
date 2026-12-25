@@ -10,6 +10,7 @@ import Proof.Hide
 import Proof.TextFront
 import Proof.NotInternal
 import Proof.FrontLink
+import Proof.Front.First
 import Proof.EndFinal
 import Proof.Engine
 import Spec.Verified
@@ -183,9 +184,10 @@ end
 
 /-! ### The front end, Algorithm 1's output, the hidden events -/
 
-/-- `front_link`, with the hypothesis on floats only where it is used. -/
+/-- **The formula given means what the typed copy of its simplification does** (`simpFirst_sem`,
+    `front_equiv`), with numbers `r` for the variables of both. -/
 theorem front_link' {S : Sem V} (N0 : Names String V) {f : Efc.Formula} {f0 : Efc.TyFormula}
-    (hfront : Efc.frontOk f f0 = true)
+    (hfront : Efc.frontOk (Efc.simpFirst f) f0 = true)
     (hinj0 : ∀ x ∈ Efc.F.allVars f0, ∀ y ∈ Efc.F.allVars f0, N0.var x.1 = N0.var y.1 → x.1 = y.1)
     (hlen : (Efc.F.allVars f).length + (Efc.F.allVars f0).length < 4294967296) :
     ∃ r : String → U32, (∀ x ∈ Efc.F.allVars f0, r x.1 = N0.var x.1) ∧
@@ -201,14 +203,16 @@ theorem front_link' {S : Sem V} (N0 : Names String V) {f : Efc.Formula} {f0 : Ef
       exact hinj0 x hx y hy e) (by rw [hvars, List.length_map]; norm_num; exact hlen)
   refine ⟨r, fun x hx => hrA x.1 (by rw [hvars]; exact List.mem_map_of_mem hx),
     fun x hx y hy e => hrI x (.inr hx) y (.inr hy) e, fun hfl φ ψ hφ hψ => ?_⟩
+  obtain ⟨φ1, hφ1, -, h1⟩ := Front.simpFirst_sem (N := { N0 with var := r })
+    (fun x hx y hy e => hrI x (.inr hx) y (.inr hy) e) (fun a b h => congrArg N0.dom (Front.dom_beq_eq hfl h)) hφ
   obtain ⟨ψ', hψ', he⟩ := Front.front_equiv (N := { N0 with var := r })
     (X := {x | x ∈ Efc.F.allVars (Efc.erase f0) ∨ x ∈ Efc.F.allVars f}) (fun x hx y hy e => hrI x hx y hy e) hfl
-    (fun x hx => .inr hx) (fun x hx => .inl hx) hfront hφ
+    (fun x hx => .inr (Front.simpFirst_vars f hx)) (fun x hx => .inl hx) hfront hφ1
   rw [Front.formula_erase] at hψ hψ'
   have hc := formula_var_congr (S := S) N0 r (Efc.erase f0) hrA
   have : some ψ' = some ψ := hψ'.symm.trans (hc.trans hψ)
   cases this
-  exact he.2
+  exact fun σ v i => (h1 σ v i).symm.trans (he.2 σ v i)
 
 theorem formula_closed_f {S : Sem V} (N : Names String V) {f : Efc.Formula} (hc : (Efc.fv f).isEmpty = true)
     {φ : UFormula S.voc} (hφ : formula N f = some φ) : φ.fv = ∅ := by

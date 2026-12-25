@@ -546,5 +546,20 @@
         "formula": "93_agg_exists_count.mfotl",
         "log": "agg_exists.log",
         "output": "93_agg_exists_count.out"
+    },
+    {
+        "label": "94_simplify_let",
+        "sig": "simplify.sig",
+        "formula": "94_simplify_let.mfotl",
+        "log": "simplify.log",
+        "output": "94_simplify_let.out"
+    },
+    {
+        "label": "95_simplify_agg",
+        "sig": "simplify.sig",
+        "formula": "95_simplify_agg.mfotl",
+        "log": "simplify.log",
+        "output": "95_simplify_agg.out",
+        "success": false
     }
 ]

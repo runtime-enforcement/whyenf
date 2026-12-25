@@ -5,6 +5,7 @@ import Efc.Never
 import Efc.RunCheck
 import Efc.NameCheck
 import Efc.Fragment
+import Efc.First
 
 open Efc
 
@@ -13,7 +14,7 @@ def extracted (fixSince : Bool) (sg : Except String Sig) (sφ : Except String SF
     IO (Except String (Sig × Enf.TNFormula)) := do
   let nf := (do
     let sg ← sg
-    let lf ← lformula fixSince drop (← typeFormula sg (← sφ >>= Formula.init >>= convertVars))
+    let lf ← lformula fixSince drop (← typeFormula sg (← sφ >>= Formula.init >>= convertVars ∘ simpFirst))
     let nf ← Enf.enforce sg Span.zero true lf
     pure (sg, nf))
   match nf with
@@ -90,14 +91,14 @@ def main (args : List String) : IO UInt32 := do
     let sφ := parseFormula src
     match stage with
     | "dump-sformula" => emit sφ
-    | "dump-formula" => emit (sφ >>= Formula.init)
-    | "dump-convert" => emit (sφ >>= Formula.init >>= convertVars)
-    | "dump-typed" => emit (do typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars))
+    | "dump-formula" => emit (simpFirst <$> (sφ >>= Formula.init))
+    | "dump-convert" => emit (sφ >>= Formula.init >>= convertVars ∘ simpFirst)
+    | "dump-typed" => emit (do typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars ∘ simpFirst))
     | "front-stages" =>
       -- which passes of `lformula` change the formula (up to α, without types)?
       let r := (do
         let sg ← sg
-        let g ← typeFormula sg (← sφ >>= Formula.init >>= convertVars)
+        let g ← typeFormula sg (← sφ >>= Formula.init >>= convertVars ∘ simpFirst)
         let mut prev := g
         let mut out : List String := []
         for n in [1, 2, 3, 4, 5, 6, 7, 8] do
@@ -109,7 +110,7 @@ def main (args : List String) : IO UInt32 := do
       | .ok out => IO.println (" ".intercalate out); return 0
       | .error e => IO.println s!"error {e}"; return 0
     | "pull-stats" =>
-      match (do prepull true (n := 8) (← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars))) with
+      match (do prepull true (n := 8) (← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars ∘ simpFirst))) with
       | .ok f =>
         let fs := pullFeatures f
         let ks := fs.eraseDups
@@ -121,7 +122,7 @@ def main (args : List String) : IO UInt32 := do
     | "debug-prime" =>
       let fs := (← IO.getEnv "EFC_FIX_SINCE") == some "1"
       match (do
-        let g ← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars)
+        let g ← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars ∘ simpFirst)
         let f2 ← convertVars (pushNegs true g)
         let f4 := vsimp false (dropDead false ((convertLets [] f2).run' []))
         let f5 ← unrollLet true [] f4 false
@@ -131,7 +132,7 @@ def main (args : List String) : IO UInt32 := do
     | "dump-prepull" =>
       let n := ((← IO.getEnv "PREPULL_N").bind String.toNat?).getD 8
       let drop := (← IO.getEnv "PREPULL_DROP") != some "0"
-      emit (do prepull true (n := n) (drop := drop) (← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars)))
+      emit (do prepull true (n := n) (drop := drop) (← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars ∘ simpFirst)))
     | "dump-ef" =>
       let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
       let py ← match rest with
@@ -141,7 +142,7 @@ def main (args : List String) : IO UInt32 := do
       let strict := (← IO.getEnv "EFC_STRICT").isSome
       let nf := (do
         let sg ← sg
-        let lf ← lformula fixSince (!strict) (← typeFormula sg (← sφ >>= Formula.init >>= convertVars))
+        let lf ← lformula fixSince (!strict) (← typeFormula sg (← sφ >>= Formula.init >>= convertVars ∘ simpFirst))
         let nf ← Enf.enforce sg Span.zero true lf
         pure (sg, nf))
       match nf with
@@ -206,7 +207,7 @@ def main (args : List String) : IO UInt32 := do
           return 0
         | "debug-arity", _ =>
           -- the arity claims that conflict (`Arity.ok`)
-          match typeFormula sg (← IO.ofExcept (sφ >>= Formula.init >>= convertVars)) with
+          match typeFormula sg (← IO.ofExcept (sφ >>= Formula.init >>= convertVars ∘ simpFirst)) with
           | .error e => IO.println e; return 1
           | .ok f0 =>
           match Fragment.build fixSince sg f0 py t with
@@ -230,7 +231,7 @@ def main (args : List String) : IO UInt32 := do
             let t1 ← IO.monoMsNow
             let v ← IO.lazyPure b
             IO.eprintln s!"[time] {l}: {v} {(← IO.monoMsNow) - t1} ms (at {t1 - t0})"
-          match (do pure (← typeFormula sg (← sφ >>= Formula.init >>= convertVars))) with
+          match (do pure (← typeFormula sg (← sφ >>= Formula.init >>= convertVars ∘ simpFirst))) with
           | .error e => IO.println e; return 1
           | .ok f0 =>
           let t1 ← IO.monoMsNow
@@ -328,8 +329,8 @@ def main (args : List String) : IO UInt32 := do
           -- and is the typed formula α-equivalent to the input (`frontOk`)?
           let conv := (do
             let f ← sφ >>= Formula.init
-            let g ← typeFormula sg (← convertVars f)
-            pure (frontOk f g))
+            let g ← typeFormula sg (← convertVars (simpFirst f))
+            pure (frontOk (simpFirst f) g))
           tick "extracted"
           if !(match conv with | .ok true => true | _ => false) then
             IO.println "verified fragment: no (convertVars and typeFormula are not an α-renaming)"; return 0
@@ -337,7 +338,7 @@ def main (args : List String) : IO UInt32 := do
           -- the checks once (`Fragment.why`); the detailed path below only says why not
           if (← IO.getEnv "EFC_LET_STATS").isNone then
             let f ← IO.ofExcept (sφ >>= Formula.init)
-            match typeFormula sg (← IO.ofExcept (convertVars f)) with
+            match typeFormula sg (← IO.ofExcept (convertVars (simpFirst f))) with
             | .ok f0 =>
               -- the program the verified mode runs (`verifiedBuild`, as `compileExport`)
               match verifiedBuild fixSince sg f f0 py t with
@@ -350,7 +351,7 @@ def main (args : List String) : IO UInt32 := do
             | .error _ => pure ()
           -- and does `lformula` pass its checks (`lformulaChecked`)?
           let lc := (do
-            let f0 ← typeFormula sg (← sφ >>= Formula.init >>= convertVars)
+            let f0 ← typeFormula sg (← sφ >>= Formula.init >>= convertVars ∘ simpFirst)
             pure (f0, ← lformulaChecked fixSince false f0))
           match lc with
           | .error e => IO.println s!"verified fragment: no ({e})"; return (0 : UInt32)
@@ -463,7 +464,7 @@ def main (args : List String) : IO UInt32 := do
       let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
       let nf := (do
         let sg ← sg
-        let lf ← lformula fixSince true (← typeFormula sg (← sφ >>= Formula.init >>= convertVars))
+        let lf ← lformula fixSince true (← typeFormula sg (← sφ >>= Formula.init >>= convertVars ∘ simpFirst))
         let nf ← Enf.enforce sg Span.zero true lf
         pure (sg, nf))
       match nf with
@@ -476,12 +477,12 @@ def main (args : List String) : IO UInt32 := do
       let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
       emit (do
         let sg ← sg
-        let lf ← lformula fixSince true (← typeFormula sg (← sφ >>= Formula.init >>= convertVars))
+        let lf ← lformula fixSince true (← typeFormula sg (← sφ >>= Formula.init >>= convertVars ∘ simpFirst))
         Enf.enforce sg Span.zero true lf)
     | "dump-lformula" =>
       let fixSince := (← IO.getEnv "EFC_FIX_SINCE").isSome
       let strict := (← IO.getEnv "EFC_STRICT").isSome
-      emit (do lformula fixSince (!strict) (← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars)))
+      emit (do lformula fixSince (!strict) (← typeFormula (← sg) (← sφ >>= Formula.init >>= convertVars ∘ simpFirst)))
     | _ => IO.eprintln s!"unknown stage {stage}"; return 2
   | _ =>
     IO.eprintln "usage: efc dump-STAGE FORMULA [SIG]\n       efc complexity FORMULA SIG [PY]\n       efc edg-dot FORMULA SIG OUT.dot\n       efc edg-dir FORMULA SIG DIR [PY]   (EFC_DROP_MONOTONE=1 for -drop-monotone-deps)"

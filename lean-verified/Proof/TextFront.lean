@@ -24,13 +24,13 @@ theorem inFragment_of_why {fs : Bool} {sg : Sig} {f0 : TyFormula} {py : Option S
 /-- **What `verifiedBuild` has checked.** -/
 theorem verifiedBuild_parts {fs : Bool} {sg : Sig} {f : Efc.Formula} {f0 : TyFormula} {py : Option String}
     {t : Enf.TNFormula} {o : Fragment.Out} (h : verifiedBuild fs sg f f0 py t = .ok o) :
-    frontOk f f0 = true ∧ (fv f).isEmpty = true ∧ F.secsOk f = true ∧
+    frontOk (simpFirst f) f0 = true ∧ (fv f).isEmpty = true ∧ F.secsOk f = true ∧
     (F.allVars f).length + (F.allVars f0).length < 4294967296 ∧
     Fragment.inFragment fs sg f0 py t = true ∧ Fragment.build fs sg f0 py t = .ok o ∧
     Check.run o.l (Check.stableOf sg o.l) = .ok () ∧
     (∀ e, e ∈ fNames f ↔ e ∈ fNames f0) := by
   unfold verifiedBuild at h
-  by_cases h1 : frontOk f f0 = true
+  by_cases h1 : frontOk (simpFirst f) f0 = true
   rotate_left
   · simp [h1, Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
   by_cases h2 : ((fv f).isEmpty && F.secsOk f) = true

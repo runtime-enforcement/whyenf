@@ -101,6 +101,19 @@ theorem f_and {s} {a b : Formula} {fs : List Formula} {φ : UFormula (voc M E)}
   obtain ⟨φa, ha, φb, hb, rfl⟩ := h
   exact ⟨φa, φb, ha, hb, rfl⟩
 
+/-- `((e ∧ a) ∧ b) ∧ c` means `e ∧ ((a ∧ b) ∧ c)`. -/
+theorem f_and3 {s} {e a b c : Formula} {φ : UFormula (voc M E)}
+    (h : formula M E (mk (.and s [mk (.and s [mk (.and s [e, a]), b]), c])) = some φ) :
+    ∃ φe φr, formula M E e = some φe ∧
+      (∃ φ1 φ2 φ3, formula M E a = some φ1 ∧ formula M E b = some φ2 ∧ formula M E c = some φ3 ∧
+        φr = .and (.and φ1 φ2) φ3) ∧
+      φ.fv = (UFormula.and φe φr).fv ∧ ∀ σ v i, φ.sat σ v i ↔ (UFormula.and φe φr).sat σ v i := by
+  simp only [Efc.mk, formula, form, conj, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+  obtain ⟨_, ⟨_, ⟨φe, he, φ1, h1, rfl⟩, φ2, h2, rfl⟩, φ3, h3, rfl⟩ := h
+  refine ⟨φe, _, he, ⟨φ1, φ2, φ3, h1, h2, h3, rfl⟩, ?_, fun σ v i => ?_⟩
+  · simp only [UFormula.fv, Set.union_assoc]
+  · simp only [UFormula.sat, and_assoc]
+
 theorem f_always {a : Formula} {φ : UFormula (voc M E)} (h : formula M E (mk (.always (.U (.second 0)) a)) = some φ) :
     ∃ φa, formula M E a = some φa ∧ ∀ σ v i, φ.sat σ v i ↔ ∀ j ≥ i, φa.sat σ v j := by
   simp only [Efc.mk, formula, form, i_full, Option.bind_eq_bind, Option.bind_some, Option.bind_eq_some_iff,
@@ -130,7 +143,7 @@ abbrev op (e : String) : Formula := mk (.pred e [.const (.str "script"), .var "d
 /-- The policy, with `s` for the start and `e` for the end of the script (in both places). -/
 def scriptTree (s e : Formula) : Formula :=
   mk (.always (.U (.second 0)) (mk (.forall "db" (mk (.forall "data" (mk (.imp .N
-    (mk (.or .N [op "select", op "insert", op "delete", op "update"]))
+    (mk (.or .N [mk (.or .N [mk (.or .N [op "select", op "insert"]), op "delete"]), op "update"]))
     (mk (.or .N [mk (.since .N (.U (.second 0)) (mk (.neg (mk (.once I0 e)))) (mk (.once I0 s))),
       mk (.once I0 e)])))))))))
 
@@ -253,11 +266,11 @@ abbrev ev (e : String) (ts : List String) : Formula := mk (.pred e (ts.map .var)
 
 def five : List String := ["subnet", "node_id", "count", "min", "max"]
 
-/-- The rest of the let `compute`, after its first conjunct. -/
-def computeRest : List Formula :=
-  [ev "msg_count" ["node_id", "subnet", "count"],
-   mk (.agg "min" .min (x "m") ["subnet"] (ev "typical_behaviors" ["subnet", "m"])),
-   mk (.agg "max" .max (x "m") ["subnet"] (ev "typical_behaviors" ["subnet", "m"]))]
+/-- The body of the let `compute`, `((end' ∧ msg_count) ∧ min) ∧ max` as parsed. -/
+def computeBody (end' : Formula) : Formula :=
+  mk (.and .N [mk (.and .N [mk (.and .N [end', ev "msg_count" ["node_id", "subnet", "count"]]),
+   mk (.agg "min" .min (x "m") ["subnet"] (ev "typical_behaviors" ["subnet", "m"]))]),
+   mk (.agg "max" .max (x "m") ["subnet"] (ev "typical_behaviors" ["subnet", "m"]))])
 
 def tooMany : Formula := mk (.eqConst (.app "gt" [.app "float_of_int" [x "count"],
   .app "fmul" [.app "float_of_int" [x "max"], .const (.float 1.1)]]) (.int 1))
@@ -274,7 +287,7 @@ def alertBody : Formula :=
 
 /-- From the let `compute` on; `end'` says that no test ends. -/
 def lastLets (end' : Formula) : Formula :=
-  lt' "compute" five (mk (.and .N (end' :: computeRest)))
+  lt' "compute" five (computeBody end')
   (lt' "exceeds" five exceedsBody
   (mk (.forall "subnet" (mk (.forall "node_id" (mk (.forall "count" (mk (.forall "min" (mk (.forall "max"
     alertBody)))))))))))
@@ -296,10 +309,10 @@ def logTree (end' : Formula) : Formula :=
       mk (.once (.U (.second 0)) (ev "in_subnet" ["node_id", "subnet"]))]))))
     (mk (.and .N [ev "in_subnet" ["node_id", "subnet"], ev "is_proper_tp" []]))))
   (lt' "relevant_log" ["node_id", "subnet", "level", "message", "i"]
-    (mk (.exists "host_id" (mk (.exists "component" (mk (.and .N [
+    (mk (.exists "host_id" (mk (.exists "component" (mk (.and .N [mk (.and .N [mk (.and .N [
       ev "log" ["host_id", "node_id", "subnet", "component", "level", "message"],
-      mk (.eqConst (.app "match" [x "component", .const (.str "^orchestrator::ic_execution_environment::")]) (.int 1)),
-      mk (.neg (mk (.eqConst (x "node_id") (.str "")))), ev "tp" ["i"]]))))))
+      mk (.eqConst (.app "match" [x "component", .const (.str "^orchestrator::ic_execution_environment::")]) (.int 1))]),
+      mk (.neg (mk (.eqConst (x "node_id") (.str ""))))]), ev "tp" ["i"]]))))))
   (lt' "msg_count" ["node_id", "subnet", "count"]
     (mk (.agg "count" .sum (x "c") ["node_id", "subnet"] (mk (.or .N [
       mk (.and .N [mk (.agg "c" .cnt (x "i") ["node_id", "subnet"]
@@ -529,9 +542,12 @@ theorem last {φ ψ : UFormula (voc M E)}
   obtain ⟨ec, φa, φb, h1, h2, h3, rfl⟩ := f_let hφ
   obtain ⟨ec', ψa, ψb, g1, g2, g3, rfl⟩ := f_let hψ
   obtain rfl : ec = ec' := Subtype.ext (h1.trans g1.symm)
-  obtain ⟨φe, φr, he, hr, rfl⟩ := f_and h2
-  obtain ⟨ψe, ψr, ge, gr, rfl⟩ := f_and g2
-  cases Option.some.inj (hr.symm.trans gr)
+  obtain ⟨φe, φr, he, ⟨φ1, φ2, φ3, r1, r2, r3, rfl⟩, hfa, hsa⟩ := f_and3 h2
+  obtain ⟨ψe, ψr, ge, ⟨ψ1, ψ2, ψ3, s1, s2, s3, rfl⟩, hfb, hsb⟩ := f_and3 g2
+  cases Option.some.inj (r1.symm.trans s1)
+  cases Option.some.inj (r2.symm.trans s2)
+  cases Option.some.inj (r3.symm.trans s3)
+  generalize hr : UFormula.and (.and φ1 φ2) φ3 = φr at hfa hsa hfb hsb
   obtain ⟨fv1, fv2, hend⟩ := f_end he ge
   obtain ⟨e, hend⟩ := hend σ
   obtain ⟨ee, φx, φc, h4, h5, h6, rfl⟩ := f_let h3
@@ -542,17 +558,17 @@ theorem last {φ ψ : UFormula (voc M E)}
   have hnc : ∀ i, ∀ ev ∈ σ.D i, ev.e ≠ ec := fun i ev hev hh => (hn i ev hev).1 (by rw [hh, h1])
   have hne : ∀ i, ∀ ev ∈ σ.D i, ev.e ≠ ee := fun i ev hev hh => (hn i ev hev).2 (by rw [hh, h4])
   have hce : ec ≠ ee := fun hh => by have := h1.symm.trans (hh ▸ h4); simp at this
-  have hfv : (UFormula.and φe φr).fv = φr.fv := by simp [UFormula.fv, fv1]
-  have hfv' : (UFormula.and ψe φr).fv = φr.fv := by simp [UFormula.fv, fv2]
+  have hfv : φa.fv = φr.fv := by rw [hfa]; simp [UFormula.fv, fv1]
+  have hfv' : ψa.fv = φr.fv := by rw [hfb]; simp [UFormula.fv, fv2]
   rw [UFormula.sat, UFormula.sat] at h ⊢
   rw [hfv]; rw [hfv'] at h
   -- `compute`, then `exceeds`, on both sides
   have Co := gated (xs := (five.map fun p => (p, (none : Option Efc.Ty))).map (·.1)) (X := φr.fv) hnc
-    (P := fun v' j => (UFormula.and φe φr).sat σ v' j) (Q := fun v' j => φr.sat σ v' j)
-    (fun v i => and_congr_left fun _ => (hend v i).2)
+    (P := fun v' j => φa.sat σ v' j) (Q := fun v' j => φr.sat σ v' j)
+    (fun v i => (hsa σ v i).trans (and_congr_left fun _ => (hend v i).2))
   have Cp := gated (xs := (five.map fun p => (p, (none : Option Efc.Ty))).map (·.1)) (X := φr.fv) hnc
-    (P := fun v' j => (UFormula.and ψe φr).sat σ v' j) (Q := fun v' j => φr.sat σ v' j)
-    (fun v i => and_congr_left fun _ => (hend v i).1)
+    (P := fun v' j => ψa.sat σ v' j) (Q := fun v' j => φr.sat σ v' j)
+    (fun v i => (hsb σ v i).trans (and_congr_left fun _ => (hend v i).1))
   have To : ∀ xs X P i, ∀ ev ∈ (σ.extend ec xs X P).D i, ev.e ≠ ee := by
     rintro xs X P i ev (hev | ⟨hev, -⟩)
     · exact hne i ev hev
@@ -560,11 +576,11 @@ theorem last {φ ψ : UFormula (voc M E)}
   obtain ⟨Q, hQ⟩ := exceeds_gated h5 h1 (Inst ec ((five.map fun p => (p, (none : Option Efc.Ty))).map (·.1)) φr.fv
     fun v' j => φr.sat σ v' j)
   have Do := gated (σ := σ.extend ec ((five.map fun p => (p, (none : Option Efc.Ty))).map (·.1)) φr.fv
-      fun v' j => (UFormula.and φe φr).sat σ v' j)
+      fun v' j => φa.sat σ v' j)
     (xs := (five.map fun p => (p, (none : Option Efc.Ty))).map (·.1)) (X := φx.fv)
     (To _ _ _) (hQ _ _ Co)
   have Dp := gated (σ := σ.extend ec ((five.map fun p => (p, (none : Option Efc.Ty))).map (·.1)) φr.fv
-      fun v' j => (UFormula.and ψe φr).sat σ v' j)
+      fun v' j => ψa.sat σ v' j)
     (xs := (five.map fun p => (p, (none : Option Efc.Ty))).map (·.1)) (X := φx.fv)
     (To _ _ _) (hQ _ _ Cp)
   -- the alert

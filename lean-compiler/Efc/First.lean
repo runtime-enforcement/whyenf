@@ -1,0 +1,55 @@
+/-
+  **The first pass of the verified compiler** (`simpFirst`): `acSimplify` on the formula as parsed.
+  The result is used only if no name, function or operator has gone (`p(x) ∧ ⊥` is left as it is);
+  the formula is typed next, so its variables have a type here that nothing reads.
+  Proof: `Proof/Front/First.lean`.
+-/
+import Efc.Rename
+import Efc.Normalize
+
+namespace Efc
+
+deriving instance DecidableEq for Use
+
+/-- What the meaning of a formula reads of its names: the events with their numbers of arguments,
+    the lets with their numbers of parameters, the functions and operators. -/
+inductive Item where
+  | ev (e : String) (n : Nat)
+  | letd (e : String) (n : Nat)
+  | use (u : Use)
+  deriving DecidableEq
+
+mutual
+def items {ν ι : Type} : F ν ι → List Item
+  | .mk f _ => itemsF f
+def itemsF {ν ι : Type} : Form ν ι → List Item
+  | .TT | .FF => []
+  | .eqConst t _ => (Term.uses t).map .use
+  | .pred e ts | .pred' e ts _ => .ev e ts.length :: (Term.usesL ts).map .use
+  | .flet e _ ps f g | .flet' e _ ps f g => .letd e ps.length :: (items f ++ items g)
+  | .agg _ op t _ f => .use (.agg op) :: ((Term.uses t).map .use ++ items f)
+  | .top ys op ts _ f => .use (.top op ts.length ys.length) :: ((Term.usesL ts).map .use ++ items f)
+  | .neg f | .prev _ f | .next _ f | .once _ f | .eventually _ f | .historically _ f
+  | .always _ f | .type f _ | .label _ f | .exists _ f | .forall _ f => items f
+  | .and _ fs | .or _ fs => itemsL fs
+  | .imp _ f g | .since _ _ f g | .until _ _ f g => items f ++ items g
+def itemsL {ν ι : Type} : List (F ν ι) → List Item
+  | [] => []
+  | f :: fs => items f ++ itemsL fs
+end
+
+/-- The formula with the type `int` for every variable. -/
+def untyped (f : Formula) : TyFormula := F.mapV (fun x => (x, Ty.int)) f
+
+/-- `g` can stand for `f`: it has all that `f` reads, and no variable that `f` has not. -/
+def firstOk (f g : Formula) : Bool :=
+  let is := (items g).eraseDups
+  let xs := (F.allVars f).eraseDups
+  !F.hasPrime (untyped f) && (items f).all (fun i => decide (i ∈ is)) && (F.allVars g).all fun x => decide (x ∈ xs)
+
+/-- **The first pass**: the formula simplified, if `firstOk`. -/
+def simpFirst (f : Formula) : Formula :=
+  let g := erase (acSimplify (untyped f))
+  if firstOk f g then g else f
+
+end Efc

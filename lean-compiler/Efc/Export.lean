@@ -2,6 +2,7 @@ import Efc.Check
 import Efc.Parser
 import Efc.Typing
 import Efc.Fragment
+import Efc.First
 
 /-! # The compiler as a library for the engine
 
@@ -18,10 +19,11 @@ structure Export where
   tfuns : List EF.TFunDecl
   events : List EF.EventDecl
 
-/-- The verified mode's front: the formula `f` given (parsed, `Formula.init`), typed into `f0`
-    (`convertVars`, `typeFormula`), and its enforcement, for `Enf.extract`. -/
+/-- The verified mode's front: the formula `f` given (parsed, `Formula.init`), simplified
+    (`simpFirst`) and typed into `f0` (`convertVars`, `typeFormula`), and its enforcement, for
+    `Enf.extract`. -/
 def verifiedFront (fs : Bool) (sg : Sig) (f : Formula) : Except String (TyFormula × Enf.NFormula) := do
-  let f0 ← typeFormula sg (← convertVars f)
+  let f0 ← typeFormula sg (← convertVars (simpFirst f))
   let nf ← Enf.enforce sg Span.zero true (← lformula fs false f0)
   pure (f0, nf)
 
@@ -29,7 +31,7 @@ def verifiedFront (fs : Bool) (sg : Sig) (f : Formula) : Except String (TyFormul
     end theorem (`../lean-verified/Spec/Verified.lean`) on `f` and `f0`, then `Fragment.build`. -/
 def verifiedBuild (fs : Bool) (sg : Sig) (f : Formula) (f0 : TyFormula) (py : Option String)
     (t : Enf.TNFormula) : Except String Fragment.Out := do
-  if !frontOk f f0 then throw "convertVars and typeFormula are not an α-renaming"
+  if !frontOk (simpFirst f) f0 then throw "convertVars and typeFormula are not an α-renaming"
   if !((fv f).isEmpty && F.secsOk f) then throw "the formula is not closed or has an interval not in seconds"
   if !(decide ((F.allVars f).length + (F.allVars f0).length < 4294967296)) then throw "too many variables"
   if !((fNames f).all (· ∈ fNames f0) && (fNames f0).all (· ∈ fNames f)) then
@@ -75,7 +77,7 @@ def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) 
   let nf := (do
     let sg ← parseSig sig
     let lf ← lformula fs true
-      (← typeFormula sg (← parseFormula formula >>= Formula.init >>= convertVars))
+      (← typeFormula sg (← parseFormula formula >>= Formula.init >>= fun f => convertVars (acSimplify f)))
     let nf ← Enf.enforce sg Span.zero true lf
     pure (sg, nf))
   match nf with

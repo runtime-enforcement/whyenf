@@ -1,0 +1,2 @@
+LET E(x) = A(x) AND (A(x) OR D(x, y)) IN
+ALWAYS ((FORALL x. E(x) IMPLIES B(x)) AND (FORALL x, y. D(x, y) IMPLIES B(y)))

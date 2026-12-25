@@ -213,15 +213,16 @@ theorem enforces_of (h4 : EngineIdeal) : Enforces := by
   let N : Names String V := { N0 with var := r }
   obtain ⟨φ', hφ'⟩ := formula_some_secs (S := S) N f hfsecs
   -- the policy by names
-  have hit : items f = items f0 := front_items hfOk
+  have hit : items f ⊆ items f0 := fun _ h => front_items hfOk ▸ Front.simpFirst_items f h
   let E := evE sg (items f0)
   have hNum0 : NumOk M E S N0 (items f0) := numOk_of hN0 hM hN0.letAr fun e n h => evE_item h
   have hNum : NumOk M E S N (items f) := by
-    rw [hit]; exact ⟨hNum0.dom, hNum0.ev, hNum0.letd, hNum0.fn, hNum0.agg, hNum0.top⟩
+    have h := hNum0.sub hit
+    exact ⟨h.dom, h.ev, h.letd, h.fn, h.agg, h.top⟩
   have hKn : ∀ e ∈ evsOfItems (items f), e ∈ fNames f0 := by
     rintro e ⟨n, h | h⟩
-    · rw [hit] at h; exact items_known f0 _ h
-    · rw [hit] at h; exact (items_known f0 _ h).1
+    · exact items_known f0 _ (hit h)
+    · exact (items_known f0 _ (hit h)).1
   let Q : Num :=
     { var := r, ev := N0.ev, X := {x | x ∈ F.allVars f}, K := evsOfItems (items f), varInj := hrI
       evInj := fun e he e' he' => hN0.ev e (hKn e he) e' (hKn e' he') }
