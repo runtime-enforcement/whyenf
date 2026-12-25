@@ -1,11 +1,12 @@
 /-
-  **Traces** (§2.1 of the paper). The numbers `l.…` are the lines of the paper's source.
+  **Traces** (§2.1 of the paper). Two differences are noted below: databases are finite, and the
+  domain may be empty.
 -/
 import Mathlib
 
 namespace Paper
 
-/-- A signature `Σ = (𝔻, ℰ, ι)` (l.471–473): a domain `𝔻`, a *finite* set of
+/-- A signature `Σ = (𝔻, ℰ, ι)`: a domain `𝔻` (not empty in the paper), a *finite* set of
     event names `ℰ`, and an arity function `ι : ℰ → ℕ`. -/
 structure Signature where
   𝔻 : Type
@@ -15,19 +16,19 @@ structure Signature where
 
 variable (Sig : Signature)
 
-/-- An event `(e, d̄) ∈ ℰ × 𝔻^{ι(e)}` (l.472). -/
+/-- An event `(e, d̄)` with `e ∈ ℰ` and `d̄ ∈ 𝔻^{ι(e)}`. -/
 @[ext] structure Event where
   e : Sig.ℰ
   args : List Sig.𝔻
   arity : args.length = Sig.ι e
 
-/-- `𝔻𝔹 ≔ 𝒫({(e, d̄) ∣ e ∈ ℰ, d̄ ∈ 𝔻^{ι(e)}})` (l.474). -/
+/-- `𝔻𝔹 ≔ 𝒫({(e, d̄) ∣ e ∈ ℰ, d̄ ∈ 𝔻^{ι(e)}})`. -/
 abbrev DB := Set (Event Sig)
 
-/-- `𝔻𝔹_E ≔ {D ∈ 𝔻𝔹 ∣ ∀ (e, d̄) ∈ D. e ∈ E}` (l.475). -/
+/-- `𝔻𝔹_E ≔ {D ∈ 𝔻𝔹 ∣ ∀ (e, d̄) ∈ D. e ∈ E}`. -/
 def DBOf (E : Set Sig.ℰ) : Set (DB Sig) := {D | ∀ ev ∈ D, ev.e ∈ E}
 
-/-- Finite or infinite sequences (l.493: `k ∈ ℕ ∪ {∞}`). -/
+/-- Finite or infinite sequences (of length `k ∈ ℕ ∪ {∞}`). -/
 inductive Seq (α : Type) where
   | fin : List α → Seq α
   | inf : (ℕ → α) → Seq α
@@ -47,9 +48,9 @@ def get? : Seq α → ℕ → Option α
 
 end Seq
 
-/-- A trace (l.492–495): a sequence `(τᵢ, Dᵢ)` of timestamps `τᵢ ∈ ℕ` and *finite*
-    databases `Dᵢ ∈ 𝔻𝔹`, whose timestamps grow monotonically and progress if
-    the trace is infinite: `τᵢ ≤ τᵢ₊₁` for all `i` with `i + 1 < |σ|`. -/
+/-- A trace: a sequence `(τᵢ, Dᵢ)` of timestamps `τᵢ ∈ ℕ` and databases `Dᵢ ∈ 𝔻𝔹`, whose timestamps grow
+    monotonically (`τᵢ ≤ τᵢ₊₁` for all `i` with `i + 1 < |σ|`) and progress if the trace is infinite.
+    The databases must be finite here, not in the paper. -/
 structure Trace where
   seq : Seq (ℕ × DB Sig)
   finite : ∀ i p, seq.get? i = some p → p.2.Finite
@@ -69,7 +70,7 @@ def τ (σ : Trace Sig) (i : ℕ) : ℕ := ((σ.seq.get? i).map Prod.fst).getD 0
 /-- `Dᵢ` (junk `∅` if `i ≥ |σ|`). -/
 def D (σ : Trace Sig) (i : ℕ) : DB Sig := ((σ.seq.get? i).map Prod.snd).getD ∅
 
-/-- The empty trace `ε` (l.497). -/
+/-- The empty trace `ε`. -/
 def empty : Trace Sig where
   seq := .fin []
   finite := by simp [Seq.get?]

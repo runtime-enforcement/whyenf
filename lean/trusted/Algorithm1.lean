@@ -1,5 +1,5 @@
 /-
-  **Enforcers and Algorithm 1** (§2.3 of the paper, l.631–677). Appending a time-point is partial
+  **Enforcers and Algorithm 1** (§2.3 of the paper). Appending a time-point is partial
   (`Trace.snoc?`), so the algorithm is too (`Option`).
 -/
 import trusted.Traces
@@ -8,7 +8,7 @@ namespace Paper
 
 variable {Sig : Signature}
 
-/-- A proactive enforcer `ℰ = (𝒮, s₀, μ, ν)` (l.644–651) for the fixed sets
+/-- A proactive enforcer `ℰ = (𝒮, s₀, μ, ν)` for the fixed sets
     `ℂ ⊆ ℰ` of causable and `𝕊 ⊆ ℰ` of suppressable event names:
     `μ : 𝒮 × 𝒯 × ℕ × 𝔻𝔹 → 𝒮 × 𝔻𝔹_ℂ × 𝔻𝔹_𝕊` and
     `ν : 𝒮 × 𝒯 × ℕ → 𝒮 × (𝔻𝔹_ℂ ∪ {⊥})` (`⊥` is `none`). -/
@@ -22,7 +22,7 @@ namespace Enforcer
 
 variable {Cau Sup : Set Sig.ℰ} (E : Enforcer Sig Cau Sup)
 
-/-- Line 4: `for t ∈ {τ_i, …, τ_{i+1} − 1}: (s, C') ← ν(s, σ, t);
+/-- Lines 5 and 6: `for t ∈ {τ_i, …, τ_{i+1} − 1}: (s, C') ← ν(s, σ, t);
     if C' ≠ ⊥ then σ ← σ · (t, C')`. -/
 noncomputable def proLoop : List ℕ → E.𝒮 × Trace Sig → Option (E.𝒮 × Trace Sig)
   | [], st => some st
@@ -36,7 +36,7 @@ def proRange (ρ : Trace Sig) (i : ℕ) : List ℕ :=
   if ((i + 1 : ℕ) : ℕ∞) < ρ.length then List.range' (ρ.τ i) (ρ.τ (i + 1) - ρ.τ i) else []
 
 /-- One iteration `i ∈ {0, …, |ρ| − 1}` of the outer loop of Algorithm 1:
-    `(s, C, S) ← μ(s, σ, τᵢ, Dᵢ); σ ← σ · (τᵢ, (Dᵢ ∖ S) ∪ C)`, then line 4. -/
+    `(s, C, S) ← μ(s, σ, τᵢ, Dᵢ); σ ← σ · (τᵢ, (Dᵢ ∖ S) ∪ C)`, then lines 5 and 6. -/
 noncomputable def iter (ρ : Trace Sig) (i : ℕ) : E.𝒮 × Trace Sig → Option (E.𝒮 × Trace Sig)
   | (s, σ) =>
     match E.μ s σ (ρ.τ i) (ρ.D i) with

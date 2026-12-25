@@ -4,8 +4,11 @@
   of infinite traces that satisfy the policy at every time-point. `README.md` says in which order to read
   this folder, and lists the code outside it that is trusted.
 
-  The verified fragment is what `Compiles` accepts. Its checks need not be read: if they reject a policy
-  there is no program, and if they accept one the theorem holds for it.
+  In the paper (§2.3) an enforcer is sound if its output satisfies the formula at the first time-point, for
+  finite and infinite inputs; here at every time-point, for infinite inputs.
+
+  The fragment that the theorem covers is what `Compiles` accepts. Its checks need not be
+  read: if they reject a policy there is no program, and if they accept one the theorem holds for it.
 
   Trusted to match other code, by hand:
   * the parsers: that `f` and `sg` are what the texts of the policy and the signature say;
@@ -21,7 +24,9 @@
     what it put out before is covered by the smaller `k`;
   * no claim that the engine returns (it may fail, as on a timestamp beyond `u64`, or not end), nor
     that it changes no more than needed (transparency);
-  * the user's functions are mathematical functions and do not raise (`Behaves`);
+  * every call of a function, built-in or the user's, returns the value that `M` gives it (`Behaves`).
+    The tool does not always do so: division by zero stops it, and floating-point sums depend on the
+    order of the rows (`README.md`, limits 1 and 2);
   * `Behaves` also says what the host does on function numbers that are not in the program and on
     wrong numbers of arguments (`None`), where the Rust host does something else (it may panic). That
     the engine never makes such calls is not proved.
@@ -49,7 +54,7 @@ structure Numbers.Of (num : Numbers) : Prop where
   op : ∀ p k args groups vars c, Efc.Core.Def.agg p k args groups vars c ∈ l.prog.defs →
     num.op k = (args.length, (Efc.Check.width l.rels p).getD 0 - groups.length)
 
-/-- The functions that the engine calls behave as `M` says. -/
+/-- The functions that the engine calls behave as `M` says, on all arguments: an ideal host. -/
 structure Behaves (num : Numbers) : Prop where
   /-- A function gives its value (`None` on a wrong number of arguments). -/
   call : ∀ f (args : Row), H.calls.call H.funs f args =
@@ -63,9 +68,9 @@ structure Behaves (num : Numbers) : Prop where
     ∀ out, H.calls.aggregate H.funs f rows = .ok out → ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔
       ∃ op, l.operators[f.val]? = some op ∧ ∃ w ∈ M.agg op _ (num.op f.val).2 X, r = List.ofFn w
 
-/-- What the user's functions must satisfy: they have the arities the signature declares, `eq` is
-    equality, `geq` orders the natural numbers, and the functions declared strict decrease some
-    order in which no value has infinitely many below it. -/
+/-- What the functions must satisfy, built-in or the user's: they have the arities the signature declares,
+    `eq` is equality, `geq` holds of natural numbers only if the first is not smaller, and the functions declared
+    strict decrease some order in which no value has infinitely many below it. -/
 structure Meaning.Ok : Prop where
   arity : ∀ g fn, sg.find? g = some (.func fn) → M.arity g = fn.arity
   eq : ∀ x y, M.fn "eq" [x, y] = .int 1 ↔ x = y
@@ -79,7 +84,7 @@ def Enforces : Prop :=
   ∀ (py : Option String) (fixSince : Bool) (sg : Efc.Sig) (f : Efc.Formula) (l : Efc.Core.Loaded),
   -- the compiler accepts the policy `f` and gives the program `l`
   Efc.Compiles py fixSince sg f l →
-  -- the user's functions; Lean's floats with the same bits are equal (`Float` is opaque in Lean)
+  -- the functions; Lean's floats with the same bits are equal (`Float` is opaque in Lean)
   ∀ M : Meaning, M.Ok sg → (∀ a b : Float, a.toBits = b.toBits → a = b) →
   -- the policy is a closed formula `φ`, over events `E` that include the signature's
   ∃ E : Finset (String × ℕ), (∀ n p, sg.find? n = some (.pred p) → (n, p.arity) ∈ E) ∧
@@ -89,7 +94,7 @@ def Enforces : Prop :=
   ∀ H : Host, Behaves M H l num →
   ∀ ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature),
     (∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D) →
-  -- every infinite input trace of events of the signature
+  -- every infinite input trace of events that the signature declares, with that number of arguments
   ∀ ρ : Trace (voc M E).toSignature, ρ.length = ⊤ →
     (∀ i, ∀ ev ∈ ρ.D i, ∃ p, sg.find? ev.e.1.1 = some (.pred p) ∧ p.arity = ev.e.1.2) →
   -- Algorithm 1, as long as the engine's calls return, outputs a prefix of a trace that satisfies `φ`

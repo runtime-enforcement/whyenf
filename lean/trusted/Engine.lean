@@ -2,8 +2,9 @@
   **The engine as the enforcer of Algorithm 1.** The engine's functions (`engine.Engine.new`, `react`,
   `act`) are the Rust code of `enfflash/core`, translated by Aeneas. What is around them is written here
   by hand and trusted to match the Rust code:
-  * parts 1 and 2 (the program in the engine's types, and the initial state) are `enfflash/src/lean_ffi.rs`,
-    which also fails on a number or a list too large for the engine's types;
+  * parts 1 and 2 (the program in the engine's types, and the initial state) are `enfflash/src/lean_ffi.rs`.
+    Both fail on numbers that are too large, but not with the same bounds: the Rust code also refuses
+    integer constants beyond 32 bits, and then the tool refuses the policy;
   * part 3 is what `enfflash/src/core_engine.rs` does around the engine.
 -/
 import EnfflashCore.Extracted.Funs
@@ -121,7 +122,7 @@ open Paper
 
 abbrev Row := alloc.vec.Vec V
 
-/-- What the engine calls: comparison and hashing of values and rows (any), the user's functions. -/
+/-- What the engine calls: comparison and hashing of values and rows (any), and the functions. -/
 structure Host where
   F : Type
   funs : F
@@ -213,7 +214,8 @@ abbrev Suppressable := allowed M E sg Efc.Enftype.isSuppressable
 
 open Classical in
 /-- **The engine as an enforcer** `(𝒮, s₀, μ, ν)`: `μ` is `react`, `ν` is `act`. The events of a
-    time-point reach the engine in any order (`ord`). -/
+    time-point reach the engine in any order (`ord`). If `act` inserts a time-point without visible
+    events, it is in the trace here, but the tool prints the same as if it had inserted none. -/
 noncomputable def enforcer (ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature)) :
     Enforcer (voc M E).toSignature (Causable M E sg) (Suppressable M E sg) where
   𝒮 := State

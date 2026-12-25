@@ -27,12 +27,14 @@ starting with its `README.md`). A policy outside the verified fragment is refuse
 limits. It holds for the time-points the engine answers: it says nothing about crashes or runs
 that never end, nor that the engine changes no more than needed. The formula and log parsers,
 the Rust code around the engine (log reading, printing, `--state`) and the user's Python
-functions are trusted, not proved. A timestamp lower than the one before it is read as that one,
-so the engine sees the non-decreasing times the theorem speaks of. A log event that the theorem
-does not cover is a log error (exit code 1, the output so far kept): an event of the signature
-with another number of arguments, `tp` or `ts` with other than one argument, `tick` with any, or
-a name that the program uses inside (`_tp` among them). An event that is not in the signature is
-passed on, unread.
+functions are trusted, not proved. The full list of limits, such as floating-point sums and
+time-points that the output does not show, is in
+[lean/trusted/README.md](lean/trusted/README.md). A timestamp lower than the one before it is
+read as that one, so the engine sees the non-decreasing times the theorem speaks of. A log event
+that the theorem does not cover is a log error (exit code 1, the output so far kept): an event
+of the signature with another number of arguments, `tp` or `ts` with other than one argument,
+`tick` with any, or a name that the program uses inside (`_tp` among them). An event that is not
+in the signature is passed on, unread.
 
 ## Install
 
@@ -93,7 +95,8 @@ OK.
 ```
 
 (Here and below, the lines `[Enforcer] @t nothing to do proactively.` are left out: EnfFlash
-prints one for each time unit in which it causes nothing.)
+prints one for each time unit in which it causes nothing. It prints the same line when it inserts
+an empty time-point, which can matter for policies with `NEXT` or `PREV`.)
 
 Obligations work the same way. In `examples/quickstart/erasure.*`, `delete` is marked `+`
 (EnfFlash may cause it), and every deletion request must be honored within 30 time units:

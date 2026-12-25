@@ -1,13 +1,16 @@
 /-
-  **Metric first-order temporal logic** (§2.2 and Figure 1 of the paper), with two additions:
-  `until`, which the compiler accepts and the paper leaves out, and `t = c` for any term `t`, where
-  the paper has `x = c`. The numbers `l.…` are the lines of the paper's source.
+  **Metric first-order temporal logic** (§2.2 and Figure 1 of the paper). The differences:
+  * two additions: `until`, which the compiler accepts and the paper leaves out, and `t = c` for any
+    term `t`, where the paper has `x = c`;
+  * formulas are evaluated on infinite traces only, in the paper on finite ones too;
+  * terms and formulas with a wrong number of arguments exist here. Such a term has no value, and such
+    an event or aggregation is false.
 -/
 import trusted.Traces
 
 namespace Paper
 
-/-- The fixed vocabulary of MFOTL (l.530–538): variables `𝕍`, function symbols
+/-- The fixed vocabulary of MFOTL (§2.2): variables `𝕍`, function symbols
     `𝔽` with arity `ι` and interpretation `f̂ : 𝔻^{ι(f)} → 𝔻`, aggregation
     operator symbols `Ω` with arity `ι' : Ω → ℕ²` and interpretation `ω̂` mapping
     finite multisets over `𝔻ⁿ` to finite subsets of `𝔻ᵐ`, where `ι'(ω) = (n, m)`. -/
@@ -27,7 +30,7 @@ variable {Voc : Vocabulary}
 
 /-! ## Intervals, valuations and terms -/
 
-/-- `𝕀`: the non-empty intervals of `ℕ` (l.545). -/
+/-- `𝕀`: the non-empty intervals of `ℕ`. -/
 def Interval : Type := {I : Set ℕ // I.Nonempty ∧ I.OrdConnected}
 
 instance : Membership ℕ Interval := ⟨fun I n => n ∈ I.1⟩
@@ -38,7 +41,7 @@ def Interval.icc (a : ℕ) (b : ℕ∞) (h : (a : ℕ∞) ≤ b) : Interval :=
     intro x hx y hy z hz
     exact ⟨hx.1.trans hz.1, (Nat.cast_le.2 hz.2).trans hy.2⟩⟩⟩
 
-/-- Valuations `v : 𝕍 ⇀ 𝔻` (l.619). -/
+/-- Valuations `v : 𝕍 ⇀ 𝔻`. -/
 abbrev Val (Voc : Vocabulary) := Voc.𝕍 → Option Voc.𝔻
 
 /-- `v[x ↦ d]`. -/
@@ -47,7 +50,7 @@ def Val.upd (v : Val Voc) (x : Voc.𝕍) (d : Voc.𝔻) : Val Voc := Function.up
 /-- The empty valuation `∅`. -/
 def Val.empty : Val Voc := fun _ => none
 
-/-- Terms `t ::= x ∣ c ∣ f(t̄)` (l.540). -/
+/-- Terms `t ::= x ∣ c ∣ f(t̄)`. -/
 inductive Term (Voc : Vocabulary) where
   | var : Voc.𝕍 → Term Voc
   | const : Voc.𝔻 → Term Voc
@@ -58,7 +61,7 @@ def toVec {α : Type} (n : ℕ) (l : List α) : Option (Fin n → α) :=
   if h : l.length = n then some (fun i => l[i.1]'(h ▸ i.2)) else none
 
 mutual
-/-- `⟦t⟧_v` (l.620–621): `⟦x⟧_v = v(x)`, `⟦c⟧_v = c`, `⟦f(t̄)⟧_v = f̂(⟦t̄⟧_v)`.
+/-- `⟦t⟧_v`: `⟦x⟧_v = v(x)`, `⟦c⟧_v = c`, `⟦f(t̄)⟧_v = f̂(⟦t̄⟧_v)`.
     Undefined (`none`) if `v` is undefined on a variable of `t`, or if `f` is
     applied to a wrong number of arguments. -/
 def Term.eval (v : Val Voc) : Term Voc → Option Voc.𝔻
@@ -90,10 +93,9 @@ end
 
 /-! ## What a formula is evaluated on -/
 
-/-- The structure a formula is evaluated on: Figure 1 fixes an *infinite*
-    trace `σ` (caption, l.610).  `σ[e ↦ φ]` may have infinite databases, so the
-    semantics is defined on infinite sequences of timestamps and (possibly
-    infinite) databases; `Trace.toStr` embeds the infinite traces. -/
+/-- What a formula is evaluated on: an infinite sequence of timestamps and databases, which may be
+    infinite, as those of `σ[e ↦ φ]` can be. `Trace.toStr` makes one from an infinite trace. (Figure 1
+    also covers finite traces, where `○φ` is false at the last time-point.) -/
 structure Str (Sig : Signature) where
   τ : ℕ → ℕ
   D : ℕ → DB Sig
@@ -102,10 +104,10 @@ structure Str (Sig : Signature) where
 def Trace.toStr {Sig : Signature} (σ : Trace Sig) : Str Sig := ⟨σ.τ, σ.D⟩
 
 /-- `v` is defined on all of `X` (Figure 1 is given for valuations "whose
-    domain includes" the free variables, l.619). -/
+    domain includes" the free variables). -/
 def Val.Covers (v : Val Voc) (X : Set Voc.𝕍) : Prop := ∀ x ∈ X, (v x).isSome
 
-/-- `σ[e ↦ φ]` (Figure 1 caption, l.612–613): extends each `D_j` with
+/-- `σ[e ↦ φ]` (caption of Figure 1): extends each `D_j` with
     `{e(⟦x̄⟧_{v'}) ∣ v', j ⊨_σ φ}`.  `sat` stands for `v', j ⊨_σ φ` and `fvφ` for
     `fv(φ)`: as everywhere in Figure 1, `v'` ranges over the valuations whose
     domain includes `fv(φ)`. -/
@@ -157,7 +159,7 @@ def fv : UFormula Voc → Set Voc.𝕍
   | agg ys _ _ gs _ => {x | x ∈ gs} ∪ {x | x ∈ ys}
   | eq t _ => Term.vars t
 
-/-- `v, i ⊨_σ φ`: Figure 1 of the paper, with `until`. -/
+/-- `v, i ⊨_σ φ`: Figure 1 of the paper on infinite traces, with `until`. -/
 def sat : UFormula Voc → Str Voc.toSignature → Val Voc → ℕ → Prop
   | .top, _, _, _ => True
   | .pred e ts, σ, v, i =>
@@ -180,7 +182,7 @@ def sat : UFormula Voc → Str Voc.toSignature → Val Voc → ℕ → Prop
         ∃ y, ((ys.map v).mapM id).bind (toVec _) = some y ∧ y ∈ Voc.ωhat ω M
   | .eq t c, _, v, _ => Term.eval v t = some c
 
-/-- `v, i ⊨_σ φ` on a trace (infinite, as in the paper). -/
+/-- `v, i ⊨_σ φ` on a trace, which must be infinite. -/
 def satTr (φ : UFormula Voc) (σ : Trace Voc.toSignature) (v : Val Voc) (i : ℕ) : Prop :=
   σ.length = ⊤ ∧ φ.sat σ.toStr v i
 

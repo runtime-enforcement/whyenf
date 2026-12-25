@@ -1,6 +1,7 @@
 /-
   **Models of the Rust collections: the functions** of `enfflash/core/src/coll.rs`, by hand.
-  `cargo test` in `enfflash/core` compares the Rust functions with these models on random operations.
+  `cargo test` in `enfflash/core` compares the Rust functions with copies of these models, in Rust, on random
+  operations.
 -/
 import Aeneas
 import EnfflashCore.Extracted.Types
@@ -75,8 +76,8 @@ def coll.Rows.contains (_ : coll.Key R) (s : coll.Rows R) (r : R) : Result Bool 
   ok (decide (r ∈ s))
 def coll.Rows.exceed (_ : coll.Key R) (s : coll.Rows R) (n : Std.Usize) : Result Bool :=
   ok (decide (n.val < s.card))
-/-- The order is not modelled. Fails if the rows do not fit in a vector, which cannot
-    happen in Rust. -/
+/-- Here equal sets give the same list; in Rust the order can differ. Fails if the rows do not fit in
+    a vector, which cannot happen in Rust. -/
 def coll.Rows.to_vec (_ : coll.Key R) (s : coll.Rows R) : Result (alloc.vec.Vec R) :=
   if h : s.toList.length ≤ Usize.max then ok (.from s.toList h) else fail .panic
 /-- As `to_vec`, of the rows not in `o`. -/
@@ -94,8 +95,8 @@ def coll.Buckets.remove (_ : coll.Key V) (_ : coll.Key R) (b : coll.Buckets V R)
 def coll.Buckets.get (_ : coll.Key V) (_ : coll.Key R) (b : coll.Buckets V R) (v : V) :
     Result (Option (coll.Set R)) :=
   ok (if b v = ∅ then none else some (b v))
-/-- The order is not modelled. Fails if the rows do not fit in a vector, which cannot
-    happen in Rust. -/
+/-- Here equal sets give the same list; in Rust the order can differ. Fails if the rows do not fit in
+    a vector, which cannot happen in Rust. -/
 def coll.Set.to_vec (_ : coll.Key R) (s : coll.Set R) : Result (alloc.vec.Vec R) :=
   if hf : s.Finite then
     if h : hf.toFinset.toList.length ≤ Usize.max then ok (.from hf.toFinset.toList h)

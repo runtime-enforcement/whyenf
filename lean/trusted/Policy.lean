@@ -43,8 +43,8 @@ def interval : Efc.Interval → Option Interval
 
 namespace Named
 
-/-- The user's functions and aggregations, as mathematical functions. A comparison is a function
-    whose value is `1` where it holds. -/
+/-- The functions and aggregations, built-in or the user's, as mathematical functions. A comparison is a
+    function whose value is `1` where it holds. `Meaning.Ok` says what is assumed of them, which is little. -/
 structure Meaning where
   arity : String → ℕ
   fn : String → List V → V
