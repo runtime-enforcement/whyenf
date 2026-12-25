@@ -8,7 +8,7 @@ import Proof.Named.Engine
 import Proof.Named.IdealHost
 import Proof.Named.Monotone
 
-namespace EnfflashVerified.Named
+namespace EnfflashVerified.Named.OnLoaded
 open Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
 variable (M : Meaning) (H : Host) (sg : Efc.Sig) (l : Efc.Core.Loaded)
@@ -168,4 +168,4 @@ theorem enforces_of_ideal (h : Ideal.Enforces) : Enforces := by
   · obtain ⟨s2, σ2, h5, h6, h7⟩ := hrun k
     cases hs.symm.trans h5; exact ⟨h6, h7⟩
 
-end EnfflashVerified.Named
+end EnfflashVerified.Named.OnLoaded

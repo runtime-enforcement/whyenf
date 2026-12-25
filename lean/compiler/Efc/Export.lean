@@ -3,17 +3,18 @@ import Efc.Parser
 import Efc.Typing
 import Efc.Fragment
 import Efc.First
+import Efc.Encode
 
 /-! # The compiler as a library for the engine
 
-`efc_compile` compiles a formula and gives the engine its program as Lean objects
-(`Core.Loaded`), with the Python functions it calls; `enfflash --core --formula …`
-links this library and copies them into its own types (`enfflash/src/lean_ffi.rs`). -/
+`efc_compile` compiles a formula and gives the engine its program as bytes (`Core.Compiled`,
+`trusted/Program.lean`), with the Python functions it calls; `Efc/FFI.lean` gives both to
+`enfflash --formula …`, which links this library. -/
 
 namespace Efc
 
 structure Export where
-  loaded : Core.Loaded
+  compiled : Core.Compiled
   pyPreamble : String
   funs : List EF.FunDecl
   tfuns : List EF.TFunDecl
@@ -44,22 +45,25 @@ def verifiedBuild (fs : Bool) (sg : Sig) (f : Formula) (f0 : TyFormula) (py : Op
   Check.run o.l (Check.stableOf sg o.l)
   pure o
 
-/-- **What the verified mode runs**, with `extract` for the extraction (which is in `IO`): `compileExport`
-    calls this function, and `Compiles` is about this function. -/
+/-- **What the verified mode runs**, with `extract` for the extraction (which is in `IO`): the program and its
+    bytes. `compileExport` calls this function, and `Compiles` is about this function. -/
 def compileWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m (Except String Enf.TNFormula))
-    (py : Option String) (fs : Bool) (sg : Sig) (f : Formula) : m (Except String Fragment.Out) :=
+    (py : Option String) (fs : Bool) (sg : Sig) (f : Formula) : m (Except String (Fragment.Out × Core.Compiled)) :=
   match verifiedFront fs sg f with
   | .error e => pure (.error e)
   | .ok (f0, nf) => do
     match ← extract nf with
     | .error e => pure (.error e)
-    | .ok t => pure (verifiedBuild fs sg f f0 py t)
+    | .ok t => pure (do
+        let o ← verifiedBuild fs sg f f0 py t
+        let c ← Encode.checked sg o.l
+        pure (o, c))
 
-/-- **The compiler can give the program `l` for the policy `f`**: with some result `t` of the extraction,
+/-- **The compiler can give `c` for the policy `f`**: with some result `t` of the extraction,
     which is not verified (`verifiedBuild` checks `t`). The tool runs `compileExport`, below. -/
-def Compiles (py : Option String) (fs : Bool) (sg : Sig) (f : Formula) (l : Core.Loaded) : Prop :=
+def Compiles (py : Option String) (fs : Bool) (sg : Sig) (f : Formula) (c : Core.Compiled) : Prop :=
   ∃ (t : Except String Enf.TNFormula) (o : Fragment.Out),
-    compileWith (m := Id) (fun _ => t) py fs sg f = .ok o ∧ o.l = l
+    compileWith (m := Id) (fun _ => t) py fs sg f = .ok (o, c)
 
 /-- The events that the signature `sig` declares (none if it does not parse). -/
 def declaredOf (sig : String) : List EF.EventDecl :=
@@ -108,10 +112,10 @@ def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) 
     | .error e => pure (.error e)
     | .ok (sg, f) => compileWith (fun nf => (Enf.extract sg nf).run) pyo fs sg f
   match verified with
-  | .ok o =>
+  | .ok (o, c) =>
     if let some e := missingFunction sig pyo o.l then return .error e
     if (← IO.getEnv "EFC_REPORT").isSome then IO.eprintln "in the verified fragment: yes"
-    return .ok { loaded := o.l, pyPreamble := o.pg.pyPreamble, funs := o.pg.funDecls,
+    return .ok { compiled := c, pyPreamble := o.pg.pyPreamble, funs := o.pg.funDecls,
                  tfuns := o.pg.tfunDecls, events := o.pg.eventDecls,
                  declared := declaredOf sig }
   | .error e =>
@@ -139,7 +143,8 @@ def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) 
         -- what the proof of the engine assumes (lean/proofs/Proof)
         Check.run l (Check.stableOf sg l)
         if let some e := missingFunction sig pyo l then throw e
-        pure { loaded := l, pyPreamble := pg.pyPreamble, funs := pg.funDecls, tfuns := pg.tfunDecls,
+        let c ← Encode.checked sg l
+        pure { compiled := c, pyPreamble := pg.pyPreamble, funs := pg.funDecls, tfuns := pg.tfunDecls,
                events := pg.eventDecls, declared := declaredOf sig })
 
 end Efc

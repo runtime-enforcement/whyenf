@@ -287,4 +287,65 @@ inductive table.Scan (R : Type) where
 | Bucket : coll.Set R → table.Scan R
 | All : table.Scan R
 
+/-- Trait declaration: [enfflash_core::load::Constant]
+    Source: 'src/load.rs', lines 12:0-19:1
+    Visibility: public -/
+structure load.Constant (Self : Type) where
+  int : Std.I64 → Result Self
+  bool : Bool → Result Self
+  float : Std.U64 → Result (Option Self)
+  str : alloc.vec.Vec Std.U8 → Result (Option Self)
+
+/-- Trait declaration: [enfflash_core::load::Code]
+    Source: 'src/load.rs', lines 22:0-24:1
+    Visibility: public -/
+structure load.Code (Self : Type) where
+  read : Slice Std.U8 → Std.Usize → Result (Option (Self × Std.Usize))
+
+/-- [enfflash_core::load::Cmp]
+    Source: 'src/load.rs', lines 432:0-432:40
+    Visibility: public -/
+@[discriminant isize]
+inductive load.Cmp where
+| Eq : load.Cmp
+| Neq : load.Cmp
+| Lt : load.Cmp
+| Le : load.Cmp
+| Gt : load.Cmp
+| Ge : load.Cmp
+
+/-- [enfflash_core::load::AggOp]
+    Source: 'src/load.rs', lines 449:0-449:52
+    Visibility: public -/
+@[discriminant isize]
+inductive load.AggOp where
+| Sum : load.AggOp
+| Avg : load.AggOp
+| Med : load.AggOp
+| Cnt : load.AggOp
+| Min : load.AggOp
+| Max : load.AggOp
+| Std : load.AggOp
+
+/-- [enfflash_core::load::Operator]
+    Source: 'src/load.rs', lines 452:0-452:53
+    Visibility: public -/
+@[discriminant isize]
+inductive load.Operator where
+| Builtin : load.AggOp → load.Operator
+| Python : alloc.vec.Vec Std.U8 → load.Operator
+
+/-- [enfflash_core::load::Tables]
+    Source: 'src/load.rs', lines 477:0-492:1
+    Visibility: public -/
+structure load.Tables where
+  names : alloc.vec.Vec (alloc.vec.Vec Std.U8)
+  calls : alloc.vec.Vec ((alloc.vec.Vec Std.U8) × Std.Usize)
+  tests : alloc.vec.Vec load.Cmp
+  operators : alloc.vec.Vec (load.Operator × Std.Usize × Std.Usize)
+  tp : Bool
+  ts : Bool
+  out_tp : Bool
+  declared : alloc.vec.Vec ((alloc.vec.Vec Std.U8) × Std.Usize)
+
 end enfflash_core

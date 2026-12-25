@@ -4,7 +4,7 @@
 -/
 import Proof.Named.Ideal
 
-namespace EnfflashVerified.Named
+namespace EnfflashVerified.Named.OnLoaded
 open Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 
 section
@@ -335,4 +335,4 @@ theorem ideal_out (X : Ext.XProgram S.voc) (Cau Sup : Set U32)
 
 end
 
-end EnfflashVerified.Named
+end EnfflashVerified.Named.OnLoaded

@@ -3,12 +3,12 @@
   (`trusted/Engine.lean`) starts the engine on the program copied into the engine's types, with new
   tables, in the initial state of the semantics, if it returns.
 -/
-import trusted.Enforces
+import Spec.OnLoaded
 import Spec.Driver
 import Proof.LiftExists
 import Proof.Engine
 
-namespace EnfflashVerified.Named
+namespace EnfflashVerified.Named.OnLoaded
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open Efc.Core Efc.Check LiftExists
 
@@ -141,4 +141,4 @@ theorem create_new {l : Loaded} (hok : ok l = true) (hs : sizesOk l = true) :
     | check => simp only [liftRel, Option.map_eq_map, Option.map_eq_some_iff] at h3
                obtain ⟨_, _, he⟩ := h3; cases he
 
-end EnfflashVerified.Named
+end EnfflashVerified.Named.OnLoaded

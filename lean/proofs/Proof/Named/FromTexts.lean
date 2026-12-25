@@ -8,11 +8,11 @@
   The definitions are copied, not tidied up. What differs from the old files: `σ.snoc?` is written
   `snoc? σ`, `E.proLoop`, `E.iter` and `E.run` are written `proLoop E`, `iter E` and `run E`, with the
   variables of the old files as arguments, so that the definitions of this file are meant.
-  Nothing uses this file: it shows that the shorter statement is not weaker.
+  (`Enforces` is here the one of `Spec/OnLoaded.lean`.) Nothing uses this file: it shows that the shorter statement is not weaker.
 -/
 import Proof.Named.Final
 
-namespace EnfflashVerified.Named.Before
+namespace EnfflashVerified.Named.OnLoaded.Before
 open Paper Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Paper.Enforcer (proRange)
 
@@ -57,7 +57,7 @@ variable (M : Meaning) (E : Finset (String × ℕ)) (H : Host) (sg : Efc.Sig) (l
 /-- The events that the engine gets: those of `evs` that the program knows and, if it reads `_tp`,
     the number `n` of time-points output so far. -/
 def input (n : ℕ) (evs : List (Event (voc M E).toSignature)) : Result (alloc.vec.Vec (U32 × Row)) := do
-  let rs ← rows H.row (numbered l ⟨0, evs.map fun ev => (ev.e.1.1, ev.args)⟩ ++ outTpEv l n)
+  let rs ← rows H.row (numbered l ⟨0, evs.map fun ev => (ev.e.1.1, ev.args)⟩ ++ EnfflashVerified.outTpEv l n)
   vecOf rs
 
 /-- `react` and `act` of the engine, at time `τ`, after `n` time-points of the output. -/
@@ -168,10 +168,10 @@ theorem run_eq (ρ : Trace Sig) : ∀ k, run E ρ k = E.run ρ k
     simp only [proLoop_eq, snoc?_eq]
 end
 
-theorem input_eq (n : ℕ) (evs : List (Event (voc M E).toSignature)) : input M E H l n evs = Named.input M E l n evs := by
-  unfold input Named.input
+theorem input_eq (n : ℕ) (evs : List (Event (voc M E).toSignature)) : input M E H l n evs = OnLoaded.input M E l n evs := by
+  unfold input OnLoaded.input
   have h : numbered l ⟨0, evs.map fun ev => (ev.e.1.1, ev.args)⟩ =
-      evs.filterMap fun ev => (number l ev.e.1.1).map (·, ev.args) := by
+      evs.filterMap fun ev => (EnfflashVerified.number l ev.e.1.1).map (·, ev.args) := by
     unfold numbered; rw [List.filterMap_map]; rfl
   rw [h]; simp only [mapM_rows H]
 
@@ -184,18 +184,18 @@ theorem run_congr {Sig : Signature} {Cau Sup : Set Sig.ℰ} {𝒮 : Type} {s s' 
 
 theorem enforcer_run (ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature))
     (ρ : Trace (voc M E).toSignature) (k : ℕ) :
-    (enforcer M E H sg l ord).run ρ k = ((Named.enforcer M E H sg l ord).run ρ k : Option (State × _)) := by
-  have h1 : react M E H l = Named.react M E H l := by
-    funext prog e n τ evs; unfold react Named.react; simp only [input_eq]
-  have h2 : act M E H l = Named.act M E H l := by
-    funext prog e n τ; unfold act Named.act; simp only [input_eq]
-  have hμ : (enforcer M E H sg l ord).μ = (Named.enforcer M E H sg l ord).μ := by
-    unfold enforcer Named.enforcer; rw [h1]; rfl
-  have hν : (enforcer M E H sg l ord).ν = (Named.enforcer M E H sg l ord).ν := by
-    unfold enforcer Named.enforcer; rw [h2]; rfl
+    (enforcer M E H sg l ord).run ρ k = ((OnLoaded.enforcer M E H sg l ord).run ρ k : Option (State × _)) := by
+  have h1 : react M E H l = OnLoaded.react M E H l := by
+    funext prog e n τ evs; unfold react OnLoaded.react; simp only [input_eq]
+  have h2 : act M E H l = OnLoaded.act M E H l := by
+    funext prog e n τ; unfold act OnLoaded.act; simp only [input_eq]
+  have hμ : (enforcer M E H sg l ord).μ = (OnLoaded.enforcer M E H sg l ord).μ := by
+    unfold enforcer OnLoaded.enforcer; rw [h1]; rfl
+  have hν : (enforcer M E H sg l ord).ν = (OnLoaded.enforcer M E H sg l ord).ν := by
+    unfold enforcer OnLoaded.enforcer; rw [h2]; rfl
   exact run_congr rfl hμ hν
 
-theorem behaves (num : Numbers) (h : Behaves M H l num) : Named.Behaves M H l num :=
+theorem behaves (num : Numbers) (h : Behaves M H l num) : OnLoaded.Behaves M H l num :=
   Ideal.Behaves.weaken ⟨h.call, h.check, fun f rows X hX _ hout => (h.aggregate f rows X hX).eq_ok hout⟩
 
 open Efc in
@@ -222,7 +222,7 @@ theorem compiles_iff_compile {py : Option String} {fs : Bool} {sg : Efc.Sig} {f 
         exact ⟨f0, nf, t, o, rfl, h2, h⟩
 
 /-- **The present statement implies the former one.** -/
-theorem before_of_enforces (h : Named.Enforces) : Enforces := by
+theorem before_of_enforces (h : OnLoaded.Enforces) : Enforces := by
   intro text sig py fs sg f t l _ _ hc M hM hfl
   obtain ⟨E, hE, φ, hφ, hcl, num, hnum, h⟩ := h py fs sg f l (compiles_iff_compile.2 ⟨t, hc⟩) M hM hfl
   refine ⟨E, hE, φ, hφ, hcl, num, hnum, fun H hB ord hord ρ hρ hsig => ?_⟩
@@ -234,4 +234,4 @@ theorem before_of_enforces (h : Named.Enforces) : Enforces := by
 /-- **From the texts**: that the parsers read them as their author means is trusted. -/
 theorem enforces_texts : Enforces := before_of_enforces enforces
 
-end EnfflashVerified.Named.Before
+end EnfflashVerified.Named.OnLoaded.Before

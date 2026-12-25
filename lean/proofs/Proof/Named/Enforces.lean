@@ -8,7 +8,7 @@ import Proof.Named.Interp
 import Proof.Named.IdealOut
 import Proof.Named.Create
 
-namespace EnfflashVerified.Named
+namespace EnfflashVerified.Named.OnLoaded
 open Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 
 /-- Lemma 4: as long as the engine's calls return, the engine runs as `ideal`. -/
@@ -23,7 +23,7 @@ def EngineIdeal : Prop :=
     (_ : ∀ C, REv.InDB (Voc := G.S.voc) C Sup → Legal M E l (Suppressable M E sg) C)
     (_ : ∀ n (xs : List (U32 × List V)) (ev : alloc.vec.Vec (U32 × Row)),
       (∀ x ∈ xs, ∃ m p, l.names[x.1.val]? = some m ∧ sg.find? m = some (.pred p) ∧ p.arity = x.2.length) →
-      ev.val.map (fun y => (y.1, y.2.val)) = xs ++ outTpEv l n → InputIs G ({x | x ∈ xs} ∪ fixedEvents X n) ev)
+      ev.val.map (fun y => (y.1, y.2.val)) = xs ++ EnfflashVerified.outTpEv l n → InputIs G ({x | x ∈ xs} ∪ fixedEvents X n) ev)
     (_ : l.names.Nodup) (_ : l.names.length < 2 ^ 32)
     (_ : ∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D)
     {ρ : Trace (voc M E).toSignature} (_ : ρ.length = ⊤)
@@ -353,4 +353,4 @@ theorem enforces_of (h4 : EngineIdeal) : Ideal.Enforces := by
     obtain ⟨xs, hr⟩ := h3 hs
     exact hpre k _ σ hr i x hx
 
-end EnfflashVerified.Named
+end EnfflashVerified.Named.OnLoaded

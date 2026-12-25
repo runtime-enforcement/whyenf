@@ -27,7 +27,8 @@ starting with its `README.md`). A policy outside the verified fragment is refuse
 limits. It holds for the time-points the engine answers: it says nothing about crashes or runs
 that never end, nor that the engine changes no more than needed. The formula and log parsers,
 the Rust code around the engine (log reading, printing, `--state`) and the user's Python
-functions are trusted, not proved. The full list of limits, such as floating-point sums and
+functions are trusted, not proved; the program reaches the engine as bytes, which a verified
+decoder reads back. The full list of limits, such as floating-point sums and
 time-points that the output does not show, is in
 [lean/trusted/README.md](lean/trusted/README.md). A timestamp lower than the one before it is
 read as that one, so the engine sees the non-decreasing times the theorem speaks of. A log event

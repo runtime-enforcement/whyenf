@@ -7,5 +7,6 @@
 pub mod coll;
 pub mod engine;
 pub mod eval;
+pub mod load;
 pub mod table;
 pub mod window;

@@ -101,4 +101,7 @@ with tempfile.TemporaryDirectory() as d:
         open(d + '/f.mfotl', 'w').write(f'ALWAYS (FORALL x. A(x) IMPLIES NOT (x = {c}))\n')
         r = run(d + '/f.mfotl', d + '/a.sig', d + '/l.log')
         check(r.returncode == 1 and r.stdout == '' and 'an integer constant is too large' in r.stderr, f'the constant {c}: refused')
+        r = run(d + '/f.mfotl', d + '/a.sig', d + '/l.log', '--unverified')
+        check(r.returncode == 1 and r.stdout == '' and 'an integer constant is too large' in r.stderr,
+              f'the constant {c}: refused with --unverified too (the engine cannot hold it)')
 sys.exit(0 if ok else 1)

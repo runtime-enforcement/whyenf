@@ -12,7 +12,8 @@
 
   Trusted to match other code, by hand:
   * the parsers: that `f` and `sg` are what the texts of the policy and the signature say;
-  * `create` is `enfflash/src/lean_ffi.rs`; `input`, `react`, `act`, `visible` and `enforcer` are what
+  * the tool gives the bytes of `c` unchanged to the functions that read them, and `constant` is `impl Constant
+    for Value`; `input`, `react`, `act`, `visible` and `enforcer` are what
     `enfflash/src/core_engine.rs` does around the engine. That loop also handles `tick()` and adds the
     events `tp(i)` and `ts(τ)`: here `tp` and `ts` are events of the input as the others, and the claim
     holds whatever they are. The loop itself is the subject of a second theorem, `Verified`
@@ -36,7 +37,7 @@ namespace EnfflashVerified
 namespace Named
 open Paper Aeneas Aeneas.Std enfflash_core
 
-variable (M : Meaning) (H : Host) (sg : Efc.Sig) (l : Efc.Core.Loaded)
+variable (M : Meaning) (H : Host) (sg : Efc.Sig) (c : Efc.Core.Compiled)
 
 /-- What the numbers of the engine's functions and operators stand for: the name and the number of
     arguments of each function, and the numbers of columns that each operator takes and gives. -/
@@ -44,12 +45,11 @@ structure Numbers where
   fn : ℕ → String × ℕ
   op : ℕ → ℕ × ℕ
 
-/-- `num` is what the program says: the table of functions, with their arities, and the columns
-    with which each aggregation uses its operator. (It is free on the numbers that `l` does not use.) -/
+/-- `num` is what the program says: the tables of functions and of operators. (It is free on the numbers that `c`
+    does not have.) -/
 structure Numbers.Of (num : Numbers) : Prop where
-  fn : ∀ k n, l.calls[k]? = some n → num.fn k = (n, M.arity n)
-  op : ∀ p k args groups vars c, Efc.Core.Def.agg p k args groups vars c ∈ l.prog.defs →
-    num.op k = (args.length, (Efc.Check.width l.rels p).getD 0 - groups.length)
+  fn : ∀ k x, c.calls[k]? = some x → num.fn k = x
+  op : ∀ k x, c.operators[k]? = some x → num.op k = x.2
 
 /-- The functions that the engine calls behave as `M` says, whenever they return. A call that does not return
     (division by zero, an exception in Python) stops the engine. -/
@@ -59,12 +59,12 @@ structure Behaves (num : Numbers) : Prop where
     r = if args.val.length = (num.fn f.val).2 then some (M.fn (num.fn f.val).1 args.val) else none
   /-- A test holds if its comparison gives `1` on its two arguments. -/
   check : ∀ f (args : Row) b, H.calls.check H.funs f args = .ok b →
-    (b = true ↔ ∃ op x y, l.tests[f.val]? = some op ∧ args.val = [x, y] ∧ M.fn (opFn op) [x, y] = .int 1)
+    (b = true ↔ ∃ op x y, c.tests[f.val]? = some op ∧ args.val = [x, y] ∧ M.fn (opFn op) [x, y] = .int 1)
   /-- An aggregation gives the rows of its value, in any order. -/
   aggregate : ∀ f (rows : alloc.vec.Vec Row) (X : Multiset (Fin (num.op f.val).1 → V)),
     X.map some = ((rows.val.map fun r => toVec (num.op f.val).1 r.val : List _) : Multiset _) →
     ∀ out, H.calls.aggregate H.funs f rows = .ok out → ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔
-      ∃ op, l.operators[f.val]? = some op ∧ ∃ w ∈ M.agg op _ (num.op f.val).2 X, r = List.ofFn w
+      ∃ op, (∃ a, c.operators[f.val]? = some (op, a)) ∧ ∃ w ∈ M.agg op _ (num.op f.val).2 X, r = List.ofFn w
 
 /-- What the functions must satisfy, built-in or the user's: they have the arities the signature declares,
     `eq` is equality, `geq` holds of natural numbers only if the first is not smaller, and the functions declared
@@ -79,17 +79,19 @@ structure Meaning.Ok : Prop where
 
 /-- **The compiler and the engine enforce the policy.** -/
 def Enforces : Prop :=
-  ∀ (py : Option String) (fixSince : Bool) (sg : Efc.Sig) (f : Efc.Formula) (l : Efc.Core.Loaded),
-  -- the compiler accepts the policy `f` and gives the program `l`
-  Efc.Compiles py fixSince sg f l →
+  ∀ (py : Option String) (fixSince : Bool) (sg : Efc.Sig) (f : Efc.Formula) (c : Efc.Core.Compiled),
+  -- the compiler accepts the policy `f` and gives `c`
+  Efc.Compiles py fixSince sg f c →
+  -- the tool reads from the bytes `c.tables` what `c` says of the numbers in the program
+  (∃ v t, vecOf (bytes c.tables) = .ok v ∧ load.tables v.slice = .ok (some t) ∧ Same t c) ∧
   -- the functions; Lean's floats with the same bits are equal (`Float` is opaque in Lean)
   ∀ M : Meaning, M.Ok sg → (∀ a b : Float, a.toBits = b.toBits → a = b) →
   -- the policy is a closed formula `φ`, over events `E` that include the signature's
   ∃ E : Finset (String × ℕ), (∀ n p, sg.find? n = some (.pred p) → (n, p.arity) ∈ E) ∧
   ∃ φ : UFormula (voc M E), formula M E f = some φ ∧ φ.fv = ∅ ∧
   -- the numbers by which the engine calls the user's functions
-  ∃ num : Numbers, num.Of M l ∧
-  ∀ H : Host, Behaves M H l num →
+  ∃ num : Numbers, num.Of c ∧
+  ∀ H : Host, Behaves M H c num →
   ∀ ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature),
     (∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D) →
   -- every infinite input trace of events that the signature declares, with that number of arguments
@@ -98,7 +100,7 @@ def Enforces : Prop :=
   -- Algorithm 1, as long as the engine's calls return, outputs a prefix of a trace that satisfies `φ`
   -- at every time-point
   ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧
-    ∀ k, ∃ s σ, (enforcer M E H sg l ord).run ρ k = some (s, σ) ∧ s ≠ .illegal ∧
+    ∀ k, ∃ s σ, (enforcer M E H sg c ord).run ρ k = some (s, σ) ∧ s ≠ .illegal ∧
       (s ≠ .stopped → ∀ i x, σ.seq.get? i = some x → σ'.seq.get? i = some x)
 
 end Named

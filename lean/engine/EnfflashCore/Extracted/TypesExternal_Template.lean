@@ -67,7 +67,7 @@ axiom coll.Map (K : Type) (T : Type) : Type
 axiom coll.Agenda (T : Type) : Type
 
 /-- [enfflash_core::coll::Stack]
-    Source: 'src/coll.rs', lines 271:0-271:28
+    Source: 'src/coll.rs', lines 277:0-277:28
     Visibility: public -/
 axiom coll.Stack (T : Type) : Type
 

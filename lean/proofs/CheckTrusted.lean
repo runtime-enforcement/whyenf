@@ -9,7 +9,7 @@
   `Enforces`, or if its proof uses other axioms than the three of Lean. Proofs inside definitions are
   not followed: Lean checks them, and they do not change what a definition says.
 -/
-import Proof.Named.Final
+import Proof.Named.Bytes.Final
 
 open Lean Elab Command
 

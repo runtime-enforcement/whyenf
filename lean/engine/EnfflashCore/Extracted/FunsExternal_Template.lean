@@ -290,35 +290,35 @@ axiom coll.Map.remove
   coll.Map K T → K → Result ((Option T) × (coll.Map K T))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Agenda<T>}::new]:
-    Source: 'src/coll.rs', lines 255:4-255:52
+    Source: 'src/coll.rs', lines 261:4-261:52
     Visibility: public -/
 axiom coll.Agenda.new (T : Type) : Result (coll.Agenda T)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Agenda<T>}::push]:
-    Source: 'src/coll.rs', lines 257:4-257:88
+    Source: 'src/coll.rs', lines 263:4-263:88
     Visibility: public -/
 axiom coll.Agenda.push
   {T : Type} : coll.Agenda T → Std.U64 → T → Result (coll.Agenda T)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Agenda<T>}::take]:
-    Source: 'src/coll.rs', lines 260:4-260:92
+    Source: 'src/coll.rs', lines 266:4-266:92
     Visibility: public -/
 axiom coll.Agenda.take
   {T : Type} :
   coll.Agenda T → Std.U64 → Result ((alloc.vec.Vec T) × (coll.Agenda T))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Stack<T>}::new]:
-    Source: 'src/coll.rs', lines 274:4-274:46
+    Source: 'src/coll.rs', lines 280:4-280:46
     Visibility: public -/
 axiom coll.Stack.new (T : Type) : Result (coll.Stack T)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Stack<T>}::push]:
-    Source: 'src/coll.rs', lines 276:4-276:51
+    Source: 'src/coll.rs', lines 282:4-282:51
     Visibility: public -/
 axiom coll.Stack.push {T : Type} : coll.Stack T → T → Result (coll.Stack T)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Stack<T>}::pop]:
-    Source: 'src/coll.rs', lines 278:4-278:55
+    Source: 'src/coll.rs', lines 284:4-284:55
     Visibility: public -/
 axiom coll.Stack.pop
   {T : Type} : coll.Stack T → Result ((Option T) × (coll.Stack T))

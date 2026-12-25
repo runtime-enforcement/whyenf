@@ -6,7 +6,7 @@
 -/
 import EnfflashCore.EngineRun
 import Efc.Check
-import trusted.Engine
+import Spec.Loaded
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore

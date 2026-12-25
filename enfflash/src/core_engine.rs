@@ -90,7 +90,7 @@ enum Input {
 fn is_builtin(n: Name) -> bool { n == Name::TP || n == Name::TS || n == Name::TICK || n == Name::OUT_TP }
 
 impl CoreEngine {
-    /// The engine for the program that the compiler in Lean gives as objects.
+    /// The engine for the program that the compiler in Lean gives (`lean_ffi`).
     pub fn from_compiled(c: crate::lean_ffi::Compiled) -> CoreEngine {
         let mut numbers = HashMap::new();
         for (i, n) in c.names.iter().enumerate() { numbers.insert(*n, i as u32); }
@@ -103,7 +103,7 @@ impl CoreEngine {
             inputs.insert(n, Input::Event(numbers.get(&n).copied(), k));
         }
         inputs.insert(Name::OUT_TP, Input::Internal);
-        let engine = core::Engine::new(&c.prog, c.rels, &c.windows);
+        let engine = c.engine;
         CoreEngine {
             engine, program: c.prog, names: c.names, numbers, inputs, now: None, received: 0, output: 0,
             functions: Interpretation { functions: Functions::new(&c.python), calls: c.calls, tests: c.tests,

@@ -1,6 +1,6 @@
 /-
   **Lemma 4 of `Enforces`** (`engine_ideal`): the engine as the named enforcer
-  (`Named.enforcer`, `trusted/Enforces.lean`) never becomes `illegal`, its run is always defined,
+  (`OnLoaded.enforcer`, `Spec/OnLoaded.lean`) never becomes `illegal`, its run is always defined,
   and while it has not stopped its trace is that of the ideal enforcer (`ideal`,
   `Proof/Named/Ideal.lean`): each `react` is one `μ` step of `X` and each `act` one `ν` step.
 -/
@@ -8,7 +8,7 @@ import Proof.Named.Ideal
 import Proof.DriverRun
 import Proof.Basics
 
-namespace EnfflashVerified.Named
+namespace EnfflashVerified.Named.OnLoaded
 open Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
 
@@ -101,10 +101,10 @@ section
 variable (M : Meaning) (E : Finset (String × ℕ)) (H : Host) (sg : Efc.Sig) (l : Efc.Core.Loaded)
 
 theorem number_iff (hnd : l.names.Nodup) (p : U32) (n : String) :
-    number l n = some p ↔ l.names[p.val]? = some n := by
+    EnfflashVerified.number l n = some p ↔ l.names[p.val]? = some n := by
   constructor
   · intro h
-    unfold number at h
+    unfold EnfflashVerified.number at h
     split at h
     · rename_i hm
       rw [(u32_some h).1]; exact List.getElem?_idxOf hm
@@ -113,10 +113,10 @@ theorem number_iff (hnd : l.names.Nodup) (p : U32) (n : String) :
     have hm : n ∈ l.names := List.mem_of_getElem? h
     obtain ⟨hlt, he⟩ := List.getElem?_eq_some_iff.1 h
     have hidx : l.names.idxOf n = p.val := by rw [← he]; exact hnd.idxOf_getElem _ hlt
-    unfold number; rw [if_pos hm, hidx, u32_val]
+    unfold EnfflashVerified.number; rw [if_pos hm, hidx, u32_val]
 
 theorem mem_known (hnd : l.names.Nodup) (evs : List (Event (voc M E).toSignature)) (x : U32 × List V) :
-    x ∈ (evs.filterMap fun ev => (number l ev.e.1.1).map (·, ev.args)) ↔ ∃ ev ∈ evs, Is M E l ev x := by
+    x ∈ (evs.filterMap fun ev => (EnfflashVerified.number l ev.e.1.1).map (·, ev.args)) ↔ ∃ ev ∈ evs, Is M E l ev x := by
   simp only [List.mem_filterMap, Option.map_eq_some_iff]
   constructor
   · rintro ⟨ev, hev, p, hp, rfl⟩
@@ -156,7 +156,7 @@ variable (M : Meaning) (E : Finset (String × ℕ)) (H : Host) (sg : Efc.Sig) (l
   (hSup : ∀ C, REv.InDB (Voc := G.S.voc) C Sup → Legal M E l (Suppressable M E sg) C)
   (hin : ∀ n (xs : List (U32 × List V)) (ev : alloc.vec.Vec (U32 × Row)),
       (∀ x ∈ xs, ∃ m p, l.names[x.1.val]? = some m ∧ sg.find? m = some (.pred p) ∧ p.arity = x.2.length) →
-      ev.val.map (fun y => (y.1, y.2.val)) = xs ++ outTpEv l n → InputIs G ({x | x ∈ xs} ∪ fixedEvents X n) ev)
+      ev.val.map (fun y => (y.1, y.2.val)) = xs ++ EnfflashVerified.outTpEv l n → InputIs G ({x | x ∈ xs} ∪ fixedEvents X n) ev)
   (hnd : l.names.Nodup)
   (hord : ∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D)
 
@@ -168,7 +168,7 @@ theorem input_ret (n : ℕ) (evs : List (Event (voc M E).toSignature))
   simp only [mapM_rows H]
   refine (ret_rows (rowlike_host H) _).bind fun rs hrs => (ret_vecOf rs).mono fun v hv => ?_
   have h := hin n _ v ?_ (by rw [hv]; exact hrs)
-  · have hs : {x | x ∈ evs.filterMap fun ev => (number l ev.e.1.1).map (·, ev.args)} = {x | ∃ e ∈ evs, Is M E l e x} := by
+  · have hs : {x | x ∈ evs.filterMap fun ev => (EnfflashVerified.number l ev.e.1.1).map (·, ev.args)} = {x | ∃ e ∈ evs, Is M E l e x} := by
       ext x; exact mem_known M E l hnd evs x
     rwa [hs] at h
   · intro x hx
@@ -454,4 +454,4 @@ theorem engine_ideal (hnew : Ret (create H l) fun r => r.1 = G.prog ∧ StateIs 
 
 end
 
-end EnfflashVerified.Named
+end EnfflashVerified.Named.OnLoaded

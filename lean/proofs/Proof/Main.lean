@@ -187,4 +187,6 @@ import Proof.Glue
 import Proof.Named.Final
 import Proof.Named.FromTexts
 import Proof.Named.Nonempty
+import Proof.Named.Bytes.Final
+import Proof.Named.Bytes.Texts
 import Proof.Example.PastOnly

@@ -1,13 +1,14 @@
 /-
   **The ideal enforcer** (`ideal`): Algorithm 1 over the named vocabulary, with the `μ` and `ν` of
   the program `X` over numbers.  It stands between the engine as an enforcer
-  (`Named.enforcer`, `trusted/Enforces.lean`), which it equals as long as the engine's calls return,
+  (`OnLoaded.enforcer`, `Spec/OnLoaded.lean`), which it equals as long as the engine's calls return,
   and the enforcer of `X` over numbers (`EnfflashVerified.enforcer`, `Spec/Enforce.lean`).
 -/
+import Spec.OnLoaded
 import Proof.Named.Rename
 import Proof.DriverSim
 
-namespace EnfflashVerified.Named
+namespace EnfflashVerified.Named.OnLoaded
 open Paper Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
 
@@ -46,4 +47,4 @@ def IsNum {S : Sem V} (ρ : Trace (voc M E).toSignature) (ρN : Trace S.voc.toSi
 
 end
 
-end EnfflashVerified.Named
+end EnfflashVerified.Named.OnLoaded

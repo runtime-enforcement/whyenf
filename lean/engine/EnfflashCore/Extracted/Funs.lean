@@ -5156,6 +5156,906 @@ def engine.Engine.new
       live
     }
 
+/-- [enfflash_core::load::byte]:
+    Source: 'src/load.rs', lines 27:0-29:1
+    Visibility: public -/
+def load.byte
+  (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option (Std.U8 × Std.Usize))
+  := do
+  let i1 := Slice.len b
+  if i < i1
+  then
+    let i2 ← Slice.index_usize b i
+    let i3 ← i + 1#usize
+    ok (some (i2, i3))
+  else ok none
+
+/-- [enfflash_core::load::word]:
+    Source: 'src/load.rs', lines 32:0-37:1
+    Visibility: public -/
+def load.word
+  (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option (Std.U32 × Std.Usize))
+  := do
+  let i1 := Slice.len b
+  if i < i1
+  then
+    let i2 := Slice.len b
+    let i3 ← i2 - i
+    if 3#usize < i3
+    then
+      let i4 ← Slice.index_usize b i
+      let i5 ← lift (UScalar.cast .U32 i4)
+      let i6 ← i + 1#usize
+      let i7 ← Slice.index_usize b i6
+      let i8 ← lift (UScalar.cast .U32 i7)
+      let i9 ← i + 2#usize
+      let i10 ← Slice.index_usize b i9
+      let i11 ← lift (UScalar.cast .U32 i10)
+      let i12 ← i + 3#usize
+      let i13 ← Slice.index_usize b i12
+      let i14 ← lift (UScalar.cast .U32 i13)
+      let i15 ← 256#u32 * i14
+      let i16 ← i11 + i15
+      let i17 ← 256#u32 * i16
+      let i18 ← i8 + i17
+      let i19 ← 256#u32 * i18
+      let v ← i5 + i19
+      let i20 ← i + 4#usize
+      ok (some (v, i20))
+    else ok none
+  else ok none
+
+/-- [enfflash_core::load::dword]:
+    Source: 'src/load.rs', lines 40:0-48:1
+    Visibility: public -/
+def load.dword
+  (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option (Std.U64 × Std.Usize))
+  := do
+  let o ← load.word b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (lo, j) := p
+    let o1 ← load.word b j
+    match o1 with
+    | none => ok none
+    | some p1 =>
+      let (hi, k) := p1
+      let i1 ← lift (UScalar.cast .U64 lo)
+      let i2 ← lift (UScalar.cast .U64 hi)
+      let i3 ← 4294967296#u64 * i2
+      let i4 ← i1 + i3
+      ok (some (i4, k))
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for u8}::read]:
+    Source: 'src/load.rs', lines 51:4-51:69
+    Visibility: public -/
+def U8.Insts.Enfflash_coreLoadCode.read
+  (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option (Std.U8 × Std.Usize))
+  := do
+  load.byte b i
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for u8}]
+    Source: 'src/load.rs', lines 50:0-52:1 -/
+@[reducible]
+def U8.Insts.Enfflash_coreLoadCode : load.Code Std.U8 := {
+  read := U8.Insts.Enfflash_coreLoadCode.read
+}
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for bool}::read]:
+    Source: 'src/load.rs', lines 55:4-61:5
+    Visibility: public -/
+def Bool.Insts.Enfflash_coreLoadCode.read
+  (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option (Bool × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 0#uscalar => ok (some (false, j))
+    | 1#uscalar => ok (some (true, j))
+    | _ => ok none
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for bool}]
+    Source: 'src/load.rs', lines 54:0-62:1 -/
+@[reducible]
+def Bool.Insts.Enfflash_coreLoadCode : load.Code Bool := {
+  read := Bool.Insts.Enfflash_coreLoadCode.read
+}
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for u32}::read]:
+    Source: 'src/load.rs', lines 66:4-71:5
+    Visibility: public -/
+def U32.Insts.Enfflash_coreLoadCode.read
+  (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option (Std.U32 × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 1#uscalar => load.word b j
+    | _ => ok none
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for u32}]
+    Source: 'src/load.rs', lines 65:0-72:1 -/
+@[reducible]
+def U32.Insts.Enfflash_coreLoadCode : load.Code Std.U32 := {
+  read := U32.Insts.Enfflash_coreLoadCode.read
+}
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for u64}::read]:
+    Source: 'src/load.rs', lines 75:4-80:5
+    Visibility: public -/
+def U64.Insts.Enfflash_coreLoadCode.read
+  (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option (Std.U64 × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 1#uscalar => load.dword b j
+    | _ => ok none
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for u64}]
+    Source: 'src/load.rs', lines 74:0-81:1 -/
+@[reducible]
+def U64.Insts.Enfflash_coreLoadCode : load.Code Std.U64 := {
+  read := U64.Insts.Enfflash_coreLoadCode.read
+}
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for alloc::vec::Vec<T>}::read]: loop body 0:
+    Source: 'src/load.rs', lines 88:8-100:9
+    Visibility: public -/
+@[rust_loop_body]
+def alloc.vec.Vec.Insts.Enfflash_coreLoadCode.read_loop.body
+  {T : Type} (CodeInst : load.Code T) (b : Slice Std.U8) (i : Std.Usize)
+  (v : alloc.vec.Vec T) :
+  Result (ControlFlow (Std.Usize × (alloc.vec.Vec T)) (Option ((alloc.vec.Vec
+    T) × Std.Usize)))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok (done none)
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 0#uscalar => ok (done (some (v, j)))
+    | 1#uscalar =>
+      let o1 ← CodeInst.read b j
+      match o1 with
+      | none => ok (done none)
+      | some p1 =>
+        let (x, k) := p1
+        let v1 ← alloc.vec.Vec.push v x
+        ok (cont (k, v1))
+    | _ => ok (done none)
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for alloc::vec::Vec<T>}::read]: loop 0:
+    Source: 'src/load.rs', lines 88:8-100:9
+    Visibility: public -/
+@[rust_loop]
+def alloc.vec.Vec.Insts.Enfflash_coreLoadCode.read_loop
+  {T : Type} (CodeInst : load.Code T) (i : Std.Usize) (b : Slice Std.U8)
+  (v : alloc.vec.Vec T) :
+  Result (Option ((alloc.vec.Vec T) × Std.Usize))
+  := do
+  loop
+    (fun (i1, v1) => alloc.vec.Vec.Insts.Enfflash_coreLoadCode.read_loop.body
+      CodeInst b i1 v1)
+    (i, v)
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for alloc::vec::Vec<T>}::read]:
+    Source: 'src/load.rs', lines 85:4-101:5
+    Visibility: public -/
+@[reducible]
+def alloc.vec.Vec.Insts.Enfflash_coreLoadCode.read
+  {T : Type} (CodeInst : load.Code T) (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option ((alloc.vec.Vec T) × Std.Usize))
+  := do
+  alloc.vec.Vec.Insts.Enfflash_coreLoadCode.read_loop CodeInst i b
+    (alloc.vec.Vec.new T)
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for alloc::vec::Vec<T>}]
+    Source: 'src/load.rs', lines 84:0-102:1 -/
+@[reducible]
+def alloc.vec.Vec.Insts.Enfflash_coreLoadCode {T : Type} (CodeInst : load.Code
+  T) : load.Code (alloc.vec.Vec T) := {
+  read := alloc.vec.Vec.Insts.Enfflash_coreLoadCode.read CodeInst
+}
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for core::option::Option<T>}::read]:
+    Source: 'src/load.rs', lines 106:4-115:5
+    Visibility: public -/
+def core.option.Option.Insts.Enfflash_coreLoadCode.read
+  {T : Type} (CodeInst : load.Code T) (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option ((Option T) × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 0#uscalar => ok (some (none, j))
+    | 1#uscalar =>
+      let o1 ← CodeInst.read b j
+      match o1 with
+      | none => ok none
+      | some p1 => let (x, k) := p1
+                   ok (some (some x, k))
+    | _ => ok none
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for core::option::Option<T>}]
+    Source: 'src/load.rs', lines 105:0-116:1 -/
+@[reducible]
+def core.option.Option.Insts.Enfflash_coreLoadCode {T : Type} (CodeInst :
+  load.Code T) : load.Code (Option T) := {
+  read := core.option.Option.Insts.Enfflash_coreLoadCode.read CodeInst
+}
+
+/-- [enfflash_core::load::constant]:
+    Source: 'src/load.rs', lines 121:0-148:1
+    Visibility: public -/
+def load.constant
+  {V : Type} (ConstantInst : load.Constant V) (b : Slice Std.U8)
+  (i : Std.Usize) :
+  Result (Option (V × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 0#uscalar =>
+      let o1 ← load.byte b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let (i2, k) := p1
+        match i2 with
+        | 1#uscalar =>
+          let o2 ← load.dword b k
+          match o2 with
+          | none => ok none
+          | some p2 =>
+            let (n, m) := p2
+            if n < 9223372036854775808#u64
+            then
+              let i3 ← lift (UScalar.hcast .I64 n)
+              let t ← ConstantInst.int i3
+              ok (some (t, m))
+            else ok none
+        | 2#uscalar =>
+          let o2 ← load.dword b k
+          match o2 with
+          | none => ok none
+          | some p2 =>
+            let (n, m) := p2
+            if n < 9223372036854775808#u64
+            then
+              let i3 ← lift (UScalar.hcast .I64 n)
+              let i4 ← (-1)#i64 - i3
+              let t ← ConstantInst.int i4
+              ok (some (t, m))
+            else ok none
+        | _ => ok none
+    | 1#uscalar =>
+      let o1 ←
+        alloc.vec.Vec.Insts.Enfflash_coreLoadCode.read
+          U8.Insts.Enfflash_coreLoadCode b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let (s, k) := p1
+        let o2 ← ConstantInst.str s
+        match o2 with
+        | none => ok none
+        | some x => ok (some (x, k))
+    | 2#uscalar =>
+      let o1 ← load.dword b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let (u, k) := p1
+        let o2 ← ConstantInst.float u
+        match o2 with
+        | none => ok none
+        | some x => ok (some (x, k))
+    | 3#uscalar =>
+      let o1 ← Bool.Insts.Enfflash_coreLoadCode.read b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let (x, k) := p1
+        let t ← ConstantInst.bool x
+        ok (some (t, k))
+    | _ => ok none
+
+mutual
+
+/-- [enfflash_core::load::term]:
+    Source: 'src/load.rs', lines 151:0-170:1
+    Visibility: public -/
+def load.term
+  {V : Type} (ConstantInst : load.Constant V) (b : Slice Std.U8)
+  (i : Std.Usize) :
+  Result (Option ((eval.Term V) × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 0#uscalar =>
+      let o1 ← U32.Insts.Enfflash_coreLoadCode.read b j
+      match o1 with
+      | none => ok none
+      | some p1 => let (x, k) := p1
+                   ok (some (eval.Term.Var x, k))
+    | 1#uscalar =>
+      let o1 ← load.constant ConstantInst b j
+      match o1 with
+      | none => ok none
+      | some p1 => let (v, k) := p1
+                   ok (some (eval.Term.Const v, k))
+    | 2#uscalar =>
+      let o1 ← U32.Insts.Enfflash_coreLoadCode.read b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let (f, k) := p1
+        let o2 ← load.terms ConstantInst b k
+        match o2 with
+        | none => ok none
+        | some p2 => let (ts, m) := p2
+                     ok (some (eval.Term.App f ts, m))
+    | _ => ok none
+partial_fixpoint
+
+/-- [enfflash_core::load::terms]:
+    Source: 'src/load.rs', lines 173:0-185:1
+    Visibility: public -/
+def load.terms
+  {V : Type} (ConstantInst : load.Constant V) (b : Slice Std.U8)
+  (i : Std.Usize) :
+  Result (Option ((eval.Terms V) × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 0#uscalar => ok (some (eval.Terms.Nil, j))
+    | 1#uscalar =>
+      let o1 ← load.term ConstantInst b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let (t, k) := p1
+        let o2 ← load.terms ConstantInst b k
+        match o2 with
+        | none => ok none
+        | some p2 => let (ts, m) := p2
+                     ok (some (eval.Terms.Cons t ts, m))
+    | _ => ok none
+partial_fixpoint
+
+end
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for usize}::read]:
+    Source: 'src/load.rs', lines 189:4-194:5
+    Visibility: public -/
+def Usize.Insts.Enfflash_coreLoadCode.read
+  (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option (Std.Usize × Std.Usize))
+  := do
+  let o ← U32.Insts.Enfflash_coreLoadCode.read b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (n, j) := p
+    let i1 ← lift (UScalar.cast .Usize n)
+    ok (some (i1, j))
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for usize}]
+    Source: 'src/load.rs', lines 188:0-195:1 -/
+@[reducible]
+def Usize.Insts.Enfflash_coreLoadCode : load.Code Std.Usize := {
+  read := Usize.Insts.Enfflash_coreLoadCode.read
+}
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for (A, B)}::read]:
+    Source: 'src/load.rs', lines 198:4-206:5
+    Visibility: public -/
+def Pair.Insts.Enfflash_coreLoadCode.read
+  {A : Type} {B : Type} (CodeInst : load.Code A) (CodeInst1 : load.Code B)
+  (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option ((A × B) × Std.Usize))
+  := do
+  let o ← CodeInst.read b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (x, j) := p
+    let o1 ← CodeInst1.read b j
+    match o1 with
+    | none => ok none
+    | some p1 => let (y, k) := p1
+                 ok (some ((x, y), k))
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for (A, B)}]
+    Source: 'src/load.rs', lines 197:0-207:1 -/
+@[reducible]
+def Pair.Insts.Enfflash_coreLoadCode {A : Type} {B : Type} (CodeInst :
+  load.Code A) (CodeInst1 : load.Code B) : load.Code (A × B) := {
+  read := Pair.Insts.Enfflash_coreLoadCode.read CodeInst CodeInst1
+}
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for (A, B, C)}::read]:
+    Source: 'src/load.rs', lines 210:4-221:5
+    Visibility: public -/
+def TupleABC.Insts.Enfflash_coreLoadCode.read
+  {A : Type} {B : Type} {C : Type} (CodeInst : load.Code A) (CodeInst1 :
+  load.Code B) (CodeInst2 : load.Code C) (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option ((A × B × C) × Std.Usize))
+  := do
+  let o ← CodeInst.read b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (x, j) := p
+    let o1 ← CodeInst1.read b j
+    match o1 with
+    | none => ok none
+    | some p1 =>
+      let (y, k) := p1
+      let o2 ← CodeInst2.read b k
+      match o2 with
+      | none => ok none
+      | some p2 => let (z, m) := p2
+                   ok (some ((x, y, z), m))
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for (A, B, C)}]
+    Source: 'src/load.rs', lines 209:0-222:1 -/
+@[reducible]
+def TupleABC.Insts.Enfflash_coreLoadCode {A : Type} {B : Type} {C : Type}
+  (CodeInst : load.Code A) (CodeInst1 : load.Code B) (CodeInst2 : load.Code C)
+  : load.Code (A × B × C) := {
+  read := TupleABC.Insts.Enfflash_coreLoadCode.read CodeInst CodeInst1
+    CodeInst2
+}
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::eval::Arg<V>}::read]:
+    Source: 'src/load.rs', lines 226:4-238:5
+    Visibility: public -/
+def eval.Arg.Insts.Enfflash_coreLoadCode.read
+  {V : Type} (ConstantInst : load.Constant V) (b : Slice Std.U8)
+  (i : Std.Usize) :
+  Result (Option ((eval.Arg V) × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 0#uscalar =>
+      let o1 ← U32.Insts.Enfflash_coreLoadCode.read b j
+      match o1 with
+      | none => ok none
+      | some p1 => let (x, k) := p1
+                   ok (some (eval.Arg.Var x, k))
+    | 1#uscalar =>
+      let o1 ← load.constant ConstantInst b j
+      match o1 with
+      | none => ok none
+      | some p1 => let (v, k) := p1
+                   ok (some (eval.Arg.Val v, k))
+    | _ => ok none
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::eval::Arg<V>}]
+    Source: 'src/load.rs', lines 225:0-239:1 -/
+@[reducible]
+def eval.Arg.Insts.Enfflash_coreLoadCode {V : Type} (ConstantInst :
+  load.Constant V) : load.Code (eval.Arg V) := {
+  read := eval.Arg.Insts.Enfflash_coreLoadCode.read ConstantInst
+}
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::eval::Atom<V>}::read]:
+    Source: 'src/load.rs', lines 243:4-261:5
+    Visibility: public -/
+def eval.Atom.Insts.Enfflash_coreLoadCode.read
+  {V : Type} (ConstantInst : load.Constant V) (b : Slice Std.U8)
+  (i : Std.Usize) :
+  Result (Option ((eval.Atom V) × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 0#uscalar =>
+      let o1 ← U32.Insts.Enfflash_coreLoadCode.read b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let (p2, k) := p1
+        let o2 ←
+          alloc.vec.Vec.Insts.Enfflash_coreLoadCode.read
+            (eval.Arg.Insts.Enfflash_coreLoadCode ConstantInst) b k
+        match o2 with
+        | none => ok none
+        | some p3 => let (args, m) := p3
+                     ok (some (eval.Atom.Pred p2 args, m))
+    | 1#uscalar =>
+      let o1 ← U32.Insts.Enfflash_coreLoadCode.read b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let (x, k) := p1
+        let o2 ← load.constant ConstantInst b k
+        match o2 with
+        | none => ok none
+        | some p2 => let (v, m) := p2
+                     ok (some (eval.Atom.Eq x v, m))
+    | _ => ok none
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::eval::Atom<V>}]
+    Source: 'src/load.rs', lines 242:0-262:1 -/
+@[reducible]
+def eval.Atom.Insts.Enfflash_coreLoadCode {V : Type} (ConstantInst :
+  load.Constant V) : load.Code (eval.Atom V) := {
+  read := eval.Atom.Insts.Enfflash_coreLoadCode.read ConstantInst
+}
+
+/-- [enfflash_core::load::filter]:
+    Source: 'src/load.rs', lines 265:0-296:1
+    Visibility: public -/
+def load.filter
+  {V : Type} (ConstantInst : load.Constant V) (b : Slice Std.U8)
+  (i : Std.Usize) :
+  Result (Option ((eval.Filter V) × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 0#uscalar => ok (some (eval.Filter.True, j))
+    | 1#uscalar => ok (some (eval.Filter.False, j))
+    | 2#uscalar =>
+      let o1 ← U32.Insts.Enfflash_coreLoadCode.read b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let (p2, k) := p1
+        let o2 ← load.terms ConstantInst b k
+        match o2 with
+        | none => ok none
+        | some p3 => let (ts, m) := p3
+                     ok (some (eval.Filter.Pred p2 ts, m))
+    | 3#uscalar =>
+      let o1 ← load.filter ConstantInst b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let (x, k) := p1
+        let o2 ← load.filter ConstantInst b k
+        match o2 with
+        | none => ok none
+        | some p2 => let (y, m) := p2
+                     ok (some (eval.Filter.And x y, m))
+    | 4#uscalar =>
+      let o1 ← load.filter ConstantInst b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let (x, k) := p1
+        let o2 ← load.filter ConstantInst b k
+        match o2 with
+        | none => ok none
+        | some p2 => let (y, m) := p2
+                     ok (some (eval.Filter.Or x y, m))
+    | 5#uscalar =>
+      let o1 ← load.filter ConstantInst b j
+      match o1 with
+      | none => ok none
+      | some p1 => let (x, k) := p1
+                   ok (some (eval.Filter.Not x, k))
+    | _ => ok none
+partial_fixpoint
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::eval::Clause<V>}::read]:
+    Source: 'src/load.rs', lines 300:4-308:5
+    Visibility: public -/
+def eval.Clause.Insts.Enfflash_coreLoadCode.read
+  {V : Type} (ConstantInst : load.Constant V) (b : Slice Std.U8)
+  (i : Std.Usize) :
+  Result (Option ((eval.Clause V) × Std.Usize))
+  := do
+  let o ←
+    alloc.vec.Vec.Insts.Enfflash_coreLoadCode.read
+      (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+      (eval.Atom.Insts.Enfflash_coreLoadCode ConstantInst)) b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (guards, j) := p
+    let o1 ← load.filter ConstantInst b j
+    match o1 with
+    | none => ok none
+    | some p1 => let (filter, k) := p1
+                 ok (some ({ guards, filter }, k))
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::eval::Clause<V>}]
+    Source: 'src/load.rs', lines 299:0-309:1 -/
+@[reducible]
+def eval.Clause.Insts.Enfflash_coreLoadCode {V : Type} (ConstantInst :
+  load.Constant V) : load.Code (eval.Clause V) := {
+  read := eval.Clause.Insts.Enfflash_coreLoadCode.read ConstantInst
+}
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::engine::When}::read]:
+    Source: 'src/load.rs', lines 313:4-326:5
+    Visibility: public -/
+def engine.When.Insts.Enfflash_coreLoadCode.read
+  (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option (engine.When × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 0#uscalar => ok (some (engine.When.Now, j))
+    | 1#uscalar =>
+      let o1 ←
+        Pair.Insts.Enfflash_coreLoadCode.read U64.Insts.Enfflash_coreLoadCode
+          Usize.Insts.Enfflash_coreLoadCode b j
+      match o1 with
+      | none => ok none
+      | some p1 => let ((n, e), k) := p1
+                   ok (some (engine.When.Delay n e, k))
+    | 2#uscalar =>
+      let o1 ←
+        Pair.Insts.Enfflash_coreLoadCode.read U64.Insts.Enfflash_coreLoadCode
+          Usize.Insts.Enfflash_coreLoadCode b j
+      match o1 with
+      | none => ok none
+      | some p1 => let ((n, e), k) := p1
+                   ok (some (engine.When.Next n e, k))
+    | _ => ok none
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::engine::When}]
+    Source: 'src/load.rs', lines 312:0-327:1 -/
+@[reducible]
+def engine.When.Insts.Enfflash_coreLoadCode : load.Code engine.When := {
+  read := engine.When.Insts.Enfflash_coreLoadCode.read
+}
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::engine::Rule<V>}::read]:
+    Source: 'src/load.rs', lines 331:4-343:5
+    Visibility: public -/
+def engine.Rule.Insts.Enfflash_coreLoadCode.read
+  {V : Type} (ConstantInst : load.Constant V) (b : Slice Std.U8)
+  (i : Std.Usize) :
+  Result (Option ((engine.Rule V) × Std.Usize))
+  := do
+  let o ←
+    Pair.Insts.Enfflash_coreLoadCode.read Bool.Insts.Enfflash_coreLoadCode
+      U32.Insts.Enfflash_coreLoadCode b i
+  match o with
+  | none => ok none
+  | some p =>
+    let ((cause, event), j) := p
+    let o1 ← load.terms ConstantInst b j
+    match o1 with
+    | none => ok none
+    | some p1 =>
+      let (args, k) := p1
+      let o2 ←
+        Pair.Insts.Enfflash_coreLoadCode.read
+          engine.When.Insts.Enfflash_coreLoadCode
+          (eval.Clause.Insts.Enfflash_coreLoadCode ConstantInst) b k
+      match o2 with
+      | none => ok none
+      | some p2 =>
+        let ((when, trigger), m) := p2
+        ok (some ({ cause, event, args, when, trigger }, m))
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::engine::Rule<V>}]
+    Source: 'src/load.rs', lines 330:0-344:1 -/
+@[reducible]
+def engine.Rule.Insts.Enfflash_coreLoadCode {V : Type} (ConstantInst :
+  load.Constant V) : load.Code (engine.Rule V) := {
+  read := engine.Rule.Insts.Enfflash_coreLoadCode.read ConstantInst
+}
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::engine::Section<V>}::read]:
+    Source: 'src/load.rs', lines 347:4-352:5
+    Visibility: public -/
+def engine.Section.Insts.Enfflash_coreLoadCode.read
+  {V : Type} (ConstantInst : load.Constant V) (b : Slice Std.U8)
+  (i : Std.Usize) :
+  Result (Option ((engine.Section V) × Std.Usize))
+  := do
+  let o ←
+    Pair.Insts.Enfflash_coreLoadCode.read Bool.Insts.Enfflash_coreLoadCode
+      (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+      (engine.Rule.Insts.Enfflash_coreLoadCode ConstantInst)) b i
+  match o with
+  | none => ok none
+  | some p =>
+    let ((fixpoint, rules), j) := p
+    ok (some ({ fixpoint, rules }, j))
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::engine::Section<V>}]
+    Source: 'src/load.rs', lines 346:0-353:1 -/
+@[reducible]
+def engine.Section.Insts.Enfflash_coreLoadCode {V : Type} (ConstantInst :
+  load.Constant V) : load.Code (engine.Section V) := {
+  read := engine.Section.Insts.Enfflash_coreLoadCode.read ConstantInst
+}
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::engine::Def<V>}::read]:
+    Source: 'src/load.rs', lines 357:4-390:5
+    Visibility: public -/
+def engine.Def.Insts.Enfflash_coreLoadCode.read
+  {V : Type} (ConstantInst : load.Constant V) (b : Slice Std.U8)
+  (i : Std.Usize) :
+  Result (Option ((engine.Def V) × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 0#uscalar =>
+      let o1 ←
+        Pair.Insts.Enfflash_coreLoadCode.read U32.Insts.Enfflash_coreLoadCode
+          (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+          U32.Insts.Enfflash_coreLoadCode) b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let ((p2, cols), k) := p1
+        let o2 ←
+          Pair.Insts.Enfflash_coreLoadCode.read
+            (eval.Clause.Insts.Enfflash_coreLoadCode ConstantInst)
+            (core.option.Option.Insts.Enfflash_coreLoadCode
+            (eval.Clause.Insts.Enfflash_coreLoadCode ConstantInst)) b k
+        match o2 with
+        | none => ok none
+        | some p3 =>
+          let ((add, remove), m) := p3
+          ok (some (engine.Def.Table p2 cols add remove, m))
+    | 1#uscalar =>
+      let o1 ←
+        Pair.Insts.Enfflash_coreLoadCode.read U32.Insts.Enfflash_coreLoadCode
+          (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+          U32.Insts.Enfflash_coreLoadCode) b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let ((p2, cols), k) := p1
+        let o2 ←
+          TupleABC.Insts.Enfflash_coreLoadCode.read
+            U64.Insts.Enfflash_coreLoadCode
+            (core.option.Option.Insts.Enfflash_coreLoadCode
+            U64.Insts.Enfflash_coreLoadCode)
+            (eval.Clause.Insts.Enfflash_coreLoadCode ConstantInst) b k
+        match o2 with
+        | none => ok none
+        | some p3 =>
+          let ((a, bb, add), m) := p3
+          ok (some (engine.Def.Lagged p2 cols a bb add, m))
+    | 2#uscalar =>
+      let o1 ←
+        TupleABC.Insts.Enfflash_coreLoadCode.read
+          U32.Insts.Enfflash_coreLoadCode
+          (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+          U32.Insts.Enfflash_coreLoadCode)
+          (eval.Clause.Insts.Enfflash_coreLoadCode ConstantInst) b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let ((p2, cols, body), k) := p1
+        ok (some (engine.Def.Let p2 cols body, k))
+    | 3#uscalar =>
+      let o1 ←
+        Pair.Insts.Enfflash_coreLoadCode.read U32.Insts.Enfflash_coreLoadCode
+          U32.Insts.Enfflash_coreLoadCode b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let ((p2, f), k) := p1
+        let o2 ← load.terms ConstantInst b k
+        match o2 with
+        | none => ok none
+        | some p3 =>
+          let (args, m) := p3
+          let o3 ←
+            TupleABC.Insts.Enfflash_coreLoadCode.read
+              (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+              U32.Insts.Enfflash_coreLoadCode)
+              (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+              U32.Insts.Enfflash_coreLoadCode)
+              (eval.Clause.Insts.Enfflash_coreLoadCode ConstantInst) b m
+          match o3 with
+          | none => ok none
+          | some p4 =>
+            let ((groups, vars, body), n) := p4
+            ok (some (engine.Def.Agg p2 f args groups vars body, n))
+    | _ => ok none
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::engine::Def<V>}]
+    Source: 'src/load.rs', lines 356:0-391:1 -/
+@[reducible]
+def engine.Def.Insts.Enfflash_coreLoadCode {V : Type} (ConstantInst :
+  load.Constant V) : load.Code (engine.Def V) := {
+  read := engine.Def.Insts.Enfflash_coreLoadCode.read ConstantInst
+}
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::engine::Program<V>}::read]:
+    Source: 'src/load.rs', lines 395:4-403:5
+    Visibility: public -/
+def engine.Program.Insts.Enfflash_coreLoadCode.read
+  {V : Type} (ConstantInst : load.Constant V) (b : Slice Std.U8)
+  (i : Std.Usize) :
+  Result (Option ((engine.Program V) × Std.Usize))
+  := do
+  let o ←
+    Pair.Insts.Enfflash_coreLoadCode.read
+      (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+      (engine.Def.Insts.Enfflash_coreLoadCode ConstantInst))
+      (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+      (engine.Section.Insts.Enfflash_coreLoadCode ConstantInst)) b i
+  match o with
+  | none => ok none
+  | some p =>
+    let ((defs, sections), j) := p
+    let o1 ←
+      Pair.Insts.Enfflash_coreLoadCode.read
+        (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+        (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+        Usize.Insts.Enfflash_coreLoadCode))
+        (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+        (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+        (eval.Clause.Insts.Enfflash_coreLoadCode ConstantInst))) b j
+    match o1 with
+    | none => ok none
+    | some p1 =>
+      let ((readers, excuses), k) := p1
+      ok (some ({ defs, sections, readers, excuses }, k))
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::engine::Program<V>}]
+    Source: 'src/load.rs', lines 394:0-404:1 -/
+@[reducible]
+def engine.Program.Insts.Enfflash_coreLoadCode {V : Type} (ConstantInst :
+  load.Constant V) : load.Code (engine.Program V) := {
+  read := engine.Program.Insts.Enfflash_coreLoadCode.read ConstantInst
+}
+
 /-- [enfflash_core::table::SCAN_MAX]
     Source: 'src/table.rs', lines 9:0-9:26 -/
 @[global_simps, irreducible] def table.SCAN_MAX : Std.Usize := 8#usize
@@ -5193,6 +6093,222 @@ def table.Table.sparse
   := do
   let t ← table.Table.new collKeyInst collTupleInst width
   ok { t with scan_max }
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::eval::Relation<V, R>}::read]:
+    Source: 'src/load.rs', lines 409:4-428:5
+    Visibility: public -/
+def eval.Relation.Insts.Enfflash_coreLoadCode.read
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (ConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8)
+  (i : Std.Usize) :
+  Result (Option ((eval.Relation V R) × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 0#uscalar =>
+      let o1 ←
+        Pair.Insts.Enfflash_coreLoadCode.read Usize.Insts.Enfflash_coreLoadCode
+          Bool.Insts.Enfflash_coreLoadCode b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let ((w, sparse), k) := p1
+        if sparse
+        then
+          let t ←
+            table.Table.sparse collKeyInst collTupleInst w core.num.Usize.MAX
+          ok (some (eval.Relation.Rows t, k))
+        else
+          let t ← table.Table.new collKeyInst collTupleInst w
+          ok (some (eval.Relation.Rows t, k))
+    | 1#uscalar =>
+      let o1 ←
+        Pair.Insts.Enfflash_coreLoadCode.read
+          (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+          (eval.Arg.Insts.Enfflash_coreLoadCode ConstantInst))
+          (eval.Clause.Insts.Enfflash_coreLoadCode ConstantInst) b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let ((args, c), k) := p1
+        ok (some (eval.Relation.Test args c, k))
+    | 2#uscalar =>
+      let o1 ← U32.Insts.Enfflash_coreLoadCode.read b j
+      match o1 with
+      | none => ok none
+      | some p1 => let (f, k) := p1
+                   ok (some (eval.Relation.Check f, k))
+    | _ => ok none
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::eval::Relation<V, R>}]
+    Source: 'src/load.rs', lines 408:0-429:1 -/
+@[reducible]
+def eval.Relation.Insts.Enfflash_coreLoadCode {V : Type} {R : Type}
+  (collKeyInst : coll.Key V) (ConstantInst : load.Constant V) (collTupleInst :
+  coll.Tuple R V) : load.Code (eval.Relation V R) := {
+  read := eval.Relation.Insts.Enfflash_coreLoadCode.read collKeyInst
+    ConstantInst collTupleInst
+}
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::load::Cmp}::read]:
+    Source: 'src/load.rs', lines 435:4-445:5
+    Visibility: public -/
+def load.Cmp.Insts.Enfflash_coreLoadCode.read
+  (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option (load.Cmp × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 0#uscalar => ok (some (load.Cmp.Eq, j))
+    | 1#uscalar => ok (some (load.Cmp.Neq, j))
+    | 2#uscalar => ok (some (load.Cmp.Lt, j))
+    | 3#uscalar => ok (some (load.Cmp.Le, j))
+    | 4#uscalar => ok (some (load.Cmp.Gt, j))
+    | 5#uscalar => ok (some (load.Cmp.Ge, j))
+    | _ => ok none
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::load::Cmp}]
+    Source: 'src/load.rs', lines 434:0-446:1 -/
+@[reducible]
+def load.Cmp.Insts.Enfflash_coreLoadCode : load.Code load.Cmp := {
+  read := load.Cmp.Insts.Enfflash_coreLoadCode.read
+}
+
+/-- [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::load::Operator}::read]:
+    Source: 'src/load.rs', lines 455:4-473:5
+    Visibility: public -/
+def load.Operator.Insts.Enfflash_coreLoadCode.read
+  (b : Slice Std.U8) (i : Std.Usize) :
+  Result (Option (load.Operator × Std.Usize))
+  := do
+  let o ← load.byte b i
+  match o with
+  | none => ok none
+  | some p =>
+    let (i1, j) := p
+    match i1 with
+    | 0#uscalar =>
+      let o1 ← load.byte b j
+      match o1 with
+      | none => ok none
+      | some p1 =>
+        let (i2, k) := p1
+        match i2 with
+        | 0#uscalar => ok (some (load.Operator.Builtin load.AggOp.Sum, k))
+        | 1#uscalar => ok (some (load.Operator.Builtin load.AggOp.Avg, k))
+        | 2#uscalar => ok (some (load.Operator.Builtin load.AggOp.Med, k))
+        | 3#uscalar => ok (some (load.Operator.Builtin load.AggOp.Cnt, k))
+        | 4#uscalar => ok (some (load.Operator.Builtin load.AggOp.Min, k))
+        | 5#uscalar => ok (some (load.Operator.Builtin load.AggOp.Max, k))
+        | 6#uscalar => ok (some (load.Operator.Builtin load.AggOp.Std, k))
+        | _ => ok none
+    | 1#uscalar =>
+      let o1 ←
+        alloc.vec.Vec.Insts.Enfflash_coreLoadCode.read
+          U8.Insts.Enfflash_coreLoadCode b j
+      match o1 with
+      | none => ok none
+      | some p1 => let (s, k) := p1
+                   ok (some (load.Operator.Python s, k))
+    | _ => ok none
+
+/-- Trait implementation: [enfflash_core::load::{impl enfflash_core::load::Code for enfflash_core::load::Operator}]
+    Source: 'src/load.rs', lines 454:0-474:1 -/
+@[reducible]
+def load.Operator.Insts.Enfflash_coreLoadCode : load.Code load.Operator := {
+  read := load.Operator.Insts.Enfflash_coreLoadCode.read
+}
+
+/-- [enfflash_core::load::tables]:
+    Source: 'src/load.rs', lines 495:0-511:1
+    Visibility: public -/
+def load.tables (b : Slice Std.U8) : Result (Option load.Tables) := do
+  let o ←
+    TupleABC.Insts.Enfflash_coreLoadCode.read
+      (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+      (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+      U8.Insts.Enfflash_coreLoadCode))
+      (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+      (Pair.Insts.Enfflash_coreLoadCode
+      (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+      U8.Insts.Enfflash_coreLoadCode) Usize.Insts.Enfflash_coreLoadCode))
+      (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+      load.Cmp.Insts.Enfflash_coreLoadCode) b 0#usize
+  match o with
+  | none => ok none
+  | some p =>
+    let ((names, calls, tests), i) := p
+    let o1 ←
+      alloc.vec.Vec.Insts.Enfflash_coreLoadCode.read
+        (TupleABC.Insts.Enfflash_coreLoadCode
+        load.Operator.Insts.Enfflash_coreLoadCode
+        Usize.Insts.Enfflash_coreLoadCode Usize.Insts.Enfflash_coreLoadCode) b
+        i
+    match o1 with
+    | none => ok none
+    | some p1 =>
+      let (operators, j) := p1
+      let o2 ←
+        TupleABC.Insts.Enfflash_coreLoadCode.read
+          Bool.Insts.Enfflash_coreLoadCode Bool.Insts.Enfflash_coreLoadCode
+          Bool.Insts.Enfflash_coreLoadCode b j
+      match o2 with
+      | none => ok none
+      | some p2 =>
+        let ((tp, ts, out_tp), k) := p2
+        let o3 ←
+          alloc.vec.Vec.Insts.Enfflash_coreLoadCode.read
+            (Pair.Insts.Enfflash_coreLoadCode
+            (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+            U8.Insts.Enfflash_coreLoadCode) Usize.Insts.Enfflash_coreLoadCode)
+            b k
+        match o3 with
+        | none => ok none
+        | some p3 =>
+          let (declared, m) := p3
+          let i1 := Slice.len b
+          if m = i1
+          then
+            ok (some
+              { names, calls, tests, operators, tp, ts, out_tp, declared })
+          else ok none
+
+/-- [enfflash_core::load::program]:
+    Source: 'src/load.rs', lines 515:0-524:1
+    Visibility: public -/
+def load.program
+  {V : Type} {R : Type} (collKeyInst : coll.Key V) (ConstantInst :
+  load.Constant V) (collTupleInst : coll.Tuple R V) (b : Slice Std.U8) :
+  Result (Option ((engine.Program V) × (engine.Engine V R)))
+  := do
+  let o ←
+    TupleABC.Insts.Enfflash_coreLoadCode.read
+      (engine.Program.Insts.Enfflash_coreLoadCode ConstantInst)
+      (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+      (eval.Relation.Insts.Enfflash_coreLoadCode collKeyInst ConstantInst
+      collTupleInst)) (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
+      (TupleABC.Insts.Enfflash_coreLoadCode U32.Insts.Enfflash_coreLoadCode
+      U64.Insts.Enfflash_coreLoadCode
+      (core.option.Option.Insts.Enfflash_coreLoadCode
+      U64.Insts.Enfflash_coreLoadCode))) b 0#usize
+  match o with
+  | none => ok none
+  | some p =>
+    let ((prog, rels, windows), i) := p
+    let i1 := Slice.len b
+    if i = i1
+    then
+      let e ← engine.Engine.new collKeyInst collTupleInst prog rels windows
+      ok (some (prog, e))
+    else ok none
 
 /-- [enfflash_core::table::{enfflash_core::table::Table<V, R>}::version]:
     Source: 'src/table.rs', lines 120:4-120:49

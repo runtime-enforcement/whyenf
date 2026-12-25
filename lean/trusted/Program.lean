@@ -1,7 +1,6 @@
 /-
-  **The program that the compiler gives the engine** (`Core.Loaded`). Relations, variables, functions
-  and tests are numbers. The types have the shapes of the engine's own types, and `Engine.lean` copies
-  one into the other.
+  **What the compiler gives the tool** (`Core.Compiled`): the program as bytes, and what its numbers stand for.
+  Relations, functions, tests and operators are numbers in the program.
 -/
 import trusted.Syntax
 
@@ -33,109 +32,30 @@ end EF
 
 namespace Core
 
-inductive Term where
-  | var (x : Nat)
-  | const (v : EF.Val)
-  | app (f : Nat) (args : List Term)
-  deriving Inhabited
-
-inductive Arg where
-  | var (x : Nat)
-  | val (v : EF.Val)
-  deriving Inhabited
-
-inductive Atom where
-  | pred (p : Nat) (args : List Arg)
-  | eq (x : Nat) (v : EF.Val)
-  deriving Inhabited
-
-inductive Filter where
-  | tt
-  | ff
-  | pred (p : Nat) (args : List Term)
-  | and (a b : Filter)
-  | or (a b : Filter)
-  | not (a : Filter)
-  deriving Inhabited
-
-/-- `guards` is a disjunction of conjunctions; no guards means only the filter. -/
-structure Clause where
-  guards : List (List Atom)
-  filter : Filter
-  deriving Inhabited
-
-/-- When the effect of a rule happens; the second number is its excuse. -/
-inductive When where
-  | now
-  | delay (n : Nat) (excuse : Nat)
-  | next (n : Nat) (excuse : Nat)
-  deriving Inhabited
-
-structure Rule where
-  cause : Bool
-  event : Nat
-  args : List Term
-  when : When
-  trigger : Clause
-  deriving Inhabited
-
-structure Section where
-  fixpoint : Bool
-  rules : List Rule
-  deriving Inhabited
-
-inductive Def where
-  | table (p : Nat) (cols : List Nat) (add : Clause) (remove : Option Clause)
-  | lagged (p : Nat) (cols : List Nat) (a : Nat) (b : Option Nat) (add : Clause)
-  | let_ (p : Nat) (cols : List Nat) (body : Clause)
-  | agg (p : Nat) (f : Nat) (args : List Term) (groups vars : List Nat) (body : Clause)
-  deriving Inhabited
-
-structure Program where
-  defs : List Def
-  sections : List Section
-  /-- For each relation, the definitions that read it, directly or through filter lets. -/
-  readers : List (List Nat)
-  /-- The excuses of deferred effects: number 0 has none. -/
-  excuses : List (List Clause)
-  deriving Inhabited
-
-/-- What a relation is: rows of `width` columns (events, tables, lets and aggregations;
-    `sparse` for events), a filter let, or a test decided by a function. -/
-inductive Rel where
-  | rows (width : Nat) (sparse : Bool)
-  | test (args : List Arg) (c : Clause)
-  | check (f : Nat)
-  deriving Inhabited
-
 /-- An aggregation operator: one of EF, or a Python table function. -/
 inductive Operator where
   | builtin (op : EF.AggOp)
   | python (fn : String)
   deriving DecidableEq
 
-/-- Everything the engine needs, and the names of its numbers. -/
-structure Loaded where
-  prog : Program
-  rels : List Rel
-  /-- The windows of the tables without lag: relation, `a`, `b`. -/
-  windows : List (Nat × Nat × Option Nat)
+/-- What the compiler makes of a policy. The tool reads only `program` and `tables`, which are bytes; the other
+    fields say what the numbers in the program stand for (`Enforces` says that the bytes `tables` say the same). -/
+structure Compiled where
+  program : List UInt8
+  tables : List UInt8
   /-- The name of each relation. -/
   names : List String
-  /-- The function of each number of function. -/
-  calls : List String
+  /-- Each function, with its number of arguments. -/
+  calls : List (String × Nat)
   /-- The comparison of each number of test. -/
   tests : List EF.Cmp
-  operators : List Operator
-  /-- Whether a clause reads `tp`, `ts` and `_tp`. -/
+  /-- Each aggregation operator, with the numbers of columns that it takes and gives. -/
+  operators : List (Operator × Nat × Nat)
+  /-- Whether the program reads `tp`, `ts` and `_tp`. -/
   builtins : Bool × Bool × Bool
+  /-- The events that the log may contain, with their numbers of arguments. -/
+  declared : List (String × Nat)
 
 end Core
-
-/-- The number of columns of the relation `p`, if it has rows. -/
-def Check.width (rels : List Core.Rel) (p : Nat) : Option Nat :=
-  match rels[p]? with
-  | some (.rows w _) => some w
-  | _ => none
 
 end Efc

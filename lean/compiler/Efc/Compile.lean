@@ -1,5 +1,5 @@
 import Efc.Extract
-import trusted.Program
+import Efc.Loaded
 import Std.Data.HashMap
 import Efc.Nodup
 

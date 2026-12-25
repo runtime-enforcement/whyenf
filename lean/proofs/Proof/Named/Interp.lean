@@ -8,7 +8,7 @@ import Proof.Named.Translate
 import Proof.Named.IdealHost
 import Proof.NamesOf
 
-namespace EnfflashVerified.Named
+namespace EnfflashVerified.Named.OnLoaded
 open Paper Aeneas Aeneas.Std EnfflashCore Efc
 
 open Classical in
@@ -92,6 +92,9 @@ theorem num_ofOk (hP : FnParts sg f0 o) (hM : M.Ok sg) (hcalls : Sizes.callsOk s
     have hg := (mem_sigFuns hfn).1
     show (Arity.fnName sg o.sf k, Arity.fnOf sg f0 o.sf o.l k) = _
     rw [← hnum, fnName_fnNum hg, hP.fn (sig_claim hg ha), hM.arity n fn hfn]
+  opOf k op h := by
+    show opArity o.l o.l.operators[k]? = _
+    rw [h]; rfl
   op p k args groups vars c hd := by
     have hlt := hP.aggs p k args groups vars c hd
     show opArity o.l o.l.operators[k]? = _
@@ -145,4 +148,4 @@ theorem numOk_of {N : Names String V} (hN : NamesOk sg f0 o (interpOf M o.l) N) 
 
 end
 
-end EnfflashVerified.Named
+end EnfflashVerified.Named.OnLoaded

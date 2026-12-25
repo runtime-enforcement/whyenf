@@ -8,7 +8,7 @@ import Proof.Named.IdealHost
 import Spec.Driver
 import Proof.Nonvacuous
 
-namespace EnfflashVerified.Named
+namespace EnfflashVerified.Named.OnLoaded
 open Paper Aeneas Aeneas.Std EnfflashCore
 open Classical
 
@@ -36,5 +36,20 @@ theorem host_exists (M : Meaning) (l : Efc.Core.Loaded) (num : Numbers) : ∃ H 
   split
   · rename_i h; exact ret_ok.2 (h.choose_spec X hX)
   · exact ret_fail
+
+end EnfflashVerified.Named.OnLoaded
+
+namespace EnfflashVerified.Named
+
+/-- For what the compiler gives, there is a host as `Enforces` asks. -/
+theorem host_exists (M : Meaning) (c : Efc.Core.Compiled) (num : Numbers) : ∃ H : Host, Behaves M H c num := by
+  let l : Efc.Core.Loaded := ⟨⟨[], [], [], []⟩, [], [], c.names, [], c.tests, c.operators.map (·.1), c.builtins⟩
+  obtain ⟨H, h⟩ := OnLoaded.host_exists M l ⟨num.fn, num.op⟩
+  have h := h.weaken
+  refine ⟨H, h.call, h.check, fun f rows X hX out ho r => (h.aggregate f rows X hX out ho r).trans ?_⟩
+  refine exists_congr fun op => and_congr_left fun _ => ?_
+  show (c.operators.map (·.1))[f.val]? = some op ↔ _
+  simp only [List.getElem?_map, Option.map_eq_some_iff]
+  exact ⟨fun ⟨⟨_, a⟩, h, e⟩ => ⟨a, by subst e; exact h⟩, fun ⟨a, h⟩ => ⟨_, h, rfl⟩⟩
 
 end EnfflashVerified.Named

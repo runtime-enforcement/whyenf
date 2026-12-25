@@ -1,12 +1,11 @@
 /-
   **Hosts whose calls all return.** `Ideal.Behaves` and `Ideal.Enforces` are `Behaves` and `Enforces` as they
-  were in `trusted/Enforces.lean` until its `Behaves` allowed calls that do not return. They say less than the
-  present ones. The proof still goes through them: `enforces_of` (`Proof/Named/Enforces.lean`) proves
+  were in `trusted/Enforces.lean` until its `Behaves` allowed calls that do not return. They say less than those of `OnLoaded`. The proof still goes through them: `enforces_of` (`Proof/Named/Enforces.lean`) proves
   `Ideal.Enforces`, and `enforces_of_ideal` (`Proof/Named/RealHost.lean`) gives `Enforces` from it.
 -/
-import trusted.Enforces
+import Spec.OnLoaded
 
-namespace EnfflashVerified.Named.Ideal
+namespace EnfflashVerified.Named.OnLoaded.Ideal
 open Paper Aeneas Aeneas.Std enfflash_core
 
 variable (M : Meaning) (H : Host) (l : Efc.Core.Loaded)
@@ -29,7 +28,7 @@ structure Behaves (num : Numbers) : Prop where
 def Enforces : Prop :=
   ∀ (py : Option String) (fixSince : Bool) (sg : Efc.Sig) (f : Efc.Formula) (l : Efc.Core.Loaded),
   -- the compiler accepts the policy `f` and gives the program `l`
-  Efc.Compiles py fixSince sg f l →
+  Compiles py fixSince sg f l →
   -- the user's functions; Lean's floats with the same bits are equal (`Float` is opaque in Lean)
   ∀ M : Meaning, M.Ok sg → (∀ a b : Float, a.toBits = b.toBits → a = b) →
   -- the policy is a closed formula `φ`, over events `E` that include the signature's
@@ -51,7 +50,7 @@ def Enforces : Prop :=
 
 /-- Such a host behaves as the present `Behaves` asks. -/
 theorem Behaves.weaken {M : Meaning} {H : Host} {l : Efc.Core.Loaded} {num : Numbers} (h : Behaves M H l num) :
-    Named.Behaves M H l num where
+    OnLoaded.Behaves M H l num where
   call f args r hr := (Result.ok_injective ((h.call f args).symm.trans hr)).symm
   check f args b hb := by
     obtain ⟨b', h1, h2⟩ := h.check f args
@@ -59,9 +58,9 @@ theorem Behaves.weaken {M : Meaning} {H : Host} {l : Efc.Core.Loaded} {num : Num
   aggregate := h.aggregate
 
 /-- The present statement implies the one for such hosts. -/
-theorem of_enforces (h : Named.Enforces) : Enforces := by
+theorem of_enforces (h : OnLoaded.Enforces) : Enforces := by
   intro py fs sg f l hc M hM hfl
   obtain ⟨E, hE, φ, h1, h2, num, h3, h4⟩ := h py fs sg f l hc M hM hfl
   exact ⟨E, hE, φ, h1, h2, num, h3, fun H hH => h4 H hH.weaken⟩
 
-end EnfflashVerified.Named.Ideal
+end EnfflashVerified.Named.OnLoaded.Ideal

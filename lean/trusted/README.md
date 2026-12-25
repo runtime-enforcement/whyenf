@@ -1,8 +1,8 @@
 # The trusted part
 
 These ten files hold the statement of the main theorem, `Enforces`, and the definitions it needs; the proof is in
-`../proofs/Proof/Named/Final.lean`. `../check-trusted.sh` checks that nothing is missing or unused, and prints the line
-counts below (without blank lines, imports, `open` and `namespace` lines and file headers; other comments count).
+`../proofs/Proof/Named/Bytes/Final.lean`. `../check-trusted.sh` checks that nothing is missing or unused, and prints the
+line counts below (without blank lines, imports, `open` and `namespace` lines and file headers; other comments count).
 
 ## What the theorem says
 
@@ -11,6 +11,10 @@ declared number of arguments. Then there is an infinite trace that satisfies the
 until the engine stops, what Algorithm 1 outputs with our engine is always a beginning of that trace. In the output,
 the engine causes and suppresses only events that the signature allows. "The compiler accepts" is `Efc.Compiles`
 (`../compiler/Efc/Export.lean`); its checks need not be read, as the theorem holds whatever they accept.
+
+The compiler gives the program as two blocks of bytes (`Compiled`). The engine of the theorem is the one that the Rust
+functions of `enfflash/core/src/load.rs` read from these bytes, and the theorem also says that the names, functions,
+comparisons, aggregation operators and events that they read from the second block are the compiler's (`Same`).
 
 ## Limits, the most important first
 
@@ -37,38 +41,47 @@ the engine causes and suppresses only events that the signature allows. "The com
    (`../proofs/Spec/Verified.lean`), covers `tick()`, `tp` and `ts`.
 6. **Smaller points.** Rows have one fixed order in the Lean model of the collections and varying orders in Rust; that
    this makes no difference is not proved. The engine may change more than needed. Days, months and years are fixed
-   numbers of seconds. The tool refuses integer constants beyond 64 bits.
+   numbers of seconds. The compiler refuses integer constants beyond 64 bits, functions, aggregations and events with
+   2^32 or more arguments or columns, and programs of which one block has 2^32 bytes or more.
 
 ## Reading order
 
 | file | lines | |
 |---|---|---|
-| **What the theorem claims** | **497** | |
+| **What the theorem claims** | **498** | |
 | `Traces.lean` | 55 | events, traces, appending a time-point |
 | `MFOTL.lean` | 137 | the logic: formulas, and when a trace satisfies them |
 | `Algorithm1.lean` | 32 | enforcers, and Algorithm 1 of the paper |
 | `Syntax.lean` | 122 | the policy's syntax tree, and the signature |
 | `Policy.lean` | 93 | which formula a policy stands for |
-| `Enforces.lean` | 58 | what is assumed of the functions, and the statement |
-| **How the engine is described** | **443** | written by hand to match the Rust code |
-| `Program.lean` | 104 | the program that the compiler gives the engine |
-| `Engine.lean` | 177 | this program in the engine's types, its initial state, the engine as an enforcer |
+| `Enforces.lean` | 59 | what is assumed of the functions, and the statement |
+| **How the engine is described** | **329** | written by hand to match the Rust code |
+| `Program.lean` | 37 | what the compiler gives: the program as bytes, and what its numbers stand for |
+| `Engine.lean` | 130 | what the tool reads from the bytes, the engine as an enforcer |
 | `CollectionTypes.lean`, `Collections.lean` | 162 | what the Rust collections do |
 
-Total: 940 lines. The statement also names the engine that Aeneas translates from Rust
-(`../engine/EnfflashCore/Extracted/`): about 120 lines of its types are worth reading; its functions are not.
+Total: 827 lines. The statement also names the engine that Aeneas translates from Rust
+(`../engine/EnfflashCore/Extracted/`): about 60 lines of its types are worth reading (`coll.Key`, `Tuple`, `Functions`,
+the types of `load`, `engine.Engine`); its functions are not. Nor is what the compiler writes into the two blocks
+(`../compiler/Efc/Encode.lean`): if it were wrong, the proof would fail.
 
 ## Trusted code outside this folder
 
 - **Lean, about 800 lines** in `../compiler/Efc`: `Lexer` 139, `Parser` 256, `Sig` 208, `Formula.init` 75 (in
   `Formula.lean`), and the Python text of the functions, 125 (in `Compile.lean`, "Declarations"). Also that
-  `compileExport` (`Export.lean`) runs `compileWith`, which `Compiles` is about.
-- **Rust and C, 1531 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 235; the end
-  of `core/src/engine.rs` (from line 859) 9; in `src/` `functions.rs` 211, `lean_ffi.rs` 185, `core_engine.rs` 185,
+  `compileExport` (`Export.lean`) runs `compileWith`, which `Compiles` is about, and that `compileBytes` (`FFI.lean`)
+  puts the two blocks unchanged, each after its length, into what the tool gets.
+- **Rust and C, 1412 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 235; the end
+  of `core/src/engine.rs` (from line 859) 9; in `src/` `functions.rs` 211, `lean_ffi.rs` 91, `core_engine.rs` 185,
   `main.rs` 155, `ast.rs` 105, `core_state.rs` 97, `output.rs` 79, `fast_log.rs` 77, `log_parser.lalrpop` 68, `names.rs` 43;
-  `lean/shim.c` 51, `build.rs` 31.
+  `lean/shim.c` 26, `build.rs` 31. `core/src/load.rs`, which reads the bytes, is translated and proved. Of the hand-over,
+  this remains trusted: `shim.c` and `lean_ffi.rs` pass the two blocks unchanged to `load.rs`; `impl Constant for Value`
+  makes the constants (`constant` in `Engine.lean`); `lean_ffi.rs` turns the bytes of names into strings, and the
+  comparisons and operators into the tool's types; and it reads the third block, the Python declarations, which the
+  theorem does not mention.
 - **Tools:** Charon and Aeneas with its Lean library; Lean's kernel, compiler and runtime; the definitions of Mathlib;
   the Rust and C compilers and the crates used; Python and the user's functions.
 
 Two checked facts help in reading: functions as the theorem assumes exist (`meaning_exists`, `host_exists` in
-`../proofs/Proof/Named/Nonempty.lean`), and the theorem also holds from the policy's text (`enforces_texts`, `FromTexts.lean`).
+`../proofs/Proof/Named/Nonempty.lean`), and the theorem also holds from the texts of
+the policy and the signature (`enforces_texts`, `../proofs/Proof/Named/Bytes/Texts.lean`).

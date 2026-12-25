@@ -1469,8 +1469,9 @@ with a fresh variable equal to the term).
   (`Proof/DriverSim.lean`, `Proof/DriverRun.lean`, `driver_sim`) and the new compiler checks
   of `../compiler/Efc/Sizes.lean` (sizes, arities of the signature and of lets, inputs,
   calls, `sigNamed`, `sanApart`). `Verified` is now an internal lemma.
-- **The small theorem `Enforces` is proved** (`../trusted/Enforces.lean`, the spec to inspect;
-  `Proof/Named/Final.lean`, `enforces : Enforces`, standard axioms only). It has five lemmas:
+- **The small theorem is proved** for the engine made from the program itself (`OnLoaded.Enforces`,
+  `Spec/OnLoaded.lean`; `Proof/Named/Final.lean`, `OnLoaded.enforces`, standard axioms only); from the
+  compiler's bytes, see the next entry. It has five lemmas:
   1. `formula_rf`/`rf_sat` (Hector);
   2. lemma 2 (Hector);
   3. `create_new` (`Proof/Named/Create.lean`, Hector);
@@ -1485,6 +1486,24 @@ with a fresh variable equal to the term).
   (`Proof/Named/RealHost.lean`, with `Monotone.lean`) gives `Enforces`, where a call may fail to return.
   `NamesOk` gained `letAr` (from `letArity` and `Arity.ok`). The sweep is unchanged at 186/191,
   and minitwit_gdpr is in the fragment.
+- **The program reaches the engine as bytes, and this is proved** (Alice, Hector). The spec to inspect,
+  `Enforces` (`../trusted/Enforces.lean`), now speaks of the engine that the Rust function
+  `load.program` (`enfflash/core/src/load.rs`, translated by Aeneas) makes from the compiler's bytes
+  (`Efc.Core.Compiled`). Proved in `Proof/Named/Bytes/Final.lean`, `enforces : Enforces`, standard
+  axioms only, from `OnLoaded.enforces` and, in `Proof/Named/Bytes/`:
+  * `load_encode`: for a program that the compiler accepts, the engine that `load.program` (Rust, translated
+    by Aeneas) makes from the compiler's bytes is the one that the former `create` made from the program itself.
+  * `load_succeeds`: whenever the former `create` gives an engine, and the integer constants fit in 64 bits and the
+    program block is shorter than 2^32 bytes, loading succeeds and gives the same engine.
+  * `load_tables`: from the second block, `load.tables` gives the names, functions, comparisons, operators, flags and
+    events that `Compiled` states (`Same`).
+  * `op_columns`: the columns that the tables give for an operator are those of every aggregation that uses it.
+  `Encode.checked` refuses the policies that this needs refused: an integer constant beyond 64 bits (refused
+  before too), a function, aggregation or event with 2^32 or more arguments or columns, a block of 2^32
+  bytes or more.
+  The former definitions about `Efc.Core.Loaded` (now in `../compiler/Efc/Loaded.lean`) are in
+  `Spec/Loaded.lean` and `Spec/OnLoaded.lean` (namespace `Named.OnLoaded`), with their old names;
+  `Numbers.Of` says one thing more (`opOf`).
 - **id 2 (all.mfotl, Hector)**: `convertLets` renames a let whose name is already used, which
   `passOk` rejected. The new check `letsOk` accepts a pass or lets renamed (`renOk`), proved in
   `Proof/Front/LetRename.lean`; `stripAlways` drops a full `□` in nested conjunctions. Sweep:
