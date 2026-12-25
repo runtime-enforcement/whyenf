@@ -981,9 +981,11 @@ def aliasSafe (p : Program) (a : LetDef) : Bool :=
 def compressAliasLetsN : Nat → Program → Except String Program
   | 0, p => pure p
   | fuel + 1, p => do
-  let noFilterRefs (a : LetDef) : Bool :=
-    !(p.clauses.any fun cl => (feNames cl.filter).contains a.name) &&
-    !(p.rules.any fun r => r.validate.any fun f => (feNames f).contains a.name)
+  -- the names the filters read, once per step
+  let filterRefs : Std.HashSet String :=
+    ((p.clauses.flatMap fun cl => feNames cl.filter) ++
+      p.rules.flatMap fun r => r.validate.toList.flatMap feNames).foldl (·.insert ·) {}
+  let noFilterRefs (a : LetDef) : Bool := !filterRefs.contains a.name
   let clauseOk (a : LetDef) (cl : EClause) : Bool :=
     let isA : GP → Bool := fun | .event ep => ep.name == a.name | _ => false
     !(cl.patterns.any (·.any isA)) ||

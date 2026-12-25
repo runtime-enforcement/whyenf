@@ -21,8 +21,28 @@ theorem join_append (a b : List String) : String.join (a ++ b) = String.join a +
   simp only [String.join, List.foldl_append]
   exact foldl_app b _
 
-theorem san_append (a b : String) : EF.san (a ++ b) = EF.san a ++ EF.san b := by
+theorem join_cons (s : String) (l : List String) : String.join (s :: l) = s ++ String.join l := by
+  simp only [String.join, List.foldl_cons, String.empty_append]
+  exact foldl_app l s
+
+theorem join_toString : ∀ cs : List Char, String.join (cs.map Char.toString) = String.ofList cs
+  | [] => by simp [String.join]
+  | c :: cs => by
+    rw [List.map_cons, join_cons, join_toString cs, show c :: cs = [c] ++ cs from rfl, String.ofList_append]
+    rfl
+
+theorem san_eq_slow (s : String) : EF.san s = EF.sanSlow s := by
   unfold EF.san
+  split
+  · rename_i h
+    unfold EF.sanSlow
+    rw [List.map_congr_left (g := Char.toString) (fun c hc => if_pos (List.all_eq_true.1 h c hc)),
+      join_toString, String.ofList_toList]
+  · rfl
+
+theorem san_append (a b : String) : EF.san (a ++ b) = EF.san a ++ EF.san b := by
+  rw [san_eq_slow, san_eq_slow, san_eq_slow]
+  unfold EF.sanSlow
   rw [String.toList_append, List.map_append, join_append]
 
 theorem san_cau (x : String) : EF.san ("Cau_" ++ x) = "Cau_" ++ EF.san x := by
