@@ -180,3 +180,5 @@ import Proof.Never.Never
 import Proof.Static.Facts
 import Proof.Provenance
 import Proof.FrontLink
+import Proof.DriverSim
+import Proof.Hide
