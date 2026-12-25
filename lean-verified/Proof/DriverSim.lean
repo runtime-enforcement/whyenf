@@ -17,7 +17,7 @@ def OutsOf (l : Efc.Core.Loaded) (outs : List OutTP) (σ : Trace G.S.voc.toSigna
     L.map (fun p => (p.1, visible l (Event.raw '' p.2))) = outs.map (fun o => (o.ts, o.db))
 
 /-- The driver `d`, with the output `outs`, is at the state `st` of Algorithm 1. -/
-def Rel (l : Efc.Core.Loaded) (t₀ τ : ℕ) (st : Option (Ext.XState G.S.voc) × Trace G.S.voc.toSignature)
+def DRel (l : Efc.Core.Loaded) (t₀ τ : ℕ) (st : Option (Ext.XState G.S.voc) × Trace G.S.voc.toSignature)
     (d : Driver R) (outs : List OutTP) : Prop :=
   ∃ xs, st.1 = some xs ∧ StateIs G t₀ τ d.output xs d.engine ∧ flen st.2 = d.output ∧ OutsOf l outs st.2
 
@@ -80,13 +80,13 @@ include hInA
 
 /-- **One `act` is one `ν` step.** -/
 theorem act_step (t₀ a τ : ℕ) (xs : Ext.XState G.S.voc) (σ : Trace G.S.voc.toSignature) (d : Driver R)
-    (outs : List OutTP) (zs : List ℕ) (h : Rel l t₀ τ (some xs, σ) d outs) (ht : t₀ ≤ a) (hτ : τ ≤ a)
+    (outs : List OutTP) (zs : List ℕ) (h : DRel l t₀ τ (some xs, σ) d outs) (ht : t₀ ≤ a) (hτ : τ ≤ a)
     (hg : GoodS ((enforcer X Cau Sup).proLoop (a :: zs) (some xs, σ))) :
     Ret (driverAct K I J G.cells l G.prog funs d a) fun r =>
       r.1.now = d.now ∧ r.1.received = d.received ∧ ∃ st' τ', τ' ≤ a ∧
         GoodS ((enforcer X Cau Sup).proLoop zs st') ∧
         (∀ zs', (enforcer X Cau Sup).proLoop (a :: zs') (some xs, σ) = (enforcer X Cau Sup).proLoop zs' st') ∧
-        Rel l (a + 1) τ' st' r.1 (outs ++ r.2) := by
+        DRel l (a + 1) τ' st' r.1 (outs ++ r.2) := by
   obtain ⟨xs, hs, hst, hfl, L, hL, hout⟩ := h
   simp only [Option.some.injEq] at hs; subst hs
   have hlen : σ.len = d.output := (len_eq_flen hL).trans hfl
@@ -132,12 +132,12 @@ theorem act_step (t₀ a τ : ℕ) (xs : Ext.XState G.S.voc) (σ : Trace G.S.voc
 /-- **`act` is one `ν` step**, for each `t` of a range. -/
 theorem acts_sim :
     ∀ (m t₀ a τ : ℕ) (st : Option (Ext.XState G.S.voc) × Trace G.S.voc.toSignature) (d : Driver R)
-      (outs : List OutTP) (ys : List ℕ), Rel l t₀ τ st d outs → t₀ ≤ a → τ ≤ a →
+      (outs : List OutTP) (ys : List ℕ), DRel l t₀ τ st d outs → t₀ ≤ a → τ ≤ a →
       GoodS ((enforcer X Cau Sup).proLoop (List.range' a m ++ ys) st) →
       Ret (driverActs K I J G.cells l G.prog funs (List.range' a m) d) fun r =>
         ∃ st' t₁ τ', t₁ ≤ a + m ∧ τ' ≤ a + m ∧ (enforcer X Cau Sup).proLoop (List.range' a m) st = some st' ∧
           GoodS ((enforcer X Cau Sup).proLoop ys st') ∧
-          Rel l t₁ τ' st' r.1 (outs ++ r.2) ∧ r.1.now = d.now ∧ r.1.received = d.received
+          DRel l t₁ τ' st' r.1 (outs ++ r.2) ∧ r.1.now = d.now ∧ r.1.received = d.received
   | 0, t₀, a, τ, st, d, outs, ys, h, ht, hτ, hg =>
     ret_ok.2 ⟨st, t₀, τ, by omega, by omega, rfl, by simpa using hg, by simpa using h, rfl, rfl⟩
   | m + 1, t₀, a, τ, ⟨s, σ⟩, d, outs, ys, h, ht, hτ, hg => by
@@ -225,7 +225,7 @@ theorem react_step (t₀ τ now : ℕ) (xs : Ext.XState G.S.voc) (σ : Trace G.S
     (hDl : Event.raw '' Dρ = {x | x ∈ Dl})
     (hIn : ∀ n (ev : alloc.vec.Vec (U32 × R)), ev.val.map (fun y => (y.1, G.cells y.2)) = Dl ++ outTpEv l n →
       InputIs G (Event.raw '' Dρ ∪ fixedEvents X n) ev)
-    (h : Rel l t₀ τ (some xs, σ) d (outs ++ o)) (ht : t₀ ≤ now) (hτ : τ ≤ now)
+    (h : DRel l t₀ τ (some xs, σ) d (outs ++ o)) (ht : t₀ ≤ now) (hτ : τ ≤ now)
     (g : Option (Ext.XState G.S.voc) × Trace G.S.voc.toSignature → Option (Option (Ext.XState G.S.voc) × Trace G.S.voc.toSignature))
     (hgn : ∀ σ, ¬ GoodS (g (none, σ)))
     (hg : GoodS ((mu1 (enforcer X Cau Sup) now Dρ (some xs, σ)).bind g)) :
@@ -237,7 +237,7 @@ theorem react_step (t₀ τ now : ℕ) (xs : Ext.XState G.S.voc) (σ : Trace G.S
       Result.ok ({ d with engine := e, output := d.output + 1 },
         o ++ [(⟨now, visible l (({x | x ∈ Dl} \ evSet G.cells e.suppressed.val) ∪ evSet G.cells e.caused.val)⟩ : OutTP)]))
       fun r => ∃ st', mu1 (enforcer X Cau Sup) now Dρ (some xs, σ) = some st' ∧ GoodS (g st') ∧
-        Rel l now now st' r.1 (outs ++ r.2) ∧ r.1.now = d.now ∧ r.1.received = d.received ∧
+        DRel l now now st' r.1 (outs ++ r.2) ∧ r.1.now = d.now ∧ r.1.received = d.received ∧
         r.1.output = d.output + 1 := by
   obtain ⟨xs, hs, hst, hfl, L, hL, hout⟩ := h
   simp only [Option.some.injEq] at hs; subst hs
