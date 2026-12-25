@@ -70,12 +70,52 @@ instance lawfulTVar : @LawfulBEq Efc.TVar Efc.VarLike.toBEq where
     change (a1 == a1 && a2 == a2) = true
     simp
 
+theorem typesOf_one : ∀ (xs acc : List Efc.TVar), (∀ a ∈ acc, ∀ b ∈ acc, a.1 = b.1 → a = b) →
+    (Efc.typesOf acc xs).isSome = true → ∀ x ∈ acc ++ xs, ∀ y ∈ acc ++ xs, x.1 = y.1 → x = y
+  | [], acc, hacc, _ => by simpa using hacc
+  | x :: xs, acc, hacc, h => by
+    unfold Efc.typesOf at h
+    split at h
+    · rename_i y hy
+      obtain ⟨hy1, hy2⟩ := List.find?_eq_some_iff_append.1 hy |>.1 |> fun h1 => (⟨List.mem_of_find?_eq_some hy, h1⟩ : y ∈ acc ∧ _)
+      split at h
+      · rename_i hty
+        have hyx : y = x := by
+          have e1 : y.1 = x.1 := by simpa using hy2
+          exact Prod.ext e1 (by simpa using hty)
+        have ih := typesOf_one xs acc hacc h
+        have hsub : ∀ z ∈ acc ++ x :: xs, z ∈ acc ++ xs := by
+          intro z hz
+          simp only [List.mem_append, List.mem_cons] at hz ⊢
+          rcases hz with hz | rfl | hz
+          · exact .inl hz
+          · exact .inl (hyx ▸ hy1)
+          · exact .inr hz
+        exact fun a ha b hb => ih a (hsub a ha) b (hsub b hb)
+      · cases h
+    · rename_i hn
+      have hne : ∀ a ∈ acc, a.1 ≠ x.1 := by
+        intro a ha e
+        have := List.find?_eq_none.1 hn a ha
+        simp [e] at this
+      have hacc' : ∀ a ∈ x :: acc, ∀ b ∈ x :: acc, a.1 = b.1 → a = b := by
+        intro a ha b hb e
+        simp only [List.mem_cons] at ha hb
+        rcases ha with rfl | ha <;> rcases hb with rfl | hb
+        · rfl
+        · exact absurd e.symm (hne b hb)
+        · exact absurd e (hne a ha)
+        · exact hacc a ha b hb e
+      have ih := typesOf_one xs (x :: acc) hacc' h
+      have hsub : ∀ z ∈ acc ++ x :: xs, z ∈ (x :: acc) ++ xs := by
+        intro z hz
+        simp only [List.mem_append, List.mem_cons] at hz ⊢
+        tauto
+      exact fun a ha b hb => ih a (hsub a ha) b (hsub b hb)
+
 theorem oneType {f : Efc.TyFormula} (h : Efc.oneTypeEach f = true) {x y : Efc.TVar}
-    (hx : x ∈ Efc.F.allVars f) (hy : y ∈ Efc.F.allVars f) (e : x.1 = y.1) : x = y := by
-  simp only [Efc.oneTypeEach, List.all_eq_true] at h
-  have := h x hx y hy
-  simp only [e, beq_self_eq_true, Bool.not_true, Bool.false_or, beq_iff_eq] at this
-  exact Prod.ext e this
+    (hx : x ∈ Efc.F.allVars f) (hy : y ∈ Efc.F.allVars f) (e : x.1 = y.1) : x = y :=
+  typesOf_one _ [] (by simp) h x (by simpa using hx) y (by simpa using hy) e
 
 /-- **`pushQuants [] f` means what `f` means**, when the names of the variables of `f` have one
     type each. -/

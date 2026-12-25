@@ -1072,10 +1072,16 @@ end
     without types, `pred'` and `flet'`. -/
 def passOk (a b : TyFormula) : Bool := F.alpha [] (F.spec (erase a)) (F.spec (erase b))
 
+/-- One pass over `xs`, with `acc` the variables seen, one per name: `none` if a name has two
+    types. -/
+def typesOf (acc : List TVar) : List TVar → Option (List TVar)
+  | [] => some acc
+  | x :: xs => match acc.find? (·.1 == x.1) with
+    | some y => if y.2 == x.2 then typesOf acc xs else none
+    | none => typesOf (x :: acc) xs
+
 /-- The names of the variables have one type each. -/
-def oneTypeEach (f : TyFormula) : Bool :=
-  let xs := F.allVars f
-  xs.all fun x => xs.all fun y => !(x.1 == y.1) || x.2 == y.2
+def oneTypeEach (f : TyFormula) : Bool := (typesOf [] (F.allVars f)).isSome
 
 mutual
 /-- `pred'` or `flet'` occurs. -/
