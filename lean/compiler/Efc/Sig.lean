@@ -48,6 +48,7 @@ def builtins : List (String × SigEntry) :=
     builtinFunc "substr" [("x", S), ("start", I), ("end", I)] S false,
     builtinFunc "match" [("x", S), ("r", S)] I false,
     builtinFunc "string_of_int" [("x", I)] S false, builtinFunc "string_of_float" [("x", Fl)] S false,
+    builtinFunc "string_of_string" [("x", S)] S false,
     builtinFunc "int_of_float" [("x", Fl)] I false, builtinFunc "float_of_int" [("x", I)] Fl false ]
 
 /-- The initial table (`Sig.table`). -/

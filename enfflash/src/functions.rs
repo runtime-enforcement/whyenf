@@ -46,6 +46,7 @@ fn dispatch_builtin(name: &str, args: &[Value]) -> Option<Value> {
         ("int_of_float",    [Float(OF(x))]) => Int(*x as i64),
         ("string_of_int",   [Int(x)])    => Str(x.to_string().into()),
         ("string_of_float", [Float(OF(x))]) => Str(x.to_string().into()),
+        ("string_of_string", [Str(x)])   => Str(x.clone()),
         // ── String operations ───────────────────────────────────────────────
         ("conc",   [Str(x), Str(y)]) => Str(format!("{}{}", x, y).into()),
         ("substr", [Str(x), Int(s), Int(e)]) => {

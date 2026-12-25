@@ -114,6 +114,10 @@ def sg : Sig := [("eq",
     .func
       { arity := 1, argTtts := [("x", .const .float)], retTtts := [.const .str],
         kind := .Builtin, strict := false }),
+  ("string_of_string",
+    .func
+      { arity := 1, argTtts := [("x", .const .str)], retTtts := [.const .str],
+        kind := .Builtin, strict := false }),
   ("int_of_float",
     .func
       { arity := 1, argTtts := [("x", .const .float)], retTtts := [.const .int],

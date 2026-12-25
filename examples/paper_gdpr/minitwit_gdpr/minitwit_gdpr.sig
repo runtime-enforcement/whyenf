@@ -62,16 +62,3 @@ SpecifiesNewController(rq: string, c': string)
 TP(t: int)
 Write(id: string, owner: string, activity: string, purpose: string, user: string)-
 fun add_time_span(t: int, s: int) : int
-fun string_of_category(cat: string) : string
-fun string_of_country_io(co: int) : string
-fun string_of_criteria(c: string) : string
-fun string_of_data(d: string) : string
-fun string_of_declaration(de: string) : string
-fun string_of_ds(ds: string) : string
-fun string_of_entity(c: string) : string
-fun string_of_interest(i: string) : string
-fun string_of_legal_basis(b: string) : string
-fun string_of_purpose(p: string) : string
-fun string_of_request(c: string) : string
-fun string_of_safeguards(sg: int) : string
-fun string_of_span(t: int) : string
