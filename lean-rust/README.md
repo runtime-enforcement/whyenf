@@ -137,12 +137,12 @@ Trusted, hence not proved:
 
 ## The new engine
 
-`enfflash --core` runs an engine whose core is entirely in `enfflash/core`
-(`engine.rs`), and proved correct (see "The main theorem"). It gives the same output as
-the default engine on all tests (`tests/core.py`) and on random policies
-(`tests/fuzz/check.py`). It refuses `--label` (it does not record which rule gave an action) and `--flat` (which
-changes how rules are evaluated), and `--complexity` with `--formula`, with exit code 2 instead
-of ignoring them. `--verbose` is output only, on stderr: the program's size once, then after
+`enfflash` runs an engine whose core is entirely in `enfflash/core` (`engine.rs`), and
+proved correct (see "The main theorem"); since the tag `before-cleanup` it is the only engine,
+and the program comes only from `--formula` (`--core` is accepted and ignored). It gave the
+same output as the old default engine on all tests and on random policies; the old engine's
+outputs are kept in `tests/reference/` (`tests/reference.py check`). `--label`, `--flat`,
+`--complexity` and `--program` (the `.ef` input) went with the old engine. `--verbose` is output only, on stderr: the program's size once, then after
 each time-point its time, the rows of each table and the obligations pending (from read-only
 accessors of `enfflash/core` that exist only with the `runtime` feature, so not in the
 extracted Lean). `--verbose 2` prints the same, with a note: the engine does not report bindings.
@@ -180,8 +180,8 @@ checks are not proved; no theorem is about `--state`.
 
 ### Speed
 
-On the benchmarks of the paper (`tests/bench.py`, engine time, best of 2, pinned to one
-core), it takes 38 s in all against 416 s for the default engine, with the same output for
+On the benchmarks of the paper (`tests/bench.py`, removed after the tag `before-cleanup`,
+engine time, best of 2, pinned to one core), it takes 38 s in all against 416 s for the default engine, with the same output for
 all 37 policies. It is faster on 35 of them, from -2% to -100% (`ic/finalized_height`:
 110 ms against 257 s; `nokia/ins-1-2`: 8.4 s against 87 s; the aggregations `agg/*`: -63%
 to -73%; `nokia/ins-2-3` and `ins-3-2`: -6% and -7%), and slower on two that take a few

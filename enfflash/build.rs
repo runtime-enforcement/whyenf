@@ -8,7 +8,10 @@ fn main() {
     println!("cargo::rustc-check-cfg=cfg(lean_compiler)");
     println!("cargo:rerun-if-env-changed=EFC_LEAN");
     println!("cargo:rerun-if-changed=lean/shim.c");
-    if let Ok(dir) = std::env::var("EFC_LEAN") {
+    // The compiler in Lean is the only way to give the engine a program.
+    let dir = std::env::var("EFC_LEAN")
+        .expect("set EFC_LEAN to the lean-compiler directory (after `lake build Efc:static` there)");
+    {
         let prefix = String::from_utf8(std::process::Command::new("lean").arg("--print-prefix")
             .current_dir(&dir).output().expect("lean --print-prefix").stdout).unwrap().trim().to_string();
         let out = std::env::var("OUT_DIR").unwrap();
