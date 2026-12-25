@@ -67,6 +67,34 @@ def declaredOf (sig : String) : List EF.EventDecl :=
   | .ok sg => EF.eventDecls sg
   | .error _ => []
 
+/-- Why the program `l` cannot run: a function that it calls, or a Python aggregation that it
+    uses, has no definition in the Python file `py` (or no Python file was given), or the file
+    defines the function with another number of parameters than the signature; or a built-in has
+    no definition for its number of arguments. Functions that `l` does not call do not count. -/
+def missingFunction (sig : String) (py : Option String) (l : Core.Loaded) : Option String :=
+  match parseSig sig with
+  | .error _ => none
+  | .ok sg =>
+    let bodies := match py with | some s => EF.parsePythonFunctions s | none => []
+    let undefined (what n : String) := if py.isSome
+      then s!"the {what} {n} is declared in the signature but not defined in the Python file"
+      else s!"the {what} {n} is declared in the signature, but no Python file was given (--func)"
+    let call (n : String) : Option String := match sg.find? n with
+      | some (.func f) => match f.kind with
+        | .External => match bodies.find n with
+          | none => some (undefined "function" n)
+          | some (ps, _) => if ps.length != f.arity then
+              some s!"the function {n} has {ps.length} parameter(s) in the Python file, but the signature declares {f.arity}"
+            else none
+        | .Builtin => if (EF.builtinToPython n (f.argTtts.map (·.1))).isNone then
+            some s!"the built-in function {n} has no definition for {f.arity} argument(s)" else none
+        | _ => none
+      | _ => none
+    let op : Core.Operator → Option String
+      | .python n => if (bodies.find n).isNone then some (undefined "aggregation function" n) else none
+      | .builtin _ => none
+    l.calls.findSome? call <|> l.operators.findSome? op
+
 /-- Compile `formula` with the signature `sig` and the Python file `py` (if `hasPy`). In the
     verified fragment, the program is `verifiedBuild`'s, the one the end theorem covers. Outside
     it, the policy is refused with the reason, unless `unverified`: then the OCaml mode's program,
@@ -81,6 +109,7 @@ def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) 
     | .ok (sg, f) => compileWith (fun nf => (Enf.extract sg nf).run) pyo fs sg f
   match verified with
   | .ok o =>
+    if let some e := missingFunction sig pyo o.l then return .error e
     if (← IO.getEnv "EFC_REPORT").isSome then IO.eprintln "in the verified fragment: yes"
     return .ok { loaded := o.l, pyPreamble := o.pg.pyPreamble, funs := o.pg.funDecls,
                  tfuns := o.pg.tfunDecls, events := o.pg.eventDecls,
@@ -109,6 +138,7 @@ def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) 
         let l ← Load.load pg
         -- what the proof of the engine assumes (lean/proofs/Proof)
         Check.run l (Check.stableOf sg l)
+        if let some e := missingFunction sig pyo l then throw e
         pure { loaded := l, pyPreamble := pg.pyPreamble, funs := pg.funDecls, tfuns := pg.tfunDecls,
                events := pg.eventDecls, declared := declaredOf sig })
 

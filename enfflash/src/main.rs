@@ -85,6 +85,8 @@ fn main() {
     let py = cli.func.as_deref().map(read);
     let compiled = lean_ffi::compile(&formula, &sig, py.as_deref(), cli.fix_since, cli.unverified)
         .unwrap_or_else(|e| {
+            // the compiler sees the text of the Python file, not its name
+            let e = match &cli.func { Some(p) => e.replace("the Python file", &format!("the Python file '{}'", p)), None => e };
             eprintln!("[enfflash] {}", e);
             std::process::exit(1);
         });

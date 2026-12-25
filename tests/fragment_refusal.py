@@ -32,4 +32,59 @@ with tempfile.NamedTemporaryFile('w', suffix='.log') as log:
     check(r.returncode == 1 and r.stdout == '' and 'not enforceable' in r.stderr, 'a variable without a guard, in a part of an aggregation that is redundant: refused')
     r = run(*IN, log.name)
     check(r.returncode == 0 and '[Enforcer]' in r.stdout and 'warning' not in r.stderr, 'in the fragment: it runs, no warning')
+
+# A function that the program calls, or a Python aggregation that it uses, must be defined in the
+# Python file, with the signature's number of parameters: otherwise the policy is refused before
+# any output (exit code 1, the function and the file named), with --unverified too.
+X, T = 'examples/extensions/', 'examples/tests/'
+with tempfile.TemporaryDirectory() as d:
+    def w(name, text):
+        open(f'{d}/{name}', 'w').write(text); return f'{d}/{name}'
+    log = w('a.log', '@3 A(5,6);\n')
+    nofoo = w('nofoo.py', 'def C(x):\n    return 1\n')
+    foo2 = w('foo2.py', 'def foo(x, y):\n    return 42\n')
+    fooy = w('fooy.py', 'def foo(y):\n    return y + 41\n')
+    def fun(*opts, formula=X + 'functions.mfotl', sig=X + 'functions.sig', log=log):
+        return run(formula, sig, log, *opts)
+    def refused(r, msg, what):
+        check(r.returncode == 1 and r.stdout == '' and msg in r.stderr and 'panicked' not in r.stderr, what)
+    r = fun('--func', X + 'functions.py')
+    check(r.returncode == 0 and 'B(52)' in r.stdout, 'foo defined: it runs (B(52))')
+    for u in [(), ('--unverified',)]:
+        tag = ' --unverified' if u else ''
+        refused(fun(*u), '[enfflash] the function foo is declared in the signature, but no Python file was given (--func)',
+                'foo, no Python file: refused' + tag)
+        refused(fun('--func', nofoo, *u),
+                f"[enfflash] the function foo is declared in the signature but not defined in the Python file '{nofoo}'",
+                'foo not in the Python file: refused, the file named' + tag)
+        refused(fun('--func', foo2, *u),
+                f"[enfflash] the function foo has 2 parameter(s) in the Python file '{foo2}', but the signature declares 1",
+                'foo with 2 parameters: refused' + tag)
+    r = fun('--func', fooy)
+    check(r.returncode == 0 and 'B(56)' in r.stdout, 'foo with its own name for the parameter: it runs (B(56))')
+    r = fun(formula=w('nouse.mfotl', 'ALWAYS (FORALL x, y. A(x,y) IMPLIES B(x))\n'))
+    check(r.returncode == 0 and 'B(5)' in r.stdout, 'foo declared but not called, no Python file: it runs')
+    other = w('other.py', 'def other(rows):\n    return rows\n')
+    A = (T + '83_afun_result_order.mfotl', T + 'afun_order.sig', T + 'afun_order.log')
+    refused(run(*A), 'the aggregation function capitalised is declared in the signature, but no Python file was given (--func)',
+            'Python aggregation, no Python file: refused')
+    refused(run(*A, '--func', other), f"the aggregation function capitalised is declared in the signature but not defined in the Python file '{other}'",
+            'Python aggregation not in the Python file: refused')
+    r = run(*A, '--func', T + 'afun_order.py')
+    check(r.returncode == 0 and 'mention(' in r.stdout, 'Python aggregation defined: it runs')
+    # outside the fragment, with --unverified: the unverified program is checked too
+    nsig = w('n.sig', open('eval/enforcement/benchmarks/nokia/whyenf/signature.sig').read() + '\nfun foo(x:string) : string\n')
+    R = ('((NOT ONCE[0,1) EVENTUALLY[0,1) end("script")) SINCE (ONCE[0,1) EVENTUALLY[0,1) start("script"))) '
+         'OR ONCE[0,1) EVENTUALLY[0,1) end("script")')
+    nf = w('n.mfotl', f'ALWAYS (FORALL db, data. select("script", db, data) IMPLIES (insert(foo(db), db, data) OR {R}))\n')
+    nlog = w('n.log', '@1 start("script");\n@2 select("script", "d", "x");\n')
+    nfoo = w('nfoo.py', 'def foo(x):\n    return x + "!"\n')
+    r = run(nf, nsig, nlog, '--unverified', '--func', nfoo)
+    check(r.returncode == 0 and 'not in the verified fragment' in r.stderr and '@2 OK.' in r.stdout, 'outside the fragment, foo defined: --unverified runs it')
+    r = run(nf, nsig, nlog, '--unverified', '--func', nofoo)
+    check(r.returncode == 1 and r.stdout == '' and f"the function foo is declared in the signature but not defined in the Python file '{nofoo}'" in r.stderr,
+          'outside the fragment, foo not in the Python file: refused with --unverified')
+    # a built-in name cannot be declared again, so every built-in that a program calls has a definition
+    r = run(w('b.mfotl', 'ALWAYS (FORALL x. A(x) IMPLIES B(add(x,x,x)))\n'), w('b.sig', 'fun add(x:int, y:int, z:int) : int\nA(x:int)\nB(x:int)+\n'), log)
+    check(r.returncode == 1 and 'duplicate entry add' in r.stderr, 'a built-in declared again: refused')
 sys.exit(0 if ok else 1)

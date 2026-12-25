@@ -187,7 +187,7 @@ happens, and read its decision before letting the action proceed.
 |---|---|
 | `--json` | one JSON object per time-point, with the events to suppress or cause |
 | `--state FILE` | save the input so far on exit, and replay it on a fresh engine on start. The file holds the whole input history (mode 0600); writing and reading it are not proved |
-| `--func FILE` | Python file defining functions used in the formula (deterministic, without side effects) |
+| `--func FILE` | Python file defining functions used in the formula (deterministic, without side effects). A function that the policy calls must be defined there with the signature's number of parameters; otherwise the policy is refused |
 | `--log FILE` | read events from a file instead of standard input |
 | `--fix-since` | the compiler's `-fix-since` option |
 | `--unverified` | run a policy outside the verified fragment, with a warning (no theorem covers it) |
