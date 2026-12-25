@@ -79,8 +79,8 @@ variable (hInA : ∀ n (ev : alloc.vec.Vec (U32 × R)),
 include hInA
 
 /-- **One `act` is one `ν` step.** -/
-theorem act_step (a τ : ℕ) (xs : Ext.XState G.S.voc) (σ : Trace G.S.voc.toSignature) (d : Driver R)
-    (outs : List OutTP) (zs : List ℕ) (h : Rel l a τ (some xs, σ) d outs) (hτ : τ ≤ a)
+theorem act_step (t₀ a τ : ℕ) (xs : Ext.XState G.S.voc) (σ : Trace G.S.voc.toSignature) (d : Driver R)
+    (outs : List OutTP) (zs : List ℕ) (h : Rel l t₀ τ (some xs, σ) d outs) (ht : t₀ ≤ a) (hτ : τ ≤ a)
     (hg : GoodS ((enforcer X Cau Sup).proLoop (a :: zs) (some xs, σ))) :
     Ret (driverAct K I J G.cells l G.prog funs d a) fun r =>
       r.1.now = d.now ∧ r.1.received = d.received ∧ ∃ st' τ', τ' ≤ a ∧
@@ -131,36 +131,37 @@ theorem act_step (a τ : ℕ) (xs : Ext.XState G.S.voc) (σ : Trace G.S.voc.toSi
 
 /-- **`act` is one `ν` step**, for each `t` of a range. -/
 theorem acts_sim :
-    ∀ (m a τ : ℕ) (st : Option (Ext.XState G.S.voc) × Trace G.S.voc.toSignature) (d : Driver R)
-      (outs : List OutTP) (ys : List ℕ), Rel l a τ st d outs → τ ≤ a →
+    ∀ (m t₀ a τ : ℕ) (st : Option (Ext.XState G.S.voc) × Trace G.S.voc.toSignature) (d : Driver R)
+      (outs : List OutTP) (ys : List ℕ), Rel l t₀ τ st d outs → t₀ ≤ a → τ ≤ a →
       GoodS ((enforcer X Cau Sup).proLoop (List.range' a m ++ ys) st) →
       Ret (driverActs K I J G.cells l G.prog funs (List.range' a m) d) fun r =>
-        ∃ st' τ', τ' ≤ a + m ∧ (enforcer X Cau Sup).proLoop (List.range' a m) st = some st' ∧
+        ∃ st' t₁ τ', t₁ ≤ a + m ∧ τ' ≤ a + m ∧ (enforcer X Cau Sup).proLoop (List.range' a m) st = some st' ∧
           GoodS ((enforcer X Cau Sup).proLoop ys st') ∧
-          Rel l (a + m) τ' st' r.1 (outs ++ r.2) ∧ r.1.now = d.now ∧ r.1.received = d.received
-  | 0, a, τ, st, d, outs, ys, h, hτ, hg =>
-    ret_ok.2 ⟨st, τ, by omega, rfl, by simpa using hg, by simpa using h, rfl, rfl⟩
-  | m + 1, a, τ, ⟨s, σ⟩, d, outs, ys, h, hτ, hg => by
+          Rel l t₁ τ' st' r.1 (outs ++ r.2) ∧ r.1.now = d.now ∧ r.1.received = d.received
+  | 0, t₀, a, τ, st, d, outs, ys, h, ht, hτ, hg =>
+    ret_ok.2 ⟨st, t₀, τ, by omega, by omega, rfl, by simpa using hg, by simpa using h, rfl, rfl⟩
+  | m + 1, t₀, a, τ, ⟨s, σ⟩, d, outs, ys, h, ht, hτ, hg => by
     obtain ⟨xs, hs, -⟩ := id h
     simp only at hs; subst hs
     rw [List.range'_succ] at hg ⊢
     rw [List.cons_append] at hg
     unfold driverActs
-    refine (act_step K I J hR hf hG hX l Cau Sup hInA a τ xs σ d outs _ h hτ hg).bind ?_
+    refine (act_step K I J hR hf hG hX l Cau Sup hInA t₀ a τ xs σ d outs _ h ht hτ hg).bind ?_
     rintro ⟨d1, o1⟩ ⟨hn1, hr1, st1, τ1, hτ1, hg1, heq, hrel⟩
-    refine (acts_sim m (a + 1) τ1 st1 d1 (outs ++ o1) ys hrel (by omega) hg1).bind ?_
-    rintro ⟨d2, o2⟩ ⟨st2, τ2, h1, h2, h3, h4, h5, h6⟩
-    refine ret_ok.2 ⟨st2, τ2, by omega, (heq _).trans h2, h3, ?_, h5.trans hn1, h6.trans hr1⟩
-    simpa [Nat.add_assoc, Nat.add_comm 1, List.append_assoc] using h4
+    refine (acts_sim m (a + 1) (a + 1) τ1 st1 d1 (outs ++ o1) ys hrel le_rfl (by omega) hg1).bind ?_
+    rintro ⟨d2, o2⟩ ⟨st2, t₂, τ2, h0, h1, h2, h3, h4, h5, h6⟩
+    refine ret_ok.2 ⟨st2, t₂, τ2, by omega, by omega, (heq _).trans h2, h3, ?_, h5.trans hn1, h6.trans hr1⟩
+    simpa [List.append_assoc] using h4
 
 /-- **Ticks before the first time-point**: `act` on the initial state does nothing. -/
-theorem acts_init : ∀ (m a τ : ℕ) (d : Driver R), StateIs G a τ 0 ⟨fun _ => ∅, ∅⟩ d.engine → d.output = 0 →
-      τ ≤ a →
+theorem acts_init : ∀ (m t₀ a τ : ℕ) (d : Driver R), StateIs G t₀ τ 0 ⟨fun _ => ∅, ∅⟩ d.engine → d.output = 0 →
+      t₀ ≤ a → τ ≤ a →
       Ret (driverActs K I J G.cells l G.prog funs (List.range' a m) d) fun r =>
-        r.2 = [] ∧ r.1.output = 0 ∧ (∃ τ', τ' ≤ a + m ∧ StateIs G (a + m) τ' 0 ⟨fun _ => ∅, ∅⟩ r.1.engine) ∧
+        r.2 = [] ∧ r.1.output = 0 ∧
+          (∃ t₁ τ', t₁ ≤ a + m ∧ τ' ≤ a + m ∧ StateIs G t₁ τ' 0 ⟨fun _ => ∅, ∅⟩ r.1.engine) ∧
           r.1.now = d.now ∧ r.1.received = d.received
-  | 0, a, τ, d, h, h0, hτ => ret_ok.2 ⟨rfl, h0, ⟨τ, by omega, by simpa using h⟩, rfl, rfl⟩
-  | m + 1, a, τ, d, h, h0, hτ => by
+  | 0, t₀, a, τ, d, h, h0, ht, hτ => ret_ok.2 ⟨rfl, h0, ⟨t₀, τ, by omega, by omega, h⟩, rfl, rfl⟩
+  | m + 1, t₀, a, τ, d, h, h0, ht, hτ => by
     rw [List.range'_succ]
     unfold driverActs driverAct
     rw [← h0] at h
@@ -180,10 +181,10 @@ theorem acts_init : ∀ (m a τ : ℕ) (d : Driver R), StateIs G a τ 0 ⟨fun _
         exact ret_ok.2 ⟨rfl, h0, ⟨τ', hτ', by rw [← h0]; exact hst'⟩, rfl, rfl⟩
       · rw [hnu0] at hnu; cases hnu
     · rintro ⟨d1, o1⟩ ⟨ho1, hd1, ⟨τ1, hτ1, hst1⟩, hn1, hr1⟩
-      refine (acts_init m (a + 1) τ1 d1 hst1 hd1 (by omega)).bind ?_
-      rintro ⟨d2, o2⟩ ⟨ho2, hd2, ⟨τ2, hτ2, hst2⟩, hn2, hr2⟩
+      refine (acts_init m (a + 1) (a + 1) τ1 d1 hst1 hd1 le_rfl (by omega)).bind ?_
+      rintro ⟨d2, o2⟩ ⟨ho2, hd2, ⟨t₂, τ2, ht2, hτ2, hst2⟩, hn2, hr2⟩
       simp only at ho1 ho2
-      refine ret_ok.2 ⟨by simp [ho1, ho2], hd2, ⟨τ2, by omega, by simpa [Nat.add_assoc, Nat.add_comm 1] using hst2⟩,
+      refine ret_ok.2 ⟨by simp [ho1, ho2], hd2, ⟨t₂, τ2, by omega, by omega, hst2⟩,
         hn2.trans hn1, hr2.trans hr1⟩
 
 end
@@ -220,11 +221,11 @@ include hR hf hG hX
 
 /-- **One `react` is one `μ` step.** -/
 theorem react_step (t₀ τ now : ℕ) (xs : Ext.XState G.S.voc) (σ : Trace G.S.voc.toSignature) (d : Driver R)
-    (outs : List OutTP) (Dρ : DB G.S.voc.toSignature) (Dl : List (U32 × List V))
+    (outs o : List OutTP) (Dρ : DB G.S.voc.toSignature) (Dl : List (U32 × List V))
     (hDl : Event.raw '' Dρ = {x | x ∈ Dl})
     (hIn : ∀ n (ev : alloc.vec.Vec (U32 × R)), ev.val.map (fun y => (y.1, G.cells y.2)) = Dl ++ outTpEv l n →
       InputIs G (Event.raw '' Dρ ∪ fixedEvents X n) ev)
-    (h : Rel l t₀ τ (some xs, σ) d outs) (ht : t₀ ≤ now) (hτ : τ ≤ now)
+    (h : Rel l t₀ τ (some xs, σ) d (outs ++ o)) (ht : t₀ ≤ now) (hτ : τ ≤ now)
     (g : Option (Ext.XState G.S.voc) × Trace G.S.voc.toSignature → Option (Option (Ext.XState G.S.voc) × Trace G.S.voc.toSignature))
     (hgn : ∀ σ, ¬ GoodS (g (none, σ)))
     (hg : GoodS ((mu1 (enforcer X Cau Sup) now Dρ (some xs, σ)).bind g)) :
@@ -234,7 +235,7 @@ theorem react_step (t₀ τ now : ℕ) (xs : Ext.XState G.S.voc) (σ : Trace G.S
       let evs ← vecOf rs
       let e ← engine.Engine.react K I J d.engine G.prog funs nowU evs
       Result.ok ({ d with engine := e, output := d.output + 1 },
-        [(⟨now, visible l (({x | x ∈ Dl} \ evSet G.cells e.suppressed.val) ∪ evSet G.cells e.caused.val)⟩ : OutTP)]))
+        o ++ [(⟨now, visible l (({x | x ∈ Dl} \ evSet G.cells e.suppressed.val) ∪ evSet G.cells e.caused.val)⟩ : OutTP)]))
       fun r => ∃ st', mu1 (enforcer X Cau Sup) now Dρ (some xs, σ) = some st' ∧ GoodS (g st') ∧
         Rel l now now st' r.1 (outs ++ r.2) ∧ r.1.now = d.now ∧ r.1.received = d.received := by
   obtain ⟨xs, hs, hst, hfl, L, hL, hout⟩ := h
@@ -259,7 +260,7 @@ theorem react_step (t₀ τ now : ℕ) (xs : Ext.XState G.S.voc) (σ : Trace G.S
     refine ret_ok.2 ⟨(some s', σ'), by rw [hstep, hσ']; rfl, ⟨stE, h2, hEs⟩, ⟨s', rfl, hst', ?_, _, hL', ?_⟩, rfl, rfl⟩
     · show flen σ' = d.output + 1
       rw [flen_of_fin hL', List.length_append, ← flen_of_fin hL, hfl]; rfl
-    · simp only [List.map_append, hout, List.map_cons, List.map_nil]
+    · simp only [List.map_append, hout, List.map_cons, List.map_nil, List.append_assoc]
       rw [raw_diff_union, raw_toDB hin.1, raw_toDB hin.2, hDl, hC, hN]
   · exfalso
     have hstep : mu1 (enforcer X Cau Sup) now Dρ (some xs, σ) =
