@@ -3,8 +3,7 @@
 
 - A test that must fail (`"success": false`) passes if the policy is refused: exit code 1, nothing on
   stdout, a message `[enfflash] ...` on stderr. A crash (another exit code, a panic) is no refusal.
-- `--label` went with the old engine: for a test with `label_option`, the `[Enforcer:Label]` lines
-  of the stored output are left out of the comparison.
+- A test with `label_option` runs with `--label`, and its `[Enforcer:Label]` lines are compared too.
 - A test with a `state` file of the old engine passes if the tool rejects it (exit code 2, nothing on
   stdout) and leaves it as it is: the verified engine cannot read the old engine's states.
 `-v` shows the differences."""
@@ -12,9 +11,9 @@ import difflib, json, re, shutil, subprocess, sys, tempfile
 ENGINE = './enfflash/target/release/enfflash'
 ok, bad, E = 0, [], 'examples/tests/'
 
-def norm(out, label):
+def norm(out):
     # The events of a time-point are a set: their order does not matter.
-    lines = [l for l in out.strip().split('\n') if not (label and l.startswith('[Enforcer:Label]'))]
+    lines = out.strip().split('\n')
     return [', '.join(sorted(re.split(r'(?<=\)), ', l))) if i and lines[i-1].rstrip(':') in ('Cause', 'Suppress') else l
             for i, l in enumerate(lines)]
 
@@ -26,6 +25,7 @@ with tempfile.TemporaryDirectory() as d:
         cmd = [ENGINE, '--formula', E + c['formula'], '--sig', E + c['sig'], '--log', E + c['log']]
         if 'func' in c: cmd += ['--func', E + c['func']]
         if '-fix-since' in c.get('options', []): cmd += ['--fix-since']
+        if c.get('label_option'): cmd += ['--label']
         if 'state' in c:
             shutil.copy(E + c['state'], d + '/state'); cmd += ['--state', d + '/state']
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as d:
             good = refused(r, 1)
         else:
             exp = open(E + c['output']).read().strip()
-            good = r.returncode == 0 and norm(r.stdout, c.get('label_option')) == norm(exp, c.get('label_option'))
+            good = r.returncode == 0 and norm(r.stdout) == norm(exp)
         if good: ok += 1
         else:
             bad.append(c['label'])

@@ -217,6 +217,7 @@ happens, and read its decision before letting the action proceed.
 | Option | |
 |---|---|
 | `--json` | one JSON object per time-point, with the events to suppress or cause |
+| `--label` | before each block, one line per action with the labels of the rules that gave it: `[Enforcer:Label] Cause B(1): "Main rule"`; with `--json`, a field `"labels": { "B(1)": [ "Main rule" ] }` on the lines with actions. A subformula is labelled with `{"Main rule"}{φ}`. A rule passes on the labels of the internal events its trigger matched, the first rule that gives an action decides, and a deferred action keeps the labels it was made with. A deferred action made before the state was saved (`--state`) gets the labels of every rule that can defer it, marked `(any of) "a", "b"` (in JSON `{ "any of": [ "a", "b" ] }`). The actions are the same as without `--label` (the theorem covers both); no theorem says that the labels are right |
 | `--state FILE` | save the enforcer's state at the end of the log, and resume from it on start (mode 0600). The file holds the state, not the input: its size depends on what the policy keeps. Saving and reading the state are translated and proved; the header and checksum are not. A file written for another policy, signature, Python file or options is refused, and so is `--state` with a Python file that keeps data of its own (a mutable global, or a function that changes a global) |
 | `--func FILE` | Python file defining functions used in the formula (deterministic, without side effects). A function that the policy calls must be defined there, by `def`, with the signature's number of parameters; otherwise the policy is refused. The file runs as it is, so the functions may use its other functions, imports and globals |
 | `--log FILE` | read events from a file instead of standard input |
@@ -234,7 +235,7 @@ milliseconds. The proactive steps for the time before an entry run when that ent
 so they count at the next marker.
 
 Run `./enfflash/target/release/enfflash --help` for all options. The OCaml compiler, the old
-engine, its `.ef` programs and the options `-label` and `-flat` are at the tag
+engine, its `.ef` programs and the option `-flat` are at the tag
 `before-cleanup` and on the branch `enfflash`.
 [Instrlib](https://doi.org/10.1007/978-3-032-05435-7_10) instruments Python web applications
 with EnfFlash as their enforcement backend.

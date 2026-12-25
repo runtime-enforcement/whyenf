@@ -29,6 +29,10 @@ structure StateIs (G : Setup R V) (t₀ τ len : ℕ) (s : Ext.XState G.S.voc) (
   duties : DutiesAre G t₀ len s.Ω e.timed e.counted
   len : e.len.val = len
 
+theorem StateIs.noted {G : Setup R V} {t₀ τ len : ℕ} {s : Ext.XState G.S.voc} {e : engine.Engine V R}
+    (h : StateIs G t₀ τ len s e) (n : Option (alloc.vec.Vec (engine.Note V R))) : StateIs G t₀ τ len s { e with notes := n } :=
+  ⟨h.idle.imp fun _ h => h.noted n, h.duties, h.len⟩
+
 /-- The events `D` of the semantics are those given to the engine, and the rows that satisfy
     tests. -/
 structure InputIs (G : Setup R V) (D : Set (U32 × List V)) (events : alloc.vec.Vec (U32 × R)) : Prop where
@@ -65,7 +69,10 @@ theorem sections_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G
   · rintro e₁ i hi ⟨x₁, hx₁, hS, hF, hc₁⟩
     unfold engine.Engine.saturate_loop.body
     simp only [(lt_len _ i).2 hi, if_true]
+    refine noting_spec K I e₁ (note_spec K I e₁ _) fun ns => ?_
     refine rgo (index_eq _ i hi) ?_
+    have hF := hF.noted ns
+    have hc₁ : Clean G { e₁ with notes := ns } := hc₁
     have hi' : i.val < X.prog.sections.length := by rw [← hlen]; exact hi
     refine (run_spec K I J hR hf hG hX.defs hD now hF hc₁ _ (hX.rules _ (List.getElem_mem hi))
       (hX.sections.get hi hi')).bind ?_

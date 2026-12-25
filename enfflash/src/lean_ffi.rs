@@ -62,6 +62,9 @@ pub struct Compiled {
     pub event_types: NameMap<(Vec<Ty>, bool)>,
     /// The types of the columns of the table functions.
     pub columns: NameMap<Vec<Ty>>,
+    /// For `--label`: the labels of each rule, section by section, as in the engine's program. A clause of
+    /// several labelled parts has them joined with ", " by the compiler.
+    pub labels: Vec<Vec<Vec<String>>>,
 }
 
 type Res<T> = Result<T, String>;
@@ -70,10 +73,10 @@ fn text(b: Vec<u8>) -> Res<String> { String::from_utf8(b).map_err(|_| "a text of
 fn name(b: Vec<u8>) -> Res<Name> { Ok(Name::new(&text(b)?)) }
 
 /// The four blocks of a result.
-fn blocks(b: &[u8]) -> Option<[&[u8]; 4]> {
-    let mut out: [&[u8]; 4] = [&[], &[], &[], &[]];
+fn blocks(b: &[u8]) -> Option<[&[u8]; 5]> {
+    let mut out: [&[u8]; 5] = [&[], &[], &[], &[], &[]];
     let mut i = 1;
-    for k in 0..4 {
+    for k in 0..5 {
         let (n, j) = load::dword(b, i)?;
         let end = j.checked_add(usize::try_from(n).ok()?)?;
         out[k] = b.get(j..end)?;
@@ -110,13 +113,14 @@ pub fn complexity(formula: &str, sig: &str, py: Option<&str>, fix_since: bool) -
 
 /// Compile `formula` (MFOTL) with the signature `sig` and the Python functions `py`. Outside the
 /// verified fragment, an error, unless `unverified`.
-pub fn compile(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unverified: bool) -> Res<Compiled> {
+/// `log`: the engine keeps notes of which rules apply, for `--label`.
+pub fn compile(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unverified: bool, log: bool) -> Res<Compiled> {
     let bytes = call(formula, sig, py, fix_since, unverified, false)?;
-    let [t, p, y, z] = blocks(&bytes).ok_or("the result of the compiler cannot be split")?;
+    let [t, p, y, z, w] = blocks(&bytes).ok_or("the result of the compiler cannot be split")?;
     let t = load::tables(t).ok_or("the tables of the program cannot be read")?;
     let (prog, engine) = load::program::<Value, CRow>(p)
         .ok_or("the program cannot be read: a number of it is too large for the engine")?;
-    let enforcer = Enforcer::new(prog, engine, &t);
+    let enforcer = Enforcer::new(prog, engine, &t, log);
     let names = t.names.into_iter().map(name).collect::<Res<Vec<_>>>()?;
     let calls = t.calls.into_iter().map(|(n, k)| Ok((name(n)?, k))).collect::<Res<Vec<_>>>()?;
     let tests = t.tests.into_iter().map(|c| match c {
@@ -158,5 +162,13 @@ pub fn compile(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unve
     for (n, (ts, used)) in es { event_types.insert(name(n)?, (tys(ts)?, used)); }
     let mut columns = NameMap::default();
     for (n, ts) in cs { columns.insert(name(n)?, tys(ts)?); }
-    Ok(Compiled { enforcer, names, calls, tests, operators, widths, python, fun_types, event_types, columns })
+    // the labels block: for each section, for each rule, its label if any
+    let bad = || "the labels block cannot be read".to_string();
+    let (ls, i) = <Vec<Vec<Option<Vec<u8>>>> as Code>::read(w, 0).ok_or_else(bad)?;
+    if i != w.len() { return Err(bad()); }
+    let labels = ls.into_iter().map(|s| s.into_iter().map(|l| match l {
+        None => Ok(Vec::new()),
+        Some(b) => Ok(text(b)?.split(", ").map(|x| x.to_string()).collect()),
+    }).collect::<Res<Vec<_>>>()).collect::<Res<Vec<_>>>()?;
+    Ok(Compiled { enforcer, names, calls, tests, operators, widths, python, fun_types, event_types, columns, labels })
 }

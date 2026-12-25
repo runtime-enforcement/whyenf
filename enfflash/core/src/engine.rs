@@ -65,6 +65,46 @@ pub struct Obligation<V, R> {
     pub(crate) env: Env<V>,
 }
 
+/// For `--label`: what the engine did in the current time-point, in order. The engine only writes these; the
+/// driver reads them, after a reaction or an inserted time-point, to tell which rules gave an action.
+pub enum Note<V, R> {
+    /// The rules of section `i` of the program come next.
+    Section(usize),
+    /// Rule `j` of that section comes next.
+    Rule(usize),
+    /// That rule, with the valuation `env`, gave the effect `row` of `event`, due when `due` says, unless the excuse
+    /// `excuse` applies then (if it is deferred).
+    Apply { due: Due, excuse: usize, cause: bool, event: u32, row: R, env: Env<V> },
+    /// A deferred effect was carried out: the one with this excuse and valuation.
+    Fulfil { cause: bool, event: u32, row: R, excuse: usize, env: Env<V> },
+}
+
+/// When an effect is due: in this time-point, at the end of a time, or at a time-point (by its number).
+pub enum Due {
+    Now,
+    Time(u64),
+    Point(u64),
+}
+
+/// When the effect of a rule applied at the time `now` and in the time-point `len` is due (`last`: no other
+/// time-point can follow at its time), as `apply_for` decides it.
+fn due_of(w: &When, last: bool, now: u64, len: u64) -> Due {
+    match w {
+        When::Now => Due::Now,
+        When::Delay(n, _) => if last && *n == 0 { Due::Now } else { Due::Time(now + *n) },
+        When::Next(n, _) => Due::Point(len + *n),
+    }
+}
+
+/// The excuse of a deferred effect (0 for one that is not deferred).
+fn excuse_of(w: &When) -> usize {
+    match w {
+        When::Now => 0,
+        When::Delay(_, x) => *x,
+        When::Next(_, x) => *x,
+    }
+}
+
 /// An aggregation over a single table, maintained from the changes of that table.
 pub struct Live<R> {
     /// The table, and the rows it had when last seen.
@@ -106,6 +146,8 @@ pub struct Engine<V, R> {
     /// For each definition, if it is an aggregation maintained from the changes of its
     /// table, its state.
     pub(crate) live: Vec<Option<Live<R>>>,
+    /// With `--label`, the notes of the current time-point; `None` without it.
+    pub(crate) notes: Option<Vec<Note<V, R>>>,
 }
 
 fn table_mut<'a, V, R>(rels: &'a mut Vec<Relation<V, R>>, p: u32) -> &'a mut Table<V, R> {
@@ -471,6 +513,16 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
 
     // ─── Rules ───────────────────────────────────────────────────────────────
 
+    /// Whether the engine keeps notes (`--label`).
+    fn noting(&self) -> bool {
+        match &self.notes { Some(_) => true, None => false }
+    }
+
+    /// Add a note, if the engine keeps them.
+    fn note(&mut self, n: Note<V, R>) {
+        match &mut self.notes { Some(ns) => ns.push(n), None => {} }
+    }
+
     /// Cause or suppress an event.  Returns whether it had not been yet.
     fn happen(&mut self, prog: &Program<V>, cause: bool, event: u32, row: &R) -> bool {
         let p = event as usize;
@@ -497,6 +549,11 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
         let mut args = Vec::new();
         if !terms(funs, env, &rule.args, &mut args) { return false; }
         let row = R::make(args);
+        if self.noting() {
+            let due = due_of(&rule.when, self.last, now, self.len);
+            let excuse = excuse_of(&rule.when);
+            self.note(Note::Apply { due, excuse, cause: rule.cause, event: rule.event, row: dup(&row), env: env.copy() });
+        }
         match &rule.when {
             When::Now => self.happen(prog, rule.cause, rule.event, &row),
             When::Delay(n, x) => {
@@ -532,6 +589,7 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
         let mut changed = false;
         let mut i = 0;
         while i < s.rules.len() {
+            if self.noting() { self.note(Note::Rule(i)); }
             let c = self.apply(prog, funs, now, &s.rules[i]);
             changed = changed || c;
             i += 1;
@@ -601,6 +659,7 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
 
     /// Forget the events of the previous time-point.
     pub(crate) fn forget_events(&mut self, prog: &Program<V>) {
+        match &mut self.notes { Some(ns) => *ns = Vec::new(), None => {} }
         let eventful = std::mem::replace(&mut self.eventful, Vec::new());
         let mut i = 0;
         while i < eventful.len() {
@@ -648,6 +707,10 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
     fn fulfil(&mut self, prog: &Program<V>, due: &Vec<Obligation<V, R>>) {
         let mut i = 0;
         while i < due.len() {
+            if self.noting() {
+                self.note(Note::Fulfil { cause: due[i].cause, event: due[i].event, row: dup(&due[i].row),
+                                         excuse: due[i].excuse, env: due[i].env.copy() });
+            }
             self.happen(prog, due[i].cause, due[i].event, &due[i].row);
             i += 1;
         }
@@ -681,6 +744,7 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
         self.refresh(prog, funs);
         let mut i = 0;
         while i < prog.sections.len() {
+            if self.noting() { self.note(Note::Section(i)); }
             self.run(prog, funs, now, &prog.sections[i]);
             i += 1;
         }
@@ -851,7 +915,7 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
         Engine {
             rels, input: no_rows(names), caused: no_rows(names), suppressed: no_rows(names),
             eventful: Vec::new(), dirty: all_true(defs), active: all_true(defs), filled: never(defs),
-            timed: Agenda::new(), counted: Agenda::new(), len: 0, last: false, live,
+            timed: Agenda::new(), counted: Agenda::new(), len: 0, last: false, live, notes: None,
         }
     }
 }
@@ -871,6 +935,12 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
     pub fn sizes(&self) -> Vec<Option<usize>> {
         self.rels.iter().map(|r| match r { Relation::Rows(t) => Some(t.rows().len()), _ => None }).collect()
     }
+
+    /// For `--label`: the notes of the current time-point, if the engine keeps them; the number of time-points so
+    /// far; and the variables of a valuation.
+    pub fn notes(&self) -> Option<&Vec<Note<V, R>>> { self.notes.as_ref() }
+    pub fn len(&self) -> u64 { self.len }
+    pub fn vars_of(env: &Env<V>) -> &Vec<(u32, V)> { &env.vars }
 
     /// For `--verbose`: the number of obligations pending, by time and by time-point.
     pub fn pending(&self) -> (usize, usize) { (self.timed.count(), self.counted.count()) }

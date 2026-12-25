@@ -170,14 +170,15 @@ def IsBuiltin (names : List (List U8)) (b : Bool) (n : List U8) (o : Option U32)
 
 /-- **The enforcer at the start.** -/
 theorem new_enforcer (K : coll.Key V) (C : load.Constant V) (I : coll.Tuple R V) {G : Setup R V}
-    (e : engine.Engine V R) (t : load.Tables) (hlen : t.names.val.length = G.kinds.length)
+    (e : engine.Engine V R) (t : load.Tables) (log : Bool) (hlen : t.names.val.length = G.kinds.length)
     (h32 : t.names.val.length ≤ U32.max) :
-    Ret (enforcer.Enforcer.new K C I G.prog e t) fun s => ∃ tp ts otp,
+    Ret (enforcer.Enforcer.new K C I G.prog e t log) fun s => ∃ tp ts otp,
       Fixed G (t.names.val.map (·.val)) (Kind (t.names.val.map (·.val)) (decls t.declared.val)) tp ts otp s ∧
       IsBuiltin (t.names.val.map (·.val)) t.tp tpBytes tp ∧ IsBuiltin (t.names.val.map (·.val)) t.ts tsBytes ts ∧
       IsBuiltin (t.names.val.map (·.val)) t.out_tp outTpBytes otp ∧
-      s.engine = e ∧ s.now = none ∧ s.received.val = 0 ∧ s.output.val = 0 ∧ s.next.val = 0 ∧ s.react = false := by
+      (∃ n, s.engine = { e with notes := n }) ∧ s.now = none ∧ s.received.val = 0 ∧ s.output.val = 0 ∧ s.next.val = 0 ∧ s.react = false := by
   unfold enforcer.Enforcer.new
+  refine Ret.bind (p := fun _ => True) (rgo_if (fun _ => ret_ok.2 trivial) fun _ => ret_ok.2 trivial) fun notes _ => ?_
   refine (new_names t.names).bind fun names hnames => ?_
   obtain rfl : names = t.names := alloc.vec.Vec.ext _ _ hnames
   refine (new_internal _).bind ?_
@@ -208,7 +209,7 @@ theorem new_enforcer (K : coll.Key V) (C : load.Constant V) (I : coll.Tuple R V)
   refine (hb _ _).bind fun ntp hntp => (hb _ _).bind fun nts hnts => (hb _ _).bind fun nout hnout => ret_ok.2 ?_
   rw [htp] at hntp; rw [hts] at hnts; rw [hotp] at hnout
   refine ⟨ntp, nts, nout, ⟨rfl, ?_, by rw [List.length_map, hlen], by rw [← hlen]; exact h₂, hin₅.1, fun n x => ?_, rfl, rfl, rfl⟩,
-    hntp, hnts, hnout, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    hntp, hnts, hnout, ⟨notes, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩
   · dsimp only; rw [h₁, List.map_map]; rfl
   · dsimp only
     unfold Kind

@@ -33,4 +33,5 @@ test:
 	python3 tests/policy_errors.py
 	python3 tests/complexity.py
 	python3 tests/core_state.py
+	python3 tests/label.py
 	python3 tests/reference.py check

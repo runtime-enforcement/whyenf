@@ -198,6 +198,9 @@ theorem fulfil_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
   · rintro e₁ i hi ⟨hS, hM⟩
     unfold engine.Engine.fulfil_loop.body
     simp only [(lt_len _ i).2 hi, if_true]
+    refine noting_spec K I e₁ (rgo (index_eq _ i hi) (rgo (x := due.val[i.val].row) rfl
+      ((env_copy_spec K _).bind fun _ _ => note_spec K I e₁ _))) fun ns => ?_
+    have hM := hM.noted ns
     refine rgo (index_eq _ i hi) ?_
     obtain ⟨h₁, h₂, _⟩ := hdue _ (List.getElem_mem hi)
     refine (happen_spec K I hR hG hM due.val[i.val].cause h₁ due.val[i.val].row h₂).bind ?_

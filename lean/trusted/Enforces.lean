@@ -147,24 +147,24 @@ def SameOutputs (xs ys : List (ℕ × enforcer.Out Row)) : Prop :=
 
 /-- **What holds of all runs of the tool** on the log `inp`, for the policy `φ`. -/
 def Runs (inp : ℕ → Entry) (φ : UFormula (voc M E)) : Prop :=
-  -- one trace that satisfies `φ` at every time-point, for all ways to stop and resume the tool (`stops m` times before
-  -- entry `m`), and for all moments `n` of the run
-  ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧ ∀ (stops : ℕ → ℕ) n,
+  -- one trace that satisfies `φ` at every time-point, with or without `--label` (`log`), for all ways to stop and resume
+  -- the tool (`stops m` times before entry `m`), and for all moments `n` of the run
+  ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧ ∀ (log : Bool) (stops : ℕ → ℕ) n,
     -- while the tool runs, its output is correct
-    (∀ d, turns H c stops inp n = .ok d → Correct M E sg c inp σ' d) ∧
-    -- and it is that of the tool that is never stopped, while this one runs too
-    (∀ d d', turns H c stops inp n = .ok d → turns H c (fun _ => 0) inp n = .ok d' →
+    (∀ d, turns H c log stops inp n = .ok d → Correct M E sg c inp σ' d) ∧
+    -- and it is that of the tool without `--label` that is never stopped, while this one runs too
+    (∀ d d', turns H c log stops inp n = .ok d → turns H c false (fun _ => 0) inp n = .ok d' →
       d.begun = d'.begun ∧ SameOutputs d.outs d'.outs) ∧
     -- it refuses an entry only if this is wrong, or if its time or the number of time-points so far (at most one for
     -- each time unit and one for each entry) is beyond 63 bits
-    (∀ m r, turns H c stops inp n = .error (.refused m r) → match r with
+    (∀ m r, turns H c log stops inp n = .error (.refused m r) → match r with
       | .Pending => False
       | .Overflow => 2 ^ 63 ≤ timeAt inp m + m + 1
       | _ => (inp m).wrong sg c) ∧
     -- it never refuses to save its state, nor the file that it wrote
-    turns H c stops inp n ≠ .error .state ∧
+    turns H c log stops inp n ≠ .error .state ∧
     -- a call fails only with an error of a function, or because a number or a size is beyond 64 bits
-    ∀ errs why, Reports H errs → turns H c stops inp n = .error (.failed why) →
+    ∀ errs why, Reports H errs → turns H c log stops inp n = .error (.failed why) →
       ∃ e, why = some e ∧ (e ∈ errs ∨ e = .integerOverflow ∨ e = .maximumSizeExceeded)
 
 /-- **The compiler and the tool enforce the policy.** -/

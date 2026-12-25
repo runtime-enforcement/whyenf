@@ -13,6 +13,7 @@ import EnfflashCore.TableMeans
 import EnfflashCore.EngineParts
 import EnfflashCore.EngineState
 import EnfflashCore.EngineHappen
+import EnfflashCore.EngineNotes
 import EnfflashCore.EngineRules
 import EnfflashCore.EnginePhases
 import EnfflashCore.EngineStart

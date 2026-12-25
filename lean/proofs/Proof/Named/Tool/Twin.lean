@@ -1,5 +1,5 @@
 /-
-  **Stopping and resuming changes no output** (`turns_same`): two runs of the tool on the same log, stopped at different
+  **Stopping and resuming changes no output, nor does `--label`** (`turns_same`): two runs of the tool on the same log, stopped at different
   places, are after the same number of turns at the same place, and have put out the same, up to the order of the
   commands of one output. Algorithm 1 fixes the state of the semantics at each place (`At.unique`), and this state
   fixes what a step puts out (`step_out`).
@@ -42,7 +42,7 @@ theorem commands_perm {G : Setup Row V} {names : List (List U8)} {D C N : Set (U
   ⟨lists_perm h.1 h'.1 h.2.2.2.1 h'.2.2.2.1, lists_perm h.2.1 h'.2.1 h.2.2.2.2 h'.2.2.2.2⟩
 
 section
-variable {M : Meaning} {E : Finset (String × ℕ)} {H : Host} {sg : Efc.Sig} {c : Efc.Core.Compiled} {l : Efc.Core.Loaded}
+variable {M : Meaning} {E : Finset (String × ℕ)} {H : Host} {sg : Efc.Sig} {c : Efc.Core.Compiled} {log : Bool} {l : Efc.Core.Loaded}
   {G : Setup Row V} {X : Ext.XProgram G.S.voc} {Cau Sup : Set U32} {W : Ext.XState G.S.voc → Prop}
   {ds : List (List U8 × Usize)} {tp ts otp : Option U32}
   (hS : Setting M E H sg c l G X Cau Sup W ds tp ts otp)
@@ -86,7 +86,7 @@ include hS
 
 /-- **What a step of the entry begun last does.** -/
 theorem step_out {d d' : Tool} {xs σ t₀ τ} (h : Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ)
-    (hidle : ¬ IdleNow d.enf) {stops : ℕ → ℕ} (hd : turn H c stops inp d = .ok d') :
+    (hidle : ¬ IdleNow d.enf) {stops : ℕ → ℕ} (hd : turn H c log stops inp d = .ok d') :
     ∃ o t, d.enf.now = some t ∧ d'.begun = d.begun ∧ d'.enf.now = d.enf.now ∧ d'.outs = d.outs ++ [(d.begun - 1, o)] ∧
       StepIs M E sg l G X otp inp (d.begun - 1) d.enf.next.val σ.len xs (decide (d.enf.next.val < t.val)) o ∧
       d'.enf.next.val = (if d.enf.next.val < t.val then d.enf.next.val + 1 else d.enf.next.val) ∧
@@ -158,21 +158,24 @@ theorem Twin.state {d d' : Tool} (h : Twin d d') {xs σ t₀ τ xs' σ' t₀' τ
   have := h1.unique hd'.pos
   exact ⟨(Prod.mk.inj (Option.some.inj (Prod.mk.inj this).1)).1, (Prod.mk.inj this).2⟩
 
-variable (hres : Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l) (X := X) (Cau := Cau) (Sup := Sup) (W := W)
-    (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H)
-include hres
+variable {log' : Bool}
+  (hres : Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l) (X := X) (Cau := Cau) (Sup := Sup) (W := W)
+    (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H log)
+  (hres' : Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l) (X := X) (Cau := Cau) (Sup := Sup) (W := W)
+    (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H log')
+include hres hres'
 
 theorem Twin.turn {d d' e e' : Tool} (h : Twin d d') {xs σ t₀ τ xs' σ' t₀' τ'}
     (hd : Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ)
     (hd' : Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d' xs' σ' t₀' τ') {stops stops' : ℕ → ℕ}
-    (he : Named.turn H c stops inp d = .ok e) (he' : Named.turn H c stops' inp d' = .ok e') : Twin e e' := by
+    (he : Named.turn H c log stops inp d = .ok e) (he' : Named.turn H c log' stops' inp d' = .ok e') : Twin e e' := by
   obtain ⟨rfl, rfl⟩ := h.state hd hd'
   by_cases hidle : IdleNow d.enf
   · have hidle' : IdleNow d'.enf := by unfold IdleNow; rw [← h.now, ← h.next, ← h.react]; exact hidle
     rcases turn_next hS hres hd hidle stops with ⟨f, h1, h2, h3, h4⟩ | ⟨s, hs, -⟩
     swap
     · rw [hs] at he; cases he
-    rcases turn_next hS hres hd' hidle' stops' with ⟨f', h1', h2', h3', h4'⟩ | ⟨s, hs, -⟩
+    rcases turn_next hS hres' hd' hidle' stops' with ⟨f', h1', h2', h3', h4'⟩ | ⟨s, hs, -⟩
     swap
     · rw [hs] at he'; cases he'
     rw [h1] at he; cases he
@@ -198,25 +201,27 @@ theorem Twin.turn {d d' e e' : Tool} (h : Twin d d') {xs σ t₀ τ xs' σ' t₀
     rw [h4, h4', ← h.begun]
     exact sameOutputs_snoc h.outs (h5.same h5')
 
-variable (hstart : Ret (start H c) (Started l G ds tp ts otp))
+variable (hstart : Ret (start H c log) (Started l G ds tp ts otp)) (hstart' : Ret (start H c log') (Started l G ds tp ts otp))
   (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (some (xs, k), σ))
-include hstart hrun
+include hstart hstart' hrun
 
-/-- **Two runs of the tool, stopped at different places, do the same as long as both run.** -/
-theorem turns_same (stops stops' : ℕ → ℕ) : ∀ n d d', turns H c stops inp n = .ok d → turns H c stops' inp n = .ok d' → Twin d d'
+/-- **Two runs of the tool, with or without `--label` and stopped at different places, do the same as long as both run.** -/
+theorem turns_same (stops stops' : ℕ → ℕ) : ∀ n d d', turns H c log stops inp n = .ok d → turns H c log' stops' inp n = .ok d' → Twin d d'
   | 0, d, d', hd, hd' => by
-    have e : turns H c stops inp 0 = turns H c stops' inp 0 := rfl
-    rw [e, hd'] at hd; cases hd
-    exact ⟨rfl, rfl, rfl, rfl, List.forall₂_same.2 fun _ _ => ⟨rfl, rfl, .refl _, .refl _⟩⟩
+    rcases outcome_ret hstart with ⟨e, -, hr, h⟩ | ⟨e, -, hr⟩ <;> unfold turns at hd <;> rw [hr] at hd <;> cases hd
+    rcases outcome_ret hstart' with ⟨e', -, hr', h'⟩ | ⟨e', -, hr'⟩ <;> unfold turns at hd' <;> rw [hr'] at hd' <;> cases hd'
+    obtain ⟨-, -, h1, -, -, h2, h3⟩ := h
+    obtain ⟨-, -, h1', -, -, h2', h3'⟩ := h'
+    exact ⟨rfl, h1.trans h1'.symm, UScalar.eq_of_val_eq (h2.trans h2'.symm), h3.trans h3'.symm, .nil⟩
   | n + 1, d, d', hd, hd' => by
     rcases turns_inv hS (hinp := hinp) hstart hrun hres stops n with ⟨e, xs, σ, _, _, he, hI⟩ | ⟨s, hs, -⟩
     swap
     · rw [turns, hs] at hd; cases hd
-    rcases turns_inv hS (hinp := hinp) hstart hrun hres stops' n with ⟨e', xs', σ', _, _, he', hI'⟩ | ⟨s, hs, -⟩
+    rcases turns_inv hS (hinp := hinp) hstart' hrun hres' stops' n with ⟨e', xs', σ', _, _, he', hI'⟩ | ⟨s, hs, -⟩
     swap
     · rw [turns, hs] at hd'; cases hd'
     rw [turns, he] at hd; rw [turns, he'] at hd'
-    exact (turns_same stops stops' n e e' he he').turn hS hres hI hI' hd hd'
+    exact (turns_same stops stops' n e e' he he').turn hS hres hres' hI hI' hd hd'
 
 end
 

@@ -207,7 +207,7 @@ inductive eval.Relation (V : Type) (R : Type) where
 | Check : Std.U32 → eval.Relation V R
 
 /-- [enfflash_core::engine::Live]
-    Source: 'src/engine.rs', lines 69:0-79:1
+    Source: 'src/engine.rs', lines 109:0-119:1
     Visibility: public -/
 structure engine.Live (R : Type) where
   source : Std.U32
@@ -222,6 +222,38 @@ structure engine.Live (R : Type) where
 structure eval.Env (V : Type) where
   vars : alloc.vec.Vec (Std.U32 × V)
 
+/-- [enfflash_core::engine::Due]
+    Source: 'src/engine.rs', lines 83:0-87:1
+    Visibility: public -/
+@[discriminant isize]
+inductive engine.Due where
+| Now : engine.Due
+| Time : Std.U64 → engine.Due
+| Point : Std.U64 → engine.Due
+
+/-- [enfflash_core::engine::Note]
+    Source: 'src/engine.rs', lines 70:0-80:1
+    Visibility: public -/
+@[discriminant isize]
+inductive engine.Note (V : Type) (R : Type) where
+| Section : Std.Usize → engine.Note V R
+| Rule : Std.Usize → engine.Note V R
+| Apply :
+  engine.Due →
+  Std.Usize →
+  Bool →
+  Std.U32 →
+  R →
+  eval.Env V →
+  engine.Note V R
+| Fulfil :
+  Bool →
+  Std.U32 →
+  R →
+  Std.Usize →
+  eval.Env V →
+  engine.Note V R
+
 /-- [enfflash_core::engine::Obligation]
     Source: 'src/engine.rs', lines 60:0-66:1
     Visibility: public -/
@@ -233,7 +265,7 @@ structure engine.Obligation (V : Type) (R : Type) where
   env : eval.Env V
 
 /-- [enfflash_core::engine::Engine]
-    Source: 'src/engine.rs', lines 82:0-109:1
+    Source: 'src/engine.rs', lines 122:0-151:1
     Visibility: public -/
 structure engine.Engine (V : Type) (R : Type) where
   rels : alloc.vec.Vec (eval.Relation V R)
@@ -249,6 +281,7 @@ structure engine.Engine (V : Type) (R : Type) where
   len : Std.U64
   last : Bool
   live : alloc.vec.Vec (Option (engine.Live R))
+  notes : Option (alloc.vec.Vec (engine.Note V R))
 
 /-- [enfflash_core::engine::When]
     Source: 'src/engine.rs', lines 49:0-56:1

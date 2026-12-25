@@ -1,7 +1,7 @@
 /-
   Rules and sections (`apply`, `pass` and `run` in `enfflash/core/src/engine.rs`).
 -/
-import EnfflashCore.EngineHappen
+import EnfflashCore.EngineNotes
 
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
@@ -27,6 +27,16 @@ theorem ret_add_u64 (a b : U64) : Ret (a + b) fun c => c.val = a.val + b.val := 
       unfold UScalar.add UScalar.tryMk UScalar.tryMkOpt
       rw [dif_neg (fun hc => hb (UScalar.check_bounds_imp_inBounds hc))]; rfl
     rw [hu]; exact ret_fail
+
+theorem due_of_ret (w : engine.When) (last : Bool) (now len : U64) : Ret (engine.due_of w last now len) fun _ => True := by
+  unfold engine.due_of
+  cases w with
+  | Now => exact ret_ok.2 trivial
+  | Delay n x =>
+    have h : Ret (do let i ← now + n; ok (engine.Due.Time i)) fun _ => True :=
+      (ret_add_u64 now n).bind fun _ _ => ret_ok.2 trivial
+    exact rgo_if (fun _ => rgo_if (fun _ => ret_ok.2 trivial) fun _ => h) fun _ => h
+  | Next n x => exact (ret_add_u64 len n).bind fun _ _ => ret_ok.2 trivial
 
 /-! ### Duties -/
 
@@ -169,6 +179,11 @@ structure Full (G : Setup R V) (t₀ τ : ℕ) (last : Bool) (len : ℕ) (T : U3
   last : e.last = last
   len : e.len.val = len
 
+theorem Full.noted {G : Setup R V} {t₀ τ : ℕ} {last : Bool} {len : ℕ} {T : U32 → Set (ℕ × List V)}
+    {D : Set (U32 × List V)} {e : engine.Engine V R} {x : Ext.Acts G.S.voc} (h : Full G t₀ τ last len T D e x)
+    (n : Option (alloc.vec.Vec (engine.Note V R))) : Full G t₀ τ last len T D { e with notes := n } x :=
+  ⟨h.run.noted n, h.duties, h.last, h.len⟩
+
 /-- `e'` has the same input as `e`, and the same times of lagged tables. -/
 def SameInput (e e' : engine.Engine V R) : Prop := e'.input = e.input ∧ e'.filled = e.filled
 
@@ -207,6 +222,17 @@ theorem apply_for_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : U32 → Set (
     obtain ⟨row, hrow, hcells⟩ := hR.make args
     refine rgo hrow ?_
     rw [hv] at hcells
+    refine noting_spec K I e ?_ fun ns => ?_
+    · refine (due_of_ret _ _ _ _).bind fun due _ => (excuse_of_ret _).bind fun exc _ => ?_
+      refine rgo (x := row) rfl ?_
+      exact (env_copy_spec K env).bind fun env' _ => note_spec K I e _
+    -- from here on, `e` is the engine with the note
+    replace h := h.noted ns
+    show Ret _ fun y : Bool × engine.Engine V R => SameInput { e with notes := ns } y.2 ∧ Full G t₀ now.val last len T D y.2 (upd last len now.val
+      (signOf r.cause) r.event (Terms.abs G.S r.args) delay next exc {envVal env} x) ∧ (y.1 = false → (upd last len now.val
+      (signOf r.cause) r.event (Terms.abs G.S r.args) delay next exc {envVal env} x).2 = x.2 ∧
+        y.2.dirty = ({ e with notes := ns } : engine.Engine V R).dirty) ∧ Grows y.1 { e with notes := ns } y.2
+    generalize ({ e with notes := ns } : engine.Engine V R) = e at h ⊢
     have hlen : (G.cells row).length = G.ar r.event := by
       rw [hcells, evalList_length _ _ _ hl]; exact hr.args
     have hA : {e : Paper.REv G.S.voc | ∃ v ∈ ({envVal env} : Set (Paper.Val G.S.voc)), ∃ a,
@@ -508,7 +534,10 @@ theorem pass_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.v
     unfold engine.Engine.pass_loop.body
     by_cases hlt : i.val < s.rules.val.length
     · simp only [(lt_len _ i).2 hlt, if_true]
+      refine noting_spec K I e₁ (note_spec K I e₁ _) fun ns => ?_
       refine rgo (index_eq _ i hlt) ?_
+      have hF := hF.noted ns
+      have hc₁ : Clean G { e₁ with notes := ns } := hc₁
       have hlt' : i.val < rs.length := by rw [← hlen]; exact hlt
       refine (apply_spec K I J hR hf hG hX hD now hF hc₁ _ (hs _ (List.getElem_mem hlt))
         (it := rs[i.val]) (hrs.get hlt hlt')).bind ?_

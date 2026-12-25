@@ -123,15 +123,15 @@ noncomputable def outcome {α : Type} (m : Result α) : Except Stop α :=
   | some a => .ok a
   | none => .error (.failed (the fun e => m = .fail e))
 
-variable (H : Host) (c : Efc.Core.Compiled)
+variable (H : Host) (c : Efc.Core.Compiled) (log : Bool)
 
-/-- The enforcer at the start, from the compiler's bytes. -/
+/-- The enforcer at the start, from the compiler's bytes. `log`: it notes which rules apply, for `--label`. -/
 noncomputable def start : Result (enforcer.Enforcer V Row) := do
   let (prog, e) ← create H c
   let v ← vecOf (bytes c.tables)
   let r ← load.tables v.slice
   let t ← Result.ofOption r .panic
-  enforcer.Enforcer.new H.key constant H.row prog e t
+  enforcer.Enforcer.new H.key constant H.row prog e t log
 
 /-- `Enforcer.begin` with the entry `e`. -/
 noncomputable def begin (enf : enforcer.Enforcer V Row) (e : Entry) :
@@ -152,7 +152,7 @@ noncomputable def resume (enf : enforcer.Enforcer V Row) : Except Stop (enforcer
     match b with
     | none => .ok none
     | some b =>
-      let new ← start H c
+      let new ← start H c log
       let (r, enf) ← restore.restore H.key constant H.row new b.slice
       .ok (r.map fun _ => enf)) with
   | .error s => .error s
@@ -162,7 +162,7 @@ noncomputable def resume (enf : enforcer.Enforcer V Row) : Except Stop (enforcer
 /-- This, `k` times in a row. -/
 noncomputable def resumes : ℕ → enforcer.Enforcer V Row → Except Stop (enforcer.Enforcer V Row)
   | 0, enf => .ok enf
-  | k + 1, enf => resume H c enf >>= resumes k
+  | k + 1, enf => resume H c log enf >>= resumes k
 
 /-- **One turn of the loop**: a step, whose output is given out at once, or the next entry if no step is left. Before
     entry `m`, the tool is stopped and resumed `stops m` times. -/
@@ -172,19 +172,19 @@ noncomputable def turn (stops : ℕ → ℕ) (inp : ℕ → Entry) (d : Tool) : 
   | .ok (.Err r, _) => .error (.refused (d.begun - 1) r)
   | .ok (.Ok (some o), enf) => .ok { d with enf, outs := d.outs ++ [(d.begun - 1, o)] }
   | .ok (.Ok none, enf) =>
-    match resumes H c (stops d.begun) enf >>= fun enf => outcome (begin H enf (inp d.begun)) with
+    match resumes H c log (stops d.begun) enf >>= fun enf => outcome (begin H enf (inp d.begun)) with
     | .error s => .error s
     | .ok (.Err r, _) => .error (.refused d.begun r)
     | .ok (.Ok _, enf) => .ok { d with enf, begun := d.begun + 1 }
 
 /-- The tool after `n` turns, or why it stopped before. -/
 noncomputable def turns (stops : ℕ → ℕ) (inp : ℕ → Entry) : ℕ → Except Stop Tool
-  | 0 => match outcome (start H c) with
+  | 0 => match outcome (start H c log) with
     | .error s => .error s
     | .ok enf => .ok ⟨enf, 0, []⟩
   | n + 1 => match turns stops inp n with
     | .error s => .error s
-    | .ok d => turn H c stops inp d
+    | .ok d => turn H c log stops inp d
 
 end Named
 

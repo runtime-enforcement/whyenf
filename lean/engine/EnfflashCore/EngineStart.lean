@@ -3,6 +3,7 @@
   receiving the events, and fulfilling the duties (`enfflash/core/src/engine.rs`).
 -/
 import EnfflashCore.EnginePhases
+import EnfflashCore.EngineNotes
 
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
@@ -69,6 +70,11 @@ structure Idle (G : Setup R V) (τ : ℕ) (T : U32 → Set (ℕ × List V)) (E :
     x.1 ∈ e.eventful.val
   inRange : ∀ q ∈ e.eventful.val, q.val < G.kinds.length
   liveOk : LiveAll G e.live.val e.rels.val
+
+theorem Idle.noted {G : Setup R V} {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E : U32 → Set (List V)}
+    {e : engine.Engine V R} (h : Idle G τ T E e) (n : Option (alloc.vec.Vec (engine.Note V R))) :
+    Idle G τ T E { e with notes := n } :=
+  ⟨h.rest, h.events, h.known, h.lens, h.filledLen, h.listed, h.inRange, h.liveOk⟩
 
 /-- What the phases at the start of a time-point leave as it is. -/
 def SamePlans (e e' : engine.Engine V R) : Prop :=
@@ -167,7 +173,9 @@ theorem forget_events_spec {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E : U32
     Ret (engine.Engine.forget_events K I e G.prog) fun e' => SamePlans e e' ∧
       Idle G τ T (fun _ => ∅) e' ∧ evSet G.cells e'.input.val = ∅ ∧
       evSet G.cells e'.caused.val = ∅ ∧ evSet G.cells e'.suppressed.val = ∅ := by
-  unfold engine.Engine.forget_events engine.Engine.forget_events_loop
+  unfold engine.Engine.forget_events
+  refine Ret.bind (p := fun _ => True) (by cases e.notes <;> exact ret_ok.2 trivial) fun ns _ => ?_
+  unfold engine.Engine.forget_events_loop
   simp only [core.mem.replace]
   set ev := e.eventful with hev
   refine Ret.loop (fun y : engine.Engine V R × Usize => SamePlans e y.1 ∧ y.1.eventful.val = [] ∧
@@ -308,7 +316,7 @@ theorem forget_events_spec {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E : U32
   · refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, ?_, fun x hx' => by simpa using h.listed x hx'⟩
     have : (fun q => if q ∈ ev.val.take (0#usize).val then ∅ else E q) = E := by
       funext q; simp
-    rw [this]; exact h
+    rw [this]; exact h.noted ns
 
 /-! ### Preparing the definitions -/
 

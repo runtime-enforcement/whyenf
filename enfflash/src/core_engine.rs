@@ -101,6 +101,8 @@ pub struct CoreEngine {
     /// nothing sees its values: they are checked, not converted). Few: a list is faster than a map.
     event_types: Vec<(Name, Vec<Ty>, bool)>,
     start: Instant,
+    /// With `--label`: the labels of the rules, and of the effects so far.
+    labels: Option<crate::labels::Labels>,
 }
 
 /// An event of the log for the verified loop: its name's bytes, and its row (trusted: the row's
@@ -114,8 +116,11 @@ impl Event<CRow> for EventInstance {
 
 impl CoreEngine {
     /// The engine for the program that the compiler in Lean gives (`lean_ffi`).
-    pub fn from_compiled(c: crate::lean_ffi::Compiled) -> CoreEngine {
+    /// `label`: work out the labels of the actions (`--label`); the engine must keep notes (`compile`'s `log`).
+    pub fn from_compiled(c: crate::lean_ffi::Compiled, label: bool) -> CoreEngine {
+        let labels = if label { Some(crate::labels::Labels::new(c.labels, &c.enforcer.program)) } else { None };
         CoreEngine {
+            labels,
             event_types: c.event_types.into_iter().map(|(n, (ts, used))| (n, ts, used)).collect(),
             enforcer: c.enforcer, names: c.names,
             functions: Interpretation { functions: Functions::new(&c.python, c.fun_types, c.columns, &c.calls), calls: c.calls,
@@ -158,16 +163,32 @@ impl CoreEngine {
     /// Whether the steps of the last time-point are all done (for `--state`).
     pub fn idle(&self) -> bool { self.enforcer.idle() }
 
-    fn output(&self, o: Out<CRow>) -> EnfOutput {
-        let event = |(p, r): (u32, CRow)| EventInstance { name: self.names[p as usize], args: (*r.0).clone(), odd: 0 };
-        let mut cause: Vec<_> = o.cause.into_iter().map(event).collect();
-        let mut suppress: Vec<_> = o.suppress.into_iter().map(event).collect();
+    fn output(&mut self, o: Out<CRow>) -> EnfOutput {
+        // `--label`: the notes are those of this step after a reaction or an inserted time-point only
+        if let Some(l) = &mut self.labels {
+            let notes = self.enforcer.engine.notes().map(|n| n.as_slice()).unwrap_or(&[]);
+            l.read(&self.enforcer.program, notes, o.time, o.proactive, !o.proactive || o.inserted,
+                   self.enforcer.engine.len());
+        }
+        let labels = &self.labels;
+        let names = &self.names;
+        let event = |cause: bool| move |(p, r): (u32, CRow)| {
+            let ls = labels.as_ref().map(|l| l.of(cause, p, &r));
+            (EventInstance { name: names[p as usize], args: (*r.0).clone(), odd: 0 }, ls)
+        };
+        let mut cause: Vec<_> = o.cause.into_iter().map(event(true)).collect();
+        let mut suppress: Vec<_> = o.suppress.into_iter().map(event(false)).collect();
         // The rows are in no particular order.
-        cause.sort_by(|a, b| (a.name.as_str(), &a.args).cmp(&(b.name.as_str(), &b.args)));
-        suppress.sort_by(|a, b| (a.name.as_str(), &a.args).cmp(&(b.name.as_str(), &b.args)));
+        cause.sort_by(|(a, _), (b, _)| (a.name.as_str(), &a.args).cmp(&(b.name.as_str(), &b.args)));
+        suppress.sort_by(|(a, _), (b, _)| (a.name.as_str(), &a.args).cmp(&(b.name.as_str(), &b.args)));
+        let labels = if self.labels.is_some() {
+            Some((cause.iter().map(|(_, l)| l.clone().unwrap_or_default()).collect(),
+                  suppress.iter().map(|(_, l)| l.clone().unwrap_or_default()).collect()))
+        } else { None };
         let dur_nanos = if o.proactive { None } else { Some(self.start.elapsed().as_nanos() as u64) };
-        EnfOutput { ts: o.time, proactive: o.proactive, cause, suppress, dur_nanos,
-                    latency_micros: self.start.elapsed().as_micros() as u64 }
+        EnfOutput { ts: o.time, proactive: o.proactive, cause: cause.into_iter().map(|(e, _)| e).collect(),
+                    suppress: suppress.into_iter().map(|(e, _)| e).collect(), dur_nanos,
+                    latency_micros: self.start.elapsed().as_micros() as u64, labels }
     }
 
     fn refusal(tp: Option<&TimePoint>, r: Refusal) -> String {
@@ -214,7 +235,8 @@ impl CoreEngine {
         }
         self.enforcer.begin(tp.timestamp, &tp.events).map_err(|r| Self::refusal(Some(tp), r))?;
         while let Some(o) = self.enforcer.step(&self.functions).map_err(|r| Self::refusal(None, r))? {
-            emit(self.output(o));
+            let o = self.output(o);
+            emit(o);
         }
         Ok(())
     }
@@ -223,7 +245,8 @@ impl CoreEngine {
     pub fn finish(&mut self, emit: &mut dyn FnMut(EnfOutput)) -> Result<(), String> {
         self.start = Instant::now();
         while let Some(o) = self.enforcer.finish_step(&self.functions).map_err(|r| Self::refusal(None, r))? {
-            emit(self.output(o));
+            let o = self.output(o);
+            emit(o);
         }
         Ok(())
     }

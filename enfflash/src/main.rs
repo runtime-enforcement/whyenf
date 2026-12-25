@@ -6,6 +6,7 @@ mod output;
 mod functions;
 mod fast_log;
 mod lean_ffi;
+mod labels;
 mod stop;
 
 use clap::Parser as ClapParser;
@@ -51,6 +52,14 @@ struct Cli {
     /// Output enforcement actions in JSON format
     #[arg(long)]
     json: bool,
+
+    /// Print the labels of the rules that gave each action: before each block, one line per action
+    /// (`[Enforcer:Label] Cause B(1): "Main rule"`), or a "labels" field in JSON. A rule's labels are its
+    /// own and those of the internal events that its trigger matched; the first rule that gives an
+    /// action decides. No theorem says that the labels are right; the actions are the same as without
+    /// --label.
+    #[arg(long)]
+    label: bool,
 
     /// Print the program's size, then after each time-point its time, the rows of each table and
     /// the obligations pending, on stderr (output only)
@@ -98,13 +107,16 @@ fn main() {
         print!("{}", r);
         return;
     }
-    let compiled = lean_ffi::compile(&formula, &sig, py.as_deref(), cli.fix_since, cli.unverified)
+    let compiled = lean_ffi::compile(&formula, &sig, py.as_deref(), cli.fix_since, cli.unverified, cli.label)
         .unwrap_or_else(|e| fail(e));
-    let engine = core_engine::CoreEngine::from_compiled(compiled);
+    let engine = core_engine::CoreEngine::from_compiled(compiled, cli.label);
     let fs_ = if cli.fix_since { "1" } else { "0" };
     let func = py.as_deref().map(|f| format!("1{}", f)).unwrap_or_else(|| "0".to_string());
-    let policy = core_state::policy_digest(&[b"formula", formula.as_bytes(), sig.as_bytes(),
-                                             func.as_bytes(), fs_.as_bytes()]);
+    // --label is part of the policy's digest: a state saved with it is resumed only with it (and the digest
+    // without it is the one of before --label)
+    let mut parts: Vec<&[u8]> = vec![b"formula", formula.as_bytes(), sig.as_bytes(), func.as_bytes(), fs_.as_bytes()];
+    if cli.label { parts.push(b"label"); }
+    let policy = core_state::policy_digest(&parts);
     run_core(&cli, engine, policy);
 }
 

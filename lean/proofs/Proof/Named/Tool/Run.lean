@@ -9,7 +9,7 @@ open Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
 
 section
-variable {M : Meaning} {E : Finset (String × ℕ)} {H : Host} {sg : Efc.Sig} {c : Efc.Core.Compiled} {l : Efc.Core.Loaded}
+variable {M : Meaning} {E : Finset (String × ℕ)} {H : Host} {sg : Efc.Sig} {c : Efc.Core.Compiled} {log : Bool} {l : Efc.Core.Loaded}
   {G : Setup Row V} {X : Ext.XProgram G.S.voc} {Cau Sup : Set U32} {W : Ext.XState G.S.voc → Prop}
   {ds : List (List U8 × Usize)} {tp ts otp : Option U32}
   (hS : Setting M E H sg c l G X Cau Sup W ds tp ts otp)
@@ -34,22 +34,22 @@ theorem inv_start {enf : enforcer.Enforcer V Row} (h : Started l G ds tp ts otp 
     rw [h7, if_neg (by simp), cnt_zero]
   rw [this]; exact .inl ⟨rfl, rfl⟩
 
-variable (hstart : Ret (start H c) (Started l G ds tp ts otp))
+variable (hstart : Ret (start H c log) (Started l G ds tp ts otp))
   (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (some (xs, k), σ))
   (hres : Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l) (X := X) (Cau := Cau) (Sup := Sup) (W := W)
-    (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H)
+    (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H log)
 include hstart hrun hres
 
 /-- **The tool follows Algorithm 1**, or has stopped for a reason of the statement. -/
-theorem turns_inv (stops : ℕ → ℕ) : ∀ n, (∃ d xs σ t₀ τ, turns H c stops inp n = .ok d ∧ Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ) ∨
-    ∃ s, turns H c stops inp n = .error s ∧ StopOk sg c inp s
+theorem turns_inv (stops : ℕ → ℕ) : ∀ n, (∃ d xs σ t₀ τ, turns H c log stops inp n = .ok d ∧ Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ) ∨
+    ∃ s, turns H c log stops inp n = .error s ∧ StopOk sg c inp s
   | 0 => by
     rcases outcome_ret hstart with ⟨enf, -, hr, hp⟩ | ⟨e, he, hr⟩
     · exact .inl ⟨⟨enf, 0, []⟩, _, _, 0, 0, by unfold turns; rw [hr], inv_start hS hp⟩
     · exact .inr ⟨.failed (some e), by unfold turns; rw [hr], e, he, rfl⟩
   | n + 1 => by
     rcases turns_inv stops n with ⟨d, xs, σ, t₀, τ, hd, hI⟩ | ⟨s, hs, hok⟩
-    · have h1 : turns H c stops inp (n + 1) = turn H c stops inp d := by rw [turns, hd]
+    · have h1 : turns H c log stops inp (n + 1) = turn H c log stops inp d := by rw [turns, hd]
       rw [h1]; exact turn_inv hS hrun hres stops hI
     · exact .inr ⟨s, by rw [turns, hs], hok⟩
 

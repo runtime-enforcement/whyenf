@@ -93,11 +93,15 @@ if it were wrong, the proof would fail.
   `Formula.lean`), and the Python text of the functions, 110 (in `Compile.lean`, "Declarations"). Also that
   `compileExport` (`Export.lean`) runs `compileWith`, which `Compiles` is about, and that `compileBytes` (`FFI.lean`)
   puts the two blocks unchanged, each after its length, into what the tool gets.
-- **Rust and C, 1657 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 266; the end
-  of `core/src/engine.rs` (from line 864) 8, and `finish_step` in `core/src/enforcer.rs` 9 (the steps after a finite
-  log); in `src/` `functions.rs` 374, `lean_ffi.rs` 124, `core_engine.rs` 177, `main.rs` 177, `ast.rs` 110,
-  `core_state.rs` 72, `output.rs` 79, `fast_log.rs` 77, `log_parser.lalrpop` 72, `names.rs` 39, `stop.rs` 11;
-  `lean/shim.c` 29, `build.rs` 31 (of these, about 20 lines are `--complexity`, an estimate that no theorem covers).
+- **Rust and C, 1824 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 266; the end
+  of `core/src/engine.rs` (from line 928) 11, and `finish_step` in `core/src/enforcer.rs` 9 (the steps after a finite
+  log); in `src/` `functions.rs` 374, `lean_ffi.rs` 132, `core_engine.rs` 197, `main.rs` 181, `ast.rs` 110,
+  `core_state.rs` 72, `output.rs` 104, `fast_log.rs` 77, `log_parser.lalrpop` 72, `labels.rs` 107, `names.rs` 39,
+  `stop.rs` 11;
+  `lean/shim.c` 29, `build.rs` 31 (of these, about 20 lines are `--complexity`, an estimate that no theorem covers,
+  and about 160 are `--label`: `labels.rs` and the label lines of `output.rs` and `core_engine.rs`, which read the
+  engine's notes and print an explanation that no theorem covers; the theorem covers the actions with and without
+  `--label`).
   Of them, the errors that depend on the data (`functions.rs`, `stop.rs`, and the reading of the log's arguments in
   `core_engine.rs`) take about 170, with `lean/compiler/Efc/Types.lean` (36 lines), which writes the types they use.
   The loop around

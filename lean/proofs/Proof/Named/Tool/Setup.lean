@@ -179,7 +179,7 @@ end
 /-! ### The start -/
 
 section
-variable {H : Host} {c : Core.Compiled} {l : Core.Loaded} {G : Setup Row V}
+variable {H : Host} {c : Core.Compiled} {log : Bool} {l : Core.Loaded} {G : Setup Row V}
 
 theorem isBuiltin_ex {names : List String} (h32 : names.length ≤ U32.max) (b : Bool) (n : List U8) :
     ∃ o, IsBuiltin (names.map utf8) b n o := by
@@ -199,7 +199,7 @@ theorem started {v : alloc.vec.Vec U8} {t : load.Tables} (hv : vecOf (bytes c.ta
     (hc : Ret (create H c) fun r => r.1 = G.prog ∧ StateIs G 0 0 0 ⟨fun _ => ∅, ∅⟩ r.2) {tp ts otp : Option U32}
     (htp : IsBuiltin (l.names.map utf8) l.builtins.1 tpBytes tp) (hts : IsBuiltin (l.names.map utf8) l.builtins.2.1 tsBytes ts)
     (hotp : IsBuiltin (l.names.map utf8) l.builtins.2.2 outTpBytes otp) :
-    Ret (start H c) (Started l G (decls t.declared.val) tp ts otp) := by
+    Ret (start H c log) (Started l G (decls t.declared.val) tp ts otp) := by
   have hn : t.names.val.map (·.val) = l.names.map utf8 := hnames ▸ hsame.names
   have hnl : t.names.val.length = l.names.length := by
     have := congrArg List.length hn; simpa using this
@@ -208,15 +208,16 @@ theorem started {v : alloc.vec.Vec U8} {t : load.Tables} (hv : vecOf (bytes c.ta
   refine hc.bind ?_
   rintro ⟨prog, e⟩ ⟨rfl, he⟩
   refine rgo hv (rgo ht (rgo rfl ?_))
-  refine (new_enforcer (G := G) H.key constant H.row e t (hnl.trans hlen) (by rw [hnl]; exact h32)).mono ?_
-  rintro s ⟨tp', ts', otp', h1, h2, h3, h4, rfl, h5, h6, h7, h8, h9⟩
+  refine (new_enforcer (G := G) H.key constant H.row e t log (hnl.trans hlen) (by rw [hnl]; exact h32)).mono ?_
+  rintro s ⟨tp', ts', otp', h1, h2, h3, h4, ⟨ns, hns⟩, h5, h6, h7, h8, h9⟩
   rw [hn] at h1 h2 h3 h4
   have e1 : t.tp = l.builtins.1 := congrArg Prod.fst hb
   have e2 : t.ts = l.builtins.2.1 := congrArg (·.2.1) hb
   have e3 : t.out_tp = l.builtins.2.2 := congrArg (·.2.2) hb
   rw [e1] at h2; rw [e2] at h3; rw [e3] at h4
   cases isBuiltin_unique h2 htp; cases isBuiltin_unique h3 hts; cases isBuiltin_unique h4 hotp
-  exact ⟨h1, he, h5, h6, h7, h8, h9⟩
+  refine ⟨h1, ?_, h5, h6, h7, h8, h9⟩
+  rw [hns]; exact he.noted ns
 
 end
 

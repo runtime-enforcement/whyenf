@@ -10,17 +10,17 @@ open Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
 
 /-- `save`, then `restore` into a new enforcer: what `resume` runs. -/
-noncomputable def saved (H : Host) (c : Efc.Core.Compiled) (enf : enforcer.Enforcer V Row) : Result (Option (enforcer.Enforcer V Row)) := do
+noncomputable def saved (H : Host) (c : Efc.Core.Compiled) (log : Bool) (enf : enforcer.Enforcer V Row) : Result (Option (enforcer.Enforcer V Row)) := do
   let b ← save.save H.key constant inspect H.row enf
   match b with
   | none => .ok none
   | some b =>
-    let new ← start H c
+    let new ← start H c log
     let (r, enf) ← restore.restore H.key constant H.row new b.slice
     .ok (r.map fun _ => enf)
 
 section
-variable {M : Meaning} {E : Finset (String × ℕ)} {H : Host} {sg : Efc.Sig} {c : Efc.Core.Compiled} {l : Efc.Core.Loaded}
+variable {M : Meaning} {E : Finset (String × ℕ)} {H : Host} {sg : Efc.Sig} {c : Efc.Core.Compiled} {log : Bool} {l : Efc.Core.Loaded}
   {G : Setup Row V} {X : Ext.XProgram G.S.voc} {Cau Sup : Set U32} {W : Ext.XState G.S.voc → Prop}
   {ds : List (List U8 × Usize)} {tp ts otp : Option U32}
   {inp : ℕ → Entry} {hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n}
@@ -64,9 +64,9 @@ theorem resumes_of
       Fixed G (l.names.map utf8) (Kind (l.names.map utf8) ds) tp ts otp enf → StateIs G t₀ τ len xs enf.engine →
       0 ≤ enf.received.val → 0 ≤ enf.output.val → IdleNow enf → enf.react = false → (∀ t, enf.now = some t → t.val < 2 ^ 63) →
       (enf.now = none → enf.next.val = 0) →
-      Ret (saved H c enf) fun r => ∃ enf', r = some enf' ∧ Restored l G ds tp ts otp t₀ τ len xs enf enf') :
+      Ret (saved H c log enf) fun r => ∃ enf', r = some enf' ∧ Restored l G ds tp ts otp t₀ τ len xs enf enf') :
     Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l) (X := X) (Cau := Cau) (Sup := Sup) (W := W)
-      (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H := by
+      (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H log := by
   intro d xs σ t₀ τ h hidle
   have hnr : d.enf.react = false := by
     rcases h.phase with ⟨-, -, h0, -⟩ | ⟨n, t, -, h2, -⟩
@@ -77,7 +77,7 @@ theorem resumes_of
     rcases h.phase with ⟨-, -, -, -, h0⟩ | ⟨n, t, -, h2, -⟩
     · exact h0
     · rw [hn] at h2; cases h2
-  have e : resume H c d.enf = match outcome (saved H c d.enf) with
+  have e : resume H c log d.enf = match outcome (saved H c log d.enf) with
       | .error s => .error s | .ok none => .error .state | .ok (some enf) => .ok enf := rfl
   rw [e]
   rcases outcome_ret (hsaved h.fixed h.state (by rw [h.received]; positivity) (by rw [h.output]; positivity) hidle hnr h.top h0)
@@ -137,10 +137,10 @@ theorem save_ret (hS : Setting M E H sg c l G X Cau Sup W ds tp ts otp) (hfloat 
       | some t => exact (hidle t hn).1.symm
 
 /-- **Stopping and resuming**: the enforcer goes on where it was. -/
-theorem resume_ok (hS : Setting M E H sg c l G X Cau Sup W ds tp ts otp) (hstart : Ret (start H c) (Started l G ds tp ts otp))
+theorem resume_ok (hS : Setting M E H sg c l G X Cau Sup W ds tp ts otp) (hstart : Ret (start H c log) (Started l G ds tp ts otp))
     (hfloat : Bytes.Floats) :
     Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l) (X := X) (Cau := Cau) (Sup := Sup) (W := W)
-      (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H := by
+      (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H log := by
   refine resumes_of fun {enf t₀ τ len xs} hf hs hrec hout hidle hreact htop hnext => ?_
   unfold saved
   rcases ret_iff.1 hstart with ⟨new, hnew, h1, h2, -⟩ | ⟨e, he, hstop⟩

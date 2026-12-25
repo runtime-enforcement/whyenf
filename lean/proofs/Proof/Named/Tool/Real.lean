@@ -24,7 +24,7 @@ theorem le_of {r : Rel} {α : Type} {m m' : Result α} (h : ∀ a, m = .ok a →
   · exact .bad hb
 
 section
-variable {M : Meaning} {H : Host} {sg : Efc.Sig} {c : Efc.Core.Compiled} {l : Efc.Core.Loaded} {num : OnLoaded.Numbers}
+variable {M : Meaning} {H : Host} {sg : Efc.Sig} {c : Efc.Core.Compiled} {log : Bool} {l : Efc.Core.Loaded} {num : OnLoaded.Numbers}
 
 /-- Without any assumption on the functions, a call may fail with any error or run forever. -/
 theorem funsLe_any (hb : OnLoaded.Behaves M H l num) :
@@ -44,31 +44,31 @@ theorem funsLe_reports (hb : OnLoaded.Behaves M H l num) {errs : Set Error} (hr 
     fun f a => le_of (hc.2.2 f a) ((hr.aggregate f a).imp_right .inl)⟩
 
 /-- Stopping and resuming calls no function. -/
-theorem resume_ideal (enf : enforcer.Enforcer V Row) : resume (OnLoaded.idealHost M H l num) c enf = resume H c enf := rfl
+theorem resume_ideal (enf : enforcer.Enforcer V Row) : resume (OnLoaded.idealHost M H l num) c log enf = resume H c log enf := rfl
 
 theorem resumes_ideal : ∀ (k : ℕ) (enf : enforcer.Enforcer V Row),
-    resumes (OnLoaded.idealHost M H l num) c k enf = resumes H c k enf
+    resumes (OnLoaded.idealHost M H l num) c log k enf = resumes H c log k enf
   | 0, _ => rfl
   | k + 1, enf => by
-    show resume (OnLoaded.idealHost M H l num) c enf >>= resumes (OnLoaded.idealHost M H l num) c k =
-      resume H c enf >>= resumes H c k
+    show resume (OnLoaded.idealHost M H l num) c log enf >>= resumes (OnLoaded.idealHost M H l num) c log k =
+      resume H c log enf >>= resumes H c log k
     rw [resume_ideal, funext (resumes_ideal k)]
 
 /-- **The tool with the real host does the same as with the ideal one, until a function goes wrong.** -/
 theorem turns_real {r : Rel} (hr : r.left = false) (h : FunsLe r H.calls (OnLoaded.idealHost M H l num).calls H.funs)
-    {inp : ℕ → Entry} (stops : ℕ → ℕ) (hend : ∀ n, turns (OnLoaded.idealHost M H l num) c stops inp n ≠ .error (.failed none)) :
-    ∀ n, turns H c stops inp n = turns (OnLoaded.idealHost M H l num) c stops inp n ∨
-      ∃ why, turns H c stops inp n = .error (.failed why) ∧ ((∃ e ∈ r.errs, why = some e) ∨ (r.forever ∧ why = none))
+    {inp : ℕ → Entry} (stops : ℕ → ℕ) (hend : ∀ n, turns (OnLoaded.idealHost M H l num) c log stops inp n ≠ .error (.failed none)) :
+    ∀ n, turns H c log stops inp n = turns (OnLoaded.idealHost M H l num) c log stops inp n ∨
+      ∃ why, turns H c log stops inp n = .error (.failed why) ∧ ((∃ e ∈ r.errs, why = some e) ∨ (r.forever ∧ why = none))
   | 0 => .inl rfl
   | n + 1 => by
     rcases turns_real hr h stops hend n with hn | ⟨why, hn, hw⟩
     swap
     · exact .inr ⟨why, by rw [turns, hn], hw⟩
-    cases ht : turns (OnLoaded.idealHost M H l num) c stops inp n with
+    cases ht : turns (OnLoaded.idealHost M H l num) c log stops inp n with
     | error s => exact .inl (by rw [turns, turns, hn, ht])
     | ok d =>
-      have e1 : turns H c stops inp (n + 1) = turn H c stops inp d := by rw [turns, hn, ht]
-      have e2 : turns (OnLoaded.idealHost M H l num) c stops inp (n + 1) = turn (OnLoaded.idealHost M H l num) c stops inp d := by
+      have e1 : turns H c log stops inp (n + 1) = turn H c log stops inp d := by rw [turns, hn, ht]
+      have e2 : turns (OnLoaded.idealHost M H l num) c log stops inp (n + 1) = turn (OnLoaded.idealHost M H l num) c log stops inp d := by
         rw [turns, ht]
       have hle := HostMono.enforcer_step_le H.key H.row h constant d.enf
       have hd : enforcer.Enforcer.step H.key constant H.row (OnLoaded.idealHost M H l num).calls d.enf H.funs ≠ Result.div := by

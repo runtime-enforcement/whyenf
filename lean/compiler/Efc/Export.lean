@@ -22,6 +22,9 @@ structure Export where
   /-- The events of the signature, with their types: enfflash refuses a log event of one of these
       names with another number of arguments. -/
   declared : List EF.EventDecl
+  /-- For `--label`: the label of each rule, section by section, in the order of the engine's program
+      (`Load.sectionList`); not used by the theorem. -/
+  labels : List (List (Option String)) := []
 
 /-- The verified mode's front: the formula `f` given (parsed, `Formula.init`), simplified
     (`simpFirst`) and typed into `f0` (`convertVars`, `typeFormula`), and its enforcement, for
@@ -64,6 +67,10 @@ def compileWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m (Exc
 def Compiles (py : Option String) (fs : Bool) (sg : Sig) (f : Formula) (c : Core.Compiled) : Prop :=
   ∃ (t : Except String Enf.TNFormula) (o : Fragment.Out),
     compileWith (m := Id) (fun _ => t) py fs sg f = .ok (o, c)
+
+/-- The labels of the rules of `pg`, section by section, as the loader orders them. -/
+def ruleLabels (pg : EF.Program) : List (List (Option String)) :=
+  pg.sections.flatten.map fun (_, is) => is.map fun i => (pg.rules[i]?.bind (·.label))
 
 /-- The events that the signature `sig` declares (none if it does not parse). -/
 def declaredOf (sig : String) : List EF.EventDecl :=
@@ -111,20 +118,23 @@ def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) 
   let verified ← match (do pure (← parseSig sig, ← parseFormula formula >>= Formula.init)) with
     | .error e => pure (.error e)
     | .ok (sg, f) => compileWith (fun nf => (Enf.extract sg nf).run) pyo fs sg f
-  match verified with
-  | .ok (o, c) =>
-    if let some e := missingFunction sig pyo o.l then return .error e
-    if (← IO.getEnv "EFC_REPORT").isSome then IO.eprintln "in the verified fragment: yes"
-    return .ok { compiled := c, pyPreamble := o.pg.pyPreamble, funs := o.pg.funDecls,
-                 tfuns := o.pg.tfunDecls, events := o.pg.eventDecls,
-                 declared := declaredOf sig }
-  | .error e =>
-    if unverified == 0 then
-      return .error s!"the policy is not in the verified fragment ({e}); refused \
-        (--unverified runs a program that no theorem covers)"
-    IO.eprintln s!"warning: not in the verified fragment ({e}); running the unverified program, \
+  let why ← match verified with
+    | .ok (o, c) =>
+      if let some e := missingFunction sig pyo o.l then return .error e
+      if (← IO.getEnv "EFC_REPORT").isSome then IO.eprintln "in the verified fragment: yes"
+      return .ok { compiled := c, pyPreamble := o.pg.pyPreamble, funs := o.pg.funDecls,
+                   tfuns := o.pg.tfunDecls, events := o.pg.eventDecls,
+                   declared := declaredOf sig, labels := ruleLabels o.pg }
+    | .error e =>
+      if unverified == 0 then
+        return .error s!"the policy is not in the verified fragment ({e}); refused \
+          (--unverified runs a program that no theorem covers)"
+      pure e
+  -- `unverified`: the OCaml mode's program; the warning only if there is one (otherwise the error says why)
+  let warn (x : Export) : IO (Except String Export) := do
+    IO.eprintln s!"warning: not in the verified fragment ({why}); running the unverified program, \
       which no theorem covers"
-  -- `unverified`: the OCaml mode's program
+    return .ok x
   let nf := (do
     let sg ← parseSig sig
     let lf ← lformula fs true
@@ -137,7 +147,7 @@ def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) 
     match ← (Enf.extract sg nf).run with
     | .error e => return .error e
     | .ok t =>
-      return (do
+      let r : Except String Export := (do
         let pg ← EF.compileChecked sg pyo t
         let l ← Load.load pg
         -- what the proof of the engine assumes (lean/proofs/Proof)
@@ -145,6 +155,9 @@ def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) 
         if let some e := missingFunction sig pyo l then throw e
         let c ← Encode.checked sg l
         pure { compiled := c, pyPreamble := pg.pyPreamble, funs := pg.funDecls, tfuns := pg.tfunDecls,
-               events := pg.eventDecls, declared := declaredOf sig })
+               events := pg.eventDecls, declared := declaredOf sig, labels := ruleLabels pg })
+      match r with
+      | .ok x => warn x
+      | .error e' => return .error e'
 
 end Efc

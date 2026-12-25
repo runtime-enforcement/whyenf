@@ -165,8 +165,11 @@ fn suppresses<R: Key>(p: u32, removed: &Vec<R>, input: &Rows<R>, caused: &Rows<R
 }
 
 impl<V: Key + Constant, R: Tuple<V>> Enforcer<V, R> {
-    /// The enforcer of `program` and `engine` (from `load::program`), with the tables `t`.
-    pub fn new(program: Program<V>, engine: Engine<V, R>, t: &Tables) -> Self {
+    /// The enforcer of `program` and the engine `e` (from `load::program`), with the tables `t`.
+    /// `log`: the engine keeps notes of which rules apply, for `--label`.
+    pub fn new(program: Program<V>, e: Engine<V, R>, t: &Tables, log: bool) -> Self {
+        let mut engine = e;
+        engine.notes = if log { Some(Vec::new()) } else { None };
         let declared = &t.declared;
         let mut names = Vec::new();
         let mut i = 0;

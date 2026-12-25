@@ -21,8 +21,9 @@ with tempfile.TemporaryDirectory() as d:
     def refused(formula, msg, what, s=sig, extra=()):
         r = subprocess.run([ENGINE, '--formula', w('f.mfotl', formula), '--sig', s, '--log', log, *extra],
                            capture_output=True, text=True, timeout=300)
-        last = (r.stderr.strip().splitlines() or [''])[-1]
-        check(r.returncode == 1 and r.stdout == '' and last == '[enfflash] ' + msg, f'{what} | {last[:110]}')
+        lines = r.stderr.strip().splitlines() or ['']
+        # the message alone: no warning before it (--unverified warns only when it runs a program)
+        check(r.returncode == 1 and r.stdout == '' and lines == ['[enfflash] ' + msg], f'{what} | {lines[-1][:110]}')
     refused('ALWAYS (FORALL x. A(x) IMPLIES B(x)', 'the formula cannot be read: syntax error at the end of the formula: expected )',
             'a missing parenthesis')
     refused('ALWAYS (FORALL x. A(x) IMPLIES B(x)))', 'the formula cannot be read: syntax error at «)»: expected the end',
