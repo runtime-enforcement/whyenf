@@ -66,6 +66,7 @@ def checks (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (tnf : Enf.TNFormula) (
     ("the input's events are tables no definition writes", Sizes.inputsOk sg o.l),
     ("the program calls only functions of the signature", Sizes.callsOk sg o.l),
     ("the formula's events of the signature are in the table of names", Sizes.sigNamed sg f0 o.l),
+    ("no other name of the formula is sanitized into an event of the signature", Sizes.sanApart sg f0),
     ("each function and operator has one arity", Arity.fnOk sg f0 o.sf o.l),
     ("the formula's functions and operators are known", Arity.usesOk sg f0 o.sf o.l),
     ("the engine's checks", Check.ok o.l && Check.flowOk o.l (Check.stableOf sg o.l) &&

@@ -101,6 +101,8 @@ structure NamesOk (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (I : Interp) (N
   top : ∀ op n m, Use.top op n m ∈ F.uses f0 →
     o.l.operators[(N.op op).val]? = some (.python op) ∧ (semOf sg f0 o I).ι' (N.op op) = (n, m)
   dom : ∀ d, N.dom d = EF.domToEf d
+  /-- Each let of the formula has as many arguments as it has parameters. -/
+  letAr : ∀ q ∈ F.letArs f0, (semOf sg f0 o I).ι (N.ev q.1) = q.2
 
 /-- **The end theorem.** (The floats hypothesis is one on Lean's model of `Float`, which is
     opaque.) -/

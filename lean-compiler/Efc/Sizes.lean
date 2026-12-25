@@ -75,4 +75,8 @@ def callsOk (sg : Sig) (l : Loaded) : Bool := l.calls.all fun g => (Arity.sigAri
 def sigNamed (sg : Sig) (f0 : TyFormula) (l : Loaded) : Bool :=
   (fNames f0).all fun e => !Arity.isEvent sg e || decide (e ∈ l.names)
 
+/-- No name of the formula that is not an event of the signature is sanitized into one. -/
+def sanApart (sg : Sig) (f0 : TyFormula) : Bool :=
+  (fNames f0).all fun e => !Arity.isEvent sg (EF.san e) || Arity.isEvent sg e
+
 end Efc.Sizes

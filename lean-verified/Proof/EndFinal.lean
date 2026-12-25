@@ -16,7 +16,7 @@ theorem endToEnd : EndToEnd := by
   rw [hb] at hin
   simp only [Fragment.checks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hin
   obtain ⟨⟨hcl, hsecs⟩, ⟨hapart, hposA⟩, hmr, hextra, hstatic, hnameOk, hnever, hnamesOk, htpA, hchecks, hcmps, htpOk,
-    harity, hown, -, hnapart, -, -, hint, -, -, -, -, -, -, -, -, hfnok, huses, ⟨⟨hok, hflow⟩, hm⟩, hr⟩ := hin
+    harity, hown, -, hnapart, -, -, hint, -, -, -, -, hletAr, -, -, -, -, hfnok, huses, ⟨⟨hok, hflow⟩, hm⟩, hr⟩ := hin
   have hP := fnParts hfnok
   obtain ⟨⟨⟨b, allowTable, held⟩, m, f, d⟩, hmr'⟩ := Option.isSome_iff_exists.1 hmr
   obtain ⟨lf', pg', t', l0, sf0⟩ := o
@@ -54,7 +54,7 @@ theorem endToEnd : EndToEnd := by
   subst hsf'
   obtain ⟨φ, hφ⟩ := formula_some_secs (S := S) (Front.liftN (strNames (fragNames sg f0 ⟨lf', pg', t', l0, sf'⟩) l0.operators)) f0 hsecs
   refine ⟨strNames (fragNames sg f0 ⟨lf', pg', t', l0, sf'⟩) l0.operators,
-    namesOk_of (o := ⟨lf', pg', t', l0, sf'⟩) hoksf hstatic hnameOk hP (usesParts huses) hnapart, φ, hφ,
+    namesOk_of (o := ⟨lf', pg', t', l0, sf'⟩) hoksf hstatic hnameOk hP (usesParts huses) hnapart harity hletAr, φ, hφ,
     formula_closed _ (List.isEmpty_iff.1 hcl) hφ, ?_⟩
   intro R table prog kinds ws tpv hE Cau Sup Adm hI hAd0 hcs hCau hfloat
   have hV : VocFull S sg f0 ⟨lf', pg', t', l0, sf'⟩ := vocFull_of harity (vocOk_semOf hP hI)

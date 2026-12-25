@@ -263,14 +263,14 @@ theorem verified : Verified := by
   rw [hb] at hin'
   simp only [Fragment.checks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hin'
   obtain ⟨-, -, -, -, -, -, -, hnamesOk, htpA, -, -, -, harity, hown, -, hnapart, hkept, heff, hint, hnoObl,
-    -, -, hsigAr, -, hinputs, -, hsigNamed, hfnok, huses, ⟨⟨hok, -⟩, -⟩, -⟩ := hin'
+    -, -, hsigAr, -, hinputs, -, hsigNamed, -, hfnok, huses, ⟨⟨hok, -⟩, -⟩, -⟩ := hin'
   obtain ⟨N0, hN0, φ0, hφ0, hcl0, hsound⟩ := endToEnd fs sg f0 py t o hb hin I
   obtain ⟨r, hrA, hrI, hlink⟩ := front_link' (S := S) N0 hfOk hN0.var hlen
   obtain ⟨φ, hφ⟩ := formula_some_secs (S := S) ({ N0 with var := r } : Names String V) f hfsecs
   have hU := usesParts huses
   refine ⟨{ N0 with var := r }, ⟨hN0.ev, hN0.evName, hN0.evNum,
     fun x hx y hy h => hN0.var x hx y hy (by rw [← hrA x hx, ← hrA y hy]; exact h), hN0.fn, hN0.agg, hN0.top,
-    hN0.dom⟩, hrI, hnames, ?_, φ, hφ, formula_closed_f _ hfv hφ, ?_⟩
+    hN0.dom, hN0.letAr⟩, hrI, hnames, ?_, φ, hφ, formula_closed_f _ hfv hφ, ?_⟩
   · -- the numbers of the formula's events of the signature
     intro e he hev
     have he0 := (hnames e).1 he

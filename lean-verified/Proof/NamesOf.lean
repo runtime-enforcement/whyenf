@@ -6,6 +6,7 @@ import Proof.SemOf
 import Proof.Names.Names
 import Proof.Static.Facts
 import Proof.Front.Chain
+import Proof.Named.LetArity
 
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore StaticFacts LoadProof
@@ -51,7 +52,8 @@ variable {sg : Sig} {f0 : TyFormula} {o : Fragment.Out} {I : Interp} {fs : Bool}
 theorem namesOk_of (hoksf : LoadProof.Ok o.sf)
     (hstatic : StaticCheck.staticOk o.sf o.l o.pg sg o.tnf' o.lf f0 fs = true)
     (hnameOk : NameCheck.nameOk o.sf o.l sg o.pg o.lf f0 tnf o.tnf' (frontNames false f0) fs = true)
-    (hP : FnParts sg f0 o) (hU : UsesParts sg f0 o) (hA : Arity.namesApart o.sf = true) :
+    (hP : FnParts sg f0 o) (hU : UsesParts sg f0 o) (hA : Arity.namesApart o.sf = true)
+    (harity : Arity.ok sg f0 o.sf o.l o.pg o.tnf' o.lf = true) (hletAr : Sizes.letArity sg f0 o.sf o.l o.pg o.tnf' o.lf = true) :
     NamesOk sg f0 o I (strNames (fragNames sg f0 o) o.l.operators) := by
   obtain ⟨-, -, h3, h4, h5, -, -, -, -, h10, -⟩ := static_facts hstatic
   simp only [NameCheck.nameOk, Bool.and_eq_true] at hnameOk
@@ -68,7 +70,7 @@ theorem namesOk_of (hoksf : LoadProof.Ok o.sf)
     List.mem_append_left _ (by simp only [frontNames, Front.mem_nubSort, List.mem_append]; exact Or.inr he)
   refine ⟨fun e he e' he' h => hev e (hevm e he) e' (hevm e' he') h, fun e he n hn => ?_, fun e he p hp => ?_,
     fun x hx y hy h => hvar x.1 ?_ y.1 ?_ h, fun f hf => ?_, fun op hop => ?_, fun op n m hop => ?_,
-    fun d => rfl⟩
+    fun d => rfl, let_arity I harity hletAr o.l.operators⟩
   · -- the name of an event's number
     show n = EF.san e
     change o.l.names[(toU32 (numOfF o.sf.numbers.find (StaticCheck.staticOff o.sf sg o.tnf' o.pg f0) (EF.san e))).val]? = some n at hn
