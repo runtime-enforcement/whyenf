@@ -146,6 +146,15 @@ pub fn agg_reduce(op: AggOp, vals: &[Value]) -> Option<Value> {
         match v { Value::Int(_) => {}, Value::Float(_) => is_float = true, _ => num_error(op, v) }
     }
     let f = |v: &Value| match v { Value::Int(i) => *i as f64, Value::Float(OrderedFloat(f)) => *f, _ => 0.0 };
+    // A float result must depend only on the values, not on the order of the rows (the theorem assumes it): the
+    // floats are added in the order of `Value` (by `total_cmp`, which tells apart exactly the different bits).
+    let sorted;
+    let vals = if op == AggOp::Std || (is_float && matches!(op, AggOp::Sum | AggOp::Avg)) {
+        let mut s = vals.to_vec();
+        s.sort();
+        sorted = s;
+        &sorted[..]
+    } else { vals };
     // exact: i128 holds the sum of fewer than 2^64 values of 64 bits
     let sum = || vals.iter().map(|v| match v { Value::Int(i) => *i as i128, _ => 0 }).sum::<i128>();
     match op {
@@ -464,5 +473,30 @@ impl Functions {
                 }).collect()
             }).collect()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The float aggregations give the same bits for every order of the same values.
+    #[test]
+    fn agg_order() {
+        let fl = |x: f64| Value::Float(OrderedFloat(x));
+        let vals = [fl(1e16), fl(1.0), fl(-1e16), fl(0.1), fl(-0.0), fl(0.0), Value::Int(3), fl(2.5e-300)];
+        let ints = [Value::Int(1 << 60), Value::Int(1), Value::Int(-(1 << 60)), Value::Int(7), Value::Int(-3)];
+        let bits = |v: Option<Value>| match v { Some(Value::Float(OrderedFloat(x))) => x.to_bits(), _ => panic!("not a float") };
+        for (op, vals) in [(AggOp::Sum, &vals[..]), (AggOp::Avg, &vals[..]), (AggOp::Std, &vals[..]), (AggOp::Std, &ints[..])] {
+            let first = bits(agg_reduce(op, vals));
+            // every rotation, and every rotation reversed
+            for k in 0..vals.len() {
+                let mut v = vals.to_vec();
+                v.rotate_left(k);
+                assert_eq!(bits(agg_reduce(op, &v)), first, "{:?}, rotation {}", op, k);
+                v.reverse();
+                assert_eq!(bits(agg_reduce(op, &v)), first, "{:?}, rotation {} reversed", op, k);
+            }
+        }
     }
 }

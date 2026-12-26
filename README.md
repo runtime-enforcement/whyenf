@@ -155,7 +155,7 @@ the two: only observe it.
 | `ALWAYS φ` | φ holds at every time-point |
 | `ONCE[a,b] φ`, `φ SINCE[a,b] ψ`, `PREV φ` | past: φ held between *a* and *b* time units ago, … |
 | `EVENTUALLY[a,b] φ`, `NEXT φ` | future: φ must hold within [*a*, *b*] |
-| `y <- SUM(x; g; φ)` (also `CNT`, `AVG`, `MIN`, `MAX`, `MED`) | aggregation over the satisfying values of φ, grouped by `g` |
+| `y <- SUM(x; g; φ)` (also `CNT`, `AVG`, `MIN`, `MAX`, `MED`) | aggregation over the satisfying values of φ, grouped by `g`. In floats (and `STD` of integers), the values are added in one fixed order, so the result does not depend on the order of the rows |
 | `LET p(x) = φ IN ψ` | named sub-formula |
 
 Intervals are optional (`ONCE φ` means "at some point in the past") and may be unbounded
@@ -204,7 +204,7 @@ declarations exist:
 |---|---|
 | `fun f(x:int): int` | a function |
 | `sfun f(x:int): int` | a *stable* function: applying it repeatedly yields finitely many values. Only stable functions may feed an event back into itself, e.g. `D(x) IMPLIES D(f(x))`; otherwise enforcement might not terminate |
-| `afun f(k:int, v:int): (int, int)` | an aggregation: receives the list of tuples satisfying a formula and returns a list of tuples, as in `[k, l] <- f([k, v];; φ)` (see `examples/tests/grubbs.*`) |
+| `afun f(k:int, v:int): (int, int)` | an aggregation: receives the list of tuples satisfying a formula and returns a list of tuples, as in `[k, l] <- f([k, v];; φ)` (see `examples/tests/grubbs.*`). Its result must not depend on the order of the tuples it receives |
 
 Not every formula is enforceable: EnfFlash rejects a policy if it cannot guarantee to
 enforce it by suppressing `-` events and causing `+` events, and says why: the signature

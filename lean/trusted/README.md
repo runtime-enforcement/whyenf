@@ -59,10 +59,10 @@ beginning where it differs from the paper.
 They are those of both theorems, except that 4 with `NEXT` and `PREV` is about policies.
 
 1. **Functions give the values of `M`, or report an error** (`Behaves`). Not covered are runs with:
-   - **`SUM`, `AVG` and `STD`** in floating-point numbers, for `STD` also of integers, if the result depends on the order
-     of the rows (1 + 10^16 - 10^16 gives 1 or 0);
    - **Python functions** that are not deterministic, that do not end, or that are declared `sfun` but not strict
-     (`Meaning.Ok`), and table functions (`afun`) that depend on the order of the rows;
+     (`Meaning.Ok`), and table functions (`afun`) that depend on the order of the rows. (`SUM`, `AVG` and `STD` in
+     floating-point numbers, and `STD` of integers, add the values in one fixed order, so they do not: 10^16, 1 and
+     -10^16 give 0 in any order);
    - **NaNs with different bits**: the tool tells them apart, Lean does not.
 2. **Built-in functions and aggregations mean what the code computes** (`functions.rs`, and the tests in
    `core_engine.rs`). The theorem fixes only equality, and that `geq` holds of two natural numbers only if the first is
