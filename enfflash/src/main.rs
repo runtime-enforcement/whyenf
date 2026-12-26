@@ -224,8 +224,9 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
     // time-points read, events caused and suppressed, and time-points inserted (proactive outputs
     // that cause events).
     let mut since = [0u64; 5];
+    // Ctrl-C: the tool stops after the line it is reading, once that line is done (an entry that has been read is
+    // processed, or, if it has no `;` yet, reported as not processed)
     for (n, line) in reader.lines().enumerate() {
-        if interrupted.load(Ordering::SeqCst) { break; }
         let line = line.unwrap_or_else(|e| log_error(n + 1, &e.to_string()));
         // A latency marker `> text <`, between two entries: not an entry. The tool answers once all
         // the steps of the entries before it are printed: `> text` and the five numbers above, then
@@ -237,6 +238,7 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
             println!("> {} {} {} {} {} {} {} <", marker[1..marker.len() - 1].trim(), e, t, c, s, i, ms);
             let _ = io::Write::flush(&mut io::stdout());
             since = [0; 5];
+            if interrupted.load(Ordering::SeqCst) { break; }
             continue;
         }
         if buf.trim().is_empty() { start = n + 1; }
@@ -258,10 +260,15 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
             if cli.verbose > 0 { if let Some((ts, nanos)) = reactive { engine.print_stats(ts, nanos); } }
             buf.clear();
         }
+        if interrupted.load(Ordering::SeqCst) { break; }
     }
     // A last time-point without `;` may be half-written: it is not processed.
-    if !buf.trim().is_empty() && !interrupted.load(Ordering::SeqCst) {
-        eprintln!("[enfflash] warning: the time-point at line {} has no `;` at the end of the log; it was ignored", start);
+    if !buf.trim().is_empty() {
+        if interrupted.load(Ordering::SeqCst) {
+            eprintln!("[enfflash] warning: interrupted in the time-point at line {}, before its `;`; it was not processed", start);
+        } else {
+            eprintln!("[enfflash] warning: the time-point at line {} has no `;` at the end of the log; it was ignored", start);
+        }
     }
     stop::at("after the end of the log".into());
     match &cli.state {
