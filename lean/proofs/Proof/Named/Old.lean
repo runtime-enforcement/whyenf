@@ -172,10 +172,11 @@ theorem geq_gen (h : M.Ok sg) : M.gen.Geq := h.geq
 
 theorem correct_gen {inp : ℕ → Entry} {σ' : Trace (voc M E).toSignature} {d : Tool}
     (h : Gen.Correct M.gen E sg c (genLog inp) σ' d.gen) : Correct M E sg c inp σ' d :=
-  ⟨h.output, h.allowed, h.complete, h.inOrder, h.right⟩
+  ⟨h.output, fun x hx => ⟨fun y hy => ((h.allowed x hx).1 y hy).imp fun _ h => ⟨h.1, h.2.1⟩,
+    fun y hy => ((h.allowed x hx).2 y hy).imp fun _ h => ⟨h.1, h.2.1⟩⟩, h.complete, h.inOrder, h.right⟩
 
 /-- **What holds of all runs of the tool for any type of values holds of today's.** -/
-theorem runs_gen {inp : ℕ → Entry} {σ' : Trace (voc M E).toSignature} (h : Gen.Runs M.gen E H.gen sg c (genLog inp) σ') :
+theorem runs_gen {inp : ℕ → Entry} {σ' : Trace (voc M E).toSignature} {D : Gen.Dom} (h : Gen.Runs M.gen E H.gen sg c D (genLog inp) σ') :
     Runs M E H sg c inp σ' := by
   intro log stops n
   obtain ⟨h1, h2, h3, h4, h5⟩ := h log stops n
@@ -183,7 +184,7 @@ theorem runs_gen {inp : ℕ → Entry} {σ' : Trace (voc M E).toSignature} (h : 
   refine ⟨fun d hd => correct_gen (h1 d.gen (by rw [hd]; rfl)),
     fun d d' hd hd' => h2 d.gen d'.gen (by rw [hd]; rfl) (by rw [hd']; rfl),
     fun m r hr => h3 m r (by rw [hr]; rfl), fun hr => h4 (by rw [hr]; rfl),
-    fun errs why hR hr => h5 errs why ⟨hR.call, hR.check, hR.aggregate⟩ (by rw [hr]; rfl)⟩
+    fun errs why hR hr => h5 errs why ⟨fun f a _ => hR.call f a, fun f a _ => hR.check f a, fun f a _ => hR.aggregate f a⟩ (by rw [hr]; rfl)⟩
 
 /-- If floats with the same bits are equal, equal constants have one value. -/
 theorem consts_gen (hf : ∀ a b : Float, a.toBits = b.toBits → a = b) : ConstsOk V := by

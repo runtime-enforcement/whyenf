@@ -157,16 +157,16 @@ theorem efNum_of (sg : Efc.Sig) (l : Efc.Core.Loaded) : (⟨(efNum sg l).fn, (ef
 
 theorem efLawful {M : Meaning} {sg : Efc.Sig} {l : Efc.Core.Loaded} {H : Gen.Host V} (h : Gen.OnLoaded.Ideal.Behaves M.gen H l (efNum sg l)) :
     Lawful H.calls H.funs (efSem M sg l) where
-  call f args := by
-    rw [h.call]
+  call f args _ := by
+    rw [h.call _ _ trivial]
     congr 1
     have := Gen.toVec_map ((efSem M sg l).ιF f) (M.fn (l.calls.getD f.val "")) args.val
     show (if args.val.length = (efSem M sg l).ιF f then some (M.fn (l.calls.getD f.val "") args.val) else none) = _
     rw [← this]
     show _ = ((toVec ((efSem M sg l).ιF f) args.val).bind fun a => some (M.fn (l.calls.getD f.val "") (List.ofFn a)))
     cases toVec ((efSem M sg l).ιF f) args.val <;> rfl
-  check f args := by
-    obtain ⟨b, hb, hiff⟩ := h.check f args
+  check f args _ := by
+    obtain ⟨b, hb, hiff⟩ := h.check f args trivial
     rw [hb]; congr 1
     classical
     refine Bool.eq_iff_iff.2 (hiff.trans (Iff.trans ?_ (@decide_eq_true_iff _ _).symm))
@@ -174,8 +174,8 @@ theorem efLawful {M : Meaning} {sg : Efc.Sig} {l : Efc.Core.Loaded} {H : Gen.Hos
     constructor
     · rintro ⟨op, x, y, h1, h2, h3⟩; exact ⟨op, h1, x, y, h2, h3⟩
     · rintro ⟨op, h1, x, y, h2, h3⟩; exact ⟨op, x, y, h1, h2, h3⟩
-  aggregate f rows X hX := by
-    refine ((h.returns f rows).and (may_of_eq_ok (h.aggregate f rows X hX))).mono fun out ⟨_, hout⟩ r => (hout r).trans ?_
+  aggregate f rows X _ hX := by
+    refine ((h.returns f rows trivial).and (may_of_eq_ok (h.aggregate f rows X hX))).mono fun out ⟨_, hout⟩ r => (hout r).trans ?_
     exact Gen.OnLoaded.aggMeaning_iff M.gen l l.operators[f.val]? X r
 
 theorem efTyped (M : Meaning) (sg : Efc.Sig) (l : Efc.Core.Loaded) : Typed (efSem M sg l) l := fun p w h => by

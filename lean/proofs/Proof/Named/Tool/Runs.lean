@@ -23,7 +23,7 @@ theorem runs_of (hB : OnLoaded.Behaves M H l num) (hS : Setting M E (OnLoaded.id
     (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (some (xs, k), σ))
     {σ' : Trace (voc M E).toSignature}
     (hpre : ∀ k s σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (s, σ) → Prefix σ σ') :
-    Runs M E H sg c inp σ' := by
+    Runs M E H sg c num.dom inp σ' := by
   have hres : ∀ log, Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l) (X := X) (Cau := Cau) (Sup := Sup) (W := W)
       (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp (OnLoaded.idealHost M H l num) log :=
     fun log => resume_ok hS (hstart log)

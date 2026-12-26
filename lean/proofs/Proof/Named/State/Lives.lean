@@ -78,7 +78,7 @@ theorem fits_ret {S : Sem V} {prog : engine.Program V} {d : Usize} {cols : alloc
     (hd : prog.defs.val[d.val]? = some (.Agg p f args groups vars c)) (h : AggOk S cols.val groups.val args) :
     Ret (restore.fits prog d cols) (· = true) := by
   obtain ⟨hl, he⟩ := List.getElem?_eq_some_iff.1 hd
-  have h := h (fun x => if x ∈ cols.val then some (Vals.of (.int 0)) else none) (fun x hx => by simp [hx])
+  have h := h.1 (fun x => if x ∈ cols.val then some (Vals.of (.int 0)) else none) (fun x hx => by simp [hx])
   have hw : ∀ x, (if x ∈ cols.val then some (Vals.of (.int 0) : V) else none) ≠ none → x ∈ cols.val := by
     intro x hx; by_contra hc; exact hx (if_neg hc)
   unfold restore.fits

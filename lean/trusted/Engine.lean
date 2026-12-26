@@ -14,12 +14,12 @@ namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core
 
 def u8 (b : UInt8) : U8 := UScalar.ofNatCore b.toNat b.toNat_lt
-def u64 (n : ℕ) : Option U64 := if h : n < 2 ^ 64 then some (UScalar.ofNatCore n h) else none
+def u64? (n : ℕ) : Option U64 := if h : n < 2 ^ 64 then some (UScalar.ofNatCore n h) else none
 
 def vecOf {α : Type} (xs : List α) : Result (alloc.vec.Vec α) :=
   if h : xs.length ≤ Usize.max then .ok (alloc.vec.Vec.from xs h) else .fail .maximumSizeExceeded
 
-def u64Of (n : ℕ) : Result U64 := Result.ofOption (u64 n) .integerOverflow
+def u64Of (n : ℕ) : Result U64 := Result.ofOption (u64? n) .integerOverflow
 
 /-! ## 1. What the tool reads from the compiler's bytes -/
 

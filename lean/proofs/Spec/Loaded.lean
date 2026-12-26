@@ -62,8 +62,8 @@ def liftClause (c : Efc.Core.Clause) : Option (eval.Clause V) := do
 
 def liftWhen : Efc.Core.When → Option engine.When
   | .now => some .Now
-  | .delay n e => do pure (.Delay (← u64 n) (← usize e))
-  | .next n e => do pure (.Next (← u64 n) (← usize e))
+  | .delay n e => do pure (.Delay (← u64? n) (← usize e))
+  | .next n e => do pure (.Next (← u64? n) (← usize e))
 
 def liftRule (r : Efc.Core.Rule) : Option (engine.Rule V) := do
   pure ⟨r.cause, ← u32 r.event, ← liftTerms r.args, ← liftWhen r.when, ← liftClause r.trigger⟩
@@ -75,7 +75,7 @@ def liftDef : Efc.Core.Def → Option (engine.Def V)
   | .table p cols a r => do
     pure (.Table (← u32 p) (← liftList u32 cols) (← liftClause a) (← liftOpt liftClause r))
   | .lagged p cols a b c => do
-    pure (.Lagged (← u32 p) (← liftList u32 cols) (← u64 a) (← liftOpt u64 b) (← liftClause c))
+    pure (.Lagged (← u32 p) (← liftList u32 cols) (← u64? a) (← liftOpt u64? b) (← liftClause c))
   | .let_ p cols c => do pure (.Let (← u32 p) (← liftList u32 cols) (← liftClause c))
   | .agg p f args groups vars c => do
     pure (.Agg (← u32 p) (← u32 f) (← liftTerms args) (← liftList u32 groups) (← liftList u32 vars)
@@ -96,7 +96,7 @@ def liftRels {R : Type} (table : ℕ → table.Table V R) (rels : List Efc.Core.
   (rels.zip (List.range rels.length)).mapM fun (r, p) => liftRel table p r
 
 def liftWindow (w : ℕ × ℕ × Option ℕ) : Option (U32 × U64 × Option U64) := do
-  pure (← u32 w.1, ← u64 w.2.1, ← liftOpt u64 w.2.2)
+  pure (← u32 w.1, ← u64? w.2.1, ← liftOpt u64? w.2.2)
 
 /-- The number of the event `n` in the program (`numbers.get(name)`). -/
 def number (l : Efc.Core.Loaded) (n : String) : Option U32 := if n ∈ l.names then u32 (l.names.idxOf n) else none

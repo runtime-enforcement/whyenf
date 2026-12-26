@@ -38,9 +38,9 @@ structure Good (G : Setup R V) : Prop where
   ordered : Ordered (G.ts.map (testDefn G.S))
   names : ∀ d ∈ G.prog.defs.val, ∃ t, G.kinds[(defName d).val]? = some (Relation.Rows t)
   /-- Filter lets read earlier relations, and all guards read tables. -/
-  testReads : ∀ (p : U32) a c, G.kinds[p.val]? = some (.Test a c) → ReadsOk G.kinds p.val c
-  bodyReads : ∀ d ∈ G.prog.defs.val, ∀ c ∈ defClauses d, ReadsOk G.kinds G.kinds.length c
-  excReads : ∀ cs ∈ G.prog.excuses.val, ∀ c ∈ cs.val, ReadsOk G.kinds G.kinds.length c
+  testReads : ∀ (p : U32) a c, G.kinds[p.val]? = some (.Test a c) → ReadsOk G.S G.kinds p.val c
+  bodyReads : ∀ d ∈ G.prog.defs.val, ∀ c ∈ defClauses d, ReadsOk G.S G.kinds G.kinds.length c
+  excReads : ∀ cs ∈ G.prog.excuses.val, ∀ c ∈ cs.val, ReadsOk G.S G.kinds G.kinds.length c
   readersOk : ∀ rs ∈ G.prog.readers.val, ∀ j ∈ rs.val, j.val < G.prog.defs.val.length
   readersLen : G.prog.readers.val.length = G.kinds.length
   nodup : ∀ (i j : ℕ) d d', G.prog.defs.val[i]? = some d → G.prog.defs.val[j]? = some d' →
@@ -53,6 +53,7 @@ structure Good (G : Setup R V) : Prop where
   later : ∀ (i : ℕ) d rs, G.prog.defs.val[i]? = some d → ¬ isLagged d →
     G.prog.readers.val[(defName d).val]? = some rs → ∀ j ∈ rs.val, ∀ d',
       G.prog.defs.val[j.val]? = some d' → ¬ isLagged d' → i < j.val
+  checks : ∀ (p : U32) f, G.kinds[p.val]? = some (.Check f) → G.S.tdom f
 
 /-- The rows of the relations other than filter lets. -/
 def nowRows (S : Sem V) (cells : R → List V) (rels : List (Relation V R)) (p : U32) : Set (List V) :=
@@ -149,7 +150,7 @@ theorem lt_of_getElem?_eq {α : Type} {l l' : List α} {i : ℕ} (h : l'[i]? = l
 
 /-- The clauses that a definition reads, during a time-point. -/
 theorem Good.reads (hG : Good G) {rels : List (Relation V R)} (hk : SameKinds G.kinds rels) {d : engine.Def V}
-    (hd : d ∈ G.prog.defs.val) : ∀ c ∈ defClauses d, ReadsOk rels rels.length c :=
+    (hd : d ∈ G.prog.defs.val) : ∀ c ∈ defClauses d, ReadsOk G.S rels rels.length c :=
   fun c hc => (hG.bodyReads d hd c hc).rels hk
 
 theorem Held.rows {cells : R → List V} {win : ℕ × ℕ∞} {τ : ℕ} {X : Set (ℕ × List V)}
@@ -176,7 +177,7 @@ theorem Inv.relsOk (hG : Good G) {H : ℕ → engine.Def V → Table V R → Pro
     {E : U32 → Set (List V)} {rels : List (Relation V R)} {dirty active : List Bool}
     (M : Inv G H Fr E rels dirty active) :
     RelsOk G.cells rels (interp G rels) := by
-  refine relsOk_denote hG.ordered M.kinds hG.tests ?_ hG.testReads
+  refine relsOk_denote hG.ordered M.kinds hG.tests ?_ hG.testReads hG.checks
   intro p r hp
   cases r with
   | Rows t =>

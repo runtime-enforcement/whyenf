@@ -168,7 +168,8 @@ structure RuleOk (G : Setup R V) (r : engine.Rule V) : Prop where
   clause : ClauseOk G.S r.trigger
   event : IsEvent G r.event
   args : (Terms.abs G.S r.args).length = G.ar r.event
-  reads : ReadsOk G.kinds G.kinds.length r.trigger
+  terms : TermsOk G.S r.args
+  reads : ReadsOk G.S G.kinds G.kinds.length r.trigger
   excuse : ∀ n i, r.when = .Delay n i ∨ r.when = .Next n i → i.val < G.prog.excuses.val.length
 
 /-- The state of the engine at a time-point at `τ`, when the semantics has done `x`. -/
@@ -207,7 +208,7 @@ theorem apply_for_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : U32 → Set (
       SameInput e y.2 ∧ Full G t₀ now.val last len T D y.2 x' ∧
         (y.1 = false → x'.2 = x.2 ∧ y.2.dirty = e.dirty) ∧ Grows y.1 e y.2 := by
   unfold engine.Engine.apply_for
-  refine (terms_spec K hf env r.args _).bind ?_
+  refine (terms_spec K hf env r.args hr.terms _).bind ?_
   rintro ⟨b, args⟩ hb
   cases b with
   | false =>

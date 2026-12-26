@@ -21,7 +21,7 @@ theorem ret_vecOf {α : Type} (xs : List α) : Ret (vecOf xs) fun v => v.val = x
   · exact ret_fail
 
 theorem ret_u64Of (n : ℕ) : Ret (u64Of n) fun u => u.val = n := by
-  unfold u64Of u64
+  unfold u64Of u64?
   split
   · simp only [Result.ofOption]; exact ret_ok.2 (by simp)
   · simp only [Result.ofOption]; exact ret_fail

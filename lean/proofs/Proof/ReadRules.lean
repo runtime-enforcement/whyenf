@@ -185,6 +185,6 @@ theorem programIs {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
     (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds) :
     ProgramIs (setupOf S cells l prog kinds ws) (readback S l prog kinds ws tpv) :=
   ⟨defsAre S cells table hok hA hp hk, excusesAre S cells table hok hp hk, sectionsIs S table hok hp hk,
-    ruleOk S cells table hok hp hk ws⟩
+    ruleOk S cells table hok hA hp hk ws⟩
 
 end EnfflashVerified

@@ -50,6 +50,7 @@ structure Setting (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg 
   prog : ProgramIs G X
   cau : ∀ C, REv.InDB (Voc := G.S.voc) C Cau → OnLoaded.Legal M E l (Causable M E sg) C
   sup : ∀ C, REv.InDB (Voc := G.S.voc) C Sup → OnLoaded.Legal M E l (Suppressable M E sg) C
+  typed : ∀ x n p, l.names[x.val]? = some n → sg.find? n = some (.pred p) → G.S.voc.ι x = p.arity
   /-- The number of a time-point is right at the places `P`. -/
   input : ∀ (n : Ext.Place), P n → ∀ (xs : List (U32 × List V)) (ev : alloc.vec.Vec (U32 × (Row V))),
     (∀ x ∈ xs, ∃ m p, l.names[x.1.val]? = some m ∧ sg.find? m = some (.pred p) ∧ p.arity = x.2.length) →
@@ -136,7 +137,8 @@ structure Inv (inp : ℕ → (Entry V)) (hinp : ∀ t, ∃ n, ¬ (inp n).isTick 
   seq : σ.seq = .fin (points M E sg c inp d.outs)
   received : d.enf.received.val = d.begun
   pos : At (algo M E sg l X Cau Sup inp) (logTrace M E sg inp hinp) (done inp d) d.enf.next.val (some (xs, done inp d), σ)
-  allowed : ∀ x ∈ d.outs, Commands M E c (Causable M E sg) x.2.cause ∧ Commands M E c (Suppressable M E sg) x.2.suppress
+  allowed : ∀ x ∈ d.outs, Commands M E c (Causable M E sg ∩ Exact M E sg) x.2.cause ∧
+    Commands M E c (Suppressable M E sg ∩ Exact M E sg) x.2.suppress
   right : ∀ m < d.begun, ¬ (inp m).wrong sg c
   phase : (d.begun = 0 ∧ d.enf.now = none ∧ d.enf.react = false ∧ d.outs = [] ∧ d.enf.next.val = 0) ∨
     ∃ n t, d.begun = n + 1 ∧ d.enf.now = some t ∧ t.val = timeAt inp n ∧ timeAt inp (n - 1) ≤ d.enf.next.val ∧
@@ -164,6 +166,14 @@ variable {inp : ℕ → (Entry V)} {hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ t
 theorem Setting.rows {C N : Set (U32 × List V)} (h : ∀ x ∈ C ∪ N, ∃ r, G.cells r = x.2) : ∀ x ∈ C ∪ N, ∃ r : (Row V), r.val = x.2 := by
   intro x hx; obtain ⟨r, hr⟩ := h x hx; rw [hS.cells] at hr; exact ⟨r, hr⟩
 
+/-- The events that the rules cause and suppress have the declared numbers of arguments. -/
+theorem Setting.exact {A : Set (voc M E).ℰ} {K : Set U32} {C : Set (U32 × List V)} (hC : REv.InDB (Voc := G.S.voc) C K)
+    (h : OnLoaded.Legal M E l A C) : OnLoaded.Legal M E l (A ∩ Exact M E sg) C := by
+  intro x hx
+  refine (h x hx).imp_right fun ⟨ev, he, ha⟩ => ⟨ev, he, ha, fun p hp => ?_⟩
+  rw [← hS.typed x.1 _ p he.1 hp]
+  exact ev.arity.symm.trans ((congrArg List.length he.2).trans (hC x hx).2)
+
 /-- What the commands of a step do, and that the signature allows them. -/
 theorem Setting.commands {db : DB (voc M E).toSignature} {D C N : Set (U32 × List V)} {o : enforcer.Out (Row V)}
     (hC : REv.InDB (Voc := G.S.voc) C Cau) (hN : REv.InDB (Voc := G.S.voc) N Sup)
@@ -172,12 +182,12 @@ theorem Setting.commands {db : DB (voc M E).toSignature} {D C N : Set (U32 × Li
     (h : CommandsAre G (l.names.map utf8) D C N o) :
     (db \ named M E c o.suppress) ∪ named M E c o.cause =
       (db \ (OnLoaded.visible M E l (Suppressable M E sg) N).1) ∪ (OnLoaded.visible M E l (Causable M E sg) C).1 ∧
-    Commands M E c (Causable M E sg) o.cause ∧ Commands M E c (Suppressable M E sg) o.suppress := by
+    Commands M E c (Causable M E sg ∩ Exact M E sg) o.cause ∧ Commands M E c (Suppressable M E sg ∩ Exact M E sg) o.suppress := by
   obtain ⟨h1, h2, h3, -⟩ := h
   rw [hS.cells] at h1 h2
   exact ⟨points_eq hS.nd hS.names (hS.cau C hC) (hS.sup N hN) hD1 hD2 hS.noTp hS.noBuiltin (hS.rows h3) h1 h2,
-    commands_ok hS.names h1 (fun _ h => h.1) (hS.cau C hC),
-    commands_ok hS.names h2 (fun _ h => h.1.1) (hS.sup N hN)⟩
+    commands_ok hS.names h1 (fun _ h => h.1) (hS.exact hC (hS.cau C hC)),
+    commands_ok hS.names h2 (fun _ h => h.1.1) (hS.exact hN (hS.sup N hN))⟩
 
 /-- Why the tool may stop. -/
 def StopOk (sg : Efc.Sig) (c : Efc.Core.Compiled) (inp : ℕ → (Entry V)) : Stop → Prop

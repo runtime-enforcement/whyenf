@@ -123,6 +123,19 @@ reading (`coll.Key`, `Tuple`, `Functions`, the types of `load`, `save.Inspect` a
 of `enforcer`: `Event`, `Refusal`, `Out`, `Enforcer`); its functions are not. Nor is what the compiler writes into the
 two blocks (`../compiler/Efc/Encode.lean`): if it were wrong, the proof would fail.
 
+## The draft in `Spec/` (being proved)
+
+`Spec/Policy.lean` and `Spec/Tool.lean` are a new, shorter text for policies, with two theorems, `Enforces` and
+`KeepsRunning`, about the functions of `enfflash/core/src/tool.rs` that take one entry of the log after the other. It is to
+replace the text for policies above. Until then the theorems above count, and the rest of this README is about them. What
+the draft leaves to trust is said at the beginning of `Spec/Tool.lean`. The proofs of its two theorems are in
+`../proofs/Proof/New/Final.lean`; `../check-trusted.sh` checks the draft separately.
+
+| file | lines | |
+|---|---|---|
+| `Spec/Policy.lean` | 69 | terms, formulas and the signature, for the compiler too |
+| `Spec/Tool.lean` | 198 | what a policy means, the run of the tool, and the two statements |
+
 ## Trusted code outside this folder
 
 - **Lean, about 800 lines** in `../compiler/Efc`: `Lexer` 139, `Parser` 256, `Sig` 208, `Formula.init` 75 (in

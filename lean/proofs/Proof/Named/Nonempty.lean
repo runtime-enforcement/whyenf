@@ -30,8 +30,8 @@ theorem host_exists (M : Meaning) (l : Efc.Core.Loaded) (num : Gen.OnLoaded.Numb
     { call := fun _ f args => .ok (if args.val.length = (num.fn f.val).2 then some (M.fn (num.fn f.val).1 args.val) else none)
       check := fun _ f args => .ok (decide (∃ op x y, l.tests[f.val]? = some op ∧ args.val = [x, y] ∧ M.fn (opFn op) [x, y] = .int 1))
       aggregate := fun _ f rows => if h : ∃ out, Agg f rows out then .ok h.choose else .fail .maximumSizeExceeded }
-  refine ⟨⟨Unit, (), Nonvacuous.key _, Nonvacuous.key _, J⟩, fun _ _ => rfl, fun _ _ => ⟨_, rfl, decide_eq_true_iff⟩,
-    fun f rows X hX => ?_, fun f rows => ?_⟩
+  refine ⟨⟨Unit, (), Nonvacuous.key _, Nonvacuous.key _, J⟩, fun _ _ _ => rfl, fun _ _ _ => ⟨_, rfl, decide_eq_true_iff⟩,
+    fun f rows X hX => ?_, fun f rows _ => ?_⟩
   · refine fun out hout => May.eq_ok (p := fun out => ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔
     ∃ op, l.operators[f.val]? = some op ∧ ∃ w ∈ M.agg op _ (num.op f.val).2 X, r = List.ofFn w) ?_ hout
     show May (if h : ∃ out, Agg f rows out then .ok h.choose else .fail .maximumSizeExceeded) _
@@ -53,16 +53,16 @@ open Paper Aeneas Aeneas.Std enfflash_core
 theorem host_exists (M : Meaning) (c : Efc.Core.Compiled) (num : Numbers) :
     ∃ H : Host, Behaves M H c num ∧ Reports H {.integerOverflow, .maximumSizeExceeded} := by
   let l : Efc.Core.Loaded := ⟨⟨[], [], [], []⟩, [], [], c.names, [], c.tests, c.operators.map (·.1), c.builtins⟩
-  obtain ⟨H, h⟩ := OnLoaded.host_exists M l ⟨num.fn, num.op⟩
-  have hw := h.weaken
+  obtain ⟨H, h⟩ := OnLoaded.host_exists M l ⟨num.fn, num.op, {}⟩
+  have hw := h.weaken rfl
   refine ⟨H, ⟨hw.call, hw.check, fun f rows X hX out ho r => (hw.aggregate f rows X hX out ho r).trans ?_⟩,
-    fun f a => .inl ⟨_, h.call f a⟩, fun f a => ?_, fun f a => ?_⟩
+    fun f a => .inl ⟨_, h.call f a trivial⟩, fun f a => ?_, fun f a => ?_⟩
   · refine exists_congr fun op => and_congr_left fun _ => ?_
     show (c.operators.map (·.1))[f.val]? = some op ↔ _
     simp only [List.getElem?_map, Option.map_eq_some_iff]
     exact ⟨fun ⟨⟨_, a⟩, h, e⟩ => ⟨a, by subst e; exact h⟩, fun ⟨a, h⟩ => ⟨_, h, rfl⟩⟩
-  · obtain ⟨b, hb, _⟩ := h.check f a; exact .inl ⟨b, hb⟩
-  · rcases EnfflashCore.ret_iff.1 (h.returns f a) with ⟨r, hr, _⟩ | ⟨e, he, hs⟩
+  · obtain ⟨b, hb, _⟩ := h.check f a trivial; exact .inl ⟨b, hb⟩
+  · rcases EnfflashCore.ret_iff.1 (h.returns f a trivial) with ⟨r, hr, _⟩ | ⟨e, he, hs⟩
     · exact .inl ⟨r, hr⟩
     · refine .inr ⟨e, ?_, he⟩
       cases e <;> simp_all [EnfflashCore.Stop]

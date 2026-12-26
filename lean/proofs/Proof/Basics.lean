@@ -34,8 +34,8 @@ theorem usize_some {n : ℕ} {x : Usize} (h : usize n = some x) : x.val = n := b
   · cases h; exact UScalar.ofNatCore_val_eq _
   · cases h
 
-theorem u64_some {n : ℕ} {x : U64} (h : u64 n = some x) : x.val = n := by
-  unfold u64 at h
+theorem u64_some {n : ℕ} {x : U64} (h : u64? n = some x) : x.val = n := by
+  unfold u64? at h
   split at h
   · cases h; exact UScalar.ofNatCore_val_eq _
   · cases h

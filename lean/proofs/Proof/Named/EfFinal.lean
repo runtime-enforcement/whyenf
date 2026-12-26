@@ -152,6 +152,7 @@ theorem runsEF : RunsEF := by
       prog := hX
       cau := hCau
       sup := hSup
+      typed := fun x n q hn hq => hTy x q.arity (sigArity_of F.sigAr hn hq)
       input := fun n _ xs ev hxs hev =>
         input_is S cellsOf (ws := ws) hE.prog hE.rels F.inputs F.sigAr (outTp_unary hC) hnd n xs ev hxs hev
       init := ⟨fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _)⟩

@@ -59,6 +59,9 @@ noncomputable def semOf (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (I : Inte
   ι' k := opArity o.l o.l.operators[k.val]?
   ωhat k := opMeaning o.l I o.l.operators[k.val]?
   test f := {ds | ∃ op, o.l.tests[f.val]? = some op ∧ ∃ x y, ds = [x, y] ∧ I.cmp op x y}
+  fdom f := f.val < o.l.calls.length
+  tdom f := f.val < o.l.tests.length
+  odom f := f.val < o.l.operators.length
 
 /-- **What the end theorem asks of `I`**: `==` is equality, each comparison holds where the
     function of its name (`eq`, `neq`, `lt`, `leq`, `gt`, `geq`) gives `1`, and some order with finite down-sets is decreased by the

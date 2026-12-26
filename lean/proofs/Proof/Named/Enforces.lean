@@ -209,8 +209,8 @@ theorem enforces_of (h4 : EngineIdeal V) : Ideal.Enforces V := by
   unfold Fragment.inFragment at hin'
   rw [hb] at hin'
   simp only [Fragment.checks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hin'
-  obtain ⟨-, -, -, -, hstatic, -, -, hnamesOk, htpA, -, -, -, harity, hown, -, hnapart, hkept, heff, hint, hnoObl,
-    -, hsizes, hsigAr, -, hinputs, hcalls, hsigNamed, hsanA, hfnok, huses, ⟨⟨hok, -⟩, -⟩, -⟩ := hin'
+  obtain ⟨-, -, -, -, hstatic, -, -, hnamesOk, htpA, hchecks, -, -, harity, hown, -, hnapart, hkept, heff, hint, hnoObl,
+    -, hsizes, hsigAr, -, hinputs, hcalls, hcnums, hsigNamed, hsanA, hfnok, huses, ⟨⟨hok, -⟩, -⟩, -⟩ := hin'
   let I := interpOf M o.l
   let S := semOf sg f0 o I
   let tpv : Ext.Place → V := fun a => Vals.of (EF.domToEf (.int a.2.1))
@@ -218,7 +218,7 @@ theorem enforces_of (h4 : EngineIdeal V) : Ideal.Enforces V := by
   have hP := fnParts hfnok
   have hU := usesParts huses
   have hnd := names_nodup hU.names hnapart
-  have hV : VocFull S sg f0 o := vocFull_of harity (vocOk_semOf hP hIOk)
+  have hV : VocFull S sg f0 o := vocFull_of harity (vocOk_semOf hP hIOk hcnums hchecks)
   obtain ⟨N0, hN0, φ0, hφ0, hcl0, hsound⟩ := endToEnd fs sg f0 py t o hb hin I
   obtain ⟨r, hrA, hrI, hlink⟩ := front_link' (S := S) N0 hfOk hN0.var hlen
   let N : Names String V := { N0 with var := r }

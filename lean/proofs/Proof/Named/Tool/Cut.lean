@@ -39,8 +39,8 @@ theorem idle_of_none (J : coll.Functions F W) (self : enforcer.Enforcer W R) (fu
       cases r with
       | Ok o => exact (may_true _).bind fun _ _ => may_ok.2 fun h => by cases h
       | Err r => exact may_ok.2 fun h => by cases h
-    · exact (may_true _).bind fun _ _ => (may_true _).bind fun _ _ => (may_true _).bind fun _ _ => (may_true _).bind fun ⟨_, _⟩ _ =>
-        may_ok.2 fun h => by cases h
+    · exact (may_true _).bind fun _ _ => (may_true _).bind fun _ _ => (may_true _).bind fun _ _ => (may_true _).bind fun _ _ =>
+        (may_true _).bind fun ⟨_, _⟩ _ => may_ok.2 fun h => by cases h
     · refine may_ok.2 fun _ t' ht' => ?_
       cases ht'
       exact ⟨hlt, by simpa using hr⟩

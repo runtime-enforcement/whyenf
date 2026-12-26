@@ -143,10 +143,10 @@ theorem windows_some {l : Efc.Core.Loaded} (h : StaticCheck.windowsOk l = true) 
   simp only [Bool.and_eq_true, decide_eq_true_eq] at h'
   obtain ⟨⟨h1, h2⟩, h3⟩ := h'
   cases b with
-  | none => simp [liftWindow, u32, u64, liftOpt, h1, h2]
+  | none => simp [liftWindow, u32, u64?, liftOpt, h1, h2]
   | some b =>
     simp only [decide_eq_true_eq] at h3
-    simp [liftWindow, u32, u64, liftOpt, h1, h2, h3]
+    simp [liftWindow, u32, u64?, liftOpt, h1, h2, h3]
 
 /-! ### The bundle -/
 

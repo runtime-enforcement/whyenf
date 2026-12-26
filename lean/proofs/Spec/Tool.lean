@@ -245,11 +245,20 @@ structure Behaves (num : Numbers) : Prop where
     ∀ out, H.calls.aggregate H.funs f rows = .ok out → ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔
       ∃ op, (∃ a, c.operators[f.val]? = some (op, a)) ∧ ∃ w ∈ M.agg op _ (num.op f.val).2 X, r = List.ofFn w
 
-/-- Each call of a function returns, or fails with an error of `errs`; none runs forever. -/
-structure Reports (errs : Set Error) : Prop where
-  call : ∀ f a, (∃ r, H.calls.call H.funs f a = .ok r) ∨ ∃ e ∈ errs, H.calls.call H.funs f a = .fail e
-  check : ∀ f a, (∃ r, H.calls.check H.funs f a = .ok r) ∨ ∃ e ∈ errs, H.calls.check H.funs f a = .fail e
-  aggregate : ∀ f a, (∃ r, H.calls.aggregate H.funs f a = .ok r) ∨ ∃ e ∈ errs, H.calls.aggregate H.funs f a = .fail e
+/-- The numbers of functions, tests and operators that a program uses. -/
+structure Dom where
+  fn : ℕ → Prop := fun _ => True
+  test : ℕ → Prop := fun _ => True
+  op : ℕ → Prop := fun _ => True
+
+/-- The numbers in the tables of `c`. -/
+def Dom.ofC (c : Efc.Core.Compiled) : Dom := ⟨(· < c.calls.length), (· < c.tests.length), (· < c.operators.length)⟩
+
+/-- Each call of a function that the program uses returns, or fails with an error of `errs`; none runs forever. -/
+structure Reports (D : Dom) (errs : Set Error) : Prop where
+  call : ∀ f a, D.fn f.val → (∃ r, H.calls.call H.funs f a = .ok r) ∨ ∃ e ∈ errs, H.calls.call H.funs f a = .fail e
+  check : ∀ f a, D.test f.val → (∃ r, H.calls.check H.funs f a = .ok r) ∨ ∃ e ∈ errs, H.calls.check H.funs f a = .fail e
+  aggregate : ∀ f a, D.op f.val → (∃ r, H.calls.aggregate H.funs f a = .ok r) ∨ ∃ e ∈ errs, H.calls.aggregate H.funs f a = .fail e
 
 /-- `geq` orders natural numbers. -/
 def Meaning.Geq : Prop := ∀ a b : ℕ, M.fn "geq" [Vals.of (.int a), Vals.of (.int b)] = Vals.of (.int 1) → b ≤ a
@@ -299,6 +308,9 @@ def allowed (ok : Efc.Enftype → Bool) : Set (voc M E).ℰ :=
 abbrev Causable := allowed M E sg Efc.Enftype.isCausable
 abbrev Suppressable := allowed M E sg Efc.Enftype.isSuppressable
 
+/-- The events with the number of arguments that the signature declares. -/
+def Exact : Set (voc M E).ℰ := {e | ∀ p, sg.find? e.1.1 = some (.pred p) → e.1.2 = p.arity}
+
 /-- `ev` is the event that the number and the arguments `x` stand for. -/
 def Is (ev : Event (voc M E).toSignature) (x : U32 × List V) : Prop :=
   c.names[x.1.val]? = some ev.e.1.1 ∧ ev.args = x.2
@@ -319,12 +331,18 @@ def points (inp : ℕ → (Entry V)) (outs : List (ℕ × enforcer.Out (Row V)))
 /-- What an output is for: its entry, whether it is proactive, and its time. -/
 def stamp (x : ℕ × enforcer.Out (Row V)) : ℕ × Bool × ℕ := (x.1, x.2.proactive, x.2.time.val)
 
+/-- Every event of `σ'` is one of an entry, or one that the program knows and the signature allows to cause, with the
+    declared number of arguments. -/
+def Known (inp : ℕ → (Entry V)) (σ' : Trace (voc M E).toSignature) : Prop :=
+  ∀ i, ∀ ev ∈ σ'.D i, (∃ j, ev ∈ dbAt M E sg inp j) ∨ (ev.e.1.1 ∈ c.names ∧ ev.e ∈ Causable M E sg ∩ Exact M E sg)
+
 /-- What holds of the tool while it runs. -/
 structure Correct (inp : ℕ → (Entry V)) (σ' : Trace (voc M E).toSignature) (d : Tool V) : Prop where
   /-- The output so far is a beginning of `σ'`. -/
   output : ∀ i x, (points M E sg c inp d.outs)[i]? = some x → σ'.seq.get? i = some x
-  /-- The signature allows the commands. -/
-  allowed : ∀ x ∈ d.outs, Commands M E c (Causable M E sg) x.2.cause ∧ Commands M E c (Suppressable M E sg) x.2.suppress
+  /-- The signature allows the commands, with these numbers of arguments. -/
+  allowed : ∀ x ∈ d.outs, Commands M E c (Causable M E sg ∩ Exact M E sg) x.2.cause ∧
+    Commands M E c (Suppressable M E sg ∩ Exact M E sg) x.2.suppress
   /-- The entries begun before the last one gave all outputs due, and there are no others, except that … -/
   complete : (List.range (d.begun - 1)).flatMap (due inp) <+: d.outs.map stamp
   /-- … the last entry gave a beginning of its own. -/
@@ -338,7 +356,7 @@ def SameOutputs (xs ys : List (ℕ × enforcer.Out (Row V))) : Prop :=
     x.2.cause.val.Perm y.2.cause.val ∧ x.2.suppress.val.Perm y.2.suppress.val) xs ys
 
 /-- **What holds of all runs of the tool** on the log `inp`, whose output is `σ'`: -/
-def Runs (inp : ℕ → (Entry V)) (σ' : Trace (voc M E).toSignature) : Prop :=
+def Runs (D : Dom) (inp : ℕ → (Entry V)) (σ' : Trace (voc M E).toSignature) : Prop :=
   -- with or without `--label` (`log`), for all ways to stop and resume the tool (`stops m` times before entry `m`), and
   -- for all moments `n` of the run
   ∀ (log : Bool) (stops : ℕ → ℕ) n,
@@ -356,7 +374,7 @@ def Runs (inp : ℕ → (Entry V)) (σ' : Trace (voc M E).toSignature) : Prop :=
     -- it never refuses to save its state, nor the file that it wrote
     turns H c log stops inp n ≠ .error .state ∧
     -- a call fails only with an error of a function, or because a number or a size is beyond 64 bits
-    ∀ errs why, Reports H errs → turns H c log stops inp n = .error (.failed why) →
+    ∀ errs why, Reports H D errs → turns H c log stops inp n = .error (.failed why) →
       ∃ e, why = some e ∧ (e ∈ errs ∨ e = .integerOverflow ∨ e = .maximumSizeExceeded)
 
 end EnfflashVerified.Gen

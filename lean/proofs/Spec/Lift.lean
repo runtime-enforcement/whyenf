@@ -6,6 +6,7 @@
 -/
 import EnfflashCore.EngineRun
 import Efc.Check
+import Efc.RunCheck
 import Spec.Loaded
 
 namespace EnfflashVerified
@@ -54,13 +55,20 @@ def TermsArity : List (Paper.Term Voc) → Prop
 end
 end
 
+/-- The numbers of functions, tests and operators in the program are of those that `S` allows. -/
+structure NumsOk (S : Sem V) (l : Efc.Core.Loaded) : Prop where
+  fns : ∀ t ∈ Efc.RunCheck.allTerms l, ∀ q ∈ Efc.Arity.termApps t, ∀ f, u32 q.1 = some f → S.fdom f
+  tests : ∀ (p : ℕ) k, l.rels[p]? = some (.check k) → ∀ f, u32 k = some f → S.tdom f
+  ops : ∀ p k args groups vars c, Efc.Core.Def.agg p k args groups vars c ∈ l.prog.defs → ∀ f, u32 k = some f → S.odom f
+
 /-- The aggregation operators that the engine is given have the arities that the program uses them with, and so do
     the functions in the arguments of the aggregations. -/
 def AggArity (S : Sem V) (l : Efc.Core.Loaded) : Prop :=
   (∀ p f args groups vars c, Efc.Core.Def.agg p f args groups vars c ∈ l.prog.defs →
     ∀ f', u32 f = some f' →
       S.ι' f' = (args.length, (Efc.Check.width l.rels p).getD 0 - groups.length)) ∧
-  ∀ p f args groups vars c, Efc.Core.Def.agg p f args groups vars c ∈ l.prog.defs →
-    ∀ args' : eval.Terms V, liftTerms args = some args' → TermsArity (Terms.abs S args')
+  (∀ p f args groups vars c, Efc.Core.Def.agg p f args groups vars c ∈ l.prog.defs →
+    ∀ args' : eval.Terms V, liftTerms args = some args' → TermsArity (Terms.abs S args')) ∧
+  NumsOk S l
 
 end EnfflashVerified

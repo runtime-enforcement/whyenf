@@ -144,11 +144,11 @@ theorem live_aggC (RI : Paper.Interpretation S.voc) {cells : R → List V} (hi :
 theorem AggOk.live {c : eval.Clause V} {q : U32} {cols vars groups : List U32} {args : eval.Terms V}
     (hc : LiveClause c q cols) (hb : BodyOk S vars c) (h : AggOk S vars groups args) :
     AggOk S cols groups args := by
-  intro v hv
+  refine ⟨fun v hv => ?_, h.2⟩
   obtain ⟨ds, hds⟩ := Option.ne_none_iff_exists'.1 (mapM_ne_none v cols hv)
   have hl : ds.length = cols.length := by
     have := congrArg List.length ((mapM_some _ _ _).1 hds); simpa using this.symm
-  refine h v fun x hx => ?_
+  refine h.1 v fun x hx => ?_
   have hm : rowVal cols ds ∈ clauseSem (S := S) (fun _ => {ds}) c := by
     rw [live_clauseSem _ hc]; exact ⟨ds, rfl, hl, rfl⟩
   have hne := (hb.2 _ _ hm x).2 hx
@@ -553,7 +553,7 @@ theorem member_spec (l : engine.Live R) (groups : alloc.vec.Vec U32) (active : B
       refine rgo rfl (ret_ok.2 ⟨k, hkey, rfl, rfl, h₁, h₂, h₃⟩)
 
 theorem group_results_spec (hf : Lawful J funs S) (f : U32) (args : eval.Terms V)
-    (hargs : (Terms.abs S args).length = (S.ι' f).1) (cols : alloc.vec.Vec U32)
+    (hargs : OpOk S f args) (cols : alloc.vec.Vec U32)
     (hn : cols.val.Nodup) {groups : List U32} (ha : AggOk S cols.val groups args) (key : R) (rows : coll.Rows R)
     (hw : ∀ r ∈ rows, (cells r).length = cols.val.length) :
     Ret (engine.group_results K I J funs f args cols key rows) fun out =>
@@ -582,7 +582,7 @@ theorem group_results_spec (hf : Lawful J funs S) (f : U32) (args : eval.Terms V
       have hl' : cols.val.length ≤ (cells ms.val[i.val]).length :=
         (hw _ (by rw [← Finset.mem_toList, ← hmv]; exact List.getElem_mem h)).ge
       refine (valuation_spec K cols hn cs (by rw [hcv]; exact hl')).bind fun e he => ?_
-      refine (terms_spec K hf e args _).bind ?_
+      refine (terms_spec K hf e args ha.2 _).bind ?_
       rintro ⟨b, v⟩ hb
       cases b with
       | false =>
@@ -611,7 +611,7 @@ theorem group_results_spec (hf : Lawful J funs S) (f : U32) (args : eval.Terms V
       have : some x.val ∈ vals.val.map (fun x => some x.val) := List.mem_map.2 ⟨x, hx, rfl⟩
       rw [hvals] at this
       obtain ⟨r, _, e⟩ := List.mem_map.1 this
-      exact (evalList_length _ _ _ e).trans hargs
+      exact (evalList_length _ _ _ e).trans hargs.1
     obtain ⟨M, hM⟩ : ∃ M : Multiset (Fin (S.ι' f).1 → V),
         M.map some = ((vals.val.map fun r => Paper.toVec (S.ι' f).1 r.val : List _) : Multiset _) := by
       refine ⟨((vals.val.attach.map fun x => fun i : Fin (S.ι' f).1 =>
@@ -630,7 +630,7 @@ theorem group_results_spec (hf : Lawful J funs S) (f : U32) (args : eval.Terms V
       rw [List.map_map, List.map_map, hmv] at this
       rw [← Finset.coe_toList rows, Multiset.map_coe]
       congr 1
-    refine (hf.aggregate f vals M hM).bind fun res hres => ?_
+    refine (hf.aggregate f vals M hargs.2 hM).bind fun res hres => ?_
     refine (append_results_spec K I hR _ key res).mono fun out ho => ?_
     have hnew : ∀ x, x ∉ rowSet cells (alloc.vec.Vec.new R).val := by
       rintro x ⟨r, hr, _⟩; simp [alloc.vec.Vec.new] at hr
@@ -650,7 +650,7 @@ theorem group_results_spec (hf : Lawful J funs S) (f : U32) (args : eval.Terms V
 
 theorem regroup_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R)} {p : U32}
     {t : Table V R} (ht : rels.val[p.val]? = some (.Rows t)) (f : U32) (args : eval.Terms V)
-    (hargs : (Terms.abs S args).length = (S.ι' f).1) {groups : List U32}
+    (hargs : OpOk S f args) {groups : List U32}
     (hwd : groups.length + (S.ι' f).2 = t.width.val)
     (l : engine.Live R) (hn : l.cols.val.Nodup) {snap stale : Finset R}
     (hm : MembersOk cells l.cols.val groups snap l.members)
@@ -799,7 +799,7 @@ theorem getElem_not_mem_take {α : Type} {l : List α} (hn : l.Nodup) {i : ℕ} 
 theorem update_live_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R)}
     {ar : U32 → ℕ} {kinds : List (Relation V R)}
     {p f : U32} {args : eval.Terms V} {groups vars : alloc.vec.Vec U32} {c : eval.Clause V}
-    (hargs : (Terms.abs S args).length = (S.ι' f).1)
+    (hargs : OpOk S f args)
     {t : Table V R} (ht : rels.val[p.val]? = some (.Rows t))
     (hwd : groups.val.length + (S.ι' f).2 = t.width.val)
     {l : engine.Live R} (hL : LiveAgg S cells ar kinds f args groups.val c l t)

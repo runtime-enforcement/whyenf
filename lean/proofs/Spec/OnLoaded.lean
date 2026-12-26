@@ -102,6 +102,8 @@ noncomputable def enforcer (ord : ℕ → DB (voc M E).toSignature → List (Eve
 structure Numbers where
   fn : ℕ → String × ℕ
   op : ℕ → ℕ × ℕ
+  /-- The numbers that the program uses. -/
+  dom : Dom := {}
 
 /-- `num` is what the program says: the table of functions, with their arities, and the columns
     with which each aggregation uses its operator. (It is free on the numbers that `l` does not use.) -/

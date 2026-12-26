@@ -50,7 +50,7 @@ theorem big_eq : big = 2 ^ 32 := rfl
 
 theorem u32_ex {n : ℕ} (h : n < big) : ∃ x, u32 n = some x := ⟨_, dif_pos h⟩
 theorem usize_ex {n : ℕ} (h : n < big) : ∃ x, usize n = some x := ⟨_, dif_pos h⟩
-theorem u64_ex {n : ℕ} (h : n < big * big) : ∃ x, u64 n = some x := ⟨_, dif_pos (by rw [big_eq] at h; omega)⟩
+theorem u64_ex {n : ℕ} (h : n < big * big) : ∃ x, u64? n = some x := ⟨_, dif_pos (by rw [big_eq] at h; omega)⟩
 
 theorem lt_usize {n : ℕ} (h : n < big) : n ≤ Usize.max := by
   rcases Usize.bounds_eq with e | e <;> rw [e] <;> simp only [big, U32.max, U64.max, U32.numBits, U64.numBits] at * <;>
@@ -161,7 +161,7 @@ theorem def_ex {d : Efc.Core.Def} (h : ∀ n ∈ defNums d, n < big) (hs : defSi
     obtain ⟨p', h1⟩ := u32_ex (h p (by simp [defNums]))
     obtain ⟨c', h2⟩ := list_ex (f := u32) hs.1.1.1 fun n hn => u32_ex (h n (by simp [defNums, hn]))
     obtain ⟨a', h3⟩ := u64_ex hs.1.1.2
-    obtain ⟨b', h4⟩ := opt_ex (f := u64) (o := b) fun b₀ hb => by
+    obtain ⟨b', h4⟩ := opt_ex (f := u64?) (o := b) fun b₀ hb => by
       cases hb
       exact u64_ex (by simpa using hs.1.2)
     obtain ⟨d', h5⟩ := clause_ex (V := V) (c := c) (fun n hn => h n (by simp [defNums, hn])) hs.2
@@ -293,7 +293,7 @@ theorem engineOf_exists (K : coll.Key V) (I : coll.Tuple R V) (cells : R → Lis
     obtain ⟨p', h1⟩ := u32_ex hn
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h64
     obtain ⟨a', h2⟩ := u64_ex h64.1
-    obtain ⟨b', h3⟩ := opt_ex (f := u64) (o := w.2.2) fun b hb => by
+    obtain ⟨b', h3⟩ := opt_ex (f := u64?) (o := w.2.2) fun b hb => by
       have := h64.2
       rw [Option.mem_def] at hb
       rw [hb] at this

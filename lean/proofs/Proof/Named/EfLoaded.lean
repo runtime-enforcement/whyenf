@@ -274,7 +274,7 @@ theorem fns_parts (h : fnsOk s l = true) : Efc.Sizes.callsOk (sig s) l = true �
 
 theorem efAgg (h : fnsOk s l = true) : AggArity (efSem M (sig s) l) l := by
   obtain ⟨-, h1, h2⟩ := fns_parts h
-  constructor
+  refine ⟨?_, ?_, ⟨fun _ _ _ _ _ _ => trivial, fun _ _ _ _ _ => trivial, fun _ _ _ _ _ _ _ _ _ => trivial⟩⟩
   · intro p f args groups vars c hd f' hf'
     obtain ⟨hlt, -⟩ := h1 p f args groups vars c hd
     show opArity l l.operators[f'.val]? = _

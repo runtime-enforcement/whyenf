@@ -104,13 +104,23 @@ def freads : eval.Filter V → Set U32
 def creads (c : eval.Clause V) : Set U32 :=
   {p | (∃ κ ∈ c.guards.val, ∃ args, eval.Atom.Pred p args ∈ κ.val) ∨ p ∈ freads c.filter}
 
+/-- The program may use the functions of the filter. -/
+def FilterOk (S : Sem V) : eval.Filter V → Prop
+  | .True => True
+  | .False => True
+  | .Pred _ ts => TermsOk S ts
+  | .And f g => FilterOk S f ∧ FilterOk S g
+  | .Or f g => FilterOk S f ∧ FilterOk S g
+  | .Not f => FilterOk S f
+
 /-- `p` is the number of a table. -/
 def IsRows (rels : List (Relation V R)) (p : U32) : Prop := ∃ t, rels[p.val]? = some (.Rows t)
 
 /-- The guards of `c` read tables, and its filter relations with numbers below `n`. -/
-structure ReadsOk (rels : List (Relation V R)) (n : ℕ) (c : eval.Clause V) : Prop where
+structure ReadsOk (S : Sem V) (rels : List (Relation V R)) (n : ℕ) (c : eval.Clause V) : Prop where
   guards : ∀ κ ∈ c.guards.val, ∀ p args, eval.Atom.Pred p args ∈ κ.val → IsRows rels p
   filter : ∀ p ∈ freads c.filter, p.val < n
+  terms : FilterOk S c.filter
 
 theorem IsRows.lt {rels : List (Relation V R)} {p : U32} (h : IsRows rels p) : p.val < rels.length :=
   (List.getElem?_eq_some_iff.1 h.choose_spec).1
@@ -145,8 +155,8 @@ def RelsOk (cells : R → List V) (rels : List (Relation V R)) (RI : Paper.Inter
   ∀ (p : U32) r, rels[p.val]? = some r → match r with
     | .Rows t => ∃ (Sf : Finset R) (seen : List (Set R)), RowsOk cells t Sf seen ∧
         RI p = cells '' ↑Sf
-    | .Test params c => RI p = testRows RI params.val c ∧ ReadsOk rels p.val c
-    | .Check f => RI p = S.test f
+    | .Test params c => RI p = testRows RI params.val c ∧ ReadsOk S rels p.val c
+    | .Check f => RI p = S.test f ∧ S.tdom f
 
 /-- Rows are determined by their values, and can be made from any. -/
 structure Rowlike (I : coll.Tuple R V) (cells : R → List V) : Prop where
@@ -615,14 +625,14 @@ abbrev Tells (m : Result Bool) (p : Prop) : Prop := Ret m fun b => b = true ↔ 
 omit hR hrels in
 /-- A filter, given that the relations that it reads are tested correctly. -/
 theorem holds_of {n : ℕ} (hc : ∀ (p : U32) row, p.val < n → Tells (contains K I J rels funs p row) (row.val ∈ RI p))
-    (e : Env V) (f : eval.Filter V) (hr : ∀ p ∈ freads f, p.val < n) :
+    (e : Env V) (f : eval.Filter V) (hr : ∀ p ∈ freads f, p.val < n) (ht : FilterOk S f) :
     Tells (holds K I J rels funs e f) ((Filter.abs S f).holds RI (envVal e)) := by
   induction f with
   | True => rw [eval.holds]; exact ret_ok.2 (by simp [Filter.abs, Paper.Filter.holds])
   | False => rw [eval.holds]; exact ret_ok.2 (by simp [Filter.abs, Paper.Filter.holds])
   | Pred p ts =>
     rw [eval.holds]
-    refine (terms_spec K hf e ts (alloc.vec.Vec.new V)).bind ?_
+    refine (terms_spec K hf e ts ht (alloc.vec.Vec.new V)).bind ?_
     rintro ⟨b, args⟩ hb
     simp only [Filter.abs, Paper.Filter.holds]
     refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
@@ -639,8 +649,8 @@ theorem holds_of {n : ℕ} (hc : ∀ (p : U32) row, p.val < n → Tells (contain
       rw [hb]; simp
   | And f g ihf ihg =>
     rw [eval.holds]
-    replace ihf := ihf fun p h => hr p (Or.inl h)
-    replace ihg := ihg fun p h => hr p (Or.inr h)
+    replace ihf := ihf (fun p h => hr p (Or.inl h)) ht.1
+    replace ihg := ihg (fun p h => hr p (Or.inr h)) ht.2
     refine ihf.bind fun b hb => ?_
     simp only [Filter.abs, Paper.Filter.holds]
     refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
@@ -648,8 +658,8 @@ theorem holds_of {n : ℕ} (hc : ∀ (p : U32) row, p.val < n → Tells (contain
     · exact ret_ok.2 (by rw [← hb]; simp [hbf])
   | Or f g ihf ihg =>
     rw [eval.holds]
-    replace ihf := ihf fun p h => hr p (Or.inl h)
-    replace ihg := ihg fun p h => hr p (Or.inr h)
+    replace ihf := ihf (fun p h => hr p (Or.inl h)) ht.1
+    replace ihg := ihg (fun p h => hr p (Or.inr h)) ht.2
     refine ihf.bind fun b hb => ?_
     simp only [Filter.abs, Paper.Filter.holds]
     refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
@@ -657,7 +667,7 @@ theorem holds_of {n : ℕ} (hc : ∀ (p : U32) row, p.val < n → Tells (contain
     · exact ihg.mono fun b' hb' => by rw [hb', ← hb]; simp [hbf]
   | Not f ih =>
     rw [eval.holds]
-    refine (ih hr).bind fun b hb => ?_
+    refine (ih hr ht).bind fun b hb => ?_
     simp only [Filter.abs, Paper.Filter.holds]
     exact ret_ok.2 (by rw [← hb]; simp)
 
@@ -793,9 +803,9 @@ theorem sat_of' (c : eval.Clause V) (hf' : c.filter = f) (hlt : ∀ p ∈ freads
 end
 
 theorem sat_of {n : ℕ} (hc : ∀ (p : U32) row, p.val < n → Tells (contains K I J rels funs p row) (row.val ∈ RI p))
-    {c : eval.Clause V} (hr : ReadsOk rels.val n c) (hn : n ≤ rels.val.length) (e : Env V) :
+    {c : eval.Clause V} (hr : ReadsOk S rels.val n c) (hn : n ≤ rels.val.length) (e : Env V) :
     Tells (satisfiable K I J rels funs e c) (Sat RI (envVal e) c) :=
-  sat_of' K I hR hf hrels (fun e => holds_of K I hf hc e c.filter hr.filter) c rfl
+  sat_of' K I hR hf hrels (fun e => holds_of K I hf hc e c.filter hr.filter hr.terms) c rfl
     (fun p hp => (hr.filter p hp).trans_le hn) hr.guards e
 
 /-- By induction on the number of the relation: filter lets read earlier ones. -/
@@ -823,12 +833,12 @@ theorem contains_spec (p : U32) (hp' : p.val < rels.val.length) (row : alloc.vec
       · rintro ⟨r', hr', he⟩
         rw [hR.inj he] at hr'; simpa using hr'
     | Check f =>
-      have hp : RI p = S.test f := hp
+      obtain ⟨hp, hd⟩ : RI p = S.test f ∧ S.tdom f := hp
       refine (show Ret (J.check funs f row) _ from ?_)
-      rw [hf.check, hp]
+      rw [hf.check _ _ hd, hp]
       exact ret_ok.2 (by simp)
     | Test params c =>
-      obtain ⟨hRI, hrc⟩ : RI p = testRows RI params.val c ∧ ReadsOk rels.val p.val c := hp
+      obtain ⟨hRI, hrc⟩ : RI p = testRows RI params.val c ∧ ReadsOk S rels.val p.val c := hp
       obtain ⟨e₀, he₀, hv₀⟩ := env_new K
       refine rgo he₀ ?_
       refine (with_cells_spec K e₀ params (alloc.vec.Vec.deref row)).bind fun o ho => ?_
@@ -850,20 +860,20 @@ theorem contains_spec (p : U32) (hp' : p.val < rels.val.length) (row : alloc.vec
         · intro h; exact ⟨envVal e, hB, h⟩
         · rintro ⟨E, hE, h⟩; rw [Binds.unique hB hE]; exact h
 
-theorem holds_spec (e : Env V) (f : eval.Filter V) (hr : ∀ p ∈ freads f, p.val < rels.val.length) :
+theorem holds_spec (e : Env V) (f : eval.Filter V) (hr : ∀ p ∈ freads f, p.val < rels.val.length) (ht : FilterOk S f) :
     Tells (holds K I J rels funs e f) ((Filter.abs S f).holds RI (envVal e)) :=
-  holds_of K I hf (fun p row hp => contains_spec K I hR hf hrels p hp row) e f hr
+  holds_of K I hf (fun p row hp => contains_spec K I hR hf hrels p hp row) e f hr ht
 
-theorem satisfiable_spec (e : Env V) (c : eval.Clause V) (hr : ReadsOk rels.val rels.val.length c) :
+theorem satisfiable_spec (e : Env V) (c : eval.Clause V) (hr : ReadsOk S rels.val rels.val.length c) :
     Tells (satisfiable K I J rels funs e c) (Sat RI (envVal e) c) :=
   sat_of K I hR hf hrels (fun p row hp => contains_spec K I hR hf hrels p hp row) hr le_rfl e
 
 /-- The valuations that `clause` returns are those that satisfy the clause.  Without
     guards, the filter must have no variables. -/
 theorem clause_spec (c : eval.Clause V)
-    (hc : c.guards.val = [] → (Filter.abs S c.filter).fv = ∅) (hr : ReadsOk rels.val rels.val.length c) :
+    (hc : c.guards.val = [] → (Filter.abs S c.filter).fv = ∅) (hr : ReadsOk S rels.val rels.val.length c) :
     Ret (clause K I J rels funs c) fun out => ∀ v, InVals out.val v ↔ v ∈ clauseSem RI c := by
-  have hh := fun e => holds_spec K I hR hf hrels e c.filter hr.filter
+  have hh := fun e => holds_spec K I hR hf hrels e c.filter hr.filter hr.terms
   unfold clause
   refine Ret.bind (p := fun out : alloc.vec.Vec (Env V) => ∀ v, InVals out.val v ↔
     c.guards.val = [] ∧ v ∈ clauseSem RI c) ?_ ?_

@@ -1,7 +1,8 @@
 #!/bin/bash
 # Is the trusted part complete? Lists what the statements `Enforces` and `RunsEF` depend on, and fails if a definition
 # of it lies outside trusted/, the translated engine, `Efc.Compiles`, `Efc.EfLoad.Loads` and the libraries (see
-# proofs/CheckTrusted.lean). Then counts the lines of trusted/, without blank lines, imports, namespaces and headers.
+# proofs/CheckTrusted.lean). The same, by itself, for the draft of a new text in trusted/Spec/.
+# Then counts the lines of trusted/, without blank lines, imports, namespaces and headers.
 # Build lean/proofs first.
 set -e
 cd "$(dirname "$0")/proofs"
@@ -13,7 +14,7 @@ import re, glob
 PARTS = [('for policies (Enforces)', 'Traces MFOTL Syntax Policy Enforces Program Engine CollectionTypes Collections'),
          ('for .ef programs, besides these (RunsEF)', 'Source EF Algorithm1 RunsEF'),
          ('for .ef programs, in no statement', 'ReadEF'),
-         ('draft of a new text for policies', 'Spec/Policy')]
+         ('draft of a new text for policies', 'Spec/Policy Spec/Tool')]
 files = [f for _, fs in PARTS for f in fs.split()]
 assert sorted(f + '.lean' for f in files) == sorted(glob.glob('**/*.lean', recursive=True)), 'a file of trusted/ is not counted'
 for name, fs in PARTS:

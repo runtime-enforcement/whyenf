@@ -57,9 +57,9 @@ noncomputable def functions {V : Type} (S : Sem V) : coll.Functions Unit V where
   aggregate _ f rows := if h : ∃ out, AggSpec S f rows out then .ok h.choose else .fail .maximumSizeExceeded
 
 theorem lawful_functions {V : Type} (S : Sem V) : Lawful (functions S) () S where
-  call _ _ := rfl
-  check _ _ := rfl
-  aggregate f rows M hM := by
+  call _ _ _ := rfl
+  check _ _ _ := rfl
+  aggregate f rows M _ hM := by
     show Ret (if h : ∃ out, AggSpec S f rows out then _ else _) _
     split
     · rename_i h; exact ret_ok.2 (h.choose_spec M hM)

@@ -7,6 +7,7 @@
 -/
 import Proof.Named.Tool.Runs
 import Proof.Named.Bytes.Final
+import Proof.Named.Tool.Size
 
 namespace EnfflashVerified.Gen
 open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc OnLoaded
@@ -21,12 +22,14 @@ def Ready (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Sig) (
     (inp : ℕ → Entry V) (hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) (tpv : Ext.Place → V) (P : Ext.Place → Prop) : Prop :=
   ∃ (l : Core.Loaded) (num : OnLoaded.Numbers) (G : Setup (Row V) V) (X : Ext.XProgram G.S.voc) (Cau Sup : Set U32) (W : Ext.XState G.S.voc → Prop)
     (ds : List (List U8 × Usize)) (tp ts otp : Option U32),
-    OnLoaded.Behaves M H l num ∧ Setting M E (idealHost M H l num) sg c l G X Cau Sup W ds tp ts otp P ∧
+    num.dom = Dom.ofC c ∧ OnLoaded.Behaves M H l num ∧ Setting M E (idealHost M H l num) sg c l G X Cau Sup W ds tp ts otp P ∧
     (∀ log, Ret (start (idealHost M H l num) c log) (Started l G ds tp ts otp)) ∧
+    -- the start does not fail
+    (∀ log, ∃ e, start (idealHost M H l num) c log = .ok e) ∧
     ∃ ρN : Trace G.S.voc.toSignature,
       Loop.IsNum (rd l) l (fun j => inSet M E sg l inp (place inp j)) (logTrace M E sg inp hinp) ρN ∧
       (TpOrd X Cau Sup tpv (fun a b => M.fn "geq" [a, b] = Vals.of (.int 1)) (· = ρN) →
-        ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧
+        ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧ Known M E sg c inp σ' ∧
           (∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (some (xs, k), σ)) ∧
           ∀ k s σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (s, σ) → Prefix σ σ')
 
@@ -46,15 +49,15 @@ theorem tool_ready {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {c 
   unfold Fragment.inFragment at hin'
   rw [hb] at hin'
   simp only [Fragment.checks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hin'
-  obtain ⟨-, -, -, -, hstatic, -, -, hnamesOk, htpA, -, -, -, harity, hown, -, hnapart, hkept, heff, hint, hnoObl,
-    hbuiltins, hsizes, hsigAr, -, hinputs, hcalls, hsigNamed, hsanA, hfnok, huses, ⟨⟨hok, -⟩, -⟩, -⟩ := hin'
+  obtain ⟨-, -, -, -, hstatic, -, -, hnamesOk, htpA, hchecks, -, -, harity, hown, -, hnapart, hkept, heff, hint, hnoObl,
+    hbuiltins, hsizes, hsigAr, -, hinputs, hcalls, hcnums, hsigNamed, hsanA, hfnok, huses, ⟨⟨hok, -⟩, -⟩, -⟩ := hin'
   let I := interpOf M o.l
   let S := semOf sg f0 o I
   have hIOk : InterpOk sg I := interpOk hM
   have hP := fnParts hfnok
   have hU := usesParts huses
   have hnd := names_nodup hU.names hnapart
-  have hV : VocFull S sg f0 o := vocFull_of harity (vocOk_semOf hP hIOk)
+  have hV : VocFull S sg f0 o := vocFull_of harity (vocOk_semOf hP hIOk hcnums hchecks)
   obtain ⟨N0, hN0, φ0, hφ0, hcl0, hsound⟩ := endToEnd fs sg f0 py t0 o hb hin I
   obtain ⟨r, hrA, hrI, hlink⟩ := front_link' (S := S) N0 hfOk hN0.var hlen
   let N : Names String V := { N0 with var := r }
@@ -206,6 +209,7 @@ theorem tool_ready {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {c 
       prog := hX
       cau := hCau
       sup := hSup
+      typed := fun x n q hn hq => hV.typed x q.arity (sigArity_of hsigAr hn hq)
       input := fun n hn xs ev hxs hev => by
         have h := input_is S cellsOf (ws := ws) hE.prog hE.rels hinputs hsigAr htpA hnd n xs ev hxs hev
         have e : fixedEvents (readback S o.l prog kinds ws tpv) n =
@@ -241,7 +245,8 @@ theorem tool_ready {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {c 
       ts := hts
       otp := hotp }
   refine ⟨o.l, OnLoaded.numOf sg f0 o, setupOf S cellsOf o.l prog kinds ws, readback S o.l prog kinds ws tpv, Cau, Sup,
-    DutiesOk S o.l prog kinds ws tpv, decls t.declared.val, tp, ts, otp, hB', hS, hstart, ρN, hN, fun hTP => ?_⟩
+    DutiesOk S o.l prog kinds ws tpv, decls t.declared.val, tp, ts, otp, by simp [Dom.ofC, OnLoaded.numOf, Encode.compiled], hB', hS, hstart, fun log => (Size.returns (hstart log)
+      (Size.start_fits H' hHok.const hok hsizes hfits hck4 (of_decide_eq_true hck5) hv ht hsame log)).imp fun _ h => h.1, ρN, hN, fun hTP => ?_⟩
   -- Algorithm 1 by numbers
   obtain ⟨hgood, σo, hout, hsat0⟩ := hsound table prog kinds ws tpv hE Cau Sup (· = ρN) hIOk ⟨fun ρ h => by rw [h]; exact hAdmN⟩ hTP hCS hCauS
     hfloat hcl0 ρN hN.1 rfl
@@ -267,7 +272,7 @@ theorem tool_ready {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {c 
       · rintro ⟨ev, hev, rfl, -⟩
         exfalso
         have : ∃ q, sg.find? ev.e.1.1 = some (.pred q) := by
-          rcases hprov i ev hev with ⟨j, hj⟩ | ⟨q, hq, -⟩
+          rcases hprov i ev hev with ⟨j, hj⟩ | ⟨_, -, ⟨q, hq, -⟩, -⟩
           · obtain ⟨q, hq, -⟩ := isEvent_pred hbE hj.1; exact ⟨q, hq⟩
           · exact ⟨q, hq⟩
         rw [isEvent_iff.2 this] at hie; cases hie
@@ -281,7 +286,13 @@ theorem tool_ready {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {c 
         · rw [he] at hm
           obtain rfl := hN0.evName n hn0 m hm
           rw [hplain] at h; cases h
-  refine ⟨σ', fun i => ⟨hσ', ?_⟩, hrun, hpre⟩
+  refine ⟨σ', fun i => ⟨hσ', ?_⟩, fun i ev hev => ?_, hrun, hpre⟩
+  swap
+  · rcases hprov i ev hev with ⟨j, hj⟩ | ⟨C, hC, ha, -, x, hx, he⟩
+    · exact .inl ⟨_, hj⟩
+    · refine .inr ⟨List.mem_of_getElem? he.1, ha, fun q hq => ?_⟩
+      rw [← hS.typed x.1 _ q he.1 hq]
+      exact ev.arity.symm.trans ((congrArg List.length he.2).trans (hC x hx).2)
   refine (rf_sat hRF hSR Val.empty Val.empty (fun _ _ => rfl) i).2 ?_
   exact (hlink (fun a b h => by rw [hN0.dom, hN0.dom]; exact hfloat a b h) φ' φ0 hφ' hφ0 σo.toStr Val.empty i).2 (hsat0 i).2
 
@@ -291,12 +302,12 @@ theorem enforces {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {c : 
     ∃ E : Finset (String × ℕ), (∀ n k, IsEvent sg n k → (n, k) ∈ E) ∧ ∃ φ : UFormula (voc M E), formula M E f = some φ ∧ φ.fv = ∅ ∧
     ∃ num : Named.Numbers, num.Of c ∧ ∀ H : Host V, Behaves M H c num → H.Ok →
       ∀ inp : ℕ → Entry V, (∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) →
-        ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧ Runs M E H sg c inp σ' := by
+        ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧ Runs M E H sg c (Dom.ofC c) inp σ' := by
   obtain ⟨E, hE, φ, hφ, hcl, num, hnum, h⟩ := tool_ready hcompc hM hfloat
   refine ⟨E, hE, φ, hφ, hcl, num, hnum, fun H hB hH inp hinp => ?_⟩
-  obtain ⟨l, num', G, X, Cau, Sup, W, ds, tp, ts, otp, hB', hS, hstart, ρN, -, h⟩ :=
+  obtain ⟨l, num', G, X, Cau, Sup, W, ds, tp, ts, otp, hdom, hB', hS, hstart, -, ρN, -, h⟩ :=
     h H hB hH inp hinp (fun a => Vals.of (EF.domToEf (.int a.2.1))) (fun _ => True) (fun _ _ => rfl)
-  obtain ⟨σ', hsat, hrun, hpre⟩ := h (tpOrd_int (X := X) (Cau := Cau) (Sup := Sup) (Adm := (· = ρN)) hge)
-  exact ⟨σ', hsat, runs_of hB' hS (fun _ => trivial) hstart hinp hrun hpre⟩
+  obtain ⟨σ', hsat, -, hrun, hpre⟩ := h (tpOrd_int (X := X) (Cau := Cau) (Sup := Sup) (Adm := (· = ρN)) hge)
+  exact ⟨σ', hsat, hdom ▸ runs_of hB' hS (fun _ => trivial) hstart hinp hrun hpre⟩
 
 end EnfflashVerified.Gen

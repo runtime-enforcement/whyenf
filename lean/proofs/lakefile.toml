@@ -25,4 +25,5 @@ name = "Proof"
 [[lean_lib]]
 name = "TrustedStatement"
 srcDir = ".."
-roots = ["trusted.Policy", "trusted.Engine", "trusted.Enforces", "trusted.EF", "trusted.RunsEF"]
+roots = ["trusted.Policy", "trusted.Engine", "trusted.Enforces", "trusted.EF", "trusted.RunsEF",
+  "trusted.Spec.Tool"]

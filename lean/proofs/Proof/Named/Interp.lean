@@ -25,6 +25,7 @@ noncomputable def interpOf (M : Meaning V) (l : Core.Loaded) : Interp V where
 def numOf (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Numbers where
   fn k := (Arity.fnName sg o.sf k, Arity.fnOf sg f0 o.sf o.l k)
   op k := opArity o.l o.l.operators[k]?
+  dom := ⟨(· < o.l.calls.length), (· < o.l.tests.length), (· < o.l.operators.length)⟩
 
 theorem opMeaning_interp (M : Meaning V) (l : Core.Loaded) (op : Core.Operator) (X : Multiset (Fin (Arity.opOf l op).1 → V)) :
     opMeaning l (interpOf M l) (some op) X = M.agg op _ (Arity.opOf l op).2 X := by
@@ -119,8 +120,8 @@ theorem num_ofOk (hP : FnParts sg f0 o) (hM : M.Ok sg) (hcalls : Sizes.callsOk s
 /-- **The functions are lawful.** -/
 theorem lawful_of {H : Host V} (h : Ideal.Behaves M H o.l (numOf sg f0 o)) :
     Lawful H.calls H.funs (semOf sg f0 o (interpOf M o.l)) where
-  call f args := by
-    rw [h.call]
+  call f args hd := by
+    rw [h.call _ _ hd]
     congr 1
     have := toVec_map (Arity.fnOf sg f0 o.sf o.l f.val) (M.fn (Arity.fnName sg o.sf f.val)) args.val
     show (if args.val.length = Arity.fnOf sg f0 o.sf o.l f.val then some (M.fn (Arity.fnName sg o.sf f.val) args.val) else none) = _
@@ -128,8 +129,8 @@ theorem lawful_of {H : Host V} (h : Ideal.Behaves M H o.l (numOf sg f0 o)) :
     show _ = ((toVec (Arity.fnOf sg f0 o.sf o.l f.val) args.val).bind fun a =>
       some (M.fn (Arity.fnName sg o.sf f.val) (List.ofFn a)))
     cases toVec (Arity.fnOf sg f0 o.sf o.l f.val) args.val <;> rfl
-  check f args := by
-    obtain ⟨b, hb, hiff⟩ := h.check f args
+  check f args hd := by
+    obtain ⟨b, hb, hiff⟩ := h.check f args hd
     rw [hb]; congr 1
     classical
     refine Bool.eq_iff_iff.2 (hiff.trans (Iff.trans ?_ (@decide_eq_true_iff _ _).symm))
@@ -137,8 +138,8 @@ theorem lawful_of {H : Host V} (h : Ideal.Behaves M H o.l (numOf sg f0 o)) :
     constructor
     · rintro ⟨op, x, y, h1, h2, h3⟩; exact ⟨op, h1, x, y, h2, h3⟩
     · rintro ⟨op, h1, x, y, h2, h3⟩; exact ⟨op, x, y, h1, h2, h3⟩
-  aggregate f rows X hX := by
-    refine ((h.returns f rows).and (may_of_eq_ok (h.aggregate f rows X hX))).mono fun out ⟨_, hout⟩ r => (hout r).trans ?_
+  aggregate f rows X hd hX := by
+    refine ((h.returns f rows hd).and (may_of_eq_ok (h.aggregate f rows X hX))).mono fun out ⟨_, hout⟩ r => (hout r).trans ?_
     exact aggMeaning_iff M o.l o.l.operators[f.val]? X r
 
 /-- **The numbering of the formula's names gives them their meaning.** -/

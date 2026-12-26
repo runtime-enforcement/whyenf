@@ -39,11 +39,19 @@ theorem funsLe_any (hb : OnLoaded.Behaves M H l num) :
     · exact .inr (.inr ⟨trivial, h⟩)
   exact ⟨fun f a => le_of (hc.1 f a) (key _), fun f a => le_of (hc.2.1 f a) (key _), fun f a => le_of (hc.2.2 f a) (key _)⟩
 
-theorem funsLe_reports (hb : OnLoaded.Behaves M H l num) {errs : Set Error} (hr : Reports H errs) :
+theorem funsLe_reports (hb : OnLoaded.Behaves M H l num) {errs : Set Error} (hr : Reports H num.dom errs) :
     FunsLe ⟨errs, False, false⟩ H.calls (OnLoaded.idealHost M H l num).calls H.funs := by
   have hc := OnLoaded.idealHost_le M H l hb
-  exact ⟨fun f a => le_of (hc.1 f a) ((hr.call f a).imp_right .inl), fun f a => le_of (hc.2.1 f a) ((hr.check f a).imp_right .inl),
-    fun f a => le_of (hc.2.2 f a) ((hr.aggregate f a).imp_right .inl)⟩
+  refine ⟨fun f a => ?_, fun f a => ?_, fun f a => ?_⟩
+  · by_cases hd : num.dom.fn f.val
+    · exact le_of (hc.1 f a) ((hr.call f a hd).imp_right .inl)
+    · rw [show (OnLoaded.idealHost M H l num).calls.call H.funs f a = H.calls.call H.funs f a from if_neg hd]; exact .refl _
+  · by_cases hd : num.dom.test f.val
+    · exact le_of (hc.2.1 f a) ((hr.check f a hd).imp_right .inl)
+    · rw [show (OnLoaded.idealHost M H l num).calls.check H.funs f a = H.calls.check H.funs f a from if_neg hd]; exact .refl _
+  · by_cases hd : num.dom.op f.val
+    · exact le_of (hc.2.2 f a) ((hr.aggregate f a hd).imp_right .inl)
+    · rw [show (OnLoaded.idealHost M H l num).calls.aggregate H.funs f a = H.calls.aggregate H.funs f a from if_neg hd]; exact .refl _
 
 /-- Stopping and resuming calls no function. -/
 theorem resume_ideal (enf : enforcer.Enforcer V (Row V)) : resume (OnLoaded.idealHost M H l num) c log enf = resume H c log enf := rfl

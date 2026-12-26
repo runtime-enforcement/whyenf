@@ -24,8 +24,8 @@ def lagWin (a : U64) (b : Option U64) : ℕ × ℕ∞ := (a.val, match b with | 
     definition.** -/
 theorem lagged_in_readback {p : ℕ} {cols : List ℕ} {a : ℕ} {b : Option ℕ} {add : Efc.Core.Clause}
     (hd : Efc.Core.Def.lagged p cols a b add ∈ l.prog.defs) :
-    ∃ p' xs a' b' ea, u32 p = some p' ∧ liftList u32 cols = some xs ∧ u64 a = some a' ∧
-      liftOpt u64 b = some b' ∧ liftClause add = some ea ∧
+    ∃ p' xs a' b' ea, u32 p = some p' ∧ liftList u32 cols = some xs ∧ u64? a = some a' ∧
+      liftOpt u64? b = some b' ∧ liftClause add = some ea ∧
       (p', Paper.Item.table none true p' (colsBack S xs.val) (some (lagWin a' b')) (clauseBack S ea) none) ∈
         (readback S l prog kinds ws tpv).prog.defs := by
   have P := passes hok
@@ -57,8 +57,8 @@ theorem engine_lagged_rows (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l s
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     {p : ℕ} {cols : List ℕ} {a : ℕ} {b : Option ℕ} {add : Efc.Core.Clause}
     (hd : Efc.Core.Def.lagged p cols a b add ∈ l.prog.defs) :
-    ∃ p' xs a' b' ea, u32 p = some p' ∧ liftList u32 cols = some xs ∧ u64 a = some a' ∧
-      liftOpt u64 b = some b' ∧ liftClause add = some ea ∧ Mean.Binds (clauseBack S ea) xs.val ∧
+    ∃ p' xs a' b' ea, u32 p = some p' ∧ liftList u32 cols = some xs ∧ u64? a = some a' ∧
+      liftOpt u64? b = some b' ∧ liftClause add = some ea ∧ Mean.Binds (clauseBack S ea) xs.val ∧
       ∀ i (r : List S.voc.𝔻),
         (∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e = p' ∧ ev.args = r) ↔
         ∃ v : Paper.Val S.voc, xs.val.map v = r.map some ∧

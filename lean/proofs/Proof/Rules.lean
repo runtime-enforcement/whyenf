@@ -98,7 +98,7 @@ theorem liftWhen_excuse {w : Efc.Core.When} {w' : engine.When} (h : liftWhen w =
   · obtain ⟨_, _, e, he, rfl⟩ := h; rcases hw with hw | hw <;> cases hw
     exact ⟨_, .inr (by rw [usize_some he])⟩
 
-theorem ruleOk (hok : Efc.Check.ok l = true) (hp : liftProgram l.prog = some prog)
+theorem ruleOk (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
     (hk : liftRels table l.rels = some kinds) (ws : List (U32 × U64 × Option U64)) :
     ∀ s ∈ prog.sections.val, ∀ r ∈ s.rules.val, RuleOk (setupOf S cells l prog kinds ws) r := by
   have P := passes hok
@@ -116,7 +116,9 @@ theorem ruleOk (hok : Efc.Check.ok l = true) (hp : liftProgram l.prog = some pro
     simp only [Efc.Check.rules, List.mem_flatMap]; exact ⟨s₀, hs₀, hr₀⟩
   obtain ⟨hcok, hw, hnd⟩ := P.rules r₀ hrm
   have hev := (u32_some he).1
-  refine ⟨clauseOk_lift S hc hcok, ⟨?_, fun d hd hn => ?_⟩, ?_, ?_, ?_⟩
+  have hT : FnsIn S (r₀.args ++ Efc.RunCheck.filterTerms r₀.trigger.filter) := fun t ht =>
+    hA.2.2.fns t (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨r₀, hrm, ht⟩)))
+  refine ⟨clauseOk_lift S hc hcok, ⟨?_, fun d hd hn => ?_⟩, ?_, termsOk_lift hargs fun t ht => hT t (List.mem_append_left _ ht), ?_, ?_⟩
   · show ∃ t, kinds[e.val]? = some (.Rows t)
     rw [hev]
     simp only [Efc.Check.width] at hw
@@ -132,9 +134,9 @@ theorem ruleOk (hok : Efc.Check.ok l = true) (hp : liftProgram l.prog = some pro
     exact hnd d₀ hd₀ this
   · show (Terms.abs S args).length = (Efc.Check.width l.rels e.val).getD 0
     rw [terms_length S hargs, hev, hw]; rfl
-  · show ReadsOk kinds kinds.length c
+  · show ReadsOk S kinds kinds.length c
     rw [liftRels_length hk]
-    exact readsOk_lift hk hc (P.guardsRules r₀ hrm) (P.readsRules r₀ hrm)
+    exact readsOk_lift hk hc (P.guardsRules r₀ hrm) (P.readsRules r₀ hrm) fun t ht => hT t (List.mem_append_right _ ht)
   · intro n i hni
     obtain ⟨m, hm⟩ := liftWhen_excuse hwhen hni
     show i.val < prog.excuses.val.length

@@ -158,11 +158,22 @@ theorem opArity_some {op : Core.Operator} {a : ℕ × ℕ} (hP : FnParts sg f0 o
   simp only [opArity, Arity.opOf]; rw [lookup_key' hP.ops h]; rfl
 
 /-- **`semOf` meets the old hypotheses on the functions.** -/
-theorem vocOk_semOf (hP : FnParts sg f0 o) (hI : InterpOk sg I) :
+theorem vocOk_semOf (hP : FnParts sg f0 o) (hI : InterpOk sg I) (hN : RunCheck.callNumsOk o.l = true)
+    (hT : RunCheck.checksOk o.l = true) :
     VocOk (withArities sg f0 o (semOf sg f0 o I)) sg f0 o where
   agg := by
     refine ⟨fun p f args groups vars c hd f' hf' => ?_, fun p f args groups vars c hd args' ha =>
-      terms_arity args (hP.aggFns p f args groups vars c hd) ha⟩
+      terms_arity args (hP.aggFns p f args groups vars c hd) ha, ⟨fun t ht q hq f hf => ?_, fun p k hk f hf => ?_,
+        fun p k args groups vars c hd f hf => ?_⟩⟩
+    rotate_left
+    · unfold RunCheck.callNumsOk at hN
+      have := decide_eq_true_iff.1 (List.all_eq_true.1 (List.all_eq_true.1 hN t ht) q hq)
+      rw [← (u32_some hf).1] at this; exact this
+    · unfold RunCheck.checksOk at hT
+      have := decide_eq_true_iff.1 (List.all_eq_true.1 hT _ (List.mem_of_getElem? hk))
+      rw [← (u32_some hf).1] at this; exact this
+    · have := hP.aggs p k args groups vars c hd
+      rw [← (u32_some hf).1] at this; exact this
     show opArity o.l o.l.operators[f'.val]? = _
     have hlt := hP.aggs p f args groups vars c hd
     rw [(u32_some hf').1, List.getElem?_eq_getElem hlt]

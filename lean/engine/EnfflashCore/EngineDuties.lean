@@ -341,7 +341,7 @@ theorem tablesAt_check {G : Setup R V} (hG : Good G) {X : Ext.XProgram G.S.voc} 
   | Check f' =>
     have hff : f = f' := hs
     subst hff
-    have h₁ : interp G rels p = G.S.test f := hrel
+    have h₁ : interp G rels p = G.S.test f := hrel.1
     rw [h₁]
     ext l
     constructor
@@ -363,7 +363,7 @@ include hR hf
 
 theorem excused_spec {rels : alloc.vec.Vec (Relation V R)} {RI : Paper.Interpretation G.S.voc}
     (hrels : RelsOk G.cells rels.val RI) (env : Env V) (cs : alloc.vec.Vec (eval.Clause V))
-    (hr : ∀ c ∈ cs.val, ReadsOk rels.val rels.val.length c) :
+    (hr : ∀ c ∈ cs.val, ReadsOk G.S rels.val rels.val.length c) :
     Ret (engine.excused K I J rels funs env cs) fun b => b = true ↔ ∃ c ∈ cs.val, Sat RI (envVal env) c := by
   unfold engine.excused engine.excused_loop
   refine Ret.loop (fun i : Usize => ∀ c ∈ cs.val.take i.val, ¬ Sat RI (envVal env) c)

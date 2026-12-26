@@ -110,12 +110,12 @@ theorem constant_reads (hf : ConstOk C) (v : Efc.EF.Val) (hv : Efc.Fits.val v = 
 
 theorem u32_eq {n : ℕ} {v : U32} (h : u32 n = some v) : n = v.val := by
   unfold u32 at h; split at h <;> simp_all; subst h; simp
-theorem u64_eq {n : ℕ} {v : U64} (h : u64 n = some v) : n = v.val := by
-  unfold u64 at h; split at h <;> simp_all; subst h; simp
+theorem u64_eq {n : ℕ} {v : U64} (h : u64? n = some v) : n = v.val := by
+  unfold u64? at h; split at h <;> simp_all; subst h; simp
 
 theorem reads32 {n : ℕ} {v : U32} (h : u32 n = some v) : Reads U32.Insts.Enfflash_coreLoadCode.read (nat 4 n) v :=
   u32_eq h ▸ u32_reads v
-theorem reads64 {n : ℕ} {v : U64} (h : u64 n = some v) : Reads U64.Insts.Enfflash_coreLoadCode.read (nat 8 n) v :=
+theorem reads64 {n : ℕ} {v : U64} (h : u64? n = some v) : Reads U64.Insts.Enfflash_coreLoadCode.read (nat 8 n) v :=
   u64_eq h ▸ u64_reads v
 
 theorem mapM_some {α β : Type} {f : α → Option β} : ∀ {l : List α} {l' : List β}, l.mapM f = some l' →

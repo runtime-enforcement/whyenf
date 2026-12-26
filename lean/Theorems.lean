@@ -19,7 +19,7 @@
   results are in `lean/paper/Paper`, with their statements in `Paper/Claims.lean`.
   The `#print axioms` lines at the end must show only `propext`, `Classical.choice` and `Quot.sound`.
 -/
-import Proof
+import Proof.Main
 import Paper.Proof.Main
 import Paper.Proof.LetNormal
 import Paper.Proof.Guards

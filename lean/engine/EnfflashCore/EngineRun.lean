@@ -136,7 +136,7 @@ theorem distinct_vars_spec (args : alloc.vec.Vec (eval.Arg V)) :
     exact ⟨ht, hn⟩
 
 theorem live_source_spec {rels : alloc.vec.Vec (Relation V R)} (d : engine.Def V)
-    (hrd : ∀ c ∈ defClauses d, ReadsOk rels.val rels.val.length c) :
+    (hrd : ∀ c ∈ defClauses d, ReadsOk S rels.val rels.val.length c) :
     Ret (engine.live_source K I rels d) fun o => ∀ q cols, o = some (q, cols) →
       ∃ p f args groups vars c t, d = .Agg p f args groups vars c ∧ LiveClause c q cols.val ∧
         rels.val[q.val]? = some (.Rows t) ∧ t.width.val = cols.val.length := by

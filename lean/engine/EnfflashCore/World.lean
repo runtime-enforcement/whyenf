@@ -193,11 +193,11 @@ theorem IsRows.same {kinds rels : List (Relation V R)} (hk : SameKinds kinds rel
   | Check f => rw [h] at this; exact this.elim
 
 theorem ReadsOk.same {kinds rels : List (Relation V R)} (hk : SameKinds kinds rels) {n : ℕ} {c : eval.Clause V}
-    (h : ReadsOk kinds n c) : ReadsOk rels n c :=
-  ⟨fun κ hκ p args ha => (h.guards κ hκ p args ha).same hk, h.filter⟩
+    (h : ReadsOk S kinds n c) : ReadsOk S rels n c :=
+  ⟨fun κ hκ p args ha => (h.guards κ hκ p args ha).same hk, h.filter, h.terms⟩
 
 theorem ReadsOk.rels {kinds rels : List (Relation V R)} (hk : SameKinds kinds rels) {c : eval.Clause V}
-    (h : ReadsOk kinds kinds.length c) : ReadsOk rels rels.length c := by
+    (h : ReadsOk S kinds kinds.length c) : ReadsOk S rels rels.length c := by
   have := h.same hk; rwa [hk.1] at this
 
 /-- The filter lets among `kinds` are `ts`. -/
@@ -220,7 +220,8 @@ def RowsAre (cells : R → List V) (S : Sem V) (rels : List (Relation V R)) (row
 theorem relsOk_denote {cells : R → List V} {ts : List (TestDef V)} (ho : Ordered (ts.map (testDefn S)))
     {kinds rels : List (Relation V R)} (hk : SameKinds kinds rels) (ht : TestsAre kinds ts)
     {rows : U32 → Set (List V)} (hr : RowsAre cells S rels rows)
-    (hreads : ∀ (p : U32) a c, kinds[p.val]? = some (.Test a c) → ReadsOk kinds p.val c) :
+    (hreads : ∀ (p : U32) a c, kinds[p.val]? = some (.Test a c) → ReadsOk S kinds p.val c)
+    (hchecks : ∀ (p : U32) f, kinds[p.val]? = some (.Check f) → S.tdom f) :
     RelsOk cells rels (denote S ts rows) := by
   intro p r hp
   have hlt : p.val < kinds.length := by rw [hk.1]; exact (List.getElem?_eq_some_iff.1 hp).1
@@ -244,8 +245,13 @@ theorem relsOk_denote {cells : R → List V} {ts : List (TestDef V)} (ho : Order
     exact ⟨Sf, seen, h, by rw [hother (by intro a c h; cases h)]; exact he⟩
   | Check f =>
     have := hr p _ hp
-    show denote S ts rows p = S.test f
-    rw [hother (by intro a c h; cases h)]; exact this
+    show denote S ts rows p = S.test f ∧ S.tdom f
+    refine ⟨by rw [hother (by intro a c h; cases h)]; exact this, hchecks p f ?_⟩
+    rw [List.getElem?_eq_getElem hlt]
+    cases h : kinds[p.val] with
+    | Rows t => rw [h] at hk'; exact hk'.elim
+    | Check f' => rw [h] at hk'; rw [show f' = f from hk']
+    | Test a c => rw [h] at hk'; exact hk'.elim
   | Test a c =>
     have hkp : kinds[p.val]? = some (.Test a c) := by
       rw [List.getElem?_eq_getElem hlt]

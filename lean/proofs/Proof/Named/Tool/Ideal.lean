@@ -130,7 +130,7 @@ section
 variable {inN : ℕ → Set (U32 × List V)} (X : Ext.XProgram S.voc) (Cau Sup : Set U32)
   (hCau : ∀ C, REv.InDB (Voc := S.voc) C Cau → Legal M E l (Causable M E sg) C)
   (hSup : ∀ C, REv.InDB (Voc := S.voc) C Sup → Legal M E l (Suppressable M E sg) C) (hnd : l.names.Nodup)
-  (hP : ∀ ev : Event (voc M E).toSignature, ev.e ∈ Causable M E sg → P ev)
+  (hP : ∀ C, REv.InDB (Voc := S.voc) C Cau → ∀ ev ∈ (visible M E l (Causable M E sg) C).1, P ev)
 include hCau hnd hP
 
 theorem proLoop_ideal (j : ℕ) : ∀ (ts : List ℕ) (xs : Ext.XState S.voc) (σ : Trace (voc M E).toSignature) (σN : Trace S.voc.toSignature) stN,
@@ -158,7 +158,7 @@ theorem proLoop_ideal (j : ℕ) : ∀ (ts : List ℕ) (xs : Ext.XState S.voc) (�
           obtain ⟨σN1, hs1, hr⟩ := Option.bind_eq_some_iff.1 hr
           have hfin := (canSnoc_of hs1).2.1
           obtain ⟨σ1, h1, h2⟩ := h.snoc hs1 (visible_finite (M := M) (E := E) (l := l) (A := Causable M E sg) (finite_of_toDB hin hfin))
-            (dr_visible hnd (hCau C hin) hin) (fun ev hev => hP ev hev.1)
+            (dr_visible hnd (hCau C hin) hin) (hP C hin)
           obtain ⟨σ', h3, h4⟩ := proLoop_ideal j ts xs' σ1 σN1 stN h2 hr hs
           refine ⟨σ', ?_, h4⟩
           simp only [proLoop, ideal, hlen, hnu, if_pos hin]
@@ -201,7 +201,7 @@ theorem iter_ideal {ρ : Trace (voc M E).toSignature} {ρN : Trace S.voc.toSigna
       obtain ⟨σ1, h1, h2⟩ := h.snoc (D := (ρ.D i \ (visible M E l (Suppressable M E sg) N).1) ∪ (visible M E l (Causable M E sg) C).1) hs1
         ((hfρ.subset Set.sdiff_subset).union (visible_finite hfC))
         (dr_mu hnd (hCau C hin.1) (hSup N hin.2) hin.1 hin.2 (hND i))
-        (fun ev hev => hev.elim (fun h => hPρ i ev h.1) fun h => hP ev h.1)
+        (fun ev hev => hev.elim (fun h => hPρ i ev h.1) fun h => hP C hin.1 ev h)
       obtain ⟨σ', h3, h4⟩ := proLoop_ideal (inN := inN) X Cau Sup hCau hnd hP (i + 1) _ xs' σ1 σN1 stN h2 hr hs
       refine ⟨σ', ?_, h4⟩
       have hm' : mu1 (ideal M E sg l inN X Cau Sup) (ρ.τ i) (ρ.D i) (some (xs, i), σ) = some (some (xs', i + 1), σ1) := by
@@ -240,7 +240,7 @@ theorem run_some {inN : ℕ → Set (U32 × List V)} (X : Ext.XProgram S.voc) (C
   have hrun : ∀ k st, (EnfflashVerified.enforcer X Cau Sup).run ρN k = some st → st.1.isSome := fun k st h => by
     obtain ⟨s, σ, h'⟩ := hall k; rw [h'] at h; cases h; rfl
   obtain ⟨s, σN, hk⟩ := hall k
-  obtain ⟨σ, h, -⟩ := run_ideal (inN := inN) (P := fun _ => True) X Cau Sup hCau hSup hnd (fun _ _ => trivial) hρ hN (fun _ _ _ => trivial) hrun k _ hk
+  obtain ⟨σ, h, -⟩ := run_ideal (inN := inN) (P := fun _ => True) X Cau Sup hCau hSup hnd (fun _ _ _ _ => trivial) hρ hN (fun _ _ _ => trivial) hrun k _ hk
   exact ⟨s, σ, h⟩
 
 /-- **The output of the ideal enforcer.** -/
@@ -255,7 +255,7 @@ theorem ideal_out {inN : ℕ → Set (U32 × List V)} (X : Ext.XProgram S.voc) (
     ∃ σ' : Trace (voc M E).toSignature, σ'.length = ⊤ ∧
       (∀ k s σ, (ideal M E sg l inN X Cau Sup).run ρ k = some (s, σ) → Prefix σ σ') ∧
       σ'.toStr.τ = σo.toStr.τ ∧
-      (∀ i, ∀ ev ∈ σ'.D i, (∃ j, ev ∈ ρ.D j) ∨ ev.e ∈ Causable M E sg) ∧
+      (∀ i, ∀ ev ∈ σ'.D i, (∃ j, ev ∈ ρ.D j) ∨ ∃ C, REv.InDB (Voc := S.voc) C Cau ∧ ev ∈ (visible M E l (Causable M E sg) C).1) ∧
       ∀ i n p args, l.names[p.val]? = some n → hidden n = false → rd n →
         (HasA σ'.toStr i n args ↔ HasB σo.toStr i p args) := by
   obtain ⟨f, hseq⟩ : ∃ f, ρN.seq = .inf f := by
@@ -267,8 +267,8 @@ theorem ideal_out {inN : ℕ → Set (U32 × List V)} (X : Ext.XProgram S.voc) (
   split_ifs at hout with hall hex
   cases hout
   have hσo := hex.choose_spec
-  have hR := run_ideal (inN := inN) (P := fun ev => (∃ j, ev ∈ ρ.D j) ∨ ev.e ∈ Causable M E sg) X Cau Sup hCau hSup hnd
-    (fun ev h => .inr h) hρ hN (fun i ev h => .inl ⟨i, h⟩) hrun
+  have hR := run_ideal (inN := inN) (P := fun ev => (∃ j, ev ∈ ρ.D j) ∨ ∃ C, REv.InDB (Voc := S.voc) C Cau ∧ ev ∈ (visible M E l (Causable M E sg) C).1) X Cau Sup hCau hSup hnd
+    (fun C hC ev h => .inr ⟨C, hC, h⟩) hρ hN (fun i ev h => .inl ⟨i, h⟩) hrun
   have hex' : ∀ k, ∃ xs σ, (ideal M E sg l inN X Cau Sup).run ρ k = some (some (xs, k), σ) := fun k => by
     obtain ⟨stN, h⟩ := Option.isSome_iff_exists.1 (hall k)
     obtain ⟨σ, h1, -⟩ := hR k stN h
@@ -288,7 +288,7 @@ theorem ideal_out {inN : ℕ → Set (U32 × List V)} (X : Ext.XProgram S.voc) (
   -- the elements of the two limits
   have key : ∀ i, let a := (ideal M E sg l inN X Cau Sup).limitElem ρ hall' i
       let b := (EnfflashVerified.enforcer X Cau Sup).limitElem ρN hall i
-      a.1 = b.1 ∧ DR (S := S) rd l a.2 b.2 ∧ ∀ ev ∈ a.2, (∃ j, ev ∈ ρ.D j) ∨ ev.e ∈ Causable M E sg := by
+      a.1 = b.1 ∧ DR (S := S) rd l a.2 b.2 ∧ ∀ ev ∈ a.2, (∃ j, ev ∈ ρ.D j) ∨ ∃ C, REv.InDB (Voc := S.voc) C Cau ∧ ev ∈ (visible M E l (Causable M E sg) C).1 := by
     intro i
     obtain ⟨stN, h⟩ := Option.isSome_iff_exists.1 (hall (i + 1))
     obtain ⟨σ, h1, L, LN, hL, hLN, hl, h2⟩ := hR _ _ h

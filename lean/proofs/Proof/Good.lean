@@ -20,7 +20,7 @@ inductive DefLift : Efc.Core.Def → engine.Def V → Prop
       liftClause a = some a' → liftOpt liftClause r = some r' →
       DefLift (.table p cols a r) (.Table p' cols' a' r')
   | lagged {p cols a b c p' cols' a' b' c'} : u32 p = some p' → liftList u32 cols = some cols' →
-      u64 a = some a' → liftOpt u64 b = some b' → liftClause c = some c' →
+      u64? a = some a' → liftOpt u64? b = some b' → liftClause c = some c' →
       DefLift (.lagged p cols a b c) (.Lagged p' cols' a' b' c')
   | let_ {p cols c p' cols' c'} : u32 p = some p' → liftList u32 cols = some cols' →
       liftClause c = some c' → DefLift (.let_ p cols c) (.Let p' cols' c')
@@ -284,12 +284,75 @@ theorem isRows_lift {table : ℕ → table.Table V R} {rels : List Efc.Core.Rel}
     | test => cases h
     | check => cases h
 
+/-- The numbers of functions in `ts` are of those that `S` allows. -/
+def FnsIn (S : Sem V) (ts : List Efc.Core.Term) : Prop :=
+  ∀ t ∈ ts, ∀ q ∈ Efc.Arity.termApps t, ∀ f, u32 q.1 = some f → S.fdom f
+
+mutual
+theorem termOk_lift {S : Sem V} : ∀ (t : Efc.Core.Term), (∀ q ∈ Efc.Arity.termApps t, ∀ f, u32 q.1 = some f → S.fdom f) →
+    ∀ {et : eval.Term V}, liftTerm t = some et → TermOk S et
+  | .var x, _, et, h => by
+    simp only [liftTerm, Option.map_eq_map, Option.map_eq_some_iff] at h
+    obtain ⟨_, -, rfl⟩ := h; rw [TermOk]; trivial
+  | .const c, _, et, h => by simp only [liftTerm, Option.some.injEq] at h; subst h; rw [TermOk]; trivial
+  | .app f ts, hs, et, h => by
+    simp only [liftTerm, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨f', hf', ets, hets, rfl⟩ := h
+    rw [TermOk]
+    exact ⟨hs (f, ts.length) (by simp [Efc.Arity.termApps]) f' hf',
+      termsOk_lift' ts (fun q hq => hs q (by simp [Efc.Arity.termApps, hq])) hets⟩
+theorem termsOk_lift' {S : Sem V} : ∀ (ts : List Efc.Core.Term), (∀ q ∈ Efc.Arity.termsApps ts, ∀ f, u32 q.1 = some f → S.fdom f) →
+    ∀ {ets : eval.Terms V}, liftTerms ts = some ets → TermsOk S ets
+  | [], _, ets, h => by simp only [liftTerms, Option.some.injEq] at h; subst h; rw [TermsOk]; trivial
+  | t :: ts, hs, ets, h => by
+    simp only [liftTerms, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨et, het, ets', hets', rfl⟩ := h
+    rw [TermsOk]
+    exact ⟨termOk_lift t (fun q hq => hs q (by simp [Efc.Arity.termsApps, hq])) het,
+      termsOk_lift' ts (fun q hq => hs q (by simp [Efc.Arity.termsApps, hq])) hets'⟩
+end
+
+theorem mem_termsApps {q : ℕ × ℕ} : ∀ {ts : List Efc.Core.Term}, q ∈ Efc.Arity.termsApps ts → ∃ t ∈ ts, q ∈ Efc.Arity.termApps t
+  | [], h => by simp [Efc.Arity.termsApps] at h
+  | t :: ts, h => by
+    simp only [Efc.Arity.termsApps, List.mem_append] at h
+    rcases h with h | h
+    · exact ⟨t, .head _, h⟩
+    · obtain ⟨t', h1, h2⟩ := mem_termsApps h; exact ⟨t', .tail _ h1, h2⟩
+
+theorem termsOk_lift {S : Sem V} {ts : List Efc.Core.Term} {ets : eval.Terms V} (h : liftTerms ts = some ets)
+    (hs : FnsIn S ts) : TermsOk S ets :=
+  termsOk_lift' ts (fun q hq => by obtain ⟨t, ht, hq⟩ := mem_termsApps hq; exact hs t ht q hq) h
+
+theorem filterOk_lift {S : Sem V} : ∀ {f : Efc.Core.Filter} {f' : eval.Filter V}, liftFilter f = some f' →
+    FnsIn S (Efc.RunCheck.filterTerms f) → FilterOk S f'
+  | .tt, f', h, _ => by simp only [liftFilter, Option.some.injEq] at h; subst h; trivial
+  | .ff, f', h, _ => by simp only [liftFilter, Option.some.injEq] at h; subst h; trivial
+  | .pred p ts, f', h, hs => by
+    simp only [liftFilter, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨_, -, ets, hets, rfl⟩ := h
+    exact termsOk_lift hets hs
+  | .and a b, f', h, hs => by
+    simp only [liftFilter, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨_, ha, _, hb, rfl⟩ := h
+    exact ⟨filterOk_lift ha fun t ht => hs t (List.mem_append_left _ ht), filterOk_lift hb fun t ht => hs t (List.mem_append_right _ ht)⟩
+  | .or a b, f', h, hs => by
+    simp only [liftFilter, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨_, ha, _, hb, rfl⟩ := h
+    exact ⟨filterOk_lift ha fun t ht => hs t (List.mem_append_left _ ht), filterOk_lift hb fun t ht => hs t (List.mem_append_right _ ht)⟩
+  | .not a, f', h, hs => by
+    simp only [liftFilter, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨_, ha, rfl⟩ := h
+    have := filterOk_lift (f := a) ha hs
+    rw [FilterOk]; exact this
+
 /-- What the checks say of what a clause reads, for the clause of the engine. -/
-theorem readsOk_lift {table : ℕ → table.Table V R} {rels : List Efc.Core.Rel} {kinds : List (eval.Relation V R)}
+theorem readsOk_lift {S : Sem V} {table : ℕ → table.Table V R} {rels : List Efc.Core.Rel} {kinds : List (eval.Relation V R)}
     (hk : liftRels table rels = some kinds) {c : Efc.Core.Clause} {c' : eval.Clause V} (hc : liftClause c = some c')
-    (hg : Efc.Check.guardsRows rels c = true) {n : ℕ} (hn : ∀ p ∈ Efc.Check.clauseReads c, p < n) :
-    ReadsOk kinds n c' := by
-  refine ⟨fun κ hκ p args ha => ?_, fun p hp => ?_⟩
+    (hg : Efc.Check.guardsRows rels c = true) {n : ℕ} (hn : ∀ p ∈ Efc.Check.clauseReads c, p < n)
+    (hs : FnsIn S (Efc.RunCheck.filterTerms c.filter)) :
+    ReadsOk S kinds n c' := by
+  refine ⟨fun κ hκ p args ha => ?_, fun p hp => ?_, filterOk_lift (liftClause_some hc).2 hs⟩
   · obtain ⟨k, hkm, hkk⟩ := forall₂_mem_right (liftClause_some hc).1 hκ
     obtain ⟨a, ha', haa⟩ := forall₂_mem_right (liftList_some hkk) ha
     cases a with
@@ -312,7 +375,8 @@ theorem readsOk_lift {table : ℕ → table.Table V R} {rels : List Efc.Core.Rel
 /-- The clauses of a definition, lifted. -/
 theorem DefLift.clauses {d : Efc.Core.Def} {d' : engine.Def V} (h : DefLift d d') :
     ∀ c' ∈ defClauses d', ∃ c ∈ Efc.Check.defClauses d, liftClause c = some c' ∧
-      ∀ p ∈ Efc.Check.clauseReads c, p ∈ Efc.Check.defReads d := by
+      (∀ p ∈ Efc.Check.clauseReads c, p ∈ Efc.Check.defReads d) ∧
+      ∀ t ∈ Efc.RunCheck.filterTerms c.filter, t ∈ Efc.RunCheck.defTerms d := by
   intro c' hc'
   cases h with
   | @table p cols a r p' cols' a' r' _ _ ha hr =>
@@ -320,18 +384,21 @@ theorem DefLift.clauses {d : Efc.Core.Def} {d' : engine.Def V} (h : DefLift d d'
     | none =>
       simp only [liftOpt, Option.some.injEq] at hr; subst hr
       simp only [defClauses, List.mem_singleton] at hc'; subst hc'
-      exact ⟨a, by simp [Efc.Check.defClauses], ha, fun p hp => by simp [Efc.Check.defReads, hp]⟩
+      exact ⟨a, by simp [Efc.Check.defClauses], ha, fun p hp => by simp [Efc.Check.defReads, hp],
+        fun t ht => by simp [Efc.RunCheck.defTerms, ht]⟩
     | some r =>
       simp only [liftOpt, Option.map_eq_map, Option.map_eq_some_iff] at hr
       obtain ⟨c'', hc'', rfl⟩ := hr
       simp only [defClauses, List.mem_cons, List.not_mem_nil, or_false] at hc'
       rcases hc' with rfl | rfl
-      · exact ⟨a, by simp [Efc.Check.defClauses], ha, fun p hp => by simp [Efc.Check.defReads, hp]⟩
-      · exact ⟨r, by simp [Efc.Check.defClauses], hc'', fun p hp => by simp [Efc.Check.defReads, hp]⟩
+      · exact ⟨a, by simp [Efc.Check.defClauses], ha, fun p hp => by simp [Efc.Check.defReads, hp],
+        fun t ht => by simp [Efc.RunCheck.defTerms, ht]⟩
+      · exact ⟨r, by simp [Efc.Check.defClauses], hc'', fun p hp => by simp [Efc.Check.defReads, hp],
+        fun t ht => by simp [Efc.RunCheck.defTerms, ht]⟩
   | lagged _ _ _ _ hc | let_ _ _ hc | agg _ _ _ _ _ hc =>
     simp only [defClauses, List.mem_singleton] at hc'; subst hc'
     exact ⟨_, by simp only [Efc.Check.defClauses, List.mem_singleton], hc, fun p hp => by
-      simpa [Efc.Check.defReads] using hp⟩
+      simpa [Efc.Check.defReads] using hp, fun t ht => by simp [Efc.RunCheck.defTerms, ht]⟩
 
 theorem evalList_len {S : Sem V} {v : Val V} : ∀ {ts : List (Paper.Term S.voc)} {ds : List V},
     Paper.Term.evalList (Voc := S.voc) v ts = some ds → ds.length = ts.length
@@ -366,8 +433,8 @@ end
 theorem aggOk_lift {S : Sem V} {args : List Efc.Core.Term} {args' : eval.Terms V} {groups vars : List ℕ}
     {groups' vars' : alloc.vec.Vec U32} (hargs : liftTerms args = some args') (hg : liftList u32 groups = some groups')
     (hv : liftList u32 vars = some vars') (har : TermsArity (Terms.abs S args')) (h₁ : ∀ x ∈ groups, x ∈ vars)
-    (h₂ : ∀ x ∈ Efc.Check.termsVars args, x ∈ vars) : AggOk S vars'.val groups'.val args' := by
-  refine fun v h => ⟨fun x hx => h x ?_, evalList_def v _ har fun x hx => h x ?_⟩
+    (h₂ : ∀ x ∈ Efc.Check.termsVars args, x ∈ vars) (hs : FnsIn S args) : AggOk S vars'.val groups'.val args' := by
+  refine ⟨fun v h => ⟨fun x hx => h x ?_, evalList_def v _ har fun x hx => h x ?_⟩, termsOk_lift hargs hs⟩
   · obtain ⟨n, hn, hu⟩ := (u32s_mem hg x).1 hx
     exact (u32s_mem hv x).2 ⟨n, h₁ n hn, hu⟩
   · obtain ⟨n, hn, hu⟩ := terms_vars S hargs x hx
@@ -425,7 +492,10 @@ theorem good (hok : Efc.Check.ok l = true) (hA : AggArity S l)
     · rw [h2] at hka; cases hka
       obtain ⟨args, c₀, rfl, hc⟩ := liftRel_test h3
       exact ⟨args, c₀, h1, hc⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  -- the terms
+  have hDefT : ∀ d ∈ l.prog.defs, FnsIn S (Efc.RunCheck.defTerms d) := fun d hd t ht =>
+    hA.2.2.fns t (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_flatMap.2 ⟨d, hd, ht⟩))))
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- small
     show kinds.length ≤ 2 ^ 32; rw [hlen]; exact P.small.le
   · -- tests
@@ -450,21 +520,24 @@ theorem good (hok : Efc.Check.ok l = true) (hA : AggArity S l)
   · -- testReads
     intro p a c hp
     obtain ⟨args, c₀, h1, hc⟩ := htest (p, a.val, c) (testsOf_mem.2 ⟨a, rfl, hp⟩)
-    exact readsOk_lift hk hc (P.guardsTests _ _ _ h1) (P.ordered _ _ _ h1)
+    exact readsOk_lift hk hc (P.guardsTests _ _ _ h1) (P.ordered _ _ _ h1) fun t ht =>
+      hA.2.2.fns t (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
+        (List.mem_flatMap.2 ⟨_, List.mem_of_getElem? h1, ht⟩))))
   · -- defReads
     intro d hd c hc
     obtain ⟨d₀, h₀, hl⟩ := hdef d hd
-    obtain ⟨c₀, hc₀, hcl, hr⟩ := hl.clauses c hc
-    show ReadsOk kinds kinds.length c
+    obtain ⟨c₀, hc₀, hcl, hr, ht⟩ := hl.clauses c hc
+    show ReadsOk S kinds kinds.length c
     rw [hlen]
-    exact readsOk_lift hk hcl (P.guardsDefs d₀ h₀ c₀ hc₀) fun p hp => P.readsDefs d₀ h₀ p (hr p hp)
+    exact readsOk_lift hk hcl (P.guardsDefs d₀ h₀ c₀ hc₀) (fun p hp => P.readsDefs d₀ h₀ p (hr p hp)) fun t h => hDefT d₀ h₀ t (ht t h)
   · -- excReads
     intro cs hcs c hc
     obtain ⟨cs₀, h₀, hl⟩ := forall₂_mem_right (liftProgram_excuses hp) hcs
     obtain ⟨c₀, hc₀, hcl⟩ := forall₂_mem_right (liftList_some hl) hc
-    show ReadsOk kinds kinds.length c
+    show ReadsOk S kinds kinds.length c
     rw [hlen]
-    refine readsOk_lift hk hcl (P.guardsExcuses cs₀ h₀ c₀ hc₀) fun p hp => ?_
+    refine readsOk_lift hk hcl (P.guardsExcuses cs₀ h₀ c₀ hc₀) (fun p hp => ?_) fun t ht =>
+      hA.2.2.fns t (List.mem_append_right _ (List.mem_flatMap.2 ⟨cs₀, h₀, List.mem_flatMap.2 ⟨c₀, hc₀, ht⟩⟩))
     rcases P.excuseReads cs₀ h₀ c₀ hc₀ p hp with h | ⟨d, hd, _, rfl⟩
     · by_contra hlt
       simp [Efc.Check.isCheck, List.getElem?_eq_none (not_lt.1 hlt)] at h
@@ -515,9 +588,9 @@ theorem good (hok : Efc.Check.ok l = true) (hA : AggArity S l)
       simp only [Efc.Check.defOk, Bool.and_eq_true, decide_eq_true_eq] at hok
       obtain ⟨⟨⟨hw, hc⟩, hb⟩, hn⟩ := hok
       have har := hA.1 p f args groups vars c h₀ f' hf
-      refine ⟨?_, clauseOk_lift S hcl hc, bodyOk_lift S hv hcl hb hn, by rw [terms_length S hargs, har],
-        aggOk_lift hargs hg hv (hA.2 p f args groups vars c h₀ args' hargs) (P.aggVars p f args groups vars c h₀).1
-          (P.aggVars p f args groups vars c h₀).2⟩
+      refine ⟨?_, clauseOk_lift S hcl hc, bodyOk_lift S hv hcl hb hn, ⟨by rw [terms_length S hargs, har], hA.2.2.ops p f args groups vars c h₀ f' hf⟩,
+        aggOk_lift hargs hg hv (hA.2.1 p f args groups vars c h₀ args' hargs) (P.aggVars p f args groups vars c h₀).1
+          (P.aggVars p f args groups vars c h₀).2 fun t ht => hDefT _ h₀ t (by simp [Efc.RunCheck.defTerms, ht])⟩
       rw [har, ← (liftList_some hg).length_eq]
       simp only [Efc.Check.defName]
       split at hw
@@ -555,5 +628,19 @@ theorem good (hok : Efc.Check.ok l = true) (hA : AggArity S l)
     rw [(u32_some hl.name).1] at hjr
     exact P.later i d₀ hi₀ (by simpa [hl.lagged_iff] using hnl) j.val hjr d₀' hj₀
       (by simpa [hl'.lagged_iff] using hnl')
+  · -- checks
+    intro p f hp
+    replace hp : kinds[p.val]? = some (.Check f) := hp
+    rcases liftRels_get hk p.val with ⟨_, h2⟩ | ⟨r, k, h1, h2, h3⟩
+    · rw [h2] at hp; cases hp
+    · rw [h2] at hp; cases hp
+      cases r with
+      | rows => simp only [liftRel, Option.some.injEq] at h3; cases h3
+      | test => simp only [liftRel, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h3
+                obtain ⟨_, _, _, _, h3⟩ := h3; cases h3
+      | check n =>
+        simp only [liftRel, Option.map_eq_map, Option.map_eq_some_iff, eval.Relation.Check.injEq] at h3
+        obtain ⟨f', hf, rfl⟩ := h3
+        exact hA.2.2.tests p.val n h1 _ hf
 
 end EnfflashVerified

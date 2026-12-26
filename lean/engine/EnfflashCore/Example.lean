@@ -83,8 +83,8 @@ theorem isEvent (cells : R → List V) (t : Table V R) {p : U32} (h : p = 0#u32 
   rcases h with rfl | rfl <;> simp [defName]
 
 theorem readsOk (cells : R → List V) (t : Table V R) {p : U32} (h : p = 0#u32 ∨ p = 2#u32) :
-    ReadsOk (setup S cells t).kinds (setup S cells t).kinds.length (clause p) := by
-  refine ⟨fun κ hκ q args ha => ?_, fun q hq => hq.elim⟩
+    ReadsOk S (setup S cells t).kinds (setup S cells t).kinds.length (clause p) := by
+  refine ⟨fun κ hκ q args ha => ?_, fun q hq => hq.elim, trivial⟩
   have := creads_clause p q (.inl ⟨κ, hκ, args, ha⟩)
   subst this
   exact ⟨t, by rcases h with rfl | rfl <;> rfl⟩
@@ -100,7 +100,7 @@ theorem good (cells : R → List V) (t : Table V R) : Good (setup S cells t) := 
     intro q a c h
     rcases q with _ | _ | _ | q <;> simp [setup] at h
   refine ⟨by simp [setup], ?_, trivial, ?_, fun p a c h => absurd h (hno _ _ _), ?_, ?_, ?_, by simp [setup, prog],
-    ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_⟩
   · intro q a c
     exact ⟨fun h => by simp [setup] at h, fun ⟨a', _, h⟩ => absurd h (hno _ _ _)⟩
   · intro d hd
@@ -141,6 +141,10 @@ theorem good (cells : R → List V) (t : Table V R) : Good (setup S cells t) := 
     obtain ⟨rfl, rfl⟩ := hdef hi
     simp [setup, prog, defName] at hrs
     subst hrs; simp at hj
+  · intro p f h
+    obtain ⟨q, hq⟩ : ∃ q : ℕ, q = p.val := ⟨_, rfl⟩
+    rw [← hq] at h
+    rcases q with _ | _ | _ | q <;> simp [setup] at h
 
 theorem defs_eq (ty : Paper.Ty) : (prog' S ty).prog.defs =
     [(2#u32, .table none false 2#u32 [⟨0#u32, ty⟩] (some (0, 5)) (clause' S 0#u32) none)] := rfl
@@ -202,7 +206,7 @@ theorem programIs (cells : R → List V) (t : Table V R) (ty : Paper.Ty) :
     subst hs
     simp at hr
     subst hr
-    exact ⟨clauseOk S _, isEvent S cells t (Or.inr rfl), rfl, readsOk S cells t (.inr rfl), by simp [rule]⟩
+    exact ⟨clauseOk S _, isEvent S cells t (Or.inr rfl), rfl, ⟨trivial, trivial⟩, readsOk S cells t (.inr rfl), by simp [rule]⟩
 
 theorem windowsAre (cells : R → List V) (t : Table V R) :
     WindowsAre (setup S cells t) [(2#u32, 0#u64, some 5#u64)] := by

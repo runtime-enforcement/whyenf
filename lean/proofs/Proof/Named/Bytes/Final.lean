@@ -55,7 +55,7 @@ theorem compiles_checks {py : Option String} {fs : Bool} {sg : Sig} {f : Formula
   rw [hb] at hin
   simp only [Fragment.checks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hin
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, hsizes, -, -, -, hcalls, -, -, -, -, ⟨⟨hok, -⟩, -⟩, -⟩ := hin
+    -, hsizes, -, -, -, hcalls, -, -, -, -, -, ⟨⟨hok, -⟩, -⟩, -⟩ := hin
   exact ⟨hok, hsizes, hcalls⟩
 
 /-- The compiler gives the bytes of the program that it gave before, if they pass `checked`. -/
@@ -134,7 +134,7 @@ theorem op_columns {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {l 
   rw [hb] at hin
   simp only [Fragment.checks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hin
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, hfnok, -, -⟩ := hin
+    -, -, -, -, -, -, -, -, -, hfnok, -, -⟩ := hin
   have hP := fnParts hfnok
   have hlt := hP.aggs p k args groups vars b hd
   have e := List.getElem?_eq_getElem hlt

@@ -125,8 +125,12 @@ noncomputable def argsOf (S : Sem V) (cells : R → List V) (vars : List U32) (a
 
 /-- Where the variables of the body have values, the groups and the arguments of the aggregation have. -/
 def AggOk (S : Sem V) (vars groups : List U32) (args : eval.Terms V) : Prop :=
-  ∀ v : Val V, (∀ x ∈ vars, v x ≠ none) → (∀ x ∈ groups, v x ≠ none) ∧
-    Paper.Term.evalList (Voc := S.voc) v (Terms.abs S args) ≠ none
+  (∀ v : Val V, (∀ x ∈ vars, v x ≠ none) → (∀ x ∈ groups, v x ≠ none) ∧
+    Paper.Term.evalList (Voc := S.voc) v (Terms.abs S args) ≠ none) ∧ TermsOk S args
+
+/-- The operator takes as many values as there are arguments, and the program may use it. -/
+def OpOk (S : Sem V) (f : U32) (args : eval.Terms V) : Prop :=
+  (Terms.abs S args).length = (S.ι' f).1 ∧ S.odom f
 
 theorem rowVal_dom {vars : List U32} {cs : List V} (hl : vars.length ≤ cs.length) :
     ∀ x ∈ vars, rowVal vars cs x ≠ none := by
@@ -137,11 +141,11 @@ theorem rowVal_dom {vars : List U32} {cs : List V} (hl : vars.length ≤ cs.leng
 
 theorem AggOk.args {cells : R → List V} {vars groups : List U32} {args : eval.Terms V} (h : AggOk S vars groups args)
     {r : R} (hl : vars.length ≤ (cells r).length) : argsOf S cells vars args r ≠ none :=
-  (h _ (rowVal_dom hl)).2
+  (h.1 _ (rowVal_dom hl)).2
 
 theorem AggOk.key {cells : R → List V} {vars groups : List U32} {args : eval.Terms V} (h : AggOk S vars groups args)
     {r : R} (hl : vars.length ≤ (cells r).length) : keyOf cells vars groups r ≠ none :=
-  mapM_ne_none _ _ (h _ (rowVal_dom hl)).1
+  mapM_ne_none _ _ (h.1 _ (rowVal_dom hl)).1
 
 /-- `g` groups the arguments of the rows `L` by their keys. -/
 structure Grouped (cells : R → List V) (key args : R → Option (List V)) (L : List R)
@@ -239,7 +243,7 @@ theorem group_spec (hf : Lawful J funs S) (g : coll.Groups R (alloc.vec.Vec V)) 
   refine rgo hcs ?_
   refine (valuation_spec K vars hn cs (by rw [hcv]; exact hlen)).bind fun e he => ?_
   rw [hcv] at he
-  refine (terms_spec K hf e args _).bind ?_
+  refine (terms_spec K hf e args ha.2 _).bind ?_
   rintro ⟨b, vals⟩ hb
   cases b with
   | false => exact absurd (by unfold argsOf; rw [← he]; exact hb) (ha.args hlen)
@@ -429,10 +433,10 @@ include hR
 
 theorem aggregate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R)}
     {RI : Paper.Interpretation S.voc} (hrels : RelsOk cells rels.val RI) (f : U32)
-    (args : eval.Terms V) (hargs : (Terms.abs S args).length = (S.ι' f).1)
+    (args : eval.Terms V) (hargs : OpOk S f args)
     (groups vars : alloc.vec.Vec U32) (body : eval.Clause V)
     (hc : body.guards.val = [] → (Filter.abs S body.filter).fv = ∅)
-    (hb : BodyOk S vars.val body) (hr : ReadsOk rels.val rels.val.length body)
+    (hb : BodyOk S vars.val body) (hr : ReadsOk S rels.val rels.val.length body)
     (ha : AggOk S vars.val groups.val args) :
     Ret (engine.aggregate K I J rels funs f args groups vars body) fun out =>
       rowSet cells out.val = aggC RI f args groups.val body := by
@@ -522,7 +526,7 @@ theorem aggregate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V 
         have : some x.val ∈ p.2.map (fun x => some x.val) := List.mem_map.2 ⟨x, hx, rfl⟩
         rw [hg.vals p hp] at this
         obtain ⟨r, _, e⟩ := List.mem_map.1 this
-        exact (evalList_length _ _ _ e).trans hargs
+        exact (evalList_length _ _ _ e).trans hargs.1
       refine ⟨((p.2.attach.map fun x => fun i : Fin (S.ι' f).1 =>
         x.1.val[i.1]'(by rw [hlen x.1 x.2]; exact i.2) : List _) : Multiset _), ?_⟩
       rw [Multiset.map_coe, List.map_map]
@@ -567,7 +571,7 @@ theorem aggregate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V 
             unfold coll.Groups.next; exact dif_pos hlen) ?_
           obtain ⟨M, hM⟩ := hvals (k, xs) (hsub _ List.mem_cons_self)
           have hval : (alloc.vec.Vec.from xs hlen).val = xs := by simp
-          refine (hf.aggregate f _ M (by rw [hval]; exact hM)).bind fun res hres => ?_
+          refine (hf.aggregate f _ M hargs.2 (by rw [hval]; exact hM)).bind fun res hres => ?_
           refine (append_results_spec K I hR out k res).bind fun out' ho' => ret_ok.2
             ⟨⟨fun p hp => hsub p (by simp [hp]), fun row => ?_⟩, by simp⟩
           rw [hI, ho', or_assoc]

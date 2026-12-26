@@ -16,10 +16,10 @@ variable (M : Meaning V) (H : Host V) (l : Efc.Core.Loaded)
 /-- Every call of a function returns, with the value that `M` gives. -/
 structure Behaves (num : Numbers) : Prop where
   /-- A function gives its value (`None` on a wrong number of arguments). -/
-  call : ∀ f (args : Row V), H.calls.call H.funs f args =
+  call : ∀ f (args : Row V), num.dom.fn f.val → H.calls.call H.funs f args =
     .ok (if args.val.length = (num.fn f.val).2 then some (M.fn (num.fn f.val).1 args.val) else none)
   /-- A test holds if its comparison gives `1` on its two arguments. -/
-  check : ∀ f (args : Row V), ∃ b, H.calls.check H.funs f args = .ok b ∧
+  check : ∀ f (args : Row V), num.dom.test f.val → ∃ b, H.calls.check H.funs f args = .ok b ∧
     (b = true ↔ ∃ op x y, l.tests[f.val]? = some op ∧ args.val = [x, y] ∧ M.fn (opFn op) [x, y] = Vals.of (.int 1))
   /-- An aggregation, if it returns, gives the rows of its value, in any order. -/
   aggregate : ∀ f (rows : alloc.vec.Vec (Row V)) (X : Multiset (Fin (num.op f.val).1 → V)),
@@ -27,7 +27,7 @@ structure Behaves (num : Numbers) : Prop where
     ∀ out, H.calls.aggregate H.funs f rows = .ok out → ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔
       ∃ op, l.operators[f.val]? = some op ∧ ∃ w ∈ M.agg op _ (num.op f.val).2 X, r = List.ofFn w
   /-- An aggregation returns, or fails because a size is beyond 64 bits. -/
-  returns : ∀ f (rows : alloc.vec.Vec (Row V)), EnfflashCore.Ret (H.calls.aggregate H.funs f rows) fun _ => True
+  returns : ∀ f (rows : alloc.vec.Vec (Row V)), num.dom.op f.val → EnfflashCore.Ret (H.calls.aggregate H.funs f rows) fun _ => True
 
 variable (V) in
 /-- The statement for hosts whose calls all return. -/
@@ -55,11 +55,12 @@ def Enforces : Prop :=
       (s ≠ .stopped → ∀ i x, σ.seq.get? i = some x → σ'.seq.get? i = some x)
 
 /-- Such a host behaves as the present `Behaves` asks. -/
-theorem Behaves.weaken {M : Meaning V} {H : Host V} {l : Efc.Core.Loaded} {num : Numbers} (h : Behaves M H l num) :
+theorem Behaves.weaken {M : Meaning V} {H : Host V} {l : Efc.Core.Loaded} {num : Numbers} (h : Behaves M H l num)
+    (hD : num.dom = {}) :
     OnLoaded.Behaves M H l num where
-  call f args r hr := (Result.ok_injective ((h.call f args).symm.trans hr)).symm
+  call f args r hr := (Result.ok_injective ((h.call f args (by rw [hD]; trivial)).symm.trans hr)).symm
   check f args b hb := by
-    obtain ⟨b', h1, h2⟩ := h.check f args
+    obtain ⟨b', h1, h2⟩ := h.check f args (by rw [hD]; trivial)
     cases Result.ok_injective (h1.symm.trans hb); exact h2
   aggregate := h.aggregate
 
@@ -67,6 +68,8 @@ theorem Behaves.weaken {M : Meaning V} {H : Host V} {l : Efc.Core.Loaded} {num :
 theorem of_enforces (h : OnLoaded.Enforces V) : Enforces V := by
   intro py fs sg f l hc M hM hge hfl
   obtain ⟨E, hE, φ, h1, h2, num, h3, h4⟩ := h py fs sg f l hc M hM hge hfl
-  exact ⟨E, hE, φ, h1, h2, num, h3, fun H hH => h4 H hH.weaken⟩
+  exact ⟨E, hE, φ, h1, h2, { num with dom := {} }, ⟨h3.fn, h3.op, h3.opOf⟩, fun H hH =>
+    have w := hH.weaken rfl
+    h4 H ⟨w.call, w.check, w.aggregate⟩⟩
 
 end EnfflashVerified.Gen.OnLoaded.Ideal

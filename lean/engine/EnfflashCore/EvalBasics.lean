@@ -30,6 +30,10 @@ structure Sem (V : Type) where
   ωhat : (ω : U32) → Multiset (Fin (ι' ω).1 → V) → Finset (Fin (ι' ω).2 → V)
   /-- The rows that satisfy a test. -/
   test : U32 → Set (List V)
+  /-- The numbers of functions, tests and operators that a program may use: nothing is assumed of the others. -/
+  fdom : U32 → Prop := fun _ => True
+  tdom : U32 → Prop := fun _ => True
+  odom : U32 → Prop := fun _ => True
 
 /-- Names are numbers, and the domain is that of the values. -/
 @[reducible] def Sem.voc (S : Sem V) : Paper.Vocabulary where
@@ -183,11 +187,11 @@ theorem env_copy_spec (K : coll.Key V) (e : Env V) :
 
 /-- `funs` computes the functions, tests and aggregations of `S`. -/
 structure Lawful (I : coll.Functions F V) (funs : F) (S : Sem V) : Prop where
-  call : ∀ f (args : alloc.vec.Vec V), I.call funs f args =
+  call : ∀ f (args : alloc.vec.Vec V), S.fdom f → I.call funs f args =
     ok (do let a ← Paper.toVec (S.ιF f) args.val; pure (S.fhat f a))
-  check : ∀ f (args : alloc.vec.Vec V), I.check funs f args = ok (decide (args.val ∈ S.test f))
+  check : ∀ f (args : alloc.vec.Vec V), S.tdom f → I.check funs f args = ok (decide (args.val ∈ S.test f))
   /-- For rows of the right length. -/
-  aggregate : ∀ f (rows : alloc.vec.Vec (alloc.vec.Vec V)) (M : Multiset (Fin (S.ι' f).1 → V)),
+  aggregate : ∀ f (rows : alloc.vec.Vec (alloc.vec.Vec V)) (M : Multiset (Fin (S.ι' f).1 → V)), S.odom f →
     M.map some = ((rows.val.map fun r => Paper.toVec (S.ι' f).1 r.val : List _) : Multiset _) →
     Ret (I.aggregate funs f rows) fun out =>
       ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔ ∃ w ∈ S.ωhat f M, r = List.ofFn w
@@ -202,13 +206,24 @@ def Terms.abs (S : Sem V) : eval.Terms V → List (Paper.Term S.voc)
   | .Cons t ts => Term.abs S t :: Terms.abs S ts
 end
 
+mutual
+/-- The program may use the functions of the term. -/
+def TermOk (S : Sem V) : eval.Term V → Prop
+  | .Var _ => True
+  | .Const _ => True
+  | .App f ts => S.fdom f ∧ TermsOk S ts
+def TermsOk (S : Sem V) : eval.Terms V → Prop
+  | .Nil => True
+  | .Cons t ts => TermOk S t ∧ TermsOk S ts
+end
+
 section
 variable (K : coll.Key V) {I : coll.Functions F V} {funs : F} {S : Sem V}
   (hf : Lawful I funs S) (e : Env V)
 include hf
 
 mutual
-theorem term_spec (t : eval.Term V) :
+theorem term_spec (t : eval.Term V) (hd : TermOk S t) :
     Ret (eval.term K I funs e t) fun o => o = Paper.Term.eval (Voc := S.voc) (envVal e) (Term.abs S t) := by
   cases t with
   | Var x =>
@@ -224,13 +239,13 @@ theorem term_spec (t : eval.Term V) :
     exact rgo (x := c) rfl (ret_ok.2 (by simp [Term.abs, Paper.Term.eval]))
   | App f ts =>
     rw [eval.term]
-    refine (terms_spec ts (alloc.vec.Vec.new V)).bind ?_
+    refine (terms_spec ts (by rw [TermOk] at hd; exact hd.2) (alloc.vec.Vec.new V)).bind ?_
     rintro ⟨b, args⟩ hb
     simp only [Term.abs, Paper.Term.eval]
     refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
     · subst hbt
       obtain ⟨l, hl, ha⟩ := hb
-      rw [hf.call f args, hl]
+      rw [hf.call f args (by rw [TermOk] at hd; exact hd.1), hl]
       refine ret_ok.2 ?_
       have : args.val = l := by simpa using ha
       rw [this]; rfl
@@ -241,7 +256,7 @@ theorem term_spec (t : eval.Term V) :
       exact ret_ok.2 rfl
 termination_by structural t
 
-theorem terms_spec (ts : eval.Terms V) (out : alloc.vec.Vec V) :
+theorem terms_spec (ts : eval.Terms V) (hd : TermsOk S ts) (out : alloc.vec.Vec V) :
     Ret (eval.terms K I funs e ts out) fun x => match x.1 with
       | true => ∃ l, Paper.Term.evalList (Voc := S.voc) (envVal e) (Terms.abs S ts) = some l ∧
           x.2.val = out.val ++ l
@@ -252,14 +267,14 @@ theorem terms_spec (ts : eval.Terms V) (out : alloc.vec.Vec V) :
     exact ret_ok.2 ⟨[], rfl, by simp⟩
   | Cons t ts =>
     rw [eval.terms]
-    refine (term_spec t).bind ?_
+    refine (term_spec t (by rw [TermsOk] at hd; exact hd.1)).bind ?_
     rintro o rfl
     simp only [Terms.abs, Paper.Term.evalList]
     cases ht : Paper.Term.eval (Voc := S.voc) (envVal e) (Term.abs S t) with
     | none => exact ret_ok.2 rfl
     | some v =>
       refine (ret_push out v).bind fun out' ho => ?_
-      refine (terms_spec ts out').mono ?_
+      refine (terms_spec ts (by rw [TermsOk] at hd; exact hd.2) out').mono ?_
       rintro ⟨b, args⟩ hb
       cases b with
       | true =>

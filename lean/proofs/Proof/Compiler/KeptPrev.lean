@@ -12,8 +12,8 @@ open Paper Efc LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCor
 variable {V : Type} [Vals V]
 
 /-- The window of a lagged definition is that of its table. -/
-theorem lagWin_eq {a : ℕ} {b : Option ℕ} {a' : U64} {b' : Option U64} (h3 : u64 a = some a')
-    (h4 : liftOpt u64 b = some b') {w : Option (Int × Option Int)}
+theorem lagWin_eq {a : ℕ} {b : Option ℕ} {a' : U64} {b' : Option U64} (h3 : u64? a = some a')
+    (h4 : liftOpt u64? b = some b') {w : Option (Int × Option Int)}
     (hae : a = (w.getD (0, none)).1.toNat) (hbe : b = (w.getD (0, none)).2.map Int.toNat) :
     lagWin a' b' = winNat w := by
   have ha := u64_some h3

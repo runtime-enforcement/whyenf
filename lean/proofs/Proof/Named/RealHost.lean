@@ -27,24 +27,30 @@ noncomputable def idealHost (num : Numbers) : (Host V) where
   key := H.key
   rowKey := H.rowKey
   calls :=
-    { call := fun _ f args => .ok (if args.val.length = (num.fn f.val).2 then some (M.fn (num.fn f.val).1 args.val) else none)
-      check := fun _ f args => .ok (decide (∃ op x y, l.tests[f.val]? = some op ∧ args.val = [x, y] ∧ M.fn (opFn op) [x, y] = Vals.of (.int 1)))
-      aggregate := fun x f rows => if h : ∃ out, H.calls.aggregate x f rows = .ok out then .ok h.choose
-        else .fail .maximumSizeExceeded }
+    { call := fun x f args => if num.dom.fn f.val then
+        .ok (if args.val.length = (num.fn f.val).2 then some (M.fn (num.fn f.val).1 args.val) else none) else H.calls.call x f args
+      check := fun x f args => if num.dom.test f.val then
+        .ok (decide (∃ op x y, l.tests[f.val]? = some op ∧ args.val = [x, y] ∧ M.fn (opFn op) [x, y] = Vals.of (.int 1))) else H.calls.check x f args
+      aggregate := fun x f rows => if num.dom.op f.val then if h : ∃ out, H.calls.aggregate x f rows = .ok out then .ok h.choose
+        else .fail .maximumSizeExceeded else H.calls.aggregate x f rows }
 
 /-- **An ideal host exists for every real one.** -/
 theorem idealHost_behaves {num : Numbers} (h : Behaves M H l num) : Ideal.Behaves M (idealHost M H l num) l num where
-  call _ _ := rfl
-  check _ _ := ⟨_, rfl, decide_eq_true_iff⟩
+  call _ _ hd := if_pos hd
+  check _ _ hd := ⟨_, if_pos hd, decide_eq_true_iff⟩
   aggregate f rows X hX out ho := by
-    change (if h : ∃ out, H.calls.aggregate H.funs f rows = .ok out then Result.ok h.choose
-      else .fail .maximumSizeExceeded) = _ at ho
+    change (if num.dom.op f.val then if h : ∃ out, H.calls.aggregate H.funs f rows = .ok out then Result.ok h.choose
+      else .fail .maximumSizeExceeded else H.calls.aggregate H.funs f rows) = _ at ho
+    split at ho
+    swap
+    · exact h.aggregate f rows X hX _ ho
     split at ho
     · rename_i hx; cases Result.ok_injective ho; exact h.aggregate f rows X hX _ hx.choose_spec
     · simp at ho
-  returns f rows := by
-    show Ret (if h : ∃ out, H.calls.aggregate H.funs f rows = .ok out then Result.ok h.choose
-      else .fail .maximumSizeExceeded) _
+  returns f rows hd := by
+    show Ret (if num.dom.op f.val then if h : ∃ out, H.calls.aggregate H.funs f rows = .ok out then Result.ok h.choose
+      else .fail .maximumSizeExceeded else H.calls.aggregate H.funs f rows) _
+    rw [if_pos hd]
     split
     · exact ret_ok.2 trivial
     · exact ret_fail
@@ -56,11 +62,21 @@ def CallsLe {F : Type} (I J : coll.Functions F V) (funs : F) : Prop :=
   (∀ f a r, I.aggregate funs f a = .ok r → J.aggregate funs f a = .ok r)
 
 theorem idealHost_le {num : Numbers} (h : Behaves M H l num) : CallsLe H.calls (idealHost M H l num).calls H.funs :=
-  ⟨fun f a r hr => congrArg Result.ok (h.call f a r hr).symm,
-   fun f a r hr => congrArg Result.ok (Bool.eq_iff_iff.2 (decide_eq_true_iff.trans (h.check f a r hr).symm)),
+  ⟨fun f a r hr => by
+     by_cases hd : num.dom.fn f.val
+     · exact (if_pos hd).trans (congrArg Result.ok (h.call f a r hr).symm)
+     · exact (if_neg hd).trans hr,
    fun f a r hr => by
-     show (if h : ∃ out, H.calls.aggregate H.funs f a = .ok out then Result.ok h.choose
-       else .fail .maximumSizeExceeded) = _
+     by_cases hd : num.dom.test f.val
+     · exact (if_pos hd).trans (congrArg Result.ok (Bool.eq_iff_iff.2 (decide_eq_true_iff.trans (h.check f a r hr).symm)))
+     · exact (if_neg hd).trans hr,
+   fun f a r hr => by
+     show (if num.dom.op f.val then if h : ∃ out, H.calls.aggregate H.funs f a = .ok out then Result.ok h.choose
+       else .fail .maximumSizeExceeded else H.calls.aggregate H.funs f a) = _
+     by_cases hd : num.dom.op f.val
+     swap
+     · rw [if_neg hd]; exact hr
+     rw [if_pos hd]
      have hx : ∃ out, H.calls.aggregate H.funs f a = .ok out := ⟨r, hr⟩
      rw [dif_pos hx]
      exact congrArg Result.ok (Result.ok_injective (hx.choose_spec.symm.trans hr))⟩

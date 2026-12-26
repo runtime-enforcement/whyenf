@@ -41,7 +41,7 @@ def DefOk (S : Sem V) (n : ℕ) : engine.Def V → Prop
   | .Lagged _ cols _ _ a => cols.val.length = n ∧ ClauseOk S a
   | .Let _ cols c => cols.val.length = n ∧ ClauseOk S c
   | .Agg _ f args groups vars c => groups.val.length + (S.ι' f).2 = n ∧ ClauseOk S c ∧
-      BodyOk S vars.val c ∧ (Terms.abs S args).length = (S.ι' f).1 ∧ AggOk S vars.val groups.val args
+      BodyOk S vars.val c ∧ OpOk S f args ∧ AggOk S vars.val groups.val args
 
 /-- The clauses of a definition. -/
 def defClauses : engine.Def V → List (eval.Clause V)
@@ -367,7 +367,7 @@ theorem evaluate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R
     {RI : Paper.Interpretation S.voc} (hrels : RelsOk cells rels.val RI) (d : engine.Def V)
     {t : Table V R} (ht : rels.val[(defName d).val]? = some (.Rows t))
     {win : ℕ × ℕ∞} {τ : ℕ} {X : Set (ℕ × List V)} (hd : DefOk S t.width.val d)
-    (hrd : ∀ c ∈ defClauses d, ReadsOk rels.val rels.val.length c)
+    (hrd : ∀ c ∈ defClauses d, ReadsOk S rels.val rels.val.length c)
     (h : Held cells win τ X d t) (hl : ¬ ∃ p xs a b c, d = .Lagged p xs a b c) :
     Ret (engine.evaluate K I J rels funs d) fun x => ∃ t',
       x.2.val = rels.val.set (defName d).val (.Rows t') ∧ Fresh cells win τ X RI x.1 d t' ∧

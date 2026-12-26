@@ -32,7 +32,7 @@ theorem part_ideal {ρ : Trace (voc M E).toSignature} {ρN : Trace S.voc.toSigna
   have hrun : ∀ k st, (EnfflashVerified.enforcer X Cau Sup).run ρN k = some st → st.1.isSome := fun k st h => by
     obtain ⟨s, σ, h'⟩ := hall k; rw [h'] at h; cases h; rfl
   obtain ⟨xs, σN, hk⟩ := hall j
-  obtain ⟨σ, hrσ, h⟩ := run_ideal (rd := rd) (inN := inN) (P := fun _ => True) X Cau Sup hCau hSup hnd (fun _ _ => trivial) hρ hN
+  obtain ⟨σ, hrσ, h⟩ := run_ideal (rd := rd) (inN := inN) (P := fun _ => True) X Cau Sup hCau hSup hnd (fun _ _ _ _ => trivial) hρ hN
     (fun _ _ _ => trivial) hrun j _ hk
   dsimp only at hrσ h
   have hlen := h.len
@@ -62,7 +62,7 @@ theorem part_ideal {ρ : Trace (voc M E).toSignature} {ρN : Trace S.voc.toSigna
       obtain ⟨σ1, h1, h2⟩ := h.snoc (D := (ρ.D j \ (visible M E l (Suppressable M E sg) N).1) ∪ (visible M E l (Causable M E sg) C).1) hs1
         ((hfρ.subset Set.sdiff_subset).union (visible_finite hfC))
         (dr_mu hnd (hCau C hin.1) (hSup N hin.2) hin.1 hin.2 (hND j)) (fun _ _ => trivial)
-      obtain ⟨σ', h3, h4⟩ := proLoop_ideal (inN := inN) X Cau Sup hCau hnd (fun _ _ => trivial) (j + 1) _ xs' σ1 σN1 stN h2 hr hs
+      obtain ⟨σ', h3, h4⟩ := proLoop_ideal (inN := inN) X Cau Sup hCau hnd (fun _ _ _ _ => trivial) (j + 1) _ xs' σ1 σN1 stN h2 hr hs
       refine ⟨(stN.1.map (·, j + 1), σ'), ?_, h4.len⟩
       have hm' : mu1 (ideal M E sg l inN X Cau Sup) (ρ.τ j) (ρ.D j) (some (xs, j), σ) = some (some (xs', j + 1), σ1) := by
         simp only [mu1, ideal, hlen, ← hNi j, hmu, if_pos hin]

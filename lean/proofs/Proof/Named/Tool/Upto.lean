@@ -59,10 +59,14 @@ def Meaning.Geq63 (M : Meaning V) : Prop :=
 /-- **What holds of the runs of the tool on the first `C` entries.** -/
 def RunsUpto (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Sig) (c : Core.Compiled) (inp : ℕ → Entry V) (C : ℕ)
     (σ' : Trace (voc M E).toSignature) : Prop :=
+  -- it starts
+  (∀ log, ∃ e, start H c log = .ok e) ∧ Known M E sg c inp σ' ∧
   ∀ (log : Bool) (stops : ℕ → ℕ) n,
-    (∀ d, turns H c log stops inp n = .ok d → d.begun ≤ C → Correct M E sg c inp σ' d ∧
-      (Quiet d.enf → d.outs.map stamp = (List.range d.begun).flatMap (due inp))) ∧
-    ∀ errs s, Reports H errs → turns H c log stops inp n = .error s →
+    (∀ d, turns H c log stops inp n = .ok d → d.begun ≤ C → Correct M E sg c inp σ' d ∧ d.begun < 2 ^ 63 ∧
+      (Quiet d.enf → d.outs.map stamp = (List.range d.begun).flatMap (due inp) ∧
+        -- to stop and resume here fails only for a size
+        ∀ k s, resumes H c log k d.enf = .error s → ∃ e, EnfflashCore.Stop e ∧ s = .failed (some e))) ∧
+    ∀ errs s, Reports H (Dom.ofC c) errs → turns H c log stops inp n = .error s →
       (∀ m < n, ∀ d, turns H c log stops inp m = .ok d → Quiet d.enf → d.begun ≠ C) →
         StopOk sg c inp s ∨ ∃ e ∈ errs, s = .failed (some e)
 
@@ -78,7 +82,7 @@ theorem enforces_upto {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} 
   obtain ⟨E, hE, φ, hφ, hcl, num, hnum, h⟩ := tool_ready hcompc hM hfloat
   refine ⟨E, hE, φ, hφ, hcl, num, hnum, fun H hB hH inp hinp C T hT hC => ?_⟩
   let P : Ext.Place → Prop := fun n => n.2.1 < 2 ^ 63 ∧ (n.1 = true ∨ n.2.2 ≤ T)
-  obtain ⟨l, num', G, X, Cau, Sup, W, ds, tp, ts, otp, hB', hS, hstart, ρN, hN, h⟩ :=
+  obtain ⟨l, num', G, X, Cau, Sup, W, ds, tp, ts, otp, hdom, hB', hS, hstart, hstarts, ρN, hN, h⟩ :=
     h H hB hH inp hinp (lateTp T) P (fun n hn => by
       unfold lateTp; rw [if_pos hn.2, if_pos hn.1])
   have hP : ∀ b len t', len < 2 ^ 63 → (b = true ∨ t' ≤ T) → P (b, len, t') := fun _ _ _ h1 h2 => ⟨h1, h2⟩
@@ -166,11 +170,15 @@ theorem enforces_upto {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} 
       split_ifs at hab with hb'
       · have := hge 0 b (by norm_num) hb' hab; omega
       · have := hge 0 1 (by norm_num) (by norm_num) hab; omega
-  obtain ⟨σ', hsat, hrun, hpre⟩ := h hTP
-  refine ⟨σ', hsat, fun log stops n => ⟨fun d hd hdC => ?_, fun errs s hrep hs hC' => ?_⟩⟩
+  obtain ⟨σ', hsat, hknown, hrun, hpre⟩ := h hTP
+  refine ⟨σ', hsat, hstarts, hknown, fun log stops n => ⟨fun d hd hdC => ?_, fun errs s hrep hs hC' => ?_⟩⟩
   · obtain ⟨xs, σ, t₀, τ, hI⟩ := hreal hrun log stops n d hd hdC
-    exact ⟨hI.correct hrun hpre, hI.stamps⟩
-  · rcases real_upto rfl (funsLe_reports hB' hrep) (hend hrun log stops) n with h1 | ⟨why, h1, ⟨e, he, rfl⟩ | ⟨h2, -⟩⟩ | ⟨m, hm, d1, h1, hq, hC1⟩
+    refine ⟨hI.correct hrun hpre, by have := hI.received; scalar_tac, fun hq => ⟨hI.stamps hq, fun k s hs => ?_⟩⟩
+    rcases resumes_inv (hres log) k hI (hI.idle hq) with ⟨enf', h1, -⟩ | ⟨e, he, h1⟩
+    · rw [resumes_ideal, hs] at h1; cases h1
+    · rw [resumes_ideal, hs] at h1; cases h1; exact ⟨e, he, rfl⟩
+  · rw [← hdom] at hrep
+    rcases real_upto rfl (funsLe_reports hB' hrep) (hend hrun log stops) n with h1 | ⟨why, h1, ⟨e, he, rfl⟩ | ⟨h2, -⟩⟩ | ⟨m, hm, d1, h1, hq, hC1⟩
     · rcases hideal hrun log stops n with ⟨d', xs, σ, t₀, τ, hd', -⟩ | ⟨s', hs', hok⟩ | ⟨m, hm, d', hd', hC2⟩
       · cases (h1.symm.trans hs).symm.trans hd'
       · cases (h1.symm.trans hs).symm.trans hs'; exact .inl hok

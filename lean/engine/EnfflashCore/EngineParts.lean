@@ -98,7 +98,7 @@ theorem push_row_spec (out : alloc.vec.Vec R) (o : Option (alloc.vec.Vec V)) :
 
 theorem rows_of_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R)}
     {RI : Paper.Interpretation S.voc} (hrels : RelsOk cells rels.val RI) (c : eval.Clause V)
-    (hc : c.guards.val = [] → (Filter.abs S c.filter).fv = ∅) (hr : ReadsOk rels.val rels.val.length c) (xs : alloc.vec.Vec U32) :
+    (hc : c.guards.val = [] → (Filter.abs S c.filter).fv = ∅) (hr : ReadsOk S rels.val rels.val.length c) (xs : alloc.vec.Vec U32) :
     Ret (engine.rows_of K I J rels funs c xs) fun out =>
       rowSet cells out.val = rowsC RI c xs.val := by
   unfold engine.rows_of
