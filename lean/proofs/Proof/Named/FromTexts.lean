@@ -58,7 +58,7 @@ variable (M : Meaning) (E : Finset (String × ℕ)) (H : Host) (sg : Efc.Sig) (l
     the number `n` of time-points output so far. -/
 def input (n : ℕ) (evs : List (Event (voc M E).toSignature)) : Result (alloc.vec.Vec (U32 × Row)) := do
   let xs := evs.filterMap fun ev => (EnfflashVerified.number l ev.e.1.1).map (·, ev.args)
-  let rs ← rows H.row (xs ++ EnfflashVerified.outTpEv l n)
+  let rs ← EnfflashVerified.rows H.row (xs ++ EnfflashVerified.outTpEv l n)
   vecOf rs
 
 /-- `react` and `act` of the engine, at time `τ`, after `n` time-points of the output. -/

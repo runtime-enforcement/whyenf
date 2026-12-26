@@ -145,11 +145,11 @@ def SameOutputs (xs ys : List (ℕ × enforcer.Out Row)) : Prop :=
   List.Forall₂ (fun x y => stamp x = stamp y ∧ x.2.inserted = y.2.inserted ∧
     x.2.cause.val.Perm y.2.cause.val ∧ x.2.suppress.val.Perm y.2.suppress.val) xs ys
 
-/-- **What holds of all runs of the tool** on the log `inp`, for the policy `φ`. -/
-def Runs (inp : ℕ → Entry) (φ : UFormula (voc M E)) : Prop :=
-  -- one trace that satisfies `φ` at every time-point, with or without `--label` (`log`), for all ways to stop and resume
-  -- the tool (`stops m` times before entry `m`), and for all moments `n` of the run
-  ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧ ∀ (log : Bool) (stops : ℕ → ℕ) n,
+/-- **What holds of all runs of the tool** on the log `inp`, whose output is `σ'`: -/
+def Runs (inp : ℕ → Entry) (σ' : Trace (voc M E).toSignature) : Prop :=
+  -- with or without `--label` (`log`), for all ways to stop and resume the tool (`stops m` times before entry `m`), and
+  -- for all moments `n` of the run
+  ∀ (log : Bool) (stops : ℕ → ℕ) n,
     -- while the tool runs, its output is correct
     (∀ d, turns H c log stops inp n = .ok d → Correct M E sg c inp σ' d) ∧
     -- and it is that of the tool without `--label` that is never stopped, while this one runs too
@@ -184,7 +184,8 @@ def Enforces : Prop :=
   ∀ H : Host, Behaves M H c num →
   -- every infinite log in which time passes every bound at some entry other than `tick()`
   ∀ inp : ℕ → Entry, (∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) →
-  Runs M E H sg c inp φ
+  -- one trace that satisfies `φ` at every time-point, and that all runs of the tool give
+  ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧ Runs M E H sg c inp σ'
 
 end Named
 

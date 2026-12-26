@@ -4,10 +4,7 @@
   with the real functions differs only once a function goes wrong (`turns_real`). A resumed enforcer is at the same place
   (`resume_ok`), so stopping changes no output, and neither do the notes for `--label` (`turns_same`).
 -/
-import Proof.Named.Tool.Setup
-import Proof.Named.Tool.Real
-import Proof.Named.Tool.Twin
-import Proof.Named.Tool.Resume
+import Proof.Named.Tool.Runs
 import Proof.Named.Bytes.Final
 
 namespace EnfflashVerified.Named
@@ -257,52 +254,8 @@ theorem enforces : Enforces := by
       tp := htp
       ts := hts
       otp := hotp }
-  have hres := fun log => @resume_ok _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ inp hinp hS (hstart log) hfloat
-  have hT := fun log stops => turns_inv hS (hinp := hinp) (hstart log) hrun (hres log) stops
-  have hend : ∀ log stops n, turns H' (Encode.compiled sg o.l) log stops inp n ≠ .error (.failed none) := by
-    intro log stops n h
-    rcases hT log stops n with ⟨d, _, _, _, _, hd, -⟩ | ⟨s, hs, hok⟩
-    · rw [h] at hd; cases hd
-    · rw [h] at hs; cases hs; obtain ⟨e, -, he⟩ := hok; cases he
-  -- what the real tool does while it runs or when it refuses, the one with the ideal host does
-  have hreal : ∀ log stops n, turns H (Encode.compiled sg o.l) log stops inp n = turns H' (Encode.compiled sg o.l) log stops inp n ∨
-      ∃ why, turns H (Encode.compiled sg o.l) log stops inp n = .error (.failed why) := fun log stops n => by
-    rcases turns_real rfl (funsLe_any hB') stops (hend log stops) n with h | ⟨why, h, -⟩
-    · exact .inl h
-    · exact .inr ⟨why, h⟩
-  have hok : ∀ log stops n d, turns H (Encode.compiled sg o.l) log stops inp n = .ok d → turns H' (Encode.compiled sg o.l) log stops inp n = .ok d := by
-    intro log stops n d hd
-    rcases hreal log stops n with h | ⟨_, h⟩
-    · exact h.symm.trans hd
-    · cases hd.symm.trans h
-  refine ⟨σ', fun i => ⟨hσ', ?_⟩, fun log stops n => ⟨fun d hd => ?_, fun d d' hd hd' => ?_, fun m r hr => ?_, fun hr => ?_, fun errs why hrep hw => ?_⟩⟩
-  · refine (rf_sat hRF hSR Val.empty Val.empty (fun _ _ => rfl) i).2 ?_
-    exact (hlink hfloat φ' φ0 hφ' hφ0 σo.toStr Val.empty i).2 (hsat0 i).2
-  · rcases hT log stops n with ⟨d', xs, σ, _, _, hd', hI⟩ | ⟨s, hs, -⟩
-    · cases (hok _ _ _ _ hd).symm.trans hd'
-      exact hI.correct hrun hpre
-    · cases (hok _ _ _ _ hd).symm.trans hs
-  · have h := turns_same hS (hinp := hinp) (hres log) (hres false) (hstart log) (hstart false) hrun stops (fun _ => 0) n d d' (hok _ _ _ _ hd) (hok _ _ _ _ hd')
-    exact ⟨h.begun, h.outs⟩
-  · rcases hreal log stops n with h | ⟨_, h⟩
-    · rcases hT log stops n with ⟨d', _, _, _, _, hd', -⟩ | ⟨s, hs, hok⟩
-      · cases hr.symm.trans (h.trans hd')
-      · cases hr.symm.trans (h.trans hs); exact hok
-    · cases hr.symm.trans h
-  · rcases hreal log stops n with h | ⟨_, h⟩
-    · rcases hT log stops n with ⟨d', _, _, _, _, hd', -⟩ | ⟨s, hs, hok⟩
-      · cases hr.symm.trans (h.trans hd')
-      · cases hr.symm.trans (h.trans hs); exact hok
-    · cases hr.symm.trans h
-  · rcases turns_real rfl (funsLe_reports hB' hrep) stops (hend log stops) n with h | ⟨_, h, h' | ⟨h', -⟩⟩
-    · rcases hT log stops n with ⟨d', _, _, _, _, hd', -⟩ | ⟨s, hs, hok⟩
-      · cases hw.symm.trans (h.trans hd')
-      · cases hw.symm.trans (h.trans hs)
-        obtain ⟨e, he, rfl⟩ := hok
-        refine ⟨e, rfl, .inr ?_⟩
-        cases e <;> first | exact .inl rfl | exact .inr rfl | exact he.elim
-    · cases hw.symm.trans h
-      obtain ⟨e, he, rfl⟩ := h'; exact ⟨e, rfl, .inl he⟩
-    · exact h'.elim
+  refine ⟨σ', fun i => ⟨hσ', ?_⟩, runs_of hB' hS hstart hfloat hinp hrun hpre⟩
+  refine (rf_sat hRF hSR Val.empty Val.empty (fun _ _ => rfl) i).2 ?_
+  exact (hlink hfloat φ' φ0 hφ' hφ0 σo.toStr Val.empty i).2 (hsat0 i).2
 
 end EnfflashVerified.Named

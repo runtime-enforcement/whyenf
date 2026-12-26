@@ -3,11 +3,16 @@
 To read the theorems, open the root folder of the repository in VS Code and start with `../Theorems.lean`: it states
 the main theorems in full, `Enforces` first, and proves each by the existing theorem.
 
-These nine files hold the statement of the main theorem, `Enforces`, and the definitions it needs; the proof is in
-`../proofs/Proof/Named/Tool/Final.lean`. `../check-trusted.sh` checks that nothing is missing or unused, and prints the
-line counts below (without blank lines, imports, `open` and `namespace` lines and file headers; other comments count).
+These files hold the statements of the two main theorems and the definitions they need:
 
-## What the theorem says
+- **`Enforces`** (`Enforces.lean`), for policies; the proof is in `../proofs/Proof/Named/Tool/Final.lean`;
+- **`RunsEF`** (`RunsEF.lean`), for `.ef` programs (`--program`); the proof is in `../proofs/Proof/Named/EfFinal.lean`.
+
+"Reading order" below says which files to read for which. `../check-trusted.sh` checks that nothing is missing or
+unused, and prints the line counts below (without blank lines, imports, `open` and `namespace` lines and file headers;
+other comments count).
+
+## What the theorem for policies says (`Enforces`)
 
 Take a policy that the compiler accepts, and any infinite log in which time passes every bound (at entries other than
 `tick()` alone). Then there is an infinite trace that satisfies the policy at every time-point, and at any moment of
@@ -35,7 +40,23 @@ holds whatever they accept. The compiler gives the program as two blocks of byte
 starts from what the Rust functions of `enfflash/core/src/load.rs` read from these bytes, and the theorem also says that
 the names, functions, comparisons, aggregation operators and events in the second block are the compiler's (`Same`).
 
+## What the theorem for `.ef` programs says (`RunsEF`)
+
+Take a program that the tool accepts, and a log as above. Then the output of the tool is at any moment a beginning of the
+output of Algorithm 1 of the paper (`Algorithm1.lean`), where `μ` and `ν` are those of Algorithm 2 for the program
+(`EF.lean`), on the log without the entries that are `tick()` alone. Algorithm 1 never fails on it, and its `fixpoint`
+sections end. When the tool stops, stopping and resuming, and `--label` are as above: both theorems use `Runs`.
+
+It says that the tool runs the program as written, not that the program enforces some policy.
+
+"The tool accepts" is `Efc.EfLoad.Loads` (`../compiler/Efc/EfLoad.lean`), the entry to the loader as `Efc.Compiles` is
+the entry to the compiler; its checks need not be read. The theorem starts from the program as the reader gives it
+(`Source.lean`). That the reader (`ReadEF.lean`) reads the text as its author means it is trusted. `EF.lean` lists at its
+beginning where it differs from the paper.
+
 ## Limits, the most important first
+
+They are those of both theorems, except that 4 with `NEXT` and `PREV` is about policies.
 
 1. **Functions give the values of `M`, or report an error** (`Behaves`). Not covered are runs with:
    - **`SUM`, `AVG` and `STD`** in floating-point numbers, for `STD` also of integers, if the result depends on the order
@@ -69,26 +90,38 @@ the names, functions, comparisons, aggregation operators and events in the secon
 
 ## Reading order
 
-Start with `Enforces` at the end of `Enforces.lean` and follow the names back. If you know MFOTL, begin with `Policy.lean`.
+For policies, start with `Enforces` at the end of `Enforces.lean` and follow the names back. If you know MFOTL, begin
+with `Policy.lean`. For `.ef` programs, start with `RunsEF` at the end of `RunsEF.lean`. It needs its four files, all
+of `Traces.lean` and `Enforces.lean` (but not `Enforces` itself), the files under "For both" below, and of the others
+only: the signature (`Syntax.lean`, without the formulas), `Meaning`, `voc` and `opFn` (`Policy.lean`), and the terms
+and vocabularies (`MFOTL.lean`); no formula and no `satTr`. To judge how the text of a program is read, read
+`ReadEF.lean` too.
 
 | file | lines | |
 |---|---|---|
-| **What the theorem claims** | **530** | |
+| **For policies: what the theorem claims** | **531** | |
 | `Traces.lean` | 40 | events, traces |
 | `MFOTL.lean` | 137 | the logic: formulas, and when a trace satisfies them |
 | `Syntax.lean` | 122 | the policy's syntax tree, and the signature |
 | `Policy.lean` | 93 | which formula a policy stands for |
-| `Enforces.lean` | 138 | what is assumed of the functions; the log; the output; the statement |
-| **How the tool is described** | **370** | written by hand to match the Rust code |
+| `Enforces.lean` | 139 | what is assumed of the functions; the log; the output; the statement |
+| **For both: how the tool is described** | **370** | written by hand to match the Rust code |
 | `Program.lean` | 37 | what the compiler gives: the program as bytes, and what its numbers stand for |
 | `Engine.lean` | 135 | what the tool reads from the bytes, and its loop, with stopping and resuming |
 | `CollectionTypes.lean`, `Collections.lean` | 198 | what the Rust collections do |
+| **For `.ef` programs, besides these** | **261** | |
+| `Source.lean` | 34 | the program's syntax tree |
+| `EF.lean` | 138 | Algorithm 2: what a program does at a time-point (`μ`, `ν`) |
+| `Algorithm1.lean` | 47 | Algorithm 1: the loop over the log |
+| `RunsEF.lean` | 42 | the signature of a program; the statement |
+| **For `.ef` programs, in no statement** | **233** | |
+| `ReadEF.lean` | 233 | the reader: from the text of a file to its syntax tree |
 
-Total: 900 lines. The statement also names the enforcer that Aeneas translates from Rust
-(`../engine/EnfflashCore/Extracted/`): about 80 lines of its types are worth reading (`coll.Key`, `Tuple`, `Functions`,
-the types of `load`, `save.Inspect` and `save.View`, `engine.Engine`, and of `enforcer`: `Event`, `Refusal`, `Out`,
-`Enforcer`); its functions are not. Nor is what the compiler writes into the two blocks (`../compiler/Efc/Encode.lean`):
-if it were wrong, the proof would fail.
+Total: 901 lines for policies, 261 more for `.ef` programs, and 233 for their reader. The statements also name the
+enforcer that Aeneas translates from Rust (`../engine/EnfflashCore/Extracted/`): about 80 lines of its types are worth
+reading (`coll.Key`, `Tuple`, `Functions`, the types of `load`, `save.Inspect` and `save.View`, `engine.Engine`, and
+of `enforcer`: `Event`, `Refusal`, `Out`, `Enforcer`); its functions are not. Nor is what the compiler writes into the
+two blocks (`../compiler/Efc/Encode.lean`): if it were wrong, the proof would fail.
 
 ## Trusted code outside this folder
 
@@ -96,12 +129,12 @@ if it were wrong, the proof would fail.
   `Formula.lean`), and the Python text of the functions, 110 (in `Compile.lean`, "Declarations"). Also that
   `compileExport` (`Export.lean`) runs `compileWith`, which `Compiles` is about, and that `compileBytes` (`FFI.lean`)
   puts the two blocks unchanged, each after its length, into what the tool gets.
-- **Rust and C, 1824 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 266; the end
+- **Rust and C, 1864 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 266; the end
   of `core/src/engine.rs` (from line 928) 11, and `finish_step` in `core/src/enforcer.rs` 9 (the steps after a finite
-  log); in `src/` `functions.rs` 374, `lean_ffi.rs` 132, `core_engine.rs` 197, `main.rs` 181, `ast.rs` 110,
+  log); in `src/` `functions.rs` 380, `lean_ffi.rs` 137, `core_engine.rs` 197, `main.rs` 206, `ast.rs` 110,
   `core_state.rs` 72, `output.rs` 104, `fast_log.rs` 77, `log_parser.lalrpop` 72, `labels.rs` 107, `names.rs` 39,
   `stop.rs` 11;
-  `lean/shim.c` 29, `build.rs` 31 (of these, about 20 lines are `--complexity`, an estimate that no theorem covers,
+  `lean/shim.c` 33, `build.rs` 31 (of these, about 20 lines are `--complexity`, an estimate that no theorem covers,
   and about 160 are `--label`: `labels.rs` and the label lines of `output.rs` and `core_engine.rs`, which read the
   engine's notes and print an explanation that no theorem covers; the theorem covers the actions with and without
   `--label`).
@@ -117,6 +150,10 @@ if it were wrong, the proof would fail.
   makes the constants (`constant` in `Engine.lean`); `lean_ffi.rs` turns the bytes of names into strings, and the
   comparisons and operators into the tool's types; and it reads the third and fourth blocks, the Python declarations
   and the types for the errors, which the theorem does not mention.
+  For a `.ef` file (`--program`), `shim.c` (mode 2) and `lean_ffi.rs` (`load_ef`) pass the blocks of `loadEfBytes`
+  (`FFI.lean`) in the same way; trusted is that `EfInput.load` (`../compiler/Efc/EfInput.lean`) runs exactly
+  `EfLoad.efLoad` and then `Encode.checked (EfLoad.sig s)` on what the reader gives, which `EfLoad.Loads` is about. The
+  rest of `EfInput.lean` (the Python block, the types for the errors, the labels for `--label`) is not covered.
   For `--state`, `core/src/save.rs` and `core/src/restore.rs`, which write and read the state, are translated and proved.
   Trusted are `core_state.rs`, which puts these bytes into the file and takes them out; that `core_engine.rs` saves only
   between two entries and restores into a new enforcer, as `resume` in `Engine.lean` does; `impl Inspect for Value`

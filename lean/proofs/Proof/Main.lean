@@ -186,4 +186,5 @@ import Proof.Named.Nonempty
 import Proof.Named.Bytes.Final
 import Proof.Named.Tool.Texts
 import Proof.Named.Tool.Final
+import Proof.Named.EfFinal
 import Proof.Example.PastOnly

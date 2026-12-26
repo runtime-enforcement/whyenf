@@ -9,11 +9,13 @@
   * `Theorems.enforces_texts` is the same, starting from the texts of the policy and the signature.
   * `Theorems.enforces_traces` is about the engine inside Algorithm 1 of the paper, for every infinite trace of
     events.
+  * `Theorems.runs_ef` is about `.ef` programs (`--program`): for every log, the tool gives the output of Algorithm 1
+    with `μ` and `ν` as Algorithm 2 defines them for the program.
   * The paper's results come last: Theorems 4.1, 4.3 and A.2, Lemmas 4.2 and A.1. They are about **the paper's
     algorithms** (`lean/paper/Paper`), not about the tool.
 
   Each statement is written out in full here, and each proof is the existing theorem. The definitions used by the
-  first three are in `lean/trusted` (`README.md` there says in which order to read them); those of the paper's
+  first four are in `lean/trusted` (`README.md` there says in which order to read them); those of the paper's
   results are in `lean/paper/Paper`, with their statements in `Paper/Claims.lean`.
   The `#print axioms` lines at the end must show only `propext`, `Classical.choice` and `Quot.sound`.
 -/
@@ -46,7 +48,8 @@ theorem enforces :
   ∀ H : Host, Behaves M H c num →
   -- every infinite log in which time passes every bound at some entry other than `tick()`
   ∀ inp : ℕ → Entry, (∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) →
-  Runs M E H sg c inp φ :=
+  -- one trace that satisfies `φ` at every time-point, and that all runs of the tool give
+  ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧ Runs M E H sg c inp σ' :=
   EnfflashVerified.Named.enforces
 
 /-- **From the texts of the policy and the signature** (`CompilesTexts`, `Proof/Named/Tool/Texts.lean`: the texts
@@ -66,7 +69,8 @@ theorem enforces_texts (text sig : String) (py : Option String) (fixSince : Bool
   ∀ H : Host, Behaves M H c num →
   -- every infinite log in which time passes every bound at some entry other than `tick()`
   ∀ inp : ℕ → Entry, (∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) →
-  Runs M E H sg c inp φ :=
+  -- one trace that satisfies `φ` at every time-point, and that all runs of the tool give
+  ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧ Runs M E H sg c inp σ' :=
   EnfflashVerified.Named.enforces_texts text sig py fixSince sg f c h
 
 /-- **The compiler and the engine enforce the policy, for every trace** (`EnforcesTraces`,
@@ -96,6 +100,29 @@ theorem enforces_traces :
     ∀ k, ∃ s σ, (enforcer M E H sg c ord).run ρ k = some (s, σ) ∧ s ≠ .illegal ∧
       (s ≠ .stopped → ∀ i x, σ.seq.get? i = some x → σ'.seq.get? i = some x) :=
   EnfflashVerified.Named.enforces_traces
+
+open Efc.EF.Src Efc.EfLoad in
+/-- **The tool runs `.ef` programs as Algorithms 1 and 2 say** (`RunsEF`, `lean/trusted/RunsEF.lean`; the header of
+    `lean/trusted/EF.lean` lists where its Algorithm 2 differs from the paper's). `s` is what the reader
+    (`lean/trusted/ReadEF.lean`) makes of the file; that it reads the file as its author means it is trusted. -/
+theorem runs_ef :
+  ∀ (s : Source) (c : Efc.Core.Compiled), Loads s c →
+  -- as in `Enforces`: the bytes, the functions, the events, the numbers, the log
+  (∃ v t, vecOf (bytes c.tables) = .ok v ∧ load.tables v.slice = .ok (some t) ∧ Same t c) ∧
+  ∀ M : Meaning, M.Ok (sigOf s) → (∀ a b : Float, a.toBits = b.toBits → a = b) →
+  ∃ E : Finset (String × ℕ), (∀ n k, IsEvent (sigOf s) n k → (n, k) ∈ E) ∧
+  ∃ num : Numbers, num.Of c ∧
+  ∀ H : Host, Behaves M H c num →
+  ∀ inp : ℕ → Entry, (∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) →
+  -- `ρ` is the log without the entries that are `tick()` alone
+  ∃ ρ : Trace (voc M E).toSignature, (∃ f : ℕ → ℕ, StrictMono f ∧ (∀ n, (∃ j, f j = n) ↔ ¬ (inp n).isTick) ∧
+    ∀ j, ρ.seq.get? j = some (timeAt inp (f j), dbAt M E (sigOf s) inp (f j))) ∧
+  -- `σ'` is the output of Algorithm 1 on `ρ`: it goes on from what each number `k` of iterations gives. None fails.
+  ∃ σ' : Trace (voc M E).toSignature, (∀ k, ∃ st l σ, (efEnforcer M E s).run ρ k = some (some st, σ) ∧ σ.seq = .fin l ∧
+    k ≤ l.length ∧ ∀ i x, l[i]? = some x → σ'.seq.get? i = some x) ∧
+  -- and what holds of all runs of the tool in `Enforces` holds here, for this `σ'`
+  Runs M E H (sigOf s) c inp σ' :=
+  EnfflashVerified.Named.EfProof.runsEF
 
 /-! ## The paper's results, about the paper's algorithms (statements: `Paper/Claims.lean`) -/
 
@@ -165,6 +192,7 @@ end EnfflashVerified.Named.Theorems
 #print axioms EnfflashVerified.Named.Theorems.enforces
 #print axioms EnfflashVerified.Named.Theorems.enforces_texts
 #print axioms EnfflashVerified.Named.Theorems.enforces_traces
+#print axioms EnfflashVerified.Named.Theorems.runs_ef
 #print axioms EnfflashVerified.Named.Theorems.theorem_4_1
 #print axioms EnfflashVerified.Named.Theorems.lemma_4_2
 #print axioms EnfflashVerified.Named.Theorems.theorem_4_3

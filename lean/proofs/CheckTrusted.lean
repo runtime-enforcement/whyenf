@@ -1,16 +1,20 @@
 /-
   **Is the trusted part complete?** (`lean/check-trusted.sh` runs this file.) It follows the definitions that
-  the statement `Enforces` depends on, and fails if one of them is not in
+  the statements `Enforces` and `RunsEF` depend on, and fails if one of them is not in
   * `trusted/`,
   * the engine that Aeneas translates (`EnfflashCore/Extracted/Types.lean`, `Funs.lean`),
-  * the compiler, which is entered only through `Efc.Compiles`, or
+  * the compiler, which is entered only through `Efc.Compiles` for policies and `Efc.EfLoad.Loads` for `.ef` programs,
+    or
   * the libraries of Lean, Mathlib and Aeneas.
-  It also fails if a definition in `trusted/` is not used by the statement, if `enforces` does not prove
-  `Enforces`, or if its proof uses other axioms than the three of Lean. The last two are also checked of the second
-  theorem, `enforces_traces` (`EnforcesTraces`, `Spec/Algorithm.lean`). Proofs inside definitions are
-  not followed: Lean checks them, and they do not change what a definition says.
+  It also fails if a definition in `trusted/` is not used by the statements, if `enforces` does not prove
+  `Enforces` or `runsEF` does not prove `RunsEF`, or if a proof uses other axioms than the three of Lean. The last two
+  are also checked of a third theorem, `enforces_traces` (`EnforcesTraces`, `Spec/Algorithm.lean`). Proofs inside
+  definitions are not followed: Lean checks them, and they do not change what a definition says.
+  `trusted/ReadEF.lean`, the reader of `.ef` files, is trusted but in no statement: of it, only the imports are checked.
 -/
 import Proof.Named.Tool.Final
+import Proof.Named.EfFinal
+import trusted.ReadEF
 
 open Lean Elab Command
 
@@ -20,12 +24,15 @@ namespace CheckTrusted
 def ours : List Name := [`trusted, `Efc, `EnfflashCore, `Paper, `Spec, `Proof]
 def libraries : List Name := [`Init, `Std, `Lean, `Batteries, `Mathlib, `Aeneas, `AeneasMeta]
 def engine : List Name := [`EnfflashCore.Extracted.Types, `EnfflashCore.Extracted.Funs]
-def compiler : List Name := [``Efc.Compiles]
+def compiler : List Name := [``Efc.Compiles, ``Efc.EfLoad.Loads]
 
 def moduleOf (env : Environment) (n : Name) : Name :=
   match env.getModuleIdxFor? n with
   | some i => env.header.moduleNames[i.toNat]!
   | none => .anonymous
+
+/-- Trusted, but in no statement. -/
+def reader : Name := `trusted.ReadEF
 
 def isTrusted (m : Name) : Bool := m.getRoot == `trusted
 
@@ -63,19 +70,12 @@ def written (env : Environment) (n : Name) (ci : ConstantInfo) : Bool :=
   !n.isInternal && !ci.isTheorem && !ci.isCtor && !(env.isProjectionFn n) && !(isAuxRecursor env n) &&
     !(isNoConfusion env n) && (match ci with | .recInfo _ => false | _ => true)
 
-run_cmd liftCoreM do
+/-- What `s` uses, for the count. Functions defined together are used if one of them is: their equations name the
+    others. -/
+def withEquations (s : NameSet) : CoreM NameSet := do
   let env ← getEnv
-  let goal := ``EnfflashVerified.Named.Enforces
-  let proof := ``EnfflashVerified.Named.enforces
-  let s := follow env [(goal, .anonymous)] {}
-  let mut failed := false
-  for (n, f, why) in s.bad do
-    failed := true
-    logError m!"{n} ({why}) is not in the trusted part, and {f} uses it"
-  -- what is in trusted/ and not needed. Functions defined together are used if one of them is: their
-  -- equations name the others.
-  let mut used := s.seen
-  let mut todo := s.seen.toList
+  let mut used := s
+  let mut todo := s.toList
   while !todo.isEmpty do
     let n := todo.head!
     todo := todo.tail!
@@ -83,18 +83,39 @@ run_cmd liftCoreM do
       for e in (← Meta.MetaM.run' (Meta.getEqnsFor? n)).getD #[] do
         if let some c := (← getEnv).find? e then for u in c.type.getUsedConstants do
           unless used.contains u do used := used.insert u; todo := u :: todo
-  let mut files : Std.HashMap Name Nat := {}
+  return used
+
+run_cmd liftCoreM do
+  let env ← getEnv
+  let goal := ``EnfflashVerified.Named.Enforces
+  let proof := ``EnfflashVerified.Named.enforces
+  let s := follow env [(goal, .anonymous), (``EnfflashVerified.Named.RunsEF, .anonymous)] {}
+  let mut failed := false
+  for (n, f, why) in s.bad do
+    failed := true
+    logError m!"{n} ({why}) is not in the trusted part, and {f} uses it"
+  -- what is in trusted/ and not needed
+  let used ← withEquations s.seen
+  let forPolicies ← withEquations (follow env [(goal, .anonymous)] {}).seen
+  let forEF ← withEquations (follow env [(``EnfflashVerified.Named.RunsEF, .anonymous)] {}).seen
+  -- for each file: its definitions, those that `Enforces` uses, and those that `RunsEF` uses
+  let mut files : Std.HashMap Name (Nat × Nat × Nat) := {}
+  let mut inReader := 0
   for (n, ci) in env.constants.map₁.toList do
     let m := moduleOf env n
     if isTrusted m && written env n ci then
       if let some r ← findDeclarationRanges? n then
         -- what `deriving` makes is an instance, or a function of one
         if (← Meta.MetaM.run' (Meta.isInstance n)) || (← Meta.MetaM.run' (Meta.isInstance n.getPrefix)) then continue
-        if used.contains n then files := files.insert m (files.getD m 0 + 1)
+        if m == reader then inReader := inReader + 1
+        else if used.contains n then
+          let (k, a, b) := files.getD m (0, 0, 0)
+          files := files.insert m (k + 1, a + (if forPolicies.contains n then 1 else 0), b + (if forEF.contains n then 1 else 0))
         else
           failed := true; logError m!"{n} ({m}, line {r.range.pos.line}) is in trusted/, but the statement does not use it"
   let mut axs : List (Name × List Name) := []
-  for (proof, goal) in [(proof, goal), (``EnfflashVerified.Named.enforces_traces, ``EnfflashVerified.Named.EnforcesTraces)] do
+  for (proof, goal) in [(proof, goal), (``EnfflashVerified.Named.EfProof.runsEF, ``EnfflashVerified.Named.RunsEF),
+      (``EnfflashVerified.Named.enforces_traces, ``EnfflashVerified.Named.EnforcesTraces)] do
     let some ci := env.find? proof | throwError "{proof} is missing"
     unless ci.isTheorem && ci.type == .const goal [] do failed := true; logError m!"{proof} does not prove {goal}"
     let ax ← collectAxioms proof
@@ -108,8 +129,13 @@ run_cmd liftCoreM do
         unless c.isTheorem do for u in uses c do
           if engine.contains (moduleOf env u) && (env.find? u).any (written env u) then direct := direct.insert u
   let all := s.seen.toList.filter fun n => engine.contains (moduleOf env n) && (env.find? n).any (written env n)
-  IO.println "In trusted/, all used by the statement:"
-  for (m, k) in files.toList do IO.println s!"  {m}: {k} definitions"
+  let some i := env.getModuleIdx? reader | throwError "{reader} is missing"
+  for d in env.header.moduleData[i.toNat]!.imports do
+    unless isTrusted d.module || libraries.contains d.module.getRoot do
+      failed := true; logError m!"{reader} imports {d.module}"
+  IO.println "In trusted/, all used by a statement (how many Enforces and RunsEF use):"
+  for (m, k, a, b) in files.toList do IO.println s!"  {m}: {k} definitions ({a}, {b})"
+  IO.println s!"  {reader}: {inReader} definitions, trusted but in no statement: the reader of .ef files"
   IO.println "Outside trusted/:"
   for n in s.seen.toList do if compiler.contains n then IO.println s!"  {n} ({moduleOf env n}), not followed further"
   IO.println s!"  the translated engine: {all.length} definitions; trusted/ names these {direct.toList.length}:"

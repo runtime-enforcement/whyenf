@@ -13,4 +13,4 @@ root = "Main"
 [[lean_lib]]
 name = "TrustedSyntax"
 srcDir = ".."
-roots = ["trusted.Syntax", "trusted.Program"]
+roots = ["trusted.Syntax", "trusted.Program", "trusted.Source", "trusted.ReadEF"]

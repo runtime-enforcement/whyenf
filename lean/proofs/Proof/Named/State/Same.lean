@@ -239,8 +239,8 @@ theorem engine_fits (h : Idle G τ T E e) (h₀ : Idle G τ₀ T₀ E₀ e₀) (
 
 /-- The interpretation does not change. -/
 theorem interp_same (h : Idle G τ T E e) (h₀ : Idle G τ₀ T₀ E₀ e₀) {rs' : List Rel} (hr : LikeRels e.rels.val e₀.rels.val rs') :
-    interp G rs' = interp G e.rels.val := by
-  unfold interp
+    EnfflashCore.interp G rs' = EnfflashCore.interp G e.rels.val := by
+  unfold EnfflashCore.interp
   congr 1
   funext p
   unfold nowRows

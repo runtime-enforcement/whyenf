@@ -126,12 +126,12 @@ theorem mem_known (hnd : l.names.Nodup) (evs : List (Event (voc M E).toSignature
 
 /-- The rows as the driver loop makes them (`rows`). -/
 theorem mapM_rows : ∀ xs : List (U32 × List V),
-    (xs.mapM fun x : U32 × List V => do let row ← vecOf x.2; .ok (x.1, row) : Result (List (U32 × Row))) = rows H.row xs
+    (xs.mapM fun x : U32 × List V => do let row ← vecOf x.2; .ok (x.1, row) : Result (List (U32 × Row))) = EnfflashVerified.rows H.row xs
   | [] => rfl
   | x :: xs => by
-    rw [List.mapM_cons, mapM_rows xs, rows]
+    rw [List.mapM_cons, mapM_rows xs, EnfflashVerified.rows]
     refine (bind_assoc_eq (vecOf x.2) _ _).trans (congrArg (Bind.bind (vecOf x.2)) (funext fun v => ?_))
-    exact (bind_tc_ok (x.1, v) _).trans (bind_tc_ok v fun r => do let rs ← rows H.row xs; .ok ((x.1, r) :: rs)).symm
+    exact (bind_tc_ok (x.1, v) _).trans (bind_tc_ok v fun r => do let rs ← EnfflashVerified.rows H.row xs; .ok ((x.1, r) :: rs)).symm
 
 end
 

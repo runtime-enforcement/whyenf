@@ -8,7 +8,7 @@
   in one respect: `tp` and `ts` are events of the input as the others, with any arguments. It says nothing of an engine that
   stops (`s ≠ .stopped →`), and the loop around the engine is written by hand here.
 -/
-import trusted.Enforces
+import trusted.RunsEF
 import Paper.Algorithm1
 
 namespace EnfflashVerified
@@ -27,9 +27,6 @@ inductive State where
   | running (prog : engine.Program V) (e : engine.Engine V Row)
   | stopped
   | illegal
-
-/-- The program's own events (obligations), which the output leaves out. -/
-def hidden (n : String) : Bool := n.startsWith "Cau_" || n.startsWith "Sup_"
 
 /-- The number of the event `n` in the program (`numbers.get(name)`). -/
 def number (c : Efc.Core.Compiled) (n : String) : Option U32 := if n ∈ c.names then u32 (c.names.idxOf n) else none

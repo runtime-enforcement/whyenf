@@ -1,9 +1,11 @@
 //! The compiler in Lean (`lean/compiler`, linked as a library: see `build.rs`) gives the engine its
-//! program as one block of bytes (`Efc.compileBytes`): `0` and a message, or `1` and four blocks,
+//! program as one block of bytes (`Efc.compileBytes`): `0` and a message, or `1` and five blocks,
 //! each after its length in eight bytes. The engine reads the first two (`enfflash_core::load`,
 //! verified): the tables (names, functions, tests, operators, built-in events, the events of the
 //! signature) and the program. The third holds the Python declarations, and the fourth the types of
-//! the functions and events, for the errors (`Efc/Types.lean`); no theorem uses these two.
+//! the functions and events, for the errors (`Efc/Types.lean`), and the fifth the labels of the rules,
+//! for `--label`; no theorem uses these three. A `.ef` file (`--program`) gives the same five blocks
+//! (`Efc.loadEfBytes`).
 
 use std::ffi::{c_char, c_void, CString};
 use std::sync::Arc;
@@ -17,7 +19,7 @@ type O = *mut c_void;
 
 extern "C" {
     fn efc_init();
-    fn efc_compile_c(formula: *const c_char, sig: *const c_char, py: *const c_char, has_py: u8, fix_since: u8, unverified: u8, complexity: u8) -> O;
+    fn efc_compile_c(formula: *const c_char, sig: *const c_char, py: *const c_char, has_py: u8, fix_since: u8, unverified: u8, mode: u8) -> O;
     fn efc_size(o: O) -> usize;
     fn efc_bytes(o: O) -> *const u8;
     fn efc_dec(o: O);
@@ -72,7 +74,7 @@ type Res<T> = Result<T, String>;
 fn text(b: Vec<u8>) -> Res<String> { String::from_utf8(b).map_err(|_| "a text of the compiler is not UTF-8".to_string()) }
 fn name(b: Vec<u8>) -> Res<Name> { Ok(Name::new(&text(b)?)) }
 
-/// The four blocks of a result.
+/// The five blocks of a result.
 fn blocks(b: &[u8]) -> Option<[&[u8]; 5]> {
     let mut out: [&[u8]; 5] = [&[], &[], &[], &[], &[]];
     let mut i = 1;
@@ -86,14 +88,15 @@ fn blocks(b: &[u8]) -> Option<[&[u8]; 5]> {
 }
 
 /// The bytes that the compiler gives for `formula`, `sig` and `py`, after the leading `1`; its message if
-/// it gives `0`.
-fn call(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unverified: bool, complexity: bool) -> Res<Vec<u8>> {
+/// it gives `0`. `mode`: 0 compile, 1 complexity, 2 a .ef file (its text in `formula`), 3 the
+/// same with the labels of its rules (`--label`).
+fn call(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unverified: bool, mode: u8) -> Res<Vec<u8>> {
     let c = |s: &str| CString::new(s).map_err(|_| "a NUL character in the input".to_string());
     let (f, s, p) = (c(formula)?, c(sig)?, c(py.unwrap_or(""))?);
     let bytes = unsafe {
         efc_init();
         let r = efc_compile_c(f.as_ptr(), s.as_ptr(), p.as_ptr(), py.is_some() as u8, fix_since as u8, unverified as u8,
-                              complexity as u8);
+                              mode);
         if r.is_null() { return Err("the compiler failed".into()); }
         let v = std::slice::from_raw_parts(efc_bytes(r), efc_size(r)).to_vec();
         efc_dec(r);
@@ -108,14 +111,22 @@ fn call(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unverified:
 
 /// `--complexity`: what `efc complexity` prints, an estimate (not proved), also outside the verified fragment.
 pub fn complexity(formula: &str, sig: &str, py: Option<&str>, fix_since: bool) -> Res<String> {
-    text(call(formula, sig, py, fix_since, false, true)?[1..].to_vec())
+    text(call(formula, sig, py, fix_since, false, 1)?[1..].to_vec())
 }
 
 /// Compile `formula` (MFOTL) with the signature `sig` and the Python functions `py`. Outside the
 /// verified fragment, an error, unless `unverified`.
 /// `log`: the engine keeps notes of which rules apply, for `--label`.
 pub fn compile(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unverified: bool, log: bool) -> Res<Compiled> {
-    let bytes = call(formula, sig, py, fix_since, unverified, false)?;
+    of_bytes(call(formula, sig, py, fix_since, unverified, 0)?, log)
+}
+
+/// A .ef file (`--program`): its text, and the Python file of --func if given.
+pub fn load_ef(text: &str, py: Option<&str>, log: bool) -> Res<Compiled> {
+    of_bytes(call(text, "", py, false, false, if log { 3 } else { 2 })?, log)
+}
+
+fn of_bytes(bytes: Vec<u8>, log: bool) -> Res<Compiled> {
     let [t, p, y, z, w] = blocks(&bytes).ok_or("the result of the compiler cannot be split")?;
     let t = load::tables(t).ok_or("the tables of the program cannot be read")?;
     let (prog, engine) = load::program::<Value, CRow>(p)
@@ -145,7 +156,7 @@ pub fn compile(formula: &str, sig: &str, py: Option<&str>, fix_since: bool, unve
         name: name(n)?, params: ps.into_iter().map(name).collect::<Res<Vec<_>>>()?, body: text(b)?,
     })).collect::<Res<Vec<_>>>()?;
     let tables = tfuns.into_iter().map(|(n, b)| { text(b)?; Ok(PyTable { name: name(n)? }) }).collect::<Res<Vec<_>>>()?;
-    let python = PyDecls { preamble: text(preamble)?, funs, tables };
+    let python = PyDecls { preamble: text(preamble)?, funs, tables, origin: "the Python file".into() };
     // the types block (`Efc/Types.lean`), for the errors only: the functions (name, the types of the
     // parameters and of the result, whether a built-in), the events of the signature (name, types,
     // whether used), the table functions (name, the types of the columns)

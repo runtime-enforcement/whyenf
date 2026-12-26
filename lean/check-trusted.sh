@@ -1,7 +1,7 @@
 #!/bin/bash
-# Is the trusted part complete? Lists what the statement `Enforces` depends on, and fails if a definition
-# of it lies outside trusted/, the translated engine, `Efc.Compiles` and the libraries (see proofs/CheckTrusted.lean).
-# Then counts the lines of trusted/, without blank lines, imports, namespaces and headers.
+# Is the trusted part complete? Lists what the statements `Enforces` and `RunsEF` depend on, and fails if a definition
+# of it lies outside trusted/, the translated engine, `Efc.Compiles`, `Efc.EfLoad.Loads` and the libraries (see
+# proofs/CheckTrusted.lean). Then counts the lines of trusted/, without blank lines, imports, namespaces and headers.
 # Build lean/proofs first.
 set -e
 cd "$(dirname "$0")/proofs"
@@ -9,12 +9,18 @@ cd "$(dirname "$0")/proofs"
 lake --log-level=error lean CheckTrusted.lean
 cd ../trusted
 python3 - <<'PY'
-import re
-F = 'Traces MFOTL Syntax Policy Enforces Program Engine CollectionTypes Collections'.split()
-total = 0
-for f in F:
-    text = re.sub(r'\A/-.*?-/\n', '', open(f + '.lean').read(), flags=re.S)
-    n = sum(1 for l in text.split('\n') if l.strip() and not re.match(r'(import|namespace|end|open|section|variable|set_option)\b|end$|/-!', l))
-    total += n; print(f'{n:5} {f}.lean')
-print(f'{total:5} lines')
+import re, glob
+PARTS = [('for policies (Enforces)', 'Traces MFOTL Syntax Policy Enforces Program Engine CollectionTypes Collections'),
+         ('for .ef programs, besides these (RunsEF)', 'Source EF Algorithm1 RunsEF'),
+         ('for .ef programs, in no statement', 'ReadEF')]
+files = [f for _, fs in PARTS for f in fs.split()]
+assert sorted(f + '.lean' for f in files) == sorted(glob.glob('*.lean')), 'a file of trusted/ is not counted'
+for name, fs in PARTS:
+    total = 0
+    print(name)
+    for f in fs.split():
+        text = re.sub(r'\A/-.*?-/\n', '', open(f + '.lean').read(), flags=re.S)
+        n = sum(1 for l in text.split('\n') if l.strip() and not re.match(r'(import|namespace|end|open|section|variable|set_option)\b|end$|/-!', l))
+        total += n; print(f'{n:5} {f}.lean')
+    print(f'{total:5} lines')
 PY

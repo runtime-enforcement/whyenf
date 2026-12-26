@@ -7,6 +7,7 @@ import Efc.Export
 import Efc.Types
 import Efc.Graphs
 import Efc.Explain
+import Efc.EfInput
 
 namespace Efc
 
@@ -40,6 +41,20 @@ def extracted (fixSince : Bool) (sg : Except String Sig) (sφ : Except String SF
   match nf with
   | .error e => return .error e
   | .ok (sg, nf) => return (← (Enf.extract sg nf).run).map (sg, ·)
+
+/-- A `.ef` file (`--program`), as bytes in the form of `compileBytes`: `0` and the message, or `1` and the five
+    blocks. The types block lists the file's events; `py` is the file of `--func`, if `hasPy`. The labels block is
+    empty unless `label` (`--label`): only then are the labels looked for, and a file refused if they cannot be told. -/
+@[export efc_load_ef_bytes]
+def loadEfBytes (text py : String) (hasPy label : UInt8) : IO ByteArray := do
+  match EfInput.load text (if hasPy != 0 then some py else none) (label != 0) with
+  | .error e => pure ⟨(0 :: e.toUTF8.toList).toArray⟩
+  | .ok (c, y, z, labels) =>
+    let t := c.tables
+    let p := c.program
+    let w := Bytes.list (Bytes.list (Bytes.opt Bytes.str)) labels
+    pure ⟨(1 :: (Bytes.le 8 t.length ++ (t ++ (Bytes.le 8 p.length ++ (p ++ (Bytes.le 8 y.length ++ (y ++
+      (Bytes.le 8 z.length ++ (z ++ (Bytes.le 8 w.length ++ w)))))))))).toArray⟩
 
 /-- What `efc complexity` prints, as bytes in the form of `compileBytes`: `0` and the message, or `1` and the
     text. The policy need not be in the verified fragment. -/

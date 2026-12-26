@@ -27,7 +27,8 @@ theorem enforces_texts (text sig : String) (py : Option String) (fixSince : Bool
   ∀ H : Host, Behaves M H c num →
   -- every infinite log in which time passes every bound at some entry other than `tick()`
   ∀ inp : ℕ → Entry, (∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) →
-  Runs M E H sg c inp φ :=
+  -- one trace that satisfies `φ` at every time-point, and that all runs of the tool give
+  ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧ Runs M E H sg c inp σ' :=
   enforces py fixSince sg f c h.2.2
 
 end EnfflashVerified.Named

@@ -57,6 +57,9 @@ structure FunDecl where
   paramTypes : List Ty
   ret : Ty
   body : String
+  /-- A function of the user that the signature declares strict (`sfun`): the printer writes `sfun`. The built-ins
+      stay `fun`. -/
+  stable : Bool := false
 
 structure LetDef where
   label : Option String
@@ -469,7 +472,7 @@ def funDecls (sg : Sig) (py : Option String) : List FunDecl :=
         let paramNames := match pyParams with
           | some ps => if ps.length == types.length then ps else names
           | none => names
-        some { name := k, paramNames, paramTypes := types, ret, body }
+        some { name := k, paramNames, paramTypes := types, ret, body, stable := f.strict }
       | .Builtin => (builtinToPython k names).map fun body =>
           { name := k, paramNames := names, paramTypes := types, ret, body }
       | _ => none
@@ -1567,12 +1570,44 @@ def programComplexity (pg : Program) : Cx :=
 
 def tyStr : Ty → String | .int => "int" | .str => "str" | .float => "float"
 
+/-- What the `.ef` format cannot write, marked in the text with the reason between two NUL characters;
+    `Program.toString` refuses a text with a mark. The reader (`trusted/ReadEF.lean`) has no escapes. -/
+def unprintable (why : String) : String := s!"\u0000{why}\u0000"
+
+/-- Whether a line of `s` would open a Python body for the reader (`Src.Read.cut`), or `s` has a NUL. -/
+def cutsBadly (s : String) : Bool :=
+  s.contains '\u0000' || ((s.splitOn "\n").drop 1).any fun l =>
+    (l.startsWith "pyinit" || l.startsWith "fun " || l.startsWith "sfun " || l.startsWith "tfun ") && l.endsWith "{"
+
+/-- The float that the reader makes of `s`, as `Src.Read.number` does (`d[.d][e±d]`, exactly rounded). -/
+def readBack (s : String) : Option Float := do
+  let (neg, s) := if s.startsWith "-" then (true, String.ofList (s.toList.drop 1)) else (false, s)
+  let (m, e) ← match s.splitOn "e" with | [m] => some (m, "0") | [m, e] => some (m, e) | _ => none
+  let (i, f) ← match m.splitOn "." with | [i] => some (i, "") | [i, f] => some (i, f) | _ => none
+  let d ← (i ++ f).toNat?
+  let x : Int ← (if e.startsWith "+" then String.ofList (e.toList.drop 1) else e).toInt?
+  let k := x - f.length
+  let v := if k ≥ 0 then Float.ofScientific (d * 10 ^ k.toNat) false 0 else Float.ofScientific d true (-k).toNat
+  return if neg then -v else v
+
+/-- `f` with the fewest significant digits from 12 to 17 that the reader reads back as `f` (17 always do). -/
+def floatStr (f : Float) : String :=
+  if f.isNaN || f.isInf then unprintable s!"the float {f} cannot be written in a .ef file" else
+  let show_ (p : Nat) :=
+    let s := (FloatFmt.formatG p f).replace "E" "e"
+    if s.contains '.' || s.contains 'e' then s else s ++ ".0"
+  match [12, 13, 14, 15, 16].find? (fun p => (readBack (show_ p)).map (·.toBits) == some f.toBits) with
+  | some p => show_ p
+  | none => show_ 17
+
 def valStr : Val → String
   | .int i => toString i
-  | .str s => "\"" ++ s ++ "\""
-  | .float f =>
-    let s := ((FloatFmt.formatG 12 f).replace "E" "e").replace "INF" "inf" |>.replace "NAN" "nan"
-    if s.contains '.' || s.contains 'e' || s.contains 'E' then s else s ++ ".0"
+  | .str s =>
+    if s.contains '"' || cutsBadly s then
+      unprintable s!"the string {repr s} cannot be written in a .ef file (it has a quote, a NUL, or a line that \
+        would begin a Python body)"
+    else "\"" ++ s ++ "\""
+  | .float f => floatStr f
   | .bool b => if b then "true" else "false"
 
 partial def teStr : TE → String
@@ -1615,7 +1650,11 @@ def clauseStr (indent : String) (cl : EClause) : String :=
 def labelPrefix : Option String → String
   | none => ""
   | some l =>
-    if l.any (fun c => !((c.toNat < 128 && isAlnum c) || c == '_' || c == '.')) then s!"@<{l}> " else s!"@{l} "
+    if l.contains '>' || cutsBadly l then
+      unprintable s!"the label {repr l} cannot be written in a .ef file (it has a `>`, a NUL, or a line that would \
+        begin a Python body)"
+    else if l.any (fun c => !((c.toNat < 128 && isAlnum c) || c == '_' || c == '.')) then s!"@<{l}> "
+    else s!"@{l} "
 
 def paramsStr (ps : List (String × Ty)) : String := ", ".intercalate (ps.map fun (n, t) => s!"{n}:{tyStr t}")
 
@@ -1653,11 +1692,12 @@ def Program.toString (pg : Program) : Except String String := do
   let mut out := s!"// complexity (per time-point, O(1) events/stamp): {(programComplexity pg).toStr 0}\n\n"
   for e in pg.eventDecls do out := out ++ s!"event {e.name}({", ".intercalate (e.types.map tyStr)});\n"
   if !pg.eventDecls.isEmpty then out := out ++ "\n"
-  if !pg.pyPreamble.isEmpty then out := out ++ s!"pyinit \{\n{pg.pyPreamble}\n}\n\n"
+  -- indented, as the other bodies: a line `}` alone in it would end it for the reader
+  if !pg.pyPreamble.isEmpty then out := out ++ s!"pyinit \{\n{indentBody pg.pyPreamble}\n}\n\n"
   for f in pg.funDecls do
     if f.paramNames.length != f.paramTypes.length then throw "List.map2_exn"
     let ps := (f.paramNames.zip f.paramTypes).map fun (n, t) => s!"{n}:{tyStr t}"
-    out := out ++ s!"fun {f.name}({", ".intercalate ps}) : {tyStr f.ret} \{\n{indentBody f.body}\n}\n"
+    out := out ++ s!"{if f.stable then "sfun" else "fun"} {f.name}({", ".intercalate ps}) : {tyStr f.ret} \{\n{indentBody f.body}\n}\n"
   if !pg.funDecls.isEmpty then out := out ++ "\n"
   for t in pg.tfunDecls do out := out ++ s!"tfun {t.name} \{\n{indentBody t.body}\n}\n\n"
   for it in pg.items do
@@ -1670,7 +1710,9 @@ def Program.toString (pg : Program) : Except String String := do
     for (rec, idxs) in wave do
       out := out ++ s!"section {if rec then "fixpoint" else "once"};\n\n"
       for i in idxs do out := out ++ ruleStr rules[i]! ++ "\n\n"
-  return out
+  match out.splitOn "\u0000" with
+  | _ :: why :: _ => throw why
+  | _ => return out
 
 /-- The name of the event an effect causes. -/
 def Effect.caused : Effect → Option String

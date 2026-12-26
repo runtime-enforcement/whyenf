@@ -25,14 +25,20 @@ struct Cli {
     /// The policy: an MFOTL formula, compiled with the compiler in Lean, which gives the engine its
     /// program directly. Outside the verified fragment the policy is refused (see --unverified).
     #[arg(long)]
-    formula: String,
+    formula: Option<String>,
+
+    /// Instead of --formula: an EF program (a .ef file, as `efc dump-ef` prints it), run as its own
+    /// semantics says. Its Python functions are those of --func if given, otherwise the file's.
+    #[arg(long)]
+    program: Option<String>,
 
     /// The signature of --formula
     #[arg(long)]
     sig: Option<String>,
 
-    /// The Python functions of --formula. They are called again when a state is replayed: they
-    /// must be deterministic and without side effects.
+    /// The Python functions of the policy (deterministic, without side effects). A function that the
+    /// policy calls must be defined there, by `def`, with the signature's number of parameters;
+    /// otherwise the policy is refused.
     #[arg(long)]
     func: Option<String>,
 
@@ -66,9 +72,10 @@ struct Cli {
     #[arg(long, default_value_t = 0)]
     verbose: u8,
 
-    /// Save and restore the state across runs. The file holds the whole input so far (mode 0600),
-    /// and a resumed run replays it on a fresh engine; writing and reading the state file and its
-    /// checks are not proved. With --state the end of input is not the end of the trace: pending
+    /// Save the enforcer's state at the end of the log, and resume from it on start (mode 0600). The
+    /// file holds the state, not the input. Saving and reading the state are translated and proved;
+    /// the header and checksum are not. A file written for another policy, signature, Python file or
+    /// options is refused. With --state the end of input is not the end of the trace: pending
     /// obligations are not flushed.
     #[arg(long)]
     state: Option<String>,
@@ -93,8 +100,6 @@ fn main() {
                    does not report bindings", cli.verbose);
     }
     let read = |p: &str| fs::read_to_string(p).unwrap_or_else(|e| panic!("Cannot read '{}': {}", p, e));
-    let formula = read(&cli.formula);
-    let sig = cli.sig.as_deref().map(read).unwrap_or_default();
     let py = cli.func.as_deref().map(read);
     let fail = |e: String| -> ! {
         // the compiler sees the text of the Python file, not its name
@@ -102,6 +107,32 @@ fn main() {
         eprintln!("[enfflash] {}", e);
         std::process::exit(1);
     };
+    if let Some(path) = &cli.program {
+        let with: Vec<&str> = [(cli.formula.is_some(), "--formula"), (cli.sig.is_some(), "--sig"),
+                               (cli.fix_since, "--fix-since"), (cli.unverified, "--unverified"),
+                               (cli.complexity, "--complexity")]
+            .iter().filter(|(b, _)| *b).map(|(_, n)| *n).collect();
+        if !with.is_empty() {
+            fail(format!("--program cannot be given with {}: they are for a formula", with.join(", ")));
+        }
+        let text = read(path);
+        let mut compiled = lean_ffi::load_ef(&text, py.as_deref(), cli.label)
+            .unwrap_or_else(|e| fail(format!("the program '{}': {}", path, e)));
+        if py.is_none() {
+            // its functions come from the file: its pyinit, or else a module made of its fun and tfun bodies
+            compiled.python.origin = format!("the Python of the program '{}' (its pyinit, or else its fun and tfun \
+                                              bodies)", path);
+        }
+        let engine = core_engine::CoreEngine::from_compiled(compiled, cli.label);
+        let func = py.as_deref().map(|f| format!("1{}", f)).unwrap_or_else(|| "0".to_string());
+        let mut parts: Vec<&[u8]> = vec![b"program", text.as_bytes(), func.as_bytes()];
+        if cli.label { parts.push(b"label"); }
+        let policy = core_state::policy_digest(&parts);
+        return run_core(&cli, engine, policy);
+    }
+    let Some(formula_path) = &cli.formula else { fail("give the policy: --formula FILE (or --program FILE.ef)".into()) };
+    let formula = read(formula_path);
+    let sig = cli.sig.as_deref().map(read).unwrap_or_default();
     if cli.complexity {
         let r = lean_ffi::complexity(&formula, &sig, py.as_deref(), cli.fix_since).unwrap_or_else(|e| fail(e));
         print!("{}", r);

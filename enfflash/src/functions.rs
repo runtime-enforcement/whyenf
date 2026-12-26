@@ -259,10 +259,12 @@ def own_state(m):
 /// The tool takes the user's functions from the file by name; it uses the bodies only for the
 /// built-ins.
 pub struct PyDecls {
-    /// The whole `--func` file.
+    /// The whole `--func` file (or the Python of a `.ef` program).
     pub preamble: String,
     pub funs: Vec<PyFun>,
     pub tables: Vec<PyTable>,
+    /// What the messages call it: "the Python file", or the Python of a `.ef` program without `--func`.
+    pub origin: String,
 }
 
 pub struct PyFun { pub name: Name, pub params: Vec<Name>, pub body: String }
@@ -320,15 +322,20 @@ impl Functions {
             }
             if !users { return; }
             // The user's module.
-            crate::stop::at("loading the Python file (--func)".into());
-            let module = PyModule::from_code_bound(py, &program.preamble, "funcs.py", "funcs")
+            let (at, file) = if program.origin == "the Python file" {
+                ("loading the Python file (--func)".to_string(), "funcs.py")
+            } else {
+                (format!("loading {}", program.origin), "program.py")
+            };
+            crate::stop::at(at);
+            let module = PyModule::from_code_bound(py, &program.preamble, file, "funcs")
                 .unwrap_or_else(|e| crate::stop::stop(&format!("{}", e)));
             let get = |name: Name, what: &str, n: usize| -> Py<PyAny> {
                 let f = match module.getattr(name.as_str()) {
                     Ok(f) if f.is_callable() => f,
                     _ => crate::stop::stop(&format!(
-                        "the Python file defines no {} '{}' at the top level once it is loaded \
-                         (a def in an if or try that did not run, or in a class?)", what, name)),
+                        "{} defines no {} '{}' at the top level once it is loaded \
+                         (a def in an if or try that did not run, or in a class?)", program.origin, what, name)),
                 };
                 let params = py.import_bound("inspect")
                     .and_then(|m| m.call_method1("signature", (&f,)))
