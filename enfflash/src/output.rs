@@ -9,6 +9,8 @@ use std::io::Write;
 pub struct EnfOutput {
     pub ts:             u64,
     pub proactive:      bool,
+    /// For a proactive output: whether the tool inserted this time-point (it may cause nothing there).
+    pub inserted:       bool,
     /// Events to cause, without the synthetic `Cau_` / `Sup_` ones.
     pub cause:          Vec<EventInstance>,
     /// Events to suppress, likewise.
@@ -54,12 +56,14 @@ impl EnfOutput {
         let suppress_json = format!("[ {} ]",
             self.suppress.iter().map(|e| e.to_json()).collect::<Vec<_>>().join(", "));
         if self.proactive {
+            // `"inserted": true` where nothing is caused: a time-point with causes is always inserted
+            let ins = if self.inserted { ", \"inserted\": true" } else { "" };
             if !self.cause.is_empty() {
                 println!("{{ \"ts\": {}, \"cause\": {}, \"proactive\": true{}, \"latency\": {} }}",
                          ts, cause_json, labels, self.latency_micros);
             } else {
-                println!("{{ \"ts\": {}, \"proactive\": true{}, \"latency\": {} }}",
-                         ts, labels, self.latency_micros);
+                println!("{{ \"ts\": {}, \"proactive\": true{}{}, \"latency\": {} }}",
+                         ts, ins, labels, self.latency_micros);
             }
         } else {
             let dur_field = self.dur_nanos
@@ -96,6 +100,8 @@ impl EnfOutput {
         if self.proactive {
             if !self.cause.is_empty() {
                 println!("[Enforcer] @{} proactively commands:\nCause:\n{}\nOK.", ts, list(&self.cause));
+            } else if self.inserted {
+                println!("[Enforcer] @{} inserts a time-point without events.", ts);
             } else {
                 println!("[Enforcer] @{} nothing to do proactively.", ts);
             }

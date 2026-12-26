@@ -270,7 +270,7 @@ impl CoreEngine {
                   suppress.iter().map(|(_, l)| l.clone().unwrap_or_default()).collect()))
         } else { None };
         let dur_nanos = if proactive { None } else { Some(self.start.elapsed().as_nanos() as u64) };
-        EnfOutput { ts: time, proactive, cause: cause.into_iter().map(|(e, _)| e).collect(),
+        EnfOutput { ts: time, proactive, inserted, cause: cause.into_iter().map(|(e, _)| e).collect(),
                     suppress: suppress.into_iter().map(|(e, _)| e).collect(), dur_nanos,
                     latency_micros: self.start.elapsed().as_micros() as u64, labels }
     }
