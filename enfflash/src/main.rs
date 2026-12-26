@@ -93,13 +93,19 @@ struct Cli {
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
+/// A file of the command line that cannot be read: said so, before any output.
+fn unreadable(path: &str, e: &io::Error) -> ! {
+    eprintln!("[enfflash] cannot read '{}': {}", path, e);
+    std::process::exit(1);
+}
+
 fn main() {
     let cli = Cli::parse();
     if cli.verbose > 1 {
         eprintln!("[enfflash] --verbose {} prints what --verbose 1 prints: the verified engine \
                    does not report bindings", cli.verbose);
     }
-    let read = |p: &str| fs::read_to_string(p).unwrap_or_else(|e| panic!("Cannot read '{}': {}", p, e));
+    let read = |p: &str| fs::read_to_string(p).unwrap_or_else(|e| unreadable(p, &e));
     let py = cli.func.as_deref().map(read);
     let fail = |e: String| -> ! {
         // the compiler sees the text of the Python file, not its name
@@ -200,8 +206,13 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
     // replayer stops reading). Here, after the Lean and Python runtimes have started: they ignore it.
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL); }
     let reader: Box<dyn BufRead> = match &cli.log {
-        Some(path) => Box::new(io::BufReader::new(
-            fs::File::open(path).unwrap_or_else(|e| panic!("Cannot open log file '{}': {}", path, e)))),
+        // a folder opens, and fails only when it is read
+        Some(path) => Box::new(io::BufReader::new(match fs::File::open(path) {
+            Ok(f) if f.metadata().map_or(false, |m| m.is_dir()) =>
+                unreadable(path, &io::Error::from_raw_os_error(libc::EISDIR)),
+            Ok(f) => f,
+            Err(e) => unreadable(path, &e),
+        })),
         None => Box::new(io::BufReader::new(io::stdin())),
     };
     let mut buf = String::new();

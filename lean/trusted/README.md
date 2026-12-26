@@ -129,9 +129,9 @@ two blocks (`../compiler/Efc/Encode.lean`): if it were wrong, the proof would fa
   `Formula.lean`), and the Python text of the functions, 110 (in `Compile.lean`, "Declarations"). Also that
   `compileExport` (`Export.lean`) runs `compileWith`, which `Compiles` is about, and that `compileBytes` (`FFI.lean`)
   puts the two blocks unchanged, each after its length, into what the tool gets.
-- **Rust and C, 1864 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 266; the end
+- **Rust and C, 1872 lines** in `enfflash/`, without blank lines, comments and tests: `core/src/coll.rs` 266; the end
   of `core/src/engine.rs` (from line 928) 11, and `finish_step` in `core/src/enforcer.rs` 9 (the steps after a finite
-  log); in `src/` `functions.rs` 380, `lean_ffi.rs` 137, `core_engine.rs` 197, `main.rs` 206, `ast.rs` 110,
+  log); in `src/` `functions.rs` 380, `lean_ffi.rs` 137, `core_engine.rs` 197, `main.rs` 214, `ast.rs` 110,
   `core_state.rs` 72, `output.rs` 104, `fast_log.rs` 77, `log_parser.lalrpop` 72, `labels.rs` 107, `names.rs` 39,
   `stop.rs` 11;
   `lean/shim.c` 33, `build.rs` 31 (of these, about 20 lines are `--complexity`, an estimate that no theorem covers,
