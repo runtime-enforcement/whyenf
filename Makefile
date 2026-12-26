@@ -14,12 +14,13 @@ rust: compiler
 
 # The proofs (long: Mathlib and Aeneas; build lean/engine first), lean/Theorems.lean (the root
 # project), then the check that the statement depends on nothing outside lean/trusted, the
-# translated engine and the libraries.
+# translated engine and the libraries, and the example (lean/check-example.sh).
 proofs:
 	cd lean/engine && lake build
 	cd lean/proofs && lake build
 	lake build
 	bash lean/check-trusted.sh
+	bash lean/check-example.sh
 
 clean:
 	cd lean/compiler && lake clean
