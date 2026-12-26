@@ -3,7 +3,7 @@
 
   Rows are lists of values, and relations, variables and functions are names. Differences from the paper:
   1. *Clauses* (`clause`): a variable need not occur in each guard. The paper's definition stands next to it. For
-     programs that keep the paper's rule nothing changes (to be proved: `same_as_paper`).
+     programs that keep the paper's rule nothing changes (`same_as_paper` in the proofs).
   2. *Filter lets* (`rows`): so a filter let may have parameters that its clause does not mention.
   3. Filters have comparisons `s < t`.
   4. *Delayed effects* (`Duty`, `valid`, `update`): the paper loses the sign of a delayed effect, and an effect with

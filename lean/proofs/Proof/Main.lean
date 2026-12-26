@@ -187,4 +187,5 @@ import Proof.Named.Bytes.Final
 import Proof.Named.Tool.Texts
 import Proof.Named.Tool.Final
 import Proof.Named.EfFinal
+import Proof.Named.SamePaper
 import Proof.Example.PastOnly
