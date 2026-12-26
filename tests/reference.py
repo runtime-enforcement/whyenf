@@ -11,13 +11,14 @@ PARTS (default: tests random large sweep; bench is slow):
   random   random policies and logs (tests/fuzz/check.py at before-cleanup, seeds 0 to 299) that the old compiler accepts
   large    examples/paper_gdpr/minitwit_gdpr (-fix-since) on a random log
   sweep    for each policy of the repository: is it in the verified fragment?
-  bench    a hash of the outputs for each policy of eval/enforcement/benchmarks
+  bench    a hash of the outputs for each policy of tests/benchmarks (the benchmarks of the paper's Table 1)
 
 Environment (paths from the root of the repository):
   ENGINE        the verified tool, with its options   (enfflash/target/release/enfflash --core)
   EFC           the compiler in Lean                  (lean/compiler/.lake/build/bin/efc)
-  BENCH         the benchmarks with their logs        (eval/enforcement/benchmarks); the logs of ic and
-                nokia are not in the repository: a benchmark without its log is skipped
+  BENCH         the benchmarks with their logs        (tests/benchmarks); the logs of ic and nokia are in
+                the repository only compressed: tests/benchmarks/large_logs.sh recreates them. A benchmark
+                without its log is skipped
   LOCK          a command put before each run, for example 'flock FILE'
 
 An output is, for each line of the tool, [timestamp, inserted by the tool?, caused, suppressed], with the
@@ -28,7 +29,7 @@ R = 'tests/reference/'; E = 'examples/tests/'; G = 'examples/paper_gdpr/minitwit
 get = lambda k, d: os.environ.get(k, d)
 ENGINE = shlex.split(get('ENGINE', 'enfflash/target/release/enfflash --core'))
 EFC = get('EFC', 'lean/compiler/.lake/build/bin/efc')
-BENCH = get('BENCH', 'eval/enforcement/benchmarks'); LOCK = shlex.split(get('LOCK', ''))
+BENCH = get('BENCH', 'tests/benchmarks'); LOCK = shlex.split(get('LOCK', ''))
 LIMIT = {'ic': 150000, 'nokia': 150000, 'agg': 4000}   # lines of the log used
 TIMEOUT = int(get('TIMEOUT', '600'))
 ENV = dict(os.environ, PATH='/usr/bin:' + os.environ['PATH'])   # the Python that the tools embed
@@ -145,10 +146,6 @@ def bench_log(b, d):
     return p
 def sha(p):
     with open(p, 'rb') as f: return hashlib.file_digest(f, 'sha256').hexdigest()
-def bench_policies(only=None):
-    for f in sorted(glob.glob('eval/enforcement/benchmarks/*/enfflash/formulae/*.mfotl')):
-        p = os.path.dirname(os.path.dirname(f)); b = f.split('/')[3]
-        yield b, f'{b}/{os.path.basename(f)[:-6]}', f, p + '/signature.sig', p + '/functions.py' if os.path.exists(p + '/functions.py') else None
 # Benchmarks for which the verified tool's output is stored, and why.
 BY_VERIFIED = {'fun/sharing': 'The old tools give 4366 outputs, 3 with commands, which is wrong: they notify for '
     'requests by any person. No policy event registers an owner, so owner(data, dataid) is always "None", and no '

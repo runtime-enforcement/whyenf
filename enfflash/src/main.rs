@@ -208,9 +208,10 @@ fn run_core(cli: &Cli, mut engine: core_engine::CoreEngine, policy: String) {
     let json = cli.json;
     // `start`: the line of the log where the time-point in `buf` begins (its first non-blank line)
     let mut start = 0;
-    // For the latency markers of eval/enforcement/replayer.py, since the last one: events read
-    // (`tick()` alone not counted), time-points read, events caused and suppressed, and time-points
-    // inserted (proactive outputs that cause events).
+    // For the latency markers (`> text <`, as eval/enforcement/replayer.py at the tag
+    // before-cleanup writes them), since the last one: events read (`tick()` alone not counted),
+    // time-points read, events caused and suppressed, and time-points inserted (proactive outputs
+    // that cause events).
     let mut since = [0u64; 5];
     for (n, line) in reader.lines().enumerate() {
         if interrupted.load(Ordering::SeqCst) { break; }

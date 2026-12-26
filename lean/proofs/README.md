@@ -1425,7 +1425,7 @@ with a fresh variable equal to the term).
   - `NamesOk.evNum`: an event whose name is at place `p` of the table has number `p`.
   - 186/191 in the fragment, unchanged. `efc in-fragment` (run, not a Lean proof) says yes for
     `examples/paper_gdpr/minitwit_gdpr` and the identical `eval/vendor/pel/miniTwitter_gdpr/policies`
-    version; the third (`…/baseline/minitwitter_bl/policies`) is a different formula that the
+    (now `tests/benchmarks/vendor/pel/…`) version; the third (`…/baseline/minitwitter_bl/policies`) is a different formula that the
     compiler rejects as not enforceable.
 - **Draft of the end-to-end statement** (`Spec/Verified.lean` `Verified`, not yet proved), from
   the policy text to the driver's output: parse (`parseSig`, `parseFormula`, `Formula.init`), the

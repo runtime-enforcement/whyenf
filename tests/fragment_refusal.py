@@ -4,8 +4,8 @@ on stdout, the reason on stderr); with --unverified it runs the unverified progr
 Run from the repository root, after building enfflash with EFC_LEAN."""
 import subprocess, sys, tempfile
 ENGINE = './enfflash/target/release/enfflash'
-F = 'eval/enforcement/benchmarks/ic/enfguard/formulae/logging_behavior__exe.mfotl'   # not in the fragment
-SIG = 'eval/enforcement/benchmarks/ic/enfguard/signature.sig'
+F = 'tests/benchmarks/ic/enfguard/formulae/logging_behavior__exe.mfotl'   # not in the fragment
+SIG = 'tests/benchmarks/ic/enfguard/signature.sig'
 IN = ('examples/tests/53_revoke_consent.mfotl', 'examples/tests/consent.sig')        # in the fragment
 
 def run(formula, sig, log, *opts):
@@ -73,7 +73,7 @@ with tempfile.TemporaryDirectory() as d:
     r = run(*A, '--func', T + 'afun_order.py')
     check(r.returncode == 0 and 'mention(' in r.stdout, 'Python aggregation defined: it runs')
     # outside the fragment, with --unverified: the unverified program is checked too
-    nsig = w('n.sig', open('eval/enforcement/benchmarks/nokia/whyenf/signature.sig').read() + '\nfun foo(x:string) : string\n')
+    nsig = w('n.sig', open('tests/benchmarks/nokia/whyenf/signature.sig').read() + '\nfun foo(x:string) : string\n')
     R = ('((NOT ONCE[0,1) EVENTUALLY[0,1) end("script")) SINCE (ONCE[0,1) EVENTUALLY[0,1) start("script"))) '
          'OR ONCE[0,1) EVENTUALLY[0,1) end("script")')
     nf = w('n.mfotl', f'ALWAYS (FORALL db, data. select("script", db, data) IMPLIES (insert(foo(db), db, data) OR {R}))\n')

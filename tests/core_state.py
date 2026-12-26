@@ -98,7 +98,7 @@ with tempfile.TemporaryDirectory() as d:
     def py(formula, sig, func, log, extra=(), env=None, cwd=None):
         cmd = [os.path.abspath(ENGINE), '--formula', formula, '--sig', sig, '--func', func, '--log', log, *extra]
         return subprocess.run(cmd, capture_output=True, text=True, timeout=300, env=env, cwd=cwd)
-    F = 'eval/enforcement/benchmarks/fun/enfflash/'
+    F = 'tests/benchmarks/fun/enfflash/'
     flog = d + '/fun.log'
     open(flog, 'w').write('@0 ;\n')
     r = py(F + 'formulae/gdpr.mfotl', F + 'signature.sig', F + 'functions.py', flog, ['--state', d + '/f'])

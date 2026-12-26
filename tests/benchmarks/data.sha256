@@ -1,0 +1,6 @@
+# SHA-256 of the two benchmark logs that exceed GitHub's file size limit.
+# They are committed compressed and split in tests/benchmarks/large/;
+# tests/benchmarks/large_logs.sh recreates and checks them.  The other tools' copies
+# are committed symlinks to them.
+0993174e9c18dfe4695d01c53ef4b4cf2667f18f6146baeb92e82de7211bf0ae  tests/benchmarks/ic/enfguard/logs/nightly_default_subnet_query_workload_long_duration_test__nightly_default_subnet_query_workload_long_duration_test-2982312912.log
+ff2ba80618eecc560b83f509bbc30c0d356083513e2ecf8969f8f60232277c60  tests/benchmarks/nokia/enfguard/logs/ldcc_short.log

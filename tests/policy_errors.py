@@ -44,8 +44,8 @@ with tempfile.TemporaryDirectory() as d:
     refused('ALWAYS (FORALL x. A(x) IMPLIES NOT A(x))', no, 'EnfFlash cannot enforce it')
     refused('ALWAYS (FORALL x. A(x) IMPLIES NOT A(x))', no, 'EnfFlash cannot enforce it, with --unverified too', extra=('--unverified',))
     # EnfFlash can enforce it, outside the fragment: the fragment's reason, as before
-    r = subprocess.run([ENGINE, '--core', '--formula', 'eval/enforcement/benchmarks/ic/enfguard/formulae/logging_behavior__exe.mfotl',
-                        '--sig', 'eval/enforcement/benchmarks/ic/enfguard/signature.sig', '--log', log], capture_output=True, text=True, timeout=300)
+    r = subprocess.run([ENGINE, '--core', '--formula', 'tests/benchmarks/ic/enfguard/formulae/logging_behavior__exe.mfotl',
+                        '--sig', 'tests/benchmarks/ic/enfguard/signature.sig', '--log', log], capture_output=True, text=True, timeout=300)
     check(r.returncode == 1 and 'the policy is not in the verified fragment (' in r.stderr, 'outside the fragment: said so, with the reason')
 
 sys.exit(0 if ok else 1)

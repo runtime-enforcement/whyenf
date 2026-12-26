@@ -1,1 +1,0 @@
-../enfflash/signature.sig

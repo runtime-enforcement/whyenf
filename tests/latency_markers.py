@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""The latency markers of eval/enforcement/replayer.py: a line `> text <` between two entries is not
-an entry; the tool answers it on stdout, after the output of the entries before it, with
-`> text E T C S I MS <`: since the last marker, the events read (`tick()` alone not counted), the
-time-points read, the events caused and suppressed, the time-points inserted, then the time in
-milliseconds. And a closed stdout ends the tool quietly (SIGPIPE), with or without Python.
+"""The latency markers (as eval/enforcement/replayer.py at the tag before-cleanup writes them): a
+line `> text <` between two entries is not an entry; the tool answers it on stdout, after the
+output of the entries before it, with `> text E T C S I MS <`: since the last marker, the events
+read (`tick()` alone not counted), the time-points read, the events caused and suppressed, the
+time-points inserted, then the time in milliseconds. And a closed stdout ends the tool quietly
+(SIGPIPE), with or without Python.
 Run from the repository root, after building enfflash with EFC_LEAN."""
 import re, subprocess, sys, tempfile, time
 ENGINE = './enfflash/target/release/enfflash'

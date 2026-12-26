@@ -231,7 +231,7 @@ happens, and read its decision before letting the action proceed.
 | `--complexity` | print an estimate of the policy's complexity (as `efc complexity`; an estimate, not proved), also outside the verified fragment, and exit without reading a log |
 
 To measure latency, write a line `> text <` between two time-points (as
-`eval/enforcement/replayer.py` does). It is not a time-point: EnfFlash answers on stdout,
+`eval/enforcement/replayer.py` at the tag `before-cleanup` does). It is not a time-point: EnfFlash answers on stdout,
 after the output of the time-points before it, with `> text E T C S I MS <`. Here E and T
 are the events (without a lone `tick()`) and time-points read since the last marker, C and
 S the events caused and suppressed, I the time-points inserted, and MS the time in
@@ -246,9 +246,9 @@ with EnfFlash as their enforcement backend.
 
 ## Reproducing the paper's evaluation
 
-See [REPRODUCE.md](REPRODUCE.md): one Docker image, one command per table. The scripts of
-`eval/` need the old tools (the OCaml compiler, the old engine, `.ef` programs and the
-`> … <` protocol): use the tag `before-cleanup` or the branch `enfflash`.
+The evaluation (`eval/`, with its Docker image, and `REPRODUCE.md`: one command per table) is at the
+tag `before-cleanup` and on the branch `enfflash`; it uses the old tools (the OCaml compiler and the
+old engine). This branch keeps the benchmark policies that its tests use, in `tests/benchmarks/`.
 
 ## Repository
 
@@ -261,11 +261,7 @@ See [REPRODUCE.md](REPRODUCE.md): one Docker image, one command per table. The s
 | `lean/trusted/` | the statement of the end-to-end theorem and its definitions: what a human must read ([lean/trusted/README.md](lean/trusted/README.md)) |
 | `lean/proofs/` | the proofs of the end-to-end theorem ([lean/proofs/README.md](lean/proofs/README.md)) |
 | `lean/paper/` | the paper's semantics of MFOTL and EF in Lean, and proofs of its theorems |
-| `eval/paper/` | scripts that regenerate the paper's tables and figures ([eval/paper/README.md](eval/paper/README.md)) |
-| `eval/enforcement/` | benchmark suite and the competing tools ([eval/enforcement/README.md](eval/enforcement/README.md)) |
-| `eval/agent_banking/` | case study: security policies for an LLM banking agent (AgentDojo) |
-| `eval/vendor/` | the tools and case studies the evaluation compares with (EnfGuard and MonPoly as submodules, proactive-enforcement-library as a copy) |
-| `examples/tests/`, `tests/` | regression tests (`make test`); `tests/reference/` holds the old tools' outputs |
+| `examples/tests/`, `tests/` | regression tests (`make test`); `tests/reference/` holds the old tools' outputs, `tests/benchmarks/` the benchmark policies and logs of the paper's evaluation that the tests use (`tests/benchmarks/large_logs.sh` recreates the two large logs) |
 
 ## License
 

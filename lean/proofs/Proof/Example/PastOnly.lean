@@ -196,7 +196,7 @@ theorem script_core {τ : ℕ → ℕ} (hm : Monotone τ) (s e : ℕ → Prop) (
           exact hE ⟨i, le_rfl, rfl, m, h2, by omega, hem⟩
   · exact .inr ⟨l, hl, ht, l, le_rfl, rfl, he⟩
 
-def scriptText : String := include_str "../../../../eval/enforcement/benchmarks/nokia/whyenf/formulae/script1.mfotl"
+def scriptText : String := include_str "../../../../tests/benchmarks/nokia/whyenf/formulae/script1.mfotl"
 
 #guard parses scriptText scriptOrig
 #guard parses (scriptText.replace "EVENTUALLY[0,1) " "") scriptPast
@@ -330,7 +330,7 @@ def logTree (end' : Formula) : Formula :=
 def logOrig : Formula := logTree (mk (.neg (mk (.eventually I9 (ev "end_test" [])))))
 def logPast : Formula := logTree (mk (.neg (ev "end_test" [])))
 
-def logText : String := include_str "../../../../eval/enforcement/benchmarks/ic/enfguard/formulae/logging_behavior__exe.mfotl"
+def logText : String := include_str "../../../../tests/benchmarks/ic/enfguard/formulae/logging_behavior__exe.mfotl"
 
 #guard parses logText logOrig
 #guard parses (logText.replace "(NOT EVENTUALLY[0,10m) end_test())" "(NOT end_test())") logPast

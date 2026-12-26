@@ -5,7 +5,7 @@ import os, subprocess, sys
 ENGINE = './enfflash/target/release/enfflash'
 EFC = 'lean/compiler/.lake/build/bin/efc'
 Q, G = 'examples/quickstart/', 'examples/paper_gdpr/minitwit_gdpr/'
-I, F = 'eval/enforcement/benchmarks/ic/enfguard/', 'eval/enforcement/benchmarks/fun/enfflash/'
+I, F = 'tests/benchmarks/ic/enfguard/', 'tests/benchmarks/fun/enfflash/'
 ENV = dict(os.environ, PATH='/usr/bin:' + os.environ['PATH'])
 ok = True
 

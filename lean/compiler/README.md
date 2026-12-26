@@ -342,7 +342,7 @@ programs pass.
 - **Bug fixed: held tables could excuse a deadline with the wrong event.** The add clause of a
   held table turned an argument of a guard that is neither a variable nor a constant into a
   wildcard: for `◇[0,30] delete(data, dataid, owner(data, dataid))`
-  (`eval/enforcement/benchmarks/fun/enfguard/formulae/deletion.mfotl`, `gdpr.mfotl`) the table
+  (`tests/benchmarks/fun/enfguard/formulae/deletion.mfotl`, `gdpr.mfotl`) the table
   held `delete(data, dataid, _)`, so `delete("d", "i", "bob")` excused the duty to delete with
   the owner `"None"`, which was then never caused. Held tables now use `exactTriggerToClause`:
   such an argument becomes a fresh variable, equal to the term in the filter
