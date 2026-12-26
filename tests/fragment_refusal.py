@@ -99,8 +99,11 @@ with tempfile.TemporaryDirectory() as d:
         check(r.returncode == 0 and f'Suppress:\nA({v})' in r.stdout and '@2 OK.' in r.stdout, f'the constant {c}: accepted')
     for c in ['9223372036854775808', '-9223372036854775809']:
         open(d + '/f.mfotl', 'w').write(f'ALWAYS (FORALL x. A(x) IMPLIES NOT (x = {c}))\n')
+        # verified: `compileToWith` refuses it (Pol.lean, `val`), naming the literal (a leading `-` is an operator);
+        # --unverified: the encoder refuses it (Encode.lean)
         r = run(d + '/f.mfotl', d + '/a.sig', d + '/l.log')
-        check(r.returncode == 1 and r.stdout == '' and 'an integer constant is too large' in r.stderr, f'the constant {c}: refused')
+        check(r.returncode == 1 and r.stdout == '' and 'not in the verified fragment' in r.stderr
+              and f'the integer {c.lstrip("-")} is beyond 64 bits' in r.stderr, f'the constant {c}: refused')
         r = run(d + '/f.mfotl', d + '/a.sig', d + '/l.log', '--unverified')
         check(r.returncode == 1 and r.stdout == '' and 'an integer constant is too large' in r.stderr,
               f'the constant {c}: refused with --unverified too (the engine cannot hold it)')

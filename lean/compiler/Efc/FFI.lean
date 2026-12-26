@@ -4,6 +4,7 @@
   text of `efc complexity` (`complexityBytes`; an estimate, which no theorem covers).
 -/
 import Efc.Export
+import Efc.Pol
 import Efc.Types
 import Efc.Graphs
 import Efc.Explain
@@ -11,12 +12,40 @@ import Efc.EfInput
 
 namespace Efc
 
-/-- The result of `compileExport` as bytes: `0` and the message in UTF-8, or `1` and the five blocks
+/-- **The binary's verified compilation**: `Pol.compileToWith` (what the theorem calls `CompilesTo`) on the policy as the
+    theorem has it (`Pol.desugar` of the parser's formula), with the signature as the theorem has it. Its program and its
+    tables are what the tool runs. The rest of the result (the Python preamble, the declarations, the labels) is
+    `compileWith`'s on the same policy (`resugar`), with the same extraction (run once): its bytes must be the same. -/
+def polVerified : Verified := fun ex pyo fs sg text f => do
+  let cache ← IO.mkRef (none : Option (Except String Enf.TNFormula))
+  let ex' := fun nf => do
+    match ← cache.get with
+    | some r => pure r
+    | none => let r ← ex nf; cache.set (some r); pure r
+  match Pol.desugar f with
+  | .error e => pure (.error e)
+  | .ok φ =>
+    let psg : EnfflashVerified.Sig := { events := Pol.sigEvents sg, text := text }
+    match ← Pol.compileToWith ex' pyo fs psg φ with
+    | .error e => pure (.error e)
+    | .ok (p, t) =>
+      match Pol.resugar φ with
+      | .error e => pure (.error e)
+      | .ok f' => match ← compileWith ex' pyo fs sg f' with
+        | .error e => pure (.error e)
+        | .ok (o, c) =>
+          -- The declarations and the labels come from this second path; this check keeps them consistent with the proved
+          -- one (`compileToWith`). Both are the same function on the same policy and the same extraction, so a refusal
+          -- here would be a bug in the compiler, not in the policy.
+          if c.program == p && c.tables == t then return .ok (o, c)
+          else return .error "the compiler gave two programs for one policy (a bug of the compiler)"
+
+/-- The result of `compileExportWith polVerified` as bytes: `0` and the message in UTF-8, or `1` and the five blocks
     (tables, program and Python of `Encode`, the types of `Types`, and the rules' labels for `--label`), each after
     its length in eight bytes. -/
 @[export efc_compile_bytes]
 def compileBytes (formula sig py : String) (hasPy fixSince unverified : UInt8) : IO ByteArray := do
-  match ← compileExport formula sig py hasPy fixSince unverified with
+  match ← compileExportWith polVerified formula sig py hasPy fixSince unverified with
   | .error e =>
     let e := Explain.explain formula sig (fixSince != 0) (unverified != 0) e
     pure ⟨(0 :: e.toUTF8.toList).toArray⟩

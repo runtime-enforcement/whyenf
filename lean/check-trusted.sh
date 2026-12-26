@@ -12,9 +12,10 @@ python3 - <<'PY'
 import re, glob
 PARTS = [('for policies (Enforces)', 'Traces MFOTL Syntax Policy Enforces Program Engine CollectionTypes Collections'),
          ('for .ef programs, besides these (RunsEF)', 'Source EF Algorithm1 RunsEF'),
-         ('for .ef programs, in no statement', 'ReadEF')]
+         ('for .ef programs, in no statement', 'ReadEF'),
+         ('draft of a new text for policies', 'Spec/Policy')]
 files = [f for _, fs in PARTS for f in fs.split()]
-assert sorted(f + '.lean' for f in files) == sorted(glob.glob('*.lean')), 'a file of trusted/ is not counted'
+assert sorted(f + '.lean' for f in files) == sorted(glob.glob('**/*.lean', recursive=True)), 'a file of trusted/ is not counted'
 for name, fs in PARTS:
     total = 0
     print(name)

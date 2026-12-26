@@ -107,12 +107,16 @@ def missingFunction (sig : String) (py : Option String) (l : Core.Loaded) : Opti
       | .builtin _ => none
     l.calls.findSome? call <|> l.operators.findSome? op
 
+/-- The verified compilation that `compileExportWith` runs: with the extraction, the Python file, `--fix-since`, the
+    signature (parsed, and its text) and the policy. -/
+abbrev Verified := (Enf.NFormula → IO (Except String Enf.TNFormula)) → Option String → Bool → Sig → String → Formula →
+  IO (Except String (Fragment.Out × Core.Compiled))
+
 /-- Compile `formula` with the signature `sig` and the Python file `py` (if `hasPy`). In the
-    verified fragment, the program is `verifiedBuild`'s, the one the end theorem covers. Outside
-    it, the policy is refused with the reason, unless `unverified`: then the OCaml mode's program,
+    verified fragment, the program is `vc`'s: the binary's is `compileToWith` (`FFI.lean`), the one the end theorem
+    covers. Outside it, the policy is refused with the reason, unless `unverified`: then the OCaml mode's program,
     which no theorem covers, with a warning on stderr. -/
-@[export efc_compile]
-def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) :
+def compileExportWith (vc : Verified) (formula sig py : String) (hasPy fixSince unverified : UInt8) :
     IO (Except String Export) := do
   let pyo := if hasPy != 0 then some py else none
   let fs := fixSince != 0
@@ -120,7 +124,7 @@ def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) 
   let seen ← IO.mkRef (none : Option Enf.NFormula)
   let verified ← match (do pure (← parseSig sig, ← parseFormula formula >>= Formula.init)) with
     | .error e => pure (.error e)
-    | .ok (sg, f) => compileWith (fun nf => do seen.set (some nf); (Enf.extract sg nf).run) pyo fs sg f
+    | .ok (sg, f) => vc (fun nf => do seen.set (some nf); (Enf.extract sg nf).run) pyo fs sg sig f
   let why ← match verified with
     | .ok (o, c) =>
       if let some e := missingFunction sig pyo o.l then return .error e
@@ -164,5 +168,10 @@ def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) 
       match r with
       | .ok (x, pg) => let r ← warn x; (TableGuards.lines nf pg).forM IO.eprintln; return r
       | .error e' => return .error e'
+
+/-- **What `efc` runs** (and `compileExport` names it for C): `compileWith`. -/
+@[export efc_compile]
+def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) : IO (Except String Export) :=
+  compileExportWith (fun ex pyo fs sg _ f => compileWith ex pyo fs sg f) formula sig py hasPy fixSince unverified
 
 end Efc
