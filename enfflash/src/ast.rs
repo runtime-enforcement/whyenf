@@ -84,7 +84,20 @@ impl fmt::Display for Value {
         match self {
             Value::Int(i) => write!(f, "{}", i),
             Value::Float(OrderedFloat(v)) => write!(f, "{}", v),
-            Value::Str(s) => write!(f, "\"{}\"", s),
+            // `"`, `\` and line breaks escaped, so that a string cannot end itself or its line in the text output
+            Value::Str(s) => {
+                f.write_str("\"")?;
+                for c in s.chars() {
+                    match c {
+                        '"' => f.write_str("\\\"")?,
+                        '\\' => f.write_str("\\\\")?,
+                        '\n' => f.write_str("\\n")?,
+                        '\r' => f.write_str("\\r")?,
+                        c => f.write_fmt(format_args!("{}", c))?,
+                    }
+                }
+                f.write_str("\"")
+            }
             Value::Bool(b) => write!(f, "{}", b),
         }
     }
@@ -150,3 +163,18 @@ pub struct TimePoint {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AggOp { Sum, Avg, Med, Cnt, Min, Max, Std }
 
+
+#[cfg(test)]
+mod text_tests {
+    use super::*;
+    /// A string cannot end itself or its line in the text output; ordinary strings are printed as they are.
+    #[test]
+    fn text_escape() {
+        let s = |x: &str| Value::Str(x.into()).to_string();
+        assert_eq!(s("hello world"), "\"hello world\"");
+        assert_eq!(s("u\"), C(\"v"), "\"u\\\"), C(\\\"v\"");
+        assert_eq!(s("a\\b"), "\"a\\\\b\"");
+        assert_eq!(s("x\ny\rz"), "\"x\\ny\\rz\"");
+        assert_eq!(s("é"), "\"é\"");
+    }
+}
