@@ -141,6 +141,10 @@ pub fn agg_reduce(op: AggOp, vals: &[Value]) -> Option<Value> {
     if vals.is_empty() { return None; }
     let n = vals.len() as i64;
     if op == AggOp::Cnt { return Some(Value::Int(n)); }
+    // MIN and MAX need only the order of values: an assignment `y <- t` is the minimum of one value of any type, as in
+    // the OCaml tool (`AAssign`); the compiler gives MIN and MAX themselves numbers only
+    if op == AggOp::Min { return vals.iter().cloned().min(); }
+    if op == AggOp::Max { return vals.iter().cloned().max(); }
     let mut is_float = false;
     for v in vals {
         match v { Value::Int(_) => {}, Value::Float(_) => is_float = true, _ => num_error(op, v) }
@@ -479,6 +483,16 @@ impl Functions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// MIN and MAX take strings too (an assignment is the minimum of one value).
+    #[test]
+    fn agg_min_strings() {
+        let s = |x: &str| Value::Str(x.into());
+        assert_eq!(agg_reduce(AggOp::Min, &[s("ua")]), Some(s("ua")));
+        assert_eq!(agg_reduce(AggOp::Min, &[s("b"), s("a")]), Some(s("a")));
+        assert_eq!(agg_reduce(AggOp::Max, &[s("b"), s("a")]), Some(s("b")));
+        assert_eq!(agg_reduce(AggOp::Min, &[Value::Int(3), Value::Int(-1)]), Some(Value::Int(-1)));
+    }
 
     /// The float aggregations give the same bits for every order of the same values.
     #[test]
