@@ -8,6 +8,8 @@ import Proof.ArityOf
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
+variable {V : Type} [Vals V]
+
 theorem lookup_key' {α β : Type} [BEq α] [LawfulBEq α] : ∀ {L : List (α × β)},
     (∀ x ∈ L, ∀ y ∈ L, x.1 = y.1 → x.2 = y.2) → ∀ {p : α} {a : β}, (p, a) ∈ L → L.lookup p = some a
   | [], _, _, _, h => by cases h
@@ -113,7 +115,7 @@ end
 /-! ### The old hypotheses -/
 
 section
-variable {sg : Sig} {f0 : TyFormula} {o : Fragment.Out} {I : Interp}
+variable {sg : Sig} {f0 : TyFormula} {o : Fragment.Out} {I : Interp V}
 
 mutual
 theorem term_arity :
@@ -156,7 +158,7 @@ theorem opArity_some {op : Core.Operator} {a : ℕ × ℕ} (hP : FnParts sg f0 o
   simp only [opArity, Arity.opOf]; rw [lookup_key' hP.ops h]; rfl
 
 /-- **`semOf` meets the old hypotheses on the functions.** -/
-theorem vocOk_semOf (hP : FnParts sg f0 o) {tpv : ℕ → V} (hI : InterpOk sg I tpv) :
+theorem vocOk_semOf (hP : FnParts sg f0 o) (hI : InterpOk sg I) :
     VocOk (withArities sg f0 o (semOf sg f0 o I)) sg f0 o where
   agg := by
     refine ⟨fun p f args groups vars c hd f' hf' => ?_, fun p f args groups vars c hd args' ha =>
@@ -204,15 +206,15 @@ theorem vocOk_semOf (hP : FnParts sg f0 o) {tpv : ℕ → V} (hI : InterpOk sg I
     exact this _ _ h
 
 /-- **`semOf`'s tests are the comparisons.** -/
-theorem cmpsOk_semOf (hP : FnParts sg f0 o) {tpv : ℕ → V} (hI : InterpOk sg I tpv) :
-    CmpsOk (withArities sg f0 o (semOf sg f0 o I)) sg f0 o tpv I.cmp where
+theorem cmpsOk_semOf (hP : FnParts sg f0 o) (hI : InterpOk sg I) :
+    CmpsOk (withArities sg f0 o (semOf sg f0 o I)) sg f0 o I.cmp where
   eq := hI.eq
   fn op x y v := by
     obtain ⟨hg, ha⟩ := hP.cmps (opFn op) (by cases op <;> simp [opFn])
     have hq := sig_claim (f0 := f0) (o := o) hg ha
     have hk := hP.lt _ hq
     rw [hI.cmp]
-    show _ ↔ Term.eval v (.app (toU32 (Arity.fnNum sg o.sf (opFn op))) [.const x, .const y]) = some (EF.domToEf (.int 1))
+    show _ ↔ Term.eval v (.app (toU32 (Arity.fnNum sg o.sf (opFn op))) [.const x, .const y]) = some (Vals.of (EF.domToEf (.int 1)))
     simp only [Term.eval, Term.evalList, Option.bind_eq_bind, Option.bind_some, Option.pure_def]
     have h2 : (withArities sg f0 o (semOf sg f0 o I)).voc.ιF (toU32 (Arity.fnNum sg o.sf (opFn op))) = 2 := by
       show Arity.fnOf sg f0 o.sf o.l (toU32 (Arity.fnNum sg o.sf (opFn op))).val = 2
@@ -225,7 +227,6 @@ theorem cmpsOk_semOf (hP : FnParts sg f0 o) {tpv : ℕ → V} (hI : InterpOk sg 
   test f' op h ds := by
     show (∃ op', o.l.tests[f'.val]? = some op' ∧ _) ↔ _
     rw [h]; simp
-  tp := hI.tp
 
 end
 

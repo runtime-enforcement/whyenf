@@ -5,10 +5,13 @@
   that the engine reads from the bytes what this copy gives.
 -/
 import Spec.Algorithm
+import Spec.Vals
 import Efc.Loaded
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core EnfflashCore
+
+variable {V : Type} [Vals V]
 
 theorem pow32_le_usize : 2 ^ 32 ≤ 2 ^ UScalarTy.Usize.numBits :=
   Nat.pow_le_pow_right (by decide) (by
@@ -31,7 +34,7 @@ def liftOpt {α β : Type} (f : α → Option β) : Option α → Option (Option
 mutual
 def liftTerm : Efc.Core.Term → Option (eval.Term V)
   | .var x => .Var <$> u32 x
-  | .const v => some (.Const v)
+  | .const v => some (.Const (Vals.of v))
   | .app f ts => do pure (.App (← u32 f) (← liftTerms ts))
 def liftTerms : List Efc.Core.Term → Option (eval.Terms V)
   | [] => some .Nil
@@ -40,11 +43,11 @@ end
 
 def liftArg : Efc.Core.Arg → Option (eval.Arg V)
   | .var x => .Var <$> u32 x
-  | .val v => some (.Val v)
+  | .val v => some (.Val (Vals.of v))
 
 def liftAtom : Efc.Core.Atom → Option (eval.Atom V)
   | .pred p args => do pure (.Pred (← u32 p) (← liftList liftArg args))
-  | .eq x v => do pure (.Eq (← u32 x) v)
+  | .eq x v => do pure (.Eq (← u32 x) (Vals.of v))
 
 def liftFilter : Efc.Core.Filter → Option (eval.Filter V)
   | .tt => some .True
@@ -100,6 +103,6 @@ def number (l : Efc.Core.Loaded) (n : String) : Option U32 := if n ∈ l.names t
 
 /-- The event `_tp(n)`, if the program reads it (`builtins[2]`). -/
 def outTpEv (l : Efc.Core.Loaded) (n : ℕ) : List (U32 × List V) :=
-  if l.builtins.2.2 then ((number l "_tp").map fun p => (p, [Efc.EF.domToEf (.int n)])).toList else []
+  if l.builtins.2.2 then ((number l "_tp").map fun p => (p, [Vals.of (Efc.EF.domToEf (.int n))])).toList else []
 
 end EnfflashVerified

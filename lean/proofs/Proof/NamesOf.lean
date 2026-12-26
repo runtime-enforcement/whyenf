@@ -46,7 +46,7 @@ theorem find_of_names {sf : Load.St} (h : Arity.namesApart sf = true) {p : ℕ} 
   simpa using h _ hm
 
 section
-variable {sg : Sig} {f0 : TyFormula} {o : Fragment.Out} {I : Interp} {fs : Bool} {tnf : Enf.TNFormula}
+variable {V : Type} [Vals V] {sg : Sig} {f0 : TyFormula} {o : Fragment.Out} {I : Interp V} {fs : Bool} {tnf : Enf.TNFormula}
 
 /-- **`NamesOk` of the compiler's numbering.** -/
 theorem namesOk_of (hoksf : LoadProof.Ok o.sf)
@@ -54,17 +54,17 @@ theorem namesOk_of (hoksf : LoadProof.Ok o.sf)
     (hnameOk : NameCheck.nameOk o.sf o.l sg o.pg o.lf f0 tnf o.tnf' (frontNames false f0) fs = true)
     (hP : FnParts sg f0 o) (hU : UsesParts sg f0 o) (hA : Arity.namesApart o.sf = true)
     (harity : Arity.ok sg f0 o.sf o.l o.pg o.tnf' o.lf = true) (hletAr : Sizes.letArity sg f0 o.sf o.l o.pg o.tnf' o.lf = true) :
-    NamesOk sg f0 o I (strNames (fragNames sg f0 o) o.l.operators) := by
+    NamesOk sg f0 o I (strNames (fragNames (V := V) sg f0 o) o.l.operators) := by
   obtain ⟨-, -, h3, h4, h5, -, -, -, -, h10, -⟩ := static_facts hstatic
   simp only [NameCheck.nameOk, Bool.and_eq_true] at hnameOk
   obtain ⟨⟨⟨⟨hsan1, hsan2⟩, hnum⟩, -⟩, -⟩ := hnameOk
-  have hev : Front.EvInj (strNames (fragNames sg f0 o) o.l.operators)
+  have hev : Front.EvInj (strNames (fragNames (V := V) sg f0 o) o.l.operators)
       {e | e ∈ (frontNames false f0).2 ++ (EF.letPols tnf).map (·.1)} :=
     names_ev hoksf h3 h4 h10 (fun e he => by
       have := List.all_eq_true.1 hnum e he
       simp only [Bool.or_eq_true, List.contains_iff_mem] at this
       exact this) hsan2
-  have hvar : Front.VarInj (strNames (fragNames sg f0 o) o.l.operators) {x | x ∈ (frontNames false f0).1} :=
+  have hvar : Front.VarInj (strNames (fragNames (V := V) sg f0 o) o.l.operators) {x | x ∈ (frontNames false f0).1} :=
     names_var hoksf h5 (fun x hx => mem_ys (mem_cand_front hx)) hsan1
   have hevm : ∀ e ∈ fNames f0, e ∈ (frontNames false f0).2 ++ (EF.letPols tnf).map (·.1) := fun e he =>
     List.mem_append_left _ (by simp only [frontNames, Front.mem_nubSort, List.mem_append]; exact Or.inr he)

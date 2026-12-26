@@ -9,6 +9,8 @@ namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open EnfflashCore.Ext Trace Logic LoadProof
 
+variable {V : Type} [Vals V]
+
 theorem cmp_beq {a b : EF.Cmp} (h : (a == b) = true) : a = b := by
   cases a <;> cases b <;> first | rfl | (exact absurd h (by decide))
 
@@ -19,7 +21,7 @@ theorem opt_cmp_beq {a : Option EF.Cmp} {b : EF.Cmp} (h : (a == some b) = true) 
 
 section
 variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
 

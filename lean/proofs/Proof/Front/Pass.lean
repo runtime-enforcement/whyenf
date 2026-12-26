@@ -48,7 +48,7 @@ def VarInj (N : Names String V) (X : Set String) : Prop := ∀ x ∈ X, ∀ y �
 
 /-- **A pass that passes the check keeps the meaning**, when the numbering is injective on the
     names of the variables of both formulas as the check reads them. -/
-theorem pass_equiv {N : Names String V} {X : Set String} (hinj : VarInj N X) (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b) {a b : Efc.TyFormula}
+theorem pass_equiv {N : Names String V} {X : Set String} (hinj : VarInj N X) (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b) {a b : Efc.TyFormula}
     (haX : ∀ x ∈ Efc.F.allVars (Efc.F.spec (Efc.erase a)), x ∈ X)
     (hbX : ∀ x ∈ Efc.F.allVars (Efc.F.spec (Efc.erase b)), x ∈ X)
     (h : Efc.passOk a b = true) {φ : UFormula S.voc} (ha : formula (liftN N) a = some φ) :

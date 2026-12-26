@@ -181,11 +181,12 @@ import Proof.FrontLink
 import Proof.AlgRun
 import Proof.Glue
 import Proof.Named.Final
-import Proof.Named.FromTexts
 import Proof.Named.Nonempty
 import Proof.Named.Bytes.Final
 import Proof.Named.Tool.Texts
 import Proof.Named.Tool.Final
+import Proof.Named.Tool.Traces
+import Proof.Named.Tool.Upto
 import Proof.Named.EfFinal
 import Proof.Named.SamePaper
 import Proof.Example.PastOnly

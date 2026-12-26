@@ -7,12 +7,16 @@ import Proof.Named.Enforces
 import Proof.Named.Engine
 import Proof.Named.RealHost
 
-namespace EnfflashVerified.Named.OnLoaded
+namespace EnfflashVerified.Gen.OnLoaded
 
-theorem engineIdeal : EngineIdeal := by
+open Named
+
+variable {V : Type} [Vals V]
+
+theorem engineIdeal : EngineIdeal V := by
   intro M E H sg l ord G hc hf hG X hX hnew Cau Sup hCau hSup hin hnd hlen hord ρ hρ hsig hrun k
   apply engine_ideal <;> assumption
 
-theorem enforces : Enforces := enforces_of_ideal (enforces_of engineIdeal)
+theorem enforces : Enforces V := enforces_of_ideal (enforces_of engineIdeal)
 
-end EnfflashVerified.Named.OnLoaded
+end EnfflashVerified.Gen.OnLoaded

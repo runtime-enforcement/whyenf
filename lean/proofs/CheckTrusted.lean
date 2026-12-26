@@ -13,6 +13,7 @@
   `trusted/ReadEF.lean`, the reader of `.ef` files, is trusted but in no statement: of it, only the imports are checked.
 -/
 import Proof.Named.Tool.Final
+import Proof.Named.Tool.Traces
 import Proof.Named.EfFinal
 import trusted.ReadEF
 

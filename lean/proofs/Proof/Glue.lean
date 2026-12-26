@@ -1,6 +1,6 @@
 /-
   **The parts of the end theorem put together**: what the enforcer gives the engine is an input of the engine (`input_is`),
-  for any list of events of the signature followed by `_tp(n)`; the formula given means what the typed copy of its
+  for any list of events of the signature followed by the `_tp(n)` of the place; the formula given means what the typed copy of its
   simplification does (`front_link'`).
 -/
 import Proof.AlgRun
@@ -14,6 +14,8 @@ import Efc.Export
 
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
+
+variable {V : Type} [Vals V]
 
 section
 variable {R : Type} (S : Sem V) (cells : R → List V) {sg : Sig} {l : Efc.Core.Loaded}
@@ -60,14 +62,14 @@ theorem sigArity_of (h : Sizes.sigArity sg l = true) {p : ℕ} {m : String} {q :
   exact h'.1
 
 /-- **The driver's input to the engine is an input of the engine** (`InputIs`): any list of
-    events of the signature, of their arities, followed by `_tp(n)`. -/
+    events of the signature, of their arities, followed by the `_tp(n)` of the place. -/
 theorem input_is (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
     (hins : Sizes.inputsOk sg l = true) (hsa : Sizes.sigArity sg l = true) (htpA : RunCheck.tpArOk l = true)
-    (hnd : l.names.Nodup) (n : ℕ) (xs : List (U32 × List V)) (ev : alloc.vec.Vec (U32 × R))
+    (hnd : l.names.Nodup) (pl : Ext.Place) (xs : List (U32 × List V)) (ev : alloc.vec.Vec (U32 × R))
     (hxs : ∀ x ∈ xs, ∃ m q, l.names[x.1.val]? = some m ∧ sg.find? m = some (.pred q) ∧ q.arity = x.2.length)
-    (hev : ev.val.map (fun y => (y.1, cells y.2)) = xs ++ outTpEv l n) :
+    (hev : ev.val.map (fun y => (y.1, cells y.2)) = xs ++ outTpEv l pl.2.1) :
     InputIs (setupOf S cells l prog kinds ws)
-      ({x | x ∈ xs} ∪ fixedEvents (readback S l prog kinds ws (fun n => Efc.EF.domToEf (.int n))) n) ev := by
+      ({x | x ∈ xs} ∪ fixedEvents (readback S l prog kinds ws (fun a => Vals.of (Efc.EF.domToEf (.int a.2.1)))) pl) ev := by
   have hX1 : ∀ x ∈ xs, IsEvent (setupOf S cells l prog kinds ws) x.1 ∧
       x.2.length = (setupOf S cells l prog kinds ws).ar x.1 := by
     intro x hx
@@ -77,9 +79,9 @@ theorem input_is (hp : liftProgram l.prog = some prog) (hk : liftRels table l.re
     refine ⟨isEvent_of S cells hp hk hrow hdef, ?_⟩
     show _ = (Efc.Check.width l.rels x.1.val).getD 0
     rw [sigArity_of hsa hm hf]; simp [ha]
-  have hTp : ∀ x ∈ outTpEv l n, IsEvent (setupOf S cells l prog kinds ws) x.1 ∧
+  have hTp : ∀ x ∈ outTpEv (V := V) l pl.2.1, IsEvent (setupOf S cells l prog kinds ws) x.1 ∧
       x.2.length = (setupOf S cells l prog kinds ws).ar x.1 ∧ l.names[x.1.val]? = some "_tp" ∧
-      l.builtins.2.2 = true ∧ x.2 = [Efc.EF.domToEf (.int n)] := by
+      l.builtins.2.2 = true ∧ x.2 = [Vals.of (Efc.EF.domToEf (.int pl.2.1))] := by
     intro x hx
     unfold outTpEv at hx
     split at hx
@@ -103,7 +105,7 @@ theorem input_is (hp : liftProgram l.prog = some prog) (hk : liftRels table l.re
         rw [hw]; rfl
       · cases hp'
     · cases hx
-  have hOut : ∀ x, x ∈ (readback S l prog kinds ws (fun n => Efc.EF.domToEf (.int n))).outTp n ↔ x ∈ outTpEv l n := by
+  have hOut : ∀ x, x ∈ (readback S l prog kinds ws (fun a => Vals.of (Efc.EF.domToEf (.int a.2.1)))).outTp pl ↔ x ∈ outTpEv l pl.2.1 := by
     intro x
     constructor
     · rintro ⟨hb, hn, h2⟩
@@ -124,21 +126,21 @@ theorem input_is (hp : liftProgram l.prog = some prog) (hk : liftRels table l.re
     rintro p ⟨⟨t, ht⟩, -⟩ f hf
     have : kinds[p.val]? = some (.Rows t) := ht
     rw [this] at hf; cases hf
-  have hfix : ∀ (p : U32) r, r ∈ (readback S l prog kinds ws (fun n => Efc.EF.domToEf (.int n))).fixed p ↔
+  have hfix : ∀ (p : U32) r, r ∈ (readback S l prog kinds ws (fun a => Vals.of (Efc.EF.domToEf (.int a.2.1)))).fixed p ↔
       ∃ f, kinds[p.val]? = some (.Check f) ∧ r ∈ S.test f := by
     intro p r
     show r ∈ (match kinds[p.val]? with | some (.Check f) => S.test f | _ => ∅) ↔ _
     cases hk' : kinds[p.val]? with
     | none => simp
     | some k => cases k <;> simp
-  have hmem : ∀ x, x ∈ evsOf cells ev.val ↔ x ∈ xs ∨ x ∈ outTpEv l n := by
+  have hmem : ∀ x, x ∈ evsOf cells ev.val ↔ x ∈ xs ∨ x ∈ outTpEv l pl.2.1 := by
     intro x
     unfold evsOf
     rw [← List.mem_append, ← hev, List.mem_map]
     simp only [Set.mem_setOf_eq]
-  have hD : ∀ x, x ∈ ({x | x ∈ xs} ∪ fixedEvents (readback S l prog kinds ws (fun n => Efc.EF.domToEf (.int n))) n) ↔
-      x ∈ xs ∨ x.2 ∈ (readback S l prog kinds ws (fun n => Efc.EF.domToEf (.int n))).fixed x.1 ∨
-        x ∈ (readback S l prog kinds ws (fun n => Efc.EF.domToEf (.int n))).outTp n := fun _ => Iff.rfl
+  have hD : ∀ x, x ∈ ({x | x ∈ xs} ∪ fixedEvents (readback S l prog kinds ws (fun a => Vals.of (Efc.EF.domToEf (.int a.2.1)))) pl) ↔
+      x ∈ xs ∨ x.2 ∈ (readback S l prog kinds ws (fun a => Vals.of (Efc.EF.domToEf (.int a.2.1)))).fixed x.1 ∨
+        x ∈ (readback S l prog kinds ws (fun a => Vals.of (Efc.EF.domToEf (.int a.2.1)))).outTp pl := fun _ => Iff.rfl
   have hRows' : ∀ p, IsEvent (setupOf S cells l prog kinds ws) p → ∀ f,
       ¬ (setupOf S cells l prog kinds ws).kinds[p.val]? = some (.Check f) := hRows
   refine ⟨⟨fun p f hpf r => ?_, fun p r hpr => ?_⟩, fun x hx => ?_, fun p r hpe => ?_⟩
@@ -161,7 +163,7 @@ theorem input_is (hp : liftProgram l.prog = some prog) (hk : liftRels table l.re
     · obtain ⟨⟨t, ht⟩, -⟩ := (hTp _ ((hOut _).1 h)).1
       show kinds[p.val]? ≠ none
       rw [show kinds[p.val]? = _ from ht]; simp
-  · have hx' : (x.1, cells x.2) ∈ xs ++ outTpEv l n := by rw [← hev]; exact List.mem_map_of_mem hx
+  · have hx' : (x.1, cells x.2) ∈ xs ++ outTpEv l pl.2.1 := by rw [← hev]; exact List.mem_map_of_mem hx
     rcases List.mem_append.1 hx' with h | h
     · exact hX1 _ h
     · exact ⟨(hTp _ h).1, (hTp _ h).2.1⟩
@@ -189,7 +191,7 @@ theorem front_link' {S : Sem V} (N0 : Names String V) {f : Efc.Formula} {f0 : Ef
     (hlen : (Efc.F.allVars f).length + (Efc.F.allVars f0).length < 4294967296) :
     ∃ r : String → U32, (∀ x ∈ Efc.F.allVars f0, r x.1 = N0.var x.1) ∧
       (∀ x ∈ Efc.F.allVars f, ∀ y ∈ Efc.F.allVars f, r x = r y → x = y) ∧
-      ((∀ a b : Float, a.toBits = b.toBits → a = b) → ∀ (φ ψ : UFormula S.voc),
+      ((∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N0.dom a = N0.dom b) → ∀ (φ ψ : UFormula S.voc),
         formula { N0 with var := r } f = some φ → formula (Front.liftN N0) f0 = some ψ →
         ∀ σ v i, φ.sat σ v i ↔ ψ.sat σ v i) := by
   have hvars : Efc.F.allVars (Efc.erase f0) = (Efc.F.allVars f0).map Prod.fst := formula_vars_mapV _ f0
@@ -201,7 +203,7 @@ theorem front_link' {S : Sem V} (N0 : Names String V) {f : Efc.Formula} {f0 : Ef
   refine ⟨r, fun x hx => hrA x.1 (by rw [hvars]; exact List.mem_map_of_mem hx),
     fun x hx y hy e => hrI x (.inr hx) y (.inr hy) e, fun hfl φ ψ hφ hψ => ?_⟩
   obtain ⟨φ1, hφ1, -, h1⟩ := Front.simpFirst_sem (N := { N0 with var := r })
-    (fun x hx y hy e => hrI x (.inr hx) y (.inr hy) e) (fun a b h => congrArg N0.dom (Front.dom_beq_eq hfl h)) hφ
+    (fun x hx y hy e => hrI x (.inr hx) y (.inr hy) e) hfl hφ
   obtain ⟨ψ', hψ', he⟩ := Front.front_equiv (N := { N0 with var := r })
     (X := {x | x ∈ Efc.F.allVars (Efc.erase f0) ∨ x ∈ Efc.F.allVars f}) (fun x hx y hy e => hrI x hx y hy e) hfl
     (fun x hx => .inr (Front.simpFirst_vars f hx)) (fun x hx => .inl hx) hfront hφ1

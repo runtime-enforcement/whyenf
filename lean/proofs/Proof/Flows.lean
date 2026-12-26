@@ -12,6 +12,8 @@ import Spec.Env
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
+variable {V : Type} [Vals V]
+
 variable (S : Sem V)
 
 /-! ### Terms -/
@@ -365,7 +367,7 @@ theorem colFlows_back {l : Efc.Core.Loaded} (stable : ℕ → Bool) {fs : List E
     rcases forall₂_getElem? hf j with ⟨_, h2⟩ | ⟨n, x', h1, h2, h3⟩
     · rw [h2] at hx; cases hx
     rw [h2] at hx; cases hx
-    have hlt : liftTerm (.var n) = some (eval.Term.Var x) := by simp [liftTerm, h3]
+    have hlt : liftTerm (.var n) = some (eval.Term.Var x : eval.Term V) := by simp [liftTerm, h3]
     refine flowOk_term S stable hlv hk₀ hk hκe hlt p' j ?_
     intro f hfm
     apply hsub
@@ -497,7 +499,7 @@ end
 
 section
 variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
 
@@ -577,7 +579,7 @@ theorem levelOf_le (lv : List ((ℕ × ℕ) × ℕ)) (q : ℕ × ℕ) :
 
 section
 variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
 
@@ -754,7 +756,7 @@ theorem ruleExtras_of {P : Ext.XProgram S.voc} {B₀ : Set V} (hB : constsOf S P
 
 section
 variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
 
@@ -779,7 +781,7 @@ end
 
 section
 variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
 
@@ -878,7 +880,7 @@ end
 
 section
 variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
 

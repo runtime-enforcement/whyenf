@@ -8,6 +8,8 @@ namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open Efc.Core (Loaded)
 
+variable {V : Type} [Vals V]
+
 variable {R : Type} (S : Sem V) (cells : R → List V) (table : ℕ → table.Table V R) {l : Loaded}
   {prog : engine.Program V} {kinds : List (eval.Relation V R)}
 

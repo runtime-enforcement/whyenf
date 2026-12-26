@@ -15,6 +15,8 @@ namespace EnfflashVerified
 open Paper EnfflashCore EnfflashCore.Ext
 open Classical
 
+variable {V : Type} [Vals V]
+
 section gen
 variable {Voc : Vocabulary}
 
@@ -120,7 +122,7 @@ open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine
 
 section
 variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
 

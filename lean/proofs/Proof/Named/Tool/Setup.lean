@@ -7,9 +7,11 @@ import Proof.Named.Enforces
 import Proof.Named.Bytes.Tables
 import Proof.NeverFails
 
-namespace EnfflashVerified.Named
-open Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc
+namespace EnfflashVerified.Gen
+open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc
 open Classical
+
+variable {V : Type} [Vals V]
 
 /-! ### The events `tp`, `ts` and `tick` of the signature -/
 
@@ -89,8 +91,8 @@ end
 /-! ### The log by numbers -/
 
 section
-variable {M : Meaning} {E : Finset (String × ℕ)} {sg : Sig} {l : Core.Loaded} {S : Sem V}
-  {inp : ℕ → Entry} {hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n}
+variable {M : Meaning V} {E : Finset (String × ℕ)} {sg : Sig} {l : Core.Loaded} {S : Sem V}
+  {inp : ℕ → (Entry V)} {hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n}
 
 theorem numLog (hnd : l.names.Nodup)
     (har : ∀ n, ∀ ev ∈ dbAt M E sg inp n, ∀ x, OnLoaded.Is M E l ev x → S.voc.ι x.1 = x.2.length) :
@@ -137,8 +139,8 @@ end
 /-! ### The duties -/
 
 section
-variable {S : Sem V} {l : Core.Loaded} {prog : engine.Program V} {kinds : List (eval.Relation V Row)}
-  {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+variable {S : Sem V} {l : Core.Loaded} {prog : engine.Program V} {kinds : List (eval.Relation V (Row V))}
+  {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
 
 variable (S l prog kinds ws tpv) in
 /-- The duties are of the rules' names, and have their arities. -/
@@ -179,7 +181,7 @@ end
 /-! ### The start -/
 
 section
-variable {H : Host} {c : Core.Compiled} {log : Bool} {l : Core.Loaded} {G : Setup Row V}
+variable {H : Host V} {c : Core.Compiled} {log : Bool} {l : Core.Loaded} {G : Setup (Row V) V}
 
 theorem isBuiltin_ex {names : List String} (h32 : names.length ≤ U32.max) (b : Bool) (n : List U8) :
     ∃ o, IsBuiltin (names.map utf8) b n o := by
@@ -208,7 +210,7 @@ theorem started {v : alloc.vec.Vec U8} {t : load.Tables} (hv : vecOf (bytes c.ta
   refine hc.bind ?_
   rintro ⟨prog, e⟩ ⟨rfl, he⟩
   refine rgo hv (rgo ht (rgo rfl ?_))
-  refine (new_enforcer (G := G) H.key constant H.row e t log (hnl.trans hlen) (by rw [hnl]; exact h32)).mono ?_
+  refine (new_enforcer (G := G) H.key H.const H.row e t log (hnl.trans hlen) (by rw [hnl]; exact h32)).mono ?_
   rintro s ⟨tp', ts', otp', h1, h2, h3, h4, ⟨ns, hns⟩, h5, h6, h7, h8, h9⟩
   rw [hn] at h1 h2 h3 h4
   have e1 : t.tp = l.builtins.1 := congrArg Prod.fst hb
@@ -221,4 +223,4 @@ theorem started {v : alloc.vec.Vec U8} {t : load.Tables} (hv : vecOf (bytes c.ta
 
 end
 
-end EnfflashVerified.Named
+end EnfflashVerified.Gen

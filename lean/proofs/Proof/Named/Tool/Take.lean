@@ -6,9 +6,11 @@ import Proof.Named.Tool.Log
 import Proof.Named.Engine
 import Proof.Named.Bytes.Reads
 
-namespace EnfflashVerified.Named
-open Paper Aeneas Aeneas.Std enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen
+open Named Paper Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
+
+variable {V : Type} [Vals V]
 
 theorem outcome_ok {α : Type} {m : Result α} {a : α} (h : m = .ok a) : outcome m = .ok a := by
   unfold outcome; rw [OnLoaded.value?_ok h]
@@ -30,23 +32,23 @@ theorem outcome_ret {α : Type} {m : Result α} {p : α → Prop} (h : Ret m p) 
 theorem ret_events : ∀ es : List (List U8 × List V), Ret (es.mapM fun x : List U8 × List V => do
       let n ← vecOf x.1
       let args ← vecOf x.2
-      .ok (n, args) : Result (List (alloc.vec.Vec U8 × Row))) fun evs => evs.map (fun y => (y.1.val, y.2.val)) = es
+      .ok (n, args) : Result (List (alloc.vec.Vec U8 × (Row V)))) fun evs => evs.map (fun y => (y.1.val, y.2.val)) = es
   | [] => ret_ok.2 rfl
   | x :: es => by
     rw [List.mapM_cons]
-    refine Ret.bind (p := fun y : alloc.vec.Vec U8 × Row => (y.1.val, y.2.val) = x) ?_ fun y hy => ?_
+    refine Ret.bind (p := fun y : alloc.vec.Vec U8 × (Row V) => (y.1.val, y.2.val) = x) ?_ fun y hy => ?_
     · exact (ret_vecOf _).bind fun n hn => (ret_vecOf _).bind fun a ha => ret_ok.2 (by rw [hn, ha])
     · exact (ret_events es).bind fun ys hys => ret_ok.2 (by rw [List.map_cons, hys, hy])
 
 section
-variable {M : Meaning} {E : Finset (String × ℕ)} {sg : Efc.Sig} {l : Efc.Core.Loaded}
+variable {M : Meaning V} {E : Finset (String × ℕ)} {sg : Efc.Sig} {l : Efc.Core.Loaded}
 
 /-- The program reads the event `n` if it is `tp` or `ts`. -/
 def rd (l : Efc.Core.Loaded) (n : String) : Prop := (n = "tp" → l.builtins.1 = true) ∧ (n = "ts" → l.builtins.2.1 = true)
 
 variable (M E sg l) in
 /-- The events that the engine gets from entry `n`, without `_tp`. -/
-def inSet (inp : ℕ → Entry) (n : ℕ) : Set (U32 × List V) :=
+def inSet (inp : ℕ → (Entry V)) (n : ℕ) : Set (U32 × List V) :=
   {x | ∃ ev ∈ dbAt M E sg inp n, OnLoaded.Is M E l ev x ∧ ((utf8 ev.e.1.1, ev.args) ∈ (inp n).events ∨ rd l ev.e.1.1)}
 
 theorem isNumber_some (hnd : l.names.Nodup) {n : String} {p : U32} :
@@ -89,7 +91,7 @@ theorem isBuiltin_iff (hnd : l.names.Nodup) {b : Bool} {n : String} {p : Option 
     refine and_congr_left fun _ => ⟨fun hp => (isNumber_some hnd).1 (hp ▸ h), fun hp => ?_⟩
     exact h.unique ((isNumber_some hnd).2 hp)
 
-variable {G : Setup Row V} (hc : G.cells = fun r => r.val) (H : Host) {c : Efc.Core.Compiled}
+variable {G : Setup (Row V) V} (hc : G.cells = fun r => r.val) (H : Host V) {c : Efc.Core.Compiled}
   (hnd : l.names.Nodup) (h32 : l.names.length ≤ U32.max) (hnames : c.names = l.names)
   {ds : List (List U8 × Usize)}
   (hds : ds.map (fun d => (d.1, d.2.val)) = (Efc.EF.eventDecls sg).map fun e => (utf8 e.name, e.types.length))
@@ -98,14 +100,14 @@ variable {G : Setup Row V} (hc : G.cells = fun r => r.val) (H : Host) {c : Efc.C
   (hts : IsBuiltin (l.names.map utf8) l.builtins.2.1 tsBytes ts)
 include hc hnd h32 hnames hds hE htp hts
 
-theorem begin_ret {enf : enforcer.Enforcer V Row}
+theorem begin_ret (hC : ∀ i : I64, H.const.int i = .ok (Vals.of (.int i.val))) {enf : enforcer.Enforcer V (Row V)}
     (h : Fixed G (l.names.map utf8) (Kind (l.names.map utf8) ds) tp ts otp enf)
-    (hidle : ∀ t, enf.now = some t → enf.next = t ∧ enf.react = false) (inp : ℕ → Entry) (n : ℕ)
+    (hidle : ∀ t, enf.now = some t → enf.next = t ∧ enf.react = false) (inp : ℕ → (Entry V)) (n : ℕ)
     (hrec : enf.received.val = n) (htime : max ((enf.now.map (·.val)).getD 0) (inp n).ts = timeAt inp n) :
     Ret (begin H enf (inp n)) fun r =>
       (r = (.Err .Overflow, enf) ∧ 2 ^ 63 ≤ timeAt inp n + n + 1) ∨
       (∃ why, r = (.Err why, enf) ∧ why ≠ .Overflow ∧ why ≠ .Pending ∧ (inp n).wrong sg c) ∨
-      ∃ (nw nx : U64) (k : I64) (es : alloc.vec.Vec (U32 × Row)) (tick : Bool),
+      ∃ (nw nx : U64) (k : I64) (es : alloc.vec.Vec (U32 × (Row V))) (tick : Bool),
         r = (.Ok (), { enf with now := some nw, received := k, events := es, next := nx, react := !tick }) ∧
         nw.val = timeAt inp n ∧ nw.val < 2 ^ 63 ∧ nx = enf.now.getD nw ∧ k.val = (n + 1 : ℕ) ∧
         (tick = true ↔ (inp n).isTick) ∧ ¬ (inp n).wrong sg c ∧
@@ -113,7 +115,7 @@ theorem begin_ret {enf : enforcer.Enforcer V Row}
   have hR : Rowlike H.row G.cells := hc ▸ OnLoaded.rowlike_host H
   unfold begin
   refine (ret_u64Of _).bind fun time htm => (ret_events _).bind fun evs hevs => (ret_vecOf _).bind fun evv hevv => ?_
-  refine Ret.mono (begin_spec H.key (C := constant) (intV := fun i => (.int i : V)) (fun _ => rfl) hR logEvent
+  refine Ret.mono (begin_spec H.key (C := H.const) (intV := fun i => (Vals.of (.int i) : V)) hC hR logEvent
     (nm := fun e => e.1.val) (rw' := fun e => e.2) (fun e => ⟨e.1.deref, rfl, deref_val _⟩) (fun _ => rfl) h hidle time evv) ?_
   rw [htm, htime, hrec, hevv]
   have hmem : ∀ b args, (b, args) ∈ (inp n).events ↔ ∃ e ∈ evs, e.1.val = b ∧ e.2.val = args := by
@@ -165,9 +167,9 @@ theorem begin_ret {enf : enforcer.Enforcer V Row}
     constructor
     · rintro (⟨hb, hn, hv⟩ | ⟨hb, hn, hv⟩ | ⟨e, he, hv, k, hk⟩)
       · have hev : IsEvent sg "tp" 1 := .inr (by decide)
-        exact ⟨⟨⟨("tp", 1), hE _ _ hev⟩, [.int n], rfl⟩, ⟨hev, .inr (by simp)⟩, ⟨hn, hv.symm⟩, .inr ⟨fun _ => hb, by simp⟩⟩
+        exact ⟨⟨⟨("tp", 1), hE _ _ hev⟩, [Vals.of (.int n)], rfl⟩, ⟨hev, .inr (by simp)⟩, ⟨hn, hv.symm⟩, .inr ⟨fun _ => hb, by simp⟩⟩
       · have hev : IsEvent sg "ts" 1 := .inr (by decide)
-        exact ⟨⟨⟨("ts", 1), hE _ _ hev⟩, [.int (timeAt inp n)], rfl⟩, ⟨hev, .inr (by simp)⟩, ⟨hn, hv.symm⟩, .inr ⟨by simp, fun _ => hb⟩⟩
+        exact ⟨⟨⟨("ts", 1), hE _ _ hev⟩, [Vals.of (.int (timeAt inp n))], rfl⟩, ⟨hev, .inr (by simp)⟩, ⟨hn, hv.symm⟩, .inr ⟨by simp, fun _ => hb⟩⟩
       · obtain ⟨m, hm⟩ := kind_string hds hk
         rw [hm] at hk
         rcases (kind_iff hds).1 hk with ⟨k', hk', o, ho, h'⟩ | ⟨-, -, h'⟩
@@ -195,4 +197,4 @@ theorem begin_ret {enf : enforcer.Enforcer V Row}
 
 end
 
-end EnfflashVerified.Named
+end EnfflashVerified.Gen

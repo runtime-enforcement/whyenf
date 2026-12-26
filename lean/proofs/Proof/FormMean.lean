@@ -11,6 +11,8 @@ import Proof.RunMean
 namespace EnfflashVerified.Mean
 open Paper EnfflashCore EnfflashCore.Ext Ord
 
+variable {V : Type} [Vals V]
+
 variable {Voc : Vocabulary}
 
 theorem sat_congr : ∀ (φ : UFormula Voc) (σ : Str Voc.toSignature) (v w : Val Voc) (i : ℕ),

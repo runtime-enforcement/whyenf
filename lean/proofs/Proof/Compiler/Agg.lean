@@ -10,6 +10,8 @@ import Proof.Compiler.FilterLet
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std
 
+variable {V : Type} [Vals V]
+
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 /-- **Where the formula of a trigger holds, so does the trigger.** -/

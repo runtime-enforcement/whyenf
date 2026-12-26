@@ -7,6 +7,8 @@ import Proof.Compiler.RuleEff
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
 
+variable {V : Type} [Vals V]
+
 variable {S : Sem V} {M : EFNames V}
 
 mutual

@@ -8,6 +8,8 @@ namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open Efc.Core (Loaded)
 
+variable {V : Type} [Vals V]
+
 variable {R : Type} (S : Sem V) (cells : R → List V) (table : ℕ → table.Table V R) {l : Loaded}
   {prog : engine.Program V} {kinds : List (eval.Relation V R)}
 
@@ -78,7 +80,7 @@ theorem label_length (k : ℕ) : (label k).id.length = k := by
   simp [label]
 
 section
-variable {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V} (hok : Efc.Check.ok l = true) (hA : AggArity S l)
+variable {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V} (hok : Efc.Check.ok l = true) (hA : AggArity S l)
   (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
 include hok hp hk
 
@@ -179,7 +181,7 @@ theorem sectionsIs :
   exact key _ 0 (fun s hs => hs) fun j r hj => by simpa [allRules] using hj
 end
 
-theorem programIs {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V} (hok : Efc.Check.ok l = true) (hA : AggArity S l)
+theorem programIs {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V} (hok : Efc.Check.ok l = true) (hA : AggArity S l)
     (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds) :
     ProgramIs (setupOf S cells l prog kinds ws) (readback S l prog kinds ws tpv) :=
   ⟨defsAre S cells table hok hA hp hk, excusesAre S cells table hok hp hk, sectionsIs S table hok hp hk,

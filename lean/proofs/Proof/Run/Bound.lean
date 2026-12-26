@@ -10,6 +10,8 @@ namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open EnfflashCore.Ext Trace Logic LoadProof
 
+variable {V : Type} [Vals V]
+
 theorem coreDefName_eq (d : Efc.Core.Def) : Never.coreDefName d = Efc.Check.defName d := by
   cases d <;> rfl
 
@@ -22,7 +24,7 @@ theorem width_lt {rels : List Efc.Core.Rel} {p : ℕ} (h : (Efc.Check.width rels
 
 section
 variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
 

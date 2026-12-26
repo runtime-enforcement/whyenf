@@ -4,21 +4,23 @@
   The definitions are those of commit b23dcac7, word for word, except that `Numbers.Of` says one thing more. They
   have their old names, in the namespace `OnLoaded`; the present ones are in `trusted/`.
 -/
-import Spec.Algorithm
+import Spec.Alg
 import Spec.Loaded
 
-namespace EnfflashVerified.Named.OnLoaded
-open Paper Aeneas Aeneas.Std enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.OnLoaded
+open Named Paper Aeneas Aeneas.Std enfflash_core EnfflashCore
+
+variable {V : Type} [Vals V]
 
 /-- The new table of a relation (unused if it has no rows). -/
-def newTable (H : Host) : Efc.Core.Rel → Result (table.Table V Row)
+def newTable (H : Host V) : Efc.Core.Rel → Result (table.Table V (Row V))
   | .rows w sparse => do
     let w ← Result.ofOption (usize w) .integerOverflow
     if sparse then table.Table.sparse H.key H.row w core.num.Usize.MAX else table.Table.new H.key H.row w
   | _ => table.Table.new H.key H.row 0#usize
 
 /-- The engine's program and its initial state. -/
-def create (H : Host) (l : Efc.Core.Loaded) : Result (engine.Program V × engine.Engine V Row) := do
+def create (H : Host V) (l : Efc.Core.Loaded) : Result (engine.Program V × engine.Engine V (Row V)) := do
   let tables ← l.rels.mapM (newTable H)
   let none' ← newTable H (.check 0)
   let prog ← Result.ofOption (liftProgram l.prog) .integerOverflow
@@ -27,7 +29,7 @@ def create (H : Host) (l : Efc.Core.Loaded) : Result (engine.Program V × engine
   let e ← engine.Engine.new H.key H.row prog rels windows
   .ok (prog, e)
 
-variable (M : Meaning) (E : Finset (String × ℕ)) (H : Host) (sg : Efc.Sig) (l : Efc.Core.Loaded)
+variable (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig) (l : Efc.Core.Loaded)
 
 /-- `ev` is the event `x` of the engine. -/
 def Is (ev : Event (voc M E).toSignature) (x : U32 × List V) : Prop :=
@@ -43,7 +45,7 @@ def visible (A : Set (voc M E).ℰ) (C : Set (U32 × List V)) : DBOf (voc M E).t
 
 /-- What the engine gets: the events of `evs` that the program knows and, if it reads `_tp`, the
     number `n` of time-points output so far. -/
-def input (n : ℕ) (evs : List (Event (voc M E).toSignature)) : Result (alloc.vec.Vec (U32 × Row)) := do
+def input (n : ℕ) (evs : List (Event (voc M E).toSignature)) : Result (alloc.vec.Vec (U32 × (Row V))) := do
   let xs := evs.filterMap fun ev => (EnfflashVerified.number l ev.e.1.1).map (·, ev.args)
   let rows ← (xs ++ EnfflashVerified.outTpEv l n).mapM fun x : U32 × List V => do
     let row ← vecOf x.2
@@ -51,13 +53,13 @@ def input (n : ℕ) (evs : List (Event (voc M E).toSignature)) : Result (alloc.v
   vecOf rows
 
 /-- `react` and `act` of the engine, at time `τ`, after `n` time-points of the output. -/
-noncomputable def react (prog : engine.Program V) (e : engine.Engine V Row) (n τ : ℕ) (evs : List (Event (voc M E).toSignature)) :
-    Result (engine.Engine V Row) := do
+noncomputable def react (prog : engine.Program V) (e : engine.Engine V (Row V)) (n τ : ℕ) (evs : List (Event (voc M E).toSignature)) :
+    Result (engine.Engine V (Row V)) := do
   let now ← u64Of τ
   let D ← input M E l n evs
   engine.Engine.react H.key H.row H.calls e prog H.funs now D
 
-noncomputable def act (prog : engine.Program V) (e : engine.Engine V Row) (n τ : ℕ) : Result (Bool × engine.Engine V Row) := do
+noncomputable def act (prog : engine.Program V) (e : engine.Engine V (Row V)) (n τ : ℕ) : Result (Bool × engine.Engine V (Row V)) := do
   let now ← u64Of τ
   let D ← input M E l n []
   engine.Engine.act H.key H.row H.calls e prog H.funs now D
@@ -68,7 +70,7 @@ open Classical in
     events, it is in the trace here, but the tool prints the same as if it had inserted none. -/
 noncomputable def enforcer (ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature)) :
     Enforcer (voc M E).toSignature (Causable M E sg) (Suppressable M E sg) where
-  𝒮 := State
+  𝒮 := (State V)
   s₀ := match value? (create H l) with
     | some (prog, e) => .running prog e
     | none => .stopped
@@ -114,13 +116,13 @@ structure Numbers.Of (num : Numbers) : Prop where
     (division by zero, an exception in Python) stops the engine. -/
 structure Behaves (num : Numbers) : Prop where
   /-- A function gives its value (`None` on a wrong number of arguments). -/
-  call : ∀ f (args : Row) r, H.calls.call H.funs f args = .ok r →
+  call : ∀ f (args : Row V) r, H.calls.call H.funs f args = .ok r →
     r = if args.val.length = (num.fn f.val).2 then some (M.fn (num.fn f.val).1 args.val) else none
   /-- A test holds if its comparison gives `1` on its two arguments. -/
-  check : ∀ f (args : Row) b, H.calls.check H.funs f args = .ok b →
-    (b = true ↔ ∃ op x y, l.tests[f.val]? = some op ∧ args.val = [x, y] ∧ M.fn (opFn op) [x, y] = .int 1)
+  check : ∀ f (args : Row V) b, H.calls.check H.funs f args = .ok b →
+    (b = true ↔ ∃ op x y, l.tests[f.val]? = some op ∧ args.val = [x, y] ∧ M.fn (opFn op) [x, y] = Vals.of (.int 1))
   /-- An aggregation gives the rows of its value, in any order. -/
-  aggregate : ∀ f (rows : alloc.vec.Vec Row) (X : Multiset (Fin (num.op f.val).1 → V)),
+  aggregate : ∀ f (rows : alloc.vec.Vec (Row V)) (X : Multiset (Fin (num.op f.val).1 → V)),
     X.map some = ((rows.val.map fun r => toVec (num.op f.val).1 r.val : List _) : Multiset _) →
     ∀ out, H.calls.aggregate H.funs f rows = .ok out → ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔
       ∃ op, l.operators[f.val]? = some op ∧ ∃ w ∈ M.agg op _ (num.op f.val).2 X, r = List.ofFn w
@@ -141,19 +143,20 @@ def Compiles (py : Option String) (fs : Bool) (sg : Efc.Sig) (f : Efc.Formula) (
   ∃ (t : Except String Efc.Enf.TNFormula) (o : Efc.Fragment.Out),
     compileWith (m := Id) (fun _ => t) py fs sg f = .ok o ∧ o.l = l
 
+variable (V) in
 /-- **The compiler and the engine enforce the policy.** -/
 def Enforces : Prop :=
   ∀ (py : Option String) (fixSince : Bool) (sg : Efc.Sig) (f : Efc.Formula) (l : Efc.Core.Loaded),
   -- the compiler accepts the policy `f` and gives the program `l`
   Compiles py fixSince sg f l →
   -- the functions; Lean's floats with the same bits are equal (`Float` is opaque in Lean)
-  ∀ M : Meaning, M.Ok sg → (∀ a b : Float, a.toBits = b.toBits → a = b) →
+  ∀ M : (Meaning V), M.Ok sg → M.Geq → ConstsOk V →
   -- the policy is a closed formula `φ`, over events `E` that include the signature's
   ∃ E : Finset (String × ℕ), (∀ n p, sg.find? n = some (.pred p) → (n, p.arity) ∈ E) ∧
   ∃ φ : UFormula (voc M E), formula M E f = some φ ∧ φ.fv = ∅ ∧
   -- the numbers by which the engine calls the user's functions
   ∃ num : Numbers, num.Of M l ∧
-  ∀ H : Host, Behaves M H l num →
+  ∀ H : (Host V), Behaves M H l num →
   ∀ ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature),
     (∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D) →
   -- every infinite input trace of events that the signature declares, with that number of arguments
@@ -165,4 +168,4 @@ def Enforces : Prop :=
     ∀ k, ∃ s σ, (enforcer M E H sg l ord).run ρ k = some (s, σ) ∧ s ≠ .illegal ∧
       (s ≠ .stopped → ∀ i x, σ.seq.get? i = some x → σ'.seq.get? i = some x)
 
-end EnfflashVerified.Named.OnLoaded
+end EnfflashVerified.Gen.OnLoaded

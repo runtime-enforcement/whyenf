@@ -8,20 +8,22 @@ import Spec.Final
 import Proof.LiftExists
 import Proof.Engine
 
-namespace EnfflashVerified.Named.OnLoaded
-open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
+namespace EnfflashVerified.Gen.OnLoaded
+open Named Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open Efc.Core Efc.Check LiftExists
 
-variable (H : Host)
+variable {V : Type} [Vals V]
 
-def cellsOf (r : Row) : List V := r.val
+variable (H : Host V)
+
+def cellsOf (r : Row V) : List V := r.val
 
 theorem host_rows : Rowlike H.row cellsOf where
   rows := fun r => by exact ⟨_, rfl, deref_val r⟩
   inj := fun a b h => alloc.vec.Vec.ext a b h
   make := fun v => ⟨v, rfl, rfl⟩
 
-theorem blank_sparse {t : table.Table V Row} (h : Blank cellsOf t) (m : Usize) : Blank cellsOf { t with scan_max := m } :=
+theorem blank_sparse {t : table.Table V (Row V)} (h : Blank cellsOf t) (m : Usize) : Blank cellsOf { t with scan_max := m } :=
   ⟨⟨⟨h.ok.rows, h.ok.width, h.ok.index, h.ok.feeds, h.ok.small⟩, h.ok.window⟩, h.window, h.journal, h.changed⟩
 
 theorem new_ok (w : Usize) : ∃ t, table.Table.new H.key H.row w = .ok t ∧ Blank cellsOf t ∧ t.width = w := by
@@ -31,7 +33,7 @@ theorem new_ok (w : Usize) : ∃ t, table.Table.new H.key H.row w = .ok t ∧ Bl
     exact ⟨_, bind_tc_ok _ _⟩
   have := blank_new H.key H.row cellsOf w
   rw [ht] at this
-  exact ⟨t, ht, (ret_ok (p := fun t : table.Table V Row => Blank cellsOf t ∧ t.width = w)).1 this⟩
+  exact ⟨t, ht, (ret_ok (p := fun t : table.Table V (Row V) => Blank cellsOf t ∧ t.width = w)).1 this⟩
 
 def relW : Efc.Core.Rel → ℕ
   | .rows w _ => w
@@ -86,7 +88,7 @@ theorem liftRels_ex {R : Type} {table : ℕ → table.Table V R} (table' : ℕ �
 
 /-- **The initial state.** -/
 theorem create_new {l : Loaded} (hok : ok l = true) (hs : sizesOk l = true) :
-    ∃ (table : ℕ → table.Table V Row) (prog : engine.Program V) (kinds : List (eval.Relation V Row))
+    ∃ (table : ℕ → table.Table V (Row V)) (prog : engine.Program V) (kinds : List (eval.Relation V (Row V)))
       (ws : List (U32 × U64 × Option U64)), EngineOf table l prog kinds ws ∧
       ∀ S : Sem V, AggArity S l → Ret (create H l) fun r => r.1 = prog ∧
         StateIs (setupOf S cellsOf l prog kinds ws) 0 0 0 ⟨fun _ => ∅, ∅⟩ r.2 := by
@@ -141,4 +143,4 @@ theorem create_new {l : Loaded} (hok : ok l = true) (hs : sizesOk l = true) :
     | check => simp only [liftRel, Option.map_eq_map, Option.map_eq_some_iff] at h3
                obtain ⟨_, _, he⟩ := h3; cases he
 
-end EnfflashVerified.Named.OnLoaded
+end EnfflashVerified.Gen.OnLoaded

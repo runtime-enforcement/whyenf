@@ -11,6 +11,8 @@ import Proof.Bridge
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Trace
 
+variable {V : Type} [Vals V]
+
 variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 theorem raction_cause : (EF.RAction.cause == EF.RAction.cause) = true := rfl

@@ -14,8 +14,10 @@ namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 open EnfflashCore.Ext
 
+variable {V : Type} [Vals V]
+
 variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names Efc.TVar V} {l : Efc.Core.Loaded}
-  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
   {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
 
@@ -105,7 +107,7 @@ theorem covered_one (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = tr
         ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
           (cr.when = .now → rd.validate = none))
     (hS : ∀ r ∈ pg.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger))
-    (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i])
+    {tpw : ℕ → V} (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpw i])
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
@@ -194,7 +196,7 @@ theorem covered_main (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
         ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
           (cr.when = .now → rd.validate = none))
     (hS : ∀ r ∈ pg.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger))
-    (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i])
+    {tpw : ℕ → V} (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpw i])
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
@@ -252,7 +254,7 @@ theorem covered_let (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = tr
         ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
           (cr.when = .now → rd.validate = none))
     (hS : ∀ r ∈ pg.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger))
-    (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i])
+    {tpw : ℕ → V} (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpw i])
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
@@ -305,7 +307,7 @@ theorem let_obl (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
         ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
           (cr.when = .now → rd.validate = none))
     (hS : ∀ r ∈ pg.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger))
-    (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i])
+    {tpw : ℕ → V} (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpw i])
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
       ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →

@@ -10,8 +10,10 @@ namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 open EnfflashCore.Ext
 
+variable {V : Type} [Vals V]
+
 variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names Efc.TVar V} {l : Efc.Core.Loaded}
-  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
   {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
 
@@ -96,8 +98,10 @@ namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 open EnfflashCore.Ext
 
+variable {V : Type} [Vals V]
+
 variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names Efc.TVar V} {l : Efc.Core.Loaded}
-  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
   {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
 
@@ -168,6 +172,8 @@ end EnfflashVerified
 namespace EnfflashVerified
 open Paper Efc Logic EnfflashCore
 
+variable {V : Type} [Vals V]
+
 variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 /-- **The held formula of a deferred effect reads `withObl σ Γ` as `σ`** (`hSX` of `ex_delay`):
@@ -186,6 +192,8 @@ end EnfflashVerified
 
 namespace EnfflashVerified
 open Paper Efc Logic EnfflashCore LoadProof
+
+variable {V : Type} [Vals V]
 
 variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
@@ -239,15 +247,17 @@ end EnfflashVerified
 namespace EnfflashVerified
 open Paper Efc Logic EnfflashCore LoadProof
 
+variable {V : Type} [Vals V]
+
 variable {S : Sem V} {M : EFNames V}
 
 /-- `hstart` of `clause_trigger` from a `_tp` event at every time-point of `σ`. -/
-theorem hstart_of {σ : Str S.voc.toSignature} {tpv : ℕ → V}
-    (htpIn : ∀ i, ∃ ev ∈ σ.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i]) (b : Bool) :
+theorem hstart_of {σ : Str S.voc.toSignature} {tpw : ℕ → V}
+    (htpIn : ∀ i, ∃ ev ∈ σ.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpw i]) (b : Bool) :
     ∀ i, b = true → ∃ d, ∀ w : Val S.voc, w (M.var "_start") = some d → GPHolds M σ w i (EF.outTp "_start") := by
   intro i _
   obtain ⟨ev, hev, he, hargs⟩ := htpIn i
-  refine ⟨tpv i, fun w hw => ⟨ev, hev, he, ?_⟩⟩
+  refine ⟨tpw i, fun w hw => ⟨ev, hev, he, ?_⟩⟩
   rw [hargs]
   exact List.Forall₂.cons hw List.Forall₂.nil
 
@@ -255,6 +265,8 @@ end EnfflashVerified
 
 namespace EnfflashVerified
 open Paper Efc Logic EnfflashCore LoadProof
+
+variable {V : Type} [Vals V]
 
 variable {S : Sem V} {M : EFNames V}
 

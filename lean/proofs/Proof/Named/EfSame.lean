@@ -10,7 +10,7 @@ open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
 variable {M : Meaning} {S : Sem V} {A : EFNames V} {sf : Load.St}
 variable {T : Type} {Ev : String → Prop} {items : List SrcItem} {s0 : Load.St} {l : Efc.Core.Loaded}
   {table : ℕ → table.Table V T} {prog : engine.Program V} {kinds : List (eval.Relation V T)}
-  {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
 variable {R : Rels} {Re : Interpretation S.voc} {Rd : String → Prop}
 
 theorem names_inj : ∀ {ds : List SrcItem}, (ds.filterMap nameOf).Nodup → ∀ {d d' : SrcItem} {p : String}, d ∈ ds → d' ∈ ds →

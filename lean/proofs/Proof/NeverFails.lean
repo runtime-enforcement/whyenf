@@ -13,12 +13,14 @@ import Spec.Env
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
+variable {V : Type} [Vals V]
+
 variable (S : Sem V)
 
 section
 variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
 variable {In : Set (Paper.Event S.voc.toSignature)}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
 
@@ -94,7 +96,7 @@ theorem fixed_not_row {e : Paper.REv S.voc} (he : e.2 ∈ (readback S l prog kin
 include hk in
 /-- The events of an iteration, with those of the relations that never change and `_tp`,
     have finitely many values in relations of rows. -/
-theorem input_vals (Din : Paper.DB S.voc.toSignature) (hDin : Din.Finite) (n : ℕ) :
+theorem input_vals (Din : Paper.DB S.voc.toSignature) (hDin : Din.Finite) (n : Ext.Place) :
     ∃ B : Set V, B.Finite ∧ ∀ e ∈ Paper.Event.raw '' Din ∪ fixedEvents (readback S l prog kinds ws tpv) n,
       e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B := by
   have hfin : {d | ∃ ev ∈ Din, d ∈ ev.args}.Finite :=
@@ -126,7 +128,7 @@ theorem proLoop_ok : ∀ (ts : List ℕ), ts.Pairwise (· ≤ ·) → ∀ (σ : 
     have hp' := List.pairwise_cons.1 hpw
     set X := readback S l prog kinds ws tpv
     by_cases hc : Ext.required X st t (.ts, t) = ∅ ∧ {o | (o, (Paper.DKind.tp, σ.len)) ∈ st.Ω} = ∅
-    · have hnu : Ext.nu X st σ.len t (fixedEvents X σ.len) = some (st, none) := by
+    · have hnu : Ext.nu X st σ.len t (fixedEvents X (true, σ.len, t)) = some (st, none) := by
         unfold Ext.nu; rw [if_pos hc]
       obtain ⟨st', σ', h, ha'⟩ := proLoop_ok ts hp'.2 σ st t₁ tps hI ha
         (fun t' ht' => hle t' (List.mem_cons_of_mem _ ht'))
@@ -134,10 +136,10 @@ theorem proLoop_ok : ∀ (ts : List ℕ), ts.Pairwise (· ≤ ·) → ∀ (σ : 
       simp only [Paper.Enforcer.proLoop, enforcer, hnu]
       exact h
     · obtain ⟨st', C, N, hsat, ha', hC, _, hCf, _⟩ := sat_ok S table hok hA hp hk stable hflow O hstab hι hcs
-        true σ.len st ha t (fixedEvents X σ.len)
-        (by simpa using input_vals S table hk ∅ Set.finite_empty σ.len)
+        true σ.len st ha t (fixedEvents X (true, σ.len, t))
+        (by simpa using input_vals S table hk ∅ Set.finite_empty (true, σ.len, t))
         _ (Set.union_subset (required_sub X _ _ _) (required_sub X _ _ _))
-      have hnu : Ext.nu X st σ.len t (fixedEvents X σ.len) = some (st', some (C, N)) := by
+      have hnu : Ext.nu X st σ.len t (fixedEvents X (true, σ.len, t)) = some (st', some (C, N)) := by
         unfold Ext.nu; rw [if_neg hc, hsat]; rfl
       obtain ⟨σ₁, hσ₁⟩ := snoc_ok X Cau hI (hle t List.mem_cons_self) (Keep.toDB_fin hCf)
       have hI₁ := nu_inv X Cau hI (hle t List.mem_cons_self) hnu hσ₁ hC
@@ -158,9 +160,9 @@ theorem iter_ok {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (k 
       Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) (tpv := tpv) st := by
   set X := readback S l prog kinds ws tpv
   obtain ⟨st', C, N, hsat, ha', hC, hN, hCf, _⟩ := sat_ok S table hok hA hp hk stable hflow O hstab hι hcs
-    false σ0.len st0 ha (ρ.τ k) (Paper.Event.raw '' ρ.D k ∪ fixedEvents X σ0.len)
-    (input_vals S table hk _ (D_fin ρ k) σ0.len) _ (required_sub X _ _ _)
-  have hmu : Ext.mu X st0 σ0.len (ρ.τ k) (Paper.Event.raw '' ρ.D k ∪ fixedEvents X σ0.len) = some (st', C, N) := hsat
+    false σ0.len st0 ha (ρ.τ k) (Paper.Event.raw '' ρ.D k ∪ fixedEvents X (false, σ0.len, ρ.τ k))
+    (input_vals S table hk _ (D_fin ρ k) (false, σ0.len, ρ.τ k)) _ (required_sub X _ _ _)
+  have hmu : Ext.mu X st0 σ0.len (ρ.τ k) (Paper.Event.raw '' ρ.D k ∪ fixedEvents X (false, σ0.len, (ρ.τ k))) = some (st', C, N) := hsat
   obtain ⟨σ1, hσ1⟩ := snoc_ok X Cau hI ht (((D_fin ρ k).diff).union (Keep.toDB_fin hCf))
   have hI₁ := mu_inv X Cau hI ht hmu hσ1 (hIn k) hC
   obtain ⟨hpw, hr⟩ := proRange_spec hρ k

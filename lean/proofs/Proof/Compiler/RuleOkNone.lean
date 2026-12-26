@@ -12,9 +12,11 @@ namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open EnfflashCore.Ext Trace Efc LoadProof
 
+variable {V : Type} [Vals V]
+
 section
 variable {R : Type} (S : Sem V) {l : Efc.Core.Loaded}
-  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
   {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
 
@@ -78,6 +80,8 @@ end EnfflashVerified
 
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
+
+variable {V : Type} [Vals V]
 
 /-- A held effect's rule has no time-point offset. -/
 theorem held_tpOffset {labelOf : String → Option String} {trig : EF.EClause} {e : Enf.Effect} {hh : Enf.Held}

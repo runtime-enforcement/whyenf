@@ -9,6 +9,8 @@ import Proof.Compiler.Held
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std
 
+variable {V : Type} [Vals V]
+
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 /-- **The clause of an aggregation holds where its trigger's formula does, and only there**,

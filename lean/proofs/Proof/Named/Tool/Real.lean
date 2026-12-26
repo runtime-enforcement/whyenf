@@ -7,9 +7,11 @@
 import Proof.Named.Tool.Run
 import Proof.Named.RealHost
 
-namespace EnfflashVerified.Named
-open Paper Aeneas Aeneas.Std enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen
+open Named Paper Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical HostMono
+
+variable {V : Type} [Vals V]
 
 theorem outcome_div {α : Type} {m : Result α} (h : m = Result.div) : outcome m = .error (.failed none) := by
   unfold outcome
@@ -24,7 +26,7 @@ theorem le_of {r : Rel} {α : Type} {m m' : Result α} (h : ∀ a, m = .ok a →
   · exact .bad hb
 
 section
-variable {M : Meaning} {H : Host} {sg : Efc.Sig} {c : Efc.Core.Compiled} {log : Bool} {l : Efc.Core.Loaded} {num : OnLoaded.Numbers}
+variable {M : Meaning V} {H : Host V} {sg : Efc.Sig} {c : Efc.Core.Compiled} {log : Bool} {l : Efc.Core.Loaded} {num : OnLoaded.Numbers}
 
 /-- Without any assumption on the functions, a call may fail with any error or run forever. -/
 theorem funsLe_any (hb : OnLoaded.Behaves M H l num) :
@@ -44,9 +46,9 @@ theorem funsLe_reports (hb : OnLoaded.Behaves M H l num) {errs : Set Error} (hr 
     fun f a => le_of (hc.2.2 f a) ((hr.aggregate f a).imp_right .inl)⟩
 
 /-- Stopping and resuming calls no function. -/
-theorem resume_ideal (enf : enforcer.Enforcer V Row) : resume (OnLoaded.idealHost M H l num) c log enf = resume H c log enf := rfl
+theorem resume_ideal (enf : enforcer.Enforcer V (Row V)) : resume (OnLoaded.idealHost M H l num) c log enf = resume H c log enf := rfl
 
-theorem resumes_ideal : ∀ (k : ℕ) (enf : enforcer.Enforcer V Row),
+theorem resumes_ideal : ∀ (k : ℕ) (enf : enforcer.Enforcer V (Row V)),
     resumes (OnLoaded.idealHost M H l num) c log k enf = resumes H c log k enf
   | 0, _ => rfl
   | k + 1, enf => by
@@ -56,12 +58,12 @@ theorem resumes_ideal : ∀ (k : ℕ) (enf : enforcer.Enforcer V Row),
 
 /-- **The tool with the real host does the same as with the ideal one, until a function goes wrong.** -/
 theorem turns_real {r : Rel} (hr : r.left = false) (h : FunsLe r H.calls (OnLoaded.idealHost M H l num).calls H.funs)
-    {inp : ℕ → Entry} (stops : ℕ → ℕ) (hend : ∀ n, turns (OnLoaded.idealHost M H l num) c log stops inp n ≠ .error (.failed none)) :
-    ∀ n, turns H c log stops inp n = turns (OnLoaded.idealHost M H l num) c log stops inp n ∨
+    {inp : ℕ → (Entry V)} (stops : ℕ → ℕ) :
+    ∀ n, (∀ m ≤ n, turns (OnLoaded.idealHost M H l num) c log stops inp m ≠ .error (.failed none)) → turns H c log stops inp n = turns (OnLoaded.idealHost M H l num) c log stops inp n ∨
       ∃ why, turns H c log stops inp n = .error (.failed why) ∧ ((∃ e ∈ r.errs, why = some e) ∨ (r.forever ∧ why = none))
-  | 0 => .inl rfl
-  | n + 1 => by
-    rcases turns_real hr h stops hend n with hn | ⟨why, hn, hw⟩
+  | 0, _ => .inl rfl
+  | n + 1, hend => by
+    rcases turns_real hr h stops n (fun m hm => hend m (by omega)) with hn | ⟨why, hn, hw⟩
     swap
     · exact .inr ⟨why, by rw [turns, hn], hw⟩
     cases ht : turns (OnLoaded.idealHost M H l num) c log stops inp n with
@@ -70,19 +72,19 @@ theorem turns_real {r : Rel} (hr : r.left = false) (h : FunsLe r H.calls (OnLoad
       have e1 : turns H c log stops inp (n + 1) = turn H c log stops inp d := by rw [turns, hn, ht]
       have e2 : turns (OnLoaded.idealHost M H l num) c log stops inp (n + 1) = turn (OnLoaded.idealHost M H l num) c log stops inp d := by
         rw [turns, ht]
-      have hle := HostMono.enforcer_step_le H.key H.row h constant d.enf
-      have hd : enforcer.Enforcer.step H.key constant H.row (OnLoaded.idealHost M H l num).calls d.enf H.funs ≠ Result.div := by
+      have hle := HostMono.enforcer_step_le H.key H.row h H.const d.enf
+      have hd : enforcer.Enforcer.step H.key H.const H.row (OnLoaded.idealHost M H l num).calls d.enf H.funs ≠ Result.div := by
         intro hd
-        apply hend (n + 1)
+        apply hend (n + 1) le_rfl
         rw [e2]; unfold turn
-        have hd' : enforcer.Enforcer.step (OnLoaded.idealHost M H l num).key constant (OnLoaded.idealHost M H l num).row
+        have hd' : enforcer.Enforcer.step (OnLoaded.idealHost M H l num).key (OnLoaded.idealHost M H l num).const (OnLoaded.idealHost M H l num).row
           (OnLoaded.idealHost M H l num).calls d.enf (OnLoaded.idealHost M H l num).funs = Result.div := hd
         rw [outcome_div hd']
       rw [e1, e2]
       rcases hle.same hr hd with hs | ⟨e, he, hs⟩ | ⟨hf, hs⟩
       · left
-        have hs' : enforcer.Enforcer.step H.key constant H.row H.calls d.enf H.funs =
-          enforcer.Enforcer.step (OnLoaded.idealHost M H l num).key constant (OnLoaded.idealHost M H l num).row
+        have hs' : enforcer.Enforcer.step H.key H.const H.row H.calls d.enf H.funs =
+          enforcer.Enforcer.step (OnLoaded.idealHost M H l num).key (OnLoaded.idealHost M H l num).const (OnLoaded.idealHost M H l num).row
             (OnLoaded.idealHost M H l num).calls d.enf (OnLoaded.idealHost M H l num).funs := hs
         unfold turn; rw [hs']; simp only [resumes_ideal]; rfl
       · exact .inr ⟨some e, by unfold turn; rw [outcome_fail hs], .inl ⟨e, he, rfl⟩⟩
@@ -90,4 +92,4 @@ theorem turns_real {r : Rel} (hr : r.left = false) (h : FunsLe r H.calls (OnLoad
 
 end
 
-end EnfflashVerified.Named
+end EnfflashVerified.Gen

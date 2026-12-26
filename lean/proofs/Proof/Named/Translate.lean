@@ -6,16 +6,19 @@
 import Proof.Named.Rename
 import Proof.Named.Items
 
-namespace EnfflashVerified.Named
+namespace EnfflashVerified.Gen
+open Named hiding Item
 open Efc (items itemsF itemsL)
 open Paper Aeneas Aeneas.Std EnfflashCore
 open Classical
 
-variable {M : Meaning} {E : Finset (String × ℕ)} {S : Sem V}
+variable {V : Type} [Vals V]
+
+variable {M : Meaning V} {E : Finset (String × ℕ)} {S : Sem V}
 
 /-- The numbering `N` gives what `L` has the meaning it has in `voc M E`. -/
-structure NumOk (M : Meaning) (E : Finset (String × ℕ)) (S : Sem V) (N : Names String V) (L : List Item) : Prop where
-  dom : ∀ d, N.dom d = Efc.EF.domToEf d
+structure NumOk (M : Meaning V) (E : Finset (String × ℕ)) (S : Sem V) (N : Names String V) (L : List Efc.Item) : Prop where
+  dom : ∀ d, N.dom d = Vals.of (Efc.EF.domToEf d)
   ev : ∀ e n, .ev e n ∈ L → (e, n) ∈ E
   letd : ∀ e n, .letd e n ∈ L → (e, n) ∈ E ∧ S.ι (N.ev e) = n
   fn : ∀ g, .use (.fn g) ∈ L → S.ιF (N.fn g) = M.arity g ∧ ∀ a, S.fhat (N.fn g) a = M.fn g (List.ofFn a)
@@ -24,12 +27,12 @@ structure NumOk (M : Meaning) (E : Finset (String × ℕ)) (S : Sem V) (N : Name
   top : ∀ op n m, .use (.top op n m) ∈ L → ∀ X y,
     AggVal (voc M E) (.python op, n, m) X y ↔ AggVal S.voc (N.op op) X y
 
-theorem NumOk.sub {N : Names String V} {L L' : List Item} (h : NumOk M E S N L) (hs : L' ⊆ L) : NumOk M E S N L' :=
+theorem NumOk.sub {N : Names String V} {L L' : List Efc.Item} (h : NumOk M E S N L) (hs : L' ⊆ L) : NumOk M E S N L' :=
   ⟨h.dom, fun e n hm => h.ev e n (hs hm), fun e n hm => h.letd e n (hs hm), fun g hm => h.fn g (hs hm),
     fun op hm => h.agg op (hs hm), fun op n m hm => h.top op n m (hs hm)⟩
 
 /-- The events of `L`. -/
-def evsOfItems (L : List Item) : Set String := {e | ∃ n, .ev e n ∈ L ∨ .letd e n ∈ L}
+def evsOfItems (L : List Efc.Item) : Set String := {e | ∃ n, .ev e n ∈ L ∨ .letd e n ∈ L}
 
 theorem toVec_map {α β : Type} (n : ℕ) (g : List α → β) (ds : List α) :
     ((toVec n ds).map fun a => g (List.ofFn a)) = if ds.length = n then some (g ds) else none := by
@@ -101,13 +104,13 @@ theorem bind_some' {α β : Type} {o : Option α} {g : α → Option β} {b : β
     ∃ a, o = some a ∧ g a = some b := Option.bind_eq_some_iff.1 h
 
 /-- What the relation asks at a formula with the items `L'` and the variables `vs`. -/
-structure Ctx (M : Meaning) (E : Finset (String × ℕ)) (S : Sem V) (N : Names String V) (Q : Num) (L : List Item)
+structure Ctx (M : Meaning V) (E : Finset (String × ℕ)) (S : Sem V) (N : Names String V) (Q : Num) (L : List Efc.Item)
     (vs : List String) : Prop where
   ok : NumOk M E S N L
   K : evsOfItems L ⊆ Q.K
   X : ∀ x ∈ vs, x ∈ Q.X
 
-theorem Ctx.sub {L L' : List Item} {vs vs' : List String} (h : Ctx M E S N Q L vs) (hs : L' ⊆ L) (hv : vs' ⊆ vs) :
+theorem Ctx.sub {L L' : List Efc.Item} {vs vs' : List String} (h : Ctx M E S N Q L vs) (hs : L' ⊆ L) (hv : vs' ⊆ vs) :
     Ctx M E S N Q L' vs' :=
   ⟨h.ok.sub hs, fun _ ⟨n, he⟩ => h.K ⟨n, he.imp (@hs _) (@hs _)⟩, fun x hx => h.X x (hv hx)⟩
 
@@ -279,4 +282,4 @@ theorem disj_rf (hv : Q.var = N.var) (he : Q.ev = N.ev) : ∀ (fs : List (Efc.F 
     exact ⟨_, by simp only [disj, hx', hy']; rfl, rf_or rx ry⟩
 end
 
-end EnfflashVerified.Named
+end EnfflashVerified.Gen

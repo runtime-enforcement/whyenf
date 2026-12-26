@@ -8,22 +8,25 @@ import Proof.Named.Interp
 import Proof.Named.IdealOut
 import Proof.Named.Create
 
-namespace EnfflashVerified.Named.OnLoaded
-open Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.OnLoaded
+open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 
+variable {V : Type} [Vals V]
+
+variable (V) in
 /-- Lemma 4: as long as the engine's calls return, the engine runs as `ideal`. -/
 def EngineIdeal : Prop :=
-  ∀ (M : Meaning) (E : Finset (String × ℕ)) (H : Host) (sg : Efc.Sig) (l : Efc.Core.Loaded)
+  ∀ (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig) (l : Efc.Core.Loaded)
     (ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature))
-    {G : Setup Row V} (_ : G.cells = fun r => r.val)
+    {G : Setup (Row V) V} (_ : G.cells = fun r => r.val)
     (_ : Lawful H.calls H.funs G.S) (_ : EnfflashCore.Good G) {X : Ext.XProgram G.S.voc} (_ : ProgramIs G X)
     (_ : Ret (create H l) fun r => r.1 = G.prog ∧ StateIs G 0 0 0 ⟨fun _ => ∅, ∅⟩ r.2)
     (Cau Sup : Set U32)
     (_ : ∀ C, REv.InDB (Voc := G.S.voc) C Cau → Legal M E l (Causable M E sg) C)
     (_ : ∀ C, REv.InDB (Voc := G.S.voc) C Sup → Legal M E l (Suppressable M E sg) C)
-    (_ : ∀ n (xs : List (U32 × List V)) (ev : alloc.vec.Vec (U32 × Row)),
+    (_ : ∀ n (xs : List (U32 × List V)) (ev : alloc.vec.Vec (U32 × (Row V))),
       (∀ x ∈ xs, ∃ m p, l.names[x.1.val]? = some m ∧ sg.find? m = some (.pred p) ∧ p.arity = x.2.length) →
-      ev.val.map (fun y => (y.1, y.2.val)) = xs ++ EnfflashVerified.outTpEv l n → InputIs G ({x | x ∈ xs} ∪ fixedEvents X n) ev)
+      ev.val.map (fun y => (y.1, y.2.val)) = xs ++ EnfflashVerified.outTpEv l n.2.1 → InputIs G ({x | x ∈ xs} ∪ fixedEvents X n) ev)
     (_ : l.names.Nodup) (_ : l.names.length < 2 ^ 32)
     (_ : ∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D)
     {ρ : Trace (voc M E).toSignature} (_ : ρ.length = ⊤)
@@ -98,7 +101,7 @@ end
 
 /-! ### The input by numbers -/
 
-theorem numTrace {M : Meaning} {E : Finset (String × ℕ)} {S : Sem V} {l : Efc.Core.Loaded} (hnd : l.names.Nodup)
+theorem numTrace {M : Meaning V} {E : Finset (String × ℕ)} {S : Sem V} {l : Efc.Core.Loaded} (hnd : l.names.Nodup)
     {ρ : Trace (voc M E).toSignature} (hρ : ρ.length = ⊤)
     (har : ∀ i, ∀ ev ∈ ρ.D i, ∀ x, Is M E l ev x → S.voc.ι x.1 = x.2.length) :
     ∃ ρN : Trace S.voc.toSignature, IsNum M E l ρ ρN := by
@@ -142,11 +145,11 @@ theorem numTrace {M : Meaning} {E : Finset (String × ℕ)} {S : Sem V} {l : Efc
 /-! ### The events of the policy -/
 
 /-- The events of the signature and those of the formula. -/
-def evE (sg : Efc.Sig) (L : List Item) : Finset (String × ℕ) :=
+def evE (sg : Efc.Sig) (L : List Efc.Item) : Finset (String × ℕ) :=
   ((sg.filterMap fun x => match x.2 with | .pred p => some (x.1, p.arity) | _ => none) ++
     L.filterMap fun | .ev e n | .letd e n => some (e, n) | _ => none).toFinset
 
-theorem evE_sig {sg : Efc.Sig} {L : List Item} {n : String} {p : Efc.Pred} (h : sg.find? n = some (.pred p)) :
+theorem evE_sig {sg : Efc.Sig} {L : List Efc.Item} {n : String} {p : Efc.Pred} (h : sg.find? n = some (.pred p)) :
     (n, p.arity) ∈ evE sg L := by
   unfold Efc.Sig.find? at h
   obtain ⟨⟨g', e⟩, hfd, he⟩ := Option.map_eq_some_iff.1 h
@@ -155,7 +158,7 @@ theorem evE_sig {sg : Efc.Sig} {L : List Item} {n : String} {p : Efc.Pred} (h : 
   simp only at he; subst he; subst hg
   exact List.mem_toFinset.2 (List.mem_append_left _ (List.mem_filterMap.2 ⟨_, hm, rfl⟩))
 
-theorem evE_item {sg : Efc.Sig} {L : List Item} {e : String} {n : ℕ} (h : .ev e n ∈ L ∨ .letd e n ∈ L) :
+theorem evE_item {sg : Efc.Sig} {L : List Efc.Item} {e : String} {n : ℕ} (h : .ev e n ∈ L ∨ .letd e n ∈ L) :
     (e, n) ∈ evE sg L := by
   refine List.mem_toFinset.2 (List.mem_append_right _ (List.mem_filterMap.2 ?_))
   rcases h with h | h
@@ -198,8 +201,8 @@ theorem compiles_iff {py : Option String} {fs : Bool} {sg : Efc.Sig} {f : Efc.Fo
 
 open Efc in
 /-- **`Ideal.Enforces`**, given lemma 4. -/
-theorem enforces_of (h4 : EngineIdeal) : Ideal.Enforces := by
-  intro py fs sg f l hcomp M hM hfloat
+theorem enforces_of (h4 : EngineIdeal V) : Ideal.Enforces V := by
+  intro py fs sg f l hcomp M hM hge hfloat
   obtain ⟨f0, -, t, o, -, hbuild, rfl⟩ := compiles_iff.1 hcomp
   obtain ⟨hfOk, hfv, hfsecs, hlen, hin, hb, -, hnames⟩ := verifiedBuild_parts hbuild
   have hin' := hin
@@ -210,8 +213,8 @@ theorem enforces_of (h4 : EngineIdeal) : Ideal.Enforces := by
     -, hsizes, hsigAr, -, hinputs, hcalls, hsigNamed, hsanA, hfnok, huses, ⟨⟨hok, -⟩, -⟩, -⟩ := hin'
   let I := interpOf M o.l
   let S := semOf sg f0 o I
-  let tpv : ℕ → V := fun n => EF.domToEf (.int n)
-  have hIOk : InterpOk sg I tpv := interpOk hM
+  let tpv : Ext.Place → V := fun a => Vals.of (EF.domToEf (.int a.2.1))
+  have hIOk : InterpOk sg I := interpOk hM
   have hP := fnParts hfnok
   have hU := usesParts huses
   have hnd := names_nodup hU.names hnapart
@@ -300,7 +303,7 @@ theorem enforces_of (h4 : EngineIdeal) : Ideal.Enforces := by
     obtain ⟨q, hq, -⟩ := hsigρ i ev' hev'
     exact ⟨_, h1, isEvent_iff.2 ⟨q, hq⟩⟩
   -- Algorithm 1 by numbers
-  obtain ⟨hgood, σo, hout, hsat0⟩ := hsound table prog kinds ws tpv hE Cau Sup Adm hIOk hAdm hCS hCauS
+  obtain ⟨hgood, σo, hout, hsat0⟩ := hsound table prog kinds ws tpv hE Cau Sup Adm hIOk hAdm (tpOrd_int hge) hCS hCauS
     hfloat hcl0 ρN hN.1 hAdmN
   obtain ⟨hrun, σ', hσ', hpre, hτ', hprov, hev'⟩ := ideal_out (readback S o.l prog kinds ws tpv) Cau Sup hCau hSup hnd
     hρ hN hgood hout
@@ -340,7 +343,7 @@ theorem enforces_of (h4 : EngineIdeal) : Ideal.Enforces := by
           rw [hplain] at h; cases h
   refine ⟨σ', fun i => ⟨hσ', ?_⟩, fun k => ?_⟩
   · refine (rf_sat hRF hSR Val.empty Val.empty (fun _ _ => rfl) i).2 ?_
-    exact (hlink hfloat φ' φ0 hφ' hφ0 σo.toStr Val.empty i).2 (hsat0 i).2
+    exact (hlink (fun a b h => by rw [hN0.dom, hN0.dom]; exact hfloat a b h) φ' φ0 hφ' hφ0 σo.toStr Val.empty i).2 (hsat0 i).2
   · have hsz : o.l.names.length < 2 ^ 32 := by
       obtain ⟨-, -, h3, h4', -⟩ := StaticFacts.static_facts hstatic
       rw [hU.names, Array.length_toList]
@@ -353,4 +356,4 @@ theorem enforces_of (h4 : EngineIdeal) : Ideal.Enforces := by
     obtain ⟨xs, hr⟩ := h3 hs
     exact hpre k _ σ hr i x hx
 
-end EnfflashVerified.Named.OnLoaded
+end EnfflashVerified.Gen.OnLoaded

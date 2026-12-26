@@ -21,12 +21,14 @@ open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.
   Logic LoadProof Front
 open EnfflashCore.Ext
 
+variable {V : Type} [Vals V]
+
 theorem identVar_liftN {N : Names String V} : IdentVar (liftN N) := by
   intro x y e; show N.var x.1 = N.var y.1; rw [e]
 
 section main
 variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.Loaded}
-  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
 
 variable (hok : Efc.Check.ok l = true) (hA : AggArity S l)
   (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
@@ -39,7 +41,7 @@ include hok hA hp hk hflow hstab hι hcs
     `readback_sound_compiled`, with the derivation of each run from `run_derivation`. -/
 theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
     {N : Names String V} {fs mo : Bool} {f0 : Efc.TyFormula} {tnf : Efc.Enf.TNFormula}
-    (hvar : Front.VarInj N {x | x ∈ (Efc.frontNamesAt fs mo f0).1}) (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b)
+    (hvar : Front.VarInj N {x | x ∈ (Efc.frontNamesAt fs mo f0).1}) (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b)
     (hev : EvInj N {e | e ∈ (Efc.frontNamesAt fs mo f0).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)})
     {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked fs mo f0 = .ok lf)
     {sg : Efc.Sig} {py : Option String} {tnf' : Efc.Enf.TNFormula} {pg : Efc.EF.Program}
@@ -102,7 +104,7 @@ theorem readback_sound_run (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S
         (∀ x ∈ tnf'.letNames, (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ) ∧
         Reord M sf.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) ∧
         (∀ r ∈ pg.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger)) ∧
-        (TpUsed tnf' → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i]) ∧
+        (TpUsed tnf' → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv (plI (readback S l prog kinds ws tpv) Cau Sup hρ hall i)]) ∧
         (∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
           ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
             (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i)) ∧

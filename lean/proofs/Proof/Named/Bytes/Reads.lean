@@ -2,11 +2,13 @@
   **What a reader finds** (`Reads`): the bytes of a value at some place, wherever they stand, give this value and the
   place after them. The readers are the functions of `enfflash/core/src/load.rs`, translated by Aeneas.
 -/
-import Spec.Algorithm
+import Spec.Alg
 import Efc.Bytes
 
-namespace EnfflashVerified.Named.Bytes
-open Aeneas Aeneas.Std Efc.Bytes enfflash_core
+namespace EnfflashVerified.Gen.Bytes
+open Named Aeneas Aeneas.Std Efc.Bytes enfflash_core
+
+variable {V : Type} [Vals V]
 
 @[simp] theorem u8_val (b : UInt8) : (u8 b).val = b.toNat := by simp [u8]
 
@@ -126,4 +128,4 @@ theorem byte_at {s : Slice U8} {i : Usize} {x : UInt8} {xs : List UInt8} (h : At
   rw [if_pos (by simp [Slice.len]; scalar_tac)]
   simp [h.index, hj]
 
-end EnfflashVerified.Named.Bytes
+end EnfflashVerified.Gen.Bytes

@@ -67,7 +67,7 @@ theorem forall₂_some {α β : Type} {R : α → β → Prop} : ∀ {l : List �
     ∀ a ∈ l, ∃ b, R a b := forall₂_mem_left
 
 /-- **An instance means its let's body at the arguments.** -/
-theorem inst_sem (hinj : VarInj N X) (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b)
+theorem inst_sem (hinj : VarInj N X) (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b)
     {xs : List String} {G B b' : Efc.F String Unit} {ts : List (Efc.Term String)} {m : VMap String (Efc.Term String)}
     (hpl : F.plain G = true) (hfvG : ∀ x ∈ fv G, x ∈ xs)
     (hbv : ∀ z ∈ bvF G, z ∉ Term.fvList ts) (hfvB : ∀ x ∈ fv B, x ∈ Term.fvList ts)
@@ -417,7 +417,7 @@ theorem fv_sub_inl (hinj : VarInj N X) {g : TyFormula} (hs : isSub (fv g) (fv (F
     (F.inl g) (fun z hz => hX z.1 (List.mem_map_of_mem hz)) (hasPrime_inl g) hA x hx'
 
 variable {FA : List (String × Nat)} (hFA : ∀ p ∈ FA, S.voc.ιF (N.fn p.1) = p.2)
-variable (hEN : EvInj N EN) (hinj : VarInj N X) (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b)
+variable (hEN : EvInj N EN) (hinj : VarInj N X) (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b)
 include hFA hEN hinj hfl
 
 mutual

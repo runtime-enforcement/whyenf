@@ -12,6 +12,8 @@ import Efc.Load
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
+variable {V : Type} [Vals V]
+
 /-! ### Typing -/
 
 /-- The semantics gives each relation of rows the width the program gives it (check relations,
@@ -69,7 +71,7 @@ def mkNames (sf : Load.St) (off : String → ℕ) (Xs : List String) (fnOff : St
   rel n := toU32 (numOfF sf.numbers.find off n)
   var x := toU32 (numOf sf.vars.find sf.nvars Xs x)
   fn f := toU32 ((sf.calls.findIdx? (· == f)).getD (fnOff f))
-  val c := c
+  val c := Vals.of c
   cmp op := toU32 (numOfF sf.numbers.find off (Load.cmpName op))
 
 /-- The number of the aggregation `op` among the engine's operators `ops`: that of the first

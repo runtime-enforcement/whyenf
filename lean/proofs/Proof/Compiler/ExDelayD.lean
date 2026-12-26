@@ -12,6 +12,8 @@ import Proof.EvTime
 namespace EnfflashVerified
 open Paper Efc
 
+variable {V : Type} [Vals V]
+
 variable {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
 theorem held_ev_core (hN : DomOk N) (hid : IdentVar N) {ctx : Enf.Ctx} {m : Enf.LetMap} {cb : Efc.Span}
@@ -24,7 +26,7 @@ theorem held_ev_core (hN : DomOk N) (hid : IdentVar N) {ctx : Enf.Ctx} {m : Enf.
     (hu : Term.evalList u (terms N h.args) = some ds)
     (htab : ∀ ld ∈ ctx.held, ld.name = h.name → ∀ (lo hi : Efc.Span) (tr : Enf.Trigger),
       ld.switchPos = some (.once (.B lo hi) tr) →
-      ∃ j', SX.τ j' ≤ t ∧ (t - SX.τ j' : ℤ) ≤ hi.minSeconds - lo.minSeconds ∧ (h.marker = true → j ≤ j') ∧
+      ∃ j', SX.τ j' ≤ t ∧ (t - SX.τ j' : ℤ) ≤ hi.minSeconds - lo.minSeconds ∧ (h.marker = true → SX.τ j' = SX.τ j → j ≤ j') ∧
         ∃ w, TS (S := S) N tr σA w j' ∧
           Term.evalList w (terms N ((ld.args.map (·.1)).map Enf.dummyVar)) = some ds) :
     (UFormula.«until» I .top ψ).sat SX u j := by
@@ -47,7 +49,11 @@ theorem held_ev_core (hN : DomOk N) (hid : IdentVar N) {ctx : Enf.Ctx} {m : Enf.
     rw [e] at hlo
     omega
   · intro h0
-    apply hjj
-    rw [hmk, han, h0]; rfl
+    by_contra hlt
+    have h1 := hm (show j' ≤ j by omega)
+    have e : (Efc.Span.second (bb.minSeconds - a.minSeconds)).minSeconds - (Efc.Span.second 0).minSeconds =
+        bb.minSeconds - a.minSeconds := by simp [Efc.Span.minSeconds]
+    rw [e] at hlo
+    exact hlt (hjj (by rw [hmk, han, h0]; rfl) (by omega))
 
 end EnfflashVerified

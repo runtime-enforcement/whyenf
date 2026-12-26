@@ -12,10 +12,13 @@
 -/
 import Spec.Env
 import Spec.Enforce
+import Proof.EnfLimit
 import Efc.Fragment
 
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
+
+variable {V : Type} [Vals V]
 
 /-- The engine's input: the loaded program `l`, lifted. -/
 structure EngineOf {R : Type} (table : ℕ → table.Table V R) (l : Core.Loaded) (prog : engine.Program V)
@@ -25,7 +28,7 @@ structure EngineOf {R : Type} (table : ℕ → table.Table V R) (l : Core.Loaded
   windows : l.windows.mapM liftWindow = some ws
 
 /-- **The meaning of the functions, aggregation operators and comparisons**, by name. -/
-structure Interp where
+structure Interp (V : Type) where
   /-- The function named `f` in the signature, applied to a list of arguments. -/
   fn : String → List V → V
   /-- The aggregation operator `op` (a builtin aggregation or a Python function): from the
@@ -40,16 +43,16 @@ def opArity (l : Core.Loaded) : Option Core.Operator → ℕ × ℕ
   | none => (0, 0)
 
 /-- `I.agg op` on rows of the arities of `opArity`. -/
-noncomputable def opMeaning (l : Core.Loaded) (I : Interp) :
+noncomputable def opMeaning (l : Core.Loaded) (I : Interp V) :
     (x : Option Core.Operator) → Multiset (Fin (opArity l x).1 → V) → Finset (Fin (opArity l x).2 → V)
-  | some op, M => by classical exact (I.agg op (M.map List.ofFn)).image fun r i => r.getD i.val (.int 0)
+  | some op, M => by classical exact (I.agg op (M.map List.ofFn)).image fun r i => r.getD i.val (Vals.of (.int 0))
   | none, _ => ∅
 
 /-- **The semantics of the program's numbers** from `I`: each event, function and operator number
     gets the arity the compiler gives it (`Efc.Arity`, checked to be one per number by
     `Fragment.inFragment`), each function number the function `I.fn` of its name, each operator
     number `I.agg` of its operator, and each test the comparison `I.cmp` it tests. -/
-noncomputable def semOf (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (I : Interp) : Sem V where
+noncomputable def semOf (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (I : Interp V) : Sem V where
   ι p := Efc.Arity.of sg f0 o.sf o.l o.pg o.tnf' o.lf p.val
   ιF f := Efc.Arity.fnOf sg f0 o.sf o.l f.val
   fhat f a := I.fn (Efc.Arity.fnName sg o.sf f.val) (List.ofFn a)
@@ -58,13 +61,11 @@ noncomputable def semOf (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (I : Inte
   test f := {ds | ∃ op, o.l.tests[f.val]? = some op ∧ ∃ x y, ds = [x, y] ∧ I.cmp op x y}
 
 /-- **What the end theorem asks of `I`**: `==` is equality, each comparison holds where the
-    function of its name (`eq`, `neq`, `lt`, `leq`, `gt`, `geq`) gives `1`, `≥` on the values of the
-    time-points `tpv` orders them, and some order with finite down-sets is decreased by the
+    function of its name (`eq`, `neq`, `lt`, `leq`, `gt`, `geq`) gives `1`, and some order with finite down-sets is decreased by the
     functions the signature declares strict (on their arguments). -/
-structure InterpOk (sg : Sig) (I : Interp) (tpv : ℕ → V) : Prop where
+structure InterpOk (sg : Sig) (I : Interp V) : Prop where
   eq : ∀ x y, I.cmp .eq x y ↔ x = y
-  cmp : ∀ op x y, I.cmp op x y ↔ I.fn (opFn op) [x, y] = EF.domToEf (.int 1)
-  tp : ∀ a b, I.cmp .ge (tpv a) (tpv b) → b ≤ a
+  cmp : ∀ op x y, I.cmp op x y ↔ I.fn (opFn op) [x, y] = Vals.of (EF.domToEf (.int 1))
   stable : ∃ le : V → V → Prop, (∀ a b c, le a b → le b c → le a c) ∧ (∀ d, {d' | le d' d}.Finite) ∧
     ∀ g fn, sg.find? g = some (.func fn) → fn.strict = true → ∀ args : List V, args.length = fn.arity →
       ∃ a ∈ args, le (I.fn g args) a
@@ -88,7 +89,7 @@ structure AdmOk (S : Sem V) (sg : Sig) (o : Fragment.Out) (Adm : Paper.Trace S.v
     each by its (sanitized) name; distinct variables have distinct numbers; each function is the
     signature's, of its arity, meaning `I.fn` of its name; each aggregation and table operator is
     the program's operator of its kind, of the arities it has in `f0`; constants are themselves. -/
-structure NamesOk (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (I : Interp) (N : Names String V) : Prop where
+structure NamesOk (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (I : Interp V) (N : Names String V) : Prop where
   ev : ∀ e ∈ fNames f0, ∀ e' ∈ fNames f0, N.ev e = N.ev e' → e = e'
   evName : ∀ e ∈ fNames f0, ∀ n, o.l.names[(N.ev e).val]? = some n → n = EF.san e
   /-- An event whose name is in the table has the number of its place there. -/
@@ -100,25 +101,34 @@ structure NamesOk (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (I : Interp) (N
     o.l.operators[(N.agg op).val]? = some (.builtin (EF.aggOpOf op)) ∧ (semOf sg f0 o I).ι' (N.agg op) = (1, 1)
   top : ∀ op n m, Use.top op n m ∈ F.uses f0 →
     o.l.operators[(N.op op).val]? = some (.python op) ∧ (semOf sg f0 o I).ι' (N.op op) = (n, m)
-  dom : ∀ d, N.dom d = EF.domToEf d
+  dom : ∀ d, N.dom d = Vals.of (EF.domToEf d)
   /-- Each let of the formula has as many arguments as it has parameters. -/
   letAr : ∀ q ∈ F.letArs f0, (semOf sg f0 o I).ι (N.ev q.1) = q.2
 
-/-- **The end theorem.** (The floats hypothesis is one on Lean's model of `Float`, which is
-    opaque.) -/
+/-- **What the end theorem asks of the numbers `tpv` of the time-points**: on each run on an input of `Adm`, `≥` (`ge`)
+    orders the numbers of time-points with the same time. -/
+def TpOrd {Voc : Vocabulary} (X : EnfflashCore.Ext.XProgram Voc) (Cau Sup : Set Voc.ℰ) (tpv : Ext.Place → V) (ge : V → V → Prop)
+    (Adm : Paper.Trace Voc.toSignature → Prop) : Prop :=
+  ∀ {ρ : Paper.Trace Voc.toSignature} (hρ : ρ.length = ⊤), Adm ρ →
+    ∀ (hall : ∀ k, ∃ st σ, (enforcer X Cau Sup).run ρ k = some (some st, σ)) a b,
+    Trace.τI X Cau Sup hρ hall a = Trace.τI X Cau Sup hρ hall b →
+      ge (tpv (Trace.plI X Cau Sup hρ hall a)) (tpv (Trace.plI X Cau Sup hρ hall b)) → b ≤ a
+
+variable (V) in
+/-- **The end theorem**, for values `V` where equal constants are equal (`ConstsOk`). -/
 def EndToEnd : Prop :=
   ∀ (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (py : Option String) (tnf : Enf.TNFormula)
     (o : Fragment.Out),
     Fragment.build fixSince sg f0 py tnf = .ok o → Fragment.inFragment fixSince sg f0 py tnf = true →
-  ∀ (I : Interp), let S := semOf sg f0 o I;
+  ∀ (I : Interp V), let S := semOf sg f0 o I;
   ∃ N : Names String V, NamesOk sg f0 o I N ∧
   ∃ φ : UFormula S.voc, formula (Front.liftN N) f0 = some φ ∧ φ.fv = ∅ ∧
   ∀ {R : Type} (table : ℕ → table.Table V R) (prog : engine.Program V)
-    (kinds : List (eval.Relation V R)) (ws : List (U32 × U64 × Option U64)) (tpv : ℕ → V),
+    (kinds : List (eval.Relation V R)) (ws : List (U32 × U64 × Option U64)) (tpv : Ext.Place → V),
     EngineOf table o.l prog kinds ws →
   ∀ (Cau Sup : Set U32) (Adm : Paper.Trace S.voc.toSignature → Prop),
-    InterpOk sg I tpv → AdmOk S sg o Adm → CauSup o.l Cau Sup → (∀ p ∈ Cau, SigEvent sg o p ∨ Internal o p) →
-    (∀ a b : Float, a.toBits = b.toBits → a = b) →
+    InterpOk sg I → AdmOk S sg o Adm → TpOrd (readback S o.l prog kinds ws tpv) Cau Sup tpv (I.cmp .ge) Adm → CauSup o.l Cau Sup → (∀ p ∈ Cau, SigEvent sg o p ∨ Internal o p) →
+    ConstsOk V →
     SoundEnforcer (readback S o.l prog kinds ws tpv) Cau Sup Adm φ
 
 end EnfflashVerified

@@ -36,6 +36,9 @@ structure XState (Voc : Vocabulary) where
   T : Tables Voc
   Ω : Duties Voc
 
+/-- A time-point of the output: whether it is inserted, its number, and its time. -/
+abbrev Place := Bool × ℕ × ℕ
+
 /-- An EF program whose rules have excuses. -/
 structure XProgram (Voc : Vocabulary) where
   prog : Program Voc
@@ -46,9 +49,9 @@ structure XProgram (Voc : Vocabulary) where
   /-- The relations that never change, such as comparisons: excuses read them as well as
       the tables. -/
   fixed : Voc.ℰ → Set (List Voc.𝔻)
-  /-- The rows that the engine's caller adds to the `n`-th time-point of the output,
-      inserted ones included (`_tp(n)`): the semantics does not read them. -/
-  outTp : ℕ → Set (REv Voc) := fun _ => ∅
+  /-- The rows that the engine's caller adds to a time-point of the output, inserted ones
+      included (`_tp(n)`): the semantics does not read them. -/
+  outTp : Place → Set (REv Voc) := fun _ => ∅
 
 variable (P : XProgram Voc)
 

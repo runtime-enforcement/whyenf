@@ -20,8 +20,8 @@ variable {Voc : Vocabulary}
 open Classical
 
 /-- The rows of the relations that never change, as events, and those the caller adds to the
-    `n`-th time-point of the output. -/
-def fixedEvents (P : Ext.XProgram Voc) (n : ℕ) : Set (REv Voc) := {x | x.2 ∈ P.fixed x.1} ∪ P.outTp n
+    time-point `n` of the output. -/
+def fixedEvents (P : Ext.XProgram Voc) (n : Ext.Place) : Set (REv Voc) := {x | x.2 ∈ P.fixed x.1} ∪ P.outTp n
 
 /-- The enforcer `(𝒮, s₀, μ, ν)` that `P` defines for the causable events `Cau` and the
     suppressable events `Sup`. It fails (`none`) if `P` does, or causes or suppresses other
@@ -37,7 +37,7 @@ noncomputable def enforcer (P : Ext.XProgram Voc) (Cau Sup : Set Voc.ℰ) :
     match s with
     | none => fail
     | some st =>
-      match Ext.mu P st σ.len τ (Event.raw '' D ∪ fixedEvents P σ.len) with
+      match Ext.mu P st σ.len τ (Event.raw '' D ∪ fixedEvents P (false, σ.len, τ)) with
       | some (st', C, S) =>
         if h : REv.InDB C Cau ∧ REv.InDB S Sup then
           (some st', ⟨REv.toDB C, fun _ hev => (h.1 _ hev).1⟩, ⟨REv.toDB S, fun _ hev => (h.2 _ hev).1⟩)
@@ -47,7 +47,7 @@ noncomputable def enforcer (P : Ext.XProgram Voc) (Cau Sup : Set Voc.ℰ) :
     match s with
     | none => (none, none)
     | some st =>
-      match Ext.nu P st σ.len τ (fixedEvents P σ.len) with
+      match Ext.nu P st σ.len τ (fixedEvents P (true, σ.len, τ)) with
       | some (st', none) => (some st', none)
       | some (st', some (C, _)) =>
         if h : REv.InDB C Cau then (some st', some ⟨REv.toDB C, fun _ hev => (h _ hev).1⟩)

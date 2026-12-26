@@ -12,6 +12,8 @@ open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine Enf
 open Paper Efc LoadProof Logic Trace
 open EnfflashCore.Ext
 
+variable {V : Type} [Vals V]
+
 variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 /-- **The effect of a deferred effect with a held let**: its delay `b`, its `ξ` and `EvOk`. -/
@@ -91,7 +93,7 @@ theorem held_rule_when {ctx : Enf.Ctx} {m : Enf.LetMap} {e : Enf.Effect} {hh : E
 
 section
 variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds) (hm : Efc.Check.meaningOk l = true)
 include hok hA hp hk hm
@@ -114,8 +116,9 @@ theorem hexd_of {M : EFNames V} {N : Names Efc.TVar V} (hN : DomOk N) (hid : Ide
     (htpP : ∀ i r, r ∈ Mean.rowsAt σP i (M.rel "_tp") →
       r ∈ Mean.rowsAt (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) i (M.rel "_tp"))
     (htp : ∀ k, ∀ r ∈ Mean.rowsAt (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) k (M.rel "_tp"),
-      r = [tpv k])
-    (hge : ∀ n t a' b', [tpv a', tpv b'] ∈ Ext.tablesAt (readback S l prog kinds ws tpv)
+      r = [tpv (Trace.plI _ Cau Sup hρ hall k)])
+    (hge : ∀ n t a' b', Trace.τI _ Cau Sup hρ hall a' = Trace.τI _ Cau Sup hρ hall b' →
+      [tpv (Trace.plI _ Cau Sup hρ hall a'), tpv (Trace.plI _ Cau Sup hρ hall b')] ∈ Ext.tablesAt (readback S l prog kinds ws tpv)
       (TI _ Cau Sup hρ hall n) t (M.cmp .ge) → b' ≤ a')
     {Γ : Set (Obl S.voc)} {Xs : Set String}
     (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))

@@ -8,6 +8,8 @@ import Proof.Compiler.Since
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std
 
+variable {V : Type} [Vals V]
+
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
   {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ}
 

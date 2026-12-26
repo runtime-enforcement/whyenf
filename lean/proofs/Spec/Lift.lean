@@ -11,6 +11,8 @@ import Spec.Loaded
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
+variable {V : Type} [Vals V]
+
 /-! ### What the engine's proof is told about the program -/
 
 /-- The filter lets, in order. -/

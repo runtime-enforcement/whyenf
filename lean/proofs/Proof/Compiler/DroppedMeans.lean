@@ -9,6 +9,8 @@ import Proof.Compiler.KeptLet
 namespace EnfflashVerified
 open Paper Efc LoadProof EnfflashCore
 
+variable {V : Type} [Vals V]
+
 variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 theorem f2_of_map {α : Type} {f : α → S.voc.𝕍} {v : Val S.voc} :

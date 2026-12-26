@@ -6,40 +6,43 @@
 import Spec.OnLoaded
 import EnfflashCore.Partial
 
-namespace EnfflashVerified.Named.OnLoaded.Ideal
-open Paper Aeneas Aeneas.Std enfflash_core
+namespace EnfflashVerified.Gen.OnLoaded.Ideal
+open Named Paper Aeneas Aeneas.Std enfflash_core
 
-variable (M : Meaning) (H : Host) (l : Efc.Core.Loaded)
+variable {V : Type} [Vals V]
+
+variable (M : Meaning V) (H : Host V) (l : Efc.Core.Loaded)
 
 /-- Every call of a function returns, with the value that `M` gives. -/
 structure Behaves (num : Numbers) : Prop where
   /-- A function gives its value (`None` on a wrong number of arguments). -/
-  call : ∀ f (args : Row), H.calls.call H.funs f args =
+  call : ∀ f (args : Row V), H.calls.call H.funs f args =
     .ok (if args.val.length = (num.fn f.val).2 then some (M.fn (num.fn f.val).1 args.val) else none)
   /-- A test holds if its comparison gives `1` on its two arguments. -/
-  check : ∀ f (args : Row), ∃ b, H.calls.check H.funs f args = .ok b ∧
-    (b = true ↔ ∃ op x y, l.tests[f.val]? = some op ∧ args.val = [x, y] ∧ M.fn (opFn op) [x, y] = .int 1)
+  check : ∀ f (args : Row V), ∃ b, H.calls.check H.funs f args = .ok b ∧
+    (b = true ↔ ∃ op x y, l.tests[f.val]? = some op ∧ args.val = [x, y] ∧ M.fn (opFn op) [x, y] = Vals.of (.int 1))
   /-- An aggregation, if it returns, gives the rows of its value, in any order. -/
-  aggregate : ∀ f (rows : alloc.vec.Vec Row) (X : Multiset (Fin (num.op f.val).1 → V)),
+  aggregate : ∀ f (rows : alloc.vec.Vec (Row V)) (X : Multiset (Fin (num.op f.val).1 → V)),
     X.map some = ((rows.val.map fun r => toVec (num.op f.val).1 r.val : List _) : Multiset _) →
     ∀ out, H.calls.aggregate H.funs f rows = .ok out → ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔
       ∃ op, l.operators[f.val]? = some op ∧ ∃ w ∈ M.agg op _ (num.op f.val).2 X, r = List.ofFn w
   /-- An aggregation returns, or fails because a size is beyond 64 bits. -/
-  returns : ∀ f (rows : alloc.vec.Vec Row), EnfflashCore.Ret (H.calls.aggregate H.funs f rows) fun _ => True
+  returns : ∀ f (rows : alloc.vec.Vec (Row V)), EnfflashCore.Ret (H.calls.aggregate H.funs f rows) fun _ => True
 
+variable (V) in
 /-- The statement for hosts whose calls all return. -/
 def Enforces : Prop :=
   ∀ (py : Option String) (fixSince : Bool) (sg : Efc.Sig) (f : Efc.Formula) (l : Efc.Core.Loaded),
   -- the compiler accepts the policy `f` and gives the program `l`
   Compiles py fixSince sg f l →
   -- the user's functions; Lean's floats with the same bits are equal (`Float` is opaque in Lean)
-  ∀ M : Meaning, M.Ok sg → (∀ a b : Float, a.toBits = b.toBits → a = b) →
+  ∀ M : (Meaning V), M.Ok sg → M.Geq → ConstsOk V →
   -- the policy is a closed formula `φ`, over events `E` that include the signature's
   ∃ E : Finset (String × ℕ), (∀ n p, sg.find? n = some (.pred p) → (n, p.arity) ∈ E) ∧
   ∃ φ : UFormula (voc M E), formula M E f = some φ ∧ φ.fv = ∅ ∧
   -- the numbers by which the engine calls the user's functions
   ∃ num : Numbers, num.Of M l ∧
-  ∀ H : Host, Behaves M H l num →
+  ∀ H : (Host V), Behaves M H l num →
   ∀ ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature),
     (∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D) →
   -- every infinite input trace of events of the signature
@@ -52,7 +55,7 @@ def Enforces : Prop :=
       (s ≠ .stopped → ∀ i x, σ.seq.get? i = some x → σ'.seq.get? i = some x)
 
 /-- Such a host behaves as the present `Behaves` asks. -/
-theorem Behaves.weaken {M : Meaning} {H : Host} {l : Efc.Core.Loaded} {num : Numbers} (h : Behaves M H l num) :
+theorem Behaves.weaken {M : Meaning V} {H : Host V} {l : Efc.Core.Loaded} {num : Numbers} (h : Behaves M H l num) :
     OnLoaded.Behaves M H l num where
   call f args r hr := (Result.ok_injective ((h.call f args).symm.trans hr)).symm
   check f args b hb := by
@@ -61,9 +64,9 @@ theorem Behaves.weaken {M : Meaning} {H : Host} {l : Efc.Core.Loaded} {num : Num
   aggregate := h.aggregate
 
 /-- The present statement implies the one for such hosts. -/
-theorem of_enforces (h : OnLoaded.Enforces) : Enforces := by
-  intro py fs sg f l hc M hM hfl
-  obtain ⟨E, hE, φ, h1, h2, num, h3, h4⟩ := h py fs sg f l hc M hM hfl
+theorem of_enforces (h : OnLoaded.Enforces V) : Enforces V := by
+  intro py fs sg f l hc M hM hge hfl
+  obtain ⟨E, hE, φ, h1, h2, num, h3, h4⟩ := h py fs sg f l hc M hM hge hfl
   exact ⟨E, hE, φ, h1, h2, num, h3, fun H hH => h4 H hH.weaken⟩
 
-end EnfflashVerified.Named.OnLoaded.Ideal
+end EnfflashVerified.Gen.OnLoaded.Ideal

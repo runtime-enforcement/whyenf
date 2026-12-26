@@ -10,6 +10,8 @@ import Proof.Compiler.NormNeg
 namespace EnfflashVerified
 open Paper Efc EnfflashCore
 
+variable {V : Type} [Vals V]
+
 theorem rebuildTable_since {sg : Efc.Sig} {reps : List Enf.NowReplay} {obl : Bool} {tl tl' : Enf.TLet}
     (h : EF.rebuildTable sg reps obl tl = .ok tl') {i0 : Efc.Interval} {l0 r0 : Enf.Trigger}
     (hs : tl.switchPos = some (.since i0 l0 r0)) :

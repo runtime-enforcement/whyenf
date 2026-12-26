@@ -11,6 +11,8 @@ import Proof.Compiler.PastUnderTr
 namespace EnfflashVerified
 open Paper Efc EnfflashCore
 
+variable {V : Type} [Vals V]
+
 variable {S : Sem V} {N : Names Efc.TVar V}
 
 /-- The trigger with the over-approximated filter holds wherever the trigger does. -/

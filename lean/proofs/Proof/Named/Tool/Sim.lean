@@ -7,14 +7,16 @@ import Proof.Named.Tool.Take
 import Proof.Named.Tool.Steps
 import Proof.Named.Tool.Position
 
-namespace EnfflashVerified.Named
-open Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen
+open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
+
+variable {V : Type} [Vals V]
 
 /-! ### The outputs due -/
 
 section
-variable {inp : ℕ → Entry}
+variable {inp : ℕ → (Entry V)}
 
 theorem due_eq (n : ℕ) : due inp n = (List.range' (timeAt inp (n - 1)) (timeAt inp n - timeAt inp (n - 1))).map (n, true, ·) ++
     if (inp n).isTick then [] else [(n, false, timeAt inp n)] := by
@@ -38,18 +40,20 @@ end
 /-! ### What the program and the tables must satisfy -/
 
 /-- The tool runs the program `X` with the names of `l`, and `W` holds of the states of `X`. -/
-structure Setting (M : Meaning) (E : Finset (String × ℕ)) (H : Host) (sg : Efc.Sig) (c : Efc.Core.Compiled) (l : Efc.Core.Loaded)
-    (G : Setup Row V) (X : Ext.XProgram G.S.voc) (Cau Sup : Set U32) (W : Ext.XState G.S.voc → Prop)
-    (ds : List (List U8 × Usize)) (tp ts otp : Option U32) : Prop where
+structure Setting (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig) (c : Efc.Core.Compiled) (l : Efc.Core.Loaded)
+    (G : Setup (Row V) V) (X : Ext.XProgram G.S.voc) (Cau Sup : Set U32) (W : Ext.XState G.S.voc → Prop)
+    (ds : List (List U8 × Usize)) (tp ts otp : Option U32) (P : Ext.Place → Prop) : Prop where
+  host : H.Ok
   cells : G.cells = fun r => r.val
   law : Lawful H.calls H.funs G.S
   good : EnfflashCore.Good G
   prog : ProgramIs G X
   cau : ∀ C, REv.InDB (Voc := G.S.voc) C Cau → OnLoaded.Legal M E l (Causable M E sg) C
   sup : ∀ C, REv.InDB (Voc := G.S.voc) C Sup → OnLoaded.Legal M E l (Suppressable M E sg) C
-  input : ∀ n (xs : List (U32 × List V)) (ev : alloc.vec.Vec (U32 × Row)),
+  /-- The number of a time-point is right at the places `P`. -/
+  input : ∀ (n : Ext.Place), P n → ∀ (xs : List (U32 × List V)) (ev : alloc.vec.Vec (U32 × (Row V))),
     (∀ x ∈ xs, ∃ m p, l.names[x.1.val]? = some m ∧ sg.find? m = some (.pred p) ∧ p.arity = x.2.length) →
-    ev.val.map (fun y => (y.1, y.2.val)) = xs ++ EnfflashVerified.outTpEv l n → InputIs G ({x | x ∈ xs} ∪ fixedEvents X n) ev
+    ev.val.map (fun y => (y.1, y.2.val)) = xs ++ EnfflashVerified.outTpEv l n.2.1 → InputIs G ({x | x ∈ xs} ∪ fixedEvents X n) ev
   init : W ⟨fun _ => ∅, ∅⟩
   keepMu : ∀ s len t D s' C N, W s → Ext.mu X s len t D = some (s', C, N) → W s'
   keepNu : ∀ s len t D s' C N, W s → Ext.nu X s len t D = some (s', some (C, N)) → W s' ∧ REv.InDB (Voc := G.S.voc) N Sup
@@ -66,19 +70,19 @@ structure Setting (M : Meaning) (E : Finset (String × ℕ)) (H : Host) (sg : Ef
   otp : IsBuiltin (l.names.map utf8) l.builtins.2.2 outTpBytes otp
 
 section
-variable {M : Meaning} {E : Finset (String × ℕ)} {H : Host} {sg : Efc.Sig} {c : Efc.Core.Compiled} {log : Bool} {l : Efc.Core.Loaded}
-  {G : Setup Row V} {X : Ext.XProgram G.S.voc} {Cau Sup : Set U32} {W : Ext.XState G.S.voc → Prop}
-  {ds : List (List U8 × Usize)} {tp ts otp : Option U32}
-  (hS : Setting M E H sg c l G X Cau Sup W ds tp ts otp)
+variable {M : Meaning V} {E : Finset (String × ℕ)} {H : Host V} {sg : Efc.Sig} {c : Efc.Core.Compiled} {log : Bool} {l : Efc.Core.Loaded}
+  {G : Setup (Row V) V} {X : Ext.XProgram G.S.voc} {Cau Sup : Set U32} {W : Ext.XState G.S.voc → Prop}
+  {ds : List (List U8 × Usize)} {tp ts otp : Option U32} {P : Ext.Place → Prop}
+  (hS : Setting M E H sg c l G X Cau Sup W ds tp ts otp P)
 
 include hS
 
-theorem Setting.otp_mem (n : ℕ) (x : U32 × List V) : x ∈ builtinEv otp (.int n : V) ↔
-    l.builtins.2.2 = true ∧ l.names[x.1.val]? = some "_tp" ∧ x.2 = [.int n] := by
+theorem Setting.otp_mem (n : ℕ) (x : U32 × List V) : x ∈ builtinEv otp (Vals.of (.int n) : V) ↔
+    l.builtins.2.2 = true ∧ l.names[x.1.val]? = some "_tp" ∧ x.2 = [Vals.of (.int n)] := by
   have h : IsBuiltin (l.names.map utf8) l.builtins.2.2 (utf8 "_tp") otp := by rw [utf8_outTp]; exact hS.otp
   exact isBuiltin_iff hS.nd h
 
-theorem Setting.otp_eq (n : ℕ) : builtinEv otp (.int n : V) = EnfflashVerified.outTpEv l n := by
+theorem Setting.otp_eq (n : ℕ) : builtinEv otp (Vals.of (.int n) : V) = EnfflashVerified.outTpEv l n := by
   have h := hS.otp
   unfold EnfflashVerified.outTpEv builtinEv
   unfold IsBuiltin at h
@@ -98,11 +102,11 @@ theorem Setting.otp_eq (n : ℕ) : builtinEv otp (.int n : V) = EnfflashVerified
   · rw [h]; rfl
 
 /-- What the engine gets for the events `D` of an entry, or for none. -/
-theorem Setting.inputs {n : ℕ} {inp : ℕ → Entry} {len : ℕ} {evs : alloc.vec.Vec (U32 × Row)} {es : List (U32 × Row)}
-    (h : pairs G.cells evs.val = pairs G.cells es ++ builtinEv otp (.int len))
+theorem Setting.inputs {n : ℕ} {inp : ℕ → (Entry V)} {len : ℕ} (b : Bool) (now : ℕ) (hP : P (b, len, now)) {evs : alloc.vec.Vec (U32 × (Row V))} {es : List (U32 × (Row V))}
+    (h : pairs G.cells evs.val = pairs G.cells es ++ builtinEv otp (Vals.of (.int len)))
     (hes : ∀ x ∈ pairs G.cells es, x ∈ inSet M E sg l inp n) :
-    InputIs G ({x | x ∈ pairs G.cells es} ∪ fixedEvents X len) evs := by
-  refine hS.input len _ evs (fun x hx => ?_) ?_
+    InputIs G ({x | x ∈ pairs G.cells es} ∪ fixedEvents X (b, len, now)) evs := by
+  refine hS.input (b, len, now) hP _ evs (fun x hx => ?_) ?_
   · obtain ⟨ev, ⟨hev, -⟩, ⟨h1, h2⟩, -⟩ := hes x hx
     obtain ⟨p, hp, ha⟩ := hS.sig _ _ hev (List.mem_of_getElem? h1)
     exact ⟨_, p, h1, hp, by rw [ha, ← h2]; exact ev.arity.symm⟩
@@ -110,18 +114,18 @@ theorem Setting.inputs {n : ℕ} {inp : ℕ → Entry} {len : ℕ} {evs : alloc.
 
 variable (M E sg c l) in
 /-- The number of time-points of the log whose reactions are done. -/
-noncomputable def done (inp : ℕ → Entry) (d : Tool) : ℕ := if d.enf.react = true then cnt inp (d.begun - 1) else cnt inp d.begun
+noncomputable def done (inp : ℕ → (Entry V)) (d : Tool V) : ℕ := if d.enf.react = true then cnt inp (d.begun - 1) else cnt inp d.begun
 
 /-! ### The invariant -/
 
 variable (M E sg c l X Cau Sup) in
 /-- Algorithm 1 for a log. -/
-noncomputable abbrev algo (inp : ℕ → Entry) : Enforcer (voc M E).toSignature (Causable M E sg) (Suppressable M E sg) :=
+noncomputable abbrev algo (inp : ℕ → (Entry V)) : Enforcer (voc M E).toSignature (Causable M E sg) (Suppressable M E sg) :=
   OnLoaded.Loop.ideal M E sg l (fun j => inSet M E sg l inp (place inp j)) X Cau Sup
 
 variable (M E sg c l X Cau Sup W ds tp ts otp) in
 /-- The tool `d` is where Algorithm 1 is after the steps so far, with the state `xs` and the trace `σ`. -/
-structure Inv (inp : ℕ → Entry) (hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) (d : Tool)
+structure Inv (inp : ℕ → (Entry V)) (hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) (d : Tool V)
     (xs : Ext.XState G.S.voc) (σ : Trace (voc M E).toSignature) (t₀ τ : ℕ) : Prop where
   fixed : Fixed G (l.names.map utf8) (Kind (l.names.map utf8) ds) tp ts otp d.enf
   state : StateIs G t₀ τ σ.len xs d.enf.engine
@@ -145,7 +149,7 @@ structure Inv (inp : ℕ → Entry) (hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ 
   top : ∀ t, d.enf.now = some t → t.val < 2 ^ 63
 
 omit hS in
-theorem points_snoc (inp : ℕ → Entry) (outs : List (ℕ × enforcer.Out Row)) (x : ℕ × enforcer.Out Row) :
+theorem points_snoc (inp : ℕ → (Entry V)) (outs : List (ℕ × enforcer.Out (Row V))) (x : ℕ × enforcer.Out (Row V)) :
     points M E sg c inp (outs ++ [x]) = points M E sg c inp outs ++ if !x.2.proactive || x.2.inserted then
       [(x.2.time.val, ((if x.2.proactive then ∅ else dbAt M E sg inp x.1) \ named M E c x.2.suppress) ∪ named M E c x.2.cause)]
       else [] := by
@@ -154,14 +158,14 @@ theorem points_snoc (inp : ℕ → Entry) (outs : List (ℕ × enforcer.Out Row)
   congr 1
   split_ifs <;> simp_all
 
-variable {inp : ℕ → Entry} {hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n}
+variable {inp : ℕ → (Entry V)} {hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n}
 
 /-- The rows of the commands are rows. -/
-theorem Setting.rows {C N : Set (U32 × List V)} (h : ∀ x ∈ C ∪ N, ∃ r, G.cells r = x.2) : ∀ x ∈ C ∪ N, ∃ r : Row, r.val = x.2 := by
+theorem Setting.rows {C N : Set (U32 × List V)} (h : ∀ x ∈ C ∪ N, ∃ r, G.cells r = x.2) : ∀ x ∈ C ∪ N, ∃ r : (Row V), r.val = x.2 := by
   intro x hx; obtain ⟨r, hr⟩ := h x hx; rw [hS.cells] at hr; exact ⟨r, hr⟩
 
 /-- What the commands of a step do, and that the signature allows them. -/
-theorem Setting.commands {db : DB (voc M E).toSignature} {D C N : Set (U32 × List V)} {o : enforcer.Out Row}
+theorem Setting.commands {db : DB (voc M E).toSignature} {D C N : Set (U32 × List V)} {o : enforcer.Out (Row V)}
     (hC : REv.InDB (Voc := G.S.voc) C Cau) (hN : REv.InDB (Voc := G.S.voc) N Sup)
     (hD1 : ∀ x ∈ D, (∃ ev ∈ db, OnLoaded.Is M E l ev x) ∨ l.names[x.1.val]? = some "_tp")
     (hD2 : ∀ ev ∈ db, ∀ x, OnLoaded.Is M E l ev x → x ∈ D ∨ ev.e.1.1 = "tp" ∨ ev.e.1.1 = "ts")
@@ -176,7 +180,7 @@ theorem Setting.commands {db : DB (voc M E).toSignature} {D C N : Set (U32 × Li
     commands_ok hS.names h2 (fun _ h => h.1.1) (hS.sup N hN)⟩
 
 /-- Why the tool may stop. -/
-def StopOk (sg : Efc.Sig) (c : Efc.Core.Compiled) (inp : ℕ → Entry) : Named.Stop → Prop
+def StopOk (sg : Efc.Sig) (c : Efc.Core.Compiled) (inp : ℕ → (Entry V)) : Stop → Prop
   | .refused m r => match r with
     | .Pending => False
     | .Overflow => 2 ^ 63 ≤ timeAt inp m + m + 1
@@ -185,7 +189,7 @@ def StopOk (sg : Efc.Sig) (c : Efc.Core.Compiled) (inp : ℕ → Entry) : Named.
   | .failed why => ∃ e, EnfflashCore.Stop e ∧ why = some e
 
 /-- The next proactive or reactive step of Algorithm 1 does not fail. -/
-theorem Inv.len_le {d : Tool} {xs σ t₀ τ} (h : Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ) {n : ℕ}
+theorem Inv.len_le {d : Tool V} {xs σ t₀ τ} (h : Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ) {n : ℕ}
     (hn : d.begun = n + 1) (hleft : d.enf.react = true ∨ (inp n).isTick) : σ.len ≤ timeAt inp n + n := by
   rcases h.phase with ⟨h0, -⟩ | ⟨n', t, h1, h2, h3, h4, h5, h6, h7, h8⟩
   · omega
@@ -202,7 +206,7 @@ theorem Inv.len_le {d : Tool} {xs σ t₀ τ} (h : Inv M E sg c l X Cau Sup W ds
 
 omit hS in
 /-- The next time-point of the log is not before the entry begun last. -/
-theorem now_le {d : Tool} {n : ℕ} (hn : d.begun = n + 1) (ht : d.enf.react = true → ¬ (inp n).isTick) :
+theorem now_le {d : Tool V} {n : ℕ} (hn : d.begun = n + 1) (ht : d.enf.react = true → ¬ (inp n).isTick) :
     timeAt inp n ≤ (logTrace M E sg inp hinp).τ (done inp d) := by
   rw [log_τ]; unfold done
   split_ifs with hr
@@ -217,10 +221,10 @@ theorem At.zero {Sig : Signature} {Cau Sup : Set Sig.ℰ} {A : Enforcer Sig Cau 
   · cases h
 
 /-- Neither a step of the last entry nor its reaction is left. -/
-def IdleNow (enf : enforcer.Enforcer V Row) : Prop := ∀ t, enf.now = some t → enf.next = t ∧ enf.react = false
+def IdleNow (enf : enforcer.Enforcer V (Row V)) : Prop := ∀ t, enf.now = some t → enf.next = t ∧ enf.react = false
 
 /-- The next entry begins, or the tool stops for a reason of the statement. -/
-theorem begin_inv {d : Tool} {xs σ t₀ τ} (h : Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ) (hidle : IdleNow d.enf) :
+theorem begin_inv {d : Tool V} {xs σ t₀ τ} (h : Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ) (hidle : IdleNow d.enf) :
     (∃ enf', outcome (begin H d.enf (inp d.begun)) = .ok (.Ok (), enf') ∧
       Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp ⟨enf', d.begun + 1, d.outs⟩ xs σ t₀ τ ∧
       enf'.next.val = timeAt inp (d.begun - 1) ∧ (enf'.react = true ↔ ¬ (inp d.begun).isTick)) ∨
@@ -235,7 +239,7 @@ theorem begin_inv {d : Tool} {xs σ t₀ τ} (h : Inv M E sg c l X Cau Sup W ds 
     rcases h.phase with ⟨h0, h1, -⟩ | ⟨n, t, h1, h2, h3, -⟩
     · rw [h0, h1, timeAt_zero]; simp
     · rw [h1, h2, timeAt_succ, ← h3]; rfl
-  have hbeg := begin_ret (M := M) hS.cells H hS.nd hS.h32 hS.names hS.decls hS.events hS.tp hS.ts h.fixed hidle inp d.begun
+  have hbeg := begin_ret (M := M) hS.cells H hS.nd hS.h32 hS.names hS.decls hS.events hS.tp hS.ts hS.host.const.int h.fixed hidle inp d.begun
     h.received htime
   rcases outcome_ret hbeg with ⟨r, -, hr, hp⟩ | ⟨e, he, hr⟩
   swap
@@ -299,15 +303,15 @@ theorem begin_inv {d : Tool} {xs σ t₀ τ} (h : Inv M E sg c l X Cau Sup W ds 
     rw [if_pos hor, hnx.2.1, Nat.sub_self, hstamps]; simp
 
 /-- One stop and resumption: the same place in the log, the same state of the semantics, or a stop at the limits. -/
-def Resumes (inp : ℕ → Entry) (hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) (H : Host) (log : Bool) : Prop :=
-  ∀ {d : Tool} {xs σ t₀ τ}, Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ → IdleNow d.enf →
+def Resumes (inp : ℕ → (Entry V)) (hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) (H : Host V) (log : Bool) : Prop :=
+  ∀ {d : Tool V} {xs σ t₀ τ}, Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ → IdleNow d.enf →
     (∃ enf', resume H c log d.enf = .ok enf' ∧ enf'.now = d.enf.now ∧ enf'.next = d.enf.next ∧ enf'.react = d.enf.react ∧
       Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp ⟨enf', d.begun, d.outs⟩ xs σ t₀ τ) ∨
     ∃ e, EnfflashCore.Stop e ∧ resume H c log d.enf = .error (.failed (some e))
 
 omit hS in
 theorem resumes_inv (hres : Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l) (X := X) (Cau := Cau) (Sup := Sup) (W := W)
-      (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H log) : ∀ (k : ℕ) {d : Tool} {xs σ t₀ τ},
+      (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H log) : ∀ (k : ℕ) {d : Tool V} {xs σ t₀ τ},
     Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ → IdleNow d.enf →
     (∃ enf', resumes H c log k d.enf = .ok enf' ∧ IdleNow enf' ∧
       Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp ⟨enf', d.begun, d.outs⟩ xs σ t₀ τ) ∨
@@ -326,17 +330,17 @@ theorem resumes_inv (hres : Resumes (M := M) (E := E) (sg := sg) (c := c) (l := 
       rw [hr]; rfl
 
 /-- What a turn does when no step is left. -/
-theorem turn_idle {d : Tool} (hidle : IdleNow d.enf) (stops : ℕ → ℕ) : turn H c log stops inp d =
+theorem turn_idle {d : Tool V} (hidle : IdleNow d.enf) (stops : ℕ → ℕ) : turn H c log stops inp d =
     match resumes H c log (stops d.begun) d.enf >>= fun enf => outcome (begin H enf (inp d.begun)) with
     | .error s => .error s
     | .ok (.Err r, _) => .error (.refused d.begun r)
     | .ok (.Ok _, enf) => .ok { d with enf, begun := d.begun + 1 } := by
-  have hstep := step_none (R := Row) H.key (C := constant) (I := H.row) H.calls (funs := H.funs) d.enf hidle
+  have hstep := step_none (R := (Row V)) H.key (C := H.const) (I := H.row) H.calls (funs := H.funs) d.enf hidle
   unfold turn; rw [outcome_ok hstep]; rfl
 
 /-- The next entry, after any number of stops. -/
 theorem turn_next (hres : Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l) (X := X) (Cau := Cau) (Sup := Sup) (W := W)
-      (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H log) {d : Tool} {xs σ t₀ τ}
+      (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H log) {d : Tool V} {xs σ t₀ τ}
     (h : Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ) (hidle : IdleNow d.enf) (stops : ℕ → ℕ) :
     (∃ enf', turn H c log stops inp d = .ok ⟨enf', d.begun + 1, d.outs⟩ ∧
       Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp ⟨enf', d.begun + 1, d.outs⟩ xs σ t₀ τ ∧
@@ -360,12 +364,13 @@ theorem turn_next (hres : Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l)
 theorem turn_inv (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (some (xs, k), σ))
     (hres : Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l) (X := X) (Cau := Cau) (Sup := Sup) (W := W)
       (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H log) (stops : ℕ → ℕ)
-    {d : Tool} {xs σ t₀ τ} (h : Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ) :
+    {d : Tool V} {xs σ t₀ τ} (h : Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ)
+    (hP : ∀ b t', (b = true ∨ (0 < d.begun ∧ t' = timeAt inp (d.begun - 1))) → P (b, σ.len, t')) :
     (∃ d' xs' σ' t₀' τ', turn H c log stops inp d = .ok d' ∧ Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d' xs' σ' t₀' τ') ∨
       ∃ s, turn H c log stops inp d = .error s ∧ StopOk sg c inp s := by
   have hR : Rowlike H.row G.cells := hS.cells ▸ OnLoaded.rowlike_host H
   have hρ : (logTrace M E sg inp hinp).length = ⊤ := rfl
-  have hC : ∀ i : I64, constant.int i = .ok ((fun i => (.int i : V)) i.val) := fun _ => rfl
+  have hC : ∀ i : I64, H.const.int i = .ok ((fun i => (Vals.of (.int i) : V)) i.val) := hS.host.const.int
   by_cases hidle : ∀ t, d.enf.now = some t → d.enf.next = t ∧ d.enf.react = false
   · rcases turn_next hS hres h hidle stops with ⟨enf', h1, h2, -⟩ | hs
     · exact .inl ⟨_, _, _, _, _, h1, h2⟩
@@ -375,13 +380,13 @@ theorem turn_inv (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (lo
     · exact absurd (fun t ht => by rw [h1] at ht; cases ht) hidle
     have hbeg : d.begun - 1 = n := by omega
     have hτle : timeAt inp n ≤ (logTrace M E sg inp hinp).τ (done inp d) := now_le (M := M) (E := E) (sg := sg) (hinp := hinp) hn fun hr => (hre hr).1
-    have hfail : ∀ e, EnfflashCore.Stop e → outcome (enforcer.Enforcer.step H.key constant H.row H.calls d.enf H.funs) = .error (.failed (some e)) →
+    have hfail : ∀ e, EnfflashCore.Stop e → outcome (enforcer.Enforcer.step H.key H.const H.row H.calls d.enf H.funs) = .error (.failed (some e)) →
         ∃ s, turn H c log stops inp d = .error s ∧ StopOk sg c inp s := by
       intro e he hr
       refine ⟨.failed (some e), ?_, e, he, rfl⟩
       unfold turn; rw [hr]
     have hover : (d.enf.react = true ∨ (inp n).isTick) → σ.len = 2 ^ 63 - 1 →
-        outcome (enforcer.Enforcer.step H.key constant H.row H.calls d.enf H.funs) = .ok (.Err .Overflow, d.enf) →
+        outcome (enforcer.Enforcer.step H.key H.const H.row H.calls d.enf H.funs) = .ok (.Err .Overflow, d.enf) →
         ∃ s, turn H c log stops inp d = .error s ∧ StopOk sg c inp s := by
       intro hl hlen hr
       refine ⟨.refused (d.begun - 1) .Overflow, ?_, ?_⟩
@@ -396,12 +401,12 @@ theorem turn_inv (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (lo
         push_neg at hno
         have := hnre (by simpa using hno.1) hno.2
         rw [this] at hlt; exact lt_irrefl _ hlt
-      have hD : ∀ evs : alloc.vec.Vec (U32 × Row), pairs G.cells evs.val = builtinEv otp ((fun i => (.int i : V)) (σ.len : ℤ)) →
-          InputIs G (fixedEvents X σ.len) evs := by
+      have hD : ∀ evs : alloc.vec.Vec (U32 × (Row V)), pairs G.cells evs.val = builtinEv otp ((fun i => (Vals.of (.int i) : V)) (σ.len : ℤ)) →
+          InputIs G (fixedEvents X (true, σ.len, d.enf.next.val)) evs := by
         intro evs hevs
-        have := hS.inputs (inp := inp) (n := n) (es := []) (len := σ.len) (evs := evs) (by rw [hevs]; rfl) (by simp [pairs])
+        have := hS.inputs (inp := inp) (n := n) (es := []) (len := σ.len) (evs := evs) true d.enf.next.val (hP _ _ (.inl rfl)) (by rw [hevs]; rfl) (by simp [pairs])
         simpa [pairs] using this
-      rcases outcome_ret (step_act (intV := fun i => (.int i : V)) H.key hC hR H.calls hS.law hS.good hS.prog h.fixed h.state h.output hnow hlt h.hτ h.ht₀ hD) with
+      rcases outcome_ret (step_act (intV := fun i => (Vals.of (.int i) : V)) H.key hC hR H.calls hS.law hS.good hS.prog h.fixed h.state h.output hnow hlt h.hτ h.ht₀ hD) with
         ⟨r, -, hr, hp⟩ | ⟨e, he, hr⟩
       swap
       · exact .inr (hfail e he hr)
@@ -485,13 +490,13 @@ theorem turn_inv (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (lo
       have hplace : place inp (cnt inp n) = n := place_cnt hinp hntick
       have hτn : (logTrace M E sg inp hinp).τ (cnt inp n) = t.val := by rw [log_τ, hplace, ht]
       have hDn : (logTrace M E sg inp hinp).D (cnt inp n) = dbAt M E sg inp n := by rw [log_D, hplace]
-      have hD : ∀ evs : alloc.vec.Vec (U32 × Row), pairs G.cells evs.val = pairs G.cells d.enf.events.val ++ builtinEv otp ((fun i => (.int i : V)) (σ.len : ℤ)) →
-          InputIs G (inSet M E sg l inp (place inp (cnt inp n)) ∪ fixedEvents X σ.len) evs := by
+      have hD : ∀ evs : alloc.vec.Vec (U32 × (Row V)), pairs G.cells evs.val = pairs G.cells d.enf.events.val ++ builtinEv otp ((fun i => (Vals.of (.int i) : V)) (σ.len : ℤ)) →
+          InputIs G (inSet M E sg l inp (place inp (cnt inp n)) ∪ fixedEvents X (false, σ.len, t.val)) evs := by
         intro evs he
-        have := hS.inputs (inp := inp) (n := n) (es := d.enf.events.val) (len := σ.len) (evs := evs) he
+        have := hS.inputs (inp := inp) (n := n) (es := d.enf.events.val) (len := σ.len) (evs := evs) false t.val (hP _ _ (.inr ⟨by omega, by rw [ht, hbeg]⟩)) he
           (fun x hx => by rw [← hevs]; exact hx)
         rw [hplace]; rwa [hevs] at this
-      rcases outcome_ret (step_react (intV := fun i => (.int i : V)) H.key hC hR H.calls hS.law hS.good hS.prog h.fixed h.state h.output hnow hnext hreact
+      rcases outcome_ret (step_react (intV := fun i => (Vals.of (.int i) : V)) H.key hC hR H.calls hS.law hS.good hS.prog h.fixed h.state h.output hnow hnext hreact
           (hnext ▸ h.hτ) (hnext ▸ h.ht₀) hD) with ⟨r, -, hr, hp⟩ | ⟨e, he, hr⟩
       swap
       · exact .inr (hfail e he hr)
@@ -547,4 +552,4 @@ theorem turn_inv (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (lo
 
 end
 
-end EnfflashVerified.Named
+end EnfflashVerified.Gen

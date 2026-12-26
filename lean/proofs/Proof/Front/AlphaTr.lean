@@ -14,7 +14,7 @@ open Paper
 
 variable {V : Type} {S : EnfflashCore.Sem V} {ν : Type} [Efc.VarLike ν] [LawfulBEq ν] {N : Names ν V}
   {X : Set ν} (hinj : ∀ x ∈ X, ∀ y ∈ X, N.var x = N.var y → x = y)
-  (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b)
+  (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b)
 
 /-- The variables of `env` are in `X`. -/
 def EnvIn (X : Set ν) (env : List (ν × ν)) : Prop := ∀ p ∈ env, p.1 ∈ X ∧ p.2 ∈ X
@@ -36,9 +36,8 @@ theorem vrel_rel : ∀ (env : List (ν × ν)) (x y : ν), EnvIn X env → x ∈
         vrel_rel env x y (fun p hp => he p (List.mem_cons_of_mem _ hp)) hx hy h3⟩
 
 include hfl in
-theorem dom_same {d d' : Efc.Dom} (h : Efc.Dom.same d d' = true) : d = d' := by
-  cases d <;> cases d' <;> simp_all [Efc.Dom.same]
-  exact hfl _ _ h
+theorem dom_same {d d' : Efc.Dom} (h : Efc.Dom.same d d' = true) : N.dom d = N.dom d' :=
+  hfl _ _ (by cases d <;> cases d' <;> exact h)
 
 include hinj hfl in
 mutual
@@ -48,8 +47,8 @@ theorem term_alpha (env : List (ν × ν)) (he : EnvIn X env) : ∀ (t t' : Efc.
   | .var x, .var y, hX, hX', h => .var (vrel_rel hinj env x y he (hX x (by simp [Efc.Term.allVars]))
       (hX' y (by simp [Efc.Term.allVars])) h)
   | .const d, .const d', _, _, h => by
-    have : d = d' := dom_same hfl (by simpa [Efc.Term.alpha] using h)
-    subst this; exact .const _
+    have : N.dom d = N.dom d' := dom_same hfl (by simpa [Efc.Term.alpha] using h)
+    simp only [term]; rw [this]; exact .const _
   | .app f ts, .app f' ts', hX, hX', h => by
     simp only [Efc.Term.alpha, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨rfl, h⟩ := h
@@ -125,9 +124,9 @@ theorem form_alpha (env : List (ν × ν)) (he : EnvIn X env) : ∀ (f g : Efc.F
   | .eqConst t d, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true, Bool.and_eq_true] at h
     rename_i t' d'
-    have : d = d' := dom_same hfl h.2
-    subst this
+    have : N.dom d = N.dom d' := dom_same hfl h.2
     simp only [form, Option.some.injEq] at hf; subst hf
+    rw [this]
     exact ⟨_, rfl, .eq _ _ (term_alpha hinj hfl env he t t' (fun x hx => hX x (by simp [Efc.Form.allVars, hx])) (fun x hx => hX' x (by simp [Efc.Form.allVars, hx])) h.1)⟩
   | .pred p ts, g, φ, hX, hX', h, hf => by
     cases g <;> simp only [Efc.Form.alpha, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h

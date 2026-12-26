@@ -118,6 +118,8 @@ end EnfflashVerified
 namespace EnfflashVerified
 open Paper Efc LoadProof
 
+variable {V : Type} [Vals V]
+
 variable {S : EnfflashCore.Sem V}
   {N : Names Efc.TVar V}
 

@@ -140,7 +140,7 @@ theorem outTp_unary {s : Source} {l : Efc.Core.Loaded} (h : Checked s l) : Efc.R
 /-! ### The functions -/
 
 /-- What the numbers of `l` stand for. -/
-noncomputable def efNum (sg : Efc.Sig) (l : Efc.Core.Loaded) : OnLoaded.Numbers where
+noncomputable def efNum (sg : Efc.Sig) (l : Efc.Core.Loaded) : Gen.OnLoaded.Numbers where
   fn k := (l.calls.getD k "", ((l.calls[k]?).bind (Efc.Arity.sigArity sg)).getD 0)
   op k := opArity l l.operators[k]?
 
@@ -155,12 +155,12 @@ theorem efNum_of (sg : Efc.Sig) (l : Efc.Core.Loaded) : (⟨(efNum sg l).fn, (ef
     obtain ⟨op, hn, rfl⟩ := hk
     simp only [efNum, hn]; rfl
 
-theorem efLawful {M : Meaning} {sg : Efc.Sig} {l : Efc.Core.Loaded} {H : Host} (h : OnLoaded.Ideal.Behaves M H l (efNum sg l)) :
+theorem efLawful {M : Meaning} {sg : Efc.Sig} {l : Efc.Core.Loaded} {H : Gen.Host V} (h : Gen.OnLoaded.Ideal.Behaves M.gen H l (efNum sg l)) :
     Lawful H.calls H.funs (efSem M sg l) where
   call f args := by
     rw [h.call]
     congr 1
-    have := toVec_map ((efSem M sg l).ιF f) (M.fn (l.calls.getD f.val "")) args.val
+    have := Gen.toVec_map ((efSem M sg l).ιF f) (M.fn (l.calls.getD f.val "")) args.val
     show (if args.val.length = (efSem M sg l).ιF f then some (M.fn (l.calls.getD f.val "") args.val) else none) = _
     rw [← this]
     show _ = ((toVec ((efSem M sg l).ιF f) args.val).bind fun a => some (M.fn (l.calls.getD f.val "") (List.ofFn a)))
@@ -176,7 +176,7 @@ theorem efLawful {M : Meaning} {sg : Efc.Sig} {l : Efc.Core.Loaded} {H : Host} (
     · rintro ⟨op, h1, x, y, h2, h3⟩; exact ⟨op, x, y, h1, h2, h3⟩
   aggregate f rows X hX := by
     refine ((h.returns f rows).and (may_of_eq_ok (h.aggregate f rows X hX))).mono fun out ⟨_, hout⟩ r => (hout r).trans ?_
-    exact OnLoaded.aggMeaning_iff M l l.operators[f.val]? X r
+    exact Gen.OnLoaded.aggMeaning_iff M.gen l l.operators[f.val]? X r
 
 theorem efTyped (M : Meaning) (sg : Efc.Sig) (l : Efc.Core.Loaded) : Typed (efSem M sg l) l := fun p w h => by
   show (Efc.Check.width l.rels p.val).getD 0 = w
@@ -211,7 +211,7 @@ variable {M : Meaning} {E : Finset (String × ℕ)} {s : Source} {l : Efc.Core.L
   {s0 sf : Load.St} (F : Facts s l) (H : Made M S A (EvOf s l) s.items s0 sf l table prog kinds ws) (hn : l.names = sf.names.toList)
 
 /-- The value of `_tp`. -/
-def tpv : ℕ → V := fun n => Efc.EF.domToEf (.int n)
+def tpv : Ext.Place → V := fun a => Efc.EF.domToEf (.int a.2.1)
 
 include H hn in
 theorem Made.name_of {n : String} (h : EvN (EvOf s l) sf n) : l.names[(A.rel n).val]? = some n := by
@@ -231,14 +231,14 @@ theorem Made.cmp_not {op : Efc.EF.Cmp} {p : ℕ} (hc : CmpIs sf op p) {n : Strin
 include F H hn in
 /-- **The events that the program gets are those of the file's enforcer.** -/
 theorem Made.events_is {D : DB (voc M E).toSignature} {De : Set (U32 × List V)} (hD : ∀ ev ∈ D, IsEvent (sig s) ev.e.1.1 ev.e.1.2)
-    (hDe : ∀ x, x ∈ De → ∃ ev ∈ D, OnLoaded.Is M E l ev x)
-    (hrd : ∀ ev ∈ D, ∀ x, OnLoaded.Is M E l ev x → rd l ev.e.1.1 → x ∈ De) (N : ℕ) :
-    EventsIs M S A (EvOf s l) sf ((fun ev => (ev.e.1.1, ev.args)) '' D ∪ {("_tp", [.int N])})
+    (hDe : ∀ x, x ∈ De → ∃ ev ∈ D, Gen.OnLoaded.Is M.gen E l ev x)
+    (hrd : ∀ ev ∈ D, ∀ x, Gen.OnLoaded.Is M.gen E l ev x → Gen.rd l ev.e.1.1 → x ∈ De) (N : Ext.Place) :
+    EventsIs M S A (EvOf s l) sf ((fun ev => (ev.e.1.1, ev.args)) '' D ∪ {("_tp", [.int N.2.1])})
       (De ∪ fixedEvents (readback S l prog kinds ws tpv) N) := by
   have hnotTp : "_tp" ∉ s.events.map (·.1) := fun h =>
     F.reserved _ (List.mem_append_left _ (List.mem_append_left _ h)) (by simp)
   have hie : ∀ ev ∈ D, Efc.Arity.isEvent (sig s) ev.e.1.1 = true := fun ev hev => by
-    obtain ⟨q, hq, -⟩ := isEvent_pred F.builtins (hD ev hev); exact OnLoaded.isEvent_iff.2 ⟨q, hq⟩
+    obtain ⟨q, hq, -⟩ := Gen.isEvent_pred F.builtins (hD ev hev); exact Gen.OnLoaded.isEvent_iff.2 ⟨q, hq⟩
   constructor
   · intro n hN r
     have hnm := H.name_of hn hN
@@ -287,10 +287,10 @@ include H hn in
 /-- The output shows the same events. -/
 theorem Made.shown_eq {Cs : Set Fact} {Ce : Set (REv S.voc)} (h : FactsIs S A (EvOf s l) sf Cs Ce) {ok : Efc.Enftype → Bool}
     (hok : ok Efc.Enftype.obs = false) :
-    (shown M E (allowed M E (sigOf s) ok) Cs).1 = (OnLoaded.visible M E l (allowed M E (sig s) ok) Ce).1 := by
+    (shown M E (allowed M E (sigOf s) ok) Cs).1 = (Gen.OnLoaded.visible M.gen E l (allowed M E (sig s) ok) Ce).1 := by
   ext ev
   show (ev.e ∈ allowed M E (sigOf s) ok ∧ (ev.e.1.1, ev.args) ∈ Cs) ↔
-    ev.e ∈ allowed M E (sig s) ok ∧ hidden ev.e.1.1 = false ∧ ∃ x ∈ Ce, OnLoaded.Is M E l ev x
+    ev.e ∈ allowed M E (sig s) ok ∧ hidden ev.e.1.1 = false ∧ ∃ x ∈ Ce, Gen.OnLoaded.Is M.gen E l ev x
   rw [allowed_sig M E s hok]
   refine and_congr_right fun ha => ?_
   constructor
@@ -329,7 +329,7 @@ end
 noncomputable abbrev byNum (M : Meaning) (E : Finset (String × ℕ)) (s : Source) (l : Efc.Core.Loaded) {S : Sem V}
     (inN : ℕ → Set (U32 × List V)) (X : Ext.XProgram S.voc) (Cau Sup : Set U32) :
     Enforcer (voc M E).toSignature (Causable M E (sig s)) (Suppressable M E (sig s)) :=
-  OnLoaded.Loop.ideal M E (sig s) l inN X Cau Sup
+  Gen.OnLoaded.Loop.ideal M.gen E (sig s) l inN X Cau Sup
 
 theorem byNum_none {X : Ext.XProgram S.voc} : ∀ (ts : List ℕ) (σ : Trace (voc M E).toSignature) (b : Option (Ext.XState S.voc × ℕ))
     (σ' : Trace (voc M E).toSignature), (byNum M E s l inN X Cau Sup).proLoop ts ((none : Option (Ext.XState S.voc × ℕ)), σ) = some (b, σ') → b = none
@@ -343,31 +343,38 @@ section
 variable {X : Ext.XProgram S.voc} {e e1 : Ext.XState S.voc} {j : ℕ} {σ : Trace (voc M E).toSignature} {t : ℕ}
   {Ce Ne : Set (REv S.voc)} {a a1 : EState M} {C N : Set Fact} {D : DB (voc M E).toSignature}
 
-theorem num_nu0 (h : Ext.nu X e σ.len t (fixedEvents X σ.len) = none) :
+theorem num_nu0 (h : Ext.nu X e σ.len t (fixedEvents X (true, σ.len, t)) = none) :
     (byNum M E s l inN X Cau Sup).ν (some (e, j) : Option (Ext.XState S.voc × ℕ)) σ t = ((none : Option (Ext.XState S.voc × ℕ)), none) := by
-  simp only [byNum, OnLoaded.Loop.ideal, h]
-theorem num_nu1 (h : Ext.nu X e σ.len t (fixedEvents X σ.len) = some (e1, none)) :
+  simp only [byNum, Gen.OnLoaded.Loop.ideal, h]
+  try rfl
+theorem num_nu1 (h : Ext.nu X e σ.len t (fixedEvents X (true, σ.len, t)) = some (e1, none)) :
     (byNum M E s l inN X Cau Sup).ν (some (e, j) : Option (Ext.XState S.voc × ℕ)) σ t = ((some (e1, j) : Option (Ext.XState S.voc × ℕ)), none) := by
-  simp only [byNum, OnLoaded.Loop.ideal, h]
-theorem num_nu2 (h : Ext.nu X e σ.len t (fixedEvents X σ.len) = some (e1, some (Ce, Ne))) (hC : REv.InDB Ce Cau) :
+  simp only [byNum, Gen.OnLoaded.Loop.ideal, h]
+  try rfl
+theorem num_nu2 (h : Ext.nu X e σ.len t (fixedEvents X (true, σ.len, t)) = some (e1, some (Ce, Ne))) (hC : REv.InDB Ce Cau) :
     (byNum M E s l inN X Cau Sup).ν (some (e, j) : Option (Ext.XState S.voc × ℕ)) σ t =
-      ((some (e1, j) : Option (Ext.XState S.voc × ℕ)), some (OnLoaded.visible M E l _ Ce)) := by
-  simp only [byNum, OnLoaded.Loop.ideal, h, if_pos hC]
-theorem num_nu3 (h : Ext.nu X e σ.len t (fixedEvents X σ.len) = some (e1, some (Ce, Ne))) (hC : ¬ REv.InDB Ce Cau) :
+      ((some (e1, j) : Option (Ext.XState S.voc × ℕ)), some (Gen.OnLoaded.visible M.gen E l _ Ce)) := by
+  simp only [byNum, Gen.OnLoaded.Loop.ideal, h, if_pos hC]
+  try rfl
+theorem num_nu3 (h : Ext.nu X e σ.len t (fixedEvents X (true, σ.len, t)) = some (e1, some (Ce, Ne))) (hC : ¬ REv.InDB Ce Cau) :
     (byNum M E s l inN X Cau Sup).ν (some (e, j) : Option (Ext.XState S.voc × ℕ)) σ t = ((none : Option (Ext.XState S.voc × ℕ)), none) := by
-  simp only [byNum, OnLoaded.Loop.ideal, h, if_neg hC]
-theorem num_mu0 (h : Ext.mu X e σ.len t (inN j ∪ fixedEvents X σ.len) = none) :
+  simp only [byNum, Gen.OnLoaded.Loop.ideal, h, if_neg hC]
+  try rfl
+theorem num_mu0 (h : Ext.mu X e σ.len t (inN j ∪ fixedEvents X (false, σ.len, t)) = none) :
     (byNum M E s l inN X Cau Sup).μ (some (e, j) : Option (Ext.XState S.voc × ℕ)) σ t D =
-      ((none : Option (Ext.XState S.voc × ℕ)), OnLoaded.visible M E l _ ∅, OnLoaded.visible M E l _ ∅) := by
-  simp only [byNum, OnLoaded.Loop.ideal, h]
-theorem num_mu1 (h : Ext.mu X e σ.len t (inN j ∪ fixedEvents X σ.len) = some (e1, Ce, Ne)) (hC : REv.InDB Ce Cau ∧ REv.InDB Ne Sup) :
+      ((none : Option (Ext.XState S.voc × ℕ)), Gen.OnLoaded.visible M.gen E l _ ∅, Gen.OnLoaded.visible M.gen E l _ ∅) := by
+  simp only [byNum, Gen.OnLoaded.Loop.ideal, h]
+  try rfl
+theorem num_mu1 (h : Ext.mu X e σ.len t (inN j ∪ fixedEvents X (false, σ.len, t)) = some (e1, Ce, Ne)) (hC : REv.InDB Ce Cau ∧ REv.InDB Ne Sup) :
     (byNum M E s l inN X Cau Sup).μ (some (e, j) : Option (Ext.XState S.voc × ℕ)) σ t D =
-      ((some (e1, j + 1) : Option (Ext.XState S.voc × ℕ)), OnLoaded.visible M E l _ Ce, OnLoaded.visible M E l _ Ne) := by
-  simp only [byNum, OnLoaded.Loop.ideal, h, if_pos hC]
-theorem num_mu2 (h : Ext.mu X e σ.len t (inN j ∪ fixedEvents X σ.len) = some (e1, Ce, Ne)) (hC : ¬ (REv.InDB Ce Cau ∧ REv.InDB Ne Sup)) :
+      ((some (e1, j + 1) : Option (Ext.XState S.voc × ℕ)), Gen.OnLoaded.visible M.gen E l _ Ce, Gen.OnLoaded.visible M.gen E l _ Ne) := by
+  simp only [byNum, Gen.OnLoaded.Loop.ideal, h, if_pos hC]
+  try rfl
+theorem num_mu2 (h : Ext.mu X e σ.len t (inN j ∪ fixedEvents X (false, σ.len, t)) = some (e1, Ce, Ne)) (hC : ¬ (REv.InDB Ce Cau ∧ REv.InDB Ne Sup)) :
     (byNum M E s l inN X Cau Sup).μ (some (e, j) : Option (Ext.XState S.voc × ℕ)) σ t D =
-      ((none : Option (Ext.XState S.voc × ℕ)), OnLoaded.visible M E l _ ∅, OnLoaded.visible M E l _ ∅) := by
-  simp only [byNum, OnLoaded.Loop.ideal, h, if_neg hC]
+      ((none : Option (Ext.XState S.voc × ℕ)), Gen.OnLoaded.visible M.gen E l _ ∅, Gen.OnLoaded.visible M.gen E l _ ∅) := by
+  simp only [byNum, Gen.OnLoaded.Loop.ideal, h, if_neg hC]
+  try rfl
 
 theorem name_nu {o : Option (Set Fact)} (h : Named.nu M s.items a σ.len t = some (a1, o)) :
     (efEnforcer M E s).ν (some a : Option (EState M)) σ t = ((some a1 : Option (EState M)), o.map (shown M E _)) := by
@@ -394,12 +401,12 @@ theorem Made.pro_ef (hS : List.Forall₂ (SecIn M S A (EvOf s l) s.items sf (rea
     cases hr; exact ⟨a, rfl, h⟩
   | cons t ts ih =>
     intro a e j σ b' σ' h hr
-    have hev : EventsIs M S A (EvOf s l) sf (∅ ∪ {("_tp", [.int σ.len])}) (fixedEvents (readback S l prog kinds ws tpv) σ.len) := by
-      have := H.events_is (E := E) F hn (D := ∅) (De := ∅) (fun _ h => h.elim) (fun _ h => h.elim) (fun _ h => h.elim) σ.len
+    have hev : EventsIs M S A (EvOf s l) sf (∅ ∪ {("_tp", [.int σ.len])}) (fixedEvents (readback S l prog kinds ws tpv) (true, σ.len, t)) := by
+      have := H.events_is (E := E) F hn (D := ∅) (De := ∅) (fun _ h => h.elim) (fun _ h => h.elim) (fun _ h => h.elim) (true, σ.len, t)
       rw [Set.image_empty] at this
-      exact (congrArg (EventsIs M S A (EvOf s l) sf _) (Set.empty_union (fixedEvents (readback S l prog kinds ws tpv) σ.len))).mp this
+      exact (congrArg (EventsIs M S A (EvOf s l) sf _) (Set.empty_union (fixedEvents (readback S l prog kinds ws tpv) (true, σ.len, t)))).mp this
     have hnu := H.nu_rel (n := σ.len) (τ := t) rfl hS h hev
-    cases h2 : Ext.nu (readback S l prog kinds ws tpv) e σ.len t (fixedEvents (readback S l prog kinds ws tpv) σ.len) with
+    cases h2 : Ext.nu (readback S l prog kinds ws tpv) e σ.len t (fixedEvents (readback S l prog kinds ws tpv) (true, σ.len, t)) with
     | none => rw [pro_none (num_nu0 h2)] at hr; cases byNum_none _ _ _ _ hr
     | some y =>
       cases h1 : Named.nu M s.items a σ.len t with
@@ -440,8 +447,8 @@ include F H hn in
 theorem Made.run_ef (hS : List.Forall₂ (SecIn M S A (EvOf s l) s.items sf (readback S l prog kinds ws tpv)) (Named.sections s.items)
       (readback S l prog kinds ws tpv).prog.sections) {ρ : Trace (voc M E).toSignature}
     (hρ : ∀ i, ∀ ev ∈ ρ.D i, IsEvent (sig s) ev.e.1.1 ev.e.1.2)
-    (hin : ∀ i x, x ∈ inN i → ∃ ev ∈ ρ.D i, OnLoaded.Is M E l ev x)
-    (hrd : ∀ i, ∀ ev ∈ ρ.D i, ∀ x, OnLoaded.Is M E l ev x → rd l ev.e.1.1 → x ∈ inN i)
+    (hin : ∀ i x, x ∈ inN i → ∃ ev ∈ ρ.D i, Gen.OnLoaded.Is M.gen E l ev x)
+    (hrd : ∀ i, ∀ ev ∈ ρ.D i, ∀ x, Gen.OnLoaded.Is M.gen E l ev x → Gen.rd l ev.e.1.1 → x ∈ inN i)
     (hrun : ∀ k, ∃ xs σ, (byNum M E s l inN (readback S l prog kinds ws tpv) Cau Sup).run ρ k =
       some ((some (xs, k) : Option (Ext.XState S.voc × ℕ)), σ)) :
     ∀ (k : ℕ) (xs : Ext.XState S.voc) (σ : Trace (voc M E).toSignature),
@@ -470,7 +477,7 @@ theorem Made.run_ef (hS : List.Forall₂ (SecIn M S A (EvOf s l) s.items sf (rea
       rw [Enforcer.run, h1]; rfl
     rw [hs]
     have hmu := H.mu_rel (n := σ0.len) (τ := ρ.τ k) rfl hS h2 (H.events_is F hn (hρ k) (hin k) (hrd k) σ0.len)
-    cases h4 : Ext.mu (readback S l prog kinds ws tpv) xs0 σ0.len (ρ.τ k) (inN k ∪ fixedEvents (readback S l prog kinds ws tpv) σ0.len) with
+    cases h4 : Ext.mu (readback S l prog kinds ws tpv) xs0 σ0.len (ρ.τ k) (inN k ∪ fixedEvents (readback S l prog kinds ws tpv) (false, σ0.len, (ρ.τ k))) with
     | none =>
       rw [iter_mu (num_mu0 h4)] at h
       obtain ⟨_, -, h⟩ := Option.bind_eq_some_iff.1 h

@@ -9,6 +9,8 @@ import Proof.EngineLagged
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace
 
+variable {V : Type} [Vals V]
+
 /-- The window of a lagged definition is that of its table. -/
 theorem lagWin_eq {a : ℕ} {b : Option ℕ} {a' : U64} {b' : Option U64} (h3 : u64 a = some a')
     (h4 : liftOpt u64 b = some b') {w : Option (Int × Option Int)}
@@ -31,7 +33,7 @@ theorem lagWin_eq {a : ℕ} {b : Option ℕ} {a' : U64} {b' : Option U64} (h3 : 
       simp [lagWin, winNat, ha, u64_some hb0]
 
 variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names Efc.TVar V} {l : Efc.Core.Loaded}
-  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
   {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
 

@@ -6,11 +6,12 @@ import Proof.Named.Bytes.Numbers
 import Efc.Encode
 import Spec.Loaded
 
-namespace EnfflashVerified.Named.Bytes
-open Aeneas Aeneas.Std Efc.Bytes enfflash_core
+namespace EnfflashVerified.Gen.Bytes
+open Named Aeneas Aeneas.Std Efc.Bytes enfflash_core
 
-/-- What `Enforces` assumes of floats. -/
-abbrev Floats : Prop := ∀ a b : Float, a.toBits = b.toBits → a = b
+variable {V : Type} [Vals V]
+
+variable {C : load.Constant V}
 
 section
 variable {β : Type} {dec : Slice U8 → Usize → Result (Option (β × Usize))} {xs ys : List UInt8} {b : β}
@@ -40,8 +41,8 @@ theorem hcast_small {u : U64} (h : u.val < 2 ^ 63) : (UScalar.hcast .I64 u).val 
   simp only [lift, Result.ok.injEq] at h1
   rw [h1]; exact h2
 
-theorem constant_reads (hf : Floats) (v : V) (hv : Efc.Fits.val v = true) :
-    Reads (load.constant constant) (Efc.Encode.val v) v := by
+theorem constant_reads (hf : ConstOk C) (v : Efc.EF.Val) (hv : Efc.Fits.val v = true) :
+    Reads (load.constant C) (Efc.Encode.val v) (Vals.of v) := by
   cases v with
   | int n =>
     have hn : -2 ^ 63 ≤ n ∧ n < 2 ^ 63 := by simpa [Efc.Fits.val] using hv
@@ -60,7 +61,7 @@ theorem constant_reads (hf : Floats) (v : V) (hv : Efc.Fits.val v = true) :
       refine go e (go e1 (go e2 ?_))
       have hc : u < 9223372036854775808#u64 := by
         show u.val < 9223372036854775808; omega
-      refine (if_pos hc).trans (go rfl (go rfl ?_))
+      refine (if_pos hc).trans (go rfl (go (hf.int _) ?_))
       rw [hcast_small (by rw [hu]; exact hlt), hu]; rfl
     | negSucc n =>
       have hlt : n < 2 ^ 63 := by have := hn.1; rw [Int.negSucc_eq] at this; omega
@@ -79,23 +80,21 @@ theorem constant_reads (hf : Floats) (v : V) (hv : Efc.Fits.val v = true) :
       refine go e (go e1 (go e2 ?_))
       have hc : u < 9223372036854775808#u64 := by
         show u.val < 9223372036854775808; omega
-      refine (if_pos hc).trans (go rfl (go e3 (go (a := .int (Int.negSucc n)) ?_ rfl)))
+      refine (if_pos hc).trans (go rfl (go e3 (go (a := Vals.of (.int (Int.negSucc n))) ?_ rfl)))
       have : z.val = Int.negSucc n := by rw [hz, hh, hu, hone, Int.negSucc_eq]; ring
-      simp only [constant, this]
+      rw [hf.int, this]
   | bool b =>
     refine Reads.tag fun s i j e hs => ?_
     obtain ⟨k, hk, e1⟩ := bool_reads b s j hs
     refine ⟨k, hk, ?_⟩
     unfold load.constant
-    exact go e (go e1 (go rfl rfl))
+    exact go e (go e1 (go (hf.bool b) rfl))
   | str t =>
     refine Reads.tag fun s i j e hs => ?_
     obtain ⟨v, k, hv, hk, e1⟩ := str_reads t s j hs
     refine ⟨k, hk, ?_⟩
     unfold load.constant
-    refine go e (go e1 (go (a := some (.str t)) ?_ rfl))
-    have := the_str t
-    simp only [constant, hv, utf8, bytes, this, Option.map_some]
+    exact go e (go e1 (go (hf.str v t hv) rfl))
   | float f =>
     refine Reads.tag fun s i j e hs => ?_
     let u : U64 := UScalar.ofNatCore f.toBits.toNat (by simpa [UScalarTy.numBits] using f.toBits.toNat_lt)
@@ -105,8 +104,7 @@ theorem constant_reads (hf : Floats) (v : V) (hv : Efc.Fits.val v = true) :
     obtain ⟨k, hk, e1⟩ := dword_reads u s j hs
     refine ⟨k, hk, ?_⟩
     unfold load.constant
-    refine go e (go e1 (go (a := some (.float f)) ?_ rfl))
-    simp only [constant, hu, the_float hf f, Option.map_some]
+    exact go e (go e1 (go (hf.float u f hu) rfl))
 
 /-! ## Numbers and lists, as they are copied today -/
 
@@ -153,8 +151,8 @@ theorem opt_reads {α β : Type} (C : load.Code β) (enc : α → List UInt8) {f
 /-! ## Terms -/
 
 mutual
-theorem term_reads (hf : Floats) : ∀ (t : Efc.Core.Term) (b : eval.Term V), liftTerm t = some b →
-    Efc.Fits.term t = true → Reads (load.term constant) (Efc.Encode.term t) b
+theorem term_reads (hf : ConstOk C) : ∀ (t : Efc.Core.Term) (b : eval.Term V), liftTerm t = some b →
+    Efc.Fits.term t = true → Reads (load.term C) (Efc.Encode.term t) b
   | .var x, b, h, _ => by
     simp only [liftTerm, Option.map_eq_map, Option.map_eq_some_iff] at h
     obtain ⟨u, hu, rfl⟩ := h
@@ -183,8 +181,8 @@ theorem term_reads (hf : Floats) : ∀ (t : Efc.Core.Term) (b : eval.Term V), li
     refine ⟨m, by simp; omega, ?_⟩
     rw [load.term]
     exact go e (go e1 (go e2 rfl))
-theorem terms_reads (hf : Floats) : ∀ (ts : List Efc.Core.Term) (b : eval.Terms V), liftTerms ts = some b →
-    Efc.Fits.terms ts = true → Reads (load.terms constant) (Efc.Encode.terms ts) b
+theorem terms_reads (hf : ConstOk C) : ∀ (ts : List Efc.Core.Term) (b : eval.Terms V), liftTerms ts = some b →
+    Efc.Fits.terms ts = true → Reads (load.terms C) (Efc.Encode.terms ts) b
   | [], b, h, _ => by
     simp only [liftTerms, Option.some.injEq] at h
     subst h
@@ -204,4 +202,4 @@ theorem terms_reads (hf : Floats) : ∀ (ts : List Efc.Core.Term) (b : eval.Term
     rw [load.terms]
     exact go e (go e1 (go e2 rfl))
 end
-end EnfflashVerified.Named.Bytes
+end EnfflashVerified.Gen.Bytes

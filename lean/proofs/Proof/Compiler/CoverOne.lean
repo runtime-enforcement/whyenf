@@ -11,6 +11,8 @@ import Proof.Compiler.OblGuard
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 
+variable {V : Type} [Vals V]
+
 variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 /-- **The trigger condition of `Covered`** for the clause `c` and the loaded rule `cr` of its
@@ -62,6 +64,8 @@ end EnfflashVerified
 
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
+
+variable {V : Type} [Vals V]
 
 variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 

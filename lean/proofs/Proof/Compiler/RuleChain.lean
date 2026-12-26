@@ -10,6 +10,8 @@ import Proof.Compiler.Future
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
 
+variable {V : Type} [Vals V]
+
 variable {S : Sem V} {N : Names Efc.TVar V}
 
 /-- An effect that corresponds to one of the logic has a rule, among those of its clause. -/

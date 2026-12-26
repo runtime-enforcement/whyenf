@@ -6,11 +6,12 @@
 import Proof.Named.EfRun
 import Proof.Named.Tool.Runs
 import Proof.Named.Bytes.Final
+import Proof.Named.Old
 import Proof.Final
 
 namespace EnfflashVerified.Named.EfProof
-open Paper Paper.Enforcer Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core EnfflashCore OnLoaded
-open Efc
+open Paper Paper.Enforcer Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core EnfflashCore Gen.OnLoaded
+open Efc Gen
 open Bytes (load_encode load_tables)
 
 /-- Both signatures of a file give the same `Runs`. -/
@@ -40,15 +41,16 @@ theorem runsEF : RunsEF := by
   let E := evT sg []
   refine ⟨E, fun n k h => evT_event ((isEvent_sig s n k).2 h), ⟨(efNum sg l).fn, (efNum sg l).op⟩, efNum_of sg l, ?_⟩
   intro H hB inp hinp
-  have hB' : OnLoaded.Behaves M H l (efNum sg l) := ⟨hB.call, hB.check, fun f rows X hX out ho r => by
+  have hHok := host_gen hfloat H
+  have hB' : OnLoaded.Behaves M.gen H.gen l (efNum sg l) := ⟨hB.call, hB.check, fun f rows X hX out ho r => by
     rw [hB.aggregate f rows X hX out ho r]
     refine exists_congr fun op => and_congr_left fun _ => ?_
     simp only [Encode.compiled, List.getElem?_map, Option.map_eq_some_iff, Prod.mk.injEq]
     constructor
     · rintro ⟨a, op', h, rfl, rfl⟩; exact h
     · intro h; exact ⟨_, op, h, rfl, rfl⟩⟩
-  let H' : Host := idealHost M H l (efNum sg l)
-  have hBI : Ideal.Behaves M H' l (efNum sg l) := idealHost_behaves M H l hB'
+  let H' : Gen.Host V := idealHost M.gen H.gen l (efNum sg l)
+  have hBI : Ideal.Behaves M.gen H' l (efNum sg l) := idealHost_behaves M.gen H.gen l hB'
   let S : Sem V := efSem M sg l
   have hAg : AggArity S l := efAgg F.fns
   have hTy : Typed S l := efTyped M sg l
@@ -76,17 +78,17 @@ theorem runsEF : RunsEF := by
       · simp only [hc, Bool.false_eq_true, ↓reduceIte] at h
         exact ⟨n, by rw [hv]; exact hn, h⟩
   have hLeg : ∀ (ok : Enftype → Bool) (x : U32 × List V) (n : String), l.names[x.1.val]? = some n →
-      Arity.sigEvWith sg n ok = true → x.2.length = S.voc.ι x.1 → ∃ ev, OnLoaded.Is M E l ev x ∧ ev.e ∈ allowed M E sg ok := by
+      Arity.sigEvWith sg n ok = true → x.2.length = S.voc.ι x.1 → ∃ ev, OnLoaded.Is M.gen E l ev x ∧ ev.e ∈ Gen.allowed M.gen E sg ok := by
     intro ok x n hn h hl
     obtain ⟨q, hq, hokq⟩ := sigEvWith_iff.1 h
     have hty : S.voc.ι x.1 = q.arity := hTy x.1 q.arity (sigArity_of F.sigAr hn hq)
     exact ⟨⟨⟨(n, q.arity), Finset.mem_union_left _ (evE_sig hq)⟩, x.2, hl.trans hty⟩, ⟨hn, rfl⟩, q, hq, hokq⟩
-  have hCau : ∀ C, REv.InDB (Voc := S.voc) C Cau → OnLoaded.Legal M E l (Causable M E sg) C := by
+  have hCau : ∀ C, REv.InDB (Voc := S.voc) C Cau → OnLoaded.Legal M.gen E l (Gen.Causable M.gen E sg) C := by
     intro C hC x hx
     obtain ⟨⟨n, hn, h | h⟩, hl⟩ := hC x hx
     · exact .inr (hLeg _ x n hn h hl)
     · exact .inl ⟨n, hn, h⟩
-  have hSup : ∀ C, REv.InDB (Voc := S.voc) C Sup → OnLoaded.Legal M E l (Suppressable M E sg) C := by
+  have hSup : ∀ C, REv.InDB (Voc := S.voc) C Sup → OnLoaded.Legal M.gen E l (Gen.Suppressable M.gen E sg) C := by
     intro C hC x hx
     obtain ⟨⟨n, hn, h⟩, hl⟩ := hC x hx
     exact .inr (hLeg _ x n hn h hl)
@@ -101,28 +103,28 @@ theorem runsEF : RunsEF := by
     simp only [List.mem_append]
     first | exact .inl (allowed_name he).2 | exact .inl (.inl (allowed_name he).2)
   -- the log by numbers
-  have hArN : ∀ n, ∀ ev ∈ dbAt M E sg inp n, ∀ x, OnLoaded.Is M E l ev x → S.voc.ι x.1 = x.2.length := by
+  have hArN : ∀ n, ∀ ev ∈ Gen.dbAt M.gen E sg (genLog inp) n, ∀ x, OnLoaded.Is M.gen E l ev x → S.voc.ι x.1 = x.2.length := by
     rintro i ev hev x ⟨h1, h2⟩
     obtain ⟨q, hq, ha⟩ := isEvent_arity hbE F.sigAr hev.1 (List.mem_of_getElem? h1)
     rw [← h2, ev.arity]
     exact (hTy x.1 q.arity (sigArity_of F.sigAr h1 hq)).trans ha
-  obtain ⟨ρN, hN⟩ := numLog (S := S) (hinp := hinp) hnd hArN
+  obtain ⟨ρN, hN⟩ := Gen.numLog (S := S) (inp := genLog inp) (hinp := hinp) hnd hArN
   -- Algorithm 1 by numbers never fails
   obtain ⟨O, hO⟩ := efStable hM l
   have hall := readback_never_fails S table F.hok hAg hE.prog hE.rels (Check.stableOf sg l) hC.flow O hO hTy hCS (tpv := tpv)
     (ws := ws) hN.1
   obtain ⟨σo, hout, -⟩ := out_some _ Cau Sup hN.1 hall
   obtain ⟨hrun, σ', -, hpre, -⟩ := Loop.ideal_out (readback S l prog kinds ws tpv) Cau Sup hCau hSup hnd
-    (log_length M E sg hinp) hN (fun k st h => by obtain ⟨st', σ, h'⟩ := hall k; rw [h'] at h; cases h; rfl) hout
+    (Gen.log_length M.gen E sg (inp := genLog inp) hinp) hN (fun k st h => by obtain ⟨st', σ, h'⟩ := hall k; rw [h'] at h; cases h; rfl) hout
   -- and by names
   obtain ⟨s0, sf, pg, hMade, hConv, hStep, hSecs, hex, -, hnames⟩ := made_of hM hC hE.prog hE.rels hE.windows
   have hSec := secs_in (tpv := tpv) F hMade hStep hConv hSecs hex
-  have hef := hMade.run_ef F hnames (E := E) (Cau := Cau) (Sup := Sup) (ρ := logTrace M E sg inp hinp)
-    (inN := fun j => inSet M E sg l inp (place inp j)) hSec (fun i ev h => h.1)
+  have hef := hMade.run_ef F hnames (E := E) (Cau := Cau) (Sup := Sup) (ρ := Gen.logTrace M.gen E sg (genLog inp) hinp)
+    (inN := fun j => Gen.inSet M.gen E sg l (genLog inp) (Gen.place (genLog inp) j)) hSec (fun i ev h => h.1)
     (fun i x ⟨ev, h1, h2, _⟩ => ⟨ev, h1, h2⟩) (fun i ev h x h1 h2 => ⟨ev, h, h1, .inr h2⟩) hrun
-  refine ⟨logTrace M E sg inp hinp, ⟨place inp, place_mono hinp, fun n => ⟨?_, fun h => ⟨_, place_cnt hinp h⟩⟩, fun j => ?_⟩,
+  refine ⟨Gen.logTrace M.gen E sg (genLog inp) hinp, ⟨Gen.place (genLog inp), Gen.place_mono (inp := genLog inp) hinp, fun n => ⟨?_, fun h => ⟨_, Gen.place_cnt (inp := genLog inp) hinp h⟩⟩, fun j => ?_⟩,
     σ', fun k => ?_, runs_sig ?_⟩
-  · rintro ⟨j, rfl⟩; exact place_ev hinp j
+  · rintro ⟨j, rfl⟩; exact Gen.place_ev (inp := genLog inp) hinp j
   · rw [← dbAt_sig]; rfl
   · obtain ⟨xs, σ, h⟩ := hrun k
     obtain ⟨a, h1, -⟩ := hef k xs σ h
@@ -133,23 +135,24 @@ theorem runsEF : RunsEF := by
   obtain ⟨tp, htp⟩ := isBuiltin_ex h32 l.builtins.1 tpBytes
   obtain ⟨ts, hts⟩ := isBuiltin_ex h32 l.builtins.2.1 tsBytes
   obtain ⟨otp, hotp⟩ := isBuiltin_ex h32 l.builtins.2.2 outTpBytes
-  have hstart : ∀ log, Ret (start H' (Encode.compiled sg l) log)
-      (Started l (setupOf S cellsOf l prog kinds ws) (decls t.declared.val) tp ts otp) := by
+  have hstart : ∀ log, Ret (Gen.start H' (Encode.compiled sg l) log)
+      (Gen.Started l (setupOf S cellsOf l prog kinds ws) (decls t.declared.val) tp ts otp) := by
     intro log
-    refine started (G := setupOf S cellsOf l prog kinds ws) hv ht hsame rfl rfl ?_ h32 ?_ htp hts hotp
+    refine Gen.started (G := setupOf S cellsOf l prog kinds ws) hv ht hsame rfl rfl ?_ h32 ?_ htp hts hotp
     · have := F.namesOk
       unfold RunCheck.namesOk at this
       exact (beq_iff_eq.1 this).trans (liftRels_length hE.rels).symm
-    · rw [load_encode hfloat H' rfl F.hok F.sizes hfits hck4]; exact hnew
-  have hS : Setting M E H' sg (Encode.compiled sg l) l (setupOf S cellsOf l prog kinds ws) (readback S l prog kinds ws tpv)
-      Cau Sup (DutiesOk S l prog kinds ws tpv) (decls t.declared.val) tp ts otp :=
-    { cells := rfl
+    · rw [load_encode H' hHok.const rfl F.hok F.sizes hfits hck4]; exact hnew
+  have hS : Gen.Setting M.gen E H' sg (Encode.compiled sg l) l (setupOf S cellsOf l prog kinds ws) (readback S l prog kinds ws tpv)
+      Cau Sup (DutiesOk S l prog kinds ws tpv) (decls t.declared.val) tp ts otp (fun _ => True) :=
+    { host := ⟨hHok.const, hHok.insp⟩
+      cells := rfl
       law := efLawful hBI
       good := hG
       prog := hX
       cau := hCau
       sup := hSup
-      input := fun n xs ev hxs hev =>
+      input := fun n _ xs ev hxs hev =>
         input_is S cellsOf (ws := ws) hE.prog hE.rels F.inputs F.sigAr (outTp_unary hC) hnd n xs ev hxs hev
       init := ⟨fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _)⟩
       keepMu := fun s len t D s' C N hs h => keep_mu F.hok hE.prog hTy hCS hs h
@@ -170,6 +173,6 @@ theorem runsEF : RunsEF := by
       tp := htp
       ts := hts
       otp := hotp }
-  exact runs_of hB' hS hstart hfloat hinp hrun hpre
+  exact runs_gen (Gen.runs_of (inp := genLog inp) hB' hS (fun _ => trivial) hstart hinp hrun hpre)
 
 end EnfflashVerified.Named.EfProof

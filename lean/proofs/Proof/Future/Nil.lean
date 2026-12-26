@@ -9,6 +9,8 @@ namespace EnfflashVerified.Future
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 open EnfflashCore.Ext
 
+variable {V : Type} [Vals V]
+
 variable {Voc : Vocabulary} {σ B : Str Voc.toSignature} {Γ : Set (Obl Voc)}
 
 /-- Without lets that read the future, nothing changes. -/

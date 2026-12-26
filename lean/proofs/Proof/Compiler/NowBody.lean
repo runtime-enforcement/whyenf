@@ -12,6 +12,8 @@ import Proof.Compiler.FvVars
 namespace EnfflashVerified
 open Paper Efc EnfflashCore
 
+variable {V : Type} [Vals V]
+
 variable {S : Sem V} {N : Names Efc.TVar V}
 
 theorem ext_some (v : Val S.voc) (d : S.voc.𝔻) (y : S.voc.𝕍) : ((v.ext d) y).isSome := by

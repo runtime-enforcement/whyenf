@@ -10,6 +10,8 @@ import Proof.Compiler.Unord
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std
 
+variable {V : Type} [Vals V]
+
 theorem excusesIn_not {s0 sf : Load.St} {env : List String} {g : EF.FE} {cs : List Core.Clause}
     (h : ExcusesIn s0 sf env (.not g) cs) :
     ∃ cc, cs = [cc] ∧ LoadedIn s0 sf { patterns := [], filter := g } env cc := by

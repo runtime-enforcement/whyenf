@@ -3,11 +3,13 @@
 -/
 import Proof.Named.State.Runs
 
-namespace EnfflashVerified.Named.State
-open Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.State
+open Named Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
 open Classical
 
-variable {H : Host} {o : alloc.vec.Vec U8} {t : Ts}
+variable {V : Type} [Vals V]
+
+variable {H : Host V} {o : alloc.vec.Vec U8} {t : Ts V}
 
 theorem ret_listOf {α : Type} {s : Set α} (h : s.Finite) : Ret (listOf s) fun v => v.val.Nodup ∧ ∀ x, x ∈ v.val ↔ x ∈ s := by
   unfold listOf
@@ -17,18 +19,18 @@ theorem ret_listOf {α : Type} {s : Set α} (h : s.Finite) : Ret (listOf s) fun 
 /-! ### A set of rows -/
 
 /-- The bytes of a set. -/
-def SetB (H : Host) (S : Set Row) : List V → List ℕ → Prop := fun ts bs => ∀ w : Usize, (∀ r ∈ S, r.val.length = w.val) →
-  Read (fun ts s i => restore.set H.key constant H.row s ts i w) (· = S) ts bs
+def SetB (H : Host V) (S : Set (Row V)) : List V → List ℕ → Prop := fun ts bs => ∀ w : Usize, (∀ r ∈ S, r.val.length = w.val) →
+  Read (fun ts s i => restore.set H.key H.const H.row s ts i w) (· = S) ts bs
 
-theorem set_writes (hf : Bytes.Floats) (ht : TOk t) {S : Set Row} (hfin : S.Finite) :
-    Ret (save.set H.key inspect H.row o t S) (Step o t (SetB H S)) := by
+theorem set_writes (hf : H.Ok) (ht : TOk H t) {S : Set (Row V)} (hfin : S.Finite) :
+    Ret (save.set H.key H.insp H.row o t S) (Step H o t (SetB H S)) := by
   unfold save.set
   refine Ret.bind (ret_listOf hfin) fun v hv => (rows_list_writes0 hf ht v).mono fun r h => h.mono ?_
   rintro ts _ ⟨_, _, rfl, rfl, bss, rfl, hb⟩ w hw tsv rfl s i hat
   unfold restore.set
   refine (usize_reads (alloc.vec.Vec.len v)).step (bs := bss.flatten) (by rw [vlen]; exact hat) ?_
   rintro _ j rfl hj hat
-  refine rgo (x := (∅ : Set Row)) rfl ?_
+  refine rgo (x := (∅ : Set (Row V))) rfl ?_
   unfold restore.set_loop
   refine Ret.bind (reads_fold (fun pre S' => S' = {r | r ∈ pre}) hb (vlen v) ?_ ?_ (by simp) hat) ?_
   · intro pre x suf a i k bs hx _ hk ha hq hat
@@ -51,13 +53,13 @@ theorem counts_set {R : Type} (I : coll.Key R) (c : coll.Counts R) (r : R) (n : 
   ⟨_, rfl, Function.update_self .., fun _ h => Function.update_of_ne h ..⟩
 
 /-- The bytes of the numbers of rows; no number is zero. -/
-def CountsB (H : Host) (c : coll.Counts Row) : List V → List ℕ → Prop := fun ts bs => ∀ w : Usize,
-  (∀ r n, c r = some n → r.val.length = w.val ∧ n.val ≠ 0) → Read (fun ts s i => restore.counts H.key constant H.row s ts i w) (· = c) ts bs
+def CountsB (H : Host V) (c : coll.Counts (Row V)) : List V → List ℕ → Prop := fun ts bs => ∀ w : Usize,
+  (∀ r n, c r = some n → r.val.length = w.val ∧ n.val ≠ 0) → Read (fun ts s i => restore.counts H.key H.const H.row s ts i w) (· = c) ts bs
 
-theorem counts_writes (hf : Bytes.Floats) (ht : TOk t) {c : coll.Counts Row} (hfin : {r | c r ≠ none}.Finite) :
-    Ret (save.counts H.key inspect H.row o t c) (Step o t (CountsB H c)) := by
+theorem counts_writes (hf : H.Ok) (ht : TOk H t) {c : coll.Counts (Row V)} (hfin : {r | c r ≠ none}.Finite) :
+    Ret (save.counts H.key H.insp H.row o t c) (Step H o t (CountsB H c)) := by
   unfold save.counts
-  have hfin' : {p : Row × U64 | c p.1 = some p.2}.Finite := by
+  have hfin' : {p : (Row V) × U64 | c p.1 = some p.2}.Finite := by
     refine Set.Finite.subset (hfin.image fun r => (r, (c r).getD 0#u64)) ?_
     rintro ⟨r, n⟩ h
     have h : c r = some n := h
@@ -112,14 +114,14 @@ theorem counts_writes (hf : Bytes.Floats) (ht : TOk t) {c : coll.Counts Row} (hf
 /-! ### Rows with times -/
 
 /-- The bytes of the rows of a schedule; the order of the rows of one time does not matter. -/
-def ScheduleB (H : Host) (c : coll.Schedule Row) : List V → List ℕ → Prop := fun ts bs => ∀ w : Usize,
+def ScheduleB (H : Host V) (c : coll.Schedule (Row V)) : List V → List ℕ → Prop := fun ts bs => ∀ w : Usize,
   (∀ k, ∀ r ∈ c k, r.val.length = w.val) →
-    Read (fun ts s i => restore.schedule H.key constant H.row s ts i w) (fun c' => ∀ k, (c' k : Multiset Row) = c k) ts bs
+    Read (fun ts s i => restore.schedule H.key H.const H.row s ts i w) (fun c' => ∀ k, (c' k : Multiset (Row V)) = c k) ts bs
 
-theorem push_copies_ret (I : coll.Key Row) (c : coll.Schedule Row) (k : U64) (r : Row) (n : Usize) :
+theorem push_copies_ret (I : coll.Key (Row V)) (c : coll.Schedule (Row V)) (k : U64) (r : Row V) (n : Usize) :
     Ret (restore.push_copies I c k r n) fun c' => c' = Function.update c k (c k ++ List.replicate n.val r) := by
   unfold restore.push_copies restore.push_copies_loop
-  refine Ret.loop (fun x : coll.Schedule Row × Usize => x.2.val ≤ n.val ∧ x.1 = Function.update c k (c k ++ List.replicate x.2.val r))
+  refine Ret.loop (fun x : coll.Schedule (Row V) × Usize => x.2.val ≤ n.val ∧ x.1 = Function.update c k (c k ++ List.replicate x.2.val r))
     (fun x => n.val - x.2.val) _ ?_ ⟨by simp, by simp⟩
   rintro ⟨c', j⟩ ⟨hj, hc⟩
   dsimp only at hj hc ⊢
@@ -135,10 +137,10 @@ theorem push_copies_ret (I : coll.Key Row) (c : coll.Schedule Row) (k : U64) (r 
     rw [hc, show j.val = n.val by omega]
 
 /-- `due` reads the rows of one time. -/
-theorem due_reads {rs : List Row} {tsv : alloc.vec.Vec V} {bs : List ℕ} (h : CopiesB H rs tsv.val bs) (hmax : rs.length ≤ Usize.max) {w : Usize}
-    (hw : ∀ r ∈ rs, r.val.length = w.val) (k : U64) (c : coll.Schedule Row) {s : Slice U8} {i : Usize} (hat : At s i.val bs) :
-    Ret (restore.due H.key constant H.row s tsv i w k c) fun r => ∃ (j : Usize) (c' : coll.Schedule Row), r = (some j, c') ∧ j.val = i.val + bs.length ∧
-      (c' k : Multiset Row) = c k + rs ∧ ∀ k', k' ≠ k → c' k' = c k' := by
+theorem due_reads {rs : List (Row V)} {tsv : alloc.vec.Vec V} {bs : List ℕ} (h : CopiesB H rs tsv.val bs) (hmax : rs.length ≤ Usize.max) {w : Usize}
+    (hw : ∀ r ∈ rs, r.val.length = w.val) (k : U64) (c : coll.Schedule (Row V)) {s : Slice U8} {i : Usize} (hat : At s i.val bs) :
+    Ret (restore.due H.key H.const H.row s tsv i w k c) fun r => ∃ (j : Usize) (c' : coll.Schedule (Row V)), r = (some j, c') ∧ j.val = i.val + bs.length ∧
+      (c' k : Multiset (Row V)) = c k + rs ∧ ∀ k', k' ≠ k → c' k' = c k' := by
   obtain ⟨_, _, rfl, rfl, bss, rfl, hb⟩ := h
   have hrl : (runs rs).length ≤ rs.length := by
     have h1 := congrArg List.length (runs_flat rs)
@@ -153,7 +155,7 @@ theorem due_reads {rs : List Row} {tsv : alloc.vec.Vec V} {bs : List ℕ} (h : C
   refine (usize_reads n).step (bs := bss.flatten) (by rw [hn]; exact hat) ?_
   rintro _ j rfl hj hat
   unfold restore.due_loop
-  refine Ret.bind (reads_fold (fun pre c' => (c' k : Multiset Row) = c k + ((pre.flatMap fun g => List.replicate g.2 g.1 : List Row) : Multiset Row) ∧ ∀ k', k' ≠ k → c' k' = c k')
+  refine Ret.bind (reads_fold (fun pre c' => (c' k : Multiset (Row V)) = c k + ((pre.flatMap fun g => List.replicate g.2 g.1 : List (Row V)) : Multiset (Row V)) ∧ ∀ k', k' ≠ k → c' k' = c k')
     hb hn ?_ ?_ (by simp) hat) ?_
   · rintro pre ⟨r, m⟩ suf a i q _ hx _ hk ⟨ha, ha'⟩ ⟨a1, _, rfl, hq, rfl⟩ hat
     have hg : (r, m) ∈ runs rs := by rw [hx]; simp
@@ -177,11 +179,11 @@ theorem due_reads {rs : List Row} {tsv : alloc.vec.Vec V} {bs : List ℕ} (h : C
     rw [hn] at hj
     simp only [List.length_append]; omega
 
-theorem schedule_writes (hf : Bytes.Floats) (ht : TOk t) (c : coll.Schedule Row) :
-    Ret (save.schedule H.key inspect H.row o t c) (Step o t (ScheduleB H c)) := by
+theorem schedule_writes (hf : H.Ok) (ht : TOk H t) (c : coll.Schedule (Row V)) :
+    Ret (save.schedule H.key H.insp H.row o t c) (Step H o t (ScheduleB H c)) := by
   unfold save.schedule
   -- the times with rows
-  refine Ret.bind (p := fun v : alloc.vec.Vec (U64 × alloc.vec.Vec Row) => (v.val.map (·.1)).Nodup ∧ (∀ x ∈ v.val, x.2.val = c x.1) ∧
+  refine Ret.bind (p := fun v : alloc.vec.Vec (U64 × alloc.vec.Vec (Row V)) => (v.val.map (·.1)).Nodup ∧ (∀ x ∈ v.val, x.2.val = c x.1) ∧
       ∀ k, c k ≠ [] → k ∈ v.val.map (·.1)) ?_ fun v hv => (usize_writes _ _).bind fun o1 h1 => ?_
   · unfold coll.Schedule.entries
     rw [dif_pos (Set.toFinite _)]
@@ -212,7 +214,7 @@ theorem schedule_writes (hf : Bytes.Floats) (ht : TOk t) (c : coll.Schedule Row)
   rintro _ j rfl hj hat
   refine rgo (x := fun _ => []) rfl ?_
   unfold restore.schedule_loop
-  refine Ret.bind (reads_fold (fun pre c' => ∀ k, (c' k : Multiset Row) = if k ∈ pre.map (·.1) then (c k : Multiset Row) else 0) hb (vlen v) ?_ ?_ (by simp) hat) ?_
+  refine Ret.bind (reads_fold (fun pre c' => ∀ k, (c' k : Multiset (Row V)) = if k ∈ pre.map (·.1) then (c k : Multiset (Row V)) else 0) hb (vlen v) ?_ ?_ (by simp) hat) ?_
   · rintro pre ⟨k, rs⟩ suf a i q _ hx _ hk ha ⟨_, a2, rfl, rfl, hq⟩ hat
     have hrs : rs.val = c k := hrows (k, rs) (by rw [hx]; simp)
     have hnew : k ∉ pre.map (·.1) := by
@@ -246,17 +248,17 @@ theorem schedule_writes (hf : Bytes.Floats) (ht : TOk t) (c : coll.Schedule Row)
 /-! ### A window -/
 
 /-- `w'` is as good as `w`. -/
-structure LikeWindow (w w' : window.Window Row) : Prop where
+structure LikeWindow (w w' : window.Window (Row V)) : Prop where
   a : w'.a = w.a
   b : w'.b = w.b
   now : w'.now = w.now
   active : w'.active = w.active
-  entering : ∀ k, (w'.entering k : Multiset Row) = w.entering k
-  leaving : ∀ k, (w'.leaving k : Multiset Row) = w.leaving k
+  entering : ∀ k, (w'.entering k : Multiset (Row V)) = w.entering k
+  leaving : ∀ k, (w'.leaving k : Multiset (Row V)) = w.leaving k
   latest : w'.latest = w.latest
 
 /-- What a window needs to be written and read. -/
-structure WindowFits (x : window.Window Row) (w : ℕ) : Prop where
+structure WindowFits (x : window.Window (Row V)) (w : ℕ) : Prop where
   finite : {r | x.active r ≠ none}.Finite
   active : ∀ r n, x.active r = some n → r.val.length = w ∧ n.val ≠ 0
   entering : ∀ k, ∀ r ∈ x.entering k, r.val.length = w
@@ -264,11 +266,11 @@ structure WindowFits (x : window.Window Row) (w : ℕ) : Prop where
   finite' : x.latest.Finite
   latest : ∀ r ∈ x.latest, r.val.length = w
 
-def WindowB (H : Host) (x : window.Window Row) (w : ℕ) : List V → List ℕ → Prop := fun ts bs => ∀ w' : Usize, w'.val = w →
-  Read (fun ts s i => restore.window H.key constant H.row s ts i w') (LikeWindow x) ts bs
+def WindowB (H : Host V) (x : window.Window (Row V)) (w : ℕ) : List V → List ℕ → Prop := fun ts bs => ∀ w' : Usize, w'.val = w →
+  Read (fun ts s i => restore.window H.key H.const H.row s ts i w') (LikeWindow x) ts bs
 
-theorem window_writes (hf : Bytes.Floats) (ht : TOk t) {x : window.Window Row} {w : ℕ} (hx : WindowFits x w) :
-    Ret (save.window H.key inspect H.row o t x) (Step o t (WindowB H x w)) := by
+theorem window_writes (hf : H.Ok) (ht : TOk H t) {x : window.Window (Row V)} {w : ℕ} (hx : WindowFits x w) :
+    Ret (save.window H.key H.insp H.row o t x) (Step H o t (WindowB H x w)) := by
   unfold save.window
   refine (number_writes _ _).bind fun o1 h1 => (opt_writes _ _).bind fun o2 h2 => (number_writes _ _).bind fun o3 h3 => ?_
   have s3 := ((Step.start ht h1).just h2).just h3
@@ -301,4 +303,4 @@ theorem window_writes (hf : Bytes.Floats) (ht : TOk t) {x : window.Window Row} {
   rintro _ j7 rfl hj7
   exact ret_ok.2 ⟨_, j7, rfl, by simp only [List.length_append]; omega, ⟨rfl, rfl, rfl, rfl, hc5, hc6, rfl⟩⟩
 
-end EnfflashVerified.Named.State
+end EnfflashVerified.Gen.State

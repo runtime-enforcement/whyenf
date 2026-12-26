@@ -5,18 +5,20 @@
 import Proof.Named.State.File
 import EnfflashCore.EngineMain
 
-namespace EnfflashVerified.Named.State
-open Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.State
+open Named Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
 open Classical
+
+variable {V : Type} [Vals V]
 
 /-! ### Tables -/
 
 /-- The values of a row. -/
-abbrev cl : Row → List V := fun r => r.val
+abbrev cl : (Row V) → List V := fun r => r.val
 
-theorem WinOk.fits {w : window.Window Row} {n : ℕ} {s : EnfflashCore.State Row} (h : WinOk cl n w s) (hrows : ∀ r ∈ s.rows, r.val.length = n) :
+theorem WinOk.fits {w : window.Window (Row V)} {n : ℕ} {s : EnfflashCore.State (Row V)} (h : WinOk cl n w s) (hrows : ∀ r ∈ s.rows, r.val.length = n) :
     WindowFits w n := by
-  have ha : {r | w.active r ≠ none} = (↑s.rows : Set Row) := h.active
+  have ha : {r | w.active r ≠ none} = (↑s.rows : Set (Row V)) := h.active
   have hobs : ∀ r ∈ observed s.obs, r.val.length = n := h.width
   refine ⟨by rw [ha]; exact s.rows.finite_toSet, fun r n hr => ⟨?_, h.holds.nz r n hr⟩, fun k r hr => ?_, fun k r hr => ?_, ?_, fun r hr => ?_⟩
   · refine hrows r (Finset.mem_coe.1 ?_)
@@ -29,15 +31,15 @@ theorem WinOk.fits {w : window.Window Row} {n : ℕ} {s : EnfflashCore.State Row
     exact Finset.mem_coe.2 (Finset.mem_image.2 ⟨_, Multiset.mem_toFinset.2 (h.holds.h_latest r hr), rfl⟩)
   · exact hobs r ⟨_, h.holds.h_latest r hr⟩
 
-theorem Tab.fits {x : RowTable} {s₀ s : EnfflashCore.State Row} (h : Tab cl x s₀ s) : TableFits x := by
+theorem Tab.fits {x : RowTable V} {s₀ s : EnfflashCore.State (Row V)} (h : Tab cl x s₀ s) : TableFits x := by
   obtain ⟨seen, hok⟩ := h.ok
   have hrows : ∀ r ∈ s.rows, r.val.length = x.width.val := hok.width
   exact ⟨by rw [hok.rows]; exact hrows, fun w hw => WinOk.fits (hok.window w hw) hrows⟩
 
 section
-variable {x x₀ x' : RowTable}
+variable {x x₀ x' : RowTable V}
 
-theorem LikeWindow.winOk {w w' : window.Window Row} (h : LikeWindow w w') {n : ℕ} {s : EnfflashCore.State Row} (hw : WinOk cl n w s) :
+theorem LikeWindow.winOk {w w' : window.Window (Row V)} (h : LikeWindow w w') {n : ℕ} {s : EnfflashCore.State (Row V)} (hw : WinOk cl n w s) :
     WinOk cl n w' s := by
   refine ⟨?_, by rw [h.latest]; exact hw.latest, by rw [h.active]; exact hw.active, hw.width⟩
   have hh := hw.holds
@@ -50,7 +52,7 @@ theorem LikeTable.sameWindow (h : LikeTable x x₀ x') : SameWindow x.window x'.
   · rw [h1, h2]; trivial
   · rw [h1, h2]; exact ⟨hw.a, hw.b, hw.now⟩
 
-theorem LikeTable.tab (h : LikeTable x x₀ x') (hw : x₀.width = x.width) (hj : x₀.journal = none) {s₀ s : EnfflashCore.State Row}
+theorem LikeTable.tab (h : LikeTable x x₀ x') (hw : x₀.width = x.width) (hj : x₀.journal = none) {s₀ s : EnfflashCore.State (Row V)}
     (hs : Tab cl x s₀ s) : Tab cl x' s₀ s := by
   obtain ⟨seen₀, hok⟩ := hs.ok
   obtain ⟨seen, hr⟩ := h.ok
@@ -98,12 +100,12 @@ end
 /-! ### The engine -/
 
 section
-variable {G : Setup Row V} (hc : G.cells = cl) (hG : Good G)
+variable {G : Setup (Row V) V} (hc : G.cells = cl) (hG : Good G)
 
 theorem ret_u32_of {n : ℕ} (h : n < 2 ^ 32) : ∃ u : U32, u.val = n := ⟨UScalar.ofNatCore n (by simpa using h), by simp⟩
 
 /-- Relations of the same kinds. -/
-theorem SameKinds.fit {kinds rs rs₀ : List Rel} (h : SameKinds kinds rs) (h₀ : SameKinds kinds rs₀) {i : ℕ} {r r₀ : Rel} (hr : rs[i]? = some r)
+theorem SameKinds.fit {kinds rs rs₀ : List (Rel V)} (h : SameKinds kinds rs) (h₀ : SameKinds kinds rs₀) {i : ℕ} {r r₀ : Rel V} (hr : rs[i]? = some r)
     (hr₀ : rs₀[i]? = some r₀) : (∃ x x₀, r = .Rows x ∧ r₀ = .Rows x₀) ∨ ((∀ x, r ≠ .Rows x) ∧ (∀ x, r₀ ≠ .Rows x)) := by
   have hl : i < kinds.length := by rw [h.1]; exact (List.getElem?_eq_some_iff.1 hr).1
   have h1 := h.2 i _ _ (List.getElem?_eq_getElem hl) hr
@@ -111,7 +113,7 @@ theorem SameKinds.fit {kinds rs rs₀ : List Rel} (h : SameKinds kinds rs) (h₀
   generalize kinds[i] = k at h1 h2
   cases k <;> cases r <;> cases r₀ <;> simp_all
 
-theorem LikeRels.table {rs rs₀ rs' : List Rel} (h : LikeRels rs rs₀ rs') {i : ℕ} {x' : RowTable} (hx : rs'[i]? = some (.Rows x')) :
+theorem LikeRels.table {rs rs₀ rs' : List (Rel V)} (h : LikeRels rs rs₀ rs') {i : ℕ} {x' : RowTable V} (hx : rs'[i]? = some (.Rows x')) :
     ∃ x x₀, rs[i]? = some (.Rows x) ∧ rs₀[i]? = some (.Rows x₀) ∧ LikeTable x x₀ x' := by
   have hl := (List.getElem?_eq_some_iff.1 hx).1
   have h1 : i < rs.length := by rw [← h.1]; exact hl
@@ -123,11 +125,11 @@ theorem LikeRels.table {rs rs₀ rs' : List Rel} (h : LikeRels rs rs₀ rs') {i 
     exact ⟨x, x₀, by rw [List.getElem?_eq_getElem h1, e1], by rw [List.getElem?_eq_getElem h2, e2], hlk⟩
   · exact absurd e.symm (h0 x')
 
-variable {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E : U32 → Set (List V)} {e : Eng}
+variable {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E : U32 → Set (List V)} {e : Eng V}
 include hc hG
 
 /-- Between time-points no table has a checkpoint. -/
-theorem idle_table (h : Idle G τ T E e) {i : ℕ} {x : RowTable} (hx : e.rels.val[i]? = some (.Rows x)) :
+theorem idle_table (h : Idle G τ T E e) {i : ℕ} {x : RowTable V} (hx : e.rels.val[i]? = some (.Rows x)) :
     x.journal = none ∧ ∃ s, Tab cl x s s := by
   have hl : i < G.kinds.length := by rw [h.rest.kinds.1]; exact (List.getElem?_eq_some_iff.1 hx).1
   obtain ⟨p, rfl⟩ := ret_u32_of (n := i) (lt_of_lt_of_le hl hG.small)
@@ -171,10 +173,10 @@ theorem settled_ret (h : Idle G τ T E e) : Ret (save.settled e) (· = true) := 
   · rintro _ rfl
     exact (ret_succ i).bind fun j hj => ret_ok.2 ⟨rfl, by dsimp only; omega⟩
 
-variable {τ₀ : ℕ} {T₀ : U32 → Set (ℕ × List V)} {E₀ : U32 → Set (List V)} {e₀ : Eng}
+variable {τ₀ : ℕ} {T₀ : U32 → Set (ℕ × List V)} {E₀ : U32 → Set (List V)} {e₀ : Eng V}
 
 /-- Tables at the same place have the same width. -/
-theorem idle_width (h : Idle G τ T E e) (h₀ : Idle G τ₀ T₀ E₀ e₀) {i : ℕ} {x x₀ : RowTable} (hx : e.rels.val[i]? = some (.Rows x))
+theorem idle_width (h : Idle G τ T E e) (h₀ : Idle G τ₀ T₀ E₀ e₀) {i : ℕ} {x x₀ : RowTable V} (hx : e.rels.val[i]? = some (.Rows x))
     (hx₀ : e₀.rels.val[i]? = some (.Rows x₀)) : x₀.width = x.width := by
   have hl : i < G.kinds.length := by rw [h.rest.kinds.1]; exact (List.getElem?_eq_some_iff.1 hx).1
   obtain ⟨p, rfl⟩ := ret_u32_of (n := i) (lt_of_lt_of_le hl hG.small)
@@ -238,7 +240,7 @@ theorem engine_fits (h : Idle G τ T E e) (h₀ : Idle G τ₀ T₀ E₀ e₀) (
     | Let => exact h2.elim
 
 /-- The interpretation does not change. -/
-theorem interp_same (h : Idle G τ T E e) (h₀ : Idle G τ₀ T₀ E₀ e₀) {rs' : List Rel} (hr : LikeRels e.rels.val e₀.rels.val rs') :
+theorem interp_same (h : Idle G τ T E e) (h₀ : Idle G τ₀ T₀ E₀ e₀) {rs' : List (Rel V)} (hr : LikeRels e.rels.val e₀.rels.val rs') :
     EnfflashCore.interp G rs' = EnfflashCore.interp G e.rels.val := by
   unfold EnfflashCore.interp
   congr 1
@@ -263,7 +265,7 @@ theorem interp_same (h : Idle G τ T E e) (h₀ : Idle G τ₀ T₀ E₀ e₀) {
     rw [List.getElem?_eq_none (l := e.rels.val) (by omega), List.getElem?_eq_none (l := rs') (by omega)]
 
 /-- **The restored engine is in the same state.** -/
-theorem engine_same (h : Idle G τ T (fun _ => ∅) e) (h₀ : Idle G τ₀ T₀ E₀ e₀) {e' : Eng} (hlk : LikeEngine G.prog e e₀ e') :
+theorem engine_same (h : Idle G τ T (fun _ => ∅) e) (h₀ : Idle G τ₀ T₀ E₀ e₀) {e' : Eng V} (hlk : LikeEngine G.prog e e₀ e') :
     Idle G τ T (fun _ => ∅) e' := by
   have hr := hlk.rels
   have htab : ∀ {i : ℕ} {x'}, e'.rels.val[i]? = some (.Rows x') →
@@ -328,4 +330,4 @@ theorem engine_same (h : Idle G τ T (fun _ => ∅) e) (h₀ : Idle G τ₀ T₀
 
 end
 
-end EnfflashVerified.Named.State
+end EnfflashVerified.Gen.State

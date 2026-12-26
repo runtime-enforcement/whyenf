@@ -5,8 +5,10 @@ import Proof.Named.State.Lists
 import Proof.Named.Bytes.Terms
 import Proof.AlgRun
 
-namespace EnfflashVerified.Named.State
-open Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.State
+open Named Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
+
+variable {V : Type} [Vals V] {H : Host V}
 
 /-! ### Eight bytes -/
 
@@ -142,30 +144,30 @@ theorem bytes_reads {s : Slice U8} {i len : Usize} {bs : List ℕ} (h : At s i.v
 
 /-! ### The strings -/
 
-theorem position_writes (K : coll.Key V) {t : Ts} (ht : TOk t) (s : String) :
-    Ret (save.Texts.position K t (.str s)) fun r => TOk r.2 ∧ t.all.val <+: r.2.all.val ∧ r.2.all.val[r.1.val]? = some (.str s) := by
+theorem position_writes {t : Ts V} (ht : TOk H t) (v : V) (hv : ∃ x, H.insp.view v = .ok (.Str x) ∧ H.const.str x = .ok (some v)) :
+    Ret (save.Texts.position H.key t v) fun r => TOk H r.2 ∧ t.all.val <+: r.2.all.val ∧ r.2.all.val[r.1.val]? = some v := by
   unfold save.Texts.position
   refine rgo (find_eq _ _ _ _) ?_
-  cases h : look t.at (Efc.EF.Val.str s) with
+  cases h : look t.at (v) with
   | some p => exact ret_ok.2 ⟨ht, List.prefix_rfl, ht.at_ _ _ h⟩
   | none =>
-    obtain ⟨m, hm, h1, h2⟩ := insert_eq K t.at (Efc.EF.Val.str s) (UScalar.cast .U64 (alloc.vec.Vec.len t.all))
+    obtain ⟨m, hm, h1, h2⟩ := insert_eq H.key t.at (v) (UScalar.cast .U64 (alloc.vec.Vec.len t.all))
     refine rgo rfl (rgo rfl (rgo hm ((ret_push _ _).bind fun a ha => ret_ok.2 ⟨⟨?_, ?_⟩, ⟨_, ha.symm⟩, ?_⟩)))
-    · intro v p hp
+    · intro u p hp
       dsimp only at hp ⊢
-      by_cases hv : v = .str s
-      · subst hv
+      by_cases hu : u = v
+      · subst hu
         rw [h1] at hp; cases hp
         rw [ha, cast_us]; simp
-      · rw [h2 v hv] at hp
-        have := ht.at_ v p hp
+      · rw [h2 u hu] at hp
+        have := ht.at_ u p hp
         rw [ha, List.getElem?_append_left (List.getElem?_eq_some_iff.1 this).1]; exact this
-    · intro v hv
-      dsimp only at hv
-      rw [ha, List.mem_append, List.mem_singleton] at hv
-      rcases hv with hv | rfl
-      · exact ht.strs v hv
-      · exact ⟨s, rfl⟩
+    · intro u hu
+      dsimp only at hu
+      rw [ha, List.mem_append, List.mem_singleton] at hu
+      rcases hu with hu | rfl
+      · exact ht.strs u hu
+      · exact hv
     · dsimp only
       rw [ha, cast_us]; simp
 
@@ -176,7 +178,7 @@ def Read {β : Type} (dec : alloc.vec.Vec V → Slice U8 → Usize → Result (O
   fun ts bs => ∀ tsv : alloc.vec.Vec V, tsv.val = ts → Gives (dec tsv) bs P
 
 /-- The bytes of a value. -/
-def ValB (K : coll.Key V) (v : V) : List V → List ℕ → Prop := Read (fun ts s i => restore.value K constant s ts i) (· = v)
+def ValB (H : Host V) (v : V) : List V → List ℕ → Prop := Read (fun ts s i => restore.value H.key H.const s ts i) (· = v)
 
 theorem hcast_u64 (i : I64) (h : 0 ≤ i.val) : ((IScalar.hcast .U64 i).val : ℤ) = i.val := by
   obtain ⟨y, h1, h2⟩ := Bytes.ok_of (IScalar.hcast_inBounds_spec .U64 i ⟨h, by
@@ -207,18 +209,23 @@ theorem read_byte {β : Type} {s : Slice U8} {i : Usize} {x : U8} {bs : List ℕ
   obtain rfl : y = x := UScalar.eq_of_val_eq hy
   exact hk j hj (by rw [hj]; exact h.right)
 
-theorem value_writes (hf : Bytes.Floats) (K : coll.Key V) {o : alloc.vec.Vec U8} {t : Ts} (ht : TOk t) (v : V) :
-    Ret (save.value K inspect o t v) (Step o t (ValB K v)) := by
+theorem view_back (hf : H.Ok) (v : V) : Ret (H.insp.view v) fun w => H.insp.view v = .ok w ∧ Back H.const v w := by
+  rcases ret_iff.1 (hf.insp v) with ⟨w, hw, hb⟩ | ⟨e, he, hs⟩
+  · rw [hw]; exact ret_ok.2 ⟨rfl, hb⟩
+  · rw [he]; exact ret_fail hs
+
+theorem value_writes (hf : H.Ok) {o : alloc.vec.Vec U8} {t : Ts V} (ht : TOk H t) (v : V) :
+    Ret (save.value H.key H.insp o t v) (Step H o t (ValB H v)) := by
   unfold save.value
-  cases v with
-  | int n =>
-    simp only [inspect]
-    refine Ret.bind (p := fun w => ∃ i : I64, w = save.View.Int i ∧ i.val = n) ((ret_tryMk n).bind fun i hi => ret_ok.2 ⟨i, rfl, hi⟩) ?_
-    rintro _ ⟨i, rfl, rfl⟩
+  refine Ret.bind (p := fun w => H.insp.view v = .ok w ∧ Back H.const v w) (view_back hf v) ?_
+  rintro w ⟨hview, hback⟩
+  cases w with
+  | Int i =>
+    have hback : H.const.int i = .ok v := hback
     refine (push_writes _ _).bind fun o1 h1 => ?_
     -- in both cases the number `m` is written
     have hread : ∀ m : U64, (m.val : ℤ) = (if 0 ≤ i.val then 2 * i.val else 2 * (-1 - i.val) + 1) →
-        ∀ ts, ValB K (.int i.val) ts ([(0#u8).val] ++ num m.val) := by
+        ∀ ts, ValB H v ts ([(0#u8).val] ++ num m.val) := by
       intro m hm ts tsv _ s a hat
       have hib := i.hBounds
       simp only [IScalarTy.numBits] at hib
@@ -230,7 +237,7 @@ theorem value_writes (hf : Bytes.Floats) (K : coll.Key V) {o : alloc.vec.Vec U8}
       have hd : d.val = m'.val / 2 := by simpa using hd
       have he : e.val = m'.val % 2 := by simpa using he
       have hh := hcast_val d (by scalar_tac)
-      refine Ret.bind (p := fun x : I64 => x.val = i.val) ?_ fun x hx => rgo (x := Efc.EF.Val.int x.val) rfl (ret_ok.2 ⟨_, k, rfl, ?_, by rw [hx]⟩)
+      refine Ret.bind (p := fun x : I64 => x.val = i.val) ?_ fun x hx => rgo (x := v) (by rw [IScalar.eq_of_val_eq hx]; exact hback) (ret_ok.2 ⟨_, k, rfl, ?_, rfl⟩)
       · refine rgo_if (fun h0 => ret_ok.2 ?_) (fun h0 => (ret_neg _).mono fun x hx => ?_)
         · have h0 : e.val = 0 := by rw [h0]; rfl
           rw [hh]
@@ -255,11 +262,8 @@ theorem value_writes (hf : Bytes.Floats) (K : coll.Key V) {o : alloc.vec.Vec U8}
       rintro ts _ rfl
       refine hread m' ?_ ts
       rw [if_neg h, hm', hm]; push_cast; rw [hc, hg]; rfl
-  | str s =>
-    simp only [inspect]
-    refine Ret.bind (p := fun w => ∃ x, w = save.View.Str x) ((ret_vecOf _).bind fun x _ => ret_ok.2 ⟨x, rfl⟩) ?_
-    rintro _ ⟨x, rfl⟩
-    refine (push_writes _ _).bind fun o1 h1 => (position_writes K ht s).bind ?_
+  | Str x =>
+    refine (push_writes _ _).bind fun o1 h1 => (position_writes ht v ⟨x, hview, hback⟩).bind ?_
     rintro ⟨p, t'⟩ ⟨ht', hpre, hp⟩
     dsimp only at ht' hpre hp ⊢
     refine (number_writes _ _).bind fun o2 h2 => ret_ok.2 ⟨[(1#u8).val] ++ num p.val, by rw [h2, h1, List.append_assoc], ht', hpre, ?_⟩
@@ -275,17 +279,15 @@ theorem value_writes (hf : Bytes.Floats) (K : coll.Key V) {o : alloc.vec.Vec U8}
     refine read_byte hat fun j hj hat => ?_
     refine ((usize_reads q) s' j (by rwa [hq])).bind ?_
     rintro _ ⟨q', k, rfl, hk, rfl⟩
-    have hv : tsv.val[q'.val]? = some (.str s) := by
+    have hv : tsv.val[q'.val]? = some v := by
       rw [hq]
       obtain ⟨r, hr⟩ := hts
       rw [← hr, List.getElem?_append_left hlt]; exact hp
     obtain ⟨hl, hv⟩ := List.getElem?_eq_some_iff.1 hv
     refine rgo_if (fun _ => rgo (index_eq _ _ hl) (rgo rfl (ret_ok.2 ⟨_, k, rfl, ?_, hv⟩))) (fun h => absurd ((lt_len _ _).2 hl) h)
     simp only [List.length_append, List.length_singleton]; rw [hk, hj, hq]; omega
-  | float x =>
-    simp only [inspect]
-    refine Ret.bind (p := fun w => ∃ u : U64, w = save.View.Float u ∧ u.val = x.toBits.toNat) ((ret_u64Of _).bind fun u hu => ret_ok.2 ⟨u, rfl, hu⟩) ?_
-    rintro _ ⟨u, rfl, hu⟩
+  | Float u =>
+    have hback : H.const.float u = .ok (some v) := hback
     refine (push_writes _ _).bind fun o1 h1 => (eight_writes _ _).bind fun o2 h2 => ret_ok.2 ?_
     refine (Step.start ht (b := [(2#u8).val] ++ low 8 u.val) (by rw [h2, h1, List.append_assoc])).mono ?_
     rintro ts _ rfl tsv _ s a hat
@@ -297,18 +299,17 @@ theorem value_writes (hf : Bytes.Floats) (K : coll.Key V) {o : alloc.vec.Vec U8}
     rintro _ ⟨w, k, rfl, hk, hw⟩
     refine (eight_reads w u hw).bind ?_
     rintro _ rfl
-    refine rgo (x := some (.float x)) ?_ (ret_ok.2 ⟨_, k, rfl, ?_, rfl⟩)
-    · simp only [constant]; rw [hu, Bytes.the_float hf]; rfl
-    · simp only [List.length_append, List.length_singleton]; omega
-  | bool b =>
-    simp only [inspect]
-    refine rgo (x := save.View.Bool b) rfl ((push_writes _ _).bind fun o1 h1 => (bool_writes _ _).bind fun o2 h2 => ret_ok.2 ?_)
+    refine rgo hback (ret_ok.2 ⟨_, k, rfl, ?_, rfl⟩)
+    simp only [List.length_append, List.length_singleton]; omega
+  | Bool b =>
+    have hback : H.const.bool b = .ok v := hback
+    refine ((push_writes _ _).bind fun o1 h1 => (bool_writes _ _).bind fun o2 h2 => ret_ok.2 ?_)
     refine (Step.start ht (b := [(3#u8).val] ++ [bit b]) (by rw [h2, h1, List.append_assoc])).mono ?_
     rintro ts _ rfl tsv _ s a hat
     unfold restore.value
     refine read_byte hat fun j hj hat => ?_
     refine ((bool_reads b) s j hat).bind ?_
     rintro _ ⟨_, k, rfl, hk, rfl⟩
-    exact rgo rfl (ret_ok.2 ⟨_, k, rfl, by simp at hk ⊢; omega, rfl⟩)
+    exact rgo hback (ret_ok.2 ⟨_, k, rfl, by simp at hk ⊢; omega, rfl⟩)
 
-end EnfflashVerified.Named.State
+end EnfflashVerified.Gen.State

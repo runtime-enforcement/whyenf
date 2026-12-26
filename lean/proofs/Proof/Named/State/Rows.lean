@@ -3,8 +3,10 @@
 -/
 import Proof.Named.State.Values
 
-namespace EnfflashVerified.Named.State
-open Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.State
+open Named Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
+
+variable {V : Type} [Vals V]
 
 /-! ### Reading one thing after the other -/
 
@@ -76,24 +78,24 @@ theorem dlen {α : Type} (v : alloc.vec.Vec α) : (Slice.len (alloc.vec.Vec.dere
 
 /-! ### A row -/
 
-variable (H : Host)
+variable (H : Host V)
 
 /-- The bytes of a row: they can be read for every width that fits. -/
-def RowB (r : Row) : List V → List ℕ → Prop := fun ts bs => ∀ width : Option Usize, (∀ w, width = some w → w.val = r.val.length) →
-  Read (fun ts s i => restore.row H.key constant H.row s ts i width) (· = r) ts bs
+def RowB (r : Row V) : List V → List ℕ → Prop := fun ts bs => ∀ width : Option Usize, (∀ w, width = some w → w.val = r.val.length) →
+  Read (fun ts s i => restore.row H.key H.const H.row s ts i width) (· = r) ts bs
 
-variable {H} {o : alloc.vec.Vec U8} {t : Ts}
+variable {H} {o : alloc.vec.Vec U8} {t : Ts V}
 
-theorem row_writes (hf : Bytes.Floats) (ht : TOk t) (r : Row) : Ret (save.row H.key inspect H.row o t r) (Step o t (RowB H r)) := by
+theorem row_writes (hf : H.Ok) (ht : TOk H t) (r : Row V) : Ret (save.row H.key H.insp H.row o t r) (Step H o t (RowB H r)) := by
   unfold save.row
   refine rgo (x := r.deref) rfl ((usize_writes _ _).bind fun o1 h1 => ?_)
   rw [dlen] at h1
   have hs := Step.start (o' := o1) ht h1
   unfold save.row_loop
-  refine (writes_loop (xs := r.val) (ValB H.key) ?_ ?_ ht).mono fun r' h => (hs.andThen h).mono ?_
+  refine (writes_loop (xs := r.val) (ValB H) ?_ ?_ ht).mono fun r' h => (hs.andThen h).mono ?_
   · intro o t i hi ht
     have hi' : i.val < r.deref.val.length := by rw [deref_val]; exact hi
-    refine rgo_if (fun _ => rgo (slice_index_eq _ i hi') ((value_writes hf H.key ht _).bind ?_)) (fun h => absurd ((slice_lt _ i).2 hi') h)
+    refine rgo_if (fun _ => rgo (slice_index_eq _ i hi') ((value_writes hf ht _).bind ?_)) (fun h => absurd ((slice_lt _ i).2 hi') h)
     rintro ⟨o', t'⟩ h
     refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨o', t', j, rfl, hj, ?_⟩
     simpa only [deref_val] using h
@@ -124,11 +126,11 @@ theorem row_writes (hf : Bytes.Floats) (ht : TOk t) (r : Row) : Ret (save.row H.
 /-! ### Rows -/
 
 /-- The width asked for is the width of every row. -/
-def Wide (width : Option Usize) (rs : List Row) : Prop := ∀ w, width = some w → ∀ r ∈ rs, w.val = r.val.length
+def Wide (width : Option Usize) (rs : List (Row V)) : Prop := ∀ w, width = some w → ∀ r ∈ rs, w.val = r.val.length
 
 variable (H) in
-def RowsListB (rs : alloc.vec.Vec Row) : List V → List ℕ → Prop := fun ts bs => ∀ width, Wide width rs.val →
-  Read (fun ts s i => restore.rows_list H.key constant H.row s ts i width) (· = rs) ts bs
+def RowsListB (rs : alloc.vec.Vec (Row V)) : List V → List ℕ → Prop := fun ts bs => ∀ width, Wide width rs.val →
+  Read (fun ts s i => restore.rows_list H.key H.const H.row s ts i width) (· = rs) ts bs
 
 theorem ret_ofList {α : Type} (l : List α) : Ret (ofList l) fun v => v.val = l := by
   unfold ofList
@@ -137,10 +139,10 @@ theorem ret_ofList {α : Type} (l : List α) : Ret (ofList l) fun v => v.val = l
   · exact ret_fail
 
 /-- The bytes of a list of rows: a number and the rows. -/
-def RowsB (H : Host) (rs : List Row) : List V → List ℕ → Prop := Just (num rs.length) ⋆ Each (RowB H) rs
+def RowsB (H : Host V) (rs : List (Row V)) : List V → List ℕ → Prop := Just (num rs.length) ⋆ Each (RowB H) rs
 
-theorem rows_list_writes0 (hf : Bytes.Floats) (ht : TOk t) (rs : alloc.vec.Vec Row) :
-    Ret (save.rows_list H.key inspect H.row o t rs) (Step o t (RowsB H rs.val)) := by
+theorem rows_list_writes0 (hf : H.Ok) (ht : TOk H t) (rs : alloc.vec.Vec (Row V)) :
+    Ret (save.rows_list H.key H.insp H.row o t rs) (Step H o t (RowsB H rs.val)) := by
   unfold save.rows_list
   refine (usize_writes _ _).bind fun o1 h1 => ?_
   rw [vlen] at h1
@@ -154,7 +156,7 @@ theorem rows_list_writes0 (hf : Bytes.Floats) (ht : TOk t) (rs : alloc.vec.Vec R
   · intro o t i hi
     exact rgo_if (fun h => absurd ((lt_len _ i).1 h) (by omega)) (fun _ => ret_ok.2 rfl)
 
-theorem rows_list_reads {rs : alloc.vec.Vec Row} {ts bs} (h : RowsB H rs.val ts bs) : RowsListB H rs ts bs := by
+theorem rows_list_reads {rs : alloc.vec.Vec (Row V)} {ts bs} (h : RowsB H rs.val ts bs) : RowsListB H rs ts bs := by
   obtain ⟨_, _, rfl, rfl, bss, rfl, hb⟩ := h
   rintro width hw tsv rfl s i hat
   unfold restore.rows_list
@@ -175,8 +177,8 @@ theorem rows_list_reads {rs : alloc.vec.Vec Row} {ts bs} (h : RowsB H rs.val ts 
 
 variable (H) in
 /-- The bytes of a set of rows. -/
-def FinB (S : Finset Row) : List V → List ℕ → Prop := fun ts bs => ∀ w : Usize, (∀ r ∈ S, r.val.length = w.val) →
-  Read (fun ts s i => restore.rows H.key constant H.row s ts i w) (· = S) ts bs
+def FinB (S : Finset (Row V)) : List V → List ℕ → Prop := fun ts bs => ∀ w : Usize, (∀ r ∈ S, r.val.length = w.val) →
+  Read (fun ts s i => restore.rows H.key H.const H.row s ts i w) (· = S) ts bs
 
 theorem ret_usize_of {n : ℕ} (h : n ≤ Usize.max) : ∃ u : Usize, u.val = n :=
   ⟨UScalar.ofNatCore n (by have : Usize.max = 2 ^ UScalarTy.Usize.numBits - 1 := by simp [Usize.max, Usize.numBits]
@@ -184,13 +186,13 @@ theorem ret_usize_of {n : ℕ} (h : n ≤ Usize.max) : ∃ u : Usize, u.val = n 
                            omega), by simp⟩
 
 open Classical in
-theorem rows_reads {S : Finset Row} {v : alloc.vec.Vec Row} (hv : v.val = S.toList) {ts bs} (h : RowsB H v.val ts bs) : FinB H S ts bs := by
+theorem rows_reads {S : Finset (Row V)} {v : alloc.vec.Vec (Row V)} (hv : v.val = S.toList) {ts bs} (h : RowsB H v.val ts bs) : FinB H S ts bs := by
   revert h; revert bs; revert ts
   rintro ts _ ⟨_, _, rfl, rfl, bss, rfl, hb⟩ w hw tsv rfl s i hat
   unfold restore.rows
   refine (usize_reads (alloc.vec.Vec.len v)).step (bs := bss.flatten) (by rw [vlen]; exact hat) ?_
   rintro _ j rfl hj hat
-  refine rgo (x := (∅ : Finset Row)) rfl ?_
+  refine rgo (x := (∅ : Finset (Row V))) rfl ?_
   unfold restore.rows_loop
   refine Ret.bind (reads_fold (fun pre S' => S' = pre.toFinset) hb (vlen v) ?_ ?_ (by simp) hat) ?_
   · intro pre x suf a i k bs hx _ hk ha hq hat
@@ -206,9 +208,9 @@ theorem rows_reads {S : Finset Row} {v : alloc.vec.Vec Row} (hv : v.val = S.toLi
     rw [vlen] at hj
     simp only [List.length_append]; omega
 
-theorem rows_writes (hf : Bytes.Floats) (ht : TOk t) (S : Finset Row) :
-    Ret (save.rows H.key inspect H.row o t S) (Step o t (FinB H S)) := by
+theorem rows_writes (hf : H.Ok) (ht : TOk H t) (S : Finset (Row V)) :
+    Ret (save.rows H.key H.insp H.row o t S) (Step H o t (FinB H S)) := by
   unfold save.rows
   exact Ret.bind (ret_ofList _) fun v hv => (rows_list_writes0 hf ht v).mono fun r h => h.mono fun _ _ => rows_reads hv
 
-end EnfflashVerified.Named.State
+end EnfflashVerified.Gen.State

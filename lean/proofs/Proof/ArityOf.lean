@@ -10,9 +10,11 @@ import Spec.Final
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
+variable {V : Type} [Vals V]
+
 /-- The numbers the compiler gives the names of the program (`f0` compiled into `o`). -/
 def fragNames (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : EFNames V :=
-  mkNames o.sf (StaticCheck.staticOff o.sf sg o.tnf' o.pg f0) (StaticCheck.staticYs o.sf sg o.tnf' o.lf f0)
+  mkNames (V := V) o.sf (StaticCheck.staticOff o.sf sg o.tnf' o.pg f0) (StaticCheck.staticYs o.sf sg o.tnf' o.lf f0)
     (fun f => o.sf.calls.size + (Efc.Arity.sigFuns sg).idxOf f)
 
 /-- **The arities of the program's names**: `S` with each number given the arity the compiler
@@ -30,7 +32,7 @@ structure VocOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Pro
   fns : FunTyped S o.l
   /-- The functions applied in the arguments of the instances of the lets the front end inlines
       take as many arguments as they are applied to. -/
-  funs : ∀ p ∈ Efc.frontFuns false f0, S.voc.ιF ((strNames (fragNames sg f0 o) o.l.operators).fn p.1) = p.2
+  funs : ∀ p ∈ Efc.frontFuns false f0, S.voc.ιF ((strNames (fragNames (V := V) sg f0 o) o.l.operators).fn p.1) = p.2
   stable : ∃ O : Paper.StabOrder S.voc, ∀ f ∈ stabOf (Check.stableOf sg o.l), Paper.Stable O f
   /-- Equal operators of the program mean the same. -/
   ops : ∀ k k' : U32, o.l.operators[k.val]? = o.l.operators[k'.val]? → (o.l.operators[k.val]?).isSome →
@@ -38,14 +40,13 @@ structure VocOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Pro
 
 /-- **The comparisons `T`**: `==` is equality, each is the function of the formulas that stands
     for it and the engine's test of it, and `≥` on the values of time-points orders them. -/
-structure CmpsOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (tpv : ℕ → V)
+structure CmpsOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out)
     (T : EF.Cmp → V → V → Prop) : Prop where
   eq : ∀ x y, T .eq x y ↔ x = y
   fn : ∀ op x y (v : Val S.voc), T op x y ↔
-    Term.eval v (.app ((fragNames sg f0 o).fn (opFn op)) [.const x, .const y]) =
-      some ((fragNames sg f0 o).val (EF.domToEf (.int 1)))
+    Term.eval v (.app ((fragNames (V := V) sg f0 o).fn (opFn op)) [.const x, .const y]) =
+      some ((fragNames (V := V) sg f0 o).val (EF.domToEf (.int 1)))
   test : ∀ (f' : U32) op, o.l.tests[f'.val]? = some op → ∀ ds, ds ∈ S.test f' ↔ ∃ x y, ds = [x, y] ∧ T op x y
-  tp : ∀ a b, T .ge (tpv a) (tpv b) → b ≤ a
 
 /-- What the proofs ask of the semantics `S` (`VocOk` with the arities). -/
 structure VocFull (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Prop where
@@ -55,12 +56,12 @@ structure VocFull (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : P
   tests : ∀ (p : U32) args c, o.l.rels[p.val]? = some (.test args c) → S.voc.ι p = args.length
   checks : ∀ (p : U32) f, o.l.rels[p.val]? = some (.check f) → S.voc.ι p = 2
   lets : ∀ d ∈ o.lf.lets,
-    S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev d.name) = d.args.length
-  inl : ∀ p ∈ Efc.frontLets false f0, S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev p.1) = p.2
-  funs : ∀ p ∈ Efc.frontFuns false f0, S.voc.ιF ((strNames (fragNames sg f0 o) o.l.operators).fn p.1) = p.2
+    S.voc.ι ((strNames (fragNames (V := V) sg f0 o) o.l.operators).ev d.name) = d.args.length
+  inl : ∀ p ∈ Efc.frontLets false f0, S.voc.ι ((strNames (fragNames (V := V) sg f0 o) o.l.operators).ev p.1) = p.2
+  funs : ∀ p ∈ Efc.frontFuns false f0, S.voc.ιF ((strNames (fragNames (V := V) sg f0 o) o.l.operators).fn p.1) = p.2
   obls : ∀ x ∈ o.tnf'.letNames, ∀ b : Bool,
-    S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev ((if b then "Cau_" else "Sup_") ++ x)) =
-      S.voc.ι ((strNames (fragNames sg f0 o) o.l.operators).ev x)
+    S.voc.ι ((strNames (fragNames (V := V) sg f0 o) o.l.operators).ev ((if b then "Cau_" else "Sup_") ++ x)) =
+      S.voc.ι ((strNames (fragNames (V := V) sg f0 o) o.l.operators).ev x)
   dropped : ∀ items perClause known, EF.compileStages sg o.tnf' = .ok (items, perClause, known) →
     ∀ a, Dropped (o.pg.items.map EF.Item.defName) items a →
       S.voc.ι (toU32 (StaticCheck.staticOff o.sf sg o.tnf' o.pg f0 a.name)) = a.params.length
@@ -100,7 +101,7 @@ theorem staticOff_eq (D : List String) (hD : D = StaticCheck.relD o.sf sg o.tnf'
 
 /-- The number `strNames` gives a name is `Arity.evNum`'s. -/
 theorem ev_num (ops : List Core.Operator) (s : String) :
-    ((strNames (fragNames sg f0 o) ops).ev s).val =
+    ((strNames (fragNames (V := V) sg f0 o) ops).ev s).val =
       (toU32 (Arity.evNum sg f0 o.sf o.pg o.tnf' s)).val := rfl
 
 variable (hok : Arity.ok sg f0 o.sf o.l o.pg o.tnf' o.lf = true)
@@ -198,19 +199,21 @@ end EnfflashVerified
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
+variable {V : Type} [Vals V]
+
 /-! ### The input's names -/
 
 /-- What the proofs ask of the admissible inputs (`AdmOk` with the check `Arity.ownOk`). -/
 structure AdmFull (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out)
     (Adm : Paper.Trace S.voc.toSignature → Prop) : Prop where
   rels : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e.val < o.l.rels.length
-  lets : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ o.lf.lets, ev.e ≠ (strNames (fragNames sg f0 o) o.l.operators).ev d.name
+  lets : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ o.lf.lets, ev.e ≠ (strNames (fragNames (V := V) sg f0 o) o.l.operators).ev d.name
   inl : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLets false f0,
-    ev.e ≠ (strNames (fragNames sg f0 o) o.l.operators).ev p.1
+    ev.e ≠ (strNames (fragNames (V := V) sg f0 o) o.l.operators).ev p.1
   obls : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ x ∈ o.tnf'.letNames, ∀ b : Bool,
-    ev.e ≠ (fragNames sg f0 o).rel (Never.oblName x b)
+    ev.e ≠ (fragNames (V := V) sg f0 o).rel (Never.oblName x b)
   checks : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ f, o.l.rels[ev.e.val]? ≠ some (.check f)
-  tp : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e ≠ (fragNames sg f0 o).rel "_tp"
+  tp : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e ≠ (fragNames (V := V) sg f0 o).rel "_tp"
 
 section
 variable {sg : Sig} {f0 : TyFormula} {o : Fragment.Out}
@@ -248,7 +251,7 @@ theorem inl_own {q : String × ℕ} (hq : q ∈ Efc.frontLets false f0) :
 
 omit hown in
 theorem obls_own {x : String} (hx : x ∈ o.tnf'.letNames) (b : Bool) :
-    ((fragNames sg f0 o).rel (Never.oblName x b)) =
+    ((fragNames (V := V) sg f0 o).rel (Never.oblName x b)) =
       toU32 (Arity.evNum sg f0 o.sf o.pg o.tnf' ((if b then "Cau_" else "Sup_") ++ x)) ∧
     Arity.evNum sg f0 o.sf o.pg o.tnf' ((if b then "Cau_" else "Sup_") ++ x) ∈
       Arity.ownNumsD f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
@@ -269,7 +272,7 @@ theorem admFull_of {S : Sem V} {Adm : Paper.Trace S.voc.toSignature → Prop}
     rw [← beq_iff_eq.1 hnames]; exact this
   · exact own_not_sig hown (lets_own hd) e (hA.sig ρ hρ k ev hev)
   · exact own_not_sig hown (inl_own hq) e (hA.sig ρ hρ k ev hev)
-  · obtain ⟨h1, h2⟩ := obls_own hx b
+  · obtain ⟨h1, h2⟩ := obls_own (V := V) hx b
     exact own_not_sig hown h2 (e.trans h1) (hA.sig ρ hρ k ev hev)
   · have hm : ev.e.val ∈ Arity.ownNumsD f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
       unfold Arity.ownNumsD
@@ -288,8 +291,8 @@ theorem admFull_of {S : Sem V} {Adm : Paper.Trace S.voc.toSignature → Prop}
 
 theorem cau_lets (hint : Arity.internalOk sg f0 o.sf o.l o.pg o.tnf' o.lf = true) {Cau : Set U32}
     (hC : ∀ p ∈ Cau, SigEvent sg o p ∨ Internal o p) :
-    (∀ d ∈ o.lf.lets, (strNames (fragNames sg f0 o) o.l.operators).ev d.name ∉ Cau) ∧
-    (∀ q ∈ Efc.frontLets false f0, (strNames (fragNames sg f0 o) o.l.operators).ev q.1 ∉ Cau) := by
+    (∀ d ∈ o.lf.lets, (strNames (fragNames (V := V) sg f0 o) o.l.operators).ev d.name ∉ Cau) ∧
+    (∀ q ∈ Efc.frontLets false f0, (strNames (fragNames (V := V) sg f0 o) o.l.operators).ev q.1 ∉ Cau) := by
   unfold Arity.internalOk Arity.internalOkD at hint
   rw [Bool.and_eq_true, List.all_eq_true] at hint
   have hnot : ∀ k ∈ o.lf.lets.map (fun d => Arity.evNum sg f0 o.sf o.pg o.tnf' d.name) ++

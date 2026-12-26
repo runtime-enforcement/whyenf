@@ -3,28 +3,30 @@
 -/
 import Proof.Named.State.Lives
 
-namespace EnfflashVerified.Named.State
-open Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.State
+open Named Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
 open Classical
 
-variable {H : Host} {o : alloc.vec.Vec U8} {t : Ts}
+variable {V : Type} [Vals V]
 
-abbrev Rel := eval.Relation V Row
-abbrev Eng := engine.Engine V Row
+variable {H : Host V} {o : alloc.vec.Vec U8} {t : Ts V}
+
+abbrev Rel (V : Type) := eval.Relation V (Row V)
+abbrev Eng (V : Type) := engine.Engine V (Row V)
 
 /-- `restore` can put `r` in the place of `r₀`. -/
-def RelFit (r r₀ : Rel) : Prop :=
+def RelFit (r r₀ : Rel V) : Prop :=
   (∃ x x₀, r = .Rows x ∧ r₀ = .Rows x₀ ∧ x₀.width.val = x.width.val) ∨ ((∀ x, r ≠ .Rows x) ∧ ∀ x, r₀ ≠ .Rows x)
 
 /-- `r'`, in the place of `r₀`, is as good as `r`. -/
-def LikeRel (r r₀ r' : Rel) : Prop :=
+def LikeRel (r r₀ r' : Rel V) : Prop :=
   (∃ x x₀ x', r = .Rows x ∧ r₀ = .Rows x₀ ∧ r' = .Rows x' ∧ LikeTable x x₀ x') ∨ ((∀ x, r ≠ .Rows x) ∧ (∀ x, r₀ ≠ .Rows x) ∧ r' = r₀)
 
 /-- The same for all relations. -/
-def LikeRels (rs rs₀ rs' : List Rel) : Prop :=
+def LikeRels (rs rs₀ rs' : List (Rel V)) : Prop :=
   rs'.length = rs.length ∧ rs₀.length = rs.length ∧ ∀ (i : ℕ) r r₀, rs[i]? = some r → rs₀[i]? = some r₀ → ∃ r', rs'[i]? = some r' ∧ LikeRel r r₀ r'
 
-theorem LikeRels.width {rs rs₀ rs' : List Rel} (h : LikeRels rs rs₀ rs') {i n : ℕ} (hx : ∃ x, rs₀[i]? = some (.Rows x) ∧ x.width.val = n) :
+theorem LikeRels.width {rs rs₀ rs' : List (Rel V)} (h : LikeRels rs rs₀ rs') {i n : ℕ} (hx : ∃ x, rs₀[i]? = some (.Rows x) ∧ x.width.val = n) :
     ∃ x, rs'[i]? = some (.Rows x) ∧ x.width.val = n := by
   obtain ⟨x, hx, hw⟩ := hx
   have hl := (List.getElem?_eq_some_iff.1 hx).1
@@ -33,7 +35,7 @@ theorem LikeRels.width {rs rs₀ rs' : List Rel} (h : LikeRels rs rs₀ rs') {i 
   · exact absurd rfl (h0 x)
 
 /-- What the engine needs to be written, and read into the place of the new engine `e₀`. -/
-structure EngineFits (prog : engine.Program V) (e e₀ : Eng) : Prop where
+structure EngineFits (prog : engine.Program V) (e e₀ : Eng V) : Prop where
   rels : List.Forall₂ RelFit e.rels.val e₀.rels.val
   tables : ∀ x, .Rows x ∈ e.rels.val → TableFits x
   dirty : e₀.dirty.val.length = e.dirty.val.length
@@ -47,7 +49,7 @@ structure EngineFits (prog : engine.Program V) (e e₀ : Eng) : Prop where
     ∀ d : Usize, d.val = i → Ret (restore.fits prog d l.cols) (· = true)
 
 /-- The engine `e'`, restored in the place of `e₀`, is as good as `e`. -/
-structure LikeEngine (prog : engine.Program V) (e e₀ e' : Eng) : Prop where
+structure LikeEngine (prog : engine.Program V) (e e₀ e' : Eng V) : Prop where
   rels : LikeRels e.rels.val e₀.rels.val e'.rels.val
   dirty : e'.dirty = e.dirty
   active : e'.active = e.active
@@ -63,11 +65,11 @@ structure LikeEngine (prog : engine.Program V) (e e₀ e' : Eng) : Prop where
 
 /-! ### Writing -/
 
-def RelB (H : Host) : Rel → List V → List ℕ → Prop
+def RelB (H : Host V) : (Rel V) → List V → List ℕ → Prop
   | .Rows x => Just [1] ⋆ TableB H x
   | _ => Just [0]
 
-def LiveOB (H : Host) : Option (engine.Live Row) → List V → List ℕ → Prop
+def LiveOB (H : Host V) : Option (engine.Live (Row V)) → List V → List ℕ → Prop
   | none => Just [0]
   | some l => Just [1] ⋆ LiveB H l
 
@@ -79,23 +81,23 @@ theorem Ret.two {α β γ : Type} {m : Result α} {k : α → Result β} {g : β
     exact ret_iff.2 (by simpa using ret_iff.1 h)
   · exact Ret.bind (p := fun _ => False) (ret_fail he) fun _ h => h.elim
 
-def EngineB (H : Host) (prog : engine.Program V) (e : Eng) : List V → List ℕ → Prop :=
+def EngineB (H : Host V) (prog : engine.Program V) (e : Eng V) : List V → List ℕ → Prop :=
   Just (num e.rels.val.length) ⋆ Each (RelB H) e.rels.val ⋆ Just (listB (fun b => [bit b]) e.dirty.val) ⋆
   Just (listB (fun b => [bit b]) e.active.val) ⋆ Just (listB (fun x => opt (x.map (·.val))) e.filled.val) ⋆ AgendaB H e.timed ⋆ AgendaB H e.counted ⋆
   Just (num e.len.val) ⋆ Just (num prog.defs.val.length) ⋆ Each (LiveOB H) (e.live.val.take prog.defs.val.length)
 
-theorem engine_writes (hf : Bytes.Floats) (ht : TOk t) {prog : engine.Program V} {e e₀ : Eng} (hx : EngineFits prog e e₀) :
-    Ret (save.engine H.key inspect H.row o t e prog) (Step o t (EngineB H prog e)) := by
+theorem engine_writes (hf : H.Ok) (ht : TOk H t) {prog : engine.Program V} {e e₀ : Eng V} (hx : EngineFits prog e e₀) :
+    Ret (save.engine H.key H.insp H.row o t e prog) (Step H o t (EngineB H prog e)) := by
   unfold save.engine
   refine (usize_writes _ _).bind fun o1 h1 => ?_
   rw [vlen] at h1
   have s1 := Step.start (o' := o1) ht h1
-  refine Ret.bind (p := Step o1 t (Each (RelB H) e.rels.val)) ?_ ?_
+  refine Ret.bind (p := Step H o1 t (Each (RelB H) e.rels.val)) ?_ ?_
   · unfold save.engine_loop0
     refine writes_loop _ ?_ ?_ ht
     · intro o t i hi ht
       refine rgo_if (fun _ => rgo (index_eq _ i hi) ?_) (fun h => absurd ((lt_len _ i).2 hi) h)
-      refine Ret.bind (p := Step o t (RelB H e.rels.val[i.val])) ?_ ?_
+      refine Ret.bind (p := Step H o t (RelB H e.rels.val[i.val])) ?_ ?_
       · have hmem := List.getElem_mem hi
         generalize e.rels.val[i.val] = r at hmem ⊢
         cases r with
@@ -120,7 +122,7 @@ theorem engine_writes (hf : Bytes.Floats) (ht : TOk t) {prog : engine.Program V}
   rw [vlen] at h10
   have ht8 := s8.tok
   have hlen : (e.live.val.take prog.defs.val.length).length = prog.defs.val.length := by rw [List.length_take]; exact Nat.min_eq_left hx.lives
-  refine Ret.mono (p := Step o10 t8 (Each (LiveOB H) (e.live.val.take prog.defs.val.length))) ?_ fun r h =>
+  refine Ret.mono (p := Step H o10 t8 (Each (LiveOB H) (e.live.val.take prog.defs.val.length))) ?_ fun r h =>
     s1.andThen (s2.andThen ((Step.start ht2 h3).andThen ((Step.start ht2 h4).andThen ((Step.start ht2 h6).andThen (s7.andThen (s8.andThen
       ((Step.start ht8 h9).andThen ((Step.start ht8 h10).andThen h))))))))
   unfold save.engine_loop2
@@ -129,7 +131,7 @@ theorem engine_writes (hf : Bytes.Floats) (ht : TOk t) {prog : engine.Program V}
     have hi1 : i.val < prog.defs.val.length := by rwa [hlen] at hi
     have hi2 : i.val < e.live.val.length := lt_of_lt_of_le hi1 hx.lives
     refine rgo_if (fun _ => rgo (index_eq _ i hi2) ?_) (fun h => absurd ((lt_len _ i).2 hi1) h)
-    refine Ret.bind (p := Step o t (LiveOB H (e.live.val.take prog.defs.val.length)[i.val])) ?_ ?_
+    refine Ret.bind (p := Step H o t (LiveOB H (e.live.val.take prog.defs.val.length)[i.val])) ?_ ?_
     · rw [List.getElem_take]
       have hl := fun l h => (hx.live i.val l hi1 h).1
       rw [List.getElem?_eq_getElem hi2] at hl
@@ -146,9 +148,9 @@ theorem engine_writes (hf : Bytes.Floats) (ht : TOk t) {prog : engine.Program V}
 
 /-! ### Reading -/
 
-theorem relation_reads {r r₀ : Rel} (hr : RelFit r r₀) {tsv : alloc.vec.Vec V} {bs : List ℕ} (h : RelB H r tsv.val bs) {s : Slice U8} {i : Usize}
-    (hat : At s i.val bs) : Ret (restore.relation H.key constant H.row s tsv i r₀) fun q =>
-      ∃ (j : Usize) (r' : Rel), q = (some j, r') ∧ j.val = i.val + bs.length ∧ LikeRel r r₀ r' := by
+theorem relation_reads {r r₀ : Rel V} (hr : RelFit r r₀) {tsv : alloc.vec.Vec V} {bs : List ℕ} (h : RelB H r tsv.val bs) {s : Slice U8} {i : Usize}
+    (hat : At s i.val bs) : Ret (restore.relation H.key H.const H.row s tsv i r₀) fun q =>
+      ∃ (j : Usize) (r' : Rel V), q = (some j, r') ∧ j.val = i.val + bs.length ∧ LikeRel r r₀ r' := by
   unfold restore.relation
   rcases hr with ⟨x, x₀, rfl, rfl, hw⟩ | ⟨h1, h2⟩
   · obtain ⟨_, b, rfl, rfl, hq⟩ := h
@@ -176,14 +178,14 @@ theorem forall₂_get {α β : Type} {P : α → β → Prop} {l : List α} {l' 
     | zero => simp at ha hb; subst ha hb; exact h
     | succ i => exact ih (by simpa using ha) (by simpa using hb)
 
-theorem rels_reads {rs : List Rel} {rs₀ : alloc.vec.Vec Rel} (hr : List.Forall₂ RelFit rs rs₀.val) {tsv : alloc.vec.Vec V} {bs : List ℕ}
+theorem rels_reads {rs : List (Rel V)} {rs₀ : alloc.vec.Vec (Rel V)} (hr : List.Forall₂ RelFit rs rs₀.val) {tsv : alloc.vec.Vec V} {bs : List ℕ}
     (h : Each (RelB H) rs tsv.val bs) {n : Usize} (hn : n.val = rs.length) {s : Slice U8} {i : Usize} (hat : At s i.val bs) :
-    Ret (restore.engine_loop0 H.key constant H.row s tsv rs₀ n i 0#usize true) fun q =>
-      ∃ (v : alloc.vec.Vec Rel) (j : Usize), q = (v, j, true) ∧ LikeRels rs rs₀.val v.val ∧ j.val = i.val + bs.length := by
+    Ret (restore.engine_loop0 H.key H.const H.row s tsv rs₀ n i 0#usize true) fun q =>
+      ∃ (v : alloc.vec.Vec (Rel V)) (j : Usize), q = (v, j, true) ∧ LikeRels rs rs₀.val v.val ∧ j.val = i.val + bs.length := by
   obtain ⟨bss, rfl, hb⟩ := h
   have hlen := hr.length_eq
   unfold restore.engine_loop0
-  refine (reads_fold (fun pre (v : alloc.vec.Vec Rel) => v.val.length = rs.length ∧ (∀ j, pre.length ≤ j → v.val[j]? = rs₀.val[j]?) ∧
+  refine (reads_fold (fun pre (v : alloc.vec.Vec (Rel V)) => v.val.length = rs.length ∧ (∀ j, pre.length ≤ j → v.val[j]? = rs₀.val[j]?) ∧
       ∀ (j : ℕ) r r₀, j < pre.length → rs[j]? = some r → rs₀.val[j]? = some r₀ → ∃ r', v.val[j]? = some r' ∧ LikeRel r r₀ r') hb hn ?_ ?_
       ⟨hlen.symm, fun _ _ => rfl, by simp⟩ hat).mono ?_
   · rintro pre r suf v i p bs hx hp hk ⟨h1, h2, h3⟩ hq hat
@@ -212,16 +214,16 @@ theorem rels_reads {rs : List Rel} {rs₀ : alloc.vec.Vec Rel} (hr : List.Forall
   · rintro _ ⟨v, j, rfl, ⟨h1, -, h3⟩, hj⟩
     exact ⟨v, j, rfl, ⟨h1, hlen.symm, fun i r r₀ hi => h3 i r r₀ (List.getElem?_eq_some_iff.1 hi).1 hi⟩, hj⟩
 
-theorem lives_reads {prog : engine.Program V} {ls : List (Option (engine.Live Row))} {rels : alloc.vec.Vec Rel}
+theorem lives_reads {prog : engine.Program V} {ls : List (Option (engine.Live (Row V)))} {rels : alloc.vec.Vec (Rel V)}
     (hl : ∀ (i : ℕ) l, ls[i]? = some (some l) → (∃ x, rels.val[l.source.val]? = some (.Rows x) ∧ x.width.val = l.cols.val.length) ∧
       ∀ d : Usize, d.val = i → Ret (restore.fits prog d l.cols) (· = true))
     {tsv : alloc.vec.Vec V} {bs : List ℕ} (h : Each (LiveOB H) ls tsv.val bs) {n : Usize} (hn : n.val = ls.length) {s : Slice U8} {i : Usize} (hat : At s i.val bs) :
-    Ret (restore.engine_loop1 H.key constant H.row s tsv rels prog.defs prog.sections prog.readers prog.excuses true n (alloc.vec.Vec.new _) i) fun q =>
-      ∃ (v : alloc.vec.Vec (Option (engine.Live Row))) (j : Usize), q = (true, v, j) ∧ v.val = ls ∧ j.val = i.val + bs.length := by
+    Ret (restore.engine_loop1 H.key H.const H.row s tsv rels prog.defs prog.sections prog.readers prog.excuses true n (alloc.vec.Vec.new _) i) fun q =>
+      ∃ (v : alloc.vec.Vec (Option (engine.Live (Row V)))) (j : Usize), q = (true, v, j) ∧ v.val = ls ∧ j.val = i.val + bs.length := by
   obtain ⟨bss, rfl, hb⟩ := h
   unfold restore.engine_loop1
-  refine reads_loop (s := s) (Good := fun pre p (x : Bool × alloc.vec.Vec (Option (engine.Live Row)) × Usize) => x.1 = true ∧ x.2.1.val = pre ∧ x.2.2.val = p)
-    (Post := fun p q => ∃ (v : alloc.vec.Vec (Option (engine.Live Row))) (j : Usize), q = (true, v, j) ∧ v.val = ls ∧ j.val = p) hb ?_ ?_
+  refine reads_loop (s := s) (Good := fun pre p (x : Bool × alloc.vec.Vec (Option (engine.Live (Row V))) × Usize) => x.1 = true ∧ x.2.1.val = pre ∧ x.2.2.val = p)
+    (Post := fun p q => ∃ (v : alloc.vec.Vec (Option (engine.Live (Row V)))) (j : Usize), q = (true, v, j) ∧ v.val = ls ∧ j.val = p) hb ?_ ?_
     (st := (true, alloc.vec.Vec.new _, i)) (p := i.val) ⟨rfl, by simp, rfl⟩ hat
   · rintro pre l suf p ⟨b, v, i⟩ bs hx hq ⟨h1, h2, h3⟩ hat
     dsimp only at h1 h2 h3; subst h1 h2 h3
@@ -248,10 +250,10 @@ theorem lives_reads {prog : engine.Program V} {ls : List (Option (engine.Live Ro
     dsimp only at h1 h2 h3; subst h1 h3
     exact rgo_if (fun _ => rgo_if (fun h => absurd h (not_lt_len (by rw [h2, hn]))) (fun _ => ret_ok.2 ⟨_, rfl, v, i, rfl, h2, rfl⟩)) (fun h => absurd rfl h)
 
-theorem engine_reads {prog : engine.Program V} {e e₀ : Eng} (hx : EngineFits prog e e₀) {tsv : alloc.vec.Vec V} {bs : List ℕ}
+theorem engine_reads {prog : engine.Program V} {e e₀ : Eng V} (hx : EngineFits prog e e₀) {tsv : alloc.vec.Vec V} {bs : List ℕ}
     (h : EngineB H prog e tsv.val bs) {s : Slice U8} {i : Usize} (hat : At s i.val bs) :
-    Ret (restore.engine H.key constant H.row s tsv i e₀ prog) fun q =>
-      ∃ (j : Usize) (e' : Eng), q = (some j, e') ∧ j.val = i.val + bs.length ∧ LikeEngine prog e e₀ e' := by
+    Ret (restore.engine H.key H.const H.row s tsv i e₀ prog) fun q =>
+      ∃ (j : Usize) (e' : Eng V), q = (some j, e') ∧ j.val = i.val + bs.length ∧ LikeEngine prog e e₀ e' := by
   obtain ⟨_, _, rfl, rfl, b2, _, rfl, q2, _, _, rfl, rfl, _, _, rfl, rfl, _, _, rfl, rfl, b6, _, rfl, q6, b7, _, rfl, q7, _, _, rfl, rfl, _, b10, rfl, rfl, q10⟩ := h
   have hlen := hx.rels.length_eq
   unfold restore.engine
@@ -293,4 +295,4 @@ theorem engine_reads {prog : engine.Program V} {e e₀ : Eng} (hx : EngineFits p
   refine ret_ok.2 ⟨j10, _, rfl, ?_, ⟨hv1, rfl, rfl, rfl, rfl, rfl, rfl, hv, rfl, rfl, rfl, rfl⟩⟩
   simp only [List.length_append]; omega
 
-end EnfflashVerified.Named.State
+end EnfflashVerified.Gen.State

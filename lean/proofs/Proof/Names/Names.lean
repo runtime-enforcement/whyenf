@@ -14,6 +14,8 @@ namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open EnfflashCore.Ext Trace Logic LoadProof
 
+variable {V : Type} [Vals V]
+
 theorem sanInj_spec {xs : List String} (h : NameCheck.sanInj xs = true) {x y : String} (hx : x ∈ xs)
     (hy : y ∈ xs) (e : EF.san x = EF.san y) : x = y := by
   unfold NameCheck.sanInj at h
@@ -34,29 +36,29 @@ include hok in
 /-- **The numbering of the variables `vs` is injective.** -/
 theorem names_var (hvs : sf.nvars + Xs.length < sf.fresh) {vs : List String}
     (hnum : ∀ x ∈ vs, (sf.vars.find (EF.san x)).isSome ∨ EF.san x ∈ Xs) (hsan : NameCheck.sanInj vs = true) :
-    Front.VarInj (strNames (mkNames sf off Xs fnOff)) {x | x ∈ vs} := by
+    Front.VarInj (strNames (mkNames (V := V) sf off Xs fnOff)) {x | x ∈ vs} := by
   intro x hx y hy e
   by_contra hne
   by_cases hs : EF.san y = EF.san x
   · exact hne (sanInj_spec hsan hx hy hs.symm)
-  · exact mkNames_var_unique (off := off) hok hvs (hnum x hx) hs e.symm
+  · exact mkNames_var_unique (V := V) (off := off) hok hvs (hnum x hx) hs e.symm
 
 include hok in
 /-- **The numbering of the events `es` is injective.** -/
 theorem names_ev (hoff : ∀ s, sf.names.size ≤ off s) (hoffb : ∀ s, off s < 2 ^ 32)
     {D : List String} (hD : ∀ s ∈ D, ∀ s', s' ≠ s → off s' ≠ off s) {es : List String}
     (hnum : ∀ e ∈ es, (sf.numbers.find (EF.san e)).isSome ∨ EF.san e ∈ D) (hsan : NameCheck.sanInj es = true) :
-    Front.EvInj (strNames (mkNames sf off Xs fnOff)) {e | e ∈ es} := by
+    Front.EvInj (strNames (mkNames (V := V) sf off Xs fnOff)) {e | e ∈ es} := by
   intro x hx y hy e
   by_contra hne
   by_cases hs : EF.san y = EF.san x
   · exact hne (sanInj_spec hsan hx hy hs.symm)
-  · exact mkNames_rel_unique (Xs := Xs) hok hoff hoffb hD (hnum x hx) hs e.symm
+  · exact mkNames_rel_unique (V := V) (Xs := Xs) hok hoff hoffb hD (hnum x hx) hs e.symm
 end
 
 section
 variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
 

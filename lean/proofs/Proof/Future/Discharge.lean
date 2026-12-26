@@ -14,6 +14,8 @@ import Proof.Compiler.LetTrigger
 namespace EnfflashVerified
 open Paper Efc Logic Front EnfflashCore
 
+variable {V : Type} [Vals V]
+
 namespace Future
 
 variable {S : EnfflashCore.Sem V}

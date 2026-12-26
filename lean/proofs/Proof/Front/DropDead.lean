@@ -1035,17 +1035,10 @@ end Main
 section Top
 variable {V : Type} {S : EnfflashCore.Sem V}
 
-theorem dom_beq_eq (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b) {a b : Efc.Dom}
-    (h : Efc.Dom.beq a b = true) : a = b := by
-  cases a <;> cases b <;> simp [Efc.Dom.beq] at h
-  · subst h; rfl
-  · subst h; rfl
-  · rw [hfl _ _ h]
-
 /-- **The renaming drop of dead parameters keeps the meaning** (`dropOk`), on the structures
     without events of the lets' names, before and after. -/
 theorem drop_sem {N : Names String V} {X : Set String} (hvar : VarInj N X)
-    (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b) {a b : Efc.TyFormula} (h : Efc.dropOk a b = true)
+    (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b) {a b : Efc.TyFormula} (h : Efc.dropOk a b = true)
     (haX : ∀ x ∈ F.allVars (F.spec (Efc.erase a)), x ∈ X) (hbX : ∀ x ∈ F.allVars (F.spec (Efc.erase b)), x ∈ X)
     (hinj : EvInj N {s | s ∈ fNames (F.spec (Efc.erase a)) ∨ ∃ r ∈ F.letNames (F.spec (Efc.erase a)), s = ddName r})
     (hara : ∀ p ∈ F.letArs (F.spec (Efc.erase a)), S.voc.ι (N.ev p.1) = p.2)
@@ -1065,7 +1058,7 @@ theorem drop_sem {N : Names String V} {X : Set String} (hvar : VarInj N X)
   have hg : DGlob S N (fNames a') (F.letNames a') (F.letNames b') X :=
     ⟨hinj, hvar, fun r hr => by simpa using (hA r hr).1, fun r hr hm => by
         have := (hA r hr).2; simp [hm] at this,
-      fun c d hcd => by rw [dom_beq_eq hfl hcd],
+      fun c d hcd => hfl _ _ hcd,
       fun w hw => by
         rcases hW w hw with h1 | ⟨r, hr, e⟩
         · exact .inl (by simpa using h1)

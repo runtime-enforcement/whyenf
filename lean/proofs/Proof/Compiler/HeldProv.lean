@@ -12,6 +12,8 @@ import Proof.Compiler.WindowLoad
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace
 
+variable {V : Type} [Vals V]
+
 theorem mapM_except_ok {α β : Type} {f : α → Except String β} :
     ∀ {xs : List α} {ys : List β}, xs.mapM f = .ok ys → ∀ x ∈ xs, ∃ y, f x = .ok y
   | [], _, _, x, hx => by cases hx

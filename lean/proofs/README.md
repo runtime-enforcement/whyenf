@@ -1530,3 +1530,11 @@ with a fresh variable equal to the term).
     state of the semantics (`engine_same`).
   `Tool/Resume.lean` concludes that the run goes on where it was (`resume_ok`), and `Tool/Twin.lean` that the outputs
   are those of the run that is never stopped, up to the order of the commands within one output (`turns_same`).
+- **Any type of values** (Hector). The proofs of the compiler, the engine's use and the loop hold for every type `V` with a
+  value for each constant (`Vals`, `Spec/Vals.lean`); `Spec/Tool.lean` and `Spec/Alg.lean` are the definitions of
+  `../trusted` and `Spec/Algorithm.lean` for such a `V` (namespace `Gen`). The main results: `Gen.enforces`
+  (`Proof/Named/Tool/Generic.lean`), for values with a different one for each natural number, and `Gen.enforces_upto`
+  (`Tool/Upto.lean`), for the first entries of a log, where the numbers below 2^63 suffice. `Named/Old.lean` shows that
+  for the compiler's values these definitions are those of `../trusted`; so `enforces` (`Tool/Final.lean`),
+  `enforces_traces` (`Tool/Traces.lean`) and `runsEF` (`EfFinal.lean`) follow. `Named/FromTexts.lean`, which proved the
+  statement of 25 Dec 2026 from the present one, is gone; nothing used it.

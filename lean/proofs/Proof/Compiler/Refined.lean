@@ -11,6 +11,8 @@ import Proof.Compiler.Same
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std
 
+variable {V : Type} [Vals V]
+
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 /-- **A let's trigger gives its row**, for the clause the engine runs after the rewrites that

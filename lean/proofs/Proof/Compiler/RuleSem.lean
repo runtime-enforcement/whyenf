@@ -8,6 +8,8 @@ import Proof.Compiler.Refined
 open Paper Efc
 namespace EnfflashVerified
 
+variable {V : Type} [Vals V]
+
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Str S.voc.toSignature}
 
 theorem addGuard_fwd {g : EF.GP} {c : EF.EClause} {v : Val S.voc} {i : ℕ} (h : EHolds M σ v i c)

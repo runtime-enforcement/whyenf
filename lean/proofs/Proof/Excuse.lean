@@ -12,6 +12,8 @@ import Proof.Passes
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
+variable {V : Type} [Vals V]
+
 /-- The structure with one time-point, at time `0`, whose events are the rows of `R` (of the
     right arity). -/
 def ptStr {Voc : Paper.Vocabulary} (R : Paper.Interpretation Voc) : Paper.Str Voc.toSignature :=
@@ -34,7 +36,7 @@ theorem f2_getElem_right {α β : Type} {Rl : α → β → Prop} :
 
 section
 variable {R : Type} (S : Sem V) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   (hok : Efc.Check.ok l = true) (hp : liftProgram l.prog = some prog)
 include hok hp
 
@@ -66,7 +68,7 @@ end
 
 /-- **The excuse `0` (of rules without one) never applies.** -/
 theorem applies_zero {R : Type} (S : Sem V) {l : Efc.Core.Loaded} {prog : engine.Program V}
-    {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+    {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
     (hp : liftProgram l.prog = some prog) (h0 : l.prog.excuses[0]? = some [])
     {RI : Paper.Interpretation S.voc} {E : Paper.Val S.voc} :
     ¬ (readback S l prog kinds ws tpv).applies 0 RI E := by

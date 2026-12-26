@@ -210,7 +210,7 @@ theorem front_link {V : Type} {S : EnfflashCore.Sem V} (N0 : Names String V) {f 
     (hfront : Efc.frontOk f f0 = true)
     (hinj0 : ∀ x ∈ Efc.F.allVars f0, ∀ y ∈ Efc.F.allVars f0, N0.var x.1 = N0.var y.1 → x.1 = y.1)
     (hlen : (Efc.F.allVars f).length + (Efc.F.allVars f0).length < 4294967296)
-    (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b) :
+    (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N0.dom a = N0.dom b) :
     ∃ N : Names String V, N.ev = N0.ev ∧ N.fn = N0.fn ∧ N.agg = N0.agg ∧ N.op = N0.op ∧ N.dom = N0.dom ∧
       (∀ x ∈ Efc.F.allVars f0, N.var x.1 = N0.var x.1) ∧
       (∀ x ∈ Efc.F.allVars f, ∀ y ∈ Efc.F.allVars f, N.var x = N.var y → x = y) ∧

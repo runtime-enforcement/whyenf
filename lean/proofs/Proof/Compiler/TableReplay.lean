@@ -47,6 +47,8 @@ end EnfflashVerified
 namespace EnfflashVerified
 open Paper Efc EnfflashCore
 
+variable {V : Type} [Vals V]
+
 variable {S : Sem V} {N : Names Efc.TVar V}
 
 /-- The translation of a body whose stripped form is `ONCE[i] f`. -/

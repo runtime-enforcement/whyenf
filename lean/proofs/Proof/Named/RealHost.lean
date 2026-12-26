@@ -8,22 +8,27 @@ import Proof.Named.Engine
 import Proof.Named.IdealHost
 import Proof.Named.Monotone
 
-namespace EnfflashVerified.Named.OnLoaded
-open Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.OnLoaded
+open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
-variable (M : Meaning) (H : Host) (sg : Efc.Sig) (l : Efc.Core.Loaded)
+
+variable {V : Type} [Vals V]
+
+variable (M : Meaning V) (H : Host V) (sg : Efc.Sig) (l : Efc.Core.Loaded)
 
 /-- The ideal host for `H`: every call of a function or a test returns, with the value that `M` gives;
     comparison and hashing are those of `H`, and so are aggregations, which fail with one fixed error where `H`
     gives no rows. -/
-noncomputable def idealHost (num : Numbers) : Host where
+noncomputable def idealHost (num : Numbers) : (Host V) where
   F := H.F
   funs := H.funs
+  const := H.const
+  insp := H.insp
   key := H.key
   rowKey := H.rowKey
   calls :=
     { call := fun _ f args => .ok (if args.val.length = (num.fn f.val).2 then some (M.fn (num.fn f.val).1 args.val) else none)
-      check := fun _ f args => .ok (decide (∃ op x y, l.tests[f.val]? = some op ∧ args.val = [x, y] ∧ M.fn (opFn op) [x, y] = .int 1))
+      check := fun _ f args => .ok (decide (∃ op x y, l.tests[f.val]? = some op ∧ args.val = [x, y] ∧ M.fn (opFn op) [x, y] = Vals.of (.int 1)))
       aggregate := fun x f rows => if h : ∃ out, H.calls.aggregate x f rows = .ok out then .ok h.choose
         else .fail .maximumSizeExceeded }
 
@@ -103,7 +108,7 @@ theorem act_ideal {prog e n τ x} (h : act M E H l prog e n τ = .ok x) :
   simp only [hnow, hD, Std.bind_ok]
   exact may_of_eq_ok fun _ hr => (keyLemma _ _ _ _ _ hc.1 hc.2.1 hc.2.2 _ _ _ _).2 _ hr
 
-theorem mu_alike (s : State) (σ τ D) :
+theorem mu_alike (s : State V) (σ τ D) :
     (enforcer M E H sg l ord).μ s σ τ D = (.stopped, visible M E l _ ∅, visible M E l _ ∅) ∨
     (enforcer M E H sg l ord).μ s σ τ D = (enforcer M E (idealHost M H l num) sg l ord).μ s σ τ D := by
   cases s with
@@ -115,7 +120,7 @@ theorem mu_alike (s : State) (σ τ D) :
       right; simp only [enforcer, value?_ok ha, value?_ok (react_ideal M H l E hb ha)]
     · left; simp only [enforcer, value?_none hex]
 
-theorem nu_alike (s : State) (σ t) :
+theorem nu_alike (s : State V) (σ t) :
     (enforcer M E H sg l ord).ν s σ t = (.stopped, none) ∨
     (enforcer M E H sg l ord).ν s σ t = (enforcer M E (idealHost M H l num) sg l ord).ν s σ t := by
   cases s with
@@ -127,9 +132,9 @@ theorem nu_alike (s : State) (σ t) :
       right; simp only [enforcer, value?_ok ha, value?_ok (act_ideal M H l E hb ha)]
     · left; simp only [enforcer, value?_none hex]
 
-theorem loop_alike : ∀ (ts : List ℕ) (s : State) (σ : Trace (voc M E).toSignature) (st : State × Trace (voc M E).toSignature),
+theorem loop_alike : ∀ (ts : List ℕ) (s : State V) (σ : Trace (voc M E).toSignature) (st : (State V) × Trace (voc M E).toSignature),
     (enforcer M E (idealHost M H l num) sg l ord).proLoop ts (s, σ) = some st →
-    ∃ st' : State × Trace (voc M E).toSignature, (enforcer M E H sg l ord).proLoop ts (s, σ) = some st' ∧
+    ∃ st' : (State V) × Trace (voc M E).toSignature, (enforcer M E H sg l ord).proLoop ts (s, σ) = some st' ∧
       (st'.1 = .stopped ∨ st' = st)
   | [], s, σ, st, h => ⟨_, rfl, .inr (Option.some.inj h)⟩
   | t :: ts, s, σ, st, h => by
@@ -148,7 +153,7 @@ theorem loop_alike : ∀ (ts : List ℕ) (s : State) (σ : Trace (voc M E).toSig
 /-- **The real run is the ideal one, until the engine stops.** -/
 theorem run_alike {ρ : Trace (voc M E).toSignature} (hρ : ρ.length = ⊤)
     (hrun : ∀ k, ∃ st, (enforcer M E (idealHost M H l num) sg l ord).run ρ k = some st) :
-    ∀ k, ∃ st : State × Trace (voc M E).toSignature, (enforcer M E H sg l ord).run ρ k = some st ∧
+    ∀ k, ∃ st : (State V) × Trace (voc M E).toSignature, (enforcer M E H sg l ord).run ρ k = some st ∧
       (st.1 = .stopped ∨ (enforcer M E (idealHost M H l num) sg l ord).run ρ k = some st)
   | 0 => ⟨_, rfl, .inr rfl⟩
   | k + 1 => by
@@ -173,9 +178,9 @@ theorem run_alike {ρ : Trace (voc M E).toSignature} (hρ : ρ.length = ⊤)
 end
 
 /-- **The statement for ideal hosts implies the one for real hosts.** -/
-theorem enforces_of_ideal (h : Ideal.Enforces) : Enforces := by
-  intro py fs sg f l hc M hM hfl
-  obtain ⟨E, hE, φ, h1, h2, num, h3, h4⟩ := h py fs sg f l hc M hM hfl
+theorem enforces_of_ideal (h : Ideal.Enforces V) : Enforces V := by
+  intro py fs sg f l hc M hM hge hfl
+  obtain ⟨E, hE, φ, h1, h2, num, h3, h4⟩ := h py fs sg f l hc M hM hge hfl
   refine ⟨E, hE, φ, h1, h2, num, h3, fun H hb ord hord ρ hρ hsig => ?_⟩
   obtain ⟨σ', hsat, hrun⟩ := h4 _ (idealHost_behaves M H l hb) ord hord ρ hρ hsig
   refine ⟨σ', hsat, fun k => ?_⟩
@@ -186,4 +191,4 @@ theorem enforces_of_ideal (h : Ideal.Enforces) : Enforces := by
   · obtain ⟨s2, σ2, h5, h6, h7⟩ := hrun k
     cases hs.symm.trans h5; exact ⟨h6, h7⟩
 
-end EnfflashVerified.Named.OnLoaded
+end EnfflashVerified.Gen.OnLoaded

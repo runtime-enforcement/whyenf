@@ -11,6 +11,8 @@ import Proof.Compiler.AggLet
 namespace EnfflashVerified
 open Efc
 
+variable {V : Type} [Vals V]
+
 /-! ### The switch and the item -/
 
 /-- **A table operator's switch, when it occurs**: the normalized trigger of the table operator of
@@ -149,7 +151,7 @@ theorem kept_top_ref {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Paper.Str S.
 section
 open Paper Aeneas.Std LoadProof enfflash_core enfflash_core.eval EnfflashCore Trace Front
 variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names String V} {l : Efc.Core.Loaded}
-  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
   {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
 

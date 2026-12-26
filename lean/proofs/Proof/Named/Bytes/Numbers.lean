@@ -3,8 +3,10 @@
 -/
 import Proof.Named.Bytes.Reads
 
-namespace EnfflashVerified.Named.Bytes
-open Aeneas Aeneas.Std Efc.Bytes enfflash_core
+namespace EnfflashVerified.Gen.Bytes
+open Named Aeneas Aeneas.Std Efc.Bytes enfflash_core
+
+variable {V : Type} [Vals V]
 
 /-- One step of a reader. -/
 theorem go {α β : Type} {m : Result α} {a : α} {f : α → Result β} {r : Result β} (h : m = .ok a) (h' : f a = r) :
@@ -193,4 +195,4 @@ theorem some_reads {α T : Type} (C : load.Code T) (enc : α → List UInt8) {a 
   unfold core.option.Option.Insts.Enfflash_coreLoadCode.read
   exact go e (go e1 rfl)
 
-end EnfflashVerified.Named.Bytes
+end EnfflashVerified.Gen.Bytes

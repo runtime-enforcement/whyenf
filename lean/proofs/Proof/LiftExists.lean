@@ -12,6 +12,8 @@ namespace EnfflashVerified.LiftExists
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open Efc.Core Efc.Check
 
+variable {V : Type} [Vals V]
+
 /-! ### The sizes that `Efc.Check.ok` does not check -/
 
 def atomSizes : Efc.Core.Atom → Bool
@@ -78,7 +80,7 @@ theorem opt_ex {α β : Type} {f : α → Option β} {o : Option α} (h : ∀ a 
   | some a => obtain ⟨b, hb⟩ := h a rfl; exact ⟨some b, by simp [liftOpt, hb]⟩
 
 mutual
-theorem term_ex : ∀ (t : Efc.Core.Term), (∀ n ∈ termNums t, n < big) → ∃ t', liftTerm t = some t'
+theorem term_ex : ∀ (t : Efc.Core.Term), (∀ n ∈ termNums t, n < big) → ∃ t' : eval.Term V, liftTerm t = some t'
   | .var x, h => by
     obtain ⟨y, hy⟩ := u32_ex (h x (by simp [termNums])); exact ⟨_, by rw [liftTerm, hy]; rfl⟩
   | .const v, _ => ⟨_, by rw [liftTerm]⟩
@@ -86,7 +88,7 @@ theorem term_ex : ∀ (t : Efc.Core.Term), (∀ n ∈ termNums t, n < big) → �
     obtain ⟨g, hg⟩ := u32_ex (h f (by simp [termNums]))
     obtain ⟨ts', ht⟩ := terms_ex ts fun n hn => h n (by simp [termNums, hn])
     exact ⟨_, by rw [liftTerm, hg, ht]; rfl⟩
-theorem terms_ex : ∀ (ts : List Efc.Core.Term), (∀ n ∈ termsNums ts, n < big) → ∃ ts', liftTerms ts = some ts'
+theorem terms_ex : ∀ (ts : List Efc.Core.Term), (∀ n ∈ termsNums ts, n < big) → ∃ ts' : eval.Terms V, liftTerms ts = some ts'
   | [], _ => ⟨_, by rw [liftTerms]⟩
   | t :: ts, h => by
     obtain ⟨t', h1⟩ := term_ex t fun n hn => h n (by simp [termsNums, hn])
@@ -94,7 +96,7 @@ theorem terms_ex : ∀ (ts : List Efc.Core.Term), (∀ n ∈ termsNums ts, n < b
     exact ⟨_, by rw [liftTerms, h1, h2]; rfl⟩
 end
 
-theorem arg_ex : ∀ {xs : List Efc.Core.Arg}, (∀ n ∈ argVars xs, n < big) → ∀ a ∈ xs, ∃ b, liftArg a = some b
+theorem arg_ex : ∀ {xs : List Efc.Core.Arg}, (∀ n ∈ argVars xs, n < big) → ∀ a ∈ xs, ∃ b : eval.Arg V, liftArg a = some b
   | .var x :: xs, h, a, ha => by
     rcases List.mem_cons.1 ha with rfl | ha
     · obtain ⟨y, hy⟩ := u32_ex (h x (by simp [argVars])); exact ⟨_, by simp only [liftArg, hy]; rfl⟩
@@ -105,22 +107,22 @@ theorem arg_ex : ∀ {xs : List Efc.Core.Arg}, (∀ n ∈ argVars xs, n < big) �
     · exact arg_ex (fun n hn => h n (by simpa [argVars] using hn)) a ha
 
 theorem atom_ex {a : Efc.Core.Atom} (h : ∀ n ∈ Efc.Check.atomReads a ++ Efc.Check.atomVars a, n < big) (hs : atomSizes a = true) :
-    ∃ b, liftAtom a = some b := by
+    ∃ b : eval.Atom V, liftAtom a = some b := by
   cases a with
   | pred p args =>
     obtain ⟨q, hq⟩ := u32_ex (h p (by simp [Efc.Check.atomReads]))
-    obtain ⟨xs, ha⟩ := list_ex (f := liftArg) (of_decide_eq_true hs)
-      (arg_ex fun n hn => h n (by simp [Efc.Check.atomVars, hn]))
+    obtain ⟨xs, ha⟩ := list_ex (f := liftArg (V := V)) (of_decide_eq_true hs)
+      (arg_ex (V := V) fun n hn => h n (by simp [Efc.Check.atomVars, hn]))
     exact ⟨_, by simp only [liftAtom, hq, ha]; rfl⟩
   | eq x v =>
     obtain ⟨q, hq⟩ := u32_ex (h x (by simp [Efc.Check.atomVars]))
     exact ⟨_, by simp only [liftAtom, hq]; rfl⟩
 
-theorem filter_ex : ∀ (f : Efc.Core.Filter), (∀ n ∈ filterNums f, n < big) → ∃ g, liftFilter f = some g
+theorem filter_ex : ∀ (f : Efc.Core.Filter), (∀ n ∈ filterNums f, n < big) → ∃ g : eval.Filter V, liftFilter f = some g
   | .tt, _ | .ff, _ => ⟨_, rfl⟩
   | .pred p ts, h => by
     obtain ⟨q, hq⟩ := u32_ex (h p (by simp [filterNums]))
-    obtain ⟨xs, ha⟩ := terms_ex ts fun n hn => h n (by simp [filterNums, hn])
+    obtain ⟨xs, ha⟩ := terms_ex (V := V) ts fun n hn => h n (by simp [filterNums, hn])
     exact ⟨_, by simp only [liftFilter, hq, ha]; rfl⟩
   | .and a b, h | .or a b, h => by
     obtain ⟨a', ha⟩ := filter_ex a fun n hn => h n (by simp [filterNums, hn])
@@ -131,17 +133,17 @@ theorem filter_ex : ∀ (f : Efc.Core.Filter), (∀ n ∈ filterNums f, n < big)
     exact ⟨_, by simp only [liftFilter, ha]; rfl⟩
 
 theorem clause_ex {c : Efc.Core.Clause} (h : ∀ n ∈ clauseNums c, n < big) (hs : clauseSizes c = true) :
-    ∃ d, liftClause c = some d := by
+    ∃ d : eval.Clause V, liftClause c = some d := by
   simp only [clauseSizes, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hs
-  obtain ⟨g, hg⟩ := list_ex (f := liftList liftAtom) hs.1 fun k hk =>
-    list_ex (hs.2 k hk).1 fun a ha => atom_ex (fun n hn => h n (by
+  obtain ⟨g, hg⟩ := list_ex (f := liftList (liftAtom (V := V))) hs.1 fun k hk =>
+    list_ex (hs.2 k hk).1 fun a ha => atom_ex (V := V) (fun n hn => h n (by
       simp only [clauseNums, List.mem_append]
       exact .inl (List.mem_flatMap.2 ⟨k, hk, List.mem_flatMap.2 ⟨a, ha, hn⟩⟩))) ((hs.2 k hk).2 a ha)
-  obtain ⟨f, hf⟩ := filter_ex c.filter fun n hn => h n (by simp [clauseNums, hn])
+  obtain ⟨f, hf⟩ := filter_ex (V := V) c.filter fun n hn => h n (by simp [clauseNums, hn])
   exact ⟨_, by simp only [liftClause, hg, hf]; rfl⟩
 
 theorem def_ex {d : Efc.Core.Def} (h : ∀ n ∈ defNums d, n < big) (hs : defSizes d = true) :
-    ∃ d', liftDef d = some d' := by
+    ∃ d' : engine.Def V, liftDef d = some d' := by
   cases d with
   | table p cols a r =>
     simp only [defSizes, Bool.and_eq_true, decide_eq_true_eq] at hs
@@ -149,10 +151,10 @@ theorem def_ex {d : Efc.Core.Def} (h : ∀ n ∈ defNums d, n < big) (hs : defSi
       cases r <;> simp only [defNums, List.mem_append] at hn ⊢ <;> tauto)
     obtain ⟨p', h1⟩ := u32_ex (h' p (by simp))
     obtain ⟨c', h2⟩ := list_ex (f := u32) hs.1.1 fun n hn => u32_ex (h' n (by simp [hn]))
-    obtain ⟨a', h3⟩ := clause_ex (c := a) (fun n hn => h' n (by simp [hn])) hs.1.2
-    obtain ⟨r', h4⟩ := opt_ex (f := liftClause) (o := r) fun r₀ hr => by
+    obtain ⟨a', h3⟩ := clause_ex (V := V) (c := a) (fun n hn => h' n (by simp [hn])) hs.1.2
+    obtain ⟨r', h4⟩ := opt_ex (f := liftClause (V := V)) (o := r) fun r₀ hr => by
       cases hr
-      exact clause_ex (fun n hn => h n (by simp [defNums, hn])) (by simpa using hs.2)
+      exact clause_ex (V := V) (fun n hn => h n (by simp [defNums, hn])) (by simpa using hs.2)
     exact ⟨_, by simp only [liftDef, h1, h2, h3, h4]; rfl⟩
   | lagged p cols a b c =>
     simp only [defSizes, Bool.and_eq_true, decide_eq_true_eq] at hs
@@ -162,22 +164,22 @@ theorem def_ex {d : Efc.Core.Def} (h : ∀ n ∈ defNums d, n < big) (hs : defSi
     obtain ⟨b', h4⟩ := opt_ex (f := u64) (o := b) fun b₀ hb => by
       cases hb
       exact u64_ex (by simpa using hs.1.2)
-    obtain ⟨d', h5⟩ := clause_ex (c := c) (fun n hn => h n (by simp [defNums, hn])) hs.2
+    obtain ⟨d', h5⟩ := clause_ex (V := V) (c := c) (fun n hn => h n (by simp [defNums, hn])) hs.2
     exact ⟨_, by simp only [liftDef, h1, h2, h3, h4, h5]; rfl⟩
   | let_ p cols c =>
     simp only [defSizes, Bool.and_eq_true, decide_eq_true_eq] at hs
     obtain ⟨p', h1⟩ := u32_ex (h p (by simp [defNums]))
     obtain ⟨c', h2⟩ := list_ex (f := u32) hs.1 fun n hn => u32_ex (h n (by simp [defNums, hn]))
-    obtain ⟨d', h5⟩ := clause_ex (c := c) (fun n hn => h n (by simp [defNums, hn])) hs.2
+    obtain ⟨d', h5⟩ := clause_ex (V := V) (c := c) (fun n hn => h n (by simp [defNums, hn])) hs.2
     exact ⟨_, by simp only [liftDef, h1, h2, h5]; rfl⟩
   | agg p f args groups vars c =>
     simp only [defSizes, Bool.and_eq_true, decide_eq_true_eq] at hs
     obtain ⟨p', h1⟩ := u32_ex (h p (by simp [defNums]))
     obtain ⟨f', h2⟩ := u32_ex (h f (by simp [defNums]))
-    obtain ⟨as', h3⟩ := terms_ex args fun n hn => h n (by simp [defNums, hn])
+    obtain ⟨as', h3⟩ := terms_ex (V := V) args fun n hn => h n (by simp [defNums, hn])
     obtain ⟨g', h4⟩ := list_ex (f := u32) hs.1.1 fun n hn => u32_ex (h n (by simp [defNums, hn]))
     obtain ⟨v', h5⟩ := list_ex (f := u32) hs.1.2 fun n hn => u32_ex (h n (by simp [defNums, hn]))
-    obtain ⟨d', h6⟩ := clause_ex (c := c) (fun n hn => h n (by simp [defNums, hn])) hs.2
+    obtain ⟨d', h6⟩ := clause_ex (V := V) (c := c) (fun n hn => h n (by simp [defNums, hn])) hs.2
     exact ⟨_, by simp only [liftDef, h1, h2, h3, h4, h5, h6]; rfl⟩
 
 theorem rel_ex {R : Type} (table : ℕ → table.Table V R) (p : ℕ) {r : Efc.Core.Rel} (h : ∀ n ∈ relNums r, n < big)
@@ -186,8 +188,8 @@ theorem rel_ex {R : Type} (table : ℕ → table.Table V R) (p : ℕ) {r : Efc.C
   | rows => exact ⟨_, rfl⟩
   | test args c =>
     simp only [relSizes, Bool.and_eq_true, decide_eq_true_eq] at hs
-    obtain ⟨xs, h1⟩ := list_ex (f := liftArg) hs.1 (arg_ex fun n hn => h n (by simp [relNums, hn]))
-    obtain ⟨c', h2⟩ := clause_ex (c := c) (fun n hn => h n (by simp [relNums, hn])) hs.2
+    obtain ⟨xs, h1⟩ := list_ex (f := liftArg (V := V)) hs.1 (arg_ex (V := V) fun n hn => h n (by simp [relNums, hn]))
+    obtain ⟨c', h2⟩ := clause_ex (V := V) (c := c) (fun n hn => h n (by simp [relNums, hn])) hs.2
     exact ⟨_, by simp only [liftRel, h1, h2]; rfl⟩
   | check f =>
     obtain ⟨f', h1⟩ := u32_ex (h f (by simp [relNums]))
@@ -196,10 +198,10 @@ theorem rel_ex {R : Type} (table : ℕ → table.Table V R) (p : ℕ) {r : Efc.C
 theorem rule_ex {r : Efc.Core.Rule} (h : ∀ n ∈ ruleNums r, n < big) (hs : clauseSizes r.trigger = true)
     (hw : (match r.when with
       | .now => true | .delay m e | .next m e => decide (m < big * big) && decide (e < big)) = true) :
-    ∃ r', liftRule r = some r' := by
+    ∃ r' : engine.Rule V, liftRule r = some r' := by
   obtain ⟨e, h1⟩ := u32_ex (h r.event (by simp [ruleNums]))
-  obtain ⟨xs, h2⟩ := terms_ex r.args fun n hn => h n (by simp [ruleNums, hn])
-  obtain ⟨c, h3⟩ := clause_ex (c := r.trigger) (fun n hn => h n (by simp [ruleNums, hn])) hs
+  obtain ⟨xs, h2⟩ := terms_ex (V := V) r.args fun n hn => h n (by simp [ruleNums, hn])
+  obtain ⟨c, h3⟩ := clause_ex (V := V) (c := r.trigger) (fun n hn => h n (by simp [ruleNums, hn])) hs
   have hw' : ∃ w, liftWhen r.when = some w := by
     cases hr : r.when with
     | now => exact ⟨_, rfl⟩
@@ -259,20 +261,20 @@ theorem engineOf_exists (K : coll.Key V) (I : coll.Tuple R V) (cells : R → Lis
     rw [← Option.some.inj this]; exact UScalar.ofNatCore_val_eq _
   choose table ht1 ht2 using fun p => table_ex K I cells (us p)
   -- the program
-  obtain ⟨defs', e1⟩ := list_ex (f := liftDef) (l := l.prog.defs) hdl fun d hd =>
-    def_ex (fun n hn => h32 n (.inl (.inl (.inl (.inl (List.mem_flatMap.2 ⟨d, hd, hn⟩)))))) (hdefs d hd)
-  obtain ⟨secs', e2⟩ := list_ex (f := liftSection) (l := l.prog.sections) hsecl fun s hsm => by
-    obtain ⟨rs, hrs⟩ := list_ex (f := liftRule) (hsecs s hsm).1 fun r hr => by
+  obtain ⟨defs', e1⟩ := list_ex (f := liftDef (V := V)) (l := l.prog.defs) hdl fun d hd =>
+    def_ex (V := V) (fun n hn => h32 n (.inl (.inl (.inl (.inl (List.mem_flatMap.2 ⟨d, hd, hn⟩)))))) (hdefs d hd)
+  obtain ⟨secs', e2⟩ := list_ex (f := liftSection (V := V)) (l := l.prog.sections) hsecl fun s hsm => by
+    obtain ⟨rs, hrs⟩ := list_ex (f := liftRule (V := V)) (hsecs s hsm).1 fun r hr => by
       have hrm : r ∈ rules l.prog := List.mem_flatMap.2 ⟨s, hsm, hr⟩
-      refine rule_ex (fun n hn => h32 n (.inl (.inl (.inr (List.mem_flatMap.2 ⟨r, hrm, hn⟩))))) ((hsecs s hsm).2 r hr) ?_
+      refine rule_ex (V := V) (fun n hn => h32 n (.inl (.inl (.inr (List.mem_flatMap.2 ⟨r, hrm, hn⟩))))) ((hsecs s hsm).2 r hr) ?_
       have := hr64 r hrm
       cases hw : r.when <;> simp_all
     exact ⟨_, by simp only [liftSection, hrs]; rfl⟩
   obtain ⟨rds', e3⟩ := list_ex (f := liftList usize) (l := l.prog.readers)
     (by rw [hP.readersLen]; exact hP.small) fun is his => list_ex (hrdl is his) fun i hi =>
       usize_ex (h32 i (.inr (List.mem_flatten.2 ⟨is, his, hi⟩)))
-  obtain ⟨exs', e4⟩ := list_ex (f := liftList liftClause) (l := l.prog.excuses) hexl fun cs hcs =>
-    list_ex (hexs cs hcs).1 fun c hc => clause_ex (fun n hn => h32 n (.inl (.inr (List.mem_flatMap.2
+  obtain ⟨exs', e4⟩ := list_ex (f := liftList (liftClause (V := V))) (l := l.prog.excuses) hexl fun cs hcs =>
+    list_ex (hexs cs hcs).1 fun c hc => clause_ex (V := V) (fun n hn => h32 n (.inl (.inr (List.mem_flatMap.2
       ⟨c, List.mem_flatten.2 ⟨cs, hcs, hc⟩, hn⟩)))) ((hexs cs hcs).2 c hc)
   -- the relations
   obtain ⟨kinds, e5, hkl⟩ := mapM_ex (f := fun (x : Efc.Core.Rel × ℕ) => liftRel table x.2 x.1)

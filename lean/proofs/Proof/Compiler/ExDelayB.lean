@@ -9,6 +9,8 @@ import Proof.Compiler.Unord
 namespace EnfflashVerified
 open Paper Efc LoadProof
 
+variable {V : Type} [Vals V]
+
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 theorem addGuard_g {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} {g : EF.GP} {c : EF.EClause}

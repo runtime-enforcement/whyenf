@@ -11,6 +11,8 @@ import Proof.Compiler.Defs
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std
 
+variable {V : Type} [Vals V]
+
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 /-- The `.ef` clause `c` is loaded into the engine's clause `ec`, with fresh numbers from

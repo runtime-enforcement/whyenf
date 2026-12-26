@@ -68,7 +68,7 @@ theorem W_len_succ (k : ℕ) :
 
 /-- The time-point that the input `k` starts is at its time. -/
 theorem tp_start (k : ℕ) : τI X Cau Sup hρ hall (W X Cau Sup hρ hall k).1.2.1.length = ρ.τ k := by
-  obtain ⟨x, ext, h, hx⟩ := W_succ X Cau Sup hρ hall k
+  obtain ⟨x, ext, h, hx, -⟩ := W_succ X Cau Sup hρ hall k
   have hl := W_len_succ X Cau Sup hρ hall k
   have h2 : (W X Cau Sup hρ hall (k + 1)).1.2.1[(W X Cau Sup hρ hall k).1.2.1.length]? = some x := by
     rw [h]; simp

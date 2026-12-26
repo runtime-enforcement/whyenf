@@ -10,6 +10,8 @@ import Spec.Env
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std
 
+variable {V : Type} [Vals V]
+
 theorem toU32_some {n : ℕ} (h : n < 2 ^ 32) : u32 n = some (toU32 n) := by
   unfold toU32 u32; rw [dif_pos h]; rfl
 
@@ -100,7 +102,7 @@ theorem num_inj : ∀ s s' k, sf.numbers.find s = some k → sf.numbers.find s' 
 theorem mkNames_agree (hnb : sf.names.size < 2 ^ 32) (hvs : sf.nvars + Xs.length < sf.fresh)
     (hcalls : sf.calls.size < 2 ^ 32)
     (hcmp : ∀ op p, CmpIs sf op p → sf.numbers.find (Load.cmpName op) = some p) :
-    Agree (mkNames sf off Xs fnOff) sf where
+    Agree (mkNames (V := V) sf off Xs fnOff) sf where
   rel n p h := by
     have hp := num_lt hok h
     have := hok.bound; have := hok.apart
@@ -126,7 +128,7 @@ theorem mkNames_agree (hnb : sf.names.size < 2 ^ 32) (hvs : sf.nvars + Xs.length
 
 theorem mkNames_var_unique (hvs : sf.nvars + Xs.length < sf.fresh) {x : String}
     (hx : (sf.vars.find x).isSome ∨ x ∈ Xs) {y : String} (hne : y ≠ x) :
-    (mkNames sf off Xs).var y ≠ (mkNames sf off Xs).var x := by
+    (mkNames (V := V) sf off Xs).var y ≠ (mkNames (V := V) sf off Xs).var x := by
   intro e
   have hlt : ∀ s k, sf.vars.find s = some k → k < sf.nvars := hok.vars
   have b1 := numOf_le (extra := Xs) hlt y
@@ -144,7 +146,7 @@ theorem numOfF_lt (hoff : ∀ s, sf.names.size ≤ off s) (hoffb : ∀ s, off s 
 theorem mkNames_rel_unique (hoff : ∀ s, sf.names.size ≤ off s) (hoffb : ∀ s, off s < 2 ^ 32)
     {D : List String} (hD : ∀ s ∈ D, ∀ s', s' ≠ s → off s' ≠ off s) {n : String}
     (hn : (sf.numbers.find n).isSome ∨ n ∈ D) {m : String} (hne : m ≠ n) :
-    (mkNames sf off Xs).rel m ≠ (mkNames sf off Xs).rel n := by
+    (mkNames (V := V) sf off Xs).rel m ≠ (mkNames (V := V) sf off Xs).rel n := by
   intro e
   have hlt : ∀ s k, sf.numbers.find s = some k → k < sf.names.size := fun s k h => num_lt hok h
   exact numOfF_unique hlt hoff (num_inj hok) hD hn hne
@@ -152,15 +154,15 @@ theorem mkNames_rel_unique (hoff : ∀ s, sf.names.size ≤ off s) (hoffb : ∀ 
 
 /-- **Distinct names of the program have distinct numbers**, if each is the loader's or listed. -/
 theorem mkNames_namesInj (hvs : sf.nvars + Xs.length < sf.fresh) {N0 : List String}
-    (hN0 : ∀ x ∈ N0, (sf.vars.find x).isSome ∨ x ∈ Xs) : NamesInj (mkNames sf off Xs fnOff) N0 :=
+    (hN0 : ∀ x ∈ N0, (sf.vars.find x).isSome ∨ x ∈ Xs) : NamesInj (mkNames (V := V) sf off Xs fnOff) N0 :=
   fun x hx y _ e => by
     by_contra hne
-    exact mkNames_var_unique (off := off) hok hvs (hN0 x hx) (Ne.symm hne) e.symm
+    exact mkNames_var_unique (V := V) (off := off) hok hvs (hN0 x hx) (Ne.symm hne) e.symm
 
 /-- **The fresh variables below `B` have numbers of their own**, if each is the loader's or listed. -/
 theorem mkNames_fresh (hvs : sf.nvars + Xs.length < sf.fresh) {B : ℕ}
-    (hB : ∀ k < B, (sf.vars.find (fname k)).isSome ∨ fname k ∈ Xs) : FreshOk (mkNames sf off Xs fnOff) B :=
-  ⟨fun k hk s hne => mkNames_var_unique (off := off) hok hvs (hB k hk) hne⟩
+    (hB : ∀ k < B, (sf.vars.find (fname k)).isSome ∨ fname k ∈ Xs) : FreshOk (mkNames (V := V) sf off Xs fnOff) B :=
+  ⟨fun k hk s hne => mkNames_var_unique (V := V) (off := off) hok hvs (hB k hk) hne⟩
 
 end
 
@@ -171,7 +173,7 @@ def ordE (sf : Load.St) (e : U32) : Option (List Nat) :=
 theorem ordE_rel {sf : Load.St} (hok : Ok sf) {off : String → ℕ} {Xs : List String}
     (hoff : ∀ s, sf.names.size ≤ off s) (hoffb : ∀ s, off s < 2 ^ 32)
     (horders : ∀ n o, sf.orders.find n = some o → (sf.numbers.find n).isSome) (n : String) :
-    ordE sf ((mkNames sf off Xs fnOff).rel n) = sf.orders.find n := by
+    ordE sf ((mkNames (V := V) sf off Xs fnOff).rel n) = sf.orders.find n := by
   show ordE sf (toU32 (numOfF sf.numbers.find off n)) = _
   unfold ordE
   rw [toU32_val (numOfF_lt hok hoff hoffb n)]
@@ -194,8 +196,8 @@ theorem ordE_cmp {sf : Load.St} (hok : Ok sf) {off : String → ℕ} {Xs : List 
     (hoff : ∀ s, sf.names.size ≤ off s) (hoffb : ∀ s, off s < 2 ^ 32)
     (horders : ∀ n o, sf.orders.find n = some o → (sf.numbers.find n).isSome)
     (hco : ∀ op, sf.orders.find (Load.cmpName op) = none) (op : EF.Cmp) :
-    ordE sf ((mkNames sf off Xs fnOff).cmp op) = none :=
-  (ordE_rel (Xs := Xs) (fnOff := fnOff) hok hoff hoffb horders (Load.cmpName op)).trans (hco op)
+    ordE sf ((mkNames (V := V) sf off Xs fnOff).cmp op) = none :=
+  (ordE_rel (V := V) (Xs := Xs) (fnOff := fnOff) hok hoff hoffb horders (Load.cmpName op)).trans (hco op)
 
 /-- **The compiler's names from the program's**: each name is the program's number of its
     sanitized form, an aggregation or a table operator that of the engine's operator of it among `ops`. -/

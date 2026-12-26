@@ -9,8 +9,10 @@ open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine Enf
 open Efc.Core (Loaded)
 open Trace
 
+variable {V : Type} [Vals V]
+
 variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Loaded}
-  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l)
   (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
 include hok hA hp hk

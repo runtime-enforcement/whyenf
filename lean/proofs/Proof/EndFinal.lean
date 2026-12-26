@@ -10,7 +10,7 @@ import Proof.Translate
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
-theorem endToEnd : EndToEnd := by
+theorem endToEnd {V : Type} [Vals V] : EndToEnd V := by
   intro fs sg f0 py tnf o hb hin I S
   unfold Fragment.inFragment at hin
   rw [hb] at hin
@@ -52,20 +52,20 @@ theorem endToEnd : EndToEnd := by
   obtain ⟨s0, sf', -, -, hoksf, -, -, -, -, -, -, -, -, -, -, hrun'⟩ := LoadProof.load_full hL'
   have hsf' : sf' = sf0 := by rw [hsf] at hrun'; cases hrun'; rfl
   subst hsf'
-  obtain ⟨φ, hφ⟩ := formula_some_secs (S := S) (Front.liftN (strNames (fragNames sg f0 ⟨lf', pg', t', l0, sf'⟩) l0.operators)) f0 hsecs
-  refine ⟨strNames (fragNames sg f0 ⟨lf', pg', t', l0, sf'⟩) l0.operators,
+  obtain ⟨φ, hφ⟩ := formula_some_secs (S := S) (Front.liftN (strNames (fragNames (V := V) sg f0 ⟨lf', pg', t', l0, sf'⟩) l0.operators)) f0 hsecs
+  refine ⟨strNames (fragNames (V := V) sg f0 ⟨lf', pg', t', l0, sf'⟩) l0.operators,
     namesOk_of (o := ⟨lf', pg', t', l0, sf'⟩) hoksf hstatic hnameOk hP (usesParts huses) hnapart harity hletAr, φ, hφ,
     formula_closed _ (List.isEmpty_iff.1 hcl) hφ, ?_⟩
-  intro R table prog kinds ws tpv hE Cau Sup Adm hI hAd0 hcs hCau hfloat
+  intro R table prog kinds ws tpv hE Cau Sup Adm hI hAd0 hTp hcs hCau hfloat
   have hV : VocFull S sg f0 ⟨lf', pg', t', l0, sf'⟩ := vocFull_of harity (vocOk_semOf hP hI)
   have hC := cmpsOk_semOf hP hI
-  have hAd := admFull_of (f0 := f0) hown hnamesOk hAd0
-  obtain ⟨hLN, hLNi⟩ := cau_lets hown hint hCau
+  have hAd := admFull_of (V := V) (f0 := f0) hown hnamesOk hAd0
+  obtain ⟨hLN, hLNi⟩ := cau_lets (V := V) hown hint hCau
   obtain ⟨O, hstab⟩ := hV.stable
   exact readback_sound_static S table hok hV.agg hE.prog hE.rels (Check.stableOf sg l0) hflow O hstab
-    hV.typed hcs hr hm Adm (N := strNames (fragNames sg f0 ⟨lf', pg', t', l0, sf'⟩) l0.operators) hlf hcf hrv hmr' hφ
+    hV.typed hcs hr hm Adm (N := strNames (fragNames (V := V) sg f0 ⟨lf', pg', t', l0, sf'⟩) l0.operators) hlf hcf hrv hmr' hφ
     hV.lets hLN hAd.lets hV.inl hV.funs hLNi hAd.inl hV.fns hfloat rfl hV.ops (fun x hx => hV.obls x hx true) (fun x hx => hV.obls x hx false)
     hextra hL' hsf hstatic hnameOk hV.dropped rfl hE.windows I.cmp hC.eq hC.fn hnever hnamesOk hAd.rels hcmps
-    hchecks hC.test hV.checks hV.tests htpA hAd.checks hC.tp htpOk hAd.tp hAd.obls hapart hposA
+    hchecks hC.test hV.checks hV.tests htpA hAd.checks hTp htpOk hAd.tp hAd.obls hapart hposA
 
 end EnfflashVerified

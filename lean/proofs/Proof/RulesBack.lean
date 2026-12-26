@@ -9,6 +9,8 @@ import Proof.ReadMean
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Mono
 
+variable {V : Type} [Vals V]
+
 variable (S : Sem V)
 
 /-- The names of a list of numbers. -/
@@ -135,7 +137,7 @@ theorem defPN_back {d₀ : Efc.Core.Def} {d' : engine.Def V} (win : U32 → ℕ 
 
 section
 variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
 

@@ -3,9 +3,11 @@
 -/
 import Proof.Named.State.Rows
 
-namespace EnfflashVerified.Named.State
-open Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.State
+open Named Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
 open Classical
+
+variable {V : Type} [Vals V]
 
 /-! ### Runs -/
 
@@ -81,9 +83,9 @@ theorem runs_cons (x : α) (xs : List α) : runs (x :: xs) = (x, (lead x xs).len
 
 /-! ### Equal rows -/
 
-variable {H : Host}
+variable {H : Host V}
 
-theorem same_ret (a b : Row) : Ret (save.same H.key H.row a b) fun r => (r = true ↔ a = b) := by
+theorem same_ret (a b : Row V) : Ret (save.same H.key H.row a b) fun r => (r = true ↔ a = b) := by
   unfold save.same
   refine rgo (x := a.deref) rfl (rgo (x := b.deref) rfl ?_)
   have hne : (Slice.len a.deref != Slice.len b.deref) = true ↔ a.val.length ≠ b.val.length := by
@@ -122,7 +124,7 @@ theorem same_ret (a b : Row) : Ret (save.same H.key H.row a b) fun r => (r = tru
 
 /-! ### `copies` -/
 
-theorem count_ret (v : alloc.vec.Vec Row) : Ret (save.copies_loop0 H.key H.row v 0#usize 0#usize) fun n => n.val = (runs v.val).length := by
+theorem count_ret (v : alloc.vec.Vec (Row V)) : Ret (save.copies_loop0 H.key H.row v 0#usize 0#usize) fun n => n.val = (runs v.val).length := by
   unfold save.copies_loop0
   refine Ret.loop (fun x : Usize × Usize => x.2.val ≤ v.val.length ∧
       x.1.val + begins (if x.2.val = 0 then none else v.val[x.2.val - 1]?) (v.val.drop x.2.val) = (runs v.val).length)
@@ -157,7 +159,7 @@ theorem count_ret (v : alloc.vec.Vec Row) : Ret (save.copies_loop0 H.key H.row v
     rw [List.drop_eq_nil_of_le this] at hg
     simpa [begins] using hg
 
-theorem run_ret (v : alloc.vec.Vec Row) (i j : Usize) (hi : i.val < v.val.length) (hj : j.val = i.val + 1) :
+theorem run_ret (v : alloc.vec.Vec (Row V)) (i j : Usize) (hi : i.val < v.val.length) (hj : j.val = i.val + 1) :
     Ret (save.copies_loop1_loop0 H.key H.row v i j) fun e =>
       e.val = i.val + 1 + (lead v.val[i.val] (v.val.drop (i.val + 1))).length := by
   unfold save.copies_loop1_loop0
@@ -180,23 +182,23 @@ theorem run_ret (v : alloc.vec.Vec Row) (i j : Usize) (hi : i.val < v.val.length
     simpa [lead] using h3
 
 /-- The bytes of a row and its number. -/
-def GroupB (H : Host) (g : Row × ℕ) : List V → List ℕ → Prop := RowB H g.1 ⋆ Just (num g.2)
+def GroupB (H : Host V) (g : (Row V) × ℕ) : List V → List ℕ → Prop := RowB H g.1 ⋆ Just (num g.2)
 
 /-- The bytes of a list of rows, with the runs in place of the rows. -/
-def CopiesB (H : Host) (rs : List Row) : List V → List ℕ → Prop := Just (num (runs rs).length) ⋆ Each (GroupB H) (runs rs)
+def CopiesB (H : Host V) (rs : List (Row V)) : List V → List ℕ → Prop := Just (num (runs rs).length) ⋆ Each (GroupB H) (runs rs)
 
-variable {o : alloc.vec.Vec U8} {t : Ts}
+variable {o : alloc.vec.Vec U8} {t : Ts V}
 
-theorem copies_writes (hf : Bytes.Floats) (ht : TOk t) (rs : alloc.vec.Vec Row) :
-    Ret (save.copies H.key inspect H.row o t rs) (Step o t (CopiesB H rs.val)) := by
+theorem copies_writes (hf : H.Ok) (ht : TOk H t) (rs : alloc.vec.Vec (Row V)) :
+    Ret (save.copies H.key H.insp H.row o t rs) (Step H o t (CopiesB H rs.val)) := by
   unfold save.copies
   refine rgo (x := rs) rfl ((count_ret rs).bind fun n hn => (usize_writes _ _).bind fun o1 h1 => ?_)
   rw [hn] at h1
   have hs := Step.start (o' := o1) ht h1
   unfold save.copies_loop1
-  suffices h : ∀ n o t (i : Usize), TOk t → i.val ≤ rs.val.length → rs.val.length - i.val ≤ n →
-      Ret (loop (fun x : alloc.vec.Vec U8 × Ts × Usize => save.copies_loop1.body H.key inspect H.row rs x.1 x.2.1 x.2.2) (o, t, i))
-        (Step o t (Each (GroupB H) (runs (rs.val.drop i.val)))) from
+  suffices h : ∀ n o t (i : Usize), TOk H t → i.val ≤ rs.val.length → rs.val.length - i.val ≤ n →
+      Ret (loop (fun x : alloc.vec.Vec U8 × (Ts V) × Usize => save.copies_loop1.body H.key H.insp H.row rs x.1 x.2.1 x.2.2) (o, t, i))
+        (Step H o t (Each (GroupB H) (runs (rs.val.drop i.val)))) from
     (h _ o1 t 0#usize ht (by simp) le_rfl).mono fun r h => by have := hs.andThen h; unfold CopiesB; simpa using this
   intro n
   induction n with
@@ -218,7 +220,7 @@ theorem copies_writes (hf : Bytes.Floats) (ht : TOk t) (rs : alloc.vec.Vec Row) 
     have hwl : w ≤ rs.val.length - (i.val + 1) := by
       rw [← hw, ← List.length_drop]; exact lead_le _ _
     rw [List.drop_drop] at hr
-    refine loop_step (p := fun x : alloc.vec.Vec U8 × Ts × Usize => x.2.2.val = i.val + 1 + w ∧ Step o t (GroupB H (rs.val[i.val], w + 1)) (x.1, x.2.1)) ?_ ?_
+    refine loop_step (p := fun x : alloc.vec.Vec U8 × (Ts V) × Usize => x.2.2.val = i.val + 1 + w ∧ Step H o t (GroupB H (rs.val[i.val], w + 1)) (x.1, x.2.1)) ?_ ?_
     · unfold save.copies_loop1.body
       refine rgo_if (fun _ => ?_) (fun h => absurd ((lt_len _ i).2 hlt) h)
       refine (ret_succ i).bind fun j hj => (run_ret rs i j hlt hj).bind fun e he => rgo (index_eq rs i hlt) ((row_writes hf ht _).bind ?_)
@@ -234,4 +236,4 @@ theorem copies_writes (hf : Bytes.Floats) (ht : TOk t) (rs : alloc.vec.Vec Row) 
       rw [hr]; rw [h1] at hb
       exact .cons ha hb
 
-end EnfflashVerified.Named.State
+end EnfflashVerified.Gen.State

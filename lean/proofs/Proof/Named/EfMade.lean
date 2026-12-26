@@ -97,7 +97,7 @@ theorem Facts.rule (F : Facts s l) {cause p ts delay next c φ} (hd : SrcItem.ru
 
 theorem agree_of (F : Facts s l) {sf : Load.St} (hok : LoadProof.Ok sf) (hn : l.names = sf.names.toList) (hc : l.calls = sf.calls.toList) :
     Agree (efNames sf) sf := by
-  refine mkNames_agree hok (by have := F.names32; rw [hn] at this; simpa using this) (by simpa using hok.apart)
+  refine mkNames_agree (V := V) hok (by have := F.names32; rw [hn] at this; simpa using this) (by simpa using hok.apart)
     (by have := F.calls32; rw [hc] at this; simpa using this) ?_
   rintro op p ⟨q, h⟩
   exact hok.cmpNum op q p h
@@ -117,7 +117,7 @@ theorem nums_of (F : Facts s l) (hM : M.Ok (sig s)) {sf : Load.St} (hok : LoadPr
     rw [hv, hi, sigArity_ok hM ha]; simp [ha]
   have h2 : l.calls.getD ((efNames sf).fn f).val "" = f := by rw [hv, List.getD_eq_getElem?_getD, hi]; rfl
   show (toVec _ ds).map (fun a => M.fn (l.calls.getD ((efNames sf).fn f).val "") (List.ofFn a)) = _
-  rw [toVec_map, toVec_map, h1, h2]
+  rw [Gen.toVec_map, Gen.toVec_map, h1, h2]
 
 theorem Facts.ev_row (F : Facts s l) {sf : Load.St} (hok : LoadProof.Ok sf) (hn : l.names = sf.names.toList) {n : String} {p : ℕ}
     (h : EvOf s l n) (hp : sf.numbers.find n = some p) : ∃ w b, l.rels[p]? = some (.rows w b) := by
@@ -275,9 +275,9 @@ theorem made_of {T : Type} (hM : M.Ok (sig s)) (h : Checked s l) {table : ℕ �
   · have e : l.operators[g.val]? = some op := by rw [(u32_some hg).1, hf]
     revert X
     show ∀ X : Multiset (Fin (opArity l l.operators[g.val]?).1 → V),
-      opMeaning l (OnLoaded.interpOf M l) l.operators[g.val]? X = M.agg op (opArity l l.operators[g.val]?).1 _ X
+      opMeaning l (Gen.OnLoaded.interpOf M.gen l) l.operators[g.val]? X = M.agg op (opArity l l.operators[g.val]?).1 _ X
     rw [e]
-    exact fun X => OnLoaded.opMeaning_interp M l op X
+    exact fun X => Gen.OnLoaded.opMeaning_interp M.gen l op X
   · obtain ⟨lets, hm⟩ := mem_expand hd
     have hit := hC.def_mem hm rfl
     have : ∃ p', sf.numbers.find p = some p' := by

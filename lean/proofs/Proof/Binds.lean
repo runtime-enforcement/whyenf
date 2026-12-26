@@ -8,6 +8,8 @@ import Proof.Meaning
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
+variable {V : Type} [Vals V]
+
 variable (S : Sem V)
 
 theorem args_abs_vars : ∀ {args : List Efc.Core.Arg} {args' : List (eval.Arg V)},

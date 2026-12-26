@@ -405,7 +405,7 @@ end
 /-- **Renamed lets keep the meaning** (`renOk`), on the structures without events of the lets'
     names. The hypotheses are those of `drop_sem`, on `b` only. -/
 theorem ren_sem {V : Type} {S : EnfflashCore.Sem V} {N : Names String V} {X : Set String} (hvar : VarInj N X)
-    (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b) {a b : Efc.TyFormula} (h : Efc.renOk a b = true)
+    (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b) {a b : Efc.TyFormula} (h : Efc.renOk a b = true)
     (haX : ∀ x ∈ F.allVars (F.spec (Efc.erase a)), x ∈ X) (hbX : ∀ x ∈ F.allVars (F.spec (Efc.erase b)), x ∈ X)
     (hinj : EvInj N {s | s ∈ fNames (F.spec (Efc.erase b))})
     (harb : ∀ p ∈ F.letArs (F.spec (Efc.erase b)), S.voc.ι (N.ev p.1) = p.2)
@@ -448,7 +448,7 @@ theorem ren_sem {V : Type} {S : EnfflashCore.Sem V} {N : Names String V} {X : Se
 
 /-- **`letsOk` keeps the meaning**, on the structures without events of `b`'s lets. -/
 theorem lets_sem {V : Type} {S : EnfflashCore.Sem V} {N : Names String V} {X : Set String} (hvar : VarInj N X)
-    (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b) {a b : Efc.TyFormula} (h : Efc.letsOk a b = true)
+    (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b) {a b : Efc.TyFormula} (h : Efc.letsOk a b = true)
     (haX : ∀ x ∈ F.allVars (F.spec (Efc.erase a)), x ∈ X) (hbX : ∀ x ∈ F.allVars (F.spec (Efc.erase b)), x ∈ X)
     (hinj : EvInj N {s | s ∈ fNames (F.spec (Efc.erase b))})
     (harb : ∀ p ∈ F.letArs (F.spec (Efc.erase b)), S.voc.ι (N.ev p.1) = p.2)

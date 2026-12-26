@@ -18,7 +18,7 @@
 -/
 import Spec.MFOTL
 import Efc.Formula
-import trusted.Policy
+import Spec.Vals
 
 namespace EnfflashVerified
 open Paper Aeneas.Std

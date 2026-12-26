@@ -7,12 +7,14 @@ import Spec.Engine
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
+variable {V : Type} [Vals V]
+
 theorem sameKinds_refl {R : Type} (k : List (eval.Relation V R)) : SameKinds k k := by
   refine ⟨rfl, fun i r r' h h' => ?_⟩
   rw [h] at h'; cases h'
   cases r <;> simp
 
-theorem engine_runs_its_program : EngineRunsItsProgram := by
+theorem engine_runs_its_program : EngineRunsItsProgram V := by
   intro R F K I J S cells funs hR hf l hok hA prog hp table kinds hk ws hw tpv rels hrels windows hwin hnew steps hsteps
   have hG := good S cells table hok hA hp hk ws
   have hX := programIs (tpv := tpv) S cells table (ws := ws) hok hA hp hk

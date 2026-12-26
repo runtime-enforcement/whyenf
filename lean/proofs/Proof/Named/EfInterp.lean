@@ -214,7 +214,7 @@ structure Made {T : Type} (M : Meaning) (S : Sem V) (A : EFNames V) (Ev : String
 section
 variable {T : Type} {Ev : String → Prop} {items : List SrcItem} {s0 : Load.St} {l : Efc.Core.Loaded}
   {table : ℕ → table.Table V T} {prog : engine.Program V} {kinds : List (eval.Relation V T)}
-  {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
 variable (H : Made M S A Ev items s0 sf l table prog kinds ws)
 
 /-- The names that clauses may read. -/

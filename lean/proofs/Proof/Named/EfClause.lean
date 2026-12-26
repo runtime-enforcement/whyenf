@@ -147,7 +147,7 @@ theorem atom_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) (w : Pap
     obtain ⟨y, hy, rfl⟩ := hl
     have hv : NumV sf x y := ⟨k, hx, hy⟩
     refine ⟨?_, by simp [gpVars, hx], fun y' => ?_⟩
-    · simp only [Atom.abs, AtomAt, atomHolds, back_num hN hv]
+    · simp only [Atom.abs, AtomAt, atomHolds, of_val, back_num hN hv]
     · simp only [Atom.abs, Paper.Atom.vars, Set.mem_singleton_iff, gpVars, List.mem_singleton, exists_eq_left]
       constructor
       · rintro rfl; exact hv

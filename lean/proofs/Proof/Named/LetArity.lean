@@ -15,10 +15,10 @@ theorem mem_of_lookup : ∀ {L : List (ℕ × ℕ)} {p a : ℕ}, L.lookup p = so
       rw [show p = q by simpa using hq]; exact List.mem_cons_self
     · exact List.mem_cons_of_mem _ (mem_of_lookup h)
 
-theorem let_arity {sg : Sig} {f0 : TyFormula} {o : Fragment.Out} (I : Interp)
+theorem let_arity {V : Type} [Vals V] {sg : Sig} {f0 : TyFormula} {o : Fragment.Out} (I : Interp V)
     (hok : Arity.ok sg f0 o.sf o.l o.pg o.tnf' o.lf = true)
     (h : Sizes.letArity sg f0 o.sf o.l o.pg o.tnf' o.lf = true) (ops : List Core.Operator) :
-    ∀ q ∈ F.letArs f0, (semOf sg f0 o I).ι ((strNames (fragNames sg f0 o) ops).ev q.1) = q.2 := by
+    ∀ q ∈ F.letArs f0, (semOf sg f0 o I).ι ((strNames (fragNames (V := V) sg f0 o) ops).ev q.1) = q.2 := by
   intro q hq
   unfold Sizes.letArity at h
   have h' := List.all_eq_true.1 h q hq

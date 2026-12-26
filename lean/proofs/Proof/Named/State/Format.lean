@@ -3,12 +3,14 @@
   given as lists of byte values (`num`, `opt`), and a reader is right if from these bytes, wherever they stand, it gives
   the value and the place after them (`Gives`).
 -/
-import trusted.Engine
+import Spec.Tool
 import EnfflashCore.EngineRules
 import EnfflashCore.EnforcerStep
 
-namespace EnfflashVerified.Named.State
-open Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.State
+open Named Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
+
+variable {V : Type} [Vals V]
 
 /-! ### Arithmetic -/
 
@@ -277,4 +279,4 @@ theorem opt_reads (x : Option U64) : Gives restore.opt_u64 (opt (x.map (·.val))
     simp only [Option.map_some, opt, List.length_cons, List.length_nil] at hk hj ⊢
     omega
 
-end EnfflashVerified.Named.State
+end EnfflashVerified.Gen.State

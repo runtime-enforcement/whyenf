@@ -3,12 +3,14 @@
 -/
 import Proof.Named.Tool.Ideal
 
-namespace EnfflashVerified.Named.OnLoaded.Loop
-open Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.OnLoaded.Loop
+open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
 
+variable {V : Type} [Vals V]
+
 section
-variable {M : Meaning} {E : Finset (String × ℕ)} {sg : Efc.Sig} {l : Efc.Core.Loaded} {S : Sem V}
+variable {M : Meaning V} {E : Finset (String × ℕ)} {sg : Efc.Sig} {l : Efc.Core.Loaded} {S : Sem V}
   {inN : ℕ → Set (U32 × List V)} {X : Ext.XProgram S.voc} {Cau Sup : Set U32}
 
 theorem ideal_none : ∀ (ts : List ℕ) (σ : Trace (voc M E).toSignature),
@@ -25,11 +27,11 @@ theorem ideal_not_good (ts : List ℕ) (σ : Trace (voc M E).toSignature) :
 
 variable {xs s' : Ext.XState S.voc} {j t : ℕ} {σ : Trace (voc M E).toSignature} {C N : Set (U32 × List V)}
 
-theorem pro_none (h : Ext.nu X xs σ.len t (fixedEvents X σ.len) = some (s', none)) :
+theorem pro_none (h : Ext.nu X xs σ.len t (fixedEvents X (true, σ.len, t)) = some (s', none)) :
     (ideal M E sg l inN X Cau Sup).proLoop [t] (some (xs, j), σ) = some (some (s', j), σ) := by
   simp only [proLoop, ideal, h]
 
-theorem pro_some (h : Ext.nu X xs σ.len t (fixedEvents X σ.len) = some (s', some (C, N))) {ts : List ℕ}
+theorem pro_some (h : Ext.nu X xs σ.len t (fixedEvents X (true, σ.len, t)) = some (s', some (C, N))) {ts : List ℕ}
     (hg : GoodS ((ideal M E sg l inN X Cau Sup).proLoop (t :: ts) (some (xs, j), σ))) :
     REv.InDB (Voc := S.voc) C Cau ∧ ∃ σ', σ.snoc? t (visible M E l (Causable M E sg) C).1 = some σ' ∧
       (ideal M E sg l inN X Cau Sup).proLoop [t] (some (xs, j), σ) = some (some (s', j), σ') := by
@@ -47,7 +49,7 @@ theorem pro_some (h : Ext.nu X xs σ.len t (fixedEvents X σ.len) = some (s', so
     simp only [proLoop, hν] at hg
     exact ideal_not_good ts σ hg
 
-theorem mu_some {D : DB (voc M E).toSignature} (h : Ext.mu X xs σ.len t (inN j ∪ fixedEvents X σ.len) = some (s', C, N)) {ts : List ℕ}
+theorem mu_some {D : DB (voc M E).toSignature} (h : Ext.mu X xs σ.len t (inN j ∪ fixedEvents X (false, σ.len, t)) = some (s', C, N)) {ts : List ℕ}
     (hg : GoodS ((mu1 (ideal M E sg l inN X Cau Sup) t D (some (xs, j), σ)).bind ((ideal M E sg l inN X Cau Sup).proLoop ts))) :
     REv.InDB (Voc := S.voc) C Cau ∧ REv.InDB (Voc := S.voc) N Sup ∧
       ∃ σ', σ.snoc? t ((D \ (visible M E l (Suppressable M E sg) N).1) ∪ (visible M E l (Causable M E sg) C).1) = some σ' ∧
@@ -76,4 +78,4 @@ theorem nu_init (len t : ℕ) (D : Set (U32 × List V)) :
 
 end
 
-end EnfflashVerified.Named.OnLoaded.Loop
+end EnfflashVerified.Gen.OnLoaded.Loop

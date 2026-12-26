@@ -8,6 +8,8 @@ import Proof.Compiler.AllVars
 namespace EnfflashVerified
 open Paper Efc
 
+variable {V : Type} [Vals V]
+
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 theorem mem_sortedStrings {l : List String} {s : String} : s ∈ Enf.sortedStrings l ↔ s ∈ l := by

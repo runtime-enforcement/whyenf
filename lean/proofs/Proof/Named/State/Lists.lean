@@ -3,8 +3,10 @@
 -/
 import Proof.Named.State.Format
 
-namespace EnfflashVerified.Named.State
-open Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.State
+open Named Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
+
+variable {V : Type} [Vals V]
 
 /-! ### Loops -/
 
@@ -114,16 +116,16 @@ theorem insert_eq {K T : Type} (I : coll.Key K) (m : coll.Map K T) (k : K) (x : 
 
 /-! ### Writing with the list of strings -/
 
-abbrev Ts := save.Texts V
+abbrev Ts (V : Type) := save.Texts V
 
 /-- The strings of the file so far: `at_` says where each stands in `all`. -/
-structure TOk (t : Ts) : Prop where
+structure TOk (H : Host V) (t : Ts V) : Prop where
   at_ : ∀ v (p : U64), look t.at v = some p → t.all.val[p.val]? = some v
-  strs : ∀ v ∈ t.all.val, ∃ s, v = Efc.EF.Val.str s
+  strs : ∀ v ∈ t.all.val, ∃ x, H.insp.view v = .ok (.Str x) ∧ H.const.str x = .ok (some v)
 
 /-- From `o` and `t`, bytes `bs` were written with `Q ts bs` for the strings `ts` at the end of the file. -/
-def Step (o : alloc.vec.Vec U8) (t : Ts) (Q : List V → List ℕ → Prop) (r : alloc.vec.Vec U8 × Ts) : Prop :=
-  ∃ bs, vals r.1.val = vals o.val ++ bs ∧ TOk r.2 ∧ t.all.val <+: r.2.all.val ∧ ∀ ts, r.2.all.val <+: ts → Q ts bs
+def Step (H : Host V) (o : alloc.vec.Vec U8) (t : Ts V) (Q : List V → List ℕ → Prop) (r : alloc.vec.Vec U8 × (Ts V)) : Prop :=
+  ∃ bs, vals r.1.val = vals o.val ++ bs ∧ TOk H r.2 ∧ t.all.val <+: r.2.all.val ∧ ∀ ts, r.2.all.val <+: ts → Q ts bs
 
 /-- First `Q`, then `Q'`. -/
 def Seq (Q Q' : List V → List ℕ → Prop) : List V → List ℕ → Prop := fun ts bs => ∃ a b, bs = a ++ b ∧ Q ts a ∧ Q' ts b
@@ -133,22 +135,22 @@ def Just (b : List ℕ) : List V → List ℕ → Prop := fun _ bs => bs = b
 
 infixr:67 " ⋆ " => Seq
 
-variable {o o' o'' : alloc.vec.Vec U8} {t t' : Ts} {Q Q' : List V → List ℕ → Prop} {r : alloc.vec.Vec U8 × Ts}
+variable {H : Host V} {o o' o'' : alloc.vec.Vec U8} {t t' : Ts V} {Q Q' : List V → List ℕ → Prop} {r : alloc.vec.Vec U8 × (Ts V)}
 
-theorem Step.start (ht : TOk t) {b : List ℕ} (h : vals o'.val = vals o.val ++ b) : Step o t (Just b) (o', t) :=
+theorem Step.start (ht : TOk H t) {b : List ℕ} (h : vals o'.val = vals o.val ++ b) : Step H o t (Just b) (o', t) :=
   ⟨b, h, ht, List.prefix_rfl, fun _ _ => rfl⟩
 
-theorem Step.tok (h : Step o t Q r) : TOk r.2 := h.choose_spec.2.1
+theorem Step.tok (h : Step H o t Q r) : TOk H r.2 := h.choose_spec.2.1
 
-theorem Step.andThen (h : Step o t Q (o', t')) (h' : Step o' t' Q' r) : Step o t (Q ⋆ Q') r := by
+theorem Step.andThen (h : Step H o t Q (o', t')) (h' : Step H o' t' Q' r) : Step H o t (Q ⋆ Q') r := by
   obtain ⟨a, h1, h2, h3, h4⟩ := h
   obtain ⟨b, h1', h2', h3', h4'⟩ := h'
   exact ⟨a ++ b, by rw [h1', h1, List.append_assoc], h2', h3.trans h3', fun ts h => ⟨a, b, rfl, h4 ts (h3'.trans h), h4' ts h⟩⟩
 
-theorem Step.just (h : Step o t Q (o', t')) {b : List ℕ} (h' : vals o''.val = vals o'.val ++ b) : Step o t (Q ⋆ Just b) (o'', t') :=
+theorem Step.just (h : Step H o t Q (o', t')) {b : List ℕ} (h' : vals o''.val = vals o'.val ++ b) : Step H o t (Q ⋆ Just b) (o'', t') :=
   h.andThen (Step.start h.tok h')
 
-theorem Step.mono (h : Step o t Q r) (hq : ∀ ts bs, Q ts bs → Q' ts bs) : Step o t Q' r := by
+theorem Step.mono (h : Step H o t Q r) (hq : ∀ ts bs, Q ts bs → Q' ts bs) : Step H o t Q' r := by
   obtain ⟨a, h1, h2, h3, h4⟩ := h
   exact ⟨a, h1, h2, h3, fun ts h => hq ts a (h4 ts h)⟩
 
@@ -158,13 +160,13 @@ def Each {α : Type} (Q : α → List V → List ℕ → Prop) (xs : List α) : 
 
 /-- A loop that writes the elements of a list. -/
 theorem writes_loop {α : Type} {xs : List α}
-    {body : alloc.vec.Vec U8 × Ts × Usize → Result (ControlFlow (alloc.vec.Vec U8 × Ts × Usize) (alloc.vec.Vec U8 × Ts))}
+    {body : alloc.vec.Vec U8 × (Ts V) × Usize → Result (ControlFlow (alloc.vec.Vec U8 × (Ts V) × Usize) (alloc.vec.Vec U8 × (Ts V)))}
     (Q : α → List V → List ℕ → Prop)
-    (hstep : ∀ o t (i : Usize) (h : i.val < xs.length), TOk t → Ret (body (o, t, i)) fun r => ∃ o' t' j, r = .cont (o', t', j) ∧
-      j.val = i.val + 1 ∧ Step o t (Q xs[i.val]) (o', t'))
-    (hexit : ∀ o t (i : Usize), i.val = xs.length → Ret (body (o, t, i)) fun r => r = .done (o, t)) (ht : TOk t) :
-    Ret (loop body (o, t, 0#usize)) (Step o t (Each Q xs)) := by
-  suffices h : ∀ n o t (i : Usize), TOk t → i.val + n = xs.length → Ret (loop body (o, t, i)) (Step o t (Each Q (xs.drop i.val))) by
+    (hstep : ∀ o t (i : Usize) (h : i.val < xs.length), TOk H t → Ret (body (o, t, i)) fun r => ∃ o' t' j, r = .cont (o', t', j) ∧
+      j.val = i.val + 1 ∧ Step H o t (Q xs[i.val]) (o', t'))
+    (hexit : ∀ o t (i : Usize), i.val = xs.length → Ret (body (o, t, i)) fun r => r = .done (o, t)) (ht : TOk H t) :
+    Ret (loop body (o, t, 0#usize)) (Step H o t (Each Q xs)) := by
+  suffices h : ∀ n o t (i : Usize), TOk H t → i.val + n = xs.length → Ret (loop body (o, t, i)) (Step H o t (Each Q (xs.drop i.val))) by
     simpa using h xs.length o t 0#usize ht (by simp)
   intro n
   induction n with
@@ -177,7 +179,7 @@ theorem writes_loop {α : Type} {xs : List α}
   | succ n ih =>
     intro o t i ht hi
     have hlt : i.val < xs.length := by omega
-    refine loop_step (p := fun x => x.2.2.val = i.val + 1 ∧ Step o t (Q xs[i.val]) (x.1, x.2.1)) ((hstep o t i hlt ht).mono ?_) ?_
+    refine loop_step (p := fun x => x.2.2.val = i.val + 1 ∧ Step H o t (Q xs[i.val]) (x.1, x.2.1)) ((hstep o t i hlt ht).mono ?_) ?_
     · rintro _ ⟨o', t', j, rfl, h1, h2⟩; exact ⟨_, rfl, h1, h2⟩
     · rintro ⟨o', t', j⟩ ⟨h1, h2⟩
       dsimp only at h1 h2
@@ -257,4 +259,4 @@ theorem bool_reads (b : Bool) : Gives restore.bool_ [bit b] (· = b) := by
     obtain rfl : x = 1#u8 := UScalar.eq_of_val_eq (by rw [hb]; rfl)
     exact ret_ok.2 ⟨true, j, rfl, hj, rfl⟩
 
-end EnfflashVerified.Named.State
+end EnfflashVerified.Gen.State

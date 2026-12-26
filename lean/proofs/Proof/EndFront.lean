@@ -11,9 +11,11 @@ import Proof.Front.Pols
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace Logic Front
 
+variable {V : Type} [Vals V]
+
 section main
 variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.Loaded}
-  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
 
 variable (hok : Efc.Check.ok l = true) (hA : AggArity S l)
   (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
@@ -29,7 +31,7 @@ include hok hA hp hk hflow hstab hι hcs
     check (`front_clean`). -/
 theorem readback_sound_front (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
     {N : Names String V} {fs m : Bool} {f : Efc.TyFormula}
-    (hvar : VarInj N {x | x ∈ (Efc.frontNamesAt fs m f).1}) (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b) (hev : EvInj N {e | e ∈ (Efc.frontNamesAt fs m f).2}) {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked fs m f = .ok lf)
+    (hvar : VarInj N {x | x ∈ (Efc.frontNamesAt fs m f).1}) (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b) (hev : EvInj N {e | e ∈ (Efc.frontNamesAt fs m f).2}) {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked fs m f = .ok lf)
     {φ : UFormula S.voc} (hφ : formula (liftN N) f = some φ)
     (harl : ∀ d ∈ lf.lets, d.enftype = none → S.voc.ι (N.ev d.name) = d.args.length)
     (hinl : ∀ p ∈ Efc.frontLetsAt fs m f, S.voc.ι (N.ev p.1) = p.2)
@@ -73,7 +75,7 @@ theorem readback_sound_front (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace
     `lf`'s formula and each let means what its polarities in `letPols` ask. -/
 theorem readback_sound_compiled (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
     {N : Names String V} {fs m : Bool} {f : Efc.TyFormula} {tnf : Efc.Enf.TNFormula}
-    (hvar : VarInj N {x | x ∈ (Efc.frontNamesAt fs m f).1}) (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b)
+    (hvar : VarInj N {x | x ∈ (Efc.frontNamesAt fs m f).1}) (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b)
     (hev : EvInj N {e | e ∈ (Efc.frontNamesAt fs m f).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)})
     {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked fs m f = .ok lf)
     {sg : Efc.Sig} {py : Option String} {pg : Efc.EF.Program}

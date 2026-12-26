@@ -117,7 +117,7 @@ theorem forall₂_comp {α β γ : Type} {P : α → β → Prop} {Q : β → γ
 
 section
 variable {T : Type} (S : Sem V) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V T)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {kinds : List (eval.Relation V T)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
 
 /-- The excuse of the rule number `k`. -/
 theorem excuse_eq (hp : liftProgram l.prog = some prog) {k : ℕ} {cr : Efc.Core.Rule} {er : engine.Rule V}
@@ -163,7 +163,7 @@ theorem holdsFrom_true {M : Meaning} (R : Rels) (v : Vl M) : HoldsFrom R v (.boo
 
 section
 variable {M : Meaning} {s : Source} {l : Efc.Core.Loaded} {T : Type} {table : ℕ → table.Table V T} {prog : engine.Program V}
-  {kinds : List (eval.Relation V T)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V} {S : Sem V} {A : EFNames V}
+  {kinds : List (eval.Relation V T)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V} {S : Sem V} {A : EFNames V}
   {s0 sf : Load.St}
 
 /-- A rule of the engine is the rule of the file that it comes from. -/

@@ -8,14 +8,16 @@ import Proof.Named.Translate
 import Proof.Named.IdealHost
 import Proof.NamesOf
 
-namespace EnfflashVerified.Named.OnLoaded
-open Paper Aeneas Aeneas.Std EnfflashCore Efc
+namespace EnfflashVerified.Gen.OnLoaded
+open Named Paper Aeneas Aeneas.Std EnfflashCore Efc
+
+variable {V : Type} [Vals V]
 
 open Classical in
 /-- The interpretation of the names that `M` gives, with the arities of the operators in `l`. -/
-noncomputable def interpOf (M : Meaning) (l : Core.Loaded) : Interp where
+noncomputable def interpOf (M : Meaning V) (l : Core.Loaded) : Interp V where
   fn := M.fn
-  cmp op x y := M.fn (opFn op) [x, y] = .int 1
+  cmp op x y := M.fn (opFn op) [x, y] = Vals.of (.int 1)
   agg op L := if h : ∃ X : Multiset (Fin (Arity.opOf l op).1 → V), X.map List.ofFn = L then
     (M.agg op _ (Arity.opOf l op).2 h.choose).image List.ofFn else ∅
 
@@ -24,7 +26,7 @@ def numOf (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Numbers where
   fn k := (Arity.fnName sg o.sf k, Arity.fnOf sg f0 o.sf o.l k)
   op k := opArity o.l o.l.operators[k]?
 
-theorem opMeaning_interp (M : Meaning) (l : Core.Loaded) (op : Core.Operator) (X : Multiset (Fin (Arity.opOf l op).1 → V)) :
+theorem opMeaning_interp (M : Meaning V) (l : Core.Loaded) (op : Core.Operator) (X : Multiset (Fin (Arity.opOf l op).1 → V)) :
     opMeaning l (interpOf M l) (some op) X = M.agg op _ (Arity.opOf l op).2 X := by
   classical
   have h : ∃ Y : Multiset (Fin (Arity.opOf l op).1 → V), Y.map List.ofFn = X.map List.ofFn := ⟨X, rfl⟩
@@ -37,13 +39,13 @@ theorem opMeaning_interp (M : Meaning) (l : Core.Loaded) (op : Core.Operator) (X
   rw [he, Finset.image_image]
   ext w
   simp only [Finset.mem_image, Function.comp_apply]
-  have hg : ∀ u : Fin (Arity.opOf l op).2 → V, (fun i : Fin (Arity.opOf l op).2 => (List.ofFn u).getD i.val (.int 0)) = u := by
+  have hg : ∀ u : Fin (Arity.opOf l op).2 → V, (fun i : Fin (Arity.opOf l op).2 => (List.ofFn u).getD i.val (Vals.of (.int 0))) = u := by
     intro u; funext i; simp [List.getD_eq_getElem?_getD]
   constructor
-  · rintro ⟨u, hu, rfl⟩; rw [show (fun i : Fin (opArity l (some op)).2 => (List.ofFn u).getD i.val (.int 0)) = u from hg u]; exact hu
+  · rintro ⟨u, hu, rfl⟩; rw [show (fun i : Fin (opArity l (some op)).2 => (List.ofFn u).getD i.val (Vals.of (.int 0))) = u from hg u]; exact hu
   · intro hw; exact ⟨w, hw, hg w⟩
 
-theorem aggMeaning_iff (M : Meaning) (l : Core.Loaded) (x : Option Core.Operator)
+theorem aggMeaning_iff (M : Meaning V) (l : Core.Loaded) (x : Option Core.Operator)
     (X : Multiset (Fin (opArity l x).1 → V)) (r : List V) :
     (∃ op, x = some op ∧ ∃ w ∈ M.agg op (opArity l x).1 (opArity l x).2 X, r = List.ofFn w) ↔
       ∃ w ∈ opMeaning l (interpOf M l) x X, r = List.ofFn w := by
@@ -60,7 +62,7 @@ def AV (n m : ℕ) (g : Multiset (Fin n → V) → Finset (Fin m → V)) (L : Mu
   ∃ X : Multiset (Fin n → V), X.map some = L.map (fun r => r.bind (toVec _)) ∧ ∃ w, y.bind (toVec _) = some w ∧ w ∈ g X
 
 section
-variable {sg : Sig} {f0 : TyFormula} {o : Fragment.Out} {M : Meaning} {E : Finset (String × ℕ)}
+variable {sg : Sig} {f0 : TyFormula} {o : Fragment.Out} {M : Meaning V} {E : Finset (String × ℕ)}
 
 theorem aggVal_iff {k : U32} {op : Core.Operator} {a : ℕ × ℕ} (hk : o.l.operators[k.val]? = some op)
     (ha : (semOf sg f0 o (interpOf M o.l)).ι' k = a) (L : Multiset (Option (List V))) (y : Option (List V)) :
@@ -74,11 +76,22 @@ theorem aggVal_iff {k : U32} {op : Core.Operator} {a : ℕ × ℕ} (hk : o.l.ope
   rw [this]
 
 /-- **What the end theorem asks of the interpretation.** -/
-theorem interpOk (hM : M.Ok sg) : InterpOk sg (interpOf M o.l) (fun n => EF.domToEf (.int n)) where
+theorem interpOk (hM : M.Ok sg) : InterpOk sg (interpOf M o.l) where
   eq := hM.eq
   cmp _ _ _ := Iff.rfl
-  tp := hM.geq
   stable := hM.strict
+
+/-- Unbounded numbers of time-points are ordered. -/
+theorem tpOrd_int {M : Meaning V} (hM : M.Geq) {Voc : Vocabulary} {X : EnfflashCore.Ext.XProgram Voc} {Cau Sup : Set Voc.ℰ}
+    {Adm : Paper.Trace Voc.toSignature → Prop} :
+    TpOrd X Cau Sup (fun a => Vals.of (EF.domToEf (.int a.2.1))) (fun x y => M.fn "geq" [x, y] = Vals.of (.int 1)) Adm := by
+  intro ρ hρ _ hall a b _ h
+  have ha := (Trace.tabs_at X Cau Sup hρ hall a).2
+  have hb := (Trace.tabs_at X Cau Sup hρ hall b).2
+  have := hM _ _ h
+  have ha' : (Trace.plI X Cau Sup hρ hall a).2.1 = a := ha
+  have hb' : (Trace.plI X Cau Sup hρ hall b).2.1 = b := hb
+  omega
 
 theorem num_ofOk (hP : FnParts sg f0 o) (hM : M.Ok sg) (hcalls : Sizes.callsOk sg o.l = true) :
     (numOf sg f0 o).Of M o.l where
@@ -104,7 +117,7 @@ theorem num_ofOk (hP : FnParts sg f0 o) (hM : M.Ok sg) (hcalls : Sizes.callsOk s
     exact List.mem_filterMap.2 ⟨_, hd, by simp [List.getElem?_eq_getElem hlt]⟩
 
 /-- **The functions are lawful.** -/
-theorem lawful_of {H : Host} (h : Ideal.Behaves M H o.l (numOf sg f0 o)) :
+theorem lawful_of {H : Host V} (h : Ideal.Behaves M H o.l (numOf sg f0 o)) :
     Lawful H.calls H.funs (semOf sg f0 o (interpOf M o.l)) where
   call f args := by
     rw [h.call]
@@ -120,7 +133,7 @@ theorem lawful_of {H : Host} (h : Ideal.Behaves M H o.l (numOf sg f0 o)) :
     rw [hb]; congr 1
     classical
     refine Bool.eq_iff_iff.2 (hiff.trans (Iff.trans ?_ (@decide_eq_true_iff _ _).symm))
-    show _ ↔ ∃ op, o.l.tests[f.val]? = some op ∧ ∃ x y, args.val = [x, y] ∧ M.fn (opFn op) [x, y] = .int 1
+    show _ ↔ ∃ op, o.l.tests[f.val]? = some op ∧ ∃ x y, args.val = [x, y] ∧ M.fn (opFn op) [x, y] = Vals.of (.int 1)
     constructor
     · rintro ⟨op, x, y, h1, h2, h3⟩; exact ⟨op, h1, x, y, h2, h3⟩
     · rintro ⟨op, h1, x, y, h2, h3⟩; exact ⟨op, x, y, h1, h2, h3⟩
@@ -148,4 +161,4 @@ theorem numOk_of {N : Names String V} (hN : NamesOk sg f0 o (interpOf M o.l) N) 
 
 end
 
-end EnfflashVerified.Named.OnLoaded
+end EnfflashVerified.Gen.OnLoaded

@@ -5,8 +5,10 @@
 import Proof.Named.Bytes.Program
 import Proof.Named.Create
 
-namespace EnfflashVerified.Named.Bytes
-open Aeneas Aeneas.Std Efc.Bytes enfflash_core Efc LiftExists
+namespace EnfflashVerified.Gen.Bytes
+open Named Aeneas Aeneas.Std Efc.Bytes enfflash_core Efc LiftExists
+
+variable {V : Type} [Vals V]
 
 theorem bind_inv {α β : Type} {m : Result α} {f : α → Result β} {b : β} (h : (do let x ← m; f x) = .ok b) :
     ∃ a, m = .ok a ∧ f a = .ok b := by
@@ -30,11 +32,11 @@ theorem mapM_res {α β : Type} {f : α → Result β} : ∀ {l : List α} {l' :
 /-- The bytes in a slice, from its beginning to its end. -/
 theorem At.all {s : Slice U8} {xs : List UInt8} (h : s.val = xs.map u8) : At s (0#usize).val xs := ⟨[], by simp [h]⟩
 
-theorem rels_reads (hf : Floats) (H : Host) {l : List Core.Rel} {tables : List (table.Table V Row)}
-    {t0 : table.Table V Row} {rels : alloc.vec.Vec (eval.Relation V Row)}
+theorem rels_reads (H : Host V) (hf : ConstOk H.const) {l : List Core.Rel} {tables : List (table.Table V (Row V))}
+    {t0 : table.Table V (Row V)} {rels : alloc.vec.Vec (eval.Relation V (Row V))}
     (ht : l.mapM (OnLoaded.newTable H) = .ok tables) (hk : (liftRels (fun p => tables.getD p t0) l >>= vec) = some rels)
     (hv : l.all Fits.rel = true) :
-    Reads (alloc.vec.Vec.Insts.Enfflash_coreLoadCode.read (eval.Relation.Insts.Enfflash_coreLoadCode H.key constant H.row))
+    Reads (alloc.vec.Vec.Insts.Enfflash_coreLoadCode.read (eval.Relation.Insts.Enfflash_coreLoadCode H.key H.const H.row))
       (list Encode.rel l) rels := by
   opts at hk
   obtain ⟨kinds, h1, h2⟩ := hk
@@ -47,31 +49,31 @@ theorem rels_reads (hf : Floats) (H : Host) {l : List Core.Rel} {tables : List (
   have a := hT.2 i h (hT.1 ▸ h)
   have b := (hK.2 i (by simpa using h) h').2
   simp only [List.get_eq_getElem, List.getElem_zip, List.getElem_range] at a b ⊢
-  refine rel_reads hf H (fun p => tables.getD p t0) i _ _ b ?_ (List.all_eq_true.1 hv _ (List.getElem_mem h))
+  refine rel_reads (C := H.const) hf H (fun p => tables.getD p t0) i _ _ b ?_ (List.all_eq_true.1 hv _ (List.getElem_mem h))
   rw [a, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hT.1 ▸ h), Option.getD_some]
 
 /-- **The program block**: from the bytes of the encoder, the reader makes the engine from the program, the relations
     and the windows that today's copy gives. -/
-theorem load_program (hf : Floats) (H : Host) {l : Core.Loaded} (hv : Fits.loaded l = true)
+theorem load_program (H : Host V) (hf : ConstOk H.const) {l : Core.Loaded} (hv : Fits.loaded l = true)
     {s : Slice U8} (hs : s.val = (Encode.program l).map u8)
-    {tables : List (table.Table V Row)} {t0 : table.Table V Row} {prog : engine.Program V}
-    {rels : alloc.vec.Vec (eval.Relation V Row)} {ws : alloc.vec.Vec (U32 × U64 × Option U64)}
+    {tables : List (table.Table V (Row V))} {t0 : table.Table V (Row V)} {prog : engine.Program V}
+    {rels : alloc.vec.Vec (eval.Relation V (Row V))} {ws : alloc.vec.Vec (U32 × U64 × Option U64)}
     (ht : l.rels.mapM (OnLoaded.newTable H) = .ok tables) (hp : liftProgram l.prog = some prog)
     (hk : (liftRels (fun p => tables.getD p t0) l.rels >>= vec) = some rels)
     (hw : (l.windows.mapM liftWindow >>= vec) = some ws) :
-    load.program H.key constant H.row s =
+    load.program H.key H.const H.row s =
       (do let e ← engine.Engine.new H.key H.row prog rels ws; .ok (some (prog, e))) := by
   simp only [Fits.loaded, Bool.and_eq_true] at hv
   obtain ⟨⟨⟨v1, v2⟩, v3⟩, v4⟩ := hv
   have E : Encode.program l = progBytes l.prog ++ (list Encode.rel l.rels ++ list Encode.window l.windows) := by
     simp only [Encode.program, progBytes, List.append_assoc]
   rw [E] at hs
-  obtain ⟨k, hk', e⟩ := trip_reads (engine.Program.Insts.Enfflash_coreLoadCode constant)
-    (alloc.vec.Vec.Insts.Enfflash_coreLoadCode (eval.Relation.Insts.Enfflash_coreLoadCode H.key constant H.row))
+  obtain ⟨k, hk', e⟩ := trip_reads (engine.Program.Insts.Enfflash_coreLoadCode H.const)
+    (alloc.vec.Vec.Insts.Enfflash_coreLoadCode (eval.Relation.Insts.Enfflash_coreLoadCode H.key H.const H.row))
     (alloc.vec.Vec.Insts.Enfflash_coreLoadCode
       (TupleABC.Insts.Enfflash_coreLoadCode U32.Insts.Enfflash_coreLoadCode U64.Insts.Enfflash_coreLoadCode
         (core.option.Option.Insts.Enfflash_coreLoadCode U64.Insts.Enfflash_coreLoadCode)))
-    (prog_reads hf l.prog prog hp v1 v2 v3) (rels_reads hf H ht hk v4)
+    (prog_reads hf l.prog prog hp v1 v2 v3) (rels_reads H hf ht hk v4)
     (list_reads (f := liftWindow) _ Encode.window hw fun w _ b hb => window_reads w b hb) s 0#usize (At.all hs)
   unfold load.program
   refine go e ?_
@@ -92,10 +94,10 @@ theorem vecOf_small {bs : List UInt8} (h : small bs = true) : ∃ v, vecOf (byte
   exact ⟨_, dif_pos hl, alloc.vec.Vec.from_val _ hl⟩
 
 /-- **Loading from the bytes is today's `create`**, whenever today's copy exists. -/
-theorem create_eq (hf : Floats) (H : Host) {l : Core.Loaded} {c : Core.Compiled} (hc : c.program = Encode.program l) (hv : Fits.loaded l = true)
+theorem create_eq (H : Host V) (hf : ConstOk H.const) {l : Core.Loaded} {c : Core.Compiled} (hc : c.program = Encode.program l) (hv : Fits.loaded l = true)
     (hb : small (Encode.program l) = true)
-    {tables : List (table.Table V Row)} {t0 : table.Table V Row} {prog : engine.Program V}
-    {rels : alloc.vec.Vec (eval.Relation V Row)} {ws : alloc.vec.Vec (U32 × U64 × Option U64)}
+    {tables : List (table.Table V (Row V))} {t0 : table.Table V (Row V)} {prog : engine.Program V}
+    {rels : alloc.vec.Vec (eval.Relation V (Row V))} {ws : alloc.vec.Vec (U32 × U64 × Option U64)}
     (ht : l.rels.mapM (OnLoaded.newTable H) = .ok tables) (h0 : OnLoaded.newTable H (.check 0) = .ok t0)
     (hp : liftProgram l.prog = some prog) (hk : (liftRels (fun p => tables.getD p t0) l.rels >>= vec) = some rels)
     (hw : (l.windows.mapM liftWindow >>= vec) = some ws) :
@@ -108,12 +110,12 @@ theorem create_eq (hf : Floats) (H : Host) {l : Core.Loaded} {c : Core.Compiled}
   unfold create
   rw [hc]
   refine go e ?_
-  rw [load_program hf H hv hs ht hp hk hw]
+  rw [load_program H hf hv hs ht hp hk hw]
   cases engine.Engine.new H.key H.row prog rels ws <;> simp [Result.ofOption]
 
 /-- **If today's `create` gives an engine, loading the bytes gives the same one.** -/
-theorem load_succeeds (hf : Floats) (H : Host) {l : Core.Loaded} {c : Core.Compiled} (hc : c.program = Encode.program l) (hv : Fits.loaded l = true)
-    (hb : small (Encode.program l) = true) {r : engine.Program V × engine.Engine V Row}
+theorem load_succeeds (H : Host V) (hf : ConstOk H.const) {l : Core.Loaded} {c : Core.Compiled} (hc : c.program = Encode.program l) (hv : Fits.loaded l = true)
+    (hb : small (Encode.program l) = true) {r : engine.Program V × engine.Engine V (Row V)}
     (h : OnLoaded.create H l = .ok r) : create H c = .ok r := by
   have opt {α : Type} {o : Option α} {e : Error} {a : α} (h : Result.ofOption o e = .ok a) : o = some a := by
     cases o <;> simp_all [Result.ofOption]
@@ -124,9 +126,9 @@ theorem load_succeeds (hf : Floats) (H : Host) {l : Core.Loaded} {c : Core.Compi
   obtain ⟨prog, h3, h⟩ := bind_inv h
   obtain ⟨rels, h4, h⟩ := bind_inv h
   obtain ⟨ws, h5, h⟩ := bind_inv h
-  rw [create_eq hf H hc hv hb h1 h2 (opt h3) (opt h4) (opt h5), h']
+  rw [create_eq H hf hc hv hb h1 h2 (opt h3) (opt h4) (opt h5), h']
 /-- **Loading the bytes of a program that the compiler accepts is today's `create`.** -/
-theorem load_encode (hf : Floats) (H : Host) {l : Core.Loaded} {c : Core.Compiled} (hc : c.program = Encode.program l) (hok : Check.ok l = true) (hs : sizesOk l = true)
+theorem load_encode (H : Host V) (hf : ConstOk H.const) {l : Core.Loaded} {c : Core.Compiled} (hc : c.program = Encode.program l) (hok : Check.ok l = true) (hs : sizesOk l = true)
     (hv : Fits.loaded l = true) (hb : small (Encode.program l) = true) :
     create H c = OnLoaded.create H l := by
   obtain ⟨table0, prog, kinds0, ws, ⟨hp, hk0, hw⟩, -, vk0, windows, hvk, hwin⟩ :=
@@ -143,6 +145,6 @@ theorem load_encode (hf : Floats) (H : Host) {l : Core.Loaded} {c : Core.Compile
     omega
   have hkl : kinds.length ≤ Usize.max := by rw [len, ← hvk]; exact vk0.property
   have hwl : ws.length ≤ Usize.max := by rw [← hwin]; exact windows.property
-  exact create_eq hf H hc hv hb ht ht0 hp (rels := .from kinds hkl) (ws := .from ws hwl)
+  exact create_eq H hf hc hv hb ht ht0 hp (rels := .from kinds hkl) (ws := .from ws hwl)
     (by rw [hk]; exact dif_pos hkl) (by rw [hw]; exact dif_pos hwl)
-end EnfflashVerified.Named.Bytes
+end EnfflashVerified.Gen.Bytes

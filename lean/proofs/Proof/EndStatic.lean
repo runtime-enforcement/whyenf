@@ -19,6 +19,8 @@ open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.
   Logic LoadProof Front StaticFacts
 open EnfflashCore.Ext
 
+variable {V : Type} [Vals V]
+
 theorem raisedB_raised {tnf : Efc.Enf.TNFormula} {x : String} {b : Bool} (h : Never.raisedB tnf x b = true) :
     Raised tnf x b := by
   unfold Never.raisedB at h
@@ -31,7 +33,7 @@ theorem raisedB_raised {tnf : Efc.Enf.TNFormula} {x : String} {b : Bool} (h : Ne
 
 section main
 variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.Loaded}
-  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
 
 variable (hok : Efc.Check.ok l = true) (hA : AggArity S l)
   (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
@@ -56,7 +58,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (hfun : ∀ p ∈ Efc.frontFuns false f0, S.voc.ιF (N.fn p.1) = p.2)
     (hLNi : ∀ p ∈ Efc.frontLets false f0, N.ev p.1 ∉ Cau)
     (hAdmi : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLets false f0, ev.e ≠ N.ev p.1)
-    {M : EFNames V} (hF : FunTyped S l) (hfloat : ∀ a b : Float, a.toBits = b.toBits → a = b)
+    {M : EFNames V} (hF : FunTyped S l) (hfloat : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b)
     (hNM : N = strNames M l.operators)
     (hops : ∀ k k' : U32, l.operators[k.val]? = l.operators[k'.val]? → (l.operators[k.val]?).isSome →
       S.ι' k = S.ι' k' ∧ HEq (S.ωhat k) (S.ωhat k'))
@@ -69,7 +71,7 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (hιD : ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
       ∀ a, Dropped (pg.items.map EF.Item.defName) items a →
         S.voc.ι (toU32 (StaticCheck.staticOff sf sg tnf' pg f0 a.name)) = a.params.length)
-    {fnOff : String → ℕ} (hM : M = mkNames sf (StaticCheck.staticOff sf sg tnf' pg f0) (StaticCheck.staticYs sf sg tnf' lf f0) fnOff)
+    {fnOff : String → ℕ} (hM : M = mkNames (V := V) sf (StaticCheck.staticOff sf sg tnf' pg f0) (StaticCheck.staticYs sf sg tnf' lf f0) fnOff)
     
     
     
@@ -91,7 +93,9 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
     (hιT : ∀ (p : U32) args c, l.rels[p.val]? = some (.test args c) → S.voc.ι p = args.length)
     (htpA : RunCheck.tpArOk l = true)
     (hAdmC : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ f, l.rels[ev.e.val]? ≠ some (.check f))
-    (hTpv : ∀ a b, T .ge (tpv a) (tpv b) → b ≤ a)
+    (hTpv : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤), Adm ρ →
+      ∀ (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)) a b,
+      τI (readback S l prog kinds ws tpv) Cau Sup hρ hall a = τI (readback S l prog kinds ws tpv) Cau Sup hρ hall b → T .ge (tpv (plI (readback S l prog kinds ws tpv) Cau Sup hρ hall a)) (tpv (plI (readback S l prog kinds ws tpv) Cau Sup hρ hall b)) → b ≤ a)
     (htpOk : RunCheck.tpOk sf l tnf' = true) (hAdmT : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e ≠ M.rel "_tp")
     (hAdmO : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ x ∈ tnf'.letNames, ∀ b : Bool,
       ev.e ≠ M.rel (Never.oblName x b))
@@ -206,15 +210,15 @@ theorem readback_sound_static (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.m
       (fun ds ⟨x, y, hds, _⟩ => by rw [hds, hιC _ f hr0]; rfl)
       (fun n hn => by rw [hnm] at hn; cases hn; cases op <;> decide)
       (fun m ev hm he => hAdmC ρ hadm m ev hm f (by rw [he]; exact hr0)) i ds
-  have hge : ∀ n t a' b', [tpv a', tpv b'] ∈ Ext.tablesAt (readback S l prog kinds ws tpv)
+  have hge : ∀ n t a' b', τI (readback S l prog kinds ws tpv) Cau Sup hρ hall a' = τI (readback S l prog kinds ws tpv) Cau Sup hρ hall b' → [tpv (plI (readback S l prog kinds ws tpv) Cau Sup hρ hall a'), tpv (plI (readback S l prog kinds ws tpv) Cau Sup hρ hall b')] ∈ Ext.tablesAt (readback S l prog kinds ws tpv)
       (TI _ Cau Sup hρ hall n) t (M.cmp .ge) → b' ≤ a' := by
-    intro n t a' b' hr
+    intro n t a' b' hτ hr
     obtain ⟨f, hr0, htf, -⟩ := hcmpP .ge
     obtain ⟨x, y, hxy, hT⟩ := cmp_tables S table hok hA hp hk (p := M.cmp .ge) hr0
       (fun f' hf' ds => hTest f' .ge (by rw [hf']; exact htf) ds) _ t _ hr
     simp only [List.cons.injEq, and_true] at hxy
     obtain ⟨rfl, rfl⟩ := hxy
-    exact hTpv a' b' hT
+    exact hTpv hρ hadm hall a' b' hτ hT
   have htp' := htpOk
   unfold RunCheck.tpOk at htp'
   cases hk0 : sf'.numbers.find "_tp" with

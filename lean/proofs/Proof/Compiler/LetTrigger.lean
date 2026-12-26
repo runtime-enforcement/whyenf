@@ -9,6 +9,8 @@ import Proof.Logic.Lets
 namespace EnfflashVerified
 open Paper Efc LoadProof
 
+variable {V : Type} [Vals V]
+
 /-- The trigger `t` with `g` first in each conjunction of guards (`typeLetAuxSols`). -/
 def addG (g : Enf.TF) (t : Enf.Trigger) : Enf.Trigger :=
   { guards := if t.guards.isEmpty then [[g]] else t.guards.map (g :: ·), filter := t.filter }
@@ -183,6 +185,8 @@ end EnfflashVerified
 
 namespace EnfflashVerified
 open Paper Efc Logic
+
+variable {V : Type} [Vals V]
 
 variable {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 

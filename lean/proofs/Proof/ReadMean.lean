@@ -29,6 +29,8 @@ namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open Efc.Core (Loaded)
 
+variable {V : Type} [Vals V]
+
 structure MeaningPasses (l : Loaded) : Prop where
   defs : ∀ d ∈ l.prog.defs, Efc.Check.defBinds d = true
   rels : ∀ r ∈ l.rels, Efc.Check.relBinds r = true
@@ -39,7 +41,7 @@ theorem meaningPasses {l : Loaded} (h : Efc.Check.meaningOk l = true) : MeaningP
   exact ⟨h.1, h.2⟩
 
 variable {R : Type} (S : Sem V) (cells : R → List V) (table : ℕ → table.Table V R) {l : Loaded}
-  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l)
   (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
 include hok hA hp hk

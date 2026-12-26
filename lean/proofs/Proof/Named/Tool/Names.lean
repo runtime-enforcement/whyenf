@@ -2,11 +2,13 @@
   **The names of the log in the enforcer** (`Kind`, `EnfflashCore/EnforcerNew.lean`) are what the statement says
   (`IsEvent`, `Entry.wrong`, `hidden`), for the tables that the compiler writes.
 -/
-import Spec.Algorithm
+import Spec.Alg
 import EnfflashCore.EnforcerNew
 
-namespace EnfflashVerified.Named
-open Paper Aeneas Aeneas.Std enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen
+open Named Paper Aeneas Aeneas.Std enfflash_core EnfflashCore
+
+variable {V : Type} [Vals V]
 
 theorem u8_inj {a b : UInt8} (h : u8 a = u8 b) : a = b := by
   have := congrArg UScalar.val h
@@ -82,8 +84,8 @@ theorem utf8_prefix {p s : String} (hp : ∀ c ∈ p.toList, c.val.toNat ≤ 0x7
 theorem utf8_cau : utf8 "Cau_" = cauBytes := by decide +kernel
 theorem utf8_sup : utf8 "Sup_" = supBytes := by decide +kernel
 
-theorem own_iff (n : String) : OwnName (utf8 n) ↔ hidden n = true := by
-  unfold OwnName hidden
+theorem own_iff (n : String) : OwnName (utf8 n) ↔ Named.hidden n = true := by
+  unfold OwnName Named.hidden
   have h1 : ∀ c ∈ "Cau_".toList, c.val.toNat ≤ 0x7f := by
     rw [show "Cau_" = String.ofList ['C', 'a', 'u', '_'] from rfl, String.toList_ofList]; simp
   have h2 : ∀ c ∈ "Sup_".toList, c.val.toNat ≤ 0x7f := by
@@ -167,7 +169,7 @@ theorem declared_iff {n : String} {x : enforcer.Input} (hs : ¬ Special (utf8 n)
   have hev : ∀ k, IsEvent sg n k ↔ (n, k) ∈ ((Efc.EF.eventDecls sg).map fun e => (e.name, e.types.length)) := by
     intro k
     rw [mem_declared]
-    unfold IsEvent
+    unfold Named.IsEvent
     simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false, hn, false_and, not_or, not_false_eq_true,
       true_and, and_true, ne_eq]
   unfold Declared
@@ -274,7 +276,7 @@ theorem isEvent_usize {n : String} {k : ℕ} (h : IsEvent sg n k) : ∃ k' : Usi
     exacts [⟨1#usize, rfl⟩, ⟨1#usize, rfl⟩, ⟨0#usize, rfl⟩]
 
 /-- The enforcer refuses the events that the statement calls wrong. -/
-theorem wrong_iff (h32 : names.length ≤ U32.max) {cells : Row → List V} {b : List U8} {r : Row} :
+theorem wrong_iff (h32 : names.length ≤ U32.max) {cells : (Row V) → List V} {b : List U8} {r : Row V} :
     WrongEv cells (Kind (names.map utf8) ds) b r ↔ ∃ n, b = utf8 n ∧ ¬ IsEvent sg n (cells r).length ∧
       ((∃ k, IsEvent sg n k) ∨ n ∈ names ∨ n = "_tp") := by
   constructor
@@ -301,4 +303,4 @@ theorem wrong_iff (h32 : names.length ≤ U32.max) {cells : Row → List V} {b :
 
 end
 
-end EnfflashVerified.Named
+end EnfflashVerified.Gen

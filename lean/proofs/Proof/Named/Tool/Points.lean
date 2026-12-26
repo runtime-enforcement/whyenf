@@ -2,17 +2,19 @@
   **The commands are the events that `μ` and `ν` change** (`points_eq`): the output that the statement reads off the
   commands (`named`) is the output of Algorithm 1 (`visible`).
 -/
-import Spec.Algorithm
+import Spec.Alg
 import Proof.Named.Tool.Names
 import Proof.Named.IdealOut
 import EnfflashCore.EnforcerStep
 
-namespace EnfflashVerified.Named
-open Paper Aeneas Aeneas.Std enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen
+open Named Paper Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
 
+variable {V : Type} [Vals V]
+
 section
-variable {M : Meaning} {E : Finset (String × ℕ)} {sg : Efc.Sig} {c : Efc.Core.Compiled} {l : Efc.Core.Loaded}
+variable {M : Meaning V} {E : Finset (String × ℕ)} {sg : Efc.Sig} {c : Efc.Core.Compiled} {l : Efc.Core.Loaded}
 
 /-- The names of the program, as the enforcer has them, and which of them it hides. -/
 noncomputable abbrev hiddens (l : Efc.Core.Loaded) : List Bool := (l.names.map utf8).map fun n => decide (OwnName n)
@@ -21,10 +23,10 @@ theorem hiddens_iff {p : ℕ} : (hiddens l)[p]? = some false ↔ ∃ n, l.names[
   simp only [hiddens, List.map_map, List.getElem?_map, Option.map_eq_some_iff, Function.comp_apply, decide_eq_false_iff_not,
     own_iff, Bool.not_eq_true]
 
-variable {A : Set (U32 × List V)} {xs : alloc.vec.Vec (U32 × Row)}
+variable {A : Set (U32 × List V)} {xs : alloc.vec.Vec (U32 × (Row V))}
 
-theorem mem_named (hnames : c.names = l.names) (h : Lists (fun r : Row => r.val) (hiddens l) A xs.val)
-    (hrow : ∀ x ∈ A, ∃ r : Row, r.val = x.2) {ev : Event (voc M E).toSignature} :
+theorem mem_named (hnames : c.names = l.names) (h : Lists (fun r : (Row V) => r.val) (hiddens l) A xs.val)
+    (hrow : ∀ x ∈ A, ∃ r : (Row V), r.val = x.2) {ev : Event (voc M E).toSignature} :
     ev ∈ named M E c xs ↔ hidden ev.e.1.1 = false ∧ ∃ x ∈ A, OnLoaded.Is M E l ev x := by
   constructor
   · rintro ⟨y, hy, h1, h2⟩
@@ -43,7 +45,7 @@ theorem mem_named (hnames : c.names = l.names) (h : Lists (fun r : Row => r.val)
     · simp only; rw [h2, hr]
 
 /-- The signature allows each command. -/
-theorem commands_ok (hnames : c.names = l.names) (h : Lists (fun r : Row => r.val) (hiddens l) A xs.val)
+theorem commands_ok (hnames : c.names = l.names) (h : Lists (fun r : (Row V) => r.val) (hiddens l) A xs.val)
     {K : Set (voc M E).ℰ} {C : Set (U32 × List V)} (hsub : A ⊆ C) (hC : OnLoaded.Legal M E l K C) : Commands M E c K xs := by
   intro y hy
   obtain ⟨h3, h4⟩ := (h y).1 hy
@@ -54,15 +56,15 @@ theorem commands_ok (hnames : c.names = l.names) (h : Lists (fun r : Row => r.va
 
 /-- **The output**, for the events `D` that the engine got from the database `db`. -/
 theorem points_eq (hnd : l.names.Nodup) (hnames : c.names = l.names) {db : DB (voc M E).toSignature}
-    {D C N : Set (U32 × List V)} {cau sup : alloc.vec.Vec (U32 × Row)}
+    {D C N : Set (U32 × List V)} {cau sup : alloc.vec.Vec (U32 × (Row V))}
     (hC : OnLoaded.Legal M E l (Causable M E sg) C) (hN : OnLoaded.Legal M E l (Suppressable M E sg) N)
     (hD1 : ∀ x ∈ D, (∃ ev ∈ db, OnLoaded.Is M E l ev x) ∨ l.names[x.1.val]? = some "_tp")
     (hD2 : ∀ ev ∈ db, ∀ x, OnLoaded.Is M E l ev x → x ∈ D ∨ ev.e.1.1 = "tp" ∨ ev.e.1.1 = "ts")
     (hno : ∀ ev : Event (voc M E).toSignature, ev.e ∈ Causable M E sg → ev.e.1.1 ∈ l.names → ev.e.1.1 ≠ "_tp")
     (hns : ∀ ev : Event (voc M E).toSignature, ev.e ∈ Suppressable M E sg → ev.e.1.1 ≠ "tp" ∧ ev.e.1.1 ≠ "ts")
-    (hrow : ∀ x ∈ C ∪ N, ∃ r : Row, r.val = x.2)
-    (hc : Lists (fun r : Row => r.val) (hiddens l) (C \ D) cau.val)
-    (hs : Lists (fun r : Row => r.val) (hiddens l) ((N ∩ D) \ C) sup.val) :
+    (hrow : ∀ x ∈ C ∪ N, ∃ r : (Row V), r.val = x.2)
+    (hc : Lists (fun r : (Row V) => r.val) (hiddens l) (C \ D) cau.val)
+    (hs : Lists (fun r : (Row V) => r.val) (hiddens l) ((N ∩ D) \ C) sup.val) :
     (db \ named M E c sup) ∪ named M E c cau =
       (db \ (OnLoaded.visible M E l (Suppressable M E sg) N).1) ∪ (OnLoaded.visible M E l (Causable M E sg) C).1 := by
   ext ev
@@ -113,4 +115,4 @@ theorem points_eq (hnd : l.names.Nodup) (hnames : c.names = l.names) {db : DB (v
 
 end
 
-end EnfflashVerified.Named
+end EnfflashVerified.Gen

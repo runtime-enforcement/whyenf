@@ -11,6 +11,8 @@ import Proof.Logic.Main
 namespace EnfflashVerified.Trace
 open Paper EnfflashCore EnfflashCore.Ext Logic
 
+variable {V : Type} [Vals V]
+
 variable {Voc : Vocabulary} (X : XProgram Voc) (Cau Sup : Set Voc.ℰ) {ρ : Trace Voc.toSignature}
   (hρ : ρ.length = ⊤)
   (hall : ∀ k, ∃ st σ, (enforcer X Cau Sup).run ρ k = some (some st, σ))

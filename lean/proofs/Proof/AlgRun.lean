@@ -12,6 +12,8 @@ import Paper.Proof.Enforcer
 namespace EnfflashVerified
 open Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core enfflash_core.engine EnfflashCore
 
+variable {V : Type} [Vals V]
+
 theorem ret_vecOf {α : Type} (xs : List α) : Ret (vecOf xs) fun v => v.val = xs := by
   unfold vecOf
   split

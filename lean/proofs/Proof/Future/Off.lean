@@ -12,6 +12,8 @@ import Proof.Future.HeldNames
 namespace EnfflashVerified
 open Paper Efc Logic Front EnfflashCore
 
+variable {V : Type} [Vals V]
+
 namespace Future
 
 variable {Voc : Vocabulary}

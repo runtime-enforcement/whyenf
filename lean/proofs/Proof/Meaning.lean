@@ -10,6 +10,8 @@ import Spec.MFOTL
 namespace EnfflashVerified.Mean
 open Paper EnfflashCore
 
+variable {V : Type} [Vals V]
+
 variable {Voc : Vocabulary}
 
 /-! ### Formulas -/

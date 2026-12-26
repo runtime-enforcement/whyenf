@@ -16,6 +16,8 @@ import Proof.Logic.Transfer
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace Logic
 
+variable {V : Type} [Vals V]
+
 section out
 variable {Voc : Paper.Vocabulary} (X : Ext.XProgram Voc) (Cau Sup : Set Voc.ℰ)
 
@@ -70,7 +72,7 @@ theorem holds_congr {Voc : Paper.Vocabulary} (S : Paper.Str Voc.toSignature) (dl
 
 section main
 variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.Loaded}
-  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
 
 /-- The structure `S'` agrees with the structure of the run on its times and on the events `E`. -/
 def AgreesOS (X : Ext.XProgram S.voc) (Cau Sup : Set S.voc.ℰ) {ρ : Paper.Trace S.voc.toSignature}

@@ -16,6 +16,9 @@ import Spec.Readback
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
+variable {V : Type} [Vals V]
+
+variable (V) in
 def EngineRunsItsProgram : Prop :=
   ∀ {R F : Type} (K : coll.Key V) (I : coll.Tuple R V) (J : coll.Functions F V) (S : Sem V)
     (cells : R → List V) (funs : F), Rowlike I cells → Lawful J funs S →
@@ -24,7 +27,7 @@ def EngineRunsItsProgram : Prop :=
   ∀ (table : ℕ → table.Table V R) (kinds : List (eval.Relation V R)), liftRels table l.rels = some kinds →
   ∀ (ws : List (U32 × U64 × Option U64)), l.windows.mapM liftWindow = some ws →
   -- the values of `_tp(n)`, which the semantics of the engine does not read
-  ∀ (tpv : ℕ → V),
+  ∀ (tpv : Ext.Place → V),
   -- the relations and windows that the engine starts with
   ∀ (rels : alloc.vec.Vec (eval.Relation V R)), rels.val = kinds →
   ∀ (windows : alloc.vec.Vec (U32 × U64 × Option U64)), windows.val = ws →

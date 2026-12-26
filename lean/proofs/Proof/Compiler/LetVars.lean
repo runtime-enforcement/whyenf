@@ -10,6 +10,8 @@ import Proof.Front.Erase
 namespace EnfflashVerified
 open Efc Front
 
+variable {V : Type} [Vals V]
+
 variable {S : EnfflashCore.Sem V} {N : Names String V}
 
 theorem nmem_of_contains {α : Type} [BEq α] [LawfulBEq α] {l : List α} {x : α} (h : l.contains x = false) :

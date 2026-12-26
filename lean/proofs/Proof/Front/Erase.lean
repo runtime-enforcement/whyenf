@@ -71,7 +71,7 @@ end
 /-- **The front end** (`convertVars`, `typeFormula`): a typed formula that passes its check
     means what the formula given means. -/
 theorem front_equiv {X : Set String} (hinj : ∀ x ∈ X, ∀ y ∈ X, N.var x = N.var y → x = y)
-    (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b)
+    (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b)
     {f : Efc.Formula} {g : Efc.TyFormula} (hfX : ∀ x ∈ Efc.F.allVars f, x ∈ X)
     (hgX : ∀ x ∈ Efc.F.allVars (Efc.erase g), x ∈ X)
     (h : Efc.frontOk f g = true) {φ : UFormula S.voc} (hf : formula N f = some φ) :

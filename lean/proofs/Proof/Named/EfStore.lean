@@ -12,7 +12,7 @@ open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
 variable {M : Meaning} {S : Sem V} {A : EFNames V} {sf : Load.St}
 variable {T : Type} {Ev : String → Prop} {items : List SrcItem} {s0 : Load.St} {l : Efc.Core.Loaded}
   {table : ℕ → table.Table V T} {prog : engine.Program V} {kinds : List (eval.Relation V T)}
-  {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
 
 /-! ### The interpretation is the only solution of its equations -/
 

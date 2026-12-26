@@ -4,6 +4,7 @@
   operators and tests the meaning that `M` gives to their names (`efSem`).
 -/
 import Proof.Named.EfMu
+import Proof.Named.Old
 import Proof.Named.Interp
 import Proof.Compiler.LoadRules
 import Proof.Compiler.NamesM
@@ -199,7 +200,7 @@ noncomputable def efSem (M : Meaning) (sg : Efc.Sig) (l : Efc.Core.Loaded) : Sem
   ιF f := ((l.calls[f.val]?).bind (Efc.Arity.sigArity sg)).getD 0
   fhat f a := M.fn (l.calls.getD f.val "") (List.ofFn a)
   ι' k := opArity l l.operators[k.val]?
-  ωhat k := opMeaning l (OnLoaded.interpOf M l) l.operators[k.val]?
+  ωhat k := opMeaning l (Gen.OnLoaded.interpOf M.gen l) l.operators[k.val]?
   test f := {ds | ∃ op, l.tests[f.val]? = some op ∧ ∃ x y, ds = [x, y] ∧ M.fn (opFn op) [x, y] = .int 1}
 
 /-- The numbers of the names. -/

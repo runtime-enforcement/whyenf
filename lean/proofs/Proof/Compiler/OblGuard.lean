@@ -10,6 +10,8 @@ import Proof.Compiler.FormNames
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic
 
+variable {V : Type} [Vals V]
+
 theorem foldl_app : ∀ (b : List String) (acc : String),
     List.foldl (fun r s => r ++ s) acc b = acc ++ List.foldl (fun r s => r ++ s) "" b
   | [], acc => by simp

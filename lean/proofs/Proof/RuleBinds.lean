@@ -10,6 +10,8 @@ import Spec.Env
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
+variable {V : Type} [Vals V]
+
 variable (S : Sem V)
 
 theorem argNums_eq : ∀ xs : List Efc.Core.Arg, Efc.Load.argNums xs = Efc.Check.argVars xs

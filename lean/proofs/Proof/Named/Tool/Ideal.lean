@@ -5,13 +5,15 @@
 -/
 import Proof.Named.IdealOut
 
-namespace EnfflashVerified.Named.OnLoaded.Loop
-open Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.OnLoaded.Loop
+open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
+
+variable {V : Type} [Vals V]
 
 /-- Algorithm 1 with the `μ` and `ν` of `X`, which gets the events `inN j` for the `j`-th time-point of the input
     (`none`: `X` fails, or has an effect on other events). The state has the number of time-points of the input. -/
-noncomputable def ideal (M : Meaning) (E : Finset (String × ℕ)) (sg : Efc.Sig) (l : Efc.Core.Loaded) {S : Sem V}
+noncomputable def ideal (M : Meaning V) (E : Finset (String × ℕ)) (sg : Efc.Sig) (l : Efc.Core.Loaded) {S : Sem V}
     (inN : ℕ → Set (U32 × List V)) (X : Ext.XProgram S.voc) (Cau Sup : Set U32) :
     Enforcer (voc M E).toSignature (Causable M E sg) (Suppressable M E sg) where
   𝒮 := Option (Ext.XState S.voc × ℕ)
@@ -20,7 +22,7 @@ noncomputable def ideal (M : Meaning) (E : Finset (String × ℕ)) (sg : Efc.Sig
     match s with
     | none => (none, visible M E l _ ∅, visible M E l _ ∅)
     | some (st, j) =>
-      match Ext.mu X st σ.len τ (inN j ∪ fixedEvents X σ.len) with
+      match Ext.mu X st σ.len τ (inN j ∪ fixedEvents X (false, σ.len, τ)) with
       | some (st', C, N) =>
         if REv.InDB C Cau ∧ REv.InDB N Sup then (some (st', j + 1), visible M E l _ C, visible M E l _ N)
         else (none, visible M E l _ ∅, visible M E l _ ∅)
@@ -29,13 +31,13 @@ noncomputable def ideal (M : Meaning) (E : Finset (String × ℕ)) (sg : Efc.Sig
     match s with
     | none => (none, none)
     | some (st, j) =>
-      match Ext.nu X st σ.len τ (fixedEvents X σ.len) with
+      match Ext.nu X st σ.len τ (fixedEvents X (true, σ.len, τ)) with
       | some (st', none) => (some (st', j), none)
       | some (st', some (C, _)) => if REv.InDB C Cau then (some (st', j), some (visible M E l _ C)) else (none, none)
       | none => (none, none)
 
 section
-variable {M : Meaning} {E : Finset (String × ℕ)} {sg : Efc.Sig} {l : Efc.Core.Loaded} {S : Sem V} {rd : String → Prop}
+variable {M : Meaning V} {E : Finset (String × ℕ)} {sg : Efc.Sig} {l : Efc.Core.Loaded} {S : Sem V} {rd : String → Prop}
 
 /-- The databases have the same events with a number that are not hidden, for the names with `rd`. -/
 def DR (rd : String → Prop) (l : Efc.Core.Loaded) (D : DB (voc M E).toSignature) (D' : DB S.voc.toSignature) : Prop :=
@@ -137,7 +139,7 @@ theorem proLoop_ideal (j : ℕ) : ∀ (ts : List ℕ) (xs : Ext.XState S.voc) (�
   | [], xs, σ, σN, stN, h, hr, _ => by cases hr; exact ⟨σ, rfl, h⟩
   | t :: ts, xs, σ, σN, stN, h, hr, hs => by
     have hlen := h.len
-    cases hnu : Ext.nu X xs σN.len t (fixedEvents X σN.len) with
+    cases hnu : Ext.nu X xs σN.len t (fixedEvents X (true, σN.len, t)) with
     | none =>
       simp only [proLoop, EnfflashVerified.enforcer, hnu] at hr
       rw [num_none X Cau Sup ts σN stN hr] at hs; cases hs
@@ -179,7 +181,7 @@ theorem iter_ideal {ρ : Trace (voc M E).toSignature} {ρN : Trace S.voc.toSigna
   rw [iter_eq] at hr ⊢
   rw [hrg, hτ] at hr
   obtain ⟨st1, hm, hr⟩ := Option.bind_eq_some_iff.1 hr
-  cases hmu : Ext.mu X xs σN.len (ρ.τ i) (Event.raw '' ρN.D i ∪ fixedEvents X σN.len) with
+  cases hmu : Ext.mu X xs σN.len (ρ.τ i) (Event.raw '' ρN.D i ∪ fixedEvents X (false, σN.len, (ρ.τ i))) with
   | none =>
     simp only [mu1, EnfflashVerified.enforcer, hmu] at hm
     obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.1 hm
@@ -227,6 +229,19 @@ theorem run_ideal {ρ : Trace (voc M E).toSignature} {ρN : Trace S.voc.toSignat
     exact ⟨σ', by rw [run, h2]; exact h4, h5⟩
 
 end
+
+/-- If the enforcer by numbers runs, so does the ideal one. -/
+theorem run_some {inN : ℕ → Set (U32 × List V)} (X : Ext.XProgram S.voc) (Cau Sup : Set U32)
+    (hCau : ∀ C, REv.InDB (Voc := S.voc) C Cau → Legal M E l (Causable M E sg) C)
+    (hSup : ∀ C, REv.InDB (Voc := S.voc) C Sup → Legal M E l (Suppressable M E sg) C) (hnd : l.names.Nodup)
+    {ρ : Trace (voc M E).toSignature} {ρN : Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hN : IsNum rd l inN ρ ρN)
+    (hall : ∀ k, ∃ st σ, (EnfflashVerified.enforcer X Cau Sup).run ρN k = some (some st, σ)) :
+    ∀ k, ∃ xs σ, (ideal M E sg l inN X Cau Sup).run ρ k = some (some (xs, k), σ) := fun k => by
+  have hrun : ∀ k st, (EnfflashVerified.enforcer X Cau Sup).run ρN k = some st → st.1.isSome := fun k st h => by
+    obtain ⟨s, σ, h'⟩ := hall k; rw [h'] at h; cases h; rfl
+  obtain ⟨s, σN, hk⟩ := hall k
+  obtain ⟨σ, h, -⟩ := run_ideal (inN := inN) (P := fun _ => True) X Cau Sup hCau hSup hnd (fun _ _ => trivial) hρ hN (fun _ _ _ => trivial) hrun k _ hk
+  exact ⟨s, σ, h⟩
 
 /-- **The output of the ideal enforcer.** -/
 theorem ideal_out {inN : ℕ → Set (U32 × List V)} (X : Ext.XProgram S.voc) (Cau Sup : Set U32)
@@ -298,4 +313,4 @@ theorem ideal_out {inN : ℕ → Set (U32 × List V)} (X : Ext.XProgram S.voc) (
 
 end
 
-end EnfflashVerified.Named.OnLoaded.Loop
+end EnfflashVerified.Gen.OnLoaded.Loop

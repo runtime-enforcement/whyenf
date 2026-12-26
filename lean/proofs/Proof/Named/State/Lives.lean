@@ -3,11 +3,13 @@
 -/
 import Proof.Named.State.Tables
 
-namespace EnfflashVerified.Named.State
-open Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.State
+open Named Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
 open Classical
 
-variable {H : Host} {o : alloc.vec.Vec U8} {t : Ts}
+variable {V : Type} [Vals V]
+
+variable {H : Host V} {o : alloc.vec.Vec U8} {t : Ts V}
 
 /-! ### The columns have all variables of the groups and arguments -/
 
@@ -76,8 +78,8 @@ theorem fits_ret {S : Sem V} {prog : engine.Program V} {d : Usize} {cols : alloc
     (hd : prog.defs.val[d.val]? = some (.Agg p f args groups vars c)) (h : AggOk S cols.val groups.val args) :
     Ret (restore.fits prog d cols) (· = true) := by
   obtain ⟨hl, he⟩ := List.getElem?_eq_some_iff.1 hd
-  have h := h (fun x => if x ∈ cols.val then some (.int 0) else none) (fun x hx => by simp [hx])
-  have hw : ∀ x, (if x ∈ cols.val then some (Efc.EF.Val.int 0) else none) ≠ none → x ∈ cols.val := by
+  have h := h (fun x => if x ∈ cols.val then some (Vals.of (.int 0)) else none) (fun x hx => by simp [hx])
+  have hw : ∀ x, (if x ∈ cols.val then some (Vals.of (.int 0) : V) else none) ≠ none → x ∈ cols.val := by
     intro x hx; by_contra hc; exact hx (if_neg hc)
   unfold restore.fits
   refine rgo_if (fun h => absurd h (by rw [ge_iff_le, not_le]; exact (lt_len _ _).2 hl)) (fun _ => rgo (index_eq _ d hl) ?_)
@@ -117,19 +119,19 @@ theorem key_new {K T : Type} {m pre suf : List (K × T)} {x : K × T} (h : (m.ma
 /-! ### An aggregation -/
 
 /-- What the state of an aggregation needs to be written and read. -/
-structure LiveFits (l : engine.Live Row) : Prop where
+structure LiveFits (l : engine.Live (Row V)) : Prop where
   snap : ∀ r ∈ l.snap, r.val.length = l.cols.val.length
   members : (l.members.map Prod.fst).Nodup
   widths : ∀ x ∈ l.members, ∀ r ∈ x.2, r.val.length = l.cols.val.length
   results : (l.results.map Prod.fst).Nodup
 
-def LiveB (H : Host) (l : engine.Live Row) : List V → List ℕ → Prop := fun ts bs =>
-  ∀ (rels : alloc.vec.Vec (eval.Relation V Row)) (prog : engine.Program V) (d : Usize),
+def LiveB (H : Host V) (l : engine.Live (Row V)) : List V → List ℕ → Prop := fun ts bs =>
+  ∀ (rels : alloc.vec.Vec (eval.Relation V (Row V))) (prog : engine.Program V) (d : Usize),
     (∃ x, rels.val[l.source.val]? = some (.Rows x) ∧ x.width.val = l.cols.val.length) → Ret (restore.fits prog d l.cols) (· = true) →
-      Read (fun ts s i => restore.live H.key constant H.row s ts i rels prog d) (· = l) ts bs
+      Read (fun ts s i => restore.live H.key H.const H.row s ts i rels prog d) (· = l) ts bs
 
-theorem live_writes (hf : Bytes.Floats) (ht : TOk t) {l : engine.Live Row} (hl : LiveFits l) :
-    Ret (save.live H.key inspect H.row o t l) (Step o t (LiveB H l)) := by
+theorem live_writes (hf : H.Ok) (ht : TOk H t) {l : engine.Live (Row V)} (hl : LiveFits l) :
+    Ret (save.live H.key H.insp H.row o t l) (Step H o t (LiveB H l)) := by
   unfold save.live
   refine rgo rfl ((u32_writes _ _).bind fun o1 h1 => ?_)
   have hv := vars_writes o1 l.cols
@@ -146,7 +148,7 @@ theorem live_writes (hf : Bytes.Floats) (ht : TOk t) {l : engine.Live Row} (hl :
   have hklen : keys.val.length = l.members.length := by rw [hkeys, List.length_map]
   rw [vlen, hklen] at h5
   have s5 := s4.just h5
-  refine Ret.bind (p := Step o5 t4 (Each (fun x : Row × Finset Row => RowB H x.1 ⋆ FinB H x.2) l.members)) ?_ ?_
+  refine Ret.bind (p := Step H o5 t4 (Each (fun x : (Row V) × Finset (Row V) => RowB H x.1 ⋆ FinB H x.2) l.members)) ?_ ?_
   · unfold save.live_loop1
     refine writes_loop _ ?_ ?_ s4.tok
     · intro o t i hi ht
@@ -167,7 +169,7 @@ theorem live_writes (hf : Bytes.Floats) (ht : TOk t) {l : engine.Live Row} (hl :
   rw [vlen, hklen'] at h7
   have s7 := s6.just h7
   unfold save.live_loop2
-  refine (writes_loop (xs := l.results) (fun x : Row × alloc.vec.Vec Row => RowB H x.1 ⋆ RowsListB H x.2) ?_ ?_ s6.tok).mono fun r h => (s7.andThen h).mono ?_
+  refine (writes_loop (xs := l.results) (fun x : (Row V) × alloc.vec.Vec (Row V) => RowB H x.1 ⋆ RowsListB H x.2) ?_ ?_ s6.tok).mono fun r h => (s7.andThen h).mono ?_
   · intro o t i hi ht
     have hi' : i.val < keys'.val.length := by omega
     have hk : keys'.val[i.val] = l.results[i.val].1 := by simp only [hkeys']; exact List.getElem_map ..
@@ -196,7 +198,7 @@ theorem live_writes (hf : Bytes.Floats) (ht : TOk t) {l : engine.Live Row} (hl :
   refine (q4 x.width (fun r hr => by rw [hxw]; exact hl.snap r hr) tsv rfl).step hat ?_
   rintro b3 j3 rfl hj3 hat
   -- the groups
-  refine Gives.step (dec := fun s i => restore.members H.key constant H.row s tsv i x.width) (a := num l.members.length ++ bs6.flatten) (P := (· = l.members)) ?_
+  refine Gives.step (dec := fun s i => restore.members H.key H.const H.row s tsv i x.width) (a := num l.members.length ++ bs6.flatten) (P := (· = l.members)) ?_
     (by rw [List.append_assoc]; exact hat) ?_
   · intro s i hat
     obtain ⟨n, hn⟩ := ret_usize_of (show l.members.length ≤ Usize.max by rw [← hklen]; exact keys.property)
@@ -221,7 +223,7 @@ theorem live_writes (hf : Bytes.Floats) (ht : TOk t) {l : engine.Live Row} (hl :
       simp only [List.length_append]; omega
   rintro b4 j4 rfl hj4 hat
   -- the results
-  refine Gives.last (dec := fun s i => restore.results H.key constant H.row s tsv i) (a := num l.results.length ++ bs8.flatten) (P := (· = l.results)) ?_ hat ?_
+  refine Gives.last (dec := fun s i => restore.results H.key H.const H.row s tsv i) (a := num l.results.length ++ bs8.flatten) (P := (· = l.results)) ?_ hat ?_
   · intro s i hat
     obtain ⟨n, hn⟩ := ret_usize_of (show l.results.length ≤ Usize.max by rw [← hklen']; exact keys'.property)
     unfold restore.results
@@ -247,4 +249,4 @@ theorem live_writes (hf : Bytes.Floats) (ht : TOk t) {l : engine.Live Row} (hl :
   refine ret_ok.2 ⟨_, j5, rfl, ?_, rfl⟩
   simp only [List.length_append] at *; omega
 
-end EnfflashVerified.Named.State
+end EnfflashVerified.Gen.State

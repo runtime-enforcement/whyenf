@@ -9,6 +9,8 @@ import Proof.Compiler.HeldSem
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 
+variable {V : Type} [Vals V]
+
 variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 theorem fvl_terms : ∀ (ts : List (Efc.Term Efc.TVar)) (x : Efc.TVar), x ∈ Efc.Term.fvList ts →

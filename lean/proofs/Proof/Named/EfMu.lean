@@ -11,7 +11,7 @@ open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
 variable {M : Meaning} {S : Sem V} {A : EFNames V} {sf : Load.St}
 variable {T : Type} {Ev : String → Prop} {items : List SrcItem} {s0 : Load.St} {l : Efc.Core.Loaded}
   {table : ℕ → table.Table V T} {prog : engine.Program V} {kinds : List (eval.Relation V T)}
-  {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
 
 theorem rel_map {α β γ δ : Type*} {Rl : α → β → Prop} {Rl' : γ → δ → Prop} {a : Option α} {b : Option β} {f : α → γ} {g : β → δ}
     (h : Option.Rel Rl a b) (hf : ∀ x y, Rl x y → Rl' (f x) (g y)) : Option.Rel Rl' (a.map f) (b.map g) := by
@@ -84,7 +84,7 @@ theorem Made.not_check {n : String} (hn : Known Ev items n) {p : ℕ} (hp : sf.n
 theorem Made.fixed_none {n : String} (hn : Known Ev items n) {p : ℕ} (hp : sf.numbers.find n = some p) :
     (readback S l prog kinds ws tpv).fixed (A.rel n) = ∅ := by
   have hv := (u32_some (H.nums.agree.rel n p hp)).1
-  show (match kinds[(A.rel n).val]? with | some (.Check f) => S.test f | _ => ∅) = ∅
+  unfold readback; dsimp only
   rw [hv]
   rcases liftRels_get H.kinds p with ⟨-, h1⟩ | ⟨r, k, h1, h2, h3⟩
   · rw [h1]
@@ -99,7 +99,7 @@ theorem Made.fixed_none {n : String} (hn : Known Ev items n) {p : ℕ} (hp : sf.
 theorem Made.fixed_cmp {op : Efc.EF.Cmp} {p : ℕ} (hc : CmpIs sf op p) (a b : V) :
     [a, b] ∈ (readback S l prog kinds ws tpv).fixed (A.cmp op) ↔ M.fn (opFn op) [a, b] = .int 1 := by
   have hv := (u32_some (H.nums.agree.cmp op p hc)).1
-  show [a, b] ∈ (match kinds[(A.cmp op).val]? with | some (.Check f) => S.test f | _ => ∅) ↔ _
+  unfold readback; dsimp only
   rw [hv]
   obtain ⟨f, hf⟩ := H.cmps op p hc
   rcases liftRels_get H.kinds p with ⟨h1, -⟩ | ⟨r, k, h1, h2, h3⟩

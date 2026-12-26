@@ -6,6 +6,8 @@ import Proof.Compiler.Ext
 namespace EnfflashVerified
 open Paper Efc LoadProof
 
+variable {V : Type} [Vals V]
+
 variable {S : EnfflashCore.Sem V} {M : EFNames V}
 
 /-- `σC` with the arguments of each event put back in program order: `σC` has the arguments of

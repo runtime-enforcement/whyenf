@@ -8,6 +8,8 @@ import Proof.Compiler.Order
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
 
+variable {V : Type} [Vals V]
+
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {sf : Load.St} (hA : Agree M sf)
 include hA
 

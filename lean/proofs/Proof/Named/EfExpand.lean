@@ -6,6 +6,7 @@
 import trusted.EF
 import Efc.EfLoad
 import Proof.Basics
+import Proof.Named.OfVal
 
 namespace EnfflashVerified.Named.EfProof
 open Paper Efc.EF.Src Efc.EfLoad

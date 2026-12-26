@@ -48,11 +48,11 @@ theorem step_K (k : ℕ) {w : ℕ × List (TP Voc × DB Voc.toSignature) × List
     (hw : WOk X Cau Sup hall k w) :
     ∃ q : ℕ × (TP Voc × DB Voc.toSignature) × List (TP Voc × DB Voc.toSignature) × List (ℕ × ℕ),
       WOk X Cau Sup hall (k + 1) (q.1, w.2.1 ++ q.2.1 :: q.2.2.1, w.2.2 ++ q.2.2.2) ∧
-        q.2.1.1.τ = ρ.τ k := by
+        q.2.1.1.τ = ρ.τ k ∧ q.2.1.1.last = false ∧ ∀ p ∈ q.2.2.1, p.1.last = true := by
   obtain ⟨hI, ht, hL, hcov, hb, hLL⟩ := hw
-  obtain ⟨t₁', x, ext, nus', h1, h2, hLL', h3, h4, h5, h6⟩ :=
+  obtain ⟨t₁', x, ext, nus', h1, h2, hLL', h3, h4, h5, h6, hx, hla⟩ :=
     iter_log X Cau Sup hρ k hI hL hLL hb ht (fun k _ h => ⟨k, h⟩) (iter_K X Cau Sup hall k)
-  refine ⟨(t₁', x, ext, nus'), ⟨h1, h3, h2, fun t ht0 htk => ?_, fun e he => ?_, hLL'⟩, h4⟩
+  refine ⟨(t₁', x, ext, nus'), ⟨h1, h3, h2, fun t ht0 htk => ?_, fun e he => ?_, hLL'⟩, h4, hx, hla⟩
   · by_cases htk' : t < ρ.τ k
     · obtain ⟨n, hn⟩ := hcov t ht0 htk'
       exact ⟨n, List.mem_append_left _ hn⟩
@@ -77,7 +77,7 @@ noncomputable def W : (k : ℕ) → {w : ℕ × List (TP Voc × DB Voc.toSignatu
       w.1.2.2 ++ (Classical.choose h).2.2.2), (Classical.choose_spec h).1⟩
 
 theorem W_succ (k : ℕ) : ∃ x ext, (W X Cau Sup hρ hall (k + 1)).1.2.1 = (W X Cau Sup hρ hall k).1.2.1 ++ x :: ext ∧
-    x.1.τ = ρ.τ k :=
+    x.1.τ = ρ.τ k ∧ x.1.last = false ∧ ∀ p ∈ ext, p.1.last = true :=
   ⟨_, _, rfl, (Classical.choose_spec (step_K X Cau Sup hρ hall k (W X Cau Sup hρ hall k).2)).2⟩
 
 theorem W_len : ∀ k, k ≤ (W X Cau Sup hρ hall k).1.2.1.length
@@ -114,6 +114,8 @@ theorem get_W (k j : ℕ) (hj : j < k) :
 
 /-- The times, events, caused and suppressed events of the run, as sequences. -/
 noncomputable def τI (j : ℕ) : ℕ := (tpAt X Cau Sup hρ hall j).1.τ
+/-- The place of the time-point `j`. -/
+noncomputable def plI (j : ℕ) : Place := (tpAt X Cau Sup hρ hall j).1.at
 noncomputable def DI (j : ℕ) : Set (REv Voc) := (tpAt X Cau Sup hρ hall j).1.D
 noncomputable def CI (j : ℕ) : Set (REv Voc) := (tpAt X Cau Sup hρ hall j).1.C
 noncomputable def NI (j : ℕ) : Set (REv Voc) := (tpAt X Cau Sup hρ hall j).1.N
@@ -187,5 +189,57 @@ theorem out_at_get {σ' : Trace Voc.toSignature} (h : (enforcer X Cau Sup).out �
     unfold Enforcer.limitElem
     rw [hr, σK_get X Cau Sup hρ hall (by omega : j < j + 1)]
     rfl
+
+/-- A time-point of an input is the first one of its iteration. -/
+theorem of_input : ∀ (k i : ℕ) (p : TP Voc × DB Voc.toSignature),
+    (W X Cau Sup hρ hall k).1.2.1[i]? = some p → p.1.last = false →
+    ∃ m < k, i = (W X Cau Sup hρ hall m).1.2.1.length ∧ p.1.τ = ρ.τ m
+  | 0, i, p, h, _ => by
+    have : (W X Cau Sup hρ hall 0).1.2.1 = [] := rfl
+    rw [this] at h; simp at h
+  | k + 1, i, p, h, hl => by
+    obtain ⟨x, ext, hW, hx, -, hla⟩ := W_succ X Cau Sup hρ hall k
+    rw [hW] at h
+    by_cases hi : i < (W X Cau Sup hρ hall k).1.2.1.length
+    · rw [List.getElem?_append_left hi] at h
+      obtain ⟨m, hm, h1, h2⟩ := of_input k i p h hl
+      exact ⟨m, by omega, h1, h2⟩
+    · rw [List.getElem?_append_right (by omega)] at h
+      rcases hj : i - (W X Cau Sup hρ hall k).1.2.1.length with _ | j
+      · rw [hj] at h
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at h
+        exact ⟨k, by omega, by omega, h ▸ hx⟩
+      · rw [hj, List.getElem?_cons_succ] at h
+        have := hla p (List.mem_of_getElem? h)
+        rw [hl] at this; cases this
+
+/-- **Of two time-points with the same time `t`, at which there is at most one input, the first
+    is the input's and the second is inserted.** -/
+theorem same_time {t : ℕ} (hone : ∀ k m, ρ.τ k = t → ρ.τ m = t → k = m) {a b : ℕ} (hab : a < b)
+    (ha : τI X Cau Sup hρ hall a = t) (hb : τI X Cau Sup hρ hall b = t) :
+    (plI X Cau Sup hρ hall a).1 = false ∧ (plI X Cau Sup hρ hall b).1 = true := by
+  have hget : ∀ j, j < b + 1 → (W X Cau Sup hρ hall (b + 1)).1.2.1[j]? = some (tpAt X Cau Sup hρ hall j) := by
+    intro j hj
+    have hl : j < (W X Cau Sup hρ hall (b + 1)).1.2.1.length := lt_of_lt_of_le hj (W_len X Cau Sup hρ hall _)
+    rw [List.getElem?_eq_getElem hl, W_get X Cau Sup hρ hall hl]
+  have hga := hget a (by omega)
+  have hgb := hget b (by omega)
+  have h1 : (plI X Cau Sup hρ hall a).1 = false := by
+    by_contra hne
+    have hla : (tpAt X Cau Sup hρ hall a).1.last = true := by
+      rw [Bool.not_eq_false] at hne; exact hne
+    obtain ⟨-, -, hL, -, -, hLL⟩ := (W X Cau Sup hρ hall (b + 1)).2
+    have hm := hLL a _ hga hla
+    rcases (hL _ hm).2.2.2 b _ hgb hab.le with h | ⟨h, -⟩
+    · have h' : τI X Cau Sup hρ hall a < τI X Cau Sup hρ hall b := h
+      omega
+    · exact absurd h (by simp only; omega)
+  refine ⟨h1, ?_⟩
+  by_contra hne
+  rw [Bool.not_eq_true] at hne
+  obtain ⟨m, -, hm, hm'⟩ := of_input X Cau Sup hρ hall _ _ _ hga h1
+  obtain ⟨n, -, hn, hn'⟩ := of_input X Cau Sup hρ hall _ _ _ hgb hne
+  have := hone m n (hm'.symm.trans ha) (hn'.symm.trans hb)
+  subst this; omega
 
 end EnfflashVerified.Trace

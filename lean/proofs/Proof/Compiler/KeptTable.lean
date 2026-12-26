@@ -12,6 +12,8 @@ import Proof.Compiler.NegComplete
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace
 
+variable {V : Type} [Vals V]
+
 /-- A formula closed by `∃` has a translation only if its body has one. -/
 theorem foldr_ex_some {N : Names Efc.TVar V} {S : Sem V} :
     ∀ (zs : List Efc.TVar) {f : Enf.TF} {ψ : UFormula S.voc},
@@ -69,7 +71,7 @@ theorem since_rm_ref' {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V} (hC : C
   exact (Mean.sat_congr φl σA w v k fun y hy => hw y (hfv y hy)).2 hp
 
 variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names Efc.TVar V} {l : Efc.Core.Loaded}
-  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
   {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
 

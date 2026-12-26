@@ -3,20 +3,28 @@
 -/
 import Proof.Named.State.Whole
 
-namespace EnfflashVerified.Named.State
-open Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.State
+open Named Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
 open Classical
 
-variable {H : Host} {o : alloc.vec.Vec U8} {t : Ts}
+variable {V : Type} [Vals V]
+
+variable {H : Host V} {o : alloc.vec.Vec U8} {t : Ts V}
 
 /-! ### The strings at the end -/
 
 theorem num_ne (n : ℕ) : num n ≠ [] := by rw [num]; split <;> simp
 
 /-- The bytes of a string: its length and itself. -/
-def strB : V → List ℕ
-  | .str s => num (utf8 s).length ++ vals (utf8 s)
-  | _ => num 0
+noncomputable def strB (H : Host V) (v : V) : List ℕ :=
+  if h : ∃ x, H.insp.view v = .ok (.Str x) then num h.choose.val.length ++ vals h.choose.val else num 0
+
+theorem strB_eq {v : V} {x : alloc.vec.Vec U8} (h : H.insp.view v = .ok (.Str x)) : strB H v = num x.val.length ++ vals x.val := by
+  have hex : ∃ x, H.insp.view v = .ok (.Str x) := ⟨x, h⟩
+  have h2 := h.symm.trans hex.choose_spec
+  simp only [Result.ok.injEq, save.View.Str.injEq] at h2
+  unfold strB
+  rw [dif_pos hex, ← h2]
 
 theorem string_writes (o : alloc.vec.Vec U8) (s : alloc.vec.Vec U8) :
     Ret (save.finish_loop0_loop0 o s 0#usize) fun o' => vals o'.val = vals o.val ++ vals s.val := by
@@ -37,23 +45,21 @@ theorem finish_loop (o : alloc.vec.Vec U8) (u : U64) : save.finish_loop1 o u 0#i
   unfold save.finish_loop1 save.value_loop
   rw [this]
 
-theorem finish_writes (o : alloc.vec.Vec U8) (ht : TOk t) :
-    Ret (save.finish H.key inspect o t) fun o' => vals o'.val = vals o.val ++ listB strB t.all.val ++ low 8 o.val.length := by
+theorem finish_writes (o : alloc.vec.Vec U8) (ht : TOk H t) :
+    Ret (save.finish H.key H.insp o t) fun o' => vals o'.val = vals o.val ++ listB (strB H) t.all.val ++ low 8 o.val.length := by
   unfold save.finish
   refine rgo rfl ((usize_writes _ _).bind fun o1 h1 => ?_)
   rw [vlen] at h1
-  refine Ret.bind (p := fun o2 : alloc.vec.Vec U8 => vals o2.val = vals o.val ++ listB strB t.all.val) ?_ fun o2 h2 => ?_
+  refine Ret.bind (p := fun o2 : alloc.vec.Vec U8 => vals o2.val = vals o.val ++ listB (strB H) t.all.val) ?_ fun o2 h2 => ?_
   · unfold save.finish_loop0
-    refine (writes_loop0 (xs := t.all.val) strB ?_ ?_ o1).mono fun o2 h2 => by rw [h2, h1, List.append_assoc]; rfl
+    refine (writes_loop0 (xs := t.all.val) (strB H) ?_ ?_ o1).mono fun o2 h2 => by rw [h2, h1, List.append_assoc]; rfl
     · intro o i hi
       refine rgo_if (fun _ => rgo (index_eq _ i hi) ?_) (fun h => absurd ((lt_len _ i).2 hi) h)
-      obtain ⟨s, hs⟩ := ht.strs _ (List.getElem_mem hi)
-      rw [hs]
-      refine Ret.bind (p := fun w => ∃ x : alloc.vec.Vec U8, w = save.View.Str x ∧ x.val = utf8 s) ((ret_vecOf _).bind fun x hx => ret_ok.2 ⟨x, rfl, hx⟩) ?_
-      rintro _ ⟨x, rfl, hx⟩
+      obtain ⟨x, hx, -⟩ := ht.strs _ (List.getElem_mem hi)
+      refine rgo hx ?_
       refine (usize_writes _ _).bind fun o2 h2 => (string_writes o2 x).bind fun o3 h3 => (ret_succ i).bind fun j hj => ret_ok.2 ⟨o3, j, rfl, hj, ?_⟩
       rw [vlen] at h2
-      rw [h3, h2, hx, List.append_assoc]; rfl
+      rw [h3, h2, strB_eq hx, List.append_assoc]
     · intro o i hi
       exact rgo_if (fun h => absurd ((lt_len _ i).1 h) (by omega)) (fun _ => ret_ok.2 rfl)
   · rw [finish_loop]
@@ -61,33 +67,31 @@ theorem finish_writes (o : alloc.vec.Vec U8) (ht : TOk t) :
     rw [h, h2, cast_us, vlen]
 
 /-- `texts` reads the strings, which end at `e`. -/
-theorem texts_reads (v : alloc.vec.Vec V) (hv : ∀ x ∈ v.val, ∃ s, x = Efc.EF.Val.str s) {s : Slice U8} {i e : Usize} (hat : At s i.val (listB strB v.val))
-    (he : e.val = i.val + (listB strB v.val).length) : Ret (restore.texts constant s i e) (· = some v) := by
+theorem texts_reads (v : alloc.vec.Vec V) (hv : ∀ v' ∈ v.val, ∃ x, H.insp.view v' = .ok (.Str x) ∧ H.const.str x = .ok (some v')) {s : Slice U8} {i e : Usize} (hat : At s i.val (listB (strB H) v.val))
+    (he : e.val = i.val + (listB (strB H) v.val).length) : Ret (restore.texts H.const s i e) (· = some v) := by
   unfold restore.texts
   refine (usize_reads (alloc.vec.Vec.len v)).step (by rw [vlen]; exact hat) ?_
   rintro _ j rfl hj hat
   rw [vlen] at hj
   unfold restore.texts_loop
   refine Ret.bind (reads_vec (forall₂_map _ _) (vlen v) ?_ ?_ hat) ?_
-  · rintro w i x _ hw hx rfl hat
-    obtain ⟨y, rfl⟩ := hv x hx
+  · rintro w i v' _ hw hx rfl hat
+    obtain ⟨y, hy, hback⟩ := hv v' hx
     refine rgo_if (fun _ => rgo_if (fun _ => ?_) (fun h => absurd (len_lt hw) h)) (fun h => absurd rfl h)
-    have hat : At s i.val (num (utf8 y).length ++ vals (utf8 y)) := hat
+    rw [strB_eq hy] at hat ⊢
     have hle := hat.left.le' (num_ne _)
     have hall := hat.le' (by simp [num_ne])
     have hmax : s.val.length ≤ Usize.max := s.property
-    obtain ⟨n, hn⟩ := ret_usize_of (show (utf8 y).length ≤ Usize.max by simp [vals] at hall; omega)
+    obtain ⟨n, hn⟩ := ret_usize_of (show y.val.length ≤ Usize.max by simp [vals] at hall; omega)
     refine (usize_reads n).step (by rw [hn]; exact hat) ?_
     rintro _ j rfl hj hat
     rw [hn] at hj
     refine (bytes_reads hat (by rw [hn]; simp [vals]) (by omega)).bind ?_
     rintro _ ⟨z, k, rfl, hk, hz⟩
-    have hz : z.val = utf8 y := List.map_injective_iff.2 (fun a b h => UScalar.eq_of_val_eq h) hz
-    refine rgo (x := some (Efc.EF.Val.str y)) ?_ ((ret_push _ _).bind fun w' hw' => ret_ok.2 ⟨w', k, rfl, hw', ?_⟩)
-    · have h := Bytes.the_str y
-      simp only [constant]
-      rw [hz]; exact congrArg (fun a => ok (a.map Efc.EF.Val.str)) h
-    · simp only [strB, List.length_append]; omega
+    have hz : z = y := alloc.vec.Vec.ext _ _ <| List.map_injective_iff.2 (fun a b h => UScalar.eq_of_val_eq h) hz
+    subst hz
+    refine rgo hback ((ret_push _ _).bind fun w' hw' => ret_ok.2 ⟨w', k, rfl, hw', ?_⟩)
+    simp only [List.length_append]; omega
   · intro w i hw
     exact rgo_if (fun _ => rgo_if (fun h => absurd h (not_lt_len hw)) (fun _ => ret_ok.2 rfl)) (fun h => absurd rfl h)
   · rintro _ ⟨w, k, rfl, hw, hk⟩
@@ -136,7 +140,7 @@ theorem start_reads {s : Slice U8} {e : Usize} {n : ℕ} (hn : n < 2 ^ 64) (hat 
 /-! ### `save` and `restore` -/
 
 /-- What is written before the strings. -/
-def BodyB (H : Host) (prog : engine.Program V) (now : Option U64) (rec out : ℕ) (e : Eng) : List V → List ℕ → Prop :=
+def BodyB (H : Host V) (prog : engine.Program V) (now : Option U64) (rec out : ℕ) (e : Eng V) : List V → List ℕ → Prop :=
   Just (opt (now.map (·.val))) ⋆ Just (num rec) ⋆ Just (num out) ⋆ EngineB H prog e
 
 theorem hcast_back {i : I64} (h : 0 ≤ i.val) : (IScalar.hcast .U64 i).val ≤ 2 ^ 63 - 1 ∧ UScalar.hcast .I64 (IScalar.hcast .U64 i) = i := by
@@ -147,19 +151,19 @@ theorem hcast_back {i : I64} (h : 0 ≤ i.val) : (IScalar.hcast .U64 i).val ≤ 
   exact ⟨h3, IScalar.eq_of_val_eq (by rw [hcast_val _ h3, h1])⟩
 
 /-- **The state file**: `restore` reads what `write` and `finish` have written of `x`, into the new enforcer `x₀`. -/
-theorem file_round (hf : Bytes.Floats) {x x₀ : enforcer.Enforcer V Row} (hprog : x₀.program = x.program) (hx : EngineFits x.program x.engine x₀.engine)
+theorem file_round (hf : H.Ok) {x x₀ : enforcer.Enforcer V (Row V)} (hprog : x₀.program = x.program) (hx : EngineFits x.program x.engine x₀.engine)
     (hrec : 0 ≤ x.received.val) (hout : 0 ≤ x.output.val) (hnow : ∀ u, x.now = some u → u.val < 2 ^ 63) :
     Ret (do
       let t ← save.Texts.new H.key
-      let (out, t1) ← save.write H.key constant inspect H.row (alloc.vec.Vec.new U8) t x
-      save.finish H.key inspect out t1) fun b =>
-      Ret (restore.restore H.key constant H.row x₀ b.slice) fun r => ∃ e', LikeEngine x.program x.engine x₀.engine e' ∧
+      let (out, t1) ← save.write H.key H.const H.insp H.row (alloc.vec.Vec.new U8) t x
+      save.finish H.key H.insp out t1) fun b =>
+      Ret (restore.restore H.key H.const H.row x₀ b.slice) fun r => ∃ e', LikeEngine x.program x.engine x₀.engine e' ∧
         r = (some (), { x₀ with engine := e', now := x.now, received := x.received, output := x.output, next := x.now.getD 0#u64, react := false }) := by
   have hnew : save.Texts.new H.key = ok { «at» := [], all := alloc.vec.Vec.new V } := by
     unfold save.Texts.new; simp only [coll.Map.new, bind_ok]
   refine rgo hnew ?_
-  have ht : TOk { «at» := [], all := alloc.vec.Vec.new V } := ⟨by intro v p h; simp [look] at h, by simp⟩
-  refine Ret.bind (p := Step (alloc.vec.Vec.new U8) { «at» := [], all := alloc.vec.Vec.new V } (BodyB H x.program x.now (IScalar.hcast .U64 x.received).val (IScalar.hcast .U64 x.output).val x.engine)) ?_ ?_
+  have ht : TOk H { «at» := [], all := alloc.vec.Vec.new V } := ⟨by intro v p h; simp [look] at h, by simp⟩
+  refine Ret.bind (p := Step H (alloc.vec.Vec.new U8) { «at» := [], all := alloc.vec.Vec.new V } (BodyB H x.program x.now (IScalar.hcast .U64 x.received).val (IScalar.hcast .U64 x.output).val x.engine)) ?_ ?_
   · unfold save.write
     refine (opt_writes _ _).bind fun o1 h1 => ?_
     refine rgo rfl ?_
@@ -174,11 +178,11 @@ theorem file_round (hf : Bytes.Floats) {x x₀ : enforcer.Enforcer V Row} (hprog
   have hol : o.val.length = bs.length := by rw [← hbs]; simp [vals]
   rw [hbs, hol, List.append_assoc] at hb
   -- where the parts stand
-  have hbl : b.val.length = bs.length + (listB strB t.all.val).length + 8 := by
+  have hbl : b.val.length = bs.length + (listB (strB H) t.all.val).length + 8 := by
     have := congrArg List.length hb
     simp only [vals, List.length_map, List.length_append, low_length] at this; omega
   have hmax : b.val.length ≤ Usize.max := b.property
-  have h0 : At b.slice 0 (bs ++ (listB strB t.all.val ++ low 8 bs.length)) := by
+  have h0 : At b.slice 0 (bs ++ (listB (strB H) t.all.val ++ low 8 bs.length)) := by
     refine ⟨[], ?_⟩
     rw [List.append_nil, List.drop_zero, ← hb]; rfl
   have h1 := h0.right
@@ -188,7 +192,7 @@ theorem file_round (hf : Bytes.Floats) {x x₀ : enforcer.Enforcer V Row} (hprog
   unfold restore.restore
   refine rgo_if (fun h => absurd (show (Slice.len b.slice).val < 8 from h) (by omega)) fun _ => ?_
   refine (ret_sub_usize (a := Slice.len b.slice) (b := 8#usize) (by simp only [hslen]; show 8 ≤ _; omega)).bind fun e he => ?_
-  have he : e.val = bs.length + (listB strB t.all.val).length := by rw [he, hslen]; show _ - 8 = _; omega
+  have he : e.val = bs.length + (listB (strB H) t.all.val).length := by rw [he, hslen]; show _ - 8 = _; omega
   have h64 : bs.length < 2 ^ 64 := by
     have := (alloc.vec.Vec.len o).hBounds
     have h3 := cast_us (alloc.vec.Vec.len o)
@@ -245,4 +249,4 @@ theorem file_round (hf : Bytes.Floats) {x x₀ : enforcer.Enforcer V Row} (hprog
     refine rgo_if (fun h => absurd h (by simp [hend j hj])) fun _ => rgo rfl (rgo rfl (ret_ok.2 ⟨e', hlk, ?_⟩))
     rw [hr2, ho2]; rfl
 
-end EnfflashVerified.Named.State
+end EnfflashVerified.Gen.State

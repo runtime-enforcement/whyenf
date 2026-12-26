@@ -12,6 +12,8 @@ namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open Paper Efc LoadProof
 
+variable {V : Type} [Vals V]
+
 theorem teTs_append {S : EnfflashCore.Sem V} (M : EFNames V) :
     ∀ (a b : List EF.TE), teTs (S := S) M (a ++ b) = teTs M a ++ teTs M b
   | [], _ => rfl
@@ -40,7 +42,7 @@ theorem evalList_length' {Voc : Vocabulary} {u : Val Voc} :
 
 section
 variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds) (hm : Efc.Check.meaningOk l = true)
 include hok hA hp hk hm
@@ -80,10 +82,11 @@ theorem ex_delay {M : EFNames V} {N : Names Efc.TVar V} (hC : Compat M N) (hN : 
         ∃ wn : ℕ, (winOf ws (M.rel (EF.san h.name))).2 = (wn : ℕ∞) ∧ (wn : ℤ) = hi.minSeconds - lo.minSeconds)
     (htpA : ∀ i ev, ev.e = M.rel "_tp" → (ev ∈ σA.D i ↔ ev ∈ σP.D i))
     (htpP : ∀ i r, r ∈ Mean.rowsAt σP i (M.rel "_tp") → r ∈ Mean.rowsAt (Trace.OS _ Cau Sup hρ hall) i (M.rel "_tp"))
-    (htp : ∀ k, ∀ r ∈ Mean.rowsAt (Trace.OS _ Cau Sup hρ hall) k (M.rel "_tp"), r = [tpv k])
-    (hge : ∀ a' b', [tpv a', tpv b'] ∈ Ext.tablesAt (readback S l prog kinds ws tpv) (Trace.TI _ Cau Sup hρ hall n) t
+    (htp : ∀ k, ∀ r ∈ Mean.rowsAt (Trace.OS _ Cau Sup hρ hall) k (M.rel "_tp"), r = [tpv (Trace.plI _ Cau Sup hρ hall k)])
+    (hge : ∀ a' b', Trace.τI _ Cau Sup hρ hall a' = Trace.τI _ Cau Sup hρ hall b' →
+      [tpv (Trace.plI _ Cau Sup hρ hall a'), tpv (Trace.plI _ Cau Sup hρ hall b')] ∈ Ext.tablesAt (readback S l prog kinds ws tpv) (Trace.TI _ Cau Sup hρ hall n) t
       (M.cmp .ge) → b' ≤ a')
-    {E : Paper.Val S.voc} (hstart : h.marker = true → E (M.var "_start") = some (tpv j))
+    {E : Paper.Val S.voc} (hstart : h.marker = true → E (M.var "_start") = some (tpv (Trace.plI _ Cau Sup hρ hall j)))
     {cb : Efc.Span} {i0 i : Efc.Interval} (hi : i = Enf.setB cb i0) {I : Paper.Interval} (hI : interval i0 = some I)
     (hdl : delayOf i = some (b : Int)) {g : Enf.TF}
     (hokh : Enf.heldOk ctx m ctx.held i g (some h) = true) (hgok : Ok (S := S) N g)
@@ -107,14 +110,14 @@ theorem ex_delay {M : EFNames V} {N : Names Efc.TVar V} (hC : Compat M N) (hN : 
       obtain ⟨w, hTS, ds, hdsf', hev⟩ := held_tab_row hC hσ hex hwf hφ h.marker href hok0 hoksf hAg hR hin hla
         hS hcols hxs hcol0 htpA htpP htp hv' hs
       -- the two splits of the row agree
-      have hl2 : d2.length = (if h.marker then [tpv j'] else []).length := by
+      have hl2 : d2.length = (if h.marker then [tpv (Trace.plI _ Cau Sup hρ hall j')] else []).length := by
         rw [evalList_length' h2]; cases h.marker <;> rfl
       obtain ⟨rfl, hd2⟩ := List.append_inj' hdsf' hl2
       refine ⟨j', by rw [hτ]; exact hle, ?_, ?_, w, hTS, hev⟩
       · rw [hwn] at hhi
         have : t - Trace.τI _ Cau Sup hρ hall j' ≤ wn := by exact_mod_cast hhi
         rw [hτ]; omega
-      · intro hmk
+      · intro hmk hjt
         have hge'' := hge' hmk
         obtain ⟨ds', hds', hrow'⟩ := pred_unord_none (hcmp .ge) hge''
         rw [← rowsAt_ptStr harT] at hrow'
@@ -130,7 +133,7 @@ theorem ex_delay {M : EFNames V} {N : Names Efc.TVar V} (hC : Compat M N) (hN : 
         simp only [teT, Term.evalList, Term.eval, hx, hst, Option.bind_eq_bind, Option.bind_some,
           Option.pure_def, Option.some.injEq] at hds'
         subst hds'
-        exact hge _ _ hrow')
+        exact hge _ _ (by rw [← hτ]; exact hjt) hrow')
   obtain ⟨k, hk, hIk, hψk, -⟩ := hcore
   refine ⟨k, hk, hIk, (hψ SX E k).1 ((Mean.sat_congr φg SX u E k fun x hx => ?_).1 ((hψ SX u k).2 hψk)),
     fun _ _ _ => trivial⟩

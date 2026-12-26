@@ -9,9 +9,11 @@ namespace EnfflashVerified
 open Paper Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Logic Trace
 open EnfflashCore.Ext
 
+variable {V : Type} [Vals V]
+
 section
 variable {R : Type} (S : Sem V) {l : Efc.Core.Loaded}
-  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
 
 /-- `Covered`, where the clauses' triggers need only hold where `Θ` does. -/
 def CoveredUnder (X : Ext.XProgram S.voc) (Cau Sup : Set S.voc.ℰ) {ρ : Paper.Trace S.voc.toSignature}

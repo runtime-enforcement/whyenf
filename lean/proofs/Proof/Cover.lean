@@ -7,6 +7,8 @@ import Proof.RuleBinds
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
+variable {V : Type} [Vals V]
+
 theorem forall₂_flatMap {α β γ δ : Type} {R : α → β → Prop} {Q : γ → δ → Prop} {f : α → List γ} {g : β → List δ} :
     ∀ {l : List α} {l' : List β}, List.Forall₂ R l l' → (∀ a b, R a b → List.Forall₂ Q (f a) (g b)) →
       List.Forall₂ Q (l.flatMap f) (l'.flatMap g)
@@ -67,7 +69,7 @@ theorem mem_sections_items {Voc : Paper.Vocabulary} {P : Paper.Program Voc} {sec
 
 section
 variable {R : Type} (S : Sem V) {l : Efc.Core.Loaded} {prog : engine.Program V}
-  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   (hp : liftProgram l.prog = some prog)
 include hp
 

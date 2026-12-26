@@ -416,7 +416,7 @@ theorem extend_equiv {Voc : Vocabulary} (σ : Str Voc.toSignature) (e : Voc.ℰ)
   exact propext (h.2 σ v j).symm
 
 /-- `acSimplify` on the lets' bodies, checked by `passOk`, keeps the structures they extend. -/
-theorem letsB_ac {m : Bool} {X : Set String} (hvar : VarInj N X) (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b) : ∀ {lets : List (LetDef TVar)} {L : List (LetB S.voc)},
+theorem letsB_ac {m : Bool} {X : Set String} (hvar : VarInj N X) (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b) : ∀ {lets : List (LetDef TVar)} {L : List (LetB S.voc)},
     (∀ d ∈ lets, (∀ x ∈ (F.allVars (F.spec (Efc.erase d.body)) : List String), x ∈ X) ∧
       ∀ x ∈ (F.allVars (F.spec (Efc.erase (acIf m d.body))) : List String), x ∈ X) →
     (∀ d ∈ lets, passOk d.body (acIf m d.body) = true) → letsB (liftN N) lets = some L →
@@ -463,7 +463,7 @@ variable {V : Type} {S : EnfflashCore.Sem V} {N : Names String V}
     variables numbered by name) at every time-point. Lifted lets need numbers of the arity of their columns, and
     the functions in instances' arguments the arities they are applied with. -/
 theorem front_sound {fs m : Bool} {f : TyFormula} (hvar : VarInj N {x | x ∈ (frontNamesAt fs m f).1})
-    (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b)
+    (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b)
     (hev : EvInj N {e | e ∈ (frontNamesAt fs m f).2}) (hN : DomOk (liftN N))
     {lf : LFormula TVar} (h : lformulaChecked fs m f = .ok lf) {φ : UFormula S.voc}
     (hφ : formula (liftN N) f = some φ)

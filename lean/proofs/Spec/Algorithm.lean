@@ -4,7 +4,7 @@
   `react` as `μ` and `act` as `ν` outputs only prefixes of infinite traces that satisfy the policy at every time-point.
 
   `Enforces` (`../../trusted/Enforces.lean`), which is the theorem to read, is about the tool and its log. This one
-  is proved too (`enforces_traces`, `Proof/Named/Bytes/Final.lean`) and checked by `../CheckTrusted.lean`. It says more
+  is proved too (`enforces_traces`, `Proof/Named/Tool/Traces.lean`) and checked by `../CheckTrusted.lean`. It says more
   in one respect: `tp` and `ts` are events of the input as the others, with any arguments. It says nothing of an engine that
   stops (`s ≠ .stopped →`), and the loop around the engine is written by hand here.
 -/

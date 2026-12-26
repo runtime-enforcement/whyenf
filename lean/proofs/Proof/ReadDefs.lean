@@ -8,6 +8,8 @@ namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open Efc.Core (Loaded)
 
+variable {V : Type} [Vals V]
+
 /-! ### Lists -/
 
 theorem filterMap_getElem? {α β : Type} (f : α → Option β) : ∀ (l : List α), (∀ x ∈ l, (f x).isSome) →

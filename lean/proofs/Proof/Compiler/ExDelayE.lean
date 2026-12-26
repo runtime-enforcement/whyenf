@@ -10,6 +10,8 @@ import Proof.Compiler.HeldSem
 namespace EnfflashVerified
 open Paper Efc LoadProof
 
+variable {V : Type} [Vals V]
+
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 theorem cols_eq {sf : Load.St} (hAg : Agree M sf) :

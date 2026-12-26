@@ -11,6 +11,7 @@ import Efc.Export
 import Proof.ArityOf
 import Proof.TextFront
 import Proof.LiftExists
+import Proof.Named.OfVal
 
 namespace EnfflashVerified.Nonvacuous
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
@@ -98,7 +99,7 @@ noncomputable def fnV (f : String) : List V → V
 
 /-- A meaning: comparisons (of integers; equality on all values), `usub` and `not` are the usual
     ones; aggregations have no result, and the other functions are `0`. -/
-noncomputable def std : Interp where
+noncomputable def std : Interp V where
   fn := fnV
   agg _ _ := ∅
   cmp := cmpV
@@ -174,14 +175,15 @@ theorem bit_eq_one (p : Prop) : bit p = EF.domToEf (.int 1) ↔ p := by
   · rename_i h; exact ⟨fun _ => h, fun _ => rfl⟩
   · rename_i h; exact ⟨fun e => (by cases e), fun hp => absurd hp h⟩
 
-theorem interpOk_std {sg : Sig} (h : StrictArgs sg) : InterpOk sg std (fun n => EF.domToEf (.int n)) where
+theorem std_ge (a b : ℕ) (hab : std.cmp .ge (EF.domToEf (.int a)) (EF.domToEf (.int b))) : b ≤ a := by
+  rcases hab with hab | ⟨i, j, hi, hj, hab⟩
+  · simp only [EF.domToEf, EF.Val.int.injEq] at hab; omega
+  · simp only [EF.domToEf, EF.Val.int.injEq] at hi hj; omega
+
+theorem interpOk_std {sg : Sig} (h : StrictArgs sg) : InterpOk sg std where
   eq _ _ := Iff.rfl
   cmp op x y := by
-    cases op <;> simp only [std, opFn, fnV, String.reduceEq, if_true, if_false, bit_eq_one]
-  tp a b hab := by
-    rcases hab with hab | ⟨i, j, hi, hj, hab⟩
-    · simp only [EF.domToEf, EF.Val.int.injEq] at hab; omega
-    · simp only [EF.domToEf, EF.Val.int.injEq] at hi hj; omega
+    cases op <;> simp only [std, opFn, fnV, String.reduceEq, if_true, if_false, of_val, bit_eq_one]
   stable := by
     refine ⟨leV, fun _ _ _ => leV_trans, leV_finite, fun g fn hg hs args hl => ?_⟩
     cases args with
@@ -190,7 +192,7 @@ theorem interpOk_std {sg : Sig} (h : StrictArgs sg) : InterpOk sg std (fun n => 
 
 /-- **A strict function without arguments makes `InterpOk` false**, for every meaning. -/
 theorem not_interpOk_of_nullary {sg : Sig} {g : String} {fn : Func} (hg : sg.find? g = some (.func fn))
-    (hs : fn.strict = true) (ha : fn.arity = 0) (I : Interp) (tpv : ℕ → V) : ¬ InterpOk sg I tpv := by
+    (hs : fn.strict = true) (ha : fn.arity = 0) (I : Interp V) : ¬ InterpOk sg I := by
   intro h
   obtain ⟨le, -, -, hst⟩ := h.stable
   obtain ⟨a, hm, -⟩ := hst g fn hg hs [] ha.symm

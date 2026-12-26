@@ -3,14 +3,16 @@
   vocabulary of `trusted/Enforces.lean` with one over the numbers of a semantics `S`; related formulas
   hold alike on structures with the same events up to the numbering `Q` (`rf_sat`).
 -/
-import Spec.Algorithm
+import Spec.Alg
 import Spec.Final
 
-namespace EnfflashVerified.Named
-open Paper Aeneas Aeneas.Std EnfflashCore
+namespace EnfflashVerified.Gen
+open Named Paper Aeneas Aeneas.Std EnfflashCore
 open Classical
 
-variable {M : Meaning} {E : Finset (String × ℕ)} {S : Sem V}
+variable {V : Type} [Vals V]
+
+variable {M : Meaning V} {E : Finset (String × ℕ)} {S : Sem V}
 
 /-- A structure of the named vocabulary has the event `n(args)` at `i`. -/
 def HasA (T : Str (voc M E).toSignature) (i : ℕ) (n : String) (args : List V) : Prop :=
@@ -316,4 +318,4 @@ theorem rf_sat {φ : UFormula (voc M E)} {φ' : UFormula S.voc} (h : RF Q φ φ'
     intro T U hS v w hv i
     exact agg_iff hys hgs hω h (rf_fv h1) (fun v w hv => ih hS v w hv i) hv
 
-end EnfflashVerified.Named
+end EnfflashVerified.Gen

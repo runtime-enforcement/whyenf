@@ -10,6 +10,8 @@ import Proof.Compiler.Defs
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std
 
+variable {V : Type} [Vals V]
+
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 /-- **A let's trigger gives its definition's formula.** -/

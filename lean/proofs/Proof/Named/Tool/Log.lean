@@ -2,28 +2,30 @@
   **The input trace of a log** (`logTrace`): the entries that are not `tick()` alone, at their times. `cnt inp n` of
   them are among the first `n` entries.
 -/
-import Spec.Algorithm
+import Spec.Alg
 import Proof.Named.Tool.Names
 
-namespace EnfflashVerified.Named
-open Paper Aeneas Aeneas.Std enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen
+open Named Paper Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
 
-theorem timeAt_zero (inp : ℕ → Entry) : timeAt inp 0 = (inp 0).ts := by simp [timeAt]
+variable {V : Type} [Vals V]
 
-theorem timeAt_succ (inp : ℕ → Entry) (n : ℕ) : timeAt inp (n + 1) = max (timeAt inp n) (inp (n + 1)).ts := by
+theorem timeAt_zero (inp : ℕ → (Entry V)) : timeAt inp 0 = (inp 0).ts := by simp [timeAt]
+
+theorem timeAt_succ (inp : ℕ → (Entry V)) (n : ℕ) : timeAt inp (n + 1) = max (timeAt inp n) (inp (n + 1)).ts := by
   unfold timeAt
   rw [Finset.range_add_one (n := n + 1), Finset.sup_insert, sup_comm]
 
-theorem timeAt_mono (inp : ℕ → Entry) : Monotone (timeAt inp) :=
+theorem timeAt_mono (inp : ℕ → (Entry V)) : Monotone (timeAt inp) :=
   monotone_nat_of_le_succ fun n => by rw [timeAt_succ]; exact le_max_left _ _
 
 /-- The number of entries among the first `n` that are not `tick()` alone. -/
-noncomputable def cnt (inp : ℕ → Entry) (n : ℕ) : ℕ := Nat.count (fun n => ¬ (inp n).isTick) n
+noncomputable def cnt (inp : ℕ → (Entry V)) (n : ℕ) : ℕ := Nat.count (fun n => ¬ (inp n).isTick) n
 /-- The place of the `j`-th of them. -/
-noncomputable def place (inp : ℕ → Entry) (j : ℕ) : ℕ := Nat.nth (fun n => ¬ (inp n).isTick) j
+noncomputable def place (inp : ℕ → (Entry V)) (j : ℕ) : ℕ := Nat.nth (fun n => ¬ (inp n).isTick) j
 
-variable {inp : ℕ → Entry}
+variable {inp : ℕ → (Entry V)}
 
 theorem cnt_zero : cnt inp 0 = 0 := Nat.count_zero _
 theorem cnt_tick {n : ℕ} (h : (inp n).isTick) : cnt inp (n + 1) = cnt inp n := by
@@ -47,9 +49,9 @@ theorem place_mono : StrictMono (place inp) := Nat.nth_strictMono (events_infini
 theorem place_ev (j : ℕ) : ¬ (inp (place inp j)).isTick := Nat.nth_mem_of_infinite (events_infinite hinp) j
 end
 
-variable (M : Meaning) (E : Finset (String × ℕ)) (sg : Efc.Sig)
+variable (M : Meaning V) (E : Finset (String × ℕ)) (sg : Efc.Sig)
 
-theorem dbAt_finite (inp : ℕ → Entry) (n : ℕ) : (dbAt M E sg inp n).Finite := by
+theorem dbAt_finite (inp : ℕ → (Entry V)) (n : ℕ) : (dbAt M E sg inp n).Finite := by
   have hinj : Function.Injective fun ev : Event (voc M E).toSignature => (ev.e.1.1, ev.args) := by
     intro a b h
     simp only [Prod.mk.injEq] at h
@@ -64,12 +66,12 @@ theorem dbAt_finite (inp : ℕ → Entry) (n : ℕ) : (dbAt M E sg inp n).Finite
     simp only [Prod.mk.injEq] at h
     exact hinj (Prod.ext (utf8_inj h.1) h.2)
   have h2 : {ev : Event (voc M E).toSignature | (ev.e.1.1, ev.args) ∈
-      [("tp", [(.int n : V)]), ("ts", [.int (timeAt inp n)])]}.Finite :=
+      [("tp", [(Vals.of (.int n) : V)]), ("ts", [Vals.of (.int (timeAt inp n))])]}.Finite :=
     Set.Finite.preimage (hinj.injOn) (List.finite_toSet _)
   exact (h1.union h2).subset fun ev h => h.2
 
 /-- The input trace of a log. -/
-noncomputable def logTrace (inp : ℕ → Entry) (hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) :
+noncomputable def logTrace (inp : ℕ → (Entry V)) (hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) :
     Trace (voc M E).toSignature where
   seq := .inf fun j => (timeAt inp (place inp j), dbAt M E sg inp (place inp j))
   finite := by
@@ -91,4 +93,4 @@ theorem log_length : (logTrace M E sg inp hinp).length = ⊤ := rfl
 theorem log_τ (j : ℕ) : (logTrace M E sg inp hinp).τ j = timeAt inp (place inp j) := rfl
 theorem log_D (j : ℕ) : (logTrace M E sg inp hinp).D j = dbAt M E sg inp (place inp j) := rfl
 
-end EnfflashVerified.Named
+end EnfflashVerified.Gen

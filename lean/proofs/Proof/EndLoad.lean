@@ -17,22 +17,18 @@ open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.
   Logic LoadProof Front
 open EnfflashCore.Ext
 
-/-- **Constants equal for `Dom.beq` have one value**, if floats with the same bits are equal
-    (Lean's `Float` is opaque: this is an assumption on its model). -/
-theorem domOk_namesOf (M : EFNames V) {ops : List Core.Operator} (hfloat : ∀ a b : Float, a.toBits = b.toBits → a = b) :
-    DomOk (namesOf M ops) := by
-  intro a b h
-  show M.val (EF.domToEf a) = M.val (EF.domToEf b)
-  cases a <;> cases b <;> simp [Efc.Dom.beq] at h
-  · subst h; rfl
-  · subst h; rfl
-  · rw [hfloat _ _ h]
+variable {V : Type} [Vals V]
+
+/-- **Constants equal for `Dom.beq` have one value.** -/
+theorem domOk_namesOf (M : EFNames V) {ops : List Core.Operator}
+    (hfloat : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → (strNames M ops).dom a = (strNames M ops).dom b) :
+    DomOk (namesOf M ops) := hfloat
 
 theorem liftN_strNames (M : EFNames V) {ops : List Core.Operator} : liftN (strNames M ops) = namesOf M ops := rfl
 
 section main
 variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.Loaded}
-  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+  {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
 
 variable (hok : Efc.Check.ok l = true) (hA : AggArity S l)
   (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
@@ -49,7 +45,7 @@ include hok hA hp hk hflow hstab hι hcs
     compression drops come from their clause. -/
 theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
     {N : Names String V} {fs mo : Bool} {f0 : Efc.TyFormula} {tnf : Efc.Enf.TNFormula}
-    (hvar : Front.VarInj N {x | x ∈ (Efc.frontNamesAt fs mo f0).1}) (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b)
+    (hvar : Front.VarInj N {x | x ∈ (Efc.frontNamesAt fs mo f0).1}) (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b)
     (hev : EvInj N {e | e ∈ (Efc.frontNamesAt fs mo f0).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)})
     {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked fs mo f0 = .ok lf)
     {sg : Efc.Sig} {py : Option String} {tnf' : Efc.Enf.TNFormula} {pg : Efc.EF.Program}
@@ -114,7 +110,7 @@ theorem readback_sound_loaded (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trac
         (∀ x ∈ tnf'.letNames, (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ) ∧
         Reord M sf.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) ∧
         (∀ r ∈ pg.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger)) ∧
-        (TpUsed tnf' → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv i]) ∧
+        (TpUsed tnf' → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv (plI (readback S l prog kinds ws tpv) Cau Sup hρ hall i)]) ∧
         (∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
           ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
             (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i)) ∧

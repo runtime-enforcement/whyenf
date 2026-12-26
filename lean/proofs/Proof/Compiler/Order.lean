@@ -9,6 +9,8 @@ import Proof.Compiler.LoadSem
 namespace EnfflashVerified
 open Paper Efc LoadProof
 
+variable {V : Type} [Vals V]
+
 variable {α β : Type}
 
 theorem mapM_some_of {f : α → Option β} : ∀ {l : List α} {l' : List β},
@@ -118,7 +120,7 @@ theorem forall2_ordFn [Inhabited α] [Inhabited β] {R : α → β → Prop} {or
 variable {S : EnfflashCore.Sem V}
 
 /-- Only to state `ordFn` on values: a valid order never takes the default. -/
-instance : Inhabited V := ⟨.bool false⟩
+instance : Inhabited V := ⟨Vals.of (.bool false)⟩
 instance : Inhabited (Paper.Term S.voc) := ⟨.const (default : V)⟩
 
 /-- The structure `σC` is `σP` with the arguments of each relation in the order of its

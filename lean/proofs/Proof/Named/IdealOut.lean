@@ -4,11 +4,13 @@
 -/
 import Proof.Named.Ideal
 
-namespace EnfflashVerified.Named.OnLoaded
-open Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.OnLoaded
+open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+
+variable {V : Type} [Vals V]
 
 section
-variable {M : Meaning} {E : Finset (String × ℕ)} {sg : Efc.Sig} {l : Efc.Core.Loaded} {S : Sem V}
+variable {M : Meaning V} {E : Finset (String × ℕ)} {sg : Efc.Sig} {l : Efc.Core.Loaded} {S : Sem V}
 
 theorem event_ext {ev ev' : Event (voc M E).toSignature} (h : ev.e.1.1 = ev'.e.1.1) (ha : ev.args = ev'.args) : ev = ev' := by
   refine Event.ext (Subtype.ext (Prod.ext h ?_)) ha
@@ -175,7 +177,7 @@ theorem proLoop_ideal : ∀ (ts : List ℕ) (xs : Ext.XState S.voc) (σ : Trace 
   | [], xs, σ, σN, stN, h, hr, _ => by cases hr; exact ⟨σ, rfl, h⟩
   | t :: ts, xs, σ, σN, stN, h, hr, hs => by
     have hlen := h.len
-    cases hnu : Ext.nu X xs σN.len t (fixedEvents X σN.len) with
+    cases hnu : Ext.nu X xs σN.len t (fixedEvents X (true, σN.len, t)) with
     | none =>
       simp only [proLoop, EnfflashVerified.enforcer, hnu] at hr
       rw [num_none X Cau Sup ts σN stN hr] at hs; cases hs
@@ -216,7 +218,7 @@ theorem iter_ideal {ρ : Trace (voc M E).toSignature} {ρN : Trace S.voc.toSigna
   rw [iter_eq] at hr ⊢
   rw [hrg, hτ] at hr
   obtain ⟨st1, hm, hr⟩ := Option.bind_eq_some_iff.1 hr
-  cases hmu : Ext.mu X xs σN.len (ρ.τ i) (Event.raw '' ρN.D i ∪ fixedEvents X σN.len) with
+  cases hmu : Ext.mu X xs σN.len (ρ.τ i) (Event.raw '' ρN.D i ∪ fixedEvents X (false, σN.len, (ρ.τ i))) with
   | none =>
     simp only [mu1, EnfflashVerified.enforcer, hmu] at hm
     obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.1 hm
@@ -335,4 +337,4 @@ theorem ideal_out (X : Ext.XProgram S.voc) (Cau Sup : Set U32)
 
 end
 
-end EnfflashVerified.Named.OnLoaded
+end EnfflashVerified.Gen.OnLoaded

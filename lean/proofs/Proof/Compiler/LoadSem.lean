@@ -11,6 +11,8 @@ import Proof.Meaning
 namespace EnfflashVerified
 open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
 
+variable {V : Type} [Vals V]
+
 variable {S : Sem V}
 
 /-- The names of `M` are the numbers of the state `sf`. -/
@@ -19,7 +21,7 @@ structure Agree (M : EFNames V) (sf : Load.St) : Prop where
   var : ∀ x k, sf.vars.find x = some k → u32 k = some (M.var x)
   fn : ∀ f i, sf.calls.findIdx? (· == f) = some i → u32 i = some (M.fn f)
   cmp : ∀ op p, CmpIs sf op p → u32 p = some (M.cmp op)
-  val : ∀ c, M.val c = c
+  val : ∀ c, M.val c = Vals.of c
 
 /-- The arguments in the order of the columns `o`. -/
 def ordFn {α : Type} [Inhabited α] (o : Option (List Nat)) (args : List α) : List α :=

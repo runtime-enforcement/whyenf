@@ -8,9 +8,11 @@ import Proof.Named.Ideal
 import Proof.AlgRun
 import Proof.Basics
 
-namespace EnfflashVerified.Named.OnLoaded
-open Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.OnLoaded
+open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
+
+variable {V : Type} [Vals V]
 
 /-! ### Algorithm 1 is defined on an infinite trace while its traces stay finite and ordered -/
 
@@ -90,7 +92,7 @@ theorem value?_ok {α : Type} {m : Result α} {a : α} (h : m = .ok a) : value? 
 theorem value?_none {α : Type} {m : Result α} (h : ¬ ∃ a, m = .ok a) : value? m = none := by
   unfold value?; rw [dif_neg h]
 
-theorem rowlike_host (H : Host) : Rowlike H.row (fun v : Row => v.val) where
+theorem rowlike_host (H : Host V) : Rowlike H.row (fun v : (Row V) => v.val) where
   rows r := ⟨r.deref, rfl, deref_val r⟩
   inj a b h := alloc.vec.Vec.ext a b h
   make v := ⟨v, rfl, rfl⟩
@@ -98,7 +100,7 @@ theorem rowlike_host (H : Host) : Rowlike H.row (fun v : Row => v.val) where
 /-! ### The events the engine gets -/
 
 section
-variable (M : Meaning) (E : Finset (String × ℕ)) (H : Host) (sg : Efc.Sig) (l : Efc.Core.Loaded)
+variable (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig) (l : Efc.Core.Loaded)
 
 theorem number_iff (hnd : l.names.Nodup) (p : U32) (n : String) :
     EnfflashVerified.number l n = some p ↔ l.names[p.val]? = some n := by
@@ -126,7 +128,7 @@ theorem mem_known (hnd : l.names.Nodup) (evs : List (Event (voc M E).toSignature
 
 /-- The rows as the driver loop makes them (`rows`). -/
 theorem mapM_rows : ∀ xs : List (U32 × List V),
-    (xs.mapM fun x : U32 × List V => do let row ← vecOf x.2; .ok (x.1, row) : Result (List (U32 × Row))) = EnfflashVerified.rows H.row xs
+    (xs.mapM fun x : U32 × List V => do let row ← vecOf x.2; .ok (x.1, row) : Result (List (U32 × (Row V)))) = EnfflashVerified.rows H.row xs
   | [] => rfl
   | x :: xs => by
     rw [List.mapM_cons, mapM_rows xs, EnfflashVerified.rows]
@@ -147,23 +149,23 @@ theorem len_empty {Sig : Signature} : (Trace.empty : Trace Sig).len = 0 := by
 /-! ### The engine follows the ideal enforcer -/
 
 section
-variable (M : Meaning) (E : Finset (String × ℕ)) (H : Host) (sg : Efc.Sig) (l : Efc.Core.Loaded)
+variable (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig) (l : Efc.Core.Loaded)
   (ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature))
-  {G : Setup Row V} (hc : G.cells = fun r => r.val)
+  {G : Setup (Row V) V} (hc : G.cells = fun r => r.val)
   (hf : Lawful H.calls H.funs G.S) (hG : Good G) {X : Ext.XProgram G.S.voc} (hX : ProgramIs G X)
   (Cau Sup : Set U32)
   (hCau : ∀ C, REv.InDB (Voc := G.S.voc) C Cau → Legal M E l (Causable M E sg) C)
   (hSup : ∀ C, REv.InDB (Voc := G.S.voc) C Sup → Legal M E l (Suppressable M E sg) C)
-  (hin : ∀ n (xs : List (U32 × List V)) (ev : alloc.vec.Vec (U32 × Row)),
+  (hin : ∀ (n : Ext.Place) (xs : List (U32 × List V)) (ev : alloc.vec.Vec (U32 × (Row V))),
       (∀ x ∈ xs, ∃ m p, l.names[x.1.val]? = some m ∧ sg.find? m = some (.pred p) ∧ p.arity = x.2.length) →
-      ev.val.map (fun y => (y.1, y.2.val)) = xs ++ EnfflashVerified.outTpEv l n → InputIs G ({x | x ∈ xs} ∪ fixedEvents X n) ev)
+      ev.val.map (fun y => (y.1, y.2.val)) = xs ++ EnfflashVerified.outTpEv l n.2.1 → InputIs G ({x | x ∈ xs} ∪ fixedEvents X n) ev)
   (hnd : l.names.Nodup)
   (hord : ∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D)
 
 include H hin hnd in
-theorem input_ret (n : ℕ) (evs : List (Event (voc M E).toSignature))
+theorem input_ret (n : Ext.Place) (evs : List (Event (voc M E).toSignature))
     (hevs : ∀ ev ∈ evs, ∃ p, sg.find? ev.e.1.1 = some (.pred p) ∧ p.arity = ev.e.1.2) :
-    Ret (input M E l n evs) fun ev => InputIs G ({x | ∃ e ∈ evs, Is M E l e x} ∪ fixedEvents X n) ev := by
+    Ret (input M E l n.2.1 evs) fun ev => InputIs G ({x | ∃ e ∈ evs, Is M E l e x} ∪ fixedEvents X n) ev := by
   unfold input
   simp only [mapM_rows H]
   refine (ret_rows (rowlike_host H) _).bind fun rs hrs => (ret_vecOf rs).mono fun v hv => ?_
@@ -200,7 +202,7 @@ theorem enLoop_stopped : ∀ (ts : List ℕ) (σ : Trace (voc M E).toSignature),
 
 include hc hf hG hX hCau hSup hin hnd hord in
 /-- **One `react` is one `μ` step**, or the engine stops. -/
-theorem mu_sim {t₀ τ now : ℕ} {e : engine.Engine V Row} {xs : Ext.XState G.S.voc} {σ : Trace (voc M E).toSignature}
+theorem mu_sim {t₀ τ now : ℕ} {e : engine.Engine V (Row V)} {xs : Ext.XState G.S.voc} {σ : Trace (voc M E).toSignature}
     {D : DB (voc M E).toSignature} (hD : D.Finite)
     (hDs : ∀ ev ∈ D, ∃ p, sg.find? ev.e.1.1 = some (.pred p) ∧ p.arity = ev.e.1.2)
     (hst : StateIs G t₀ τ σ.len xs e) (ht : t₀ ≤ now) (hτ : τ ≤ now)
@@ -213,12 +215,12 @@ theorem mu_sim {t₀ τ now : ℕ} {e : engine.Engine V Row} {xs : Ext.XState G.
         StateIs G now now (σ.len + 1) s' e' := by
   have hR : Rowlike H.row G.cells := hc ▸ rowlike_host H
   have hreact : Ret (react M E H l G.prog e σ.len now (ord σ.len D)) fun e' => ∃ s' C N,
-      Ext.mu X xs σ.len now (numD M E l D ∪ fixedEvents X σ.len) = some (s', C, N) ∧
+      Ext.mu X xs σ.len now (numD M E l D ∪ fixedEvents X (false, σ.len, now)) = some (s', C, N) ∧
       StateIs G now now (σ.len + 1) s' e' ∧ evSet G.cells e'.caused.val = C ∧
       evSet G.cells e'.suppressed.val = N := by
     unfold react
     refine (ret_u64Of now).bind fun nowU hnow => ?_
-    refine (input_ret M E H sg l hin hnd σ.len (ord σ.len D)
+    refine (input_ret M E H sg l hin hnd (false, σ.len, now) (ord σ.len D)
       (fun ev hev => hDs ev ((hord _ D hD ev).1 hev))).bind fun evs hevs => ?_
     have hset : {x | ∃ ev ∈ ord σ.len D, Is M E l ev x} = numD M E l D := by
       ext x
@@ -252,7 +254,7 @@ theorem mu_sim {t₀ τ now : ℕ} {e : engine.Engine V Row} {xs : Ext.XState G.
 
 include hc hf hG hX hCau hin hnd in
 /-- **One `act` is one `ν` step**, or the engine stops. -/
-theorem nu_sim {t₀ τ t : ℕ} {e : engine.Engine V Row} {xs : Ext.XState G.S.voc} {σ : Trace (voc M E).toSignature}
+theorem nu_sim {t₀ τ t : ℕ} {e : engine.Engine V (Row V)} {xs : Ext.XState G.S.voc} {σ : Trace (voc M E).toSignature}
     (hst : StateIs G t₀ τ σ.len xs e) (ht : t₀ ≤ t) (hτ : τ ≤ t)
     (hg : ((ideal M E sg l X Cau Sup).ν (some xs) σ t).1.isSome) :
     (enforcer M E H sg l ord).ν (.running G.prog e) σ t = (.stopped, none) ∨
@@ -263,13 +265,13 @@ theorem nu_sim {t₀ τ t : ℕ} {e : engine.Engine V Row} {xs : Ext.XState G.S.
       StateIs G (t + 1) t (σ.len + 1) s' e') := by
   have hR : Rowlike H.row G.cells := hc ▸ rowlike_host H
   have hact : Ret (act M E H l G.prog e σ.len t) fun y =>
-      (y.1 = false ∧ Ext.nu X xs σ.len t (fixedEvents X σ.len) = some (xs, none) ∧
+      (y.1 = false ∧ Ext.nu X xs σ.len t (fixedEvents X (true, σ.len, t)) = some (xs, none) ∧
         ∃ τ' ≤ t, StateIs G (t + 1) τ' σ.len xs y.2) ∨
-      (y.1 = true ∧ ∃ s' C N, Ext.nu X xs σ.len t (fixedEvents X σ.len) = some (s', some (C, N)) ∧
+      (y.1 = true ∧ ∃ s' C N, Ext.nu X xs σ.len t (fixedEvents X (true, σ.len, t)) = some (s', some (C, N)) ∧
         StateIs G (t + 1) t (σ.len + 1) s' y.2 ∧ evSet G.cells y.2.caused.val = C) := by
     unfold act
     refine (ret_u64Of t).bind fun nowU hnow => ?_
-    refine (input_ret M E H sg l hin hnd σ.len [] (by simp)).bind fun evs hevs => ?_
+    refine (input_ret M E H sg l hin hnd (true, σ.len, t) [] (by simp)).bind fun evs hevs => ?_
     have he : {x | ∃ e ∈ ([] : List (Event (voc M E).toSignature)), Is M E l e x} = (∅ : Set (U32 × List V)) := by
       ext; simp
     rw [he, Set.empty_union] at hevs
@@ -331,7 +333,7 @@ theorem good_cons {ts : List ℕ} {s} {σ : Trace (voc M E).toSignature} {t : �
   · rfl
 
 include hc hf hG hX hCau hin hnd in
-theorem loop_sim : ∀ (m a : ℕ) (e : engine.Engine V Row) (xs : Ext.XState G.S.voc) (σ : Trace (voc M E).toSignature)
+theorem loop_sim : ∀ (m a : ℕ) (e : engine.Engine V (Row V)) (xs : Ext.XState G.S.voc) (σ : Trace (voc M E).toSignature)
     (t₀ τ : ℕ), StateIs G t₀ τ σ.len xs e → t₀ ≤ a → τ ≤ a →
     GoodS ((ideal M E sg l X Cau Sup).proLoop (List.range' a m) (some xs, σ)) →
     ∃ s σ', (enforcer M E H sg l ord).proLoop (List.range' a m) (.running G.prog e, σ) = some (s, σ') ∧
@@ -369,7 +371,7 @@ theorem loop_sim : ∀ (m a : ℕ) (e : engine.Engine V Row) (xs : Ext.XState G.
           · refine .inr ⟨e2, xs2, t2, τ2, h2a, ?_, h2c, by omega, by omega⟩
             simp only [proLoop, hid]; rw [hs]; exact h2b
 
-theorem iter_stop {ρ : Trace (voc M E).toSignature} (hρ : ρ.length = ⊤) {k : ℕ} {s : State} {σ : Trace (voc M E).toSignature}
+theorem iter_stop {ρ : Trace (voc M E).toSignature} (hρ : ρ.length = ⊤) {k : ℕ} {s : State V} {σ : Trace (voc M E).toSignature}
     (hμ : (enforcer M E H sg l ord).μ s σ (ρ.τ k) (ρ.D k) = (.stopped, visible M E l _ ∅, visible M E l _ ∅))
     (h1 : ∃ L, σ.seq = .fin L) (h3 : ∀ τ' ∈ σ.lastTs?, τ' ≤ ρ.τ k) :
     ∃ σ', (enforcer M E H sg l ord).iter ρ k (s, σ) = some (.stopped, σ') := by
@@ -454,4 +456,4 @@ theorem engine_ideal (hnew : Ret (create H l) fun r => r.1 = G.prog ∧ StateIs 
 
 end
 
-end EnfflashVerified.Named.OnLoaded
+end EnfflashVerified.Gen.OnLoaded

@@ -124,14 +124,6 @@ end
 
 /-! ### The first pass -/
 
-/-- Constants equal for `Dom.beq` are equal, if floats with the same bits are. -/
-theorem dom_beq_eq (hfl : ∀ a b : Float, a.toBits = b.toBits → a = b) {a b : Efc.Dom} (h : Efc.Dom.beq a b = true) :
-    a = b := by
-  cases a <;> cases b <;> simp [Efc.Dom.beq] at h
-  · rw [h]
-  · rw [h]
-  · rw [hfl _ _ h]
-
 variable {N : Names String V}
 
 theorem bodyOk_some {X : Set String} (hinj : ∀ x ∈ X, ∀ y ∈ X, N.var x = N.var y → x = y) {p : TVar → Bool}

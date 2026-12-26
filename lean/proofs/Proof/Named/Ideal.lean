@@ -8,12 +8,14 @@ import Spec.OnLoaded
 import Proof.Named.Rename
 import Proof.AlgRun
 
-namespace EnfflashVerified.Named.OnLoaded
-open Paper Aeneas Aeneas.Std enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.OnLoaded
+open Named Paper Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
 
+variable {V : Type} [Vals V]
+
 section
-variable (M : Meaning) (E : Finset (String × ℕ)) (sg : Efc.Sig) (l : Efc.Core.Loaded)
+variable (M : Meaning V) (E : Finset (String × ℕ)) (sg : Efc.Sig) (l : Efc.Core.Loaded)
 
 /-- The events of `D` that the program has, by number. -/
 def numD (D : DB (voc M E).toSignature) : Set (U32 × List V) := {x | ∃ ev ∈ D, Is M E l ev x}
@@ -27,7 +29,7 @@ noncomputable def ideal {S : Sem V} (X : Ext.XProgram S.voc) (Cau Sup : Set U32)
     match s with
     | none => (none, visible M E l _ ∅, visible M E l _ ∅)
     | some st =>
-      match Ext.mu X st σ.len τ (numD M E l D ∪ fixedEvents X σ.len) with
+      match Ext.mu X st σ.len τ (numD M E l D ∪ fixedEvents X (false, σ.len, τ)) with
       | some (st', C, N) =>
         if REv.InDB C Cau ∧ REv.InDB N Sup then (some st', visible M E l _ C, visible M E l _ N)
         else (none, visible M E l _ ∅, visible M E l _ ∅)
@@ -36,7 +38,7 @@ noncomputable def ideal {S : Sem V} (X : Ext.XProgram S.voc) (Cau Sup : Set U32)
     match s with
     | none => (none, none)
     | some st =>
-      match Ext.nu X st σ.len τ (fixedEvents X σ.len) with
+      match Ext.nu X st σ.len τ (fixedEvents X (true, σ.len, τ)) with
       | some (st', none) => (some st', none)
       | some (st', some (C, _)) => if REv.InDB C Cau then (some st', some (visible M E l _ C)) else (none, none)
       | none => (none, none)
@@ -47,4 +49,4 @@ def IsNum {S : Sem V} (ρ : Trace (voc M E).toSignature) (ρN : Trace S.voc.toSi
 
 end
 
-end EnfflashVerified.Named.OnLoaded
+end EnfflashVerified.Gen.OnLoaded

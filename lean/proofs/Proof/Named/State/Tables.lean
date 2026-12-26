@@ -4,11 +4,13 @@
 import Proof.Named.State.Windows
 import Proof.Named.Engine
 
-namespace EnfflashVerified.Named.State
-open Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
+namespace EnfflashVerified.Gen.State
+open Named Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore
 open Classical
 
-variable {H : Host} {o : alloc.vec.Vec U8} {t : Ts}
+variable {V : Type} [Vals V]
+
+variable {H : Host V} {o : alloc.vec.Vec U8} {t : Ts V}
 
 /-! ### Lists of small things -/
 
@@ -117,7 +119,7 @@ theorem vars_reads (v : alloc.vec.Vec U32) : Gives restore.vars (listB (fun x =>
 
 /-! ### A table -/
 
-abbrev RowTable := table.Table V Row
+abbrev RowTable (V : Type) := table.Table V (Row V)
 
 theorem build_index_only {R V : Type} (K : coll.Key V) (I : coll.Tuple R V) (x : table.Table V R) :
     May (table.Table.build_index K I x) fun y => ∃ ix, y = { x with index := ix } := by
@@ -127,27 +129,27 @@ theorem build_index_only {R V : Type} (K : coll.Key V) (I : coll.Tuple R V) (x :
   exact (may_true _).bind fun _ _ => (may_true _).bind fun _ _ => (may_true _).bind fun ix _ => may_ok.2 ⟨ix, rfl⟩
 
 /-- What a table needs to be written and read. -/
-structure TableFits (x : RowTable) : Prop where
+structure TableFits (x : RowTable V) : Prop where
   rows : ∀ r ∈ x.rows, r.val.length = x.width.val
   window : ∀ w, x.window = some w → WindowFits w x.width.val
 
 /-- The table `x'`, restored in the place of the new table `x₀`, is as good as `x`. -/
-structure LikeTable (x x₀ x' : RowTable) : Prop where
-  ok : ∃ seen, RowsOk (fun r : Row => r.val) x' x.rows seen
+structure LikeTable (x x₀ x' : RowTable V) : Prop where
+  ok : ∃ seen, RowsOk (fun r : (Row V) => r.val) x' x.rows seen
   window : (x.window = none ∧ x'.window = none) ∨ ∃ w w', x.window = some w ∧ x'.window = some w' ∧ LikeWindow w w'
   added : x'.added = x.added
   width : x'.width = x₀.width
   changed : x'.changed = x₀.changed
   journal : x'.journal = x₀.journal
 
-def TableB (H : Host) (x : RowTable) : List V → List ℕ → Prop := fun ts bs => ∀ (x₀ : RowTable) (tsv : alloc.vec.Vec V) (s : Slice U8) (i : Usize),
-  x₀.width.val = x.width.val → tsv.val = ts → At s i.val bs → Ret (restore.table H.key constant H.row s tsv i x₀) fun r =>
-    ∃ (j : Usize) (x' : RowTable), r = (some j, x') ∧ j.val = i.val + bs.length ∧ LikeTable x x₀ x'
+def TableB (H : Host V) (x : RowTable V) : List V → List ℕ → Prop := fun ts bs => ∀ (x₀ : RowTable V) (tsv : alloc.vec.Vec V) (s : Slice U8) (i : Usize),
+  x₀.width.val = x.width.val → tsv.val = ts → At s i.val bs → Ret (restore.table H.key H.const H.row s tsv i x₀) fun r =>
+    ∃ (j : Usize) (x' : RowTable V), r = (some j, x') ∧ j.val = i.val + bs.length ∧ LikeTable x x₀ x'
 
-theorem stale_ret (v : alloc.vec.Vec (table.Feed Row)) :
+theorem stale_ret (v : alloc.vec.Vec (table.Feed (Row V))) :
     Ret (restore.table_loop0 v 0#usize) fun v' => ∀ f ∈ v'.val, f = .Stale := by
   unfold restore.table_loop0
-  refine Ret.loop (fun x : alloc.vec.Vec (table.Feed Row) × Usize => x.1.val.length = v.val.length ∧ x.2.val ≤ v.val.length ∧
+  refine Ret.loop (fun x : alloc.vec.Vec (table.Feed (Row V)) × Usize => x.1.val.length = v.val.length ∧ x.2.val ≤ v.val.length ∧
       ∀ (j : ℕ) f, j < x.2.val → x.1.val[j]? = some f → f = .Stale)
     (fun x => v.val.length - x.2.val) _ ?_ ⟨rfl, by simp, by intro j f h; simp at h⟩
   rintro ⟨a, k⟩ ⟨h1, h2, h3⟩
@@ -169,7 +171,7 @@ theorem stale_ret (v : alloc.vec.Vec (table.Feed Row)) :
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hf
     exact h3 j _ (by omega) (List.getElem?_eq_getElem hj)
 
-theorem feeds_stale {S : Set Row} {l : List (table.Feed Row)} (h : ∀ f ∈ l, f = .Stale) : ∃ seen, FeedsOk S seen l := by
+theorem feeds_stale {S : Set (Row V)} {l : List (table.Feed (Row V))} (h : ∀ f ∈ l, f = .Stale) : ∃ seen, FeedsOk S seen l := by
   induction l with
   | nil => exact ⟨[], .nil⟩
   | cons f l ih =>
@@ -178,28 +180,28 @@ theorem feeds_stale {S : Set Row} {l : List (table.Feed Row)} (h : ∀ f ∈ l, 
     exact ⟨∅ :: seen, .cons trivial hs⟩
 
 /-- The end of `table`: the readers and the index are made anew. -/
-theorem table_end {x x₀ : RowTable} (hx : TableFits x) (hsmall : x.rows.card ≤ Usize.max) (hw : x₀.width.val = x.width.val) (win : Option (window.Window Row))
+theorem table_end {x x₀ : RowTable V} (hx : TableFits x) (hsmall : x.rows.card ≤ Usize.max) (hw : x₀.width.val = x.width.val) (win : Option (window.Window (Row V)))
     (hwin : (x.window = none ∧ win = none) ∨ ∃ w w', x.window = some w ∧ win = some w' ∧ LikeWindow w w')
-    {j : Usize} {n : ℕ} (hj : j.val = n) {k : alloc.vec.Vec (table.Feed Row) → Result (Option Usize × RowTable)}
+    {j : Usize} {n : ℕ} (hj : j.val = n) {k : alloc.vec.Vec (table.Feed (Row V)) → Result (Option Usize × (RowTable V))}
     (hk : ∀ f, k f = do
-      let t1 ← table.Table.build_index H.key H.row { x₀ with rows := x.rows, index := alloc.vec.Vec.new (coll.Buckets V Row), window := win, added := x.added, feeds := f }
+      let t1 ← table.Table.build_index H.key H.row { x₀ with rows := x.rows, index := alloc.vec.Vec.new (coll.Buckets V (Row V)), window := win, added := x.added, feeds := f }
       ok (some j, t1)) :
     Ret (do let f ← restore.table_loop0 x₀.feeds 0#usize; k f) fun r =>
-      ∃ (j : Usize) (x' : RowTable), r = (some j, x') ∧ j.val = n ∧ LikeTable x x₀ x' := by
+      ∃ (j : Usize) (x' : RowTable V), r = (some j, x') ∧ j.val = n ∧ LikeTable x x₀ x' := by
   refine (stale_ret _).bind fun f hf => ?_
   rw [hk]
-  obtain ⟨seen, hs⟩ := feeds_stale (S := (↑x.rows : Set Row)) hf
-  have hok : RowsOk (fun r : Row => r.val) { x₀ with rows := x.rows, index := alloc.vec.Vec.new (coll.Buckets V Row), window := win, added := x.added, feeds := f }
+  obtain ⟨seen, hs⟩ := feeds_stale (S := (↑x.rows : Set (Row V))) hf
+  have hok : RowsOk (fun r : (Row V) => r.val) { x₀ with rows := x.rows, index := alloc.vec.Vec.new (coll.Buckets V (Row V)), window := win, added := x.added, feeds := f }
       x.rows seen := ⟨rfl, fun r hr => by dsimp only; rw [hw]; exact hx.rows r hr, .inl (by simp), hs, hsmall⟩
   refine Ret.bind ((ret_of_spec (build_index_spec H.key H.row (OnLoaded.rowlike_host H).rows _ hok)).and (build_index_only _ _ _)) ?_
   · rintro y ⟨⟨h1, -, -⟩, ix, rfl⟩
     exact ret_ok.2 ⟨j, _, rfl, hj, ⟨⟨seen, h1⟩, hwin, rfl, rfl, rfl, rfl⟩⟩
 
-theorem table_writes (hf : Bytes.Floats) (ht : TOk t) {x : RowTable} (hx : TableFits x) :
-    Ret (save.table H.key inspect H.row o t x) (Step o t (TableB H x)) := by
+theorem table_writes (hf : H.Ok) (ht : TOk H t) {x : RowTable V} (hx : TableFits x) :
+    Ret (save.table H.key H.insp H.row o t x) (Step H o t (TableB H x)) := by
   unfold save.table
   -- the rows fit in a vector, or `rows` has stopped
-  refine Ret.bind (p := fun r => x.rows.card ≤ Usize.max ∧ Step o t (FinB H x.rows) r) ?_ ?_
+  refine Ret.bind (p := fun r => x.rows.card ≤ Usize.max ∧ Step H o t (FinB H x.rows) r) ?_ ?_
   · by_cases hs : x.rows.card ≤ Usize.max
     · exact (rows_writes hf ht _).mono fun r h => ⟨hs, h⟩
     · unfold save.rows coll.Rows.sorted ofList
@@ -208,7 +210,7 @@ theorem table_writes (hf : Bytes.Floats) (ht : TOk t) {x : RowTable} (hx : Table
   rintro ⟨o1, t1⟩ ⟨hsmall, h1⟩
   cases hw : x.window with
   | none =>
-    refine Ret.bind (p := Step o t (FinB H x.rows ⋆ Just [0])) ((push_writes _ _).bind fun o2 h2 => ret_ok.2 (h1.just h2)) ?_
+    refine Ret.bind (p := Step H o t (FinB H x.rows ⋆ Just [0])) ((push_writes _ _).bind fun o2 h2 => ret_ok.2 (h1.just h2)) ?_
     rintro ⟨o2, t2⟩ h2
     refine (usize_writes _ _).bind fun o3 h3 => ret_ok.2 ((h2.just h3).mono ?_)
     rintro ts _ ⟨_, _, rfl, ⟨b1, _, rfl, q1, rfl⟩, rfl⟩ x₀ tsv s i hx₀ rfl hat
@@ -221,7 +223,7 @@ theorem table_writes (hf : Bytes.Floats) (ht : TOk t) {x : RowTable} (hx : Table
     rintro _ j3 rfl hj3
     exact table_end hx hsmall hx₀ none (.inl ⟨hw, rfl⟩) (by simp only [List.length_append, List.length_singleton]; omega) fun f => rfl
   | some w =>
-    refine Ret.bind (p := Step o t ((FinB H x.rows ⋆ Just [1]) ⋆ WindowB H w x.width.val)) ((push_writes _ _).bind fun o2 h2 => ?_) ?_
+    refine Ret.bind (p := Step H o t ((FinB H x.rows ⋆ Just [1]) ⋆ WindowB H w x.width.val)) ((push_writes _ _).bind fun o2 h2 => ?_) ?_
     · have h2 := h1.just h2
       exact (window_writes hf h2.tok (hx.window w hw)).mono fun r h => h2.andThen h
     rintro ⟨o2, t2⟩ h2
@@ -240,18 +242,18 @@ theorem table_writes (hf : Bytes.Floats) (ht : TOk t) {x : RowTable} (hx : Table
 
 /-! ### Plans -/
 
-abbrev Ob := engine.Obligation V Row
+abbrev Ob (V : Type) := engine.Obligation V (Row V)
 
-theorem env_writes (hf : Bytes.Floats) (ht : TOk t) (e : eval.Env V) :
-    Ret (save.env H.key inspect o t e) (Step o t (Read (fun ts s i => restore.env H.key constant s ts i) (· = e))) := by
+theorem env_writes (hf : H.Ok) (ht : TOk H t) (e : eval.Env V) :
+    Ret (save.env H.key H.insp o t e) (Step H o t (Read (fun ts s i => restore.env H.key H.const s ts i) (· = e))) := by
   unfold save.env
   refine (usize_writes _ _).bind fun o1 h1 => ?_
   rw [vlen] at h1
   have hs := Step.start (o' := o1) ht h1
   unfold save.env_loop
-  refine (writes_loop (xs := e.vars.val) (fun x => Just (num x.1.val) ⋆ ValB H.key x.2) ?_ ?_ ht).mono fun r' h => (hs.andThen h).mono ?_
+  refine (writes_loop (xs := e.vars.val) (fun x => Just (num x.1.val) ⋆ ValB H x.2) ?_ ?_ ht).mono fun r' h => (hs.andThen h).mono ?_
   · intro o t i hi ht
-    refine rgo_if (fun _ => rgo (index_eq _ i hi) (rgo rfl ((u32_writes _ _).bind fun o2 h2 => (value_writes hf _ ht _).bind ?_))) (fun h => absurd ((lt_len _ i).2 hi) h)
+    refine rgo_if (fun _ => rgo (index_eq _ i hi) (rgo rfl ((u32_writes _ _).bind fun o2 h2 => (value_writes hf ht _).bind ?_))) (fun h => absurd ((lt_len _ i).2 hi) h)
     rintro ⟨o', t'⟩ h
     exact (ret_succ i).bind fun j hj => ret_ok.2 ⟨o', t', j, rfl, hj, (Step.start ht h2).andThen h⟩
   · intro o t i hi
@@ -276,10 +278,10 @@ theorem env_writes (hf : Bytes.Floats) (ht : TOk t) (e : eval.Env V) :
     simp only [List.length_append]; omega
 
 /-- `restore` accepts the obligation, with these relations and this number of excuses. -/
-def Accepts (rels : List (eval.Relation V Row)) (ex : ℕ) (q : Ob) : Prop :=
+def Accepts (rels : List (eval.Relation V (Row V))) (ex : ℕ) (q : Ob V) : Prop :=
   (∃ x, rels[q.event.val]? = some (.Rows x) ∧ x.width.val = q.row.val.length) ∧ q.excuse.val < ex
 
-theorem width_ret {rels : alloc.vec.Vec (eval.Relation V Row)} {p : U32} {x : RowTable} (h : rels.val[p.val]? = some (.Rows x)) :
+theorem width_ret {rels : alloc.vec.Vec (eval.Relation V (Row V))} {p : U32} {x : RowTable V} (h : rels.val[p.val]? = some (.Rows x)) :
     Ret (restore.width rels (UScalar.cast .Usize p)) (· = some x.width) := by
   obtain ⟨hl, hx⟩ := List.getElem?_eq_some_iff.1 h
   have hp := cast_val p
@@ -289,11 +291,11 @@ theorem width_ret {rels : alloc.vec.Vec (eval.Relation V Row)} {p : U32} {x : Ro
   have : rels.val[(UScalar.cast .Usize p).val] = .Rows x := by simp only [hp]; exact hx
   rw [this]; exact ret_ok.2 rfl
 
-def ObB (H : Host) (q : Ob) : List V → List ℕ → Prop := fun ts bs => ∀ (rels : alloc.vec.Vec (eval.Relation V Row)) (ex : Usize), Accepts rels.val ex.val q →
-  Read (fun ts s i => restore.obligation H.key constant H.row s ts i rels ex) (· = q) ts bs
+def ObB (H : Host V) (q : Ob V) : List V → List ℕ → Prop := fun ts bs => ∀ (rels : alloc.vec.Vec (eval.Relation V (Row V))) (ex : Usize), Accepts rels.val ex.val q →
+  Read (fun ts s i => restore.obligation H.key H.const H.row s ts i rels ex) (· = q) ts bs
 
-theorem obligation_writes (hf : Bytes.Floats) (ht : TOk t) (q : Ob) :
-    Ret (save.obligation H.key inspect H.row o t q) (Step o t (ObB H q)) := by
+theorem obligation_writes (hf : H.Ok) (ht : TOk H t) (q : Ob V) :
+    Ret (save.obligation H.key H.insp H.row o t q) (Step H o t (ObB H q)) := by
   unfold save.obligation
   refine (bool_writes _ _).bind fun o1 h1 => rgo rfl ((u32_writes _ _).bind fun o2 h2 => ?_)
   have s2 := (Step.start ht h1).just h2
@@ -322,10 +324,10 @@ theorem obligation_writes (hf : Bytes.Floats) (ht : TOk t) (q : Ob) :
   exact ret_ok.2 ⟨_, j5, rfl, by simp only [List.length_append]; omega, rfl⟩
 
 /-- The plans of one time. -/
-theorem obligations_reads {os : List Ob} {tsv : alloc.vec.Vec V} {bs : List ℕ} (h : (Just (num os.length) ⋆ Each (ObB H) os) tsv.val bs)
-    (hmax : os.length ≤ Usize.max) {rels : alloc.vec.Vec (eval.Relation V Row)} {ex : Usize} (hacc : ∀ q ∈ os, Accepts rels.val ex.val q)
-    (u : U64) (a : coll.Agenda Ob) {s : Slice U8} {i : Usize} (hat : At s i.val bs) :
-    Ret (restore.obligations H.key constant H.row s tsv i rels ex u a) fun r => ∃ (j : Usize) (a' : coll.Agenda Ob), r = (some j, a') ∧
+theorem obligations_reads {os : List (Ob V)} {tsv : alloc.vec.Vec V} {bs : List ℕ} (h : (Just (num os.length) ⋆ Each (ObB H) os) tsv.val bs)
+    (hmax : os.length ≤ Usize.max) {rels : alloc.vec.Vec (eval.Relation V (Row V))} {ex : Usize} (hacc : ∀ q ∈ os, Accepts rels.val ex.val q)
+    (u : U64) (a : coll.Agenda (Ob V)) {s : Slice U8} {i : Usize} (hat : At s i.val bs) :
+    Ret (restore.obligations H.key H.const H.row s tsv i rels ex u a) fun r => ∃ (j : Usize) (a' : coll.Agenda (Ob V)), r = (some j, a') ∧
       j.val = i.val + bs.length ∧ a' = Function.update a u (a u ++ os) := by
   obtain ⟨_, _, rfl, rfl, bss, rfl, hb⟩ := h
   obtain ⟨n, hn⟩ := ret_usize_of hmax
@@ -346,11 +348,11 @@ theorem obligations_reads {os : List Ob} {tsv : alloc.vec.Vec V} {bs : List ℕ}
     rw [hn] at hj
     simp only [List.length_append]; omega
 
-def AgendaB (H : Host) (a : coll.Agenda Ob) : List V → List ℕ → Prop := fun ts bs => ∀ (rels : alloc.vec.Vec (eval.Relation V Row)) (ex : Usize),
-  (∀ u, ∀ q ∈ a u, Accepts rels.val ex.val q) → Read (fun ts s i => restore.agenda H.key constant H.row s ts i rels ex) (· = a) ts bs
+def AgendaB (H : Host V) (a : coll.Agenda (Ob V)) : List V → List ℕ → Prop := fun ts bs => ∀ (rels : alloc.vec.Vec (eval.Relation V (Row V))) (ex : Usize),
+  (∀ u, ∀ q ∈ a u, Accepts rels.val ex.val q) → Read (fun ts s i => restore.agenda H.key H.const H.row s ts i rels ex) (· = a) ts bs
 
-theorem agenda_writes (hf : Bytes.Floats) (ht : TOk t) (a : coll.Agenda Ob) :
-    Ret (save.agenda H.key inspect H.row o t a) (Step o t (AgendaB H a)) := by
+theorem agenda_writes (hf : H.Ok) (ht : TOk H t) (a : coll.Agenda (Ob V)) :
+    Ret (save.agenda H.key H.insp H.row o t a) (Step H o t (AgendaB H a)) := by
   unfold save.agenda coll.Agenda.times
   refine Ret.bind (ret_listOf (Set.toFinite _)) fun v hv => (usize_writes _ _).bind fun o1 h1 => ?_
   rw [vlen] at h1
@@ -361,7 +363,7 @@ theorem agenda_writes (hf : Bytes.Floats) (ht : TOk t) (a : coll.Agenda Ob) :
   · intro o t i hi ht
     refine rgo_if (fun _ => rgo (index_eq _ i hi) ((number_writes _ _).bind fun o2 h2 => ?_)) (fun h => absurd ((lt_len _ i).2 hi) h)
     generalize v.val[i.val] = u at h2 ⊢
-    refine Ret.bind (p := fun os : Slice Ob => os.val = a u) ?_ fun os hos => (usize_writes _ _).bind fun o3 h3 => ?_
+    refine Ret.bind (p := fun os : Slice (Ob V) => os.val = a u) ?_ fun os hos => (usize_writes _ _).bind fun o3 h3 => ?_
     · unfold coll.Agenda.at
       split
       · exact ret_ok.2 (by simp [Slice.from, Slice.val, Data.ListN.ListN.from_to_inverse])
@@ -370,7 +372,7 @@ theorem agenda_writes (hf : Bytes.Floats) (ht : TOk t) (a : coll.Agenda Ob) :
     rw [hlen] at h3
     have s2 := Step.start ht h2
     have s3 := Step.start (t := t) ht h3
-    refine Ret.bind (p := Step o3 t (Each (ObB H) (a u))) ?_ ?_
+    refine Ret.bind (p := Step H o3 t (Each (ObB H) (a u))) ?_ ?_
     · unfold save.agenda_loop0_loop0
       refine writes_loop (xs := a u) (ObB H) ?_ ?_ ht
       · intro o t j hj ht
@@ -421,4 +423,4 @@ theorem agenda_writes (hf : Bytes.Floats) (ht : TOk t) (a : coll.Agenda Ob) :
       · rfl
       · symm; by_contra hc; exact h ((hv.2 u).2 hc)
 
-end EnfflashVerified.Named.State
+end EnfflashVerified.Gen.State

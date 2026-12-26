@@ -20,6 +20,8 @@ import Proof.Compiler.Ext
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std Front
 
+variable {V : Type} [Vals V]
+
 namespace StaticFacts
 open Efc.StaticCheck (staticOff staticYs ysCand relD)
 
@@ -210,13 +212,13 @@ theorem static_facts {pg : EF.Program} {l : Efc.Core.Loaded} {sf : Load.St} {sg 
 
 /-- **`hevn`**: the event names of the formula that are not lets' are numbered by the loader and
     have no column order, from `eventsOk`, for the numbering `N` of the names of formulas that
-    `strNames (mkNames sf off Ys)` is (`hN`). -/
+    `strNames (mkNames (V := V) sf off Ys)` is (`hN`). -/
 theorem static_events {S : EnfflashCore.Sem V} {sf : Load.St} {lf : Efc.LFormula Efc.TVar} {f0 : Efc.TyFormula}
     {fs : Bool} (hc : StaticCheck.eventsOk sf lf f0 fs = true) {off : String → ℕ} {Ys : List String}
-    {N : Names String V} (hN : ∀ x, N.ev x = (mkNames sf off Ys).rel (EF.san x))
+    {N : Names String V} (hN : ∀ x, N.ev x = (mkNames (V := V) sf off Ys).rel (EF.san x))
     {φ : UFormula S.voc} (hφ : formula (liftN N) f0 = some φ) :
     ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs false f0, N.ev p.1 ≠ e) →
-      ∃ n, (sf.numbers.find n).isSome ∧ sf.orders.find n = none ∧ e = (mkNames sf off Ys).rel n := by
+      ∃ n, (sf.numbers.find n).isSome ∧ sf.orders.find n = none ∧ e = (mkNames (V := V) sf off Ys).rel n := by
   intro e he hne hne'
   obtain ⟨n, hn, rfl⟩ := formula_names f0 hφ e he
   have h := List.all_eq_true.1 hc n hn

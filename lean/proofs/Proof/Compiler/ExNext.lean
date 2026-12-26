@@ -10,6 +10,8 @@ namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open Efc LoadProof
 
+variable {V : Type} [Vals V]
+
 /-- A deferred rule's excuse index, lifted, is the one the loader gave it. -/
 theorem excuse_index {s0 sf : Load.St} {exs : List (List Core.Clause)} {rd : EF.RuleDef} {cr : Core.Rule}
     (h : RuleOf s0 sf exs rd cr) {er : engine.Rule V} (hl : liftRule cr = some er)
@@ -37,7 +39,7 @@ theorem excuse_index {s0 sf : Load.St} {exs : List (List Core.Clause)} {rd : EF.
 
 /-- **A rule without a validation filter is never excused.** -/
 theorem ex_next {R : Type} (S : Sem V) {l : Efc.Core.Loaded} {prog : engine.Program V}
-    {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : ℕ → V}
+    {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
     (hp : liftProgram l.prog = some prog) (h0 : l.prog.excuses[0]? = some [])
     {s0 sf : Load.St} {exs : List (List Core.Clause)} {rd : EF.RuleDef} {cr : Core.Rule}
     (h : RuleOf s0 sf exs rd cr) (hv : rd.validate = none) {er : engine.Rule V} (hl : liftRule cr = some er)

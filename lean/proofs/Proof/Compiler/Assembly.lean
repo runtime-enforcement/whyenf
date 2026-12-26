@@ -9,6 +9,8 @@ import Proof.Compiler.LoadProg
 namespace EnfflashVerified
 open Paper Efc LoadProof Aeneas.Std
 
+variable {V : Type} [Vals V]
+
 /-- **The parameters of a plain let are arguments of the compiler's let, apart from the fresh
     variables.** -/
 theorem snow_params_apart {args : List (Efc.TVar × Option Efc.Ty)} {d : EF.LetDef}

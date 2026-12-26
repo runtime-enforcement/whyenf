@@ -5,9 +5,11 @@
 import Proof.Named.Bytes.Tables
 import Proof.Named.Final
 
-namespace EnfflashVerified.Named
-open Paper Aeneas Aeneas.Std enfflash_core EnfflashCore Efc
+namespace EnfflashVerified.Gen
+open Named Paper Aeneas Aeneas.Std enfflash_core EnfflashCore Efc
 open Bytes (load_encode load_tables small)
+
+variable {V : Type} [Vals V]
 
 /-- What `checked` checks. -/
 theorem checked_ok {sg : Sig} {l : Core.Loaded} {c : Core.Compiled} (h : Encode.checked sg l = .ok c) :
@@ -26,21 +28,21 @@ theorem checked_ok {sg : Sig} {l : Core.Loaded} {c : Core.Compiled} (h : Encode.
   exact ⟨rfl, h1, h2.1.1, h2.1.2, h2.2, decide_eq_true h3.1, decide_eq_true h3.2⟩
 
 /-- The engine started in the state `s`. -/
-noncomputable def startIn (M : Meaning) (E : Finset (String × ℕ)) (H : Host) (sg : Sig) (l : Core.Loaded)
-    (ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature)) (s : State) :
+noncomputable def startIn (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Sig) (l : Core.Loaded)
+    (ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature)) (s : State V) :
     Enforcer (voc M E).toSignature (Causable M E sg) (Suppressable M E sg) :=
-  ⟨State, s, (OnLoaded.enforcer M E H sg l ord).μ, (OnLoaded.enforcer M E H sg l ord).ν⟩
+  ⟨(State V), s, (OnLoaded.enforcer M E H sg l ord).μ, (OnLoaded.enforcer M E H sg l ord).ν⟩
 
 /-- The state that `create` gives. -/
-noncomputable def startOf (r : Result (engine.Program V × engine.Engine V Row)) : State :=
+noncomputable def startOf (r : Result (engine.Program V × engine.Engine V (Row V))) : (State V) :=
   match value? r with
   | some (prog, e) => .running prog e
   | none => .stopped
 
 /-- **The engine loaded from the bytes differs from today's only in how the initial state is computed.** -/
-theorem enforcer_new (M : Meaning) (E : Finset (String × ℕ)) (H : Host) (sg : Sig) (l : Core.Loaded) (ord) :
+theorem enforcer_new (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Sig) (l : Core.Loaded) (ord) :
     enforcer M E H sg (Encode.compiled sg l) ord = startIn M E H sg l ord (startOf (create H (Encode.compiled sg l))) := rfl
-theorem enforcer_old (M : Meaning) (E : Finset (String × ℕ)) (H : Host) (sg : Sig) (l : Core.Loaded) (ord) :
+theorem enforcer_old (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Sig) (l : Core.Loaded) (ord) :
     OnLoaded.enforcer M E H sg l ord = startIn M E H sg l ord (startOf (OnLoaded.create H l)) := rfl
 
 /-- What the checks of an accepted program give here. -/
@@ -88,14 +90,14 @@ theorem compiles_checked {py : Option String} {fs : Bool} {sg : Sig} {f : Formul
     show (do let c ← Encode.checked sg o.l; pure (o, c)) = Except.ok (o, c)
     rw [h3]; rfl
 /-- **The compiler and the engine enforce the policy**, the engine being loaded from the compiler's bytes. -/
-theorem enforces_traces : EnforcesTraces := by
+theorem enforces_traces : EnforcesTraces V := by
   intro py fs sg f c h
   obtain ⟨l, hl, hc⟩ := compiles_checked.1 h
   obtain ⟨rfl, hv, h1, h2, h2', h3, h4⟩ := checked_ok hc
   obtain ⟨hok, hsizes, hcalls⟩ := compiles_checks hl
-  refine ⟨load_tables h1 h2 h2' rfl h4, fun M hM hf => ?_⟩
-  obtain ⟨E, hE, φ, hφ, hcl, num, hnum, hrun⟩ := OnLoaded.enforces py fs sg f l hl M hM hf
-  refine ⟨E, hE, φ, hφ, hcl, ⟨num.fn, num.op⟩, ⟨?_, ?_⟩, fun H hB ord hord ρ hρ hsig => ?_⟩
+  refine ⟨load_tables h1 h2 h2' rfl h4, fun M hM hge hf => ?_⟩
+  obtain ⟨E, hE, φ, hφ, hcl, num, hnum, hrun⟩ := OnLoaded.enforces py fs sg f l hl M hM hge hf
+  refine ⟨E, hE, φ, hφ, hcl, ⟨num.fn, num.op⟩, ⟨?_, ?_⟩, fun H hB hH ord hord ρ hρ hsig => ?_⟩
   · intro k x hk
     simp only [Encode.compiled, List.getElem?_map, Option.map_eq_some_iff] at hk
     obtain ⟨n, hn, rfl⟩ := hk
@@ -116,10 +118,10 @@ theorem enforces_traces : EnforcesTraces := by
       · intro h; exact ⟨_, op, h, rfl, rfl⟩⟩
     have := hrun H hB' ord hord ρ hρ hsig
     have key : ∀ r, r = OnLoaded.create H l → ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧
-        ∀ k, ∃ (s : State) (σ : _), (startIn M E H sg l ord (startOf r)).run ρ k = some (s, σ) ∧ s ≠ .illegal ∧
+        ∀ k, ∃ (s : State V) (σ : _), (startIn M E H sg l ord (startOf r)).run ρ k = some (s, σ) ∧ s ≠ .illegal ∧
           (s ≠ .stopped → ∀ i x, σ.seq.get? i = some x → σ'.seq.get? i = some x) := by
       rintro _ rfl; exact this
-    exact key _ (load_encode hf H rfl hok hsizes hv h3)
+    exact key _ (load_encode H hH.const rfl hok hsizes hv h3)
 
 /-- The columns of an operator in the tables are those of every aggregation that uses it. -/
 theorem op_columns {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {l : Core.Loaded} (h : OnLoaded.Compiles py fs sg f l)
@@ -140,4 +142,4 @@ theorem op_columns {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {l 
   have : Arity.opOf o.l o.l.operators[k] = (args.length, (Check.width o.l.rels p).getD 0 - groups.length) :=
     opArity_some hP (List.mem_filterMap.2 ⟨_, hd, by simp [e]⟩)
   simp only [Encode.compiled, List.getElem?_map, e, Option.map_some, this]
-end EnfflashVerified.Named
+end EnfflashVerified.Gen

@@ -28,6 +28,9 @@ structure TP (Voc : Vocabulary) where
   C : Set (REv Voc)
   N : Set (REv Voc)
 
+/-- Its place in the output. -/
+def TP.at (p : TP Voc) : Place := (p.last, p.len, p.τ)
+
 variable (X : XProgram Voc)
 
 /-- The time-points follow one another from the tables `T` and duties `Ω`, after the time

@@ -13,6 +13,8 @@ import Spec.Lift
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
+variable {V : Type} [Vals V]
+
 variable {R : Type} (S : Sem V)
 
 /-- A non-empty list (conjunctions of guards are not empty in programs that pass the check). -/
@@ -81,7 +83,7 @@ def itemOf (prog : engine.Program V) (kinds : List (eval.Relation V R)) (win : U
 /-- The EF program that the engine runs, for the program `l` of the compiler lifted to
     `prog`, `kinds` and `ws`. -/
 def readback (l : Efc.Core.Loaded) (prog : engine.Program V) (kinds : List (eval.Relation V R))
-    (ws : List (U32 × U64 × Option U64)) (tpv : ℕ → V) : Ext.XProgram S.voc where
+    (ws : List (U32 × U64 × Option U64)) (tpv : Ext.Place → V) : Ext.XProgram S.voc where
   prog := ⟨[], none, [], [],
     (Efc.Check.evalOrder l).filterMap (itemOf S prog kinds (winOf ws)) ++ secItems S 0 prog.sections.val⟩
   excuse it := match it with

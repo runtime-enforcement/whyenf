@@ -6,10 +6,11 @@
 import Proof.Named.IdealHost
 import Spec.Final
 import Spec.Algorithm
+import Proof.Named.Old
 import Proof.Nonvacuous
 
 namespace EnfflashVerified.Named.OnLoaded
-open Paper Aeneas Aeneas.Std EnfflashCore
+open Gen Gen.OnLoaded Paper Aeneas Aeneas.Std EnfflashCore
 open Classical
 
 theorem meaning_exists {sg : Efc.Sig} (h : Nonvacuous.StrictArgs sg) : ∃ M : Meaning, M.Ok sg := by
@@ -17,9 +18,10 @@ theorem meaning_exists {sg : Efc.Sig} (h : Nonvacuous.StrictArgs sg) : ∃ M : M
   refine ⟨⟨fun g => match sg.find? g with | some (.func fn) => fn.arity | _ => 0, Nonvacuous.fnV, fun _ _ _ _ => ∅⟩,
     fun g fn hg => by simp only [hg], fun x y => ?_, fun a b hab => ?_, hI.stable⟩
   · exact (hI.cmp .eq x y).symm.trans (hI.eq x y)
-  · exact hI.tp a b ((hI.cmp .ge _ _).2 hab)
+  · exact Nonvacuous.std_ge a b ((hI.cmp .ge _ _).2 hab)
 
-theorem host_exists (M : Meaning) (l : Efc.Core.Loaded) (num : Numbers) : ∃ H : Host, Ideal.Behaves M H l num := by
+theorem host_exists (M : Meaning) (l : Efc.Core.Loaded) (num : Gen.OnLoaded.Numbers) :
+    ∃ H : Named.Host, Ideal.Behaves M.gen H.gen l num := by
   let Agg (f : U32) (rows out : alloc.vec.Vec Row) : Prop := ∀ X : Multiset (Fin (num.op f.val).1 → V),
     X.map some = ((rows.val.map fun r => toVec (num.op f.val).1 r.val : List _) : Multiset _) →
     ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔

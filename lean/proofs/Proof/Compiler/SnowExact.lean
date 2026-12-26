@@ -9,6 +9,8 @@ import Proof.Compiler.Held
 namespace EnfflashVerified
 open Paper Efc
 
+variable {V : Type} [Vals V]
+
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
   {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ}
 

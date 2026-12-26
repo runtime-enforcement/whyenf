@@ -4,8 +4,10 @@
 -/
 import Proof.Named.Bytes.Load
 
-namespace EnfflashVerified.Named.Bytes
-open Aeneas Aeneas.Std Efc.Bytes enfflash_core Efc
+namespace EnfflashVerified.Gen.Bytes
+open Named Aeneas Aeneas.Std Efc.Bytes enfflash_core Efc
+
+variable {V : Type} [Vals V]
 
 /-! ## Reading them -/
 
@@ -157,4 +159,4 @@ theorem load_tables {c : Core.Compiled}
       | cons h _ ih => simp [h, ih]
     exact ⟨mapEq n1, mapEq (c1.imp fun _ _ h => Prod.ext h.1 h.2), by simpa using mapEq (f := id) t1, o1.flip, rfl,
       mapEq (d1.imp fun _ _ h => Prod.ext h.1 h.2)⟩
-end EnfflashVerified.Named.Bytes
+end EnfflashVerified.Gen.Bytes

@@ -11,6 +11,8 @@ import Proof.Compiler.Snow
 namespace EnfflashVerified
 open Paper Efc
 
+variable {V : Type} [Vals V]
+
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 /-- The shape of a pattern: an event's arguments (`ArgShape`), or a source variable equal to a
