@@ -56,7 +56,9 @@ declared, or an integer beyond 64 bits; a table function that returns no list of
 another width than the policy uses, or a cell of another type than declared. Python's `True` and
 `False` are 1 and 0 where an int is declared, and a whole number that a Python function returns
 is a float where a float is declared, exactly (within 2^53), as in the log. The
-time-points done before the error are printed, and the state file is not written.
+time-points of the entries before the one with the error are printed, and the state file is not written.
+The time-points of an entry (those that the tool inserts before it, then its own) are printed only once
+the whole entry has succeeded: of the entry with the error, nothing is printed.
 
 ## Install
 
@@ -240,8 +242,8 @@ To measure latency, write a line `> text <` between two time-points (as
 after the output of the time-points before it, with `> text E T C S I MS <`. Here E and T
 are the events (without a lone `tick()`) and time-points read since the last marker, C and
 S the events caused and suppressed, I the time-points inserted, and MS the time in
-milliseconds. The proactive steps for the time before an entry run when that entry comes,
-so they count at the next marker.
+milliseconds. The proactive steps for the time before an entry run when that entry comes, and
+are printed with it once it has succeeded, so they count at the next marker.
 
 Run `./enfflash/target/release/enfflash --help` for all options. The OCaml compiler, the old
 engine, its `.ef` programs (some in an older syntax, which `--program` refuses) and the option `-flat` are at the tag

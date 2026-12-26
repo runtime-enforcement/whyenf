@@ -174,7 +174,6 @@ theorem forget_events_spec {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E : U32
       Idle G τ T (fun _ => ∅) e' ∧ evSet G.cells e'.input.val = ∅ ∧
       evSet G.cells e'.caused.val = ∅ ∧ evSet G.cells e'.suppressed.val = ∅ := by
   unfold engine.Engine.forget_events
-  refine Ret.bind (p := fun _ => True) (by cases e.notes <;> exact ret_ok.2 trivial) fun ns _ => ?_
   unfold engine.Engine.forget_events_loop
   simp only [core.mem.replace]
   set ev := e.eventful with hev
@@ -316,7 +315,7 @@ theorem forget_events_spec {τ : ℕ} {T : U32 → Set (ℕ × List V)} {E : U32
   · refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, ?_, fun x hx' => by simpa using h.listed x hx'⟩
     have : (fun q => if q ∈ ev.val.take (0#usize).val then ∅ else E q) = E := by
       funext q; simp
-    rw [this]; exact h.noted ns
+    rw [this]; exact h
 
 /-! ### Preparing the definitions -/
 

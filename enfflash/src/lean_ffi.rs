@@ -8,11 +8,10 @@
 //! (`Efc.loadEfBytes`).
 
 use std::ffi::{c_char, c_void, CString};
-use std::sync::Arc;
-use enfflash_core::enforcer::Enforcer;
-use enfflash_core::load::{self, Code, Constant};
+use enfflash_core::tool::Tool;
+use enfflash_core::load::{self, Code};
 use crate::ast::*;
-use crate::core_engine::{CRow, Operator};
+use crate::core_engine::CRow;
 use crate::functions::{FunTypes, NameMap, PyDecls, PyFun, PyTable, Ty};
 
 type O = *mut c_void;
@@ -25,37 +24,13 @@ extern "C" {
     fn efc_dec(o: O);
 }
 
-/// What a value is, for the state file (trusted: the value that `Constant` makes is seen as made).
-impl enfflash_core::save::Inspect for Value {
-    fn view(&self) -> enfflash_core::save::View {
-        use enfflash_core::save::View;
-        match self {
-            Value::Int(i) => View::Int(*i),
-            Value::Str(s) => View::Str(s.as_bytes().to_vec()),
-            Value::Float(OrderedFloat(f)) => View::Float(f.to_bits()),
-            Value::Bool(b) => View::Bool(*b),
-        }
-    }
-}
-
-impl Constant for Value {
-    fn int(i: i64) -> Self { Value::Int(i) }
-    fn bool(b: bool) -> Self { Value::Bool(b) }
-    fn float(u: u64) -> Option<Self> { Some(Value::Float(OrderedFloat(f64::from_bits(u)))) }
-    fn str(b: &Vec<u8>) -> Option<Self> { std::str::from_utf8(b).ok().map(|s| Value::Str(Arc::from(s))) }
-}
-
 /// What the compiler gives the engine.
 pub struct Compiled {
     /// The verified loop around the engine, with the program.
-    pub enforcer: Enforcer<Value, CRow>,
+    pub enforcer: Tool<CRow>,
     pub names: Vec<Name>,
     /// The functions that the program calls, and their numbers of arguments.
     pub calls: Vec<(Name, usize)>,
-    pub tests: Vec<CmpOp>,
-    pub operators: Vec<Operator>,
-    /// The number of columns that each operator gives.
-    pub widths: Vec<usize>,
     /// The declarations that the Python functions need (`Functions::new`).
     pub python: PyDecls,
     /// The types of the functions (for the errors).
@@ -128,25 +103,12 @@ pub fn load_ef(text: &str, py: Option<&str>, log: bool) -> Res<Compiled> {
 
 fn of_bytes(bytes: Vec<u8>, log: bool) -> Res<Compiled> {
     let [t, p, y, z, w] = blocks(&bytes).ok_or("the result of the compiler cannot be split")?;
-    let t = load::tables(t).ok_or("the tables of the program cannot be read")?;
-    let (prog, engine) = load::program::<Value, CRow>(p)
+    let enforcer = Tool::<CRow>::start(&(p.to_vec(), t.to_vec()), log)
         .ok_or("the program cannot be read: a number of it is too large for the engine")?;
-    let enforcer = Enforcer::new(prog, engine, &t, log);
+    // the driver's own copy of the tables, for the Python functions and the messages
+    let t = load::tables(t).ok_or("the tables of the program cannot be read")?;
     let names = t.names.into_iter().map(name).collect::<Res<Vec<_>>>()?;
     let calls = t.calls.into_iter().map(|(n, k)| Ok((name(n)?, k))).collect::<Res<Vec<_>>>()?;
-    let tests = t.tests.into_iter().map(|c| match c {
-        load::Cmp::Eq => CmpOp::Eq, load::Cmp::Neq => CmpOp::Neq, load::Cmp::Lt => CmpOp::Lt,
-        load::Cmp::Le => CmpOp::Le, load::Cmp::Gt => CmpOp::Gt, load::Cmp::Ge => CmpOp::Ge,
-    }).collect();
-    let widths = t.operators.iter().map(|(_, _, w)| *w).collect();
-    let operators = t.operators.into_iter().map(|(o, _, _)| Ok(match o {
-        load::Operator::Builtin(op) => Operator::Builtin(match op {
-            load::AggOp::Sum => AggOp::Sum, load::AggOp::Avg => AggOp::Avg, load::AggOp::Med => AggOp::Med,
-            load::AggOp::Cnt => AggOp::Cnt, load::AggOp::Min => AggOp::Min, load::AggOp::Max => AggOp::Max,
-            load::AggOp::Std => AggOp::Std,
-        }),
-        load::Operator::Python(n) => Operator::Python(name(n)?),
-    })).collect::<Res<Vec<_>>>()?;
     // the Python block: the whole Python file, the functions (name, parameters, body), the table functions
     // (name, body), the events of the signature (name, number of arguments)
     type Py = (Vec<u8>, Vec<(Vec<u8>, Vec<Vec<u8>>, Vec<u8>)>, Vec<(Vec<u8>, Vec<u8>)>);
@@ -181,5 +143,5 @@ fn of_bytes(bytes: Vec<u8>, log: bool) -> Res<Compiled> {
         None => Ok(Vec::new()),
         Some(b) => Ok(text(b)?.split(", ").map(|x| x.to_string()).collect()),
     }).collect::<Res<Vec<_>>>()).collect::<Res<Vec<_>>>()?;
-    Ok(Compiled { enforcer, names, calls, tests, operators, widths, python, fun_types, event_types, columns, labels })
+    Ok(Compiled { enforcer, names, calls, python, fun_types, event_types, columns, labels })
 }

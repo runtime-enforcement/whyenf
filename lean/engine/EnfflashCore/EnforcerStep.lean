@@ -365,7 +365,10 @@ theorem act_ret {self : enforcer.Enforcer V R} (h : Fixed G names kind tp ts otp
   refine (builtin_spec hC hR _ _ _).bind fun evs hevs => ?_
   have hevs : pairs G.cells evs.val = builtinEv otp (intV len) := by
     rw [hevs, h.out_tp, hlen]; simp [pairs, alloc.vec.Vec.new]
-  have hact := act_spec K I J hR hf hG hX hst t hτ ht (hD evs hevs)
+  -- the note of the step (`--label`) changes nothing else
+  refine (note_spec K I self.engine _).bind ?_
+  rintro _ ⟨n, rfl⟩
+  have hact := act_spec K I J hR hf hG hX (hst.noted n) t hτ ht (hD evs hevs)
   rw [← h.program] at hact
   refine hact.bind ?_
   rintro ⟨b, e⟩ (⟨hb, hnu, hst'⟩ | ⟨hb, s', C', N, hnu, hst', hC', hN, hin⟩)
@@ -407,7 +410,10 @@ theorem step_react {self : enforcer.Enforcer V R} (h : Fixed G names kind tp ts 
   refine (builtin_spec hC hR _ _ _).bind fun evs hevs => ?_
   rw [show otp' = otp from h.out_tp, hlen] at hevs
   refine (ret_add_i64 _ hout).bind fun k hk => ?_
-  have hre := react_spec K I J hR hf hG hX hst t hτ ht (hD evs hevs)
+  -- the note of the step (`--label`) changes nothing else
+  refine (note_spec K I en _).bind ?_
+  rintro _ ⟨n, rfl⟩
+  have hre := react_spec K I J hR hf hG hX (hst.noted n) t hτ ht (hD evs hevs)
   rw [show G.prog = pr from h.program.symm] at hre
   refine hre.bind ?_
   rintro e ⟨s', C', N, hmu, hst', hC', hN, hin⟩

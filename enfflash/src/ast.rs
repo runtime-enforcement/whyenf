@@ -150,6 +150,3 @@ pub struct TimePoint {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AggOp { Sum, Avg, Med, Cnt, Min, Max, Std }
 
-/// Comparisons of the filters.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CmpOp { Eq, Neq, Lt, Le, Gt, Ge }

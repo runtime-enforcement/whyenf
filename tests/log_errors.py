@@ -139,14 +139,16 @@ with tempfile.TemporaryDirectory() as d:
           '--state: a saved row A(9,9) is refused, the file left as it is')
 
 # One step at a time: B(2) is due at time 4, and the division by zero comes at time 9, in the same
-# entry; what was done before the stop is printed.
+# entry. The time-points of an entry are printed only once it has succeeded: those of the entry at 1
+# are printed, nothing of the entry at 9 (the inserted one at 4 included).
 with tempfile.TemporaryDirectory() as d:
     open(d + '/j.sig', 'w').write('A(x:int, y:int)\nB(x:int)+\nC(x:int)+\n')
     open(d + '/j.mfotl', 'w').write('ALWAYS (FORALL x, y. A(x,y) IMPLIES (EVENTUALLY[0,3] B(y)) AND C(x / y))\n')
     open(d + '/j.log', 'w').write('@1 A(6,2);\n@9 A(7,0);\n')
     r = subprocess.run([ENGINE, '--sig', d + '/j.sig', '--formula', d + '/j.mfotl', '--log', d + '/j.log'],
                        capture_output=True, text=True, timeout=120)
-    check(r.returncode != 0 and '@4 proactively commands:\nCause:\nB(2)' in r.stdout,
-          'a stop in a later step of an entry keeps the proactive step at 4 (B(2)) printed')
+    check(r.returncode != 0 and '@1 reactively commands' in r.stdout and '@4' not in r.stdout
+          and 'division by zero' in r.stderr,
+          'a stop in a later step of an entry prints nothing of that entry (not the proactive step at 4)')
 
 sys.exit(0 if ok else 1)

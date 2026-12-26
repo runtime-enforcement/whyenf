@@ -8,6 +8,9 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 (cd ../../enfflash/core && charon cargo --preset=aeneas --opaque 'enfflash_core::coll' --dest-file "$tmp/core.llbc" -- --offline) 2>&1 | grep -v miri || true
 aeneas -backend lean "$tmp/core.llbc" -dest "$tmp" -subdir EnfflashCore/Extracted -split-files -use-lean-modules false -no-progress-bar > "$tmp/log" 2>&1 || true
 if grep -qi "error\|warn" "$tmp/log"; then cat "$tmp/log"; exit 1; fi
+# `value::Value` has a constructor `Bool`: inside the names `value.Value.…` a bare `Bool` would be read as it. In the
+# generated files, every bare `Bool` is the type, except the constructor's own name.
+find "$tmp" -name '*.lean' -exec perl -pi -e 's/(?<![\w.])Bool(?![\w.])/_root_.Bool/g; s/^\| _root_\.Bool :/| Bool :/' {} +
 mkdir -p "$out"
 # The templates list what the hand-written *External.lean must define.
 find "$tmp" -name '*.lean' -exec cp {} "$out/" \;

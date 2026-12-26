@@ -26,7 +26,7 @@ axiom coll.dup {R : Type} (KeyInst : coll.Key R) : R → Result R
 /-- [enfflash_core::coll::eq]:
     Source: 'src/coll.rs', lines 42:0-44:1
     Visibility: public -/
-axiom coll.eq {V : Type} (KeyInst : coll.Key V) : V → V → Result Bool
+axiom coll.eq {V : Type} (KeyInst : coll.Key V) : V → V → Result _root_.Bool
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Set<R>}::new]:
     Source: 'src/coll.rs', lines 51:4-51:54
@@ -38,14 +38,14 @@ axiom coll.Set.new {R : Type} (KeyInst : coll.Key R) : Result (coll.Set R)
     Visibility: public -/
 axiom coll.Set.insert
   {R : Type} (KeyInst : coll.Key R) :
-  coll.Set R → R → Result (Bool × (coll.Set R))
+  coll.Set R → R → Result (_root_.Bool × (coll.Set R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Set<R>}::remove]:
     Source: 'src/coll.rs', lines 57:4-57:64
     Visibility: public -/
 axiom coll.Set.remove
   {R : Type} (KeyInst : coll.Key R) :
-  coll.Set R → R → Result (Bool × (coll.Set R))
+  coll.Set R → R → Result (_root_.Bool × (coll.Set R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Set<R>}::clear]:
     Source: 'src/coll.rs', lines 59:4-59:46
@@ -144,20 +144,20 @@ axiom coll.Changes.new (R : Type) : Result (coll.Changes R)
     Source: 'src/coll.rs', lines 142:4-142:80
     Visibility: public -/
 axiom coll.Changes.push
-  {R : Type} : coll.Changes R → Bool → R → Result (coll.Changes R)
+  {R : Type} : coll.Changes R → _root_.Bool → R → Result (coll.Changes R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Changes<R>}::next]:
     Source: 'src/coll.rs', lines 145:4-145:70
     Visibility: public -/
 axiom coll.Changes.next
   {R : Type} :
-  coll.Changes R → Result ((Option (Bool × R)) × (coll.Changes R))
+  coll.Changes R → Result ((Option (_root_.Bool × R)) × (coll.Changes R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Changes<R>}::too_many]:
     Source: 'src/coll.rs', lines 148:4-148:87
     Visibility: public -/
 axiom coll.Changes.too_many
-  {R : Type} : coll.Changes R → coll.Rows R → Result Bool
+  {R : Type} : coll.Changes R → coll.Rows R → Result _root_.Bool
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::new]:
     Source: 'src/coll.rs', lines 158:4-158:55
@@ -169,26 +169,26 @@ axiom coll.Rows.new {R : Type} (KeyInst : coll.Key R) : Result (coll.Rows R)
     Visibility: public -/
 axiom coll.Rows.insert
   {R : Type} (KeyInst : coll.Key R) :
-  coll.Rows R → R → Result (Bool × (coll.Rows R))
+  coll.Rows R → R → Result (_root_.Bool × (coll.Rows R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::remove]:
     Source: 'src/coll.rs', lines 164:4-164:64
     Visibility: public -/
 axiom coll.Rows.remove
   {R : Type} (KeyInst : coll.Key R) :
-  coll.Rows R → R → Result (Bool × (coll.Rows R))
+  coll.Rows R → R → Result (_root_.Bool × (coll.Rows R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::contains]:
     Source: 'src/coll.rs', lines 166:4-166:64
     Visibility: public -/
 axiom coll.Rows.contains
-  {R : Type} (KeyInst : coll.Key R) : coll.Rows R → R → Result Bool
+  {R : Type} (KeyInst : coll.Key R) : coll.Rows R → R → Result _root_.Bool
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::exceed]:
     Source: 'src/coll.rs', lines 169:4-169:63
     Visibility: public -/
 axiom coll.Rows.exceed
-  {R : Type} (KeyInst : coll.Key R) : coll.Rows R → Std.Usize → Result Bool
+  {R : Type} (KeyInst : coll.Key R) : coll.Rows R → Std.Usize → Result _root_.Bool
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::to_vec]:
     Source: 'src/coll.rs', lines 174:4-174:71
@@ -246,7 +246,7 @@ axiom coll.Set.to_vec
 /-- [enfflash_core::coll::{enfflash_core::coll::Set<R>}::smaller]:
     Source: 'src/coll.rs', lines 219:4-219:82
     Visibility: public -/
-axiom coll.Set.smaller {R : Type} : coll.Set R → coll.Set R → Result Bool
+axiom coll.Set.smaller {R : Type} : coll.Set R → coll.Set R → Result _root_.Bool
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Groups<R, T>}::new]:
     Source: 'src/coll.rs', lines 228:4-228:52

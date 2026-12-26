@@ -77,6 +77,8 @@ pub enum Note<V, R> {
     Apply { due: Due, excuse: usize, cause: bool, event: u32, row: R, env: Env<V> },
     /// A deferred effect was carried out: the one with this excuse and valuation.
     Fulfil { cause: bool, event: u32, row: R, excuse: usize, env: Env<V> },
+    /// The step at this time begins (`true`: a proactive one); the notes after it, up to the next, are its own.
+    Step(u64, bool),
 }
 
 /// When an effect is due: in this time-point, at the end of a time, or at a time-point (by its number).
@@ -146,7 +148,8 @@ pub struct Engine<V, R> {
     /// For each definition, if it is an aggregation maintained from the changes of its
     /// table, its state.
     pub(crate) live: Vec<Option<Live<R>>>,
-    /// With `--label`, the notes of the current time-point; `None` without it.
+    /// With `--label`, the notes of the steps since the driver last took them (`Tool::take_notes`, after each entry);
+    /// `None` without it.
     pub(crate) notes: Option<Vec<Note<V, R>>>,
 }
 
@@ -519,7 +522,7 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
     }
 
     /// Add a note, if the engine keeps them.
-    fn note(&mut self, n: Note<V, R>) {
+    pub(crate) fn note(&mut self, n: Note<V, R>) {
         match &mut self.notes { Some(ns) => ns.push(n), None => {} }
     }
 
@@ -659,7 +662,6 @@ impl<V: Key, R: Tuple<V>> Engine<V, R> {
 
     /// Forget the events of the previous time-point.
     pub(crate) fn forget_events(&mut self, prog: &Program<V>) {
-        match &mut self.notes { Some(ns) => *ns = Vec::new(), None => {} }
         let eventful = std::mem::replace(&mut self.eventful, Vec::new());
         let mut i = 0;
         while i < eventful.len() {

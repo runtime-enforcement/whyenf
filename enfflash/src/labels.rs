@@ -13,7 +13,7 @@
 //! A deferred effect whose making was not seen (it was made before the state file was saved) gets the labels of
 //! every rule that can defer it, marked as uncertain.
 
-use crate::ast::Value;
+use crate::core_engine::EV as Value;
 use crate::core_engine::CRow;
 use enfflash_core::engine::{Due, Engine, Note, Program, When};
 use enfflash_core::eval::{Arg, Atom, Clause, Env};
@@ -86,6 +86,7 @@ impl Labels {
             for n in notes {
                 match n {
                     Note::Section(i) => s = *i,
+                    Note::Step(..) => {}
                     Note::Rule(j) => r = *j,
                     Note::Apply { due, excuse, cause, event, row, env } => {
                         let mut ls = self.rules.get(s).and_then(|x| x.get(r)).cloned().unwrap_or_default();

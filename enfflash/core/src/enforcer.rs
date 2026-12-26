@@ -4,7 +4,7 @@
 //! iterators or closures).
 
 use crate::coll::{dup, Functions, Key, Rows, Tuple};
-use crate::engine::{Engine, Program};
+use crate::engine::{Engine, Note, Program};
 use crate::load::{Constant, Tables};
 
 /// An event of the log, as the driver has it: its name in UTF-8, and the row of its arguments.
@@ -290,6 +290,7 @@ impl<V: Key + Constant, R: Tuple<V>> Enforcer<V, R> {
         if self.output == 9223372036854775807 { return Err(Refusal::Overflow); }
         let mut evs = Vec::new();
         builtin(self.out_tp, self.output, &mut evs);
+        self.engine.note(Note::Step(t, true));
         if self.engine.act(&self.program, funs, t, &evs) {
             self.output += 1;
             Ok(self.commands(t, true, true))
@@ -315,6 +316,7 @@ impl<V: Key + Constant, R: Tuple<V>> Enforcer<V, R> {
             builtin(self.out_tp, self.output, &mut evs);
             self.output += 1;
             self.react = false;
+            self.engine.note(Note::Step(now, false));
             self.engine.react(&self.program, funs, now, &evs);
             Ok(Some(self.commands(now, false, false)))
         } else {

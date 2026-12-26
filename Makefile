@@ -40,4 +40,4 @@ test:
 	python3 tests/table_guards.py
 	python3 tests/unreadable_files.py
 	python3 tests/reference.py check
-	cd enfflash && EFC_LEAN=$(CURDIR)/lean/compiler cargo test --release --bin enfflash agg_order
+	cd enfflash && EFC_LEAN=$(CURDIR)/lean/compiler cargo test --release --bin enfflash -- agg_order cmp_order crow_as_row
