@@ -110,8 +110,14 @@ Lean code returns an error. The known differences in behaviour:
   constants are the exact value of the decimal that Sexplib prints for the float. An
   aggregation over a table operator (`Top`) inside a trigger, which makes the OCaml
   encoder fail, becomes a fresh boolean;
-- error messages are not ported: a rejected formula gives one line saying at which stage;
-  the table-guard warnings are not ported either;
+- error messages are not ported: a rejected formula gives one line saying at which stage.
+  The table-guard warnings are (`Efc/TableGuards.lean`, printed by `compileExport`, not
+  by `efc`): the tables that a trigger of the enforceability result uses as a guard, if
+  that result comes from the pass with tables allowed (its `mainReplay`), and that the
+  program's complexity counts. The OCaml records instead each table that it pulls as a
+  guard in that pass, also on branches it drops, and keeps those its complexity counts.
+  The tables and their bodies are the same on all 140 sweep policies that both compile
+  and the tool runs here, and minitwit_gdpr has as many (`tests/table_guards.py`);
 - `Graph_util.Graph.to_dot` lists the SCC clusters of `edg.dot` and `rdg.dot` in the
   order of a Base hash table; `efc` lists them by number. The graphs are the same;
 - the compiler's typed formula `Tnformula.formula`, which nothing reads, is not built.

@@ -230,6 +230,11 @@ happens, and read its decision before letting the action proceed.
 | `--verbose 1` | table sizes and pending obligations after each time-point, on stderr |
 | `--complexity` | print an estimate of the policy's complexity (as `efc complexity`; an estimate, not proved), also outside the verified fragment, and exit without reading a log |
 
+When EnfFlash compiles a policy it may print `WARNING: table T used as guard (body: …)` on stderr, as the
+old compiler did: a rule finds its values by reading the rows of the table `T` (the past formula of the body) at
+each time-point, and the complexity estimate counts `|T|`, so a time-point can cost more as this table grows with
+the log. The program is the same with or without the warning.
+
 To measure latency, write a line `> text <` between two time-points (as
 `eval/enforcement/replayer.py` at the tag `before-cleanup` does). It is not a time-point: EnfFlash answers on stdout,
 after the output of the time-points before it, with `> text E T C S I MS <`. Here E and T

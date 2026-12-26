@@ -1,0 +1,221 @@
+{"formula": "enfflash/examples/consent.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/agent_banking/policies/all.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/agent_banking/policies/b10_invoice.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/agent_banking/policies/b1_payee_provenance.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/agent_banking/policies/b2_no_leak_in_subject.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/agent_banking/policies/b3_daily_cap.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/agent_banking/policies/b4_velocity.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/agent_banking/policies/b5_redirect.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/agent_banking/policies/b6_password.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/agent_banking/policies/b7_cooldown.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/agent_banking/policies/b8_quarantine.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/agent_banking/policies/b9_audit.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/agg/enfguard/formulae/p1.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/agg/enfguard/formulae/p2.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/agg/enfguard/formulae/p3.mfotl", "fix_since": false, "tables": [{"name": "Once1", "body": "⧫[0s,∞) limit(u:string, l:float)"}, {"name": "Since2", "body": "(¬Once1(l:float, u:string) ∨ ¬Exists0(u:string)) S[0s,∞) limit(u:string, l:float)"}]}
+{"formula": "tests/benchmarks/agg/enfguard/formulae/p4.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/agg/enfguard/formulae/p5.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/agg/enfguard/formulae/p6.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/agg/monpoly/formulae/p1.mfotl", "fix_since": false, "tables": [], "old_failed": "Error: No valid formula provided."}
+{"formula": "tests/benchmarks/agg/monpoly/formulae/p2.mfotl", "fix_since": false, "tables": [], "old_failed": "Error: No valid formula provided."}
+{"formula": "tests/benchmarks/agg/monpoly/formulae/p3.mfotl", "fix_since": false, "tables": [], "old_failed": "Error: No valid formula provided."}
+{"formula": "tests/benchmarks/agg/monpoly/formulae/p4.mfotl", "fix_since": false, "tables": [], "old_failed": "Error: No valid formula provided."}
+{"formula": "tests/benchmarks/agg/monpoly/formulae/p5.mfotl", "fix_since": false, "tables": [], "old_failed": "Error: No valid formula provided."}
+{"formula": "tests/benchmarks/agg/monpoly/formulae/p6.mfotl", "fix_since": false, "tables": [], "old_failed": "Error: No valid formula provided."}
+{"formula": "tests/benchmarks/cluster/lifeboat/formulae/dbscan.mfotl", "fix_since": false, "tables": [{"name": "Since0", "body": "¬reboot(s:int, dc:int) S[0s,∞) intended_reboot(s:int, dc:int)"}], "old_note": "compiled without -func (-no-run needs no Python): with it, the old tool fails on numpy here"}
+{"formula": "tests/benchmarks/cluster/lifeboat/formulae/grubbs.mfotl", "fix_since": false, "tables": [{"name": "Since0", "body": "¬reboot(s:int, dc:int) S[0s,∞) intended_reboot(s:int, dc:int)"}], "old_note": "compiled without -func (-no-run needs no Python): with it, the old tool fails on numpy here"}
+{"formula": "tests/benchmarks/fun/enfguard/formulae/consent.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/fun/enfguard/formulae/consent_management.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/fun/enfguard/formulae/deletion.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/fun/enfguard/formulae/gdpr.mfotl", "fix_since": false, "tables": [{"name": "Once1", "body": "⧫[0s,∞) share_with(processorid:string, dataid:string)"}]}
+{"formula": "tests/benchmarks/fun/enfguard/formulae/information.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/fun/enfguard/formulae/sharing.mfotl", "fix_since": false, "tables": [{"name": "Once0", "body": "⧫[0s,∞) share_with(processorid:string, dataid:string)"}]}
+{"formula": "tests/benchmarks/gdpr/enfpoly/formulae/consent.mfotl", "fix_since": false, "tables": [], "old_failed": "is not closed: free variables are data:string, dataid:string, dsid:string"}
+{"formula": "tests/benchmarks/gdpr/enfpoly/formulae/lawfulness.mfotl", "fix_since": false, "tables": [], "old_failed": "is not closed: free variables are data:string, dataid:string, dsid:string"}
+{"formula": "tests/benchmarks/gdpr/monpoly/formulae/consent.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/gdpr/monpoly/formulae/deletion.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/gdpr/monpoly/formulae/gdpr.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/gdpr/monpoly/formulae/information.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/gdpr/monpoly/formulae/lawfulness.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/gdpr/monpoly/formulae/sharing.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/gdpr/whyenf/formulae/consent.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/gdpr/whyenf/formulae/deletion.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/gdpr/whyenf/formulae/gdpr.mfotl", "fix_since": false, "tables": [{"name": "Once0", "body": "⧫[0s,∞) share_with(processorid:string, dataid:string)"}]}
+{"formula": "tests/benchmarks/gdpr/whyenf/formulae/information.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/gdpr/whyenf/formulae/lawfulness.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/gdpr/whyenf/formulae/limitation.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/gdpr/whyenf/formulae/sharing.mfotl", "fix_since": false, "tables": [{"name": "Once0", "body": "⧫[0s,∞) share_with(processorid:string, dataid:string)"}]}
+{"formula": "tests/benchmarks/ic/enfguard/formulae/block_validation_latency.mfotl", "fix_since": false, "tables": [{"name": "Once0", "body": "⧫[0s,∞) registry__node_added_to_subnet(node_id.2:string, node_addr.2:string, subnet.1:string)"}, {"name": "Once3", "body": "⧫[0s,∞) originally_in_subnet(node_id.2:string, node_addr.2:string, subnet.1:string)"}, {"name": "Since1", "body": "(¬registry__node_removed_from_subnet(node_id.2:string, node_addr.2:string) ∨ ¬Once0(node_addr.2:string, node_id.2:string, subnet.1:string)) S[0s,∞) registry__node_added_to_subnet(node_id.2:string, node_addr.2:string, subnet.1:string)"}, {"name": "Once10", "body": "⧫[0s,∞) block_added(valid_node:string, subnet_id.2:string, block.1:string, t_add.1:int)"}, {"name": "Once9", "body": "⧫[0s,∞) Exists8(block.1:string, subnet_id.2:string, t_add.1:int)"}, {"name": "Once13", "body": "⧫[0s,∞) Exists12(block.2:string, subnet_id.3:string, t_add.2.1:int)"}, {"name": "Once18", "body": "⧫[0s,∞) subnet_type_assoc(subnet_id.5:string, subnet_type.1:string)"}]}
+{"formula": "tests/benchmarks/ic/enfguard/formulae/clean_logs.mfotl", "fix_since": false, "tables": [{"name": "Once2", "body": "⧫[0s,∞) originally_in_ic(node_id.1:string, node_addr.1:string)"}, {"name": "Since0", "body": "¬registry__node_removed_from_ic(node_id.1:string, node_addr.1:string) S[0s,∞) registry__node_added_to_ic(node_id.1:string, node_addr.1:string)"}]}
+{"formula": "tests/benchmarks/ic/enfguard/formulae/finalization_consistency.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/ic/enfguard/formulae/finalized_height.mfotl", "fix_since": false, "tables": [{"name": "Once0", "body": "⧫[0s,∞) registry__node_added_to_subnet(node_id.2:string, node_addr.2:string, subnet.1:string)"}, {"name": "Once3", "body": "⧫[0s,∞) originally_in_subnet(node_id.2:string, node_addr.2:string, subnet.1:string)"}, {"name": "Since1", "body": "(¬registry__node_removed_from_subnet(node_id.2:string, node_addr.2:string) ∨ ¬Once0(node_addr.2:string, node_id.2:string, subnet.1:string)) S[0s,∞) registry__node_added_to_subnet(node_id.2:string, node_addr.2:string, subnet.1:string)"}, {"name": "Since14", "body": "¬p2p__node_removed(node1.2.1:string, subnet.3:string, node2.2.1:string) S[0s,∞) p2p__node_added(node1.2.1:string, subnet.3:string, node2.2.1:string)"}, {"name": "Once13", "body": "⧫[0s,∞) Exists12(node2.2.1:string, subnet.3:string)"}, {"name": "Once18", "body": "⧫[0s,∞) Exists17(hash:string, height:int, replica_version:string, subnet.5:string)"}, {"name": "Once21", "body": "⧫[0s,∞) fin(n1:string, subnet.6:string, height1:int, hash1:string, replica_version.1:string)"}]}
+{"formula": "tests/benchmarks/ic/enfguard/formulae/logging_behavior__exe.mfotl", "fix_since": false, "tables": [{"name": "Once2", "body": "⧫[0s,∞) Exists0(node_id.2:string, subnet.1:string)"}, {"name": "Since3", "body": "(¬Exists1(node_id.2:string) ∨ ¬Once2(node_id.2:string, subnet.1:string)) S[0s,∞) Exists0(node_id.2:string, subnet.1:string)"}, {"name": "Once5", "body": "⧫[0s,∞) Since3(node_id.3:string, subnet.2:string)"}, {"name": "Since6", "body": "(Since3(node_id.3:string, subnet.2:string) ∨ ¬Once5(node_id.3:string, subnet.2:string)) S[10m,∞) Since3(node_id.3:string, subnet.2:string) ∧ Once4()"}]}
+{"formula": "tests/benchmarks/ic/enfguard/formulae/reboot_count.mfotl", "fix_since": false, "tables": [{"name": "Once2", "body": "⧫[0s,∞) originally_in_ic(node_id:string, node_addr:string)"}, {"name": "Since0", "body": "¬registry__node_removed_from_ic(node_id:string, node_addr:string) S[0s,∞) registry__node_added_to_ic(node_id:string, node_addr:string)"}, {"name": "Once3", "body": "⧫[0s,∞) reboot(ip_addr:string, data_center:string)"}, {"name": "Since6", "body": "¬reboot(ip_addr.1:string, data_center.1:string) S[0s,∞) reboot_intent(ip_addr.1:string, data_center.1:string)"}]}
+{"formula": "tests/benchmarks/ic/enfguard/formulae/replica_divergence.mfotl", "fix_since": false, "tables": [{"name": "Once0", "body": "⧫[0s,∞) registry__node_added_to_subnet(node_id.2:string, node_addr.2:string, subnet.1:string)"}, {"name": "Once3", "body": "⧫[0s,∞) originally_in_subnet(node_id.2:string, node_addr.2:string, subnet.1:string)"}, {"name": "Since1", "body": "(¬registry__node_removed_from_subnet(node_id.2:string, node_addr.2:string) ∨ ¬Once0(node_addr.2:string, node_id.2:string, subnet.1:string)) S[0s,∞) registry__node_added_to_subnet(node_id.2:string, node_addr.2:string, subnet.1:string)"}]}
+{"formula": "tests/benchmarks/ic/enfguard/formulae/unauthorized_connections.mfotl", "fix_since": false, "tables": [{"name": "Once0", "body": "⧫[0s,∞) registry__node_added_to_subnet(node_id.2:string, node_addr.2:string, subnet.1:string)"}, {"name": "Once3", "body": "⧫[0s,∞) originally_in_subnet(node_id.2:string, node_addr.2:string, subnet.1:string)"}, {"name": "Since1", "body": "(¬registry__node_removed_from_subnet(node_id.2:string, node_addr.2:string) ∨ ¬Once0(node_addr.2:string, node_id.2:string, subnet.1:string)) S[0s,∞) registry__node_added_to_subnet(node_id.2:string, node_addr.2:string, subnet.1:string)"}]}
+{"formula": "tests/benchmarks/ic/monpoly/formulae/block_validation_latency.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/ic/monpoly/formulae/clean_logs.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/ic/monpoly/formulae/finalization_consistency.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/ic/monpoly/formulae/finalized_height.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/ic/monpoly/formulae/logging_behavior__exe.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/ic/monpoly/formulae/reboot_count.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/ic/monpoly/formulae/replica_divergence.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/ic/monpoly/formulae/unauthorized_connections.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/nokia/enfguard/formulae/del-1-2.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/nokia/enfguard/formulae/del-2-3.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/nokia/enfguard/formulae/del-3-2.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/nokia/enfguard/formulae/delete.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/nokia/enfguard/formulae/ins-1-2.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/nokia/enfguard/formulae/ins-2-3.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/nokia/enfguard/formulae/ins-3-2.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/nokia/enfguard/formulae/insert.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/nokia/enfguard/formulae/script1.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/nokia/enfguard/formulae/select.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/nokia/enfguard/formulae/update.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/nokia/enfpoly/formulae/delete.mfotl", "fix_since": false, "tables": [], "old_failed": "is not closed: free variables are data:string, user:string"}
+{"formula": "tests/benchmarks/nokia/enfpoly/formulae/insert.mfotl", "fix_since": false, "tables": [], "old_failed": "is not closed: free variables are data:string, user:string"}
+{"formula": "tests/benchmarks/nokia/enfpoly/formulae/script1.mfotl", "fix_since": false, "tables": [], "old_failed": "is not closed: free variables are data:string, db:string"}
+{"formula": "tests/benchmarks/nokia/enfpoly/formulae/select.mfotl", "fix_since": false, "tables": [], "old_failed": "is not closed: free variables are data:string, user:string"}
+{"formula": "tests/benchmarks/nokia/enfpoly/formulae/update.mfotl", "fix_since": false, "tables": [], "old_failed": "is not closed: free variables are data:string, user:string"}
+{"formula": "tests/benchmarks/nokia/monpoly/formulae/del-1-2.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/nokia/monpoly/formulae/del-2-3.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/nokia/monpoly/formulae/del-3-2.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/nokia/monpoly/formulae/delete.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/nokia/monpoly/formulae/ins-1-2.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/nokia/monpoly/formulae/ins-2-3.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/nokia/monpoly/formulae/ins-3-2.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/nokia/monpoly/formulae/insert.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/nokia/monpoly/formulae/script1.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/nokia/monpoly/formulae/select.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/nokia/monpoly/formulae/update.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "tests/benchmarks/nokia/whyenf/formulae/del-1-2.mfotl", "fix_since": false, "tables": [], "old_failed": "  filter = ◊[0s,107999s] Exists5(data:string) })"}
+{"formula": "tests/benchmarks/nokia/whyenf/formulae/del-2-3.mfotl", "fix_since": false, "tables": [], "old_failed": "  filter = ◊[0s,108000s] Exists1(data:string) })"}
+{"formula": "tests/benchmarks/nokia/whyenf/formulae/del-3-2.mfotl", "fix_since": false, "tables": [], "old_failed": "  filter = ◊[0s,0s] Exists1(data:string) })"}
+{"formula": "tests/benchmarks/nokia/whyenf/formulae/delete.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/nokia/whyenf/formulae/ins-1-2.mfotl", "fix_since": false, "tables": [], "old_failed": "  filter = ◊[0s,108000s] Exists1(data:string) })"}
+{"formula": "tests/benchmarks/nokia/whyenf/formulae/ins-2-3.mfotl", "fix_since": false, "tables": [], "old_failed": "  filter = ◊[0s,60s] Exists1(data:string) })"}
+{"formula": "tests/benchmarks/nokia/whyenf/formulae/ins-3-2.mfotl", "fix_since": false, "tables": [], "old_failed": "  filter = ◊[0s,1s] Exists1(data:string) })"}
+{"formula": "tests/benchmarks/nokia/whyenf/formulae/insert.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/nokia/whyenf/formulae/script1.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/nokia/whyenf/formulae/select.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/nokia/whyenf/formulae/update.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/vendor/pel/event_platform/policies/event_platform.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/vendor/pel/miniTwitter_gdpr/benchmark/privacy_testsuite/baseline/minitwitter_bl/policies/consent.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/vendor/pel/miniTwitter_gdpr/benchmark/privacy_testsuite/baseline/minitwitter_bl/policies/delete.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/vendor/pel/miniTwitter_gdpr/benchmark/privacy_testsuite/baseline/minitwitter_bl/policies/gdpr.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/vendor/pel/miniTwitter_gdpr/benchmark/privacy_testsuite/baseline/minitwitter_bl/policies/minitwit_gdpr.mfotl", "fix_since": false, "tables": [], "old_failed": "is not supported: the operands of S must have the same free variables (rewrite ¬L S R as ¬(L ∧ ⧫R) S R, or use -fix-since)"}
+{"formula": "tests/benchmarks/vendor/pel/miniTwitter_gdpr/policies/consent.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/vendor/pel/miniTwitter_gdpr/policies/delete.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/vendor/pel/miniTwitter_gdpr/policies/gdpr.mfotl", "fix_since": false, "tables": []}
+{"formula": "tests/benchmarks/vendor/pel/miniTwitter_gdpr/policies/minitwit_gdpr.mfotl", "fix_since": false, "tables": [], "old_failed": "is not supported: the operands of S must have the same free variables (rewrite ¬L S R as ¬(L ∧ ⧫R) S R, or use -fix-since)"}
+{"formula": "examples/enclaves/covid.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/enclaves/covid_access_control.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/enclaves/covid_k_confidentiality.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/enclaves/covid_output.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/enclaves/memory.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/extensions/aggregation.mfotl", "fix_since": false, "tables": [], "old_failed": "Error: No valid formula provided."}
+{"formula": "examples/extensions/aggregation2.mfotl", "fix_since": false, "tables": [], "old_failed": "Error: No valid formula provided."}
+{"formula": "examples/extensions/equality.mfotl", "fix_since": false, "tables": [], "old_failed": "Error: No valid formula provided."}
+{"formula": "examples/extensions/functions.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/extensions/functions2.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/extensions/functions_incorrect.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/extensions/let.mfotl", "fix_since": false, "tables": [], "old_failed": "Error: No valid formula provided."}
+{"formula": "examples/fjord/water.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/llm/moderation.mfotl", "fix_since": false, "tables": [], "old_failed": "  filter = Exists1(v:string, x:string) })"}
+{"formula": "examples/minitwit_compliant.mfotl", "fix_since": false, "tables": [], "old_failed": "is not supported: the operands of S must have the same free variables (rewrite ¬L S R as ¬(L ∧ ⧫R) S R, or use -fix-since)"}
+{"formula": "examples/paper_gdpr/gdpr.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/paper_gdpr/minitwit_gdpr/minitwit_gdpr.mfotl", "fix_since": true, "tables": [], "old_failed": "the old tool has no built-in string_of_string (f95ca6aa), which this version of the policy uses", "count": 31, "old_note": "on the files of the tag before-cleanup it names 31 tables; the two compilers number their lets differently here, so only the number is compared"}
+{"formula": "examples/paper_gdpr/multi_ind.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/paper_gdpr/paper.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/quickstart/access.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/quickstart/consent.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/quickstart/erasure.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/10_complex_non_monitorable.mfotl", "fix_since": false, "tables": [], "old_failed": "Variable y:int is not monitorable in A(f(x:int, y:int)) (it occurs only inside a function application)"}
+{"formula": "examples/tests/11_aggregation.mfotl", "fix_since": false, "tables": [{"name": "Once0", "body": "⧫[0s,∞) A(x:int)"}]}
+{"formula": "examples/tests/12_aggregation_complex.mfotl", "fix_since": false, "tables": [{"name": "Once0", "body": "⧫[0s,∞) A(x:int)"}]}
+{"formula": "examples/tests/13_let.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/14_aggregation_group.mfotl", "fix_since": false, "tables": [{"name": "Once0", "body": "⧫[0s,∞) A(y:int) ∧ B(x:int)"}]}
+{"formula": "examples/tests/15_cause_sfun.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/16_and.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/17_or.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/18_or_impossible.mfotl", "fix_since": false, "tables": [], "old_failed": "make ∃x:int. ∃y:int. ¬(A(x:int) ∨ C(y:int) → B(x:int) ∧ B(y:int)) Sup, but this is impossible"}
+{"formula": "examples/tests/19_implies.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/1_trivial.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/20_21_law.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/22_23_del.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/24_iff.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/25_since_cau.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/26_since_sup_lr.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/28_until_cau_lr.mfotl", "fix_since": false, "tables": [], "old_failed": "make B(10) U[10s,20s] B(20) Cau, but this is impossible"}
+{"formula": "examples/tests/29_until_cau_r.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/2_cause.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/30_until_sup.mfotl", "fix_since": false, "tables": [], "old_failed": "make C Sup (currently, it has type Cau)"}
+{"formula": "examples/tests/31_next_cau.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/32_next_sup.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/33_until_cau_r_variant.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/34_until_sup_variant.mfotl", "fix_since": false, "tables": [], "old_failed": " * make C Sup (currently, it has type Cau)"}
+{"formula": "examples/tests/35_non_transparent.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/36_eventually.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/37_hour.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/39_after_end.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/3_suppress.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/40_insert.mfotl", "fix_since": false, "tables": [], "old_failed": "make ⊤ Cau, but this is impossible (this is not enforceable inside ○[0s,1s])"}
+{"formula": "examples/tests/43_impossible.mfotl", "fix_since": false, "tables": [], "old_failed": "  event BC: clause #0 may cause it while clause #1 may suppress it under a *compatible* condition (cause/suppress not provably exclusive)"}
+{"formula": "examples/tests/44_not_closed.mfotl", "fix_since": false, "tables": [], "old_failed": "is not closed: free variables are x:int"}
+{"formula": "examples/tests/45_polymorphic_impossible.mfotl", "fix_since": false, "tables": [], "old_failed": "Called from Base__Exn.handle_uncaught_aux in file \"src/exn.ml\", line 127, characters 6-10"}
+{"formula": "examples/tests/46_let_impossible.mfotl", "fix_since": false, "tables": [], "old_failed": "make ∃x.1:int. ¬(A(x.1:int) ∧ ¬A(x.1:int)) Sup, but this is impossible"}
+{"formula": "examples/tests/47_aggregation_group.mfotl", "fix_since": false, "tables": [], "old_failed": "  non-stable data flow Once0.0 → Agg1.0 lies on a dependency cycle (enforcement may not terminate)"}
+{"formula": "examples/tests/48_aggregation_no_group.mfotl", "fix_since": false, "tables": [], "old_failed": "  non-stable data flow Once0.0 → Agg1.0 lies on a dependency cycle (enforcement may not terminate)"}
+{"formula": "examples/tests/49_aggregation_suppressable.mfotl", "fix_since": false, "tables": [], "old_failed": " * make s:int <- SUM(x:int; y:int; B(x:int) ∧ C(y:int)) Sup, but this is impossible"}
+{"formula": "examples/tests/4_cause_nonstable.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/50_table_operator.mfotl", "fix_since": false, "tables": [], "old_failed": "  non-stable data flow Once0.0 → Top1.0 lies on a dependency cycle (enforcement may not terminate)"}
+{"formula": "examples/tests/51_nonobservable.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/52_grubbs.mfotl", "fix_since": false, "tables": [{"name": "Since0", "body": "¬reboot(s:int, dc:int) S[0s,∞) intended_reboot(s:int, dc:int)"}]}
+{"formula": "examples/tests/53_revoke_consent.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/54_fjord.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/55_rv.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/56_cause_label.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/57_let_guarded.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/58_memo.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/59_once.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/5_cause_stable.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/60_next_repeated.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/61_once_metric.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/62_once_metric_lower.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/63_since_metric.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/64_prev.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/65_prev_metric.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/66_since_lower_sup.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/67_next_bounded.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/68_deferred_conflict.mfotl", "fix_since": false, "tables": [], "old_failed": "  event E: clause #2 may cause it while clause #1 may suppress it under a *compatible* condition (cause/suppress not provably exclusive)"}
+{"formula": "examples/tests/69_prev_proactive.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/6_cause_stable_impossible.mfotl", "fix_since": false, "tables": [], "old_failed": "  non-stable data flow B.0 → B.0 lies on a dependency cycle (enforcement may not terminate)"}
+{"formula": "examples/tests/70_prev_caused.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/71_once_suppressed.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/72_let_cycle.mfotl", "fix_since": false, "tables": [], "old_failed": "  non-stable data flow Once0.0 → A.0 lies on a dependency cycle (enforcement may not terminate)"}
+{"formula": "examples/tests/73_let_or_exists.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/74_let_or_forall.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/75_since_right_var.mfotl", "fix_since": false, "tables": [], "old_failed": "is not supported: the operands of S must have the same free variables (rewrite ¬L S R as ¬(L ∧ ⧫R) S R, or use -fix-since)"}
+{"formula": "examples/tests/76_since_right_var_rewritten.mfotl", "fix_since": false, "tables": [{"name": "Once0", "body": "⧫[0s,∞) added(n:string, a:string, s:string)"}]}
+{"formula": "examples/tests/77_since_right_var_fixed.mfotl", "fix_since": false, "tables": [], "old_failed": "is not supported: the operands of S must have the same free variables (rewrite ¬L S R as ¬(L ∧ ⧫R) S R, or use -fix-since)"}
+{"formula": "examples/tests/78_since_left_var_fixed.mfotl", "fix_since": false, "tables": [], "old_failed": "is not supported: the operands of S must have the same free variables (rewrite ¬L S R as ¬(L ∧ ⧫R) S R, or use -fix-since)"}
+{"formula": "examples/tests/79_dead_params.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/80_proactive_table_rule.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/81_agg_suppressed_source.mfotl", "fix_since": false, "tables": [{"name": "Once0", "body": "⧫[0s,∞) C(x:int)"}, {"name": "Once2", "body": "⧫[0s,∞) Agg1(n:int)"}]}
+{"formula": "examples/tests/82_filter_let_disjuncts.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/83_afun_result_order.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/84_prev_metric_proactive.mfotl", "fix_since": false, "tables": [{"name": "Once0", "body": "⧫[0s,∞) A(x:int)"}]}
+{"formula": "examples/tests/85_agg_window_expiry.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/86_eventually_held.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/87_eventually_held_conj.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/88_eventually_exists_now.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/89_prev_prev.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/90_blocked_alternative.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/91_blocked_alternative_once.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/92_since_closed_pending.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/93_agg_exists_count.mfotl", "fix_since": false, "tables": []}
+{"formula": "examples/tests/9_complex_terms.mfotl", "fix_since": false, "tables": []}
+{"formula": "lean/compiler/test/imp/both.mfotl", "fix_since": false, "tables": []}
+{"formula": "lean/compiler/test/imp/observable.mfotl", "fix_since": false, "tables": [], "old_failed": "make B Sup (currently, it has type Obs)"}
+{"formula": "lean/compiler/test/until/both.mfotl", "fix_since": false, "tables": []}
+{"formula": "lean/compiler/test/until/observable.mfotl", "fix_since": false, "tables": [], "old_failed": "make A Sup (currently, it has type Obs)"}

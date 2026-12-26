@@ -4,6 +4,7 @@ import Efc.Typing
 import Efc.Fragment
 import Efc.First
 import Efc.Encode
+import Efc.TableGuards
 
 /-! # The compiler as a library for the engine
 
@@ -115,13 +116,16 @@ def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) 
     IO (Except String Export) := do
   let pyo := if hasPy != 0 then some py else none
   let fs := fixSince != 0
+  -- the extraction's input, kept for the table-guard warnings; the extraction gives exactly `Enf.extract`'s result
+  let seen ← IO.mkRef (none : Option Enf.NFormula)
   let verified ← match (do pure (← parseSig sig, ← parseFormula formula >>= Formula.init)) with
     | .error e => pure (.error e)
-    | .ok (sg, f) => compileWith (fun nf => (Enf.extract sg nf).run) pyo fs sg f
+    | .ok (sg, f) => compileWith (fun nf => do seen.set (some nf); (Enf.extract sg nf).run) pyo fs sg f
   let why ← match verified with
     | .ok (o, c) =>
       if let some e := missingFunction sig pyo o.l then return .error e
       if (← IO.getEnv "EFC_REPORT").isSome then IO.eprintln "in the verified fragment: yes"
+      if let some nf ← seen.get then (TableGuards.lines nf o.pg).forM IO.eprintln
       return .ok { compiled := c, pyPreamble := o.pg.pyPreamble, funs := o.pg.funDecls,
                    tfuns := o.pg.tfunDecls, events := o.pg.eventDecls,
                    declared := declaredOf sig, labels := ruleLabels o.pg }
@@ -147,17 +151,18 @@ def compileExport (formula sig py : String) (hasPy fixSince unverified : UInt8) 
     match ← (Enf.extract sg nf).run with
     | .error e => return .error e
     | .ok t =>
-      let r : Except String Export := (do
+      let r : Except String (Export × EF.Program) := (do
         let pg ← EF.compileChecked sg pyo t
         let l ← Load.load pg
         -- what the proof of the engine assumes (lean/proofs/Proof)
         Check.run l (Check.stableOf sg l)
         if let some e := missingFunction sig pyo l then throw e
         let c ← Encode.checked sg l
-        pure { compiled := c, pyPreamble := pg.pyPreamble, funs := pg.funDecls, tfuns := pg.tfunDecls,
-               events := pg.eventDecls, declared := declaredOf sig, labels := ruleLabels pg })
+        let x : Export := { compiled := c, pyPreamble := pg.pyPreamble, funs := pg.funDecls, tfuns := pg.tfunDecls,
+                            events := pg.eventDecls, declared := declaredOf sig, labels := ruleLabels pg }
+        pure (x, pg))
       match r with
-      | .ok x => warn x
+      | .ok (x, pg) => let r ← warn x; (TableGuards.lines nf pg).forM IO.eprintln; return r
       | .error e' => return .error e'
 
 end Efc

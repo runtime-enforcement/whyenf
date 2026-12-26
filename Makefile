@@ -37,4 +37,5 @@ test:
 	python3 tests/core_state.py
 	python3 tests/label.py
 	python3 tests/ef_input.py
+	python3 tests/table_guards.py
 	python3 tests/reference.py check
