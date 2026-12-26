@@ -35,8 +35,8 @@ theorem list_ex {α β : Type} (C : load.Code β) (enc : α → List UInt8) (R :
   · exact hl'.imp fun _ _ h => h.1
   · exact hl'.imp fun _ _ h => h.2
 
-theorem str_ex (t : String) (h : (str t).length ≤ Usize.max) : ∃ v : alloc.vec.Vec U8, v.val = utf8 t ∧
-    Reads (alloc.vec.Vec.Insts.Enfflash_coreLoadCode.read U8.Insts.Enfflash_coreLoadCode) (str t) v := by
+theorem str_ex (t : String) (h : (Efc.Bytes.str t).length ≤ Usize.max) : ∃ v : alloc.vec.Vec U8, v.val = utf8 t ∧
+    Reads (alloc.vec.Vec.Insts.Enfflash_coreLoadCode.read U8.Insts.Enfflash_coreLoadCode) (Efc.Bytes.str t) v := by
   obtain ⟨w, h1, h2⟩ := list_ex U8.Insts.Enfflash_coreLoadCode (fun b : UInt8 => [b]) (fun a b => u8 a = b)
     (l := t.toByteArray.data.toList) h fun a _ => ⟨_, rfl, u8_reads a⟩
   refine ⟨w, ?_, h2⟩
@@ -95,29 +95,29 @@ theorem load_tables {c : Core.Compiled}
   have hlen : (Encode.tablesOf names calls tests operators builtins declared).length ≤ Usize.max := by
     have := v.slice.property; rw [hs, List.length_map] at this; exact this
   have E : Encode.tablesOf names calls tests operators builtins declared =
-      (list str names ++ (list (fun x : String × ℕ => str x.1 ++ nat 4 x.2) (calls) ++ list Encode.cmp tests)) ++
+      (list Efc.Bytes.str names ++ (list (fun x : String × ℕ => Efc.Bytes.str x.1 ++ nat 4 x.2) (calls) ++ list Encode.cmp tests)) ++
       (list (fun x : Core.Operator × ℕ × ℕ => Encode.operator x.1 ++ (nat 4 x.2.1 ++ nat 4 x.2.2)) (operators) ++
         ((bool builtins.1 ++ (bool builtins.2.1 ++ bool builtins.2.2)) ++
-          list (fun x : String × ℕ => str x.1 ++ nat 4 x.2) declared)) := by
+          list (fun x : String × ℕ => Efc.Bytes.str x.1 ++ nat 4 x.2) declared)) := by
     simp only [Encode.tablesOf, List.append_assoc]
   rw [E] at hs hlen
   simp only [List.length_append] at hlen
-  obtain ⟨ns, n1, n2⟩ := list_ex (alloc.vec.Vec.Insts.Enfflash_coreLoadCode U8.Insts.Enfflash_coreLoadCode) str
-    (fun a b => b.val = utf8 a) (l := names) (by omega) fun a ha => str_ex a (by have := mem_le str ha; omega)
+  obtain ⟨ns, n1, n2⟩ := list_ex (alloc.vec.Vec.Insts.Enfflash_coreLoadCode U8.Insts.Enfflash_coreLoadCode) Efc.Bytes.str
+    (fun a b => b.val = utf8 a) (l := names) (by omega) fun a ha => str_ex a (by have := mem_le Efc.Bytes.str ha; omega)
   obtain ⟨cs, c1, c2⟩ := list_ex (Pair.Insts.Enfflash_coreLoadCode
       (alloc.vec.Vec.Insts.Enfflash_coreLoadCode U8.Insts.Enfflash_coreLoadCode) Usize.Insts.Enfflash_coreLoadCode)
-    (fun x : String × ℕ => str x.1 ++ nat 4 x.2) (fun a b => b.1.val = utf8 a.1 ∧ b.2.val = a.2) (l := calls) (by omega)
+    (fun x : String × ℕ => Efc.Bytes.str x.1 ++ nat 4 x.2) (fun a b => b.1.val = utf8 a.1 ∧ b.2.val = a.2) (l := calls) (by omega)
     fun a ha => by
-      have := mem_le (fun x : String × ℕ => str x.1 ++ nat 4 x.2) ha
+      have := mem_le (fun x : String × ℕ => Efc.Bytes.str x.1 ++ nat 4 x.2) ha
       simp only [List.length_append] at this
       obtain ⟨x, x1, x2⟩ := str_ex a.1 (by omega)
       obtain ⟨y, y1, y2⟩ := num_ex (hc a ha)
       exact ⟨(x, y), ⟨x1, y1⟩, pair_reads (alloc.vec.Vec.Insts.Enfflash_coreLoadCode U8.Insts.Enfflash_coreLoadCode) _ x2 y2⟩
   obtain ⟨ds, d1, d2⟩ := list_ex (Pair.Insts.Enfflash_coreLoadCode
       (alloc.vec.Vec.Insts.Enfflash_coreLoadCode U8.Insts.Enfflash_coreLoadCode) Usize.Insts.Enfflash_coreLoadCode)
-    (fun x : String × ℕ => str x.1 ++ nat 4 x.2) (fun a b => b.1.val = utf8 a.1 ∧ b.2.val = a.2) (l := declared) (by omega)
+    (fun x : String × ℕ => Efc.Bytes.str x.1 ++ nat 4 x.2) (fun a b => b.1.val = utf8 a.1 ∧ b.2.val = a.2) (l := declared) (by omega)
     fun a ha => by
-      have := mem_le (fun x : String × ℕ => str x.1 ++ nat 4 x.2) ha
+      have := mem_le (fun x : String × ℕ => Efc.Bytes.str x.1 ++ nat 4 x.2) ha
       simp only [List.length_append] at this
       obtain ⟨x, x1, x2⟩ := str_ex a.1 (by omega)
       obtain ⟨y, y1, y2⟩ := num_ex (hd a ha)

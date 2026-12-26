@@ -58,7 +58,7 @@ theorem events_fin (E : Set Voc.ℰ) (hE : E.Finite) (B : Set Voc.𝔻) (hB : B.
   exact Set.mem_biUnion hp ⟨rfl, hl, ha⟩
 
 theorem toDB_fin {A : Set (REv Voc)} (hA : A.Finite) : (REv.toDB A).Finite := by
-  refine hA.preimage (f := fun ev : Event Voc.toSignature => (ev.e, ev.args)) ?_
+  refine hA.preimage (f := fun ev : Paper.Event Voc.toSignature => (ev.e, ev.args)) ?_
   rintro ⟨e, a, h⟩ _ ⟨e', a', h'⟩ _ he
   simp only [Prod.mk.injEq] at he
   obtain ⟨rfl, rfl⟩ := he

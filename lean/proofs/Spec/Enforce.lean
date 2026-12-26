@@ -37,7 +37,7 @@ noncomputable def enforcer (P : Ext.XProgram Voc) (Cau Sup : Set Voc.ℰ) :
     match s with
     | none => fail
     | some st =>
-      match Ext.mu P st σ.len τ (Event.raw '' D ∪ fixedEvents P (false, σ.len, τ)) with
+      match Ext.mu P st σ.len τ (Paper.Event.raw '' D ∪ fixedEvents P (false, σ.len, τ)) with
       | some (st', C, S) =>
         if h : REv.InDB C Cau ∧ REv.InDB S Sup then
           (some st', ⟨REv.toDB C, fun _ hev => (h.1 _ hev).1⟩, ⟨REv.toDB S, fun _ hev => (h.2 _ hev).1⟩)

@@ -22,7 +22,7 @@ theorem dom_value {c : Const} {d} (h : dom c = .ok d) : (Vals.of (Efc.EF.domToEf
   cases c with
   | Int i =>
     cases h
-    show enfflash_core.value.Value.Int (New.i64 _) = enfflash_core.value.Value.Int _
+    show EnfflashVerified.Value.Int (New.i64 _) = EnfflashVerified.Value.Int _
     congr 1
     apply IScalar.eq_of_val_eq
     rw [New.i64_val ⟨by have := i.le_toInt; simpa using this, by have := i.toInt_lt; simpa using this⟩]
@@ -33,7 +33,7 @@ theorem dom_value {c : Const} {d} (h : dom c = .ok d) : (Vals.of (Efc.EF.domToEf
     split at h
     · rename_i hb
       cases h
-      show enfflash_core.value.Value.Float (UScalar.ofNatCore (Float.ofBits b).toBits.toNat _) = enfflash_core.value.Value.Float _
+      show EnfflashVerified.Value.Float (UScalar.ofNatCore (Float.ofBits b).toBits.toNat _) = EnfflashVerified.Value.Float _
       congr 1
       apply UScalar.eq_of_val_eq
       simp only [beq_iff_eq.1 hb]

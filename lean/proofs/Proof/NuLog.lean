@@ -12,7 +12,7 @@ namespace EnfflashVerified.Trace
 open Paper EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary} (X : XProgram Voc)
-variable {In : Set (Event Voc.toSignature)}
+variable {In : Set (Paper.Event Voc.toSignature)}
 
 /-- The state before the time-point `n` of the chain `tps` that ends with `st`. -/
 def stateAt (tps : List (TP Voc × DB Voc.toSignature)) (st : XState Voc) (n : ℕ) : XState Voc :=
@@ -262,7 +262,7 @@ theorem iter_log {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ) 
       (∀ e ∈ nus', ρ.τ k ≤ e.1 ∧ e.1 < ρ.τ (k + 1)) ∧
       x.1.last = false ∧ ∀ p ∈ ext, p.1.last = true := by
   simp only [Enforcer.iter, enforcer] at h
-  cases hm : Ext.mu X st0 σ0.len (ρ.τ k) (Event.raw '' ρ.D k ∪ fixedEvents X (false, σ0.len, (ρ.τ k))) with
+  cases hm : Ext.mu X st0 σ0.len (ρ.τ k) (Paper.Event.raw '' ρ.D k ∪ fixedEvents X (false, σ0.len, (ρ.τ k))) with
   | none =>
     simp only [hm] at h
     obtain ⟨σ1, _, h⟩ := Option.bind_eq_some_iff.1 h
@@ -274,7 +274,7 @@ theorem iter_log {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ) 
     · obtain ⟨σ1, hσ1, h⟩ := Option.bind_eq_some_iff.1 h
       have hI₁ := mu_inv X Cau hI ht₁ hm hσ1 (hIn k) hCN.1
       have hL₁ := nulog_snoc X (st' := st') hL
-        (⟨st0.T, st0.Ω, false, σ0.len, ρ.τ k, Event.raw '' ρ.D k ∪ fixedEvents X (false, σ0.len, ρ.τ k),
+        (⟨st0.T, st0.Ω, false, σ0.len, ρ.τ k, Paper.Event.raw '' ρ.D k ∪ fixedEvents X (false, σ0.len, ρ.τ k),
           required X st0 (ρ.τ k) (.tp, σ0.len), st'.Ω, C, N⟩, (ρ.D k \ REv.toDB N) ∪ REv.toDB C)
         hnus rfl rfl
       have hm' := inf_mono hρ k
@@ -284,7 +284,7 @@ theorem iter_log {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ) 
         exact List.pairwise_lt_range'
       obtain ⟨_, hr⟩ := proRange_spec hρ k
       have hLL₁ := lastlog_snoc hLL
-        (⟨st0.T, st0.Ω, false, σ0.len, ρ.τ k, Event.raw '' ρ.D k ∪ fixedEvents X (false, σ0.len, ρ.τ k),
+        (⟨st0.T, st0.Ω, false, σ0.len, ρ.τ k, Paper.Event.raw '' ρ.D k ∪ fixedEvents X (false, σ0.len, ρ.τ k),
           required X st0 (ρ.τ k) (.tp, σ0.len), st'.Ω, C, N⟩, (ρ.D k \ REv.toDB N) ∪ REv.toDB C) rfl
       obtain ⟨t₁', ext, nus', hI', hL', hLL', hcov, hin, ht, hla⟩ := proLoop_log X Cau Sup _ hpw
         (fun t ht => (hr t ht).1) (fun e he t ht => (hnus e he).trans_le (hr t ht).1) hI₁ hL₁ hLL₁ h

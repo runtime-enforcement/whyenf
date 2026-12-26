@@ -254,7 +254,7 @@ theorem byName_behaves {fn : alloc.vec.Vec U8 → List Value → Value} {agg : a
     · rw [check_eq args hf, if_pos hl] at hb
       obtain ⟨op, hop, h1⟩ := same_tests h hn hf
       rcases HostMono.res_cases (I.call funs n.tests.val[f.val] args) with ⟨v, hc⟩ | ⟨e, hc⟩ | hc
-      · have hb : ok (decide (v = Value.Int 1#i64)) = ok b := by rw [← hb]; exact (ego (k := fun v => ok (decide (v = value.Value.Int 1#i64))) hc rfl).symm
+      · have hb : ok (decide (v = Value.Int 1#i64)) = ok b := by rw [← hb]; exact (ego (k := fun v => ok (decide (v = EnfflashVerified.Value.Int 1#i64))) hc rfl).symm
         cases Result.ok_injective hb
         rw [decide_eq_true_iff, hG.call _ _ _ hc, h1, of_one]
         obtain ⟨x, y, hxy⟩ := List.length_eq_two.1 hl

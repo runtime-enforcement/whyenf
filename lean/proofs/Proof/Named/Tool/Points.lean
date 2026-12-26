@@ -26,7 +26,7 @@ theorem hiddens_iff {p : ℕ} : (hiddens l)[p]? = some false ↔ ∃ n, l.names[
 variable {A : Set (U32 × List V)} {xs : alloc.vec.Vec (U32 × (Row V))}
 
 theorem mem_named (hnames : c.names = l.names) (h : Lists (fun r : (Row V) => r.val) (hiddens l) A xs.val)
-    (hrow : ∀ x ∈ A, ∃ r : (Row V), r.val = x.2) {ev : Event (voc M E).toSignature} :
+    (hrow : ∀ x ∈ A, ∃ r : (Row V), r.val = x.2) {ev : Paper.Event (voc M E).toSignature} :
     ev ∈ named M E c xs ↔ hidden ev.e.1.1 = false ∧ ∃ x ∈ A, OnLoaded.Is M E l ev x := by
   constructor
   · rintro ⟨y, hy, h1, h2⟩
@@ -60,8 +60,8 @@ theorem points_eq (hnd : l.names.Nodup) (hnames : c.names = l.names) {db : DB (v
     (hC : OnLoaded.Legal M E l (Causable M E sg) C) (hN : OnLoaded.Legal M E l (Suppressable M E sg) N)
     (hD1 : ∀ x ∈ D, (∃ ev ∈ db, OnLoaded.Is M E l ev x) ∨ l.names[x.1.val]? = some "_tp")
     (hD2 : ∀ ev ∈ db, ∀ x, OnLoaded.Is M E l ev x → x ∈ D ∨ ev.e.1.1 = "tp" ∨ ev.e.1.1 = "ts")
-    (hno : ∀ ev : Event (voc M E).toSignature, ev.e ∈ Causable M E sg → ev.e.1.1 ∈ l.names → ev.e.1.1 ≠ "_tp")
-    (hns : ∀ ev : Event (voc M E).toSignature, ev.e ∈ Suppressable M E sg → ev.e.1.1 ≠ "tp" ∧ ev.e.1.1 ≠ "ts")
+    (hno : ∀ ev : Paper.Event (voc M E).toSignature, ev.e ∈ Causable M E sg → ev.e.1.1 ∈ l.names → ev.e.1.1 ≠ "_tp")
+    (hns : ∀ ev : Paper.Event (voc M E).toSignature, ev.e ∈ Suppressable M E sg → ev.e.1.1 ≠ "tp" ∧ ev.e.1.1 ≠ "ts")
     (hrow : ∀ x ∈ C ∪ N, ∃ r : (Row V), r.val = x.2)
     (hc : Lists (fun r : (Row V) => r.val) (hiddens l) (C \ D) cau.val)
     (hs : Lists (fun r : (Row V) => r.val) (hiddens l) ((N ∩ D) \ C) sup.val) :

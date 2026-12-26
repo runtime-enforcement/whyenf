@@ -51,7 +51,7 @@ theorem of_int {n : ℕ} (h : n < 2 ^ 63) : ∃ i : I64, (Vals.of (.int n) : Val
   ⟨New.i64 n, rfl, New.i64_val ⟨by omega, by exact_mod_cast h⟩⟩
 
 theorem of_one : (Vals.of (.int 1) : Value) = .Int 1#i64 := by
-  show enfflash_core.value.Value.Int (New.i64 1) = _
+  show EnfflashVerified.Value.Int (New.i64 1) = _
   congr 1
 
 theorem gen_geq63 (hM : M.Ok) : (meaning M sg).Geq63 := by

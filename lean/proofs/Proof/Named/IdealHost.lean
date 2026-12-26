@@ -43,7 +43,7 @@ def Enforces : Prop :=
   -- the numbers by which the engine calls the user's functions
   ∃ num : Numbers, num.Of M l ∧
   ∀ H : (Host V), Behaves M H l num →
-  ∀ ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature),
+  ∀ ord : ℕ → DB (voc M E).toSignature → List (Paper.Event (voc M E).toSignature),
     (∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D) →
   -- every infinite input trace of events of the signature
   ∀ ρ : Trace (voc M E).toSignature, ρ.length = ⊤ →

@@ -134,7 +134,7 @@ theorem run_heads : ∀ j, (∀ d ∈ (tpAt X Cau Sup hρ hall j).1.Ω, d.1.even
 /-- **An event of the run's structure** on a name that is no definition is an event of its
     time-point or on the head of a rule. -/
 theorem os_event_src {p : Voc.ℰ} (hp : ∀ d ∈ X.prog.defs, d.1 ≠ p) {i : ℕ}
-    {ev : Event Voc.toSignature} (h : ev ∈ (OS X Cau Sup hρ hall).D i) (he : ev.e = p) :
+    {ev : Paper.Event Voc.toSignature} (h : ev ∈ (OS X Cau Sup hρ hall).D i) (he : ev.e = p) :
     (p, ev.args) ∈ DI X Cau Sup hρ hall i ∨ p ∈ Heads X := by
   have h' : ev.args ∈ Mean.RI X (τI X Cau Sup hρ hall) (DI X Cau Sup hρ hall) (CI X Cau Sup hρ hall)
       (NI X Cau Sup hρ hall) i ev.e := h

@@ -100,7 +100,7 @@ theorem keyLemma : KeyLemma := by
 
 /-! ### The two enforcers run alike until the real one stops -/
 section
-variable (E : Finset (String × ℕ)) (ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature))
+variable (E : Finset (String × ℕ)) (ord : ℕ → DB (voc M E).toSignature → List (Paper.Event (voc M E).toSignature))
   {num : Numbers} (hb : Behaves M H l num)
 include hb
 

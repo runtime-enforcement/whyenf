@@ -281,7 +281,7 @@ theorem rule_event {s0 sf : Load.St} {exs : List (List Core.Clause)} {rd : EF.Ru
   rw [hp] at h1; exact Option.some.inj h1
 
 theorem signed_events {σ σ' : Str S.voc.toSignature} {e : S.voc.ℰ} {m : ℕ}
-    (h : ∀ ev : Event S.voc.toSignature, ev.e = e → (ev ∈ σ.D m ↔ ev ∈ σ'.D m)) {α : Sign}
+    (h : ∀ ev : Paper.Event S.voc.toSignature, ev.e = e → (ev ∈ σ.D m ↔ ev ∈ σ'.D m)) {α : Sign}
     {ts : List (Term S.voc)} {w : Val S.voc} : Signed α e ts σ w m ↔ Signed α e ts σ' w m := by
   have hp : (UFormula.pred e ts).sat σ w m ↔ (UFormula.pred e ts).sat σ' w m := by
     simp only [UFormula.sat]
@@ -296,7 +296,7 @@ theorem signed_events {σ σ' : Str S.voc.toSignature} {e : S.voc.ℰ} {m : ℕ}
     the run's events of its name and no obligation has that name. -/
 theorem rule_signed {s0 sf : Load.St} {exs : List (List Core.Clause)} {rd : EF.RuleDef} {cr : Core.Rule}
     (hof : RuleOf s0 sf exs rd cr) (hA : Agree M sf) {σO σA : Str S.voc.toSignature} {Γ : Set (Obl S.voc)}
-    (hev : ∀ m (ev : Event S.voc.toSignature), ev.e = M.rel rd.event → (ev ∈ σO.D m ↔ ev ∈ σA.D m))
+    (hev : ∀ m (ev : Paper.Event S.voc.toSignature), ev.e = M.rel rd.event → (ev ∈ σO.D m ↔ ev ∈ σA.D m))
     (hnob : (rd.action == .cause) = false → ∀ o ∈ Γ, M.rel rd.event ≠ o.2.1)
     {er : enfflash_core.engine.Rule V} (hl : liftRule cr = some er)
     (ts : List (Term S.voc)) (m : ℕ) (w : Val S.voc)

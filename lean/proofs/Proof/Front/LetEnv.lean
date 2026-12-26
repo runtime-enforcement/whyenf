@@ -37,7 +37,7 @@ theorem extL_τ : ∀ (L : List (LetB Voc)) (σ : Str Voc.toSignature), (extL L 
 def lnames (L : List (LetB Voc)) : Set Voc.ℰ := {e | e ∈ L.map (·.1)}
 
 /-- Events of names not of the lets are untouched. -/
-theorem extL_other : ∀ (L : List (LetB Voc)) (σ : Str Voc.toSignature) (j : ℕ) (ev : Event Voc.toSignature),
+theorem extL_other : ∀ (L : List (LetB Voc)) (σ : Str Voc.toSignature) (j : ℕ) (ev : Paper.Event Voc.toSignature),
     ev.e ∉ lnames L → (ev ∈ (extL L σ).D j ↔ ev ∈ σ.D j)
   | [], _, _, _, _ => Iff.rfl
   | (e, xs, B) :: L, σ, j, ev, h => by
@@ -53,7 +53,7 @@ theorem extL_other : ∀ (L : List (LetB Voc)) (σ : Str Voc.toSignature) (j : �
 
 /-- Two structures agree on the names `G`. -/
 def Agree (σ₁ σ₂ : Str Voc.toSignature) (G : Set Voc.ℰ) : Prop :=
-  σ₁.τ = σ₂.τ ∧ ∀ i (ev : Event Voc.toSignature), ev.e ∈ G → (ev ∈ σ₁.D i ↔ ev ∈ σ₂.D i)
+  σ₁.τ = σ₂.τ ∧ ∀ i (ev : Paper.Event Voc.toSignature), ev.e ∈ G → (ev ∈ σ₁.D i ↔ ev ∈ σ₂.D i)
 
 theorem Agree.sat {σ₁ σ₂ : Str Voc.toSignature} {G : Set Voc.ℰ} (h : Agree σ₁ σ₂ G) (φ : UFormula Voc)
     (hφ : φ.names ⊆ G) (v : Val Voc) (i : ℕ) : φ.sat σ₁ v i ↔ φ.sat σ₂ v i :=

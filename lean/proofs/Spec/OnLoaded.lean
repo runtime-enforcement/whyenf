@@ -32,7 +32,7 @@ def create (H : Host V) (l : Efc.Core.Loaded) : Result (engine.Program V × engi
 variable (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig) (l : Efc.Core.Loaded)
 
 /-- `ev` is the event `x` of the engine. -/
-def Is (ev : Event (voc M E).toSignature) (x : U32 × List V) : Prop :=
+def Is (ev : Paper.Event (voc M E).toSignature) (x : U32 × List V) : Prop :=
   l.names[x.1.val]? = some ev.e.1.1 ∧ ev.args = x.2
 
 /-- Each event of `C` is hidden or one of `A`. -/
@@ -45,7 +45,7 @@ def visible (A : Set (voc M E).ℰ) (C : Set (U32 × List V)) : DBOf (voc M E).t
 
 /-- What the engine gets: the events of `evs` that the program knows and, if it reads `_tp`, the
     number `n` of time-points output so far. -/
-def input (n : ℕ) (evs : List (Event (voc M E).toSignature)) : Result (alloc.vec.Vec (U32 × (Row V))) := do
+def input (n : ℕ) (evs : List (Paper.Event (voc M E).toSignature)) : Result (alloc.vec.Vec (U32 × (Row V))) := do
   let xs := evs.filterMap fun ev => (EnfflashVerified.number l ev.e.1.1).map (·, ev.args)
   let rows ← (xs ++ EnfflashVerified.outTpEv l n).mapM fun x : U32 × List V => do
     let row ← vecOf x.2
@@ -53,7 +53,7 @@ def input (n : ℕ) (evs : List (Event (voc M E).toSignature)) : Result (alloc.v
   vecOf rows
 
 /-- `react` and `act` of the engine, at time `τ`, after `n` time-points of the output. -/
-noncomputable def react (prog : engine.Program V) (e : engine.Engine V (Row V)) (n τ : ℕ) (evs : List (Event (voc M E).toSignature)) :
+noncomputable def react (prog : engine.Program V) (e : engine.Engine V (Row V)) (n τ : ℕ) (evs : List (Paper.Event (voc M E).toSignature)) :
     Result (engine.Engine V (Row V)) := do
   let now ← u64Of τ
   let D ← input M E l n evs
@@ -68,7 +68,7 @@ open Classical in
 /-- **The engine as an enforcer** `(𝒮, s₀, μ, ν)`: `μ` is `react`, `ν` is `act`. The events of a
     time-point reach the engine in any order (`ord`). If `act` inserts a time-point without visible
     events, it is in the trace here, but the tool prints the same as if it had inserted none. -/
-noncomputable def enforcer (ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature)) :
+noncomputable def enforcer (ord : ℕ → DB (voc M E).toSignature → List (Paper.Event (voc M E).toSignature)) :
     Enforcer (voc M E).toSignature (Causable M E sg) (Suppressable M E sg) where
   𝒮 := (State V)
   s₀ := match value? (create H l) with
@@ -159,7 +159,7 @@ def Enforces : Prop :=
   -- the numbers by which the engine calls the user's functions
   ∃ num : Numbers, num.Of M l ∧
   ∀ H : (Host V), Behaves M H l num →
-  ∀ ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature),
+  ∀ ord : ℕ → DB (voc M E).toSignature → List (Paper.Event (voc M E).toSignature),
     (∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D) →
   -- every infinite input trace of events that the signature declares, with that number of arguments
   ∀ ρ : Trace (voc M E).toSignature, ρ.length = ⊤ →

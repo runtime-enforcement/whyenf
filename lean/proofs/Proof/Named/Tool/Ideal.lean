@@ -47,7 +47,7 @@ def DR (rd : String → Prop) (l : Efc.Core.Loaded) (D : DB (voc M E).toSignatur
 /-- `ρN` is the input `inN`, which has the events of `ρ` with a name that is read. -/
 def IsNum (rd : String → Prop) (l : Efc.Core.Loaded) (inN : ℕ → Set (U32 × List V)) (ρ : Trace (voc M E).toSignature)
     (ρN : Trace S.voc.toSignature) : Prop :=
-  ρN.length = ⊤ ∧ ρN.τ = ρ.τ ∧ (∀ i, Event.raw '' ρN.D i = inN i) ∧ ∀ i, DR (S := S) rd l (ρ.D i) (ρN.D i)
+  ρN.length = ⊤ ∧ ρN.τ = ρ.τ ∧ (∀ i, Paper.Event.raw '' ρN.D i = inN i) ∧ ∀ i, DR (S := S) rd l (ρ.D i) (ρN.D i)
 
 variable {A : Set (voc M E).ℰ} {C : Set (U32 × List V)}
 
@@ -84,12 +84,12 @@ theorem dr_mu (hnd : l.names.Nodup) {A' : Set (voc M E).ℰ} {N : Set (U32 × Li
 /-! ### Traces -/
 
 /-- The finite traces have the same times and events (`DR`), and the first one satisfies `P`. -/
-def TR (rd : String → Prop) (l : Efc.Core.Loaded) (P : Event (voc M E).toSignature → Prop) (σ : Trace (voc M E).toSignature)
+def TR (rd : String → Prop) (l : Efc.Core.Loaded) (P : Paper.Event (voc M E).toSignature → Prop) (σ : Trace (voc M E).toSignature)
     (σN : Trace S.voc.toSignature) : Prop :=
   ∃ L LN, σ.seq = .fin L ∧ σN.seq = .fin LN ∧ L.length = LN.length ∧
     ∀ (i : ℕ) (a : ℕ × DB (voc M E).toSignature) (b : ℕ × DB S.voc.toSignature), L[i]? = some a → LN[i]? = some b → a.1 = b.1 ∧ DR (S := S) rd l a.2 b.2 ∧ ∀ ev ∈ a.2, P ev
 
-variable {P : Event (voc M E).toSignature → Prop}
+variable {P : Paper.Event (voc M E).toSignature → Prop}
 
 theorem TR.len {σ : Trace (voc M E).toSignature} {σN : Trace S.voc.toSignature} (h : TR (S := S) rd l P σ σN) :
     σ.len = σN.len := by
@@ -181,7 +181,7 @@ theorem iter_ideal {ρ : Trace (voc M E).toSignature} {ρN : Trace S.voc.toSigna
   rw [iter_eq] at hr ⊢
   rw [hrg, hτ] at hr
   obtain ⟨st1, hm, hr⟩ := Option.bind_eq_some_iff.1 hr
-  cases hmu : Ext.mu X xs σN.len (ρ.τ i) (Event.raw '' ρN.D i ∪ fixedEvents X (false, σN.len, (ρ.τ i))) with
+  cases hmu : Ext.mu X xs σN.len (ρ.τ i) (Paper.Event.raw '' ρN.D i ∪ fixedEvents X (false, σN.len, (ρ.τ i))) with
   | none =>
     simp only [mu1, EnfflashVerified.enforcer, hmu] at hm
     obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.1 hm

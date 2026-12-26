@@ -22,7 +22,7 @@ structure FLet (Voc : Vocabulary) where
   body : UFormula Voc
 
 /-- The rows of the lets `Fs` at `i`: their bodies' models on `B`. -/
-def futRows (B : Str Voc.toSignature) (Fs : List (FLet Voc)) (i : ℕ) : Set (Event Voc.toSignature) :=
+def futRows (B : Str Voc.toSignature) (Fs : List (FLet Voc)) (i : ℕ) : Set (Paper.Event Voc.toSignature) :=
   {ev | ∃ f ∈ Fs, ev.e = f.e ∧ ∃ v : Val Voc, f.xs.map v = ev.args.map some ∧ f.body.sat B v i}
 
 /-- `σ` with the rows of the lets `Fs` replaced by their bodies' models on `B`. -/
@@ -34,7 +34,7 @@ variable {σ B : Str Voc.toSignature} {Fs : List (FLet Voc)}
 theorem withFut_τ : (withFut σ B Fs).τ = σ.τ := rfl
 
 /-- Off the lets `Fs`, `withFut σ B Fs` is `σ`. -/
-theorem withFut_off {i : ℕ} {ev : Event Voc.toSignature} (h : ∀ f ∈ Fs, ev.e ≠ f.e) :
+theorem withFut_off {i : ℕ} {ev : Paper.Event Voc.toSignature} (h : ∀ f ∈ Fs, ev.e ≠ f.e) :
     ev ∈ (withFut σ B Fs).D i ↔ ev ∈ σ.D i := by
   constructor
   · rintro (⟨h', -⟩ | ⟨f, hf, he, -⟩)
@@ -44,12 +44,12 @@ theorem withFut_off {i : ℕ} {ev : Event Voc.toSignature} (h : ∀ f ∈ Fs, ev
 
 /-- The rows of the lets `Fs` are among `σ`'s, where `σ` has the models of their bodies on `B`. -/
 theorem withFut_sub (hplus : ∀ f ∈ Fs, ∀ i ds, (∃ v : Val Voc, f.xs.map v = ds.map some ∧ f.body.sat B v i) →
-      ∃ ev ∈ σ.D i, ev.e = f.e ∧ ev.args = ds) {i : ℕ} {ev : Event Voc.toSignature}
+      ∃ ev ∈ σ.D i, ev.e = f.e ∧ ev.args = ds) {i : ℕ} {ev : Paper.Event Voc.toSignature}
     (h : ev ∈ (withFut σ B Fs).D i) : ev ∈ σ.D i := by
   rcases h with ⟨h, -⟩ | ⟨f, hf, he, v, hv, hs⟩
   · exact h
   · obtain ⟨ev', hev', he', ha'⟩ := hplus f hf i ev.args ⟨v, hv, hs⟩
-    have : ev' = ev := Event.ext (he'.trans he.symm) ha'
+    have : ev' = ev := Paper.Event.ext (he'.trans he.symm) ha'
     exact this ▸ hev'
 
 /-- The obligation events of the lets `Fs`. -/
@@ -61,7 +61,7 @@ def futNames (Γ : Set (Obl Voc)) (Fs : List (FLet Voc)) : Set Voc.ℰ :=
   {e | ∃ f ∈ Fs, e = f.e} ∪ oblNames Γ Fs
 
 /-- Off the lets `Fs` and their obligations, `withObl (withFut σ B Fs) Γ` is `withObl σ Γ`. -/
-theorem withObl_fut_off {Γ : Set (Obl Voc)} {i : ℕ} {ev : Event Voc.toSignature} (h : ev.e ∉ futNames Γ Fs) :
+theorem withObl_fut_off {Γ : Set (Obl Voc)} {i : ℕ} {ev : Paper.Event Voc.toSignature} (h : ev.e ∉ futNames Γ Fs) :
     ev ∈ (withObl (withFut σ B Fs) Γ).D i ↔ ev ∈ (withObl σ Γ).D i := by
   have hF : ∀ f ∈ Fs, ev.e ≠ f.e := fun f hf he => h (.inl ⟨f, hf, he⟩)
   have hrow : ∀ (o : Obl Voc), o ∈ Γ → ev.e = o.2.1 → ∀ ds,

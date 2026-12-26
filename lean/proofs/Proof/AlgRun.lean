@@ -97,7 +97,7 @@ theorem snoc_seq {Sig : Signature} {σ σ' : Trace Sig} {L} (hL : σ.seq = .fin 
     · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by simp; omega)]
 
 theorem raw_toDB {Voc : Vocabulary} {C : Set (REv Voc)} {E : Set Voc.ℰ} (h : REv.InDB C E) :
-    Event.raw '' REv.toDB C = C := by
+    Paper.Event.raw '' REv.toDB C = C := by
   ext x
   constructor
   · rintro ⟨ev, hev, rfl⟩; exact hev

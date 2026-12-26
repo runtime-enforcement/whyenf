@@ -42,7 +42,7 @@ theorem part_ideal {ρ : Trace (voc M E).toSignature} {ρN : Trace S.voc.toSigna
   rw [hk] at hr
   obtain ⟨st1, hm, hr⟩ := Option.bind_eq_some_iff.1 hr
   have hm : mu1 (EnfflashVerified.enforcer X Cau Sup) (ρ.τ j) (ρN.D j) (some xs, σN) = some st1 := by rw [← hτ]; exact hm
-  cases hmu : Ext.mu X xs σN.len (ρ.τ j) (Event.raw '' ρN.D j ∪ fixedEvents X (false, σN.len, (ρ.τ j))) with
+  cases hmu : Ext.mu X xs σN.len (ρ.τ j) (Paper.Event.raw '' ρN.D j ∪ fixedEvents X (false, σN.len, (ρ.τ j))) with
   | none =>
     simp only [mu1, EnfflashVerified.enforcer, hmu] at hm
     obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.1 hm

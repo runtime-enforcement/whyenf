@@ -332,7 +332,7 @@ theorem atom_rel {σ₁ σ₂ : Str S.voc.toSignature} {E R0 : Aeneas.Std.U32} {
     (hm : substOf xs ts = .ok m) (hts : ts.all Term.isAtom = true) (hus : us.all Term.isAtom = true)
     (hux : ∀ x ∈ Term.fvList us, x ∈ xs) (hinj : ∀ x ∈ xs, ∀ y ∈ xs, N.var x = N.var y → x = y)
     (hι : S.voc.ι E = xs.length)
-    (hE : ∀ i (ev : Event S.voc.toSignature), ev.e = E → (ev ∈ σ₁.D i ↔
+    (hE : ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = E → (ev ∈ σ₁.D i ↔
       ∃ v' : Val S.voc, v'.Covers (Paper.Term.varsList (terms (S := S) N us)) ∧ (xs.map N.var).map v' = ev.args.map some ∧
         (UFormula.pred R0 (terms (S := S) N us)).sat σ₂ v' i)) :
     Rel σ₂ σ₁ (.pred E (terms (S := S) N ts)) (.pred R0 (terms (S := S) N (us.map (·.subst m)))) := by
@@ -372,8 +372,8 @@ variable {Voc : Vocabulary} (E : Voc.ℰ) (xs : List Voc.𝕍) (A : UFormula Voc
 /-- `σ₁` (with the let) and `σ₂` (without it) agree on the names `G`, and the events of the
     let's name `E` on `σ₁` are those of its body `A` on `σ₂`. -/
 def Inv (σ₁ σ₂ : Str Voc.toSignature) : Prop :=
-  σ₁.τ = σ₂.τ ∧ (∀ i (ev : Event Voc.toSignature), ev.e ∈ G → (ev ∈ σ₁.D i ↔ ev ∈ σ₂.D i)) ∧
-  ∀ i (ev : Event Voc.toSignature), ev.e = E →
+  σ₁.τ = σ₂.τ ∧ (∀ i (ev : Paper.Event Voc.toSignature), ev.e ∈ G → (ev ∈ σ₁.D i ↔ ev ∈ σ₂.D i)) ∧
+  ∀ i (ev : Paper.Event Voc.toSignature), ev.e = E →
     (ev ∈ σ₁.D i ↔ ∃ v' : Val Voc, v'.Covers A.fv ∧ xs.map v' = ev.args.map some ∧ A.sat σ₂ v' i)
 
 /-- `B₁` is `B` with the let inlined. -/

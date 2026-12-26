@@ -248,8 +248,8 @@ def dropped (L : List (LetS Voc)) : Set Voc.ℰ := {E | ∃ xs A, (E, true, xs, 
     and have no events of the names `P` of lets to come. -/
 structure UInv (L : List (LetS Voc)) (P : Set Voc.ℰ) (σ₁ σ₂ : Str Voc.toSignature) : Prop where
   τ : σ₁.τ = σ₂.τ
-  ag : ∀ i (ev : Event Voc.toSignature), ev.e ∉ dropped L → (ev ∈ σ₁.D i ↔ ev ∈ σ₂.D i)
-  ch : ∀ q ∈ L, ∀ i (ev : Event Voc.toSignature), ev.e = q.1 →
+  ag : ∀ i (ev : Paper.Event Voc.toSignature), ev.e ∉ dropped L → (ev ∈ σ₁.D i ↔ ev ∈ σ₂.D i)
+  ch : ∀ q ∈ L, ∀ i (ev : Paper.Event Voc.toSignature), ev.e = q.1 →
     (ev ∈ σ₁.D i ↔ ∃ v' : Val Voc, v'.Covers q.2.2.2.fv ∧ q.2.2.1.map v' = ev.args.map some ∧ q.2.2.2.sat σ₂ v' i)
   no1 : NoEv σ₁ P
   no2 : NoEv σ₂ P
@@ -390,12 +390,12 @@ theorem body_not_reads {env : List PEnt} {L : List (LetS S.voc)} (hL : List.Fora
   simp [List.contains_iff_mem, hn'] at this
 
 theorem str_ext_ne {σ : Str S.voc.toSignature} {E : Aeneas.Std.U32} {xs : List Aeneas.Std.U32} {fvφ : Set Aeneas.Std.U32}
-    {sat : Val S.voc → ℕ → Prop} {i : ℕ} {ev : Event S.voc.toSignature} (he : ev.e ≠ E) :
+    {sat : Val S.voc → ℕ → Prop} {i : ℕ} {ev : Paper.Event S.voc.toSignature} (he : ev.e ≠ E) :
     ev ∈ (σ.extend E xs fvφ sat).D i ↔ ev ∈ σ.D i := by
   simp [Str.extend, he]
 
 theorem str_ext_eq {σ : Str S.voc.toSignature} {E : Aeneas.Std.U32} {xs : List Aeneas.Std.U32} {fvφ : Set Aeneas.Std.U32}
-    {sat : Val S.voc → ℕ → Prop} {i : ℕ} {ev : Event S.voc.toSignature} (he : ev.e = E) (hno : ev ∉ σ.D i) :
+    {sat : Val S.voc → ℕ → Prop} {i : ℕ} {ev : Paper.Event S.voc.toSignature} (he : ev.e = E) (hno : ev ∉ σ.D i) :
     ev ∈ (σ.extend E xs fvφ sat).D i ↔ ∃ v' : Val S.voc, v'.Covers fvφ ∧ xs.map v' = ev.args.map some ∧ sat v' i := by
   simp [Str.extend, he, hno]
 

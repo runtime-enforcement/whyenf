@@ -108,7 +108,7 @@ abbrev Causable := allowed M E sg Efc.Enftype.isCausable
 abbrev Suppressable := allowed M E sg Efc.Enftype.isSuppressable
 
 /-- `ev` is the event that the number and the arguments `x` stand for. -/
-def Is (ev : Event (voc M E).toSignature) (x : U32 × List V) : Prop :=
+def Is (ev : Paper.Event (voc M E).toSignature) (x : U32 × List V) : Prop :=
   c.names[x.1.val]? = some ev.e.1.1 ∧ ev.args = x.2
 
 /-- The events that a list of commands names. -/

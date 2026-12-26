@@ -11343,13 +11343,13 @@ def tool.ByName.Insts.Enfflash_coreCollFunctionsValue.check
         Std.U8)) self.names.tests i1
     let v1 ← FunsInst.call self.funs v args
     match v1 with
-    | value.Value.Int i2 =>
+    | EnfflashVerified.Value.Int i2 =>
       match i2 with
       | 1#iscalar => ok true
       | _ => ok false
-    | value.Value.Bool _ => ok false
-    | value.Value.Float _ => ok false
-    | value.Value.Str _ => ok false
+    | EnfflashVerified.Value.Bool _ => ok false
+    | EnfflashVerified.Value.Float _ => ok false
+    | EnfflashVerified.Value.Str _ => ok false
 
 /-- [enfflash_core::tool::{impl enfflash_core::coll::Functions<enfflash_core::value::Value> for enfflash_core::tool::ByName<'a, F>}::call]:
     Source: 'src/tool.rs', lines 112:4-116:5
@@ -11454,10 +11454,10 @@ def value.le8 (x : Std.U64) : Result (Array Std.U8 8#usize) := do
     Source: 'src/value.rs', lines 15:0-15:121 -/
 def value.tag (v : value.Value) : Result Std.U8 := do
   match v with
-  | value.Value.Int _ => ok 0#u8
-  | value.Value.Bool _ => ok 1#u8
-  | value.Value.Float _ => ok 2#u8
-  | value.Value.Str _ => ok 3#u8
+  | EnfflashVerified.Value.Int _ => ok 0#u8
+  | EnfflashVerified.Value.Bool _ => ok 1#u8
+  | EnfflashVerified.Value.Float _ => ok 2#u8
+  | EnfflashVerified.Value.Str _ => ok 3#u8
 
 /-- [enfflash_core::value::{impl core::hash::Hash for enfflash_core::value::Value}::hash]:
     Source: 'src/value.rs', lines 52:4-61:5
@@ -11471,20 +11471,20 @@ def value.Value.Insts.CoreHashHash.hash
   let s1 ← lift (Array.to_slice (Array.make 1#usize [ i ]))
   let s2 ← corehashHasherInst.write s s1
   match self with
-  | value.Value.Int i1 =>
+  | EnfflashVerified.Value.Int i1 =>
     let i2 ← lift (IScalar.hcast .U64 i1)
     let a ← value.le8 i2
     let s3 ← lift (Array.to_slice a)
     corehashHasherInst.write s2 s3
-  | value.Value.Bool b =>
+  | EnfflashVerified.Value.Bool b =>
     let i1 ← lift (UScalar.cast_fromBool .U8 b)
     let s3 ← lift (Array.to_slice (Array.make 1#usize [ i1 ]))
     corehashHasherInst.write s2 s3
-  | value.Value.Float u =>
+  | EnfflashVerified.Value.Float u =>
     let a ← value.le8 u
     let s3 ← lift (Array.to_slice a)
     corehashHasherInst.write s2 s3
-  | value.Value.Str v =>
+  | EnfflashVerified.Value.Str v =>
     let i1 := alloc.vec.Vec.len v
     let i2 ← lift (UScalar.cast .U64 i1)
     let a ← value.le8 i2
@@ -11583,69 +11583,69 @@ def value.bytes (a : Slice Std.U8) (b : Slice Std.U8) : Result Ordering := do
 def value.Value.Insts.CoreCmpOrd.cmp
   (self : value.Value) (other : value.Value) : Result Ordering := do
   match self with
-  | value.Value.Int a =>
+  | EnfflashVerified.Value.Int a =>
     match other with
-    | value.Value.Int b => value.num core.cmp.PartialOrdI64 a b
-    | value.Value.Bool _ =>
+    | EnfflashVerified.Value.Int b => value.num core.cmp.PartialOrdI64 a b
+    | EnfflashVerified.Value.Bool _ =>
       let i ← value.tag self
       let i1 ← value.tag other
       value.num core.cmp.PartialOrdU8 i i1
-    | value.Value.Float _ =>
+    | EnfflashVerified.Value.Float _ =>
       let i ← value.tag self
       let i1 ← value.tag other
       value.num core.cmp.PartialOrdU8 i i1
-    | value.Value.Str _ =>
+    | EnfflashVerified.Value.Str _ =>
       let i ← value.tag self
       let i1 ← value.tag other
       value.num core.cmp.PartialOrdU8 i i1
-  | value.Value.Bool a =>
+  | EnfflashVerified.Value.Bool a =>
     match other with
-    | value.Value.Int _ =>
+    | EnfflashVerified.Value.Int _ =>
       let i ← value.tag self
       let i1 ← value.tag other
       value.num core.cmp.PartialOrdU8 i i1
-    | value.Value.Bool b =>
+    | EnfflashVerified.Value.Bool b =>
       let i ← lift (UScalar.cast_fromBool .U8 a)
       let i1 ← lift (UScalar.cast_fromBool .U8 b)
       value.num core.cmp.PartialOrdU8 i i1
-    | value.Value.Float _ =>
+    | EnfflashVerified.Value.Float _ =>
       let i ← value.tag self
       let i1 ← value.tag other
       value.num core.cmp.PartialOrdU8 i i1
-    | value.Value.Str _ =>
+    | EnfflashVerified.Value.Str _ =>
       let i ← value.tag self
       let i1 ← value.tag other
       value.num core.cmp.PartialOrdU8 i i1
-  | value.Value.Float a =>
+  | EnfflashVerified.Value.Float a =>
     match other with
-    | value.Value.Int _ =>
+    | EnfflashVerified.Value.Int _ =>
       let i ← value.tag self
       let i1 ← value.tag other
       value.num core.cmp.PartialOrdU8 i i1
-    | value.Value.Bool _ =>
+    | EnfflashVerified.Value.Bool _ =>
       let i ← value.tag self
       let i1 ← value.tag other
       value.num core.cmp.PartialOrdU8 i i1
-    | value.Value.Float b => value.num core.cmp.PartialOrdU64 a b
-    | value.Value.Str _ =>
+    | EnfflashVerified.Value.Float b => value.num core.cmp.PartialOrdU64 a b
+    | EnfflashVerified.Value.Str _ =>
       let i ← value.tag self
       let i1 ← value.tag other
       value.num core.cmp.PartialOrdU8 i i1
-  | value.Value.Str a =>
+  | EnfflashVerified.Value.Str a =>
     match other with
-    | value.Value.Int _ =>
+    | EnfflashVerified.Value.Int _ =>
       let i ← value.tag self
       let i1 ← value.tag other
       value.num core.cmp.PartialOrdU8 i i1
-    | value.Value.Bool _ =>
+    | EnfflashVerified.Value.Bool _ =>
       let i ← value.tag self
       let i1 ← value.tag other
       value.num core.cmp.PartialOrdU8 i i1
-    | value.Value.Float _ =>
+    | EnfflashVerified.Value.Float _ =>
       let i ← value.tag self
       let i1 ← value.tag other
       value.num core.cmp.PartialOrdU8 i i1
-    | value.Value.Str b =>
+    | EnfflashVerified.Value.Str b =>
       let s := alloc.vec.Vec.deref a
       let s1 := alloc.vec.Vec.deref b
       value.bytes s s1
@@ -11712,18 +11712,18 @@ def value.Value.Insts.CoreCmpOrd : core.cmp.Ord value.Value := {
 def value.Value.Insts.CoreCloneClone.clone
   (self : value.Value) : Result value.Value := do
   match self with
-  | value.Value.Int __self_0 =>
+  | EnfflashVerified.Value.Int __self_0 =>
     let i ← lift (core.clone.impls.CloneI64.clone __self_0)
-    ok (value.Value.Int i)
-  | value.Value.Bool __self_0 =>
+    ok (EnfflashVerified.Value.Int i)
+  | EnfflashVerified.Value.Bool __self_0 =>
     let b ← lift (core.clone.impls.CloneBool.clone __self_0)
-    ok (value.Value.Bool b)
-  | value.Value.Float __self_0 =>
+    ok (EnfflashVerified.Value.Bool b)
+  | EnfflashVerified.Value.Float __self_0 =>
     let i ← lift (core.clone.impls.CloneU64.clone __self_0)
-    ok (value.Value.Float i)
-  | value.Value.Str __self_0 =>
+    ok (EnfflashVerified.Value.Float i)
+  | EnfflashVerified.Value.Str __self_0 =>
     let v ← alloc.vec.CloneVec.clone core.clone.CloneU8 __self_0
-    ok (value.Value.Str v)
+    ok (EnfflashVerified.Value.Str v)
 
 /-- Trait implementation: [enfflash_core::value::{impl core::clone::Clone for enfflash_core::value::Value}]
     Source: 'src/value.rs', lines 11:9-11:14 -/
@@ -11874,28 +11874,28 @@ def value.Value.Insts.Enfflash_coreLoadConstant.str
   (b : alloc.vec.Vec Std.U8) : Result (Option value.Value) := do
   let s := alloc.vec.Vec.deref b
   let v ← value.copy s
-  ok (some (value.Value.Str v))
+  ok (some (EnfflashVerified.Value.Str v))
 
 /-- [enfflash_core::value::{impl enfflash_core::load::Constant for enfflash_core::value::Value}::float]:
     Source: 'src/value.rs', lines 74:4-74:62
     Visibility: public -/
 def value.Value.Insts.Enfflash_coreLoadConstant.float
   (u : Std.U64) : Result (Option value.Value) := do
-  ok (some (value.Value.Float u))
+  ok (some (EnfflashVerified.Value.Float u))
 
 /-- [enfflash_core::value::{impl enfflash_core::load::Constant for enfflash_core::value::Value}::bool]:
     Source: 'src/value.rs', lines 73:4-73:47
     Visibility: public -/
 def value.Value.Insts.Enfflash_coreLoadConstant.bool
   (b : _root_.Bool) : Result value.Value := do
-  ok (value.Value.Bool b)
+  ok (EnfflashVerified.Value.Bool b)
 
 /-- [enfflash_core::value::{impl enfflash_core::load::Constant for enfflash_core::value::Value}::int]:
     Source: 'src/value.rs', lines 72:4-72:44
     Visibility: public -/
 def value.Value.Insts.Enfflash_coreLoadConstant.int
   (i : Std.I64) : Result value.Value := do
-  ok (value.Value.Int i)
+  ok (EnfflashVerified.Value.Int i)
 
 /-- Trait implementation: [enfflash_core::value::{impl enfflash_core::load::Constant for enfflash_core::value::Value}]
     Source: 'src/value.rs', lines 71:0-77:1 -/
@@ -12158,10 +12158,10 @@ def tool.Tool.restore
 def value.Value.Insts.Enfflash_coreSaveInspect.view
   (self : value.Value) : Result save.View := do
   match self with
-  | value.Value.Int i => ok (save.View.Int i)
-  | value.Value.Bool b => ok (save.View.Bool b)
-  | value.Value.Float u => ok (save.View.Float u)
-  | value.Value.Str v =>
+  | EnfflashVerified.Value.Int i => ok (save.View.Int i)
+  | EnfflashVerified.Value.Bool b => ok (save.View.Bool b)
+  | EnfflashVerified.Value.Float u => ok (save.View.Float u)
+  | EnfflashVerified.Value.Str v =>
     let s := alloc.vec.Vec.deref v
     let v1 ← value.copy s
     ok (save.View.Str v1)

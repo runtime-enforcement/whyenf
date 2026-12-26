@@ -19,7 +19,7 @@ theorem withFut_nil : withFut σ B [] = σ := by
   | mk τ D => simp only [withFut, futRows, List.not_mem_nil, false_and, exists_false, Set.setOf_false,
       Set.union_empty, IsEmpty.forall_iff, implies_true, and_true, Set.setOf_mem_eq]
 
-theorem nil_agree {i : ℕ} {ev : Event Voc.toSignature} :
+theorem nil_agree {i : ℕ} {ev : Paper.Event Voc.toSignature} :
     ev ∈ (withObl (withFut σ B []) Γ).D i ↔ ev ∈ (withObl σ Γ).D i :=
   withObl_fut_off (by
     rintro (⟨f, hf, -⟩ | ⟨o, -, -, f, hf, -⟩) <;> simp at hf)

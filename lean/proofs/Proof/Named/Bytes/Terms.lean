@@ -24,12 +24,12 @@ theorem Reads.next (h : Reads dec xs b) {s : Slice U8} {i : Usize} (hs : At s i.
 end
 
 /-- A string: its bytes fit in a vector, as they are in the slice. -/
-theorem str_reads (t : String) (s : Slice U8) (i : Usize) (hs : At s i.val (str t)) :
-    ∃ (v : alloc.vec.Vec U8) (j : Usize), v.val = utf8 t ∧ j.val = i.val + (str t).length ∧
+theorem str_reads (t : String) (s : Slice U8) (i : Usize) (hs : At s i.val (Efc.Bytes.str t)) :
+    ∃ (v : alloc.vec.Vec U8) (j : Usize), v.val = utf8 t ∧ j.val = i.val + (Efc.Bytes.str t).length ∧
       alloc.vec.Vec.Insts.Enfflash_coreLoadCode.read U8.Insts.Enfflash_coreLoadCode s i = .ok (some (v, j)) := by
   have h1 := list_length_le (fun b : UInt8 => [b]) t.toByteArray.data.toList
-  have h2 := hs.le_max (by intro h; rw [str] at h; rw [h] at h1; simp at h1)
-  have h3 : (utf8 t).length ≤ Usize.max := by rw [str] at h2; simp only [utf8, bytes, List.length_map]; omega
+  have h2 := hs.le_max (by intro h; rw [Efc.Bytes.str] at h; rw [h] at h1; simp at h1)
+  have h3 : (utf8 t).length ≤ Usize.max := by rw [Efc.Bytes.str] at h2; simp only [utf8, bytes, List.length_map]; omega
   obtain ⟨j, hj, e⟩ := vec_reads U8.Insts.Enfflash_coreLoadCode (fun b : UInt8 => [b]) (l := t.toByteArray.data.toList)
     (alloc.vec.Vec.from (utf8 t) h3) (by
       rw [alloc.vec.Vec.from_val, utf8, bytes, List.forall₂_map_right_iff]

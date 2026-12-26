@@ -11,6 +11,9 @@ if grep -qi "error\|warn" "$tmp/log"; then cat "$tmp/log"; exit 1; fi
 # `value::Value` has a constructor `Bool`: inside the names `value.Value.…` a bare `Bool` would be read as it. In the
 # generated files, every bare `Bool` is the type, except the constructor's own name.
 find "$tmp" -name '*.lean' -exec perl -pi -e 's/(?<![\w.])Bool(?![\w.])/_root_.Bool/g; s/^\| _root_\.Bool :/| Bool :/' {} +
+# `Value` and `Funs` are the definitions that a person reads, in ../trusted/Spec/Values.lean: compared, and put in the place
+# of the translated ones.
+python3 "$PWD/values_subst.py" "$(dirname "$(find "$tmp" -name Types.lean)")"
 mkdir -p "$out"
 # The templates list what the hand-written *External.lean must define.
 find "$tmp" -name '*.lean' -exec cp {} "$out/" \;

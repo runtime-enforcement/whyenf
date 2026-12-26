@@ -52,20 +52,20 @@ end
 variable (M : Meaning V) (E : Finset (String × ℕ)) (sg : Efc.Sig)
 
 theorem dbAt_finite (inp : ℕ → (Entry V)) (n : ℕ) : (dbAt M E sg inp n).Finite := by
-  have hinj : Function.Injective fun ev : Event (voc M E).toSignature => (ev.e.1.1, ev.args) := by
+  have hinj : Function.Injective fun ev : Paper.Event (voc M E).toSignature => (ev.e.1.1, ev.args) := by
     intro a b h
     simp only [Prod.mk.injEq] at h
     have h1 : a.args.length = a.e.1.2 := a.arity
     have h2 : b.args.length = b.e.1.2 := b.arity
     have ha := h.2
-    exact Event.ext (Subtype.ext (Prod.ext h.1 (by rw [← h1, ← h2, ha]))) ha
-  have h1 : {ev : Event (voc M E).toSignature | (utf8 ev.e.1.1, ev.args) ∈ (inp n).events}.Finite := by
-    refine Set.Finite.preimage (f := fun ev : Event (voc M E).toSignature => (utf8 ev.e.1.1, ev.args)) ?_
+    exact Paper.Event.ext (Subtype.ext (Prod.ext h.1 (by rw [← h1, ← h2, ha]))) ha
+  have h1 : {ev : Paper.Event (voc M E).toSignature | (utf8 ev.e.1.1, ev.args) ∈ (inp n).events}.Finite := by
+    refine Set.Finite.preimage (f := fun ev : Paper.Event (voc M E).toSignature => (utf8 ev.e.1.1, ev.args)) ?_
       (List.finite_toSet (inp n).events)
     intro a _ b _ h
     simp only [Prod.mk.injEq] at h
     exact hinj (Prod.ext (utf8_inj h.1) h.2)
-  have h2 : {ev : Event (voc M E).toSignature | (ev.e.1.1, ev.args) ∈
+  have h2 : {ev : Paper.Event (voc M E).toSignature | (ev.e.1.1, ev.args) ∈
       [("tp", [(Vals.of (.int n) : V)]), ("ts", [Vals.of (.int (timeAt inp n))])]}.Finite :=
     Set.Finite.preimage (hinj.injOn) (List.finite_toSet _)
   exact (h1.union h2).subset fun ev h => h.2

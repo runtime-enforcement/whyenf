@@ -65,26 +65,26 @@ theorem chain_sat (S' : Str Voc.toSignature) (P : Voc.ℰ → Pol) :
   | (x, xs, B) :: L, σ0, f, v, i, ⟨hc, hx, hok⟩, hR, hfree, hf, hs => by
     simp only [letins, UFormula.sat]
     set σ1 := σ0.extend x xs B.fv (fun v' j => B.sat σ0 v' j) with hσ1
-    have hmem : ∀ j (ev : Event Voc.toSignature), ev ∈ σ1.D j ↔ ev ∈ σ0.D j ∨
+    have hmem : ∀ j (ev : Paper.Event Voc.toSignature), ev ∈ σ1.D j ↔ ev ∈ σ0.D j ∨
         (ev.e = x ∧ ∃ v' : Val Voc, v'.Covers B.fv ∧ xs.map v' = ev.args.map some ∧ B.sat σ0 v' j) :=
       fun j ev => Iff.rfl
     have hout : ∀ e, e ≠ x → outside L P e = outside ((x, xs, B) :: L) P e := by
       intro e he; simp [outside, he]
     have houtx : outside L P x = P x := by simp [outside, hx]
     -- the let's rows and its body's models
-    have hrow : ∀ j (ev : Event Voc.toSignature), ev.e = x → ev ∈ S'.D j →
+    have hrow : ∀ j (ev : Paper.Event Voc.toSignature), ev.e = x → ev ∈ S'.D j →
         LetMeansFor S' .minus x xs B → OccP (outside ((x, xs, B) :: L) P) true B → ev ∈ σ1.D j := by
       intro j ev he hev hm hocc
       obtain ⟨w, hw, hb⟩ := hm j ev.args ⟨ev, hev, he, rfl⟩
       exact (hmem j ev).2 (.inr ⟨he, w, covers_of_map hw hc.1, hw,
         (sat_mono _ hR B true hocc w j).1 rfl hb⟩)
-    have hmod : ∀ j (ev : Event Voc.toSignature), ev.e = x → ev ∈ σ1.D j →
+    have hmod : ∀ j (ev : Paper.Event Voc.toSignature), ev.e = x → ev ∈ σ1.D j →
         LetMeansFor S' .plus x xs B → OccP (outside ((x, xs, B) :: L) P) false B → ev ∈ S'.D j := by
       intro j ev he hev hm hocc
       rcases (hmem j ev).1 hev with h0 | ⟨-, w, -, hw, hb⟩
       · exact absurd (he ▸ List.mem_cons_self ..) (hfree j ev h0)
       obtain ⟨ev', hev', he', ha'⟩ := hm j ev.args ⟨w, hw, (sat_mono _ hR B false hocc w j).2 rfl hb⟩
-      have : ev' = ev := Event.ext (he'.trans he.symm) ha'
+      have : ev' = ev := Paper.Event.ext (he'.trans he.symm) ha'
       exact this ▸ hev'
     refine chain_sat S' P L σ1 f v i hok ⟨hR.1, fun j ev => ?_⟩ ?_ hf hs
     · by_cases he : ev.e = x

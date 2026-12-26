@@ -62,7 +62,7 @@ variable (M : Meaning) (E : Finset (String × ℕ)) (H : Host) (sg : Efc.Sig) (c
 
 theorem create_gen : Gen.create H.gen c = create H c := rfl
 
-theorem enforcer_gen (ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature)) (ρ : Trace (voc M E).toSignature) (k : ℕ) :
+theorem enforcer_gen (ord : ℕ → DB (voc M E).toSignature → List (Paper.Event (voc M E).toSignature)) (ρ : Trace (voc M E).toSignature) (k : ℕ) :
     (Gen.enforcer M.gen E H.gen sg c ord).run ρ k = ((enforcer M E H sg c ord).run ρ k).map fun x => (State.gen x.1, x.2) := by
   refine Enforcer.run_map (F := enforcer M E H sg c ord) (G := Gen.enforcer M.gen E H.gen sg c ord) (g := State.gen) ?_ ?_ ?_ ρ k
   · simp only [Gen.enforcer, enforcer, create_gen]

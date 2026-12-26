@@ -33,7 +33,7 @@ theorem constsOk : ConstsOk value.Value := by
   cases a <;> cases b <;> simp only [Efc.Dom.beq, beq_iff_eq, Bool.false_eq_true] at h
   · subst h; rfl
   · subst h; rfl
-  · show value.Value.Float _ = value.Value.Float _
+  · show EnfflashVerified.Value.Float _ = EnfflashVerified.Value.Float _
     simp only [h]
 
 end EnfflashVerified.New

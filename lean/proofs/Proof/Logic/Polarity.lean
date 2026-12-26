@@ -43,7 +43,7 @@ def OccP (P : Voc.ℰ → Pol) : Bool → UFormula Voc → Prop
 /-- `σ'` has the times of `σ`, the same events of the names outside `P`, more of the positive ones
     and fewer of the negative ones. -/
 def RelP (P : Voc.ℰ → Pol) (σ σ' : Str Voc.toSignature) : Prop :=
-  σ.τ = σ'.τ ∧ ∀ i (ev : Event Voc.toSignature),
+  σ.τ = σ'.τ ∧ ∀ i (ev : Paper.Event Voc.toSignature),
     (P ev.e = .eq → (ev ∈ σ.D i ↔ ev ∈ σ'.D i)) ∧
     (P ev.e = .pos → ev ∈ σ.D i → ev ∈ σ'.D i) ∧
     (P ev.e = .neg → ev ∈ σ'.D i → ev ∈ σ.D i)

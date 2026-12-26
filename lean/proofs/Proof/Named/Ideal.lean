@@ -45,7 +45,7 @@ noncomputable def ideal {S : Sem V} (X : Ext.XProgram S.voc) (Cau Sup : Set U32)
 
 /-- `ρN` is `ρ` by numbers, without the events that the program does not have. -/
 def IsNum {S : Sem V} (ρ : Trace (voc M E).toSignature) (ρN : Trace S.voc.toSignature) : Prop :=
-  ρN.length = ⊤ ∧ ρN.τ = ρ.τ ∧ ∀ i, Event.raw '' ρN.D i = numD M E l (ρ.D i)
+  ρN.length = ⊤ ∧ ρN.τ = ρ.τ ∧ ∀ i, Paper.Event.raw '' ρN.D i = numD M E l (ρ.D i)
 
 end
 

@@ -24,4 +24,4 @@ name = "EnfflashCore"
 [[lean_lib]]
 name = "TrustedCollections"
 srcDir = ".."
-roots = ["trusted.CollectionTypes", "trusted.Collections"]
+roots = ["trusted.CollectionTypes", "trusted.Collections", "trusted.Spec.Values"]

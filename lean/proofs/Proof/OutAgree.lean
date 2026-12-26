@@ -21,7 +21,7 @@ def UFormula.names : UFormula Voc → Set Voc.ℰ
 
 /-- **Formulas hold alike on structures that agree on their names.** -/
 theorem sat_agree : ∀ (φ : UFormula Voc) (S₁ S₂ : Str Voc.toSignature) (E : Set Voc.ℰ),
-    S₁.τ = S₂.τ → (∀ i (ev : Event Voc.toSignature), ev.e ∈ E → (ev ∈ S₁.D i ↔ ev ∈ S₂.D i)) →
+    S₁.τ = S₂.τ → (∀ i (ev : Paper.Event Voc.toSignature), ev.e ∈ E → (ev ∈ S₁.D i ↔ ev ∈ S₂.D i)) →
     φ.names ⊆ E → ∀ v i, φ.sat S₁ v i ↔ φ.sat S₂ v i
   | .top, _, _, _, _, _, _, _, _ => Iff.rfl
   | .eq _ _, _, _, _, _, _, _, _, _ => Iff.rfl
@@ -75,21 +75,21 @@ def plainEvents (X : XProgram Voc) : Set Voc.ℰ :=
 
 /-- **The structure of the run has the events of the output trace.** -/
 theorem os_agree {σ' : Paper.Trace Voc.toSignature} (h : (enforcer X Cau Sup).out ρ = some σ') (i : ℕ)
-    (ev : Event Voc.toSignature) (he : ev.e ∈ plainEvents X) :
+    (ev : Paper.Event Voc.toSignature) (he : ev.e ∈ plainEvents X) :
     ev ∈ (OS X Cau Sup hρ hall).D i ↔ ev ∈ σ'.toStr.D i := by
   obtain ⟨⟨Din, -, hD, hout, -⟩, _⟩ := out_at X Cau Sup hρ hall i
   change ev.args ∈ Mean.RI X _ _ _ _ i ev.e ↔ ev ∈ σ'.D i
   unfold Mean.RI
   rw [xinterp_event X.prog _ he.1, out_D X Cau Sup hρ hall h i, hout]
   change (ev.e, ev.args) ∈ (DI X Cau Sup hρ hall i \ NI X Cau Sup hρ hall i) ∪ CI X Cau Sup hρ hall i ↔ _
-  have hDI : DI X Cau Sup hρ hall i = Event.raw '' Din ∪ fixedEvents X _ := hD
+  have hDI : DI X Cau Sup hρ hall i = Paper.Event.raw '' Din ∪ fixedEvents X _ := hD
   rw [hDI]
-  have hraw : (ev.e, ev.args) ∈ Event.raw '' Din ↔ ev ∈ Din := by
+  have hraw : (ev.e, ev.args) ∈ Paper.Event.raw '' Din ↔ ev ∈ Din := by
     constructor
     · rintro ⟨ev', hev', he'⟩
       have : ev' = ev := by
-        simp only [Event.raw, Prod.mk.injEq] at he'
-        exact Event.ext he'.1 he'.2
+        simp only [Paper.Event.raw, Prod.mk.injEq] at he'
+        exact Paper.Event.ext he'.1 he'.2
       exact this ▸ hev'
     · intro h; exact ⟨ev, h, rfl⟩
   have hfix : ∀ n, (ev.e, ev.args) ∉ fixedEvents X n := by

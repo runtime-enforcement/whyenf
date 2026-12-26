@@ -12,7 +12,7 @@
   definitions are not followed: Lean checks them, and they do not change what a definition says.
   `trusted/ReadEF.lean`, the reader of `.ef` files, is trusted but in no statement: of it, only the imports are checked.
 
-  `trusted/Spec/` is a **draft**: a new text for policies, `Policy.lean` and `Tool.lean`, with the theorems `Enforces` and
+  `trusted/Spec/` is a **draft**: a new text for policies, `Policy.lean`, `Values.lean` and `Tool.lean`, with the theorems `Enforces` and
   `KeepsRunning` (in `EnfflashVerified`, not in `EnfflashVerified.Named` as those above). The same is checked of it, apart
   from the above: the compiler is entered only through `Efc.Pol.CompilesTo`, and `New.enforces` and `New.keepsRunning` must
   prove the two statements. Its definitions that no statement uses are listed (the parser needs some of them).

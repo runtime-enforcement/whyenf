@@ -98,9 +98,9 @@ theorem numLog (hnd : l.names.Nodup)
     (har : ∀ n, ∀ ev ∈ dbAt M E sg inp n, ∀ x, OnLoaded.Is M E l ev x → S.voc.ι x.1 = x.2.length) :
     ∃ ρN : Trace S.voc.toSignature,
       OnLoaded.Loop.IsNum (rd l) l (fun j => inSet M E sg l inp (place inp j)) (logTrace M E sg inp hinp) ρN := by
-  have hinj : Function.Injective (Event.raw (Voc := S.voc)) := by
+  have hinj : Function.Injective (Paper.Event.raw (Voc := S.voc)) := by
     intro a b h
-    exact Event.ext (congrArg Prod.fst h) (congrArg Prod.snd h)
+    exact Paper.Event.ext (congrArg Prod.fst h) (congrArg Prod.snd h)
   have hfin : ∀ n, (inSet M E sg l inp n).Finite := fun n => by
     refine ((dbAt_finite M E sg inp n).image fun ev => (toU32 (l.names.idxOf ev.e.1.1), ev.args)).subset ?_
     rintro x ⟨ev, hev, ⟨h1, h2⟩, -⟩

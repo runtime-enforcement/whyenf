@@ -29,7 +29,7 @@ theorem checked_ok {sg : Sig} {l : Core.Loaded} {c : Core.Compiled} (h : Encode.
 
 /-- The engine started in the state `s`. -/
 noncomputable def startIn (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Sig) (l : Core.Loaded)
-    (ord : ℕ → DB (voc M E).toSignature → List (Event (voc M E).toSignature)) (s : State V) :
+    (ord : ℕ → DB (voc M E).toSignature → List (Paper.Event (voc M E).toSignature)) (s : State V) :
     Enforcer (voc M E).toSignature (Causable M E sg) (Suppressable M E sg) :=
   ⟨(State V), s, (OnLoaded.enforcer M E H sg l ord).μ, (OnLoaded.enforcer M E H sg l ord).ν⟩
 

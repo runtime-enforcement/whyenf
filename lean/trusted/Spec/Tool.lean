@@ -1,9 +1,10 @@
 /-
-  # What the tool guarantees (draft 11, policies only)
+  # What the tool guarantees (draft 12, policies only)
 
-  Nothing here is proved yet. Read first `Policy.lean` (terms, formulas, signature), then this file from top to bottom.
+  Nothing here is proved yet. Read first `Policy.lean` (terms, formulas, signature) and `Values.lean` (values, events,
+  functions), then this file from top to bottom.
 
-    1  Values, terms, traces
+    1  Traces and terms
     2  MFOTL
     3  The tool: functions, log, run
     4  The two theorems
@@ -12,26 +13,39 @@
 
   1. **The six names marked IMPORTED** stand for the real compiler and the real Rust functions. If one of them were another
      function, the theorems would be about another tool. What to check is one line each: which function it is.
-  2. **The parsers** of policies, signatures and logs make the `φ`, `sg` and `log` of the theorems from the files.
-  3. **The rest of the Rust program**: it feeds the entries to the tool one after another, as `run` in section 3, and prints
-     the time-points of an entry when `feed` has given them, and nothing if it stops in this entry; it calls Python, and
-     computes the built-in functions; it writes and reads the state file.
-  4. **The models of the Rust collections** (hash maps, sets), `Collections.lean`.
-  5. **The tools**: Aeneas and Charon (Rust to Lean), Lean with Mathlib, the compilers, Python.
-
-  `Value` and `Funs` are types of the Rust program; a script compares their text here with the translated code.
+  2. **The parsers** of policies, signatures and logs make the `φ`, `sg` and `log` of the theorems from the files. The program
+     then converts the arguments in the log to the declared types, and stops if it can't.
+  3. **The rest of the Rust program**: it hands the compiler's program to the tool; it feeds the entries to the tool one after
+     another, as `run` in section 3, and prints the time-points of an entry when `feed` has given them, and nothing if it
+     stops in this entry; it calls Python, and computes the built-in functions; it writes and reads the state file.
+  4. **The rows**: the theorems are about the tool whose rows are vectors of values. The program runs the same code with rows
+     of its own (`CRow`), which share their memory because this is faster; they must behave like the vectors of their values.
+  5. **The models of the Rust collections** (hash maps, sets) and of shared memory (`Rc`, which behaves like the value it
+     shares), `Collections.lean`. They take for granted that the Rust code for comparing and hashing values agrees with
+     equality.
+  6. **The tools**: Aeneas and Charon (Rust to Lean), the script that puts `Values.lean` into their output, Lean with
+     Mathlib, the compilers, Python.
+  7. **The system that is enforced**: it does what the tool commands, and sends `tick()` in time. The tool knows only the
+     times in the log, not the clock.
 
   ## What the theorems do not cover
 
-  Which policies the compiler accepts; whether the tool causes, suppresses or inserts more than needed; which entries
-  with undeclared names it refuses, and which of these names it ignores; how long the tool takes for an entry (with a
-  function wrongly declared strict, it may be endless in practice); running out of memory; what the tool still does
-  after the last entry of a finite log; functions that are not as `Funs.Give` says, for example a Python aggregation
-  whose result depends on the order of the rows; the texts that the tool prints besides its commands.
+  - Runs with `--unverified`, and programs given as `.ef` files.
+  - Which policies the compiler accepts; whether the tool causes, suppresses or inserts more than needed; which entries with
+    undeclared names it refuses, and which of these names it ignores.
+  - How long the tool takes for an entry (with a function wrongly declared strict, it may be endless in practice), and
+    running out of memory: all time-points that it inserts before one entry are kept until the entry has succeeded, which can
+    be many after a long gap in the log.
+  - Whether a number or a size was really too large when the tool stops for this reason: a tool that always stopped like this
+    would satisfy both theorems.
+  - What the tool still does after the last entry of a finite log, and the texts that it prints besides its commands.
+  - Functions that are not as `Funs.Give` says, for example a Python aggregation whose result depends on the order of the
+    rows.
 -/
 import Mathlib
 import Aeneas
 import trusted.Spec.Policy
+import trusted.Spec.Values
 import EnfflashCore.Extracted.Funs
 import Efc.Pol
 import trusted.Engine
@@ -39,22 +53,7 @@ import trusted.Engine
 namespace EnfflashVerified
 open Aeneas Aeneas.Std
 
-/-! # 1. Values, terms, traces -/
-
-/-- A value: a 64-bit integer, a truth value, a float (its bits), or a string (its bytes). (`alloc.vec.Vec α` is a list that
-    fits in memory, and `v.val` is the list.) -/
-abbrev Value := enfflash_core.value.Value
-
-/-- A name, in UTF-8. -/
-abbrev Name := alloc.vec.Vec U8
-
-/-- The name written `s` (for names that fit in memory). -/
-def str (s : String) : Name :=
-  let bytes := s.toByteArray.data.toList.map fun b => UScalar.ofNatCore b.toNat b.toNat_lt
-  if h : bytes.length ≤ Usize.max then alloc.vec.Vec.from bytes h else alloc.vec.Vec.new U8
-
-/-- An event: its name and its arguments. -/
-abbrev Event := Name × alloc.vec.Vec Value
+/-! # 1. Traces and terms -/
 
 /-- A trace: the time and the events of each time-point. Time never goes back, and passes every bound. -/
 structure Trace where
@@ -134,10 +133,6 @@ end MFOTL
 
 /-! ## The functions -/
 
-/-- The functions that the tool calls, the user's and the built-in ones, by name. An aggregation gets rows, and the number of
-    columns that its result has. `F` is anything that provides them. -/
-abbrev Funs := enfflash_core.tool.Funs
-
 variable {F : Type}
 
 /-- They end, and give what `M` says or an error. So they are deterministic, and an aggregation does not depend on the order
@@ -170,7 +165,8 @@ def Sig.has (sg : Sig) (e : Event) : Prop :=
   (∃ d ∈ sg.events, str d.event = e.1 ∧ d.arity = e.2.val.length) ∨
     (e.1, e.2.val.length) ∈ [(str "tp", 1), (str "ts", 1), (str "tick", 0)]
 
-/-- The events of entry `n` for the policy: those that the signature declares, `tp(n)`, and `ts(t)` for its time `t`. -/
+/-- The events of entry `n` for the policy: those that the signature declares, `tp(n)`, and `ts(t)` for its time `t`.
+    (Events `tp(x)` and `ts(x)` that stand in the log itself count as well.) -/
 def seen (sg : Sig) (log : ℕ → Entry) (n : ℕ) : Set Event :=
   {e | e ∈ (log n).events.val ∧ sg.has e} ∪
   {e | ∃ x : I64, e.2.val = [.Int x] ∧ (e.1 = str "tp" ∧ x.val = n ∨ e.1 = str "ts" ∧ x.val = timeAt log n)}
@@ -289,7 +285,7 @@ def KeepsRunning : Prop :=
   ∀ n t out, run n = .ok (some (t, out)) → (∃ s, run (n + 1) = .ok (some s)) ∨
     -- … it refuses the entry, which has an event that the signature does not declare with this number of arguments,
     (run (n + 1) = .ok none ∧ ∃ e ∈ (log n).events.val, ¬ sg.has e) ∨
-    -- a function gives an error (not while the tool is started again), and the tool stops with this error,
+    -- it stops (not while it is started again) with an error that some function gives for some arguments,
     ((∃ t', restart P label (stops n) t = .ok t') ∧ ∃ e, run (n + 1) = .fail e ∧
       ((∃ f args, I.call funs f args = .fail e) ∨ ∃ op m rows, I.aggregate funs op m rows = .fail e)) ∨
     -- a time or the number of time-points is beyond 63 bits,

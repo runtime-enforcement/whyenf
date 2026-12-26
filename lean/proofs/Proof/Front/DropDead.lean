@@ -284,10 +284,10 @@ def bNew (env : AMap (String × List Bool)) : Set Aeneas.Std.U32 :=
     events its new version has at the kept ones. -/
 structure DInv (env : AMap (String × List Bool)) (σ₁ σ₂ : Str S.voc.toSignature) : Prop where
   τ : σ₁.τ = σ₂.τ
-  out : ∀ i (ev : Event S.voc.toSignature), ev.e ∉ olds N L → ev.e ∉ news N W → (ev ∈ σ₁.D i ↔ ev ∈ σ₂.D i)
-  old : ∀ i (ev : Event S.voc.toSignature), ev.e ∈ olds N L → ev.e ∉ bOld N env → ev ∉ σ₁.D i ∧ ev ∉ σ₂.D i
-  new : ∀ i (ev : Event S.voc.toSignature), ev.e ∈ news N W → ev.e ∉ bNew N env → ev ∉ σ₂.D i
-  bnd : ∀ r n k, env.find r = some (n, k) → ∀ i (ev ev' : Event S.voc.toSignature), ev.e = N.ev r →
+  out : ∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∉ olds N L → ev.e ∉ news N W → (ev ∈ σ₁.D i ↔ ev ∈ σ₂.D i)
+  old : ∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ olds N L → ev.e ∉ bOld N env → ev ∉ σ₁.D i ∧ ev ∉ σ₂.D i
+  new : ∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ news N W → ev.e ∉ bNew N env → ev ∉ σ₂.D i
+  bnd : ∀ r n k, env.find r = some (n, k) → ∀ i (ev ev' : Paper.Event S.voc.toSignature), ev.e = N.ev r →
     ev'.e = N.ev n → ev'.args = keepOnly k ev.args → (ev ∈ σ₁.D i ↔ ev' ∈ σ₂.D i)
 
 /-- **The relation**: `ψ` on `σ₂` means `φ` on `σ₁`, wherever the invariant holds. -/
@@ -408,7 +408,7 @@ theorem dinv_extend {σ₁ σ₂ : Str S.voc.toSignature} (hI : DInv N L W env �
        (∃ w : Val S.voc, w.Covers C'.fv ∧ xs'.map w = (keepOnly k ds).map some ∧ C'.sat σ₂ w j))) :
     DInv N L W (env.set r (n, k)) (σ₁.extend (N.ev r) xs C.fv fun v' j => C.sat σ₁ v' j)
       (σ₂.extend (N.ev n) xs' C'.fv fun v' j => C'.sat σ₂ v' j) := by
-  have hn2 : ∀ (ev : Event S.voc.toSignature) i, ev.e = N.ev n → ev ∉ σ₂.D i := fun ev i he => by
+  have hn2 : ∀ (ev : Paper.Event S.voc.toSignature) i, ev.e = N.ev n → ev ∉ σ₂.D i := fun ev i he => by
     rcases h4 with rfl | ⟨hnN, -⟩
     · exact (hI.old i ev (he ▸ h3) (he ▸ h1)).2
     · exact hI.new i ev (he ▸ hnN) (he ▸ h2)
@@ -635,12 +635,12 @@ theorem dd_form (hg : DGlob S N A L W X) : ∀ (env : AMap (String × List Bool)
             obtain ⟨ds, hds, hk⟩ := evalList_unkeep k ts ds' hds' hlen hatom hv
             have hdl : ds.length = S.voc.ι (N.ev r) := by
               rw [evalList_len hds, hlt, hlen, hιr]
-            let ev : Event S.voc.toSignature := ⟨N.ev r, ds, hdl⟩
+            let ev : Paper.Event S.voc.toSignature := ⟨N.ev r, ds, hdl⟩
             have := (hI.bnd r r' k hf i ev ev' rfl hee' (by rw [hea', ← hk])).2 hev'
             exact ⟨ds, hds, ev, this, rfl, rfl⟩
           · rintro ⟨ds, hds, ev, hev, hee, hea⟩
             have hdl : ds.length = k.length := by rw [evalList_len hds, hlt, hlen]
-            let ev' : Event S.voc.toSignature := ⟨N.ev r', keepOnly k ds, hιn ds hdl⟩
+            let ev' : Paper.Event S.voc.toSignature := ⟨N.ev r', keepOnly k ds, hιn ds hdl⟩
             have := (hI.bnd r r' k hf i ev ev' hee rfl (by rw [hea])).1 hev
             exact ⟨keepOnly k ds, evalList_keep k _ ds hds, ev', this, rfl, rfl⟩
     | _ => simp [ddForm] at h

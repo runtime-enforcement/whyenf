@@ -2,6 +2,7 @@
 -- [enfflash_core]: type definitions
 import Aeneas
 import EnfflashCore.Extracted.TypesExternal
+import trusted.Spec.Values
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
 set_option linter.hashCommand false
@@ -471,22 +472,12 @@ structure save.Texts (V : Type) where
 /-- [enfflash_core::value::Value]
     Source: 'src/value.rs', lines 13:0-13:65
     Visibility: public -/
-@[discriminant isize]
-inductive value.Value where
-| Int : Std.I64 → value.Value
-| Bool : _root_.Bool → value.Value
-| Float : Std.U64 → value.Value
-| Str : alloc.vec.Vec Std.U8 → value.Value
+abbrev value.Value := EnfflashVerified.Value
 
 /-- Trait declaration: [enfflash_core::tool::Funs]
     Source: 'src/tool.rs', lines 16:0-22:1
     Visibility: public -/
-structure tool.Funs (Self : Type) where
-  call : Self → alloc.vec.Vec Std.U8 → alloc.vec.Vec value.Value → Result
-    value.Value
-  aggregate : Self → alloc.vec.Vec Std.U8 → Std.Usize → alloc.vec.Vec
-    (alloc.vec.Vec value.Value) → Result (alloc.vec.Vec (alloc.vec.Vec
-    value.Value))
+abbrev tool.Funs := EnfflashVerified.Funs
 
 /-- [enfflash_core::tool::Entered]
     Source: 'src/tool.rs', lines 33:0-33:30 -/

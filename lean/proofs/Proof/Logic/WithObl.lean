@@ -15,7 +15,7 @@ open Paper
 variable {Voc : Vocabulary}
 
 /-- The virtual event `ev` of the obligation `o` at `i` on `σ`. -/
-def VirtualObl (σ : Str Voc.toSignature) (i : ℕ) (o : Obl Voc) (ev : Event Voc.toSignature) : Prop :=
+def VirtualObl (σ : Str Voc.toSignature) (i : ℕ) (o : Obl Voc) (ev : Paper.Event Voc.toSignature) : Prop :=
   ev.e = o.2.1 ∧ match o.2.2 with
     | .plus => ∃ ev' ∈ σ.D i, ev'.e = o.1 ∧ ev'.args = ev.args
     | .minus => ¬ ∃ ev' ∈ σ.D i, ev'.e = o.1 ∧ ev'.args = ev.args
@@ -28,10 +28,10 @@ variable {σ : Str Voc.toSignature} {Γ : Set (Obl Voc)}
 
 theorem withObl_τ : (withObl σ Γ).τ = σ.τ := rfl
 
-theorem withObl_sub {i : ℕ} {ev : Event Voc.toSignature} (h : ev ∈ σ.D i) : ev ∈ (withObl σ Γ).D i := .inl h
+theorem withObl_sub {i : ℕ} {ev : Paper.Event Voc.toSignature} (h : ev ∈ σ.D i) : ev ∈ (withObl σ Γ).D i := .inl h
 
 /-- Off the obligation events, `withObl σ Γ` is `σ`. -/
-theorem withObl_agree {i : ℕ} {ev : Event Voc.toSignature} (h : ∀ o ∈ Γ, ev.e ≠ o.2.1) :
+theorem withObl_agree {i : ℕ} {ev : Paper.Event Voc.toSignature} (h : ∀ o ∈ Γ, ev.e ≠ o.2.1) :
     ev ∈ (withObl σ Γ).D i ↔ ev ∈ σ.D i := by
   constructor
   · rintro (h' | ⟨o, ho, he, -⟩)
