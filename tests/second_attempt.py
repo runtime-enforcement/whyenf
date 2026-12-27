@@ -1,6 +1,8 @@
 """Policies that the tool refused before the second attempt learned to pull quantifiers out (`pull`), to leave out
 constants and quantifiers without use (`simple`), and before the compiler's names were kept apart from the policy's
-(an event called `Held0`, a variable `x_1` beside an aggregation): each now runs without --unverified, on an empty log. Run from the root of the repository, after building enfflash."""
+(an event called `Held0`, a variable `x_1` beside an aggregation), before a LET could stay in the body of a LET
+(let-in-let), and before an event could be caused and suppressed by rules with different arguments (cause-and-suppress):
+each now runs without --unverified, on an empty log. Run from the root of the repository, after building enfflash."""
 import json, subprocess, sys, tempfile, os
 ENGINE = './enfflash/target/release/enfflash'
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -10,7 +12,7 @@ CASES = [
     ('inner FORALL, deadline', 'ALWAYS (FORALL x. (a(x) IMPLIES (FORALL y. (r(x,y) IMPLIES EVENTUALLY[2,2] b(y)))))', SIG),
     ('an event called Held0', 'ALWAYS (FORALL x. (Held0(x) IMPLIES EVENTUALLY[0,5] b(x)))', 'Held0(x:int)\nb(x:int)+\n'),
 ]
-for f in ('13-simple-cases.jsonl', 'convert-agg-cases.jsonl'):
+for f in ('13-simple-cases.jsonl', 'convert-agg-cases.jsonl', '14-let-in-let-cases.jsonl', 'cause-and-suppress-cases.jsonl'):
     for r in map(json.loads, open(os.path.join(HERE, 'second_attempt', f))):
         CASES.append((f"{r['name']}: {r['note']}", r['formula'], r['sig']))
 

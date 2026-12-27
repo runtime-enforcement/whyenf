@@ -27,7 +27,7 @@ variable {In : Set (Paper.Event S.voc.toSignature)}
 /-- What the state of Algorithm 1 keeps: finitely many values, and duties signed and of the
     arity of their names. -/
 def Aux (st : Ext.XState S.voc) : Prop :=
-  FinSt S st ∧ (∀ o ∈ st.Ω, Keep.Signed (readback S l prog kinds ws tpv) o.1.sign o.1.event.1) ∧
+  FinSt S st ∧ (∀ o ∈ st.Ω, Keep.Due (readback S l prog kinds ws tpv) o.1.sign o.1.event) ∧
     ∀ o ∈ st.Ω, o.1.event.2.length = S.ι o.1.event.1
 
 include hp in

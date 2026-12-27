@@ -145,7 +145,7 @@ variable {S : Sem V} {l : Core.Loaded} {prog : engine.Program V} {kinds : List (
 variable (S l prog kinds ws tpv) in
 /-- The duties are of the rules' names, and have their arities. -/
 def DutiesOk (st : Ext.XState S.voc) : Prop :=
-  (∀ o ∈ st.Ω, Keep.Signed (readback S l prog kinds ws tpv) o.1.sign o.1.event.1) ∧
+  (∀ o ∈ st.Ω, Keep.Due (readback S l prog kinds ws tpv) o.1.sign o.1.event) ∧
     ∀ o ∈ st.Ω, o.1.event.2.length = S.ι o.1.event.1
 
 variable (hok : Check.ok l = true) (hp : liftProgram l.prog = some prog) (hι : Typed S l) {Cau Sup : Set U32}

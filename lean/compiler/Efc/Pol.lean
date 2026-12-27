@@ -1,6 +1,6 @@
 import Efc.Export
 import trusted.Program.Compiler.Desugar
-import Efc.Simple
+import Efc.Lift
 import Efc.LetNames
 
 /-!
@@ -266,11 +266,11 @@ def compileOnceWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m 
       if c.names.contains "~tp" then pure (.error "the program has a relation named ~tp")
       else pure (.ok (o, c))
 
-/-- The policy for the second attempt: the policy without useless constants and quantifiers (`simple`), if it has any; then
-    one that does not read the future (`sharpen`), or else one with its quantifiers pulled out (`pull`). -/
+/-- The policy for the second attempt: the policy without useless constants and quantifiers and with its LETs apart
+    (`prepare`), if that changes it; then one that does not read the future (`sharpen`), or else one with its quantifiers pulled out (`pull`). -/
 def stronger (can : List (String × Bool × Bool)) (n : Nat) (φ : MFOTL) : Option MFOTL :=
-  let ψ := (simple φ).getD φ
-  ((sharpen can n ψ).or (pull ψ)).or (simple φ)
+  let ψ := (prepare φ).getD φ
+  ((sharpen can n ψ).or (pull ψ)).or (prepare φ)
 
 /-- **What the binary runs**: the policy as it is; if that is refused, the one of `stronger`, if there is one. `extract` is told whether it is the second attempt. The binary calls this once; the
     theorem is about its program and tables (`compileToWith`). -/

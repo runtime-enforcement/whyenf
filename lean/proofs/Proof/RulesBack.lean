@@ -5,6 +5,7 @@
 -/
 import Proof.KeepPN
 import Proof.ReadMean
+import Proof.Exclude
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Mono
@@ -215,9 +216,10 @@ theorem depPN_back {r₀ : Efc.Core.Rule} {r' : engine.Rule V} (hl : liftRule r�
   have hb := clausePN_back S hc' (conjOk_lift hc' (P.conjRules r₀ hr))
   exact ⟨hb.1.trans fun x hx => hro.1.2 _ hx, hb.2.trans fun x hx => hro.2 _ hx⟩
 
-theorem not_touches_back {r₀ r₁ : Efc.Core.Rule} {r' : engine.Rule V} (hl : liftRule r₁ = some r')
-    (h : Efc.Check.ruleAllowed l r₀ r₁ = true) (last : Bool) (k : ℕ) :
-    ¬ Keep.TouchesPN last (Epn l r₀) (ruleBack S k r') := by
+/-- A rule read back does nothing against polarities that the rule doesn't touch (`ruleAllowedPN`). -/
+theorem not_touches_pn {E : List ℕ × List ℕ} {r₁ : Efc.Core.Rule} {r' : engine.Rule V} (hl : liftRule r₁ = some r')
+    (h : Efc.Check.ruleAllowedPN E r₁ = true) (last : Bool) (k : ℕ) :
+    ¬ Keep.TouchesPN last (up E.1, up E.2) (ruleBack S k r') := by
   simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
     Option.some.injEq] at hl
   obtain ⟨p, hp, _, _, w, hw, _, _, rfl⟩ := hl
@@ -241,23 +243,29 @@ theorem not_touches_back {r₀ r₁ : Efc.Core.Rule} {r' : engine.Rule V} (hl : 
         Option.some.injEq] at hw
       obtain ⟨n', hn', _, _, rfl⟩ := hw
       simp [ruleBack, whenBack, Keep.Imm] at hi
-  simp only [Efc.Check.ruleAllowed, Efc.Check.ruleAllowedPN, himm, Bool.not_true, Bool.false_or,
+  simp only [Efc.Check.ruleAllowedPN, himm, Bool.not_true, Bool.false_or,
     Bool.not_eq_eq_eq_not, Bool.not_true] at h
   have hv := (u32_some hp).1
   rcases hs with ⟨hs, hq⟩ | ⟨hs, hq⟩
   · have hc : r₁.cause = true := by
       cases hc : r₁.cause <;> simp_all [ruleBack, Keep.sign, signOf]
     simp only [hc, if_true] at h
-    have : (Efc.Check.readsPN l r₀.trigger).1.contains r₁.event = true := by
+    have : E.1.contains r₁.event = true := by
       rw [List.contains_iff_mem, ← hv]; exact hq
     rw [this] at h; cases h
   · have hc : r₁.cause = false := by
       cases hc : r₁.cause <;> simp_all [ruleBack, Keep.sign, signOf]
     simp only [hc] at h
-    have : (Efc.Check.readsPN l r₀.trigger).2.contains r₁.event = true := by
+    have : E.2.contains r₁.event = true := by
       rw [List.contains_iff_mem, ← hv]; exact hq
     simp only [Bool.false_eq_true, if_false] at h
     rw [this] at h; cases h
+
+theorem not_touches_back {r₀ r₁ : Efc.Core.Rule} {r' : engine.Rule V} (hl : liftRule r₁ = some r')
+    (h : Efc.Check.ruleAllowed l r₀ r₁ = true) (last : Bool) (k : ℕ) :
+    ¬ Keep.TouchesPN last (Epn l r₀) (ruleBack S k r') := by
+  exact not_touches_pn S hl h last k
+
 
 
 open Classical in
@@ -418,7 +426,7 @@ theorem sections_corr :
 /-- What `Efc.Check.ruleOk` says. -/
 structure RulePasses (l : Efc.Core.Loaded) : Prop where
   noConflict : ∀ r ∈ Efc.Check.rules l.prog, ∀ r' ∈ Efc.Check.rules l.prog,
-    (r.cause == r'.cause || r.event != r'.event) = true
+    (!r.cause || r'.cause || r.event != r'.event || Efc.Check.apart l r r') = true
   ordered : Efc.Check.sectionsOrdered l l.prog.sections = true
   nextPos : ∀ r ∈ Efc.Check.rules l.prog, ∀ n e, r.when = .next n e → 1 ≤ n
   binds : ∀ r ∈ Efc.Check.rules l.prog, Efc.Check.ruleBinds r = true
@@ -474,19 +482,127 @@ theorem writes_back {it : Paper.Item S.voc} (hit : it ∈ (readback S l prog kin
     obtain ⟨r₀, hr₀, hl⟩ := forall₂_mem_right (liftList_some hrs) hr
     exact ⟨r₀, List.mem_flatMap.2 ⟨s₀, hs₀, hr₀⟩, r, hl, i, rfl⟩
 
+theorem effect_cval {r₀ : Efc.Core.Rule} {r' : engine.Rule V} (hl : liftRule r₀ = some r') {k : ℕ} {e : Paper.REv S.voc}
+    (h : Keep.Effect (ruleBack S k r') e) : u32 r₀.event = some e.1 ∧ ∃ v, r₀.args.mapM (Excl.cval S v) = some e.2 := by
+  simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hl
+  obtain ⟨p, hp, ts, hts, _, _, _, _, rfl⟩ := hl
+  obtain ⟨h1, v, hv⟩ := h
+  exact ⟨h1 ▸ hp, v, by rw [← Excl.evalList_cval S hts]; exact hv⟩
+
+theorem now_back {r₀ : Efc.Core.Rule} {r' : engine.Rule V} (hl : liftRule r₀ = some r') (k : ℕ)
+    (h : Efc.Check.isNow r₀ = true) : Keep.Now (ruleBack S k r') := by
+  simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hl
+  obtain ⟨_, _, _, _, w, hw, _, _, rfl⟩ := hl
+  cases hw0 : r₀.when <;> simp only [Efc.Check.isNow, hw0, Bool.false_eq_true] at h
+  rw [hw0] at hw
+  simp only [liftWhen, Option.some.injEq] at hw
+  subst hw; trivial
+
+theorem fromEvent_split {e : ℕ} : ∀ {ss : List Efc.Core.Section} {pre s post}, ss = pre ++ s :: post →
+    s.rules.any (·.event == e) = true → ∀ s' ∈ s :: post, s' ∈ Efc.Check.fromEvent e ss
+  | _, [], s, post, rfl, h, s', hs' => by simp only [List.nil_append, Efc.Check.fromEvent, h, if_true]; exact hs'
+  | _, t :: pre, s, post, rfl, h, s', hs' => by
+    simp only [List.cons_append, Efc.Check.fromEvent]
+    split
+    · exact List.mem_cons_of_mem _ (List.mem_append_right _ hs')
+    · exact fromEvent_split rfl h s' hs'
+
+theorem forall₂_split {α β : Type} {R : α → β → Prop} : ∀ {l : List α} {pre : List β} {s : β} {post : List β},
+    List.Forall₂ R l (pre ++ s :: post) → ∃ pre₀ s₀ post₀, l = pre₀ ++ s₀ :: post₀ ∧ R s₀ s ∧ List.Forall₂ R post₀ post
+  | _, [], _, _, .cons h hs => ⟨[], _, _, rfl, h, hs⟩
+  | _, _ :: pre, _, _, .cons _ hs => by
+    obtain ⟨p, s₀, q, rfl, h1, h2⟩ := forall₂_split (pre := pre) hs
+    exact ⟨_ :: p, s₀, q, rfl, h1, h2⟩
+
 include hp in
+/-- What the check finds settled is settled in the program read back. -/
+theorem settled_back {e p : ℕ} {q : U32} (hq : u32 e = some q) (h : Efc.Check.settled l e p = true) (last : Bool) :
+    Keep.Settled (readback S l prog kinds ws tpv) last (up (Efc.Check.readsBoth l p).1, up (Efc.Check.readsBoth l p).2) q := by
+  simp only [Efc.Check.settled, Bool.and_eq_true, List.all_eq_true] at h
+  intro pre s post hs ⟨it, hit, hw⟩ s' hs' it' hit'
+  obtain ⟨pre₀, s₀, post₀, hs₀, hc, hcs⟩ := forall₂_split (hs ▸ sections_corr S hp)
+  obtain ⟨s₁, hs₁, hc₁⟩ := forall₂_mem_right (List.Forall₂.cons hc hcs) hs'
+  obtain ⟨r₀, hr₀, k, r', hl, rfl, _⟩ := forall₂_mem_right hc.2 hit
+  obtain ⟨r₁, hr₁, k₁, r₁', hl₁, rfl, _⟩ := forall₂_mem_right hc₁.2 hit'
+  have he : s₀.rules.any (·.event == e) = true := by
+    simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hl
+    obtain ⟨p', hp', _, _, _, _, _, _, rfl⟩ := hl
+    simp only [ruleBack, Keep.writes, Option.some.injEq] at hw
+    subst hw
+    exact List.any_eq_true.2 ⟨r₀, hr₀, by rw [beq_iff_eq, ← (u32_some hp').1, ← (u32_some hq).1]⟩
+  exact not_touches_pn S hl₁ (h.2 s₁ (fromEvent_split hs₀ he s₁ hs₁) r₁ hr₁) last k₁
+
+include hok hA hp hk in
+/-- Rules that the check finds apart never do the same event. -/
+theorem apart_back {r₀ r₁ : Efc.Core.Rule} {r r' : engine.Rule V} {k k' : ℕ} (hr₀ : r₀ ∈ Efc.Check.rules l.prog)
+    (hr₁ : r₁ ∈ Efc.Check.rules l.prog) (hl : liftRule r₀ = some r) (hl' : liftRule r₁ = some r')
+    (h : (r₀.event != r₁.event || Efc.Check.apart l r₀ r₁) = true) :
+    Keep.Apart (readback S l prog kinds ws tpv) (ruleBack S k r) (ruleBack S k' r') := by
+  simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, Efc.Check.apart, Bool.and_eq_true] at h
+  rcases h with h | h | ⟨⟨hn, hn'⟩, h⟩
+  · refine .inl fun e he he' => h ?_
+    rw [← (u32_some (effect_cval S hl he).1).1, ← (u32_some (effect_cval S hl' he').1).1]
+  · refine .inl fun e he he' => ?_
+    obtain ⟨_, v, hv⟩ := effect_cval S hl he
+    obtain ⟨_, v', hv'⟩ := effect_cval S hl' he'
+    rw [Excl.constsApart_cval S hv hv'] at h; cases h
+  refine .inr ⟨now_back S hl k hn, now_back S hl' k' hn', fun last T τ D x x' y e hm he he' => ?_⟩
+  have hev := (effect_cval S hl (Keep.effects_effect _ T τ D x _ e he)).1
+  have P := passes hok
+  simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hl hl'
+  obtain ⟨_, _, ts, hts, _, _, c, hc, rfl⟩ := hl
+  obtain ⟨_, _, ts', hts', _, _, c', hc', rfl⟩ := hl'
+  obtain ⟨v, hv, a, ha, rfl⟩ := he
+  obtain ⟨v', hv', a', ha', he⟩ := he'
+  obtain ⟨-, rfl⟩ := Prod.mk.inj he
+  obtain ⟨κ, hκ, hL⟩ := Excl.clause_lits S hc (conjOk_lift hc (P.conjRules r₀ hr₀)) hv
+  obtain ⟨κ', hκ', hL'⟩ := Excl.clause_lits S hc' (conjOk_lift hc' (P.conjRules r₁ hr₁)) hv'
+  simp only [Efc.Check.excluded, List.all_eq_true, List.any_eq_true, Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at h
+  obtain ⟨A, hA', B, hB, ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := h κ hκ κ' hκ'
+  obtain ⟨p, hp', h6⟩ := hL A hA'
+  obtain ⟨p', hp'', h7⟩ := hL' B hB
+  have : p = p' := by rw [h1, hp''] at hp'; exact (Option.some.inj hp').symm
+  subst this
+  have hargs : A.2.1.mapM (Excl.cval S v) = B.2.1.mapM (Excl.cval S v') := Excl.mapM_congr h3 fun x hx =>
+    Excl.sameIf_cval S (by rw [← Excl.evalList_cval S hts]; exact ha) (by rw [← Excl.evalList_cval S hts']; exact ha') (h4 x hx)
+  -- the relation `p` is the same for both
+  obtain ⟨m, m'⟩ := hm _ (settled_back S hp hev h5 last)
+  simp only [Efc.Check.settled, Bool.and_eq_true, List.contains_iff_mem] at h5
+  have hcl := pclosed_back (ws := ws) (tpv := tpv) S table hok hA hp hk h5.1.1.1
+  have hin : p ∈ up (Efc.Check.readsBoth l A.1).1 ∧ p ∈ up (Efc.Check.readsBoth l A.1).2 := by
+    simp only [up, Set.mem_setOf_eq, (u32_some hp').1]; exact ⟨h5.1.1.2, h5.1.2⟩
+  have e1 := interp_mono T τ _ hcl _ _ m p
+  have e2 := interp_mono T τ _ hcl _ _ m' p
+  have hR : XInterp (readback S l prog kinds ws tpv).prog (Keep.ws T τ D x) p =
+      XInterp (readback S l prog kinds ws tpv).prog (Keep.ws T τ D x') p :=
+    Set.Subset.antisymm ((e1.2 hin.2).trans (e2.1 hin.1)) ((e2.2 hin.2).trans (e1.1 hin.1))
+  rw [hargs, hR, h7] at h6
+  exact h2 (Bool.eq_iff_iff.2 h6).symm
+
+include hok hA hp hk in
 theorem noConflict_back (hr : RulePasses l) : Keep.NoConflict (readback S l prog kinds ws tpv) := by
-  rintro q ⟨it, hit, hs, hw⟩ ⟨it', hit', hs', hw'⟩
-  obtain ⟨r₀, hr₀, r, hl, i, rfl⟩ := writes_back S hp hit (by rw [hw]; simp)
-  obtain ⟨r₁, hr₁, r', hl', i', rfl⟩ := writes_back S hp hit' (by rw [hw']; simp)
+  intro it hit it' hit' hs hs'
+  have wr : ∀ {α} (it : Paper.Item S.voc), Keep.sign it = α → (∃ ℓ β p ts d n c, it = .rule ℓ β p ts d n c) ∨ Keep.writes it = none := by
+    intro α it _; cases it <;> first | exact .inr rfl | exact .inl ⟨_, _, _, _, _, _, _, rfl⟩
+  have none_apart : ∀ {it it' : Paper.Item S.voc}, Keep.writes it = none ∨ Keep.writes it' = none →
+      Keep.Apart (readback S l prog kinds ws tpv) it it' := by
+    intro it it' h
+    refine .inl fun e he he' => ?_
+    rcases h with h | h
+    · cases it <;> first | exact he | cases h
+    · cases it' <;> first | exact he' | cases h
+  by_cases h0 : Keep.writes it = none
+  · exact none_apart (.inl h0)
+  by_cases h1 : Keep.writes it' = none
+  · exact none_apart (.inr h1)
+  obtain ⟨r₀, hr₀, r, hl, i, rfl⟩ := writes_back S hp hit h0
+  obtain ⟨r₁, hr₁, r', hl', i', rfl⟩ := writes_back S hp hit' h1
+  refine apart_back S table hok hA hp hk hr₀ hr₁ hl hl' ?_
   have h := hr.noConflict r₀ hr₀ r₁ hr₁
-  simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-    Option.some.injEq] at hl hl'
-  obtain ⟨p, hp0, _, _, _, _, _, _, rfl⟩ := hl
-  obtain ⟨p', hp1, _, _, _, _, _, _, rfl⟩ := hl'
-  simp only [ruleBack, Keep.writes, Keep.sign, Option.some.injEq] at hs hw hs' hw'
-  subst hw hw'
-  have he : r₀.event = r₁.event := by rw [← (u32_some hp0).1, ← (u32_some hp1).1]
+  simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hl hl'
+  obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := hl
+  obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := hl'
+  simp only [ruleBack, Keep.sign] at hs hs'
   cases c0 : r₀.cause <;> cases c1 : r₁.cause <;> simp_all [signOf]
 
 
@@ -528,7 +644,7 @@ include hok hA hp hk in
 theorem readback_keeps (hr : Efc.Check.ruleOk l = true) (last : Bool) (len : ℕ)
     (T : Paper.Tables S.voc) (Ω : Ext.Duties S.voc) (τ : ℕ) (D : Set (Paper.REv S.voc))
     (O : Set (Ext.Duty S.voc)) (hO : O ⊆ {o | ∃ k, (o, k) ∈ Ω})
-    (hΩ : ∀ o ∈ Ω, Keep.Signed (readback S l prog kinds ws tpv) o.1.sign o.1.event.1)
+    (hΩ : ∀ o ∈ Ω, Keep.Due (readback S l prog kinds ws tpv) o.1.sign o.1.event)
     {s' : Ext.XState S.voc} {C N : Set (Paper.REv S.voc)}
     (h : Ext.Saturate (readback S l prog kinds ws tpv) last len T Ω τ D O = some (s', C, N)) :
     (∀ r ∈ (readback S l prog kinds ws tpv).prog.items,
@@ -536,7 +652,7 @@ theorem readback_keeps (hr : Efc.Check.ruleOk l = true) (last : Bool) (len : ℕ
         Keep.Holds (readback S l prog kinds ws tpv) last T τ D (s'.Ω, C, N) r) ∧
       (∀ e ∈ N, e ∉ C) ∧ Keep.StateOk (readback S l prog kinds ws tpv) s' := by
   have R := rulePasses hr
-  exact Keep.saturate_keeps_pn _ last len T Ω τ D O hO hΩ (noConflict_back S hp R) (Erule S l)
+  exact Keep.saturate_keeps_pn _ last len T Ω τ D O hO hΩ (noConflict_back S table hok hA hp hk R) (Erule S l)
     (depPN_all S table hok hA hp hk R.ordered) (order_back S (sections_corr S hp) R.ordered) h
 
 end

@@ -193,10 +193,127 @@ open Paper EnfflashCore EnfflashCore.Ext Mono
 
 variable {Voc : Vocabulary} (P : XProgram Voc)
 
+/-! ## Where an event comes from -/
+
+theorem effects_effect (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (x : Acts Voc) (r : Item Voc) (e : REv Voc)
+    (he : e ∈ effects P T τ D x r) : Effect r e := by
+  cases r with
+  | rule => obtain ⟨v, _, _, ha, rfl⟩ := he; exact ⟨rfl, v, ha⟩
+  | _ => exact he.elim
+
+/-- `e` was done by one of the rules `rs` at once, when the acts were `w`. What `rs` doesn't touch has not changed since. -/
+def From (last : Bool) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (rs : List (Item Voc)) (α : Sign) (e : REv Voc)
+    (y : Acts Voc) : Prop :=
+  ∃ r ∈ rs, sign r = α ∧ ∃ w, e ∈ effects P T τ D w r ∧
+    ∀ E : Set Voc.ℰ × Set Voc.ℰ, (∀ r' ∈ rs, ¬ TouchesPN last E r') → Moves D E.1 E.2 w y
+
+theorem From.later {last : Bool} {T : Tables Voc} {τ : ℕ} {D : Set (REv Voc)} {rs rs' : List (Item Voc)} {α : Sign}
+    {e : REv Voc} {y z : Acts Voc} (h : From P last T τ D rs α e y) (hs : ∀ r ∈ rs, r ∈ rs')
+    (hm : ∀ E : Set Voc.ℰ × Set Voc.ℰ, (∀ r' ∈ rs', ¬ TouchesPN last E r') → Moves D E.1 E.2 y z) :
+    From P last T τ D rs' α e z := by
+  obtain ⟨r, hr, ha, w, he, h⟩ := h
+  exact ⟨r, hs r hr, ha, w, he, fun E hE => (h E fun r' hr' => hE r' (hs r' hr')).trans (hm E hE)⟩
+
+theorem update_from (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (r : Item Voc) (x : Acts Voc)
+    (α : Sign) (e : REv Voc) (h : e ∈ done α (Update P last len T τ D r x)) :
+    e ∈ done α x ∨ From P last T τ D [r] α e (Update P last len T τ D r x) := by
+  have key : e ∈ done α x ∨ sign r = α ∧ e ∈ effects P T τ D x r := by
+    by_cases hi : Imm last r
+    · rw [update_imm P last len T τ D r x hi] at h
+      revert h
+      generalize sign r = β
+      cases α <;> cases β <;> simp only [happen, done, Set.mem_union] <;> tauto
+    · have hu := update_not_imm P last len T τ D r x hi
+      left; cases α <;> simp only [done, hu] at h ⊢ <;> exact h
+  refine key.imp id fun ⟨hs, he⟩ => ⟨r, List.mem_singleton_self r, hs, x, he, fun E hE => ?_⟩
+  exact update_moves P last len T τ D E r x (hE r (List.mem_singleton_self r))
+
+theorem pass_from (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (α : Sign) (e : REv Voc) :
+    ∀ (rs : List (Item Voc)) (x : Acts Voc), e ∈ done α (pass P last len rs T τ D x) →
+      e ∈ done α x ∨ From P last T τ D rs α e (pass P last len rs T τ D x)
+  | [], _, h => .inl h
+  | r :: rs, x, h => by
+    have hp : ∀ E : Set Voc.ℰ × Set Voc.ℰ, (∀ r' ∈ r :: rs, ¬ TouchesPN last E r') →
+        Moves D E.1 E.2 (Update P last len T τ D r x) (pass P last len (r :: rs) T τ D x) := fun E hE =>
+      pass_moves P last len T τ D E rs _ fun r' hr' => hE r' (List.mem_cons_of_mem _ hr')
+    rcases pass_from last len T τ D α e rs _ h with h | h
+    · refine (update_from P last len T τ D r x α e h).imp id fun h => h.later P (fun r' hr' => ?_) hp
+      rw [List.mem_singleton.1 hr']; exact List.mem_cons_self
+    · exact .inr (h.later P (fun _ => List.mem_cons_of_mem _) fun E _ => Moves.refl D E.1 E.2 _)
+
+theorem iterate_from (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (α : Sign) (e : REv Voc)
+    (rs : List (Item Voc)) : ∀ (k : ℕ) (x : Acts Voc), e ∈ done α ((pass P last len rs T τ D)^[k] x) →
+      e ∈ done α x ∨ From P last T τ D rs α e ((pass P last len rs T τ D)^[k] x)
+  | 0, _, h => .inl h
+  | k + 1, x, h => by
+    rw [Function.iterate_succ_apply] at h ⊢
+    rcases iterate_from last len T τ D α e rs k _ h with h | h
+    · refine (pass_from P last len T τ D α e rs x h).imp id fun h => h.later P (fun _ => id) fun E hE => ?_
+      exact (iterate_moves (fun z => ⟨pass_moves P last len T τ D E rs z hE, pass_grows P last len T τ D rs z⟩) k _).1
+    · exact .inr h
+
+theorem sections_from (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (α : Sign) (e : REv Voc) :
+    ∀ (ss : List (SecKind × List (Item Voc))) (x y : Acts Voc), runSections P last len T τ D ss x = some y →
+      e ∈ done α y → e ∈ done α x ∨ ∃ pre s post, ss = pre ++ s :: post ∧ ∃ r ∈ s.2, sign r = α ∧
+        ∃ w, e ∈ effects P T τ D w r ∧ ∀ E : Set Voc.ℰ × Set Voc.ℰ,
+          (∀ s' ∈ s :: post, ∀ r' ∈ s'.2, ¬ TouchesPN last E r') → Moves D E.1 E.2 w y
+  | [], x, y, h, he => by cases h; exact .inl he
+  | s :: ss, x, y, h, he => by
+    simp only [Ext.runSections, Option.bind_eq_some_iff] at h
+    obtain ⟨z, hz, hy⟩ := h
+    rcases sections_from last len T τ D α e ss z y hy he with h | ⟨pre, s', post, rfl, h⟩
+    · have hf : e ∈ done α x ∨ From P last T τ D s.2 α e z := by
+        unfold Ext.runSection at hz
+        split at hz
+        · cases hz; exact pass_from P last len T τ D α e s.2 x h
+        · obtain ⟨⟨k, rfl⟩, _⟩ := repeat_spec hz
+          exact iterate_from P last len T τ D α e s.2 k x h
+      refine hf.imp id fun ⟨r, hr, hs, w, hw, hm⟩ => ⟨[], s, ss, rfl, r, hr, hs, w, hw, fun E hE => ?_⟩
+      exact (hm E (hE s List.mem_cons_self)).trans
+        (sections_moves P last len T τ D E ss z y (fun s' hs' => hE s' (List.mem_cons_of_mem _ hs')) hy).1
+    · exact .inr ⟨s :: pre, s', post, rfl, h⟩
+
+/-! ## No event is both caused and suppressed -/
+
+/-- From the first section with a rule for `p` on, no rule that takes effect at once touches `E`. -/
+def Settled (last : Bool) (E : Set Voc.ℰ × Set Voc.ℰ) (p : Voc.ℰ) : Prop :=
+  ∀ pre s post, P.prog.sections = pre ++ s :: post → (∃ r ∈ s.2, writes r = some p) →
+    ∀ s' ∈ s :: post, ∀ r ∈ s'.2, ¬ TouchesPN last E r
+
+/-- `r` and `r'` never do the same event: their arguments differ, or both take effect at once and their triggers exclude
+    each other when they see the same of what is settled. -/
+def Apart (r r' : Item Voc) : Prop :=
+  (∀ e, Effect r e → ¬ Effect r' e) ∨ Now r ∧ Now r' ∧ ∀ last T τ D (x x' y : Acts Voc) (e : REv Voc),
+    (∀ E : Set Voc.ℰ × Set Voc.ℰ, Settled P last E e.1 → Moves D E.1 E.2 x y ∧ Moves D E.1 E.2 x' y) →
+      e ∈ effects P T τ D x r → e ∉ effects P T τ D x' r'
+
+def NoConflict : Prop :=
+  ∀ r ∈ P.prog.items, ∀ r' ∈ P.prog.items, sign r = .plus → sign r' = .minus → Apart P r r'
+
+theorem not_caused (hP : NoConflict P) (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
+    {x y : Acts Voc} (h : runSections P last len T τ D P.prog.sections x = some y)
+    (hx : ∀ α, ∀ e ∈ done α x, Due P α e) {e : REv Voc} (hS : e ∈ y.2.2) : e ∉ y.2.1 := by
+  intro hC
+  have src : ∀ α, e ∈ done α y → ∃ r ∈ P.prog.items, sign r = α ∧ Effect r e ∧ (Now r →
+      ∃ w, e ∈ effects P T τ D w r ∧ ∀ E, Settled P last E e.1 → Moves D E.1 E.2 w y) := by
+    intro α he
+    rcases sections_from P last len T τ D α e _ x y h he with h | ⟨pre, s, post, hs, r, hr, ha, w, hw, hm⟩
+    · obtain ⟨r, hr, hs, hn, hf⟩ := hx α e h
+      exact ⟨r, hr, hs, hf, fun h => absurd h hn⟩
+    · refine ⟨r, sections_items P s (by rw [hs]; simp) r hr, ha, effects_effect P T τ D w r e hw, fun _ => ⟨w, hw, ?_⟩⟩
+      exact fun E hE => hm E (hE pre s post hs ⟨r, hr, effects_name P T τ D w r e hw⟩)
+  obtain ⟨r, hr, hs, he, hw⟩ := src .plus hC
+  obtain ⟨r', hr', hs', he', hw'⟩ := src .minus hS
+  rcases hP r hr r' hr' hs hs' with h | ⟨hn, hn', h⟩
+  · exact h e he he'
+  · obtain ⟨w, hw, hm⟩ := hw hn
+    obtain ⟨w', hw', hm'⟩ := hw' hn'
+    exact h last T τ D w w' y e (fun E hE => ⟨hm E hE, hm' E hE⟩) hw hw'
+
 /-- **One step of the enforcer keeps the rules, with polarities.** -/
 theorem saturate_keeps_pn (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Duties Voc) (τ : ℕ)
     (D : Set (REv Voc)) (O : Set (Duty Voc)) (hO : O ⊆ {o | ∃ k, (o, k) ∈ Ω})
-    (hΩ : ∀ o ∈ Ω, Signed P o.1.sign o.1.event.1) (hP : NoConflict P)
+    (hΩ : ∀ o ∈ Ω, Due P o.1.sign o.1.event) (hP : NoConflict P)
     (E : Item Voc → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r)
     (hord : OrderOkPN last E P.prog.sections)
     {s' : XState Voc} {C S : Set (REv Voc)}
@@ -208,20 +325,19 @@ theorem saturate_keeps_pn (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Dutie
   obtain ⟨y, hy, hys⟩ := h
   simp only [Prod.mk.injEq] at hys
   obtain ⟨hs', hCS⟩ := hys
+  have hdue : ∀ α, ∀ e ∈ done α (Ω, {e | ∃ o ∈ O, o.sign = .plus ∧ o.event = e},
+      {e | ∃ o ∈ O, o.sign = .minus ∧ o.event = e}), Due P α e := by
+    rintro (_ | _) e ⟨o, ho, hs, rfl⟩ <;>
+    · obtain ⟨k, hk⟩ := hO ho
+      have := hΩ _ hk; rw [hs] at this; exact this
   have hx : Consistent P (Ω, {e | ∃ o ∈ O, o.sign = .plus ∧ o.event = e},
-      {e | ∃ o ∈ O, o.sign = .minus ∧ o.event = e}) := by
-    refine ⟨fun o ho => hΩ o ho, ?_, ?_⟩
-    · rintro e ⟨o, ho, hs, rfl⟩
-      obtain ⟨k, hk⟩ := hO ho
-      have := hΩ _ hk; rw [hs] at this; exact this
-    · rintro e ⟨o, ho, hs, rfl⟩
-      obtain ⟨k, hk⟩ := hO ho
-      have := hΩ _ hk; rw [hs] at this; exact this
+      {e | ∃ o ∈ O, o.sign = .minus ∧ o.event = e}) :=
+    ⟨fun o ho => hΩ o ho, fun e he => (hdue .plus e he).signed, fun e he => (hdue .minus e he).signed⟩
   have hc := sections_consistent P last len T τ D P.prog.sections (sections_items P) _ y hx hy
   have hk := keep_pn P last len T τ D E hE P.prog.sections _ y hord hy
   have hyeq : y = (s'.Ω, C, S) := by rw [← hs', ← hCS]
   subst hyeq
-  refine ⟨fun r _ ⟨sec, hsec, hr⟩ => hk sec hsec r hr, fun e he => not_caused P hP hc he, ?_⟩
+  refine ⟨fun r _ ⟨sec, hsec, hr⟩ => hk sec hsec r hr, fun e he => not_caused P hP last len T τ D hy hdue he, ?_⟩
   rw [← hs']
   exact hc.1
 

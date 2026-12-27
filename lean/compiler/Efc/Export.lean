@@ -14,11 +14,12 @@ namespace Efc
 
 /-- The verified mode's front: the formula `f` given (parsed, `Formula.init`), simplified
     (`simpFirst`) and typed into `f0` (`convertVars`, `typeFormula`), and its enforcement, for
-    `Enf.extract`. If `f` cannot be enforced, its merged form is tried (`mergeImps`). -/
+    `Enf.extract`. The front end's checks (`lformulaChecked`) come first, as the extraction needs what they say of the
+    lets (`NoCircle`). If `f` cannot be enforced, its merged form is tried (`mergeImps`). -/
 def verifiedFront (fs : Bool) (sg : Sig) (f : Formula) : Except String (TyFormula × Enf.NFormula) :=
   let go (merge : Bool) := do
     let f0 ← typeFormula sg (← convertVars (firstPass merge f))
-    let nf ← Enf.enforce sg Span.zero true (← lformula fs false f0 (sg.usedNames f0))
+    let nf ← Enf.enforce sg Span.zero true (← lformulaChecked fs false f0 (sg.usedNames f0))
     pure (f0, nf)
   match go false with
   | .ok r => .ok r

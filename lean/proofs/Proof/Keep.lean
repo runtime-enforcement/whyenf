@@ -344,12 +344,25 @@ variable {Voc : Vocabulary} (P : XProgram Voc)
 /-- A rule of `P` causes (`+`) or suppresses (`−`) events named `p`. -/
 def Signed (α : Sign) (p : Voc.ℰ) : Prop := ∃ r ∈ P.prog.items, sign r = α ∧ writes r = some p
 
-/-- No name is both caused and suppressed by the rules of `P`. -/
-def NoConflict : Prop := ∀ p, Signed P .plus p → Signed P .minus p → False
+/-- `e` may be an effect of `r`: of its name, with arguments that some valuation gives. -/
+def Effect : Item Voc → REv Voc → Prop
+  | .rule _ _ p ts .., e => p = e.1 ∧ ∃ v, Term.evalList v ts = some e.2
+  | _, _ => False
+
+/-- The rule takes effect at once, and has no duties. -/
+def Now : Item Voc → Prop
+  | .rule _ _ _ _ none none _ => True
+  | _ => False
+
+/-- A rule of `P` can have the duty to cause (`+`) or suppress (`−`) `e`. -/
+def Due (α : Sign) (e : REv Voc) : Prop := ∃ r ∈ P.prog.items, sign r = α ∧ ¬ Now r ∧ Effect r e
+
+theorem Due.signed {α : Sign} {e : REv Voc} : Due P α e → Signed P α e.1
+  | ⟨r, hr, hs, _, he⟩ => ⟨r, hr, hs, by cases r <;> first | exact congrArg some he.1 | exact he.elim⟩
 
 /-- The duties, caused and suppressed events come from rules of the right sign. -/
 def Consistent (x : Acts Voc) : Prop :=
-  (∀ o ∈ x.1, Signed P o.1.sign o.1.event.1) ∧ (∀ e ∈ x.2.1, Signed P .plus e.1) ∧
+  (∀ o ∈ x.1, Due P o.1.sign o.1.event) ∧ (∀ e ∈ x.2.1, Signed P .plus e.1) ∧
     (∀ e ∈ x.2.2, Signed P .minus e.1)
 
 theorem update_consistent (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
@@ -374,28 +387,28 @@ theorem update_consistent (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) 
         ∃ a, Term.evalList v ts = some a ∧ e = (p, a)}, sign (Item.rule ℓ α p ts delay next c) = α ∧
           writes (Item.rule ℓ α p ts delay next c) = some e.1 := by
       rintro e ⟨_, _, _, _, rfl⟩; exact ⟨rfl, rfl⟩
-    have hduty : ∀ N, (∀ o ∈ N, Signed P o.1.sign o.1.event.1) →
+    have hduty : ∀ N, (∀ o ∈ N, Due P o.1.sign o.1.event) →
         Consistent P (x.1 ∪ N, x.2) := fun N hN => by
       refine ⟨?_, hC, hS⟩
       rintro o (ho | ho)
       · exact hΩ o ho
       · exact hN o ho
-    have hdut : ∀ k : DKind × ℕ, ∀ o ∈ {o | ∃ d ∈ {o : Duty Voc | ∃ v ∈ Clause.sem (XInterp P.prog
+    have hdut : ¬ Now (Item.rule ℓ α p ts delay next c) → ∀ k : DKind × ℕ, ∀ o ∈ {o | ∃ d ∈ {o : Duty Voc | ∃ v ∈ Clause.sem (XInterp P.prog
         ⟨T, τ, D, x.2.1, x.2.2⟩) c, ∃ a, Term.evalList v ts = some a ∧
           o = ⟨(p, a), α, P.excuse (.rule ℓ α p ts delay next c), v⟩}, o = (d, k)},
-        Signed P o.1.sign o.1.event.1 := by
-      rintro k o ⟨d, ⟨_, _, _, _, rfl⟩, rfl⟩
-      exact ⟨_, hr, rfl, rfl⟩
+        Due P o.1.sign o.1.event := by
+      rintro hn k o ⟨d, ⟨v, _, a, ha, rfl⟩, rfl⟩
+      exact ⟨_, hr, rfl, hn, rfl, v, ha⟩
     cases delay with
     | none =>
       cases next with
       | none => exact hhap α _ hA
-      | some N => exact hduty _ (hdut _)
+      | some N => exact hduty _ (hdut id _)
     | some N =>
       simp only [Ext.Update]
       split
       · exact hhap α _ hA
-      · exact hduty _ (hdut _)
+      · exact hduty _ (hdut id _)
   | _ => exact ⟨hΩ, hC, hS⟩
 
 theorem pass_consistent (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) :
@@ -430,10 +443,6 @@ theorem sections_consistent (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ
     exact sections_consistent last len T τ D ss
       (fun s' hs' => hss s' (List.mem_cons_of_mem _ hs')) z y hz' hy
 
-/-- Without conflicts, a suppressed event is not caused. -/
-theorem not_caused (hP : NoConflict P) {x : Acts Voc} (h : Consistent P x) {e : REv Voc}
-    (hS : e ∈ x.2.2) : e ∉ x.2.1 := fun hC => hP e.1 (h.2.1 e hC) (h.2.2 e hS)
-
 end EnfflashVerified.Keep
 
 namespace EnfflashVerified.Keep
@@ -447,42 +456,8 @@ theorem sections_items : ∀ s ∈ P.prog.sections, ∀ r ∈ s.2, r ∈ P.prog.
   · exact h
   · cases h
 
-/-- The duties of a state come from rules of the right sign. -/
-def StateOk (s : XState Voc) : Prop := ∀ o ∈ s.Ω, Signed P o.1.sign o.1.event.1
-
-/-- **One step of the enforcer keeps the rules.** If `Saturate` succeeds, then every rule
-    that takes effect at once has done its effects, no suppressed event is caused, and the
-    duties of the new state still come from rules of the right sign. -/
-theorem saturate_keeps (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Duties Voc) (τ : ℕ)
-    (D : Set (REv Voc)) (O : Set (Duty Voc)) (hO : O ⊆ {o | ∃ k, (o, k) ∈ Ω})
-    (hΩ : ∀ o ∈ Ω, Signed P o.1.sign o.1.event.1) (hP : NoConflict P)
-    (E : Item Voc → Set Voc.ℰ) (hE : ∀ r, DependsOn P r (E r))
-    (hord : OrderOk last E P.prog.sections)
-    {s' : XState Voc} {C S : Set (REv Voc)}
-    (h : Ext.Saturate P last len T Ω τ D O = some (s', C, S)) :
-    (∀ r ∈ P.prog.items, (∃ sec ∈ P.prog.sections, r ∈ sec.2) →
-      Holds P last T τ D (s'.Ω, C, S) r) ∧ (∀ e ∈ S, e ∉ C) ∧ StateOk P s' := by
-  unfold Ext.Saturate at h
-  simp only [Option.map_eq_some_iff] at h
-  obtain ⟨y, hy, hys⟩ := h
-  simp only [Prod.mk.injEq] at hys
-  obtain ⟨hs', hCS⟩ := hys
-  have hx : Consistent P (Ω, {e | ∃ o ∈ O, o.sign = .plus ∧ o.event = e},
-      {e | ∃ o ∈ O, o.sign = .minus ∧ o.event = e}) := by
-    refine ⟨fun o ho => hΩ o ho, ?_, ?_⟩
-    · rintro e ⟨o, ho, hs, rfl⟩
-      obtain ⟨k, hk⟩ := hO ho
-      have := hΩ _ hk; rw [hs] at this; exact this
-    · rintro e ⟨o, ho, hs, rfl⟩
-      obtain ⟨k, hk⟩ := hO ho
-      have := hΩ _ hk; rw [hs] at this; exact this
-  have hc := sections_consistent P last len T τ D P.prog.sections (sections_items P) _ y hx hy
-  have hk := keep P last len T τ D E hE P.prog.sections _ y hord hy
-  have hyeq : y = (s'.Ω, C, S) := by rw [← hs', ← hCS]
-  subst hyeq
-  refine ⟨fun r _ ⟨sec, hsec, hr⟩ => hk sec hsec r hr, fun e he => not_caused P hP hc he, ?_⟩
-  rw [← hs']
-  exact hc.1
+/-- The duties of a state come from rules that can have them. -/
+def StateOk (s : XState Voc) : Prop := ∀ o ∈ s.Ω, Due P o.1.sign o.1.event
 
 end EnfflashVerified.Keep
 

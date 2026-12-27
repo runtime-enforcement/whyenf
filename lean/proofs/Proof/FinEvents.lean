@@ -15,7 +15,7 @@ variable {Voc : Vocabulary} (P : XProgram Voc)
 /-- **Saturation keeps the duties, caused and suppressed events signed.** -/
 theorem saturate_consistent (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Duties Voc) (τ : ℕ)
     (D : Set (REv Voc)) (O : Set (Duty Voc)) (hO : O ⊆ {o | ∃ k, (o, k) ∈ Ω})
-    (hΩ : ∀ o ∈ Ω, Signed P o.1.sign o.1.event.1) {s' : XState Voc} {C N : Set (REv Voc)}
+    (hΩ : ∀ o ∈ Ω, Due P o.1.sign o.1.event) {s' : XState Voc} {C N : Set (REv Voc)}
     (h : Ext.Saturate P last len T Ω τ D O = some (s', C, N)) : Consistent P (s'.Ω, C, N) := by
   unfold Ext.Saturate at h
   simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
@@ -25,10 +25,10 @@ theorem saturate_consistent (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Dut
     refine ⟨hΩ, ?_, ?_⟩
     · rintro e ⟨o, ho, hs, rfl⟩
       obtain ⟨k, hk⟩ := hO ho
-      have := hΩ _ hk; rw [hs] at this; exact this
+      have := (hΩ _ hk).signed; rw [hs] at this; exact this
     · rintro e ⟨o, ho, hs, rfl⟩
       obtain ⟨k, hk⟩ := hO ho
-      have := hΩ _ hk; rw [hs] at this; exact this
+      have := (hΩ _ hk).signed; rw [hs] at this; exact this
   have hc := sections_consistent P last len T τ D P.prog.sections (sections_items P) _ y hx hy
   rw [← hs']
   obtain ⟨Ωy, Cy, Ny⟩ := y

@@ -406,8 +406,7 @@ reads; a lagged table reads nothing at the time-point (`readsPN`, which the chec
 closed). After the sections have run, every rule that takes effect at once has done its
 effects if no rule of a later section, nor in a `once` section the rule itself or a rule
 after it, takes effect at once by causing a relation that the rule reads positively or by
-suppressing one that it reads negatively (`../proofs/Proof/Keep.lean`); and no event
-is both caused and suppressed if no relation is. -/
+suppressing one that it reads negatively (`../proofs/Proof/Keep.lean`). -/
 
 def filterPN : Core.Filter → List Nat × List Nat
   | .tt | .ff => ([], [])
@@ -527,14 +526,97 @@ def ruleBinds (r : Rule) : Bool :=
     let vs := k.flatMap atomVars
     bindsExactly vs r.trigger && bindsCols [] r.trigger && (termsVars r.args).all vs.contains
 
+/-! ### Events that are both caused and suppressed
+
+The rules `r` and `r'` never cause and suppress the same event (`apart`), if an argument is a different constant in both
+(`constsApart`), or if both take effect at once and the triggers contradict each other (`excluded`): one needs a row that the
+other excludes, and no rule changes what is read there from the section of the event on (`settled`). -/
+
+/-- Constants of one type with different values in the engine (integers and strings that fit). -/
+def valsApart : EF.Val → EF.Val → Bool
+  | .int i, .int j => i != j && decide (-2 ^ 63 ≤ i ∧ i < 2 ^ 63) && decide (-2 ^ 63 ≤ j ∧ j < 2 ^ 63)
+  | .str s, .str t => s != t && decide (s.toUTF8.size < 2 ^ 32) && decide (t.toUTF8.size < 2 ^ 32)
+  | .bool a, .bool b => a != b
+  | _, _ => false
+
+def valSame : EF.Val → EF.Val → Bool
+  | .int i, .int j => i == j
+  | .str s, .str t => s == t
+  | .bool a, .bool b => a == b
+  | _, _ => false
+
+/-- The same variable, or the same constant. -/
+def termSame : Core.Term → Core.Term → Bool
+  | .var x, .var y => x == y
+  | .const a, .const b => valSame a b
+  | _, _ => false
+
+def constSame : Core.Term → Core.Term → Bool
+  | .const a, .const b => valSame a b
+  | _, _ => false
+
+def constsApart (ts ts' : List Core.Term) : Bool :=
+  (ts.zip ts').any fun | (.const a, .const b) => valsApart a b | _ => false
+
+/-- The rows that a filter needs (`true`) or excludes (`false`), as far as they are plain to see. -/
+def filterLits : Bool → Core.Filter → List (Nat × List Core.Term × Bool)
+  | b, .pred p ts => [(p, ts, b)]
+  | b, .not a => filterLits (!b) a
+  | true, .and a c => filterLits true a ++ filterLits true c
+  | false, .or a c => filterLits false a ++ filterLits false c
+  | _, _ => []
+
+def argTerm : Core.Arg → Core.Term
+  | .var x => .var x
+  | .val v => .const v
+
+def atomLits : Core.Atom → List (Nat × List Core.Term × Bool)
+  | .pred p as => [(p, as.map argTerm, true)]
+  | .eq .. => []
+
+/-- For each way to make the trigger true, what it needs and excludes. -/
+def clauseLits (c : Clause) : List (List (Nat × List Core.Term × Bool)) :=
+  match c.guards with
+  | [] => [filterLits true c.filter]
+  | gs => gs.map fun κ => κ.flatMap atomLits ++ filterLits true c.filter
+
+/-- `a` and `b` have the same value if the arguments `ts` and `ts'` have. -/
+def sameIf (ts ts' : List Core.Term) (a b : Core.Term) : Bool :=
+  constSame a b || (ts.zip ts').any fun (t, t') => termSame t a && termSame t' b
+
+/-- The sections from the first on that has a rule for the event `e`. -/
+def fromEvent (e : Nat) : List Section → List Section
+  | [] => []
+  | s :: ss => if s.rules.any (·.event == e) then s :: ss else fromEvent e ss
+
+/-- What the relation `p` reads, in both polarities. -/
+def readsBoth (l : Loaded) (p : Nat) : List Nat × List Nat :=
+  closePN (itemsPN l) (2 * (itemsPN l).length + 2) ([p], [p])
+
+/-- From the section of the event `e` on, no rule that takes effect at once changes `p`. -/
+def settled (l : Loaded) (e p : Nat) : Bool :=
+  let E := readsBoth l p
+  closedPN (itemsPN l) E && E.1.contains p && E.2.contains p &&
+    (fromEvent e l.prog.sections).all fun s => s.rules.all (ruleAllowedPN E)
+
+def excluded (l : Loaded) (r r' : Rule) : Bool :=
+  (clauseLits r.trigger).all fun κ => (clauseLits r'.trigger).all fun κ' => κ.any fun a => κ'.any fun b =>
+    a.1 == b.1 && a.2.2 != b.2.2 && a.2.1.length == b.2.1.length && (a.2.1.zip b.2.1).all (fun x => sameIf r.args r'.args x.1 x.2) &&
+      settled l r.event a.1
+
+def isNow (r : Rule) : Bool := match r.when with | .now => true | _ => false
+
+def apart (l : Loaded) (r r' : Rule) : Bool :=
+  constsApart r.args r'.args || (isNow r && isNow r' && excluded l r r')
+
 def ruleConds (l : Loaded) : List (String × Bool) :=
   let pg := l.prog
   let rs := rules pg
   [ ("rules bind the variables of their arguments", rs.all ruleBinds),
     ("rules do not write _tp", rs.all fun r => l.names[r.event]? != some "_tp"),
     ("rules write events, not definitions, tests or checks", rs.all fun r =>
-      pg.defs.all (defName · != r.event) && match l.rels[r.event]? with | some (.rows ..) => true | _ => false), ("no relation is both caused and suppressed", rs.all fun r => rs.all fun r' =>
-      r.cause == r'.cause || r.event != r'.event),
+      pg.defs.all (defName · != r.event) && match l.rels[r.event]? with | some (.rows ..) => true | _ => false), ("no event is both caused and suppressed", rs.all fun r => rs.all fun r' =>
+      !r.cause || r'.cause || r.event != r'.event || apart l r r'),
     ("no rule takes effect at once against what an earlier rule reads", sectionsOrdered l pg.sections),
     ("rules deferred to a later time-point defer by at least one", rs.all fun r =>
       match r.when with | .next n _ => decide (1 ≤ n) | _ => true) ]

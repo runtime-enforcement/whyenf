@@ -7,6 +7,7 @@ import Proof.New.TypeNames
 import Proof.New.FrontOrder
 import Proof.New.LetEnds
 import Proof.Front.Chain
+import Proof.Front.Checked
 import Proof.Compiler.OblGuard
 import Efc.Export
 
@@ -171,12 +172,12 @@ theorem policy_apart {evs : List String} {sg : Efc.Sig} {φ φ' : MFOTL} {f f' :
 
 theorem front_of {fs : Bool} {sg : Efc.Sig} {f : Formula} {f0 : TyFormula} {nf : Enf.NFormula} (h : verifiedFront fs sg f = .ok (f0, nf)) :
     ∃ m f' lf, convertVars (firstPass m f) = .ok f' ∧ typeFormula sg f' = .ok f0 ∧
-      lformula fs false f0 (sg.usedNames f0) = .ok lf ∧ Enf.enforce sg Span.zero true lf = .ok nf := by
+      lformulaChecked fs false f0 (sg.usedNames f0) = .ok lf ∧ Enf.enforce sg Span.zero true lf = .ok nf := by
   have go : ∀ m, (do
       let f0 ← typeFormula sg (← convertVars (firstPass m f))
-      let nf ← Enf.enforce sg Span.zero true (← lformula fs false f0 (sg.usedNames f0))
+      let nf ← Enf.enforce sg Span.zero true (← lformulaChecked fs false f0 (sg.usedNames f0))
       pure (f0, nf) : Except String _) = .ok (f0, nf) → ∃ m f' lf, convertVars (firstPass m f) = .ok f' ∧ typeFormula sg f' = .ok f0 ∧
-      lformula fs false f0 (sg.usedNames f0) = .ok lf ∧ Enf.enforce sg Span.zero true lf = .ok nf := fun m h => by
+      lformulaChecked fs false f0 (sg.usedNames f0) = .ok lf ∧ Enf.enforce sg Span.zero true lf = .ok nf := fun m h => by
     simp only [Bridge.ok_bind] at h
     obtain ⟨f', h1, g0, h2, lf, h3, nf', h4, h⟩ := h
     cases h
@@ -214,34 +215,10 @@ theorem types_of {sg : Efc.Sig} {lf : LFormula TVar} {nf : Enf.NFormula} (h : En
   · rw [pure_bind] at h
     exact ⟨_, rfl, last h ▸ hw⟩
 
-/-- An accepted policy passed the front end's checks. -/
-theorem checks_of {sg : Efc.Sig} {f : Formula} {f0 : TyFormula} {fs : Bool} {py : Option String} {t : Enf.TNFormula} {o : Fragment.Out}
-    (hb : verifiedBuild fs sg f f0 py t = .ok o) : frontChecks fs false f0 (sg.usedNames f0) = .ok () := by
-  have : ∃ o, Fragment.build fs sg f0 py t = .ok o := by
-    unfold verifiedBuild at hb
-    dsimp only at hb
-    iterate 4
-      split at hb
-      · exact absurd hb (Front.throw_bind_ne _ _ _)
-      rw [pure_bind] at hb
-    split at hb
-    · exact absurd hb (Front.throw_bind_ne _ _ _)
-    rw [pure_bind] at hb
-    obtain ⟨o, h, -⟩ := Bridge.ok_bind.1 hb
-    exact ⟨o, h⟩
-  obtain ⟨o, h⟩ := this
-  unfold Fragment.build at h
-  obtain ⟨l, h, -⟩ := Bridge.ok_bind.1 h
-  unfold lformulaChecked at h
-  obtain ⟨_, h, -⟩ := Bridge.ok_bind.1 h
-  exact h
-
-/-- **No circle**, for every policy that passes the front end's checks (`checks_of`: every accepted one does): `renameLets`,
-    `resugar` and `verifiedFront` give `f0` and `nf`. Then the rounds of `predMap` and `monMaps` place every let, for each
+/-- **No circle**, for every policy that comes to the extraction: `renameLets`, `resugar` and `verifiedFront` give `f0` and `nf`. Then the rounds of `predMap` and `monMaps` place every let, for each
     solution `sol`: in the extraction (`lm.filter keep`), after `downgradeFilterLets`, and after `revalidate`. -/
 theorem no_circle {evs : List String} {sg : Efc.Sig} {φ φ' : MFOTL} {f : Formula} {f0 : TyFormula} {nf : Enf.NFormula} {fs : Bool}
     (hr : renameLets evs φ = some φ') (hs : resugar φ' = .ok f) (hf : verifiedFront fs sg f = .ok (f0, nf))
-    (hk : frontChecks fs false f0 (sg.usedNames f0) = .ok ())
     {sol : Enf.BMap} {lm : AMap Enf.TLet} (hc : Enf.compileLets nf.letMap sol nf.recipes = .ok (some lm))
     (keep : String × Enf.TLet → Bool) (cs : List Enf.Clause) :
     let m := Enf.downgradeFilterLets (lm.filter keep) cs
@@ -249,10 +226,130 @@ theorem no_circle {evs : List String} {sg : Efc.Sig} {φ φ' : MFOTL} {f : Formu
       ∀ {sg tnf tnf' strict}, tnf.letMap = m → EF.revalidate sg tnf strict = .ok tnf' →
         (∃ x, Enf.predMap tnf'.letMap = .ok x) ∧ ∃ x, EF.monMaps tnf'.letMap = .ok x := by
   obtain ⟨m, f', lf, h1, h2, h3, h4⟩ := front_of hf
+  obtain ⟨hk, h3, -, -⟩ := Front.lformulaChecked_eq h3
   obtain ⟨sc, nk⟩ := front_ok hk h3 (policy_apart hr hs h1 h2)
   obtain ⟨ctx, rfl, ht⟩ := types_of h4
   exact ⟨LetMapOrder.predMap_total sc nk ht List.mem_cons_self hc keep, LetMapOrder.maps_total sc nk ht List.mem_cons_self hc keep cs⟩
+
+/-! ### What the extraction gives
+
+It is in `IO` (it asks z3). `Can X a`: a run of `X` can end with `a`. -/
+
+def Can {α} (X : ExceptT String IO α) (a : α) : Prop := ∃ w w', X w = .ok (.ok a) w'
+
+theorem can_bind {α β} {X : ExceptT String IO α} {f : α → ExceptT String IO β} {b} (h : Can (X >>= f) b) : ∃ a, Can X a ∧ Can (f a) b := by
+  obtain ⟨w, w', h⟩ := h
+  change (EST.bind X (ExceptT.bindCont f)) w = _ at h
+  unfold EST.bind at h
+  split at h
+  · rename_i r w1 h1
+    cases r with
+    | error e => cases h
+    | ok a => exact ⟨a, ⟨w, w1, h1⟩, w1, w', h⟩
+  · cases h
+
+theorem can_pure {α} {a b : α} (h : Can (pure a) b) : a = b := by
+  obtain ⟨w, w', h⟩ := h
+  cases h; rfl
+
+theorem can_throw {α} {e : String} {b : α} (h : Can (throw e) b) : False := by
+  obtain ⟨w, w', h⟩ := h
+  cases h
+
+/-- A result of `trySolution`. -/
+def Result (nf : Enf.NFormula) (t : Enf.TNFormula) : Prop :=
+  ∃ sol lm, ∃ keep : String × Enf.TLet → Bool, ∃ cs, Enf.compileLets nf.letMap sol nf.recipes = .ok (some lm) ∧
+    t.letMap = Enf.downgradeFilterLets (lm.filter keep) cs
+
+theorem can_lift {α} {x : Except String α} {a : α} (h : Can (liftM x) a) : x = .ok a := by
+  obtain ⟨w, w', h⟩ := h
+  cases x with
+  | error e => cases h
+  | ok b => cases h; rfl
+
+theorem try_result {sg nf clauses constr d t} (h : Can (Enf.trySolution sg nf clauses constr d) (some t)) : Result nf t := by
+  unfold Enf.trySolution at h
+  dsimp only at h
+  split at h
+  · cases can_pure h
+  · rename_i sol _ _
+    obtain ⟨r, h1, h⟩ := can_bind h
+    have h1 := can_lift h1
+    rcases r with _ | lm
+    · cases can_pure h
+    · dsimp only at h
+      obtain ⟨_, -, h⟩ := can_bind h
+      obtain ⟨_, -, h⟩ := can_bind h
+      obtain ⟨_, -, h⟩ := can_bind h
+      split at h
+      · cases can_pure h
+      · cases can_pure h
+        exact ⟨sol, lm, _, _, h1, rfl⟩
+
+theorem can_forIn {α β} {f : α → β → ExceptT String IO (ForInStep β)} {I : β → Prop}
+    (hf : ∀ x b, I b → ∀ s, Can (f x b) s → I s.value) : ∀ {l : List α} {b r}, I b → Can (forIn l b f) r → I r
+  | [], _, _, hb, h => by rw [List.forIn_nil] at h; exact can_pure h ▸ hb
+  | x :: l, b, r, hb, h => by
+      rw [List.forIn_cons] at h
+      obtain ⟨s, h1, h⟩ := can_bind h
+      have := hf x b hb s h1
+      cases s with
+      | done b' => exact can_pure h ▸ this
+      | yield b' => exact can_forIn hf this h
+
+theorem extract_result {good sg nf t} (h : Can (Enf.extractWith good sg nf) t) : Result nf t := by
+  unfold Enf.extractWith at h
+  split at h
+  · exact (can_throw h).elim
+  · dsimp only at h
+    obtain ⟨⟨a, bad, both⟩, h1, h⟩ := can_bind h
+    obtain ⟨ha, hb, hc⟩ := can_forIn
+      (I := fun s => (∀ t, s.1 = some t → Result nf t) ∧ (∀ t, s.2.1 = some t → Result nf t) ∧ ∀ t, s.2.2 = some t → Result nf t)
+      (by
+        rintro ⟨clauses, constr, d⟩ ⟨a, bad, both⟩ ⟨-, hb, hc⟩ s hs
+        dsimp only at hb hc hs
+        obtain ⟨o, h1, hs⟩ := can_bind hs
+        have no : ∀ t, (none : Option Enf.TNFormula) = some t → Result nf t := fun _ h => by cases h
+        rcases o with _ | r
+        · cases can_pure hs; exact ⟨no, hb, hc⟩
+        have hr : ∀ t, some r = some t → Result nf t := fun _ h => by cases h; exact try_result h1
+        dsimp only at hs
+        split at hs
+        · split at hs <;> cases can_pure hs
+          · exact ⟨no, hb, hr⟩
+          · exact ⟨no, hb, hc⟩
+        split at hs
+        · cases can_pure hs; exact ⟨hr, hb, hc⟩
+        split at hs <;> cases can_pure hs
+        · exact ⟨no, hr, hc⟩
+        · exact ⟨no, hb, hc⟩)
+      ⟨fun _ h => (by cases h), fun _ h => (by cases h), fun _ h => (by cases h)⟩ h1
+    dsimp only at h ha hb hc
+    rcases a with _ | a
+    · dsimp only at h
+      obtain ⟨_, -, h⟩ := can_bind h
+      split at h
+      · rename_i r hr
+        cases can_pure h
+        rcases bad with _ | b
+        · exact hc _ hr
+        · exact hb _ hr
+      · exact (can_throw h).elim
+    · cases can_pure h; exact ha _ rfl
+
+/-- **No circle in what the extraction gives**, whatever z3 answers: the rounds of `predMap` and `monMaps` place every let of
+    a result `t` of `Enf.extract`, and of `t` after `revalidate`, which the compiler makes of it. -/
+theorem extract_no_circle {evs : List String} {sg : Efc.Sig} {φ φ' : MFOTL} {f : Formula} {f0 : TyFormula} {nf : Enf.NFormula}
+    {fs : Bool} (hr : renameLets evs φ = some φ') (hs : resugar φ' = .ok f) (hf : verifiedFront fs sg f = .ok (f0, nf))
+    {t : Enf.TNFormula} (ht : Can (Enf.extract sg nf) t) :
+    (∃ x, Enf.predMap t.letMap = .ok x) ∧ (∃ x, EF.monMaps t.letMap = .ok x) ∧
+      ∀ {sg' t' strict}, EF.revalidate sg' t strict = .ok t' →
+        (∃ x, Enf.predMap t'.letMap = .ok x) ∧ ∃ x, EF.monMaps t'.letMap = .ok x := by
+  obtain ⟨sol, lm, keep, cs, hc, e⟩ := extract_result ht
+  obtain ⟨-, h1, h2, h3⟩ := no_circle hr hs hf hc keep cs
+  exact ⟨e ▸ h1, e ▸ h2, fun h => h3 e h⟩
 end EnfflashVerified.NoCircle
+#print axioms EnfflashVerified.NoCircle.extract_no_circle
 #print axioms EnfflashVerified.NoCircle.front_ok
 #print axioms EnfflashVerified.NoCircle.policy_apart
 #print axioms EnfflashVerified.NoCircle.no_circle
