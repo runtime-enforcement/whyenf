@@ -4,13 +4,15 @@
 
 use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
+use std::rc::Rc;
 use crate::load::Constant;
 use crate::save::{Inspect, View};
 
-/// An integer, a truth value, the float with these bits, the string with these bytes (UTF-8).
+/// An integer, a truth value, the float with these bits, the string with these bytes (UTF-8). The bytes are shared
+/// (`Rc`): copying a value does not copy its string.
 #[derive(Clone)]
 #[cfg_attr(feature = "runtime", derive(Debug))]
-pub enum Value { Int(i64), Bool(bool), Float(u64), Str(Vec<u8>) }
+pub enum Value { Int(i64), Bool(bool), Float(u64), Str(Rc<Vec<u8>>) }
 
 fn tag(v: &Value) -> u8 { match v { Value::Int(_) => 0, Value::Bool(_) => 1, Value::Float(_) => 2, Value::Str(_) => 3 } }
 
@@ -73,7 +75,7 @@ impl Constant for Value {
     fn bool(b: bool) -> Self { Value::Bool(b) }
     fn float(u: u64) -> Option<Self> { Some(Value::Float(u)) }
     /// TRIAL: the bytes are not checked to be UTF-8 here (the compiler writes only UTF-8).
-    fn str(b: &Vec<u8>) -> Option<Self> { Some(Value::Str(copy(b))) }
+    fn str(b: &Vec<u8>) -> Option<Self> { Some(Value::Str(Rc::new(copy(b)))) }
 }
 
 impl Inspect for Value {

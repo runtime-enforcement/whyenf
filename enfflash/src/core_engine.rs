@@ -21,6 +21,9 @@ pub type EV = enfflash_core::value::Value;
 /// - `a == b` exactly when the cells of `a` and `b` are equal (as values: floats by their bits, strings by their bytes);
 /// - equal rows have equal hashes (so that the hash sets behave as their models);
 /// - `cmp` is a total order, `Equal` exactly when `==`.
+/// What is proved and what is tested: the core's own comparison and copying of values and rows (`cmp`, `eq`, `clone` of
+/// `value.rs`) are proved right (lean/proofs/Proof/New/Order.lean). `CRow`'s own `Hash` and `PartialEq` below, and its
+/// derived `Ord` (Rust's order of vectors, over the core's `cmp` of values), are only tested, by `crow_as_row`.
 #[derive(Clone, PartialOrd, Ord, Debug)]
 pub struct CRow(std::rc::Rc<Vec<EV>>);
 
@@ -72,7 +75,7 @@ fn to_core(v: &Value) -> EV {
         Value::Int(i) => EV::Int(*i),
         Value::Bool(b) => EV::Bool(*b),
         Value::Float(OrderedFloat(f)) => EV::Float(f.to_bits()),
-        Value::Str(s) => EV::Str(s.as_bytes().to_vec()),
+        Value::Str(s) => EV::Str(std::rc::Rc::new(s.as_bytes().to_vec())),
     }
 }
 fn of_core(v: &EV) -> Value {
@@ -422,7 +425,7 @@ mod tests {
     #[test]
     fn cmp_order() {
         let f = |x: f64| EV::Float(x.to_bits());
-        let s = |x: &str| EV::Str(x.as_bytes().to_vec());
+        let s = |x: &str| EV::Str(std::rc::Rc::new(x.as_bytes().to_vec()));
         let vs = vec![EV::Int(-3), EV::Int(0), EV::Int(7), f(-0.0), f(0.0), f(-1.5), f(2.5), f(f64::NAN), f(-f64::NAN),
                       f(f64::INFINITY), f(f64::NEG_INFINITY), s(""), s("a"), s("ab"), s("b"), s("é"), s("z"),
                       EV::Bool(false), EV::Bool(true)];
@@ -435,7 +438,7 @@ mod tests {
         use enfflash_core::coll::Tuple;
         use std::hash::{BuildHasher, Hash, Hasher};
         let f = |x: f64| EV::Float(x.to_bits());
-        let s = |x: &str| EV::Str(x.as_bytes().to_vec());
+        let s = |x: &str| EV::Str(std::rc::Rc::new(x.as_bytes().to_vec()));
         let pool = vec![EV::Int(0), EV::Int(-1), EV::Int(i64::MAX), f(0.0), f(-0.0), f(f64::NAN), f(-f64::NAN), f(1.5),
                         s(""), s("a"), s("é"), EV::Bool(false), EV::Bool(true)];
         let mut cells: Vec<Vec<EV>> = vec![vec![]];

@@ -70,7 +70,7 @@ theorem constOk : ConstOk value.Value.Insts.Enfflash_coreLoadConstant where
     unfold value.Value.Insts.Enfflash_coreLoadConstant.str
     obtain ⟨w, hw, hv⟩ := vcopy_tot (alloc.vec.Vec.deref v)
     have : w = vecIf (utf8 s) := (u8s_inj (b := v) (hv.trans (deref_val v))).trans (eq_vecIf h)
-    exact ego hw (by rw [this])
+    exact ego hw (ego (x := w) rfl (by rw [this]))
 
 theorem inspOk : InspOk value.Value.Insts.Enfflash_coreLoadConstant value.Value.Insts.Enfflash_coreSaveInspect := by
   intro v
@@ -79,13 +79,14 @@ theorem inspOk : InspOk value.Value.Insts.Enfflash_coreLoadConstant value.Value.
   | Bool b => exact ret_ok.2 rfl
   | Float u => exact ret_ok.2 rfl
   | Str s =>
-    refine (vcopy_ret (alloc.vec.Vec.deref s)).bind fun w hw => ret_ok.2 ?_
+    -- (`Rc` is the identity: its `deref` and `new` are `ok`)
+    refine rgo (x := s) rfl ((vcopy_ret (alloc.vec.Vec.deref s)).bind fun w hw => ret_ok.2 ?_)
     obtain rfl : w = s := u8s_inj (hw.trans (deref_val s))
     show value.Value.Insts.Enfflash_coreLoadConstant.str w = _
     unfold value.Value.Insts.Enfflash_coreLoadConstant.str
     obtain ⟨x, hx, hv⟩ := vcopy_tot (alloc.vec.Vec.deref w)
     have hv : x = w := u8s_inj (hv.trans (deref_val w))
-    exact ego hx (by rw [hv])
+    exact ego hx (ego (x := x) rfl (by rw [hv]))
 
 theorem host_ok {F : Type} (I : tool.Funs F) (funs : F) (t : load.Tables) (n : tool.Names) : (host I funs t n).Ok := ⟨constOk, inspOk⟩
 

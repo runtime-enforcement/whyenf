@@ -80,3 +80,6 @@ abbrev coll.Stack (T : Type) : Type := Model.Stack T
 abbrev coll.Groups (R : Type) (T : Type) : Type := Model.Groups R T
 abbrev coll.Agenda (T : Type) : Type := Model.Agenda T
 abbrev coll.Map (K : Type) (T : Type) : Type := Model.Map K T
+
+/-- `Rc<T>`, shared memory: a `T` that is shared and never changed; as a value, the `T` itself. -/
+abbrev alloc.rc.Rc (T : Type) : Type := T

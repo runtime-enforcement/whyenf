@@ -22,6 +22,16 @@ noncomputable section
 
 namespace enfflash_core
 
+/-- Trait implementation: [alloc::alloc::{impl core::alloc::AllocatorClone for alloc::alloc::Global}]
+    Source: '/rustc/library/alloc/src/alloc.rs', lines 62:0-62:50
+    Name pattern: [core::alloc::AllocatorClone<alloc::alloc::Global>] -/
+@[reducible, rust_trait_impl
+  "core::alloc::AllocatorClone<alloc::alloc::Global>"]
+def alloc.alloc.Global.Insts.CoreAllocAllocatorClone :
+  core.alloc.AllocatorClone Global := {
+  cloneCloneInst := core.clone.CloneGlobal
+}
+
 /-- Trait implementation: [enfflash_core::coll::{impl enfflash_core::coll::Key for T}]
     Source: 'src/coll.rs', lines 18:0-18:40 -/
 @[reducible]
@@ -11431,7 +11441,7 @@ def tool.copy (s : Slice Std.U8) : Result (alloc.vec.Vec Std.U8) := do
   tool.copy_loop s (alloc.vec.Vec.new Std.U8) 0#usize
 
 /-- [enfflash_core::value::le8]:
-    Source: 'src/value.rs', lines 46:0-49:1 -/
+    Source: 'src/value.rs', lines 48:0-51:1 -/
 def value.le8 (x : Std.U64) : Result (Array Std.U8 8#usize) := do
   let i ← lift (UScalar.cast .U8 x)
   let i1 ← x >>> 8#i32
@@ -11451,7 +11461,7 @@ def value.le8 (x : Std.U64) : Result (Array Std.U8 8#usize) := do
   ok (Array.make 8#usize [ i, i2, i4, i6, i8, i10, i12, i14 ])
 
 /-- [enfflash_core::value::tag]:
-    Source: 'src/value.rs', lines 15:0-15:121 -/
+    Source: 'src/value.rs', lines 17:0-17:121 -/
 def value.tag (v : value.Value) : Result Std.U8 := do
   match v with
   | EnfflashVerified.Value.Int _ => ok 0#u8
@@ -11460,7 +11470,7 @@ def value.tag (v : value.Value) : Result Std.U8 := do
   | EnfflashVerified.Value.Str _ => ok 3#u8
 
 /-- [enfflash_core::value::{impl core::hash::Hash for enfflash_core::value::Value}::hash]:
-    Source: 'src/value.rs', lines 52:4-61:5
+    Source: 'src/value.rs', lines 54:4-63:5
     Visibility: public -/
 def value.Value.Insts.CoreHashHash.hash
   {H : Type} (corehashHasherInst : core.hash.Hasher H) (self : value.Value)
@@ -11485,16 +11495,17 @@ def value.Value.Insts.CoreHashHash.hash
     let s3 ← lift (Array.to_slice a)
     corehashHasherInst.write s2 s3
   | EnfflashVerified.Value.Str v =>
-    let i1 := alloc.vec.Vec.len v
+    let v1 ← alloc.rc.Rc.Insts.CoreOpsDerefDeref.deref Global v
+    let i1 := alloc.vec.Vec.len v1
     let i2 ← lift (UScalar.cast .U64 i1)
     let a ← value.le8 i2
     let s3 ← lift (Array.to_slice a)
     let s4 ← corehashHasherInst.write s2 s3
-    let s5 := alloc.vec.Vec.deref v
+    let s5 := alloc.vec.Vec.deref v1
     corehashHasherInst.write s4 s5
 
 /-- Trait implementation: [enfflash_core::value::{impl core::hash::Hash for enfflash_core::value::Value}]
-    Source: 'src/value.rs', lines 51:0-62:1 -/
+    Source: 'src/value.rs', lines 53:0-64:1 -/
 @[reducible]
 def value.Value.Insts.CoreHashHash : core.hash.Hash value.Value := {
   hash := fun {H : Type} (corehashHasherInst : core.hash.Hasher H) =>
@@ -11502,7 +11513,7 @@ def value.Value.Insts.CoreHashHash : core.hash.Hash value.Value := {
 }
 
 /-- [enfflash_core::value::num]:
-    Source: 'src/value.rs', lines 27:0-29:1 -/
+    Source: 'src/value.rs', lines 29:0-31:1 -/
 def value.num
   {T : Type} (corecmpPartialOrdInst : core.cmp.PartialOrd T T) (a : T) 
   (b : T) :
@@ -11518,7 +11529,7 @@ def value.num
     else ok Ordering.eq
 
 /-- [enfflash_core::value::bytes]: loop body 0:
-    Source: 'src/value.rs', lines 19:4-25:1 -/
+    Source: 'src/value.rs', lines 21:4-27:1 -/
 @[rust_loop_body]
 def value.bytes_loop.body
   (a : Slice Std.U8) (b : Slice Std.U8) (i : Std.Usize) :
@@ -11563,7 +11574,7 @@ def value.bytes_loop.body
       else ok (done Ordering.eq)
 
 /-- [enfflash_core::value::bytes]: loop 0:
-    Source: 'src/value.rs', lines 19:4-25:1 -/
+    Source: 'src/value.rs', lines 21:4-27:1 -/
 @[rust_loop]
 def value.bytes_loop
   (a : Slice Std.U8) (b : Slice Std.U8) (i : Std.Usize) : Result Ordering := do
@@ -11572,13 +11583,13 @@ def value.bytes_loop
     i
 
 /-- [enfflash_core::value::bytes]:
-    Source: 'src/value.rs', lines 17:0-25:1 -/
+    Source: 'src/value.rs', lines 19:0-27:1 -/
 @[reducible]
 def value.bytes (a : Slice Std.U8) (b : Slice Std.U8) : Result Ordering := do
   value.bytes_loop a b 0#usize
 
 /-- [enfflash_core::value::{impl core::cmp::Ord for enfflash_core::value::Value}::cmp]:
-    Source: 'src/value.rs', lines 32:4-40:5
+    Source: 'src/value.rs', lines 34:4-42:5
     Visibility: public -/
 def value.Value.Insts.CoreCmpOrd.cmp
   (self : value.Value) (other : value.Value) : Result Ordering := do
@@ -11646,12 +11657,14 @@ def value.Value.Insts.CoreCmpOrd.cmp
       let i1 ← value.tag other
       value.num core.cmp.PartialOrdU8 i i1
     | EnfflashVerified.Value.Str b =>
-      let s := alloc.vec.Vec.deref a
-      let s1 := alloc.vec.Vec.deref b
+      let v ← alloc.rc.Rc.Insts.CoreOpsDerefDeref.deref Global a
+      let s := alloc.vec.Vec.deref v
+      let v1 ← alloc.rc.Rc.Insts.CoreOpsDerefDeref.deref Global b
+      let s1 := alloc.vec.Vec.deref v1
       value.bytes s s1
 
 /-- [enfflash_core::value::{impl core::cmp::PartialEq<enfflash_core::value::Value> for enfflash_core::value::Value}::eq]:
-    Source: 'src/value.rs', lines 43:27-43:108
+    Source: 'src/value.rs', lines 45:27-45:108
     Visibility: public -/
 def value.Value.Insts.CoreCmpPartialEqValue.eq
   (self : value.Value) (other : value.Value) : Result _root_.Bool := do
@@ -11662,7 +11675,7 @@ def value.Value.Insts.CoreCmpPartialEqValue.eq
   | Ordering.gt => ok false
 
 /-- Trait implementation: [enfflash_core::value::{impl core::cmp::PartialEq<enfflash_core::value::Value> for enfflash_core::value::Value}]
-    Source: 'src/value.rs', lines 43:0-43:110 -/
+    Source: 'src/value.rs', lines 45:0-45:110 -/
 @[reducible]
 def value.Value.Insts.CoreCmpPartialEqValue : core.cmp.PartialEq value.Value
   value.Value := {
@@ -11670,14 +11683,14 @@ def value.Value.Insts.CoreCmpPartialEqValue : core.cmp.PartialEq value.Value
 }
 
 /-- Trait implementation: [enfflash_core::value::{impl core::cmp::Eq for enfflash_core::value::Value}]
-    Source: 'src/value.rs', lines 44:0-44:20 -/
+    Source: 'src/value.rs', lines 46:0-46:20 -/
 @[reducible]
 def value.Value.Insts.CoreCmpEq : core.cmp.Eq value.Value := {
   partialEqInst := value.Value.Insts.CoreCmpPartialEqValue
 }
 
 /-- [enfflash_core::value::{impl core::cmp::PartialOrd<enfflash_core::value::Value> for enfflash_core::value::Value}::partial_cmp]:
-    Source: 'src/value.rs', lines 42:28-42:109
+    Source: 'src/value.rs', lines 44:28-44:109
     Visibility: public -/
 def value.Value.Insts.CoreCmpPartialOrdValue.partial_cmp
   (self : value.Value) (other : value.Value) : Result (Option Ordering) := do
@@ -11685,7 +11698,7 @@ def value.Value.Insts.CoreCmpPartialOrdValue.partial_cmp
   ok (some o)
 
 /-- Trait implementation: [enfflash_core::value::{impl core::cmp::PartialOrd<enfflash_core::value::Value> for enfflash_core::value::Value}]
-    Source: 'src/value.rs', lines 42:0-42:111 -/
+    Source: 'src/value.rs', lines 44:0-44:111 -/
 @[reducible]
 impl_def value.Value.Insts.CoreCmpPartialOrdValue : core.cmp.PartialOrd
   value.Value value.Value := {
@@ -11698,7 +11711,7 @@ impl_def value.Value.Insts.CoreCmpPartialOrdValue : core.cmp.PartialOrd
 }
 
 /-- Trait implementation: [enfflash_core::value::{impl core::cmp::Ord for enfflash_core::value::Value}]
-    Source: 'src/value.rs', lines 31:0-41:1 -/
+    Source: 'src/value.rs', lines 33:0-43:1 -/
 @[reducible]
 def value.Value.Insts.CoreCmpOrd : core.cmp.Ord value.Value := {
   eqInst := value.Value.Insts.CoreCmpEq
@@ -11707,7 +11720,7 @@ def value.Value.Insts.CoreCmpOrd : core.cmp.Ord value.Value := {
 }
 
 /-- [enfflash_core::value::{impl core::clone::Clone for enfflash_core::value::Value}::clone]:
-    Source: 'src/value.rs', lines 11:9-11:14
+    Source: 'src/value.rs', lines 13:9-13:14
     Visibility: public -/
 def value.Value.Insts.CoreCloneClone.clone
   (self : value.Value) : Result value.Value := do
@@ -11722,11 +11735,13 @@ def value.Value.Insts.CoreCloneClone.clone
     let i ← lift (core.clone.impls.CloneU64.clone __self_0)
     ok (EnfflashVerified.Value.Float i)
   | EnfflashVerified.Value.Str __self_0 =>
-    let v ← alloc.vec.CloneVec.clone core.clone.CloneU8 __self_0
-    ok (EnfflashVerified.Value.Str v)
+    let r ←
+      alloc.rc.Rc.Insts.CoreCloneClone.clone
+        alloc.alloc.Global.Insts.CoreAllocAllocatorClone __self_0
+    ok (EnfflashVerified.Value.Str r)
 
 /-- Trait implementation: [enfflash_core::value::{impl core::clone::Clone for enfflash_core::value::Value}]
-    Source: 'src/value.rs', lines 11:9-11:14 -/
+    Source: 'src/value.rs', lines 13:9-13:14 -/
 @[reducible]
 def value.Value.Insts.CoreCloneClone : core.clone.Clone value.Value := {
   clone := value.Value.Insts.CoreCloneClone.clone
@@ -11834,7 +11849,7 @@ def tool.named
     ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec value.Value))) 0#usize
 
 /-- [enfflash_core::value::copy]: loop body 0:
-    Source: 'src/value.rs', lines 67:4-67:47 -/
+    Source: 'src/value.rs', lines 69:4-69:47 -/
 @[rust_loop_body]
 def value.copy_loop.body
   (s : Slice Std.U8) (v : alloc.vec.Vec Std.U8) (i : Std.Usize) :
@@ -11851,7 +11866,7 @@ def value.copy_loop.body
   else ok (done v)
 
 /-- [enfflash_core::value::copy]: loop 0:
-    Source: 'src/value.rs', lines 67:4-67:47 -/
+    Source: 'src/value.rs', lines 69:4-69:47 -/
 @[rust_loop]
 def value.copy_loop
   (s : Slice Std.U8) (v : alloc.vec.Vec Std.U8) (i : Std.Usize) :
@@ -11862,43 +11877,44 @@ def value.copy_loop
     (v, i)
 
 /-- [enfflash_core::value::copy]:
-    Source: 'src/value.rs', lines 64:0-69:1 -/
+    Source: 'src/value.rs', lines 66:0-71:1 -/
 @[reducible]
 def value.copy (s : Slice Std.U8) : Result (alloc.vec.Vec Std.U8) := do
   value.copy_loop s (alloc.vec.Vec.new Std.U8) 0#usize
 
 /-- [enfflash_core::value::{impl enfflash_core::load::Constant for enfflash_core::value::Value}::str]:
-    Source: 'src/value.rs', lines 76:4-76:69
+    Source: 'src/value.rs', lines 78:4-78:78
     Visibility: public -/
 def value.Value.Insts.Enfflash_coreLoadConstant.str
   (b : alloc.vec.Vec Std.U8) : Result (Option value.Value) := do
   let s := alloc.vec.Vec.deref b
   let v ← value.copy s
-  ok (some (EnfflashVerified.Value.Str v))
+  let r ← alloc.rc.Rc.new v
+  ok (some (EnfflashVerified.Value.Str r))
 
 /-- [enfflash_core::value::{impl enfflash_core::load::Constant for enfflash_core::value::Value}::float]:
-    Source: 'src/value.rs', lines 74:4-74:62
+    Source: 'src/value.rs', lines 76:4-76:62
     Visibility: public -/
 def value.Value.Insts.Enfflash_coreLoadConstant.float
   (u : Std.U64) : Result (Option value.Value) := do
   ok (some (EnfflashVerified.Value.Float u))
 
 /-- [enfflash_core::value::{impl enfflash_core::load::Constant for enfflash_core::value::Value}::bool]:
-    Source: 'src/value.rs', lines 73:4-73:47
+    Source: 'src/value.rs', lines 75:4-75:47
     Visibility: public -/
 def value.Value.Insts.Enfflash_coreLoadConstant.bool
   (b : _root_.Bool) : Result value.Value := do
   ok (EnfflashVerified.Value.Bool b)
 
 /-- [enfflash_core::value::{impl enfflash_core::load::Constant for enfflash_core::value::Value}::int]:
-    Source: 'src/value.rs', lines 72:4-72:44
+    Source: 'src/value.rs', lines 74:4-74:44
     Visibility: public -/
 def value.Value.Insts.Enfflash_coreLoadConstant.int
   (i : Std.I64) : Result value.Value := do
   ok (EnfflashVerified.Value.Int i)
 
 /-- Trait implementation: [enfflash_core::value::{impl enfflash_core::load::Constant for enfflash_core::value::Value}]
-    Source: 'src/value.rs', lines 71:0-77:1 -/
+    Source: 'src/value.rs', lines 73:0-79:1 -/
 @[reducible]
 def value.Value.Insts.Enfflash_coreLoadConstant : load.Constant value.Value
   := {
@@ -12153,7 +12169,7 @@ def tool.Tool.restore
   | some _ => ok (some { self with enf := e })
 
 /-- [enfflash_core::value::{impl enfflash_core::save::Inspect for enfflash_core::value::Value}::view]:
-    Source: 'src/value.rs', lines 80:4-87:5
+    Source: 'src/value.rs', lines 82:4-89:5
     Visibility: public -/
 def value.Value.Insts.Enfflash_coreSaveInspect.view
   (self : value.Value) : Result save.View := do
@@ -12162,12 +12178,13 @@ def value.Value.Insts.Enfflash_coreSaveInspect.view
   | EnfflashVerified.Value.Bool b => ok (save.View.Bool b)
   | EnfflashVerified.Value.Float u => ok (save.View.Float u)
   | EnfflashVerified.Value.Str v =>
-    let s := alloc.vec.Vec.deref v
-    let v1 ← value.copy s
-    ok (save.View.Str v1)
+    let v1 ← alloc.rc.Rc.Insts.CoreOpsDerefDeref.deref Global v
+    let s := alloc.vec.Vec.deref v1
+    let v2 ← value.copy s
+    ok (save.View.Str v2)
 
 /-- Trait implementation: [enfflash_core::value::{impl enfflash_core::save::Inspect for enfflash_core::value::Value}]
-    Source: 'src/value.rs', lines 79:0-88:1 -/
+    Source: 'src/value.rs', lines 81:0-90:1 -/
 @[reducible]
 def value.Value.Insts.Enfflash_coreSaveInspect : save.Inspect value.Value := {
   view := value.Value.Insts.Enfflash_coreSaveInspect.view
@@ -12187,7 +12204,7 @@ def tool.Tool.save
     value.Value.Insts.Enfflash_coreSaveInspect collTupleRValueInst self.enf
 
 /-- [enfflash_core::value::{impl core::clone::Clone for enfflash_core::value::Row}::clone]:
-    Source: 'src/value.rs', lines 92:9-92:14
+    Source: 'src/value.rs', lines 94:9-94:14
     Visibility: public -/
 def value.Row.Insts.CoreCloneClone.clone
   (self : value.Row) : Result value.Row := do
@@ -12195,14 +12212,14 @@ def value.Row.Insts.CoreCloneClone.clone
   ok v
 
 /-- Trait implementation: [enfflash_core::value::{impl core::clone::Clone for enfflash_core::value::Row}]
-    Source: 'src/value.rs', lines 92:9-92:14 -/
+    Source: 'src/value.rs', lines 94:9-94:14 -/
 @[reducible]
 def value.Row.Insts.CoreCloneClone : core.clone.Clone value.Row := {
   clone := value.Row.Insts.CoreCloneClone.clone
 }
 
 /-- [enfflash_core::value::{impl core::cmp::Ord for enfflash_core::value::Row}::cmp]: loop body 0:
-    Source: 'src/value.rs', lines 100:8-105:5
+    Source: 'src/value.rs', lines 102:8-107:5
     Visibility: public -/
 @[rust_loop_body]
 def value.Row.Insts.CoreCmpOrd.cmp_loop.body
@@ -12240,7 +12257,7 @@ def value.Row.Insts.CoreCmpOrd.cmp_loop.body
     ok (done o)
 
 /-- [enfflash_core::value::{impl core::cmp::Ord for enfflash_core::value::Row}::cmp]: loop 0:
-    Source: 'src/value.rs', lines 100:8-105:5
+    Source: 'src/value.rs', lines 102:8-107:5
     Visibility: public -/
 @[rust_loop]
 def value.Row.Insts.CoreCmpOrd.cmp_loop
@@ -12253,7 +12270,7 @@ def value.Row.Insts.CoreCmpOrd.cmp_loop
     i
 
 /-- [enfflash_core::value::{impl core::cmp::Ord for enfflash_core::value::Row}::cmp]:
-    Source: 'src/value.rs', lines 97:4-105:5
+    Source: 'src/value.rs', lines 99:4-107:5
     Visibility: public -/
 @[reducible]
 def value.Row.Insts.CoreCmpOrd.cmp
@@ -12261,7 +12278,7 @@ def value.Row.Insts.CoreCmpOrd.cmp
   value.Row.Insts.CoreCmpOrd.cmp_loop self other 0#usize
 
 /-- [enfflash_core::value::{impl core::cmp::PartialEq<enfflash_core::value::Row> for enfflash_core::value::Row}::eq]:
-    Source: 'src/value.rs', lines 108:25-108:106
+    Source: 'src/value.rs', lines 110:25-110:106
     Visibility: public -/
 def value.Row.Insts.CoreCmpPartialEqRow.eq
   (self : value.Row) (other : value.Row) : Result _root_.Bool := do
@@ -12272,7 +12289,7 @@ def value.Row.Insts.CoreCmpPartialEqRow.eq
   | Ordering.gt => ok false
 
 /-- Trait implementation: [enfflash_core::value::{impl core::cmp::PartialEq<enfflash_core::value::Row> for enfflash_core::value::Row}]
-    Source: 'src/value.rs', lines 108:0-108:108 -/
+    Source: 'src/value.rs', lines 110:0-110:108 -/
 @[reducible]
 def value.Row.Insts.CoreCmpPartialEqRow : core.cmp.PartialEq value.Row
   value.Row := {
@@ -12280,14 +12297,14 @@ def value.Row.Insts.CoreCmpPartialEqRow : core.cmp.PartialEq value.Row
 }
 
 /-- Trait implementation: [enfflash_core::value::{impl core::cmp::Eq for enfflash_core::value::Row}]
-    Source: 'src/value.rs', lines 109:0-109:18 -/
+    Source: 'src/value.rs', lines 111:0-111:18 -/
 @[reducible]
 def value.Row.Insts.CoreCmpEq : core.cmp.Eq value.Row := {
   partialEqInst := value.Row.Insts.CoreCmpPartialEqRow
 }
 
 /-- [enfflash_core::value::{impl core::cmp::PartialOrd<enfflash_core::value::Row> for enfflash_core::value::Row}::partial_cmp]:
-    Source: 'src/value.rs', lines 107:26-107:107
+    Source: 'src/value.rs', lines 109:26-109:107
     Visibility: public -/
 def value.Row.Insts.CoreCmpPartialOrdRow.partial_cmp
   (self : value.Row) (other : value.Row) : Result (Option Ordering) := do
@@ -12295,7 +12312,7 @@ def value.Row.Insts.CoreCmpPartialOrdRow.partial_cmp
   ok (some o)
 
 /-- Trait implementation: [enfflash_core::value::{impl core::cmp::PartialOrd<enfflash_core::value::Row> for enfflash_core::value::Row}]
-    Source: 'src/value.rs', lines 107:0-107:109 -/
+    Source: 'src/value.rs', lines 109:0-109:109 -/
 @[reducible]
 impl_def value.Row.Insts.CoreCmpPartialOrdRow : core.cmp.PartialOrd value.Row
   value.Row := {
@@ -12308,7 +12325,7 @@ impl_def value.Row.Insts.CoreCmpPartialOrdRow : core.cmp.PartialOrd value.Row
 }
 
 /-- Trait implementation: [enfflash_core::value::{impl core::cmp::Ord for enfflash_core::value::Row}]
-    Source: 'src/value.rs', lines 96:0-106:1 -/
+    Source: 'src/value.rs', lines 98:0-108:1 -/
 @[reducible]
 def value.Row.Insts.CoreCmpOrd : core.cmp.Ord value.Row := {
   eqInst := value.Row.Insts.CoreCmpEq
@@ -12317,7 +12334,7 @@ def value.Row.Insts.CoreCmpOrd : core.cmp.Ord value.Row := {
 }
 
 /-- [enfflash_core::value::{impl core::hash::Hash for enfflash_core::value::Row}::hash]: loop body 0:
-    Source: 'src/value.rs', lines 115:8-115:61
+    Source: 'src/value.rs', lines 117:8-117:61
     Visibility: public -/
 @[rust_loop_body]
 def value.Row.Insts.CoreHashHash.hash_loop.body
@@ -12337,7 +12354,7 @@ def value.Row.Insts.CoreHashHash.hash_loop.body
   else ok (done s)
 
 /-- [enfflash_core::value::{impl core::hash::Hash for enfflash_core::value::Row}::hash]: loop 0:
-    Source: 'src/value.rs', lines 115:8-115:61
+    Source: 'src/value.rs', lines 117:8-117:61
     Visibility: public -/
 @[rust_loop]
 def value.Row.Insts.CoreHashHash.hash_loop
@@ -12351,7 +12368,7 @@ def value.Row.Insts.CoreHashHash.hash_loop
     (s, i)
 
 /-- [enfflash_core::value::{impl core::hash::Hash for enfflash_core::value::Row}::hash]:
-    Source: 'src/value.rs', lines 112:4-116:5
+    Source: 'src/value.rs', lines 114:4-118:5
     Visibility: public -/
 def value.Row.Insts.CoreHashHash.hash
   {H : Type} (corehashHasherInst : core.hash.Hasher H) (self : value.Row)
@@ -12366,7 +12383,7 @@ def value.Row.Insts.CoreHashHash.hash
   value.Row.Insts.CoreHashHash.hash_loop corehashHasherInst self s2 0#usize
 
 /-- Trait implementation: [enfflash_core::value::{impl core::hash::Hash for enfflash_core::value::Row}]
-    Source: 'src/value.rs', lines 111:0-117:1 -/
+    Source: 'src/value.rs', lines 113:0-119:1 -/
 @[reducible]
 def value.Row.Insts.CoreHashHash : core.hash.Hash value.Row := {
   hash := fun {H : Type} (corehashHasherInst : core.hash.Hasher H) =>
@@ -12374,21 +12391,21 @@ def value.Row.Insts.CoreHashHash : core.hash.Hash value.Row := {
 }
 
 /-- [enfflash_core::value::{impl enfflash_core::coll::Tuple<enfflash_core::value::Value> for enfflash_core::value::Row}::make]:
-    Source: 'src/value.rs', lines 121:4-121:53
+    Source: 'src/value.rs', lines 123:4-123:53
     Visibility: public -/
 def value.Row.Insts.Enfflash_coreCollTupleValue.make
   (cells : alloc.vec.Vec value.Value) : Result value.Row := do
   ok cells
 
 /-- [enfflash_core::value::{impl enfflash_core::coll::Tuple<enfflash_core::value::Value> for enfflash_core::value::Row}::cells]:
-    Source: 'src/value.rs', lines 120:4-120:43
+    Source: 'src/value.rs', lines 122:4-122:43
     Visibility: public -/
 def value.Row.Insts.Enfflash_coreCollTupleValue.cells
   (self : value.Row) : Result (Slice value.Value) := do
   ok (alloc.vec.Vec.deref self)
 
 /-- Trait implementation: [enfflash_core::value::{impl enfflash_core::coll::Tuple<enfflash_core::value::Value> for enfflash_core::value::Row}]
-    Source: 'src/value.rs', lines 119:0-122:1 -/
+    Source: 'src/value.rs', lines 121:0-124:1 -/
 @[reducible]
 def value.Row.Insts.Enfflash_coreCollTupleValue : coll.Tuple value.Row
   value.Value := {

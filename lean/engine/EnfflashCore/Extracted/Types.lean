@@ -19,6 +19,15 @@ set_option maxRecDepth 2048
 
 namespace enfflash_core
 
+/-- Trait declaration: [core::alloc::AllocatorClone]
+    Source: '/rustc/library/core/src/alloc/mod.rs', lines 541:0-541:50
+    Name pattern: [core::alloc::AllocatorClone]
+    Visibility: public -/
+@[rust_trait "core::alloc::AllocatorClone"
+  (parentClauses := ["cloneCloneInst"])]
+structure core.alloc.AllocatorClone (Self : Type) where
+  cloneCloneInst : core.clone.Clone Self
+
 /-- Trait declaration: [enfflash_core::coll::Key]
     Source: 'src/coll.rs', lines 17:0-17:36
     Visibility: public -/
@@ -470,7 +479,7 @@ structure save.Texts (V : Type) where
   all : alloc.vec.Vec V
 
 /-- [enfflash_core::value::Value]
-    Source: 'src/value.rs', lines 13:0-13:65
+    Source: 'src/value.rs', lines 15:0-15:69
     Visibility: public -/
 abbrev value.Value := EnfflashVerified.Value
 
@@ -505,7 +514,7 @@ structure tool.ByName (F : Type) where
   names : tool.Names
 
 /-- [enfflash_core::value::Row]
-    Source: 'src/value.rs', lines 94:0-94:31
+    Source: 'src/value.rs', lines 96:0-96:31
     Visibility: public -/
 @[reducible]
 def value.Row := alloc.vec.Vec value.Value

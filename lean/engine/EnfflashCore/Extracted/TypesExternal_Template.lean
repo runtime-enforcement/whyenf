@@ -16,6 +16,13 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 2048
 
+/-- [alloc::rc::Rc]
+    Source: '/rustc/library/alloc/src/rc.rs', lines 324:0-327:1
+    Name pattern: [alloc::rc::Rc]
+    Visibility: public -/
+@[rust_type "alloc::rc::Rc"]
+axiom alloc.rc.Rc (T : Type) : Type
+
 /-- [enfflash_core::coll::Set]
     Source: 'src/coll.rs', lines 48:0-48:32
     Visibility: public -/

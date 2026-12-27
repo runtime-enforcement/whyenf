@@ -15,7 +15,8 @@
   `trusted/Spec/` is a **draft**: a new text for policies, `Policy.lean`, `Values.lean` and `Tool.lean`, with the theorems `Enforces` and
   `KeepsRunning` (in `EnfflashVerified`, not in `EnfflashVerified.Named` as those above). The same is checked of it, apart
   from the above: the compiler is entered only through `Efc.Pol.CompilesTo`, and `New.enforces` and `New.keepsRunning` must
-  prove the two statements. Its definitions that no statement uses are listed (the parser needs some of them).
+  prove the two statements. Its definitions that no statement uses are listed (the parser needs some of them). A definition
+  in the rest of `trusted/` may also be used by these two statements alone; such definitions are listed.
 -/
 import Proof.Named.Tool.Final
 import Proof.Named.Tool.Traces
@@ -121,6 +122,7 @@ run_cmd liftCoreM do
   -- for each file: its definitions, those that `Enforces` uses, and those that `RunsEF` uses
   let mut files : Std.HashMap Name (Nat × Nat × Nat) := {}
   let mut inReader := 0
+  let mut onlyDraft : List Name := []
   for (n, ci) in env.constants.map₁.toList do
     let m := moduleOf env n
     if isTrusted m && written env n ci then
@@ -134,6 +136,7 @@ run_cmd liftCoreM do
         else if used.contains n then
           let (k, a, b) := files.getD m (0, 0, 0)
           files := files.insert m (k + 1, a + (if forPolicies.contains n then 1 else 0), b + (if forEF.contains n then 1 else 0))
+        else if draftUsed.contains n then onlyDraft := n :: onlyDraft
         else
           failed := true; logError m!"{n} ({m}, line {r.range.pos.line}) is in trusted/, but the statement does not use it"
   let mut axs : List (Name × List Name) := []
@@ -170,6 +173,7 @@ run_cmd liftCoreM do
     if isTrusted m && !isDraft m && (env.find? n).any (written env n) then others := others.insert m (n :: others.getD m [])
   for (m, l) in others.toList do
     IO.println s!"  it also uses of {m}: {if l.length ≤ 5 then toString l else s!"{l.length} definitions"}"
+  IO.println s!"  of these, only the draft uses: {onlyDraft}"
   let named := (d.seen.toList.filter fun n => isDraft (moduleOf env n)).flatMap fun n =>
     ((env.find? n).map uses).getD [] |>.filter fun u =>
       (engine.contains (moduleOf env u) || compiler.contains u) && (env.find? u).any (written env u)

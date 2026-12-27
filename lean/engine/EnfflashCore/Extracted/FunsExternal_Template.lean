@@ -18,6 +18,32 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 2048
 open enfflash_core
 
+/-- [alloc::rc::{alloc::rc::Rc<T>}::new]:
+    Source: '/rustc/library/alloc/src/rc.rs', lines 428:4-428:33
+    Name pattern: [alloc::rc::{alloc::rc::Rc<@T>}::new]
+    Visibility: public -/
+@[rust_fun "alloc::rc::{alloc::rc::Rc<@T>}::new"]
+axiom alloc.rc.Rc.new {T : Type} : T → Result (alloc.rc.Rc T)
+
+/-- [alloc::rc::{impl core::ops::deref::Deref<T> for alloc::rc::Rc<T>}::deref]:
+    Source: '/rustc/library/alloc/src/rc.rs', lines 2540:4-2540:25
+    Name pattern: [alloc::rc::{core::ops::deref::Deref<alloc::rc::Rc<@T>, @T>}::deref]
+    Visibility: public -/
+@[rust_fun
+  "alloc::rc::{core::ops::deref::Deref<alloc::rc::Rc<@T>, @T>}::deref"]
+axiom alloc.rc.Rc.Insts.CoreOpsDerefDeref.deref
+  {T : Type} (A : Type) : alloc.rc.Rc T → Result T
+
+/-- [alloc::rc::{impl core::clone::Clone for alloc::rc::Rc<T>}::clone]:
+    Source: '/rustc/library/alloc/src/rc.rs', lines 2625:4-2625:27
+    Name pattern: [alloc::rc::{core::clone::Clone<alloc::rc::Rc<@T>>}::clone]
+    Visibility: public -/
+@[rust_fun "alloc::rc::{core::clone::Clone<alloc::rc::Rc<@T>>}::clone"]
+axiom alloc.rc.Rc.Insts.CoreCloneClone.clone
+  {T : Type} {A : Type} (coreallocAllocatorCloneInst :
+  core.alloc.AllocatorClone A) :
+  alloc.rc.Rc T → Result (alloc.rc.Rc T)
+
 /-- [enfflash_core::coll::dup]:
     Source: 'src/coll.rs', lines 37:0-39:1
     Visibility: public -/

@@ -4,7 +4,9 @@
 definitions are exactly the expected ones.
 This script compares the translated `Value` and `Funs` with the expected texts below, not with trusted/Spec/Values.lean.
 Lean compares those with Values.lean: Funs.lean only type-checks against Values.lean's `Value` and `Funs`.
-So a changed Values.lean fails in `make proofs` (compiling Funs.lean), and not in extract.sh."""
+So a changed Values.lean fails in `make proofs` (compiling Funs.lean), and not in extract.sh.
+The translated `Str` holds an `alloc.rc.Rc (alloc.vec.Vec Std.U8)`; `alloc.rc.Rc T` is `T` (trusted/CollectionTypes.lean), so
+this is the type of Values.lean's `Str (bytes : alloc.vec.Vec U8)`."""
 import re, sys
 d = sys.argv[1]
 VALUE = '''@[discriminant isize]
@@ -12,7 +14,7 @@ inductive value.Value where
 | Int : Std.I64 → value.Value
 | Bool : _root_.Bool → value.Value
 | Float : Std.U64 → value.Value
-| Str : alloc.vec.Vec Std.U8 → value.Value
+| Str : alloc.rc.Rc (alloc.vec.Vec Std.U8) → value.Value
 '''
 FUNS = '''structure tool.Funs (Self : Type) where
   call : Self → alloc.vec.Vec Std.U8 → alloc.vec.Vec value.Value → Result

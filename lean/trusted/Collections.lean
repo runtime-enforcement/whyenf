@@ -184,4 +184,12 @@ def coll.sorted_rows (_ : coll.Key R) (v : alloc.vec.Vec R) : Result (alloc.vec.
 def coll.MapKVec.vec_at {K : Type} (_ : coll.Key K) (_ : core.clone.Clone R) (m : coll.Map K (alloc.vec.Vec R))
     (k : K) : Result (alloc.vec.Vec R) := ok ((m.lookup k).getD (alloc.vec.Vec.new R))
 
+/-- `Rc::new`: shares the value; as a value, the value itself. -/
+def alloc.rc.Rc.new {T : Type} (x : T) : Result (alloc.rc.Rc T) := ok x
+/-- `*` on an `Rc` (`deref`): the shared value. -/
+def alloc.rc.Rc.Insts.CoreOpsDerefDeref.deref {T : Type} (_A : Type) (x : alloc.rc.Rc T) : Result T := ok x
+/-- `clone` of an `Rc`: shares the same value once more; as a value, the value itself. -/
+def alloc.rc.Rc.Insts.CoreCloneClone.clone {T A : Type} (_ : core.alloc.AllocatorClone A) (x : alloc.rc.Rc T) :
+    Result (alloc.rc.Rc T) := ok x
+
 end
