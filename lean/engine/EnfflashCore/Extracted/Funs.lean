@@ -33,7 +33,7 @@ def alloc.alloc.Global.Insts.CoreAllocAllocatorClone :
 }
 
 /-- Trait implementation: [enfflash_core::coll::{impl enfflash_core::coll::Key for T}]
-    Source: 'src/coll.rs', lines 18:0-18:40 -/
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 18:0-18:40 -/
 @[reducible]
 def coll.Key.Blanket {T : Type} (corecloneCloneInst1 : core.clone.Clone T)
   (corecmpOrdInst1 : core.cmp.Ord T) (corehashHashInst1 : core.hash.Hash T) :

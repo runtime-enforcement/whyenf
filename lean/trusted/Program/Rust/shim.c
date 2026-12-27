@@ -1,4 +1,4 @@
-/* The compiler in Lean (lean/compiler, `Efc.compileBytes`) for src/lean_ffi.rs: start it, compile, and
+/* The compiler in Lean (lean/compiler, `Efc.compileBytes`) for lean_ffi.rs: start it, compile, and
    give the block of bytes of the result (or of `Efc.complexityBytes`, for --complexity). */
 #include <lean/lean.h>
 

@@ -29,7 +29,7 @@ structure core.alloc.AllocatorClone (Self : Type) where
   cloneCloneInst : core.clone.Clone Self
 
 /-- Trait declaration: [enfflash_core::coll::Key]
-    Source: 'src/coll.rs', lines 17:0-17:36
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 17:0-17:36
     Visibility: public -/
 structure coll.Key (Self : Type) where
   corecloneCloneInst : core.clone.Clone Self
@@ -37,7 +37,7 @@ structure coll.Key (Self : Type) where
   corehashHashInst : core.hash.Hash Self
 
 /-- Trait declaration: [enfflash_core::coll::Tuple]
-    Source: 'src/coll.rs', lines 22:0-25:1
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 22:0-25:1
     Visibility: public -/
 structure coll.Tuple (Self : Type) (V : Type) where
   KeyInst : coll.Key Self
@@ -45,7 +45,7 @@ structure coll.Tuple (Self : Type) (V : Type) where
   make : alloc.vec.Vec V → Result Self
 
 /-- Trait declaration: [enfflash_core::coll::Functions]
-    Source: 'src/coll.rs', lines 28:0-35:1
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 28:0-35:1
     Visibility: public -/
 structure coll.Functions (Self : Type) (V : Type) where
   call : Self → Std.U32 → alloc.vec.Vec V → Result (Option V)

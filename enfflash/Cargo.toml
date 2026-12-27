@@ -3,6 +3,12 @@ name = "enfflash"
 version = "0.1.0"
 edition = "2021"
 description = "Blazingly fast runtime enforcement engine"
+# The driver's code is trusted, so it lives in lean/trusted/Program/Rust, with the other trusted code.
+build = "../lean/trusted/Program/Rust/build.rs"
+
+[[bin]]
+name = "enfflash"
+path = "../lean/trusted/Program/Rust/main.rs"
 
 [dependencies]
 enfflash-core = { path = "core", features = ["runtime"] }

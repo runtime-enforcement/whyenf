@@ -45,88 +45,88 @@ axiom alloc.rc.Rc.Insts.CoreCloneClone.clone
   alloc.rc.Rc T → Result (alloc.rc.Rc T)
 
 /-- [enfflash_core::coll::dup]:
-    Source: 'src/coll.rs', lines 37:0-39:1
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 37:0-39:1
     Visibility: public -/
 axiom coll.dup {R : Type} (KeyInst : coll.Key R) : R → Result R
 
 /-- [enfflash_core::coll::eq]:
-    Source: 'src/coll.rs', lines 42:0-44:1
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 42:0-44:1
     Visibility: public -/
 axiom coll.eq {V : Type} (KeyInst : coll.Key V) : V → V → Result _root_.Bool
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Set<R>}::new]:
-    Source: 'src/coll.rs', lines 51:4-51:54
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 51:4-51:54
     Visibility: public -/
 axiom coll.Set.new {R : Type} (KeyInst : coll.Key R) : Result (coll.Set R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Set<R>}::insert]:
-    Source: 'src/coll.rs', lines 54:4-54:63
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 54:4-54:63
     Visibility: public -/
 axiom coll.Set.insert
   {R : Type} (KeyInst : coll.Key R) :
   coll.Set R → R → Result (_root_.Bool × (coll.Set R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Set<R>}::remove]:
-    Source: 'src/coll.rs', lines 57:4-57:64
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 57:4-57:64
     Visibility: public -/
 axiom coll.Set.remove
   {R : Type} (KeyInst : coll.Key R) :
   coll.Set R → R → Result (_root_.Bool × (coll.Set R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Set<R>}::clear]:
-    Source: 'src/coll.rs', lines 59:4-59:46
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 59:4-59:46
     Visibility: public -/
 axiom coll.Set.clear
   {R : Type} (KeyInst : coll.Key R) : coll.Set R → Result (coll.Set R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Counts<R>}::new]:
-    Source: 'src/coll.rs', lines 67:4-67:57
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 67:4-67:57
     Visibility: public -/
 axiom coll.Counts.new
   {R : Type} (KeyInst : coll.Key R) : Result (coll.Counts R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Counts<R>}::get]:
-    Source: 'src/coll.rs', lines 69:4-69:70
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 69:4-69:70
     Visibility: public -/
 axiom coll.Counts.get
   {R : Type} (KeyInst : coll.Key R) :
   coll.Counts R → R → Result (Option Std.U64)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Counts<R>}::set]:
-    Source: 'src/coll.rs', lines 71:4-71:64
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 71:4-71:64
     Visibility: public -/
 axiom coll.Counts.set
   {R : Type} (KeyInst : coll.Key R) :
   coll.Counts R → R → Std.U64 → Result (coll.Counts R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Counts<R>}::remove]:
-    Source: 'src/coll.rs', lines 74:4-74:71
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 74:4-74:71
     Visibility: public -/
 axiom coll.Counts.remove
   {R : Type} (KeyInst : coll.Key R) :
   coll.Counts R → R → Result ((Option Std.U64) × (coll.Counts R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Counts<R>}::clear]:
-    Source: 'src/coll.rs', lines 76:4-76:46
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 76:4-76:46
     Visibility: public -/
 axiom coll.Counts.clear
   {R : Type} (KeyInst : coll.Key R) : coll.Counts R → Result (coll.Counts R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Schedule<R>}::new]:
-    Source: 'src/coll.rs', lines 84:4-84:54
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 84:4-84:54
     Visibility: public -/
 axiom coll.Schedule.new
   {R : Type} (KeyInst : coll.Key R) : Result (coll.Schedule R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Schedule<R>}::push]:
-    Source: 'src/coll.rs', lines 87:4-89:5
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 87:4-89:5
     Visibility: public -/
 axiom coll.Schedule.push
   {R : Type} (KeyInst : coll.Key R) :
   coll.Schedule R → Std.U64 → R → Result (coll.Schedule R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Schedule<R>}::pop_until]:
-    Source: 'src/coll.rs', lines 92:4-97:5
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 92:4-97:5
     Visibility: public -/
 axiom coll.Schedule.pop_until
   {R : Type} (KeyInst : coll.Key R) :
@@ -134,161 +134,161 @@ axiom coll.Schedule.pop_until
     (coll.Schedule R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Schedule<R>}::unpush]:
-    Source: 'src/coll.rs', lines 99:4-104:5
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 99:4-104:5
     Visibility: public -/
 axiom coll.Schedule.unpush
   {R : Type} (KeyInst : coll.Key R) :
   coll.Schedule R → Std.U64 → R → Result (coll.Schedule R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Schedule<R>}::purge]:
-    Source: 'src/coll.rs', lines 106:4-115:5
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 106:4-115:5
     Visibility: public -/
 axiom coll.Schedule.purge
   {R : Type} (KeyInst : coll.Key R) :
   coll.Schedule R → R → Result (coll.Purged × (coll.Schedule R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Schedule<R>}::restore]:
-    Source: 'src/coll.rs', lines 117:4-122:5
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 117:4-122:5
     Visibility: public -/
 axiom coll.Schedule.restore
   {R : Type} (KeyInst : coll.Key R) :
   coll.Schedule R → R → coll.Purged → Result (coll.Schedule R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Schedule<R>}::clear]:
-    Source: 'src/coll.rs', lines 124:4-124:46
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 124:4-124:46
     Visibility: public -/
 axiom coll.Schedule.clear
   {R : Type} (KeyInst : coll.Key R) :
   coll.Schedule R → Result (coll.Schedule R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Changes<R>}::new]:
-    Source: 'src/coll.rs', lines 140:4-140:53
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 140:4-140:53
     Visibility: public -/
 axiom coll.Changes.new (R : Type) : Result (coll.Changes R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Changes<R>}::push]:
-    Source: 'src/coll.rs', lines 142:4-142:80
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 142:4-142:80
     Visibility: public -/
 axiom coll.Changes.push
   {R : Type} : coll.Changes R → _root_.Bool → R → Result (coll.Changes R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Changes<R>}::next]:
-    Source: 'src/coll.rs', lines 145:4-145:70
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 145:4-145:70
     Visibility: public -/
 axiom coll.Changes.next
   {R : Type} :
   coll.Changes R → Result ((Option (_root_.Bool × R)) × (coll.Changes R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Changes<R>}::too_many]:
-    Source: 'src/coll.rs', lines 148:4-148:87
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 148:4-148:87
     Visibility: public -/
 axiom coll.Changes.too_many
   {R : Type} : coll.Changes R → coll.Rows R → Result _root_.Bool
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::new]:
-    Source: 'src/coll.rs', lines 158:4-158:55
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 158:4-158:55
     Visibility: public -/
 axiom coll.Rows.new {R : Type} (KeyInst : coll.Key R) : Result (coll.Rows R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::insert]:
-    Source: 'src/coll.rs', lines 161:4-161:63
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 161:4-161:63
     Visibility: public -/
 axiom coll.Rows.insert
   {R : Type} (KeyInst : coll.Key R) :
   coll.Rows R → R → Result (_root_.Bool × (coll.Rows R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::remove]:
-    Source: 'src/coll.rs', lines 164:4-164:64
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 164:4-164:64
     Visibility: public -/
 axiom coll.Rows.remove
   {R : Type} (KeyInst : coll.Key R) :
   coll.Rows R → R → Result (_root_.Bool × (coll.Rows R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::contains]:
-    Source: 'src/coll.rs', lines 166:4-166:64
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 166:4-166:64
     Visibility: public -/
 axiom coll.Rows.contains
   {R : Type} (KeyInst : coll.Key R) : coll.Rows R → R → Result _root_.Bool
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::exceed]:
-    Source: 'src/coll.rs', lines 169:4-169:63
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 169:4-169:63
     Visibility: public -/
 axiom coll.Rows.exceed
   {R : Type} (KeyInst : coll.Key R) : coll.Rows R → Std.Usize → Result _root_.Bool
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::to_vec]:
-    Source: 'src/coll.rs', lines 174:4-174:71
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 174:4-174:71
     Visibility: public -/
 axiom coll.Rows.to_vec
   {R : Type} (KeyInst : coll.Key R) : coll.Rows R → Result (alloc.vec.Vec R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::minus]:
-    Source: 'src/coll.rs', lines 176:4-178:5
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 176:4-178:5
     Visibility: public -/
 axiom coll.Rows.minus
   {R : Type} (KeyInst : coll.Key R) :
   coll.Rows R → coll.Rows R → Result (alloc.vec.Vec R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::clear]:
-    Source: 'src/coll.rs', lines 181:4-181:46
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 181:4-181:46
     Visibility: public -/
 axiom coll.Rows.clear
   {R : Type} (KeyInst : coll.Key R) : coll.Rows R → Result (coll.Rows R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Buckets<V, R>}::new]:
-    Source: 'src/coll.rs', lines 194:4-194:58
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 194:4-194:58
     Visibility: public -/
 axiom coll.Buckets.new
   {V : Type} {R : Type} (KeyInst : coll.Key V) (KeyInst1 : coll.Key R) :
   Result (coll.Buckets V R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Buckets<V, R>}::add]:
-    Source: 'src/coll.rs', lines 196:4-198:5
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 196:4-198:5
     Visibility: public -/
 axiom coll.Buckets.add
   {V : Type} {R : Type} (KeyInst : coll.Key V) (KeyInst1 : coll.Key R) :
   coll.Buckets V R → V → R → Result (coll.Buckets V R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Buckets<V, R>}::remove]:
-    Source: 'src/coll.rs', lines 200:4-205:5
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 200:4-205:5
     Visibility: public -/
 axiom coll.Buckets.remove
   {V : Type} {R : Type} (KeyInst : coll.Key V) (KeyInst1 : coll.Key R) :
   coll.Buckets V R → V → R → Result (coll.Buckets V R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Buckets<V, R>}::get]:
-    Source: 'src/coll.rs', lines 208:4-208:65
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 208:4-208:65
     Visibility: public -/
 axiom coll.Buckets.get
   {V : Type} {R : Type} (KeyInst : coll.Key V) (KeyInst1 : coll.Key R) :
   coll.Buckets V R → V → Result (Option (coll.Set R))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Set<R>}::to_vec]:
-    Source: 'src/coll.rs', lines 213:4-213:71
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 213:4-213:71
     Visibility: public -/
 axiom coll.Set.to_vec
   {R : Type} (KeyInst : coll.Key R) : coll.Set R → Result (alloc.vec.Vec R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Set<R>}::smaller]:
-    Source: 'src/coll.rs', lines 219:4-219:82
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 219:4-219:82
     Visibility: public -/
 axiom coll.Set.smaller {R : Type} : coll.Set R → coll.Set R → Result _root_.Bool
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Groups<R, T>}::new]:
-    Source: 'src/coll.rs', lines 228:4-228:52
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 228:4-228:52
     Visibility: public -/
 axiom coll.Groups.new
   {R : Type} (T : Type) (KeyInst : coll.Key R) : Result (coll.Groups R T)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Groups<R, T>}::push]:
-    Source: 'src/coll.rs', lines 230:4-230:84
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 230:4-230:84
     Visibility: public -/
 axiom coll.Groups.push
   {R : Type} {T : Type} (KeyInst : coll.Key R) :
   coll.Groups R T → R → T → Result (coll.Groups R T)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Groups<R, T>}::next]:
-    Source: 'src/coll.rs', lines 232:4-232:72
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 232:4-232:72
     Visibility: public -/
 axiom coll.Groups.next
   {R : Type} {T : Type} (KeyInst : coll.Key R) :
@@ -296,106 +296,106 @@ axiom coll.Groups.next
     R T))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Map<K, T>}::new]:
-    Source: 'src/coll.rs', lines 240:4-240:54
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 240:4-240:54
     Visibility: public -/
 axiom coll.Map.new
   {K : Type} (T : Type) (KeyInst : coll.Key K) : Result (coll.Map K T)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Map<K, T>}::insert]:
-    Source: 'src/coll.rs', lines 243:4-243:77
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 243:4-243:77
     Visibility: public -/
 axiom coll.Map.insert
   {K : Type} {T : Type} (KeyInst : coll.Key K) :
   coll.Map K T → K → T → Result ((Option T) × (coll.Map K T))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Map<K, T>}::remove]:
-    Source: 'src/coll.rs', lines 245:4-245:69
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 245:4-245:69
     Visibility: public -/
 axiom coll.Map.remove
   {K : Type} {T : Type} (KeyInst : coll.Key K) :
   coll.Map K T → K → Result ((Option T) × (coll.Map K T))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Agenda<T>}::new]:
-    Source: 'src/coll.rs', lines 261:4-261:52
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 261:4-261:52
     Visibility: public -/
 axiom coll.Agenda.new (T : Type) : Result (coll.Agenda T)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Agenda<T>}::push]:
-    Source: 'src/coll.rs', lines 263:4-263:88
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 263:4-263:88
     Visibility: public -/
 axiom coll.Agenda.push
   {T : Type} : coll.Agenda T → Std.U64 → T → Result (coll.Agenda T)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Agenda<T>}::take]:
-    Source: 'src/coll.rs', lines 266:4-266:92
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 266:4-266:92
     Visibility: public -/
 axiom coll.Agenda.take
   {T : Type} :
   coll.Agenda T → Std.U64 → Result ((alloc.vec.Vec T) × (coll.Agenda T))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Stack<T>}::new]:
-    Source: 'src/coll.rs', lines 280:4-280:46
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 280:4-280:46
     Visibility: public -/
 axiom coll.Stack.new (T : Type) : Result (coll.Stack T)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Stack<T>}::push]:
-    Source: 'src/coll.rs', lines 282:4-282:51
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 282:4-282:51
     Visibility: public -/
 axiom coll.Stack.push {T : Type} : coll.Stack T → T → Result (coll.Stack T)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Stack<T>}::pop]:
-    Source: 'src/coll.rs', lines 284:4-284:55
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 284:4-284:55
     Visibility: public -/
 axiom coll.Stack.pop
   {T : Type} : coll.Stack T → Result ((Option T) × (coll.Stack T))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Rows<R>}::sorted]:
-    Source: 'src/coll.rs', lines 511:4-511:77
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 511:4-511:77
     Visibility: public -/
 axiom coll.Rows.sorted
   {R : Type} (KeyInst : coll.Key R) : coll.Rows R → Result (alloc.vec.Vec R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Set<R>}::sorted]:
-    Source: 'src/coll.rs', lines 515:4-515:77
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 515:4-515:77
     Visibility: public -/
 axiom coll.Set.sorted
   {R : Type} (KeyInst : coll.Key R) : coll.Set R → Result (alloc.vec.Vec R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Counts<R>}::sorted]:
-    Source: 'src/coll.rs', lines 519:4-521:5
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 519:4-521:5
     Visibility: public -/
 axiom coll.Counts.sorted
   {R : Type} (KeyInst : coll.Key R) :
   coll.Counts R → Result (alloc.vec.Vec (R × Std.U64))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Schedule<R>}::entries]:
-    Source: 'src/coll.rs', lines 525:4-527:5
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 525:4-527:5
     Visibility: public -/
 axiom coll.Schedule.entries
   {R : Type} (KeyInst : coll.Key R) :
   coll.Schedule R → Result (alloc.vec.Vec (Std.U64 × (alloc.vec.Vec R)))
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Agenda<T>}::times]:
-    Source: 'src/coll.rs', lines 531:4-531:111
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 531:4-531:111
     Visibility: public -/
 axiom coll.Agenda.times
   {T : Type} : coll.Agenda T → Result (alloc.vec.Vec Std.U64)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Agenda<T>}::at]:
-    Source: 'src/coll.rs', lines 533:4-533:97
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 533:4-533:97
     Visibility: public -/
 axiom coll.Agenda.at
   {T : Type} : coll.Agenda T → Std.U64 → Result (Slice T)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Map<K, T>}::sorted_keys]:
-    Source: 'src/coll.rs', lines 537:4-537:80
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 537:4-537:80
     Visibility: public -/
 axiom coll.Map.sorted_keys
   {K : Type} {T : Type} (KeyInst : coll.Key K) :
   coll.Map K T → Result (alloc.vec.Vec K)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Map<K, T>}::find]:
-    Source: 'src/coll.rs', lines 539:4-539:84
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 539:4-539:84
     Visibility: public -/
 axiom coll.Map.find
   {K : Type} {T : Type} (KeyInst : coll.Key K) (corecloneCloneInst :
@@ -403,14 +403,14 @@ axiom coll.Map.find
   coll.Map K T → K → Result (Option T)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Map<K, enfflash_core::coll::Rows<R>>}::rows_at]:
-    Source: 'src/coll.rs', lines 543:4-543:114
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 543:4-543:114
     Visibility: public -/
 axiom coll.MapKRows.rows_at
   {K : Type} {R : Type} (KeyInst : coll.Key K) (KeyInst1 : coll.Key R) :
   coll.Map K (coll.Rows R) → K → Result (alloc.vec.Vec R)
 
 /-- [enfflash_core::coll::{enfflash_core::coll::Map<K, alloc::vec::Vec<R>>}::vec_at]:
-    Source: 'src/coll.rs', lines 547:4-547:110
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 547:4-547:110
     Visibility: public -/
 axiom coll.MapKVec.vec_at
   {K : Type} {R : Type} (KeyInst : coll.Key K) (corecloneCloneInst :
@@ -418,7 +418,7 @@ axiom coll.MapKVec.vec_at
   coll.Map K (alloc.vec.Vec R) → K → Result (alloc.vec.Vec R)
 
 /-- [enfflash_core::coll::sorted_rows]:
-    Source: 'src/coll.rs', lines 551:0-551:87
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 551:0-551:87
     Visibility: public -/
 axiom coll.sorted_rows
   {R : Type} (KeyInst : coll.Key R) :

@@ -168,10 +168,9 @@ impl<R: Key> Window<R> {
         self.leaving.clear();
         self.latest.clear();
     }
-
-    /// The observations that are yet to enter the window (with repetitions).
-    #[cfg(feature = "runtime")]
-    pub fn pending(&self) -> impl Iterator<Item = &R> {
-        self.entering.rows()
-    }
 }
+
+// Not translated (feature `runtime`): the observations yet to enter a window (`--state`), in `lean/trusted/Program/Rust/core/window_runtime.rs`.
+#[cfg(feature = "runtime")]
+#[path = "../../../lean/trusted/Program/Rust/core/window_runtime.rs"]
+mod runtime;

@@ -24,57 +24,57 @@ set_option maxRecDepth 2048
 axiom alloc.rc.Rc (T : Type) : Type
 
 /-- [enfflash_core::coll::Set]
-    Source: 'src/coll.rs', lines 48:0-48:32
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 48:0-48:32
     Visibility: public -/
 axiom coll.Set (R : Type) : Type
 
 /-- [enfflash_core::coll::Counts]
-    Source: 'src/coll.rs', lines 64:0-64:40
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 64:0-64:40
     Visibility: public -/
 axiom coll.Counts (R : Type) : Type
 
 /-- [enfflash_core::coll::Schedule]
-    Source: 'src/coll.rs', lines 81:0-81:46
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 81:0-81:46
     Visibility: public -/
 axiom coll.Schedule (R : Type) : Type
 
 /-- [enfflash_core::coll::Purged]
-    Source: 'src/coll.rs', lines 132:0-132:37
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 132:0-132:37
     Visibility: public -/
 axiom coll.Purged : Type
 
 /-- [enfflash_core::coll::Changes]
-    Source: 'src/coll.rs', lines 137:0-137:43
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 137:0-137:43
     Visibility: public -/
 axiom coll.Changes (R : Type) : Type
 
 /-- [enfflash_core::coll::Rows]
-    Source: 'src/coll.rs', lines 155:0-155:33
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 155:0-155:33
     Visibility: public -/
 axiom coll.Rows (R : Type) : Type
 
 /-- [enfflash_core::coll::Buckets]
-    Source: 'src/coll.rs', lines 191:0-191:47
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 191:0-191:47
     Visibility: public -/
 axiom coll.Buckets (V : Type) (R : Type) : Type
 
 /-- [enfflash_core::coll::Groups]
-    Source: 'src/coll.rs', lines 225:0-225:45
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 225:0-225:45
     Visibility: public -/
 axiom coll.Groups (R : Type) (T : Type) : Type
 
 /-- [enfflash_core::coll::Map]
-    Source: 'src/coll.rs', lines 237:0-237:38
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 237:0-237:38
     Visibility: public -/
 axiom coll.Map (K : Type) (T : Type) : Type
 
 /-- [enfflash_core::coll::Agenda]
-    Source: 'src/coll.rs', lines 252:0-252:44
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 252:0-252:44
     Visibility: public -/
 axiom coll.Agenda (T : Type) : Type
 
 /-- [enfflash_core::coll::Stack]
-    Source: 'src/coll.rs', lines 277:0-277:28
+    Source: 'src/../../../lean/trusted/Program/Rust/core/coll.rs', lines 277:0-277:28
     Visibility: public -/
 axiom coll.Stack (T : Type) : Type
 

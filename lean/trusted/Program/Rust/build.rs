@@ -1,15 +1,15 @@
 fn main() {
-    // The log parser (src/log_parser.lalrpop -> src/log_parser.rs).
+    // The log parser (log_parser.lalrpop -> log_parser.rs, next to it). Cargo runs this in enfflash/.
     lalrpop::Configuration::new()
         .generate_in_source_tree()
-        .process_current_dir()
+        .process_file("../lean/trusted/Program/Rust/log_parser.lalrpop")
         .unwrap();
     // Link the compiler in Lean, the only way to give the engine a program: EFC_LEAN is the
     // lean/compiler directory, after `lake build Efc:static TrustedSyntax:static` there. TrustedSyntax
     // holds the types that both sides use (lean/trusted/Ef/Signature.lean, Program.lean and others).
     println!("cargo:rerun-if-env-changed=EFC_LEAN");
-    println!("cargo:rerun-if-changed=lean/shim.c");
-    println!("cargo:rerun-if-changed=src/log_parser.lalrpop");
+    println!("cargo:rerun-if-changed=../lean/trusted/Program/Rust/shim.c");
+    println!("cargo:rerun-if-changed=../lean/trusted/Program/Rust/log_parser.lalrpop");
     let dir = std::env::var("EFC_LEAN")
         .expect("set EFC_LEAN to the lean/compiler directory (after `lake build Efc:static TrustedSyntax:static` there)");
     let prefix = String::from_utf8(std::process::Command::new("lean").arg("--print-prefix")
@@ -17,7 +17,7 @@ fn main() {
     let out = std::env::var("OUT_DIR").unwrap();
     // shim.c: the accessors of the Lean objects
     let status = std::process::Command::new("cc")
-        .args(["-c", "-O2", "-fPIC", "lean/shim.c", "-o", &format!("{out}/shim.o"),
+        .args(["-c", "-O2", "-fPIC", "../lean/trusted/Program/Rust/shim.c", "-o", &format!("{out}/shim.o"),
                &format!("-I{prefix}/include")]).status().expect("cc");
     assert!(status.success());
     let status = std::process::Command::new("ar")
