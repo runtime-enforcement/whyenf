@@ -75,7 +75,7 @@ fn to_core(v: &Value) -> EV {
         Value::Int(i) => EV::Int(*i),
         Value::Bool(b) => EV::Bool(*b),
         Value::Float(OrderedFloat(f)) => EV::Float(f.to_bits()),
-        Value::Str(s) => EV::Str(std::rc::Rc::new(s.as_bytes().to_vec())),
+        Value::Str(s) => EV::Str(s.bytes()),
     }
 }
 fn of_core(v: &EV) -> Value {
@@ -83,7 +83,7 @@ fn of_core(v: &EV) -> Value {
         EV::Int(i) => Value::Int(*i),
         EV::Bool(b) => Value::Bool(*b),
         EV::Float(u) => Value::Float(OrderedFloat(f64::from_bits(*u))),
-        EV::Str(s) => Value::Str(std::sync::Arc::from(std::str::from_utf8(s).unwrap_or(""))),
+        EV::Str(s) => Value::Str(Text::of_bytes(s).unwrap_or_else(|| Text::new(""))),
     }
 }
 fn of_cores(v: &[EV]) -> Vec<Value> { v.iter().map(of_core).collect() }
@@ -165,7 +165,7 @@ fn string_of_int(name: &str, odd: u64, k: usize, i: i64, read: bool) -> Result<O
 }
 
 /// The decimal text of `i`, in one allocation.
-fn decimal(i: i64) -> std::sync::Arc<str> {
+fn decimal(i: i64) -> Text {
     let mut buf = [0u8; 20];
     let mut k = buf.len();
     let mut n = i.unsigned_abs();
@@ -177,7 +177,7 @@ fn decimal(i: i64) -> std::sync::Arc<str> {
     }
     if i < 0 { k -= 1; buf[k] = b'-'; }
     // ASCII digits and '-'
-    std::sync::Arc::from(std::str::from_utf8(&buf[k..]).unwrap_or(""))
+    Text::new(std::str::from_utf8(&buf[k..]).unwrap_or(""))
 }
 
 pub struct CoreEngine {
