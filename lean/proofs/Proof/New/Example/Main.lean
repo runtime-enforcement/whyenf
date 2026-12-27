@@ -111,7 +111,7 @@ theorem const_extract (ex : NFormula → Except String TNFormula) (py : Option S
       Efc.Pol.compileToWith (m := Id) (fun second _ => if second then t' else t) py fs sg φ := by
   obtain ⟨t, h⟩ := const_once ex py fs sg φ
   unfold Efc.Pol.compileToWith Efc.Pol.compileFullWith
-  cases h2 : Efc.Pol.sharpen (sg.events.map fun d => (d.event, d.causable, d.suppressable))
+  cases h2 : Efc.Pol.stronger (sg.events.map fun d => (d.event, d.causable, d.suppressable))
       (Efc.EF.startAt (sg.events.map (·.event) ++ Efc.Pol.names φ)) φ with
   | none => exact ⟨t, t, by simp [h, h2]⟩
   | some ψ =>

@@ -814,7 +814,8 @@ def heldOf (ctx : Ctx) (m : LetMap) (i : Interval) (f : TF) : EM (Option Held) :
     let name ← match st.held.find? (·.body == hs.body) with
       | some h => pure h.name
       | none =>
-        let name := s!"Held{st.held.length}"
+        -- apart from the events; `renameLets` renames the lets called `Held…`
+        let name := s!"Held{EF.startAt ctx.sg.eventNames + st.held.length}"
         let imp : Sols := .impossible (.formula none hs.inner Enftype.obs)
         let args := hs.params.map fun v => (v, (none : Option Ty))
         let h : LetD := { name, enftype := none, args, body := hs.body, origin := hs.body, cauSols := imp, supSols := imp, switchPos := some (.once hs.window hs.trigger) }

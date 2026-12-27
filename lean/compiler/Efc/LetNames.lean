@@ -52,15 +52,21 @@ def apart (evs ls ns : List String) (φ : MFOTL) : Option MFOTL :=
     some (mapNames (fun e => if ls.contains e then ns.getD (ls.idxOf e) e else e) φ)
   else none
 
-/-- The compiler writes a let `r` also as `r_pos` and `r_neg`. Is one of them in `used` (sanitized)? -/
+/-- Is `r` with an ending in `used` (sanitized)? The compiler may make this name itself. -/
 def clash (used : List String) (r : String) : Bool :=
-  used.contains (EF.san r ++ "_pos") || used.contains (EF.san r ++ "_neg")
+  used.any fun u => (EF.san r).toList.isPrefixOf u.toList && EF.isEnding (u.toList.drop (EF.san r).toList.length)
 
-/-- **The policy with new names for some lets**: for those called `Cau_…` or `Sup_…`, the names of obligations, and for a let
-    `r` if `r_pos` or `r_neg` is the name of an event or a let. -/
+/-- Is this (sanitized) the name of a deadline table, `Held0`, `Held1`, …, alone or with an ending? -/
+def heldName (r : String) : Bool := EF.isPrefix (EF.san r) "Held" && (EF.madeNum r).isSome
+
+/-- Does the let `r` need a new name? -/
+def rename (used : List String) (r : String) : Bool := EF.reservedName r || heldName r || clash used r
+
+/-- **The policy with new names for some lets**: for those called `Cau_…` or `Sup_…`, the names of obligations, or like a
+    deadline table, and for a let `r` if `r` with an ending is the name of an event or a let. -/
 def renameLets (evs : List String) (φ : MFOTL) : Option MFOTL :=
   let used := (evs ++ names φ).map EF.san
-  match ((lets φ).filter fun r => EF.reservedName r || clash used r).eraseDups with
+  match ((lets φ).filter (rename used)).eraseDups with
   | [] => some φ
   | bad => apart evs bad (newNames (EF.startAt (evs ++ names φ)) bad.length) φ
 end Efc.Pol

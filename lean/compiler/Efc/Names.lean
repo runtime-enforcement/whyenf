@@ -25,17 +25,25 @@ def reservedName (n : String) : Bool := isPrefix (san n) "Cau_" || isPrefix (san
 /-! ### Fresh names -/
 
 /-- What the made names begin with. -/
-def stems : List String := ["Agg", "Exists", "Historically", "Let", "Once", "Prev", "Since", "Top"]
+def stems : List String := ["Agg", "Exists", "Held", "Historically", "Let", "Once", "Prev", "Since", "Top"]
 
-/-- The number of a made name, `stem ++ toString n`; also with `_pos` or `_neg`, the names of a let's two parts. -/
+/-- What the compiler appends to the name of a let: a number (`A.1`, sanitized `A_1`) if the policy has two lets of this name,
+    `_dd` if the let loses parameters, `_pos` or `_neg` for its two parts; one of them or several, in this order. -/
+def isEnding (e : List Char) : Bool :=
+  let e1 := match e with | '_' :: c :: t => if c.isDigit then t.dropWhile Char.isDigit else e | _ => e
+  let e2 := if ['_', 'd', 'd'].isPrefixOf e1 then e1.drop 3 else e1
+  !e.isEmpty && (e2.isEmpty || e2 == ['_', 'p', 'o', 's'] || e2 == ['_', 'n', 'e', 'g'])
+
+/-- The number of a made name, `stem ++ toString n`, alone or with an ending. -/
 def madeNum (s : String) : Option Nat :=
   let cs := (san s).toList
-  let cs := if ['_', 'p', 'o', 's'].isSuffixOf cs || ['_', 'n', 'e', 'g'].isSuffixOf cs then cs.take (cs.length - 4) else cs
-  let ds := (cs.reverse.takeWhile Char.isDigit).reverse
-  if ds.isEmpty || !stems.any (·.toList == cs.take (cs.length - ds.length)) then none
-  else some (Nat.ofDigitChars 10 ds 0)
+  stems.findSome? fun stem =>
+    let r := cs.drop stem.toList.length
+    let ds := r.takeWhile Char.isDigit
+    let e := r.dropWhile Char.isDigit
+    if stem.toList.isPrefixOf cs && !ds.isEmpty && (e.isEmpty || isEnding e) then some (Nat.ofDigitChars 10 ds 0) else none
 
-/-- **Fresh names**: `stem ++ toString n`, for a stem of `stems` and `n` from here on, alone or with `_pos` or `_neg`, is not
+/-- **Fresh names**: `stem ++ toString n`, for a stem of `stems` and `n` from here on, alone or with an ending, is not
     (sanitized) in `used`; `0` if no name in `used` is of this kind. -/
 def startAt (used : List String) : Nat :=
   used.foldl (fun n s => match madeNum s with | some k => max n (k + 1) | none => n) 0

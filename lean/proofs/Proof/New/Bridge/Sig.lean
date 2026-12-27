@@ -6,7 +6,7 @@
 import Proof.New.Bridge.Policy
 import Proof.New.LetOrder
 import Proof.New.LetEnds
-import Proof.New.SharpenPol
+import Proof.New.Stronger
 
 namespace EnfflashVerified.Bridge
 open Aeneas Aeneas.Std
@@ -155,7 +155,7 @@ theorem accepted {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {P : L
     exact ⟨χ, s, f, _, ha, fun {M _} hσ =>
       ⟨fun h => (hw (M := M) hσ).1 ((hw' (M := M) hσ).1 h), fun h => (hw (M := M) hσ).2 ((hw' (M := M) hσ).2 h)⟩, rfl⟩
   rcases h1 : Efc.Pol.compileOnceWith (m := Id) (fun _ => t) py fs sg φ with e | ⟨o, c⟩
-  · rcases h2 : Efc.Pol.sharpen (sg.events.map fun d => (d.event, d.causable, d.suppressable))
+  · rcases h2 : Efc.Pol.stronger (sg.events.map fun d => (d.event, d.causable, d.suppressable))
         (Efc.EF.startAt (sg.events.map (·.event) ++ Efc.Pol.names φ)) φ with _ | ψ
     · simp [h1, h2, Bind.bind, Pure.pure] at h0
     · rcases h3 : Efc.Pol.compileOnceWith (m := Id) (fun _ => t') py fs sg ψ with e' | ⟨o, c⟩
@@ -163,7 +163,7 @@ theorem accepted {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {P : L
       · simp [h1, h2, h3, Bind.bind, Pure.pure] at h0
         cases h0
         refine key h3 fun {M σ} hσ => ?_
-        have := Sharpen.sharpen_holds (M := M) h2 (σ := σ) (by simpa [List.map_map, Function.comp_def] using hσ)
+        have := Sharpen.stronger_holds (M := M) h2 (σ := σ) (by simpa [List.map_map, Function.comp_def] using hσ)
         exact ⟨fun _ => this.1, this.2⟩
   · simp [h1, Bind.bind, Pure.pure] at h0
     cases h0

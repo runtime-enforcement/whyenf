@@ -1,6 +1,6 @@
 import Efc.Export
 import trusted.Program.Compiler.Desugar
-import Efc.Sharpen
+import Efc.Simple
 import Efc.LetNames
 
 /-!
@@ -266,8 +266,13 @@ def compileOnceWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m 
       if c.names.contains "~tp" then pure (.error "the program has a relation named ~tp")
       else pure (.ok (o, c))
 
-/-- **What the binary runs**: the policy as it is; if that is refused, the stronger one that does not read the future
-    (`sharpen`), if there is one. `extract` is told whether it is the second attempt. The binary calls this once; the
+/-- The policy for the second attempt: the policy without useless constants and quantifiers (`simple`), if it has any; then
+    one that does not read the future (`sharpen`), or else one with its quantifiers pulled out (`pull`). -/
+def stronger (can : List (String × Bool × Bool)) (n : Nat) (φ : MFOTL) : Option MFOTL :=
+  let ψ := (simple φ).getD φ
+  ((sharpen can n ψ).or (pull ψ)).or (simple φ)
+
+/-- **What the binary runs**: the policy as it is; if that is refused, the one of `stronger`, if there is one. `extract` is told whether it is the second attempt. The binary calls this once; the
     theorem is about its program and tables (`compileToWith`). -/
 def compileFullWith {m : Type → Type} [Monad m] (extract : Bool → Enf.NFormula → m (Except String Enf.TNFormula))
     (py : Option String) (fs : Bool) (sg : PSig) (φ : MFOTL) : m (Except String (Fragment.Out × Core.Compiled)) := do
@@ -275,7 +280,7 @@ def compileFullWith {m : Type → Type} [Monad m] (extract : Bool → Enf.NFormu
   | .ok r => pure (.ok r)
   | .error e =>
     let can := sg.events.map fun d => (d.event, d.causable, d.suppressable)
-    match sharpen can (EF.startAt (sg.events.map (·.event) ++ names φ)) φ with
+    match stronger can (EF.startAt (sg.events.map (·.event) ++ names φ)) φ with
     | none => pure (.error (e ++ whyNot can φ))
     | some φ' =>
       match ← compileOnceWith (extract true) py fs sg φ' with

@@ -13,8 +13,13 @@ variable {ν : Type} [VarLike ν]
 
 /-! ### Made names -/
 
+/-- What the names that `pullLets` makes begin with: not with `Held`, as the lets for deadlines do. -/
+def own : List String := stems.filter (· != "Held")
+theorem own_stems {s : String} (h : s ∈ own) : s ∈ stems := List.mem_of_mem_filter h
+theorem own_held {s : String} (h : s ∈ own) : s ≠ "Held" := by simpa using (List.mem_filter.1 h).2
+
 /-- A name that `pullLets` makes with its counter from `n` on and before `n'`. -/
-def Made (n n' : ℕ) (s : String) : Prop := ∃ stem ∈ stems, ∃ k, n ≤ k ∧ k < n' ∧ s = stem ++ toString k
+def Made (n n' : ℕ) (s : String) : Prop := ∃ stem ∈ own, ∃ k, n ≤ k ∧ k < n' ∧ s = stem ++ toString k
 
 theorem san_made {stem : String} (hs : stem ∈ stems) (k : ℕ) : san (stem ++ toString k) = stem ++ toString k := by
   unfold san
@@ -22,7 +27,7 @@ theorem san_made {stem : String} (hs : stem ∈ stems) (k : ℕ) : san (stem ++ 
   rw [String.toList_append, List.all_append, Bool.and_eq_true]
   constructor
   · simp only [stems, List.mem_cons, List.not_mem_nil, or_false] at hs
-    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
   · rw [show toString k = k.repr from rfl, Nat.toList_repr]
     refine List.all_eq_true.2 fun c hc => ?_
     have h : c.isDigit = true := Nat.isDigit_of_mem_toDigits (by decide) (by decide) hc
@@ -39,7 +44,7 @@ theorem made_inj {a b : String} (ha : a ∈ stems) (hb : b ∈ stems) {j k : ℕ
 theorem Made.apart {a b c d : ℕ} (h : b ≤ c ∨ d ≤ a) {s : String} (h1 : Made a b s) (h2 : Made c d s) : False := by
   obtain ⟨x, hx, j, hj, hj', rfl⟩ := h1
   obtain ⟨y, hy, k, hk, hk', e⟩ := h2
-  have := made_inj hx hy e
+  have := made_inj (own_stems hx) (own_stems hy) e
   omega
 
 theorem Made.mono {a b c d : ℕ} (h : c ≤ a) (h' : b ≤ d) {s : String} : Made a b s → Made c d s
@@ -106,7 +111,7 @@ theorem Inv.seq {F F1 F2 L L1 L2 G G1 G2 : List String} {n n' a b c d : ℕ} {l1
     simp only [lnames, List.map_append, List.mem_append]; exact hG x hx
 
 /-- One made let. -/
-theorem inv_one {d : LetDef ν} {p : String} {k : ℕ} (hp : p ∈ stems) (hd : d.name = p ++ toString k) :
+theorem inv_one {d : LetDef ν} {p : String} {k : ℕ} (hp : p ∈ own) (hd : d.name = p ++ toString k) :
     Inv (fNames d.body) [] k (k + 1) [d] [d.name] where
   le := Nat.le_succ k
   made s hs := by
@@ -118,7 +123,7 @@ theorem inv_one {d : LetDef ν} {p : String} {k : ℕ} (hp : p ∈ stems) (hd : 
 
 /-- A run, and one made let that reads what the run leaves. -/
 theorem Inv.lift {F L G : List String} {n n1 : ℕ} {la : List (LetDef ν)} (h : Inv F L n n1 la G) (hf : Fresh n L)
-    {d : LetDef ν} {p : String} (hp : p ∈ stems) (hd : d.name = p ++ toString n1) (hb : ∀ x ∈ fNames d.body, x ∈ G) :
+    {d : LetDef ν} {p : String} (hp : p ∈ own) (hd : d.name = p ++ toString n1) (hb : ∀ x ∈ fNames d.body, x ∈ G) :
     Inv F L n (n1 + 1) (la ++ [d]) [p ++ toString n1] :=
   h.seq (inv_one hp hd) hf (fun _ h => h) (fun x hx => h.out x (hb x hx)) (fun _ h => h) (by simp) (by simp) (.inl le_rfl)
     (h.le.trans (Nat.le_succ _)) ⟨le_rfl, Nat.le_succ _⟩ ⟨h.le, le_rfl⟩ (by simp [hd])
@@ -211,21 +216,21 @@ theorem pull_inv : ∀ k, InvAt ν k
       exact IH f n lets g' n' h' hp hn hf
     | prev itv f =>
       obtain ⟨la, f', n1, h1, rfl, rfl, rfl⟩ := pull_lift (mk := fun x => .prev itv x) (.inl ⟨⟨itv, fun _ => rfl⟩, rfl⟩) h
-      exact (IH f n la f' n1 h1 hp hn hf).lift hf (by simp [stems]) rfl fun _ h => h
+      exact (IH f n la f' n1 h1 hp hn hf).lift hf (by simp [own, stems]) rfl fun _ h => h
     | once itv f =>
       obtain ⟨la, f', n1, h1, rfl, rfl, rfl⟩ := pull_lift (mk := fun x => .once itv x) (.inr (.inl ⟨⟨itv, fun _ => rfl⟩, rfl⟩)) h
-      exact (IH f n la f' n1 h1 hp hn hf).lift hf (by simp [stems]) rfl fun _ h => h
+      exact (IH f n la f' n1 h1 hp hn hf).lift hf (by simp [own, stems]) rfl fun _ h => h
     | historically itv f =>
       obtain ⟨la, f', n1, h1, rfl, rfl, rfl⟩ := pull_lift (mk := fun x => .historically itv x) (.inr (.inr ⟨⟨itv, fun _ => rfl⟩, rfl⟩)) h
-      exact (IH f n la f' n1 h1 hp hn hf).lift hf (by simp [stems]) rfl fun _ h => h
+      exact (IH f n la f' n1 h1 hp hn hf).lift hf (by simp [own, stems]) rfl fun _ h => h
     | agg y op t gs f =>
       obtain ⟨la, f', n1, h1, rfl, rfl, rfl⟩ :=
         pull_aggL (mk := fun x => .agg y op t gs x) (.inl ⟨⟨y, op, t, gs, fun _ => rfl⟩, rfl⟩) h
-      exact (IH f n la f' n1 h1 hp hn hf).lift hf (by simp [stems]) rfl fun _ h => h
+      exact (IH f n la f' n1 h1 hp hn hf).lift hf (by simp [own, stems]) rfl fun _ h => h
     | top ys op ts gs f =>
       obtain ⟨la, f', n1, h1, rfl, rfl, rfl⟩ :=
         pull_aggL (mk := fun x => .top ys op ts gs x) (.inr ⟨⟨ys, op, ts, gs, fun _ => rfl⟩, rfl⟩) h
-      exact (IH f n la f' n1 h1 hp hn hf).lift hf (by simp [stems]) rfl fun _ h => h
+      exact (IH f n la f' n1 h1 hp hn hf).lift hf (by simp [own, stems]) rfl fun _ h => h
     | imp s f f2 =>
       obtain ⟨l1, g1, n1, l2, g2, h1, h2, rfl, rfl⟩ := pull_binary (mk := fun x y => .imp s x y) (.inr ⟨s, fun _ _ => rfl⟩) h
       simp only [F.hasPrime, Form.hasPrime, Bool.or_eq_false_iff] at hp
@@ -238,7 +243,7 @@ theorem pull_inv : ∀ k, InvAt ν k
     | since s itv f f2 =>
       obtain ⟨l1, g1, n1, l2, g2, n2, h1, h2, -, rfl, rfl, rfl⟩ := pull_since h
       simp only [F.hasPrime, Form.hasPrime, Bool.or_eq_false_iff] at hp
-      exact (inv_pair IH h1 h2 hp.1 hp.2 hn hf).lift hf (by simp [stems]) rfl fun _ h => h
+      exact (inv_pair IH h1 h2 hp.1 hp.2 hn hf).lift hf (by simp [own, stems]) rfl fun _ h => h
     | and s fs =>
       obtain ⟨fs', h1, rfl⟩ := pull_list (mk := fun s fs => .and s fs) (.inl fun _ _ => rfl) h
       exact inv_list IH h1 hp hn hf
@@ -254,7 +259,7 @@ theorem pull_inv : ∀ k, InvAt ν k
         have e3 := allExists_inv F.freeEv (fun _ _ _ => rfl) _ hne
         have i := IH _ n lb b' n1 h1 (e1.trans hp) (by rw [e2]; exact hn) (by rw [e2]; exact hf)
         rw [e2, e3] at i
-        refine i.lift hf (by simp [stems]) rfl fun x hx => ?_
+        refine i.lift hf (by simp [own, stems]) rfl fun x hx => ?_
         have hx' : x ∈ fNames (addBackExists b' (allExists (F.mk (.exists y f) info)).1 (allExists (F.mk (.exists y f) info)).2) :=
           (fNames_form (ν := ν) _ b'.info) ▸ hx
         rwa [fNames_addBack] at hx'
@@ -324,7 +329,7 @@ theorem pull_inv : ∀ k, InvAt ν k
 /-- The names from `startAt used` on are not in `used`. -/
 theorem fresh_startAt (used : List String) : Fresh (startAt used) used := by
   rintro n' s ⟨stem, hs, k, hk, -, rfl⟩ h
-  exact startAt_fresh (e := "") hs hk (by simp [ends]) h (by rw [san_made hs, String.append_empty])
+  exact startAt_fresh (e := "") (own_stems hs) hk (by simp [ends]) h (by rw [san_made (own_stems hs), String.append_empty])
 
 theorem scoped_of : ∀ {l : List (LetDef TVar)} {F : String → Prop}, Reads F l → (lnames l).Nodup → (∀ s ∈ lnames l, ¬ F s) →
     letsScoped l = true
@@ -339,11 +344,11 @@ theorem scoped_of : ∀ {l : List (LetDef TVar)} {F : String → Prop}, Reads F 
       exacts [hF s (List.mem_cons_of_mem _ hs) h, hn.1 hs]
 
 /-- **The lets of `pullLets` are in order**, for a formula without `pred'` and `flet'` whose let names are pairwise distinct
-    and not names of its free events: each let's body names neither itself nor a later let. `used`: names that the made
+    if no let has the name of a free event (`pullChecks`): each let's body names neither itself nor a later let. `used`: names that the made
     names avoid, among them those of the formula. -/
 theorem pullLets_scoped {f g : G TVar} {lets : List (LetDef TVar)} {used : List String}
     (h : (pullLets true [] f).run' (startAt used) = .ok (lets, g)) (hp : F.hasPrime f = false) (hn : (F.letNames f).Nodup)
-    (hd : ∀ x ∈ F.letNames f, x ∉ F.freeEv f) (hL : ∀ x ∈ F.letNames f, x ∈ used) (hF : ∀ x ∈ F.freeEv f, x ∈ used) :
+    (hd : ∀ d ∈ lets, d.name ∉ F.freeEv f) (hL : ∀ x ∈ F.letNames f, x ∈ used) :
     letsScoped lets = true ∧ (lnames lets).Nodup ∧
       ∀ s ∈ lnames lets, s ∈ F.letNames f ∨ ∃ n, Made (startAt used) n s := by
   obtain ⟨n', h'⟩ : ∃ n', PullOk (1000 + 16 * height f) [] f (startAt used) lets g n' := by
@@ -357,9 +362,8 @@ theorem pullLets_scoped {f g : G TVar} {lets : List (LetDef TVar)} {used : List 
       exact ⟨n', hv⟩
   have hf := fresh_startAt used
   have i := pull_inv _ f _ lets g n' h' hp hn (hf.mono le_rfl hL)
-  refine ⟨scoped_of i.reads i.nodup fun s hs h => ?_, i.nodup, fun s hs => (i.made s hs).imp_right fun m => ⟨n', m⟩⟩
-  rcases i.made s hs with m | m
-  exacts [hd s m h, hf n' s m (hF s h)]
+  exact ⟨scoped_of i.reads i.nodup fun s hs h => let ⟨d, h1, h2⟩ := List.mem_map.1 hs; hd d h1 (h2 ▸ h), i.nodup,
+    fun s hs => (i.made s hs).imp_right fun m => ⟨n', m⟩⟩
 
 section
 variable {ν : Type}
@@ -415,13 +419,12 @@ end
 /-- `pullLets_scoped` for `pullLetsRun`, if its run with `sub` succeeds (`pullChecks` asks for that). -/
 theorem pullLetsRun_scoped {f g : G TVar} {lets : List (LetDef TVar)} {evs : List String}
     (h : pullLetsRun evs f = .ok (lets, g)) (hs : ∃ r, (pullLets true [] f).run' (startAt (evs ++ fNames f)) = .ok r)
-    (hp : F.hasPrime f = false) (hn : (F.letNames f).Nodup) (hd : ∀ x ∈ F.letNames f, x ∉ F.freeEv f) :
+    (hp : F.hasPrime f = false) (hn : (F.letNames f).Nodup) (hd : ∀ d ∈ lets, d.name ∉ F.freeEv f) :
     letsScoped lets = true ∧ (lnames lets).Nodup ∧
       ∀ s ∈ lnames lets, s ∈ F.letNames f ∨ ∃ n, Made (startAt (evs ++ fNames f)) n s := by
   obtain ⟨r, hr⟩ := hs
   simp only [pullLetsRun, hr, Except.ok.injEq] at h; subst h
-  exact pullLets_scoped hr hp hn hd (fun x hx => List.mem_append_right _ (letNames_fNames f x hx))
-    fun x hx => List.mem_append_right _ (freeEv_fNames f x hx)
+  exact pullLets_scoped hr hp hn hd fun x hx => List.mem_append_right _ (letNames_fNames f x hx)
 
 end EnfflashVerified.LetOrder
 

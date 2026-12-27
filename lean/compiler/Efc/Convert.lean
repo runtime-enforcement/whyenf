@@ -84,7 +84,7 @@ def auxF : Form ν Unit → M ν (Form ν Unit)
     let st ← get
     let fvs := (fv g).filter (fun z => !(Term.fvList [x] ++ y).contains z)
     let (a, _) := fvs.foldl (fun (a, acc) z => let (a, zk) := fresh a z; (a, acc ++ [zk])) (st, [])
-    set ({ i := a.i, v := st.v } : St ν)
+    set ({ st with i := a.i } : St ν)
     let g' ← aux g
     let s' ← liftM (substVar st.v s)
     let y' ← liftM (y.mapM (substVar a.v))
@@ -93,7 +93,7 @@ def auxF : Form ν Unit → M ν (Form ν Unit)
     let st ← get
     let fvs := (fv g).filter (fun z => !(Term.fvList x ++ y).contains z)
     let (a, _) := fvs.foldl (fun (a, acc) z => let (a, zk) := fresh a z; (a, acc ++ [zk])) (st, [])
-    set ({ i := a.i, v := st.v } : St ν)
+    set ({ st with i := a.i } : St ν)
     let g' ← aux g
     let s' ← liftM (s.mapM (substVar st.v))
     let y' ← liftM (y.mapM (substVar a.v))

@@ -71,9 +71,12 @@ structure LN (P : String → Prop) (d : LetD) : Prop where
 
 def heldName (i : Nat) : String := s!"Held{i}"
 
-/-- The lets made for deadlines are numbered, and `P` holds of their names. -/
-structure HeldOk (P : String → Prop) (s : St) : Prop where
-  num : ∀ i d, s.held[i]? = some d → d.name = heldName i
+/-- The number of the first let for a deadline. -/
+def start (ctx : Ctx) : Nat := EF.startAt ctx.sg.eventNames
+
+/-- The lets made for deadlines are numbered from `n` on, and `P` holds of their names. -/
+structure HeldOk (n : Nat) (P : String → Prop) (s : St) : Prop where
+  num : ∀ i d, s.held[i]? = some d → d.name = heldName (n + i)
   ln : ∀ d ∈ s.held, LN P d
 
 section
@@ -121,7 +124,7 @@ theorem spec_names {i : Interval} {f : TF} {hs : HeldSpec} (hf : NF P f) (h : he
     · cases h
   · cases h
 
-theorem post_held {i : Interval} {f : TF} (hf : NF P f) : Post (HeldOk P) (fun _ => True) (heldOf ctx m i f) := by
+theorem post_held {i : Interval} {f : TF} (hf : NF P f) : Post (HeldOk (start ctx) P) (fun _ => True) (heldOf ctx m i f) := by
   unfold heldOf
   refine post_bind (Q := fun o => ∀ hs, o = some hs → NF P hs.body ∧ NT P hs.trigger)
     (post_lift fun a h hs e => spec_names hf (e ▸ h)) fun o ho => ?_
@@ -148,45 +151,6 @@ theorem post_held {i : Interval} {f : TF} (hf : NF P f) : Post (HeldOk P) (fun _
           obtain ⟨h1, h2⟩ := ho hs rfl
           exact ⟨h1, ns_one fun t ht => by rw [List.mem_singleton.1 ht]; exact h2, ns_none⟩
 
-mutual
-theorem subst_names (v : VMap TVar (Term TVar)) : ∀ (f : TF), NF P f → ∀ g, subst v f = .ok g → NF P g
-  | .mk f i, h, g, e => by
-    have h := parts.1 (nf_mk.1 h)
-    unfold subst at e
-    cases f with
-    | TT | FF | eqConst | pred =>
-      obtain ⟨_, e', e⟩ := except_bind_ok e; cases e'; cases e; exact nf_mk.2 (parts.2 h)
-    | pred' _ _ f =>
-      obtain ⟨_, e1, e⟩ := except_bind_ok e; obtain ⟨_, e', e⟩ := except_bind_ok e; cases e'; cases e
-      exact nf_mk.2 (parts.2 ⟨h.1, subst_names _ f h.2 _ e1⟩)
-    | «exists» _ f | «forall» _ f =>
-      obtain ⟨_, e1, e⟩ := except_bind_ok e; obtain ⟨_, e', e⟩ := except_bind_ok e; cases e'; cases e
-      exact nf_mk.2 (parts.2 (subst_names _ f h _ e1))
-    | flet _ _ _ f k | flet' _ _ _ f k =>
-      obtain ⟨_, e1, e⟩ := except_bind_ok e; obtain ⟨_, e', e⟩ := except_bind_ok e; cases e'; cases e
-      exact nf_mk.2 (parts.2 ⟨h.1, h.2.1, subst_names _ k h.2.2 _ e1⟩)
-    | neg f | prev _ f | next _ f | once _ f | eventually _ f | historically _ f | always _ f | type f _ | label _ f =>
-      obtain ⟨_, e', e⟩ := except_bind_ok e; obtain ⟨_, e1, rfl⟩ := except_map_ok e'; cases e
-      exact nf_mk.2 (parts.2 (subst_names _ f h _ e1))
-    | and _ fs | or _ fs =>
-      obtain ⟨_, e', e⟩ := except_bind_ok e; obtain ⟨_, e1, rfl⟩ := except_map_ok e'; cases e
-      exact nf_mk.2 (parts.2 (substL_names _ fs h _ e1))
-    | imp _ f k | since _ _ f k | «until» _ _ f k =>
-      obtain ⟨_, e1, e⟩ := except_bind_ok e; obtain ⟨_, e2, e⟩ := except_bind_ok e; obtain ⟨_, e', e⟩ := except_bind_ok e
-      cases e'; cases e
-      exact nf_mk.2 (parts.2 ⟨subst_names _ f h.1 _ e1, subst_names _ k h.2 _ e2⟩)
-    | agg _ _ _ _ f | top _ _ _ _ f =>
-      obtain ⟨_, -, e⟩ := except_bind_ok e; obtain ⟨_, -, e⟩ := except_bind_ok e
-      obtain ⟨_, e1, e⟩ := except_bind_ok e; obtain ⟨_, e', e⟩ := except_bind_ok e; cases e'; cases e
-      exact nf_mk.2 (parts.2 (subst_names _ f h _ e1))
-theorem substL_names (v : VMap TVar (Term TVar)) : ∀ (fs : List TF), NL P fs → ∀ gs, substList v fs = .ok gs → NL P gs
-  | [], _, gs, e => by simp only [substList] at e; cases e; exact nl_nil
-  | f :: fs, h, gs, e => by
-    simp only [substList] at e
-    obtain ⟨g1, e1, e⟩ := except_bind_ok e; obtain ⟨g2, e2, e⟩ := except_bind_ok e; cases e
-    rw [nl_cons] at h ⊢; exact ⟨subst_names v f h.1 _ e1, substL_names v fs h.2 _ e2⟩
-end
-
 theorem nexts_names : ∀ (g : TF), NF P g → NL P (destructNexts g).2
   | .mk form i, h => by
     cases form with
@@ -203,7 +167,7 @@ theorem last_names {g : TF} (h : NF P g) : NF P (lastNext g) := by
 
 attribute [local irreducible] heldOf in
 /-- **The typing makes only held lets whose names are the formula's.** -/
-theorem post_aux : ∀ (k : Nat) (f : TF) (t : Enftype), F.size f ≤ k → NF P f → Post (HeldOk P) (fun _ => True) (aux ctx m t f) := by
+theorem post_aux : ∀ (k : Nat) (f : TF) (t : Enftype), F.size f ≤ k → NF P f → Post (HeldOk (start ctx) P) (fun _ => True) (aux ctx m t f) := by
   intro k
   induction k with
   | zero => intro f t hk; rw [F.size_form] at hk; omega
@@ -211,21 +175,21 @@ theorem post_aux : ∀ (k : Nat) (f : TF) (t : Enftype), F.size f ≤ k → NF P
     intro f t hk hf
     have hs := F.size_form f
     have hp := nf_form.2 hf
-    have L : ∀ (fs : List TF) t, F.sizeL fs ≤ k → NL P fs → Post (HeldOk P) (fun _ => True) (auxL ctx m t fs) := by
+    have L : ∀ (fs : List TF) t, F.sizeL fs ≤ k → NL P fs → Post (HeldOk (start ctx) P) (fun _ => True) (auxL ctx m t fs) := by
       intro fs
       induction fs with
       | nil => intro t _ _; rw [auxL]; exact pure_true
       | cons f fs il =>
         intro t hk h; rw [F.sizeL] at hk; rw [nl_cons] at h; rw [auxL]
         exact post_bind (ih f t (by omega) h.1) fun _ _ => post_bind (il t (by omega) h.2) fun _ _ => pure_true
-    have O : ∀ (fs l : List TF) t, F.sizeL fs ≤ k → NL P fs → Post (HeldOk P) (fun _ => True) (runOr ctx m t l fs) := by
+    have O : ∀ (fs l : List TF) t, F.sizeL fs ≤ k → NL P fs → Post (HeldOk (start ctx) P) (fun _ => True) (runOr ctx m t l fs) := by
       intro fs
       induction fs with
       | nil => intro l t _ _; rw [runOr]; exact pure_true
       | cons f fs il =>
         intro l t hk h; rw [F.sizeL] at hk; rw [nl_cons] at h; rw [runOr]
         exact post_bind (il _ t (by omega) h.2) fun _ _ => post_bind (ih f t (by omega) h.1) fun _ _ => pure_true
-    have A : ∀ (fs l : List TF) t, F.sizeL fs ≤ k → NL P fs → Post (HeldOk P) (fun _ => True) (runAnd ctx m t l fs) := by
+    have A : ∀ (fs l : List TF) t, F.sizeL fs ≤ k → NL P fs → Post (HeldOk (start ctx) P) (fun _ => True) (runAnd ctx m t l fs) := by
       intro fs
       induction fs with
       | nil => intro l t _ _; rw [runAnd]; exact pure_true
@@ -263,9 +227,9 @@ theorem post_aux : ∀ (k : Nat) (f : TF) (t : Enftype), F.size f ≤ k → NF P
       | exact ih _ _ (by simp only [F.size, Form.size, F.sizeL]; omega)
           (nf_mk.2 (parts.2 (nl_cons.2 ⟨hp.1, nl_cons.2 ⟨hp.2, nl_nil⟩⟩)))
 
-theorem HeldOk.upd {s s' : St} (h : HeldOk P s) (e : s'.held = s.held) : HeldOk P s' := ⟨e ▸ h.num, e ▸ h.ln⟩
+theorem HeldOk.upd {n : Nat} {s s' : St} (h : HeldOk n P s) (e : s'.held = s.held) : HeldOk n P s' := ⟨e ▸ h.num, e ▸ h.ln⟩
 
-theorem post_auxSols {ld : LetD} (hf : NF P ld.body) : Post (HeldOk P) (fun _ => True) (typeLetAuxSols ctx m ld) := by
+theorem post_auxSols {ld : LetD} (hf : NF P ld.body) : Post (HeldOk (start ctx) P) (fun _ => True) (typeLetAuxSols ctx m ld) := by
   unfold typeLetAuxSols
   refine post_bind (post_aux _ _ _ (Nat.le_refl _) hf) fun _ _ => ?_
   refine post_bind (post_get.weak) fun _ _ => ?_
@@ -277,7 +241,7 @@ theorem post_auxSols {ld : LetD} (hf : NF P ld.body) : Post (HeldOk P) (fun _ =>
 
 /-- The two triggers of a switch have the names of the let's body. -/
 theorem post_letAux {P' : String → Prop} {ld : LetD} {t : Trigger} (hf : NF P ld.body) (ht : NT P' t) :
-    Post (HeldOk P) (fun r => NT P' r.2.2.1 ∧ ∀ t', r.2.2.2.1 = some t' → NT P' t') (typeLetAux ctx m ld t) := by
+    Post (HeldOk (start ctx) P) (fun r => NT P' r.2.2.1 ∧ ∀ t', r.2.2.2.1 = some t' → NT P' t') (typeLetAux ctx m ld t) := by
   unfold typeLetAux
   refine post_bind (post_auxSols hf) fun _ _ => ?_
   refine post_bind (Q := NF P') (post_lift fun g hg => past _ _ ht.1 _ hg) fun a ha => ?_
@@ -320,10 +284,10 @@ where
     such changes keep. -/
 theorem post_typeLet {P' : String → Prop} {G : LetMap → Prop} {errs : List Err} {ld : LetD} (hP : ∀ n, P' n → P n)
     (hl : LN P' ld) (hG : ∀ m' d, G m' → d.name = ld.name → LN P' d → G (m'.set ld.name d)) (hm : G m) :
-    Post (HeldOk P) (fun r => G r.1) (typeLet ctx m errs ld) := by
+    Post (HeldOk (start ctx) P) (fun r => G r.1) (typeLet ctx m errs ld) := by
   have hM : ∀ f : TF, NF P' f → NF P f := fun f h n hn => hP n (h n hn)
   have hs := strip_names hl.body
-  have hU : ∀ f : St → St, (∀ s, (f s).held = s.held) → Post (HeldOk P) (fun _ => True) (modify f : EM PUnit) :=
+  have hU : ∀ f : St → St, (∀ s, (f s).held = s.held) → Post (HeldOk (start ctx) P) (fun _ => True) (modify f : EM PUnit) :=
     fun f hf => post_modify fun s h => h.upd (hf s)
   unfold typeLet
   dsimp only
@@ -472,12 +436,12 @@ theorem foldl_held {P : String → Prop} : ∀ (hl : List LetD) (L : List Made) 
 
 /-- **The lets that the typing gives**: those of the front end, then the held ones. -/
 theorem types_inv {lf : LFormula TVar} {nfs : List NFormula} (h : types ctx lf = .ok (.possible nfs)) :
-    ∀ nf ∈ nfs, ∃ st : St, HeldOk (allRead lf) st ∧
+    ∀ nf ∈ nfs, ∃ st : St, HeldOk (start ctx) (allRead lf) st ∧
       Inv (frontMade lf ++ st.held.map fun d => (d.name, allRead lf)) nf.letMap := by
   unfold types at h
   dsimp only at h
   have key : ∀ (ls : List (LetDef TVar)) (L : List Made) (m : LetMap) (errs : List Err), (∀ d ∈ ls, d ∈ lf.lets) → Inv L m →
-      Post (HeldOk (allRead lf)) (fun r => Inv (L ++ ls.map fun d => (d.name, (· ∈ fNames d.body))) r.1)
+      Post (HeldOk (start ctx) (allRead lf)) (fun r => Inv (L ++ ls.map fun d => (d.name, (· ∈ fNames d.body))) r.1)
         ((ls.map fun le => LetD.mk le.name le.enftype le.args le.body le.origin (.impossible (.formula none le.body Enftype.cau))
             (.impossible (.formula none le.body Enftype.sup)) none none none).foldlM (fun (m, errors) le => do
           let (m, errors) ← typeLet ctx m errors le
@@ -509,7 +473,7 @@ theorem types_inv {lf : LFormula TVar} {nfs : List NFormula} (h : types ctx lf =
   simp only [StateT.run'] at h
   obtain ⟨⟨v, s1⟩, h1, h2⟩ := except_map_ok h
   cases h2
-  refine ((?_ : Post (HeldOk (allRead lf)) (fun v => ∀ nfs, v = .possible nfs → ∀ nf ∈ nfs, ∃ st : St, HeldOk (allRead lf) st ∧
+  refine ((?_ : Post (HeldOk (start ctx) (allRead lf)) (fun v => ∀ nfs, v = .possible nfs → ∀ nf ∈ nfs, ∃ st : St, HeldOk (start ctx) (allRead lf) st ∧
       Inv (frontMade lf ++ st.held.map fun d => (d.name, allRead lf)) nf.letMap) _) _ _ _
       ⟨fun i d h => by simp at h, fun d h => by cases h⟩ h1).2 _ rfl
   · refine post_bind (key lf.lets [] [] [] (fun _ h => h) inv_nil) fun r hr => ?_
@@ -654,15 +618,15 @@ def Before (L : List Made) (a b : String) : Prop :=
 def Own (L : List Made) (a : String) : Prop := ∀ d ∈ L, d.1 = a → ∀ n, d.2 n → n ∉ nk a
 
 /-- What the names of the policy must satisfy: the lets' names differ, no let `r` has a let or an event called `r_pos` or
-    `r_neg` beside it, and none is called as the lets for deadlines are. -/
-structure NamesOk (lf : LFormula TVar) : Prop where
+    `r_neg` beside it, and none is called as the lets for deadlines are, whose numbers begin at `n0`. -/
+structure NamesOk (n0 : Nat) (lf : LFormula TVar) : Prop where
   nodup : (lf.lets.map (·.name)).Nodup
   parts : ∀ r ∈ lf.lets, ∀ e, e = "_pos" ∨ e = "_neg" → (∀ s ∈ lf.lets, s.name ≠ r.name ++ e) ∧ ¬allRead lf (r.name ++ e)
-  held : ∀ i, ∀ e ∈ ["", "_pos", "_neg"], (∀ s ∈ lf.lets, s.name ≠ heldName i ++ e) ∧ ¬allRead lf (heldName i ++ e)
+  held : ∀ i, n0 ≤ i → ∀ e ∈ ["", "_pos", "_neg"], (∀ s ∈ lf.lets, s.name ≠ heldName i ++ e) ∧ ¬allRead lf (heldName i ++ e)
 
-variable {lf : LFormula TVar}
+variable {lf : LFormula TVar} {n0 : Nat}
 
-theorem front_apart (hN : NamesOk lf) {a b : LetDef TVar} (ha : a ∈ lf.lets) (hb : b ∈ lf.lets) (h : a.name ≠ b.name) :
+theorem front_apart (hN : NamesOk n0 lf) {a b : LetDef TVar} (ha : a ∈ lf.lets) (hb : b ∈ lf.lets) (h : a.name ≠ b.name) :
     ∀ k ∈ nk a.name, k ∉ nk b.name := by
   have pa := fun e he => (hN.parts a ha e he).1 b hb
   have pb := fun e he => (hN.parts b hb e he).1 a ha
@@ -679,7 +643,7 @@ theorem front_apart (hN : NamesOk lf) {a b : LetDef TVar} (ha : a ∈ lf.lets) (
   · exact pos_ne_neg h2.symm
   · exact h (cancel h2)
 
-theorem front_reads (hN : NamesOk lf) {b : LetDef TVar} (hb : b ∈ lf.lets) {n : String} (hn : allRead lf n) (h : n ≠ b.name) :
+theorem front_reads (hN : NamesOk n0 lf) {b : LetDef TVar} (hb : b ∈ lf.lets) {n : String} (hn : allRead lf n) (h : n ≠ b.name) :
     n ∉ nk b.name := by
   intro hk
   simp only [nk, List.mem_cons, List.not_mem_nil, or_false] at hk
@@ -688,12 +652,12 @@ theorem front_reads (hN : NamesOk lf) {b : LetDef TVar} (hb : b ∈ lf.lets) {n 
   · exact (hN.parts b hb _ (.inl rfl)).2 hn
   · exact (hN.parts b hb _ (.inr rfl)).2 hn
 
-theorem held_reads (hN : NamesOk lf) {i : Nat} {n : String} (hn : allRead lf n) : n ∉ nk (heldName i) := by
+theorem held_reads (hN : NamesOk n0 lf) {i : Nat} (hi : n0 ≤ i) {n : String} (hn : allRead lf n) : n ∉ nk (heldName i) := by
   intro hk
   obtain ⟨e, he, rfl⟩ := nk_cases.1 hk
-  exact (hN.held i e he).2 hn
+  exact (hN.held i hi e he).2 hn
 
-theorem held_front (hN : NamesOk lf) {a : LetDef TVar} (ha : a ∈ lf.lets) {i : Nat} : ∀ k ∈ nk a.name, k ∉ nk (heldName i) := by
+theorem held_front (hN : NamesOk n0 lf) {a : LetDef TVar} (ha : a ∈ lf.lets) {i : Nat} (hi : n0 ≤ i) : ∀ k ∈ nk a.name, k ∉ nk (heldName i) := by
   intro k h1 h2
   obtain ⟨e, he, rfl⟩ := nk_cases.1 h2
   simp only [nk, List.mem_cons, List.not_mem_nil, or_false] at h1
@@ -703,13 +667,13 @@ theorem held_front (hN : NamesOk lf) {a : LetDef TVar} (ha : a ∈ lf.lets) {i :
     rcases he with rfl | rfl | rfl
     · rw [String.append_empty] at h; exact held_ne_part hx h
     · rcases hx with rfl | rfl
-      · exact (hN.held i "" (by simp)).1 a ha (by rw [String.append_empty]; exact (cancel h).symm)
+      · exact (hN.held i hi "" (by simp)).1 a ha (by rw [String.append_empty]; exact (cancel h).symm)
       · exact pos_ne_neg h
     · rcases hx with rfl | rfl
       · exact pos_ne_neg h.symm
-      · exact (hN.held i "" (by simp)).1 a ha (by rw [String.append_empty]; exact (cancel h).symm)
+      · exact (hN.held i hi "" (by simp)).1 a ha (by rw [String.append_empty]; exact (cancel h).symm)
   rcases h1 with h1 | h1 | h1
-  · exact (hN.held i e he).1 a ha h1.symm
+  · exact (hN.held i hi e he).1 a ha h1.symm
   · exact key _ (.inl rfl) h1
   · exact key _ (.inr rfl) h1
 
@@ -723,16 +687,16 @@ theorem scoped_pairwise : ∀ {l : List (LetDef TVar)}, letsScoped l = true →
     exact ⟨fun e he => (List.mem_cons.1 he).elim (fun e' => e' ▸ h.1 d (.head _)) (h1 e),
       List.pairwise_cons.2 ⟨fun e he => h.1 e (.tail _ he), h2⟩⟩
 
-theorem order {st : St} (hs : letsScoped lf.lets = true) (hN : NamesOk lf) (hst : HeldOk (allRead lf) st) :
+theorem order {st : St} (hs : letsScoped lf.lets = true) (hN : NamesOk n0 lf) (hst : HeldOk n0 (allRead lf) st) :
     let L := frontMade lf ++ st.held.map fun d => (d.name, allRead lf)
     (L.map (·.1)).Pairwise (Before L) ∧ ∀ a ∈ L.map (·.1), Own L a := by
   intro L
   obtain ⟨own, bef⟩ := scoped_pairwise hs
   have hL : L.map (·.1) = lf.lets.map (·.name) ++ st.held.map (·.name) := by
     simp only [L, frontMade, List.map_append, List.map_map]; rfl
-  have hH : ∀ d ∈ st.held, ∃ i, d.name = heldName i := fun d hd => by
+  have hH : ∀ d ∈ st.held, ∃ i, n0 ≤ i ∧ d.name = heldName i := fun d hd => by
     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hd
-    exact ⟨i, hst.num i _ (List.getElem?_eq_getElem hi)⟩
+    exact ⟨_, Nat.le_add_right _ i, hst.num i _ (List.getElem?_eq_getElem hi)⟩
   -- the names a let of the front end or a held one may read
   have allow : ∀ d ∈ L, ∀ n, d.2 n → allRead lf n := by
     intro d hd n hn
@@ -745,9 +709,9 @@ theorem order {st : St} (hs : letsScoped lf.lets = true) (hN : NamesOk lf) (hst 
     simp only [L, frontMade, List.mem_append, List.mem_map] at hd
     rcases hd with ⟨b, hb, rfl⟩ | ⟨b, hb, rfl⟩
     · rw [← List.inj_on_of_nodup_map hN.nodup hb ha he]; exact hn
-    · obtain ⟨i, hi⟩ := hH b hb
+    · obtain ⟨i, hn0, hi⟩ := hH b hb
       exact absurd (show a.name = heldName i ++ "" by rw [String.append_empty, ← hi]; exact he.symm)
-        ((hN.held i "" (by simp)).1 a ha)
+        ((hN.held i hn0 "" (by simp)).1 a ha)
   have nd : lf.lets.Pairwise fun a b => a.name ≠ b.name := List.pairwise_map.1 hN.nodup
   rw [hL]
   constructor
@@ -761,27 +725,27 @@ theorem order {st : St} (hs : letsScoped lf.lets = true) (hN : NamesOk lf) (hst 
       have ei := hst.num i _ (List.getElem?_eq_getElem hi)
       have ej := hst.num j _ (List.getElem?_eq_getElem hj)
       rw [ei, ej]
-      refine ⟨fun k h1 h2 => ?_, fun d hd _ n hn => held_reads hN (allow d hd n hn)⟩
+      refine ⟨fun k h1 h2 => ?_, fun d hd _ n hn => held_reads hN (Nat.le_add_right _ j) (allow d hd n hn)⟩
       obtain ⟨e, he, rfl⟩ := nk_cases.1 h1
       obtain ⟨e', he', h⟩ := nk_cases.1 h2
       exact absurd (held_inj he he' h) (by omega)
     · intro a ha b hb
       obtain ⟨a, ha', rfl⟩ := List.mem_map.1 ha
       obtain ⟨b, hb', rfl⟩ := List.mem_map.1 hb
-      obtain ⟨i, hi⟩ := hH b hb'
+      obtain ⟨i, hn0, hi⟩ := hH b hb'
       rw [hi]
-      exact ⟨held_front hN ha', fun d hd _ n hn => held_reads hN (allow d hd n hn)⟩
+      exact ⟨held_front hN ha' hn0, fun d hd _ n hn => held_reads hN hn0 (allow d hd n hn)⟩
   · intro x hx d hd he n hn
     rcases List.mem_append.1 hx with hx | hx <;> obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hx
     · have := front a ha d hd he n hn
       exact front_reads hN ha (.inr ⟨a, ha, this⟩) fun e => own a ha (e ▸ this)
-    · obtain ⟨i, hi⟩ := hH a ha
-      rw [hi]; exact held_reads hN (allow d hd n hn)
+    · obtain ⟨i, hn0, hi⟩ := hH a ha
+      rw [hi]; exact held_reads hN hn0 (allow d hd n hn)
 
 /-- **The lets of a solution are in order**, those of the front end first, then the ones for deadlines; also when `trySolution`
     keeps only some of them. -/
 theorem letMap_inOrder {ctx : Ctx} {nfs : List NFormula} {nf : NFormula} {sol : BMap} {lm : AMap TLet}
-    (hs : letsScoped lf.lets = true) (hN : NamesOk lf) (ht : types ctx lf = .ok (.possible nfs)) (hnf : nf ∈ nfs)
+    (hs : letsScoped lf.lets = true) (hN : NamesOk (start ctx) lf) (ht : types ctx lf = .ok (.possible nfs)) (hnf : nf ∈ nfs)
     (hc : compileLets nf.letMap sol nf.recipes = .ok (some lm)) (keep : String × TLet → Bool) :
     Rounds.InOrder (lm.filter keep) ((lm.filter keep).map (·.2)).reverse := by
   obtain ⟨st, hst, hI⟩ := types_inv ht nf hnf
@@ -829,7 +793,7 @@ theorem letMap_inOrder {ctx : Ctx} {nfs : List NFormula} {nf : NFormula} {sol : 
 
 /-- **`predMap` reports no circle** in `trySolution`. -/
 theorem predMap_total {ctx : Ctx} {nfs : List NFormula} {nf : NFormula} {sol : BMap} {lm : AMap TLet}
-    (hs : letsScoped lf.lets = true) (hN : NamesOk lf) (ht : types ctx lf = .ok (.possible nfs)) (hnf : nf ∈ nfs)
+    (hs : letsScoped lf.lets = true) (hN : NamesOk (start ctx) lf) (ht : types ctx lf = .ok (.possible nfs)) (hnf : nf ∈ nfs)
     (hc : compileLets nf.letMap sol nf.recipes = .ok (some lm)) (keep : String × TLet → Bool) :
     ∃ x, predMap (lm.filter keep) = .ok x := Rounds.predMap_ok (letMap_inOrder hs hN ht hnf hc keep)
 
@@ -954,7 +918,7 @@ theorem revalidate_ordered {sg : Sig} {tnf tnf' : TNFormula} {strict : Bool} (hk
 
 /-- **`monMaps` and `predMap` report no circle**, before and after `revalidate`. -/
 theorem maps_total {ctx : Ctx} {nfs : List NFormula} {nf : NFormula} {sol : BMap} {lm : AMap TLet}
-    (hs : letsScoped lf.lets = true) (hN : NamesOk lf) (ht : types ctx lf = .ok (.possible nfs)) (hnf : nf ∈ nfs)
+    (hs : letsScoped lf.lets = true) (hN : NamesOk (start ctx) lf) (ht : types ctx lf = .ok (.possible nfs)) (hnf : nf ∈ nfs)
     (hc : compileLets nf.letMap sol nf.recipes = .ok (some lm)) (keep : String × TLet → Bool) (cs : List Clause) :
     let m := downgradeFilterLets (lm.filter keep) cs
     (∃ x, predMap m = .ok x) ∧ (∃ x, EF.monMaps m = .ok x) ∧

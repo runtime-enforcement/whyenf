@@ -8,7 +8,7 @@ import Proof.New.InOrder
 
 namespace EnfflashVerified.FrontOrder
 open Efc EnfflashVerified.Front EnfflashVerified.FreshNames EnfflashVerified.EnfNames
-open EnfflashVerified.LetOrder (lnames Made made_inj san_made pull_inv fresh_startAt scoped_of letNames_fNames freeEv_fNames Reads)
+open EnfflashVerified.LetOrder (own_held own_stems lnames Made made_inj san_made pull_inv fresh_startAt scoped_of letNames_fNames freeEv_fNames Reads)
 open EnfflashVerified.LetMapOrder (NamesOk heldName allRead pos_ne_neg cancel digits)
 open Efc.EF (startAt stems san)
 
@@ -76,7 +76,7 @@ theorem san_part {stem e : String} (hs : stem ∈ stems) (k : ℕ) (he : e = "_p
   rw [String.toList_append, String.toList_append, List.all_append, List.all_append, Bool.and_eq_true, Bool.and_eq_true]
   refine ⟨⟨?_, List.all_eq_true.2 fun c hc => ?_⟩, ?_⟩
   · simp only [stems, List.mem_cons, List.not_mem_nil, or_false] at hs
-    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
   · have h : c.isDigit = true := digits k c hc
     have h1 : c.toNat ≤ 57 := by
       simp only [Char.isDigit, Bool.and_eq_true, decide_eq_true_eq] at h; exact h.2
@@ -86,20 +86,22 @@ theorem san_part {stem e : String} (hs : stem ∈ stems) (k : ℕ) (he : e = "_p
 
 theorem held_ne_made {n n' i : ℕ} {e : String} : ¬Made n n' (heldName i ++ e) := by
   rintro ⟨stem, hs, k, -, -, h⟩
+  have hs' := own_held hs
+  have hs := own_stems hs
   have h := congrArg (fun s => s.toList.take 2) h
   simp only [LetMapOrder.heldName_eq, String.toList_append, List.append_assoc] at h
   simp only [stems, List.mem_cons, List.not_mem_nil, or_false] at hs
-  rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp at h
+  rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | exact hs' rfl | (simp at h; done)
 
 /-- **The front end's lets are in order and their names fit.** -/
-theorem front_namesOk {f g origin : G TVar} {lets : List (LetDef TVar)} {evs : List String} {drop : Bool}
+theorem front_namesOk {n0 : ℕ} {f g origin : G TVar} {lets : List (LetDef TVar)} {evs : List String} {drop : Bool}
     (h : pullLetsRun evs f = .ok (lets, g)) (hs : ∃ r, (pullLets true [] f).run' (startAt (evs ++ fNames f)) = .ok r)
-    (hp : F.hasPrime f = false) (hn : (F.letNames f).Nodup) (hd : ∀ x ∈ F.letNames f, x ∉ F.freeEv f)
+    (hp : F.hasPrime f = false) (hn : (F.letNames f).Nodup) (hd : ∀ d ∈ lets, d.name ∉ F.freeEv f)
     (hP : ∀ r ∈ F.letNames f, r ++ "_pos" ∉ fNames f ∧ r ++ "_neg" ∉ fNames f)
-    (hH : ∀ i, ∀ e ∈ ["", "_pos", "_neg"], heldName i ++ e ∉ fNames f) :
+    (hH : ∀ i, n0 ≤ i → ∀ e ∈ ["", "_pos", "_neg"], heldName i ++ e ∉ fNames f) :
     let lf : LFormula TVar := { lets := lets.map fun le => { le with body := acIf drop le.body },
                                 formula := stripAlways (acIf drop g), origin }
-    letsScoped lf.lets = true ∧ NamesOk lf := by
+    letsScoped lf.lets = true ∧ NamesOk n0 lf := by
   intro lf
   obtain ⟨sc, nd, md⟩ := LetOrder.pullLetsRun_scoped h hs hp hn hd
   refine ⟨letsScoped_acIf sc, ?_⟩
@@ -129,17 +131,17 @@ theorem front_namesOk {f g origin : G TVar} {lets : List (LetDef TVar)} {evs : L
         · exact (hP _ h).1 hx
         · exact (hP _ h).2 hx
       · rw [h] at hx
-        exact startAt_fresh (e := e) ha hk (by rcases he with rfl | rfl <;> simp [ends]) (List.mem_append_right evs hx) (san_part ha k he)
+        exact startAt_fresh (e := e) (own_stems ha) hk (by rcases he with rfl | rfl <;> simp [ends]) (List.mem_append_right evs hx) (san_part (own_stems ha) k he)
     · exact digit_end he hx.symm
   have names : ∀ d ∈ lf.lets, d.name ∈ fNames f ∨ ∃ n, Made (startAt used) n d.name := fun d hd =>
     (md _ (nm d hd)).imp_left (hLu _)
-  refine ⟨?_, fun d hd e he => ⟨fun s hs h => part d hd e he (h ▸ names s hs), fun h => part d hd e he (rd _ h)⟩, fun i e he => ⟨fun s hs h => ?_, fun h => ?_⟩⟩
+  refine ⟨?_, fun d hd e he => ⟨fun s hs h => part d hd e he (h ▸ names s hs), fun h => part d hd e he (rd _ h)⟩, fun i hi e he => ⟨fun s hs h => ?_, fun h => ?_⟩⟩
   · simpa only [lf, List.map_map, Function.comp_def] using nd
   · rcases h ▸ names s hs with h | ⟨n, h⟩
-    · exact hH i e he h
+    · exact hH i hi e he h
     · exact held_ne_made h
   · rcases rd _ h with h | ⟨n, h⟩
-    · exact hH i e he h
+    · exact hH i hi e he h
     · exact held_ne_made h
 
 end EnfflashVerified.FrontOrder
