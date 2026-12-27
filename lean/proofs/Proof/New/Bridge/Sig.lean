@@ -89,8 +89,16 @@ structure Accepted (py : Option String) (fs : Bool) (sg : Sig) (φ : MFOTL) (s :
 
 theorem accepted {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {P : List UInt8 × List UInt8}
     (h : Efc.Pol.CompilesTo py fs sg φ P) : ∃ s f c, Accepted py fs sg φ s f c ∧ P = (c.program, c.tables) := by
-  obtain ⟨t, h⟩ := h
-  unfold Efc.Pol.compileToWith at h
+  obtain ⟨t, h0⟩ := h
+  obtain ⟨o, c, h, rfl⟩ : ∃ o c, Efc.Pol.compileFullWith (m := Id) (fun _ => t) py fs sg φ = .ok (o, c) ∧
+      P = (c.program, c.tables) := by
+    unfold Efc.Pol.compileToWith at h0
+    generalize Efc.Pol.compileFullWith (m := Id) (fun _ => t) py fs sg φ = x at h0 ⊢
+    cases x with
+    | error e => cases show Except.error e = Except.ok P from h0
+    | ok x => cases show Except.ok (x.2.program, x.2.tables) = Except.ok P from h0; exact ⟨x.1, x.2, rfl, rfl⟩
+  clear h0
+  unfold Efc.Pol.compileFullWith at h
   split at h
   · cases h
   rename_i s f hs
@@ -114,11 +122,11 @@ theorem accepted {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {P : L
   simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, List.all_eq_true] at h0 h2 h3
   have h : (match Efc.compileWith (m := Id) (fun _ => t) py fs s f with
     | .error e => Except.error e
-    | .ok (_, c) => if c.names.contains "~tp" then .error "the program has a relation named ~tp" else .ok (c.program, c.tables)) =
-      Except.ok P := h
+    | .ok (o, c) => if c.names.contains "~tp" then .error "the program has a relation named ~tp" else .ok (o, c)) =
+      Except.ok (o, c) := h
   split at h
   · cases h
-  rename_i o c hc
+  rename_i hc
   split at h
   · cases h
   rename_i hn

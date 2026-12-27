@@ -113,8 +113,8 @@ abbrev Verified := (Enf.NFormula → IO (Except String Enf.TNFormula)) → Optio
   IO (Except String (Fragment.Out × Core.Compiled))
 
 /-- Compile `formula` with the signature `sig` and the Python file `py` (if `hasPy`). In the
-    verified fragment, the program is `vc`'s: the binary's is `compileToWith` (`FFI.lean`), the one the end theorem
-    covers. Outside it, the policy is refused with the reason, unless `unverified`: then the OCaml mode's program,
+    verified fragment, the program is `vc`'s: the binary's is `Pol.compileFullWith`'s, that is `compileToWith`'s
+    (`FFI.lean`), the one the end theorem covers. Outside it, the policy is refused with the reason, unless `unverified`: then the OCaml mode's program,
     which no theorem covers, with a warning on stderr. -/
 def compileExportWith (vc : Verified) (formula sig py : String) (hasPy fixSince unverified : UInt8) :
     IO (Except String Export) := do

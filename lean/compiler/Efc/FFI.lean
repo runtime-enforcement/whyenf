@@ -12,33 +12,18 @@ import Efc.EfInput
 
 namespace Efc
 
-/-- **The binary's verified compilation**: `Pol.compileToWith` (what the theorem calls `CompilesTo`) on the policy as the
-    theorem has it (`Pol.desugar` of the parser's formula), with the signature as the theorem has it. Its program and its
-    tables are what the tool runs. The rest of the result (the Python preamble, the declarations, the labels) is
-    `compileWith`'s on the same policy (`resugar`), with the same extraction (run once): its bytes must be the same. -/
+/-- **The binary's verified compilation**: `Pol.compileFullWith` on the policy as the theorem has it (`Pol.desugar` of the
+    parser's formula), with the signature as the theorem has it. Its program and its tables, which the tool runs, are
+    `Pol.compileToWith`'s (what the theorem calls `CompilesTo`); the rest of its result (the Python preamble, the
+    declarations, the labels) comes from the same compilation. -/
 def polVerified : Verified := fun ex pyo fs sg text f => do
-  let cache ← IO.mkRef (none : Option (Except String Enf.TNFormula))
-  let ex' := fun nf => do
-    match ← cache.get with
-    | some r => pure r
-    | none => let r ← ex nf; cache.set (some r); pure r
   match Pol.desugar f with
   | .error e => pure (.error e)
   | .ok φ =>
-    let psg : EnfflashVerified.Sig := { events := Pol.sigEvents sg, text := text }
-    match ← Pol.compileToWith ex' pyo fs psg φ with
-    | .error e => pure (.error e)
-    | .ok (p, t) =>
-      match Pol.resugar φ with
-      | .error e => pure (.error e)
-      | .ok f' => match ← compileWith ex' pyo fs sg f' with
-        | .error e => pure (.error e)
-        | .ok (o, c) =>
-          -- The declarations and the labels come from this second path; this check keeps them consistent with the proved
-          -- one (`compileToWith`). Both are the same function on the same policy and the same extraction, so a refusal
-          -- here would be a bug in the compiler, not in the policy.
-          if c.program == p && c.tables == t then return .ok (o, c)
-          else return .error "the compiler gave two programs for one policy (a bug of the compiler)"
+    -- One compilation: the program and the tables that the tool runs are `compileToWith`'s result by definition
+    -- (`compileToWith` is `compileFullWith` without the rest), so there is nothing to compare; the declarations, the labels
+    -- and the Python come from the same run.
+    Pol.compileFullWith ex pyo fs { events := Pol.sigEvents sg, text := text } φ
 
 /-- The result of `compileExportWith polVerified` as bytes: `0` and the message in UTF-8, or `1` and the five blocks
     (tables, program and Python of `Encode`, the types of `Types`, and the rules' labels for `--label`), each after

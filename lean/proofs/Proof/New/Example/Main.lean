@@ -92,7 +92,10 @@ theorem run_tables : C.EnfflashVerified.New.Example.run_0 tables = .ok program :
 /-- For one policy, an extraction is one result. -/
 theorem const_extract (ex : NFormula → Except String TNFormula) (py : Option String) (fs : Bool) (sg : EnfflashVerified.Sig)
     (φ : MFOTL) : ∃ t, Efc.Pol.compileToWith (m := Id) ex py fs sg φ = Efc.Pol.compileToWith (m := Id) (fun _ => t) py fs sg φ := by
-  unfold Efc.Pol.compileToWith
+  suffices h : ∃ t, Efc.Pol.compileFullWith (m := Id) ex py fs sg φ = Efc.Pol.compileFullWith (m := Id) (fun _ => t) py fs sg φ by
+    obtain ⟨t, h⟩ := h
+    exact ⟨t, by unfold Efc.Pol.compileToWith; rw [h]⟩
+  unfold Efc.Pol.compileFullWith
   split
   · exact ⟨.error "", rfl⟩
   · next s f _ =>

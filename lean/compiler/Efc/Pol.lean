@@ -392,9 +392,10 @@ def sigOk (sg : Efc.Sig) : Bool := sg.all fun (k, e) => match e with
 
 /-- **What the binary runs** (`compileWith`, on `MFOTL`), with `extract` for the extraction (which is in `IO`): the
     signature's text must declare the events of `sg`; names and strings must be `small`; `φ` must pass `ok`, and be one that the parser writes (`resugar`).
-    The result is the program and the tables, in the order of the theorem's `Program`. -/
-def compileToWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m (Except String Enf.TNFormula))
-    (py : Option String) (fs : Bool) (sg : PSig) (φ : MFOTL) : m (Except String (List UInt8 × List UInt8)) :=
+    The result is all of `compileWith`'s: what the program needs besides (`Fragment.Out`: declarations, labels, Python) and
+    the compiled program. The binary calls this once; the theorem is about its program and tables (`compileToWith`). -/
+def compileFullWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m (Except String Enf.TNFormula))
+    (py : Option String) (fs : Bool) (sg : PSig) (φ : MFOTL) : m (Except String (Fragment.Out × Core.Compiled)) :=
   match (do
       let s ← parseSig sg.text
       if !sigOk s then
@@ -411,9 +412,16 @@ def compileToWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m (E
   | .ok (s, f) => do
     match ← compileWith extract py fs s f with
     | .error e => pure (.error e)
-    | .ok (_, c) =>
+    | .ok (o, c) =>
       if c.names.contains "~tp" then pure (.error "the program has a relation named ~tp")
-      else pure (.ok (c.program, c.tables))
+      else pure (.ok (o, c))
+
+/-- **The program and the tables** that `compileFullWith` gives, in the order of the theorem's `Program`. -/
+def compileToWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m (Except String Enf.TNFormula))
+    (py : Option String) (fs : Bool) (sg : PSig) (φ : MFOTL) : m (Except String (List UInt8 × List UInt8)) := do
+  match ← compileFullWith extract py fs sg φ with
+  | .error e => pure (.error e)
+  | .ok (_, c) => pure (.ok (c.program, c.tables))
 
 /-- **The compiler can give `P` for the policy `φ`**: with some result `t` of the extraction, which is not verified. -/
 def CompilesTo (py : Option String) (fs : Bool) (sg : PSig) (φ : MFOTL) (P : List UInt8 × List UInt8) : Prop :=
