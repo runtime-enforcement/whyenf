@@ -106,24 +106,35 @@ theorem const_once (ex : NFormula → Except String TNFormula) (py : Option Stri
     | error e => exact ⟨.error "", rfl⟩
     | ok p => exact ⟨ex p.2, rfl⟩
 
+theorem const_all (py : Option String) (fs : Bool) (sg : EnfflashVerified.Sig) (ex : NFormula → Except String TNFormula) :
+    ∀ φs : List MFOTL, ∃ t : ℕ → Except String TNFormula, Efc.Pol.tryAll (m := Id) (fun _ => ex) py fs sg φs =
+      Efc.Pol.tryAll (m := Id) (fun k _ => t k) py fs sg φs
+  | [] => ⟨fun _ => .error "", rfl⟩
+  | φ :: φs => by
+      obtain ⟨t, h⟩ := const_once ex py fs sg φ
+      obtain ⟨t', h'⟩ := const_all py fs sg ex φs
+      refine ⟨fun k => k.casesOn t t', ?_⟩
+      unfold Efc.Pol.tryAll
+      simp only [h, h']
+      rfl
+
 theorem const_extract (ex : NFormula → Except String TNFormula) (py : Option String) (fs : Bool) (sg : EnfflashVerified.Sig)
-    (φ : MFOTL) : ∃ t t', Efc.Pol.compileToWith (m := Id) (fun _ => ex) py fs sg φ =
-      Efc.Pol.compileToWith (m := Id) (fun second _ => if second then t' else t) py fs sg φ := by
+    (φ : MFOTL) : ∃ t : ℕ → Except String TNFormula, Efc.Pol.compileToWith (m := Id) (fun _ => ex) py fs sg φ =
+      Efc.Pol.compileToWith (m := Id) (fun k _ => t k) py fs sg φ := by
   obtain ⟨t, h⟩ := const_once ex py fs sg φ
+  obtain ⟨t', h'⟩ := const_all py fs sg ex (Efc.Pol.candidates (sg.events.map fun d => (d.event, d.causable, d.suppressable))
+    (Efc.Pol.types sg.text) (Efc.EF.startAt (sg.events.map (·.event) ++ Efc.Pol.names φ)) φ)
+  refine ⟨fun k => k.casesOn t t', ?_⟩
   unfold Efc.Pol.compileToWith Efc.Pol.compileFullWith
-  cases h2 : Efc.Pol.stronger (sg.events.map fun d => (d.event, d.causable, d.suppressable))
-      (Efc.EF.startAt (sg.events.map (·.event) ++ Efc.Pol.names φ)) φ with
-  | none => exact ⟨t, t, by simp [h, h2]⟩
-  | some ψ =>
-    obtain ⟨t', h'⟩ := const_once ex py fs sg ψ
-    exact ⟨t, t', by simp [h, h', h2]⟩
+  simp only [h, h']
+  rfl
 
 /-- **The compiler gives `program` for the policy.** -/
 theorem compiles (h : Computed) : Efc.Pol.CompilesTo none false sig policy program := by
   obtain ⟨_, he⟩ := cdg_true h
   have e : run = .ok program := by rw [run_real, ← tables_eq h he, run_tables]
-  obtain ⟨t, t', ht⟩ := const_extract pick none false sig policy
-  exact ⟨t, t', ht.symm.trans e⟩
+  obtain ⟨t, ht⟩ := const_extract pick none false sig policy
+  exact ⟨t, ht.symm.trans e⟩
 
 open Aeneas.Std in
 /-- The program and its tables, for the tool. -/

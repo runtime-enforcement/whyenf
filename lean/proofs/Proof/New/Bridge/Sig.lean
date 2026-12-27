@@ -142,29 +142,43 @@ theorem accepted_once {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {
   exact ⟨χ, s, f, ⟨⟨t, o, hc⟩, decls_eq (by simpa [bne] using h1), fun d hd => Bridge.fits (h2.1 d hd), h2.2, h3, hf, h0,
     by simpa using hn⟩, fun hσ => ⟨fun h => (Sharpen.renameLets_fv hχ) ▸ h, fun h v i => (Sharpen.renameLets_sat hχ hσ).1 (h v i)⟩⟩
 
+/-- One of the policies gave the result. -/
+theorem tryAll_some {py : Option String} {fs : Bool} {sg : Sig} : ∀ {φs : List MFOTL} {t : ℕ → Except String Efc.Enf.TNFormula} {r},
+    Efc.Pol.tryAll (m := Id) (fun k _ => t k) py fs sg φs = some r →
+    ∃ φ ∈ φs, ∃ k, Efc.Pol.compileOnceWith (m := Id) (fun _ => t k) py fs sg φ = .ok r
+  | [], _, _, h => by cases h
+  | φ :: φs, t, r, h => by
+      simp only [Efc.Pol.tryAll, Bind.bind, Pure.pure] at h
+      split at h
+      · rename_i r' h1; cases h; exact ⟨φ, List.mem_cons_self, 0, h1⟩
+      · obtain ⟨ψ, h1, k, h2⟩ := tryAll_some (t := fun k => t (k + 1)) h
+        exact ⟨ψ, List.mem_cons_of_mem _ h1, k + 1, h2⟩
+
 /-- The compiler's work is on `χ`, which is `φ`, or a stronger policy that does not read the future, with new names for some
     lets. -/
 theorem accepted {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {P : List UInt8 × List UInt8}
     (h : Efc.Pol.CompilesTo py fs sg φ P) :
     ∃ χ s f c, Accepted py fs sg χ s f c ∧ Stronger sg φ χ ∧ P = (c.program, c.tables) := by
-  obtain ⟨t, t', h0⟩ := h
+  obtain ⟨t, h0⟩ := h
   unfold Efc.Pol.compileToWith Efc.Pol.compileFullWith at h0
   have key : ∀ {ψ u o c}, Efc.Pol.compileOnceWith (m := Id) (fun _ => u) py fs sg ψ = .ok (o, c) → Stronger sg φ ψ →
       ∃ χ s f c', Accepted py fs sg χ s f c' ∧ Stronger sg φ χ ∧ (c.program, c.tables) = (c'.program, c'.tables) := fun h hw => by
     obtain ⟨χ, s, f, ha, hw'⟩ := accepted_once h
     exact ⟨χ, s, f, _, ha, fun {M _} hσ =>
       ⟨fun h => (hw (M := M) hσ).1 ((hw' (M := M) hσ).1 h), fun h => (hw (M := M) hσ).2 ((hw' (M := M) hσ).2 h)⟩, rfl⟩
-  rcases h1 : Efc.Pol.compileOnceWith (m := Id) (fun _ => t) py fs sg φ with e | ⟨o, c⟩
-  · rcases h2 : Efc.Pol.stronger (sg.events.map fun d => (d.event, d.causable, d.suppressable))
-        (Efc.EF.startAt (sg.events.map (·.event) ++ Efc.Pol.names φ)) φ with _ | ψ
-    · simp [h1, h2, Bind.bind, Pure.pure] at h0
-    · rcases h3 : Efc.Pol.compileOnceWith (m := Id) (fun _ => t') py fs sg ψ with e' | ⟨o, c⟩
-      · simp [h1, h2, h3, Bind.bind, Pure.pure] at h0
-      · simp [h1, h2, h3, Bind.bind, Pure.pure] at h0
-        cases h0
+  rcases h1 : Efc.Pol.compileOnceWith (m := Id) (fun _ => t 0) py fs sg φ with e | ⟨o, c⟩
+  · simp only [h1, Bind.bind, Pure.pure] at h0
+    split at h0
+    · cases h0
+    · rename_i r hr
+      split at hr
+      · rename_i r' h2
+        cases hr; cases h0
+        obtain ⟨ψ, hψ, k, h3⟩ := tryAll_some h2
         refine key h3 fun {M σ} hσ => ?_
-        have := Sharpen.stronger_holds (M := M) h2 (σ := σ) (by simpa [List.map_map, Function.comp_def] using hσ)
+        have := Sharpen.candidates_hold (M := M) hψ (σ := σ) (by simpa [List.map_map, Function.comp_def] using hσ)
         exact ⟨fun _ => this.1, this.2⟩
+      · cases hr
   · simp [h1, Bind.bind, Pure.pure] at h0
     cases h0
     exact key h1 fun _ => ⟨id, id⟩

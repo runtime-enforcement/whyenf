@@ -1,6 +1,6 @@
 import Efc.Export
 import trusted.Program.Compiler.Desugar
-import Efc.Lift
+import Efc.Choose
 import Efc.LetNames
 
 /-!
@@ -266,37 +266,47 @@ def compileOnceWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m 
       if c.names.contains "~tp" then pure (.error "the program has a relation named ~tp")
       else pure (.ok (o, c))
 
-/-- The policy for the second attempt: the policy without useless constants and quantifiers and with its LETs apart
-    (`prepare`), if that changes it; then one that does not read the future (`sharpen`), or else one with its quantifiers pulled out (`pull`). -/
-def stronger (can : List (String × Bool × Bool)) (n : Nat) (φ : MFOTL) : Option MFOTL :=
+/-- The policies for the further attempts, in this order. First `ψ`, the policy without useless constants and quantifiers and
+    with its LETs apart (`prepare`): one that does not read the future (`sharpen`), one with its quantifiers pulled out
+    (`pull`), and `ψ` itself; then the same for `ω`, that is `ψ` with values for the quantifiers that need them (`choose`).
+    `T`: the types of the events and functions. -/
+def candidates (can : List (String × Bool × Bool)) (T : Types) (n : Nat) (φ : MFOTL) : List MFOTL :=
   let ψ := (prepare φ).getD φ
-  ((sharpen can n ψ).or (pull ψ)).or (prepare φ)
+  let of := fun ψ => (sharpen can n ψ).toList ++ (pull ψ).toList ++ [ψ]
+  ((of ψ ++ ((choose zero can T ψ).map of).getD []).filter (· != φ)).eraseDups
 
-/-- **What the binary runs**: the policy as it is; if that is refused, the one of `stronger`, if there is one. `extract` is told whether it is the second attempt. The binary calls this once; the
-    theorem is about its program and tables (`compileToWith`). -/
-def compileFullWith {m : Type → Type} [Monad m] (extract : Bool → Enf.NFormula → m (Except String Enf.TNFormula))
+/-- The first of the policies that compiles. The extraction is told the number of the attempt. -/
+def tryAll {m : Type → Type} [Monad m] (extract : Nat → Enf.NFormula → m (Except String Enf.TNFormula))
+    (py : Option String) (fs : Bool) (sg : PSig) : List MFOTL → m (Option (Fragment.Out × Core.Compiled))
+  | [] => pure none
+  | φ :: φs => do
+    match ← compileOnceWith (extract 0) py fs sg φ with
+    | .ok r => pure (some r)
+    | .error _ => tryAll (fun k => extract (k + 1)) py fs sg φs
+
+/-- **What the binary runs**: the policy as it is; if that is refused, the first of `candidates` that is not. `extract` is told
+    the number of the attempt. The binary calls this once; the theorem is about its program and tables (`compileToWith`). -/
+def compileFullWith {m : Type → Type} [Monad m] (extract : Nat → Enf.NFormula → m (Except String Enf.TNFormula))
     (py : Option String) (fs : Bool) (sg : PSig) (φ : MFOTL) : m (Except String (Fragment.Out × Core.Compiled)) := do
-  match ← compileOnceWith (extract false) py fs sg φ with
+  match ← compileOnceWith (extract 0) py fs sg φ with
   | .ok r => pure (.ok r)
   | .error e =>
     let can := sg.events.map fun d => (d.event, d.causable, d.suppressable)
-    match stronger can (EF.startAt (sg.events.map (·.event) ++ names φ)) φ with
-    | none => pure (.error (e ++ whyNot can φ))
-    | some φ' =>
-      match ← compileOnceWith (extract true) py fs sg φ' with
-      | .ok r => pure (.ok r)
-      | .error _ => pure (.error e)
+    let φs := candidates can (types sg.text) (EF.startAt (sg.events.map (·.event) ++ names φ)) φ
+    match ← tryAll (fun k => extract (k + 1)) py fs sg φs with
+    | some r => pure (.ok r)
+    | none => pure (.error (if φs.isEmpty then e ++ whyNot can φ else e))
 
 /-- **The program and the tables** that `compileFullWith` gives, in the order of the theorem's `Program`. -/
-def compileToWith {m : Type → Type} [Monad m] (extract : Bool → Enf.NFormula → m (Except String Enf.TNFormula))
+def compileToWith {m : Type → Type} [Monad m] (extract : Nat → Enf.NFormula → m (Except String Enf.TNFormula))
     (py : Option String) (fs : Bool) (sg : PSig) (φ : MFOTL) : m (Except String (List UInt8 × List UInt8)) := do
   match ← compileFullWith extract py fs sg φ with
   | .error e => pure (.error e)
   | .ok (_, c) => pure (.ok (c.program, c.tables))
 
-/-- **The compiler can give `P` for the policy `φ`**: with some results `t` and `t'` of the
-    extraction, one for each attempt, which is not verified. -/
+/-- **The compiler can give `P` for the policy `φ`**: with some result `t k` of the
+    extraction for each attempt `k`, which is not verified. -/
 def CompilesTo (py : Option String) (fs : Bool) (sg : PSig) (φ : MFOTL) (P : List UInt8 × List UInt8) : Prop :=
-  ∃ t t' : Except String Enf.TNFormula, compileToWith (m := Id) (fun second _ => if second then t' else t) py fs sg φ = .ok P
+  ∃ t : Nat → Except String Enf.TNFormula, compileToWith (m := Id) (fun k _ => t k) py fs sg φ = .ok P
 
 end Efc.Pol
