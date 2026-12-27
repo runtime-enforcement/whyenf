@@ -4,11 +4,13 @@
 -/
 import Proof.Named.EfStore
 
-namespace EnfflashVerified.Named.EfProof
-open Paper Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore LoadProof
+namespace EnfflashVerified.Gen.Ef.EfProof
+open Paper Named Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore LoadProof
 open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
 
-variable {M : Meaning} {S : Sem V} {A : EFNames V} {sf : Load.St}
+variable {V : Type} [Vals V]
+
+variable {M : Meaning V} {S : Sem V} {A : EFNames V} {sf : Load.St}
 variable {T : Type} {Ev : String → Prop} {items : List SrcItem} {s0 : Load.St} {l : Efc.Core.Loaded}
   {table : ℕ → table.Table V T} {prog : engine.Program V} {kinds : List (eval.Relation V T)}
   {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
@@ -19,13 +21,13 @@ theorem rel_map {α β γ δ : Type*} {Rl : α → β → Prop} {Rl' : γ → δ
   | none => exact .none
   | some h => exact .some (hf _ _ h)
 
-theorem valid_holds {R : Rels} {v : Vl M} {φ : FE} : HoldsFrom R v φ ↔ ∀ u : Vl M, (∀ x d, v x = some d → u x = some d) →
+theorem valid_holds {R : Rels V} {v : Vl M} {φ : FE} : HoldsFrom R v φ ↔ ∀ u : Vl M, (∀ x d, v x = some d → u x = some d) →
     {x | (u x).isSome} = {x | (v x).isSome} ∪ filterVars M φ → holds R u φ := by
   have : filterVars M φ = {x | x ∈ feVars φ} := by ext x; exact mem_filterVars x φ
   rw [this]; rfl
 
 /-- The rows of the tables at `τ`, as `validate` reads them. -/
-def tabRels (items : List SrcItem) (Ts : Named.Tables) (τ : ℕ) : Rels :=
+def tabRels (items : List SrcItem) (Ts : Ef.Tables V) (τ : ℕ) : (Rels V) :=
   fun p => {r | ∃ cols w a c, SrcItem.table false p cols w a c ∈ items ∧ r ∈ active (Ts p) τ w}
 
 section
@@ -97,7 +99,7 @@ theorem Made.fixed_none {n : String} (hn : Known Ev items n) {p : ℕ} (hp : sf.
       obtain ⟨_, _, _, _, rfl⟩ := h3; rfl
 
 theorem Made.fixed_cmp {op : Efc.EF.Cmp} {p : ℕ} (hc : CmpIs sf op p) (a b : V) :
-    [a, b] ∈ (readback S l prog kinds ws tpv).fixed (A.cmp op) ↔ M.fn (opFn op) [a, b] = .int 1 := by
+    [a, b] ∈ (readback S l prog kinds ws tpv).fixed (A.cmp op) ↔ M.fn (opFn op) [a, b] = Vals.of (.int 1) := by
   have hv := (u32_some (H.nums.agree.cmp op p hc)).1
   unfold readback; dsimp only
   rw [hv]
@@ -128,7 +130,7 @@ theorem Made.table_back {lb : Option Paper.Label} {q : U32} {cols : List (Paper.
   · first | cases hi | simp at hi
 
 /-- **What `validate` reads is the same.** -/
-theorem Made.tables_rel {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv) {Ts : Named.Tables} {Te : Paper.Tables S.voc}
+theorem Made.tables_rel {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv) {Ts : Ef.Tables V} {Te : Paper.Tables S.voc}
     (hT : TablesIs S A items Ts Te) (τ : ℕ) :
     RelsN M S A sf sf.orders (Known Ev items) (tabRels items Ts τ) (Ext.tablesAt X Te τ) := by
   have hO : Ord.Ordered X.prog.defs := by subst hX; exact H.ordered
@@ -173,19 +175,19 @@ theorem Made.tables_rel {X : Ext.XProgram S.voc} (hX : X = readback S l prog kin
     exact H.not_check (.inr (mem_name h3 rfl)) h4 f hf
 
 /-- The state by names and by numbers. -/
-structure StateIsN (M : Meaning) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
+structure StateIsN (M : Meaning V) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
     (X : Ext.XProgram S.voc) (s : EState M) (e : Ext.XState S.voc) : Prop where
   tables : TablesIs S A items s.1 e.T
   duties : DutiesIs M S A Ev items sf X s.2 e.Ω
 
 /-- The same obligations, all due at one time. -/
-structure ReqIs (M : Meaning) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
-    (O : Set (Named.Duty M)) (Oe : Set (Ext.Duty S.voc)) : Prop where
+structure ReqIs (M : Meaning V) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
+    (O : Set (Ef.Duty M)) (Oe : Set (Ext.Duty S.voc)) : Prop where
   fwd : ∀ o ∈ O, EvN Ev sf o.event.1 ∧ ∃ e ∈ Oe, e.event = num S A o.event ∧ e.sign = signOf o.cause
   bwd : ∀ e ∈ Oe, ∃ o ∈ O, EvN Ev sf o.event.1 ∧ e.event = num S A o.event ∧ e.sign = signOf o.cause
 
 omit H in
-theorem ReqIs.union {O O' : Set (Named.Duty M)} {Oe Oe' : Set (Ext.Duty S.voc)} (h : ReqIs M S A Ev items sf O Oe)
+theorem ReqIs.union {O O' : Set (Ef.Duty M)} {Oe Oe' : Set (Ext.Duty S.voc)} (h : ReqIs M S A Ev items sf O Oe)
     (h' : ReqIs M S A Ev items sf O' Oe') : ReqIs M S A Ev items sf (O ∪ O') (Oe ∪ Oe') := by
   constructor
   · rintro o (ho | ho)
@@ -196,7 +198,7 @@ theorem ReqIs.union {O O' : Set (Named.Duty M)} {Oe Oe' : Set (Ext.Duty S.voc)} 
     · obtain ⟨o, ho, b⟩ := h'.bwd e he; exact ⟨o, .inr ho, b⟩
 
 omit H in
-theorem ReqIs.empty {O : Set (Named.Duty M)} {Oe : Set (Ext.Duty S.voc)} (h : ReqIs M S A Ev items sf O Oe) : O = ∅ ↔ Oe = ∅ := by
+theorem ReqIs.empty {O : Set (Ef.Duty M)} {Oe : Set (Ext.Duty S.voc)} (h : ReqIs M S A Ev items sf O Oe) : O = ∅ ↔ Oe = ∅ := by
   constructor
   · intro h1; refine Set.eq_empty_of_forall_notMem fun e he => ?_
     obtain ⟨o, ho, -⟩ := h.bwd e he; rw [h1] at ho; exact ho
@@ -206,7 +208,7 @@ theorem ReqIs.empty {O : Set (Named.Duty M)} {Oe : Set (Ext.Duty S.voc)} (h : Re
 /-- **The obligations that are due and valid are the same.** -/
 theorem Made.valid_rel {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv) {s : EState M} {e : Ext.XState S.voc}
     (h : StateIsN M S A Ev items sf X s e) (τ : ℕ) (k : ℕ ⊕ ℕ) :
-    ReqIs M S A Ev items sf (Named.valid M items s τ k) (Ext.required X e τ (dueOf k)) := by
+    ReqIs M S A Ev items sf (Ef.valid M items s τ k) (Ext.required X e τ (dueOf k)) := by
   have hR := H.tables_rel hX h.tables τ
   constructor
   · rintro o ⟨ho, hk, hv⟩
@@ -236,19 +238,19 @@ theorem signOf_plus {b : Bool} : signOf b = .plus ↔ b = true := by cases b <;>
 theorem signOf_minus {b : Bool} : signOf b = .minus ↔ b = false := by cases b <;> simp [signOf]
 
 /-- The result of a time-point by names and by numbers. -/
-structure OutIs (M : Meaning) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
-    (X : Ext.XProgram S.voc) (a : EState M × Set Fact × Set Fact) (b : Ext.XState S.voc × Set (REv S.voc) × Set (REv S.voc)) : Prop where
+structure OutIs (M : Meaning V) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
+    (X : Ext.XProgram S.voc) (a : EState M × Set (Fact V) × Set (Fact V)) (b : Ext.XState S.voc × Set (REv S.voc) × Set (REv S.voc)) : Prop where
   state : StateIsN M S A Ev items sf X a.1 b.1
   caused : FactsIs S A Ev sf a.2.1 b.2.1
   suppressed : FactsIs S A Ev sf a.2.2 b.2.2
 
 /-- **`Saturate` does the same by names and by numbers.** -/
 theorem Made.saturate_rel {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv)
-    (hS : List.Forall₂ (SecIn M S A Ev items sf X) (Named.sections items) X.prog.sections) {last : Bool} {n τ : ℕ}
-    {s : EState M} {e : Ext.XState S.voc} (h : StateIsN M S A Ev items sf X s e) {D : Set Fact} {De : Set (REv S.voc)}
-    (hD : EventsIs M S A Ev sf (D ∪ {("_tp", [.int n])}) De) {O : Set (Named.Duty M)} {Oe : Set (Ext.Duty S.voc)}
+    (hS : List.Forall₂ (SecIn M S A Ev items sf X) (Ef.sections items) X.prog.sections) {last : Bool} {n τ : ℕ}
+    {s : EState M} {e : Ext.XState S.voc} (h : StateIsN M S A Ev items sf X s e) {D : Set (Fact V)} {De : Set (REv S.voc)}
+    (hD : EventsIs M S A Ev sf (D ∪ {("_tp", [Vals.of (.int n)])}) De) {O : Set (Ef.Duty M)} {Oe : Set (Ext.Duty S.voc)}
     (hO : ReqIs M S A Ev items sf O Oe) :
-    Option.Rel (OutIs M S A Ev items sf X) (Named.saturate M items last s n τ D O) (Ext.Saturate X last n e.T e.Ω τ De Oe) := by
+    Option.Rel (OutIs M S A Ev items sf X) (Ef.saturate M items last s n τ D O) (Ext.Saturate X last n e.T e.Ω τ De Oe) := by
   have hfacts : ∀ (b : Bool) (sg : Sign), signOf b = sg →
       FactsIs S A Ev sf {f | ∃ o ∈ O, o.cause = b ∧ o.event = f} {f | ∃ o ∈ Oe, o.sign = sg ∧ o.event = f} := by
     intro b sg hb
@@ -273,39 +275,39 @@ theorem Made.saturate_rel {X : Ext.XProgram S.voc} (hX : X = readback S l prog k
 
 /-- **`μ` is the same by names and by numbers.** -/
 theorem Made.mu_rel {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv)
-    (hS : List.Forall₂ (SecIn M S A Ev items sf X) (Named.sections items) X.prog.sections) {n τ : ℕ}
-    {s : EState M} {e : Ext.XState S.voc} (h : StateIsN M S A Ev items sf X s e) {D : Set Fact} {De : Set (REv S.voc)}
-    (hD : EventsIs M S A Ev sf (D ∪ {("_tp", [.int n])}) De) :
-    Option.Rel (OutIs M S A Ev items sf X) (Named.mu M items s n τ D) (Ext.mu X e n τ De) :=
+    (hS : List.Forall₂ (SecIn M S A Ev items sf X) (Ef.sections items) X.prog.sections) {n τ : ℕ}
+    {s : EState M} {e : Ext.XState S.voc} (h : StateIsN M S A Ev items sf X s e) {D : Set (Fact V)} {De : Set (REv S.voc)}
+    (hD : EventsIs M S A Ev sf (D ∪ {("_tp", [Vals.of (.int n)])}) De) :
+    Option.Rel (OutIs M S A Ev items sf X) (Ef.mu M items s n τ D) (Ext.mu X e n τ De) :=
   H.saturate_rel hX hS h hD (H.valid_rel hX h τ (.inr n))
 
 /-- What `ν` gives, by names and by numbers. -/
-def NuIs (M : Meaning) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
-    (X : Ext.XProgram S.voc) (a : EState M × Option (Set Fact)) (b : Ext.XState S.voc × Option (Set (REv S.voc) × Set (REv S.voc))) : Prop :=
+def NuIs (M : Meaning V) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
+    (X : Ext.XProgram S.voc) (a : EState M × Option (Set (Fact V))) (b : Ext.XState S.voc × Option (Set (REv S.voc) × Set (REv S.voc))) : Prop :=
   StateIsN M S A Ev items sf X a.1 b.1 ∧ Option.Rel (fun C Ce => FactsIs S A Ev sf C Ce.1) a.2 b.2
 
 /-- **`ν` is the same by names and by numbers.** -/
 theorem Made.nu_rel {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv)
-    (hS : List.Forall₂ (SecIn M S A Ev items sf X) (Named.sections items) X.prog.sections) {n τ : ℕ}
+    (hS : List.Forall₂ (SecIn M S A Ev items sf X) (Ef.sections items) X.prog.sections) {n τ : ℕ}
     {s : EState M} {e : Ext.XState S.voc} (h : StateIsN M S A Ev items sf X s e) {De : Set (REv S.voc)}
-    (hD : EventsIs M S A Ev sf (∅ ∪ {("_tp", [.int n])}) De) :
-    Option.Rel (NuIs M S A Ev items sf X) (Named.nu M items s n τ) (Ext.nu X e n τ De) := by
+    (hD : EventsIs M S A Ev sf (∅ ∪ {("_tp", [Vals.of (.int n)])}) De) :
+    Option.Rel (NuIs M S A Ev items sf X) (Ef.nu M items s n τ) (Ext.nu X e n τ De) := by
   classical
   have hO := (H.valid_rel hX h τ (.inl τ)).union (H.valid_rel hX h τ (.inr n))
   have hn := H.next_valid hX h τ n
-  have hcond : (Named.valid M items s τ (.inl τ) ∪ Named.valid M items s τ (.inr n) = ∅) ↔
+  have hcond : (Ef.valid M items s τ (.inl τ) ∪ Ef.valid M items s τ (.inr n) = ∅) ↔
       (Ext.required X e τ (.ts, τ) = ∅ ∧ {o | (o, (DKind.tp, n)) ∈ e.Ω} = ∅) := by
     rw [hO.empty, Set.union_empty_iff, ← hn]; rfl
-  unfold Named.nu Ext.nu
+  unfold Ef.nu Ext.nu
   dsimp only
-  by_cases hc : Named.valid M items s τ (.inl τ) ∪ Named.valid M items s τ (.inr n) = ∅
+  by_cases hc : Ef.valid M items s τ (.inl τ) ∪ Ef.valid M items s τ (.inr n) = ∅
   · rw [if_pos hc, if_pos (hcond.1 hc)]
     exact .some ⟨h, .none⟩
   · rw [if_neg hc, if_neg fun h' => hc (hcond.2 h')]
     have hs := H.saturate_rel (last := true) (τ := τ) hX hS h hD hO
     revert hs
     show Option.Rel _ _ (Ext.Saturate X true n e.T e.Ω τ De (Ext.required X e τ (.ts, τ) ∪ Ext.required X e τ (.tp, n))) → _
-    generalize Named.saturate M items true s n τ ∅ _ = o
+    generalize Ef.saturate M items true s n τ ∅ _ = o
     generalize Ext.Saturate X true n e.T e.Ω τ De _ = o'
     intro hs
     cases hs with
@@ -314,4 +316,4 @@ theorem Made.nu_rel {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds w
 
 end
 
-end EnfflashVerified.Named.EfProof
+end EnfflashVerified.Gen.Ef.EfProof

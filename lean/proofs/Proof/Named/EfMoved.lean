@@ -5,11 +5,13 @@
 import Proof.Named.EfExpand
 import Proof.Compiler.Load
 
-namespace EnfflashVerified.Named.EfProof
-open Paper Efc.EF.Src Efc.EfLoad
+namespace EnfflashVerified.Gen.Ef.EfProof
+open Paper Named Efc.EF.Src Efc.EfLoad
 open Efc (Load.guardVars Load.guardFilterVariables Load.moveStep Load.movedOf)
 
-variable {M : Meaning}
+variable {V : Type} [Vals V]
+
+variable {M : Meaning V}
 
 /-! ### On the syntax of the file -/
 
@@ -165,7 +167,7 @@ theorem guard_ec (params : List String) (c : EClause) : Efc.Load.guardFilterVari
 /-! ### What it means -/
 
 section
-variable {R : Rels} {X : Set String} {params : List String}
+variable {R : Rels V} {X : Set String} {params : List String}
 
 theorem meets_snoc {ks : List (List GP)} {g : GP} (hg : ∀ x ∈ gpVars g, x ∈ X) (v : Vl M) :
     Meets R X (ks.map (· ++ [g])) v ↔ Meets R X ks v ∧ atomHolds R v g := by
@@ -314,4 +316,4 @@ theorem moveAll_meets {c : EClause}
 
 end
 
-end EnfflashVerified.Named.EfProof
+end EnfflashVerified.Gen.Ef.EfProof

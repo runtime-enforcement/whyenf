@@ -2,10 +2,12 @@
   **The two signatures of a file**: `sig` of the loader has the events `tp`, `ts` and `tick` besides those of `sigOf`, and says
   the same of all that the theorem mentions.
 -/
-import trusted.RunsEF
+import Spec.EF
 
-namespace EnfflashVerified.Named.EfProof
-open Paper Efc Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core
+namespace EnfflashVerified.Gen.Ef.EfProof
+open Paper Named Efc Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core
+
+variable {V : Type} [Vals V]
 
 /-- The events that `sig` adds. -/
 def builtins3 : Sig :=
@@ -58,7 +60,7 @@ theorem isEvent_sig (s : Source) (n : String) (k : ℕ) : IsEvent (sig s) n k �
       exact absurd (by rcases h with h | h | h <;> simp [h]) h3
   · rintro ⟨p, hp, h⟩; exact ⟨p, find_of hp, h⟩
 
-theorem allowed_sig (M : Meaning) (E : Finset (String × ℕ)) (s : Source) {ok : Enftype → Bool} (hok : ok Enftype.obs = false) :
+theorem allowed_sig (M : Meaning V) (E : Finset (String × ℕ)) (s : Source) {ok : Enftype → Bool} (hok : ok Enftype.obs = false) :
     allowed M E (sig s) ok = allowed M E (sigOf s) ok := by
   ext e
   constructor
@@ -68,16 +70,16 @@ theorem allowed_sig (M : Meaning) (E : Finset (String × ℕ)) (s : Source) {ok 
     · cases h1; rw [h2, hok] at h; cases h
   · rintro ⟨p, hp, h⟩; exact ⟨p, find_of hp, h⟩
 
-theorem ok_sig {M : Meaning} {s : Source} (h : M.Ok (sigOf s)) : M.Ok (sig s) := by
+theorem ok_sig {M : Meaning V} {s : Source} (h : M.Ok (sigOf s)) : M.Ok (sig s) := by
   have hf : ∀ {g fn}, (sig s).find? g = some (.func fn) → (sigOf s).find? g = some (.func fn) := fun hg => by
     rcases find_back hg with h1 | ⟨-, q, h1, -⟩
     · exact h1
     · cases h1
   obtain ⟨le, h1, h2, h3⟩ := h.strict
-  exact ⟨fun g fn hg => h.arity g fn (hf hg), h.eq, h.geq, le, h1, h2, fun g fn hg => h3 g fn (hf hg)⟩
+  exact ⟨fun g fn hg => h.arity g fn (hf hg), h.eq, le, h1, h2, fun g fn hg => h3 g fn (hf hg)⟩
 
 /-- An event that rules may cause or suppress has none of the program's own names, and is not `tp`, `ts` or `tick`. -/
-theorem allowed_name {M : Meaning} {E : Finset (String × ℕ)} {s : Source} {ok : Enftype → Bool} {e : (voc M E).ℰ}
+theorem allowed_name {M : Meaning V} {E : Finset (String × ℕ)} {s : Source} {ok : Enftype → Bool} {e : (voc M E).ℰ}
     (h : e ∈ allowed M E (sigOf s) ok) : hidden e.1.1 = false ∧ e.1.1 ∈ s.events.map (·.1) := by
   obtain ⟨p, hp, -⟩ := h
   unfold Sig.find? at hp
@@ -93,25 +95,27 @@ theorem allowed_name {M : Meaning} {E : Finset (String × ℕ)} {s : Source} {ok
   exact ⟨by simpa using h4, List.mem_map.2 ⟨_, h3, rfl⟩⟩
 
 section
-variable {M : Meaning} {E : Finset (String × ℕ)} {s : Source} {c : Efc.Core.Compiled} {inp : ℕ → Entry}
+variable {M : Meaning V} {E : Finset (String × ℕ)} {s : Source} {c : Efc.Core.Compiled} {inp : ℕ → Entry V}
 
 theorem dbAt_sig (n : ℕ) : dbAt M E (sig s) inp n = dbAt M E (sigOf s) inp n := by
   ext ev; exact and_congr_left fun _ => isEvent_sig s _ _
 
-theorem wrong_sig (e : Entry) : e.wrong (sig s) c ↔ e.wrong (sigOf s) c := by
+theorem wrong_sig (e : Entry V) : e.wrong (sig s) c ↔ e.wrong (sigOf s) c := by
   unfold Entry.wrong; simp only [isEvent_sig]
 
-theorem points_sig (outs : List (ℕ × enforcer.Out Row)) : points M E (sig s) c inp outs = points M E (sigOf s) c inp outs := by
+theorem points_sig (outs : List (ℕ × enforcer.Out (Row V))) : points M E (sig s) c inp outs = points M E (sigOf s) c inp outs := by
   unfold points; simp only [dbAt_sig]
 
-theorem correct_sig {σ' : Trace (voc M E).toSignature} {d : Tool} (h : Correct M E (sig s) c inp σ' d) :
+theorem correct_sig {σ' : Trace (voc M E).toSignature} {d : Tool V} (h : Correct M E (sig s) c inp σ' d) :
     Correct M E (sigOf s) c inp σ' d := by
   refine ⟨?_, ?_, h.complete, h.inOrder, fun m hm hw => h.right m hm ((wrong_sig _).2 hw)⟩
   · rw [← points_sig]; exact h.output
   · have := h.allowed
     unfold Causable Suppressable at this ⊢
-    rwa [allowed_sig M E s rfl, allowed_sig M E s rfl] at this
+    rw [allowed_sig M E s rfl, allowed_sig M E s rfl] at this
+    have hx : ∀ e, e ∈ Exact M E (sig s) → e ∈ Exact M E (sigOf s) := fun e he p hp => he p (find_of hp)
+    exact fun x h => ⟨fun y hy => ((this x h).1 y hy).imp fun _ h => ⟨h.1, h.2.1, hx _ h.2.2⟩, fun y hy => ((this x h).2 y hy).imp fun _ h => ⟨h.1, h.2.1, hx _ h.2.2⟩⟩
 
 end
 
-end EnfflashVerified.Named.EfProof
+end EnfflashVerified.Gen.Ef.EfProof

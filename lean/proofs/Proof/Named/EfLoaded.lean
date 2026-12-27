@@ -10,9 +10,11 @@ import Proof.Compiler.LoadRules
 import Proof.Compiler.NamesM
 import Proof.Cover
 
-namespace EnfflashVerified.Named.EfProof
-open Paper Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore LoadProof
+namespace EnfflashVerified.Gen.Ef.EfProof
+open Paper Named Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore LoadProof
 open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
+
+variable {V : Type} [Vals V]
 
 /-! ### The checks -/
 
@@ -195,18 +197,21 @@ theorem defOf_num {s0 sf : Load.St} {it : Efc.EF.Item} {df : Efc.Core.Def} (h : 
 /-! ### Meanings -/
 
 /-- The meaning of the numbers of `l`. -/
-noncomputable def efSem (M : Meaning) (sg : Efc.Sig) (l : Efc.Core.Loaded) : Sem V where
+noncomputable def efSem (M : Meaning V) (sg : Efc.Sig) (l : Efc.Core.Loaded) : Sem V where
   ι p := (Efc.Check.width l.rels p.val).getD 0
   ιF f := ((l.calls[f.val]?).bind (Efc.Arity.sigArity sg)).getD 0
   fhat f a := M.fn (l.calls.getD f.val "") (List.ofFn a)
   ι' k := opArity l l.operators[k.val]?
-  ωhat k := opMeaning l (Gen.OnLoaded.interpOf M.gen l) l.operators[k.val]?
-  test f := {ds | ∃ op, l.tests[f.val]? = some op ∧ ∃ x y, ds = [x, y] ∧ M.fn (opFn op) [x, y] = .int 1}
+  ωhat k := opMeaning l (Gen.OnLoaded.interpOf M l) l.operators[k.val]?
+  test f := {ds | ∃ op, l.tests[f.val]? = some op ∧ ∃ x y, ds = [x, y] ∧ M.fn (opFn op) [x, y] = Vals.of (.int 1)}
+  fdom f := f.val < l.calls.length
+  tdom f := f.val < l.tests.length
+  odom f := f.val < l.operators.length
 
 /-- The numbers of the names. -/
 noncomputable def efNames (sf : Load.St) : EFNames V := mkNames sf (fun _ => sf.names.size) []
 
-theorem sigArity_ok {M : Meaning} {sg : Efc.Sig} (hM : M.Ok sg) {f : String} {a : ℕ} (h : Efc.Arity.sigArity sg f = some a) :
+theorem sigArity_ok {M : Meaning V} {sg : Efc.Sig} (hM : M.Ok sg) {f : String} {a : ℕ} (h : Efc.Arity.sigArity sg f = some a) :
     M.arity f = a := by
   unfold Efc.Arity.sigArity at h
   split at h
@@ -228,7 +233,7 @@ theorem lookup_fun {α β : Type} [BEq α] [LawfulBEq α] : ∀ {L : List (α ×
       · exact h
 
 section
-variable {M : Meaning} {s : Source} {l : Efc.Core.Loaded}
+variable {M : Meaning V} {s : Source} {l : Efc.Core.Loaded}
 
 theorem lift_length {S : Sem V} : ∀ {ts : List Efc.Core.Term} {ets : eval.Terms V}, liftTerms ts = some ets →
     (Terms.abs S ets).length = ts.length
@@ -272,9 +277,16 @@ theorem fns_parts (h : fnsOk s l = true) : Efc.Sizes.callsOk (sig s) l = true �
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, beq_iff_eq] at this
   exact this
 
-theorem efAgg (h : fnsOk s l = true) : AggArity (efSem M (sig s) l) l := by
+theorem efAgg (h : fnsOk s l = true) (hN : Efc.RunCheck.callNumsOk l = true ∧ Efc.RunCheck.checksOk l = true) : AggArity (efSem M (sig s) l) l := by
   obtain ⟨-, h1, h2⟩ := fns_parts h
-  refine ⟨?_, ?_, ⟨fun _ _ _ _ _ _ => trivial, fun _ _ _ _ _ => trivial, fun _ _ _ _ _ _ _ _ _ => trivial⟩⟩
+  refine ⟨?_, ?_, ⟨fun t ht q hq f hf => ?_, fun p k hk f hf => ?_, fun p k args groups vars c hd f hf => ?_⟩⟩
+  rotate_left 2
+  · have := decide_eq_true_iff.1 (List.all_eq_true.1 (List.all_eq_true.1 hN.1 t ht) q hq)
+    rw [← (u32_some hf).1] at this; exact this
+  · have := decide_eq_true_iff.1 (List.all_eq_true.1 hN.2 _ (List.mem_of_getElem? hk))
+    rw [← (u32_some hf).1] at this; exact this
+  · have := (h1 p k args groups vars c hd).1
+    rw [← (u32_some hf).1] at this; exact this
   · intro p f args groups vars c hd f' hf'
     obtain ⟨hlt, -⟩ := h1 p f args groups vars c hd
     show opArity l l.operators[f'.val]? = _
@@ -290,4 +302,4 @@ theorem efAgg (h : fnsOk s l = true) : AggArity (efSem M (sig s) l) l := by
 
 end
 
-end EnfflashVerified.Named.EfProof
+end EnfflashVerified.Gen.Ef.EfProof

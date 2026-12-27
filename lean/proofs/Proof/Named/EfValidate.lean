@@ -6,12 +6,14 @@
 import Proof.Named.EfClause
 import Proof.Compiler.LoadProg
 
-namespace EnfflashVerified.Named.EfProof
-open Paper Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
+namespace EnfflashVerified.Gen.Ef.EfProof
+open Paper Named Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
 open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
 
-variable {M : Meaning} {S : Sem V} {A : EFNames V} {sf : Load.St}
-variable {ord : Efc.AMap (List ℕ)} {Rd : String → Prop} {R : Rels} {Re : Interpretation S.voc}
+variable {V : Type} [Vals V]
+
+variable {M : Meaning V} {S : Sem V} {A : EFNames V} {sf : Load.St}
+variable {ord : Efc.AMap (List ℕ)} {Rd : String → Prop} {R : Rels V} {Re : Interpretation S.voc}
 
 /-- A filter without guards, from the valuation `E`, if `E` has those of its variables that are in `env`. -/
 theorem filter_from (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {f : FE} {env : List String}
@@ -184,7 +186,7 @@ theorem ext_dom (v : Vl M) (X : Set String) : ∃ u : Vl M, Ext v u ∧ {x | (u 
     · by_cases hx : x ∈ X <;> simp [h, hx]
 
 /-- `validate` holds from the valuation `v`: for all values of its variables that `v` does not have. -/
-def HoldsFrom (R : Rels) (v : Vl M) (φ : FE) : Prop :=
+def HoldsFrom (R : Rels V) (v : Vl M) (φ : FE) : Prop :=
   ∀ u : Vl M, Ext v u → {x | (u x).isSome} = {x | (v x).isSome} ∪ {x | x ∈ feVars φ} → holds R u φ
 
 theorem holdsFrom_and {v : Vl M} {a b : FE} : HoldsFrom R v (.and a b) ↔ HoldsFrom R v a ∧ HoldsFrom R v b := by
@@ -282,4 +284,4 @@ theorem excuses_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {env 
   | .cmp .., s, t, cs, cls, h, _, _, _, _, _, _ | .or .., s, t, cs, cls, h, _, _, _, _, _, _ => by
     simp only [fe, Efc.Load.excuses] at h; exact (runs_throw h).elim
 
-end EnfflashVerified.Named.EfProof
+end EnfflashVerified.Gen.Ef.EfProof

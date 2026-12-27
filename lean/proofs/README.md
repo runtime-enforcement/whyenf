@@ -1538,3 +1538,9 @@ with a fresh variable equal to the term).
   for the compiler's values these definitions are those of `../trusted`; so `enforces` (`Tool/Final.lean`),
   `enforces_traces` (`Tool/Traces.lean`) and `runsEF` (`EfFinal.lean`) follow. `Named/FromTexts.lean`, which proved the
   statement of 25 Dec 2026 from the present one, is gone; nothing used it.
+- **`.ef` files, with the values of the Rust library** (Hector). `Spec/EF.lean` has the definitions of `../trusted/EF.lean` and
+  `../trusted/RunsEF.lean` for any type of values (namespace `Gen.Ef`), and the files `Named/Ef*.lean` prove `RunsEF V`
+  (`Named/EfGen.lean`). `Named/EfFinal.lean` shows that for the compiler's values these are the definitions of `../trusted`, which
+  gives `runsEF`. For the values of the Rust library, `New/EfFeed.lean` gives what holds of `Tool.start`, `restart` and `Tool.feed`,
+  which the driver calls: `ef_output` (the output is that of Algorithm 1) and `ef_keepsRunning` (the tool does not stop without a
+  reason). `Named/EfCalls.lean`: the loader gives numbers only to functions and comparisons that it puts into its tables.

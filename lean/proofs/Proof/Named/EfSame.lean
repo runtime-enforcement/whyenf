@@ -3,15 +3,17 @@
 -/
 import Proof.Named.EfInterp
 
-namespace EnfflashVerified.Named.EfProof
-open Paper Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore LoadProof
+namespace EnfflashVerified.Gen.Ef.EfProof
+open Paper Named Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore LoadProof
 open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
 
-variable {M : Meaning} {S : Sem V} {A : EFNames V} {sf : Load.St}
+variable {V : Type} [Vals V]
+
+variable {M : Meaning V} {S : Sem V} {A : EFNames V} {sf : Load.St}
 variable {T : Type} {Ev : String → Prop} {items : List SrcItem} {s0 : Load.St} {l : Efc.Core.Loaded}
   {table : ℕ → table.Table V T} {prog : engine.Program V} {kinds : List (eval.Relation V T)}
   {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
-variable {R : Rels} {Re : Interpretation S.voc} {Rd : String → Prop}
+variable {R : Rels V} {Re : Interpretation S.voc} {Rd : String → Prop}
 
 theorem names_inj : ∀ {ds : List SrcItem}, (ds.filterMap nameOf).Nodup → ∀ {d d' : SrcItem} {p : String}, d ∈ ds → d' ∈ ds →
     nameOf d = some p → nameOf d' = some p → d = d'
@@ -59,7 +61,7 @@ theorem xeval_table (q : U32) (cols : List (Paper.Col S.voc)) (w : ℕ × ℕ∞
 
 /-- The filter lets after a definition whose rows are those of its clause. -/
 theorem lets_next {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr : LetsRd Rd lets) {d : SrcItem}
-    (hrd : ∀ n ∈ (clausesOf d).flatMap reads, Rd n) {Ts : Named.Tables} {τ : ℕ}
+    (hrd : ∀ n ∈ (clausesOf d).flatMap reads, Rd n) {Ts : Ef.Tables V} {τ : ℕ}
     (hX : ∀ p X, eval M R Ts τ d = some (p, X) → R p = X) :
     LetsOk M R (nextLets lets d) ∧ LetsRd Rd (nextLets lets d) := by
   unfold nextLets
@@ -68,7 +70,7 @@ theorem lets_next {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr : L
     cases fl with
     | false => exact ⟨hL, hLr⟩
     | true =>
-      have hrows : R p = Named.rows M R cols c true := hX p _ rfl
+      have hrows : R p = Ef.rows M R cols c true := hX p _ rfl
       have hre := expand_reads (others := []) (params := cols.map (·.1)) hLr (c := c) fun n hn => hrd n (List.mem_flatMap.2 ⟨c, .head _, hn⟩)
       simp only [expandItem]
       constructor
@@ -115,14 +117,14 @@ theorem Made.rows_eq {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr 
     {cc : Core.Clause} {cl : eval.Clause V} (hin : LoadedIn s0 sf (ec (expand lets [] (cols.map (·.1)) c)) [] cc)
     (hl : liftClause cc = some cl) {ks : List ℕ} (hu : ColsIs sf (cols.map (·.1)) ks) {us : alloc.vec.Vec U32}
     (hus : liftList u32 ks = some us) :
-    Paper.rows Re (clauseBack S cl) ((colsBack S us.val).map Paper.Col.name) = Named.rows M R cols c := by
+    Paper.rows Re (clauseBack S cl) ((colsBack S us.val).map Paper.Col.name) = Ef.rows M R cols c := by
   rw [cols_name, rows_num H.nums hR (expand_reads hLr hc).2 (loaded_isN H.ok0 hin) hl (cols_numV hu (liftList_some hus)),
     rows_expand hL]
 
 /-- **A definition has the same rows by names and by numbers**, if this holds of what it reads. -/
 theorem Made.item_rel {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr : LetsRd Rd lets)
     (hR : RelsN M S A sf sf.orders Rd R Re) {d : SrcItem} (hd : d ∈ items) (he : expandItem lets d ∈ expandItems [] items)
-    (hrd : ∀ n ∈ (clausesOf d).flatMap reads, Rd n) {Ts : Named.Tables} {Te : Paper.Tables S.voc} {τ : ℕ}
+    (hrd : ∀ n ∈ (clausesOf d).flatMap reads, Rd n) {Ts : Ef.Tables V} {Te : Paper.Tables S.voc} {τ : ℕ}
     {D C Sp : Set (REv S.voc)} (hRe : Re = XInterp (readback S l prog kinds ws tpv).prog ⟨Te, τ, D, C, Sp⟩)
     (hT : ∀ l p cols w a r, SrcItem.table l p cols w a r ∈ items → Te (A.rel p) = Ts p)
     {p : String} {X : Set (List V)} (hX : eval M R Ts τ d = some (p, X)) :
@@ -182,7 +184,7 @@ theorem Made.item_rel {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr
           rw [heq]
           rw [xeval_table, hT _ _ _ _ _ _ hd, H.wins _ _ _ _ _ hd, active_win, H.rows_eq hL hLr hR (hrc a (.head _)) hin h3 hcs h2]
           have e1 : {x | ∃ c ∈ r2.map (clauseBack S), x ∈ Paper.rows Re c ((colsBack S us.val).map Paper.Col.name)} =
-              {x | ∃ c ∈ r, x ∈ Named.rows M R cols c} := by
+              {x | ∃ c ∈ r, x ∈ Ef.rows M R cols c} := by
             cases r with
             | none =>
               cases rm with
@@ -321,7 +323,7 @@ theorem Made.item_rel {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr
 
 /-! ### All definitions -/
 
-theorem Made.rels_go {Ts : Named.Tables} {Te : Paper.Tables S.voc} {τ : ℕ}
+theorem Made.rels_go {Ts : Ef.Tables V} {Te : Paper.Tables S.voc} {τ : ℕ}
     {D C Sp : Set (REv S.voc)} (hRe : Re = XInterp (readback S l prog kinds ws tpv).prog ⟨Te, τ, D, C, Sp⟩)
     (hT : ∀ l p cols w a r, SrcItem.table l p cols w a r ∈ items → Te (A.rel p) = Ts p)
     (hX : ∀ d ∈ items, ∀ p X, eval M R Ts τ d = some (p, X) → R p = X) :
@@ -378,14 +380,14 @@ theorem Made.rels_go {Ts : Named.Tables} {Te : Paper.Tables S.voc} {τ : ℕ}
     · exact r2 x hx
 
 /-- **The interpretations are the same**, if the events are; and what stands in the filter lets holds. -/
-theorem Made.interp_rel {Ts : Named.Tables} {Te : Paper.Tables S.voc} {τ : ℕ} {D : Set Fact} {x : Named.Acts M}
+theorem Made.interp_rel {Ts : Ef.Tables V} {Te : Paper.Tables S.voc} {τ : ℕ} {D : Set (Fact V)} {x : Ef.Acts M}
     {De Ce Se : Set (REv S.voc)}
     (hT : ∀ l p cols w a r, SrcItem.table l p cols w a r ∈ items → Te (A.rel p) = Ts p)
     (hD : ∀ n p, Ev n → sf.numbers.find n = some p → ∀ r, (A.rel n, r) ∈ (De \ Se) ∪ Ce ↔ (n, r) ∈ (D \ x.2.2) ∪ x.2.1)
-    (hc : ∀ op p, CmpIs sf op p → ∀ a b, (A.cmp op, [a, b]) ∈ (De \ Se) ∪ Ce ↔ M.fn (opFn op) [a, b] = .int 1) :
-    RelsN M S A sf sf.orders (Known Ev items) (Named.interp M items Ts τ D x)
+    (hc : ∀ op p, CmpIs sf op p → ∀ a b, (A.cmp op, [a, b]) ∈ (De \ Se) ∪ Ce ↔ M.fn (opFn op) [a, b] = Vals.of (.int 1)) :
+    RelsN M S A sf sf.orders (Known Ev items) (Ef.interp M items Ts τ D x)
         (XInterp (readback S l prog kinds ws tpv).prog ⟨Te, τ, De, Ce, Se⟩) ∧
-      ∀ y ∈ withLets [] items, LetsOk M (Named.interp M items Ts τ D x) y.1 ∧ LetsRd (Known Ev items) y.1 := by
+      ∀ y ∈ withLets [] items, LetsOk M (Ef.interp M items Ts τ D x) y.1 ∧ LetsRd (Known Ev items) y.1 := by
   refine H.rels_go (tpv := tpv) (Ts := Ts) rfl hT (fun d hd p X h => foldS_eqns Ts τ items _ H.order H.nodup d hd p X h) items []
     (fun _ h => h) (fun _ h => h) H.order ⟨fun n p hn hp r out hrow => ?_, fun op p h a b => ?_⟩ ?_ ?_
   · obtain ⟨hk, hn⟩ := hn
@@ -406,4 +408,4 @@ theorem Made.interp_rel {Ts : Named.Tables} {Te : Paper.Tables S.voc} {τ : ℕ}
 
 end
 
-end EnfflashVerified.Named.EfProof
+end EnfflashVerified.Gen.Ef.EfProof

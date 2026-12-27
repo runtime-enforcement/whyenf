@@ -5,18 +5,20 @@
 import Proof.Named.EfRules
 import Proof.Order
 
-namespace EnfflashVerified.Named.EfProof
-open Paper Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore LoadProof
+namespace EnfflashVerified.Gen.Ef.EfProof
+open Paper Named Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore LoadProof
 open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
 
-variable {M : Meaning} {S : Sem V} {A : EFNames V} {sf : Load.St}
+variable {V : Type} [Vals V]
+
+variable {M : Meaning V} {S : Sem V} {A : EFNames V} {sf : Load.St}
 variable {T : Type} {Ev : String → Prop} {items : List SrcItem} {s0 : Load.St} {l : Efc.Core.Loaded}
   {table : ℕ → table.Table V T} {prog : engine.Program V} {kinds : List (eval.Relation V T)}
   {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
 
 /-! ### The interpretation is the only solution of its equations -/
 
-theorem foldS_unique (Ts : Named.Tables) (τ : ℕ) : ∀ (ds : List SrcItem) (R0 R : Rels),
+theorem foldS_unique (Ts : Ef.Tables V) (τ : ℕ) : ∀ (ds : List SrcItem) (R0 R : Rels V),
     inOrder (ds.filterMap nameOf) ds = true →
     (∀ n, n ∉ ds.filterMap nameOf → R n = R0 n) → (∀ d ∈ ds, ∀ p X, eval M R Ts τ d = some (p, X) → R p = X) →
     R = ds.foldl (stepS M Ts τ) R0
@@ -55,9 +57,9 @@ theorem foldS_unique (Ts : Named.Tables) (τ : ℕ) : ∀ (ds : List SrcItem) (R
 /-! ### The tables of the file -/
 
 /-- The table `p` after the update, with the interpretation `R`. -/
-def bodyS (M : Meaning) (R : Rels) (Ts : Named.Tables) (τ : ℕ) (p : String) (cols : List (String × Efc.Ty)) (a : EClause)
+def bodyS (M : Meaning V) (R : Rels V) (Ts : Ef.Tables V) (τ : ℕ) (p : String) (cols : List (String × Efc.Ty)) (a : EClause)
     (r : Option EClause) : Set (ℕ × List V) :=
-  {e ∈ Ts p | ¬ ∃ c ∈ r, e.2 ∈ Named.rows M R cols c} ∪ {e | e.1 = τ ∧ e.2 ∈ Named.rows M R cols a}
+  {e ∈ Ts p | ¬ ∃ c ∈ r, e.2 ∈ Ef.rows M R cols c} ∪ {e | e.1 = τ ∧ e.2 ∈ Ef.rows M R cols a}
 
 theorem active_upd (s : Set (ℕ × List V)) (τ : ℕ) (w : Option (ℕ × Option ℕ)) (Rm X : Set (List V)) :
     (active ({e ∈ s | ¬ e.2 ∈ Rm} ∪ {e | e.1 = τ ∧ e.2 ∈ X}) τ w \ Rm) ∪ {x | (∀ y ∈ w, y.1 = 0) ∧ x ∈ X} =
@@ -74,17 +76,17 @@ theorem active_upd (s : Set (ℕ × List V)) (τ : ℕ) (w : Option (ℕ × Opti
     · exact .inr h
 
 /-- `T'` is `Ts`, with some tables updated. -/
-def GoodS (M : Meaning) (items : List SrcItem) (R : Rels) (Ts : Named.Tables) (τ : ℕ) (T' : Named.Tables) : Prop :=
+def GoodS (M : Meaning V) (items : List SrcItem) (R : Rels V) (Ts : Ef.Tables V) (τ : ℕ) (T' : Ef.Tables V) : Prop :=
   ∀ lag p cols w a r, SrcItem.table lag p cols w a r ∈ items → T' p = Ts p ∨ (lag = false ∧ T' p = bodyS M R Ts τ p cols a r)
 
 theorem interp_good (ho : inOrder (items.filterMap nameOf) items = true) (hn : (items.filterMap nameOf).Nodup)
-    {Ts T' : Named.Tables} {τ : ℕ} {D : Set Fact} {x : Named.Acts M} (h : GoodS M items (Named.interp M items Ts τ D x) Ts τ T') :
-    Named.interp M items T' τ D x = Named.interp M items Ts τ D x := by
+    {Ts T' : Ef.Tables V} {τ : ℕ} {D : Set (Fact V)} {x : Ef.Acts M} (h : GoodS M items (Ef.interp M items Ts τ D x) Ts τ T') :
+    Ef.interp M items T' τ D x = Ef.interp M items Ts τ D x := by
   symm
   refine foldS_unique T' τ items _ _ ho (fun n hn => foldS_outside Ts τ items _ n hn) fun d hd p X hX => ?_
   refine foldS_eqns Ts τ items _ ho hn d hd p X ?_
-  change eval M (Named.interp M items Ts τ D x) T' τ d = _ at hX
-  show eval M (Named.interp M items Ts τ D x) Ts τ d = _
+  change eval M (Ef.interp M items Ts τ D x) T' τ d = _ at hX
+  show eval M (Ef.interp M items Ts τ D x) Ts τ d = _
   rw [← hX]
   cases d with
   | table lag q cols w a r =>
@@ -92,20 +94,20 @@ theorem interp_good (ho : inOrder (items.filterMap nameOf) items = true) (hn : (
     · cases lag <;> simp only [eval, h1]
     · simp only [eval, h1, bodyS]
       congr 2
-      exact (active_upd (Ts q) τ w {x' | ∃ c ∈ r, x' ∈ Named.rows M (Named.interp M items Ts τ D x) cols c} _).symm
+      exact (active_upd (Ts q) τ w {x' | ∃ c ∈ r, x' ∈ Ef.rows M (Ef.interp M items Ts τ D x) cols c} _).symm
   | _ => rfl
 
-def upS (M : Meaning) (items : List SrcItem) (τ : ℕ) (D : Set Fact) (x : Named.Acts M) (T' : Named.Tables) (d : SrcItem) : Named.Tables :=
+def upS (M : Meaning V) (items : List SrcItem) (τ : ℕ) (D : Set (Fact V)) (x : Ef.Acts M) (T' : Ef.Tables V) (d : SrcItem) : (Ef.Tables V) :=
   match d with
   | .table false p cols _ a r =>
-    let R := Named.interp M items T' τ D x
-    Function.update T' p ({e ∈ T' p | ¬ ∃ c ∈ r, e.2 ∈ Named.rows M R cols c} ∪ {e | e.1 = τ ∧ e.2 ∈ Named.rows M R cols a})
+    let R := Ef.interp M items T' τ D x
+    Function.update T' p ({e ∈ T' p | ¬ ∃ c ∈ r, e.2 ∈ Ef.rows M R cols c} ∪ {e | e.1 = τ ∧ e.2 ∈ Ef.rows M R cols a})
   | _ => T'
 
-def lagS (M : Meaning) (items : List SrcItem) (τ : ℕ) (D : Set Fact) (x : Named.Acts M) (T1 : Named.Tables) (T' : Named.Tables)
-    (d : SrcItem) : Named.Tables :=
+def lagS (M : Meaning V) (items : List SrcItem) (τ : ℕ) (D : Set (Fact V)) (x : Ef.Acts M) (T1 : Ef.Tables V) (T' : Ef.Tables V)
+    (d : SrcItem) : (Ef.Tables V) :=
   match d with
-  | .table true p cols _ c _ => Function.update T' p {e | e.1 = τ ∧ e.2 ∈ Named.rows M (Named.interp M items T1 τ D x) cols c}
+  | .table true p cols _ c _ => Function.update T' p {e | e.1 = τ ∧ e.2 ∈ Ef.rows M (Ef.interp M items T1 τ D x) cols c}
   | _ => T'
 
 theorem foldl_two {α β : Type} {F F' : α → β → α} {G G' : α → α → β → α} {ds : List β} {a : α} (h : ∀ T d, F T d = F' T d)
@@ -115,10 +117,10 @@ theorem foldl_two {α β : Type} {F F' : α → β → α} {G G' : α → α →
   obtain rfl : G = G' := funext fun T1 => funext fun T => funext fun d => h' T1 T d
   rfl
 
-theorem store_fold (Ts : Named.Tables) (τ : ℕ) (D : Set Fact) (x : Named.Acts M) :
-    Named.store M items Ts τ D x = items.foldl (lagS M items τ D x (items.foldl (upS M items τ D x) Ts)) (items.foldl (upS M items τ D x) Ts) := by
-  unfold Named.store
-  have key : ∀ {F F' : Named.Tables → SrcItem → Named.Tables} {G G' : Named.Tables → Named.Tables → SrcItem → Named.Tables} (b : Named.Tables),
+theorem store_fold (Ts : Ef.Tables V) (τ : ℕ) (D : Set (Fact V)) (x : Ef.Acts M) :
+    Ef.store M items Ts τ D x = items.foldl (lagS M items τ D x (items.foldl (upS M items τ D x) Ts)) (items.foldl (upS M items τ D x) Ts) := by
+  unfold Ef.store
+  have key : ∀ {F F' : (Ef.Tables V) → SrcItem → (Ef.Tables V)} {G G' : (Ef.Tables V) → (Ef.Tables V) → SrcItem → (Ef.Tables V)} (b : Ef.Tables V),
       F = F' → (∀ T1, G T1 = G' T1) → items.foldl (G (items.foldl F b)) (items.foldl F b) =
         items.foldl (G' (items.foldl F' b)) (items.foldl F' b) := fun b h h' => by subst h; rw [h']
   refine Eq.trans ?_ (key (F := fun T d => upS M items τ D x T d) Ts rfl fun _ => rfl)
@@ -140,12 +142,12 @@ theorem mem_name {d : SrcItem} {ds : List SrcItem} (h : d ∈ ds) {p : String} (
   List.mem_filterMap.2 ⟨_, h, hp⟩
 
 theorem upS_fold (ho : inOrder (items.filterMap nameOf) items = true) (hn : (items.filterMap nameOf).Nodup)
-    (Ts : Named.Tables) (τ : ℕ) (D : Set Fact) (x : Named.Acts M) : ∀ (ds : List SrcItem) (T' : Named.Tables),
-    (∀ d ∈ ds, d ∈ items) → (ds.filterMap nameOf).Nodup → GoodS M items (Named.interp M items Ts τ D x) Ts τ T' →
+    (Ts : Ef.Tables V) (τ : ℕ) (D : Set (Fact V)) (x : Ef.Acts M) : ∀ (ds : List SrcItem) (T' : Ef.Tables V),
+    (∀ d ∈ ds, d ∈ items) → (ds.filterMap nameOf).Nodup → GoodS M items (Ef.interp M items Ts τ D x) Ts τ T' →
     (∀ p ∈ ds.filterMap nameOf, T' p = Ts p) →
     let T'' := ds.foldl (upS M items τ D x) T'
-    GoodS M items (Named.interp M items Ts τ D x) Ts τ T'' ∧
-      (∀ p cols w a r, SrcItem.table false p cols w a r ∈ ds → T'' p = bodyS M (Named.interp M items Ts τ D x) Ts τ p cols a r) ∧
+    GoodS M items (Ef.interp M items Ts τ D x) Ts τ T'' ∧
+      (∀ p cols w a r, SrcItem.table false p cols w a r ∈ ds → T'' p = bodyS M (Ef.interp M items Ts τ D x) Ts τ p cols a r) ∧
       ∀ q, (∀ cols w a r, SrcItem.table false q cols w a r ∉ ds) → T'' q = T' q
   | [], T', _, _, hG, _ => ⟨hG, by simp, fun _ _ => rfl⟩
   | d :: ds, T', hds, hnd, hG, hT => by
@@ -156,9 +158,9 @@ theorem upS_fold (ho : inOrder (items.filterMap nameOf) items = true) (hn : (ite
     · obtain ⟨p, cols, w, a, r, rfl⟩ := hd
       have hTp : T' p = Ts p := hT p (mem_name (.head _) rfl)
       have hs : upS M items τ D x T' (.table false p cols w a r) =
-          Function.update T' p (bodyS M (Named.interp M items Ts τ D x) Ts τ p cols a r) := by
+          Function.update T' p (bodyS M (Ef.interp M items Ts τ D x) Ts τ p cols a r) := by
         simp only [upS, interp_good ho hn hG, hTp]; rfl
-      have hG1 : GoodS M items (Named.interp M items Ts τ D x) Ts τ (upS M items τ D x T' (.table false p cols w a r)) := by
+      have hG1 : GoodS M items (Ef.interp M items Ts τ D x) Ts τ (upS M items τ D x T' (.table false p cols w a r)) := by
         intro lag q cols' w' a' r' hq
         rw [hs]
         by_cases hqp : q = p
@@ -188,11 +190,11 @@ theorem upS_fold (ho : inOrder (items.filterMap nameOf) items = true) (hn : (ite
       · exact absurd ⟨_, _, _, _, _, h.symm⟩ hd
       · exact i2 _ _ _ _ _ h
 
-theorem lagS_fold (τ : ℕ) (D : Set Fact) (x : Named.Acts M) (T1 : Named.Tables) : ∀ (ds : List SrcItem) (T' : Named.Tables),
+theorem lagS_fold (τ : ℕ) (D : Set (Fact V)) (x : Ef.Acts M) (T1 : Ef.Tables V) : ∀ (ds : List SrcItem) (T' : Ef.Tables V),
     (ds.filterMap nameOf).Nodup →
     let T'' := ds.foldl (lagS M items τ D x T1) T'
     (∀ p cols w c r, SrcItem.table true p cols w c r ∈ ds → T'' p =
-        {e | e.1 = τ ∧ e.2 ∈ Named.rows M (Named.interp M items T1 τ D x) cols c}) ∧
+        {e | e.1 = τ ∧ e.2 ∈ Ef.rows M (Ef.interp M items T1 τ D x) cols c}) ∧
       ∀ q, (∀ cols w a r, SrcItem.table true q cols w a r ∉ ds) → T'' q = T' q
   | [], T', _ => ⟨by simp, fun _ _ => rfl⟩
   | d :: ds, T', hnd => by
@@ -214,11 +216,11 @@ theorem lagS_fold (τ : ℕ) (D : Set Fact) (x : Named.Acts M) (T1 : Named.Table
 
 /-- **The tables after the rules**: each is updated with the interpretation of the time-point. -/
 theorem store_eq (ho : inOrder (items.filterMap nameOf) items = true) (hn : (items.filterMap nameOf).Nodup)
-    (Ts : Named.Tables) (τ : ℕ) (D : Set Fact) (x : Named.Acts M) :
-    (∀ p cols w a r, SrcItem.table false p cols w a r ∈ items → Named.store M items Ts τ D x p =
-        bodyS M (Named.interp M items Ts τ D x) Ts τ p cols a r) ∧
-      ∀ p cols w c r, SrcItem.table true p cols w c r ∈ items → Named.store M items Ts τ D x p =
-        {e | e.1 = τ ∧ e.2 ∈ Named.rows M (Named.interp M items Ts τ D x) cols c} := by
+    (Ts : Ef.Tables V) (τ : ℕ) (D : Set (Fact V)) (x : Ef.Acts M) :
+    (∀ p cols w a r, SrcItem.table false p cols w a r ∈ items → Ef.store M items Ts τ D x p =
+        bodyS M (Ef.interp M items Ts τ D x) Ts τ p cols a r) ∧
+      ∀ p cols w c r, SrcItem.table true p cols w c r ∈ items → Ef.store M items Ts τ D x p =
+        {e | e.1 = τ ∧ e.2 ∈ Ef.rows M (Ef.interp M items Ts τ D x) cols c} := by
   obtain ⟨g, u1, -⟩ := upS_fold ho hn Ts τ D x items Ts (fun _ h => h) hn (fun _ _ _ _ _ _ _ => .inl rfl) fun _ _ => rfl
   obtain ⟨l1, l2⟩ := lagS_fold (items := items) τ D x (items.foldl (upS M items τ D x) Ts) items (items.foldl (upS M items τ D x) Ts) hn
   rw [store_fold]
@@ -230,7 +232,7 @@ theorem store_eq (ho : inOrder (items.filterMap nameOf) items = true) (hn : (ite
 /-! ### Those of the engine -/
 
 /-- The tables by names and by numbers. -/
-def TablesIs (S : Sem V) (A : EFNames V) (items : List SrcItem) (Ts : Named.Tables) (Te : Paper.Tables S.voc) : Prop :=
+def TablesIs (S : Sem V) (A : EFNames V) (items : List SrcItem) (Ts : Ef.Tables V) (Te : Paper.Tables S.voc) : Prop :=
   ∀ lag p cols w a r, SrcItem.table lag p cols w a r ∈ items → Te (A.rel p) = Ts p
 
 section
@@ -253,10 +255,10 @@ theorem Made.table_in {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds
     {cols : List (String × Efc.Ty)} {w : Option (ℕ × Option ℕ)} {a : EClause} {r : Option EClause}
     (hd : SrcItem.table lag p cols w a r ∈ items) :
     ∃ cols' w' cl rm, Item.table none lag (A.rel p) cols' w' cl rm ∈ X.prog.items ∧ (lag = false → w' = some (winE w)) ∧
-      ∀ {R : Rels} {Re : Interpretation S.voc}, RelsN M S A sf sf.orders (Known Ev items) R Re →
+      ∀ {R : Rels V} {Re : Interpretation S.voc}, RelsN M S A sf sf.orders (Known Ev items) R Re →
         (∀ y ∈ withLets [] items, LetsOk M R y.1 ∧ LetsRd (Known Ev items) y.1) →
-        Paper.rows Re cl (cols'.map Paper.Col.name) = Named.rows M R cols a ∧
-        (lag = false → {x | ∃ c ∈ rm, x ∈ Paper.rows Re c (cols'.map Paper.Col.name)} = {x | ∃ c ∈ r, x ∈ Named.rows M R cols c}) := by
+        Paper.rows Re cl (cols'.map Paper.Col.name) = Ef.rows M R cols a ∧
+        (lag = false → {x | ∃ c ∈ rm, x ∈ Paper.rows Re c (cols'.map Paper.Col.name)} = {x | ∃ c ∈ r, x ∈ Ef.rows M R cols c}) := by
   subst hX
   obtain ⟨lets, hl⟩ := in_withLets hd
   have he := in_expandItems hl
@@ -303,11 +305,11 @@ theorem Made.table_in {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds
           simp only [Option.map_some, this, Option.mem_def, Option.some.injEq, exists_eq_left']
 
 /-- **The tables after a time-point are the same.** -/
-theorem Made.store_rel {Ts : Named.Tables} {Te : Paper.Tables S.voc} {τ : ℕ} {D : Set Fact} {De : Set (REv S.voc)}
-    {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv) {x : Named.Acts M} {y : Ext.Acts S.voc}
+theorem Made.store_rel {Ts : Ef.Tables V} {Te : Paper.Tables S.voc} {τ : ℕ} {D : Set (Fact V)} {De : Set (REv S.voc)}
+    {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv) {x : Ef.Acts M} {y : Ext.Acts S.voc}
     (hT : TablesIs S A items Ts Te) (hD : EventsIs M S A Ev sf D De)
     (h1 : FactsIs S A Ev sf x.2.1 y.2.1) (h2 : FactsIs S A Ev sf x.2.2 y.2.2) :
-    TablesIs S A items (Named.store M items Ts τ D x) (Ext.commit X Te τ De y.2.1 y.2.2) := by
+    TablesIs S A items (Ef.store M items Ts τ D x) (Ext.commit X Te τ De y.2.1 y.2.2) := by
   obtain ⟨hR, hLs⟩ := H.interp_same (τ := τ) hX hT hD h1 h2
   have hO : Ord.Ordered X.prog.defs := by subst hX; exact H.ordered
   obtain ⟨c1, c2, -⟩ := Ord.commit_eq X hO Te τ De y.2.1 y.2.2
@@ -335,4 +337,4 @@ theorem Made.store_rel {Ts : Named.Tables} {Te : Paper.Tables S.voc} {τ : ℕ} 
 
 end
 
-end EnfflashVerified.Named.EfProof
+end EnfflashVerified.Gen.Ef.EfProof

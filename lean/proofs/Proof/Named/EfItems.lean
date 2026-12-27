@@ -5,12 +5,14 @@
 import Proof.Named.EfValidate
 import Proof.Compiler.AggOrder
 
-namespace EnfflashVerified.Named.EfProof
-open Paper Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
+namespace EnfflashVerified.Gen.Ef.EfProof
+open Paper Named Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
 open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
 
-variable {M : Meaning} {S : Sem V} {A : EFNames V} {sf : Load.St}
-variable {ord : Efc.AMap (List ℕ)} {Rd : String → Prop} {R : Rels} {Re : Interpretation S.voc}
+variable {V : Type} [Vals V]
+
+variable {M : Meaning V} {S : Sem V} {A : EFNames V} {sf : Load.St}
+variable {ord : Efc.AMap (List ℕ)} {Rd : String → Prop} {R : Rels V} {Re : Interpretation S.voc}
 
 theorem loaded_isN {s0 : Load.St} (h0 : Ok s0) {c : EClause} {params : List String} {cc : Core.Clause}
     (h : LoadedIn s0 sf (ec c) params cc) : ClauseIs' sf sf.orders params c cc := by
@@ -91,9 +93,9 @@ theorem rows_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : ECl
     {cc : Core.Clause} {cl : eval.Clause V} (hr : ∀ n ∈ reads c, Rd n) (hc : ClauseIs' sf ord [] c cc)
     (hl : liftClause cc = some cl) {cols : List (String × Efc.Ty)} {us : List U32}
     (hu : List.Forall₂ (NumV sf) (cols.map (·.1)) us) :
-    Paper.rows Re (clauseBack S cl) us = Named.rows M R cols c := by
+    Paper.rows Re (clauseBack S cl) us = Ef.rows M R cols c := by
   ext r
-  simp only [Paper.rows, Named.rows, Set.mem_setOf_eq, Bool.false_eq_true, if_false, Paper.Val.proj]
+  simp only [Paper.rows, Ef.rows, Set.mem_setOf_eq, Bool.false_eq_true, if_false, Paper.Val.proj]
   constructor
   · rintro ⟨w, hw, h⟩
     exact ⟨_, ((clause_num hN hR hr hc hl w).1 hw).2, (cols_mapM hN hu w).symm.trans h⟩
@@ -105,7 +107,7 @@ theorem filterRows_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c
     {cc : Core.Clause} {cl : eval.Clause V} (hr : ∀ n ∈ reads c, Rd n) {cols : List (String × Efc.Ty)}
     (hc : ClauseIs' sf ord (cols.map (·.1)) c cc) (hl : liftClause cc = some cl) {us : List U32}
     (hu : List.Forall₂ (NumV sf) (cols.map (·.1)) us) :
-    filterRows Re (clauseBack S cl) us = Named.rows M R cols c true := by
+    filterRows Re (clauseBack S cl) us = Ef.rows M R cols c true := by
   have hnam : ∀ x ∈ cols.map (·.1), (sf.vars.find x).isSome := fun x hx => by
     obtain ⟨y, -, k, hk, -⟩ := forall₂_mem_left hu hx; simp [hk]
   have hE : ∀ (r : List V) (E : Paper.Val S.voc), Gives us r E → NumsOf sf (cols.map (·.1)) E.dom := by
@@ -124,7 +126,7 @@ theorem filterRows_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c
       obtain ⟨d, -, hd⟩ := List.mem_map.1 h4
       show (E y').isSome; rw [← hd]; rfl
   ext r
-  simp only [filterRows, Named.rows, Set.mem_setOf_eq, if_true]
+  simp only [filterRows, Ef.rows, Set.mem_setOf_eq, if_true]
   constructor
   · rintro ⟨E, hg, hs⟩
     obtain ⟨v, hv, he⟩ := (clause_from hN hR hr hc hl (hE r E hg)).1 hs
@@ -156,9 +158,9 @@ theorem filterRows_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c
 
 /-- The guards of filter lets that a clause gets do not change the rows. -/
 theorem rows_expand {lets : List (String × FLet)} (hL : LetsOk M R lets) (cols : List (String × Efc.Ty)) (c : EClause) :
-    Named.rows M R cols (expand lets [] (cols.map (·.1)) c) = Named.rows M R cols c := by
+    Ef.rows M R cols (expand lets [] (cols.map (·.1)) c) = Ef.rows M R cols c := by
   ext r
-  simp only [Named.rows, Set.mem_setOf_eq, Bool.false_eq_true, if_false]
+  simp only [Ef.rows, Set.mem_setOf_eq, Bool.false_eq_true, if_false]
   rw [empty_params]
   constructor
   · rintro ⟨w, hw, h⟩
@@ -169,9 +171,9 @@ theorem rows_expand {lets : List (String × FLet)} (hL : LetsOk M R lets) (cols 
     exact ⟨w, hw, mapM_ext he h⟩
 
 theorem filterRows_expand {lets : List (String × FLet)} (hL : LetsOk M R lets) (cols : List (String × Efc.Ty)) (c : EClause) :
-    Named.rows M R cols (expand lets (cols.map (·.1)) [] c) true = Named.rows M R cols c true := by
+    Ef.rows M R cols (expand lets (cols.map (·.1)) [] c) true = Ef.rows M R cols c true := by
   ext r
-  simp only [Named.rows, Set.mem_setOf_eq, if_true]
+  simp only [Ef.rows, Set.mem_setOf_eq, if_true]
   constructor
   · rintro ⟨w, hw, h⟩
     obtain ⟨v, hv, -, ha⟩ := expand_down hw
@@ -288,7 +290,7 @@ theorem agg_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : ECla
     (hι : S.ι' g = (ts.length, cols.length - gs.length)) {nm : String} {results : List (String × Efc.Ty)}
     {rs : List String} (hrs : results.map (·.1) = rs) {o : List ℕ}
     (ho : Efc.Load.aggOrder nm cols gs results = .ok o) {r out : List V} (hrow : OrdList (some o) r out)
-    (q : U32) (Te : Paper.Tables S.voc) (Ts : Named.Tables) (τ : ℕ) :
+    (q : U32) (Te : Paper.Tables S.voc) (Ts : Ef.Tables V) (τ : ℕ) :
     out ∈ Eval (.agg none q [] g (Terms.abs S ets) us (clauseBack S cl)) Re Te τ ↔
       ∃ X, eval M R Ts τ (.agg nm cols op ts gs rs c) = some (nm, X) ∧ r ∈ X := by
   obtain ⟨hs, hd⟩ := aggOrder_spec ho
@@ -378,4 +380,4 @@ theorem agg_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : ECla
       exact fin_map (hinj vb) (himg vb) hfin hfin' fun v _ => hval v
   exact key (S.ι' g) (S.ωhat g) hι hop
 
-end EnfflashVerified.Named.EfProof
+end EnfflashVerified.Gen.Ef.EfProof

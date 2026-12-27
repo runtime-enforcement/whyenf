@@ -4,12 +4,14 @@
 -/
 import Proof.Named.EfNums
 
-namespace EnfflashVerified.Named.EfProof
-open Paper Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
+namespace EnfflashVerified.Gen.Ef.EfProof
+open Paper Named Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
 open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
 
-variable {M : Meaning} {S : Sem V} {A : EFNames V} {sf : Load.St}
-variable {ord : Efc.AMap (List ℕ)} {Rd : String → Prop} {R : Rels} {Re : Interpretation S.voc}
+variable {V : Type} [Vals V]
+
+variable {M : Meaning V} {S : Sem V} {A : EFNames V} {sf : Load.St}
+variable {ord : Efc.AMap (List ℕ)} {Rd : String → Prop} {R : Rels V} {Re : Interpretation S.voc}
 
 /-! ### Domains -/
 
@@ -520,4 +522,4 @@ theorem clause_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : E
       obtain ⟨c1, c2⟩ := conj_num hN hR w (hr1 κ hκ) hi' (liftList_some hl)
       exact ⟨⟨k, hk, by rw [hkl]; exact (dom_num hN c2 w).2 ⟨hn, by simpa using hd⟩, by rw [hkl]; exact c1.2 hat⟩, hf⟩
 
-end EnfflashVerified.Named.EfProof
+end EnfflashVerified.Gen.Ef.EfProof

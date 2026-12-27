@@ -1,6 +1,6 @@
 /-
   **What holds of all runs of the tool** (`runs_of`), from the setting (`Setting`) and the output `σ'` of Algorithm 1: used for
-  policies (`Final.lean`) and for `.ef` programs (`Proof/Named/EfFinal.lean`).
+  policies (`Final.lean`) and for `.ef` programs (`Proof/Named/EfGen.lean`).
 -/
 import Proof.Named.Tool.Setup
 import Proof.Named.Tool.Real

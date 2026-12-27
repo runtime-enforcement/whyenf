@@ -1,179 +1,302 @@
 /-
-  **The tool runs `.ef` programs as Algorithms 1 and 2 say** (`runsEF`, stated in `trusted/RunsEF.lean`): the tool runs Algorithm 1
-  with the program by numbers (`runs_of`, as for policies), which never fails (`readback_never_fails`) and gives the same trace as
-  the program by names (`run_ef`).
+  **The approved `RunsEF`** (`runsEF`), from the theorem for any type of values (`EfGen.lean`): for the values of the compiler,
+  the definitions of `Spec/EF.lean` are those of `trusted/EF.lean` and `trusted/RunsEF.lean`. Obligations have a type of their
+  own in each (`Duty`); `du` takes one to the other.
 -/
-import Proof.Named.EfRun
-import Proof.Named.Tool.Runs
-import Proof.Named.Bytes.Final
-import Proof.Named.Old
-import Proof.Final
+import Proof.Named.EfGen
 
 namespace EnfflashVerified.Named.EfProof
-open Paper Paper.Enforcer Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core EnfflashCore Gen.OnLoaded
-open Efc Gen
-open Bytes (load_encode load_tables)
+open Paper Paper.Enforcer Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core
 
-/-- Both signatures of a file give the same `Runs`. -/
-theorem runs_sig {M : Meaning} {E : Finset (String × ℕ)} {H : Host} {s : Source} {c : Core.Compiled} {inp : ℕ → Entry}
-    {σ' : Trace (voc M E).toSignature} (h : Runs M E H (sig s) c inp σ') : Runs M E H (sigOf s) c inp σ' := by
-  intro log stops n
-  obtain ⟨h1, h2, h3, h4, h5⟩ := h log stops n
-  refine ⟨fun d hd => correct_sig (h1 d hd), h2, fun m r hr => ?_, h4, h5⟩
-  have := h3 m r hr
-  cases r <;> first | exact this | exact (wrong_sig _).1 this
+variable {M : Meaning}
 
-theorem Checked.flow {s : Source} {l : Core.Loaded} (h : Checked s l) : Check.flowOk l (Check.stableOf (sig s) l) = true := by
-  have b := h.loaded
-  simp only [loadedConds, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at b
-  exact b.2.1
+mutual
+theorem tm_gen : ∀ t : TE, Gen.Ef.tm M.gen t = tm M t
+  | .var _ => rfl
+  | .lit _ => rfl
+  | .app f ts => by rw [Gen.Ef.tm, tm, tms_gen ts]
+theorem tms_gen : ∀ ts : List TE, Gen.Ef.tms M.gen ts = tms M ts
+  | [] => rfl
+  | t :: ts => by rw [Gen.Ef.tms, tms, tm_gen t, tms_gen ts]
+end
+
+theorem value_gen (v : Vl M) (ts : List TE) : Gen.Ef.value (M := M.gen) v ts = value v ts := by
+  unfold Gen.Ef.value value; rw [tms_gen]
+
+theorem arg_gen : Gen.Ef.argTerm = argTerm := by funext a; cases a <;> rfl
+
+theorem atomHolds_gen (R : Rels) (v : Vl M) (γ : GP) : Gen.Ef.atomHolds (M := M.gen) R v γ ↔ atomHolds R v γ := by
+  cases γ with
+  | event p zs => simp only [Gen.Ef.atomHolds, atomHolds, value_gen, arg_gen]
+  | eqConst x d => exact Iff.rfl
+
+theorem holds_gen (R : Rels) (v : Vl M) : ∀ φ : FE, Gen.Ef.holds (M := M.gen) R v φ ↔ holds R v φ
+  | .bool _ => Iff.rfl
+  | .lookup p ts => by simp only [Gen.Ef.holds, holds, value_gen]
+  | .cmp s op t => by simp only [Gen.Ef.holds, holds, value_gen]; exact Iff.rfl
+  | .and a b => and_congr (holds_gen R v a) (holds_gen R v b)
+  | .or a b => or_congr (holds_gen R v a) (holds_gen R v b)
+  | .not a => not_congr (holds_gen R v a)
+
+theorem atomVars_gen (γ : GP) : Gen.Ef.atomVars M.gen γ = atomVars M γ := by
+  cases γ with
+  | event p zs => simp only [Gen.Ef.atomVars, atomVars, tms_gen, arg_gen]
+  | eqConst x d => rfl
+
+theorem filterVars_gen : ∀ φ : FE, Gen.Ef.filterVars M.gen φ = filterVars M φ
+  | .bool _ => rfl
+  | .lookup _ ts => by simp only [Gen.Ef.filterVars, filterVars, tms_gen]
+  | .cmp s _ t => by simp only [Gen.Ef.filterVars, filterVars, tms_gen]
+  | .and a b => by simp only [Gen.Ef.filterVars, filterVars, filterVars_gen a, filterVars_gen b]
+  | .or a b => by simp only [Gen.Ef.filterVars, filterVars, filterVars_gen a, filterVars_gen b]
+  | .not a => by simp only [Gen.Ef.filterVars, filterVars, filterVars_gen a]
+
+theorem clause_gen (R : Rels) (xs : Set String) (c : EClause) : Gen.Ef.clause M.gen R xs c = clause M R xs c := by
+  unfold Gen.Ef.clause clause
+  simp only [atomHolds_gen, holds_gen, atomVars_gen, filterVars_gen]
+
+theorem rows_gen (R : Rels) (cols : List (String × Efc.Ty)) (c : EClause) (f : Bool) : Gen.Ef.rows M.gen R cols c f = rows M R cols c f := by
+  unfold Gen.Ef.rows rows
+  simp only [clause_gen]
+
+theorem active_gen (s : Set (ℕ × List V)) (τ : ℕ) (w : Option (ℕ × Option ℕ)) : Gen.Ef.active s τ w = active s τ w := rfl
+
+theorem eval_gen (R : Rels) (T : Tables) (τ : ℕ) (d : SrcItem) : Gen.Ef.eval M.gen R T τ d = eval M R T τ d := by
+  cases d with
+  | table l => cases l <;> simp only [Gen.Ef.eval, eval, rows_gen, active_gen]
+  | let_ => simp only [Gen.Ef.eval, eval, rows_gen]
+  | agg => simp only [Gen.Ef.eval, eval, clause_gen, value_gen]
+  | _ => rfl
+
+/-- The same obligation. -/
+def du (o : Gen.Ef.Duty M.gen) : Duty M := ⟨o.event, o.cause, o.validate, o.val, o.due⟩
+
+theorem du_inj : Function.Injective (du (M := M)) := by
+  rintro ⟨⟩ ⟨⟩ h; cases h; rfl
+
+def acts (x : Gen.Ef.Acts M.gen) : Acts M := (du '' x.1, x.2)
+
+theorem acts_inj : Function.Injective (acts (M := M)) := by
+  intro x y h
+  have h1 : du '' x.1 = du '' y.1 := congrArg Prod.fst h
+  have h2 : (acts x).2 = (acts y).2 := congrArg Prod.snd h
+  exact Prod.ext (du_inj.image_injective h1) h2
+
+variable (P : List SrcItem)
+
+theorem interp_gen (T : Tables) (τ : ℕ) (D : Set Fact) (x : Gen.Ef.Acts M.gen) : Gen.Ef.interp M.gen P T τ D x = interp M P T τ D (acts x) := by
+  unfold Gen.Ef.interp interp
+  simp only [eval_gen]
+  exact congrArg (fun f => List.foldl f _ P) (funext fun R => funext fun d => by cases eval M R T τ d <;> rfl)
+
+theorem update_gen (last : Bool) (T : Tables) (τ n : ℕ) (D : Set Fact) (x : Gen.Ef.Acts M.gen) (d : SrcItem) :
+    acts (Gen.Ef.update M.gen P last T τ n D x d) = update M P last T τ n D (acts x) d := by
+  cases d with
+  | rule cause p ts delay next c φ =>
+    have hl : ∀ k, acts (x.1 ∪ {o : Gen.Ef.Duty M.gen | ∃ v ∈ Gen.Ef.clause M.gen (Gen.Ef.interp M.gen P T τ D x) ∅ c, ∃ r,
+          Gen.Ef.value (M := M.gen) v ts = some r ∧ o = ⟨(p, r), cause, φ, v, k⟩}, x.2) =
+        ((acts x).1 ∪ {o | ∃ v ∈ clause M (interp M P T τ D (acts x)) ∅ c, ∃ r, value v ts = some r ∧ o = ⟨(p, r), cause, φ, v, k⟩}, (acts x).2) := by
+      intro k
+      unfold acts
+      refine Prod.ext ?_ rfl
+      simp only [Set.image_union, clause_gen, interp_gen, value_gen]
+      congr 1
+      ext o
+      constructor
+      · rintro ⟨_, ⟨v, hv, r, hr, rfl⟩, rfl⟩; exact ⟨v, hv, r, hr, rfl⟩
+      · rintro ⟨v, hv, r, hr, rfl⟩; exact ⟨_, ⟨v, hv, r, hr, rfl⟩, rfl⟩
+    have hn : acts (if cause then (x.1, x.2.1 ∪ {e | ∃ v ∈ Gen.Ef.clause M.gen (Gen.Ef.interp M.gen P T τ D x) ∅ c, ∃ r,
+            Gen.Ef.value (M := M.gen) v ts = some r ∧ e = (p, r)}, x.2.2)
+          else (x.1, x.2.1, x.2.2 ∪ {e | ∃ v ∈ Gen.Ef.clause M.gen (Gen.Ef.interp M.gen P T τ D x) ∅ c, ∃ r,
+            Gen.Ef.value (M := M.gen) v ts = some r ∧ e = (p, r)})) =
+        if cause then ((acts x).1, (acts x).2.1 ∪ {e | ∃ v ∈ clause M (interp M P T τ D (acts x)) ∅ c, ∃ r, value v ts = some r ∧ e = (p, r)}, (acts x).2.2)
+          else ((acts x).1, (acts x).2.1, (acts x).2.2 ∪ {e | ∃ v ∈ clause M (interp M P T τ D (acts x)) ∅ c, ∃ r, value v ts = some r ∧ e = (p, r)}) := by
+      simp only [clause_gen, interp_gen, value_gen]
+      cases cause <;> rfl
+    cases delay with
+    | some N =>
+      simp only [Gen.Ef.update, update]
+      split
+      · exact hn
+      · exact hl _
+    | none =>
+      cases next with
+      | some N => exact hl _
+      | none => exact hn
+  | _ => rfl
+
+theorem sections_gen : ∀ ds : List SrcItem, Gen.Ef.sections ds = sections ds
+  | [] => by rw [Gen.Ef.sections, sections]
+  | d :: ds => by
+    cases d with
+    | sec fix =>
+      simp only [Gen.Ef.sections, sections, sections_gen ds]
+      exact congrArg (fun f => (fix, ds.takeWhile f) :: sections ds) (funext fun x => by cases x <;> rfl)
+    | _ => simp only [Gen.Ef.sections, sections, sections_gen ds]
+
+theorem iterate_map {α β : Type} {f : α → α} {g : β → β} {h : α → β} (hc : ∀ x, h (f x) = g (h x)) (x : α) : ∀ k, h (f^[k] x) = g^[k] (h x)
+  | 0 => rfl
+  | k + 1 => by rw [Function.iterate_succ_apply', Function.iterate_succ_apply', hc, iterate_map hc x k]
+
+theorem untilSame_map {α β : Type} {f : α → α} {g : β → β} {h : α → β} (hi : Function.Injective h) (hc : ∀ x, h (f x) = g (h x)) (x : α) :
+    (Gen.Ef.untilSame f x).map h = untilSame g (h x) := by
+  classical
+  have e : ∀ k, f^[k + 1] x = f^[k] x ↔ g^[k + 1] (h x) = g^[k] (h x) := fun k => by
+    rw [← iterate_map hc, ← iterate_map hc]; exact hi.eq_iff.symm
+  unfold Gen.Ef.untilSame untilSame
+  by_cases hk : ∃ k, f^[k + 1] x = f^[k] x
+  · have hk' : ∃ k, g^[k + 1] (h x) = g^[k] (h x) := hk.imp fun k => (e k).1
+    rw [dif_pos hk, dif_pos hk', Option.map_some, iterate_map hc]
+    have : Nat.find hk = Nat.find hk' := Nat.find_congr' (e _)
+    rw [this]
+  · have hk' : ¬ ∃ k, g^[k + 1] (h x) = g^[k] (h x) := fun h' => hk (h'.imp fun k => (e k).2)
+    rw [dif_neg hk, dif_neg hk']; rfl
+
+theorem store_gen (T : Tables) (τ : ℕ) (D : Set Fact) (x : Gen.Ef.Acts M.gen) : Gen.Ef.store M.gen P T τ D x = store M P T τ D (acts x) := by
+  unfold Gen.Ef.store store
+  simp only [interp_gen, rows_gen]
+  with_unfolding_all rfl
+
+def est (s : Gen.Ef.EState M.gen) : EState M := (s.1, du '' s.2)
+
+theorem valid_gen (s : Gen.Ef.EState M.gen) (τ : ℕ) (k : ℕ ⊕ ℕ) : du '' Gen.Ef.valid M.gen P s τ k = valid M P (est s) τ k := by
+  unfold Gen.Ef.valid valid
+  ext o
+  constructor
+  · rintro ⟨o, ⟨h1, h2, h3⟩, rfl⟩
+    refine ⟨⟨o, h1, rfl⟩, h2, fun u hu hd => (holds_gen _ u _).1 (h3 u hu ?_)⟩
+    rw [filterVars_gen]; exact hd
+  · rintro ⟨⟨o, h1, rfl⟩, h2, h3⟩
+    refine ⟨o, ⟨h1, h2, fun u hu hd => (holds_gen _ u _).2 (h3 u hu ?_)⟩, rfl⟩
+    rw [filterVars_gen] at hd; exact hd
+
+theorem foldlM_map {α β γ : Type} {h : α → β} {f : α → γ → Option α} {g : β → γ → Option β} (hc : ∀ x c, (f x c).map h = g (h x) c) :
+    ∀ (cs : List γ) (x : α), (cs.foldlM f x).map h = cs.foldlM g (h x)
+  | [], x => rfl
+  | c :: cs, x => by
+    simp only [List.foldlM_cons, Option.bind_eq_bind, ← hc x c]
+    cases f x c with
+    | none => rfl
+    | some y => exact foldlM_map hc cs y
+
+theorem foldl_map' {α β γ : Type} {h : α → β} {f : α → γ → α} {g : β → γ → β} (hc : ∀ x c, h (f x c) = g (h x) c) :
+    ∀ (cs : List γ) (x : α), h (cs.foldl f x) = cs.foldl g (h x)
+  | [], _ => rfl
+  | c :: cs, x => by rw [List.foldl_cons, List.foldl_cons, foldl_map' hc cs, hc]
+
+theorem saturate_gen (last : Bool) (s : Gen.Ef.EState M.gen) (n τ : ℕ) (D : Set Fact) (O : Set (Gen.Ef.Duty M.gen)) :
+    (Gen.Ef.saturate M.gen P last s n τ D O).map (fun x => (est x.1, x.2)) = saturate M P last (est s) n τ D (du '' O) := by
+  unfold Gen.Ef.saturate saturate
+  dsimp only
+  have hs : acts (M := M) (s.2, {e | ∃ o ∈ O, o.cause = true ∧ o.event = e}, {e | ∃ o ∈ O, o.cause = false ∧ o.event = e}) =
+      ((est s).2, {e | ∃ o ∈ du '' O, o.cause = true ∧ o.event = e}, {e | ∃ o ∈ du '' O, o.cause = false ∧ o.event = e}) := by
+    have h : ∀ b, ({e | ∃ o ∈ O, o.cause = b ∧ o.event = e} : Set Fact) = {e | ∃ o ∈ du '' O, o.cause = b ∧ o.event = e} := fun b => by
+      ext e; constructor
+      · rintro ⟨o, ho, h⟩; exact ⟨_, ⟨o, ho, rfl⟩, h⟩
+      · rintro ⟨_, ⟨o, ho, rfl⟩, h⟩; exact ⟨o, ho, h⟩
+    unfold acts est
+    exact Prod.ext rfl (Prod.ext (h true) (h false))
+  rw [← hs, sections_gen, Option.map_map]
+  have key := foldlM_map (h := acts (M := M))
+    (f := fun x ((fix, rs) : Bool × List SrcItem) =>
+      let pass := fun x => rs.foldl (Gen.Ef.update M.gen P last s.1 τ n (D ∪ {("_tp", [Vals.of (.int n)])})) x
+      if fix then Gen.Ef.untilSame pass x else some (pass x))
+    (g := fun x ((fix, rs) : Bool × List SrcItem) =>
+      let pass := fun x => rs.foldl (update M P last (est s).1 τ n (D ∪ {("_tp", [.int n])})) x
+      if fix then untilSame pass x else some (pass x)) (by
+    rintro x ⟨fix, rs⟩
+    have hp : ∀ x, acts (rs.foldl (Gen.Ef.update M.gen P last s.1 τ n (D ∪ {("_tp", [Vals.of (.int n)])})) x) =
+        rs.foldl (update M P last (est s).1 τ n (D ∪ {("_tp", [.int n])})) (acts x) :=
+      foldl_map' (fun x c => update_gen P last _ τ n _ x c) rs
+    cases fix with
+    | true => exact untilSame_map acts_inj hp x
+    | false => exact congrArg some (hp x)) (sections P)
+    (s.2, {e | ∃ o ∈ O, o.cause = true ∧ o.event = e}, {e | ∃ o ∈ O, o.cause = false ∧ o.event = e})
+  refine Eq.trans ?_ (congrArg (Option.map _) key)
+  rw [Option.map_map]
+  refine congrArg (fun f => Option.map f _) (funext fun x => ?_)
+  simp only [Function.comp_apply, est, store_gen]; rfl
+
+theorem mu_gen (s : Gen.Ef.EState M.gen) (n τ : ℕ) (D : Set Fact) :
+    (Gen.Ef.mu M.gen P s n τ D).map (fun x => (est x.1, x.2)) = mu M P (est s) n τ D := by
+  unfold Gen.Ef.mu mu; rw [saturate_gen, valid_gen]
+
+theorem nu_gen (s : Gen.Ef.EState M.gen) (n τ : ℕ) : (Gen.Ef.nu M.gen P s n τ).map (fun x => (est x.1, x.2)) = nu M P (est s) n τ := by
+  classical
+  unfold Gen.Ef.nu nu
+  dsimp only
+  rw [← valid_gen, ← valid_gen, ← Set.image_union]
+  by_cases h : Gen.Ef.valid M.gen P s τ (.inl τ) ∪ Gen.Ef.valid M.gen P s τ (.inr n) = ∅
+  · rw [if_pos h, if_pos (by rw [h, Set.image_empty])]; rfl
+  · rw [if_neg h, if_neg (by rwa [Set.image_eq_empty]), ← saturate_gen, Option.map_map, Option.map_map]; rfl
+
+/-! ## Algorithm 1 -/
+
+section
+variable (M) (E : Finset (String × ℕ)) (s : Source)
+
+theorem mu_run (st : Option (Gen.Ef.EState M.gen)) (σ : Trace (voc M E).toSignature) (τ : ℕ) (D : DB (voc M E).toSignature) :
+    (efEnforcer M E s).μ (st.map est) σ τ D = (((Gen.Ef.efEnforcer M.gen E s).μ st σ τ D).1.map est, ((Gen.Ef.efEnforcer M.gen E s).μ st σ τ D).2) := by
+  cases st with
+  | none => rfl
+  | some st =>
+    simp only [efEnforcer, Gen.Ef.efEnforcer, Option.map_some, Option.bind_some]
+    rw [← mu_gen]
+    cases Gen.Ef.mu M.gen s.items st σ.len τ ((fun ev => (ev.e.1.1, ev.args)) '' D) <;> rfl
+
+theorem nu_run (st : Option (Gen.Ef.EState M.gen)) (σ : Trace (voc M E).toSignature) (τ : ℕ) :
+    (efEnforcer M E s).ν (st.map est) σ τ = (((Gen.Ef.efEnforcer M.gen E s).ν st σ τ).1.map est, ((Gen.Ef.efEnforcer M.gen E s).ν st σ τ).2) := by
+  cases st with
+  | none => rfl
+  | some st =>
+    simp only [efEnforcer, Gen.Ef.efEnforcer, Option.map_some, Option.bind_some]
+    rw [← nu_gen]
+    cases Gen.Ef.nu M.gen s.items st σ.len τ <;> rfl
+
+theorem pro_run : ∀ (ts : List ℕ) (st : Option (Gen.Ef.EState M.gen)) (σ : Trace (voc M E).toSignature),
+    (efEnforcer M E s).proLoop ts (st.map est, σ) = ((Gen.Ef.efEnforcer M.gen E s).proLoop ts (st, σ)).map fun x => (x.1.map est, x.2)
+  | [], _, _ => rfl
+  | t :: ts, st, σ => by
+    have h := nu_run M E s st σ t
+    rcases hn : (Gen.Ef.efEnforcer M.gen E s).ν st σ t with ⟨st', _ | C⟩
+    · rw [hn] at h
+      rw [Gen.Ef.EfProof.pro_none hn, Gen.Ef.EfProof.pro_none h, pro_run ts st' σ]
+    · rw [hn] at h
+      rw [Gen.Ef.EfProof.pro_some hn, Gen.Ef.EfProof.pro_some h, Option.map_bind]
+      exact congrArg (Option.bind _) (funext fun σ' => pro_run ts st' σ')
+
+theorem run_run (ρ : Trace (voc M E).toSignature) : ∀ k,
+    (efEnforcer M E s).run ρ k = ((Gen.Ef.efEnforcer M.gen E s).run ρ k).map fun x => (x.1.map est, x.2)
+  | 0 => by
+    show some (some _, _) = some (some _, _)
+    simp only [est, Set.image_empty]
+  | k + 1 => by
+    rw [Enforcer.run, Enforcer.run, run_run ρ k]
+    cases (Gen.Ef.efEnforcer M.gen E s).run ρ k with
+    | none => rfl
+    | some x =>
+      obtain ⟨st, σ⟩ := x
+      have h := mu_run M E s st σ (ρ.τ k) (ρ.D k)
+      rcases hn : (Gen.Ef.efEnforcer M.gen E s).μ st σ (ρ.τ k) (ρ.D k) with ⟨st', C, S⟩
+      rw [hn] at h
+      show (efEnforcer M E s).iter ρ k (st.map est, σ) = ((Gen.Ef.efEnforcer M.gen E s).iter ρ k (st, σ)).map _
+      rw [Gen.Ef.EfProof.iter_mu hn, Gen.Ef.EfProof.iter_mu h, Option.map_bind]
+      exact congrArg (Option.bind _) (funext fun σ' => pro_run M E s _ st' σ')
+
+end
 
 /-- **The tool runs `.ef` programs as Algorithms 1 and 2 say.** -/
 theorem runsEF : RunsEF := by
-  rintro s c ⟨l, hload, hchk⟩
-  have hC := checked hload
-  have F := hC.facts
-  obtain ⟨rfl, hfits, hck1, hck2, hck3, hck4, hck5⟩ := checked_ok hchk
-  obtain ⟨v, t, hv, ht, hsame⟩ := load_tables hck1 hck2 hck3 rfl hck5
-  refine ⟨⟨v, t, hv, ht, hsame⟩, fun M hM0 hfloat => ?_⟩
-  have hM := ok_sig hM0
-  let sg := sig s
-  let E := evT sg []
-  refine ⟨E, fun n k h => evT_event ((isEvent_sig s n k).2 h), ⟨(efNum sg l).fn, (efNum sg l).op⟩, efNum_of sg l, ?_⟩
-  intro H hB inp hinp
-  have hHok := host_gen hfloat H
-  have hB' : OnLoaded.Behaves M.gen H.gen l (efNum sg l) := ⟨hB.call, hB.check, fun f rows X hX out ho r => by
-    rw [hB.aggregate f rows X hX out ho r]
-    refine exists_congr fun op => and_congr_left fun _ => ?_
-    simp only [Encode.compiled, List.getElem?_map, Option.map_eq_some_iff, Prod.mk.injEq]
-    constructor
-    · rintro ⟨a, op', h, rfl, rfl⟩; exact h
-    · intro h; exact ⟨_, op, h, rfl, rfl⟩⟩
-  let H' : Gen.Host V := idealHost M.gen H.gen l (efNum sg l)
-  have hBI : Ideal.Behaves M.gen H' l (efNum sg l) := idealHost_behaves M.gen H.gen l hB'
-  let S : Sem V := efSem M sg l
-  have hAg : AggArity S l := efAgg F.fns
-  have hTy : Typed S l := efTyped M sg l
-  have hnd := F.apart
-  have hbE := F.builtins
-  -- the engine
-  obtain ⟨table, prog, kinds, ws, hE, hcreate⟩ := create_new H' F.hok F.sizes
-  have hnew := hcreate S hAg
-  have hG := good S cellsOf table F.hok hAg hE.prog hE.rels ws
-  have hX := programIs (tpv := tpv) S cellsOf table (ws := ws) F.hok hAg hE.prog hE.rels
-  -- its effects
-  let Cau : Set U32 := {p | ∃ n, l.names[p.val]? = some n ∧ (Arity.sigEvWith sg n Enftype.isCausable = true ∨ hidden n = true)}
-  let Sup : Set U32 := {p | ∃ n, l.names[p.val]? = some n ∧ Arity.sigEvWith sg n Enftype.isSuppressable = true}
-  have hCS : CauSup l Cau Sup := by
-    intro rl hrl p hp
-    have h := List.all_eq_true.1 F.effects rl hrl
-    have hv := (u32_some hp).1
-    cases hn : l.names[rl.event]? with
-    | none => rw [hn] at h; cases h
-    | some n =>
-      rw [hn] at h
-      refine ⟨fun hc => ?_, fun hc => ?_⟩
-      · simp only [hc, ↓reduceIte, Bool.or_eq_true] at h
-        exact ⟨n, by rw [hv]; exact hn, h⟩
-      · simp only [hc, Bool.false_eq_true, ↓reduceIte] at h
-        exact ⟨n, by rw [hv]; exact hn, h⟩
-  have hLeg : ∀ (ok : Enftype → Bool) (x : U32 × List V) (n : String), l.names[x.1.val]? = some n →
-      Arity.sigEvWith sg n ok = true → x.2.length = S.voc.ι x.1 → ∃ ev, OnLoaded.Is M.gen E l ev x ∧ ev.e ∈ Gen.allowed M.gen E sg ok := by
-    intro ok x n hn h hl
-    obtain ⟨q, hq, hokq⟩ := sigEvWith_iff.1 h
-    have hty : S.voc.ι x.1 = q.arity := hTy x.1 q.arity (sigArity_of F.sigAr hn hq)
-    exact ⟨⟨⟨(n, q.arity), Finset.mem_union_left _ (evE_sig hq)⟩, x.2, hl.trans hty⟩, ⟨hn, rfl⟩, q, hq, hokq⟩
-  have hCau : ∀ C, REv.InDB (Voc := S.voc) C Cau → OnLoaded.Legal M.gen E l (Gen.Causable M.gen E sg) C := by
-    intro C hC x hx
-    obtain ⟨⟨n, hn, h | h⟩, hl⟩ := hC x hx
-    · exact .inr (hLeg _ x n hn h hl)
-    · exact .inl ⟨n, hn, h⟩
-  have hSup : ∀ C, REv.InDB (Voc := S.voc) C Sup → OnLoaded.Legal M.gen E l (Gen.Suppressable M.gen E sg) C := by
-    intro C hC x hx
-    obtain ⟨⟨n, hn, h⟩, hl⟩ := hC x hx
-    exact .inr (hLeg _ x n hn h hl)
-  -- the names
-  have h32 : l.names.length ≤ U32.max := by have := F.names32; scalar_tac
-  have hres : ∀ {ok : Enftype → Bool} {e : (voc M E).ℰ}, ok Enftype.obs = false → e ∈ allowed M E sg ok →
-      e.1.1 ∉ ["tp", "ts", "_tp", "tick", "~tp"] := fun {ok e} hok he => by
-    have he : e ∈ allowed M E (sig s) ok := he
-    rw [allowed_sig M E s hok] at he
-    refine F.reserved _ (List.mem_append_left _ ?_)
-    unfold Efc.EfLoad.names
-    simp only [List.mem_append]
-    first | exact .inl (allowed_name he).2 | exact .inl (.inl (allowed_name he).2)
-  -- the log by numbers
-  have hArN : ∀ n, ∀ ev ∈ Gen.dbAt M.gen E sg (genLog inp) n, ∀ x, OnLoaded.Is M.gen E l ev x → S.voc.ι x.1 = x.2.length := by
-    rintro i ev hev x ⟨h1, h2⟩
-    obtain ⟨q, hq, ha⟩ := isEvent_arity hbE F.sigAr hev.1 (List.mem_of_getElem? h1)
-    rw [← h2, ev.arity]
-    exact (hTy x.1 q.arity (sigArity_of F.sigAr h1 hq)).trans ha
-  obtain ⟨ρN, hN⟩ := Gen.numLog (S := S) (inp := genLog inp) (hinp := hinp) hnd hArN
-  -- Algorithm 1 by numbers never fails
-  obtain ⟨O, hO⟩ := efStable hM l
-  have hall := readback_never_fails S table F.hok hAg hE.prog hE.rels (Check.stableOf sg l) hC.flow O hO hTy hCS (tpv := tpv)
-    (ws := ws) hN.1
-  obtain ⟨σo, hout, -⟩ := out_some _ Cau Sup hN.1 hall
-  obtain ⟨hrun, σ', -, hpre, -⟩ := Loop.ideal_out (readback S l prog kinds ws tpv) Cau Sup hCau hSup hnd
-    (Gen.log_length M.gen E sg (inp := genLog inp) hinp) hN (fun k st h => by obtain ⟨st', σ, h'⟩ := hall k; rw [h'] at h; cases h; rfl) hout
-  -- and by names
-  obtain ⟨s0, sf, pg, hMade, hConv, hStep, hSecs, hex, -, hnames⟩ := made_of hM hC hE.prog hE.rels hE.windows
-  have hSec := secs_in (tpv := tpv) F hMade hStep hConv hSecs hex
-  have hef := hMade.run_ef F hnames (E := E) (Cau := Cau) (Sup := Sup) (ρ := Gen.logTrace M.gen E sg (genLog inp) hinp)
-    (inN := fun j => Gen.inSet M.gen E sg l (genLog inp) (Gen.place (genLog inp) j)) hSec (fun i ev h => h.1)
-    (fun i x ⟨ev, h1, h2, _⟩ => ⟨ev, h1, h2⟩) (fun i ev h x h1 h2 => ⟨ev, h, h1, .inr h2⟩) hrun
-  refine ⟨Gen.logTrace M.gen E sg (genLog inp) hinp, ⟨Gen.place (genLog inp), Gen.place_mono (inp := genLog inp) hinp, fun n => ⟨?_, fun h => ⟨_, Gen.place_cnt (inp := genLog inp) hinp h⟩⟩, fun j => ?_⟩,
-    σ', fun k => ?_, runs_sig ?_⟩
-  · rintro ⟨j, rfl⟩; exact Gen.place_ev (inp := genLog inp) hinp j
-  · rw [← dbAt_sig]; rfl
-  · obtain ⟨xs, σ, h⟩ := hrun k
-    obtain ⟨a, h1, -⟩ := hef k xs σ h
-    obtain ⟨hk, L, hL⟩ := Enforcer.run_spec _ _ k _ h1
-    have hp := hpre k _ σ h
-    refine ⟨a, L, σ, h1, hL, by rw [← flen_of_fin hL]; exact hk, fun i x hx => hp i x (by rw [hL]; exact hx)⟩
-  -- the tool
-  obtain ⟨tp, htp⟩ := isBuiltin_ex h32 l.builtins.1 tpBytes
-  obtain ⟨ts, hts⟩ := isBuiltin_ex h32 l.builtins.2.1 tsBytes
-  obtain ⟨otp, hotp⟩ := isBuiltin_ex h32 l.builtins.2.2 outTpBytes
-  have hstart : ∀ log, Ret (Gen.start H' (Encode.compiled sg l) log)
-      (Gen.Started l (setupOf S cellsOf l prog kinds ws) (decls t.declared.val) tp ts otp) := by
-    intro log
-    refine Gen.started (G := setupOf S cellsOf l prog kinds ws) hv ht hsame rfl rfl ?_ h32 ?_ htp hts hotp
-    · have := F.namesOk
-      unfold RunCheck.namesOk at this
-      exact (beq_iff_eq.1 this).trans (liftRels_length hE.rels).symm
-    · rw [load_encode H' hHok.const rfl F.hok F.sizes hfits hck4]; exact hnew
-  have hS : Gen.Setting M.gen E H' sg (Encode.compiled sg l) l (setupOf S cellsOf l prog kinds ws) (readback S l prog kinds ws tpv)
-      Cau Sup (DutiesOk S l prog kinds ws tpv) (decls t.declared.val) tp ts otp (fun _ => True) :=
-    { host := ⟨hHok.const, hHok.insp⟩
-      cells := rfl
-      law := efLawful hBI
-      good := hG
-      prog := hX
-      cau := hCau
-      sup := hSup
-      typed := fun x n q hn hq => hTy x q.arity (sigArity_of F.sigAr hn hq)
-      input := fun n _ xs ev hxs hev =>
-        input_is S cellsOf (ws := ws) hE.prog hE.rels F.inputs F.sigAr (outTp_unary hC) hnd n xs ev hxs hev
-      init := ⟨fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _)⟩
-      keepMu := fun s len t D s' C N hs h => keep_mu F.hok hE.prog hTy hCS hs h
-      keepNu := fun s len t D s' C N hs h => keep_nu F.hok hE.prog hTy hCS hs h
-      nd := hnd
-      h32 := h32
-      names := rfl
-      sig := fun n k h hn => isEvent_arity hbE F.sigAr h hn
-      noTp := fun ev h _ he => hres rfl h (by rw [he]; simp)
-      noBuiltin := fun ev h => ⟨fun he => hres rfl h (by rw [he]; simp), fun he => hres rfl h (by rw [he]; simp)⟩
-      events := fun n k h => evT_event h
-      decls := by
-        have := hsame.declared
-        unfold decls
-        rw [List.map_map]
-        refine this.trans ?_
-        simp only [Encode.compiled, List.map_map]; rfl
-      tp := htp
-      ts := hts
-      otp := hotp }
-  exact runs_gen (Gen.runs_of (inp := genLog inp) hB' hS (fun _ => trivial) hstart hinp hrun hpre)
+  intro s c hl
+  obtain ⟨l, -, hchk⟩ := id hl
+  obtain ⟨rfl, -, hck1, hck2, hck3, -, hck5⟩ := Gen.checked_ok hchk
+  obtain ⟨v, t, hv, ht, hsame⟩ := Gen.Bytes.load_tables hck1 hck2 hck3 rfl hck5
+  refine ⟨⟨v, t, hv, ht, hsame⟩, fun M hM hf => ?_⟩
+  obtain ⟨E, hE, num, hnum, h⟩ := Gen.Ef.EfProof.runsEF_gen (V := V) s _ hl M.gen (meaning_gen hM) (consts_gen hf)
+  refine ⟨E, hE, num, hnum, fun H hB inp hinp => ?_⟩
+  obtain ⟨ρ, h1, σ', h2, h3⟩ := h H.gen (behaves_gen hB) (host_gen hf H) (genLog inp) hinp
+  refine ⟨ρ, h1, σ', fun k => ?_, runs_gen h3⟩
+  obtain ⟨st, l, σ, h4, h5⟩ := h2 k
+  exact ⟨est st, l, σ, by rw [run_run, h4]; rfl, h5⟩
 
 end EnfflashVerified.Named.EfProof

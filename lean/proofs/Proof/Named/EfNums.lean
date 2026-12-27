@@ -7,9 +7,11 @@ import Proof.Compiler.LoadSem
 import Proof.Clauses
 import Proof.Compiler.Order
 
-namespace EnfflashVerified.Named.EfProof
-open Paper Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
+namespace EnfflashVerified.Gen.Ef.EfProof
+open Paper Named Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
 open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
+
+variable {V : Type} [Vals V]
 
 /-! ### Conjunctions of guards in the semantics of the paper -/
 
@@ -167,7 +169,7 @@ theorem ord_mapM {α β : Type} [Inhabited α] [Inhabited β] {o : Option (List 
 /-! ### Names and numbers -/
 
 /-- What the names stand for in the engine. -/
-structure Nums (M : Meaning) (S : Sem V) (A : EFNames V) (sf : Load.St) : Prop where
+structure Nums (M : Meaning V) (S : Sem V) (A : EFNames V) (sf : Load.St) : Prop where
   agree : Agree A sf
   ok : Ok sf
   fn : ∀ f i, sf.calls.findIdx? (· == f) = some i → ∀ ds, (toVec (S.ιF (A.fn f)) ds).map (S.fhat (A.fn f)) =
@@ -176,7 +178,7 @@ structure Nums (M : Meaning) (S : Sem V) (A : EFNames V) (sf : Load.St) : Prop w
 /-- `y` is the number of the variable `x`. -/
 def NumV (sf : Load.St) (x : String) (y : U32) : Prop := ∃ k, sf.vars.find x = some k ∧ u32 k = some y
 
-variable {M : Meaning} {S : Sem V} {A : EFNames V} {sf : Load.St}
+variable {M : Meaning V} {S : Sem V} {A : EFNames V} {sf : Load.St}
 
 /-- The valuation by names. -/
 def back (A : EFNames V) (sf : Load.St) (w : Paper.Val S.voc) : Vl M := fun x =>
@@ -307,12 +309,12 @@ instance : Inhabited PA := ⟨.lit default⟩
 
 /-- The relations by names (`R`) and by numbers (`Re`) are the same: rows are in the order of the columns `ord`, and the
     comparisons are relations by numbers only. `Rd`: the names that are read. -/
-structure RelsN (M : Meaning) (S : Sem V) (A : EFNames V) (sf : Load.St) (ord : Efc.AMap (List ℕ)) (Rd : String → Prop)
-    (R : Rels) (Re : Interpretation S.voc) : Prop where
+structure RelsN (M : Meaning V) (S : Sem V) (A : EFNames V) (sf : Load.St) (ord : Efc.AMap (List ℕ)) (Rd : String → Prop)
+    (R : Rels V) (Re : Interpretation S.voc) : Prop where
   rel : ∀ n p, Rd n → sf.numbers.find n = some p → ∀ r out, OrdList (ord.find n) r out → (out ∈ Re (A.rel n) ↔ r ∈ R n)
-  cmp : ∀ op p, CmpIs sf op p → ∀ a b, [a, b] ∈ Re (A.cmp op) ↔ M.fn (opFn op) [a, b] = .int 1
+  cmp : ∀ op p, CmpIs sf op p → ∀ a b, [a, b] ∈ Re (A.cmp op) ↔ M.fn (opFn op) [a, b] = Vals.of (.int 1)
 
-variable {ord : Efc.AMap (List ℕ)} {Rd : String → Prop} {R : Rels} {Re : Interpretation S.voc}
+variable {ord : Efc.AMap (List ℕ)} {Rd : String → Prop} {R : Rels V} {Re : Interpretation S.voc}
 
 theorem filter_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) (w : Paper.Val S.voc) :
     ∀ (φ : FE) {cf : Core.Filter} {ef : eval.Filter V}, (∀ n ∈ reads.go φ, Rd n) → FilterIs sf ord (fe φ) cf →
@@ -380,4 +382,4 @@ theorem filter_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) (w : P
     obtain ⟨x, hx, rfl⟩ := hl
     exact not_congr (filter_num hN hR w a hr h hx)
 
-end EnfflashVerified.Named.EfProof
+end EnfflashVerified.Gen.Ef.EfProof

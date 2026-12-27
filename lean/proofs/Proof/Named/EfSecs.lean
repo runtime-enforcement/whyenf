@@ -4,9 +4,11 @@
 -/
 import Proof.Named.EfMade
 
-namespace EnfflashVerified.Named.EfProof
-open Paper Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore LoadProof
+namespace EnfflashVerified.Gen.Ef.EfProof
+open Paper Named Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore LoadProof
 open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
+
+variable {V : Type} [Vals V]
 
 /-! ### Which rule of the engine comes from which of the file -/
 
@@ -73,7 +75,7 @@ theorem secs_aux {Q : ℕ → Efc.Core.Rule → Prop} {Q' : SrcItem → Efc.Core
     List.Forall₂ (fun (sd : Bool × List ℕ) (sec : Efc.Core.Section) => sec.fixpoint = sd.1 ∧ List.Forall₂ Q sd.2 sec.rules)
       (sectionsOf k (ds.map fun x => expandItem x.1 x.2)) ls →
     List.Forall₂ (fun (s : Bool × List SrcItem) (sec : Efc.Core.Section) => sec.fixpoint = s.1 ∧
-      List.Forall₂ Q' (s.2.filter isRuleS) sec.rules) (Named.sections (ds.map (·.2))) ls
+      List.Forall₂ Q' (s.2.filter isRuleS) sec.rules) (Ef.sections (ds.map (·.2))) ls
   | [], _, _, _, ls, h => by cases h; exact .nil
   | (lets, d) :: ds, k, hi, hQ, ls, h => by
     have hn : ruleOf (expandItem lets d) = none →
@@ -83,7 +85,7 @@ theorem secs_aux {Q : ℕ → Efc.Core.Rule → Prop} {Q' : SrcItem → Efc.Core
     cases d with
     | sec fix =>
       simp only [List.map_cons, expandItem, sectionsOf, takeWhile_sec] at h
-      simp only [List.map_cons, Named.sections, takeWhile_sec]
+      simp only [List.map_cons, Ef.sections, takeWhile_sec]
       cases h with
       | cons h1 h2 =>
         obtain ⟨h0, h1⟩ := h1
@@ -99,7 +101,7 @@ theorem secs_aux {Q : ℕ → Efc.Core.Rule → Prop} {Q' : SrcItem → Efc.Core
         exact rules_aux ds k (hn rfl) hQ1 h1
     | rule cause p ts delay next c φ =>
       simp only [List.map_cons, expandItem, sectionsOf] at h
-      simp only [List.map_cons, Named.sections]
+      simp only [List.map_cons, Ef.sections]
       refine secs_aux ds (k + 1) (fun i rd h1 => ?_) hQ1 h
       have := hi (i + 1) rd (by rw [List.map_cons, List.filterMap_cons_some (by rfl)]; exact h1)
       rwa [show k + (i + 1) = k + 1 + i by omega] at this
@@ -159,10 +161,10 @@ end
 theorem envVars_ec (c : EClause) : (ec c).patterns.flatMap Efc.Load.guardVars = c.patterns.flatMap (·.flatMap gpVars) := by
   simp only [ec, List.flatMap_map, guardVars_gp]
 
-theorem holdsFrom_true {M : Meaning} (R : Rels) (v : Vl M) : HoldsFrom R v (.bool true) := fun _ _ _ => rfl
+theorem holdsFrom_true {M : Meaning V} (R : Rels V) (v : Vl M) : HoldsFrom R v (.bool true) := fun _ _ _ => rfl
 
 section
-variable {M : Meaning} {s : Source} {l : Efc.Core.Loaded} {T : Type} {table : ℕ → table.Table V T} {prog : engine.Program V}
+variable {M : Meaning V} {s : Source} {l : Efc.Core.Loaded} {T : Type} {table : ℕ → table.Table V T} {prog : engine.Program V}
   {kinds : List (eval.Relation V T)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V} {S : Sem V} {A : EFNames V}
   {s0 sf : Load.St}
 
@@ -286,7 +288,7 @@ theorem rule_in (F : Facts s l) (H : Made M S A (EvOf s l) s.items s0 sf l table
 theorem secs_in (F : Facts s l) (H : Made M S A (EvOf s l) s.items s0 sf l table prog kinds ws) (hst : Step s0 sf)
     {pg : Efc.EF.Program} (hC : Converted s pg)
     (hs : SecsOf s0 sf l.prog.excuses pg.rules.toArray pg.sections.flatten l.prog.sections) (h0 : l.prog.excuses[0]? = some []) :
-    List.Forall₂ (SecIn M S A (EvOf s l) s.items sf (readback S l prog kinds ws tpv)) (Named.sections s.items)
+    List.Forall₂ (SecIn M S A (EvOf s l) s.items sf (readback S l prog kinds ws tpv)) (Ef.sections s.items)
       (readback S l prog kinds ws tpv).prog.sections := by
   rw [hC.secs, expandItems_eq] at hs
   have h1 := secs_aux (rules := pg.rules.toArray) (withLets [] s.items) 0 (fun i rd h => by
@@ -304,4 +306,4 @@ theorem secs_in (F : Facts s l) (H : Made M S A (EvOf s l) s.items s0 sf l table
 
 end
 
-end EnfflashVerified.Named.EfProof
+end EnfflashVerified.Gen.Ef.EfProof

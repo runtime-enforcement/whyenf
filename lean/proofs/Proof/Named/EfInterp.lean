@@ -7,12 +7,14 @@ import Proof.Named.EfItems
 import Proof.ReadProgram
 import Proof.Order
 
-namespace EnfflashVerified.Named.EfProof
-open Paper Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore LoadProof
+namespace EnfflashVerified.Gen.Ef.EfProof
+open Paper Named Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore LoadProof
 open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
 
-variable {M : Meaning} {S : Sem V} {A : EFNames V} {sf : Load.St}
-variable {R R' : Rels}
+variable {V : Type} [Vals V]
+
+variable {M : Meaning V} {S : Sem V} {A : EFNames V} {sf : Load.St}
+variable {R R' : Rels V}
 
 /-! ### An interpretation looks only at what is read -/
 
@@ -44,10 +46,10 @@ theorem clause_local (xs : Set String) (c : EClause) (h : ∀ n ∈ reads c, R n
     · rw [h p (mem_reads_guard hκ hγ)]
 
 theorem rows_local (cols : List (String × Efc.Ty)) (c : EClause) (f : Bool) (h : ∀ n ∈ reads c, R n = R' n) :
-    Named.rows M R cols c f = Named.rows M R' cols c f := by
-  simp only [Named.rows, clause_local _ c h]
+    Ef.rows M R cols c f = Ef.rows M R' cols c f := by
+  simp only [Ef.rows, clause_local _ c h]
 
-theorem eval_local (T : Named.Tables) (τ : ℕ) (d : SrcItem) (h : ∀ n ∈ (clausesOf d).flatMap reads, R n = R' n) :
+theorem eval_local (T : Ef.Tables V) (τ : ℕ) (d : SrcItem) (h : ∀ n ∈ (clausesOf d).flatMap reads, R n = R' n) :
     eval M R T τ d = eval M R' T τ d := by
   have hc : ∀ c ∈ clausesOf d, ∀ n ∈ reads c, R n = R' n := fun c hc n hn => h n (List.mem_flatMap.2 ⟨c, hc, hn⟩)
   cases d with
@@ -56,7 +58,7 @@ theorem eval_local (T : Named.Tables) (τ : ℕ) (d : SrcItem) (h : ∀ n ∈ (c
     | true => rfl
     | false =>
       have h1 := rows_local (M := M) cols a false (hc a (.head _))
-      have h2 : {x | ∃ c ∈ r, x ∈ Named.rows M R cols c} = {x | ∃ c ∈ r, x ∈ Named.rows M R' cols c} := by
+      have h2 : {x | ∃ c ∈ r, x ∈ Ef.rows M R cols c} = {x | ∃ c ∈ r, x ∈ Ef.rows M R' cols c} := by
         ext x
         refine exists_congr fun c => and_congr_right fun hr => ?_
         rw [rows_local cols c false (hc c (.tail _ (Option.mem_toList.2 hr)))]
@@ -66,7 +68,7 @@ theorem eval_local (T : Named.Tables) (τ : ℕ) (d : SrcItem) (h : ∀ n ∈ (c
   | rule => rfl
   | sec => rfl
 
-theorem eval_name {T : Named.Tables} {τ : ℕ} {d : SrcItem} {p : String} {X : Set (List V)}
+theorem eval_name {T : Ef.Tables V} {τ : ℕ} {d : SrcItem} {p : String} {X : Set (List V)}
     (h : eval M R T τ d = some (p, X)) : nameOf d = some p := by
   cases d with
   | table l => cases l <;> simp only [eval, Option.some.injEq, Prod.mk.injEq] at h <;> simp [nameOf, h.1]
@@ -75,7 +77,7 @@ theorem eval_name {T : Named.Tables} {τ : ℕ} {d : SrcItem} {p : String} {X : 
   | rule => cases h
   | sec => cases h
 
-theorem name_eval (R : Rels) (T : Named.Tables) (τ : ℕ) {d : SrcItem} {p : String} (h : nameOf d = some p) :
+theorem name_eval (R : Rels V) (T : Ef.Tables V) (τ : ℕ) {d : SrcItem} {p : String} (h : nameOf d = some p) :
     ∃ X, eval M R T τ d = some (p, X) := by
   cases d with
   | table l => cases l <;> (simp only [nameOf, Option.some.injEq] at h; subst h; exact ⟨_, rfl⟩)
@@ -87,15 +89,15 @@ theorem name_eval (R : Rels) (T : Named.Tables) (τ : ℕ) {d : SrcItem} {p : St
 /-! ### The interpretation satisfies the equations of the definitions -/
 
 /-- One step of `interp`. -/
-def stepS (M : Meaning) (T : Named.Tables) (τ : ℕ) (R : Rels) (d : SrcItem) : Rels :=
+def stepS (M : Meaning V) (T : Ef.Tables V) (τ : ℕ) (R : Rels V) (d : SrcItem) : (Rels V) :=
   match eval M R T τ d with
   | some (p, X) => Function.update R p X
   | none => R
 
-theorem interp_fold (P : List SrcItem) (T : Named.Tables) (τ : ℕ) (D : Set Fact) (x : Named.Acts M) :
-    Named.interp M P T τ D x = P.foldl (stepS M T τ) fun p => {r | (p, r) ∈ (D \ x.2.2) ∪ x.2.1} := rfl
+theorem interp_fold (P : List SrcItem) (T : Ef.Tables V) (τ : ℕ) (D : Set (Fact V)) (x : Ef.Acts M) :
+    Ef.interp M P T τ D x = P.foldl (stepS M T τ) fun p => {r | (p, r) ∈ (D \ x.2.2) ∪ x.2.1} := rfl
 
-theorem foldS_outside (T : Named.Tables) (τ : ℕ) : ∀ (ds : List SrcItem) (R0 : Rels) (n : String),
+theorem foldS_outside (T : Ef.Tables V) (τ : ℕ) : ∀ (ds : List SrcItem) (R0 : Rels V) (n : String),
     n ∉ ds.filterMap nameOf → ds.foldl (stepS M T τ) R0 n = R0 n
   | [], _, _, _ => rfl
   | d :: ds, R0, n, h => by
@@ -130,7 +132,7 @@ theorem inOrder_cons {d : SrcItem} {ds : List SrcItem} (h : inOrder ((d :: ds).f
     have : n ∉ p :: ds.filterMap nameOf := by simpa using this
     exact ⟨fun h1 => this (h1 ▸ .head _), fun h1 => this (.tail _ h1)⟩
 
-theorem foldS_eqns (T : Named.Tables) (τ : ℕ) : ∀ (ds : List SrcItem) (R0 : Rels),
+theorem foldS_eqns (T : Ef.Tables V) (τ : ℕ) : ∀ (ds : List SrcItem) (R0 : Rels V),
     inOrder (ds.filterMap nameOf) ds = true → (ds.filterMap nameOf).Nodup →
     ∀ d ∈ ds, ∀ p X, eval M (ds.foldl (stepS M T τ) R0) T τ d = some (p, X) → ds.foldl (stepS M T τ) R0 p = X
   | [], _, _, _, d, hd, _, _, _ => by cases hd
@@ -182,7 +184,7 @@ theorem withLets_items : ∀ (lets : List (String × FLet)) (ds : List SrcItem),
   | lets, d :: ds => by simp only [withLets, List.map_cons, withLets_items _ ds]
 
 /-- What the loader makes of the items `items` of the file, for the names `Ev` of events and built-in relations. -/
-structure Made {T : Type} (M : Meaning) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (s0 sf : Load.St)
+structure Made {T : Type} (M : Meaning V) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (s0 sf : Load.St)
     (l : Efc.Core.Loaded) (table : ℕ → table.Table V T) (prog : engine.Program V) (kinds : List (eval.Relation V T))
     (ws : List (U32 × U64 × Option U64)) : Prop where
   nums : Nums M S A sf
@@ -207,7 +209,7 @@ structure Made {T : Type} (M : Meaning) (S : Sem V) (A : EFNames V) (Ev : String
   evRows : ∀ n p, Ev n → sf.numbers.find n = some p → ∃ w b, l.rels[p]? = some (.rows w b)
   cmps : ∀ op p, CmpIs sf op p → ∃ f, l.rels[p]? = some (.check f)
   tests : ∀ op p f g, CmpIs sf op p → l.rels[p]? = some (.check f) → u32 f = some g →
-    ∀ a b, [a, b] ∈ S.test g ↔ M.fn (opFn op) [a, b] = .int 1
+    ∀ a b, [a, b] ∈ S.test g ↔ M.fn (opFn op) [a, b] = Vals.of (.int 1)
   tabs : ∀ p cols a r, Efc.Core.Def.table p cols a r ∈ l.prog.defs → ∃ n cols' w a' r',
     SrcItem.table false n cols' w a' r' ∈ items ∧ sf.numbers.find n = some p
 
@@ -357,4 +359,4 @@ theorem LetsRd.mono {Rd Rd' : String → Prop} {lets : List (String × FLet)} (h
   | event p => exact h' p this
   | eqConst => trivial
 
-end EnfflashVerified.Named.EfProof
+end EnfflashVerified.Gen.Ef.EfProof

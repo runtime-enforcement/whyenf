@@ -3,15 +3,17 @@
   valuation of the clause extends to one of the expanded clause, and each valuation of the expanded clause is an
   extension of one of the clause. The variables that are new are none of the item's.
 -/
-import trusted.EF
+import Spec.EF
 import Efc.EfLoad
 import Proof.Basics
 import Proof.Named.OfVal
 
-namespace EnfflashVerified.Named.EfProof
-open Paper Efc.EF.Src Efc.EfLoad
+namespace EnfflashVerified.Gen.Ef.EfProof
+open Paper Named Efc.EF.Src Efc.EfLoad
 
-variable {M : Meaning}
+variable {V : Type} [Vals V]
+
+variable {M : Meaning V}
 
 /-! ### Values and variables -/
 
@@ -89,7 +91,7 @@ theorem mem_filterVars (x : String) : ∀ φ : FE, x ∈ filterVars M φ ↔ x �
   | .or a b => by simp only [filterVars, feVars, Set.mem_union, List.mem_append, mem_filterVars x a, mem_filterVars x b]
   | .not a => by simp only [filterVars, feVars, mem_filterVars x a]
 
-theorem atomHolds_congr {R : Rels} {v w : Vl M} (γ : GP) (h : ∀ x ∈ gpVars γ, v x = w x) :
+theorem atomHolds_congr {R : Rels V} {v w : Vl M} (γ : GP) (h : ∀ x ∈ gpVars γ, v x = w x) :
     atomHolds R v γ ↔ atomHolds R w γ := by
   cases γ with
   | event p zs =>
@@ -97,7 +99,7 @@ theorem atomHolds_congr {R : Rels} {v w : Vl M} (γ : GP) (h : ∀ x ∈ gpVars 
     rw [value_congr (zs.map argTerm) (by rw [tesVars_args]; exact h)]
   | eqConst x d => simp only [atomHolds, h x (by simp [gpVars])]
 
-theorem holds_congr {R : Rels} {v w : Vl M} : ∀ φ : FE, (∀ x ∈ feVars φ, v x = w x) → (holds R v φ ↔ holds R w φ)
+theorem holds_congr {R : Rels V} {v w : Vl M} : ∀ φ : FE, (∀ x ∈ feVars φ, v x = w x) → (holds R v φ ↔ holds R w φ)
   | .bool _, _ => Iff.rfl
   | .lookup p ts, h => by simp only [holds]; rw [value_congr ts h]
   | .cmp s op t, h => by
@@ -109,7 +111,7 @@ theorem holds_congr {R : Rels} {v w : Vl M} : ∀ φ : FE, (∀ x ∈ feVars φ,
       (holds_congr b fun x hx => h x (by simp [feVars, hx]))
   | .not a, h => not_congr (holds_congr a h)
 
-theorem atomHolds_covers {R : Rels} {v : Vl M} {γ : GP} (h : atomHolds R v γ) : ∀ x ∈ gpVars γ, (v x).isSome := by
+theorem atomHolds_covers {R : Rels V} {v : Vl M} {γ : GP} (h : atomHolds R v γ) : ∀ x ∈ gpVars γ, (v x).isSome := by
   cases γ with
   | event p zs =>
     obtain ⟨r, -, hr⟩ := h
@@ -120,7 +122,7 @@ theorem atomHolds_covers {R : Rels} {v : Vl M} {γ : GP} (h : atomHolds R v γ) 
     simp only [gpVars, List.mem_singleton] at hx; subst hx
     simp only [atomHolds] at h; simp [h]
 
-theorem split_holds {R : Rels} {v : Vl M} : ∀ φ : FE, holds R v φ → ∀ f ∈ split φ, holds R v f
+theorem split_holds {R : Rels V} {v : Vl M} : ∀ φ : FE, holds R v φ → ∀ f ∈ split φ, holds R v f
   | .and a b, h, f, hf => by
     simp only [split, List.mem_append] at hf
     exact hf.elim (split_holds a h.1 f) (split_holds b h.2 f)
@@ -151,7 +153,7 @@ theorem Ext.eq {v w : Vl M} (h : Ext v w) {x : String} (hx : (v x).isSome) : v x
 /-! ### One filter let -/
 
 /-- In `R`, each row of a filter let comes from one of its guards. -/
-def LetsOk (M : Meaning) (R : Rels) (lets : List (String × FLet)) : Prop :=
+def LetsOk (M : Meaning V) (R : Rels V) (lets : List (String × FLet)) : Prop :=
   ∀ q d, lets.lookup q = some d → d.guards ≠ [] → ∀ r ∈ R q, ∃ κ ∈ d.guards, ∃ u : Vl M,
     d.params.mapM u = some r ∧ ∀ γ ∈ κ, atomHolds R u γ
 
@@ -168,7 +170,7 @@ theorem plain_args : ∀ {ts : List TE} {zs : List PA}, plain ts = some zs → t
 /-- The value of an argument. -/
 def paVal (v : Vl M) : PA → Option V
   | .var x => v x
-  | .lit d => some d
+  | .lit d => some (Vals.of d)
 
 theorem value_args (v : Vl M) : ∀ zs : List PA, value v (zs.map argTerm) = zs.mapM (paVal v)
   | [] => rfl
@@ -209,7 +211,7 @@ theorem lookup_mem {α : Type} : ∀ {σ : List (String × α)} {x : String} {a 
 def Through (pre : String) (σ : List (String × PA)) (u w : Vl M) : Prop := ∀ x, (u x).isSome → paVal w (inst pre σ x) = u x
 
 /-- An argument of a guard of a filter let, for the arguments `σ`. -/
-theorem inst_holds {R : Rels} {pre : String} {σ : List (String × PA)} {u w : Vl M} (h : Through pre σ u w) {γ γ' : GP}
+theorem inst_holds {R : Rels V} {pre : String} {σ : List (String × PA)} {u w : Vl M} (h : Through pre σ u w) {γ γ' : GP}
     (hγ : atomHolds R u γ) (hi : instGP pre σ γ = some γ') : atomHolds R w γ' := by
   have hc := atomHolds_covers hγ
   cases γ with
@@ -264,7 +266,7 @@ theorem inst_vars {pre : String} {σ : List (String × PA)} {γ γ' : GP} (hi : 
 /-! ### One step -/
 
 /-- `v` satisfies one of the conjunctions `ks`, and has a value for its variables and those of `X`, exactly. -/
-def Meets (R : Rels) (X : Set String) (ks : List (List GP)) (v : Vl M) : Prop :=
+def Meets (R : Rels V) (X : Set String) (ks : List (List GP)) (v : Vl M) : Prop :=
   ∃ κ ∈ ks, (∀ γ ∈ κ, atomHolds R v γ) ∧ {x | (v x).isSome} = X ∪ {x | ∃ γ ∈ κ, x ∈ gpVars γ}
 
 theorem needed_some {lets : List (String × FLet)} {bound avoid : List String} {pre : String} {part : FE}
@@ -290,7 +292,7 @@ theorem needed_some {lets : List (String × FLet)} {bound avoid : List String} {
   simpa using h
 
 /-- A step extends the valuations of the clause ... -/
-theorem step_up {R : Rels} {lets : List (String × FLet)} (hL : LetsOk M R lets) {bound avoid : List String} {pre : String}
+theorem step_up {R : Rels V} {lets : List (String × FLet)} (hL : LetsOk M R lets) {bound avoid : List String} {pre : String}
     {part : FE} {ks new : List (List GP)} (hn : needed lets bound avoid pre part = some new) {X : Set String}
     (hX : ∀ x ∈ feVars part, x ∈ X) (hXa : ∀ x ∈ X, x ∈ avoid) (hka : ∀ κ ∈ ks, ∀ γ ∈ κ, ∀ x ∈ gpVars γ, x ∈ avoid)
     {v : Vl M} (hv : Meets R X ks v) (hp : holds R v part) :
@@ -408,7 +410,7 @@ theorem step_up {R : Rels} {lets : List (String × FLet)} (hL : LetsOk M R lets)
           simp only [paVal] at h1; rw [h1]; exact h2
 
 /-- ... and adds none: the new variables are not in `avoid`. -/
-theorem step_down {R : Rels} {lets : List (String × FLet)} {bound avoid : List String} {pre : String}
+theorem step_down {R : Rels V} {lets : List (String × FLet)} {bound avoid : List String} {pre : String}
     {part : FE} {ks new : List (List GP)} (hn : needed lets bound avoid pre part = some new) {X : Set String}
     (hX : ∀ x ∈ feVars part, x ∈ X) {w : Vl M} (hw : Meets R X (both ks new) w) :
     ∃ v, Ext v w ∧ Meets R X ks v ∧ ∀ x ∈ avoid, v x = w x := by
@@ -473,7 +475,7 @@ theorem expandStep_cases (lets : List (String × FLet)) (given avoid : List Stri
     exact .inr ⟨_, _, new, h, rfl⟩
   · exact .inl rfl
 
-theorem steps_up {R : Rels} {lets : List (String × FLet)} (hL : LetsOk M R lets) {given avoid : List String} {X : Set String}
+theorem steps_up {R : Rels V} {lets : List (String × FLet)} (hL : LetsOk M R lets) {given avoid : List String} {X : Set String}
     (hXa : ∀ x ∈ X, x ∈ avoid) : ∀ (parts : List (FE × Nat)) (ks : List (List GP)) (v : Vl M),
     (∀ f ∈ parts, (∀ x ∈ feVars f.1, x ∈ X) ∧ holds R v f.1) → Meets R X ks v →
     ∃ w, Ext v w ∧ (∀ y ∈ avoid, v y = w y) ∧ Meets R X (parts.foldl (expandStep lets given avoid) ks) w
@@ -493,7 +495,7 @@ theorem steps_up {R : Rels} {lets : List (String × FLet)} (hL : LetsOk M R lets
         (holds_congr g.1 fun x hx => hvw.eq (hvX x ((hf g (.tail _ hg)).1 x hx))).1 (hf g (.tail _ hg)).2⟩) hw
       exact ⟨w', hvw.trans hww, fun y hy => (ha y (List.mem_append.2 (.inl hy))).trans (ha' y hy), hw'⟩
 
-theorem steps_down {R : Rels} {lets : List (String × FLet)} {given avoid : List String} {X : Set String} :
+theorem steps_down {R : Rels V} {lets : List (String × FLet)} {given avoid : List String} {X : Set String} :
     ∀ (parts : List (FE × Nat)) (ks : List (List GP)) (w : Vl M), (∀ f ∈ parts, ∀ x ∈ feVars f.1, x ∈ X) →
     Meets R X (parts.foldl (expandStep lets given avoid) ks) w →
     ∃ v, Ext v w ∧ Meets R X ks v ∧ ∀ x ∈ avoid, v x = w x
@@ -508,7 +510,7 @@ theorem steps_down {R : Rels} {lets : List (String × FLet)} {given avoid : List
       exact ⟨v', hv'.trans hvw, hs, fun x hx => (ha' x (List.mem_append.2 (.inl hx))).trans (ha x hx)⟩
 
 /-- A clause by `Meets`. -/
-theorem clause_meets (R : Rels) (xs : Set String) (c : EClause) (v : Vl M) : v ∈ clause M R xs c ↔
+theorem clause_meets (R : Rels V) (xs : Set String) (c : EClause) (v : Vl M) : v ∈ clause M R xs c ↔
     Meets R (xs ∪ {x | x ∈ feVars c.filter}) (if c.patterns.isEmpty then [[]] else c.patterns) v ∧ holds R v c.filter := by
   have hs : ∀ κ : List GP, (xs ∪ {x | ∃ γ ∈ κ, x ∈ atomVars M γ} ∪ filterVars M c.filter : Set String) =
       xs ∪ {x | x ∈ feVars c.filter} ∪ {x | ∃ γ ∈ κ, x ∈ gpVars γ} := fun κ => by
@@ -522,7 +524,7 @@ theorem clause_meets (R : Rels) (xs : Set String) (c : EClause) (v : Vl M) : v �
   · rintro ⟨⟨κ, h1, h2, h4⟩, h3⟩; exact ⟨κ, h1, h2, h3, h4⟩
 
 /-- No guards count as one that always holds, also if they are written as empty conjunctions. -/
-theorem meets_all_empty {R : Rels} {X : Set String} {ks : List (List GP)} (hne : ks ≠ []) (v : Vl M) :
+theorem meets_all_empty {R : Rels V} {X : Set String} {ks : List (List GP)} (hne : ks ≠ []) (v : Vl M) :
     Meets R X (if (if ks.all (·.isEmpty) then [] else ks).isEmpty then [[]] else if ks.all (·.isEmpty) then [] else ks) v ↔
       Meets R X ks v := by
   by_cases h : ks.all (·.isEmpty) = true
@@ -553,7 +555,7 @@ theorem steps_ne {lets : List (String × FLet)} {given avoid : List String} : �
   | f :: parts, _, h => steps_ne parts (step_ne f h)
 
 section
-variable {R : Rels} {lets : List (String × FLet)} {params others : List String} {c : EClause}
+variable {R : Rels V} {lets : List (String × FLet)} {params others : List String} {c : EClause}
 
 theorem expand_meets (v : Vl M) : v ∈ clause M R {x | x ∈ params} (expand lets params others c) ↔
     Meets R ({x | x ∈ params} ∪ {x | x ∈ feVars c.filter}) ((split c.filter).zipIdx.foldl
@@ -600,4 +602,4 @@ theorem expand_down {w : Vl M} (hw : w ∈ clause M R {x | x ∈ params} (expand
 
 end
 
-end EnfflashVerified.Named.EfProof
+end EnfflashVerified.Gen.Ef.EfProof

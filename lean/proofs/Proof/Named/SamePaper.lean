@@ -5,13 +5,23 @@
   `paperClause` is the paper's definition as `trusted/EF.lean` quotes it, on the syntax of the file. `paperClause_eq` says
   that it is the one of `lean/paper` (`Paper.Clause.sem`): this one does not need the rule.
 -/
-import Proof.Named.EfExpand
-import Proof.Named.EfNums
+import Proof.Named.EfFinal
 
 namespace EnfflashVerified.Named.EfProof
 open Paper Efc.EF.Src Efc.EfLoad
 
+open Gen.Ef.EfProof (AtomAt atom_sem_at eguard_at varsOf)
+
 variable {M : Meaning}
+
+theorem value_cons (v : Vl M) (t : TE) (ts : List TE) : value v (t :: ts) = (Term.eval v (tm M t)).bind fun d => (value v ts).map (d :: ·) := by
+  rw [← value_gen, ← value_gen, ← tm_gen]; exact Gen.Ef.EfProof.value_cons v t ts
+
+theorem mem_atomVars (x : String) (γ : GP) : x ∈ atomVars M γ ↔ x ∈ gpVars γ := by
+  rw [← atomVars_gen]; exact Gen.Ef.EfProof.mem_atomVars x γ
+
+theorem atomHolds_congr {R : Rels} {v w : Vl M} (γ : GP) (h : ∀ x ∈ gpVars γ, v x = w x) : atomHolds R v γ ↔ atomHolds R w γ := by
+  rw [← atomHolds_gen, ← atomHolds_gen]; exact Gen.Ef.EfProof.atomHolds_congr γ h
 
 /-! ### The paper's definition -/
 

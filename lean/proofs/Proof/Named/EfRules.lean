@@ -7,11 +7,13 @@ import Proof.Named.EfValidate
 import Proof.ReadRules
 import Proof.Excuse
 
-namespace EnfflashVerified.Named.EfProof
-open Paper Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore LoadProof
+namespace EnfflashVerified.Gen.Ef.EfProof
+open Paper Named Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore LoadProof
 open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
 
-variable {M : Meaning} {S : Sem V} {A : EFNames V} {sf : Load.St}
+variable {V : Type} [Vals V]
+
+variable {M : Meaning V} {S : Sem V} {A : EFNames V} {sf : Load.St}
 variable {T : Type} {Ev : String → Prop} {items : List SrcItem} {s0 : Load.St} {l : Efc.Core.Loaded}
   {table : ℕ → table.Table V T} {prog : engine.Program V} {kinds : List (eval.Relation V T)}
   {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
@@ -22,18 +24,18 @@ variable {T : Type} {Ev : String → Prop} {items : List SrcItem} {s0 : Load.St}
 def EvN (Ev : String → Prop) (sf : Load.St) (n : String) : Prop := Ev n ∧ ∃ p, sf.numbers.find n = some p
 
 /-- The event `e` with its number. -/
-def num (S : Sem V) (A : EFNames V) (e : Fact) : REv S.voc := (A.rel e.1, e.2)
+def num (S : Sem V) (A : EFNames V) (e : Fact V) : REv S.voc := (A.rel e.1, e.2)
 
 /-- `Ce` is `Cs` with numbers. -/
-structure FactsIs (S : Sem V) (A : EFNames V) (Ev : String → Prop) (sf : Load.St) (Cs : Set Fact) (Ce : Set (REv S.voc)) : Prop where
+structure FactsIs (S : Sem V) (A : EFNames V) (Ev : String → Prop) (sf : Load.St) (Cs : Set (Fact V)) (Ce : Set (REv S.voc)) : Prop where
   ev : ∀ e ∈ Cs, EvN Ev sf e.1
   eq : Ce = num S A '' Cs
 
 /-- The events of the log: `D` with numbers, and the comparisons. -/
-structure EventsIs (M : Meaning) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (sf : Load.St) (D : Set Fact)
+structure EventsIs (M : Meaning V) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (sf : Load.St) (D : Set (Fact V))
     (De : Set (REv S.voc)) : Prop where
   ev : ∀ n, EvN Ev sf n → ∀ r, (A.rel n, r) ∈ De ↔ (n, r) ∈ D
-  cmp : ∀ op p, CmpIs sf op p → ∀ a b, (A.cmp op, [a, b]) ∈ De ↔ M.fn (opFn op) [a, b] = .int 1
+  cmp : ∀ op p, CmpIs sf op p → ∀ a b, (A.cmp op, [a, b]) ∈ De ↔ M.fn (opFn op) [a, b] = Vals.of (.int 1)
 
 /-! ### Obligations -/
 
@@ -45,8 +47,8 @@ theorem dueOf_inj {a b : ℕ ⊕ ℕ} (h : dueOf a = dueOf b) : a = b := by
   cases a <;> cases b <;> simp_all [dueOf]
 
 /-- The obligation `o` by names and `e` by numbers are the same one. -/
-structure DutyIs (M : Meaning) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
-    (X : Ext.XProgram S.voc) (o : Named.Duty M) (e : Ext.Duty S.voc × (DKind × ℕ)) : Prop where
+structure DutyIs (M : Meaning V) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
+    (X : Ext.XProgram S.voc) (o : Ef.Duty M) (e : Ext.Duty S.voc × (DKind × ℕ)) : Prop where
   ev : EvN Ev sf o.event.1
   event : e.1.event = num S A o.event
   sign : e.1.sign = signOf o.cause
@@ -55,13 +57,13 @@ structure DutyIs (M : Meaning) (S : Sem V) (A : EFNames V) (Ev : String → Prop
     (X.applies e.1.excuse Re e.1.val ↔ ¬ HoldsFrom Rs o.val o.validate)
   tp : ∀ n, o.due = .inr n → o.validate = .bool true
 
-structure DutiesIs (M : Meaning) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
-    (X : Ext.XProgram S.voc) (Ωs : Set (Named.Duty M)) (Ωe : Ext.Duties S.voc) : Prop where
+structure DutiesIs (M : Meaning V) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
+    (X : Ext.XProgram S.voc) (Ωs : Set (Ef.Duty M)) (Ωe : Ext.Duties S.voc) : Prop where
   fwd : ∀ o ∈ Ωs, ∃ e ∈ Ωe, DutyIs M S A Ev items sf X o e
   bwd : ∀ e ∈ Ωe, ∃ o ∈ Ωs, DutyIs M S A Ev items sf X o e
 
-structure ActsIs (M : Meaning) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
-    (X : Ext.XProgram S.voc) (x : Named.Acts M) (y : Ext.Acts S.voc) : Prop where
+structure ActsIs (M : Meaning V) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
+    (X : Ext.XProgram S.voc) (x : Ef.Acts M) (y : Ext.Acts S.voc) : Prop where
   duties : DutiesIs M S A Ev items sf X x.1 y.1
   caused : FactsIs S A Ev sf x.2.1 y.2.1
   suppressed : FactsIs S A Ev sf x.2.2 y.2.2
@@ -69,7 +71,7 @@ structure ActsIs (M : Meaning) (S : Sem V) (A : EFNames V) (Ev : String → Prop
 /-! ### Rules -/
 
 /-- The rule `it` of the engine is the rule `d` of the file. -/
-inductive RuleIn (M : Meaning) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
+inductive RuleIn (M : Meaning V) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
     (X : Ext.XProgram S.voc) : SrcItem → Paper.Item S.voc → Prop
   | mk {cause : Bool} {p : String} {ts : List TE} {delay next : Option ℕ} {c : EClause} {φ : FE} {lb : Option Paper.Label}
       {cts : List Efc.Core.Term} {ets : eval.Terms V} {lets : List (String × FLet)} {cc : Core.Clause} {cl : eval.Clause V}
@@ -101,7 +103,7 @@ theorem Made.rel_inj {n n' : String} (h : EvN Ev sf n) (h' : EvN Ev sf n') (he :
   subst a
   exact H.num_inj hp hp'
 
-theorem Made.fact_mem {Cs : Set Fact} {Ce : Set (REv S.voc)} (h : FactsIs S A Ev sf Cs Ce) {n : String} (hn : EvN Ev sf n)
+theorem Made.fact_mem {Cs : Set (Fact V)} {Ce : Set (REv S.voc)} (h : FactsIs S A Ev sf Cs Ce) {n : String} (hn : EvN Ev sf n)
     (r : List V) : (A.rel n, r) ∈ Ce ↔ (n, r) ∈ Cs := by
   rw [h.eq]
   constructor
@@ -121,14 +123,14 @@ theorem Made.cmp_ne {op : Efc.EF.Cmp} {p : ℕ} (h : CmpIs sf op p) {n : String}
   obtain ⟨f, h2⟩ := H.cmps op _ h
   rw [h1] at h2; cases h2
 
-theorem Made.fact_cmp {Cs : Set Fact} {Ce : Set (REv S.voc)} (h : FactsIs S A Ev sf Cs Ce) {op : Efc.EF.Cmp} {p : ℕ}
+theorem Made.fact_cmp {Cs : Set (Fact V)} {Ce : Set (REv S.voc)} (h : FactsIs S A Ev sf Cs Ce) {op : Efc.EF.Cmp} {p : ℕ}
     (hc : CmpIs sf op p) (r : List V) : (A.cmp op, r) ∉ Ce := by
   rw [h.eq]
   rintro ⟨e, h1, h2⟩
   simp only [num, Prod.mk.injEq] at h2
   exact H.cmp_ne hc (h.ev _ h1) h2.1.symm
 
-theorem Made.fact_inj {Cs Cs' : Set Fact} {Ce : Set (REv S.voc)} (h : FactsIs S A Ev sf Cs Ce) (h' : FactsIs S A Ev sf Cs' Ce) :
+theorem Made.fact_inj {Cs Cs' : Set (Fact V)} {Ce : Set (REv S.voc)} (h : FactsIs S A Ev sf Cs Ce) (h' : FactsIs S A Ev sf Cs' Ce) :
     Cs = Cs' := by
   ext ⟨n, r⟩
   constructor
@@ -136,17 +138,17 @@ theorem Made.fact_inj {Cs Cs' : Set Fact} {Ce : Set (REv S.voc)} (h : FactsIs S 
   · intro h1; exact (H.fact_mem h (h'.ev _ h1) r).1 ((H.fact_mem h' (h'.ev _ h1) r).2 h1)
 
 omit H in
-theorem FactsIs.union {Cs Cs' : Set Fact} {Ce Ce' : Set (REv S.voc)} (h : FactsIs S A Ev sf Cs Ce) (h' : FactsIs S A Ev sf Cs' Ce') :
+theorem FactsIs.union {Cs Cs' : Set (Fact V)} {Ce Ce' : Set (REv S.voc)} (h : FactsIs S A Ev sf Cs Ce) (h' : FactsIs S A Ev sf Cs' Ce') :
     FactsIs S A Ev sf (Cs ∪ Cs') (Ce ∪ Ce') :=
   ⟨fun e he => he.elim (h.ev e) (h'.ev e), by rw [h.eq, h'.eq, Set.image_union]⟩
 
 /-- The interpretations of a time-point are the same, for the same events. -/
-theorem Made.interp_same {Ts : Named.Tables} {Te : Paper.Tables S.voc} {τ : ℕ} {D : Set Fact} {De : Set (REv S.voc)}
-    {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv) {x : Named.Acts M} {y : Ext.Acts S.voc}
+theorem Made.interp_same {Ts : Ef.Tables V} {Te : Paper.Tables S.voc} {τ : ℕ} {D : Set (Fact V)} {De : Set (REv S.voc)}
+    {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv) {x : Ef.Acts M} {y : Ext.Acts S.voc}
     (hT : ∀ l p cols w a r, SrcItem.table l p cols w a r ∈ items → Te (A.rel p) = Ts p) (hD : EventsIs M S A Ev sf D De)
     (h1 : FactsIs S A Ev sf x.2.1 y.2.1) (h2 : FactsIs S A Ev sf x.2.2 y.2.2) :
-    RelsN M S A sf sf.orders (Known Ev items) (Named.interp M items Ts τ D x) (XInterp X.prog ⟨Te, τ, De, y.2.1, y.2.2⟩) ∧
-      ∀ y ∈ withLets [] items, LetsOk M (Named.interp M items Ts τ D x) y.1 ∧ LetsRd (Known Ev items) y.1 := by
+    RelsN M S A sf sf.orders (Known Ev items) (Ef.interp M items Ts τ D x) (XInterp X.prog ⟨Te, τ, De, y.2.1, y.2.2⟩) ∧
+      ∀ y ∈ withLets [] items, LetsOk M (Ef.interp M items Ts τ D x) y.1 ∧ LetsRd (Known Ev items) y.1 := by
   subst hX
   refine H.interp_rel (tpv := tpv) hT (fun n p hn hp r => ?_) fun op p hc a b => ?_
   · have hN : EvN Ev sf n := ⟨hn, p, hp⟩
@@ -155,7 +157,7 @@ theorem Made.interp_same {Ts : Named.Tables} {Te : Paper.Tables S.voc} {τ : ℕ
       hD.cmp op p hc a b]
 
 /-- The valuations of a trigger, by names and by numbers. -/
-theorem Made.trigger_rel {R : Rels} {Re : Interpretation S.voc} (hR : RelsN M S A sf sf.orders (Known Ev items) R Re)
+theorem Made.trigger_rel {R : Rels V} {Re : Interpretation S.voc} (hR : RelsN M S A sf sf.orders (Known Ev items) R Re)
     {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr : LetsRd (Known Ev items) lets) {c : EClause} {others : List String}
     {cc : Core.Clause} {cl : eval.Clause V} (hrd : ∀ n ∈ reads c, Known Ev items n)
     (hc : ClauseIs' sf sf.orders [] (expand lets [] others c) cc) (hcl : liftClause cc = some cl) :
@@ -180,19 +182,19 @@ theorem Made.trigger_rel {R : Rels} {Re : Interpretation S.voc} (hR : RelsN M S 
     exact ⟨hn, hu, v, hv, fun x hx => ha x (by simp [hx])⟩
 
 /-- **A rule does the same by names and by numbers.** -/
-theorem Made.update_rel {Ts : Named.Tables} {Te : Paper.Tables S.voc} {τ n : ℕ} {last : Bool} {D : Set Fact} {De : Set (REv S.voc)}
+theorem Made.update_rel {Ts : Ef.Tables V} {Te : Paper.Tables S.voc} {τ n : ℕ} {last : Bool} {D : Set (Fact V)} {De : Set (REv S.voc)}
     {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv)
     (hT : ∀ l p cols w a r, SrcItem.table l p cols w a r ∈ items → Te (A.rel p) = Ts p) (hD : EventsIs M S A Ev sf D De)
-    {d : SrcItem} {it : Paper.Item S.voc} (hd : RuleIn M S A Ev items sf X d it) {x : Named.Acts M} {y : Ext.Acts S.voc}
+    {d : SrcItem} {it : Paper.Item S.voc} (hd : RuleIn M S A Ev items sf X d it) {x : Ef.Acts M} {y : Ext.Acts S.voc}
     (h : ActsIs M S A Ev items sf X x y) :
-    ActsIs M S A Ev items sf X (Named.update M items last Ts τ n D x d) (Ext.Update X last n Te τ De it y) := by
+    ActsIs M S A Ev items sf X (Ef.update M items last Ts τ n D x d) (Ext.Update X last n Te τ De it y) := by
   obtain ⟨hR, hLs⟩ := H.interp_same (τ := τ) hX hT hD h.caused h.suppressed
   cases hd with
   | mk hp hts hl hlets hc hcl hrd hall hx hnext =>
     rename_i cause p ts delay next c φ lb cts ets lets cc cl
     obtain ⟨hL, hLr⟩ := hLs _ hlets
     obtain ⟨k1, k2⟩ := H.trigger_rel hR hL hLr hrd hc hcl
-    set R := Named.interp M items Ts τ D x
+    set R := Ef.interp M items Ts τ D x
     set Re := XInterp X.prog ⟨Te, τ, De, y.2.1, y.2.2⟩
     -- the events
     have hval : ∀ (w : Paper.Val S.voc) (v : Vl M), (∀ x ∈ tesVars ts ++ feVars φ, v x = EfProof.back A sf w x) →
@@ -255,8 +257,8 @@ theorem Made.update_rel {Ts : Named.Tables} {Te : Paper.Tables S.voc} {τ n : �
     cases delay with
     | some N =>
       by_cases hN : last = true ∧ N = 0
-      · simp only [Named.update, Ext.Update, if_pos hN]; exact hnow
-      · simp only [Named.update, Ext.Update, if_neg hN]; exact hlater (.inl (τ + N)) (fun m hm => by cases hm)
+      · simp only [Ef.update, Ext.Update, if_pos hN]; exact hnow
+      · simp only [Ef.update, Ext.Update, if_neg hN]; exact hlater (.inl (τ + N)) (fun m hm => by cases hm)
     | none =>
       cases next with
       | some N => exact hlater (.inr (n + N)) fun _ _ => hnext rfl (by simp)
@@ -270,12 +272,12 @@ def isRuleS : SrcItem → Bool
   | .rule .. => true
   | _ => false
 
-theorem update_not {last : Bool} {Ts : Named.Tables} {τ n : ℕ} {D : Set Fact} {x : Named.Acts M} {d : SrcItem} (h : isRuleS d = false) :
-    Named.update M items last Ts τ n D x d = x := by
+theorem update_not {last : Bool} {Ts : Ef.Tables V} {τ n : ℕ} {D : Set (Fact V)} {x : Ef.Acts M} {d : SrcItem} (h : isRuleS d = false) :
+    Ef.update M items last Ts τ n D x d = x := by
   cases d <;> first | rfl | cases h
 
-theorem pass_filter {last : Bool} {Ts : Named.Tables} {τ n : ℕ} {D : Set Fact} : ∀ (rs : List SrcItem) (x : Named.Acts M),
-    rs.foldl (Named.update M items last Ts τ n D) x = (rs.filter isRuleS).foldl (Named.update M items last Ts τ n D) x
+theorem pass_filter {last : Bool} {Ts : Ef.Tables V} {τ n : ℕ} {D : Set (Fact V)} : ∀ (rs : List SrcItem) (x : Ef.Acts M),
+    rs.foldl (Ef.update M items last Ts τ n D) x = (rs.filter isRuleS).foldl (Ef.update M items last Ts τ n D) x
   | [], _ => rfl
   | r :: rs, x => by
     cases h : isRuleS r with
@@ -283,43 +285,43 @@ theorem pass_filter {last : Bool} {Ts : Named.Tables} {τ n : ℕ} {D : Set Fact
     | false => rw [List.filter_cons_of_neg (by simp [h]), List.foldl_cons, update_not h, pass_filter rs]
 
 /-- What a rule adds to the obligations, and what it does to the events, do not depend on the obligations. -/
-theorem updateS_duties (last : Bool) (Ts : Named.Tables) (τ n : ℕ) (D : Set Fact) (d : SrcItem) (E : Set Fact × Set Fact) :
-    ∃ (N : Set (Named.Duty M)) (E' : _), ∀ Ω, Named.update M items last Ts τ n D (Ω, E) d = (Ω ∪ N, E') := by
-  have hi : ∀ Ω, Named.interp M items Ts τ D (Ω, E) = Named.interp M items Ts τ D (∅, E) := fun _ => rfl
+theorem updateS_duties (last : Bool) (Ts : Ef.Tables V) (τ n : ℕ) (D : Set (Fact V)) (d : SrcItem) (E : Set (Fact V) × Set (Fact V)) :
+    ∃ (N : Set (Ef.Duty M)) (E' : _), ∀ Ω, Ef.update M items last Ts τ n D (Ω, E) d = (Ω ∪ N, E') := by
+  have hi : ∀ Ω, Ef.interp M items Ts τ D (Ω, E) = Ef.interp M items Ts τ D (∅, E) := fun _ => rfl
   cases d with
   | rule cause p ts delay next c φ =>
     cases delay with
     | some N =>
       by_cases hN : last = true ∧ N = 0
-      · simp only [Named.update, if_pos hN, hi]
+      · simp only [Ef.update, if_pos hN, hi]
         cases cause
         · exact ⟨∅, _, fun Ω => by simp only [Set.union_empty]; rfl⟩
         · exact ⟨∅, _, fun Ω => by simp only [Set.union_empty]; rfl⟩
-      · simp only [Named.update, if_neg hN, hi]
+      · simp only [Ef.update, if_neg hN, hi]
         exact ⟨_, _, fun Ω => rfl⟩
     | none =>
       cases next with
       | some N =>
-        simp only [Named.update, hi]
+        simp only [Ef.update, hi]
         exact ⟨_, _, fun Ω => rfl⟩
       | none =>
-        simp only [Named.update, hi]
+        simp only [Ef.update, hi]
         cases cause
         · exact ⟨∅, _, fun Ω => by simp only [Set.union_empty]; rfl⟩
         · exact ⟨∅, _, fun Ω => by simp only [Set.union_empty]; rfl⟩
-  | _ => exact ⟨∅, E, fun Ω => by simp only [Named.update, Set.union_empty]⟩
+  | _ => exact ⟨∅, E, fun Ω => by simp only [Ef.update, Set.union_empty]⟩
 
-theorem passS_duties (last : Bool) (Ts : Named.Tables) (τ n : ℕ) (D : Set Fact) : ∀ (rs : List SrcItem) (E : Set Fact × Set Fact),
-    ∃ (N : Set (Named.Duty M)) (E' : _), ∀ Ω, rs.foldl (Named.update M items last Ts τ n D) (Ω, E) = (Ω ∪ N, E')
+theorem passS_duties (last : Bool) (Ts : Ef.Tables V) (τ n : ℕ) (D : Set (Fact V)) : ∀ (rs : List SrcItem) (E : Set (Fact V) × Set (Fact V)),
+    ∃ (N : Set (Ef.Duty M)) (E' : _), ∀ Ω, rs.foldl (Ef.update M items last Ts τ n D) (Ω, E) = (Ω ∪ N, E')
   | [], E => ⟨∅, E, fun Ω => by simp⟩
   | r :: rs, E => by
     obtain ⟨N1, E1, h1⟩ := updateS_duties (M := M) (items := items) last Ts τ n D r E
     obtain ⟨N2, E2, h2⟩ := passS_duties last Ts τ n D rs E1
     exact ⟨N1 ∪ N2, E2, fun Ω => by rw [List.foldl_cons, h1, h2, Set.union_assoc]⟩
 
-theorem passS_stable (last : Bool) (Ts : Named.Tables) (τ n : ℕ) (D : Set Fact) (rs : List SrcItem) (x : Named.Acts M)
-    (h : (rs.foldl (Named.update M items last Ts τ n D) x).2 = x.2) :
-    let f := rs.foldl (Named.update M items last Ts τ n D)
+theorem passS_stable (last : Bool) (Ts : Ef.Tables V) (τ n : ℕ) (D : Set (Fact V)) (rs : List SrcItem) (x : Ef.Acts M)
+    (h : (rs.foldl (Ef.update M items last Ts τ n D) x).2 = x.2) :
+    let f := rs.foldl (Ef.update M items last Ts τ n D)
     f (f x) = f x := by
   obtain ⟨Ω, E⟩ := x
   obtain ⟨N, E', hN⟩ := passS_duties (M := M) (items := items) last Ts τ n D rs E
@@ -376,12 +378,12 @@ section
 variable (H : Made M S A Ev items s0 sf l table prog kinds ws)
 include H
 
-theorem Made.pass_rel {Ts : Named.Tables} {Te : Paper.Tables S.voc} {τ n : ℕ} {last : Bool} {D : Set Fact} {De : Set (REv S.voc)}
+theorem Made.pass_rel {Ts : Ef.Tables V} {Te : Paper.Tables S.voc} {τ n : ℕ} {last : Bool} {D : Set (Fact V)} {De : Set (REv S.voc)}
     {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv)
     (hT : ∀ l p cols w a r, SrcItem.table l p cols w a r ∈ items → Te (A.rel p) = Ts p) (hD : EventsIs M S A Ev sf D De) :
     ∀ {rs : List SrcItem} {rs' : List (Paper.Item S.voc)}, List.Forall₂ (RuleIn M S A Ev items sf X) rs rs' →
-      ∀ (x : Named.Acts M) (y : Ext.Acts S.voc), ActsIs M S A Ev items sf X x y →
-      ActsIs M S A Ev items sf X (rs.foldl (Named.update M items last Ts τ n D) x) (Ext.pass X last n rs' Te τ De y) := by
+      ∀ (x : Ef.Acts M) (y : Ext.Acts S.voc), ActsIs M S A Ev items sf X x y →
+      ActsIs M S A Ev items sf X (rs.foldl (Ef.update M items last Ts τ n D) x) (Ext.pass X last n rs' Te τ De y) := by
   intro rs rs' hrs
   induction hrs with
   | nil => exact fun x y h => h
@@ -391,7 +393,7 @@ theorem Made.pass_rel {Ts : Named.Tables} {Te : Paper.Tables S.voc} {τ n : ℕ}
     rw [List.foldl_cons]
     exact ih _ _ h3
 
-theorem Made.acts_same {X : Ext.XProgram S.voc} {x x' : Named.Acts M} {y y' : Ext.Acts S.voc} (h : ActsIs M S A Ev items sf X x y)
+theorem Made.acts_same {X : Ext.XProgram S.voc} {x x' : Ef.Acts M} {y y' : Ext.Acts S.voc} (h : ActsIs M S A Ev items sf X x y)
     (h' : ActsIs M S A Ev items sf X x' y') : x.2 = x'.2 ↔ y.2 = y'.2 := by
   constructor
   · intro he
@@ -402,30 +404,30 @@ theorem Made.acts_same {X : Ext.XProgram S.voc} {x x' : Named.Acts M} {y y' : Ex
     exact Prod.ext (H.fact_inj h.caused (he ▸ h'.caused)) (H.fact_inj h.suppressed (he ▸ h'.suppressed))
 
 /-- A section of the file and one of the engine. -/
-def SecIn (M : Meaning) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
+def SecIn (M : Meaning V) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
     (X : Ext.XProgram S.voc) (s : Bool × List SrcItem) (s' : SecKind × List (Paper.Item S.voc)) : Prop :=
   s'.1 = (if s.1 then .fixpoint else .once) ∧ List.Forall₂ (RuleIn M S A Ev items sf X) (s.2.filter isRuleS) s'.2
 
 /-- **The sections do the same by names and by numbers.** -/
-theorem Made.sections_rel {Ts : Named.Tables} {Te : Paper.Tables S.voc} {τ n : ℕ} {last : Bool} {D : Set Fact} {De : Set (REv S.voc)}
+theorem Made.sections_rel {Ts : Ef.Tables V} {Te : Paper.Tables S.voc} {τ n : ℕ} {last : Bool} {D : Set (Fact V)} {De : Set (REv S.voc)}
     {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv)
     (hT : ∀ l p cols w a r, SrcItem.table l p cols w a r ∈ items → Te (A.rel p) = Ts p) (hD : EventsIs M S A Ev sf D De) :
     ∀ {ss : List (Bool × List SrcItem)} {ss' : List (SecKind × List (Paper.Item S.voc))},
       List.Forall₂ (SecIn M S A Ev items sf X) ss ss' →
-      ∀ {x : Named.Acts M} {y : Ext.Acts S.voc}, ActsIs M S A Ev items sf X x y →
+      ∀ {x : Ef.Acts M} {y : Ext.Acts S.voc}, ActsIs M S A Ev items sf X x y →
       Option.Rel (ActsIs M S A Ev items sf X)
         (ss.foldlM (fun x ((fix, rs) : Bool × List SrcItem) =>
-          let pass := fun x => rs.foldl (Named.update M items last Ts τ n D) x
+          let pass := fun x => rs.foldl (Ef.update M items last Ts τ n D) x
           if fix then untilSame pass x else some (pass x)) x)
         (Ext.runSections X last n Te τ De ss' y)
   | [], [], _, _, _, h => .some h
   | (fix, rs) :: ss, (k, rs') :: ss', .cons ⟨h1, h2⟩ h3, x, y, h => by
     have hp : ∀ x y, ActsIs M S A Ev items sf X x y → ActsIs M S A Ev items sf X
-        (rs.foldl (Named.update M items last Ts τ n D) x) (Ext.pass X last n rs' Te τ De y) := fun x y h => by
+        (rs.foldl (Ef.update M items last Ts τ n D) x) (Ext.pass X last n rs' Te τ De y) := fun x y h => by
       rw [pass_filter]; exact H.pass_rel hX hT hD h2 x y h
     have hone : Option.Rel (ActsIs M S A Ev items sf X)
-        (if fix then untilSame (fun x => rs.foldl (Named.update M items last Ts τ n D) x) x
-          else some (rs.foldl (Named.update M items last Ts τ n D) x))
+        (if fix then untilSame (fun x => rs.foldl (Ef.update M items last Ts τ n D) x) x
+          else some (rs.foldl (Ef.update M items last Ts τ n D) x))
         (Ext.runSection X last n (k, rs') Te τ De y) := by
       simp only at h1
       subst h1
@@ -439,8 +441,8 @@ theorem Made.sections_rel {Ts : Named.Tables} {Te : Paper.Tables S.voc} {τ n : 
     clear h
     revert hone
     generalize Ext.runSection X last n (k, rs') Te τ De y = o'
-    generalize (if fix then untilSame (fun x => rs.foldl (Named.update M items last Ts τ n D) x) x
-          else some (rs.foldl (Named.update M items last Ts τ n D) x)) = o
+    generalize (if fix then untilSame (fun x => rs.foldl (Ef.update M items last Ts τ n D) x) x
+          else some (rs.foldl (Ef.update M items last Ts τ n D) x)) = o
     intro hone
     cases hone with
     | none => exact .none
@@ -448,4 +450,4 @@ theorem Made.sections_rel {Ts : Named.Tables} {Te : Paper.Tables S.voc} {τ n : 
 
 end
 
-end EnfflashVerified.Named.EfProof
+end EnfflashVerified.Gen.Ef.EfProof
