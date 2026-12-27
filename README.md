@@ -257,6 +257,15 @@ The evaluation (`eval/`, with its Docker image, and `REPRODUCE.md`: one command 
 tag `before-cleanup` and on the branch `enfflash`; it uses the old tools (the OCaml compiler and the
 old engine). This branch keeps the benchmark policies that its tests use, in `tests/benchmarks/`.
 
+**Speed of this branch.** On the 38 benchmarks of `tests/reference/bench.jsonl` (outputs checked against the stored
+ones), the tool needs 2.3 % fewer CPU cycles in total than at commit `960377e9`, before the verified core took over the
+log and the binary ran the proved compiler (271.3 against 277.7 billion user cycles). Per benchmark, the differences
+range from 6.8 % faster (`nokia/ins-3-2`) to 5.1 % slower (`fun/sharing`, which takes 0.14 billion cycles). Starting
+the tool with the GDPR policy of `examples/paper_gdpr/minitwit_gdpr`, which is mostly compiling it, takes 0.8 % longer
+(52.0 against 51.6 billion cycles). These are single rounds on one machine (user cycles from `perf stat`, pinned on one
+core), so differences of a few percent are within the noise. To measure: `tests/benchmarks/large_logs.sh`, then
+`LOCK="perf stat -x, -e cycles:u -o cycles.csv --append" python3 tests/reference.py check bench`.
+
 ## Repository
 
 | | |
