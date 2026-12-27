@@ -100,13 +100,13 @@ words=['"6:always1:U1:s1:0"','"3:all"','"3:imp1:N"','"4:pred"']
 for k,(a,r) in enumerate(c['unwords']): F.append((f'unwords{k+1}',f'Pol.unwords.go {words[k]}.toList [] = {r.replace("Except.ok",".ok")}'))
 one=lambda op: c[op][0]
 F.append(('convertVars',f'Convert.aux tree {P(one("convS")[0][1])} = {one("convS")[1]}'))
-F.append(('ofFormula',f'Typing.ofFormula sg tree [] {P(one("ofFormula")[0][-1])} = {one("ofFormula")[1]}'))
+F.append(('ofFormula',f'Typing.ofFormula sg [] (Ctxt.mk [] default 0 0) tree = {one("ofFormula")[1]}'))
 F.append(('convertVars2',f'Convert.aux fAll {P(one("conv")[0][1])} = {one("conv")[1]}'))
 F.append(('convertLets','convertLets [] fAll [] = (fAll, [])'))
 F.append(('dropDead','dropDeadRen [] fAll = fAll'))
 F.append(('unrollLet','unrollLet true [] fAll false = .ok fAll'))
 F.append(('height','height fAll = 4'))
-F.append(('notMonitorable','notMonitorable.check fAll = false'))
+F.append(('notMonitorable','notMonitorable fAll = false'))
 doc={'aux1':'No way to cause `Exists0`.','aux2':'`Exists0` is suppressed by causing `B(x)`.','aux3':'The policy is `¬ Exists0()`: suppress it.'}
 for k,(a,r) in enumerate(c['aux']):
     F.append((f'aux{k+1}','aux ⟨sg, Span.second 0, false, []⟩ '+' '.join(P(x) for x in a[1:])+' = '+r))
@@ -126,7 +126,7 @@ rs=[(sap(a[0]),r) for a,r in c['render']]
 o+='\n'
 for n_ in order: F.append(('toSexp'+n_[1:],f'{"Term" if n_=="sX" else "F"}.toSexp {P(S[n_][0])} = {n_}'))
 for k,(a,r) in enumerate(rs): F.append((f'render{k+1}',f'Sexp.render ({a}) = {r}'))
-F.append(('predMap','predMap letMap = smap'))
+F.append(('predMap','predMap letMap = .ok smap'))
 for n_,f,v in [('E','fE','["A", "B"]'),('T','fT','[]'),('S','fS','["Sup_Exists0"]'),('A','fA','["A"]')]: F.append(('predicates'+n_,f'predicates smap {f} = {v}'))
 for n_ in ['fE','fS','fA','fT']: F.append(('scan'+n_[1:],f'EF.scanSynth register seen {n_} = seen'))
 F=[(n+'_eq',x) for n,x in F]; doc={k+'_eq':v for k,v in doc.items()}

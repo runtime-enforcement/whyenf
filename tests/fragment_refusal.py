@@ -4,8 +4,15 @@ on stdout, the reason on stderr); with --unverified it runs the unverified progr
 Run from the repository root, after building enfflash with EFC_LEAN."""
 import subprocess, sys, tempfile
 ENGINE = './enfflash/target/release/enfflash'
-F = 'tests/benchmarks/ic/enfguard/formulae/logging_behavior__exe.mfotl'   # not in the fragment
-SIG = 'tests/benchmarks/ic/enfguard/signature.sig'
+
+def seven(d, foo=False):
+    """A policy outside the verified fragment that the tool can run with --unverified: it reads 7 parts of the future
+    (the tool's compiler handles at most 6). With `foo`, it calls the function foo."""
+    parts = ' OR '.join(f'(p() SINCE (h({i}) AND EVENTUALLY[0,{i}] h({i})))' for i in range(1, 8))
+    f, s = f'{d}/seven.mfotl', f'{d}/seven.sig'
+    open(f, 'w').write(f'ALWAYS (FORALL x. (h(x) AND ({parts})) IMPLIES q(foo(x)))\n' if foo else f'ALWAYS (({parts}) IMPLIES q())\n')
+    open(s, 'w').write('p()\nh(x:int)\nq(x:int)+\nfun foo(x:int) : int\n' if foo else 'p()\nh(x:int)\nq()+\n')
+    return f, s
 IN = ('examples/tests/53_revoke_consent.mfotl', 'examples/tests/consent.sig')        # in the fragment
 
 def run(formula, sig, log, *opts):
@@ -18,8 +25,9 @@ def check(cond, what):
     print('ok  ' if cond else 'FAIL', what)
     ok &= cond
 
-with tempfile.NamedTemporaryFile('w', suffix='.log') as log:
+with tempfile.NamedTemporaryFile('w', suffix='.log') as log, tempfile.TemporaryDirectory() as sd:
     log.write('@0 ;\n'); log.flush()
+    F, SIG = seven(sd)   # not in the fragment
     r = run(F, SIG, log.name)
     check(r.returncode == 1, 'outside the fragment: exit code 1')
     check(r.stdout == '', 'outside the fragment: nothing on stdout')
@@ -32,6 +40,12 @@ with tempfile.NamedTemporaryFile('w', suffix='.log') as log:
     check(r.returncode == 1 and r.stdout == '' and 'EnfFlash cannot enforce the policy' in r.stderr, 'a variable without a guard, in a part of an aggregation that is redundant: refused')
     r = run(*IN, log.name)
     check(r.returncode == 0 and '[Enforcer]' in r.stdout and 'warning' not in r.stderr, 'in the fragment: it runs, no warning')
+    # in the fragment through the compiler's second attempt (the policy without the future inside LET and past operators)
+    for f, s in [('tests/benchmarks/ic/enfguard/formulae/logging_behavior__exe.mfotl', 'tests/benchmarks/ic/enfguard/signature.sig'),
+                 ('tests/benchmarks/nokia/whyenf/formulae/script1.mfotl', 'tests/benchmarks/nokia/whyenf/signature.sig')]:
+        r = run(f, s, log.name)
+        check(r.returncode == 0 and '[Enforcer]' in r.stdout and 'warning' not in r.stderr,
+              f'{f.split("/")[-1]}: in the fragment by the second attempt, it runs without --unverified and without a warning')
 
 # A function that the program calls, or a Python aggregation that it uses, must be defined in the
 # Python file, with the signature's number of parameters: otherwise the policy is refused before
@@ -73,14 +87,11 @@ with tempfile.TemporaryDirectory() as d:
     r = run(*A, '--func', T + 'afun_order.py')
     check(r.returncode == 0 and 'mention(' in r.stdout, 'Python aggregation defined: it runs')
     # outside the fragment, with --unverified: the unverified program is checked too
-    nsig = w('n.sig', open('tests/benchmarks/nokia/whyenf/signature.sig').read() + '\nfun foo(x:string) : string\n')
-    R = ('((NOT ONCE[0,1) EVENTUALLY[0,1) end("script")) SINCE (ONCE[0,1) EVENTUALLY[0,1) start("script"))) '
-         'OR ONCE[0,1) EVENTUALLY[0,1) end("script")')
-    nf = w('n.mfotl', f'ALWAYS (FORALL db, data. select("script", db, data) IMPLIES (insert(foo(db), db, data) OR {R}))\n')
-    nlog = w('n.log', '@1 start("script");\n@2 select("script", "d", "x");\n')
-    nfoo = w('nfoo.py', 'def foo(x):\n    return x + "!"\n')
+    nf, nsig = seven(d, foo=True)
+    nlog = w('n.log', '@1 h(1);\n@2 h(1);\n')
+    nfoo = w('nfoo.py', 'def foo(x):\n    return x + 1\n')
     r = run(nf, nsig, nlog, '--unverified', '--func', nfoo)
-    check(r.returncode == 0 and 'not in the verified fragment' in r.stderr and '@2 OK.' in r.stdout, 'outside the fragment, foo defined: --unverified runs it')
+    check(r.returncode == 0 and 'not in the verified fragment' in r.stderr and '[Enforcer] @2' in r.stdout, 'outside the fragment, foo defined: --unverified runs it')
     r = run(nf, nsig, nlog, '--unverified', '--func', nofoo)
     check(r.returncode == 1 and r.stdout == '' and f"the function foo is declared in the signature but not defined in the Python file '{nofoo}'" in r.stderr,
           'outside the fragment, foo not in the Python file: refused with --unverified')

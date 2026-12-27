@@ -325,7 +325,7 @@ structure UH (N : Names String V) (EN X : Set String) (P : Set Aeneas.Std.U32) (
     (fn ln pv : List String) (la : List (String × Nat)) : Prop where
   fn : ∀ n ∈ fn, n ∈ EN
   lnE : ∀ n ∈ ln, n ∈ EN
-  nd : (env.map (·.1) ++ ln).Nodup
+  nd : (env.map (·.1)).Nodup ∧ ∀ n ∈ ln, n ∉ env.map (·.1)
   lp : ∀ n ∈ ln, N.ev n ∈ P
   pv : ∀ x ∈ pv, x ∈ X
   ar : ∀ p ∈ la, S.voc.ι (N.ev p.1) = p.2
@@ -335,7 +335,7 @@ theorem UH.sub {P : Set Aeneas.Std.U32} {env : List PEnt} {fn ln pv fn' ln' pv' 
     {la la' : List (String × Nat)} (h : UH (S := S) N EN X P env fn ln pv la) (hfn : ∀ n ∈ fn', n ∈ fn)
     (hln : ln'.Sublist ln) (hpv : ∀ x ∈ pv', x ∈ pv) (hla : ∀ p ∈ la', p ∈ la) :
     UH (S := S) N EN X P env fn' ln' pv' la' :=
-  ⟨fun n hn => h.fn n (hfn n hn), fun n hn => h.lnE n (hln.subset hn), h.nd.sublist (hln.append_left _),
+  ⟨fun n hn => h.fn n (hfn n hn), fun n hn => h.lnE n (hln.subset hn), ⟨h.nd.1, fun n hn => h.nd.2 n (hln.subset hn)⟩,
     fun n hn => h.lp n (hln.subset hn), fun x hx => h.pv x (hpv x hx), fun p hp => h.ar p (hla p hp), h.ev⟩
 
 theorem forall₂_left {α β : Type} {R : α → β → Prop} : ∀ {l : List α} {l' : List β}, List.Forall₂ R l l' →
@@ -363,9 +363,6 @@ theorem find_of_mem : ∀ {env : List PEnt} {q : PEnt}, (env.map (·.1)).Nodup �
     · have : (p.1 == q.1) = false := by
         simp only [beq_eq_false_iff_ne]; intro e; exact hnd.1 (e ▸ List.mem_map_of_mem hq)
       rw [List.find?_cons, this]; exact find_of_mem hnd.2 hq
-
-theorem nodup_names {env : List PEnt} {ln : List String} (h : (env.map (·.1) ++ ln).Nodup) : (env.map (·.1)).Nodup :=
-  h.sublist (List.sublist_append_left _ _)
 
 /-- No name of a let of the scope is `r`, if `r` is not a name of the scope. -/
 theorem ne_scope {env : List PEnt} {L : List (LetS S.voc)} (hL : List.Forall₂ (LetRel N) env L)
@@ -440,7 +437,7 @@ theorem unr_form : ∀ (f : Form TVar Unit) (i : Unit) {env : List PEnt} {L : Li
       rintro ⟨xs, A, hs⟩
       obtain ⟨q, hq, hrel⟩ := forall₂_right hL _ hs
       have hqe : q.1 = e := hEN _ (hu.ev q hq).1 _ (hu.fn e (by simp [formNames])) hrel.1.symm
-      have hf := find_of_mem (nodup_names hu.nd) hq
+      have hf := find_of_mem hu.nd.1 hq
       rw [hqe] at hf
       simp only [F.primeOk, hf, Option.any_some, Bool.not_eq_true'] at hp
       have := hrel.2.1; simp only at this; rw [hp] at this; cases this
@@ -514,12 +511,10 @@ theorem unr_form : ∀ (f : Form TVar Unit) (i : Unit) {env : List PEnt} {L : Li
     obtain ⟨H, hH, hφ⟩ := bsome hφ
     simp only [Option.some.injEq] at hφ; subst hφ
     simp only [F.primeOk, Bool.and_eq_true] at hp
-    obtain ⟨⟨⟨hpg, hsg⟩, hck⟩, hph⟩ := hp
+    obtain ⟨⟨⟨⟨hpg, hsg⟩, hck⟩, hrh⟩, hph⟩ := hp
+    have hrh : r ∉ F.letNames (.mk h hi) := by simpa [List.contains_iff_mem] using hrh
     have hrE : r ∈ EN := hu.fn r (by simp [formNames])
-    have hnd := hu.nd
-    simp only [Form.letNames, F.letNames] at hnd
-    have hre : r ∉ env.map (·.1) := fun hm => by
-      have := List.nodup_append.1 hnd; exact this.2.2 r hm r (List.mem_cons_self ..) rfl
+    have hre : r ∉ env.map (·.1) := hu.nd.2 r (by simp [Form.letNames])
     have hug : UH (S := S) N EN X P env (fNames (.mk g gi)) (F.letNames (.mk g gi)) (F.primeVars env (.mk g gi))
         (F.letArs (.mk g gi)) :=
       hu.sub (fun n hn => by simp [formNames, hn]) (((List.sublist_append_left _ _).cons _))
@@ -537,18 +532,15 @@ theorem unr_form : ∀ (f : Form TVar Unit) (i : Unit) {env : List PEnt} {L : Li
       refine ⟨fun n hn => hu.fn n (by simp [formNames, hn]), fun n hn => hu.lnE n (by simp [Form.letNames, hn]),
         ?_, fun n hn => ⟨hu.lp n (by simp [Form.letNames, hn]), ?_⟩, fun x hx => hu.pv x (by simp only [F.primeVars, List.mem_append]; exact .inr hx),
         fun p hp => hu.ar p (by simp [Form.letArs, hp]), ?_⟩
-      · have hp' := (List.perm_middle (a := r) (l₁ := env.map (·.1)) (l₂ := F.letNames (.mk g gi) ++ F.letNames (.mk h hi)))
-        have := (hp'.nodup_iff.1 hnd)
-        refine this.sublist ?_
-        simp only [List.map_cons, q, List.cons_append]
-        exact ((List.sublist_append_right _ _).append_left _).cons_cons _
+      · refine ⟨by rw [List.map_cons]; exact List.nodup_cons.2 ⟨hre, hu.nd.1⟩, fun n hn hm => ?_⟩
+        rcases List.mem_cons.1 hm with rfl | hm
+        · exact hrh hn
+        · exact hu.nd.2 n (by simp [Form.letNames, hn]) hm
       · intro he
         simp only [Set.mem_singleton_iff] at he
         have := hEN _ (hu.lnE n (by simp [Form.letNames, hn])) _ hrE he
         subst this
-        have := List.nodup_append.1 hnd
-        simp only [List.nodup_cons, List.mem_append] at this
-        exact this.2.1.1 (.inr hn)
+        exact hrh hn
       · intro q' hq'
         rcases List.mem_cons.1 hq' with rfl | hq'
         · exact ⟨hrE, fun n hn => hu.fn n (by simp [formNames]; exact .inr (.inl (fNames_inl _ n hn)))⟩
@@ -583,12 +575,10 @@ theorem unr_form : ∀ (f : Form TVar Unit) (i : Unit) {env : List PEnt} {L : Li
     obtain ⟨H, hH, hφ⟩ := bsome hφ
     simp only [Option.some.injEq] at hφ; subst hφ
     simp only [F.primeOk, Bool.and_eq_true] at hp
-    obtain ⟨⟨⟨hpg, hsg⟩, hck⟩, hph⟩ := hp
+    obtain ⟨⟨⟨⟨hpg, hsg⟩, hck⟩, hrh⟩, hph⟩ := hp
+    have hrh : r ∉ F.letNames (.mk h hi) := by simpa [List.contains_iff_mem] using hrh
     have hrE : r ∈ EN := hu.fn r (by simp [formNames])
-    have hnd := hu.nd
-    simp only [Form.letNames, F.letNames] at hnd
-    have hre : r ∉ env.map (·.1) := fun hm => by
-      have := List.nodup_append.1 hnd; exact this.2.2 r hm r (List.mem_cons_self ..) rfl
+    have hre : r ∉ env.map (·.1) := hu.nd.2 r (by simp [Form.letNames])
     have hug : UH (S := S) N EN X P env (fNames (.mk g gi)) (F.letNames (.mk g gi)) (F.primeVars env (.mk g gi))
         (F.letArs (.mk g gi)) :=
       hu.sub (fun n hn => by simp [formNames, hn]) (((List.sublist_append_left _ _).cons _))
@@ -606,18 +596,15 @@ theorem unr_form : ∀ (f : Form TVar Unit) (i : Unit) {env : List PEnt} {L : Li
       refine ⟨fun n hn => hu.fn n (by simp [formNames, hn]), fun n hn => hu.lnE n (by simp [Form.letNames, hn]),
         ?_, fun n hn => ⟨hu.lp n (by simp [Form.letNames, hn]), ?_⟩, fun x hx => hu.pv x (by simp only [F.primeVars, List.mem_append]; exact .inr hx),
         fun p hp => hu.ar p (by simp [Form.letArs, hp]), ?_⟩
-      · have hp' := (List.perm_middle (a := r) (l₁ := env.map (·.1)) (l₂ := F.letNames (.mk g gi) ++ F.letNames (.mk h hi)))
-        have := (hp'.nodup_iff.1 hnd)
-        refine this.sublist ?_
-        simp only [List.map_cons, q, List.cons_append]
-        exact ((List.sublist_append_right _ _).append_left _).cons_cons _
+      · refine ⟨by rw [List.map_cons]; exact List.nodup_cons.2 ⟨hre, hu.nd.1⟩, fun n hn hm => ?_⟩
+        rcases List.mem_cons.1 hm with rfl | hm
+        · exact hrh hn
+        · exact hu.nd.2 n (by simp [Form.letNames, hn]) hm
       · intro he
         simp only [Set.mem_singleton_iff] at he
         have := hEN _ (hu.lnE n (by simp [Form.letNames, hn])) _ hrE he
         subst this
-        have := List.nodup_append.1 hnd
-        simp only [List.nodup_cons, List.mem_append] at this
-        exact this.2.1.1 (.inr hn)
+        exact hrh hn
       · intro q' hq'
         rcases List.mem_cons.1 hq' with rfl | hq'
         · exact ⟨hrE, fun n hn => hu.fn n (by simp [formNames]; exact .inr (.inl (fNames_inl _ n hn)))⟩
@@ -832,16 +819,16 @@ end
 
 include hFA hEN hinj hfl in
 /-- **`pullLets` reads `f` as `f`**: `F.inl f` means `f` on every structure without events of the
-    lets of `f`, when `F.primeOk` holds, the lets have distinct names, and the names and the
+    lets of `f`, when `F.primeOk` holds, and the names and the
     variables of the instances are numbered injectively. -/
 theorem unroll_sem {f : TyFormula} (hp : F.primeOk FA [] f = true) (hfn : ∀ n ∈ fNames f, n ∈ EN)
-    (hlnE : ∀ n ∈ F.letNames f, n ∈ EN) (hnd : (F.letNames f).Nodup) (hpv : ∀ x ∈ F.primeVars [] f, x ∈ X)
+    (hlnE : ∀ n ∈ F.letNames f, n ∈ EN) (hpv : ∀ x ∈ F.primeVars [] f, x ∈ X)
     (har : ∀ p ∈ F.letArs f, S.voc.ι (N.ev p.1) = p.2) {φ : UFormula S.voc} (hφ : formula (liftN N) f = some φ) :
     ∃ ψ, formula (liftN N) (F.inl f) = some ψ ∧ ψ.fv ⊆ φ.fv ∧
       ∀ σ : Str S.voc.toSignature, NoEv σ (evs N (F.letNames f)) → ∀ v : Val S.voc, v.Covers φ.fv → ∀ i,
         (ψ.sat σ v i ↔ φ.sat σ v i) := by
   obtain ⟨ψ, hψ, hu⟩ := unr_formula hFA hEN hinj hfl f (env := []) (L := []) (P := evs N (F.letNames f)) .nil
-    ⟨hfn, hlnE, by simpa using hnd, fun n hn => ⟨n, hn, rfl⟩, hpv, har, by simp⟩ hp hφ
+    ⟨hfn, hlnE, ⟨List.nodup_nil, by simp⟩, fun n hn => ⟨n, hn, rfl⟩, hpv, har, by simp⟩ hp hφ
   exact ⟨ψ, hψ, hu.1, fun σ hno v hv i =>
     hu.2 σ σ ⟨rfl, fun _ _ _ => Iff.rfl, fun q hq => (by cases hq), hno, hno⟩ v hv i⟩
 end Unr

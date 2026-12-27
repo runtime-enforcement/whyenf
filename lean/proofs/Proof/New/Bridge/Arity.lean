@@ -81,7 +81,26 @@ theorem Accepted.fitsEv {M : Meaning} {N : String → ℕ} {E : Finset (String �
     omega
   exact ⟨(.from _ key.1, .from _ ha), alloc.vec.Vec.from_val _ _, alloc.vec.Vec.from_val _ _⟩
 
+/-- The events of the output have names of the signature, or `tp`, `ts`, `tick`. -/
+theorem Accepted.named {M : Meaning} {N : String → ℕ} {E : Finset (String × ℕ)} {ev : Paper.Event (voc M N E).toSignature}
+    (he : IsEvent s ev.e.1.1 ev.e.1.2 ∨ (ev.e.1.1 ∈ c.names ∧
+      (∃ p, s.find? ev.e.1.1 = some (.pred p) ∧ p.enftype.isCausable = true) ∧
+      ∀ p, s.find? ev.e.1.1 = some (.pred p) → ev.e.1.2 = p.arity)) {e : Event} (hev : IsEv ev e) :
+    ∃ q ∈ "tp" :: "ts" :: "tick" :: sg.events.map (·.event), e.1 = str q := by
+  have hf : ∀ q, Fits q → ev.e.1.1 = q → e.1 = str q := fun q hq h1 =>
+    (alloc.vec.Vec.eq_iff _ _).2 (hev.1.trans ((h1 ▸ rfl : utf8 ev.e.1.1 = utf8 q).trans (str_val hq).symm))
+  have hd : ∀ d ∈ sg.events, d.event = ev.e.1.1 → ∃ q ∈ "tp" :: "ts" :: "tick" :: sg.events.map (·.event), e.1 = str q :=
+    fun d hd h1 => ⟨d.event, by simp only [List.mem_cons, List.mem_map]; exact .inr (.inr (.inr ⟨d, hd, rfl⟩)), hf _ (h.fits d hd) h1.symm⟩
+  rcases he with he | ⟨hn, ⟨p, hp, hc⟩, -⟩
+  · rcases (decl_iff h).2 he with ⟨d, h1, h2, -⟩ | h1
+    · exact hd d h1 h2
+    · simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at h1
+      rcases h1 with ⟨h1, -⟩ | ⟨h1, -⟩ | ⟨h1, -⟩ <;> exact ⟨_, by simp, hf _ (fits_builtin (by simp)) h1⟩
+  · obtain ⟨d, h1, h2, -⟩ := decl_of h hp hn (.inl hc)
+    exact hd d h1 h2
+
 end
 
 end EnfflashVerified.Bridge
+#print axioms EnfflashVerified.Bridge.Accepted.named
 #print axioms EnfflashVerified.Bridge.Accepted.fitsEv

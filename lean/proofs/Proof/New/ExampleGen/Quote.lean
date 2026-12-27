@@ -23,6 +23,10 @@ deriving instance ToExpr for Efc.SigEntry
 deriving instance ToExpr for Efc.Dom
 deriving instance ToExpr for Efc.Root
 deriving instance ToExpr for Efc.UEntry
+/-- Only the empty map occurs in the example. -/
+instance : ToExpr Efc.UF :=
+  ⟨fun u => if u.map.isEmpty then mkApp2 (.const ``Inhabited.default [1]) (.const ``Efc.UF []) (.const ``Efc.instInhabitedUF [])
+    else panic! "a union-find map that is not empty", .const ``Efc.UF []⟩
 deriving instance ToExpr for Efc.Ctxt
 def lst (t : Expr) (l : List Expr) : Expr := l.foldr (fun a b => mkApp3 (.const ``List.cons [0]) t a b) (.app (.const ``List.nil [0]) t)
 partial def eX : Efc.Sexp → Expr

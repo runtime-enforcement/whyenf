@@ -27,7 +27,7 @@ structure Ops where
   tSexp : type_of% (@Efc.Term.toSexp TVar _)
   acConstr : type_of% (@Efc.Enf.Constr.acSimplify)
   acErr : type_of% (@Efc.Enf.Err.acSimplify)
-  notMon : type_of% (@Efc.Enf.notMonitorable.check)
+  notMon : type_of% (@Efc.Enf.notMonitorable)
   synthetic : type_of% (@Efc.EF.syntheticDecls)
   loop : ForIn Id Lean.Loop Unit
   fix : type_of% @WellFounded.fix.{1, 1}
@@ -61,7 +61,7 @@ def real : Ops where
   tSexp := @Efc.Term.toSexp TVar _
   acConstr := @Efc.Enf.Constr.acSimplify
   acErr := @Efc.Enf.Err.acSimplify
-  notMon := @Efc.Enf.notMonitorable.check
+  notMon := @Efc.Enf.notMonitorable
   synthetic := @Efc.EF.syntheticDecls
 
 open Lean Meta Copy
@@ -73,7 +73,7 @@ def opNames : List (Name × Name) :=
    (`Efc.unrollLet, `unrollLet), (`Efc.simplify, `simplify), (`Efc.height, `height), (`Efc.Enf.aux, `aux),
    (`Efc.Sexp.render, `render), (`Efc.F.toSexp, `fSexp), (`Efc.Term.toSexp, `tSexp),
    (`Efc.Enf.Constr.acSimplify, `acConstr), (`Efc.Enf.Err.acSimplify, `acErr),
-   (`Efc.Enf.notMonitorable.check, `notMon), (`Efc.EF.syntheticDecls, `synthetic), (`String.toInt?, `toInt),
+   (`Efc.Enf.notMonitorable, `notMon), (`Efc.EF.syntheticDecls, `synthetic), (`String.toInt?, `toInt),
    (`Efc.nodupStr, `nodup), (`Efc.EF.compressAliasLetsN, `compress), (`Efc.EF.cdgEdges, `cdgEdges)]
 
 def fieldOf (k : Key) : Option (Name × List Nat) :=

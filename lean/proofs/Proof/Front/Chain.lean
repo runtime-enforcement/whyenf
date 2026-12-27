@@ -43,7 +43,7 @@ theorem vsimpChecks_spec {m : Bool} {f : TyFormula} (h : vsimpChecks m f = .ok (
   exact ⟨h2'.1, h2'.2.1, nodupB_nodup _ h2'.2.2⟩
 
 /-- What `frontChecks` checked. -/
-theorem frontChecks_spec {fs m : Bool} {f : TyFormula} (h : frontChecks fs m f = .ok ()) :
+theorem frontChecks_spec {used : List String} {fs m : Bool} {f : TyFormula} (h : frontChecks fs m f used = .ok ()) :
     oneTypeEach f = true ∧ ∃ f2 f5, convertVars (pushNegs true f) = .ok f2 ∧ passOk (pushNegs true f) f2 = true ∧
       letsOk f2 ((convertLets [] f2).run' []) = true ∧
       dropCheck m ((convertLets [] f2).run' []) (dropDead m ((convertLets [] f2).run' [])) = true ∧
@@ -54,7 +54,7 @@ theorem frontChecks_spec {fs m : Bool} {f : TyFormula} (h : frontChecks fs m f =
       unrollLet true [] (vsimp m (dropDead m ((convertLets [] f2).run' []))) m = .ok f5 ∧
       passOk (vsimp m (dropDead m ((convertLets [] f2).run' []))) f5 = true ∧ oneTypeEach f5 = true ∧
       passOk (pushQ m f5) (simpIf m (pushQ m f5)) = true ∧
-      pullChecks fs m (simpIf m (pushQ m f5)) = .ok () := by
+      pullChecks fs m (simpIf m (pushQ m f5)) used = .ok () := by
   unfold frontChecks at h
   dsimp only at h
   split at h
@@ -103,21 +103,21 @@ theorem frontChecks_spec {fs m : Bool} {f : TyFormula} (h : frontChecks fs m f =
   exact ⟨f2, f5, rfl, by simpa using h1, by simpa using h2, by simpa using h3, h3a,
     h3b, hu, by simpa using h4, by simpa using h5, by simpa using h6, h⟩
 
-theorem run'_ok {α : Type} {x : PM TVar α} {a : α} (h : x.run' 0 = .ok a) : ∃ n', x 0 = .ok (a, n') := by
-  have e : x.run' 0 = Except.map Prod.fst (x 0) := rfl
+theorem run'_ok {α : Type} {x : PM TVar α} {a : α} {n : Nat} (h : x.run' n = .ok a) : ∃ n', x n = .ok (a, n') := by
+  have e : x.run' n = Except.map Prod.fst (x n) := rfl
   rw [e] at h
-  cases hx : x 0 with
+  cases hx : x n with
   | error e => rw [hx] at h; cases h
   | ok p => rw [hx] at h; cases h; exact ⟨p.2, rfl⟩
 
 /-- What `pullChecks` checked. -/
-theorem pullChecks_spec {fs m : Bool} {f7 : TyFormula} (h : pullChecks fs m f7 = .ok ()) :
-    F.primeOk (F.primeFuns (fixIf fs f7)).eraseDups [] (fixIf fs f7) = true ∧ (F.letNames (fixIf fs f7)).Nodup ∧
+theorem pullChecks_spec {used : List String} {fs m : Bool} {f7 : TyFormula} (h : pullChecks fs m f7 used = .ok ()) :
+    F.primeOk (F.primeFuns (fixIf fs f7)).eraseDups [] (fixIf fs f7) = true ∧
     F.hasPrime (F.inl (fixIf fs f7)) = false ∧ oneTypeEach (F.inl (fixIf fs f7)) = true ∧
     fv (F.inl (fixIf fs f7)) = [] ∧ (F.letNames (F.inl (fixIf fs f7))).Nodup ∧
-    ∃ lets g n', pullLetsF (1000 + 16 * height (F.inl (fixIf fs f7))) true [] (F.inl (fixIf fs f7)) 0 =
+    ∃ lets g n', pullLetsF (1000 + 16 * height (F.inl (fixIf fs f7))) true [] (F.inl (fixIf fs f7)) (EF.startAt (used ++ fNames (F.inl (fixIf fs f7)))) =
         .ok ((lets, g), n') ∧
-      (pullLets true [] (F.inl (fixIf fs f7))).run' 0 = .ok (lets, g) ∧ (lets.map (·.name)).Nodup ∧
+      (pullLets true [] (F.inl (fixIf fs f7))).run' (EF.startAt (used ++ fNames (F.inl (fixIf fs f7)))) = .ok (lets, g) ∧ (lets.map (·.name)).Nodup ∧
       (∀ d ∈ lets, d.name ∉ F.freeEv (F.inl (fixIf fs f7))) ∧ passOk g (acIf m g) = true ∧
       ∀ d ∈ lets, passOk d.body (acIf m d.body) = true := by
   unfold pullChecks at h
@@ -132,13 +132,10 @@ theorem pullChecks_spec {fs m : Bool} {f7 : TyFormula} (h : pullChecks fs m f7 =
   by_cases hq1 : (!(fv f8).isEmpty) = true
   · rw [if_pos hq1] at h; exact absurd h (throw_bind_ne _ _ _)
   rw [if_neg hq1, pure_bind] at h
-  by_cases hq2 : (!nodupB (F.letNames f8)) = true
-  · rw [if_pos hq2] at h; exact absurd h (throw_bind_ne _ _ _)
-  rw [if_neg hq2, pure_bind] at h
   by_cases hq3 : (F.letNames f8).any (F.freeEv f8).contains = true
   · rw [if_pos hq3] at h; exact absurd h (throw_bind_ne _ _ _)
   rw [if_neg hq3, pure_bind] at h
-  refine ⟨by simpa using hq, nodupB_nodup _ (by simpa using hq2), ?_⟩
+  refine ⟨by simpa using hq, ?_⟩
   generalize F.inl f8 = g7 at h ⊢
   by_cases h0 : F.hasPrime g7 = true
   · rw [if_pos h0] at h; exact absurd h (throw_bind_ne _ _ _)
@@ -152,7 +149,7 @@ theorem pullChecks_spec {fs m : Bool} {f7 : TyFormula} (h : pullChecks fs m f7 =
   by_cases h4 : (!nodupB (F.letNames g7)) = true
   · rw [if_pos h4] at h; exact absurd h (throw_bind_ne _ _ _)
   rw [if_neg h4, pure_bind] at h
-  cases hp : (pullLets true [] g7).run' 0 with
+  cases hp : (pullLets true [] g7).run' (EF.startAt (used ++ fNames g7)) with
   | error e => rw [hp] at h; exact absurd h (err_bind_ne _ _ _)
   | ok r =>
   obtain ⟨lets, g⟩ := r
@@ -180,16 +177,16 @@ theorem pullChecks_spec {fs m : Bool} {f7 : TyFormula} (h : pullChecks fs m f7 =
   · simpa using h7
   · simpa [List.all_eq_true] using h8
 
-theorem pullLetsRun_of {f : TyFormula} {r : List (LetDef TVar) × TyFormula}
-    (h : (pullLets true [] f).run' 0 = .ok r) : pullLetsRun f = .ok r := by
-  unfold pullLetsRun; rw [h]
+theorem pullLetsRun_of {used : List String} {f : TyFormula} {r : List (LetDef TVar) × TyFormula}
+    (h : (pullLets true [] f).run' (EF.startAt (used ++ fNames f)) = .ok r) : pullLetsRun used f = .ok r := by
+  unfold pullLetsRun; dsimp only; rw [h]
 
 /-- What `lformula` gives, from the formulas `frontChecks` saw. -/
-theorem lformula_spec {fs m : Bool} {f : TyFormula} {lf : LFormula TVar} (h : lformula fs m f = .ok lf)
+theorem lformula_spec {used : List String} {fs m : Bool} {f : TyFormula} {lf : LFormula TVar} (h : lformula fs m f used = .ok lf)
     {f2 f5 : TyFormula} (h2 : convertVars (pushNegs true f) = .ok f2)
     (h5 : unrollLet true [] (vsimp m (dropDead m ((convertLets [] f2).run' []))) m = .ok f5)
     {lets : List (LetDef TVar)} {g : TyFormula}
-    (hp : (pullLets true [] (F.inl (fixIf fs (simpIf m (pushQ m f5))))).run' 0 = .ok (lets, g)) :
+    (hp : (pullLets true [] (F.inl (fixIf fs (simpIf m (pushQ m f5))))).run' (EF.startAt (used ++ fNames (F.inl (fixIf fs (simpIf m (pushQ m f5)))))) = .ok (lets, g)) :
     lf.lets = lets.map (fun le => { le with body := acIf m le.body }) ∧ lf.formula = stripAlways (acIf m g) := by
   unfold lformula at h
   simp only [h2, ok_bind'] at h
@@ -321,11 +318,11 @@ theorem mem_nubSort (l : List String) (x : String) : x ∈ nubSort l ↔ x ∈ l
   unfold nubSort; rw [mem_dedupAdj]; exact (List.mergeSort_perm l _).mem_iff
 
 /-- What `frontNames` lists, in terms of the passes' results. -/
-theorem frontNames_eq {fs m : Bool} {f f2 f5 : TyFormula} (h2 : convertVars (pushNegs true f) = .ok f2)
+theorem frontNames_eq {used : List String} {fs m : Bool} {f f2 f5 : TyFormula} (h2 : convertVars (pushNegs true f) = .ok f2)
     (h5 : unrollLet true [] (vsimp m (dropDead m ((convertLets [] f2).run' []))) m = .ok f5)
     {lets : List (LetDef TVar)} {g : TyFormula}
-    (hp : (pullLets true [] (F.inl (fixIf fs (simpIf m (pushQ m f5))))).run' 0 = .ok (lets, g)) :
-    frontNamesAt fs m f =
+    (hp : (pullLets true [] (F.inl (fixIf fs (simpIf m (pushQ m f5))))).run' (EF.startAt (used ++ fNames (F.inl (fixIf fs (simpIf m (pushQ m f5)))))) = .ok (lets, g)) :
+    frontNamesAt fs m f used =
       (nubSort (stageVars ([f, pushNegs true f, f2, ((convertLets [] f2).run' []), (dropDead m ((convertLets [] f2).run' [])), cfold [] (dropDead m ((convertLets [] f2).run' [])), vsimp m (dropDead m ((convertLets [] f2).run' [])), f5, pushQ m f5, (simpIf m (pushQ m f5)), (fixIf fs (simpIf m (pushQ m f5))),
         F.inl (fixIf fs (simpIf m (pushQ m f5))), g, acIf m g, stripAlways (acIf m g)] ++ lets.map (·.body) ++ lets.map (acIf m ·.body)) lets (F.primeVars [] (fixIf fs (simpIf m (pushQ m f5))))),
        nubSort (F.freeEv (simpIf m (pushQ m f5)) ++ F.freeEv (fixIf fs (simpIf m (pushQ m f5))) ++ lets.map (·.name) ++ (F.letArs (fixIf fs (simpIf m (pushQ m f5)))).map (·.1) ++
@@ -336,35 +333,35 @@ theorem frontNames_eq {fs m : Bool} {f f2 f5 : TyFormula} (h2 : convertVars (pus
   rfl
 
 /-- What `frontLetsAt` lists: the lets of the formula `pullLets` reads, and of the drop. -/
-theorem frontLets_eq {fs m : Bool} {f f2 f5 : TyFormula} (h2 : convertVars (pushNegs true f) = .ok f2)
+theorem frontLets_eq {used : List String} {fs m : Bool} {f f2 f5 : TyFormula} (h2 : convertVars (pushNegs true f) = .ok f2)
     (h5 : unrollLet true [] (vsimp m (dropDead m ((convertLets [] f2).run' []))) m = .ok f5)
     {lets : List (LetDef TVar)} {g : TyFormula}
-    (hp : (pullLets true [] (F.inl (fixIf fs (simpIf m (pushQ m f5))))).run' 0 = .ok (lets, g)) :
-    frontLetsAt fs m f = F.letArs (fixIf fs (simpIf m (pushQ m f5))) ++ (F.letArs (F.spec (erase ((convertLets [] f2).run' []))) ++ F.letArs (F.spec (erase (dropDead m ((convertLets [] f2).run' [])))) ++ F.letArs (dropDead m ((convertLets [] f2).run' []))) := by
+    (hp : (pullLets true [] (F.inl (fixIf fs (simpIf m (pushQ m f5))))).run' (EF.startAt (used ++ fNames (F.inl (fixIf fs (simpIf m (pushQ m f5)))))) = .ok (lets, g)) :
+    frontLetsAt fs m f used = F.letArs (fixIf fs (simpIf m (pushQ m f5))) ++ (F.letArs (F.spec (erase ((convertLets [] f2).run' []))) ++ F.letArs (F.spec (erase (dropDead m ((convertLets [] f2).run' [])))) ++ F.letArs (dropDead m ((convertLets [] f2).run' []))) := by
   unfold frontLetsAt frontStages
   simp only [h2, ok_bind', h5, pullLetsRun_of hp]
   rfl
 
 /-- What `frontFunsAt` lists: the applications of the formula `pullLets` reads. -/
-theorem frontFuns_eq {fs m : Bool} {f f2 f5 : TyFormula} (h2 : convertVars (pushNegs true f) = .ok f2)
+theorem frontFuns_eq {used : List String} {fs m : Bool} {f f2 f5 : TyFormula} (h2 : convertVars (pushNegs true f) = .ok f2)
     (h5 : unrollLet true [] (vsimp m (dropDead m ((convertLets [] f2).run' []))) m = .ok f5)
     {lets : List (LetDef TVar)} {g : TyFormula}
-    (hp : (pullLets true [] (F.inl (fixIf fs (simpIf m (pushQ m f5))))).run' 0 = .ok (lets, g)) :
-    frontFunsAt fs m f = (F.primeFuns (fixIf fs (simpIf m (pushQ m f5)))).eraseDups := by
+    (hp : (pullLets true [] (F.inl (fixIf fs (simpIf m (pushQ m f5))))).run' (EF.startAt (used ++ fNames (F.inl (fixIf fs (simpIf m (pushQ m f5)))))) = .ok (lets, g)) :
+    frontFunsAt fs m f used = (F.primeFuns (fixIf fs (simpIf m (pushQ m f5)))).eraseDups := by
   unfold frontFunsAt frontStages
   simp only [h2, ok_bind', h5, pullLetsRun_of hp]
   rfl
 
 /-- **The names of what `lformulaChecked` returns are in `frontNames`**: the variables of the
     formula, of the lets' bodies and parameters, and the lets' names. -/
-theorem frontNames_lf {fs m : Bool} {f : TyFormula} {lf : LFormula TVar} (h : lformulaChecked fs m f = .ok lf) :
-    (∀ x ∈ F.allVars lf.formula, x.1 ∈ (frontNamesAt fs m f).1) ∧
-    (∀ d ∈ lf.lets, (∀ x ∈ F.allVars d.body, x.1 ∈ (frontNamesAt fs m f).1) ∧
-      ∀ p ∈ d.args, p.1.1 ∈ (frontNamesAt fs m f).1) ∧
-    ∀ d ∈ lf.lets, d.name ∈ (frontNamesAt fs m f).2 := by
+theorem frontNames_lf {used : List String} {fs m : Bool} {f : TyFormula} {lf : LFormula TVar} (h : lformulaChecked fs m f used = .ok lf) :
+    (∀ x ∈ F.allVars lf.formula, x.1 ∈ (frontNamesAt fs m f used).1) ∧
+    (∀ d ∈ lf.lets, (∀ x ∈ F.allVars d.body, x.1 ∈ (frontNamesAt fs m f used).1) ∧
+      ∀ p ∈ d.args, p.1.1 ∈ (frontNamesAt fs m f used).1) ∧
+    ∀ d ∈ lf.lets, d.name ∈ (frontNamesAt fs m f used).2 := by
   obtain ⟨hc, hl, -, -⟩ := lformulaChecked_eq h
   obtain ⟨-, f2, f5, h2, -, -, -, -, -, h5, -, -, -, hpc⟩ := frontChecks_spec hc
-  obtain ⟨-, -, -, -, -, -, lets, g, -, -, hrun', -⟩ := pullChecks_spec hpc
+  obtain ⟨-, -, -, -, -, lets, g, -, -, hrun', -⟩ := pullChecks_spec hpc
   obtain ⟨hlets, hform⟩ := lformula_spec hl h2 h5 hrun'
   rw [frontNames_eq h2 h5 hrun', hlets, hform]
   simp only [mem_nubSort]
@@ -378,11 +375,11 @@ theorem frontNames_lf {fs m : Bool} {f : TyFormula} {lf : LFormula TVar} (h : lf
     simp only [List.mem_append]; tauto
 
 /-- The lets `frontLetsAt` lists have names among the event names. -/
-theorem front_lets_names {fs m : Bool} {f : TyFormula} {lf : LFormula TVar} (h : lformulaChecked fs m f = .ok lf)
-    {p : String × Nat} (hp : p ∈ frontLetsAt fs m f) : p.1 ∈ (frontNamesAt fs m f).2 := by
+theorem front_lets_names {used : List String} {fs m : Bool} {f : TyFormula} {lf : LFormula TVar} (h : lformulaChecked fs m f used = .ok lf)
+    {p : String × Nat} (hp : p ∈ frontLetsAt fs m f used) : p.1 ∈ (frontNamesAt fs m f used).2 := by
   obtain ⟨hc, -, -, -⟩ := lformulaChecked_eq h
   obtain ⟨-, f2, f5, h2, -, -, -, -, -, h5, -, -, -, hpc⟩ := frontChecks_spec hc
-  obtain ⟨-, -, -, -, -, -, lets, g, -, -, hrun', -⟩ := pullChecks_spec hpc
+  obtain ⟨-, -, -, -, -, lets, g, -, -, hrun', -⟩ := pullChecks_spec hpc
   rw [frontLets_eq h2 h5 hrun'] at hp
   rw [frontNames_eq h2 h5 hrun']
   have h1 := List.mem_map_of_mem (f := fun q : String × Nat => q.1) hp
@@ -390,17 +387,17 @@ theorem front_lets_names {fs m : Bool} {f : TyFormula} {lf : LFormula TVar} (h :
   tauto
 
 /-- The lets with `fixSince` or without are among `frontLets`. -/
-theorem frontLetsAt_sub {fs m : Bool} {f : TyFormula} : ∀ p ∈ frontLetsAt fs m f, p ∈ frontLets m f := by
+theorem frontLetsAt_sub {used : List String} {fs m : Bool} {f : TyFormula} : ∀ p ∈ frontLetsAt fs m f used, p ∈ frontLets m f used := by
   cases fs <;> intro p hp <;> simp only [frontLets, List.mem_append] <;> simp [hp]
 
 /-- The applications with `fixSince` or without are among `frontFuns`. -/
-theorem frontFunsAt_sub {fs m : Bool} {f : TyFormula} : ∀ p ∈ frontFunsAt fs m f, p ∈ frontFuns m f := by
+theorem frontFunsAt_sub {used : List String} {fs m : Bool} {f : TyFormula} : ∀ p ∈ frontFunsAt fs m f used, p ∈ frontFuns m f used := by
   cases fs <;> intro p hp <;> simp only [frontFuns, List.mem_append] <;> simp [hp]
 
 /-- The names with `fixSince` or without are among `frontNames`. -/
-theorem frontNamesAt_sub {fs m : Bool} {f : TyFormula} :
-    (∀ x ∈ (frontNamesAt fs m f).1, x ∈ (frontNames m f).1) ∧
-      ∀ e ∈ (frontNamesAt fs m f).2, e ∈ (frontNames m f).2 := by
+theorem frontNamesAt_sub {used : List String} {fs m : Bool} {f : TyFormula} :
+    (∀ x ∈ (frontNamesAt fs m f used).1, x ∈ (frontNames m f used).1) ∧
+      ∀ e ∈ (frontNamesAt fs m f used).2, e ∈ (frontNames m f used).2 := by
   cases fs <;> simp only [frontNames, mem_nubSort, List.mem_append]
   · exact ⟨fun x hx => Or.inl (Or.inl hx), fun x hx => Or.inl (Or.inl hx)⟩
   · exact ⟨fun x hx => Or.inl (Or.inr hx), fun x hx => Or.inl (Or.inr hx)⟩
@@ -462,22 +459,22 @@ variable {V : Type} {S : EnfflashCore.Sem V} {N : Names String V}
     structure without events of the lets' names, `□ (let L in φ')` gives the formula given (typed,
     variables numbered by name) at every time-point. Lifted lets need numbers of the arity of their columns, and
     the functions in instances' arguments the arities they are applied with. -/
-theorem front_sound {fs m : Bool} {f : TyFormula} (hvar : VarInj N {x | x ∈ (frontNamesAt fs m f).1})
+theorem front_sound {used : List String} {fs m : Bool} {f : TyFormula} (hvar : VarInj N {x | x ∈ (frontNamesAt fs m f used).1})
     (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b)
-    (hev : EvInj N {e | e ∈ (frontNamesAt fs m f).2}) (hN : DomOk (liftN N))
-    {lf : LFormula TVar} (h : lformulaChecked fs m f = .ok lf) {φ : UFormula S.voc}
+    (hev : EvInj N {e | e ∈ (frontNamesAt fs m f used).2}) (hN : DomOk (liftN N))
+    {lf : LFormula TVar} (h : lformulaChecked fs m f used = .ok lf) {φ : UFormula S.voc}
     (hφ : formula (liftN N) f = some φ)
     (har : ∀ d ∈ lf.lets, d.enftype = none → S.voc.ι (N.ev d.name) = d.args.length)
-    (hinl : ∀ p ∈ frontLetsAt fs m f, S.voc.ι (N.ev p.1) = p.2)
-    (hfun : ∀ p ∈ frontFunsAt fs m f, S.voc.ιF (N.fn p.1) = p.2) :
+    (hinl : ∀ p ∈ frontLetsAt fs m f used, S.voc.ι (N.ev p.1) = p.2)
+    (hfun : ∀ p ∈ frontFunsAt fs m f used, S.voc.ιF (N.fn p.1) = p.2) :
     ∃ (L : List (LetB S.voc)) (φ' : UFormula S.voc), letsB (liftN N) lf.lets = some L ∧
       formula (liftN N) lf.formula = some φ' ∧ φ'.fv = ∅ ∧
       ∀ σ0 : Str S.voc.toSignature, NoEv σ0 (lnames L) →
-        NoEv σ0 (evs N ((frontLetsAt fs m f).map (·.1))) →
+        NoEv σ0 (evs N ((frontLetsAt fs m f used).map (·.1))) →
         (∀ i, (letins L φ').sat σ0 Val.empty i) → ∀ i, φ.sat σ0 Val.empty i := by
   obtain ⟨hc, hl, -, -⟩ := lformulaChecked_eq h
   obtain ⟨-, f2, f5, h2, p1, p2, p3, hfv4, hvs, h5, p4, hone5, p6, hpc⟩ := frontChecks_spec hc
-  obtain ⟨hpo, hlnd8, hp7, hone7, hfv7, hlnd, lets, g, n', hrun, hrun', hnd, hap, pg, pbodies⟩ := pullChecks_spec hpc
+  obtain ⟨hpo, hp7, hone7, hfv7, hlnd, lets, g, n', hrun, hrun', hnd, hap, pg, pbodies⟩ := pullChecks_spec hpc
   obtain ⟨hlets, hform⟩ := lformula_spec hl h2 h5 hrun'
   rw [frontNames_eq h2 h5 hrun'] at hvar hev
   simp only [mem_nubSort] at hvar hev
@@ -559,7 +556,7 @@ theorem front_sound {fs m : Bool} {f : TyFormula} (hvar : VarInj N {x | x ∈ (f
   have hln8 : ∀ n ∈ F.letNames f8, n ∈ (F.letArs f8).map (·.1) := fun n hn => by
     have := letNames_eq f8; simp only [lnm] at this; rwa [← this]
   obtain ⟨ψ9, e9, hfv9, q9⟩ := unroll_sem hfun hEN hvar hfl hpo (fun n hn => List.mem_append_right _ hn)
-    (fun n hn => List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (hln8 n hn)))) hlnd8
+    (fun n hn => List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (hln8 n hn))))
     (fun x hx => stageVars_pv hx) (fun p hp => hinl p (List.mem_append_left _ hp)) e8
   set f9 := F.inl f8
   have M7 := (M (h := f9) (by simp)).1
@@ -569,17 +566,18 @@ theorem front_sound {fs m : Bool} {f : TyFormula} (hvar : VarInj N {x | x ∈ (f
   have hev' : EvInj N {e | e ∈ F.freeEv f9 ++ lets.map (·.name) ++ lnm f8} := hEN.mono fun e he => by
     simp only [lnm, Set.mem_setOf_eq, List.mem_append] at he ⊢; tauto
   have hpre : Pre S (liftN N) {x | x ∈ F.allVars f9} {e | e ∈ F.freeEv f9 ++ lets.map (·.name) ++ lnm f8}
-      (F.letArs f8) f9 lets :=
+      (F.letArs f9) f9 lets :=
     ⟨hp7, hnd, hap, fun d hd hn => by
       have := har { d with body := acIf m d.body } (by rw [hlets]; exact List.mem_map_of_mem hd) hn
       exact this, fun x hx => hx, fun s hs => List.mem_append_left _ (List.mem_append_left _ hs),
-      fun d hd => List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hd)), letArs_inl f8⟩
-  have hAr : ∀ p ∈ F.letArs f8, p.1 ∈ {e | e ∈ F.freeEv f9 ++ lets.map (·.name) ++ lnm f8} ∧
+      fun d hd => List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hd)), List.Sublist.refl _⟩
+  have hAr : ∀ p ∈ F.letArs f9, p.1 ∈ {e | e ∈ F.freeEv f9 ++ lets.map (·.name) ++ lnm f8} ∧
       S.voc.ι ((liftN N).ev p.1) = p.2 := fun p hp =>
+    have hp := (letArs_inl f8).subset hp
     ⟨List.mem_append_right _ (List.mem_map_of_mem hp), hinl p (List.mem_append_left _ hp)⟩
-  have hArd : ((F.letArs f8).map (·.1)).Nodup := by
-    have := letNames_eq f8; simp only [lnm] at this; rw [← this]; exact hlnd8
-  obtain ⟨-, -, good⟩ := pull_sem hid _ hinjV hev' hAr hArd _ f9 0 lets g n' hrun hpre
+  have hArd : ((F.letArs f9).map (·.1)).Nodup := by
+    have := letNames_eq f9; simp only [lnm] at this; rw [← this]; exact hlnd
+  obtain ⟨-, -, good⟩ := pull_sem hid _ hinjV hev' hAr hArd _ f9 _ lets g n' hrun hpre
   obtain ⟨L, ψ, hL, hψ, hfvψ, -, -, hrel⟩ := good ψ9 e9
   obtain ⟨ψa, ea, qa⟩ := pass_equiv hvar hfl (M (by simp)).2 (M (by simp)).2 pg hψ
   obtain ⟨φ', ef, hfvs, hs⟩ := stripAlways_sat (acIf m g) ea

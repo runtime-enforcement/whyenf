@@ -4,6 +4,9 @@
   (`decl_of`).
 -/
 import Proof.New.Bridge.Policy
+import Proof.New.LetOrder
+import Proof.New.LetEnds
+import Proof.New.SharpenPol
 
 namespace EnfflashVerified.Bridge
 open Aeneas Aeneas.Std
@@ -87,18 +90,15 @@ structure Accepted (py : Option String) (fs : Bool) (sg : Sig) (φ : MFOTL) (s :
   sig : sigOk s = true
   noTp : "~tp" ∉ c.names
 
-theorem accepted {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {P : List UInt8 × List UInt8}
-    (h : Efc.Pol.CompilesTo py fs sg φ P) : ∃ s f c, Accepted py fs sg φ s f c ∧ P = (c.program, c.tables) := by
-  obtain ⟨t, h0⟩ := h
-  obtain ⟨o, c, h, rfl⟩ : ∃ o c, Efc.Pol.compileFullWith (m := Id) (fun _ => t) py fs sg φ = .ok (o, c) ∧
-      P = (c.program, c.tables) := by
-    unfold Efc.Pol.compileToWith at h0
-    generalize Efc.Pol.compileFullWith (m := Id) (fun _ => t) py fs sg φ = x at h0 ⊢
-    cases x with
-    | error e => cases show Except.error e = Except.ok P from h0
-    | ok x => cases show Except.ok (x.2.program, x.2.tables) = Except.ok P from h0; exact ⟨x.1, x.2, rfl, rfl⟩
-  clear h0
-  unfold Efc.Pol.compileFullWith at h
+/-- On traces with events of the signature, `φ` holds if `χ` does. -/
+def Stronger (sg : Sig) (φ χ : MFOTL) : Prop := ∀ {M : Meaning} {σ : Trace}, Sharpen.Named (Efc.Pol.builtins ++ sg.events.map (·.event)) σ →
+  (χ.fv = ∅ → φ.fv = ∅) ∧ ((∀ v i, χ.sat M σ v i) → ∀ v i, φ.sat M σ v i)
+
+/-- One attempt. The compiler's work is on `χ`: `φ` with new names for some lets. -/
+theorem accepted_once {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {t o c}
+    (h : Efc.Pol.compileOnceWith (m := Id) (fun _ => t) py fs sg φ = .ok (o, c)) :
+    ∃ χ s f, Accepted py fs sg χ s f c ∧ Stronger sg φ χ := by
+  unfold Efc.Pol.compileOnceWith at h
   split at h
   · cases h
   rename_i s f hs
@@ -112,13 +112,21 @@ theorem accepted {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {P : L
   rename_i h1
   split at hs
   · cases hs
+  split at hs
+  · cases hs
+  split at hs
+  swap
+  · cases hs
+  rename_i χ hχ
+  split at hs
+  · cases hs
   rename_i h2
   split at hs
   · cases hs
   rename_i h3
   simp only [ok_bind] at hs
-  obtain ⟨-, -, -, -, -, -, -, -, f', hf, hs⟩ := hs
-  cases hs
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, f', hf, hs⟩ := hs
+  obtain ⟨rfl, rfl⟩ : s = s' ∧ f = f' := by cases hs; exact ⟨rfl, rfl⟩
   simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, List.all_eq_true] at h0 h2 h3
   have h : (match Efc.compileWith (m := Id) (fun _ => t) py fs s f with
     | .error e => Except.error e
@@ -131,8 +139,35 @@ theorem accepted {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {P : L
   · cases h
   rename_i hn
   cases h
-  exact ⟨s, f, c, ⟨⟨t, o, hc⟩, decls_eq (by simpa [bne] using h1), fun d hd => Bridge.fits (h2.1 d hd), h2.2, h3, hf, h0,
-    by simpa using hn⟩, rfl⟩
+  exact ⟨χ, s, f, ⟨⟨t, o, hc⟩, decls_eq (by simpa [bne] using h1), fun d hd => Bridge.fits (h2.1 d hd), h2.2, h3, hf, h0,
+    by simpa using hn⟩, fun hσ => ⟨fun h => (Sharpen.renameLets_fv hχ) ▸ h, fun h v i => (Sharpen.renameLets_sat hχ hσ).1 (h v i)⟩⟩
+
+/-- The compiler's work is on `χ`, which is `φ`, or a stronger policy that does not read the future, with new names for some
+    lets. -/
+theorem accepted {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {P : List UInt8 × List UInt8}
+    (h : Efc.Pol.CompilesTo py fs sg φ P) :
+    ∃ χ s f c, Accepted py fs sg χ s f c ∧ Stronger sg φ χ ∧ P = (c.program, c.tables) := by
+  obtain ⟨t, t', h0⟩ := h
+  unfold Efc.Pol.compileToWith Efc.Pol.compileFullWith at h0
+  have key : ∀ {ψ u o c}, Efc.Pol.compileOnceWith (m := Id) (fun _ => u) py fs sg ψ = .ok (o, c) → Stronger sg φ ψ →
+      ∃ χ s f c', Accepted py fs sg χ s f c' ∧ Stronger sg φ χ ∧ (c.program, c.tables) = (c'.program, c'.tables) := fun h hw => by
+    obtain ⟨χ, s, f, ha, hw'⟩ := accepted_once h
+    exact ⟨χ, s, f, _, ha, fun {M _} hσ =>
+      ⟨fun h => (hw (M := M) hσ).1 ((hw' (M := M) hσ).1 h), fun h => (hw (M := M) hσ).2 ((hw' (M := M) hσ).2 h)⟩, rfl⟩
+  rcases h1 : Efc.Pol.compileOnceWith (m := Id) (fun _ => t) py fs sg φ with e | ⟨o, c⟩
+  · rcases h2 : Efc.Pol.sharpen (sg.events.map fun d => (d.event, d.causable, d.suppressable))
+        (Efc.EF.startAt (sg.events.map (·.event) ++ Efc.Pol.names φ)) φ with _ | ψ
+    · simp [h1, h2, Bind.bind, Pure.pure] at h0
+    · rcases h3 : Efc.Pol.compileOnceWith (m := Id) (fun _ => t') py fs sg ψ with e' | ⟨o, c⟩
+      · simp [h1, h2, h3, Bind.bind, Pure.pure] at h0
+      · simp [h1, h2, h3, Bind.bind, Pure.pure] at h0
+        cases h0
+        refine key h3 fun {M σ} hσ => ?_
+        have := Sharpen.sharpen_holds (M := M) h2 (σ := σ) (by simpa [List.map_map, Function.comp_def] using hσ)
+        exact ⟨fun _ => this.1, this.2⟩
+  · simp [h1, Bind.bind, Pure.pure] at h0
+    cases h0
+    exact key h1 fun _ => ⟨id, id⟩
 
 /-! ## The events -/
 

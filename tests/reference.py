@@ -10,7 +10,8 @@ PARTS (default: tests random large sweep; bench is slow):
   tests    the policies of tests/config.json that the old tools accept
   random   random policies and logs (tests/fuzz/check.py at before-cleanup, seeds 0 to 299) that the old compiler accepts
   large    examples/paper_gdpr/minitwit_gdpr (-fix-since) on a random log
-  sweep    for each policy of the repository: is it in the verified fragment?
+  sweep    for each policy of the repository: does the tool run it without --unverified (yes), refuse it as outside
+           the verified fragment and run it with --unverified (no), or refuse it (rejected)? (`verdict`)
   bench    a hash of the outputs for each policy of tests/benchmarks (the benchmarks of the paper's Table 1)
 
 Environment (paths from the root of the repository):
@@ -119,18 +120,33 @@ def check_large():
 
 # --- sweep
 def verdict(f, sig, func, fix):
-    r = subprocess.run(LOCK + [EFC, 'in-fragment', f, sig] + ([func] if func else []), capture_output=True, text=True, timeout=TIMEOUT,
-                       stdin=subprocess.DEVNULL, env=dict(ENV, EFC_FIX_SINCE='1') if fix else {k: v for k, v in ENV.items() if k != 'EFC_FIX_SINCE'})
-    l = ((r.stdout + r.stderr).strip().splitlines() or [''])[0]
-    m = re.match(r'verified fragment: (yes|no)(?: \((.*)\))?', l)
-    return (m[1], m[2] or '') if m else ('rejected', l[:200])
+    """What the tool does with the policy, on an empty log (not `efc in-fragment`: the tool's compiler may try twice).
+    yes: it runs; no: refused as outside the verified fragment, and --unverified runs it; rejected: refused otherwise
+    (also when the fragment's refusal hides a policy that --unverified refuses too); no-python: the Python file is
+    missing; python-fails: the Python file does not load here (not compared)."""
+    if func and not os.path.exists(func): return 'no-python', func
+    def tool(*opts):
+        return subprocess.run(LOCK + ENGINE + ['--formula', f, '--sig', sig] + (['--func', func] if func else []) +
+                              (['--fix-since'] if fix else []) + list(opts), input='', capture_output=True, text=True,
+                              timeout=TIMEOUT, env=ENV)
+    last = lambda r: (r.stderr.strip().splitlines() or [''])[-1][:200]
+    r = tool()
+    if r.returncode == 0: return 'yes', ''
+    if 'loading the Python file' in r.stderr: return 'python-fails', last(r)
+    m = re.search(r'not in the verified fragment \((.*)\); refused', r.stderr)
+    if not m: return 'rejected', last(r)
+    u = tool('--unverified')
+    return ('no', m[1]) if u.returncode == 0 else ('rejected', last(u))
 def check_sweep():
-    rows, bad, now = read('sweep.jsonl'), [], collections.Counter()
+    rows, bad, now, skipped = read('sweep.jsonl'), [], collections.Counter(), []
     for r in rows:
         if not os.path.exists(r['formula']): bad.append((r['formula'], 'the file is gone')); continue
         v, why = verdict(r['formula'], r['sig'], r['func'], r['fix_since']); now[v] += 1
+        if v == 'python-fails': skipped.append(r['formula']); continue
         if v != r['verdict']: bad.append((r['formula'], f'{v} ({why}) instead of {r["verdict"]} ({r["reason"]})'))
-    print('  ', dict(now)); return report('sweep', len(rows), bad)
+    print('  ', dict(now))
+    for f in skipped: print('   not compared, its Python file does not load here:', f)
+    return report('sweep', len(rows) - len(skipped), bad)
 
 # --- bench
 def bench_log(b, d):

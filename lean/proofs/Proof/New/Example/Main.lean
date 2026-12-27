@@ -22,16 +22,16 @@ import Proof.New.Bridge.Example
 namespace EnfflashVerified.New.Example
 open Efc Efc.Enf
 
-/-- `real`, with the results of `Computed` in tables. -/
-noncomputable def tables : Ops where
+/-- `real`, with the results of `Computed` in tables, and `e` for the filtered dependencies (`cdg_true`). -/
+noncomputable def tables (e : List (Nat × Nat)) : Ops where
   tokens := tab3 sigText.toUTF8 0 #[] (.ok tokens) real.tokens
   predSigs := tab3 Efc.Sig.initial 0 (tokens, 0) (.ok (sg, tokens, 13)) real.predSigs
   unwords := tab2 "6:always1:U1:s1:0".toList [] (.ok ["always", "U", "s", "0"]) <|
     tab2 "3:all".toList [] (.ok ["all"]) <| tab2 "3:imp1:N".toList [] (.ok ["imp", "N"]) <|
     tab2 "4:pred".toList [] (.ok ["pred"]) real.unwords
-  convS := tab2 tree ⟨[], []⟩ (.ok (tree, ⟨[("x", 0)], [("x", .var "x")]⟩)) real.convS
-  ofFormula := tab4 sg tree [] ⟨[], [], 0, 0⟩ (.ok (⟨[("x", .const .int)], [], 0, 0⟩, fAll)) real.ofFormula
-  conv := tab2 fAll ⟨[], []⟩ (.ok (fAll, ⟨[(("x", .int), 0)], [(("x", .int), .var ("x", .int))]⟩)) real.conv
+  convS := tab2 tree ⟨["x", "x", "x"], [], []⟩ (.ok (tree, ⟨["x", "x", "x"], [("x", 0)], [("x", .var "x")]⟩)) real.convS
+  ofFormula := tab4 sg [] ⟨[], default, 0, 0⟩ tree (.ok (⟨[("x", .const .int)], default, 0, 0⟩, fAll)) real.ofFormula
+  conv := tab2 fAll ⟨["x", "x", "x"], [], []⟩ (.ok (fAll, ⟨["x", "x", "x"], [(("x", .int), 0)], [(("x", .int), .var ("x", .int))]⟩)) real.conv
   convertLets := tab3 [] fAll [] (fAll, []) real.convertLets
   dropParams := real.dropParams
   dropRen := tab2 [] fAll fAll real.dropRen
@@ -65,37 +65,39 @@ noncomputable def tables : Ops where
   fix := @fixS
   nodup := fun l => decide l.Nodup
   compress := compressL
-  cdgEdges := tab2 false tnf [(0, 1), (1, 0)] real.cdgEdges
+  cdgEdges := tab2 false tnf (.ok [(0, 1), (1, 0)]) <| tab2 true tnf (.ok e) real.cdgEdges
 
-theorem tables_eq (h : Computed) : tables = real := by
+/-- `tab1_eq` for `f` under another name. -/
+theorem tab1_eq' {α β : Type} [DecidableEq α] {x : α} {y : β} {f g : α → β} (e : g = f) (h : g x = y) : tab1 x y f = f :=
+  tab1_eq (e ▸ h)
+
+theorem tables_eq (h : Computed) {e : List (Nat × Nat)} (he : EF.cdgEdges true tnf = .ok e) : tables e = real := by
   unfold tables
   rw [tab3_eq (f := real.tokens) h.tokens_eq, tab3_eq (f := real.predSigs) h.predSigs_eq,
     tab2_eq (f := real.unwords) h.unwords4_eq, tab2_eq (f := real.unwords) h.unwords3_eq,
     tab2_eq (f := real.unwords) h.unwords2_eq, tab2_eq (f := real.unwords) h.unwords1_eq,
-    tab2_eq (f := real.convS) h.convertVars_eq, tab4_eq (f := real.ofFormula) h.ofFormula_eq,
-    tab2_eq (f := real.conv) h.convertVars2_eq, tab3_eq (f := real.convertLets) h.convertLets_eq,
-    tab2_eq (f := real.dropRen) h.dropDead_eq, tab4_eq (δ := Bool) (f := @real.unrollLet) h.unrollLet_eq,
-    tab1_eq (f := real.height) h.height_eq,
+    tab2_eq (show real.convS tree ⟨["x", "x", "x"], [], []⟩ = _ from h.convertVars_eq), tab4_eq (show real.ofFormula sg [] ⟨[], default, 0, 0⟩ tree = _ from h.ofFormula_eq),
+    tab2_eq (show real.conv fAll ⟨["x", "x", "x"], [], []⟩ = _ from h.convertVars2_eq), tab3_eq (show real.convertLets [] fAll [] = _ from h.convertLets_eq),
+    tab2_eq (show real.dropRen [] fAll = _ from h.dropDead_eq), tab4_eq (δ := Bool) (show real.unrollLet true [] fAll false = _ from h.unrollLet_eq),
+    tab1_eq (show real.height fAll = _ from h.height_eq),
     tab5_eq (f := real.aux) h.aux3_eq, tab5_eq (f := real.aux) h.aux2_eq, tab5_eq (f := real.aux) h.aux1_eq,
-    tab1_eq (f := real.render) h.render2_eq, tab1_eq (f := real.render) h.render1_eq,
-    tab1_eq (f := real.fSexp) h.toSexpE_eq, tab1_eq (f := real.fSexp) h.toSexpT_eq, tab1_eq (f := real.fSexp) h.toSexpA_eq,
-    tab1_eq (f := real.tSexp) h.toSexpX_eq, tab1_eq (f := real.acConstr) h.acSimplify_eq,
-    tab1_eq (f := real.notMon) h.notMonitorable_eq, tab2_eq (show real.synthetic decls [supE, causeB] = _ from synthetic_eq h),
-    tab1_eq (show real.toInt "0" = some 0 from toInt_zero), tab2_eq (show real.cdgEdges false tnf = _ from cdg_eq h), ← loopS_eq,
+    tab1_eq' (f := real.render) (g := Sexp.render) rfl h.render2_eq, tab1_eq' (f := real.render) (g := Sexp.render) rfl h.render1_eq,
+    tab1_eq (show real.fSexp fE = _ from h.toSexpE_eq), tab1_eq (show real.fSexp fT = _ from h.toSexpT_eq), tab1_eq (show real.fSexp fA = _ from h.toSexpA_eq),
+    tab1_eq (show real.tSexp (.var ("x", .int)) = _ from h.toSexpX_eq), tab1_eq' (f := real.acConstr) (g := Constr.acSimplify) rfl h.acSimplify_eq,
+    tab1_eq (show real.notMon fAll = _ from h.notMonitorable_eq), tab2_eq (show real.synthetic decls [supE, causeB] = _ from synthetic_eq h),
+    tab1_eq (show real.toInt "0" = some 0 from toInt_zero), tab2_eq (show real.cdgEdges true tnf = _ from he),
+    tab2_eq (show real.cdgEdges false tnf = _ from cdg_eq h), ← loopS_eq,
     show @fixS = @Ops.fix real from fixS_eq.symm, show (fun l => decide l.Nodup) = real.nodup from funext fun l => (nodupStr_eq l).symm,
     show compressL = real.compress from funext fun k => funext fun p => (compressL_eq k p).symm]
   by_eval
 
 theorem run_real : run = C.EnfflashVerified.New.Example.run_0 real := by by_eval
-theorem run_tables : C.EnfflashVerified.New.Example.run_0 tables = .ok program := by by_eval
+theorem run_tables (e : List (Nat × Nat)) : C.EnfflashVerified.New.Example.run_0 (tables e) = .ok program := by by_eval
 
 /-- For one policy, an extraction is one result. -/
-theorem const_extract (ex : NFormula → Except String TNFormula) (py : Option String) (fs : Bool) (sg : EnfflashVerified.Sig)
-    (φ : MFOTL) : ∃ t, Efc.Pol.compileToWith (m := Id) ex py fs sg φ = Efc.Pol.compileToWith (m := Id) (fun _ => t) py fs sg φ := by
-  suffices h : ∃ t, Efc.Pol.compileFullWith (m := Id) ex py fs sg φ = Efc.Pol.compileFullWith (m := Id) (fun _ => t) py fs sg φ by
-    obtain ⟨t, h⟩ := h
-    exact ⟨t, by unfold Efc.Pol.compileToWith; rw [h]⟩
-  unfold Efc.Pol.compileFullWith
+theorem const_once (ex : NFormula → Except String TNFormula) (py : Option String) (fs : Bool) (sg : EnfflashVerified.Sig)
+    (φ : MFOTL) : ∃ t, Efc.Pol.compileOnceWith (m := Id) ex py fs sg φ = Efc.Pol.compileOnceWith (m := Id) (fun _ => t) py fs sg φ := by
+  unfold Efc.Pol.compileOnceWith
   split
   · exact ⟨.error "", rfl⟩
   · next s f _ =>
@@ -104,11 +106,24 @@ theorem const_extract (ex : NFormula → Except String TNFormula) (py : Option S
     | error e => exact ⟨.error "", rfl⟩
     | ok p => exact ⟨ex p.2, rfl⟩
 
+theorem const_extract (ex : NFormula → Except String TNFormula) (py : Option String) (fs : Bool) (sg : EnfflashVerified.Sig)
+    (φ : MFOTL) : ∃ t t', Efc.Pol.compileToWith (m := Id) (fun _ => ex) py fs sg φ =
+      Efc.Pol.compileToWith (m := Id) (fun second _ => if second then t' else t) py fs sg φ := by
+  obtain ⟨t, h⟩ := const_once ex py fs sg φ
+  unfold Efc.Pol.compileToWith Efc.Pol.compileFullWith
+  cases h2 : Efc.Pol.sharpen (sg.events.map fun d => (d.event, d.causable, d.suppressable))
+      (Efc.EF.startAt (sg.events.map (·.event) ++ Efc.Pol.names φ)) φ with
+  | none => exact ⟨t, t, by simp [h, h2]⟩
+  | some ψ =>
+    obtain ⟨t', h'⟩ := const_once ex py fs sg ψ
+    exact ⟨t, t', by simp [h, h', h2]⟩
+
 /-- **The compiler gives `program` for the policy.** -/
 theorem compiles (h : Computed) : Efc.Pol.CompilesTo none false sig policy program := by
-  have e : run = .ok program := by rw [run_real, ← tables_eq h, run_tables]
-  obtain ⟨t, ht⟩ := const_extract pick none false sig policy
-  exact ⟨t, ht.symm.trans e⟩
+  obtain ⟨_, he⟩ := cdg_true h
+  have e : run = .ok program := by rw [run_real, ← tables_eq h he, run_tables]
+  obtain ⟨t, t', ht⟩ := const_extract pick none false sig policy
+  exact ⟨t, t', ht.symm.trans e⟩
 
 open Aeneas.Std in
 /-- The program and its tables, for the tool. -/

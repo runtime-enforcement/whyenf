@@ -81,17 +81,17 @@ structure Computed : Prop where
   unwords2_eq : Pol.unwords.go "3:all".toList [] = .ok ["all"]
   unwords3_eq : Pol.unwords.go "3:imp1:N".toList [] = .ok ["imp", "N"]
   unwords4_eq : Pol.unwords.go "4:pred".toList [] = .ok ["pred"]
-  convertVars_eq : Convert.aux tree (Convert.St.mk [] []) = Except.ok (tree, Convert.St.mk [("x", 0)] [("x", Efc.Term.var
-    "x")])
-  ofFormula_eq : Typing.ofFormula sg tree [] (Ctxt.mk [] [] 0 0) = Except.ok (Ctxt.mk [("x", TTT.const Ty.int)] [] 0 0,
-    fAll)
-  convertVars2_eq : Convert.aux fAll (Convert.St.mk [] []) = Except.ok (fAll, Convert.St.mk [(("x", Ty.int), 0)] [(("x",
-    Ty.int), Efc.Term.var ("x", Ty.int))])
+  convertVars_eq : Convert.aux tree (Convert.St.mk ["x", "x", "x"] [] []) = Except.ok (tree, Convert.St.mk ["x", "x", "x"]
+    [("x", 0)] [("x", Efc.Term.var "x")])
+  ofFormula_eq : Typing.ofFormula sg [] (Ctxt.mk [] default 0 0) tree = Except.ok (Ctxt.mk [("x", TTT.const Ty.int)]
+    default 0 0, fAll)
+  convertVars2_eq : Convert.aux fAll (Convert.St.mk ["x", "x", "x"] [] []) = Except.ok (fAll, Convert.St.mk ["x", "x", "x"]
+    [(("x", Ty.int), 0)] [(("x", Ty.int), Efc.Term.var ("x", Ty.int))])
   convertLets_eq : convertLets [] fAll [] = (fAll, [])
   dropDead_eq : dropDeadRen [] fAll = fAll
   unrollLet_eq : unrollLet true [] fAll false = .ok fAll
   height_eq : height fAll = 4
-  notMonitorable_eq : notMonitorable.check fAll = false
+  notMonitorable_eq : notMonitorable fAll = false
   /-- No way to cause `Exists0`. -/
   aux1_eq : aux ⟨sg, Span.second 0, false, []⟩ [] (Sup.Obs, Cau.Cau) fEx (St.mk [] [] [] replays [] []) = Except.ok
     (Verdict.impossible noCau, St.mk [] [] [] replays [] [])
@@ -118,7 +118,7 @@ structure Computed : Prop where
   render2_eq : Sexp.render (Sexp.list [Sexp.list [Sexp.list [Sexp.list [], sE], Sexp.list [Sexp.list [Sexp.atom "Cau",
     Sexp.atom "Sup_Exists0", Sexp.list []]], Sexp.list []]]) =
     "(((()((form(Predicate Exists0()))(info())))((Cau Sup_Exists0()))()))"
-  predMap_eq : predMap letMap = smap
+  predMap_eq : predMap letMap = .ok smap
   predicatesE_eq : predicates smap fE = ["A", "B"]
   predicatesT_eq : predicates smap fT = []
   predicatesS_eq : predicates smap fS = ["Sup_Exists0"]

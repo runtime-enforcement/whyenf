@@ -81,25 +81,25 @@ variable (hok : Efc.Check.ok l = true) (hA : AggArity S l)
 include hok hA hp hk hflow hstab hι hcs
 
 /-- **The program loaded is a sound enforcer of the formula given, its names numbered by the loader.** -/
-theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meaningOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
+theorem readback_sound_c2 {used : List String} (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meaningOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
     {N : Names String V} {fs mo : Bool} {f0 : Efc.TyFormula} {tnf : Efc.Enf.TNFormula}
-    (hvar : Front.VarInj N {x | x ∈ (Efc.frontNamesAt fs mo f0).1})
-    (hev : EvInj N {e | e ∈ (Efc.frontNamesAt fs mo f0).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)})
-    {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked fs mo f0 = .ok lf)
+    (hvar : Front.VarInj N {x | x ∈ (Efc.frontNamesAt fs mo f0 used).1})
+    (hev : EvInj N {e | e ∈ (Efc.frontNamesAt fs mo f0 used).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)})
+    {lf : Efc.LFormula Efc.TVar} (hlf : Efc.lformulaChecked fs mo f0 used = .ok lf)
     {sg : Efc.Sig} {py : Option String} {tnf' : Efc.Enf.TNFormula} {pg : Efc.EF.Program}
     (hcf : Efc.EF.compileFront sg py lf tnf = .ok pg) (hrv : EF.revalidate sg tnf true = .ok tnf')
     {b : Span} {allowTable : Bool} {held : List Enf.LetD} {m : Enf.LetMap} {f : Enf.TF} {d : Enf.Deriv}
     (hmr : tnf.mainReplay = some ((b, allowTable, held), m, f, d))
     {φ : UFormula S.voc} (hφ : formula (liftN N) f0 = some φ)
     (harl : ∀ d ∈ lf.lets, S.voc.ι (N.ev d.name) = d.args.length)
-    (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs mo f0, N.ev p.1 ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
+    (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs mo f0 used, N.ev p.1 ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
-    (hinl : ∀ p ∈ Efc.frontLetsAt fs mo f0, S.voc.ι (N.ev p.1) = p.2)
-    (hfun : ∀ p ∈ Efc.frontFunsAt fs mo f0, S.voc.ιF (N.fn p.1) = p.2)
-    (hpi : ∀ p ∈ Efc.frontLetsAt fs mo f0, p.1 ∈ lf.lets.map (·.name) ∨ p.1 ∉ (Efc.EF.letPols tnf).map (·.1))
-    (hLNi : ∀ p ∈ Efc.frontLetsAt fs mo f0, N.ev p.1 ∉ Cau)
-    (hAdmi : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLetsAt fs mo f0, ev.e ≠ N.ev p.1)
+    (hinl : ∀ p ∈ Efc.frontLetsAt fs mo f0 used, S.voc.ι (N.ev p.1) = p.2)
+    (hfun : ∀ p ∈ Efc.frontFunsAt fs mo f0 used, S.voc.ιF (N.fn p.1) = p.2)
+    (hpi : ∀ p ∈ Efc.frontLetsAt fs mo f0 used, p.1 ∈ lf.lets.map (·.name) ∨ p.1 ∉ (Efc.EF.letPols tnf).map (·.1))
+    (hLNi : ∀ p ∈ Efc.frontLetsAt fs mo f0 used, N.ev p.1 ∉ Cau)
+    (hAdmi : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLetsAt fs mo f0 used, ev.e ≠ N.ev p.1)
     (hAr : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
       (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
       Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
@@ -118,7 +118,7 @@ theorem readback_sound_c2 (hr : Efc.Check.ruleOk l = true) (hm : Efc.Check.meani
     (hvs : sf.nvars + Ys.length < sf.fresh)
     (hstart : (sf.vars.find "_start").isSome ∨ "_start" ∈ Ys)
     (htpn : (sf.numbers.find "_tp").isSome) (htpo : sf.orders.find "_tp" = none)
-    (hevn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs mo f0, N.ev p.1 ≠ e) →
+    (hevn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs mo f0 used, N.ev p.1 ≠ e) →
       ∃ n, (sf.numbers.find n).isSome ∧ sf.orders.find n = none ∧ e = M.rel n)
     (hw : l.windows.mapM liftWindow = some ws)
     {DO : List String} (hDO : ∀ s ∈ DO, ∀ s', s' ≠ s → off s' ≠ off s)

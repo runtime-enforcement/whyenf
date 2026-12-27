@@ -67,7 +67,9 @@ theorem tool_ready {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {c 
   simp only [Bool.and_eq_true] at hbi
   obtain ⟨⟨-, hbE⟩, hbR⟩ := hbi
   -- the policy by names
-  have hit : items f ⊆ items f0 := fun _ h => front_items hfOk ▸ Front.simpFirst_items f h
+  have hit : items f ⊆ items f0 := by
+    obtain ⟨merge, hf⟩ := hfOk
+    exact fun _ h => front_items hf ▸ Front.firstPass_items merge f h
   let E := evT sg (items f0)
   have hNum0 : NumOk M E S N0 (items f0) := numOk_of hN0 hM hN0.letAr fun e n h => Finset.mem_union_left _ (evE_item h)
   have hNum : NumOk M E S N (items f) := by
@@ -163,7 +165,7 @@ theorem tool_ready {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {c 
     intro hm
     obtain ⟨i, hi⟩ := List.mem_iff_getElem?.1 hm
     have hi' : o.sf.names[i]? = some "_tp" := by rw [← Array.getElem?_toList, ← hU.names]; exact hi
-    have hown' : i ∈ Arity.ownNumsD f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
+    have hown' : i ∈ Arity.ownNumsD sg f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
       have : Arity.numOfF o.sf.numbers.find (fun n => o.sf.names.size + (StaticCheck.relD o.sf sg o.tnf' o.pg f0).idxOf n) "_tp" = i := by
         unfold Arity.numOfF; rw [find_of_names hnapart hi']
       unfold Arity.ownNumsD; simp only [List.mem_append]

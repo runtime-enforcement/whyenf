@@ -21,7 +21,7 @@ theorem endToEnd {V : Type} [Vals V] : EndToEnd V := by
   obtain ⟨⟨⟨b, allowTable, held⟩, m, f, d⟩, hmr'⟩ := Option.isSome_iff_exists.1 hmr
   obtain ⟨lf', pg', t', l0, sf0⟩ := o
   simp only [Fragment.build] at hb
-  cases hlf : Efc.lformulaChecked fs false f0 with
+  cases hlf : Efc.lformulaChecked fs false f0 (sg.usedNames f0) with
   | error e => simp [hlf, Bind.bind, Except.bind] at hb
   | ok lf' =>
   simp only [hlf, Bind.bind, Except.bind] at hb

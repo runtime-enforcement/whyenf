@@ -53,7 +53,7 @@ def droppedClaimsD (D : List String) : List (Nat × Nat) :=
 /-- The claims of the relations and of the lets kept, pulled (`frontLets`) and dropped. -/
 def baseClaimsD (D : List String) : List (Nat × Nat) :=
   relClaims l ++ lf.lets.map (fun d => (evNumD sf D d.name, d.args.length)) ++
-    (frontLets false f0).map (fun p => (evNumD sf D p.1, p.2)) ++ droppedClaimsD sg sf pg tnf' D
+    (frontLets false f0 (sg.usedNames f0)).map (fun p => (evNumD sf D p.1, p.2)) ++ droppedClaimsD sg sf pg tnf' D
 
 /-- The claims, with the obligations `Cau_x`/`Sup_x` of the arity of their let `x`. -/
 @[noinline] def claimsD (D : List String) : List (Nat × Nat) :=
@@ -94,7 +94,7 @@ def isEvent (sg : Sig) (n : String) : Bool :=
 /-- The numbers of the program's own names: its lets (kept and pulled), their obligations, its
     checks and `_tp`. -/
 def ownNumsD (D : List String) : List Nat :=
-  lf.lets.map (fun d => evNumD sf D d.name) ++ (frontLets false f0).map (fun p => evNumD sf D p.1) ++
+  lf.lets.map (fun d => evNumD sf D d.name) ++ (frontLets false f0 (sg.usedNames f0)).map (fun p => evNumD sf D p.1) ++
     tnf'.letNames.flatMap (fun x => [evNumD sf D ("Cau_" ++ x), evNumD sf D ("Sup_" ++ x)]) ++
     ((l.rels.zipIdx).filterMap fun x => match x.1 with | .check _ => some x.2 | _ => none) ++
     [numOfF sf.numbers.find (fun n => sf.names.size + D.idxOf n) "_tp"]
@@ -102,7 +102,7 @@ def ownNumsD (D : List String) : List Nat :=
 /-- The program's own names are below `2³²` and none is named, in the program's table of names,
     by an event of the signature. -/
 @[noinline] def ownOkD (D : List String) : Bool :=
-  (ownNumsD f0 sf l tnf' lf D).all fun k =>
+  (ownNumsD sg f0 sf l tnf' lf D).all fun k =>
     k < 4294967296 && match l.names[k]? with
       | some n => !isEvent sg n
       | none => true
@@ -113,7 +113,7 @@ def isInternal (n : String) : Bool := n.startsWith "Cau_" || n.startsWith "Sup_"
 
 /-- No let of the program and no event of the signature has an obligation's name. -/
 @[noinline] def internalOkD (D : List String) : Bool :=
-  (lf.lets.map (fun d => evNumD sf D d.name) ++ (frontLets false f0).map (fun p => evNumD sf D p.1)).all
+  (lf.lets.map (fun d => evNumD sf D d.name) ++ (frontLets false f0 (sg.usedNames f0)).map (fun p => evNumD sf D p.1)).all
     (fun k => match l.names[k]? with
       | some n => !isInternal n
       | none => true) &&
@@ -183,7 +183,7 @@ end
 def fnClaims : List (Nat × Nat) :=
   (sigFuns sg).filterMap (fun f => (sigArity sg f).map (fnNum sg sf f, ·)) ++
     (Check.rules l.prog).flatMap (fun r => termsApps r.args) ++
-    (frontFuns false f0).map (fun p => (fnNum sg sf p.1, p.2))
+    (frontFuns false f0 (sg.usedNames f0)).map (fun p => (fnNum sg sf p.1, p.2))
 
 /-- The arity of the function number `k`. -/
 def fnOf (k : Nat) : Nat := ((fnClaims sg f0 sf l).lookup k).getD 0
@@ -205,7 +205,7 @@ def fnOk : Bool :=
   let L := fnClaims sg f0 sf l
   functional L && L.all (fun p => p.1 < 4294967296) &&
     l.calls == sf.calls.toList && sf.calls.toList.zipIdx.all (fun (g, k) => fnNum sg sf g == k) &&
-    (frontFuns false f0).all (fun p => (sigFuns sg).contains p.1) &&
+    (frontFuns false f0 (sg.usedNames f0)).all (fun p => (sigFuns sg).contains p.1) &&
     ["eq", "neq", "lt", "leq", "gt", "geq"].all (fun f => (sigFuns sg).contains f && sigArity sg f == some 2) &&
     (let O := opClaims l
      O.all fun (p, a) => O.all fun (q, b) => p != q || a == b) &&

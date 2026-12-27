@@ -42,6 +42,6 @@ def sig : EnfflashVerified.Sig :=
   { events := [⟨"A", 1, false, false⟩, ⟨"B", 1, true, false⟩], text := sigText }
 
 /-- The compiler on the policy, with the extraction `pick`. -/
-def run : Except String (List UInt8 × List UInt8) := Pol.compileToWith (m := Id) pick none false sig policy
+def run : Except String (List UInt8 × List UInt8) := Pol.compileToWith (m := Id) (fun _ => pick) none false sig policy
 
 end EnfflashVerified.New.Example

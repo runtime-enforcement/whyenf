@@ -109,8 +109,18 @@ def interval (b : Bytes) (i : Nat) : Option (Nat × Except String Interval) := d
   guard (r == 41 || r == 93)
   return (p + 1, Interval.lex (Char.ofNat l.toNat) iv us js vs (Char.ofNat r.toNat))
 
-/-- The candidate matches at `i`: `(end, rule, token)`; rules are numbered in order. -/
-def candidates (b : Bytes) (i : Nat) : List (Nat × Nat × Except String (Option Tok)) := Id.run do
+/-- `(1, 2)`: two numbers without units, in round brackets. -/
+def twoNumbers (b : Bytes) (i : Nat) : Bool :=
+  let p := span b (i + 1) isBlank
+  let q := span b p isDigit
+  let c := span b q isBlank
+  let r := span b (c + 1) isBlank
+  let t := span b r isDigit
+  at? b i == some 40 && q > p && at? b c == some 44 && t > r && at? b (span b t isBlank) == some 41
+
+/-- The candidate matches at `i`: `(end, rule, token)`; rules are numbered in order.
+    `prev` is the token before: after a name, `(1, 2)` is a list of arguments and no interval. -/
+def candidates (b : Bytes) (i : Nat) (prev : Option Tok) : List (Nat × Nat × Except String (Option Tok)) := Id.run do
   let mut out := []
   -- blanks (rule 1)
   let j := span b i isBlank
@@ -121,7 +131,8 @@ def candidates (b : Bytes) (i : Nat) : List (Nat × Nat × Except String (Option
       if startsWith b i lit then out := (i + lit.toUTF8.size, k, .ok tok) :: out
     k := k + 1
   -- interval (after the operators), then brackets
-  if let some (e, iv) := interval b i then out := (e, 100, iv.map (some ∘ .INTERVAL)) :: out
+  let args := prev matches some (.STR _) && twoNumbers b i
+  if let some (e, iv) := if args then none else interval b i then out := (e, 100, iv.map (some ∘ .INTERVAL)) :: out
   for (lit, tok) in [("(", Tok.LPA), (")", .RPA), ("[", .LBR), ("]", .RBR), ("{", .LCU), ("}", .RCU)] do
     if startsWith b i lit then out := (i + 1, 101, .ok (some tok)) :: out
   -- digits, float, string
@@ -157,7 +168,7 @@ partial def tokens (b : Bytes) (i : Nat) (acc : Array Tok) : Except String (Arra
     let j := span b i (fun c => c != 10 && c != 13)
     if j ≥ b.size then return acc.push .EOF
     return ← tokens b j acc
-  let cs := candidates b i
+  let cs := candidates b i acc.back?
   match cs with
   | [] => throw s!"unexpected character: `{str b i (i + 1)}'"
   | c :: cs =>

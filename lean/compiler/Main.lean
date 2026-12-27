@@ -186,7 +186,8 @@ def main (args : List String) : IO UInt32 := do
           | "complexity", _ :: pf :: _ | "in-fragment", _ :: pf :: _ | "time-fragment", _ :: pf :: _ | "debug-arity", _ :: pf :: _ =>
             some <$> IO.FS.readFile pf
           | _, _ => pure none
-        let edg := EF.EdgG.build (Enf.predMap t.letMap) t.clauses
+        let .ok lets := Enf.predMap t.letMap | IO.eprintln Enf.circle; return 1
+        let edg := EF.EdgG.build lets t.clauses
         match stage, rest with
         | "edg-dot", _ :: out :: _ =>
           IO.eprint edg.summary
@@ -223,7 +224,7 @@ def main (args : List String) : IO UInt32 := do
           | .error e => IO.println e; return 1
           | .ok f0 =>
           let t1 ← IO.monoMsNow
-          match lformulaChecked fixSince false f0 with
+          match lformulaChecked fixSince false f0 (sg.usedNames f0) with
           | .error e => IO.println e; return 1
           | .ok lf =>
           IO.eprintln s!"[time] lformulaChecked {(← IO.monoMsNow) - t1} ms"
@@ -289,17 +290,17 @@ def main (args : List String) : IO UInt32 := do
             tm "posApart" fun _ => (EF.posApart f0 t')
             tm "extraOk" fun _ => (EF.extraOk lf t')
             tm "ordersOk" fun _ => (StaticCheck.ordersOk sf)
-            tm "eventsOk" fun _ => (StaticCheck.eventsOk sf lf f0 fixSince)
+            tm "eventsOk" fun _ => (StaticCheck.eventsOk sf sg lf f0 fixSince)
             tm "stagesOk" fun _ => (StaticCheck.stagesOk sf sg t' pg f0)
             tm "varsOk" fun _ => (StaticCheck.varsOk sf sg t' lf f0)
             tm "staticOk" fun _ => (StaticCheck.staticOk sf l pg sg t' lf f0 fixSince)
-            let fn := frontNames false f0
+            let fn := frontNames false f0 (sg.usedNames f0)
             tm "frontNames" fun _ => (fn.1.length + fn.2.length > 0)
             tm "sanInj vars" fun _ => (NameCheck.sanInj fn.1)
             tm "sanInj evs" fun _ => (NameCheck.sanInj (fn.2 ++ (EF.letPols t).map (·.1)))
             tm "evsNum" fun _ => (NameCheck.evsNum sf sg t' pg f0 (fn.2 ++ (EF.letPols t).map (·.1)))
-            tm "plainOk" fun _ => (NameCheck.plainOk sf l lf f0 fixSince)
-            tm "inlPolsOk" fun _ => (NameCheck.inlPolsOk lf t f0)
+            tm "plainOk" fun _ => (NameCheck.plainOk sg sf l lf f0 fixSince)
+            tm "inlPolsOk" fun _ => (NameCheck.inlPolsOk sg lf t f0)
             tm "neverOk" fun _ => (Never.neverOk sf l sg t')
             tm "namesOk" fun _ => (RunCheck.namesOk l)
             tm "tpArOk" fun _ => (RunCheck.tpArOk l)
@@ -340,7 +341,7 @@ def main (args : List String) : IO UInt32 := do
           -- and does `lformula` pass its checks (`lformulaChecked`)?
           let lc := (do
             let f0 ← typeFormula sg (← sφ >>= Formula.init >>= convertVars ∘ simpFirst)
-            pure (f0, ← lformulaChecked fixSince false f0))
+            pure (f0, ← lformulaChecked fixSince false f0 (sg.usedNames f0)))
           match lc with
           | .error e => IO.println s!"verified fragment: no ({e})"; return (0 : UInt32)
           | .ok (f0, lf) =>
@@ -358,7 +359,7 @@ def main (args : List String) : IO UInt32 := do
               tick "extraOk"
               if !StaticCheck.staticOk sf l pg sg t' lf f0 fixSince then
                 let parts := [("orders", StaticCheck.ordersOk sf), ("calls", StaticCheck.callsOk sf),
-                  ("tp", StaticCheck.tpOk sf), ("events", StaticCheck.eventsOk sf lf f0 fixSince),
+                  ("tp", StaticCheck.tpOk sf), ("events", StaticCheck.eventsOk sf sg lf f0 fixSince),
                   ("windows", StaticCheck.windowsOk l), ("stages", StaticCheck.stagesOk sf sg t' pg f0),
                   ("vars", StaticCheck.varsOk sf sg t' lf f0)]
                 IO.println s!"verified fragment: no (a static check of the loaded program fails: {(parts.filter (!·.2)).map (·.1)})"; return 0
@@ -368,12 +369,12 @@ def main (args : List String) : IO UInt32 := do
               if !RunCheck.namesOk l then
                 IO.println "verified fragment: no (a relation has no name)"; return 0
               tick "never+namesOk"
-              if !NameCheck.nameOk sf l sg pg lf f0 t t' (frontNames false f0) fixSince then
-                let fn := frontNames false f0
+              if !NameCheck.nameOk sf l sg pg lf f0 t t' (frontNames false f0 (sg.usedNames f0)) fixSince then
+                let fn := frontNames false f0 (sg.usedNames f0)
                 let parts := [("vars apart", NameCheck.sanInj fn.1),
                   ("events apart", NameCheck.sanInj (fn.2 ++ (EF.letPols t).map (·.1))),
                   ("numbered", NameCheck.evsNum sf sg t' pg f0 (fn.2 ++ (EF.letPols t).map (·.1))),
-                  ("plain", NameCheck.plainOk sf l lf f0 fixSince), ("inlined pols", NameCheck.inlPolsOk lf t f0)]
+                  ("plain", NameCheck.plainOk sg sf l lf f0 fixSince), ("inlined pols", NameCheck.inlPolsOk sg lf t f0)]
                 IO.println s!"verified fragment: no (a name of the formula is not numbered apart or not plain: {(parts.filter (!·.2)).map (·.1)})"; return 0
               tick "nameOk"
               if !RunCheck.tpArOk l then

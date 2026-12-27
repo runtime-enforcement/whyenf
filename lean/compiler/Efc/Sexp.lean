@@ -36,23 +36,21 @@ def escaped (s : String) : String := Id.run do
 def atomStr (s : String) : String :=
   if mustEscape s then "\"" ++ escaped s ++ "\"" else s
 
+mutual
 /-- The machine format: a space only between two atoms. -/
-partial def render : Sexp → String
+def render : Sexp → String
   | atom s => atomStr s
-  | list xs => Id.run do
-    let mut out := "("
-    let mut lastAtom := false
-    for x in xs do
-      match x with
-      | atom s =>
-        let plain := !mustEscape s
-        if lastAtom && plain then out := out ++ " "
-        out := out ++ atomStr s
-        lastAtom := plain
-      | l@(list _) =>
-        out := out ++ render l
-        lastAtom := false
-    return out ++ ")"
+  | list xs => renderL "(" false xs ++ ")"
+
+/-- `out`, then the elements; `lastAtom`: the one before is an atom without quotes. -/
+def renderL (out : String) (lastAtom : Bool) : List Sexp → String
+  | [] => out
+  | atom s :: xs =>
+    let plain := !mustEscape s
+    let out := if lastAtom && plain then out ++ " " else out
+    renderL (out ++ atomStr s) plain xs
+  | list ys :: xs => renderL (out ++ render (list ys)) false xs
+end
 
 end Sexp
 

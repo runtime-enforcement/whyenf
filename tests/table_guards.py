@@ -13,13 +13,16 @@ import json, re, subprocess, sys
 ENGINE = './enfflash/target/release/enfflash'
 W = re.compile(r'^WARNING: table (\S+) used as guard \(body: (.*)\)$')
 # policy (and ' -fix-since') -> (tables the old tool names and the tool does not, the reverse, why)
-KNOWN = {}
+KNOWN = {
+    'tests/benchmarks/ic/enfguard/formulae/logging_behavior__exe.mfotl': (
+        ['Once2', 'Once5', 'Since3', 'Since6'],
+        ['Once134', 'Once137', 'Once150', 'Once153', 'Since135', 'Since138', 'Since151', 'Since154'],
+        'the compiler\'s second attempt numbers its tables after the first attempt\'s; the four bodies are the old '
+        'ones up to the numbering, twice (134-138 and 150-154)'),
+}
 # policies that the tool does not run here, and why; one of them that runs is compared
 NOT_RUN = {
-    'examples/tests/12_aggregation_complex.mfotl': 'its row has no --func, and the tool needs the Python of f',
-    'examples/tests/52_grubbs.mfotl': 'its row has no --func, and the tool needs the Python of GRUBBS',
-    'examples/extensions/functions.mfotl': 'its row has no --func, and the tool needs the Python of foo',
-    'examples/quickstart/access.mfotl': 'its row has no --func, and the tool needs the Python of area',
+    'examples/tests/52_grubbs.mfotl': 'its Python file needs a numpy that loads',
     'tests/benchmarks/cluster/lifeboat/formulae/dbscan.mfotl': 'its Python file needs a numpy that loads',
     'tests/benchmarks/cluster/lifeboat/formulae/grubbs.mfotl': 'its Python file needs a numpy that loads',
 }

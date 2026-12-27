@@ -224,7 +224,9 @@ theorem enforces_of (h4 : EngineIdeal V) : Ideal.Enforces V := by
   let N : Names String V := { N0 with var := r }
   obtain ⟨φ', hφ'⟩ := formula_some_secs (S := S) N f hfsecs
   -- the policy by names
-  have hit : items f ⊆ items f0 := fun _ h => front_items hfOk ▸ Front.simpFirst_items f h
+  have hit : items f ⊆ items f0 := by
+    obtain ⟨merge, hf⟩ := hfOk
+    exact fun _ h => front_items hf ▸ Front.firstPass_items merge f h
   let E := evE sg (items f0)
   have hNum0 : NumOk M E S N0 (items f0) := numOk_of hN0 hM hN0.letAr fun e n h => evE_item h
   have hNum : NumOk M E S N (items f) := by

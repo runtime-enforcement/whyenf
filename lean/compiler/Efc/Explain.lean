@@ -81,6 +81,13 @@ def stage (formula sig : String) (fixSince : Bool) : Option (String × String) :
           | .error x => some (x, enforcing (fv f) x)
           | .ok _ => none
 
+/-- What `Pol.whyNot` said of the future. -/
+def future (e : String) : String :=
+  match ["; the policy reads ", "; an aggregation reads "].findSome? fun k =>
+      match e.splitOn k with | _ :: r :: _ => some (k ++ (r.splitOn "); refused").headD "") | _ => none with
+  | some s => s
+  | none => ""
+
 /-- Why `compileExportWith` refused the policy, `e` its message, said by the first front stage that
     fails, if one does; `e` itself otherwise (for a policy that EnfFlash can enforce but that is
     outside the verified fragment, the
@@ -89,7 +96,7 @@ def stage (formula sig : String) (fixSince : Bool) : Option (String × String) :
 def explain (formula sig : String) (fixSince unverified : Bool) (e : String) : String :=
   match stage formula sig fixSince with
   | some (x, words) =>
-    if e.startsWith "the policy is not in the verified fragment (" || (unverified && x == e) then words else e
+    if e.startsWith "the policy is not in the verified fragment (" || (unverified && x == e) then words ++ future e else e
   | none => e
 
 end Efc.Explain

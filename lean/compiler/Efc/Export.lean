@@ -14,17 +14,23 @@ namespace Efc
 
 /-- The verified mode's front: the formula `f` given (parsed, `Formula.init`), simplified
     (`simpFirst`) and typed into `f0` (`convertVars`, `typeFormula`), and its enforcement, for
-    `Enf.extract`. -/
-def verifiedFront (fs : Bool) (sg : Sig) (f : Formula) : Except String (TyFormula × Enf.NFormula) := do
-  let f0 ← typeFormula sg (← convertVars (simpFirst f))
-  let nf ← Enf.enforce sg Span.zero true (← lformula fs false f0)
-  pure (f0, nf)
+    `Enf.extract`. If `f` cannot be enforced, its merged form is tried (`mergeImps`). -/
+def verifiedFront (fs : Bool) (sg : Sig) (f : Formula) : Except String (TyFormula × Enf.NFormula) :=
+  let go (merge : Bool) := do
+    let f0 ← typeFormula sg (← convertVars (firstPass merge f))
+    let nf ← Enf.enforce sg Span.zero true (← lformula fs false f0 (sg.usedNames f0))
+    pure (f0, nf)
+  match go false with
+  | .ok r => .ok r
+  | .error e => match go true with
+    | .ok r => .ok r
+    | .error _ => .error e
 
 /-- **The program the verified mode runs**, given the extraction's result `t`: the checks of the
     end theorem (`../proofs/Proof/Glue.lean`) on `f` and `f0`, then `Fragment.build`. -/
 def verifiedBuild (fs : Bool) (sg : Sig) (f : Formula) (f0 : TyFormula) (py : Option String)
     (t : Enf.TNFormula) : Except String Fragment.Out := do
-  if !frontOk (simpFirst f) f0 then throw "convertVars and typeFormula are not an α-renaming"
+  if !(frontOk (firstPass false f) f0 || frontOk (firstPass true f) f0) then throw "convertVars and typeFormula are not an α-renaming"
   if !((fv f).isEmpty && F.secsOk f) then throw "the formula is not closed or has an interval not in seconds"
   if !(decide ((F.allVars f).length + (F.allVars f0).length < 4294967296)) then throw "too many variables"
   if !((fNames f).all (· ∈ fNames f0) && (fNames f0).all (· ∈ fNames f)) then

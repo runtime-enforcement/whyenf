@@ -1,5 +1,7 @@
 import Efc.Export
 import trusted.Program.Compiler.Desugar
+import Efc.Sharpen
+import Efc.LetNames
 
 /-!
   **The way from the compiler's formulas to the theorem's (`MFOTL`), and back.**
@@ -18,10 +20,6 @@ open EnfflashVerified (MFOTL EventDecl)
 
 abbrev PSig := EnfflashVerified.Sig
 
-deriving instance BEq for EnfflashVerified.Const
-deriving instance BEq for EnfflashVerified.Term
-deriving instance BEq for EnfflashVerified.Interval
-deriving instance BEq for MFOTL
 deriving instance BEq for EventDecl
 
 /-- The constant of the compiler for a value: there is none for truth values; a float must come back to its bits. -/
@@ -43,17 +41,22 @@ def unterms : List PTerm → Except String (List (Efc.Term String))
 end
 
 /-- The words of `s`, if it is written as `words` writes them. -/
-partial def unwords (s : String) : Except String (List String) :=
+def unwords (s : String) : Except String (List String) :=
   go s.toList []
 where
   go : List Char → List String → Except String (List String)
   | [], acc => .ok acc.reverse
   | cs, acc =>
     let ds := cs.takeWhile Char.isDigit
-    match (String.ofList ds).toNat?, cs.drop ds.length with
+    match (String.ofList ds).toNat?, h : cs.drop ds.length with
     | some n, ':' :: rest => if rest.length < n then .error "a note is cut short" else
         go (rest.drop n) (String.ofList (rest.take n) :: acc)
     | _, _ => .error "a note is not one of the compiler's"
+  termination_by cs => cs.length
+  decreasing_by
+    have := congrArg List.length h
+    simp only [List.length_drop, List.length_cons] at this ⊢
+    omega
 
 def int (s : String) : Except String Int := match s.toInt? with
   | some i => .ok i
@@ -170,16 +173,6 @@ end
 /-! ## What the proof needs of a policy (`MFOTL.ok`) -/
 
 mutual
-def Term.varsL : PTerm → List String
-  | .var x => [x]
-  | .const _ => []
-  | .app _ ts => Term.varsLs ts
-def Term.varsLs : List PTerm → List String
-  | [] => []
-  | t :: ts => Term.varsL t ++ Term.varsLs ts
-end
-
-mutual
 def Term.arOk (ar : String → Option Nat) : PTerm → Bool
   | .var _ | .const _ => true
   | .app f ts => ar f == some ts.length && Term.arOks ar ts
@@ -187,16 +180,6 @@ def Term.arOks (ar : String → Option Nat) : List PTerm → Bool
   | [] => true
   | t :: ts => Term.arOk ar t && Term.arOks ar ts
 end
-
-def fvL : MFOTL → List String
-  | .top => []
-  | .pred _ ts => Term.varsLs ts
-  | .neg φ | .next _ φ | .prev _ φ | .note _ φ => fvL φ
-  | .and φ ψ | .since _ φ ψ | .«until» _ φ ψ => fvL φ ++ fvL ψ
-  | .ex x φ => (fvL φ).filter (· != x)
-  | .letin _ _ _ ψ => fvL ψ
-  | .agg ys _ _ gs _ => gs ++ ys
-  | .eq t _ => Term.varsL t
 
 /-- **The check** (`MFOTL.ok`): functions have their numbers of arguments; an aggregation groups by, and aggregates
     over, free variables of its formula; a `LET` has fewer than `2³²` parameters. -/
@@ -253,8 +236,8 @@ def sigOk (sg : Efc.Sig) : Bool := sg.all fun (k, e) => match e with
 /-- **What the binary runs** (`compileWith`, on `MFOTL`), with `extract` for the extraction (which is in `IO`): the
     signature's text must declare the events of `sg`; names and strings must be `small`; `φ` must pass `ok`, and be one that the parser writes (`resugar`).
     The result is all of `compileWith`'s: what the program needs besides (`Fragment.Out`: declarations, labels, Python) and
-    the compiled program. The binary calls this once; the theorem is about its program and tables (`compileToWith`). -/
-def compileFullWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m (Except String Enf.TNFormula))
+    the compiled program. -/
+def compileOnceWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m (Except String Enf.TNFormula))
     (py : Option String) (fs : Bool) (sg : PSig) (φ : MFOTL) : m (Except String (Fragment.Out × Core.Compiled)) :=
   match (do
       let s ← parseSig sg.text
@@ -262,6 +245,13 @@ def compileFullWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m 
         throw "the signature is not as its parser should make it"
       if sigEvents s != sg.events then
         throw "the signature's text does not declare the events of the signature"
+      let evs := builtins ++ sg.events.map (·.event)
+      if let some e := evs.find? EF.reservedName then
+        throw s!"the event {e} of the signature: names that begin with Cau_ or Sup_ are those of the compiler's own \
+          events; rename it"
+      if let some e := (lets φ).find? evs.contains then
+        throw s!"the LET {e} has the name of an event; rename it"
+      let some φ := renameLets evs φ | throw "no new names for the LETs"
       if !(sg.events.all (small ·.event) && sized φ) then
         throw "a name or a string of 2³² bytes or more"
       if !ok (arities s) φ then
@@ -276,15 +266,32 @@ def compileFullWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m 
       if c.names.contains "~tp" then pure (.error "the program has a relation named ~tp")
       else pure (.ok (o, c))
 
+/-- **What the binary runs**: the policy as it is; if that is refused, the stronger one that does not read the future
+    (`sharpen`), if there is one. `extract` is told whether it is the second attempt. The binary calls this once; the
+    theorem is about its program and tables (`compileToWith`). -/
+def compileFullWith {m : Type → Type} [Monad m] (extract : Bool → Enf.NFormula → m (Except String Enf.TNFormula))
+    (py : Option String) (fs : Bool) (sg : PSig) (φ : MFOTL) : m (Except String (Fragment.Out × Core.Compiled)) := do
+  match ← compileOnceWith (extract false) py fs sg φ with
+  | .ok r => pure (.ok r)
+  | .error e =>
+    let can := sg.events.map fun d => (d.event, d.causable, d.suppressable)
+    match sharpen can (EF.startAt (sg.events.map (·.event) ++ names φ)) φ with
+    | none => pure (.error (e ++ whyNot can φ))
+    | some φ' =>
+      match ← compileOnceWith (extract true) py fs sg φ' with
+      | .ok r => pure (.ok r)
+      | .error _ => pure (.error e)
+
 /-- **The program and the tables** that `compileFullWith` gives, in the order of the theorem's `Program`. -/
-def compileToWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m (Except String Enf.TNFormula))
+def compileToWith {m : Type → Type} [Monad m] (extract : Bool → Enf.NFormula → m (Except String Enf.TNFormula))
     (py : Option String) (fs : Bool) (sg : PSig) (φ : MFOTL) : m (Except String (List UInt8 × List UInt8)) := do
   match ← compileFullWith extract py fs sg φ with
   | .error e => pure (.error e)
   | .ok (_, c) => pure (.ok (c.program, c.tables))
 
-/-- **The compiler can give `P` for the policy `φ`**: with some result `t` of the extraction, which is not verified. -/
+/-- **The compiler can give `P` for the policy `φ`**: with some results `t` and `t'` of the
+    extraction, one for each attempt, which is not verified. -/
 def CompilesTo (py : Option String) (fs : Bool) (sg : PSig) (φ : MFOTL) (P : List UInt8 × List UInt8) : Prop :=
-  ∃ t : Except String Enf.TNFormula, compileToWith (m := Id) (fun _ => t) py fs sg φ = .ok P
+  ∃ t t' : Except String Enf.TNFormula, compileToWith (m := Id) (fun second _ => if second then t' else t) py fs sg φ = .ok P
 
 end Efc.Pol

@@ -7,6 +7,15 @@ enfflash with EFC_LEAN."""
 import subprocess, sys, tempfile
 ENGINE = './enfflash/target/release/enfflash'
 
+def seven(d, foo=False):
+    """A policy outside the verified fragment that the tool can run with --unverified: it reads 7 parts of the future
+    (the tool's compiler handles at most 6). With `foo`, it calls the function foo."""
+    parts = ' OR '.join(f'(p() SINCE (h({i}) AND EVENTUALLY[0,{i}] h({i})))' for i in range(1, 8))
+    f, s = f'{d}/seven.mfotl', f'{d}/seven.sig'
+    open(f, 'w').write(f'ALWAYS (FORALL x. (h(x) AND ({parts})) IMPLIES q(foo(x)))\n' if foo else f'ALWAYS (({parts}) IMPLIES q())\n')
+    open(s, 'w').write('p()\nh(x:int)\nq(x:int)+\nfun foo(x:int) : int\n' if foo else 'p()\nh(x:int)\nq()+\n')
+    return f, s
+
 ok = True
 def check(cond, what):
     global ok
@@ -44,8 +53,8 @@ with tempfile.TemporaryDirectory() as d:
     refused('ALWAYS (FORALL x. A(x) IMPLIES NOT A(x))', no, 'EnfFlash cannot enforce it')
     refused('ALWAYS (FORALL x. A(x) IMPLIES NOT A(x))', no, 'EnfFlash cannot enforce it, with --unverified too', extra=('--unverified',))
     # EnfFlash can enforce it, outside the fragment: the fragment's reason, as before
-    r = subprocess.run([ENGINE, '--core', '--formula', 'tests/benchmarks/ic/enfguard/formulae/logging_behavior__exe.mfotl',
-                        '--sig', 'tests/benchmarks/ic/enfguard/signature.sig', '--log', log], capture_output=True, text=True, timeout=300)
+    sf, ss = seven(d)
+    r = subprocess.run([ENGINE, '--core', '--formula', sf, '--sig', ss, '--log', log], capture_output=True, text=True, timeout=300)
     check(r.returncode == 1 and 'the policy is not in the verified fragment (' in r.stderr, 'outside the fragment: said so, with the reason')
 
 sys.exit(0 if ok else 1)

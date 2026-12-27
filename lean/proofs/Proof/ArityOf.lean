@@ -32,7 +32,7 @@ structure VocOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Pro
   fns : FunTyped S o.l
   /-- The functions applied in the arguments of the instances of the lets the front end inlines
       take as many arguments as they are applied to. -/
-  funs : ∀ p ∈ Efc.frontFuns false f0, S.voc.ιF ((strNames (fragNames (V := V) sg f0 o) o.l.operators).fn p.1) = p.2
+  funs : ∀ p ∈ Efc.frontFuns false f0 (sg.usedNames f0), S.voc.ιF ((strNames (fragNames (V := V) sg f0 o) o.l.operators).fn p.1) = p.2
   stable : ∃ O : Paper.StabOrder S.voc, ∀ f ∈ stabOf (Check.stableOf sg o.l), Paper.Stable O f
   /-- Equal operators of the program mean the same. -/
   ops : ∀ k k' : U32, o.l.operators[k.val]? = o.l.operators[k'.val]? → (o.l.operators[k.val]?).isSome →
@@ -57,8 +57,8 @@ structure VocFull (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : P
   checks : ∀ (p : U32) f, o.l.rels[p.val]? = some (.check f) → S.voc.ι p = 2
   lets : ∀ d ∈ o.lf.lets,
     S.voc.ι ((strNames (fragNames (V := V) sg f0 o) o.l.operators).ev d.name) = d.args.length
-  inl : ∀ p ∈ Efc.frontLets false f0, S.voc.ι ((strNames (fragNames (V := V) sg f0 o) o.l.operators).ev p.1) = p.2
-  funs : ∀ p ∈ Efc.frontFuns false f0, S.voc.ιF ((strNames (fragNames (V := V) sg f0 o) o.l.operators).fn p.1) = p.2
+  inl : ∀ p ∈ Efc.frontLets false f0 (sg.usedNames f0), S.voc.ι ((strNames (fragNames (V := V) sg f0 o) o.l.operators).ev p.1) = p.2
+  funs : ∀ p ∈ Efc.frontFuns false f0 (sg.usedNames f0), S.voc.ιF ((strNames (fragNames (V := V) sg f0 o) o.l.operators).fn p.1) = p.2
   obls : ∀ x ∈ o.tnf'.letNames, ∀ b : Bool,
     S.voc.ι ((strNames (fragNames (V := V) sg f0 o) o.l.operators).ev ((if b then "Cau_" else "Sup_") ++ x)) =
       S.voc.ι ((strNames (fragNames (V := V) sg f0 o) o.l.operators).ev x)
@@ -208,7 +208,7 @@ structure AdmFull (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out)
     (Adm : Paper.Trace S.voc.toSignature → Prop) : Prop where
   rels : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e.val < o.l.rels.length
   lets : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ o.lf.lets, ev.e ≠ (strNames (fragNames (V := V) sg f0 o) o.l.operators).ev d.name
-  inl : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLets false f0,
+  inl : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLets false f0 (sg.usedNames f0),
     ev.e ≠ (strNames (fragNames (V := V) sg f0 o) o.l.operators).ev p.1
   obls : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ x ∈ o.tnf'.letNames, ∀ b : Bool,
     ev.e ≠ (fragNames (V := V) sg f0 o).rel (Never.oblName x b)
@@ -222,7 +222,7 @@ include hown
 
 /-- A number of the program's own names is no event of the signature. -/
 theorem own_not_sig {k : ℕ}
-    (hk : k ∈ Arity.ownNumsD f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0))
+    (hk : k ∈ Arity.ownNumsD sg f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0))
     {p : U32} (hp : p = toU32 k) (hs : SigEvent sg o p) : False := by
   unfold Arity.ownOk Arity.ownOkD at hown
   have h := List.all_eq_true.1 hown k hk
@@ -237,14 +237,14 @@ theorem own_not_sig {k : ℕ}
 
 omit hown in
 theorem lets_own {d : LetDef TVar} (hd : d ∈ o.lf.lets) :
-    Arity.evNum sg f0 o.sf o.pg o.tnf' d.name ∈ Arity.ownNumsD f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
+    Arity.evNum sg f0 o.sf o.pg o.tnf' d.name ∈ Arity.ownNumsD sg f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
   unfold Arity.ownNumsD
   simp only [List.mem_append]
   exact .inl (.inl (.inl (.inl (List.mem_map.2 ⟨d, hd, rfl⟩))))
 
 omit hown in
-theorem inl_own {q : String × ℕ} (hq : q ∈ Efc.frontLets false f0) :
-    Arity.evNum sg f0 o.sf o.pg o.tnf' q.1 ∈ Arity.ownNumsD f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
+theorem inl_own {q : String × ℕ} (hq : q ∈ Efc.frontLets false f0 (sg.usedNames f0)) :
+    Arity.evNum sg f0 o.sf o.pg o.tnf' q.1 ∈ Arity.ownNumsD sg f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
   unfold Arity.ownNumsD
   simp only [List.mem_append]
   exact .inl (.inl (.inl (.inr (List.mem_map.2 ⟨q, hq, rfl⟩))))
@@ -254,7 +254,7 @@ theorem obls_own {x : String} (hx : x ∈ o.tnf'.letNames) (b : Bool) :
     ((fragNames (V := V) sg f0 o).rel (Never.oblName x b)) =
       toU32 (Arity.evNum sg f0 o.sf o.pg o.tnf' ((if b then "Cau_" else "Sup_") ++ x)) ∧
     Arity.evNum sg f0 o.sf o.pg o.tnf' ((if b then "Cau_" else "Sup_") ++ x) ∈
-      Arity.ownNumsD f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
+      Arity.ownNumsD sg f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
   refine ⟨by cases b <;> rfl, ?_⟩
   unfold Arity.ownNumsD
   simp only [List.mem_append]
@@ -274,7 +274,7 @@ theorem admFull_of {S : Sem V} {Adm : Paper.Trace S.voc.toSignature → Prop}
   · exact own_not_sig hown (inl_own hq) e (hA.sig ρ hρ k ev hev)
   · obtain ⟨h1, h2⟩ := obls_own (V := V) hx b
     exact own_not_sig hown h2 (e.trans h1) (hA.sig ρ hρ k ev hev)
-  · have hm : ev.e.val ∈ Arity.ownNumsD f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
+  · have hm : ev.e.val ∈ Arity.ownNumsD sg f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
       unfold Arity.ownNumsD
       simp only [List.mem_append]
       refine .inl (.inr (List.mem_filterMap.2 ⟨(.check f, ev.e.val), List.mk_mem_zipIdx_iff_getElem?.2 hc, rfl⟩))
@@ -285,19 +285,19 @@ theorem admFull_of {S : Sem V} {Adm : Paper.Trace S.voc.toSignature → Prop}
     simp only [Bool.and_eq_true, hn] at h
     simp [hev'] at h
   · have hm : Arity.numOfF o.sf.numbers.find (fun n => o.sf.names.size + (StaticCheck.relD o.sf sg o.tnf' o.pg f0).idxOf n) "_tp" ∈
-        Arity.ownNumsD f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
+        Arity.ownNumsD sg f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) := by
       unfold Arity.ownNumsD; simp
     exact own_not_sig hown hm e (hA.sig ρ hρ k ev hev)
 
 theorem cau_lets (hint : Arity.internalOk sg f0 o.sf o.l o.pg o.tnf' o.lf = true) {Cau : Set U32}
     (hC : ∀ p ∈ Cau, SigEvent sg o p ∨ Internal o p) :
     (∀ d ∈ o.lf.lets, (strNames (fragNames (V := V) sg f0 o) o.l.operators).ev d.name ∉ Cau) ∧
-    (∀ q ∈ Efc.frontLets false f0, (strNames (fragNames (V := V) sg f0 o) o.l.operators).ev q.1 ∉ Cau) := by
+    (∀ q ∈ Efc.frontLets false f0 (sg.usedNames f0), (strNames (fragNames (V := V) sg f0 o) o.l.operators).ev q.1 ∉ Cau) := by
   unfold Arity.internalOk Arity.internalOkD at hint
   rw [Bool.and_eq_true, List.all_eq_true] at hint
   have hnot : ∀ k ∈ o.lf.lets.map (fun d => Arity.evNum sg f0 o.sf o.pg o.tnf' d.name) ++
-      (Efc.frontLets false f0).map (fun p => Arity.evNum sg f0 o.sf o.pg o.tnf' p.1),
-      k ∈ Arity.ownNumsD f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) →
+      (Efc.frontLets false f0 (sg.usedNames f0)).map (fun p => Arity.evNum sg f0 o.sf o.pg o.tnf' p.1),
+      k ∈ Arity.ownNumsD sg f0 o.sf o.l o.tnf' o.lf (StaticCheck.relD o.sf sg o.tnf' o.pg f0) →
       ¬ Internal o (toU32 k) := by
     intro k hk hown' ⟨n, hn, hi⟩
     have h := hint.1 k hk

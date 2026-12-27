@@ -6,7 +6,7 @@
 import Proof.AlgRun
 import Proof.TextFront
 import Proof.FrontLink
-import Proof.Front.First
+import Proof.Front.MergeImps
 import Proof.EndFinal
 import Proof.Engine
 import Spec.Engine
@@ -183,10 +183,10 @@ end
 
 /-! ### The front end -/
 
-/-- **The formula given means what the typed copy of its simplification does** (`simpFirst_sem`,
+/-- **The formula given means what the typed copy of its simplification does** (`firstPass_sem`,
     `front_equiv`), with numbers `r` for the variables of both. -/
 theorem front_link' {S : Sem V} (N0 : Names String V) {f : Efc.Formula} {f0 : Efc.TyFormula}
-    (hfront : Efc.frontOk (Efc.simpFirst f) f0 = true)
+    (hfront : ∃ merge, Efc.frontOk (Efc.firstPass merge f) f0 = true)
     (hinj0 : ∀ x ∈ Efc.F.allVars f0, ∀ y ∈ Efc.F.allVars f0, N0.var x.1 = N0.var y.1 → x.1 = y.1)
     (hlen : (Efc.F.allVars f).length + (Efc.F.allVars f0).length < 4294967296) :
     ∃ r : String → U32, (∀ x ∈ Efc.F.allVars f0, r x.1 = N0.var x.1) ∧
@@ -194,6 +194,7 @@ theorem front_link' {S : Sem V} (N0 : Names String V) {f : Efc.Formula} {f0 : Ef
       ((∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N0.dom a = N0.dom b) → ∀ (φ ψ : UFormula S.voc),
         formula { N0 with var := r } f = some φ → formula (Front.liftN N0) f0 = some ψ →
         ∀ σ v i, φ.sat σ v i ↔ ψ.sat σ v i) := by
+  obtain ⟨merge, hfront⟩ := hfront
   have hvars : Efc.F.allVars (Efc.erase f0) = (Efc.F.allVars f0).map Prod.fst := formula_vars_mapV _ f0
   obtain ⟨r, hrA, hrI⟩ := fresh_ext (Efc.F.allVars f) (Efc.F.allVars (Efc.erase f0)) N0.var (fun x hx y hy e => by
       rw [hvars, List.mem_map] at hx hy
@@ -202,11 +203,11 @@ theorem front_link' {S : Sem V} (N0 : Names String V) {f : Efc.Formula} {f0 : Ef
       exact hinj0 x hx y hy e) (by rw [hvars, List.length_map]; norm_num; exact hlen)
   refine ⟨r, fun x hx => hrA x.1 (by rw [hvars]; exact List.mem_map_of_mem hx),
     fun x hx y hy e => hrI x (.inr hx) y (.inr hy) e, fun hfl φ ψ hφ hψ => ?_⟩
-  obtain ⟨φ1, hφ1, -, h1⟩ := Front.simpFirst_sem (N := { N0 with var := r })
+  obtain ⟨φ1, hφ1, -, h1⟩ := Front.firstPass_sem (N := { N0 with var := r }) merge
     (fun x hx y hy e => hrI x (.inr hx) y (.inr hy) e) hfl hφ
   obtain ⟨ψ', hψ', he⟩ := Front.front_equiv (N := { N0 with var := r })
     (X := {x | x ∈ Efc.F.allVars (Efc.erase f0) ∨ x ∈ Efc.F.allVars f}) (fun x hx y hy e => hrI x hx y hy e) hfl
-    (fun x hx => .inr (Front.simpFirst_vars f hx)) (fun x hx => .inl hx) hfront hφ1
+    (fun x hx => .inr (Front.firstPass_vars merge f hx)) (fun x hx => .inl hx) hfront hφ1
   rw [Front.formula_erase] at hψ hψ'
   have hc := formula_var_congr (S := S) N0 r (Efc.erase f0) hrA
   have : some ψ' = some ψ := hψ'.symm.trans (hc.trans hψ)

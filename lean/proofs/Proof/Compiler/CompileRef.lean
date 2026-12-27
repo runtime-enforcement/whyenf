@@ -50,6 +50,9 @@ theorem compile_items {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormu
     simp [throw, throwThe, MonadExceptOf.throw] at he
   rename_i hid2
   obtain ⟨_, -, h⟩ := bind_ok' h
+  -- the dependencies between the clauses
+  obtain ⟨_, -, h⟩ := bind_ok' h
+  obtain ⟨_, -, h⟩ := bind_ok' h
   split at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
   simp only [pure, Except.pure, Except.ok.injEq] at h

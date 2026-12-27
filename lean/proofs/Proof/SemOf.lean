@@ -40,7 +40,7 @@ structure FnParts (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Prop where
   lt : ∀ q ∈ Arity.fnClaims sg f0 o.sf o.l, q.1 < 2 ^ 32
   calls : o.l.calls = o.sf.calls.toList
   nums : ∀ g k, (g, k) ∈ o.sf.calls.toList.zipIdx → Arity.fnNum sg o.sf g = k
-  front : ∀ p ∈ frontFuns false f0, p.1 ∈ Arity.sigFuns sg
+  front : ∀ p ∈ frontFuns false f0 (sg.usedNames f0), p.1 ∈ Arity.sigFuns sg
   cmps : ∀ g ∈ ["eq", "neq", "lt", "leq", "gt", "geq"], g ∈ Arity.sigFuns sg ∧ Arity.sigArity sg g = some 2
   ops : ∀ x ∈ Arity.opClaims o.l, ∀ y ∈ Arity.opClaims o.l, x.1 = y.1 → x.2 = y.2
   aggs : ∀ p f args groups vars c, Core.Def.agg p f args groups vars c ∈ o.l.prog.defs → f < o.l.operators.length
@@ -83,7 +83,7 @@ theorem sig_claim {g : String} {a : ℕ} (hg : g ∈ Arity.sigFuns sg) (ha : Ari
   unfold Arity.fnClaims
   exact List.mem_append_left _ (List.mem_append_left _ (List.mem_filterMap.2 ⟨g, hg, by simp [ha]⟩))
 
-theorem front_claim {p : String × ℕ} (hp : p ∈ frontFuns false f0) :
+theorem front_claim {p : String × ℕ} (hp : p ∈ frontFuns false f0 (sg.usedNames f0)) :
     (Arity.fnNum sg o.sf p.1, p.2) ∈ Arity.fnClaims sg f0 o.sf o.l := by
   unfold Arity.fnClaims
   exact List.mem_append_right _ (List.mem_map.2 ⟨p, hp, rfl⟩)

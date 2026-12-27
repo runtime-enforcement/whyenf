@@ -20,6 +20,8 @@ deriving instance DecidableEq for Efc.SigEntry
 deriving instance DecidableEq for Efc.Dom
 deriving instance DecidableEq for Efc.Root
 deriving instance DecidableEq for Efc.UEntry
+instance : DecidableEq Efc.UF := fun a b => decidable_of_iff (a.map = b.map)
+  ⟨fun h => by cases a; cases b; cases h; rfl, congrArg _⟩
 deriving instance DecidableEq for Efc.Ctxt
 
 mutual

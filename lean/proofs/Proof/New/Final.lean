@@ -49,13 +49,13 @@ structure Ctx {F : Type} (I : tool.Funs F) (funs : F) (sg : EnfflashVerified.Sig
 
 theorem ctx_of {F : Type} {I : tool.Funs F} {funs : F} {sg : EnfflashVerified.Sig} {φ : MFOTL} {P : EnfflashVerified.Program} {M : EnfflashVerified.Meaning}
     {py : Option String} {fs : Bool} (hc : CompilesTo py fs sg φ P) (hM : M.Ok) (hF : EnfflashVerified.Funs.Give I funs M) :
-    ∃ s f c T N E φ', Ctx I funs sg φ P M py fs s f c T N E φ' := by
+    ∃ χ s f c T N E φ', Bridge.Stronger sg φ χ ∧ Ctx I funs sg χ P M py fs s f c T N E φ' := by
   obtain ⟨Q, hQ, h1, h2⟩ := hc
-  obtain ⟨s, f, c, h, rfl⟩ := Bridge.accepted hQ
+  obtain ⟨χ, s, f, c, h, hw, rfl⟩ := Bridge.accepted hQ
   obtain ⟨T, N, hR, hS, hN⟩ := reads_of h.compiles h1 h2
   obtain ⟨hok, hgeq⟩ := Bridge.Accepted.meaning h hM
   obtain ⟨E, hE, φ', hφ, hcl, num, hnum, hall⟩ := Gen.enforces_upto h.compiles hok constsOk hgeq
-  refine ⟨s, f, c, T, N, E, φ', h, hR, hS, hN, hE, hφ, hcl, hall _ ?_ (host_ok I funs T N)⟩
+  refine ⟨χ, s, f, c, T, N, E, φ', hw, h, hR, hS, hN, hE, hφ, hcl, hall _ ?_ (host_ok I funs T N)⟩
   have := byName_behaves (fn := M.fn) (agg := M.agg) ⟨hF.call, hF.aggregate⟩ (arityOf s) hS hN hnum
   rwa [meaning_eq] at this
 
@@ -77,12 +77,17 @@ end
 /-- **1. The output satisfies the policy.** -/
 theorem enforces : Enforces := by
   intro py fs sg φ P M F I funs log ⟨hc, hM, hF, hprog⟩
-  obtain ⟨s, f, c, T, N, E, φ', K⟩ := ctx_of hc hM hF
+  obtain ⟨χ, s, f, c, T, N, E, φ', hw, K⟩ := ctx_of hc hM hF
   obtain ⟨C, σ', hsat, hknown, hrun⟩ := core_enforces (sg := sg) K.reads K.enforced hprog
   have hlen : σ'.length = ⊤ := (hsat 0).1
-  have hfit : ∀ i, ∀ ev ∈ σ'.D i, FitsEv ev := fun i ev hev =>
-    Bridge.Accepted.fitsEv K.acc ((hknown i ev hev).imp (fun ⟨_, h⟩ => h.1) fun ⟨h1, h2, h3⟩ => ⟨h1, h2, h3⟩)
+  have hdecl := fun i ev hev => (hknown i ev hev).imp (fun ⟨_, h⟩ => h.1) fun h => h
+  have hfit : ∀ i, ∀ ev ∈ σ'.D i, FitsEv ev := fun i ev hev => Bridge.Accepted.fitsEv K.acc (hdecl i ev hev)
   obtain ⟨hcl, hφ⟩ := Bridge.Accepted.trace K.acc K.formula K.closed hlen hfit hsat
+  have hn : Sharpen.Named (Efc.Pol.builtins ++ sg.events.map (·.event)) (ofTrace σ' hlen) := by
+    intro i e he
+    obtain ⟨ev, hev, he⟩ := he
+    exact Bridge.Accepted.named K.acc (hdecl i ev hev) he
+  obtain ⟨hcl, hφ⟩ : φ.fv = ∅ ∧ ∀ v i, φ.sat M (ofTrace σ' hlen) v i := ⟨(hw (M := M) hn).1 hcl, (hw (M := M) hn).2 hφ⟩
   refine ⟨hcl, ofTrace σ' hlen, hφ, fun label stops n t out h => ?_⟩
   obtain ⟨hnC, hn, htime, d, hbegun, hcor, rfl, hst⟩ := hrun label stops n t out h
   have hu : ∀ {m}, m < n → upto log C m = log m := fun hm => upto_lt log (hm.trans_le hnC)
@@ -96,7 +101,7 @@ theorem enforces : Enforces := by
 /-- **2. The tool does not stop without a reason.** -/
 theorem keepsRunning : KeepsRunning := by
   intro py fs sg φ P M F I funs log ⟨hc, hM, hF, hprog⟩ label stops
-  obtain ⟨s, f, c, T, N, E, φ', K⟩ := ctx_of hc hM hF
+  obtain ⟨_, s, f, c, T, N, E, φ', -, K⟩ := ctx_of hc hM hF
   refine ⟨core_starts K.reads K.enforced label stops, fun n t out h => ?_⟩
   have hrep := byName_reports (I := I) (funs := funs) K.same K.names hF.ends
   have e : {e | (∃ f args, I.call funs f args = .fail e) ∨ (∃ op m rows, I.aggregate funs op m rows = .fail e) ∨ EnfflashCore.Stop e} =

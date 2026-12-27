@@ -1414,10 +1414,19 @@ theorem mapM_forall₂ {α β : Type} {f : α → Option β} : ∀ {xs : List α
     obtain ⟨y, hy, ys', hys', rfl⟩ := h
     exact .cons hy (mapM_forall₂ hys')
 
-/-- Pulling the guards of the variables of the effects keeps the clauses covered. -/
-theorem covers_quantCls (hN : DomOk N) {P : Str S.voc.toSignature → Prop} {ctx : Enf.Ctx} {m : Enf.LetMap}
+theorem guardOwn_ok (hN : DomOk N) {ctx : Enf.Ctx} {m : Enf.LetMap} (x : Efc.TVar) {t : Enf.Trigger} (h : TOk (S := S) N t) :
+    Keeps (S := S) N t (Enf.guardOwn ctx m true x t) := by
+  unfold Enf.guardOwn
+  split
+  · cases hq : Enf.quantStep ctx m true x (some t) with
+    | none => exact Keeps.refl h
+    | some t' => exact quantFold_ok hN [x] h hq
+  · exact Keeps.refl h
+
+/-- Pulling the guards of the variables of the effects, and of the quantifier's, keeps the clauses covered. -/
+theorem covers_quantCls (hN : DomOk N) {P : Str S.voc.toSignature → Prop} {ctx : Enf.Ctx} {m : Enf.LetMap} {x : Efc.TVar}
     {C : Set (Logic.LClause S.voc)} {cs cs' : List Enf.Clause} (hcov : Covers P N ctx m C cs)
-    (hq : Enf.quantCls ctx m true cs = some cs') : Covers P N ctx m C cs' := by
+    (hq : Enf.quantCls ctx m true x cs = some cs') : Covers P N ctx m C cs' := by
   have R := mapM_forall₂ hq
   intro c hc
   obtain ⟨cl, hcl, e, he, hcorr⟩ := hcov c hc
@@ -1426,7 +1435,9 @@ theorem covers_quantCls (hN : DomOk N) {P : Str S.voc.toSignature → Prop} {ctx
   · rename_i vars _
     simp only [Option.map_eq_some_iff] at hf
     obtain ⟨t', ht', rfl⟩ := hf
-    exact ⟨_, hcl', e, he, corr_keeps hcorr fun htok => quantFold_ok hN vars htok ht'⟩
+    exact ⟨_, hcl', e, he, corr_keeps hcorr fun htok =>
+      have k := quantFold_ok hN vars htok ht'
+      k.trans (guardOwn_ok hN x k.1)⟩
   · cases hf
 
 end EnfflashVerified

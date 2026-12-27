@@ -126,14 +126,20 @@ inductive Constr where
   deriving Inhabited
 
 namespace Constr
-partial def beq : Constr → Constr → Bool
+mutual
+def beq : Constr → Constr → Bool
   | TT, TT | FF, FF => true
   | geq s t, geq s' t' | leq s t, leq s' t' => s == s' && t == t'
-  | conj cs, conj ds | disj cs, disj ds => cs.length == ds.length && (cs.zip ds).all fun (c, d) => beq c d
+  | conj cs, conj ds | disj cs, disj ds => beqL cs ds
   | _, _ => false
+def beqL : List Constr → List Constr → Bool
+  | [], [] => true
+  | c :: cs, d :: ds => beq c d && beqL cs ds
+  | _, _ => false
+end
 instance : BEq Constr := ⟨beq⟩
 
-partial def toSexp : Constr → Sexp
+def toSexp : Constr → Sexp
   | TT => .atom "CTT" | FF => .atom "CFF"
   | geq s t => .list [.atom "CGeq", .atom s, ToSexp.toSexp t]
   | leq s t => .list [.atom "CLeq", .atom s, ToSexp.toSexp t]
@@ -141,7 +147,7 @@ partial def toSexp : Constr → Sexp
   | disj cs => .list [.atom "CDisj", .list (cs.map toSexp)]
 instance : ToSexp Constr := ⟨toSexp⟩
 
-partial def acFlatten : Constr → Constr
+def acFlatten : Constr → Constr
   | conj cs =>
     let cs := (cs.map acFlatten).flatMap fun | conj xs => xs | TT => [] | c => [c]
     match cs with | [] => TT | [c] => c | _ => conj cs
@@ -157,7 +163,7 @@ def dropWeaker (parts : Constr → List Constr) (cs : List Constr) : List Constr
     let isin (d' : List Constr) := d'.all fun x => d.contains x
     if ds.any isin then (cs, ds) else (c :: cs, d :: ds)) ([], [])).1
 
-partial def acSimplify : Constr → Constr
+def acSimplify : Constr → Constr
   | conj cs =>
     let cs := cs.map acSimplify
     if cs.any (fun | FF => true | _ => false) then FF
@@ -184,15 +190,21 @@ inductive Err where
   deriving Inhabited
 
 namespace Err
-partial def beq : Err → Err → Bool
+mutual
+def beq : Err → Err → Bool
   | cast e t u, cast e' t' u' => e == e' && t == t' && u == u'
   | formula m f t, formula m' f' t' => m == m' && f == f' && t == t'
-  | conj es, conj ds | disj es, disj ds => es.length == ds.length && (es.zip ds).all fun (c, d) => beq c d
+  | conj es, conj ds | disj es, disj ds => beqL es ds
   | rule s, rule s' => s == s'
   | _, _ => false
+def beqL : List Err → List Err → Bool
+  | [], [] => true
+  | c :: cs, d :: ds => beq c d && beqL cs ds
+  | _, _ => false
+end
 instance : BEq Err := ⟨beq⟩
 
-partial def toSexp : Err → Sexp
+def toSexp : Err → Sexp
   | cast e t t' => .list [.atom "ECast", .atom e, ToSexp.toSexp t, ToSexp.toSexp t']
   | formula m f t => .list [.atom "EFormula", .atom (if m.isSome then "msg" else "nomsg"), ToSexp.toSexp f, ToSexp.toSexp t]
   | conj es => .list (.atom "EConj" :: es.map toSexp)
@@ -200,7 +212,7 @@ partial def toSexp : Err → Sexp
   | rule _ => .atom "ERule"
 instance : ToSexp Err := ⟨toSexp⟩
 
-partial def acFlatten : Err → Err
+def acFlatten : Err → Err
   | conj es =>
     let es := (es.map acFlatten).flatMap fun | conj xs => xs | c => [c]
     match es with | [c] => c | _ => conj es
@@ -215,7 +227,7 @@ def dropWeaker (parts : Err → List Err) (cs : List Err) : List Err :=
     let isin (d' : List Err) := d'.all fun x => d.contains x
     if ds.any isin then (cs, ds) else (c :: cs, d :: ds)) ([], [])).1
 
-partial def acSimplify : Err → Err
+def acSimplify : Err → Err
   | conj es =>
     let es := es.map acSimplify
     if es.any (fun | disj [] => true | _ => false) then disj []
@@ -837,14 +849,36 @@ def sigEnftype (sg : Sig) (e : String) : Except String Enftype := do
   | .pred p => pure p.enftype
   | .func _ => throw "unpred is undefined for Funs"
 
+mutual
+/-- Some conjunct is an atom with the argument `x`: the loader makes a guard of it. -/
+def hasAtom (x : TVar) : TF → Bool
+  | .mk (.pred _ ts) _ => ts.contains (dummyVar x)
+  | .mk (.and _ fs) _ => hasAtomL x fs
+  | _ => false
+
+def hasAtomL (x : TVar) : List TF → Bool
+  | [] => false
+  | f :: fs => hasAtom x f || hasAtomL x fs
+end
+
+/-- The loader cannot give `x` a value: neither the guards nor an atom among the conjuncts have it. -/
+def lostGuard (x : TVar) (t : Trigger) : Bool :=
+  (fv t.filter).contains x && (t.guards.isEmpty || !t.guards.all (·.any fun g => (fv g).contains x)) &&
+    !hasAtom x t.filter
+
+/-- The trigger with a guard for `x`, the variable of the quantifier, if it has none (the effects do not
+    have it) and can be guarded. -/
+def guardOwn (ctx : Ctx) (m : LetMap) (p : Bool) (x : TVar) (t : Trigger) : Trigger :=
+  if lostGuard x t then (quantStep ctx m p x (some t)).getD t else t
+
 /-- Normalise the triggers of a quantifier's clauses (`Forall` when causing,
 `Exists` when suppressing). -/
-def quantClauses (ctx : Ctx) (m : LetMap) (p : Bool) (sols : List Sol) : Except String Sols := do
+def quantClauses (ctx : Ctx) (m : LetMap) (p : Bool) (x : TVar) (sols : List Sol) : Except String Sols := do
   let vs ← sols.mapM fun (clauses, constr) => do
     let cvs ← clauses.mapM fun cl => do
       let vars ← Effect.fvs cl.effects
       match normalizeTrigger ctx m (some vars) cl.trigger p with
-      | .possible [t] => pure (Verdict.possible [{ cl with trigger := t }])
+      | .possible [t] => pure (Verdict.possible [{ cl with trigger := guardOwn ctx m p x t }])
       | .impossible e => pure (.impossible e)
       | _ => throw "Match_failure: normalize_trigger"
     pure (match Verdict.all cvs with
@@ -865,13 +899,99 @@ def nextClauses (is : List Interval) (requireEffect : Bool) (sols : List Sol) : 
       else pure none
     pure ((optAll cls).map (·, constr))
 
+/-! ### `subst` and `next` keep the size (for the termination of `aux`) -/
+
+theorem except_bind_ok {α β : Type} {x : Except String α} {k : α → Except String β} {b : β}
+    (h : (x >>= k) = .ok b) : ∃ a, x = .ok a ∧ k a = .ok b := by
+  cases x with
+  | error e => cases h
+  | ok a => exact ⟨a, rfl, h⟩
+
+theorem except_map_ok {α β : Type} {x : Except String α} {k : α → β} {b : β}
+    (h : (k <$> x) = .ok b) : ∃ a, x = .ok a ∧ k a = b := by
+  cases x with
+  | error e => cases h
+  | ok a => exact ⟨a, rfl, by injection h⟩
+
 mutual
-partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
+/-- A substitution changes terms and variables only. -/
+theorem size_subst (v : VMap TVar (Term TVar)) : ∀ (f : TF) {g : TF}, subst v f = .ok g → F.size g = F.size f
+  | .mk form info, g, h => by
+    unfold subst at h
+    cases form with
+    | TT | FF | eqConst | pred =>
+      obtain ⟨_, e, h⟩ := except_bind_ok h
+      cases e; cases h; rfl
+    | pred' _ _ f | «exists» _ f | «forall» _ f | flet _ _ _ _ f | flet' _ _ _ _ f =>
+      obtain ⟨_, e, h⟩ := except_bind_ok h
+      obtain ⟨_, e', h⟩ := except_bind_ok h
+      cases e'; cases h
+      simp only [F.size, Form.size, size_subst _ f e]
+    | neg f | prev _ f | once _ f | historically _ f | eventually _ f | always _ f | next _ f | type f _ | label _ f =>
+      obtain ⟨_, e, h⟩ := except_bind_ok h
+      obtain ⟨_, e', rfl⟩ := except_map_ok e
+      cases h
+      simp only [F.size, Form.size, size_subst _ f e']
+    | and _ fs | or _ fs =>
+      obtain ⟨_, e, h⟩ := except_bind_ok h
+      obtain ⟨_, e', rfl⟩ := except_map_ok e
+      cases h
+      simp only [F.size, Form.size, sizeL_subst _ fs e']
+    | imp _ f g | since _ _ f g | «until» _ _ f g =>
+      obtain ⟨_, e, h⟩ := except_bind_ok h
+      obtain ⟨_, e', h⟩ := except_bind_ok h
+      obtain ⟨_, e'', h⟩ := except_bind_ok h
+      cases e''; cases h
+      simp only [F.size, Form.size, size_subst _ f e, size_subst _ g e']
+    | agg _ _ _ _ f | top _ _ _ _ f =>
+      obtain ⟨_, _, h⟩ := except_bind_ok h
+      obtain ⟨_, _, h⟩ := except_bind_ok h
+      obtain ⟨_, e, h⟩ := except_bind_ok h
+      obtain ⟨_, e', h⟩ := except_bind_ok h
+      cases e'; cases h
+      simp only [F.size, Form.size, size_subst _ f e]
+theorem sizeL_subst (v : VMap TVar (Term TVar)) : ∀ (fs : List TF) {gs : List TF}, substList v fs = .ok gs →
+    F.sizeL gs = F.sizeL fs
+  | [], gs, h => by rw [substList] at h; cases h; rfl
+  | f :: fs, gs, h => by
+    rw [substList] at h
+    obtain ⟨f', e, h⟩ := except_bind_ok h
+    obtain ⟨fs', e', h⟩ := except_bind_ok h
+    cases h; rw [F.sizeL, F.sizeL, size_subst v f e, sizeL_subst v fs e']
+end
+
+/-- The formula under a chain of `next`. -/
+def lastNext (g : TF) : TF := (g :: (destructNexts g).2).getLast?.getD g
+
+theorem size_destructNexts : ∀ (g : TF), ∀ x ∈ (destructNexts g).2, F.size x < F.size g
+  | .mk form info, x, h => by
+    cases form with
+    | next i g =>
+      rw [destructNexts] at h
+      rw [F.size, Form.size]
+      rcases List.mem_cons.1 h with rfl | h
+      · omega
+      · have := size_destructNexts g x h; omega
+    | _ => simp [destructNexts] at h
+
+theorem size_lastNext (g : TF) : F.size (lastNext g) ≤ F.size g := by
+  unfold lastNext
+  cases h : (g :: (destructNexts g).2).getLast? with
+  | none => exact Nat.le_refl _
+  | some x =>
+    rcases List.mem_cons.1 (List.mem_of_getLast? h) with rfl | h
+    · exact Nat.le_refl _
+    · exact Nat.le_of_lt (size_destructNexts g x h)
+
+set_option linter.unusedVariables false in -- `hl`, `hs` are for the termination proof
+mutual
+/-- The solutions for `f`: how to cause it (`t` causable) or to make it false (`t` suppressable). -/
+def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
   let ok (sols : List Sol) : EM Sols := pure (.possible sols)
   let r : Sols ← match Enftype.isCausable t, Enftype.isSuppressable t with
   | true, true => pure (.impossible (.formula (some "both") f t))
   | true, false =>
-    match f.form with
+    match hf : f.form with
     | .TT => ok [([{ trigger := Trigger.make (mkF .TT), effects := [], labels := [] }], .TT, .leaf)]
     | .pred e terms =>
       match m.find e with
@@ -885,32 +1005,37 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
               .conj [.leq e et, .geq e Enftype.cau], .leaf)]
           else pure (.impossible (.cast e Enftype.cau et))
         else pure (.impossible (.cast e Enftype.obs Enftype.cau))
-    | .neg g => return wrapS .one (← aux ctx m (Enftype.neg t) g)
+    | .neg g => pure (wrapS .one (← aux ctx m (Enftype.neg t) g))
     | .and _ fs =>
-      let vs ← fs.mapM (aux ctx m t)
+      let vs ← auxL ctx m t fs
       pure ((Verdict.all vs).bind fun sols =>
         Verdict.disjs ((cartesian sols).map fun ss => .possible [tensorSol ss]))
     | .or .L (g :: fs) =>
-      return (wrapS .one (← aux ctx m t g)).map (withFilter fun flt => andN (flt :: fs.map negF))
+      pure ((wrapS .one (← aux ctx m t g)).map (withFilter fun flt => andN (flt :: fs.map negF)))
     | .or .R fs =>
-      let some g := fs.getLast? | liftE (throw "List.last_exn")
-      let fs := fs.dropLast
-      return (wrapS .one (← aux ctx m t g)).map (withFilter fun flt => andN (flt :: fs.map negF))
+      match hl : fs.getLast? with
+      | none => liftE (throw "List.last_exn")
+      | some g =>
+        let fs := fs.dropLast
+        pure ((wrapS .one (← aux ctx m t g)).map (withFilter fun flt => andN (flt :: fs.map negF)))
     | .or _ fs => runOr ctx m t [] fs
     | .imp .L g h =>
-      return (wrapS .one (← aux ctx m (Enftype.neg t) g)).map (withFilter fun flt => andN [flt, negF h])
+      pure ((wrapS .one (← aux ctx m (Enftype.neg t) g)).map (withFilter fun flt => andN [flt, negF h]))
     | .imp .R g h =>
-      return (wrapS .one (← aux ctx m t h)).map (withFilter fun flt => andN [flt, g])
+      pure ((wrapS .one (← aux ctx m t h)).map (withFilter fun flt => andN [flt, g]))
     | .imp _ g h =>
       let b ← aux ctx m t h
       let a ← aux ctx m (Enftype.neg t) g
-      return Verdict.disj ((wrapS (.pick 0) a).map (withFilter fun flt => andN [flt, negF h]))
-        ((wrapS (.pick 1) b).map (withFilter fun flt => andN [flt, g]))
-    | .exists x g => return wrapS .one (← aux ctx m t (← liftE (subst [(x, dummyForVar x)] g)))
-    | .forall _ g =>
+      pure (Verdict.disj ((wrapS (.pick 0) a).map (withFilter fun flt => andN [flt, negF h]))
+        ((wrapS (.pick 1) b).map (withFilter fun flt => andN [flt, g])))
+    | .exists x g =>
+      match hs : subst [(x, dummyForVar x)] g with
+      | .error e => liftE (throw e)
+      | .ok g => pure (wrapS .one (← aux ctx m t g))
+    | .forall x g =>
       match wrapS .one (← aux ctx m t g) with
       | .impossible e => pure (.impossible e)
-      | .possible sols => liftE (quantClauses ctx m false sols)
+      | .possible sols => liftE (quantClauses ctx m false x sols)
     | .eventually i g =>
       match ← aux ctx m t g with
       | .impossible e => pure (.impossible e)
@@ -931,16 +1056,14 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
         | sols => ok sols
     | .until _ i g h =>
       match g.form with
-      | .TT => return wrapS .one (← aux ctx m t (.mk (.eventually i h) f.info))
-      | _ => if i.hasZero then return wrapS .one (← aux ctx m t h) else pure (.impossible (.formula none f t))
+      | .TT => pure (wrapS .one (← aux ctx m t (.mk (.eventually i h) f.info)))
+      | _ => if i.hasZero then pure (wrapS .one (← aux ctx m t h)) else pure (.impossible (.formula none f t))
     | .next i g =>
       if !Interval.isZero i && i.hasZero then
-        let (innerIs, innerFs) := destructNexts g
-        let is := i :: innerIs
-        let fs := g :: innerFs
+        let is := i :: (destructNexts g).1
         let chainOk := is.length ≤ 1 || is.all fun i => !Enf.Interval.isBounded i && i.hasZero
         let is := is.map (setB ctx.b)
-        let g := fs.getLast?.getD g
+        let g := lastNext g
         match wrapS .one (← aux ctx m t g) with
         | .impossible e => pure (.impossible e)
         | .possible sols =>
@@ -949,10 +1072,10 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
           | [] => pure (.impossible (.formula (some "next") g t))
           | sols => ok sols
       else pure (.impossible (.formula none f t))
-    | .label s g => return addClauseLabel s (wrapS .one (← aux ctx m t g))
+    | .label s g => pure (addClauseLabel s (wrapS .one (← aux ctx m t g)))
     | _ => pure (.impossible (.formula none f t))
   | false, true =>
-    match f.form with
+    match hf : f.form with
     | .FF => ok [([{ trigger := Trigger.make (mkF .TT), effects := [], labels := [] }], .TT, .leaf)]
     | .pred e terms =>
       match m.find e with
@@ -966,16 +1089,18 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
               .conj [.leq e et, .geq e Enftype.sup], .leaf)]
           else pure (.impossible (.cast e et Enftype.sup))
         else pure (.impossible (.cast e Enftype.obs Enftype.sup))
-    | .neg g => return wrapS .one (← aux ctx m (Enftype.neg t) g)
+    | .neg g => pure (wrapS .one (← aux ctx m (Enftype.neg t) g))
     | .or _ fs =>
-      let vs ← fs.mapM (aux ctx m t)
+      let vs ← auxL ctx m t fs
       pure ((Verdict.all vs).map fun solsList => (cartesian solsList).map tensorSol)
     | .and .L (g :: fs) =>
-      return (wrapS .one (← aux ctx m t g)).map (withFilter fun flt => andN (flt :: fs))
+      pure ((wrapS .one (← aux ctx m t g)).map (withFilter fun flt => andN (flt :: fs)))
     | .and .R fs =>
-      let some g := fs.getLast? | liftE (throw "List.last_exn")
-      let fs := fs.dropLast
-      return (wrapS .one (← aux ctx m t g)).map (withFilter fun flt => andN (flt :: fs))
+      match hl : fs.getLast? with
+      | none => liftE (throw "List.last_exn")
+      | some g =>
+        let fs := fs.dropLast
+        pure ((wrapS .one (← aux ctx m t g)).map (withFilter fun flt => andN (flt :: fs)))
     | .and _ fs => runAnd ctx m t [] fs
     | .imp _ g h =>
       -- `g → h` is false only if `g` holds and `h` does not: both must be enforced, as for
@@ -983,11 +1108,14 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
       let a ← aux ctx m (Enftype.neg t) g
       let b ← aux ctx m t h
       pure ((Verdict.all [a, b]).map fun solsList => (cartesian solsList).map tensorSol)
-    | .forall x g => return wrapS .one (← aux ctx m t (← liftE (subst [(x, dummyForVar x)] g)))
-    | .exists _ g =>
+    | .forall x g =>
+      match hs : subst [(x, dummyForVar x)] g with
+      | .error e => liftE (throw e)
+      | .ok g => pure (wrapS .one (← aux ctx m t g))
+    | .exists x g =>
       match wrapS .one (← aux ctx m t g) with
       | .impossible e => pure (.impossible e)
-      | .possible sols => liftE (quantClauses ctx m true sols)
+      | .possible sols => liftE (quantClauses ctx m true x sols)
     | .always i g =>
       match ← aux ctx m t g with
       | .impossible e => pure (.impossible e)
@@ -1007,16 +1135,14 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
     | .until s i g h =>
       -- `g U_I h` with `0 ∈ I` holds at once if `h` does, and later only if `g` holds now:
       -- both must be made false (making `g ∧ h` false is not enough).
-      if i.hasZero then return wrapS .one (← aux ctx m t (.mk (.or s [g, h]) f.info))
-      else return wrapS .one (← aux ctx m t g)
+      if i.hasZero then pure (wrapS .one (← aux ctx m t (.mk (.or s [g, h]) f.info)))
+      else pure (wrapS .one (← aux ctx m t g))
     | .next i g =>
       if !Interval.isZero i && i.hasZero then
-        let (innerIs, innerFs) := destructNexts g
-        let is := i :: innerIs
-        let fs := g :: innerFs
+        let is := i :: (destructNexts g).1
         let chainOk := is.length ≤ 1 || !is.any Interval.isBounded
         let is := is.map (setB ctx.b)
-        let g := fs.getLast?.getD g
+        let g := lastNext g
         match wrapS .one (← aux ctx m t g) with
         | .impossible e => pure (.impossible e)
         | .possible sols =>
@@ -1025,25 +1151,47 @@ partial def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
           | [] => pure (.impossible (.formula (some "next") g t))
           | sols => ok sols
       else pure (.impossible (.formula none f t))
-    | .label s g => return addClauseLabel s (wrapS .one (← aux ctx m t g))
+    | .label s g => pure (addClauseLabel s (wrapS .one (← aux ctx m t g)))
     | _ => pure (.impossible (.formula none f t))
   | false, false => liftE (throw "Assert_failure: types")
   return r.map (fixSols m)
+termination_by F.size f
+decreasing_by
+  all_goals first
+    | (simp only [F.size_form f, hf, Form.size, F.sizeL]; omega)
+    | (simp only [F.size_form f, hf, Form.size]
+       have := F.size_lt_sizeL (List.mem_of_getLast? hl); omega)
+    | (simp only [F.size_form f, hf, Form.size]
+       have := size_subst _ _ hs; omega)
+    | (refine Nat.lt_of_le_of_lt (size_lastNext _) ?_
+       simp only [F.size_form f, hf, Form.size]; omega)
+    | (simp only [F.size_form f, hf, Form.size, F.size, F.sizeL]; omega)
+
+/-- `fs.mapM (aux ctx m t)`. -/
+def auxL (ctx : Ctx) (m : LetMap) (t : Enftype) : List TF → EM (List Sols)
+  | [] => pure []
+  | f :: fs => do return (← aux ctx m t f) :: (← auxL ctx m t fs)
+termination_by fs => F.sizeL fs
+decreasing_by all_goals (simp only [F.sizeL]; omega)
 
 /-- The disjunction of an OR's options (when causing), last ones first as in OCaml. -/
-partial def runOr (ctx : Ctx) (m : LetMap) (t : Enftype) (left : List TF) : List TF → EM Sols
+def runOr (ctx : Ctx) (m : LetMap) (t : Enftype) (left : List TF) : List TF → EM Sols
   | [] => pure (.impossible (.disj []))
   | g :: right => do
     let rest ← runOr ctx m t (g :: left) right
     let here := wrapS (.pick left.length) (← aux ctx m t g)
     return Verdict.disj (here.map (withFilter fun flt => andN (flt :: (left ++ right).map negF))) rest
+termination_by fs => F.sizeL fs
+decreasing_by all_goals (simp only [F.sizeL]; omega)
 
-partial def runAnd (ctx : Ctx) (m : LetMap) (t : Enftype) (left : List TF) : List TF → EM Sols
+def runAnd (ctx : Ctx) (m : LetMap) (t : Enftype) (left : List TF) : List TF → EM Sols
   | [] => pure (.impossible (.disj []))
   | g :: right => do
     let rest ← runAnd ctx m t (g :: left) right
     let here := wrapS (.pick left.length) (← aux ctx m t g)
     return Verdict.disj (here.map (withFilter fun flt => andN (flt :: left ++ right))) rest
+termination_by fs => F.sizeL fs
+decreasing_by all_goals (simp only [F.sizeL]; omega)
 end
 
 /-! ### Replay: the clauses of a derivation -/
@@ -1054,10 +1202,10 @@ def filterCls (f : TF → TF) (cs : List Clause) : List Clause :=
 
 
 /-- The clauses of `quantClauses` for one solution: `normalizeTrigger` with `quantStep`. -/
-def quantCls (ctx : Ctx) (m : LetMap) (p : Bool) (cs : List Clause) : Option (List Clause) :=
+def quantCls (ctx : Ctx) (m : LetMap) (p : Bool) (x : TVar) (cs : List Clause) : Option (List Clause) :=
   cs.mapM fun cl =>
     match Effect.fvs cl.effects with
-    | .ok vars => (vars.foldr (quantStep ctx m p) (some cl.trigger)).map fun t => { cl with trigger := t }
+    | .ok vars => (vars.foldr (quantStep ctx m p) (some cl.trigger)).map fun t => { cl with trigger := guardOwn ctx m p x t }
     | .error _ => none
 
 /-- The clauses of `nextClauses` for one solution. -/
@@ -1181,7 +1329,7 @@ def replay (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) (d : Deriv) : Option 
     match subst [(x, dummyForVar x)] g with
     | .ok g' => replay ctx m t g' d
     | .error _ => none
-  | false, true, .exists _ g, .one d => (replay ctx m t g d).bind (quantCls ctx m true)
+  | false, true, .exists x g, .one d => (replay ctx m t g d).bind (quantCls ctx m true x)
   | false, true, .always i g, .ev held d =>
     if !heldOk ctx m ctx.held (setB ctx.b i) (acSimplify (negF g)) held then none else
     (replay ctx m t g d).bind fun cs => (evCls (setB ctx.b i) held true cs).bind fun cls =>
@@ -1417,33 +1565,43 @@ def types (ctx : Ctx) (norm : LFormula TVar) : Except String (Verdict NFormula) 
 
 /-! ### `enforce` -/
 
+mutual
+/-- `x` is bound in the formula outside function applications. -/
+def bindsVar (x : TVar) : TF → Bool
+  | .mk f _ => bindsVarF x f
+def bindsVarF (x : TVar) : Form TVar Unit → Bool
+  | .pred _ trms | .pred' _ trms _ => trms.any (· == dummyVar x)
+  | .eqConst trm _ => trm == dummyVar x
+  | .TT | .FF => false
+  | .agg s _ _ y f => (s :: y).any (·.1 == x.1) || bindsVar x f
+  | .top s _ _ y f => (s ++ y).any (·.1 == x.1) || bindsVar x f
+  | .neg f | .exists _ f | .forall _ f | .prev _ f | .once _ f | .historically _ f | .eventually _ f
+  | .always _ f | .next _ f | .type f _ | .label _ f => bindsVar x f
+  | .and _ fs | .or _ fs => bindsVarL x fs
+  | .imp _ a b | .since _ _ a b | .until _ _ a b => bindsVar x a || bindsVar x b
+  | .flet _ _ _ f g | .flet' _ _ _ f g => bindsVar x f || bindsVar x g
+def bindsVarL (x : TVar) : List TF → Bool
+  | [] => false
+  | f :: fs => bindsVar x f || bindsVarL x fs
+end
+
+mutual
 /-- `monitorability_error`: is a quantified variable bound only inside a function
 application? -/
-partial def notMonitorable (orig : TF) : Bool :=
-  let rec binds (x : TVar) (ff : TF) : Bool :=
-    let isX (t : TT) := t == dummyVar x
-    match ff.form with
-    | .pred _ trms | .pred' _ trms _ => trms.any isX
-    | .eqConst trm _ => isX trm
-    | .TT | .FF => false
-    | .agg s _ _ y f => (s :: y).any (·.1 == x.1) || binds x f
-    | .top s _ _ y f => (s ++ y).any (·.1 == x.1) || binds x f
-    | .neg f | .exists _ f | .forall _ f | .prev _ f | .once _ f | .historically _ f | .eventually _ f
-    | .always _ f | .next _ f | .type f _ | .label _ f => binds x f
-    | .and _ fs | .or _ fs => fs.any (binds x)
-    | .imp _ a b | .since _ _ a b | .until _ _ a b => binds x a || binds x b
-    | .flet _ _ _ f g | .flet' _ _ _ f g => binds x f || binds x g
-  let rec check (ff : TF) : Bool :=
-    let here := match ff.form with
-      | .exists x f | .forall x f => (fv f).contains x && !binds x f
-      | _ => false
-    here || match ff.form with
-      | .TT | .FF | .eqConst .. | .pred .. => false
-      | .pred' _ _ f | .neg f | .exists _ f | .forall _ f | .prev _ f | .once _ f | .historically _ f
-      | .eventually _ f | .always _ f | .next _ f | .agg _ _ _ _ f | .top _ _ _ _ f | .type f _ | .label _ f => check f
-      | .and _ fs | .or _ fs => fs.any check
-      | .imp _ a b | .since _ _ a b | .until _ _ a b | .flet _ _ _ a b | .flet' _ _ _ a b => check a || check b
-  check orig
+def notMonitorable : TF → Bool
+  | .mk f _ => notMonitorableF f
+def notMonitorableF : Form TVar Unit → Bool
+  | .TT | .FF | .eqConst .. | .pred .. => false
+  | .exists x f | .forall x f => ((fv f).contains x && !bindsVar x f) || notMonitorable f
+  | .pred' _ _ f | .neg f | .prev _ f | .once _ f | .historically _ f
+  | .eventually _ f | .always _ f | .next _ f | .agg _ _ _ _ f | .top _ _ _ _ f | .type f _ | .label _ f => notMonitorable f
+  | .and _ fs | .or _ fs => notMonitorableL fs
+  | .imp _ a b | .since _ _ a b | .until _ _ a b | .flet _ _ _ a b | .flet' _ _ _ a b =>
+    notMonitorable a || notMonitorable b
+def notMonitorableL : List TF → Bool
+  | [] => false
+  | f :: fs => notMonitorable f || notMonitorableL fs
+end
 
 def enforce (sg : Sig) (b : Span) (verbose : Bool) (norm : LFormula TVar) : Except String NFormula := do
   if notMonitorable norm.origin then throw "this formula is not monitorable"

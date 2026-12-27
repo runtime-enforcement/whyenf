@@ -5,16 +5,16 @@ import Efc.Normalize
 
 namespace EnfflashVerified.Front
 
-theorem lformulaChecked_eq {fs m : Bool} {f : Efc.TyFormula} {lf : Efc.LFormula Efc.TVar}
-    (h : Efc.lformulaChecked fs m f = .ok lf) :
-    Efc.frontChecks fs m f = .ok () ∧ Efc.lformula fs m f = .ok lf ∧ Efc.cleanOk lf = true ∧
+theorem lformulaChecked_eq {used : List String} {fs m : Bool} {f : Efc.TyFormula} {lf : Efc.LFormula Efc.TVar}
+    (h : Efc.lformulaChecked fs m f used = .ok lf) :
+    Efc.frontChecks fs m f used = .ok () ∧ Efc.lformula fs m f used = .ok lf ∧ Efc.cleanOk lf = true ∧
       Efc.frontOutOk lf = true := by
   unfold Efc.lformulaChecked at h
-  cases hc : Efc.frontChecks fs m f with
+  cases hc : Efc.frontChecks fs m f used with
   | error e => rw [hc] at h; cases h
   | ok u =>
     rw [hc] at h
-    cases hl : Efc.lformula fs m f with
+    cases hl : Efc.lformula fs m f used with
     | error e => rw [hl] at h; cases h
     | ok lf' =>
       rw [hl] at h

@@ -60,11 +60,17 @@ end
 
 instance : BEq (Term ν) := ⟨beq⟩
 
-partial def toSexp : Term ν → Sexp
+mutual
+def toSexp : Term ν → Sexp
   | var x => .list [.list [.atom "trm", .ctor "Var" [ToSexp.toSexp x]], .list [.atom "info", unitSexp]]
   | const d => .list [.list [.atom "trm", .ctor "Const" [ToSexp.toSexp d]], .list [.atom "info", unitSexp]]
-  | app f ts => .list [.list [.atom "trm", .ctor "App" [.atom f, .list (ts.map toSexp)]],
+  | app f ts => .list [.list [.atom "trm", .ctor "App" [.atom f, .list (toSexpL ts)]],
       .list [.atom "info", unitSexp]]
+/-- `ts.map toSexp`. -/
+def toSexpL : List (Term ν) → List Sexp
+  | [] => []
+  | t :: ts => toSexp t :: toSexpL ts
+end
 
 instance : ToSexp (Term ν) := ⟨toSexp⟩
 
@@ -89,7 +95,7 @@ section
 variable {ν ι : Type} [VarLike ν] [ToSexp ι]
 
 mutual
-partial def Form.toSexp : Form ν ι → Sexp
+def Form.toSexp : Form ν ι → Sexp
   | .TT => .atom "TT"
   | .FF => .atom "FF"
   | .eqConst t d => .ctor "EqConst" [ToSexp.toSexp t, ToSexp.toSexp d]
@@ -100,8 +106,8 @@ partial def Form.toSexp : Form ν ι → Sexp
   | .agg s op x y f => .ctor "Agg" [ToSexp.toSexp s, ToSexp.toSexp op, ToSexp.toSexp x, ToSexp.toSexp y, F.toSexp f]
   | .top s op x y f => .ctor "Top" [ToSexp.toSexp s, .atom op, ToSexp.toSexp x, ToSexp.toSexp y, F.toSexp f]
   | .neg f => .ctor "Neg" [F.toSexp f]
-  | .and s fs => .ctor "And" [ToSexp.toSexp s, .list (fs.map F.toSexp)]
-  | .or s fs => .ctor "Or" [ToSexp.toSexp s, .list (fs.map F.toSexp)]
+  | .and s fs => .ctor "And" [ToSexp.toSexp s, .list (F.toSexpL fs)]
+  | .or s fs => .ctor "Or" [ToSexp.toSexp s, .list (F.toSexpL fs)]
   | .imp s f g => .ctor "Imp" [ToSexp.toSexp s, F.toSexp f, F.toSexp g]
   | .exists x f => .ctor "Exists" [ToSexp.toSexp x, F.toSexp f]
   | .forall x f => .ctor "Forall" [ToSexp.toSexp x, F.toSexp f]
@@ -116,8 +122,13 @@ partial def Form.toSexp : Form ν ι → Sexp
   | .type f ty => .ctor "Type" [F.toSexp f, ToSexp.toSexp ty]
   | .label s f => .ctor "Label" [.atom s, F.toSexp f]
 
-partial def F.toSexp : F ν ι → Sexp
+def F.toSexp : F ν ι → Sexp
   | .mk f i => .list [.list [.atom "form", Form.toSexp f], .list [.atom "info", ToSexp.toSexp i]]
+
+/-- `fs.map F.toSexp`. -/
+def F.toSexpL : List (F ν ι) → List Sexp
+  | [] => []
+  | f :: fs => F.toSexp f :: F.toSexpL fs
 end
 
 instance : ToSexp (F ν ι) := ⟨F.toSexp⟩
@@ -484,5 +495,32 @@ def F.usesL {ν ι : Type} : List (F ν ι) → List Use
   | [] => []
   | f :: fs => F.uses f ++ F.usesL fs
 end
+
+/-! ### The size of a formula (for proofs that functions end) -/
+
+mutual
+/-- The number of operators; `until` counts more, as `Enf.aux` rewrites it to a disjunction. Terms do not count. -/
+def F.size {ν ι : Type} : F ν ι → Nat
+  | .mk f _ => Form.size f + 1
+def Form.size {ν ι : Type} : Form ν ι → Nat
+  | .TT | .FF | .eqConst .. | .pred .. => 0
+  | .pred' _ _ f | .agg _ _ _ _ f | .top _ _ _ _ f | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f
+  | .once _ f | .eventually _ f | .historically _ f | .always _ f | .type f _ | .label _ f => F.size f
+  | .flet _ _ _ f g | .flet' _ _ _ f g | .imp _ f g | .since _ _ f g => F.size f + F.size g
+  | .until _ _ f g => F.size f + F.size g + 3
+  | .and _ fs | .or _ fs => F.sizeL fs
+def F.sizeL {ν ι : Type} : List (F ν ι) → Nat
+  | [] => 0
+  | f :: fs => F.size f + F.sizeL fs + 1
+end
+
+theorem F.size_form {ν ι : Type} (f : F ν ι) : F.size f = Form.size f.form + 1 := by cases f; rw [F.size]; rfl
+
+theorem F.size_lt_sizeL {ν ι : Type} {f : F ν ι} : ∀ {fs : List (F ν ι)}, f ∈ fs → F.size f < F.sizeL fs
+  | g :: fs, h => by
+    rw [F.sizeL]
+    rcases List.mem_cons.1 h with rfl | h
+    · omega
+    · have := F.size_lt_sizeL h; omega
 
 end Efc

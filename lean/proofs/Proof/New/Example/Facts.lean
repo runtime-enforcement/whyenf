@@ -1,5 +1,6 @@
 import Proof.New.Example.Computed
 import Proof.New.Example.Tables
+import Proof.Compiler.Rounds
 import Std.Data.String.ToInt
 import Std.Data.String.ToNat
 /-! The total functions that the kernel cannot run, from the equations. -/
@@ -24,7 +25,27 @@ theorem sort2 (a b : String) (h : a ≤ b) : sortedStrings [a, b] = [a, b].erase
       (fun x y _ _ h1 h2 => String.le_antisymm (by simpa using h1) (by simpa using h2)) (p l) q
   exact ⟨by rw [sortedStrings, e _ (.refl _)], by rw [sortedStrings, e _ (.swap ..)]⟩
 
-theorem cdg_eq (h : Computed) : EF.cdgEdges false tnf = [(0, 1), (1, 0)] := by
+/-- `monMaps` ends for the let of the example. -/
+theorem mon_ok : ∃ x, EF.monMaps letMap = .ok x :=
+  Rounds.monMaps_ok (ds := letMap.map (·.2)) {
+    perm := .refl _
+    apart := List.pairwise_singleton ..
+    own := by
+      intro d hd n hn
+      simp only [letMap, List.map_cons, List.map_nil, List.mem_singleton] at hd
+      subst hd
+      simp only [Rounds.reads, fA, fB, fNames, formNames, fNamesL, List.append_nil, List.nil_append, List.cons_append,
+        List.mem_cons, List.not_mem_nil, or_false] at hn
+      rcases hn with rfl | rfl <;> simp [Rounds.keys]
+    before := List.pairwise_singleton .. }
+
+theorem cdg_true (h : Computed) : ∃ e, EF.cdgEdges true tnf = .ok e := by
+  obtain ⟨x, hx⟩ := mon_ok
+  unfold EF.cdgEdges
+  rw [show predMap tnf.letMap = .ok smap from h.predMap_eq, show EF.monMaps tnf.letMap = .ok x from hx]
+  exact ⟨_, rfl⟩
+
+theorem cdg_eq (h : Computed) : EF.cdgEdges false tnf = .ok [(0, 1), (1, 0)] := by
   have h0 : (Trigger.mk [] fE).predicates smap = ["A", "B"] := by
     rw [show (Trigger.mk [] fE).predicates smap = sortedStrings (predicates smap fE ++ []) from rfl, h.predicatesE_eq]
     exact (sort2 "A" "B" (by decide)).1
@@ -33,9 +54,10 @@ theorem cdg_eq (h : Computed) : EF.cdgEdges false tnf = [(0, 1), (1, 0)] := by
       sortedStrings (predicates smap fT ++ (predicates smap fS ++ (predicates smap fA ++ []))) from rfl,
       h.predicatesS_eq, h.predicatesA_eq, h.predicatesT_eq]
     exact (sort2 "A" "Sup_Exists0" (by decide)).2
+  obtain ⟨x, hx⟩ := mon_ok
   unfold EF.cdgEdges
-  rw [show predMap tnf.letMap = smap from h.predMap_eq]
-  simp only [tnf, supE, causeB, List.map_toArray, List.map_cons, List.map_nil, h0, h1]
+  rw [show predMap tnf.letMap = .ok smap from h.predMap_eq, show EF.monMaps tnf.letMap = .ok x from hx]
+  simp only [bind, Except.bind, pure, Except.pure, tnf, supE, causeB, List.map_toArray, List.map_cons, List.map_nil, h0, h1]
   by_eval
 
 theorem synthetic_eq (h : Computed) : EF.syntheticDecls decls [supE, causeB] = [⟨"Sup_Exists0", []⟩] := by

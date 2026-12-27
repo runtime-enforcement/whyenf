@@ -77,14 +77,26 @@ def cartesian2 {α β} (a : List α) : List β → List (α × β)
   | [] => []
   | h :: t => a.map (·, h) ++ cartesian2 a t
 
-partial def Constr.solve : Constr → List BMap
+mutual
+def Constr.solve : Constr → List BMap
   | .TT => [[]]
   | .FF => []
   | .geq s t => [[(s, { lower := some t, upper := none })]]
   | .leq s t => [[(s, { lower := none, upper := some t })]]
   | .conj [] => [[]]
-  | .conj (c :: cs) => cs.foldl (fun sol d => (cartesian2 sol (Constr.solve d)).filterMap fun (x, y) => tryMerge x y) (Constr.solve c)
-  | .disj cs => cs.flatMap Constr.solve
+  | .conj (c :: cs) => Constr.solveConj (Constr.solve c) cs
+  | .disj cs => Constr.solveDisj cs
+
+/-- The solutions `sol`, merged with those of each constraint. -/
+def Constr.solveConj (sol : List BMap) : List Constr → List BMap
+  | [] => sol
+  | d :: ds => Constr.solveConj ((cartesian2 sol (Constr.solve d)).filterMap fun (x, y) => tryMerge x y) ds
+
+/-- `cs.flatMap Constr.solve`. -/
+def Constr.solveDisj : List Constr → List BMap
+  | [] => []
+  | c :: cs => Constr.solve c ++ Constr.solveDisj cs
+end
 
 /-! ### Formulas of switches -/
 
@@ -102,9 +114,14 @@ abbrev SMap := Std.HashMap String (List String)
 def smapEq (x y : SMap) : Bool :=
   x.size == y.size && x.fold (fun b k v => b && y.get? k == some v) true
 
+def sSet (xs : List String) : List String := (xs.mergeSort fun a b => decide (a ≤ b)).eraseDups
+
+mutual
 /-- `predicates ~lets`. -/
-partial def predicates (lets : SMap) (f : TF) : List String :=
-  match f.form with
+def predicates (lets : SMap) : TF → List String
+  | .mk form _ => predicatesF lets form
+
+def predicatesF (lets : SMap) : Form TVar Unit → List String
   | .TT | .FF | .eqConst .. => []
   | .pred r _ => lets.getD r [r]
   | .flet r _ _ g h => predicates (lets.insert r (predicates lets g)) h
@@ -112,8 +129,13 @@ partial def predicates (lets : SMap) (f : TF) : List String :=
   | .once _ g | .eventually _ g | .historically _ g | .always _ g | .agg _ _ _ _ g | .top _ _ _ _ g
   | .type g _ | .label _ g => predicates lets g
   | .imp _ g h | .since _ _ g h | .until _ _ g h => sSet (predicates lets g ++ predicates lets h)
-  | .and _ gs | .or _ gs => sSet (gs.flatMap (predicates lets))
-where sSet (xs : List String) : List String := (xs.mergeSort fun a b => decide (a ≤ b)).eraseDups
+  | .and _ gs | .or _ gs => sSet (predicatesL lets gs)
+
+/-- `gs.flatMap (predicates lets)`. -/
+def predicatesL (lets : SMap) : List TF → List String
+  | [] => []
+  | g :: gs => predicates lets g ++ predicatesL lets gs
+end
 
 def sortedStrings (xs : List String) : List String := (xs.mergeSort fun a b => decide (a ≤ b)).eraseDups
 
@@ -242,24 +264,86 @@ def nowGuardRefs (d : TLet) : List String :=
   let one : Option Switch → List String := fun | some (.now t) => t.guardPredicates | _ => []
   one d.switchPos ++ one d.switchNeg
 
+mutual
+/-- The conjuncts that are atoms. -/
+def conjAtoms : TF → List (String × List TT)
+  | .mk (.pred r ts) _ => [(r, ts)]
+  | .mk (.and _ fs) _ => conjAtomsL fs
+  | _ => []
+
+def conjAtomsL : List TF → List (String × List TT)
+  | [] => []
+  | f :: fs => conjAtoms f ++ conjAtomsL fs
+end
+
+/-- The atoms of the filter that the loader makes guards of (`Load.guardFilterVariables`), since they give a value
+    to a variable that the guards do not have. -/
+def Trigger.loaderGuards (t : Trigger) : List String :=
+  let bound := if t.guards.isEmpty then [[]] else t.guards.map (·.flatMap fv)
+  ((conjAtoms t.filter).foldl (fun (bound, out) (r, ts) =>
+    let xs := Term.fvList ts
+    if ts.all (·.isAtom) && bound.any (fun b => xs.any (!b.contains ·)) then (bound.map (· ++ xs), out ++ [r])
+    else (bound, out)) (bound, ([] : List String))).2
+
 def argClosed (d : TLet) : Bool :=
   let argVars := d.args.map (·.1)
   let bodies := [d.switchPos, d.switchNeg].filterMap (·.map (Switch.toFormula true))
   (bodies.flatMap fv).all argVars.contains
 
-partial def downgradeFilterLets (m : AMap TLet) (clauses : List Clause) : AMap TLet :=
+theorem filter_length_lt {α : Type} {p q : α → Bool} {l : List α} {a : α} (ha : a ∈ l) (hp : p a = true)
+    (hq : q a = false) (h : ∀ x, q x = true → p x = true) : (l.filter q).length < (l.filter p).length := by
+  have hle : ∀ l : List α, (l.filter q).length ≤ (l.filter p).length := fun l => by
+    simpa only [List.countP_eq_length_filter] using List.countP_mono_left (l := l) fun x _ => h x
+  induction l with
+  | nil => cases ha
+  | cons b l ih =>
+    rcases List.mem_cons.1 ha with rfl | ha
+    · have := hle l
+      simp only [List.filter_cons, hp, hq, if_true, Bool.false_eq_true, if_false, List.length_cons]; omega
+    · have := ih ha
+      simp only [List.filter_cons]
+      cases hqb : q b with
+      | true => simp only [h b hqb, if_true, List.length_cons]; omega
+      | false => cases p b <;> simp <;> omega
+
+/-- The lets of `full`, and those that the guards of their `.now` switches read, and so on. Each round adds a let
+    of `m`, so it ends. -/
+def closeGuardRefs (m : AMap TLet) (full : List String) : List String :=
+  let new := full.flatMap (fun n => match m.find n with | some d => nowGuardRefs d | none => [])
+    |>.filter (fun g => (m.find g).isSome && !full.contains g)
+  if h : new.isEmpty then full else closeGuardRefs m (sortedStrings (full ++ new))
+termination_by ((m.map (·.1)).filter fun k => !full.contains k).length
+decreasing_by
+  obtain ⟨g, hg⟩ := List.exists_mem_of_ne_nil new (by simpa using h)
+  have hg' := (List.mem_filter.1 hg).2
+  simp only [Bool.and_eq_true, Bool.not_eq_true', AMap.find, Option.isSome_map, List.find?_isSome] at hg'
+  obtain ⟨⟨p, hp, hpg⟩, hf⟩ := hg'
+  have hpg : p.1 = g := by simpa using hpg
+  have hsub : ∀ k, full.contains k = true → (sortedStrings (full ++ new)).contains k = true := by
+    intro k hk
+    simp only [List.contains_iff_mem, sortedStrings, List.mem_eraseDups, List.mem_mergeSort, List.mem_append] at hk ⊢
+    exact .inl hk
+  have hin : (sortedStrings (full ++ new)).contains g = true := by
+    simp only [List.contains_iff_mem, sortedStrings, List.mem_eraseDups, List.mem_mergeSort, List.mem_append]
+    exact .inr hg
+  exact filter_length_lt (List.mem_map.2 ⟨p, hp, hpg⟩) (by simpa using hf) (by rw [hin]; rfl)
+    fun k hk => by
+      cases hc : full.contains k with
+      | false => rfl
+      | true => rw [hsub k hc] at hk; exact hk
+
+def downgradeFilterLets (m : AMap TLet) (clauses : List Clause) : AMap TLet :=
   let defs := m.map (·.2)
   let mem (n : String) := (m.find n).isSome
-  let seed := clauses.flatMap (·.trigger.guardPredicates)
+  -- a let that the loader makes a guard of must have rows
+  let isNow (n : String) := (m.find n).any fun d => d.switchPos matches some (.now _)
+  let loader := (clauses.flatMap (·.trigger.loaderGuards)).filter isNow
+  let seed := clauses.flatMap (·.trigger.guardPredicates) ++ loader
     ++ defs.filterMap (fun d => if argClosed d then none else some d.name)
     ++ defs.flatMap (fun d => (if isTableSwitch d.switchPos then tableGuardRefs d.switchPos else [])
         ++ (match d.filterTrigger with | some t => t.guardPredicates | none => []))
-  let rec close (full : List String) : List String :=
-    let new := full.flatMap (fun n => match m.find n with | some d => nowGuardRefs d | none => [])
-      |>.filter (fun g => mem g && !full.contains g)
-    if new.isEmpty then full else close (sortedStrings (full ++ new))
-  let full := close (sortedStrings (seed.filter mem))
-  let enumerated := clauses.flatMap (·.trigger.guardPredicates)
+  let full := closeGuardRefs m (sortedStrings (seed.filter mem))
+  let enumerated := clauses.flatMap (·.trigger.guardPredicates) ++ loader
     ++ defs.flatMap (fun d => (if isTableSwitch d.switchPos then tableGuardRefs d.switchPos else [])
         ++ (match d.filterTrigger with | some t => t.guardPredicates | none => [])
         ++ (if full.contains d.name then nowGuardRefs d else []))
@@ -280,7 +364,7 @@ def Graph.ofEdges (n : Nat) (edges : List (Nat × Nat)) : Graph :=
   { n, succ := succ.map fun vs => (vs.mergeSort (· ≤ ·)).eraseDups }
 
 /-- Tarjan's algorithm, as in `Graph_util.tarjan`: SCC ids in reverse topological order. -/
-partial def tarjan (g : Graph) : Nat × Array Nat := Id.run do
+def tarjan (g : Graph) : Nat × Array Nat := Id.run do
   let mut index : Array Int := Array.replicate g.n (-1)
   let mut low : Array Int := Array.replicate g.n 0
   let mut onStk : Array Bool := Array.replicate g.n false
@@ -563,20 +647,38 @@ end Smt
 def stableFunc (sg : Sig) (f : String) : Bool :=
   match sg.find? f with | some (.func fn) => fn.strict | _ => false
 
-partial def termStable (sg : Sig) : TT → Bool
+mutual
+def termStable (sg : Sig) : TT → Bool
   | .var _ | .const _ => true
-  | .app f args => stableFunc sg f && args.all (termStable sg)
+  | .app f args => stableFunc sg f && termStableL sg args
 
-partial def collectAtoms (f : TF) (acc : List (String × List TT)) : Except String (List (String × List TT)) :=
-  match f.form with
-  | .pred name args | .pred' name args _ => pure ((name, args) :: acc)
-  | .neg g | .exists _ g | .forall _ g | .prev _ g | .next _ g | .once _ g | .eventually _ g
-  | .historically _ g | .always _ g | .type g _ | .label _ g | .agg _ _ _ _ g => collectAtoms g acc
-  | .and _ gs | .or _ gs => gs.foldlM (fun acc g => collectAtoms g acc) acc
-  | .imp _ g h | .since _ _ g h | .until _ _ g h | .flet _ _ _ g h | .flet' _ _ _ g h => do
+/-- `args.all (termStable sg)`. -/
+def termStableL (sg : Sig) : List TT → Bool
+  | [] => true
+  | t :: ts => termStable sg t && termStableL sg ts
+end
+
+mutual
+/-- The atoms of `f`, the last one first, before those of `acc`. -/
+def collectAtoms : TF → List (String × List TT) → Except String (List (String × List TT))
+  | .mk form _, acc => collectAtomsF form acc
+
+def collectAtomsF : Form TVar Unit → List (String × List TT) → Except String (List (String × List TT))
+  | .pred name args, acc | .pred' name args _, acc => pure ((name, args) :: acc)
+  | .neg g, acc | .exists _ g, acc | .forall _ g, acc | .prev _ g, acc | .next _ g, acc | .once _ g, acc
+  | .eventually _ g, acc | .historically _ g, acc | .always _ g, acc | .type g _, acc | .label _ g, acc
+  | .agg _ _ _ _ g, acc => collectAtoms g acc
+  | .and _ gs, acc | .or _ gs, acc => collectAtomsL gs acc
+  | .imp _ g h, acc | .since _ _ g h, acc | .until _ _ g h, acc | .flet _ _ _ g h, acc
+  | .flet' _ _ _ g h, acc => do
     collectAtoms h (← collectAtoms g acc)
-  | .TT | .FF | .eqConst .. => pure acc
-  | .top .. => throw "Match_failure: Dataflow.collect_atoms"
+  | .TT, acc | .FF, acc | .eqConst .., acc => pure acc
+  | .top .., _ => throw "Match_failure: Dataflow.collect_atoms"
+
+def collectAtomsL : List TF → List (String × List TT) → Except String (List (String × List TT))
+  | [], acc => pure acc
+  | g :: gs, acc => do collectAtomsL gs (← collectAtoms g acc)
+end
 
 def effectTargets (c : Clause) : List (String × List TT) :=
   c.effects.filterMap fun
@@ -625,20 +727,33 @@ def dataflowViolation (sg : Sig) (lets : LetMap) (clauses : List Clause) : Excep
 
 /-! ### `extract` -/
 
-/-- `Splitting.maps_of_lets`: the predicates each let stands for. -/
-partial def predMap (m : AMap TLet) : SMap :=
-  let sorted := (m.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
-  let step (init : SMap) : SMap :=
-    sorted.foldl (fun lets le =>
-      let preds := predicates lets le.bodyPos
-      let lets := (lets.insert le.name preds).insert (le.name ++ "_pos") preds
-      match le.bodyNeg with
-      | some bn => lets.insert (le.name ++ "_neg") (predicates lets bn)
-      | none => lets) init
-  let rec fix (x : SMap) : SMap :=
+/-- `step` until a round changes nothing (`same`), but at most `n` more rounds than the first: `none` if the
+    last one still changes something. With `n` lets that read only lets before them, `n` rounds are enough
+    (`Proof/Compiler/Rounds.lean`). -/
+def rounds {σ : Type} (same : σ → σ → Bool) (step : σ → σ) : Nat → σ → Option σ
+  | n, x =>
     let y := step x
-    if smapEq x y then x else fix y
-  fix {}
+    if same x y then some x else match n with
+      | 0 => none
+      | n + 1 => rounds same step n y
+
+/-- The error if `rounds` finds no end. -/
+def circle : String := "lets use each other in a circle"
+
+/-- One let of a round of `predMap`. -/
+def predStep (lets : SMap) (le : TLet) : SMap :=
+  let preds := predicates lets le.bodyPos
+  let lets := (lets.insert le.name preds).insert (le.name ++ "_pos") preds
+  match le.bodyNeg with
+  | some bn => lets.insert (le.name ++ "_neg") (predicates lets bn)
+  | none => lets
+
+/-- `Splitting.maps_of_lets`: the predicates each let stands for. -/
+def predMap (m : AMap TLet) : Except String SMap :=
+  let sorted := (m.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
+  match rounds smapEq (sorted.foldl predStep) sorted.length {} with
+  | some x => pure x
+  | none => throw circle
 
 /-- The result of one solution: `none` if it is rejected. -/
 def trySolution (sg : Sig) (nf : NFormula) (clauses : List Clause) (constr : Constr) (d : Deriv) :
@@ -661,7 +776,7 @@ def trySolution (sg : Sig) (nf : NFormula) (clauses : List Clause) (constr : Con
       let nfLetNames := nf.letNames.filter keep
       let nfLetMap := nf.letMap.filter (keep ·.1)
       let letMap := letMap.filter (keep ·.1)
-      let edg := Edg.build (predMap letMap) clauses
+      let edg := Edg.build (← (predMap letMap : Except String SMap)) clauses
       let conflict ← (Smt.anyConflict (Smt.queries edg clauses) : IO Bool)
       let flow ← (dataflowViolation sg nfLetMap clauses : Except String Bool)
       if conflict || flow then return none
@@ -670,13 +785,29 @@ def trySolution (sg : Sig) (nf : NFormula) (clauses : List Clause) (constr : Con
                     mainReplay := nf.mainReplay.map fun (c, m, f) => (c, m, f, d), letChecks,
                     nowReplays := nf.nowReplays, tableReplays := nf.tableReplays, aggReplays := nf.aggReplays }
 
-def extract (sg : Sig) (nf : NFormula) : ExceptT String IO TNFormula := do
+/-- Is a name both caused and suppressed? -/
+def causesAndSuppresses (clauses : List Clause) : Bool :=
+  let effs := clauses.flatMap (·.effects.filterMap effectAction)
+  effs.any fun (e, a) => a == .cau && effs.any fun (e', a') => a' == .sup && e == e'
+
+/-- The first solution that `good` accepts and that does not cause and suppress the same name; if there is none, the
+    first one that can be compiled. -/
+def extractWith (good : TNFormula → Bool) (sg : Sig) (nf : NFormula) : ExceptT String IO TNFormula := do
   match nf.sols with
   | .impossible _ => throw "no satisfying enforcement assignment"
   | .possible sols =>
+    -- `Check.ruleOk` refuses a program that both causes and suppresses events of one name: such a
+    -- solution is the last resort
+    let mut both := none
+    let mut bad := none
     for (clauses, constr, d) in sols do
-      if let some r ← trySolution sg nf clauses constr d then return r
-    throw "no satisfying enforcement assignment"
+      if let some r ← trySolution sg nf clauses constr d then
+        if causesAndSuppresses r.clauses then
+          if both.isNone then both := some r
+        else if good r then return r
+        else if bad.isNone then bad := some r
+    let some r := bad.or both | throw "no satisfying enforcement assignment"
+    return r
 
 end Enf
 end Efc

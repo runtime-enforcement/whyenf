@@ -23,7 +23,7 @@ def polVerified : Verified := fun ex pyo fs sg text f => do
     -- One compilation: the program and the tables that the tool runs are `compileToWith`'s result by definition
     -- (`compileToWith` is `compileFullWith` without the rest), so there is nothing to compare; the declarations, the labels
     -- and the Python come from the same run.
-    Pol.compileFullWith ex pyo fs { events := Pol.sigEvents sg, text := text } φ
+    Pol.compileFullWith (fun _ => ex) pyo fs { events := Pol.sigEvents sg, text := text } φ
 
 /-- The result of `compileExportWith polVerified` as bytes: `0` and the message in UTF-8, or `1` and the five blocks
     (tables, program and Python of `Encode`, the types of `Types`, and the rules' labels for `--label`), each after

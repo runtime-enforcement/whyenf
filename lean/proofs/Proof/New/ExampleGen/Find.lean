@@ -23,6 +23,23 @@ structure Call where
 opaque D.toInt : type_of% real.toInt := real.toInt
 opaque D.synthetic : type_of% real.synthetic := real.synthetic
 opaque D.cdgEdges : type_of% real.cdgEdges := real.cdgEdges
+opaque D.unwords : type_of% @real.unwords := @real.unwords
+opaque D.convS : type_of% @real.convS := @real.convS
+opaque D.ofFormula : type_of% @real.ofFormula := @real.ofFormula
+opaque D.conv : type_of% @real.conv := @real.conv
+opaque D.convertLets : type_of% @real.convertLets := @real.convertLets
+opaque D.dropParams : type_of% @real.dropParams := @real.dropParams
+opaque D.dropRen : type_of% @real.dropRen := @real.dropRen
+opaque D.unrollLet : type_of% @real.unrollLet := @real.unrollLet
+opaque D.simplify : type_of% @real.simplify := @real.simplify
+opaque D.height : type_of% @real.height := @real.height
+opaque D.aux : type_of% @real.aux := @real.aux
+opaque D.render : type_of% @real.render := @real.render
+opaque D.fSexp : type_of% @real.fSexp := @real.fSexp
+opaque D.tSexp : type_of% @real.tSexp := @real.tSexp
+opaque D.acConstr : type_of% @real.acConstr := @real.acConstr
+opaque D.acErr : type_of% @real.acErr := @real.acErr
+opaque D.notMon : type_of% @real.notMon := @real.notMon
 
 def tabNames : Array Name := #[``tab1, ``tab2, ``tab3, ``tab4, ``tab5]
 
@@ -72,6 +89,7 @@ def discover (runE : Expr) (max : Nat) : MetaM (Array Call × Expr) := do
       let some f := if (`EnfflashVerified.New.Example.D).isPrefixOf c then some c.getString!.toName else
         ((fieldOf ⟨c, us, a.toList⟩).map fun n => n.1.getString!.toName) | fail
       let some (_, k, n) := arity.find? (·.1 == f) | throwError "?"
+      let k := if (`EnfflashVerified.New.Example.D).isPrefixOf c then 0 else k   -- these are closed
       let fn := mkAppN (.const c us) (a.extract 0 k)
       match ← ((a.extract k (k + n)).mapM Copy.norm).run with
       | .error s' => s := s'

@@ -584,16 +584,27 @@ def termTy : TT → Ty
   | .const (.float _) => .float
   | _ => .int
 
-partial def scanSynth (register : List (String × List Ty) → String → List TT → List (String × List Ty))
-    (seen : List (String × List Ty)) (f : TF) : List (String × List Ty) :=
-  match f.form with
+mutual
+def scanSynth (register : List (String × List Ty) → String → List TT → List (String × List Ty))
+    (seen : List (String × List Ty)) : TF → List (String × List Ty)
+  | .mk form _ => scanSynthF register seen form
+
+def scanSynthF (register : List (String × List Ty) → String → List TT → List (String × List Ty))
+    (seen : List (String × List Ty)) : Form TVar Unit → List (String × List Ty)
   | .pred n args =>
     let s := san n
     if isPrefix s "Cau_" || isPrefix s "Sup_" then register seen n args else seen
   | .neg g | .exists _ g | .forall _ g | .eventually _ g | .always _ g | .next _ g => scanSynth register seen g
-  | .and _ gs | .or _ gs => gs.foldl (scanSynth register) seen
+  | .and _ gs | .or _ gs => scanSynthL register seen gs
   | .imp _ g h => scanSynth register (scanSynth register seen g) h
   | _ => seen
+
+/-- `gs.foldl (scanSynth register) seen`. -/
+def scanSynthL (register : List (String × List Ty) → String → List TT → List (String × List Ty))
+    (seen : List (String × List Ty)) : List TF → List (String × List Ty)
+  | [] => seen
+  | g :: gs => scanSynthL register (scanSynth register seen g) gs
+end
 
 def syntheticDecls (existing : List EventDecl) (clauses : List Clause) : List EventDecl := Id.run do
   let mut seen : List (String × List Ty) := []
@@ -881,11 +892,14 @@ def sccsInWaves (g : Enf.Graph) (edges : List (Nat × Nat)) : List (List (Bool �
 /-- The union of sorted lists of strings. -/
 def sUnion (a b : List String) : List String := Enf.sortedStrings (a ++ b)
 
+mutual
 /-- `Tyformula.non_monotone_predicates`: the predicates that occur non-monotonically and
     non-anti-monotonically in `f`. -/
-partial def nonMonotone (ctxMon ctxAnti : Enf.SMap) (initMon initAnti : List String)
-    (f : TF) : List String × List String :=
-  match f.form with
+def nonMonotone (ctxMon ctxAnti : Enf.SMap) (initMon initAnti : List String) : TF → List String × List String
+  | .mk form _ => nonMonotoneF ctxMon ctxAnti initMon initAnti form
+
+def nonMonotoneF (ctxMon ctxAnti : Enf.SMap) (initMon initAnti : List String) :
+    Form TVar Unit → List String × List String
   | .TT | .FF | .eqConst .. => (initMon, initAnti)
   | .pred r _ =>
     let mon := match ctxMon.get? r with | some m => sUnion initMon m | none => initMon
@@ -901,7 +915,7 @@ partial def nonMonotone (ctxMon ctxAnti : Enf.SMap) (initMon initAnti : List Str
     let ps := Enf.predicates {} g
     (sUnion initMon ps, sUnion initAnti ps)
   | .and _ gs | .or _ gs =>
-    let rs := gs.map (nonMonotone ctxMon ctxAnti initMon initAnti)
+    let rs := nonMonotoneL ctxMon ctxAnti initMon initAnti gs
     (Enf.sortedStrings (rs.flatMap (·.1)), Enf.sortedStrings (rs.flatMap (·.2)))
   | .imp _ g h =>
     let (gm, ga) := nonMonotone ctxMon ctxAnti initMon initAnti g
@@ -915,51 +929,69 @@ partial def nonMonotone (ctxMon ctxAnti : Enf.SMap) (initMon initAnti : List Str
   | .once _ g | .eventually _ g | .historically _ g | .always _ g | .type g _ | .label _ g =>
     nonMonotone ctxMon ctxAnti initMon initAnti g
 
+/-- `gs.map (nonMonotone ctxMon ctxAnti initMon initAnti)`. -/
+def nonMonotoneL (ctxMon ctxAnti : Enf.SMap) (initMon initAnti : List String) : List TF → List (List String × List String)
+  | [] => []
+  | g :: gs => nonMonotone ctxMon ctxAnti initMon initAnti g :: nonMonotoneL ctxMon ctxAnti initMon initAnti gs
+end
+
 /-- `Trigger.non_monotone_predicates`. -/
 def triggerNonMonotone (ctxMon ctxAnti : Enf.SMap) (t : Enf.Trigger) : List String × List String :=
   let rs := (t.filter :: t.guards.flatten).map (nonMonotone ctxMon ctxAnti [] [])
   (Enf.sortedStrings (rs.flatMap (·.1)), Enf.sortedStrings (rs.flatMap (·.2)))
 
+/-- One let of a round of `monMaps`. -/
+def monStep : Enf.SMap × Enf.SMap → Enf.TLet → Enf.SMap × Enf.SMap
+  | (cm, ca), le =>
+    let (mon, anti) := nonMonotone cm ca [] [] le.bodyPos
+    let cm := (cm.insert le.name mon).insert (le.name ++ "_pos") mon
+    let ca := (ca.insert le.name anti).insert (le.name ++ "_pos") anti
+    match le.bodyNeg with
+    | some bn =>
+      let (mon, anti) := nonMonotone cm ca [] [] bn
+      (cm.insert (le.name ++ "_neg") mon, ca.insert (le.name ++ "_neg") anti)
+    | none => (cm, ca)
+
 /-- The monotonicity maps of `Splitting.maps_of_lets`. -/
-partial def monMaps (m : AMap Enf.TLet) : Enf.SMap × Enf.SMap :=
+def monMaps (m : AMap Enf.TLet) : Except String (Enf.SMap × Enf.SMap) :=
   let sorted := (m.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
-  let step (init : Enf.SMap × Enf.SMap) :=
-    sorted.foldl (fun (cm, ca) le =>
-      let (mon, anti) := nonMonotone cm ca [] [] le.bodyPos
-      let cm := (cm.insert le.name mon).insert (le.name ++ "_pos") mon
-      let ca := (ca.insert le.name anti).insert (le.name ++ "_pos") anti
-      match le.bodyNeg with
-      | some bn =>
-        let (mon, anti) := nonMonotone cm ca [] [] bn
-        (cm.insert (le.name ++ "_neg") mon, ca.insert (le.name ++ "_neg") anti)
-      | none => (cm, ca)) init
-  let rec fix (x : Enf.SMap × Enf.SMap) :=
-    let y := step x
-    if Enf.smapEq x.1 y.1 && Enf.smapEq x.2 y.2 then x else fix y
-  fix ({}, {})
+  let same (x y : Enf.SMap × Enf.SMap) : Bool := Enf.smapEq x.1 y.1 && Enf.smapEq x.2 y.2
+  match Enf.rounds same (sorted.foldl monStep) sorted.length ({}, {}) with
+  | some x => pure x
+  | none => throw Enf.circle
 
 /-- `Splitting.EventSplit.build_cdg`: the edges `i → j` where an effect of clause `i` is read
-    by the trigger of clause `j`; if `filtered`, without the monotone ones. -/
-def cdgEdges (filtered : Bool) (tnf : TNFormula) : List (Nat × Nat) :=
-  let lets := Enf.predMap tnf.letMap
+    by the trigger of clause `j`; if `filtered`, without the monotone ones. A rule for `Cau_T` also reads
+    `!T` (`guardObligation`), so there is an edge, too, if an effect of `i`
+    can make `T` false at once. -/
+def cdgEdges (filtered : Bool) (tnf : TNFormula) : Except String (List (Nat × Nat)) := do
+  let lets ← Enf.predMap tnf.letMap
   let cls := tnf.clauses.toArray
   let n := cls.size
   let trig := cls.map (·.trigger.predicates lets)
   let effs := cls.map (·.effects.filterMap Enf.effectAction)
-  let (cm, ca) := if filtered then monMaps tnf.letMap else ({}, {})
+  let (cm, ca) ← monMaps tnf.letMap
+  let requested := cls.map (·.effects.filterMap fun
+    | .cau r _ => if isPrefix r "Cau_" then some (dropPrefix r 4) else none
+    | _ => none)
+  let atOnce := cls.map (·.effects.filter (fun
+    | .cau .. | .sup .. => true
+    | .evCau i .. | .evSup i .. => decide (((Interval.right i).map Span.minSeconds).getD 0 ≤ 0)
+    | _ => false) |>.filterMap Enf.effectAction)
   let nm := cls.map fun c => if filtered then triggerNonMonotone cm ca c.trigger else ([], [])
-  (List.range n).flatMap fun i => (List.range n).flatMap fun j =>
+  return (List.range n).flatMap fun i => (List.range n).flatMap fun j =>
     let keep (p : String) (a : Enf.Action) : Bool :=
       !filtered || isPrefix p "Cau_" || isPrefix p "Sup_" ||
         (match a with
          | .cau => !(nm[j]!).1.contains p
          | .sup => !(nm[j]!).2.contains p)
-    if (effs[i]!).any (fun (p, a) => (trig[j]!).contains p && keep p a) then [(i, j)] else []
+    let undoes (p : String) (a : Enf.Action) : Bool := (requested[j]!).any fun t =>
+      ((match a with | .cau => cm | .sup => ca).getD t []).contains p
+    if (effs[i]!).any (fun (p, a) => (trig[j]!).contains p && keep p a) || (atOnce[i]!).any (fun (p, a) => undoes p a) then [(i, j)] else []
 
 /-- `compute_sections`: the waves of sections, and the dependencies between sections. -/
-def computeSections (filtered : Bool) (tnf : TNFormula) (ruleIdx : Array (List Nat)) :
+def computeSections (tnf : TNFormula) (ruleIdx : Array (List Nat)) (edges : List (Nat × Nat)) :
     List (List (Bool × List Nat)) × List (Nat × Nat) := Id.run do
-  let edges := cdgEdges filtered tnf
   let g := Enf.Graph.ofEdges tnf.clauses.length edges
   let mut secOf : Array Int := Array.replicate tnf.clauses.length (-1)
   let mut gi : Nat := 0
@@ -1215,8 +1247,8 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
   -- the lets that compression drops are no longer used
   if !refsKept (items.map Item.defName) prog then throw "a clause uses a let that was inlined"
   if !namesIdent prog.items then throw "a name is not an identifier"
-  let (secs, edges) := computeSections false tnf ruleIdx
-  let (secsDrop, edgesDrop) := computeSections true tnf ruleIdx
+  let (secs, edges) := computeSections tnf ruleIdx (← cdgEdges false tnf)
+  let (secsDrop, edgesDrop) := computeSections tnf ruleIdx (← cdgEdges true tnf)
   -- the proof of the compiler needs every rule in a section
   if !sectionsCover prog.rules.length secs then
     throw "a rule is in no section"
@@ -1898,6 +1930,11 @@ def revalidate (sg : Sig) (tnf : TNFormula) (strict : Bool := true) : Except Str
     | some ((_, _, held), _) => letMap.map fun (k, tl) => (k, heldFix held k tl)
     | none => letMap
   revalidateClauses sg { tnf with letMap }
+
+/-- The extraction: a solution that `revalidate` refuses (a let that it needs reads the future) is taken only if there is
+    no other. -/
+def _root_.Efc.Enf.extract (sg : Sig) (nf : Enf.NFormula) : ExceptT String IO Enf.TNFormula :=
+  Enf.extractWith (fun t => (revalidate sg t) matches .ok _) sg nf
 
 /-- The enforcement result `tnf` was made from `lf`: its replayed formula is `lf`'s, and each of
     `lf`'s lets has its body and parameters in the let map. -/
