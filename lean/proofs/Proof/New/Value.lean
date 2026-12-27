@@ -2,7 +2,7 @@
   **The values of the Rust tool** (`value.Value`) as values of the engine: the value of each constant of the compiler.
 -/
 import Spec.Vals
-import trusted.Engine
+import trusted.Ef.Engine
 import EnfflashCore.Extracted.Types
 
 namespace EnfflashVerified.New

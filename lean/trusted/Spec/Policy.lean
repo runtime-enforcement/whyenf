@@ -1,5 +1,5 @@
 /-
-  # Policies: what the parser makes and the compiler reads (draft 11)
+  # Policies: what the parser makes and the compiler reads
 
   The compiler and the theorems use these same definitions. What they mean is in `Tool.lean`.
 -/

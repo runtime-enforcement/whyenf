@@ -1,16 +1,9 @@
 /-
-  **What the compiler and the tool guarantee** (`Enforces`). If the compiler accepts a policy, then for every log the
-  output of the tool is at any moment a beginning of an infinite trace that satisfies the policy at every time-point.
-  The tool refuses only wrong entries, and stops only at the limits of 64 bits or if a function reports an error.
-  `README.md` says in which order to read this folder, what is trusted outside it, and what is not covered.
-
-  The policies that the theorem covers are those that `Compiles` accepts. Its checks need not be read: if they reject a
-  policy there is no program, and if they accept one the theorem holds for it.
-
-  In the paper (§2.3) an enforcer is sound if its output satisfies the formula at the first time-point, for finite and
-  infinite inputs; here at every time-point, for infinite inputs.
+  **What holds of all runs of the tool** (`Runs`), on any log, for an output `σ'`: what the tool puts out is at any moment a
+  beginning of `σ'`; it refuses only wrong entries, and stops only at the limits of 64 bits or if a function reports an error.
+  Before it, what is assumed of the functions (`Behaves`, `Meaning.Ok`). `RunsEF` uses all this.
 -/
-import trusted.Engine
+import trusted.Ef.Engine
 import Efc.Export
 
 namespace EnfflashVerified
@@ -166,26 +159,6 @@ def Runs (inp : ℕ → Entry) (σ' : Trace (voc M E).toSignature) : Prop :=
     -- a call fails only with an error of a function, or because a number or a size is beyond 64 bits
     ∀ errs why, Reports H errs → turns H c log stops inp n = .error (.failed why) →
       ∃ e, why = some e ∧ (e ∈ errs ∨ e = .integerOverflow ∨ e = .maximumSizeExceeded)
-
-/-- **The compiler and the tool enforce the policy.** -/
-def Enforces : Prop :=
-  ∀ (py : Option String) (fixSince : Bool) (sg : Efc.Sig) (f : Efc.Formula) (c : Efc.Core.Compiled),
-  -- the compiler accepts the policy `f` and gives `c`
-  Efc.Compiles py fixSince sg f c →
-  -- the tool reads from the bytes `c.tables` what `c` says of the numbers in the program
-  (∃ v t, vecOf (bytes c.tables) = .ok v ∧ load.tables v.slice = .ok (some t) ∧ Same t c) ∧
-  -- the functions; Lean's floats with the same bits are equal (`Float` is opaque in Lean)
-  ∀ M : Meaning, M.Ok sg → (∀ a b : Float, a.toBits = b.toBits → a = b) →
-  -- the policy is a closed formula `φ`, over events `E` that include those of the log
-  ∃ E : Finset (String × ℕ), (∀ n k, IsEvent sg n k → (n, k) ∈ E) ∧
-  ∃ φ : UFormula (voc M E), formula M E f = some φ ∧ φ.fv = ∅ ∧
-  -- the numbers by which the engine calls the user's functions
-  ∃ num : Numbers, num.Of c ∧
-  ∀ H : Host, Behaves M H c num →
-  -- every infinite log in which time passes every bound at some entry other than `tick()`
-  ∀ inp : ℕ → Entry, (∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) →
-  -- one trace that satisfies `φ` at every time-point, and that all runs of the tool give
-  ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧ Runs M E H sg c inp σ'
 
 end Named
 

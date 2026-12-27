@@ -10,11 +10,11 @@
   The syntax trees are those of the texts: `#guard` runs the parser on the texts at each build and
   compares its result (the kernel does not check that, the parser being `partial`).
 -/
-import Spec.Algorithm
+import Spec.Tool
 import Spec.Final
 import Efc.Export
 
-namespace EnfflashVerified.Named.PastOnly
+namespace EnfflashVerified.Gen.PastOnly
 open Paper Efc
 
 /-- The text parses to the tree `f`. -/
@@ -23,7 +23,7 @@ def parses (text : String) (f : Formula) : Bool :=
   | .ok g => Sexp.render (F.toSexp g) == Sexp.render (F.toSexp f)
   | .error _ => false
 
-variable {M : Meaning} {E : Finset (String × ℕ)}
+variable {M : Meaning V} {E : Finset (String × ℕ)}
 
 theorem τ_mono (σ : Trace (voc M E).toSignature) (h : σ.length = ⊤) : Monotone σ.toStr.τ :=
   monotone_nat_of_le_succ fun i => by
@@ -89,11 +89,11 @@ theorem f_imp {s} {a b : Formula} {φ : UFormula (voc M E)} (h : formula M E (mk
   exact ⟨φa, φb, ha, hb, fun σ v i => by simp only [UFormula.sat, not_and, not_not]⟩
 
 theorem f_or {s} {a b : Formula} {φ : UFormula (voc M E)} (h : formula M E (mk (.or s [a, b])) = some φ) :
-    ∃ φa φb, formula M E a = some φa ∧ formula M E b = some φb ∧ φ = Named.or φa φb ∧
+    ∃ φa φb, formula M E a = some φa ∧ formula M E b = some φb ∧ φ = Gen.or φa φb ∧
       ∀ σ v i, φ.sat σ v i ↔ (φa.sat σ v i ∨ φb.sat σ v i) := by
   simp only [Efc.mk, formula, form, disj, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
   obtain ⟨φa, ha, φb, hb, rfl⟩ := h
-  exact ⟨φa, φb, ha, hb, rfl, fun σ v i => by simp only [Named.or, UFormula.sat, not_and_or, not_not]⟩
+  exact ⟨φa, φb, ha, hb, rfl, fun σ v i => by simp only [Gen.or, UFormula.sat, not_and_or, not_not]⟩
 
 theorem f_and {s} {a b : Formula} {fs : List Formula} {φ : UFormula (voc M E)}
     (h : formula M E (mk (.and s (a :: b :: fs))) = some φ) :
@@ -427,7 +427,7 @@ theorem f_prev9 {a : Formula} {φ : UFormula (voc M E)} (h : formula M E (mk (.p
   obtain ⟨φa, ha, rfl⟩ := h
   exact ⟨φa, ha, fun σ v i => by simp only [UFormula.sat, mem_icc0]⟩
 
-theorem f_eq {a : Efc.Term String} {d : Dom} {φ : UFormula (voc M E)} (h : formula M E (mk (.eqConst a d)) = some φ) :
+theorem f_eq {a : Efc.Term String} {d : Efc.Dom} {φ : UFormula (voc M E)} (h : formula M E (mk (.eqConst a d)) = some φ) :
     ∃ t d, φ = .eq t d := by
   simp only [Efc.mk, formula, form, Option.some.injEq] at h
   exact ⟨_, _, h.symm⟩
@@ -617,9 +617,9 @@ def Es : Finset (String × ℕ) := {("select",3),("insert",3),("delete",3),("upd
 def El : Finset (String × ℕ) := {("originally_in_subnet",3),("registry__node_added_to_subnet",3),
  ("registry__node_removed_from_subnet",2),("node_added_to_subnet",2),("node_removed_from_subnet",1),("in_subnet",2),("is_proper_tp",0),("relevant_node",2),("log",6),("tp",1),("relevant_log",5),
  ("msg_count",3),("typical_behavior",2),("typical_behaviors",2),("compute",5),("end_test",0),("exceeds",5),("alert_continuous_violations",5)}
-theorem script_exists (M : Meaning) : (formula M Es scriptOrig).isSome ∧ (formula M Es scriptPast).isSome := by
+theorem script_exists (M : Meaning V) : (formula M Es scriptOrig).isSome ∧ (formula M Es scriptPast).isSome := by
   refine ⟨rfl, rfl⟩
-theorem logging_exists (M : Meaning) : (formula M El logOrig).isSome ∧ (formula M El logPast).isSome := by
+theorem logging_exists (M : Meaning V) : (formula M El logOrig).isSome ∧ (formula M El logPast).isSome := by
   refine ⟨rfl, rfl⟩
 
-end EnfflashVerified.Named.PastOnly
+end EnfflashVerified.Gen.PastOnly

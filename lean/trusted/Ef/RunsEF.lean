@@ -4,9 +4,9 @@
   they reject a program, the tool does not run it. The reader, which makes `s` from the text of the file (`ReadEF.lean`),
   is trusted and not part of the statement, like the parsers of policies and signatures.
 -/
-import trusted.Enforces
-import trusted.EF
-import trusted.Algorithm1
+import trusted.Ef.Runs
+import trusted.Ef.EF
+import trusted.Ef.Algorithm1
 import Efc.EfLoad
 
 namespace EnfflashVerified.Named

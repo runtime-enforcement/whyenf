@@ -1,10 +1,10 @@
 /-
-  **The policy, the tool and its run, for any type `V` of values** (`Vals`). These are the definitions of
-  `trusted/Policy.lean`, `trusted/Engine.lean` and `trusted/Enforces.lean`, which are about the values of the compiler
-  (`Efc.EF.Val`), with `V` for them; the functions that read constants and write values come with the `Host`.
+  **The policy, the tool and its run, for any type `V` of values** (`Vals`). `formula` is the formula that a policy
+  stands for. The rest are the definitions of `trusted/Ef/Meaning.lean`, `Engine.lean` and `Runs.lean`, which are about the values
+  of the compiler (`Efc.EF.Val`), with `V` for them; the functions that read constants and write values come with the `Host`.
 -/
 import Spec.Vals
-import trusted.Enforces
+import trusted.Ef.Runs
 import EnfflashCore.Partial
 
 namespace EnfflashVerified.Gen

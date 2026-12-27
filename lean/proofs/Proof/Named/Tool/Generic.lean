@@ -1,6 +1,6 @@
 /-
-  **The compiler and the tool enforce the policy, for any type of values** (`Gen.enforces`; `Final.lean` has the theorem
-  for the values of the compiler, `Enforces` of `trusted/Enforces.lean`): the tool runs
+  **The compiler and the tool enforce the policy, for any type of values** (`Gen.enforces`; `Upto.lean` has it for the
+  first entries of a log, and `Proof/New/Final.lean` gets `Enforces` of `trusted/Spec/Tool.lean` from that): the tool runs
   Algorithm 1 as long as the functions return (`turns_inv`), Algorithm 1 enforces the policy (`endToEnd`), and the tool
   with the real functions differs only once a function goes wrong (`turns_real`). A resumed enforcer is at the same place
   (`resume_ok`), so stopping changes no output, and neither do the notes for `--label` (`turns_same`).

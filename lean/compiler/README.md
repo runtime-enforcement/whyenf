@@ -19,7 +19,7 @@ the table are there too. The old tools' outputs that the tests still use are sto
 
 | Stage | OCaml | Lean | Compared |
 |---|---|---|---|
-| Lexing and parsing formulas | `formula_lexer.mll`, `formula_parser.mly`, `sformula.ml` | `Efc/Lexer.lean`, `Efc/Parser.lean`, `../trusted/Syntax.lean`, `Efc/Syntax.lean` | identical on the 310 formulas that parse; the 22 others fail in both |
+| Lexing and parsing formulas | `formula_lexer.mll`, `formula_parser.mly`, `sformula.ml` | `Efc/Lexer.lean`, `Efc/Parser.lean`, `Efc/Syntax.lean`, `../trusted/Ef/Signature.lean` | identical on the 310 formulas that parse; the 22 others fail in both |
 | Desugaring (`Formula.init`, `ac_simplify`) | `formula.ml`, `MFOTL/MFOTL.ml`, `src/term.ml` | `Efc/Formula.lean` | identical on the 310 |
 | Alpha-conversion (`convert_vars`) | `MFOTL/MFOTL.ml` | `Efc/Convert.lean` | identical on the 310 |
 | Signatures | `other_lexer.mll`, `other_parser.ml`, `sig.ml`, `funcs.ml` | `Efc/Sig.lean` | through typing |

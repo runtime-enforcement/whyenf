@@ -2,7 +2,7 @@
   **What an `.ef` file says**, as the reader (`parse`) gives it. The grammar is that of the paper (Figure 3), with names
   as strings. The reader gives each `_` a variable of its own, whose name no file can have.
 -/
-import trusted.Program
+import trusted.Ef.Program
 
 namespace Efc.EF.Src
 

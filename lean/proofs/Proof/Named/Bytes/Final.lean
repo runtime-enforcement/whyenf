@@ -1,5 +1,5 @@
 /-
-  **The compiler and the engine enforce the policy** for every trace (`enforces_traces`, stated in `Spec/Algorithm.lean`),
+  **The compiler and the engine enforce the policy** for every trace (`enforces_traces`, stated in `Spec/Alg.lean`),
   from the former theorem (`OnLoaded.enforces`), in which the engine does not start from bytes, and `load_encode`.
 -/
 import Proof.Named.Bytes.Tables

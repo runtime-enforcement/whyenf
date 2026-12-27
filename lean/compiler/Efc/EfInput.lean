@@ -1,6 +1,6 @@
 /-
   **A `.ef` file for enfflash** (`--program`): the same five blocks as `compileBytes` (FFI.lean). Not trusted, apart
-  from the reader (`trusted/ReadEF.lean`). The path: `Src.read`, then exactly what `EfLoad.Loads` says:
+  from the reader (`trusted/Ef/ReadEF.lean`). The path: `Src.read`, then exactly what `EfLoad.Loads` says:
   `EfLoad.efLoad` and `Encode.checked (EfLoad.sig s)`.
 
   The Python: the file given with `--func` if any; otherwise the file's `pyinit` body; otherwise, for a file without
@@ -9,7 +9,7 @@
 import Efc.Export
 import Efc.Types
 import Efc.EfLoad
-import trusted.ReadEF
+import trusted.Ef.ReadEF
 
 namespace Efc.EfInput
 open Efc Efc.EF
@@ -90,7 +90,7 @@ def readEvents (s : Src.Source) : List String :=
 
 /-! ### Labels, for `--label`
 
-The reader skips labels (`trusted/ReadEF.lean`). Their text is found here, apart: no theorem uses it. The tokens are
+The reader skips labels (`trusted/Ef/ReadEF.lean`). Their text is found here, apart: no theorem uses it. The tokens are
 the reader's own (`Src.Read.lex` on the text that `Src.Read.cut` leaves); `labelTexts` finds the text of each label
 token, skipping comments and strings as `lex` does. A label belongs to the item after it; an item begins after `;`,
 after the `}` of a declaration, after a label, or at the start. The rules found so, section by section, must be those

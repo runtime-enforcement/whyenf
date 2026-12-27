@@ -13,4 +13,4 @@ root = "Main"
 [[lean_lib]]
 name = "TrustedSyntax"
 srcDir = ".."
-roots = ["trusted.Syntax", "trusted.Program", "trusted.Source", "trusted.ReadEF", "trusted.Spec.Policy"]
+roots = ["trusted.Ef.Signature", "trusted.Ef.Program", "trusted.Ef.Source", "trusted.Ef.ReadEF", "trusted.Spec.Policy"]

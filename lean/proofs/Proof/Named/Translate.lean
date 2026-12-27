@@ -1,6 +1,6 @@
 /-
-  **The two translations of a formula are related** (`formula_rf`): by names (`Named.formula`,
-  `trusted/Enforces.lean`) and by numbers (`formula`, `Spec/Formula.lean`), for a numbering that gives
+  **The two translations of a formula are related** (`formula_rf`): by names (`Gen.formula`,
+  `Spec/Tool.lean`) and by numbers (`formula`, `Spec/Formula.lean`), for a numbering that gives
   the names in the formula their meaning (`NumOk`).
 -/
 import Proof.Named.Rename

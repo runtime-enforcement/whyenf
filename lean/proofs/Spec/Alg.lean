@@ -3,12 +3,13 @@
   signature, whether or not it is the trace of a log, Algorithm 1 of the paper (`Paper/Algorithm1.lean`) with the engine's
   `react` as `μ` and `act` as `ν` outputs only prefixes of infinite traces that satisfy the policy at every time-point.
 
-  `Enforces` (`../../trusted/Enforces.lean`), which is the theorem to read, is about the tool and its log. This one
-  is proved too (`Gen.enforces_traces`, `Proof/Named/Bytes/Final.lean`). It says more
+  The theorems to read (`../../trusted/Spec/Tool.lean`) are about the tool and its log. This one is a step on the way,
+  proved (`Gen.enforces_traces`, `Proof/Named/Bytes/Final.lean`). It says more
   in one respect: `tp` and `ts` are events of the input as the others, with any arguments. It says nothing of an engine that
   stops (`s ≠ .stopped →`), and the loop around the engine is written by hand here.
 -/
-import Spec.Algorithm
+import trusted.Ef.RunsEF
+import Spec.Loaded
 import Spec.Tool
 import Paper.Algorithm1
 

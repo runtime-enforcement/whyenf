@@ -1,6 +1,6 @@
 /-
   **Hosts whose calls all return.** `Ideal.Behaves` and `Ideal.Enforces` are `Behaves` and `Enforces` as they
-  were in `trusted/Enforces.lean` until its `Behaves` allowed calls that do not return. They say less than those of `OnLoaded`. The proof still goes through them: `enforces_of` (`Proof/Named/Enforces.lean`) proves
+  were in `trusted/` until its `Behaves` allowed calls that do not return. They say less than those of `OnLoaded`. The proof still goes through them: `enforces_of` (`Proof/Named/Enforces.lean`) proves
   `Ideal.Enforces`, and `enforces_of_ideal` (`Proof/Named/RealHost.lean`) gives `Enforces` from it.
 -/
 import Spec.OnLoaded

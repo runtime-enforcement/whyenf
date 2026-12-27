@@ -1571,7 +1571,7 @@ def programComplexity (pg : Program) : Cx :=
 def tyStr : Ty → String | .int => "int" | .str => "str" | .float => "float"
 
 /-- What the `.ef` format cannot write, marked in the text with the reason between two NUL characters;
-    `Program.toString` refuses a text with a mark. The reader (`trusted/ReadEF.lean`) has no escapes. -/
+    `Program.toString` refuses a text with a mark. The reader (`trusted/Ef/ReadEF.lean`) has no escapes. -/
 def unprintable (why : String) : String := s!"\u0000{why}\u0000"
 
 /-- Whether a line of `s` would open a Python body for the reader (`Src.Read.cut`), or `s` has a NUL. -/

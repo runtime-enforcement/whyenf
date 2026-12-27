@@ -1,28 +1,24 @@
 /-
-  **Is the trusted part complete?** (`lean/check-trusted.sh` runs this file.) It follows the definitions that
-  the statements `Enforces` and `RunsEF` depend on, and fails if one of them is not in
-  * `trusted/`,
-  * the engine that Aeneas translates (`EnfflashCore/Extracted/Types.lean`, `Funs.lean`),
-  * the compiler, which is entered only through `Efc.Compiles` for policies and `Efc.EfLoad.Loads` for `.ef` programs,
-    or
-  * the libraries of Lean, Mathlib and Aeneas.
-  It also fails if a definition in `trusted/` is not used by the statements, if `enforces` does not prove
-  `Enforces` or `runsEF` does not prove `RunsEF`, or if a proof uses other axioms than the three of Lean. The last two
-  are also checked of a third theorem, `enforces_traces` (`EnforcesTraces`, `Spec/Algorithm.lean`). Proofs inside
-  definitions are not followed: Lean checks them, and they do not change what a definition says.
-  `trusted/ReadEF.lean`, the reader of `.ef` files, is trusted but in no statement: of it, only the imports are checked.
-
-  `trusted/Spec/` is a **draft**: a new text for policies, `Policy.lean`, `Values.lean` and `Tool.lean`, with the theorems `Enforces` and
-  `KeepsRunning` (in `EnfflashVerified`, not in `EnfflashVerified.Named` as those above). The same is checked of it, apart
-  from the above: the compiler is entered only through `Efc.Pol.CompilesTo`, and `New.enforces` and `New.keepsRunning` must
-  prove the two statements. Its definitions that no statement uses are listed (the parser needs some of them). A definition
-  in the rest of `trusted/` may also be used by these two statements alone; such definitions are listed.
+  **Is the trusted part complete?** (`lean/check-trusted.sh` runs this file.) It follows the definitions that the statements
+  `Enforces` and `KeepsRunning` (`trusted/Spec/`, for policies) and `RunsEF` (`trusted/Ef/`, for `.ef` programs) depend on. It
+  fails if
+  1. a statement uses a definition that is not in
+     * `trusted/`,
+     * the engine that Aeneas translates (`EnfflashCore/Extracted/Types.lean`, `Funs.lean`),
+     * the compiler, which each statement enters only through the name given in `goals`, or
+     * the libraries of Lean, Mathlib and Aeneas;
+  2. a theorem of `goals` does not prove its statement, or uses other axioms than the three of Lean; the axioms of the
+     theorems in `more`, whose statements are not in `trusted/`, are checked too;
+  3. a definition in `trusted/` is used by no statement, except the abbreviations in `forWriting`;
+  4. the text for policies uses one of `trusted/Ef/`, or `RunsEF` uses `Policy.lean` or `Tool.lean` of `trusted/Spec/`;
+  5. `trusted/Spec/` names something of the translated engine that is not in `imported`.
+  Proofs inside definitions are not followed: Lean checks them, and they do not change what a definition says.
+  `trusted/Ef/ReadEF.lean`, the reader of `.ef` files, is trusted but in no statement: of it, only the imports are checked.
 -/
-import Proof.Named.Tool.Final
-import Proof.Named.Tool.Traces
-import Proof.Named.EfFinal
-import trusted.ReadEF
 import Proof.New.Final
+import Proof.New.EfFeed
+import Proof.Named.EfFinal
+import trusted.Ef.ReadEF
 
 open Lean Elab Command
 
@@ -32,7 +28,30 @@ namespace CheckTrusted
 def ours : List Name := [`trusted, `Efc, `EnfflashCore, `Paper, `Spec, `Proof]
 def libraries : List Name := [`Init, `Std, `Lean, `Batteries, `Mathlib, `Aeneas, `AeneasMeta]
 def engine : List Name := [`EnfflashCore.Extracted.Types, `EnfflashCore.Extracted.Funs]
-def compiler : List Name := [``Efc.Compiles, ``Efc.EfLoad.Loads, ``Efc.Pol.CompilesTo]
+
+/-- The statements about the tool, their proofs, and the only name of the compiler that each may use. -/
+def goals : List (Name × Name × Name) :=
+  [(``EnfflashVerified.Enforces, ``EnfflashVerified.New.enforces, ``Efc.Pol.CompilesTo),
+   (``EnfflashVerified.KeepsRunning, ``EnfflashVerified.New.keepsRunning, ``Efc.Pol.CompilesTo),
+   (``EnfflashVerified.Named.RunsEF, ``EnfflashVerified.Named.EfProof.runsEF, ``Efc.EfLoad.Loads)]
+
+/-- What is proved of `Tool.feed` on `.ef` programs: not in `trusted/`, so only the axioms are checked. -/
+def more : List Name := [``EnfflashVerified.New.ef_output, ``EnfflashVerified.New.ef_keepsRunning]
+
+/-- What `trusted/Spec/` names of the translated engine: the tool, and its rows (`value.Value` abbreviates `Value` of
+    `Spec/Values.lean`; `coll.Tuple` is the type of the instance for rows). -/
+def imported : List Name :=
+  [``enfflash_core.tool.Tool, ``enfflash_core.tool.Tool.start, ``enfflash_core.tool.Tool.feed, ``enfflash_core.tool.Tool.save,
+   ``enfflash_core.tool.Tool.restore, ``enfflash_core.value.Row, ``enfflash_core.value.Row.Insts.Enfflash_coreCollTupleValue,
+   ``enfflash_core.value.Value, ``enfflash_core.coll.Tuple]
+
+/-- Abbreviations of `Spec/Policy.lean` for writing a policy: in no statement. -/
+def forWriting : List Name :=
+  [``EnfflashVerified.MFOTL.bot, ``EnfflashVerified.MFOTL.or, ``EnfflashVerified.MFOTL.imp, ``EnfflashVerified.MFOTL.iff,
+   ``EnfflashVerified.MFOTL.all, ``EnfflashVerified.MFOTL.once, ``EnfflashVerified.MFOTL.historically,
+   ``EnfflashVerified.MFOTL.eventually, ``EnfflashVerified.MFOTL.always, ``EnfflashVerified.MFOTL.release,
+   ``EnfflashVerified.MFOTL.trigger, ``EnfflashVerified.MFOTL.holds, ``EnfflashVerified.MFOTL.assign,
+   ``EnfflashVerified.minutes, ``EnfflashVerified.hours, ``EnfflashVerified.days, ``EnfflashVerified.months, ``EnfflashVerified.years]
 
 def moduleOf (env : Environment) (n : Name) : Name :=
   match env.getModuleIdxFor? n with
@@ -40,12 +59,13 @@ def moduleOf (env : Environment) (n : Name) : Name :=
   | none => .anonymous
 
 /-- Trusted, but in no statement. -/
-def reader : Name := `trusted.ReadEF
+def reader : Name := `trusted.Ef.ReadEF
 
 def isTrusted (m : Name) : Bool := m.getRoot == `trusted
 
-/-- The new text, a draft. -/
-def isDraft (m : Name) : Bool := (`trusted.Spec).isPrefixOf m
+/-- The modules that a statement must not use: the two texts are apart. -/
+def foreign (goal m : Name) : Bool :=
+  if goal == ``EnfflashVerified.Named.RunsEF then [`trusted.Spec.Policy, `trusted.Spec.Tool].contains m else (`trusted.Ef).isPrefixOf m
 
 /-- What the definition `n` mentions. -/
 def uses (ci : ConstantInfo) : List Name :=
@@ -56,25 +76,26 @@ structure Found where
   seen : NameSet := {}
   bad : List (Name × Name × String) := []
 
-partial def follow (env : Environment) (todo : List (Name × Name)) (s : Found) : Found :=
+/-- Follow the definitions in `todo` (each with the one that uses it), into the compiler only up to `entry`. -/
+partial def follow (env : Environment) (entry : Name) (todo : List (Name × Name)) (s : Found) : Found :=
   match todo with
   | [] => s
   | (n, from') :: rest =>
-    if s.seen.contains n then follow env rest s else
+    if s.seen.contains n then follow env entry rest s else
     let s := { s with seen := s.seen.insert n }
     match env.find? n with
-    | none => follow env rest { s with bad := (n, from', "unknown") :: s.bad }
-    | some (.thmInfo _) => follow env rest s
+    | none => follow env entry rest { s with bad := (n, from', "unknown") :: s.bad }
+    | some (.thmInfo _) => follow env entry rest s
     | some ci =>
       let m := moduleOf env n
-      if compiler.contains n then follow env rest s
+      if n == entry then follow env entry rest s
       else if isTrusted m || engine.contains m then
         let s := match ci with
           | .axiomInfo _ => { s with bad := (n, from', "an axiom") :: s.bad }
           | _ => s
-        follow env ((uses ci).map (·, n) ++ rest) s
-      else if libraries.contains m.getRoot then follow env rest s
-      else follow env rest { s with bad := (n, from', s!"in {m}") :: s.bad }
+        follow env entry ((uses ci).map (·, n) ++ rest) s
+      else if libraries.contains m.getRoot then follow env entry rest s
+      else follow env entry rest { s with bad := (n, from', s!"in {m}") :: s.bad }
 
 /-- The declarations that a person wrote, among those of a module. -/
 def written (env : Environment) (n : Name) (ci : ConstantInfo) : Bool :=
@@ -98,91 +119,66 @@ def withEquations (s : NameSet) : CoreM NameSet := do
 
 run_cmd liftCoreM do
   let env ← getEnv
-  let goal := ``EnfflashVerified.Named.Enforces
-  let proof := ``EnfflashVerified.Named.enforces
-  let s := follow env [(goal, .anonymous), (``EnfflashVerified.Named.RunsEF, .anonymous)] {}
   let mut failed := false
-  for (n, f, why) in s.bad do
-    failed := true
-    logError m!"{n} ({why}) is not in the trusted part, and {f} uses it"
-  -- the draft: what its two statements use, apart from the statements above, which must not use it
-  let drafts := [``EnfflashVerified.Enforces, ``EnfflashVerified.KeepsRunning]
-  let d := follow env (drafts.map (·, .anonymous)) {}
-  for (n, f, why) in d.bad do
-    failed := true
-    logError m!"{n} ({why}) is not in the trusted part, and {f} (draft) uses it"
-  for n in s.seen.toList do
-    if isDraft (moduleOf env n) then failed := true; logError m!"{n} is of the draft, and Enforces or RunsEF uses it"
-  let draftUsed ← withEquations d.seen
-  let mut draftFiles : Std.HashMap Name (Nat × List Name) := {}
-  -- what is in trusted/ and not needed
-  let used ← withEquations s.seen
-  let forPolicies ← withEquations (follow env [(goal, .anonymous)] {}).seen
-  let forEF ← withEquations (follow env [(``EnfflashVerified.Named.RunsEF, .anonymous)] {}).seen
-  -- for each file: its definitions, those that `Enforces` uses, and those that `RunsEF` uses
-  let mut files : Std.HashMap Name (Nat × Nat × Nat) := {}
+  let mut perGoal : List (Name × NameSet) := []
+  let mut lines : List String := []
+  for (goal, proof, entry) in goals do
+    -- 1. what the statement uses
+    let s := follow env entry [(goal, .anonymous)] {}
+    for (n, f, why) in s.bad do
+      failed := true
+      logError m!"{n} ({why}) is not in the trusted part, and {f} uses it, for {goal}"
+    -- 4. the two texts are apart
+    for n in s.seen.toList do
+      if foreign goal (moduleOf env n) then failed := true; logError m!"{goal} uses {n} of {moduleOf env n}"
+    unless s.seen.contains entry do failed := true; logError m!"{goal} does not use {entry}"
+    -- 2. its proof
+    let some ci := env.find? proof | throwError "{proof} is missing"
+    unless ci.isTheorem && ci.type == .const goal [] do failed := true; logError m!"{proof} does not prove {goal}"
+    let ax ← collectAxioms proof
+    lines := lines ++ [s!"{goal}: proved by {proof}, axioms {ax.toList}, enters the compiler at {entry}"]
+    perGoal := perGoal ++ [(goal, ← withEquations s.seen)]
+  for proof in goals.map (·.2.1) ++ more do
+    for a in ← collectAxioms proof do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains a do failed := true; logError m!"{proof} uses the axiom {a}"
+  for proof in more do lines := lines ++ [s!"{proof}: axioms {(← collectAxioms proof).toList}, statement not in trusted/"]
+  -- 3. for each file: its definitions, and how many of them each statement uses
+  let mut files : Std.HashMap Name (Nat × List Nat) := {}
   let mut inReader := 0
-  let mut onlyDraft : List Name := []
   for (n, ci) in env.constants.map₁.toList do
     let m := moduleOf env n
     if isTrusted m && written env n ci then
       if let some r ← findDeclarationRanges? n then
         -- what `deriving` makes is an instance, or a function of one
         if (← Meta.MetaM.run' (Meta.isInstance n)) || (← Meta.MetaM.run' (Meta.isInstance n.getPrefix)) then continue
-        if m == reader then inReader := inReader + 1
-        else if isDraft m then
-          let (k, l) := draftFiles.getD m (0, [])
-          draftFiles := draftFiles.insert m (if draftUsed.contains n then (k + 1, l) else (k, n :: l))
-        else if used.contains n then
-          let (k, a, b) := files.getD m (0, 0, 0)
-          files := files.insert m (k + 1, a + (if forPolicies.contains n then 1 else 0), b + (if forEF.contains n then 1 else 0))
-        else if draftUsed.contains n then onlyDraft := n :: onlyDraft
-        else
-          failed := true; logError m!"{n} ({m}, line {r.range.pos.line}) is in trusted/, but the statement does not use it"
-  let mut axs : List (Name × List Name) := []
-  for (proof, goal) in [(proof, goal), (``EnfflashVerified.Named.EfProof.runsEF, ``EnfflashVerified.Named.RunsEF),
-      (``EnfflashVerified.Named.enforces_traces, ``EnfflashVerified.Named.EnforcesTraces),
-      (``EnfflashVerified.New.enforces, ``EnfflashVerified.Enforces),
-      (``EnfflashVerified.New.keepsRunning, ``EnfflashVerified.KeepsRunning)] do
-    let some ci := env.find? proof | throwError "{proof} is missing"
-    unless ci.isTheorem && ci.type == .const goal [] do failed := true; logError m!"{proof} does not prove {goal}"
-    let ax ← collectAxioms proof
-    for a in ax do
-      unless [``propext, ``Classical.choice, ``Quot.sound].contains a do failed := true; logError m!"{proof} uses the axiom {a}"
-    axs := axs ++ [(proof, ax.toList)]
-  let mut direct : NameSet := {}
-  for n in s.seen.toList do
-    if isTrusted (moduleOf env n) then
-      if let some c := env.find? n then
-        unless c.isTheorem do for u in uses c do
-          if engine.contains (moduleOf env u) && (env.find? u).any (written env u) then direct := direct.insert u
-  let all := s.seen.toList.filter fun n => engine.contains (moduleOf env n) && (env.find? n).any (written env n)
+        if m == reader then inReader := inReader + 1; continue
+        let us := perGoal.map fun (_, s) => if s.contains n then 1 else 0
+        let (k, l) := files.getD m (0, us.map fun _ => 0)
+        files := files.insert m (k + 1, List.zipWith (· + ·) l us)
+        if us.all (· == 0) != forWriting.contains n then
+          failed := true
+          logError m!"{n} ({m}, line {r.range.pos.line}) {if us.all (· == 0) then "is in trusted/, but no statement uses it"
+            else "is used by a statement: it need not be in the list forWriting"}"
+  -- 5. what the texts name of the translated engine
+  let named (p : Name) (s : NameSet) : NameSet := s.toList.foldl (init := {}) fun r n => match env.find? n with
+    | some c => if p.isPrefixOf (moduleOf env n) && !c.isTheorem then (uses c).foldl (init := r) fun r u =>
+        if engine.contains (moduleOf env u) && (env.find? u).any (written env u) then r.insert u else r else r
+    | none => r
+  for (goal, s) in perGoal do
+    unless goal == ``EnfflashVerified.Named.RunsEF do for u in (named `trusted.Spec s).toList do
+      unless imported.contains u do failed := true; logError m!"{goal} names {u} of the translated engine, which is not in the list imported"
   let some i := env.getModuleIdx? reader | throwError "{reader} is missing"
   for d in env.header.moduleData[i.toNat]!.imports do
     unless isTrusted d.module || libraries.contains d.module.getRoot do
       failed := true; logError m!"{reader} imports {d.module}"
-  IO.println "In trusted/, all used by a statement (how many Enforces and RunsEF use):"
-  for (m, k, a, b) in files.toList do IO.println s!"  {m}: {k} definitions ({a}, {b})"
+  for l in lines do IO.println l
+  IO.println s!"In trusted/ (how many definitions, and how many each of {goals.map (·.1)} uses):"
+  for (m, k, l) in files.toList.mergeSort (fun a b => a.1.toString ≤ b.1.toString) do IO.println s!"  {m}: {k} {l}"
   IO.println s!"  {reader}: {inReader} definitions, trusted but in no statement: the reader of .ef files"
-  IO.println "The draft, in trusted/Spec/ (for its theorems Enforces and KeepsRunning):"
-  for (m, k, l) in draftFiles.toList do
-    IO.println s!"  {m}: {k} definitions used{if l.isEmpty then "" else s!"; not used by the two statements: {l}"}"
-  let mut others : Std.HashMap Name (List Name) := {}
-  for n in d.seen.toList do
-    let m := moduleOf env n
-    if isTrusted m && !isDraft m && (env.find? n).any (written env n) then others := others.insert m (n :: others.getD m [])
-  for (m, l) in others.toList do
-    IO.println s!"  it also uses of {m}: {if l.length ≤ 5 then toString l else s!"{l.length} definitions"}"
-  IO.println s!"  of these, only the draft uses: {onlyDraft}"
-  let named := (d.seen.toList.filter fun n => isDraft (moduleOf env n)).flatMap fun n =>
-    ((env.find? n).map uses).getD [] |>.filter fun u =>
-      (engine.contains (moduleOf env u) || compiler.contains u) && (env.find? u).any (written env u)
-  IO.println s!"  outside trusted/ it names: {named.eraseDups}"
-  IO.println "Outside trusted/:"
-  for n in s.seen.toList do if compiler.contains n then IO.println s!"  {n} ({moduleOf env n}), not followed further"
-  IO.println s!"  the translated engine: {all.length} definitions; trusted/ names these {direct.toList.length}:"
-  for n in direct.toList do IO.println s!"    {n}"
-  for (p, ax) in axs do IO.println s!"axioms of {p}: {ax}"
-  IO.println (if failed then "FAILED" else "The trusted part is complete.")
+  for (goal, s) in perGoal do
+    let all := s.toList.filter fun n => engine.contains (moduleOf env n) && (env.find? n).any (written env n)
+    IO.println s!"{goal} reaches {all.length} definitions of the translated engine; it names these {(named `trusted s).toList.length}:"
+    IO.println s!"  {(named `trusted s).toList}"
+  if failed then logError "FAILED" else IO.println "The trusted part is complete."
 
 end CheckTrusted

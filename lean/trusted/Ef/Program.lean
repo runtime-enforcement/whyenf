@@ -2,7 +2,7 @@
   **What the compiler gives the tool** (`Core.Compiled`): the program as bytes, and what its numbers stand for.
   Relations, functions, tests and operators are numbers in the program.
 -/
-import trusted.Syntax
+import trusted.Ef.Signature
 
 namespace Efc
 
@@ -18,15 +18,6 @@ inductive Cmp | eq | neq | lt | le | gt | ge deriving BEq
 /-- The aggregation operators of the engine. -/
 inductive AggOp | sum | avg | med | cnt | min | max | std
   deriving DecidableEq
-
-/-- The operator of an aggregation of the formulas. -/
-def aggOpOf : Efc.AggOp → AggOp
-  | .sum => .sum | .avg => .avg | .med => .med | .cnt => .cnt
-  | .min | .assign => .min | .max => .max | .std => .std
-
-/-- The value of a constant. -/
-def domToEf : Dom → Val
-  | .int i => .int i | .str s => .str s | .float f => .float f
 
 end EF
 

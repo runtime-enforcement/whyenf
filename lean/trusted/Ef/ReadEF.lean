@@ -4,7 +4,7 @@
   `sfun ` or `tfun ` and ends with `{` opens a body, which ends at the next line that is `}` alone. The theorem does not use them.
   Labels, `sync;`, `incremental T` and `// comments` do not change the program.
 -/
-import trusted.Source
+import trusted.Ef.Source
 
 namespace Efc.EF.Src
 

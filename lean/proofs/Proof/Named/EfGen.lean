@@ -1,6 +1,6 @@
 /-
   **The tool runs `.ef` programs as Algorithms 1 and 2 say, for any type of values** (`runsEF_gen`, `runsEF_more`; the statement of
-  `trusted/RunsEF.lean` follows in `EfFinal.lean`, that for the Rust library in `Proof/New/EfFeed.lean`): the tool runs Algorithm 1
+  `trusted/Ef/RunsEF.lean` follows in `EfFinal.lean`, that for the Rust library in `Proof/New/EfFeed.lean`): the tool runs Algorithm 1
   with the program by numbers (`runs_of`, as for policies), which never fails (`readback_never_fails`) and gives the same trace as
   the program by names (`run_ef`).
 -/

@@ -1,8 +1,8 @@
 /-
-  **The former statement** (`OnLoaded.Enforces`), until 25 Dec 2026 `Enforces` in `trusted/Enforces.lean`: the engine
+  **The former statement** (`OnLoaded.Enforces`), until 25 Dec 2026 `Enforces` in `trusted/`: the engine
   starts from the compiler's program itself (`Core.Loaded`), copied by hand-written code, and not from its bytes.
   The definitions are those of commit b23dcac7, word for word, except that `Numbers.Of` says one thing more. They
-  have their old names, in the namespace `OnLoaded`; the present ones are in `trusted/`.
+  have their old names, in the namespace `OnLoaded`; the present ones are in `Tool.lean`.
 -/
 import Spec.Alg
 import Spec.Loaded

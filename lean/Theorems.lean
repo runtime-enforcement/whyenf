@@ -1,110 +1,79 @@
 /-
   **The main theorems, in one file.** Open the root folder of the repository in VS Code and start here.
 
-  * `Theorems.enforces` (in the namespace `EnfflashVerified.Named`) is **the end-to-end guarantee**. If the compiler
-    accepts a policy, then for every log the output of the tool is at any moment a beginning of an infinite trace that
-    satisfies the policy at every time-point. It is about the tool as it runs: the compiler in Lean (`lean/compiler`),
-    the engine in Rust as Aeneas translates it (`lean/engine/EnfflashCore/Extracted`), and the loop of the tool
-    (`lean/trusted/Engine.lean`).
-  * `Theorems.enforces_texts` is the same, starting from the texts of the policy and the signature.
-  * `Theorems.enforces_traces` is about the engine inside Algorithm 1 of the paper, for every infinite trace of
-    events.
-  * `Theorems.runs_ef` is about `.ef` programs (`--program`): for every log, the tool gives the output of Algorithm 1
-    with `μ` and `ν` as Algorithm 2 defines them for the program.
+  * For policies: `enforces` (what the tool puts out satisfies the policy) and `keeps_running` (the tool does not stop without
+    a reason). They are about the compiler in Lean (`lean/compiler`) and the tool in Rust (`enfflash/core/src/tool.rs`), as
+    Aeneas translates it (`lean/engine/EnfflashCore/Extracted`).
+  * For `.ef` programs (`--program`): `runs_ef`. For every log, the tool gives the output of Algorithm 1 of the paper with `μ`
+    and `ν` as Algorithm 2 defines them for the program. Its run of the tool is written by hand (`lean/trusted/Ef/Engine.lean`).
   * The paper's results come last: Theorems 4.1, 4.3 and A.2, Lemmas 4.2 and A.1. They are about **the paper's
     algorithms** (`lean/paper/Paper`), not about the tool.
 
-  Each statement is written out in full here, and each proof is the existing theorem. The definitions used by the
-  first four are in `lean/trusted` (`README.md` there says in which order to read them); those of the paper's
-  results are in `lean/paper/Paper`, with their statements in `Paper/Claims.lean`.
+  Each statement is written out in full here, and each proof is the existing theorem, so Lean checks that both are the same. The
+  definitions used by the first three are in `lean/trusted` (`README.md` there says what to read, and in which order); those of
+  the paper's results are in `lean/paper/Paper`, with their statements in `Paper/Claims.lean`.
   The `#print axioms` lines at the end must show only `propext`, `Classical.choice` and `Quot.sound`.
 -/
-import Proof.Main
+import Proof.New.Final
+import Proof.Named.EfFinal
 import Paper.Proof.Main
 import Paper.Proof.LetNormal
 import Paper.Proof.Guards
 import Paper.Proof.TypeSystem
 
-namespace EnfflashVerified.Named.Theorems
-open Paper Aeneas Aeneas.Std enfflash_core
+namespace Theorems
 
-/-! ## The tool -/
+/-! ## Policies -/
 
-/-- **The compiler and the tool enforce the policy** (the end-to-end guarantee; `Enforces`,
-    `lean/trusted/Enforces.lean`). -/
+section
+open EnfflashVerified Aeneas Aeneas.Std
+
+/-- **1. The output of the tool satisfies the policy** (`Enforces`, `lean/trusted/Spec/Tool.lean`): for any
+    policy that the compiler accepts, any functions as `Funs.Give` says and any log in which time passes every bound
+    (`Setting`). -/
 theorem enforces :
-  ∀ (py : Option String) (fixSince : Bool) (sg : Efc.Sig) (f : Efc.Formula) (c : Efc.Core.Compiled),
-  -- the compiler accepts the policy `f` and gives `c`
-  Efc.Compiles py fixSince sg f c →
-  -- the tool reads from the bytes `c.tables` what `c` says of the numbers in the program
-  (∃ v t, vecOf (bytes c.tables) = .ok v ∧ load.tables v.slice = .ok (some t) ∧ Same t c) ∧
-  -- the functions; Lean's floats with the same bits are equal (`Float` is opaque in Lean)
-  ∀ M : Meaning, M.Ok sg → (∀ a b : Float, a.toBits = b.toBits → a = b) →
-  -- the policy is a closed formula `φ`, over events `E` that include those of the log
-  ∃ E : Finset (String × ℕ), (∀ n k, IsEvent sg n k → (n, k) ∈ E) ∧
-  ∃ φ : UFormula (voc M E), formula M E f = some φ ∧ φ.fv = ∅ ∧
-  -- the numbers by which the engine calls the user's functions
-  ∃ num : Numbers, num.Of c ∧
-  ∀ H : Host, Behaves M H c num →
-  -- every infinite log in which time passes every bound at some entry other than `tick()`
-  ∀ inp : ℕ → Entry, (∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) →
-  -- one trace that satisfies `φ` at every time-point, and that all runs of the tool give
-  ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧ Runs M E H sg c inp σ' :=
-  EnfflashVerified.Named.enforces
+  ∀ py fixSince sg φ P M (F : Type) (I : Funs F) (funs : F) log, Setting py fixSince sg φ P M I funs log →
+  φ.fv = ∅ ∧ ∃ σ : Trace, (∀ v i, φ.sat M σ v i) ∧
+  ∀ label stops n t out, run I funs sg P label stops log n = .ok (some (t, out)) →
+    (∀ i p, out[i]? = some p → σ.τ i = p.time ∧ σ.D i = p.events) ∧
+    -- the tool causes and suppresses only what the signature allows
+    (∀ p ∈ out, (∀ e ∈ p.cause, ∃ d ∈ sg.events, str d.event = e.1 ∧ d.arity = e.2.val.length ∧ d.causable) ∧
+      ∀ e ∈ p.suppress, ∃ d ∈ sg.events, str d.event = e.1 ∧ d.arity = e.2.val.length ∧ d.suppressable) ∧
+    -- it inserts at most one time-point for each time unit
+    (out.filter (·.inserted)).Pairwise (·.time < ·.time) ∧
+    -- it has refused every entry in which an event of the signature has a wrong number of arguments
+    ∀ m < n, ∀ e ∈ (log m).events.val, (∃ d ∈ sg.events, str d.event = e.1) → sg.has e :=
+  New.enforces
 
-/-- **From the texts of the policy and the signature** (`CompilesTexts`, `Proof/Named/Tool/Texts.lean`: the texts
-    parse as `sg` and `f`, and the compiler accepts `f`). The conclusion is that of `enforces`. That the parsers read
-    the texts as their author means them is trusted. -/
-theorem enforces_texts (text sig : String) (py : Option String) (fixSince : Bool) (sg : Efc.Sig) (f : Efc.Formula)
-    (c : Efc.Core.Compiled) (h : CompilesTexts text sig py fixSince sg f c) :
-  -- the tool reads from the bytes `c.tables` what `c` says of the numbers in the program
-  (∃ v t, vecOf (bytes c.tables) = .ok v ∧ load.tables v.slice = .ok (some t) ∧ Same t c) ∧
-  -- the functions; Lean's floats with the same bits are equal (`Float` is opaque in Lean)
-  ∀ M : Meaning, M.Ok sg → (∀ a b : Float, a.toBits = b.toBits → a = b) →
-  -- the policy is a closed formula `φ`, over events `E` that include those of the log
-  ∃ E : Finset (String × ℕ), (∀ n k, IsEvent sg n k → (n, k) ∈ E) ∧
-  ∃ φ : UFormula (voc M E), formula M E f = some φ ∧ φ.fv = ∅ ∧
-  -- the numbers by which the engine calls the user's functions
-  ∃ num : Numbers, num.Of c ∧
-  ∀ H : Host, Behaves M H c num →
-  -- every infinite log in which time passes every bound at some entry other than `tick()`
-  ∀ inp : ℕ → Entry, (∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) →
-  -- one trace that satisfies `φ` at every time-point, and that all runs of the tool give
-  ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧ Runs M E H sg c inp σ' :=
-  EnfflashVerified.Named.enforces_texts text sig py fixSince sg f c h
+/-- **2. The tool does not stop without a reason** (`KeepsRunning`, `lean/trusted/Spec/Tool.lean`). -/
+theorem keeps_running :
+  ∀ py fixSince sg φ P M (F : Type) (I : Funs F) (funs : F) log, Setting py fixSince sg φ P M I funs log → ∀ label stops,
+  let run := run I funs sg P label stops log
+  -- it starts
+  (∃ s, run 0 = .ok (some s)) ∧
+  -- after `n` entries it takes the next one, unless …
+  ∀ n t out, run n = .ok (some (t, out)) → (∃ s, run (n + 1) = .ok (some s)) ∨
+    -- … it refuses the entry, which has an event that the signature does not declare with this number of arguments,
+    (run (n + 1) = .ok none ∧ ∃ e ∈ (log n).events.val, ¬ sg.has e) ∨
+    -- it stops (not while it is started again) with an error that some function gives for some arguments,
+    ((∃ t', restart P label (stops n) t = .ok t') ∧ ∃ e, run (n + 1) = .fail e ∧
+      ((∃ f args, I.call funs f args = .fail e) ∨ ∃ op m rows, I.aggregate funs op m rows = .fail e)) ∨
+    -- a time or the number of time-points is beyond 63 bits,
+    2 ^ 63 ≤ timeAt log n + n + 1 ∨
+    -- or a number or a size is too large for the machine
+    run (n + 1) = .fail .integerOverflow ∨ run (n + 1) = .fail .maximumSizeExceeded :=
+  New.keepsRunning
 
-/-- **The compiler and the engine enforce the policy, for every trace** (`EnforcesTraces`,
-    `lean/proofs/Spec/Algorithm.lean`): Algorithm 1 of the paper with the engine's `react` as `μ` and `act` as `ν`. -/
-theorem enforces_traces :
-  ∀ (py : Option String) (fixSince : Bool) (sg : Efc.Sig) (f : Efc.Formula) (c : Efc.Core.Compiled),
-  -- the compiler accepts the policy `f` and gives `c`
-  Efc.Compiles py fixSince sg f c →
-  -- the tool reads from the bytes `c.tables` what `c` says of the numbers in the program
-  (∃ v t, vecOf (bytes c.tables) = .ok v ∧ load.tables v.slice = .ok (some t) ∧ Same t c) ∧
-  -- the functions; Lean's floats with the same bits are equal (`Float` is opaque in Lean)
-  ∀ M : Meaning, M.Ok sg → (∀ a b : Float, a.toBits = b.toBits → a = b) →
-  -- the policy is a closed formula `φ`, over events `E` that include the signature's
-  ∃ E : Finset (String × ℕ), (∀ n p, sg.find? n = some (.pred p) → (n, p.arity) ∈ E) ∧
-  ∃ φ : UFormula (voc M E), formula M E f = some φ ∧ φ.fv = ∅ ∧
-  -- the numbers by which the engine calls the user's functions
-  ∃ num : Numbers, num.Of c ∧
-  ∀ H : Host, Behaves M H c num →
-  ∀ ord : ℕ → DB (voc M E).toSignature → List (Paper.Event (voc M E).toSignature),
-    (∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D) →
-  -- every infinite input trace of events that the signature declares, with that number of arguments
-  ∀ ρ : Trace (voc M E).toSignature, ρ.length = ⊤ →
-    (∀ i, ∀ ev ∈ ρ.D i, ∃ p, sg.find? ev.e.1.1 = some (.pred p) ∧ p.arity = ev.e.1.2) →
-  -- Algorithm 1, as long as the engine's calls return, outputs a prefix of a trace that satisfies `φ`
-  -- at every time-point
-  ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧
-    ∀ k, ∃ s σ, (enforcer M E H sg c ord).run ρ k = some (s, σ) ∧ s ≠ .illegal ∧
-      (s ≠ .stopped → ∀ i x, σ.seq.get? i = some x → σ'.seq.get? i = some x) :=
-  EnfflashVerified.Named.enforces_traces
+end
 
+/-! ## `.ef` programs -/
+
+open EnfflashVerified (vecOf) in
+open EnfflashVerified.Named Paper Aeneas Aeneas.Std enfflash_core in
 open Efc.EF.Src Efc.EfLoad in
-/-- **The tool runs `.ef` programs as Algorithms 1 and 2 say** (`RunsEF`, `lean/trusted/RunsEF.lean`; the header of
-    `lean/trusted/EF.lean` lists where its Algorithm 2 differs from the paper's). `s` is what the reader
-    (`lean/trusted/ReadEF.lean`) makes of the file; that it reads the file as its author means it is trusted. -/
+/-- **The tool runs `.ef` programs as Algorithms 1 and 2 say** (`RunsEF`, `lean/trusted/Ef/RunsEF.lean`; the header of
+    `lean/trusted/Ef/EF.lean` lists where its Algorithm 2 differs from the paper's). `s` is what the reader
+    (`lean/trusted/Ef/ReadEF.lean`) makes of the file; that it reads the file as its author means it is trusted. -/
 theorem runs_ef :
   ∀ (s : Source) (c : Efc.Core.Compiled), Loads s c →
   -- as in `Enforces`: the bytes, the functions, the events, the numbers, the log
@@ -125,6 +94,8 @@ theorem runs_ef :
   EnfflashVerified.Named.EfProof.runsEF
 
 /-! ## The paper's results, about the paper's algorithms (statements: `Paper/Claims.lean`) -/
+
+open Paper
 
 /-- **Theorem 4.1** (l.1142–1145): for any formula `□φ` in MFOTL, there exists an equivalent `ψ` in let-normal form.
     The lets of `ψ` bind fresh names: `ψ` is over `ℰ ⊎ L` for a finite set `L` of let names, and the equivalence is
@@ -187,14 +158,13 @@ theorem theorem_A_2 (Voc : Vocabulary) :
       ∃ T, TypeLets Ξ L.lets = some T ∧ ∃ 𝒞, Rw Ξ T.Γ .C (bigAnd L.chis) 𝒞 ∧ Δ ∈ 𝒞 :=
   Paper.theorem_A_2 (Voc := Voc)
 
-end EnfflashVerified.Named.Theorems
+end Theorems
 
-#print axioms EnfflashVerified.Named.Theorems.enforces
-#print axioms EnfflashVerified.Named.Theorems.enforces_texts
-#print axioms EnfflashVerified.Named.Theorems.enforces_traces
-#print axioms EnfflashVerified.Named.Theorems.runs_ef
-#print axioms EnfflashVerified.Named.Theorems.theorem_4_1
-#print axioms EnfflashVerified.Named.Theorems.lemma_4_2
-#print axioms EnfflashVerified.Named.Theorems.theorem_4_3
-#print axioms EnfflashVerified.Named.Theorems.lemma_A_1
-#print axioms EnfflashVerified.Named.Theorems.theorem_A_2
+#print axioms Theorems.enforces
+#print axioms Theorems.keeps_running
+#print axioms Theorems.runs_ef
+#print axioms Theorems.theorem_4_1
+#print axioms Theorems.lemma_4_2
+#print axioms Theorems.theorem_4_3
+#print axioms Theorems.lemma_A_1
+#print axioms Theorems.theorem_A_2

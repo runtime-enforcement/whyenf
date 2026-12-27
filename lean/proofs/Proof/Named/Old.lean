@@ -1,6 +1,6 @@
 /-
-  **The definitions of `trusted/` are those of `Spec/Tool.lean` for the values of the compiler** (`Efc.EF.Val`): the
-  translation of a policy (`formula_gen`), the run of the tool (`turns_gen`), and what holds of the runs (`runs_gen`).
+  **The definitions of `trusted/Ef/` are those of `Spec/Tool.lean` for the values of the compiler** (`Efc.EF.Val`): the
+  run of the tool (`turns_gen`), and what holds of the runs (`runs_gen`).
 -/
 import Spec.Tool
 import Proof.Named.Bytes.Reads
@@ -15,67 +15,6 @@ noncomputable def Host.gen (H : Host) : Gen.Host V := ⟨H.F, H.funs, H.key, H.r
 def Tool.gen (d : Tool) : Gen.Tool V := ⟨d.enf, d.begun, d.outs⟩
 /-- A log. -/
 def genLog (inp : ℕ → Entry) (n : ℕ) : Gen.Entry V := (inp n).gen
-
-/-! ## The policy -/
-
-section
-variable (M : Meaning) (E : Finset (String × ℕ))
-
-mutual
-theorem term_gen : ∀ t : Efc.Term String, Gen.term M.gen E t = term M E t
-  | .var x => by rw [Gen.term, term] <;> rfl
-  | .const d => by rw [Gen.term, term] <;> rfl
-  | .app f ts => by rw [Gen.term, term, terms_gen ts] <;> rfl
-theorem terms_gen : ∀ ts : List (Efc.Term String), Gen.terms M.gen E ts = terms M E ts
-  | [] => by rw [Gen.terms, terms] <;> rfl
-  | t :: ts => by rw [Gen.terms, terms, term_gen t, terms_gen ts] <;> rfl
-end
-
-theorem or_gen (φ ψ : UFormula (voc M E)) : Gen.or (M := M.gen) (E := E) φ ψ = or φ ψ := rfl
-
-mutual
-theorem formula_gen : ∀ f : Efc.F String Unit, Gen.formula M.gen E f = formula M E f
-  | .mk f _ => by rw [Gen.formula, formula, form_gen f]
-theorem form_gen : ∀ f : Efc.Form String Unit, Gen.form M.gen E f = form M E f
-  | .TT | .FF => by rw [Gen.form, form] <;> rfl
-  | .eqConst t d => by rw [Gen.form, form, term_gen] <;> rfl
-  | .pred e ts => by rw [Gen.form, form, terms_gen] <;> rfl
-  | .pred' e ts _ => by rw [Gen.form, form, terms_gen] <;> rfl
-  | .flet e _ ps φ ψ => by rw [Gen.form, form, formula_gen φ, formula_gen ψ] <;> rfl
-  | .flet' e _ ps φ ψ => by rw [Gen.form, form, formula_gen φ, formula_gen ψ] <;> rfl
-  | .agg y op t gs φ => by rw [Gen.form, form, formula_gen φ, term_gen] <;> rfl
-  | .top ys op ts gs φ => by rw [Gen.form, form, formula_gen φ, terms_gen] <;> rfl
-  | .neg φ => by rw [Gen.form, form, formula_gen φ] <;> rfl
-  | .and _ φs => by rw [Gen.form, form, conj_gen φs]
-  | .or _ φs => by rw [Gen.form, form, disj_gen φs]
-  | .imp _ φ ψ => by rw [Gen.form, form, formula_gen φ, formula_gen ψ] <;> rfl
-  | .exists x φ => by rw [Gen.form, form, formula_gen φ] <;> rfl
-  | .forall x φ => by rw [Gen.form, form, formula_gen φ] <;> rfl
-  | .prev i φ => by rw [Gen.form, form, formula_gen φ] <;> rfl
-  | .next i φ => by rw [Gen.form, form, formula_gen φ] <;> rfl
-  | .once i φ => by rw [Gen.form, form, formula_gen φ] <;> rfl
-  | .historically i φ => by rw [Gen.form, form, formula_gen φ] <;> rfl
-  | .eventually i φ => by rw [Gen.form, form, formula_gen φ] <;> rfl
-  | .always i φ => by rw [Gen.form, form, formula_gen φ] <;> rfl
-  | .since _ i φ ψ => by rw [Gen.form, form, formula_gen φ, formula_gen ψ] <;> rfl
-  | .until _ i φ ψ => by rw [Gen.form, form, formula_gen φ, formula_gen ψ] <;> rfl
-  | .type φ _ => by rw [Gen.form, form, formula_gen φ]
-  | .label _ φ => by rw [Gen.form, form, formula_gen φ]
-theorem conj_gen : ∀ φs : List (Efc.F String Unit), Gen.conj M.gen E φs = conj M E φs
-  | [] => by rw [Gen.conj, conj] <;> rfl
-  | [φ] => by rw [Gen.conj, conj, formula_gen φ]
-  | φ :: ψ :: φs => by
-    rw [Gen.conj, conj, formula_gen φ, conj_gen (ψ :: φs)]
-    all_goals first | rfl | simp
-theorem disj_gen : ∀ φs : List (Efc.F String Unit), Gen.disj M.gen E φs = disj M E φs
-  | [] => by rw [Gen.disj, disj] <;> rfl
-  | [φ] => by rw [Gen.disj, disj, formula_gen φ]
-  | φ :: ψ :: φs => by
-    rw [Gen.disj, disj, formula_gen φ, disj_gen (ψ :: φs)]
-    all_goals first | rfl | simp
-end
-
-end
 
 /-! ## The run -/
 

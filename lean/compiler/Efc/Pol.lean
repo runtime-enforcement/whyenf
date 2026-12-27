@@ -4,7 +4,7 @@ import trusted.Spec.Policy
 /-!
   **The way from the compiler's formulas to the theorem's (`MFOTL`), and back.**
 
-  - `MFOTL` is in `../trusted/Spec/Policy.lean` (the approved text of draft 11), which imports nothing.
+  - `MFOTL` is in `../trusted/Spec/Policy.lean` (the text to read), which imports nothing.
   - `desugar` makes a `MFOTL` from a formula of the parser: each operator is written with the definitions of the
     theorem (`or`, `once`, …), and a `note` tells how it was written. With today's parser, it is the parser of policies.
   - `resugar` reads the notes back: the formula that `desugar` was given. It refuses a part without its note, or not
@@ -68,7 +68,7 @@ def unterms : List PTerm → Except String (List (Efc.Term String))
   | t :: ts => do .ok ((← unterm t) :: (← unterms ts))
 end
 
-/-! ## Intervals: in seconds, as `../trusted/Policy.lean` counts them -/
+/-! ## Intervals: in seconds, as `../trusted/Spec/Policy.lean` counts them (`days`, `months`, …) -/
 
 def seconds : Efc.Span → Option Nat
   | .second u => if 0 ≤ u then some u.toNat else none

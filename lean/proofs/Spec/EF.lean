@@ -1,9 +1,9 @@
 /-
-  **What an `.ef` program means, for any type `V` of values** (`Vals`): the definitions of `trusted/EF.lean` and `trusted/RunsEF.lean`, which are about the
+  **What an `.ef` program means, for any type `V` of values** (`Vals`): the definitions of `trusted/Ef/EF.lean` and `trusted/Ef/RunsEF.lean`, which are about the
   values of the compiler (`Efc.EF.Val`), with `V` for them.
 -/
 import Spec.Tool
-import trusted.RunsEF
+import trusted.Ef.RunsEF
 
 namespace EnfflashVerified.Gen.Ef
 open Paper Named

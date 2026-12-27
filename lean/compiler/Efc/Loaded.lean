@@ -2,7 +2,7 @@
   **The program that the compiler makes** (`Core.Loaded`). Relations, variables, functions and tests are numbers.
   The types have the shapes of the engine's own types. `Encode.lean` writes the program as bytes.
 -/
-import trusted.Program
+import trusted.Ef.Program
 
 namespace Efc
 

@@ -2,7 +2,8 @@
   **The values of the engine, and those of the compiler's constants.** The proofs of the compiler and of the engine's
   semantics hold for every type `V` of values with a value for each constant of the compiler (`Vals.of`).
 -/
-import trusted.Policy
+import trusted.Ef.Meaning
+import Spec.UFormula
 import Efc.Formula
 
 namespace EnfflashVerified

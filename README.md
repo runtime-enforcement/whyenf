@@ -32,8 +32,8 @@ Python functions that never end, nor that the engine changes no more than needed
 log parsers,
 the Rust code around the enforcer (log reading, printing, `--state`) and the user's Python
 functions are trusted, not proved; the program reaches the engine as bytes, which a verified
-decoder reads back. The full list of limits, such as floating-point sums and
-time-points that the output does not show, is in
+decoder reads back. What the theorems leave to trust, and what they do not cover, is listed at the
+beginning of [lean/trusted/Spec/Tool.lean](lean/trusted/Spec/Tool.lean), and for `.ef` programs in
 [lean/trusted/README.md](lean/trusted/README.md). A timestamp lower than the one before it is
 read as that one, so the engine sees the non-decreasing times the theorem speaks of. A log event
 that the theorem does not cover is a log error (exit code 1, the output so far kept): an event
@@ -265,7 +265,7 @@ old engine). This branch keeps the benchmark policies that its tests use, in `te
 | `enfflash/` | the enforcement engine: `enfflash/core` (verified) and the driver (Rust) |
 | `lean/engine/` | the engine translated to Lean by Aeneas, and its proofs ([lean/engine/README.md](lean/engine/README.md)) |
 | `lean/Theorems.lean` | the main theorems in one file, where to start (open the root folder: it is a Lean project) |
-| `lean/trusted/` | the statement of the end-to-end theorem and its definitions: what a human must read ([lean/trusted/README.md](lean/trusted/README.md)) |
+| `lean/trusted/` | the statements of the theorems about the tool and their definitions: what a human must read ([lean/trusted/README.md](lean/trusted/README.md)) |
 | `lean/proofs/` | the proofs of the end-to-end theorem ([lean/proofs/README.md](lean/proofs/README.md)) |
 | `lean/paper/` | the paper's semantics of MFOTL and EF in Lean, and proofs of its theorems |
 | `examples/tests/`, `tests/` | regression tests (`make test`); `tests/reference/` holds the old tools' outputs, `tests/benchmarks/` the benchmark policies and logs of the paper's evaluation that the tests use (`tests/benchmarks/large_logs.sh` recreates the two large logs) |

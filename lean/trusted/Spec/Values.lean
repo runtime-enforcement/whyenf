@@ -1,5 +1,5 @@
 /-
-  # Values, events and functions, as the Rust program has them (draft 12)
+  # Values, events and functions, as the Rust program has them
 
   The translated Rust code uses these same definitions: the script that translates it compares them with those of the Rust
   code, and puts them in their place.

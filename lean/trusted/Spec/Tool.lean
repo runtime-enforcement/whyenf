@@ -1,8 +1,8 @@
 /-
-  # What the tool guarantees (draft 12, policies only)
+  # What the tool guarantees (policies only)
 
-  Nothing here is proved yet. Read first `Policy.lean` (terms, formulas, signature) and `Values.lean` (values, events,
-  functions), then this file from top to bottom.
+  `Theorems.lean` states the two theorems of this file in full and proves them. Read first `Policy.lean` (terms, formulas,
+  signature) and `Values.lean` (values, events, functions), then this file from top to bottom.
 
     1  Traces and terms
     2  MFOTL
@@ -14,15 +14,17 @@
   1. **The six names marked IMPORTED** stand for the real compiler and the real Rust functions. If one of them were another
      function, the theorems would be about another tool. What to check is one line each: which function it is.
   2. **The parsers** of policies, signatures and logs make the `φ`, `sg` and `log` of the theorems from the files. The program
-     then converts the arguments in the log to the declared types, and stops if it can't.
+     then converts the arguments in the log to the declared types, and stops if it can't. The step from the parsed policy to `φ`
+     belongs here too (`desugar` in `Efc/Pol.lean`), with the lengths of the units of time, such as days and months.
   3. **The rest of the Rust program**: it hands the compiler's program to the tool; it feeds the entries to the tool one after
      another, as `run` in section 3, and prints the time-points of an entry when `feed` has given them, and nothing if it
      stops in this entry; it calls Python, and computes the built-in functions; it writes and reads the state file.
   4. **The rows**: the theorems are about the tool whose rows are vectors of values. The program runs the same code with rows
-     of its own (`CRow`), which share their memory because this is faster; they must behave like the vectors of their values.
+     of its own (`CRow`), which share their memory because this is faster; they must behave like the vectors of their values,
+     also when they are compared and hashed.
   5. **The models of the Rust collections** (hash maps, sets) and of shared memory (`Rc`, which behaves like the value it
-     shares), `Collections.lean`. They take for granted that the Rust code for comparing and hashing values agrees with
-     equality.
+     shares), `Collections.lean`. They take for granted that the Rust collections use the comparison and the
+     hash of the values as documented; that the comparison itself is right is proved (`Proof/New/Order.lean`).
   6. **The tools**: Aeneas and Charon (Rust to Lean), the script that puts `Values.lean` into their output, Lean with
      Mathlib, the compilers, Python.
   7. **The system that is enforced**: it does what the tool commands, and sends `tick()` in time. The tool knows only the
@@ -30,7 +32,7 @@
 
   ## What the theorems do not cover
 
-  - Runs with `--unverified`, and programs given as `.ef` files.
+  - Runs with `--unverified`, and programs given as `.ef` files (see `../Ef/RunsEF.lean`).
   - Which policies the compiler accepts; whether the tool causes, suppresses or inserts more than needed; which entries with
     undeclared names it refuses, and which of these names it ignores.
   - How long the tool takes for an entry (with a function wrongly declared strict, it may be endless in practice), and
@@ -48,7 +50,6 @@ import trusted.Spec.Policy
 import trusted.Spec.Values
 import EnfflashCore.Extracted.Funs
 import Efc.Pol
-import trusted.Engine
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std
@@ -179,7 +180,9 @@ abbrev Program := alloc.vec.Vec U8 × alloc.vec.Vec U8
 /-- IMPORTED (compiler). It accepts the policy `φ`, with the text `py` of the Python file and the option `--fix-since`, and
     writes the program `P`. -/
 def CompilesTo (py : Option String) (fixSince : Bool) (sg : Sig) (φ : MFOTL) (P : Program) : Prop :=
-  ∃ Q, Efc.Pol.CompilesTo py fixSince sg φ Q ∧ P.1.val = Named.bytes Q.1 ∧ P.2.val = Named.bytes Q.2
+  ∃ Q, Efc.Pol.CompilesTo py fixSince sg φ Q ∧
+    P.1.val = Q.1.map (fun b => (UScalar.ofNatCore b.toNat b.toNat_lt : U8)) ∧
+    P.2.val = Q.2.map (fun b => (UScalar.ofNatCore b.toNat b.toNat_lt : U8))
 
 /-- IMPORTED (Rust). The state of the tool in memory. -/
 abbrev Tool : Type := enfflash_core.tool.Tool enfflash_core.value.Row

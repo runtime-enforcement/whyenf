@@ -1,7 +1,7 @@
 /-
   **The functions that the theorems assume exist**: rows and functions as `Rowlike` and `Lawful` ask (`rowlike_vec`,
   `lawful_functions`), and for each signature of an accepted policy a meaning `std` of its functions as `InterpOk` asks
-  (`interpOk_std`, `strictArgs_of`). `Proof/Named/Nonempty.lean` uses them for `Enforces`.
+  (`interpOk_std`, `strictArgs_of`). `Proof/Named/Nonempty.lean` uses them for `RunsEF`.
 
   `InterpOk` cannot hold for a signature with a strict function without arguments (`not_interpOk_of_nullary`); the
   compiler's checks reject such a signature.

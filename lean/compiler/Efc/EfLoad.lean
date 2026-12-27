@@ -1,4 +1,4 @@
-import trusted.Source
+import trusted.Ef.Source
 import Efc.Load
 import Efc.Sig
 import Efc.Check
@@ -9,7 +9,7 @@ import Efc.Encode
 
 /-! # From an `.ef` file to the program of the engine
 
-`efLoad` takes the program of a file (`trusted/Source.lean`) to that of the engine, with the loader of the
+`efLoad` takes the program of a file (`trusted/Ef/Source.lean`) to that of the engine, with the loader of the
 compiler (`Load.load`):
 
 * `expand` gives a clause the guards that it needs. If the filter of a clause asks a filter let for some value of a

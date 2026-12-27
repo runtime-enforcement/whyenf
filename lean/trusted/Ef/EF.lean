@@ -12,8 +12,8 @@
   6. The columns of an aggregation go by their names, not by their order.
   7. The buffer `T^○` for lagged tables is left out: Algorithm 2 writes it only to copy it into `T` at once.
 -/
-import trusted.Policy
-import trusted.Source
+import trusted.Ef.Meaning
+import trusted.Ef.Source
 
 namespace EnfflashVerified.Named
 open Paper

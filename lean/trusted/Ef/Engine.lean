@@ -7,8 +7,8 @@
   * part 2: the loop of `enfflash/src/core_engine.rs` (`process_one`), and `impl Event for EventInstance` (`logEvent`).
 -/
 import EnfflashCore.Extracted.Funs
-import trusted.Traces
-import trusted.Policy
+import trusted.Ef.Traces
+import trusted.Ef.Meaning
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core

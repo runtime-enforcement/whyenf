@@ -285,7 +285,7 @@ end
 /-! ### Intervals of a fixed length in seconds -/
 
 /-- The length of a span in seconds, if it has one: for days, months and years, their
-    `minSeconds` if positive (`seconds` in `../trusted/Policy.lean`). -/
+    `minSeconds` if positive (`seconds` in `../proofs/Spec/UFormula.lean`, `days` and the like in `../trusted/Spec/Policy.lean`). -/
 def Span.secs? : Span → Option Nat
   | .second u => if 0 ≤ u then some u.toNat else none
   | .minute u o => if 0 ≤ u * 60 + o then some (u * 60 + o).toNat else none

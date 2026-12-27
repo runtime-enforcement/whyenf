@@ -1,8 +1,8 @@
 /-
   **What the tool does on `.ef` files** (`ef_output`, `ef_keepsRunning`), for the functions `Tool.start`, `restart` and
   `Tool.feed` of the Rust library and the `run` of the statement for policies. The output is that of Algorithm 1 of the paper with
-  the `μ` and `ν` of the file (`Spec/EF.lean`: the definitions of `trusted/EF.lean` for any type of values, here that of the
-  Rust library), and the tool does not stop without a reason. (`RunsEF` says the same of the loop of `trusted/Engine.lean`, with
+  the `μ` and `ν` of the file (`Spec/EF.lean`: the definitions of `trusted/Ef/EF.lean` for any type of values, here that of the
+  Rust library), and the tool does not stop without a reason. (`RunsEF` says the same of the loop of `trusted/Ef/Engine.lean`, with
   the values of the compiler.)
 -/
 import Proof.New.Points
@@ -314,5 +314,3 @@ theorem ef_keepsRunning {F : Type} {s : Efc.EF.Src.Source} {P : EnfflashVerified
   · exact absurd (table_of hS ((h5 label stops m').1 d' h1) x hx) h3
 
 end EnfflashVerified.New
-#print axioms EnfflashVerified.New.ef_output
-#print axioms EnfflashVerified.New.ef_keepsRunning

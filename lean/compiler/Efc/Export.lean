@@ -9,7 +9,7 @@ import Efc.TableGuards
 /-! # The compiler as a library for the engine
 
 `efc_compile` compiles a formula and gives the engine its program as bytes (`Core.Compiled`,
-`trusted/Program.lean`), with the Python functions it calls; `Efc/FFI.lean` gives both to
+`trusted/Ef/Program.lean`), with the Python functions it calls; `Efc/FFI.lean` gives both to
 `enfflash --formula …`, which links this library. -/
 
 namespace Efc

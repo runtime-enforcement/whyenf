@@ -1,7 +1,7 @@
 /-
   MFOTL with `until`: the logic of the formulas that the compiler accepts.
 
-  The paper (`../trusted/MFOTL.lean`, main.tex §2) restricts MFOTL to `eventually` as
+  The paper (`../../paper/Paper/MFOTL.lean`, main.tex §2) restricts MFOTL to `eventually` as
   the only future operator, "a deliberate restriction to the fragment we enforce"; the
   compiler accepts `until` (Hublet et al. 2025). This is the paper's MFOTL with `until`
   added, and everything else taken from the paper: terms, intervals, traces, valuations,

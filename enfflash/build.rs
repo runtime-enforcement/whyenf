@@ -6,7 +6,7 @@ fn main() {
         .unwrap();
     // Link the compiler in Lean, the only way to give the engine a program: EFC_LEAN is the
     // lean/compiler directory, after `lake build Efc:static TrustedSyntax:static` there. TrustedSyntax
-    // holds the types that both sides use (lean/trusted/Syntax.lean and Program.lean).
+    // holds the types that both sides use (lean/trusted/Ef/Signature.lean, Program.lean and others).
     println!("cargo:rerun-if-env-changed=EFC_LEAN");
     println!("cargo:rerun-if-changed=lean/shim.c");
     println!("cargo:rerun-if-changed=src/log_parser.lalrpop");

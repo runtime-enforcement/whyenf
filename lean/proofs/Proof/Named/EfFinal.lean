@@ -1,6 +1,6 @@
 /-
   **The approved `RunsEF`** (`runsEF`), from the theorem for any type of values (`EfGen.lean`): for the values of the compiler,
-  the definitions of `Spec/EF.lean` are those of `trusted/EF.lean` and `trusted/RunsEF.lean`. Obligations have a type of their
+  the definitions of `Spec/EF.lean` are those of `trusted/Ef/EF.lean` and `trusted/Ef/RunsEF.lean`. Obligations have a type of their
   own in each (`Duty`); `du` takes one to the other.
 -/
 import Proof.Named.EfGen

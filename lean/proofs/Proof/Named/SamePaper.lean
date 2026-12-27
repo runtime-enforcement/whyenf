@@ -1,8 +1,8 @@
 /-
   **For clauses that keep the paper's rule, `clause` is the paper's definition** (`same_as_paper`; difference 1 in
-  `trusted/EF.lean`). The rule: every variable of the filter occurs in every guard (`KeepsRule`).
+  `trusted/Ef/EF.lean`). The rule: every variable of the filter occurs in every guard (`KeepsRule`).
 
-  `paperClause` is the paper's definition as `trusted/EF.lean` quotes it, on the syntax of the file. `paperClause_eq` says
+  `paperClause` is the paper's definition as `trusted/Ef/EF.lean` quotes it, on the syntax of the file. `paperClause_eq` says
   that it is the one of `lean/paper` (`Paper.Clause.sem`): this one does not need the rule.
 -/
 import Proof.Named.EfFinal

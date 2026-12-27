@@ -1,10 +1,10 @@
 /-
   **The compiler's program in the engine's types, constructor to constructor.** Until the engine read the program
   from bytes, this copy was the Rust code of `enfflash/src/lean_ffi.rs`, and these definitions were trusted
-  (`trusted/Engine.lean`). The proofs still go through them: `load_encode` (`Proof/Named/Bytes/Load.lean`) proves
+  (`trusted/Ef/Engine.lean`). The proofs still go through them: `load_encode` (`Proof/Named/Bytes/Load.lean`) proves
   that the engine reads from the bytes what this copy gives.
 -/
-import Spec.Algorithm
+import trusted.Ef.Engine
 import Spec.Vals
 import Efc.Loaded
 
@@ -12,6 +12,8 @@ namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core EnfflashCore
 
 variable {V : Type} [Vals V]
+
+def u32 (n : ℕ) : Option U32 := if h : n < 2 ^ 32 then some (UScalar.ofNatCore n h) else none
 
 theorem pow32_le_usize : 2 ^ 32 ≤ 2 ^ UScalarTy.Usize.numBits :=
   Nat.pow_le_pow_right (by decide) (by

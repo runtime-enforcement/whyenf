@@ -1,11 +1,10 @@
 /-
-  **The hypotheses of `Enforces` can hold**: for every signature that the compiler accepts there is a `Meaning` with
+  **The hypotheses of `RunsEF` can hold**: for a signature whose strict functions have arguments (`StrictArgs`) there is a `Meaning` with
   `Meaning.Ok` (`meaning_exists`); for every meaning, program and numbers there is a host whose functions behave as it
   says and end (`host_exists`); and there is a log in which time passes every bound (`log_exists`).
 -/
 import Proof.Named.IdealHost
 import Spec.Final
-import Spec.Algorithm
 import Proof.Named.Old
 import Proof.Nonvacuous
 

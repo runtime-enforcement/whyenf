@@ -3,8 +3,8 @@
 Two libraries, which use the definitions of the engine's proofs (`../engine`, with the
 semantics of EF and MFOTL of `../paper`) and the compiler in Lean (`../compiler`):
 
-* `Spec/`: statements that the proofs use on the way, and `EnforcesTraces` (`Spec/Algorithm.lean`),
-  a second checked theorem, about Algorithm 1 of the paper. What a human must read is not here but in `../trusted`
+* `Spec/`: statements that the proofs use on the way, among them `Gen.EnforcesTraces` (`Spec/Alg.lean`), about
+  Algorithm 1 of the paper. What a human must read is not here but in `../trusted`
   (start with `../trusted/README.md`).
 * `Proof/`: the proofs.
 
@@ -1488,7 +1488,7 @@ with a fresh variable equal to the term).
   `NamesOk` gained `letAr` (from `letArity` and `Arity.ok`). The sweep is unchanged at 186/191,
   and minitwit_gdpr is in the fragment.
 - **The program reaches the engine as bytes, and this is proved** (Alice, Hector). `EnforcesTraces`
-  (`Spec/Algorithm.lean`, then the statement to read) speaks of the engine that the Rust function
+  (now `Spec/Alg.lean`, then the statement to read) speaks of the engine that the Rust function
   `load.program` (`enfflash/core/src/load.rs`, translated by Aeneas) makes from the compiler's bytes
   (`Efc.Core.Compiled`). Proved in `Proof/Named/Bytes/Final.lean`, `enforces_traces : EnforcesTraces`, standard
   axioms only, from `OnLoaded.enforces` and, in `Proof/Named/Bytes/`:
@@ -1510,8 +1510,8 @@ with a fresh variable equal to the term).
   `Proof/Front/LetRename.lean`; `stripAlways` drops a full `□` in nested conjunctions. Sweep:
   187/191 (all.mfotl is new). `.ef` outputs unchanged on all 337 formulas, except the two known
   differences (nokia del-1-2).
-- **The theorem about the tool** (`Enforces`, `../trusted/Enforces.lean`; Alice, Hector), proved in
-  `Proof/Named/Tool/Final.lean`, `enforces : Enforces`, standard axioms only. The loop around the engine (the events of an
+- **The theorem about the tool** (the former `Enforces`, in `../trusted` until the last step below; Alice, Hector), proved for
+  any type of values as `Gen.enforces` (`Proof/Named/Tool/Generic.lean`), standard axioms only. The loop around the engine (the events of an
   entry by name, `tp`, `ts`, `_tp`, the steps over the time units, the commands) is Rust code translated by Aeneas
   (`enfflash/core/src/enforcer.rs`), and the tool stops only for the reasons that the statement gives. The steps, in
   `Proof/Named/Tool/`:
@@ -1519,9 +1519,9 @@ with a fresh variable equal to the term).
     `integerOverflow` or `maximumSizeExceeded` (`Ret`, `Partial.lean`); before, they said nothing of a failure;
   * for a host whose calls all return, `turns` is a run of Algorithm 1 on the trace of the log (`Sim.lean`, `Points.lean`);
   * `Real.lean` goes from such a host to one whose calls may fail, or run forever (`HostMono`);
-  * `Setup.lean` and `Final.lean` put this together with the compiler's checks. New checks: `Sizes.builtinsOk`, and
+  * `Setup.lean` and `Generic.lean` put this together with the compiler's checks. New checks: `Sizes.builtinsOk`, and
     delays are below 2^63 seconds.
-  Algorithm 1 is no longer in `../trusted`; the theorem about it is `enforces_traces`, above.
+  The theorem about Algorithm 1 is `Gen.enforces_traces`, above.
 - **Stopping and resuming** (`--state`; Alice, Hector), part of `Enforces`: `turns` may stop and resume the tool before
   any entry. `enfflash/core/src/save.rs` and `restore.rs` are translated by Aeneas. In `Proof/Named/State/`:
   * `Format.lean` to `Lives.lean`, one kind of data after the other: what is written is read back. `Whole.lean` and
@@ -1532,15 +1532,21 @@ with a fresh variable equal to the term).
   are those of the run that is never stopped, up to the order of the commands within one output (`turns_same`).
 - **Any type of values** (Hector). The proofs of the compiler, the engine's use and the loop hold for every type `V` with a
   value for each constant (`Vals`, `Spec/Vals.lean`); `Spec/Tool.lean` and `Spec/Alg.lean` are the definitions of
-  `../trusted` and `Spec/Algorithm.lean` for such a `V` (namespace `Gen`). The main results: `Gen.enforces`
+  `../trusted/Ef` and of the engine as an enforcer for such a `V` (namespace `Gen`). The main results: `Gen.enforces`
   (`Proof/Named/Tool/Generic.lean`), for values with a different one for each natural number, and `Gen.enforces_upto`
   (`Tool/Upto.lean`), for the first entries of a log, where the numbers below 2^63 suffice. `Named/Old.lean` shows that
-  for the compiler's values these definitions are those of `../trusted`; so `enforces` (`Tool/Final.lean`),
-  `enforces_traces` (`Tool/Traces.lean`) and `runsEF` (`EfFinal.lean`) follow. `Named/FromTexts.lean`, which proved the
+  for the compiler's values these definitions are those of `../trusted/Ef`; so `runsEF` (`EfFinal.lean`) follows. `Named/FromTexts.lean`, which proved the
   statement of 25 Dec 2026 from the present one, is gone; nothing used it.
-- **`.ef` files, with the values of the Rust library** (Hector). `Spec/EF.lean` has the definitions of `../trusted/EF.lean` and
-  `../trusted/RunsEF.lean` for any type of values (namespace `Gen.Ef`), and the files `Named/Ef*.lean` prove `RunsEF V`
+- **`.ef` files, with the values of the Rust library** (Hector). `Spec/EF.lean` has the definitions of `../trusted/Ef/EF.lean` and
+  `../trusted/Ef/RunsEF.lean` for any type of values (namespace `Gen.Ef`), and the files `Named/Ef*.lean` prove `RunsEF V`
   (`Named/EfGen.lean`). `Named/EfFinal.lean` shows that for the compiler's values these are the definitions of `../trusted`, which
   gives `runsEF`. For the values of the Rust library, `New/EfFeed.lean` gives what holds of `Tool.start`, `restart` and `Tool.feed`,
   which the driver calls: `ef_output` (the output is that of Algorithm 1) and `ef_keepsRunning` (the tool does not stop without a
   reason). `Named/EfCalls.lean`: the loader gives numbers only to functions and comparisons that it puts into its tables.
+- **The new text for policies replaces the old one.** The statements to read are `Enforces` and `KeepsRunning`
+  (`../trusted/Spec/Tool.lean`), about `Tool.feed` of `enfflash/core/src/tool.rs`; proved in `Proof/New/Final.lean` from
+  `Gen.enforces_upto`. Gone are the old `Enforces`, `enforces_texts` and `EnforcesTraces` for the compiler's values,
+  with their proofs (`Named/Tool/Final.lean`, `Texts.lean`, `Traces.lean`) and `Spec/Algorithm.lean`. What only `RunsEF`
+  needs is in `../trusted/Ef`. What no statement needs any more left `../trusted`: the parser's formulas are in
+  `../compiler/Efc/Syntax.lean`, intervals, valuations and `Str` in `../paper/Paper/MFOTL.lean`, `UFormula` and
+  `interval` in `Spec/UFormula.lean`.

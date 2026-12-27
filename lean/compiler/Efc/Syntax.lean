@@ -1,10 +1,102 @@
 import Efc.Sexp
-import trusted.Syntax
+import trusted.Ef.Program
 import Efc.FloatFmt
 
 /-! The surface syntax of MFOTL formulas (`Sformula`, `MFOTL/interval.ml`, `MFOTL/time.ml`). -/
 
 namespace Efc
+
+/-! ### The syntax tree of a policy. The parsers make it from the text (`Parser.lean`). -/
+
+/-- A duration in a unit; the units other than seconds carry extra seconds (`Offset`). -/
+inductive Span where
+  | second : Int → Span
+  | minute : Int → Int → Span
+  | hour : Int → Int → Span
+  | day : Int → Int → Span
+  | month : Int → Int → Span
+  | year : Int → Int → Span
+  deriving DecidableEq, Inhabited, Repr
+
+/-- `B (i, j)` is `[i, j]`, and `U i` is `[i, ∞)`. -/
+inductive Interval where
+  | B : Span → Span → Interval
+  | U : Span → Interval
+  deriving DecidableEq, Inhabited, Repr
+
+/-- A side: which part of a formula the compiler enforces. It has no meaning in the logic. -/
+inductive Side where
+  | N | L | R | LR
+  deriving DecidableEq, Inhabited, Repr
+
+/-- Constants. -/
+inductive Dom where
+  | int : Int → Dom
+  | str : String → Dom
+  | float : Float → Dom
+  deriving Inhabited
+
+/-- Terms, over variables `ν`. -/
+inductive Term (ν : Type) where
+  | var : ν → Term ν
+  | const : Dom → Term ν
+  | app : String → List (Term ν) → Term ν
+  deriving Inhabited
+
+/-- Aggregation operators. -/
+inductive AggOp where
+  | sum | avg | med | cnt | min | max | std | assign
+  deriving DecidableEq, Inhabited, Repr
+
+mutual
+/-- Formulas. `pred'` and `flet'` are variants of `pred` and `flet` that the compiler makes; `top` is an
+    aggregation by a Python function on tables; `type` and `label` are annotations. -/
+inductive Form (ν ι : Type) where
+  | TT | FF
+  | eqConst : Term ν → Dom → Form ν ι
+  | pred : String → List (Term ν) → Form ν ι
+  | pred' : String → List (Term ν) → F ν ι → Form ν ι
+  | flet : String → Enftype → List (ν × Option Ty) → F ν ι → F ν ι → Form ν ι
+  | flet' : String → Enftype → List (ν × Option Ty) → F ν ι → F ν ι → Form ν ι
+  | agg : ν → AggOp → Term ν → List ν → F ν ι → Form ν ι
+  | top : List ν → String → List (Term ν) → List ν → F ν ι → Form ν ι
+  | neg : F ν ι → Form ν ι
+  | and : Side → List (F ν ι) → Form ν ι
+  | or : Side → List (F ν ι) → Form ν ι
+  | imp : Side → F ν ι → F ν ι → Form ν ι
+  | «exists» : ν → F ν ι → Form ν ι
+  | «forall» : ν → F ν ι → Form ν ι
+  | prev : Interval → F ν ι → Form ν ι
+  | next : Interval → F ν ι → Form ν ι
+  | once : Interval → F ν ι → Form ν ι
+  | eventually : Interval → F ν ι → Form ν ι
+  | historically : Interval → F ν ι → Form ν ι
+  | always : Interval → F ν ι → Form ν ι
+  | since : Side → Interval → F ν ι → F ν ι → Form ν ι
+  | until : Side → Interval → F ν ι → F ν ι → Form ν ι
+  | type : F ν ι → Enftype → Form ν ι
+  | label : String → F ν ι → Form ν ι
+
+/-- A formula with some information `ι`. -/
+inductive F (ν ι : Type) where
+  | mk : Form ν ι → ι → F ν ι
+end
+
+/-- The policy: variables are names, and there is no information. -/
+abbrev Formula := F String Unit
+
+namespace EF
+
+/-- The operator of an aggregation of the formulas. -/
+def aggOpOf : Efc.AggOp → AggOp
+  | .sum => .sum | .avg => .avg | .med => .med | .cnt => .cnt
+  | .min | .assign => .min | .max => .max | .std => .std
+
+/-- The value of a constant. -/
+def domToEf : Dom → Val
+  | .int i => .int i | .str s => .str s | .float f => .float f
+
+end EF
 
 /-! ### Time spans and intervals (`Time.Span`, `Interval`) -/
 

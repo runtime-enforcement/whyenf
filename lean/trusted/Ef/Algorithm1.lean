@@ -2,7 +2,7 @@
   **Enforcers and Algorithm 1** (§2.3 of the paper). Appending a time-point is partial
   (`Trace.snoc?`), so the algorithm is too (`Option`).
 -/
-import trusted.Traces
+import trusted.Ef.Traces
 
 namespace Paper
 
