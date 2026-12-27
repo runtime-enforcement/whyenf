@@ -1,6 +1,6 @@
 /-
   **The compiler's program in the engine's types, constructor to constructor.** Until the engine read the program
-  from bytes, this copy was the Rust code of `enfflash/src/lean_ffi.rs`, and these definitions were trusted
+  from bytes, this copy was the Rust code of `lean/trusted/Program/Rust/lean_ffi.rs`, and these definitions were trusted
   (`trusted/Ef/Engine.lean`). The proofs still go through them: `load_encode` (`Proof/Named/Bytes/Load.lean`) proves
   that the engine reads from the bytes what this copy gives.
 -/

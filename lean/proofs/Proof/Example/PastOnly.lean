@@ -13,6 +13,7 @@
 import Spec.Tool
 import Spec.Final
 import Efc.Export
+import trusted.Program.Compiler.Parser
 
 namespace EnfflashVerified.Gen.PastOnly
 open Paper Efc

@@ -1,12 +1,9 @@
+import trusted.Program.Compiler.Formula
+
 /-! S-expressions, printed as Base's `Sexp.to_string` prints them, so that the stages of
 the compiler can be compared with those of the OCaml one. -/
 
 namespace Efc
-
-inductive Sexp where
-  | atom : String → Sexp
-  | list : List Sexp → Sexp
-  deriving Inhabited, BEq, Repr
 
 namespace Sexp
 
@@ -59,13 +56,6 @@ partial def render : Sexp → String
 
 end Sexp
 
-/-- Types that print as Base's `sexp_of_t`. -/
-class ToSexp (α : Type) where
-  toSexp : α → Sexp
-
-export ToSexp (toSexp)
-
-instance : ToSexp String := ⟨.atom⟩
 instance : ToSexp Int := ⟨fun i => .atom (toString i)⟩
 instance : ToSexp Bool := ⟨fun b => .atom (if b then "true" else "false")⟩
 instance {α} [ToSexp α] : ToSexp (List α) := ⟨fun xs => .list (xs.map toSexp)⟩

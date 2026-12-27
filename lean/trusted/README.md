@@ -1,8 +1,11 @@
 # What to read
 
-This folder holds the statements of the theorems about the tool, and every definition they need. `../Theorems.lean`
-states the theorems together, in full; start there. The proofs are in `../proofs` and need not be read: Lean checks
-them.
+This folder holds the statements of the theorems about the tool, and every definition they need: `Spec/` for policies,
+`Ef/` for `.ef` programs, and the `Collections` files for both. `../Theorems.lean` states the theorems together, in full; start
+there. The proofs are in `../proofs` and need not be read: Lean checks them.
+
+`Program/` holds the code of the program that is trusted because no theorem covers it, such as the parsers. Nobody has to read
+it to understand the theorems; see "The trusted program code" below.
 
 ## Policies
 
@@ -38,7 +41,7 @@ This theorem leaves more to trust than those for policies:
    order of the rows, and NaNs with different bits: the tool tells them apart, Lean does not.
 3. **The way from the file to the tool**: the reader, and that the program runs the loader of the theorem (`efLoad`,
    `../compiler/Efc/EfLoad.lean`) on what the reader gives, and hands its result on unchanged
-   (`../compiler/Efc/EfInput.lean`, `FFI.lean`).
+   (`Program/Compiler/EfInput.lean`, `FFI.lean`).
 4. The list "What the theorems leave to trust" in `Spec/Tool.lean` holds here too, from point 3 on, and point 2 for
    the log. So does the list "What the theorems do not cover", except that `.ef` files are covered here.
 
@@ -63,41 +66,94 @@ they also use definitions in `../proofs`, among them copies of those in `Ef/` fo
 
 ## The files
 
-| file | lines | |
-|---|---|---|
-| **For policies** | **276** | |
-| `Spec/Policy.lean` | 69 | terms, formulas, the signature |
-| `Spec/Values.lean` | 20 | values, events, functions, as the Rust program has them |
-| `Spec/Tool.lean` | 187 | what a policy means, the run of the tool, the two theorems |
-| **For both** | **207** | |
-| `CollectionTypes.lean`, `Collections.lean` | 207 | what the Rust collections do, and shared memory (`Rc`) |
-| **For `.ef` programs, besides these** | **715** | |
-| `Ef/Traces.lean`, `Ef/Terms.lean` | 91 | events, traces, terms |
-| `Ef/Signature.lean`, `Ef/Meaning.lean` | 78 | the signature; what functions mean |
-| `Ef/Source.lean`, `Ef/EF.lean` | 172 | the program, and what it does at a time-point (Algorithm 2) |
-| `Ef/Algorithm1.lean` | 47 | the loop over the log (Algorithm 1) |
-| `Ef/Program.lean`, `Ef/Engine.lean` | 165 | what the tool gets from the compiler, and its loop |
-| `Ef/Runs.lean`, `Ef/RunsEF.lean` | 162 | what is assumed of the functions, the log, what holds of all runs; the statement |
-| **For `.ef` programs, in no statement** | **233** | |
-| `Ef/ReadEF.lean` | 233 | the reader |
+Lines: of the whole file, and without blank lines, imports, namespaces and headers.
 
-So 483 lines for policies, 922 for `.ef` programs, 1198 for both, and the reader. `RunsEF` also names types of the
-translated enforcer (`../engine/EnfflashCore/Extracted/Types.lean`, about 80 lines worth reading). The text for
-policies names only the tool (`tool.Tool` and its functions) and its rows; nobody has to look into them.
+| file | all | net | |
+|---|---|---|---|
+| **For policies** | **428** | **276** | |
+| `Spec/Policy.lean` | 92 | 69 | terms, formulas, the signature |
+| `Spec/Values.lean` | 37 | 20 | values, events, functions, as the Rust program has them |
+| `Spec/Tool.lean` | 299 | 187 | what a policy means, the run of the tool, the two theorems |
+| **For both** | **280** | **207** | |
+| `CollectionTypes.lean`, `Collections.lean` | 280 | 207 | what the Rust collections do, and shared memory (`Rc`) |
+| **For `.ef` programs, besides these** | **1078** | **715** | |
+| `Ef/Traces.lean`, `Ef/Terms.lean` | 146 | 91 | events, traces, terms |
+| `Ef/Signature.lean`, `Ef/Meaning.lean` | 121 | 78 | the signature; what functions mean |
+| `Ef/Source.lean`, `Ef/EF.lean` | 257 | 172 | the program, and what it does at a time-point (Algorithm 2) |
+| `Ef/Algorithm1.lean` | 81 | 47 | the loop over the log (Algorithm 1) |
+| `Ef/Program.lean`, `Ef/Engine.lean` | 243 | 165 | what the tool gets from the compiler, and its loop |
+| `Ef/Runs.lean`, `Ef/RunsEF.lean` | 230 | 162 | what is assumed of the functions, the log, what holds of all runs; the statement |
+| **For `.ef` programs, in no statement** | **276** | **233** | |
+| `Ef/ReadEF.lean` | 276 | 233 | the reader |
+| **Program code of the compiler, in no statement** | **1914** | **1485** | see below |
 
-`../check-trusted.sh` checks that nothing is missing here and nothing is unused, and prints these numbers (without
-blank lines, imports and headers). `../check-example.sh` runs an example: a policy, a log and functions for which the
-assumptions of the theorems for policies hold, if the compiler computes certain values, and it does so in this run.
+So 708 lines for policies (483 net), 1358 for `.ef` programs (922 net), 1786 for both (1198 net), and the reader. `RunsEF` also
+names types of the translated enforcer (`../engine/EnfflashCore/Extracted/Types.lean`, about 80 lines worth reading). The text
+for policies names only the tool (`tool.Tool` and its functions) and its rows; nobody has to look into them.
 
-## Trusted code outside this folder
+`../check-trusted.sh` checks that nothing is missing here and nothing in the text to read is unused, and prints these numbers.
+`../check-example.sh` runs an example: a policy, a log and functions for which the assumptions of the theorems for policies
+hold, if the compiler computes certain values, and it does so in this run.
 
-Nobody has to read it to understand the theorems. It is what one would have to check to trust the program.
+## The trusted program code
 
-- **Lean, about 870 lines** in `../compiler/Efc`: the parsers (`Lexer`, `Parser`, `Sig`, and `Formula.init` in
-  `Formula.lean`); in `Pol.lean` the way from the parser's formula to the formula of the theorem (`desugar`, with the
-  lengths of the units of time, and `sigEvents`); the Python text of the functions (`Compile.lean`, "Declarations");
-  and that `FFI.lean` runs the compiler of the theorem and hands on its result.
-- **Rust and C, about 2000 lines** in `enfflash/`: `src/`, `lean/shim.c`, `build.rs`; in `core/src/`, the collections
-  (`coll.rs`), what runs after the last entry of a finite log, and the few lines under `feature = "runtime"`. The rest
-  of `core/src/` is translated and proved.
-- **Tools**: see `Spec/Tool.lean`, point 6 of the first list.
+Nobody has to read it to understand the theorems. It is what one would have to check to trust the program: a mistake in it is
+not excluded by any theorem.
+
+### The compiler: `Program/Compiler/`
+
+| file | all | net | |
+|---|---|---|---|
+| `Syntax.lean` | 223 | 166 | the syntax tree of a policy, units of time, intervals |
+| `Lexer.lean`, `Parser.lean` | 468 | 399 | from the text of a policy to its syntax tree |
+| `Formula.lean` | 202 | 139 | from the syntax tree to the parser's formula (`Formula.init`) |
+| `Signature.lean` | 239 | 191 | the built-in functions; the parser of signatures |
+| `Desugar.lean` | 160 | 113 | from the parser's formula to the formula of the theorem, with the lengths of the units of time |
+| `Python.lean` | 182 | 147 | the events and functions of a signature, and the Python text of the functions |
+| `Bytes.lean`, `Blocks.lean` | 103 | 61 | the Python text and the types, as bytes |
+| `Export.lean` | 113 | 95 | parses, runs the compiler, looks for missing functions |
+| `EfInput.lean` | 163 | 131 | the same for a `.ef` file |
+| `FFI.lean` | 61 | 43 | what the Rust program calls; the compiler that it runs is that of the theorem (`polVerified`) |
+
+This code also uses `Ef/ReadEF.lean` and types in `Ef/` and `Spec/Policy.lean`.
+
+`../check-trusted.sh` finds this code by following what the functions called from Rust use, and fails if some of it is not in
+this folder. It stops at the functions that the theorems speak of, and at the exceptions listed in `../proofs/CheckTrusted.lean`,
+each with its reason. **It looks at the Lean code only.** For the Rust code there is no such check: what has to be here was found
+by comparing the functions in `enfflash/core/src/` with those in the translation (`Funs.lean`).
+
+### The Rust program: `Program/Rust/`
+
+| files | all | net | |
+|---|---|---|---|
+| 12 files in `Program/Rust/` | 2344 | 1797 | reading the options and the log, calling Python, the built-in functions, the rows (`CRow`), the output, the state file |
+| `shim.c`, `build.rs` | 83 | 66 | how the Rust program calls the compiler in Lean, and how it is linked |
+| `core/coll.rs` | 551 | 425 | the hash maps and sets that `CollectionTypes.lean` and `Collections.lean` describe |
+| `core/*_runtime.rs`, 5 files | 123 | 75 | parts of the enforcer that are not translated: the steps after the end of a finite log, what `--verbose` and `--label` read, saving |
+
+`log_parser.rs` (3994 lines) is not counted: it is generated from the grammar `log_parser.lalrpop`, which is. In this table and the
+next, "net" is without blank lines and lines of comments. The rest of `enfflash/core/src/` is translated by Aeneas and proved, except
+what the last section names.
+
+### The tools: `Program/Tools/`
+
+`extract.sh` and `values_subst.py` (59 lines, 49 net) translate the Rust code with Charon and Aeneas, and put the types of
+`Spec/Values.lean` into the result. The other tools are in `Spec/Tool.lean`, point 6 of the first list.
+
+### Trusted code that is still outside this folder
+
+- **Inside the compiler, and not separable from it** (`../compiler/Efc`). The theorems speak of the program and the tables that
+  the compiler gives, not of the rest of its result:
+  - three lines of `EF.compile` (`Compile.lean`; `pyPreamble`, `funDecls`, `tfunDecls`), which choose the text of the
+    Python file and the table functions that the Rust program gets;
+  - the labels of the rules, which `--label` prints. They are made in many places. A wrong one is shown wrong; it does not
+    change what the tool does.
+- **Runs with `--unverified`** also use code of the compiler outside this folder (typing, normalizing, enforcing, compiling,
+  loading). No theorem covers such a run.
+- **What only prints**: the reasons why a policy is refused (`Explain.lean`), warnings about tables (`TableGuards.lean`), and
+  the estimate of `--complexity` (`Command.lean`).
+- **In `enfflash/core/src/`**, which has to stay whole for the translation: what Rust derives under `feature = "runtime"`
+  (`Debug`, `Clone`, `Serialize`, `Deserialize`, in `engine.rs`, `eval.rs`, `table.rs`, `value.rs` and `window.rs`), and the
+  field `last` of `Enforcer` (`enforcer.rs`).
+- **Two settings**: `overflow-checks = true` in `enfflash/Cargo.toml`, without which a number that is too large would not stop the
+  tool, and the feature `runtime` in `enfflash/core/Cargo.toml`.

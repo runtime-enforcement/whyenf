@@ -1,13 +1,12 @@
 /-
-  **A `.ef` file for enfflash** (`--program`): the same five blocks as `compileBytes` (FFI.lean). Not trusted, apart
-  from the reader (`trusted/Ef/ReadEF.lean`). The path: `Src.read`, then exactly what `EfLoad.Loads` says:
+  **A `.ef` file for enfflash** (`--program`): the same five blocks as `compileBytes` (FFI.lean). The
+  reader is `../../Ef/ReadEF.lean`. The path: `Src.read`, then exactly what `EfLoad.Loads` says:
   `EfLoad.efLoad` and `Encode.checked (EfLoad.sig s)`.
 
   The Python: the file given with `--func` if any; otherwise the file's `pyinit` body; otherwise, for a file without
   either, a module made of its `fun` and `tfun` bodies.
 -/
-import Efc.Export
-import Efc.Types
+import trusted.Program.Compiler.Blocks
 import Efc.EfLoad
 import trusted.Ef.ReadEF
 

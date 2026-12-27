@@ -8,9 +8,18 @@ name = "Efc"
 name = "efc"
 root = "Main"
 
-# The trusted definitions of this package, in ../trusted (see ../trusted/README.md).
-# enfflash links this library with Efc: `lake build Efc:static TrustedSyntax:static`.
+# The trusted definitions of this package, in ../trusted (see ../trusted/README.md): those that Efc imports, and those
+# that import Efc. enfflash links all three: `lake build TrustedProgram:static Efc:static TrustedSyntax:static`, in this
+# order, since each one uses those after it.
 [[lean_lib]]
 name = "TrustedSyntax"
 srcDir = ".."
-roots = ["trusted.Ef.Signature", "trusted.Ef.Program", "trusted.Ef.Source", "trusted.Ef.ReadEF", "trusted.Spec.Policy"]
+roots = ["trusted.Ef.Signature", "trusted.Ef.Program", "trusted.Ef.Source", "trusted.Ef.ReadEF", "trusted.Spec.Policy",
+  "trusted.Program.Compiler.Syntax", "trusted.Program.Compiler.Lexer", "trusted.Program.Compiler.Parser",
+  "trusted.Program.Compiler.Formula", "trusted.Program.Compiler.Signature", "trusted.Program.Compiler.Python",
+  "trusted.Program.Compiler.Desugar", "trusted.Program.Compiler.Bytes", "trusted.Program.Compiler.Blocks"]
+
+[[lean_lib]]
+name = "TrustedProgram"
+srcDir = ".."
+roots = ["trusted.Program.Compiler.Export", "trusted.Program.Compiler.EfInput", "trusted.Program.Compiler.FFI"]

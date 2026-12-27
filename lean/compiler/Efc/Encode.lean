@@ -152,11 +152,5 @@ def checked (sg : Sig) (l : Core.Loaded) : Except String Core.Compiled :=
   else if !(below c.program.length && below c.tables.length) then .error "the program is too large"
   else .ok c
 
-/-- The Python block, which the theorem does not use: the preamble, the functions (name, parameters, body),
-    the table functions (name, body). -/
-def python (preamble : String) (funs : List EF.FunDecl) (tfuns : List EF.TFunDecl) : List UInt8 :=
-  str preamble ++ (list (fun f : EF.FunDecl => str f.name ++ (list str f.paramNames ++ str f.body)) funs ++
-    list (fun f : EF.TFunDecl => str f.name ++ str f.body) tfuns)
-
 end Encode
 end Efc

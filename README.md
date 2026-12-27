@@ -274,7 +274,7 @@ core), so differences of a few percent are within the noise. To measure: `tests/
 | `enfflash/` | the enforcement engine: `enfflash/core` (verified) and the driver (Rust) |
 | `lean/engine/` | the engine translated to Lean by Aeneas, and its proofs ([lean/engine/README.md](lean/engine/README.md)) |
 | `lean/Theorems.lean` | the main theorems in one file, where to start (open the root folder: it is a Lean project) |
-| `lean/trusted/` | the statements of the theorems about the tool and their definitions: what a human must read ([lean/trusted/README.md](lean/trusted/README.md)) |
+| `lean/trusted/` | the statements of the theorems about the tool and their definitions: what a human must read; and, in `Program/`, the code of the program that no theorem covers ([lean/trusted/README.md](lean/trusted/README.md)) |
 | `lean/proofs/` | the proofs of the end-to-end theorem ([lean/proofs/README.md](lean/proofs/README.md)) |
 | `lean/paper/` | the paper's semantics of MFOTL and EF in Lean, and proofs of its theorems |
 | `examples/tests/`, `tests/` | regression tests (`make test`); `tests/reference/` holds the old tools' outputs, `tests/benchmarks/` the benchmark policies and logs of the paper's evaluation that the tests use (`tests/benchmarks/large_logs.sh` recreates the two large logs) |

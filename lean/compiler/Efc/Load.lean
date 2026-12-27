@@ -2,7 +2,7 @@ import Efc.Compile
 
 /-! # From the EF program to the program of the engine
 
-What the driver of the engine (`enfflash/src/core_engine.rs`, `Loader` and
+What the driver of the engine (`lean/trusted/Program/Rust/core_engine.rs`, `Loader` and
 `CoreEngine::new`) did with the parsed `.ef` text, done here on the compiler's
 `EF.Program`, so that the engine gets the program as objects:
 

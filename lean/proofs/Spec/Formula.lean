@@ -1,5 +1,5 @@
 /-
-  The meaning of the compiler's formulas (`Efc.F`, `../../compiler/Efc/Syntax.lean`): their
+  The meaning of the compiler's formulas (`Efc.F`, `../../trusted/Program/Compiler/Syntax.lean`): their
   translation into MFOTL with `until` (`Spec/MFOTL.lean`), given the numbers of the names of
   events, functions and aggregation operators, of the variables, and the value of each constant.
 

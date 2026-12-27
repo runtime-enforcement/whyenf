@@ -1,11 +1,11 @@
 import Efc.Export
-import trusted.Spec.Policy
+import trusted.Program.Compiler.Desugar
 
 /-!
   **The way from the compiler's formulas to the theorem's (`MFOTL`), and back.**
 
   - `MFOTL` is in `../trusted/Spec/Policy.lean` (the text to read), which imports nothing.
-  - `desugar` makes a `MFOTL` from a formula of the parser: each operator is written with the definitions of the
+  - `desugar` (`../../trusted/Program/Compiler/Desugar.lean`) makes a `MFOTL` from a formula of the parser: each operator is written with the definitions of the
     theorem (`or`, `once`, …), and a `note` tells how it was written. With today's parser, it is the parser of policies.
   - `resugar` reads the notes back: the formula that `desugar` was given. It refuses a part without its note, or not
     written as its note says, so that the formula it gives means what the `MFOTL` means.
@@ -16,10 +16,6 @@ import trusted.Spec.Policy
 namespace Efc.Pol
 open EnfflashVerified (MFOTL EventDecl)
 
-/-- The theorem's terms, intervals and signatures (`Efc` has its own of these names). -/
-abbrev PConst := EnfflashVerified.Const
-abbrev PTerm := EnfflashVerified.Term
-abbrev PInterval := EnfflashVerified.Interval
 abbrev PSig := EnfflashVerified.Sig
 
 deriving instance BEq for EnfflashVerified.Const
@@ -27,18 +23,6 @@ deriving instance BEq for EnfflashVerified.Term
 deriving instance BEq for EnfflashVerified.Interval
 deriving instance BEq for MFOTL
 deriving instance BEq for EventDecl
-
-/-! ## Names and values -/
-
-def i64Min : Int := -9223372036854775808
-def i64Max : Int := 9223372036854775807
-
-/-- A constant of a policy as a value of the tool: the compiler refuses integers beyond 64 bits. -/
-def val : Dom → Except String PConst
-  | .int i => if i64Min ≤ i ∧ i ≤ i64Max then .ok (.Int (Int64.ofInt i)) else
-      .error s!"the integer {i} is beyond 64 bits"
-  | .str s => .ok (.Str s)
-  | .float f => .ok (.Float f.toBits)
 
 /-- The constant of the compiler for a value: there is none for truth values; a float must come back to its bits. -/
 def dom : PConst → Except String Dom
@@ -49,16 +33,6 @@ def dom : PConst → Except String Dom
   | .Bool _ => .error "a truth value is no constant of a policy"
 
 mutual
-def term : Efc.Term String → Except String PTerm
-  | .var x => .ok (.var x)
-  | .const d => do .ok (.const (← val d))
-  | .app f ts => do .ok (.app f (← terms ts))
-def terms : List (Efc.Term String) → Except String (List PTerm)
-  | [] => .ok []
-  | t :: ts => do .ok ((← term t) :: (← terms ts))
-end
-
-mutual
 def unterm : PTerm → Except String (Efc.Term String)
   | .var x => .ok (.var x)
   | .const c => do .ok (.const (← dom c))
@@ -67,28 +41,6 @@ def unterms : List PTerm → Except String (List (Efc.Term String))
   | [] => .ok []
   | t :: ts => do .ok ((← unterm t) :: (← unterms ts))
 end
-
-/-! ## Intervals: in seconds, as `../trusted/Spec/Policy.lean` counts them (`days`, `months`, …) -/
-
-def seconds : Efc.Span → Option Nat
-  | .second u => if 0 ≤ u then some u.toNat else none
-  | .minute u o => if 0 ≤ u * 60 + o then some (u * 60 + o).toNat else none
-  | .hour u o => if 0 ≤ u * 3600 + o then some (u * 3600 + o).toNat else none
-  | .day u o => if 0 < u * 86400 - 3600 + o then some (u * 86400 - 3600 + o).toNat else none
-  | .month u o => if 0 < u * 86400 * 28 - 3600 + o then some (u * 86400 * 28 - 3600 + o).toNat else none
-  | .year u o => if 0 < u * 86400 * 365 - 3600 + o then some (u * 86400 * 365 - 3600 + o).toNat else none
-
-def ival : Efc.Interval → Except String PInterval
-  | .B a b => match seconds a, seconds b with
-    | some a, some b => if a ≤ b then .ok ⟨a, some b⟩ else .error "an empty interval"
-    | _, _ => .error "a bound of an interval has no length in seconds"
-  | .U a => match seconds a with
-    | some a => .ok ⟨a, none⟩
-    | none => .error "a bound of an interval has no length in seconds"
-
-/-! ## Notes: a list of words, each after its length -/
-
-def words (ws : List String) : String := String.join (ws.map fun w => toString w.length ++ ":" ++ w)
 
 /-- The words of `s`, if it is written as `words` writes them. -/
 partial def unwords (s : String) : Except String (List String) :=
@@ -102,18 +54,6 @@ where
     | some n, ':' :: rest => if rest.length < n then .error "a note is cut short" else
         go (rest.drop n) (String.ofList (rest.take n) :: acc)
     | _, _ => .error "a note is not one of the compiler's"
-
-def spanWords : Efc.Span → List String
-  | .second u => ["s", toString u]
-  | .minute u o => ["m", toString u, toString o]
-  | .hour u o => ["h", toString u, toString o]
-  | .day u o => ["d", toString u, toString o]
-  | .month u o => ["M", toString u, toString o]
-  | .year u o => ["y", toString u, toString o]
-
-def intervalWords : Efc.Interval → List String
-  | .B a b => "B" :: spanWords a ++ spanWords b
-  | .U a => "U" :: spanWords a
 
 def int (s : String) : Except String Int := match s.toInt? with
   | some i => .ok i
@@ -134,94 +74,25 @@ def uninterval : List String → Except String (Efc.Interval × List String)
   | "U" :: r => do let (a, r) ← unspan r; .ok (.U a, r)
   | _ => .error "a note is not one of the compiler's"
 
-def sideWord : Efc.Side → String | .N => "N" | .L => "L" | .R => "R" | .LR => "LR"
 def unside : String → Except String Efc.Side
   | "N" => .ok .N | "L" => .ok .L | "R" => .ok .R | "LR" => .ok .LR
   | _ => .error "a note is not one of the compiler's"
 
-def supWord : Efc.Sup → String
-  | .Abs => "Abs" | .Itl => "Itl" | .TSup => "TSup" | .Sup => "Sup" | .Obs => "Obs" | .NonObs => "NonObs"
 def unsup : String → Except String Efc.Sup
   | "Abs" => .ok .Abs | "Itl" => .ok .Itl | "TSup" => .ok .TSup | "Sup" => .ok .Sup | "Obs" => .ok .Obs
   | "NonObs" => .ok .NonObs | _ => .error "a note is not one of the compiler's"
-def cauWord : Efc.Cau → String | .Itl => "Itl" | .TCau => "TCau" | .Cau => "Cau" | .NonCau => "NonCau"
 def uncau : String → Except String Efc.Cau
   | "Itl" => .ok .Itl | "TCau" => .ok .TCau | "Cau" => .ok .Cau | "NonCau" => .ok .NonCau
   | _ => .error "a note is not one of the compiler's"
 
-def tyWord : Option Efc.Ty → String
-  | none => "-" | some .int => "int" | some .str => "string" | some .float => "float"
 def unty : String → Except String (Option Efc.Ty)
   | "-" => .ok none | "int" => .ok (some .int) | "string" => .ok (some .str) | "float" => .ok (some .float)
   | _ => .error "a note is not one of the compiler's"
 
-def aggWord : Efc.AggOp → String
-  | .sum => "sum" | .avg => "avg" | .med => "med" | .cnt => "cnt" | .min => "min" | .max => "max" | .std => "std"
-  | .assign => "assign"
 def unagg : String → Except String Efc.AggOp
   | "sum" => .ok .sum | "avg" => .ok .avg | "med" => .ok .med | "cnt" => .ok .cnt | "min" => .ok .min
   | "max" => .ok .max | "std" => .ok .std | "assign" => .ok .assign
   | _ => .error "a note is not one of the compiler's"
-
-/-- The name of a built-in aggregation for the functions of the tool (`assign` is the minimum of one value). -/
-def aggName : Efc.AggOp → String
-  | .sum => "SUM" | .avg => "AVG" | .med => "MED" | .cnt => "CNT" | .min => "MIN"
-  | .max => "MAX" | .std => "STD" | .assign => "MIN"
-
-/-! ## From the parser's formulas -/
-
-/-- `φ₁ ∧ … ∧ φₙ` and `φ₁ ∨ … ∨ φₙ` as the theorem's `formula` reads them: `⊤` and `⊥` for none, `φ₁` for one. -/
-def conj : List MFOTL → MFOTL
-  | [] => .top
-  | [φ] => φ
-  | φ :: φs => .and φ (conj φs)
-
-def disj : List MFOTL → MFOTL
-  | [] => MFOTL.bot
-  | [φ] => φ
-  | φ :: φs => MFOTL.or φ (disj φs)
-
-mutual
-/-- **The formula `f` in the words of the theorem**, each part with a note of how it was written. -/
-def desugar : Efc.F String Unit → Except String MFOTL
-  | .mk f _ => form f
-
-def form : Efc.Form String Unit → Except String MFOTL
-  | .TT => .ok (.note (words ["TT"]) .top)
-  | .FF => .ok (.note (words ["FF"]) MFOTL.bot)
-  | .eqConst t d => do .ok (.note (words ["eq"]) (.eq (← term t) (← val d)))
-  | .pred e ts => do .ok (.note (words ["pred"]) (.pred e (← terms ts)))
-  | .flet e (s, c) ps φ ψ => do
-    .ok (.note (words (["let", supWord s, cauWord c] ++ ps.map (tyWord ·.2)))
-      (.letin e (ps.map (·.1)) (← desugar φ) (← desugar ψ)))
-  | .agg y op t gs φ => do
-    .ok (.note (words ["agg", aggWord op]) (.agg [y] (aggName op) [← term t] gs (← desugar φ)))
-  | .top ys op ts gs φ => do .ok (.note (words ["table"]) (.agg ys op (← terms ts) gs (← desugar φ)))
-  | .neg φ => do .ok (.note (words ["neg"]) (.neg (← desugar φ)))
-  | .and s φs => do .ok (.note (words ["and", sideWord s, toString φs.length]) (conj (← desugars φs)))
-  | .or s φs => do .ok (.note (words ["or", sideWord s, toString φs.length]) (disj (← desugars φs)))
-  | .imp s φ ψ => do .ok (.note (words ["imp", sideWord s]) (MFOTL.imp (← desugar φ) (← desugar ψ)))
-  | .exists x φ => do .ok (.note (words ["ex"]) (.ex x (← desugar φ)))
-  | .forall x φ => do .ok (.note (words ["all"]) (MFOTL.all x (← desugar φ)))
-  | .prev i φ => do .ok (.note (words ("prev" :: intervalWords i)) (.prev (← ival i) (← desugar φ)))
-  | .next i φ => do .ok (.note (words ("next" :: intervalWords i)) (.next (← ival i) (← desugar φ)))
-  | .once i φ => do .ok (.note (words ("once" :: intervalWords i)) (MFOTL.once (← ival i) (← desugar φ)))
-  | .eventually i φ => do .ok (.note (words ("eventually" :: intervalWords i)) (MFOTL.eventually (← ival i) (← desugar φ)))
-  | .historically i φ => do
-    .ok (.note (words ("historically" :: intervalWords i)) (MFOTL.historically (← ival i) (← desugar φ)))
-  | .always i φ => do .ok (.note (words ("always" :: intervalWords i)) (MFOTL.always (← ival i) (← desugar φ)))
-  | .since s i φ ψ => do
-    .ok (.note (words (["since", sideWord s] ++ intervalWords i)) (.since (← ival i) (← desugar φ) (← desugar ψ)))
-  | .until s i φ ψ => do
-    .ok (.note (words (["until", sideWord s] ++ intervalWords i)) (.«until» (← ival i) (← desugar φ) (← desugar ψ)))
-  | .type φ (s, c) => do .ok (.note (words ["type", supWord s, cauWord c]) (← desugar φ))
-  | .label l φ => do .ok (.note (words ["label", l]) (← desugar φ))
-  | .pred' .. | .flet' .. => .error "a formula of the compiler, not of the parser"
-
-def desugars : List (Efc.F String Unit) → Except String (List MFOTL)
-  | [] => .ok []
-  | φ :: φs => do .ok ((← desugar φ) :: (← desugars φs))
-end
 
 /-! ## Back to the compiler's formulas -/
 
@@ -338,7 +209,6 @@ def ok (ar : String → Option Nat) : MFOTL → Bool
   | .agg _ _ ts gs φ => (gs ++ Term.varsLs ts).all (fvL φ).contains && Term.arOks ar ts && ok ar φ
   | .eq t _ => Term.arOk ar t
 
-
 /-! ## Sizes: names and strings of fewer than `2³²` bytes (so that the theorem's `str` never fails) -/
 
 def small (s : String) : Bool := decide (s.utf8ByteSize < 4294967296)
@@ -366,21 +236,11 @@ def sized : MFOTL → Bool
 
 /-! ## The signature -/
 
-/-- The events that the signature declares, as the theorem has them, in the order of `EF.eventDecls`. -/
-def sigEvents (sg : Efc.Sig) : List EventDecl :=
-  let es := (EF.sigEntries sg).filterMap fun (k, e) => match e with
-    | .pred p => if p.kind == .Trace && k != "~tp" && k != "tick" then
-        some ({ event := k, arity := p.arity, causable := p.enftype.isCausable,
-                suppressable := p.enftype.isSuppressable } : EventDecl) else none
-    | _ => none
-  es.mergeSort fun a b => decide (a.event ≤ b.event)
-
 /-- The number of arguments of each function of the signature, built-in ones included. -/
 def arities (sg : Efc.Sig) (f : String) : Option Nat :=
   match sg.find? f with
   | some (.func fn) => some fn.arity
   | _ => none
-
 
 /-- What `parseSig` gives (its functions are `partial`, so it is checked). -/
 def sigOk (sg : Efc.Sig) : Bool := sg.all fun (k, e) => match e with

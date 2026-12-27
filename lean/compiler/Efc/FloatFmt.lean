@@ -1,3 +1,5 @@
+import trusted.Program.Compiler.Lexer
+
 /-! Printing floats as C's `printf("%.<p>G")` does, exactly (rounding the exact binary value
 half to even), and as OCaml's sexp converter does. -/
 
@@ -70,13 +72,6 @@ def formatG (p : Nat) (x : Float) : String :=
   else
     let mant := stripZeros (if p > 1 then sTake ds 1 ++ "." ++ sDrop ds 1 else ds)
     sgn ++ mant ++ "E" ++ (if X < 0 then "-" else "+") ++ pad2 X.natAbs
-
-/-- C's `strtod` on a decimal literal `digits[.digits]`. -/
-def parseDecimal (s : String) : Float :=
-  match s.splitOn "." with
-  | [i] => Float.ofScientific i.toNat! false 0
-  | [i, f] => Float.ofScientific (i ++ f).toNat! true f.length
-  | _ => 0
 
 /-- Sexplib's `sexp_of_float`. -/
 def sexpFloat (x : Float) : String :=

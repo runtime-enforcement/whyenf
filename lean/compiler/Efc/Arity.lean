@@ -107,7 +107,7 @@ def ownNumsD (D : List String) : List Nat :=
       | some n => !isEvent sg n
       | none => true
 
-/-- The name is one the driver hides from its output (`is_internal` in `enfflash/src/engine.rs`):
+/-- The name is one the driver hides from its output (`is_internal` in `lean/trusted/Program/Rust/output.rs`):
     an obligation's. -/
 def isInternal (n : String) : Bool := n.startsWith "Cau_" || n.startsWith "Sup_"
 

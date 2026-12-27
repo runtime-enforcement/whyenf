@@ -1,5 +1,5 @@
 /-
-  **Numbers, lists and options**: their readers give back what `Efc/Bytes.lean` writes.
+  **Numbers, lists and options**: their readers give back what `Efc/Bytes.lean` and `trusted/Program/Compiler/Bytes.lean` write.
 -/
 import Proof.Named.Bytes.Reads
 

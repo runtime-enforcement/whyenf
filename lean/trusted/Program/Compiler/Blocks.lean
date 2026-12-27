@@ -1,12 +1,42 @@
 /-
-  **The types block**: what enfflash needs only for its error messages, which no theorem uses. The
-  types of the functions (the built-ins of `Sig.builtins`, then the user's functions), of the
+  **Two blocks for enfflash, besides the program and its tables**: the Python text (`Encode.python`), and the types
+  block (`Types.block`). The latter is what enfflash needs for its error messages, which no theorem uses, and to
+  convert the arguments in the log. The types of the functions (the built-ins of `Sig.builtins`, then the user's functions), of the
   events of the signature, and of the columns of the table functions. enfflash stops on a function called or returning against these types, and
   refuses a log entry with an argument of another type, before the engine sees it.
 -/
-import Efc.Export
+import trusted.Program.Compiler.Syntax
+import trusted.Program.Compiler.Signature
+import trusted.Program.Compiler.Python
+import trusted.Program.Compiler.Bytes
 
-namespace Efc.Types
+namespace Efc
+
+structure Export where
+  compiled : Core.Compiled
+  pyPreamble : String
+  funs : List EF.FunDecl
+  tfuns : List EF.TFunDecl
+  events : List EF.EventDecl
+  /-- The events of the signature, with their types: enfflash refuses a log event of one of these
+      names with another number of arguments. -/
+  declared : List EF.EventDecl
+  /-- For `--label`: the label of each rule, section by section, in the order of the engine's program
+      (`Load.sectionList`); not used by the theorem. -/
+  labels : List (List (Option String)) := []
+
+namespace Encode
+open Bytes
+
+/-- The Python block, which the theorem does not use: the preamble, the functions (name, parameters, body),
+    the table functions (name, body). -/
+def python (preamble : String) (funs : List EF.FunDecl) (tfuns : List EF.TFunDecl) : List UInt8 :=
+  str preamble ++ (list (fun f : EF.FunDecl => str f.name ++ (list str f.paramNames ++ str f.body)) funs ++
+    list (fun f : EF.TFunDecl => str f.name ++ str f.body) tfuns)
+
+end Encode
+
+namespace Types
 
 /-- `0` int, `1` string, `2` float, `3` any (a type variable: the comparisons). -/
 def ty : TTT → UInt8
@@ -43,4 +73,5 @@ def block (x : Export) (sg : Sig) (used : List String) : List UInt8 :=
         Bytes.bool (used.contains d.name))) x.declared ++
     Bytes.list (fun (n, ts) => Bytes.str n ++ Bytes.list (fun t => [t]) ts) tables)
 
-end Efc.Types
+end Types
+end Efc

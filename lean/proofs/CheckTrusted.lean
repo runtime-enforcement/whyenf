@@ -11,14 +11,19 @@
      theorems in `more`, whose statements are not in `trusted/`, are checked too;
   3. a definition in `trusted/` is used by no statement, except the abbreviations in `forWriting`;
   4. the text for policies uses one of `trusted/Ef/`, or `RunsEF` uses `Policy.lean` or `Tool.lean` of `trusted/Spec/`;
-  5. `trusted/Spec/` names something of the translated engine that is not in `imported`.
+  5. `trusted/Spec/` names something of the translated engine that is not in `imported`;
+  6. the program code of the compiler is not all in `trusted/`: what runs, from the functions that C can call to what the
+     theorems speak of, except `exceptions`; or one of the lists for this check is out of date; or a statement uses a
+     definition of `trusted/Program/`.
   Proofs inside definitions are not followed: Lean checks them, and they do not change what a definition says.
-  `trusted/Ef/ReadEF.lean`, the reader of `.ef` files, is trusted but in no statement: of it, only the imports are checked.
+  `trusted/Ef/ReadEF.lean`, the reader of `.ef` files, is trusted but in no statement: of it, the imports are checked, and it is
+  part of the program code in 6. Of `trusted/Program/`, what is not used is listed, and nothing more: rule 3 is not for it.
 -/
 import Proof.New.Final
 import Proof.New.EfFeed
 import Proof.Named.EfFinal
 import trusted.Ef.ReadEF
+import trusted.Program.Compiler.FFI
 
 open Lean Elab Command
 
@@ -55,7 +60,7 @@ def forWriting : List Name :=
 
 def moduleOf (env : Environment) (n : Name) : Name :=
   match env.getModuleIdxFor? n with
-  | some i => env.header.moduleNames[i.toNat]!
+  | some i => env.header.modules[i.toNat]!.module
   | none => .anonymous
 
 /-- Trusted, but in no statement. -/
@@ -117,6 +122,105 @@ def withEquations (s : NameSet) : CoreM NameSet := do
           unless used.contains u do used := used.insert u; todo := u :: todo
   return used
 
+/-! ## The program code: is all of it in `trusted/`? -/
+
+/-- Where the program code of the compiler must be: here, or among the files that `.ef` statements share with it. -/
+def isProgram (m : Name) : Bool := (`trusted.Program).isPrefixOf m
+
+/-- The functions of the compiler that the theorems speak of (`goals`): what they do is proved, so the check of the program
+    code stops there. -/
+def covered : List Name := [``Efc.Pol.compileFullWith, ``Efc.EfLoad.efLoad, ``Efc.EfLoad.sig, ``Efc.Encode.checked]
+
+/-- Parts of the result of `compileFullWith` that no theorem speaks of: the Python text. So these are program code too.
+    Two more such parts are inside the compiler and cannot be separated from it, so this check does not see them:
+    * the three lines of `EF.compile` (`Efc/Compile.lean`) that put the Python into the program: `pyPreamble`, `funDecls` and
+      `tfunDecls`. They choose the text of the Python file and the table functions;
+    * the labels of the rules for `--label`, made in many places of the compiler. -/
+def besides : List Name := [``Efc.EF.funDecls, ``Efc.EF.tfunDecls]
+
+/-- **The exceptions**: what the program code uses, though it is not in `trusted/`, each with its reason. -/
+def exceptions : List (Name × String) :=
+  let prints := "only prints; which policies are refused, and what runs, is decided elsewhere"
+  let search := "searches how to enforce the policy; `compileFullWith` checks its result, and the theorems hold for any result"
+  let unverified := "called here only for `--unverified`, which no theorem covers and which prints a warning"
+  let type := "a type of the compiler; the program code reads only fields of its values, or hands them on"
+  [(``Efc.Explain.explain, prints), (``Efc.TableGuards.lines, prints), (``Efc.complexityBytes, prints),
+   (``Efc.compileExport, "nothing calls it"),
+   (``Efc.Enf.extract, search),
+   (``Efc.acSimplify, unverified), (``Efc.convertVars, unverified), (``Efc.typeFormula, unverified), (``Efc.lformula, unverified),
+   (``Efc.instVarLikeTVar, unverified), (``Efc.Enf.enforce, unverified), (``Efc.EF.compileChecked, unverified),
+   (``Efc.Load.load, unverified), (``Efc.Check.run, unverified), (``Efc.Check.stableOf, unverified),
+   (``Efc.Fragment.Out, type), (``Efc.EF.Program, type), (``Efc.EF.RuleDef, type), (``Efc.Core.Loaded, type),
+   (``Efc.TVar, type), (``Efc.TyFormula, type), (``Efc.LFormula, type), (``Efc.Enf.NFormula, type), (``Efc.Enf.TNFormula, type)]
+
+/-- What the compiled code of `n` uses: as `uses`, with the code that Lean compiles for a `partial` function, and the code
+    that `@[implemented_by]` puts in the place of a definition. -/
+def usesCompiled (env : Environment) (n : Name) (ci : ConstantInfo) : List Name :=
+  let r := Compiler.mkUnsafeRecName n
+  uses ci ++ (if env.contains r then [r] else []) ++ (Compiler.getImplementedBy? env n).toList
+
+/-- `n`, or a part of its name (`n` may be a field or a constructor), is in `l`. -/
+partial def partOf (l : List Name) (n : Name) : Option Name :=
+  if l.contains n then some n else if n.isAnonymous then none else partOf l n.getPrefix
+
+/-- The definitions of ours that the compiled code of `todo` uses, each with one that uses it. Not beyond `stops`. -/
+partial def followCode (env : Environment) (stops : List Name) : List (Name × Name) → NameMap Name → NameMap Name
+  | [], s => s
+  | (n, from') :: rest, s =>
+    if s.contains n || !ours.contains (moduleOf env n).getRoot then followCode env stops rest s else
+    match env.find? n with
+    | none | some (.thmInfo _) => followCode env stops rest s
+    | some ci =>
+      let s := s.insert n from'
+      if (partOf stops n).isSome then followCode env stops rest s
+      else followCode env stops ((usesCompiled env n ci).map (·, n) ++ rest) s
+
+/-- Checks the program code of the compiler, and prints what it is. `true`: something is wrong. -/
+def checkProgram : CoreM Bool := do
+  let env ← getEnv
+  let mut failed := false
+  -- the functions that C can call: all of ours with `@[export]`, so that a new one is not forgotten
+  let mut roots := besides
+  for (n, _) in env.constants.map₁.toList do
+    if ours.contains (moduleOf env n).getRoot && (getExportNameFor? env n).isSome && !(exceptions.any (·.1 == n)) then
+      roots := n :: roots
+  let stops := covered ++ exceptions.map (·.1)
+  let mut s := followCode env stops (roots.map (·, .anonymous)) {}
+  for (n, from') in s.toList do   -- the compiled code of a `partial` function counts as the function
+    if n == Compiler.mkUnsafeRecName n.getPrefix && !s.contains n.getPrefix then s := s.insert n.getPrefix from'
+  let mut lines : Std.HashMap Name (Nat × Nat) := {}
+  for (n, from') in s.toList do
+    let m := moduleOf env n
+    if (partOf stops n).isSome then continue
+    if !isTrusted m then
+      failed := true; logError m!"{n} ({m}) is program code that nobody proves, and it is not in trusted/; {from'} uses it"
+    else if env.find? n |>.any (written env n) then if let some r ← findDeclarationRanges? n then
+      let (k, l) := lines.getD m (0, 0)
+      lines := lines.insert m (k + 1, l + r.range.endPos.line + 1 - r.range.pos.line)
+  IO.println s!"The program code of the compiler, from {roots.filter (!besides.contains ·)}, and {besides}:"
+  for (m, k, l) in lines.toArray.qsort (fun a b => a.1.lt b.1) do
+    IO.println s!"  {m}: {k} definitions, {l} lines with their comments"
+  -- the lists above must be right
+  let entered := followCode env [] ((goals.map (·.2.2)).map (·, .anonymous)) {}
+  for n in covered do
+    unless entered.contains n do failed := true; logError m!"no statement speaks of {n}, but `covered` has it"
+    unless s.contains n do failed := true; logError m!"the program code does not use {n}, but `covered` has it"
+  IO.println s!"It ends at what the theorems speak of: {covered}, and at these exceptions:"
+  for (n, why) in exceptions do
+    IO.println s!"  {n} ({moduleOf env n}): {why}"
+    if isTrusted (moduleOf env n) then failed := true; logError m!"{n} is an exception, but it is in trusted/"
+    unless s.contains n || (getExportNameFor? env n).isSome do
+      failed := true; logError m!"the program code does not use {n}, but `exceptions` has it"
+  -- what is in trusted/Program and not used (functions defined together count as used if one of them is)
+  let used ← withEquations (s.toList.foldl (fun u (n, _) => u.insert n) {})
+  let mut unused : List Name := []
+  for (n, ci) in env.constants.map₁.toList do
+    if isProgram (moduleOf env n) && written env n ci && !used.contains n then
+      if (← findDeclarationRanges? n).isSome && !(← Meta.MetaM.run' (Meta.isInstance n)) &&
+          !(← Meta.MetaM.run' (Meta.isInstance n.getPrefix)) then unused := n :: unused
+  IO.println s!"In trusted/Program, but not used by this code: {unused}"
+  return failed
+
 run_cmd liftCoreM do
   let env ← getEnv
   let mut failed := false
@@ -130,7 +234,7 @@ run_cmd liftCoreM do
       logError m!"{n} ({why}) is not in the trusted part, and {f} uses it, for {goal}"
     -- 4. the two texts are apart
     for n in s.seen.toList do
-      if foreign goal (moduleOf env n) then failed := true; logError m!"{goal} uses {n} of {moduleOf env n}"
+      if foreign goal (moduleOf env n) || isProgram (moduleOf env n) then failed := true; logError m!"{goal} uses {n} of {moduleOf env n}"
     unless s.seen.contains entry do failed := true; logError m!"{goal} does not use {entry}"
     -- 2. its proof
     let some ci := env.find? proof | throwError "{proof} is missing"
@@ -152,6 +256,7 @@ run_cmd liftCoreM do
         -- what `deriving` makes is an instance, or a function of one
         if (← Meta.MetaM.run' (Meta.isInstance n)) || (← Meta.MetaM.run' (Meta.isInstance n.getPrefix)) then continue
         if m == reader then inReader := inReader + 1; continue
+        if isProgram m then continue
         let us := perGoal.map fun (_, s) => if s.contains n then 1 else 0
         let (k, l) := files.getD m (0, us.map fun _ => 0)
         files := files.insert m (k + 1, List.zipWith (· + ·) l us)
@@ -171,6 +276,8 @@ run_cmd liftCoreM do
   for d in env.header.moduleData[i.toNat]!.imports do
     unless isTrusted d.module || libraries.contains d.module.getRoot do
       failed := true; logError m!"{reader} imports {d.module}"
+  -- 6. the program code
+  if ← checkProgram then failed := true
   for l in lines do IO.println l
   IO.println s!"In trusted/ (how many definitions, and how many each of {goals.map (·.1)} uses):"
   for (m, k, l) in files.toList.mergeSort (fun a b => a.1.toString ≤ b.1.toString) do IO.println s!"  {m}: {k} {l}"

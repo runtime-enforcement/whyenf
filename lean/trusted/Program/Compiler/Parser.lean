@@ -1,4 +1,4 @@
-import Efc.Lexer
+import trusted.Program.Compiler.Lexer
 
 /-! The parser of formulas (`src/formula_parser.mly`). Menhir resolves the conflicts of
 the grammar by the precedences of its tokens; precedence climbing does the same here. A

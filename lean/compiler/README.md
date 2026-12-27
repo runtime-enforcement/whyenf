@@ -6,6 +6,9 @@ which translates MFOTL policies to EF programs, in Lean. It is now the only comp
 the verified engine (`../engine`) runs, and whose correctness can be proved against the
 paper's compilation (`../paper`, Theorem 4.3).
 
+Its code that no theorem covers, such as the parsers, is not here but in `../trusted/Program/Compiler`
+(see `../trusted/README.md`).
+
 The port follows the OCaml code stage by stage. Each stage prints its result as the
 OCaml one does with `sexp_of` (`Efc/Sexp.lean`), and `ENFFLASH_DUMP=<stage>` makes the
 OCaml compiler print the same stage and stop, so that both can be compared on all the
@@ -19,16 +22,16 @@ the table are there too. The old tools' outputs that the tests still use are sto
 
 | Stage | OCaml | Lean | Compared |
 |---|---|---|---|
-| Lexing and parsing formulas | `formula_lexer.mll`, `formula_parser.mly`, `sformula.ml` | `Efc/Lexer.lean`, `Efc/Parser.lean`, `Efc/Syntax.lean`, `../trusted/Ef/Signature.lean` | identical on the 310 formulas that parse; the 22 others fail in both |
-| Desugaring (`Formula.init`, `ac_simplify`) | `formula.ml`, `MFOTL/MFOTL.ml`, `src/term.ml` | `Efc/Formula.lean` | identical on the 310 |
+| Lexing and parsing formulas | `formula_lexer.mll`, `formula_parser.mly`, `sformula.ml` | `../trusted/Program/Compiler/Lexer.lean`, `Parser.lean` and `Syntax.lean`, `../trusted/Ef/Signature.lean` | identical on the 310 formulas that parse; the 22 others fail in both |
+| Desugaring (`Formula.init`, `ac_simplify`) | `formula.ml`, `MFOTL/MFOTL.ml`, `src/term.ml` | `../trusted/Program/Compiler/Formula.lean`, `Efc/Formula.lean` | identical on the 310 |
 | Alpha-conversion (`convert_vars`) | `MFOTL/MFOTL.ml` | `Efc/Convert.lean` | identical on the 310 |
-| Signatures | `other_lexer.mll`, `other_parser.ml`, `sig.ml`, `funcs.ml` | `Efc/Sig.lean` | through typing |
+| Signatures | `other_lexer.mll`, `other_parser.ml`, `sig.ml`, `funcs.ml` | `../trusted/Program/Compiler/Signature.lean`, `Efc/Sig.lean` | through typing |
 | Typing (`Tyformula.of_formula'`) | `tyformula.ml`, `tterm.ml`, `MFOTL/ctxt.ml` | `Efc/Typing.lean` | identical on the 238 formulas that type; the 94 others fail in both |
 | Normalisation (`Lformula.make`: `push_negs` … `pull_lets`) | `lformula.ml`, `MFOTL/MFOTL.ml` | `Efc/Normalize.lean` | identical on the 231 formulas that normalise (238 with `-fix-since`; the others fail in both) |
 | Enforceability (`Enforceability.enforce`) | `enforceability.ml`, `nformula.ml`, `verdict.ml` | `Efc/Enforce.lean` | identical on the 195 enforceable formulas (200 with `-fix-since`); the others fail in both. Error messages, and the table-guard warnings, are not ported yet: the dump shows only the structure of errors |
 | Extraction (`Extraction.extract`), with the event dependency graph, the SMT incompatibility check and the data-flow check | `extraction.ml`, `tnformula.ml`, `edg.ml`, `splitting.ml`, `graph_util.ml`, `smt_check.ml`, `dataflow.ml` | `Efc/Extract.lean` | identical on the 188 formulas that extract (193 with `-fix-since`); the 7 others are rejected by both, 2 by the SMT check and 5 by the data-flow check |
 | Graphs and complexity report (`-edg-dot`, `-edg-dir`, `-complexity`, `-drop-monotone-deps`): the event dependency graph, the rule dependency graph, the waves of sections, and the definitions the complexity estimate mentions | `edg.ml`, `graph_util.ml`, `enfflash.ml` (`build_rdg`, `rdg_export`, `waves_dot`, `relevant_definitions_to_string`), `compiler.ml` (`edg_dot`, `edg_dir`, `compute_sections`), `splitting.ml` (`build_cdg`), `MFOTL.ml` (`non_monotone_predicates`) | `Efc/Graphs.lean`, `Efc/Compile.lean` | identical on the 188 formulas, with and without `-drop-monotone-deps`, but for the order of the SCC clusters in `edg.dot` and `rdg.dot` (`test/graphs.sh`) |
-| Loading: the program of the engine, with numbers for names (`Efc.Core`, same shapes as the Rust engine's types), from the compiled program | `enfflash/src/core_engine.rs` (`Loader`, `CoreEngine::new`) | `Efc/Loaded.lean`, `Efc/Load.lean` | was the same as the Rust driver's on all 188 programs, floats aside (`test/core.sh`, removed with the `.ef` input after the tag `before-cleanup`; `efc dump-core` stays) |
+| Loading: the program of the engine, with numbers for names (`Efc.Core`, same shapes as the Rust engine's types), from the compiled program | `enfflash/src/core_engine.rs` at `before-cleanup` (`Loader`, `CoreEngine::new`) | `Efc/Loaded.lean`, `Efc/Load.lean` | was the same as the Rust driver's on all 188 programs, floats aside (`test/core.sh`, removed with the `.ef` input after the tag `before-cleanup`; `efc dump-core` stays) |
 | Compilation to EF (`Compiler.compile`), with the alias-let compression, the evaluation sections and the complexity estimate, and the `.ef` text | `compiler.ml`, `enfflash.ml`, `complexity.ml`, `splitting.ml`, `graph_util.ml` | `Efc/Compile.lean` | the `.ef` programs are byte-identical on all 188 formulas that extract (193 with `-fix-since`), including the 19 with a Python functions file |
 
 The lexer works on bytes and takes the longest match, the first rule winning ties, as
@@ -59,19 +62,19 @@ on the `PATH`, and, if the system's numpy and scipy do not fit together, with st
 `scipy` and `sklearn` packages first on `PYTHONPATH` (only the text of the file matters for
 compiling).
 
-**The engine gets its program as bytes.** `Efc/FFI.lean` exports `efc_compile_bytes`, which
+**The engine gets its program as bytes.** `../trusted/Program/Compiler/FFI.lean` exports `efc_compile_bytes`, which
 gives one block of bytes: the program of the engine and its tables (`Encode.checked`, in the
-layout of `Efc/Bytes.lean`), then the Python functions, then the types of the functions, the
-events and the table functions' columns (`Efc/Types.lean`), which enfflash uses only to stop
-with a message on a value of another type, outside the theorem. When the policy is refused,
+layout of `Bytes.lean`, there and in `Efc/`), then the Python functions, then the types of the functions, the
+events and the table functions' columns (`Blocks.lean`, there), which enfflash uses to convert values
+to the declared types, and to stop with a message on a value of another type, outside the theorem. When the policy is refused,
 `Efc/Explain.lean` says which part is wrong: it runs the front stages again (the signature, the
 formula's text, the formula against the signature, whether EnfFlash finds a way to enforce it), and says "not in the verified
-fragment" only of a policy that passes them all. It changes only the message; no theorem uses it. `lake build Efc:static
-TrustedSyntax:static` builds the libraries; `enfflash` built with `EFC_LEAN=<this directory>
+fragment" only of a policy that passes them all. It changes only the message; no theorem uses it. `lake build
+TrustedProgram:static Efc:static TrustedSyntax:static` builds the libraries; `enfflash` built with `EFC_LEAN=<this directory>
 cargo build --release` links them, and `enfflash --formula F --sig S [--func PY]
 [--fix-since]` compiles `F`; `enfflash/core/src/load.rs`, which Aeneas translates, reads the
 program and the tables back into the engine's types, and `../proofs` proves that it gives
-what `Encode` wrote (`load_encode`), so the hand-over is not trusted (`enfflash/src/lean_ffi.rs`
+what `Encode` wrote (`load_encode`), so the hand-over is not trusted (`lean/trusted/Program/Rust/lean_ffi.rs`
 only passes the strings in and the bytes out). `Encode.checked` refuses what the engine cannot
 hold: integer constants beyond 64 bits, functions, aggregations or events with `2³²` arguments
 or more, and blocks of `2³²` bytes or more. No `.ef` text is written or parsed, and floats keep
@@ -111,7 +114,7 @@ Lean code returns an error. The known differences in behaviour:
   aggregation over a table operator (`Top`) inside a trigger, which makes the OCaml
   encoder fail, becomes a fresh boolean;
 - error messages are not ported: a rejected formula gives one line saying at which stage.
-  The table-guard warnings are (`Efc/TableGuards.lean`, printed by `compileExport`, not
+  The table-guard warnings are (`Efc/TableGuards.lean`, printed by `compileExportWith`, not
   by `efc`): the tables that a trigger of the enforceability result uses as a guard, if
   that result comes from the pass with tables allowed (its `mainReplay`), and that the
   program's complexity counts. The OCaml records instead each table that it pulls as a

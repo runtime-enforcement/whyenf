@@ -1,7 +1,7 @@
 /-
   The program of the compiler (`Efc.Core.Loaded`, the program that `efc_compile` gives) in
   the types of the engine (`engine.Program V`, the types that Aeneas extracts from the Rust
-  code), one constructor to one constructor. This is what `enfflash/src/lean_ffi.rs` does,
+  code), one constructor to one constructor. This is what `lean/trusted/Program/Rust/lean_ffi.rs` does,
   and it fails as that code does: on a number or a list too large for the engine's types.
 -/
 import EnfflashCore.EngineRun

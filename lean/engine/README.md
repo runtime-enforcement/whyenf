@@ -146,7 +146,7 @@ each time-point its time, the rows of each table and the obligations pending (fr
 accessors of `enfflash/core` that exist only with the `runtime` feature, so not in the
 extracted Lean). `--verbose 2` prints the same, with a note: the engine does not report bindings.
 
-**`--state` with `--core`** (`enfflash/src/core_state.rs`, trusted, not proved). The engine's
+**`--state` with `--core`** (`lean/trusted/Program/Rust/core_state.rs`, trusted, not proved). The engine's
 state is never written: the state file holds the text of every time-point received so far,
 ticks included, and **a resumed run replays the saved input on a fresh engine** without
 printing, then goes on with the new input. Writing and reading the state file and the hash
@@ -175,7 +175,7 @@ checks are not proved; no theorem is about `--state`.
 - The default engine's state files are not accepted; `examples/tests/54_consent_preloaded.state`
   is one, and `tests/core_state.py` checks that it is rejected.
 
-`src/core_engine.rs`, which translates programs and inserts the builtin events, is trusted.
+`lean/trusted/Program/Rust/core_engine.rs`, which translates programs and inserts the builtin events, is trusted.
 
 ### Speed
 
@@ -203,7 +203,7 @@ What makes it fast, in `engine.rs` unless said otherwise:
 * lagged tables are filled again only if what they read has changed;
 * a table without window is not evaluated again at a new time-point if what it reads has
   not changed;
-* the driver (`src/core_engine.rs`) gives it reference-counted rows (`CRow`), which are
+* the driver (`lean/trusted/Program/Rust/core_engine.rs`) gives it reference-counted rows (`CRow`), which are
   cheap to copy, and `Table::candidates` keeps only the rows that match the constraints;
 * the binary uses the `mimalloc` allocator, which helps both engines (6–14% for the
   default one), since the engine allocates many small vectors;
@@ -234,7 +234,7 @@ It supports more than the EF of the paper, in the following ways. Its specificat
 
 ## Building
 
-`lake build` checks the proofs. `./extract.sh` translates the Rust code again; do this after
+`lake build` checks the proofs. `../trusted/Program/Tools/extract.sh` translates the Rust code again; do this after
 every change of `enfflash/core`, as `lake build` does not notice it. It needs `charon` and
 `aeneas` from the release `nightly-2026.10.11-d119a47`, the last one for Lean 4.31, and
 the Rust toolchain `nightly-2026-09-17`.

@@ -5,7 +5,7 @@
 
   The engine adds to every time-point the rows of the relations that never change, such as
   comparisons (`inputOf` in `../engine/EnfflashCore/EngineRun.lean`), and its caller adds
-  `_tp(n)` to the `n`-th time-point of the output (`Ext.XProgram.outTp`, `enfflash/src/core_engine.rs`).
+  `_tp(n)` to the `n`-th time-point of the output (`Ext.XProgram.outTp`, `lean/trusted/Program/Rust/core_engine.rs`).
   Together they are `fixedEvents`; they are not events of the trace.  An inserted
   time-point (`ν`) has the events caused.
 -/

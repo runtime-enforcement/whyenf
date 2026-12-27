@@ -5,8 +5,9 @@
   way to enforce it (its check is sound, not complete: it may refuse a policy that another
   enforcer, or the same policy written otherwise, could enforce). Only a
   policy that passes all of them is "not in the verified fragment". It changes no answer: which
-  policies are refused is decided by `compileExport` before, and no theorem uses this file.
+  policies are refused is decided by `compileExportWith` before, and no theorem uses this file.
 -/
+import trusted.Program.Compiler.Parser
 import Efc.Export
 
 namespace Efc.Explain
@@ -80,7 +81,7 @@ def stage (formula sig : String) (fixSince : Bool) : Option (String × String) :
           | .error x => some (x, enforcing (fv f) x)
           | .ok _ => none
 
-/-- Why `compileExport` refused the policy, `e` its message, said by the first front stage that
+/-- Why `compileExportWith` refused the policy, `e` its message, said by the first front stage that
     fails, if one does; `e` itself otherwise (for a policy that EnfFlash can enforce but that is
     outside the verified fragment, the
     reason the fragment's checks give; or another refusal, such as a missing function). With

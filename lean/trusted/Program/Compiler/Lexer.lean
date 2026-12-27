@@ -1,7 +1,18 @@
-import Efc.Syntax
+import trusted.Program.Compiler.Syntax
 
 /-! The lexer of formulas (`src/formula_lexer.mll`): at each position the longest match of
 the rules, and of those the first, on bytes as ocamllex does. -/
+
+namespace Efc.FloatFmt
+
+/-- C's `strtod` on a decimal literal `digits[.digits]`. -/
+def parseDecimal (s : String) : Float :=
+  match s.splitOn "." with
+  | [i] => Float.ofScientific i.toNat! false 0
+  | [i, f] => Float.ofScientific (i ++ f).toNat! true f.length
+  | _ => 0
+
+end Efc.FloatFmt
 
 namespace Efc
 

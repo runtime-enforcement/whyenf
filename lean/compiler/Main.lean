@@ -328,7 +328,7 @@ def main (args : List String) : IO UInt32 := do
             let f ← IO.ofExcept (sφ >>= Formula.init)
             match typeFormula sg (← IO.ofExcept (convertVars (simpFirst f))) with
             | .ok f0 =>
-              -- the program the verified mode runs (`verifiedBuild`, as `compileExport`)
+              -- the program the verified mode runs (`verifiedBuild`, as `compileExportWith`)
               match verifiedBuild fixSince sg f f0 py t with
               | .ok _ =>
                 tick "verifiedBuild"

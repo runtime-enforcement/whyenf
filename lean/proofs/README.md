@@ -306,7 +306,7 @@ The plan, and where it stands:
    which does (`pastUnder_sound`). The output of the compiler is unchanged on all test
    programs.
    The check `_held ≥ _start` reads `_tp(n)`, which the engine's caller adds to the
-   `n`-th time-point of the output (`enfflash/src/core_engine.rs`), inserted ones
+   `n`-th time-point of the output (`lean/trusted/Program/Rust/core_engine.rs`), inserted ones
    included: the model has it too (`Ext.XProgram.outTp`, added with the fixed relations
    by `enforcer`; `readback` takes its values `tpv`, and the engine's statement holds for
    any).
@@ -1548,5 +1548,5 @@ with a fresh variable equal to the term).
   `Gen.enforces_upto`. Gone are the old `Enforces`, `enforces_texts` and `EnforcesTraces` for the compiler's values,
   with their proofs (`Named/Tool/Final.lean`, `Texts.lean`, `Traces.lean`) and `Spec/Algorithm.lean`. What only `RunsEF`
   needs is in `../trusted/Ef`. What no statement needs any more left `../trusted`: the parser's formulas are in
-  `../compiler/Efc/Syntax.lean`, intervals, valuations and `Str` in `../paper/Paper/MFOTL.lean`, `UFormula` and
+  `../trusted/Program/Compiler/Syntax.lean`, intervals, valuations and `Str` in `../paper/Paper/MFOTL.lean`, `UFormula` and
   `interval` in `Spec/UFormula.lean`.

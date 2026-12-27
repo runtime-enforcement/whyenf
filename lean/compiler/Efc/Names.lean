@@ -1,10 +1,9 @@
-/-! The names of the compiled program: sanitized names (`sanitize_name`) and prefixes. -/
+import trusted.Program.Compiler.Python
+
+/-! The names of the compiled program: sanitized names (`sanitize_name`). -/
 
 namespace Efc
 namespace EF
-
-def isPrefix (s p : String) : Bool := p.toList.isPrefixOf s.toList
-def dropPrefix (s : String) (n : Nat) : String := String.ofList (s.toList.drop n)
 
 def isAlnum (c : Char) : Bool := c.isAlphanum
 
