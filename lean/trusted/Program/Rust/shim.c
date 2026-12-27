@@ -1,8 +1,9 @@
-/* The compiler in Lean (lean/compiler, `Efc.compileBytes`) for lean_ffi.rs: start it, compile, and
-   give the block of bytes of the result (or of `Efc.complexityBytes`, for --complexity). */
+/* The compiler in Lean (lean/trusted/Program/Compiler/FFI.lean, `compileBytes`) for lean_ffi.rs: start it, compile,
+   and give the block of bytes of the result (or of `complexityBytes`, for --complexity). */
 #include <lean/lean.h>
 
-extern lean_object *initialize_efc_Efc(uint8_t builtin, lean_object *w);
+/* Starting the module of FFI.lean starts all it imports, the rest of the compiler included. */
+extern lean_object *initialize_efc_trusted_Program_Compiler_FFI(uint8_t builtin, lean_object *w);
 extern lean_object *efc_compile_bytes(lean_object *formula, lean_object *sig, lean_object *py,
                                       uint8_t has_py, uint8_t fix_since, uint8_t unverified, lean_object *w);
 extern lean_object *efc_complexity_bytes(lean_object *formula, lean_object *sig, lean_object *py,
@@ -16,7 +17,7 @@ void efc_init(void) {
     if (initialized) return;
     initialized = 1;
     lean_initialize_runtime_module();
-    lean_object *res = initialize_efc_Efc(1, lean_io_mk_world());
+    lean_object *res = initialize_efc_trusted_Program_Compiler_FFI(1, lean_io_mk_world());
     lean_dec_ref(res);
     lean_io_mark_end_initialization();
 }

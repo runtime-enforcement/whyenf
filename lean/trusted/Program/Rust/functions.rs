@@ -11,7 +11,7 @@ use crate::stop::stop;
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-/// A type of the signature (`Efc/Types.lean`): `Any` for the comparisons' type variable.
+/// A type of the signature (`lean/trusted/Program/Compiler/Blocks.lean`): `Any` for the comparisons' type variable.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Ty { Int, Str, Float, Any }
 
@@ -286,7 +286,7 @@ pub struct PyTable { pub name: Name }
 
 /// The Python functions of a program.
 pub struct Functions {
-    /// The types of the functions, and of the columns of the table functions (`Efc/Types.lean`).
+    /// The types of the functions, and of the columns of the table functions (`lean/trusted/Program/Compiler/Blocks.lean`).
     types: NameMap<FunTypes>,
     columns: NameMap<Vec<Ty>>,
     /// The user's module (the `--func` file), if it was loaded.

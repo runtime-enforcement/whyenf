@@ -6,7 +6,7 @@ build: compiler rust
 
 # The compiler in Lean, as a program (efc) and as the library that enfflash links.
 compiler:
-	cd lean/compiler && lake build && lake build Efc:static TrustedSyntax:static
+	cd lean/compiler && lake build && lake build TrustedProgram:static Efc:static TrustedSyntax:static
 
 # The engine (enfflash/core, verified) and its driver, with the compiler linked in.
 rust: compiler

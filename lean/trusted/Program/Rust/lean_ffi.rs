@@ -3,7 +3,7 @@
 //! each after its length in eight bytes. The engine reads the first two (`enfflash_core::load`,
 //! verified): the tables (names, functions, tests, operators, built-in events, the events of the
 //! signature) and the program. The third holds the Python declarations, and the fourth the types of
-//! the functions and events, for the errors (`Efc/Types.lean`), and the fifth the labels of the rules,
+//! the functions and events, for the errors (`lean/trusted/Program/Compiler/Blocks.lean`), and the fifth the labels of the rules,
 //! for `--label`; no theorem uses these three. A `.ef` file (`--program`) gives the same five blocks
 //! (`Efc.loadEfBytes`).
 
@@ -119,7 +119,7 @@ fn of_bytes(bytes: Vec<u8>, log: bool) -> Res<Compiled> {
     })).collect::<Res<Vec<_>>>()?;
     let tables = tfuns.into_iter().map(|(n, b)| { text(b)?; Ok(PyTable { name: name(n)? }) }).collect::<Res<Vec<_>>>()?;
     let python = PyDecls { preamble: text(preamble)?, funs, tables, origin: "the Python file".into() };
-    // the types block (`Efc/Types.lean`), for the errors only: the functions (name, the types of the
+    // the types block (`lean/trusted/Program/Compiler/Blocks.lean`), for the errors only: the functions (name, the types of the
     // parameters and of the result, whether a built-in), the events of the signature (name, types,
     // whether used), the table functions (name, the types of the columns)
     type Types = (Vec<(Vec<u8>, Vec<u8>, (u8, bool))>, (Vec<(Vec<u8>, (Vec<u8>, bool))>, Vec<(Vec<u8>, Vec<u8>)>));
