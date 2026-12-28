@@ -8,26 +8,28 @@
 import Proof.Compiler.Snow
 
 namespace EnfflashVerified
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
-  (hC : Compat M N) {σ : Str S.voc.toSignature} (hσ : CmpOk M N σ)
+  (hC : Compat M N) {σ : Draft.Str S.voc} (hσ : CmpOk M N σ)
 include hC hσ
 
 theorem filterOf_stronger {f : Efc.Enf.TF} (hw : EF.filterWeaker false f = true) {φ : UFormula S.voc}
-    (hφ : formula N f = some φ) (v : Val S.voc) (i : ℕ) (hs : (feF M (EF.filterOf f)).sat σ v i) :
+    (hφ : formula N f = some φ) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (hs : (feF M (EF.filterOf f)).sat σ v i) :
     φ.sat σ v i :=
   ((filterOf_good hC hσ false f hw φ hφ) v i).2 rfl hs
 
 omit hσ in
-theorem match_evalList (v : Val S.voc) :
+theorem match_evalList (v : (S.voc.𝕍 → S.voc.𝔻)) :
     ∀ (ts : List Efc.Enf.TT) (ds : List V), ts.all (fun | .var _ | .const _ => true | _ => false) = true →
-      List.Forall₂ (PAMatch M v) (ts.map EF.termToPA) ds → Term.evalList v (terms (S := S) N ts) = some ds
+      List.Forall₂ (PAMatch M v) (ts.map EF.termToPA) ds → (terms (S := S) N ts).map (Term.eval S.voc v) = ds
   | [], [], _, _ => rfl
   | t :: ts, d :: ds, hex, .cons h hs => by
     simp only [List.all_cons, Bool.and_eq_true] at hex
-    simp only [terms, Term.evalList, match_evalList v ts ds hex.2 hs, Option.bind_eq_bind,
-      Option.bind_some, Option.pure_def]
+    simp only [terms, List.map_cons, match_evalList v ts ds hex.2 hs]
     cases t with
     | var x =>
       simp only [EF.termToPA, PAMatch, hC.var] at h
@@ -39,7 +41,7 @@ theorem match_evalList (v : Val S.voc) :
 
 omit hσ in
 /-- **An exact guard's pattern implies the guard.** -/
-theorem pattern_guard {v : Val S.voc} {i : ℕ} {f : Efc.Enf.TF} {p : EF.GP}
+theorem pattern_guard {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {f : Efc.Enf.TF} {p : EF.GP}
     (h : EF.guardToPattern f = .ok p) (hex : EF.exactGuard f = true) (hp : GPHolds M σ v i p) :
     ∃ φ, formula (S := S) N f = some φ ∧ φ.sat σ v i := by
   obtain ⟨g, u⟩ := f
@@ -48,20 +50,22 @@ theorem pattern_guard {v : Val S.voc} {i : ℕ} {f : Efc.Enf.TF} {p : EF.GP}
   · rename_i _ nm args
     simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
     simp only [EF.exactGuard, Efc.F.form] at hex
-    obtain ⟨ev, hev, he, hm⟩ := hp
-    refine ⟨_, rfl, ev.args, match_evalList hC v args ev.args hex hm, ev, hev, ?_, rfl⟩
-    rw [he]; exact hC.rel nm
+    obtain ⟨⟨e, ds⟩, hev, he, hm⟩ := hp
+    simp only at he hm
+    refine ⟨_, rfl, ?_⟩
+    show (_, _) ∈ σ.D i
+    rw [match_evalList hC v args ds hex hm, ← hC.rel nm, ← he]; exact hev
   · rename_i _ x c
     simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
     refine ⟨_, rfl, ?_⟩
     simp only [GPHolds, hC.var, hC.val] at hp
-    simpa [UFormula.sat, term, Term.eval] using hp
+    simpa [Draft.Formula.sat, term, Term.eval] using hp
   · cases h
 
 /-- **An exact clause implies its trigger.** -/
 theorem triggerToClause_exact {t : Efc.Enf.Trigger} {c : EF.EClause} (h : EF.triggerToClause t = .ok c)
     (hwf : EF.filterWeaker false t.filter = true) (hex : t.guards.all (·.all EF.exactGuard) = true)
-    {φ : UFormula S.voc} (hφ : formula N t.filter = some φ) (v : Val S.voc) (i : ℕ)
+    {φ : UFormula S.voc} (hφ : formula N t.filter = some φ) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ)
     (hs : EHolds M σ v i c) : THolds N σ v i t := by
   cases hw : EF.filterWeaker true t.filter with
   | false => simp only [EF.triggerToClause, hw, Bool.not_false, if_true] at h; cases h

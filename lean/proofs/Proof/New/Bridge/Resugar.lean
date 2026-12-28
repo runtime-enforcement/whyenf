@@ -1,7 +1,7 @@
 /-
   A policy that the compiler accepts is today's formula of the formula that the compiler reads from it (`resugar_sh`).
 -/
-import Proof.New.Bridge.Check
+import Proof.New.Bridge.Logic
 
 namespace EnfflashVerified.Bridge
 open Aeneas Aeneas.Std
@@ -42,7 +42,7 @@ theorem dom_value {c : Const} {d} (h : dom c = .ok d) : (Vals.of (Efc.EF.domToEf
   | Str s => cases h; rfl
 
 mutual
-theorem unterm_sh : ∀ {t : Term} {t'}, unterm t = .ok t' → ShT (M := M) (N := N) (E := E) t (Gen.term _ E t')
+theorem unterm_sh : ∀ {t : Term} {t'}, unterm t = .ok t' → TrT M N E t (Gen.term _ E t')
   | .var x, _, h => by cases h; exact .var x
   | .const c, _, h => by
     simp only [unterm, ok_bind] at h
@@ -54,7 +54,7 @@ theorem unterm_sh : ∀ {t : Term} {t'}, unterm t = .ok t' → ShT (M := M) (N :
     obtain ⟨ts', hs, h⟩ := h
     cases h
     exact .app (unterms_sh hs)
-theorem unterms_sh : ∀ {ts : List Term} {ts'}, unterms ts = .ok ts' → ShTs (M := M) (N := N) (E := E) ts (Gen.terms _ E ts')
+theorem unterms_sh : ∀ {ts : List Term} {ts'}, unterms ts = .ok ts' → TrTs M N E ts (Gen.terms _ E ts')
   | [], _, h => by cases h; exact .nil
   | t :: ts, _, h => by
     simp only [unterms, ok_bind] at h
@@ -80,8 +80,7 @@ theorem interval_beq {I J : Interval} (h : (I == J) = true) : I = J := by
   change (_ == _ && _ == _) = true at h
   simpa using h
 
-theorem sameIval_mem {i j : Efc.Interval} {I : Interval} {I' : Paper.Interval} (h : sameIval i I = .ok j)
-    (hi : interval j = some I') (n : ℕ) : n ∈ I ↔ n ∈ I' := by
+theorem sameIval_eq {i j : Efc.Interval} {I I' : Interval} (h : sameIval i I = .ok j) (hi : interval j = some I') : I = I' := by
   simp only [sameIval, ok_bind] at h
   obtain ⟨J, hJ, h⟩ := h
   split at h
@@ -97,18 +96,14 @@ theorem sameIval_mem {i j : Efc.Interval} {I : Interval} {I' : Paper.Interval} (
       split at hJ
       swap; · cases hJ
       rename_i hab
-      rw [dif_pos hab] at hi
-      cases hJ; cases hi
-      show (a' ≤ n ∧ ∀ h ∈ some b', n ≤ h) ↔ a' ≤ n ∧ (n : ℕ∞) ≤ b'
-      simp
+      rw [if_pos hab] at hi
+      cases hJ; cases hi; rfl
     | U a =>
       simp only [ival, seconds_eq] at hJ
       simp only [interval, Option.bind_eq_bind, Option.bind_eq_some_iff] at hi
       obtain ⟨a', ha, hi⟩ := hi
       rw [ha] at hJ
-      cases hJ; cases hi
-      show (a' ≤ n ∧ ∀ h ∈ none, n ≤ h) ↔ a' ≤ n ∧ (n : ℕ∞) ≤ ⊤
-      simp
+      cases hJ; cases hi; rfl
   · exact absurd h not_no
 
 theorem event_some {e : String} {n : ℕ} {e' : {e // e ∈ E}} (h : Gen.event E e n = some e') : e'.1 = (e, n) := by
@@ -157,12 +152,12 @@ theorem disj_cons {M' : Gen.Meaning Value} {f fs φ'} (hne : fs ≠ []) (h : Gen
   exact ⟨φ₁, φ₂, h1, h2, h.symm⟩
 
 theorem sh_pred {e : String} {e' : {e // e ∈ E}} {ts ts'} {n : ℕ} (he : e'.1 = (e, n)) (hn : n = ts.length)
-    (h : ShTs ts ts') : Sh M N E (.pred e ts) (.pred e' ts') := by
-  obtain ⟨_, hm⟩ := e'; obtain rfl : _ = (e, n) := he; exact Sh.pred (e := ⟨(e, n), hm⟩) hn.symm h
+    (h : TrTs M N E ts ts') : Tr M N E (.pred e ts) (.pred e' ts') := by
+  obtain ⟨_, hm⟩ := e'; obtain rfl : _ = (e, n) := he; exact Tr.pred (e := ⟨(e, n), hm⟩) hn.symm h
 
 theorem sh_let {e : String} {e' : {e // e ∈ E}} {xs : List String} {φ φ' ψ ψ'} (he : e'.1 = (e, xs.length))
-    (h : Sh M N E φ φ') (h' : Sh M N E ψ ψ') : Sh M N E (.letin e xs φ ψ) (.letin e' xs φ' ψ') := by
-  obtain ⟨_, hm⟩ := e'; obtain rfl : _ = (e, xs.length) := he; exact Sh.letin (e := ⟨(e, xs.length), hm⟩) rfl h h'
+    (h : Tr M N E φ φ') (h' : Tr M N E ψ ψ') : Tr M N E (.letin e xs φ ψ) (.letin e' xs φ' ψ') := by
+  obtain ⟨_, hm⟩ := e'; obtain rfl : _ = (e, xs.length) := he; exact Tr.letin (e := ⟨(e, xs.length), hm⟩) rfl h h'
 
 macro "smaller" : tactic => `(tactic| first | (simp; done) | (simp; omega))
 
@@ -172,10 +167,10 @@ macro "read_parts" "at" h:ident : tactic => `(tactic| simp only [mk, Gen.formula
 
 variable (M N E) in
 /-- The formula that `resugar` gives has the shape of `φ`. -/
-def ShOk (φ : MFOTL) : Prop := ∀ {f φ'}, resugar φ = .ok f → Gen.formula _ E f = some φ' → Sh M N E φ φ'
+def ShOk (φ : MFOTL) : Prop := ∀ {f φ'}, resugar φ = .ok f → Gen.formula _ E f = some φ' → Tr M N E φ φ'
 
 theorem unconj_sh (n : ℕ) (φ : MFOTL) (ih : ∀ ψ, sizeOf ψ ≤ sizeOf φ → ShOk M N E ψ) {fs φ'} (h : unconj n φ = .ok fs)
-    (hf : Gen.conj _ E fs = some φ') : Sh M N E φ φ' := by
+    (hf : Gen.conj _ E fs = some φ') : Tr M N E φ φ' := by
   unfold unconj at h
   split at h
   · cases h; cases hf; exact .top
@@ -187,7 +182,7 @@ theorem unconj_sh (n : ℕ) (φ : MFOTL) (ih : ∀ ψ, sizeOf ψ ≤ sizeOf φ �
   · exact absurd h not_no
 
 theorem undisj_sh (n : ℕ) (φ : MFOTL) (ih : ∀ ψ, sizeOf ψ ≤ sizeOf φ → ShOk M N E ψ) {fs φ'} (h : undisj n φ = .ok fs)
-    (hf : Gen.disj _ E fs = some φ') : Sh M N E φ φ' := by
+    (hf : Gen.disj _ E fs = some φ') : Tr M N E φ φ' := by
   unfold undisj at h
   split at h
   · cases h; cases hf; exact .neg .top
@@ -273,35 +268,43 @@ theorem resugar_step (φ : MFOTL) (ih : ∀ ψ, sizeOf ψ < sizeOf φ → ShOk M
   · -- prev
     simp only [ok_bind] at h; obtain ⟨_, -, i, hi, f₁, h₁, h⟩ := h; cases h
     read_parts at hf; obtain ⟨I', hI, φ₁, hf₁, rfl⟩ := hf
-    exact .prev (sameIval_mem hi hI) (ih _ (by smaller) h₁ hf₁)
+    obtain rfl := sameIval_eq hi hI
+    exact .prev (ih _ (by smaller) h₁ hf₁)
   · -- next
     simp only [ok_bind] at h; obtain ⟨_, -, i, hi, f₁, h₁, h⟩ := h; cases h
     read_parts at hf; obtain ⟨I', hI, φ₁, hf₁, rfl⟩ := hf
-    exact .next (sameIval_mem hi hI) (ih _ (by smaller) h₁ hf₁)
+    obtain rfl := sameIval_eq hi hI
+    exact .next (ih _ (by smaller) h₁ hf₁)
   · -- once
     simp only [ok_bind] at h; obtain ⟨_, -, i, hi, f₁, h₁, h⟩ := h; cases h
     read_parts at hf; obtain ⟨I', hI, φ₁, hf₁, rfl⟩ := hf
-    exact .since (sameIval_mem hi hI) .top (ih _ (by smaller) h₁ hf₁)
+    obtain rfl := sameIval_eq hi hI
+    exact .since .top (ih _ (by smaller) h₁ hf₁)
   · -- eventually
     simp only [ok_bind] at h; obtain ⟨_, -, i, hi, f₁, h₁, h⟩ := h; cases h
     read_parts at hf; obtain ⟨I', hI, φ₁, hf₁, rfl⟩ := hf
-    exact .until (sameIval_mem hi hI) .top (ih _ (by smaller) h₁ hf₁)
+    obtain rfl := sameIval_eq hi hI
+    exact .until .top (ih _ (by smaller) h₁ hf₁)
   · -- historically
     simp only [ok_bind] at h; obtain ⟨_, -, i, hi, f₁, h₁, h⟩ := h; cases h
     read_parts at hf; obtain ⟨I', hI, φ₁, hf₁, rfl⟩ := hf
-    exact .neg (.since (sameIval_mem hi hI) .top (.neg (ih _ (by smaller) h₁ hf₁)))
+    obtain rfl := sameIval_eq hi hI
+    exact .neg (.since .top (.neg (ih _ (by smaller) h₁ hf₁)))
   · -- always
     simp only [ok_bind] at h; obtain ⟨_, -, i, hi, f₁, h₁, h⟩ := h; cases h
     read_parts at hf; obtain ⟨I', hI, φ₁, hf₁, rfl⟩ := hf
-    exact .neg (.until (sameIval_mem hi hI) .top (.neg (ih _ (by smaller) h₁ hf₁)))
+    obtain rfl := sameIval_eq hi hI
+    exact .neg (.until .top (.neg (ih _ (by smaller) h₁ hf₁)))
   · -- since
     simp only [ok_bind] at h; obtain ⟨_, -, _, -, i, hi, f₁, h₁, f₂, h₂, h⟩ := h; cases h
     read_parts at hf; obtain ⟨I', hI, φ₁, hf₁, φ₂, hf₂, rfl⟩ := hf
-    exact .since (sameIval_mem hi hI) (ih _ (by smaller) h₁ hf₁) (ih _ (by smaller) h₂ hf₂)
+    obtain rfl := sameIval_eq hi hI
+    exact .since (ih _ (by smaller) h₁ hf₁) (ih _ (by smaller) h₂ hf₂)
   · -- until
     simp only [ok_bind] at h; obtain ⟨_, -, _, -, i, hi, f₁, h₁, f₂, h₂, h⟩ := h; cases h
     read_parts at hf; obtain ⟨I', hI, φ₁, hf₁, φ₂, hf₂, rfl⟩ := hf
-    exact .until (sameIval_mem hi hI) (ih _ (by smaller) h₁ hf₁) (ih _ (by smaller) h₂ hf₂)
+    obtain rfl := sameIval_eq hi hI
+    exact .until (ih _ (by smaller) h₁ hf₁) (ih _ (by smaller) h₂ hf₂)
   · -- type
     simp only [ok_bind] at h; obtain ⟨f₁, h₁, _, -, _, -, h⟩ := h; cases h
     exact ih _ (by smaller) h₁ hf

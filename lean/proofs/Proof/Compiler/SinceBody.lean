@@ -8,7 +8,10 @@ import Proof.Compiler.TableReplay
 import Proof.Compiler.NormNeg
 
 namespace EnfflashVerified
-open Paper Efc EnfflashCore
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc EnfflashCore
 
 variable {V : Type} [Vals V]
 
@@ -70,7 +73,7 @@ variable (hN : DomOk N)
 include hN
 
 omit hN in
-theorem since_switch_formula {i : Efc.Interval} {I : Paper.Interval} (hI : interval i = some I)
+theorem since_switch_formula {i : Efc.Interval} {I : Draft.Interval} (hI : interval i = some I)
     {lt rt : Enf.Trigger} {α β : UFormula S.voc} (hα : formula N (lt.toFormula false) = some α)
     (hβ : formula N (rt.toFormula true) = some β) :
     formula (S := S) N ((Enf.Switch.since i lt rt).toFormula true) = some (.since I α β) := by
@@ -84,9 +87,8 @@ theorem since_switch_body_plus {fb : Enf.TF} {body : UFormula S.voc} (hf : formu
     (hnr : Enf.normalizeTrigger ctx m none (Enf.Trigger.make g) true = .possible [rt])
     {args : List (Efc.TVar × Option Efc.Ty)} {zs : List Efc.TVar} {bsw : UFormula S.voc}
     (hb : formula N (zs.foldr (fun x f => Efc.Enf.mkF (.exists x f)) ((Enf.Switch.since i lt rt).toFormula true)) = some bsw)
-    (hfvb : body.fv ⊆ {x | x ∈ args.map fun a => N.var a.1})
     (hdisjb : ∀ y ∈ args.map (fun a => N.var a.1), y ∉ (Efc.allExists fb).1.map N.var)
-    (d : S.voc.𝔻) {σ : Str S.voc.toSignature} {e : S.voc.ℰ}
+    {σ : Draft.Str S.voc} {e : S.voc.ℰ}
     (hsw : Logic.LetMeansFor σ .plus e (args.map fun a => N.var a.1) bsw) :
     Logic.LetMeansFor σ .plus e (args.map fun a => N.var a.1) body := by
   have hokf0 : TOk (S := S) N (Enf.Trigger.make f) := ⟨fun l hl => by simp [Enf.Trigger.make] at hl, hokf⟩
@@ -94,12 +96,8 @@ theorem since_switch_body_plus {fb : Enf.TF} {body : UFormula S.voc} (hf : formu
   obtain ⟨hltok, hliff⟩ := normalize_iff_false hN hokf0 hnl
   obtain ⟨hrtok, hriff⟩ := normalize_iff hN hokg0 hnr
   rintro k ds ⟨v, hv, hbs⟩
-  have hvs : ∀ y ∈ body.fv, (v y).isSome := by
-    intro y hy
-    obtain ⟨a, ha, rfl⟩ := List.mem_map.1 (hfvb hy)
-    exact args_some hv a ha
-  obtain ⟨φ0, hφ0, hs⟩ := strip_sat_total (S := S) (N := N) fb hf
-  obtain ⟨v', htot, hag, hs0⟩ := hs σ (v.ext d) k (ext_some v d) (sat_ext d hvs hbs)
+  obtain ⟨φ0, hφ0, hs⟩ := strip_sat (S := S) (N := N) fb hf
+  obtain ⟨v', hag, hs0⟩ := hs σ v k hbs
   obtain ⟨I, φf, φg, hI, hφf, hφg, rfl⟩ := strip_since hst hφ0
   obtain ⟨j, hjk, hτ, hgj, hfl⟩ := hs0
   obtain ⟨α, hα⟩ := (toF_ok (S := S) hN hltok false).1.2
@@ -114,11 +112,9 @@ theorem since_switch_body_plus {fb : Enf.TF} {body : UFormula S.voc} (hf : formu
     rw [hα, Option.some.injEq] at hα'; subst hα'; exact hs'
   obtain ⟨ψ, hψ, hsem⟩ := existsFold_sat (S := S) (N := N) zs _ (since_switch_formula hI hα hβ)
   rw [hb, Option.some.injEq] at hψ; subst hψ
-  refine hsw k ds ⟨v', ?_, (hsem σ k).2 v' (fun z _ => htot _) ⟨j, hjk, hτ, hβj, hαl⟩⟩
+  refine hsw k ds ⟨v', ?_, (hsem σ k).2 v' ⟨j, hjk, hτ, hβj, hαl⟩⟩
   rw [← hv, List.map_map, List.map_map]
-  refine List.map_congr_left fun a ha => ?_
-  simp only [Function.comp_apply]
-  rw [hag _ (hdisjb _ (List.mem_map_of_mem ha)), ext_of_some d (args_some hv a ha)]
+  exact List.map_congr_left fun a ha => hag _ (hdisjb _ (List.mem_map_of_mem ha))
 
 /-- **Suppressed `since` tables: from the switch to the body.** -/
 theorem since_switch_body_minus {fb : Enf.TF} {body : UFormula S.voc} (hf : formula N fb = some body)
@@ -129,9 +125,7 @@ theorem since_switch_body_minus {fb : Enf.TF} {body : UFormula S.voc} (hf : form
     {args : List (Efc.TVar × Option Efc.Ty)} {zs : List Efc.TVar} {bsw : UFormula S.voc}
     (hb : formula N (zs.foldr (fun x f => Efc.Enf.mkF (.exists x f)) ((Enf.Switch.since i lt rt).toFormula true)) = some bsw)
     (hdisj : ∀ y ∈ args.map (fun a => N.var a.1), y ∉ zs.map N.var)
-    (hbinds : EF.switchBinds args rt = true)
-    (hlv : ∀ α : UFormula S.voc, formula N (lt.toFormula false) = some α → ∀ y ∈ α.fv, y ∈ args.map fun a => N.var a.1)
-    (hid : IdentVar N) (d : S.voc.𝔻) {σ : Str S.voc.toSignature}
+    {σ : Draft.Str S.voc}
     {e : S.voc.ℰ} (hsw : Logic.LetMeansFor σ .minus e (args.map fun a => N.var a.1) bsw) :
     Logic.LetMeansFor σ .minus e (args.map fun a => N.var a.1) body := by
   have hokf0 : TOk (S := S) N (Enf.Trigger.make f) := ⟨fun l hl => by simp [Enf.Trigger.make] at hl, hokf⟩
@@ -149,35 +143,21 @@ theorem since_switch_body_minus {fb : Enf.TF} {body : UFormula S.voc} (hf : form
   obtain ⟨v', hag, j, hjk, hτ, hβj, hαl⟩ := (hsem σ k).1 v hs
   have hxs : ∀ a ∈ args, v' (N.var a.1) = v (N.var a.1) :=
     fun a ha => hag _ (hdisj _ (List.mem_map_of_mem ha))
-  have hargs : ∀ y ∈ args.map (fun a => N.var a.1), (v' y).isSome := by
-    intro y hy
-    obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hy
-    rw [hxs a ha]; exact args_some hv a ha
   have hT : TS N rt σ v' j := (toF_true_iff hN hrtok σ v' j).1 ⟨β, hβ, hβj⟩
-  have hzs := switch_bound hbinds hT
-  have hfvβ : ∀ y ∈ β.fv, (v' y).isSome := by
-    intro y hy
-    obtain ⟨x, hx, rfl⟩ := formula_fvc hid _ hβ y hy
-    by_cases hxa : (args.map (·.1)).contains x = true
-    · obtain ⟨a, ha, rfl⟩ := List.mem_map.1 (List.contains_iff_mem.1 hxa)
-      exact hargs _ (List.mem_map_of_mem ha)
-    · exact hzs x (List.mem_filter.2 ⟨hx, by simpa using hxa⟩)
-  have hgj : φg.sat σ (v'.ext d) j := by
-    have hTw : TS N rt σ (v'.ext d) j := (toF_true_iff hN hrtok σ _ j).1 ⟨β, hβ, sat_ext d hfvβ hβj⟩
-    obtain ⟨-, φ1, hφ1, hs1⟩ := (hriff σ (v'.ext d) j).1 hTw
+  have hgj : φg.sat σ v' j := by
+    have hTw : TS N rt σ v' j := (toF_true_iff hN hrtok σ _ j).1 ⟨β, hβ, hβj⟩
+    obtain ⟨-, φ1, hφ1, hs1⟩ := (hriff σ v' j).1 hTw
     have hg' : formula (S := S) N (Enf.Trigger.make g).filter = formula N g := rfl
     rw [hg', hφg, Option.some.injEq] at hφ1; subst hφ1; exact hs1
-  have hfl : ∀ l, j < l → l ≤ k → φf.sat σ (v'.ext d) l := by
+  have hfl : ∀ l, j < l → l ≤ k → φf.sat σ v' l := by
     intro l h1 h2
-    have hαw : α.sat σ (v'.ext d) l := sat_ext d (fun y hy => hargs y (hlv α hα y hy)) (hαl l h1 h2)
-    have hnf := (hliff σ (v'.ext d) l).1 ((toF_false_iff hN hltok σ _ l).1 ⟨α, hα, hαw⟩)
+    have hαw : α.sat σ v' l := hαl l h1 h2
+    have hnf := (hliff σ v' l).1 ((toF_false_iff hN hltok σ _ l).1 ⟨α, hα, hαw⟩)
     obtain ⟨φ1, hφ1, hs1⟩ := hnf (.inl rfl)
     have hf' : formula (S := S) N (Enf.Trigger.make f).filter = formula N f := rfl
     rw [hf', hφf, Option.some.injEq] at hφ1; subst hφ1; exact hs1
-  refine ⟨v'.ext d, ?_, hint σ _ k (fun y _ => ext_some _ d _) ⟨j, hjk, hτ, hgj, hfl⟩⟩
+  refine ⟨v', ?_, hint σ _ k ⟨j, hjk, hτ, hgj, hfl⟩⟩
   rw [← hv, List.map_map, List.map_map]
-  refine List.map_congr_left fun a ha => ?_
-  simp only [Function.comp_apply]
-  rw [ext_of_some d (by rw [hxs a ha]; exact args_some hv a ha), hxs a ha]
+  exact List.map_congr_left fun a ha => hxs a ha
 
 end EnfflashVerified

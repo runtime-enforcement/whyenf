@@ -25,8 +25,23 @@ def Term.sames : List PTerm → List PTerm → Bool
 end
 instance : BEq PTerm := ⟨Term.same⟩
 
-deriving instance BEq for EnfflashVerified.Interval
-deriving instance BEq for MFOTL
+deriving instance BEq for Draft.Interval
+
+/-- The same formula, written the same. -/
+def sameF : MFOTL → MFOTL → Bool
+  | .top, .top => true
+  | .pred e ts, .pred e' ts' => e == e' && ts == ts'
+  | .neg φ, .neg φ' => sameF φ φ'
+  | .and φ ψ, .and φ' ψ' => sameF φ φ' && sameF ψ ψ'
+  | .ex x φ, .ex x' φ' => x == x' && sameF φ φ'
+  | .next I φ, .next I' φ' | .prev I φ, .prev I' φ' => I == I' && sameF φ φ'
+  | .since I φ ψ, .since I' φ' ψ' | .«until» I φ ψ, .«until» I' φ' ψ' => I == I' && (sameF φ φ' && sameF ψ ψ')
+  | .letin e xs φ ψ, .letin e' xs' φ' ψ' => e == e' && (xs == xs' && (sameF φ φ' && sameF ψ ψ'))
+  | .agg ys ω ts gs φ, .agg ys' ω' ts' gs' φ' => ys == ys' && (ω == ω' && (ts == ts' && (gs == gs' && sameF φ φ')))
+  | .eq t c, .eq t' c' => t == t' && c == c'
+  | .note h φ, .note h' φ' => h == h' && sameF φ φ'
+  | _, _ => false
+instance : BEq MFOTL := ⟨sameF⟩
 
 mutual
 def Term.varsL : PTerm → List String
@@ -97,7 +112,7 @@ def canBe (C : List (String × Bool × Bool)) : Bool → MFOTL → Bool
   | _, .top | _, .eq .. | _, .agg .. => false
 
 def tt : MFOTL := .note (words ["TT"]) .top
-def ff : MFOTL := .note (words ["FF"]) MFOTL.bot
+def ff : MFOTL := .note (words ["FF"]) Draft.Formula.bot
 def bound (lo : Bool) : MFOTL := if lo then ff else tt
 
 /-- The formula means the same in both scopes and does not read the future. -/
@@ -123,7 +138,7 @@ def part (T : List Part) (I : PInterval) (ψ : MFOTL) : Option Part :=
 def secs (I : PInterval) : List String := match I.hi with
   | some b => ["B", "s", toString I.lo, "s", toString b]
   | none => ["U", "s", toString I.lo]
-def once (I : PInterval) (φ : MFOTL) : MFOTL := .note (words ("once" :: secs I)) (MFOTL.once I φ)
+def once (I : PInterval) (φ : MFOTL) : MFOTL := .note (words ("once" :: secs I)) (Draft.Formula.once I φ)
 def prev (I : PInterval) (φ : MFOTL) : MFOTL := .note (words ("prev" :: secs I)) (.prev I φ)
 /-- What is in both intervals. -/
 def meet (I J : PInterval) : PInterval :=

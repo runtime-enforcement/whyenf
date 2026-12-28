@@ -90,18 +90,6 @@ theorem winOf_table {pg : EF.Program} {sf : Load.St} (hoksf : Ok sf)
       rw [hwin, Option.some.injEq, Prod.mk.injEq] at hs
       obtain ⟨ha2, hb2⟩ := hs
       subst ha2; subst hb2
-      simp only [winNat, h2]
-      congr 1
-      cases hb : w'.2.2 with
-      | none =>
-        rw [hb] at h3
-        cases hbb : b with
-        | none => rfl
-        | some _ => rw [hbb] at h3; cases h3
-      | some c =>
-        rw [hb] at h3
-        cases hbb : b with
-        | none => rw [hbb] at h3; cases h3
-        | some b3 => rw [hbb] at h3; simp only [Option.map_some, Option.some.injEq] at h3; simp [← h3]
+      simp only [winNat, h2, h3, Option.map_some]
 
 end EnfflashVerified

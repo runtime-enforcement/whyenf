@@ -9,7 +9,8 @@ import Proof.Front.CFold
 import Proof.Compiler.AcSimp3
 
 namespace EnfflashVerified.Front
-open Paper Efc
+open Draft (Vocabulary Term Formula Str Interval)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V}
 
@@ -17,24 +18,13 @@ section Letin
 variable {Voc : Vocabulary}
 
 /-- A let whose body means the same, with fewer free variables that are all parameters. -/
-theorem cr_letin {E : Voc.ℰ} {xs : List Voc.𝕍} {G G' H H' : UFormula Voc} (hGx : ∀ y ∈ G.fv, y ∈ xs)
+theorem cr_letin {E : Voc.ℰ} {xs : List Voc.𝕍} {G G' H H' : UFormula Voc}
     (iG : CR (fun _ => True) G G') (iH : CR (fun _ => True) H H') :
     CR (fun _ => True) (.letin E xs G H) (.letin E xs G' H') := by
   refine ⟨iH.1, fun σ _ v i => ?_⟩
-  simp only [UFormula.sat]
-  have heq : σ.extend E xs G.fv (fun v' j => G.sat σ v' j) =
-      σ.extend E xs G'.fv (fun v' j => G'.sat σ v' j) := by
-    simp only [Str.extend, Str.mk.injEq, true_and]
-    funext j; ext ev
-    simp only [Set.mem_union, Set.mem_setOf_eq]
-    refine or_congr_right (and_congr_right fun _ => exists_congr fun v' => ?_)
-    constructor
-    · rintro ⟨-, hm, hs⟩
-      have hc := covers_of_map hm
-      exact ⟨fun y hy => hc y (hGx y (iG.1 hy)), hm, (iG.2 σ trivial v' j).2 hs⟩
-    · rintro ⟨-, hm, hs⟩
-      have hc := covers_of_map hm
-      exact ⟨fun y hy => hc y (hGx y hy), hm, (iG.2 σ trivial v' j).1 hs⟩
+  have heq : σ.extend E xs (fun v' j => G.sat σ v' j) = σ.extend E xs (fun v' j => G'.sat σ v' j) := by
+    congr 1; funext v' j; exact propext (iG.2 σ trivial v' j).symm
+  change H'.sat (σ.extend E xs fun v' j => G'.sat σ v' j) v i ↔ H.sat (σ.extend E xs fun v' j => G.sat σ v' j) v i
   rw [heq]
   exact iH.2 _ trivial v i
 end Letin
@@ -70,11 +60,7 @@ theorem ap_form : ∀ (f : Form TVar Unit) {φ : UFormula S.voc}, F.vsimpOk (.mk
     obtain ⟨⟨hsub, hvg⟩, hvh⟩ := hv
     obtain ⟨G', hG', iG⟩ := ap_formula g hvg hG
     obtain ⟨H', hH', iH⟩ := ap_formula h hvh hH
-    refine ⟨_, by simp only [acPlainForm, form, hG', hH']; rfl, cr_letin (fun y hy => ?_) iG iH⟩
-    obtain ⟨x, hx, rfl⟩ := formula_efv (N := N) hid g hG y hy
-    simp only [isSub, List.all_eq_true, List.contains_iff_mem] at hsub
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 (hsub x hx)
-    exact List.mem_map_of_mem hp
+    refine ⟨_, by simp only [acPlainForm, form, hG', hH']; rfl, cr_letin iG iH⟩
   | .neg g, φ, hv, hφ => by
     simp only [form, Option.bind_eq_bind] at hφ
     obtain ⟨G, hG, hφ⟩ := bsome hφ

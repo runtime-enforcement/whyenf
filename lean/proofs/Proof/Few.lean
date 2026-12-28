@@ -7,13 +7,17 @@ import Proof.Duties
 import Proof.AlgRun
 
 namespace EnfflashVerified.Trace
-open Paper Paper.Enforcer EnfflashCore EnfflashCore.Ext
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Signature Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Draft.Enforcer (flen flen_of_fin snoc?_spec)
+open EnfflashCore EnfflashCore.Ext
 
 section
 variable {Sig : Signature} {Cau Sup : Set Sig.ℰ} (E : Enforcer Sig Cau Sup)
 
 /-- The inner loop adds time-points at the times of its steps. -/
-theorem proLoop_ext : ∀ (ts : List ℕ) (st st' : E.𝒮 × Trace Sig), E.proLoop ts st = some st' → ∀ L, st.2.seq = .fin L →
+theorem proLoop_ext : ∀ (ts : List ℕ) (st st' : E.𝒮 × Trace Sig), proLoop E ts st = some st' → ∀ L, st.2.seq = .fin L →
     ∃ L', st'.2.seq = .fin (L ++ L') ∧ ∀ x ∈ L', x.1 ∈ ts
   | [], st, st', h, L, hL => by cases h; exact ⟨[], by simpa using hL, by simp⟩
   | t :: ts, (s, σ), st', h, L, hL => by
@@ -32,9 +36,9 @@ end
 
 variable {Voc : Vocabulary} (X : XProgram Voc) (Cau Sup : Set Voc.ℰ) {ρ : Trace Voc.toSignature}
 
-theorem few_of (hρ : ρ.length = ⊤) (hall : ∀ k, ∃ st σ, (enforcer X Cau Sup).run ρ k = some (some st, σ)) {j T : ℕ}
+theorem few_of (hρ : ρ.length = ⊤) (hall : ∀ k, ∃ st σ, runA (enforcer X Cau Sup) ρ k = some (some st, σ)) {j T : ℕ}
     (hj : ρ.τ j ≤ T) (hlater : T < ρ.τ (j + 1)) {st : (enforcer X Cau Sup).𝒮 × Trace Voc.toSignature}
-    (hst : (mid (enforcer X Cau Sup) ρ j).bind ((enforcer X Cau Sup).proLoop (List.range' (ρ.τ j) (T - ρ.τ j))) = some st)
+    (hst : (mid (enforcer X Cau Sup) ρ j).bind (proLoop (enforcer X Cau Sup) (List.range' (ρ.τ j) (T - ρ.τ j))) = some st)
     {b : ℕ} (hb : τI X Cau Sup hρ hall b ≤ T) : b ≤ st.2.len := by
   by_contra hlt
   rw [not_le] at hlt
@@ -51,15 +55,15 @@ theorem few_of (hρ : ρ.length = ⊤) (hall : ∀ k, ∃ st σ, (enforcer X Cau
   obtain ⟨L1, hL1, -⟩ := proLoop_ext _ _ _ _ hl _ hL0
   have hN : st.2.len = L0.length + L1.length := by
     rw [len_eq_flen hL1, flen_of_fin hL1, List.length_append]
-  have hrun : (enforcer X Cau Sup).proLoop (List.range' T (ρ.τ (j + 1) - T)) st =
+  have hrun : proLoop (enforcer X Cau Sup) (List.range' T (ρ.τ (j + 1) - T)) st =
       some (some (stK X Cau Sup hall (j + 1)), σK X Cau Sup hall (j + 1)) := by
     have h := run_K X Cau Sup hall (j + 1)
     rw [run_succ_eq, proRange_inf hρ, range'_split hj hlater.le] at h
     rw [← h]
-    have : ∀ o : Option ((enforcer X Cau Sup).𝒮 × Trace Voc.toSignature), o.bind ((enforcer X Cau Sup).proLoop
+    have : ∀ o : Option ((enforcer X Cau Sup).𝒮 × Trace Voc.toSignature), o.bind (proLoop (enforcer X Cau Sup)
         (List.range' (ρ.τ j) (T - ρ.τ j) ++ List.range' T (ρ.τ (j + 1) - T))) =
-        (o.bind ((enforcer X Cau Sup).proLoop (List.range' (ρ.τ j) (T - ρ.τ j)))).bind
-          ((enforcer X Cau Sup).proLoop (List.range' T (ρ.τ (j + 1) - T))) := by
+        (o.bind (proLoop (enforcer X Cau Sup) (List.range' (ρ.τ j) (T - ρ.τ j)))).bind
+          (proLoop (enforcer X Cau Sup) (List.range' T (ρ.τ (j + 1) - T))) := by
       intro o; cases o with
       | none => rfl
       | some x => exact proLoop_append _ _ _ x
@@ -102,7 +106,7 @@ theorem few_of (hρ : ρ.length = ⊤) (hall : ∀ k, ∃ st σ, (enforcer X Cau
   · exact absurd h (by simp only; omega)
 
 /-- After an inserted time-point time goes on. -/
-theorem last_lt (hρ : ρ.length = ⊤) (hall : ∀ k, ∃ st σ, (enforcer X Cau Sup).run ρ k = some (some st, σ)) {a b : ℕ}
+theorem last_lt (hρ : ρ.length = ⊤) (hall : ∀ k, ∃ st σ, runA (enforcer X Cau Sup) ρ k = some (some st, σ)) {a b : ℕ}
     (hla : (tpAt X Cau Sup hρ hall a).1.last = true) (hab : a < b) : τI X Cau Sup hρ hall a < τI X Cau Sup hρ hall b := by
   have hget : ∀ j, j < b + 1 → (W X Cau Sup hρ hall (b + 1)).1.2.1[j]? = some (tpAt X Cau Sup hρ hall j) := by
     intro j hj
@@ -114,7 +118,7 @@ theorem last_lt (hρ : ρ.length = ⊤) (hall : ∀ k, ∃ st σ, (enforcer X Ca
   · exact absurd h (by simp only; omega)
 
 /-- **Up to a time `T` there are at most as many time-points as inputs up to `T` and time units.** -/
-theorem few_count (hρ : ρ.length = ⊤) (hall : ∀ k, ∃ st σ, (enforcer X Cau Sup).run ρ k = some (some st, σ)) {T C : ℕ}
+theorem few_count (hρ : ρ.length = ⊤) (hall : ∀ k, ∃ st σ, runA (enforcer X Cau Sup) ρ k = some (some st, σ)) {T C : ℕ}
     (hC : ∀ m, C ≤ m → T < ρ.τ m) {b : ℕ} (hb : τI X Cau Sup hρ hall b ≤ T) : b ≤ T + C := by
   classical
   have hin : ∀ i, (tpAt X Cau Sup hρ hall i).1.last = false →

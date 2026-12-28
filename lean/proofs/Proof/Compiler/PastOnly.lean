@@ -77,7 +77,10 @@ end
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
@@ -88,7 +91,7 @@ theorem now_trigger (hN : DomOk N) {ctx : Enf.Ctx} {m : Enf.LetMap} {vars : Opti
     {g0 : Enf.TF} {tr : Enf.Trigger} (hok : Ok (S := S) N g0)
     (hn : Enf.normalizeTrigger ctx m vars (Enf.Trigger.make g0) true = .possible [tr])
     (hpast : Past tr.filter = true) {f' : Enf.TF} (hmp : Enf.makePastOnly true tr.filter = .ok f')
-    (σ : Str S.voc.toSignature) (v : Val S.voc) (i : ℕ) (hs : T (S := S) N g0 σ v i) :
+    (σ : Draft.Str S.voc) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (hs : T (S := S) N g0 σ v i) :
     THolds N σ v i { tr with filter := f' } := by
   rw [makePastOnly_past _ hpast true] at hmp
   cases hmp
@@ -99,7 +102,10 @@ theorem now_trigger (hN : DomOk N) {ctx : Enf.Ctx} {m : Enf.LetMap} {vars : Opti
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
@@ -117,7 +123,7 @@ theorem stripExists_other (f : Efc.Form Efc.TVar Unit) (u : Unit) (h : ∀ x g, 
 /-- **A model of a formula extends to one of the formula without its leading existentials**,
     changing only the variables they bind. -/
 theorem strip_sat : ∀ (f : Enf.TF) {φ : UFormula S.voc}, formula N f = some φ →
-    ∃ φ0, formula N (Enf.stripExists f) = some φ0 ∧ ∀ (σ : Str S.voc.toSignature) v i, φ.sat σ v i →
+    ∃ φ0, formula N (Enf.stripExists f) = some φ0 ∧ ∀ (σ : Draft.Str S.voc) v i, φ.sat σ v i →
       ∃ v', (∀ y, y ∉ (Efc.allExists f).1.map N.var → v' y = v y) ∧ φ0.sat σ v' i
   | .mk (.exists x g) u, φ, h => by
     simp only [formula, form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
@@ -143,34 +149,32 @@ theorem strip_sat : ∀ (f : Enf.TF) {φ : UFormula S.voc}, formula N f = some �
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
 /-- **The existential closure of a formula** (`compileLets`' `lift`): a model of it is one of the
     formula changed on the closed variables, and conversely where they have values. -/
 theorem existsFold_sat : ∀ (zs : List Efc.TVar) (f : Enf.TF) {φ : UFormula S.voc}, formula N f = some φ →
-    ∃ ψ, formula N (zs.foldr (fun x f => Enf.mkF (.exists x f)) f) = some ψ ∧ ∀ (σ : Str S.voc.toSignature) i,
+    ∃ ψ, formula N (zs.foldr (fun x f => Enf.mkF (.exists x f)) f) = some ψ ∧ ∀ (σ : Draft.Str S.voc) i,
       (∀ v, ψ.sat σ v i → ∃ v', (∀ y, y ∉ zs.map N.var → v' y = v y) ∧ φ.sat σ v' i) ∧
-      (∀ v, (∀ z ∈ zs, (v (N.var z)).isSome) → φ.sat σ v i → ψ.sat σ v i)
-  | [], f, φ, h => ⟨φ, h, fun σ i => ⟨fun v hs => ⟨v, fun _ _ => rfl, hs⟩, fun v _ hs => hs⟩⟩
+      (∀ v, φ.sat σ v i → ψ.sat σ v i)
+  | [], f, φ, h => ⟨φ, h, fun σ i => ⟨fun v hs => ⟨v, fun _ _ => rfl, hs⟩, fun v hs => hs⟩⟩
   | z :: zs, f, φ, h => by
     obtain ⟨ψ, hψ, hs⟩ := existsFold_sat zs f h
-    refine ⟨.ex (N.var z) ψ, ?_, fun σ i => ⟨fun v ⟨d, hd⟩ => ?_, fun v hv hφ => ?_⟩⟩
+    refine ⟨.ex (N.var z) ψ, ?_, fun σ i => ⟨fun v ⟨d, hd⟩ => ?_, fun v hφ => ?_⟩⟩
     · simp only [List.foldr_cons, Enf.mkF, formula, form, Option.bind_eq_bind]
       simp only [Enf.mkF] at hψ; rw [hψ]; rfl
     · obtain ⟨v', hag, hφ'⟩ := (hs σ i).1 _ hd
       refine ⟨v', fun y hy => ?_, hφ'⟩
       simp only [List.map_cons, List.mem_cons, not_or] at hy
       rw [hag y hy.2]
-      simp [Val.upd, Function.update, hy.1]
-    · obtain ⟨d, hd⟩ := Option.isSome_iff_exists.1 (hv z (.head _))
-      refine ⟨d, ?_⟩
-      have hupd : Val.upd v (N.var z) d = v := by
-        funext y; by_cases e : y = N.var z
-        · subst e; simp [Val.upd, hd]
-        · simp [Val.upd, Function.update, e]
-      rw [hupd]
-      exact (hs σ i).2 v (fun z' hz' => hv z' (.tail _ hz')) hφ
+      simp [Function.update, hy.1]
+    · refine ⟨v (N.var z), ?_⟩
+      rw [Function.update_eq_self]
+      exact (hs σ i).2 v hφ
 
 end EnfflashVerified

@@ -23,7 +23,7 @@ theorem filterMap_getElem? {α β : Type} (f : α → Option β) : ∀ (l : List
     | succ i => simpa using filterMap_getElem? f l (fun x hx => h x (List.mem_cons_of_mem _ hx)) i
 
 /-- Definitions with distinct names, each reading no name at its place or later. -/
-theorem ordered_getElem {Voc : Paper.Vocabulary} : ∀ (ds : List (Defn Voc)),
+theorem ordered_getElem {Voc : Draft.Vocabulary} : ∀ (ds : List (Defn Voc)),
     (∀ (i j : ℕ) (d d' : Defn Voc), i < j → ds[i]? = some d → ds[j]? = some d' → d.name ≠ d'.name) →
     (∀ (i j : ℕ) (d d' : Defn Voc), i ≤ j → ds[i]? = some d → ds[j]? = some d' → d'.name ∉ d.reads) →
     Ordered ds
@@ -89,6 +89,36 @@ theorem items_cases {it : ℕ × List ℕ} (h : it ∈ Efc.Check.items l) :
 
 /-! ### Items -/
 
+/-- There are enough variables: `k` new ones, if there are at most `2 ^ 32` together with `gs`. -/
+theorem freshVars_ok (gs : List U32) (k : ℕ) (h : gs.length + k ≤ 2 ^ 32) :
+    (freshVars gs k).Nodup ∧ (∀ x ∈ freshVars gs k, x ∉ gs) ∧ (freshVars gs k).length = k := by
+  unfold freshVars
+  generalize hL : ((List.finRange (2 ^ 32)).map fun i => (UScalar.ofNatCore i.val i.isLt : U32)) = L
+  have hn : L.Nodup := by
+    rw [← hL]
+    refine (List.nodup_finRange _).map fun i j hij => Fin.ext ?_
+    have := congrArg UScalar.val hij
+    simpa using this
+  have hl : L.length = 2 ^ 32 := by rw [← hL, List.length_map, List.length_finRange]
+  clear hL
+  obtain ⟨p, hpe⟩ : ∃ p : U32 → Bool, p = fun x => decide (x ∉ gs) := ⟨_, rfl⟩
+  have hp : ∀ x, p x = true ↔ x ∉ gs := fun x => by rw [hpe]; exact decide_eq_true_iff
+  rw [← hpe]
+  have hd := hn.filter p
+  refine ⟨hd.sublist (List.take_sublist _ _), fun x hx => ?_, ?_⟩
+  · exact (hp x).1 (List.mem_filter.1 (List.mem_of_mem_take hx)).2
+  · rw [List.length_take, min_eq_left]
+    have h1 : L.length = (L.filter p).length + (L.filter fun x => !p x).length :=
+      List.length_eq_length_filter_add (l := L) p
+    have h2 : (L.filter fun x => !p x).length ≤ gs.length := by
+      refine (List.subperm_of_subset (hn.filter _) fun x hx => ?_).length_le
+      by_contra hg
+      have := (List.mem_filter.1 hx).2
+      simp [(hp x).2 hg] at this
+    rw [hl] at h1
+    generalize (L.filter fun x => !p x).length = c at h1 h2
+    omega
+
 variable {R : Type} (S : Sem V) {table : ℕ → table.Table V R}
   {prog : engine.Program V} {kinds : List (eval.Relation V R)}
 
@@ -117,7 +147,7 @@ theorem test_core (hk : liftRels table l.rels = some kinds) {t : TestDef V} (ht 
     obtain ⟨args, c₀, rfl, hc, ha'⟩ := liftRel_test' h3
     exact ⟨args, c₀, a', h1, hc, ha', ha⟩
 
-theorem defName_back (win : U32 → ℕ × ℕ∞) (d : engine.Def V) :
+theorem defName_back (win : U32 → Option (ℕ × Option ℕ)) (d : engine.Def V) :
     (defBack S win d).defName? = some (defName d) := by
   cases d <;> rfl
 
@@ -147,24 +177,34 @@ theorem conj_lift_def {d₀ : Efc.Core.Def} {d : engine.Def V} (hl : DefLift d�
   | let_ _ _ ha => subst hcd; exact conjOk_lift ha (hc _ (by simp [Efc.Check.defClauses]))
   | agg _ _ _ _ _ ha => subst hcd; exact conjOk_lift ha (hc _ (by simp [Efc.Check.defClauses]))
 
-theorem itemIs_back (win : U32 → ℕ × ℕ∞) {d₀ : Efc.Core.Def} {d : engine.Def V} (hl : DefLift d₀ d)
-    (hc : ∀ c ∈ Efc.Check.defClauses d₀, Efc.Check.conjOk c = true) :
+theorem itemIs_back (win : U32 → Option (ℕ × Option ℕ)) {d₀ : Efc.Core.Def} {d : engine.Def V} (hl : DefLift d₀ d)
+    (hc : ∀ c ∈ Efc.Check.defClauses d₀, Efc.Check.conjOk c = true) (hb : ∀ c ∈ Efc.Check.defClauses d₀, Efc.Check.bindsFilter [] c = true)
+    (hw : ∀ p f args groups vars c, d = .Agg p f args groups vars c → groups.val.length + (S.ι' f).2 ≤ 2 ^ 32 ∧
+      ∀ M, ∀ w ∈ S.ωhat f (S.ι' f).2 M, w.length = (S.ι' f).2) :
     ItemIs S (win (defName d)) d (defBack S win d) := by
   have hcj := conj_lift_def hl hc
   cases hl with
-  | @table p cols a r p' cols' a' r' _ _ _ hr =>
-    refine ⟨rfl, colsAre_back S _, clauseIs_back S (hcj a' (.inl rfl)), rfl, ?_⟩
-    cases r' with
-    | none => trivial
-    | some c => exact clauseIs_back S (hcj c (.inr rfl))
-  | lagged =>
-    exact ⟨rfl, colsAre_back S _, clauseIs_back S (hcj _ rfl), rfl⟩
-  | let_ =>
-    exact ⟨rfl, colsAre_back S _, clauseIs_back S (hcj _ rfl)⟩
-  | agg =>
-    exact ⟨rfl, rfl, rfl, rfl, clauseIs_back S (hcj _ rfl)⟩
+  | @table p cols a r p' cols' a' r' _ _ ha hr =>
+    have hba := hb a (by cases r <;> simp [Efc.Check.defClauses])
+    cases r with
+    | none =>
+      simp only [liftOpt, Option.some.injEq] at hr; subst hr
+      exact ⟨rfl, colsAre_back S _, clauseIs_back S (hcj a' (.inl rfl)) (bound_filter S ha hba), rfl, trivial⟩
+    | some r =>
+      simp only [liftOpt, Option.map_eq_map, Option.map_eq_some_iff] at hr
+      obtain ⟨c, hcl, rfl⟩ := hr
+      exact ⟨rfl, colsAre_back S _, clauseIs_back S (hcj a' (.inl rfl)) (bound_filter S ha hba), rfl,
+        clauseIs_back S (hcj c (.inr rfl)) (bound_filter S hcl (hb r (by simp [Efc.Check.defClauses])))⟩
+  | lagged _ _ _ _ ha =>
+    exact ⟨rfl, colsAre_back S _, clauseIs_back S (hcj _ rfl) (bound_filter S ha (hb _ (by simp [Efc.Check.defClauses]))), rfl⟩
+  | let_ _ _ ha =>
+    exact ⟨rfl, colsAre_back S _, clauseIs_back S (hcj _ rfl) (bound_filter S ha (hb _ (by simp [Efc.Check.defClauses])))⟩
+  | agg _ _ _ _ _ ha =>
+    obtain ⟨h1, h2⟩ := hw _ _ _ _ _ _ rfl
+    obtain ⟨f1, f2, f3⟩ := freshVars_ok _ _ h1
+    exact ⟨rfl, rfl, rfl, rfl, clauseIs_back S (hcj _ rfl) (bound_filter S ha (hb _ (by simp [Efc.Check.defClauses]))), colsAre_back S _, f1, f2, f3, h2⟩
 
-theorem itemReads_back (win : U32 → ℕ × ℕ∞) {d₀ : Efc.Core.Def} {d : engine.Def V} (hl : DefLift d₀ d)
+theorem itemReads_back (win : U32 → Option (ℕ × Option ℕ)) {d₀ : Efc.Core.Def} {d : engine.Def V} (hl : DefLift d₀ d)
     (hc : ∀ c ∈ Efc.Check.defClauses d₀, Efc.Check.conjOk c = true) :
     ∀ q ∈ itemReads (defBack S win d),
       ∃ n ∈ (if Efc.Check.isLagged d₀ then [] else Efc.Check.defReads d₀), u32 n = some q := by
@@ -191,13 +231,25 @@ theorem itemReads_back (win : U32 → ℕ × ℕ∞) {d₀ : Efc.Core.Def} {d : 
     simp only [Efc.Check.isLagged, Bool.false_eq_true, if_false]
     exact hr q (clauseReads_back S (hcj _ rfl) hq)
 
-theorem testIs_back {t : TestDef V} (hv : ∀ a ∈ t.2.1, ∃ x, a = .Var x) (hc : ConjOk t.2.2) :
-    TestIs S t (testBack S t) := by
-  refine ⟨rfl, ?_, satIs_back S hc⟩
-  rw [List.map_map]
-  conv_lhs => rw [← List.map_id t.2.1]
-  refine List.map_congr_left fun a ha => ?_
-  obtain ⟨x, rfl⟩ := hv a ha
-  rfl
+theorem testIs_back {t : TestDef V} (hv : ∀ a ∈ t.2.1, ∃ x, a = .Var x) (hc : ConjOk t.2.2)
+    (hb : Bound S {x | eval.Arg.Var x ∈ t.2.1} t.2.2) : TestIs S t (testBack S t) := by
+  have he : t.2.1 = (t.2.1.map (argCol S)).map (fun c => eval.Arg.Var c.var) := by
+    rw [List.map_map]
+    conv_lhs => rw [← List.map_id t.2.1]
+    refine List.map_congr_left fun a ha => ?_
+    obtain ⟨x, rfl⟩ := hv a ha
+    rfl
+  refine ⟨rfl, he, satIs_back S hc ?_⟩
+  have hs : {x | eval.Arg.Var x ∈ t.2.1} = {x | x ∈ (t.2.1.map (argCol S)).map Draft.Col.var} := by
+    ext x
+    constructor
+    · intro hx
+      exact List.mem_map.2 ⟨_, List.mem_map_of_mem hx, rfl⟩
+    · intro hx
+      obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hx
+      obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hc
+      obtain ⟨y, rfl⟩ := hv a ha
+      exact ha
+  rw [← hs]; exact hb
 
 end EnfflashVerified

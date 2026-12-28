@@ -2,8 +2,11 @@
   Properties of all clauses of `R`.
 -/
 import Paper.Proof.RTyped
+import Paper.Proof.Setup
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 open Classical
 
@@ -61,8 +64,7 @@ theorem R_props : ∀ c ∈ U.R, c.EffTyped U.L.lets ∧ c.Guarded := by
           have := hfvb hy; rw [U.wf.fv_let _ hd] at this; exact this
         rw [fv_gconj]
         refine ⟨_, List.mem_append_right _ (List.mem_singleton_self _), ?_⟩
-        simp only [GAtom.toFormula, Formula.fv, varsList_map_var']
-        exact hy'
+        exact ⟨Term.var y, List.mem_map_of_mem hy', by simp [Term.vars]⟩
     · rw [(hnl p hp).2.1] at hf; exact absurd hf (Set.notMem_empty _)
   · by_cases hp : IsLet U.L.lets p
     · obtain ⟨d, hd, rfl⟩ := hp
@@ -87,8 +89,7 @@ theorem R_props : ∀ c ∈ U.R, c.EffTyped U.L.lets ∧ c.Guarded := by
           have := hfvb hy; rw [U.wf.fv_let _ hd] at this; exact this
         rw [fv_gconj]
         refine ⟨_, List.mem_append_right _ (List.mem_singleton_self _), ?_⟩
-        simp only [GAtom.toFormula, Formula.fv, varsList_map_var']
-        exact hy'
+        exact ⟨Term.var y, List.mem_map_of_mem hy', by simp [Term.vars]⟩
     · rw [(hnl p hp).2.2] at hg; exact absurd hg (Set.notMem_empty _)
 
 end Setup

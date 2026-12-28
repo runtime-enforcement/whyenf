@@ -19,9 +19,9 @@ variable {R V F : Type} {S : Sem V}
 /-- The rows of the result of the group `k`, whose rows are `rs`. -/
 def groupAgg (S : Sem V) (cells : R → List V) (cols : List U32) (f : U32) (args : eval.Terms V)
     (k : R) (rs : Finset R) : Set (List V) :=
-  {row | ∃ M : Multiset (Fin (S.ι' f).1 → V),
-    M.map some = rs.val.map (fun r => (argsOf S cells cols args r).bind (Paper.toVec (S.ι' f).1)) ∧
-    ∃ w ∈ S.ωhat f M, row = cells k ++ List.ofFn w}
+  {row | ∃ M : Multiset (List V),
+    M.map some = rs.val.map (fun r => (argsOf S cells cols args r)) ∧
+    ∃ w ∈ S.ωhat f (S.ι' f).2 M, row = cells k ++ w}
 
 /-! ### The valuations of a live aggregation -/
 
@@ -64,7 +64,7 @@ structure LiveClause (c : eval.Clause V) (q : U32) (cols : List U32) : Prop wher
   filter : c.filter = .True
   nodup : cols.Nodup
 
-theorem live_clauseSem (RI : Paper.Interpretation S.voc) {c : eval.Clause V} {q : U32}
+theorem live_clauseSem (RI : Draft.Interpretation S.voc) {c : eval.Clause V} {q : U32}
     {cols : List U32} (h : LiveClause c q cols) :
     clauseSem RI c = {v | ∃ ds ∈ RI q, ds.length = cols.length ∧ v = rowVal cols ds} := by
   obtain ⟨⟨κ, a, hg, hκ, ha⟩, hf, hn⟩ := h
@@ -72,29 +72,29 @@ theorem live_clauseSem (RI : Paper.Interpretation S.voc) {c : eval.Clause V} {q 
   rw [if_neg (by rw [hg]; simp)]
   ext v
   simp only [Set.mem_setOf_eq, hg, List.mem_singleton, exists_eq_left, hf, Filter.abs,
-    Paper.Filter.holds, and_true]
+    Draft.Filter.holds, and_true]
   rw [hκ, show [eval.Atom.Pred q a] = [] ++ [eval.Atom.Pred q a] from rfl, joinAll_snoc]
   simp only [Set.mem_setOf_eq, joinAll, List.foldl_nil, Set.mem_singleton_iff, exists_eq_left]
   rw [Atom.abs, ha, extensions_pred]
   simp only [binds_vars hn]
 
 /-- The rows of an aggregation over `p(x̄)`, group by group, if `Sf` are the rows of `p`. -/
-theorem live_aggC (RI : Paper.Interpretation S.voc) {cells : R → List V} (hi : Function.Injective cells)
+theorem live_aggC (RI : Draft.Interpretation S.voc) {cells : R → List V} (hi : Function.Injective cells)
     {c : eval.Clause V} {q : U32} {cols : List U32} (h : LiveClause c q cols) {Sf : Finset R}
     (hS : RI q = cells '' ↑Sf) (hw : ∀ r ∈ Sf, (cells r).length = cols.length)
     (f : U32) (args : eval.Terms V) (groups : List U32) :
     aggC RI f args groups c = {row | ∃ r ∈ Sf, ∃ gv, keyOf cells cols groups r = some gv ∧
-      ∃ M : Multiset (Fin (S.ι' f).1 → V),
+      ∃ M : Multiset (List V),
         M.map some = (Sf.filter fun r' => keyOf cells cols groups r' = some gv).val.map
-          (fun r' => (argsOf S cells cols args r').bind (Paper.toVec (S.ι' f).1)) ∧
-        ∃ w ∈ S.ωhat f M, row = gv ++ List.ofFn w} := by
+          (fun r' => (argsOf S cells cols args r')) ∧
+        ∃ w ∈ S.ωhat f (S.ι' f).2 M, row = gv ++ w} := by
   have hc := live_clauseSem RI h
   have hrv : ∀ r ∈ Sf, rowVal cols (cells r) ∈ clauseSem RI c := by
     intro r hr; rw [hc, hS]; exact ⟨cells r, ⟨r, hr, rfl⟩, hw r hr, rfl⟩
   have hinj : ∀ r ∈ Sf, ∀ r' ∈ Sf, rowVal cols (cells r) = rowVal cols (cells r') → r = r' :=
     fun r hr r' hr' e => hi (rowVal_inj h.nodup (hw r hr) (hw r' hr') e)
   -- the group of `gv` is the image of the rows with key `gv`
-  have hgrp : ∀ gv (vb : Val V), Paper.Val.proj (Voc := S.voc) vb groups = some gv →
+  have hgrp : ∀ gv (vb : Val V), groups.mapM (m := Option) vb = some gv →
       ∀ hfin : {v | v ∈ clauseSem RI c ∧ groups.map v = groups.map vb}.Finite,
       hfin.toFinset = (Sf.filter fun r' => keyOf cells cols groups r' = some gv).image
         (fun r => rowVal cols (cells r)) := by
@@ -112,12 +112,12 @@ theorem live_aggC (RI : Paper.Interpretation S.voc) {cells : R → List V} (hi :
     · rintro ⟨r, ⟨hr, hk⟩, rfl⟩
       refine ⟨hrv r hr, ?_⟩
       unfold keyOf at hk; rw [mapM_some] at hk; rw [hk, hm]
-  have hval : ∀ gv vb (hvb : Paper.Val.proj (Voc := S.voc) vb groups = some gv)
+  have hval : ∀ gv vb (hvb : groups.mapM (m := Option) vb = some gv)
       (hfin : {v | v ∈ clauseSem RI c ∧ groups.map v = groups.map vb}.Finite),
       hfin.toFinset.val.map (fun v =>
-        (Paper.Term.evalList (Voc := S.voc) v (Terms.abs S args)).bind (Paper.toVec (S.ι' f).1)) =
+        (Draft.evalList? (V := S.voc) v (Terms.abs S args))) =
       (Sf.filter fun r' => keyOf cells cols groups r' = some gv).val.map
-        (fun r' => (argsOf S cells cols args r').bind (Paper.toVec (S.ι' f).1)) := by
+        (fun r' => (argsOf S cells cols args r')) := by
     intro gv vb hvb hfin
     rw [hgrp gv vb hvb hfin, Finset.image_val_of_injOn, Multiset.map_map]
     · rfl
@@ -131,7 +131,7 @@ theorem live_aggC (RI : Paper.Interpretation S.voc) {cells : R → List V} (hi :
     obtain ⟨ds, ⟨r, hr, rfl⟩, _, rfl⟩ := hvb'
     exact ⟨r, hr, gv, hp, M, by rw [hM, hval gv _ hp hfin], w, hw', rfl⟩
   · rintro ⟨r, hr, gv, hk, M, hM, w, hw', rfl⟩
-    have hp : Paper.Val.proj (Voc := S.voc) (rowVal cols (cells r)) groups = some gv := hk
+    have hp : groups.mapM (m := Option) (rowVal cols (cells r)) = some gv := hk
     have hfin : {v | v ∈ clauseSem RI c ∧ groups.map v = groups.map (rowVal cols (cells r))}.Finite := by
       refine Set.Finite.subset ((Sf.image fun r => rowVal cols (cells r)).finite_toSet) ?_
       rintro v ⟨hv, _⟩
@@ -305,7 +305,7 @@ theorem MembersOk.group {cells : R → List V} (hi : Function.Injective cells) {
     rw [keys_unique h.nodup hk hk']; exact hr'
 
 /-- With all results fresh, they are the aggregation. -/
-theorem resRows_eq (RI : Paper.Interpretation S.voc) {cells : R → List V} (hi : Function.Injective cells)
+theorem resRows_eq (RI : Draft.Interpretation S.voc) {cells : R → List V} (hi : Function.Injective cells)
     {c : eval.Clause V} {q : U32} {cols : List U32} (hc : LiveClause c q cols) {Sf : Finset R}
     (hS : RI q = cells '' ↑Sf) (hw : ∀ r ∈ Sf, (cells r).length = cols.length)
     {f : U32} {args : eval.Terms V} {groups : List U32} {members : List (R × Finset R)}
@@ -611,26 +611,12 @@ theorem group_results_spec (hf : Lawful J funs S) (f : U32) (args : eval.Terms V
       have : some x.val ∈ vals.val.map (fun x => some x.val) := List.mem_map.2 ⟨x, hx, rfl⟩
       rw [hvals] at this
       obtain ⟨r, _, e⟩ := List.mem_map.1 this
-      exact (evalList_length _ _ _ e).trans hargs.1
-    obtain ⟨M, hM⟩ : ∃ M : Multiset (Fin (S.ι' f).1 → V),
-        M.map some = ((vals.val.map fun r => Paper.toVec (S.ι' f).1 r.val : List _) : Multiset _) := by
-      refine ⟨((vals.val.attach.map fun x => fun i : Fin (S.ι' f).1 =>
-        x.1.val[i.1]'(by rw [hlen x.1 x.2]; exact i.2) : List _) : Multiset _), ?_⟩
-      rw [Multiset.map_coe, List.map_map]
-      congr 1
-      conv_rhs => rw [← List.attach_map_subtype_val vals.val]
-      rw [List.map_map]
-      refine List.map_congr_left fun x _ => ?_
-      simp only [Function.comp, Paper.toVec]
-      rw [dif_pos (hlen x.1 x.2)]
-    have hM' : M.map some = rows.val.map
-        (fun r => (argsOf S cells cols.val args r).bind (Paper.toVec (S.ι' f).1)) := by
-      rw [hM]
-      have := congrArg (List.map fun o : Option (List V) => o.bind (Paper.toVec (S.ι' f).1)) hvals
-      rw [List.map_map, List.map_map, hmv] at this
-      rw [← Finset.coe_toList rows, Multiset.map_coe]
-      congr 1
-    refine (hf.aggregate f vals M hargs.2 hM).bind fun res hres => ?_
+      exact (evalList?_length (Voc := S.voc) e).trans hargs.1
+    have hM' : ((vals.val.map (·.val) : List (List V)) : Multiset (List V)).map some =
+        rows.val.map (fun r => argsOf S cells cols.val args r) := by
+      rw [Multiset.map_coe, List.map_map, show (some ∘ fun x : alloc.vec.Vec V => x.val) = fun x => some x.val from rfl,
+        hvals, hmv, ← Finset.coe_toList rows, Multiset.map_coe]
+    refine (hf.aggregate f vals hargs.2 hlen).bind fun res hres => ?_
     refine (append_results_spec K I hR _ key res).mono fun out ho => ?_
     have hnew : ∀ x, x ∉ rowSet cells (alloc.vec.Vec.new R).val := by
       rintro x ⟨r, hr, _⟩; simp [alloc.vec.Vec.new] at hr
@@ -639,12 +625,11 @@ theorem group_results_spec (hf : Lawful J funs S) (f : U32) (args : eval.Terms V
     constructor
     · rintro (h | ⟨r, hr, rfl⟩)
       · exact absurd h (hnew _)
-      obtain ⟨w, hw, hrw⟩ := (hres r.val).1 ⟨r, hr, rfl⟩
-      exact ⟨M, hM', w, hw, by rw [hrw]⟩
+      exact ⟨_, hM', r.val, (hres r.val).1 ⟨r, hr, rfl⟩, rfl⟩
     · rintro ⟨M', hM'', w, hw, rfl⟩
-      have : M' = M := map_some_inj (hM''.trans hM'.symm)
+      have := map_some_inj (hM''.trans hM'.symm)
       subst this
-      obtain ⟨r, hr, hrv⟩ := (hres (List.ofFn w)).2 ⟨w, hw, rfl⟩
+      obtain ⟨r, hr, hrv⟩ := (hres w).2 hw
       exact Or.inr ⟨r, hr, by rw [hrv]⟩
 
 
@@ -721,8 +706,8 @@ theorem regroup_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R)
       intro r hr'
       have : cells r ∈ groupAgg S cells l.cols.val f args key rows := by
         rw [← hout]; exact ⟨r, hr', rfl⟩
-      obtain ⟨M, _, w, _, e⟩ := this
-      rw [e, List.length_append, hkl, List.length_ofFn, hwd]
+      obtain ⟨M, _, w, hw, e⟩ := this
+      rw [e, List.length_append, hkl, hf.width f M hargs.2 w hw, hwd]
     refine (plain_fill K I hR hP₁ out (fun r hr' => (hwo r hr').trans (by rw [hS₁.width]))).bind ?_
     rintro t₂ ⟨hP₂, hS₂⟩
     refine rgo (x := key) rfl ?_

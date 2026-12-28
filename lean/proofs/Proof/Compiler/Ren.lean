@@ -7,17 +7,20 @@
 import Proof.Compiler.AcSimp3
 
 namespace EnfflashVerified
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
 /-- The renaming `rn` goes from stronger to weaker events on `σ`. -/
-def RenOk (N : Names Efc.TVar V) (rn : Bool → String → String) (σ : Str S.voc.toSignature) : Prop :=
-  ∀ r ts w i, ((UFormula.pred (N.ev r) ts).sat σ w i → (UFormula.pred (N.ev (rn false r)) ts).sat σ w i) ∧
-    ((UFormula.pred (N.ev (rn true r)) ts).sat σ w i → (UFormula.pred (N.ev r) ts).sat σ w i)
+def RenOk (N : Names Efc.TVar V) (rn : Bool → String → String) (σ : Draft.Str S.voc) : Prop :=
+  ∀ r ts w i, ((Draft.Formula.pred (N.ev r) ts).sat σ w i → (Draft.Formula.pred (N.ev (rn false r)) ts).sat σ w i) ∧
+    ((Draft.Formula.pred (N.ev (rn true r)) ts).sat σ w i → (Draft.Formula.pred (N.ev r) ts).sat σ w i)
 
 /-- `φ` implies `ψ` on `σ`. -/
-def Mon (σ : Str S.voc.toSignature) (φ ψ : UFormula S.voc) : Prop := ∀ w i, φ.sat σ w i → ψ.sat σ w i
+def Mon (σ : Draft.Str S.voc) (φ ψ : UFormula S.voc) : Prop := ∀ w i, φ.sat σ w i → ψ.sat σ w i
 
 /-- The direction of the implication: `φ → φ'` in a positive position (`pol = false`), the
     converse in a negative one. -/
@@ -25,7 +28,7 @@ def Dir (N : Names Efc.TVar V) (rn : Bool → String → String) (pol : Bool) (�
   ∀ σ, RenOk (S := S) N rn σ → if pol then Mon σ φ' φ else Mon σ φ φ'
 
 section mono
-variable {σ : Str S.voc.toSignature} {φ φ' ψ ψ' : UFormula S.voc}
+variable {σ : Draft.Str S.voc} {φ φ' ψ ψ' : UFormula S.voc}
 
 theorem Mon.refl (φ : UFormula S.voc) : Mon σ φ φ := fun _ _ h => h
 
@@ -144,7 +147,7 @@ theorem conj_ren {rn : Bool → String → String} {pol : Bool} : ∀ {fs gs : L
     obtain ⟨ψ2, k2, hfv2, hd2⟩ := conj_ren hrest h2
     refine ⟨.and ψ1 ψ2, ?_, ?_, hd1.and hd2⟩
     · simp only [conj] at k2 ⊢; simp [k1, k2]
-    · simp only [UFormula.fv, hfv1, hfv2]
+    · simp only [Draft.Formula.fv, hfv1, hfv2]
   | [_], _ :: _ :: _, .cons _ h, _, _ => by cases h
   | _ :: _ :: _, [_], .cons _ h, _, _ => by cases h
 
@@ -162,7 +165,7 @@ theorem disj_ren {rn : Bool → String → String} {pol : Bool} : ∀ {fs gs : L
     obtain ⟨ψ2, k2, hfv2, hd2⟩ := disj_ren hrest h2
     refine ⟨UFormula.or ψ1 ψ2, ?_, ?_, hd1.or hd2⟩
     · simp only [disj] at k2 ⊢; simp [k1, k2]
-    · simp only [UFormula.or, UFormula.fv, hfv1, hfv2]
+    · simp only [UFormula.or, Draft.Formula.fv, hfv1, hfv2]
   | [_], _ :: _ :: _, .cons _ h, _, _ => by cases h
   | _ :: _ :: _, [_], .cons _ h, _, _ => by cases h
 
@@ -203,7 +206,7 @@ theorem renCore_sound : ∀ (g : Efc.Form Efc.TVar Unit) (pol : Bool) (φ : UFor
     obtain ⟨φg, hφg, rfl⟩ := h
     obtain ⟨ψ, h', hfv, hp', hd⟩ := ren_sound g (!pol) φg hp hφg
     simp only [Enf.mapPredicate]
-    exact ⟨_, by simp [formula, form, h'], by simp [UFormula.fv, hfv], by simpa [Efc.F.plain, Efc.Form.plain] using hp', hd.neg⟩
+    exact ⟨_, by simp [formula, form, h'], by simp [Draft.Formula.fv, hfv], by simpa [Efc.F.plain, Efc.Form.plain] using hp', hd.neg⟩
   | .and s gs, pol, φ, hp, h => by
     simp only [Efc.Form.plain] at hp
     obtain ⟨ψ, h', hfv, hd⟩ := conj_ren (renList_sound gs pol hp) h
@@ -221,7 +224,7 @@ theorem renCore_sound : ∀ (g : Efc.Form Efc.TVar Unit) (pol : Bool) (φ : UFor
     obtain ⟨ψ, h', hfv, hp', hd⟩ := ren_sound g (!pol) φg hp.1 hφg
     obtain ⟨χ, k', kfv, kp', kd⟩ := ren_sound k pol φk hp.2 hφk
     simp only [Enf.mapPredicate]
-    exact ⟨_, by simp [formula, form, h', k'], by simp [UFormula.imp, UFormula.fv, hfv, kfv],
+    exact ⟨_, by simp [formula, form, h', k'], by simp [UFormula.imp, Draft.Formula.fv, hfv, kfv],
       by simp [Efc.F.plain, Efc.Form.plain] at hp' kp' ⊢; exact ⟨hp', kp'⟩, hd.imp kd⟩
   | .exists x g, pol, φ, hp, h => by
     simp only [Efc.Form.plain] at hp
@@ -229,56 +232,56 @@ theorem renCore_sound : ∀ (g : Efc.Form Efc.TVar Unit) (pol : Bool) (φ : UFor
     obtain ⟨φg, hφg, rfl⟩ := h
     obtain ⟨ψ, h', hfv, hp', hd⟩ := ren_sound g pol φg hp hφg
     simp only [Enf.mapPredicate]
-    exact ⟨_, by simp [formula, form, h'], by simp [UFormula.fv, hfv], by simpa [Efc.F.plain, Efc.Form.plain] using hp', hd.ex _⟩
+    exact ⟨_, by simp [formula, form, h'], by simp [Draft.Formula.fv, hfv], by simpa [Efc.F.plain, Efc.Form.plain] using hp', hd.ex _⟩
   | .forall x g, pol, φ, hp, h => by
     simp only [Efc.Form.plain] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨φg, hφg, rfl⟩ := h
     obtain ⟨ψ, h', hfv, hp', hd⟩ := ren_sound g pol φg hp hφg
     simp only [Enf.mapPredicate]
-    exact ⟨_, by simp [formula, form, h'], by simp [UFormula.all, UFormula.fv, hfv], by simpa [Efc.F.plain, Efc.Form.plain] using hp', hd.all _⟩
+    exact ⟨_, by simp [formula, form, h'], by simp [UFormula.all, Draft.Formula.fv, hfv], by simpa [Efc.F.plain, Efc.Form.plain] using hp', hd.all _⟩
   | .prev i g, pol, φ, hp, h => by
     simp only [Efc.Form.plain] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨I, hI, φg, hφg, rfl⟩ := h
     obtain ⟨ψ, h', hfv, hp', hd⟩ := ren_sound g pol φg hp hφg
     simp only [Enf.mapPredicate]
-    exact ⟨_, by simp [formula, form, hI, h'], by simp [UFormula.fv, hfv], by simpa [Efc.F.plain, Efc.Form.plain] using hp', hd.prev I⟩
+    exact ⟨_, by simp [formula, form, hI, h'], by simp [Draft.Formula.fv, hfv], by simpa [Efc.F.plain, Efc.Form.plain] using hp', hd.prev I⟩
   | .next i g, pol, φ, hp, h => by
     simp only [Efc.Form.plain] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨I, hI, φg, hφg, rfl⟩ := h
     obtain ⟨ψ, h', hfv, hp', hd⟩ := ren_sound g pol φg hp hφg
     simp only [Enf.mapPredicate]
-    exact ⟨_, by simp [formula, form, hI, h'], by simp [UFormula.fv, hfv], by simpa [Efc.F.plain, Efc.Form.plain] using hp', hd.next I⟩
+    exact ⟨_, by simp [formula, form, hI, h'], by simp [Draft.Formula.fv, hfv], by simpa [Efc.F.plain, Efc.Form.plain] using hp', hd.next I⟩
   | .once i g, pol, φ, hp, h => by
     simp only [Efc.Form.plain] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨I, hI, φg, hφg, rfl⟩ := h
     obtain ⟨ψ, h', hfv, hp', hd⟩ := ren_sound g pol φg hp hφg
     simp only [Enf.mapPredicate]
-    exact ⟨_, by simp [formula, form, hI, h'], by simp [UFormula.once, UFormula.fv, hfv], by simpa [Efc.F.plain, Efc.Form.plain] using hp', hd.once I⟩
+    exact ⟨_, by simp [formula, form, hI, h'], by simp [UFormula.once, Draft.Formula.fv, hfv], by simpa [Efc.F.plain, Efc.Form.plain] using hp', hd.once I⟩
   | .eventually i g, pol, φ, hp, h => by
     simp only [Efc.Form.plain] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨I, hI, φg, hφg, rfl⟩ := h
     obtain ⟨ψ, h', hfv, hp', hd⟩ := ren_sound g pol φg hp hφg
     simp only [Enf.mapPredicate]
-    exact ⟨_, by simp [formula, form, hI, h'], by simp [UFormula.eventually, UFormula.fv, hfv], by simpa [Efc.F.plain, Efc.Form.plain] using hp', hd.eventually I⟩
+    exact ⟨_, by simp [formula, form, hI, h'], by simp [UFormula.eventually, Draft.Formula.fv, hfv], by simpa [Efc.F.plain, Efc.Form.plain] using hp', hd.eventually I⟩
   | .historically i g, pol, φ, hp, h => by
     simp only [Efc.Form.plain] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨I, hI, φg, hφg, rfl⟩ := h
     obtain ⟨ψ, h', hfv, hp', hd⟩ := ren_sound g pol φg hp hφg
     simp only [Enf.mapPredicate]
-    exact ⟨_, by simp [formula, form, hI, h'], by simp [UFormula.historically, UFormula.once, UFormula.fv, hfv], by simpa [Efc.F.plain, Efc.Form.plain] using hp', hd.historically I⟩
+    exact ⟨_, by simp [formula, form, hI, h'], by simp [UFormula.historically, UFormula.once, Draft.Formula.fv, hfv], by simpa [Efc.F.plain, Efc.Form.plain] using hp', hd.historically I⟩
   | .always i g, pol, φ, hp, h => by
     simp only [Efc.Form.plain] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨I, hI, φg, hφg, rfl⟩ := h
     obtain ⟨ψ, h', hfv, hp', hd⟩ := ren_sound g pol φg hp hφg
     simp only [Enf.mapPredicate]
-    exact ⟨_, by simp [formula, form, hI, h'], by simp [UFormula.alwaysI, UFormula.eventually, UFormula.fv, hfv], by simpa [Efc.F.plain, Efc.Form.plain] using hp', hd.alwaysI I⟩
+    exact ⟨_, by simp [formula, form, hI, h'], by simp [UFormula.alwaysI, UFormula.eventually, Draft.Formula.fv, hfv], by simpa [Efc.F.plain, Efc.Form.plain] using hp', hd.alwaysI I⟩
   | .since s i g k, pol, φ, hp, h => by
     simp only [Efc.Form.plain, Bool.and_eq_true] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
@@ -286,7 +289,7 @@ theorem renCore_sound : ∀ (g : Efc.Form Efc.TVar Unit) (pol : Bool) (φ : UFor
     obtain ⟨ψ, h', hfv, hp', hd⟩ := ren_sound g pol φg hp.1 hφg
     obtain ⟨χ, k', kfv, kp', kd⟩ := ren_sound k pol φk hp.2 hφk
     simp only [Enf.mapPredicate]
-    exact ⟨_, by simp [formula, form, hI, h', k'], by simp [UFormula.fv, hfv, kfv],
+    exact ⟨_, by simp [formula, form, hI, h', k'], by simp [Draft.Formula.fv, hfv, kfv],
       by simp [Efc.F.plain, Efc.Form.plain] at hp' kp' ⊢; exact ⟨hp', kp'⟩, hd.since I kd⟩
   | .until s i g k, pol, φ, hp, h => by
     simp only [Efc.Form.plain, Bool.and_eq_true] at hp
@@ -295,7 +298,7 @@ theorem renCore_sound : ∀ (g : Efc.Form Efc.TVar Unit) (pol : Bool) (φ : UFor
     obtain ⟨ψ, h', hfv, hp', hd⟩ := ren_sound g pol φg hp.1 hφg
     obtain ⟨χ, k', kfv, kp', kd⟩ := ren_sound k pol φk hp.2 hφk
     simp only [Enf.mapPredicate]
-    exact ⟨_, by simp [formula, form, hI, h', k'], by simp [UFormula.fv, hfv, kfv],
+    exact ⟨_, by simp [formula, form, hI, h', k'], by simp [Draft.Formula.fv, hfv, kfv],
       by simp [Efc.F.plain, Efc.Form.plain] at hp' kp' ⊢; exact ⟨hp', kp'⟩, hd.«until» I kd⟩
   | .type g ty, pol, φ, hp, h => by
     simp only [Efc.Form.plain] at hp

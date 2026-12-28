@@ -6,12 +6,12 @@ import Proof.Named.EfExpand
 import Proof.Compiler.Load
 
 namespace EnfflashVerified.Gen.Ef.EfProof
-open Paper Named Efc.EF.Src Efc.EfLoad
+open Named Efc.EF.Src Efc.EfLoad EfRead
 open Efc (Load.guardVars Load.guardFilterVariables Load.moveStep Load.movedOf)
 
 variable {V : Type} [Vals V]
 
-variable {M : Meaning V}
+variable {M : Meaning V} [NamesOf M]
 
 /-! ### On the syntax of the file -/
 
@@ -213,17 +213,17 @@ theorem moveS_meets {acc : List (List GP) × FE} {part : FE} (hp : ∀ x ∈ feV
   · rename_i g hg
     obtain ⟨q, zs, rfl, rfl⟩ := movedS_some hg
     rw [meets_snoc fun x hx => hp x (by simpa [feVars, tesVars_args, gpVars] using hx)]
-    exact and_right_comm
+    rw [atomHolds_event, ← holds_lookup]; exact and_right_comm
   · obtain ⟨ks, f⟩ := acc
     have : holds R v (addF part f) ↔ holds R v f ∧ holds R v part := by
       cases f with
-      | bool b => cases b <;> simp [holds, addF]
-      | _ => exact Iff.rfl
+      | bool b => cases b <;> simp [holds_bool, holds_and, addF]
+      | _ => exact holds_and
     exact (and_congr Iff.rfl this).trans and_assoc.symm
 
 theorem split_holds_iff {v : Vl M} : ∀ φ : FE, holds R v φ ↔ ∀ f ∈ split φ, holds R v f
   | .and a b => by
-    simp only [split, List.mem_append, holds, split_holds_iff a, split_holds_iff b]
+    simp only [split, List.mem_append, holds_and, split_holds_iff a, split_holds_iff b]
     exact ⟨fun h f hf => hf.elim (h.1 f) (h.2 f), fun h => ⟨fun f hf => h f (.inl hf), fun f hf => h f (.inr hf)⟩⟩
   | .bool _ | .lookup .. | .cmp .. | .or .. | .not _ => by simp [split]
 
@@ -291,7 +291,7 @@ theorem moveAll_meets {c : EClause}
     fun f hf x hx => .inr (split_vars c.filter f hf x hx)
   have hm := moves_meets (R := R) (params := params) v (split c.filter) (if c.patterns.isEmpty then [[]] else c.patterns, .bool true) hX
   rw [clause_meets, split_holds_iff c.filter]
-  have : holds R v (.bool true) := rfl
+  have : holds R v (.bool true) := holds_bool.2 rfl
   simp only [this, and_true] at hm
   rw [← hm]
   show (Meets R _ (moveAll params c).1 v ∧ holds R v (moveAll params c).2) ↔ _

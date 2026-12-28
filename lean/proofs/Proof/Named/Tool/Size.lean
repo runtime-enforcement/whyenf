@@ -5,7 +5,7 @@
 -/
 import EnfflashCore.EnforcerNew
 import Proof.Named.Monotone
-import Proof.Named.Bytes.Final
+import Proof.Named.Bytes.Tables
 
 namespace EnfflashVerified.Size
 open Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore

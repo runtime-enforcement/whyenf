@@ -6,7 +6,10 @@
 import Proof.Compiler.PastUnder
 
 namespace EnfflashVerified
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
@@ -59,7 +62,7 @@ variable {P : Allowed}
 /-! ## Compiler formulas, read through their translation -/
 
 /-- The formula `f` holds. -/
-def T (N : Names Efc.TVar V) (f : Enf.TF) (σ : Str S.voc.toSignature) (v : Val S.voc) (i : ℕ) : Prop :=
+def T (N : Names Efc.TVar V) (f : Enf.TF) (σ : Draft.Str S.voc) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : Prop :=
   ∃ φ, formula N f = some φ ∧ φ.sat σ v i
 
 /-- The free variables of `f`. -/
@@ -91,8 +94,8 @@ theorem conj_iff : ∀ (fs : List Enf.TF) {φ : UFormula S.voc}, conj N fs = som
       φ.fv = {y | ∃ f ∈ fs, y ∈ TV (S := S) N f}
   | [], φ, h => by
     simp only [conj, Option.some.injEq] at h; subst h
-    refine ⟨(fun f hf => by cases hf), (fun _ _ _ => by simp [UFormula.sat]), ?_⟩
-    ext y; simp [UFormula.fv]
+    refine ⟨(fun f hf => by cases hf), (fun _ _ _ => by simp [Draft.Formula.sat]), ?_⟩
+    ext y; simp [Draft.Formula.fv]
   | [g], φ, h => by
     simp only [conj] at h
     refine ⟨fun f hf => by rw [List.mem_singleton.1 hf]; exact ⟨φ, h⟩, fun σ v i => ?_, ?_⟩
@@ -106,9 +109,9 @@ theorem conj_iff : ∀ (fs : List Enf.TF) {φ : UFormula S.voc}, conj N fs = som
     · rcases List.mem_cons.1 hf with rfl | hf
       · exact ⟨a, ha⟩
       · exact h1 f hf
-    · simp only [UFormula.sat, h2 σ v i, List.forall_mem_cons, T_of ha]
+    · simp only [Draft.Formula.sat, h2 σ v i, List.forall_mem_cons, T_of ha]
     · ext y
-      simp only [UFormula.fv, Set.mem_union, h3, Set.mem_setOf_eq]
+      simp only [Draft.Formula.fv, Set.mem_union, h3, Set.mem_setOf_eq]
       constructor
       · rintro (hy | ⟨f, hf, hy⟩)
         · exact ⟨g, .head _, by rw [TV_of ha]; exact hy⟩
@@ -131,8 +134,8 @@ theorem disj_iff : ∀ (fs : List Enf.TF) {φ : UFormula S.voc}, disj N fs = som
       φ.fv = {y | ∃ f ∈ fs, y ∈ TV (S := S) N f}
   | [], φ, h => by
     simp only [disj, Option.some.injEq] at h; subst h
-    refine ⟨(fun f hf => by cases hf), (fun _ _ _ => by simp [UFormula.bot, UFormula.sat]), ?_⟩
-    ext y; simp [UFormula.bot, UFormula.fv]
+    refine ⟨(fun f hf => by cases hf), (fun _ _ _ => by simp [UFormula.bot, Draft.Formula.sat]), ?_⟩
+    ext y; simp [UFormula.bot, Draft.Formula.fv]
   | [g], φ, h => by
     simp only [disj] at h
     refine ⟨fun f hf => by rw [List.mem_singleton.1 hf]; exact ⟨φ, h⟩, fun σ v i => ?_, ?_⟩
@@ -146,7 +149,7 @@ theorem disj_iff : ∀ (fs : List Enf.TF) {φ : UFormula S.voc}, disj N fs = som
     · rcases List.mem_cons.1 hf with rfl | hf
       · exact ⟨a, ha⟩
       · exact h1 f hf
-    · simp only [UFormula.or, UFormula.sat, h2 σ v i]
+    · simp only [UFormula.or, Draft.Formula.sat, h2 σ v i]
       constructor
       · intro hn
         by_cases ha' : a.sat σ v i
@@ -159,7 +162,7 @@ theorem disj_iff : ∀ (fs : List Enf.TF) {φ : UFormula S.voc}, disj N fs = som
         · exact ha' ((T_of ha).1 ht)
         · exact hb' ⟨f, hf, ht⟩
     · ext y
-      simp only [UFormula.or, UFormula.fv, Set.mem_union, h3, Set.mem_setOf_eq]
+      simp only [UFormula.or, Draft.Formula.fv, Set.mem_union, h3, Set.mem_setOf_eq]
       constructor
       · rintro (hy | ⟨f, hf, hy⟩)
         · exact ⟨g, .head _, by rw [TV_of ha]; exact hy⟩

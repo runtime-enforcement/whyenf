@@ -9,11 +9,14 @@ import Proof.Keep
 import Proof.KeepPN
 
 namespace EnfflashVerified.Trace
-open Paper EnfflashCore EnfflashCore.Ext
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary} (X : XProgram Voc) (Cau Sup : Set Voc.ℰ) {ρ : Trace Voc.toSignature}
   (hρ : ρ.length = ⊤)
-  (hall : ∀ k, ∃ st σ, (enforcer X Cau Sup).run ρ k = some (some st, σ))
+  (hall : ∀ k, ∃ st σ, runA (enforcer X Cau Sup) ρ k = some (some st, σ))
 
 /-- The tables before the time-point `j`. -/
 noncomputable abbrev TI (j : ℕ) : Tables Voc :=
@@ -30,11 +33,11 @@ def AtTime (n t : ℕ) : Prop :=
       (i = n ∧ (tpAt X Cau Sup hρ hall n).1.last = true ∧ τI X Cau Sup hρ hall n = t))
 
 /-- **The rule `r` holds at the time-point `j`.** -/
-def RuleSat (j : ℕ) : Item Voc → Prop
-  | r@(.rule _ α p ts dl nx c) =>
-    ∀ v ∈ c.sem (XInterp X.prog ⟨TI X Cau Sup hρ hall j, τI X Cau Sup hρ hall j, DI X Cau Sup hρ hall j,
-        CI X Cau Sup hρ hall j, NI X Cau Sup hρ hall j⟩),
-      ∀ a, Term.evalList v ts = some a →
+def RuleSat (j : ℕ) : Item Voc.toNames → Prop
+  | r@(.rule _ α p ts dl nx c _) =>
+    ∀ v ∈ c.sem (Interp X.prog ⟨TI X Cau Sup hρ hall j, τI X Cau Sup hρ hall j, DI X Cau Sup hρ hall j,
+        CI X Cau Sup hρ hall j, NI X Cau Sup hρ hall j⟩) ∅,
+      ∀ a, evalList? v ts = some a →
       let o : Duty Voc := ⟨(p, a), α, X.excuse r, v⟩
       match dl, nx with
       | none, none => (p, a) ∈ doneAt X Cau Sup hρ hall j α
@@ -52,15 +55,15 @@ def RuleSat (j : ℕ) : Item Voc → Prop
 
 /-- **The rules hold across time-points**, given that at every time-point they hold
     (`Keep.Holds`) and record their duties (`Keep.DHolds`), and `next` defers by at least one. -/
-theorem rule_sat (j : ℕ) (r : Item Voc)
+theorem rule_sat (j : ℕ) (r : Item Voc.toNames)
     (hH : Keep.Holds X (tpAt X Cau Sup hρ hall j).1.last (TI X Cau Sup hρ hall j) (τI X Cau Sup hρ hall j)
       (DI X Cau Sup hρ hall j) ((tpAt X Cau Sup hρ hall j).1.Ω', CI X Cau Sup hρ hall j, NI X Cau Sup hρ hall j) r)
     (hD : Keep.DHolds X (tpAt X Cau Sup hρ hall j).1.last j (TI X Cau Sup hρ hall j) (τI X Cau Sup hρ hall j)
       (DI X Cau Sup hρ hall j) ((tpAt X Cau Sup hρ hall j).1.Ω', CI X Cau Sup hρ hall j, NI X Cau Sup hρ hall j) r)
-    (hnx : ∀ ℓ α p ts dl N c, r = .rule ℓ α p ts dl (some N) c → 1 ≤ N) :
+    (hnx : ∀ ℓ α p ts dl N c f, r = .rule ℓ α p ts dl (some N) c f → 1 ≤ N) :
     RuleSat X Cau Sup hρ hall j r := by
   cases r with
-  | rule ℓ α p ts dl nx c =>
+  | rule ℓ α p ts dl nx c vf =>
     intro v hv a ha
     have hT : ∀ m, (tpAt X Cau Sup hρ hall m).1.T = TI X Cau Sup hρ hall m :=
       fun m => (tabs_at X Cau Sup hρ hall m).1
@@ -69,8 +72,8 @@ theorem rule_sat (j : ℕ) (r : Item Voc)
       cases nx with
       | none => exact hH trivial ⟨v, hv, a, ha, rfl⟩
       | some N =>
-        have hN := hnx ℓ α p ts none N c rfl
-        have ho : (⟨(p, a), α, X.excuse (.rule ℓ α p ts none (some N) c), v⟩, (DKind.tp, j + N)) ∈
+        have hN := hnx ℓ α p ts none N c vf rfl
+        have ho : (⟨(p, a), α, X.excuse (.rule ℓ α p ts none (some N) c vf), v⟩, (DKind.tp, j + N)) ∈
             (tpAt X Cau Sup hρ hall j).1.Ω' := hD (.inr ⟨_, ⟨v, hv, a, ha, rfl⟩, rfl⟩)
         refine ⟨fun h1 => by subst h1; exact tp_gap X Cau Sup hρ hall ho, ?_⟩
         rcases tp_duty_done X Cau Sup hρ hall ho rfl (by omega) with h | h
@@ -80,7 +83,7 @@ theorem rule_sat (j : ℕ) (r : Item Voc)
       by_cases hI : (tpAt X Cau Sup hρ hall j).1.last = true ∧ N = 0
       · exact .inl ⟨hI.1, hI.2, hH hI ⟨v, hv, a, ha, rfl⟩⟩
       · right
-        have ho : (⟨(p, a), α, X.excuse (.rule ℓ α p ts (some N) nx c), v⟩,
+        have ho : (⟨(p, a), α, X.excuse (.rule ℓ α p ts (some N) nx c vf), v⟩,
             (DKind.ts, τI X Cau Sup hρ hall j + N)) ∈ (tpAt X Cau Sup hρ hall j).1.Ω' := by
           apply hD
           simp only [Ext.Update, if_neg hI]

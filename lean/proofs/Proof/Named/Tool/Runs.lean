@@ -8,7 +8,9 @@ import Proof.Named.Tool.Twin
 import Proof.Named.Tool.Resume
 
 namespace EnfflashVerified.Gen
-open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
 
 variable {V : Type} [Vals V]
@@ -20,9 +22,9 @@ variable {M : Meaning V} {E : Finset (String × ℕ)} {H : Host V} {sg : Efc.Sig
 theorem runs_of (hB : OnLoaded.Behaves M H l num) (hS : Setting M E (OnLoaded.idealHost M H l num) sg c l G X Cau Sup W ds tp ts otp P)
     (hP : ∀ n, P n) (hstart : ∀ log, Ret (start (OnLoaded.idealHost M H l num) c log) (Started l G ds tp ts otp))
     {inp : ℕ → (Entry V)} (hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n)
-    (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (some (xs, k), σ))
+    (hrun : ∀ k, ∃ xs σ, runA (algo M E sg l X Cau Sup inp) (logTrace M E sg inp hinp) k = some (some (xs, k), σ))
     {σ' : Trace (voc M E).toSignature}
-    (hpre : ∀ k s σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (s, σ) → Prefix σ σ') :
+    (hpre : ∀ k s σ, runA (algo M E sg l X Cau Sup inp) (logTrace M E sg inp hinp) k = some (s, σ) → Prefix σ σ') :
     Runs M E H sg c num.dom inp σ' := by
   have hres : ∀ log, Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l) (X := X) (Cau := Cau) (Sup := Sup) (W := W)
       (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp (OnLoaded.idealHost M H l num) log :=

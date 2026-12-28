@@ -4,8 +4,15 @@
 import Paper.Traces
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
-namespace Seq
+end Paper
+
+namespace EnfflashVerified.EfNew.Seq
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
+variable {Voc : Vocabulary}
 variable {α : Type}
 
 theorem get?_isSome_iff (s : Seq α) (i : ℕ) : (s.get? i).isSome ↔ (i : ℕ∞) < s.length := by
@@ -13,9 +20,19 @@ theorem get?_isSome_iff (s : Seq α) (i : ℕ) : (s.get? i).isSome ↔ (i : ℕ�
   | fin l => simp [get?, length]
   | inf f => simp [get?, length]
 
-end Seq
+end EnfflashVerified.EfNew.Seq
 
-namespace Trace
+namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
+variable {Voc : Vocabulary}
+
+end Paper
+
+namespace EnfflashVerified.EfNew.Trace
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
+variable {Voc : Vocabulary}
 variable {Sig : Signature}
 
 theorem lastTs?_of_fin {σ : Trace Sig} {l} (hs : σ.seq = .fin l) :
@@ -77,6 +94,11 @@ theorem snoc?_eq (σ : Trace Sig) (τ : ℕ) (D : DB Sig) :
     | none => rfl
     | some σ' => exact absurd (snoc?_isSome.1 (by rw [hs]; rfl)) h
 
-end Trace
+end EnfflashVerified.EfNew.Trace
+
+namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
+variable {Voc : Vocabulary}
 
 end Paper

@@ -4,13 +4,16 @@
 import Paper.Proof.Setup
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
+open Draft (Item SecKind Clause Sign Filter Atom GArg EGuard EGuards NList Interpretation sections Col Ty)
 
 open Classical
 
 variable {Voc : Vocabulary}
 
 /-- Built from `⊤`, atoms, equations, `¬` and `∧`. -/
-def Formula.Basic : Formula Voc → Prop
+def _root_.Draft.Formula.Basic : Formula Voc → Prop
   | .top | .pred _ _ | .eq _ _ => True
   | .neg φ => φ.Basic
   | .and φ ψ => φ.Basic ∧ ψ.Basic
@@ -26,7 +29,7 @@ theorem toFilter_basic : ∀ {φ : Formula Voc} {f : Filter Voc}, φ.toFilter = 
     cases h₁ : φ.toFilter <;> cases h₂ : ψ.toFilter <;>
       simp [h₁, h₂, Seq.seq, Option.map_eq_map] at h
     exact ⟨toFilter_basic h₁, toFilter_basic h₂⟩
-  | .ex .., _, h | .next .., _, h | .prev .., _, h | .eventually .., _, h | .since .., _, h
+  | .ex .., _, h | .next .., _, h | .prev .., _, h | .«until» .., _, h | .note .., _, h | .since .., _, h
   | .letin .., _, h | .agg .., _, h | .eq .., _, h => by simp [Formula.toFilter] at h
 
 theorem toFilter_imp_basic {φ ψ : Formula Voc} {f : Filter Voc} (h : (Formula.imp φ ψ).toFilter = some f) :
@@ -92,8 +95,8 @@ theorem GuardClause.basic {m : Set Voc.ℰ} {X : Set Voc.𝕍} {Φ : Formula Voc
 
 /-! ## Basic formulas only look at the current time-point -/
 
-theorem Formula.Basic.sat_congr {φ : Formula Voc} (h : φ.Basic) {S S' : Str Voc.toSignature}
-    {i i' : ℕ} (hD : S.D i = S'.D i') (v : Val Voc) : φ.sat S v i ↔ φ.sat S' v i' := by
+theorem _root_.Draft.Formula.Basic.sat_congr {φ : Formula Voc} (h : φ.Basic) {S S' : Str Voc}
+    {i i' : ℕ} (hD : S.D i = S'.D i') (v : Voc.𝕍 → Voc.𝔻) : φ.sat S v i ↔ φ.sat S' v i' := by
   induction φ with
   | top => rfl
   | pred e ts => simp only [Formula.sat, hD]
@@ -105,18 +108,18 @@ theorem Formula.Basic.sat_congr {φ : Formula Voc} (h : φ.Basic) {S S' : Str Vo
 /-! ## Past formulas only look at the past -/
 
 /-- No future operator and no `let`. -/
-def Formula.PastF : Formula Voc → Prop
+def _root_.Draft.Formula.PastF : Formula Voc → Prop
   | .top | .pred _ _ | .eq _ _ => True
   | .neg φ | .ex _ φ | .prev _ φ | .agg _ _ _ _ φ => φ.PastF
   | .and φ ψ | .since _ φ ψ => φ.PastF ∧ ψ.PastF
   | _ => False
 
-theorem Formula.Basic.pastF : ∀ {φ : Formula Voc}, φ.Basic → φ.PastF
-  | .top, _ | .pred .., _ | .eq .., _ => trivial
-  | .neg φ, h => Formula.Basic.pastF (φ := φ) h
-  | .and φ ψ, h => ⟨Formula.Basic.pastF h.1, Formula.Basic.pastF h.2⟩
-  | .ex .., h | .next .., h | .prev .., h | .eventually .., h | .since .., h | .letin .., h
-  | .agg .., h => h.elim
+theorem _root_.Draft.Formula.Basic.pastF {φ : Formula Voc} (h : φ.Basic) : φ.PastF := by
+  induction φ with
+  | top | pred | eq => trivial
+  | neg φ ih => exact ih h
+  | and φ ψ ih₁ ih₂ => exact ⟨ih₁ h.1, ih₂ h.2⟩
+  | _ => exact h.elim
 
 theorem exs_pastF (ys : List Voc.𝕍) {χ : Formula Voc} (h : χ.PastF) : (Formula.exs ys χ).PastF := by
   induction ys with
@@ -127,7 +130,7 @@ theorem exs_stripExists : ∀ φ : Formula Voc, ∃ ys, φ = Formula.exs ys (str
   | .ex x φ => by
     obtain ⟨ys, h⟩ := exs_stripExists φ
     exact ⟨x :: ys, by simp only [stripExists, Formula.exs, List.foldr_cons]; rw [← Formula.exs, ← h]⟩
-  | .top | .pred .. | .eq .. | .neg _ | .and .. | .next .. | .prev .. | .eventually .. | .since ..
+  | .top | .pred .. | .eq .. | .neg _ | .and .. | .next .. | .prev .. | .«until» .. | .note .. | .since ..
   | .letin .. | .agg .. => ⟨[], rfl⟩
 
 theorem letBody_prev {ψ φ : Formula Voc} {I : Interval} (hb : ψ.IsLetBody)
@@ -148,10 +151,10 @@ theorem letBody_agg {ψ φ : Formula Voc} {ys : List Voc.𝕍} {ω : Voc.Ω} {ss
   · simpa [stripExists] using h
 
 /-- Two structures agree up to time-point `m`. -/
-def PastAgree (S₁ S₂ : Str Voc.toSignature) (m : ℕ) : Prop :=
+def PastAgree (S₁ S₂ : Str Voc) (m : ℕ) : Prop :=
   ∀ k ≤ m, S₁.τ k = S₂.τ k ∧ S₁.D k = S₂.D k
 
-theorem Formula.PastF.sat_congr {φ : Formula Voc} (h : φ.PastF) {S₁ S₂ : Str Voc.toSignature} {m : ℕ}
+theorem _root_.Draft.Formula.PastF.sat_congr {φ : Formula Voc} (h : φ.PastF) {S₁ S₂ : Str Voc} {m : ℕ}
     (hA : PastAgree S₁ S₂ m) : ∀ i ≤ m, ∀ v, φ.sat S₁ v i ↔ φ.sat S₂ v i := by
   induction φ with
   | top => intros; rfl
@@ -178,14 +181,14 @@ theorem Formula.PastF.sat_congr {φ : Formula Voc} (h : φ.PastF) {S₁ S₂ : S
   | agg ys ω ss gs φ ih =>
     intro i hi v
     simp only [Formula.sat]
-    have e : {v' : Val Voc | (∀ x, (v' x).isSome ↔ x ∈ φ.fv) ∧ gs.map v' = gs.map v ∧ φ.sat S₁ v' i} =
-        {v' : Val Voc | (∀ x, (v' x).isSome ↔ x ∈ φ.fv) ∧ gs.map v' = gs.map v ∧ φ.sat S₂ v' i} := by
+    have e : {v' | φ.sat S₁ v' i ∧ (∀ x ∈ gs, v' x = v x) ∧ ∀ x ∉ φ.fv, v' x = v x} =
+        {v' | φ.sat S₂ v' i ∧ (∀ x ∈ gs, v' x = v x) ∧ ∀ x ∉ φ.fv, v' x = v x} := by
       ext v'; simp only [Set.mem_setOf_eq, ih h i hi v']
     rw [e]
-  | next | eventually | letin => exact h.elim
+  | next | «until» | note | letin => exact h.elim
 
 theorem applyLets_past (ℒ : List (LetDef Voc)) (hℒ : ∀ d ∈ ℒ, d.φ.PastF) :
-    ∀ {S₁ S₂ : Str Voc.toSignature} {m : ℕ}, PastAgree S₁ S₂ m →
+    ∀ {S₁ S₂ : Str Voc} {m : ℕ}, PastAgree S₁ S₂ m →
       PastAgree (applyLets ℒ S₁) (applyLets ℒ S₂) m := by
   induction ℒ with
   | nil => intro S₁ S₂ m h; exact h
@@ -199,8 +202,7 @@ theorem applyLets_past (ℒ : List (LetDef Voc)) (hℒ : ∀ d ∈ ℒ, d.φ.Pas
     simp only [Str.extend, (h k hk).2]
     ext ev
     simp only [Set.mem_union, Set.mem_setOf_eq]
-    refine or_congr_right (and_congr_right fun _ => exists_congr fun v' =>
-      and_congr_right fun _ => and_congr_right fun _ => ?_)
+    refine or_congr_right (exists_congr fun v' => and_congr_right fun _ => ?_)
     exact (hℒ d (by simp)).sat_congr h k hk v'
 
 end Paper

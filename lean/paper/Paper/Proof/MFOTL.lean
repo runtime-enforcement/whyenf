@@ -5,39 +5,36 @@ import Paper.MFOTL
 import Paper.Proof.Traces
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
-namespace Interval
+end Paper
 
-@[simp] theorem mem_icc {a b h n} : n ∈ icc a b h ↔ a ≤ n ∧ (n : ℕ∞) ≤ b := Iff.rfl
+namespace Draft.Interval
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
+variable {Voc : Vocabulary}
 
-@[simp] theorem mem_univ (n : ℕ) : n ∈ univ := by simp [univ]
+theorem mem_def {I : Interval} {n : ℕ} : n ∈ I ↔ I.lo ≤ n ∧ ∀ h ∈ I.hi, n ≤ h := Iff.rfl
 
-/-- Every non-empty interval of `ℕ` is `[a, b]` for some `a ≤ b ∈ ℕ ∪ {∞}`.
-    (So intervals given by bounds, as used from §3 on, are all intervals.) -/
-theorem eq_icc (I : Interval) : ∃ a b h, I = icc a b h := by
-  classical
-  obtain ⟨⟨n, hn⟩, hc⟩ := I.2
-  let a := Nat.find (⟨n, hn⟩ : ∃ n, n ∈ I.1)
-  have ha : a ∈ I.1 := Nat.find_spec (⟨n, hn⟩ : ∃ n, n ∈ I.1)
-  have hamin : ∀ m ∈ I.1, a ≤ m := fun m hm => Nat.find_min' _ hm
-  by_cases hb : BddAbove I.1
-  · obtain ⟨B, hB⟩ := hb
-    have hex : ∃ m, m ∈ I.1 ∧ ∀ k ∈ I.1, k ≤ m := by
-      have hfin : I.1.Finite := (Set.finite_Iic B).subset hB
-      obtain ⟨m, hm, hmax⟩ := hfin.exists_maximal ⟨a, ha⟩
-      exact ⟨m, hm, fun k hk => by
-        by_contra h; push Not at h; exact absurd (hmax hk h.le) (by omega)⟩
-    obtain ⟨b, hbI, hbmax⟩ := hex
-    refine ⟨a, b, Nat.cast_le.2 (hamin b hbI), Subtype.ext ?_⟩
-    ext m; simp only [icc, Set.mem_setOf_eq, Nat.cast_le]
-    exact ⟨fun hm => ⟨hamin m hm, hbmax m hm⟩, fun hm => hc.out ha hbI hm⟩
-  · refine ⟨a, ⊤, le_top, Subtype.ext ?_⟩
-    ext m; simp only [icc, Set.mem_setOf_eq, le_top, and_true]
-    refine ⟨fun hm => hamin m hm, fun hm => ?_⟩
-    rw [not_bddAbove_iff] at hb
-    obtain ⟨k, hk, hmk⟩ := hb m
-    exact hc.out ha hk ⟨hm, hmk.le⟩
+@[simp] theorem mem_icc {a : ℕ} {b : ℕ∞} {h : (a : ℕ∞) ≤ b} {n : ℕ} : n ∈ icc a b h ↔ a ≤ n ∧ (n : ℕ∞) ≤ b := by
+  induction b using ENat.recTopCoe with
+  | top => simp [icc, mem_def]
+  | coe m => simp [icc, mem_def]
 
-end Interval
+@[simp] theorem mem_univ (n : ℕ) : n ∈ univ := by simp [univ, mem_def]
+
+/-- Every non-empty interval (`lo ≤ hi`, as `IsMFOTL` asks) is `[a, b]` for some `a ≤ b ∈ ℕ ∪ {∞}`. -/
+theorem eq_icc (I : Interval) (hI : ∀ h ∈ I.hi, I.lo ≤ h) : ∃ a b h, I = icc a b h := by
+  obtain ⟨lo, _ | hi⟩ := I
+  · exact ⟨lo, ⊤, le_top, by simp [icc]⟩
+  · exact ⟨lo, hi, by exact_mod_cast hI hi rfl, by simp [icc]⟩
+
+end Draft.Interval
+
+namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
+variable {Voc : Vocabulary}
 
 end Paper

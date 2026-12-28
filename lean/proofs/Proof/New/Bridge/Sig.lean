@@ -98,10 +98,11 @@ def Stronger (sg : Sig) (φ χ : MFOTL) : Prop := ∀ {M : Meaning} {σ : Trace}
 theorem accepted_once {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {t o c}
     (h : Efc.Pol.compileOnceWith (m := Id) (fun _ => t) py fs sg φ = .ok (o, c)) :
     ∃ χ s f, Accepted py fs sg χ s f c ∧ Stronger sg φ χ := by
-  unfold Efc.Pol.compileOnceWith at h
+  unfold Efc.Pol.compileOnceWith Efc.Pol.compileOnceBy at h
   split at h
   · cases h
   rename_i s f hs
+  unfold Efc.Pol.front at hs
   simp only [ok_bind] at hs
   obtain ⟨s', -, hs⟩ := hs
   split at hs
@@ -128,13 +129,14 @@ theorem accepted_once {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, f', hf, hs⟩ := hs
   obtain ⟨rfl, rfl⟩ : s = s' ∧ f = f' := by cases hs; exact ⟨rfl, rfl⟩
   simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, List.all_eq_true] at h0 h2 h3
-  have h : (match Efc.compileWith (m := Id) (fun _ => t) py fs s f with
+  have h : (match Efc.compileAny (m := Id) (fun _ => t) py fs s f with
     | .error e => Except.error e
     | .ok (o, c) => if c.names.contains "~tp" then .error "the program has a relation named ~tp" else .ok (o, c)) =
       Except.ok (o, c) := h
   split at h
   · cases h
   rename_i hc
+  obtain ⟨t, hc⟩ := Efc.compileAny_ok hc
   split at h
   · cases h
   rename_i hn
@@ -184,9 +186,6 @@ theorem accepted {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {P : L
     exact key h1 fun _ => ⟨id, id⟩
 
 /-! ## The events -/
-
-theorem fits_builtin {n : String} (h : n = "tp" ∨ n = "ts" ∨ n = "tick") : Fits n := by
-  rcases h with rfl | rfl | rfl <;> exact fits (by decide +kernel)
 
 section
 variable {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {s : Efc.Sig} {f : Efc.F String Unit} {c : Efc.Core.Compiled}
@@ -278,10 +277,10 @@ theorem Accepted.meaning {M : Meaning} (hM : M.Ok) : (meaning M s).Ok s ∧ (Bri
 
 /-- **The trace that today's theorem gives satisfies the policy.** -/
 theorem Accepted.trace {M : Meaning} {E : Finset (String × ℕ)} {φ' : UFormula (voc M (arityOf s) E)}
-    (hf : Gen.formula (Bridge.meaning M s) E f = some φ') (hc : φ'.fv = ∅) {σ : Paper.Trace (voc M (arityOf s) E).toSignature}
-    (hσ : σ.length = ⊤) (hD : ∀ i, ∀ ev ∈ σ.D i, FitsEv ev) (hs : ∀ i, φ'.satTr σ Paper.Val.empty i) :
+    (hf : Gen.formula (Bridge.meaning M s) E f = some φ') (hc : φ'.fv = ∅) {σ : EfNew.Trace (voc M (arityOf s) E).toSignature}
+    (hσ : σ.length = ⊤) (hD : ∀ i, ∀ ev ∈ σ.D i, FitsEv ev) (hs : ∀ v i, φ'.satTr σ v i) :
     φ.fv = ∅ ∧ ∀ v i, φ.sat M (ofTrace σ hσ) v i :=
-  accepted_trace h.resugar h.ok h.sized hf hc hσ hD hs
+  accepted_trace h.resugar h.sized hf hc hσ hD hs
 
 end
 

@@ -7,7 +7,8 @@
 import Proof.Front.Inline
 
 namespace EnfflashVerified.Front
-open Paper Logic Efc
+open Draft (Vocabulary Term Formula Str Interval)
+open Logic Efc
 
 set_option linter.unusedSectionVars false
 
@@ -19,7 +20,6 @@ structure Pre (S : EnfflashCore.Sem V) (N : Names ν V) (Vs : Set ν) (E : Set S
   prime : F.hasPrime f = false
   nodup : (lets.map (·.name)).Nodup
   apart : ∀ d ∈ lets, d.name ∉ F.freeEv f
-  arity : ∀ d ∈ lets, d.enftype = none → S.voc.ι (N.ev d.name) = d.args.length
   vars : ∀ x ∈ F.allVars f, x ∈ Vs
   evE : ∀ s ∈ F.freeEv f, s ∈ E
   letE : ∀ d ∈ lets, d.name ∈ E
@@ -66,7 +66,7 @@ theorem good_void {x : ν} {f g : G ν} {lets : List (LetDef ν)} (b : Bool) (in
   obtain ⟨L, ψ, hL, hψ, hfv, hn, hw, hr⟩ := h φf hf
   rw [hev]; simp only [lnm, hla]
   exact ⟨L, ψ, hL, hψ, hfv.trans hq.1.symm, hn, hw,
-    fun σ hno => rel_equiv (fun v i => (hq.2 σ v i).symm) hq.1.symm (hr σ hno)⟩
+    fun σ hno => rel_equiv (fun v i => (hq.2 σ v i).symm) (hr σ hno)⟩
 
 end
 
@@ -142,7 +142,7 @@ theorem Pre.sub {Vs : Set ν} {E : Set String} {Ar : List (String × Nat)} {f f'
     (hev : ∀ s ∈ F.freeEv f', s ∈ F.freeEv f)
     (hv : ∀ x ∈ F.allVars f', x ∈ F.allVars f) : Pre S N Vs E Ar f' lets' :=
   ⟨hp, h.nodup.sublist (hs.map _), fun d hd he => h.apart d (hs.subset hd) (hev _ he),
-    fun d hd => h.arity d (hs.subset hd), fun x hx => h.vars x (hv x hx), fun s hs' => h.evE s (hev s hs'),
+    fun x hx => h.vars x (hv x hx), fun s hs' => h.evE s (hev s hs'),
     fun d hd => h.letE d (hs.subset hd), hla.trans h.lsub⟩
 
 /-- The statement of `pull_sem` at a fuel. -/
@@ -234,9 +234,7 @@ theorem lift_case (hid : ∀ x y : ν, VarLike.ident x = VarLike.ident y → N.v
     (fun s hs => by rw [hev]; exact hs) (fun x hx => by rw [hav]; exact hx)
   obtain ⟨q, v, r⟩ := IH f n la f' n1 h' p1
   refine ⟨rfl, fun x hx => v x (fv_allVars f' x (liftPred_vars hx)),
-    good_lift op hfv hnm hrel hf hev hla hinj info r hpre.letE (fun ψ hψ => fv_corr hid Vs hinjV q v hψ) hpre.nodup ?_⟩
-  have := hpre.arity _ (List.mem_append_right _ List.mem_cons_self) rfl
-  simpa [liftDef] using this
+    good_lift op hfv hnm hrel hf hev hla hinj info r hpre.letE (fun ψ hψ => fv_corr hid Vs hinjV q v hψ) hpre.nodup⟩
 
 theorem lift_vars {Vs : Set ν} {E : Set String} {Ar : List (String × Nat)} {k : Nat} (IH : SemAt S N Vs E Ar k) {mk : G ν → Form ν Unit}
     (hev : ∀ x i, F.freeEv (F.mk (mk x) i) = F.freeEv x) (hpr : ∀ x i, F.hasPrime (F.mk (mk x) i) = F.hasPrime x)
@@ -273,33 +271,29 @@ theorem agg_case (hid : ∀ x y : ν, VarLike.ident x = VarLike.ident y → N.va
   obtain ⟨-, -, r⟩ := IH f n la f' n1 h' p1
   refine ⟨rfl, fun x hx => hpre.vars x (fv_allVars _ x (liftPred_vars hx)),
     good_agg op hfv hnm hrel hf hev hla hinj info r hpre.letE
-      (fun φ hφ => fv_corr hid Vs hinjV hpre.prime hpre.vars hφ) hpre.nodup ?_⟩
-  have := hpre.arity _ (List.mem_append_right _ List.mem_cons_self) rfl
-  simpa [liftDef] using this
+      (fun φ hφ => fv_corr hid Vs hinjV hpre.prime hpre.vars hφ) hpre.nodup⟩
 
 theorem pullList_sem {Vs : Set ν} {E : Set String} {Ar : List (String × Nat)} {k : Nat} (IH : SemAt S N Vs E Ar k) (hinj : EvInj N E) :
     ∀ {fs : List (G ν)} {n : Nat} {lets : List (LetDef ν)} {fs' : List (G ν)} {n' : Nat},
     PullList k [] fs n lets fs' n' → F.hasPrimeL fs = false → (F.letArsL fs).Sublist Ar →
     (lets.map (·.name)).Nodup → (∀ d ∈ lets, d.name ∉ F.freeEvL fs) →
-    (∀ d ∈ lets, d.enftype = none → S.voc.ι (N.ev d.name) = d.args.length) → (∀ x ∈ F.allVarsL fs, x ∈ Vs) →
+    (∀ x ∈ F.allVarsL fs, x ∈ Vs) →
     (∀ d ∈ lets, d.name ∈ E) → (∀ s ∈ F.freeEvL fs, s ∈ E) →
     F.hasPrimeL fs' = false ∧ (∀ x ∈ F.allVarsL fs', x ∈ Vs) ∧ ListGood S N fs fs' lets
-  | _, _, _, _, _, .nil _, _, _, _, _, _, _, _, _ => ⟨rfl, fun x hx => by simp [F.allVarsL] at hx, listGood_nil⟩
-  | _, _, _, _, _, @PullList.cons _ _ _ _ a rest n n1 n2 la las a' rest' hl ha, hp, hsl, hnd, hap, har, hv, hLE, hFE => by
+  | _, _, _, _, _, .nil _, _, _, _, _, _, _, _ => ⟨rfl, fun x hx => by simp [F.allVarsL] at hx, listGood_nil⟩
+  | _, _, _, _, _, @PullList.cons _ _ _ _ a rest n n1 n2 la las a' rest' hl ha, hp, hsl, hnd, hap, hv, hLE, hFE => by
     simp only [F.hasPrimeL, Bool.or_eq_false_iff] at hp
     have hnd1 : (la.map (·.name)).Nodup := by rw [List.map_append] at hnd; exact (List.nodup_append.1 hnd).1
     have hnd2 : (las.map (·.name)).Nodup := by rw [List.map_append] at hnd; exact (List.nodup_append.1 hnd).2.1
     have pa : Pre S N Vs E Ar a la :=
       ⟨hp.1, hnd1,
         fun d hd he => hap d (List.mem_append_left _ hd) (by simp only [F.freeEvL]; exact List.mem_append_left _ he),
-        fun d hd => har d (List.mem_append_left _ hd),
         fun x hx => hv x (by simp only [F.allVarsL]; exact List.mem_append_left _ hx),
         fun s hs => hFE s (by simp only [F.freeEvL]; exact List.mem_append_left _ hs),
         fun d hd => hLE d (List.mem_append_left _ hd), (List.sublist_append_left _ _).trans hsl⟩
     obtain ⟨q1, v1, r1⟩ := IH a n1 la a' n2 ha pa
     obtain ⟨q2, v2, r2⟩ := pullList_sem IH hinj hl hp.2 ((List.sublist_append_right _ _).trans hsl) hnd2
       (fun d hd he => hap d (List.mem_append_right _ hd) (by simp only [F.freeEvL]; exact List.mem_append_right _ he))
-      (fun d hd => har d (List.mem_append_right _ hd))
       (fun x hx => hv x (by simp only [F.allVarsL]; exact List.mem_append_right _ hx))
       (fun d hd => hLE d (List.mem_append_right _ hd))
       (fun s hs => hFE s (by simp only [F.freeEvL]; exact List.mem_append_right _ hs))
@@ -337,8 +331,9 @@ theorem hf_of {mk : G ν → Form ν Unit} {op : UFormula S.voc → UFormula S.v
 section
 variable (hid : ∀ x y : ν, VarLike.ident x = VarLike.ident y → N.var x = N.var y)
   (Vs : Set ν) (hinjV : ∀ x ∈ Vs, ∀ y ∈ Vs, N.var x = N.var y → x = y) {E : Set String} (hinj : EvInj N E)
-  {Ar : List (String × Nat)} (hAr : ∀ p ∈ Ar, p.1 ∈ E ∧ S.voc.ι (N.ev p.1) = p.2) (hArd : (Ar.map (·.1)).Nodup)
+  {Ar : List (String × Nat)} (hAr : ∀ p ∈ Ar, p.1 ∈ E) (hArd : (Ar.map (·.1)).Nodup)
 
+set_option maxHeartbeats 1000000 in
 include hid hinjV hinj hAr hArd in
 /-- **`pullLets` keeps the meaning.** -/
 theorem pull_sem : ∀ k, SemAt S N Vs E Ar k
@@ -353,27 +348,27 @@ theorem pull_sem : ∀ k, SemAt S N Vs E Ar k
     | TT =>
       obtain ⟨rfl, rfl, -⟩ := pull_atom (.inl rfl) h
       exact ⟨hpre.prime, hpre.vars, good_refl _ fun φ hφ => by
-        simp only [formula, form, Option.some.injEq] at hφ; subst hφ; simp [UFormula.names]⟩
+        simp only [formula, form, Option.some.injEq] at hφ; subst hφ; simp [Formula.names]⟩
     | FF =>
       obtain ⟨rfl, rfl, -⟩ := pull_atom (.inr (.inl rfl)) h
       exact ⟨hpre.prime, hpre.vars, good_refl _ fun φ hφ => by
-        simp only [formula, form, Option.some.injEq] at hφ; subst hφ; simp [UFormula.bot, UFormula.names]⟩
+        simp only [formula, form, Option.some.injEq] at hφ; subst hφ; simp [UFormula.bot, Formula.names]⟩
     | eqConst t c =>
       obtain ⟨rfl, rfl, -⟩ := pull_atom (.inr (.inr ⟨t, c, rfl⟩)) h
       exact ⟨hpre.prime, hpre.vars, good_refl _ fun φ hφ => by
-        simp only [formula, form, Option.some.injEq] at hφ; subst hφ; simp [UFormula.names]⟩
+        simp only [formula, form, Option.some.injEq] at hφ; subst hφ; simp [Formula.names]⟩
     | pred r ts =>
       obtain ⟨rfl, rfl, -⟩ := pull_pred rfl h
       exact ⟨hpre.prime, hpre.vars, good_refl _ fun φ hφ => by
         simp only [formula, form, Option.some.injEq] at hφ; subst hφ
-        intro e he; simp only [UFormula.names, Set.mem_singleton_iff] at he; subst he
+        intro e he; simp only [Formula.names, Set.mem_singleton_iff] at he; subst he
         exact ⟨r, by simp [F.freeEv, Form.freeEv], rfl⟩⟩
     | pred' _ _ _ => exact absurd hpre.prime (by simp [F.hasPrime, Form.hasPrime])
     | flet' _ _ _ _ _ => exact absurd hpre.prime (by simp [F.hasPrime, Form.hasPrime])
     | agg y op t gs f =>
       obtain ⟨la, f', n1, h1, rfl, rfl, rfl⟩ :=
         pull_aggL (mk := fun x => .agg y op t gs x) (.inl ⟨⟨y, op, t, gs, fun _ => rfl⟩, rfl⟩) h
-      exact agg_case hid IH hinjV hinj (fun ψ => UFormula.agg [N.var y] (N.agg op) [term N t] (gs.map N.var) ψ)
+      exact agg_case hid IH hinjV hinj (fun ψ => Formula.agg [N.var y] (N.agg op) [term N t] (gs.map N.var) ψ)
         (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ _ hfv h => rel_agg h hfv)
         (hf_of fun x i => by simp only [formula, form, Option.bind_eq_bind])
         (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
@@ -381,7 +376,7 @@ theorem pull_sem : ∀ k, SemAt S N Vs E Ar k
     | top ys op ts gs f =>
       obtain ⟨la, f', n1, h1, rfl, rfl, rfl⟩ :=
         pull_aggL (mk := fun x => .top ys op ts gs x) (.inr ⟨⟨ys, op, ts, gs, fun _ => rfl⟩, rfl⟩) h
-      exact agg_case hid IH hinjV hinj (fun ψ => UFormula.agg (ys.map N.var) (N.op op) (terms N ts) (gs.map N.var) ψ)
+      exact agg_case hid IH hinjV hinj (fun ψ => Formula.agg (ys.map N.var) (N.op op) (terms N ts) (gs.map N.var) ψ)
         (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ _ hfv h => rel_agg h hfv)
         (hf_of fun x i => by simp only [formula, form, Option.bind_eq_bind])
         (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
@@ -399,7 +394,7 @@ theorem pull_sem : ∀ k, SemAt S N Vs E Ar k
         (fun _ _ => rfl) h' hpre
     | neg f =>
       obtain ⟨g', h', rfl⟩ := pull_unary (mk := fun x => .neg x) (.inr (.inr (.inr (.inr fun _ => rfl)))) h
-      exact unary_case IH UFormula.neg (fun _ => rfl) (fun _ => rfl) (fun _ _ _ _ _ h => rel_neg h)
+      exact unary_case IH Formula.neg (fun _ => rfl) (fun _ => rfl) (fun _ _ _ _ _ h => rel_neg h)
         (hf_of fun x i => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) h' hpre
     | next itv f =>
       obtain ⟨g', h', rfl⟩ := pull_unary (mk := fun x => .next itv x) (.inl ⟨itv, fun _ => rfl⟩) h
@@ -408,7 +403,7 @@ theorem pull_sem : ∀ k, SemAt S N Vs E Ar k
         exact none_case IH (mk := fun x => .next itv x) (fun φ hφ => by simp [formula, form, hI] at hφ) (fun _ _ => rfl) (fun _ _ => rfl)
           (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) h' hpre
       | some I =>
-        exact unary_case IH (UFormula.next I) (fun _ => rfl) (fun _ => rfl)
+        exact unary_case IH (Formula.next I) (fun _ => rfl) (fun _ => rfl)
           (fun _ _ _ _ hτ h => rel_next hτ h) (hf_of fun x i => by simp only [formula, form, Option.bind_eq_bind, Option.bind_some, hI]) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
           (fun _ _ => rfl) (fun _ _ => rfl) h' hpre
     | eventually itv f =>
@@ -418,8 +413,8 @@ theorem pull_sem : ∀ k, SemAt S N Vs E Ar k
         exact none_case IH (mk := fun x => .eventually itv x) (fun φ hφ => by simp [formula, form, hI] at hφ) (fun _ _ => rfl) (fun _ _ => rfl)
           (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) h' hpre
       | some I =>
-        exact unary_case IH (UFormula.eventually I) (fun _ => by simp [UFormula.eventually, UFormula.fv])
-          (fun _ => by simp [UFormula.eventually, UFormula.names])
+        exact unary_case IH (UFormula.eventually I) (fun _ => by simp [UFormula.eventually, Formula.fv])
+          (fun _ => by simp [UFormula.eventually, Formula.names])
           (fun _ _ _ _ hτ h => rel_until hτ rel_top h) (hf_of fun x i => by simp only [formula, form, Option.bind_eq_bind, Option.bind_some, hI]) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
           (fun _ _ => rfl) (fun _ _ => rfl) h' hpre
     | always itv f =>
@@ -430,8 +425,8 @@ theorem pull_sem : ∀ k, SemAt S N Vs E Ar k
           (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) h' hpre
       | some I =>
         exact unary_case IH (UFormula.alwaysI I)
-          (fun _ => by simp [UFormula.alwaysI, UFormula.eventually, UFormula.fv])
-          (fun _ => by simp [UFormula.alwaysI, UFormula.eventually, UFormula.names])
+          (fun _ => by simp [UFormula.alwaysI, UFormula.eventually, Formula.fv])
+          (fun _ => by simp [UFormula.alwaysI, UFormula.eventually, Formula.names])
           (fun _ _ _ _ hτ h => rel_neg (rel_until hτ rel_top (rel_neg h))) (hf_of fun x i => by simp only [formula, form, Option.bind_eq_bind, Option.bind_some, hI]) (fun _ _ => rfl)
           (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) h' hpre
     | imp s f f2 =>
@@ -449,8 +444,9 @@ theorem pull_sem : ∀ k, SemAt S N Vs E Ar k
       | none =>
         exact until_none IH hI h1 h2 hpre
       | some I =>
-        exact binary_case IH hinj (UFormula.until I) (fun _ _ => rfl) (fun _ _ => rfl)
-          (fun _ _ _ _ _ _ hτ h h' => rel_until hτ h h')
+        exact binary_case IH hinj (fun φ ψ : UFormula S.voc => (Formula.«until» I φ ψ : UFormula S.voc))
+          (fun _ _ => by simp only [Formula.fv]) (fun _ _ => by simp only [Formula.names])
+          (fun _ _ _ _ _ _ hτ h h' => rel_until (I := I) hτ h h')
           (fun x y i φ => by
             simp only [formula, form, Option.bind_eq_bind, hI, Option.bind_some]
             cases formula (S := S) N x <;> cases formula (S := S) N y <;> simp [eq_comm])
@@ -462,7 +458,7 @@ theorem pull_sem : ∀ k, SemAt S N Vs E Ar k
         exact ⟨rfl, lift_vars IH (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
           h1 hpre, fun φ hφ => by simp [formula, form, hI] at hφ⟩
       | some I =>
-        exact lift_case hid IH hinjV hinj (UFormula.prev I) (fun _ => rfl) (fun _ => rfl)
+        exact lift_case hid IH hinjV hinj (Formula.prev I) (fun _ => rfl) (fun _ => rfl)
           (fun _ _ _ _ hτ h => rel_prev hτ h) (hf_of fun x i => by simp only [formula, form, Option.bind_eq_bind, Option.bind_some, hI]) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
           (fun _ _ => rfl) (fun _ _ => rfl) h1 hpre
     | once itv f =>
@@ -472,8 +468,8 @@ theorem pull_sem : ∀ k, SemAt S N Vs E Ar k
         exact ⟨rfl, lift_vars IH (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
           h1 hpre, fun φ hφ => by simp [formula, form, hI] at hφ⟩
       | some I =>
-        exact lift_case hid IH hinjV hinj (UFormula.once I) (fun _ => by simp [UFormula.once, UFormula.fv])
-          (fun _ => by simp [UFormula.once, UFormula.names])
+        exact lift_case hid IH hinjV hinj (UFormula.once I) (fun _ => by simp [UFormula.once, Formula.fv])
+          (fun _ => by simp [UFormula.once, Formula.names])
           (fun _ _ _ _ hτ h => rel_since hτ rel_top h) (hf_of fun x i => by simp only [formula, form, Option.bind_eq_bind, Option.bind_some, hI]) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
           (fun _ _ => rfl) (fun _ _ => rfl) h1 hpre
     | historically itv f =>
@@ -485,8 +481,8 @@ theorem pull_sem : ∀ k, SemAt S N Vs E Ar k
           h1 hpre, fun φ hφ => by simp [formula, form, hI] at hφ⟩
       | some I =>
         exact lift_case hid IH hinjV hinj (UFormula.historically I)
-          (fun _ => by simp [UFormula.historically, UFormula.once, UFormula.fv])
-          (fun _ => by simp [UFormula.historically, UFormula.once, UFormula.names])
+          (fun _ => by simp [UFormula.historically, UFormula.once, Formula.fv])
+          (fun _ => by simp [UFormula.historically, UFormula.once, Formula.names])
           (fun _ _ _ _ hτ h => rel_neg (rel_since hτ rel_top (rel_neg h))) (hf_of fun x i => by simp only [formula, form, Option.bind_eq_bind, Option.bind_some, hI]) (fun _ _ => rfl)
           (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) h1 hpre
     | since s itv f f2 =>
@@ -502,14 +498,12 @@ theorem pull_sem : ∀ k, SemAt S N Vs E Ar k
       refine ⟨rfl, fun x hx => v1 x (fv_allVars g1 x (List.mem_filter.1 (liftPred_vars hx)).1),
         good_since hinj info r1 r2 (fun ψ hψ => fv_corr hid Vs hinjV q1 v1 hψ)
         (fun ψ hψ => fv_corr hid Vs hinjV q2 v2 hψ)
-        hs hpre.nodup (fun d hd => hpre.apart d (List.mem_append_left _ hd)) hpre.letE hpre.evE ?_⟩
-      have := hpre.arity _ (List.mem_append_right _ List.mem_cons_self) rfl
-      simpa [liftDef] using this
+        hs hpre.nodup (fun d hd => hpre.apart d (List.mem_append_left _ hd)) hpre.letE hpre.evE⟩
     | flet e ty vars a b =>
       have hp := hpre.prime
       simp only [F.hasPrime, Form.hasPrime, Bool.or_eq_false_iff] at hp
       have hlE : ∀ s ∈ lnm (F.mk (.flet e ty vars a b) info), s ∈ E := fun s hs => by
-        obtain ⟨p, hp', rfl⟩ := List.mem_map.1 hs; exact (hAr p (hpre.lsub.subset hp')).1
+        obtain ⟨p, hp', rfl⟩ := List.mem_map.1 hs; exact hAr p (hpre.lsub.subset hp')
       have hlnd : (lnm (F.mk (.flet e ty vars a b) info)).Nodup := (hpre.lsub.map Prod.fst).nodup hArd
       rw [lnm_flet] at hlE hlnd
       have hlbE : ∀ s ∈ lnm b, s ∈ E := fun s hs => hlE s (List.mem_cons_of_mem _ (List.mem_append_right _ hs))
@@ -527,7 +521,6 @@ theorem pull_sem : ∀ k, SemAt S N Vs E Ar k
               · exact (List.nodup_cons.1 hnd'.2.1).1 (by rw [← hde]; exact List.mem_map_of_mem hd)
               · exact hpre.apart d (List.mem_append_right _ (List.mem_cons_of_mem _ hd))
                   (List.mem_append_right _ (List.mem_filter.2 ⟨he, by simpa using hde⟩)),
-            fun d hd => hpre.arity d (List.mem_append_right _ (List.mem_cons_of_mem _ hd)),
             fun x hx => hpre.vars x (List.mem_append_right _ hx),
             fun s hs => by
               by_cases hse : s = e
@@ -581,7 +574,6 @@ theorem pull_sem : ∀ k, SemAt S N Vs E Ar k
                 rcases hr0 with h0 | ⟨d', hd', hdd⟩
                 · exact hpre.apart d (List.mem_append_right _ hd) (List.mem_append_left _ h0)
                 · exact hnd'.2.2 _ (List.mem_map_of_mem hd') _ (List.mem_map_of_mem hd) hdd,
-            fun d hd => hpre.arity d (List.mem_append_right _ hd),
             fun x hx => hpre.vars x (List.mem_append_right _ (y4 x hx)),
             fun s hs => by
               rcases y3 s hs with ⟨h1', h2'⟩ | rfl
@@ -590,9 +582,8 @@ theorem pull_sem : ∀ k, SemAt S N Vs E Ar k
             fun d hd => hpre.letE d (List.mem_append_right _ hd),
             by rw [y1]; exact ((List.sublist_append_right _ _).cons _).trans hpre.lsub⟩
         obtain ⟨qb, vb, rb⟩ := IH b1 n1 lb g n' h2 pb
-        have hι : S.voc.ι (N.ev e) = vars.length := (hAr _ (hpre.lsub.subset List.mem_cons_self)).2
         exact ⟨qb, vb, good_inline hinj info ra rb hb1 hus hset
-          (fun x hx y hy => hinjV x (hxV x hx) y (hxV y hy)) hι hp.2 he2' hr0 hl' hpre.nodup hpre.apart
+          (fun x hx y hy => hinjV x (hxV x hx) y (hxV y hy)) hp.2 he2' hr0 hl' hpre.nodup hpre.apart
           hpre.letE hpre.evE (by rw [lnm_flet]; exact hlE)⟩
     | «exists» x f =>
       rcases pull_exists h with ⟨hx, h1⟩ | ⟨hx, lb, b', n1, h1, rfl, rfl, rfl⟩
@@ -612,9 +603,7 @@ theorem pull_sem : ∀ k, SemAt S N Vs E Ar k
           (allExists_vars _ hne)
         obtain ⟨-, -, r⟩ := IH _ n lb b' n1 h1 p
         refine ⟨rfl, fun y hy => hpre.vars y (fv_allVars _ y (liftPred_vars hy)),
-          good_exists hinj info r (fun φ hφ => fv_corr hid Vs hinjV hpre.prime hpre.vars hφ) hpre.nodup hpre.letE ?_⟩
-        have := hpre.arity _ (List.mem_append_right _ List.mem_cons_self) rfl
-        simpa [existsDef] using this
+          good_exists hinj info r (fun φ hφ => fv_corr hid Vs hinjV hpre.prime hpre.vars hφ) hpre.nodup hpre.letE⟩
     | «forall» x f =>
       rcases pull_forall h with ⟨hx, h1⟩ | ⟨hx, h1⟩
       · have p : Pre S N Vs E Ar f lets := hpre.sub (List.Sublist.refl _) (List.Sublist.refl _) hpre.prime
@@ -639,12 +628,12 @@ theorem pull_sem : ∀ k, SemAt S N Vs E Ar k
         exact ⟨q, v, good_forall info r⟩
     | and s fs =>
       obtain ⟨fs', hl, rfl⟩ := pull_list (mk := Form.and) (.inl fun _ _ => rfl) h
-      obtain ⟨q, v, r⟩ := pullList_sem IH hinj hl hpre.prime hpre.lsub hpre.nodup hpre.apart hpre.arity
+      obtain ⟨q, v, r⟩ := pullList_sem IH hinj hl hpre.prime hpre.lsub hpre.nodup hpre.apart
         hpre.vars hpre.letE hpre.evE
       exact ⟨q, fun x hx => v x (by simpa [dummy, F.allVars, Form.allVars] using hx), good_and info r⟩
     | or s fs =>
       obtain ⟨fs', hl, rfl⟩ := pull_list (mk := Form.or) (.inr fun _ _ => rfl) h
-      obtain ⟨q, v, r⟩ := pullList_sem IH hinj hl hpre.prime hpre.lsub hpre.nodup hpre.apart hpre.arity
+      obtain ⟨q, v, r⟩ := pullList_sem IH hinj hl hpre.prime hpre.lsub hpre.nodup hpre.apart
         hpre.vars hpre.letE hpre.evE
       exact ⟨q, fun x hx => v x (by simpa [dummy, F.allVars, Form.allVars] using hx), good_or info r⟩
 

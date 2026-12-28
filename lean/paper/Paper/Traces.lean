@@ -7,18 +7,10 @@
 -/
 import Paper.Algorithm1
 
-namespace Paper
+namespace EnfflashVerified.EfNew.Trace
+open Draft (Signature DB)
 
-variable (Sig : Signature)
-
-namespace Seq
-variable {α : Type}
-
-end Seq
-
-variable {Sig}
-
-namespace Trace
+variable {Sig : Signature}
 
 /-- The last timestamp of a finite, non-empty trace. -/
 def lastTs? (σ : Trace Sig) : Option ℕ :=
@@ -73,7 +65,13 @@ noncomputable def snoc (σ : Trace Sig) (τ : ℕ) (D : DB Sig) (h : σ.CanSnoc 
     mono := hok.2
     progress := fun h => absurd h (by rw [Seq.length]; exact ENat.coe_ne_top _) }
 
-end Trace
+end EnfflashVerified.EfNew.Trace
+
+namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
+
+variable (Sig : Signature)
 
 /-- The set of all traces `𝒯` (l.497) is the type `Trace Sig`. -/
 abbrev Traces := Trace Sig

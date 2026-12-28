@@ -1,6 +1,6 @@
 /-
   **The initial state** (`create_new`): for a program that passes the checks, `create`
-  (`trusted/Ef/Engine.lean`) starts the engine on the program copied into the engine's types, with new
+  (`Spec/Tool.lean`) starts the engine on the program copied into the engine's types, with new
   tables, in the initial state of the semantics, if it returns.
 -/
 import Spec.OnLoaded

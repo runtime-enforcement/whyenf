@@ -2,10 +2,13 @@
   `ItemRef` is transitive, and `reorderProgram` (`reorder_ref`) refines every item.
 -/
 import Proof.Compiler.CompressRef
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 namespace EnfflashVerified
 
-variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Str S.voc.toSignature}
+variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Draft.Str S.voc}
 
 theorem itemY_eq {d d' : EF.LetDef} (he : ∀ c, { d' with clause := c } = { d with clause := c }) :
     itemY (S := S) M (.let_ d') = itemY M (.let_ d) := by
@@ -44,7 +47,7 @@ theorem ItemRef.trans {it it' it'' : EF.Item} (h1 : ItemRef M σ it it') (h2 : I
     exact ⟨fun c => (h2.1 c).trans (h1.1 c), h1.2.trans h2.2⟩
 
 /-- A map of clauses that keeps every clause, at the same values. -/
-def KeepsClauses (M : EFNames V) (σ : Str S.voc.toSignature) (f : EF.EClause → Except String EF.EClause) :
+def KeepsClauses (M : EFNames V) (σ : Draft.Str S.voc) (f : EF.EClause → Except String EF.EClause) :
     Prop :=
   ∀ c c', f c = .ok c' → ∀ v i, EHolds M σ v i c ↔ EHolds M σ v i c'
 

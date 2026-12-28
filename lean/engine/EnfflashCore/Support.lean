@@ -5,7 +5,7 @@
 import EnfflashCore.XSem
 
 namespace EnfflashCore
-open Paper
+open Draft (Vocabulary Program Item Clause Filter Atom EGuard Interpretation Val Tables WorkingSet REv Eval Interp rows)
 
 variable {Voc : Vocabulary}
 
@@ -85,26 +85,25 @@ theorem evalDefs_unique (ds : List (Defn Voc)) : ∀ (R₀ R : Interpretation Vo
 
 /-! ### What clauses read -/
 
-def filterReads : Filter Voc → Set Voc.ℰ
-  | .tt => ∅
-  | .ff => ∅
+def filterReads : Filter Voc.toNames → Set Voc.ℰ
+  | .tt | .ff | .eq _ _ => ∅
   | .pred p _ => {p}
-  | .and φ ψ => filterReads φ ∪ filterReads ψ
-  | .or φ ψ => filterReads φ ∪ filterReads ψ
+  | .and φ ψ | .or φ ψ => filterReads φ ∪ filterReads ψ
   | .not φ => filterReads φ
 
-def atomReads : Atom Voc → Set Voc.ℰ
+def atomReads : Atom Voc.toNames → Set Voc.ℰ
   | .pred p _ => {p}
   | .eq _ _ => ∅
 
-def clauseReads : Clause Voc → Set Voc.ℰ
+def clauseReads : Clause Voc.toNames → Set Voc.ℰ
   | .guarded π φ => {p | (∃ κ ∈ π.toList, ∃ γ ∈ κ.toList, p ∈ atomReads γ) ∨ ∃ f ∈ φ, p ∈ filterReads f}
   | .filter φ => filterReads φ
 
-theorem filter_local {R R' : Interpretation Voc} (v : Val Voc) : ∀ (φ : Filter Voc),
+theorem filter_local {R R' : Interpretation Voc} (v : Val Voc) : ∀ (φ : Filter Voc.toNames),
     (∀ p ∈ filterReads φ, R p = R' p) → (φ.holds R v ↔ φ.holds R' v)
   | .tt, _ => Iff.rfl
   | .ff, _ => Iff.rfl
+  | .eq _ _, _ => Iff.rfl
   | .pred p ts, h => by
     simp only [Filter.holds]; rw [h p rfl]
   | .and φ ψ, h => by
@@ -117,77 +116,44 @@ theorem filter_local {R R' : Interpretation Voc} (v : Val Voc) : ∀ (φ : Filte
     simp only [Filter.holds]
     rw [filter_local v φ h]
 
-theorem atom_local {R R' : Interpretation Voc} (γ : Atom Voc) (h : ∀ p ∈ atomReads γ, R p = R' p) :
-    γ.sem R = γ.sem R' := by
+theorem atom_local {R R' : Interpretation Voc} (v : Val Voc) (γ : Atom Voc.toNames) (h : ∀ p ∈ atomReads γ, R p = R' p) :
+    γ.holds R v ↔ γ.holds R' v := by
   cases γ with
-  | pred p args => simp only [Atom.sem]; rw [h p rfl]
+  | pred p args => simp only [Atom.holds]; rw [h p rfl]
   | eq x c => rfl
 
-theorem guard_local {R R' : Interpretation Voc} (κ : EGuard Voc)
-    (h : ∀ γ ∈ κ.toList, ∀ p ∈ atomReads γ, R p = R' p) : κ.sem R = κ.sem R' := by
-  obtain ⟨γ₀, l⟩ := κ
-  have key : ∀ (l : List (Atom Voc)) (A : Set (Val Voc)), (∀ γ ∈ l, γ.sem R = γ.sem R') →
-      l.foldl (fun A γ => join A (γ.sem R)) A = l.foldl (fun A γ => join A (γ.sem R')) A := by
-    intro l
-    induction l with
-    | nil => intro _ _; rfl
-    | cons γ l ih =>
-      intro A hl
-      simp only [List.foldl_cons]
-      rw [hl γ (by simp), ih _ fun γ hγ => hl γ (by simp [hγ])]
-  unfold EGuard.sem
-  rw [atom_local γ₀ (h γ₀ (by simp [NList.toList]))]
-  exact key l _ fun γ hγ => atom_local γ (h γ (by simp [NList.toList, hγ]))
-
-theorem clause_local {R R' : Interpretation Voc} (c : Clause Voc)
-    (h : ∀ p ∈ clauseReads c, R p = R' p) : c.sem R = c.sem R' := by
+theorem clause_local {R R' : Interpretation Voc} (X : Set Voc.𝕍) (c : Clause Voc.toNames)
+    (h : ∀ p ∈ clauseReads c, R p = R' p) : c.sem R X = c.sem R' X := by
   cases c with
   | guarded π φ =>
-    simp only [Clause.sem]
     ext v
-    refine and_congr ?_ ?_
-    · refine exists_congr fun κ => and_congr_right fun hκ => ?_
-      rw [guard_local κ fun γ hγ p hp => h p (Or.inl ⟨κ, hκ, γ, hγ, hp⟩)]
-    · refine forall_congr' fun f => forall_congr' fun hf => ?_
-      exact filter_local v f fun p hp => h p (Or.inr ⟨f, hf, hp⟩)
+    refine exists_congr fun κ => and_congr_right fun hκ => and_congr_right fun _ => and_congr ?_ ?_
+    · exact forall_congr' fun γ => forall_congr' fun hγ => atom_local v γ fun p hp => h p (Or.inl ⟨κ, hκ, γ, hγ, hp⟩)
+    · exact forall_congr' fun f => forall_congr' fun hf => filter_local v f fun p hp => h p (Or.inr ⟨f, hf, hp⟩)
   | filter φ =>
-    simp only [Clause.sem]
     ext v
     exact and_congr_right fun _ => filter_local v φ h
 
-theorem rows_local {R R' : Interpretation Voc} (c : Clause Voc) (xs : List Voc.𝕍)
-    (h : ∀ p ∈ clauseReads c, R p = R' p) : rows R c xs = rows R' c xs := by
-  unfold rows; rw [clause_local c h]
+theorem rows_local {R R' : Interpretation Voc} (c : Clause Voc.toNames) (xs : List Voc.𝕍) (X : Set Voc.𝕍)
+    (h : ∀ p ∈ clauseReads c, R p = R' p) : rows R c xs X = rows R' c xs X := by
+  unfold rows; rw [clause_local X c h]
 
 /-! ### Items -/
 
 /-- The relations that the value of a definition depends on.  That of a lagged table
     depends on none: its clause says what it contains at the next time-point. -/
-def itemReads : Item Voc → Set Voc.ℰ
+def itemReads : Item Voc.toNames → Set Voc.ℰ
   | .table _ false _ _ _ a r => clauseReads a ∪ {p | ∃ c ∈ r, p ∈ clauseReads c}
   | .table _ true _ _ _ _ _ => ∅
   | .let_ _ _ _ _ c => clauseReads c
-  | .agg _ _ _ _ _ _ c => clauseReads c
+  | .agg _ _ _ _ _ _ _ c => clauseReads c
   | _ => ∅
 
-theorem satFrom_local {R R' : Interpretation Voc} (E : Val Voc) (c : Clause Voc)
+theorem satFrom_local {R R' : Interpretation Voc} (E : Val Voc) (c : Clause Voc.toNames)
     (h : ∀ p ∈ clauseReads c, R p = R' p) : satFrom R E c ↔ satFrom R' E c := by
-  cases c with
-  | guarded π φ =>
-    simp only [satFrom]
-    refine exists_congr fun κ => and_congr_right fun hκ => ?_
-    rw [guard_local κ fun γ hγ p hp => h p (Or.inl ⟨κ, hκ, γ, hγ, hp⟩)]
-    refine exists_congr fun u => and_congr_right fun _ => ?_
-    refine forall_congr' fun f => forall_congr' fun hf => ?_
-    exact filter_local u f fun p hp => h p (Or.inr ⟨f, hf, hp⟩)
-  | filter φ => exact filter_local E φ h
+  unfold satFrom; rw [clause_local _ c h]
 
-theorem filterRows_local {R R' : Interpretation Voc} (c : Clause Voc) (xs : List Voc.𝕍)
-    (h : ∀ p ∈ clauseReads c, R p = R' p) : filterRows R c xs = filterRows R' c xs := by
-  ext r
-  exact exists_congr fun E => and_congr_right fun _ => satFrom_local E c h
-
-theorem eval_local (d : Item Voc) {R R' : Interpretation Voc} (T : Tables Voc) (τ : ℕ)
+theorem eval_local (d : Item Voc.toNames) {R R' : Interpretation Voc} (T : Tables Voc) (τ : ℕ)
     (h : ∀ p ∈ itemReads d, R p = R' p) : Eval d R T τ = Eval d R' T τ := by
   cases d with
   | table ℓ lagged p cols w a r =>
@@ -195,37 +161,39 @@ theorem eval_local (d : Item Voc) {R R' : Interpretation Voc} (T : Tables Voc) (
     | true => rfl
     | false =>
       simp only [Eval]
-      rw [rows_local a _ fun p hp => h p (Or.inl hp)]
-      cases r with
-      | none => rfl
-      | some c => simp only; rw [rows_local c _ fun p hp => h p (Or.inr ⟨c, rfl, hp⟩)]
-  | let_ ℓ f p cols c => simp only [Eval]; exact rows_local c _ h
-  | agg ℓ p cols g ss gs c => simp only [Eval]; rw [clause_local c h]
+      rw [rows_local a _ _ fun p hp => h p (Or.inl hp)]
+      have : ∀ x, (∃ c ∈ r, x ∈ rows R c (cols.map Draft.Col.var)) ↔ ∃ c ∈ r, x ∈ rows R' c (cols.map Draft.Col.var) :=
+        fun x => exists_congr fun c => and_congr_right fun hc => by
+          rw [rows_local c _ _ fun p hp => h p (Or.inr ⟨c, hc, hp⟩)]
+      simp only [this]
+  | let_ ℓ f p cols c => simp only [Eval]; exact rows_local c _ _ h
+  | agg ℓ p cols g ss gs ys c => simp only [Eval]; rw [clause_local ∅ c h]
   | rule => rfl
   | sec => rfl
 
-theorem xeval_local (d : Item Voc) {R R' : Interpretation Voc} (T : Tables Voc) (τ : ℕ)
-    (h : ∀ p ∈ itemReads d, R p = R' p) : XEval d R T τ = XEval d R' T τ := by
-  cases d with
-  | let_ ℓ f p cols c =>
-    cases f with
-    | true => exact filterRows_local c _ h
-    | false => exact eval_local _ T τ h
-  | _ => exact eval_local _ T τ h
-
 /-- The definition that an item is, when the tables are `T` at `τ`. -/
-def itemDefn (T : Tables Voc) (τ : ℕ) (p : Voc.ℰ) (d : Item Voc) : Defn Voc where
+def itemDefn (T : Tables Voc) (τ : ℕ) (p : Voc.ℰ) (d : Item Voc.toNames) : Defn Voc where
   name := p
-  value := fun R => XEval d R T τ
+  value := fun R => Eval d R T τ
   reads := itemReads d
-  local_ := fun _ _ h => xeval_local d T τ h
+  local_ := fun _ _ h => eval_local d T τ h
 
-/-- `XInterp` evaluates the definitions of the program in order. -/
-theorem interp_evalDefs (P : Program Voc) (𝒮 : WorkingSet Voc) :
-    XInterp P 𝒮 = evalDefs (P.defs.map fun d => itemDefn 𝒮.T 𝒮.τ d.1 d.2)
+/-- The definitions of a program, with their names. -/
+def defsOf (P : Program Voc.toNames) : List (Voc.ℰ × Item Voc.toNames) :=
+  P.items.filterMap fun d => d.defName?.map (·, d)
+
+/-- `Interp` evaluates the definitions of the program in order. -/
+theorem interp_evalDefs (P : Program Voc.toNames) (𝒮 : WorkingSet Voc) :
+    Interp P 𝒮 = evalDefs ((defsOf P).map fun d => itemDefn 𝒮.T 𝒮.τ d.1 d.2)
       (fun p => {r | (p, r) ∈ (𝒮.D \ 𝒮.S) ∪ 𝒮.C}) := by
-  unfold XInterp evalDefs
-  rw [List.foldl_map]
-  rfl
+  unfold Interp evalDefs defsOf
+  generalize (fun p => {r | (p, r) ∈ (𝒮.D \ 𝒮.S) ∪ 𝒮.C} : Interpretation Voc) = R₀
+  induction P.items generalizing R₀ with
+  | nil => rfl
+  | cons d ds ih =>
+    rw [List.foldl_cons, ih]
+    cases h : d.defName? with
+    | none => simp [List.filterMap_cons, h]
+    | some p => simp only [List.filterMap_cons, h, Option.map_some, List.map_cons, List.foldl_cons]; rfl
 
 end EnfflashCore

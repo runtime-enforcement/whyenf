@@ -5,40 +5,17 @@
   numbers `lateTp` that never let the program wait for a time-point that does not come.
 -/
 import Proof.Named.Tool.Count
+import Proof.Named.Tool.Idle
 import Proof.Named.Tool.Cut
 import Proof.Named.Tool.Generic
 
 namespace EnfflashVerified.Gen
-open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc
+open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc
 open Classical
 
 variable {V : Type} [Vals V]
-
-section
-variable {M : Meaning V} {E : Finset (String × ℕ)} {H : Host V} {sg : Efc.Sig} {c : Efc.Core.Compiled} {log : Bool} {l : Efc.Core.Loaded}
-  {G : Setup (Row V) V} {X : Ext.XProgram G.S.voc} {Cau Sup : Set U32} {W : Ext.XState G.S.voc → Prop}
-  {ds : List (List U8 × Usize)} {tp ts otp : Option U32} {P : Ext.Place → Prop}
-  {inp : ℕ → (Entry V)} {hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n}
-  {d : Tool V} {xs : Ext.XState G.S.voc} {σ : Trace (voc M E).toSignature} {t₀ τ : ℕ}
-
-theorem Inv.idle (h : Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ) (hq : Quiet d.enf) : IdleNow d.enf := by
-  intro t ht
-  obtain ⟨h1, h2⟩ := hq t ht
-  rcases h.phase with ⟨-, h0, -⟩ | ⟨n, t', -, h3, -, -, h4, -⟩
-  · rw [h0] at ht; cases ht
-  · rw [ht] at h3; cases h3
-    exact ⟨UScalar.eq_of_val_eq (by scalar_tac), h2⟩
-
-/-- When the entries begun are done, their outputs are complete. -/
-theorem Inv.stamps (h : Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ) (hq : Quiet d.enf) :
-    d.outs.map stamp = (List.range d.begun).flatMap (due inp) := by
-  have hidle := h.idle hq
-  rcases h.phase with ⟨h0, -, -, h1', -⟩ | ⟨n, t, h1', h2', h3', -, -, -, -, h4'⟩
-  · rw [h0, h1']; rfl
-  · rw [h4', h1', List.range_succ, List.flatMap_append, List.flatMap_singleton, due_eq n, (hidle t h2').1, h3', (hidle t h2').2]
-    simp
-
-end
 
 /-- After the first `C` entries, all at most at `T`, every entry comes later than all before. -/
 structure Tail (inp : ℕ → Entry V) (C T : ℕ) : Prop where
@@ -57,7 +34,7 @@ def Meaning.Geq63 (M : Meaning V) : Prop :=
   ∀ a b : ℕ, a < 2 ^ 63 → b < 2 ^ 63 → M.fn "geq" [Vals.of (.int a), Vals.of (.int b)] = Vals.of (.int 1) → b ≤ a
 
 /-- **What holds of the runs of the tool on the first `C` entries.** -/
-def RunsUpto (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Sig) (c : Core.Compiled) (inp : ℕ → Entry V) (C : ℕ)
+def RunsUpto (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig) (c : Core.Compiled) (inp : ℕ → Entry V) (C : ℕ)
     (σ' : Trace (voc M E).toSignature) : Prop :=
   -- it starts
   (∀ log, ∃ e, start H c log = .ok e) ∧ Known M E sg c inp σ' ∧
@@ -72,13 +49,13 @@ def RunsUpto (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Sig
 
 /-- **The compiler and the tool enforce the policy on the first `C` entries**: if a run has done them, or if their number and
     their time are small. -/
-theorem enforces_upto {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {c : Core.Compiled} (hcompc : Compiles py fs sg f c)
+theorem enforces_upto {py : Option String} {fs : Bool} {sg : Efc.Sig} {f : Efc.Formula} {c : Core.Compiled} (hcompc : Compiles py fs sg f c)
     {M : Meaning V} (hM : M.Ok sg) (hfloat : ConstsOk V) (hge : M.Geq63) :
     ∃ E : Finset (String × ℕ), (∀ n k, IsEvent sg n k → (n, k) ∈ E) ∧ ∃ φ : UFormula (voc M E), formula M E f = some φ ∧ φ.fv = ∅ ∧
     ∃ num : Named.Numbers, num.Of c ∧ ∀ H : Host V, Behaves M H c num → H.Ok →
       ∀ inp : ℕ → Entry V, (∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) → ∀ C T, Tail inp C T →
         (T + C < 2 ^ 63 ∨ (0 < C ∧ ∃ log stops n d, turns H c log stops inp n = .ok d ∧ d.begun = C ∧ Quiet d.enf)) →
-        ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧ RunsUpto M E H sg c inp C σ' := by
+        ∃ σ' : Trace (voc M E).toSignature, (∀ v i, φ.satTr σ' v i) ∧ RunsUpto M E H sg c inp C σ' := by
   obtain ⟨E, hE, φ, hφ, hcl, num, hnum, h⟩ := tool_ready hcompc hM hfloat
   refine ⟨E, hE, φ, hφ, hcl, num, hnum, fun H hB hH inp hinp C T hT hC => ?_⟩
   let P : Ext.Place → Prop := fun n => n.2.1 < 2 ^ 63 ∧ (n.1 = true ∨ n.2.2 ≤ T)
@@ -90,9 +67,9 @@ theorem enforces_upto {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} 
       (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp (OnLoaded.idealHost M H l num') log :=
     fun log => resume_ok hS (hstart log)
   -- the tool with the ideal host, if Algorithm 1 runs
-  have hideal : (∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (some (xs, k), σ)) → ∀ log stops n, _ :=
+  have hideal : (∀ k, ∃ xs σ, runA (algo M E sg l X Cau Sup inp) (logTrace M E sg inp hinp) k = some (some (xs, k), σ)) → ∀ log stops n, _ :=
     fun hrun log stops n => turns_upto hS (hinp := hinp) hT.le hP (hstart log) hrun (hres log) stops n
-  have hend : (∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (some (xs, k), σ)) → ∀ log stops n,
+  have hend : (∀ k, ∃ xs σ, runA (algo M E sg l X Cau Sup inp) (logTrace M E sg inp hinp) k = some (some (xs, k), σ)) → ∀ log stops n,
       turns (OnLoaded.idealHost M H l num') c log stops inp n = .error (.failed none) →
       ∃ m ≤ n, ∃ d, turns (OnLoaded.idealHost M H l num') c log stops inp m = .ok d ∧ C < d.begun := by
     intro hrun log stops n h0
@@ -101,7 +78,7 @@ theorem enforces_upto {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} 
     · rw [h0] at hs; cases hs; obtain ⟨e, -, he⟩ := hok; cases he
     · exact h1
   -- a run of the tool that goes on up to entry `C` is that with the ideal host
-  have hreal : (∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (some (xs, k), σ)) → ∀ log stops n d,
+  have hreal : (∀ k, ∃ xs σ, runA (algo M E sg l X Cau Sup inp) (logTrace M E sg inp hinp) k = some (some (xs, k), σ)) → ∀ log stops n d,
       turns H c log stops inp n = .ok d → d.begun ≤ C →
       ∃ xs σ t₀ τ, Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ := by
     intro hrun log stops n d hd hdC

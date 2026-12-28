@@ -4,6 +4,9 @@
 import Paper.Proof.Items
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
+open Draft (Item SecKind Clause Sign Filter Atom GArg EGuard EGuards NList Interpretation sections Col Ty)
 
 open Classical
 
@@ -12,15 +15,15 @@ variable {Voc : Vocabulary}
 /-- The specification of a compiled rule. -/
 inductive RuleSpec (c : EClause Voc) : Item Voc → Prop
   | cau (e : Voc.ℰ) (ts : List (Term Voc)) (trig : Clause Voc) :
-      c.ε = .cau e ts → toClause c.π c.ψ = some trig → RuleSpec c (.rule none .plus e ts none none trig)
+      c.ε = .cau e ts → toClause c.π c.ψ = some trig → RuleSpec c (.rule none .plus e ts none none trig .tt)
   | sup (e : Voc.ℰ) (ts : List (Term Voc)) (trig : Clause Voc) :
-      c.ε = .sup e ts → toClause c.π c.ψ = some trig → RuleSpec c (.rule none .minus e ts none none trig)
+      c.ε = .sup e ts → toClause c.π c.ψ = some trig → RuleSpec c (.rule none .minus e ts none none trig .tt)
   | ev (n : ℕ) (e : Voc.ℰ) (ts : List (Term Voc)) (trig : Clause Voc) :
-      c.ε = .ev (Interval.icc n n le_rfl) e ts → toClause c.π c.ψ = some trig →
-      RuleSpec c (.rule none .plus e ts (some n) none trig)
+      c.ε = .ev ⟨n, some n⟩ e ts → toClause c.π c.ψ = some trig →
+      RuleSpec c (.rule none .plus e ts (some n) none trig .tt)
   | nexts (n : ℕ) (e : Voc.ℰ) (ts : List (Term Voc)) (trig : Clause Voc) :
       c.ε = .nexts n e ts → toClause c.π c.ψ = some trig →
-      RuleSpec c (.rule none .plus e ts none (some n) trig)
+      RuleSpec c (.rule none .plus e ts none (some n) trig .tt)
 
 theorem ruleItem_spec {c : EClause Voc} {it : Item Voc} (h : ruleItem c = some it) : RuleSpec c it := by
   unfold ruleItem at h
@@ -30,12 +33,11 @@ theorem ruleItem_spec {c : EClause Voc} {it : Item Voc} (h : ruleItem c = some i
   | cau e ts => rw [hε] at h; simp [pure] at h; subst h; exact .cau e ts trig hε ht
   | sup e ts => rw [hε] at h; simp [pure] at h; subst h; exact .sup e ts trig hε ht
   | ev I e ts =>
+    obtain ⟨lo, hi⟩ := I
     rw [hε] at h; simp only at h
     split_ifs at h with hI
-    simp [pure] at h; subst h
-    have := hI.choose_spec
-    rw [this] at hε
-    exact .ev _ e ts trig hε ht
+    simp [pure] at h; subst h; subst hI
+    exact .ev lo e ts trig hε ht
   | nexts n e ts => rw [hε] at h; simp [pure] at h; subst h; exact .nexts n e ts trig hε ht
 
 theorem RuleSpec.isRule {c : EClause Voc} {it : Item Voc} (h : RuleSpec c it) : it.isRule := by
@@ -48,8 +50,8 @@ theorem RuleSpec.defName {c : EClause Voc} {it : Item Voc} (h : RuleSpec c it) :
 structure Setup (Voc : Vocabulary) extends FinalSetting Voc where
   mfotl : φ.IsMFOTL
   closed : φ.fv = ∅
-  equiv : ∀ σ : Trace Voc.toSignature, σ.length = ⊤ → Admissible {e | IsLet L.lets e} σ →
-    ((Formula.Always φ).satTr σ Val.empty 0 ↔ L.toFormula.satTr σ Val.empty 0)
+  equiv : ∀ (v : Voc.𝕍 → Voc.𝔻) (σ : Trace Voc.toSignature), σ.length = ⊤ → Admissible {e | IsLet L.lets e} σ →
+    ((Formula.Always φ).satTr σ v 0 ↔ L.toFormula.satTr σ v 0)
   conflict : ConflictCheck L.lets R
   O : StabOrder Voc
   dfg : DFGCheck O L.lets R
@@ -59,8 +61,10 @@ structure Setup (Voc : Vocabulary) extends FinalSetting Voc where
   hrs : ∀ c, c ∈ rs ↔ c ∈ R
   evTys : Voc.ℰ → List Ty
   colTy : Voc.𝕍 → Ty
-  P : Program Voc
-  hP : Compile Ξ L.lets T.Γ rs rk evTys colTy = some P
+  P : Draft.Program Voc.toNames
+  /-- `Compile` lists the events it declares, so it needs finitely many names. -/
+  fin : Finite Voc.ℰ
+  hP : haveI := fin; Compile Ξ L.lets T.Γ rs rk evTys colTy = some P
 
 namespace Setup
 variable (U : Setup Voc)
@@ -79,6 +83,7 @@ theorem compile_spec : ∃ (its : List (Item Voc)) (rules : List (EClause Voc ×
     List.Forall₂ (fun d it => LetItemSpec U.Ξ U.T.Γ U.colTy d it) U.L.lets its ∧
     List.Forall₂ (fun c p => p.1 = c ∧ RuleSpec c p.2) U.sorted rules ∧
     U.P.items = its ++ withSections U.rk none rules := by
+  haveI := U.fin
   have h := U.hP
   unfold Compile at h
   simp only [bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h

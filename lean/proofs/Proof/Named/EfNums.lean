@@ -8,103 +8,10 @@ import Proof.Clauses
 import Proof.Compiler.Order
 
 namespace EnfflashVerified.Gen.Ef.EfProof
-open Paper Named Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
+open Named Efc.EF.Src Efc.EfLoad EfRead Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
 open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
 
 variable {V : Type} [Vals V]
-
-/-! ### Conjunctions of guards in the semantics of the paper -/
-
-section
-variable {Voc : Vocabulary} {R : Interpretation Voc}
-
-/-- An atom holds under `w`. -/
-def AtomAt (R : Interpretation Voc) (w : Val Voc) : Paper.Atom Voc → Prop
-  | .pred p args => ∃ ds, args.mapM (GArg.eval w) = some ds ∧ ds ∈ R p
-  | .eq x c => w x = some c
-
-theorem garg_mapM_congr {v w : Val Voc} : ∀ {args : List (GArg Voc)}, (∀ a ∈ args, ∀ x ∈ a.vars, v x = w x) →
-    args.mapM (GArg.eval v) = args.mapM (GArg.eval w)
-  | [], _ => rfl
-  | a :: args, h => by
-    have h1 : GArg.eval v a = GArg.eval w a := by
-      cases a with
-      | var x => exact h _ (.head _) x rfl
-      | val d => rfl
-    simp only [List.mapM_cons, h1, garg_mapM_congr fun a ha => h a (.tail _ ha)]
-
-theorem atomAt_local (γ : Paper.Atom Voc) : Local (fun w => AtomAt R w γ) γ.vars := fun v w h => by
-  cases γ with
-  | pred p args =>
-    simp only [AtomAt]
-    rw [garg_mapM_congr fun a ha x hx => h x ⟨a, ha, hx⟩]
-  | eq x c => simp only [AtomAt, h x rfl]
-
-theorem atom_sem_at (γ : Paper.Atom Voc) : γ.sem R = {w | w.dom = γ.vars ∧ AtomAt R w γ} := by
-  cases γ with
-  | pred p args => rfl
-  | eq x c =>
-    ext w
-    simp only [Paper.Atom.sem, Set.mem_singleton_iff, Set.mem_setOf_eq, Paper.Atom.vars, AtomAt]
-    constructor
-    · rintro rfl
-      refine ⟨?_, by simp [Val.upd]⟩
-      ext y
-      by_cases h : y = x
-      · subst h; simp [Val.dom, Val.upd]
-      · simp [Val.dom, Val.upd, Val.empty, Function.update_of_ne h, h]
-    · rintro ⟨h1, h2⟩
-      funext y
-      by_cases h : y = x
-      · subst h; simp [Val.upd, h2]
-      · have : y ∉ w.dom := by rw [h1]; exact h
-        simpa [Val.dom, Val.upd, Val.empty, Function.update_of_ne h] using this
-
-def varsOf (γs : List (Paper.Atom Voc)) : Set Voc.𝕍 := {x | ∃ γ ∈ γs, x ∈ γ.vars}
-
-theorem atoms_local (γs : List (Paper.Atom Voc)) : Local (fun w => ∀ γ ∈ γs, AtomAt R w γ) (varsOf γs) := fun v w h =>
-  forall₂_congr fun γ hγ => atomAt_local γ v w fun x hx => h x ⟨γ, hγ, hx⟩
-
-theorem foldl_join_at : ∀ (γs : List (Paper.Atom Voc)) {X : Set Voc.𝕍} {P : Val Voc → Prop}, Local P X →
-    γs.foldl (fun A γ => join A (γ.sem R)) {w | w.dom = X ∧ P w} =
-      {w | w.dom = X ∪ varsOf γs ∧ P w ∧ ∀ γ ∈ γs, AtomAt R w γ}
-  | [], X, P, _ => by simp [varsOf]
-  | γ :: γs, X, P, h => by
-    have h2 : Local (fun w => P w ∧ AtomAt R w γ) (X ∪ γ.vars) := fun v w hvw =>
-      and_congr (h v w fun x hx => hvw x (.inl hx)) (atomAt_local γ v w fun x hx => hvw x (.inr hx))
-    rw [List.foldl_cons, atom_sem_at, join_char h (atomAt_local γ), foldl_join_at γs h2]
-    ext w
-    have : X ∪ γ.vars ∪ varsOf γs = X ∪ varsOf (γ :: γs) := by
-      ext x; simp [varsOf, or_assoc]
-    simp only [this, Set.mem_setOf_eq, List.mem_cons, forall_eq_or_imp, and_assoc]
-
-theorem eguard_at (κ : EGuard Voc) : κ.sem R = {w | w.dom = varsOf κ.toList ∧ ∀ γ ∈ κ.toList, AtomAt R w γ} := by
-  unfold EGuard.sem
-  rw [atom_sem_at, foldl_join_at κ.tail (atomAt_local κ.head)]
-  ext w
-  have : κ.head.vars ∪ varsOf κ.tail = varsOf κ.toList := by ext x; simp [varsOf, NList.toList]
-  simp only [this, Set.mem_setOf_eq, NList.toList, List.mem_cons, forall_eq_or_imp]
-
-/-- The join with one valuation. -/
-theorem join_from (E : Val Voc) (κ : EGuard Voc) (u : Val Voc) : u ∈ join {E} (κ.sem R) ↔
-    (∀ x d, E x = some d → u x = some d) ∧ u.dom = E.dom ∪ varsOf κ.toList ∧ ∀ γ ∈ κ.toList, AtomAt R u γ := by
-  have h1 : ({E} : Set (Val Voc)) = {w | w.dom = E.dom ∧ ∀ x d, E x = some d → w x = some d} := by
-    ext w
-    constructor
-    · rintro rfl; exact ⟨rfl, fun _ _ h => h⟩
-    · rintro ⟨h1, h2⟩
-      funext x
-      cases hx : E x with
-      | some d => exact h2 x d hx
-      | none =>
-        have : x ∉ w.dom := by rw [h1]; simp [Val.dom, hx]
-        simpa [Val.dom] using this
-  have hl : Local (fun w : Val Voc => ∀ x d, E x = some d → w x = some d) E.dom := fun v w h =>
-    forall_congr' fun x => forall_congr' fun d => imp_congr_right fun hx => by rw [h x (by simp [Val.dom, hx])]
-  rw [h1, eguard_at, join_char hl (atoms_local κ.toList)]
-  exact ⟨fun ⟨a, b, c⟩ => ⟨b, a, c⟩, fun ⟨a, b, c⟩ => ⟨b, a, c⟩⟩
-
-end
 
 /-! ### Lists in the order of the columns -/
 
@@ -172,22 +79,21 @@ theorem ord_mapM {α β : Type} [Inhabited α] [Inhabited β] {o : Option (List 
 structure Nums (M : Meaning V) (S : Sem V) (A : EFNames V) (sf : Load.St) : Prop where
   agree : Agree A sf
   ok : Ok sf
-  fn : ∀ f i, sf.calls.findIdx? (· == f) = some i → ∀ ds, (toVec (S.ιF (A.fn f)) ds).map (S.fhat (A.fn f)) =
-    (toVec (M.arity f) ds).map fun a => M.fn f (List.ofFn a)
+  fn : ∀ f i, sf.calls.findIdx? (· == f) = some i → ∀ ds, S.fhat (A.fn f) ds = M.fn f ds
 
 /-- `y` is the number of the variable `x`. -/
 def NumV (sf : Load.St) (x : String) (y : U32) : Prop := ∃ k, sf.vars.find x = some k ∧ u32 k = some y
 
-variable {M : Meaning V} {S : Sem V} {A : EFNames V} {sf : Load.St}
+variable {M : Meaning V} [NamesOf M] {S : Sem V} {A : EFNames V} {sf : Load.St}
 
 /-- The valuation by names. -/
-def back (A : EFNames V) (sf : Load.St) (w : Paper.Val S.voc) : Vl M := fun x =>
+def back (A : EFNames V) (sf : Load.St) (w : Draft.Val S.voc) : Vl M := fun x =>
   if (sf.vars.find x).isSome then w (A.var x) else none
 
 /-- All variables of `w` are numbers of names. -/
-def Numd (sf : Load.St) (w : Paper.Val S.voc) : Prop := ∀ y, (w y).isSome → ∃ x, NumV sf x y
+def Numd (sf : Load.St) (w : Draft.Val S.voc) : Prop := ∀ y, (w y).isSome → ∃ x, NumV sf x y
 
-theorem back_num (hN : Nums M S A sf) {w : Paper.Val S.voc} {x : String} {y : U32} (h : NumV sf x y) :
+theorem back_num (hN : Nums M S A sf) {w : Draft.Val S.voc} {x : String} {y : U32} (h : NumV sf x y) :
     back (M := M) A sf w x = w y := by
   obtain ⟨k, hk, hy⟩ := h
   have := hN.agree.var x k hk
@@ -205,7 +111,7 @@ theorem numV_inj (hN : Nums M S A sf) {x x' : String} {y : U32} (h : NumV sf x y
   subst this
   exact hN.ok.varsInj x x' k hk hk'
 
-theorem back_inj (hN : Nums M S A sf) {w w' : Paper.Val S.voc} (h : Numd sf w) (h' : Numd sf w')
+theorem back_inj (hN : Nums M S A sf) {w w' : Draft.Val S.voc} (h : Numd sf w) (h' : Numd sf w')
     (he : back (M := M) A sf w = back A sf w') : w = w' := by
   funext y
   by_cases hy : ∃ x, NumV sf x y
@@ -217,9 +123,9 @@ theorem back_inj (hN : Nums M S A sf) {w w' : Paper.Val S.voc} (h : Numd sf w) (
 
 /-- The valuation by numbers. -/
 theorem back_surj (hN : Nums M S A sf) (v : Vl M) (h : ∀ x, (v x).isSome → (sf.vars.find x).isSome) :
-    ∃ w : Paper.Val S.voc, Numd sf w ∧ back A sf w = v := by
+    ∃ w : Draft.Val S.voc, Numd sf w ∧ back A sf w = v := by
   classical
-  let w : Paper.Val S.voc := fun y => if h : ∃ x, NumV sf x y then v h.choose else none
+  let w : Draft.Val S.voc := fun y => if h : ∃ x, NumV sf x y then v h.choose else none
   have hw : ∀ x y, NumV sf x y → w y = v x := fun x y hx => by
     have h1 : ∃ x, NumV sf x y := ⟨x, hx⟩
     show (if h : ∃ x, NumV sf x y then v h.choose else none) = _
@@ -236,53 +142,37 @@ theorem back_surj (hN : Nums M S A sf) (v : Vl M) (h : ∀ x, (v x).isSome → (
 /-! ### Terms -/
 
 mutual
-theorem eval_num (hN : Nums M S A sf) (w : Paper.Val S.voc) : ∀ {e : TE} {ct : Efc.Core.Term} {et : eval.Term V},
-    TermIs sf (te e) ct → liftTerm ct = some et → Term.eval w (Term.abs S et) = Term.eval (back A sf w) (tm M e)
+theorem eval_num (hN : Nums M S A sf) (w : Draft.Val S.voc) : ∀ {e : TE} {ct : Efc.Core.Term} {et : eval.Term V},
+    TermIs sf (te e) ct → liftTerm ct = some et → Draft.Term.eval? (V := S.voc) w (Term.abs S et) = ev (back (M := M) A sf w) e
   | .var x, .var k, et, h, hl => by
     simp only [liftTerm, Option.map_eq_map, Option.map_eq_some_iff] at hl
     obtain ⟨y, hy, rfl⟩ := hl
-    exact (back_num hN ⟨k, h, hy⟩).symm
+    rw [ev_var, back_num hN ⟨k, h, hy⟩]; exact eval?_var (Voc := S.voc) w y
   | .lit v, .const w0, et, h, hl => by
     simp only [liftTerm, Option.some.injEq] at hl; subst hl
-    simp only [te, TermIs] at h; subst h; rfl
+    simp only [te, TermIs] at h; subst h; rw [ev_lit]; exact eval?_const (Voc := S.voc) w _
   | .app f es, .app i cts, et, h, hl => by
     obtain ⟨hi, hts⟩ := h
     simp only [liftTerm, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hl
     obtain ⟨g, hg, ts, hts', rfl⟩ := hl
     rw [hN.agree.fn f i hi] at hg; cases hg
     have h1 := evals_num hN w hts hts'
-    have h2 := hN.fn f i hi
-    simp only [Term.abs, Term.eval, tm, Option.bind_eq_bind]
-    simp only [value] at h1
-    rw [h1]
-    cases Term.evalList (back A sf w) (tms M es) with
-    | none => rfl
-    | some ds =>
-      have := h2 ds
-      simp only [Option.bind_some]
-      rw [Option.map_eq_bind, Option.map_eq_bind] at this
-      exact this
+    rw [ev_app, ← h1, ← funext (hN.fn f i hi)]
+    exact eval?_app (Voc := S.voc) w _ _
   | .var _, .const _, _, h, _ | .var _, .app .., _, h, _ | .lit _, .var _, _, h, _
   | .lit _, .app .., _, h, _ | .app .., .var _, _, h, _ | .app .., .const _, _, h, _ => h.elim
 
-theorem evals_num (hN : Nums M S A sf) (w : Paper.Val S.voc) : ∀ {es : List TE} {cts : List Efc.Core.Term} {ets : eval.Terms V},
-    TermIs.TermsIs sf (tes es) cts → liftTerms cts = some ets → Term.evalList w (Terms.abs S ets) = value (back (M := M) A sf w) es
+theorem evals_num (hN : Nums M S A sf) (w : Draft.Val S.voc) : ∀ {es : List TE} {cts : List Efc.Core.Term} {ets : eval.Terms V},
+    TermIs.TermsIs sf (tes es) cts → liftTerms cts = some ets → Draft.evalList? (V := S.voc) w (Terms.abs S ets) = value (back (M := M) A sf w) es
   | [], [], ets, _, hl => by
     simp only [liftTerms, Option.some.injEq] at hl; subst hl; rfl
   | e :: es, ct :: cts, ets, ⟨h1, h2⟩, hl => by
     simp only [liftTerms, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hl
     obtain ⟨a, ha, bs, hbs, rfl⟩ := hl
-    simp only [Terms.abs, Term.evalList, value, tms, eval_num hN w h1 ha]
-    rw [show Term.evalList w (Terms.abs S bs) = Term.evalList (back A sf w) (tms M es) from evals_num hN w h2 hbs]
+    rw [value_cons, ← eval_num hN w h1 ha, ← evals_num hN w h2 hbs]
+    exact evalList?_cons (Voc := S.voc) w _ _
   | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => h.elim
 end
-
-theorem value_mapM (v : Vl M) : ∀ ts : List TE, value v ts = ts.mapM fun t => Term.eval v (tm M t)
-  | [] => rfl
-  | t :: ts => by
-    rw [value_cons, value_mapM v ts, List.mapM_cons]
-    cases Term.eval v (tm M t) <;> [rfl; skip]
-    cases ts.mapM (fun t => Term.eval v (tm M t)) <;> rfl
 
 theorem tes_map : ∀ ts : List TE, tes ts = ts.map te
   | [] => rfl
@@ -310,20 +200,20 @@ instance : Inhabited PA := ⟨.lit default⟩
 /-- The relations by names (`R`) and by numbers (`Re`) are the same: rows are in the order of the columns `ord`, and the
     comparisons are relations by numbers only. `Rd`: the names that are read. -/
 structure RelsN (M : Meaning V) (S : Sem V) (A : EFNames V) (sf : Load.St) (ord : Efc.AMap (List ℕ)) (Rd : String → Prop)
-    (R : Rels V) (Re : Interpretation S.voc) : Prop where
+    (R : Rels V) (Re : Draft.Interpretation S.voc) : Prop where
   rel : ∀ n p, Rd n → sf.numbers.find n = some p → ∀ r out, OrdList (ord.find n) r out → (out ∈ Re (A.rel n) ↔ r ∈ R n)
   cmp : ∀ op p, CmpIs sf op p → ∀ a b, [a, b] ∈ Re (A.cmp op) ↔ M.fn (opFn op) [a, b] = Vals.of (.int 1)
 
-variable {ord : Efc.AMap (List ℕ)} {Rd : String → Prop} {R : Rels V} {Re : Interpretation S.voc}
+variable {ord : Efc.AMap (List ℕ)} {Rd : String → Prop} {R : Rels V} {Re : Draft.Interpretation S.voc}
 
-theorem filter_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) (w : Paper.Val S.voc) :
+theorem filter_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) (w : Draft.Val S.voc) :
     ∀ (φ : FE) {cf : Core.Filter} {ef : eval.Filter V}, (∀ n ∈ reads.go φ, Rd n) → FilterIs sf ord (fe φ) cf →
       liftFilter cf = some ef → ((Filter.abs S ef).holds Re w ↔ holds R (back (M := M) A sf w) φ)
   | .bool b, cf, ef, _, h, hl => by
     cases b <;> cases cf <;> first | exact h.elim | skip
     all_goals
       simp only [liftFilter, Option.some.injEq] at hl; subst hl
-      simp [Filter.abs, Paper.Filter.holds, holds]
+      simp [Filter.abs, Draft.Filter.holds, holds_bool]
   | .lookup n args, cf, ef, hr, h, hl => by
     cases cf <;> first | exact h.elim | skip
     rename_i p cts
@@ -334,9 +224,9 @@ theorem filter_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) (w : P
     rw [tes_map] at ho
     obtain ⟨out', ho', rfl⟩ := ordList_map te ho
     rw [← tes_map] at hts
-    simp only [Filter.abs, Paper.Filter.holds, holds, evals_num hN w hts hts', value_mapM]
+    simp only [Filter.abs, Draft.Filter.holds, holds_lookup, evals_num hN w hts hts', value_mapM]
     constructor
-    · rintro ⟨ds, h1, h2⟩
+    · rintro ⟨ds, h2, h1⟩
       obtain ⟨r, hr1, hr2⟩ := (ord_mapM ho' _ ds).1 h1
       exact ⟨r, (hR.rel n p (hr n (by simp [reads.go])) hn r ds hr2).1 h2, hr1⟩
     · rintro ⟨r, h1, h2⟩
@@ -345,7 +235,7 @@ theorem filter_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) (w : P
         cases hn' : ord.find n with
         | none => exact ⟨r, rfl⟩
         | some o => rw [hn'] at ho'; exact ⟨_, by rw [hlen]; exact ho'.1, by rw [hlen]; exact ho'.2.1, rfl⟩
-      exact ⟨ds, (ord_mapM ho' _ ds).2 ⟨r, h2, hds⟩, (hR.rel n p (hr n (by simp [reads.go])) hn r ds hds).2 h1⟩
+      exact ⟨ds, (hR.rel n p (hr n (by simp [reads.go])) hn r ds hds).2 h1, (ord_mapM ho' _ ds).2 ⟨r, h2, hds⟩⟩
   | .cmp l op r, cf, ef, _, h, hl => by
     cases cf <;> first | exact h.elim | skip
     rename_i p cts
@@ -355,13 +245,13 @@ theorem filter_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) (w : P
     simp only [liftFilter, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hl
     obtain ⟨q, hq, ts, hts', rfl⟩ := hl
     rw [hN.agree.cmp op p hc] at hq; cases hq
-    simp only [Filter.abs, Paper.Filter.holds, holds, evals_num hN w hts hts']
+    simp only [Filter.abs, Draft.Filter.holds, holds_cmp, evals_num hN w hts hts']
     constructor
-    · rintro ⟨ds, h1, h2⟩
+    · rintro ⟨ds, h2, h1⟩
       have hl := (mapM_get.1 ((value_mapM _ _).symm.trans h1)).1
       match ds, hl with
       | [a, b], _ => exact ⟨a, b, h1, (hR.cmp op p hc a b).1 h2⟩
-    · rintro ⟨a, b, h1, h2⟩; exact ⟨[a, b], h1, (hR.cmp op p hc a b).2 h2⟩
+    · rintro ⟨a, b, h1, h2⟩; exact ⟨[a, b], (hR.cmp op p hc a b).2 h2, h1⟩
   | .and a b, cf, ef, hr, h, hl => by
     cases cf <;> first | exact h.elim | skip
     obtain ⟨h1, h2⟩ := h

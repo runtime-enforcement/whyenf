@@ -3,12 +3,14 @@
   the log has its events by numbers, and the engine's duties are those that the signature allows.
 -/
 import Proof.Named.Tool.Run
-import Proof.Named.Enforces
+import Proof.Named.Events
 import Proof.Named.Bytes.Tables
 import Proof.NeverFails
 
 namespace EnfflashVerified.Gen
-open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc
+open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc
 open Classical
 
 variable {V : Type} [Vals V]
@@ -98,9 +100,9 @@ theorem numLog (hnd : l.names.Nodup)
     (har : ∀ n, ∀ ev ∈ dbAt M E sg inp n, ∀ x, OnLoaded.Is M E l ev x → S.voc.ι x.1 = x.2.length) :
     ∃ ρN : Trace S.voc.toSignature,
       OnLoaded.Loop.IsNum (rd l) l (fun j => inSet M E sg l inp (place inp j)) (logTrace M E sg inp hinp) ρN := by
-  have hinj : Function.Injective (Paper.Event.raw (Voc := S.voc)) := by
+  have hinj : Function.Injective (raw (Voc := S.voc)) := by
     intro a b h
-    exact Paper.Event.ext (congrArg Prod.fst h) (congrArg Prod.snd h)
+    exact Draft.Event.ext (congrArg Prod.fst h) (congrArg Prod.snd h)
   have hfin : ∀ n, (inSet M E sg l inp n).Finite := fun n => by
     refine ((dbAt_finite M E sg inp n).image fun ev => (toU32 (l.names.idxOf ev.e.1.1), ev.args)).subset ?_
     rintro x ⟨ev, hev, ⟨h1, h2⟩, -⟩
@@ -108,7 +110,7 @@ theorem numLog (hnd : l.names.Nodup)
     obtain ⟨hlt, he⟩ := List.getElem?_eq_some_iff.1 h1
     show toU32 (l.names.idxOf ev.e.1.1) = x.1
     rw [← he, hnd.idxOf_getElem _ hlt]; unfold toU32; rw [u32_val]; rfl
-  refine ⟨⟨.inf fun j => (timeAt inp (place inp j), {ev | ev.raw ∈ inSet M E sg l inp (place inp j)}), ?_, ?_, ?_⟩,
+  refine ⟨⟨.inf fun j => (timeAt inp (place inp j), {ev | raw ev ∈ inSet M E sg l inp (place inp j)}), ?_, ?_, ?_⟩,
     rfl, rfl, fun i => ?_, fun i n p args hp hh hrd => ?_⟩
   · rintro i p hp
     simp only [Seq.get?, Option.some.injEq] at hp; subst hp
@@ -152,22 +154,22 @@ variable (hok : Check.ok l = true) (hp : liftProgram l.prog = some prog) (hι : 
   (hcs : CauSup l Cau Sup)
 include hok hp hι hcs
 
-theorem keep {last : Bool} {len τ : ℕ} {D : Set (Paper.REv S.voc)} {O : Set (Ext.Duty S.voc)} {st st' : Ext.XState S.voc}
-    {C N : Set (Paper.REv S.voc)} (hO : O ⊆ {o | ∃ k, (o, k) ∈ st.Ω}) (hst : DutiesOk S l prog kinds ws tpv st)
+theorem keep {last : Bool} {len τ : ℕ} {D : Set (REv S.voc)} {O : Set (Ext.Duty S.voc)} {st st' : Ext.XState S.voc}
+    {C N : Set (REv S.voc)} (hO : O ⊆ {o | ∃ k, (o, k) ∈ st.Ω}) (hst : DutiesOk S l prog kinds ws tpv st)
     (h : Ext.Saturate (readback S l prog kinds ws tpv) last len st.T st.Ω τ D O = some (st', C, N)) :
-    DutiesOk S l prog kinds ws tpv st' ∧ REv.InDB (Voc := S.voc) N Sup := by
+    DutiesOk S l prog kinds ws tpv st' ∧ InDB (V := S.voc) ∅ Sup N := by
   have hc := Keep.saturate_consistent _ last len st.T st.Ω τ D O hO hst.1 h
   have hev := Keep.saturate_evOk (effOk_arity S hok hp hι) last len st.T st.Ω τ D O hO hst.2 h
-  exact ⟨⟨hc.1, hev.1⟩, fun e he => ⟨(signed_cauSup S hp hcs (hc.2.2 e he)).2 rfl, hev.2.2 e he⟩⟩
+  exact ⟨⟨hc.1, hev.1⟩, fun e he _ => ⟨(signed_cauSup S hp hcs (hc.2.2 e he)).2 rfl, hev.2.2 e he⟩⟩
 
-theorem keep_mu {len τ : ℕ} {D : Set (Paper.REv S.voc)} {st st' : Ext.XState S.voc} {C N : Set (Paper.REv S.voc)}
+theorem keep_mu {len τ : ℕ} {D : Set (REv S.voc)} {st st' : Ext.XState S.voc} {C N : Set (REv S.voc)}
     (hst : DutiesOk S l prog kinds ws tpv st) (h : Ext.mu (readback S l prog kinds ws tpv) st len τ D = some (st', C, N)) :
     DutiesOk S l prog kinds ws tpv st' :=
   (keep hok hp hι hcs (fun _ h => ⟨_, h.1⟩) hst h).1
 
-theorem keep_nu {len τ : ℕ} {D : Set (Paper.REv S.voc)} {st st' : Ext.XState S.voc} {C N : Set (Paper.REv S.voc)}
+theorem keep_nu {len τ : ℕ} {D : Set (REv S.voc)} {st st' : Ext.XState S.voc} {C N : Set (REv S.voc)}
     (hst : DutiesOk S l prog kinds ws tpv st) (h : Ext.nu (readback S l prog kinds ws tpv) st len τ D = some (st', some (C, N))) :
-    DutiesOk S l prog kinds ws tpv st' ∧ REv.InDB (Voc := S.voc) N Sup := by
+    DutiesOk S l prog kinds ws tpv st' ∧ InDB (V := S.voc) ∅ Sup N := by
   unfold Ext.nu at h
   split at h
   · simp at h

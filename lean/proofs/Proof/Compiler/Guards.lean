@@ -7,26 +7,25 @@ import Proof.Compiler.Clause
 import Efc.Load
 
 namespace EnfflashVerified
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} (M : EFNames V)
 
-theorem teTs_match (v : Val S.voc) :
-    ∀ (ts : List EF.TE) (ds : List V), Term.evalList v (teTs (S := S) M ts) = some ds →
-      List.Forall₂ (PAMatch M v)
-        (ts.map fun | .var x => .var x | .lit c => .lit c | .app .. => .wild) ds
-  | [], ds, h => by simp only [teTs, Term.evalList, Option.some.injEq] at h; subst h; exact .nil
-  | t :: ts, ds, h => by
-    simp only [teTs, Term.evalList, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at h
-    obtain ⟨d, hd, ds', hds', rfl⟩ := h
-    refine .cons ?_ (teTs_match v ts ds' hds')
+theorem teTs_match (v : (S.voc.𝕍 → S.voc.𝔻)) :
+    ∀ ts : List EF.TE, List.Forall₂ (PAMatch M v)
+        (ts.map fun | .var x => .var x | .lit c => .lit c | .app .. => .wild) ((teTs (S := S) M ts).map (Term.eval S.voc v))
+  | [] => .nil
+  | t :: ts => by
+    refine .cons ?_ (teTs_match v ts)
     cases t with
-    | var x => simpa [PAMatch, teT, Term.eval] using hd
-    | lit c => simp only [teT, Term.eval, Option.some.injEq] at hd; simp [PAMatch, hd]
+    | var x => simp [PAMatch, teT, Term.eval]
+    | lit c => simp [PAMatch, teT, Term.eval]
     | app f us => simp [PAMatch]
 
-theorem movedOf_holds {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} {pats : List (List EF.GP)}
+theorem movedOf_holds {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {pats : List (List EF.GP)}
     {params : List String} {part : EF.FE} {gp : EF.GP} (h : Load.movedOf pats params part = some gp)
     (hs : (feF M part).sat σ v i) : GPHolds M σ v i gp := by
   cases part with
@@ -34,12 +33,11 @@ theorem movedOf_holds {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} {pa
     simp only [Load.movedOf] at h
     split at h
     · simp only [Option.some.injEq] at h; subst h
-      obtain ⟨ds, hds, ev, hev, he, ha⟩ := hs
-      exact ⟨ev, hev, he, by rw [ha]; exact teTs_match M v args ds hds⟩
+      exact ⟨_, hs, rfl, teTs_match M v args⟩
     · cases h
   | _ => simp [Load.movedOf] at h
 
-theorem split_sat {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} :
+theorem split_sat {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} :
     ∀ f : EF.FE, (feF M f).sat σ v i → ∀ g ∈ Load.split f, (feF M g).sat σ v i
   | .and a b, h, g, hg => by
     simp only [Load.split, List.mem_append] at hg
@@ -51,11 +49,11 @@ theorem split_sat {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} :
     simp only [Load.split, List.mem_singleton] at hg; subst hg; exact h
 
 /-- What holds while the conjuncts of the filter are moved. -/
-def MoveInv (σ : Str S.voc.toSignature) (v : Val S.voc) (i : ℕ) (acc : List (List EF.GP) × EF.FE) :
+def MoveInv (σ : Draft.Str S.voc) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (acc : List (List EF.GP) × EF.FE) :
     Prop :=
   (∃ g ∈ acc.1, ∀ p ∈ g, GPHolds M σ v i p) ∧ (feF M acc.2).sat σ v i
 
-theorem moveStep_inv {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} {params : List String} :
+theorem moveStep_inv {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {params : List String} :
     ∀ (parts : List EF.FE) (acc : List (List EF.GP) × EF.FE), (∀ g ∈ parts, (feF M g).sat σ v i) →
       MoveInv M σ v i acc → MoveInv M σ v i (parts.foldl (Load.moveStep params) acc)
   | [], acc, _, h => h
@@ -77,7 +75,7 @@ theorem moveStep_inv {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} {par
       · exact ⟨hf, hpart⟩
 
 /-- **An `.ef` clause implies the clause with its binding lookups as guards.** -/
-theorem guardFilterVariables_weaker {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ}
+theorem guardFilterVariables_weaker {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
     {c : EF.EClause} (params : List String) (h : EHolds M σ v i c) :
     EHolds M σ v i (Load.guardFilterVariables c params) := by
   obtain ⟨hg, hf⟩ := h
@@ -102,27 +100,26 @@ theorem guardFilterVariables_weaker {σ : Str S.voc.toSignature} {v : Val S.voc}
 
 /-! ### The converse: the moved guards give back the lookups -/
 
-theorem split_sat_rev {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} :
+theorem split_sat_rev {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} :
     ∀ f : EF.FE, (∀ g ∈ Load.split f, (feF M g).sat σ v i) → (feF M f).sat σ v i
   | .and a b, h => ⟨split_sat_rev a fun g hg => h g (by simp [Load.split, hg]),
       split_sat_rev b fun g hg => h g (by simp [Load.split, hg])⟩
   | .bool _, h | .lookup .., h | .cmp .., h | .or .., h | .not _, h => h _ (by simp [Load.split])
 
-theorem match_teTs (v : Val S.voc) :
+theorem match_teTs (v : (S.voc.𝕍 → S.voc.𝔻)) :
     ∀ (ts : List EF.TE) (ds : List V), ts.all (fun | .app .. => false | _ => true) = true →
       List.Forall₂ (PAMatch M v) (ts.map fun | .var x => .var x | .lit c => .lit c | .app .. => .wild) ds →
-      Term.evalList v (teTs (S := S) M ts) = some ds
+      (teTs (S := S) M ts).map (Term.eval S.voc v) = ds
   | [], [], _, _ => rfl
   | t :: ts, d :: ds, hex, .cons h hs => by
     simp only [List.all_cons, Bool.and_eq_true] at hex
-    simp only [teTs, Term.evalList, match_teTs v ts ds hex.2 hs, Option.bind_eq_bind,
-      Option.bind_some, Option.pure_def]
+    simp only [teTs, List.map_cons, match_teTs v ts ds hex.2 hs]
     cases t with
     | var x => simp only [PAMatch] at h; simp [teT, Term.eval, h]
     | lit c => simp only [PAMatch] at h; simp [teT, Term.eval, h]
     | app _ _ => simp at hex
 
-theorem movedOf_rev {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} {pats : List (List EF.GP)}
+theorem movedOf_rev {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {pats : List (List EF.GP)}
     {params : List String} {part : EF.FE} {gp : EF.GP} (h : Load.movedOf pats params part = some gp)
     (hs : GPHolds M σ v i gp) : (feF M part).sat σ v i := by
   cases part with
@@ -133,11 +130,12 @@ theorem movedOf_rev {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} {pats
       simp only [Option.some.injEq] at h; subst h
       obtain ⟨ev, hev, he, hm⟩ := hs
       simp only [Bool.and_eq_true] at hc
-      exact ⟨ev.args, match_teTs M v args ev.args hc.2 hm, ev, hev, he, rfl⟩
+      show (_, _) ∈ σ.D i
+      rw [match_teTs M v args ev.2 hc.2 hm, ← he]; exact hev
     · cases h
   | _ => simp [Load.movedOf] at h
 
-theorem moveStep_rev {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} {params : List String} :
+theorem moveStep_rev {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {params : List String} :
     ∀ (parts : List EF.FE) (acc : List (List EF.GP) × EF.FE),
       MoveInv M σ v i (parts.foldl (Load.moveStep params) acc) →
       MoveInv M σ v i acc ∧ ∀ g ∈ parts, (feF M g).sat σ v i
@@ -168,7 +166,7 @@ theorem moveStep_rev {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} {par
       · exact hparts q hq
 
 /-- **The clause with the binding lookups as guards implies the `.ef` clause.** -/
-theorem guardFilterVariables_stronger {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ}
+theorem guardFilterVariables_stronger {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
     {c : EF.EClause} (params : List String) (h : EHolds M σ v i (Load.guardFilterVariables c params)) :
     EHolds M σ v i c := by
   unfold Load.guardFilterVariables at h

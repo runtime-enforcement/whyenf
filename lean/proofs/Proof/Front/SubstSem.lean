@@ -7,7 +7,8 @@
 import Proof.Front.Inline
 
 namespace EnfflashVerified.Front
-open Paper Logic Efc
+open Draft (Vocabulary Term Formula Str Interval)
+open Logic Efc
 
 set_option linter.unusedSectionVars false
 
@@ -77,32 +78,32 @@ theorem substOf_val {xs : List ν} {ts : List (Efc.Term ν)} {m : VMap ν (Efc.T
 /-! ### Pointwise agreement of two formulas at two valuations -/
 
 section PW
-variable {Voc : Vocabulary} {σ : Str Voc.toSignature} {v v' : Val Voc}
+variable {Voc : Vocabulary} {σ : Str Voc} {v v' : Voc.𝕍 → Voc.𝔻}
 
 /-- `A` at `v` means `B` at `v'`, at every time point of `σ`. -/
-def PW (σ : Str Voc.toSignature) (v v' : Val Voc) (A B : UFormula Voc) : Prop := ∀ i, A.sat σ v i ↔ B.sat σ v' i
+def PW (σ : Str Voc) (v v' : Voc.𝕍 → Voc.𝔻) (A B : UFormula Voc) : Prop := ∀ i, A.sat σ v i ↔ B.sat σ v' i
 
 theorem pw_top : PW σ v v' (.top : UFormula Voc) .top := fun _ => Iff.rfl
 
 theorem pw_neg {A B : UFormula Voc} (h : PW σ v v' A B) : PW σ v v' (.neg A) (.neg B) := fun i => by
-  simp only [UFormula.sat, h i]
+  simp only [Formula.sat, h i]
 
 theorem pw_and {A B C D : UFormula Voc} (h : PW σ v v' A B) (h' : PW σ v v' C D) :
-    PW σ v v' (.and A C) (.and B D) := fun i => by simp only [UFormula.sat, h i, h' i]
+    PW σ v v' (.and A C) (.and B D) := fun i => by simp only [Formula.sat, h i, h' i]
 
-theorem pw_next (I : Paper.Interval) {A B : UFormula Voc} (h : PW σ v v' A B) : PW σ v v' (.next I A) (.next I B) :=
-  fun i => by simp only [UFormula.sat, h (i + 1)]
+theorem pw_next (I : Draft.Interval) {A B : UFormula Voc} (h : PW σ v v' A B) : PW σ v v' (.next I A) (.next I B) :=
+  fun i => by simp only [Formula.sat, h (i + 1)]
 
-theorem pw_prev (I : Paper.Interval) {A B : UFormula Voc} (h : PW σ v v' A B) : PW σ v v' (.prev I A) (.prev I B) :=
-  fun i => by simp only [UFormula.sat, h (i - 1)]
+theorem pw_prev (I : Draft.Interval) {A B : UFormula Voc} (h : PW σ v v' A B) : PW σ v v' (.prev I A) (.prev I B) :=
+  fun i => by simp only [Formula.sat, h (i - 1)]
 
-theorem pw_since (I : Paper.Interval) {A B C D : UFormula Voc} (h : PW σ v v' A B) (h' : PW σ v v' C D) :
+theorem pw_since (I : Draft.Interval) {A B C D : UFormula Voc} (h : PW σ v v' A B) (h' : PW σ v v' C D) :
     PW σ v v' (.since I A C) (.since I B D) := fun i => by
-  simp only [PW] at h h'; simp only [UFormula.sat, h, h']
+  simp only [PW] at h h'; simp only [Formula.sat, h, h']
 
-theorem pw_until (I : Paper.Interval) {A B C D : UFormula Voc} (h : PW σ v v' A B) (h' : PW σ v v' C D) :
+theorem pw_until (I : Draft.Interval) {A B C D : UFormula Voc} (h : PW σ v v' A B) (h' : PW σ v v' C D) :
     PW σ v v' (.«until» I A C) (.«until» I B D) := fun i => by
-  simp only [PW] at h h'; simp only [UFormula.sat, h, h']
+  simp only [PW] at h h'; simp only [Formula.sat, h, h']
 
 theorem pw_conjU : ∀ {As Bs : List (UFormula Voc)}, List.Forall₂ (PW σ v v') As Bs → PW σ v v' (conjU As) (conjU Bs)
   | [], [], _ => pw_top
@@ -122,27 +123,28 @@ end PW
 /-! ### Terms -/
 
 /-- At each variable of `Y`, `v` gives what `m` puts for it the value `v'` gives the variable. -/
-def Ag (N : Names ν V) (m : VMap ν (Efc.Term ν)) (Y : Set ν) (v v' : Val S.voc) : Prop :=
-  ∀ y ∈ Y, Paper.Term.eval v (term (S := S) N ((Efc.Term.var y).subst m)) = v' (N.var y)
+def Ag (N : Names ν V) (m : VMap ν (Efc.Term ν)) (Y : Set ν) (v v' : S.voc.𝕍 → S.voc.𝔻) : Prop :=
+  ∀ y ∈ Y, Draft.Term.eval S.voc v (term (S := S) N ((Efc.Term.var y).subst m)) = v' (N.var y)
 
 section
-variable {m : VMap ν (Efc.Term ν)} {Y : Set ν} {v v' : Val S.voc}
+variable {m : VMap ν (Efc.Term ν)} {Y : Set ν} {v v' : S.voc.𝕍 → S.voc.𝔻}
 
 mutual
 theorem term_sub (hag : Ag N m Y v v') : ∀ (u : Efc.Term ν), (∀ y ∈ Term.fvList [u], y ∈ Y) →
-    Paper.Term.eval v (term (S := S) N (u.subst m)) = Paper.Term.eval v' (term N u)
-  | .var y, h => hag y (h y (by simp [Term.fvList]))
-  | .const c, _ => by simp [Efc.Term.subst, term, Paper.Term.eval]
+    Draft.Term.eval S.voc v (term (S := S) N (u.subst m)) = Draft.Term.eval S.voc v' (term (S := S) N u)
+  | .var y, h => by
+    rw [hag y (h y (by simp [Term.fvList]))]; simp only [term, Draft.Term.eval]
+  | .const c, _ => by simp [Efc.Term.subst, term, Draft.Term.eval]
   | .app f us, h => by
-    simp only [Efc.Term.subst, term, Paper.Term.eval]
+    simp only [Efc.Term.subst, term, Draft.Term.eval]
     rw [terms_sub hag us (fun y hy => h y (by simpa [Term.fvList] using hy))]
 
 theorem terms_sub (hag : Ag N m Y v v') : ∀ (us : List (Efc.Term ν)), (∀ y ∈ Term.fvList us, y ∈ Y) →
-    Paper.Term.evalList v (terms (S := S) N (us.map (·.subst m))) = Paper.Term.evalList v' (terms N us)
+    (terms (S := S) N (us.map (·.subst m))).map (Draft.Term.eval S.voc v) = (terms (S := S) N us).map (Draft.Term.eval S.voc v')
   | [], _ => rfl
   | u :: us, h => by
     rw [List.map_cons, terms_cons, terms_cons]
-    simp only [Paper.Term.evalList]
+    simp only [List.map_cons]
     rw [term_sub hag u (fun y hy => h y (by rw [fvList_cons]; exact List.mem_append_left _ hy)),
       terms_sub hag us (fun y hy => h y (by rw [fvList_cons]; exact List.mem_append_right _ hy))]
 end
@@ -150,30 +152,30 @@ end
 
 section Upd
 variable {X : Set ν} (hinj : ∀ a ∈ X, ∀ b ∈ X, N.var a = N.var b → a = b) {x : ν} (hx : x ∈ X)
-  (v : Val S.voc) (d : S.voc.𝔻)
+  (v : S.voc.𝕍 → S.voc.𝔻) (d : S.voc.𝔻)
 include hinj hx
 
 mutual
 /-- A term without the variable `x`: its value does not depend on `x`. -/
 theorem eval_upd : ∀ (t : Efc.Term ν), (∀ z ∈ Term.fvList [t], z ∈ X) → x ∉ Term.fvList [t] →
-    Paper.Term.eval (v.upd (N.var x) d) (term (S := S) N t) = Paper.Term.eval v (term N t)
+    Draft.Term.eval S.voc (Function.update v (N.var x) d) (term (S := S) N t) = Draft.Term.eval S.voc v (term N t)
   | .var z, htX, hxt => by
     have hz : z ∈ X := htX z (by simp [Term.fvList])
     have hne : z ≠ x := fun e => hxt (by simp [Term.fvList, e])
     have : N.var z ≠ N.var x := fun e => hne (hinj z hz x hx e)
-    simp only [term, Paper.Term.eval, Val.upd, Function.update_of_ne this]
-  | .const c, _, _ => rfl
+    simp only [term, Draft.Term.eval, Function.update_of_ne this]
+  | .const c, _, _ => by simp only [term, Draft.Term.eval]
   | .app f us, htX, hxt => by
-    simp only [term, Paper.Term.eval]
+    simp only [term, Draft.Term.eval]
     rw [evalList_upd us (fun z hz => htX z (by simpa [Term.fvList] using hz))
       (fun h => hxt (by simpa [Term.fvList] using h))]
 
 theorem evalList_upd : ∀ (us : List (Efc.Term ν)), (∀ z ∈ Term.fvList us, z ∈ X) → x ∉ Term.fvList us →
-    Paper.Term.evalList (v.upd (N.var x) d) (terms (S := S) N us) = Paper.Term.evalList v (terms N us)
+    (terms (S := S) N us).map (Draft.Term.eval S.voc (Function.update v (N.var x) d)) = (terms (S := S) N us).map (Draft.Term.eval S.voc v)
   | [], _, _ => rfl
   | u :: us, h1, h2 => by
     rw [terms_cons]
-    simp only [Paper.Term.evalList]
+    simp only [List.map_cons]
     rw [eval_upd u (fun z hz => h1 z (by rw [fvList_cons]; exact List.mem_append_left _ hz))
         (fun h => h2 (by rw [fvList_cons]; exact List.mem_append_left _ h)),
       evalList_upd us (fun z hz => h1 z (by rw [fvList_cons]; exact List.mem_append_right _ hz))
@@ -211,24 +213,24 @@ theorem mapFree_remove {bv : List ν} {m : VMap ν (Efc.Term ν)} (h : MapFree b
 
 include hinj in
 /-- Under `∃x`: the agreement for `m` without `x`, at `x ↦ d` on both sides. -/
-theorem ag_upd {m : VMap ν (Efc.Term ν)} {Y : Set ν} {v v' : Val S.voc} (hag : Ag N m Y v v')
+theorem ag_upd {m : VMap ν (Efc.Term ν)} {Y : Set ν} {v v' : S.voc.𝕍 → S.voc.𝔻} (hag : Ag N m Y v v')
     (hok : MapOk X m) (hfree : MapFree [x] m) (hx : x ∈ X) (hYX : ∀ y ∈ Y, y ∈ X) (Y' : Set ν)
     (hY' : ∀ y ∈ Y', y = x ∨ y ∈ Y) (d : S.voc.𝔻) :
-    Ag N (m.remove x) Y' (v.upd (N.var x) d) (v'.upd (N.var x) d) := by
+    Ag N (m.remove x) Y' (Function.update v (N.var x) d) (Function.update v' (N.var x) d) := by
   intro y hy
   by_cases hyx : y = x
   · subst hyx
-    simp only [Efc.Term.subst, find_remove, beq_self_eq_true, if_true, Option.getD_none, term, Paper.Term.eval, Val.upd,
+    simp only [Efc.Term.subst, find_remove, beq_self_eq_true, if_true, Option.getD_none, term, Draft.Term.eval,
       Function.update_self]
   · have hyY : y ∈ Y := (hY' y hy).resolve_left hyx
     have hne : N.var y ≠ N.var x := fun e => hyx (hinj y (hYX y hyY) x hx e)
-    show _ = Function.update v' (N.var x) (some d) (N.var y)
+    show _ = Function.update v' (N.var x) d (N.var y)
     rw [Function.update_of_ne hne, ← hag y hyY]
     simp only [Efc.Term.subst, find_remove, show (x == y) = false from by simpa using Ne.symm hyx,
       Bool.false_eq_true, if_false]
     cases hf : m.find y with
     | none =>
-      simp only [Option.getD_none, term, Paper.Term.eval, Val.upd]
+      simp only [Option.getD_none, term, Draft.Term.eval]
       exact Function.update_of_ne hne _ _
     | some t =>
       simp only [Option.getD_some]
@@ -266,7 +268,7 @@ theorem sbs_form : ∀ (f : Form ν Unit) (i0 : Unit) {m : VMap ν (Efc.Term ν)
     simp only [subst, bind, pure, Except.bind, Except.pure, Except.ok.injEq] at h; subst h
     simp only [form, Option.some.injEq] at hφ; subst hφ
     refine ⟨_, rfl, fun σ v v' hag i => ?_⟩
-    simp only [UFormula.sat]
+    simp only [Formula.sat]
     rw [term_sub hag t (fun y hy => by
       have := fvList_allVars [t] y hy
       simpa [Term.allVarsL, Form.allVars] using this)]
@@ -274,7 +276,7 @@ theorem sbs_form : ∀ (f : Form ν Unit) (i0 : Unit) {m : VMap ν (Efc.Term ν)
     simp only [subst, bind, pure, Except.bind, Except.pure, Except.ok.injEq] at h; subst h
     simp only [form, Option.some.injEq] at hφ; subst hφ
     refine ⟨_, rfl, fun σ v v' hag i => ?_⟩
-    simp only [UFormula.sat]
+    simp only [Formula.sat]
     rw [terms_sub hag ts (fun y hy => by
       simp only [Form.allVars, Set.mem_setOf_eq]; exact fvList_allVars ts y hy)]
   | .pred' .., _, _, _, _, _, _, hp, _, _, _ | .flet' .., _, _, _, _, _, _, hp, _, _, _
@@ -428,7 +430,7 @@ theorem sbs_form : ∀ (f : Form ν Unit) (i0 : Unit) {m : VMap ν (Efc.Term ν)
     refine ⟨_, by simp only [formula, form, hC1]; rfl, fun σ v v' hag i => ?_⟩
     have hxX : x ∈ X := hX x (by simp [Form.allVars])
     have hYX : ∀ y ∈ {y | y ∈ Form.allVars (.exists x c)}, y ∈ X := fun y hy => hX y hy
-    simp only [UFormula.sat]
+    simp only [Formula.sat]
     refine exists_congr fun d => ?_
     exact iC σ _ _ (ag_upd hinj hag hok hfx hxX hYX _ (fun y hy => .inr (by simp only [Set.mem_setOf_eq] at hy ⊢; simp [Form.allVars, hy])) d) i
   | .forall x c, i0, m, b1, φ, h, hφ, hp, hok, hfree, hX => by
@@ -446,7 +448,7 @@ theorem sbs_form : ∀ (f : Form ν Unit) (i0 : Unit) {m : VMap ν (Efc.Term ν)
     refine ⟨_, by simp only [formula, form, hC1]; rfl, fun σ v v' hag i => ?_⟩
     have hxX : x ∈ X := hX x (by simp [Form.allVars])
     have hYX : ∀ y ∈ {y | y ∈ Form.allVars (.forall x c)}, y ∈ X := fun y hy => hX y hy
-    simp only [UFormula.all, UFormula.sat]
+    simp only [UFormula.all, Formula.sat]
     apply not_congr; refine exists_congr fun d => ?_
     apply not_congr; exact iC σ _ _ (ag_upd hinj hag hok hfx hxX hYX _ (fun y hy => .inr (by simp only [Set.mem_setOf_eq] at hy ⊢; simp [Form.allVars, hy])) d) i
   | .imp sd c d, i0, m, b1, φ, h, hφ, hp, hok, hfree, hX => by

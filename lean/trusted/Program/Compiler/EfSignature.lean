@@ -8,6 +8,10 @@ inductive Ty where
   | int | str | float
   deriving DecidableEq, Inhabited, Repr
 
+/-- The values of the engine. -/
+inductive EF.Val where
+  | int (i : Int) | str (s : String) | float (f : Float) | bool (b : Bool)
+
 /-- How far an event can be suppressed. -/
 inductive Sup where
   | Abs | Itl | TSup | Sup | Obs | NonObs

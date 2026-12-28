@@ -6,7 +6,10 @@
 -/
 import Proof.Compiler.Refined2
 namespace EnfflashVerified
-open Paper Efc LoadProof
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc LoadProof
 
 theorem cm_throw_bind {α β : Type} {e : String} {f : α → EF.CM β} {n n' : ℕ} {b : β}
     (h : ((throw e : EF.CM α) >>= f).run n = .ok (b, n')) : False := by

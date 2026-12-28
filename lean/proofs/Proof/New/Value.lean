@@ -3,7 +3,7 @@
 -/
 import Spec.Vals
 import Proof.Named.Tool.Names
-import trusted.Ef.Engine
+import Spec.Base
 import EnfflashCore.Extracted.Types
 
 namespace EnfflashVerified.New

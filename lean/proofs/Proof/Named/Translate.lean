@@ -5,11 +5,15 @@
 -/
 import Proof.Named.Rename
 import Proof.Named.Items
+import Spec.Formula
 
 namespace EnfflashVerified.Gen
 open Named hiding Item
 open Efc (items itemsF itemsL)
-open Paper Aeneas Aeneas.Std EnfflashCore
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Aeneas Aeneas.Std EnfflashCore
 open Classical
 
 variable {V : Type} [Vals V]
@@ -21,11 +25,11 @@ structure NumOk (M : Meaning V) (E : Finset (String × ℕ)) (S : Sem V) (N : Na
   dom : ∀ d, N.dom d = Vals.of (Efc.EF.domToEf d)
   ev : ∀ e n, .ev e n ∈ L → (e, n) ∈ E
   letd : ∀ e n, .letd e n ∈ L → (e, n) ∈ E ∧ S.ι (N.ev e) = n
-  fn : ∀ g, .use (.fn g) ∈ L → S.ιF (N.fn g) = M.arity g ∧ ∀ a, S.fhat (N.fn g) a = M.fn g (List.ofFn a)
-  agg : ∀ op, .use (.agg op) ∈ L → ∀ X y,
-    AggVal (voc M E) (.builtin (Efc.EF.aggOpOf op), 1, 1) X y ↔ AggVal S.voc (N.agg op) X y
-  top : ∀ op n m, .use (.top op n m) ∈ L → ∀ X y,
-    AggVal (voc M E) (.python op, n, m) X y ↔ AggVal S.voc (N.op op) X y
+  fn : ∀ g, .use (.fn g) ∈ L → S.ιF (N.fn g) = M.arity g ∧ ∀ a, S.fhat (N.fn g) a = M.fn g a
+  agg : ∀ op, .use (.agg op) ∈ L → ∀ X : Multiset (List V), (∀ r ∈ X, r.length = 1) → ∀ y,
+    y ∈ (voc M E).ωhat (.builtin (Efc.EF.aggOpOf op), 1, 1) 1 X ↔ y ∈ S.ωhat (N.agg op) 1 X
+  top : ∀ op n m, .use (.top op n m) ∈ L → ∀ X : Multiset (List V), (∀ r ∈ X, r.length = n) → ∀ y,
+    y ∈ (voc M E).ωhat (.python op, n, m) m X ↔ y ∈ S.ωhat (N.op op) m X
 
 theorem NumOk.sub {N : Names String V} {L L' : List Efc.Item} (h : NumOk M E S N L) (hs : L' ⊆ L) : NumOk M E S N L' :=
   ⟨h.dom, fun e n hm => h.ev e n (hs hm), fun e n hm => h.letd e n (hs hm), fun g hm => h.fn g (hs hm),
@@ -34,20 +38,24 @@ theorem NumOk.sub {N : Names String V} {L L' : List Efc.Item} (h : NumOk M E S N
 /-- The events of `L`. -/
 def evsOfItems (L : List Efc.Item) : Set String := {e | ∃ n, .ev e n ∈ L ∨ .letd e n ∈ L}
 
-theorem toVec_map {α β : Type} (n : ℕ) (g : List α → β) (ds : List α) :
-    ((toVec n ds).map fun a => g (List.ofFn a)) = if ds.length = n then some (g ds) else none := by
-  unfold toVec
-  split
-  · rename_i h; subst h; simp
-  · rfl
+theorem varsList_nil {Voc : Vocabulary} : Term.varsList (Voc := Voc) [] = ∅ := by
+  ext x; simp [Term.varsList]
+
+theorem varsList_cons {Voc : Vocabulary} (t : Term Voc.toNames) (ts : List (Term Voc.toNames)) :
+    Term.varsList (Voc := Voc) (t :: ts) = Term.vars Voc t ∪ Term.varsList (Voc := Voc) ts := by
+  ext x; simp [Term.varsList]
+
+theorem vars_app {Voc : Vocabulary} (f : Voc.𝔽) (ts : List (Term Voc.toNames)) :
+    Term.vars Voc (.app f ts) = Term.varsList (Voc := Voc) ts := by
+  ext x; simp [Term.varsList, Term.vars]
 
 variable {Q : Num} {N : Names String V}
 
 mutual
 theorem term_rel (hv : Q.var = N.var) : ∀ (t : Efc.Term String) {L}, NumOk M E S N L →
     (∀ u ∈ Efc.Term.uses t, .use u ∈ L) → (∀ x ∈ Efc.Term.allVars t, x ∈ Q.X) →
-    (∀ v w, VR Q v w → Term.eval w (EnfflashVerified.term (S := S) N t) = Term.eval v (term M E t)) ∧
-    Term.vars (EnfflashVerified.term (S := S) N t) = Q.var '' Term.vars (term M E t) ∧ Term.vars (term M E t) ⊆ Q.X
+    (∀ v w, VR Q v w → Term.eval S.voc w (EnfflashVerified.term (S := S) N t) = Term.eval (voc M E) v (term M E t)) ∧
+    Term.vars S.voc (EnfflashVerified.term (S := S) N t) = Q.var '' Term.vars (voc M E) (term M E t) ∧ Term.vars (voc M E) (term M E t) ⊆ Q.X
   | .var x, L, _, _, hX => by
     have hx := hX x (by simp [Efc.Term.allVars])
     refine ⟨fun v w h => ?_, ?_, ?_⟩
@@ -56,42 +64,35 @@ theorem term_rel (hv : Q.var = N.var) : ∀ (t : Efc.Term String) {L}, NumOk M E
     · simp only [term, Term.vars]; exact Set.singleton_subset_iff.2 hx
   | .const d, L, h, _, _ => by
     refine ⟨fun v w _ => ?_, ?_, ?_⟩
-    · simp only [EnfflashVerified.term, term, Term.eval, h.dom]
+    · simp only [EnfflashVerified.term, term, Term.eval, h.dom]; rfl
     · simp only [EnfflashVerified.term, term, Term.vars]; exact (Set.image_empty _).symm
     · simp only [term, Term.vars]; exact Set.empty_subset _
   | .app g ts, L, h, hu, hX => by
     obtain ⟨h1, h2, h3⟩ := terms_rel hv ts h (fun u hm => hu u (by simp [Efc.Term.uses, hm]))
       (fun x hx => hX x (by simpa [Efc.Term.allVars] using hx))
     obtain ⟨ha, hf⟩ := h.fn g (hu _ (by simp [Efc.Term.uses]))
-    refine ⟨fun v w hvw => ?_, by simpa only [EnfflashVerified.term, term, Term.vars] using h2,
-      by simpa only [term, Term.vars] using h3⟩
+    refine ⟨fun v w hvw => ?_, by simpa only [EnfflashVerified.term, term, vars_app] using h2,
+      by simpa only [term, vars_app] using h3⟩
     simp only [EnfflashVerified.term, term, Term.eval, h1 v w hvw]
-    cases Term.evalList v (terms M E ts) with
-    | none => rfl
-    | some ds =>
-      have e : (toVec (S.ιF (N.fn g)) ds).map (fun a => M.fn g (List.ofFn a)) =
-          (toVec (M.arity g) ds).map (fun a => M.fn g (List.ofFn a)) := by rw [toVec_map, toVec_map, ha]
-      simp only [Option.bind_eq_bind, Option.bind_some, Option.pure_def, hf]
-      revert e
-      cases toVec (S.ιF (N.fn g)) ds <;> cases toVec (M.arity g) ds <;> exact id
+    exact hf _
 theorem terms_rel (hv : Q.var = N.var) : ∀ (ts : List (Efc.Term String)) {L}, NumOk M E S N L →
     (∀ u ∈ Efc.Term.usesL ts, .use u ∈ L) → (∀ x ∈ Efc.Term.allVarsL ts, x ∈ Q.X) →
-    (∀ v w, VR Q v w → Term.evalList w (EnfflashVerified.terms (S := S) N ts) = Term.evalList v (terms M E ts)) ∧
-    Term.varsList (EnfflashVerified.terms (S := S) N ts) = Q.var '' Term.varsList (terms M E ts) ∧
-    Term.varsList (terms M E ts) ⊆ Q.X
+    (∀ v w, VR Q v w → (EnfflashVerified.terms (S := S) N ts).map (Term.eval S.voc w) = (terms M E ts).map (Term.eval (voc M E) v)) ∧
+    Term.varsList (Voc := S.voc) (EnfflashVerified.terms (S := S) N ts) = Q.var '' Term.varsList (Voc := voc M E) (terms M E ts) ∧
+    Term.varsList (Voc := voc M E) (terms M E ts) ⊆ Q.X
   | [], L, _, _, _ => by
     refine ⟨fun v w _ => rfl, ?_, ?_⟩
-    · simp only [EnfflashVerified.terms, terms, Term.varsList]; exact (Set.image_empty _).symm
-    · simp only [terms, Term.varsList]; exact Set.empty_subset _
+    · simp only [EnfflashVerified.terms, terms, varsList_nil]; exact (Set.image_empty _).symm
+    · simp only [terms, varsList_nil]; exact Set.empty_subset _
   | t :: ts, L, h, hu, hX => by
     obtain ⟨a1, a2, a3⟩ := term_rel hv t h (fun u hm => hu u (by simp [Efc.Term.usesL, hm]))
       (fun x hx => hX x (by simp [Efc.Term.allVarsL, hx]))
     obtain ⟨b1, b2, b3⟩ := terms_rel hv ts h (fun u hm => hu u (by simp [Efc.Term.usesL, hm]))
       (fun x hx => hX x (by simp [Efc.Term.allVarsL, hx]))
     refine ⟨fun v w hvw => ?_, ?_, ?_⟩
-    · simp only [EnfflashVerified.terms, terms, Term.evalList, a1 v w hvw, b1 v w hvw]
-    · simp only [EnfflashVerified.terms, terms, Term.varsList, a2, b2]; exact (Set.image_union _ _ _).symm
-    · simp only [terms, Term.varsList]; exact Set.union_subset a3 b3
+    · simp only [EnfflashVerified.terms, terms, List.map_cons, a1 v w hvw, b1 v w hvw]
+    · simp only [EnfflashVerified.terms, terms, varsList_cons, a2, b2]; exact (Set.image_union _ _ _).symm
+    · simp only [terms, varsList_cons]; exact Set.union_subset a3 b3
 end
 
 theorem terms_length : ∀ ts : List (Efc.Term String), (terms M E ts).length = ts.length
@@ -130,7 +131,7 @@ theorem form_rf (hv : Q.var = N.var) (he : Q.ev = N.ev) : ∀ (f : Efc.Form Stri
     refine ⟨_, rfl, ?_⟩
     rw [c.ok.dom]
     refine .eq _ ⟨fun v w hvw => ?_, ?_, ?_⟩
-    · simp only [Term.evalList, a1 v w hvw]
+    · simp only [List.map_cons, List.map_nil, a1 v w hvw]
     · rw [vars_single, vars_single]; exact a2
     · rw [vars_single]; exact a3
   | .pred e ts, φ', c, h | .pred' e ts _, φ', c, h => by
@@ -163,7 +164,7 @@ theorem form_rf (hv : Q.var = N.var) (he : Q.ev = N.ev) : ∀ (f : Efc.Form Stri
     rw [← hv]
     refine .agg (ys := [y]) (fun x hx => c.X x (by simp at hx; simp [Efc.Form.allVars, hx]))
       (fun x hx => c.X x (by simp [Efc.Form.allVars, hx])) (c.ok.agg op (by simp [itemsF])) ⟨fun v w hvw => ?_, ?_, ?_⟩ rx
-    · simp only [Term.evalList, a1 v w hvw]
+    · simp only [List.map_cons, List.map_nil, a1 v w hvw]
     · rw [vars_single, vars_single]; exact a2
     · rw [vars_single]; exact a3
   | .top ys op ts gs a, φ', c, h => by
@@ -175,7 +176,7 @@ theorem form_rf (hv : Q.var = N.var) (he : Q.ev = N.ev) : ∀ (f : Efc.Form Stri
     refine ⟨_, by simp only [form, hx']; rfl, ?_⟩
     rw [← hv]
     exact .agg (fun x hx => c.X x (by simp [Efc.Form.allVars, hx])) (fun x hx => c.X x (by simp [Efc.Form.allVars, hx]))
-      (c.ok.top op _ _ (by simp [itemsF])) ⟨a1, a2, a3⟩ rx
+      (by rw [terms_length]; exact c.ok.top op ts.length ys.length (by simp [itemsF])) ⟨a1, a2, a3⟩ rx
   | .and _ fs, φ', c, h => by
     simp only [EnfflashVerified.form] at h; simp only [form]
     exact conj_rf hv he fs (by simpa only [itemsF, Efc.Form.allVars] using c) h

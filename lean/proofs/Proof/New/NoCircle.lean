@@ -256,7 +256,7 @@ theorem can_throw {α} {e : String} {b : α} (h : Can (throw e) b) : False := by
   obtain ⟨w, w', h⟩ := h
   cases h
 
-/-- A result of `trySolution`. -/
+/-- A result of `solution`. -/
 def Result (nf : Enf.NFormula) (t : Enf.TNFormula) : Prop :=
   ∃ sol lm, ∃ keep : String × Enf.TLet → Bool, ∃ cs, Enf.compileLets nf.letMap sol nf.recipes = .ok (some lm) ∧
     t.letMap = Enf.downgradeFilterLets (lm.filter keep) cs
@@ -267,24 +267,53 @@ theorem can_lift {α} {x : Except String α} {a : α} (h : Can (liftM x) a) : x 
   | error e => cases h
   | ok b => cases h; rfl
 
-theorem try_result {sg nf clauses constr d t} (h : Can (Enf.trySolution sg nf clauses constr d) (some t)) : Result nf t := by
-  unfold Enf.trySolution at h
+theorem ok_bind {α β} {x : Except String α} {f : α → Except String β} {b : β} (h : x >>= f = .ok b) :
+    ∃ a, x = .ok a ∧ f a = .ok b := by
+  cases x with
+  | error e => cases h
+  | ok a => exact ⟨a, rfl, h⟩
+
+theorem solution_result {sg nf clauses constr d t q} (h : Enf.solution sg nf clauses constr d = .ok (some (t, q))) : Result nf t := by
+  unfold Enf.solution at h
   dsimp only at h
   split at h
-  · cases can_pure h
+  · cases h
   · rename_i sol _ _
-    obtain ⟨r, h1, h⟩ := can_bind h
-    have h1 := can_lift h1
+    obtain ⟨r, h1, h⟩ := ok_bind h
     rcases r with _ | lm
-    · cases can_pure h
+    · cases h
     · dsimp only at h
-      obtain ⟨_, -, h⟩ := can_bind h
-      obtain ⟨_, -, h⟩ := can_bind h
-      obtain ⟨_, -, h⟩ := can_bind h
+      obtain ⟨_, -, h⟩ := ok_bind h
+      obtain ⟨_, -, h⟩ := ok_bind h
       split at h
-      · cases can_pure h
-      · cases can_pure h
+      · cases h
+      · cases h
         exact ⟨sol, lm, _, _, h1, rfl⟩
+
+theorem try_result {sg nf clauses constr d t} (h : Can (Enf.trySolution sg nf clauses constr d) (some t)) : Result nf t := by
+  unfold Enf.trySolution at h
+  obtain ⟨r, h1, h⟩ := can_bind h
+  have h1 := can_lift h1
+  rcases r with _ | ⟨t', q⟩
+  · cases can_pure h
+  · dsimp only at h
+    obtain ⟨b, -, h⟩ := can_bind h
+    cases b <;> cases can_pure h
+    exact solution_result h1
+
+theorem firstGood_result {α} {build : Enf.TNFormula → Except String α} {sg nf a} (h : Enf.firstGood build sg nf = some a) :
+    ∃ t, build t = .ok a ∧ Result nf t := by
+  unfold Enf.firstGood at h
+  split at h
+  · cases h
+  · obtain ⟨⟨clauses, constr, d⟩, -, h⟩ := List.exists_of_findSome?_eq_some h
+    dsimp only at h
+    split at h
+    · rename_i t _ hs
+      cases hb : build t with
+      | error e => rw [hb] at h; cases h
+      | ok b => rw [hb] at h; cases h; exact ⟨t, hb, solution_result hs⟩
+    · cases h
 
 theorem can_forIn {α β} {f : α → β → ExceptT String IO (ForInStep β)} {I : β → Prop}
     (hf : ∀ x b, I b → ∀ s, Can (f x b) s → I s.value) : ∀ {l : List α} {b r}, I b → Can (forIn l b f) r → I r
@@ -337,19 +366,39 @@ theorem extract_result {good sg nf t} (h : Can (Enf.extractWith good sg nf) t) :
       · exact (can_throw h).elim
     · cases can_pure h; exact ha _ rfl
 
-/-- **No circle in what the extraction gives**, whatever z3 answers: the rounds of `predMap` and `monMaps` place every let of
-    a result `t` of `Enf.extract`, and of `t` after `revalidate`, which the compiler makes of it. -/
+/-- **No circle in what the solutions give**: the rounds of `predMap` and `monMaps` place every let of a result `t`, and of
+    `t` after `revalidate`, which the compiler makes of it. -/
+theorem result_no_circle {evs : List String} {sg : Efc.Sig} {φ φ' : MFOTL} {f : Formula} {f0 : TyFormula} {nf : Enf.NFormula}
+    {fs : Bool} (hr : renameLets evs φ = some φ') (hs : resugar φ' = .ok f) (hf : verifiedFront fs sg f = .ok (f0, nf))
+    {t : Enf.TNFormula} (ht : Result nf t) :
+    (∃ x, Enf.predMap t.letMap = .ok x) ∧ (∃ x, EF.monMaps t.letMap = .ok x) ∧
+      ∀ {sg' t' strict}, EF.revalidate sg' t strict = .ok t' →
+        (∃ x, Enf.predMap t'.letMap = .ok x) ∧ ∃ x, EF.monMaps t'.letMap = .ok x := by
+  obtain ⟨sol, lm, keep, cs, hc, e⟩ := ht
+  obtain ⟨-, h1, h2, h3⟩ := no_circle hr hs hf hc keep cs
+  exact ⟨e ▸ h1, e ▸ h2, fun h => h3 e h⟩
+
+/-- The same for the extraction, whatever z3 answers. -/
 theorem extract_no_circle {evs : List String} {sg : Efc.Sig} {φ φ' : MFOTL} {f : Formula} {f0 : TyFormula} {nf : Enf.NFormula}
     {fs : Bool} (hr : renameLets evs φ = some φ') (hs : resugar φ' = .ok f) (hf : verifiedFront fs sg f = .ok (f0, nf))
     {t : Enf.TNFormula} (ht : Can (Enf.extract sg nf) t) :
     (∃ x, Enf.predMap t.letMap = .ok x) ∧ (∃ x, EF.monMaps t.letMap = .ok x) ∧
       ∀ {sg' t' strict}, EF.revalidate sg' t strict = .ok t' →
+        (∃ x, Enf.predMap t'.letMap = .ok x) ∧ ∃ x, EF.monMaps t'.letMap = .ok x :=
+  result_no_circle hr hs hf (extract_result ht)
+
+/-- The same for the solution that `firstGood` takes, without z3. -/
+theorem firstGood_no_circle {evs : List String} {sg : Efc.Sig} {φ φ' : MFOTL} {f : Formula} {f0 : TyFormula} {nf : Enf.NFormula}
+    {fs : Bool} (hr : renameLets evs φ = some φ') (hs : resugar φ' = .ok f) (hf : verifiedFront fs sg f = .ok (f0, nf))
+    {α : Type} {build : Enf.TNFormula → Except String α} {a : α} (h : Enf.firstGood build sg nf = some a) :
+    ∃ t, build t = .ok a ∧ (∃ x, Enf.predMap t.letMap = .ok x) ∧ (∃ x, EF.monMaps t.letMap = .ok x) ∧
+      ∀ {sg' t' strict}, EF.revalidate sg' t strict = .ok t' →
         (∃ x, Enf.predMap t'.letMap = .ok x) ∧ ∃ x, EF.monMaps t'.letMap = .ok x := by
-  obtain ⟨sol, lm, keep, cs, hc, e⟩ := extract_result ht
-  obtain ⟨-, h1, h2, h3⟩ := no_circle hr hs hf hc keep cs
-  exact ⟨e ▸ h1, e ▸ h2, fun h => h3 e h⟩
+  obtain ⟨t, hb, ht⟩ := firstGood_result h
+  exact ⟨t, hb, result_no_circle hr hs hf ht⟩
 end EnfflashVerified.NoCircle
 #print axioms EnfflashVerified.NoCircle.extract_no_circle
+#print axioms EnfflashVerified.NoCircle.firstGood_no_circle
 #print axioms EnfflashVerified.NoCircle.front_ok
 #print axioms EnfflashVerified.NoCircle.policy_apart
 #print axioms EnfflashVerified.NoCircle.no_circle

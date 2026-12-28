@@ -5,34 +5,38 @@
 import Proof.Values
 
 namespace EnfflashVerified.Fin
-open Paper EnfflashCore EnfflashCore.Ext
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace runA)
+open Paper (StabOrder Stable ValsIn ValsIn_mono ValsIn_finite Wb Wb_base Wb_mono Wb_down Wb_Φ Wb_finite)
+open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary}
 
 /-- What a rule of a `fixpoint` section requires: its values flow from its guards into its
     effect; a trigger without guards has no variables. -/
 def RuleFlows (N : Set Voc.ℰ) (stab : Set Voc.𝔽) (lvl : Voc.ℰ × ℕ → ℕ) (B₀ : Set Voc.𝔻)
-    (tms : List (Term Voc)) : Item Voc → Prop
-  | .rule _ _ p ts _ _ c => ClauseFlows N stab lvl c p ts ∧ ConstsIn B₀ c ∧
-      (∀ t ∈ ts, t ∈ tms ∧ t.consts ⊆ B₀) ∧ (∀ φ, c = .filter φ → φ.fv = ∅)
+    (tms : List (Term Voc.toNames)) : Item Voc.toNames → Prop
+  | .rule _ _ p ts _ _ c _ => ClauseFlows N stab lvl c p ts ∧ ConstsIn B₀ c ∧
+      (∀ t ∈ ts, t ∈ tms ∧ t.consts ⊆ B₀ ∧ t.ArityOK Voc) ∧ (∀ φ, c = .filter φ → φ.fv = ∅)
   | _ => True
 
 /-- The valuations that a trigger may have, when values are in `X`. -/
-def Vfin (X : Set Voc.𝔻) : Clause Voc → Set (Val Voc)
+def Vfin (X : Set Voc.𝔻) : Clause Voc.toNames → Set (Val Voc)
   | .guarded π _ => {v | ∃ κ ∈ π.toList, v ∈ ValsIn (guardVars κ) X}
   | .filter _ => {v | v.dom = ∅}
 
-theorem guardVars_finite (κ : EGuard Voc) : (guardVars κ).Finite := by
+theorem guardVars_finite (κ : EGuard Voc.toNames) : (guardVars κ).Finite := by
   refine ((List.finite_toSet κ.toList).biUnion fun γ _ => ?_).subset fun x ⟨γ, hγ, hx⟩ =>
     Set.mem_biUnion hγ hx
   cases γ with
   | pred q args =>
     refine ((List.finite_toSet args).biUnion fun g _ => ?_).subset fun x ⟨g, hg, hx⟩ =>
       Set.mem_biUnion hg hx
-    cases g <;> simp [GArg.vars]
+    cases g <;> simp [GArg.term, Term.vars]
   | eq x c => exact Set.finite_singleton x
 
-theorem Vfin_finite (X : Set Voc.𝔻) (hX : X.Finite) (c : Clause Voc) : (Vfin X c).Finite := by
+theorem Vfin_finite (X : Set Voc.𝔻) (hX : X.Finite) (c : Clause Voc.toNames) : (Vfin X c).Finite := by
   cases c with
   | guarded π φs =>
     refine ((List.finite_toSet π.toList).biUnion fun κ _ =>
@@ -48,60 +52,65 @@ theorem Vfin_finite (X : Set Voc.𝔻) (hX : X.Finite) (c : Clause Voc) : (Vfin 
 
 section
 variable (O : StabOrder Voc) (stab : Set Voc.𝔽) (hstab : ∀ f ∈ stab, Stable O f)
-  (tms : List (Term Voc)) (ags : List (Voc.Ω × List (Term Voc))) (doms : List (Set Voc.𝕍))
+  (tms : List (Term Voc.toNames)) (ags : List (Voc.Ω × ℕ × List (Term Voc.toNames))) (doms : List (Set Voc.𝕍))
   (B₀ : Set Voc.𝔻)
 
 /-- The valuations of a trigger lie in `Vfin`, if the levels of its guards are at most `M`. -/
 theorem sem_Vfin {N : Set Voc.ℰ} {lvl : Voc.ℰ × ℕ → ℕ} {R : Interpretation Voc}
-    (hR : RBound N (W O tms ags doms B₀) lvl R) (c : Clause Voc) (p : Voc.ℰ) (ts : List (Term Voc))
+    (hR : RBound N (W O tms ags doms B₀) lvl R) (c : Clause Voc.toNames) (p : Voc.ℰ) (ts : List (Term Voc.toNames))
     (hc : ClauseFlows N stab lvl c p ts) (hcc : ConstsIn B₀ c) (hfv : ∀ φ, c = .filter φ → φ.fv = ∅)
     (M : ℕ) (hM : ∀ π φs, c = .guarded π φs → ∀ κ ∈ π.toList, ∀ x q i, At κ x q i → lvl (q, i) ≤ M) :
-    ∀ v ∈ c.sem R, v ∈ Vfin (W O tms ags doms B₀ M) c := by
+    ∀ v ∈ c.sem R ∅, v ∈ Vfin (W O tms ags doms B₀ M) c := by
   intro v hv
   cases c with
   | guarded π φs =>
-    obtain ⟨⟨κ, hκ, hvκ⟩, _⟩ := hv
-    refine ⟨κ, hκ, guard_dom R κ v hvκ, fun x hx => ?_⟩
-    rw [← guard_dom R κ v hvκ] at hx
+    obtain ⟨κ, hκ, hdom, hvκ⟩ := sem_dom hv fun κ hκ => (hc κ hκ).2.2
+    refine ⟨κ, hκ, hdom, fun x hxg => ?_⟩
+    have hx : (v x).isSome := by rw [← hdom] at hxg; exact hxg
     obtain ⟨a, hxa⟩ := Option.isSome_iff_exists.1 hx
     refine ⟨a, ?_, hxa⟩
-    rcases guard_prop hR κ (hc κ hκ).1 v hvκ x a hxa with ⟨q, i, hat, ha⟩ | hca
+    rcases guard_prop hR κ (hc κ hκ).1 v hvκ x hxg a hxa with ⟨q, i, hat, ha⟩ | hca
     · exact Wb_mono O _ _ (hM π φs rfl κ hκ x q i hat) ha
     · exact base_W O tms ags doms B₀ M (hcc κ hκ hca)
   | filter φ =>
     obtain ⟨hdom, _⟩ := hv
     show v.dom = ∅
-    rw [hdom, hfv φ rfl]
+    rw [hdom, hfv φ rfl, Set.union_empty]
 
 end
 
 end EnfflashVerified.Fin
 
 namespace EnfflashVerified.Fin
-open Paper EnfflashCore EnfflashCore.Ext
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace runA)
+open Paper (StabOrder Stable ValsIn ValsIn_mono ValsIn_finite Wb Wb_base Wb_mono Wb_down Wb_Φ Wb_finite)
+open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary}
 
 /-- The effect of a rule for a valuation. -/
-def effOf : Item Voc → Val Voc → Option (REv Voc)
-  | .rule _ _ p ts _ _ _, v => (Term.evalList v ts).map (p, ·)
+noncomputable def effOf : Item Voc.toNames → Val Voc → Option (REv Voc)
+  | .rule _ _ p ts _ _ _ _, v => (evalList? v ts).map (p, ·)
   | _, _ => none
 
 /-- When the duties of a rule are due. -/
-def dueOf (len τ : ℕ) : Item Voc → Set (DKind × ℕ)
-  | .rule _ _ _ _ dl nx _ => {k | (∃ N, dl = some N ∧ k = (.ts, τ + N)) ∨ (∃ N, nx = some N ∧ k = (.tp, len + N))}
+def dueOf (len τ : ℕ) : Item Voc.toNames → Set (DKind × ℕ)
+  | .rule _ _ _ _ dl nx _ _ => {k | (∃ N, dl = some N ∧ k = (.ts, τ + N)) ∨ (∃ N, nx = some N ∧ k = (.tp, len + N))}
   | _ => ∅
 
-theorem dueOf_finite (len τ : ℕ) (r : Item Voc) : (dueOf len τ r).Finite := by
+open Classical in
+theorem dueOf_finite (len τ : ℕ) (r : Item Voc.toNames) : (dueOf len τ r).Finite := by
   cases r with
-  | rule ℓ α p ts dl nx c =>
+  | rule ℓ α p ts dl nx c vf =>
     refine (((dl.toFinset.image fun N => ((DKind.ts, τ + N) : DKind × ℕ)) ∪
       (nx.toFinset.image fun N => ((DKind.tp, len + N) : DKind × ℕ))).finite_toSet).subset ?_
     rintro k (⟨N, rfl, rfl⟩ | ⟨N, rfl, rfl⟩) <;> simp
   | _ => exact Set.finite_empty
 
 section
-variable (P : XProgram Voc) (rs : List (Item Voc)) (X : Set Voc.𝔻) (len τ : ℕ)
+variable (P : XProgram Voc) (rs : List (Item Voc.toNames)) (X : Set Voc.𝔻) (len τ : ℕ)
 
 /-- The events that the rules `rs` may cause or suppress. -/
 def Uev : Set (REv Voc) :=
@@ -135,7 +144,11 @@ end
 end EnfflashVerified.Fin
 
 namespace EnfflashVerified.Fin
-open Paper EnfflashCore EnfflashCore.Ext
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace runA)
+open Paper (StabOrder Stable ValsIn ValsIn_mono ValsIn_finite Wb Wb_base Wb_mono Wb_down Wb_Φ Wb_finite)
+open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary}
 
@@ -161,7 +174,7 @@ theorem Adds.trans {U : Set (REv Voc)} {Ud : Duties Voc} {x y z : Acts Voc} (h :
 
 section
 variable (P : XProgram Voc) (O : StabOrder Voc) (stab : Set Voc.𝔽) (hstab : ∀ f ∈ stab, Stable O f)
-  (tms : List (Term Voc)) (ags : List (Voc.Ω × List (Term Voc))) (doms : List (Set Voc.𝕍))
+  (tms : List (Term Voc.toNames)) (ags : List (Voc.Ω × ℕ × List (Term Voc.toNames))) (doms : List (Set Voc.𝕍))
   (B₀ : Set Voc.𝔻) (N : Set Voc.ℰ) (lvl : Voc.ℰ × ℕ → ℕ)
 
 /-- The events caused or suppressed are bounded by levels. -/
@@ -203,17 +216,21 @@ end
 end EnfflashVerified.Fin
 
 namespace EnfflashVerified.Fin
-open Paper EnfflashCore EnfflashCore.Ext
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace runA)
+open Paper (StabOrder Stable ValsIn ValsIn_mono ValsIn_finite Wb Wb_base Wb_mono Wb_down Wb_Φ Wb_finite)
+open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary}
 
 section
 variable (P : XProgram Voc) (O : StabOrder Voc) (stab : Set Voc.𝔽) (hstab : ∀ f ∈ stab, Stable O f)
-  (tms : List (Term Voc)) (ags : List (Voc.Ω × List (Term Voc))) (doms : List (Set Voc.𝕍))
-  (B₀ : Set Voc.𝔻) (N : Set Voc.ℰ) (lvl : Voc.ℰ × ℕ → ℕ) (rs : List (Item Voc)) (M : ℕ)
+  (tms : List (Term Voc.toNames)) (ags : List (Voc.Ω × ℕ × List (Term Voc.toNames))) (doms : List (Set Voc.𝕍))
+  (B₀ : Set Voc.𝔻) (N : Set Voc.ℰ) (lvl : Voc.ℰ × ℕ → ℕ) (rs : List (Item Voc.toNames)) (M : ℕ)
 
 /-- The levels of the guards of the rule `r` are at most `M`. -/
-def GuardsBelow (r : Item Voc) : Prop :=
+def GuardsBelow (r : Item Voc.toNames) : Prop :=
   ∀ c, Keep.trigger r = some c → ∀ π φs, c = .guarded π φs → ∀ κ ∈ π.toList, ∀ x q i,
     At κ x q i → lvl (q, i) ≤ M
 
@@ -221,33 +238,33 @@ include hstab in
 /-- **One update keeps the invariant and adds only events and duties of the finite sets.** -/
 theorem update_ok (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
     (hD : ∀ e ∈ D, e.1 ∈ N → ∀ d ∈ e.2, d ∈ B₀) (hT : ∀ q t row, (t, row) ∈ T q → ∀ d ∈ row, d ∈ B₀)
-    (hdefs : ∀ d ∈ P.prog.defs, DefFlows N stab lvl B₀ tms ags doms d.2)
-    (r : Item Voc) (hr : r ∈ rs) (hfl : RuleFlows N stab lvl B₀ tms r) (hM : GuardsBelow lvl M r)
+    (hdefs : ∀ d ∈ (defsOf P.prog), DefFlows N stab lvl B₀ tms ags doms d.2)
+    (r : Item Voc.toNames) (hr : r ∈ rs) (hfl : RuleFlows N stab lvl B₀ tms r) (hM : GuardsBelow lvl M r)
     (x : Acts Voc) (hx : Inv O tms ags doms B₀ lvl x) :
     Inv O tms ags doms B₀ lvl (Update P last len T τ D r x) ∧
       Adds (Uev rs (W O tms ags doms B₀ M)) (Udut P rs (W O tms ags doms B₀ M) len τ) x
         (Update P last len T τ D r x) := by
   cases r with
-  | rule ℓ α p ts dl nx c =>
+  | rule ℓ α p ts dl nx c vf =>
     obtain ⟨hcf, hcc, hts, hfv⟩ := hfl
-    have hR := xinterp_bound P O stab hstab tms ags doms B₀ T τ D x.2.1 x.2.2 hD hT
+    have hR := interp_bound P O stab hstab tms ags doms B₀ T τ D x.2.1 x.2.2 hD hT
       (fun e he => hx e (Or.inl he)) hdefs
-    have hV : ∀ v ∈ c.sem (XInterp P.prog ⟨T, τ, D, x.2.1, x.2.2⟩), v ∈ Vfin (W O tms ags doms B₀ M) c :=
+    have hV : ∀ v ∈ c.sem (Interp P.prog ⟨T, τ, D, x.2.1, x.2.2⟩) ∅, v ∈ Vfin (W O tms ags doms B₀ M) c :=
       sem_Vfin O stab tms ags doms B₀ hR c p ts hcf hcc hfv M (hM c rfl)
-    have hAU : {e : REv Voc | ∃ v ∈ c.sem (XInterp P.prog ⟨T, τ, D, x.2.1, x.2.2⟩), ∃ a,
-        Term.evalList v ts = some a ∧ e = (p, a)} ⊆ Uev rs (W O tms ags doms B₀ M) := by
+    have hAU : {e : REv Voc | ∃ v ∈ c.sem (Interp P.prog ⟨T, τ, D, x.2.1, x.2.2⟩) ∅, ∃ a,
+        evalList? v ts = some a ∧ e = (p, a)} ⊆ Uev rs (W O tms ags doms B₀ M) := by
       rintro e ⟨v, hv, a, ha, rfl⟩
       exact ⟨_, hr, c, rfl, v, hV v hv, by simp [effOf, ha]⟩
-    have hAb : ∀ e ∈ {e : REv Voc | ∃ v ∈ c.sem (XInterp P.prog ⟨T, τ, D, x.2.1, x.2.2⟩), ∃ a,
-        Term.evalList v ts = some a ∧ e = (p, a)}, ∀ j d, e.2[j]? = some d →
+    have hAb : ∀ e ∈ {e : REv Voc | ∃ v ∈ c.sem (Interp P.prog ⟨T, τ, D, x.2.1, x.2.2⟩) ∅, ∃ a,
+        evalList? v ts = some a ∧ e = (p, a)}, ∀ j d, e.2[j]? = some d →
           d ∈ W O tms ags doms B₀ (lvl (e.1, j)) := by
       rintro e ⟨v, hv, a, ha, rfl⟩ j d hd
       exact clause_vals O stab hstab tms ags doms B₀ hR c p ts hcf hcc hts v hv a ha j d hd
     have hdut : ∀ k, (∀ N', k = (DKind.ts, τ + N') → dl = some N') →
         (∀ N', k = (DKind.tp, len + N') → nx = some N') →
         (∃ N', k = (DKind.ts, τ + N') ∨ k = (DKind.tp, len + N')) →
-        {o | ∃ d ∈ {o : Duty Voc | ∃ v ∈ c.sem (XInterp P.prog ⟨T, τ, D, x.2.1, x.2.2⟩), ∃ a,
-          Term.evalList v ts = some a ∧ o = ⟨(p, a), α, P.excuse (.rule ℓ α p ts dl nx c), v⟩}, o = (d, k)} ⊆
+        {o | ∃ d ∈ {o : Duty Voc | ∃ v ∈ c.sem (Interp P.prog ⟨T, τ, D, x.2.1, x.2.2⟩) ∅, ∃ a,
+          evalList? v ts = some a ∧ o = ⟨(p, a), α, P.excuse (.rule ℓ α p ts dl nx c vf), v⟩}, o = (d, k)} ⊆
         Udut P rs (W O tms ags doms B₀ M) len τ := by
       rintro k hk1 hk2 ⟨N', hN'⟩ o ⟨d, ⟨v, hv, a, ha, rfl⟩, rfl⟩
       refine ⟨_, hr, c, rfl, v, hV v hv, (p, a), by simp [effOf, ha], k, ?_, rfl⟩
@@ -278,21 +295,25 @@ end
 end EnfflashVerified.Fin
 
 namespace EnfflashVerified.Fin
-open Paper EnfflashCore EnfflashCore.Ext
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace runA)
+open Paper (StabOrder Stable ValsIn ValsIn_mono ValsIn_finite Wb Wb_base Wb_mono Wb_down Wb_Φ Wb_finite)
+open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary}
 
 section
 variable (P : XProgram Voc) (O : StabOrder Voc) (stab : Set Voc.𝔽) (hstab : ∀ f ∈ stab, Stable O f)
-  (tms : List (Term Voc)) (ags : List (Voc.Ω × List (Term Voc))) (doms : List (Set Voc.𝕍))
-  (B₀ : Set Voc.𝔻) (N : Set Voc.ℰ) (lvl : Voc.ℰ × ℕ → ℕ) (rs : List (Item Voc)) (M : ℕ)
+  (tms : List (Term Voc.toNames)) (ags : List (Voc.Ω × ℕ × List (Term Voc.toNames))) (doms : List (Set Voc.𝕍))
+  (B₀ : Set Voc.𝔻) (N : Set Voc.ℰ) (lvl : Voc.ℰ × ℕ → ℕ) (rs : List (Item Voc.toNames)) (M : ℕ)
   (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
   (hD : ∀ e ∈ D, e.1 ∈ N → ∀ d ∈ e.2, d ∈ B₀) (hT : ∀ q t row, (t, row) ∈ T q → ∀ d ∈ row, d ∈ B₀)
-  (hdefs : ∀ d ∈ P.prog.defs, DefFlows N stab lvl B₀ tms ags doms d.2)
+  (hdefs : ∀ d ∈ (defsOf P.prog), DefFlows N stab lvl B₀ tms ags doms d.2)
   (hrs : ∀ r ∈ rs, RuleFlows N stab lvl B₀ tms r ∧ GuardsBelow lvl M r)
 
 include hstab hD hT hdefs hrs in
-theorem pass_ok : ∀ (rs' : List (Item Voc)), (∀ r ∈ rs', r ∈ rs) → ∀ x, Inv O tms ags doms B₀ lvl x →
+theorem pass_ok : ∀ (rs' : List (Item Voc.toNames)), (∀ r ∈ rs', r ∈ rs) → ∀ x, Inv O tms ags doms B₀ lvl x →
     Inv O tms ags doms B₀ lvl (pass P last len rs' T τ D x) ∧
       Adds (Uev rs (W O tms ags doms B₀ M)) (Udut P rs (W O tms ags doms B₀ M) len τ) x
         (pass P last len rs' T τ D x)

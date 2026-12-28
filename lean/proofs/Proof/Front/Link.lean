@@ -9,7 +9,8 @@ import Proof.Compiler.AcSimp
 import Proof.Front.Pass
 
 namespace EnfflashVerified.Front
-open Paper Efc
+open Draft (Vocabulary Term Formula Str Interval)
+open Efc
 
 mutual
 theorem tVs_all : ∀ t : Efc.Term TVar, ∀ x ∈ tVs t, x ∈ Term.allVars t

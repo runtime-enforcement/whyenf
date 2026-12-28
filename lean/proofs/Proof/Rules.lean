@@ -82,8 +82,8 @@ theorem windowsAre (hok : Efc.Check.ok l = true) (hp : liftProgram l.prog = some
     rw [ha, hbb]
     exact (P.winTables w₀ hw₀).2 b₀ hb₀
   · show winOf ws w.1 = _
-    unfold winOf; rw [hfind w hw']; rfl
-  · show winOf ws p = (0, ⊤)
+    unfold winOf; rw [hfind w hw']
+  · show winOf ws p = none
     unfold winOf
     rw [List.find?_eq_none.2 (fun w hw' => by simpa using hne w hw')]
 

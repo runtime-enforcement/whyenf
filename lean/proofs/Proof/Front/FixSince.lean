@@ -9,7 +9,7 @@ import Proof.Compiler.PastUnder
 import Efc.Normalize
 
 namespace EnfflashVerified.Front
-open Paper
+open Draft (Vocabulary Term Formula Str Interval)
 
 variable {V : Type} {S : EnfflashCore.Sem V}
 
@@ -31,10 +31,10 @@ def fixBU (I U : Interval) (a b : UFormula S.voc) : UFormula S.voc :=
 theorem fixA_equiv {I U : Interval} (hI : ∀ n, n ∈ I) (hU : ∀ n, n ∈ U) (a b : UFormula S.voc) :
     Equiv (.since I a b) (fixAU U a b) := by
   refine ⟨?_, fun σ v i => ?_⟩
-  · ext y; simp only [fixAU, fixX, UFormula.once, UFormula.or, UFormula.fv, Set.mem_union, Set.mem_diff]
+  · ext y; simp only [fixAU, fixX, UFormula.once, UFormula.or, Formula.fv, Set.mem_union, Set.mem_sdiff]
     simp only [Set.empty_union, Set.mem_empty_iff_false]
     tauto
-  simp only [fixAU, fixX, UFormula.sat, UFormula.once, UFormula.or, hI, hU, true_and, and_true, not_not]
+  simp only [fixAU, fixX, Formula.sat, UFormula.once, UFormula.or, hI, hU, true_and, and_true, not_not]
   constructor
   · rintro ⟨j, hj, hb, ha⟩
     refine ⟨⟨j, hj, hb, fun _ _ _ => trivial⟩, ?_⟩
@@ -63,9 +63,9 @@ theorem fixA_equiv {I U : Interval} (hI : ∀ n, n ∈ I) (hU : ∀ n, n ∈ U) 
 theorem fixB_equiv (I : Interval) {U : Interval} (hU : ∀ n, n ∈ U) (a b : UFormula S.voc) :
     Equiv (.since I a b) (fixBU I U a b) := by
   refine ⟨?_, fun σ v i => ?_⟩
-  · ext y; simp only [fixBU, UFormula.once, UFormula.or, UFormula.fv, Set.mem_union]
+  · ext y; simp only [fixBU, UFormula.once, UFormula.or, Formula.fv, Set.mem_union]
     tauto
-  simp only [fixBU, UFormula.sat, UFormula.once, UFormula.or, hU, true_and, not_not]
+  simp only [fixBU, Formula.sat, UFormula.once, UFormula.or, hU, true_and, not_not]
   constructor
   · rintro ⟨j, hj, hI, hb, ha⟩
     exact ⟨j, hj, hI, hb, fun k h1 h2 h => h.1 (ha k h1 h2)⟩
@@ -79,12 +79,12 @@ end Sem
 variable {ν : Type} [Efc.VarLike ν] {N : Names ν V}
 
 /-- `[0, ∞)`. -/
-def univI : Interval := Interval.icc 0 ⊤ le_top
+def univI : Interval := ⟨0, none⟩
 
 theorem interval_full : interval Efc.Interval.full = some univI := by
   simp [interval, Efc.Interval.full, Efc.Span.zero, seconds, univI]
 
-theorem univI_mem (n : ℕ) : n ∈ univI := ⟨Nat.zero_le n, le_top⟩
+theorem univI_mem (n : ℕ) : n ∈ univI := ⟨Nat.zero_le n, by simp [univI]⟩
 
 theorem isFull_all {i : Efc.Interval} {I : Interval} (hf : i.isFull = true) (h : interval i = some I) :
     ∀ n, n ∈ I := by
@@ -97,7 +97,7 @@ theorem isFull_all {i : Efc.Interval} {I : Interval} (hf : i.isFull = true) (h :
     cases h
     intro n
     have h0' : x ≤ 0 := h0.1
-    exact ⟨by omega, le_top⟩
+    exact ⟨h0'.trans (Nat.zero_le n), by simp⟩
 
 theorem formula_fixSA {f g : Efc.G ν} {a b : UFormula S.voc} (hf : formula N f = some a)
     (hg : formula N g = some b) : formula N (Efc.fixSA f g) = some (fixAU univI a b) := by

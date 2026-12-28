@@ -17,37 +17,37 @@ variable {R V F : Type} {S : Sem V}
 
 /-! ### Clauses depend on what they read -/
 
-theorem filter_abs_local {RI RI' : Paper.Interpretation S.voc} (v : Val V) : ∀ (f : eval.Filter V),
+theorem filter_abs_local {RI RI' : Draft.Interpretation S.voc} (v : Val V) : ∀ (f : eval.Filter V),
     (∀ p ∈ freads f, RI p = RI' p) → ((Filter.abs S f).holds RI v ↔ (Filter.abs S f).holds RI' v)
   | .True, _ => Iff.rfl
   | .False, _ => Iff.rfl
   | .Pred p ts, h => by
-    simp only [Filter.abs, Paper.Filter.holds]; rw [h p rfl]
+    simp only [Filter.abs, Draft.Filter.holds]; rw [h p rfl]
   | .And f g, h => by
-    simp only [Filter.abs, Paper.Filter.holds]
+    simp only [Filter.abs, Draft.Filter.holds]
     rw [filter_abs_local v f fun p hp => h p (Or.inl hp), filter_abs_local v g fun p hp => h p (Or.inr hp)]
   | .Or f g, h => by
-    simp only [Filter.abs, Paper.Filter.holds]
+    simp only [Filter.abs, Draft.Filter.holds]
     rw [filter_abs_local v f fun p hp => h p (Or.inl hp), filter_abs_local v g fun p hp => h p (Or.inr hp)]
   | .Not f, h => by
-    simp only [Filter.abs, Paper.Filter.holds]; rw [filter_abs_local v f h]
+    simp only [Filter.abs, Draft.Filter.holds]; rw [filter_abs_local v f h]
 
-theorem joinAll_local {RI RI' : Paper.Interpretation S.voc} (κ : List (eval.Atom V)) :
+theorem joinAll_local {RI RI' : Draft.Interpretation S.voc} (κ : List (eval.Atom V)) :
     ∀ (A : Set (Val V)), (∀ p args, eval.Atom.Pred p args ∈ κ → RI p = RI' p) →
       joinAll RI A κ = joinAll RI' A κ := by
   induction κ with
   | nil => intro _ _; rfl
   | cons γ κ ih =>
     intro A h
-    have hγ : (Atom.abs S γ).sem RI = (Atom.abs S γ).sem RI' := by
+    have hγ : atomSem (Voc := S.voc) RI (Atom.abs S γ) = atomSem (Voc := S.voc) RI' (Atom.abs S γ) := by
       cases γ with
-      | Pred p args => simp only [Atom.abs, Paper.Atom.sem]; rw [h p args (by simp)]
+      | Pred p args => simp only [Atom.abs, atomSem, Draft.Atom.holds]; rw [h p args (by simp)]
       | Eq x v => rfl
     show joinAll RI _ κ = joinAll RI' _ κ
     simp only [hγ]
     exact ih _ fun p args hp => h p args (by simp [hp])
 
-theorem clauseSem_local {RI RI' : Paper.Interpretation S.voc} (c : eval.Clause V)
+theorem clauseSem_local {RI RI' : Draft.Interpretation S.voc} (c : eval.Clause V)
     (h : ∀ p ∈ creads c, RI p = RI' p) : clauseSem RI c = clauseSem RI' c := by
   have hf : ∀ v, (Filter.abs S c.filter).holds RI v ↔ (Filter.abs S c.filter).holds RI' v :=
     fun v => filter_abs_local v c.filter fun p hp => h p (Or.inr hp)
@@ -60,7 +60,7 @@ theorem clauseSem_local {RI RI' : Paper.Interpretation S.voc} (c : eval.Clause V
 
 /-! ### The meaning of relations -/
 
-theorem satE_local {RI RI' : Paper.Interpretation S.voc} (E : Val V) (c : eval.Clause V)
+theorem satE_local {RI RI' : Draft.Interpretation S.voc} (E : Val V) (c : eval.Clause V)
     (h : ∀ p ∈ creads c, RI p = RI' p) : Sat RI E c ↔ Sat RI' E c := by
   have hf : ∀ v, (Filter.abs S c.filter).holds RI v ↔ (Filter.abs S c.filter).holds RI' v :=
     fun v => filter_abs_local v c.filter fun p hp => h p (Or.inr hp)
@@ -71,7 +71,7 @@ theorem satE_local {RI RI' : Paper.Interpretation S.voc} (E : Val V) (c : eval.C
     rw [joinAll_local κ.val _ fun p args hp => h p (Or.inl ⟨κ, hκ, args, hp⟩)]
     exact exists_congr fun u => and_congr_right fun _ => hf u
 
-theorem testRows_local {RI RI' : Paper.Interpretation S.voc} (params : List (eval.Arg V))
+theorem testRows_local {RI RI' : Draft.Interpretation S.voc} (params : List (eval.Arg V))
     (c : eval.Clause V) (h : ∀ p ∈ creads c, RI p = RI' p) : testRows RI params c = testRows RI' params c := by
   ext row
   exact exists_congr fun E => and_congr_right fun _ => satE_local E c h
@@ -86,7 +86,7 @@ def testDefn (S : Sem V) (t : TestDef V) : Defn S.voc :=
 /-- The interpretation in which the relations have the given `rows`, and filter lets hold
     accordingly. -/
 def denote (S : Sem V) (ts : List (TestDef V)) (rows : U32 → Set (List V)) :
-    Paper.Interpretation S.voc :=
+    Draft.Interpretation S.voc :=
   evalDefs (ts.map (testDefn S)) rows
 
 /-- `q` depends on `p`, through filter lets. -/

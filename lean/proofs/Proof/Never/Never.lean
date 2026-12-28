@@ -13,14 +13,17 @@ import Proof.Compiler.Unord
 import Efc.Never
 
 namespace EnfflashVerified
-open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open EnfflashCore.Ext Trace Logic LoadProof
 
 variable {V : Type} [Vals V]
 
-theorem mem_defs_name {Voc : Vocabulary} {P : Paper.Program Voc} {d : Voc.ℰ × Paper.Item Voc}
-    (h : d ∈ P.defs) : d.2.defName? = some d.1 := by
-  simp only [Paper.Program.defs, List.mem_filterMap, Option.map_eq_some_iff] at h
+theorem mem_defs_name {Voc : Vocabulary} {P : Draft.Program Voc.toNames} {d : Voc.ℰ × Draft.Item Voc.toNames}
+    (h : d ∈ defsOf P) : d.2.defName? = some d.1 := by
+  simp only [defsOf, List.mem_filterMap, Option.map_eq_some_iff] at h
   obtain ⟨it, -, q, hq, rfl⟩ := h
   exact hq
 
@@ -66,18 +69,18 @@ theorem free_kind {k : ℕ} (hf : Never.freeNum l k = true) :
 set_option maxHeartbeats 1000000 in
 include hok hA hp hk in
 /-- **No event of the free number `k` is in the structure of a run** but those of the input. -/
-theorem never_os {Cau Sup : Set U32} {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
-    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
+theorem never_os {Cau Sup : Set U32} {ρ : Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
+    (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ))
     {p : U32} {k : ℕ} (hpk : p.val = k) (hf : Never.freeNum l k = true)
     (hin : ∀ m, ∀ ev ∈ ρ.D m, ev.e ≠ p) :
-    ∀ i, ∀ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e ≠ p := by
+    ∀ i, ∀ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.1 ≠ p := by
   intro i ev hev he
   have hf' := hf
   unfold Never.freeNum at hf'
   simp only [Bool.and_eq_true, List.all_eq_true, bne_iff_ne, ne_eq] at hf'
   obtain ⟨⟨⟨hrules, hdefs⟩, -⟩, htp⟩ := hf'
   obtain ⟨hdefs', hsecs, -⟩ := liftProgram_some hp
-  have hdp : ∀ d ∈ (readback S l prog kinds ws tpv).prog.defs, d.1 ≠ p := by
+  have hdp : ∀ d ∈ (defsOf (readback S l prog kinds ws tpv).prog), d.1 ≠ p := by
     intro d hd e
     have hn := mem_defs_name hd
     rcases defs_back S table hok hA hp hk d hd with ⟨d₀, hd₀, d', hl, h2⟩ | ⟨t, ht, h2⟩
@@ -93,7 +96,7 @@ theorem never_os {Cau Sup : Set U32} {ρ : Paper.Trace S.voc.toSignature} (hρ :
       exact (free_kind table hk hf _ hka).2 _ _ rfl
   rcases os_event_src (readback S l prog kinds ws tpv) Cau Sup hρ hall hdp hev he with hD | hH
   · obtain ⟨⟨Din, hDin, hDeq, -⟩, -⟩ := out_at (readback S l prog kinds ws tpv) Cau Sup hρ hall i
-    have hD' : (p, ev.args) ∈ (tpAt (readback S l prog kinds ws tpv) Cau Sup hρ hall i).1.D := hD
+    have hD' : (p, ev.2) ∈ (tpAt (readback S l prog kinds ws tpv) Cau Sup hρ hall i).1.D := hD
     rw [hDeq] at hD'
     rcases (Set.mem_union _ _ _).1 hD' with h0 | hfx
     · obtain ⟨ev0, h0, hr⟩ := (Set.mem_image _ _ _).1 h0
@@ -101,7 +104,7 @@ theorem never_os {Cau Sup : Set U32} {ρ : Paper.Trace S.voc.toSignature} (hρ :
       have : ev0.e = p := congrArg Prod.fst hr
       exact hin m ev0 hm this
     · rcases (Set.mem_union _ _ _).1 hfx with hfx | hfx
-      · have hfx' : ev.args ∈ (match kinds[p.val]? with
+      · have hfx' : ev.2 ∈ (match kinds[p.val]? with
             | some (.Check f) => S.test f
             | _ => ∅) := hfx
         rw [hpk] at hfx'
@@ -109,15 +112,15 @@ theorem never_os {Cau Sup : Set U32} {ρ : Paper.Trace S.voc.toSignature} (hρ :
         · rename_i f hkf
           exact (free_kind table hk hf _ hkf).1 f rfl
         · exact hfx'
-      · have hn : l.builtins.2.2 = true ∧ l.names[p.val]? = some "_tp" ∧ ev.args = [tpv _] := hfx
+      · have hn : l.builtins.2.2 = true ∧ l.names[p.val]? = some "_tp" ∧ ev.2 = [tpv _] := hfx
         rw [hpk] at hn
         exact htp hn.2.1
-  · have hH' : ∃ s ∈ (readback S l prog kinds ws tpv).prog.sections, ∃ ℓ α ts dl nx c,
-        Paper.Item.rule ℓ α p ts dl nx c ∈ s.2 := hH
-    obtain ⟨s', hs', ℓ, α, ts, dl, nx, c, hit⟩ := hH'
+  · have hH' : ∃ s ∈ (Draft.sections (readback S l prog kinds ws tpv).prog.items none), ∃ ℓ α ts dl nx c vf,
+        Draft.Item.rule ℓ α p ts dl nx c vf ∈ s.2 := hH
+    obtain ⟨s', hs', ℓ, α, ts, dl, nx, c, vf, hit⟩ := hH'
     obtain ⟨s, hs, -, hits⟩ := sections_back S table hok hA hp hk s' hs'
     obtain ⟨r, hr, k', hrk⟩ := hits _ hit
-    simp only [ruleBack, Paper.Item.rule.injEq] at hrk
+    simp only [ruleBack, Draft.Item.rule.injEq] at hrk
     obtain ⟨s₀, hs₀, hls⟩ := forall₂_mem_right hsecs hs
     simp only [liftSection, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hls
@@ -140,13 +143,13 @@ theorem never_asked {M : EFNames V} {sf : Load.St} (hoksf : LoadProof.Ok sf) {of
     (hnum : (sf.numbers.find n).isSome ∨ n ∈ DO) {sg : Efc.Sig} {tnf : Efc.Enf.TNFormula}
     (hnever : Never.neverName sf l sg tnf n = true) {items : List EF.Item} {pc : List (List EF.RuleDef)}
     {kn : List String} (hst : EF.compileStages sg tnf = .ok (items, pc, kn)) (kept : List String)
-    (oE : S.voc.ℰ → Option (List Nat)) {Cau Sup : Set U32} {ρ : Paper.Trace S.voc.toSignature}
+    (oE : S.voc.ℰ → Option (List Nat)) {Cau Sup : Set U32} {ρ : Trace S.voc.toSignature}
     (hρ : ρ.length = ⊤)
-    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
-    (hσC : ∀ i, ∀ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e.val < sf.names.size)
+    (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ))
+    (hσC : ∀ i, ∀ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.1.val < sf.names.size)
     (hin : ∀ m, ∀ ev ∈ ρ.D m, ev.e ≠ M.rel n) :
     ∀ i, ∀ ev ∈ (extItems M kept (unord oE (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall)) items).D i,
-      ev.e ≠ M.rel n := by
+      ev.1 ≠ M.rel n := by
   intro i ev hev he
   have hnv := hnever
   unfold Never.neverName Never.neverNameAt at hnv
@@ -154,9 +157,9 @@ theorem never_asked {M : EFNames V} {sf : Load.St} (hoksf : LoadProof.Ok sf) {of
   simp only [Bool.and_eq_true, List.all_eq_true, bne_iff_ne, ne_eq] at hnv
   obtain ⟨⟨-, hitems⟩, hfree⟩ := hnv
   rcases extItems_src kept items _ hev with hu | ⟨a, ha, hea⟩
-  · obtain ⟨ev', hev', he', -⟩ := hu
-    rw [← he'] at he
-    have hlt := hσC i ev' hev'
+  · have hev' : (ev.1, ordFn (oE ev.1) ev.2) ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i := hu
+    have hlt := hσC i _ hev'
+    simp only at hlt
     have hsz : sf.names.size < 2 ^ 32 := lt_of_le_of_lt (hoff "") (hoffb "")
     revert hfree
     cases hkn : sf.numbers.find n with
@@ -171,7 +174,7 @@ theorem never_asked {M : EFNames V} {sf : Load.St} (hoksf : LoadProof.Ok sf) {of
       have hkl : k < sf.names.size := num_lt hoksf hkn
       have hpk : (M.rel n).val = k := by
         rw [hM]; simp only [mkNames, numOfF, hkn]; exact toU32_val (by omega)
-      exact never_os S table hok hA hp hk hρ hall hpk hfree hin i ev' hev' he
+      exact never_os S table hok hA hp hk hρ hall hpk hfree hin i _ hev' he
   · have hne : a.name ≠ n := hitems _ ha
     rw [hea] at he
     rw [hM] at he

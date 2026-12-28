@@ -7,10 +7,13 @@
 import Proof.Named.Tool.Run
 
 namespace EnfflashVerified
-open Paper Paper.Enforcer
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Draft.Enforcer
 
 /-- Algorithm 1 has one state at each place. -/
-theorem At.unique {Sig : Signature} {Cau Sup : Set Sig.ℰ} {E : Enforcer Sig Cau Sup} {ρ : Trace Sig} {c t : ℕ}
+theorem At.unique {Sig : Draft.Signature} {Cau Sup : Set Sig.ℰ} {E : Enforcer Sig Cau Sup} {ρ : Trace Sig} {c t : ℕ}
     {st st' : E.𝒮 × Trace Sig} (h : At E ρ c t st) (h' : At E ρ c t st') : st = st' := by
   rcases h with ⟨h0, h1⟩ | ⟨j, hj, -, h1⟩ <;> rcases h' with ⟨h0', h1'⟩ | ⟨j', hj', -, h1'⟩
   · rw [h1, h1']
@@ -204,7 +207,7 @@ theorem Twin.turn {d d' e e' : Tool V} (h : Twin d d') {xs σ t₀ τ xs' σ' t�
     exact sameOutputs_snoc h.outs (h5.same h5')
 
 variable (hstart : Ret (start H c log) (Started l G ds tp ts otp)) (hstart' : Ret (start H c log') (Started l G ds tp ts otp))
-  (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (some (xs, k), σ))
+  (hrun : ∀ k, ∃ xs σ, runA (algo M E sg l X Cau Sup inp) (logTrace M E sg inp hinp) k = some (some (xs, k), σ))
 include hstart hstart' hrun
 
 /-- **Two runs of the tool, with or without `--label` and stopped at different places, do the same as long as both run.** -/

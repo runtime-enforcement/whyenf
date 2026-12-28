@@ -4,7 +4,7 @@ import Proof.New.Sharpen
 
 attribute [-instance] Efc.instVarLikeString in
 deriving instance ReflBEq, LawfulBEq for EnfflashVerified.Const
-deriving instance ReflBEq, LawfulBEq for EnfflashVerified.Interval
+deriving instance ReflBEq, LawfulBEq for Draft.Interval
 
 namespace Efc.Pol
 open EnfflashVerified (MFOTL)
@@ -32,12 +32,81 @@ theorem sames_refl : ∀ ts, Term.sames ts ts = true
 end
 instance : ReflBEq PTerm := ⟨fun {t} => same_refl t⟩
 instance : LawfulBEq PTerm := ⟨fun {t u} h => same_eq t u h⟩
-attribute [-instance] Efc.instVarLikeString in
-deriving instance ReflBEq, LawfulBEq for MFOTL
+
+theorem sameF_eq : ∀ {φ φ' : MFOTL}, sameF φ φ' = true → φ = φ' := by
+  intro φ φ'
+  fun_induction sameF φ φ' with
+  | case1 => exact fun _ => rfl
+  | case2 e ts e' ts' =>
+    intro h
+    obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.1 h
+    obtain rfl := eq_of_beq (α := String) h1; obtain rfl := eq_of_beq (α := List PTerm) h2; rfl
+  | case3 φ φ' ih => exact fun h => congrArg _ (ih h)
+  | case4 φ ψ φ' ψ' ih1 ih2 =>
+    intro h
+    obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.1 h
+    obtain rfl := ih1 h1; obtain rfl := ih2 h2; rfl
+  | case5 x φ x' φ' ih =>
+    intro h
+    obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.1 h
+    obtain rfl := eq_of_beq (α := String) h1; obtain rfl := ih h2; rfl
+  | case6 I φ I' φ' ih | case7 I φ I' φ' ih =>
+    intro h
+    obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.1 h
+    obtain rfl := eq_of_beq h1; obtain rfl := ih h2; rfl
+  | case8 I φ ψ I' φ' ψ' ih1 ih2 | case9 I φ ψ I' φ' ψ' ih1 ih2 =>
+    intro h
+    obtain ⟨h1, h⟩ := Bool.and_eq_true_iff.1 h
+    obtain ⟨h2, h3⟩ := Bool.and_eq_true_iff.1 h
+    obtain rfl := eq_of_beq h1; obtain rfl := ih1 h2; obtain rfl := ih2 h3; rfl
+  | case10 e xs φ ψ e' xs' φ' ψ' ih1 ih2 =>
+    intro h
+    obtain ⟨h1, h⟩ := Bool.and_eq_true_iff.1 h
+    obtain ⟨h2, h⟩ := Bool.and_eq_true_iff.1 h
+    obtain ⟨h3, h4⟩ := Bool.and_eq_true_iff.1 h
+    obtain rfl := eq_of_beq (α := String) h1; obtain rfl := eq_of_beq (α := List String) h2
+    obtain rfl := ih1 h3; obtain rfl := ih2 h4; rfl
+  | case11 ys ω ts gs φ ys' ω' ts' gs' φ' ih =>
+    intro h
+    obtain ⟨h1, h⟩ := Bool.and_eq_true_iff.1 h
+    obtain ⟨h2, h⟩ := Bool.and_eq_true_iff.1 h
+    obtain ⟨h3, h⟩ := Bool.and_eq_true_iff.1 h
+    obtain ⟨h4, h5⟩ := Bool.and_eq_true_iff.1 h
+    obtain rfl := eq_of_beq (α := List String) h1; obtain rfl := eq_of_beq (α := String) h2
+    obtain rfl := eq_of_beq (α := List PTerm) h3; obtain rfl := eq_of_beq (α := List String) h4; obtain rfl := ih h5; rfl
+  | case12 t c t' c' =>
+    intro h
+    obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.1 h
+    obtain rfl := eq_of_beq (α := PTerm) h1; obtain rfl := eq_of_beq (α := EnfflashVerified.Const) h2; rfl
+  | case13 h φ h' φ' ih =>
+    intro g
+    obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.1 g
+    obtain rfl := eq_of_beq h1; obtain rfl := ih h2; rfl
+  | case14 => intro h; cases h
+
+theorem and_true {a b : Bool} (ha : a = true) (hb : b = true) : (a && b) = true := by rw [ha, hb]; rfl
+
+theorem sameF_refl : ∀ φ : MFOTL, sameF φ φ = true
+  | .top => rfl
+  | .pred e ts => and_true (beq_self_eq_true (α := String) e) (beq_self_eq_true (α := List PTerm) ts)
+  | .neg φ => sameF_refl φ
+  | .and φ ψ => and_true (sameF_refl φ) (sameF_refl ψ)
+  | .ex x φ => and_true (beq_self_eq_true (α := String) x) (sameF_refl φ)
+  | .next I φ | .prev I φ => and_true (beq_self_eq_true I) (sameF_refl φ)
+  | .since I φ ψ | .«until» I φ ψ => and_true (beq_self_eq_true I) (and_true (sameF_refl φ) (sameF_refl ψ))
+  | .letin e xs φ ψ => and_true (beq_self_eq_true (α := String) e) (and_true (beq_self_eq_true (α := List String) xs)
+      (and_true (sameF_refl φ) (sameF_refl ψ)))
+  | .agg ys ω ts gs φ => and_true (beq_self_eq_true (α := List String) ys) (and_true (beq_self_eq_true (α := String) ω)
+      (and_true (beq_self_eq_true (α := List PTerm) ts) (and_true (beq_self_eq_true (α := List String) gs) (sameF_refl φ))))
+  | .eq t c => and_true (beq_self_eq_true (α := PTerm) t) (beq_self_eq_true (α := EnfflashVerified.Const) c)
+  | .note h φ => and_true (beq_self_eq_true h) (sameF_refl φ)
+
+instance : ReflBEq MFOTL := ⟨fun {φ} => sameF_refl φ⟩
+instance : LawfulBEq MFOTL := ⟨fun {_ _} h => sameF_eq h⟩
 end Efc.Pol
 
 namespace EnfflashVerified.Sharpen
-open MFOTL Aeneas Aeneas.Std
+open Draft.Formula Aeneas Aeneas.Std
 open Efc.Pol (Pos Part Sc go okName names fvL)
 
 /-! ## Names -/
@@ -52,7 +121,7 @@ theorem Sharp.noteL {h φ φ'} (s : Sharp M T Γ c lo φ φ') : Sharp M T Γ c l
   s.means (fun _ _ _ => Iff.rfl) fun _ _ _ => Iff.rfl
 theorem Sharp.noteR {h φ φ'} (s : Sharp M T Γ c lo φ φ') : Sharp M T Γ c lo φ (note h φ') :=
   s.means (fun _ _ _ => Iff.rfl) fun _ _ _ => Iff.rfl
-theorem Sharp.not2 {φ φ' : MFOTL} (s : Sharp M T Γ c lo φ (MFOTL.neg (MFOTL.neg φ'))) : Sharp M T Γ c lo φ φ' :=
+theorem Sharp.not2 {φ φ' : MFOTL} (s : Sharp M T Γ c lo φ (Draft.Formula.neg (Draft.Formula.neg φ'))) : Sharp M T Γ c lo φ φ' :=
   s.means (fun _ _ _ => Iff.rfl) fun _ _ _ => not_not
 theorem Sharp.tt {φ} : Sharp M T Γ c false φ Efc.Pol.tt := .any (.noteR .upper)
 theorem Sharp.ff {φ} : Sharp M T Γ c true φ Efc.Pol.ff := .any (.noteR .bot)
@@ -179,12 +248,12 @@ theorem uses_same {Γ : Sc} {φ} (h : Γ.same φ = true) : Uses ((scope Γ).plai
   exact h q hq
 
 mutual
-theorem eval_fv {M : Meaning} {v v' : String → Value} : ∀ t : Term, (∀ x ∈ Efc.Pol.Term.varsL t, v x = v' x) → t.eval M v = t.eval M v'
-  | .var x, h => by simp only [Term.eval]; exact h x (by simp [Efc.Pol.Term.varsL])
-  | .const _, _ => by simp only [Term.eval]
-  | .app f ts, h => by simp only [Term.eval]; rw [evals_fv ts h]
+theorem eval_fv {M : Meaning} {v v' : String → Value} : ∀ t : Term, (∀ x ∈ Efc.Pol.Term.varsL t, v x = v' x) → t.value M v = t.value M v'
+  | .var x, h => by simp only [ops]; exact h x (by simp [Efc.Pol.Term.varsL])
+  | .const _, _ => by simp only [ops]
+  | .app f ts, h => by simp only [ops]; rw [evals_fv ts h]
 theorem evals_fv {M : Meaning} {v v' : String → Value} : ∀ ts : List Term, (∀ x ∈ Efc.Pol.Term.varsLs ts, v x = v' x) →
-    ts.map (Term.eval M v) = ts.map (Term.eval M v')
+    ts.map (Draft.Term.value M v) = ts.map (Draft.Term.value M v')
   | [], _ => rfl
   | t :: ts, h => by
       rw [List.map_cons, List.map_cons, eval_fv t fun x hx => h x (by simp [Efc.Pol.Term.varsLs, hx]),
@@ -192,31 +261,31 @@ theorem evals_fv {M : Meaning} {v v' : String → Value} : ∀ ts : List Term, (
 end
 
 mutual
-theorem mem_varsL {x} : ∀ {t : Term}, x ∈ Efc.Pol.Term.varsL t ↔ x ∈ t.vars
-  | .var y => by simp [Efc.Pol.Term.varsL, Term.vars]
-  | .const _ => by simp [Efc.Pol.Term.varsL, Term.vars]
-  | .app f ts => by simp [Efc.Pol.Term.varsL, Term.vars, mem_varsLs (ts := ts)]
-theorem mem_varsLs {x} : ∀ {ts : List Term}, x ∈ Efc.Pol.Term.varsLs ts ↔ ∃ t ∈ ts, x ∈ t.vars
+theorem mem_varsL {x} : ∀ {t : Term}, x ∈ Efc.Pol.Term.varsL t ↔ x ∈ t.frees
+  | .var y => by simp [Efc.Pol.Term.varsL, ops]
+  | .const _ => by simp [Efc.Pol.Term.varsL, ops]
+  | .app f ts => by simp [Efc.Pol.Term.varsL, ops, mem_varsLs (ts := ts)]
+theorem mem_varsLs {x} : ∀ {ts : List Term}, x ∈ Efc.Pol.Term.varsLs ts ↔ ∃ t ∈ ts, x ∈ t.frees
   | [] => by simp [Efc.Pol.Term.varsLs]
   | t :: ts => by simp [Efc.Pol.Term.varsLs, mem_varsL (t := t), mem_varsLs (ts := ts)]
 end
 
-theorem mem_fvL {x} : ∀ {φ : MFOTL}, x ∈ fvL φ ↔ x ∈ φ.fv
-  | top => by simp [fvL, fv]
-  | pred _ ts => by simp [fvL, fv, mem_varsLs]
-  | eq t _ => by simp [fvL, fv, mem_varsL]
-  | neg φ | next _ φ | prev _ φ | note _ φ => by simp only [fvL, fv, mem_fvL (φ := φ)]
+theorem mem_fvL {x} : ∀ {φ : MFOTL}, x ∈ fvL φ ↔ x ∈ φ.frees
+  | top => by simp [fvL, ops]
+  | pred _ ts => by simp [fvL, ops, mem_varsLs]
+  | eq t _ => by simp [fvL, ops, mem_varsL]
+  | neg φ | next _ φ | prev _ φ | note _ φ => by simp only [fvL, ops, mem_fvL (φ := φ)]
   | .and φ ψ | since _ φ ψ | «until» _ φ ψ => by
-      simp only [fvL, fv, List.mem_append, Set.mem_union, mem_fvL (φ := φ), mem_fvL (φ := ψ)]
-  | ex y φ => by simp [fvL, fv, mem_fvL (φ := φ)]
-  | letin _ _ _ ψ => by simp only [fvL, fv, mem_fvL (φ := ψ)]
-  | agg ys _ _ gs _ => by simp [fvL, fv]
+      simp only [fvL, ops, List.mem_append, Set.mem_union, mem_fvL (φ := φ), mem_fvL (φ := ψ)]
+  | ex y φ => by simp [fvL, ops, mem_fvL (φ := φ)]
+  | letin _ _ _ ψ => by simp only [fvL, ops, mem_fvL (φ := ψ)]
+  | agg ys _ _ gs _ => by simp [fvL, ops]
 
 /-- Only the variables of `fvL` matter. -/
 theorem sat_fvL {M : Meaning} : ∀ {φ : MFOTL}, Efc.Pol.aggOk φ = true → ∀ {σ v v' j}, (∀ x ∈ fvL φ, v x = v' x) →
-    φ.sat M σ v j → φ.sat M σ v' j
+    φ.On M σ v j → φ.On M σ v' j
   | top, _, _, _, _, _, _, _ => trivial
-  | pred _ ts, _, _, v, v', _, h, ⟨ev, h1, h2, h3⟩ => ⟨ev, h1, h2, h3.trans (evals_fv ts h)⟩
+  | pred e ts, _, σ, _, _, j, h, h1 => (congrArg (fun a => (e, a) ∈ σ.D j) (evals_fv ts h)).mp h1
   | eq t _, _, _, _, _, _, h, h1 => (eval_fv t h).symm.trans h1
   | neg φ, ho, _, _, _, _, h, h1 => fun h2 => h1 (sat_fvL (φ := φ) ho (fun x hx => (h x hx).symm) h2)
   | note _ φ, ho, _, _, _, _, h, h1 => sat_fvL (φ := φ) ho h h1
@@ -226,7 +295,7 @@ theorem sat_fvL {M : Meaning} : ∀ {φ : MFOTL}, Efc.Pol.aggOk φ = true → �
   | ex y φ, ho, _, _, _, _, h, ⟨d, h1⟩ => ⟨d, sat_fvL (φ := φ) ho (fun x hx => by
       by_cases hy : x = y
       · subst hy; simp
-      · simp only [Function.update_of_ne hy]; exact h x (by simp [fvL, hx, hy])) h1⟩
+      · exact (Function.update_of_ne hy _ _).trans ((h x (by simp [fvL, hx, hy])).trans (Function.update_of_ne hy _ _).symm)) h1⟩
   | next _ φ, ho, _, _, _, _, h, ⟨h1, h2⟩ => ⟨sat_fvL (φ := φ) ho h h1, h2⟩
   | prev _ φ, ho, _, _, _, _, h, ⟨h0, h1, h2⟩ => ⟨h0, sat_fvL (φ := φ) ho h h1, h2⟩
   | since _ φ ψ, ho, _, _, _, _, h, ⟨k, h1, h2, h3, h4⟩ => by
@@ -244,31 +313,31 @@ theorem sat_fvL {M : Meaning} : ∀ {φ : MFOTL}, Efc.Pol.aggOk φ = true → �
       classical
       simp only [Efc.Pol.aggOk, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at ho
       simp only [fvL, List.mem_append] at h
-      let G := fun u : String → Value => {w | φ.sat M σ w j ∧ (∀ x ∈ gs, w x = u x) ∧ ∀ x ∉ φ.fv, w x = u x}
-      let r := fun (u w : String → Value) (x : String) => if x ∈ φ.fv then w x else u x
+      let G := fun u : String → Value => {w | φ.On M σ w j ∧ (∀ x ∈ gs, w x = u x) ∧ ∀ x ∉ φ.frees, w x = u x}
+      let r := fun (u w : String → Value) (x : String) => if x ∈ φ.frees then w x else u x
       have hr : ∀ u u', (∀ x ∈ gs, u x = u' x) → ∀ w ∈ G u, r u' w ∈ G u' := fun u u' hu w ⟨a, b, c⟩ =>
         ⟨sat_fvL ho.2 (fun x hx => by simp [r, mem_fvL.1 hx]) a,
-          fun x hx => by by_cases hf : x ∈ φ.fv <;> simp [r, hf, b x hx, hu x hx], fun x hx => by simp [r, hx]⟩
+          fun x hx => by by_cases hf : x ∈ φ.frees <;> simp [r, hf, b x hx, hu x hx], fun x hx => by simp [r, hx]⟩
       have hb : ∀ u u', ∀ w ∈ G u, r u (r u' w) = w := fun u u' w ⟨a, b, c⟩ => by
-        funext x; by_cases hf : x ∈ φ.fv
+        funext x; by_cases hf : x ∈ φ.frees
         · simp [r, hf]
         · simp [r, hf, c x hf]
       have hg : ∀ x ∈ gs, v x = v' x := fun x hx => h x (.inl hx)
       have hG : G v' = r v' '' G v := Set.ext fun w => ⟨fun hw => ⟨r v w, hr v' v (fun x hx => (hg x hx).symm) w hw, hb v' v w hw⟩,
         fun ⟨u, hu, e⟩ => e ▸ hr v v' hg u hu⟩
-      obtain ⟨⟨w, hw⟩, fin, h2⟩ : (G v).Nonempty ∧ ∃ fin : (G v).Finite,
-        ys.map v ∈ M.agg (str op) ys.length (fin.toFinset.val.map fun v' => ts.map (Term.eval M v')) := h1
+      obtain ⟨g1, g2, ⟨w, hw⟩, fin, h2⟩ := on_agg.1 h1
+      change (G v).Finite at fin
       have fin' : (G v').Finite := hG ▸ fin.image _
-      refine (⟨⟨_, hr v v' hg w hw⟩, fin', ?_⟩ : (G v').Nonempty ∧ ∃ fin : (G v').Finite,
-        ys.map v' ∈ M.agg (str op) ys.length (fin.toFinset.val.map fun v' => ts.map (Term.eval M v')))
+      refine on_agg.2 ⟨g1, g2, ⟨_, hr v v' hg w hw⟩, fin', ?_⟩
+      show ys.map v' ∈ M.agg (str op) ys.length ((Set.Finite.toFinset (s := G v') fin').val.map fun v' => ts.map (Draft.Term.value M v'))
       have h3 : fin'.toFinset = fin.toFinset.image (r v') := by ext w; simp [hG]
       have h4 : Set.InjOn (r v') fin.toFinset := fun a ha b hb' e => by
         have := congrArg (r v) e
         rwa [hb v v' a (by simpa using ha), hb v v' b (by simpa using hb')] at this
       rw [h3, Finset.image_val_of_injOn h4, Multiset.map_map, ← List.map_inj_left.2 fun x hx => h x (.inr hx)]
-      convert h2 using 3
-      refine evals_fv ts fun x hx => ?_
-      simp [r, mem_fvL.1 (ho.1 x hx)]
+      have hc : (fun w => ts.map (Draft.Term.value M w)) ∘ r v' = fun w => ts.map (Draft.Term.value M w) :=
+        funext fun w => evals_fv ts fun x hx => by simp [r, mem_fvL.1 (ho.1 x hx)]
+      rw [hc]; exact h2
 
 theorem local_of {M : Meaning} {xs φ} (h : (fvL φ).all xs.contains = true) (ho : Efc.Pol.aggOk φ = true) : Local M xs φ :=
   fun σ v v' j hv => by
@@ -298,7 +367,7 @@ theorem versions_of {h : String} {xs : List String} {f : Pos × Bool × String �
         rcases List.mem_cons.1 hw with rfl | hw
         exacts [h1, h5 w hw]
 
-theorem scope_add {Γ : Sc} {r can} {vs : List Version} (hr : okName r = true) (hv : ∀ w ∈ vs, okName w.nm = true) :
+theorem scope_add {Γ : Sc} {r can} {vs : List Version} :
     scope ⟨Γ.plain, (vs.map fun w => (w.pos, w.lo, w.nm)).map (fun (c, lo, n) => (r, c, lo, n)) ++ Γ.lets.filter (·.1 != r),
       Γ.free.filter fun q => q != r && !((vs.map fun w => (w.pos, w.lo, w.nm)).map (·.2.2)).contains q, can⟩ = (scope Γ).add r vs := by
   unfold scope Scope.add
@@ -314,19 +383,18 @@ theorem scope_add {Γ : Sc} {r can} {vs : List Version} (hr : okName r = true) (
       exact ⟨fun h => h.elim (fun ⟨_, _, h, _⟩ => absurd h.symm hq) id, .inr⟩
   · ext q
     simp only [List.map_map, List.mem_filter, Bool.and_eq_true, bne_iff_ne, Bool.not_eq_true', Set.mem_setOf_eq]
-    refine and_congr_right fun _ => and_congr ⟨fun h => str_ne hr h, fun h e => h (e ▸ rfl)⟩ ?_
+    refine and_congr_right fun _ => and_congr Iff.rfl ?_
     rw [← Bool.not_eq_true, List.contains_iff_mem]
     simp only [List.mem_map, Function.comp, not_exists, not_and]
-    exact ⟨fun h w hw => str_ne (hv w hw) fun e => h w hw e.symm, fun h w hw e => h w hw (e ▸ rfl)⟩
+    exact ⟨fun h w hw e => h w hw e.symm, fun h w hw e => h w hw e.symm⟩
 
-theorem scope_keep {Γ : Sc} {r can} (hr : okName r = true) :
+theorem scope_keep {Γ : Sc} {r can} :
     scope { Γ with plain := r :: Γ.plain, free := Γ.free.filter (· != r), can := can } = (scope Γ).keep r := by
   unfold scope Scope.keep
   congr 1
   · ext q; simp
   · ext q
     simp only [List.mem_filter, bne_iff_ne, Set.mem_setOf_eq]
-    exact and_congr_right fun _ => ⟨fun h => str_ne hr h, fun h e => h (e ▸ rfl)⟩
 
 theorem uses_wrap {P : Set String} {ψ : MFOTL} {I h} (hu : Uses P ψ) :
     Uses P (note h («until» I top ψ)) ∧ Uses P (note h (next I ψ)) ∧ Uses P (note h (neg («until» I top (neg ψ)))) := by
@@ -507,7 +575,7 @@ theorem go_sharp {M : Meaning} {T nm} (φ : MFOTL) {Γ : Sc} {c lo φ'} (hok : �
           rw [List.contains_iff_mem] at hr
           obtain ⟨ψ', h1, rfl⟩ := Option.map_eq_some_iff.1 h
           have := go_sharp (M := M) ψ (fun q hq => hok q (List.mem_filter.1 hq).1) h1
-          rw [scope_keep (hok r hr)] at this
+          rw [scope_keep] at this
           exact .noteL (.noteR (.letSame hr (uses_same hc.2) this))
         · cases h
       · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
@@ -522,7 +590,7 @@ theorem go_sharp {M : Meaning} {T nm} (φ : MFOTL) {Γ : Sc} {c lo φ'} (hok : �
           rw [← hW] at h1 hf hd
           have hnm : ∀ w ∈ vs, w.nm ∈ Γ.free := fun w hw => hf _ (by simp only [List.map_map]; exact List.mem_map_of_mem (f := fun w : Version => w.nm) hw)
           have h4 := go_sharp (M := M) ψ (fun q hq => hok q (List.mem_filter.1 hq).1) h1
-          rw [scope_add (hok r hr) fun w hw => hok _ (hnm w hw)] at h4
+          rw [scope_add] at h4
           rw [hb]
           have hw : ∀ w ∈ vs, (w.pos = .late false → (fvL w.body).all xs.contains = true ∧ Efc.Pol.aggOk w.body = true) ∧
               (∀ q ∈ names w.body, ∀ w' ∈ vs, q ≠ w'.nm) ∧ Sharp M T (scope Γ) w.pos w.lo φ w.body := fun w hw => by
@@ -557,11 +625,11 @@ theorem go_sharp {M : Meaning} {T nm} (φ : MFOTL) {Γ : Sc} {c lo φ'} (hok : �
             simp only [Prod.mk.injEq] at h6
             simp only [h6.1, h, bne_self_eq_false, Bool.or_false, Bool.and_eq_true] at h7
             exact h7
-          refine .noteL (.letin vs hr (fun w h => ⟨hnm w h, fun q hq w' h' => str_ne (hok _ (hnm w' h')) ((hw w h).2.1 q hq w' h')⟩) ?_
+          refine .noteL (.letin vs hr (fun w h => ⟨hnm w h, (hw w h).2.1⟩) ?_
             (fun w h hp => ⟨local_of (hloc w h hp).1 (hloc w h hp).2, local_of ((hw w h).1 hp).1 ((hw w h).1 hp).2⟩)
             (fun w h => (hw w h).2.2) h4)
           simp only [List.map_map] at hd
-          exact (List.pairwise_map.1 hd).imp_of_mem fun {a b} _ hb h => str_ne (hok _ (hnm b hb)) h
+          exact (List.pairwise_map.1 hd)
         · cases h3
     · exact rest h
 termination_by sizeOf φ

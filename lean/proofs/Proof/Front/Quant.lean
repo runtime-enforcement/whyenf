@@ -9,7 +9,8 @@ import Proof.Front.Equiv
 import Proof.FormMean
 
 namespace EnfflashVerified.Front
-open Paper Classical
+open Draft (Vocabulary Term Formula Str Interval)
+open Classical
 
 variable {Voc : Vocabulary}
 
@@ -60,42 +61,36 @@ theorem fv_qU : ∀ (qs : List (Bool × Voc.𝕍)) (φ : UFormula Voc), (qU qs �
     · rintro ⟨⟨h1, h2⟩, h3⟩; exact ⟨h1, fun ⟨b', h⟩ => h.elim (fun h => h3 h.2) (fun h => h2 ⟨b', h⟩)⟩
     · rintro ⟨h1, h2⟩; exact ⟨⟨h1, fun ⟨b', h⟩ => h2 ⟨b', .inr h⟩⟩, fun h => h2 ⟨b, .inl ⟨rfl, h⟩⟩⟩
 
-/-- `w` is `v` but on `B`, where it has values. -/
-def Var (B : List Voc.𝕍) (v w : Val Voc) : Prop := (∀ y, y ∉ B → w y = v y) ∧ ∀ y ∈ B, (w y).isSome
+/-- `w` is `v` but on `B`. -/
+def Var (B : List Voc.𝕍) (v w : Voc.𝕍 → Voc.𝔻) : Prop := ∀ y, y ∉ B → w y = v y
 
 /-- `∃B. φ`. -/
 def exB (B : List Voc.𝕍) (φ : UFormula Voc) : UFormula Voc := qU (B.map (false, ·)) φ
 
 theorem exB_cons (x : Voc.𝕍) (B : List Voc.𝕍) (φ : UFormula Voc) : exB (x :: B) φ = .ex x (exB B φ) := rfl
 
-theorem exB_sat : ∀ (B : List Voc.𝕍) (φ : UFormula Voc) (σ : Str Voc.toSignature) (v : Val Voc) (i : ℕ),
+theorem exB_sat : ∀ (B : List Voc.𝕍) (φ : UFormula Voc) (σ : Str Voc) (v : Voc.𝕍 → Voc.𝔻) (i : ℕ),
     (exB B φ).sat σ v i ↔ ∃ w, Var B v w ∧ φ.sat σ w i
   | [], φ, σ, v, i => by
     constructor
-    · intro h; exact ⟨v, ⟨fun _ _ => rfl, fun _ h => by cases h⟩, h⟩
-    · rintro ⟨w, ⟨h1, -⟩, h⟩
+    · intro h; exact ⟨v, fun _ _ => rfl, h⟩
+    · rintro ⟨w, h1, h⟩
       have : w = v := funext fun y => h1 y (by simp)
       subst this; exact h
   | x :: B, φ, σ, v, i => by
     rw [exB_cons]
-    simp only [UFormula.sat, exB_sat B φ σ _ i]
+    simp only [Formula.sat, exB_sat B φ σ _ i]
     constructor
-    · rintro ⟨d, w, ⟨h1, h2⟩, h⟩
-      refine ⟨w, ⟨fun y hy => ?_, fun y hy => ?_⟩, h⟩
-      · have hyx : y ≠ x := fun e => hy (e ▸ List.mem_cons_self)
-        rw [h1 y (fun h => hy (List.mem_cons_of_mem _ h))]
-        simp [Val.upd, Function.update_of_ne hyx]
-      · rcases List.mem_cons.1 hy with rfl | hy
-        · by_cases hB : y ∈ B
-          · exact h2 y hB
-          · rw [h1 y hB]; simp [Val.upd]
-        · exact h2 y hy
-    · rintro ⟨w, ⟨h1, h2⟩, h⟩
-      obtain ⟨d, hd⟩ := Option.isSome_iff_exists.1 (h2 x List.mem_cons_self)
-      refine ⟨d, w, ⟨fun y hy => ?_, fun y hy => h2 y (List.mem_cons_of_mem _ hy)⟩, h⟩
+    · rintro ⟨d, w, h1, h⟩
+      refine ⟨w, fun y hy => ?_, h⟩
+      have hyx : y ≠ x := fun e => hy (e ▸ List.mem_cons_self)
+      rw [h1 y (fun h => hy (List.mem_cons_of_mem _ h))]
+      simp [Function.update_of_ne hyx]
+    · rintro ⟨w, h1, h⟩
+      refine ⟨w x, w, fun y hy => ?_, h⟩
       by_cases hyx : y = x
-      · subst hyx; simp [Val.upd, hd]
-      · rw [h1 y (by simp [hyx, hy])]; simp [Val.upd, Function.update_of_ne hyx]
+      · subst hyx; simp
+      · rw [h1 y (by simp [hyx, hy])]; simp [Function.update_of_ne hyx]
 
 theorem fv_exB (B : List Voc.𝕍) (φ : UFormula Voc) : (exB B φ).fv = φ.fv \ {x | x ∈ B} := by
   rw [exB, fv_qU]; ext y; simp
@@ -112,21 +107,21 @@ def disjU : List (UFormula Voc) → UFormula Voc
   | [φ] => φ
   | φ :: ψ :: φs => .neg (.and (.neg φ) (.neg (disjU (ψ :: φs))))
 
-theorem conjU_sat : ∀ (φs : List (UFormula Voc)) (σ : Str Voc.toSignature) (v : Val Voc) (i : ℕ),
+theorem conjU_sat : ∀ (φs : List (UFormula Voc)) (σ : Str Voc) (v : Voc.𝕍 → Voc.𝔻) (i : ℕ),
     (conjU φs).sat σ v i ↔ ∀ φ ∈ φs, φ.sat σ v i
-  | [], _, _, _ => by simp [conjU, UFormula.sat]
+  | [], _, _, _ => by simp [conjU, Formula.sat]
   | [φ], _, _, _ => by simp [conjU]
   | φ :: ψ :: φs, σ, v, i => by
-    simp only [conjU, UFormula.sat]
+    simp only [conjU, Formula.sat]
     rw [conjU_sat (ψ :: φs)]
     simp
 
-theorem disjU_sat : ∀ (φs : List (UFormula Voc)) (σ : Str Voc.toSignature) (v : Val Voc) (i : ℕ),
+theorem disjU_sat : ∀ (φs : List (UFormula Voc)) (σ : Str Voc) (v : Voc.𝕍 → Voc.𝔻) (i : ℕ),
     (disjU φs).sat σ v i ↔ ∃ φ ∈ φs, φ.sat σ v i
-  | [], _, _, _ => by simp [disjU, UFormula.sat]
+  | [], _, _, _ => by simp [disjU, Formula.sat]
   | [φ], _, _, _ => by simp [disjU]
   | φ :: ψ :: φs, σ, v, i => by
-    simp only [disjU, UFormula.sat]
+    simp only [disjU, Formula.sat]
     rw [disjU_sat (ψ :: φs)]
     simp only [List.mem_cons, exists_eq_or_imp]
     constructor
@@ -136,17 +131,17 @@ theorem disjU_sat : ∀ (φs : List (UFormula Voc)) (σ : Str Voc.toSignature) (
       · exact h2 h
 
 theorem fv_conjU : ∀ (φs : List (UFormula Voc)), (conjU φs).fv = {y | ∃ φ ∈ φs, y ∈ φ.fv}
-  | [] => by simp [conjU, UFormula.fv]
+  | [] => by simp [conjU, Formula.fv]
   | [φ] => by simp [conjU]
   | φ :: ψ :: φs => by
-    simp only [conjU, UFormula.fv, fv_conjU (ψ :: φs)]
+    simp only [conjU, Formula.fv, fv_conjU (ψ :: φs)]
     ext y; simp
 
 theorem fv_disjU : ∀ (φs : List (UFormula Voc)), (disjU φs).fv = {y | ∃ φ ∈ φs, y ∈ φ.fv}
-  | [] => by simp [disjU, UFormula.fv]
+  | [] => by simp [disjU, Formula.fv]
   | [φ] => by simp [disjU]
   | φ :: ψ :: φs => by
-    simp only [disjU, UFormula.fv, fv_disjU (ψ :: φs)]
+    simp only [disjU, Formula.fv, fv_disjU (ψ :: φs)]
     ext y; simp
 
 section minis
@@ -172,13 +167,12 @@ theorem minis_fv : (exB B (conjU (ps.map (·.2)))).fv = (exB B2 (conjU (ps.map f
 
 include h1 h4 h5 in
 /-- From a model of the left side, one of the right side, conjunct by conjunct. -/
-theorem minis_left {σ : Str Voc.toSignature} {v w : Val Voc} {i : ℕ} (hw : Var B v w) :
+theorem minis_left {σ : Str Voc} {v w : Voc.𝕍 → Voc.𝔻} {i : ℕ} (hw : Var B v w) :
     ∃ w1, Var B2 v w1 ∧ ∀ p ∈ ps, p.2.sat σ w i → (exB p.1 p.2).sat σ w1 i := by
-  refine ⟨fun y => if y ∈ B2 then w y else v y, ⟨fun y hy => by simp [hy], fun y hy => by
-    simp only [hy, if_true]; exact hw.2 y (h4 y hy)⟩, fun p hp hs => ?_⟩
+  refine ⟨fun y => if y ∈ B2 then w y else v y, fun y hy => by simp [hy], fun p hp hs => ?_⟩
   rw [exB_sat]
   refine ⟨fun y => if y ∈ p.1 then w y else (if y ∈ B2 then w y else v y),
-    ⟨fun y hy => by simp [hy], fun y hy => by simp only [hy, if_true]; exact hw.2 y (h5 p hp y hy)⟩, ?_⟩
+    fun y hy => by simp [hy], ?_⟩
   refine (Mean.sat_congr p.2 σ _ _ i fun y hy => ?_).1 hs
   by_cases hp1 : y ∈ p.1
   · simp [hp1]
@@ -190,7 +184,7 @@ theorem minis_left {σ : Str Voc.toSignature} {v w : Val Voc} {i : ℕ} (hw : Va
       · rcases h1 p hp y hy hB with h | h
         · exact absurd h hb
         · exact absurd h hp1
-      · exact hw.1 y hB
+      · exact hw y hB
 
 include h1 h2 h4 h5 in
 theorem minis_conj [Nonempty Voc.𝔻] :
@@ -211,23 +205,14 @@ theorem minis_conj [Nonempty Voc.𝔻] :
     have hW : ∀ p ∈ ps, ∃ w2, Var p.1 w1 w2 ∧ p.2.sat σ w2 i := fun p hp =>
       (exB_sat p.1 p.2 σ w1 i).1 (hs _ (List.mem_map_of_mem (f := fun p => exB p.1 p.2) hp))
     let d0 : Voc.𝔻 := Classical.arbitrary _
-    let W : ∀ p, p ∈ ps → Val Voc := fun p hp => (hW p hp).choose
-    let w : Val Voc := fun y =>
+    let W : ∀ p, p ∈ ps → (Voc.𝕍 → Voc.𝔻) := fun p hp => (hW p hp).choose
+    let w : Voc.𝕍 → Voc.𝔻 := fun y =>
       if h : ∃ p ∈ ps, y ∈ p.1 then W h.choose h.choose_spec.1 y
-      else if y ∈ B ∧ y ∉ B2 then some d0 else w1 y
-    refine ⟨w, ⟨fun y hy => ?_, fun y hy => ?_⟩, ?_⟩
+      else if y ∈ B ∧ y ∉ B2 then d0 else w1 y
+    refine ⟨w, fun y hy => ?_, ?_⟩
     · have hn : ¬ ∃ p ∈ ps, y ∈ p.1 := fun ⟨p, hp, h⟩ => hy (h5 p hp y h)
       simp only [w, hn, dif_neg, not_false_eq_true, hy, false_and, if_false]
-      exact hw1.1 y (fun h => hy (h4 y h))
-    · simp only [w]
-      split
-      · rename_i h
-        exact (hW _ h.choose_spec.1).choose_spec.1.2 y h.choose_spec.2
-      · split
-        · rfl
-        · rename_i _ h'
-          have : y ∈ B2 := by by_contra hb; exact h' ⟨hy, hb⟩
-          exact hw1.2 y this
+      exact hw1 y (fun h => hy (h4 y h))
     · rw [conjU_sat]
       simp only [List.mem_map]
       rintro _ ⟨p, hp, rfl⟩
@@ -242,7 +227,7 @@ theorem minis_conj [Nonempty Voc.𝔻] :
         · exact absurd hy (h2 _ h.choose_spec.1 p hp hpe y h.choose_spec.2)
       · rename_i h
         have hp1 : y ∉ p.1 := fun hy1 => h ⟨p, hp, hy1⟩
-        rw [hs2.1.1 y hp1]
+        rw [hs2.1 y hp1]
         split
         · rename_i hb
           rcases h1 p hp y hy hb.1 with h' | h'
@@ -271,26 +256,18 @@ theorem minis_disj [Nonempty Voc.𝔻] :
     obtain ⟨_, ⟨p, hp, rfl⟩, hs⟩ := by simpa only [List.mem_map] using hs
     obtain ⟨w2, hw2, hs2⟩ := (exB_sat p.1 p.2 σ w1 i).1 hs
     let d0 : Voc.𝔻 := Classical.arbitrary _
-    let w : Val Voc := fun y => if y ∈ p.1 then w2 y else if y ∈ B ∧ y ∉ B2 then some d0 else w1 y
-    refine ⟨w, ⟨fun y hy => ?_, fun y hy => ?_⟩, ?_⟩
+    let w : Voc.𝕍 → Voc.𝔻 := fun y => if y ∈ p.1 then w2 y else if y ∈ B ∧ y ∉ B2 then d0 else w1 y
+    refine ⟨w, fun y hy => ?_, ?_⟩
     · have hp1 : y ∉ p.1 := fun h => hy (h5 p hp y h)
       simp only [w, hp1, if_false, hy, false_and]
-      exact hw1.1 y (fun h => hy (h4 y h))
-    · simp only [w]
-      split
-      · exact hw2.2 y ‹_›
-      · split
-        · rfl
-        · rename_i _ h'
-          have : y ∈ B2 := by by_contra hb; exact h' ⟨hy, hb⟩
-          exact hw1.2 y this
+      exact hw1 y (fun h => hy (h4 y h))
     · rw [disjU_sat]
       refine ⟨p.2, List.mem_map_of_mem hp, (Mean.sat_congr p.2 σ _ _ i fun y hy => ?_).2 hs2⟩
       simp only [w]
       split
       · rfl
       · rename_i hp1
-        rw [hw2.1 y hp1]
+        rw [hw2 y hp1]
         split
         · rename_i hb
           rcases h1 p hp y hy hb.1 with h' | h'
@@ -328,8 +305,8 @@ theorem disjU_congr : ∀ {φs ψs : List (UFormula Voc)}, List.Forall₂ Equiv 
 theorem neg_conjU (φs : List (UFormula Voc)) : Equiv (.neg (conjU φs)) (disjU (φs.map .neg)) := by
   refine ⟨?_, fun σ v i => ?_⟩
   · show (conjU φs).fv = _
-    rw [fv_conjU, fv_disjU]; ext y; simp [UFormula.fv]
-  · simp only [UFormula.sat, conjU_sat, disjU_sat, List.mem_map]
+    rw [fv_conjU, fv_disjU]; ext y; simp [Formula.fv]
+  · simp only [Formula.sat, conjU_sat, disjU_sat, List.mem_map]
     constructor
     · intro h; by_contra hc; exact h fun φ hφ => by_contra fun hn => hc ⟨_, ⟨φ, hφ, rfl⟩, hn⟩
     · rintro ⟨_, ⟨φ, hφ, rfl⟩, hn⟩ h; exact hn (h φ hφ)
@@ -337,8 +314,8 @@ theorem neg_conjU (φs : List (UFormula Voc)) : Equiv (.neg (conjU φs)) (disjU 
 theorem neg_disjU (φs : List (UFormula Voc)) : Equiv (.neg (disjU φs)) (conjU (φs.map .neg)) := by
   refine ⟨?_, fun σ v i => ?_⟩
   · show (disjU φs).fv = _
-    rw [fv_conjU, fv_disjU]; ext y; simp [UFormula.fv]
-  · simp only [UFormula.sat, conjU_sat, disjU_sat, List.mem_map]
+    rw [fv_conjU, fv_disjU]; ext y; simp [Formula.fv]
+  · simp only [Formula.sat, conjU_sat, disjU_sat, List.mem_map]
     constructor
     · rintro h _ ⟨φ, hφ, rfl⟩ hs; exact h ⟨φ, hφ, hs⟩
     · rintro h ⟨φ, hφ, hs⟩; exact h _ ⟨φ, hφ, rfl⟩ hs
@@ -408,8 +385,8 @@ end minisAll
 /-- `∃B` commutes with `●_I`. -/
 theorem exB_prev (B : List Voc.𝕍) (I : Interval) (φ : UFormula Voc) :
     Equiv (exB B (.prev I φ)) (.prev I (exB B φ)) := by
-  refine ⟨by simp only [fv_exB, UFormula.fv], fun σ v i => ?_⟩
-  simp only [exB_sat, UFormula.sat]
+  refine ⟨by simp only [fv_exB, Formula.fv], fun σ v i => ?_⟩
+  simp only [exB_sat, Formula.sat]
   constructor
   · rintro ⟨w, hw, h1, h2, h3⟩; exact ⟨h1, ⟨w, hw, h2⟩, h3⟩
   · rintro ⟨h1, ⟨w, hw, h2⟩, h3⟩; exact ⟨w, hw, h1, h2, h3⟩
@@ -417,8 +394,8 @@ theorem exB_prev (B : List Voc.𝕍) (I : Interval) (φ : UFormula Voc) :
 /-- `∃B` commutes with `◆_I`. -/
 theorem exB_once (B : List Voc.𝕍) (I : Interval) (φ : UFormula Voc) :
     Equiv (exB B (.since I .top φ)) (.since I .top (exB B φ)) := by
-  refine ⟨by simp only [fv_exB, UFormula.fv, Set.empty_union], fun σ v i => ?_⟩
-  simp only [exB_sat, UFormula.sat]
+  refine ⟨by simp only [fv_exB, Formula.fv, Set.empty_union], fun σ v i => ?_⟩
+  simp only [exB_sat, Formula.sat]
   constructor
   · rintro ⟨w, hw, j, hj, h1, h2, h3⟩; exact ⟨j, hj, h1, ⟨w, hw, h2⟩, h3⟩
   · rintro ⟨j, hj, h1, ⟨w, hw, h2⟩, h3⟩; exact ⟨w, hw, j, hj, h1, h2, h3⟩
@@ -444,13 +421,10 @@ theorem exB_exB (B O : List Voc.𝕍) (hO : ∀ y ∈ O, y ∈ B) (φ : UFormula
   simp only [exB_sat]
   constructor
   · rintro ⟨w, hw, w2, hw2, h⟩
-    refine ⟨w2, ⟨fun y hy => ?_, fun y hy => ?_⟩, h⟩
-    · rw [hw2.1 y (fun h => hy (hO y h))]; exact hw.1 y hy
-    · by_cases hy' : y ∈ O
-      · exact hw2.2 y hy'
-      · rw [hw2.1 y hy']; exact hw.2 y hy
+    refine ⟨w2, fun y hy => ?_, h⟩
+    rw [hw2 y (fun h => hy (hO y h))]; exact hw y hy
   · rintro ⟨w, hw, h⟩
-    exact ⟨w, hw, w, ⟨fun _ _ => rfl, fun y hy => hw.2 y (hO y hy)⟩, h⟩
+    exact ⟨w, hw, w, fun _ _ => rfl, h⟩
 
 theorem allB_allB (B O : List Voc.𝕍) (hO : ∀ y ∈ O, y ∈ B) (φ : UFormula Voc) :
     Equiv (allB B (allB O φ)) (allB B φ) :=
@@ -462,16 +436,16 @@ theorem quant_void [Nonempty Voc.𝔻] (b : Bool) (x : Voc.𝕍) (φ : UFormula 
     Equiv (quant b x φ) φ := by
   have hex : ∀ ψ : UFormula Voc, x ∉ ψ.fv → Equiv (.ex x ψ) ψ := fun ψ hψ => by
     refine ⟨?_, fun σ v i => ?_⟩
-    · ext y; simp only [UFormula.fv, Set.mem_diff, Set.mem_singleton_iff]
+    · ext y; simp only [Formula.fv, Set.mem_diff, Set.mem_singleton_iff]
       exact ⟨fun h => h.1, fun h => ⟨h, fun e => hψ (e ▸ h)⟩⟩
-    simp only [UFormula.sat]
-    have hc : ∀ d, ψ.sat σ (v.upd x d) i ↔ ψ.sat σ v i := fun d =>
+    simp only [Formula.sat]
+    have hc : ∀ d, ψ.sat σ (Function.update v x d) i ↔ ψ.sat σ v i := fun d =>
       Mean.sat_congr ψ σ _ _ i fun y hy => by
-        simp [Val.upd, Function.update_of_ne (fun e : y = x => hψ (e ▸ hy))]
+        simp [Function.update_of_ne (fun e : y = x => hψ (e ▸ hy))]
     exact ⟨fun ⟨d, h⟩ => (hc d).1 h, fun h => ⟨Classical.arbitrary _, (hc _).2 h⟩⟩
   cases b
   · exact hex φ hx
-  · exact ((hex _ (by simpa [UFormula.fv] using hx)).neg).trans (neg_neg φ)
+  · exact ((hex _ (by simpa [Formula.fv] using hx)).neg).trans (neg_neg φ)
 
 /-- Quantifiers commute with a let (its definition does not read the valuation). -/
 theorem letin_quant (e : Voc.ℰ) (xs : List Voc.𝕍) (a : UFormula Voc) (b : Bool) (x : Voc.𝕍)

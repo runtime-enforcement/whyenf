@@ -52,8 +52,8 @@ def ObligationOk (G : Setup R V) (q : engine.Obligation V R) : Prop :=
     `n₀` on.  The others do not matter any more. -/
 structure DutiesAre (G : Setup R V) (t₀ n₀ : ℕ) (Ω : Ext.Duties G.S.voc)
     (at_ atp : coll.Agenda (engine.Obligation V R)) : Prop where
-  timed : ∀ (u : U64) o, t₀ ≤ u.val → ((o, (Paper.DKind.ts, u.val)) ∈ Ω ↔ ∃ q ∈ at_ u, dutyOf G q = o)
-  counted : ∀ (u : U64) o, n₀ ≤ u.val → ((o, (Paper.DKind.tp, u.val)) ∈ Ω ↔ ∃ q ∈ atp u, dutyOf G q = o)
+  timed : ∀ (u : U64) o, t₀ ≤ u.val → ((o, (Draft.DKind.ts, u.val)) ∈ Ω ↔ ∃ q ∈ at_ u, dutyOf G q = o)
+  counted : ∀ (u : U64) o, n₀ ≤ u.val → ((o, (Draft.DKind.tp, u.val)) ∈ Ω ↔ ∃ q ∈ atp u, dutyOf G q = o)
   timedOk : ∀ u, ∀ q ∈ at_ u, ObligationOk G q
   countedOk : ∀ u, ∀ q ∈ atp u, ObligationOk G q
 
@@ -83,12 +83,12 @@ theorem agenda_push_ok {G : Setup R V} {a : coll.Agenda (engine.Obligation V R)}
 /-! ### The effects of a rule -/
 
 /-- What a rule does for the valuations `Vs` (see `Ext.Update`). -/
-def upd {S : Sem V} (last : Bool) (len τ : ℕ) (α : Paper.Sign) (p : U32)
-    (ts : List (Paper.Term S.voc)) (delay next : Option ℕ) (exc : ℕ) (Vs : Set (Paper.Val S.voc))
+def upd {S : Sem V} (last : Bool) (len τ : ℕ) (α : Draft.Sign) (p : U32)
+    (ts : List (Draft.Term S.voc.toNames)) (delay next : Option ℕ) (exc : ℕ) (Vs : Set (Draft.Val S.voc))
     (x : Ext.Acts S.voc) : Ext.Acts S.voc :=
-  let A : Set (Paper.REv S.voc) := {e | ∃ v ∈ Vs, ∃ a, Paper.Term.evalList v ts = some a ∧ e = (p, a)}
+  let A : Set (Draft.REv S.voc) := {e | ∃ v ∈ Vs, ∃ a, Draft.evalList? v ts = some a ∧ e = (p, a)}
   let duties : Set (Ext.Duty S.voc) :=
-    {o | ∃ v ∈ Vs, ∃ a, Paper.Term.evalList v ts = some a ∧ o = ⟨(p, a), α, exc, v⟩}
+    {o | ∃ v ∈ Vs, ∃ a, Draft.evalList? v ts = some a ∧ o = ⟨(p, a), α, exc, v⟩}
   match delay, next with
   | some N, _ =>
     if last = true ∧ N = 0 then Ext.happen α A x
@@ -96,21 +96,21 @@ def upd {S : Sem V} (last : Bool) (len τ : ℕ) (α : Paper.Sign) (p : U32)
   | none, some N => (x.1 ∪ {o | ∃ d ∈ duties, o = (d, (.tp, len + N))}, x.2)
   | none, none => Ext.happen α A x
 
-theorem upd_union {S : Sem V} (last : Bool) (len τ : ℕ) (α : Paper.Sign) (p : U32)
-    (ts : List (Paper.Term S.voc)) (delay next : Option ℕ) (exc : ℕ) (A B : Set (Paper.Val S.voc))
+theorem upd_union {S : Sem V} (last : Bool) (len τ : ℕ) (α : Draft.Sign) (p : U32)
+    (ts : List (Draft.Term S.voc.toNames)) (delay next : Option ℕ) (exc : ℕ) (A B : Set (Draft.Val S.voc))
     (x : Ext.Acts S.voc) :
     upd last len τ α p ts delay next exc (A ∪ B) x =
       upd last len τ α p ts delay next exc B (upd last len τ α p ts delay next exc A x) := by
-  have h₁ : {e : Paper.REv S.voc | ∃ v ∈ A ∪ B, ∃ a, Paper.Term.evalList v ts = some a ∧ e = (p, a)} =
-      {e | ∃ v ∈ A, ∃ a, Paper.Term.evalList v ts = some a ∧ e = (p, a)} ∪
-      {e | ∃ v ∈ B, ∃ a, Paper.Term.evalList v ts = some a ∧ e = (p, a)} := by
+  have h₁ : {e : Draft.REv S.voc | ∃ v ∈ A ∪ B, ∃ a, Draft.evalList? v ts = some a ∧ e = (p, a)} =
+      {e | ∃ v ∈ A, ∃ a, Draft.evalList? v ts = some a ∧ e = (p, a)} ∪
+      {e | ∃ v ∈ B, ∃ a, Draft.evalList? v ts = some a ∧ e = (p, a)} := by
     ext e; simp only [Set.mem_union, Set.mem_setOf_eq, or_and_right, exists_or]
-  have h₂ : ∀ k : Paper.DKind × ℕ, {o : Ext.Duty S.voc × (Paper.DKind × ℕ) | ∃ d ∈ {o : Ext.Duty S.voc |
-      ∃ v ∈ A ∪ B, ∃ a, Paper.Term.evalList v ts = some a ∧ o = ⟨(p, a), α, exc, v⟩}, o = (d, k)} =
+  have h₂ : ∀ k : Draft.DKind × ℕ, {o : Ext.Duty S.voc × (Draft.DKind × ℕ) | ∃ d ∈ {o : Ext.Duty S.voc |
+      ∃ v ∈ A ∪ B, ∃ a, Draft.evalList? v ts = some a ∧ o = ⟨(p, a), α, exc, v⟩}, o = (d, k)} =
       {o | ∃ d ∈ {o : Ext.Duty S.voc |
-        ∃ v ∈ A, ∃ a, Paper.Term.evalList v ts = some a ∧ o = ⟨(p, a), α, exc, v⟩}, o = (d, k)} ∪
+        ∃ v ∈ A, ∃ a, Draft.evalList? v ts = some a ∧ o = ⟨(p, a), α, exc, v⟩}, o = (d, k)} ∪
       {o | ∃ d ∈ {o : Ext.Duty S.voc |
-        ∃ v ∈ B, ∃ a, Paper.Term.evalList v ts = some a ∧ o = ⟨(p, a), α, exc, v⟩}, o = (d, k)} := by
+        ∃ v ∈ B, ∃ a, Draft.evalList? v ts = some a ∧ o = ⟨(p, a), α, exc, v⟩}, o = (d, k)} := by
     intro k; ext o; simp only [Set.mem_union, Set.mem_setOf_eq, or_and_right, exists_or]
   unfold upd
   dsimp only
@@ -126,13 +126,13 @@ theorem upd_union {S : Sem V} (last : Bool) (len τ : ℕ) (α : Paper.Sign) (p 
     | some N => dsimp only; rw [h₂, Set.union_assoc]
     | none => dsimp only; cases α <;> simp only [Ext.happen, Set.union_assoc]
 
-theorem upd_none {S : Sem V} (last : Bool) (len τ : ℕ) (α : Paper.Sign) (p : U32)
-    (ts : List (Paper.Term S.voc)) (delay next : Option ℕ) (exc : ℕ) (A : Set (Paper.Val S.voc))
-    (x : Ext.Acts S.voc) (h : ∀ v ∈ A, Paper.Term.evalList v ts = none) :
+theorem upd_none {S : Sem V} (last : Bool) (len τ : ℕ) (α : Draft.Sign) (p : U32)
+    (ts : List (Draft.Term S.voc.toNames)) (delay next : Option ℕ) (exc : ℕ) (A : Set (Draft.Val S.voc))
+    (x : Ext.Acts S.voc) (h : ∀ v ∈ A, Draft.evalList? v ts = none) :
     upd last len τ α p ts delay next exc A x = x := by
-  have h₁ : {e : Paper.REv S.voc | ∃ v ∈ A, ∃ a, Paper.Term.evalList v ts = some a ∧ e = (p, a)} = ∅ := by
+  have h₁ : {e : Draft.REv S.voc | ∃ v ∈ A, ∃ a, Draft.evalList? v ts = some a ∧ e = (p, a)} = ∅ := by
     rw [Set.eq_empty_iff_forall_notMem]; rintro e ⟨v, hv, a, ha, _⟩; rw [h v hv] at ha; cases ha
-  have h₂ : {o : Ext.Duty S.voc | ∃ v ∈ A, ∃ a, Paper.Term.evalList v ts = some a ∧
+  have h₂ : {o : Ext.Duty S.voc | ∃ v ∈ A, ∃ a, Draft.evalList? v ts = some a ∧
       o = ⟨(p, a), α, exc, v⟩} = ∅ := by
     rw [Set.eq_empty_iff_forall_notMem]; rintro e ⟨v, hv, a, ha, _⟩; rw [h v hv] at ha; cases ha
   obtain ⟨Ω, C, N⟩ := x
@@ -158,9 +158,9 @@ def WhenIs : engine.When → Option ℕ → Option ℕ → ℕ → Prop
   | _, _, _, _ => False
 
 /-- `it` is the rule `r` in the semantics. -/
-def RuleIs (S : Sem V) (X : Ext.XProgram S.voc) (r : engine.Rule V) (it : Paper.Item S.voc) : Prop :=
+def RuleIs (S : Sem V) (X : Ext.XProgram S.voc) (r : engine.Rule V) (it : Draft.Item S.voc.toNames) : Prop :=
   match it with
-  | .rule _ α p ts delay next c => α = signOf r.cause ∧ p = r.event ∧ ts = Terms.abs S r.args ∧
+  | .rule _ α p ts delay next c _ => α = signOf r.cause ∧ p = r.event ∧ ts = Terms.abs S r.args ∧
       WhenIs r.when delay next (X.excuse it) ∧ ClauseIs S r.trigger c
   | _ => False
 
@@ -213,7 +213,7 @@ theorem apply_for_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : U32 → Set (
   cases b with
   | false =>
     refine ret_ok.2 ?_
-    have hb : Paper.Term.evalList (Voc := G.S.voc) (envVal env) (Terms.abs G.S r.args) = none := hb
+    have hb : Draft.evalList? (V := G.S.voc) (envVal env) (Terms.abs G.S r.args) = none := hb
     dsimp only
     rw [upd_none _ _ _ _ _ _ _ _ _ _ _ (by rintro v rfl; exact hb)]
     exact ⟨.refl e, h, fun _ => ⟨rfl, rfl⟩, by simp [Grows]⟩
@@ -235,17 +235,17 @@ theorem apply_for_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : U32 → Set (
         y.2.dirty = ({ e with notes := ns } : engine.Engine V R).dirty) ∧ Grows y.1 { e with notes := ns } y.2
     generalize ({ e with notes := ns } : engine.Engine V R) = e at h ⊢
     have hlen : (G.cells row).length = G.ar r.event := by
-      rw [hcells, evalList_length _ _ _ hl]; exact hr.args
-    have hA : {e : Paper.REv G.S.voc | ∃ v ∈ ({envVal env} : Set (Paper.Val G.S.voc)), ∃ a,
-        Paper.Term.evalList v (Terms.abs G.S r.args) = some a ∧ e = (r.event, a)} =
+      rw [hcells, evalList?_length (Voc := G.S.voc) hl]; exact hr.args
+    have hA : {e : Draft.REv G.S.voc | ∃ v ∈ ({envVal env} : Set (Draft.Val G.S.voc)), ∃ a,
+        Draft.evalList? v (Terms.abs G.S r.args) = some a ∧ e = (r.event, a)} =
         {(r.event, G.cells row)} := by
       ext e
       constructor
       · rintro ⟨v, rfl, a, ha, rfl⟩; rw [hl] at ha; cases ha; rw [hcells]; rfl
       · rintro rfl; exact ⟨_, rfl, l, hl, by rw [hcells]⟩
-    have hduty : ∀ k : Paper.DKind × ℕ, {o : Ext.Duty G.S.voc × (Paper.DKind × ℕ) | ∃ d ∈ {o : Ext.Duty G.S.voc |
-        ∃ v ∈ ({envVal env} : Set (Paper.Val G.S.voc)), ∃ a,
-          Paper.Term.evalList v (Terms.abs G.S r.args) = some a ∧
+    have hduty : ∀ k : Draft.DKind × ℕ, {o : Ext.Duty G.S.voc × (Draft.DKind × ℕ) | ∃ d ∈ {o : Ext.Duty G.S.voc |
+        ∃ v ∈ ({envVal env} : Set (Draft.Val G.S.voc)), ∃ a,
+          Draft.evalList? v (Terms.abs G.S r.args) = some a ∧
           o = ⟨(r.event, a), signOf r.cause, exc, v⟩}, o = (d, k)} =
         {(⟨(r.event, G.cells row), signOf r.cause, exc, envVal env⟩, k)} := by
       intro k; ext o
@@ -403,9 +403,9 @@ theorem InputOk.events {G : Setup R V} {D C N : Set (U32 × List V)} (h : InputO
       · intro hr; exact Or.inl ⟨(h.checks p f hk r).2 hr, (hno hne r).2⟩
 
 theorem repeat_stable {α : Type} {f : α → α} {x : α} {k : ℕ} (h : f^[k + 1] x = f^[k] x) :
-    Paper.repeatUntilUnchanged f x = some (f^[k] x) := by
+    Draft.repeatUntilUnchanged f x = some (f^[k] x) := by
   have hex : ∃ k, f^[k + 1] x = f^[k] x := ⟨k, h⟩
-  unfold Paper.repeatUntilUnchanged
+  unfold Draft.repeatUntilUnchanged
   rw [dif_pos hex]
   have h₁ := Nat.find_spec hex
   have hle : Nat.find hex ≤ k := Nat.find_min' hex h
@@ -425,16 +425,16 @@ variable (K : coll.Key V) (I : coll.Tuple R V) (J : coll.Functions F V) {G : Set
   {X : Ext.XProgram G.S.voc} (hX : DefsAre G X.prog)
 include hR hf hG hX
 
-theorem apply_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.voc}
+theorem apply_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Draft.Tables G.S.voc}
     {D : Set (U32 × List V)} (hD : InputOk G D) {e : engine.Engine V R} {x : Ext.Acts G.S.voc}
     (now : U64) (h : Full G t₀ now.val last len T D e x) (hc : Clean G e) (r : engine.Rule V)
-    (hr : RuleOk G r) {it : Paper.Item G.S.voc} (hit : RuleIs G.S X r it) :
+    (hr : RuleOk G r) {it : Draft.Item G.S.voc.toNames} (hit : RuleIs G.S X r it) :
     Ret (engine.Engine.apply K I J e G.prog funs now r) fun y =>
       let x' := Ext.Update X last len T now.val D it x
       SameInput e y.2 ∧ Full G t₀ now.val last len T D y.2 x' ∧ Clean G y.2 ∧
         (y.1 = false → x'.2 = x.2) ∧ Grows y.1 e y.2 := by
   cases it with
-  | rule ℓ α p ts delay next c =>
+  | rule ℓ α p ts delay next c φ =>
     obtain ⟨rfl, rfl, rfl, hwhen, hcl⟩ := hit
     have hrels := h.run.mid.relsOk hG
     have hint := interp_eq hG hX h.run.mid hc (hD.events h.run.events)
@@ -442,22 +442,23 @@ theorem apply_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.
     refine (clause_spec K I hR hf hrels r.trigger hr.clause (hr.reads.rels h.run.mid.kinds)).bind fun envs henvs => ?_
     refine Ret.bind (p := fun y : engine.Engine V R × Bool =>
       let x' := Ext.Update X last len T now.val D
-        (.rule ℓ (signOf r.cause) r.event (Terms.abs G.S r.args) delay next c) x
+        (.rule ℓ (signOf r.cause) r.event (Terms.abs G.S r.args) delay next c φ) x
       SameInput e y.1 ∧ Full G t₀ now.val last len T D y.1 x' ∧
         (y.2 = false → x'.2 = x.2 ∧ y.1.dirty = e.dirty) ∧ Grows y.2 e y.1) ?_ ?_
     · unfold engine.Engine.apply_loop
       have hupd : Ext.Update X last len T now.val D
-          (.rule ℓ (signOf r.cause) r.event (Terms.abs G.S r.args) delay next c) x =
+          (.rule ℓ (signOf r.cause) r.event (Terms.abs G.S r.args) delay next c φ) x =
           upd last len now.val (signOf r.cause) r.event (Terms.abs G.S r.args) delay next
-            (X.excuse (.rule ℓ (signOf r.cause) r.event (Terms.abs G.S r.args) delay next c))
+            (X.excuse (.rule ℓ (signOf r.cause) r.event (Terms.abs G.S r.args) delay next c φ))
             {v | InVals envs.val v} x := by
-        have : {v | InVals envs.val v} = c.sem (XInterp X.prog ⟨T, now.val, D, x.2.1, x.2.2⟩) := by
+        have : {v | InVals envs.val v} =
+            c.sem (V := G.S.voc) (Draft.Interp (V := G.S.voc) X.prog ⟨T, now.val, D, x.2.1, x.2.2⟩) ∅ := by
           ext v; rw [← hint, hcl]; exact henvs v
         rw [this]; rfl
       rw [hupd]
       refine Ret.loop (fun y : engine.Engine V R × Bool × Usize =>
         let x' := upd last len now.val (signOf r.cause) r.event (Terms.abs G.S r.args) delay next
-            (X.excuse (.rule ℓ (signOf r.cause) r.event (Terms.abs G.S r.args) delay next c))
+            (X.excuse (.rule ℓ (signOf r.cause) r.event (Terms.abs G.S r.args) delay next c φ))
             {v | InVals (envs.val.take y.2.2.val) v} x
         y.2.2.val ≤ envs.val.length ∧ SameInput e y.1 ∧ Full G t₀ now.val last len T D y.1 x' ∧
           (y.2.1 = false → x'.2 = x.2 ∧ y.1.dirty = e.dirty) ∧ Grows y.2.1 e y.1)
@@ -514,10 +515,10 @@ theorem apply_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.
         intro j d hd hnl; show e₁.dirty.val[j]? ≠ _; rw [(hb hbf).2]; exact hc j d hd hnl
   | _ => exact hit.elim
 
-theorem pass_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.voc}
+theorem pass_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Draft.Tables G.S.voc}
     {D : Set (U32 × List V)} (hD : InputOk G D) {e : engine.Engine V R} {x : Ext.Acts G.S.voc}
     (now : U64) (h : Full G t₀ now.val last len T D e x) (hc : Clean G e) (s : engine.Section V)
-    (hs : ∀ r ∈ s.rules.val, RuleOk G r) {rs : List (Paper.Item G.S.voc)}
+    (hs : ∀ r ∈ s.rules.val, RuleOk G r) {rs : List (Draft.Item G.S.voc.toNames)}
     (hrs : List.Forall₂ (RuleIs G.S X) s.rules.val rs) :
     Ret (engine.Engine.pass K I J e G.prog funs now s) fun y =>
       let x' := Ext.pass X last len rs T now.val D x
@@ -565,13 +566,13 @@ theorem pass_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.v
 
 /-- `s'` is the section `s` in the semantics. -/
 def SectionIs (S : Sem V) (X : Ext.XProgram S.voc) (s : engine.Section V)
-    (s' : Paper.SecKind × List (Paper.Item S.voc)) : Prop :=
+    (s' : Draft.SecKind × List (Draft.Item S.voc.toNames)) : Prop :=
   s'.1 = (if s.fixpoint then .fixpoint else .once) ∧ List.Forall₂ (RuleIs S X) s.rules.val s'.2
 
-theorem run_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Paper.Tables G.S.voc}
+theorem run_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Draft.Tables G.S.voc}
     {D : Set (U32 × List V)} (hD : InputOk G D) {e : engine.Engine V R} {x : Ext.Acts G.S.voc}
     (now : U64) (h : Full G t₀ now.val last len T D e x) (hc : Clean G e) (s : engine.Section V)
-    (hs : ∀ r ∈ s.rules.val, RuleOk G r) {s' : Paper.SecKind × List (Paper.Item G.S.voc)}
+    (hs : ∀ r ∈ s.rules.val, RuleOk G r) {s' : Draft.SecKind × List (Draft.Item G.S.voc.toNames)}
     (hss : SectionIs G.S X s s') :
     Ret (engine.Engine.run K I J e G.prog funs now s) fun e' =>
       ∃ x', Ext.runSection X last len s' T now.val D x = some x' ∧ SameInput e e' ∧

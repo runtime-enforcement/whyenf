@@ -32,23 +32,31 @@ theorem mem_termsApps {q : ℕ × ℕ} : ∀ {ts : List Core.Term}, q ∈ termsA
     · exact ⟨t, .head _, h⟩
     · obtain ⟨t', h1, h2⟩ := mem_termsApps h; exact ⟨t', .tail _ h1, h2⟩
 
-/-- The relations of the state use numbers of its tables. -/
-def Inv (s : St) : Prop := ∀ r ∈ s.rels, match r with
+/-- The relations of the state use numbers of its tables, and `J` holds for the filter lets (all of them, or for example
+    those that were there before). -/
+def InvJ (J : Core.Rel → Prop) (s : St) : Prop := ∀ r ∈ s.rels, match r with
   | .check k => k < s.tests.size
-  | r => Below s.calls.size (relTerms r)
+  | .rows .. => True
+  | .test a c => Below s.calls.size (relTerms (.test a c)) ∧ J (.test a c)
 
-theorem Inv.mono {s t : St} (h : Inv s) (hr : t.rels = s.rels) (h1 : s.calls.size ≤ t.calls.size) (h2 : s.tests.size ≤ t.tests.size) : Inv t := by
+variable {J : Core.Rel → Prop}
+
+local notation "Inv" => InvJ J
+
+theorem InvJ.mono {s t : St} (h : Inv s) (hr : t.rels = s.rels) (h1 : s.calls.size ≤ t.calls.size) (h2 : s.tests.size ≤ t.tests.size) : Inv t := by
   intro r hr'
   rw [hr] at hr'
   have := h r hr'
   cases r with
   | check k => exact this.trans_le h2
-  | rows => exact below_nil
-  | test => exact Below.mono this h1
+  | rows => trivial
+  | test => exact ⟨Below.mono this.1 h1, this.2⟩
 
 /-- From a state with at least `n` functions, `m` keeps `Inv`, and gives a result with `P` for the number of functions then. -/
-def Tr {α : Type} (n : ℕ) (m : LM α) (P : ℕ → α → Prop) : Prop :=
-  ∀ s a t, Runs m s a t → Inv s → n ≤ s.calls.size → Inv t ∧ s.calls.size ≤ t.calls.size ∧ P t.calls.size a
+def TrJ {α : Type} (J : Core.Rel → Prop) (n : ℕ) (m : LM α) (P : ℕ → α → Prop) : Prop :=
+  ∀ s a t, Runs m s a t → InvJ J s → n ≤ s.calls.size → InvJ J t ∧ s.calls.size ≤ t.calls.size ∧ P t.calls.size a
+
+local notation "Tr" => TrJ J
 
 variable {α β : Type} {n : ℕ}
 
@@ -177,7 +185,7 @@ theorem tr_terms : ∀ (es : List EF.TE) (n : ℕ), Tr n (Load.terms es) Below
       below_cons.2 ⟨fun q hq => (ht q hq).trans_le (h2.trans hm), hts.mono hm⟩
 end
 
-theorem tr_relation (nm : String) (r : Core.Rel) (h : match r with | .check _ => False | r => Below n (relTerms r)) :
+theorem tr_relation (nm : String) (r : Core.Rel) (h : match r with | .check _ => False | .rows .. => True | .test a c => Below n (relTerms (.test a c)) ∧ J (.test a c)) :
     Tr n (relation nm r) Any := by
   intro s a t hr hi hn
   unfold relation at hr
@@ -195,8 +203,8 @@ theorem tr_relation (nm : String) (r : Core.Rel) (h : match r with | .check _ =>
   · exact hi r' hr'
   · cases r' with
     | check k => exact h.elim
-    | rows => exact below_nil
-    | test => exact Below.mono h hn
+    | rows => trivial
+    | test => exact ⟨Below.mono h.1 hn, h.2⟩
 
 theorem tr_number (nm : String) : Tr n (Load.number nm) Any := by
   unfold Load.number
@@ -243,7 +251,7 @@ theorem tr_test (op : EF.Cmp) : Tr n (test op) Any := by
   · have := hi r' hr'
     cases r' with
     | check k => exact Nat.lt_of_lt_of_le this (by simp)
-    | rows => exact below_nil
+    | rows => trivial
     | test => exact this
   · simp
 
@@ -359,7 +367,7 @@ theorem tr_aggregation (nm : String) (cols : List (String × Ty)) (f : ℕ) (es 
       let p ← relation nm (.rows cols.length false)
       pure (Core.Def.agg p f args groups vars body, reads)) fun k r => Below k (defTerms r.1) := fun n bv =>
     tr_bind (tr_args es n) fun ts n1 _ hts => tr_bind (tr_vars gs n1) fun _ n2 h2 _ => tr_bind (tr_vars bv n2) fun _ n3 h3 _ =>
-      tr_bind (tr_clause body [] rs n3) fun c n4 h4 hc => tr_bind (tr_relation nm _ below_nil) fun p n5 h5 _ => tr_pure fun m hm =>
+      tr_bind (tr_clause body [] rs n3) fun c n4 h4 hc => tr_bind (tr_relation nm _ trivial) fun p n5 h5 _ => tr_pure fun m hm =>
         below_append.2 ⟨hts.mono (by omega), hc.mono (h5.trans hm)⟩
   unfold aggregation
   refine tr_bind tr_lift fun order n1 _ _ => tr_bind tr_get fun s n2 _ _ => ?_
@@ -375,7 +383,8 @@ theorem tr_remove (c : EF.EClause) (t : EF.TableDef) (rs : List ℕ) (n : ℕ) :
   unfold removeClause
   split <;> check h1 <;> exact tr_clause c [] rs _
 
-theorem tr_item (acc : ItemsAcc) (it : EF.Item) (n : ℕ) (h : DBelow n acc.defs) : Tr n (item acc it) fun k r => DBelow k r.defs := by
+/-- `J` is asked of the filter let that `it` may be. -/
+theorem tr_item (acc : ItemsAcc) (it : EF.Item) (n : ℕ) (hJ : (∃ d, it = .let_ d ∧ d.isFilter = true) → ∀ a c, J (.test a c)) (h : DBelow n acc.defs) : Tr n (item acc it) fun k r => DBelow k r.defs := by
   have push : ∀ {d : Core.Def} (m : ℕ), n ≤ m → Below m (defTerms d) → DBelow m (acc.defs.push d) := fun m hm hd => dbelow_push h hm hd
   cases it with
   | table t =>
@@ -405,17 +414,18 @@ theorem tr_item (acc : ItemsAcc) (it : EF.Item) (n : ℕ) (h : DBelow n acc.defs
   | let_ d =>
     rw [item]
     split
-    · refine tr_bind (P := Any) (tr_any (tr_mapM (P := Any) (fun _ _ _ _ _ => trivial) (fun _ _ => tr_map (tr_any (tr_var _))) _ _)) fun args n1 h1 _ => ?_
-      refine tr_bind (tr_clause _ _ _ _) fun b n2 h2 hb => tr_bind (tr_relation _ _ hb) fun p n3 h3 _ => ?_
+    · rename_i hflt
+      refine tr_bind (P := Any) (tr_any (tr_mapM (P := Any) (fun _ _ _ _ _ => trivial) (fun _ _ => tr_map (tr_any (tr_var _))) _ _)) fun args n1 h1 _ => ?_
+      refine tr_bind (tr_clause _ _ _ _) fun b n2 h2 hb => tr_bind (tr_relation _ _ ⟨hb, hJ ⟨d, rfl, hflt⟩ _ _⟩) fun p n3 h3 _ => ?_
       exact tr_bind (tr_modify fun _ => ⟨rfl, rfl, rfl⟩) fun _ n4 h4 _ => tr_pure fun m hm d hd => (h d hd).mono (by omega)
-    · exact tr_bind (tr_varsOf _ _ _) fun cols n1 h1 _ => tr_bind (tr_clause _ _ _ _) fun b n2 h2 hb => tr_bind (tr_relation _ _ below_nil) fun p n3 h3 _ =>
+    · exact tr_bind (tr_varsOf _ _ _) fun cols n1 h1 _ => tr_bind (tr_clause _ _ _ _) fun b n2 h2 hb => tr_bind (tr_relation _ _ trivial) fun p n3 h3 _ =>
         tr_pure fun m hm => push m (by omega) (hb.mono (by omega))
   | agg d => unfold item; exact tr_bind (tr_aggregation _ _ _ _ _ _ _ _ _ _) fun a n1 h1 ha => tr_pure fun m hm => push m (by omega) (ha.mono hm)
   | top d => unfold item; exact tr_bind (tr_aggregation _ _ _ _ _ _ _ _ _ _) fun a n1 h1 ha => tr_pure fun m hm => push m (by omega) (ha.mono hm)
 
-theorem tr_items : ∀ (its : List EF.Item) (acc : ItemsAcc) (n : ℕ), DBelow n acc.defs → Tr n (Load.items its acc) fun k r => DBelow k r.defs
+theorem tr_items (hJ : ∀ a c, J (.test a c)) : ∀ (its : List EF.Item) (acc : ItemsAcc) (n : ℕ), DBelow n acc.defs → Tr n (Load.items its acc) fun k r => DBelow k r.defs
   | [], acc, n, h => by unfold Load.items; exact tr_pure fun m hm d hd => (h d hd).mono hm
-  | it :: its, acc, n, h => by unfold Load.items; exact tr_bind (tr_item acc it n h) fun a n1 _ ha => tr_items its a n1 ha
+  | it :: its, acc, n, h => by unfold Load.items; exact tr_bind (tr_item acc it n (fun _ => hJ) h) fun a n1 _ ha => tr_items hJ its a n1 ha
 
 def EBelow (n : ℕ) (ex : Array (List Core.Clause)) : Prop := ∀ cs ∈ ex, CBelow n cs
 
@@ -494,7 +504,7 @@ theorem tr_declare : ∀ (ds : List (String × Core.Rel)) (n : ℕ), (∀ d ∈ 
   | (m, r) :: ds, n, h => by
     unfold declare
     obtain ⟨w, b, rfl⟩ := h _ (.head _)
-    exact tr_bind (P := Any) (tr_map (tr_any (tr_relation m _ below_nil))) fun _ n1 _ _ => tr_declare ds n1 fun d hd => h d (.tail _ hd)
+    exact tr_bind (P := Any) (tr_map (tr_any (tr_relation m _ trivial))) fun _ n1 _ _ => tr_declare ds n1 fun d hd => h d (.tail _ hd)
 
 theorem tr_declareTests : ∀ (ops : List EF.Cmp) (n : ℕ), Tr n (declareTests ops) Any
   | [], n => by unfold declareTests; exact tr_pure fun _ _ => trivial
@@ -508,7 +518,7 @@ theorem tr_declareBuiltins : ∀ (ns : List String) (n : ℕ), Tr n (declareBuil
     unfold declareBuiltins
     refine tr_bind tr_get fun s n1 _ _ => ?_
     split
-    · exact tr_bind (P := Any) (tr_map (tr_any (tr_relation m _ below_nil))) fun _ n2 _ _ => tr_declareBuiltins ns n2
+    · exact tr_bind (P := Any) (tr_map (tr_any (tr_relation m _ trivial))) fun _ n2 _ _ => tr_declareBuiltins ns n2
     · exact tr_declareBuiltins ns n1
 
 /-- **What the loader makes uses only numbers of its tables.** -/
@@ -517,7 +527,7 @@ theorem nums_load {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l)
   have hR : Runs (loadGo pg) {} l sf := hgo
   unfold loadGo at hR
   obtain ⟨os, t1, h1, h2⟩ := runs_bind hR
-  have i0 : Inv ({} : St) := fun r hr => by simp at hr
+  have i0 : InvJ (fun _ => True) ({} : St) := fun r hr => by simp at hr
   obtain ⟨i1, -, -⟩ := tr_lift _ _ _ h1 i0 (Nat.zero_le _)
   obtain ⟨u1, t2, h3, h4⟩ := runs_bind h2
   obtain ⟨i2, -, -⟩ := tr_setOrders os 0 _ _ _ h3 i1 (Nat.zero_le _)
@@ -528,7 +538,7 @@ theorem nums_load {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l)
   obtain ⟨u4, t5, h9, h10⟩ := runs_bind h8
   obtain ⟨i5, -, -⟩ := tr_declare _ 0 (fun d hd => by obtain ⟨e, -, rfl⟩ := List.mem_map.1 hd; exact ⟨_, _, rfl⟩) _ _ _ h9 i4 (Nat.zero_le _)
   obtain ⟨acc, t6, h11, h12⟩ := runs_bind h10
-  obtain ⟨i6, -, hd⟩ := tr_items _ {} 0 (fun d hd => by simp at hd) _ _ _ h11 i5 (Nat.zero_le _)
+  obtain ⟨i6, -, hd⟩ := tr_items (fun _ _ => trivial) _ {} 0 (fun d hd => by simp at hd) _ _ _ h11 i5 (Nat.zero_le _)
   obtain ⟨⟨ex, secs⟩, t7, h13, h14⟩ := runs_bind h12
   obtain ⟨i7, hle, hex, hsec⟩ := tr_sectionList _ _ _ #[] 0 (fun cs hcs c hc => by simp at hcs; subst hcs; cases hc) (by simp) _ _ _ h13 i6 (Nat.zero_le _)
   obtain ⟨s, t8, h15, h16⟩ := runs_bind h14
@@ -556,7 +566,7 @@ theorem nums_load {pg : EF.Program} {l : Core.Loaded} (h : Load.load pg = .ok l)
       cases r with
       | check => cases h2
       | rows => cases h2
-      | test => exact this t h2
+      | test => exact this.1 t h2
     · intro t ht
       obtain ⟨r, h1, h2⟩ := List.mem_flatMap.1 ht
       obtain ⟨sec, h3, h4⟩ := List.mem_flatMap.1 h1

@@ -279,6 +279,53 @@ def fnsOk (s : Source) (l : Core.Loaded) : Bool :=
 /-- The built-in function `n`, with its number of arguments. The tool runs its own function for these names. -/
 def builtinArity (n : String) : Option Nat := Arity.sigArity Sig.builtins n
 
+/-- `k argument(s)`. -/
+def nArgs (k : Nat) : String := if k == 1 then "1 argument" else s!"{k} arguments"
+
+mutual
+/-- The function applications of a term: name and number of arguments. -/
+def teApps : TE → List (String × Nat)
+  | .var _ | .lit _ => []
+  | .app f ts => (f, ts.length) :: tesApps ts
+def tesApps : List TE → List (String × Nat)
+  | [] => []
+  | t :: ts => teApps t ++ tesApps ts
+end
+
+def feApps : FE → List (String × Nat)
+  | .bool _ => []
+  | .lookup _ ts => tesApps ts
+  | .cmp l _ r => teApps l ++ teApps r
+  | .and a b | .or a b => feApps a ++ feApps b
+  | .not a => feApps a
+
+/-- The function applications of an item (a guard's arguments are variables and constants). -/
+def itemApps (d : SrcItem) : List (String × Nat) :=
+  (clausesOf d).flatMap (feApps ·.filter) ++ match d with
+    | .agg _ _ _ ts _ _ _ => tesApps ts
+    | .rule _ _ ts _ _ _ φ => tesApps ts ++ feApps φ
+    | _ => []
+
+/-- A function applied to another number of arguments than the signature's (`Arity.sigArity`, as `Sizes.callsOk` on
+    the loaded program), with the message. On the items with the filter lets inlined, which `convert` gets: inlining
+    renames variables and keeps the applications. -/
+def badApp (s : Source) : Option String :=
+  ((expandItems [] s.items).flatMap itemApps).findSome? fun (f, k) => match Arity.sigArity (sig s) f with
+    | some a => if a == k then none else some s!"the function {f} is applied to {nArgs k}; it is declared with {nArgs a}"
+    | none => some s!"the function {f} is applied, but not declared"
+
+/-- A rule whose event is an event of the signature has another number of arguments than the signature's arity
+    (`Sizes.sigArity` with `Check`'s "rules on events" on the loaded program), with the message. Obligation events
+    `Cau_…`/`Sup_…` are not in `sig s`; the check on the loaded program covers them. -/
+def badRule (s : Source) : Option String :=
+  s.items.findSome? fun
+    | .rule _ p ts _ _ _ _ => match (sig s).find? p with
+      | some (.pred q) => if q.arity == ts.length then none else
+          some s!"a rule for {p} has {nArgs ts.length}; {p} is declared with {nArgs q.arity}"
+      | _ => none
+    | _ => none
+
+
 /-- The conditions on a file, each with its message. -/
 def conds (s : Source) : List (String × Bool) :=
   let defs := s.items.filterMap nameOf
@@ -293,7 +340,9 @@ def conds (s : Source) : List (String × Bool) :=
     ("a definition is read before it is defined", inOrder defs s.items),
     ("validate needs a delay, and its variables in every guard of the trigger", (expandItems [] s.items).all validateOk),
     ("the first item must be a section or a definition", match s.items.find? (nameOf · |>.isNone) with
-      | some (.sec _) | none => true | _ => false) ]
+      | some (.sec _) | none => true | _ => false),
+    ((badRule s).getD "", (badRule s).isNone),
+    ((badApp s).getD "", (badApp s).isNone) ]
 
 /-- The names of the events that a time-point of the program can have: those of the file, and `tp`, `ts` and `_tp` if
     the program reads them. -/
@@ -329,6 +378,7 @@ def loadedConds (s : Source) (l : Core.Loaded) : List (String × Bool) :=
     ("an event is also a definition", Sizes.inputsOk sg l),
     ("a function that is called is not declared, or a function or an operator is used with different numbers of arguments",
       fnsOk s l),
+    ((RunCheck.badCall sg l).getD "", RunCheck.callArOk sg l),
     ("a rule causes or suppresses something that is not an event of the file", Arity.effectsOk sg l),
     ("tp has one argument", Sizes.builtinOk sg l l.builtins.1 "tp"),
     ("ts has one argument", Sizes.builtinOk sg l l.builtins.2.1 "ts"),

@@ -83,10 +83,34 @@ with tempfile.TemporaryDirectory() as d:
          'not is a built-in function, which the tool runs as it is'),
         ('sfun f() : int {\n    return 1\n}\nevent A(int);\n', 'a function declared with sfun has no arguments'),
     ]
+    # numbers of arguments, checked on the file: a rule's event, a function in a filter, a rule's argument, an aggregation
+    cases += [
+        ('event A(int);\nevent B(int, int);\nsection once;\nrule +B(x) := trigger { A(x) };\n',
+         'a rule for B has 1 argument; B is declared with 2 arguments'),
+        ('event A(int);\nevent B(int);\nfun f(x:int) : int {\n    return x\n}\nsection once;\n'
+         'rule +B(x) := trigger { A(x) if f(x, x) == 1 };\n', 'the function f is applied to 2 arguments; it is declared with 1 argument'),
+        ('event A(int);\nevent B(int);\nfun f(x:int, y:int) : int {\n    return x\n}\nsection once;\n'
+         'rule +B(f(x)) := trigger { A(x) };\n', 'the function f is applied to 1 argument; it is declared with 2 arguments'),
+        ('event A(int);\nevent B(int, int);\nfun f(x:int, y:int) : int {\n    return x\n}\n'
+         'agg let S(x:int, n:int) := SUM(f(x)) group_by [x] over {\n  A(x)\n};\nsection once;\n'
+         'rule +B(x, n) := trigger { S(x, n) };\n', 'the function f is applied to 1 argument; it is declared with 2 arguments'),
+    ]
+    # a wrong number of arguments is refused also where it has no effect: an unread let or filter let, a branch that
+    # drops out; and in a filter let that a rule reads (which the tool once ran without an error, and wrongly)
+    cases += [(text, 'the function f is applied to 2 arguments; it is declared with 1 argument') for text in [
+        'event A(int);\nevent B(int);\nfun f(x:int) : int {\n    return x\n}\nlet D(x:int) := {\n  A(x)\n    if f(x, x) == 1\n}\nsection once;\nrule +B(x) := trigger { A(x) };\n',
+        'event A(int);\nevent B(int);\nfun f(x:int) : int {\n    return x\n}\nfilter let F(x:int) := {\n  A(x)\n    if f(x, x) == 1\n}\nsection once;\nrule +B(x) := trigger { A(x) };\n',
+        'event A(int);\nevent B(int);\nfun f(x:int) : int {\n    return x\n}\nsection once;\nrule +B(x) := trigger { A(x) if false & f(x, x) == 1 };\n',
+        'event A(int);\nevent B(int);\nfun f(x:int) : int {\n    return x\n}\nsection once;\nrule +B(x) := trigger { A(x) if true | f(x, x) == 1 };\n',
+        'event A(int);\nevent B(int);\nfun f(x:int) : int {\n    return x\n}\nfilter let F(x:int) := {\n  A(x)\n    if f(x, x) == 1\n}\nsection once;\nrule +B(x) := trigger { A(x) if F(x) };\n']]
     for i, (text, part) in enumerate(cases):
         p = f'{d}/r{i}.ef'; open(p, 'w').write(text)
         r = run(['--program', p], inp='')
         check(f'refusal {i}', refused(r, part) and f"the program '{p}'" in r.stderr, r.stderr[:300])
+    # the same file with the function applied to its number of arguments loads and runs
+    p = d + '/arity_ok.ef'; open(p, 'w').write('event A(int);\nevent B(int);\nfun f(x:int) : int {\n    return x\n}\nsection once;\nrule +B(x) := trigger { A(x) if f(x) == 1 };\n')
+    r = run(['--program', p], inp='@1 A(1);\n')
+    check('a function applied to its number of arguments', r.returncode == 0 and 'B(1)' in r.stdout, r.stdout[:300] + r.stderr[:300])
     p = d + '/r0.ef'
     for opt in (['--formula', p], ['--sig', p], ['--fix-since'], ['--unverified'], ['--complexity']):
         r = run(['--program', p] + opt, inp='')

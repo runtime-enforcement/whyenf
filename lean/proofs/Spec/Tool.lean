@@ -1,14 +1,16 @@
 /-
   **The policy, the tool and its run, for any type `V` of values** (`Vals`). `formula` is the formula that a policy
-  stands for. The rest are the definitions of `trusted/Ef/Meaning.lean`, `Engine.lean` and `Runs.lean`, which are about the values
-  of the compiler (`Efc.EF.Val`), with `V` for them; the functions that read constants and write values come with the `Host`.
+  stands for. The rest is about the tool: the meaning of the functions, the run on a log, and what holds of all runs. The functions
+  that read constants and write values come with the `Host`.
 -/
 import Spec.Vals
-import trusted.Ef.Runs
+import Spec.Base
 import EnfflashCore.Partial
 
 namespace EnfflashVerified.Gen
-open Paper Named Aeneas Aeneas.Std enfflash_core
+open Draft (Vocabulary Term DB)
+open EnfflashVerified.EfNew (Trace)
+open Named Aeneas Aeneas.Std enfflash_core
 
 variable {V : Type} [Vals V]
 
@@ -19,29 +21,34 @@ section
 structure Meaning (V : Type) where
   arity : String → ℕ
   fn : String → List V → V
-  agg : Efc.Core.Operator → (n m : ℕ) → Multiset (Fin n → V) → Finset (Fin m → V)
+  /-- The rows that an aggregation gives, for `m` results, from a multiset of rows of `n` values. Of the result, only rows
+      of `m` values count. -/
+  agg : Efc.Core.Operator → (n m : ℕ) → Multiset (List V) → Finset (List V)
 
-/-- The vocabulary, for a finite set `E` of events. -/
+/-- The vocabulary (of OneEF), for a finite set `E` of events. A constant is written as its value. -/
 @[reducible] def voc (M : Meaning V) (E : Finset (String × ℕ)) : Vocabulary where
   𝔻 := V
   ℰ := {e // e ∈ E}
   ι e := e.1.2
   𝕍 := String
   𝔽 := String
-  ιF := M.arity
-  fhat f a := M.fn f (List.ofFn a)
   Ω := Efc.Core.Operator × ℕ × ℕ
+  𝕂 := V
+  ne𝔻 := ⟨Vals.of (.int 0)⟩
+  ιF := M.arity
   ι' ω := ω.2
-  ωhat ω := M.agg ω.1 ω.2.1 ω.2.2
+  fhat := M.fn
+  ωhat ω m X := (M.agg ω.1 ω.2.1 m X).filter (·.length = m)
+  val c := c
 
 variable (M : Meaning V) (E : Finset (String × ℕ))
 
 mutual
-def term : Efc.Term String → Term (voc M E)
+def term : Efc.Term String → Term (voc M E).toNames
   | .var x => .var x
   | .const d => .const (Vals.of (Efc.EF.domToEf d))
   | .app f ts => .app f (terms ts)
-def terms : List (Efc.Term String) → List (Term (voc M E))
+def terms : List (Efc.Term String) → List (Term (voc M E).toNames)
   | [] => []
   | t :: ts => term t :: terms ts
 end
@@ -240,10 +247,11 @@ structure Behaves (num : Numbers) : Prop where
   check : ∀ f (args : (Row V)) b, H.calls.check H.funs f args = .ok b →
     (b = true ↔ ∃ op x y, c.tests[f.val]? = some op ∧ args.val = [x, y] ∧ M.fn (opFn op) [x, y] = Vals.of (.int 1))
   /-- An aggregation gives the rows of its value, in any order. -/
-  aggregate : ∀ f (rows : alloc.vec.Vec (Row V)) (X : Multiset (Fin (num.op f.val).1 → V)),
-    X.map some = ((rows.val.map fun r => toVec (num.op f.val).1 r.val : List _) : Multiset _) →
+  aggregate : ∀ f (rows : alloc.vec.Vec (Row V)),
+    (∀ r ∈ rows.val, r.val.length = (num.op f.val).1) →
     ∀ out, H.calls.aggregate H.funs f rows = .ok out → ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔
-      ∃ op, (∃ a, c.operators[f.val]? = some (op, a)) ∧ ∃ w ∈ M.agg op _ (num.op f.val).2 X, r = List.ofFn w
+      ∃ op, (∃ a, c.operators[f.val]? = some (op, a)) ∧ r ∈ M.agg op (num.op f.val).1 (num.op f.val).2 (rows.val.map (·.val) : List (List V)) ∧
+        r.length = (num.op f.val).2
 
 /-- The numbers of functions, tests and operators that a program uses. -/
 structure Dom where
@@ -312,7 +320,7 @@ abbrev Suppressable := allowed M E sg Efc.Enftype.isSuppressable
 def Exact : Set (voc M E).ℰ := {e | ∀ p, sg.find? e.1.1 = some (.pred p) → e.1.2 = p.arity}
 
 /-- `ev` is the event that the number and the arguments `x` stand for. -/
-def Is (ev : Paper.Event (voc M E).toSignature) (x : U32 × List V) : Prop :=
+def Is (ev : Draft.Event (voc M E).toSignature) (x : U32 × List V) : Prop :=
   c.names[x.1.val]? = some ev.e.1.1 ∧ ev.args = x.2
 
 /-- The events that a list of commands names. -/

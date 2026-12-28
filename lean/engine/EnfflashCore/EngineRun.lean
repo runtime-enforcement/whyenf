@@ -35,9 +35,9 @@ theorem blank_new (K : coll.Key V) (I : coll.Tuple R V) (cells : R → List V) (
 structure WindowsAre (G : Setup R V) (windows : List (U32 × U64 × Option U64)) : Prop where
   given : ∀ w ∈ windows, (∃ xs a r, engine.Def.Table w.1 xs a r ∈ G.prog.defs.val) ∧
     (∀ b ∈ w.2.2, w.2.1.val ≤ b.val) ∧
-    G.win w.1 = (w.2.1.val, match w.2.2 with | none => ⊤ | some b => (b.val : ℕ∞))
+    G.win w.1 = some (w.2.1.val, w.2.2.map fun x : U64 => x.val)
   others : ∀ p xs a r, engine.Def.Table p xs a r ∈ G.prog.defs.val → (∀ w ∈ windows, w.1 ≠ p) →
-    G.win p = (0, ⊤)
+    G.win p = none
 
 /-- `t` is the new table `p`, after setting the windows `ws`. -/
 structure NewTable (G : Setup R V) (ws : List (U32 × U64 × Option U64)) (p : U32) (t : Table V R) :

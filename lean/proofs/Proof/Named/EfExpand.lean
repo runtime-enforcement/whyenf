@@ -3,47 +3,25 @@
   valuation of the clause extends to one of the expanded clause, and each valuation of the expanded clause is an
   extension of one of the clause. The variables that are new are none of the item's.
 -/
-import Spec.EF
-import Efc.EfLoad
+import Proof.Named.EfSem
 import Proof.Basics
 import Proof.Named.OfVal
 
 namespace EnfflashVerified.Gen.Ef.EfProof
-open Paper Named Efc.EF.Src Efc.EfLoad
+open Named Efc.EF.Src Efc.EfLoad EfRead
 
 variable {V : Type} [Vals V]
 
-variable {M : Meaning V}
+variable {M : Meaning V} [NamesOf M]
 
 /-! ### Values and variables -/
 
-theorem value_nil (v : Vl M) : value v [] = some [] := rfl
-
-theorem value_cons (v : Vl M) (t : TE) (ts : List TE) :
-    value v (t :: ts) = (Term.eval v (tm M t)).bind fun d => (value v ts).map (d :: ·) := by
-  simp only [value, tms, Term.evalList]
-  cases Term.eval v (tm M t) <;> [rfl; skip]
-  cases Term.evalList v (tms M ts) <;> rfl
-
 mutual
-theorem mem_teVars (x : String) : ∀ t : TE, x ∈ teVars t ↔ x ∈ Term.vars (tm M t)
-  | .var y => by simp [teVars, tm, Term.vars]
-  | .lit _ => by simp [teVars, tm, Term.vars]
-  | .app _ ts => by simp only [teVars, tm, Term.vars]; exact mem_tesVars x ts
-theorem mem_tesVars (x : String) : ∀ ts : List TE, x ∈ tesVars ts ↔ x ∈ Term.varsList (tms M ts)
-  | [] => by simp [tesVars, tms, Term.varsList]
-  | t :: ts => by
-    simp only [tesVars, tms, Term.varsList, List.mem_append, Set.mem_union, mem_teVars x t, mem_tesVars x ts]
-end
-
-mutual
-theorem eval_congr {v w : Vl M} : ∀ t : TE, (∀ x ∈ teVars t, v x = w x) → Term.eval v (tm M t) = Term.eval w (tm M t)
-  | .var x, h => h x (by simp [teVars])
-  | .lit _, _ => rfl
+theorem eval_congr {v w : Vl M} : ∀ t : TE, (∀ x ∈ teVars t, v x = w x) → ev v t = ev w t
+  | .var x, h => by rw [ev_var, ev_var]; exact h x (by simp [teVars])
+  | .lit _, _ => by rw [ev_lit, ev_lit]
   | .app f ts, h => by
-    have := value_congr ts (fun x hx => h x (by simpa [teVars] using hx))
-    simp only [value] at this
-    simp only [tm, Term.eval, this]
+    rw [ev_app, ev_app, value_congr ts (fun x hx => h x (by simpa [teVars] using hx))]
 theorem value_congr {v w : Vl M} : ∀ ts : List TE, (∀ x ∈ tesVars ts, v x = w x) → value v ts = value w ts
   | [], _ => rfl
   | t :: ts, h => by
@@ -52,14 +30,14 @@ theorem value_congr {v w : Vl M} : ∀ ts : List TE, (∀ x ∈ tesVars ts, v x 
 end
 
 mutual
-theorem eval_covers {v : Vl M} : ∀ (t : TE) d, Term.eval v (tm M t) = some d → ∀ x ∈ teVars t, (v x).isSome
+theorem eval_covers {v : Vl M} : ∀ (t : TE) d, ev v t = some d → ∀ x ∈ teVars t, (v x).isSome
   | .var y, d, h, x, hx => by
     simp only [teVars, List.mem_singleton] at hx; subst hx
-    simp only [tm, Term.eval] at h; simp [h]
+    rw [ev_var] at h; simp [h]
   | .lit _, _, _, x, hx => by simp [teVars] at hx
   | .app f ts, d, h, x, hx => by
-    simp only [tm, Term.eval, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨ds, hds, -⟩ := h
+    rw [ev_app] at h
+    obtain ⟨ds, hds, -⟩ := Option.map_eq_some_iff.1 h
     exact value_covers ts ds hds x (by simpa [teVars] using hx)
 theorem value_covers {v : Vl M} : ∀ (ts : List TE) ds, value v ts = some ds → ∀ x ∈ tesVars ts, (v x).isSome
   | [], _, _, x, hx => by simp [tesVars] at hx
@@ -73,38 +51,18 @@ theorem value_covers {v : Vl M} : ∀ (ts : List TE) ds, value v ts = some ds �
     · exact value_covers ts ds' hds x hx
 end
 
-theorem tesVars_args (zs : List PA) : tesVars (zs.map argTerm) = zs.flatMap paVars := by
-  induction zs with
-  | nil => rfl
-  | cons a zs ih => cases a <;> simp [tesVars, argTerm, teVars, paVars, ih]
-
-theorem mem_atomVars (x : String) (γ : GP) : x ∈ atomVars M γ ↔ x ∈ gpVars γ := by
-  cases γ with
-  | event p zs => exact (mem_tesVars x _).symm.trans (by rw [tesVars_args]; rfl)
-  | eqConst y d => simp [atomVars, gpVars]
-
-theorem mem_filterVars (x : String) : ∀ φ : FE, x ∈ filterVars M φ ↔ x ∈ feVars φ
-  | .bool _ => by simp [filterVars, feVars]
-  | .lookup _ ts => (mem_tesVars x ts).symm
-  | .cmp s _ t => (mem_tesVars x [s, t]).symm.trans (by simp only [feVars, tesVars, List.append_nil])
-  | .and a b => by simp only [filterVars, feVars, Set.mem_union, List.mem_append, mem_filterVars x a, mem_filterVars x b]
-  | .or a b => by simp only [filterVars, feVars, Set.mem_union, List.mem_append, mem_filterVars x a, mem_filterVars x b]
-  | .not a => by simp only [filterVars, feVars, mem_filterVars x a]
-
 theorem atomHolds_congr {R : Rels V} {v w : Vl M} (γ : GP) (h : ∀ x ∈ gpVars γ, v x = w x) :
     atomHolds R v γ ↔ atomHolds R w γ := by
   cases γ with
   | event p zs =>
-    simp only [atomHolds]
-    rw [value_congr (zs.map argTerm) (by rw [tesVars_args]; exact h)]
-  | eqConst x d => simp only [atomHolds, h x (by simp [gpVars])]
+    rw [atomHolds_event, atomHolds_event, value_congr (zs.map argTerm) (by rw [tesVars_args]; exact h)]
+  | eqConst x d => rw [atomHolds_eq, atomHolds_eq, h x (by simp [gpVars])]
 
 theorem holds_congr {R : Rels V} {v w : Vl M} : ∀ φ : FE, (∀ x ∈ feVars φ, v x = w x) → (holds R v φ ↔ holds R w φ)
-  | .bool _, _ => Iff.rfl
-  | .lookup p ts, h => by simp only [holds]; rw [value_congr ts h]
+  | .bool _, _ => by rw [holds_bool, holds_bool]
+  | .lookup p ts, h => by rw [holds_lookup, holds_lookup, value_congr ts h]
   | .cmp s op t, h => by
-    simp only [holds]
-    rw [value_congr [s, t] (by simpa [tesVars, feVars] using h)]
+    rw [holds_cmp, holds_cmp, value_congr [s, t] (by simpa [tesVars, feVars] using h)]
   | .and a b, h => and_congr (holds_congr a fun x hx => h x (by simp [feVars, hx]))
       (holds_congr b fun x hx => h x (by simp [feVars, hx]))
   | .or a b, h => or_congr (holds_congr a fun x hx => h x (by simp [feVars, hx]))
@@ -114,13 +72,13 @@ theorem holds_congr {R : Rels V} {v w : Vl M} : ∀ φ : FE, (∀ x ∈ feVars �
 theorem atomHolds_covers {R : Rels V} {v : Vl M} {γ : GP} (h : atomHolds R v γ) : ∀ x ∈ gpVars γ, (v x).isSome := by
   cases γ with
   | event p zs =>
-    obtain ⟨r, -, hr⟩ := h
+    obtain ⟨r, -, hr⟩ := atomHolds_event.1 h
     intro x hx
     exact value_covers _ r hr x (by rw [tesVars_args]; exact hx)
   | eqConst y d =>
     intro x hx
     simp only [gpVars, List.mem_singleton] at hx; subst hx
-    simp only [atomHolds] at h; simp [h]
+    rw [atomHolds_eq] at h; simp [h]
 
 theorem split_holds {R : Rels V} {v : Vl M} : ∀ φ : FE, holds R v φ → ∀ f ∈ split φ, holds R v f
   | .and a b, h, f, hf => by
@@ -153,7 +111,7 @@ theorem Ext.eq {v w : Vl M} (h : Ext v w) {x : String} (hx : (v x).isSome) : v x
 /-! ### One filter let -/
 
 /-- In `R`, each row of a filter let comes from one of its guards. -/
-def LetsOk (M : Meaning V) (R : Rels V) (lets : List (String × FLet)) : Prop :=
+def LetsOk (M : Meaning V) [NamesOf M] (R : Rels V) (lets : List (String × FLet)) : Prop :=
   ∀ q d, lets.lookup q = some d → d.guards ≠ [] → ∀ r ∈ R q, ∃ κ ∈ d.guards, ∃ u : Vl M,
     d.params.mapM u = some r ∧ ∀ γ ∈ κ, atomHolds R u γ
 
@@ -175,7 +133,7 @@ def paVal (v : Vl M) : PA → Option V
 theorem value_args (v : Vl M) : ∀ zs : List PA, value v (zs.map argTerm) = zs.mapM (paVal v)
   | [] => rfl
   | a :: zs => by
-    have h : Term.eval v (tm M (argTerm a)) = paVal v a := by cases a <;> rfl
+    have h : ev v (argTerm a) = paVal v a := by cases a <;> [exact ev_var v _; exact ev_lit v _]
     rw [List.map_cons, value_cons, value_args v zs, List.mapM_cons, h]
     cases paVal v a <;> [rfl; skip]
     cases zs.mapM (paVal v) <;> rfl
@@ -217,11 +175,11 @@ theorem inst_holds {R : Rels V} {pre : String} {σ : List (String × PA)} {u w :
   cases γ with
   | event p zs =>
     simp only [instGP, Option.some.injEq] at hi; subst hi
-    obtain ⟨r, hr, hv⟩ := hγ
-    refine ⟨r, hr, ?_⟩
+    obtain ⟨r, hr, hv⟩ := atomHolds_event.1 hγ
+    refine atomHolds_event.2 ⟨r, hr, ?_⟩
     rw [value_args] at hv ⊢
     rw [← hv]
-    clear hv hr
+    clear hv hr hγ
     induction zs with
     | nil => rfl
     | cons a zs ih =>
@@ -234,13 +192,13 @@ theorem inst_holds {R : Rels V} {pre : String} {σ : List (String × PA)} {u w :
       | lit d => rw [List.map_cons, List.mapM_cons, List.mapM_cons, ih]; rfl
   | eqConst x d =>
     have hx := h x (hc x (by simp [gpVars]))
-    simp only [atomHolds] at hγ
+    rw [atomHolds_eq] at hγ
     simp only [instGP] at hi
     split at hi
     · rename_i y hy
       simp only [Option.some.injEq] at hi; subst hi
       rw [hy] at hx
-      simp only [atomHolds]; exact hx.trans hγ
+      exact atomHolds_eq.2 (hx.trans hγ)
     · cases hi
 
 theorem inst_vars {pre : String} {σ : List (String × PA)} {γ γ' : GP} (hi : instGP pre σ γ = some γ') :
@@ -301,6 +259,7 @@ theorem step_up {R : Rels V} {lets : List (String × FLet)} (hL : LetsOk M R let
   obtain ⟨κ, hκ, hat, hdom⟩ := hv
   obtain ⟨r, hr, hval⟩ := hp
   obtain ⟨κ', hκ', u, hu, hat'⟩ := hL q d hd hne r hr
+  replace hval : value v (zs.map argTerm) = some r := hval
   rw [value_args] at hval
   have hlook := lookup_val hu hval
   have hin : ∀ x, (v x).isSome ↔ x ∈ X ∨ ∃ γ ∈ κ, x ∈ gpVars γ := fun x => Set.ext_iff.1 hdom x
@@ -509,19 +468,65 @@ theorem steps_down {R : Rels V} {lets : List (String × FLet)} {given avoid : Li
       obtain ⟨v', hv', hs, ha'⟩ := step_down hn (hf f (.head _)) hv
       exact ⟨v', hv'.trans hvw, hs, fun x hx => (ha' x (List.mem_append.2 (.inl hx))).trans (ha x hx)⟩
 
-/-- A clause by `Meets`. -/
+/-- The valuations of the variables of some conjunction of `c`, of its filter and of `xs` that satisfy both; no guards count
+    as one conjunction that always holds. For the clauses of a file it is `Draft.Clause.sem` (`clause_dc`); the loader also
+    makes clauses with an empty conjunction, which a file cannot have. -/
+def clause (M : Meaning V) [NamesOf M] (R : Rels V) (xs : Set String) (c : EClause) : Set (Vl M) :=
+  {v | Meets R (xs ∪ {x | x ∈ feVars c.filter}) (if c.patterns.isEmpty then [[]] else c.patterns) v ∧ holds R v c.filter}
+
 theorem clause_meets (R : Rels V) (xs : Set String) (c : EClause) (v : Vl M) : v ∈ clause M R xs c ↔
-    Meets R (xs ∪ {x | x ∈ feVars c.filter}) (if c.patterns.isEmpty then [[]] else c.patterns) v ∧ holds R v c.filter := by
-  have hs : ∀ κ : List GP, (xs ∪ {x | ∃ γ ∈ κ, x ∈ atomVars M γ} ∪ filterVars M c.filter : Set String) =
-      xs ∪ {x | x ∈ feVars c.filter} ∪ {x | ∃ γ ∈ κ, x ∈ gpVars γ} := fun κ => by
-    ext x
-    simp only [Set.mem_union, Set.mem_setOf_eq, mem_atomVars, mem_filterVars]
-    exact ⟨fun h => h.elim (fun h => h.elim (fun h => .inl (.inl h)) .inr) fun h => .inl (.inr h),
-      fun h => h.elim (fun h => h.elim (fun h => .inl (.inl h)) .inr) fun h => .inl (.inr h)⟩
-  simp only [clause, Set.mem_setOf_eq, Meets, hs]
-  constructor
-  · rintro ⟨κ, h1, h2, h3, h4⟩; exact ⟨⟨κ, h1, h2, h4⟩, h3⟩
-  · rintro ⟨⟨κ, h1, h2, h4⟩, h3⟩; exact ⟨κ, h1, h2, h3, h4⟩
+    Meets R (xs ∪ {x | x ∈ feVars c.filter}) (if c.patterns.isEmpty then [[]] else c.patterns) v ∧ holds R v c.filter := Iff.rfl
+
+/-- No conjunction of guards is empty, as in a file. -/
+def Full (c : EClause) : Prop := ∀ κ ∈ c.patterns, κ ≠ []
+
+theorem dk_list {κ : List GP} (h : κ ≠ []) : (dk κ).toList = κ.map dg := by
+  cases κ with
+  | nil => exact absurd rfl h
+  | cons γ γs => rfl
+
+/-- **A clause of a file means what `Draft` says.** -/
+theorem clause_dc (R : Rels V) (xs : Set String) {c : EClause} (hc : Full c) :
+    Draft.Clause.sem (V := VE M) R xs (dc c) = clause M R xs c := by
+  ext v
+  obtain ⟨ks, φ⟩ := c
+  rw [clause_meets]
+  cases ks with
+  | nil =>
+    simp only [dc, Draft.Clause.sem, Set.mem_setOf_eq, List.isEmpty_nil, if_true, Meets, List.mem_singleton, exists_eq_left,
+      List.not_mem_nil, false_implies, implies_true, true_and, false_and, exists_false, Set.setOf_false, Set.union_empty]
+    have h1 : (Draft.Filter.fv (V := VE M) (df φ) ∪ xs : Set String) = xs ∪ {x | x ∈ feVars φ} := by
+      ext x; simp only [Set.mem_union, mem_filterVars M, Set.mem_setOf_eq]; exact or_comm
+    rw [h1]; exact Iff.rfl
+  | cons κ κs =>
+    have hl : (⟨dk κ, κs.map dk⟩ : Draft.NList _).toList = (κ :: κs).map dk := rfl
+    simp only [dc, Draft.Clause.sem, Set.mem_setOf_eq, hl, List.isEmpty_cons, Bool.false_eq_true, if_false, Meets, Option.mem_def,
+      Option.some.injEq, exists_eq_left', forall_eq']
+    have hs : ∀ κ' : List GP, ({x | ∃ γ ∈ κ'.map dg, x ∈ Draft.Atom.vars (V := VE M) γ} ∪ {x | x ∈ Draft.Filter.fv (V := VE M) (df φ)} ∪ xs : Set String) =
+        xs ∪ {x | x ∈ feVars φ} ∪ {x | ∃ γ ∈ κ', x ∈ gpVars γ} := fun κ' => by
+      ext x
+      simp only [Set.mem_union, Set.mem_setOf_eq, mem_filterVars M, List.mem_map, exists_exists_and_eq_and, mem_atomVars M]
+      constructor
+      · rintro ((h | h) | h)
+        · exact .inr h
+        · exact .inl (.inr h)
+        · exact .inl (.inl h)
+      · rintro ((h | h) | h)
+        · exact .inr h
+        · exact .inl (.inr h)
+        · exact .inl (.inl h)
+    constructor
+    · rintro ⟨k, hk, h1, h2, h3⟩
+      obtain ⟨κ', hκ', rfl⟩ := List.mem_map.1 hk
+      rw [dk_list (hc κ' hκ')] at h1 h2
+      exact ⟨⟨κ', hκ', fun γ hγ => h2 _ (List.mem_map_of_mem hγ), h1.trans (hs κ')⟩, h3⟩
+    · rintro ⟨⟨κ', hκ', h2, h1⟩, h3⟩
+      refine ⟨_, List.mem_map_of_mem hκ', ?_, ?_, h3⟩
+      · rw [dk_list (hc κ' hκ')]; exact h1.trans (hs κ').symm
+      · rw [dk_list (hc κ' hκ')]
+        intro g hg
+        obtain ⟨γ, hγ, rfl⟩ := List.mem_map.1 hg
+        exact h2 γ hγ
 
 /-- No guards count as one that always holds, also if they are written as empty conjunctions. -/
 theorem meets_all_empty {R : Rels V} {X : Set String} {ks : List (List GP)} (hne : ks ≠ []) (v : Vl M) :

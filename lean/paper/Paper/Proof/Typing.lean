@@ -4,6 +4,8 @@
 import Paper.Proof.RwSound
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 open Classical
 
@@ -28,9 +30,9 @@ theorem IsChi_stripExists : ∀ {χ : Formula Voc}, χ.IsChi →
     (∀ I φl φr, stripExists χ ≠ .since I φl φr) ∧ (∀ I φ, stripExists χ ≠ .prev I φ) ∧
       (∀ ys ω ss gs φ, stripExists χ ≠ .agg ys ω ss gs φ)
   | .ex x φ, h => by simp only [stripExists]; exact IsChi_stripExists h.2
-  | .top, _ | .pred .., _ | .eq .., _ | .neg _, _ | .and .., _ | .next .., _ | .eventually .., _ =>
+  | .top, _ | .pred .., _ | .eq .., _ | .neg _, _ | .and .., _ | .next .., _ | .«until» .., _ =>
     by simp [stripExists]
-  | .prev .., h | .since .., h | .letin .., h | .agg .., h => by simp [Formula.IsChi] at h
+  | .prev .., h | .since .., h | .letin .., h | .agg .., h | .note .., h => by simp [Formula.IsChi] at h
 
 theorem letBody_since {ψ φl φr : Formula Voc} {I : Interval} (hb : ψ.IsLetBody)
     (h : stripExists ψ = .since I φl φr) : ψ = .since I φl φr := by

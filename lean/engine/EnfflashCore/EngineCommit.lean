@@ -16,7 +16,7 @@ open Classical
 variable {R V F : Type}
 
 /-- The table of `d` after a time-point at `τ` with the relations `RI`, if it was `X`. -/
-def keptTable {S : Sem V} (RI : Paper.Interpretation S.voc) (τ : ℕ) (X : Set (ℕ × List V))
+def keptTable {S : Sem V} (RI : Draft.Interpretation S.voc) (τ : ℕ) (X : Set (ℕ × List V))
     (d : engine.Def V) : Set (ℕ × List V) :=
   match d with
   | .Table _ _ _ _ => updated X τ (removals RI d) (additions RI d)
@@ -24,9 +24,9 @@ def keptTable {S : Sem V} (RI : Paper.Interpretation S.voc) (τ : ℕ) (X : Set 
   | _ => X
 
 theorem commit_defs {G : Setup R V} {X : Ext.XProgram G.S.voc} (hX : DefsAre G X.prog)
-    (T : Paper.Tables G.S.voc) (τ : ℕ) (D C N : Set (Paper.REv G.S.voc)) :
+    (T : Draft.Tables G.S.voc) (τ : ℕ) (D C N : Set (Draft.REv G.S.voc)) :
     ∀ d ∈ G.prog.defs.val, Ext.commit X T τ D C N (defName d) =
-      keptTable (XInterp X.prog ⟨T, τ, D, C, N⟩) τ (T (defName d)) d := by
+      keptTable (Draft.Interp (V := G.S.voc) X.prog ⟨T, τ, D, C, N⟩) τ (T (defName d)) d := by
   intro d hd
   obtain ⟨it, hit, hI⟩ := hX.defs d hd
   rw [commit_spec X.prog hX.ordered X rfl T τ D C N (defName d, it) hit]
@@ -38,21 +38,20 @@ theorem commit_defs {G : Setup R V} {X : Ext.XProgram G.S.voc} (hX : DefsAre G X
       | true => exact hI.elim
       | false =>
         obtain ⟨rfl, hc, ha, _, hr⟩ := hI
-        have had : additions (XInterp X.prog ⟨T, τ, D, C, N⟩) (.Table p' cols a r) =
-            Paper.rows _ a' (cols'.map Paper.Col.name) := rowsC_rows ha hc
-        have hrm : removals (XInterp X.prog ⟨T, τ, D, C, N⟩) (.Table p' cols a r) =
-            (match r' with
-              | some r => Paper.rows (XInterp X.prog ⟨T, τ, D, C, N⟩) r (cols'.map Paper.Col.name)
-              | none => ∅) := by
+        have had : additions (Draft.Interp (V := G.S.voc) X.prog ⟨T, τ, D, C, N⟩) (.Table p' cols a r) =
+            Draft.rows (V := G.S.voc) _ a' (cols'.map Draft.Col.var) := rowsC_rows ha hc
+        have hrm : removals (Draft.Interp (V := G.S.voc) X.prog ⟨T, τ, D, C, N⟩) (.Table p' cols a r) =
+            {x | ∃ c ∈ r', x ∈ Draft.rows (V := G.S.voc) (Draft.Interp (V := G.S.voc) X.prog ⟨T, τ, D, C, N⟩) c
+              (cols'.map Draft.Col.var)} := by
           cases r with
           | none => cases r' with
-            | none => rfl
+            | none => ext x; simp [removals]
             | some => exact hr.elim
           | some c => cases r' with
             | none => exact hr.elim
-            | some c' => exact rowsC_rows hr hc
+            | some c' => exact (rowsC_rows hr hc).trans (by ext x; simp)
         show _ = updated _ _ _ _
-        rw [had, hrm]; cases r' <;> rfl
+        rw [had, hrm]; rfl
     | _ => exact hI.elim
   | Lagged p cols a b c =>
     cases it with
@@ -76,8 +75,8 @@ theorem commit_defs {G : Setup R V} {X : Ext.XProgram G.S.voc} (hX : DefsAre G X
 /-- Before `t` is committed: if `d` is not lagged, it is as `d` defines it when the relations
     are `RI`; if it is lagged, and it is not filled again (`fill = some none`), it has the rows
     of its clause. -/
-def Pending {S : Sem V} (cells : R → List V) (win : ℕ × ℕ∞) (τ : ℕ) (X : Set (ℕ × List V))
-    (RI : Paper.Interpretation S.voc) (fill : Option (Option (alloc.vec.Vec R))) (d : engine.Def V)
+def Pending {S : Sem V} (cells : R → List V) (win : Option (ℕ × Option ℕ)) (τ : ℕ) (X : Set (ℕ × List V))
+    (RI : Draft.Interpretation S.voc) (fill : Option (Option (alloc.vec.Vec R))) (d : engine.Def V)
     (t : Table V R) : Prop :=
   match d with
   | .Lagged _ cols _ _ c => (∃ A, Plain cells t A) ∧ (fill = some none → Plain cells t (rowsC RI c cols.val))
@@ -86,14 +85,14 @@ def Pending {S : Sem V} (cells : R → List V) (win : ℕ × ℕ∞) (τ : ℕ) 
 /-- Before `t` is committed, it need not be evaluated again: a lagged table, filled from the
     relations `RI`, would be filled with the same rows from `RI'`. -/
 def KeptFresh {S : Sem V} (cells : R → List V) (X : Set (ℕ × List V))
-    (RI RI' : Paper.Interpretation S.voc) (b : Bool) (d : engine.Def V) (t : Table V R) : Prop :=
+    (RI RI' : Draft.Interpretation S.voc) (b : Bool) (d : engine.Def V) (t : Table V R) : Prop :=
   match d with
   | .Lagged _ cols _ _ c => rowsC RI' c cols.val = rowsC RI c cols.val
   | _ => RestFresh cells X RI' b d t
 
 /-- The invariant while the first `n` definitions have been committed.  `RI` are the
     relations at the end of the time-point, and `fills` what lagged tables are filled with. -/
-abbrev Kept (G : Setup R V) (τ : ℕ) (T : U32 → Set (ℕ × List V)) (RI : Paper.Interpretation G.S.voc)
+abbrev Kept (G : Setup R V) (τ : ℕ) (T : U32 → Set (ℕ × List V)) (RI : Draft.Interpretation G.S.voc)
     (E : U32 → Set (List V)) (fills : List (Option (alloc.vec.Vec R))) (n : ℕ)
     (rels : List (Relation V R)) (dirty active : List Bool) (filled : List (Option U64)) : Prop :=
   Inv G (fun j d t => if j < n then
@@ -103,7 +102,7 @@ abbrev Kept (G : Setup R V) (τ : ℕ) (T : U32 → Set (ℕ × List V)) (RI : P
       else KeptFresh G.cells (keptTable RI τ (T (defName d)) d) RI RI' b d t) E rels dirty active
 
 theorem kept_isLocal (G : Setup R V) (τ : ℕ) (T : U32 → Set (ℕ × List V))
-    (RI : Paper.Interpretation G.S.voc) (n : ℕ) :
+    (RI : Draft.Interpretation G.S.voc) (n : ℕ) :
     IsLocal (S := G.S) (fun RI' b j d (t : Table V R) =>
       if j < n then RestFresh G.cells (keptTable RI τ (T (defName d)) d) RI' b d t
       else KeptFresh G.cells (keptTable RI τ (T (defName d)) d) RI RI' b d t) := by
@@ -120,7 +119,7 @@ theorem kept_isLocal (G : Setup R V) (τ : ℕ) (T : U32 → Set (ℕ × List V)
     | Agg => exact hl hF
 
 /-- What the first loop of `commit` fills a table with. -/
-def FillOk {S : Sem V} (cells : R → List V) (RI : Paper.Interpretation S.voc) (d : engine.Def V)
+def FillOk {S : Sem V} (cells : R → List V) (RI : Draft.Interpretation S.voc) (d : engine.Def V)
     (rows : alloc.vec.Vec R) : Prop :=
   match d with
   | .Lagged _ cols _ _ c => rowSet cells rows.val = rowsC RI c cols.val
@@ -144,7 +143,7 @@ variable (K : coll.Key V) (I : coll.Tuple R V) {G : Setup R V}
   (hR : Rowlike I G.cells) (hG : Good G)
 include hR hG
 
-theorem commit_one_spec {T : U32 → Set (ℕ × List V)} {RI : Paper.Interpretation G.S.voc}
+theorem commit_one_spec {T : U32 → Set (ℕ × List V)} {RI : Draft.Interpretation G.S.voc}
     {E : U32 → Set (List V)} {now : U64} {e : engine.Engine V R} (i : Usize) (hi : i.val < G.prog.defs.val.length)
     (hflen : e.filled.val.length = G.prog.defs.val.length)
     {fills : List (Option (alloc.vec.Vec R))}

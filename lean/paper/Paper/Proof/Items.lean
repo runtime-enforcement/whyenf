@@ -4,6 +4,9 @@
 import Paper.Proof.Program
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
+open Draft (Item SecKind Clause Sign Filter Atom GArg EGuard EGuards NList Interpretation sections Col Ty)
 
 open Classical
 
@@ -26,20 +29,20 @@ def GuardClause (m : Set Voc.ℰ) (X : Set Voc.𝕍) (Φ : Formula Voc) (cl : Cl
 inductive LetItemSpec : Item Voc → Prop
   | once (I : Interval) (φ : Formula Voc) (a : Clause Voc) :
       stripExists d.φ = .since I .top φ → GuardClause (letM Ξ Γ) φ.fv φ a →
-      LetItemSpec (.table none false d.e (letCols colTy d) (some I.bounds) a none)
+      LetItemSpec (.table none false d.e (letCols colTy d) (some (I.lo, I.hi)) a none)
   | prev (I : Interval) (φ : Formula Voc) (a : Clause Voc) :
       stripExists d.φ = .prev I φ → GuardClause (letM Ξ Γ) φ.fv φ a →
-      LetItemSpec (.table none true d.e (letCols colTy d) (some I.bounds) a none)
+      LetItemSpec (.table none true d.e (letCols colTy d) (some (I.lo, I.hi)) a none)
   | agg (ys : List Voc.𝕍) (ω : Voc.Ω) (ss : List (Term Voc)) (gs : List Voc.𝕍) (φ : Formula Voc)
       (a : Clause Voc) :
       stripExists d.φ = .agg ys ω ss gs φ → d.xs = gs ++ ys → (gs ++ ys).Nodup →
       GuardClause (letM Ξ Γ) φ.fv φ a →
-      LetItemSpec (.agg none d.e (letCols colTy d) ω ss gs a)
+      LetItemSpec (.agg none d.e (letCols colTy d) ω ss gs ys a)
   | since (I : Interval) (φl φr : Formula Voc) (a r : Clause Voc) :
       stripExists d.φ = .since I φl φr → φl ≠ .top →
       GuardClause (letM Ξ Γ) ({x | x ∈ d.xs} ∪ (stripExists d.φ).fv) φr a →
       GuardClause (letM Ξ Γ) ({x | x ∈ d.xs} ∪ (stripExists d.φ).fv) (.neg φl) r →
-      LetItemSpec (.table none false d.e (letCols colTy d) (some I.bounds) a (some r))
+      LetItemSpec (.table none false d.e (letCols colTy d) (some (I.lo, I.hi)) a (some r))
   | filt (f : Filter Voc) :
       (∀ I φl φr, stripExists d.φ ≠ .since I φl φr) → (∀ I φ, stripExists d.φ ≠ .prev I φ) →
       (∀ ys ω ss gs φ, stripExists d.φ ≠ .agg ys ω ss gs φ) →

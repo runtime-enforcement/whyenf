@@ -8,13 +8,15 @@ import Paper.Proof.Dependency
 import Paper.Proof.Compile
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 variable {Voc : Vocabulary}
 
 /-! ## §4.2 Guard extraction -/
 
 section sec42
-variable (σ : Str Voc.toSignature) (v : Val Voc) (i : ℕ)
+variable (σ : Str Voc) (v : Voc.𝕍 → Voc.𝔻) (i : ℕ)
 
 theorem sat_bigAnd : ∀ φs : List (Formula Voc), (bigAnd φs).sat σ v i ↔ ∀ φ ∈ φs, φ.sat σ v i
   | [] => by simp [bigAnd, Formula.sat]
@@ -66,7 +68,7 @@ theorem andNeg_equation (π : Formula Voc) (ps : List (Formula Voc × Formula Vo
 theorem fv_gatom (γ : GAtom Voc) : γ.toFormula.fv = match γ with
     | .pred _ ts => Term.varsList ts
     | .eq x _ => {x} := by
-  cases γ <;> rfl
+  cases γ <;> simp [GAtom.toFormula, Formula.fv, Term.varsList, Term.vars]
 
 theorem fv_gconj (κ : GConj Voc) : κ.toFormula.fv = {x | ∃ γ ∈ κ, x ∈ γ.toFormula.fv} := by
   induction κ with
@@ -83,13 +85,7 @@ theorem fv_gdisj (π : GDisj Voc) : π.toFormula.fv = {x | ∃ κ ∈ π, x ∈ 
     rw [ih]; ext x; simp
 
 theorem mem_varsList_of_mem {x : Voc.𝕍} {ts : List (Term Voc)} (h : Term.var x ∈ ts) :
-    x ∈ Term.varsList ts := by
-  induction ts with
-  | nil => simp at h
-  | cons t ts ih =>
-    rcases List.mem_cons.1 h with rfl | h
-    · simp [Term.varsList, Term.vars]
-    · exact Or.inr (ih h)
+    x ∈ Term.varsList ts := ⟨_, h, by simp [Term.vars]⟩
 
 /-- The atoms of the guards come from `Φ`: `fv(π) ⊆ fv(Φ)`. -/
 theorem GX.fv_sub {m : Set Voc.ℰ} {p X Φ π φ} (h : GX m p X Φ π φ) :
@@ -123,13 +119,15 @@ theorem Binds.mem_fv {κ : GConj Voc} {x : Voc.𝕍} (h : κ.Binds x) : x ∈ κ
   rw [fv_gconj]
   obtain ⟨γ, hγ, ⟨p, ts, rfl, hx⟩ | ⟨c, rfl⟩⟩ := h
   · exact ⟨_, hγ, mem_varsList_of_mem hx⟩
-  · exact ⟨_, hγ, rfl⟩
+  · exact ⟨_, hγ, by simp [GAtom.toFormula, Formula.fv, Term.vars]⟩
 
 end Paper
 
 /-! ## §4.4 TypeLet (l.1444–1459) -/
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 variable {Voc : Vocabulary}
 
@@ -256,32 +254,34 @@ end Paper
 /-! ## §4.5 Examples (l.1473–1565) -/
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 variable {Voc : Vocabulary}
 
-theorem sat_trig_top (σ : Str Voc.toSignature) (v : Val Voc) (i : ℕ) (ε : Effect Voc) :
+theorem sat_trig_top (σ : Str Voc) (v : Voc.𝕍 → Voc.𝔻) (i : ℕ) (ε : Effect Voc) :
     (EClause.trig ⟨[[]], .top, ε⟩).sat σ v i := by
   simp [EClause.trig, Formula.sat, sat_disj, sat_conj]
 
 /-- "`C₁ = {(⊤,⊤) ⇒ A(0), (⊤,⊤) ⇒ ¬A(0)}` is unsatisfiable … This rules out `C₁`"
     (l.1473–1492). -/
-theorem conflict_C1 (A : Voc.ℰ) (d : Voc.𝔻) :
+theorem conflict_C1 (A : Voc.ℰ) (d : Voc.𝕂) :
     ¬ ConflictCheck [] {⟨[[]], .top, .cau A [.const d]⟩, ⟨[[]], .top, .sup A [.const d]⟩} := by
   intro h
   refine h ⟨[[]], .top, .cau A [.const d]⟩ (by simp) ⟨[[]], .top, .sup A [.const d]⟩ (by simp)
     rfl rfl rfl ?_
-  let σ : Str Voc.toSignature := ⟨fun _ => 0, fun _ => ∅⟩
-  refine ⟨σ, σ, 0, 0, fun _ => some d, fun _ => some d, ?_, ?_, ?_, ?_, ?_, [d], ?_, ?_⟩
+  let σ : Str Voc := ⟨fun _ => 0, fun _ => ∅⟩
+  let v : Voc.𝕍 → Voc.𝔻 := fun _ => Classical.arbitrary _
+  refine ⟨σ, σ, 0, 0, v, v, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro j ev h; simp [σ] at h
+  · intro j ev h; simp [σ] at h
   · simp [Effect.deferred, Str.AgreeOn]
-  · intro x _; rfl
-  · intro x _; rfl
   · exact sat_trig_top _ _ _ _
   · exact sat_trig_top _ _ _ _
-  · simp [Effect.args, Term.evalList, Term.eval]
-  · simp [Effect.args, Term.evalList, Term.eval]
+  · rfl
 
 /-- "… but allows `{(⊤, B(0)) ⇒ A(0), (⊤, ¬B(0)) ⇒ ¬A(0)}`" (l.1492–1494). -/
-theorem conflict_C1' (A B : Voc.ℰ) (hAB : A ≠ B) (d : Voc.𝔻) :
+theorem conflict_C1' (A B : Voc.ℰ) (hAB : A ≠ B) (d : Voc.𝕂) :
     ConflictCheck []
       {⟨[[]], .pred B [.const d], .cau A [.const d]⟩,
         ⟨[[]], .neg (.pred B [.const d]), .sup A [.const d]⟩} := by
@@ -324,14 +324,12 @@ theorem conflict_C1' (A B : Voc.ℰ) (hAB : A ≠ B) (d : Voc.𝔻) :
     · simp [c₁, Effect.pol] at hyS
     · rfl
   subst hx' hy'
-  rintro ⟨σ₁, σ₂, i₁, i₂, v₁, v₂, hag, -, -, h₁, h₂, -⟩
+  rintro ⟨σ₁, σ₂, i₁, i₂, v₁, v₂, -, -, hag, h₁, h₂, -⟩
   simp only [c₁, Effect.deferred, Bool.false_eq_true, ↓reduceIte] at hag
   obtain ⟨⟨-, hD⟩, rfl⟩ := hag
   simp only [withLets, List.foldr_nil, EClause.trig, Formula.sat, c₁, c₂] at h₁ h₂
-  obtain ⟨-, ds, hds, ev, hev, he, ha⟩ := h₁
   apply h₂.2
-  refine ⟨ds, ?_, ev, (hD i₁ ev (he ▸ hBA)).1 hev, he, ha⟩
-  simpa [Term.evalList, Term.eval] using hds
+  simpa [Term.eval] using (hD i₁ (B, _) (show B ∈ {e₀ | SCCBefore [] R e₀ A} from hBA)).1 h₁.2
 
 /-- "causing a fresh value on every iteration (e.g. `(A(x), ⊤) ⇒ A(x+1)`) is
     rejected" (l.1562–1564), whatever the global order. -/
@@ -341,12 +339,13 @@ theorem dfg_succ_rejected (O : StabOrder VSucc) :
   refine h _ (.app () [.var ()]) ((), 0) ((), 0) ⟨rfl, (), ⟨[.var ()], ?_, rfl⟩, rfl, rfl, ?_⟩ ?_
     Relation.ReflTransGen.refl
   · left; exact ⟨[.pred () [.var ()]], by simp, by simp⟩
-  · simp [Term.vars, Term.varsList]
+  · simp [Term.vars]
   · rintro ⟨-, -, hst⟩
     have hs : ∀ n : ℕ, O.le (n + 1) n := by
       intro n
-      obtain ⟨k, hk⟩ := hst () (by simp [Term.funs]) (fun _ => n)
-      exact hk
+      obtain ⟨k, hk, hle⟩ := hst () (by simp [Term.funs]) [n] rfl
+      simp only [List.mem_singleton] at hk; subst hk
+      exact hle
     have hdown : ∀ n : ℕ, O.le (n + 1) 0 := by
       intro n; induction n with
       | zero => exact hs 0

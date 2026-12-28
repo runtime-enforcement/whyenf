@@ -2,10 +2,10 @@
   **A file that the tool accepts, continued**: the numbers, the events and the windows of its program.
 -/
 import Proof.Named.EfLoaded
-import Proof.Named.EfCalls
+import Proof.Named.EfBinds
 
 namespace EnfflashVerified.Gen.Ef.EfProof
-open Paper Named Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore LoadProof
+open Named Efc.EF.Src Efc.EfLoad EfRead Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore LoadProof
 open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
 
 variable {V : Type} [Vals V]
@@ -62,7 +62,7 @@ theorem mem_eventNames {s : Source} {l : Efc.Core.Loaded} {n : String} : n ∈ e
   cases l.builtins.1 <;> cases l.builtins.2.1 <;> cases l.builtins.2.2 <;> simp [or_assoc]
 
 section
-variable {M : Meaning V} {s : Source} {l : Efc.Core.Loaded}
+variable {M : Meaning V} [NamesOf M] {s : Source} {l : Efc.Core.Loaded}
 
 theorem Facts.not_def (F : Facts s l) {n : String} (h : EvOf s l n) : n ∉ s.items.filterMap nameOf := by
   intro hd
@@ -105,7 +105,7 @@ theorem agree_of (F : Facts s l) {sf : Load.St} (hok : LoadProof.Ok sf) (hn : l.
   rintro op p ⟨q, h⟩
   exact hok.cmpNum op q p h
 
-theorem nums_of (F : Facts s l) (hM : M.Ok (sig s)) {sf : Load.St} (hok : LoadProof.Ok sf) (hn : l.names = sf.names.toList)
+theorem nums_of (F : Facts s l) {sf : Load.St} (hok : LoadProof.Ok sf) (hn : l.names = sf.names.toList)
     (hc : l.calls = sf.calls.toList) : Nums M (efSem M (sig s) l) (efNames (V := V) sf) sf := by
   have hA := agree_of (V := V) F hok hn hc
   refine ⟨hA, hok, fun f i h ds => ?_⟩
@@ -114,13 +114,8 @@ theorem nums_of (F : Facts s l) (hM : M.Ok (sig s)) {sf : Load.St} (hok : LoadPr
     obtain ⟨hlt, heq, -⟩ := Array.findIdx?_eq_some_iff_getElem.1 h
     rw [hc, Array.getElem?_toList, Array.getElem?_eq_getElem hlt]
     simpa using heq
-  obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (List.all_eq_true.1 (fns_parts F.fns).1 f (List.mem_of_getElem? hi))
-  have h1 : (efSem M (sig s) l).ιF ((efNames (V := V) sf).fn f) = M.arity f := by
-    show ((l.calls[((efNames (V := V) sf).fn f).val]?).bind _).getD 0 = _
-    rw [hv, hi, sigArity_ok hM ha]; simp [ha]
-  have h2 : l.calls.getD ((efNames (V := V) sf).fn f).val "" = f := by rw [hv, List.getD_eq_getElem?_getD, hi]; rfl
-  show (toVec _ ds).map (fun a => M.fn (l.calls.getD ((efNames (V := V) sf).fn f).val "") (List.ofFn a)) = _
-  rw [Gen.toVec_map, Gen.toVec_map, h1, h2]
+  show M.fn (l.calls.getD ((efNames (V := V) sf).fn f).val "") ds = _
+  rw [hv, List.getD_eq_getElem?_getD, hi]; rfl
 
 theorem Facts.ev_row (F : Facts s l) {sf : Load.St} (hok : LoadProof.Ok sf) (hn : l.names = sf.names.toList) {n : String} {p : ℕ}
     (h : EvOf s l n) (hp : sf.numbers.find n = some p) : ∃ w b, l.rels[p]? = some (.rows w b) := by
@@ -163,7 +158,7 @@ theorem mapM_some {α β : Type} {f : α → Option β} : ∀ {L : List α} {r :
 theorem window_of {sf : Load.St} {pg : Efc.EF.Program} (F : Facts s l) (hC : Converted s pg) (hok : LoadProof.Ok sf)
     (hA : Agree (efNames (V := V) sf) sf) (hw : l.windows = pg.items.flatMap (winEntries sf)) {ws : List (U32 × U64 × Option U64)}
     (hws : l.windows.mapM liftWindow = some ws) {n : String} {p : ℕ} (hp : sf.numbers.find n = some p) {cols w a r}
-    (hd : SrcItem.table false n cols w a r ∈ s.items) : winOf ws ((efNames (V := V) sf).rel n) = winE w := by
+    (hd : SrcItem.table false n cols w a r ∈ s.items) : winE (winOf ws ((efNames (V := V) sf).rel n)) = winE w := by
   have hq := hA.rel n p hp
   have hf2 := mapM_some hws
   -- the entries for `p`
@@ -246,10 +241,11 @@ theorem window_of {sf : Load.St} {pg : Efc.EF.Program} (F : Facts s l) (hC : Con
     | some b =>
       simp only [liftOpt, Option.map_eq_map, Option.map_eq_some_iff] at hx2
       obtain ⟨y, hy, rfl⟩ := hx2
-      simp only [u64_some hy]
+      show ((y.val : ℕ) : ℕ∞) = _
+      rw [u64_some hy]
 
 /-- **What the loader made of the items** of a file that the tool accepts. -/
-theorem made_of {T : Type} (hM : M.Ok (sig s)) (h : Checked s l) {table : ℕ → table.Table V T} {prog : engine.Program V}
+theorem made_of {T : Type} (hF : ∀ d ∈ s.items, ∀ c ∈ clausesOf d, Full c) (h : Checked s l) {table : ℕ → table.Table V T} {prog : engine.Program V}
     {kinds : List (eval.Relation V T)} {ws : List (U32 × U64 × Option U64)} (hp : liftProgram l.prog = some prog)
     (hk : liftRels table l.rels = some kinds) (hws : l.windows.mapM liftWindow = some ws) :
     ∃ s0 sf pg, Made M (efSem M (sig s) l) (efNames (V := V) sf) (EvOf s l) s.items s0 sf l table prog kinds ws ∧ Converted s pg ∧ Step s0 sf ∧
@@ -260,11 +256,11 @@ theorem made_of {T : Type} (hM : M.Ok (sig s)) (h : Checked s l) {table : ℕ �
   have hC := converted hcv
   obtain ⟨s0, sf, ok0, hst, hok, hrels, hd1, hd2, hord, hagg, htop, hsecs, hex, hin, hwin, hgo⟩ := load_full hld
   obtain ⟨hn, hc, -⟩ := loadGo_out hgo
-  have hN := nums_of F hM hok hn hc
+  have hN := nums_of (M := M) F hok hn hc
   have hnd := (List.nodup_append.1 F.nodup).2.1
-  refine ⟨s0, sf, pg, ⟨hN, ok0, F.hok, efAgg F.fns (LoadNums.nums_load hld), hp, hk, hrels, hnd, F.order, fun n hn => F.not_def hn,
+  refine ⟨s0, sf, pg, ⟨hN, ok0, F.hok, efAgg F.fns (LoadProof.binds_load hld) F.callAr (LoadNums.nums_load hld), hp, hk, hrels, hF, hnd, F.order, fun n hn => F.not_def hn,
     fun d hd n hn => F.reads hd hn, fun d hd it hi => hd2 it (hC.def_mem hd hi), fun d hd a ha => hagg a (hC.def_mem hd ha),
-    fun d hd a ha => htop a (hC.def_mem hd ha), fun d hd => ?_, fun n o ho => ?_, fun f g op hf hg X => ?_,
+    fun d hd a ha => htop a (hC.def_mem hd ha), fun d hd => ?_, fun n o ho => ?_, fun f g op hf hg X w => ?_,
     fun p cols w a r hd => ?_, fun df hdf => ?_, fun n p he hp => F.ev_row hok hn he hp, fun op p hc => ?_,
     fun op p f g hc hf hg a b => ?_, fun p cols a r hd => ?_⟩, hC, hst, hsecs, hex, hin, hn⟩
   · obtain ⟨ds, h1, -⟩ := hC.items
@@ -276,11 +272,10 @@ theorem made_of {T : Type} (hM : M.Ok (sig s)) (h : Checked s l) {table : ℕ �
     obtain ⟨lets, d0, -, hd0, he⟩ := expand_mem hd
     exact ⟨_, _, _, _, _, _, expand_agg he.symm ▸ hd0⟩
   · have e : l.operators[g.val]? = some op := by rw [(u32_some hg).1, hf]
-    revert X
-    show ∀ X : Multiset (Fin (opArity l l.operators[g.val]?).1 → V),
-      opMeaning l (Gen.OnLoaded.interpOf M l) l.operators[g.val]? X = M.agg op (opArity l l.operators[g.val]?).1 _ X
+    show w ∈ opVal M l g.val _ X ↔ _
+    unfold opVal
     rw [e]
-    exact fun X => Gen.OnLoaded.opMeaning_interp M l op X
+    exact Finset.mem_filter
   · obtain ⟨lets, hm⟩ := mem_expand hd
     have hit := hC.def_mem hm rfl
     have : ∃ p', sf.numbers.find p = some p' := by

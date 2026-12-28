@@ -6,7 +6,10 @@
 import Proof.Compiler.Inline
 
 namespace EnfflashVerified
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 
 theorem mapItems_mem {f : EF.EClause → Except String EF.EClause} {drop : String} :
     ∀ {its its' : List EF.Item}, EF.mapItems f drop its = .ok its' →

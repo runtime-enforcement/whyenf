@@ -6,7 +6,9 @@ import Spec.Alg
 import EnfflashCore.EnforcerNew
 
 namespace EnfflashVerified.Gen
-open Named Paper Aeneas Aeneas.Std enfflash_core EnfflashCore
+open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Named Aeneas Aeneas.Std enfflash_core EnfflashCore
 
 variable {V : Type} [Vals V]
 

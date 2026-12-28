@@ -9,7 +9,9 @@ import Proof.AlgRun
 import Proof.Basics
 
 namespace EnfflashVerified.Gen.OnLoaded
-open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
 
 variable {V : Type} [Vals V]
@@ -35,12 +37,12 @@ theorem lastTs_snoc {σ σ' : Trace Sig} {L} (hL : σ.seq = .fin L) {τ : ℕ} {
   unfold Trace.lastTs?; rw [this]; simp
 
 theorem proLoop_last (E : Enforcer Sig Cau' Sup') : ∀ (m a : ℕ) (st st' : E.𝒮 × Trace Sig),
-    E.proLoop (List.range' a m) st = some st' → (∃ L, st.2.seq = .fin L) → (∀ τ' ∈ st.2.lastTs?, τ' ≤ a) →
+    proLoop E (List.range' a m) st = some st' → (∃ L, st.2.seq = .fin L) → (∀ τ' ∈ st.2.lastTs?, τ' ≤ a) →
     (∃ L, st'.2.seq = .fin L) ∧ ∀ τ' ∈ st'.2.lastTs?, τ' ≤ a + m
   | 0, a, st, st', h, hf, hl => by cases h; exact ⟨hf, by simpa using hl⟩
   | m + 1, a, ⟨s, σ⟩, st', h, ⟨L, hL⟩, hl => by
     rw [List.range'_succ] at h
-    rcases hν : E.ν s σ a with ⟨s', _ | C⟩
+    rcases hν : E.ν s σ.len a with ⟨s', _ | C⟩
     · simp only [proLoop, hν] at h
       have := proLoop_last E m (a + 1) (s', σ) st' h ⟨L, hL⟩ (fun τ' hτ' => (hl τ' hτ').trans (by omega))
       exact ⟨this.1, fun τ' hτ' => (this.2 τ' hτ').trans (by omega)⟩
@@ -52,14 +54,14 @@ theorem proLoop_last (E : Enforcer Sig Cau' Sup') : ∀ (m a : ℕ) (st st' : E.
       exact ⟨this.1, fun τ' hτ' => (this.2 τ' hτ').trans (by omega)⟩
 
 theorem run_last (E : Enforcer Sig Cau' Sup') {ρ : Trace Sig} (hρ : ρ.length = ⊤) :
-    ∀ k st, E.run ρ k = some st → (∃ L, st.2.seq = .fin L) ∧ ∀ τ' ∈ st.2.lastTs?, τ' ≤ ρ.τ k
+    ∀ k st, runA E ρ k = some st → (∃ L, st.2.seq = .fin L) ∧ ∀ τ' ∈ st.2.lastTs?, τ' ≤ ρ.τ k
   | 0, st, h => by
     cases h
     exact ⟨⟨[], rfl⟩, by simp [Trace.lastTs?, Trace.empty]⟩
   | k + 1, st, h => by
     obtain ⟨⟨s0, σ0⟩, h0, h1⟩ := Option.bind_eq_some_iff.1 h
     obtain ⟨⟨L, hL⟩, hl⟩ := run_last E hρ k _ h0
-    rcases hμ : E.μ s0 σ0 (ρ.τ k) (ρ.D k) with ⟨s', C, S⟩
+    rcases hμ : E.μ s0 σ0.len (ρ.τ k) (ρ.D k) with ⟨s', C, S⟩
     simp only [iter, hμ] at h1
     obtain ⟨σ', h2, h3⟩ := Option.bind_eq_some_iff.1 h1
     obtain ⟨hf', hl'⟩ := lastTs_snoc hL h2
@@ -117,7 +119,7 @@ theorem number_iff (hnd : l.names.Nodup) (p : U32) (n : String) :
     have hidx : l.names.idxOf n = p.val := by rw [← he]; exact hnd.idxOf_getElem _ hlt
     unfold EnfflashVerified.number; rw [if_pos hm, hidx, u32_val]
 
-theorem mem_known (hnd : l.names.Nodup) (evs : List (Paper.Event (voc M E).toSignature)) (x : U32 × List V) :
+theorem mem_known (hnd : l.names.Nodup) (evs : List (Draft.Event (voc M E).toSignature)) (x : U32 × List V) :
     x ∈ (evs.filterMap fun ev => (EnfflashVerified.number l ev.e.1.1).map (·, ev.args)) ↔ ∃ ev ∈ evs, Is M E l ev x := by
   simp only [List.mem_filterMap, Option.map_eq_some_iff]
   constructor
@@ -150,12 +152,12 @@ theorem len_empty {Sig : Signature} : (Trace.empty : Trace Sig).len = 0 := by
 
 section
 variable (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig) (l : Efc.Core.Loaded)
-  (ord : ℕ → DB (voc M E).toSignature → List (Paper.Event (voc M E).toSignature))
+  (ord : ℕ → DB (voc M E).toSignature → List (Draft.Event (voc M E).toSignature))
   {G : Setup (Row V) V} (hc : G.cells = fun r => r.val)
   (hf : Lawful H.calls H.funs G.S) (hG : Good G) {X : Ext.XProgram G.S.voc} (hX : ProgramIs G X)
   (Cau Sup : Set U32)
-  (hCau : ∀ C, REv.InDB (Voc := G.S.voc) C Cau → Legal M E l (Causable M E sg) C)
-  (hSup : ∀ C, REv.InDB (Voc := G.S.voc) C Sup → Legal M E l (Suppressable M E sg) C)
+  (hCau : ∀ C, InDB (V := G.S.voc) ∅ Cau C → Legal M E l (Causable M E sg) C)
+  (hSup : ∀ C, InDB (V := G.S.voc) ∅ Sup C → Legal M E l (Suppressable M E sg) C)
   (hin : ∀ (n : Ext.Place) (xs : List (U32 × List V)) (ev : alloc.vec.Vec (U32 × (Row V))),
       (∀ x ∈ xs, ∃ m p, l.names[x.1.val]? = some m ∧ sg.find? m = some (.pred p) ∧ p.arity = x.2.length) →
       ev.val.map (fun y => (y.1, y.2.val)) = xs ++ EnfflashVerified.outTpEv l n.2.1 → InputIs G ({x | x ∈ xs} ∪ fixedEvents X n) ev)
@@ -163,7 +165,7 @@ variable (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig
   (hord : ∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D)
 
 include H hin hnd in
-theorem input_ret (n : Ext.Place) (evs : List (Paper.Event (voc M E).toSignature))
+theorem input_ret (n : Ext.Place) (evs : List (Draft.Event (voc M E).toSignature))
     (hevs : ∀ ev ∈ evs, ∃ p, sg.find? ev.e.1.1 = some (.pred p) ∧ p.arity = ev.e.1.2) :
     Ret (input M E l n.2.1 evs) fun ev => InputIs G ({x | ∃ e ∈ evs, Is M E l e x} ∪ fixedEvents X n) ev := by
   unfold input
@@ -180,24 +182,24 @@ theorem input_ret (n : Ext.Place) (evs : List (Paper.Event (voc M E).toSignature
     rw [← ha, ev.arity]; exact hpa
 
 theorem ideal_nu_none (σ : Trace (voc M E).toSignature) (t : ℕ) :
-    (ideal M E sg l X Cau Sup).ν none σ t = (none, none) := rfl
+    (ideal M E sg l X Cau Sup).ν none σ.len t = (none, none) := rfl
 
 theorem idealLoop_none : ∀ (ts : List ℕ) (σ : Trace (voc M E).toSignature),
-    (ideal M E sg l X Cau Sup).proLoop ts (none, σ) = some (none, σ)
+    proLoop (ideal M E sg l X Cau Sup) ts (none, σ) = some (none, σ)
   | [], σ => rfl
   | t :: ts, σ => by
     simp only [proLoop, ideal_nu_none]; exact idealLoop_none ts σ
 
 theorem ideal_not_goodS (ts : List ℕ) (σ : Trace (voc M E).toSignature) :
-    ¬ GoodS ((ideal M E sg l X Cau Sup).proLoop ts (none, σ)) := by
+    ¬ GoodS (proLoop (ideal M E sg l X Cau Sup) ts (none, σ)) := by
   rintro ⟨st, h, hs⟩
   rw [idealLoop_none] at h; cases h; cases hs
 
 theorem enLoop_stopped : ∀ (ts : List ℕ) (σ : Trace (voc M E).toSignature),
-    (enforcer M E H sg l ord).proLoop ts (.stopped, σ) = some (.stopped, σ)
+    proLoop (enforcer M E H sg l ord) ts (.stopped, σ) = some (.stopped, σ)
   | [], σ => rfl
   | t :: ts, σ => by
-    have hν : (enforcer M E H sg l ord).ν .stopped σ t = (.stopped, none) := rfl
+    have hν : (enforcer M E H sg l ord).ν .stopped σ.len t = (.stopped, none) := rfl
     simp only [proLoop, hν]; exact enLoop_stopped ts σ
 
 include hc hf hG hX hCau hSup hin hnd hord in
@@ -206,12 +208,12 @@ theorem mu_sim {t₀ τ now : ℕ} {e : engine.Engine V (Row V)} {xs : Ext.XStat
     {D : DB (voc M E).toSignature} (hD : D.Finite)
     (hDs : ∀ ev ∈ D, ∃ p, sg.find? ev.e.1.1 = some (.pred p) ∧ p.arity = ev.e.1.2)
     (hst : StateIs G t₀ τ σ.len xs e) (ht : t₀ ≤ now) (hτ : τ ≤ now)
-    (hg : ((ideal M E sg l X Cau Sup).μ (some xs) σ now D).1.isSome) :
-    (enforcer M E H sg l ord).μ (.running G.prog e) σ now D =
+    (hg : ((ideal M E sg l X Cau Sup).μ (some xs) σ.len now D).1.isSome) :
+    (enforcer M E H sg l ord).μ (.running G.prog e) σ.len now D =
         (.stopped, visible M E l _ ∅, visible M E l _ ∅) ∨
-      ∃ e' s' C N, (enforcer M E H sg l ord).μ (.running G.prog e) σ now D =
+      ∃ e' s' C N, (enforcer M E H sg l ord).μ (.running G.prog e) σ.len now D =
           (.running G.prog e', visible M E l _ C, visible M E l _ N) ∧
-        (ideal M E sg l X Cau Sup).μ (some xs) σ now D = (some s', visible M E l _ C, visible M E l _ N) ∧
+        (ideal M E sg l X Cau Sup).μ (some xs) σ.len now D = (some s', visible M E l _ C, visible M E l _ N) ∧
         StateIs G now now (σ.len + 1) s' e' := by
   have hR : Rowlike H.row G.cells := hc ▸ rowlike_host H
   have hreact : Ret (react M E H l G.prog e σ.len now (ord σ.len D)) fun e' => ∃ s' C N,
@@ -240,7 +242,7 @@ theorem mu_sim {t₀ τ now : ℕ} {e : engine.Engine V (Row V)} {xs : Ext.XStat
     rw [hc] at hC hN
     change events e'.caused.val = C at hC
     change events e'.suppressed.val = N at hN
-    have hin2 : REv.InDB C Cau ∧ REv.InDB N Sup := by
+    have hin2 : InDB ∅ Cau C ∧ InDB ∅ Sup N := by
       by_contra hno
       simp only [ideal, hmu, if_neg hno] at hg
       cases hg
@@ -256,12 +258,12 @@ include hc hf hG hX hCau hin hnd in
 /-- **One `act` is one `ν` step**, or the engine stops. -/
 theorem nu_sim {t₀ τ t : ℕ} {e : engine.Engine V (Row V)} {xs : Ext.XState G.S.voc} {σ : Trace (voc M E).toSignature}
     (hst : StateIs G t₀ τ σ.len xs e) (ht : t₀ ≤ t) (hτ : τ ≤ t)
-    (hg : ((ideal M E sg l X Cau Sup).ν (some xs) σ t).1.isSome) :
-    (enforcer M E H sg l ord).ν (.running G.prog e) σ t = (.stopped, none) ∨
-    (∃ e' τ₁, τ₁ ≤ t ∧ (enforcer M E H sg l ord).ν (.running G.prog e) σ t = (.running G.prog e', none) ∧
-      (ideal M E sg l X Cau Sup).ν (some xs) σ t = (some xs, none) ∧ StateIs G (t + 1) τ₁ σ.len xs e') ∨
-    (∃ e' s' C, (enforcer M E H sg l ord).ν (.running G.prog e) σ t = (.running G.prog e', some (visible M E l _ C)) ∧
-      (ideal M E sg l X Cau Sup).ν (some xs) σ t = (some s', some (visible M E l _ C)) ∧
+    (hg : ((ideal M E sg l X Cau Sup).ν (some xs) σ.len t).1.isSome) :
+    (enforcer M E H sg l ord).ν (.running G.prog e) σ.len t = (.stopped, none) ∨
+    (∃ e' τ₁, τ₁ ≤ t ∧ (enforcer M E H sg l ord).ν (.running G.prog e) σ.len t = (.running G.prog e', none) ∧
+      (ideal M E sg l X Cau Sup).ν (some xs) σ.len t = (some xs, none) ∧ StateIs G (t + 1) τ₁ σ.len xs e') ∨
+    (∃ e' s' C, (enforcer M E H sg l ord).ν (.running G.prog e) σ.len t = (.running G.prog e', some (visible M E l _ C)) ∧
+      (ideal M E sg l X Cau Sup).ν (some xs) σ.len t = (some s', some (visible M E l _ C)) ∧
       StateIs G (t + 1) t (σ.len + 1) s' e') := by
   have hR : Rowlike H.row G.cells := hc ▸ rowlike_host H
   have hact : Ret (act M E H l G.prog e σ.len t) fun y =>
@@ -272,7 +274,7 @@ theorem nu_sim {t₀ τ t : ℕ} {e : engine.Engine V (Row V)} {xs : Ext.XState 
     unfold act
     refine (ret_u64Of t).bind fun nowU hnow => ?_
     refine (input_ret M E H sg l hin hnd (true, σ.len, t) [] (by simp)).bind fun evs hevs => ?_
-    have he : {x | ∃ e ∈ ([] : List (Paper.Event (voc M E).toSignature)), Is M E l e x} = (∅ : Set (U32 × List V)) := by
+    have he : {x | ∃ e ∈ ([] : List (Draft.Event (voc M E).toSignature)), Is M E l e x} = (∅ : Set (U32 × List V)) := by
       ext; simp
     rw [he, Set.empty_union] at hevs
     refine (act_spec H.key H.row H.calls hR hf hG hX hst nowU (by omega) (by omega) hevs).mono ?_
@@ -293,7 +295,7 @@ theorem nu_sim {t₀ τ t : ℕ} {e : engine.Engine V (Row V)} {xs : Ext.XState 
     · simp only at hb hst' hC; subst hb
       rw [hc] at hC
       change events _ = C at hC
-      have hin2 : REv.InDB C Cau := by
+      have hin2 : InDB ∅ Cau C := by
         by_contra hno
         simp only [ideal, hnu, if_neg hno] at hg
         cases hg
@@ -317,13 +319,13 @@ theorem snoc_ok {Sig : Signature} {σ : Trace Sig} {τ : ℕ} {D : DB Sig} (h1 :
   rw [Trace.snoc?_eq, dif_pos ⟨h1, h2, h3⟩]; exact ⟨_, rfl⟩
 
 theorem run_succ' {Sig : Signature} {Cau' Sup' : Set Sig.ℰ} (E' : Enforcer Sig Cau' Sup') {ρ : Trace Sig} {k : ℕ}
-    {st} (h : E'.run ρ k = some st) : E'.run ρ (k + 1) = E'.iter ρ k st := by
-  show (E'.run ρ k).bind _ = _; rw [h]; rfl
+    {st} (h : runA E' ρ k = some st) : runA E' ρ (k + 1) = iter E' ρ k st := by
+  show (runA E' ρ k).bind _ = _; rw [h]; rfl
 
 theorem good_cons {ts : List ℕ} {s} {σ : Trace (voc M E).toSignature} {t : ℕ}
-    (hg : GoodS ((ideal M E sg l X Cau Sup).proLoop (t :: ts) (s, σ))) :
-    ((ideal M E sg l X Cau Sup).ν s σ t).1.isSome := by
-  rcases hν : (ideal M E sg l X Cau Sup).ν s σ t with ⟨_ | s1, _ | C⟩
+    (hg : GoodS (proLoop (ideal M E sg l X Cau Sup) (t :: ts) (s, σ))) :
+    ((ideal M E sg l X Cau Sup).ν s σ.len t).1.isSome := by
+  rcases hν : (ideal M E sg l X Cau Sup).ν s σ.len t with ⟨_ | s1, _ | C⟩
   · simp only [proLoop, hν] at hg; exact absurd hg (ideal_not_goodS M E sg l Cau Sup _ _)
   · simp only [proLoop, hν] at hg
     rcases hs : σ.snoc? t C.1 with _ | σ'
@@ -335,10 +337,10 @@ theorem good_cons {ts : List ℕ} {s} {σ : Trace (voc M E).toSignature} {t : �
 include hc hf hG hX hCau hin hnd in
 theorem loop_sim : ∀ (m a : ℕ) (e : engine.Engine V (Row V)) (xs : Ext.XState G.S.voc) (σ : Trace (voc M E).toSignature)
     (t₀ τ : ℕ), StateIs G t₀ τ σ.len xs e → t₀ ≤ a → τ ≤ a →
-    GoodS ((ideal M E sg l X Cau Sup).proLoop (List.range' a m) (some xs, σ)) →
-    ∃ s σ', (enforcer M E H sg l ord).proLoop (List.range' a m) (.running G.prog e, σ) = some (s, σ') ∧
+    GoodS (proLoop (ideal M E sg l X Cau Sup) (List.range' a m) (some xs, σ)) →
+    ∃ s σ', proLoop (enforcer M E H sg l ord) (List.range' a m) (.running G.prog e, σ) = some (s, σ') ∧
       (s = .stopped ∨ ∃ e' xs' t₀' τ', s = .running G.prog e' ∧
-        (ideal M E sg l X Cau Sup).proLoop (List.range' a m) (some xs, σ) = some (some xs', σ') ∧
+        proLoop (ideal M E sg l X Cau Sup) (List.range' a m) (some xs, σ) = some (some xs', σ') ∧
         StateIs G t₀' τ' σ'.len xs' e' ∧ t₀' ≤ a + m ∧ τ' ≤ a + m)
   | 0, a, e, xs, σ, t₀, τ, hst, ht, hτ, _ =>
     ⟨_, _, rfl, .inr ⟨e, xs, t₀, τ, rfl, rfl, hst, by omega, by omega⟩⟩
@@ -372,9 +374,9 @@ theorem loop_sim : ∀ (m a : ℕ) (e : engine.Engine V (Row V)) (xs : Ext.XStat
             simp only [proLoop, hid]; rw [hs]; exact h2b
 
 theorem iter_stop {ρ : Trace (voc M E).toSignature} (hρ : ρ.length = ⊤) {k : ℕ} {s : State V} {σ : Trace (voc M E).toSignature}
-    (hμ : (enforcer M E H sg l ord).μ s σ (ρ.τ k) (ρ.D k) = (.stopped, visible M E l _ ∅, visible M E l _ ∅))
+    (hμ : (enforcer M E H sg l ord).μ s σ.len (ρ.τ k) (ρ.D k) = (.stopped, visible M E l _ ∅, visible M E l _ ∅))
     (h1 : ∃ L, σ.seq = .fin L) (h3 : ∀ τ' ∈ σ.lastTs?, τ' ≤ ρ.τ k) :
-    ∃ σ', (enforcer M E H sg l ord).iter ρ k (s, σ) = some (.stopped, σ') := by
+    ∃ σ', iter (enforcer M E H sg l ord) ρ k (s, σ) = some (.stopped, σ') := by
   have hfin : ((ρ.D k \ (visible M E l (Suppressable M E sg) ∅).1) ∪ (visible M E l (Causable M E sg) ∅).1).Finite :=
     ((D_finite hρ k).subset Set.diff_subset).union
       (Set.finite_empty.subset (by rintro ev ⟨_, _, x, hx, _⟩; exact hx))
@@ -386,10 +388,10 @@ include hc hf hG hX hCau hSup hin hnd hord in
 theorem sim_run (hnew : Ret (create H l) fun r => r.1 = G.prog ∧ StateIs G 0 0 0 ⟨fun _ => ∅, ∅⟩ r.2)
     {ρ : Trace (voc M E).toSignature} (hρ : ρ.length = ⊤)
     (hsig : ∀ i, ∀ ev ∈ ρ.D i, ∃ p, sg.find? ev.e.1.1 = some (.pred p) ∧ p.arity = ev.e.1.2)
-    (hrun : ∀ k, ∃ xs σ, (ideal M E sg l X Cau Sup).run ρ k = some (some xs, σ)) :
-    ∀ k, ∃ s σ, (enforcer M E H sg l ord).run ρ k = some (s, σ) ∧
+    (hrun : ∀ k, ∃ xs σ, runA (ideal M E sg l X Cau Sup) ρ k = some (some xs, σ)) :
+    ∀ k, ∃ s σ, runA (enforcer M E H sg l ord) ρ k = some (s, σ) ∧
       (s = .stopped ∨ ∃ e xs t₀ τ, s = .running G.prog e ∧
-        (ideal M E sg l X Cau Sup).run ρ k = some (some xs, σ) ∧
+        runA (ideal M E sg l X Cau Sup) ρ k = some (some xs, σ) ∧
         StateIs G t₀ τ σ.len xs e ∧ t₀ ≤ ρ.τ k ∧ τ ≤ ρ.τ k)
   | 0 => by
     refine ⟨_, _, rfl, ?_⟩
@@ -408,8 +410,8 @@ theorem sim_run (hnew : Ret (create H l) fun r => r.1 = G.prog ∧ StateIs G 0 0
       exact ⟨_, _, (run_succ' _ hk).trans h, .inl rfl⟩
     · obtain ⟨xs1, σi, hidk1⟩ := hrun (k + 1)
       rw [run_succ' _ hid] at hidk1
-      have hg : ((ideal M E sg l X Cau Sup).μ (some xs) σ (ρ.τ k) (ρ.D k)).1.isSome := by
-        rcases hμi : (ideal M E sg l X Cau Sup).μ (some xs) σ (ρ.τ k) (ρ.D k) with ⟨s1, C, S⟩
+      have hg : ((ideal M E sg l X Cau Sup).μ (some xs) σ.len (ρ.τ k) (ρ.D k)).1.isSome := by
+        rcases hμi : (ideal M E sg l X Cau Sup).μ (some xs) σ.len (ρ.τ k) (ρ.D k) with ⟨s1, C, S⟩
         simp only [iter, hμi] at hidk1
         cases s1 with
         | none =>
@@ -443,9 +445,9 @@ theorem engine_ideal (hnew : Ret (create H l) fun r => r.1 = G.prog ∧ StateIs 
     (_hlen : l.names.length < 2 ^ 32)
     {ρ : Trace (voc M E).toSignature} (hρ : ρ.length = ⊤)
     (hsig : ∀ i, ∀ ev ∈ ρ.D i, ∃ p, sg.find? ev.e.1.1 = some (.pred p) ∧ p.arity = ev.e.1.2)
-    (hrun : ∀ k, ∃ xs σ, (ideal M E sg l X Cau Sup).run ρ k = some (some xs, σ)) (k : ℕ) :
-    ∃ s σ, (enforcer M E H sg l ord).run ρ k = some (s, σ) ∧ s ≠ .illegal ∧
-      (s ≠ .stopped → ∃ xs, (ideal M E sg l X Cau Sup).run ρ k = some (some xs, σ)) := by
+    (hrun : ∀ k, ∃ xs σ, runA (ideal M E sg l X Cau Sup) ρ k = some (some xs, σ)) (k : ℕ) :
+    ∃ s σ, runA (enforcer M E H sg l ord) ρ k = some (s, σ) ∧ s ≠ .illegal ∧
+      (s ≠ .stopped → ∃ xs, runA (ideal M E sg l X Cau Sup) ρ k = some (some xs, σ)) := by
   obtain ⟨s, σ, h, hs⟩ := sim_run M E H sg l ord hc hf hG hX Cau Sup hCau hSup hin hnd hord hnew hρ hsig hrun k
   refine ⟨s, σ, h, ?_, ?_⟩
   · rcases hs with rfl | ⟨e, -, -, -, rfl, -⟩ <;> nofun

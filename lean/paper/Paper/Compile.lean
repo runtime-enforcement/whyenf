@@ -5,6 +5,9 @@ import Paper.Dependency
 import Paper.EFSemantics
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
+open Draft (NList Ty Col Label GArg Atom EGuard EGuards Filter Clause Sign SecKind Item Program)
 
 variable {Voc : Vocabulary}
 
@@ -24,13 +27,13 @@ fails if a trigger or filter has no EF counterpart.  The translations below
 are therefore partial. -/
 
 /-- A guard argument `id ∣ v`. -/
-def Term.toGArg : Term Voc → Option (GArg Voc)
+def _root_.Draft.Term.toGArg : Term Voc → Option (GArg Voc.toNames)
   | .var x => some (.var x)
   | .const c => some (.val c)
   | .app .. => none
 
 /-- A guard atom `id(id ∣ v, …)` or `id == v`. -/
-def GAtom.toAtom : GAtom Voc → Option (Atom Voc)
+def GAtom.toAtom : GAtom Voc → Option (Atom Voc.toNames)
   | .pred p ts => (ts.mapM Term.toGArg).map (.pred p)
   | .eq x c => some (.eq x c)
 
@@ -39,12 +42,12 @@ def toNList {α : Type} : List α → Option (NList α)
   | a :: l => some ⟨a, l⟩
 
 /-- `π ::= κ (or κ)*` with `κ ::= γ (& γ)*`: `π` and every `κ` must be non-empty. -/
-def GDisj.toEGuards (π : GDisj Voc) : Option (EGuards Voc) := do
+def GDisj.toEGuards (π : GDisj Voc) : Option (EGuards Voc.toNames) := do
   let κs ← π.mapM fun κ => do toNList (← κ.mapM GAtom.toAtom)
   toNList κs
 
 /-- EF filters `true ∣ id(t̄) ∣ φ & φ ∣ !φ` (`⊥`, `∨`, `→` are abbreviations). -/
-def Formula.toFilter : Formula Voc → Option (Filter Voc)
+def _root_.Draft.Formula.toFilter : Formula Voc → Option (Filter Voc.toNames)
   | .top => some .tt
   | .pred p ts => some (.pred p ts)
   | .neg φ => .not <$> φ.toFilter
@@ -52,16 +55,10 @@ def Formula.toFilter : Formula Voc → Option (Filter Voc)
   | _ => none
 
 /-- `π if ψ`; the trigger `({⊤}, ψ)` is the unguarded clause `if ψ`. -/
-def toClause (π : GDisj Voc) (ψ : Formula Voc) : Option (Clause Voc) :=
+def toClause (π : GDisj Voc) (ψ : Formula Voc) : Option (Clause Voc.toNames) :=
   match π with
   | [[]] => .filter <$> ψ.toFilter
   | _ => do pure (.guarded (← π.toEGuards) (some (← ψ.toFilter)))
-
-/-- `[n, b]` for an interval `I = [n, b]` (every interval is one,
-    `Interval.eq_icc`). -/
-noncomputable def Interval.bounds (I : Interval) : ℕ × ℕ∞ :=
-  open Classical in
-  if h : ∃ a b hab, I = Interval.icc a b hab then (h.choose, h.choose_spec.choose) else (0, ⊤)
 
 /-! ## Algorithm 4 -/
 
@@ -83,24 +80,24 @@ open Classical
     (recomputed here: `Γ` does not record them; NOTES.md, F9).  The `∃ȳ` of a
     body `∃ȳ. χ` is realized by the projection `v↾x̄`. -/
 noncomputable def letItem (Ξ : RwSetting Voc) (Γ : LetCtx Voc) (colTy : Voc.𝕍 → Ty) (d : LetDef Voc) :
-    Option (Item Voc) :=
+    Option (Item Voc.toNames) :=
   let m : Set Voc.ℰ := Ξ.m Γ
   let χ := stripExists d.φ
   let X : Set Voc.𝕍 := {x | x ∈ d.xs} ∪ χ.fv
-  let cols := d.xs.map fun x => (⟨x, colTy x⟩ : Col Voc)
-  let cl (θ : Option (GDisj Voc × Formula Voc)) : Option (Clause Voc) :=
+  let cols := d.xs.map fun x => (⟨x, colTy x⟩ : Col Voc.toNames)
+  let cl (θ : Option (GDisj Voc × Formula Voc)) : Option (Clause Voc.toNames) :=
     θ.bind fun θ => toClause θ.1 θ.2
   match χ with
   | .since I .top φ => do
-    pure (.table none false d.e cols (some I.bounds) (← cl (Guards m φ.fv φ)) none)
+    pure (.table none false d.e cols (some (I.lo, I.hi)) (← cl (Guards m φ.fv φ)) none)
   | .prev I φ => do
-    pure (.table none true d.e cols (some I.bounds) (← cl (Guards m φ.fv φ)) none)
+    pure (.table none true d.e cols (some (I.lo, I.hi)) (← cl (Guards m φ.fv φ)) none)
   | .agg ys ω ss gs φ =>
     if d.xs = gs ++ ys ∧ (gs ++ ys).Nodup then do
-      pure (.agg none d.e cols ω ss gs (← cl (Guards m φ.fv φ)))
+      pure (.agg none d.e cols ω ss gs ys (← cl (Guards m φ.fv φ)))
     else none
   | .since I φl φr => do
-    pure (.table none false d.e cols (some I.bounds) (← cl (Guards m X φr))
+    pure (.table none false d.e cols (some (I.lo, I.hi)) (← cl (Guards m X φr))
       (some (← cl (Guards m X (.neg φl)))))
   | _ =>
     match Γ d.e with
@@ -110,30 +107,27 @@ noncomputable def letItem (Ξ : RwSetting Voc) (Γ : LetCtx Voc) (colTy : Voc.�
 /-- The rule `[±] ε̂ := trigger {π if ψ}` for a clause `(π, ψ) ⇒ ε` (line 7): `+`
     for a caused, `−` for a suppressed effect; `ε̂` carries `[delay n]` if `ε` is
     `◇_[n,n] p(…)` and `[next n]` if `ε` is `○…○ p(…)` with `n` `○`.  A `◇_I` with
-    `I` not of the form `[n, n]` has no rule. -/
-noncomputable def ruleItem (c : EClause Voc) : Option (Item Voc) := do
+    `I` not of the form `[n, n]` has no rule.  No rule has a `validate` condition (`tt`, OneEF E4). -/
+noncomputable def ruleItem (c : EClause Voc) : Option (Item Voc.toNames) := do
   let trig ← toClause c.π c.ψ
   match c.ε with
-  | .cau e ts => pure (.rule none .plus e ts none none trig)
-  | .sup e ts => pure (.rule none .minus e ts none none trig)
+  | .cau e ts => pure (.rule none .plus e ts none none trig .tt)
+  | .sup e ts => pure (.rule none .minus e ts none none trig .tt)
   | .ev I e ts =>
-    if h : ∃ n : ℕ, I = Interval.icc n n le_rfl then
-      pure (.rule none .plus e ts (some h.choose) none trig)
-    else none
-  | .nexts n e ts => pure (.rule none .plus e ts none (some n) trig)
+    if I.hi = some I.lo then pure (.rule none .plus e ts (some I.lo) none trig .tt) else none
+  | .nexts n e ts => pure (.rule none .plus e ts none (some n) trig .tt)
 
 /-- Lines 5–8: the rules, by SCC in order `≺`; "open a `section` for the SCC
     if not already open", a `fixpoint` section.  `cur` is the rank of the
     open section. -/
-def withSections (rk : Voc.ℰ → ℕ) : Option ℕ → List (EClause Voc × Item Voc) → List (Item Voc)
+def withSections (rk : Voc.ℰ → ℕ) : Option ℕ → List (EClause Voc × Item Voc.toNames) → List (Item Voc.toNames)
   | _, [] => []
   | cur, (c, it) :: rest =>
     if cur = some (rk c.ε.name) then it :: withSections rk cur rest
     else .sec .fixpoint :: it :: withSections rk (some (rk c.ε.name)) rest
 
 /-- The non-let events of the triggers and effects of `rs`, as a list. -/
-noncomputable def evDecls (ℒ : List (LetDef Voc)) (rs : List (EClause Voc)) : List Voc.ℰ :=
-  haveI := Voc.finE
+noncomputable def evDecls [Finite Voc.ℰ] (ℒ : List (LetDef Voc)) (rs : List (EClause Voc)) : List Voc.ℰ :=
   {e | ∃ c ∈ rs, (e ∈ c.trigPreds ∨ e = c.ε.name) ∧ ¬ IsLet ℒ e}.toFinite.toFinset.toList
 
 /-- `Compile(ℒ, Γ, R, ≺)` (Algorithm 4), with `≺` given by the rank `rk`.
@@ -144,9 +138,9 @@ noncomputable def evDecls (ℒ : List (LetDef Voc)) (rs : List (EClause Voc)) : 
 
     Line 2, "declaration of all base/obligation events in `R`": the
     non-let events of the triggers and effects of `R`. -/
-noncomputable def Compile (Ξ : RwSetting Voc) (ℒ : List (LetDef Voc)) (Γ : LetCtx Voc) (rs : List (EClause Voc))
-    (rk : Voc.ℰ → ℕ) (evTys : Voc.ℰ → List Ty) (colTy : Voc.𝕍 → Ty) : Option (Program Voc) := do
-  let decls := (evDecls ℒ rs).map fun e => (⟨e, evTys e⟩ : EvDecl Voc)
+noncomputable def Compile [Finite Voc.ℰ] (Ξ : RwSetting Voc) (ℒ : List (LetDef Voc)) (Γ : LetCtx Voc) (rs : List (EClause Voc))
+    (rk : Voc.ℰ → ℕ) (evTys : Voc.ℰ → List Ty) (colTy : Voc.𝕍 → Ty) : Option (Program Voc.toNames) := do
+  let decls := (evDecls ℒ rs).map fun e => (e, evTys e)
   -- lines 3–5: `for all p ∈ Γ`, in the order of `ℒ`
   let lets ← (ℒ.filter fun d => (Γ d.e).isSome).mapM (letItem Ξ Γ colTy)
   -- lines 6–9
@@ -158,87 +152,38 @@ end
 
 /-! ## The enforcer of an EF program
 
-§3.2 says that Algorithm 2 "defines the behavior of the `μ` and `ν`
-functions" (l.848–850).  `mu`, `nu` are partial (a `fixpoint` section may
-not terminate) and return sets of rows rather than databases in `𝔻𝔹_ℂ`, `𝔻𝔹_𝕊`.
-The enforcer below has a failure state `none`: it is entered when `μ` or `ν`
-is undefined, or returns a set that is not in `𝔻𝔹_ℂ` (resp. `𝔻𝔹_𝕊`), and it is
-absorbing.  `P` *is* an enforcer on a run iff the run never enters it. -/
-
-section
-open Classical
-
-/-- The events `(e, ā)` of `A`, as a database. -/
-def REv.toDB (A : Set (REv Voc)) : DB Voc.toSignature := {ev | (ev.e, ev.args) ∈ A}
-
-/-- `A ∈ 𝔻𝔹_E`: every element is an event (right arity) with name in `E`. -/
-def REv.InDB (A : Set (REv Voc)) (E : Set Voc.ℰ) : Prop :=
-  ∀ x ∈ A, x.1 ∈ E ∧ x.2.length = Voc.ι x.1
-
-
-/-- The initial state `s₀`: empty tables and no obligations. -/
-def EState.init : EState Voc := ⟨fun _ => ∅, fun _ => ∅, ∅⟩
-
-/-- The enforcer `(𝒮, s₀, μ, ν)` defined by `P` for `ℂ`, `𝕊`. -/
-noncomputable def Program.enforcer (P : Program Voc) (Cau Sup : Set Voc.ℰ) :
-    Enforcer Voc.toSignature Cau Sup where
-  𝒮 := Option (EState Voc)
-  s₀ := some EState.init
-  μ s σ τ D :=
-    let fail : Option (EState Voc) × DBOf Voc.toSignature Cau × DBOf Voc.toSignature Sup :=
-      (none, ⟨∅, fun _ h => absurd h (Set.notMem_empty _)⟩,
-        ⟨∅, fun _ h => absurd h (Set.notMem_empty _)⟩)
-    match s with
-    | none => fail
-    | some st =>
-      match mu P st σ τ (Event.raw '' D) with
-      | some (st', C, S) =>
-        if h : REv.InDB C Cau ∧ REv.InDB S Sup then
-          (some st', ⟨REv.toDB C, fun _ hev => (h.1 _ hev).1⟩, ⟨REv.toDB S, fun _ hev => (h.2 _ hev).1⟩)
-        else fail
-      | none => fail
-  ν s σ τ :=
-    match s with
-    | none => (none, none)
-    | some st =>
-      match nu P st σ τ with
-      | some (st', none) => (some st', none)
-      | some (st', some C) =>
-        if h : REv.InDB C Cau then (some st', some ⟨REv.toDB C, fun _ hev => (h _ hev).1⟩)
-        else (none, none)
-      | none => (none, none)
-
-end
+§3.2 says that Algorithm 2 "defines the behavior of the `μ` and `ν` functions" (l.848–850): the enforcer of `P` is
+OneEF's `Program.enforcer` (§5) for the paper's instance (§6): no time-point events (`noTP`), no hidden names (`∅`). -/
 
 /-- `P` is a sound enforcer for a closed `φ` (l.674–677; NOTES.md, N4) on the
     admissible input traces: on every admissible infinite input, `P` defines
     `μ` and `ν` at every call of Algorithm 1 (the failure state is never
     entered; NOTES.md, F5) and the output satisfies `φ`. -/
-def Program.SoundEnforcer (P : Program Voc) (Cau Sup : Set Voc.ℰ)
+def _root_.Draft.Program.SoundEnforcer (P : Program Voc.toNames) (Cau Sup : Set Voc.ℰ)
     (Adm : Trace Voc.toSignature → Prop) (φ : Formula Voc) : Prop :=
   φ.fv = ∅ → ∀ σ : Trace Voc.toSignature, σ.length = ⊤ → Adm σ →
-    (∀ k st, (P.enforcer Cau Sup).run σ k = some st → st.1.isSome) ∧
-    ∃ σ', (P.enforcer Cau Sup).out σ = some σ' ∧ φ.satTr σ' Val.empty 0
+    (∀ k st, runA (P.enforcer Draft.noTP ∅ Cau Sup) σ k = some st → st.1.isSome) ∧
+    ∃ σ', (P.enforcer Draft.noTP ∅ Cau Sup).out σ = some σ' ∧ ∀ v, φ.satTr σ' v 0
 
 /-- The atoms of `φ` have the arity of their event. -/
-def Formula.WellArity (φ : Formula Voc) : Prop := ∀ a ∈ φ.atoms, a.2.length = Voc.ι a.1
+def _root_.Draft.Formula.WellArity (φ : Formula Voc) : Prop := ∀ a ∈ φ.atoms, a.2.length = Voc.ι a.1
 
-/-- The arguments of the atoms of `φ` evaluate whenever their variables are
-    assigned, i.e. the function symbols are applied with their arity `ι_F`
-    (implicit in the paper, which only writes well-formed terms; NOTES.md, N1). -/
-def Formula.FunOK (φ : Formula Voc) : Prop :=
-  ∀ a ∈ φ.atoms, ∀ v : Val Voc, v.Covers (Term.varsList a.2) → (Term.evalList v a.2).isSome
+/-- The function symbols in the atoms of `φ` are applied with their arity `ι_F` (OneEF's `Term.ArityOK`, V5;
+    implicit in the paper, which only writes well-formed terms; NOTES.md, N1). -/
+def _root_.Draft.Formula.FunOK (φ : Formula Voc) : Prop :=
+  ∀ a ∈ φ.atoms, ∀ t ∈ a.2, t.ArityOK Voc
 
 /-- `φ` is *clean* in the context `G`: no bound variable of `φ` is free in `G`,
     in a sibling subformula, or bound twice on a path.  Figure 5 is unsound
     for formulas that are not clean: suppressing `B(x) ∧ ∃x. A(x)` yields the
     clause `(A(x), B(x)) ⇒ ¬A(x)`, which confuses the two `x` (NOTES.md, N6). -/
-def Formula.Clean : Formula Voc → Set Voc.𝕍 → Prop
+def _root_.Draft.Formula.Clean : Formula Voc → Set Voc.𝕍 → Prop
   | .top, _ | .pred _ _, _ | .eq _ _, _ | .agg .., _ => True
   | .neg φ, G => φ.Clean G
   | .and φ ψ, G => φ.Clean (G ∪ ψ.fv) ∧ ψ.Clean (G ∪ φ.fv)
   | .ex x φ, G => x ∉ G ∧ φ.Clean (G ∪ {x})
-  | .next _ φ, G | .prev _ φ, G | .eventually _ φ, G => φ.Clean G
+  | .next _ φ, G | .prev _ φ, G | .note _ φ, G => φ.Clean G
+  | .«until» _ φ ψ, G => φ.Clean (G ∪ ψ.fv) ∧ ψ.Clean (G ∪ φ.fv)
   | .since _ φ ψ, G => φ.Clean (G ∪ ψ.fv) ∧ ψ.Clean (G ∪ φ.fv)
   | .letin _ _ _ ψ, G => ψ.Clean G
 
@@ -252,6 +197,8 @@ def Formula.Clean : Formula Voc → Set Voc.𝕍 → Prop
     * the formulas `χᵢ` are closed, and all formulas are clean;
     * the atoms have the arity of their events, the aggregations the arity
       of their operators, and the function symbols in atoms their arity;
+    * the aggregation operators give rows of `m` values, `ι'(ω) = (n, m)` (the paper's `ω̂` has this by its type,
+      OneEF's by this field, V2);
     * the obligation events `Cau_p`, `Sup_p` are fresh ("fresh obligation
       event", l.1286), distinct for distinct `p`, and have `p`'s arity. -/
 structure WF (Ξ : RwSetting Voc) (φ : Formula Voc) (L : LNF Voc) : Prop where
@@ -271,6 +218,7 @@ structure WF (Ξ : RwSetting Voc) (φ : Formula Voc) (L : LNF Voc) : Prop where
     (∀ d ∈ L.lets, o ∉ d.φ.preds) ∧ ∀ χ ∈ L.chis, o ∉ χ.preds
   obl_arity : ∀ d ∈ L.lets, Voc.ι (Ξ.cauN d.e) = Voc.ι d.e ∧ Voc.ι (Ξ.supN d.e) = Voc.ι d.e
   agg_arity : ∀ d ∈ L.lets, ∀ ys ω ss gs ψ, d.φ = .agg ys ω ss gs ψ → ys.length = (Voc.ι' ω).2
+  agg_len : ∀ ω M, ∀ w ∈ Voc.ωhat ω (Voc.ι' ω).2 M, w.length = (Voc.ι' ω).2
   fun_ok : (∀ d ∈ L.lets, d.φ.FunOK) ∧ ∀ χ ∈ L.chis, χ.FunOK
 
 /-- The events that may not occur in an input trace: let names and obligation

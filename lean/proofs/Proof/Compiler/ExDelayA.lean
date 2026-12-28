@@ -10,7 +10,10 @@ import Proof.Compiler.ExcuseEf
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
-open Paper Efc LoadProof
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc LoadProof
 
 variable {V : Type} [Vals V]
 
@@ -21,13 +24,9 @@ variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.
   (hk : liftRels table l.rels = some kinds) (hm : Efc.Check.meaningOk l = true)
 include hok hA hp hk hm
 
-theorem excuse_row {M : EFNames V} {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
-    {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
-    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (Trace.τI _ Cau Sup hρ hall) (Trace.DI _ Cau Sup hρ hall)
-      (Trace.CI _ Cau Sup hρ hall) (Trace.NI _ Cau Sup hρ hall))
+theorem excuse_row {M : EFNames V} {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
+    {hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ)}
     {n t : ℕ}
-    (harT : ∀ p r, r ∈ Ext.tablesAt (readback S l prog kinds ws tpv) (Trace.TI _ Cau Sup hρ hall n) t p →
-      r.length = S.voc.ι p)
     {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf) (hAg : Agree M sf) (hso : sf.orders = s0.orders)
     (hrel : ∀ n, ordE sf (M.rel n) = sf.orders.find n) (hcmp : ∀ op, ordE sf (M.cmp op) = none)
     {e : ℕ} {env : List String} {h : Enf.Held}
@@ -37,26 +36,28 @@ theorem excuse_row {M : EFNames V} {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S
     (hord : sf.orders.find (EF.san h.name) = none)
     {xs : alloc.vec.Vec U32} {a : eval.Clause V} {r : Option (eval.Clause V)}
     (hd : engine.Def.Table (M.rel (EF.san h.name)) xs a r ∈ prog.defs.val)
-    {E : Paper.Val S.voc}
+    {E : Draft.Val S.voc}
+    (hb : ∀ cs, l.prog.excuses[e]? = some cs → ∀ c ∈ cs, ∀ ec, liftClause c = some ec → Bound S {x | E x ≠ none} ec)
     (happ : (readback S l prog kinds ws tpv).applies e (Ext.tablesAt (readback S l prog kinds ws tpv) (Trace.TI _ Cau Sup hρ hall n) t) E) :
-    ∃ u : Paper.Val S.voc, (∀ x d, E x = some d → u x = some d) ∧
-      ∃ ds, Term.evalList u (teTs M (h.args.map EF.termToEf ++ (if h.marker then [.var "_held"] else []))) = some ds ∧
-      (h.marker = true → (UFormula.pred (M.cmp .ge) [teT M (.var "_held"), teT M (.var "_start")]).sat
+    ∃ u : S.voc.𝕍 → S.voc.𝔻, (∀ x d, E x = some d → u x = d) ∧
+      (h.marker = true → (Draft.Formula.pred (M.cmp .ge) [teT M (.var "_held"), teT M (.var "_start")]).sat
         (unord (S := S) (ordE sf) (ptStr (Ext.tablesAt (readback S l prog kinds ws tpv) (Trace.TI _ Cau Sup hρ hall n) t))) u 0) ∧
-      ∃ j < n, Trace.τI _ Cau Sup hρ hall j ≤ t ∧ (winOf ws (M.rel (EF.san h.name))).1 ≤ t - Trace.τI _ Cau Sup hρ hall j ∧
-        ((t - Trace.τI _ Cau Sup hρ hall j : ℕ) : ℕ∞) ≤ (winOf ws (M.rel (EF.san h.name))).2 ∧
-        ∃ v : Paper.Val S.voc, xs.val.map v = ds.map some ∧
+      ∃ j < n, Trace.τI _ Cau Sup hρ hall j ≤ t ∧
+        (∀ nb ∈ winOf ws (M.rel (EF.san h.name)), nb.1 ≤ t - Trace.τI _ Cau Sup hρ hall j ∧
+          ∀ b ∈ nb.2, t - Trace.τI _ Cau Sup hρ hall j ≤ b) ∧
+        ∃ v : S.voc.𝕍 → S.voc.𝔻, xs.val.map v =
+            (teTs M (h.args.map EF.termToEf ++ (if h.marker then [.var "_held"] else []))).map (Draft.Term.eval S.voc u) ∧
           (Mean.letF (clauseBack S a) xs.val).sat (Trace.OS _ Cau Sup hρ hall) v j := by
-  obtain ⟨cs, hcs, c, hc, ec, hlc, u, hu, hsat⟩ := applies_sat S hok hp harT happ
+  obtain ⟨cs, hcs, c, hc, ec, hlc, u, hu, hsat⟩ := applies_sat S hok hp hb happ
   have hR : Reord M s0.orders (unord (S := S) (ordE sf) (ptStr (Ext.tablesAt (readback S l prog kinds ws tpv) (Trace.TI _ Cau Sup hρ hall n) t)))
       (ptStr (Ext.tablesAt (readback S l prog kinds ws tpv) (Trace.TI _ Cau Sup hρ hall n) t)) := by
     rw [← hso]; exact unord_reord (fun n => hrel n) hcmp _
   have hg := excuse_eholds hok0 hoksf hAg hR (hexc cs hcs) hc hlc hsat
   have ho : ordE sf (M.rel (EF.san h.name)) = none := by rw [hrel]; exact hord
-  obtain ⟨ds, hds, hrow, hge⟩ := held_excuse_row ho hg
-  rw [← rowsAt_ptStr harT] at hrow
-  obtain ⟨j, hj, hle, hlo, hhi, v, hv, hs⟩ := readback_table_row S table hok hA hp hk hm hAr hd hrow
-  exact ⟨u, hu, ds, hds, hge, j, hj, hle, hlo, hhi, v, hv, hs⟩
+  obtain ⟨hrow, hge⟩ := held_excuse_row ho hg
+  rw [← rowsAt_ptStr] at hrow
+  obtain ⟨j, hj, hle, hw, v, hv, hs⟩ := readback_table_row S table hok hA hp hk hm hd hrow
+  exact ⟨u, hu, hge, j, hj, hle, hw, v, hv, hs⟩
 
 end
 

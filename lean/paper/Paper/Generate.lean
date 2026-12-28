@@ -5,17 +5,24 @@
 import Paper.Rewrite
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 variable {Voc : Vocabulary}
 
 /-! ## §4.1 Let-normal form -/
 
-namespace Formula
+end Paper
+
+namespace Draft.Formula
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
+variable {Voc : Vocabulary}
 
 /-- Contains a future operator (`○`, `◇`). -/
 def HasFuture : Formula Voc → Prop
   | .next _ _ => True
-  | .eventually _ _ => True
+  | .«until» _ _ _ => True
   | .neg φ => φ.HasFuture
   | .and φ ψ => φ.HasFuture ∨ ψ.HasFuture
   | .ex _ φ => φ.HasFuture
@@ -23,6 +30,7 @@ def HasFuture : Formula Voc → Prop
   | .since _ φ ψ => φ.HasFuture ∨ ψ.HasFuture
   | .letin _ _ φ ψ => φ.HasFuture ∨ ψ.HasFuture
   | .agg _ _ _ _ φ => φ.HasFuture
+  | .note _ φ => φ.HasFuture
   | _ => False
 
 /-- `χ`: "an MFOTL formula without any quantifiers (except over subformulae with
@@ -36,11 +44,12 @@ def IsChi : Formula Voc → Prop
   | .and φ ψ => φ.IsChi ∧ ψ.IsChi
   | .ex _ φ => φ.HasFuture ∧ φ.IsChi
   | .next _ φ => φ.IsChi
-  | .eventually _ φ => φ.IsChi
+  | .«until» _ φ ψ => φ = .top ∧ ψ.IsChi
   | .prev _ _ => False
   | .since _ _ _ => False
   | .letin _ _ _ _ => False
   | .agg _ _ _ _ _ => False
+  | .note _ _ => False
 
 /-- `∃y₁, …, y_k. χ` -/
 def exs (ys : List Voc.𝕍) (χ : Formula Voc) : Formula Voc := ys.foldr Formula.ex χ
@@ -54,7 +63,12 @@ def IsLetBody (φ : Formula Voc) : Prop :=
     (∃ I ψl ψr, φ = .since I ψl ψr ∧ ψl.IsPsi ∧ ψr.IsPsi) ∨
     (∃ ys ω ts gs ψ, φ = .agg ys ω ts gs ψ ∧ ψ.IsPsi)
 
-end Formula
+end Draft.Formula
+
+namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
+variable {Voc : Vocabulary}
 
 /-- A let binding `e(x̄) = φ`. -/
 structure LetDef (Voc : Vocabulary) where
@@ -82,35 +96,38 @@ def LNF.toFormula (L : LNF Voc) : Formula Voc :=
 
 /-- `Voc` extended with a finite set `L` of fresh event names (the let names),
     with arities `ιL`. -/
-def Vocabulary.ext (Voc : Vocabulary) (L : Type) [Finite L] (ιL : L → ℕ) : Vocabulary where
+noncomputable def _root_.Draft.Vocabulary.ext (Voc : Vocabulary) (L : Type) (ιL : L → ℕ) : Vocabulary where
   𝔻 := Voc.𝔻
   ℰ := Voc.ℰ ⊕ L
-  finE := by haveI := Voc.finE; infer_instance
   ι := Sum.elim Voc.ι ιL
   𝕍 := Voc.𝕍
-  decV := Voc.decV
   𝔽 := Voc.𝔽
-  ιF := Voc.ιF
-  fhat := Voc.fhat
   Ω := Voc.Ω
+  𝕂 := Voc.𝕂
+  ne𝔻 := Voc.ne𝔻
+  dec𝕍 := Voc.dec𝕍
+  decℰ := Classical.decEq _
+  ιF := Voc.ιF
   ι' := Voc.ι'
+  fhat := Voc.fhat
   ωhat := Voc.ωhat
+  val := Voc.val
 
 section ext
 variable {L : Type} [Finite L] {ιL : L → ℕ}
 
 mutual
-def Term.embed : Term Voc → Term (Voc.ext L ιL)
+def _root_.Draft.Term.embed : Term Voc → Term (Voc.ext L ιL)
   | .var x => .var x
   | .const c => .const c
-  | .app f ts => .app f (Term.embedList ts)
-def Term.embedList : List (Term Voc) → List (Term (Voc.ext L ιL))
+  | .app f ts => .app f (Draft.Term.embedList ts)
+def _root_.Draft.Term.embedList : List (Term Voc) → List (Term (Voc.ext L ιL))
   | [] => []
-  | t :: ts => Term.embed t :: Term.embedList ts
+  | t :: ts => Draft.Term.embed t :: Draft.Term.embedList ts
 end
 
 /-- A formula over `Voc` as a formula over the extended vocabulary. -/
-def Formula.embed : Formula Voc → Formula (Voc.ext L ιL)
+def _root_.Draft.Formula.embed : Formula Voc → Formula (Voc.ext L ιL)
   | .top => .top
   | .pred e ts => .pred (Sum.inl e) (Term.embedList ts)
   | .neg φ => .neg φ.embed
@@ -118,17 +135,18 @@ def Formula.embed : Formula Voc → Formula (Voc.ext L ιL)
   | .ex x φ => .ex x φ.embed
   | .next I φ => .next I φ.embed
   | .prev I φ => .prev I φ.embed
-  | .eventually I φ => .eventually I φ.embed
+  | .«until» I φ ψ => .«until» I φ.embed ψ.embed
   | .since I φ ψ => .since I φ.embed ψ.embed
   | .letin e xs φ ψ => .letin (Sum.inl e) xs φ.embed ψ.embed
   | .agg ys ω ts gs φ => .agg ys ω (Term.embedList ts) gs φ.embed
-  | .eq x c => .eq x c
+  | .eq t c => .eq (Term.embed t) c
+  | .note h φ => .note h φ.embed
 
 /-- A structure over `Voc` as one over the extended vocabulary (no events
     with the new names). -/
-def Str.embed (σ : Str Voc.toSignature) : Str (Voc.ext L ιL).toSignature where
+def _root_.Draft.Str.embed (σ : Str Voc) : Str (Voc.ext L ιL) where
   τ := σ.τ
-  D := fun j => {ev | ∃ ev' ∈ σ.D j, ev.e = Sum.inl ev'.e ∧ ev.args = ev'.args}
+  D := fun j => {p | ∃ p' ∈ σ.D j, p = (Sum.inl p'.1, p'.2)}
 
 end ext
 

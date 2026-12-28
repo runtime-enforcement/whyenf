@@ -9,7 +9,7 @@
 import Proof.Logic.Lets
 
 namespace EnfflashVerified.Logic
-open Paper
+open Draft (Vocabulary Term Formula Str Interval)
 
 variable {Voc : Vocabulary}
 
@@ -37,42 +37,32 @@ def OccP (P : Voc.ℰ → Pol) : Bool → UFormula Voc → Prop
   | p, .since _ φ ψ => OccP P p φ ∧ OccP P p ψ
   | p, .«until» _ φ ψ => OccP P p φ ∧ OccP P p ψ
   | _, .letin .. => False
+  | p, .note _ φ => OccP P p φ
   -- an aggregation only of the names that do not change
   | _, .agg _ _ _ _ φ => OccP P true φ ∧ OccP P false φ
 
 /-- `σ'` has the times of `σ`, the same events of the names outside `P`, more of the positive ones
     and fewer of the negative ones. -/
-def RelP (P : Voc.ℰ → Pol) (σ σ' : Str Voc.toSignature) : Prop :=
-  σ.τ = σ'.τ ∧ ∀ i (ev : Paper.Event Voc.toSignature),
-    (P ev.e = .eq → (ev ∈ σ.D i ↔ ev ∈ σ'.D i)) ∧
-    (P ev.e = .pos → ev ∈ σ.D i → ev ∈ σ'.D i) ∧
-    (P ev.e = .neg → ev ∈ σ'.D i → ev ∈ σ.D i)
+def RelP (P : Voc.ℰ → Pol) (σ σ' : Str Voc) : Prop :=
+  σ.τ = σ'.τ ∧ ∀ i (ev : Voc.ℰ × List Voc.𝔻),
+    (P ev.1 = .eq → (ev ∈ σ.D i ↔ ev ∈ σ'.D i)) ∧
+    (P ev.1 = .pos → ev ∈ σ.D i → ev ∈ σ'.D i) ∧
+    (P ev.1 = .neg → ev ∈ σ'.D i → ev ∈ σ.D i)
 
 /-- **Satisfaction is monotone by polarity.** -/
-theorem sat_mono (P : Voc.ℰ → Pol) {σ σ' : Str Voc.toSignature} (hR : RelP P σ σ') :
+theorem sat_mono (P : Voc.ℰ → Pol) {σ σ' : Str Voc} (hR : RelP P σ σ') :
     ∀ (φ : UFormula Voc) (p : Bool), OccP P p φ → ∀ v i,
       (p = true → φ.sat σ v i → φ.sat σ' v i) ∧ (p = false → φ.sat σ' v i → φ.sat σ v i)
   | .top, p, _, v, i => ⟨fun _ _ => trivial, fun _ _ => trivial⟩
   | .eq t c, p, _, v, i => ⟨fun _ h => h, fun _ h => h⟩
   | .pred e ts, p, h, v, i => by
     simp only [OccP] at h
-    constructor
-    · rintro rfl ⟨ds, hds, ev, hev, he, ha⟩
-      refine ⟨ds, hds, ev, ?_, he, ha⟩
-      subst he
-      cases hP : P ev.e <;> rw [hP] at h
-      · exact ((hR.2 i ev).1 hP).1 hev
-      · exact (hR.2 i ev).2.1 hP hev
-      · cases h
-      · exact h.elim
-    · rintro rfl ⟨ds, hds, ev, hev, he, ha⟩
-      refine ⟨ds, hds, ev, ?_, he, ha⟩
-      subst he
-      cases hP : P ev.e <;> rw [hP] at h
-      · exact ((hR.2 i ev).1 hP).2 hev
-      · cases h
-      · exact (hR.2 i ev).2.2 hP hev
-      · exact h.elim
+    have hR' := hR.2 i (e, ts.map (Term.eval Voc v))
+    cases hP : P e <;> rw [hP] at h
+    · exact ⟨fun _ => (hR'.1 hP).1, fun _ => (hR'.1 hP).2⟩
+    · exact ⟨fun _ => hR'.2.1 hP, fun hp => by rw [h] at hp; cases hp⟩
+    · exact ⟨fun hp => (by rw [h] at hp; cases hp), fun _ => hR'.2.2 hP⟩
+    · exact h.elim
   | .neg φ, p, h, v, i => by
     have ih := sat_mono P hR φ (!p) h v i
     constructor
@@ -88,14 +78,14 @@ theorem sat_mono (P : Voc.ℰ → Pol) {σ σ' : Str Voc.toSignature} (hR : RelP
     · rintro hp ⟨d, hd⟩; exact ⟨d, (sat_mono P hR φ p h _ i).2 hp hd⟩
   | .next I φ, p, h, v, i => by
     have ih := sat_mono P hR φ p h v (i + 1)
-    simp only [UFormula.sat, hR.1]
+    simp only [Formula.sat, hR.1]
     exact ⟨fun hp ⟨a, b⟩ => ⟨ih.1 hp a, b⟩, fun hp ⟨a, b⟩ => ⟨ih.2 hp a, b⟩⟩
   | .prev I φ, p, h, v, i => by
     have ih := sat_mono P hR φ p h v (i - 1)
-    simp only [UFormula.sat, hR.1]
+    simp only [Formula.sat, hR.1]
     exact ⟨fun hp ⟨a, b, c⟩ => ⟨a, ih.1 hp b, c⟩, fun hp ⟨a, b, c⟩ => ⟨a, ih.2 hp b, c⟩⟩
   | .since I φ ψ, p, h, v, i => by
-    simp only [UFormula.sat, hR.1]
+    simp only [Formula.sat, hR.1]
     constructor
     · rintro hp ⟨j, hj, hI, hψ, hφ⟩
       exact ⟨j, hj, hI, (sat_mono P hR ψ p h.2 v j).1 hp hψ,
@@ -104,7 +94,7 @@ theorem sat_mono (P : Voc.ℰ → Pol) {σ σ' : Str Voc.toSignature} (hR : RelP
       exact ⟨j, hj, hI, (sat_mono P hR ψ p h.2 v j).2 hp hψ,
         fun k h1 h2 => (sat_mono P hR φ p h.1 v k).2 hp (hφ k h1 h2)⟩
   | .«until» I φ ψ, p, h, v, i => by
-    simp only [UFormula.sat, hR.1]
+    simp only [Formula.sat, hR.1]
     constructor
     · rintro hp ⟨j, hj, hI, hψ, hφ⟩
       exact ⟨j, hj, hI, (sat_mono P hR ψ p h.2 v j).1 hp hψ,
@@ -113,11 +103,12 @@ theorem sat_mono (P : Voc.ℰ → Pol) {σ σ' : Str Voc.toSignature} (hR : RelP
       exact ⟨j, hj, hI, (sat_mono P hR ψ p h.2 v j).2 hp hψ,
         fun k h1 h2 => (sat_mono P hR φ p h.1 v k).2 hp (hφ k h1 h2)⟩
   | .letin .., _, h, _, _ => h.elim
+  | .note _ φ, p, h, v, i => sat_mono P hR φ p h v i
   | .agg ys ω ss gs φ, p, h, v, i => by
     have hiff : ∀ w, φ.sat σ w i ↔ φ.sat σ' w i := fun w =>
       ⟨(sat_mono P hR φ true h.1 w i).1 rfl, (sat_mono P hR φ false h.2 w i).2 rfl⟩
-    have heq : (UFormula.agg ys ω ss gs φ).sat σ v i ↔ (UFormula.agg ys ω ss gs φ).sat σ' v i := by
-      simp only [UFormula.sat, hiff]
+    have heq : (Formula.agg ys ω ss gs φ : UFormula Voc).sat σ v i ↔ (Formula.agg ys ω ss gs φ : UFormula Voc).sat σ' v i := by
+      simp only [Formula.sat, hiff]
     exact ⟨fun _ => heq.1, fun _ => heq.2⟩
 
 end EnfflashVerified.Logic

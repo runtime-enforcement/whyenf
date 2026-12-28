@@ -184,6 +184,4 @@ import Proof.Named.Final
 import Proof.Named.Nonempty
 import Proof.Named.Bytes.Final
 import Proof.Named.Tool.Upto
-import Proof.Named.EfFinal
-import Proof.Named.SamePaper
 import Proof.Example.PastOnly

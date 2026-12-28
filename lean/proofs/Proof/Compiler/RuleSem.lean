@@ -5,14 +5,17 @@
 -/
 import Proof.Compiler.RuleRef
 import Proof.Compiler.Refined
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 namespace EnfflashVerified
 
 variable {V : Type} [Vals V]
 
-variable {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Str S.voc.toSignature}
+variable {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Draft.Str S.voc}
 
-theorem addGuard_fwd {g : EF.GP} {c : EF.EClause} {v : Val S.voc} {i : ℕ} (h : EHolds M σ v i c)
+theorem addGuard_fwd {g : EF.GP} {c : EF.EClause} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} (h : EHolds M σ v i c)
     (hg : GPHolds M σ v i g) : EHolds M σ v i (EF.addGuard g c) := by
   obtain ⟨hp, hf⟩ := h
   refine ⟨?_, hf⟩
@@ -31,7 +34,7 @@ theorem addGuard_fwd {g : EF.GP} {c : EF.EClause} {v : Val S.voc} {i : ℕ} (h :
       · simp at hq; subst hq; exact hg
 
 /-- The trigger of a rule its obligation guard keeps: with the guard where it adds one. -/
-theorem guardObligation_trigger (known : List String) (r : EF.RuleDef) {v : Val S.voc} {i : ℕ}
+theorem guardObligation_trigger (known : List String) (r : EF.RuleDef) {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
     (h : EHolds M σ v i r.trigger)
     (hg : (r.action == .cause && EF.isPrefix r.event "Cau_") = true → (r.delay.isSome || r.tpOffset.isSome) = false →
       known.contains (EF.dropPrefix r.event 4) = true →
@@ -82,13 +85,13 @@ variable {N : Names Efc.TVar V}
     marked, and the obligation's let false if the rule guards it), the engine's clause for the
     rule holds under a valuation that keeps the variables of the rule's arguments and
     validation filter. -/
-theorem rule_trigger_loaded (hC : Compat M N) (hσ : CmpOk M N σ) {σP σC : Str S.voc.toSignature}
+theorem rule_trigger_loaded (hC : Compat M N) (hσ : CmpOk M N σ) {σP σC : Draft.Str S.voc}
     {cl : Enf.Clause} {trig : EF.EClause} (ht : EF.triggerToClause cl.trigger = .ok trig)
     {labelOf : String → Option String} {e : Enf.Effect} {r : EF.RuleDef}
     (hr : EF.effectRule labelOf trig e = some r) {r1 : EF.RuleDef} (h1 : r1.trigger = r.trigger)
     (known : List String) {r' : EF.RuleDef} (href : RuleRef M σ (EF.guardObligation known r1) r')
     {ec : enfflash_core.eval.Clause V} {fr : Nat} (hL : Loaded M σP σC r'.trigger ec fr)
-    (hS : ∀ i, SameAt M σ σP i (EF.clauseNames r'.trigger)) {v : Val S.voc} {i : ℕ}
+    (hS : ∀ i, SameAt M σ σP i (EF.clauseNames r'.trigger)) {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
     (hs : THolds N σ v i cl.trigger)
     (hstart : (EF.Effect.held e).any (·.marker) = true → GPHolds M σ v i (EF.outTp "_start"))
     (hguard : (r1.action == .cause && EF.isPrefix r1.event "Cau_") = true →

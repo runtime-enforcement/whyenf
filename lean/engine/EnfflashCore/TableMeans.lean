@@ -54,10 +54,10 @@ def Means (cells : R → List V) (w : Option (Window R)) (τ : ℕ) (s : State R
   | none => (∀ x ∈ X, x.1 ≤ τ) ∧ ∀ l, (∃ r ∈ s.rows, cells r = l) ↔ ∃ t, (t, l) ∈ X
   | some w => w.now.val = τ ∧ X = obsRows cells s.obs ∧ ∀ r ∈ s.latest, (τ, r) ∈ s.obs
 
-/-- The bounds of a window. -/
-def bounds : Option (Window R) → ℕ × ℕ∞
-  | none => (0, ⊤)
-  | some w => (w.a.val, match w.b with | none => ⊤ | some b => (b.val : ℕ∞))
+/-- The bounds of a window, as in OneEF (`Draft.window`). -/
+def bounds : Option (Window R) → Option (ℕ × Option ℕ)
+  | none => none
+  | some w => some (w.a.val, w.b.map fun x : U64 => x.val)
 
 theorem bounds_same {w w' : Option (Window R)} (h : SameWindow w w') : bounds w' = bounds w := by
   cases w <;> cases w'
@@ -75,10 +75,10 @@ theorem means_same {cells : R → List V} {w w' : Option (Window R)} (h : SameWi
   · exact ⟨by rw [h.2.2]; exact hm.1, hm.2⟩
 
 /-- The rows are those that the semantics has in the window. -/
-theorem means_rows {Voc : Paper.Vocabulary} {cells : R → List Voc.𝔻} {t : Table Voc.𝔻 R}
+theorem means_rows {Voc : Draft.Vocabulary} {cells : R → List Voc.𝔻} {t : Table Voc.𝔻 R}
     {s : State R} {seen : List (Set R)}
     (h : Ok cells t s seen) {τ : ℕ} {X : Set (ℕ × List Voc.𝔻)} (hm : Means cells t.window τ s X) :
-    cells '' ↑s.rows = Paper.window X τ (bounds t.window).1 (bounds t.window).2 := by
+    cells '' ↑s.rows = Draft.window (V := Voc) X τ (bounds t.window) := by
   cases hw : t.window with
   | none =>
     rw [hw] at hm
@@ -87,8 +87,8 @@ theorem means_rows {Voc : Paper.Vocabulary} {cells : R → List Voc.𝔻} {t : T
     constructor
     · rintro ⟨r, hr, rfl⟩
       obtain ⟨t, ht⟩ := (hm _).1 ⟨r, hr, rfl⟩
-      exact ⟨t, ht, hle _ ht, Nat.zero_le _, le_top⟩
-    · rintro ⟨t, ht, _⟩
+      exact ⟨t, hle _ ht, ht, fun _ h => by cases h⟩
+    · rintro ⟨t, _, ht, _⟩
       obtain ⟨r, hr, e⟩ := (hm l).2 ⟨t, ht⟩
       exact ⟨r, hr, e⟩
   | some w =>
@@ -103,27 +103,20 @@ theorem means_rows {Voc : Paper.Vocabulary} {cells : R → List Voc.𝔻} {t : T
     constructor
     · rintro ⟨r, hr, rfl⟩
       obtain ⟨k, hk, h₁, h₂⟩ := (key r).1 hr
-      refine ⟨k, ⟨r, hk, rfl⟩, by omega, by show w.a.val ≤ _; omega, ?_⟩
-      cases hb : w.b with
-      | none => simp [bounds, hb]
-      | some b =>
-        simp only [bounds, hb]
-        have := h₂ b.val (by rw [hb]; rfl)
-        exact_mod_cast (by omega : w.now.val - k ≤ b.val)
-    · rintro ⟨k, ⟨r, hk, rfl⟩, h₁, h₂, h₃⟩
+      refine ⟨k, by omega, ⟨r, hk, rfl⟩, ?_⟩
+      rintro nb hnb
+      cases hnb
+      refine ⟨by show w.a.val ≤ _; omega, fun b hb => ?_⟩
+      have := h₂ b hb
+      omega
+    · rintro ⟨k, h₁, ⟨r, hk, rfl⟩, h₂⟩
+      obtain ⟨h₂, h₃⟩ := h₂ _ rfl
       refine ⟨r, (key r).2 ⟨k, hk, ?_, ?_⟩, rfl⟩
       · have : w.a.val ≤ w.now.val - k := h₂
-        have h₁ : k ≤ w.now.val := h₁
         omega
-      · intro b' hb'
-        cases hb : w.b with
-        | none => rw [hb] at hb'; cases hb'
-        | some b =>
-          rw [hb] at hb'; cases hb'
-          simp only [bounds, hb] at h₃
-          have h₃ : w.now.val - k ≤ b.val := by exact_mod_cast h₃
-          show w.now.val ≤ k + b.val
-          omega
+      · intro b hb
+        have : w.now.val - k ≤ b := h₃ b hb
+        omega
 
 /-! ### Adding and removing -/
 

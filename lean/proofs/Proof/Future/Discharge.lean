@@ -12,7 +12,10 @@ import Proof.Compiler.OccTr
 import Proof.Compiler.LetTrigger
 
 namespace EnfflashVerified
-open Paper Efc Logic Front EnfflashCore
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Logic Front EnfflashCore
 
 variable {V : Type} [Vals V]
 
@@ -26,9 +29,9 @@ theorem futPol_ne_absent {Voc : Vocabulary} {Γ : Set (Obl Voc)} {Fs : List (FLe
   unfold futPol; split_ifs <;> simp
 
 /-- A predicate whose name is not positive (negative) carries its truth (falsity) from `σ'` to `σ`. -/
-theorem signed_back {P : S.voc.ℰ → Logic.Pol} {σ σ' : Str S.voc.toSignature} (hR : RelP P σ σ') {α : Sign}
+theorem signed_back {P : S.voc.ℰ → Logic.Pol} {σ σ' : Draft.Str S.voc} (hR : RelP P σ σ') {α : Sign}
     {e : S.voc.ℰ} (hpos : α = .plus → P e ≠ .pos) (hneg : α = .minus → P e ≠ .neg)
-    (habs : P e ≠ .absent) {ts : List (Term S.voc)} {w : Val S.voc} {k : ℕ}
+    (habs : P e ≠ .absent) {ts : List (Term S.voc.toNames)} {w : (S.voc.𝕍 → S.voc.𝔻)} {k : ℕ}
     (h : Signed α e ts σ' w k) : Signed α e ts σ w k := by
   cases α
   · have ho : OccP P false (.pred e ts) := by
@@ -108,7 +111,7 @@ theorem occ_fut {t : Enf.Trigger} (ht : EF.futOcc (tnf.letNames.filter (EF.letFu
       exact absurd hs h1.2
   · exact absurd hp futPol_ne_absent
 
-variable (hfo : EF.futureOk lf tnf = true) {σA : Str S.voc.toSignature}
+variable (hfo : EF.futureOk lf tnf = true) {σA : Draft.Str S.voc}
   (hR : RelP (futPol {o | o ∈ letObls (S := S) N tnf.letNames} (futLets (S := S) N lf tnf))
     (withObl (withFut σA (withObl σA {o | o ∈ letObls (S := S) N tnf.letNames}) (futLets (S := S) N lf tnf))
       {o | o ∈ letObls (S := S) N tnf.letNames})

@@ -97,11 +97,11 @@ theorem run_tables (e : List (Nat × Nat)) : C.EnfflashVerified.New.Example.run_
 /-- For one policy, an extraction is one result. -/
 theorem const_once (ex : NFormula → Except String TNFormula) (py : Option String) (fs : Bool) (sg : EnfflashVerified.Sig)
     (φ : MFOTL) : ∃ t, Efc.Pol.compileOnceWith (m := Id) ex py fs sg φ = Efc.Pol.compileOnceWith (m := Id) (fun _ => t) py fs sg φ := by
-  unfold Efc.Pol.compileOnceWith
+  unfold Efc.Pol.compileOnceWith Efc.Pol.compileOnceBy
   split
   · exact ⟨.error "", rfl⟩
   · next s f _ =>
-    unfold compileWith
+    unfold compileAny
     cases verifiedFront fs s f with
     | error e => exact ⟨.error "", rfl⟩
     | ok p => exact ⟨ex p.2, rfl⟩
@@ -129,12 +129,65 @@ theorem const_extract (ex : NFormula → Except String TNFormula) (py : Option S
   simp only [h, h']
   rfl
 
+/-- What `compileWith` gives, `compileAny` gives, if no relation is named `~tp`. -/
+theorem any_of {ex : NFormula → Except String TNFormula} {py : Option String} {fs : Bool} {s : Efc.Sig} {f : Formula} {o c}
+    (h : compileWith (m := Id) ex py fs s f = .ok (o, c)) (hn : ¬ c.names.contains "~tp") :
+    compileAny (m := Id) ex py fs s f = .ok (o, c) := by
+  unfold compileWith at h
+  unfold compileAny
+  cases hv : verifiedFront fs s f with
+  | error e => rw [hv] at h; cases h
+  | ok p =>
+    rw [hv] at h
+    dsimp only [bind, pure] at h ⊢
+    cases ht : ex p.2 with
+    | error e => rw [ht] at h; cases h
+    | ok t =>
+      rw [ht] at h
+      dsimp only at h
+      have : stages py fs s f p.1 t = .ok (o, c) := by
+        unfold stages
+        cases hb : verifiedBuild fs s f p.1 py t with
+        | error e => rw [hb] at h; cases h
+        | ok o' =>
+          rw [hb] at h
+          dsimp only [Except.bind] at h ⊢
+          cases hc : Encode.checked s o'.l with
+          | error e => rw [hc] at h; cases h
+          | ok c' => rw [hc] at h; cases h; exact if_neg hn
+      dsimp only [Except.bind]
+      rw [this]
+
+/-- What the first attempt gives, the compiler gives. -/
+theorem first_attempt {r} (h : run = .ok r) : Efc.Pol.compileToWith (m := Id) (fun _ => pick) none false sig policy = .ok r := by
+  unfold run Efc.Pol.compileOnceBy at h
+  unfold Efc.Pol.compileToWith Efc.Pol.compileFullWith Efc.Pol.compileOnceWith Efc.Pol.compileOnceBy
+  cases hf : Efc.Pol.front sig policy with
+  | error e => rw [hf] at h; cases h
+  | ok p =>
+    rw [hf] at h
+    dsimp only [bind, pure] at h ⊢
+    cases hc : compileWith (m := Id) pick none false p.1 p.2 with
+    | error e => rw [hc] at h; cases h
+    | ok q =>
+      obtain ⟨o, c⟩ := q
+      rw [hc] at h
+      dsimp only at h
+      by_cases hn : c.names.contains "~tp" = true
+      · rw [if_pos hn] at h
+        cases h
+      · rw [if_neg hn] at h
+        rw [any_of hc hn]
+        dsimp only
+        rw [if_neg hn]
+        exact h
+
 /-- **The compiler gives `program` for the policy.** -/
 theorem compiles (h : Computed) : Efc.Pol.CompilesTo none false sig policy program := by
   obtain ⟨_, he⟩ := cdg_true h
   have e : run = .ok program := by rw [run_real, ← tables_eq h he, run_tables]
   obtain ⟨t, ht⟩ := const_extract pick none false sig policy
-  exact ⟨t, ht.symm.trans e⟩
+  exact ⟨t, ht.symm.trans (first_attempt e)⟩
 
 open Aeneas.Std in
 /-- The program and its tables, for the tool. -/

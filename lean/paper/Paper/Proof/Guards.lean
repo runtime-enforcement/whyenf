@@ -6,6 +6,8 @@ import Paper.Guards
 import Paper.Proof.MFOTL
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 variable {Voc : Vocabulary}
 
@@ -18,13 +20,13 @@ theorem Guards_spec {m X Φ π φ} (h : Guards (Voc := Voc) m X Φ = some (π, �
   exact this
 
 section sem
-variable (σ : Str Voc.toSignature) (v : Val Voc) (i : ℕ)
+variable (σ : Str Voc) (v : Voc.𝕍 → Voc.𝔻) (i : ℕ)
 
 @[simp] theorem sat_or (φ ψ : Formula Voc) : (Formula.or φ ψ).sat σ v i ↔ φ.sat σ v i ∨ ψ.sat σ v i := by
   simp only [Formula.or, Formula.sat]; tauto
 
 @[simp] theorem sat_imp (φ ψ : Formula Voc) : (Formula.imp φ ψ).sat σ v i ↔ (φ.sat σ v i → ψ.sat σ v i) := by
-  simp only [Formula.imp, sat_or, Formula.sat]; tauto
+  simp only [Formula.imp, Formula.sat]; tauto
 
 @[simp] theorem sat_bot : (Formula.bot : Formula Voc).sat σ v i ↔ False := by
   simp [Formula.bot, Formula.sat]

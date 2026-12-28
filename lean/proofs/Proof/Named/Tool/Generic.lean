@@ -10,7 +10,9 @@ import Proof.Named.Bytes.Final
 import Proof.Named.Tool.Size
 
 namespace EnfflashVerified.Gen
-open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc OnLoaded
+open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc OnLoaded
 open Bytes (load_encode load_tables small)
 open Classical
 
@@ -18,7 +20,7 @@ variable {V : Type} [Vals V]
 
 /-- What is known of the tool on the log `inp`, with the values `tpv` for the numbers of time-points, right at the places `P`:
     it runs a program `X` (`Setting`), and if `tpv` orders the time-points, `X` enforces `φ`. -/
-def Ready (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Sig) (c : Core.Compiled) (φ : UFormula (voc M E))
+def Ready (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig) (c : Core.Compiled) (φ : UFormula (voc M E))
     (inp : ℕ → Entry V) (hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) (tpv : Ext.Place → V) (P : Ext.Place → Prop) : Prop :=
   ∃ (l : Core.Loaded) (num : OnLoaded.Numbers) (G : Setup (Row V) V) (X : Ext.XProgram G.S.voc) (Cau Sup : Set U32) (W : Ext.XState G.S.voc → Prop)
     (ds : List (List U8 × Usize)) (tp ts otp : Option U32),
@@ -29,12 +31,12 @@ def Ready (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Sig) (
     ∃ ρN : Trace G.S.voc.toSignature,
       Loop.IsNum (rd l) l (fun j => inSet M E sg l inp (place inp j)) (logTrace M E sg inp hinp) ρN ∧
       (TpOrd X Cau Sup tpv (fun a b => M.fn "geq" [a, b] = Vals.of (.int 1)) (· = ρN) →
-        ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧ Known M E sg c inp σ' ∧
-          (∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (some (xs, k), σ)) ∧
-          ∀ k s σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (s, σ) → Prefix σ σ')
+        ∃ σ' : Trace (voc M E).toSignature, (∀ v i, φ.satTr σ' v i) ∧ Known M E sg c inp σ' ∧
+          (∀ k, ∃ xs σ, runA (algo M E sg l X Cau Sup inp) (logTrace M E sg inp hinp) k = some (some (xs, k), σ)) ∧
+          ∀ k s σ, runA (algo M E sg l X Cau Sup inp) (logTrace M E sg inp hinp) k = some (s, σ) → Prefix σ σ')
 
 /-- **What an accepted policy gives for the tool.** -/
-theorem tool_ready {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {c : Core.Compiled} (hcompc : Compiles py fs sg f c)
+theorem tool_ready {py : Option String} {fs : Bool} {sg : Efc.Sig} {f : Efc.Formula} {c : Core.Compiled} (hcompc : Compiles py fs sg f c)
     {M : Meaning V} (hM : M.Ok sg) (hfloat : ConstsOk V) :
     ∃ E : Finset (String × ℕ), (∀ n k, IsEvent sg n k → (n, k) ∈ E) ∧ ∃ φ : UFormula (voc M E), formula M E f = some φ ∧ φ.fv = ∅ ∧
     ∃ num : Named.Numbers, num.Of c ∧ ∀ H : Host V, Behaves M H c num → H.Ok →
@@ -50,14 +52,14 @@ theorem tool_ready {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {c 
   rw [hb] at hin'
   simp only [Fragment.checks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hin'
   obtain ⟨-, -, -, -, hstatic, -, -, hnamesOk, htpA, hchecks, -, -, harity, hown, -, hnapart, hkept, heff, hint, hnoObl,
-    hbuiltins, hsizes, hsigAr, -, hinputs, hcalls, hcnums, hsigNamed, hsanA, hfnok, huses, ⟨⟨hok, -⟩, -⟩, -⟩ := hin'
-  let I := interpOf M o.l
+    hbuiltins, hsizes, hsigAr, -, hinputs, hcalls, hcnums, hcallAr, hsigNamed, hsanA, hfnok, huses, ⟨⟨hok, -⟩, hmean⟩, hrule⟩ := hin'
+  let I := interpOf M
   let S := semOf sg f0 o I
   have hIOk : InterpOk sg I := interpOk hM
   have hP := fnParts hfnok
   have hU := usesParts huses
   have hnd := names_nodup hU.names hnapart
-  have hV : VocFull S sg f0 o := vocFull_of harity (vocOk_semOf hP hIOk hcnums hchecks)
+  have hV : VocFull S sg f0 o := vocFull_of harity (vocOk_semOf hP hIOk hcnums hcallAr hchecks hmean hrule)
   obtain ⟨N0, hN0, φ0, hφ0, hcl0, hsound⟩ := endToEnd fs sg f0 py t0 o hb hin I
   obtain ⟨r, hrA, hrI, hlink⟩ := front_link' (S := S) N0 hfOk hN0.var hlen
   let N : Names String V := { N0 with var := r }
@@ -102,8 +104,8 @@ theorem tool_ready {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {c 
       obtain ⟨op, hn, rfl⟩ := hk
       exact hnum.opOf k op hn
   intro H hB hHok inp hinp tpv P hPt
-  have hB' : OnLoaded.Behaves M H o.l (OnLoaded.numOf sg f0 o) := ⟨hB.call, hB.check, fun f rows X hX out ho r => by
-    rw [hB.aggregate f rows X hX out ho r]
+  have hB' : OnLoaded.Behaves M H o.l (OnLoaded.numOf sg f0 o) := ⟨hB.call, hB.check, fun f rows X out ho r => by
+    rw [hB.aggregate f rows X out ho r]
     refine exists_congr fun op => and_congr_left fun _ => ?_
     simp only [Encode.compiled, List.getElem?_map, Option.map_eq_some_iff, Prod.mk.injEq]
     constructor
@@ -146,14 +148,14 @@ theorem tool_ready {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {c 
     obtain ⟨q, hq, hokq⟩ := sigEvWith_iff.1 h
     have hty : S.voc.ι x.1 = q.arity := hV.typed x.1 q.arity (sigArity_of hsigAr hn hq)
     exact ⟨⟨⟨(n, q.arity), Finset.mem_union_left _ (evE_sig hq)⟩, x.2, hl.trans hty⟩, ⟨hn, rfl⟩, q, hq, hokq⟩
-  have hCau : ∀ C, REv.InDB (Voc := S.voc) C Cau → OnLoaded.Legal M E o.l (Causable M E sg) C := by
+  have hCau : ∀ C, InDB (V := S.voc) ∅ Cau C → OnLoaded.Legal M E o.l (Causable M E sg) C := by
     intro C hC x hx
-    obtain ⟨h | h, hl⟩ := hC x hx
+    obtain ⟨h | h, hl⟩ := hC x hx (Set.notMem_empty _)
     · obtain ⟨n, hn, h⟩ := h; exact .inr (hLeg _ x n hn h hl)
     · obtain ⟨n, hn, h⟩ := h; exact .inl ⟨n, hn, h⟩
-  have hSup : ∀ C, REv.InDB (Voc := S.voc) C Sup → OnLoaded.Legal M E o.l (Suppressable M E sg) C := by
+  have hSup : ∀ C, InDB (V := S.voc) ∅ Sup C → OnLoaded.Legal M E o.l (Suppressable M E sg) C := by
     intro C hC x hx
-    obtain ⟨⟨n, hn, h⟩, hl⟩ := hC x hx
+    obtain ⟨⟨n, hn, h⟩, hl⟩ := hC x hx (Set.notMem_empty _)
     exact .inr (hLeg _ x n hn h hl)
   -- the names
   have hsz : o.l.names.length < 2 ^ 32 := by
@@ -187,7 +189,7 @@ theorem tool_ready {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {c 
   have hAdm : AdmOk S sg o Adm := ⟨fun _ h => h⟩
   have hAdmN : Adm ρN := by
     intro i ev hev
-    have hx : ev.raw ∈ inSet M E sg o.l inp (place inp i) := by
+    have hx : raw ev ∈ inSet M E sg o.l inp (place inp i) := by
       have := hN.2.2.1 i; dsimp only at this; rw [← this]; exact ⟨ev, hev, rfl⟩
     obtain ⟨ev', hev', ⟨h1, -⟩, -⟩ := hx
     obtain ⟨q, hq, -⟩ := isEvent_pred hbE hev'.1
@@ -271,15 +273,17 @@ theorem tool_ready {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {c 
       exact hev' i n (N0.ev n) args (by rw [hp]; exact List.getElem?_idxOf hmem) hplain (rd_of hbR hn0)
     | false =>
       constructor
-      · rintro ⟨ev, hev, rfl, -⟩
+      · rintro ⟨_, ⟨ev, hev, rfl⟩, he, -⟩
         exfalso
+        obtain rfl : ev.e.1.1 = n := congrArg Prod.fst he
         have : ∃ q, sg.find? ev.e.1.1 = some (.pred q) := by
           rcases hprov i ev hev with ⟨j, hj⟩ | ⟨_, -, ⟨q, hq, -⟩, -⟩
           · obtain ⟨q, hq, -⟩ := isEvent_pred hbE hj.1; exact ⟨q, hq⟩
           · exact ⟨q, hq⟩
         rw [isEvent_iff.2 this] at hie; cases hie
-      · rintro ⟨ev, hev, he, -⟩
+      · rintro ⟨ev, hev, he'⟩
         exfalso
+        have he : ev.e = N0.ev n := (congrArg Prod.fst he').symm
         rcases hprovN i ev hev with ⟨m, hm, h⟩ | ⟨m, hm, h⟩
         · rw [he] at hm
           obtain rfl := hN0.evName n hn0 m hm
@@ -288,23 +292,24 @@ theorem tool_ready {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {c 
         · rw [he] at hm
           obtain rfl := hN0.evName n hn0 m hm
           rw [hplain] at h; cases h
-  refine ⟨σ', fun i => ⟨hσ', ?_⟩, fun i ev hev => ?_, hrun, hpre⟩
+  refine ⟨σ', fun v i => ⟨hσ', ?_⟩, fun i ev hev => ?_, hrun, hpre⟩
   swap
   · rcases hprov i ev hev with ⟨j, hj⟩ | ⟨C, hC, ha, -, x, hx, he⟩
     · exact .inl ⟨_, hj⟩
     · refine .inr ⟨List.mem_of_getElem? he.1, ha, fun q hq => ?_⟩
       rw [← hS.typed x.1 _ q he.1 hq]
-      exact ev.arity.symm.trans ((congrArg List.length he.2).trans (hC x hx).2)
-  refine (rf_sat hRF hSR Val.empty Val.empty (fun _ _ => rfl) i).2 ?_
-  exact (hlink (fun a b h => by rw [hN0.dom, hN0.dom]; exact hfloat a b h) φ' φ0 hφ' hφ0 σo.toStr Val.empty i).2 (hsat0 i).2
+      exact ev.arity.symm.trans ((congrArg List.length he.2).trans (hC x hx (Set.notMem_empty _)).2)
+  let w := toB Q Q.X (fun _ => Vals.of (.int 0)) v
+  refine (rf_sat hRF hSR v w (vr_toB _ v) i).2 ?_
+  exact (hlink (fun a b h => by rw [hN0.dom, hN0.dom]; exact hfloat a b h) φ' φ0 hφ' hφ0 σo.toStr w i).2 (hsat0 w i).2
 
 /-- **The compiler and the tool enforce the policy**, for values with a different one for each natural number. -/
-theorem enforces {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {c : Core.Compiled} (hcompc : Compiles py fs sg f c)
+theorem enforces {py : Option String} {fs : Bool} {sg : Efc.Sig} {f : Efc.Formula} {c : Core.Compiled} (hcompc : Compiles py fs sg f c)
     {M : Meaning V} (hM : M.Ok sg) (hfloat : ConstsOk V) (hge : M.Geq) :
     ∃ E : Finset (String × ℕ), (∀ n k, IsEvent sg n k → (n, k) ∈ E) ∧ ∃ φ : UFormula (voc M E), formula M E f = some φ ∧ φ.fv = ∅ ∧
     ∃ num : Named.Numbers, num.Of c ∧ ∀ H : Host V, Behaves M H c num → H.Ok →
       ∀ inp : ℕ → Entry V, (∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) →
-        ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧ Runs M E H sg c (Dom.ofC c) inp σ' := by
+        ∃ σ' : Trace (voc M E).toSignature, (∀ v i, φ.satTr σ' v i) ∧ Runs M E H sg c (Dom.ofC c) inp σ' := by
   obtain ⟨E, hE, φ, hφ, hcl, num, hnum, h⟩ := tool_ready hcompc hM hfloat
   refine ⟨E, hE, φ, hφ, hcl, num, hnum, fun H hB hH inp hinp => ?_⟩
   obtain ⟨l, num', G, X, Cau, Sup, W, ds, tp, ts, otp, hdom, hB', hS, hstart, -, ρN, -, h⟩ :=

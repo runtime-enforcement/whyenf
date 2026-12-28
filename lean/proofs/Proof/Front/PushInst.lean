@@ -5,7 +5,7 @@
 import Proof.Front.Pass
 
 namespace EnfflashVerified.Front
-open Paper
+open Draft (Vocabulary Term Formula Str Interval)
 
 variable {V : Type} {S : EnfflashCore.Sem V} {ν : Type} [Efc.VarLike ν] {N : Names ν V}
 

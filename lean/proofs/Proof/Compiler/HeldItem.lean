@@ -6,7 +6,10 @@
 import Proof.Compiler.Kinds
 
 namespace EnfflashVerified
-open Paper Efc LoadProof
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc LoadProof
 
 /-- The item of a `.once` let is a table with its (sanitized) name. -/
 theorem compileLet_once_name {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : String}

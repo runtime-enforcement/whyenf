@@ -7,7 +7,10 @@ import Proof.Compiler.FilterLet
 import Proof.Logic.Lets
 
 namespace EnfflashVerified
-open Paper Efc LoadProof
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc LoadProof
 
 variable {V : Type} [Vals V]
 
@@ -15,7 +18,7 @@ variable {V : Type} [Vals V]
 def addG (g : Enf.TF) (t : Enf.Trigger) : Enf.Trigger :=
   { guards := if t.guards.isEmpty then [[g]] else t.guards.map (g :: ·), filter := t.filter }
 
-variable {S : EnfflashCore.Sem V} {N : Names Efc.TVar V} {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ}
+variable {S : EnfflashCore.Sem V} {N : Names Efc.TVar V} {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
 
 theorem conj_sat_inv : ∀ (fs : List Efc.Enf.TF) {φ : UFormula S.voc}, conj N fs = some φ → φ.sat σ v i →
     ∀ f ∈ fs, ∃ ψ, formula N f = some ψ ∧ ψ.sat σ v i
@@ -32,12 +35,12 @@ theorem conj_sat_inv : ∀ (fs : List Efc.Enf.TF) {φ : UFormula S.voc}, conj N 
 theorem disj_sat_inv : ∀ (fs : List Efc.Enf.TF) {φ : UFormula S.voc}, disj N fs = some φ → φ.sat σ v i →
     ∃ f ∈ fs, ∃ ψ, formula N f = some ψ ∧ ψ.sat σ v i
   | [], φ, h, hs => by
-    simp only [disj, Option.some.injEq] at h; subst h; simp [UFormula.bot, UFormula.sat] at hs
+    simp only [disj, Option.some.injEq] at h; subst h; simp [UFormula.bot, Draft.Formula.sat] at hs
   | [g], φ, h, hs => by simp only [disj] at h; exact ⟨g, .head _, φ, h, hs⟩
   | g :: g' :: fs, φ, h, hs => by
     simp only [disj, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨a, ha, b, hb, rfl⟩ := h
-    simp only [UFormula.or, UFormula.sat, not_and, not_not] at hs
+    simp only [UFormula.or, Draft.Formula.sat, not_and, not_not] at hs
     by_cases hsa : a.sat σ v i
     · exact ⟨g, .head _, a, ha, hsa⟩
     · obtain ⟨f, hf, ψ, hψ, h'⟩ := disj_sat_inv (g' :: fs) hb (hs hsa)
@@ -80,7 +83,7 @@ theorem formula_and (fs : List Efc.Enf.TF) :
 theorem guarded_trigger {g : Enf.TF} {γ : UFormula S.voc} (hg : formula N g = some γ) {t0 : Enf.Trigger}
     {τ0 : UFormula S.voc} (h0 : formula N (EF.triggerFormula t0) = some τ0) :
     ∃ τ, formula N (EF.triggerFormula (addG g t0)) = some τ ∧
-      ∀ (σ : Str S.voc.toSignature) w i, γ.sat σ w i → τ0.sat σ w i → τ.sat σ w i := by
+      ∀ (σ : Draft.Str S.voc) w i, γ.sat σ w i → τ0.sat σ w i → τ.sat σ w i := by
   cases hgs : t0.guards with
   | nil =>
     have hf0 : EF.triggerFormula t0 = t0.filter := by simp [EF.triggerFormula, hgs]
@@ -184,33 +187,26 @@ theorem let_body_reserved {tnf : Enf.TNFormula} (h : EF.letTriggersReservedOk tn
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Paper Efc Logic
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Logic
 
 variable {V : Type} [Vals V]
 
 variable {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
-theorem evalList_varsMap {Voc : Vocabulary} {w : Val Voc} : ∀ {xs : List Voc.𝕍} {ds : List Voc.𝔻},
-    xs.map w = ds.map some → Term.evalList w (xs.map Term.var) = some ds
-  | [], [], _ => rfl
-  | [], _ :: _, h => by cases h
-  | _ :: _, [], h => by cases h
-  | x :: xs, d :: ds, h => by
-    simp only [List.map_cons, List.cons.injEq] at h
-    simp [Term.evalList, Term.eval, h.1, evalList_varsMap h.2]
-
 /-- **A request asked is its predicate.** -/
-theorem asked_pred {σ : Str S.voc.toSignature} {e : S.voc.ℰ} {xs : List S.voc.𝕍} {i : ℕ} {w : Val S.voc}
-    (h : Asked σ e xs i w) : (UFormula.pred e (xs.map Term.var)).sat σ w i := by
-  obtain ⟨ds, hds, ev, hev, he, ha⟩ := h
-  exact ⟨ds, evalList_varsMap hds, ev, hev, he, ha⟩
+theorem asked_pred {σ : Draft.Str S.voc} {e : S.voc.ℰ} {xs : List S.voc.𝕍} {i : ℕ} {w : (S.voc.𝕍 → S.voc.𝔻)}
+    (h : Asked σ e xs i w) : (Draft.Formula.pred e (xs.map Term.var)).sat σ w i := by
+  simpa [Asked, Draft.Formula.sat, List.map_map, Function.comp_def, Term.eval] using h
 
 /-- The request of a let, as `typeLetAuxSols` writes it, stands for its predicate on the
     parameters. -/
 theorem request_formula (n : String) (args : List (Efc.TVar × Option Efc.Ty)) :
     formula (S := S) N (Enf.mkF (.pred n (args.map fun a => Enf.dummyVar a.1))) =
       some (.pred (N.ev n) ((args.map fun a => N.var a.1).map Term.var)) := by
-  simp only [Enf.mkF, formula, form, Option.some.injEq, UFormula.pred.injEq, true_and]
+  simp only [Enf.mkF, formula, form, Option.some.injEq, Draft.Formula.pred.injEq, true_and]
   induction args with
   | nil => rfl
   | cons a rest ih =>

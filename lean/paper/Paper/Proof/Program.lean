@@ -4,6 +4,9 @@
 import Paper.Proof.Trans
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
+open Draft (Item SecKind Clause Sign Filter Atom GArg EGuard EGuards NList Interpretation sections)
 
 open Classical
 
@@ -11,17 +14,17 @@ variable {Voc : Vocabulary}
 
 theorem sectionsAux_rule {it : Item Voc} (hit : it.isRule) (r : List (Item Voc))
     (cur : Option (SecKind × List (Item Voc))) :
-    sectionsAux (it :: r) cur = sectionsAux r (cur.map fun g => (g.1, g.2 ++ [it])) := by
+    sections (it :: r) cur = sections r (cur.map fun g => (g.1, g.2 ++ [it])) := by
   cases it <;> simp only [Item.isRule, Bool.false_eq_true] at hit
-  cases cur <;> rfl
+  cases cur <;> simp [sections, Item.isRule]
 
 theorem sectionsAux_other {it : Item Voc} (hit : ¬ it.isRule) (hs : ∀ k, it ≠ .sec k)
     (r : List (Item Voc)) (cur : Option (SecKind × List (Item Voc))) :
-    sectionsAux (it :: r) cur = sectionsAux r cur := by
+    sections (it :: r) cur = sections r cur := by
   cases it with
   | sec k => exact absurd rfl (hs k)
   | rule => simp [Item.isRule] at hit
-  | _ => cases cur <;> rfl
+  | _ => cases cur <;> simp_all [sections, Item.isRule]
 
 /-- Insert a rule in front of the grouping. -/
 def consGroup (rk : Voc.ℰ → ℕ) (p : EClause Voc × Item Voc) :
@@ -39,7 +42,7 @@ def groupByRk (rk : Voc.ℰ → ℕ) (l : List (EClause Voc × Item Voc)) :
 def toSec (g : ℕ × List (EClause Voc × Item Voc)) : SecKind × List (Item Voc) :=
   (.fixpoint, g.2.map Prod.snd)
 
-/-- The sections that `sectionsAux` builds from an open section `(k, acc)` of
+/-- The sections that `sections` builds from an open section `(k, acc)` of
     rank `r`, followed by the grouped rules. -/
 def secsFrom (r : ℕ) (k : SecKind) (acc : List (Item Voc)) :
     List (ℕ × List (EClause Voc × Item Voc)) → List (SecKind × List (Item Voc))
@@ -74,8 +77,8 @@ theorem secsFrom_new (rk : Voc.ℰ → ℕ) (p : EClause Voc × Item Voc) (gs) (
 theorem sections_withSections_aux (rk : Voc.ℰ → ℕ) :
     ∀ (l : List (EClause Voc × Item Voc)), (∀ p ∈ l, p.2.isRule) →
       ∀ (r : ℕ) (k : SecKind) (acc : List (Item Voc)),
-        sectionsAux (withSections rk (some r) l) (some (k, acc)) = secsFrom r k acc (groupByRk rk l)
-  | [], _, r, k, acc => by simp [withSections, sectionsAux, groupByRk, secsFrom]
+        sections (withSections rk (some r) l) (some (k, acc)) = secsFrom r k acc (groupByRk rk l)
+  | [], _, r, k, acc => by simp [withSections, sections, groupByRk, secsFrom]
   | p :: rest, hl, r, k, acc => by
     have hit : p.2.isRule := hl p (by simp)
     have hrest : ∀ p ∈ rest, p.2.isRule := fun p hp => hl p (by simp [hp])
@@ -90,17 +93,17 @@ theorem sections_withSections_aux (rk : Voc.ℰ → ℕ) :
     · have hw : withSections rk (some r) ((c, it) :: rest) =
           .sec .fixpoint :: it :: withSections rk (some (rk c.ε.name)) rest := by
         simp [withSections, Ne.symm hr, hr]
-      rw [hw, show sectionsAux (.sec .fixpoint :: it :: withSections rk (some (rk c.ε.name)) rest)
-          (some (k, acc)) = (k, acc) :: sectionsAux (it :: withSections rk (some (rk c.ε.name)) rest)
+      rw [hw, show sections (.sec .fixpoint :: it :: withSections rk (some (rk c.ε.name)) rest)
+          (some (k, acc)) = (k, acc) :: sections (it :: withSections rk (some (rk c.ε.name)) rest)
             (some (.fixpoint, [])) from rfl,
         sectionsAux_rule hit, Option.map_some, sections_withSections_aux rk rest hrest]
       exact secsFrom_new rk (c, it) _ r k acc hr
 
 theorem sections_withSections (rk : Voc.ℰ → ℕ) (l : List (EClause Voc × Item Voc))
     (hl : ∀ p ∈ l, p.2.isRule) :
-    sectionsAux (withSections rk none l) none = (groupByRk rk l).map toSec := by
+    sections (withSections rk none l) none = (groupByRk rk l).map toSec := by
   cases l with
-  | nil => simp [withSections, sectionsAux, groupByRk]
+  | nil => simp [withSections, sections, groupByRk]
   | cons p rest =>
     have hit : p.2.isRule := hl p (by simp)
     have hrest : ∀ p ∈ rest, p.2.isRule := fun p hp => hl p (by simp [hp])
@@ -108,8 +111,8 @@ theorem sections_withSections (rk : Voc.ℰ → ℕ) (l : List (EClause Voc × I
     have hw : withSections rk none ((c, it) :: rest) =
         .sec .fixpoint :: it :: withSections rk (some (rk c.ε.name)) rest := by
       simp [withSections]
-    rw [hw, show sectionsAux (.sec .fixpoint :: it :: withSections rk (some (rk c.ε.name)) rest) none =
-        sectionsAux (it :: withSections rk (some (rk c.ε.name)) rest) (some (.fixpoint, [])) from rfl,
+    rw [hw, show sections (.sec .fixpoint :: it :: withSections rk (some (rk c.ε.name)) rest) none =
+        sections (it :: withSections rk (some (rk c.ε.name)) rest) (some (.fixpoint, [])) from rfl,
       sectionsAux_rule hit, Option.map_some, sections_withSections_aux rk rest hrest]
     simp only [groupByRk, List.foldr_cons]
     rw [← groupByRk]
@@ -123,7 +126,7 @@ theorem sections_withSections (rk : Voc.ℰ → ℕ) (l : List (EClause Voc × I
 
 theorem sectionsAux_skip :
     ∀ (its : List (Item Voc)) (ws : List (Item Voc)), (∀ it ∈ its, ¬ it.isRule ∧ ∀ k, it ≠ .sec k) →
-      sectionsAux (its ++ ws) none = sectionsAux ws none
+      sections (its ++ ws) none = sections ws none
   | [], ws, _ => rfl
   | it :: its, ws, h => by
     obtain ⟨h1, h2⟩ := h it (by simp)

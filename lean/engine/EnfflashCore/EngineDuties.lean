@@ -147,7 +147,7 @@ theorem Run.congrD {τ : ℕ} {T : U32 → Set (ℕ × List V)} {D D' : Set (U32
 /-! ### Fulfilling duties -/
 
 /-- The events that the duties in `O` cause or suppress. -/
-def duEvents {S : Sem V} (α : Paper.Sign) (O : Set (Ext.Duty S.voc)) : Set (Paper.REv S.voc) :=
+def duEvents {S : Sem V} (α : Draft.Sign) (O : Set (Ext.Duty S.voc)) : Set (Draft.REv S.voc) :=
   {e | ∃ o ∈ O, o.sign = α ∧ o.event = e}
 
 /-- The duties that obligations stand for. -/
@@ -168,7 +168,7 @@ theorem dutiesOf_take (l : List (engine.Obligation V R)) {n : ℕ} (h : n < l.le
     · exact ⟨_, (mem_take_succ h _).2 (Or.inr rfl), rfl⟩
 
 omit hR hG in
-theorem duEvents_union {S : Sem V} (α : Paper.Sign) (O : Set (Ext.Duty S.voc)) (o : Ext.Duty S.voc) :
+theorem duEvents_union {S : Sem V} (α : Draft.Sign) (O : Set (Ext.Duty S.voc)) (o : Ext.Duty S.voc) :
     duEvents α (O ∪ {o}) = if o.sign = α then duEvents α O ∪ {o.event} else duEvents α O := by
   split_ifs with h
   · ext e
@@ -212,8 +212,8 @@ theorem fulfil_spec {e : engine.Engine V R} {τ : ℕ} {T : U32 → Set (ℕ × 
     have he : (dutyOf G due.val[i.val]).event = (due.val[i.val].event, G.cells due.val[i.val].row) := rfl
     rw [hs, he]
     cases hc : due.val[i.val].cause with
-    | true => rw [hc] at hM₂; exact hM₂
-    | false => rw [hc] at hM₂; exact hM₂
+    | true => rw [hc] at hM₂; simpa [signOf] using hM₂
+    | false => rw [hc] at hM₂; simpa [signOf] using hM₂
   · rintro e₁ i ⟨hS, hM⟩ hi
     unfold engine.Engine.fulfil_loop.body
     simp only [(lt_len _ i).not.2 hi, if_false]
@@ -229,7 +229,7 @@ end
 
 /-! ### Excuses -/
 
-theorem sat_local {S : Sem V} {RI RI' : Paper.Interpretation S.voc} {E : Val V} (c : eval.Clause V)
+theorem sat_local {S : Sem V} {RI RI' : Draft.Interpretation S.voc} {E : Val V} (c : eval.Clause V)
     (h : ∀ p ∈ creads c, RI p = RI' p) : Sat RI E c ↔ Sat RI' E c := by
   have hf : ∀ v, (Filter.abs S c.filter).holds RI v ↔ (Filter.abs S c.filter).holds RI' v :=
     fun v => filter_abs_local v c.filter fun p hp => h p (Or.inr hp)
@@ -255,9 +255,9 @@ structure ExcusesAre (G : Setup R V) (X : Ext.XProgram G.S.voc) : Prop where
     (∃ xs a r, engine.Def.Table p xs a r ∈ G.prog.defs.val) ∨ ∃ f, G.kinds[p.val]? = some (.Check f)
   fixed : ∀ p, X.fixed p = fixedRows G p
 
-theorem mem_defs {Voc : Paper.Vocabulary} {P : Paper.Program Voc} {q : Voc.ℰ} {it : Paper.Item Voc} :
-    (q, it) ∈ P.defs ↔ it ∈ P.items ∧ it.defName? = some q := by
-  unfold Paper.Program.defs
+theorem mem_defs {Voc : Draft.Vocabulary} {P : Draft.Program Voc.toNames} {q : Voc.ℰ} {it : Draft.Item Voc.toNames} :
+    (q, it) ∈ (defsOf P) ↔ it ∈ P.items ∧ it.defName? = some q := by
+  unfold defsOf
   rw [List.mem_filterMap]
   constructor
   · rintro ⟨d, hd, h⟩
@@ -268,7 +268,7 @@ theorem mem_defs {Voc : Paper.Vocabulary} {P : Paper.Program Voc} {q : Voc.ℰ} 
 /-- Before a time-point, the tables are those of the semantics at that time. -/
 theorem tablesAt_eq {G : Setup R V} (hG : Good G) {X : Ext.XProgram G.S.voc} (hX : DefsAre G X.prog)
     (hfx : ∀ p, X.fixed p = fixedRows G p)
-    {τ : ℕ} {T : Paper.Tables G.S.voc} {E : U32 → Set (List V)} {rels : List (Relation V R)}
+    {τ : ℕ} {T : Draft.Tables G.S.voc} {E : U32 → Set (List V)} {rels : List (Relation V R)}
     {dirty active : List Bool} {filled : List (Option U64)}
     (M : Rest G (fun _ => τ) T E rels dirty active filled) {p : U32} {xs a r}
     (hd : engine.Def.Table p xs a r ∈ G.prog.defs.val) :
@@ -283,7 +283,7 @@ theorem tablesAt_eq {G : Setup R V} (hG : Good G) {X : Ext.XProgram G.S.voc} (hX
     obtain ⟨t', ht'⟩ := hG.names _ hd
     have ht' : G.kinds[q.val]? = some (.Rows t') := ht'
     rw [hk] at ht'; cases ht'
-  have h₁ : interp G rels p = Paper.window (Voc := G.S.voc) (T p) τ (G.win p).1 (G.win p).2 := by
+  have h₁ : interp G rels p = Draft.window (V := G.S.voc) (T p) τ (G.win p) := by
     show denote G.S G.ts _ p = _
     rw [denote_other hG.ordered _ hts]
     unfold nowRows
@@ -318,14 +318,14 @@ theorem tablesAt_eq {G : Setup R V} (hG : Good G) {X : Ext.XProgram G.S.voc} (hX
       subst this
       rw [hi] at hj; cases hj
       obtain ⟨_, _, _, hw, _⟩ := hI
-      have hw : w.getD (0, ⊤) = G.win p := hw
+      have hw : w = G.win p := hw
       rw [← hw]; exact hl
     · exact hI.elim
 
 /-- The tests decided by functions are the same in the engine and in the semantics. -/
 theorem tablesAt_check {G : Setup R V} (hG : Good G) {X : Ext.XProgram G.S.voc} (hX : DefsAre G X.prog)
     (hfx : ∀ p, X.fixed p = fixedRows G p)
-    {τ : ℕ} {T : Paper.Tables G.S.voc} {E : U32 → Set (List V)} {rels : List (Relation V R)}
+    {τ : ℕ} {T : Draft.Tables G.S.voc} {E : U32 → Set (List V)} {rels : List (Relation V R)}
     {dirty active : List Bool} {filled : List (Option U64)}
     (M : Rest G (fun _ => τ) T E rels dirty active filled) {p : U32} {f : U32}
     (hk : G.kinds[p.val]? = some (.Check f)) :
@@ -361,7 +361,7 @@ variable (K : coll.Key V) (I : coll.Tuple R V) (J : coll.Functions F V) {G : Set
   {X : Ext.XProgram G.S.voc} (hX : DefsAre G X.prog) (hE : ExcusesAre G X)
 include hR hf
 
-theorem excused_spec {rels : alloc.vec.Vec (Relation V R)} {RI : Paper.Interpretation G.S.voc}
+theorem excused_spec {rels : alloc.vec.Vec (Relation V R)} {RI : Draft.Interpretation G.S.voc}
     (hrels : RelsOk G.cells rels.val RI) (env : Env V) (cs : alloc.vec.Vec (eval.Clause V))
     (hr : ∀ c ∈ cs.val, ReadsOk G.S rels.val rels.val.length c) :
     Ret (engine.excused K I J rels funs env cs) fun b => b = true ↔ ∃ c ∈ cs.val, Sat RI (envVal env) c := by
@@ -401,11 +401,11 @@ theorem obligation_copy_spec (q : engine.Obligation V R) :
 include hG hX hE
 
 /-- The duties of `l` that are not excused at `τ`. -/
-def needed (X : Ext.XProgram G.S.voc) (T : Paper.Tables G.S.voc) (τ : ℕ)
+def needed (X : Ext.XProgram G.S.voc) (T : Draft.Tables G.S.voc) (τ : ℕ)
     (O : Set (Ext.Duty G.S.voc)) : Set (Ext.Duty G.S.voc) :=
   {o | o ∈ O ∧ ¬ X.applies o.excuse (Ext.tablesAt X T τ) o.val}
 
-theorem required_spec {e : engine.Engine V R} {τ : ℕ} {T : Paper.Tables G.S.voc}
+theorem required_spec {e : engine.Engine V R} {τ : ℕ} {T : Draft.Tables G.S.voc}
     {E : U32 → Set (List V)}
     (M : Rest G (fun _ => τ) T E e.rels.val e.dirty.val e.active.val e.filled.val)
     (due : alloc.vec.Vec (engine.Obligation V R)) (hdue : ∀ q ∈ due.val, ObligationOk G q) :

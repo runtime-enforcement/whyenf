@@ -2,10 +2,10 @@
   What a sliding window contains, independently of how it is computed.
 
   The observations made are a multiset `T` of pairs `(time, row)`.  Its support is
-  the table `T(p)` of the semantics of EF (`Paper.Tables`).
+  the table `T(p)` of the semantics of EF (`Draft.Tables`).
 -/
 import Mathlib
-import Paper.EFSemantics
+import trusted.Ef.Algorithm2
 
 namespace EnfflashCore
 open Classical
@@ -123,27 +123,16 @@ theorem mem_forget {T : Obs R} {r : R} {x : ℕ × R} : x ∈ forget T r ↔ x �
 
 /-! ### The semantics of EF -/
 
-/-- The upper bound of a window as in EF, where `⊤` stands for no bound. -/
-def bound : Option ℕ → ℕ∞
-  | none => ⊤
-  | some b => b
-
-/-- The active rows are those of `\overline{T(p)}^{[a,b]}`. -/
-theorem active_eq_window {Voc : Paper.Vocabulary} (T : Obs (List Voc.𝔻)) (a : ℕ) (b : Option ℕ)
+/-- The active rows are those of `\overline{T(p)}^{[a,b]}` (OneEF, `Draft.window`). -/
+theorem active_eq_window {Voc : Draft.Vocabulary} (T : Obs (List Voc.𝔻)) (a : ℕ) (b : Option ℕ)
     (now : ℕ) :
-    {r | num T (InWin a b now) r ≠ 0} = Paper.window {x | x ∈ T} now a (bound b) := by
+    {r | num T (InWin a b now) r ≠ 0} = Draft.window {x | x ∈ T} now (some (a, b)) := by
   ext r
-  simp only [Set.mem_setOf_eq, num_pos, InWin, Paper.window]
+  simp only [Set.mem_setOf_eq, num_pos, InWin, Draft.window, Option.mem_some_iff, forall_eq']
   constructor
   · rintro ⟨t, ht, h, hb⟩
-    refine ⟨t, ht, by omega, by omega, ?_⟩
-    cases b with
-    | none => exact le_top
-    | some b => have := hb b rfl; simp only [bound, Nat.cast_le]; omega
-  · rintro ⟨t, ht, h₁, h₂, hb⟩
-    refine ⟨t, ht, by omega, ?_⟩
-    rintro b' hb'
-    cases hb'
-    simp only [bound, Nat.cast_le] at hb; omega
+    exact ⟨t, by omega, ht, by omega, fun b' h' => by have := hb b' h'; omega⟩
+  · rintro ⟨t, h₁, ht, h₂, hb⟩
+    exact ⟨t, ht, by omega, fun b' h' => by have := hb b' h'; omega⟩
 
 end EnfflashCore

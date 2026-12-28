@@ -4,6 +4,8 @@
 import Paper.MFOTL
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 variable {Voc : Vocabulary}
 
@@ -12,7 +14,7 @@ variable {Voc : Vocabulary}
 /-- A guard atom: an event `p(t̄)` or an equation `x = c`. -/
 inductive GAtom (Voc : Vocabulary) where
   | pred : Voc.ℰ → List (Term Voc) → GAtom Voc
-  | eq : Voc.𝕍 → Voc.𝔻 → GAtom Voc
+  | eq : Voc.𝕍 → Voc.𝕂 → GAtom Voc
 
 /-- A guard `κ`: a conjunction of atoms (`⊤` is the empty conjunction). -/
 abbrev GConj (Voc : Vocabulary) := List (GAtom Voc)
@@ -22,7 +24,7 @@ abbrev GDisj (Voc : Vocabulary) := List (GConj Voc)
 
 def GAtom.toFormula : GAtom Voc → Formula Voc
   | .pred p ts => .pred p ts
-  | .eq x c => .eq x c
+  | .eq x c => .eq (.var x) c
 
 /-- `⋀_{γ ∈ κ} γ` -/
 def GConj.toFormula (κ : GConj Voc) : Formula Voc :=
@@ -60,8 +62,8 @@ inductive GX (m : Set Voc.ℰ) : Pol → Set Voc.𝕍 → Formula Voc → GDisj 
   | pred (X : Set Voc.𝕍) (p : Voc.ℰ) (ts : List (Term Voc)) :
       p ∈ m → (∀ x ∈ X, Term.var x ∈ ts) → GX m .pos X (.pred p ts) [[.pred p ts]] .top
   /-- `Eq`: `X ⊆ {x}` -/
-  | eq (X : Set Voc.𝕍) (x : Voc.𝕍) (c : Voc.𝔻) :
-      X ⊆ {x} → GX m .pos X (.eq x c) [[.eq x c]] .top
+  | eq (X : Set Voc.𝕍) (x : Voc.𝕍) (c : Voc.𝕂) :
+      X ⊆ {x} → GX m .pos X (.eq (.var x) c) [[.eq x c]] .top
   /-- `And⁺` -/
   | andPos {X X₁ X₂ : Set Voc.𝕍} {φ ψ φ' ψ' : Formula Voc} {π₁ π₂ : GDisj Voc} :
       GX m .pos X₁ φ π₁ φ' → GX m .pos X₂ ψ π₂ ψ' → X ⊆ X₁ ∪ X₂ →

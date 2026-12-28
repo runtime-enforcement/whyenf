@@ -7,7 +7,10 @@ import Proof.Compiler.FormVars
 import Efc.Compile
 
 namespace EnfflashVerified
-open Paper Logic
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Logic
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
@@ -18,7 +21,7 @@ def Allow : Logic.Pol → Bool → Prop
   | .neg, q => q = false
   | .absent, _ => False
 
-theorem occP_pred {P : S.voc.ℰ → Logic.Pol} {p : Bool} {e : S.voc.ℰ} {ts : List (Term S.voc)}
+theorem occP_pred {P : S.voc.ℰ → Logic.Pol} {p : Bool} {e : S.voc.ℰ} {ts : List (Term S.voc.toNames)}
     (h : Allow (P e) p) : OccP P p (.pred e ts) := by
   simp only [OccP]; cases hP : P e <;> rw [hP] at h <;> simpa [Allow] using h
 

@@ -5,13 +5,16 @@
 import Proof.Compiler.AcSimp
 
 namespace EnfflashVerified
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V} {P : Allowed}
 
 /-! ## Intervals -/
 
-theorem interval_hasZero {i : Efc.Interval} {I : Paper.Interval} (h : interval i = some I) :
+theorem interval_hasZero {i : Efc.Interval} {I : Draft.Interval} (h : interval i = some I) :
     i.hasZero = true ↔ 0 ∈ I := by
   refine ⟨fun hz => interval_zero hz h, fun h0 => ?_⟩
   have hs : ∀ a : Span, ∀ x, seconds a = some x → x = 0 → a.isZero = true := by
@@ -24,22 +27,22 @@ theorem interval_hasZero {i : Efc.Interval} {I : Paper.Interval} (h : interval i
     obtain ⟨x, hx, y, hy, h⟩ := h
     split at h
     · cases h
-      exact hs a x hx (by simpa [Interval.icc] using h0.1)
+      exact hs a x hx (by simpa [Draft.Interval.icc] using h0.1)
     · cases h
   | U a =>
     simp only [interval, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨x, hx, h⟩ := h
     cases h
-    exact hs a x hx (by simpa [Interval.icc] using h0.1)
+    exact hs a x hx (by simpa [Draft.Interval.icc] using h0.1)
 
 /-! ## Lists of formulas -/
 
 /-- All formulas of the list hold. -/
-def LAll (N : Names Efc.TVar V) (fs : List Enf.TF) (σ : Str S.voc.toSignature) (v : Val S.voc) (i : ℕ) : Prop :=
+def LAll (N : Names Efc.TVar V) (fs : List Enf.TF) (σ : Draft.Str S.voc) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : Prop :=
   ∀ f ∈ fs, T N f σ v i
 
 /-- Some formula of the list holds. -/
-def LAny (N : Names Efc.TVar V) (fs : List Enf.TF) (σ : Str S.voc.toSignature) (v : Val S.voc) (i : ℕ) : Prop :=
+def LAny (N : Names Efc.TVar V) (fs : List Enf.TF) (σ : Draft.Str S.voc) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : Prop :=
   ∃ f ∈ fs, T N f σ v i
 
 /-- The free variables of the formulas of the list. -/
@@ -50,7 +53,7 @@ def LOk (P : Allowed) (N : Names Efc.TVar V) (fs : List Enf.TF) : Prop := ∀ f 
 
 /-- The second list means what the first does: all its formulas hold together (`b = true`) or
     some formula holds (`b = false`) exactly where those of the first do. -/
-def LMeans (N : Names Efc.TVar V) (b : Bool) (fs : List Enf.TF) (σ : Str S.voc.toSignature) (v : Val S.voc) (i : ℕ) : Prop :=
+def LMeans (N : Names Efc.TVar V) (b : Bool) (fs : List Enf.TF) (σ : Draft.Str S.voc) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : Prop :=
   if b then LAll N fs σ v i else LAny N fs σ v i
 
 structure LSim (P : Allowed) (N : Names Efc.TVar V) (b : Bool) (fs gs : List Enf.TF) : Prop where
@@ -260,11 +263,11 @@ theorem T_FF (u : Unit) {σ v i} : ¬ T (S := S) N (.mk .FF u) σ v i := by
 
 omit hN in
 theorem TV_TT (u : Unit) : TV (S := S) N (.mk .TT u) = ∅ := by
-  ext y; simp only [TV, formula_mk, form, Option.some.injEq, exists_eq_left', UFormula.fv]; simp
+  ext y; simp only [TV, formula_mk, form, Option.some.injEq, exists_eq_left', Draft.Formula.fv]; simp
 
 omit hN in
 theorem TV_FF (u : Unit) : TV (S := S) N (.mk .FF u) = ∅ := by
-  ext y; simp only [TV, formula_mk, form, Option.some.injEq, exists_eq_left', UFormula.bot, UFormula.fv]; simp
+  ext y; simp only [TV, formula_mk, form, Option.some.injEq, exists_eq_left', UFormula.bot, Draft.Formula.fv]; simp
 
 omit hN in
 theorem form_of_mk (f : Enf.TF) : formula (S := S) N (.mk f.form ()) = formula N f := by

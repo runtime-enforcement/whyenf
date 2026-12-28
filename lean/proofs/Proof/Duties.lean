@@ -7,11 +7,14 @@
 import Proof.EnfLimit
 
 namespace EnfflashVerified.Trace
-open Paper EnfflashCore EnfflashCore.Ext
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary} (X : XProgram Voc) (Cau Sup : Set Voc.ℰ) {ρ : Trace Voc.toSignature}
   (hρ : ρ.length = ⊤)
-  (hall : ∀ k, ∃ st σ, (enforcer X Cau Sup).run ρ k = some (some st, σ))
+  (hall : ∀ k, ∃ st σ, runA (enforcer X Cau Sup) ρ k = some (some st, σ))
 
 theorem saturate_Ω {last : Bool} {len : ℕ} {T : Tables Voc} {Ω : Duties Voc} {τ : ℕ} {D : Set (REv Voc)}
     {O : Set (Duty Voc)} {s' : XState Voc} {C N : Set (REv Voc)}

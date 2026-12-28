@@ -17,35 +17,35 @@ theorem forall₂_flatMap {α β γ δ : Type} {R : α → β → Prop} {Q : γ 
     simp only [List.flatMap_cons]
     exact List.rel_append (H _ _ h) (forall₂_flatMap hs H)
 
-theorem mem_sectionsAux {Voc : Paper.Vocabulary} (its : List (Paper.Item Voc)) :
-    ∀ (cur : Option (Paper.SecKind × List (Paper.Item Voc))) (sec : Paper.SecKind × List (Paper.Item Voc)),
-    sec ∈ Paper.sectionsAux its cur → ∀ it ∈ sec.2, it ∈ its ∨ ∃ g, cur = some g ∧ it ∈ g.2 := by
+theorem mem_sectionsAux {Voc : Draft.Vocabulary} (its : List (Draft.Item Voc.toNames)) :
+    ∀ (cur : Option (Draft.SecKind × List (Draft.Item Voc.toNames))) (sec : Draft.SecKind × List (Draft.Item Voc.toNames)),
+    sec ∈ Draft.sections its cur → ∀ it ∈ sec.2, it ∈ its ∨ ∃ g, cur = some g ∧ it ∈ g.2 := by
   induction its with
   | nil =>
     intro cur sec h it hit
     cases cur with
-    | none => simp [Paper.sectionsAux] at h
+    | none => simp [Draft.sections] at h
     | some g =>
-      simp only [Paper.sectionsAux, List.mem_singleton] at h; subst h; exact .inr ⟨_, rfl, hit⟩
+      simp only [Draft.sections, List.mem_singleton] at h; subst h; exact .inr ⟨_, rfl, hit⟩
   | cons x r ih =>
     intro cur sec h it hit
     cases x with
     | sec k =>
       cases cur with
       | none =>
-        simp only [Paper.sectionsAux] at h
+        simp only [Draft.sections] at h
         rcases ih _ sec h it hit with h1 | ⟨g, hg, h2⟩
         · exact .inl (.tail _ h1)
         · cases hg; simp at h2
       | some g =>
-        simp only [Paper.sectionsAux, List.mem_cons] at h
+        simp only [Draft.sections, List.mem_cons] at h
         rcases h with rfl | h
         · exact .inr ⟨_, rfl, hit⟩
         · rcases ih _ sec h it hit with h1 | ⟨g', hg, h2⟩
           · exact .inl (.tail _ h1)
           · cases hg; simp at h2
     | _ =>
-      simp only [Paper.sectionsAux] at h
+      simp only [Draft.sections] at h
       split at h
       · rcases ih _ sec h it hit with h1 | ⟨g, hg, h2⟩
         · exact .inl (.tail _ h1)
@@ -61,8 +61,8 @@ theorem mem_sectionsAux {Voc : Paper.Vocabulary} (its : List (Paper.Item Voc)) :
         · exact .inr h1
 
 /-- An item of a section of a program is an item of it. -/
-theorem mem_sections_items {Voc : Paper.Vocabulary} {P : Paper.Program Voc} {sec : Paper.SecKind × List (Paper.Item Voc)}
-    (hs : sec ∈ P.sections) {it : Paper.Item Voc} (hit : it ∈ sec.2) : it ∈ P.items := by
+theorem mem_sections_items {Voc : Draft.Vocabulary} {P : Draft.Program Voc.toNames} {sec : Draft.SecKind × List (Draft.Item Voc.toNames)}
+    (hs : sec ∈ Draft.sections P.items none) {it : Draft.Item Voc.toNames} (hit : it ∈ sec.2) : it ∈ P.items := by
   rcases mem_sectionsAux P.items none sec hs it hit with h | ⟨g, hg, _⟩
   · exact h
   · cases hg
@@ -78,7 +78,7 @@ include hp
 theorem rule_in_readback {sec₀ : Efc.Core.Section} (hs : sec₀ ∈ l.prog.sections) {cr : Efc.Core.Rule}
     (hr : cr ∈ sec₀.rules) :
     ∃ k er, liftRule cr = some er ∧ ruleBack S k er ∈ (readback S l prog kinds ws tpv).prog.items ∧
-      (∃ sec ∈ (readback S l prog kinds ws tpv).prog.sections, ruleBack S k er ∈ sec.2) ∧
+      (∃ sec ∈ (Draft.sections (readback S l prog kinds ws tpv).prog.items none), ruleBack S k er ∈ sec.2) ∧
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when := by
   obtain ⟨sec, hsec, hcorr⟩ := forall₂_mem_left (sections_corr S hp (kinds := kinds) (ws := ws) (tpv := tpv)) hs
   obtain ⟨it, hit, k, er, hl, rfl, -, hk⟩ := forall₂_mem_left hcorr.2 hr

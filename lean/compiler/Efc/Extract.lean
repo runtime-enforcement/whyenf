@@ -755,14 +755,14 @@ def predMap (m : AMap TLet) : Except String SMap :=
   | some x => pure x
   | none => throw circle
 
-/-- The result of one solution: `none` if it is rejected. -/
-def trySolution (sg : Sig) (nf : NFormula) (clauses : List Clause) (constr : Constr) (d : Deriv) :
-    ExceptT String IO (Option TNFormula) := do
+/-- The result of one solution, with the questions to z3 about its conflicts; `none` if it is rejected without them. -/
+def solution (sg : Sig) (nf : NFormula) (clauses : List Clause) (constr : Constr) (d : Deriv) :
+    Except String (Option (TNFormula × (Unit → List String))) := do
   let constr := Constr.acSimplify constr
   match Constr.solve constr with
   | [] => return none
   | sol :: _ =>
-    match ← (compileLets nf.letMap sol nf.recipes : Except String _) with
+    match ← compileLets nf.letMap sol nf.recipes with
     | none => return none
     | some letMap =>
       let letClauses := ((letMap.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)).flatMap (·.clauses)
@@ -776,14 +776,31 @@ def trySolution (sg : Sig) (nf : NFormula) (clauses : List Clause) (constr : Con
       let nfLetNames := nf.letNames.filter keep
       let nfLetMap := nf.letMap.filter (keep ·.1)
       let letMap := letMap.filter (keep ·.1)
-      let edg := Edg.build (← (predMap letMap : Except String SMap)) clauses
-      let conflict ← (Smt.anyConflict (Smt.queries edg clauses) : IO Bool)
-      let flow ← (dataflowViolation sg nfLetMap clauses : Except String Bool)
-      if conflict || flow then return none
+      let edg := Edg.build (← predMap letMap) clauses
+      if ← dataflowViolation sg nfLetMap clauses then return none
+      let questions := fun () => Smt.queries edg clauses
       let letMap := downgradeFilterLets letMap clauses
-      return some { letNames := nfLetNames, letMap, clauses, mainCount,
-                    mainReplay := nf.mainReplay.map fun (c, m, f) => (c, m, f, d), letChecks,
-                    nowReplays := nf.nowReplays, tableReplays := nf.tableReplays, aggReplays := nf.aggReplays }
+      let r : TNFormula :=
+        { letNames := nfLetNames, letMap, clauses, mainCount,
+          mainReplay := nf.mainReplay.map fun (c, m, f) => (c, m, f, d), letChecks,
+          nowReplays := nf.nowReplays, tableReplays := nf.tableReplays, aggReplays := nf.aggReplays }
+      return some (r, questions)
+
+/-- The result of one solution: `none` if it is rejected, by z3 or before. -/
+def trySolution (sg : Sig) (nf : NFormula) (clauses : List Clause) (constr : Constr) (d : Deriv) :
+    ExceptT String IO (Option TNFormula) := do
+  match ← (solution sg nf clauses constr d : Except String _) with
+  | none => return none
+  | some (t, questions) => return if ← (Smt.anyConflict (questions ()) : IO Bool) then none else some t
+
+/-- The first solution that `build` accepts, without z3. -/
+def firstGood {α : Type} (build : TNFormula → Except String α) (sg : Sig) (nf : NFormula) : Option α :=
+  match nf.sols with
+  | .impossible _ => none
+  | .possible sols => sols.findSome? fun (clauses, constr, d) =>
+    match solution sg nf clauses constr d with
+    | .ok (some (t, _)) => (build t).toOption
+    | _ => none
 
 /-- Is a name both caused and suppressed? -/
 def causesAndSuppresses (clauses : List Clause) : Bool :=

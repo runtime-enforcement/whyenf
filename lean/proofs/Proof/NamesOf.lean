@@ -9,7 +9,10 @@ import Proof.Front.Chain
 import Proof.Named.LetArity
 
 namespace EnfflashVerified
-open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore StaticFacts LoadProof
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore StaticFacts LoadProof
 
 /-- The parts of `usesOk`. -/
 structure UsesParts (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Prop where
@@ -108,7 +111,7 @@ theorem namesOk_of (hoksf : LoadProof.Ok o.sf)
     refine ⟨fn, hfn, ?_, fun a => ?_⟩
     · show Arity.fnOf sg f0 o.sf o.l (toU32 (Arity.fnNum sg o.sf f)).val = fn.arity
       rw [toU32_val hk]; exact hP.fn hq
-    · show I.fn (Arity.fnName sg o.sf (toU32 (Arity.fnNum sg o.sf f)).val) (List.ofFn a) = _
+    · show I.fn (Arity.fnName sg o.sf (toU32 (Arity.fnNum sg o.sf f)).val) a = _
       rw [toU32_val hk, fnName_fnNum hg]
   · -- aggregations
     obtain ⟨hm, har⟩ := hU.agg op hop

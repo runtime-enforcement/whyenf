@@ -18,7 +18,10 @@ import Proof.Compiler.Inline
 import Proof.Compiler.Ext
 
 namespace EnfflashVerified
-open Paper Efc LoadProof Aeneas.Std Front
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc LoadProof Aeneas.Std Front
 
 variable {V : Type} [Vals V]
 
@@ -229,25 +232,18 @@ theorem static_events {S : EnfflashCore.Sem V} {sf : Load.St} {sg : Efc.Sig} {lf
   · exact absurd rfl (hne' p hp)
   · exact ⟨EF.san n, h1, h2, hN n⟩
 
-/-- **`hstage`** with the arities of the dropped lets (`hι`, an assumption on `S`). -/
-theorem static_stage {S : EnfflashCore.Sem V} {pg : EF.Program} {l : Efc.Core.Loaded} {sf : Load.St} {sg : Efc.Sig}
+/-- **`hstage`**: the facts about what `compileStages` returns. -/
+theorem static_stage {pg : EF.Program} {l : Efc.Core.Loaded} {sf : Load.St} {sg : Efc.Sig}
     {tnf' : Enf.TNFormula} {lf : Efc.LFormula Efc.TVar} {f0 : Efc.TyFormula}
-    {fs : Bool} (hc : StaticCheck.staticOk sf l pg sg tnf' lf f0 fs = true)
-    (hι : ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
-      ∀ a, Dropped (pg.items.map EF.Item.defName) items a →
-        S.voc.ι (toU32 (staticOff sf sg tnf' pg f0 a.name)) = a.params.length) :
+    {fs : Bool} (hc : StaticCheck.staticOk sf l pg sg tnf' lf f0 fs = true) :
     ∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
       (∀ s ∈ (itemRelNames items ++ itemRelNames pg.items).filter (fun n => (sf.numbers.find n).isNone),
         ∀ s', s' ≠ s → staticOff sf sg tnf' pg f0 s' ≠ staticOff sf sg tnf' pg f0 s) ∧
       (∀ a, Dropped (pg.items.map EF.Item.defName) items a → sf.numbers.find a.name = none) ∧
-      (∀ a, Dropped (pg.items.map EF.Item.defName) items a →
-        S.voc.ι (toU32 (staticOff sf sg tnf' pg f0 a.name)) = a.params.length) ∧
       (∀ it ∈ items, ∀ x ∈ itemNames it, (sf.vars.find x).isSome ∨ x ∈ staticYs sf sg tnf' lf f0) ∧
       ∀ r ∈ perClause.flatten.map (EF.guardObligation known),
         ∀ x ∈ ruleOut r ++ hostVars r.trigger, (sf.vars.find x).isSome ∨ x ∈ staticYs sf sg tnf' lf f0 :=
-  fun items perClause known hst =>
-    let h := (static_facts hc).2.2.2.2.2.2.2.2.2.2.2.1 items perClause known hst
-    ⟨h.1, h.2.1, hι items perClause known hst, h.2.2.1, h.2.2.2⟩
+  fun items perClause known hst => (static_facts hc).2.2.2.2.2.2.2.2.2.2.2.1 items perClause known hst
 
 end StaticFacts
 end EnfflashVerified

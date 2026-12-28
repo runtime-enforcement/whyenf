@@ -9,13 +9,15 @@
 import Paper.Generate
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 variable {Voc : Vocabulary}
 
 /-! ## Atoms occurring in triggers -/
 
 /-- The atoms `e(t̄)` occurring in a formula. -/
-def Formula.atoms : Formula Voc → Set (Voc.ℰ × List (Term Voc))
+def _root_.Draft.Formula.atoms : Formula Voc → Set (Voc.ℰ × List (Term Voc))
   | .top => ∅
   | .pred e ts => {(e, ts)}
   | .neg φ => φ.atoms
@@ -23,14 +25,15 @@ def Formula.atoms : Formula Voc → Set (Voc.ℰ × List (Term Voc))
   | .ex _ φ => φ.atoms
   | .next _ φ => φ.atoms
   | .prev _ φ => φ.atoms
-  | .eventually _ φ => φ.atoms
+  | .«until» _ φ ψ => φ.atoms ∪ ψ.atoms
   | .since _ φ ψ => φ.atoms ∪ ψ.atoms
   | .letin _ _ φ ψ => φ.atoms ∪ ψ.atoms
   | .agg _ _ _ _ φ => φ.atoms
   | .eq _ _ => ∅
+  | .note _ φ => φ.atoms
 
 /-- The event names occurring in a formula. -/
-def Formula.preds (φ : Formula Voc) : Set Voc.ℰ := Prod.fst '' φ.atoms
+def _root_.Draft.Formula.preds (φ : Formula Voc) : Set Voc.ℰ := Prod.fst '' φ.atoms
 
 /-- The trigger `θ = (π, ψ)` of a clause as a formula `⋁π ∧ ψ`. -/
 def EClause.trig (c : EClause Voc) : Formula Voc := .and c.π.toFormula c.ψ
@@ -85,8 +88,11 @@ end EDG
 
 /-- `σ₁` and `σ₂` have the same timestamps and agree on the events with a name
     in `N`. -/
-def Str.AgreeOn (σ₁ σ₂ : Str Voc.toSignature) (N : Set Voc.ℰ) : Prop :=
-  σ₁.τ = σ₂.τ ∧ ∀ j (ev : Event Voc.toSignature), ev.e ∈ N → (ev ∈ σ₁.D j ↔ ev ∈ σ₂.D j)
+def _root_.Draft.Str.AgreeOn (σ₁ σ₂ : Str Voc) (N : Set Voc.ℰ) : Prop :=
+  σ₁.τ = σ₂.τ ∧ ∀ j (ev : Voc.ℰ × List Voc.𝔻), ev.1 ∈ N → (ev ∈ σ₁.D j ↔ ev ∈ σ₂.D j)
+
+/-- No event of `σ` has the name of a let of `ℒ`, as in the traces of Theorem 4.3 (`Admissible`). -/
+def _root_.Draft.Str.NoLets (σ : Str Voc) (ℒ : List (LetDef Voc)) : Prop := ∀ j, ∀ ev ∈ σ.D j, ¬ IsLet ℒ ev.1
 
 /-- `let e₁(x̄₁) = φ₁ in … let e_m(x̄_m) = φ_m in φ`: a trigger evaluated with
     its let atoms interpreted by the lets of `ℒ`. -/
@@ -101,15 +107,17 @@ def withLets (ℒ : List (LetDef Voc)) (φ : Formula Voc) : Formula Voc :=
       two structures that agree on the events with a name in `N`, i.e. the
       events of other SCCs may be different in the two evaluations;
     * `shared = none` (a deferred effect, l.1490): "the two triggers are
-      evaluated at different time-points, and no event is shared". -/
+      evaluated at different time-points, and no event is shared";
+    * CORRECTION (Emil, `conflictCheck_too_strict`): the structures have no events named like a let (`NoLets`), as the
+      traces of Theorem 4.3; without it, ((⧫ p()) → k(0)) and ((¬⧫ p()) → ¬k(0)) failed the check. -/
 def PairSat (ℒ : List (LetDef Voc)) (shared : Option (Set Voc.ℰ)) (c₁ c₂ : EClause Voc) : Prop :=
-  ∃ (σ₁ σ₂ : Str Voc.toSignature) (i₁ i₂ : ℕ) (v₁ v₂ : Val Voc),
+  ∃ (σ₁ σ₂ : Str Voc) (i₁ i₂ : ℕ) (v₁ v₂ : Voc.𝕍 → Voc.𝔻),
+    σ₁.NoLets ℒ ∧ σ₂.NoLets ℒ ∧
     (match shared with
      | some N => σ₁.AgreeOn σ₂ N ∧ i₁ = i₂
      | none => True) ∧
-    v₁.Covers c₁.trig.fv ∧ v₂.Covers c₂.trig.fv ∧
     (withLets ℒ c₁.trig).sat σ₁ v₁ i₁ ∧ (withLets ℒ c₂.trig).sat σ₂ v₂ i₂ ∧
-    ∃ ds, Term.evalList v₁ c₁.ε.args = some ds ∧ Term.evalList v₂ c₂.ε.args = some ds
+    c₁.ε.args.map (Term.eval Voc v₁) = c₂.ε.args.map (Term.eval Voc v₂)
 
 /-- The cause/suppress check (l.1483–1493): for each `e` that one clause `c₁`
     causes and another clause `c₂` suppresses, the query `(θ_ℂ, θ_𝕊)` is
@@ -126,13 +134,13 @@ abbrev Pos (Voc : Vocabulary) := Voc.ℰ × ℕ
 
 mutual
 /-- The function symbols of a term. -/
-def Term.funs : Term Voc → Set Voc.𝔽
+def _root_.Draft.Term.funs : Term Voc → Set Voc.𝔽
   | .var _ => ∅
   | .const _ => ∅
-  | .app f ts => {f} ∪ Term.funsList ts
-def Term.funsList : List (Term Voc) → Set Voc.𝔽
+  | .app f ts => {f} ∪ Draft.Term.funsList ts
+def _root_.Draft.Term.funsList : List (Term Voc) → Set Voc.𝔽
   | [] => ∅
-  | t :: ts => Term.funs t ∪ Term.funsList ts
+  | t :: ts => Draft.Term.funs t ∪ Draft.Term.funsList ts
 end
 
 /-- The edge `e.i → e'.j` of the DFG contributed by the clause `c` with
@@ -160,7 +168,7 @@ def DFG (ℒ : List (LetDef Voc)) (R : Set (EClause Voc)) (q q' : Pos Voc) : Pro
 /-- The values obtained by applying the functions `F` repeatedly to `V`. -/
 inductive Closure (F : Set Voc.𝔽) (V : Set Voc.𝔻) : Voc.𝔻 → Prop
   | base {d : Voc.𝔻} : d ∈ V → Closure F V d
-  | app {f : Voc.𝔽} (a : Fin (Voc.ιF f) → Voc.𝔻) : f ∈ F → (∀ k, Closure F V (a k)) →
+  | app {f : Voc.𝔽} (a : List Voc.𝔻) : f ∈ F → a.length = Voc.ιF f → (∀ d ∈ a, Closure F V d) →
       Closure F V (Voc.fhat f a)
 
 /-- The fixed preorder `≼` on `𝔻` w.r.t. which stability is defined (§4.5):
@@ -170,10 +178,10 @@ structure StabOrder (Voc : Vocabulary) where
   trans : ∀ a b c, le a b → le b c → le a c
   finDown : ∀ d, {d' | le d' d}.Finite
 
-/-- `f` is *stable* w.r.t. `≼`: `f̂(ā) ≼ aₖ` for some argument `aₖ`.  (A
-    0-ary `f` is therefore never stable.) -/
+/-- `f` is *stable* w.r.t. `≼`: `f̂(ā) ≼ aₖ` for some argument `aₖ`, for every `ā ∈ 𝔻^{ι(f)}` (lists of length `ιF f`,
+    OneEF V5).  (A 0-ary `f` is therefore never stable.) -/
 def Stable (O : StabOrder Voc) (f : Voc.𝔽) : Prop :=
-  ∀ a : Fin (Voc.ιF f) → Voc.𝔻, ∃ k, O.le (Voc.fhat f a) (a k)
+  ∀ a : List Voc.𝔻, a.length = Voc.ιF f → ∃ d ∈ a, O.le (Voc.fhat f a) d
 
 /-- `e.i` is an aggregation result: `e` is bound by `ℒ` to an aggregation
     `ȳ ← ω(s̄; ḡ) ψ` and its `i`-th column is one of the results `ȳ`. -/

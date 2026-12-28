@@ -8,7 +8,9 @@ import Proof.Named.Tool.Steps
 import Proof.Named.Tool.Position
 
 namespace EnfflashVerified.Gen
-open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
 
 variable {V : Type} [Vals V]
@@ -48,8 +50,8 @@ structure Setting (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg 
   law : Lawful H.calls H.funs G.S
   good : EnfflashCore.Good G
   prog : ProgramIs G X
-  cau : ∀ C, REv.InDB (Voc := G.S.voc) C Cau → OnLoaded.Legal M E l (Causable M E sg) C
-  sup : ∀ C, REv.InDB (Voc := G.S.voc) C Sup → OnLoaded.Legal M E l (Suppressable M E sg) C
+  cau : ∀ C, InDB (V := G.S.voc) ∅ Cau C → OnLoaded.Legal M E l (Causable M E sg) C
+  sup : ∀ C, InDB (V := G.S.voc) ∅ Sup C → OnLoaded.Legal M E l (Suppressable M E sg) C
   typed : ∀ x n p, l.names[x.val]? = some n → sg.find? n = some (.pred p) → G.S.voc.ι x = p.arity
   /-- The number of a time-point is right at the places `P`. -/
   input : ∀ (n : Ext.Place), P n → ∀ (xs : List (U32 × List V)) (ev : alloc.vec.Vec (U32 × (Row V))),
@@ -57,13 +59,13 @@ structure Setting (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg 
     ev.val.map (fun y => (y.1, y.2.val)) = xs ++ EnfflashVerified.outTpEv l n.2.1 → InputIs G ({x | x ∈ xs} ∪ fixedEvents X n) ev
   init : W ⟨fun _ => ∅, ∅⟩
   keepMu : ∀ s len t D s' C N, W s → Ext.mu X s len t D = some (s', C, N) → W s'
-  keepNu : ∀ s len t D s' C N, W s → Ext.nu X s len t D = some (s', some (C, N)) → W s' ∧ REv.InDB (Voc := G.S.voc) N Sup
+  keepNu : ∀ s len t D s' C N, W s → Ext.nu X s len t D = some (s', some (C, N)) → W s' ∧ InDB (V := G.S.voc) ∅ Sup N
   nd : l.names.Nodup
   h32 : l.names.length ≤ U32.max
   names : c.names = l.names
   sig : ∀ n k, IsEvent sg n k → n ∈ l.names → ∃ p, sg.find? n = some (.pred p) ∧ p.arity = k
-  noTp : ∀ ev : Paper.Event (voc M E).toSignature, ev.e ∈ Causable M E sg → ev.e.1.1 ∈ l.names → ev.e.1.1 ≠ "_tp"
-  noBuiltin : ∀ ev : Paper.Event (voc M E).toSignature, ev.e ∈ Suppressable M E sg → ev.e.1.1 ≠ "tp" ∧ ev.e.1.1 ≠ "ts"
+  noTp : ∀ ev : Draft.Event (voc M E).toSignature, ev.e ∈ Causable M E sg → ev.e.1.1 ∈ l.names → ev.e.1.1 ≠ "_tp"
+  noBuiltin : ∀ ev : Draft.Event (voc M E).toSignature, ev.e ∈ Suppressable M E sg → ev.e.1.1 ≠ "tp" ∧ ev.e.1.1 ≠ "ts"
   events : ∀ n k, IsEvent sg n k → (n, k) ∈ E
   decls : ds.map (fun d => (d.1, d.2.val)) = (Efc.EF.eventDecls sg).map fun e => (utf8 e.name, e.types.length)
   tp : IsBuiltin (l.names.map utf8) l.builtins.1 tpBytes tp
@@ -167,16 +169,16 @@ theorem Setting.rows {C N : Set (U32 × List V)} (h : ∀ x ∈ C ∪ N, ∃ r, 
   intro x hx; obtain ⟨r, hr⟩ := h x hx; rw [hS.cells] at hr; exact ⟨r, hr⟩
 
 /-- The events that the rules cause and suppress have the declared numbers of arguments. -/
-theorem Setting.exact {A : Set (voc M E).ℰ} {K : Set U32} {C : Set (U32 × List V)} (hC : REv.InDB (Voc := G.S.voc) C K)
+theorem Setting.exact {A : Set (voc M E).ℰ} {K : Set U32} {C : Set (U32 × List V)} (hC : InDB (V := G.S.voc) ∅ K C)
     (h : OnLoaded.Legal M E l A C) : OnLoaded.Legal M E l (A ∩ Exact M E sg) C := by
   intro x hx
   refine (h x hx).imp_right fun ⟨ev, he, ha⟩ => ⟨ev, he, ha, fun p hp => ?_⟩
   rw [← hS.typed x.1 _ p he.1 hp]
-  exact ev.arity.symm.trans ((congrArg List.length he.2).trans (hC x hx).2)
+  exact ev.arity.symm.trans ((congrArg List.length he.2).trans (hC x hx (Set.notMem_empty _)).2)
 
 /-- What the commands of a step do, and that the signature allows them. -/
 theorem Setting.commands {db : DB (voc M E).toSignature} {D C N : Set (U32 × List V)} {o : enforcer.Out (Row V)}
-    (hC : REv.InDB (Voc := G.S.voc) C Cau) (hN : REv.InDB (Voc := G.S.voc) N Sup)
+    (hC : InDB (V := G.S.voc) ∅ Cau C) (hN : InDB (V := G.S.voc) ∅ Sup N)
     (hD1 : ∀ x ∈ D, (∃ ev ∈ db, OnLoaded.Is M E l ev x) ∨ l.names[x.1.val]? = some "_tp")
     (hD2 : ∀ ev ∈ db, ∀ x, OnLoaded.Is M E l ev x → x ∈ D ∨ ev.e.1.1 = "tp" ∨ ev.e.1.1 = "ts")
     (h : CommandsAre G (l.names.map utf8) D C N o) :
@@ -371,7 +373,7 @@ theorem turn_next (hres : Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l)
   · have hb : outcome (begin H enf₁ (inp d.begun)) = .error (.failed (some e)) := hb
     exact .inr ⟨.failed (some e), by rw [hb], e, he, rfl⟩
 
-theorem turn_inv (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (some (xs, k), σ))
+theorem turn_inv (hrun : ∀ k, ∃ xs σ, runA (algo M E sg l X Cau Sup inp) (logTrace M E sg inp hinp) k = some (some (xs, k), σ))
     (hres : Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l) (X := X) (Cau := Cau) (Sup := Sup) (W := W)
       (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H log) (stops : ℕ → ℕ)
     {d : Tool V} {xs σ t₀ τ} (h : Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ)
@@ -521,7 +523,7 @@ theorem turn_inv (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (lo
       rw [h7.next hρ] at h8
       rw [hDn, hτn] at h8
       have hg : GoodS ((mu1 (algo M E sg l X Cau Sup inp) t.val (dbAt M E sg inp n) (some (xs, cnt inp n), σ)).bind
-          ((algo M E sg l X Cau Sup inp).proLoop (proRange (logTrace M E sg inp hinp) (cnt inp n)))) := ⟨_, h8, rfl⟩
+          (proLoop (algo M E sg l X Cau Sup inp) (proRange (logTrace M E sg inp hinp) (cnt inp n)))) := ⟨_, h8, rfl⟩
       obtain ⟨hinC, hinN, σ', hs', hmu1⟩ := OnLoaded.Loop.mu_some (inN := fun j => inSet M E sg l inp (place inp j)) (j := cnt inp n) hmu hg
       rw [← hτn, ← hDn] at hmu1
       obtain ⟨hpt, hcau, hsup⟩ := hS.commands (db := dbAt M E sg inp n) hinC hinN (fun x hx => by

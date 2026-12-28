@@ -7,23 +7,28 @@ import Paper.Compile
 import Paper.TypeSystem
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 variable {Voc : Vocabulary}
 
 /-! ## §4.1 Let-normal form -/
 
+/-- Every let of `N` has as many parameters as its name's arity. (Before OneEF the claim forced this: a let with
+    `|x̄| ≠ ι(e)` defined no events, as events had their arity.) -/
+def LNF.LetArity (N : LNF Voc) : Prop := ∀ d ∈ N.lets, d.xs.length = Voc.ι d.e
+
 /-- **Theorem 4.1** (l.1142–1145): for any formula `□φ` in MFOTL, there exists
-    an equivalent `ψ` in let-normal form.  The lets of `ψ` bind fresh names:
+    an equivalent `ψ` in let-normal form.  The lets of `ψ` bind fresh names, each with as many parameters as its arity:
     `ψ` is over `ℰ ⊎ L` for a finite set `L` of let names, and the
     equivalence is over the traces of the original signature
-    (NOTES.md, N7).  As Figure 1, the equivalence is for valuations defined
-    on the free variables (l.619). -/
+    (NOTES.md, N7).  Valuations give every variable a value (OneEF, F6), so the
+    equivalence is for all of them (Figure 1: those defined on the free variables, l.619). -/
 def Theorem_4_1 (Voc : Vocabulary) : Prop :=
   ∀ φ : Formula Voc, φ.IsMFOTL →
     ∃ (L : Type) (_ : Finite L) (ιL : L → ℕ) (N : LNF (Voc.ext L ιL)),
-      N.Valid ∧ N.FreshLets ∧
-      ∀ σ v i, v.Covers φ.fv →
-        ((Formula.Always φ).sat σ v i ↔ N.toFormula.sat (Str.embed σ) v i)
+      N.Valid ∧ N.FreshLets ∧ N.LetArity ∧
+      ∀ σ v i, ((Formula.Always φ).sat σ v i ↔ N.toFormula.sat (Str.embed σ) v i)
 
 /-! ## §4.2 Guard extraction -/
 
@@ -110,12 +115,12 @@ def Claim_closure_finite (Voc : Vocabulary) : Prop :=
 /-- "`C₁ = {(⊤,⊤) ⇒ A(0), (⊤,⊤) ⇒ ¬A(0)}` is unsatisfiable … This rules out `C₁`"
     (l.1473–1492). -/
 def Claim_conflict_C1 (Voc : Vocabulary) : Prop :=
-  ∀ (A : Voc.ℰ) (d : Voc.𝔻),
+  ∀ (A : Voc.ℰ) (d : Voc.𝕂),
     ¬ ConflictCheck [] {⟨[[]], .top, .cau A [.const d]⟩, ⟨[[]], .top, .sup A [.const d]⟩}
 
 /-- "… but allows `{(⊤, B(0)) ⇒ A(0), (⊤, ¬B(0)) ⇒ ¬A(0)}`" (l.1492–1494). -/
 def Claim_conflict_C1' (Voc : Vocabulary) : Prop :=
-  ∀ (A B : Voc.ℰ) (hAB : A ≠ B) (d : Voc.𝔻),
+  ∀ (A B : Voc.ℰ) (hAB : A ≠ B) (d : Voc.𝕂),
     ConflictCheck []
         {⟨[[]], .pred B [.const d], .cau A [.const d]⟩,
           ⟨[[]], .neg (.pred B [.const d]), .sup A [.const d]⟩}
@@ -124,16 +129,16 @@ def Claim_conflict_C1' (Voc : Vocabulary) : Prop :=
 abbrev VSucc : Vocabulary where
   𝔻 := ℕ
   ℰ := Unit
-  finE := inferInstance
   ι := fun _ => 1
   𝕍 := Unit
-  decV := inferInstance
   𝔽 := Unit
-  ιF := fun _ => 1
-  fhat := fun _ a => a 0 + 1
   Ω := Empty
+  𝕂 := ℕ
+  ιF := fun _ => 1
   ι' := Empty.elim
+  fhat := fun _ a => a.headD 0 + 1
   ωhat := fun ω => ω.elim
+  val := id
 
 /-- "causing a fresh value on every iteration (e.g. `(A(x), ⊤) ⇒ A(x+1)`) is
     rejected" (l.1562–1564), whatever the global order. -/
@@ -166,13 +171,13 @@ def Claim_dfg_use_accepted (Voc : Vocabulary) : Prop :=
       succeeds;
     * `P` causes events of `ℂ` and the obligation events, and suppresses
       events of `𝕊`; the input traces contain no let or obligation events. -/
-def Theorem_4_3 (Voc : Vocabulary) : Prop :=
+def Theorem_4_3 (Voc : Vocabulary) [Finite Voc.ℰ] : Prop :=
   ∀ (Ξ : RwSetting Voc) (LetNormalForm : Formula Voc → LNF Voc) (φ : Formula Voc),
     φ.IsMFOTL → φ.fv = ∅ →
     let L := LetNormalForm (Formula.Always φ)
     L.Valid → WF Ξ φ L →
     (∀ σ : Trace Voc.toSignature, σ.length = ⊤ → Admissible {e | IsLet L.lets e} σ →
-      ((Formula.Always φ).satTr σ Val.empty 0 ↔ L.toFormula.satTr σ Val.empty 0)) →
+      ∀ v, ((Formula.Always φ).satTr σ v 0 ↔ L.toFormula.satTr σ v 0)) →
     ∀ T, TypeLets Ξ L.lets = some T →
     ∀ R, (∃ 𝒞, Rw Ξ T.Γ .C (bigAnd L.chis) 𝒞 ∧ ∃ C ∈ 𝒞, R ∈ Realizations Ξ T C) →
     ConflictCheck L.lets R → (∃ O, DFGCheck O L.lets R) →

@@ -5,6 +5,8 @@
 import Paper.Proof.Typing
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 open Classical
 
@@ -54,22 +56,22 @@ theorem guard_rw {α : Mode} {φ : Formula Voc} {𝒞 : CSet Voc} (h : Rw Ξ Γ 
     intro e ts _ C hC c hc κ hκ
     simp at hC; subst hC; simp at hc; subst hc
     simp [GDisj.top] at hκ; subst hκ
-    simp [Formula.fv, Effect.args]
+    simp [Formula.fv, Effect.args, Term.varsList]
   case evS =>
     intro e ts _ C hC c hc κ hκ
     simp at hC; subst hC; simp at hc; subst hc
     simp at hκ; subst hκ
-    simp [Formula.fv, Effect.args]
+    simp [Formula.fv, Effect.args, Term.varsList]
   case letC =>
     intro e ts _ C hC c hc κ hκ
     simp at hC; subst hC; simp at hc; subst hc
     simp [GDisj.top] at hκ; subst hκ
-    simp [Formula.fv, Effect.args]
+    simp [Formula.fv, Effect.args, Term.varsList]
   case letS =>
     intro e ts _ C hC c hc κ hκ
     simp at hC; subst hC; simp at hc; subst hc
     simp at hκ; subst hκ
-    simp [Formula.fv, Effect.args]
+    simp [Formula.fv, Effect.args, Term.varsList]
   case neg => intro _ _ _ _ ih; simpa [GuardP, Formula.fv] using ih
   case andS =>
     intro φs j 𝒞 _ _ _ ih C hC c hc κ hκ
@@ -181,7 +183,7 @@ theorem guard_rw {α : Mode} {φ : Formula Voc} {𝒞 : CSet Voc} (h : Rw Ξ Γ 
     simp only [hε, deferEffect, Effect.args, Formula.fv] at h1 ⊢
     intro y hy; rcases hy with hy | hy
     · exact absurd hy (Set.notMem_empty _)
-    · exact h1 (Or.inr hy)
+    · exact (h1 (Or.inr hy)).imp id Or.inr
   case futNext =>
     intro b φ 𝒞 _ _ ih C hC c' hc' κ hκ
     obtain ⟨C₀, ⟨hC₀, -, hun⟩, rfl⟩ := hC

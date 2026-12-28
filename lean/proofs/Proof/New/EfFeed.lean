@@ -1,9 +1,7 @@
 /-
   **What the tool does on `.ef` files** (`ef_output`, `ef_keepsRunning`), for the functions `Tool.start`, `restart` and
   `Tool.feed` of the Rust library and the `run` of the statement for policies. The output is that of Algorithm 1 of the paper with
-  the `μ` and `ν` of the file (`Spec/EF.lean`: the definitions of `trusted/Ef/EF.lean` for any type of values, here that of the
-  Rust library), and the tool does not stop without a reason. (`RunsEF` says the same of the loop of `trusted/Ef/Engine.lean`, with
-  the values of the compiler.)
+  the `μ` and `ν` of EF for the file (`fileEnforcer`), and the tool does not stop without a reason.
 -/
 import Proof.New.Points
 import Proof.Named.EfGen
@@ -14,6 +12,8 @@ open Named (Same bytes utf8 IsEvent sigOf hidden stable)
 open value (Value)
 open Bridge (undb)
 open Classical
+open Gen.Ef.EfProof (fileEnforcer Full)
+open EnfflashVerified.EfNew (runA)
 
 /-! ## The signature -/
 
@@ -156,7 +156,7 @@ end
 
 /-- What is assumed: the tool accepts the file `s` and writes the program `P`; `eq` is equality; the functions declared `sfun`,
     and the built-in ones that `stable` lists, are stable (for some order in which no value has infinitely many below it, they
-    give a value at most as large as one of their arguments); the functions do what `M` says; time passes every bound. -/
+    give a value at most as large as one of their arguments); no conjunction of guards is empty; the functions do what `M` says; time passes every bound. -/
 structure EfSetting {F : Type} (s : Efc.EF.Src.Source) (P : EnfflashVerified.Program) (M : EnfflashVerified.Meaning)
     (I : EnfflashVerified.Funs F) (funs : F) (log : ℕ → EnfflashVerified.Entry) : Prop where
   loads : ∃ c, Efc.EfLoad.Loads s c ∧ P.1.val = bytes c.program ∧ P.2.val = bytes c.tables
@@ -164,6 +164,7 @@ structure EfSetting {F : Type} (s : Efc.EF.Src.Source) (P : EnfflashVerified.Pro
   stable : ∃ le : Value → Value → Prop, (∀ a b c, le a b → le b c → le a c) ∧ (∀ d, {d' | le d' d}.Finite) ∧
     ∀ f ts t, (f, ts, t) ∈ s.funs → stable s f = true → ∀ args : List Value, args.length = ts.length →
       ∃ a ∈ args, le (M.fn (EnfflashVerified.str f) args) a
+  full : ∀ d ∈ s.items, ∀ c ∈ Efc.EfLoad.clausesOf d, Full c
   functions : I.Give funs M
   progress : ∀ t, ∃ n, ¬ (log n).isTick ∧ t < EnfflashVerified.timeAt log n
 
@@ -175,7 +176,7 @@ theorem ef_meaning {s : Efc.EF.Src.Source} {M : EnfflashVerified.Meaning}
   arity g fn h := by show efArity s g = _; unfold efArity; rw [h]
   eq x y := by
     have h1 : (Vals.of (.int 1) : Value) = .Int 1#i64 := by
-      obtain ⟨i, hi, hi'⟩ := Bridge.of_int (n := 1) (by norm_num)
+      obtain ⟨i, hi, hi'⟩ := of_int (n := 1) (by norm_num)
       exact hi.trans (congrArg _ (IScalar.eq_of_val_eq (by rw [hi']; rfl)))
     rw [h1]; exact eq x y
   strict := by
@@ -193,17 +194,17 @@ theorem ef_meaning {s : Efc.EF.Src.Source} {M : EnfflashVerified.Meaning}
 
 /-- What holds of the loop. -/
 theorem ef_loop {F : Type} {s : Efc.EF.Src.Source} {P : EnfflashVerified.Program} {M : EnfflashVerified.Meaning} {I : EnfflashVerified.Funs F}
-    {funs : F} {log : ℕ → EnfflashVerified.Entry} (S : EfSetting s P M I funs log) :
-    ∃ c T N E, Reads P c T N ∧ Same T c ∧ NamesOf T N ∧ Sees (efSig s) (sigOf s) c T E ∧
-      ∃ ρ : Paper.Trace (Bridge.voc M (efArity s) E).toSignature, (∃ f : ℕ → ℕ, StrictMono f ∧ (∀ n, (∃ j, f j = n) ↔ ¬ (log n).isTick) ∧
+    {funs : F} {log : ℕ → EnfflashVerified.Entry} [Gen.Ef.NamesOf (Bridge.gen M (efArity s))] (S : EfSetting s P M I funs log) :
+    ∃ c T N E, E = Gen.evT (Efc.EfLoad.sig s) [] ∧ Reads P c T N ∧ Same T c ∧ NamesOf T N ∧ Sees (efSig s) (sigOf s) c T E ∧
+      ∃ ρ : EnfflashVerified.EfNew.Trace (Bridge.voc M (efArity s) E).toSignature, (∃ f : ℕ → ℕ, StrictMono f ∧ (∀ n, (∃ j, f j = n) ↔ ¬ (log n).isTick) ∧
         ∀ j, ρ.seq.get? j = some (EnfflashVerified.timeAt log (f j), Gen.dbAt (Bridge.gen M (efArity s)) E (sigOf s) (inp log) (f j))) ∧
-      ∃ σ' : Paper.Trace (Bridge.voc M (efArity s) E).toSignature,
-        (∀ k, ∃ st l σ, (Gen.Ef.efEnforcer (Bridge.gen M (efArity s)) E s).run ρ k = some (some st, σ) ∧ σ.seq = .fin l ∧
+      ∃ σ' : EnfflashVerified.EfNew.Trace (Bridge.voc M (efArity s) E).toSignature,
+        (∀ k, ∃ st l σ, runA (fileEnforcer (Bridge.gen M (efArity s)) E s) ρ k = some (some st, σ) ∧ σ.seq = .fin l ∧
           k ≤ l.length ∧ ∀ i x, l[i]? = some x → σ'.seq.get? i = some x) ∧
         Gen.Runs (Bridge.gen M (efArity s)) E (host I funs T N) (sigOf s) c (Gen.Dom.ofC c) (inp log) σ' ∧ Gen.More (host I funs T N) c (inp log) := by
-  obtain ⟨⟨c, hl, h1, h2⟩, heq, hst, hF, hprog⟩ := S
+  obtain ⟨⟨c, hl, h1, h2⟩, heq, hst, hfull, hF, hprog⟩ := S
   obtain ⟨T, N, hR, hS, hN⟩ := ef_reads hl h1 h2
-  obtain ⟨E, hE, num, hnum, h⟩ := Gen.Ef.EfProof.runsEF_more (V := Value) s c hl (Bridge.gen M (efArity s)) (ef_meaning heq hst) constsOk
+  obtain ⟨E, hEv, hE, num, hnum, h⟩ := Gen.Ef.EfProof.runsEF_more (V := Value) s c hl hfull (Bridge.gen M (efArity s)) (ef_meaning heq hst) constsOk
   have hB := byName_behaves (fn := M.fn) (agg := M.agg) ⟨hF.call, hF.aggregate⟩ (efArity s) hS hN hnum
   have e : meaning (efArity s) M.fn M.agg = Bridge.gen M (efArity s) := by
     have e : ∀ op : Efc.Core.Operator, opName op = Bridge.opName op := by rintro (a | s) <;> [cases a; skip] <;> rfl
@@ -213,20 +214,21 @@ theorem ef_loop {F : Type} {s : Efc.EF.Src.Source} {P : EnfflashVerified.Program
   obtain ⟨ρ, ⟨f, h3, h4, h5⟩, σ', h6, h7, h8⟩ := h _ hB (host_ok I funs T N) (inp log) (fun t => by
     obtain ⟨n, h1, h2⟩ := hprog t
     exact ⟨n, fun h => h1 ((isTick_iff log n).1 h), h2⟩)
-  exact ⟨c, T, N, E, hR, hS, hN, ef_sees hl hS hE, ρ, ⟨f, h3, fun n => (h4 n).trans (not_congr (isTick_iff log n)), h5⟩, σ', h6, h7, h8⟩
+  exact ⟨c, T, N, E, hEv, hR, hS, hN, ef_sees hl hS hE, ρ, ⟨f, h3, fun n => (h4 n).trans (not_congr (isTick_iff log n)), h5⟩, σ', h6, h7, h8⟩
 
-/-- **1. The output is that of Algorithm 1** with the `μ` and `ν` of the file, on the log without the entries that are `tick()`
+/-- `ef_output`, with the events `E` that `runsEF_more` takes: `evT (sig s) []`.
+    **1. The output is that of Algorithm 1** with the `μ` and `ν` of the file, on the log without the entries that are `tick()`
     alone: with or without `--label`, however often the tool is stopped and started again. -/
-theorem ef_output {F : Type} {s : Efc.EF.Src.Source} {P : EnfflashVerified.Program} {M : EnfflashVerified.Meaning} {I : EnfflashVerified.Funs F}
-    {funs : F} {log : ℕ → EnfflashVerified.Entry} (S : EfSetting s P M I funs log) :
-    ∃ E : Finset (String × ℕ),
+theorem ef_output_at {F : Type} {s : Efc.EF.Src.Source} {P : EnfflashVerified.Program} {M : EnfflashVerified.Meaning} {I : EnfflashVerified.Funs F}
+    {funs : F} {log : ℕ → EnfflashVerified.Entry} [Gen.Ef.NamesOf (Bridge.gen M (efArity s))] (S : EfSetting s P M I funs log) :
+    ∃ E : Finset (String × ℕ), E = Gen.evT (Efc.EfLoad.sig s) [] ∧
     -- `ρ` is the log without the entries that are `tick()` alone, with the events that `seen` gives
-    ∃ ρ : Paper.Trace (Bridge.voc M (efArity s) E).toSignature, (∃ f : ℕ → ℕ, StrictMono f ∧ (∀ n, (∃ j, f j = n) ↔ ¬ (log n).isTick) ∧
+    ∃ ρ : EnfflashVerified.EfNew.Trace (Bridge.voc M (efArity s) E).toSignature, (∃ f : ℕ → ℕ, StrictMono f ∧ (∀ n, (∃ j, f j = n) ↔ ¬ (log n).isTick) ∧
       ∀ j, ∃ D, ρ.seq.get? j = some (EnfflashVerified.timeAt log (f j), D) ∧
         (f j < 2 ^ 63 → EnfflashVerified.timeAt log (f j) < 2 ^ 63 → undb D = seen (efSig s) log (f j))) ∧
     -- `σ'` is the output of Algorithm 1 on `ρ`: it goes on from what each number `k` of iterations gives. None fails.
-    ∃ σ' : Paper.Trace (Bridge.voc M (efArity s) E).toSignature,
-      (∀ k, ∃ st l σ, (Gen.Ef.efEnforcer (Bridge.gen M (efArity s)) E s).run ρ k = some (some st, σ) ∧ σ.seq = .fin l ∧
+    ∃ σ' : EnfflashVerified.EfNew.Trace (Bridge.voc M (efArity s) E).toSignature,
+      (∀ k, ∃ st l σ, runA (fileEnforcer (Bridge.gen M (efArity s)) E s) ρ k = some (some st, σ) ∧ σ.seq = .fin l ∧
         k ≤ l.length ∧ ∀ i x, l[i]? = some x → σ'.seq.get? i = some x) ∧
     ∀ label stops n t out, run I funs (efSig s) P label stops log n = .ok (some (t, out)) →
       -- the output of the tool is a beginning of `σ'`
@@ -236,8 +238,8 @@ theorem ef_output {F : Type} {s : Efc.EF.Src.Source} {P : EnfflashVerified.Progr
         ∀ e ∈ p.suppress, ∃ d ∈ (efSig s).events, EnfflashVerified.str d.event = e.1 ∧ d.arity = e.2.val.length ∧ d.suppressable) ∧
       (out.filter (·.inserted)).Pairwise (·.time < ·.time) ∧
       ∀ m < n, ∀ e ∈ (log m).events.val, (∃ d ∈ (efSig s).events, EnfflashVerified.str d.event = e.1) → (efSig s).has e := by
-  obtain ⟨c, T, N, E, hR, hS, hN, K, ρ, ⟨f, h1, h2, h3⟩, σ', h4, h5, -, h6⟩ := ef_loop S
-  refine ⟨E, ρ, ⟨f, h1, h2, fun j => ⟨_, h3 j, fun hj ht => K.undb_dbAt hj ht⟩⟩, σ', h4, fun label stops n t out h => ?_⟩
+  obtain ⟨c, T, N, E, hEv, hR, hS, hN, K, ρ, ⟨f, h1, h2, h3⟩, σ', h4, h5, -, h6⟩ := ef_loop S
+  refine ⟨E, hEv, ρ, ⟨f, h1, h2, fun j => ⟨_, h3 j, fun hj ht => K.undb_dbAt hj ht⟩⟩, σ', h4, fun label stops n t out h => ?_⟩
   obtain ⟨m, d, hp⟩ := run_place hR h
   obtain ⟨h63, hq⟩ := h6 label stops m d hp.turns
   have hst := (hq hp.quiet).1
@@ -246,9 +248,33 @@ theorem ef_output {F : Type} {s : Efc.EF.Src.Source} {P : EnfflashVerified.Progr
   exact outputs_ok K h63.le (fun k hk => (Finset.sup_lt_iff (by norm_num)).2 fun j hj =>
     turns_ts hp.turns j (by rw [hp.begun]; have := Finset.mem_range.1 hj; omega)) hp.begun ((h5 label stops m).1 d hp.turns) hst
 
+/-- **1. The output is that of Algorithm 1** with the `μ` and `ν` of the file, on the log without the entries that are `tick()`
+    alone: with or without `--label`, however often the tool is stopped and started again. -/
+theorem ef_output {F : Type} {s : Efc.EF.Src.Source} {P : EnfflashVerified.Program} {M : EnfflashVerified.Meaning} {I : EnfflashVerified.Funs F}
+    {funs : F} {log : ℕ → EnfflashVerified.Entry} [Gen.Ef.NamesOf (Bridge.gen M (efArity s))] (S : EfSetting s P M I funs log) :
+    ∃ E : Finset (String × ℕ),
+    -- `ρ` is the log without the entries that are `tick()` alone, with the events that `seen` gives
+    ∃ ρ : EnfflashVerified.EfNew.Trace (Bridge.voc M (efArity s) E).toSignature, (∃ f : ℕ → ℕ, StrictMono f ∧ (∀ n, (∃ j, f j = n) ↔ ¬ (log n).isTick) ∧
+      ∀ j, ∃ D, ρ.seq.get? j = some (EnfflashVerified.timeAt log (f j), D) ∧
+        (f j < 2 ^ 63 → EnfflashVerified.timeAt log (f j) < 2 ^ 63 → undb D = seen (efSig s) log (f j))) ∧
+    -- `σ'` is the output of Algorithm 1 on `ρ`: it goes on from what each number `k` of iterations gives. None fails.
+    ∃ σ' : EnfflashVerified.EfNew.Trace (Bridge.voc M (efArity s) E).toSignature,
+      (∀ k, ∃ st l σ, runA (fileEnforcer (Bridge.gen M (efArity s)) E s) ρ k = some (some st, σ) ∧ σ.seq = .fin l ∧
+        k ≤ l.length ∧ ∀ i x, l[i]? = some x → σ'.seq.get? i = some x) ∧
+    ∀ label stops n t out, run I funs (efSig s) P label stops log n = .ok (some (t, out)) →
+      -- the output of the tool is a beginning of `σ'`
+      (∀ i p, out[i]? = some p → ∃ D, σ'.seq.get? i = some (p.time, D) ∧ undb D = p.events) ∧
+      -- and as for policies
+      (∀ p ∈ out, (∀ e ∈ p.cause, ∃ d ∈ (efSig s).events, EnfflashVerified.str d.event = e.1 ∧ d.arity = e.2.val.length ∧ d.causable) ∧
+        ∀ e ∈ p.suppress, ∃ d ∈ (efSig s).events, EnfflashVerified.str d.event = e.1 ∧ d.arity = e.2.val.length ∧ d.suppressable) ∧
+      (out.filter (·.inserted)).Pairwise (·.time < ·.time) ∧
+      ∀ m < n, ∀ e ∈ (log m).events.val, (∃ d ∈ (efSig s).events, EnfflashVerified.str d.event = e.1) → (efSig s).has e := by
+  obtain ⟨E, -, h⟩ := ef_output_at S
+  exact ⟨E, h⟩
+
 /-- **2. The tool does not stop without a reason.** (As `KeepsRunning` for policies.) -/
 theorem ef_keepsRunning {F : Type} {s : Efc.EF.Src.Source} {P : EnfflashVerified.Program} {M : EnfflashVerified.Meaning} {I : EnfflashVerified.Funs F}
-    {funs : F} {log : ℕ → EnfflashVerified.Entry} (S : EfSetting s P M I funs log) (label : Bool) (stops : ℕ → ℕ) :
+    {funs : F} {log : ℕ → EnfflashVerified.Entry} [Gen.Ef.NamesOf (Bridge.gen M (efArity s))] (S : EfSetting s P M I funs log) (label : Bool) (stops : ℕ → ℕ) :
     let run := run I funs (efSig s) P label stops log
     (∃ s, run 0 = .ok (some s)) ∧
     ∀ n t out, run n = .ok (some (t, out)) → (∃ s, run (n + 1) = .ok (some s)) ∨
@@ -261,7 +287,7 @@ theorem ef_keepsRunning {F : Type} {s : Efc.EF.Src.Source} {P : EnfflashVerified
       2 ^ 63 ≤ EnfflashVerified.timeAt log n + n + 1 ∨
       -- or a number or a size is too large for the machine
       run (n + 1) = .fail .integerOverflow ∨ run (n + 1) = .fail .maximumSizeExceeded := by
-  obtain ⟨c, T, N, E, hR, hS, hN, K, ρ, -, σ', -, h5, h7, h6⟩ := ef_loop S
+  obtain ⟨c, T, N, E, -, hR, hS, hN, K, ρ, -, σ', -, h5, h7, h6⟩ := ef_loop S
   refine ⟨?_, fun n t out h => ?_⟩
   · obtain ⟨e, he⟩ := h7 label
     have e1 : run I funs (efSig s) P label stops log 0 = (do let t ← accepted (tool.Tool.start Rows P label); ok (some (t, []))) := by
@@ -312,5 +338,47 @@ theorem ef_keepsRunning {F : Type} {s : Efc.EF.Src.Source} {P : EnfflashVerified
     cases he
   -- every output has a name
   · exact absurd (table_of hS ((h5 label stops m').1 d' h1) x hx) h3
+
+/-! ## The names of the events -/
+
+theorem mem_evT {sg : Efc.Sig} {x : String × ℕ} (hx : x ∈ Gen.evT sg []) :
+    (∃ e ∈ sg, e.1 = x.1 ∧ ∃ p, e.2 = .pred p) ∨ x.1 = "tp" ∨ x.1 = "ts" ∨ x.1 = "tick" := by
+  unfold Gen.evT Gen.OnLoaded.evE at hx
+  simp only [Finset.mem_union, List.mem_toFinset, List.mem_append, List.mem_filterMap, List.filterMap_nil,
+    List.append_nil, List.mem_cons, List.not_mem_nil, or_false] at hx
+  have key : ∀ (y : String × ℕ) (e : String × Efc.SigEntry) (g : Efc.Pred → ℕ), e ∈ sg →
+      (match e.2 with | .pred p => some (e.1, g p) | _ => none) = some y → ∃ e ∈ sg, e.1 = y.1 ∧ ∃ p, e.2 = .pred p := by
+    intro y e g he h
+    split at h
+    · rename_i p hp; simp only [Option.some.injEq] at h; exact ⟨e, he, by rw [← h], p, hp⟩
+    · cases h
+  rcases hx with ⟨e, he, h⟩ | (⟨e, he, h⟩ | rfl | rfl | rfl)
+  · exact .inl (key _ _ _ he h)
+  · exact .inl (key _ _ _ he h)
+  all_goals simp
+
+theorem names_evT {s : Efc.EF.Src.Source} {x : String × ℕ} (hx : x ∈ Gen.evT (Efc.EfLoad.sig s) []) :
+    (∃ ts, (x.1, ts) ∈ s.events ∧ hidden x.1 = false) ∨ x.1 = "tp" ∨ x.1 = "ts" ∨ x.1 = "tick" := by
+  rcases mem_evT hx with ⟨e, he, h1, p, hp⟩ | h
+  · rw [← h1]
+    unfold Efc.EfLoad.sig at he
+    simp only [List.mem_append, List.mem_map, List.mem_filter, List.mem_cons, List.not_mem_nil, or_false] at he
+    rcases he with (⟨⟨q, ts⟩, ⟨h3, h4⟩, rfl⟩ | ⟨⟨f, ts, t⟩, -, rfl⟩) | rfl | rfl | rfl
+    · left; exact ⟨ts, h3, by simpa using (show (!Named.hidden q) = true from h4)⟩
+    · cases hp
+    all_goals simp
+  · exact .inr h
+
+/-- The names of the events fit in memory. -/
+theorem fits_names {s : Efc.EF.Src.Source} {c : Efc.Core.Compiled} (hL : Efc.EfLoad.Loads s c)
+    {B : alloc.vec.Vec U8 × alloc.vec.Vec U8} (h1 : B.1.val = bytes c.program) (h2 : B.2.val = bytes c.tables) :
+    ∀ x ∈ Gen.evT (Efc.EfLoad.sig s) [], Bridge.Fits x.1 := by
+  obtain ⟨T, N, -, hS, -⟩ := ef_reads hL h1 h2
+  have K := ef_sees hL hS (E := Gen.evT (Efc.EfLoad.sig s) [])
+    (fun n k h => Gen.evT_event ((Gen.Ef.EfProof.isEvent_sig s n k).2 h))
+  intro x hx
+  rcases names_evT hx with ⟨ts, h1, h2⟩ | h
+  · exact K.fitsD ⟨x.1, ts.length, true, true⟩ (mem_efSig.2 ⟨ts, h1, h2, rfl⟩)
+  · exact Bridge.fits_builtin h
 
 end EnfflashVerified.New

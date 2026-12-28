@@ -11,22 +11,23 @@ open Efc
 variable {V : Type} [Vals V]
 
 section glue
-open Paper LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace Front
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace Front
 
 variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names String V} {l : Efc.Core.Loaded}
   {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
-  {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
-  {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
+  {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
+  {hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ)}
 
 /-- **A let of the user's formula that reads the future holds where its body does**, and is
     compiled to an item of its name. -/
 theorem future_let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
     (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
     (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
-    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
-      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hN : DomOk (liftN N)) (hC : Compat M (liftN N)) (hNev : ∀ x, N.ev x = M.rel (EF.san x))
-    {σA σP : Str S.voc.toSignature} (hσ : CmpOk M (liftN N) σA)
+    {σA σP : Draft.Str S.voc} (hσ : CmpOk M (liftN N) σA)
     -- the compiler
     {sg : Efc.Sig} {lf : LFormula TVar} {tnf tnf' : Enf.TNFormula} {pg : EF.Program}
     (hlk : EF.linkOk lf tnf = true) (hlv : EF.letVarsOk sg lf tnf = true)
@@ -61,7 +62,7 @@ theorem future_let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
     (hrows : ∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ pg.items.map EF.Item.defName →
         ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0)
     (hnum : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
-        ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
+        ∀ i (ev : Draft.REv S.voc), ev.1 = M.rel n →
           (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hτ : (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ = σP.τ) (hτA : σA.τ = σP.τ)
     (hord : ∀ n o, sf.orders.find n = some o → ∃ it ∈ pg.items, LoadProof.aggName it = some n)
@@ -112,7 +113,7 @@ theorem future_let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
         EF.letVarsOne d.args r.2.2.2 tl = true := fun reps h r hr => hrep reps h r (by rw [← hn1]; exact hr)
   have hev : ∀ it' ∈ pg.items, LoadProof.aggName it' = none → it'.defName = EF.san vn →
       (sf.numbers.find it'.defName).isSome →
-      ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = N.ev vn →
+      ∀ i (ev : Draft.REv S.voc), ev.1 = N.ev vn →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i) := by
     intro it' hit' hna hn hs i ev he
     rw [hn] at hs
@@ -148,7 +149,7 @@ theorem future_let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
   obtain ⟨hit, hresw⟩ := hit
   obtain ⟨d0, rfl, hd0n⟩ := compileLet_now_name hrun
   simp only at hit
-  refine ⟨future_let_compiled S table hok hA hp hk stable hflow hm hAr hN hC hσ hF hBd hdp hun hrb hsw hft
+  refine ⟨future_let_compiled S table hok hA hp hk stable hflow hm hN hC hσ hF hBd hdp hun hrb hsw hft
     hvar (hrep' _ (.inl rfl)) (ha1.trans htl0a) hresw hrun hn' hok0 hoksf hAg hR hrels ?_
     hΓ hinj hinj' hxo, _, hit, by simp [EF.Item.defName, hd0n]⟩
   intro d1 hd1

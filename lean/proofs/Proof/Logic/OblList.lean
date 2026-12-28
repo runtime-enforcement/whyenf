@@ -7,11 +7,12 @@ import Proof.Logic.Lets
 import Spec.Formula
 
 namespace EnfflashVerified
-open Paper Logic
+open Draft (Vocabulary Term Formula Str Interval Sign)
+open Logic
 
 variable {Voc : Vocabulary}
 
-theorem rw_monoΓ {Γ Γ' : Set (Obl Voc)} (hs : Γ ⊆ Γ') {P : Str Voc.toSignature → Prop} {α : Logic.Mode}
+theorem rw_monoΓ {Γ Γ' : Set (Obl Voc)} (hs : Γ ⊆ Γ') {P : Str Voc → Prop} {α : Logic.Mode}
     {φ : UFormula Voc} {𝒞 : Logic.CSet Voc} (h : Rw Γ P α φ 𝒞) : Rw Γ' P α φ 𝒞 := by
   induction h with
   | top => exact .top
@@ -39,8 +40,8 @@ theorem rw_monoΓ {Γ Γ' : Set (Obl Voc)} (hs : Γ ⊆ Γ') {P : Str Voc.toSign
   | letC e o ts h => exact .letC e o ts (hs h)
   | letS e o ts h => exact .letS e o ts (hs h)
 
-theorem letObl_monoΓ {S B : Str Voc.toSignature} {dl : ℕ → ℕ} {Γ Γ' : Set (Obl Voc)} (hs : Γ ⊆ Γ')
-    {P : Str Voc.toSignature → Prop} {ob : Obl Voc} (h : LetObl S B dl Γ P ob) : LetObl S B dl Γ' P ob := by
+theorem letObl_monoΓ {S B : Str Voc} {dl : ℕ → ℕ} {Γ Γ' : Set (Obl Voc)} (hs : Γ ⊆ Γ')
+    {P : Str Voc → Prop} {ob : Obl Voc} (h : LetObl S B dl Γ P ob) : LetObl S B dl Γ' P ob := by
   obtain ⟨hin, hna | ⟨xs, body, 𝒞, C, hnd, har, hfv, hcl, hmean, hrw, hC, hsat⟩⟩ := h
   · exact ⟨hin, .inl hna⟩
   · exact ⟨hin, .inr ⟨xs, body, 𝒞, C, hnd, har, hfv, hcl, hmean, rw_monoΓ hs hrw, hC, hsat⟩⟩
@@ -60,7 +61,7 @@ theorem letObls_append (N : Names String V) (xs ys : List String) :
     letObls (S := S) N (xs ++ ys) = letObls N xs ++ letObls N ys := by
   simp [letObls, List.flatMap_append]
 
-theorem letObls_list {Str' B : Str S.voc.toSignature} {dl : ℕ → ℕ} {P : Str S.voc.toSignature → Prop}
+theorem letObls_list {Str' B : Str S.voc} {dl : ℕ → ℕ} {P : Str S.voc → Prop}
     {N : Names String V} : ∀ (xs pre : List String),
     (∀ j (hj : j < xs.length), LetObl Str' B dl {o | o ∈ letObls N (pre ++ xs.take j)} P (cauObl N xs[j]) ∧
       LetObl Str' B dl {o | o ∈ letObls N (pre ++ xs.take j)} P (supObl N xs[j])) →

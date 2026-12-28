@@ -2,10 +2,12 @@
   **The two signatures of a file**: `sig` of the loader has the events `tp`, `ts` and `tick` besides those of `sigOf`, and says
   the same of all that the theorem mentions.
 -/
-import Spec.EF
+import Spec.Alg
 
 namespace EnfflashVerified.Gen.Ef.EfProof
-open Paper Named Efc Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core
+open Named Efc Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core
+
+open EnfflashVerified.EfNew (Trace)
 
 variable {V : Type} [Vals V]
 

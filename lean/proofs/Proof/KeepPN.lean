@@ -6,7 +6,10 @@
 import Proof.Mono
 
 namespace EnfflashVerified.Keep
-open Paper EnfflashCore EnfflashCore.Ext Mono
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashCore EnfflashCore.Ext Mono
 
 variable {Voc : Vocabulary} (P : XProgram Voc)
 
@@ -22,26 +25,27 @@ theorem Moves.trans {D : Set (REv Voc)} {Pos Neg : Set Voc.ℰ} {x y z : Acts Vo
   fun p => ⟨fun hp => ((h' p).1 hp).trans ((h p).1 hp), fun hp => ((h p).2 hp).trans ((h' p).2 hp)⟩
 
 /-- The trigger of `r` reads within the polarities `E`, which the definitions keep. -/
-def DepPN (E : Set Voc.ℰ × Set Voc.ℰ) (r : Item Voc) : Prop :=
-  PClosed P.prog.defs E.1 E.2 ∧ ∀ c, trigger r = some c → (clausePN c).1 ⊆ E.1 ∧ (clausePN c).2 ⊆ E.2
+def DepPN (E : Set Voc.ℰ × Set Voc.ℰ) (r : Item Voc.toNames) : Prop :=
+  PClosed (defsOf P.prog) E.1 E.2 ∧ ∀ c, trigger r = some c → (clausePN c).1 ⊆ E.1 ∧ (clausePN c).2 ⊆ E.2
 
-theorem effects_mono {E : Set Voc.ℰ × Set Voc.ℰ} {r : Item Voc} (hE : DepPN P E r) (T : Tables Voc)
+theorem effects_mono {E : Set Voc.ℰ × Set Voc.ℰ} {r : Item Voc.toNames} (hE : DepPN P E r) (T : Tables Voc)
     (τ : ℕ) (D : Set (REv Voc)) {x y : Acts Voc} (hm : Moves D E.1 E.2 x y) :
     effects P T τ D y r ⊆ effects P T τ D x r := by
   cases r with
-  | rule ℓ α p ts dl nx c =>
+  | rule ℓ α p ts dl nx c vf =>
     have hI := interp_mono T τ _ hE.1 _ _ hm
-    have hc := clause_mono hI c (hE.2 c rfl).1 (hE.2 c rfl).2
+    have hc : c.sem (Interp P.prog ⟨T, τ, D, y.2.1, y.2.2⟩) ∅ ⊆ c.sem (Interp P.prog ⟨T, τ, D, x.2.1, x.2.2⟩) ∅ := by
+      rw [Ord.interp_fold, Ord.interp_fold]; exact clause_mono hI c (hE.2 c rfl).1 (hE.2 c rfl).2 ∅
     rintro e ⟨v, hv, a, ha, rfl⟩
     exact ⟨v, hc hv, a, ha, rfl⟩
   | _ => exact subset_rfl
 
 /-- `r` takes effect at once against the polarities `E`. -/
-def TouchesPN (last : Bool) (E : Set Voc.ℰ × Set Voc.ℰ) (r : Item Voc) : Prop :=
+def TouchesPN (last : Bool) (E : Set Voc.ℰ × Set Voc.ℰ) (r : Item Voc.toNames) : Prop :=
   Imm last r ∧ ∃ p, writes r = some p ∧ ((sign r = .plus ∧ p ∈ E.1) ∨ (sign r = .minus ∧ p ∈ E.2))
 
 theorem update_moves (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
-    (E : Set Voc.ℰ × Set Voc.ℰ) (r : Item Voc) (x : Acts Voc) (h : ¬ TouchesPN last E r) :
+    (E : Set Voc.ℰ × Set Voc.ℰ) (r : Item Voc.toNames) (x : Acts Voc) (h : ¬ TouchesPN last E r) :
     Moves D E.1 E.2 x (Update P last len T τ D r x) := by
   by_cases hi : Imm last r
   · rw [update_imm P last len T τ D r x hi]
@@ -76,7 +80,7 @@ theorem update_moves (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : 
     exact ⟨fun _ => subset_rfl, fun _ => subset_rfl⟩
 
 theorem pass_moves (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
-    (E : Set Voc.ℰ × Set Voc.ℰ) : ∀ (rs : List (Item Voc)) (x : Acts Voc),
+    (E : Set Voc.ℰ × Set Voc.ℰ) : ∀ (rs : List (Item Voc.toNames)) (x : Acts Voc),
       (∀ r ∈ rs, ¬ TouchesPN last E r) → Moves D E.1 E.2 x (pass P last len rs T τ D x)
   | [], x, _ => Moves.refl D E.1 E.2 x
   | r :: rs, x, h =>
@@ -94,7 +98,7 @@ theorem iterate_moves {f : Acts Voc → Acts Voc} {D : Set (REv Voc)} {E : Set V
     exact ⟨h1.trans h3, h2.trans h4⟩
 
 theorem section_moves (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
-    (E : Set Voc.ℰ × Set Voc.ℰ) (s : SecKind × List (Item Voc)) (x y : Acts Voc)
+    (E : Set Voc.ℰ × Set Voc.ℰ) (s : SecKind × List (Item Voc.toNames)) (x y : Acts Voc)
     (h : ∀ r ∈ s.2, ¬ TouchesPN last E r) (hs : runSection P last len s T τ D x = some y) :
     Moves D E.1 E.2 x y ∧ Grows x y := by
   have hf : ∀ z, Moves D E.1 E.2 z (pass P last len s.2 T τ D z) ∧ Grows z (pass P last len s.2 T τ D z) :=
@@ -102,11 +106,11 @@ theorem section_moves (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D :
   unfold Ext.runSection at hs
   split at hs
   · cases hs; exact hf x
-  · obtain ⟨⟨k, rfl⟩, _⟩ := repeat_spec hs
+  · obtain ⟨⟨k, rfl⟩, _⟩ := Paper.repeat_spec hs
     exact iterate_moves hf k x
 
 theorem sections_moves (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
-    (E : Set Voc.ℰ × Set Voc.ℰ) : ∀ (ss : List (SecKind × List (Item Voc))) (x y : Acts Voc),
+    (E : Set Voc.ℰ × Set Voc.ℰ) : ∀ (ss : List (SecKind × List (Item Voc.toNames))) (x y : Acts Voc),
       (∀ s ∈ ss, ∀ r ∈ s.2, ¬ TouchesPN last E r) → runSections P last len T τ D ss x = some y →
       Moves D E.1 E.2 x y ∧ Grows x y
   | [], x, y, _, h => by cases h; exact ⟨Moves.refl D E.1 E.2 x, Grows.refl x⟩
@@ -119,24 +123,24 @@ theorem sections_moves (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D 
     exact ⟨a1.trans a2, g1.trans g2⟩
 
 theorem holds_later_pn {last : Bool} {T : Tables Voc} {τ : ℕ} {D : Set (REv Voc)}
-    {E : Set Voc.ℰ × Set Voc.ℰ} {r : Item Voc} (hE : DepPN P E r) {x y : Acts Voc}
+    {E : Set Voc.ℰ × Set Voc.ℰ} {r : Item Voc.toNames} (hE : DepPN P E r) {x y : Acts Voc}
     (hm : Moves D E.1 E.2 x y) (hg : Grows x y) (h : Holds P last T τ D x r) : Holds P last T τ D y r :=
   fun hi => (effects_mono P hE T τ D hm).trans ((h hi).trans (done_mono hg _))
 
 /-- In a `once` section, no rule takes effect at once against what a rule before it, or
     itself, reads. -/
-def OnceOkPN (last : Bool) (E : Item Voc → Set Voc.ℰ × Set Voc.ℰ) : List (Item Voc) → Prop
+def OnceOkPN (last : Bool) (E : Item Voc.toNames → Set Voc.ℰ × Set Voc.ℰ) : List (Item Voc.toNames) → Prop
   | [] => True
   | r :: rs => (∀ r' ∈ r :: rs, ¬ TouchesPN last (E r) r') ∧ OnceOkPN last E rs
 
-def OrderOkPN (last : Bool) (E : Item Voc → Set Voc.ℰ × Set Voc.ℰ) : List (SecKind × List (Item Voc)) → Prop
+def OrderOkPN (last : Bool) (E : Item Voc.toNames → Set Voc.ℰ × Set Voc.ℰ) : List (SecKind × List (Item Voc.toNames)) → Prop
   | [] => True
   | s :: ss => (∀ r ∈ s.2, ∀ s' ∈ ss, ∀ r' ∈ s'.2, ¬ TouchesPN last (E r) r') ∧
       (s.1 = .once → OnceOkPN last E s.2) ∧ OrderOkPN last E ss
 
 theorem once_holds_pn (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
-    (E : Item Voc → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r) :
-    ∀ (rs : List (Item Voc)) (x : Acts Voc), OnceOkPN last E rs →
+    (E : Item Voc.toNames → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r) :
+    ∀ (rs : List (Item Voc.toNames)) (x : Acts Voc), OnceOkPN last E rs →
       ∀ r ∈ rs, Holds P last T τ D (pass P last len rs T τ D x) r
   | [], _, _ => by simp
   | r :: rs, x, ⟨h1, h2⟩ => by
@@ -156,13 +160,13 @@ theorem once_holds_pn (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D :
     · exact once_holds_pn last len T τ D E hE rs _ h2 r' hr'
 
 theorem section_holds_pn (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
-    (E : Item Voc → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r) (s : SecKind × List (Item Voc))
+    (E : Item Voc.toNames → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r) (s : SecKind × List (Item Voc.toNames))
     (x y : Acts Voc) (ho : s.1 = .once → OnceOkPN last E s.2)
     (hs : runSection P last len s T τ D x = some y) : ∀ r ∈ s.2, Holds P last T τ D y r := by
   unfold Ext.runSection at hs
   split at hs
   · next hk => cases hs; exact once_holds_pn P last len T τ D E hE s.2 x (ho hk)
-  · obtain ⟨_, hfix⟩ := repeat_spec hs
+  · obtain ⟨_, hfix⟩ := Paper.repeat_spec hs
     intro r hr hi
     have hu := pass_fix P last len T τ D s.2 y hfix r hr
     rw [update_imm P last len T τ D r y hi] at hu
@@ -171,8 +175,8 @@ theorem section_holds_pn (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (
 
 /-- **The program keeps its rules, with polarities.** -/
 theorem keep_pn (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
-    (E : Item Voc → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r) :
-    ∀ (ss : List (SecKind × List (Item Voc))) (x y : Acts Voc), OrderOkPN last E ss →
+    (E : Item Voc.toNames → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r) :
+    ∀ (ss : List (SecKind × List (Item Voc.toNames))) (x y : Acts Voc), OrderOkPN last E ss →
       runSections P last len T τ D ss x = some y → ∀ s ∈ ss, ∀ r ∈ s.2, Holds P last T τ D y r
   | [], _, _, _, _ => by simp
   | s :: ss, x, y, ⟨hlater, honce, hrest⟩, hs => by
@@ -189,32 +193,35 @@ theorem keep_pn (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (
 end EnfflashVerified.Keep
 
 namespace EnfflashVerified.Keep
-open Paper EnfflashCore EnfflashCore.Ext Mono
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashCore EnfflashCore.Ext Mono
 
 variable {Voc : Vocabulary} (P : XProgram Voc)
 
 /-! ## Where an event comes from -/
 
-theorem effects_effect (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (x : Acts Voc) (r : Item Voc) (e : REv Voc)
+theorem effects_effect (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (x : Acts Voc) (r : Item Voc.toNames) (e : REv Voc)
     (he : e ∈ effects P T τ D x r) : Effect r e := by
   cases r with
   | rule => obtain ⟨v, _, _, ha, rfl⟩ := he; exact ⟨rfl, v, ha⟩
   | _ => exact he.elim
 
 /-- `e` was done by one of the rules `rs` at once, when the acts were `w`. What `rs` doesn't touch has not changed since. -/
-def From (last : Bool) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (rs : List (Item Voc)) (α : Sign) (e : REv Voc)
+def From (last : Bool) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (rs : List (Item Voc.toNames)) (α : Sign) (e : REv Voc)
     (y : Acts Voc) : Prop :=
   ∃ r ∈ rs, sign r = α ∧ ∃ w, e ∈ effects P T τ D w r ∧
     ∀ E : Set Voc.ℰ × Set Voc.ℰ, (∀ r' ∈ rs, ¬ TouchesPN last E r') → Moves D E.1 E.2 w y
 
-theorem From.later {last : Bool} {T : Tables Voc} {τ : ℕ} {D : Set (REv Voc)} {rs rs' : List (Item Voc)} {α : Sign}
+theorem From.later {last : Bool} {T : Tables Voc} {τ : ℕ} {D : Set (REv Voc)} {rs rs' : List (Item Voc.toNames)} {α : Sign}
     {e : REv Voc} {y z : Acts Voc} (h : From P last T τ D rs α e y) (hs : ∀ r ∈ rs, r ∈ rs')
     (hm : ∀ E : Set Voc.ℰ × Set Voc.ℰ, (∀ r' ∈ rs', ¬ TouchesPN last E r') → Moves D E.1 E.2 y z) :
     From P last T τ D rs' α e z := by
   obtain ⟨r, hr, ha, w, he, h⟩ := h
   exact ⟨r, hs r hr, ha, w, he, fun E hE => (h E fun r' hr' => hE r' (hs r' hr')).trans (hm E hE)⟩
 
-theorem update_from (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (r : Item Voc) (x : Acts Voc)
+theorem update_from (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (r : Item Voc.toNames) (x : Acts Voc)
     (α : Sign) (e : REv Voc) (h : e ∈ done α (Update P last len T τ D r x)) :
     e ∈ done α x ∨ From P last T τ D [r] α e (Update P last len T τ D r x) := by
   have key : e ∈ done α x ∨ sign r = α ∧ e ∈ effects P T τ D x r := by
@@ -229,7 +236,7 @@ theorem update_from (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : S
   exact update_moves P last len T τ D E r x (hE r (List.mem_singleton_self r))
 
 theorem pass_from (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (α : Sign) (e : REv Voc) :
-    ∀ (rs : List (Item Voc)) (x : Acts Voc), e ∈ done α (pass P last len rs T τ D x) →
+    ∀ (rs : List (Item Voc.toNames)) (x : Acts Voc), e ∈ done α (pass P last len rs T τ D x) →
       e ∈ done α x ∨ From P last T τ D rs α e (pass P last len rs T τ D x)
   | [], _, h => .inl h
   | r :: rs, x, h => by
@@ -242,7 +249,7 @@ theorem pass_from (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set
     · exact .inr (h.later P (fun _ => List.mem_cons_of_mem _) fun E _ => Moves.refl D E.1 E.2 _)
 
 theorem iterate_from (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (α : Sign) (e : REv Voc)
-    (rs : List (Item Voc)) : ∀ (k : ℕ) (x : Acts Voc), e ∈ done α ((pass P last len rs T τ D)^[k] x) →
+    (rs : List (Item Voc.toNames)) : ∀ (k : ℕ) (x : Acts Voc), e ∈ done α ((pass P last len rs T τ D)^[k] x) →
       e ∈ done α x ∨ From P last T τ D rs α e ((pass P last len rs T τ D)^[k] x)
   | 0, _, h => .inl h
   | k + 1, x, h => by
@@ -253,7 +260,7 @@ theorem iterate_from (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : 
     · exact .inr h
 
 theorem sections_from (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (α : Sign) (e : REv Voc) :
-    ∀ (ss : List (SecKind × List (Item Voc))) (x y : Acts Voc), runSections P last len T τ D ss x = some y →
+    ∀ (ss : List (SecKind × List (Item Voc.toNames))) (x y : Acts Voc), runSections P last len T τ D ss x = some y →
       e ∈ done α y → e ∈ done α x ∨ ∃ pre s post, ss = pre ++ s :: post ∧ ∃ r ∈ s.2, sign r = α ∧
         ∃ w, e ∈ effects P T τ D w r ∧ ∀ E : Set Voc.ℰ × Set Voc.ℰ,
           (∀ s' ∈ s :: post, ∀ r' ∈ s'.2, ¬ TouchesPN last E r') → Moves D E.1 E.2 w y
@@ -266,7 +273,7 @@ theorem sections_from (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D :
         unfold Ext.runSection at hz
         split at hz
         · cases hz; exact pass_from P last len T τ D α e s.2 x h
-        · obtain ⟨⟨k, rfl⟩, _⟩ := repeat_spec hz
+        · obtain ⟨⟨k, rfl⟩, _⟩ := Paper.repeat_spec hz
           exact iterate_from P last len T τ D α e s.2 k x h
       refine hf.imp id fun ⟨r, hr, hs, w, hw, hm⟩ => ⟨[], s, ss, rfl, r, hr, hs, w, hw, fun E hE => ?_⟩
       exact (hm E (hE s List.mem_cons_self)).trans
@@ -277,12 +284,12 @@ theorem sections_from (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D :
 
 /-- From the first section with a rule for `p` on, no rule that takes effect at once touches `E`. -/
 def Settled (last : Bool) (E : Set Voc.ℰ × Set Voc.ℰ) (p : Voc.ℰ) : Prop :=
-  ∀ pre s post, P.prog.sections = pre ++ s :: post → (∃ r ∈ s.2, writes r = some p) →
+  ∀ pre s post, (Draft.sections P.prog.items none) = pre ++ s :: post → (∃ r ∈ s.2, writes r = some p) →
     ∀ s' ∈ s :: post, ∀ r ∈ s'.2, ¬ TouchesPN last E r
 
 /-- `r` and `r'` never do the same event: their arguments differ, or both take effect at once and their triggers exclude
     each other when they see the same of what is settled. -/
-def Apart (r r' : Item Voc) : Prop :=
+def Apart (r r' : Item Voc.toNames) : Prop :=
   (∀ e, Effect r e → ¬ Effect r' e) ∨ Now r ∧ Now r' ∧ ∀ last T τ D (x x' y : Acts Voc) (e : REv Voc),
     (∀ E : Set Voc.ℰ × Set Voc.ℰ, Settled P last E e.1 → Moves D E.1 E.2 x y ∧ Moves D E.1 E.2 x' y) →
       e ∈ effects P T τ D x r → e ∉ effects P T τ D x' r'
@@ -291,7 +298,7 @@ def NoConflict : Prop :=
   ∀ r ∈ P.prog.items, ∀ r' ∈ P.prog.items, sign r = .plus → sign r' = .minus → Apart P r r'
 
 theorem not_caused (hP : NoConflict P) (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
-    {x y : Acts Voc} (h : runSections P last len T τ D P.prog.sections x = some y)
+    {x y : Acts Voc} (h : runSections P last len T τ D (Draft.sections P.prog.items none) x = some y)
     (hx : ∀ α, ∀ e ∈ done α x, Due P α e) {e : REv Voc} (hS : e ∈ y.2.2) : e ∉ y.2.1 := by
   intro hC
   have src : ∀ α, e ∈ done α y → ∃ r ∈ P.prog.items, sign r = α ∧ Effect r e ∧ (Now r →
@@ -314,11 +321,11 @@ theorem not_caused (hP : NoConflict P) (last : Bool) (len : ℕ) (T : Tables Voc
 theorem saturate_keeps_pn (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Duties Voc) (τ : ℕ)
     (D : Set (REv Voc)) (O : Set (Duty Voc)) (hO : O ⊆ {o | ∃ k, (o, k) ∈ Ω})
     (hΩ : ∀ o ∈ Ω, Due P o.1.sign o.1.event) (hP : NoConflict P)
-    (E : Item Voc → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r)
-    (hord : OrderOkPN last E P.prog.sections)
+    (E : Item Voc.toNames → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r)
+    (hord : OrderOkPN last E (Draft.sections P.prog.items none))
     {s' : XState Voc} {C S : Set (REv Voc)}
     (h : Ext.Saturate P last len T Ω τ D O = some (s', C, S)) :
-    (∀ r ∈ P.prog.items, (∃ sec ∈ P.prog.sections, r ∈ sec.2) →
+    (∀ r ∈ P.prog.items, (∃ sec ∈ (Draft.sections P.prog.items none), r ∈ sec.2) →
       Holds P last T τ D (s'.Ω, C, S) r) ∧ (∀ e ∈ S, e ∉ C) ∧ StateOk P s' := by
   unfold Ext.Saturate at h
   simp only [Option.map_eq_some_iff] at h
@@ -333,8 +340,8 @@ theorem saturate_keeps_pn (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Dutie
   have hx : Consistent P (Ω, {e | ∃ o ∈ O, o.sign = .plus ∧ o.event = e},
       {e | ∃ o ∈ O, o.sign = .minus ∧ o.event = e}) :=
     ⟨fun o ho => hΩ o ho, fun e he => (hdue .plus e he).signed, fun e he => (hdue .minus e he).signed⟩
-  have hc := sections_consistent P last len T τ D P.prog.sections (sections_items P) _ y hx hy
-  have hk := keep_pn P last len T τ D E hE P.prog.sections _ y hord hy
+  have hc := sections_consistent P last len T τ D (Draft.sections P.prog.items none) (sections_items P) _ y hx hy
+  have hk := keep_pn P last len T τ D E hE (Draft.sections P.prog.items none) _ y hord hy
   have hyeq : y = (s'.Ω, C, S) := by rw [← hs', ← hCS]
   subst hyeq
   refine ⟨fun r _ ⟨sec, hsec, hr⟩ => hk sec hsec r hr, fun e he => not_caused P hP last len T τ D hy hdue he, ?_⟩
@@ -344,22 +351,26 @@ theorem saturate_keeps_pn (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Dutie
 end EnfflashVerified.Keep
 
 namespace EnfflashVerified.Keep
-open Paper EnfflashCore EnfflashCore.Ext Mono
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashCore EnfflashCore.Ext Mono
 
 variable {Voc : Vocabulary} (P : XProgram Voc)
 
 /-- The rule `r` has recorded its duties: its update adds none. -/
 def DHolds (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (x : Acts Voc)
-    (r : Item Voc) : Prop :=
+    (r : Item Voc.toNames) : Prop :=
   (Update P last len T τ D r x).1 ⊆ x.1
 
-theorem update_duties_mono {E : Set Voc.ℰ × Set Voc.ℰ} {r : Item Voc} (hE : DepPN P E r) (last : Bool)
+theorem update_duties_mono {E : Set Voc.ℰ × Set Voc.ℰ} {r : Item Voc.toNames} (hE : DepPN P E r) (last : Bool)
     (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) {x y : Acts Voc} (hm : Moves D E.1 E.2 x y) :
     (Update P last len T τ D r y).1 ⊆ y.1 ∪ (Update P last len T τ D r x).1 := by
   cases r with
-  | rule ℓ α p ts dl nx c =>
+  | rule ℓ α p ts dl nx c vf =>
     have hI := interp_mono T τ _ hE.1 _ _ hm
-    have hc := clause_mono hI c (hE.2 c rfl).1 (hE.2 c rfl).2
+    have hc : c.sem (Interp P.prog ⟨T, τ, D, y.2.1, y.2.2⟩) ∅ ⊆ c.sem (Interp P.prog ⟨T, τ, D, x.2.1, x.2.2⟩) ∅ := by
+      rw [Ord.interp_fold, Ord.interp_fold]; exact clause_mono hI c (hE.2 c rfl).1 (hE.2 c rfl).2 ∅
     cases dl with
     | none =>
       cases nx with
@@ -381,16 +392,16 @@ theorem update_duties_mono {E : Set Voc.ℰ × Set Voc.ℰ} {r : Item Voc} (hE :
   | _ => exact fun o ho => .inl ho
 
 theorem dholds_later {last : Bool} {len : ℕ} {T : Tables Voc} {τ : ℕ} {D : Set (REv Voc)}
-    {E : Set Voc.ℰ × Set Voc.ℰ} {r : Item Voc} (hE : DepPN P E r) {x y : Acts Voc}
+    {E : Set Voc.ℰ × Set Voc.ℰ} {r : Item Voc.toNames} (hE : DepPN P E r) {x y : Acts Voc}
     (hm : Moves D E.1 E.2 x y) (hg : Grows x y) (h : DHolds P last len T τ D x r) :
     DHolds P last len T τ D y r := fun o ho =>
   (update_duties_mono P hE last len T τ D hm ho).elim id fun h' => hg.1 (h h')
 
-theorem dholds_self (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (r : Item Voc)
+theorem dholds_self (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (r : Item Voc.toNames)
     (x : Acts Voc) (h : Update P last len T τ D r x = x) : DHolds P last len T τ D x r := by
   intro o ho; rw [h] at ho; exact ho
 
-theorem dholds_update {E : Set Voc.ℰ × Set Voc.ℰ} {r : Item Voc} (hE : DepPN P E r) (last : Bool) (len : ℕ)
+theorem dholds_update {E : Set Voc.ℰ × Set Voc.ℰ} {r : Item Voc.toNames} (hE : DepPN P E r) (last : Bool) (len : ℕ)
     (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc)) (x : Acts Voc) (h : ¬ TouchesPN last E r) :
     DHolds P last len T τ D (Update P last len T τ D r x) r := by
   have hm := update_moves P last len T τ D E r x h
@@ -401,8 +412,8 @@ theorem dholds_update {E : Set Voc.ℰ × Set Voc.ℰ} {r : Item Voc} (hE : DepP
   · exact h1
 
 theorem once_dholds (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
-    (E : Item Voc → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r) :
-    ∀ (rs : List (Item Voc)) (x : Acts Voc), OnceOkPN last E rs →
+    (E : Item Voc.toNames → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r) :
+    ∀ (rs : List (Item Voc.toNames)) (x : Acts Voc), OnceOkPN last E rs →
       ∀ r ∈ rs, DHolds P last len T τ D (pass P last len rs T τ D x) r
   | [], _, _ => by simp
   | r :: rs, x, ⟨h1, h2⟩ => by
@@ -417,20 +428,20 @@ theorem once_dholds (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : S
     · exact once_dholds last len T τ D E hE rs _ h2 r' hr'
 
 theorem section_dholds (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
-    (E : Item Voc → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r) (s : SecKind × List (Item Voc))
+    (E : Item Voc.toNames → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r) (s : SecKind × List (Item Voc.toNames))
     (x y : Acts Voc) (ho : s.1 = .once → OnceOkPN last E s.2)
     (hs : runSection P last len s T τ D x = some y) : ∀ r ∈ s.2, DHolds P last len T τ D y r := by
   unfold Ext.runSection at hs
   split at hs
   · next hk => cases hs; exact once_dholds P last len T τ D E hE s.2 x (ho hk)
-  · obtain ⟨_, hfix⟩ := repeat_spec hs
+  · obtain ⟨_, hfix⟩ := Paper.repeat_spec hs
     intro r hr
     exact dholds_self P last len T τ D r y (pass_fix P last len T τ D s.2 y hfix r hr)
 
 /-- **The program records the duties of its rules, with polarities.** -/
 theorem keep_dholds (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
-    (E : Item Voc → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r) :
-    ∀ (ss : List (SecKind × List (Item Voc))) (x y : Acts Voc), OrderOkPN last E ss →
+    (E : Item Voc.toNames → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r) :
+    ∀ (ss : List (SecKind × List (Item Voc.toNames))) (x y : Acts Voc), OrderOkPN last E ss →
       runSections P last len T τ D ss x = some y → ∀ s ∈ ss, ∀ r ∈ s.2, DHolds P last len T τ D y r
   | [], _, _, _, _ => by simp
   | s :: ss, x, y, ⟨hlater, honce, hrest⟩, hs => by
@@ -446,15 +457,15 @@ theorem keep_dholds (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : S
 
 /-- **One saturation records the duties of the rules.** -/
 theorem saturate_dholds (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Duties Voc) (τ : ℕ)
-    (D : Set (REv Voc)) (O : Set (Duty Voc)) (E : Item Voc → Set Voc.ℰ × Set Voc.ℰ)
-    (hE : ∀ r, DepPN P (E r) r) (hord : OrderOkPN last E P.prog.sections)
+    (D : Set (REv Voc)) (O : Set (Duty Voc)) (E : Item Voc.toNames → Set Voc.ℰ × Set Voc.ℰ)
+    (hE : ∀ r, DepPN P (E r) r) (hord : OrderOkPN last E (Draft.sections P.prog.items none))
     {s' : XState Voc} {C N : Set (REv Voc)}
     (h : Ext.Saturate P last len T Ω τ D O = some (s', C, N)) :
-    ∀ r ∈ P.prog.items, (∃ sec ∈ P.prog.sections, r ∈ sec.2) → DHolds P last len T τ D (s'.Ω, C, N) r := by
+    ∀ r ∈ P.prog.items, (∃ sec ∈ (Draft.sections P.prog.items none), r ∈ sec.2) → DHolds P last len T τ D (s'.Ω, C, N) r := by
   unfold Ext.Saturate at h
   simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
   obtain ⟨y, hy, hs', hCN⟩ := h
-  have hk := keep_dholds P last len T τ D E hE P.prog.sections _ y hord hy
+  have hk := keep_dholds P last len T τ D E hE (Draft.sections P.prog.items none) _ y hord hy
   have hyeq : y = (s'.Ω, C, N) := by rw [← hs', ← hCN]
   subst hyeq
   exact fun r _ ⟨sec, hsec, hr⟩ => hk sec hsec r hr

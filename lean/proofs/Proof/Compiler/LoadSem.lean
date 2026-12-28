@@ -9,7 +9,10 @@ import Proof.Basics
 import Proof.Meaning
 
 namespace EnfflashVerified
-open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
 
 variable {V : Type} [Vals V]
 
@@ -187,19 +190,19 @@ theorem filterIs_vars {ord : AMap (List Nat)} : ∀ (e : EF.FE) {cf : Core.Filte
 /-! ### Guards: a pattern that holds gives values to its wildcards -/
 
 /-- A pattern holds, with its arguments in the order of the columns. -/
-def GPHoldsC (ord : AMap (List Nat)) (σ : Str S.voc.toSignature) (v : Val S.voc) (i : ℕ) : EF.GP → Prop
-  | .event ep => ∃ ev ∈ σ.D i, ev.e = M.rel ep.name ∧
-      List.Forall₂ (PAMatch M v) (ordFn (ord.find ep.name) ep.args) ev.args
-  | .eqConst x c => v (M.var x) = some (M.val c)
+def GPHoldsC (ord : AMap (List Nat)) (σ : Draft.Str S.voc) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : EF.GP → Prop
+  | .event ep => ∃ ev ∈ σ.D i, ev.1 = M.rel ep.name ∧
+      List.Forall₂ (PAMatch M v) (ordFn (ord.find ep.name) ep.args) ev.2
+  | .eqConst x c => v (M.var x) = M.val c
 
 /-- `w` is `v` below `hi`. -/
-def Below (hi : Nat) (v w : Val S.voc) : Prop := ∀ y : U32, y.val < hi → w y = v y
+def Below (hi : Nat) (v w : (S.voc.𝕍 → S.voc.𝔻)) : Prop := ∀ y : U32, y.val < hi → w y = v y
 
 /-- `v'` is `v` outside `[lo, hi)`. -/
-def Off (lo hi : Nat) (v v' : Val S.voc) : Prop := ∀ y : U32, y.val < lo ∨ hi ≤ y.val → v' y = v y
+def Off (lo hi : Nat) (v v' : (S.voc.𝕍 → S.voc.𝔻)) : Prop := ∀ y : U32, y.val < lo ∨ hi ≤ y.val → v' y = v y
 
 omit hA in
-theorem Below.mono {hi hi' : Nat} {v w : Val S.voc} (h : Below hi v w) (hh : hi' ≤ hi) : Below hi' v w :=
+theorem Below.mono {hi hi' : Nat} {v w : (S.voc.𝕍 → S.voc.𝔻)} (h : Below hi v w) (hh : hi' ≤ hi) : Below hi' v w :=
   fun y hy => h y (Nat.lt_of_lt_of_le hy hh)
 
 omit hA in
@@ -217,13 +220,13 @@ theorem liftArg_var {k : Nat} {la : eval.Arg V} (h : liftArg (.var k) = some la)
 /-- **Arguments.** If the `.ef` arguments match `ds` under `v`, a valuation `v'` that is `v`
     outside the numbers of the wildcards makes the arguments of the loader `ds`, and so does
     any valuation that is `v'` below `hi`. -/
-theorem args_sem {v v0 : Val S.voc} {L : Nat} (hn : ∀ x k, sf.vars.find x = some k → k < L)
+theorem args_sem {v v0 : (S.voc.𝕍 → S.voc.𝔻)} {L : Nat} (hn : ∀ x k, sf.vars.find x = some k → k < L)
     (hv : ∀ y : U32, y.val < L → v y = v0 y) :
     ∀ {lo hi : Nat} {pas : List EF.PA} {cargs : List Core.Arg} {ds : List V}, L ≤ lo → hi ≤ 2 ^ 32 →
       ArgsIs sf lo hi pas cargs → List.Forall₂ (PAMatch M v0) pas ds →
       ∃ v', Off lo hi v v' ∧ ∀ w, Below hi v' w → ∀ las : List (eval.Arg V),
         List.Forall₂ (fun a b => liftArg a = some b) cargs las →
-        List.Forall₂ (fun la d => argVal w la = some d) las ds
+        List.Forall₂ (fun la d => argVal (fun y => some (w y)) la = some d) las ds
   | lo, hi, [], [], [], _, _, _, _ =>
     ⟨v, fun _ _ => rfl, fun w _ las hl => by cases hl; exact .nil⟩
   | lo, hi, a :: pas, c :: cs, d :: ds, hL, hhi, ⟨mid, h1, h2, ha, has⟩, .cons hd hds => by
@@ -242,8 +245,8 @@ theorem args_sem {v v0 : Val S.voc} {L : Nat} (hn : ∀ x k, sf.vars.find x = so
         have hyv := (u32_some (hA.var x k ha)).1
         refine .cons ?_ (hP1 w (hw.mono h2) las' hl')
         simp only [argVal]
-        rw [hw _ (by omega), hoff1 _ (.inl (by omega)), hv _ (by omega)]
-        exact hd
+        rw [hw (M.var x) (by omega), hoff1 (M.var x) (.inl (by omega)), hv (M.var x) (by omega)]
+        exact congrArg some hd
     · -- a constant
       rename_i c w0
       subst ha
@@ -258,7 +261,7 @@ theorem args_sem {v v0 : Val S.voc} {L : Nat} (hn : ∀ x k, sf.vars.find x = so
     · -- a wildcard
       rename_i k
       obtain ⟨y0, hy0, hy0v⟩ := u32_of_lt (Nat.lt_of_lt_of_le ha.2 hhi)
-      refine ⟨Function.update v1 y0 (some d), fun y hy => ?_, fun w hw las hl => ?_⟩
+      refine ⟨Function.update v1 y0 d, fun y hy => ?_, fun w hw las hl => ?_⟩
       · have : y ≠ y0 := by rintro rfl; omega
         rw [Function.update_of_ne this]; exact hoff1' y hy
       · cases hl with
@@ -267,21 +270,21 @@ theorem args_sem {v v0 : Val S.voc} {L : Nat} (hn : ∀ x k, sf.vars.find x = so
           obtain ⟨y, hy, rfl⟩ := liftArg_var hla
           rw [hy0] at hy; cases hy
           refine .cons ?_ (hP1 w (fun y hy => ?_) las' hl')
-          · simp only [argVal]; rw [hw _ (by omega), Function.update_self]
+          · simp only [argVal]; rw [hw y0 (by omega), Function.update_self]
           · have : y ≠ y0 := by rintro rfl; omega
             rw [hw _ (by omega), Function.update_of_ne this]
 
 omit hA in
-theorem mapM_argVal {w : Val S.voc} : ∀ {las : List (eval.Arg V)} {ds : List V},
-    List.Forall₂ (fun la d => argVal w la = some d) las ds →
-      (las.map (Arg.abs S)).mapM (GArg.eval w) = some ds
+theorem map_argVal {w : (S.voc.𝕍 → S.voc.𝔻)} : ∀ {las : List (eval.Arg V)} {ds : List V},
+    List.Forall₂ (fun la d => argVal (fun y => some (w y)) la = some d) las ds →
+      ((las.map (Arg.abs S)).map GArg.term).map (Term.eval S.voc w) = ds
   | [], [], _ => rfl
   | la :: las, d :: ds, .cons h hs => by
-    simp only [List.map_cons, List.mapM_cons, mapM_argVal hs]
-    cases la <;> simp_all [Arg.abs, GArg.eval, argVal]
+    simp only [List.map_cons, map_argVal hs]
+    cases la <;> simp_all [Arg.abs, GArg.term, Term.eval, argVal]
 
 /-- **Atoms.** -/
-theorem atom_sem {σ : Str S.voc.toSignature} {i : ℕ} {v v0 : Val S.voc} {L : Nat}
+theorem atom_sem {σ : Draft.Str S.voc} {i : ℕ} {v v0 : (S.voc.𝕍 → S.voc.𝔻)} {L : Nat}
     (hn : ∀ x k, sf.vars.find x = some k → k < L) (hv : ∀ y : U32, y.val < L → v y = v0 y)
     {ord : AMap (List Nat)} {lo hi : Nat} {g : EF.GP} {ca : Core.Atom} (hL : L ≤ lo) (hhi : hi ≤ 2 ^ 32)
     (hlh : lo ≤ hi) (ha : AtomIs sf ord lo hi g ca) (hg : GPHoldsC (M := M) ord σ v0 i g) :
@@ -300,9 +303,8 @@ theorem atom_sem {σ : Str S.voc.toSignature} {i : ℕ} {v v0 : Val S.voc} {L : 
     obtain ⟨q, hq, las, hlas, rfl⟩ := hla
     rw [hA.rel _ _ hnum] at hq; cases hq
     have hF := hP w hw las.val (liftList_some hlas)
-    simp only [Atom.abs, Mean.atomF, UFormula.sat]
-    refine ⟨ev.args, ?_, ev, hev, he, rfl⟩
-    rw [Mean.evalList_garg]; exact mapM_argVal hF
+    simp only [Atom.abs, Mean.atomF, Draft.Formula.sat]
+    rw [map_argVal hF, ← he]; exact hev
   · -- a constant
     rename_i x c k c'
     obtain ⟨hx, rfl⟩ := ha
@@ -313,14 +315,14 @@ theorem atom_sem {σ : Str S.voc.toSignature} {i : ℕ} {v v0 : Val S.voc} {L : 
     rw [hA.var x k hx] at hy; cases hy
     have hk := hn x k hx
     have hyv := (u32_some (hA.var x k hx)).1
-    simp only [Atom.abs, Mean.atomF, UFormula.sat, Term.eval]
+    simp only [Atom.abs, Mean.atomF, Draft.Formula.sat, Term.eval]
     rw [hw _ (by omega), hv _ (by omega)]
-    simp only [GPHoldsC] at hg; rw [hg, hA.val]
+    simp only [GPHoldsC] at hg; rw [hg, hA.val]; rfl
 
 /-- **Conjunctions of guards.** -/
-theorem conj_sem {σ : Str S.voc.toSignature} {i : ℕ} {v0 : Val S.voc} {L : Nat}
+theorem conj_sem {σ : Draft.Str S.voc} {i : ℕ} {v0 : (S.voc.𝕍 → S.voc.𝔻)} {L : Nat}
     (hn : ∀ x k, sf.vars.find x = some k → k < L) {ord : AMap (List Nat)} :
-    ∀ {v : Val S.voc} {lo hi : Nat} {gs : List EF.GP} {cas : List Core.Atom},
+    ∀ {v : (S.voc.𝕍 → S.voc.𝔻)} {lo hi : Nat} {gs : List EF.GP} {cas : List Core.Atom},
       (∀ y : U32, y.val < L → v y = v0 y) → L ≤ lo → hi ≤ 2 ^ 32 → ConjIs sf ord lo hi gs cas →
       (∀ g ∈ gs, GPHoldsC (M := M) ord σ v0 i g) →
       ∃ v', Off lo hi v v' ∧ ∀ w, Below hi v' w → ∀ las : List (eval.Atom V),
@@ -347,7 +349,7 @@ theorem conj_sem {σ : Str S.voc.toSignature} {i : ℕ} {v0 : Val S.voc} {L : Na
   | _, _, _, [], _ :: _, _, _, _, h, _ | _, _, _, _ :: _, [], _, _, _, h, _ => h.elim
 
 /-- An `.ef` clause holds, with the arguments of patterns and lookups in column order. -/
-def EHoldsC (ord : AMap (List Nat)) (σ : Str S.voc.toSignature) (v : Val S.voc) (i : ℕ) (c : EF.EClause) :
+def EHoldsC (ord : AMap (List Nat)) (σ : Draft.Str S.voc) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (c : EF.EClause) :
     Prop :=
   (c.patterns = [] ∨ ∃ g ∈ c.patterns, ∀ p ∈ g, GPHoldsC (M := M) ord σ v i p) ∧
     (feC (S := S) M ord c.filter).sat σ v i
@@ -377,7 +379,7 @@ theorem conjIs_ne {ord : AMap (List Nat)} {lo hi : Nat} {g : List EF.GP} {cas : 
     the loader takes (its binding lookups moved into guards), with `ks` its non-empty
     conjunctions, what `clause_is` says of the loader's clause `cc` gives: if `c'` holds under
     `v`, the lifted `cc` holds under a valuation that is `v` below the wildcard numbers. -/
-theorem clause_sem {σ : Str S.voc.toSignature} {i : ℕ} {v : Val S.voc} (hok : Ok sf)
+theorem clause_sem {σ : Draft.Str S.voc} {i : ℕ} {v : (S.voc.𝕍 → S.voc.𝔻)} (hok : Ok sf)
     {ord : AMap (List Nat)} {c' : EF.EClause} {cc : Core.Clause} {ec : eval.Clause V}
     (hks : let ks := c'.patterns.filter (!·.isEmpty); ks = [] ∨ ks.length = c'.patterns.length)
     (hg : ConjsIs sf ord (c'.patterns.filter (!·.isEmpty)) cc.guards)
@@ -391,12 +393,12 @@ theorem clause_sem {σ : Str S.voc.toSignature} {i : ℕ} {v : Val S.voc} (hok :
   have hnamed : ∀ x k, sf.vars.find x = some k → k < sf.fresh := fun x k h =>
     Nat.lt_trans (hok.vars x k h) hok.apart
   -- the filter holds under any valuation that is `v` below the wildcards
-  have hfil : ∀ w : Val S.voc, (∀ y : U32, y.val < sf.fresh → w y = v y) →
+  have hfil : ∀ w : (S.voc.𝕍 → S.voc.𝔻), (∀ y : U32, y.val < sf.fresh → w y = v y) →
       (Mean.filterF (Filter.abs S ef)).sat σ w i := by
     intro w hw
-    rw [Mean.filter_congr (Filter.abs S ef) (v := w) (w := v) (fun x hx => ?_), hfeq]
+    rw [Draft.Formula.sat_congr _ σ w v i (fun x hx => ?_), hfeq]
     · exact hs.2
-    · obtain ⟨n, hn, hx⟩ := filter_vars (S := S) hef x hx
+    · obtain ⟨n, hn, hx⟩ := filter_vars (S := S) hef x (Mean.fv_filterF _ ▸ hx)
       obtain ⟨y, hy⟩ := filterIs_vars c'.filter hf n hn
       have := (u32_some hx).1
       exact hw x (by rw [this]; exact hnamed y n hy)
@@ -444,11 +446,11 @@ theorem clause_sem {σ : Str S.voc.toSignature} {i : ℕ} {v : Val S.voc} (hok :
         rw [← heq]; exact List.mem_map.2 ⟨G', hG'm, rfl⟩
       cases this
     · rename_i k ks heq
-      simp only [Mean.clauseF, UFormula.sat, Mean.optF]
+      simp only [Mean.clauseF, Draft.Formula.sat, Mean.optF]
       refine ⟨?_, hfil v' hagree⟩
       rw [Mean.disjF_sat]
       refine ⟨Mean.conjF (nlist (.pred 0#u32 []) (G'.val.map (Atom.abs S))).toList, ?_, ?_⟩
-      · simp only [NList.toList, List.mem_map]
+      · simp only [Draft.NList.toList, List.mem_map]
         refine ⟨nlist (.pred 0#u32 []) (G'.val.map (Atom.abs S)), ?_, rfl⟩
         have : nlist (.pred 0#u32 []) (G'.val.map (Atom.abs S)) ∈ k :: ks := by
           rw [← heq]; exact List.mem_map.2 ⟨G', hG'm, rfl⟩
@@ -459,6 +461,6 @@ theorem clause_sem {σ : Str S.voc.toSignature} {i : ℕ} {v : Val S.voc} (hok :
         revert hγ
         rcases hv : G'.val.map (Atom.abs S) with _ | ⟨a, l⟩
         · exact absurd (List.map_eq_nil_iff.1 hv) hG'ne
-        · intro hγ; simpa [nlist, NList.toList] using hγ
+        · intro hγ; simpa [nlist, Draft.NList.toList] using hγ
 
 end EnfflashVerified

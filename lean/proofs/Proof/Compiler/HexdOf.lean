@@ -6,15 +6,43 @@
 import Proof.Compiler.ExDelayF
 import Proof.Compiler.CoverClause
 import Proof.Compiler.HeldFilter
+import Proof.ExcuseBinds
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
-open Paper Efc LoadProof Logic Trace
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc LoadProof Logic Trace
 open EnfflashCore.Ext
 
 variable {V : Type} [Vals V]
 
 variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
+
+/-- **A variable in a conjunction of the core clause is bound by the clause read back.** -/
+theorem guard_bound {c₀ : Core.Clause} {c' : eval.Clause V} (hc : liftClause c₀ = some c') {Vs : Set U32}
+    (hb : Mean.ABinds (clauseBack S c') Vs) {k : List Core.Atom} (hk : k ∈ c₀.guards) {n : ℕ}
+    (hn : n ∈ k.flatMap Check.atomVars) {x : U32} (hx : u32 n = some x) : x ∈ Vs := by
+  obtain ⟨hg, -⟩ := liftClause_some hc
+  obtain ⟨κ, hκ, hl⟩ := forall₂_mem_left hg hk
+  have hne : κ.val ≠ [] := by
+    intro h0
+    have hf := liftList_some hl
+    rw [h0] at hf
+    rw [List.forall₂_nil_right_iff.1 hf] at hn; cases hn
+  unfold clauseBack at hb
+  split at hb
+  · rename_i hm
+    rw [List.map_eq_nil_iff] at hm
+    rw [hm] at hκ; cases hκ
+  · rename_i k1 ks hm
+    have hmem := List.mem_map_of_mem (f := fun κ : alloc.vec.Vec (eval.Atom V) =>
+      nlist (.pred 0#u32 []) (κ.val.map (Atom.abs S))) hκ
+    rw [hm] at hmem
+    have h1 := (hb _ hmem).1
+    rw [← h1]
+    exact (guard_vars_lift S hl (nlist_toList _ (by simpa using hne)) x).2 ⟨n, hn, hx⟩
 
 /-- **The effect of a deferred effect with a held let**: its delay `b`, its `ξ` and `EvOk`. -/
 theorem held_eff {ctx : Enf.Ctx} {m : Enf.LetMap} {e : Enf.Effect} {hh : Enf.Held}
@@ -46,14 +74,15 @@ theorem held_fv (hN : DomOk N) (hid : IdentVar N) (hC : Compat M N) {ctx : Enf.C
   obtain ⟨x, hx, rfl⟩ := formula_fvc hid g hg y hy
   have h1 := fvl_terms (S := S) (N := N) hs.args x (heldSpec_vars hspec x hx)
   rw [← terms_beq' hN ha, ← teTs_map hC] at h1
-  exact teTs_vars _ _ h1
+  obtain ⟨t', ht, hx'⟩ := h1
+  exact teTs_vars _ t' ht _ hx'
 
 /-- **The loaded rule of a deferred effect with a held let**: its time is the delay `b` of the
     effect, and the excuse it names is the loaded validation of the held let. -/
 theorem held_rule_when {ctx : Enf.Ctx} {m : Enf.LetMap} {e : Enf.Effect} {hh : Enf.Held}
     (hhe : EF.Effect.held e = some hh) {lf : LEff S.voc} (hcorr : EffCorr N ctx m e lf)
     {labelOf : String → Option String} {trig : EF.EClause} {r : EF.RuleDef}
-    (hr : EF.effectRule labelOf trig e = some r) {known : List String} {σ : Str S.voc.toSignature}
+    (hr : EF.effectRule labelOf trig e = some r) {known : List String} {σ : Draft.Str S.voc}
     {r' : EF.RuleDef} (href : RuleRef M σ (EF.guardObligation known r) r') {s0 sf : Load.St}
     {exs : List (List Core.Clause)} {cr : Core.Rule} (hof : RuleOf s0 sf exs r' cr)
     {er : engine.Rule V} (hl : liftRule cr = some er) {N' : ℕ} (hw : (whenBack er.when).1 = some N') :
@@ -101,18 +130,14 @@ include hok hA hp hk hm
 set_option maxHeartbeats 1000000 in
 /-- **`hexd` from `ex_delay`.** -/
 theorem hexd_of {M : EFNames V} {N : Names Efc.TVar V} (hN : DomOk N) (hid : IdentVar N) (hC : Compat M N)
-    {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
-    {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
-    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
-      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
-    {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
+    {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
+    {hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ)}
+    {σA σP : Draft.Str S.voc} (hσ : CmpOk M N σA)
     (hτA : σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)
     {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf) (hso : sf.orders = s0.orders)
     (hrel : ∀ n, ordE sf (M.rel n) = sf.orders.find n) (hcmp : ∀ op, ordE sf (M.cmp op) = none)
     (hR : Reord M s0.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall))
-    (harT : ∀ n t p r, r ∈ Ext.tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) t p →
-      r.length = S.voc.ι p)
-    (htpA : ∀ i ev, ev.e = M.rel "_tp" → (ev ∈ σA.D i ↔ ev ∈ σP.D i))
+    (htpA : ∀ i ev, ev.1 = M.rel "_tp" → (ev ∈ σA.D i ↔ ev ∈ σP.D i))
     (htpP : ∀ i r, r ∈ Mean.rowsAt σP i (M.rel "_tp") →
       r ∈ Mean.rowsAt (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) i (M.rel "_tp"))
     (htp : ∀ k, ∀ r ∈ Mean.rowsAt (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) k (M.rel "_tp"),
@@ -144,17 +169,17 @@ theorem hexd_of {M : EFNames V} {N : Names Efc.TVar V} (hN : DomOk N) (hid : Ide
         (∀ i, SameAt M σA σP i (EF.clauseNames d'.add)) ∧
         (∃ cols, ColsIs sf (d'.columns.map (·.1)) cols ∧ List.Forall₂ (fun k y => u32 k = some y) cols xs.val) ∧
         d0.columns = ld.args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)) ∧
-        ∃ wn : ℕ, (winOf ws (M.rel (EF.san hh.name))).2 = (wn : ℕ∞) ∧ (wn : ℤ) = c) :
+        ∃ wn : ℕ, winOf ws (M.rel (EF.san hh.name)) = some (0, some wn) ∧ (wn : ℤ) = c) :
     ∀ {er : engine.Rule V} (k : ℕ), liftRule cr = some er →
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
       ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
       (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
-      ∀ N', (whenBack er.when).1 = some N' → ∀ j n v, v.Covers Vs →
-        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
+      ∀ N', (whenBack er.when).1 = some N' → ∀ j n (v : Draft.Val S.voc), v.Covers Vs →
+        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v.tot j →
         j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N') →
         (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
           (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N')) v →
-          lf.xi.sat (withObl σA Γ) v j := by
+          lf.xi.sat (withObl σA Γ) v.tot j := by
   intro er k hl hxk Vs hb hfn N' hw j n v hv hs hj hat happ
   obtain ⟨i, ξ, hxi, hev, cs, hcs, hin⟩ := held_rule_when hhe hcorr hr href hof hl hw
   obtain ⟨hdl, i0, I, g, ψ, φg, hi, hI, hbI, hξ, hgp, hg, hψ, hokh⟩ := hev
@@ -165,7 +190,7 @@ theorem hexd_of {M : EFNames V} {N : Names Efc.TVar V} (hN : DomOk N) (hid : Ide
   obtain ⟨⟨a1, b1, -, hle1, hw1, -⟩, -, -⟩ := heldSpec_sound hN hid hspec ⟨hgp, φg, hg⟩
   rw [hw1] at hsw1
   obtain ⟨hord, xs, a, rr, hd, hbody⟩ := hheld ld1 hld1 hn1 _ t1 (by omega) hsw1
-  refine ex_delay S table hok hA hp hk hm hC hN hid hAr hσ (n := n) (j := j) rfl (harT n _) hok0 hoksf hAg hso
+  refine ex_delay S table hok hA hp hk hm hC hN hid hσ (n := n) (j := j) rfl hok0 hoksf hAg hso
     hrel hcmp hR (fun cs' hcs' => by rw [hcs] at hcs'; cases hcs'; exact hin) hord hd
     (fun ld hld hn lo hi tr hsw => by
       have h1 : ld1 = ld := List.inj_on_of_nodup_map hndh hld1 hld (hn1.trans hn.symm)
@@ -184,10 +209,19 @@ theorem hexd_of {M : EFNames V} {N : Names Efc.TVar V} (hN : DomOk N) (hid : Ide
       obtain ⟨r1, r2, r3, r4, r5, wn, hwn, hwc⟩ := rest
       exact ⟨d0, d', n0, n0', φ, hex, hwf, hφ, r1, r2, r3, r4, r5, wn, hwn,
         by rw [hwc]; simp only [Efc.Span.minSeconds]; omega⟩) htpA htpP htp
-    (hge n _) (E := v) ?_ hi hI hdl hokh ⟨hgp, φg, hg⟩ hg hψ (SX := withObl σA Γ) hτA
+    (hge n _) (E := v) ?_ ?_ hi hI hdl hokh ⟨hgp, φg, hg⟩ hg hψ (SX := withObl σA Γ) hτA
     (fun w k h => (hψ _ w k).1 ((held_withObl hC hokh hg hΓ hinj hinj' w k).2 ((hψ _ w k).2 h))) ?_ happ
   · -- `_start` is the time-point's value
     intro hmk
+    have hstb : v (M.var "_start") ≠ none := by
+      have hv' := (held_validate (S := S) hhe hr href).2
+      obtain ⟨-, -, -, -, x, -, hexc⟩ := hof
+      unfold ExcuseIs at hexc
+      rw [hv'] at hexc
+      obtain ⟨-, -, -, -, -, -, hnum⟩ := hexc
+      rcases hnum "_start" (by rw [feVars_eq]; simp [EF.validateOfHeld, hmk, EF.feVars, EF.teVars]) with h | ⟨k', hk', hkn⟩
+      · exact absurd h (by decide)
+      · exact Option.isSome_iff_ne_none.1 (hv _ (hfn k' hkn _ (hAg.var _ k' hk')))
     have hlc : liftClause cr.trigger = some er.trigger := by
       simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
         Option.some.injEq] at hl
@@ -196,11 +230,32 @@ theorem hexd_of {M : EFNames V} {N : Names Efc.TVar V} (hN : DomOk N) (hid : Ide
     have hR' : Reord M sf.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) := hso ▸ hR
     have hL := loadedIn_Loaded hok0 hoksf hAg hR' hof.1 hlc
     obtain ⟨ev, hev, he, d, hargs, hst⟩ := held_start_tp hhe hmk hcorr hr href hL (hS j) hs
-    have h1 : [d] ∈ Mean.rowsAt σP j (M.rel "_tp") := ⟨ev, (htpA j ev he).1 hev, he, hargs⟩
+    have h1 : [d] ∈ Mean.rowsAt σP j (M.rel "_tp") := by
+      have := (htpA j ev he).1 hev
+      rw [← hargs, ← he]; exact this
     have h2 := htp j _ (htpP j _ h1)
     simp only [List.cons.injEq, and_true] at h2
-    rw [hst, h2]
-
+    obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.1 hstb
+    rw [Draft.Val.tot, hc, Option.getD_some] at hst
+    rw [hc, hst, h2]
+  · -- the variables of the excuse's filters
+    intro cs' hcs' c hc ec hec
+    rw [hcs] at hcs'; cases hcs'
+    have hlc : liftClause cr.trigger = some er.trigger := by
+      simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+        Option.some.injEq] at hl
+      obtain ⟨_, _, _, _, _, _, ec, hec, rfl⟩ := hl
+      exact hec
+    obtain ⟨reads, rs, s1, t1, htr, h01, h1f⟩ := hof.1
+    obtain ⟨s2, t2, hex, h02, h2f⟩ := hin
+    have ok1 := (h01 hok0).2.1
+    have okt1 : LoadProof.Ok t1 := (LoadProof.clause_step htr ok1).2.1
+    have ok2 := (h02 hok0).2.1
+    have okt2 : LoadProof.Ok t2 := (excuses_step hex ok2).2.1
+    refine bound_lift S hec (excuses_binds hex ok2 (h2f okt2).1 c hc) fun n hn x hx => ?_
+    obtain ⟨x', hx', hn'⟩ := List.mem_filterMap.1 hn
+    obtain ⟨k', hk', hkn⟩ := trigger_vars htr ok1 (h1f okt1).1 (List.mem_filter.1 hx').1 hn'
+    exact Option.isSome_iff_ne_none.1 (hv x (guard_bound hlc hb hk' hkn hx))
   · -- the free variables of the held formula are bound by the trigger
     intro y hy
     obtain ⟨z, hz, rfl⟩ := held_fv hN hid hC hokh hg y hy

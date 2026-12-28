@@ -1,6 +1,6 @@
 /-
   **The interpretations of a run have the arity of their names** (`readback_arity`, the
-  hypothesis `Mean.Arity`): the input events by their type, the fixed events by the tests'
+  row lengths): the input events by their type, the fixed events by the tests'
   meaning, `_tp` by `tpArOk`, the caused events by `effOk_arity`, and the definitions by their
   columns (`DefAr`) and the tables' rows (`tabs_ar`).
 -/
@@ -12,7 +12,10 @@ import Efc.RunCheck
 import Proof.Never.Never
 
 namespace EnfflashVerified
-open Paper EnfflashCore EnfflashCore.Ext
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashCore EnfflashCore.Ext
 open Classical
 
 variable {V : Type} [Vals V]
@@ -23,37 +26,46 @@ variable {Voc : Vocabulary}
 /-- The rows of `R` have the arity of their names. -/
 def RAr (R : Interpretation Voc) : Prop := ∀ p r, r ∈ R p → r.length = Voc.ι p
 
-theorem foldl_ar {T : Tables Voc} {τ : ℕ} : ∀ (ds : List (Voc.ℰ × Item Voc)),
-    (∀ d ∈ ds, ∀ R, RAr R → ∀ r ∈ XEval d.2 R T τ, r.length = Voc.ι d.1) →
-    ∀ R, RAr R → RAr (ds.foldl (fun R d => Function.update R d.1 (XEval d.2 R T τ)) R)
-  | [], _, R, h => h
-  | d :: ds, hd, R, h => by
-    rw [List.foldl_cons]
-    refine foldl_ar ds (fun d' h' => hd d' (List.mem_cons_of_mem _ h')) _ ?_
-    intro p r hr
-    by_cases hp : p = d.1
-    · subst hp; rw [Function.update_self] at hr; exact hd d List.mem_cons_self R h r hr
-    · rw [Function.update_of_ne hp] at hr; exact h p r hr
-
-theorem xinterp_ar {P : Program Voc} {𝒮 : WorkingSet Voc}
+theorem interp_ar {P : Program Voc.toNames} {𝒮 : WorkingSet Voc}
     (h0 : ∀ e ∈ (𝒮.D \ 𝒮.S) ∪ 𝒮.C, e.2.length = Voc.ι e.1)
-    (hd : ∀ d ∈ P.defs, ∀ R, RAr R → ∀ r ∈ XEval d.2 R 𝒮.T 𝒮.τ, r.length = Voc.ι d.1) :
-    RAr (XInterp P 𝒮) :=
-  foldl_ar P.defs hd _ (fun p r hr => h0 (p, r) hr)
+    (hd : ∀ d ∈ defsOf P, ∀ R, RAr R → ∀ r ∈ Eval d.2 R 𝒮.T 𝒮.τ, r.length = Voc.ι d.1) :
+    RAr (Interp P 𝒮) := by
+  have key : ∀ (its : List (Item Voc.toNames)), (∀ it ∈ its, it ∈ P.items) → ∀ R : Interpretation Voc, RAr R →
+      RAr (its.foldl (fun R d => match d.defName? with
+        | some p => Function.update R p (Eval d R 𝒮.T 𝒮.τ)
+        | none => R) R) := by
+    intro its
+    induction its with
+    | nil => exact fun _ _ h => h
+    | cons it its ih =>
+      intro hits R h
+      rw [List.foldl_cons]
+      refine ih (fun i hi => hits i (List.mem_cons_of_mem _ hi)) _ ?_
+      cases hn : it.defName? with
+      | none => exact h
+      | some q =>
+        intro p r hr
+        dsimp only at hr
+        by_cases hp : p = q
+        · subst hp
+          rw [Function.update_self] at hr
+          exact hd (p, it) (List.mem_filterMap.2 ⟨it, hits it List.mem_cons_self, by rw [hn]; rfl⟩) R h r hr
+        · rw [Function.update_of_ne hp] at hr; exact h p r hr
+  exact key _ (fun _ h => h) _ (fun p r hr => h0 (p, r) hr)
 
 /-- The columns of the definitions. -/
-def DefAr (X : XProgram Voc) : Prop := ∀ d ∈ X.prog.defs, match d.2 with
+def DefAr (X : XProgram Voc) : Prop := ∀ d ∈ defsOf X.prog, match d.2 with
   | .table _ _ p cols _ _ _ => cols.length = Voc.ι p
   | .let_ _ _ p cols _ => cols.length = Voc.ι p
-  | .agg _ p _ g _ gs _ => gs.length + (Voc.ι' g).2 = Voc.ι p
+  | .agg _ p cols _ _ _ _ _ => cols.length = Voc.ι p
   | _ => True
 
-theorem window_sub {s : Set (ℕ × List Voc.𝔻)} {τ n : ℕ} {b : ℕ∞} {r : List Voc.𝔻}
-    (h : r ∈ window s τ n b) : ∃ τ', (τ', r) ∈ s := by
-  obtain ⟨τ', hm, -⟩ := h; exact ⟨τ', hm⟩
+theorem window_sub {s : Set (ℕ × List Voc.𝔻)} {τ : ℕ} {w : Option (ℕ × Option ℕ)} {r : List Voc.𝔻}
+    (h : r ∈ window s τ w) : ∃ τ', (τ', r) ∈ s := by
+  obtain ⟨τ', -, hm, -⟩ := h; exact ⟨τ', hm⟩
 
 theorem eval_ar {X : XProgram Voc} (hD : DefAr X) {T : Tables Voc} (hT : TabAr T) (τ : ℕ) :
-    ∀ d ∈ X.prog.defs, ∀ R, RAr R → ∀ r ∈ XEval d.2 R T τ, r.length = Voc.ι d.1 := by
+    ∀ d ∈ defsOf X.prog, ∀ R, RAr R → ∀ r ∈ Eval d.2 R T τ, r.length = Voc.ι d.1 := by
   intro d hd R _ r hr
   have hn := mem_defs_name hd
   have hc := hD d hd
@@ -65,44 +77,34 @@ theorem eval_ar {X : XProgram Voc} (hD : DefAr X) {T : Tables Voc} (hT : TabAr T
     subst hn
     cases lag with
     | true =>
-      simp only [XEval, Eval] at hr
+      simp only [Eval] at hr
       obtain ⟨τ', hm⟩ := window_sub hr
       exact hT _ _ hm
     | false =>
-      simp only [XEval, Eval] at hr
+      simp only [Eval] at hr
       rcases hr with ⟨hr, -⟩ | hr
       · obtain ⟨τ', hm⟩ := window_sub hr
         exact hT _ _ hm
-      · split_ifs at hr
-        · rw [rows_length hr, List.length_map]; exact hc
-        · exact absurd hr (Set.notMem_empty _)
+      · rw [rows_length hr.2, List.length_map]; exact hc
   | let_ ℓ fl p cols c =>
     simp only [Item.defName?, Option.some.injEq] at hn
     subst hn
-    cases fl with
-    | true =>
-      simp only [XEval] at hr
-      obtain ⟨E, ⟨hE, -⟩, -⟩ := hr
-      have := congrArg List.length hE
-      simp only [List.length_map] at this
-      rw [← this]; exact hc
-    | false =>
-      simp only [XEval, Eval] at hr
-      rw [rows_length hr, List.length_map]; exact hc
-  | agg ℓ p cols g ss gs c =>
+    simp only [Eval] at hr
+    rw [rows_length hr, List.length_map]; exact hc
+  | agg ℓ p cols g ss gs ys c =>
     simp only [Item.defName?, Option.some.injEq] at hn
     subst hn
-    simp only [XEval, Eval] at hr
-    obtain ⟨vb, -, gv, hgv, -, -, -, w, -, rfl⟩ := hr
-    rw [List.length_append, List.length_ofFn, mapM_len hgv]; exact hc
+    simp only [Eval] at hr
+    obtain ⟨u, -, -, M, -, w, -, hrow⟩ := hr
+    rw [mapM_len hrow, List.length_map]; exact hc
   | _ => simp [Item.defName?] at hn
 end gen
 
 namespace Trace
-variable {Voc : Vocabulary} {X : XProgram Voc} {Cau Sup : Set Voc.ℰ} {ρ : Paper.Trace Voc.toSignature}
+variable {Voc : Vocabulary} {X : XProgram Voc} {Cau Sup : Set Voc.ℰ} {ρ : Trace Voc.toSignature}
 
 /-- **Along a run, the duties, caused and suppressed events have `Q`**, if every effect does. -/
-theorem run_evOk (hρ : ρ.length = ⊤) (hall : ∀ k, ∃ st σ, (enforcer X Cau Sup).run ρ k = some (some st, σ))
+theorem run_evOk (hρ : ρ.length = ⊤) (hall : ∀ k, ∃ st σ, runA (enforcer X Cau Sup) ρ k = some (some st, σ))
     {Q : REv Voc → Prop} (hQ : Keep.EffOk X Q) : ∀ j,
     (∀ d ∈ (tpAt X Cau Sup hρ hall j).1.Ω, Q d.1.event) ∧ (∀ e ∈ CI X Cau Sup hρ hall j, Q e) ∧
       ∀ e ∈ NI X Cau Sup hρ hall j, Q e
@@ -174,9 +176,13 @@ theorem readback_defAr (hι : Typed S l)
       | none => rw [hwd] at hw; cases hw
       | some w =>
       rw [hwd] at hw
-      simp only [decide_eq_true_eq] at hw
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hw
       simp only [defBack]
-      rw [hA.1 _ _ _ _ _ _ hd₀ ff hff, hwd, Option.getD_some, (liftList_some hgs).length_eq.symm,
+      have har := hA.1 _ _ _ _ _ _ hd₀ ff hff
+      rw [hwd, Option.getD_some] at har
+      have hgl := (liftList_some hgs).length_eq
+      obtain ⟨-, -, f3⟩ := freshVars_ok gs.val (S.ι' ff).2 (by rw [har, ← hgl]; omega)
+      rw [colsBack, List.length_map, List.length_append, f3, har, ← hgl,
         hι _ _ (by rw [(u32_some hpp).1]; exact hwd)]
       omega
   · rw [h2]
@@ -203,14 +209,14 @@ theorem readback_arity (hι : Typed S l) (hchecks : RunCheck.checksOk l = true) 
     (hTest : ∀ (f' : U32) op, l.tests[f'.val]? = some op → ∀ ds, ds ∈ S.test f' ↔ ∃ x y, ds = [x, y] ∧ T op x y)
     (hιC : ∀ (p : U32) f, l.rels[p.val]? = some (.check f) → S.voc.ι p = 2)
     (hιT : ∀ (p : U32) args c, l.rels[p.val]? = some (.test args c) → S.voc.ι p = args.length)
-    {Cau Sup : Set U32} {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
-    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)) :
-    Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
-      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) := by
+    {Cau Sup : Set U32} {ρ : Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
+    (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ)) :
+    ∀ i p r, r ∈ Mean.RI (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) i p → r.length = S.voc.ι p := by
   have hcols := readback_cols (ws := ws) (tpv := tpv) S table hok hA hp hk hι
   have hfx := readback_fixed_ar (ws := ws) (tpv := tpv) (prog := prog) S table hk hchecks hTest hιC
   intro i p r hr
-  refine xinterp_ar (𝒮 := ⟨_, _, _, _, _⟩) ?_ (eval_ar (readback_defAr S table hok hA hp hk hι hιT)
+  refine interp_ar (𝒮 := ⟨_, _, _, _, _⟩) ?_ (eval_ar (readback_defAr S table hok hA hp hk hι hιT)
     (tabs_ar hcols _ _ _ _ i) _) p r hr
   rintro ⟨q, a⟩ (⟨hD, -⟩ | hC)
   · obtain ⟨⟨Din, -, hDeq, -⟩, -⟩ := out_at (readback S l prog kinds ws tpv) Cau Sup hρ hall i

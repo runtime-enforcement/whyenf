@@ -7,12 +7,15 @@ import Proof.Compiler.Agg
 import Proof.Compiler.LoadProg
 
 namespace EnfflashVerified
-open Paper Efc LoadProof
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc LoadProof
 
 variable {V : Type} [Vals V]
 
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
-  {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ}
+  {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
 
 theorem mergeFilters_rev :
     ∀ (rest : List EF.FE) (f : EF.FE), (feF M (rest.foldl EF.FE.and f)).sat σ v i →
@@ -29,7 +32,7 @@ theorem mergeFilters_rev :
 theorem eventArgs_rev (hC : Compat M N) (hσ : CmpOk M N σ) :
     ∀ (args : List Efc.Enf.TT) (n n' : ℕ) (pas : List EF.PA) (exs : List EF.FE) (ds : List V),
       (EF.eventArgs args).run n = .ok ((pas, exs), n') → List.Forall₂ (PAMatch M v) pas ds →
-      (∀ e ∈ exs, (feF M e).sat σ v i) → Term.evalList v (terms (S := S) N args) = some ds
+      (∀ e ∈ exs, (feF M e).sat σ v i) → (terms (S := S) N args).map (Term.eval S.voc v) = ds
   | [], n, n', pas, exs, ds, h, hm, _ => by
     simp only [EF.eventArgs, StateT.run, pure, StateT.pure, Except.pure, Except.ok.injEq,
       Prod.mk.injEq] at h
@@ -51,8 +54,8 @@ theorem eventArgs_rev (hC : Compat M N) (hσ : CmpOk M N σ) :
         | cons hd hm' =>
           rename_i d ds'
           simp only [PAMatch, hC.var] at hd
-          simp only [terms, Term.evalList, eventArgs_rev hC hσ ts n n'' pas' exs' ds' hr hm' hex,
-            term, Term.eval, hd, Option.bind_eq_bind, Option.bind_some, Option.pure_def]
+          simp only [terms, List.map_cons, eventArgs_rev hC hσ ts n n'' pas' exs' ds' hr hm' hex,
+            term, Term.eval, hd]
     | const c =>
       simp only [EF.eventArgs, StateT.run, bind, StateT.bind, pure, StateT.pure, Except.bind,
         Except.pure] at h
@@ -67,8 +70,8 @@ theorem eventArgs_rev (hC : Compat M N) (hσ : CmpOk M N σ) :
         | cons hd hm' =>
           rename_i d ds'
           simp only [PAMatch, hC.val] at hd
-          simp only [terms, Term.evalList, eventArgs_rev hC hσ ts n n'' pas' exs' ds' hr hm' hex,
-            term, Term.eval, hd, Option.bind_eq_bind, Option.bind_some, Option.pure_def]
+          simp only [terms, List.map_cons, eventArgs_rev hC hσ ts n n'' pas' exs' ds' hr hm' hex,
+            term, Term.eval, hd]; rfl
     | app f us =>
       simp only [EF.eventArgs, EF.freshVar, StateT.run, bind, StateT.bind, pure, StateT.pure,
         Except.bind, Except.pure, get, set, getThe, MonadStateOf.get, StateT.get, MonadStateOf.set,
@@ -85,14 +88,14 @@ theorem eventArgs_rev (hC : Compat M N) (hσ : CmpOk M N σ) :
           rename_i d ds'
           have he := hex _ (.head _)
           simp only [feF, teT] at he
-          obtain ⟨d', h1, h2⟩ := (hσ.eqT _ _ v i).1 he
-          rw [teT_term hC] at h2
+          have h12 := (hσ.eqT _ _ v i).1 he
+          rw [teT_term hC] at h12
           simp only [PAMatch] at hd
-          simp only [Term.eval] at h1
-          rw [hd] at h1; cases h1
-          simp only [terms, Term.evalList,
+          simp only [Term.eval] at h12
+          rw [hd] at h12
+          simp only [terms, List.map_cons,
             eventArgs_rev hC hσ ts (n + 1) n'' pas' exs' ds' hr hm' (fun e h => hex e (.tail _ h)),
-            h2, Option.bind_eq_bind, Option.bind_some, Option.pure_def]
+            ← h12]
 
 theorem cm_bind {α β : Type} {m : EF.CM α} {f : α → EF.CM β} {n n' : ℕ} {b : β}
     (h : (m >>= f).run n = .ok (b, n')) : ∃ a n1, m.run n = .ok (a, n1) ∧ (f a).run n1 = .ok (b, n') := by
@@ -149,9 +152,11 @@ theorem exactPatterns_rev (hC : Compat M N) (hσ : CmpOk M N σ) :
         obtain ⟨he6, -⟩ := cm_pure h6
         simp only [Prod.mk.injEq] at he6
         obtain ⟨rfl, rfl⟩ := he6
-        obtain ⟨ev, hev, he', hm⟩ := hq _ (.head _)
-        refine ⟨_, rfl, ev.args, eventArgs_rev hC hσ args n n3 pargs _ ev.args h5 hm hex, ev, hev, ?_, rfl⟩
-        rw [he']; exact hC.rel nm
+        obtain ⟨⟨e, ds⟩, hev, he', hm⟩ := hq _ (.head _)
+        simp only at he' hm
+        refine ⟨_, rfl, ?_⟩
+        show (_, _) ∈ σ.D i
+        rw [eventArgs_rev hC hσ args n n3 pargs _ ds h5 hm hex, ← hC.rel nm, ← he']; exact hev
       | _ =>
         simp only at h
         obtain ⟨q, n0, h5, h6⟩ := cm_bind h
@@ -220,8 +225,8 @@ theorem exactTriggerToClause_exact (hC : Compat M N) (hσ : CmpOk M N σ) {t : E
       exact triggerToClause_exact hC hσ hl hwf he hφ v i hs
 
 /-- **A loaded clause that holds gives its `.ef` clause.** -/
-theorem loaded_eholds {σP σC : Str S.voc.toSignature} {c : EF.EClause}
-    {ec : enfflash_core.eval.Clause V} {fr : Nat} (hL : Loaded M σP σC c ec fr) {w : Val S.voc} {j : ℕ}
+theorem loaded_eholds {σP σC : Draft.Str S.voc} {c : EF.EClause}
+    {ec : enfflash_core.eval.Clause V} {fr : Nat} (hL : Loaded M σP σC c ec fr) {w : (S.voc.𝕍 → S.voc.𝔻)} {j : ℕ}
     (hs : (Mean.clauseF (clauseBack S ec)).sat σC w j) : EHolds M σP w j c := by
   obtain ⟨params, reads, rs, s, t', sf, cc, hrun, hok, hle, _, hA, hR, hl, _⟩ := hL
   obtain ⟨_, hg, hf⟩ := clause_is hrun hok hle
@@ -243,15 +248,15 @@ theorem addGuard_rev {g : EF.GP} {c : EF.EClause} (h : EHolds M σ v i (EF.addGu
 /-- **A row of a held table comes from its trigger**: where the formula of the add clause
     (`letF`, the rows the table adds, `table_meaning`) holds, the trigger held under a
     valuation that agrees on the columns. -/
-theorem held_row (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σP)
+theorem held_row (hC : Compat M N) {σP σC : Draft.Str S.voc} (hσ : CmpOk M N σP)
     {t : Efc.Enf.Trigger} {c : EF.EClause} {n n' : ℕ}
     (h : (EF.exactTriggerToClause t).run n = .ok (c, n'))
     (hwf : EF.filterWeaker false t.filter = true) {φ : UFormula S.voc}
     (hφ : formula N t.filter = some φ) (marked : Bool)
     {ec : enfflash_core.eval.Clause V} {fr : Nat}
     (hL : Loaded M σP σC (if marked then EF.addGuard (EF.outTp "_held") c else c) ec fr)
-    {xs : List Aeneas.Std.U32} {v : Val S.voc} {j : ℕ} (hs : (Mean.letF (clauseBack S ec) xs).sat σC v j) :
-    ∃ w : Val S.voc, (∀ x ∈ xs, w x = v x) ∧ THolds N σP w j t := by
+    {xs : List Aeneas.Std.U32} {v : (S.voc.𝕍 → S.voc.𝔻)} {j : ℕ} (hs : (Mean.letF (clauseBack S ec) xs).sat σC v j) :
+    ∃ w : (S.voc.𝕍 → S.voc.𝔻), (∀ x ∈ xs, w x = v x) ∧ THolds N σP w j t := by
   obtain ⟨w, hw, hc⟩ := Mean.letF_clauseF hs
   have he := loaded_eholds hL hc
   have he' : EHolds M σP w j c := by
@@ -261,11 +266,11 @@ theorem held_row (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : CmpO
   exact ⟨w, hw, exactTriggerToClause_exact hC hσ h hwf hφ he'⟩
 
 /-- **A filter let compiled from its trigger** (a let without a switch) holds its rows. -/
-theorem trigger_filter_row (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σP)
+theorem trigger_filter_row (hC : Compat M N) {σP σC : Draft.Str S.voc} (hσ : CmpOk M N σP)
     {t : Efc.Enf.Trigger} {c : EF.EClause} (ht : EF.triggerToClause t = .ok c)
     {ec : enfflash_core.eval.Clause V} {fr : Nat} (hL : Loaded M σP σC c ec fr)
     {xs : List Aeneas.Std.U32} (hb : Mean.FBinds (clauseBack S ec) xs) (hcols : ∀ y ∈ xs, y.val < fr)
-    {v : Val S.voc} {j : ℕ} (hs : THolds N σP v j t) :
+    {v : (S.voc.𝕍 → S.voc.𝔻)} {j : ℕ} (hs : THolds N σP v j t) :
     (Mean.letF (clauseBack S ec) xs).sat σC v j := by
   obtain ⟨params, reads, rs, s, t', sf, cc, hrun, hok, hle, hoksf, hA, hR, hlift, hfr⟩ := hL
   obtain ⟨v', hv', hc⟩ := trigger_loaded hC hσ ht hrun hok hle hoksf hA hR hlift hs
@@ -273,7 +278,7 @@ theorem trigger_filter_row (hC : Compat M N) {σP σC : Str S.voc.toSignature} (
 
 /-- **A clause of the loaded program is `Loaded`** against the final state `sf` of the loader. -/
 theorem loadedIn_loaded {s0 sf : Load.St} (hs0 : Ok s0) (hsf : Ok sf) (hA : Agree M sf)
-    {σP σC : Str S.voc.toSignature} (hR : Reord M sf.orders σP σC) {c : EF.EClause}
+    {σP σC : Draft.Str S.voc} (hR : Reord M sf.orders σP σC) {c : EF.EClause}
     {params : List String} {cc : Core.Clause} (h : LoadedIn s0 sf c params cc)
     {ec : enfflash_core.eval.Clause V} (hl : liftClause cc = some ec) :
     ∃ params' reads rs s t', Runs (Load.clause c params' reads) s (cc, rs) t' ∧ Ok s ∧ Le t' sf ∧
@@ -287,7 +292,7 @@ theorem loadedIn_loaded {s0 sf : Load.St} (hs0 : Ok s0) (hsf : Ok sf) (hA : Agre
   exact hR
 
 theorem loadedIn_Loaded {s0 sf : Load.St} (hs0 : Ok s0) (hsf : Ok sf) (hA : Agree M sf)
-    {σP σC : Str S.voc.toSignature} (hR : Reord M sf.orders σP σC) {c : EF.EClause}
+    {σP σC : Draft.Str S.voc} (hR : Reord M sf.orders σP σC) {c : EF.EClause}
     {params : List String} {cc : Core.Clause} (h : LoadedIn s0 sf c params cc)
     {ec : enfflash_core.eval.Clause V} (hl : liftClause cc = some ec) : Loaded M σP σC c ec sf.fresh := by
   obtain ⟨params', reads, rs, s, t', hr, hok, hle, hsf', hA', hR', hl'⟩ :=

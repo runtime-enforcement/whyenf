@@ -427,10 +427,10 @@ theorem is_active_spec (I : coll.Key R) (w : Window R) (r : R) :
 
 /-- The active rows of a window are those that EF prescribes for a table with the
     observations `T`. -/
-theorem active_rows {Voc : Paper.Vocabulary} (w : Window (List Voc.𝔻)) (T : Obs (List Voc.𝔻))
+theorem active_rows {Voc : Draft.Vocabulary} (w : Window (List Voc.𝔻)) (T : Obs (List Voc.𝔻))
     (h : Holds w T) :
     rowsOf w.active =
-      Paper.window {x | x ∈ T} w.now.val w.a.val (bound (w.b.map fun x : U64 => x.val)) := by
+      Draft.window {x | x ∈ T} w.now.val (some (w.a.val, w.b.map fun x : U64 => x.val)) := by
   rw [← active_eq_window]
   ext r
   exact h.active r

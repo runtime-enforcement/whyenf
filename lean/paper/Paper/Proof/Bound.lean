@@ -4,6 +4,8 @@
 import Paper.Proof.DFG
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 open Classical
 
@@ -11,36 +13,38 @@ variable {Voc : Vocabulary}
 
 mutual
 /-- The constants of a term. -/
-def Term.consts : Term Voc → Set Voc.𝔻
+def _root_.Draft.Term.consts : Term Voc → Set Voc.𝔻
   | .var _ => ∅
-  | .const c => {c}
-  | .app _ ts => Term.constsList ts
-def Term.constsList : List (Term Voc) → Set Voc.𝔻
+  | .const c => {Voc.val c}
+  | .app _ ts => Draft.Term.constsList ts
+def _root_.Draft.Term.constsList : List (Term Voc) → Set Voc.𝔻
   | [] => ∅
-  | t :: ts => Term.consts t ∪ Term.constsList ts
+  | t :: ts => Draft.Term.consts t ∪ Draft.Term.constsList ts
 end
 
 mutual
-theorem Term.consts_finite : ∀ t : Term Voc, t.consts.Finite
+theorem termConsts_finite : ∀ t : Term Voc, t.consts.Finite
   | .var _ => Set.finite_empty
   | .const _ => Set.finite_singleton _
-  | .app _ ts => Term.constsList_finite ts
-theorem Term.constsList_finite : ∀ ts : List (Term Voc), (Term.constsList ts).Finite
+  | .app _ ts => termConstsList_finite ts
+theorem termConstsList_finite : ∀ ts : List (Term Voc), (Term.constsList ts).Finite
   | [] => Set.finite_empty
-  | t :: ts => (Term.consts_finite t).union (Term.constsList_finite ts)
+  | t :: ts => (termConsts_finite t).union (termConstsList_finite ts)
 end
 
+theorem _root_.Draft.Term.consts_finite (t : Term Voc) : t.consts.Finite := termConsts_finite t
+
 /-- The constants of the equations of a formula. -/
-def Formula.eqConsts : Formula Voc → Set Voc.𝔻
-  | .eq _ c => {c}
-  | .neg φ | .ex _ φ | .next _ φ | .prev _ φ | .eventually _ φ | .agg _ _ _ _ φ => φ.eqConsts
-  | .and φ ψ | .since _ φ ψ | .letin _ _ φ ψ => φ.eqConsts ∪ ψ.eqConsts
+def _root_.Draft.Formula.eqConsts : Formula Voc → Set Voc.𝔻
+  | .eq _ c => {Voc.val c}
+  | .neg φ | .ex _ φ | .next _ φ | .prev _ φ | .note _ φ | .agg _ _ _ _ φ => φ.eqConsts
+  | .and φ ψ | .since _ φ ψ | .«until» _ φ ψ | .letin _ _ φ ψ => φ.eqConsts ∪ ψ.eqConsts
   | _ => ∅
 
 theorem eqConsts_finite : ∀ φ : Formula Voc, φ.eqConsts.Finite
   | .eq _ _ => Set.finite_singleton _
-  | .neg φ | .ex _ φ | .next _ φ | .prev _ φ | .eventually _ φ | .agg _ _ _ _ φ => eqConsts_finite φ
-  | .and φ ψ | .since _ φ ψ | .letin _ _ φ ψ => (eqConsts_finite φ).union (eqConsts_finite ψ)
+  | .neg φ | .ex _ φ | .next _ φ | .prev _ φ | .note _ φ | .agg _ _ _ _ φ => eqConsts_finite φ
+  | .and φ ψ | .since _ φ ψ | .«until» _ φ ψ | .letin _ _ φ ψ => (eqConsts_finite φ).union (eqConsts_finite ψ)
   | .top | .pred .. => Set.finite_empty
 
 /-- Valuations on `F` with values in `X`. -/
@@ -66,75 +70,68 @@ theorem ValsIn_finite {F : Set Voc.𝕍} {X : Set Voc.𝔻} (hF : F.Finite) (hX 
       simp only [Val.dom, Set.mem_setOf_eq, Option.not_isSome_iff_eq_none] at h1 h2
       rw [h1, h2]
 
-/-- The stable part of a term's value. -/
-theorem stable_eval (O : StabOrder Voc) (v : Val Voc) :
-    ∀ (t : Term Voc), (∀ f ∈ t.funs, Stable O f) → ∀ d, t.eval v = some d →
-      (∃ x ∈ t.vars, ∃ a, v x = some a ∧ (d = a ∨ O.le d a)) ∨
-        (∃ c ∈ t.consts, d = c ∨ O.le d c) := by
-  intro t
-  refine Term.rec (motive_1 := fun t => (∀ f ∈ t.funs, Stable O f) → ∀ d, t.eval v = some d →
-      (∃ x ∈ t.vars, ∃ a, v x = some a ∧ (d = a ∨ O.le d a)) ∨ (∃ c ∈ t.consts, d = c ∨ O.le d c))
-    (motive_2 := fun ts => (∀ f ∈ Term.funsList ts, Stable O f) → ∀ ds,
-      Term.evalList v ts = some ds → ∀ k (hk : k < ds.length),
-        (∃ x ∈ Term.varsList ts, ∃ a, v x = some a ∧ (ds[k] = a ∨ O.le ds[k] a)) ∨
-          (∃ c ∈ Term.constsList ts, ds[k] = c ∨ O.le ds[k] c)) ?_ ?_ ?_ ?_ ?_ t
-  · intro x _ d h
-    exact Or.inl ⟨x, by simp [Term.vars], d, h, Or.inl rfl⟩
-  · intro c _ d h
-    simp [Term.eval] at h; subst h
-    exact Or.inr ⟨c, by simp [Term.consts], Or.inl rfl⟩
-  · intro f ts ih hst d h
-    simp only [Term.eval, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h
-    obtain ⟨ds, hds, a, ha, rfl⟩ := h
-    obtain ⟨k, hk⟩ := hst f (by simp [Term.funs]) a
-    have hl : ds.length = Voc.ιF f := by
-      unfold toVec at ha; split_ifs at ha with h; exact h
-    have hak : a k = ds[k.1]'(by rw [hl]; exact k.2) := by
-      unfold toVec at ha; split_ifs at ha with h; simp at ha; rw [← ha]
-    rcases ih (fun g hg => hst g (by simp [Term.funs, hg])) ds hds k.1 (by rw [hl]; exact k.2) with
-      ⟨x, hx, b, hb, hd⟩ | ⟨c, hc, hd⟩
-    · refine Or.inl ⟨x, hx, b, hb, Or.inr ?_⟩
-      rw [← hak] at hd
-      rcases hd with hd | hd
-      · rw [← hd]; exact hk
-      · exact O.trans _ _ _ hk hd
-    · refine Or.inr ⟨c, hc, Or.inr ?_⟩
-      rw [← hak] at hd
-      rcases hd with hd | hd
-      · rw [← hd]; exact hk
-      · exact O.trans _ _ _ hk hd
-  · intro _ ds h k hk; simp [Term.evalList] at h; subst h; simp at hk
-  · intro t ts ih1 ih2 hst ds h k hk
-    simp only [Term.evalList, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h
-    obtain ⟨d, hd, ds', hds', rfl⟩ := h
-    rcases k with _ | k
-    · rcases ih1 (fun g hg => hst g (Or.inl hg)) d hd with ⟨x, hx, b, hb, h⟩ | ⟨c, hc, h⟩
-      · exact Or.inl ⟨x, Or.inl hx, b, hb, h⟩
-      · exact Or.inr ⟨c, Or.inl hc, h⟩
-    · rcases ih2 (fun g hg => hst g (Or.inr hg)) ds' hds' k (by simpa using hk) with
-        ⟨x, hx, b, hb, h⟩ | ⟨c, hc, h⟩
-      · exact Or.inl ⟨x, Or.inr hx, b, hb, h⟩
-      · exact Or.inr ⟨c, Or.inr hc, h⟩
+theorem mem_constsList {ts : List (Term Voc)} {c : Voc.𝔻} : c ∈ Term.constsList ts ↔ ∃ t ∈ ts, c ∈ t.consts := by
+  induction ts with
+  | nil => simp [Term.constsList]
+  | cons t ts ih => simp only [Term.constsList, Set.mem_union, ih, List.mem_cons, exists_eq_or_imp]
+
+theorem mem_funsList {ts : List (Term Voc)} {f : Voc.𝔽} : f ∈ Term.funsList ts ↔ ∃ t ∈ ts, f ∈ t.funs := by
+  induction ts with
+  | nil => simp [Term.funsList]
+  | cons t ts ih => simp only [Term.funsList, Set.mem_union, ih, List.mem_cons, exists_eq_or_imp]
+
+/-- The stable part of a term's value; the function symbols must have as many arguments as their arities say. -/
+theorem stable_eval_tot (O : StabOrder Voc) (w : Voc.𝕍 → Voc.𝔻) :
+    ∀ t : Term Voc, t.ArityOK Voc → (∀ f ∈ t.funs, Stable O f) →
+      (∃ x ∈ t.vars Voc, t.eval Voc w = w x ∨ O.le (t.eval Voc w) (w x)) ∨
+        (∃ c ∈ t.consts, t.eval Voc w = c ∨ O.le (t.eval Voc w) c)
+  | .var x, _, _ => Or.inl ⟨x, by simp [Term.vars], Or.inl (by simp only [Term.eval])⟩
+  | .const c, _, _ => Or.inr ⟨Voc.val c, by simp [Term.consts], Or.inl (by simp only [Term.eval])⟩
+  | .app f ts, har, hst => by
+    simp only [Term.ArityOK] at har
+    obtain ⟨d, hd, hle⟩ := hst f (by simp [Term.funs]) (ts.map (Term.eval Voc w)) (by rw [List.length_map]; exact har.1)
+    obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hd
+    have he : (Term.app f ts : Term Voc).eval Voc w = Voc.fhat f (ts.map (Term.eval Voc w)) := by simp only [Term.eval]
+    rw [he]
+    rcases stable_eval_tot O w t (har.2 t ht) (fun g hg => hst g (by
+        simp only [Term.funs]; exact Or.inr (mem_funsList.2 ⟨t, ht, hg⟩))) with ⟨x, hx, h⟩ | ⟨c, hc, h⟩
+    · refine Or.inl ⟨x, by rw [Term.vars_app]; exact ⟨t, ht, hx⟩, Or.inr ?_⟩
+      rcases h with h | h
+      · rw [← h]; exact hle
+      · exact O.trans _ _ _ hle h
+    · refine Or.inr ⟨c, by simp only [Term.consts]; exact mem_constsList.2 ⟨t, ht, hc⟩, Or.inr ?_⟩
+      rcases h with h | h
+      · rw [← h]; exact hle
+      · exact O.trans _ _ _ hle h
+
+/-- The stable part of a term's value under a partial valuation. -/
+theorem stable_eval (O : StabOrder Voc) (v : Val Voc) (t : Term Voc) (har : t.ArityOK Voc)
+    (hst : ∀ f ∈ t.funs, Stable O f) (d : Voc.𝔻) (h : Term.eval? v t = some d) :
+    (∃ x ∈ t.vars Voc, ∃ a, v x = some a ∧ (d = a ∨ O.le d a)) ∨ (∃ c ∈ t.consts, d = c ∨ O.le d c) := by
+  have hdom : t.vars Voc ⊆ v.dom := by
+    by_contra hc; simp only [Term.eval?, if_neg hc] at h; cases h
+  rw [Term.eval?_tot fun x hx => hdom hx] at h
+  obtain rfl := Option.some.inj h
+  rcases stable_eval_tot O v.tot t har hst with ⟨x, hx, h⟩ | h
+  · exact Or.inl ⟨x, hx, v.tot x, Draft.Val.some_tot (hdom hx), h⟩
+  · exact Or.inr h
 
 namespace Setup
 variable (U : Setup Voc)
 
 /-- Values of terms over inputs in `X`. -/
 def TermΦ (X : Set Voc.𝔻) : Set Voc.𝔻 :=
-  {d | ∃ c ∈ U.R, ∃ t ∈ c.ε.args, ∃ v ∈ ValsIn t.vars X, t.eval v = some d}
+  {d | ∃ c ∈ U.R, ∃ t ∈ c.ε.args, ∃ v ∈ ValsIn (t.vars Voc) X, Term.eval? v t = some d}
 
-/-- The aggregation of a valuation set. -/
-def AggOf (ω : Voc.Ω) (ss : List (Term Voc)) (G : Finset (Val Voc)) : Set Voc.𝔻 :=
-  {d | ∃ M : Multiset (Fin (Voc.ι' ω).1 → Voc.𝔻),
-    M.map some = G.val.map (fun v => (Term.evalList v ss).bind (toVec _)) ∧
-    ∃ w ∈ Voc.ωhat ω M, d ∈ List.ofFn w}
+/-- The aggregation of a valuation set, with `m` results per row. -/
+def AggOf (ω : Voc.Ω) (m : ℕ) (ss : List (Term Voc)) (G : Finset (Val Voc)) : Set Voc.𝔻 :=
+  {d | ∃ M : Multiset (List Voc.𝔻), M.map some = G.val.map (fun v => Draft.evalList? v ss) ∧
+    ∃ w ∈ Voc.ωhat ω m M, d ∈ w}
 
 /-- Aggregation results over inputs in `X`. -/
 def AggΦ (X : Set Voc.𝔻) : Set Voc.𝔻 :=
   {d | ∃ dl ∈ U.L.lets, ∃ ys ω ss gs φ, dl.φ = .agg ys ω ss gs φ ∧
-    ∃ G : Finset (Val Voc), ↑G ⊆ ValsIn φ.fv X ∧ d ∈ AggOf ω ss G}
+    ∃ G : Finset (Val Voc), ↑G ⊆ ValsIn φ.fv X ∧ d ∈ AggOf ω ys.length ss G}
 
 /-- The productions over inputs in `X`. -/
 def Φ (X : Set Voc.𝔻) : Set Voc.𝔻 := U.TermΦ X ∪ U.AggΦ X
@@ -144,12 +141,11 @@ theorem Φ_mono {X Y : Set Voc.𝔻} (h : X ⊆ Y) : U.Φ X ⊆ U.Φ Y := by
   · exact Or.inl ⟨c, hc, t, ht, v, ValsIn_mono h hv, he⟩
   · exact Or.inr ⟨dl, hdl, ys, ω, ss, gs, φ, hφ, G, hG.trans (ValsIn_mono h), hd⟩
 
-theorem AggOf_finite (ω : Voc.Ω) (ss : List (Term Voc)) (G : Finset (Val Voc)) :
-    (AggOf ω ss G).Finite := by
-  by_cases hM : ∃ M : Multiset (Fin (Voc.ι' ω).1 → Voc.𝔻),
-      M.map some = G.val.map (fun v => (Term.evalList v ss).bind (toVec _))
+theorem AggOf_finite (ω : Voc.Ω) (m : ℕ) (ss : List (Term Voc)) (G : Finset (Val Voc)) :
+    (AggOf ω m ss G).Finite := by
+  by_cases hM : ∃ M : Multiset (List Voc.𝔻), M.map some = G.val.map (fun v => Draft.evalList? v ss)
   · obtain ⟨M, hM⟩ := hM
-    refine (((Voc.ωhat ω M).finite_toSet).biUnion fun w _ => (List.finite_toSet (List.ofFn w))).subset ?_
+    refine ((Voc.ωhat ω m M).finite_toSet.biUnion fun w _ => List.finite_toSet w).subset ?_
     rintro d ⟨M', hM', w, hw, hd⟩
     have : M' = M := Multiset.map_injective (Option.some_injective _) (hM'.trans hM.symm)
     subst this
@@ -166,17 +162,17 @@ theorem Φ_finite {X : Set Voc.𝔻} (hX : X.Finite) : (U.Φ X).Finite := by
   refine Set.Finite.union ?_ ?_
   · refine (U.R_finite.biUnion fun c _ => (List.finite_toSet c.ε.args).biUnion fun t _ =>
       (ValsIn_finite (Term.vars_finite t) hX).biUnion fun v _ =>
-        (Set.Subsingleton.finite (s := {d | t.eval v = some d}) fun a ha b hb => by
+        (Set.Subsingleton.finite (s := {d | Term.eval? v t = some d}) fun a ha b hb => by
           simp only [Set.mem_setOf_eq] at ha hb; rw [ha] at hb; exact Option.some.inj hb)).subset ?_
     rintro d ⟨c, hc, t, ht, v, hv, he⟩
     exact Set.mem_biUnion hc (Set.mem_biUnion ht (Set.mem_biUnion hv he))
   · have hdl : ∀ dl : LetDef Voc, {d | ∃ ys ω ss gs φ, dl.φ = .agg ys ω ss gs φ ∧
-        ∃ G : Finset (Val Voc), ↑G ⊆ ValsIn φ.fv X ∧ d ∈ AggOf ω ss G}.Finite := by
+        ∃ G : Finset (Val Voc), ↑G ⊆ ValsIn φ.fv X ∧ d ∈ AggOf ω ys.length ss G}.Finite := by
       intro dl
       cases hφ : dl.φ with
       | agg ys ω ss gs φ =>
         refine ((finsets_sub_finite (ValsIn_finite (Formula.fv_finite φ) hX)).biUnion
-          fun G _ => AggOf_finite ω ss G).subset ?_
+          fun G _ => AggOf_finite ω ys.length ss G).subset ?_
         rintro d ⟨ys', ω', ss', gs', φ', he, G, hG, hd⟩
         simp only [Formula.agg.injEq] at he
         obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := he

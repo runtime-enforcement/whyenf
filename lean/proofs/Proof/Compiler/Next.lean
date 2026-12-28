@@ -6,7 +6,10 @@ import Proof.Compiler.Future
 import Proof.Compiler.Subst
 
 namespace EnfflashVerified
-open Paper Efc Logic
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Logic
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
@@ -69,7 +72,7 @@ theorem zero_seconds {a : Span} {x : ℕ} (hx : seconds a = some x) (h0 : x = 0)
   cases a <;> simp only [seconds] at hx <;> (try split at hx) <;> simp_all [Span.isZero] <;> omega
 
 /-- A single `NEXT`: its interval has `0` and `1`. -/
-theorem interval_next1 {i : Efc.Interval} {I : Paper.Interval} (h : interval i = some I)
+theorem interval_next1 {i : Efc.Interval} {I : Draft.Interval} (h : interval i = some I)
     (hz : i.hasZero = true) (hnz : Enf.Interval.isZero i = false) : 0 ∈ I ∧ 1 ∈ I := by
   refine ⟨interval_zero hz h, ?_⟩
   cases i with
@@ -82,7 +85,7 @@ theorem interval_next1 {i : Efc.Interval} {I : Paper.Interval} (h : interval i =
       subst hx0
       have : y ≠ 0 := fun hy0 => by
         simp [Enf.Interval.isZero, zero_seconds hx rfl, zero_seconds hy hy0] at hnz
-      exact ⟨by simp, by exact_mod_cast (Nat.one_le_iff_ne_zero.2 this)⟩
+      exact ⟨by simp, fun _ hh => by cases hh; exact Nat.one_le_iff_ne_zero.2 this⟩
     · cases h
   | U a =>
     simp only [interval, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
@@ -90,10 +93,10 @@ theorem interval_next1 {i : Efc.Interval} {I : Paper.Interval} (h : interval i =
     cases h
     have hx0 := seconds_zero hz hx
     subst hx0
-    exact ⟨by simp, le_top⟩
+    exact ⟨by simp, fun _ hh => by cases hh⟩
 
 /-- An unbounded interval with `0` has every number. -/
-theorem interval_all {i : Efc.Interval} {I : Paper.Interval} (h : interval i = some I)
+theorem interval_all {i : Efc.Interval} {I : Draft.Interval} (h : interval i = some I)
     (hz : i.hasZero = true) (hu : Enf.Interval.isBounded i = false) : ∀ k : ℕ, k ∈ I := by
   cases i with
   | B a b => simp [Enf.Interval.isBounded] at hu
@@ -103,7 +106,7 @@ theorem interval_all {i : Efc.Interval} {I : Paper.Interval} (h : interval i = s
     cases h
     have hx0 := seconds_zero hz hx
     subst hx0
-    exact fun k => ⟨by simp, le_top⟩
+    exact fun k => ⟨by simp, fun _ hh => by cases hh⟩
 
 /-! ### Chains of `NEXT` -/
 
@@ -166,7 +169,7 @@ theorem nextize_inv {is : List Efc.Interval} {e e' : Enf.Effect} (h : Enf.Effect
   · subst h; exact .inr ⟨_, _, rfl, rfl⟩
 
 section nx
-variable {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)} {m : Enf.LetMap}
+variable {P : Draft.Str S.voc → Prop} {Γ : Set (Obl S.voc)} {m : Enf.LetMap}
 
 /-- Every clause of `C1` has the effect of one of a clause of `cs`, fixed by the renaming. -/
 def EffCov (N : Names Efc.TVar V) (ctx : Enf.Ctx) (m : Enf.LetMap) (C1 : Set (LClause S.voc)) (cs : List Enf.Clause) : Prop :=
@@ -210,7 +213,7 @@ theorem top_clauses (hid : FixIdem m) {α : Logic.Mode} {φ : UFormula S.voc} {�
     · intro C' hC'; rw [Set.mem_singleton_iff] at hC'; subst hC'
       refine ⟨C, hC, fun c hc => ⟨_, ⟨c, hc, rfl⟩, rfl, ?_, fun _ _ _ _ _ => trivial⟩⟩
       intro y hy
-      simp only [LClause.vars, UFormula.fv, Set.empty_union] at hy
+      simp only [LClause.vars, Draft.Formula.fv, Set.empty_union] at hy
       exact .inr hy
     · rintro _ ⟨c, hc, rfl⟩
       obtain ⟨cl, hcl, e, he, hcorr⟩ := hcov c hc
@@ -253,7 +256,7 @@ theorem nx_some {is : List Efc.Interval} {cs cls : List Enf.Clause} (R : List.Fo
 
 /-- **Causing `○_I φ`** with `0, 1 ∈ I`. -/
 theorem next1_sound (hid : FixIdem m) (d₀ : S.voc.𝔻) {is : List Efc.Interval} (hlen : is.length = 1)
-    {I : Paper.Interval} (h0 : 0 ∈ I) (h1 : 1 ∈ I) {φ : UFormula S.voc} {𝒞 : Logic.CSet S.voc}
+    {I : Draft.Interval} (h0 : 0 ∈ I) (h1 : 1 ∈ I) {φ : UFormula S.voc} {𝒞 : Logic.CSet S.voc}
     (hr : Rw Γ P .C φ 𝒞) {C : Set (LClause S.voc)} (hC : C ∈ 𝒞) {cs0 cls : List Enf.Clause}
     (hcov : Covers P N ctx m C (cs0.map (renCl m))) (hnx : Enf.nextCls is (cs0.map (renCl m)) = some cls)
     (hne : cls ≠ []) :
@@ -265,7 +268,7 @@ theorem next1_sound (hid : FixIdem m) (d₀ : S.voc.𝔻) {is : List Efc.Interva
   exact ⟨_, .futNext1 d₀ h0 h1 hr1, _, ⟨C1, rfl, hun, hne1 (nx_some R hne), rfl⟩, hcov'⟩
 
 /-- **Causing `○_{I₁} … ○_{Iₙ} φ`** with `Iₖ = [0, ∞)`. -/
-theorem nextU_sound (hid : FixIdem m) {is : List Efc.Interval} {Is : List Paper.Interval}
+theorem nextU_sound (hid : FixIdem m) {is : List Efc.Interval} {Is : List Draft.Interval}
     (hlen : is.length = Is.length) (hIs : Is ≠ []) (hall : ∀ I ∈ Is, ∀ k : ℕ, k ∈ I)
     {φ : UFormula S.voc} {𝒞 : Logic.CSet S.voc}
     (hr : Rw Γ P .C φ 𝒞) {C : Set (LClause S.voc)} (hC : C ∈ 𝒞) {cs0 cls : List Enf.Clause}
@@ -278,7 +281,7 @@ theorem nextU_sound (hid : FixIdem m) {is : List Efc.Interval} {Is : List Paper.
   exact ⟨_, .futNextU hIs hall hr1, _, ⟨C1, rfl, hun, rfl⟩, hcov'⟩
 
 /-- **Suppressing `○_{I₁} … ○_{Iₙ} φ`**. -/
-theorem nextS_sound (hid : FixIdem m) {is : List Efc.Interval} {Is : List Paper.Interval}
+theorem nextS_sound (hid : FixIdem m) {is : List Efc.Interval} {Is : List Draft.Interval}
     (hlen : is.length = Is.length) (hIs : Is ≠ []) {φ : UFormula S.voc} {𝒞 : Logic.CSet S.voc}
     (hr : Rw Γ P .S φ 𝒞) {C : Set (LClause S.voc)} (hC : C ∈ 𝒞) {cs0 cls : List Enf.Clause}
     (hcov : Covers P N ctx m C (cs0.map (renCl m))) (hnx : Enf.nextCls is (cs0.map (renCl m)) = some cls) :

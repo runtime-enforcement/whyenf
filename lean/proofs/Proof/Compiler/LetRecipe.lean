@@ -10,7 +10,10 @@ import Proof.Compiler.LetTrigger
 import Proof.Logic.WithObl
 
 namespace EnfflashVerified
-open Paper Efc Logic
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Logic
 
 theorem guardLetClause_eq (e : String) (args : List Enf.TT) (t : Enftype) (cl : Enf.Clause) :
     Enf.guardLetClause e args t cl =
@@ -90,7 +93,7 @@ theorem rebuild_twox {sg : Efc.Sig} {r : Enf.LetRecipe} {d : Enf.Deriv} {cs : Li
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
 /-- **The clauses of a one-part let cover an alternative of the part's body**, guarded. -/
-theorem recipe_covers {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)}
+theorem recipe_covers {P : Draft.Str S.voc → Prop} {Γ : Set (Obl S.voc)}
     {sg : Efc.Sig} {r : Enf.LetRecipe} {d : Enf.Deriv} {cs : List Enf.Clause}
     {p : Enf.LetPart} (hp : r.parts = [p]) (hx : r.extra = none) {Hd : List Enf.LetD} (h : Enf.rebuildLet sg Hd r d = some cs)
     (H : Hyp P Γ N p.m) (hpl : p.body.plain = true) {φ : UFormula S.voc} (hφ : formula N p.body = some φ)
@@ -108,7 +111,10 @@ theorem recipe_covers {P : Str S.voc.toSignature → Prop} {Γ : Set (Obl S.voc)
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Paper Efc Logic
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Logic
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
 /-- A trigger with `x` added to its filter holds where the trigger and `x` do. -/
@@ -116,7 +122,7 @@ theorem extra_trigger (hN : DomOk N) {t0 : Enf.Trigger} {τ0 : UFormula S.voc}
     (h0 : formula N (EF.triggerFormula t0) = some τ0) (hp0 : (EF.triggerFormula t0).plain = true)
     {x : Enf.TF} (hxp : x.plain = true) {χ : UFormula S.voc} (hx : formula N x = some χ) :
     ∃ τ', formula N (EF.triggerFormula { t0 with filter := Efc.acSimplify (Enf.andN [t0.filter, x]) }) = some τ' ∧
-      ∀ (σ : Str S.voc.toSignature) w i, τ0.sat σ w i → χ.sat σ w i → τ'.sat σ w i := by
+      ∀ (σ : Draft.Str S.voc) w i, τ0.sat σ w i → χ.sat σ w i → τ'.sat σ w i := by
   have hf := andN_filter (S := S) (N := N) hN [x]
     (fun e he => by rw [List.mem_singleton.1 he]; exact ⟨hxp, χ, hx⟩)
     (Q := fun σ w i => χ.sat σ w i) (X := χ.fv)
@@ -132,32 +138,16 @@ theorem extra_trigger (hN : DomOk N) {t0 : Enf.Trigger} {τ0 : UFormula S.voc}
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Paper Efc Logic
-
-theorem evalList_mapVar {Voc : Vocabulary} {w : Val Voc} : ∀ {xs : List Voc.𝕍} {ds : List Voc.𝔻},
-    Term.evalList w (xs.map Term.var) = some ds → xs.map w = ds.map some
-  | [], ds, h => by simp [Term.evalList] at h; subst h; rfl
-  | x :: xs, ds, h => by
-    simp only [List.map_cons, Term.evalList, Term.eval] at h
-    cases hx : w x with
-    | none => simp [hx] at h
-    | some d =>
-      cases hr : Term.evalList w (xs.map Term.var) with
-      | none => simp [hx, hr] at h
-      | some rest =>
-        simp [hx, hr] at h; subst h
-        simp [hx, evalList_mapVar hr]
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Logic
 
 /-- **A let holds in `withObl σA Γ` iff its predicate does on `σA`**, as no obligation is a let. -/
-theorem holds_pred {Voc : Vocabulary} {σA : Str Voc.toSignature} {Γ : Set (Obl Voc)} {ob : Obl Voc}
-    (hob : ob ∈ Γ) (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1) (xs : List Voc.𝕍) (i : ℕ) (w : Val Voc) :
-    Holds (withObl σA Γ) ob.1 xs i w ↔ (UFormula.pred ob.1 (xs.map Term.var)).sat σA w i := by
-  constructor
-  · rintro ⟨ds, hds, ev, hev, he, ha⟩
-    have hev' := (withObl_agree (fun o ho => he ▸ hdis ob hob o ho)).1 hev
-    exact ⟨ds, evalList_varsMap hds, ev, hev', he, ha⟩
-  · rintro ⟨ds, hds, ev, hev, he, ha⟩
-    have hev' := (withObl_agree (σ := σA) (fun o ho => he ▸ hdis ob hob o ho)).2 hev
-    exact ⟨ds, evalList_mapVar hds, ev, hev', he, ha⟩
+theorem holds_pred {Voc : Vocabulary} {σA : Draft.Str Voc} {Γ : Set (Obl Voc)} {ob : Obl Voc}
+    (hob : ob ∈ Γ) (hdis : ∀ o ∈ Γ, ∀ o' ∈ Γ, o.1 ≠ o'.2.1) (xs : List Voc.𝕍) (i : ℕ) (w : Voc.𝕍 → Voc.𝔻) :
+    Holds (withObl σA Γ) ob.1 xs i w ↔ (Draft.Formula.pred ob.1 (xs.map Term.var)).sat σA w i := by
+  simp only [Holds, Draft.Formula.sat, List.map_map, Function.comp_def, Draft.Term.eval]
+  exact withObl_agree fun o ho => hdis ob hob o ho
 
 end EnfflashVerified

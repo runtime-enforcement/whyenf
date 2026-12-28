@@ -12,6 +12,8 @@ import Proof.Compiler.TopLet
 import Proof.Compiler.PrevLet
 import Proof.Compiler.BestKept
 
+deriving instance DecidableEq for Draft.Sign
+
 namespace EnfflashVerified
 open Efc
 
@@ -156,22 +158,23 @@ theorem order_none_of_item {pg : EF.Program} {sf : Load.St}
     subst this; rw [hna] at ha; cases ha
 
 section glue
-open Paper LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace Front
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace Front
 
 variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names String V} {l : Efc.Core.Loaded}
   {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
-  {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
-  {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
+  {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
+  {hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ)}
 
 /-- **A let of the user's formula means its body on the run**, in the direction of each of its
     polarities. -/
 theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
     (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
     (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
-    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
-      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
     (hN : DomOk (liftN N)) (hC : Compat M (liftN N)) (hNev : ∀ x, N.ev x = M.rel (EF.san x))
-    {σA σP : Str S.voc.toSignature} (hσ : CmpOk M (liftN N) σA)
+    {σA σP : Draft.Str S.voc} (hσ : CmpOk M (liftN N) σA)
     -- the compiler
     {sg : Efc.Sig} {lf : LFormula TVar} {tnf tnf' : Enf.TNFormula} {pg : EF.Program}
     (hlk : EF.linkOk lf tnf = true) (hlv : EF.letVarsOk sg lf tnf = true)
@@ -206,7 +209,7 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
     (hrows : ∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ pg.items.map EF.Item.defName →
         ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0)
     (hnum : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
-        ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
+        ∀ i (ev : Draft.REv S.voc), ev.1 = M.rel n →
           (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hτ : (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ = σP.τ) (hτA : σA.τ = σP.τ)
     (hord : ∀ n o, sf.orders.find n = some o → ∃ it ∈ pg.items, LoadProof.aggName it = some n)
@@ -223,9 +226,8 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
     (haggl : ∀ d, EF.Item.agg d ∈ pg.items → ∃ df ∈ l.prog.defs, AggOf s0 sf l.operators d df)
     (htopl : ∀ d, EF.Item.top d ∈ pg.items → ∃ df ∈ l.prog.defs, TopOf s0 sf l.operators d df)
     (hnumO : ∀ n o, (sf.numbers.find n).isSome → sf.orders.find n = some o → ∀ i (ds : List V),
-      (∃ ev ∈ σA.D i, ev.e = M.rel n ∧ ev.args = ds) ↔
-        ∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e = M.rel n ∧
-          ev.args = ordFn (some o) ds)
+      (M.rel n, ds) ∈ σA.D i ↔
+        (M.rel n, ordFn (some o) ds) ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i)
     -- the let
     {d : Efc.LetDef TVar} (hd : d ∈ lf.lets) {B : UFormula S.voc} (hBd : formula (liftN N) d.body = some B)
     (hvj : ∀ x ∈ F.allVars d.body, ∀ z ∈ F.allVars d.body, N.var x.1 = N.var z.1 → x.1 = z.1)
@@ -278,7 +280,7 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
         EF.letVarsOne d.args r.2.2.2 tl = true := fun reps h r hr => hrep reps h r (by rw [← hn1]; exact hr)
   have hev : ∀ it' ∈ pg.items, LoadProof.aggName it' = none → it'.defName = EF.san d.name →
       (sf.numbers.find it'.defName).isSome →
-      ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = N.ev d.name →
+      ∀ i (ev : Draft.REv S.voc), ev.1 = N.ev d.name →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i) := by
     intro it' hit' hna hn hs i ev he
     rw [hn] at hs
@@ -297,7 +299,7 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
     simp only at hg2 hsp0 hlv
     have hfb : formula (S := S) (liftN N) fb = some B := by
       rw [← formula_beq hN g fb hg2 hgp, ← formula_beq_body hN hg1 hdp, hBd]
-    obtain ⟨φ0, hφ0, -⟩ := strip_sat_total (S := S) (N := liftN N) fb hfb
+    obtain ⟨φ0, hφ0, -⟩ := strip_sat (S := S) (N := liftN N) fb hfb
     have hokf : Ok (S := S) (liftN N) (Enf.stripExists fb) := ⟨hsp0, φ0, hφ0⟩
     obtain ⟨hv1, hv2, -, -⟩ := letVarsOne_spec hlv
     have hz := letVarsOne_none hlv hsn hft
@@ -316,7 +318,7 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
       · cases cd <;> simp only [DefOf] at hcd
         rw [hfil] at hcd; exact absurd hcd.1 (by simp)
       · exact hfo
-    refine best_let_body_means S table hok hA hp hk stable hflow hm hAr hN (fun x y e => by
+    refine best_let_body_means S table hok hA hp hk stable hflow hm hN (fun x y e => by
         show N.var x.1 = N.var y.1; rw [e]) hC hσ (x := d.name)
       (fun n hn => trigNamesOk_spec (switchReservedOk_none hsr htl hsn hft) n hn) (closed_disj hun hz)
       hfb hokf hn (fv_args hfb hv1) (args_disj hun hv2) (Classical.arbitrary _) (d0 := EF.LetDef.mk label
@@ -335,7 +337,7 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
     obtain ⟨label, n, n', it0, hrun, hn', hit⟩ := stages_let_run hst hmem' htl htn hsw
     obtain ⟨d0, rfl, hd0n⟩ := compileLet_now_name hrun
     simp only at hit
-    refine now_let_compiled S table hok hA hp hk stable hflow hm hAr hN hC hσ hF hBd hdp hun hrb hneed hsw
+    refine now_let_compiled S table hok hA hp hk stable hflow hm hN hC hσ hF hBd hdp hun hrb hneed hsw
       (hnf tl htl)
       (hrep' _ (.inl rfl)) (ha1.trans htl0a) (hres1 _ hsw) hrun hn' sgn hsm hsp hok0 hoksf hAg hR hrels ?_
       hΓ hinj hinj' hxo
@@ -371,7 +373,7 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
         have := congrArg EF.TableDef.lagged hsame; simp only at this; rw [this, hlag0]
       obtain ⟨p, cols, add, rm, hdl, hdef⟩ := table_loaded hitems hd' hlag'
       have hnump : sf.numbers.find d'.name = some p := hdef.2.1
-      exact once_let_compiled S table hok hA hp hk stable hflow hm hAr hN hC hσ hBd hdp hun hrt hrb
+      exact once_let_compiled S table hok hA hp hk stable hflow hm hN hC hσ hBd hdp hun hrt hrb
         (hrep _ (.inr rfl)) htl0a hsw (hres2 _ _ hsw) hrun sgn hsm hok0 hoksf hAg hR hir hdl hdef
         (fun i => hSame _ hd' _ (by simp [EF.Item.clauses]) i) hτ hτA
         (fun p' hp' => winOf_table hoksf hndp hwl hw hd' hlag' hnump hp') hΓ hinj hinj'
@@ -395,7 +397,7 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
         have := congrArg EF.TableDef.lagged hsame; simp only at this; rw [this, hlag0]
       obtain ⟨p, cols, add, rm, hdl, hdef⟩ := table_loaded hitems hd' hlag'
       have hnump : sf.numbers.find d'.name = some p := hdef.2.1
-      exact since_let_compiled S table hok hA hp hk stable hflow hm hAr hN hC hσ hBd hdp hun hrt hrb
+      exact since_let_compiled S table hok hA hp hk stable hflow hm hN hC hσ hBd hdp hun hrt hrb
         (hrep _ (.inr rfl)) htl0a hsw (hres3 _ _ _ hsw) hrun sgn hsm hok0 hoksf hAg hR hir hdl hdef
         (fun i => hSame _ hd' _ (by simp [EF.Item.clauses]) i)
         (fun rm' hrm i => hSame _ hd' rm' (by simp [EF.Item.clauses, hrm]) i) hτ hτA
@@ -426,7 +428,7 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
       cases df with
       | agg p _ _ _ _ _ => rw [hAO.1]; rfl
       | _ => exact hAO.elim
-    refine agg_let_compiled S table hok hA hp hk stable hflow hm hAr hN hC hσ hNagg hops hBd hdp hvj
+    refine agg_let_compiled S table hok hA hp hk stable hflow hm hN hC hσ hNagg hops hBd hdp hvj
       hrB hbp hsx hnt hsw (hagl d hd tl htl) han ?_ haop haterm hagr hares hwf hex htc hbv0
       hok0 hoksf hAg hR hrels hir hdf hAO (fun i => hSame _ hd' _ (by simp [EF.Item.clauses]) i)
       (fun o ho => hnumO _ o hnumd ho) hΓ hinj hinj' hxo sgn
@@ -454,7 +456,7 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
       cases df with
       | agg p _ _ _ _ _ => rw [hAO.1]; rfl
       | _ => exact hAO.elim
-    refine top_let_compiled S table hok hA hp hk stable hflow hm hAr hN hC hσ hNtop hops hBd hdp hvj
+    refine top_let_compiled S table hok hA hp hk stable hflow hm hN hC hσ hNtop hops hBd hdp hvj
       hrB hbp hsx hnt hsw (hagl d hd tl htl) han ?_ hafn haargs hagr hares hwf hex htc hbv0
       hok0 hoksf hAg hR hrels hir hdf hAO (fun i => hSame _ hd' _ (by simp [EF.Item.clauses]) i)
       (fun o ho => hnumO _ o hnumd ho) hΓ hinj hinj' hxo sgn
@@ -477,7 +479,7 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
         have := congrArg EF.TableDef.lagged hsame; simp only at this; rw [this, hlag0]
       obtain ⟨p, cols, a, b, add, hdl, hdef⟩ := lagged_loaded hitems hd' hlag'
       have hnump : sf.numbers.find d'.name = some p := hdef.2.1
-      exact prev_let_compiled S table hok hA hp hk stable hflow hm hAr hN hC hσ hBd hdp hun hrt hrb
+      exact prev_let_compiled S table hok hA hp hk stable hflow hm hN hC hσ hBd hdp hun hrt hrb
         (hrep _ (.inr rfl)) htl0a hsw (switchReservedOk_prev hsr htl _ _ hsw) hrun sgn hsm hok0 hoksf hAg hR
         hir hdl hdef (fun i => hSame _ hd' _ (by simp [EF.Item.clauses]) i) hτ hτA hΓ hinj hinj'
         (hev _ hd' rfl (by simp [EF.Item.defName, hname', hd0n])

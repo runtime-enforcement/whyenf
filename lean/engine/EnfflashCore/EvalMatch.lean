@@ -17,13 +17,28 @@ variable {R V F : Type} {S : Sem V}
 
 abbrev Val (V : Type) := U32 → Option V
 
-/-! ### Guards in the semantics -/
+/-! ### Guards in the semantics
 
-def Arg.abs (S : Sem V) : eval.Arg V → Paper.GArg S.voc
+OneEF writes the join of guards out (`Draft.Clause.sem`); the engine computes it atom by atom. -/
+
+section
+variable {Voc : Draft.Vocabulary}
+/-- `v` and `w` agree where both have a value. -/
+def vcompat (v w : Draft.Val Voc) : Prop := ∀ x a b, v x = some a → w x = some b → a = b
+def vunion (v w : Draft.Val Voc) : Draft.Val Voc := fun x => (v x).or (w x)
+/-- `A ⋈ B` -/
+def vjoin (A B : Set (Draft.Val Voc)) : Set (Draft.Val Voc) := {u | ∃ v ∈ A, ∃ w ∈ B, vcompat v w ∧ u = vunion v w}
+/-- `⟦γ⟧_R` -/
+def atomSem (R : Draft.Interpretation Voc) (γ : Draft.Atom Voc.toNames) : Set (Draft.Val Voc) :=
+  {v | v.dom = γ.vars ∧ γ.holds R v}
+end
+
+
+def Arg.abs (S : Sem V) : eval.Arg V → Draft.GArg S.voc.toNames
   | .Var x => .var x
   | .Val v => .val v
 
-def Atom.abs (S : Sem V) : eval.Atom V → Paper.Atom S.voc
+def Atom.abs (S : Sem V) : eval.Atom V → Draft.Atom S.voc.toNames
   | .Pred p args => .pred p (args.val.map (Arg.abs S))
   | .Eq x v => .eq x v
 
@@ -164,48 +179,57 @@ theorem binds_one {E E' : Val V} {a : eval.Arg V} {d : V} (h : Binds E [a] [d] E
 
 /-! ### `⋈` -/
 
-theorem mapM_eval (w : Paper.Val S.voc) (args : List (eval.Arg V)) (ds : List V) :
-    (args.map (Arg.abs S)).mapM (Paper.GArg.eval w) = some ds ↔ args.map (argVal w) = ds.map some := by
+theorem mapM_eval (w : Draft.Val S.voc) (args : List (eval.Arg V)) (ds : List V) :
+    Draft.evalList? w ((args.map (Arg.abs S)).map Draft.GArg.term) = some ds ↔ args.map (argVal w) = ds.map some := by
   induction args generalizing ds with
-  | nil => cases ds <;> simp
+  | nil => rw [List.map_nil, List.map_nil, evalList?_nil]; cases ds <;> simp
   | cons a args ih =>
-    have ha : Paper.GArg.eval w (Arg.abs S a) = argVal w a := by cases a <;> rfl
-    rw [List.map_cons, List.mapM_cons, ha]
+    have ha : Draft.Term.eval? w (Draft.GArg.term (Arg.abs S a)) = argVal w a := by
+      cases a with
+      | Var x => exact eval?_var w x
+      | Val v => exact eval?_const w v
+    rw [List.map_cons, List.map_cons, evalList?_cons, ha]
     cases hv : argVal w a with
     | none => cases ds <;> simp [hv]
     | some d =>
       cases ds with
       | nil =>
         simp only [List.map_cons, List.map_nil, reduceCtorEq, iff_false]
-        cases h : (args.map (Arg.abs S)).mapM (Paper.GArg.eval w) <;> simp [h]
+        cases h : Draft.evalList? w ((args.map (Arg.abs S)).map Draft.GArg.term) <;> simp
       | cons d' ds =>
         simp only [List.map_cons, hv, List.cons.injEq, Option.some.injEq]
         rw [← ih ds]
-        cases h : (args.map (Arg.abs S)).mapM (Paper.GArg.eval w) <;> simp [h]
+        cases h : Draft.evalList? w ((args.map (Arg.abs S)).map Draft.GArg.term) <;> simp
 
 theorem vars_abs (args : List (eval.Arg V)) (p : U32) (x : U32) :
-    x ∈ (Paper.Atom.pred (Voc := S.voc) p (args.map (Arg.abs S))).vars ↔ eval.Arg.Var x ∈ args := by
-  simp only [Paper.Atom.vars, Set.mem_setOf_eq, List.mem_map]
+    x ∈ (Draft.Atom.pred p (args.map (Arg.abs S)) : Draft.Atom S.voc.toNames).vars (V := S.voc) ↔ eval.Arg.Var x ∈ args := by
+  simp only [Draft.Atom.vars, Set.mem_setOf_eq, List.mem_map]
   constructor
   · rintro ⟨_, ⟨a, ha, rfl⟩, hx⟩
     cases a with
     | Var y =>
+      have hx : x ∈ (Draft.Term.var y : Draft.Term S.voc.toNames).vars S.voc := hx
+      rw [Draft.Term.vars] at hx
       have : x = y := hx
       subst this; exact ha
-    | Val v => exact hx.elim
+    | Val v =>
+      have hx : x ∈ (Draft.Term.const v : Draft.Term S.voc.toNames).vars S.voc := hx
+      rw [Draft.Term.vars] at hx; exact hx.elim
   · intro h
-    exact ⟨_, ⟨_, h, rfl⟩, rfl⟩
+    refine ⟨_, ⟨_, h, rfl⟩, ?_⟩
+    show x ∈ (Draft.Term.var x : Draft.Term S.voc.toNames).vars S.voc
+    rw [Draft.Term.vars]; rfl
 
 /-- The extensions of `E` by a valuation of `A`. -/
-def extensions (S : Sem V) (E : Val V) (A : Set (Paper.Val S.voc)) : Set (Val V) :=
-  {u | ∃ w ∈ A, Paper.Val.Compat (Voc := S.voc) E w ∧ u = Paper.Val.union (Voc := S.voc) E w}
+def extensions (S : Sem V) (E : Val V) (A : Set (Draft.Val S.voc)) : Set (Val V) :=
+  {u | ∃ w ∈ A, vcompat (Voc := S.voc) E w ∧ u = vunion (Voc := S.voc) E w}
 
-theorem extensions_pred (RI : Paper.Interpretation S.voc) (E : Val V) (p : U32)
+theorem extensions_pred (RI : Draft.Interpretation S.voc) (E : Val V) (p : U32)
     (args : List (eval.Arg V)) (E' : Val V) :
-    E' ∈ extensions S E (Paper.Atom.sem RI (.pred p (args.map (Arg.abs S)))) ↔
+    E' ∈ extensions S E (atomSem (Voc := S.voc) RI (.pred p (args.map (Arg.abs S)))) ↔
       ∃ ds ∈ RI p, Binds E args ds E' := by
   constructor
-  · rintro ⟨w, ⟨hdom, ds, hds, hR⟩, hc, rfl⟩
+  · rintro ⟨w, ⟨hdom, ds, hR, hds⟩, hc, rfl⟩
     refine ⟨ds, hR, ?_, ?_, ?_⟩
     · rw [← (mapM_eval w args ds).1 hds]
       refine List.map_congr_left fun a ha => ?_
@@ -213,7 +237,7 @@ theorem extensions_pred (RI : Paper.Interpretation S.voc) (E : Val V) (p : U32)
       | Val v => rfl
       | Var x =>
         have hx : (w x).isSome := by
-          have : x ∈ Paper.Val.dom w := by rw [hdom, vars_abs]; exact ha
+          have : x ∈ Draft.Val.dom (V := S.voc) w := by rw [hdom, vars_abs]; exact ha
           exact this
         obtain ⟨v, hv⟩ := Option.isSome_iff_exists.1 hx
         show (E x).or (w x) = w x
@@ -228,14 +252,14 @@ theorem extensions_pred (RI : Paper.Interpretation S.voc) (E : Val V) (p : U32)
       · right
         have hx : (E x).or (w x) ≠ none := hx
         rw [hE] at hx
-        have : x ∈ Paper.Val.dom w := Option.isSome_iff_ne_none.2 hx
+        have : x ∈ Draft.Val.dom (V := S.voc) w := Option.isSome_iff_ne_none.2 hx
         rwa [hdom, vars_abs] at this
       · exact Or.inl hE
   · rintro ⟨ds, hR, hb⟩
-    refine ⟨fun x => if eval.Arg.Var x ∈ args then E' x else none, ⟨?_, ds, ?_, hR⟩, ?_, ?_⟩
+    refine ⟨fun x => if eval.Arg.Var x ∈ args then E' x else none, ⟨?_, ds, hR, ?_⟩, ?_, ?_⟩
     · ext x
       rw [vars_abs]
-      simp only [Paper.Val.dom, Set.mem_setOf_eq]
+      change ((if eval.Arg.Var x ∈ args then E' x else none : Option V).isSome = true) ↔ _
       by_cases hx : eval.Arg.Var x ∈ args
       · simp only [hx, if_true, iff_true]
         obtain ⟨i, hi, hxi⟩ := List.getElem_of_mem hx
@@ -269,14 +293,32 @@ theorem extensions_pred (RI : Paper.Interpretation S.voc) (E : Val V) (p : U32)
           · exact h hE
           · exact hx h
 
-theorem extensions_eq (RI : Paper.Interpretation S.voc) (E : Val V) (x : U32) (d : V) (E' : Val V) :
-    E' ∈ extensions S E (Paper.Atom.sem RI (.eq x d)) ↔
+theorem atomSem_eq (RI : Draft.Interpretation S.voc) (x : U32) (d : V) (w : Draft.Val S.voc) :
+    w ∈ atomSem (Voc := S.voc) RI (.eq x d) ↔ w = Function.update (fun _ => none) x (some d) := by
+  constructor
+  · rintro ⟨hd, hx⟩
+    have hx : w x = some d := hx
+    funext y
+    by_cases e : y = x
+    · subst e; rw [hx]; simp
+    · rw [Function.update_of_ne e]
+      by_contra hne
+      have : y ∈ Draft.Val.dom (V := S.voc) w := Option.isSome_iff_ne_none.2 hne
+      rw [hd] at this; exact e this
+  · rintro rfl
+    refine ⟨?_, by show Function.update _ x _ x = _; simp⟩
+    ext y
+    show (Function.update (fun _ => none) x (some d) y).isSome ↔ y = x
+    by_cases e : y = x
+    · subst e; simp
+    · rw [Function.update_of_ne e]; simp [e]
+
+theorem extensions_eq (RI : Draft.Interpretation S.voc) (E : Val V) (x : U32) (d : V) (E' : Val V) :
+    E' ∈ extensions S E (atomSem (Voc := S.voc) RI (.eq x d)) ↔
       (E x = none ∨ E x = some d) ∧ E' = Function.update E x (some d) := by
-  have he : (Paper.Val.upd (Voc := S.voc) Paper.Val.empty x d) =
-      Function.update (fun _ => none) x (some d) := rfl
   constructor
   · rintro ⟨w, hw, hc, rfl⟩
-    have hw : w = Function.update (fun _ => none) x (some d) := hw
+    have hw := (atomSem_eq RI x d w).1 hw
     subst hw
     refine ⟨?_, ?_⟩
     · cases hE : E x with
@@ -294,9 +336,8 @@ theorem extensions_eq (RI : Paper.Interpretation S.voc) (E : Val V) (x : U32) (d
         | some v => rw [hc y v d hE (by simp)]; rfl
       · rw [Function.update_of_ne e, Function.update_of_ne e]; cases E y <;> rfl
   · rintro ⟨h, rfl⟩
-    refine ⟨_, rfl, ?_, ?_⟩
+    refine ⟨_, (atomSem_eq RI x d _).2 rfl, ?_, ?_⟩
     · intro y a b ha hb
-      rw [he] at hb
       by_cases e : y = x
       · subst e
         rw [Function.update_self] at hb; cases hb
@@ -305,7 +346,6 @@ theorem extensions_eq (RI : Paper.Interpretation S.voc) (E : Val V) (x : U32) (d
         · rw [h] at ha; exact (Option.some.inj ha).symm
       · rw [Function.update_of_ne e] at hb; cases hb
     · funext y
-      rw [he]
       show _ = (E y).or (Function.update (fun _ => none) x (some d) y)
       by_cases e : y = x
       · subst e

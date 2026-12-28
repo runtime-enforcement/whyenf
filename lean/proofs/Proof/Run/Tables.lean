@@ -1,12 +1,13 @@
 /-
-  **The rows of the engine's tables have the arity of their relation** (`tabs_arity`), when
-  every table item's columns do; and so do those of `tablesAt`, with fixed relations of that
-  arity (`tablesAt_arity`).
+  **The rows of the engine's tables have the arity of their relation** (`tabs_ar`), when every table item's columns do.
 -/
 import Proof.RuleSat
 
 namespace EnfflashVerified
-open Paper EnfflashCore EnfflashCore.Ext
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashCore EnfflashCore.Ext
 open Classical
 
 variable {Voc : Vocabulary} (X : XProgram Voc)
@@ -26,16 +27,23 @@ theorem mapM_len {α β : Type} {f : α → Option β} :
     obtain ⟨b, -, bs, hbs, rfl⟩ := h
     simp [mapM_len hbs]
 
-theorem rows_length {R : Interpretation Voc} {c : Clause Voc} {xs : List Voc.𝕍} {r : List Voc.𝔻}
-    (h : r ∈ rows R c xs) : r.length = xs.length := by
+theorem rows_length {R : Interpretation Voc} {c : Clause Voc.toNames} {xs : List Voc.𝕍} {B : Set Voc.𝕍} {r : List Voc.𝔻}
+    (h : r ∈ rows R c xs B) : r.length = xs.length := by
   obtain ⟨v, -, hv⟩ := h
   exact mapM_len hv
 
 variable {X}
 
+theorem update_ar {T : Tables Voc} (h : TabAr T) {p : Voc.ℰ} {s : Set (ℕ × List Voc.𝔻)}
+    (hs : ∀ tr ∈ s, tr.2.length = Voc.ι p) : TabAr (Function.update T p s) := by
+  intro q tr htr
+  by_cases hq : q = p
+  · subst hq; rw [Function.update_self] at htr; exact hs tr htr
+  · rw [Function.update_of_ne hq] at htr; exact h q tr htr
+
 theorem updTable_ar (hc : ColsAr X) {τ : ℕ} {D C S : Set (REv Voc)} :
-    ∀ (its : List (Item Voc)), (∀ it ∈ its, it ∈ X.prog.items) → ∀ T, TabAr T →
-      TabAr (its.foldl (XupdTable X.prog τ D C S) T)
+    ∀ (its : List (Item Voc.toNames)), (∀ it ∈ its, it ∈ X.prog.items) → ∀ T, TabAr T →
+      TabAr (its.foldl (updTable X.prog τ D C S) T)
   | [], _, T, h => h
   | it :: its, hits, T, h => by
     rw [List.foldl_cons]
@@ -45,70 +53,52 @@ theorem updTable_ar (hc : ColsAr X) {τ : ℕ} {D C S : Set (REv Voc)} :
       cases lag with
       | true => exact h
       | false =>
-        intro q tr htr
-        simp only [XupdTable] at htr
-        by_cases hq : q = p
-        · subst hq
-          rw [Function.update_self] at htr
-          rcases htr with ⟨htr, -⟩ | ⟨-, htr⟩
-          · exact h q tr htr
-          · rw [rows_length htr, List.length_map]
-            exact hc ℓ false q cols w a r (hits _ List.mem_cons_self)
-        · rw [Function.update_of_ne hq] at htr
-          exact h q tr htr
+        refine update_ar h ?_
+        rintro tr (⟨htr, -⟩ | ⟨-, htr⟩)
+        · exact h p tr htr
+        · rw [rows_length htr, List.length_map]
+          exact hc ℓ false p cols w a r (hits _ List.mem_cons_self)
     | _ => exact h
 
-theorem updLagged_ar (hc : ColsAr X) {τ : ℕ} {D C S : Set (REv Voc)} {T : Tables Voc} :
-    ∀ (its : List (Item Voc)), (∀ it ∈ its, it ∈ X.prog.items) → ∀ TT : Tables Voc × Tables Voc,
-      TabAr TT.1 → TabAr TT.2 →
-      TabAr (its.foldl (XupdLagged X.prog τ D C S T) TT).1 ∧ TabAr (its.foldl (XupdLagged X.prog τ D C S T) TT).2
-  | [], _, TT, h1, h2 => ⟨h1, h2⟩
-  | it :: its, hits, TT, h1, h2 => by
+theorem updNext_ar (hc : ColsAr X) {τ : ℕ} {D C S : Set (REv Voc)} {T : Tables Voc} :
+    ∀ (its : List (Item Voc.toNames)), (∀ it ∈ its, it ∈ X.prog.items) → ∀ TN, TabAr TN →
+      TabAr (its.foldl (updNext X.prog τ D C S T) TN)
+  | [], _, TN, h => h
+  | it :: its, hits, TN, h => by
     rw [List.foldl_cons]
-    have hits' : ∀ i ∈ its, i ∈ X.prog.items := fun i hi => hits i (List.mem_cons_of_mem _ hi)
+    refine updNext_ar hc its (fun i hi => hits i (List.mem_cons_of_mem _ hi)) _ ?_
     cases it with
     | table ℓ lag p cols w a r =>
       cases lag with
-      | false => exact updLagged_ar hc its hits' TT h1 h2
+      | false => exact h
       | true =>
-        have hN : TabAr (Function.update TT.2 p {tr | tr.1 = τ ∧ tr.2 ∈ rows
-            (XInterp X.prog ⟨T, τ, D, C, S⟩) a (cols.map Col.name)}) := by
-          intro q tr htr
-          by_cases hq : q = p
-          · subst hq
-            rw [Function.update_self] at htr
-            rw [rows_length htr.2, List.length_map]
-            exact hc ℓ true q cols w a r (hits _ List.mem_cons_self)
-          · rw [Function.update_of_ne hq] at htr
-            exact h2 q tr htr
-        refine updLagged_ar hc its hits' _ ?_ hN
-        intro q tr htr
-        simp only [XupdLagged] at htr
-        by_cases hq : q = p
-        · subst hq
-          rw [Function.update_self] at htr
-          exact hN q tr htr
-        · rw [Function.update_of_ne hq] at htr
-          exact h1 q tr htr
-    | _ => exact updLagged_ar hc its hits' TT h1 h2
+        refine update_ar h ?_
+        rintro tr ⟨-, htr⟩
+        rw [rows_length htr, List.length_map]
+        exact hc ℓ true p cols w a r (hits _ List.mem_cons_self)
+    | _ => exact h
+
+theorem putLagged_ar {TN : Tables Voc} (hN : TabAr TN) :
+    ∀ (its : List (Item Voc.toNames)) (T : Tables Voc), TabAr T → TabAr (its.foldl (putLagged TN) T)
+  | [], _, h => h
+  | it :: its, T, h => by
+    rw [List.foldl_cons]
+    refine putLagged_ar hN its _ ?_
+    cases it with
+    | table ℓ lag p cols w a r =>
+      cases lag with
+      | false => exact h
+      | true => exact update_ar h (hN p)
+    | _ => exact h
 
 theorem commit_ar (hc : ColsAr X) {T : Tables Voc} (h : TabAr T) (τ : ℕ) (D C S : Set (REv Voc)) :
-    TabAr (commit X T τ D C S) := by
-  unfold commit
-  have h1 := updTable_ar (τ := τ) (D := D) (C := C) (S := S) hc X.prog.items (fun _ h => h) T h
-  exact (updLagged_ar (T := X.prog.items.foldl (XupdTable X.prog τ D C S) T) hc X.prog.items
-    (fun _ h => h) _ h1 h1).1
+    TabAr (commit X T τ D C S) :=
+  putLagged_ar (updNext_ar hc _ (fun _ h => h) _ fun _ _ h => absurd h (Set.notMem_empty _)) _ _
+    (updTable_ar hc _ (fun _ h => h) T h)
 
 theorem tabs_ar (hc : ColsAr X) (τ : ℕ → ℕ) (D C S : ℕ → Set (REv Voc)) :
     ∀ n, TabAr (Mean.tabs X τ D C S n)
-  | 0 => fun _ _ h => by simp [Mean.tabs] at h
+  | 0 => fun _ _ h => absurd h (Set.notMem_empty _)
   | n + 1 => commit_ar hc (tabs_ar hc τ D C S n) _ _ _ _
-
-/-- **The rows of `tablesAt` have the arity of their names.** -/
-theorem tablesAt_ar (hc : ColsAr X) (hfx : ∀ p r, r ∈ X.fixed p → r.length = Voc.ι p) {T : Tables Voc}
-    (hT : TabAr T) (t : ℕ) (p : Voc.ℰ) (r : List Voc.𝔻) (hr : r ∈ tablesAt X T t p) : r.length = Voc.ι p := by
-  rcases hr with ⟨ℓ, cols, w, a, r', -, τ', hm, -⟩ | hr
-  · exact hT p (τ', r) hm
-  · exact hfx p r hr
 
 end EnfflashVerified

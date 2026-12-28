@@ -3,35 +3,34 @@
   (`interval`): `interval_window`.
 -/
 import Spec.Formula
+import Proof.FormMean
 import Efc.Compile
 
 namespace EnfflashVerified
-open Paper
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
 
-/-- The window of a table as the engine reads it: `[a, b]`, `[0, ∞)` if none. -/
-def winNat : Option (Int × Option Int) → ℕ × ℕ∞
-  | some (a, b) => (a.toNat, match b with | none => ⊤ | some b => (b.toNat : ℕ∞))
-  | none => (0, ⊤)
+
+/-- The window of a table as the engine reads it: `[a, b]`, none if there is none. -/
+def winNat (w : Option (Int × Option Int)) : Option (ℕ × Option ℕ) := w.map fun ab => (ab.1.toNat, ab.2.map Int.toNat)
 
 theorem seconds_minW {s : Efc.Span} {k : ℕ} (h : seconds s = some k) : s.minSeconds = (k : Int) := by
   cases s <;> simp only [seconds] at h <;> split_ifs at h <;> cases h <;> simp only [Efc.Span.minSeconds] <;> omega
 
 /-- **The window of a table is the interval of its formula.** -/
-theorem interval_window {iv : Efc.Interval} {I : Interval} (h : interval iv = some I) :
-    ∃ hle, I = Interval.icc (winNat (Efc.EF.intervalToWindow iv)).1 (winNat (Efc.EF.intervalToWindow iv)).2 hle := by
+theorem interval_window {iv : Efc.Interval} {I : Draft.Interval} (h : interval iv = some I) :
+    I = Mean.winI (winNat (Efc.EF.intervalToWindow iv)) := by
   cases iv with
   | B a b =>
     simp only [interval, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨ka, ha, kb, hb, h⟩ := h
     split at h
-    · rename_i hab
-      simp only [Option.some.injEq] at h; subst h
+    · simp only [Option.some.injEq] at h; subst h
       have hw : Efc.EF.intervalToWindow (.B a b) = some ((ka : Int), some (kb : Int)) := by
         simp [Efc.EF.intervalToWindow, Efc.EF.Interval.right, Efc.Enf.Interval.left, seconds_minW ha,
           seconds_minW hb]
-      rw [hw]
-      refine ⟨by simp only [winNat, Int.toNat_natCast]; exact_mod_cast hab, ?_⟩
-      simp only [winNat, Int.toNat_natCast]
+      rw [hw]; rfl
     · cases h
   | U a =>
     simp only [interval, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
@@ -41,9 +40,9 @@ theorem interval_window {iv : Efc.Interval} {I : Interval} (h : interval iv = so
     · subst h0
       have hw : Efc.EF.intervalToWindow (.U a) = none := by
         simp [Efc.EF.intervalToWindow, Efc.EF.Interval.right, Efc.Enf.Interval.left, seconds_minW ha]
-      rw [hw]; exact ⟨le_top, rfl⟩
+      rw [hw]; rfl
     · have hw : Efc.EF.intervalToWindow (.U a) = some ((ka : Int), none) := by
         simp [Efc.EF.intervalToWindow, Efc.EF.Interval.right, Efc.Enf.Interval.left, seconds_minW ha, h0]
-      rw [hw]; exact ⟨le_top, rfl⟩
+      rw [hw]; rfl
 
 end EnfflashVerified

@@ -1,204 +1,88 @@
 /-
   §2.2 Metric first-order temporal logic (main.tex l.517–628, Figure 1).
+  Formulas, terms, `fv`, the abbreviations and `v, i ⊨_σ φ` are OneEF's (`../../trusted/Spec/Semantics.lean`). Here only what
+  the paper's rules add: intervals by their bounds, substitution `φ[c/x]`, valuations with a domain (Algorithm 2), and a
+  trace as what a formula is evaluated on.
 -/
 import Paper.Traces
-import trusted.Ef.Terms
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 variable {Voc : Vocabulary}
 
 /-! ## Intervals -/
 
-/-- `𝕀`: the non-empty intervals of `ℕ`. -/
-def Interval : Type := {I : Set ℕ // I.Nonempty ∧ I.OrdConnected}
-
-instance : Membership ℕ Interval := ⟨fun I n => n ∈ I.1⟩
-
-/-- `[a, b]` for `a ≤ b ∈ ℕ ∪ {∞}`. -/
-def Interval.icc (a : ℕ) (b : ℕ∞) (h : (a : ℕ∞) ≤ b) : Interval :=
-  ⟨{n | a ≤ n ∧ (n : ℕ∞) ≤ b}, ⟨a, le_rfl, h⟩, ⟨by
-    intro x hx y hy z hz
-    exact ⟨hx.1.trans hz.1, (Nat.cast_le.2 hz.2).trans hy.2⟩⟩⟩
-
-namespace Interval
+/-- `[a, b]` for `a ≤ b ∈ ℕ ∪ {∞}`, as the paper writes it. -/
+def _root_.Draft.Interval.icc (a : ℕ) (b : ℕ∞) (_ : (a : ℕ∞) ≤ b) : Interval := ⟨a, if b = ⊤ then none else some b.toNat⟩
 
 /-- `[0, ∞)`, omitted from subscripts (l.558). -/
-def univ : Interval := icc 0 ⊤ le_top
+def _root_.Draft.Interval.univ : Interval := ⟨0, none⟩
 
-end Interval
-
-/-! ## Valuations and terms -/
+/-! ## Valuations with a domain (Algorithm 2) and substitution -/
 
 /-- `v[x ↦ d]`. -/
-def Val.upd (v : Val Voc) (x : Voc.𝕍) (d : Voc.𝔻) : Val Voc := Function.update v x (some d)
+def _root_.Draft.Val.upd (v : Val Voc) (x : Voc.𝕍) (d : Voc.𝔻) : Val Voc := Function.update v x (some d)
 
 /-- The empty valuation `∅`. -/
-def Val.empty : Val Voc := fun _ => none
+def _root_.Draft.Val.empty : Val Voc := fun _ => none
+
+/-- `v` is defined on all of `X`. -/
+def _root_.Draft.Val.Covers (v : Val Voc) (X : Set Voc.𝕍) : Prop := ∀ x ∈ X, (v x).isSome
 
 mutual
-/-- `t[d/x]`. -/
-def Term.subst (d : Voc.𝔻) (x : Voc.𝕍) : Term Voc → Term Voc
-  | .var y => if y = x then .const d else .var y
-  | .const c => .const c
-  | .app f ts => .app f (Term.substList d x ts)
-def Term.substList (d : Voc.𝔻) (x : Voc.𝕍) : List (Term Voc) → List (Term Voc)
+/-- `t[c/x]`. -/
+def _root_.Draft.Term.subst (c : Voc.𝕂) (x : Voc.𝕍) : Term Voc → Term Voc
+  | .var y => if y = x then .const c else .var y
+  | .const c' => .const c'
+  | .app f ts => .app f (Draft.Term.substList c x ts)
+def _root_.Draft.Term.substList (c : Voc.𝕂) (x : Voc.𝕍) : List (Term Voc) → List (Term Voc)
   | [] => []
-  | t :: ts => Term.subst d x t :: Term.substList d x ts
+  | t :: ts => Draft.Term.subst c x t :: Draft.Term.substList c x ts
 end
+
+/-- The variables of a list of terms (as in OneEF's `fv` of `e(t̄)`). -/
+def _root_.Draft.Term.varsList (ts : List (Term Voc)) : Set Voc.𝕍 := {x | ∃ t ∈ ts, x ∈ t.vars Voc}
 
 /-! ## What a formula is evaluated on -/
 
-/-- What a formula is evaluated on: an infinite sequence of timestamps and databases, which may be
-    infinite, as those of `σ[e ↦ φ]` can be. `Trace.toStr` makes one from an infinite trace. (Figure 1
-    also covers finite traces, where `○φ` is false at the last time-point.) -/
-structure Str (Sig : Signature) where
-  τ : ℕ → ℕ
-  D : ℕ → DB Sig
+/-- An infinite trace as what a formula is evaluated on: its timestamps, and its events as pairs. -/
+def _root_.EnfflashVerified.EfNew.Trace.toStr (σ : Trace Voc.toSignature) : Str Voc :=
+  ⟨σ.τ, fun i => {p | ∃ ev ∈ σ.D i, p = (ev.e, ev.args)}⟩
 
-/-- An infinite trace as a `Str`. -/
-def Trace.toStr {Sig : Signature} (σ : Trace Sig) : Str Sig := ⟨σ.τ, σ.D⟩
-
-/-- `v` is defined on all of `X` (Figure 1 is given for valuations "whose
-    domain includes" the free variables). -/
-def Val.Covers (v : Val Voc) (X : Set Voc.𝕍) : Prop := ∀ x ∈ X, (v x).isSome
-
-/-- `σ[e ↦ φ]` (caption of Figure 1): extends each `D_j` with
-    `{e(⟦x̄⟧_{v'}) ∣ v', j ⊨_σ φ}`.  `sat` stands for `v', j ⊨_σ φ` and `fvφ` for
-    `fv(φ)`: as everywhere in Figure 1, `v'` ranges over the valuations whose
-    domain includes `fv(φ)`. -/
-def Str.extend (σ : Str Voc.toSignature) (e : Voc.ℰ) (xs : List Voc.𝕍) (fvφ : Set Voc.𝕍)
-    (sat : Val Voc → ℕ → Prop) : Str Voc.toSignature where
-  τ := σ.τ
-  D := fun j => σ.D j ∪
-    {ev | ev.e = e ∧ ∃ v' : Val Voc, v'.Covers fvφ ∧ xs.map v' = ev.args.map some ∧ sat v' j}
-
-/-! ## Formulas -/
-
-/-- MFOTL formulas (l.541):
-    `φ ::= ⊤ ∣ e(t̄) ∣ x = c ∣ ¬φ ∣ φ ∧ φ ∣ ∃x. φ ∣ ○_I φ ∣ ●_I φ ∣ ◇_I φ ∣ φ S_I φ
-         ∣ let e(x̄) = φ in φ ∣ ȳ ← ω(t̄; ḡ) φ`.
-
-    In `agg ys ω ss gs φ`, `ys` are the result variables, `ss` the aggregated
-    terms and `gs` the group-by variables; `eq x c` is the equality `x = c`. -/
-inductive Formula (Voc : Vocabulary) where
-  | top : Formula Voc
-  | pred : Voc.ℰ → List (Term Voc) → Formula Voc
-  | neg : Formula Voc → Formula Voc
-  | and : Formula Voc → Formula Voc → Formula Voc
-  | ex : Voc.𝕍 → Formula Voc → Formula Voc
-  | next : Interval → Formula Voc → Formula Voc
-  | prev : Interval → Formula Voc → Formula Voc
-  | eventually : Interval → Formula Voc → Formula Voc
-  | since : Interval → Formula Voc → Formula Voc → Formula Voc
-  | letin : Voc.ℰ → List Voc.𝕍 → Formula Voc → Formula Voc → Formula Voc
-  | agg : List Voc.𝕍 → Voc.Ω → List (Term Voc) → List Voc.𝕍 → Formula Voc → Formula Voc
-  | eq : Voc.𝕍 → Voc.𝔻 → Formula Voc
-
-namespace Formula
-
-/-- The formulas of the grammar of l.541. -/
-def IsMFOTL : Formula Voc → Prop
-  | top => True
-  | pred _ _ => True
-  | neg φ => φ.IsMFOTL
-  | and φ ψ => φ.IsMFOTL ∧ ψ.IsMFOTL
-  | ex _ φ => φ.IsMFOTL
-  | next _ φ => φ.IsMFOTL
-  | prev _ φ => φ.IsMFOTL
-  | eventually _ φ => φ.IsMFOTL
-  | since _ φ ψ => φ.IsMFOTL ∧ ψ.IsMFOTL
-  | letin _ _ φ ψ => φ.IsMFOTL ∧ ψ.IsMFOTL
-  | agg _ _ _ _ φ => φ.IsMFOTL
-  | eq _ _ => True
-
-/-! ### Abbreviations (l.546–558) -/
-
-/-- `⊥ ≔ ¬⊤` -/
-def bot : Formula Voc := neg top
-/-- `φ ∨ ψ ≔ ¬(¬φ ∧ ¬ψ)` -/
-def or (φ ψ : Formula Voc) : Formula Voc := neg (and (neg φ) (neg ψ))
-/-- `φ → ψ ≔ ¬φ ∨ ψ` -/
-def imp (φ ψ : Formula Voc) : Formula Voc := or (neg φ) ψ
-/-- `φ ↔ ψ ≔ (φ → ψ) ∧ (ψ → φ)` -/
-def iff (φ ψ : Formula Voc) : Formula Voc := and (imp φ ψ) (imp ψ φ)
-/-- `∀x. φ ≔ ¬(∃x. ¬φ)` -/
-def all (x : Voc.𝕍) (φ : Formula Voc) : Formula Voc := neg (ex x (neg φ))
-/-- `⧫_I φ ≔ ⊤ S_I φ` -/
-def once (I : Interval) (φ : Formula Voc) : Formula Voc := since I top φ
-/-- `□_I φ ≔ ¬◇_I ¬φ` -/
-def always (I : Interval) (φ : Formula Voc) : Formula Voc := neg (eventually I (neg φ))
-/-- `□ φ` (the `[0, ∞)` subscript omitted). -/
-def Always (φ : Formula Voc) : Formula Voc := always Interval.univ φ
-
-/-- `fv(φ)` (l.585).  Following the caption of Figure 1, the free variables of
-    `ȳ ← ω(s̄; ḡ) φ` are `ḡ ∪ ȳ`.  The free variables of `let e(x̄) = φ in ψ` are
-    those of `ψ`: by Figure 1, `φ` is evaluated under valuations `v'`
-    independent of `v` (NOTES.md, N3). -/
-def fv : Formula Voc → Set Voc.𝕍
-  | top => ∅
-  | pred _ ts => Term.varsList ts
-  | neg φ => fv φ
-  | and φ ψ => fv φ ∪ fv ψ
-  | ex x φ => fv φ \ {x}
-  | next _ φ => fv φ
-  | prev _ φ => fv φ
-  | eventually _ φ => fv φ
-  | since _ φ ψ => fv φ ∪ fv ψ
-  | letin _ _ _ ψ => fv ψ
-  | agg ys _ _ gs _ => {x | x ∈ gs} ∪ {x | x ∈ ys}
-  | eq x _ => {x}
-
-/-- `φ[d/x]`: substitute the constant `d` for the free variable `x` (l.559).
-    Undefined (`none`) on an aggregation with `x ∈ ḡ ∪ ȳ`: there `x` is free
-    but occurs only in variable positions, where a constant cannot be
-    substituted (NOTES.md, N2). -/
-def subst (d : Voc.𝔻) (x : Voc.𝕍) : Formula Voc → Option (Formula Voc)
-  | top => some top
-  | pred e ts => some (pred e (Term.substList d x ts))
-  | neg φ => neg <$> subst d x φ
-  | and φ ψ => and <$> subst d x φ <*> subst d x ψ
-  | ex y φ => if y = x then some (ex y φ) else ex y <$> subst d x φ
-  | next I φ => next I <$> subst d x φ
-  | prev I φ => prev I <$> subst d x φ
-  | eventually I φ => eventually I <$> subst d x φ
-  | since I φ ψ => since I <$> subst d x φ <*> subst d x ψ
-  | letin e xs φ ψ => letin e xs φ <$> subst d x ψ
-  | agg ys ω ss gs φ => if x ∈ ys ∨ x ∈ gs then none else some (agg ys ω ss gs φ)
-  | eq y c => if y = x then none else some (eq y c)
-
-end Formula
-
-/-! ## Semantics (Figure 1) -/
-
-/-- `v, i ⊨_σ φ` (Figure 1). -/
-def Formula.sat : Formula Voc → Str Voc.toSignature → Val Voc → ℕ → Prop
-  | .top, _, _, _ => True
-  -- `(e, ⟦t̄⟧_v) ∈ Dᵢ`
-  | .pred e ts, σ, v, i =>
-      ∃ ds, Term.evalList v ts = some ds ∧ ∃ ev ∈ σ.D i, ev.e = e ∧ ev.args = ds
-  | .neg φ, σ, v, i => ¬ φ.sat σ v i
-  | .and φ ψ, σ, v, i => φ.sat σ v i ∧ ψ.sat σ v i
-  | .ex x φ, σ, v, i => ∃ d, φ.sat σ (v.upd x d) i
-  | .next I φ, σ, v, i => φ.sat σ v (i + 1) ∧ σ.τ (i + 1) - σ.τ i ∈ I
-  | .prev I φ, σ, v, i => i > 0 ∧ φ.sat σ v (i - 1) ∧ σ.τ i - σ.τ (i - 1) ∈ I
-  | .eventually I φ, σ, v, i => ∃ j ≥ i, σ.τ j - σ.τ i ∈ I ∧ φ.sat σ v j
-  | .since I φ ψ, σ, v, i =>
-      ∃ j ≤ i, σ.τ i - σ.τ j ∈ I ∧ ψ.sat σ v j ∧ ∀ k, j < k → k ≤ i → φ.sat σ v k
-  | .letin e xs φ ψ, σ, v, i => ψ.sat (σ.extend e xs φ.fv (fun v' j => φ.sat σ v' j)) v i
-  -- `v(ȳ) ∈ ω̂⟅⟦s̄⟧_{v'} ∣ v' ∈ 𝒢⟆` and `𝒢` is finite and non-empty, where
-  -- `𝒢 = {v' ∣ dom(v') = fv(φ), v'(ḡ) = v(ḡ), v', i ⊨ φ}`.
-  | .agg ys ω ss gs φ, σ, v, i =>
-      let 𝒢 := {v' : Val Voc | (∀ x, (v' x).isSome ↔ x ∈ φ.fv) ∧
-                  gs.map v' = gs.map v ∧ φ.sat σ v' i}
-      𝒢.Nonempty ∧ ∃ h𝒢 : 𝒢.Finite, ∃ M : Multiset (Fin (Voc.ι' ω).1 → Voc.𝔻),
-        M.map some = h𝒢.toFinset.val.map (fun v' => (Term.evalList v' ss).bind (toVec _)) ∧
-        ∃ y, ((ys.map v).mapM id).bind (toVec _) = some y ∧ y ∈ Voc.ωhat ω M
-  -- `v, i ⊨ x = c` iff `v(x) = c`
-  | .eq x c, _, v, _ => v x = some c
-
-/-- `v, i ⊨_σ φ` for a trace `σ`.  Figure 1 defines it for infinite `σ` only. -/
-def Formula.satTr (φ : Formula Voc) (σ : Trace Voc.toSignature) (v : Val Voc) (i : ℕ) : Prop :=
-  σ.length = ⊤ ∧ φ.sat σ.toStr v i
+/-- `σ[e ↦ φ]` (caption of Figure 1), as in OneEF's `let`: each `D_j` also has `e(v'(x̄))` for every `v'` with
+    `v', j ⊨_σ φ` (`sat`). -/
+def _root_.Draft.Str.extend (σ : Str Voc) (e : Voc.ℰ) (xs : List Voc.𝕍) (sat : (Voc.𝕍 → Voc.𝔻) → ℕ → Prop) : Str Voc :=
+  ⟨σ.τ, fun j => σ.D j ∪ {ev | ∃ v', ev = (e, xs.map v') ∧ sat v' j}⟩
 
 end Paper
+
+namespace Draft.Formula
+open EnfflashVerified.EfNew (Trace)
+variable {Voc : Vocabulary}
+
+/-- `φ[c/x]`: substitute the constant `c` for the free variable `x` (l.559). Undefined (`none`) on an aggregation with
+    `x ∈ ḡ ∪ ȳ`, and on `x = c'` (as in the paper, where `=` has a variable on its left): there `x` occurs only in
+    variable positions. -/
+def subst (c : Voc.𝕂) (x : Voc.𝕍) : Formula Voc → Option (Formula Voc)
+  | top => some top
+  | pred e ts => some (pred e (Draft.Term.substList c x ts))
+  | neg φ => neg <$> subst c x φ
+  | and φ ψ => and <$> subst c x φ <*> subst c x ψ
+  | ex y φ => if y = x then some (ex y φ) else ex y <$> subst c x φ
+  | next I φ => next I <$> subst c x φ
+  | prev I φ => prev I <$> subst c x φ
+  | since I φ ψ => since I <$> subst c x φ <*> subst c x ψ
+  | «until» I φ ψ => «until» I <$> subst c x φ <*> subst c x ψ
+  | letin e xs φ ψ => letin e xs φ <$> subst c x ψ
+  | agg ys ω ss gs φ => if x ∈ ys ∨ x ∈ gs then none else some (agg ys ω ss gs φ)
+  | eq (.var y) c' => if y = x then none else some (eq (.var y) c')
+  | eq t c' => some (eq (Draft.Term.subst c x t) c')
+  | note h φ => note h <$> subst c x φ
+
+/-- `v, i ⊨_σ φ` for a trace `σ`. Figure 1 defines it for infinite `σ` only. -/
+def satTr (φ : Formula Voc) (σ : Trace Voc.toSignature) (v : Voc.𝕍 → Voc.𝔻) (i : ℕ) : Prop :=
+  σ.length = ⊤ ∧ φ.sat σ.toStr v i
+
+end Draft.Formula

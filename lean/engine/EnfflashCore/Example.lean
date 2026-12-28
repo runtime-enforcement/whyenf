@@ -36,15 +36,15 @@ def prog : engine.Program V where
 
 variable (S : Sem V)
 
-/-- The same in the syntax of the paper. -/
-def clause' (p : U32) : Paper.Clause S.voc :=
+/-- The same in the syntax of the semantics. -/
+def clause' (p : U32) : Draft.Clause S.voc.toNames :=
   .guarded ⟨⟨.pred p [.var 0#u32], []⟩, []⟩ (some .tt)
 
-def rule' : Paper.Item S.voc := .rule none .plus 1#u32 [.var 0#u32] none none (clause' S 2#u32)
+def rule' : Draft.Item S.voc.toNames := .rule none .plus 1#u32 [.var 0#u32] none none (clause' S 2#u32) .tt
 
-def prog' (ty : Paper.Ty) : Ext.XProgram S.voc where
+def prog' (ty : Draft.Ty) : Ext.XProgram S.voc where
   prog := ⟨[], none, [], [],
-    [.table none false 2#u32 [⟨0#u32, ty⟩] (some (0, 5)) (clause' S 0#u32) none, .sec .fixpoint, rule' S]⟩
+    [.table none false 2#u32 [⟨0#u32, ty⟩] (some (0, some 5)) (clause' S 0#u32) none, .sec .fixpoint, rule' S]⟩
   excuse := fun _ => 0
   applies := fun _ _ _ => False
   fixed := fun _ => ∅
@@ -56,13 +56,14 @@ def setup (cells : R → List V) (t : Table V R) : Setup R V where
   kinds := [.Rows t, .Rows t, .Rows t]
   ts := []
   ar := fun _ => 1
-  win := fun p => if p = 2#u32 then (0, 5) else (0, ⊤)
+  win := fun p => if p = 2#u32 then some (0, some 5) else none
 
 theorem clauseIs (p : U32) : ClauseIs S (clause p) (clause' S p) := by
   intro RI
   symm
-  exact clauseSem_guarded RI (clause p) _ (by
-    simp [clause, Paper.NList.toList, Atom.abs, Arg.abs])
+  exact clauseSem_guarded RI (clause p) ⟨⟨.pred p [.var 0#u32], []⟩, []⟩ (by
+    simp [clause, Draft.NList.toList, Atom.abs, Arg.abs])
+    ⟨fun _ _ h => h.elim, fun _ _ _ h => h.elim⟩
 
 theorem creads_clause (p q : U32) (h : q ∈ creads (clause (V := V) p)) : q = p := by
   rcases h with ⟨κ, hκ, args, ha⟩ | h
@@ -146,11 +147,11 @@ theorem good (cells : R → List V) (t : Table V R) : Good (setup S cells t) := 
     rw [← hq] at h
     rcases q with _ | _ | _ | q <;> simp [setup] at h
 
-theorem defs_eq (ty : Paper.Ty) : (prog' S ty).prog.defs =
-    [(2#u32, .table none false 2#u32 [⟨0#u32, ty⟩] (some (0, 5)) (clause' S 0#u32) none)] := rfl
+theorem defs_eq (ty : Draft.Ty) : defsOf (prog' S ty).prog =
+    [(2#u32, .table none false 2#u32 [⟨0#u32, ty⟩] (some (0, some 5)) (clause' S 0#u32) none)] := rfl
 
-theorem ordered (ty : Paper.Ty) (T : Paper.Tables S.voc) (τ : ℕ) :
-    Ordered ((prog' S ty).prog.defs.map fun d => itemDefn T τ d.1 d.2) := by
+theorem ordered (ty : Draft.Ty) (T : Draft.Tables S.voc) (τ : ℕ) :
+    Ordered ((defsOf (prog' S ty).prog).map fun d => itemDefn T τ d.1 d.2) := by
   rw [defs_eq]
   refine ⟨?_, by simp, trivial⟩
   rintro (h | ⟨c, hc, _⟩)
@@ -162,10 +163,10 @@ theorem ordered (ty : Paper.Ty) (T : Paper.Tables S.voc) (τ : ℕ) :
     · cases hf; exact h.elim
   · cases hc
 
-theorem programIs (cells : R → List V) (t : Table V R) (ty : Paper.Ty) :
+theorem programIs (cells : R → List V) (t : Table V R) (ty : Draft.Ty) :
     ProgramIs (setup S cells t) (prog' S ty) := by
-  have hitem : ItemIs S (0, 5) (.Table 2#u32 (vec [0#u32]) (clause 0#u32) none)
-      (.table none false 2#u32 [⟨0#u32, ty⟩] (some (0, 5)) (clause' S 0#u32) none) :=
+  have hitem : ItemIs S (some (0, some 5)) (.Table 2#u32 (vec [0#u32]) (clause 0#u32) none)
+      (.table none false 2#u32 [⟨0#u32, ty⟩] (some (0, some 5)) (clause' S 0#u32) none) :=
     ⟨rfl, by simp [ColsAre], clauseIs S _, rfl, trivial⟩
   refine ⟨⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_⟩, ?_, ?_⟩
   · intro x hx
@@ -195,7 +196,7 @@ theorem programIs (cells : R → List V) (t : Table V R) (ty : Paper.Ty) :
       have := List.mem_of_getElem? h
       simp [setup] at this
     · rfl
-  · show List.Forall₂ _ (vec [_]).val [(Paper.SecKind.fixpoint, [rule' S])]
+  · show List.Forall₂ _ (vec [_]).val [(Draft.SecKind.fixpoint, [rule' S])]
     rw [vec_val]
     refine .cons ⟨rfl, ?_⟩ .nil
     show List.Forall₂ _ (vec [rule]).val _

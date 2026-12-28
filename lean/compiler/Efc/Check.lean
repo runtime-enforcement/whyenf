@@ -98,7 +98,8 @@ def defOk (rels : List Rel) : Def → Bool
   | .table p cols a (some r) => width rels p == some cols.length && clauseOk a && clauseOk r
   | .lagged p cols _ _ c | .let_ p cols c => width rels p == some cols.length && clauseOk c
   | .agg p _ _ groups vars c =>
-    (match width rels p with | some w => groups.length ≤ w | none => false) && clauseOk c &&
+    -- a variable for each column (`Spec/Readback.lean`): variables are 32-bit numbers
+    (match width rels p with | some w => groups.length ≤ w && w ≤ 4294967296 | none => false) && clauseOk c &&
       bindsExactly vars c && decide vars.Nodup
 
 def defNums : Def → List Nat

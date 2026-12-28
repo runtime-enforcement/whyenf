@@ -55,11 +55,109 @@ def compileWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m (Exc
         let c ← Encode.checked sg o.l
         pure (o, c))
 
+/-- The program for one solution of the extraction, if it passes all checks. -/
+def stages (py : Option String) (fs : Bool) (sg : Sig) (f : Formula) (f0 : TyFormula) (t : Enf.TNFormula) :
+    Except String (Fragment.Out × Core.Compiled) :=
+  match verifiedBuild fs sg f f0 py t with
+  | .error e => .error e
+  | .ok o => match Encode.checked sg o.l with
+    | .error e => .error e
+    | .ok c => if c.names.contains "~tp" then .error "the program has a relation named ~tp" else .ok (o, c)
+
+/-- `compileWith`, and if the extraction's result is refused, the first solution that is not (`Enf.firstGood`). So
+    whether the policy is accepted does not depend on z3's answers. -/
+def compileAny {m : Type → Type} [Monad m] (extract : Enf.NFormula → m (Except String Enf.TNFormula))
+    (py : Option String) (fs : Bool) (sg : Sig) (f : Formula) : m (Except String (Fragment.Out × Core.Compiled)) :=
+  match verifiedFront fs sg f with
+  | .error e => pure (.error e)
+  | .ok (f0, nf) => do
+    match (← extract nf) >>= stages py fs sg f f0 with
+    | .ok r => pure (.ok r)
+    | .error e => pure (match Enf.firstGood (stages py fs sg f f0) sg nf with
+      | some r => .ok r
+      | none => .error e)
+
 /-- **The compiler can give `c` for the policy `f`**: with some result `t` of the extraction,
     which is not verified (`verifiedBuild` checks `t`). The tool runs `compileExportWith`
     (`trusted/Program/Compiler/Export.lean`). -/
 def Compiles (py : Option String) (fs : Bool) (sg : Sig) (f : Formula) (c : Core.Compiled) : Prop :=
   ∃ (t : Except String Enf.TNFormula) (o : Fragment.Out),
     compileWith (m := Id) (fun _ => t) py fs sg f = .ok (o, c)
+
+/-- A solution that passes `stages` is a result of `compileWith`. -/
+theorem compileWith_of {t : Enf.TNFormula} {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {f0 nf}
+    {r : Fragment.Out × Core.Compiled} (hv : verifiedFront fs sg f = .ok (f0, nf)) (h : stages py fs sg f f0 t = .ok r) :
+    compileWith (m := Id) (fun _ => .ok t) py fs sg f = .ok r := by
+  unfold stages at h
+  unfold compileWith
+  rw [hv]
+  dsimp only [bind, pure]
+  split at h
+  · cases h
+  rename_i o ho
+  split at h
+  · cases h
+  rename_i c hc
+  split at h
+  · cases h
+  cases h
+  rw [ho]
+  dsimp only [Except.bind]
+  rw [hc]
+  rfl
+
+/-- What `compileAny` gives, `compileWith` gives for some result of the extraction. -/
+theorem compileAny_ok {t : Except String Enf.TNFormula} {py : Option String} {fs : Bool} {sg : Sig} {f : Formula}
+    {r : Fragment.Out × Core.Compiled} (h : compileAny (m := Id) (fun _ => t) py fs sg f = .ok r) :
+    ∃ t', compileWith (m := Id) (fun _ => t') py fs sg f = .ok r := by
+  unfold compileAny at h
+  split at h
+  · cases h
+  rename_i f0 nf hv
+  dsimp only [bind, pure] at h
+  split at h
+  · rename_i r' hr
+    cases h
+    cases t with
+    | error e => cases hr
+    | ok t => exact ⟨.ok t, compileWith_of hv hr⟩
+  · split at h
+    · rename_i r' hg
+      cases h
+      unfold Enf.firstGood at hg
+      split at hg
+      · cases hg
+      obtain ⟨⟨cs, c, d⟩, -, hg⟩ := List.exists_of_findSome?_eq_some hg
+      dsimp only at hg
+      split at hg
+      · rename_i t' _ _
+        refine ⟨.ok t', compileWith_of hv ?_⟩
+        cases hb : stages py fs sg f f0 t' with
+        | error e => rw [hb] at hg; cases hg
+        | ok b => rw [hb] at hg; cases hg; rfl
+      · cases hg
+    · cases h
+
+/-- **If some solution passes all checks, `compileAny` gives a program**, whatever the extraction (and z3) says. -/
+theorem compileAny_of {ex : Enf.NFormula → Except String Enf.TNFormula} {py : Option String} {fs : Bool} {sg : Sig} {f : Formula}
+    {f0 nf sols cs c d t q r} (hv : verifiedFront fs sg f = .ok (f0, nf)) (hs : nf.sols = .possible sols) (hm : (cs, c, d) ∈ sols)
+    (ht : Enf.solution sg nf cs c d = .ok (some (t, q))) (hr : stages py fs sg f f0 t = .ok r) :
+    ∃ r', compileAny (m := Id) ex py fs sg f = .ok r' := by
+  unfold compileAny
+  rw [hv]
+  dsimp only [bind, pure]
+  split
+  · exact ⟨_, rfl⟩
+  · split
+    · exact ⟨_, rfl⟩
+    · rename_i hn
+      unfold Enf.firstGood at hn
+      rw [hs] at hn
+      have := List.findSome?_eq_none_iff.1 hn _ hm
+      dsimp only at this
+      rw [ht] at this
+      dsimp only at this
+      rw [hr] at this
+      cases this
 
 end Efc

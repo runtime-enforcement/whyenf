@@ -11,7 +11,7 @@
 import Proof.Logic.Subst
 
 namespace EnfflashVerified.Logic
-open Paper
+open Draft (Vocabulary Term Formula Str Interval Sign)
 
 variable {Voc : Vocabulary}
 
@@ -21,22 +21,22 @@ inductive Mode | C | S
 def Mode.flip : Mode → Mode | .C => .S | .S => .C
 
 /-- The event `e(ts)` is (`+`) or is not (`−`) at the time-point `j`. -/
-def Signed (α : Sign) (e : Voc.ℰ) (ts : List (Term Voc)) (S : Str Voc.toSignature) (w : Val Voc)
+def Signed (α : Sign) (e : Voc.ℰ) (ts : List (Term Voc.toNames)) (S : Str Voc) (w : Voc.𝕍 → Voc.𝔻)
     (j : ℕ) : Prop :=
   match α with
-  | .plus => (UFormula.pred e ts).sat S w j
-  | .minus => ¬ (UFormula.pred e ts).sat S w j
+  | .plus => (Formula.pred e ts).sat S w j
+  | .minus => ¬ (Formula.pred e ts).sat S w j
 
 inductive LEff (Voc : Vocabulary) where
-  | now (α : Sign) (e : Voc.ℰ) (ts : List (Term Voc))
-  | ev (α : Sign) (b : ℕ) (e : Voc.ℰ) (ts : List (Term Voc)) (ξ : UFormula Voc)
-  | nexts (α : Sign) (n : ℕ) (e : Voc.ℰ) (ts : List (Term Voc)) (ξ : UFormula Voc)
+  | now (α : Sign) (e : Voc.ℰ) (ts : List (Term Voc.toNames))
+  | ev (α : Sign) (b : ℕ) (e : Voc.ℰ) (ts : List (Term Voc.toNames)) (ξ : UFormula Voc)
+  | nexts (α : Sign) (n : ℕ) (e : Voc.ℰ) (ts : List (Term Voc.toNames)) (ξ : UFormula Voc)
 
-def LEff.args : LEff Voc → List (Term Voc)
+def LEff.args : LEff Voc → List (Term Voc.toNames)
   | .now _ _ ts | .ev _ _ _ ts _ | .nexts _ _ _ ts _ => ts
 
 /-- The effect holds for `w` at `i`. -/
-def LEff.Holds (S : Str Voc.toSignature) (dl : ℕ → ℕ) (w : Val Voc) (i : ℕ) : LEff Voc → Prop
+def LEff.Holds (S : Str Voc) (dl : ℕ → ℕ) (w : Voc.𝕍 → Voc.𝔻) (i : ℕ) : LEff Voc → Prop
   | .now α e ts => Signed α e ts S w i
   | .ev α b e ts ξ => ξ.sat S w i ∨
       (i ≤ dl (S.τ i + b) ∧ S.τ (dl (S.τ i + b)) = S.τ i + b ∧ Signed α e ts S w (dl (S.τ i + b)))
@@ -49,13 +49,13 @@ structure LClause (Voc : Vocabulary) where
 def LClause.vars (c : LClause Voc) : Set Voc.𝕍 := c.trig.fv ∪ Term.varsList c.eff.args
 
 /-- `Θ` depends only on the variables `G`. -/
-def DepOn (Θ : Val Voc → Prop) (G : Set Voc.𝕍) : Prop :=
-  ∀ w w' : Val Voc, (∀ y ∈ G, w y = w' y) → (Θ w ↔ Θ w')
+def DepOn (Θ : (Voc.𝕍 → Voc.𝔻) → Prop) (G : Set Voc.𝕍) : Prop :=
+  ∀ w w' : Voc.𝕍 → Voc.𝔻, (∀ y ∈ G, w y = w' y) → (Θ w ↔ Θ w')
 
 /-- The clause `c` is satisfied at `i` under the side condition `Θ`. -/
-def SatRel (S : Str Voc.toSignature) (dl : ℕ → ℕ) (Θ : Val Voc → Prop) (c : LClause Voc) (i : ℕ) :
+def SatRel (S : Str Voc) (dl : ℕ → ℕ) (Θ : (Voc.𝕍 → Voc.𝔻) → Prop) (c : LClause Voc) (i : ℕ) :
     Prop :=
-  ∀ w : Val Voc, w.Covers c.vars → Θ w → c.trig.sat S w i → c.eff.Holds S dl w i
+  ∀ w : Voc.𝕍 → Voc.𝔻, Θ w → c.trig.sat S w i → c.eff.Holds S dl w i
 
 /-- No variable is bound twice, or bound where it is free in an enclosing formula, or in `G`. -/
 def Clean : UFormula Voc → Set Voc.𝕍 → Prop
@@ -66,6 +66,7 @@ def Clean : UFormula Voc → Set Voc.𝕍 → Prop
   | .prev _ φ, G => Clean φ (G ∪ φ.fv)
   | .since _ φ ψ, G => Clean φ (G ∪ φ.fv ∪ ψ.fv) ∧ Clean ψ (G ∪ φ.fv ∪ ψ.fv)
   | .«until» _ φ ψ, G => Clean φ (G ∪ φ.fv ∪ ψ.fv) ∧ Clean ψ (G ∪ φ.fv ∪ ψ.fv)
+  | .note _ φ, G => Clean φ G
   | _, _ => True
 
 theorem Clean.mono : ∀ (φ : UFormula Voc) {G G' : Set Voc.𝕍}, Clean φ G → G' ⊆ G → Clean φ G'
@@ -74,6 +75,7 @@ theorem Clean.mono : ∀ (φ : UFormula Voc) {G G' : Set Voc.𝕍}, Clean φ G �
   | .eq _ _, _, _, _, _ => trivial
   | .letin _ _ _ _, _, _, _, _ => trivial
   | .agg _ _ _ _ _, _, _, _, _ => trivial
+  | .note _ φ, _, _, h, hs => Clean.mono φ h hs
   | .neg φ, _, _, h, hs => Clean.mono φ h (Set.union_subset_union_left _ hs)
   | .next _ φ, _, _, h, hs => Clean.mono φ h (Set.union_subset_union_left _ hs)
   | .prev _ φ, _, _, h, hs => Clean.mono φ h (Set.union_subset_union_left _ hs)
@@ -90,22 +92,7 @@ theorem Clean.mono : ∀ (φ : UFormula Voc) {G G' : Set Voc.𝕍}, Clean φ G �
     ⟨Clean.mono φ h1 (Set.union_subset_union_left _ (Set.union_subset_union_left _ hs)),
       Clean.mono ψ h2 (Set.union_subset_union_left _ (Set.union_subset_union_left _ hs))⟩
 
-theorem covers_mono {v : Val Voc} {X Y : Set Voc.𝕍} (h : v.Covers X) (hY : Y ⊆ X) : v.Covers Y :=
-  fun x hx => h x (hY hx)
-
-/-- `v`, with `d₀` where it is undefined. -/
-def extV (v : Val Voc) (d₀ : Voc.𝔻) : Val Voc := fun y => (v y).or (some d₀)
-
-theorem extV_covers (v : Val Voc) (d₀ : Voc.𝔻) (X : Set Voc.𝕍) : (extV v d₀).Covers X := by
-  intro x _; cases h : v x <;> simp [extV, h]
-
-theorem extV_agree {v : Val Voc} (d₀ : Voc.𝔻) {X : Set Voc.𝕍} (h : v.Covers X) :
-    ∀ y ∈ X, extV v d₀ y = v y := by
-  intro y hy
-  obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (h y hy)
-  simp [extV, ha]
-
-theorem depOn_agree {Θ : Val Voc → Prop} {G : Set Voc.𝕍} (hdep : DepOn Θ G) (v : Val Voc)
+theorem depOn_agree {Θ : (Voc.𝕍 → Voc.𝔻) → Prop} {G : Set Voc.𝕍} (hdep : DepOn Θ G) (v : Voc.𝕍 → Voc.𝔻)
     (F : Set Voc.𝕍) : DepOn (fun w => Θ w ∧ ∀ y ∈ F, w y = v y) (G ∪ F) := by
   intro w w' hw
   have h1 := hdep w w' fun y hy => hw y (.inl hy)
@@ -113,17 +100,10 @@ theorem depOn_agree {Θ : Val Voc → Prop} {G : Set Voc.𝕍} (hdep : DepOn Θ 
   · rintro ⟨a, b⟩; exact ⟨h1.1 a, fun y hy => (hw y (.inr hy)).symm.trans (b y hy)⟩
   · rintro ⟨a, b⟩; exact ⟨h1.2 a, fun y hy => (hw y (.inr hy)).trans (b y hy)⟩
 
-theorem depOn_upd {Θ : Val Voc → Prop} {G : Set Voc.𝕍} (hdep : DepOn Θ G) {x : Voc.𝕍} (hx : x ∉ G)
-    (v : Val Voc) (d : Voc.𝔻) (h : Θ v) : Θ (v.upd x d) := by
+theorem depOn_upd {Θ : (Voc.𝕍 → Voc.𝔻) → Prop} {G : Set Voc.𝕍} (hdep : DepOn Θ G) {x : Voc.𝕍} (hx : x ∉ G)
+    (v : Voc.𝕍 → Voc.𝔻) (d : Voc.𝔻) (h : Θ v) : Θ (Function.update v x d) := by
   refine (hdep _ _ fun y hy => ?_).1 h
-  rw [Val.upd_ne _ _ (by rintro rfl; exact hx hy)]
-
-theorem covers_upd {v : Val Voc} {X : Set Voc.𝕍} (x : Voc.𝕍) (d : Voc.𝔻) (h : v.Covers (X \ {x})) :
-    (v.upd x d).Covers X := by
-  intro y hy
-  by_cases hyx : y = x
-  · subst hyx; simp [Val.upd]
-  · rw [Val.upd_ne _ _ hyx]; exact h y ⟨hy, hyx⟩
+  rw [Function.update_of_ne (by rintro rfl; exact hx hy)]
 
 /-! ## Alternatives -/
 
@@ -155,14 +135,14 @@ theorem fv_nextsL (φ : UFormula Voc) : ∀ Is, (nextsL Is φ).fv = φ.fv
   | [] => rfl
   | _ :: Is => fv_nextsL φ Is
 
-theorem sat_nextsL_imp (S : Str Voc.toSignature) (φ : UFormula Voc) (v : Val Voc) :
+theorem sat_nextsL_imp (S : Str Voc) (φ : UFormula Voc) (v : Voc.𝕍 → Voc.𝔻) :
     ∀ Is i, (nextsL Is φ).sat S v i → φ.sat S v (i + Is.length)
   | [], i, h => h
   | _ :: Is, i, h => by
     have := sat_nextsL_imp S φ v Is (i + 1) h.1
     simpa [Nat.add_assoc, Nat.add_comm 1] using this
 
-theorem sat_nextsL_full (S : Str Voc.toSignature) (φ : UFormula Voc) (v : Val Voc) :
+theorem sat_nextsL_full (S : Str Voc) (φ : UFormula Voc) (v : Voc.𝕍 → Voc.𝔻) :
     ∀ Is, (∀ I ∈ Is, ∀ k : ℕ, k ∈ I) → ∀ i, φ.sat S v (i + Is.length) → (nextsL Is φ).sat S v i
   | [], _, i, h => h
   | I :: Is, hU, i, h =>
@@ -175,27 +155,27 @@ theorem clean_nextsL (φ : UFormula Voc) : ∀ (Is : List Interval) (G : Set Voc
   | [_], _, _, h => by simpa [nextsL, Clean] using h
   | _ :: J :: Is, G, _, h => by
     have := clean_nextsL φ (J :: Is) (G ∪ φ.fv) (by simp) (by
-      simp only [nextsL, Clean, fv_nextsL, UFormula.fv] at h ⊢; exact h)
+      simp only [nextsL, Clean, fv_nextsL, Formula.fv] at h ⊢; exact h)
     exact this.mono φ (by intro y hy; rcases hy with hy | hy <;> simp_all)
 
 /-! ## Substitution in clauses -/
 
-def LEff.subst (x : Voc.𝕍) (d : Voc.𝔻) : LEff Voc → Option (LEff Voc)
+def LEff.subst (x : Voc.𝕍) (d : Voc.𝕂) : LEff Voc → Option (LEff Voc)
   | .now α e ts => some (.now α e (Term.substList d x ts))
   | .ev α b e ts ξ => (ξ.substC x d).map (.ev α b e (Term.substList d x ts))
   | .nexts α n e ts ξ => (ξ.substC x d).map (.nexts α n e (Term.substList d x ts))
 
-def LClause.subst (x : Voc.𝕍) (d : Voc.𝔻) (c : LClause Voc) : Option (LClause Voc) := do
+def LClause.subst (x : Voc.𝕍) (d : Voc.𝕂) (c : LClause Voc) : Option (LClause Voc) := do
   pure ⟨← c.trig.substC x d, ← c.eff.subst x d⟩
 
-theorem signed_subst (α : Sign) (e : Voc.ℰ) (ts : List (Term Voc)) (x : Voc.𝕍) (d : Voc.𝔻)
-    (S : Str Voc.toSignature) (w : Val Voc) (j : ℕ) :
-    Signed α e (Term.substList d x ts) S w j ↔ Signed α e ts S (w.upd x d) j := by
-  cases α <;> simp only [Signed, UFormula.sat, Term.evalList_subst]
+theorem signed_subst (α : Sign) (e : Voc.ℰ) (ts : List (Term Voc.toNames)) (x : Voc.𝕍) (d : Voc.𝕂)
+    (S : Str Voc) (w : Voc.𝕍 → Voc.𝔻) (j : ℕ) :
+    Signed α e (Term.substList d x ts) S w j ↔ Signed α e ts S (Function.update w x (Voc.val d)) j := by
+  cases α <;> simp only [Signed, Formula.sat, Term.map_eval_subst]
 
-theorem LEff.subst_spec {x : Voc.𝕍} {d : Voc.𝔻} {ε ε' : LEff Voc} (h : ε.subst x d = some ε') :
+theorem LEff.subst_spec {x : Voc.𝕍} {d : Voc.𝕂} {ε ε' : LEff Voc} (h : ε.subst x d = some ε') :
     Term.varsList ε'.args ⊆ Term.varsList ε.args ∧
-      ∀ S dl w i, ε'.Holds S dl w i ↔ ε.Holds S dl (w.upd x d) i := by
+      ∀ S dl w i, ε'.Holds S dl w i ↔ ε.Holds S dl (Function.update w x (Voc.val d)) i := by
   cases ε with
   | now α e ts =>
     cases h
@@ -213,9 +193,9 @@ theorem LEff.subst_spec {x : Voc.𝕍} {d : Voc.𝔻} {ε ε' : LEff Voc} (h : �
     refine ⟨by simp [LEff.args, Term.varsList_subst], fun S dl w i => ?_⟩
     simp only [LEff.Holds, hs, signed_subst]
 
-theorem LClause.subst_spec {x : Voc.𝕍} {d : Voc.𝔻} {c c' : LClause Voc} (h : c.subst x d = some c') :
-    c'.vars ⊆ c.vars ∧ (∀ S w i, c'.trig.sat S w i ↔ c.trig.sat S (w.upd x d) i) ∧
-      ∀ S dl w i, c'.eff.Holds S dl w i ↔ c.eff.Holds S dl (w.upd x d) i := by
+theorem LClause.subst_spec {x : Voc.𝕍} {d : Voc.𝕂} {c c' : LClause Voc} (h : c.subst x d = some c') :
+    c'.vars ⊆ c.vars ∧ (∀ S w i, c'.trig.sat S w i ↔ c.trig.sat S (Function.update w x (Voc.val d)) i) ∧
+      ∀ S dl w i, c'.eff.Holds S dl w i ↔ c.eff.Holds S dl (Function.update w x (Voc.val d)) i := by
   simp only [LClause.subst, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
     Option.some.injEq] at h
   obtain ⟨t, ht, e, he, rfl⟩ := h
@@ -226,7 +206,7 @@ theorem LClause.subst_spec {x : Voc.𝕍} {d : Voc.𝔻} {c c' : LClause Voc} (h
   exact Set.union_subset_union Set.sdiff_subset ha
 
 /-- The clauses with `d` for `x`. -/
-def substSet (x : Voc.𝕍) (d : Voc.𝔻) (𝒞 : CSet Voc) : CSet Voc :=
+def substSet (x : Voc.𝕍) (d : Voc.𝕂) (𝒞 : CSet Voc) : CSet Voc :=
   {C' | ∃ C ∈ 𝒞, C' = (fun c => (c.subst x d).getD c) '' C}
 
 end EnfflashVerified.Logic

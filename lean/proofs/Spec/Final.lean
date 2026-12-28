@@ -11,12 +11,13 @@
   (`CauSup`), and inputs with events of the signature only (`AdmOk`).
 -/
 import Spec.Env
-import Spec.Enforce
+import Proof.ExtEnforcer
 import Proof.EnfLimit
 import Efc.Fragment
 
 namespace EnfflashVerified
-open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
+open EfNew (Trace runA)
+open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
 variable {V : Type} [Vals V]
 
@@ -31,9 +32,10 @@ structure EngineOf {R : Type} (table : ℕ → table.Table V R) (l : Core.Loaded
 structure Interp (V : Type) where
   /-- The function named `f` in the signature, applied to a list of arguments. -/
   fn : String → List V → V
-  /-- The aggregation operator `op` (a builtin aggregation or a Python function): from the
-      multiset of the argument rows, the set of the result rows. -/
-  agg : Core.Operator → Multiset (List V) → Finset (List V)
+  /-- The aggregation operator `op` (a builtin aggregation or a Python function), used with `n` arguments and `m` results:
+      from the multiset of the argument rows, the set of the result rows. Only rows of `m` values count, as for
+      `Meaning.agg` (`Tool.lean`). -/
+  agg : Core.Operator → (n m : ℕ) → Multiset (List V) → Finset (List V)
   /-- The comparisons. -/
   cmp : EF.Cmp → V → V → Prop
 
@@ -42,11 +44,12 @@ def opArity (l : Core.Loaded) : Option Core.Operator → ℕ × ℕ
   | some op => Efc.Arity.opOf l op
   | none => (0, 0)
 
-/-- `I.agg op` on rows of the arities of `opArity`. -/
-noncomputable def opMeaning (l : Core.Loaded) (I : Interp V) :
-    (x : Option Core.Operator) → Multiset (Fin (opArity l x).1 → V) → Finset (Fin (opArity l x).2 → V)
-  | some op, M => by classical exact (I.agg op (M.map List.ofFn)).image fun r i => r.getD i.val (Vals.of (.int 0))
-  | none, _ => ∅
+/-- `I.agg op`, for the numbers of arguments and results of `opArity`: the rows of `m` values. -/
+def opMeaning (l : Core.Loaded) (I : Interp V) (x : Option Core.Operator) (m : ℕ) (M : Multiset (List V)) :
+    Finset (List V) :=
+  match x with
+  | some op => (I.agg op (opArity l x).1 m M).filter (·.length = m)
+  | none => ∅
 
 /-- **The semantics of the program's numbers** from `I`: each event, function and operator number
     gets the arity the compiler gives it (`Efc.Arity`, checked to be one per number by
@@ -55,7 +58,8 @@ noncomputable def opMeaning (l : Core.Loaded) (I : Interp V) :
 noncomputable def semOf (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (I : Interp V) : Sem V where
   ι p := Efc.Arity.of sg f0 o.sf o.l o.pg o.tnf' o.lf p.val
   ιF f := Efc.Arity.fnOf sg f0 o.sf o.l f.val
-  fhat f a := I.fn (Efc.Arity.fnName sg o.sf f.val) (List.ofFn a)
+  ne := ⟨Vals.of (.int 0)⟩
+  fhat f a := I.fn (Efc.Arity.fnName sg o.sf f.val) a
   ι' k := opArity o.l o.l.operators[k.val]?
   ωhat k := opMeaning o.l I o.l.operators[k.val]?
   test f := {ds | ∃ op, o.l.tests[f.val]? = some op ∧ ∃ x y, ds = [x, y] ∧ I.cmp op x y}
@@ -84,7 +88,7 @@ def SigEvent (sg : Sig) (o : Fragment.Out) (p : U32) : Prop :=
 def Internal (o : Fragment.Out) (p : U32) : Prop :=
   ∃ n, o.l.names[p.val]? = some n ∧ Efc.Arity.isInternal n = true
 
-structure AdmOk (S : Sem V) (sg : Sig) (o : Fragment.Out) (Adm : Paper.Trace S.voc.toSignature → Prop) : Prop where
+structure AdmOk (S : Sem V) (sg : Sig) (o : Fragment.Out) (Adm : Trace S.voc.toSignature → Prop) : Prop where
   sig : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, SigEvent sg o ev.e
 
 /-- **What the numbering `N` of the formula's names means**: distinct events of `f0` have
@@ -99,7 +103,7 @@ structure NamesOk (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (I : Interp V) 
   evNum : ∀ e ∈ fNames f0, ∀ p : ℕ, o.l.names[p]? = some (EF.san e) → (N.ev e).val = p
   var : ∀ x ∈ F.allVars f0, ∀ y ∈ F.allVars f0, N.var x.1 = N.var y.1 → x.1 = y.1
   fn : ∀ f, Use.fn f ∈ F.uses f0 → ∃ fn, sg.find? f = some (.func fn) ∧
-    (semOf sg f0 o I).ιF (N.fn f) = fn.arity ∧ ∀ a, (semOf sg f0 o I).fhat (N.fn f) a = I.fn f (List.ofFn a)
+    (semOf sg f0 o I).ιF (N.fn f) = fn.arity ∧ ∀ a, (semOf sg f0 o I).fhat (N.fn f) a = I.fn f a
   agg : ∀ op, Use.agg op ∈ F.uses f0 →
     o.l.operators[(N.agg op).val]? = some (.builtin (EF.aggOpOf op)) ∧ (semOf sg f0 o I).ι' (N.agg op) = (1, 1)
   top : ∀ op n m, Use.top op n m ∈ F.uses f0 →
@@ -110,10 +114,10 @@ structure NamesOk (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (I : Interp V) 
 
 /-- **What the end theorem asks of the numbers `tpv` of the time-points**: on each run on an input of `Adm`, `≥` (`ge`)
     orders the numbers of time-points with the same time. -/
-def TpOrd {Voc : Vocabulary} (X : EnfflashCore.Ext.XProgram Voc) (Cau Sup : Set Voc.ℰ) (tpv : Ext.Place → V) (ge : V → V → Prop)
-    (Adm : Paper.Trace Voc.toSignature → Prop) : Prop :=
-  ∀ {ρ : Paper.Trace Voc.toSignature} (hρ : ρ.length = ⊤), Adm ρ →
-    ∀ (hall : ∀ k, ∃ st σ, (enforcer X Cau Sup).run ρ k = some (some st, σ)) a b,
+def TpOrd {Voc : Draft.Vocabulary} (X : EnfflashCore.Ext.XProgram Voc) (Cau Sup : Set Voc.ℰ) (tpv : Ext.Place → V) (ge : V → V → Prop)
+    (Adm : Trace Voc.toSignature → Prop) : Prop :=
+  ∀ {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤), Adm ρ →
+    ∀ (hall : ∀ k, ∃ st σ, runA (enforcer X Cau Sup) ρ k = some (some st, σ)) a b,
     Trace.τI X Cau Sup hρ hall a = Trace.τI X Cau Sup hρ hall b →
       ge (tpv (Trace.plI X Cau Sup hρ hall a)) (tpv (Trace.plI X Cau Sup hρ hall b)) → b ≤ a
 
@@ -129,9 +133,9 @@ def EndToEnd : Prop :=
   ∀ {R : Type} (table : ℕ → table.Table V R) (prog : engine.Program V)
     (kinds : List (eval.Relation V R)) (ws : List (U32 × U64 × Option U64)) (tpv : Ext.Place → V),
     EngineOf table o.l prog kinds ws →
-  ∀ (Cau Sup : Set U32) (Adm : Paper.Trace S.voc.toSignature → Prop),
+  ∀ (Cau Sup : Set U32) (Adm : Trace S.voc.toSignature → Prop),
     InterpOk sg I → AdmOk S sg o Adm → TpOrd (readback S o.l prog kinds ws tpv) Cau Sup tpv (I.cmp .ge) Adm → CauSup o.l Cau Sup → (∀ p ∈ Cau, SigEvent sg o p ∨ Internal o p) →
     ConstsOk V →
-    SoundEnforcer (readback S o.l prog kinds ws tpv) Cau Sup Adm φ
+    SoundExt (readback S o.l prog kinds ws tpv) Cau Sup Adm φ
 
 end EnfflashVerified

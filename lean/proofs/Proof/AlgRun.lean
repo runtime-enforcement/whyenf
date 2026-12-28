@@ -3,14 +3,18 @@
   `ret_rows`). `mu1` is the first half of an iteration, `mid` the state after it, and the inner loop goes over any part of
   its range (`proLoop_append`).
 -/
-import Spec.Enforce
+import Proof.ExtEnforcer
+import Proof.FinEvents
 import Spec.Final
 import Spec.Lift
 import Spec.Engine
 import Paper.Proof.Enforcer
 
 namespace EnfflashVerified
-open Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core enfflash_core.engine EnfflashCore
+open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Draft.Enforcer (flen flen_of_fin snoc?_spec)
+open Aeneas Aeneas.Std enfflash_core enfflash_core.engine EnfflashCore
 
 variable {V : Type} [Vals V]
 
@@ -53,7 +57,7 @@ section
 variable {Sig : Signature} {Cau Sup : Set Sig.ℰ} (E : Enforcer Sig Cau Sup)
 
 theorem proLoop_append (xs ys : List ℕ) (st : E.𝒮 × Trace Sig) :
-    E.proLoop (xs ++ ys) st = (E.proLoop xs st).bind (E.proLoop ys) := by
+    proLoop E (xs ++ ys) st = (proLoop E xs st).bind (proLoop E ys) := by
   induction xs generalizing st with
   | nil => rfl
   | cons t xs ih =>
@@ -96,26 +100,26 @@ theorem snoc_seq {Sig : Signature} {σ σ' : Trace Sig} {L} (hL : σ.seq = .fin 
     · subst hj'; simp only [Seq.get?] at hg; rw [hg]; simp
     · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by simp; omega)]
 
-theorem raw_toDB {Voc : Vocabulary} {C : Set (REv Voc)} {E : Set Voc.ℰ} (h : REv.InDB C E) :
-    Paper.Event.raw '' REv.toDB C = C := by
+theorem raw_toDB {Voc : Vocabulary} {C : Set (REv Voc)} {E : Set Voc.ℰ} (h : InDB ∅ E C) :
+    raw '' toDB C = C := by
   ext x
   constructor
   · rintro ⟨ev, hev, rfl⟩; exact hev
   · intro hx
-    exact ⟨⟨x.1, x.2, (h x hx).2⟩, hx, rfl⟩
+    exact ⟨⟨x.1, x.2, (h x hx (Set.notMem_empty _)).2⟩, hx, rfl⟩
 
 section
 variable {R : Type} {G : Setup R V} {X : Ext.XProgram G.S.voc} (Cau Sup : Set U32)
 
 theorem proLoop_none : ∀ (ts : List ℕ) (σ : Trace G.S.voc.toSignature) st,
-    (enforcer X Cau Sup).proLoop ts (none, σ) = some st → st.1 = none
+    proLoop (enforcer X Cau Sup) ts (none, σ) = some st → st.1 = none
   | [], σ, st, h => by cases h; rfl
   | t :: ts, σ, st, h => by
     simp only [proLoop] at h
     exact proLoop_none ts σ st h
 
 theorem goodS_none {ts : List ℕ} {σ : Trace G.S.voc.toSignature} :
-    ¬ GoodS ((enforcer X Cau Sup).proLoop ts (none, σ)) := by
+    ¬ GoodS (proLoop (enforcer X Cau Sup) ts (none, σ)) := by
   rintro ⟨st, h, hs⟩
   rw [proLoop_none (X := X) (Cau := Cau) (Sup := Sup) ts σ st h] at hs; cases hs
 
@@ -128,27 +132,27 @@ variable {Sig : Signature} {Cau Sup : Set Sig.ℰ} (E : Enforcer Sig Cau Sup)
 
 /-- The first half of an iteration of Algorithm 1: `μ`, and the time-point it outputs. -/
 noncomputable def mu1 (τ : ℕ) (D : DB Sig) : E.𝒮 × Trace Sig → Option (E.𝒮 × Trace Sig)
-  | (s, σ) => match E.μ s σ τ D with
+  | (s, σ) => match E.μ s σ.len τ D with
     | (s', C, S) => (σ.snoc? τ ((D \ S.1) ∪ C.1)).map fun σ' => (s', σ')
 
 theorem iter_eq (ρ : Trace Sig) (i : ℕ) (st : E.𝒮 × Trace Sig) :
-    E.iter ρ i st = (mu1 E (ρ.τ i) (ρ.D i) st).bind (E.proLoop (proRange ρ i)) := by
+    iter E ρ i st = (mu1 E (ρ.τ i) (ρ.D i) st).bind (proLoop E (proRange ρ i)) := by
   obtain ⟨s, σ⟩ := st
   simp only [iter, mu1]
   cases σ.snoc? (ρ.τ i) _ <;> rfl
 
 /-- Algorithm 1 after `j` iterations and the `μ` step of the next one. -/
 noncomputable def mid (ρ : Trace Sig) (j : ℕ) : Option (E.𝒮 × Trace Sig) :=
-  (E.run ρ j).bind (mu1 E (ρ.τ j) (ρ.D j))
+  (runA E ρ j).bind (mu1 E (ρ.τ j) (ρ.D j))
 
-theorem run_succ_eq (ρ : Trace Sig) (j : ℕ) : E.run ρ (j + 1) = (mid E ρ j).bind (E.proLoop (proRange ρ j)) := by
-  show (E.run ρ j).bind (E.iter ρ j) = _
+theorem run_succ_eq (ρ : Trace Sig) (j : ℕ) : runA E ρ (j + 1) = (mid E ρ j).bind (proLoop E (proRange ρ j)) := by
+  show (runA E ρ j).bind (iter E ρ j) = _
   unfold mid
   rw [Option.bind_assoc]
   congr 1; funext st; exact iter_eq E ρ j st
 
 theorem bind_proLoop_append (o : Option (E.𝒮 × Trace Sig)) (xs ys : List ℕ) :
-    o.bind (E.proLoop (xs ++ ys)) = (o.bind (E.proLoop xs)).bind (E.proLoop ys) := by
+    o.bind (proLoop E (xs ++ ys)) = (o.bind (proLoop E xs)).bind (proLoop E ys) := by
   cases o with
   | none => rfl
   | some st => exact proLoop_append (E := E) xs ys st

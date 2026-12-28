@@ -9,7 +9,8 @@ import Proof.Compiler.OccTr
 import Proof.Front.CleanLets
 
 namespace EnfflashVerified.Front
-open Paper Efc Logic Classical
+open Draft (Vocabulary Term Formula Str Interval)
+open Efc Logic Classical
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names String V}
 
@@ -47,7 +48,7 @@ theorem occ_main {lf : LFormula TVar} {tnf : Enf.TNFormula}
 
 /-- **`ChainOk` for the lets**, given that each means what its polarities ask. -/
 theorem chain_of {E : Set String} (hev : EvInj N E)
-    {pols : List (String × Bool)} (hPE : ∀ p ∈ pols, p.1 ∈ E) (S' : Str S.voc.toSignature) :
+    {pols : List (String × Bool)} (hPE : ∀ p ∈ pols, p.1 ∈ E) (S' : Str S.voc) :
     ∀ {lets : List (LetDef TVar)} {L : List (LetB S.voc)}, (∀ d ∈ lets, d.name ∈ E) → letsB (liftN N) lets = some L →
     EF.occsScoped lets = true → (lets.map (·.name)).Nodup → (∀ d ∈ lets, d.body.plain = true ∨ d.body.aggPlain = true) →
     (∀ d ∈ lets, (fv d.body).all (fun x => (d.args.map (·.1)).contains x) = true) →

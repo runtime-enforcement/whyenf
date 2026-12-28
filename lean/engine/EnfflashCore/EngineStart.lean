@@ -17,7 +17,7 @@ variable {R V F : Type}
 
 /-- Only the rows of the events matter. -/
 theorem Inv.congrE {G : Setup R V} {H : ℕ → engine.Def V → Table V R → Prop}
-    {Fr : Paper.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    {Fr : Draft.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
     {E E' : U32 → Set (List V)} {rels : List (Relation V R)} {dirty active : List Bool}
     (M : Inv G H Fr E rels dirty active) (h : ∀ p, IsEvent G p → E' p = E p) :
     Inv G H Fr E' rels dirty active := by

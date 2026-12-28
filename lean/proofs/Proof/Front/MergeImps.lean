@@ -6,7 +6,8 @@ import Proof.Front.FixSince
 import Proof.Front.First
 
 namespace EnfflashVerified.Front
-open Paper Efc
+open Draft (Vocabulary Term Formula Str Interval)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V}
 
@@ -24,8 +25,8 @@ theorem disj_cons {f : Efc.G ν} {fs : List (Efc.G ν)} {a b : UFormula S.voc} (
   | nil =>
     simp only [disj, Option.some.injEq] at hψ; subst hψ
     refine ⟨a, by simp only [disj, hf], (Equiv.or (Equiv.refl a) e).trans ⟨?_, fun σ v i => ?_⟩⟩
-    · simp only [UFormula.or, UFormula.bot, UFormula.fv, Set.union_empty]
-    · simp only [UFormula.or, UFormula.bot, UFormula.sat]; tauto
+    · simp only [UFormula.or, UFormula.bot, Formula.fv, Set.union_empty]
+    · simp only [UFormula.or, UFormula.bot, Formula.sat]; tauto
   | cons g gs => exact ⟨_, by simp only [disj, hf, hψ]; rfl, Equiv.or (Equiv.refl a) e⟩
 
 theorem disj_append : ∀ {xs ys : List (Efc.G ν)} {a b : UFormula S.voc}, disj N xs = some a →
@@ -33,8 +34,8 @@ theorem disj_append : ∀ {xs ys : List (Efc.G ν)} {a b : UFormula S.voc}, disj
   | [], ys, a, b, ha, ⟨ψ, hψ, e⟩ => by
     simp only [disj, Option.some.injEq] at ha; subst ha
     refine ⟨ψ, hψ, Equiv.trans ⟨?_, fun σ v i => ?_⟩ e⟩
-    · simp only [UFormula.or, UFormula.bot, UFormula.fv, Set.empty_union]
-    · simp only [UFormula.or, UFormula.bot, UFormula.sat]; tauto
+    · simp only [UFormula.or, UFormula.bot, Formula.fv, Set.empty_union]
+    · simp only [UFormula.or, UFormula.bot, Formula.sat]; tauto
   | [f], ys, a, b, ha, hb => disj_cons (by simpa only [disj] using ha) hb
   | f :: g :: fs, ys, a, b, ha, hb => by
     simp only [disj, Option.bind_eq_bind] at ha
@@ -43,8 +44,8 @@ theorem disj_append : ∀ {xs ys : List (Efc.G ν)} {a b : UFormula S.voc}, disj
     simp only [Option.some.injEq] at ha; subst ha
     obtain ⟨ψ, hψ, e⟩ := disj_cons hx (disj_append (xs := g :: fs) hz hb)
     refine ⟨ψ, hψ, Equiv.trans ⟨?_, fun σ v i => ?_⟩ e⟩
-    · simp only [UFormula.or, UFormula.fv, Set.union_assoc]
-    · simp only [UFormula.or, UFormula.sat]; tauto
+    · simp only [UFormula.or, Formula.fv, Set.union_assoc]
+    · simp only [UFormula.or, Formula.sat]; tauto
 
 theorem formula_alts {h : Efc.G ν} {φ : UFormula S.voc} (hh : formula N h = some φ) :
     ∃ ψ, disj N (Efc.alts h) = some ψ ∧ Equiv φ ψ := by
@@ -56,8 +57,8 @@ theorem formula_alts {h : Efc.G ν} {φ : UFormula S.voc} (hh : formula N h = so
     obtain ⟨z, hz, hh⟩ := bind_some hh
     simp only [Option.some.injEq] at hh; subst hh
     refine ⟨_, by simp only [form, disj, formula, hx, hz]; rfl, ?_, fun σ v i => ?_⟩
-    · simp only [UFormula.or, UFormula.imp, UFormula.fv]
-    · simp only [UFormula.or, UFormula.imp, UFormula.sat]; tauto
+    · simp only [UFormula.or, UFormula.imp, Formula.fv]
+    · simp only [UFormula.or, UFormula.imp, Formula.sat]; tauto
   · exact ⟨φ, by simpa only [formula, form] using hh, Equiv.refl _⟩
   · exact ⟨φ, by simpa only [disj] using hh, Equiv.refl _⟩
 
@@ -103,8 +104,8 @@ theorem conj_negAlts : ∀ {fs : List (Efc.G ν)} {φ : UFormula S.voc}, conj N 
     obtain ⟨x', hx', ex⟩ := formula_negAlts hx
     obtain ⟨ψ, hψ, e⟩ := disj_append hx' (conj_negAlts (fs := g :: fs) hz)
     refine ⟨ψ, by rw [List.flatMap_cons]; exact hψ, Equiv.trans ⟨?_, fun σ v i => ?_⟩ ((Equiv.or ex (Equiv.refl _)).trans e)⟩
-    · simp only [UFormula.or, UFormula.fv]
-    · simp only [UFormula.or, UFormula.sat]; tauto
+    · simp only [UFormula.or, Formula.fv]
+    · simp only [UFormula.or, Formula.sat]; tauto
 
 theorem form_mergeImp {g h : Efc.G ν} {a b : UFormula S.voc} (hg : formula N g = some a) (hh : formula N h = some b) :
     ∃ ψ, form N (Efc.mergeImp g h) = some ψ ∧ Equiv (.neg (.and a (.neg b))) ψ := by
@@ -114,8 +115,8 @@ theorem form_mergeImp {g h : Efc.G ν} {a b : UFormula S.voc} (hg : formula N g 
     obtain ⟨ψ, hψ, e⟩ := disj_cons (f := .mk (.neg g) ()) (a := .neg a) (by simp only [formula, form, hg]; rfl)
       (formula_alts hh)
     refine ⟨ψ, by rw [hc] at hψ; simpa only [form] using hψ, Equiv.trans ⟨?_, fun σ v i => ?_⟩ e⟩
-    · simp only [UFormula.or, UFormula.fv]
-    · simp only [UFormula.or, UFormula.sat]; tauto
+    · simp only [UFormula.or, Formula.fv]
+    · simp only [UFormula.or, Formula.sat]; tauto
   · exact ⟨_, by simp only [form, hg, hh]; rfl, Equiv.refl _⟩
 
 theorem form_mergeNeg {g : Efc.G ν} {a : UFormula S.voc} (hg : formula N g = some a) :

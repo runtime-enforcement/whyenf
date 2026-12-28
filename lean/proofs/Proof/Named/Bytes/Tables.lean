@@ -160,3 +160,25 @@ theorem load_tables {c : Core.Compiled}
     exact ⟨mapEq n1, mapEq (c1.imp fun _ _ h => Prod.ext h.1 h.2), by simpa using mapEq (f := id) t1, o1.flip, rfl,
       mapEq (d1.imp fun _ _ h => Prod.ext h.1 h.2)⟩
 end EnfflashVerified.Gen.Bytes
+
+namespace EnfflashVerified.Gen
+open Efc
+open Bytes (small)
+
+/-- What `checked` checks. -/
+theorem checked_ok {sg : Sig} {l : Core.Loaded} {c : Core.Compiled} (h : Encode.checked sg l = .ok c) :
+    c = Encode.compiled sg l ∧ Fits.loaded l = true ∧ (∀ x ∈ c.calls, x.2 < 2 ^ 32) ∧
+      (∀ x ∈ c.operators, x.2.1 < 2 ^ 32 ∧ x.2.2 < 2 ^ 32) ∧
+      (∀ x ∈ c.declared, x.2 < 2 ^ 32) ∧ small c.program = true ∧ small c.tables = true := by
+  unfold Encode.checked at h
+  simp only at h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  rename_i h1 h2 h3
+  simp only [Except.ok.injEq] at h
+  subst h
+  simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, List.all_eq_true, Encode.below, decide_eq_true_eq] at h1 h2 h3
+  exact ⟨rfl, h1, h2.1.1, h2.1.2, h2.2, decide_eq_true h3.1, decide_eq_true h3.2⟩
+
+end EnfflashVerified.Gen

@@ -4,9 +4,14 @@
   (`VocOk`) and its tests are the comparisons (`CmpsOk`), when `I` has the properties `InterpOk`.
 -/
 import Proof.ArityOf
+import Proof.ReadMean
+import Proof.RulesBack
 
 namespace EnfflashVerified
-open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
 variable {V : Type} [Vals V]
 
@@ -25,11 +30,6 @@ theorem lookup_key' {α β : Type} [BEq α] [LawfulBEq α] : ∀ {L : List (α �
       have hne : (p == q) = false := by simpa using hpq
       simp only [List.lookup, hne]
       exact lookup_key' (fun x hx y hy => hk x (List.mem_cons_of_mem _ hx) y (List.mem_cons_of_mem _ hy)) hm
-
-theorem toVec_ofFn {α : Type} {n : ℕ} (l : List α) (h : l.length = n) :
-    ∃ a, toVec n l = some a ∧ List.ofFn a = l := by
-  subst h
-  exact ⟨_, by unfold toVec; rw [dif_pos rfl], List.ofFn_getElem⟩
 
 section
 variable {sg : Sig} {f0 : TyFormula} {o : Fragment.Out}
@@ -157,23 +157,74 @@ theorem opArity_some {op : Core.Operator} {a : ℕ × ℕ} (hP : FnParts sg f0 o
     opArity o.l (some op) = a := by
   simp only [opArity, Arity.opOf]; rw [lookup_key' hP.ops h]; rfl
 
+/-- **The compiler's checks bind the filters** of definitions, filter lets and triggers. -/
+theorem bindsOk_of {l : Core.Loaded} (hM : Check.meaningOk l = true) (hR : Check.ruleOk l = true) : BindsOk l := by
+  have M := meaningPasses hM
+  refine ⟨fun d hd c hc => ?_, fun r hr => ?_, fun r hr => ?_⟩
+  · have := M.defs d hd
+    cases d with
+    | table p cols a r =>
+      cases r with
+      | none =>
+        simp only [Check.defClauses, Option.toList_none, List.mem_cons, List.not_mem_nil, or_false] at hc
+        subst hc; exact bindsFilter_of_cols this
+      | some r =>
+        simp only [Check.defBinds, Bool.and_eq_true] at this
+        simp only [Check.defClauses, Option.toList_some, List.mem_cons, List.not_mem_nil, or_false] at hc
+        rcases hc with rfl | rfl
+        · exact bindsFilter_of_cols this.1
+        · exact bindsFilter_of_cols this.2
+    | _ =>
+      simp only [Check.defClauses, List.mem_cons, List.not_mem_nil, or_false] at hc
+      subst hc; exact bindsFilter_of_cols this
+  · have := M.rels r hr
+    cases r <;> first | trivial | exact this
+  · have := (rulePasses hR).binds r hr
+    unfold Check.ruleBinds at this
+    split at this
+    · rename_i hg
+      simp only [Bool.and_eq_true, List.isEmpty_iff] at this
+      simp [Check.bindsFilter, hg, this.1]
+    · simp only [Bool.and_eq_true] at this
+      exact bindsFilter_of_cols this.1.2
+
 /-- **`semOf` meets the old hypotheses on the functions.** -/
 theorem vocOk_semOf (hP : FnParts sg f0 o) (hI : InterpOk sg I) (hN : RunCheck.callNumsOk o.l = true)
-    (hT : RunCheck.checksOk o.l = true) :
+    (hC : RunCheck.callArOk sg o.l = true) (hT : RunCheck.checksOk o.l = true)
+    (hM : Check.meaningOk o.l = true) (hR : Check.ruleOk o.l = true) :
     VocOk (withArities sg f0 o (semOf sg f0 o I)) sg f0 o where
   agg := by
     refine ⟨fun p f args groups vars c hd f' hf' => ?_, fun p f args groups vars c hd args' ha =>
       terms_arity args (hP.aggFns p f args groups vars c hd) ha, ⟨fun t ht q hq f hf => ?_, fun p k hk f hf => ?_,
-        fun p k args groups vars c hd f hf => ?_⟩⟩
+        fun p k args groups vars c hd f hf => ?_, bindsOk_of hM hR, fun f _ M w hw => ?_⟩⟩
     rotate_left
     · unfold RunCheck.callNumsOk at hN
       have := decide_eq_true_iff.1 (List.all_eq_true.1 (List.all_eq_true.1 hN t ht) q hq)
-      rw [← (u32_some hf).1] at this; exact this
+      refine ⟨by rw [← (u32_some hf).1] at this; exact this, ?_⟩
+      unfold RunCheck.callArOk at hC
+      have h2 := beq_iff_eq.1 (List.all_eq_true.1 (List.all_eq_true.1 hC t ht) q hq)
+      obtain ⟨g, hg, hga⟩ := Option.bind_eq_some_iff.1 h2
+      have hgs : g ∈ Arity.sigFuns sg := by
+        unfold Arity.sigArity at hga
+        cases hfd : sg.find? g with
+        | none => rw [hfd] at hga; cases hga
+        | some e => cases e with
+          | func fn => exact (mem_sigFuns hfd).1
+          | _ => rw [hfd] at hga; cases hga
+      rw [hP.calls] at hg
+      have hnum : Arity.fnNum sg o.sf g = q.1 := hP.nums g q.1 (List.mk_mem_zipIdx_iff_getElem?.2 hg)
+      show q.2 = Arity.fnOf sg f0 o.sf o.l f.val
+      rw [(u32_some hf).1, ← hnum]; exact (hP.fn (sig_claim hgs hga)).symm
     · unfold RunCheck.checksOk at hT
       have := decide_eq_true_iff.1 (List.all_eq_true.1 hT _ (List.mem_of_getElem? hk))
       rw [← (u32_some hf).1] at this; exact this
     · have := hP.aggs p k args groups vars c hd
       rw [← (u32_some hf).1] at this; exact this
+    · have hw : w ∈ opMeaning o.l I o.l.operators[f.val]? _ M := hw
+      unfold opMeaning at hw
+      split at hw
+      · have := (Finset.mem_filter.1 hw).2; simpa using this
+      · exact absurd hw (Finset.notMem_empty _)
     show opArity o.l o.l.operators[f'.val]? = _
     have hlt := hP.aggs p f args groups vars c hd
     rw [(u32_some hf').1, List.getElem?_eq_getElem hlt]
@@ -187,7 +238,7 @@ theorem vocOk_semOf (hP : FnParts sg f0 o) (hI : InterpOk sg I) (hN : RunCheck.c
     rw [toU32_val (hP.lt _ hq)]; exact hP.fn hq
   stable := by
     obtain ⟨le, htr, hfin, hst⟩ := hI.stable
-    refine ⟨⟨le, htr, hfin⟩, fun f hf a => ?_⟩
+    refine ⟨⟨le, htr, hfin⟩, fun f hf a ha => ?_⟩
     simp only [stabOf, Set.mem_setOf_eq, Check.stableOf] at hf
     split at hf
     · rename_i g hg
@@ -202,11 +253,9 @@ theorem vocOk_semOf (hP : FnParts sg f0 o) (hI : InterpOk sg I) (hN : RunCheck.c
         have har : Arity.fnOf sg f0 o.sf o.l f.val = fn.arity := by
           rw [← hnum]; exact hP.fn (sig_claim hgs hga)
         have hname : Arity.fnName sg o.sf f.val = g := by rw [← hnum]; exact fnName_fnNum hgs
-        obtain ⟨x, hx, hle⟩ := hst g fn hfn hf (List.ofFn a) (by
-          rw [List.length_ofFn]; exact har)
-        obtain ⟨k, rfl⟩ := List.mem_ofFn.1 hx
-        refine ⟨k, ?_⟩
-        show le (I.fn (Arity.fnName sg o.sf f.val) (List.ofFn a)) (a k)
+        obtain ⟨x, hx, hle⟩ := hst g fn hfn hf a (ha.trans har)
+        refine ⟨x, hx, ?_⟩
+        show le (I.fn (Arity.fnName sg o.sf f.val) a) x
         rw [hname]; exact hle
       · cases hf
     · cases hf
@@ -225,16 +274,10 @@ theorem cmpsOk_semOf (hP : FnParts sg f0 o) (hI : InterpOk sg I) :
     have hq := sig_claim (f0 := f0) (o := o) hg ha
     have hk := hP.lt _ hq
     rw [hI.cmp]
-    show _ ↔ Term.eval v (.app (toU32 (Arity.fnNum sg o.sf (opFn op))) [.const x, .const y]) = some (Vals.of (EF.domToEf (.int 1)))
-    simp only [Term.eval, Term.evalList, Option.bind_eq_bind, Option.bind_some, Option.pure_def]
-    have h2 : (withArities sg f0 o (semOf sg f0 o I)).voc.ιF (toU32 (Arity.fnNum sg o.sf (opFn op))) = 2 := by
-      show Arity.fnOf sg f0 o.sf o.l (toU32 (Arity.fnNum sg o.sf (opFn op))).val = 2
-      rw [toU32_val hk]; exact hP.fn hq
-    obtain ⟨a, ha, hofn⟩ := toVec_ofFn [x, y] h2.symm
-    rw [ha]
-    simp only [Option.bind_some, Option.some.injEq]
-    show _ ↔ I.fn (Arity.fnName sg o.sf (toU32 (Arity.fnNum sg o.sf (opFn op))).val) (List.ofFn a) = _
-    rw [toU32_val hk, fnName_fnNum hg, hofn]
+    show _ ↔ Draft.Term.eval (withArities sg f0 o (semOf sg f0 o I)).voc v (.app (toU32 (Arity.fnNum sg o.sf (opFn op))) [.const x, .const y]) = Vals.of (EF.domToEf (.int 1))
+    simp only [Draft.Term.eval, List.map_cons, List.map_nil]
+    show _ ↔ I.fn (Arity.fnName sg o.sf (toU32 (Arity.fnNum sg o.sf (opFn op))).val) [x, y] = _
+    rw [toU32_val hk, fnName_fnNum hg]
   test f' op h ds := by
     show (∃ op', o.l.tests[f'.val]? = some op' ∧ _) ↔ _
     rw [h]; simp

@@ -7,56 +7,51 @@ import Proof.Compiler.Filter
 import Proof.Compiler.Clause
 import Proof.Compiler.Load
 namespace EnfflashVerified
-open Paper Efc LoadProof
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc LoadProof
 
 variable {V : Type} {S : EnfflashCore.Sem V} (M : EFNames V)
 
 /-- `σ` and `σ'` have the same events at `i` among those of the names `ns` and of comparisons. -/
-def SameAt (σ σ' : Str S.voc.toSignature) (i : ℕ) (ns : List String) : Prop :=
-  ∀ ev, ((∃ n ∈ ns, ev.e = M.rel n) ∨ ∃ op, ev.e = M.cmp op) → (ev ∈ σ.D i ↔ ev ∈ σ'.D i)
+def SameAt (σ σ' : Draft.Str S.voc) (i : ℕ) (ns : List String) : Prop :=
+  ∀ ev, ((∃ n ∈ ns, ev.1 = M.rel n) ∨ ∃ op, ev.1 = M.cmp op) → (ev ∈ σ.D i ↔ ev ∈ σ'.D i)
 
 variable {M}
 
-theorem SameAt.mono {σ σ' : Str S.voc.toSignature} {i : ℕ} {ns ns' : List String}
+theorem SameAt.mono {σ σ' : Draft.Str S.voc} {i : ℕ} {ns ns' : List String}
     (h : SameAt M σ σ' i ns) (hs : ∀ n ∈ ns', n ∈ ns) : SameAt M σ σ' i ns' :=
   fun ev hev => h ev (hev.imp (fun ⟨n, hn, he⟩ => ⟨n, hs n hn, he⟩) id)
 
-theorem SameAt.symm {σ σ' : Str S.voc.toSignature} {i : ℕ} {ns : List String}
+theorem SameAt.symm {σ σ' : Draft.Str S.voc} {i : ℕ} {ns : List String}
     (h : SameAt M σ σ' i ns) : SameAt M σ' σ i ns := fun ev hev => (h ev hev).symm
 
-theorem feF_scongr {σ σ' : Str S.voc.toSignature} {i : ℕ} (v : Val S.voc) :
+theorem feF_scongr {σ σ' : Draft.Str S.voc} {i : ℕ} (v : (S.voc.𝕍 → S.voc.𝔻)) :
     ∀ (f : EF.FE), SameAt M σ σ' i (EF.feNames f) → ((feF M f).sat σ v i ↔ (feF M f).sat σ' v i)
-  | .bool true, _ => by simp [feF, UFormula.sat]
-  | .bool false, _ => by simp [feF, UFormula.bot, UFormula.sat]
+  | .bool true, _ => by simp [feF, Draft.Formula.sat]
+  | .bool false, _ => by simp [feF, UFormula.bot, Draft.Formula.sat]
   | .lookup n ts, h => by
-    simp only [feF, UFormula.sat]
-    constructor
-    · rintro ⟨ds, hd, ev, hev, he, ha⟩
-      exact ⟨ds, hd, ev, (h ev (.inl ⟨n, by simp [EF.feNames], he⟩)).1 hev, he, ha⟩
-    · rintro ⟨ds, hd, ev, hev, he, ha⟩
-      exact ⟨ds, hd, ev, (h ev (.inl ⟨n, by simp [EF.feNames], he⟩)).2 hev, he, ha⟩
+    simp only [feF, Draft.Formula.sat]
+    exact h _ (.inl ⟨n, by simp [EF.feNames], rfl⟩)
   | .cmp l op r, h => by
-    simp only [feF, UFormula.sat]
-    constructor
-    · rintro ⟨ds, hd, ev, hev, he, ha⟩
-      exact ⟨ds, hd, ev, (h ev (.inr ⟨op, he⟩)).1 hev, he, ha⟩
-    · rintro ⟨ds, hd, ev, hev, he, ha⟩
-      exact ⟨ds, hd, ev, (h ev (.inr ⟨op, he⟩)).2 hev, he, ha⟩
+    simp only [feF, Draft.Formula.sat]
+    exact h _ (.inr ⟨op, rfl⟩)
   | .and a b, h => by
-    simp only [feF, UFormula.sat]
+    simp only [feF, Draft.Formula.sat]
     rw [feF_scongr v a (h.mono fun n hn => by simp [EF.feNames, hn]),
       feF_scongr v b (h.mono fun n hn => by simp [EF.feNames, hn])]
   | .or a b, h => by
-    simp only [feF, UFormula.or, UFormula.sat]
+    simp only [feF, UFormula.or, Draft.Formula.sat]
     rw [feF_scongr v a (h.mono fun n hn => by simp [EF.feNames, hn]),
       feF_scongr v b (h.mono fun n hn => by simp [EF.feNames, hn])]
   | .not a, h => by
-    simp only [feF, UFormula.sat]
+    simp only [feF, Draft.Formula.sat]
     rw [feF_scongr v a (h.mono fun n hn => by simp [EF.feNames, hn])]
 
 /-- **A clause holds alike on two structures with the same events of the names it mentions.** -/
-theorem eholds_congr {σ σ' : Str S.voc.toSignature} {i : ℕ} {c : EF.EClause}
-    (h : SameAt M σ σ' i (EF.clauseNames c)) (v : Val S.voc) :
+theorem eholds_congr {σ σ' : Draft.Str S.voc} {i : ℕ} {c : EF.EClause}
+    (h : SameAt M σ σ' i (EF.clauseNames c)) (v : (S.voc.𝕍 → S.voc.𝔻)) :
     EHolds M σ v i c ↔ EHolds M σ' v i c := by
   have hf := feF_scongr v c.filter (h.mono fun n hn => by simp [EF.clauseNames, hn])
   have hg : ∀ g ∈ c.patterns, ∀ p ∈ g, (GPHolds M σ v i p ↔ GPHolds M σ' v i p) := by

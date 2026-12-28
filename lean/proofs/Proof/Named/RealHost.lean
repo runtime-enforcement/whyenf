@@ -9,7 +9,10 @@ import Proof.Named.IdealHost
 import Proof.Named.Monotone
 
 namespace EnfflashVerified.Gen.OnLoaded
-open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+open EnfflashVerified.EfNew (Trace runA proLoop proRange iter)
 open Classical
 
 variable {V : Type} [Vals V]
@@ -38,14 +41,14 @@ noncomputable def idealHost (num : Numbers) : (Host V) where
 theorem idealHost_behaves {num : Numbers} (h : Behaves M H l num) : Ideal.Behaves M (idealHost M H l num) l num where
   call _ _ hd := if_pos hd
   check _ _ hd := ⟨_, if_pos hd, decide_eq_true_iff⟩
-  aggregate f rows X hX out ho := by
+  aggregate f rows hX out ho := by
     change (if num.dom.op f.val then if h : ∃ out, H.calls.aggregate H.funs f rows = .ok out then Result.ok h.choose
       else .fail .maximumSizeExceeded else H.calls.aggregate H.funs f rows) = _ at ho
     split at ho
     swap
-    · exact h.aggregate f rows X hX _ ho
+    · exact h.aggregate f rows hX _ ho
     split at ho
-    · rename_i hx; cases Result.ok_injective ho; exact h.aggregate f rows X hX _ hx.choose_spec
+    · rename_i hx; cases Result.ok_injective ho; exact h.aggregate f rows hX _ hx.choose_spec
     · simp at ho
   returns f rows hd := by
     show Ret (if num.dom.op f.val then if h : ∃ out, H.calls.aggregate H.funs f rows = .ok out then Result.ok h.choose
@@ -100,7 +103,7 @@ theorem keyLemma : KeyLemma := by
 
 /-! ### The two enforcers run alike until the real one stops -/
 section
-variable (E : Finset (String × ℕ)) (ord : ℕ → DB (voc M E).toSignature → List (Paper.Event (voc M E).toSignature))
+variable (E : Finset (String × ℕ)) (ord : ℕ → DB (voc M E).toSignature → List (Draft.Event (voc M E).toSignature))
   {num : Numbers} (hb : Behaves M H l num)
 include hb
 
@@ -124,40 +127,40 @@ theorem act_ideal {prog e n τ x} (h : act M E H l prog e n τ = .ok x) :
   simp only [hnow, hD, Std.bind_ok]
   exact may_of_eq_ok fun _ hr => (keyLemma _ _ _ _ _ hc.1 hc.2.1 hc.2.2 _ _ _ _).2 _ hr
 
-theorem mu_alike (s : State V) (σ τ D) :
-    (enforcer M E H sg l ord).μ s σ τ D = (.stopped, visible M E l _ ∅, visible M E l _ ∅) ∨
-    (enforcer M E H sg l ord).μ s σ τ D = (enforcer M E (idealHost M H l num) sg l ord).μ s σ τ D := by
+theorem mu_alike (s : State V) (n τ D) :
+    (enforcer M E H sg l ord).μ s n τ D = (.stopped, visible M E l _ ∅, visible M E l _ ∅) ∨
+    (enforcer M E H sg l ord).μ s n τ D = (enforcer M E (idealHost M H l num) sg l ord).μ s n τ D := by
   cases s with
   | stopped => exact .inr rfl
   | illegal => exact .inr rfl
   | running prog e =>
-    by_cases hex : ∃ a, react M E H l prog e σ.len τ (ord σ.len D) = .ok a
+    by_cases hex : ∃ a, react M E H l prog e n τ (ord n D) = .ok a
     · obtain ⟨a, ha⟩ := hex
       right; simp only [enforcer, value?_ok ha, value?_ok (react_ideal M H l E hb ha)]
     · left; simp only [enforcer, value?_none hex]
 
-theorem nu_alike (s : State V) (σ t) :
-    (enforcer M E H sg l ord).ν s σ t = (.stopped, none) ∨
-    (enforcer M E H sg l ord).ν s σ t = (enforcer M E (idealHost M H l num) sg l ord).ν s σ t := by
+theorem nu_alike (s : State V) (n t) :
+    (enforcer M E H sg l ord).ν s n t = (.stopped, none) ∨
+    (enforcer M E H sg l ord).ν s n t = (enforcer M E (idealHost M H l num) sg l ord).ν s n t := by
   cases s with
   | stopped => exact .inr rfl
   | illegal => exact .inr rfl
   | running prog e =>
-    by_cases hex : ∃ a, act M E H l prog e σ.len t = .ok a
+    by_cases hex : ∃ a, act M E H l prog e n t = .ok a
     · obtain ⟨a, ha⟩ := hex
       right; simp only [enforcer, value?_ok ha, value?_ok (act_ideal M H l E hb ha)]
     · left; simp only [enforcer, value?_none hex]
 
 theorem loop_alike : ∀ (ts : List ℕ) (s : State V) (σ : Trace (voc M E).toSignature) (st : (State V) × Trace (voc M E).toSignature),
-    (enforcer M E (idealHost M H l num) sg l ord).proLoop ts (s, σ) = some st →
-    ∃ st' : (State V) × Trace (voc M E).toSignature, (enforcer M E H sg l ord).proLoop ts (s, σ) = some st' ∧
+    proLoop (enforcer M E (idealHost M H l num) sg l ord) ts (s, σ) = some st →
+    ∃ st' : (State V) × Trace (voc M E).toSignature, proLoop (enforcer M E H sg l ord) ts (s, σ) = some st' ∧
       (st'.1 = .stopped ∨ st' = st)
   | [], s, σ, st, h => ⟨_, rfl, .inr (Option.some.inj h)⟩
   | t :: ts, s, σ, st, h => by
-    rcases nu_alike M H sg l E ord hb s σ t with hs | hs
+    rcases nu_alike M H sg l E ord hb s σ.len t with hs | hs
     · refine ⟨(.stopped, σ), ?_, .inl rfl⟩
       simp only [proLoop, hs]; exact enLoop_stopped M E H sg l ord ts σ
-    · rcases hν : (enforcer M E (idealHost M H l num) sg l ord).ν s σ t with ⟨s1, _ | C⟩
+    · rcases hν : (enforcer M E (idealHost M H l num) sg l ord).ν s σ.len t with ⟨s1, _ | C⟩
       · simp only [proLoop, hν] at h
         simp only [proLoop, hs, hν]
         exact loop_alike ts s1 σ st h
@@ -168,14 +171,14 @@ theorem loop_alike : ∀ (ts : List ℕ) (s : State V) (σ : Trace (voc M E).toS
 
 /-- **The real run is the ideal one, until the engine stops.** -/
 theorem run_alike {ρ : Trace (voc M E).toSignature} (hρ : ρ.length = ⊤)
-    (hrun : ∀ k, ∃ st, (enforcer M E (idealHost M H l num) sg l ord).run ρ k = some st) :
-    ∀ k, ∃ st : (State V) × Trace (voc M E).toSignature, (enforcer M E H sg l ord).run ρ k = some st ∧
-      (st.1 = .stopped ∨ (enforcer M E (idealHost M H l num) sg l ord).run ρ k = some st)
+    (hrun : ∀ k, ∃ st, runA (enforcer M E (idealHost M H l num) sg l ord) ρ k = some st) :
+    ∀ k, ∃ st : (State V) × Trace (voc M E).toSignature, runA (enforcer M E H sg l ord) ρ k = some st ∧
+      (st.1 = .stopped ∨ runA (enforcer M E (idealHost M H l num) sg l ord) ρ k = some st)
   | 0 => ⟨_, rfl, .inr rfl⟩
   | k + 1 => by
     obtain ⟨⟨s, σ⟩, hk, hs⟩ := run_alike hρ hrun k
     obtain ⟨hfin, hlast⟩ := run_last _ hρ k _ hk
-    rcases mu_alike M H sg l E ord hb s σ (ρ.τ k) (ρ.D k) with hμ | hμ
+    rcases mu_alike M H sg l E ord hb s σ.len (ρ.τ k) (ρ.D k) with hμ | hμ
     · obtain ⟨σ', h⟩ := iter_stop M E H sg l ord hρ hμ hfin hlast
       exact ⟨_, (run_succ' _ hk).trans h, .inl rfl⟩
     · rcases hs with hs | hs
@@ -185,7 +188,7 @@ theorem run_alike {ρ : Trace (voc M E).toSignature} (hρ : ρ.length = ⊤)
       · obtain ⟨st, h1⟩ := hrun (k + 1)
         have h2 := h1
         rw [run_succ' _ hs] at h2
-        rcases hm : (enforcer M E (idealHost M H l num) sg l ord).μ s σ (ρ.τ k) (ρ.D k) with ⟨s1, C, S⟩
+        rcases hm : (enforcer M E (idealHost M H l num) sg l ord).μ s σ.len (ρ.τ k) (ρ.D k) with ⟨s1, C, S⟩
         simp only [iter, hm] at h2
         obtain ⟨σ1, h3, h4⟩ := Option.bind_eq_some_iff.1 h2
         obtain ⟨st', h5, h6⟩ := loop_alike M H sg l E ord hb _ s1 σ1 st h4

@@ -5,7 +5,10 @@
 import Proof.Compiler.AcSimp3
 
 namespace EnfflashVerified
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
@@ -16,10 +19,10 @@ namespace Eqv
 variable {φ ψ : UFormula S.voc}
 
 theorem dneg (φ : UFormula S.voc) : Eqv (.neg (.neg φ)) φ :=
-  ⟨fun _ _ _ => by simp [UFormula.sat], by simp [UFormula.fv]⟩
+  ⟨fun _ _ _ => by simp [Draft.Formula.sat], by simp [Draft.Formula.fv]⟩
 
 theorem flip (h : Eqv (.neg φ) ψ) : Eqv φ (.neg ψ) :=
-  ⟨fun σ v i => by simp only [UFormula.sat]; rw [h.1 σ v i]; simp [UFormula.sat], by simpa [UFormula.fv] using h.2⟩
+  ⟨fun σ v i => by simp only [Draft.Formula.sat]; rw [h.1 σ v i]; simp [Draft.Formula.sat], by simpa [Draft.Formula.fv] using h.2⟩
 end Eqv
 
 /-- `g` is `f` with the polarity `p`. -/

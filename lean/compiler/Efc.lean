@@ -13,6 +13,7 @@ import Efc.Check
 import Efc.Export
 import Efc.Pol
 import Efc.EfLoad
+import Efc.ToSource
 import Efc.TableGuards
 import Efc.Explain
 import Efc.Command

@@ -4,6 +4,8 @@
 import Paper.Guards
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 variable {Voc : Vocabulary}
 
@@ -48,14 +50,14 @@ def GDisj.top : GDisj Voc := [[]]
 
 /-! ## Substitution of the canonical constant (rule `Ex^ℂ`) -/
 
-def GAtom.subst (d : Voc.𝔻) (x : Voc.𝕍) : GAtom Voc → Option (GAtom Voc)
+def GAtom.subst (d : Voc.𝕂) (x : Voc.𝕍) : GAtom Voc → Option (GAtom Voc)
   | .pred p ts => some (.pred p (Term.substList d x ts))
   | .eq y c => if y = x then none else some (.eq y c)
 
-def GDisj.subst (d : Voc.𝔻) (x : Voc.𝕍) (π : GDisj Voc) : Option (GDisj Voc) :=
+def GDisj.subst (d : Voc.𝕂) (x : Voc.𝕍) (π : GDisj Voc) : Option (GDisj Voc) :=
   π.mapM (fun κ => κ.mapM (GAtom.subst d x))
 
-def Effect.subst (d : Voc.𝔻) (x : Voc.𝕍) : Effect Voc → Effect Voc
+def Effect.subst (d : Voc.𝕂) (x : Voc.𝕍) : Effect Voc → Effect Voc
   | .cau e ts => .cau e (Term.substList d x ts)
   | .sup e ts => .sup e (Term.substList d x ts)
   | .ev I e ts => .ev I e (Term.substList d x ts)
@@ -71,21 +73,21 @@ abbrev LetCtx (Voc : Vocabulary) := Voc.ℰ → Option (Bool × Bool × Bool)
     * `ℂ`, `𝕊`: the causable and suppressable event names (§2.3);
     * `base`: the base event names (not let-bound);
     * `cauN e`, `supN e`: the obligation event names `Cau_e`, `Sup_e` (l.1286–1289);
-    * `zero`: the canonical value `0` of `Ex^ℂ` (l.1356). -/
+    * `zero`: the canonical constant `0` of `Ex^ℂ` (l.1356), a constant of OneEF (`𝕂`). -/
 structure RwSetting (Voc : Vocabulary) where
   Cau : Set Voc.ℰ
   Sup : Set Voc.ℰ
   base : Set Voc.ℰ
   cauN : Voc.ℰ → Voc.ℰ
   supN : Voc.ℰ → Voc.ℰ
-  zero : Voc.𝔻
+  zero : Voc.𝕂
 
 /-- `m_Γ`, the enumerable events of `Γ`: base events and lets with `g = ⊤`. -/
 def RwSetting.m (Ξ : RwSetting Voc) (Γ : LetCtx Voc) : Set Voc.ℰ :=
   Ξ.base ∪ {p | ∃ c s, Γ p = some (true, c, s)}
 
 /-- A formula is *present* if it contains no future operator (`○`, `◇`). -/
-def Formula.Present : Formula Voc → Prop
+def _root_.Draft.Formula.Present : Formula Voc → Prop
   | .top => True
   | .pred _ _ => True
   | .eq _ _ => True
@@ -93,11 +95,12 @@ def Formula.Present : Formula Voc → Prop
   | .and φ ψ => φ.Present ∧ ψ.Present
   | .ex _ φ => φ.Present
   | .next _ _ => False
-  | .eventually _ _ => False
+  | .«until» _ _ _ => False
   | .prev _ φ => φ.Present
   | .since _ φ ψ => φ.Present ∧ ψ.Present
   | .letin _ _ φ ψ => φ.Present ∧ ψ.Present
   | .agg _ _ _ _ φ => φ.Present
+  | .note _ φ => φ.Present
 
 /-- `m ⊢ (π, ψ) ⇝^p_x (π', ψ')` (§4.2): either every `κ ∈ π` binds `x` and
     `(π', ψ') = (π, ψ)`, or `m ⊢ ψ ⇝^p_{x} (π₀, ψ')` and

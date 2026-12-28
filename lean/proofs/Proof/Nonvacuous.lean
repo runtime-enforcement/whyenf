@@ -14,7 +14,10 @@ import Proof.LiftExists
 import Proof.Named.OfVal
 
 namespace EnfflashVerified.Nonvacuous
-open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open Classical
 
 /-! ### Rows -/
@@ -45,24 +48,25 @@ theorem rowlike_vec (V : Type) : Rowlike (tuple V) (fun v : alloc.vec.Vec V => v
 
 /-- What `Lawful` asks of an aggregation's result. -/
 def AggSpec {V : Type} (S : Sem V) (f : U32) (rows out : alloc.vec.Vec (alloc.vec.Vec V)) : Prop :=
-  ∀ M : Multiset (Fin (S.ι' f).1 → V),
-    M.map some = ((rows.val.map fun r => Paper.toVec (S.ι' f).1 r.val : List _) : Multiset _) →
-    ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔ ∃ w ∈ S.ωhat f M, r = List.ofFn w
+  ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔ r ∈ S.ωhat f (S.ι' f).2 (rows.val.map (·.val) : List (List V))
 
 /-- Functions that compute what `S` says; an aggregation fails if its result does not fit in a
     vector. -/
 noncomputable def functions {V : Type} (S : Sem V) : coll.Functions Unit V where
-  call _ f args := .ok (do let a ← Paper.toVec (S.ιF f) args.val; pure (S.fhat f a))
+  call _ f args := .ok (if args.val.length = S.ιF f then some (S.fhat f args.val) else none)
   check _ f args := .ok (decide (args.val ∈ S.test f))
   aggregate _ f rows := if h : ∃ out, AggSpec S f rows out then .ok h.choose else .fail .maximumSizeExceeded
 
-theorem lawful_functions {V : Type} (S : Sem V) : Lawful (functions S) () S where
+/-- `hw`: the results of the aggregations of `S` have as many columns as `S` gives them. -/
+theorem lawful_functions {V : Type} (S : Sem V)
+    (hw : ∀ f M, S.odom f → ∀ w ∈ S.ωhat f (S.ι' f).2 M, w.length = (S.ι' f).2) : Lawful (functions S) () S where
   call _ _ _ := rfl
   check _ _ _ := rfl
-  aggregate f rows M _ hM := by
+  width := hw
+  aggregate f rows _ _ := by
     show Ret (if h : ∃ out, AggSpec S f rows out then _ else _) _
     split
-    · rename_i h; exact ret_ok.2 (h.choose_spec M hM)
+    · rename_i h; exact ret_ok.2 h.choose_spec
     · exact ret_fail
 
 /-! ### The meaning of the functions -/
@@ -101,7 +105,7 @@ noncomputable def fnV (f : String) : List V → V
     ones; aggregations have no result, and the other functions are `0`. -/
 noncomputable def std : Interp V where
   fn := fnV
-  agg _ _ := ∅
+  agg _ _ _ _ := ∅
   cmp := cmpV
 
 /-- `-1`, `0` and `1` are below all values, and integers are ordered by absolute value. -/
@@ -207,9 +211,12 @@ theorem strictArgs_of {fs : Bool} {sg : Sig} {f : Efc.Formula} {f0 : TyFormula} 
   unfold Fragment.inFragment at hin
   rw [hb] at hin
   simp only [List.all_eq_true] at hin
-  have hS := hin ("no strict function of the signature is without arguments", _) (by simp [Fragment.checks]; rfl)
-  have hA := hin ("each name of the program has one arity", _) (by simp [Fragment.checks]; rfl)
-  have hC := hin ("the engine's checks", _) (by simp [Fragment.checks]; rfl)
+  have hS := hin ("no strict function of the signature is without arguments", _) (by
+    unfold Fragment.checks; repeat (first | exact List.mem_cons_self | apply List.mem_cons_of_mem))
+  have hA := hin ("each name of the program has one arity", _) (by
+    unfold Fragment.checks; repeat (first | exact List.mem_cons_self | apply List.mem_cons_of_mem))
+  have hC := hin ("the engine's checks", _) (by
+    unfold Fragment.checks; repeat (first | exact List.mem_cons_self | apply List.mem_cons_of_mem))
   simp only [Bool.and_eq_true] at hC
   refine ⟨fun g fn hg hs ha => ?_, hA, hC.1.1.1⟩
   unfold Sig.find? at hg

@@ -5,7 +5,9 @@
 import Proof.Named.Tool.Sim
 
 namespace EnfflashVerified.Gen
-open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
 
 variable {V : Type} [Vals V]
@@ -37,7 +39,7 @@ theorem inv_start {enf : enforcer.Enforcer V (Row V)} (h : Started l G ds tp ts 
   rw [this]; exact .inl ⟨rfl, rfl⟩
 
 variable (hP : ∀ n, P n) (hstart : Ret (start H c log) (Started l G ds tp ts otp))
-  (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (some (xs, k), σ))
+  (hrun : ∀ k, ∃ xs σ, runA (algo M E sg l X Cau Sup inp) (logTrace M E sg inp hinp) k = some (some (xs, k), σ))
   (hres : Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l) (X := X) (Cau := Cau) (Sup := Sup) (W := W)
     (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp H log)
 include hP hstart hrun hres
@@ -59,7 +61,7 @@ omit hS hP hstart hres in
 /-- **While the tool runs, its output is correct.** -/
 theorem Inv.correct {d : Tool V} {xs σ t₀ τ} (h : Inv M E sg c l X Cau Sup W ds tp ts otp inp hinp d xs σ t₀ τ)
     {σ' : Trace (voc M E).toSignature}
-    (hσ' : ∀ k s σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (s, σ) → Prefix σ σ') :
+    (hσ' : ∀ k s σ, runA (algo M E sg l X Cau Sup inp) (logTrace M E sg inp hinp) k = some (s, σ) → Prefix σ σ') :
     Correct M E sg c inp σ' d := by
   have hle : d.enf.next.val ≤ (logTrace M E sg inp hinp).τ (done inp d) := by
     rcases h.phase with ⟨-, -, -, -, h0⟩ | ⟨n, t, hn, -, ht, -, hle, hre, -⟩

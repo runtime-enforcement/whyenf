@@ -2,8 +2,11 @@
   The DFG of `R` as a finite graph with levels.
 -/
 import Paper.Proof.GNames
+import Paper.Proof.Levels
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 open Classical
 
@@ -12,8 +15,8 @@ variable {Voc : Vocabulary}
 theorem atoms_finite : ∀ φ : Formula Voc, φ.atoms.Finite
   | .top | .eq .. => Set.finite_empty
   | .pred e ts => Set.finite_singleton _
-  | .neg φ | .ex _ φ | .next _ φ | .prev _ φ | .eventually _ φ | .agg _ _ _ _ φ => atoms_finite φ
-  | .and φ ψ | .since _ φ ψ | .letin _ _ φ ψ => (atoms_finite φ).union (atoms_finite ψ)
+  | .neg φ | .ex _ φ | .next _ φ | .prev _ φ | .note _ φ | .agg _ _ _ _ φ => atoms_finite φ
+  | .and φ ψ | .since _ φ ψ | .«until» _ φ ψ | .letin _ _ φ ψ => (atoms_finite φ).union (atoms_finite ψ)
 
 theorem trigAtoms_finite (c : EClause Voc) : c.trigAtoms.Finite := by
   refine Set.Finite.union ?_ (atoms_finite _)

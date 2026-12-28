@@ -2,10 +2,13 @@
   The items of a compiled program refine those of `compileLets` (`compile_ref`).
 -/
 import Proof.Compiler.ItemRef
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 namespace EnfflashVerified
 
-variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Str S.voc.toSignature}
+variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Draft.Str S.voc}
 
 /-- The items of a compiled program come from `compileLets`, through `compressAliasLets` and
     `reorderProgram`. -/

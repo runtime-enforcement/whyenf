@@ -2,11 +2,12 @@
   **The two theorems for the first entries of a log** (`core_enforces`, `core_runs`). The log is continued after the
   entries that the runs take (`upto`): so what `Gen.enforces_upto` says of the loop holds of the runs of the statement.
 -/
-import Proof.New.Run
+import Proof.New.Place
 import Proof.Named.Tool.Upto
 
 namespace EnfflashVerified.New
 open Aeneas Aeneas.Std Result ControlFlow enfflash_core EnfflashCore Gen
+
 open Named (utf8 Same bytes outcome)
 open value (Value)
 open Classical
@@ -79,78 +80,6 @@ theorem run_upto {F : Type} (I : tool.Funs F) (funs : F) (sg : EnfflashVerified.
 
 end
 
-/-! ## The place of a run -/
-
-section
-variable {F : Type} {I : tool.Funs F} {funs : F} {sg : EnfflashVerified.Sig} {P : EnfflashVerified.Program} {c : Efc.Core.Compiled}
-  {T : load.Tables} {N : tool.Names} {label : Bool} {stops : ℕ → ℕ} {log : ℕ → EnfflashVerified.Entry}
-
-theorem run_pred {n : ℕ} {s} (h : run I funs sg P label stops log (n + 1) = ok (some s)) : ∃ s', run I funs sg P label stops log n = ok (some s') := by
-  rw [run] at h
-  rcases HostMono.res_cases (run I funs sg P label stops log n) with ⟨a, ha⟩ | ⟨x, hx⟩ | hx
-  · cases a with
-    | none => rw [ha, bind_ok] at h; simp at h
-    | some a => exact ⟨a, ha⟩
-  · rw [hx] at h; simp at h
-  · rw [hx] at h; simp at h
-
-theorem run_place (hR : Reads P c T N) : ∀ {n : ℕ} {t out}, run I funs sg P label stops log n = ok (some (t, out)) →
-    ∃ m d, AtPlace I funs sg c T N label stops log n t out m d
-  | 0, t, out, h => by
-    rcases run_start I funs sg (label := label) (stops := stops) (log := log) hR with ⟨t', out', m, d, h1, h2⟩ | ⟨x, h1, -⟩ | ⟨h1, -⟩
-    · rw [h] at h1; cases Result.ok_injective h1; exact ⟨m, d, h2⟩
-    · rw [h] at h1; simp at h1
-    · rw [h] at h1; simp at h1
-  | n + 1, t, out, h => by
-    obtain ⟨⟨t0, out0⟩, h0⟩ := run_pred h
-    obtain ⟨m, d, hp⟩ := run_place hR h0
-    rcases run_step I funs sg hR h0 hp with ⟨t', out', m', d', h1, h2⟩ | ⟨h1, -⟩ | ⟨s, -, -, -, -, h1⟩ | ⟨-, x, h1, -⟩ | ⟨h1, -⟩ | ⟨h1, -⟩
-    · rw [h] at h1; cases Result.ok_injective h1; exact ⟨m', d', h2⟩
-    · rw [h] at h1; simp at h1
-    · exact absurd h (h1 _)
-    · rw [h] at h1; simp at h1
-    · rw [h] at h1; simp at h1
-    · exact absurd h (h1 _)
-
-/-- The entries that have begun have times below `2 ^ 63`. -/
-theorem turns_ts {H : Host Value} {inp : ℕ → Gen.Entry Value} : ∀ {n : ℕ} {d : Gen.Tool Value}, turns H c label stops inp n = .ok d → ∀ k < d.begun, (inp k).ts < 2 ^ 63
-  | 0, d, h, k, hk => by
-    unfold turns at h
-    split at h
-    · cases h
-    · cases h; exact absurd hk (Nat.not_lt_zero _)
-  | n + 1, d, h, k, hk => by
-    unfold turns at h
-    split at h
-    · cases h
-    · rename_i d1 h1
-      by_cases hk' : k < d1.begun
-      · exact turns_ts h1 k hk'
-      unfold turn at h
-      split at h
-      · cases h
-      · cases h
-      · cases h; exact absurd hk hk'
-      · split at h
-        · cases h
-        · cases h
-        · rename_i e _ _ u e2 h2
-          cases h
-          have hk : k < d1.begun + 1 := hk
-          obtain rfl : k = d1.begun := by omega
-          cases hr : Gen.resumes H c label (stops d1.begun) e with
-          | error s => rw [hr] at h2; cases h2
-          | ok e1 =>
-            rw [hr] at h2
-            have h2 := outcome_ok_iff.1 h2
-            refine May.eq_ok (p := fun r => r.1 = .Ok u → (inp d1.begun).ts < 2 ^ 63) ?_ h2 rfl
-            unfold Gen.begin
-            refine (ret_u64Of _).may.bind fun time ht => (may_true _).bind fun evs _ => (may_true _).bind fun evs _ => ?_
-            exact may_of_eq_ok fun ⟨r, e3⟩ hb hr => by
-              rw [← ht]; dsimp only at hr; subst hr; exact begin_time _ _ _ _ _ _ _ hb
-
-end
-
 /-! ## The runs of the statement -/
 
 section
@@ -162,25 +91,12 @@ variable {F : Type} {I : tool.Funs F} {funs : F} {sg : EnfflashVerified.Sig} {P 
 def Enforced (M : Gen.Meaning Value) (E : Finset (String × ℕ)) (H : Host Value) (sg₀ : Efc.Sig) (c : Efc.Core.Compiled) (φ : EnfflashVerified.UFormula (voc M E)) : Prop :=
   ∀ inp : ℕ → Gen.Entry Value, (∀ t, ∃ n, ¬ (inp n).isTick ∧ t < Gen.timeAt inp n) → ∀ C T, Tail inp C T →
     (T + C < 2 ^ 63 ∨ (0 < C ∧ ∃ log stops n d, turns H c log stops inp n = .ok d ∧ d.begun = C ∧ Quiet d.enf)) →
-    ∃ σ' : Paper.Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Paper.Val.empty i) ∧ RunsUpto M E H sg₀ c inp C σ'
-
-theorem table_of (hS : Same T c) {σ' : Paper.Trace (voc M E).toSignature} {inp : ℕ → Gen.Entry Value} {d : Gen.Tool Value}
-    (h : Correct M E sg₀ c inp σ' d) : ∀ x ∈ d.outs, InTable T x.2 := by
-  have hl : T.names.val.length = c.names.length := by have := congrArg List.length hS.names; simpa using this
-  intro x hx
-  obtain ⟨h1, h2⟩ := h.allowed x hx
-  constructor
-  · intro y hy
-    obtain ⟨ev, ⟨h3, -⟩, -⟩ := h1 y hy
-    rw [hl]; exact (List.getElem?_eq_some_iff.1 h3).1
-  · intro y hy
-    obtain ⟨ev, ⟨h3, -⟩, -⟩ := h2 y hy
-    rw [hl]; exact (List.getElem?_eq_some_iff.1 h3).1
+    ∃ σ' : EfNew.Trace (voc M E).toSignature, (∀ v i, φ.satTr σ' v i) ∧ RunsUpto M E H sg₀ c inp C σ'
 
 /-- **1.** One trace for all runs. -/
 theorem core_enforces (hR : Reads P c T N) (hE : Enforced M E (host I funs T N) sg₀ c φ)
     (hprog : ∀ t, ∃ n, ¬ (log n).isTick ∧ t < EnfflashVerified.timeAt log n) :
-    ∃ C, ∃ σ' : Paper.Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Paper.Val.empty i) ∧ Known M E sg₀ c (inp (upto log C)) σ' ∧
+    ∃ C, ∃ σ' : EfNew.Trace (voc M E).toSignature, (∀ v i, φ.satTr σ' v i) ∧ Known M E sg₀ c (inp (upto log C)) σ' ∧
       ∀ label stops n t out, run I funs sg P label stops log n = ok (some (t, out)) → n ≤ C ∧ n < 2 ^ 63 ∧
         (∀ k < n, EnfflashVerified.timeAt (upto log C) k < 2 ^ 63) ∧ ∃ d : Gen.Tool Value, d.begun = n ∧ Correct M E sg₀ c (inp (upto log C)) σ' d ∧ out = outOf sg T (upto log C) d.outs ∧
           d.outs.map stamp = (List.range n).flatMap (due (inp (upto log C))) := by

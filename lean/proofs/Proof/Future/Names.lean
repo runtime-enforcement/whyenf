@@ -11,7 +11,10 @@ import Proof.Logic.OblList
 import Proof.Compiler.OblGuard
 
 namespace EnfflashVerified
-open Paper Efc Logic Front
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Logic Front
 
 namespace Future
 

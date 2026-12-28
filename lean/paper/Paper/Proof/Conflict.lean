@@ -4,47 +4,34 @@
 import Paper.Proof.Sat
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val Program Clause Item Obligation
+  REv Tables WorkingSet Interp Update Saturate)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 open Classical
 
 variable {Voc : Vocabulary}
 
 theorem withLets_sat (ℒ : List (LetDef Voc)) (φ : Formula Voc) :
-    ∀ (S : Str Voc.toSignature) v i, (withLets ℒ φ).sat S v i ↔ φ.sat (applyLets ℒ S) v i := by
+    ∀ (S : Str Voc) v i, (withLets ℒ φ).sat S v i ↔ φ.sat (applyLets ℒ S) v i := by
   induction ℒ with
   | nil => intros; rfl
   | cons d ℒ ih => intro S v i; exact ih _ v i
 
 /-- A valuation that fires a compiled trigger satisfies the trigger formula. -/
-theorem trigSem_sat {S : Str Voc.toSignature} {j : ℕ} {c : EClause Voc} (hg : c.Guarded)
-    {v : Val Voc} (hv : v ∈ TrigSem S j c.π c.ψ) (d : Voc.𝔻) :
-    c.trig.sat S (v.ext d) j ∧ Term.evalList (v.ext d) c.ε.args = Term.evalList v c.ε.args := by
+theorem trigSem_sat {S : Str Voc} {j : ℕ} {c : EClause Voc} {v : Val Voc} (hv : v ∈ TrigSem S j c.π c.ψ) :
+    c.trig.sat S v.tot j := by
   by_cases hπ : c.π = [[]]
-  · have hT := trigSem_top S j c.ψ
-    rw [← hπ] at hT
-    rw [hT] at hv
-    obtain ⟨hd, hs⟩ := hv
-    have h0 := hg [] (by rw [hπ]; simp)
-    simp only [GConj.toFormula, List.foldr_nil, Formula.fv, Set.subset_empty_iff,
-      Set.union_empty_iff] at h0
-    refine ⟨⟨by rw [hπ]; simp [sat_disj, sat_conj], ?_⟩, ?_⟩
-    · exact (Formula.sat_congr _ S _ _ j fun x hx => by rw [h0.1] at hx; exact absurd hx (Set.notMem_empty _)).1 hs
-    · exact Term.evalList_congr _ _ _ fun x hx => by rw [h0.2] at hx; exact absurd hx (Set.notMem_empty _)
+  · rw [hπ] at hv
+    exact ⟨by rw [hπ]; simp [sat_disj, sat_conj], hv.2⟩
   · rw [trigSem_ne S j hπ] at hv
-    obtain ⟨⟨κ, hκ, hd, hs⟩, hψ⟩ := hv
-    have hcov : v.Covers κ.toFormula.fv := fun x hx => by
-      have : x ∈ v.dom := hd ▸ hx; exact this
-    have hag := Val.ext_agree d hcov
-    have hgk := hg κ hκ
-    refine ⟨⟨?_, ?_⟩, ?_⟩
-    · rw [sat_disj]; exact ⟨κ, hκ, (Formula.sat_congr _ S _ _ j hag).2 hs⟩
-    · exact (Formula.sat_congr _ S _ _ j fun x hx => hag x (hgk (Or.inl hx))).2 hψ
-    · exact Term.evalList_congr _ _ _ fun x hx => hag x (hgk (Or.inr hx))
+    obtain ⟨⟨κ, hκ, -, hs⟩, hψ⟩ := hv
+    exact ⟨(sat_disj _ _ _ _).2 ⟨κ, hκ, hs⟩, hψ⟩
 
 /-- A firing of a clause, as needed by the SMT query. -/
 def Fired (ℒ : List (LetDef Voc)) (c : EClause Voc) (a : List Voc.𝔻) : Prop :=
-  ∃ (σ₁ : Str Voc.toSignature) (i₁ : ℕ) (v₁ : Val Voc), v₁.Covers c.trig.fv ∧
-    (withLets ℒ c.trig).sat σ₁ v₁ i₁ ∧ Term.evalList v₁ c.ε.args = some a
+  ∃ (σ₁ : Str Voc) (i₁ : ℕ) (v₁ : Voc.𝕍 → Voc.𝔻), σ₁.NoLets ℒ ∧
+    (withLets ℒ c.trig).sat σ₁ v₁ i₁ ∧ c.ε.args.map (Term.eval Voc v₁) = a
 
 namespace Setup
 variable (U : Setup Voc)
@@ -69,15 +56,17 @@ theorem SCCBefore.noLet {e₀ e : Voc.ℰ} (h : SCCBefore U.L.lets U.R e₀ e) :
     exact hd.base_end
 
 namespace PtIn
-variable {U} (I : U.PtIn) (σ : Trace Voc.toSignature)
+variable {U} (I : U.PtIn) (last : Bool) (len : ℕ)
 
-theorem fired_of_A {c : EClause Voc} (hc : c ∈ U.R) {x : Trip Voc} {a : List Voc.𝔻}
-    (ha : a ∈ I.A c x) : ∃ w : Val Voc, w.Covers c.trig.fv ∧
-      (withLets U.L.lets c.trig).sat (strOf I.H I.τ (REv.toDB (I.Xof x))) w I.H.length ∧
-      Term.evalList w c.ε.args = some a := by
+theorem noLets_X {x : Trip Voc} (hx : U.Good x.2.1) : (strOf I.H I.τ (I.Xof x)).NoLets U.L.lets :=
+  U.good_noLet (I.good_X hx) I.H I.hH I.τ
+
+theorem fired_of_A {c : EClause Voc} {x : Trip Voc} {a : List Voc.𝔻}
+    (ha : a ∈ I.A c x) : ∃ w : Voc.𝕍 → Voc.𝔻,
+      (withLets U.L.lets c.trig).sat (strOf I.H I.τ (I.Xof x)) w I.H.length ∧
+      c.ε.args.map (Term.eval Voc w) = a := by
   obtain ⟨v, hv, hva⟩ := ha
-  obtain ⟨h1, h2⟩ := trigSem_sat (U.R_props c hc).2 hv U.Ξ.zero
-  exact ⟨v.ext U.Ξ.zero, Val.ext_covers _ _ _, (withLets_sat _ _ _ _ _).2 h1, h2.trans hva⟩
+  exact ⟨v.tot, (withLets_sat _ _ _ _ _).2 (trigSem_sat hv), (evalList?_some hva).2⟩
 
 /-- **No event is caused and suppressed** at a time-point, if the events caused
     initially come from deferred clauses. -/
@@ -86,9 +75,9 @@ theorem conflict_free (C₀ : Set (REv Voc)) (hC₀ : U.Good C₀)
       Fired U.L.lets c e.2)
     (Ω₀ : Set (Obligation Voc)) (TN : Tables Voc) {T' : Tables Voc} {C S : Set (REv Voc)}
     {Ω : Set (Obligation Voc)}
-    (h : Saturate U.P ⟨TablesOf U.L.lets I.H, I.τ, I.D, C₀, ∅⟩ TN Ω₀ σ = some (T', C, S, Ω)) :
+    (h : Saturate U.P Draft.noTP last len ⟨TablesOf U.L.lets I.H, I.τ, I.D, C₀, ∅⟩ TN Ω₀ = some (T', C, S, Ω)) :
     ∀ e ∈ S, e ∉ C := by
-  obtain ⟨-, -, -, -, hprov⟩ := I.saturate_sem σ C₀ hC₀ Ω₀ TN h
+  obtain ⟨-, -, -, -, hprov⟩ := I.saturate_sem last len C₀ hC₀ Ω₀ TN h
   intro e heS heC
   -- the suppression
   obtain ⟨c₂, hc₂, x₂, -, hx₂g, hag₂, hΔ₂⟩ := hprov (.inr (.inr e)) ⟨heS, by simp⟩
@@ -98,15 +87,15 @@ theorem conflict_free (C₀ : Set (REv Voc)) (hC₀ : U.Good C₀)
   | sup e₂ ts₂ =>
     rw [hε₂] at hΔ₂
     obtain ⟨he₂, ha₂⟩ := hΔ₂
-    obtain ⟨w₂, hw₂c, hw₂s, hw₂a⟩ := I.fired_of_A hc₂ ha₂
+    obtain ⟨w₂, hw₂s, hw₂a⟩ := I.fired_of_A ha₂
     have hpol₂ : c₂.ε.pol = .S := by rw [hε₂]; rfl
     have hname₂ : c₂.ε.name = e.1 := by rw [hε₂, he₂]; rfl
     by_cases h0 : e ∈ C₀
     · -- a deferred cause
-      obtain ⟨c₁, hc₁, hdef, hpol₁, hname₁, σ₁, i₁, v₁, hv₁c, hv₁s, hv₁a⟩ := hC₀f e h0
+      obtain ⟨c₁, hc₁, hdef, hpol₁, hname₁, σ₁, i₁, v₁, hv₁n, hv₁s, hv₁a⟩ := hC₀f e h0
       refine U.conflict c₁ hc₁ c₂ hc₂ hpol₁ hpol₂ (hname₁.trans hname₂.symm) ?_
       rw [hdef]; simp only [↓reduceIte]
-      exact ⟨σ₁, _, i₁, _, v₁, w₂, trivial, hv₁c, hw₂c, hv₁s, hw₂s, e.2, hv₁a, hw₂a⟩
+      exact ⟨σ₁, _, i₁, _, v₁, w₂, hv₁n, I.noLets_X hx₂g, trivial, hv₁s, hw₂s, hv₁a.trans hw₂a.symm⟩
     · -- an immediate cause in the same section
       obtain ⟨c₁, hc₁, x₁, -, hx₁g, hag₁, hΔ₁⟩ := hprov (.inr (.inl e)) ⟨heC, h0⟩
       simp only [InΔ, Δ] at hΔ₁
@@ -115,22 +104,20 @@ theorem conflict_free (C₀ : Set (REv Voc)) (hC₀ : U.Good C₀)
       | cau e₁ ts₁ =>
         rw [hε₁] at hΔ₁
         obtain ⟨he₁, ha₁⟩ := hΔ₁
-        obtain ⟨w₁, hw₁c, hw₁s, hw₁a⟩ := I.fired_of_A hc₁ ha₁
+        obtain ⟨w₁, hw₁s, hw₁a⟩ := I.fired_of_A ha₁
         have hname₁ : c₁.ε.name = e.1 := by rw [hε₁, he₁]; rfl
         refine U.conflict c₁ hc₁ c₂ hc₂ (by rw [hε₁]; rfl) hpol₂ (hname₁.trans hname₂.symm) ?_
         have hnd : c₁.ε.deferred = false := by rw [hε₁]; rfl
         rw [hnd]; simp only [Bool.false_eq_true, ↓reduceIte]
-        refine ⟨strOf I.H I.τ (REv.toDB (I.Xof x₁)), strOf I.H I.τ (REv.toDB (I.Xof x₂)), _, _, w₁,
-          w₂, ⟨⟨rfl, fun j ev hev => ?_⟩, rfl⟩, hw₁c, hw₂c, hw₁s, hw₂s, e.2, hw₁a, hw₂a⟩
-        have hr : U.rk ev.e < U.rk e.1 := by rw [← hname₁]; exact SCCBefore.rank U hev
-        have hr₁ : U.rk ev.e < U.rk c₁.ε.name := by rw [hname₁]; exact hr
-        have hr₂ : U.rk ev.e < U.rk c₂.ε.name := by rw [hname₂]; exact hr
-        have a1 := hag₁ (ev.e, ev.args) hr₁
-        have a2 := hag₂ (ev.e, ev.args) hr₂
+        refine ⟨strOf I.H I.τ (I.Xof x₁), strOf I.H I.τ (I.Xof x₂), _, _, w₁, w₂, I.noLets_X hx₁g, I.noLets_X hx₂g,
+          ⟨⟨rfl, fun j ev hev => ?_⟩, rfl⟩, hw₁s, hw₂s, hw₁a.trans hw₂a.symm⟩
+        have hr : U.rk ev.1 < U.rk e.1 := by rw [← hname₁]; exact SCCBefore.rank U hev
+        have a1 := hag₁ ev (by rw [hname₁]; exact hr)
+        have a2 := hag₂ ev (by rw [hname₂]; exact hr)
         simp only [strOf]
         split_ifs
         all_goals try exact Iff.rfl
-        simp only [REv.toDB, Set.mem_setOf_eq, Xof, Set.mem_union, Set.mem_diff]
+        simp only [Xof, Set.mem_union, Set.mem_diff]
         rw [a1.1, a1.2, a2.1, a2.2]
 
 end PtIn

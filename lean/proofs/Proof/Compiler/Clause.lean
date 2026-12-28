@@ -8,29 +8,32 @@
 import Proof.Compiler.Filter
 
 namespace EnfflashVerified
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
+  WorkingSet evalList? DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace runA)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} (M : EFNames V)
 
 /-- An argument of a pattern matches a value. -/
-def PAMatch (v : Val S.voc) : EF.PA → V → Prop
-  | .var x, d => v (M.var x) = some d
+def PAMatch (v : S.voc.𝕍 → S.voc.𝔻) : EF.PA → V → Prop
+  | .var x, d => v (M.var x) = d
   | .lit c, d => d = M.val c
   | .wild, _ => True
 
 /-- A pattern holds. -/
-def GPHolds (σ : Str S.voc.toSignature) (v : Val S.voc) (i : ℕ) : EF.GP → Prop
-  | .event ep => ∃ ev ∈ σ.D i, ev.e = M.rel ep.name ∧ List.Forall₂ (PAMatch M v) ep.args ev.args
-  | .eqConst x c => v (M.var x) = some (M.val c)
+def GPHolds (σ : Draft.Str S.voc) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ) : EF.GP → Prop
+  | .event ep => ∃ ev ∈ σ.D i, ev.1 = M.rel ep.name ∧ List.Forall₂ (PAMatch M v) ep.args ev.2
+  | .eqConst x c => v (M.var x) = M.val c
 
 /-- An `.ef` clause holds. -/
-def EHolds (σ : Str S.voc.toSignature) (v : Val S.voc) (i : ℕ) (c : EF.EClause) : Prop :=
+def EHolds (σ : Draft.Str S.voc) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ) (c : EF.EClause) : Prop :=
   (c.patterns = [] ∨ ∃ g ∈ c.patterns, ∀ p ∈ g, GPHolds M σ v i p) ∧ (feF M c.filter).sat σ v i
 
 variable {N : Names Efc.TVar V}
 
 /-- A trigger holds. -/
-def THolds (N : Names Efc.TVar V) (σ : Str S.voc.toSignature) (v : Val S.voc) (i : ℕ)
+def THolds (N : Names Efc.TVar V) (σ : Draft.Str S.voc) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ)
     (t : Efc.Enf.Trigger) : Prop :=
   (t.guards = [] ∨ ∃ g ∈ t.guards, ∀ f ∈ g, ∃ φ, formula (S := S) N f = some φ ∧ φ.sat σ v i) ∧
     ∃ φ, formula (S := S) N t.filter = some φ ∧ φ.sat σ v i
@@ -38,21 +41,18 @@ def THolds (N : Names Efc.TVar V) (σ : Str S.voc.toSignature) (v : Val S.voc) (
 variable {M} (hC : Compat M N)
 include hC
 
-theorem evalList_match (v : Val S.voc) :
-    ∀ (ts : List Efc.Enf.TT) (ds : List V), Term.evalList v (terms (S := S) N ts) = some ds →
-      List.Forall₂ (PAMatch M v) (ts.map EF.termToPA) ds
-  | [], ds, h => by simp only [terms, Term.evalList, Option.some.injEq] at h; subst h; exact .nil
-  | t :: ts, ds, h => by
-    simp only [terms, Term.evalList, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at h
-    obtain ⟨d, hd, ds', hds', rfl⟩ := h
-    refine .cons ?_ (evalList_match v ts ds' hds')
+theorem evalList_match (v : S.voc.𝕍 → S.voc.𝔻) :
+    ∀ ts : List Efc.Enf.TT,
+      List.Forall₂ (PAMatch M v) (ts.map EF.termToPA) ((terms (S := S) N ts).map (Term.eval S.voc v))
+  | [] => .nil
+  | t :: ts => by
+    refine .cons ?_ (evalList_match v ts)
     cases t with
-    | var x => simpa [EF.termToPA, PAMatch, term, Term.eval, hC.var] using hd
-    | const c => simp only [term, Term.eval, Option.some.injEq] at hd; simp [EF.termToPA, PAMatch, hC.val, hd]
+    | var x => simp [EF.termToPA, PAMatch, term, Term.eval, hC.var]
+    | const c => simp [EF.termToPA, PAMatch, term, Term.eval, hC.val]
     | app f us => simp [EF.termToPA, PAMatch]
 
-theorem guard_pattern {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} {f : Efc.Enf.TF} {p : EF.GP}
+theorem guard_pattern {σ : Draft.Str S.voc} {v : S.voc.𝕍 → S.voc.𝔻} {i : ℕ} {f : Efc.Enf.TF} {p : EF.GP}
     (h : EF.guardToPattern f = .ok p) {φ : UFormula S.voc} (hφ : formula N f = some φ)
     (hs : φ.sat σ v i) : GPHolds M σ v i p := by
   obtain ⟨g, u⟩ := f
@@ -63,14 +63,12 @@ theorem guard_pattern {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ} {f 
     change g = _ at hg; subst hg
     simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
     simp only [form, Option.some.injEq] at hφ; subst hφ
-    obtain ⟨ds, hds, ev, hev, he, ha⟩ := hs
-    refine ⟨ev, hev, by rw [he]; exact (hC.rel nm).symm, ?_⟩
-    rw [ha]; exact evalList_match hC v args ds hds
+    exact ⟨_, hs, (hC.rel nm).symm, evalList_match hC v args⟩
   · rename_i x c hg
     change g = _ at hg; subst hg
     simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
     simp only [form, term, Option.some.injEq] at hφ; subst hφ
-    simpa [GPHolds, UFormula.sat, Term.eval, hC.var, hC.val] using hs
+    simpa [GPHolds, Draft.Formula.sat, Term.eval, hC.var, hC.val] using hs
   · cases h
 
 omit hC in
@@ -115,8 +113,8 @@ theorem decompose_ok {gs : List (List Efc.Enf.TF)} {ps : List (List EF.GP)} (h :
   (mapM_forall2 _ h).imp fun _ _ h' => mapM_forall2 _ h'
 
 /-- **A trigger implies its `.ef` clause.** -/
-theorem triggerToClause_weaker {σ : Str S.voc.toSignature} (hσ : CmpOk M N σ) {t : Efc.Enf.Trigger}
-    {c : EF.EClause} (h : EF.triggerToClause t = .ok c) (v : Val S.voc) (i : ℕ)
+theorem triggerToClause_weaker {σ : Draft.Str S.voc} (hσ : CmpOk M N σ) {t : Efc.Enf.Trigger}
+    {c : EF.EClause} (h : EF.triggerToClause t = .ok c) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ)
     (hs : THolds N σ v i t) : EHolds M σ v i c := by
   cases hw : EF.filterWeaker true t.filter with
   | false =>

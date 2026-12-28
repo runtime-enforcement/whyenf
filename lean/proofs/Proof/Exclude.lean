@@ -9,56 +9,28 @@ namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
 namespace Excl
-open Paper
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
 
-/-! ### Guards -/
-
-section
-variable {Voc : Vocabulary}
-
-/-- `w` says nothing that `v` doesn't say. -/
-def Sub (w v : Val Voc) : Prop := ∀ x a, w x = some a → v x = some a
-
-theorem fold_atoms {R : Interpretation Voc} : ∀ (L : List (Atom Voc)) (A : Set (Val Voc)) {v : Val Voc},
-    v ∈ L.foldl (fun A γ => join A (γ.sem R)) A →
-      (∃ w ∈ A, Sub w v) ∧ ∀ γ ∈ L, ∃ w ∈ γ.sem R, Sub w v
-  | [], _, v, h => ⟨⟨v, h, fun _ _ h => h⟩, by simp⟩
-  | γ :: L, A, v, h => by
-    obtain ⟨⟨u, ⟨a, ha, b, hb, hc, rfl⟩, hu⟩, hL⟩ := fold_atoms L _ h
-    have h1 : Sub a v := fun x d hx => hu x d (by simp [Val.union, hx])
-    have h2 : Sub b v := fun x d hx => hu x d (by
-      cases hax : a x with
-      | none => simp [Val.union, hax, hx]
-      | some d' => simp [Val.union, hax, hc x d' d hax hx])
-    refine ⟨⟨a, ha, h1⟩, fun γ' hγ' => ?_⟩
-    rcases List.mem_cons.1 hγ' with rfl | hγ'
-    · exact ⟨b, hb, h2⟩
-    · exact hL γ' hγ'
-
-theorem guard_atoms {R : Interpretation Voc} {κ : EGuard Voc} {v : Val Voc} (h : v ∈ κ.sem R) :
-    ∀ γ ∈ κ.toList, ∃ w ∈ γ.sem R, Sub w v := by
-  obtain ⟨h1, h2⟩ := fold_atoms κ.tail _ h
-  intro γ hγ
-  rcases List.mem_cons.1 hγ with rfl | hγ
-  · exact h1
-  · exact h2 γ hγ
-
-end
 
 /-! ### Terms of the compiler's program -/
 
 variable {V : Type} [Vals V] (S : Sem V)
 
 /-- The value of a term of the compiler's program. -/
-def cval (v : Val S.voc) (t : Efc.Core.Term) : Option V := (liftTerm t).bind fun t' => (Term.abs S t').eval v
+noncomputable def cval (v : Val S.voc) (t : Efc.Core.Term) : Option V := (liftTerm t).bind fun t' => Draft.Term.eval? v (Term.abs S t')
 
 theorem evalList_cval {v : Val S.voc} : ∀ {ts : List Efc.Core.Term} {ts' : eval.Terms V}, liftTerms ts = some ts' →
-    Term.evalList v (Terms.abs S ts') = ts.mapM (cval S v)
+    evalList? v (Terms.abs S ts') = ts.mapM (cval S v)
   | [], ts', h => by simp only [liftTerms, Option.some.injEq] at h; subst h; rfl
   | t :: ts, ts', h => by
     simp only [liftTerms, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨a, ha, bs, has, rfl⟩ := h
-    simp only [Terms.abs, Term.evalList, List.mapM_cons, cval, ha, Option.bind_some, evalList_cval has]
+    rw [Terms.abs, evalList?_cons, evalList_cval has, List.mapM_cons]
+    simp only [cval, ha, Option.bind_some, Option.bind_eq_bind, Option.pure_def]
+    cases Draft.Term.eval? v (Term.abs S a) <;> simp only [Option.bind_none, Option.bind_some]
+    cases ts.mapM (cval S v) <;> rfl
 
 theorem valSame_eq {a b : Efc.EF.Val} (h : Efc.Check.valSame a b = true) : a = b := by
   cases a <;> cases b <;> simp_all [Efc.Check.valSame]
@@ -66,7 +38,7 @@ theorem valSame_eq {a b : Efc.EF.Val} (h : Efc.Check.valSame a b = true) : a = b
 theorem constSame_cval {v v' : Val S.voc} {a b : Efc.Core.Term} (h : Efc.Check.constSame a b = true) :
     cval S v a = cval S v' b := by
   cases a <;> cases b <;> simp only [Efc.Check.constSame, Bool.false_eq_true] at h
-  rw [valSame_eq h]; rfl
+  rw [valSame_eq h]; simp only [cval, liftTerm, Option.bind_some, Term.abs, eval?_const]
 
 theorem termSame_eq {a b : Efc.Core.Term} (h : Efc.Check.termSame a b = true) : a = b := by
   cases a <;> cases b <;> simp only [Efc.Check.termSame, Bool.false_eq_true, beq_iff_eq] at h
@@ -110,7 +82,7 @@ theorem constsApart_cval {v v' : Val S.voc} {ts ts' : List Efc.Core.Term} {r : L
   obtain ⟨⟨a, b⟩, hx, hs⟩ := hs
   obtain ⟨d, h3, h4⟩ := mapM_zip h h' _ hx
   cases a <;> cases b <;> simp only [Bool.false_eq_true] at hs
-  simp only [cval, liftTerm, Option.bind_some, Term.abs, Term.eval, Option.some.injEq] at h3 h4
+  simp only [cval, liftTerm, Option.bind_some, Term.abs, eval?_const, Option.some.injEq] at h3 h4
   exact Vals.apart hs (h3.trans h4.symm)
 
 /-! ### What a trigger needs and excludes -/
@@ -129,7 +101,7 @@ theorem filter_lits {R : Interpretation S.voc} {v : Val S.voc} : ∀ {f : Efc.Co
     rw [this]
     simp only [List.mem_singleton, forall_eq]
     simp only [Filter.abs, Filter.holds, evalList_cval S hts] at hb
-    exact ⟨p', hp, hb⟩
+    exact ⟨p', hp, (exists_congr fun _ => and_comm).trans hb⟩
   | .not f, f', b, h, hb => by
     simp only [liftFilter, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨g, hg, rfl⟩ := h
@@ -150,34 +122,24 @@ theorem filter_lits {R : Interpretation S.voc} {v : Val S.voc} : ∀ {f : Efc.Co
 
 theorem arg_cval {v : Val S.voc} : ∀ {bs : List Efc.Core.Arg} {bs' : List (eval.Arg V)},
     List.Forall₂ (fun a a' => liftArg a = some a') bs bs' →
-      (bs'.map (Arg.abs S)).mapM (GArg.eval v) = (bs.map Efc.Check.argTerm).mapM (cval S v)
+      evalList? v ((bs'.map (Arg.abs S)).map GArg.term) = (bs.map Efc.Check.argTerm).mapM (cval S v)
   | [], [], .nil => rfl
   | a :: bs, a' :: bs', .cons h hs => by
-    simp only [List.map_cons, List.mapM_cons, arg_cval hs]
-    congr 1
+    have h1 : Draft.Term.eval? v (Arg.abs S a').term = cval S v (Efc.Check.argTerm a) := ?_
+    · rw [List.map_cons, List.map_cons, evalList?_cons, arg_cval hs, List.map_cons, List.mapM_cons, h1]
+      cases cval S v (Efc.Check.argTerm a) <;> simp only [Option.bind_eq_bind, Option.bind_none, Option.bind_some]
+      cases (bs.map Efc.Check.argTerm).mapM (cval S v) <;> rfl
     cases a with
     | var x =>
       simp only [liftArg, Option.map_eq_map, Option.map_eq_some_iff] at h
       obtain ⟨y, hy, rfl⟩ := h
-      simp only [Arg.abs, GArg.eval, Efc.Check.argTerm, cval, liftTerm, hy, Option.map_eq_map, Option.map_some, Option.bind_some,
-        Term.abs, Term.eval]
+      simp only [Arg.abs, GArg.term, Efc.Check.argTerm, cval, liftTerm, hy, Option.map_eq_map, Option.map_some, Option.bind_some,
+        Term.abs]
     | val c => simp only [liftArg, Option.some.injEq] at h; subst h; rfl
-
-omit [Vals V] in
-theorem garg_sub {w v : Val S.voc} (h : Sub w v) : ∀ {bs : List (GArg S.voc)} {ds : List V},
-    bs.mapM (GArg.eval w) = some ds → bs.mapM (GArg.eval v) = some ds
-  | [], _, e => e
-  | a :: bs, ds, e => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at e ⊢
-    obtain ⟨d, hd, ds', hds, rfl⟩ := e
-    refine ⟨d, ?_, ds', garg_sub h hds, rfl⟩
-    cases a with
-    | var x => exact h x d hd
-    | val => exact hd
 
 /-- If a trigger holds, so does what one of its conjunctions needs and excludes. -/
 theorem clause_lits {R : Interpretation S.voc} {v : Val S.voc} {c : Efc.Core.Clause} {c' : eval.Clause V}
-    (hc : liftClause c = some c') (hconj : ConjOk c') (hv : v ∈ (clauseBack S c').sem R) :
+    (hc : liftClause c = some c') (hconj : ConjOk c') (hv : v ∈ (clauseBack S c').sem R ∅) :
     ∃ κ ∈ Efc.Check.clauseLits c, ∀ a ∈ κ, LitHolds S R v a := by
   have hf := (liftClause_some hc).2
   rcases clauseBack_eq S hconj with ⟨hg, he⟩ | ⟨π, he, _⟩
@@ -187,7 +149,7 @@ theorem clause_lits {R : Interpretation S.voc} {v : Val S.voc} {c : Efc.Core.Cla
     exact ⟨_, by simp only [Efc.Check.clauseLits, hg']; exact List.mem_singleton_self _,
       filter_lits S true hf (by simpa using hv.2)⟩
   · rw [he] at hv
-    obtain ⟨⟨κ, hκ, hv⟩, hfil⟩ := hv
+    obtain ⟨κ, hκ, _, hv, hfil⟩ := hv
     obtain ⟨k₀, hk₀, k', hk', hκ'⟩ := guard_src S hc hconj he hκ
     refine ⟨k₀.flatMap Efc.Check.atomLits ++ Efc.Check.filterLits true c.filter, ?_, fun a ha => ?_⟩
     · unfold Efc.Check.clauseLits
@@ -204,9 +166,7 @@ theorem clause_lits {R : Interpretation S.voc} {v : Val S.voc} {c : Efc.Core.Cla
           subst ha
           simp only [liftAtom, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hl
           obtain ⟨p', hp, bs', has, rfl⟩ := hl
-          obtain ⟨w, ⟨_, ds, hds, hm⟩, hw⟩ := guard_atoms hv (Atom.abs S (.Pred p' bs'))
-            (by rw [hκ']; exact List.mem_map_of_mem hγ)
-          have := garg_sub S hw hds
+          obtain ⟨ds, hm, this⟩ := hv (Atom.abs S (.Pred p' bs')) (by rw [hκ']; exact List.mem_map_of_mem hγ)
           rw [arg_cval S (liftList_some has)] at this
           exact ⟨p', hp, iff_of_true ⟨ds, this, hm⟩ rfl⟩
       · exact filter_lits S true hf (by simpa using hfil _ rfl) a ha

@@ -3,10 +3,12 @@
   entries, has given all outputs of the entries it has done, and is stopped and started again unless a size is too large.
 -/
 import Proof.Named.Tool.Runs
-import Proof.Named.Tool.Upto
+import Proof.Named.Tool.Idle
 
 namespace EnfflashVerified.Gen
-open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc
+open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc
 
 variable {V : Type} [Vals V]
 
@@ -25,7 +27,7 @@ theorem more_of (hB : OnLoaded.Behaves M H l num) (hS : Setting M E (OnLoaded.id
     (hP : ∀ n, P n) (hstart : ∀ log, Ret (start (OnLoaded.idealHost M H l num) c log) (Started l G ds tp ts otp))
     (hstarts : ∀ log, ∃ e, start (OnLoaded.idealHost M H l num) c log = .ok e)
     {inp : ℕ → Entry V} (hinp : ∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n)
-    (hrun : ∀ k, ∃ xs σ, (algo M E sg l X Cau Sup inp).run (logTrace M E sg inp hinp) k = some (some (xs, k), σ)) :
+    (hrun : ∀ k, ∃ xs σ, runA (algo M E sg l X Cau Sup inp) (logTrace M E sg inp hinp) k = some (some (xs, k), σ)) :
     More H c inp := by
   have hres : ∀ log, Resumes (M := M) (E := E) (sg := sg) (c := c) (l := l) (X := X) (Cau := Cau) (Sup := Sup) (W := W)
       (ds := ds) (tp := tp) (ts := ts) (otp := otp) inp hinp (OnLoaded.idealHost M H l num) log :=

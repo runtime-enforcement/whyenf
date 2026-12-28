@@ -30,7 +30,7 @@ noncomputable def meaning (ar : String → ℕ) (fn : alloc.vec.Vec U8 → List 
     (agg : alloc.vec.Vec U8 → ℕ → Multiset (List Value) → Finset (List Value)) : Meaning Value where
   arity := ar
   fn g xs := fn (vecIf (utf8 g)) xs
-  agg op _ m X := (agg (vecIf (utf8 (opName op))) m (X.map List.ofFn)).preimage List.ofFn List.ofFn_injective.injOn
+  agg op _ m X := agg (vecIf (utf8 (opName op))) m X
 
 /-- Comparison and hashing of values. -/
 abbrev valueKey : coll.Key Value :=
@@ -209,12 +209,6 @@ theorem same_ops (h : Same t c) (hn : NamesOf t n) {f : ℕ} (hf : f < t.operato
   have h2 := (List.forall₂_iff_get.1 h.operators).2 f hf (by omega)
   exact ⟨c.operators[f], List.getElem?_eq_getElem _, hf', eq_vecIf (e.trans (opBytes_eq h2.1)), h2.2.1, h2.2.2⟩
 
-theorem toVec_ofFn_eq {α : Type} {m : ℕ} {l : List α} {a : Fin m → α} (h : Paper.toVec m l = some a) : List.ofFn a = l := by
-  unfold Paper.toVec at h
-  split at h
-  · rename_i hl; subst hl; cases h; exact List.ofFn_getElem
-  · cases h
-
 open Classical in
 /-- **The functions by number behave as the functions by name say.** -/
 theorem byName_behaves {fn : alloc.vec.Vec U8 → List Value → Value} {agg : alloc.vec.Vec U8 → ℕ → Multiset (List Value) → Finset (List Value)}
@@ -272,33 +266,21 @@ theorem byName_behaves {fn : alloc.vec.Vec U8 → List Value → Value} {agg : a
       dsimp only at hb
       rw [if_neg (fun e => (bne_len args 2#usize).1 e (hl.trans two.symm))] at hb
       have e := hb.symm.trans (ego (r := .fail .arrayOutOfBounds) rfl (ebad (at_out n.tests f hf))); simp at e
-  aggregate f rows X hX out ho r := by
+  aggregate f rows _ out ho r := by
     by_cases hf : f.val < t.operators.val.length
     · obtain ⟨⟨op, k, m⟩, hx, hf', h1, h2, h3⟩ := same_ops h hn hf
       rw [aggregate_eq rows hf hf'] at ho
       have hop := hnum.op _ _ hx
       dsimp only at h1 h2 h3 hop
-      generalize num.op f.val = q at X hX hop ⊢
-      subst hop
-      dsimp only at X hX ⊢
-      have hrows : X.map List.ofFn = ((rows.val.map (·.val) : List _) : Multiset (List Value)) := by
-        have hb := congrArg (Multiset.map fun o : Option (Fin k → Value) => (o.map List.ofFn).getD []) hX
-        rw [Multiset.map_map, Multiset.map_coe, List.map_map] at hb
-        rw [show X.map List.ofFn = X.map ((fun o : Option (Fin k → Value) => (o.map List.ofFn).getD []) ∘ some) from rfl, hb]
-        congr 1
-        refine List.map_congr_left fun x hx => ?_
-        have : Paper.toVec k x.val ∈ X.map some := by
-          rw [hX]; exact Multiset.mem_coe.2 (List.mem_map.2 ⟨x, hx, rfl⟩)
-        obtain ⟨a, -, ha⟩ := Multiset.mem_map.1 this
-        simp only [Function.comp, ← ha, Option.map_some, Option.getD_some]
-        exact toVec_ofFn_eq ha.symm
+      rw [hop]
       rcases HostMono.res_cases (I.aggregate funs n.ops.val[f.val] t.operators.val[f.val].2.2 rows) with ⟨v, hc⟩ | ⟨e, hc⟩ | hc
       · have ho : tool.of_width v t.operators.val[f.val].2.2 = ok out := by rw [← ho]; exact (ego (k := fun v => tool.of_width v t.operators.val[f.val].2.2) hc rfl).symm
         have hw := (of_width_ret v t.operators.val[f.val].2.2).may.eq_ok ho
         have hv := hG.aggregate _ _ _ _ hc
         rw [h1, h3] at hv
-        have key : (∃ r' ∈ out.val, r'.val = r) ↔ r ∈ agg (vecIf (utf8 (opName op))) m (X.map List.ofFn) ∧ r.length = m := by
-          rw [hrows, ← hv r]
+        have key : (∃ r' ∈ out.val, r'.val = r) ↔
+            r ∈ agg (vecIf (utf8 (opName op))) m (rows.val.map (·.val) : List (List Value)) ∧ r.length = m := by
+          rw [← hv r]
           constructor
           · rintro ⟨r', h4, rfl⟩
             obtain ⟨h5, h6⟩ := (hw r').1 h4
@@ -308,12 +290,10 @@ theorem byName_behaves {fn : alloc.vec.Vec U8 → List Value → Value} {agg : a
         rw [key]
         constructor
         · rintro ⟨h4, h5⟩
-          refine ⟨op, ⟨_, hx⟩, ?_⟩
-          subst h5
-          exact ⟨fun i => r[i.val], (Finset.mem_preimage (hf := List.ofFn_injective.injOn)).2 (by rw [List.ofFn_getElem]; exact h4), (List.ofFn_getElem).symm⟩
-        · rintro ⟨op', ⟨a, h4⟩, w, h5, rfl⟩
+          exact ⟨op, ⟨_, hx⟩, h4, h5⟩
+        · rintro ⟨op', ⟨a, h4⟩, h5, h6⟩
           cases hx.symm.trans h4
-          exact ⟨(Finset.mem_preimage (hf := List.ofFn_injective.injOn)).1 h5, by simp⟩
+          exact ⟨h5, h6⟩
       · rw [hc] at ho; simp at ho
       · rw [hc] at ho; simp at ho
     · exfalso

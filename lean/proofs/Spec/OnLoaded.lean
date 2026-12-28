@@ -8,7 +8,9 @@ import Spec.Alg
 import Spec.Loaded
 
 namespace EnfflashVerified.Gen.OnLoaded
-open Named Paper Aeneas Aeneas.Std enfflash_core EnfflashCore
+open Draft (DB DBOf Enforcer)
+open EnfflashVerified.EfNew (Trace runA)
+open Named Aeneas Aeneas.Std enfflash_core EnfflashCore
 
 variable {V : Type} [Vals V]
 
@@ -32,7 +34,7 @@ def create (H : Host V) (l : Efc.Core.Loaded) : Result (engine.Program V × engi
 variable (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig) (l : Efc.Core.Loaded)
 
 /-- `ev` is the event `x` of the engine. -/
-def Is (ev : Paper.Event (voc M E).toSignature) (x : U32 × List V) : Prop :=
+def Is (ev : Draft.Event (voc M E).toSignature) (x : U32 × List V) : Prop :=
   l.names[x.1.val]? = some ev.e.1.1 ∧ ev.args = x.2
 
 /-- Each event of `C` is hidden or one of `A`. -/
@@ -45,7 +47,7 @@ def visible (A : Set (voc M E).ℰ) (C : Set (U32 × List V)) : DBOf (voc M E).t
 
 /-- What the engine gets: the events of `evs` that the program knows and, if it reads `_tp`, the
     number `n` of time-points output so far. -/
-def input (n : ℕ) (evs : List (Paper.Event (voc M E).toSignature)) : Result (alloc.vec.Vec (U32 × (Row V))) := do
+def input (n : ℕ) (evs : List (Draft.Event (voc M E).toSignature)) : Result (alloc.vec.Vec (U32 × (Row V))) := do
   let xs := evs.filterMap fun ev => (EnfflashVerified.number l ev.e.1.1).map (·, ev.args)
   let rows ← (xs ++ EnfflashVerified.outTpEv l n).mapM fun x : U32 × List V => do
     let row ← vecOf x.2
@@ -53,7 +55,7 @@ def input (n : ℕ) (evs : List (Paper.Event (voc M E).toSignature)) : Result (a
   vecOf rows
 
 /-- `react` and `act` of the engine, at time `τ`, after `n` time-points of the output. -/
-noncomputable def react (prog : engine.Program V) (e : engine.Engine V (Row V)) (n τ : ℕ) (evs : List (Paper.Event (voc M E).toSignature)) :
+noncomputable def react (prog : engine.Program V) (e : engine.Engine V (Row V)) (n τ : ℕ) (evs : List (Draft.Event (voc M E).toSignature)) :
     Result (engine.Engine V (Row V)) := do
   let now ← u64Of τ
   let D ← input M E l n evs
@@ -68,16 +70,16 @@ open Classical in
 /-- **The engine as an enforcer** `(𝒮, s₀, μ, ν)`: `μ` is `react`, `ν` is `act`. The events of a
     time-point reach the engine in any order (`ord`). If `act` inserts a time-point without visible
     events, it is in the trace here, but the tool prints the same as if it had inserted none. -/
-noncomputable def enforcer (ord : ℕ → DB (voc M E).toSignature → List (Paper.Event (voc M E).toSignature)) :
+noncomputable def enforcer (ord : ℕ → DB (voc M E).toSignature → List (Draft.Event (voc M E).toSignature)) :
     Enforcer (voc M E).toSignature (Causable M E sg) (Suppressable M E sg) where
   𝒮 := (State V)
   s₀ := match value? (create H l) with
     | some (prog, e) => .running prog e
     | none => .stopped
-  μ s σ τ D :=
+  μ s n τ D :=
     match s with
     | .running prog e =>
-      match value? (react M E H l prog e σ.len τ (ord σ.len D)) with
+      match value? (react M E H l prog e n τ (ord n D)) with
       | some e' =>
         let C := events e'.caused.val
         let S := events e'.suppressed.val
@@ -86,10 +88,10 @@ noncomputable def enforcer (ord : ℕ → DB (voc M E).toSignature → List (Pap
         else (.illegal, visible M E l _ ∅, visible M E l _ ∅)
       | none => (.stopped, visible M E l _ ∅, visible M E l _ ∅)
     | s => (s, visible M E l _ ∅, visible M E l _ ∅)
-  ν s σ t :=
+  ν s n t :=
     match s with
     | .running prog e =>
-      match value? (act M E H l prog e σ.len t) with
+      match value? (act M E H l prog e n t) with
       | some (true, e') =>
         let C := events e'.caused.val
         if Legal M E l (Causable M E sg) C then (.running prog e', some (visible M E l _ C)) else (.illegal, none)
@@ -124,10 +126,11 @@ structure Behaves (num : Numbers) : Prop where
   check : ∀ f (args : Row V) b, H.calls.check H.funs f args = .ok b →
     (b = true ↔ ∃ op x y, l.tests[f.val]? = some op ∧ args.val = [x, y] ∧ M.fn (opFn op) [x, y] = Vals.of (.int 1))
   /-- An aggregation gives the rows of its value, in any order. -/
-  aggregate : ∀ f (rows : alloc.vec.Vec (Row V)) (X : Multiset (Fin (num.op f.val).1 → V)),
-    X.map some = ((rows.val.map fun r => toVec (num.op f.val).1 r.val : List _) : Multiset _) →
+  aggregate : ∀ f (rows : alloc.vec.Vec (Row V)),
+    (∀ r ∈ rows.val, r.val.length = (num.op f.val).1) →
     ∀ out, H.calls.aggregate H.funs f rows = .ok out → ∀ r, (∃ r' ∈ out.val, r'.val = r) ↔
-      ∃ op, l.operators[f.val]? = some op ∧ ∃ w ∈ M.agg op _ (num.op f.val).2 X, r = List.ofFn w
+      ∃ op, l.operators[f.val]? = some op ∧ r ∈ M.agg op (num.op f.val).1 (num.op f.val).2 (rows.val.map (·.val) : List (List V)) ∧
+        r.length = (num.op f.val).2
 
 /-- **What the verified mode runs**, with `extract` for the extraction (which is in `IO`). -/
 def compileWith {m : Type → Type} [Monad m] (extract : Efc.Enf.NFormula → m (Except String Efc.Enf.TNFormula))
@@ -159,15 +162,15 @@ def Enforces : Prop :=
   -- the numbers by which the engine calls the user's functions
   ∃ num : Numbers, num.Of M l ∧
   ∀ H : (Host V), Behaves M H l num →
-  ∀ ord : ℕ → DB (voc M E).toSignature → List (Paper.Event (voc M E).toSignature),
+  ∀ ord : ℕ → DB (voc M E).toSignature → List (Draft.Event (voc M E).toSignature),
     (∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D) →
   -- every infinite input trace of events that the signature declares, with that number of arguments
   ∀ ρ : Trace (voc M E).toSignature, ρ.length = ⊤ →
     (∀ i, ∀ ev ∈ ρ.D i, ∃ p, sg.find? ev.e.1.1 = some (.pred p) ∧ p.arity = ev.e.1.2) →
   -- Algorithm 1, as long as the engine's calls return, outputs a prefix of a trace that satisfies `φ`
   -- at every time-point
-  ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧
-    ∀ k, ∃ s σ, (enforcer M E H sg l ord).run ρ k = some (s, σ) ∧ s ≠ .illegal ∧
+  ∃ σ' : Trace (voc M E).toSignature, (∀ v i, φ.satTr σ' v i) ∧
+    ∀ k, ∃ s σ, runA (enforcer M E H sg l ord) ρ k = some (s, σ) ∧ s ≠ .illegal ∧
       (s ≠ .stopped → ∀ i x, σ.seq.get? i = some x → σ'.seq.get? i = some x)
 
 end EnfflashVerified.Gen.OnLoaded

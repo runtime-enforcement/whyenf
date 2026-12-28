@@ -4,6 +4,9 @@
 import Paper.Proof.Alg
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
+open Draft (REv Obligation DKind EState noTP)
 
 open Classical
 
@@ -19,6 +22,10 @@ theorem gdisj_pastF : ∀ π : GDisj Voc, π.toFormula.PastF
   | [] => trivial
   | κ :: π => ⟨gconj_pastF κ, gdisj_pastF π⟩
 
+/-- The pairs of the structure of a trace. -/
+theorem toStr_D (σ : Trace Voc.toSignature) (i : ℕ) : σ.toStr.D i = raw (σ.D i) := by
+  ext x; exact ⟨fun ⟨ev, h, he⟩ => ⟨ev, h, he.symm⟩, fun ⟨ev, h, he⟩ => ⟨ev, h, he.symm⟩⟩
+
 namespace Setup
 variable (U : Setup Voc)
 
@@ -31,8 +38,8 @@ theorem trig_pastF : ∀ c ∈ U.R, c.trig.PastF := by
   exact ⟨gdisj_pastF _, (toFilter_basic hf).pastF⟩
 
 /-- The base events of `applyLets ℒ S₀`. -/
-theorem applyLets_base {S₀ : Str Voc.toSignature} (h₀ : ∀ j, ∀ ev ∈ S₀.D j, ¬ IsLet U.L.lets ev.e)
-    {ev : Event Voc.toSignature} (hev : ¬ IsLet U.L.lets ev.e) (j : ℕ) :
+theorem applyLets_base {S₀ : Str Voc} (h₀ : ∀ j, ∀ ev ∈ S₀.D j, ¬ IsLet U.L.lets ev.1)
+    {ev : REv Voc} (hev : ¬ IsLet U.L.lets ev.1) (j : ℕ) :
     ev ∈ (applyLets U.L.lets S₀).D j ↔ ev ∈ S₀.D j := by
   have hAL := applyLets_spec' U.L.lets U.wf.nodup U.scope_names S₀ h₀ U.L.lets.length le_rfl
   rw [List.take_length] at hAL
@@ -46,7 +53,7 @@ variable (ρ : Trace Voc.toSignature) (hρ : ρ.length = ⊤)
 
 include hρ hadm
 
-theorem hall : ∀ k, ((E U).run ρ k).isSome := fun k => by
+theorem hall : ∀ k, (runA (E U) ρ k).isSome := fun k => by
   obtain ⟨st, σ, l, h, -⟩ := run_inv ρ hρ hadm k; rw [h]; rfl
 
 theorem limit_exists : ∃ σ : Trace Voc.toSignature,
@@ -68,7 +75,7 @@ theorem out_eq : (E U).out ρ = some (σo ρ hρ hadm) := by
 /-- The state after `K` iterations. -/
 def At (K : ℕ) (st : EState Voc) (σ : Trace Voc.toSignature) (l : List (ℕ × DB Voc.toSignature)) :
     Prop :=
-  (E U).run ρ K = some (some st, σ) ∧ U.RInv st σ l (ρ.τ K)
+  runA (E U) ρ K = some (some st, σ) ∧ U.RInv st σ l (ρ.τ K)
 
 omit hadm in
 theorem exists_at (K : ℕ) (hadm : Admissible (NewNames U.Ξ U.L.lets) ρ) :
@@ -132,87 +139,75 @@ theorem progress (t : ℕ) : ∃ K, t < ρ.τ K := by
 /-- **Every clause of `R` holds** at every time-point of the output. -/
 theorem sat_rel : ∀ c ∈ U.R, ∀ i,
     SatRel (applyLets U.L.lets (σo ρ hρ hadm).toStr) (dl ρ hρ hadm) (fun _ => True) c i := by
-  intro c hc i w hw _ htrig
+  intro c hc i w _ htrig
   set σ' := σo ρ hρ hadm with hσ'
-  have h₀ : ∀ j, ∀ ev ∈ σ'.toStr.D j, ¬ IsLet U.L.lets ev.e := σo_noLet ρ hρ hadm
-  have hbase := fun {ev : Event Voc.toSignature} (h : ¬ IsLet U.L.lets ev.e) j =>
-    U.applyLets_base h₀ h j
+  have h₀ : ∀ j, ∀ ev ∈ σ'.toStr.D j, ¬ IsLet U.L.lets ev.1 := by
+    intro j ev hev; rw [toStr_D] at hev
+    obtain ⟨ev', h, rfl⟩ := hev
+    exact σo_noLet ρ hρ hadm j ev' h
   have hSτ : (applyLets U.L.lets σ'.toStr).τ = σ'.τ := applyLets_τ _ _
   have hnl : ¬ IsLet U.L.lets c.ε.name := (U.R_props c hc).1.2
-  have hlenA : ∀ {a}, Term.evalList w c.ε.args = some a → a.length = Voc.ι c.ε.name :=
-    fun ha => (evalList_length ha).trans (U.R_props c hc).1.1
-  obtain ⟨a, ha⟩ : ∃ a, Term.evalList w c.ε.args = some a :=
-    Option.isSome_iff_exists.1 (U.R_args c hc w fun y hy => hw y (Or.inr hy))
+  have hbase : ∀ (a : List Voc.𝔻) j, (c.ε.name, a) ∈ (applyLets U.L.lets σ'.toStr).D j ↔ (c.ε.name, a) ∈ raw (σ'.D j) :=
+    fun a j => (U.applyLets_base h₀ (ev := (c.ε.name, a)) hnl j).trans (by rw [toStr_D])
   -- the state after `i + 1` iterations, and the call that produced `i`
   obtain ⟨st, σ, l, hat, hK⟩ := exists_at ρ hρ (i + 1) hadm
   have hi : i < l.length := by omega
   obtain ⟨I, Ω₀, C, S, Ω, hH, hτ, hp, hout, hsub, -⟩ := hat.2.recs i hi
-  have hHl : I.H.length = i := by rw [hH]; simp; omega
+  have hHl : I.H.length = i := by rw [hH, rawH_length]; simp; omega
   have hpt : ∀ k (hk : k ≤ i), σ'.τ k = (l[k]'(by omega)).1 ∧ σ'.D k = (l[k]'(by omega)).2 :=
-    fun k hk =>
-    σo_at ρ hρ hadm hat (by omega)
+    fun k hk => σo_at ρ hρ hadm hat (by omega)
   set x : Trip Voc := (Ω, C, S)
   have hagree : PastAgree (applyLets U.L.lets σ'.toStr) (I.St x) i := by
-    show PastAgree (applyLets U.L.lets σ'.toStr)
-      (applyLets U.L.lets (strOf I.H I.τ (REv.toDB (I.Xof x)))) i
+    show PastAgree (applyLets U.L.lets σ'.toStr) (applyLets U.L.lets (strOf I.H I.τ (I.Xof x))) i
     apply applyLets_past U.L.lets U.pastF
     intro k hk
+    rw [toStr_D]
     rcases Nat.lt_or_eq_of_le hk with hk | rfl
     · have hkH : k < I.H.length := by omega
       rw [strOf_τ_lt _ _ _ hkH, strOf_D_lt _ _ _ hkH]
-      have : I.H[k] = l[k] := by simp only [hH, List.getElem_take]
-      rw [this]; exact hpt k hk.le
-    · have e1 := strOf_τ_len I.H I.τ (REv.toDB (I.Xof x))
-      have e2 := strOf_D_len I.H I.τ (REv.toDB (I.Xof x))
+      have : I.H[k] = (l[k].1, raw l[k].2) := by simp only [hH, rawH_get, List.getElem_take]
+      rw [this, ← (hpt k hk.le).2]; exact ⟨(hpt k hk.le).1, rfl⟩
+    · have e1 := strOf_τ_len I.H I.τ (I.Xof x)
+      have e2 := strOf_D_len I.H I.τ (I.Xof x)
       rw [hHl] at e1 e2
-      rw [e1, e2, hτ]
-      exact ⟨(hpt _ le_rfl).1, (hpt _ le_rfl).2.trans hp⟩
+      rw [e1, e2, hτ, (hpt _ le_rfl).2]
+      exact ⟨(hpt _ le_rfl).1, hp⟩
   have htr' : c.trig.sat (I.St x) w I.H.length := by
     rw [hHl]; exact ((U.trig_pastF c hc).sat_congr hagree i le_rfl w).1 htrig
-  have hA := I.toPtIn.sat_A hc x hw htr' ha
+  obtain ⟨v, hv, hva⟩ := I.toPtIn.sat_fire hc x htr'
   have hfix := hout.fix c hc
   have hli : (l.take i).length = i := by simp; omega
   rw [hli] at hfix
   -- the time-point `i` of the output
-  have hDi : σ'.D i = REv.toDB ((I.D \ S) ∪ C) := (hpt i le_rfl).2.trans hp
+  have hDi : raw (σ'.D i) = (I.D \ S) ∪ C := by rw [(hpt i le_rfl).2]; exact hp
   have hτi : σ'.τ i = I.τ := (hpt i le_rfl).1.trans hτ.symm
-  have hpred : ∀ j e (ts : List (Term Voc)), Term.evalList w ts = some a → ¬ IsLet U.L.lets e →
-      ∀ (ev : Event Voc.toSignature), ev ∈ σ'.D j → ev.e = e → ev.args = a →
-        (Formula.pred e ts).sat (applyLets U.L.lets σ'.toStr) w j := by
-    intro j e ts hts he ev hev h1 h2
-    exact ⟨a, hts, ev, (hbase (h1 ▸ he) j).2 hev, h1, h2⟩
   cases hε : c.ε with
   | cau e ts =>
-    have hm : (e, a) ∈ C := hfix.2.1 (show (e, a) ∈ (I.toPtIn.Δ i c x).2.1 by
-      simp only [PtIn.Δ, hε]; exact ⟨rfl, hA⟩)
-    rw [hε] at ha hnl hlenA
-    simp only [Effect.Holds]
-    refine hpred i e ts ha hnl ⟨e, a, hlenA ha⟩ ?_ rfl rfl
-    rw [hDi]; exact Or.inr hm
+    rw [hε] at hva hbase
+    have hm : (e, ts.map (Term.eval Voc w)) ∈ C := hfix.2.1 (show _ ∈ (I.toPtIn.Δ i c x).2.1 by
+      simp only [PtIn.Δ, hε]; exact ⟨rfl, v, hv, by rw [hε]; exact hva⟩)
+    simp only [Effect.Holds, Formula.sat]
+    exact (hbase _ i).2 (by rw [hDi]; exact Or.inr hm)
   | sup e ts =>
-    have hm : (e, a) ∈ S := hfix.2.2 (show (e, a) ∈ (I.toPtIn.Δ i c x).2.2 by
-      simp only [PtIn.Δ, hε]; exact ⟨rfl, hA⟩)
-    rw [hε] at ha hnl
-    simp only [Effect.Holds]
-    rintro ⟨ds, hds, ev, hev, h1, h2⟩
-    have ha' : Term.evalList w ts = some a := ha
-    rw [ha'] at hds; cases hds
-    rw [hbase (h1 ▸ hnl) i] at hev
-    change ev ∈ σ'.D i at hev
-    rw [hDi] at hev
-    have : (ev.e, ev.args) = (e, a) := by rw [h1, h2]
-    rcases hev with ⟨-, h⟩ | h
-    · exact h (this ▸ hm)
-    · exact hout.disj _ hm (this ▸ h)
+    rw [hε] at hva hbase
+    have hm : (e, ts.map (Term.eval Voc w)) ∈ S := hfix.2.2 (show _ ∈ (I.toPtIn.Δ i c x).2.2 by
+      simp only [PtIn.Δ, hε]; exact ⟨rfl, v, hv, by rw [hε]; exact hva⟩)
+    simp only [Effect.Holds, Formula.sat]
+    intro hin
+    have hin' := (hbase _ i).1 hin
+    rw [hDi] at hin'
+    rcases hin' with ⟨-, h⟩ | h
+    · exact h hm
+    · exact hout.disj _ hm h
   | ev J e ts =>
+    rw [hε] at hva hbase
     obtain ⟨⟨n, hn1, hJ⟩, -⟩ : Effect.OK U.Ξ (.ev J e ts) := hε ▸ U.R_ok c hc
-    set o : Obligation Voc := ((e, a), (.ts, I.τ + n))
+    set o : Obligation Voc := ⟨(e, ts.map (Term.eval Voc w)), .plus, .tt, v, (.ts, I.τ + n)⟩
     have ho : o ∈ Ω := hfix.1 (show o ∈ (I.toPtIn.Δ i c x).1 by
-      simp only [PtIn.Δ, hε]; exact ⟨n, hJ, rfl, hA, rfl⟩)
-    rw [hε] at ha hnl
+      simp only [PtIn.Δ, hε]; exact ⟨n, hJ, v, hv, _, hva, rfl⟩)
     simp only [Effect.Holds]
     intro n' hn'
-    rw [hJ] at hn'; have := icc_inj hn'; subst this
+    obtain rfl : n = n' := congrArg Interval.lo (hJ.symm.trans hn')
     rw [hSτ, hτi]
     set t := I.τ + n
     obtain ⟨K₁, hK₁⟩ := progress ρ hρ t
@@ -235,25 +230,22 @@ theorem sat_rel : ∀ c ∈ U.R, ∀ i,
     · by_contra hlt
       have := σo_mono ρ hρ hadm (le_of_lt (not_le.1 hlt))
       rw [hσj.1, h1, hτi] at this; omega
-    · obtain ⟨ev, hev, hraw⟩ := h2
-      have hraw' : (ev.e, ev.args) = (e, a) := hraw
-      obtain ⟨r1, r2⟩ := Prod.mk.inj hraw'
-      exact hpred j e ts ha hnl ev (hσj.2 ▸ hev) r1 r2
+    · simp only [Formula.sat]
+      exact (hbase _ j).2 (by rw [hσj.2]; exact h2)
   | nexts n e ts =>
+    rw [hε] at hva hbase
     obtain ⟨hn1, -⟩ : Effect.OK U.Ξ (.nexts n e ts) := hε ▸ U.R_ok c hc
-    set o : Obligation Voc := ((e, a), (.tp, i + n))
+    set o : Obligation Voc := ⟨(e, ts.map (Term.eval Voc w)), .plus, .tt, v, (.tp, i + n)⟩
     have ho : o ∈ Ω := hfix.1 (show o ∈ (I.toPtIn.Δ i c x).1 by
-      simp only [PtIn.Δ, hε]; exact ⟨rfl, hA, rfl⟩)
-    rw [hε] at ha hnl
+      simp only [PtIn.Δ, hε]; exact ⟨v, hv, _, hva, rfl⟩)
     simp only [Effect.Holds]
     obtain ⟨st₂, σ₂, l₂, hat₂, hK₂⟩ := exists_at ρ hρ (i + n + 1) hadm
     have hΩ₂ := (at_later ρ hρ hadm (by omega) hat hat₂).1
     have hin : i + n < l₂.length := by omega
     refine ⟨?_, fun h1 => ?_⟩
-    · obtain ⟨ev, hev, hraw⟩ := hat₂.2.tp o (hΩ₂ (hsub ho)) (i + n) hin rfl
-      have hraw' : (ev.e, ev.args) = (e, a) := hraw
-      obtain ⟨r1, r2⟩ := Prod.mk.inj hraw'
-      exact hpred (i + n) e ts ha hnl ev ((σo_at ρ hρ hadm hat₂ hin).2 ▸ hev) r1 r2
+    · have h2 := hat₂.2.tp o (hΩ₂ (hsub ho)) (i + n) hin rfl
+      simp only [Formula.sat]
+      exact (hbase _ (i + n)).2 (by rw [(σo_at ρ hρ hadm hat₂ hin).2]; exact h2)
     · subst h1
       have hg := hat₂.2.gap o (hΩ₂ (hsub ho)) i hin rfl
       rw [hSτ, (σo_at ρ hρ hadm hat₂ hin).1, (σo_at ρ hρ hadm hat₂ (by omega)).1]
@@ -261,22 +253,28 @@ theorem sat_rel : ∀ c ∈ U.R, ∀ i,
 
 /-- The obligation events of the output come from clauses of `R`. -/
 theorem obl_out : ∀ i, ∀ ev ∈ (σo ρ hρ hadm).toStr.D i, ∀ p,
-    ev.e = U.Ξ.cauN p ∨ ev.e = U.Ξ.supN p → ∃ c ∈ U.R, c.ε.name = ev.e := by
+    ev.1 = U.Ξ.cauN p ∨ ev.1 = U.Ξ.supN p → ∃ c ∈ U.R, c.ε.name = ev.1 := by
   intro i ev hev p hp
   obtain ⟨st, σ, l, hat, hK⟩ := exists_at ρ hρ (i + 1) hadm
   obtain ⟨I, Ω₀, C, S, Ω, hH, hτ, hpd, hout, hsub, hDn⟩ := hat.2.recs i (by omega)
-  change ev ∈ (σo ρ hρ hadm).D i at hev
-  rw [(σo_at ρ hρ hadm hat (by omega)).2, hpd] at hev
+  rw [toStr_D, (σo_at ρ hρ hadm hat (by omega)).2, hpd] at hev
   rcases hev with ⟨h, -⟩ | h
   · exact absurd (by rcases hp with hp | hp; exact Or.inl ⟨p, hp.symm⟩; exact Or.inr ⟨p, hp.symm⟩)
       (hDn _ h)
   · exact hout.nameC _ h
 
 /-- **The output satisfies `□φ`.** -/
-theorem out_sat : (Formula.Always U.φ).satTr (σo ρ hρ hadm) Val.empty 0 := by
-  have h₀ : ∀ j, ∀ ev ∈ (σo ρ hρ hadm).toStr.D j, ¬ IsLet U.L.lets ev.e := σo_noLet ρ hρ hadm
-  have hL := U.lnf_sat (σo ρ hρ hadm).toStr h₀ (dl ρ hρ hadm) (sat_rel ρ hρ hadm) (obl_out ρ hρ hadm)
-  exact (U.equiv _ (σo_length ρ hρ hadm) fun i ev hev => σo_noLet ρ hρ hadm i ev hev).2 ⟨σo_length ρ hρ hadm, hL⟩
+theorem out_sat (v : Voc.𝕍 → Voc.𝔻) : (Formula.Always U.φ).satTr (σo ρ hρ hadm) v 0 := by
+  have h₀ : ∀ j, ∀ ev ∈ (σo ρ hρ hadm).toStr.D j, ¬ IsLet U.L.lets ev.1 := by
+    intro j ev hev; rw [toStr_D] at hev
+    obtain ⟨ev', h, rfl⟩ := hev
+    exact σo_noLet ρ hρ hadm j ev' h
+  have harity : ∀ j, ∀ ev ∈ (σo ρ hρ hadm).toStr.D j, ev.2.length = Voc.ι ev.1 := by
+    intro j ev hev; rw [toStr_D] at hev
+    obtain ⟨ev', -, rfl⟩ := hev
+    exact ev'.arity
+  have hL := U.lnf_sat (σo ρ hρ hadm).toStr h₀ harity (dl ρ hρ hadm) (sat_rel ρ hρ hadm) (obl_out ρ hρ hadm) v
+  exact (U.equiv v _ (σo_length ρ hρ hadm) fun i ev hev => σo_noLet ρ hρ hadm i ev hev).2 ⟨σo_length ρ hρ hadm, hL⟩
 
 end Input
 
@@ -292,13 +290,13 @@ theorem sound (U : Setup Voc) : U.P.SoundEnforcer U.Ξ.CauAll U.Ξ.Sup
 end Setup
 
 /-- **Theorem 4.3** (Compilation correctness). -/
-theorem theorem_4_3 : Theorem_4_3 Voc := by
+theorem theorem_4_3 [hfin : Finite Voc.ℰ] : Theorem_4_3 Voc := by
   intro Ξ LNF φ hmf hcl L hvalid hwf hequiv T hT R hRw hconf hO rk htopo rs hrs evTys colTy P hP
   obtain ⟨𝒞, hrw, C, hC, hR⟩ := hRw
   obtain ⟨O, hdfg⟩ := hO
   exact Setup.sound
-    { Ξ := Ξ, φ := φ, L := L, valid := hvalid, wf := hwf, T := T, hT := hT, 𝒞 := 𝒞, hrw := hrw,
-      C := C, hC := hC, R := R, hR := hR, mfotl := hmf, closed := hcl, equiv := hequiv,
+    { fin := hfin, Ξ := Ξ, φ := φ, L := L, valid := hvalid, wf := hwf, T := T, hT := hT, 𝒞 := 𝒞, hrw := hrw,
+      C := C, hC := hC, R := R, hR := hR, mfotl := hmf, closed := hcl, equiv := fun v σ h1 h2 => hequiv σ h1 h2 v,
       conflict := hconf, O := O, dfg := hdfg, rk := rk, topo := htopo, rs := rs, hrs := hrs,
       evTys := evTys, colTy := colTy, P := P, hP := hP }
 

@@ -9,7 +9,10 @@ import Proof.Compiler.NowBody
 import Proof.Compiler.PastUnderTr
 
 namespace EnfflashVerified
-open Paper Efc EnfflashCore
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc EnfflashCore
 
 variable {V : Type} [Vals V]
 
@@ -42,28 +45,22 @@ theorem now_switch_body_plus_over (hN : DomOk N) {f : Enf.TF} {body : UFormula S
       (fun x f => Efc.Enf.mkF (.exists x f)) (tr'.toFormula true)) = some bsw)
     (hfvb : body.fv ⊆ {x | x ∈ args.map fun a => N.var a.1})
     (hdisjb : ∀ y ∈ args.map (fun a => N.var a.1), y ∉ (Efc.allExists f).1.map N.var)
-    (d : S.voc.𝔻) {σ : Str S.voc.toSignature} {e : S.voc.ℰ}
+    {σ : Draft.Str S.voc} {e : S.voc.ℰ}
     (hsw : Logic.LetMeansFor σ .plus e (args.map fun a => N.var a.1) bsw) :
     Logic.LetMeansFor σ .plus e (args.map fun a => N.var a.1) body := by
   have hok0 : TOk (S := S) N (Enf.Trigger.make (Enf.stripExists f)) :=
     ⟨fun l hl => by simp [Enf.Trigger.make] at hl, hokf⟩
   obtain ⟨-, hiff⟩ := normalize_iff hN hok0 hn
   rintro i ds ⟨v, hv, hbs⟩
-  have hvs : ∀ y ∈ body.fv, (v y).isSome := by
-    intro y hy
-    obtain ⟨a, ha, rfl⟩ := List.mem_map.1 (hfvb hy)
-    exact args_some hv a ha
-  obtain ⟨φ0, hφ0, hs⟩ := strip_sat_total (S := S) (N := N) f hf
-  obtain ⟨v', htot, hag, hs0⟩ := hs σ (v.ext d) i (ext_some v d) (sat_ext d hvs hbs)
+  obtain ⟨φ0, hφ0, hs⟩ := strip_sat (S := S) (N := N) f hf
+  obtain ⟨v', hag, hs0⟩ := hs σ v i hbs
   have hT0 : TS N (Enf.Trigger.make (Enf.stripExists f)) σ v' i := ⟨.inl rfl, φ0, hφ0, hs0⟩
   have hT := hTT σ v' i ((hiff σ v' i).2 hT0)
   obtain ⟨β, hβ, hβs⟩ := (toF_true_iff hN htok' σ v' i).2 hT
   obtain ⟨ψ, hψ, hsem⟩ := existsFold_sat (S := S) (N := N) _ _ hβ
   rw [hb, Option.some.injEq] at hψ; subst hψ
-  refine hsw i ds ⟨v', ?_, (hsem σ i).2 v' (fun z _ => htot _) hβs⟩
-  rw [← hv, List.map_map, List.map_map]
-  refine List.map_congr_left fun a ha => ?_
-  simp only [Function.comp_apply]
-  rw [hag _ (hdisjb _ (List.mem_map_of_mem ha)), ext_of_some d (args_some hv a ha)]
+  refine hsw i ds ⟨v', ?_, (hsem σ i).2 v' hβs⟩
+  rw [← hv]
+  exact List.map_congr_left fun y hy => hag y (hdisjb y hy)
 
 end EnfflashVerified

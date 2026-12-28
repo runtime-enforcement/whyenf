@@ -3,6 +3,7 @@
   are those of the loop (`Run.lean`, `Cut.lean`), and the policy is the compiler's formula (`Bridge`).
 -/
 import Proof.New.Points
+import Proof.New.Cut
 import Proof.New.Bridge.Arity
 
 namespace EnfflashVerified.New
@@ -79,7 +80,7 @@ theorem enforces : Enforces := by
   intro py fs sg φ P M F I funs log ⟨hc, hM, hF, hprog⟩
   obtain ⟨χ, s, f, c, T, N, E, φ', hw, K⟩ := ctx_of hc hM hF
   obtain ⟨C, σ', hsat, hknown, hrun⟩ := core_enforces (sg := sg) K.reads K.enforced hprog
-  have hlen : σ'.length = ⊤ := (hsat 0).1
+  have hlen : σ'.length = ⊤ := (hsat (fun _ => (.Bool false : Value)) 0).1
   have hdecl := fun i ev hev => (hknown i ev hev).imp (fun ⟨_, h⟩ => h.1) fun h => h
   have hfit : ∀ i, ∀ ev ∈ σ'.D i, FitsEv ev := fun i ev hev => Bridge.Accepted.fitsEv K.acc (hdecl i ev hev)
   obtain ⟨hcl, hφ⟩ := Bridge.Accepted.trace K.acc K.formula K.closed hlen hfit hsat
@@ -95,8 +96,8 @@ theorem enforces : Enforces := by
   refine ⟨fun i p hp => ?_, h2, h3, fun m hm e he => h4 m hm e (by rw [hu hm]; exact he)⟩
   obtain ⟨D, h5, h6⟩ := h1 i p hp
   constructor
-  · show σ'.τ i = _; unfold Paper.Trace.τ; rw [h5]; rfl
-  · show undb (σ'.D i) = _; unfold Paper.Trace.D; rw [h5]; exact h6
+  · show σ'.τ i = _; unfold EfNew.Trace.τ; rw [h5]; rfl
+  · show undb (σ'.D i) = _; unfold EfNew.Trace.D; rw [h5]; exact h6
 
 /-- **2. The tool does not stop without a reason.** -/
 theorem keepsRunning : KeepsRunning := by

@@ -233,38 +233,46 @@ def sigOk (sg : Efc.Sig) : Bool := sg.all fun (k, e) => match e with
 
 /-! ## The compiler, on the theorem's policies -/
 
-/-- **What the binary runs** (`compileWith`, on `MFOTL`), with `extract` for the extraction (which is in `IO`): the
-    signature's text must declare the events of `sg`; names and strings must be `small`; `φ` must pass `ok`, and be one that the parser writes (`resugar`).
-    The result is all of `compileWith`'s: what the program needs besides (`Fragment.Out`: declarations, labels, Python) and
-    the compiled program. -/
-def compileOnceWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m (Except String Enf.TNFormula))
-    (py : Option String) (fs : Bool) (sg : PSig) (φ : MFOTL) : m (Except String (Fragment.Out × Core.Compiled)) :=
-  match (do
-      let s ← parseSig sg.text
-      if !sigOk s then
-        throw "the signature is not as its parser should make it"
-      if sigEvents s != sg.events then
-        throw "the signature's text does not declare the events of the signature"
-      let evs := builtins ++ sg.events.map (·.event)
-      if let some e := evs.find? EF.reservedName then
-        throw s!"the event {e} of the signature: names that begin with Cau_ or Sup_ are those of the compiler's own \
-          events; rename it"
-      if let some e := (lets φ).find? evs.contains then
-        throw s!"the LET {e} has the name of an event; rename it"
-      let some φ := renameLets evs φ | throw "no new names for the LETs"
-      if !(sg.events.all (small ·.event) && sized φ) then
-        throw "a name or a string of 2³² bytes or more"
-      if !ok (arities s) φ then
-        throw "a function without its number of arguments, an aggregation over a variable that is not free, \
-          or a LET with 2³² parameters or more"
-      pure (s, ← resugar φ) : Except String (Efc.Sig × Efc.Formula)) with
+/-- The signature and the policy for the compiler, if they pass the checks. -/
+def front (sg : PSig) (φ : MFOTL) : Except String (Efc.Sig × Efc.Formula) := do
+  let s ← parseSig sg.text
+  if !sigOk s then
+    throw "the signature is not as its parser should make it"
+  if sigEvents s != sg.events then
+    throw "the signature's text does not declare the events of the signature"
+  let evs := builtins ++ sg.events.map (·.event)
+  if let some e := evs.find? EF.reservedName then
+    throw s!"the event {e} of the signature: names that begin with Cau_ or Sup_ are those of the compiler's own \
+      events; rename it"
+  if let some e := (lets φ).find? evs.contains then
+    throw s!"the LET {e} has the name of an event; rename it"
+  let some φ := renameLets evs φ | throw "no new names for the LETs"
+  if !(sg.events.all (small ·.event) && sized φ) then
+    throw "a name or a string of 2³² bytes or more"
+  if !ok (arities s) φ then
+    throw "a function without its number of arguments, an aggregation over a variable that is not free, \
+      or a LET with 2³² parameters or more"
+  pure (s, ← resugar φ)
+
+/-- `compile` on the signature and the policy that pass the checks; the program must not have a relation named `~tp`. -/
+def compileOnceBy {m : Type → Type} [Monad m] (compile : Efc.Sig → Efc.Formula → m (Except String (Fragment.Out × Core.Compiled)))
+    (sg : PSig) (φ : MFOTL) : m (Except String (Fragment.Out × Core.Compiled)) :=
+  match front sg φ with
   | .error e => pure (.error e)
   | .ok (s, f) => do
-    match ← compileWith extract py fs s f with
+    match ← compile s f with
     | .error e => pure (.error e)
     | .ok (o, c) =>
       if c.names.contains "~tp" then pure (.error "the program has a relation named ~tp")
       else pure (.ok (o, c))
+
+/-- **What the binary runs** (`compileAny`, on `MFOTL`), with `extract` for the extraction (which is in `IO`): the
+    signature's text must declare the events of `sg`; names and strings must be `small`; `φ` must pass `ok`, and be one that the parser writes (`resugar`).
+    The result is all of `compileAny`'s: what the program needs besides (`Fragment.Out`: declarations, labels, Python) and
+    the compiled program. -/
+def compileOnceWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m (Except String Enf.TNFormula))
+    (py : Option String) (fs : Bool) (sg : PSig) (φ : MFOTL) : m (Except String (Fragment.Out × Core.Compiled)) :=
+  compileOnceBy (compileAny extract py fs) sg φ
 
 /-- The policies for the further attempts, in this order. First `ψ`, the policy without useless constants and quantifiers and
     with its LETs apart (`prepare`): one that does not read the future (`sharpen`), one with its quantifiers pulled out

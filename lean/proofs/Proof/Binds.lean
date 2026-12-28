@@ -14,7 +14,7 @@ variable (S : Sem V)
 
 theorem args_abs_vars : ∀ {args : List Efc.Core.Arg} {args' : List (eval.Arg V)},
     List.Forall₂ (fun a a' => liftArg a = some a') args args' → ∀ x : U32,
-    (∃ a ∈ args'.map (Arg.abs S), x ∈ a.vars) ↔ ∃ n ∈ Efc.Check.argVars args, u32 n = some x
+    (∃ a ∈ args'.map (Arg.abs S), x ∈ a.term.vars) ↔ ∃ n ∈ Efc.Check.argVars args, u32 n = some x
   | [], [], .nil, x => by simp [Efc.Check.argVars]
   | a :: args, a' :: args', .cons h hs, x => by
     have ih := args_abs_vars hs x
@@ -24,7 +24,7 @@ theorem args_abs_vars : ∀ {args : List Efc.Core.Arg} {args' : List (eval.Arg V
     | var y =>
       simp only [liftArg, Option.map_eq_map, Option.map_eq_some_iff] at h
       obtain ⟨y', hy, rfl⟩ := h
-      simp only [Arg.abs, Paper.GArg.vars, Set.mem_singleton_iff, Efc.Check.argVars, List.mem_cons,
+      simp only [Arg.abs, Draft.GArg.term, Draft.Term.vars, Set.mem_singleton_iff, Efc.Check.argVars, List.mem_cons,
         exists_eq_or_imp]
       constructor
       · rintro (rfl | h); exact .inl hy; exact .inr h
@@ -34,7 +34,7 @@ theorem args_abs_vars : ∀ {args : List Efc.Core.Arg} {args' : List (eval.Arg V
     | val v =>
       simp only [liftArg, Option.some.injEq] at h
       subst h
-      simp only [Arg.abs, Paper.GArg.vars, Set.mem_empty_iff_false, false_or, Efc.Check.argVars]
+      simp only [Arg.abs, Draft.GArg.term, Draft.Term.vars, Set.mem_empty_iff_false, false_or, Efc.Check.argVars]
 
 theorem atom_vars_lift {a₀ : Efc.Core.Atom} {a' : eval.Atom V} (h : liftAtom a₀ = some a') (x : U32) :
     x ∈ (Atom.abs S a').vars ↔ ∃ n ∈ Efc.Check.atomVars a₀, u32 n = some x := by
@@ -43,20 +43,20 @@ theorem atom_vars_lift {a₀ : Efc.Core.Atom} {a' : eval.Atom V} (h : liftAtom a
     simp only [liftAtom, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at h
     obtain ⟨p', _, args', hargs, rfl⟩ := h
-    simp only [Atom.abs, Paper.Atom.vars, Set.mem_setOf_eq, Efc.Check.atomVars]
+    simp only [Atom.abs, Draft.Atom.vars, Set.mem_setOf_eq, Efc.Check.atomVars]
     exact args_abs_vars S (liftList_some hargs) x
   | eq y v =>
     simp only [liftAtom, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at h
     obtain ⟨y', hy, rfl⟩ := h
-    simp only [Atom.abs, Paper.Atom.vars, Set.mem_singleton_iff, Efc.Check.atomVars, List.mem_singleton,
+    simp only [Atom.abs, Draft.Atom.vars, Set.mem_singleton_iff, Efc.Check.atomVars, List.mem_singleton,
       exists_eq_left]
     constructor
     · rintro rfl; exact hy
     · intro h; exact (u32_inj h hy).2 rfl
 
 theorem guard_vars_lift {k₀ : List Efc.Core.Atom} {k' : alloc.vec.Vec (eval.Atom V)}
-    (hk : liftList liftAtom k₀ = some k') {κ : Paper.EGuard S.voc}
+    (hk : liftList liftAtom k₀ = some k') {κ : Draft.EGuard S.voc.toNames}
     (hκ : κ.toList = k'.val.map (Atom.abs S)) (x : U32) :
     x ∈ Fin.guardVars κ ↔ ∃ n ∈ k₀.flatMap Efc.Check.atomVars, u32 n = some x := by
   have hf := liftList_some hk
@@ -70,7 +70,7 @@ theorem guard_vars_lift {k₀ : List Efc.Core.Atom} {k' : alloc.vec.Vec (eval.At
     obtain ⟨a', ha', hl⟩ := forall₂_mem_left hf ha₀
     exact ⟨_, ⟨a', ha', rfl⟩, (atom_vars_lift S hl x).2 ⟨n, hn, hu⟩⟩
 
-theorem names_colsBack : ∀ xs : List U32, (colsBack S xs).map Paper.Col.name = xs
+theorem names_colsBack : ∀ xs : List U32, (colsBack S xs).map Draft.Col.var = xs
   | [] => rfl
   | x :: xs => by
     simp only [colsBack, List.map_cons, List.cons.injEq, true_and] at *
@@ -113,7 +113,7 @@ theorem binds_back {c₀ : Efc.Core.Clause} {c' : eval.Clause V} (hc : liftClaus
 
 theorem param_back {args : List Efc.Core.Arg} {a' : alloc.vec.Vec (eval.Arg V)}
     (ha : liftList liftArg args = some a') {n : ℕ} {x : U32} (hn : n ∈ Efc.Check.argVars args)
-    (hu : u32 n = some x) : x ∈ (a'.val.map (argCol S)).map Paper.Col.name := by
+    (hu : u32 n = some x) : x ∈ (a'.val.map (argCol S)).map Draft.Col.var := by
   have := (args_vars ha x).2 ⟨n, hn, hu⟩
   rw [List.map_map, List.mem_map]
   exact ⟨_, this, rfl⟩
@@ -122,7 +122,7 @@ theorem param_back {args : List Efc.Core.Arg} {a' : alloc.vec.Vec (eval.Arg V)}
 theorem fbinds_back {args : List Efc.Core.Arg} {c₀ : Efc.Core.Clause} {a' : alloc.vec.Vec (eval.Arg V)}
     {c' : eval.Clause V} (ha : liftList liftArg args = some a') (hc : liftClause c₀ = some c')
     (hconj : ConjOk c') (hb : Efc.Check.bindsFilter (Efc.Check.argVars args) c₀ = true) :
-    Mean.FBinds (clauseBack S c') ((a'.val.map (argCol S)).map Paper.Col.name) := by
+    Mean.FBinds (clauseBack S c') ((a'.val.map (argCol S)).map Draft.Col.var) := by
   rcases clauseBack_eq S hconj with ⟨hg, he⟩ | ⟨π, he, _⟩
   · rw [he]
     have h0 := guards_nil hc hg

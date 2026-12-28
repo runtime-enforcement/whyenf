@@ -5,12 +5,15 @@
 import Paper.Proof.Eval
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
+open Draft (NList Ty Col Label GArg Atom Filter Clause Item REv Tables Interpretation window rows Eval)
 
 open Classical
 
 variable {Voc : Vocabulary}
 
-theorem LetItemSpec.pastF {Ξ : RwSetting Voc} {Γ : LetCtx Voc} {colTy : Voc.𝕍 → Ty} {d : LetDef Voc} {it : Item Voc}
+theorem LetItemSpec.pastF {Ξ : RwSetting Voc} {Γ : LetCtx Voc} {colTy : Voc.𝕍 → Ty} {d : LetDef Voc} {it : Item Voc.toNames}
     (h : LetItemSpec Ξ Γ colTy d it) (hb : d.φ.IsLetBody) : d.φ.PastF := by
   cases h with
   | once I φ a hχ ha =>
@@ -30,7 +33,7 @@ theorem LetItemSpec.pastF {Ξ : RwSetting Voc} {Γ : LetCtx Voc} {colTy : Voc.�
 namespace Setup
 variable (U : Setup Voc)
 
-theorem items : ∃ its : List (Item Voc),
+theorem items : ∃ its : List (Item Voc.toNames),
     List.Forall₂ (fun d it => LetItemSpec U.Ξ U.T.Γ U.colTy d it) U.L.lets its := by
   obtain ⟨its, -, h, -, -⟩ := U.compile_spec; exact ⟨its, h⟩
 
@@ -41,36 +44,31 @@ theorem pastF : ∀ d ∈ U.L.lets, d.φ.PastF := by
   exact hit.pastF (U.lets_body d hd)
 
 /-- The let semantics as rows. -/
-theorem relOf_let (S₀ : Str Voc.toSignature) (h₀ : ∀ j, ∀ ev ∈ S₀.D j, ¬ IsLet U.L.lets ev.e)
+theorem relOf_let (S₀ : Str Voc) (h₀ : ∀ j, ∀ ev ∈ S₀.D j, ¬ IsLet U.L.lets ev.1)
     {d : LetDef Voc} (hd : d ∈ U.L.lets) (j : ℕ) :
-    RelOf (applyLets U.L.lets S₀) j d.e = DefRows (applyLets U.L.lets S₀) j d.φ d.xs := by
+    RelOf (applyLets U.L.lets S₀) j d.e = RowsAt (applyLets U.L.lets S₀) j d.φ d.xs := by
   have hAL := applyLets_spec' U.L.lets U.wf.nodup U.scope_names S₀ h₀ U.L.lets.length le_rfl
   rw [List.take_length] at hAL
   obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hd
   have hdef := hAL.2.2 k hk hk
   ext r
-  simp only [RelOf, DefRows, Set.mem_setOf_eq]
-  constructor
-  · rintro ⟨ev, hev, he, rfl⟩; exact (hdef j ev he).1 hev
-  · rintro ⟨v', hc, hv, hs⟩
-    have hlen : r.length = Voc.ι U.L.lets[k].e := by
-      rw [len_of_map hv, U.wf.arity_let _ hd]
-    exact ⟨⟨_, r, hlen⟩, (hdef j _ rfl).2 ⟨v', hc, hv, hs⟩, rfl, rfl⟩
+  simp only [RelOf, RowsAt, Set.mem_setOf_eq]
+  exact (hdef j r).trans ⟨fun ⟨v', h1, h2⟩ => ⟨v', h1.symm, h2⟩, fun ⟨v', h1, h2⟩ => ⟨v', h1.symm, h2⟩⟩
 
-theorem applyLets_τ : ∀ (ℒ : List (LetDef Voc)) (S : Str Voc.toSignature), (applyLets ℒ S).τ = S.τ
+theorem applyLets_τ : ∀ (ℒ : List (LetDef Voc)) (S : Str Voc), (applyLets ℒ S).τ = S.τ
   | [], _ => rfl
   | d :: ℒ, S => by
     simp only [applyLets, List.foldl_cons]; rw [← applyLets, applyLets_τ ℒ]; rfl
 
-theorem letCols_names (Γ : LetCtx Voc) (colTy : Voc.𝕍 → Ty) (d : LetDef Voc) :
-    (letCols colTy d).map Col.name = d.xs := by
+theorem letCols_vars (colTy : Voc.𝕍 → Ty) (d : LetDef Voc) :
+    (letCols colTy d).map Col.var = d.xs := by
   simp [letCols, Function.comp_def]
 
 section hist
-variable (H : List (ℕ × DB Voc.toSignature)) (τ : ℕ) (D : DB Voc.toSignature)
+variable (H : List (ℕ × Set (REv Voc))) (τ : ℕ) (D : Set (REv Voc))
 
 /-- The let structure of a history with current time-point `(τ, D)`. -/
-noncomputable def SA : Str Voc.toSignature := applyLets U.L.lets (strOf H τ D)
+noncomputable def SA : Str Voc := applyLets U.L.lets (strOf H τ D)
 
 theorem SA_τ (m : ℕ) : (U.SA H τ D).τ m = (strOf H τ D).τ m := by
   have hAL := applyLets_τ U.L.lets (strOf H τ D)
@@ -85,7 +83,7 @@ theorem SA_snoc_past :
   have := applyLets_past U.L.lets U.pastF (strOf_snoc_past H τ D 0 ∅)
   intro k hk; exact ⟨(this k hk).1.symm, (this k hk).2.symm⟩
 
-theorem rowsAt_past {m j : ℕ} {S S' : Str Voc.toSignature} (h : PastAgree S S' j) (hm : m ≤ j)
+theorem rowsAt_past {m j : ℕ} {S S' : Str Voc} (h : PastAgree S S' j) (hm : m ≤ j)
     {φ : Formula Voc} (hφ : φ.PastF) (xs : List Voc.𝕍) : RowsAt S m φ xs = RowsAt S' m φ xs :=
   RowsAt.congr fun v => hφ.sat_congr h m hm v
 
@@ -147,9 +145,9 @@ end hist
     provided the interpretation agrees with the semantics on the events the body
     mentions, and the table holds the content after the history (or, for a
     non-lagged table, after the history and the current time-point). -/
-theorem eval_corr {d : LetDef Voc} {it : Item Voc} (hd : d ∈ U.L.lets)
-    (hspec : LetItemSpec U.Ξ U.T.Γ U.colTy d it) (H : List (ℕ × DB Voc.toSignature)) (τ : ℕ)
-    (D : DB Voc.toSignature) (h₀ : ∀ j, ∀ ev ∈ (strOf H τ D).D j, ¬ IsLet U.L.lets ev.e)
+theorem eval_corr {d : LetDef Voc} {it : Item Voc.toNames} (hd : d ∈ U.L.lets)
+    (hspec : LetItemSpec U.Ξ U.T.Γ U.colTy d it) (H : List (ℕ × Set (REv Voc))) (τ : ℕ)
+    (D : Set (REv Voc)) (h₀ : ∀ j, ∀ ev ∈ (strOf H τ D).D j, ¬ IsLet U.L.lets ev.1)
     (hmono : ∀ m ≤ H.length, (strOf H τ D).τ m ≤ τ)
     (R : Interpretation Voc) (T : Tables Voc)
     (hR : ∀ q ∈ d.φ.preds, R q = RelOf (U.SA H τ D) H.length q)
@@ -180,10 +178,11 @@ theorem eval_corr {d : LetDef Voc} {it : Item Voc} (hd : d ∈ U.L.lets)
     have hRφ : ∀ q ∈ φ.preds, R q = RelOf S j q := fun q hq =>
       hR q (by rw [hφ]; exact Set.image_mono Set.subset_union_right hq)
     have hrows : rows R a d.xs = RowsAt S j φ d.xs := by
-      rw [rows_guard ha le_rfl hRφ, hfvφ, rows_dom_eq hfvφ.le]
-    simp only [Eval, Option.getD_some, letCols_names U.T.Γ]
+      rw [rows_guard ha le_rfl hRφ, rows_dom_eq le_rfl fun x hx => by rw [hfvφ]; exact hx]
+    simp only [Eval]
+    rw [letCols_vars]
     rw [hrows, hφ, ← hSτ]
-    have := since_eval S j I .top φ d.xs (by simp [Formula.fv]) hfvφ.le (by rw [← hφ, hfvd])
+    have := since_eval S j I .top φ d.xs (by simp [Formula.fv]) hfvφ.le
       hSmono hnd (T d.e) (by
         rcases hT with h | ⟨-, h⟩
         · exact Or.inl (h.trans (U.tabFor_since H τ D hφ hp).1)
@@ -193,21 +192,22 @@ theorem eval_corr {d : LetDef Voc} {it : Item Voc} (hd : d ∈ U.L.lets)
   | prev I φ a hχ ha =>
     have hφ := letBody_prev hb hχ
     have hfvφ : φ.fv = {x | x ∈ d.xs} := by rw [← hfvd, hφ]; simp [Formula.fv]
-    simp only [Eval, Option.getD_some]
+    simp only [Eval]
     rw [hφ, ← hSτ]
-    exact prev_eval S j I φ d.xs hfvφ.le (by rw [← hφ, hfvd]) hSmono hnd (T d.e) (by
+    exact prev_eval S j I φ d.xs hfvφ.le hSmono hnd (T d.e) (by
       rcases hT with h | ⟨hn, -⟩
       · exact h.trans (U.tabFor_prev H τ D hφ hp)
       · exact absurd hφ (hn I φ))
   | agg ys ω ss gs φ a hχ hxs hnd' ha =>
     have hφ := letBody_agg hb hχ
     obtain ⟨π, ψ, hg, hc⟩ := ha
-    have hsem : a.sem R = {v | v.dom = φ.fv ∧ φ.sat S v j} := by
+    have hsem : a.sem R ∅ = {v | v.dom = φ.fv ∧ φ.sat S v.tot j} := by
       rw [clause_sem (N := φ.preds) (fun q hq => hR q (by rw [hφ]; exact hq))
         (GuardClause.preds_sub (a := a) hg) hc, trigSem_guards hg le_rfl]
     rw [hφ]
-    exact agg_eval S j R T τ φ ys gs d.xs ω ss a none d.e _ hsem hxs hnd'
-      (U.wf.agg_arity d hd ys ω ss gs φ hφ)
+    have hy := U.wf.agg_arity d hd ys ω ss gs φ hφ
+    exact agg_eval S j R T τ φ ys gs d.xs ω ss a none d.e _ hsem (letCols_vars _ _) hxs hnd'
+      (by rw [hy]; exact U.wf.agg_len ω)
   | since I φl φr a r hχ hl ha hr =>
     have hφ := letBody_since hb hχ
     have hfvs : (Formula.since I φl φr).fv = {x | x ∈ d.xs} := by rw [← hφ, hfvd]
@@ -221,45 +221,42 @@ theorem eval_corr {d : LetDef Voc} {it : Item Voc} (hd : d ∈ U.L.lets)
     have hpr : φr.preds ⊆ d.φ.preds := by
       rw [hφ]; exact Set.image_mono Set.subset_union_right
     have hrows : rows R a d.xs = RowsAt S j φr d.xs := by
-      rw [rows_guard ha hfvr (fun q hq => hR q (hpr hq)), rows_dom_eq hfvr]
+      rw [rows_guard ha hfvr (fun q hq => hR q (hpr hq)), rows_dom_eq hfvr fun _ hx => hx]
     have hrem : rows R r d.xs = RowsAt S j (.neg φl) d.xs := by
-      rw [rows_guard hr hfvl (fun q hq => hR q (hpl hq)), rows_dom_eq (Φ := .neg φl) hfvl]
-    simp only [Eval, Option.getD_some, letCols_names U.T.Γ]
-    rw [hrows, hrem, hφ, ← hSτ]
-    exact since_eval S j I φl φr d.xs hfvl hfvr hfvs hSmono hnd (T d.e) (by
+      rw [rows_guard hr hfvl (fun q hq => hR q (hpl hq)), rows_dom_eq (Φ := .neg φl) hfvl fun _ hx => hx]
+    simp only [Eval, Option.mem_def, Option.some.injEq, exists_eq_left']
+    rw [letCols_vars]
+    rw [Set.setOf_mem_eq, hrows, hrem, hφ, ← hSτ]
+    simpa only [Option.mem_def, Option.some.injEq] using since_eval S j I φl φr d.xs hfvl hfvr hSmono hnd (T d.e) (by
       rcases hT with h | ⟨-, h⟩
       · exact Or.inl (h.trans (U.tabFor_since H τ D hφ hp).1)
       · exact Or.inr (h.trans (U.tabFor_since H τ D hφ hp).2)) _ rfl
   | filt f _ _ _ _ hf =>
     obtain ⟨ys, hys⟩ := exs_stripExists d.φ
-    obtain ⟨h1, h2⟩ := filter_spec (N := (stripExists d.φ).preds)
+    obtain ⟨h2, h1⟩ := filter_spec (N := (stripExists d.φ).preds)
       (fun q hq => hR q (hpreds_strip hq)) le_rfl hf
-    simp only [Eval, letCols_names U.T.Γ, rows, Clause.sem, Val.proj]
-    have : {r | ∃ v ∈ {v : Val Voc | v.dom = f.fv ∧ f.holds R v}, d.xs.mapM v = some r} =
-        {r | ∃ v : Val Voc, v.dom = (stripExists d.φ).fv ∧ (stripExists d.φ).sat S v j ∧
+    simp only [Eval, if_true, rows, Clause.sem]
+    rw [letCols_vars]
+    have : {r | ∃ v ∈ {v : Val Voc | v.dom = f.fv ∪ {x | x ∈ d.xs} ∧ f.holds R v}, d.xs.mapM v = some r} =
+        {r | ∃ v : Val Voc, v.dom = (stripExists d.φ).fv ∪ {x | x ∈ d.xs} ∧ (stripExists d.φ).sat S v.tot j ∧
           d.xs.mapM v = some r} := by
-      ext r; simp only [Set.mem_setOf_eq, h1, h2]
+      ext r; simp only [Set.mem_setOf_eq, h2]
       constructor
-      · rintro ⟨v, ⟨a, b⟩, c⟩; exact ⟨v, a, b, c⟩
-      · rintro ⟨v, a, b, c⟩; exact ⟨v, ⟨a, b⟩, c⟩
-    rw [this]
+      · rintro ⟨v, ⟨a, b⟩, c⟩; exact ⟨v, a, (h1 v (a ▸ Set.subset_union_left)).1 b, c⟩
+      · rintro ⟨v, a, b, c⟩; exact ⟨v, ⟨a, (h1 v (a ▸ Set.subset_union_left)).2 b⟩, c⟩
+    rw [this, rows_dom_eq (X := (stripExists d.φ).fv ∪ {x | x ∈ d.xs}) Set.subset_union_left fun _ hx => Or.inr hx]
     conv_rhs => rw [hys]
-    rw [hys] at hfvd hcl
-    exact present_rows S j hfvd hcl U.Ξ.zero
+    rw [hys] at hcl
+    exact present_rows S j hcl
   | plet a _ _ _ _ ha =>
     obtain ⟨ys, hys⟩ := exs_stripExists d.φ
-    have hxsχ : ({x | x ∈ d.xs} ∪ (stripExists d.φ).fv : Set Voc.𝕍) = (stripExists d.φ).fv := by
-      have h1 := hfvd
-      rw [hys, fv_exs] at h1
-      refine Set.union_eq_right.2 fun x hx => ?_
-      have : x ∈ ({x | x ∈ d.xs} : Set Voc.𝕍) := hx
-      rw [← h1] at this; exact this.1
-    rw [hxsχ] at ha
-    simp only [Eval, letCols_names U.T.Γ]
-    rw [rows_guard ha le_rfl (fun q hq => hR q (hpreds_strip hq))]
+    simp only [Eval, Bool.false_eq_true, if_false]
+    rw [letCols_vars]
+    rw [rows_guard ha Set.subset_union_right (fun q hq => hR q (hpreds_strip hq)),
+      rows_dom_eq (X := {x | x ∈ d.xs} ∪ (stripExists d.φ).fv) Set.subset_union_right fun _ hx => Or.inl hx]
     conv_rhs => rw [hys]
-    rw [hys] at hfvd hcl
-    exact present_rows S j hfvd hcl U.Ξ.zero
+    rw [hys] at hcl
+    exact present_rows S j hcl
 
 end Setup
 

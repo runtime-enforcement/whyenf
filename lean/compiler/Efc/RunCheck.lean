@@ -68,6 +68,20 @@ def allTerms (l : Core.Loaded) : List Core.Term :=
 def callNumsOk (l : Core.Loaded) : Bool :=
   (allTerms l).all fun t => (Arity.termApps t).all fun q => decide (q.1 < l.calls.length)
 
+/-- Every function in the program is applied to as many arguments as the signature gives it: the engine gives no value
+    otherwise, and the semantics has one for every number of arguments. -/
+def callArOk (sg : Sig) (l : Core.Loaded) : Bool :=
+  (allTerms l).all fun t => (Arity.termApps t).all fun q => (l.calls[q.1]?).bind (Arity.sigArity sg) == some q.2
+
+/-- What `callArOk` refuses: the function and both numbers. -/
+def badCall (sg : Sig) (l : Core.Loaded) : Option String :=
+  (allTerms l).findSome? fun t => (Arity.termApps t).findSome? fun q => match l.calls[q.1]? with
+    | none => some s!"the program calls the function number {q.1}, which is not in its table of functions"
+    | some f => match Arity.sigArity sg f with
+      | none => some s!"the program calls the function {f}, which is not declared"
+      | some a => if a == q.2 then none else
+          some s!"the program calls the function {f} with {q.2} argument(s); it is declared with {a}"
+
 /-- `_tp` has rows of width 1. -/
 def tpArOk (l : Core.Loaded) : Bool :=
   (List.range l.names.length).all fun p => l.names[p]? != some "_tp" || Check.width l.rels p == some 1

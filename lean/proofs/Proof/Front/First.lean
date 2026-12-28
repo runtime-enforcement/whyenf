@@ -11,7 +11,8 @@ import Proof.Compiler.AcSimp3
 import Proof.FrontLink
 
 namespace EnfflashVerified.Front
-open Paper Efc
+open Draft (Vocabulary Term Formula Str Interval)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V}
 

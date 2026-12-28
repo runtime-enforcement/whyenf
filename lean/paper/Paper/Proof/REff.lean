@@ -5,6 +5,8 @@
 import Paper.Proof.RProps
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 open Classical
 
@@ -20,7 +22,7 @@ def Effect.OK (Ξ : RwSetting Voc) : Effect Voc → Prop
   | .ev J e _ => (∃ n, 1 ≤ n ∧ J = Interval.icc n n le_rfl) ∧ e ∈ Ξ.CauAll
   | .nexts n e _ => 1 ≤ n ∧ e ∈ Ξ.CauAll
 
-theorem Effect.OK.subst {Ξ : RwSetting Voc} (d : Voc.𝔻) (x : Voc.𝕍) :
+theorem Effect.OK.subst {Ξ : RwSetting Voc} (d : Voc.𝕂) (x : Voc.𝕍) :
     ∀ {ε : Effect Voc}, ε.OK Ξ → (ε.subst d x).OK Ξ
   | .cau .., h | .sup .., h | .ev .., h | .nexts .., h => h
 
@@ -100,19 +102,26 @@ theorem okRw {Ξ : RwSetting Voc} {Γ : LetCtx Voc} {α : Mode} {φ : Formula Vo
     simp only [hε, deferEffect]
     exact ⟨hn, this⟩
 
-/-- The terms `ts` evaluate whenever their variables are assigned. -/
-def ArgsOK (ts : List (Term Voc)) : Prop :=
-  ∀ v : Val Voc, v.Covers (Term.varsList ts) → (Term.evalList v ts).isSome
+/-- The function symbols of the terms `ts` have as many arguments as their arities say, so `ts` evaluate whenever their
+    variables have values. -/
+def ArgsOK (ts : List (Term Voc)) : Prop := ∀ t ∈ ts, t.ArityOK Voc
 
-theorem ArgsOK.subst {ts : List (Term Voc)} (h : ArgsOK ts) (d : Voc.𝔻) (x : Voc.𝕍) :
-    ArgsOK (Term.substList d x ts) := by
-  intro v hv
-  rw [Term.evalList_subst]
-  refine h _ fun y hy => ?_
-  by_cases hyx : y = x
-  · subst hyx; simp [Val.upd]
-  · rw [Val.upd_ne _ _ hyx]
-    exact hv y (by rw [Term.varsList_subst]; exact ⟨hy, hyx⟩)
+theorem termArityOK_subst (c : Voc.𝕂) (x : Voc.𝕍) : ∀ t : Term Voc, t.ArityOK Voc → (t.subst c x).ArityOK Voc
+  | .var y, _ => by simp only [Term.subst]; split_ifs <;> simp only [Term.ArityOK]
+  | .const _, _ => by simp only [Term.subst, Term.ArityOK]
+  | .app f ts, h => by
+    simp only [Term.ArityOK] at h
+    simp only [Term.subst, Term.ArityOK, Term.substList_eq, List.length_map]
+    refine ⟨h.1, fun t' ht' => ?_⟩
+    obtain ⟨t, ht, rfl⟩ := List.mem_map.1 ht'
+    exact termArityOK_subst c x t (h.2 t ht)
+
+theorem ArgsOK.subst {ts : List (Term Voc)} (h : ArgsOK ts) (c : Voc.𝕂) (x : Voc.𝕍) :
+    ArgsOK (Term.substList c x ts) := by
+  rw [Term.substList_eq]
+  intro t' ht'
+  obtain ⟨t, ht, rfl⟩ := List.mem_map.1 ht'
+  exact termArityOK_subst c x t (h t ht)
 
 theorem FunOK.mono {φ ψ : Formula Voc} (h : φ.FunOK) (hs : ψ.atoms ⊆ φ.atoms) : ψ.FunOK :=
   fun a ha => h a (hs ha)
@@ -185,7 +194,7 @@ theorem args_rw {Ξ : RwSetting Voc} {Γ : LetCtx Voc} {α : Mode} {φ : Formula
     obtain ⟨C₀, ⟨hC₀, -, hun⟩, rfl⟩ := hC
     obtain ⟨c, hc, rfl⟩ := hc'
     obtain ⟨⟨p, ts, hε⟩, -, -⟩ := hun c hc
-    have := ih hw C₀ hC₀ c hc
+    have := ih (FunOK.mono hw Set.subset_union_right) C₀ hC₀ c hc
     rw [hε] at this
     simpa [hε, deferEffect, Effect.args] using this
   case futNext =>

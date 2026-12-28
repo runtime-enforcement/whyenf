@@ -7,28 +7,31 @@
 import Proof.NuLog
 
 namespace EnfflashVerified.Trace
-open Paper EnfflashCore EnfflashCore.Ext
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary} (X : XProgram Voc) (Cau Sup : Set Voc.ℰ) {ρ : Trace Voc.toSignature}
   (hρ : ρ.length = ⊤)
-  (hall : ∀ k, ∃ st σ, (enforcer X Cau Sup).run ρ k = some (some st, σ))
+  (hall : ∀ k, ∃ st σ, runA (enforcer X Cau Sup) ρ k = some (some st, σ))
 
 /-- The state after `k` iterations. -/
 noncomputable def stK (k : ℕ) : XState Voc := Classical.choose (hall k)
 noncomputable def σK (k : ℕ) : Trace Voc.toSignature := Classical.choose (Classical.choose_spec (hall k))
 
-theorem run_K (k : ℕ) : (enforcer X Cau Sup).run ρ k = some (some (stK X Cau Sup hall k), σK X Cau Sup hall k) :=
+theorem run_K (k : ℕ) : runA (enforcer X Cau Sup) ρ k = some (some (stK X Cau Sup hall k), σK X Cau Sup hall k) :=
   Classical.choose_spec (Classical.choose_spec (hall k))
 
-theorem iter_K (k : ℕ) : (enforcer X Cau Sup).iter ρ k (some (stK X Cau Sup hall k), σK X Cau Sup hall k) =
+theorem iter_K (k : ℕ) : iter (enforcer X Cau Sup) ρ k (some (stK X Cau Sup hall k), σK X Cau Sup hall k) =
     some (some (stK X Cau Sup hall (k + 1)), σK X Cau Sup hall (k + 1)) := by
   have h := run_K X Cau Sup hall (k + 1)
-  simp only [Enforcer.run, run_K X Cau Sup hall k, Option.bind_some] at h
+  simp only [runA, run_K X Cau Sup hall k, Option.bind_some] at h
   exact h
 
 theorem init_K : InvW X Cau (inputs ρ) (σK X Cau Sup hall 0) (stK X Cau Sup hall 0) 0 [] := by
   have h := run_K X Cau Sup hall 0
-  simp only [Enforcer.run] at h
+  simp only [runA] at h
   injection h with h; injection h with h1 h2
   have h1 : some ⟨fun _ => ∅, ∅⟩ = some (stK X Cau Sup hall 0) := h1
   injection h1 with h1
@@ -170,7 +173,7 @@ theorem σK_get {k j : ℕ} (hj : j < k) :
 /-- **The output trace has at `j` the time and the events of the time-point `j`.** -/
 theorem out_at_get {σ' : Trace Voc.toSignature} (h : (enforcer X Cau Sup).out ρ = some σ') (j : ℕ) :
     σ'.seq.get? j = some ((tpAt X Cau Sup hρ hall j).1.τ, (tpAt X Cau Sup hρ hall j).2) := by
-  have hall' : ∀ k, ((enforcer X Cau Sup).run ρ k).isSome := fun k => by
+  have hall' : ∀ k, (runA (enforcer X Cau Sup) ρ k).isSome := fun k => by
     rw [run_K X Cau Sup hall k]; rfl
   unfold Enforcer.out at h
   split at h

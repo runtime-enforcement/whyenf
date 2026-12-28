@@ -8,7 +8,10 @@ import Proof.Front.Erase
 import Proof.Compiler.NamesM
 
 namespace EnfflashVerified
-open Paper Efc Aeneas Aeneas.Std
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Aeneas Aeneas.Std
 
 /-! ### The meaning reads the numbers of the formula's variables only -/
 

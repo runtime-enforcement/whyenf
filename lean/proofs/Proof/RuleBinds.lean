@@ -25,7 +25,7 @@ theorem atomNums_eq (k : List Efc.Core.Atom) : k.flatMap Efc.Load.atomNums = k.f
 theorem rule_binds_back {r₀ : Efc.Core.Rule} {c' : eval.Clause V} (hc : liftClause r₀.trigger = some c')
     (hconj : Efc.Check.conjOk r₀.trigger = true) (hb : Efc.Check.ruleBinds r₀ = true)
     {ets : eval.Terms V} (hts : liftTerms r₀.args = some ets) :
-    ∃ Vs : Set U32, Mean.ABinds (clauseBack S c') Vs ∧ Paper.Term.varsList (Terms.abs S ets) ⊆ Vs ∧
+    ∃ Vs : Set U32, Mean.ABinds (clauseBack S c') Vs ∧ Draft.Term.varsList (Terms.abs S ets) ⊆ Vs ∧
       ∀ n ∈ Efc.Load.firstNums r₀.trigger, ∀ x, u32 n = some x → x ∈ Vs := by
   have hconj' := conjOk_lift hc hconj
   unfold Efc.Check.ruleBinds at hb
@@ -44,7 +44,7 @@ theorem rule_binds_back {r₀ : Efc.Core.Rule} {c' : eval.Clause V} (hc : liftCl
       have hnil : c'.guards.val = [] := List.forall₂_nil_left_iff.1 hgv
       rw [hnil] at hπ
       have := congrArg List.length hπ
-      simp [Paper.NList.toList] at this
+      simp [Draft.NList.toList] at this
   · rename_i k ks hg
     simp only [Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at hb
     obtain ⟨⟨hx, hbc⟩, ha⟩ := hb
@@ -54,38 +54,10 @@ theorem rule_binds_back {r₀ : Efc.Core.Rule} {c' : eval.Clause V} (hc : liftCl
     · simp only [Efc.Load.firstNums, hg] at hn
       exact ⟨n, by rwa [atomNums_eq] at hn, hx⟩
 
-section
-variable {Voc : Paper.Vocabulary}
-
-theorem evalList_length {v : Paper.Val Voc} : ∀ {ts : List (Paper.Term Voc)} {ds : List Voc.𝔻},
-    Paper.Term.evalList v ts = some ds → ds.length = ts.length
-  | [], ds, h => by simp [Paper.Term.evalList] at h; subst h; rfl
-  | t :: ts, ds, h => by
-    simp only [Paper.Term.evalList, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h
-    obtain ⟨d, -, ds', hds, rfl⟩ := h
-    simp [evalList_length hds]
-
-mutual
-theorem eval_isSome {v : Paper.Val Voc} : ∀ {t : Paper.Term Voc}, TermArity t →
-    (∀ x ∈ Paper.Term.vars t, (v x).isSome) → (Paper.Term.eval v t).isSome
-  | .var x, _, h => by simpa [Paper.Term.eval] using h x (by simp [Paper.Term.vars])
-  | .const c, _, _ => rfl
-  | .app f ts, ⟨hl, ha⟩, h => by
-    obtain ⟨ds, hds⟩ := Option.isSome_iff_exists.1 (evalList_isSome ha fun x hx => h x hx)
-    have hlen : ds.length = ts.length := evalList_length hds
-    simp only [Paper.Term.eval, hds, Option.bind_eq_bind, Option.bind_some, Paper.toVec,
-      hlen, hl, _root_.dite_true, Option.pure_def]
-    rfl
-theorem evalList_isSome {v : Paper.Val Voc} : ∀ {ts : List (Paper.Term Voc)}, TermsArity ts →
-    (∀ x ∈ Paper.Term.varsList ts, (v x).isSome) → (Paper.Term.evalList v ts).isSome
-  | [], _, _ => rfl
-  | t :: ts, ⟨h1, h2⟩, h => by
-    obtain ⟨d, hd⟩ := Option.isSome_iff_exists.1 (eval_isSome h1 fun x hx => h x (.inl hx))
-    obtain ⟨ds, hds⟩ := Option.isSome_iff_exists.1 (evalList_isSome h2 fun x hx => h x (.inr hx))
-    simp [Paper.Term.evalList, hd, hds]
-end
-
-end
+/-- Terms whose variables all have values have values. -/
+theorem evalList_isSome {Voc : Draft.Vocabulary} {v : Draft.Val Voc} {ts : List (Draft.Term Voc.toNames)}
+    (h : ∀ x ∈ Draft.Term.varsList ts, (v x).isSome) : (Draft.evalList? v ts).isSome := by
+  have h' : ∀ t ∈ ts, t.vars Voc ⊆ v.dom := fun t ht x hx => h x ⟨t, ht, hx⟩
+  rw [evalList?_eq, if_pos h']; rfl
 
 end EnfflashVerified

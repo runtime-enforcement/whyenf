@@ -7,7 +7,10 @@
 import Proof.Compiler.Replay1
 
 namespace EnfflashVerified
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
@@ -22,9 +25,9 @@ def mapOf (x : Efc.TVar) : Option Efc.Dom → VMap Efc.TVar (Efc.Term Efc.TVar)
   | some c => [(x, .const c)]
 
 /-- The valuation it stands for. -/
-def wo (N : Names Efc.TVar V) (x : Efc.TVar) : Option Efc.Dom → Val S.voc → Val S.voc
+def wo (N : Names Efc.TVar V) (x : Efc.TVar) : Option Efc.Dom → (S.voc.𝕍 → S.voc.𝔻) → (S.voc.𝕍 → S.voc.𝔻)
   | none, w => w
-  | some c, w => w.upd (N.var x) (N.dom c)
+  | some c, w => Function.update w (N.var x) (N.dom c)
 
 theorem find_mapOf (x z : Efc.TVar) (o : Option Efc.Dom) :
     (mapOf x o).find z = (match o with | some c => if z = x then some (.const c) else none | none => none) := by
@@ -162,21 +165,21 @@ end ncof
 
 /-! ### Terms -/
 
-theorem wo_var (x : Efc.TVar) (o : Option Efc.Dom) (w : Val S.voc) {z : Efc.TVar} (hz : N.var z ≠ N.var x) :
+theorem wo_var (x : Efc.TVar) (o : Option Efc.Dom) (w : (S.voc.𝕍 → S.voc.𝔻)) {z : Efc.TVar} (hz : N.var z ≠ N.var x) :
     wo N x o w (N.var z) = w (N.var z) := by
-  cases o <;> simp [wo, Val.upd, Function.update, hz]
+  cases o <;> simp [wo, Function.update, hz]
 
 mutual
-theorem term_subst (x : Efc.TVar) (o : Option Efc.Dom) (w : Val S.voc) : ∀ t : Efc.Term Efc.TVar, ncT N x t →
-    Term.eval w (term N (t.subst (mapOf x o))) = Term.eval (wo N x o w) (term N t) ∧
-    Term.vars (term N (t.subst (mapOf x o))) ⊆ Term.vars (term (S := S) N t) ∧
-    (o.isSome → N.var x ∉ Term.vars (term (S := S) N (t.subst (mapOf x o))))
+theorem term_subst (x : Efc.TVar) (o : Option Efc.Dom) (w : (S.voc.𝕍 → S.voc.𝔻)) : ∀ t : Efc.Term Efc.TVar, ncT N x t →
+    Term.eval S.voc w (term N (t.subst (mapOf x o))) = Term.eval S.voc (wo N x o w) (term N t) ∧
+    Term.vars S.voc (term N (t.subst (mapOf x o))) ⊆ Term.vars S.voc (term (S := S) N t) ∧
+    (o.isSome → N.var x ∉ Term.vars S.voc (term (S := S) N (t.subst (mapOf x o))))
   | .var z, h => by
     by_cases hzx : z = x
     · subst hzx
       cases o with
       | none => simp [Efc.Term.subst, find_mapOf, wo]
-      | some c => simp [Efc.Term.subst, find_mapOf, wo, term, Term.eval, Term.vars, Val.upd]
+      | some c => simp [Efc.Term.subst, find_mapOf, wo, term, Term.eval, Term.vars]
     · have hn : N.var z ≠ N.var x := fun e => hzx (h e)
       have hf : (mapOf x o).find z = none := by rw [find_mapOf]; cases o <;> simp [hzx]
       simp only [Efc.Term.subst, hf, Option.getD_none, term, Term.eval, wo_var x o w hn, Term.vars,
@@ -185,18 +188,20 @@ theorem term_subst (x : Efc.TVar) (o : Option Efc.Dom) (w : Val S.voc) : ∀ t :
   | .const d, _ => by simp [Efc.Term.subst, term, Term.eval, Term.vars]
   | .app f ts, h => by
     obtain ⟨h1, h2, h3⟩ := terms_subst x o w ts h
-    simp only [Efc.Term.subst, term, Term.eval, Term.vars]
+    simp only [Efc.Term.subst, term, Term.eval, Term.vars_app]
     exact ⟨by rw [h1], h2, h3⟩
 
-theorem terms_subst (x : Efc.TVar) (o : Option Efc.Dom) (w : Val S.voc) : ∀ ts : List (Efc.Term Efc.TVar), ncTs N x ts →
-    Term.evalList w (terms N (ts.map (·.subst (mapOf x o)))) = Term.evalList (wo N x o w) (terms N ts) ∧
+theorem terms_subst (x : Efc.TVar) (o : Option Efc.Dom) (w : (S.voc.𝕍 → S.voc.𝔻)) : ∀ ts : List (Efc.Term Efc.TVar), ncTs N x ts →
+    (terms N (ts.map (·.subst (mapOf x o)))).map (Term.eval S.voc w) = (terms N ts).map (Term.eval S.voc (wo N x o w)) ∧
     Term.varsList (terms N (ts.map (·.subst (mapOf x o)))) ⊆ Term.varsList (terms (S := S) N ts) ∧
     (o.isSome → N.var x ∉ Term.varsList (terms (S := S) N (ts.map (·.subst (mapOf x o)))))
-  | [], _ => by simp [terms, Term.evalList, Term.varsList]
+  | [], _ => by simp [terms, Term.varsList]
   | t :: ts, h => by
     obtain ⟨a1, a2, a3⟩ := term_subst x o w t h.1
     obtain ⟨b1, b2, b3⟩ := terms_subst x o w ts h.2
-    simp only [List.map_cons, terms, Term.evalList, Term.varsList, a1, b1]
+    have vc : ∀ (u : Term S.voc.toNames) us, Term.varsList (u :: us) = Term.vars S.voc u ∪ Term.varsList us := by
+      intro u us; ext y; simp [Term.varsList]
+    simp only [List.map_cons, terms, vc, a1, b1]
     refine ⟨by simp, Set.union_subset_union a2 b2, fun ho hm => ?_⟩
     rcases hm with hm | hm
     · exact a3 ho hm
@@ -240,7 +245,7 @@ theorem since (I) (h : SR N x o φ φ') (h' : SR N x o ψ ψ') : SR N x o (.sinc
     fun ho hm => hm.elim (h.2.2.1 ho) (h'.2.2.1 ho),
     fun G G' hG hc => ⟨h.2.2.2 _ _ (Set.union_subset_union (Set.union_subset_union hG h.2.1) h'.2.1) hc.1,
       h'.2.2.2 _ _ (Set.union_subset_union (Set.union_subset_union hG h.2.1) h'.2.1) hc.2⟩⟩
-  simp only [UFormula.sat, h.1, h'.1]
+  simp only [Draft.Formula.sat, h.1, h'.1]
 
 theorem «until» (I) (h : SR N x o φ φ') (h' : SR N x o ψ ψ') :
     SR N x o (.«until» I φ ψ) (.«until» I φ' ψ') := by
@@ -248,16 +253,16 @@ theorem «until» (I) (h : SR N x o φ φ') (h' : SR N x o ψ ψ') :
     fun ho hm => hm.elim (h.2.2.1 ho) (h'.2.2.1 ho),
     fun G G' hG hc => ⟨h.2.2.2 _ _ (Set.union_subset_union (Set.union_subset_union hG h.2.1) h'.2.1) hc.1,
       h'.2.2.2 _ _ (Set.union_subset_union (Set.union_subset_union hG h.2.1) h'.2.1) hc.2⟩⟩
-  simp only [UFormula.sat, h.1, h'.1]
+  simp only [Draft.Formula.sat, h.1, h'.1]
 
 /-- A binder of another number than `x`. -/
 theorem exNe (y : Efc.TVar) (hy : N.var y ≠ N.var x) (h : SR N x o φ φ') :
     SR N x o (.ex (N.var y) φ) (.ex (N.var y) φ') := by
   refine ⟨fun σ w i => ?_, Set.diff_subset_diff_left h.2.1, fun ho hm => h.2.2.1 ho hm.1,
     fun G G' hG hc => ⟨fun hm => hc.1 (hG hm), h.2.2.2 _ _ ?_ hc.2⟩⟩
-  · simp only [UFormula.sat, h.1]
-    have : ∀ d, wo N x o (w.upd (N.var y) d) = (wo N x o w).upd (N.var y) d := by
-      intro d; cases o <;> simp [wo, Val.upd, Function.update_comm hy]
+  · simp only [Draft.Formula.sat, h.1]
+    have : ∀ d, wo N x o (Function.update w (N.var y) d) = Function.update (wo N x o w) (N.var y) d := by
+      intro d; cases o <;> simp [wo, Function.update_comm hy]
     simp only [this]
   · exact Set.union_subset_union (Set.union_subset_union hG subset_rfl) h.2.1
 
@@ -265,9 +270,9 @@ theorem exNe (y : Efc.TVar) (hy : N.var y ≠ N.var x) (h : SR N x o φ φ') :
 theorem exEq (h : SR N x none φ φ') : SR N x o (.ex (N.var x) φ) (.ex (N.var x) φ') := by
   refine ⟨fun σ w i => ?_, Set.diff_subset_diff_left h.2.1, fun _ hm => hm.2 rfl,
     fun G G' hG hc => ⟨fun hm => hc.1 (hG hm), h.2.2.2 _ _ ?_ hc.2⟩⟩
-  · simp only [UFormula.sat, h.1]
-    have : ∀ d, wo N x none (w.upd (N.var x) d) = (wo N x o w).upd (N.var x) d := by
-      intro d; cases o <;> simp [wo, Val.upd]
+  · simp only [Draft.Formula.sat, h.1]
+    have : ∀ d, wo N x none (Function.update w (N.var x) d) = Function.update (wo N x o w) (N.var x) d := by
+      intro d; cases o <;> simp [wo]
     simp only [this]
   · exact Set.union_subset_union (Set.union_subset_union hG subset_rfl) h.2.1
 
@@ -298,15 +303,15 @@ theorem allEq (h : SR N x none φ φ') : SR N x o (UFormula.all (N.var x) φ) (U
 
 theorem pred (e : S.voc.ℰ) (ts : List (Efc.Term Efc.TVar)) (h : ncTs N x ts) :
     SR (S := S) N x o (.pred e (terms N ts)) (.pred e (terms N (ts.map (·.subst (mapOf x o))))) := by
-  refine ⟨fun σ w i => ?_, (terms_subst x o (fun _ => none) ts h).2.1, (terms_subst x o (fun _ => none) ts h).2.2,
+  refine ⟨fun σ w i => ?_, (terms_subst x o (fun _ => Classical.choice S.voc.ne𝔻) ts h).2.1, (terms_subst x o (fun _ => Classical.choice S.voc.ne𝔻) ts h).2.2,
     fun _ _ _ _ => trivial⟩
-  simp only [UFormula.sat, (terms_subst x o w ts h).1]
+  simp only [Draft.Formula.sat, (terms_subst x o w ts h).1]
 
 theorem eq (t : Efc.Term Efc.TVar) (d) (h : ncT N x t) :
     SR (S := S) N x o (.eq (term N t) d) (.eq (term N (t.subst (mapOf x o))) d) := by
-  refine ⟨fun σ w i => ?_, (term_subst x o (fun _ => none) t h).2.1, (term_subst x o (fun _ => none) t h).2.2,
+  refine ⟨fun σ w i => ?_, (term_subst x o (fun _ => Classical.choice S.voc.ne𝔻) t h).2.1, (term_subst x o (fun _ => Classical.choice S.voc.ne𝔻) t h).2.2,
     fun _ _ _ _ => trivial⟩
-  simp only [UFormula.sat, (term_subst x o w t h).1]
+  simp only [Draft.Formula.sat, (term_subst x o w t h).1]
 end SR
 
 theorem ebind_ok {ε α β : Type} {e : Except ε α} {k : α → Except ε β} {b : β} :

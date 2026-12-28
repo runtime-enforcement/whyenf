@@ -1,8 +1,9 @@
 /-
   # What the tool guarantees (policies only)
 
-  `Theorems.lean` states the two theorems of this file in full and proves them. Read first `Policy.lean` (terms, formulas,
-  signature) and `Values.lean` (values, events, functions), then this file from top to bottom.
+  `Theorems.lean` states the two theorems of this file in full and proves them. Read first `Mfotl.lean` (formulas) and
+  `Semantics.lean` (what they mean), then `Policy.lean` (the signature, as the parser gives it) and `Values.lean` (values,
+  events, functions), then this file from top to bottom. (`Enforcement.lean` is for `.ef` programs; nothing here uses it.)
 
     1  Traces and terms
     2  MFOTL
@@ -48,6 +49,7 @@ import Mathlib
 import Aeneas
 import trusted.Spec.Policy
 import trusted.Spec.Values
+import trusted.Spec.Semantics
 import EnfflashCore.Extracted.Funs
 import Efc.Pol
 
@@ -75,56 +77,38 @@ structure Meaning where
   fn : Name → List Value → Value
   agg : Name → (m : ℕ) → Multiset (List Value) → Finset (List Value)
 
-/-- The value of a term, if `v` gives the values of the variables. -/
-def Term.eval (M : Meaning) (v : String → Value) : Term → Value
-  | .var x => v x
-  | .const c => c.value
-  | .app f ts => M.fn (str f) (ts.map (Term.eval M v))
+/-- **The vocabulary** (`Draft.Vocabulary`): constants, functions and aggregations mean what `M` says. The numbers of
+    arguments (`ι`, `ιF`, `ι'`; `0` unless given) are not read by the meaning of formulas; the traces of Algorithm 1 for
+    `.ef` files read `ι`. -/
+def Meaning.voc (M : Meaning) (ι : String → ℕ := fun _ => 0) (ιF : String → ℕ := fun _ => 0)
+    (ι' : String → ℕ × ℕ := fun _ => (0, 0)) : Draft.Vocabulary where
+  toNames := ToolNames
+  𝔻 := Value
+  ι := ι
+  ne𝔻 := ⟨.Bool false⟩
+  dec𝕍 := inferInstanceAs (DecidableEq String)
+  decℰ := inferInstanceAs (DecidableEq String)
+  ιF := ιF
+  ι' := ι'
+  fhat f := M.fn (str f)
+  ωhat ω := M.agg (str ω)
+  val := Const.value
 
-/-- The variables of a term. -/
-def Term.vars : Term → Set String
-  | .var x => {x}
-  | .const _ => ∅
-  | .app _ ts => {x | ∃ t, ∃ _ : t ∈ ts, x ∈ Term.vars t}
+/-! # 2. MFOTL: Figure 1 of the paper, as `Semantics.lean` has it -/
 
-/-! # 2. MFOTL -/
-
-instance : Membership ℕ Interval := ⟨fun I n => I.lo ≤ n ∧ ∀ h ∈ I.hi, n ≤ h⟩
+/-- The trace as formulas read it: `e(args)` holds at `i` if `D i` has the event with the name `e` and these arguments. -/
+def Trace.read (M : Meaning) (σ : Trace) : Draft.Str M.voc where
+  τ := σ.τ
+  D i := {x | ∃ ev ∈ σ.D i, ev.1 = str x.1 ∧ ev.2.val = x.2}
 
 namespace MFOTL
 
-/-- The free variables. -/
-def fv : MFOTL → Set String
-  | top => ∅
-  | pred _ ts => {x | ∃ t ∈ ts, x ∈ t.vars}
-  | neg φ | next _ φ | prev _ φ | note _ φ => fv φ
-  | and φ ψ | since _ φ ψ | «until» _ φ ψ => fv φ ∪ fv ψ
-  | ex x φ => fv φ \ {x}
-  | letin _ _ _ ψ => fv ψ
-  | agg ys _ _ gs _ => {x | x ∈ gs} ∪ {x | x ∈ ys}
-  | eq t _ => t.vars
+/-- The free variables (`Draft.Formula.fv`). They do not depend on what functions mean (`fv_voc`). -/
+def fv (φ : MFOTL) : Set String := Draft.Formula.fv (V := Meaning.voc ⟨fun _ _ => .Bool false, fun _ _ _ => ∅⟩) φ
 
-/-- `v, i ⊨_σ φ`: Figure 1 of the paper on infinite traces, with `until`. -/
-def sat (M : Meaning) : MFOTL → Trace → (String → Value) → ℕ → Prop
-  | top, _, _, _ => True
-  | pred e ts, σ, v, i => ∃ ev ∈ σ.D i, ev.1 = str e ∧ ev.2.val = ts.map (Term.eval M v)
-  | neg φ, σ, v, i => ¬ φ.sat M σ v i
-  | and φ ψ, σ, v, i => φ.sat M σ v i ∧ ψ.sat M σ v i
-  | ex x φ, σ, v, i => ∃ d, φ.sat M σ (Function.update v x d) i
-  | next I φ, σ, v, i => φ.sat M σ v (i + 1) ∧ σ.τ (i + 1) - σ.τ i ∈ I
-  | prev I φ, σ, v, i => i > 0 ∧ φ.sat M σ v (i - 1) ∧ σ.τ i - σ.τ (i - 1) ∈ I
-  | since I φ ψ, σ, v, i => ∃ j ≤ i, σ.τ i - σ.τ j ∈ I ∧ ψ.sat M σ v j ∧ ∀ k, j < k → k ≤ i → φ.sat M σ v k
-  | «until» I φ ψ, σ, v, i => ∃ j ≥ i, σ.τ j - σ.τ i ∈ I ∧ ψ.sat M σ v j ∧ ∀ k, i ≤ k → k < j → φ.sat M σ v k
-  | letin e xs φ ψ, σ, v, i =>
-      -- `ψ`, where each time-point `j` also has the events `e(xs)` for the solutions of `φ` at `j`
-      ψ.sat M { σ with D := fun j => σ.D j ∪ {ev | ev.1 = str e ∧ ∃ v', ev.2.val = xs.map v' ∧ φ.sat M σ v' j} } v i
-  | agg ys op ts gs φ, σ, v, i =>
-      -- the solutions of `φ` that agree with `v` on `gs`: there are some, and finitely many
-      let 𝒢 := {v' | φ.sat M σ v' i ∧ (∀ x ∈ gs, v' x = v x) ∧ ∀ x ∉ φ.fv, v' x = v x}
-      𝒢.Nonempty ∧ ∃ fin : 𝒢.Finite,
-        ys.map v ∈ M.agg (str op) ys.length (fin.toFinset.val.map fun v' => ts.map (Term.eval M v'))
-  | eq t c, _, v, _ => t.eval M v = c.value
-  | note _ φ, σ, v, i => φ.sat M σ v i
+/-- `v, i ⊨_σ φ` (`Draft.Formula.sat`). -/
+def sat (M : Meaning) (φ : MFOTL) (σ : Trace) (v : String → Value) (i : ℕ) : Prop :=
+  Draft.Formula.sat (V := M.voc) φ (σ.read M) v i
 
 end MFOTL
 

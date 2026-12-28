@@ -7,18 +7,21 @@ import Proof.EnfLimit
 import Spec.Final
 
 namespace EnfflashVerified
-open Paper EnfflashCore Trace
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashCore Trace
 
 variable {V : Type} [Vals V] {Voc : Vocabulary} (X : Ext.XProgram Voc) (Cau Sup : Set Voc.ℰ)
 
 theorem Trace.plI_eq {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤)
-    (hall : ∀ k, ∃ st σ, (enforcer X Cau Sup).run ρ k = some (some st, σ)) (a : ℕ) :
+    (hall : ∀ k, ∃ st σ, runA (enforcer X Cau Sup) ρ k = some (some st, σ)) (a : ℕ) :
     (plI X Cau Sup hρ hall a).2 = (a, τI X Cau Sup hρ hall a) :=
   Prod.ext (tabs_at X Cau Sup hρ hall a).2 rfl
 
 theorem tpOrd_of {tpv : Ext.Place → V} {ge : V → V → Prop} {ρN : Trace Voc.toSignature} (T B : ℕ)
     (hone : ∀ t, T < t → ∀ k m, ρN.τ k = t → ρN.τ m = t → k = m)
-    (hfew : ∀ (hρ : ρN.length = ⊤) (hall : ∀ k, ∃ st σ, (enforcer X Cau Sup).run ρN k = some (some st, σ)) b,
+    (hfew : ∀ (hρ : ρN.length = ⊤) (hall : ∀ k, ∃ st σ, runA (enforcer X Cau Sup) ρN k = some (some st, σ)) b,
       τI X Cau Sup hρ hall b ≤ T → b < B)
     (hsmall : ∀ p q a b t, t ≤ T → a < B → b < B → ge (tpv (p, a, t)) (tpv (q, b, t)) → b ≤ a)
     (hlate : ∀ a b t, T < t → 0 < b → ¬ ge (tpv (false, a, t)) (tpv (true, b, t))) :

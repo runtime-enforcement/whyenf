@@ -4,17 +4,15 @@
 -/
 import Proof.Run.Bound
 import Proof.Arity
-import Proof.Compiler.CoverMain
 
 namespace EnfflashVerified
-open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open EnfflashCore.Ext Trace Logic LoadProof
 
 variable {V : Type} [Vals V]
-
-theorem tpUsed_b {tnf : Efc.Enf.TNFormula} (h : TpUsed tnf) : RunCheck.tpUsedB tnf = true := by
-  obtain ⟨c, hc, e, he, hb⟩ := h
-  exact List.any_eq_true.2 ⟨c, hc, List.any_eq_true.2 ⟨e, he, hb⟩⟩
 
 section
 variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
@@ -42,8 +40,8 @@ theorem rows_kind {k : ℕ} (hw : Efc.Check.width l.rels k = some 1) :
 set_option maxHeartbeats 1000000 in
 include hok hA hp hk in
 /-- **The `_tp` rows of a run.** -/
-theorem tp_rows (hι : Typed S l) {Cau Sup : Set U32} {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
-    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
+theorem tp_rows {Cau Sup : Set U32} {ρ : Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
+    (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ))
     {p : U32} {k0 : ℕ} (hpk : p.val = k0) (hfree : RunCheck.tpFree l k0 = true)
     (hname : l.names[k0]? = some "_tp") (hin : ∀ m, ∀ ev ∈ ρ.D m, ev.e ≠ p) :
     (∀ k r, r ∈ Mean.rowsAt (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) k p → r = [tpv (plI (readback S l prog kinds ws tpv) Cau Sup hρ hall k)]) ∧
@@ -53,7 +51,7 @@ theorem tp_rows (hι : Typed S l) {Cau Sup : Set U32} {ρ : Paper.Trace S.voc.to
   simp only [Bool.and_eq_true, List.all_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at hf'
   obtain ⟨⟨hrules, hdefs⟩, hw⟩ := hf'
   obtain ⟨hdefs', hsecs, -⟩ := liftProgram_some hp
-  have hdp : ∀ d ∈ (readback S l prog kinds ws tpv).prog.defs, d.1 ≠ p := by
+  have hdp : ∀ d ∈ (defsOf (readback S l prog kinds ws tpv).prog), d.1 ≠ p := by
     intro d hd e
     have hn := mem_defs_name hd
     rcases defs_back S table hok hA hp hk d hd with ⟨d₀, hd₀, d', hl, h2⟩ | ⟨t, ht, h2⟩
@@ -69,12 +67,12 @@ theorem tp_rows (hι : Typed S l) {Cau Sup : Set U32} {ρ : Paper.Trace S.voc.to
       exact (rows_kind table hk hw _ hka).2 _ _ rfl
   have hnoH : p ∉ Heads (readback S l prog kinds ws tpv) := by
     intro hH
-    have hH' : ∃ s ∈ (readback S l prog kinds ws tpv).prog.sections, ∃ ℓ α ts dl nx c,
-        Paper.Item.rule ℓ α p ts dl nx c ∈ s.2 := hH
-    obtain ⟨s', hs', ℓ, α, ts, dl, nx, c, hit⟩ := hH'
+    have hH' : ∃ s ∈ (Draft.sections (readback S l prog kinds ws tpv).prog.items none), ∃ ℓ α ts dl nx c vf,
+        Draft.Item.rule ℓ α p ts dl nx c vf ∈ s.2 := hH
+    obtain ⟨s', hs', ℓ, α, ts, dl, nx, c, vf, hit⟩ := hH'
     obtain ⟨s, hs, -, hits⟩ := sections_back S table hok hA hp hk s' hs'
     obtain ⟨r, hr, k', hrk⟩ := hits _ hit
-    simp only [ruleBack, Paper.Item.rule.injEq] at hrk
+    simp only [ruleBack, Draft.Item.rule.injEq] at hrk
     obtain ⟨s₀, hs₀, hls⟩ := forall₂_mem_right hsecs hs
     simp only [liftSection, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hls
@@ -88,17 +86,17 @@ theorem tp_rows (hι : Typed S l) {Cau Sup : Set U32} {ρ : Paper.Trace S.voc.to
     rw [← h1, hpk] at this
     exact hrules s₀ hs₀ r₀ hr₀ this.symm
   constructor
-  · rintro k r ⟨ev, hev, he, rfl⟩
-    rcases os_event_src (readback S l prog kinds ws tpv) Cau Sup hρ hall hdp hev he with hD | hH
+  · rintro k r hev
+    rcases os_event_src (readback S l prog kinds ws tpv) Cau Sup hρ hall hdp hev rfl with hD | hH
     · obtain ⟨⟨Din, hDin, hDeq, -⟩, -⟩ := out_at (readback S l prog kinds ws tpv) Cau Sup hρ hall k
-      have hD' : (p, ev.args) ∈ (tpAt (readback S l prog kinds ws tpv) Cau Sup hρ hall k).1.D := hD
+      have hD' : (p, r) ∈ (tpAt (readback S l prog kinds ws tpv) Cau Sup hρ hall k).1.D := hD
       rw [hDeq] at hD'
       rcases (Set.mem_union _ _ _).1 hD' with h0 | hfx
       · obtain ⟨ev0, h0, hr⟩ := (Set.mem_image _ _ _).1 h0
         obtain ⟨m, hm⟩ := hDin h0
         exact absurd (congrArg Prod.fst hr) (hin m ev0 hm)
       · rcases (Set.mem_union _ _ _).1 hfx with hfx | hfx
-        · have hfx' : ev.args ∈ (match kinds[p.val]? with
+        · have hfx' : r ∈ (match kinds[p.val]? with
               | some (.Check f) => S.test f
               | _ => ∅) := hfx
           rw [hpk] at hfx'
@@ -107,14 +105,10 @@ theorem tp_rows (hι : Typed S l) {Cau Sup : Set U32} {ρ : Paper.Trace S.voc.to
             exact absurd rfl ((rows_kind table hk hw _ hkf).1 f)
           · exact absurd hfx' (Set.notMem_empty _)
         · have hn : l.builtins.2.2 = true ∧ l.names[p.val]? = some "_tp" ∧
-              ev.args = [tpv (tpAt (readback S l prog kinds ws tpv) Cau Sup hρ hall k).1.at] := hfx
-          rw [hn.2.2]; rfl
+              r = [tpv (tpAt (readback S l prog kinds ws tpv) Cau Sup hρ hall k).1.at] := hfx
+          exact hn.2.2
     · exact absurd hH hnoH
   · intro hb k
-    have h1 := hι p 1 (by rw [hpk]; exact hw)
-    have har : [tpv (plI (readback S l prog kinds ws tpv) Cau Sup hρ hall k)].length = S.voc.ι p := by
-      show [tpv (plI (readback S l prog kinds ws tpv) Cau Sup hρ hall k)].length = S.ι p
-      rw [h1]; rfl
     have hmem : [tpv (plI (readback S l prog kinds ws tpv) Cau Sup hρ hall k)] ∈ Mean.RI (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
         (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) k p := by
       rw [Mean.RI, xinterp_event _ _ hdp]
@@ -127,9 +121,7 @@ theorem tp_rows (hι : Typed S l) {Cau Sup : Set U32} {ρ : Paper.Trace S.voc.to
         [tpv (plI (readback S l prog kinds ws tpv) Cau Sup hρ hall k)] = [tpv (tpAt (readback S l prog kinds ws tpv) Cau Sup hρ hall k).1.at]
       rw [hpk]
       exact ⟨hb, hname, rfl⟩
-    have hev : (⟨p, [tpv (plI (readback S l prog kinds ws tpv) Cau Sup hρ hall k)], har⟩ : Paper.Event S.voc.toSignature) ∈
-        (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D k := hmem
-    exact ⟨_, hev, rfl, rfl⟩
+    exact hmem
 
 end
 

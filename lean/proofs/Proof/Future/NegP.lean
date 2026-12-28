@@ -9,29 +9,33 @@ import Proof.Compiler.NegHyp
 import Proof.Future.Names
 
 namespace EnfflashVerified.Future
-open Paper Efc EnfflashVerified.Logic
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc EnfflashVerified.Logic
 
 variable {V : Type} {S : EnfflashCore.Sem V}
 
-theorem negP_fut {N : Names Efc.TVar V} {G : List String} {σ : Str S.voc.toSignature}
+theorem negP_fut {N : Names Efc.TVar V} {G : List String} {σ : Draft.Str S.voc}
     {Γ : Set (Obl S.voc)} {Fs : List (FLet S.voc)}
     (hnd : ∀ f ∈ Fs, ∀ g ∈ Fs, f.e = g.e → f = g) (hob : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1)
     (hnames : ∀ f ∈ Fs, ∀ e ∈ f.body.names, e ∉ futNames Γ Fs)
-    (har : ∀ f ∈ Fs, S.voc.ι f.e = f.xs.length)
     (hx : ∀ x ∈ G, ∃ f ∈ Fs, f.e = N.ev x ∧
       LetMeansFor (withObl (withFut σ (withObl σ Γ) Fs) Γ) .plus (N.ev (x ++ "_neg")) f.xs f.body)
     (hd : ∀ x ∈ G, ∃ f ∈ Fs, f.e = N.ev (x ++ "_pos") ∧ f.body = .neg .top) :
     NegP (S := S) N G (withObl (withFut σ (withObl σ Γ) Fs) Γ) := by
   intro x hxG ts w i
   constructor
-  · rintro ⟨ds, hds, ev, hev, he, ha⟩
+  · intro hev
+    simp only [Draft.Formula.sat] at hev ⊢
     obtain ⟨f, hf, hfe, hp⟩ := hx x hxG
-    obtain ⟨v, hv, hs⟩ := (withFut_means hnd hob hnames har hf i ds).1 ⟨ev, hev, he.trans hfe.symm, ha⟩
-    obtain ⟨ev', h1, h2, h3⟩ := hp i ds ⟨v, hv, hs⟩
-    exact ⟨ds, hds, ev', h1, h2, h3⟩
-  · rintro ⟨ds, hds, ev, hev, he, ha⟩
+    rw [← hfe] at hev
+    exact hp i _ ((withFut_means hnd hob hnames hf i _).1 hev)
+  · intro hev
+    simp only [Draft.Formula.sat] at hev
     obtain ⟨f, hf, hfe, hb⟩ := hd x hxG
-    obtain ⟨v, -, hs⟩ := (withFut_means hnd hob hnames har hf i ds).1 ⟨ev, hev, he.trans hfe.symm, ha⟩
+    rw [← hfe] at hev
+    obtain ⟨v, -, hs⟩ := (withFut_means hnd hob hnames hf i _).1 hev
     rw [hb] at hs
     exact absurd trivial hs
 

@@ -15,4 +15,4 @@ name = "Paper"
 [[lean_lib]]
 name = "TrustedPaper"
 srcDir = ".."
-roots = ["trusted.Ef.Traces", "trusted.Ef.Terms", "trusted.Ef.Algorithm1"]
+roots = ["trusted.Spec.Semantics", "trusted.Spec.Enforcement", "trusted.Ef.Algorithm2", "trusted.Ef.Enforcer"]

@@ -3,9 +3,11 @@
   Theorem A.2.
 -/
 import Paper.TypeSystem
-import Paper.Proof.Main
+import Paper.Proof.Eval
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 open Classical
 
@@ -63,7 +65,8 @@ theorem Grd.gx {m : Set Voc.ℰ} : ∀ (Φ : Formula Voc) (p : Pol) (X : Set Voc
     obtain ⟨x, hx⟩ := Set.nonempty_iff_ne_empty.2 hX
     cases p with
     | pos =>
-      exact ⟨_, _, .eq X y c fun z hz => by cases h z hz; rfl⟩
+      obtain rfl : y = .var x := by cases h x hx; rfl
+      exact ⟨_, _, .eq X x c fun z hz => by cases h z hz; rfl⟩
     | neg => cases h x hx
   | neg φ ih =>
     intro p X h
@@ -83,8 +86,8 @@ theorem Grd.gx {m : Set Voc.ℰ} : ∀ (Φ : Formula Voc) (p : Pol) (X : Set Voc
       obtain ⟨π₁, φ₁, h₁⟩ := ih₁ .neg X fun x hx => by cases h x hx; assumption
       obtain ⟨π₂, φ₂, h₂⟩ := ih₂ .neg X fun x hx => by cases h x hx; assumption
       exact ⟨_, _, .andNeg h₁ h₂⟩
-  | ex _ _ _ | next _ _ _ | prev _ _ _ | eventually _ _ _ | since _ _ _ _ _ | letin _ _ _ _ _ _
-  | agg _ _ _ _ _ _ =>
+  | ex _ _ _ | next _ _ _ | prev _ _ _ | since _ _ _ _ _ | «until» _ _ _ _ _ | letin _ _ _ _ _ _
+  | agg _ _ _ _ _ _ | note _ _ _ =>
     intro p X h
     by_cases hX : X = ∅
     · subst hX; exact ⟨_, _, .none p _⟩
@@ -334,8 +337,8 @@ theorem exs_strip : ∀ φ : Formula Voc, φ = Formula.exs (stripVars φ) (strip
   | .ex x φ => by
     show Formula.ex x φ = Formula.ex x (Formula.exs (stripVars φ) (stripExists φ))
     rw [← exs_strip φ]
-  | .top | .pred .. | .eq .. | .neg _ | .and .. | .next .. | .prev .. | .eventually .. | .since ..
-  | .letin .. | .agg .. => rfl
+  | .top | .pred .. | .eq .. | .neg _ | .and .. | .next .. | .prev .. | .«until» .. | .since ..
+  | .letin .. | .agg .. | .note .. => rfl
 
 /-! ### Inversions -/
 

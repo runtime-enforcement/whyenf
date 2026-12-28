@@ -4,6 +4,9 @@
 import Paper.Proof.Hist
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
+open Draft (NList Ty Col Label GArg Atom Filter Clause Item REv Tables Interpretation window rows Eval)
 
 open Classical
 
@@ -65,7 +68,7 @@ theorem GX.atoms_sub {m : Set Voc.ℰ} {p X Φ π φ} (h : GX m p X Φ π φ) :
       exact Set.union_subset_union (Set.union_subset ih₁.1 ih₁.2) (Set.union_subset ih₂.1 ih₂.2)
   | neg _ ih => exact ih
 
-theorem GuardClause.preds_sub {m : Set Voc.ℰ} {X : Set Voc.𝕍} {Φ : Formula Voc} {a : Clause Voc}
+theorem GuardClause.preds_sub {m : Set Voc.ℰ} {X : Set Voc.𝕍} {Φ : Formula Voc} {a : Clause Voc.toNames}
     {π : GDisj Voc} {ψ : Formula Voc} (hg : Guards m X Φ = some (π, ψ)) :
     (Formula.and π.toFormula ψ).preds ⊆ Φ.preds := by
   obtain ⟨h1, h2⟩ := (Guards_spec hg).atoms_sub
@@ -73,28 +76,73 @@ theorem GuardClause.preds_sub {m : Set Voc.ℰ} {X : Set Voc.𝕍} {Φ : Formula
   exact Set.union_subset (Set.image_mono h1) (Set.image_mono h2)
 
 /-- The rows of a compiled clause. -/
-theorem rows_guard {R : Interpretation Voc} {S : Str Voc.toSignature} {j : ℕ}
-    {m : Set Voc.ℰ} {X : Set Voc.𝕍} {Φ : Formula Voc} {a : Clause Voc}
+theorem rows_guard {R : Interpretation Voc} {S : Str Voc} {j : ℕ}
+    {m : Set Voc.ℰ} {X : Set Voc.𝕍} {Φ : Formula Voc} {a : Clause Voc.toNames}
     (ha : GuardClause m X Φ a) (hX : Φ.fv ⊆ X) (hR : ∀ q ∈ Φ.preds, R q = RelOf S j q)
     (xs : List Voc.𝕍) :
-    rows R a xs = {r | ∃ v : Val Voc, v.dom = X ∧ Φ.sat S v j ∧ xs.mapM v = some r} := by
+    rows R a xs = {r | ∃ v : Val Voc, v.dom = X ∧ Φ.sat S v.tot j ∧ xs.mapM v = some r} := by
   obtain ⟨π, ψ, hg, hc⟩ := ha
   have hsem := clause_sem hR (GuardClause.preds_sub (a := a) hg) hc
   rw [trigSem_guards hg hX] at hsem
   ext r
-  simp only [rows, hsem, Set.mem_setOf_eq, Val.proj]
+  simp only [rows, hsem, Set.mem_setOf_eq]
   constructor
   · rintro ⟨v, ⟨h1, h2⟩, h3⟩; exact ⟨v, h1, h2, h3⟩
   · rintro ⟨v, h1, h2, h3⟩; exact ⟨v, ⟨h1, h2⟩, h3⟩
 
+/-! ## Partial and total valuations -/
+
+/-- The values of `w` on `X`. -/
+noncomputable def _root_.Draft.Val.ofTot (w : Voc.𝕍 → Voc.𝔻) (X : Set Voc.𝕍) : Val Voc :=
+  fun x => if x ∈ X then some (w x) else none
+
+theorem _root_.Draft.Val.ofTot_dom (w : Voc.𝕍 → Voc.𝔻) (X : Set Voc.𝕍) : (Val.ofTot w X).dom = X := by
+  ext x; by_cases h : x ∈ X <;> simp [Val.dom, Val.ofTot, h]
+
+theorem _root_.Draft.Val.ofTot_of_mem {w : Voc.𝕍 → Voc.𝔻} {X : Set Voc.𝕍} {x : Voc.𝕍} (h : x ∈ X) :
+    Val.ofTot w X x = some (w x) := by simp [Val.ofTot, h]
+
+theorem _root_.Draft.Val.ofTot_tot {w : Voc.𝕍 → Voc.𝔻} {X : Set Voc.𝕍} {x : Voc.𝕍} (h : x ∈ X) :
+    (Val.ofTot w X).tot x = w x := by simp [Val.tot, Val.ofTot, h]
+
+/-- `v↾x̄ = r`, with the total valuation. -/
+theorem mapM_tot {v : Val Voc} {xs : List Voc.𝕍} {r : List Voc.𝔻} :
+    xs.mapM v = some r ↔ (∀ x ∈ xs, x ∈ v.dom) ∧ xs.map v.tot = r := by
+  rw [mapM_eq_some]
+  constructor
+  · intro h
+    have hd : ∀ x ∈ xs, x ∈ v.dom := fun x hx => by
+      have : v x ∈ r.map some := h ▸ List.mem_map_of_mem hx
+      obtain ⟨a, -, ha⟩ := List.mem_map.1 this
+      show (v x).isSome; rw [← ha]; rfl
+    refine ⟨hd, List.map_injective_iff.2 (Option.some_injective _) ?_⟩
+    rw [← h, List.map_map]
+    exact List.map_congr_left fun x hx => (Val.some_tot (hd x hx)).symm
+  · rintro ⟨hd, rfl⟩
+    rw [List.map_map]
+    exact List.map_congr_left fun x hx => Val.some_tot (hd x hx)
+
+/-- The rows of a formula, by partial valuations with the domain `X`. -/
+theorem rows_dom_eq {S : Str Voc} {j : ℕ} {Φ : Formula Voc} {X : Set Voc.𝕍} {xs : List Voc.𝕍}
+    (hfv : Φ.fv ⊆ X) (hxs : ∀ x ∈ xs, x ∈ X) :
+    {r | ∃ v : Val Voc, v.dom = X ∧ Φ.sat S v.tot j ∧ xs.mapM v = some r} = RowsAt S j Φ xs := by
+  ext r
+  simp only [Set.mem_setOf_eq, mapM_tot, RowsAt]
+  constructor
+  · rintro ⟨v, -, hs, -, hr⟩; exact ⟨v.tot, hr, hs⟩
+  · rintro ⟨w, hr, hs⟩
+    refine ⟨Val.ofTot w X, Val.ofTot_dom w X,
+      (Formula.sat_congr Φ S _ w j fun z hz => Val.ofTot_tot (hfv hz)).2 hs,
+      fun x hx => by rw [Val.ofTot_dom]; exact hxs x hx, ?_⟩
+    rw [← hr]; exact List.map_congr_left fun x hx => Val.ofTot_tot (hxs x hx)
+
 /-! ## Existential prefixes -/
 
-theorem exs_sat (S : Str Voc.toSignature) (j : ℕ) (χ : Formula Voc) :
-    ∀ (ys : List Voc.𝕍) (v : Val Voc), (Formula.exs ys χ).sat S v j ↔
-      ∃ w : Val Voc, (∀ z, z ∉ ys → w z = v z) ∧ (∀ y ∈ ys, (w y).isSome) ∧ χ.sat S w j
+theorem exs_sat (S : Str Voc) (j : ℕ) (χ : Formula Voc) :
+    ∀ (ys : List Voc.𝕍) (v : Voc.𝕍 → Voc.𝔻), (Formula.exs ys χ).sat S v j ↔
+      ∃ w : Voc.𝕍 → Voc.𝔻, (∀ z, z ∉ ys → w z = v z) ∧ χ.sat S w j
   | [], v => by
-    simp only [Formula.exs, List.foldr_nil, List.not_mem_nil, not_false_eq_true, forall_const,
-      List.mem_nil_iff, false_imp_iff, implies_true, true_and]
+    simp only [Formula.exs, List.foldr_nil, List.not_mem_nil, not_false_eq_true, forall_const]
     constructor
     · intro h; exact ⟨v, fun _ => rfl, h⟩
     · rintro ⟨w, hw, h⟩; rwa [show w = v from funext hw] at h
@@ -103,21 +151,15 @@ theorem exs_sat (S : Str Voc.toSignature) (j : ℕ) (χ : Formula Voc) :
     simp only [Formula.sat]
     constructor
     · rintro ⟨d, hd⟩
-      obtain ⟨w, h1, h2, h3⟩ := (exs_sat S j χ ys _).1 hd
-      refine ⟨w, fun z hz => ?_, fun y' hy' => ?_, h3⟩
-      · simp only [List.mem_cons, not_or] at hz
-        rw [h1 z hz.2, Val.upd_ne _ _ hz.1]
-      · rcases List.mem_cons.1 hy' with rfl | hy'
-        · by_cases hy : y' ∈ ys
-          · exact h2 y' hy
-          · rw [h1 y' hy]; simp
-        · exact h2 y' hy'
-    · rintro ⟨w, h1, h2, h3⟩
-      obtain ⟨d, hd⟩ := Option.isSome_iff_exists.1 (h2 y (by simp))
-      refine ⟨d, (exs_sat S j χ ys _).2 ⟨w, fun z hz => ?_, fun y' hy' => h2 y' (by simp [hy']), h3⟩⟩
+      obtain ⟨w, h1, h3⟩ := (exs_sat S j χ ys _).1 hd
+      refine ⟨w, fun z hz => ?_, h3⟩
+      simp only [List.mem_cons, not_or] at hz
+      rw [h1 z hz.2, Function.update_of_ne hz.1]
+    · rintro ⟨w, h1, h3⟩
+      refine ⟨w y, (exs_sat S j χ ys _).2 ⟨w, fun z hz => ?_, h3⟩⟩
       by_cases hzy : z = y
-      · subst hzy; simp [hd]
-      · rw [Val.upd_ne _ _ hzy]; exact h1 z (by simp [hzy, hz])
+      · subst hzy; simp
+      · rw [Function.update_of_ne hzy]; exact h1 z (by simp [hzy, hz])
 
 theorem fv_exs (χ : Formula Voc) : ∀ ys : List Voc.𝕍, (Formula.exs ys χ).fv = χ.fv \ {x | x ∈ ys}
   | [] => by simp [Formula.exs]
@@ -137,131 +179,68 @@ theorem clean_exs (χ : Formula Voc) : ∀ (ys : List Voc.𝕍) (G : Set Voc.�
     · exact hy
     · exact fun h' => clean_exs χ ys _ h y' hy' (Or.inl h')
 
-theorem mapM_some_of_map {v : Val Voc} {xs : List Voc.𝕍} {r : List Voc.𝔻} :
-    xs.mapM v = some r ↔ xs.map v = r.map some := mapM_eq_some v xs r
-
 /-- The rows of a present let. -/
-theorem present_rows (S : Str Voc.toSignature) (j : ℕ) {χ : Formula Voc} {ys xs : List Voc.𝕍}
-    (hfv : (Formula.exs ys χ).fv = {x | x ∈ xs}) (hcl : (Formula.exs ys χ).Clean {x | x ∈ xs})
-    (z0 : Voc.𝔻) :
-    {r | ∃ v : Val Voc, v.dom = χ.fv ∧ χ.sat S v j ∧ xs.mapM v = some r} =
-      {r | ∃ v' : Val Voc, v'.Covers (Formula.exs ys χ).fv ∧ xs.map v' = r.map some ∧
-        (Formula.exs ys χ).sat S v' j} := by
+theorem present_rows (S : Str Voc) (j : ℕ) {χ : Formula Voc} {ys xs : List Voc.𝕍}
+    (hcl : (Formula.exs ys χ).Clean {x | x ∈ xs}) :
+    RowsAt S j χ xs = RowsAt S j (Formula.exs ys χ) xs := by
   have hdis := clean_exs χ ys _ hcl
-  rw [fv_exs] at hfv
-  have hxs : ∀ x ∈ xs, x ∈ χ.fv := by
-    intro x hx; have : x ∈ ({x | x ∈ xs} : Set Voc.𝕍) := hx
-    rw [← hfv] at this; exact this.1
-  have hχ : ∀ x ∈ χ.fv, x ∈ xs ∨ x ∈ ys := by
-    intro x hx; by_cases hy : x ∈ ys
-    · exact Or.inr hy
-    · left; have : x ∈ χ.fv \ {x | x ∈ ys} := ⟨hx, hy⟩; rw [hfv] at this; exact this
   ext r
-  simp only [Set.mem_setOf_eq, mapM_some_of_map]
+  simp only [RowsAt, Set.mem_setOf_eq]
   constructor
-  · rintro ⟨v, hd, hs, hr⟩
-    refine ⟨v, fun x hx => ?_, hr, (exs_sat S j χ ys v).2 ⟨fun z => if z ∈ ys then (v z).or (some z0) else v z,
-      fun z hz => by simp [hz], fun y hy => by simp only [hy, ↓reduceIte]; cases v y <;> rfl, ?_⟩⟩
-    · rw [fv_exs, hfv] at hx
-      have : x ∈ v.dom := by rw [hd]; exact hxs x hx
-      exact this
-    · refine (Formula.sat_congr χ S _ v j fun z hz => ?_).2 hs
-      by_cases hzy : z ∈ ys
-      · have : z ∈ v.dom := by rw [hd]; exact hz
-        obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 this
-        simp [hzy, ha]
-      · simp [hzy]
-  · rintro ⟨v', hc, hr, hs⟩
-    obtain ⟨w, h1, h2, h3⟩ := (exs_sat S j χ ys v').1 hs
-    have hwx : ∀ x ∈ xs, w x = v' x := fun x hx => h1 x fun hy => hdis x hy hx
-    have hcov : w.Covers χ.fv := by
-      intro x hx
-      rcases hχ x hx with hx' | hx'
-      · rw [hwx x hx']; exact hc x (by rw [fv_exs, hfv]; exact hx')
-      · exact h2 x hx'
-    refine ⟨w.restrict χ.fv, Val.restrict_dom hcov,
-      (Formula.sat_congr χ S _ w j fun z hz => Val.restrict_agree w _ z hz).2 h3, ?_⟩
+  · rintro ⟨v, hr, hs⟩
+    exact ⟨v, hr, (exs_sat S j χ ys v).2 ⟨v, fun _ _ => rfl, hs⟩⟩
+  · rintro ⟨v, hr, hs⟩
+    obtain ⟨w, h1, h3⟩ := (exs_sat S j χ ys v).1 hs
+    refine ⟨w, ?_, h3⟩
     rw [← hr]
-    exact List.map_congr_left fun x hx => by
-      rw [Val.restrict_agree w _ x (hxs x hx), hwx x hx]
+    exact List.map_congr_left fun x hx => h1 x fun hy => hdis x hy hx
 
-/-! ## Rows of a formula under the canonical valuation -/
+/-! ## Rows of a formula -/
 
-/-- The tuples `r` for which `φ` (with free variables among `x̄`) holds. -/
-def DefRows (S : Str Voc.toSignature) (j : ℕ) (φ : Formula Voc) (xs : List Voc.𝕍) :
-    Set (List Voc.𝔻) :=
-  {r | ∃ v' : Val Voc, v'.Covers φ.fv ∧ xs.map v' = r.map some ∧ φ.sat S v' j}
-
-theorem rowsAt_iff {S : Str Voc.toSignature} {m : ℕ} {φ : Formula Voc} {xs : List Voc.𝕍}
-    (hfv : φ.fv ⊆ {x | x ∈ xs}) {v : Val Voc} {r : List Voc.𝔻} (hv : xs.map v = r.map some) :
+theorem rowsAt_iff {S : Str Voc} {m : ℕ} {φ : Formula Voc} {xs : List Voc.𝕍}
+    (hfv : φ.fv ⊆ {x | x ∈ xs}) {v : Voc.𝕍 → Voc.𝔻} {r : List Voc.𝔻} (hv : xs.map v = r) :
     r ∈ RowsAt S m φ xs ↔ φ.sat S v m := by
   constructor
-  · rintro ⟨w, -, hw, hs⟩
-    refine (Formula.sat_congr φ S w v m fun x hx => ?_).1 hs
-    have hx' : x ∈ xs := hfv hx
-    have := (List.map_inj_left.1 (hw.trans hv.symm)) x hx'
-    exact this
-  · intro hs
-    exact ⟨v, covers_of_map hv, hv, hs⟩
+  · rintro ⟨w, hw, hs⟩
+    exact (Formula.sat_congr φ S w v m fun x hx => (List.map_inj_left.1 (hw.trans hv.symm)) x (hfv hx)).1 hs
+  · intro hs; exact ⟨v, hv, hs⟩
 
-theorem defRows_iff {S : Str Voc.toSignature} {j : ℕ} {φ : Formula Voc} {xs : List Voc.𝕍}
-    (hfv : φ.fv = {x | x ∈ xs}) {v : Val Voc} {r : List Voc.𝔻} (hv : xs.map v = r.map some) :
-    r ∈ DefRows S j φ xs ↔ φ.sat S v j := by
-  constructor
-  · rintro ⟨w, -, hw, hs⟩
-    refine (Formula.sat_congr φ S w v j fun x hx => ?_).1 hs
-    rw [hfv] at hx
-    exact (List.map_inj_left.1 (hw.trans hv.symm)) x hx
-  · intro hs
-    exact ⟨v, by rw [hfv]; exact covers_of_map hv, hv, hs⟩
-
-theorem len_of_map {v : Val Voc} {xs : List Voc.𝕍} {r : List Voc.𝔻} (h : xs.map v = r.map some) :
-    r.length = xs.length := by
-  have := congrArg List.length h; simpa using this.symm
-
-theorem rowsAt_len {S : Str Voc.toSignature} {m : ℕ} {φ : Formula Voc} {xs : List Voc.𝕍}
+theorem rowsAt_len {S : Str Voc} {m : ℕ} {φ : Formula Voc} {xs : List Voc.𝕍}
     {r : List Voc.𝔻} (h : r ∈ RowsAt S m φ xs) : r.length = xs.length := by
-  obtain ⟨v, -, hv, -⟩ := h; exact len_of_map hv
+  obtain ⟨v, rfl, -⟩ := h; simp
 
-theorem defRows_len {S : Str Voc.toSignature} {j : ℕ} {φ : Formula Voc} {xs : List Voc.𝕍}
-    {r : List Voc.𝔻} (h : r ∈ DefRows S j φ xs) : r.length = xs.length := by
-  obtain ⟨v, -, hv, -⟩ := h; exact len_of_map hv
-
-theorem rows_dom_eq {S : Str Voc.toSignature} {j : ℕ} {Φ : Formula Voc} {xs : List Voc.𝕍}
-    (hfv : Φ.fv ⊆ {x | x ∈ xs}) :
-    {r | ∃ v : Val Voc, v.dom = {x | x ∈ xs} ∧ Φ.sat S v j ∧ xs.mapM v = some r} =
-      RowsAt S j Φ xs := by
-  ext r
-  simp only [Set.mem_setOf_eq, mapM_some_of_map, RowsAt]
-  constructor
-  · rintro ⟨v, hd, hs, hr⟩
-    exact ⟨v, fun x hx => by have : x ∈ v.dom := hd ▸ hx; exact this, hr, hs⟩
-  · rintro ⟨v, hc, hr, hs⟩
-    refine ⟨v.restrict {x | x ∈ xs}, Val.restrict_dom hc,
-      (Formula.sat_congr Φ S _ v j fun z hz => Val.restrict_agree v _ z (hfv hz)).2 hs, ?_⟩
-    rw [← hr]; exact List.map_congr_left fun x hx => Val.restrict_agree v _ x hx
+/-- A total valuation that gives `r` for `x̄`. -/
+theorem tot_of_args {xs : List Voc.𝕍} (hnd : xs.Nodup) {r : List Voc.𝔻} (h : r.length = xs.length) :
+    ∃ v : Voc.𝕍 → Voc.𝔻, xs.map v = r := by
+  refine ⟨fun x => ((xs.zip r).lookup x).getD (Classical.arbitrary _), ?_⟩
+  induction xs generalizing r with
+  | nil => cases r <;> simp_all
+  | cons x xs ih =>
+    cases r with
+    | nil => simp at h
+    | cons a r =>
+      obtain ⟨hx, hnd⟩ := List.nodup_cons.1 hnd
+      simp only [List.map_cons, List.zip_cons_cons, List.lookup_cons, beq_self_eq_true, Option.getD_some,
+        List.cons.injEq, true_and]
+      refine Eq.trans (List.map_congr_left fun y hy => ?_) (ih hnd (by simpa using h))
+      have : (y == x) = false := by simpa using fun h : y = x => hx (h ▸ hy)
+      simp [this]
 
 /-! ## Windows -/
 
-theorem Interval.bounds_spec (I : Interval) :
-    ∀ t, t ∈ I ↔ I.bounds.1 ≤ t ∧ (t : ℕ∞) ≤ I.bounds.2 := by
-  intro t
-  have hex := I.eq_icc
-  unfold Interval.bounds
-  rw [dif_pos hex]
-  have h := hex.choose_spec.choose_spec.choose_spec
-  conv_lhs => rw [h]
-  rfl
-
 theorem mem_window {s : Set (ℕ × List Voc.𝔻)} {τ : ℕ} {I : Interval} {r : List Voc.𝔻} :
-    r ∈ window s τ I.bounds.1 I.bounds.2 ↔ ∃ τ', (τ', r) ∈ s ∧ τ' ≤ τ ∧ τ - τ' ∈ I := by
-  simp only [window, Set.mem_setOf_eq, Interval.bounds_spec]
+    r ∈ window s τ (some (I.lo, I.hi)) ↔ ∃ τ', (τ', r) ∈ s ∧ τ' ≤ τ ∧ τ - τ' ∈ I := by
+  simp only [window, Set.mem_setOf_eq, Option.mem_def, Option.some.injEq, forall_eq', Interval.mem_def]
+  exact ⟨fun ⟨t, a, b, c⟩ => ⟨t, b, a, c⟩, fun ⟨t, b, a, c⟩ => ⟨t, a, b, c⟩⟩
+
+/-- `[window I]` lets in the current time-point: `n = 0`. -/
+theorem window_now {I : Interval} : (∀ nb ∈ (some (I.lo, I.hi) : Option (ℕ × Option ℕ)), nb.1 = 0) ↔ 0 ∈ I := by
+  simp [Interval.mem_def]
 
 /-- **A table for `φ_l S_I φ_r`** (with `⧫ = ⊤ S`) computes the semantics of the
     since, both before and after its update at the current time-point. -/
-theorem since_eval (S : Str Voc.toSignature) (j : ℕ) (I : Interval) (φl φr : Formula Voc)
+theorem since_eval (S : Str Voc) (j : ℕ) (I : Interval) (φl φr : Formula Voc)
     (xs : List Voc.𝕍) (hfvl : φl.fv ⊆ {x | x ∈ xs}) (hfvr : φr.fv ⊆ {x | x ∈ xs})
-    (hfv : (Formula.since I φl φr).fv = {x | x ∈ xs})
     (hmono : ∀ m ≤ j, S.τ m ≤ S.τ j) (hnd : xs.Nodup)
     (T : Set (ℕ × List Voc.𝔻))
     (hT : T = {tr | ∃ m < j, tr.1 = S.τ m ∧ tr.2 ∈ RowsAt S m φr xs ∧
@@ -269,22 +248,22 @@ theorem since_eval (S : Str Voc.toSignature) (j : ℕ) (I : Interval) (φl φr :
       T = {tr | ∃ m < j + 1, tr.1 = S.τ m ∧ tr.2 ∈ RowsAt S m φr xs ∧
         ∀ m', m < m' → m' < j + 1 → tr.2 ∈ RowsAt S m' φl xs})
     (Rem : Set (List Voc.𝔻)) (hRem : Rem = RowsAt S j (.neg φl) xs) :
-    (window T (S.τ j) I.bounds.1 I.bounds.2 \ Rem) ∪
-        (if I.bounds.1 = 0 then RowsAt S j φr xs else ∅) =
-      DefRows S j (.since I φl φr) xs := by
+    (window T (S.τ j) (some (I.lo, I.hi)) \ Rem) ∪
+        {r | (∀ nb ∈ (some (I.lo, I.hi) : Option (ℕ × Option ℕ)), nb.1 = 0) ∧ r ∈ RowsAt S j φr xs} =
+      RowsAt S j (.since I φl φr) xs := by
   subst hRem
-  have h0 : 0 ∈ I ↔ I.bounds.1 = 0 := by rw [Interval.bounds_spec]; simp
+  have hfv : (Formula.since I φl φr).fv ⊆ {x | x ∈ xs} := Set.union_subset hfvl hfvr
   ext r
   by_cases hlen : r.length = xs.length
-  · obtain ⟨v, hv, -⟩ := val_of_args xs r hnd hlen.symm
+  · obtain ⟨v, hv⟩ := tot_of_args hnd hlen
     have hrl : ∀ m, r ∈ RowsAt S m φl xs ↔ φl.sat S v m := fun m => rowsAt_iff hfvl hv
     have hrr : ∀ m, r ∈ RowsAt S m φr xs ↔ φr.sat S v m := fun m => rowsAt_iff hfvr hv
     have hrn : r ∈ RowsAt S j (.neg φl) xs ↔ ¬ φl.sat S v j := rowsAt_iff (φ := .neg φl) hfvl hv
-    rw [defRows_iff hfv hv]
-    simp only [Set.mem_union, Set.mem_diff, mem_window, hrn, not_not]
+    rw [rowsAt_iff hfv hv]
+    simp only [Set.mem_union, Set.mem_sdiff, mem_window, hrn, not_not, window_now, Set.mem_setOf_eq]
     simp only [Formula.sat]
     constructor
-    · rintro (⟨⟨τ', hT', hle, hI⟩, hlj⟩ | hcur)
+    · rintro (⟨⟨τ', hT', hle, hI⟩, hlj⟩ | ⟨h0, hcur⟩)
       · rcases hT with rfl | rfl
         · obtain ⟨m, hm, rfl, h1, h2⟩ := hT'
           exact ⟨m, hm.le, hI, (hrr m).1 h1, fun k hk1 hk2 => by
@@ -296,9 +275,7 @@ theorem since_eval (S : Str Voc.toSignature) (j : ℕ) (I : Interval) (φl φr :
             rcases Nat.lt_or_eq_of_le hk2 with hk2 | rfl
             · exact (hrl k).1 (h2 k hk1 (by omega))
             · exact hlj⟩
-      · split_ifs at hcur with hb
-        · exact ⟨j, le_rfl, by simp [h0, hb], (hrr j).1 hcur, fun k h1 h2 => absurd h2 (by omega)⟩
-        · exact absurd hcur (Set.notMem_empty _)
+      · exact ⟨j, le_rfl, by simpa using h0, (hrr j).1 hcur, fun k h1 h2 => absurd h2 (by omega)⟩
     · rintro ⟨m, hm, hI, hr, hl⟩
       rcases Nat.lt_or_eq_of_le hm with hm | rfl
       · left
@@ -307,30 +284,26 @@ theorem since_eval (S : Str Voc.toSignature) (j : ℕ) (I : Interval) (φl φr :
         · exact ⟨m, hm, rfl, (hrr m).2 hr, fun k h1 h2 => (hrl k).2 (hl k h1 h2.le)⟩
         · exact ⟨m, by omega, rfl, (hrr m).2 hr, fun k h1 h2 => (hrl k).2 (hl k h1 (by omega))⟩
       · right
-        have : I.bounds.1 = 0 := h0.1 (by simpa using hI)
-        simp only [this, ↓reduceIte]; exact (hrr m).2 hr
-  · have hno : r ∉ DefRows S j (.since I φl φr) xs := fun h => hlen (defRows_len h)
-    simp only [hno, iff_false, Set.mem_union, Set.mem_diff, not_or, not_and, not_not]
-    refine ⟨fun h => ?_, ?_⟩
-    · exfalso
-      obtain ⟨τ', hT', -⟩ := mem_window.1 h
-      rcases hT with rfl | rfl <;> (obtain ⟨m, -, -, h1, -⟩ := hT'; exact hlen (rowsAt_len h1))
-    · split_ifs
-      · exact fun h => hlen (rowsAt_len h)
-      · simp
+        exact ⟨by simpa using hI, (hrr m).2 hr⟩
+  · have hno : r ∉ RowsAt S j (.since I φl φr) xs := fun h => hlen (rowsAt_len h)
+    simp only [hno, iff_false, Set.mem_union, Set.mem_sdiff, not_or, not_and, not_not, Set.mem_setOf_eq]
+    refine ⟨fun h => ?_, fun _ h => hlen (rowsAt_len h)⟩
+    exfalso
+    obtain ⟨τ', hT', -⟩ := mem_window.1 h
+    rcases hT with rfl | rfl <;> (obtain ⟨m, -, -, h1, -⟩ := hT'; exact hlen (rowsAt_len h1))
 
 /-- **A lagged table for `●_I φ`** computes the semantics of the previous
     operator. -/
-theorem prev_eval (S : Str Voc.toSignature) (j : ℕ) (I : Interval) (φ : Formula Voc)
-    (xs : List Voc.𝕍) (hfvφ : φ.fv ⊆ {x | x ∈ xs}) (hfv : (Formula.prev I φ).fv = {x | x ∈ xs})
+theorem prev_eval (S : Str Voc) (j : ℕ) (I : Interval) (φ : Formula Voc)
+    (xs : List Voc.𝕍) (hfvφ : φ.fv ⊆ {x | x ∈ xs})
     (hmono : ∀ m ≤ j, S.τ m ≤ S.τ j) (hnd : xs.Nodup) (T : Set (ℕ × List Voc.𝔻))
     (hT : T = {tr | ∃ m, m + 1 = j ∧ tr.1 = S.τ m ∧ tr.2 ∈ RowsAt S m φ xs}) :
-    window T (S.τ j) I.bounds.1 I.bounds.2 = DefRows S j (.prev I φ) xs := by
+    window T (S.τ j) (some (I.lo, I.hi)) = RowsAt S j (.prev I φ) xs := by
   subst hT
   ext r
   by_cases hlen : r.length = xs.length
-  · obtain ⟨v, hv, -⟩ := val_of_args xs r hnd hlen.symm
-    rw [defRows_iff hfv hv, mem_window]
+  · obtain ⟨v, hv⟩ := tot_of_args hnd hlen
+    rw [rowsAt_iff (φ := .prev I φ) hfvφ hv, mem_window]
     simp only [Formula.sat, Set.mem_setOf_eq]
     constructor
     · rintro ⟨τ', ⟨m, rfl, rfl, h1⟩, -, hI⟩
@@ -338,92 +311,166 @@ theorem prev_eval (S : Str Voc.toSignature) (j : ℕ) (I : Interval) (φ : Formu
     · rintro ⟨hj, h1, hI⟩
       refine ⟨S.τ (j - 1), ⟨j - 1, by omega, rfl, (rowsAt_iff hfvφ hv).2 h1⟩,
         hmono _ (by omega), hI⟩
-  · have hno : r ∉ DefRows S j (.prev I φ) xs := fun h => hlen (defRows_len h)
+  · have hno : r ∉ RowsAt S j (.prev I φ) xs := fun h => hlen (rowsAt_len h)
     simp only [hno, iff_false, mem_window, not_exists, not_and]
     rintro τ' ⟨m, -, -, h1⟩; exact absurd (rowsAt_len h1) hlen
 
 /-! ## Aggregations -/
 
-theorem toVec_some {α : Type} {n : ℕ} {l : List α} {a : Fin n → α} :
-    toVec n l = some a ↔ l = List.ofFn a := by
-  unfold toVec
+theorem evalList?_some {v : Val Voc} : ∀ {ts : List (Term Voc)} {r : List Voc.𝔻}, Draft.evalList? v ts = some r →
+    (∀ t ∈ ts, t.vars Voc ⊆ v.dom) ∧ ts.map (Term.eval Voc v.tot) = r := by
+  intro ts r h
+  have h := (mapM_eq_some _ _ _).1 h
+  have hd : ∀ t ∈ ts, t.vars Voc ⊆ v.dom := fun t ht => by
+    have : Term.eval? v t ∈ r.map some := h ▸ List.mem_map_of_mem ht
+    obtain ⟨a, -, ha⟩ := List.mem_map.1 this
+    by_contra hn
+    simp only [Term.eval?, if_neg hn] at ha
+    cases ha
+  refine ⟨hd, List.map_injective_iff.2 (Option.some_injective _) ?_⟩
+  rw [← h, List.map_map]
+  exact List.map_congr_left fun t ht => (Term.eval?_tot fun x hx => hd t ht hx).symm
+
+/-- The columns of a row by their names. -/
+theorem lookup_zip : ∀ {ys : List Voc.𝕍} {w : List Voc.𝔻}, ys.Nodup → w.length = ys.length →
+    ys.map (fun y => (ys.zip w).lookup y) = w.map some
+  | [], [], _, _ => rfl
+  | y :: ys, a :: w, hnd, h => by
+    obtain ⟨hy, hnd⟩ := List.nodup_cons.1 hnd
+    simp only [List.map_cons, List.zip_cons_cons, List.lookup_cons, beq_self_eq_true, List.cons.injEq, true_and]
+    rw [← lookup_zip hnd (by simpa using h)]
+    refine List.map_congr_left fun z hz => ?_
+    have : (z == y) = false := by simpa using fun h : z = y => hy (h ▸ hz)
+    simp [this]
+
+/-- The group of `v` in the semantics of the aggregation (total valuations) is the image of the group of `u` in `Eval`
+    (valuations on `fv φ`). -/
+theorem group_image {S : Str Voc} {j : ℕ} {φ : Formula Voc} {gs : List Voc.𝕍} {u : Val Voc} {v : Voc.𝕍 → Voc.𝔻}
+    (hgs : ∀ x ∈ gs, x ∈ φ.fv) (huv : ∀ x ∈ gs, u x = some (v x)) (A : Set (Val Voc))
+    (hA : A = {v' : Val Voc | (v'.dom = φ.fv ∧ φ.sat S v'.tot j) ∧ gs.map v' = gs.map u}) :
+    let g : Val Voc → Voc.𝕍 → Voc.𝔻 := fun v' x => if x ∈ φ.fv then v'.tot x else v x
+    {v' | φ.sat S v' j ∧ (∀ x ∈ gs, v' x = v x) ∧ ∀ x ∉ φ.fv, v' x = v x} = g '' A ∧ Set.InjOn g A := by
+  subst hA
+  intro g
+  have hg : ∀ v', ∀ x ∈ φ.fv, g v' x = v'.tot x := fun v' x hx => if_pos hx
   constructor
-  · intro h
-    split_ifs at h with hl
-    simp only [Option.some.injEq] at h; subst h
-    apply List.ext_getElem (by simp [hl])
-    intro i h1 h2; simp
-  · rintro rfl
-    simp only [List.length_ofFn, ↓reduceDIte, Option.some.injEq]
-    funext i; simp
+  · ext w
+    constructor
+    · rintro ⟨hs, h1, h2⟩
+      have ht : ∀ x ∈ φ.fv, (Val.ofTot w φ.fv).tot x = w x := fun x hx => Val.ofTot_tot hx
+      refine ⟨Val.ofTot w φ.fv, ⟨⟨Val.ofTot_dom w _, (Formula.sat_congr φ S _ w j ht).2 hs⟩, ?_⟩, ?_⟩
+      · refine List.map_congr_left fun x hx => ?_
+        rw [Val.ofTot_of_mem (hgs x hx), h1 x hx, huv x hx]
+      · funext x
+        by_cases hx : x ∈ φ.fv
+        · rw [hg _ x hx, ht x hx]
+        · exact (if_neg hx).trans (h2 x hx).symm
+    · rintro ⟨v', ⟨⟨hd, hs⟩, hgr⟩, rfl⟩
+      refine ⟨(Formula.sat_congr φ S _ v'.tot j (hg v')).2 hs, fun x hx => ?_, fun x hx => if_neg hx⟩
+      rw [hg v' x (hgs x hx)]
+      exact Val.tot_eq ((List.map_inj_left.1 hgr x hx).trans (huv x hx))
+  · rintro v₁ ⟨⟨hd₁, -⟩, -⟩ v₂ ⟨⟨hd₂, -⟩, -⟩ he
+    funext x
+    by_cases hx : x ∈ φ.fv
+    · rw [Val.some_tot (v := v₁) (x := x) (show x ∈ v₁.dom from hd₁ ▸ hx),
+        Val.some_tot (v := v₂) (x := x) (show x ∈ v₂.dom from hd₂ ▸ hx), ← hg v₁ x hx, ← hg v₂ x hx, he]
+    · have h₁ : x ∉ v₁.dom := hd₁ ▸ hx
+      have h₂ : x ∉ v₂.dom := hd₂ ▸ hx
+      simp only [Val.dom, Set.mem_setOf_eq, Option.not_isSome_iff_eq_none] at h₁ h₂
+      rw [h₁, h₂]
 
-theorem proj_some {v : Val Voc} {xs : List Voc.𝕍} {r : List Voc.𝔻} :
-    v.proj xs = some r ↔ xs.map v = r.map some := mapM_eq_some v xs r
-
-theorem mapM_id_map {xs : List Voc.𝕍} {v : Val Voc} {r : List Voc.𝔻} :
-    (xs.map v).mapM id = some r ↔ xs.map v = r.map some := by
-  rw [mapM_eq_some]; simp
+/-- The multisets that the aggregation gets are the same. -/
+theorem group_rows {φ : Formula Voc} {ss : List (Term Voc)} {v : Voc.𝕍 → Voc.𝔻} {A : Set (Val Voc)}
+    {B : Set (Voc.𝕍 → Voc.𝔻)} (hss : ∀ t ∈ ss, t.vars Voc ⊆ φ.fv)
+    (hB : B = (fun (v' : Val Voc) x => if x ∈ φ.fv then v'.tot x else v x) '' A)
+    (hinj : Set.InjOn (fun (v' : Val Voc) x => if x ∈ φ.fv then v'.tot x else v x) A)
+    (hA : A.Finite) (hBf : B.Finite) :
+    hBf.toFinset.val.map (fun v' => ss.map (Term.eval Voc v')) =
+      hA.toFinset.val.map fun v' => ss.map (Term.eval Voc v'.tot) := by
+  subst hB
+  have he : hBf.toFinset = hA.toFinset.image (fun (v' : Val Voc) x => if x ∈ φ.fv then v'.tot x else v x) := by
+    ext; simp
+  rw [he, Finset.image_val_of_injOn (by simpa using hinj), Multiset.map_map]
+  refine Multiset.map_congr rfl fun v' _ => ?_
+  exact Term.map_eval_congr _ _ ss fun x ⟨t, ht, hx⟩ => if_pos (hss t ht hx)
 
 /-- **An aggregation let** computes the semantics of the aggregation. -/
-theorem agg_eval (S : Str Voc.toSignature) (j : ℕ) (R : Interpretation Voc) (T : Tables Voc)
+theorem agg_eval (S : Str Voc) (j : ℕ) (R : Interpretation Voc) (T : Tables Voc)
     (τ : ℕ) (φ : Formula Voc) (ys gs xs : List Voc.𝕍) (ω : Voc.Ω) (ss : List (Term Voc))
-    (c : Clause Voc) (ℓ : Option Label) (p : Voc.ℰ) (cols : List (Col Voc))
-    (hc : c.sem R = {v | v.dom = φ.fv ∧ φ.sat S v j}) (hxs : xs = gs ++ ys)
-    (hnd : (gs ++ ys).Nodup) (hys : ys.length = (Voc.ι' ω).2) :
-    Eval (.agg ℓ p cols ω ss gs c) R T τ = DefRows S j (.agg ys ω ss gs φ) xs := by
+    (c : Clause Voc.toNames) (ℓ : Option Label) (p : Voc.ℰ) (cols : List (Col Voc.toNames))
+    (hc : c.sem R ∅ = {v | v.dom = φ.fv ∧ φ.sat S v.tot j}) (hcols : cols.map Col.var = xs) (hxs : xs = gs ++ ys)
+    (hnd : (gs ++ ys).Nodup) (hlen : ∀ M, ∀ w ∈ Voc.ωhat ω ys.length M, w.length = ys.length) :
+    Eval (.agg ℓ p cols ω ss gs ys c) R T τ = RowsAt S j (.agg ys ω ss gs φ) xs := by
   subst hxs
-  have hfvagg : (Formula.agg ys ω ss gs φ).fv = {x | x ∈ gs ++ ys} := by
-    simp only [Formula.fv]; ext x; simp
-  have hdom : ∀ v : Val Voc, (∀ x, (v x).isSome ↔ x ∈ φ.fv) ↔ v.dom = φ.fv := by
-    intro v; constructor
-    · intro h; ext x; exact h x
-    · intro h x; rw [← h]; rfl
-  ext r
-  simp only [Eval, hc, Set.mem_setOf_eq]
+  obtain ⟨-, hndy, hdis⟩ := List.nodup_append.1 hnd
+  have hng : ∀ y ∈ ys, y ∉ gs := fun y hy hg => hdis y hg y hy rfl
+  ext row
+  simp only [Eval, hc, hcols, Set.mem_setOf_eq, RowsAt]
   constructor
-  · rintro ⟨vb, ⟨hvbd, hvbs⟩, gv, hgv, hfin, M, hM, w, hw, rfl⟩
-    have hlen : (gs ++ ys).length = (gv ++ List.ofFn w).length := by
-      have := len_of_map (proj_some.1 hgv); simp [this, hys]
-    obtain ⟨v', hv', -⟩ := val_of_args (gs ++ ys) (gv ++ List.ofFn w) hnd hlen
-    rw [List.map_append, List.map_append] at hv'
-    have hgs : gs.map v' = gv.map some := by
-      have := congrArg (List.take gs.length) hv'
-      rwa [List.take_left' (by simp), List.take_left' (by simp [len_of_map (proj_some.1 hgv)])] at this
-    have hysv : ys.map v' = (List.ofFn w).map some := by
-      have := congrArg (List.drop gs.length) hv'
-      rwa [List.drop_left' (by simp), List.drop_left' (by simp [len_of_map (proj_some.1 hgv)])] at this
-    have hgrp : {v'' : Val Voc | (∀ x, (v'' x).isSome ↔ x ∈ φ.fv) ∧ gs.map v'' = gs.map v' ∧
-        φ.sat S v'' j} = {v | (v.dom = φ.fv ∧ φ.sat S v j) ∧ gs.map v = gs.map vb} := by
-      ext v''; simp only [Set.mem_setOf_eq, hdom, hgs, ← proj_some.1 hgv]; tauto
-    refine ⟨v', by rw [hfvagg]; exact covers_of_map (by rw [List.map_append, List.map_append]; exact hv'),
-      by rw [List.map_append, List.map_append]; exact hv', ?_⟩
-    simp only [Formula.sat]
-    rw [hgrp]
-    refine ⟨⟨vb, ⟨hvbd, hvbs⟩, rfl⟩, hfin, M, hM, w, ?_, hw⟩
-    rw [Option.bind_eq_some_iff]
-    exact ⟨List.ofFn w, mapM_id_map.2 hysv, toVec_some.2 rfl⟩
-  · rintro ⟨v', hc', hv', hs⟩
+  · rintro ⟨u, ⟨hud, hus⟩, fin, M, hM, w, hw, hrow⟩
+    rw [mapM_eq_some] at hrow
+    set f : Voc.𝕍 → Option Voc.𝔻 := fun x => if x ∈ gs then u x else (ys.zip w).lookup x with hf
+    set v : Voc.𝕍 → Voc.𝔻 := fun x => (f x).getD (Classical.arbitrary _) with hv
+    have hfv : ∀ x ∈ gs ++ ys, f x = some (v x) := fun x hx => by
+      have : f x ∈ row.map some := hrow ▸ List.mem_map_of_mem hx
+      obtain ⟨a, -, ha⟩ := List.mem_map.1 this
+      simp only [hv, ← ha, Option.getD_some]
+    have huv : ∀ x ∈ gs, u x = some (v x) := fun x hx => by
+      rw [← hfv x (List.mem_append_left _ hx)]; exact (if_pos hx).symm
+    have hgs : ∀ x ∈ gs, x ∈ φ.fv := fun x hx => by
+      rw [← hud]; show (u x).isSome; rw [huv x hx]; rfl
+    have hysv : ys.map v = w := by
+      refine List.map_injective_iff.2 (Option.some_injective _) ?_
+      rw [← lookup_zip hndy (hlen M w hw), List.map_map]
+      refine List.map_congr_left fun y hy => ?_
+      exact (hfv y (List.mem_append_right _ hy)).symm.trans (if_neg (hng y hy))
+    have hu : u ∈ fin.toFinset.val := by
+      rw [Finset.mem_val, Set.Finite.mem_toFinset]; exact ⟨⟨hud, hus⟩, rfl⟩
+    have hss : ∀ t ∈ ss, t.vars Voc ⊆ φ.fv := by
+      have : Draft.evalList? u ss ∈ M.map some := hM ▸ Multiset.mem_map_of_mem (fun v => Draft.evalList? v ss) hu
+      obtain ⟨r, -, hr⟩ := Multiset.mem_map.1 this
+      rw [← hud]; exact (evalList?_some hr.symm).1
+    obtain ⟨himg, hinj⟩ := group_image (S := S) (j := j) hgs huv _ rfl
+    have hMe : M = fin.toFinset.val.map fun v' => ss.map (Term.eval Voc v'.tot) := by
+      refine Multiset.map_injective (Option.some_injective _) ?_
+      rw [hM, Multiset.map_map]
+      refine Multiset.map_congr rfl fun v' hv' => ?_
+      rw [Finset.mem_val, Set.Finite.mem_toFinset] at hv'
+      exact Draft.evalList?_tot fun x ⟨t, ht, hx⟩ => show x ∈ v'.dom from hv'.1.1 ▸ hss t ht hx
+    refine ⟨v, ?_, ?_⟩
+    · refine List.map_injective_iff.2 (Option.some_injective _) ?_
+      rw [← hrow, List.map_map]
+      exact List.map_congr_left fun x hx => (hfv x hx).symm
+    · simp only [Formula.sat]
+      have hBf : {v' | φ.sat S v' j ∧ (∀ x ∈ gs, v' x = v x) ∧ ∀ x ∉ φ.fv, v' x = v x}.Finite :=
+        himg ▸ fin.image _
+      refine ⟨hgs, hss, himg ▸ ⟨_, u, ⟨⟨hud, hus⟩, rfl⟩, rfl⟩, hBf, ?_⟩
+      rw [group_rows hss himg hinj fin hBf, ← hMe, hysv]
+      exact hw
+  · rintro ⟨v, hv, hs⟩
     simp only [Formula.sat] at hs
-    obtain ⟨⟨vb, hvb1, hvb2, hvb3⟩, hfin, M, hM, y, hy, hyM⟩ := hs
-    rw [Option.bind_eq_some_iff] at hy
-    obtain ⟨l, hl, hly⟩ := hy
-    rw [toVec_some] at hly; subst hly
-    rw [mapM_id_map] at hl
-    rw [List.map_append] at hv'
-    have hcov : v'.Covers {x | x ∈ gs} := fun x hx => hc' x (by rw [hfvagg]; exact List.mem_append_left _ hx)
-    obtain ⟨gv, hgv⟩ := mapM_isSome v' gs fun x hx => hcov x hx
-    have hgvm := (mapM_eq_some _ _ _).1 hgv
-    have hrsplit : r = gv ++ List.ofFn y := by
-      have h1 : (gs.map v' ++ ys.map v') = (gv ++ List.ofFn y).map some := by
-        rw [List.map_append, hgvm, hl]
-      have h2 := hv'.symm.trans h1
-      exact List.map_injective_iff.2 (Option.some_injective _) h2
-    have hgrp : {v'' : Val Voc | (∀ x, (v'' x).isSome ↔ x ∈ φ.fv) ∧ gs.map v'' = gs.map v' ∧
-        φ.sat S v'' j} = {v | (v.dom = φ.fv ∧ φ.sat S v j) ∧ gs.map v = gs.map vb} := by
-      ext v''; simp only [Set.mem_setOf_eq, hdom, hvb2]; tauto
-    refine ⟨vb, ⟨(hdom vb).1 hvb1, hvb3⟩, gv, ?_, hgrp ▸ hfin, M, ?_, y, hyM, hrsplit⟩
-    · rw [proj_some, hvb2, hgvm]
-    · rw [hM]; congr 2
-      exact (Set.Finite.toFinset_inj).2 hgrp
+    obtain ⟨hgs, hss, ⟨u₀, hu₀, hu₁, hu₂⟩, hBf, hmem⟩ := hs
+    set u := Val.ofTot u₀ φ.fv with hu
+    have hud : u.dom = φ.fv := Val.ofTot_dom _ _
+    have hus : φ.sat S u.tot j := (Formula.sat_congr φ S _ u₀ j fun x hx => Val.ofTot_tot hx).2 hu₀
+    have huv : ∀ x ∈ gs, u x = some (v x) := fun x hx => by
+      rw [hu, Val.ofTot_of_mem (hgs x hx), hu₁ x hx]
+    obtain ⟨himg, hinj⟩ := group_image (S := S) (j := j) hgs huv _ rfl
+    have fin : {v' : Val Voc | (v'.dom = φ.fv ∧ φ.sat S v'.tot j) ∧ gs.map v' = gs.map u}.Finite :=
+      Set.Finite.of_finite_image (himg ▸ hBf) hinj
+    refine ⟨u, ⟨hud, hus⟩, fin, _, ?_, ys.map v, group_rows hss himg hinj fin hBf ▸ hmem, ?_⟩
+    · rw [Multiset.map_map]
+      refine Multiset.map_congr rfl fun v' hv' => ?_
+      rw [Finset.mem_val, Set.Finite.mem_toFinset] at hv'
+      exact (Draft.evalList?_tot fun x ⟨t, ht, hx⟩ => show x ∈ v'.dom from hv'.1.1 ▸ hss t ht hx).symm
+    · rw [mapM_eq_some, ← hv, List.map_map]
+      refine List.map_congr_left fun x hx => ?_
+      by_cases hg : x ∈ gs
+      · rw [if_pos hg]; exact huv x hg
+      · rw [if_neg hg]
+        have hy : x ∈ ys := (List.mem_append.1 hx).resolve_left hg
+        have h := lookup_zip hndy (w := ys.map v) (by simp)
+        rw [List.map_map] at h
+        exact List.map_inj_left.1 h x hy
 
 end Paper

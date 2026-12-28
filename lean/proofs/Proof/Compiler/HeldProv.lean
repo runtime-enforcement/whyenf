@@ -10,7 +10,10 @@ import Proof.Compiler.KeptLet
 import Proof.Compiler.WindowLoad
 
 namespace EnfflashVerified
-open Paper Efc LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace
 
 variable {V : Type} [Vals V]
 
@@ -46,7 +49,7 @@ variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.
 include hok hA hp hk
 
 /-- **The held table of an excuse**, as `hexd_of` asks it. -/
-theorem held_prov {M : EFNames V} {σA σP : Str S.voc.toSignature}
+theorem held_prov {M : EFNames V} {σA σP : Draft.Str S.voc}
     {sg : Efc.Sig} {tnf : Enf.TNFormula} {items : List EF.Item} {pc : List (List EF.RuleDef)}
     {known : List String} (hst : EF.compileStages sg tnf = .ok (items, pc, known))
     (hhok : EF.heldNamesOk tnf = true)
@@ -75,7 +78,7 @@ theorem held_prov {M : EFNames V} {σA σP : Str S.voc.toSignature}
         (∀ i, SameAt M σA σP i (EF.clauseNames d'.add)) ∧
         (∃ cols, ColsIs sf (d'.columns.map (·.1)) cols ∧ List.Forall₂ (fun k y => u32 k = some y) cols xs.val) ∧
         d0.columns = ld.args.map (fun a => (EF.san a.1.1, a.2.getD a.1.2)) ∧
-        ∃ wn : ℕ, (winOf ws (M.rel (EF.san hh.name))).2 = (wn : ℕ∞) ∧ (wn : ℤ) = c := by
+        ∃ wn : ℕ, winOf ws (M.rel (EF.san hh.name)) = some (0, some wn) ∧ (wn : ℤ) = c := by
   intro ld hld hn c tr hc hsw
   obtain ⟨hndh, hspec⟩ := heldNamesOk_spec hhok hmr
   obtain ⟨-, hmem, hmark⟩ := hspec cl hcl e he hh hhe

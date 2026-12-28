@@ -7,7 +7,7 @@ The parts `E = EVENTUALLY[0,b] e` of `T` are only read. At the time-point `i`, e
 `Sharp` is the replacement: `lo = true` gives a lower bound (it implies the formula), `lo = false` an upper one.
 `Efc.Pol.go` follows these rules (`go_sharp`, in `SharpenGo`). -/
 namespace EnfflashVerified.Sharpen
-open MFOTL
+open Draft.Formula
 open Efc.Pol (Pos Part names)
 
 /-- `A` implies `B`, as far as it matters at the position. -/
@@ -39,9 +39,9 @@ structure Scope where
 def Scope.add (Γ : Scope) (r : String) (vs : List Version) : Scope where
   plain := Γ.plain
   lets q c lo q' := if q = r then ∃ w ∈ vs, w.pos = c ∧ w.lo = lo ∧ w.nm = q' else Γ.lets q c lo q'
-  free := {q | q ∈ Γ.free ∧ str q ≠ str r ∧ ∀ w ∈ vs, str q ≠ str w.nm}
+  free := {q | q ∈ Γ.free ∧ q ≠ r ∧ ∀ w ∈ vs, q ≠ w.nm}
 
-def Scope.keep (Γ : Scope) (r : String) : Scope := ⟨insert r Γ.plain, Γ.lets, {q | q ∈ Γ.free ∧ str q ≠ str r}⟩
+def Scope.keep (Γ : Scope) (r : String) : Scope := ⟨insert r Γ.plain, Γ.lets, {q | q ∈ Γ.free ∧ q ≠ r}⟩
 
 /-- `LET` of every version, in front of `ψ`. -/
 def lets (h : String) (xs : List String) (vs : List Version) (ψ : MFOTL) : MFOTL :=
@@ -49,7 +49,7 @@ def lets (h : String) (xs : List String) (vs : List Version) (ψ : MFOTL) : MFOT
 
 /-- The parameters say everything: true if the free variables of `φ` are among `xs`. -/
 def Local (M : Meaning) (xs : List String) (φ : MFOTL) : Prop :=
-  ∀ σ v v' j, xs.map v = xs.map v' → φ.sat M σ v j → φ.sat M σ v' j
+  ∀ σ v v' j, xs.map v = xs.map v' → φ.On M σ v j → φ.On M σ v' j
 
 inductive Sharp (M : Meaning) (T : List Part) : Scope → Pos → Bool → MFOTL → MFOTL → Prop
   | same {Γ c lo φ} (h : Uses (Γ.plain ∪ Γ.free) φ) : Sharp M T Γ c lo φ φ
@@ -71,10 +71,10 @@ inductive Sharp (M : Meaning) (T : List Part) : Scope → Pos → Bool → MFOTL
   | onceEv {Γ a a' l d φ φ'} (ha : d < a) : Sharp M T Γ .any false φ φ' →
       Sharp M T Γ .any false (once ⟨a, a'⟩ (eventually ⟨l, some d⟩ φ)) (once ⟨a - d, a'.map (· - l)⟩ φ')
   | prevNext {Γ c lo I J K φ φ'} (hK : ∀ n, n ∈ K ↔ n ∈ I ∧ n ∈ J) (hc : c = .now ∨ c = .any) : Sharp M T Γ c lo φ φ' →
-      Sharp M T Γ c lo (prev I (next J φ)) (and φ' (prev K top))
+      Sharp M T Γ c lo (prev I (next J φ)) (and φ' (Draft.Formula.prev K top))
   /-- Notes, and `NOT NOT` -/
-  | means {Γ c lo φ φ' χ χ'} : Sharp M T Γ c lo χ χ' → (∀ σ v j, χ.sat M σ v j ↔ φ.sat M σ v j) →
-      (∀ σ v j, χ'.sat M σ v j ↔ φ'.sat M σ v j) → Sharp M T Γ c lo φ φ'
+  | means {Γ c lo φ φ' χ χ'} : Sharp M T Γ c lo χ χ' → (∀ σ v j, χ.On M σ v j ↔ φ.On M σ v j) →
+      (∀ σ v j, χ'.On M σ v j ↔ φ'.On M σ v j) → Sharp M T Γ c lo φ φ'
   -- the operators
   | pred {Γ c lo r r' ts} (h : Γ.lets r c lo r') : Sharp M T Γ c lo (pred r ts) (pred r' ts)
   | neg {Γ c lo φ φ'} : Sharp M T Γ c.neg (!lo) φ φ' → Sharp M T Γ c lo (neg φ) (neg φ')
@@ -98,7 +98,7 @@ inductive Sharp (M : Meaning) (T : List Part) : Scope → Pos → Bool → MFOTL
       Sharp M T (Γ.keep r) c lo ψ ψ' → Sharp M T Γ c lo (letin r xs φ ψ) (letin r xs φ ψ')
   /-- A let gets a version for each position and bound. -/
   | letin {Γ c lo h r xs φ ψ ψ'} (vs : List Version) (hr : r ∈ Γ.free)
-      (hv : ∀ w ∈ vs, w.nm ∈ Γ.free ∧ ∀ q ∈ names w.body, ∀ w' ∈ vs, str q ≠ str w'.nm) (hd : vs.Pairwise (fun w w' => str w.nm ≠ str w'.nm))
+      (hv : ∀ w ∈ vs, w.nm ∈ Γ.free ∧ ∀ q ∈ names w.body, ∀ w' ∈ vs, q ≠ w'.nm) (hd : vs.Pairwise (fun w w' => w.nm ≠ w'.nm))
       (hl : ∀ w ∈ vs, w.pos = .late false → Local M xs φ ∧ Local M xs w.body)
       (hb : ∀ w ∈ vs, Sharp M T Γ w.pos w.lo φ w.body) :
       Sharp M T (Γ.add r vs) c lo ψ ψ' → Sharp M T Γ c lo (letin r xs φ ψ) (lets h xs vs ψ')
@@ -161,6 +161,8 @@ theorem Bound.ex {α} {c lo} {A A' : α → ℕ → Prop} (hc : c ≠ .late fals
 def Since (τ : ℕ → ℕ) (I : Interval) (A B : ℕ → Prop) (i : ℕ) : Prop :=
   ∃ j ≤ i, τ i - τ j ∈ I ∧ B j ∧ ∀ k, j < k → k ≤ i → A k
 
+theorem Since.cast {τ τ' : ℕ → ℕ} (e : τ = τ') {I A B} (h : Since τ I A B i) : Since τ' I A B i := e ▸ h
+
 theorem mem_upTo {n m b} (h : n ∈ upTo b) (hm : m ≤ n) : m ∈ upTo b :=
   ⟨Nat.zero_le _, fun x hx => hm.trans (h.2 x hx)⟩
 
@@ -188,15 +190,15 @@ theorem once_late {τ : ℕ → ℕ} (hτ : Monotone τ) {a} {B B' : ℕ → Pro
   · exact ⟨m, hm, h2, m, le_rfl, mem_upTo ht (by simp), h3, fun _ _ _ => trivial⟩
 
 /-- The two traces that the formulas are read on. -/
-structure Env (i : ℕ) (Γ : Scope) (σ σ' : Trace) : Prop where
+structure Env (i : ℕ) (Γ : Scope) (σ σ' : Read) : Prop where
   time : σ.τ = σ'.τ
-  plain : ∀ r ∈ Γ.plain, ∀ a j, (str r, a) ∈ σ.D j ↔ (str r, a) ∈ σ'.D j
-  lets : ∀ r c lo r', Γ.lets r c lo r' → ∀ a, Bound i c lo (fun j => (str r, a) ∈ σ.D j) (fun j => (str r', a) ∈ σ'.D j)
-  free : ∀ r ∈ Γ.free, ∀ a j, (str r, a) ∉ σ.D j ∧ (str r, a) ∉ σ'.D j
-  apart : ∀ r ∈ Γ.free, (∀ q ∈ Γ.plain, str q ≠ str r) ∧ ∀ q c lo q', Γ.lets q c lo q' → str q ≠ str r ∧ str q' ≠ str r
+  plain : ∀ r ∈ Γ.plain, ∀ a j, (r, a) ∈ σ.D j ↔ (r, a) ∈ σ'.D j
+  lets : ∀ r c lo r', Γ.lets r c lo r' → ∀ a, Bound i c lo (fun j => (r, a) ∈ σ.D j) (fun j => (r', a) ∈ σ'.D j)
+  free : ∀ r ∈ Γ.free, ∀ a j, (r, a) ∉ σ.D j ∧ (r, a) ∉ σ'.D j
+  apart : ∀ r ∈ Γ.free, (∀ q ∈ Γ.plain, q ≠ r) ∧ ∀ q c lo q', Γ.lets q c lo q' → q ≠ r ∧ q' ≠ r
 
 /-- The trace with all the versions. -/
-def exts (M : Meaning) (σ₀ : Trace) (xs : List String) : List Version → Trace → Trace
+def exts (M : Meaning) (σ₀ : Read) (xs : List String) : List Version → Read → Read
   | [], σ => σ
   | w :: vs, σ => exts M σ₀ xs vs (ext M σ w.nm xs w.body σ₀)
 
@@ -204,21 +206,21 @@ theorem exts_time {σ₀ xs} : ∀ {vs σ}, (exts M σ₀ xs vs σ).τ = σ.τ
   | [], _ => rfl
   | w :: vs, σ => exts_time (vs := vs) (σ := ext M σ w.nm xs w.body σ₀)
 
-theorem mem_exts {σ₀ xs q a j} : ∀ {vs σ}, (str q, a) ∈ (exts M σ₀ xs vs σ).D j ↔
-    (str q, a) ∈ σ.D j ∨ ∃ w ∈ vs, str q = str w.nm ∧ ∃ v', a.val = xs.map v' ∧ w.body.sat M σ₀ v' j
+theorem mem_exts {σ₀ xs q a j} : ∀ {vs σ}, (q, a) ∈ (exts M σ₀ xs vs σ).D j ↔
+    (q, a) ∈ σ.D j ∨ ∃ w ∈ vs, q = w.nm ∧ ∃ v', a = xs.map v' ∧ w.body.On M σ₀ v' j
   | [], σ => by simp [exts]
   | w :: vs, σ => by rw [exts, mem_exts, mem_ext]; simp [or_assoc]
 
-theorem sat_lets {h σ₀ xs ψ v} : ∀ {vs : List Version} {σ : Trace}, σ.τ = σ₀.τ →
-    (∀ w ∈ vs, ∀ r ∈ names w.body, ∀ a j, (str r, a) ∈ σ.D j ↔ (str r, a) ∈ σ₀.D j) →
-    (∀ w ∈ vs, ∀ q ∈ names w.body, ∀ w' ∈ vs, str q ≠ str w'.nm) →
-    ∀ j, (lets h xs vs ψ).sat M σ v j ↔ ψ.sat M (exts M σ₀ xs vs σ) v j
+theorem sat_lets {h σ₀ xs ψ v} : ∀ {vs : List Version} {σ : Read}, σ.τ = σ₀.τ →
+    (∀ w ∈ vs, ∀ r ∈ names w.body, ∀ a j, (r, a) ∈ σ.D j ↔ (r, a) ∈ σ₀.D j) →
+    (∀ w ∈ vs, ∀ q ∈ names w.body, ∀ w' ∈ vs, q ≠ w'.nm) →
+    ∀ j, (lets h xs vs ψ).On M σ v j ↔ ψ.On M (exts M σ₀ xs vs σ) v j
   | [], _, _, _, _, _ => Iff.rfl
   | w :: vs, σ, ht, hP, hv, j => by
       have : ext M σ w.nm xs w.body σ = ext M σ w.nm xs w.body σ₀ := by
         unfold ext; congr; funext j
         simp only [uses_sat (P := {q | q ∈ names w.body}) (φ := w.body) (fun _ h => h) ht (hP w (by simp))]
-      show (lets h xs vs ψ).sat M (ext M σ w.nm xs w.body σ) v j ↔ _
+      show (lets h xs vs ψ).On M (ext M σ w.nm xs w.body σ) v j ↔ _
       rw [this]
       exact sat_lets (vs := vs) (σ := ext M σ w.nm xs w.body σ₀) ht
         (fun w' h r hr a j => by rw [mem_ext, ← hP w' (by simp [h]) r hr]; simp [hv w' (by simp [h]) r hr w (by simp)])
@@ -230,20 +232,20 @@ theorem Bound.congr {c lo} {A A' B B' : ℕ → Prop} (h : Bound i c lo A A') (h
   obtain rfl : A' = B' := funext fun j => propext (hB j)
   exact h
 
-theorem Env.same {Γ : Scope} {σ σ' : Trace} (H : Env i Γ σ σ') : ∀ r ∈ Γ.plain ∪ Γ.free, ∀ a j,
-    (str r, a) ∈ σ.D j ↔ (str r, a) ∈ σ'.D j :=
+theorem Env.same {Γ : Scope} {σ σ' : Read} (H : Env i Γ σ σ') : ∀ r ∈ Γ.plain ∪ Γ.free, ∀ a j,
+    (r, a) ∈ σ.D j ↔ (r, a) ∈ σ'.D j :=
   fun r hr a j => hr.elim (fun hr => H.plain r hr a j) fun hr => iff_of_false (H.free r hr a j).1 (H.free r hr a j).2
 
 /-- The traces after a let and its versions. -/
-theorem Env.add {Γ : Scope} {σ σ' : Trace} (H : Env i Γ σ σ') {r xs φ} {vs : List Version} (hr : r ∈ Γ.free)
-    (hl : ∀ w ∈ vs, w.pos = .late false → Local M xs φ ∧ Local M xs w.body) (hv : ∀ w ∈ vs, w.nm ∈ Γ.free) (hd : vs.Pairwise fun w w' => str w.nm ≠ str w'.nm)
-    (hb : ∀ w ∈ vs, ∀ v, Bound i w.pos w.lo (fun j => φ.sat M σ v j) (fun j => w.body.sat M σ' v j)) :
+theorem Env.add {Γ : Scope} {σ σ' : Read} (H : Env i Γ σ σ') {r xs φ} {vs : List Version} (hr : r ∈ Γ.free)
+    (hl : ∀ w ∈ vs, w.pos = .late false → Local M xs φ ∧ Local M xs w.body) (hv : ∀ w ∈ vs, w.nm ∈ Γ.free) (hd : vs.Pairwise fun w w' => w.nm ≠ w'.nm)
+    (hb : ∀ w ∈ vs, ∀ v, Bound i w.pos w.lo (fun j => φ.On M σ v j) (fun j => w.body.On M σ' v j)) :
     Env i (Γ.add r vs) (ext M σ r xs φ σ) (exts M σ' xs vs σ') where
   time := H.time.trans exts_time.symm
   plain q hq a j := by
     rw [mem_ext, mem_exts, H.plain q hq]
-    have h1 : str q ≠ str r := (H.apart r hr).1 q hq
-    have h2 : ∀ w ∈ vs, str q ≠ str w.nm := fun w hw => (H.apart _ (hv w hw)).1 q hq
+    have h1 : q ≠ r := (H.apart r hr).1 q hq
+    have h2 : ∀ w ∈ vs, q ≠ w.nm := fun w hw => (H.apart _ (hv w hw)).1 q hq
     constructor
     · rintro (h | ⟨h, _⟩)
       exacts [.inl h, absurd h h1]
@@ -254,17 +256,17 @@ theorem Env.add {Γ : Scope} {σ σ' : Trace} (H : Env i Γ σ σ') {r xs φ} {v
     · subst hq
       simp only [Scope.add, if_true] at h
       obtain ⟨w, hw, rfl, rfl, rfl⟩ := h
-      have key : Bound i w.pos w.lo (fun j => ∃ v', a.val = xs.map v' ∧ φ.sat M σ v' j)
-          (fun j => ∃ v', a.val = xs.map v' ∧ w.body.sat M σ' v' j) := by
+      have key : Bound i w.pos w.lo (fun j => ∃ v', a = xs.map v' ∧ φ.On M σ v' j)
+          (fun j => ∃ v', a = xs.map v' ∧ w.body.On M σ' v' j) := by
         by_cases hp : w.pos = .late false
         · obtain ⟨l1, l2⟩ := hl w hw hp
-          by_cases hx : ∃ v', a.val = xs.map v'
+          by_cases hx : ∃ v', a = xs.map v'
           · obtain ⟨u, hu⟩ := hx
             exact (hb w hw u).congr (fun j => ⟨fun h => ⟨u, hu, h⟩, fun ⟨v', h1, h2⟩ => l1 _ _ _ _ (h1.symm.trans hu) h2⟩)
               fun j => ⟨fun h => ⟨u, hu, h⟩, fun ⟨v', h1, h2⟩ => l2 _ _ _ _ (h1.symm.trans hu) h2⟩
           · exact Bound.of_iff fun j => ⟨fun ⟨v', h, _⟩ => absurd ⟨v', h⟩ hx, fun ⟨v', h, _⟩ => absurd ⟨v', h⟩ hx⟩
         · refine Bound.ex hp fun v' => ?_
-          by_cases hx : a.val = xs.map v'
+          by_cases hx : a = xs.map v'
           · simpa only [hx, true_and] using hb w hw v'
           · exact Bound.of_iff fun j => by simp [hx]
       refine key.congr (fun j => ?_) (fun j => ?_)
@@ -274,12 +276,12 @@ theorem Env.add {Γ : Scope} {σ σ' : Trace} (H : Env i Γ σ σ') {r xs φ} {v
         rintro ⟨w', hw', he, h⟩
         obtain rfl : w = w' := by
           by_contra hne
-          have hs : Std.Symm fun w w' : Version => str w.nm ≠ str w'.nm := ⟨fun _ _ h => h.symm⟩
+          have hs : Std.Symm fun w w' : Version => w.nm ≠ w'.nm := ⟨fun _ _ h => h.symm⟩
           exact hd.forall hw hw' hne he
         exact h
     · simp only [Scope.add, if_neg hq] at h
       have h1 := ((H.apart r hr).2 q c lo q' h).1
-      have h2 : ∀ w ∈ vs, str q' ≠ str w.nm := fun w hw => ((H.apart _ (hv w hw)).2 q c lo q' h).2
+      have h2 : ∀ w ∈ vs, q' ≠ w.nm := fun w hw => ((H.apart _ (hv w hw)).2 q c lo q' h).2
       refine (H.lets q c lo q' h a).congr (fun j => ?_) (fun j => ?_)
       · rw [mem_ext]; simp [h1]
       · rw [mem_exts]; exact ⟨.inl, fun h => h.elim id fun ⟨w, hw, he, _⟩ => absurd he (h2 w hw)⟩
@@ -299,7 +301,7 @@ theorem Env.add {Γ : Scope} {σ σ' : Trace} (H : Env i Γ σ σ') {r xs φ} {v
     · simp only [Scope.add, if_neg hp] at h
       exact (H.apart q h0).2 p c lo p' h
 
-theorem Env.keep {Γ : Scope} {σ σ' : Trace} (H : Env i Γ σ σ') {r xs φ} (hr : r ∈ Γ.free) (hu : Uses (Γ.plain ∪ Γ.free) φ) :
+theorem Env.keep {Γ : Scope} {σ σ' : Read} (H : Env i Γ σ σ') {r xs φ} (hr : r ∈ Γ.free) (hu : Uses (Γ.plain ∪ Γ.free) φ) :
     Env i (Γ.keep r) (ext M σ r xs φ σ) (ext M σ' r xs φ σ') where
   time := H.time
   plain q hq a j := by
@@ -326,19 +328,19 @@ theorem Uses.ev {P : Set String} {e b} (h : Uses P e) : Uses P (eventually (upTo
 variable {b : Option ℕ} {e : MFOTL} {T : List Part}
 
 /-- If `E` holds at `j`, it holds at `i`, or `e` held in between. -/
-theorem later {σ : Trace} {v j} (hj : j ≤ i) (h : (eventually (upTo b) e).sat M σ v j) :
-    (eventually (upTo b) e).sat M σ v i ∨ ∃ k, j ≤ k ∧ k ≤ i ∧ e.sat M σ v k := by
+theorem later {σ : Read} {v j} (hj : j ≤ i) (h : (eventually (upTo b) e).On M σ v j) :
+    (eventually (upTo b) e).On M σ v i ∨ ∃ k, j ≤ k ∧ k ≤ i ∧ e.On M σ v k := by
   obtain ⟨m, h1, h2, h3, -⟩ := h
   rcases le_total m i with hm | hm
   · exact .inr ⟨m, h1, hm, h3⟩
   · exact .inl ⟨m, hm, mem_upTo h2 (Nat.sub_le_sub_left (σ.mono hj) _), h3, fun _ _ _ => trivial⟩
 
-theorem now_sat {σ : Trace} {v j} (h : e.sat M σ v j) : (eventually (upTo b) e).sat M σ v j :=
+theorem now_sat {σ : Read} {v j} (h : e.On M σ v j) : (eventually (upTo b) e).On M σ v j :=
   ⟨j, le_rfl, by simpa using mem_upTo (n := 0) (b := b) ⟨le_rfl, by simp⟩ le_rfl, h, fun _ h1 h2 => absurd h1 (not_le.2 h2)⟩
 
 /-- **The replacement is a bound.** -/
-theorem Sharp.bound {Γ c lo φ φ'} (h : Sharp M T Γ c lo φ φ') : ∀ {σ σ' : Trace}, Env i Γ σ σ' →
-    (∀ x ∈ T, Uses Γ.plain x.e) → (∀ x ∈ T, ∀ v, x.t = true ↔ (eventually (upTo x.b) x.e).sat M σ v i) → ∀ v, Bound i c lo (φ.sat M σ v) (φ'.sat M σ' v) := by
+theorem Sharp.bound {Γ c lo φ φ'} (h : Sharp M T Γ c lo φ φ') : ∀ {σ σ' : Read}, Env i Γ σ σ' →
+    (∀ x ∈ T, Uses Γ.plain x.e) → (∀ x ∈ T, ∀ v, x.t = true ↔ (eventually (upTo x.b) x.e).On M σ v i) → ∀ v, Bound i c lo (φ.On M σ v) (φ'.On M σ' v) := by
   induction h with
   | same h =>
     exact fun {σ σ'} H _ _ v => Bound.of_iff (uses_sat h H.time H.same v)
@@ -378,7 +380,7 @@ theorem Sharp.bound {Γ c lo φ φ'} (h : Sharp M T Γ c lo φ φ') : ∀ {σ σ
   | @falseE Γ c lo x hx h hc =>
     exact fun {σ σ'} H he ht v => by
       have hu := uses_sat (M := M) (he x hx) H.time H.plain v
-      have hn : ¬ (eventually (upTo x.b) x.e).sat M σ v i := fun y => by have := (ht x hx v).2 y; simp [h] at this
+      have hn : ¬ (eventually (upTo x.b) x.e).On M σ v i := fun y => by have := (ht x hx v).2 y; simp [h] at this
       cases lo
       · cases c with
         | any => exact absurd rfl hc
@@ -411,13 +413,15 @@ theorem Sharp.bound {Γ c lo φ φ'} (h : Sharp M T Γ c lo φ φ') : ∀ {σ σ
       have h3 : σ.τ k - σ.τ m ≤ d := hs.2 d rfl
       have h4 := σ.mono hk
       have hki : k ≤ j := by by_contra hn; have := σ.mono (le_of_not_ge hn); omega
-      refine ⟨k, hki, H.time ▸ ⟨show a - d ≤ _ by omega, fun x hx => ?_⟩, hφ _ he, fun _ _ _ => trivial⟩
+      have key : σ.τ j - σ.τ k ∈ (⟨a - d, a'.map (· - l)⟩ : Interval) := ⟨show a - d ≤ _ by omega, fun x hx => ?_⟩
+      · rw [H.time] at key
+        exact ⟨k, hki, key, hφ _ he, fun _ _ _ => trivial⟩
       obtain ⟨y, hy, rfl⟩ := Option.mem_map.1 hx
-      have := ht.2 y hy
+      have : σ.τ j - σ.τ m ≤ y := ht.2 y hy
       omega
   | @prevNext Γ c lo I J K φ φ' hK hc _ ih =>
     exact fun {σ σ'} H he ht v => by
-      have h1 : ∀ j, (MFOTL.prev I (next J φ)).sat M σ v j ↔ φ.sat M σ v j ∧ (MFOTL.prev K top).sat M σ v j := fun j => by
+      have h1 : ∀ j, (Draft.Formula.prev I (next J φ)).On M σ v j ↔ φ.On M σ v j ∧ (Draft.Formula.prev K top).On M σ v j := fun j => by
         constructor
         · rintro ⟨h0, ⟨h1, h2⟩, h3⟩
           rw [Nat.sub_add_cancel h0] at h1 h2
@@ -425,21 +429,13 @@ theorem Sharp.bound {Γ c lo φ φ'} (h : Sharp M T Γ c lo φ φ') : ∀ {σ σ
         · rintro ⟨h1, h0, -, h3⟩
           have h4 : j - 1 + 1 = j := Nat.sub_add_cancel h0
           exact ⟨h0, ⟨by rw [h4]; exact h1, by rw [h4]; exact ((hK _).1 h3).2⟩, ((hK _).1 h3).1⟩
-      have h2 : Bound i c lo ((MFOTL.prev K top).sat M σ v) ((MFOTL.prev K top).sat M σ' v) :=
-        Bound.of_iff fun j => by simp only [sat, H.time]
+      have h2 : Bound i c lo ((Draft.Formula.prev K top).On M σ v) ((Draft.Formula.prev K top).On M σ' v) :=
+        Bound.of_iff fun j => by simp only [ops, H.time]
       exact ((ih H he ht v).and (by rcases hc with rfl | rfl <;> simp) h2).congr (fun j => (h1 j).symm) fun _ => Iff.rfl
   | means _ h h' ih => exact fun {σ σ'} H he ht v => (ih H he ht v).congr (fun _ => h _ _ _) fun _ => h' _ _ _
   | @pred Γ c lo r r' ts h =>
     exact fun {σ σ'} H _ _ v => by
-      by_cases hx : ∃ a : Aeneas.Std.alloc.vec.Vec Value, a.val = ts.map (Term.eval M v)
-      · obtain ⟨a, ha⟩ := hx
-        have key : ∀ q (σ : Trace) j, (str q, a) ∈ σ.D j ↔ (MFOTL.pred q ts).sat M σ v j := fun q σ j =>
-          ⟨fun h => ⟨_, h, rfl, ha⟩, by
-            rintro ⟨⟨n, a'⟩, h1, rfl, h2⟩
-            have h3 : a' = a := by apply Aeneas.Std.alloc.vec.Vec.ext; exact h2.trans ha.symm
-            exact h3 ▸ h1⟩
-        exact (H.lets r c lo r' h a).congr (key r σ) (key r' σ')
-      · exact Bound.of_iff fun j => ⟨fun ⟨ev, _, _, h⟩ => absurd ⟨_, h⟩ hx, fun ⟨ev, _, _, h⟩ => absurd ⟨_, h⟩ hx⟩
+      exact H.lets r c lo r' h (ts.map (Draft.Term.value M v))
   | neg _ ih =>
     exact fun {σ σ'} H he ht v => (ih H he ht v).neg
   | and hc _ _ ih1 ih2 =>
@@ -462,14 +458,14 @@ theorem Sharp.bound {Γ c lo φ φ'} (h : Sharp M T Γ c lo φ φ') : ∀ {σ σ
     exact fun {σ σ'} H he ht v => by
       have h1 := ih1 H he ht v; have h2 := ih2 H he ht v
       cases lo
-      · exact fun h => (H.time ▸ since_left h1 (since_right σ.mono h2 h) : Since σ'.τ _ _ _ i)
-      · exact fun h => (H.time.symm ▸ since_left h1 (since_right σ'.mono h2 h) : Since σ.τ _ _ _ i)
+      · exact fun h => Since.cast H.time (since_left (A' := φ'.On M σ' v) (B := ψ'.On M σ' v) h1 (since_right (A := φ.On M σ v) (B := ψ.On M σ v) σ.mono h2 h))
+      · exact fun h => Since.cast H.time.symm (since_left (A' := φ.On M σ v) (B := ψ.On M σ v) h1 (since_right (A := φ'.On M σ' v) (B := ψ'.On M σ' v) σ'.mono h2 h))
   | @sinceL Γ lo I φ φ' ψ ψ' _ _ ih1 ih2 =>
     exact fun {σ σ'} H he ht v => by
       have h1 := ih1 H he ht v; have h2 := ih2 H he ht v
       cases lo
-      · exact fun ⟨j, x, y, z, w⟩ => (H.time ▸ since_left h1 ⟨j, x, y, h2 _ z, w⟩ : Since σ'.τ _ _ _ i)
-      · exact fun ⟨j, x, y, z, w⟩ => (H.time.symm ▸ since_left h1 ⟨j, x, y, h2 _ z, w⟩ : Since σ.τ _ _ _ i)
+      · exact fun ⟨j, x, y, z, w⟩ => Since.cast H.time (since_left (A := φ.On M σ v) (A' := φ'.On M σ' v) (B := ψ'.On M σ' v) h1 ⟨j, x, y, h2 _ z, w⟩)
+      · exact fun ⟨j, x, y, z, w⟩ => Since.cast H.time.symm (since_left (A := φ'.On M σ' v) (A' := φ.On M σ v) (B := ψ.On M σ v) h1 ⟨j, x, y, h2 _ z, w⟩)
   | @sinceAny Γ lo I φ φ' ψ ψ' _ _ ih1 ih2 =>
     exact fun {σ σ'} H he ht v => by
       have h1 := ih1 H he ht v; have h2 := ih2 H he ht v
@@ -495,7 +491,7 @@ theorem Sharp.bound {Γ c lo φ φ'} (h : Sharp M T Γ c lo φ φ') : ∀ {σ σ
     exact fun {σ σ'} H he ht v => by
       have hE : Env i (Γ.add r vs) (ext M σ r xs φ σ) (exts M σ' xs vs σ') :=
         H.add hr hl (fun w hw => (hv w hw).1) hd fun w hw => ih1 w hw H he ht
-      have hp : ∀ q ∈ Γ.plain, ∀ a j, (str q, a) ∈ σ.D j ↔ (str q, a) ∈ (ext M σ r xs φ σ).D j :=
+      have hp : ∀ q ∈ Γ.plain, ∀ a j, (q, a) ∈ σ.D j ↔ (q, a) ∈ (ext M σ r xs φ σ).D j :=
         fun q hq a j => by rw [mem_ext]; simp [(H.apart r hr).1 q hq]
       refine (ih2 hE he (fun x hx v => (ht x hx v).trans ?_) v).congr (fun _ => Iff.rfl) fun j => ?_
       · exact uses_sat (σ := σ) (σ' := ext M σ r xs φ σ) (he x hx).ev rfl hp v i
@@ -506,9 +502,9 @@ def outer (P N : Set String) : Scope := ⟨P, fun _ _ _ _ => False, N⟩
 
 /-- **The lemma of `sharpen`.** If the form for the case that is true now holds, `φ` holds. -/
 theorem Sharp.sound {P N : Set String} {φ φ' : MFOTL} (h : Sharp M T (outer P N) .now true φ φ')
-    (he : ∀ x ∈ T, Uses P x.e) (hPN : ∀ r ∈ N, ∀ q ∈ P, str q ≠ str r) {σ : Trace}
-    (hN : ∀ r ∈ N, ∀ a j, (str r, a) ∉ σ.D j)
-    (ht : ∀ x ∈ T, ∀ v, x.t = true ↔ (eventually (upTo x.b) x.e).sat M σ v i) {v} (g : φ'.sat M σ v i) : φ.sat M σ v i :=
+    (he : ∀ x ∈ T, Uses P x.e) (hPN : ∀ r ∈ N, ∀ q ∈ P, q ≠ r) {σ : Read}
+    (hN : ∀ r ∈ N, ∀ a j, (r, a) ∉ σ.D j)
+    (ht : ∀ x ∈ T, ∀ v, x.t = true ↔ (eventually (upTo x.b) x.e).On M σ v i) {v} (g : φ'.On M σ v i) : φ.On M σ v i :=
   h.bound (σ' := σ) ⟨rfl, fun _ _ _ _ => Iff.rfl, fun _ _ _ _ h => h.elim,
     fun r hr a j => ⟨hN r hr a j, hN r hr a j⟩, fun r hr => ⟨hPN r hr, fun _ _ _ _ h => h.elim⟩⟩ he ht v g
 

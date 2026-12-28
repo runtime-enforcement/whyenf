@@ -5,7 +5,10 @@
 import Proof.Compiler.RuleEff
 
 namespace EnfflashVerified
-open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
 
 variable {V : Type} [Vals V]
 
@@ -22,6 +25,7 @@ theorem termIs_fresh {sf : Load.St} (hok : LoadProof.Ok sf) (hA : Agree M sf) :
     rw [hk]; exact lt_trans (hok.vars x k h) hok.apart
   | .lit _, .const _, _, y, hy => by simp [teT, Term.vars] at hy
   | .app _ es, .app _ cts, ⟨_, h⟩, y, hy => by
+    simp only [teT, Term.vars_app] at hy
     obtain ⟨x, hx, e⟩ := termsIs_fresh hok hA h y hy
     exact ⟨x, by simpa [EF.teVars] using hx, e⟩
   | .var _, .const _, h, _, _ => h.elim
@@ -35,7 +39,7 @@ theorem termsIs_fresh {sf : Load.St} (hok : LoadProof.Ok sf) (hA : Agree M sf) :
       ∀ y ∈ Term.varsList (teTs (S := S) M es), ∃ x ∈ EF.tesVars es, y = M.var x ∧ y.val < sf.fresh
   | [], [], _, y, hy => by simp [teTs, Term.varsList] at hy
   | e :: es, ct :: cts, ⟨h1, h2⟩, y, hy => by
-    simp only [teTs, Term.varsList, Set.mem_union] at hy
+    simp only [teTs, Term.varsList, Set.mem_setOf_eq, List.mem_cons, exists_eq_or_imp] at hy
     rcases hy with hy | hy
     · obtain ⟨x, hx, e'⟩ := termIs_fresh hok hA h1 y hy
       exact ⟨x, by simp [EF.tesVars, hx], e'⟩

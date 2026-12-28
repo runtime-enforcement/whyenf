@@ -1,6 +1,6 @@
 /-
   The meaning of the compiler's formulas (`Efc.F`, `../../trusted/Program/Compiler/Syntax.lean`): their
-  translation into MFOTL with `until` (`Spec/MFOTL.lean`), given the numbers of the names of
+  translation into OneEF's formulas (`UFormula`), given the numbers of the names of
   events, functions and aggregation operators, of the variables, and the value of each constant.
 
   The other operators are the usual abbreviations: `⊥ = ¬⊤`, `φ ∨ ψ = ¬(¬φ ∧ ¬ψ)`,
@@ -21,7 +21,7 @@ import Efc.Formula
 import Spec.Vals
 
 namespace EnfflashVerified
-open Paper Aeneas.Std
+open Aeneas.Std
 
 /-- The numbers of the names, and the values of the constants. -/
 structure Names (ν V : Type) where
@@ -37,25 +37,15 @@ structure Names (ν V : Type) where
 variable {ν V : Type} {S : EnfflashCore.Sem V} (N : Names ν V)
 
 mutual
-def term : Efc.Term ν → Term S.voc
+def term : Efc.Term ν → Draft.Term S.voc.toNames
   | .var x => .var (N.var x)
   | .const d => .const (N.dom d)
   | .app f ts => .app (N.fn f) (terms ts)
 
-def terms : List (Efc.Term ν) → List (Term S.voc)
+def terms : List (Efc.Term ν) → List (Draft.Term S.voc.toNames)
   | [] => []
   | t :: ts => term t :: terms ts
 end
-
-namespace UFormula
-def bot : UFormula S.voc := .neg .top
-def or (φ ψ : UFormula S.voc) : UFormula S.voc := .neg (.and (.neg φ) (.neg ψ))
-def imp (φ ψ : UFormula S.voc) : UFormula S.voc := .neg (.and φ (.neg ψ))
-def all (x : U32) (φ : UFormula S.voc) : UFormula S.voc := .neg (.ex x (.neg φ))
-def once (I : Interval) (φ : UFormula S.voc) : UFormula S.voc := .since I .top φ
-def historically (I : Interval) (φ : UFormula S.voc) : UFormula S.voc := .neg (once I (.neg φ))
-def alwaysI (I : Interval) (φ : UFormula S.voc) : UFormula S.voc := .neg (eventually I (.neg φ))
-end UFormula
 
 mutual
 /-- The formula that `f` stands for. -/

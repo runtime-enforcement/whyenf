@@ -1,6 +1,6 @@
 /-
   **A `.ef` file for enfflash** (`--program`): the same five blocks as `compileBytes` (FFI.lean). The
-  reader is `../../Ef/ReadEF.lean`. The path: `Src.read`, then exactly what `EfLoad.Loads` says:
+  reader is `../../Ef/ReadEF.lean`. The path: `EfRead.read`, `EfRead.toSource`, then exactly what `EfLoad.Loads` says:
   `EfLoad.efLoad` and `Encode.checked (EfLoad.sig s)`.
 
   The Python: the file given with `--func` if any; otherwise the file's `pyinit` body; otherwise, for a file without
@@ -9,6 +9,7 @@
 import trusted.Program.Compiler.Blocks
 import Efc.EfLoad
 import trusted.Ef.ReadEF
+import Efc.ToSource
 
 namespace Efc.EfInput
 open Efc Efc.EF
@@ -90,10 +91,10 @@ def readEvents (s : Src.Source) : List String :=
 /-! ### Labels, for `--label`
 
 The reader skips labels (`trusted/Ef/ReadEF.lean`). Their text is found here, apart: no theorem uses it. The tokens are
-the reader's own (`Src.Read.lex` on the text that `Src.Read.cut` leaves); `labelTexts` finds the text of each label
+the reader's own (`EfRead.Read.lex` on the text that `EfRead.Read.cut` leaves); `labelTexts` finds the text of each label
 token, skipping comments and strings as `lex` does. A label belongs to the item after it; an item begins after `;`,
 after the `}` of a declaration, after a label, or at the start. The rules found so, section by section, must be those
-that `Src.read` returns: otherwise the file is refused, rather than showing labels shifted by one. -/
+that the reader returns: otherwise the file is refused, rather than showing labels shifted by one. -/
 
 /-- The texts of the labels in `cs`, in their order (`@<text>` or `@name`). -/
 partial def labelTexts : List Char → List String
@@ -101,12 +102,12 @@ partial def labelTexts : List Char → List String
   | '/' :: '/' :: cs => labelTexts (cs.dropWhile (· != '\n'))
   | '"' :: cs => labelTexts ((cs.dropWhile (· != '"')).drop 1)
   | '@' :: '<' :: cs => String.ofList (cs.takeWhile (· != '>')) :: labelTexts ((cs.dropWhile (· != '>')).drop 1)
-  | '@' :: cs => String.ofList (cs.takeWhile Src.Read.isId) :: labelTexts (cs.dropWhile Src.Read.isId)
+  | '@' :: cs => String.ofList (cs.takeWhile EfRead.Read.isId) :: labelTexts (cs.dropWhile EfRead.Read.isId)
   | _ :: cs => labelTexts cs
 
 /-- The rules, section by section, each with its label (none if it has none). `prev`: the token before, and `cur` its
     text if it is a label; `labs`: the label texts not used yet. -/
-def rulesOf : List Src.Read.K → Option Src.Read.K → Option String → List String → List (List (Option String)) →
+def rulesOf : List EfRead.Read.K → Option EfRead.Read.K → Option String → List String → List (List (Option String)) →
     Except String (List (List (Option String)))
   | [], _, _, [], acc => pure (acc.reverse.map List.reverse)
   | [], _, _, _, _ => throw "the labels of the file cannot be told apart"
@@ -126,11 +127,11 @@ def rulesOf : List Src.Read.K → Option Src.Read.K → Option String → List S
       | [] => throw "a rule before the first section"
     | _ => rulesOf ks (some k) none labs acc
 
-/-- The labels of the rules of `s` (as `Src.read text` gives it), section by section. -/
+/-- The labels of the rules of `s` (as `EfRead.read text` and `toSource` give it), section by section. -/
 def labelsOf (text : String) (s : Src.Source) : Except String (List (List (Option String))) := do
-  let (ls, _) := Src.Read.cut (text.splitOn "\n") none
+  let (ls, _) := EfRead.Read.cut (text.splitOn "\n") none
   let t := "\n".intercalate ls
-  let ks := ((← Src.Read.lex 1 t.toList).map (·.1))
+  let ks := ((← EfRead.Read.lex 1 t.toList).map (·.1))
   let labs := labelTexts t.toList
   if labs.length != (ks.filter (· == .lab)).length then throw "the labels of the file cannot be told apart"
   let found ← rulesOf ks none none labs []
@@ -148,7 +149,10 @@ def labelsOf (text : String) (s : Src.Source) : Except String (List (List (Optio
     matter, and the file is not refused for them. -/
 def load (text : String) (py : Option String) (label : Bool) :
     Except String (Core.Compiled × List UInt8 × List UInt8 × List (List (Option String))) := do
-  let (s, bodies) ← Src.read text
+  let (P, bodies) ← EfRead.read text
+  let s ← match EfRead.toSource P with
+    | some s => pure s
+    | none => throw "the program has something that the loader cannot hold (an internal error of enfflash)"
   builtinBodies bodies
   let sg := EfLoad.sig s
   -- what `EfLoad.Loads s c` says, and nothing else

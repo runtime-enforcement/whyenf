@@ -20,7 +20,7 @@ variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {pro
 
 include hp in
 /-- The items of the program read back: definitions read back, filter lets, sections, rules. -/
-theorem items_back {it : Paper.Item S.voc} (hit : it ∈ (readback S l prog kinds ws tpv).prog.items) :
+theorem items_back {it : Draft.Item S.voc.toNames} (hit : it ∈ (readback S l prog kinds ws tpv).prog.items) :
     (∃ d₀ ∈ l.prog.defs, ∃ d', liftDef d₀ = some d' ∧ it = defBack S (winOf ws) d') ∨
       (∃ t ∈ testsOf kinds, it = testBack S t) ∨ it ∈ secItems S 0 prog.sections.val := by
   obtain ⟨hdefs, _, _⟩ := liftProgram_some hp
@@ -47,7 +47,7 @@ include hok hA hp hk in
 /-- **The lagged tables read back read relations of rows.** -/
 theorem lag_back (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (B : Set V)
     (hc : constsOf S (readback S l prog kinds ws tpv) ⊆ B) :
-    ∀ ℓ p cols w c r, Paper.Item.table ℓ true p cols w c r ∈ (readback S l prog kinds ws tpv).prog.items →
+    ∀ ℓ p cols w c r, Draft.Item.table ℓ true p cols w c r ∈ (readback S l prog kinds ws tpv).prog.items →
       Fin.LagOk (rowNames l) B c cols := by
   intro ℓ p cols w c r hit
   have hF := flowPasses hflow
@@ -56,7 +56,7 @@ theorem lag_back (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = tr
   rcases items_back S hp hit with ⟨d₀, hd₀, d', hl, he⟩ | ⟨t, _, he⟩ | hs
   · cases defLift hl with
     | @lagged p₀ cols₀ a₀ b₀ c₀ p' cols' a' b' c' _ hcols _ _ hc' =>
-      simp only [defBack, Paper.Item.table.injEq] at he
+      simp only [defBack, Draft.Item.table.injEq] at he
       obtain ⟨-, -, -, rfl, -, rfl, -⟩ := he
       have hconj := conjOk_lift hc' (hPs.conjDefs _ hd₀ c₀ (by simp [Efc.Check.defClauses]))
       unfold Fin.LagOk
@@ -65,7 +65,8 @@ theorem lag_back (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = tr
         intro κ hκ
         obtain ⟨k₀, hk₀, k', hk', hκe⟩ := guard_src S hc' hconj hπ hκ
         rw [hπ] at hcc
-        exact ⟨guardIn_back S (hF.laggedRows _ _ _ _ _ hd₀) hk₀ hk' hκe, hcc κ hκ⟩
+        exact ⟨guardIn_back S (hF.laggedRows _ _ _ _ _ hd₀) hk₀ hk' hκe, hcc κ hκ,
+          filter_bound S hconj (bound_filter S hc' (hA.2.2.binds.defs _ hd₀ c₀ (by simp [Efc.Check.defClauses]))) hπ hκ⟩
       · rename_i φ hφ
         rcases clauseBack_eq S hconj with ⟨hn, _⟩ | ⟨π, he', _⟩
         · have := hF.laggedBare _ _ _ _ _ hd₀ (guards_nil hc' hn)
@@ -86,8 +87,8 @@ include hok hA hp hk in
     tables, in what is caused or suppressed, and (if there were finitely many) in the duties. -/
 theorem saturate_step (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
     (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
-    (last : Bool) (len : ℕ) (T : Paper.Tables S.voc) (Ω : Ext.Duties S.voc) (τ : ℕ)
-    (D : Set (Paper.REv S.voc)) (O' : Set (Ext.Duty S.voc))
+    (last : Bool) (len : ℕ) (T : Draft.Tables S.voc) (Ω : Ext.Duties S.voc) (τ : ℕ)
+    (D : Set (Draft.REv S.voc)) (O' : Set (Ext.Duty S.voc))
     (B₀ : Set V) (hB : B₀.Finite) (hc : constsOf S (readback S l prog kinds ws tpv) ⊆ B₀)
     (hD : ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B₀) (hT : Fin.tvals T ⊆ B₀)
     (hO : ∀ o ∈ O', ∀ d ∈ o.event.2, d ∈ B₀) (hΩ : Ω.Finite) :
@@ -97,11 +98,11 @@ theorem saturate_step (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable
   set P := readback S l prog kinds ws tpv
   have hF := flowPasses hflow
   obtain ⟨y, hy, B₁, h01, hB₁, hv₁, U, hU, hdU⟩ := sections_step S table hok hA hp hk stable hflow O hstab
-    last len T τ D P.prog.sections (fun _ h => h) B₀ hB hc hD (fun q t row h d hd => hT ⟨q, t, row, h, hd⟩)
+    last len T τ D (Draft.sections P.prog.items none) (fun _ h => h) B₀ hB hc hD (fun q t row h d hd => hT ⟨q, t, row, h, hd⟩)
     (Ω, {e | ∃ o ∈ O', o.sign = .plus ∧ o.event = e}, {e | ∃ o ∈ O', o.sign = .minus ∧ o.event = e})
     (by rintro e (⟨o, ho, _, rfl⟩ | ⟨o, ho, _, rfl⟩) d hd <;> exact hO o ho d hd)
   set lv := secLevels stable l ⟨false, []⟩
-  have hdefs : ∀ B, B₀ ⊆ B → ∀ d ∈ P.prog.defs, Fin.DefFlows (rowNames l) (stabOf stable) (lvlOf lv) B
+  have hdefs : ∀ B, B₀ ⊆ B → ∀ d ∈ (defsOf P.prog), Fin.DefFlows (rowNames l) (stabOf stable) (lvlOf lv) B
       (tmsOf S P) (agsOf S P) (domsOf S P) d.2 := by
     intro B hB0 d hd
     rcases defs_back S table hok hA hp hk d hd with ⟨d₀, hd₀, d', hl, he⟩ | ⟨t, ht, he⟩
@@ -142,7 +143,7 @@ include hok hA hp hk in
 /-- **`μ` succeeds from a state with finitely many values, and leaves one.** -/
 theorem mu_step (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
     (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
-    (s : Ext.XState S.voc) (hs : FinSt S s) (len τ : ℕ) (D : Set (Paper.REv S.voc))
+    (s : Ext.XState S.voc) (hs : FinSt S s) (len τ : ℕ) (D : Set (Draft.REv S.voc))
     (hD : ∃ B : Set V, B.Finite ∧ ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B) :
     ∃ r, Ext.mu (readback S l prog kinds ws tpv) s len τ D = some r ∧ FinSt S r.1 := by
   obtain ⟨BD, hBD, hD⟩ := hD
@@ -157,7 +158,7 @@ include hok hA hp hk in
 /-- **`ν` succeeds from a state with finitely many values, and leaves one.** -/
 theorem nu_step (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
     (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
-    (s : Ext.XState S.voc) (hs : FinSt S s) (len τ : ℕ) (D : Set (Paper.REv S.voc))
+    (s : Ext.XState S.voc) (hs : FinSt S s) (len τ : ℕ) (D : Set (Draft.REv S.voc))
     (hD : ∃ B : Set V, B.Finite ∧ ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B) :
     ∃ r, Ext.nu (readback S l prog kinds ws tpv) s len τ D = some r ∧ FinSt S r.1 := by
   obtain ⟨BD, hBD, hD⟩ := hD

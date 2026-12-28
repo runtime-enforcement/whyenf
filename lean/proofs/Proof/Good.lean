@@ -286,10 +286,10 @@ theorem isRows_lift {table : ℕ → table.Table V R} {rels : List Efc.Core.Rel}
 
 /-- The numbers of functions in `ts` are of those that `S` allows. -/
 def FnsIn (S : Sem V) (ts : List Efc.Core.Term) : Prop :=
-  ∀ t ∈ ts, ∀ q ∈ Efc.Arity.termApps t, ∀ f, u32 q.1 = some f → S.fdom f
+  ∀ t ∈ ts, ∀ q ∈ Efc.Arity.termApps t, ∀ f, u32 q.1 = some f → S.fdom f ∧ q.2 = S.ιF f
 
 mutual
-theorem termOk_lift {S : Sem V} : ∀ (t : Efc.Core.Term), (∀ q ∈ Efc.Arity.termApps t, ∀ f, u32 q.1 = some f → S.fdom f) →
+theorem termOk_lift {S : Sem V} : ∀ (t : Efc.Core.Term), (∀ q ∈ Efc.Arity.termApps t, ∀ f, u32 q.1 = some f → S.fdom f ∧ q.2 = S.ιF f) →
     ∀ {et : eval.Term V}, liftTerm t = some et → TermOk S et
   | .var x, _, et, h => by
     simp only [liftTerm, Option.map_eq_map, Option.map_eq_some_iff] at h
@@ -299,9 +299,9 @@ theorem termOk_lift {S : Sem V} : ∀ (t : Efc.Core.Term), (∀ q ∈ Efc.Arity.
     simp only [liftTerm, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨f', hf', ets, hets, rfl⟩ := h
     rw [TermOk]
-    exact ⟨hs (f, ts.length) (by simp [Efc.Arity.termApps]) f' hf',
-      termsOk_lift' ts (fun q hq => hs q (by simp [Efc.Arity.termApps, hq])) hets⟩
-theorem termsOk_lift' {S : Sem V} : ∀ (ts : List Efc.Core.Term), (∀ q ∈ Efc.Arity.termsApps ts, ∀ f, u32 q.1 = some f → S.fdom f) →
+    have h1 := hs (f, ts.length) (by simp [Efc.Arity.termApps]) f' hf'
+    exact ⟨h1.1, (terms_length S hets).trans h1.2, termsOk_lift' ts (fun q hq => hs q (by simp [Efc.Arity.termApps, hq])) hets⟩
+theorem termsOk_lift' {S : Sem V} : ∀ (ts : List Efc.Core.Term), (∀ q ∈ Efc.Arity.termsApps ts, ∀ f, u32 q.1 = some f → S.fdom f ∧ q.2 = S.ιF f) →
     ∀ {ets : eval.Terms V}, liftTerms ts = some ets → TermsOk S ets
   | [], _, ets, h => by simp only [liftTerms, Option.some.injEq] at h; subst h; rw [TermsOk]; trivial
   | t :: ts, hs, ets, h => by
@@ -400,44 +400,23 @@ theorem DefLift.clauses {d : Efc.Core.Def} {d' : engine.Def V} (h : DefLift d d'
     exact ⟨_, by simp only [Efc.Check.defClauses, List.mem_singleton], hc, fun p hp => by
       simpa [Efc.Check.defReads] using hp, fun t ht => by simp [Efc.RunCheck.defTerms, ht]⟩
 
-theorem evalList_len {S : Sem V} {v : Val V} : ∀ {ts : List (Paper.Term S.voc)} {ds : List V},
-    Paper.Term.evalList (Voc := S.voc) v ts = some ds → ds.length = ts.length
-  | [], ds, h => by simp [Paper.Term.evalList] at h; subst h; rfl
-  | t :: ts, ds, h => by
-    simp only [Paper.Term.evalList, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h
-    obtain ⟨d, _, ds', h', rfl⟩ := h
-    simp [evalList_len h']
-
-mutual
-/-- Terms whose variables have values, and whose functions are used with their arities, have values. -/
-theorem eval_def {S : Sem V} (v : Val V) : ∀ t : Paper.Term S.voc, TermArity t →
-    (∀ x ∈ t.vars, v x ≠ none) → Paper.Term.eval (Voc := S.voc) v t ≠ none
-  | .var x, _, h => by simpa [Paper.Term.eval] using h x (by simp [Paper.Term.vars])
-  | .const _, _, _ => by simp [Paper.Term.eval]
-  | .app f ts, ha, h => by
-    obtain ⟨ds, hds⟩ := Option.ne_none_iff_exists'.1 (evalList_def v ts ha.2 (by simpa [Paper.Term.vars] using h))
-    have hl : ds.length = S.voc.ιF f := (evalList_len hds).trans ha.1
-    simp [Paper.Term.eval, hds, Paper.toVec, hl]
-theorem evalList_def {S : Sem V} (v : Val V) : ∀ ts : List (Paper.Term S.voc), TermsArity ts →
-    (∀ x ∈ Paper.Term.varsList ts, v x ≠ none) → Paper.Term.evalList (Voc := S.voc) v ts ≠ none
-  | [], _, _ => by simp [Paper.Term.evalList]
-  | t :: ts, ha, h => by
-    obtain ⟨d, hd⟩ := Option.ne_none_iff_exists'.1 (eval_def v t ha.1 fun x hx => h x (by simp [Paper.Term.varsList, hx]))
-    obtain ⟨ds, hds⟩ := Option.ne_none_iff_exists'.1
-      (evalList_def v ts ha.2 fun x hx => h x (by simp [Paper.Term.varsList, hx]))
-    simp [Paper.Term.evalList, hd, hds]
-end
+/-- Terms whose variables have values have values. -/
+theorem evalList_def {S : Sem V} (v : Val V) (ts : List (Draft.Term S.voc.toNames)) (h : ∀ t ∈ ts, ∀ x ∈ t.vars S.voc, v x ≠ none) :
+    Draft.evalList? (V := S.voc) v ts ≠ none := by
+  have h' : ∀ t ∈ ts, t.vars S.voc ⊆ Draft.Val.dom (V := S.voc) v :=
+    fun t ht x hx => Option.isSome_iff_ne_none.2 (h t ht x hx)
+  rw [evalList?_eq, if_pos h']
+  exact Option.some_ne_none _
 
 /-- The groups and arguments of an aggregation, lifted, have values where its variables have. -/
 theorem aggOk_lift {S : Sem V} {args : List Efc.Core.Term} {args' : eval.Terms V} {groups vars : List ℕ}
     {groups' vars' : alloc.vec.Vec U32} (hargs : liftTerms args = some args') (hg : liftList u32 groups = some groups')
-    (hv : liftList u32 vars = some vars') (har : TermsArity (Terms.abs S args')) (h₁ : ∀ x ∈ groups, x ∈ vars)
+    (hv : liftList u32 vars = some vars') (h₁ : ∀ x ∈ groups, x ∈ vars)
     (h₂ : ∀ x ∈ Efc.Check.termsVars args, x ∈ vars) (hs : FnsIn S args) : AggOk S vars'.val groups'.val args' := by
-  refine ⟨fun v h => ⟨fun x hx => h x ?_, evalList_def v _ har fun x hx => h x ?_⟩, termsOk_lift hargs hs⟩
+  refine ⟨fun v h => ⟨fun x hx => h x ?_, evalList_def v _ fun t ht x hx => h x ?_⟩, termsOk_lift hargs hs⟩
   · obtain ⟨n, hn, hu⟩ := (u32s_mem hg x).1 hx
     exact (u32s_mem hv x).2 ⟨n, h₁ n hn, hu⟩
-  · obtain ⟨n, hn, hu⟩ := terms_vars S hargs x hx
+  · obtain ⟨n, hn, hu⟩ := terms_vars S hargs x ⟨t, ht, hx⟩
     exact (u32s_mem hv x).2 ⟨n, h₂ n hn, hu⟩
 
 /-! ### The theorem -/
@@ -589,7 +568,7 @@ theorem good (hok : Efc.Check.ok l = true) (hA : AggArity S l)
       obtain ⟨⟨⟨hw, hc⟩, hb⟩, hn⟩ := hok
       have har := hA.1 p f args groups vars c h₀ f' hf
       refine ⟨?_, clauseOk_lift S hcl hc, bodyOk_lift S hv hcl hb hn, ⟨by rw [terms_length S hargs, har], hA.2.2.ops p f args groups vars c h₀ f' hf⟩,
-        aggOk_lift hargs hg hv (hA.2.1 p f args groups vars c h₀ args' hargs) (P.aggVars p f args groups vars c h₀).1
+        aggOk_lift hargs hg hv (P.aggVars p f args groups vars c h₀).1
           (P.aggVars p f args groups vars c h₀).2 fun t ht => hDefT _ h₀ t (by simp [Efc.RunCheck.defTerms, ht])⟩
       rw [har, ← (liftList_some hg).length_eq]
       simp only [Efc.Check.defName]

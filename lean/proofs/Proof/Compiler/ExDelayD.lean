@@ -10,26 +10,29 @@ import Proof.Compiler.ExDelayC
 import Proof.EvTime
 
 namespace EnfflashVerified
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 
 variable {V : Type} [Vals V]
 
 variable {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
 theorem held_ev_core (hN : DomOk N) (hid : IdentVar N) {ctx : Enf.Ctx} {m : Enf.LetMap} {cb : Efc.Span}
-    {i0 i : Efc.Interval} (hi : i = Enf.setB cb i0) {I : Paper.Interval} (hI : interval i0 = some I)
+    {i0 i : Efc.Interval} (hi : i = Enf.setB cb i0) {I : Draft.Interval} (hI : interval i0 = some I)
     {b : ℕ} (hdl : delayOf i = some (b : Int)) {g : Enf.TF} {h : Enf.Held}
     (hokh : Enf.heldOk ctx m ctx.held i g (some h) = true) (hgok : Ok (S := S) N g)
     {φg ψ : UFormula S.voc} (hg : formula N g = some φg) (hψ : ∀ σ v j, φg.sat σ v j ↔ ψ.sat σ v j)
-    {σA SX : Str S.voc.toSignature} (hm : Monotone SX.τ) (hSX : ∀ v k, ψ.sat σA v k → ψ.sat SX v k)
-    {j t : ℕ} (ht : t = SX.τ j + b) {u : Val S.voc} {ds : List S.voc.𝔻}
-    (hu : Term.evalList u (terms N h.args) = some ds)
+    {σA SX : Draft.Str S.voc} (hm : Monotone SX.τ) (hSX : ∀ v k, ψ.sat σA v k → ψ.sat SX v k)
+    {j t : ℕ} (ht : t = SX.τ j + b) {u : (S.voc.𝕍 → S.voc.𝔻)} {ds : List S.voc.𝔻}
+    (hu : (terms N h.args).map (Term.eval S.voc u) = ds)
     (htab : ∀ ld ∈ ctx.held, ld.name = h.name → ∀ (lo hi : Efc.Span) (tr : Enf.Trigger),
       ld.switchPos = some (.once (.B lo hi) tr) →
       ∃ j', SX.τ j' ≤ t ∧ (t - SX.τ j' : ℤ) ≤ hi.minSeconds - lo.minSeconds ∧ (h.marker = true → SX.τ j' = SX.τ j → j ≤ j') ∧
         ∃ w, TS (S := S) N tr σA w j' ∧
-          Term.evalList w (terms N ((ld.args.map (·.1)).map Enf.dummyVar)) = some ds) :
-    (UFormula.«until» I .top ψ).sat SX u j := by
+          (terms N ((ld.args.map (·.1)).map Enf.dummyVar)).map (Term.eval S.voc w) = ds) :
+    (Draft.Formula.«until» I .top ψ).sat SX u j := by
   obtain ⟨ld, hld, hn, a, bb, tr, hiab, hab, hsw, hmk, hsem⟩ := heldOk_sound hN hid hokh hgok
   obtain ⟨j', hle, hlo, hjj, w, hw, hwe⟩ := htab ld hld hn _ _ tr hsw
   have hT := hsem σA u w j' ds hu hwe hw

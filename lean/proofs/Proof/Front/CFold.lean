@@ -9,7 +9,8 @@
 import Proof.Front.Unroll
 
 namespace EnfflashVerified.Front
-open Paper Efc
+open Draft (Vocabulary Term Formula Str Interval)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V}
 
@@ -17,10 +18,10 @@ section CR
 variable {Voc : Vocabulary}
 
 /-- `φ'` means `φ` on the structures where `C` holds, with fewer free variables. -/
-def CR (C : Str Voc.toSignature → Prop) (φ φ' : UFormula Voc) : Prop :=
+def CR (C : Str Voc → Prop) (φ φ' : UFormula Voc) : Prop :=
   φ'.fv ⊆ φ.fv ∧ ∀ σ, C σ → ∀ v i, φ'.sat σ v i ↔ φ.sat σ v i
 
-variable {C C' : Str Voc.toSignature → Prop}
+variable {C C' : Str Voc → Prop}
 
 theorem cr_refl (φ : UFormula Voc) : CR C φ φ := ⟨fun _ h => h, fun _ _ _ _ => Iff.rfl⟩
 
@@ -31,45 +32,45 @@ theorem cr_trans {φ φ' φ'' : UFormula Voc} (h : CR C φ φ') (h' : CR C φ' �
   ⟨fun _ hy => h.1 (h'.1 hy), fun σ hσ v i => (h'.2 σ hσ v i).trans (h.2 σ hσ v i)⟩
 
 theorem cr_neg {φ φ' : UFormula Voc} (h : CR C φ φ') : CR C (.neg φ) (.neg φ') :=
-  ⟨h.1, fun σ hσ v i => by simp only [UFormula.sat]; exact not_congr (h.2 σ hσ v i)⟩
+  ⟨h.1, fun σ hσ v i => by simp only [Formula.sat]; exact not_congr (h.2 σ hσ v i)⟩
 
 theorem cr_and {φ φ' ψ ψ' : UFormula Voc} (h : CR C φ φ') (h' : CR C ψ ψ') : CR C (.and φ ψ) (.and φ' ψ') :=
   ⟨Set.union_subset_union h.1 h'.1, fun σ hσ v i => by
-    simp only [UFormula.sat]; exact and_congr (h.2 σ hσ v i) (h'.2 σ hσ v i)⟩
+    simp only [Formula.sat]; exact and_congr (h.2 σ hσ v i) (h'.2 σ hσ v i)⟩
 
 theorem cr_ex (x : Voc.𝕍) {φ φ' : UFormula Voc} (h : CR C φ φ') : CR C (.ex x φ) (.ex x φ') :=
   ⟨Set.diff_subset_diff_left h.1, fun σ hσ v i => by
-    simp only [UFormula.sat]; exact exists_congr fun d => h.2 σ hσ _ i⟩
+    simp only [Formula.sat]; exact exists_congr fun d => h.2 σ hσ _ i⟩
 
-theorem cr_next (I : Paper.Interval) {φ φ' : UFormula Voc} (h : CR C φ φ') : CR C (.next I φ) (.next I φ') :=
-  ⟨h.1, fun σ hσ v i => by simp only [UFormula.sat]; rw [h.2 σ hσ v]⟩
+theorem cr_next (I : Draft.Interval) {φ φ' : UFormula Voc} (h : CR C φ φ') : CR C (.next I φ) (.next I φ') :=
+  ⟨h.1, fun σ hσ v i => by simp only [Formula.sat]; rw [h.2 σ hσ v]⟩
 
-theorem cr_prev (I : Paper.Interval) {φ φ' : UFormula Voc} (h : CR C φ φ') : CR C (.prev I φ) (.prev I φ') :=
-  ⟨h.1, fun σ hσ v i => by simp only [UFormula.sat]; rw [h.2 σ hσ v]⟩
+theorem cr_prev (I : Draft.Interval) {φ φ' : UFormula Voc} (h : CR C φ φ') : CR C (.prev I φ) (.prev I φ') :=
+  ⟨h.1, fun σ hσ v i => by simp only [Formula.sat]; rw [h.2 σ hσ v]⟩
 
-theorem cr_since (I : Paper.Interval) {φ φ' ψ ψ' : UFormula Voc} (h : CR C φ φ') (h' : CR C ψ ψ') :
+theorem cr_since (I : Draft.Interval) {φ φ' ψ ψ' : UFormula Voc} (h : CR C φ φ') (h' : CR C ψ ψ') :
     CR C (.since I φ ψ) (.since I φ' ψ') :=
   ⟨Set.union_subset_union h.1 h'.1, fun σ hσ v i => by
-    simp only [UFormula.sat]
+    simp only [Formula.sat]
     exact exists_congr fun j => and_congr Iff.rfl (and_congr Iff.rfl (and_congr (h'.2 σ hσ v j)
       (forall_congr' fun k => imp_congr_right fun _ => imp_congr_right fun _ => h.2 σ hσ v k)))⟩
 
-theorem cr_until (I : Paper.Interval) {φ φ' ψ ψ' : UFormula Voc} (h : CR C φ φ') (h' : CR C ψ ψ') :
+theorem cr_until (I : Draft.Interval) {φ φ' ψ ψ' : UFormula Voc} (h : CR C φ φ') (h' : CR C ψ ψ') :
     CR C (.«until» I φ ψ) (.«until» I φ' ψ') :=
   ⟨Set.union_subset_union h.1 h'.1, fun σ hσ v i => by
-    simp only [UFormula.sat]
+    simp only [Formula.sat]
     exact exists_congr fun j => and_congr Iff.rfl (and_congr Iff.rfl (and_congr (h'.2 σ hσ v j)
       (forall_congr' fun k => imp_congr_right fun _ => imp_congr_right fun _ => h.2 σ hσ v k)))⟩
 
 /-- To `⊥`, where `φ` never holds. -/
 theorem cr_bot {φ : UFormula Voc} (h : ∀ σ, C σ → ∀ v i, ¬ φ.sat σ v i) : CR C φ (.neg .top) :=
-  ⟨fun _ h => by simp [UFormula.fv] at h, fun σ hσ v i => by
-    simp only [UFormula.sat, not_true_eq_false, false_iff]; exact h σ hσ v i⟩
+  ⟨fun _ h => by simp [Formula.fv] at h, fun σ hσ v i => by
+    simp only [Formula.sat, not_true_eq_false, false_iff]; exact h σ hσ v i⟩
 
 /-- To `⊤`, where `φ` always holds. -/
 theorem cr_top {φ : UFormula Voc} (h : ∀ σ, C σ → ∀ v i, φ.sat σ v i) : CR C φ .top :=
-  ⟨fun _ h => by simp [UFormula.fv] at h, fun σ hσ v i => by
-    simp only [UFormula.sat, true_iff]; exact h σ hσ v i⟩
+  ⟨fun _ h => by simp [Formula.fv] at h, fun σ hσ v i => by
+    simp only [Formula.sat, true_iff]; exact h σ hσ v i⟩
 
 theorem cr_conjU : ∀ {φs φs' : List (UFormula Voc)}, List.Forall₂ (CR C) φs φs' → CR C (conjU φs) (conjU φs')
   | [], [], _ => cr_refl _
@@ -92,12 +93,12 @@ variable {N : Names TVar V} {EN : Set String} {α : Type}
 
 /-- `cfold`'s environment holds on `σ`: a let folded to `⊥` has no events, one folded to `⊤`
     the empty tuple at every point. -/
-def CEnv (N : Names TVar V) (EN : Set String) (env : AMap Bool) (σ : Str S.voc.toSignature) : Prop :=
-  ∀ r b, env.find r = some b → r ∈ EN ∧ (b = false → ∀ i, ∀ ev ∈ σ.D i, ev.e ≠ N.ev r) ∧
-    (b = true → ∀ i, ∃ ev ∈ σ.D i, ev.e = N.ev r ∧ ev.args = [])
+def CEnv (N : Names TVar V) (EN : Set String) (env : AMap Bool) (σ : Str S.voc) : Prop :=
+  ∀ r b, env.find r = some b → r ∈ EN ∧ (b = false → ∀ i, ∀ ev ∈ σ.D i, ev.1 ≠ N.ev r) ∧
+    (b = true → ∀ i, (N.ev r, []) ∈ σ.D i)
 
 /-- The structures `cfold env` is read on, for a part with the lets `ls`. -/
-abbrev CS (N : Names TVar V) (EN : Set String) (env : AMap Bool) (ls : List String) (σ : Str S.voc.toSignature) : Prop :=
+abbrev CS (N : Names TVar V) (EN : Set String) (env : AMap Bool) (ls : List String) (σ : Str S.voc) : Prop :=
   CEnv N EN env σ ∧ NoEv σ (evs N ls)
 
 theorem cs_sub {env : AMap Bool} {ls ls' : List String} (h : ∀ n ∈ ls', n ∈ ls) :
@@ -113,12 +114,12 @@ theorem constOf_tt {f : Form TVar Unit} : constOf f = some true ↔ f = .TT := b
 theorem formula_ff {g : G TVar} (hg : g.form = .FF) {φ : UFormula S.voc} (h : formula N g = some φ) :
     φ = .neg .top := by
   obtain ⟨f, u⟩ := g; change f = _ at hg; subst hg
-  simp only [formula, form, Option.some.injEq, UFormula.bot] at h; exact h.symm
+  simp only [formula, form, Option.some.injEq, Formula.bot] at h; exact h.symm
 
 theorem formula_tt {g : G TVar} (hg : g.form = .TT) {φ : UFormula S.voc} (h : formula N g = some φ) :
     φ = .top := by
   obtain ⟨f, u⟩ := g; change f = _ at hg; subst hg
-  simp only [formula, form, Option.some.injEq, UFormula.bot] at h; exact h.symm
+  simp only [formula, form, Option.some.injEq, Formula.bot] at h; exact h.symm
 
 /-- The result of `and`'s folding, read as the conjunction of its list. -/
 theorem form_finAnd (s : Side) (l : List (G TVar)) :
@@ -198,7 +199,7 @@ theorem any_const {b : Bool} : ∀ {fs : List (G TVar)} {φs : List (UFormula S.
       · rw [formula_tt (constOf_tt.1 h) hf]; exact .head _
     · exact .tail _ (any_const hr h)
 
-theorem cr_conj_drop {φs φs' : List (UFormula S.voc)} {C : Str S.voc.toSignature → Prop}
+theorem cr_conj_drop {φs φs' : List (UFormula S.voc)} {C : Str S.voc → Prop}
     (h1 : ∀ φ ∈ φs', φ ∈ φs) (h2 : ∀ φ ∈ φs, φ ∈ φs' ∨ φ = .top) : CR C (conjU φs) (conjU φs') := by
   refine ⟨fun y hy => ?_, fun σ _ v i => ?_⟩
   · rw [fv_conjU] at hy ⊢; obtain ⟨φ, hφ, hy⟩ := hy; exact ⟨φ, h1 φ hφ, hy⟩
@@ -208,7 +209,7 @@ theorem cr_conj_drop {φs φs' : List (UFormula S.voc)} {C : Str S.voc.toSignatu
     · exact h φ h'
     · trivial
 
-theorem cr_disj_drop {φs φs' : List (UFormula S.voc)} {C : Str S.voc.toSignature → Prop}
+theorem cr_disj_drop {φs φs' : List (UFormula S.voc)} {C : Str S.voc → Prop}
     (h1 : ∀ φ ∈ φs', φ ∈ φs) (h2 : ∀ φ ∈ φs, φ ∈ φs' ∨ φ = .neg .top) : CR C (disjU φs) (disjU φs') := by
   refine ⟨fun y hy => ?_, fun σ _ v i => ?_⟩
   · rw [fv_disjU] at hy ⊢; obtain ⟨φ, hφ, hy⟩ := hy; exact ⟨φ, h1 φ hφ, hy⟩
@@ -216,7 +217,7 @@ theorem cr_disj_drop {φs φs' : List (UFormula S.voc)} {C : Str S.voc.toSignatu
     refine ⟨fun ⟨φ, hφ, hs⟩ => ⟨φ, h1 φ hφ, hs⟩, fun ⟨φ, hφ, hs⟩ => ?_⟩
     rcases h2 φ hφ with h' | rfl
     · exact ⟨φ, h', hs⟩
-    · simp [UFormula.sat] at hs
+    · simp [Formula.sat] at hs
 
 theorem find_set (m : AMap α) (k n : String) (a : α) :
     (m.set k a).find n = if n = k then some a else m.find n := by
@@ -266,10 +267,10 @@ theorem find_filter (m : AMap α) (k n : String) :
 def EnvStep (N : Names TVar V) (env env' : AMap Bool) (r : String) (G' : UFormula S.voc) (xs : List Aeneas.Std.U32) : Prop :=
   ∀ r' b, env'.find r' = some b → (r' ≠ r ∧ env.find r' = some b) ∨
     (r' = r ∧ (b = false → ∀ σ v i, ¬ G'.sat σ v i) ∧
-      (b = true → xs = [] ∧ S.voc.ι (N.ev r) = 0 ∧ ∀ σ v i, G'.sat σ v i))
+      (b = true → xs = [] ∧ ∀ σ v i, G'.sat σ v i))
 
 theorem envStep_cfold (env : AMap Bool) (r : String) {g' : G TVar} {G' : UFormula S.voc}
-    (hg' : formula N g' = some G') {vs : List (TVar × Option Efc.Ty)} (har : S.voc.ι (N.ev r) = vs.length) :
+    (hg' : formula N g' = some G') {vs : List (TVar × Option Efc.Ty)} :
     EnvStep N env (cfoldEnv env r g'.form vs) r G' (vs.map fun p => N.var p.1) := by
   intro r' b hf
   have hfil : ∀ {b}, AMap.find (env.filter (·.1 != r)) r' = some b → r' ≠ r ∧ env.find r' = some b := by
@@ -293,7 +294,7 @@ theorem envStep_cfold (env : AMap Bool) (r : String) {g' : G TVar} {G' : UFormul
       rcases hset hf with h | ⟨rfl, rfl⟩
       · exact .inl h
       · refine .inr ⟨rfl, (fun _ σ v i => ?_), (fun h => by cases h)⟩
-        rw [formula_ff (constOf_ff.1 hc) hg']; simp [UFormula.sat]
+        rw [formula_ff (constOf_ff.1 hc) hg']; simp [Formula.sat]
     | true =>
       simp only
       split
@@ -303,63 +304,44 @@ theorem envStep_cfold (env : AMap Bool) (r : String) {g' : G TVar} {G' : UFormul
         · exact .inl h
         · have hv' : vs = [] := List.isEmpty_iff.1 hv
           subst hv'
-          refine .inr ⟨rfl, (fun h => by cases h), fun _ => ⟨rfl, by simpa using har, fun σ v i => ?_⟩⟩
+          refine .inr ⟨rfl, (fun h => by cases h), fun _ => ⟨rfl, fun σ v i => ?_⟩⟩
           rw [formula_tt (constOf_tt.1 hc) hg']; trivial
       · intro hf; exact .inl (hfil hf)
 
-theorem covers_of_map {Voc : Vocabulary} {v : Val Voc} {xs : List Voc.𝕍} {ds : List Voc.𝔻}
-    (h : xs.map v = ds.map some) : ∀ y ∈ xs, (v y).isSome := by
-  intro y hy
-  have : v y ∈ ds.map some := h ▸ List.mem_map_of_mem hy
-  obtain ⟨d, -, hd⟩ := List.mem_map.1 this
-  rw [← hd]; rfl
-
-/-- **A folded let**: the body `G'` has the events of `G` (its free variables are parameters), and
+/-- **A folded let**: the body `G'` has the events of `G`, and
     the scope is read with the environment `env'`. -/
 theorem cr_flet (hEN : EvInj N EN) {env env' : AMap Bool} {r : String} {lg lh : List String}
     {xs : List Aeneas.Std.U32} {G G' H H' : UFormula S.voc}
-    (hrE : r ∈ EN) (hlhE : ∀ n ∈ lh, n ∈ EN) (hrh : r ∉ lh) (hGx : ∀ y ∈ G.fv, y ∈ xs)
+    (hrE : r ∈ EN) (hlhE : ∀ n ∈ lh, n ∈ EN) (hrh : r ∉ lh)
     (iG : CR (CS N EN env lg) G G') (hstep : EnvStep N env env' r G' xs) (iH : CR (CS N EN env' lh) H H') :
     CR (CS N EN env (r :: (lg ++ lh))) (.letin (N.ev r) xs G H) (.letin (N.ev r) xs G' H') := by
   refine ⟨iH.1, fun σ hσ v i => ?_⟩
-  simp only [UFormula.sat]
+  simp only [Formula.sat]
   have hσg : CS N EN env lg σ := cs_sub (fun n hn => .tail _ (List.mem_append_left _ hn)) σ hσ
-  have heq : σ.extend (N.ev r) xs G.fv (fun v' j => G.sat σ v' j) =
-      σ.extend (N.ev r) xs G'.fv (fun v' j => G'.sat σ v' j) := by
-    simp only [Str.extend, Str.mk.injEq, true_and]
-    funext j; ext ev
-    simp only [Set.mem_union, Set.mem_setOf_eq]
-    refine or_congr_right (and_congr_right fun _ => exists_congr fun v' => ?_)
-    constructor
-    · rintro ⟨-, hm, hs⟩
-      have hc := covers_of_map hm
-      exact ⟨fun y hy => hc y (hGx y (iG.1 hy)), hm, (iG.2 σ hσg v' j).2 hs⟩
-    · rintro ⟨-, hm, hs⟩
-      have hc := covers_of_map hm
-      exact ⟨fun y hy => hc y (hGx y hy), hm, (iG.2 σ hσg v' j).1 hs⟩
+  have heq : σ.extend (N.ev r) xs (fun v' j => G.sat σ v' j) = σ.extend (N.ev r) xs (fun v' j => G'.sat σ v' j) := by
+    congr 1; funext v' j; exact propext (iG.2 σ hσg v' j).symm
+  change H'.sat (σ.extend (N.ev r) xs fun v' j => G'.sat σ v' j) v i ↔ H.sat (σ.extend (N.ev r) xs fun v' j => G.sat σ v' j) v i
   rw [heq]
   refine iH.2 _ ⟨fun r' b hf => ?_, fun j ev hev he => ?_⟩ v i
   · rcases hstep r' b hf with ⟨hne, hf'⟩ | ⟨rfl, hb0, hb1⟩
     · obtain ⟨hr'E, h0, h1⟩ := hσ.1 r' b hf'
       refine ⟨hr'E, fun hb j ev hev => ?_, fun hb j => ?_⟩
-      · rcases hev with hev | ⟨he, -⟩
+      · rcases hev with hev | ⟨_, he, -⟩
         · exact h0 hb j ev hev
-        · rw [he]; exact fun e => hne (hEN _ hrE _ hr'E e).symm
-      · obtain ⟨ev, hev, he⟩ := h1 hb j; exact ⟨ev, .inl hev, he⟩
-    · have hnoR : ∀ j, ∀ ev ∈ σ.D j, ev.e ≠ N.ev r' := fun j ev hev he =>
+        · rw [show ev.1 = N.ev r from congrArg Prod.fst he]; exact fun e => hne (hEN _ hrE _ hr'E e).symm
+      · exact .inl (h1 hb j)
+    · have hnoR : ∀ j, ∀ ev ∈ σ.D j, ev.1 ≠ N.ev r' := fun j ev hev he =>
         hσ.2 j ev hev ⟨r', .head _, he.symm⟩
       refine ⟨hrE, fun hb j ev hev => ?_, fun hb j => ?_⟩
-      · rcases hev with hev | ⟨-, v', -, -, hs⟩
+      · rcases hev with hev | ⟨v', -, hs⟩
         · exact hnoR j ev hev
         · exact absurd hs (hb0 hb σ v' j)
-      · obtain ⟨hx0, hι, hs⟩ := hb1 hb
-        refine ⟨⟨N.ev r', [], by simpa using hι.symm⟩, .inr ⟨rfl, fun _ => none, fun y hy => ?_, ?_, hs σ _ j⟩, rfl, rfl⟩
-        · exact absurd (hGx y (iG.1 hy)) (by rw [hx0]; simp)
-        · rw [hx0]; rfl
-  · rcases hev with hev | ⟨he', -⟩
+      · obtain ⟨hx0, hs⟩ := hb1 hb
+        exact .inr ⟨v, by rw [hx0]; rfl, hs σ v j⟩
+  · rcases hev with hev | ⟨_, he', -⟩
     · exact hσ.2 j ev hev (by obtain ⟨s, hs, e⟩ := he; exact ⟨s, .tail _ (List.mem_append_right _ hs), e⟩)
     · obtain ⟨s, hs, e⟩ := he
-      rw [he'] at e
+      rw [show ev.1 = N.ev r from congrArg Prod.fst he'] at e
       exact hrh ((hEN _ (hlhE s hs) _ hrE e) ▸ hs)
 
 end Fold
@@ -367,26 +349,23 @@ end Fold
 section Main
 variable {N : Names TVar V} {EN : Set String}
 
-/-- What the induction needs of a part with the names `fn`, the lets `ln` and the lets' arities
-    `la`. -/
-structure CH (N : Names TVar V) (EN : Set String) (fn ln : List String) (la : List (String × Nat)) : Prop where
+/-- What the induction needs of a part with the names `fn`, and the lets `ln`. -/
+structure CH (N : Names TVar V) (EN : Set String) (fn ln : List String) : Prop where
   hfn : ∀ n ∈ fn, n ∈ EN
   hln : ∀ n ∈ ln, n ∈ EN
   hnd : ln.Nodup
-  har : ∀ p ∈ la, S.voc.ι (N.ev p.1) = p.2
 
-theorem CH.sub {fn ln fn' ln' : List String} {la la' : List (String × Nat)} (h : CH (S := S) N EN fn ln la)
-    (hfn : ∀ n ∈ fn', n ∈ fn) (hln : ln'.Sublist ln) (hla : ∀ p ∈ la', p ∈ la) : CH (S := S) N EN fn' ln' la' :=
-  ⟨fun n hn => h.hfn n (hfn n hn), fun n hn => h.hln n (hln.subset hn), h.hnd.sublist hln,
-    fun p hp => h.har p (hla p hp)⟩
+theorem CH.sub {fn ln fn' ln' : List String} (h : CH N EN fn ln)
+    (hfn : ∀ n ∈ fn', n ∈ fn) (hln : ln'.Sublist ln) : CH N EN fn' ln' :=
+  ⟨fun n hn => h.hfn n (hfn n hn), fun n hn => h.hln n (hln.subset hn), h.hnd.sublist hln⟩
 
-theorem CH.left {fn fn' ln ln' : List String} {la la' : List (String × Nat)}
-    (h : CH (S := S) N EN (fn ++ fn') (ln ++ ln') (la ++ la')) : CH (S := S) N EN fn ln la :=
-  h.sub (fun _ hn => List.mem_append_left _ hn) (List.sublist_append_left _ _) (fun _ hp => List.mem_append_left _ hp)
+theorem CH.left {fn fn' ln ln' : List String}
+    (h : CH N EN (fn ++ fn') (ln ++ ln')) : CH N EN fn ln :=
+  h.sub (fun _ hn => List.mem_append_left _ hn) (List.sublist_append_left _ _)
 
-theorem CH.right {fn fn' ln ln' : List String} {la la' : List (String × Nat)}
-    (h : CH (S := S) N EN (fn ++ fn') (ln ++ ln') (la ++ la')) : CH (S := S) N EN fn' ln' la' :=
-  h.sub (fun _ hn => List.mem_append_right _ hn) (List.sublist_append_right _ _) (fun _ hp => List.mem_append_right _ hp)
+theorem CH.right {fn fn' ln ln' : List String}
+    (h : CH N EN (fn ++ fn') (ln ++ ln')) : CH N EN fn' ln' :=
+  h.sub (fun _ hn => List.mem_append_right _ hn) (List.sublist_append_right _ _)
 
 theorem crs {env : AMap Bool} {l l' : List String} {φ φ' : UFormula S.voc} (h : CR (CS N EN env l) φ φ')
     (hl : ∀ n ∈ l, n ∈ l') : CR (CS N EN env l') φ φ' := cr_mono h (cs_sub hl)
@@ -398,7 +377,7 @@ mutual
 /-- **Constant folding keeps the meaning** of a part, where the environment holds and its lets
     have no events. -/
 theorem cf_form : ∀ (f : Form TVar Unit) (u : Unit) (env : AMap Bool) {φ : UFormula S.voc},
-    CH (S := S) N EN (formNames f) (Form.letNames f) (Form.letArs f) → F.vsimpOk (.mk f u) = true →
+    CH N EN (formNames f) (Form.letNames f) → F.vsimpOk (.mk f u) = true →
     form N f = some φ →
     ∃ φ', form N (cfoldForm env f) = some φ' ∧ CR (CS N EN env (Form.letNames f)) φ φ'
   | .TT, _, _, φ, _, _, hφ => ⟨φ, hφ, cr_refl φ⟩
@@ -418,8 +397,7 @@ theorem cf_form : ∀ (f : Form TVar Unit) (u : Unit) (env : AMap Bool) {φ : UF
       | false =>
         refine ⟨_, rfl, cr_bot fun σ hσ v i hs => ?_⟩
         obtain ⟨-, h0, -⟩ := hσ.1 r false hf
-        obtain ⟨ds, -, ev, hev, he, -⟩ := hs
-        exact h0 rfl i ev hev he
+        exact h0 rfl i _ hs rfl
       | true =>
         simp only
         split
@@ -428,8 +406,7 @@ theorem cf_form : ∀ (f : Form TVar Unit) (u : Unit) (env : AMap Bool) {φ : UF
           subst this
           refine ⟨_, rfl, cr_top fun σ hσ v i => ?_⟩
           obtain ⟨-, -, h1⟩ := hσ.1 r true hf
-          obtain ⟨ev, hev, he, ha⟩ := h1 rfl i
-          exact ⟨[], rfl, ev, hev, he, ha⟩
+          exact h1 rfl i
         · exact ⟨_, rfl, cr_refl _⟩
   | .flet r e vs (.mk g gu) (.mk h hu), _, env, φ, hc, hv, hφ => by
     simp only [form, Option.bind_eq_bind] at hφ
@@ -438,10 +415,9 @@ theorem cf_form : ∀ (f : Form TVar Unit) (u : Unit) (env : AMap Bool) {φ : UF
     simp only [Option.some.injEq] at hφ; subst hφ
     simp only [F.vsimpOk, Bool.and_eq_true] at hv
     obtain ⟨⟨hsub, hvg⟩, hvh⟩ := hv
-    simp only [formNames, Form.letNames, Form.letArs] at hc
-    have hc' : CH (S := S) N EN (fNames (.mk g gu) ++ fNames (.mk h hu)) (F.letNames (.mk g gu) ++ F.letNames (.mk h hu))
-        (F.letArs (.mk g gu) ++ F.letArs (.mk h hu)) :=
-      hc.sub (fun n hn => .tail _ hn) (List.sublist_cons_self _ _) (fun p hp => .tail _ hp)
+    simp only [formNames, Form.letNames] at hc
+    have hc' : CH N EN (fNames (.mk g gu) ++ fNames (.mk h hu)) (F.letNames (.mk g gu) ++ F.letNames (.mk h hu)) :=
+      hc.sub (fun n hn => .tail _ hn) (List.sublist_cons_self _ _)
     obtain ⟨G', hG', iG⟩ := cf_formula (.mk g gu) env hc'.left hvg hG
     obtain ⟨H', hH', iH⟩ := cf_formula (.mk h hu) (cfoldEnv env r (cfold env (.mk g gu)).form vs) hc'.right hvh hH
     refine ⟨_, by simp only [cfoldForm, form, hG', hH']; rfl, ?_⟩
@@ -449,12 +425,7 @@ theorem cf_form : ∀ (f : Form TVar Unit) (u : Unit) (env : AMap Bool) {φ : UF
     rw [List.nodup_cons] at hnd
     exact cr_flet hEN (hc.hln r (.head _)) (fun n hn => hc.hln n (.tail _ (List.mem_append_right _ hn)))
       (fun hm => hnd.1 (List.mem_append_right _ hm))
-      (fun y hy => by
-        obtain ⟨x, hx, rfl⟩ := formula_efv (N := N) hid (.mk g gu) hG y hy
-        simp only [isSub, List.all_eq_true, List.contains_iff_mem] at hsub
-        obtain ⟨p, hp, rfl⟩ := List.mem_map.1 (hsub x hx)
-        exact List.mem_map_of_mem hp)
-      iG (envStep_cfold env r hG' (hc.har (r, vs.length) (.head _))) iH
+      iG (envStep_cfold env r hG') iH
   | .neg g, _, env, φ, hc, hv, hφ => by
     simp only [form, Option.bind_eq_bind] at hφ
     obtain ⟨G, hG, hφ⟩ := bsome hφ
@@ -467,11 +438,11 @@ theorem cf_form : ∀ (f : Form TVar Unit) (u : Unit) (env : AMap Bool) {φ : UF
       | false =>
         have := formula_ff (constOf_ff.1 hk) hG'; subst this
         refine ⟨_, by simp only [cfoldForm, hk, ofConst]; rfl, cr_top fun σ hσ v i => ?_⟩
-        simp only [UFormula.sat]; rw [← iG.2 σ hσ v i]; simp [UFormula.sat]
+        simp only [Formula.sat]; rw [← iG.2 σ hσ v i]; simp [Formula.sat]
       | true =>
         have := formula_tt (constOf_tt.1 hk) hG'; subst this
         refine ⟨_, by simp only [cfoldForm, hk, ofConst]; rfl, cr_bot fun σ hσ v i => ?_⟩
-        simp only [UFormula.sat]; rw [← iG.2 σ hσ v i]; simp [UFormula.sat]
+        simp only [Formula.sat]; rw [← iG.2 σ hσ v i]; simp [Formula.sat]
   | .and sd fs, _, env, φ, hc, hv, hφ => by
     simp only [form] at hφ
     obtain ⟨φs, hφs, rfl⟩ := conj_some (N := N) (S := S) hφ
@@ -483,7 +454,7 @@ theorem cf_form : ∀ (f : Form TVar Unit) (u : Unit) (env : AMap Bool) {φ : UF
       refine ⟨_, rfl, cr_bot fun σ hσ v i hs => ?_⟩
       have := ((cr_conjU iφ).2 σ hσ v i).2 hs
       rw [conjU_sat] at this
-      simpa [UFormula.sat] using this _ hbot
+      simpa [Formula.sat] using this _ hbot
     · obtain ⟨φs'', h'', h1, h2⟩ := filter_tt hφs'
       refine ⟨conjU φs'', ?_, cr_trans (cr_conjU iφ) (cr_conj_drop h1 h2)⟩
       have hcj := conj_of (N := N) (S := S) h''
@@ -515,7 +486,7 @@ theorem cf_form : ∀ (f : Form TVar Unit) (u : Unit) (env : AMap Bool) {φ : UF
       have := formula_ff (constOf_ff.1 (by simpa using hk)) hG'; subst this
       refine ⟨_, rfl, cr_bot fun σ hσ v i hs => ?_⟩
       obtain ⟨d, hd⟩ := hs
-      have := (iG.2 σ hσ _ i).2 hd; simp [UFormula.sat] at this
+      have := (iG.2 σ hσ _ i).2 hd; simp [Formula.sat] at this
     · exact ⟨_, by simp only [form, hG']; rfl, cr_ex _ iG⟩
   | .forall x g, _, env, φ, hc, hv, hφ => by
     simp only [form, Option.bind_eq_bind] at hφ
@@ -527,7 +498,7 @@ theorem cf_form : ∀ (f : Form TVar Unit) (u : Unit) (env : AMap Bool) {φ : UF
     · rename_i hk
       have := formula_tt (constOf_tt.1 (by simpa using hk)) hG'; subst this
       refine ⟨_, rfl, cr_top fun σ hσ v i => ?_⟩
-      simp only [UFormula.all, UFormula.sat, not_exists, not_not]
+      simp only [UFormula.all, Formula.sat, not_exists, not_not]
       intro d; exact (iG.2 σ hσ _ i).1 trivial
     · exact ⟨_, by simp only [form, hG']; rfl, cr_neg (cr_ex _ (cr_neg iG))⟩
   | .imp sd g h, _, env, φ, hc, hv, hφ => by
@@ -566,7 +537,7 @@ theorem cf_form : ∀ (f : Form TVar Unit) (u : Unit) (env : AMap Bool) {φ : UF
       have := formula_ff (constOf_ff.1 (by simpa using hk)) hG'; subst this
       refine ⟨_, rfl, cr_bot fun σ hσ v i hs => ?_⟩
       obtain ⟨j, -, -, hj, -⟩ := hs
-      have := (iG.2 σ hσ v j).2 hj; simp [UFormula.sat] at this
+      have := (iG.2 σ hσ v j).2 hj; simp [Formula.sat] at this
     · exact ⟨_, by simp only [form, hI, hG']; rfl, cr_since I (cr_refl _) iG⟩
   | .eventually itv g, _, env, φ, hc, hv, hφ => by
     simp only [form, Option.bind_eq_bind] at hφ
@@ -580,7 +551,7 @@ theorem cf_form : ∀ (f : Form TVar Unit) (u : Unit) (env : AMap Bool) {φ : UF
       have := formula_ff (constOf_ff.1 (by simpa using hk)) hG'; subst this
       refine ⟨_, rfl, cr_bot fun σ hσ v i hs => ?_⟩
       obtain ⟨j, -, -, hj, -⟩ := hs
-      have := (iG.2 σ hσ v j).2 hj; simp [UFormula.sat] at this
+      have := (iG.2 σ hσ v j).2 hj; simp [Formula.sat] at this
     · exact ⟨_, by simp only [form, hI, hG']; rfl, cr_until I (cr_refl _) iG⟩
   | .historically itv g, _, env, φ, hc, hv, hφ => by
     simp only [form, Option.bind_eq_bind] at hφ
@@ -615,7 +586,7 @@ theorem cf_form : ∀ (f : Form TVar Unit) (u : Unit) (env : AMap Bool) {φ : UF
       have := formula_ff (constOf_ff.1 (by simpa using hk)) hH'; subst this
       refine ⟨_, rfl, cr_bot fun σ hσ v i hs => ?_⟩
       obtain ⟨j, -, -, hj, -⟩ := hs
-      have := (iH'.2 σ hσ v j).2 hj; simp [UFormula.sat] at this
+      have := (iH'.2 σ hσ v j).2 hj; simp [Formula.sat] at this
     · exact ⟨_, by simp only [form, hI, hG', hH']; rfl, cr_since I iG' iH'⟩
   | .until sd itv g h, _, env, φ, hc, hv, hφ => by
     simp only [form, Option.bind_eq_bind] at hφ
@@ -636,7 +607,7 @@ theorem cf_form : ∀ (f : Form TVar Unit) (u : Unit) (env : AMap Bool) {φ : UF
       have := formula_ff (constOf_ff.1 (by simpa using hk)) hH'; subst this
       refine ⟨_, rfl, cr_bot fun σ hσ v i hs => ?_⟩
       obtain ⟨j, -, -, hj, -⟩ := hs
-      have := (iH'.2 σ hσ v j).2 hj; simp [UFormula.sat] at this
+      have := (iH'.2 σ hσ v j).2 hj; simp [Formula.sat] at this
     · exact ⟨_, by simp only [form, hI, hG', hH']; rfl, cr_until I iG' iH'⟩
   | .type g ty, _, env, φ, hc, hv, hφ => by
     simp only [form] at hφ
@@ -648,12 +619,12 @@ theorem cf_form : ∀ (f : Form TVar Unit) (u : Unit) (env : AMap Bool) {φ : UF
     exact ⟨G', by simp only [cfoldForm, form]; exact hG', iG⟩
 
 theorem cf_formula : ∀ (f : G TVar) (env : AMap Bool) {φ : UFormula S.voc},
-    CH (S := S) N EN (fNames f) (F.letNames f) (F.letArs f) → F.vsimpOk f = true → formula N f = some φ →
+    CH N EN (fNames f) (F.letNames f) → F.vsimpOk f = true → formula N f = some φ →
     ∃ φ', formula N (cfold env f) = some φ' ∧ CR (CS N EN env (F.letNames f)) φ φ'
   | .mk f u, env, _, hc, hv, hφ => cf_form f u env hc hv hφ
 
 theorem cf_list : ∀ (fs : List (G TVar)) (env : AMap Bool) {φs : List (UFormula S.voc)},
-    CH (S := S) N EN (fNamesL fs) (F.letNamesL fs) (F.letArsL fs) → F.vsimpOkL fs = true →
+    CH N EN (fNamesL fs) (F.letNamesL fs) → F.vsimpOkL fs = true →
     List.Forall₂ (fun f φ => formula N f = some φ) fs φs →
     ∃ φs', List.Forall₂ (fun f φ => formula N f = some φ) (cfoldList env fs) φs' ∧
       List.Forall₂ (CR (CS N EN env (F.letNamesL fs))) φs φs'
@@ -671,10 +642,10 @@ end
 /-- **`cfold []` keeps the meaning** on the structures where the lets have no events. -/
 theorem cfold_sem {f : G TVar} {φ : UFormula S.voc} (hfn : ∀ n ∈ fNames f, n ∈ EN)
     (hln : ∀ n ∈ F.letNames f, n ∈ EN) (hnd : (F.letNames f).Nodup)
-    (har : ∀ p ∈ F.letArs f, S.voc.ι (N.ev p.1) = p.2) (hv : F.vsimpOk f = true) (hφ : formula N f = some φ) :
+    (hv : F.vsimpOk f = true) (hφ : formula N f = some φ) :
     ∃ φ', formula N (cfold [] f) = some φ' ∧ φ'.fv ⊆ φ.fv ∧
-      ∀ σ : Str S.voc.toSignature, NoEv σ (evs N (F.letNames f)) → ∀ v i, φ'.sat σ v i ↔ φ.sat σ v i := by
-  obtain ⟨φ', h', i⟩ := cf_formula hid hEN f [] ⟨hfn, hln, hnd, har⟩ hv hφ
+      ∀ σ : Str S.voc, NoEv σ (evs N (F.letNames f)) → ∀ v i, φ'.sat σ v i ↔ φ.sat σ v i := by
+  obtain ⟨φ', h', i⟩ := cf_formula hid hEN f [] ⟨hfn, hln, hnd⟩ hv hφ
   exact ⟨φ', h', i.1, fun σ hno => i.2 σ ⟨fun r b h => by simp [AMap.find] at h, hno⟩⟩
 end Main
 

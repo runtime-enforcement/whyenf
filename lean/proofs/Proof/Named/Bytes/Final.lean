@@ -6,30 +6,16 @@ import Proof.Named.Bytes.Tables
 import Proof.Named.Final
 
 namespace EnfflashVerified.Gen
-open Named Paper Aeneas Aeneas.Std enfflash_core EnfflashCore Efc
-open Bytes (load_encode load_tables small)
+open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc
+open Bytes (load_encode load_tables)
 
 variable {V : Type} [Vals V]
 
-/-- What `checked` checks. -/
-theorem checked_ok {sg : Sig} {l : Core.Loaded} {c : Core.Compiled} (h : Encode.checked sg l = .ok c) :
-    c = Encode.compiled sg l ∧ Fits.loaded l = true ∧ (∀ x ∈ c.calls, x.2 < 2 ^ 32) ∧
-      (∀ x ∈ c.operators, x.2.1 < 2 ^ 32 ∧ x.2.2 < 2 ^ 32) ∧
-      (∀ x ∈ c.declared, x.2 < 2 ^ 32) ∧ small c.program = true ∧ small c.tables = true := by
-  unfold Encode.checked at h
-  simp only at h
-  split at h; · cases h
-  split at h; · cases h
-  split at h; · cases h
-  rename_i h1 h2 h3
-  simp only [Except.ok.injEq] at h
-  subst h
-  simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, List.all_eq_true, Encode.below, decide_eq_true_eq] at h1 h2 h3
-  exact ⟨rfl, h1, h2.1.1, h2.1.2, h2.2, decide_eq_true h3.1, decide_eq_true h3.2⟩
-
 /-- The engine started in the state `s`. -/
-noncomputable def startIn (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Sig) (l : Core.Loaded)
-    (ord : ℕ → DB (voc M E).toSignature → List (Paper.Event (voc M E).toSignature)) (s : State V) :
+noncomputable def startIn (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig) (l : Core.Loaded)
+    (ord : ℕ → DB (voc M E).toSignature → List (Draft.Event (voc M E).toSignature)) (s : State V) :
     Enforcer (voc M E).toSignature (Causable M E sg) (Suppressable M E sg) :=
   ⟨(State V), s, (OnLoaded.enforcer M E H sg l ord).μ, (OnLoaded.enforcer M E H sg l ord).ν⟩
 
@@ -40,13 +26,13 @@ noncomputable def startOf (r : Result (engine.Program V × engine.Engine V (Row 
   | none => .stopped
 
 /-- **The engine loaded from the bytes differs from today's only in how the initial state is computed.** -/
-theorem enforcer_new (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Sig) (l : Core.Loaded) (ord) :
+theorem enforcer_new (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig) (l : Core.Loaded) (ord) :
     enforcer M E H sg (Encode.compiled sg l) ord = startIn M E H sg l ord (startOf (create H (Encode.compiled sg l))) := rfl
-theorem enforcer_old (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Sig) (l : Core.Loaded) (ord) :
+theorem enforcer_old (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig) (l : Core.Loaded) (ord) :
     OnLoaded.enforcer M E H sg l ord = startIn M E H sg l ord (startOf (OnLoaded.create H l)) := rfl
 
 /-- What the checks of an accepted program give here. -/
-theorem compiles_checks {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {l : Core.Loaded}
+theorem compiles_checks {py : Option String} {fs : Bool} {sg : Efc.Sig} {f : Efc.Formula} {l : Core.Loaded}
     (h : OnLoaded.Compiles py fs sg f l) :
     Check.ok l = true ∧ LiftExists.sizesOk l = true ∧ Sizes.callsOk sg l = true := by
   obtain ⟨f0, -, t, o, -, hbuild, rfl⟩ := OnLoaded.compiles_iff.1 h
@@ -55,11 +41,11 @@ theorem compiles_checks {py : Option String} {fs : Bool} {sg : Sig} {f : Formula
   rw [hb] at hin
   simp only [Fragment.checks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hin
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, hsizes, -, -, -, hcalls, -, -, -, -, -, ⟨⟨hok, -⟩, -⟩, -⟩ := hin
+    -, hsizes, -, -, -, hcalls, -, -, -, -, -, -, ⟨⟨hok, -⟩, -⟩, -⟩ := hin
   exact ⟨hok, hsizes, hcalls⟩
 
 /-- The compiler gives the bytes of the program that it gave before, if they pass `checked`. -/
-theorem compiles_checked {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {c : Core.Compiled} :
+theorem compiles_checked {py : Option String} {fs : Bool} {sg : Efc.Sig} {f : Efc.Formula} {c : Core.Compiled} :
     Compiles py fs sg f c ↔ ∃ l, OnLoaded.Compiles py fs sg f l ∧ Encode.checked sg l = .ok c := by
   simp only [OnLoaded.compiles_iff]
   unfold Compiles compileWith
@@ -109,22 +95,22 @@ theorem enforces_traces : EnforcesTraces V := by
     simp only [Encode.compiled, List.getElem?_map, Option.map_eq_some_iff] at hk
     obtain ⟨op, hn, rfl⟩ := hk
     exact hnum.opOf k op hn
-  · have hB' : OnLoaded.Behaves M H l num := ⟨hB.call, hB.check, fun f rows X hX out ho r => by
-      rw [hB.aggregate f rows X hX out ho r]
+  · have hB' : OnLoaded.Behaves M H l num := ⟨hB.call, hB.check, fun f rows X out ho r => by
+      rw [hB.aggregate f rows X out ho r]
       refine exists_congr fun op => and_congr_left fun _ => ?_
       simp only [Encode.compiled, List.getElem?_map, Option.map_eq_some_iff, Prod.mk.injEq]
       constructor
       · rintro ⟨a, op', h, rfl, rfl⟩; exact h
       · intro h; exact ⟨_, op, h, rfl, rfl⟩⟩
     have := hrun H hB' ord hord ρ hρ hsig
-    have key : ∀ r, r = OnLoaded.create H l → ∃ σ' : Trace (voc M E).toSignature, (∀ i, φ.satTr σ' Val.empty i) ∧
-        ∀ k, ∃ (s : State V) (σ : _), (startIn M E H sg l ord (startOf r)).run ρ k = some (s, σ) ∧ s ≠ .illegal ∧
+    have key : ∀ r, r = OnLoaded.create H l → ∃ σ' : Trace (voc M E).toSignature, (∀ v i, φ.satTr σ' v i) ∧
+        ∀ k, ∃ (s : State V) (σ : _), runA (startIn M E H sg l ord (startOf r)) ρ k = some (s, σ) ∧ s ≠ .illegal ∧
           (s ≠ .stopped → ∀ i x, σ.seq.get? i = some x → σ'.seq.get? i = some x) := by
       rintro _ rfl; exact this
     exact key _ (load_encode H hH.const rfl hok hsizes hv h3)
 
 /-- The columns of an operator in the tables are those of every aggregation that uses it. -/
-theorem op_columns {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {l : Core.Loaded} (h : OnLoaded.Compiles py fs sg f l)
+theorem op_columns {py : Option String} {fs : Bool} {sg : Efc.Sig} {f : Efc.Formula} {l : Core.Loaded} (h : OnLoaded.Compiles py fs sg f l)
     {p k : ℕ} {args : List Core.Term} {groups vars : List ℕ} {b : Core.Clause}
     (hd : Core.Def.agg p k args groups vars b ∈ l.prog.defs) :
     ∃ op, (Encode.compiled sg l).operators[k]? = some (op, args.length, (Check.width l.rels p).getD 0 - groups.length) := by
@@ -134,7 +120,7 @@ theorem op_columns {py : Option String} {fs : Bool} {sg : Sig} {f : Formula} {l 
   rw [hb] at hin
   simp only [Fragment.checks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hin
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, hfnok, -, -⟩ := hin
+    -, -, -, -, -, -, -, -, -, -, hfnok, -, -⟩ := hin
   have hP := fnParts hfnok
   have hlt := hP.aggs p k args groups vars b hd
   have e := List.getElem?_eq_getElem hlt

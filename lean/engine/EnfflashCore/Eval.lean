@@ -3,6 +3,7 @@
   of EF.
 -/
 import EnfflashCore.EvalJoin
+import EnfflashCore.XSem
 
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
@@ -17,7 +18,7 @@ variable {R V F : Type} {S : Sem V}
 
 /-! ### Clauses in the semantics -/
 
-def Filter.abs (S : Sem V) : eval.Filter V → Paper.Filter S.voc
+def Filter.abs (S : Sem V) : eval.Filter V → Draft.Filter S.voc.toNames
   | .True => .tt
   | .False => .ff
   | .Pred p ts => .pred p (Terms.abs S ts)
@@ -26,70 +27,18 @@ def Filter.abs (S : Sem V) : eval.Filter V → Paper.Filter S.voc
   | .Not f => .not (Filter.abs S f)
 
 /-- The valuations that extend one of `A` by one of `⟦γ⟧_R`, for each `γ` in turn. -/
-def joinAll (RI : Paper.Interpretation S.voc) (A : Set (Val V)) (atoms : List (eval.Atom V)) :
+def joinAll (RI : Draft.Interpretation S.voc) (A : Set (Val V)) (atoms : List (eval.Atom V)) :
     Set (Val V) :=
-  atoms.foldl (fun A γ => Paper.join (Voc := S.voc) A ((Atom.abs S γ).sem RI)) A
+  atoms.foldl (fun A γ => vjoin (Voc := S.voc) A (atomSem RI (Atom.abs S γ))) A
 
 /-- `⟦κ₁ or … or κ_m if φ⟧_R`, or `⟦if φ⟧_R` without guards. -/
-def clauseSem (RI : Paper.Interpretation S.voc) (c : eval.Clause V) : Set (Val V) :=
+def clauseSem (RI : Draft.Interpretation S.voc) (c : eval.Clause V) : Set (Val V) :=
   if c.guards.val = [] then
-    {v | Paper.Val.dom (Voc := S.voc) v = (Filter.abs S c.filter).fv ∧
+    {v | Draft.Val.dom (V := S.voc) v = (Filter.abs S c.filter).fv ∧
       (Filter.abs S c.filter).holds RI v}
   else
     {v | (∃ κ ∈ c.guards.val, v ∈ joinAll RI {fun _ => none} κ.val) ∧
       (Filter.abs S c.filter).holds RI v}
-
-/-- The clause of the paper that `c` is; each conjunction must have an atom. -/
-theorem clauseSem_guarded (RI : Paper.Interpretation S.voc) (c : eval.Clause V)
-    (π : Paper.EGuards S.voc)
-    (h : π.toList.map Paper.NList.toList =
-      c.guards.val.map fun κ => κ.val.map (Atom.abs S)) :
-    clauseSem RI c = Paper.Clause.sem RI (.guarded π (some (Filter.abs S c.filter))) := by
-  have key : ∀ (κ : Paper.EGuard S.voc) (bs : List (eval.Atom V)),
-      κ.toList = bs.map (Atom.abs S) → κ.sem RI = joinAll RI {fun _ => none} bs := by
-    intro κ bs hκ
-    have he : ∀ A : Set (Paper.Val S.voc), Paper.join {Paper.Val.empty} A = A := by
-      intro A; ext u
-      constructor
-      · rintro ⟨v, rfl, w, hw, _, rfl⟩
-        have : Paper.Val.union (Voc := S.voc) Paper.Val.empty w = w := by
-          funext x; simp [Paper.Val.union, Paper.Val.empty]
-        rw [this]; exact hw
-      · intro hu
-        refine ⟨Paper.Val.empty, rfl, u, hu, ?_, ?_⟩
-        · intro x a b ha; cases ha
-        · funext x; simp [Paper.Val.union, Paper.Val.empty]
-    cases bs with
-    | nil => simp [Paper.NList.toList] at hκ
-    | cons a bs =>
-      simp only [Paper.NList.toList, List.map_cons, List.cons.injEq] at hκ
-      unfold Paper.EGuard.sem joinAll
-      rw [List.foldl_cons, hκ.1, hκ.2, List.foldl_map]
-      congr 1
-      exact (he _).symm
-  have hne : c.guards.val ≠ [] := by
-    intro h0; rw [h0] at h; simp [Paper.NList.toList] at h
-  unfold clauseSem Paper.Clause.sem
-  rw [if_neg hne]
-  ext v
-  simp only [Set.mem_setOf_eq, Option.mem_def, Option.some.injEq, forall_eq']
-  refine and_congr_left fun _ => ?_
-  constructor
-  · rintro ⟨κ, hκ, hv⟩
-    have : κ.val.map (Atom.abs S) ∈ π.toList.map Paper.NList.toList := by
-      rw [h]; exact List.mem_map_of_mem hκ
-    obtain ⟨κ', hκ', he⟩ := List.mem_map.1 this
-    exact ⟨κ', hκ', by rw [key κ' κ.val he]; exact hv⟩
-  · rintro ⟨κ', hκ', hv⟩
-    have : κ'.toList ∈ c.guards.val.map fun κ => κ.val.map (Atom.abs S) := by
-      rw [← h]; exact List.mem_map_of_mem hκ'
-    obtain ⟨κ, hκ, he⟩ := List.mem_map.1 this
-    exact ⟨κ, hκ, by rw [← key κ' κ.val he.symm]; exact hv⟩
-
-theorem clauseSem_filter (RI : Paper.Interpretation S.voc) (c : eval.Clause V)
-    (h : c.guards.val = []) :
-    clauseSem RI c = Paper.Clause.sem RI (.filter (Filter.abs S c.filter)) := by
-  unfold clauseSem; rw [if_pos h]; rfl
 
 /-! ### What clauses read -/
 
@@ -141,16 +90,16 @@ structure TestOk (S : Sem V) (params : List (eval.Arg V)) (c : eval.Clause V) : 
   guards : ∀ κ ∈ c.guards.val, ∀ x, eval.Arg.Var x ∈ params → x ∈ guardVars κ.val
 
 /-- `c` holds for some extension of `E`. -/
-def Sat (RI : Paper.Interpretation S.voc) (E : Val V) (c : eval.Clause V) : Prop :=
+def Sat (RI : Draft.Interpretation S.voc) (E : Val V) (c : eval.Clause V) : Prop :=
   if c.guards.val = [] then (Filter.abs S c.filter).holds RI E
   else ∃ κ ∈ c.guards.val, ∃ u ∈ joinAll RI {E} κ.val, (Filter.abs S c.filter).holds RI u
 
 /-- The rows of a filter let: the values of its parameters with which its clause holds. -/
-def testRows (RI : Paper.Interpretation S.voc) (params : List (eval.Arg V)) (c : eval.Clause V) :
+def testRows (RI : Draft.Interpretation S.voc) (params : List (eval.Arg V)) (c : eval.Clause V) :
     Set (List V) := {row | ∃ E, Binds (fun _ => none) params row E ∧ Sat RI E c}
 
 /-- `rels` represents the interpretation `RI`, and its filter lets read earlier relations. -/
-def RelsOk (cells : R → List V) (rels : List (Relation V R)) (RI : Paper.Interpretation S.voc) :
+def RelsOk (cells : R → List V) (rels : List (Relation V R)) (RI : Draft.Interpretation S.voc) :
     Prop :=
   ∀ (p : U32) r, rels[p.val]? = some r → match r with
     | .Rows t => ∃ (Sf : Finset R) (seen : List (Set R)), RowsOk cells t Sf seen ∧
@@ -166,9 +115,9 @@ structure Rowlike (I : coll.Tuple R V) (cells : R → List V) : Prop where
 
 /-! ### Joins -/
 
-theorem joinAll_snoc (RI : Paper.Interpretation S.voc) (A : Set (Val V)) (κ : List (eval.Atom V))
+theorem joinAll_snoc (RI : Draft.Interpretation S.voc) (A : Set (Val V)) (κ : List (eval.Atom V))
     (γ : eval.Atom V) : joinAll RI A (κ ++ [γ]) =
-      {u | ∃ E ∈ joinAll RI A κ, u ∈ extensions S E ((Atom.abs S γ).sem RI)} := by
+      {u | ∃ E ∈ joinAll RI A κ, u ∈ extensions S E (atomSem RI (Atom.abs S γ))} := by
   unfold joinAll
   rw [List.foldl_append]
   rfl
@@ -192,13 +141,13 @@ theorem index_ret {α : Type} (v : alloc.vec.Vec α) (i : Usize) (h : i.val < v.
 
 section
 variable (K : coll.Key V) (I : coll.Tuple R V) {cells : R → List V} (hR : Rowlike I cells)
-  {rels : alloc.vec.Vec (Relation V R)} {RI : Paper.Interpretation S.voc}
+  {rels : alloc.vec.Vec (Relation V R)} {RI : Draft.Interpretation S.voc}
   (hrels : RelsOk cells rels.val RI)
 include hR hrels
 
 theorem extend_spec (e : Env V) (γ : eval.Atom V) (hγ : ∀ p args, γ = .Pred p args → IsRows rels.val p) (out : alloc.vec.Vec (Env V)) :
     Ret (extend K I rels e γ out) fun out' => ∀ E', InVals out'.val E' ↔
-      InVals out.val E' ∨ E' ∈ extensions S (envVal e) ((Atom.abs S γ).sem RI) := by
+      InVals out.val E' ∨ E' ∈ extensions S (envVal e) (atomSem RI (Atom.abs S γ)) := by
   unfold extend
   cases γ with
   | Pred p args =>
@@ -226,7 +175,7 @@ theorem extend_spec (e : Env V) (γ : eval.Atom V) (hγ : ∀ p args, γ = .Pred
         exact ⟨r, h₂ r (by simpa using hr) (binds_matches hB (fun c hc => hcs c (deref_val cs ▸ hc))), hB⟩
   | Eq x v =>
     refine Ret.bind (p := fun o : Option (Env V) => ∀ E', (∃ e', o = some e' ∧ envVal e' = E') ↔
-      E' ∈ extensions S (envVal e) ((Atom.abs S (.Eq x v)).sem RI)) ?_ ?_
+      E' ∈ extensions S (envVal e) (atomSem RI (Atom.abs S (.Eq x v)))) ?_ ?_
     · unfold with_value
       refine (env_copy_spec K e).bind fun e₁ he₁ => ?_
       refine (unify_spec K e₁ x v).bind ?_
@@ -265,10 +214,10 @@ theorem join_spec (e : Env V) (κ : alloc.vec.Vec (eval.Atom V))
     unfold join_loop0.body
     simp only [(lt_len _ i).2 h, if_true]
     refine Ret.bind (p := fun next : alloc.vec.Vec (Env V) => ∀ E', InVals next.val E' ↔
-      ∃ e' ∈ envs.val, E' ∈ extensions S (envVal e') ((Atom.abs S κ.val[i.val]).sem RI)) ?_ ?_
+      ∃ e' ∈ envs.val, E' ∈ extensions S (envVal e') (atomSem RI (Atom.abs S κ.val[i.val]))) ?_ ?_
     · unfold join_loop0_loop0
       refine Ret.vec_loop envs (fun n (next : alloc.vec.Vec (Env V)) => ∀ E', InVals next.val E' ↔
-        ∃ e' ∈ envs.val.take n, E' ∈ extensions S (envVal e') ((Atom.abs S κ.val[i.val]).sem RI))
+        ∃ e' ∈ envs.val.take n, E' ∈ extensions S (envVal e') (atomSem RI (Atom.abs S κ.val[i.val])))
         _ ?_ ?_ (by simp [InVals])
       · intro next j hj hJ
         unfold join_loop0_loop0.body
@@ -330,18 +279,19 @@ theorem may_spec (f : eval.Filter V) (hr : ∀ p ∈ freads f, p.val < rels.val.
   | True =>
     constructor
     · unfold eval.may_hold; exact ret_ok.2 (by simp)
-    · unfold eval.may_fail; exact ret_ok.2 fun _ v => by simp [Filter.abs, Paper.Filter.holds]
+    · unfold eval.may_fail; exact ret_ok.2 fun _ v => by simp [Filter.abs, Draft.Filter.holds]
   | False =>
     constructor
-    · unfold eval.may_hold; exact ret_ok.2 fun _ v => by simp [Filter.abs, Paper.Filter.holds]
+    · unfold eval.may_hold; exact ret_ok.2 fun _ v => by simp [Filter.abs, Draft.Filter.holds]
     · unfold eval.may_fail; exact ret_ok.2 (by simp)
   | Pred p ts =>
     constructor
     · unfold eval.may_hold
       refine (empty_spec K I hR hrels p (hr p rfl)).bind fun b hb => ret_ok.2 fun hb' v hv => ?_
       have : b = true := by simpa using hb'
-      obtain ⟨ds, _, hds⟩ := hv
+      obtain ⟨ds, hds, _⟩ := hv
       have h := hb this
+      have hds : ds ∈ RI p := hds
       rw [h] at hds; exact hds
     · unfold eval.may_fail; exact ret_ok.2 (by simp)
   | And f g ihf ihg =>
@@ -378,7 +328,7 @@ theorem may_spec (f : eval.Filter V) (hr : ∀ p ∈ freads f, p.val < rels.val.
       exact ih.1.mono fun b hb h v => hb h v
 
 omit hR hrels in
-theorem joinAll_none (RI : Paper.Interpretation S.voc) :
+theorem joinAll_none (RI : Draft.Interpretation S.voc) :
     ∀ (κ : List (eval.Atom V)), joinAll RI ∅ κ = ∅ := by
   intro κ
   induction κ with
@@ -386,14 +336,14 @@ theorem joinAll_none (RI : Paper.Interpretation S.voc) :
   | cons γ κ ih =>
     unfold joinAll at *
     rw [List.foldl_cons]
-    have : Paper.join (Voc := S.voc) (∅ : Set (Val V)) ((Atom.abs S γ).sem RI) = ∅ := by
-      ext u; simp [Paper.join]
+    have : vjoin (Voc := S.voc) (∅ : Set (Val V)) (atomSem RI (Atom.abs S γ)) = ∅ := by
+      ext u; simp [vjoin]
     rw [this]; exact ih
 
 omit hR hrels in
 /-- A conjunction with an atom that nothing satisfies has no valuations. -/
-theorem joinAll_empty (RI : Paper.Interpretation S.voc) {γ : eval.Atom V}
-    (hγ : (Atom.abs S γ).sem RI = ∅) :
+theorem joinAll_empty (RI : Draft.Interpretation S.voc) {γ : eval.Atom V}
+    (hγ : atomSem RI (Atom.abs S γ) = ∅) :
     ∀ (κ : List (eval.Atom V)) (A : Set (Val V)), γ ∈ κ → joinAll RI A κ = ∅ := by
   intro κ
   induction κ with
@@ -403,8 +353,8 @@ theorem joinAll_empty (RI : Paper.Interpretation S.voc) {γ : eval.Atom V}
     unfold joinAll
     rw [List.foldl_cons]
     rcases List.mem_cons.1 h with rfl | h
-    · have : Paper.join (Voc := S.voc) A ((Atom.abs S γ).sem RI) = ∅ := by
-        rw [hγ]; ext u; simp [Paper.join]
+    · have : vjoin (Voc := S.voc) A (atomSem RI (Atom.abs S γ)) = ∅ := by
+        rw [hγ]; ext u; simp [vjoin]
       rw [this]; exact joinAll_none RI κ
     · exact ih _ h
 
@@ -423,9 +373,9 @@ theorem may_join_spec (κ : alloc.vec.Vec (eval.Atom V))
       refine (empty_spec K I hR hrels p (hκ p args (hγ ▸ List.getElem_mem h)).lt).bind fun b hb => rgo_if (fun hbt => ?_) (fun hbf => ?_)
       · refine ret_ok.2 fun _ A => joinAll_empty RI ?_ κ.val A (hγ ▸ List.getElem_mem h)
         ext v
-        simp only [Atom.abs, Paper.Atom.sem, Set.mem_setOf_eq, Set.mem_empty_iff_false, iff_false,
-          not_and, not_exists]
-        intro _ ds _ hds
+        refine ⟨?_, fun h => h.elim⟩
+        rintro ⟨_, ds, hds, _⟩
+        have hds : ds ∈ RI p := hds
         rw [hb hbt] at hds; exact hds
       · exact (ret_succ i).bind fun j hj => ret_ok.2 ⟨trivial, by omega⟩
     | Eq x v => exact (ret_succ i).bind fun j hj => ret_ok.2 ⟨trivial, by omega⟩
@@ -437,10 +387,10 @@ end
 /-! ### Lets -/
 
 theorem val_union_apply (v w : Val V) (x : U32) :
-    Paper.Val.union (Voc := S.voc) v w x = (v x).or (w x) := rfl
+    vunion (Voc := S.voc) v w x = (v x).or (w x) := rfl
 
 /-- Joining with `E` first or last is the same. -/
-theorem joinAll_from (RI : Paper.Interpretation S.voc) (E : Val V) (κ : List (eval.Atom V)) :
+theorem joinAll_from (RI : Draft.Interpretation S.voc) (E : Val V) (κ : List (eval.Atom V)) :
     joinAll RI {E} κ = extensions S E (joinAll RI {fun _ => none} κ) := by
   induction κ using List.reverseRecOn with
   | nil =>
@@ -456,7 +406,7 @@ theorem joinAll_from (RI : Paper.Interpretation S.voc) (E : Val V) (κ : List (e
     ext u
     constructor
     · rintro ⟨_, ⟨w, hw, hc, rfl⟩, a, ha, hc', rfl⟩
-      refine ⟨Paper.Val.union (Voc := S.voc) w a, ⟨w, hw, a, ha, ?_, rfl⟩, ?_, ?_⟩
+      refine ⟨vunion (Voc := S.voc) w a, ⟨w, hw, a, ha, ?_, rfl⟩, ?_, ?_⟩
       · intro x c d hx hy
         cases hE : E x with
         | none => exact hc' x c d (by rw [val_union_apply, hE]; exact hx) hy
@@ -492,7 +442,7 @@ theorem joinAll_from (RI : Paper.Interpretation S.voc) (E : Val V) (κ : List (e
         cases E x <;> rfl
 
 /-- Guards give values to their variables, and to no others. -/
-theorem joinAll_dom (RI : Paper.Interpretation S.voc) (κ : List (eval.Atom V)) :
+theorem joinAll_dom (RI : Draft.Interpretation S.voc) (κ : List (eval.Atom V)) :
     ∀ w ∈ joinAll RI {fun _ => none} κ, ∀ x, w x ≠ none ↔ x ∈ guardVars κ := by
   induction κ using List.reverseRecOn with
   | nil =>
@@ -509,13 +459,13 @@ theorem joinAll_dom (RI : Paper.Interpretation S.voc) (κ : List (eval.Atom V)) 
       cases γ with
       | Pred p args =>
         have hdom := ha.1
-        have : x ∈ Paper.Val.dom a ↔ eval.Arg.Var x ∈ args.val := by
+        have : x ∈ Draft.Val.dom (V := S.voc) a ↔ eval.Arg.Var x ∈ args.val := by
           rw [hdom]; exact vars_abs args.val p x
         simp only [guardVars, List.mem_singleton, exists_eq_left, Set.mem_setOf_eq]
         rw [← this]
         exact (Option.isSome_iff_ne_none).symm
       | Eq y v =>
-        have ha : a = Function.update (fun _ => none) y (some v) := ha
+        have ha := (atomSem_eq RI y v a).1 ha
         subst ha
         simp only [guardVars, List.mem_singleton, exists_eq_left, Set.mem_setOf_eq]
         by_cases e : x = y
@@ -524,7 +474,7 @@ theorem joinAll_dom (RI : Paper.Interpretation S.voc) (κ : List (eval.Atom V)) 
     rw [hg, ← ih w hw x, ← hd, val_union_apply]
     cases w x <;> simp
 
-theorem sat_iff (RI : Paper.Interpretation S.voc) {params : List (eval.Arg V)} {c : eval.Clause V}
+theorem sat_iff (RI : Draft.Interpretation S.voc) {params : List (eval.Arg V)} {c : eval.Clause V}
     (ht : TestOk S params c) {row : List V} {E : Val V} (hE : Binds (fun _ => none) params row E) :
     Sat RI E c ↔ ∃ v ∈ clauseSem RI c, params.map (argVal v) = row.map some := by
   have hdom : ∀ x, E x ≠ none ↔ eval.Arg.Var x ∈ params := by
@@ -564,7 +514,7 @@ theorem sat_iff (RI : Paper.Interpretation S.voc) {params : List (eval.Arg V)} {
             by_contra hne; exact hx ((hdom x).1 hne)
           have h2 : v x = none := by
             by_contra hne
-            have : x ∈ Paper.Val.dom (Voc := S.voc) v := Option.isSome_iff_ne_none.2 hne
+            have : x ∈ Draft.Val.dom (V := S.voc) v := Option.isSome_iff_ne_none.2 hne
             rw [hd, ← ht.nofilter h0 x] at this
             exact hx this
           rw [h1, h2]
@@ -576,7 +526,7 @@ theorem sat_iff (RI : Paper.Interpretation S.voc) {params : List (eval.Arg V)} {
       intro κ hκ u
       rw [joinAll_from]
       have hunion : ∀ w ∈ joinAll RI {fun _ => none} κ.val,
-          Paper.Val.Compat (Voc := S.voc) E w → Paper.Val.union (Voc := S.voc) E w = w := by
+          vcompat (Voc := S.voc) E w → vunion (Voc := S.voc) E w = w := by
         intro w hw hc
         funext x
         rw [val_union_apply]
@@ -598,7 +548,7 @@ theorem sat_iff (RI : Paper.Interpretation S.voc) {params : List (eval.Arg V)} {
         obtain ⟨d, hd⟩ := Option.ne_none_iff_exists'.1 ((hdom x).2 ha)
         rw [← hu, val_union_apply, hd]; rfl
       · rintro ⟨hw, hr⟩
-        have hc : Paper.Val.Compat (Voc := S.voc) E u := by
+        have hc : vcompat (Voc := S.voc) E u := by
           intro x a b ha hb
           have := hagree u hr x ((hdom x).1 (by rw [ha]; simp))
           rw [ha, hb] at this; exact (Option.some.inj this).symm
@@ -610,12 +560,261 @@ theorem sat_iff (RI : Paper.Interpretation S.voc) {params : List (eval.Arg V)} {
     · rintro ⟨u, ⟨⟨κ, hκ, h1⟩, hf⟩, h2⟩
       exact ⟨κ, hκ, u, (key κ hκ u).2 ⟨h1, h2⟩, hf⟩
 
+/-! ### The clauses of OneEF (`Draft.Clause.sem`)
+
+`joinAll_mem` writes the join out. The domain in OneEF also has the variables of the filter (departure E1), which the
+engine leaves without a value: both are the same if each of them is bound (`filters_bound`). -/
+
+theorem mem_vars_abs (γ : eval.Atom V) (x : U32) : x ∈ (Atom.abs S γ).vars (V := S.voc) ↔ x ∈ guardVars [γ] := by
+  cases γ with
+  | Pred p args => exact (vars_abs (S := S) args.val p x).trans (by simp [guardVars])
+  | Eq y v => simp only [guardVars, List.mem_singleton, exists_eq_left, Set.mem_setOf_eq]; exact Iff.rfl
+
+theorem guardVars_snoc (κ : List (eval.Atom V)) (γ : eval.Atom V) (x : U32) :
+    x ∈ guardVars (κ ++ [γ]) ↔ x ∈ guardVars κ ∨ x ∈ guardVars [γ] := by
+  simp only [guardVars, Set.mem_setOf_eq, List.mem_append, or_and_right, exists_or]
+
+theorem guardVars_mem {κ : List (eval.Atom V)} {γ : eval.Atom V} (h : γ ∈ κ) {x : U32} (hx : x ∈ guardVars [γ]) :
+    x ∈ guardVars κ := by
+  obtain ⟨δ, hδ, hx⟩ := hx
+  rw [List.mem_singleton.1 hδ] at hx
+  exact ⟨γ, h, hx⟩
+
+/-- Whether an atom holds depends on the values of its variables only. -/
+theorem holds_agree (RI : Draft.Interpretation S.voc) (γ : eval.Atom V) {v w : Val V}
+    (h : ∀ x ∈ guardVars [γ], v x = w x) :
+    (Atom.abs S γ).holds (V := S.voc) RI v ↔ (Atom.abs S γ).holds (V := S.voc) RI w := by
+  cases γ with
+  | Pred p args =>
+    have hm : args.val.map (argVal v) = args.val.map (argVal w) := List.map_congr_left fun a ha => by
+      cases a with
+      | Val _ => rfl
+      | Var x => exact h x ⟨_, List.mem_singleton_self _, ha⟩
+    refine exists_congr fun ds => and_congr_right fun _ => ?_
+    exact (mapM_eval (S := S) v args.val ds).trans ((by rw [hm]) : _ ↔ _) |>.trans (mapM_eval (S := S) w args.val ds).symm
+  | Eq y d =>
+    show v y = _ ↔ w y = _
+    rw [h y ⟨_, List.mem_singleton_self _, rfl⟩]
+
+theorem joinAll_mem (RI : Draft.Interpretation S.voc) (E : Val V) (κ : List (eval.Atom V)) (u : Val V) :
+    u ∈ joinAll RI {E} κ ↔ (∀ x, u x ≠ none ↔ E x ≠ none ∨ x ∈ guardVars κ) ∧
+      (∀ γ ∈ κ, (Atom.abs S γ).holds (V := S.voc) RI u) ∧ ∀ x d, E x = some d → u x = some d := by
+  induction κ using List.reverseRecOn generalizing u with
+  | nil =>
+    simp only [joinAll, List.foldl_nil, Set.mem_singleton_iff]
+    constructor
+    · rintro rfl; exact ⟨fun x => by simp [guardVars], fun _ h => (List.not_mem_nil h).elim, fun _ _ h => h⟩
+    · rintro ⟨hd, -, he⟩
+      funext x
+      cases h : E x with
+      | some d => exact he x d h
+      | none =>
+        by_contra hne
+        rcases (hd x).1 hne with h' | ⟨_, h', _⟩
+        · exact h' h
+        · cases h'
+  | append_singleton κ γ ih =>
+    rw [joinAll_snoc]
+    constructor
+    · rintro ⟨A, hA, w, ⟨hwd, hwh⟩, hc, rfl⟩
+      obtain ⟨h1, h2, h3⟩ := (ih A).1 hA
+      have hw : ∀ x, w x ≠ none ↔ x ∈ guardVars [γ] := fun x => by
+        rw [← mem_vars_abs (S := S), ← hwd]; exact Option.isSome_iff_ne_none.symm
+      have hAu : ∀ x d, A x = some d → vunion (Voc := S.voc) A w x = some d := fun x d h => by
+        show (A x).or (w x) = _; rw [h]; rfl
+      refine ⟨fun x => ?_, fun δ hδ => ?_, fun x d h => hAu x d (h3 x d h)⟩
+      · rw [guardVars_snoc, ← hw x, ← or_assoc, ← h1 x]
+        show (A x).or (w x) ≠ none ↔ _
+        cases A x <;> simp
+      · rcases List.mem_append.1 hδ with hδ | hδ
+        · refine (holds_agree RI δ fun x hx => ?_).1 (h2 δ hδ)
+          obtain ⟨d, hd⟩ := Option.ne_none_iff_exists'.1 ((h1 x).2 (Or.inr (guardVars_mem hδ hx)))
+          rw [hd, hAu x d hd]
+        · rw [List.mem_singleton.1 hδ]
+          refine (holds_agree RI γ fun x hx => ?_).1 hwh
+          obtain ⟨d, hd⟩ := Option.ne_none_iff_exists'.1 ((hw x).2 hx)
+          show w x = (A x).or (w x)
+          cases hAx : A x with
+          | none => rfl
+          | some e => rw [hd, hc x e d hAx hd]; rfl
+    · rintro ⟨h1, h2, h3⟩
+      let A : Val V := fun x => if E x ≠ none ∨ x ∈ guardVars κ then u x else none
+      let w : Val V := fun x => if x ∈ guardVars [γ] then u x else none
+      have hw : ∀ x, w x ≠ none ↔ x ∈ guardVars [γ] := fun x => by
+        by_cases hx : x ∈ guardVars [γ]
+        · show (if _ then _ else _) ≠ none ↔ _
+          rw [if_pos hx, h1 x, guardVars_snoc]
+          exact ⟨fun _ => hx, fun _ => Or.inr (Or.inr hx)⟩
+        · show (if _ then _ else _) ≠ none ↔ _
+          rw [if_neg hx]; exact ⟨fun h => (h rfl).elim, fun h => (hx h).elim⟩
+      refine ⟨A, (ih A).2 ⟨fun x => ?_, fun δ hδ => ?_, fun x d h => ?_⟩, w, ⟨?_, ?_⟩, ?_, ?_⟩
+      · by_cases hx : E x ≠ none ∨ x ∈ guardVars κ
+        · show (if _ then _ else _) ≠ none ↔ _
+          rw [if_pos hx, h1 x, guardVars_snoc]
+          exact ⟨fun _ => hx, fun h => h.imp id Or.inl⟩
+        · show (if _ then _ else _) ≠ none ↔ _
+          rw [if_neg hx]; exact ⟨fun h => (h rfl).elim, fun h => (hx h).elim⟩
+      · refine (holds_agree RI δ fun x hx => ?_).1 (h2 δ (List.mem_append_left _ hδ))
+        exact (if_pos (Or.inr (guardVars_mem hδ hx))).symm
+      · show (if _ then _ else _) = _
+        rw [if_pos (Or.inl (by rw [h]; simp))]; exact h3 x d h
+      · ext x
+        rw [mem_vars_abs, ← hw x]; exact Option.isSome_iff_ne_none
+      · exact (holds_agree RI γ fun x hx => (if_pos hx).symm).1 (h2 γ (by simp))
+      · intro x a b ha hb
+        change (if _ then _ else _) = _ at ha
+        change (if _ then _ else _) = _ at hb
+        split_ifs at ha hb
+        rw [ha] at hb; exact Option.some.inj hb
+      · funext x
+        show u x = (if _ then _ else _ : Option V).or (if _ then _ else _)
+        by_cases hx : E x ≠ none ∨ x ∈ guardVars κ
+        · rw [if_pos hx]
+          by_cases hg : x ∈ guardVars [γ]
+          · rw [if_pos hg]; cases u x <;> rfl
+          · rw [if_neg hg]; cases u x <;> rfl
+        · rw [if_neg hx]
+          by_cases hg : x ∈ guardVars [γ]
+          · rw [if_pos hg]; rfl
+          · rw [if_neg hg]
+            by_contra hne
+            rcases (h1 x).1 hne with h | h
+            · exact hx (Or.inl h)
+            · rcases (guardVars_snoc κ γ x).1 h with h | h
+              · exact hx (Or.inr h)
+              · exact hg h
+
+/-- Each variable of the filter of `c` is in `X` or in each conjunction of its guards. -/
+def Bound (S : Sem V) (X : Set U32) (c : eval.Clause V) : Prop :=
+  (c.guards.val = [] → (Filter.abs S c.filter).fv (V := S.voc) ⊆ X) ∧
+  ∀ κ ∈ c.guards.val, (Filter.abs S c.filter).fv (V := S.voc) ⊆ X ∪ guardVars κ.val
+
+theorem guards_abs {c : eval.Clause V} {π : Draft.EGuards S.voc.toNames}
+    (h : π.toList.map Draft.NList.toList = c.guards.val.map fun κ => κ.val.map (Atom.abs S))
+    (Q : List (Draft.Atom S.voc.toNames) → Prop) :
+    (∃ κ ∈ π.toList, Q κ.toList) ↔ ∃ κ ∈ c.guards.val, Q (κ.val.map (Atom.abs S)) := by
+  have h1 : (∃ κ ∈ π.toList, Q κ.toList) ↔ ∃ l ∈ π.toList.map Draft.NList.toList, Q l := by simp
+  rw [h1, h]; simp
+
+/-- `Sat` with guards is `satFrom` of the clause of OneEF. -/
+theorem sat_guarded (RI : Draft.Interpretation S.voc) (E : Val V) (c : eval.Clause V) (π : Draft.EGuards S.voc.toNames)
+    (h : π.toList.map Draft.NList.toList = c.guards.val.map fun κ => κ.val.map (Atom.abs S))
+    (hb : Bound S {x | E x ≠ none} c) :
+    Sat RI E c ↔ satFrom (Voc := S.voc) RI E (.guarded π (some (Filter.abs S c.filter))) := by
+  have hne : c.guards.val ≠ [] := by
+    intro h0; rw [h0] at h; simp [Draft.NList.toList] at h
+  unfold Sat satFrom Draft.Clause.sem
+  rw [if_neg hne]
+  simp only [Set.mem_setOf_eq, Option.mem_def, Option.some.injEq, forall_eq', exists_eq_left']
+  constructor
+  · rintro ⟨κ, hκ, u, hu, hf⟩
+    obtain ⟨h1, h2, h3⟩ := (joinAll_mem RI E κ.val u).1 hu
+    refine ⟨u, (guards_abs (S := S) h fun l => Draft.Val.dom (V := S.voc) u =
+      {x | ∃ γ ∈ l, x ∈ γ.vars (V := S.voc)} ∪ (Filter.abs S c.filter).fv (V := S.voc) ∪ Draft.Val.dom (V := S.voc) E ∧
+        (∀ γ ∈ l, γ.holds (V := S.voc) RI u) ∧ (Filter.abs S c.filter).holds (V := S.voc) RI u).2 ⟨κ, hκ, ?_, ?_, hf⟩, h3⟩
+    · ext x
+      refine Option.isSome_iff_ne_none.trans ((h1 x).trans ?_)
+      constructor
+      · rintro (h | h)
+        · exact Or.inr (Option.isSome_iff_ne_none.2 h)
+        · obtain ⟨γ, hγ, hx⟩ := h
+          exact Or.inl (Or.inl ⟨_, List.mem_map_of_mem hγ, (mem_vars_abs γ x).2 ⟨γ, List.mem_singleton_self _, hx⟩⟩)
+      · rintro ((⟨_, hγ, hx⟩ | hx) | hx)
+        · obtain ⟨γ, hγ', rfl⟩ := List.mem_map.1 hγ
+          exact Or.inr (guardVars_mem hγ' ((mem_vars_abs γ x).1 hx))
+        · exact hb.2 κ hκ hx
+        · exact Or.inl (Option.isSome_iff_ne_none.1 hx)
+    · intro γ hγ
+      obtain ⟨δ, hδ, rfl⟩ := List.mem_map.1 hγ
+      exact h2 δ hδ
+  · rintro ⟨u, hu, h3⟩
+    obtain ⟨κ, hκ, hd, hg, hf⟩ := (guards_abs (S := S) h fun l => Draft.Val.dom (V := S.voc) u =
+      {x | ∃ γ ∈ l, x ∈ γ.vars (V := S.voc)} ∪ (Filter.abs S c.filter).fv (V := S.voc) ∪ Draft.Val.dom (V := S.voc) E ∧
+        (∀ γ ∈ l, γ.holds (V := S.voc) RI u) ∧ (Filter.abs S c.filter).holds (V := S.voc) RI u).1 hu
+    refine ⟨κ, hκ, u, (joinAll_mem RI E κ.val u).2 ⟨fun x => ?_, fun γ hγ => hg _ (List.mem_map_of_mem hγ), h3⟩, hf⟩
+    refine Option.isSome_iff_ne_none.symm.trans ((Set.ext_iff.1 hd x).trans ?_)
+    constructor
+    · rintro ((⟨_, hγ, hx⟩ | hx) | hx)
+      · obtain ⟨γ, hγ', rfl⟩ := List.mem_map.1 hγ
+        exact Or.inr (guardVars_mem hγ' ((mem_vars_abs γ x).1 hx))
+      · exact hb.2 κ hκ hx
+      · exact Or.inl (Option.isSome_iff_ne_none.1 hx)
+    · rintro (h | ⟨γ, hγ, hx⟩)
+      · exact Or.inr (Option.isSome_iff_ne_none.2 h)
+      · exact Or.inl (Or.inl ⟨_, List.mem_map_of_mem hγ, (mem_vars_abs γ x).2 ⟨γ, List.mem_singleton_self _, hx⟩⟩)
+
+/-- `Sat` without guards. -/
+theorem sat_filter (RI : Draft.Interpretation S.voc) (E : Val V) (c : eval.Clause V) (h : c.guards.val = [])
+    (hb : Bound S {x | E x ≠ none} c) :
+    Sat RI E c ↔ satFrom (Voc := S.voc) RI E (.filter (Filter.abs S c.filter)) := by
+  have hd : (Filter.abs S c.filter).fv (V := S.voc) ∪ Draft.Val.dom (V := S.voc) E = Draft.Val.dom (V := S.voc) E :=
+    Set.union_eq_right.2 fun x hx => Option.isSome_iff_ne_none.2 (hb.1 h hx)
+  unfold Sat
+  rw [if_pos h]
+  constructor
+  · intro hf; exact ⟨E, ⟨hd.symm, hf⟩, fun _ _ h => h⟩
+  · rintro ⟨u, ⟨hu, hf⟩, he⟩
+    have : u = E := by
+      funext x
+      cases hx : E x with
+      | some d => exact he x d hx
+      | none =>
+        by_contra hne
+        have : x ∈ Draft.Val.dom (V := S.voc) u := Option.isSome_iff_ne_none.2 hne
+        rw [hu, hd] at this
+        exact Option.isSome_iff_ne_none.1 this hx
+    rw [← this]; exact hf
+
+/-- The clause of OneEF that `c` is; each conjunction must have an atom, and bind the variables of the filter. -/
+theorem clauseSem_guarded (RI : Draft.Interpretation S.voc) (c : eval.Clause V)
+    (π : Draft.EGuards S.voc.toNames)
+    (h : π.toList.map Draft.NList.toList = c.guards.val.map fun κ => κ.val.map (Atom.abs S))
+    (hb : Bound S ∅ c) :
+    clauseSem RI c = Draft.Clause.sem (V := S.voc) RI ∅ (.guarded π (some (Filter.abs S c.filter))) := by
+  have hne : c.guards.val ≠ [] := by
+    intro h0; rw [h0] at h; simp [Draft.NList.toList] at h
+  ext v
+  unfold clauseSem Draft.Clause.sem
+  rw [if_neg hne]
+  simp only [Set.mem_setOf_eq, Option.mem_def, Option.some.injEq, forall_eq', exists_eq_left', Set.union_empty]
+  refine Iff.trans ?_ (guards_abs (S := S) h fun l => Draft.Val.dom (V := S.voc) v =
+    {x | ∃ γ ∈ l, x ∈ γ.vars (V := S.voc)} ∪ (Filter.abs S c.filter).fv (V := S.voc) ∧
+      (∀ γ ∈ l, γ.holds (V := S.voc) RI v) ∧ (Filter.abs S c.filter).holds (V := S.voc) RI v).symm
+  have hp : ((∃ κ ∈ c.guards.val, v ∈ joinAll RI {fun _ => none} κ.val) ∧ (Filter.abs S c.filter).holds (V := S.voc) RI v) ↔
+      ∃ κ ∈ c.guards.val, v ∈ joinAll RI {fun _ => none} κ.val ∧ (Filter.abs S c.filter).holds (V := S.voc) RI v :=
+    ⟨fun ⟨⟨κ, a, b⟩, f⟩ => ⟨κ, a, b, f⟩, fun ⟨κ, a, b, f⟩ => ⟨⟨κ, a, b⟩, f⟩⟩
+  rw [hp]
+  refine exists_congr fun κ => and_congr_right fun hκ => ?_
+  rw [joinAll_mem]
+  have hd : (∀ x, v x ≠ none ↔ (none : Option V) ≠ none ∨ x ∈ guardVars κ.val) ↔ Draft.Val.dom (V := S.voc) v =
+      {x | ∃ γ ∈ κ.val.map (Atom.abs S), x ∈ γ.vars (V := S.voc)} ∪ (Filter.abs S c.filter).fv (V := S.voc) := by
+    rw [Set.ext_iff]
+    refine forall_congr' fun x => iff_congr Option.isSome_iff_ne_none.symm ?_
+    constructor
+    · rintro (h | ⟨γ, hγ, hx⟩)
+      · exact (h rfl).elim
+      · exact Or.inl ⟨_, List.mem_map_of_mem hγ, (mem_vars_abs γ x).2 ⟨γ, List.mem_singleton_self _, hx⟩⟩
+    · rintro (⟨_, hγ, hx⟩ | hx)
+      · obtain ⟨γ, hγ', rfl⟩ := List.mem_map.1 hγ
+        exact Or.inr (guardVars_mem hγ' ((mem_vars_abs γ x).1 hx))
+      · rcases hb.2 κ hκ hx with h | h
+        · exact h.elim
+        · exact Or.inr h
+  rw [hd]
+  simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
+  exact ⟨fun ⟨⟨a, b, _⟩, f⟩ => ⟨a, b, f⟩, fun ⟨a, b, f⟩ => ⟨⟨a, b, fun _ _ h => by cases h⟩, f⟩⟩
+
+theorem clauseSem_filter (RI : Draft.Interpretation S.voc) (c : eval.Clause V)
+    (h : c.guards.val = []) :
+    clauseSem RI c = Draft.Clause.sem (V := S.voc) RI ∅ (.filter (Filter.abs S c.filter)) := by
+  unfold clauseSem Draft.Clause.sem; rw [if_pos h]; ext v; simp only [Set.mem_setOf_eq, Set.union_empty]
+
 /-! ### Filters -/
 
 section
 variable (K : coll.Key V) (I : coll.Tuple R V) {J : coll.Functions F V} {funs : F}
   {cells : R → List V} (hR : Rowlike I cells) (hf : Lawful J funs S)
-  {rels : alloc.vec.Vec (Relation V R)} {RI : Paper.Interpretation S.voc}
+  {rels : alloc.vec.Vec (Relation V R)} {RI : Draft.Interpretation S.voc}
   (hrels : RelsOk cells rels.val RI)
 include hR hf hrels
 
@@ -628,13 +827,13 @@ theorem holds_of {n : ℕ} (hc : ∀ (p : U32) row, p.val < n → Tells (contain
     (e : Env V) (f : eval.Filter V) (hr : ∀ p ∈ freads f, p.val < n) (ht : FilterOk S f) :
     Tells (holds K I J rels funs e f) ((Filter.abs S f).holds RI (envVal e)) := by
   induction f with
-  | True => rw [eval.holds]; exact ret_ok.2 (by simp [Filter.abs, Paper.Filter.holds])
-  | False => rw [eval.holds]; exact ret_ok.2 (by simp [Filter.abs, Paper.Filter.holds])
+  | True => rw [eval.holds]; exact ret_ok.2 (by simp [Filter.abs, Draft.Filter.holds])
+  | False => rw [eval.holds]; exact ret_ok.2 (by simp [Filter.abs, Draft.Filter.holds])
   | Pred p ts =>
     rw [eval.holds]
     refine (terms_spec K hf e ts ht (alloc.vec.Vec.new V)).bind ?_
     rintro ⟨b, args⟩ hb
-    simp only [Filter.abs, Paper.Filter.holds]
+    simp only [Filter.abs, Draft.Filter.holds]
     refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
     · subst hbt
       obtain ⟨l, hl, ha⟩ := hb
@@ -644,7 +843,7 @@ theorem holds_of {n : ℕ} (hc : ∀ (p : U32) row, p.val < n → Tells (contain
       rw [this]; simp
     · have hbf : b = false := by simpa using hbf
       subst hbf
-      have hb : Paper.Term.evalList (Voc := S.voc) (envVal e) (Terms.abs S ts) = none := hb
+      have hb : Draft.evalList? (V := S.voc) (envVal e) (Terms.abs S ts) = none := hb
       refine ret_ok.2 ?_
       rw [hb]; simp
   | And f g ihf ihg =>
@@ -652,7 +851,7 @@ theorem holds_of {n : ℕ} (hc : ∀ (p : U32) row, p.val < n → Tells (contain
     replace ihf := ihf (fun p h => hr p (Or.inl h)) ht.1
     replace ihg := ihg (fun p h => hr p (Or.inr h)) ht.2
     refine ihf.bind fun b hb => ?_
-    simp only [Filter.abs, Paper.Filter.holds]
+    simp only [Filter.abs, Draft.Filter.holds]
     refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
     · exact ihg.mono fun b' hb' => by rw [hb', ← hb]; simp [hbt]
     · exact ret_ok.2 (by rw [← hb]; simp [hbf])
@@ -661,14 +860,14 @@ theorem holds_of {n : ℕ} (hc : ∀ (p : U32) row, p.val < n → Tells (contain
     replace ihf := ihf (fun p h => hr p (Or.inl h)) ht.1
     replace ihg := ihg (fun p h => hr p (Or.inr h)) ht.2
     refine ihf.bind fun b hb => ?_
-    simp only [Filter.abs, Paper.Filter.holds]
+    simp only [Filter.abs, Draft.Filter.holds]
     refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
     · exact ret_ok.2 (by rw [← hb]; simp [hbt])
     · exact ihg.mono fun b' hb' => by rw [hb', ← hb]; simp [hbf]
   | Not f ih =>
     rw [eval.holds]
     refine (ih hr ht).bind fun b hb => ?_
-    simp only [Filter.abs, Paper.Filter.holds]
+    simp only [Filter.abs, Draft.Filter.holds]
     exact ret_ok.2 (by rw [← hb]; simp)
 
 section
@@ -894,12 +1093,12 @@ theorem clause_spec (c : eval.Clause V)
           have : v = fun _ => none := by
             funext x
             by_contra hne
-            have : x ∈ Paper.Val.dom (Voc := S.voc) v := Option.isSome_iff_ne_none.2 hne
+            have : x ∈ Draft.Val.dom (V := S.voc) v := Option.isSome_iff_ne_none.2 hne
             rw [hd] at this; exact this
           rw [this] at hf; exact ⟨this, hf⟩
         · rintro ⟨rfl, hf⟩
           refine ⟨?_, hf⟩
-          ext x; simp [Paper.Val.dom]
+          ext x; exact ⟨fun h => (by cases h), fun h => h.elim⟩
       refine rgo_if (fun hbt => ?_) (fun hbf => ?_)
       · refine (ret_push _ e₀).mono fun out ho v => ?_
         rw [ho, hv v]

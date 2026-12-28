@@ -7,6 +7,8 @@
 import Paper.Dependency
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 open Classical
 
@@ -32,7 +34,7 @@ inductive Grd (m : Set Voc.ℰ) (x : Voc.𝕍) : Pol → Formula Voc → Prop
   /-- `Pred`: `p ∈ m_Γ`, `x ∈ t̄` -/
   | pred (p : Voc.ℰ) (ts : List (Term Voc)) : p ∈ m → Term.var x ∈ ts → Grd m x .pos (.pred p ts)
   /-- `Eq` -/
-  | eq (c : Voc.𝔻) : Grd m x .pos (.eq x c)
+  | eq (c : Voc.𝕂) : Grd m x .pos (.eq (.var x) c)
   /-- `Vac` -/
   | vac : Grd m x .neg .top
   /-- `Neg` -/

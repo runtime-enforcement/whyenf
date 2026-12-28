@@ -9,7 +9,10 @@ import Proof.Compiler.SnowExact
 import Proof.Compiler.Snow
 
 namespace EnfflashVerified
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 
 variable {V : Type} [Vals V]
 
@@ -34,8 +37,8 @@ theorem gshapeX_mono {lo hi lo' hi' : ℕ} (h1 : lo' ≤ lo) (h2 : hi ≤ hi') :
     | wild => exact this.elim
   | .eqConst _ _, h => h
 
-theorem gp_agree (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {σ : Str S.voc.toSignature} {i : ℕ}
-    {v w : Val S.voc} {lo hi lo' hi' : ℕ} (hhi : hi ≤ B) (hhi' : hi' ≤ B)
+theorem gp_agree (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {σ : Draft.Str S.voc} {i : ℕ}
+    {v w : (S.voc.𝕍 → S.voc.𝔻)} {lo hi lo' hi' : ℕ} (hhi : hi ≤ B) (hhi' : hi' ≤ B)
     (hw : ∀ y, (∀ k, lo' ≤ k → k < hi' → y ≠ M.var (fname k)) → w y = v y) {g : EF.GP}
     (hs : GShapeX lo hi g) (hdis : hi ≤ lo' ∨ hi' ≤ lo) (h : GPHolds M σ v i g) :
     GPHolds M σ w i g := by
@@ -66,16 +69,16 @@ theorem guardToPattern_shape {f : Efc.Enf.TF} {q : EF.GP} (h : EF.guardToPattern
 
 /-- **The patterns of exact guards**: where the guards hold, so do their patterns, under a
     valuation that is `v` but for the fresh variables of `[n, n')`. -/
-theorem exactPatterns_sem (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {σ : Str S.voc.toSignature}
+theorem exactPatterns_sem (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {σ : Draft.Str S.voc}
     {i : ℕ} :
-    ∀ (gs : List Efc.Enf.TF) {v : Val S.voc} (n n' : ℕ) (gps : List EF.GP) (efs : List EF.FE),
+    ∀ (gs : List Efc.Enf.TF) {v : (S.voc.𝕍 → S.voc.𝔻)} (n n' : ℕ) (gps : List EF.GP) (efs : List EF.FE),
       (EF.exactPatterns gs).run n = .ok ((gps, efs), n') →
       (∀ f ∈ gs, ∃ φ, formula (S := S) N f = some φ ∧ φ.sat σ v i) →
       (∀ f ∈ gs, ∀ x ∈ Efc.F.allVars f, Apart x) → n' ≤ B →
-      n ≤ n' ∧ ∃ v' : Val S.voc, (∀ y, (∀ k, n ≤ k → k < n' → y ≠ M.var (fname k)) → v' y = v y) ∧
+      n ≤ n' ∧ ∃ v' : (S.voc.𝕍 → S.voc.𝔻), (∀ y, (∀ k, n ≤ k → k < n' → y ≠ M.var (fname k)) → v' y = v y) ∧
         (∀ g ∈ gps, GPHolds M σ v' i g ∧ GShapeX n n' g) ∧
         ∀ e ∈ efs, ∃ k t d, e = .cmp (.var (fname k)) .eq (EF.termToEf t) ∧ n ≤ k ∧ k < n' ∧
-          Term.eval v (term (S := S) N t) = some d ∧ v' (M.var (fname k)) = some d ∧
+          Term.eval S.voc v (term (S := S) N t) = d ∧ v' (M.var (fname k)) = d ∧
           ∀ x ∈ Efc.Term.allVars t, Apart x
   | [], v, n, n', gps, efs, h, _, _, _ => by
     simp only [EF.exactPatterns, StateT.run, pure, StateT.pure, Except.pure, Except.ok.injEq,
@@ -101,20 +104,20 @@ theorem exactPatterns_sem (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {σ : S
       obtain ⟨rfl, rfl⟩ := he6
       obtain ⟨ψ, hψ, hψs⟩ := hgs _ (.head _)
       simp only [formula, form, Option.some.injEq] at hψ; subst hψ
-      obtain ⟨ds, hds, ev, hev', he, hargs⟩ := hψs
       have hAa : ∀ x ∈ Efc.Term.allVarsL args, Apart x := fun x hx =>
         hA _ (.head _) x (by simpa [Efc.F.allVars, Efc.Form.allVars] using hx)
       obtain ⟨hle2, v1, hv1, hg1, hx1⟩ :=
         exactPatterns_sem hC hF gs n1 n' ps' exs' h3 (fun f hf => hgs f (.tail _ hf)) hAt hB
-      have hds1 : Term.evalList v1 (terms (S := S) N args) = some ds := by
-        rw [terms_agree_apart (fresh_agree hC hF hB hv1).1 args hAa]; exact hds
+      have hds1 : (terms (S := S) N args).map (Term.eval S.voc v1) =
+          (terms (S := S) N args).map (Term.eval S.voc v) :=
+        terms_agree_apart (fresh_agree hC hF hB hv1).1 args hAa
       obtain ⟨hle1, v', hv', hm, hsh, hx⟩ :=
-        eventArgs_sem hC hF args n n1 pas exs ds h5 hds1 hAa (by omega)
+        eventArgs_sem hC hF args n n1 pas exs _ h5 hds1 hAa (by omega)
       have hv'n := fresh_agree hC hF (by omega) hv'
       refine ⟨by omega, v', fun y hy => ?_, fun g hg => ?_, fun e he => ?_⟩
       · rw [hv' y (fun k h1 h2 => hy k h1 (by omega)), hv1 y (fun k h1 h2 => hy k (by omega) h2)]
       · rcases List.mem_cons.1 hg with rfl | hg
-        · refine ⟨⟨ev, hev', by rw [he]; exact (hC.rel nm).symm, by rw [hargs]; exact hm⟩,
+        · refine ⟨⟨_, hψs, (hC.rel nm).symm, hm⟩,
             gshapeX_mono (Nat.le_refl _) (by omega) (g := .event _) fun pa hpa => hsh pa hpa⟩
         · obtain ⟨hgh, hgs'⟩ := hg1 g hg
           exact ⟨gp_agree hC hF hB (by omega) hv' hgs' (.inr (Nat.le_refl _)) hgh,
@@ -150,13 +153,13 @@ theorem exactPatterns_sem (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {σ : S
 
 /-- **The snow clause of a trigger without guards**, with the valuation's agreement and the
     patterns' shapes. -/
-theorem snow_nil_weaker (hC : Compat M N) {σ : Str S.voc.toSignature} (hσ : CmpOk M N σ)
+theorem snow_nil_weaker (hC : Compat M N) {σ : Draft.Str S.voc} (hσ : CmpOk M N σ)
     {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
     (hg0 : t.guards = [])
     {n n' : ℕ} {c : EF.EClause} (h : (EF.snowTriggerToClause sg letMap t).run n = .ok (c, n'))
-    (hB : n' ≤ B) (v : Val S.voc) (i : ℕ) {φ : UFormula S.voc} (hφ : formula N t.filter = some φ)
+    (hB : n' ≤ B) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) {φ : UFormula S.voc} (hφ : formula N t.filter = some φ)
     (hsφ : φ.sat σ v i) :
-    n ≤ n' ∧ ∃ v' : Val S.voc, (∀ y, (∀ k, n ≤ k → k < n' → y ≠ M.var (fname k)) → v' y = v y) ∧
+    n ≤ n' ∧ ∃ v' : (S.voc.𝕍 → S.voc.𝔻), (∀ y, (∀ k, n ≤ k → k < n' → y ≠ M.var (fname k)) → v' y = v y) ∧
       (∀ g ∈ c.patterns, ∀ p ∈ g, GPHolds M σ v' i p ∧ GShapeX n n' p) ∧ (feF M c.filter).sat σ v' i := by
   have hcs := flatten_sat t.filter hφ hsφ
   simp only [EF.snowTriggerToClause] at h
@@ -219,17 +222,17 @@ theorem snow_nil_weaker (hC : Compat M N) {σ : Str S.voc.toSignature} (hσ : Cm
     obtain ⟨k, t', d, rfl, _, _, h3, h4, h5⟩ := hext e he
     simp only [feF, teT, teT_term hC]
     rw [hσ.eqT]
-    refine ⟨d, by simpa [Term.eval] using h4, ?_⟩
-    rw [term_agree_apart hvN t' h5]; exact h3
+    simp only [Term.eval]
+    rw [h4, term_agree_apart hvN t' h5, h3]
 
 /-- **A let trigger implies its exact clause**, under a valuation that is the trigger's but for
     the fresh variables of the clause. -/
-theorem snowExactTriggerToClause_weaker (hC : Compat M N) {σ : Str S.voc.toSignature}
+theorem snowExactTriggerToClause_weaker (hC : Compat M N) {σ : Draft.Str S.voc}
     (hσ : CmpOk M N σ) {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet}
     {t : Efc.Enf.Trigger} {n n' : ℕ} {c : EF.EClause}
     (h : (EF.snowExactTriggerToClause sg letMap t).run n = .ok (c, n'))
-    (hB : n' ≤ B) (v : Val S.voc) (i : ℕ) (hs : THolds N σ v i t) :
-    ∃ v' : Val S.voc, (∀ x, Apart x → v' (N.var x) = v (N.var x)) ∧ EHolds M σ v' i c := by
+    (hB : n' ≤ B) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (hs : THolds N σ v i t) :
+    ∃ v' : (S.voc.𝕍 → S.voc.𝔻), (∀ x, Apart x → v' (N.var x) = v (N.var x)) ∧ EHolds M σ v' i c := by
   obtain ⟨hg, φ, hφ, hsφ⟩ := hs
   unfold EF.snowExactTriggerToClause at h
   split at h
@@ -277,9 +280,8 @@ theorem snowExactTriggerToClause_weaker (hC : Compat M N) {σ : Str S.voc.toSign
       obtain ⟨k, t', d, rfl, k1, k2, h3, h4, h5⟩ := hx1 e he
       simp only [feF, teT, teT_term hC]
       rw [hσ.eqT]
-      refine ⟨d, ?_, ?_⟩
-      · simp only [Term.eval]; rw [hv2n.2 k (by omega) (.inl k2)]; simpa [Term.eval] using h4
-      · rw [term_agree_apart (fun x hx => (hv2n.1 x hx).trans (hv1N x hx)) t' h5]; exact h3
+      simp only [Term.eval]
+      rw [hv2n.2 k (by omega) (.inl k2), h4, term_agree_apart (fun x hx => (hv2n.1 x hx).trans (hv1N x hx)) t' h5, h3]
   · simp [StateT.run, throw, throwThe, MonadExceptOf.throw, StateT.lift, bind,
       Except.bind] at h
 
@@ -290,23 +292,23 @@ def snowC (sg : Efc.Sig) (letMap : Efc.AMap Efc.Enf.TLet) (ex : Bool) (t : Efc.E
   if ex then EF.snowExactTriggerToClause sg letMap t else EF.snowTriggerToClause sg letMap t
 
 /-- **A let trigger implies its clause.** -/
-theorem snowC_weaker (hC : Compat M N) {σ : Str S.voc.toSignature} (hσ : CmpOk M N σ)
+theorem snowC_weaker (hC : Compat M N) {σ : Draft.Str S.voc} (hσ : CmpOk M N σ)
     {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {ex : Bool}
     {t : Efc.Enf.Trigger} {n n' : ℕ} {c : EF.EClause} (h : (snowC sg letMap ex t).run n = .ok (c, n'))
-    (hB : n' ≤ B) (v : Val S.voc) (i : ℕ) (hs : THolds N σ v i t) :
-    ∃ v' : Val S.voc, (∀ x, Apart x → v' (N.var x) = v (N.var x)) ∧ EHolds M σ v' i c := by
+    (hB : n' ≤ B) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (hs : THolds N σ v i t) :
+    ∃ v' : (S.voc.𝕍 → S.voc.𝔻), (∀ x, Apart x → v' (N.var x) = v (N.var x)) ∧ EHolds M σ v' i c := by
   cases ex
   · exact snowTriggerToClause_weaker hC hσ hF h hB v i hs
   · exact snowExactTriggerToClause_weaker hC hσ hF h hB v i hs
 
 /-- **A let clause implies its trigger**, if its filter is exact and its guards are or the
     clause is exact. -/
-theorem snowC_exact (hC : Compat M N) {σ : Str S.voc.toSignature} (hσ : CmpOk M N σ)
+theorem snowC_exact (hC : Compat M N) {σ : Draft.Str S.voc} (hσ : CmpOk M N σ)
     {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {ex : Bool}
     {t : Efc.Enf.Trigger} {n n' : ℕ} {c : EF.EClause} (h : (snowC sg letMap ex t).run n = .ok (c, n'))
     (hwf : EF.filterWeaker false t.filter = true)
     (hex : t.guards.all (·.all EF.exactGuard) = true ∨ ex = true)
-    {φ : UFormula S.voc} (hφ : formula N t.filter = some φ) (w : Val S.voc) (i : ℕ)
+    {φ : UFormula S.voc} (hφ : formula N t.filter = some φ) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ)
     (hs : EHolds M σ w i c) : THolds N σ w i t := by
   cases ex
   · exact snowTriggerToClause_exact hC hσ h hwf (hex.resolve_right (by simp)) hφ w i hs

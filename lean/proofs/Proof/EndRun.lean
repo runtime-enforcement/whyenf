@@ -17,7 +17,10 @@ import Proof.Front.Link
 import Proof.Future.NegP
 
 namespace EnfflashVerified
-open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
   Logic LoadProof Front
 open EnfflashCore.Ext
 
@@ -39,7 +42,7 @@ include hok hA hp hk hflow hstab hι hcs
 
 /-- **The program read back is a sound enforcer of the formula given to `lformulaChecked`**:
     `readback_sound_compiled`, with the derivation of each run from `run_derivation`. -/
-theorem readback_sound_run {used : List String} (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
+theorem readback_sound_run {used : List String} (hr : Efc.Check.ruleOk l = true) (Adm : Trace S.voc.toSignature → Prop)
     {N : Names String V} {fs mo : Bool} {f0 : Efc.TyFormula} {tnf : Efc.Enf.TNFormula}
     (hvar : Front.VarInj N {x | x ∈ (Efc.frontNamesAt fs mo f0 used).1}) (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b)
     (hev : EvInj N {e | e ∈ (Efc.frontNamesAt fs mo f0 used).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)})
@@ -53,16 +56,10 @@ theorem readback_sound_run {used : List String} (hr : Efc.Check.ruleOk l = true)
     (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs mo f0 used, N.ev p.1 ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
-    (hinl : ∀ p ∈ Efc.frontLetsAt fs mo f0 used, S.voc.ι (N.ev p.1) = p.2)
-    (hfun : ∀ p ∈ Efc.frontFunsAt fs mo f0 used, S.voc.ιF (N.fn p.1) = p.2)
     (hpi : ∀ p ∈ Efc.frontLetsAt fs mo f0 used, p.1 ∈ lf.lets.map (·.name) ∨ p.1 ∉ (Efc.EF.letPols tnf).map (·.1))
     (hLNi : ∀ p ∈ Efc.frontLetsAt fs mo f0 used, N.ev p.1 ∉ Cau)
     (hAdmi : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLetsAt fs mo f0 used, ev.e ≠ N.ev p.1)
-    (hAr : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
-      (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
-      Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
-        (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
-    {M : EFNames V} (hF : FunTyped S l) (hN : DomOk (liftN N)) (hC : Compat M (liftN N))
+    {M : EFNames V} (hN : DomOk (liftN N)) (hC : Compat M (liftN N))
     (har : ∀ x ∈ tnf'.letNames, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x))
     (har' : ∀ x ∈ tnf'.letNames, S.voc.ι (N.ev ("Sup_" ++ x)) = S.voc.ι (N.ev x))
     (hextra : EF.extraOk lf tnf' = true)
@@ -74,17 +71,17 @@ theorem readback_sound_run {used : List String} (hr : Efc.Check.ruleOk l = true)
     (hXs : ∀ x ∈ tnf'.letNames, x ∈ Xs)
     {known : List String} {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf)
     (h0 : l.prog.excuses[0]? = some [])
-    {Q : Str S.voc.toSignature → Prop}
-    (hrule : ∀ σA : Str S.voc.toSignature, Q σA → ∀ cl ∈ tnf'.clauses, ∀ e ∈ cl.effects, ∀ {lfe : LEff S.voc}
+    {Q : Draft.Str S.voc → Prop}
+    (hrule : ∀ σA : Draft.Str S.voc, Q σA → ∀ cl ∈ tnf'.clauses, ∀ e ∈ cl.effects, ∀ {lfe : LEff S.voc}
       {ctx : Enf.Ctx} {m' : Enf.LetMap}, EffCorr (liftN N) ctx m' e lfe →
       ∃ trig labelOf r rd, EF.triggerToClause cl.trigger = .ok trig ∧ EF.effectRule labelOf trig e = some r ∧
         RuleRef M σA (EF.guardObligation known r) rd ∧ rd ∈ pg.rules ∧
         ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
           (cr.when = .now → rd.validate = none))
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
-    (hrun : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
-      (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
-      ∃ (σA σP : Str S.voc.toSignature) (Γ : Set (Obl S.voc)) (P : Str S.voc.toSignature → Prop),
+    (hrun : ∀ {ρ : Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
+      (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ)),
+      ∃ (σA σP : Draft.Str S.voc) (Γ : Set (Obl S.voc)) (P : Draft.Str S.voc → Prop),
         Q σA ∧ CmpOk M (liftN N) σA ∧ (∀ S', P S' ↔ NegP (S := S) (liftN N) (EF.negLets tnf') S') ∧
         (∀ {ctx : Enf.Ctx} {m' : Enf.LetMap} {e : Enf.Effect} {hh : Enf.Held} {lfe : LEff S.voc} {rd : EF.RuleDef}
           {cr : Core.Rule}, ctx.held = held →
@@ -94,22 +91,23 @@ theorem readback_sound_run {used : List String} (hr : Efc.Check.ruleOk l = true)
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
       ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
       (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
-      ∀ N', (whenBack er.when).1 = some N' → ∀ j n v, v.Covers Vs →
-        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
+      ∀ N', (whenBack er.when).1 = some N' → ∀ j n (v : Draft.Val S.voc), v.Covers Vs →
+        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v.tot j →
         j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N') →
         (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
           (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N')) v →
-          lfe.xi.sat (withObl σA Γ) v j) ∧
+          lfe.xi.sat (withObl σA Γ) v.tot j) ∧
         (∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x)) ∧
         (∀ x ∈ tnf'.letNames, (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ) ∧
+        (∀ o ∈ Γ, ∀ i ds, (o.2.1, ds) ∈ σA.D i → ds.length = S.voc.ι o.2.1) ∧
         Reord M sf.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) ∧
         (∀ r ∈ pg.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger)) ∧
-        (TpUsed tnf' → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv (plI (readback S l prog kinds ws tpv) Cau Sup hρ hall i)]) ∧
+        (TpUsed tnf' → ∀ i, ∃ ev ∈ σA.D i, ev.1 = M.rel "_tp" ∧ ev.2 = [tpv (plI (readback S l prog kinds ws tpv) Cau Sup hρ hall i)]) ∧
         (∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
-          ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
+          ∀ i (ev : S.voc.ℰ × List S.voc.𝔻), ev.1 = M.rel n →
             (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i)) ∧
         Hyp P Γ (liftN N) m ∧ σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ ∧
-        (∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ φ.names → (∀ d ∈ lf.lets, N.ev d.name ≠ ev.e) → (∀ p ∈ Efc.frontLetsAt fs mo f0 used, N.ev p.1 ≠ ev.e) →
+        (∀ i (ev : S.voc.ℰ × List S.voc.𝔻), ev.1 ∈ φ.names → (∀ d ∈ lf.lets, N.ev d.name ≠ ev.1) → (∀ p ∈ Efc.frontLetsAt fs mo f0 used, N.ev p.1 ≠ ev.1) →
           (ev ∈ σA.D i ↔ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i)) ∧
         (∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs mo f0 used, N.ev p.1 ≠ e) → ∀ o ∈ Γ, e ≠ o.2.1) ∧
         Γ = {o | o ∈ letObls (S := S) N tnf'.letNames} ∧
@@ -129,7 +127,7 @@ theorem readback_sound_run {used : List String} (hr : Efc.Check.ruleOk l = true)
             LetMeansFor (withObl σA Γ) .minus (N.ev d.name) (d.args.map ((liftN N).var ·.1)) B) ∧
           ((d.name, false) ∈ Efc.EF.letPols tnf →
             LetMeansFor (withObl σA Γ) .plus (N.ev d.name) (d.args.map ((liftN N).var ·.1)) B)) :
-    SoundEnforcer (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
+    SoundExt (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
   obtain ⟨hlk, -, -, hcc⟩ := compileFront_spec hcf
   obtain ⟨c', m', f', d', hmr', hbeq, hplf, hone, hfvars, hlinks⟩ := linkOk_spec hlk
   rw [hmr] at hmr'
@@ -144,7 +142,7 @@ theorem readback_sound_run {used : List String} (hr : Efc.Check.ruleOk l = true)
   obtain ⟨-, hchk, hha, hobk, hsfr, hsup, hlr⟩ := compile_reserved hcomp
   have hmrT : tnf'.mainReplay = some ((b, allowTable, held), m, f, d) := hmr0.trans hmr
   have hrf := compileFront_recipes hcf hrv
-  obtain ⟨L, φL, hLB, hφL, -, -⟩ := front_sound hvar hfl (fun a ha b' hb => hev a (.inl ha) b' (.inl hb)) hN hlf hφ (fun d hd _ => harl d hd) hinl hfun
+  obtain ⟨L, φL, hLB, hφL, -, -⟩ := front_sound hvar hfl (fun a ha b' hb => hev a (.inl ha) b' (.inl hb)) hN hlf hφ
   have hinjR : ∀ r dr p, (r, dr) ∈ tnf'.letChecks → p ∈ r.parts → Set.InjOn (liftN N).var (Vs p.body) := by
     intro r dr p hrd hp
     obtain ⟨ho, d0, hd0, -, hv⟩ := (recipesFrontOk_spec hrf).2.2 r dr hrd p hp
@@ -156,11 +154,10 @@ theorem readback_sound_run {used : List String} (hr : Efc.Check.ruleOk l = true)
   simp only [Efc.frontOutOk, Bool.and_eq_true] at hout
   have hpl0 : lf.formula.plain = true := hout.1.1.1.2
   have hfeq : formula (S := S) (liftN N) lf.formula = formula (liftN N) f := link_formula hN hbeq hpl0
-  refine readback_sound_compiled S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hfl hev hlf hcf hφ (fun d hd _ => harl d hd)
-    hinl hfun hN hpi hn hLN hLNi hAdm hAdmi hAr ?_
+  refine readback_sound_compiled S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hfl hev hlf hcf hφ hN hpi hn hLN hLNi hAdm hAdmi ?_
   intro φ' hφ' ρ hρ hadm hall
   have hφf : formula (S := S) (liftN N) f = some φ' := hfeq ▸ hφ'
-  obtain ⟨σA, σP, Γ, P, hQ, hσ, hP, hexd, hΓ, hΓl, hR, hS, htpIn, hevs, H, hτ, hE, hEo, hΓeq, hna, hinjP, hinjN, hφP, hnegp, hinjF, hfutp, hmean⟩ :=
+  obtain ⟨σA, σP, Γ, P, hQ, hσ, hP, hexd, hΓ, hΓl, hrow, hR, hS, htpIn, hevs, H, hτ, hE, hEo, hΓeq, hna, hinjP, hinjN, hφP, hnegp, hinjF, hfutp, hmean⟩ :=
     hrun hρ hadm hall
   subst hΓeq
   set Γ : Set (Obl S.voc) := {o | o ∈ letObls (S := S) N tnf'.letNames} with hΓdef
@@ -184,26 +181,21 @@ theorem readback_sound_run {used : List String} (hr : Efc.Check.ruleOk l = true)
     obtain ⟨d, hd, -, B, -, rfl⟩ | ⟨x, hx, rfl⟩ := Future.mem_futLets hf
     · exact Future.xo hC hXs hinj hinj' hmemL hon hd ho
     · exact Future.ev_not_obl hC (hinjP x hx) (hDd.pre x hx).1 (hDd.pre x hx).2 ho
-  have hplus : ∀ f ∈ Fs, ∀ i ds, (∃ v : Val S.voc, f.xs.map v = ds.map some ∧ f.body.sat (withObl σA Γ) v i) →
-      ∃ ev ∈ σA.D i, ev.e = f.e ∧ ev.args = ds := by
+  have hplus : ∀ f ∈ Fs, ∀ i ds, (∃ v : S.voc.𝕍 → S.voc.𝔻, f.xs.map v = ds ∧ f.body.sat (withObl σA Γ) v i) →
+      (f.e, ds) ∈ σA.D i := by
     intro f hf i ds hv
     obtain ⟨d, hd, hfx, B, hB, rfl⟩ | ⟨x, hx, rfl⟩ := Future.mem_futLets hf
     swap
     · obtain ⟨v, -, hs⟩ := hv; exact absurd trivial hs
-    obtain ⟨ev, hev, he, ha⟩ := hfutp d hd B hB hfx i ds hv
-    rcases hev with h | ⟨o, ho, he', -⟩
-    · exact ⟨ev, h, he, ha⟩
-    · exact absurd (he.symm.trans he') (Future.xo hC hXs hinj hinj' hmemL hon hd ho)
+    rcases hfutp d hd B hB hfx i ds hv with h | ⟨o, ho, he', -⟩
+    · exact h
+    · exact absurd he' (Future.xo hC hXs hinj hinj' hmemL hon hd ho)
   have hRel := Future.rel_fut hplus hobF hfunΓ
   have hmainH : EF.mainHeld tnf' = held := by simp [EF.mainHeld, hmrT]
   have hnamesF : ∀ f ∈ Fs, ∀ e ∈ f.body.names, e ∉ Future.futNames Γ Fs := fun f hf => by
     obtain ⟨d', hd', -, B', hB', rfl⟩ | ⟨x, hx, rfl⟩ := Future.mem_futLets hf
     · exact Future.body_off hC hXs hinj hinj' hmemL hinjF hfo hDd hd' hB'
-    · intro e he; simp [Future.deadLet, UFormula.names] at he
-  have harF : ∀ f ∈ Fs, S.voc.ι f.e = f.xs.length := fun f hf => by
-    obtain ⟨d', hd', -, B', -, rfl⟩ | ⟨x, hx, rfl⟩ := Future.mem_futLets hf
-    · simp only [List.length_map]; exact harl d' hd'
-    · simp [Future.deadLet]
+    · intro e he; simp [Future.deadLet, Draft.Formula.names] at he
   have hndF := Future.fut_nd (S := S) hC hXs hinj hinj' hmemL hinjF hfo hDd
   -- the `_neg` versions are none of the lets that read the future, nor obligations
   have hnegOff : ∀ x ∈ EF.negLets tnf', N.ev (x ++ "_neg") ∉ Future.futNames Γ Fs := by
@@ -220,7 +212,7 @@ theorem readback_sound_run {used : List String} (hr : Efc.Check.ruleOk l = true)
           (List.mem_map.2 ⟨_, List.mem_map.2 ⟨x, hx, rfl⟩, rfl⟩) (hsn _ he.symm)
     · exact Future.ev_not_obl hC (hinjN x hx) (hnLets x hx).2.2.2.1 (hnLets x hx).2.2.2.2 ho he.symm
   have hPF : P (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) := by
-    refine (hP _).2 (Future.negP_fut hndF hobF hnamesF harF (fun x hx => ?_) (fun x hx => ?_))
+    refine (hP _).2 (Future.negP_fut hndF hobF hnamesF (fun x hx => ?_) (fun x hx => ?_))
     · obtain ⟨⟨d, hd, rfl⟩, -⟩ := hnLets x hx
       obtain ⟨B, hB, -⟩ := letsB_mem hLB d hd
       exact ⟨_, Future.futLets_mem hd (hDd.fut _ hx).2 hB, rfl,
@@ -234,7 +226,7 @@ theorem readback_sound_run {used : List String} (hr : Efc.Check.ruleOk l = true)
         LetMeansFor (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) .plus (N.ev d.name) (d.args.map ((liftN N).var ·.1)) B) := by
     intro d hd B hB
     by_cases hfx : EF.letFuture tnf' d.name = true
-    · have hm := Future.withFut_means (σ := σA) hndF hobF hnamesF harF (Future.futLets_mem hd hfx hB)
+    · have hm := Future.withFut_means (σ := σA) hndF hobF hnamesF (Future.futLets_mem hd hfx hB)
       exact ⟨fun _ => hm.for .minus, fun _ => hm.for .plus⟩
     · have hnf : EF.letFuture tnf' d.name = false := by simpa using hfx
       obtain ⟨h1, h2⟩ := hmean d hd B hB hnf
@@ -247,7 +239,7 @@ theorem readback_sound_run {used : List String} (hr : Efc.Check.ruleOk l = true)
       let ob : Obl S.voc := if b then cauObl N r.name else supObl N r.name
       ∃ body : UFormula S.voc, formula (liftN N) ld.body = some body ∧
       (ld.args.map fun a => (liftN N).var a.1).Nodup ∧
-      S.voc.ι ob.2.1 = (ld.args.map fun a => (liftN N).var a.1).length ∧
+      (∀ i ds, (ob.2.1, ds) ∈ σA.D i → ds.length = (ld.args.map fun a => (liftN N).var a.1).length) ∧
       body.fv ⊆ {x | x ∈ ld.args.map fun a => (liftN N).var a.1} ∧
       Clean body {x | x ∈ ld.args.map fun a => (liftN N).var a.1} ∧
       LetMeansFor (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob.2.2 ob.1 (ld.args.map fun a => (liftN N).var a.1) body := by
@@ -269,10 +261,11 @@ theorem readback_sound_run {used : List String} (hr : Efc.Check.ruleOk l = true)
       refine ((recipesFrontOk_spec hrf).2.1 d0 hd0).map_on fun x hx y hy e => hvar x ?_ y ?_ e
       · obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hx; exact hnames.2 a ha
       · obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hy; exact hnames.2 a ha
-    · rw [hda, List.length_map, ← harl d0 hd0, hdn]
+    · intro i ds h
+      rw [hda, List.length_map, ← harl d0 hd0, hdn]
       cases b
-      · exact har' _ hxr
-      · exact har _ hxr
+      · exact (hrow _ (List.mem_flatMap.2 ⟨_, hxr, by simp⟩) i ds h).trans (har' _ hxr)
+      · exact (hrow _ (List.mem_flatMap.2 ⟨_, hxr, by simp⟩) i ds h).trans (har _ hxr)
     · rw [hda]; exact fv_args hB hz
     · rw [hda]; exact (front_clean hvar hlf hLB hφL).2 _ hBL
     · rw [hda]
@@ -281,7 +274,7 @@ theorem readback_sound_run {used : List String} (hr : Efc.Check.ruleOk l = true)
         rw [hdn] at this; exact this
       · have := (hmeanF d0 hd0 B hB).2 (by rw [hdn]; exact hpol)
         rw [hdn] at this; exact this
-  have hlets := lets_obl_all S table hok hr hA hF hp hk (hAr hρ hadm hall) hN hC identVar_liftN hσ (Fs := Fs) hPF hRel hobF
+  have hlets := lets_obl_all S table hok hr hA hp hk hN hC identVar_liftN hσ (Fs := Fs) hPF hRel hobF
     (hsigT := Future.sigE_fut hC hinjF hXs hinj hinj' hmemL hDd hfo hRel)
     (hoccL := Future.occLet_fut hC hinjF hXs hinj hinj' hmemL hDd hfo hRel) hlr hobk hsfr
     hha hsup hΓ hΓl har hinj hinj' hok0 hoksf hAg hR h0
@@ -302,7 +295,7 @@ theorem readback_sound_run {used : List String} (hr : Efc.Check.ruleOk l = true)
     intro cl hcl e he lfe hc
     exact hrule σA hQ cl hcl e he hc
   obtain ⟨S', E, Γ', P', 𝒞, C, hOS, hE0, hob, hP', hrw, hC𝒞, hcov, rfl⟩ :=
-    run_derivation S table hok hr hF hp hk (hAr hρ hadm hall) hN hC identVar_liftN hσ (Fs := Fs) hPF hRel hobF
+    run_derivation S table hok hr hp hk hN hC identVar_liftN hσ (Fs := Fs) hPF hRel hobF
     (hsigT := Future.sigE_fut hC hinjF hXs hinj hinj' hmemL hDd hfo hRel)
     (hoccM := Future.occMain_fut hC hinjF hXs hinj hinj' hmemL hDd hfo hRel)
     (hoccL := Future.occLet_fut hC hinjF hXs hinj hinj' hmemL hDd hfo hRel)

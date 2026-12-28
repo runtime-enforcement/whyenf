@@ -1,6 +1,6 @@
 /-
-  **From a policy to today's formula**: what the compiler checks of a policy (`Efc.Pol.ok`, `Efc.Pol.sized`,
-  `Efc.Pol.resugar`) is enough for the bridge (`accepted_iff`, `accepted_trace`), and the assumptions on the functions
+  **From a policy to the compiler's formula**: what the compiler checks of a policy (`Efc.Pol.sized`, `Efc.Pol.resugar`)
+  is enough for them to mean the same (`accepted_trace`), and the assumptions on the functions
   give those of today's theorems (`gen_ok`, `gen_geq63`).
 -/
 import Proof.New.Bridge.Resugar
@@ -11,7 +11,7 @@ import Proof.TextFront
 
 namespace EnfflashVerified.Bridge
 open Aeneas Aeneas.Std
-open Efc.Pol (resugar ok sized arities)
+open Efc.Pol (resugar sized arities)
 
 /-- The number of arguments of each function, `0` for names that are no functions. -/
 def arityOf (sg : Efc.Sig) (f : String) : ℕ := (arities sg f).getD 0
@@ -22,28 +22,12 @@ noncomputable abbrev meaning (M : Meaning) (sg : Efc.Sig) : Gen.Meaning Value :=
 variable {M : Meaning} {sg : Efc.Sig} {E : Finset (String × ℕ)} {φ : MFOTL} {f : Efc.F String Unit}
   {φ' : UFormula (voc M (arityOf sg) E)}
 
-/-- **An accepted policy is today's formula.** -/
-theorem accepted_tr (hr : resugar φ = .ok f) (ho : ok (arities sg) φ = true) (hz : sized φ = true)
-    (hf : Gen.formula (meaning M sg) E f = some φ') : Tr M (arityOf sg) E φ φ' :=
-  Tr.of_ok (fun s n h => by simp [arityOf, h]) (resugar_sh φ hr hf) ho hz
-
-/-- **The two formulas mean the same.** -/
-theorem accepted_iff (hr : resugar φ = .ok f) (ho : ok (arities sg) φ = true) (hz : sized φ = true)
-    (hf : Gen.formula (meaning M sg) E f = some φ') (hc : φ'.fv = ∅) :
-    φ.fv = ∅ ∧ ∀ (σ : Trace) (σ' : Paper.Str (voc M (arityOf sg) E).toSignature), σ'.τ = σ.τ → σ'.D = dbs E σ.D →
-      ∀ v w i, φ'.sat σ' w i ↔ φ.sat M σ v i := by
-  have h := accepted_tr hr ho hz hf
-  have hc' : φ.fv = ∅ := h.fv ▸ hc
-  exact ⟨hc', fun σ σ' hτ hD v w i => closed_iff h hc' hτ hD v w i⟩
-
-/-- **A trace that satisfies today's formula satisfies the policy.** -/
-theorem accepted_trace (hr : resugar φ = .ok f) (ho : ok (arities sg) φ = true) (hz : sized φ = true)
-    (hf : Gen.formula (meaning M sg) E f = some φ') (hc : φ'.fv = ∅) {σ : Paper.Trace (voc M (arityOf sg) E).toSignature}
-    (hσ : σ.length = ⊤) (hD : ∀ i, ∀ ev ∈ σ.D i, FitsEv ev) (hs : ∀ i, φ'.satTr σ Paper.Val.empty i) :
-    φ.fv = ∅ ∧ ∀ v i, φ.sat M (ofTrace σ hσ) v i :=
-  have h := accepted_tr hr ho hz hf
-  have hc' : φ.fv = ∅ := h.fv ▸ hc
-  ⟨hc', sat_ofTrace h hc' hσ hD hs⟩
+/-- **A trace that satisfies the compiler's formula satisfies the policy.** -/
+theorem accepted_trace (hr : resugar φ = .ok f) (hz : sized φ = true) (hf : Gen.formula (meaning M sg) E f = some φ')
+    (hc : φ'.fv = ∅) {σ : EfNew.Trace (voc M (arityOf sg) E).toSignature} (hσ : σ.length = ⊤)
+    (hD : ∀ i, ∀ ev ∈ σ.D i, FitsEv ev) (hs : ∀ v i, φ'.satTr σ v i) : φ.fv = ∅ ∧ ∀ v i, φ.sat M (ofTrace σ hσ) v i :=
+  have h := resugar_sh φ hr hf
+  ⟨h.fv.symm.trans hc, sat_ofTrace h hz hσ hD hs⟩
 
 /-! ## The functions -/
 
@@ -120,7 +104,6 @@ theorem sigFacts {py fs} {c : Efc.Core.Compiled} (h : Efc.Compiles py fs sg f c)
     · cases hin
 
 end EnfflashVerified.Bridge
-#print axioms EnfflashVerified.Bridge.accepted_iff
 #print axioms EnfflashVerified.Bridge.accepted_trace
 #print axioms EnfflashVerified.Bridge.gen_ok
 #print axioms EnfflashVerified.Bridge.gen_geq63

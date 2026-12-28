@@ -7,7 +7,10 @@ import Proof.Compiler.StagesLet
 import Proof.Compiler.SnowExactW
 
 namespace EnfflashVerified
-open Paper Efc LoadProof
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc LoadProof
 
 /-- The largest counter the first variants of `compileLets` reach. -/
 def letsMax (sg : Efc.Sig) (letMap : Efc.AMap Enf.TLet) (mh en : List String) :

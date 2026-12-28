@@ -4,12 +4,16 @@
   enforcer of its program.
 -/
 import Proof.Glue
+import Proof.Named.Events
 import Proof.Named.Interp
 import Proof.Named.IdealOut
 import Proof.Named.Create
 
 namespace EnfflashVerified.Gen.OnLoaded
-open Named Paper Paper.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+open EnfflashVerified.EfNew (Trace runA proLoop proRange iter)
 
 variable {V : Type} [Vals V]
 
@@ -17,13 +21,13 @@ variable (V) in
 /-- Lemma 4: as long as the engine's calls return, the engine runs as `ideal`. -/
 def EngineIdeal : Prop :=
   ∀ (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig) (l : Efc.Core.Loaded)
-    (ord : ℕ → DB (voc M E).toSignature → List (Paper.Event (voc M E).toSignature))
+    (ord : ℕ → DB (voc M E).toSignature → List (Draft.Event (voc M E).toSignature))
     {G : Setup (Row V) V} (_ : G.cells = fun r => r.val)
     (_ : Lawful H.calls H.funs G.S) (_ : EnfflashCore.Good G) {X : Ext.XProgram G.S.voc} (_ : ProgramIs G X)
     (_ : Ret (create H l) fun r => r.1 = G.prog ∧ StateIs G 0 0 0 ⟨fun _ => ∅, ∅⟩ r.2)
     (Cau Sup : Set U32)
-    (_ : ∀ C, REv.InDB (Voc := G.S.voc) C Cau → Legal M E l (Causable M E sg) C)
-    (_ : ∀ C, REv.InDB (Voc := G.S.voc) C Sup → Legal M E l (Suppressable M E sg) C)
+    (_ : ∀ C, InDB (V := G.S.voc) ∅ Cau C → Legal M E l (Causable M E sg) C)
+    (_ : ∀ C, InDB (V := G.S.voc) ∅ Sup C → Legal M E l (Suppressable M E sg) C)
     (_ : ∀ n (xs : List (U32 × List V)) (ev : alloc.vec.Vec (U32 × (Row V))),
       (∀ x ∈ xs, ∃ m p, l.names[x.1.val]? = some m ∧ sg.find? m = some (.pred p) ∧ p.arity = x.2.length) →
       ev.val.map (fun y => (y.1, y.2.val)) = xs ++ EnfflashVerified.outTpEv l n.2.1 → InputIs G ({x | x ∈ xs} ∪ fixedEvents X n) ev)
@@ -31,17 +35,17 @@ def EngineIdeal : Prop :=
     (_ : ∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D)
     {ρ : Trace (voc M E).toSignature} (_ : ρ.length = ⊤)
     (_ : ∀ i, ∀ ev ∈ ρ.D i, ∃ p, sg.find? ev.e.1.1 = some (.pred p) ∧ p.arity = ev.e.1.2)
-    (_ : ∀ k, ∃ xs σ, (ideal M E sg l X Cau Sup).run ρ k = some (some xs, σ)) (k : ℕ),
-    ∃ s σ, (enforcer M E H sg l ord).run ρ k = some (s, σ) ∧ s ≠ .illegal ∧
-      (s ≠ .stopped → ∃ xs, (ideal M E sg l X Cau Sup).run ρ k = some (some xs, σ))
+    (_ : ∀ k, ∃ xs σ, runA (ideal M E sg l X Cau Sup) ρ k = some (some xs, σ)) (k : ℕ),
+    ∃ s σ, runA (enforcer M E H sg l ord) ρ k = some (s, σ) ∧ s ≠ .illegal ∧
+      (s ≠ .stopped → ∃ xs, runA (ideal M E sg l X Cau Sup) ρ k = some (some xs, σ))
 
 /-! ### The output of Algorithm 1 has events of the input and causable ones -/
 
 section
-variable {Sig : Signature} {Cau Sup : Set Sig.ℰ} (E : Enforcer Sig Cau Sup) {P : Paper.Event Sig → Prop}
+variable {Sig : Signature} {Cau Sup : Set Sig.ℰ} (E : Enforcer Sig Cau Sup) {P : Draft.Event Sig → Prop}
 
 /-- All events of a finite trace satisfy `P`. -/
-def AllP (P : Paper.Event Sig → Prop) (σ : Trace Sig) : Prop :=
+def AllP (P : Draft.Event Sig → Prop) (σ : Trace Sig) : Prop :=
   ∃ L, σ.seq = .fin L ∧ ∀ a ∈ L, ∀ ev ∈ a.2, P ev
 
 theorem AllP.snoc {σ σ' : Trace Sig} (h : AllP P σ) {t : ℕ} {D : DB Sig} (hs : σ.snoc? t D = some σ')
@@ -52,8 +56,8 @@ theorem AllP.snoc {σ σ' : Trace Sig} (h : AllP P σ) {t : ℕ} {D : DB Sig} (h
   · exact h a ha
   · rw [List.mem_singleton.1 ha]; exact hD
 
-theorem proLoop_all (hC : ∀ ev : Paper.Event Sig, ev.e ∈ Cau → P ev) : ∀ (ts : List ℕ) st st', AllP P st.2 →
-    E.proLoop ts st = some st' → AllP P st'.2
+theorem proLoop_all (hC : ∀ ev : Draft.Event Sig, ev.e ∈ Cau → P ev) : ∀ (ts : List ℕ) st st', AllP P st.2 →
+    proLoop E ts st = some st' → AllP P st'.2
   | [], st, st', h, hr => by cases hr; exact h
   | t :: ts, (s, σ), st', h, hr => by
     simp only [proLoop] at hr
@@ -64,8 +68,8 @@ theorem proLoop_all (hC : ∀ ev : Paper.Event Sig, ev.e ∈ Cau → P ev) : ∀
       obtain ⟨σ', h1, h2⟩ := Option.bind_eq_some_iff.1 hr
       exact proLoop_all hC ts _ st' (h.snoc h1 fun ev hev => hC ev (C'.2 ev hev)) h2
 
-theorem run_all (hC : ∀ ev : Paper.Event Sig, ev.e ∈ Cau → P ev) {ρ : Trace Sig} (hρ : ∀ i, ∀ ev ∈ ρ.D i, P ev) :
-    ∀ k st, E.run ρ k = some st → AllP P st.2
+theorem run_all (hC : ∀ ev : Draft.Event Sig, ev.e ∈ Cau → P ev) {ρ : Trace Sig} (hρ : ∀ i, ∀ ev ∈ ρ.D i, P ev) :
+    ∀ k st, runA E ρ k = some st → AllP P st.2
   | 0, st, h => by cases h; exact ⟨[], rfl, by simp⟩
   | k + 1, st, h => by
     obtain ⟨⟨s, σ⟩, h0, h1⟩ := Option.bind_eq_some_iff.1 h
@@ -75,9 +79,9 @@ theorem run_all (hC : ∀ ev : Paper.Event Sig, ev.e ∈ Cau → P ev) {ρ : Tra
     refine proLoop_all E hC _ _ _ (ih.snoc h2 fun ev hev => ?_) h3
     rcases hev with hev | hev
     · exact hρ k ev hev.1
-    · exact hC ev ((E.μ s σ (ρ.τ k) (ρ.D k)).2.1.2 ev hev)
+    · exact hC ev ((E.μ s σ.len (ρ.τ k) (ρ.D k)).2.1.2 ev hev)
 
-theorem out_all (hC : ∀ ev : Paper.Event Sig, ev.e ∈ Cau → P ev) {ρ σo : Trace Sig} (hl : ρ.length = ⊤)
+theorem out_all (hC : ∀ ev : Draft.Event Sig, ev.e ∈ Cau → P ev) {ρ σo : Trace Sig} (hl : ρ.length = ⊤)
     (hρ : ∀ i, ∀ ev ∈ ρ.D i, P ev) (hout : E.out ρ = some σo) : ∀ i, ∀ ev ∈ σo.D i, P ev := by
   obtain ⟨f, hseq⟩ : ∃ f, ρ.seq = .inf f := by
     cases hs : ρ.seq with
@@ -111,9 +115,9 @@ theorem numTrace {M : Meaning V} {E : Finset (String × ℕ)} {S : Sem V} {l : E
     | inf f => exact ⟨f, rfl⟩
   have hD : ∀ i, ρ.D i = (f i).2 := fun i => by unfold Trace.D; rw [hseq]; rfl
   have hτ : ∀ i, ρ.τ i = (f i).1 := fun i => by unfold Trace.τ; rw [hseq]; rfl
-  have hinj : Function.Injective (Paper.Event.raw (Voc := S.voc)) := by
+  have hinj : Function.Injective ((raw : Draft.Event S.voc.toSignature → _)) := by
     intro a b h
-    exact Paper.Event.ext (congrArg Prod.fst h) (congrArg Prod.snd h)
+    exact Draft.Event.ext (congrArg Prod.fst h) (congrArg Prod.snd h)
   have hfin : ∀ i, (numD M E l (ρ.D i)).Finite := fun i => by
     have hf : (ρ.D i).Finite := ρ.finite i (f i) (by rw [hseq]; rfl) |> fun h => by rw [hD]; exact h
     refine (hf.image fun ev => (toU32 (l.names.idxOf ev.e.1.1), ev.args)).subset ?_
@@ -122,7 +126,7 @@ theorem numTrace {M : Meaning V} {E : Finset (String × ℕ)} {S : Sem V} {l : E
     obtain ⟨hlt, he⟩ := List.getElem?_eq_some_iff.1 h1
     show toU32 (l.names.idxOf ev.e.1.1) = x.1
     rw [← he, hnd.idxOf_getElem _ hlt]; unfold toU32; rw [u32_val]; rfl
-  refine ⟨⟨.inf fun i => (ρ.τ i, {ev | ev.raw ∈ numD M E l (ρ.D i)}), ?_, ?_, ?_⟩, rfl, rfl, fun i => ?_⟩
+  refine ⟨⟨.inf fun i => (ρ.τ i, {ev | raw ev ∈ numD M E l (ρ.D i)}), ?_, ?_, ?_⟩, rfl, rfl, fun i => ?_⟩
   · rintro i p hp
     simp only [Seq.get?, Option.some.injEq] at hp; subst hp
     exact Set.Finite.preimage hinj.injOn (hfin i)
@@ -143,41 +147,6 @@ theorem numTrace {M : Meaning V} {E : Finset (String × ℕ)} {S : Sem V} {l : E
       exact ⟨⟨x.1, x.2, (har i ev hev x his).symm⟩, ⟨ev, hev, his⟩, rfl⟩
 
 /-! ### The events of the policy -/
-
-/-- The events of the signature and those of the formula. -/
-def evE (sg : Efc.Sig) (L : List Efc.Item) : Finset (String × ℕ) :=
-  ((sg.filterMap fun x => match x.2 with | .pred p => some (x.1, p.arity) | _ => none) ++
-    L.filterMap fun | .ev e n | .letd e n => some (e, n) | _ => none).toFinset
-
-theorem evE_sig {sg : Efc.Sig} {L : List Efc.Item} {n : String} {p : Efc.Pred} (h : sg.find? n = some (.pred p)) :
-    (n, p.arity) ∈ evE sg L := by
-  unfold Efc.Sig.find? at h
-  obtain ⟨⟨g', e⟩, hfd, he⟩ := Option.map_eq_some_iff.1 h
-  have hm := List.mem_of_find?_eq_some hfd
-  have hg : g' = n := by simpa using List.find?_some hfd
-  simp only at he; subst he; subst hg
-  exact List.mem_toFinset.2 (List.mem_append_left _ (List.mem_filterMap.2 ⟨_, hm, rfl⟩))
-
-theorem evE_item {sg : Efc.Sig} {L : List Efc.Item} {e : String} {n : ℕ} (h : .ev e n ∈ L ∨ .letd e n ∈ L) :
-    (e, n) ∈ evE sg L := by
-  refine List.mem_toFinset.2 (List.mem_append_right _ (List.mem_filterMap.2 ?_))
-  rcases h with h | h
-  · exact ⟨_, h, rfl⟩
-  · exact ⟨_, h, rfl⟩
-
-theorem isEvent_iff {sg : Efc.Sig} {n : String} :
-    Efc.Arity.isEvent sg n = true ↔ ∃ q, sg.find? n = some (.pred q) := by
-  unfold Efc.Arity.isEvent
-  cases h : sg.find? n with
-  | none => simp
-  | some e => cases e <;> simp
-
-theorem sigEvWith_iff {sg : Efc.Sig} {n : String} {ok : Efc.Enftype → Bool} :
-    Efc.Arity.sigEvWith sg n ok = true ↔ ∃ q, sg.find? n = some (.pred q) ∧ ok q.enftype = true := by
-  unfold Efc.Arity.sigEvWith
-  cases h : sg.find? n with
-  | none => simp
-  | some e => cases e <;> simp
 
 /-! ### The theorem -/
 
@@ -210,15 +179,15 @@ theorem enforces_of (h4 : EngineIdeal V) : Ideal.Enforces V := by
   rw [hb] at hin'
   simp only [Fragment.checks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hin'
   obtain ⟨-, -, -, -, hstatic, -, -, hnamesOk, htpA, hchecks, -, -, harity, hown, -, hnapart, hkept, heff, hint, hnoObl,
-    -, hsizes, hsigAr, -, hinputs, hcalls, hcnums, hsigNamed, hsanA, hfnok, huses, ⟨⟨hok, -⟩, -⟩, -⟩ := hin'
-  let I := interpOf M o.l
+    -, hsizes, hsigAr, -, hinputs, hcalls, hcnums, hcallAr, hsigNamed, hsanA, hfnok, huses, ⟨⟨hok, -⟩, hmean⟩, hrule⟩ := hin'
+  let I := interpOf M
   let S := semOf sg f0 o I
   let tpv : Ext.Place → V := fun a => Vals.of (EF.domToEf (.int a.2.1))
   have hIOk : InterpOk sg I := interpOk hM
   have hP := fnParts hfnok
   have hU := usesParts huses
   have hnd := names_nodup hU.names hnapart
-  have hV : VocFull S sg f0 o := vocFull_of harity (vocOk_semOf hP hIOk hcnums hchecks)
+  have hV : VocFull S sg f0 o := vocFull_of harity (vocOk_semOf hP hIOk hcnums hcallAr hchecks hmean hrule)
   obtain ⟨N0, hN0, φ0, hφ0, hcl0, hsound⟩ := endToEnd fs sg f0 py t o hb hin I
   obtain ⟨r, hrA, hrI, hlink⟩ := front_link' (S := S) N0 hfOk hN0.var hlen
   let N : Names String V := { N0 with var := r }
@@ -280,14 +249,14 @@ theorem enforces_of (h4 : EngineIdeal V) : Ideal.Enforces V := by
     obtain ⟨q, hq, hokq⟩ := sigEvWith_iff.1 h
     have hty : S.voc.ι x.1 = q.arity := hV.typed x.1 q.arity (sigArity_of hsigAr hn hq)
     exact ⟨⟨⟨(n, q.arity), evE_sig hq⟩, x.2, hl.trans hty⟩, ⟨hn, rfl⟩, q, hq, hokq⟩
-  have hCau : ∀ C, REv.InDB (Voc := S.voc) C Cau → Legal M E o.l (Causable M E sg) C := by
+  have hCau : ∀ C, InDB (V := S.voc) ∅ Cau C → Legal M E o.l (Causable M E sg) C := by
     intro C hC x hx
-    obtain ⟨h | h, hl⟩ := hC x hx
+    obtain ⟨h | h, hl⟩ := hC x hx (Set.notMem_empty _)
     · obtain ⟨n, hn, h⟩ := h; exact .inr (hLeg _ x n hn h hl)
     · obtain ⟨n, hn, h⟩ := h; exact .inl ⟨n, hn, h⟩
-  have hSup : ∀ C, REv.InDB (Voc := S.voc) C Sup → Legal M E o.l (Suppressable M E sg) C := by
+  have hSup : ∀ C, InDB (V := S.voc) ∅ Sup C → Legal M E o.l (Suppressable M E sg) C := by
     intro C hC x hx
-    obtain ⟨⟨n, hn, h⟩, hl⟩ := hC x hx
+    obtain ⟨⟨n, hn, h⟩, hl⟩ := hC x hx (Set.notMem_empty _)
     exact .inr (hLeg _ x n hn h hl)
   -- the input by numbers
   have hArN : ∀ i, ∀ ev ∈ ρ.D i, ∀ x, Is M E o.l ev x → S.voc.ι x.1 = x.2.length := by
@@ -300,7 +269,7 @@ theorem enforces_of (h4 : EngineIdeal V) : Ideal.Enforces V := by
   have hAdm : AdmOk S sg o Adm := ⟨fun _ h => h⟩
   have hAdmN : Adm ρN := by
     intro i ev hev
-    have hx : ev.raw ∈ numD M E o.l (ρ.D i) := by rw [← hN.2.2 i]; exact ⟨ev, hev, rfl⟩
+    have hx : raw ev ∈ numD M E o.l (ρ.D i) := by rw [← hN.2.2 i]; exact ⟨ev, hev, rfl⟩
     obtain ⟨ev', hev', h1, -⟩ := hx
     obtain ⟨q, hq, -⟩ := hsigρ i ev' hev'
     exact ⟨_, h1, isEvent_iff.2 ⟨q, hq⟩⟩
@@ -326,15 +295,17 @@ theorem enforces_of (h4 : EngineIdeal V) : Ideal.Enforces V := by
       exact hev' i n (N0.ev n) args (by rw [hp]; exact List.getElem?_idxOf hmem) hplain
     | false =>
       constructor
-      · rintro ⟨ev, hev, rfl, -⟩
+      · rintro ⟨_, ⟨ev, hev, rfl⟩, he, -⟩
         exfalso
+        obtain rfl : ev.e.1.1 = n := congrArg Prod.fst he
         have : ∃ q, sg.find? ev.e.1.1 = some (.pred q) := by
           rcases hprov i ev hev with ⟨j, hj⟩ | ⟨q, hq, -⟩
           · obtain ⟨q, hq, -⟩ := hsigρ j ev hj; exact ⟨q, hq⟩
           · exact ⟨q, hq⟩
         rw [isEvent_iff.2 this] at hie; cases hie
-      · rintro ⟨ev, hev, he, -⟩
+      · rintro ⟨ev, hev, he'⟩
         exfalso
+        have he : ev.e = N0.ev n := (congrArg Prod.fst he').symm
         rcases hprovN i ev hev with ⟨m, hm, h⟩ | ⟨m, hm, h⟩
         · rw [he] at hm
           obtain rfl := hN0.evName n hn0 m hm
@@ -343,9 +314,10 @@ theorem enforces_of (h4 : EngineIdeal V) : Ideal.Enforces V := by
         · rw [he] at hm
           obtain rfl := hN0.evName n hn0 m hm
           rw [hplain] at h; cases h
-  refine ⟨σ', fun i => ⟨hσ', ?_⟩, fun k => ?_⟩
-  · refine (rf_sat hRF hSR Val.empty Val.empty (fun _ _ => rfl) i).2 ?_
-    exact (hlink (fun a b h => by rw [hN0.dom, hN0.dom]; exact hfloat a b h) φ' φ0 hφ' hφ0 σo.toStr Val.empty i).2 (hsat0 i).2
+  refine ⟨σ', fun v i => ⟨hσ', ?_⟩, fun k => ?_⟩
+  · let w : U32 → V := toB Q Q.X (fun _ => Vals.of (.int 0)) v
+    refine (rf_sat hRF hSR v w (vr_toB _ v) i).2 ?_
+    exact (hlink (fun a b h => by rw [hN0.dom, hN0.dom]; exact hfloat a b h) φ' φ0 hφ' hφ0 σo.toStr w i).2 (hsat0 w i).2
   · have hsz : o.l.names.length < 2 ^ 32 := by
       obtain ⟨-, -, h3, h4', -⟩ := StaticFacts.static_facts hstatic
       rw [hU.names, Array.length_toList]

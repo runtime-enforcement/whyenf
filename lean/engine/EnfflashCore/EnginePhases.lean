@@ -18,7 +18,7 @@ variable {R V F : Type}
 
 /-- Between time-points, at `τ`, `t` belongs to the definition `d`, whose table in the
     semantics is `X`.  If `d` is lagged, it was filled at `fl`. -/
-def Rested (cells : R → List V) (win : ℕ × ℕ∞) (τ : ℕ) (fl : Option U64) (X : Set (ℕ × List V))
+def Rested (cells : R → List V) (win : Option (ℕ × Option ℕ)) (τ : ℕ) (fl : Option U64) (X : Set (ℕ × List V))
     (d : engine.Def V) (t : Table V R) : Prop :=
   match d with
   | .Table _ _ _ _ => t.journal = none ∧ bounds t.window = win ∧
@@ -40,7 +40,7 @@ theorem stable_updated (X : Set (ℕ × List V)) (τ : ℕ) (rm ad : Set (List V
   · exact hk
 
 /-- And `d` need not be evaluated again: `X` is its table in the semantics. -/
-def RestFresh {S : Sem V} (cells : R → List V) (X : Set (ℕ × List V)) (RI : Paper.Interpretation S.voc)
+def RestFresh {S : Sem V} (cells : R → List V) (X : Set (ℕ × List V)) (RI : Draft.Interpretation S.voc)
     (b : Bool) (d : engine.Def V) (t : Table V R) : Prop :=
   match d with
   | .Table _ _ _ _ => (b = false → removals RI d = ∅ ∧ additions RI d = ∅) ∧
@@ -82,7 +82,7 @@ theorem restFresh_isLocal' (G : Setup R V) (X : engine.Def V → Set (ℕ × Lis
 
 /-- `Inv.mono`, for definitions that need not be evaluated again from now on. -/
 theorem Inv.monoW {G : Setup R V} {H H' : ℕ → engine.Def V → Table V R → Prop}
-    {Fr Fr' : Paper.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    {Fr Fr' : Draft.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
     {E : U32 → Set (List V)} {rels : List (Relation V R)} {dirty active dirty' : List Bool}
     (M : Inv G H Fr E rels dirty active) (hl : dirty'.length = dirty.length)
     (h : ∀ (i : ℕ) d t, G.prog.defs.val[i]? = some d → rels[(defName d).val]? = some (.Rows t) →
@@ -93,7 +93,7 @@ theorem Inv.monoW {G : Setup R V} {H H' : ℕ → engine.Def V → Table V R →
     fun i d t hd ht => h i d t hd ht (M.defs i d t hd ht).1 (M.defs i d t hd ht).2⟩
 
 theorem Inv.mono {G : Setup R V} {H H' : ℕ → engine.Def V → Table V R → Prop}
-    {Fr Fr' : Paper.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    {Fr Fr' : Draft.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
     {E : U32 → Set (List V)} {rels : List (Relation V R)} {dirty active dirty' : List Bool}
     (M : Inv G H Fr E rels dirty active) (hl : dirty'.length = dirty.length)
     (h : ∀ (i : ℕ) d t, G.prog.defs.val[i]? = some d → H i d t → H' i d t ∧
@@ -108,7 +108,7 @@ theorem Inv.mono {G : Setup R V} {H H' : ℕ → engine.Def V → Table V R → 
 
 /-- `Inv.mono`, knowing the table. -/
 theorem Inv.monoT {G : Setup R V} {H H' : ℕ → engine.Def V → Table V R → Prop}
-    {Fr Fr' : Paper.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    {Fr Fr' : Draft.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
     {E : U32 → Set (List V)} {rels : List (Relation V R)} {dirty active dirty' : List Bool}
     (M : Inv G H Fr E rels dirty active) (hl : dirty'.length = dirty.length)
     (h : ∀ (i : ℕ) d t, G.prog.defs.val[i]? = some d → rels[(defName d).val]? = some (.Rows t) →
@@ -146,7 +146,7 @@ include hR hG
 
 /-- Replace the table of a definition, then schedule its readers if it has changed. -/
 theorem replace_spec {H H' : ℕ → engine.Def V → Table V R → Prop}
-    {Fr Fr' : Paper.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    {Fr Fr' : Draft.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
     (hloc : IsLocal Fr') {E : U32 → Set (List V)} {e : engine.Engine V R}
     (M : Inv G H Fr E e.rels.val e.dirty.val e.active.val) {i : ℕ} {d : engine.Def V}
     (hd : G.prog.defs.val[i]? = some d) {t t₁ : Table V R}

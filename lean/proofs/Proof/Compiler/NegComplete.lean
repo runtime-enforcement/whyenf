@@ -5,10 +5,13 @@
 import Proof.Compiler.Neg
 
 namespace EnfflashVerified
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
-  {σ : Str S.voc.toSignature} {v : Val S.voc} {i : ℕ}
+  {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
 
 theorem conj_all_sat : ∀ (fs : List Efc.Enf.TF) {φ : UFormula S.voc}, conj N fs = some φ →
     (∀ f ∈ fs, ∀ ψ, formula N f = some ψ → ψ.sat σ v i) → φ.sat σ v i
@@ -63,7 +66,7 @@ theorem disj_of_mem : ∀ (fs : List Efc.Enf.TF) {φ : UFormula S.voc}, disj N f
   | g :: g' :: gs, φ, h, f, hf, ψ, hψ, hs => by
     simp only [disj, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨a, ha, b, hb, rfl⟩ := h
-    simp only [UFormula.or, UFormula.sat, not_and, not_not]
+    simp only [UFormula.or, Draft.Formula.sat, not_and, not_not]
     rcases List.mem_cons.1 hf with rfl | hf
     · rw [ha, Option.some.injEq] at hψ; subst hψ; exact fun h1 => absurd hs h1
     · exact fun _ => disj_of_mem (g' :: gs) hb f hf ψ hψ hs
@@ -76,7 +79,7 @@ theorem simplifyNeg_complete : ∀ (f : Efc.Enf.TF) {ψ φ : UFormula S.voc},
     simp only [formula, form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hf
     obtain ⟨a, ha, rfl⟩ := hf
     rw [h] at ha; cases ha
-    simpa [UFormula.sat] using hφ
+    simpa [Draft.Formula.sat] using hφ
   | .mk .TT u, ψ, φ, h, hf, hφ => by
     simp only [formula, form, Option.some.injEq] at hf
     subst hf; exact absurd trivial hφ

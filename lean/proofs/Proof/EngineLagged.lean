@@ -6,6 +6,7 @@ import Proof.EngineLet
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
+open EnfflashVerified.EfNew (Trace runA proLoop proRange iter)
 open Efc.Core (Loaded)
 open Trace
 
@@ -18,7 +19,7 @@ variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Loaded}
 include hok hA hp hk
 
 /-- The window of a lagged definition. -/
-def lagWin (a : U64) (b : Option U64) : ℕ × ℕ∞ := (a.val, match b with | none => ⊤ | some b => (b.val : ℕ∞))
+def lagWin (a : U64) (b : Option U64) : Option (ℕ × Option ℕ) := some (a.val, b.map fun x : U64 => x.val)
 
 /-- **A lagged definition of the loaded program reads back as a lagged table of its engine
     definition.** -/
@@ -26,8 +27,8 @@ theorem lagged_in_readback {p : ℕ} {cols : List ℕ} {a : ℕ} {b : Option ℕ
     (hd : Efc.Core.Def.lagged p cols a b add ∈ l.prog.defs) :
     ∃ p' xs a' b' ea, u32 p = some p' ∧ liftList u32 cols = some xs ∧ u64? a = some a' ∧
       liftOpt u64? b = some b' ∧ liftClause add = some ea ∧
-      (p', Paper.Item.table none true p' (colsBack S xs.val) (some (lagWin a' b')) (clauseBack S ea) none) ∈
-        (readback S l prog kinds ws tpv).prog.defs := by
+      (p', Draft.Item.table none true p' (colsBack S xs.val) (lagWin a' b') (clauseBack S ea) none) ∈
+        (defsOf (readback S l prog kinds ws tpv).prog) := by
   have P := passes hok
   have O := orderOk_of P.order
   obtain ⟨hdefs, _, _⟩ := liftProgram_some hp
@@ -50,20 +51,17 @@ theorem lagged_in_readback {p : ℕ} {cols : List ℕ} {a : ℕ} {b : Option ℕ
 /-- **The rows of a lagged table on the output trace are the models of its formula**: `●_I a`
     in its window. -/
 theorem engine_lagged_rows (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
-    (hm : Efc.Check.meaningOk l = true) {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature}
+    (hm : Efc.Check.meaningOk l = true) {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignature}
     (hρ : ρ.length = ⊤)
-    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
-    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
-      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ))
     {p : ℕ} {cols : List ℕ} {a : ℕ} {b : Option ℕ} {add : Efc.Core.Clause}
     (hd : Efc.Core.Def.lagged p cols a b add ∈ l.prog.defs) :
     ∃ p' xs a' b' ea, u32 p = some p' ∧ liftList u32 cols = some xs ∧ u64? a = some a' ∧
       liftOpt u64? b = some b' ∧ liftClause add = some ea ∧ Mean.Binds (clauseBack S ea) xs.val ∧
       ∀ i (r : List S.voc.𝔻),
-        (∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e = p' ∧ ev.args = r) ↔
-        ∃ v : Paper.Val S.voc, xs.val.map v = r.map some ∧
-          (Mean.winF (lagWin a' b').1 (lagWin a' b').2 fun I =>
-            UFormula.prev I (Mean.letF (clauseBack S ea) xs.val)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v i := by
+        (∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.1 = p' ∧ ev.2 = r) ↔
+        ∃ v : U32 → V, xs.val.map v = r ∧
+          (Draft.Formula.prev (Mean.winI (lagWin a' b')) (Mean.letF (clauseBack S ea) xs.val)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v i := by
   obtain ⟨p', xs, a', b', ea, h1, h2, h3, h4, h5, hmem⟩ :=
     lagged_in_readback S table hok hA hp hk (ws := ws) (tpv := tpv) hd
   have hdb := (meaningPasses hm).defs _ hd
@@ -73,11 +71,11 @@ theorem engine_lagged_rows (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l s
       (by simpa [Efc.Check.defBinds] using hdb)
   refine ⟨p', xs, a', b', ea, h1, h2, h3, h4, h5, hb, fun i r => ?_⟩
   have hdm := readback_means S table hok hA hp hk stable hflow hm (τI _ Cau Sup hρ hall)
-    (τI_mono _ Cau Sup hρ hall) _ _ _ hAr _ hmem i
-  simp only [Mean.DefMeans, colsBack, List.map_map, Option.getD_some] at hdm
+    (τI_mono _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall) (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) _ hmem i
+  simp only [Mean.DefMeans, colsBack, List.map_map] at hdm
   constructor
   · rintro ⟨ev, hev, he, ha⟩
-    have hr : ev.args ∈ Mean.RI (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+    have hr : ev.2 ∈ Mean.RI (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
         (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) i p' := he ▸ hev
     rw [hdm] at hr
     obtain ⟨v, hv, hs⟩ := hr
@@ -86,6 +84,6 @@ theorem engine_lagged_rows (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l s
     have hr : r ∈ Mean.RI (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
         (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) i p' := by
       rw [hdm]; exact ⟨v, by simpa [Function.comp_def] using hv, by simpa [Function.comp_def] using hs⟩
-    exact ⟨⟨p', r, hAr i p' r hr⟩, hr, rfl, rfl⟩
+    exact ⟨(p', r), hr, rfl, rfl⟩
 
 end EnfflashVerified

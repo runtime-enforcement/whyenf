@@ -24,7 +24,7 @@ theorem secItems_defName : ∀ (k : ℕ) (ss : List (engine.Section V)), ∀ it 
     · rfl
     · exact secItems_defName _ ss it hit
 
-theorem itemOf_cases {win : U32 → ℕ × ℕ∞} {p : ℕ} {it : Paper.Item S.voc}
+theorem itemOf_cases {win : U32 → Option (ℕ × Option ℕ)} {p : ℕ} {it : Draft.Item S.voc.toNames}
     (h : itemOf S prog kinds win p = some it) :
     (∃ d ∈ prog.defs.val, (defName d).val = p ∧ it = defBack S win d) ∨
     (∃ t ∈ testsOf kinds, t.1.val = p ∧ it = testBack S t) := by
@@ -41,7 +41,7 @@ variable {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V} (hok : E
   (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
 include hok hA hp hk
 
-theorem itemOf_def (win : U32 → ℕ × ℕ∞) {d : engine.Def V} (hd : d ∈ prog.defs.val) :
+theorem itemOf_def (win : U32 → Option (ℕ × Option ℕ)) {d : engine.Def V} (hd : d ∈ prog.defs.val) :
     itemOf S prog kinds win (defName d).val = some (defBack S win d) := by
   have hG := good S (fun _ : R => ([] : List V)) table hok hA hp hk []
   unfold itemOf
@@ -56,7 +56,7 @@ theorem itemOf_def (win : U32 → ℕ × ℕ∞) {d : engine.Def V} (hd : d ∈ 
   · rename_i hn
     exact absurd (by simp) (List.find?_eq_none.1 hn d hd)
 
-theorem itemOf_test (win : U32 → ℕ × ℕ∞) {t : TestDef V} (ht : t ∈ testsOf kinds) :
+theorem itemOf_test (win : U32 → Option (ℕ × Option ℕ)) {t : TestDef V} (ht : t ∈ testsOf kinds) :
     itemOf S prog kinds win t.1.val = some (testBack S t) := by
   have hG := good S (fun _ : R => ([] : List V)) table hok hA hp hk []
   obtain ⟨a', ha, hka⟩ := testsOf_name ht
@@ -83,7 +83,7 @@ theorem itemOf_test (win : U32 → ℕ × ℕ∞) {t : TestDef V} (ht : t ∈ te
       exact absurd (by simp) (List.find?_eq_none.1 ht'' t ht)
 
 /-- The item named `p` comes from the item of the check with that name, and reads no more. -/
-theorem itemOf_entry (win : U32 → ℕ × ℕ∞) {p : ℕ} {it : Paper.Item S.voc}
+theorem itemOf_entry (win : U32 → Option (ℕ × Option ℕ)) {p : ℕ} {it : Draft.Item S.voc.toNames}
     (h : itemOf S prog kinds win p = some it) :
     (∃ q : U32, q.val = p ∧ it.defName? = some q) ∧
     ∃ e ∈ Efc.Check.items l, e.1 = p ∧ ∀ q ∈ itemReads it, ∃ n ∈ e.2, u32 n = some q := by
@@ -103,12 +103,12 @@ theorem itemOf_entry (win : U32 → ℕ × ℕ∞) {p : ℕ} {it : Paper.Item S.
 
 /-- The positions of the definitions of the program read back are those of the order. -/
 theorem readback_defs_getElem (i : ℕ) :
-    (readback S l prog kinds ws tpv).prog.defs[i]? = ((Efc.Check.evalOrder l)[i]?).bind fun p =>
+    (defsOf (readback S l prog kinds ws tpv).prog)[i]? = ((Efc.Check.evalOrder l)[i]?).bind fun p =>
       (itemOf S prog kinds (winOf ws) p).bind fun it => it.defName?.map (·, it) := by
   have P := passes hok
   have O := orderOk_of P.order
   obtain ⟨hdefs, _, _⟩ := liftProgram_some hp
-  have hd : (readback S l prog kinds ws tpv).prog.defs = ((Efc.Check.evalOrder l).filterMap
+  have hd : (defsOf (readback S l prog kinds ws tpv).prog) = ((Efc.Check.evalOrder l).filterMap
       (itemOf S prog kinds (winOf ws)) ++ secItems S 0 prog.sections.val).filterMap
         (fun d => d.defName?.map (·, d)) := rfl
   have hB : (secItems S 0 prog.sections.val).filterMap (fun d => d.defName?.map (·, d)) = [] :=
@@ -145,7 +145,7 @@ theorem defsAre : DefsAre (setupOf S cells l prog kinds ws) (readback S l prog k
   have P := passes hok
   have O := orderOk_of P.order
   obtain ⟨hdefs, _, _⟩ := liftProgram_some hp
-  have hmem : ∀ q it, (q, it) ∈ (readback S l prog kinds ws tpv).prog.defs ↔
+  have hmem : ∀ q it, (q, it) ∈ (defsOf (readback S l prog kinds ws tpv).prog) ↔
       ∃ p ∈ Efc.Check.evalOrder l, itemOf S prog kinds (winOf ws) p = some it ∧ it.defName? = some q := by
     intro q it
     rw [mem_defs]
@@ -161,6 +161,9 @@ theorem defsAre : DefsAre (setupOf S cells l prog kinds ws) (readback S l prog k
     intro t ht
     obtain ⟨args, c₀, a', h1, hc, ha, hta⟩ := test_core hk ht
     refine testIs_back S (fun a haa => ?_) (conjOk_lift hc (P.conjTests _ _ _ h1))
+      (bound_lift S hc (hA.2.2.binds.rels _ (List.mem_of_getElem? h1)) fun n hn x hu => by
+        show eval.Arg.Var x ∈ t.2.1
+        rw [hta]; exact (args_vars ha x).2 ⟨n, hn, hu⟩)
     rw [hta] at haa
     obtain ⟨a₀, ha₀, hla⟩ := forall₂_mem_right (liftList_some ha) haa
     obtain ⟨x, rfl⟩ := P.testVars _ _ _ h1 a₀ ha₀
@@ -170,7 +173,22 @@ theorem defsAre : DefsAre (setupOf S cells l prog kinds ws) (readback S l prog k
   have hitem : ∀ d ∈ prog.defs.val, ItemIs S (winOf ws (defName d)) d (defBack S (winOf ws) d) := by
     intro d hd
     obtain ⟨d₀, hd₀, hl⟩ := forall₂_mem_right hdefs hd
-    exact itemIs_back S _ (defLift hl) (P.conjDefs d₀ hd₀)
+    refine itemIs_back S _ (defLift hl) (P.conjDefs d₀ hd₀) (hA.2.2.binds.defs _ hd₀) ?_
+    rintro p f args groups vars c rfl
+    cases d₀ with
+    | agg p₀ f₀ args₀ groups₀ vars₀ c₀ =>
+      cases defLift hl with
+      | agg _ hf _ hg _ _ =>
+        have har := hA.1 _ _ _ _ _ _ hd₀ f hf
+        have hdo := P.defOk _ hd₀
+        simp only [Efc.Check.defOk, Bool.and_eq_true] at hdo
+        have hw := hdo.1.1.1
+        refine ⟨?_, hA.2.2.width f (hA.2.2.ops _ _ _ _ _ _ hd₀ f hf)⟩
+        rw [har, ← (liftList_some hg).length_eq]
+        split at hw
+        · rename_i w hw'; rw [hw']; simp at hw ⊢; omega
+        · cases hw
+    | _ => cases defLift hl
   refine ⟨?_, ?_, ?_, ?_⟩
   · -- sound
     rintro ⟨q, it⟩ hx
@@ -193,7 +211,7 @@ theorem defsAre : DefsAre (setupOf S cells l prog kinds ws) (readback S l prog k
       itemOf_test S table hok hA hp hk _ ht, testName_back S t⟩, htestIs t ht⟩
   · -- ordered
     intro T τ
-    have hget : ∀ (i : ℕ) (D : Defn S.voc), ((readback S l prog kinds ws tpv).prog.defs.map
+    have hget : ∀ (i : ℕ) (D : Defn S.voc), ((defsOf (readback S l prog kinds ws tpv).prog).map
         fun d => itemDefn T τ d.1 d.2)[i]? = some D → ∃ p it q, (Efc.Check.evalOrder l)[i]? = some p ∧
           itemOf S prog kinds (winOf ws) p = some it ∧ q.val = p ∧ D.name = q ∧ D.reads = itemReads it ∧
           it.defName? = some q := by

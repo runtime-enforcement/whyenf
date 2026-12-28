@@ -4,11 +4,14 @@
   name of the program as the proofs ask (`VocFull`, the hypotheses the end theorem's proof was
   first stated with).
 -/
-import Proof.Compiler.NamesM
+import Proof.Compiler.MkNames
 import Spec.Final
 
 namespace EnfflashVerified
-open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
 variable {V : Type} [Vals V]
 
@@ -43,9 +46,9 @@ structure VocOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) : Pro
 structure CmpsOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out)
     (T : EF.Cmp → V → V → Prop) : Prop where
   eq : ∀ x y, T .eq x y ↔ x = y
-  fn : ∀ op x y (v : Val S.voc), T op x y ↔
-    Term.eval v (.app ((fragNames (V := V) sg f0 o).fn (opFn op)) [.const x, .const y]) =
-      some ((fragNames (V := V) sg f0 o).val (EF.domToEf (.int 1)))
+  fn : ∀ op x y (v : U32 → V), T op x y ↔
+    Draft.Term.eval S.voc v (.app ((fragNames (V := V) sg f0 o).fn (opFn op)) [.const x, .const y]) =
+      (fragNames (V := V) sg f0 o).val (EF.domToEf (.int 1))
   test : ∀ (f' : U32) op, o.l.tests[f'.val]? = some op → ∀ ds, ds ∈ S.test f' ↔ ∃ x y, ds = [x, y] ∧ T op x y
 
 /-- What the proofs ask of the semantics `S` (`VocOk` with the arities). -/
@@ -197,7 +200,10 @@ theorem vocFull_of {S0 : Sem V} {sg : Sig} {f0 : TyFormula} {o : Fragment.Out}
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
 variable {V : Type} [Vals V]
 
@@ -205,7 +211,7 @@ variable {V : Type} [Vals V]
 
 /-- What the proofs ask of the admissible inputs (`AdmOk` with the check `Arity.ownOk`). -/
 structure AdmFull (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out)
-    (Adm : Paper.Trace S.voc.toSignature → Prop) : Prop where
+    (Adm : Trace S.voc.toSignature → Prop) : Prop where
   rels : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e.val < o.l.rels.length
   lets : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ o.lf.lets, ev.e ≠ (strNames (fragNames (V := V) sg f0 o) o.l.operators).ev d.name
   inl : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLets false f0 (sg.usedNames f0),
@@ -262,7 +268,7 @@ theorem obls_own {x : String} (hx : x ∈ o.tnf'.letNames) (b : Bool) :
   cases b <;> simp [Arity.evNum]
 
 /-- **`AdmOk` and the check give `AdmFull`**, and the causable events are no lets. -/
-theorem admFull_of {S : Sem V} {Adm : Paper.Trace S.voc.toSignature → Prop}
+theorem admFull_of {S : Sem V} {Adm : Trace S.voc.toSignature → Prop}
     (hnames : RunCheck.namesOk o.l = true) (hA : AdmOk S sg o Adm) : AdmFull S sg f0 o Adm := by
   refine ⟨fun ρ hρ k ev hev => ?_, fun ρ hρ k ev hev d hd e => ?_, fun ρ hρ k ev hev q hq e => ?_,
     fun ρ hρ k ev hev x hx b e => ?_, fun ρ hρ k ev hev f hc => ?_, fun ρ hρ k ev hev e => ?_⟩

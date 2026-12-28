@@ -6,13 +6,16 @@ import Proof.Compiler.Rev
 import Proof.Compiler.Exact
 
 namespace EnfflashVerified
-open Paper Efc LoadProof Aeneas.Std
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc LoadProof Aeneas.Std
 
 variable {V : Type} [Vals V]
 
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
-theorem loaded_trigger_exact (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σP)
+theorem loaded_trigger_exact (hC : Compat M N) {σP σC : Draft.Str S.voc} (hσ : CmpOk M N σP)
     {t : Efc.Enf.Trigger} {c : EF.EClause} (ht : EF.triggerToClause t = .ok c)
     (hwf : EF.filterWeaker false t.filter = true) (hex : t.guards.all (·.all EF.exactGuard) = true)
     {φ : UFormula S.voc} (hφ : formula N t.filter = some φ)
@@ -20,7 +23,7 @@ theorem loaded_trigger_exact (hC : Compat M N) {σP σC : Str S.voc.toSignature}
     (hrun : Runs (Load.clause c params reads) s (cc, rs) t') (hok : Ok s) (hle : Le t' sf)
     (hA : Agree M sf) (hR : Reord M s.orders σP σC)
     {ec : enfflash_core.eval.Clause V} (hl : liftClause cc = some ec)
-    {v : Val S.voc} {i : ℕ} (hs : (Mean.clauseF (clauseBack S ec)).sat σC v i) :
+    {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} (hs : (Mean.clauseF (clauseBack S ec)).sat σC v i) :
     THolds N σP v i t := by
   obtain ⟨_, hg, hf⟩ := clause_is hrun hok hle
   have h1 := clause_sem_rev hA hg hf hl hs

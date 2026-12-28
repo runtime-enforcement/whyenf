@@ -5,7 +5,10 @@
 import Proof.AlgRun
 
 namespace EnfflashVerified
-open Paper Paper.Enforcer
+open Draft (Signature Enforcer DB Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Draft.Enforcer
 
 section
 variable {Sig : Signature} {Cau Sup : Set Sig.ℰ} (E : Enforcer Sig Cau Sup) (ρ : Trace Sig)
@@ -14,31 +17,31 @@ variable {Sig : Signature} {Cau Sup : Set Sig.ℰ} (E : Enforcer Sig Cau Sup) (�
     to the time `t`. -/
 def At (c t : ℕ) (st : E.𝒮 × Trace Sig) : Prop :=
   (c = 0 ∧ st = (E.s₀, Trace.empty)) ∨ ∃ j, c = j + 1 ∧ ρ.τ j ≤ t ∧
-    (mid E ρ j).bind (E.proLoop (List.range' (ρ.τ j) (t - ρ.τ j))) = some st
+    (mid E ρ j).bind (proLoop E (List.range' (ρ.τ j) (t - ρ.τ j))) = some st
 
 variable {E ρ}
 
-theorem proLoop_one {t : ℕ} {ts : List ℕ} {st st' : E.𝒮 × Trace Sig} (h : E.proLoop [t] st = some st') :
-    E.proLoop (t :: ts) st = E.proLoop ts st' := by
+theorem proLoop_one {t : ℕ} {ts : List ℕ} {st st' : E.𝒮 × Trace Sig} (h : proLoop E [t] st = some st') :
+    proLoop E (t :: ts) st = proLoop E ts st' := by
   have := proLoop_append (E := E) [t] ts st
   rw [h] at this; exact this
 
 /-- At the time of the next time-point, all steps before its reaction are done. -/
-theorem At.run (hρ : ρ.length = ⊤) {c : ℕ} {st} (h : At E ρ c (ρ.τ c) st) : E.run ρ c = some st := by
+theorem At.run (hρ : ρ.length = ⊤) {c : ℕ} {st} (h : At E ρ c (ρ.τ c) st) : runA E ρ c = some st := by
   rcases h with ⟨rfl, rfl⟩ | ⟨j, rfl, -, h⟩
   · rfl
   · rw [run_succ_eq, proRange_inf hρ]; exact h
 
 /-- What is left of the proactive steps leads to the state before the next reaction. -/
 theorem At.rest (hρ : ρ.length = ⊤) {c t : ℕ} {st} (h : At E ρ (c + 1) t st) (ht : t ≤ ρ.τ (c + 1)) :
-    E.run ρ (c + 1) = E.proLoop (List.range' t (ρ.τ (c + 1) - t)) st := by
+    runA E ρ (c + 1) = proLoop E (List.range' t (ρ.τ (c + 1) - t)) st := by
   rcases h with ⟨h, -⟩ | ⟨j, hj, h1, h⟩
   · cases h
   · cases hj
     rw [run_succ_eq, proRange_inf hρ, range'_split h1 ht, bind_proLoop_append, h]; rfl
 
 /-- A proactive step. -/
-theorem At.pro {c t : ℕ} {st st'} (h : At E ρ (c + 1) t st) (h' : E.proLoop [t] st = some st') :
+theorem At.pro {c t : ℕ} {st st'} (h : At E ρ (c + 1) t st) (h' : proLoop E [t] st = some st') :
     At E ρ (c + 1) (t + 1) st' := by
   rcases h with ⟨h, -⟩ | ⟨j, hj, h1, h⟩
   · cases h
@@ -56,12 +59,12 @@ theorem At.mu (hρ : ρ.length = ⊤) {c : ℕ} {st st'} (h : At E ρ c (ρ.τ c
   rw [h']; rfl
 
 theorem At.next (hρ : ρ.length = ⊤) {c : ℕ} {st} (h : At E ρ c (ρ.τ c) st) :
-    E.run ρ (c + 1) = (mu1 E (ρ.τ c) (ρ.D c) st).bind (E.proLoop (proRange ρ c)) := by
+    runA E ρ (c + 1) = (mu1 E (ρ.τ c) (ρ.D c) st).bind (proLoop E (proRange ρ c)) := by
   rw [run_succ_eq]; unfold mid; rw [h.run hρ]; rfl
 
 /-- The trace of the state is a beginning of that of a later state. -/
 theorem At.out (hρ : ρ.length = ⊤) {c t : ℕ} {st} (h : At E ρ c t st) (ht : t ≤ ρ.τ c) (hf : ∃ l, st.2.seq = .fin l)
-    (hrun : ∀ k, ∃ st, E.run ρ k = some st) : ∃ k st', E.run ρ k = some st' ∧ Prefix st.2 st'.2 := by
+    (hrun : ∀ k, ∃ st, runA E ρ k = some st) : ∃ k st', runA E ρ k = some st' ∧ Prefix st.2 st'.2 := by
   cases c with
   | zero =>
     rcases h with ⟨-, rfl⟩ | ⟨j, h, -⟩

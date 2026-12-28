@@ -143,7 +143,7 @@ def evRows (D N C : Set (U32 × List V)) (p : U32) : Set (List V) := {r | (p, r)
 
 /-- Changing the table of an event keeps the invariant. -/
 theorem Inv.event {G : Setup R V} (hG : Good G) {H : ℕ → engine.Def V → Table V R → Prop}
-    {Fr : Paper.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    {Fr : Draft.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
     (hloc : IsLocal Fr)
     {E E' : U32 → Set (List V)} {rels : List (Relation V R)} {dirty active dirty' : List Bool}
     (M : Inv G H Fr E rels dirty active) {p : U32} (hp : IsEvent G p) {t t' : Table V R}
@@ -179,7 +179,7 @@ theorem Inv.event {G : Setup R V} (hG : Good G) {H : ℕ → engine.Def V → Ta
   · intro j d hd' he; exact absurd he (hp.2 d (List.mem_of_getElem? hd'))
 
 theorem Inv.eventTable {G : Setup R V} {H : ℕ → engine.Def V → Table V R → Prop}
-    {Fr : Paper.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    {Fr : Draft.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
     {E : U32 → Set (List V)}
     {rels : List (Relation V R)} {dirty active : List Bool} (M : Inv G H Fr E rels dirty active)
     {p : U32} (hp : IsEvent G p) :
@@ -206,7 +206,7 @@ theorem SameDuties.trans {e₁ e₂ e₃ : engine.Engine V R} (h : SameDuties e�
   ⟨h'.1.trans h.1, h'.2.1.trans h.2.1, h'.2.2.1.trans h.2.2.1, h'.2.2.2.1.trans h.2.2.2.1,
     h'.2.2.2.2.1.trans h.2.2.2.2.1, h'.2.2.2.2.2.trans h.2.2.2.2.2⟩
 
-def signOf (b : Bool) : Paper.Sign := if b then .plus else .minus
+def signOf (b : Bool) : Draft.Sign := if b then .plus else .minus
 
 /-- The state of the engine at a time-point at `τ`: it has the events `D`, and `C` and `N`
     have been caused and suppressed. -/

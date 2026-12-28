@@ -7,28 +7,31 @@
 import Proof.Compiler.Dropped
 import Spec.Env
 namespace EnfflashVerified
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} (M : EFNames V)
 
 /-- The rows of the let `a`, given by its clause on `σ`. -/
-def letRows (σ : Str S.voc.toSignature) (i : ℕ) (a : EF.LetDef) : DB S.voc.toSignature :=
-  {ev | ev.e = M.rel a.name ∧ ∃ v', EHolds M σ v' i a.clause ∧
-    List.Forall₂ (fun p d => v' (M.var p) = some d) (a.params.map (·.1)) ev.args}
+def letRows (σ : Draft.Str S.voc) (i : ℕ) (a : EF.LetDef) : Set (S.voc.ℰ × List S.voc.𝔻) :=
+  {ev | ev.1 = M.rel a.name ∧ ∃ v', EHolds M σ v' i a.clause ∧
+    List.Forall₂ (fun p d => v' (M.var p) = d) (a.params.map (·.1)) ev.2}
 
 /-- `σ` with the rows of the let `a`. -/
-def extLet (σ : Str S.voc.toSignature) (a : EF.LetDef) : Str S.voc.toSignature :=
+def extLet (σ : Draft.Str S.voc) (a : EF.LetDef) : Draft.Str S.voc :=
   ⟨σ.τ, fun i => σ.D i ∪ letRows M σ i a⟩
 
 /-- `σ` with the rows of the lets among `its` whose names are not in `kept`, in order. -/
-def extItems (kept : List String) : Str S.voc.toSignature → List EF.Item → Str S.voc.toSignature
+def extItems (kept : List String) : Draft.Str S.voc → List EF.Item → Draft.Str S.voc
   | σ, [] => σ
   | σ, .let_ a :: its => if a.name ∈ kept then extItems kept σ its else extItems kept (extLet M σ a) its
   | σ, _ :: its => extItems kept σ its
 
 variable {M}
 
-theorem extItems_τ (kept : List String) : ∀ (σ : Str S.voc.toSignature) (its : List EF.Item),
+theorem extItems_τ (kept : List String) : ∀ (σ : Draft.Str S.voc) (its : List EF.Item),
     (extItems M kept σ its).τ = σ.τ
   | σ, [] => rfl
   | σ, .let_ a :: its => by
@@ -40,24 +43,23 @@ theorem extItems_τ (kept : List String) : ∀ (σ : Str S.voc.toSignature) (its
 
 /-- What adding the rows of the dropped lets gives: the other events are unchanged, and the
     dropped lets have the rows of their clauses. -/
-def ExtSpec (kept : List String) (σ σA : Str S.voc.toSignature) (its : List EF.Item) : Prop :=
-  (∀ i ev, (∀ a, Dropped kept its a → ev.e ≠ M.rel a.name) → (ev ∈ σA.D i ↔ ev ∈ σ.D i)) ∧
+def ExtSpec (kept : List String) (σ σA : Draft.Str S.voc) (its : List EF.Item) : Prop :=
+  (∀ i ev, (∀ a, Dropped kept its a → ev.1 ≠ M.rel a.name) → (ev ∈ σA.D i ↔ ev ∈ σ.D i)) ∧
     (∀ a, Dropped kept its a → ∀ i, RowsOut M σA i a ∧ RowsIn M σA i a) ∧ σA.τ = σ.τ
 
 theorem extItems_spec (kept : List String) (all Nm : List String)
     (hinj : ∀ n ∈ Nm, ∀ m ∈ Nm, M.rel n = M.rel m → n = m) (hcmp : ∀ n ∈ Nm, ∀ op, M.rel n ≠ M.cmp op)
     (hall : ∀ n ∈ all, n ∈ Nm) :
-    ∀ (its : List EF.Item) (seen : List String) (σ : Str S.voc.toSignature),
+    ∀ (its : List EF.Item) (seen : List String) (σ : Draft.Str S.voc),
     EF.itemsOrderedAux all seen its = true → (its.map EF.Item.defName).Nodup →
     (∀ it ∈ its, it.defName ∈ all ∧ it.defName ∉ seen) →
     (∀ it ∈ its, ∀ c ∈ it.clauses, ∀ n ∈ EF.clauseNames c, n ∈ Nm) →
-    (∀ a, Dropped kept its a → S.voc.ι (M.rel a.name) = a.params.length) →
-    (∀ a, Dropped kept its a → ∀ i, ∀ ev ∈ σ.D i, ev.e ≠ M.rel a.name) →
+    (∀ a, Dropped kept its a → ∀ i, ∀ ev ∈ σ.D i, ev.1 ≠ M.rel a.name) →
     ExtSpec (M := M) kept σ (extItems M kept σ its) its
-  | [], seen, σ, _, _, _, _, _, _ => by
+  | [], seen, σ, _, _, _, _, _ => by
     refine ⟨fun _ _ _ => Iff.rfl, fun a ha => ?_, rfl⟩
     exact absurd ha.1 (by simp)
-  | it :: its, seen, σ, hord, hnd, hnm, hcn, hari, hbase => by
+  | it :: its, seen, σ, hord, hnd, hnm, hcn, hbase => by
     simp only [EF.itemsOrderedAux, Bool.and_eq_true] at hord
     obtain ⟨hhead, hord⟩ := hord
     simp only [List.map_cons, List.nodup_cons] at hnd
@@ -81,7 +83,7 @@ theorem extItems_spec (kept : List String) (all Nm : List String)
         ExtSpec (M := M) kept σ (extItems M kept σ (it :: its)) (it :: its) := by
       intro he hd
       obtain ⟨h1, h2, h3⟩ := extItems_spec kept all Nm hinj hcmp hall its _ σ hord hnd.2 hnm' hcn'
-        (fun a ha => hari a (hdrop a ha)) (fun a ha => hbase a (hdrop a ha))
+        (fun a ha => hbase a (hdrop a ha))
       rw [he]
       exact ⟨fun i ev hev => h1 i ev fun a ha => hev a (hdrop a ha),
         fun a ha => h2 a (hd a ha), h3⟩
@@ -95,19 +97,19 @@ theorem extItems_spec (kept : List String) (all Nm : List String)
       · have he : extItems M kept σ (.let_ a :: its) = extItems M kept (extLet M σ a) its := by
           simp [extItems, hk]
         have hda : Dropped kept (.let_ a :: its) a := ⟨.head _, hk⟩
-        have hbase' : ∀ b, Dropped kept its b → ∀ i, ∀ ev ∈ (extLet M σ a).D i, ev.e ≠ M.rel b.name := by
+        have hbase' : ∀ b, Dropped kept its b → ∀ i, ∀ ev ∈ (extLet M σ a).D i, ev.1 ≠ M.rel b.name := by
           intro b hb i ev hev hevb
           rcases hev with hev | ⟨hea, -⟩
           · exact hbase b (hdrop b hb) i ev hev hevb
           · exact hne b hb (hinj _ (hNm b (hdrop b hb)) _ (hNm a hda) (hevb.symm.trans hea))
         obtain ⟨h1, h2, h3⟩ := extItems_spec kept all Nm hinj hcmp hall its _ (extLet M σ a) hord hnd.2
-          hnm' hcn' (fun b hb => hari b (hdrop b hb)) hbase'
+          hnm' hcn' hbase'
         rw [he]
         -- the events outside the dropped lets of the rest are those of `extLet σ a`
         have hsame : ∀ i, SameAt M (extItems M kept (extLet M σ a) its) σ i
             (EF.clauseNames a.clause) := by
           intro i ev hev
-          have hout : ∀ b, Dropped kept (.let_ a :: its) b → ev.e ≠ M.rel b.name := by
+          have hout : ∀ b, Dropped kept (.let_ a :: its) b → ev.1 ≠ M.rel b.name := by
             intro b hb hevb
             have hbN := hNm b hb
             have hbs : b.name ∉ seen := (hnm _ hb.1).2
@@ -131,7 +133,7 @@ theorem extItems_spec (kept : List String) (all Nm : List String)
           · exact .inl
         have hcl : ∀ i v', EHolds M (extItems M kept (extLet M σ a) its) v' i a.clause ↔
             EHolds M σ v' i a.clause := fun i v' => eholds_congr (hsame i) v'
-        have hna : ∀ i ev, ev.e = M.rel a.name →
+        have hna : ∀ i ev, ev.1 = M.rel a.name →
             (ev ∈ (extItems M kept (extLet M σ a) its).D i ↔ ev ∈ (extLet M σ a).D i) := by
           intro i ev hea
           refine h1 i ev fun b hb hevb => hne b hb ?_
@@ -149,10 +151,7 @@ theorem extItems_spec (kept : List String) (all Nm : List String)
             · rcases (hna i ev hea).1 hev with h | ⟨-, v', hv', hf⟩
               · exact absurd hea (hbase a hda i ev h)
               · exact ⟨v', (hcl i v').2 hv', hf⟩
-            · have hlen : ds.length = S.voc.ι (M.rel a.name) := by
-                rw [hari a hda, ← hf.length_eq, List.length_map]
-              refine ⟨⟨M.rel a.name, ds, hlen⟩, (hna i _ rfl).2 (.inr ⟨rfl, v', (hcl i v').1 hv', hf⟩),
-                rfl, rfl⟩
+            · exact ⟨(M.rel a.name, ds), (hna i _ rfl).2 (.inr ⟨rfl, v', (hcl i v').1 hv', hf⟩), rfl, rfl⟩
           · exact h2 b ⟨hb1, hb.2⟩ i
     | table d =>
       refine keep (by simp [extItems]) fun b hb => ⟨(List.mem_cons.1 hb.1).resolve_left (by simp), hb.2⟩

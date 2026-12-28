@@ -10,7 +10,8 @@ import Proof.Front.LetEnv
 import Proof.Front.PullSem
 
 namespace EnfflashVerified.Front
-open Paper Logic Efc
+open Draft (Vocabulary Term Formula Str Interval)
+open Logic Efc
 
 /-! ### Formulas of the paper -/
 
@@ -31,55 +32,50 @@ def mapU (h : Voc.ℰ → Voc.ℰ) : UFormula Voc → UFormula Voc
   | .letin e xs φ ψ => .letin (h e) xs (mapU h φ) (mapU h ψ)
   | .agg ys ω ss gs φ => .agg ys ω ss gs (mapU h φ)
   | .eq t c => .eq t c
+  | .note s φ => .note s (mapU h φ)
 
 theorem mapU_fv (h : Voc.ℰ → Voc.ℰ) (φ : UFormula Voc) : (mapU h φ).fv = φ.fv := by
-  induction φ <;> simp_all [mapU, UFormula.fv]
+  induction φ <;> simp_all [mapU, Formula.fv]
 
 /-- `scOk`, on the paper's formulas: `K` are the lets in scope. -/
 def Sc (h : Voc.ℰ → Voc.ℰ) (L : Set Voc.ℰ) : Set Voc.ℰ → UFormula Voc → Prop
   | _, .top | _, .eq _ _ => True
   | K, .pred e _ => e ∈ K ∨ (h e = e ∧ ∀ k ∈ K, h k ≠ e)
-  | K, .neg φ | K, .ex _ φ | K, .next _ φ | K, .prev _ φ | K, .agg _ _ _ _ φ => Sc h L K φ
+  | K, .neg φ | K, .ex _ φ | K, .next _ φ | K, .prev _ φ | K, .agg _ _ _ _ φ | K, .note _ φ => Sc h L K φ
   | K, .and φ ψ | K, .since _ φ ψ | K, .«until» _ φ ψ => Sc h L K φ ∧ Sc h L K ψ
-  | K, .letin e _ φ ψ => e ∈ L ∧ e ∉ K ∧ (∀ k ∈ K, h k ≠ h e) ∧ Voc.ι (h e) = Voc.ι e ∧
+  | K, .letin e _ φ ψ => e ∈ L ∧ e ∉ K ∧ (∀ k ∈ K, h k ≠ h e) ∧
       Sc h L K φ ∧ Sc h L (insert e K) ψ
 
 /-- The event `e(args)` at `i`. -/
-def HasE (σ : Str Voc.toSignature) (i : ℕ) (e : Voc.ℰ) (args : List Voc.𝔻) : Prop :=
-  ∃ ev ∈ σ.D i, ev.e = e ∧ ev.args = args
+def HasE (σ : Str Voc) (i : ℕ) (e : Voc.ℰ) (args : List Voc.𝔻) : Prop :=
+  (e, args) ∈ σ.D i
 
 /-- `σa` has the events of `σb`, the lets `K` in scope under their mapped names; the other lets
     have no events. -/
-structure SInv (h : Voc.ℰ → Voc.ℰ) (L K : Set Voc.ℰ) (σa σb : Str Voc.toSignature) : Prop where
+structure SInv (h : Voc.ℰ → Voc.ℰ) (L K : Set Voc.ℰ) (σa σb : Str Voc) : Prop where
   τ : σa.τ = σb.τ
   scope : ∀ e ∈ K, ∀ i args, HasE σa i (h e) args ↔ HasE σb i e args
   other : ∀ e, e ∉ K → (∀ k ∈ K, h k ≠ e) → ∀ i args, HasE σa i e args ↔ HasE σb i e args
   newB : ∀ e ∈ L, e ∉ K → ∀ i args, ¬ HasE σb i e args
   newA : ∀ e ∈ L, (∀ k ∈ K, h k ≠ h e) → ∀ i args, ¬ HasE σa i (h e) args
 
-theorem hasE_extend {σ : Str Voc.toSignature} {e : Voc.ℰ} {xs : List Voc.𝕍} {X : Set Voc.𝕍} {P : Val Voc → ℕ → Prop}
-    {i : ℕ} {e' : Voc.ℰ} {args : List Voc.𝔻} : HasE (σ.extend e xs X P) i e' args ↔ HasE σ i e' args ∨
-      (e' = e ∧ args.length = Voc.ι e ∧ ∃ v' : Val Voc, v'.Covers X ∧ xs.map v' = args.map some ∧ P v' i) := by
-  constructor
-  · rintro ⟨ev, hev | ⟨he, v', h1, h2, h3⟩, rfl, rfl⟩
-    · exact .inl ⟨ev, hev, rfl, rfl⟩
-    · exact .inr ⟨he, by rw [← he]; exact ev.arity, v', h1, h2, h3⟩
-  · rintro (⟨ev, hev, he, ha⟩ | ⟨rfl, hl, v', h1, h2, h3⟩)
-    · exact ⟨ev, .inl hev, he, ha⟩
-    · exact ⟨⟨e', args, hl⟩, .inr ⟨rfl, v', h1, h2, h3⟩, rfl, rfl⟩
+theorem hasE_extend {σ : Str Voc} {e : Voc.ℰ} {xs : List Voc.𝕍} {P : (Voc.𝕍 → Voc.𝔻) → ℕ → Prop}
+    {i : ℕ} {e' : Voc.ℰ} {args : List Voc.𝔻} : HasE (σ.extend e xs P) i e' args ↔ HasE σ i e' args ∨
+      (e' = e ∧ ∃ v' : Voc.𝕍 → Voc.𝔻, args = xs.map v' ∧ P v' i) := by
+  simp only [HasE, Str.extend, Set.mem_union, Set.mem_setOf_eq, Prod.mk.injEq]
+  exact or_congr Iff.rfl ⟨fun ⟨v', ⟨h1, h2⟩, h3⟩ => ⟨h1, v', h2, h3⟩, fun ⟨h1, v', h2, h3⟩ => ⟨v', ⟨h1, h2⟩, h3⟩⟩
 
-theorem SInv.extend {h : Voc.ℰ → Voc.ℰ} {L K : Set Voc.ℰ} {σa σb : Str Voc.toSignature} (H : SInv h L K σa σb)
-    {e : Voc.ℰ} (heL : e ∈ L) (heK : e ∉ K) (hhe : ∀ k ∈ K, h k ≠ h e) (hι : Voc.ι (h e) = Voc.ι e)
-    (xs : List Voc.𝕍) {X : Set Voc.𝕍} {P P' : Val Voc → ℕ → Prop} (hP : ∀ v i, P v i ↔ P' v i) :
-    SInv h L (insert e K) (σa.extend (h e) xs X P) (σb.extend e xs X P') := by
+theorem SInv.extend {h : Voc.ℰ → Voc.ℰ} {L K : Set Voc.ℰ} {σa σb : Str Voc} (H : SInv h L K σa σb)
+    {e : Voc.ℰ} (heL : e ∈ L) (heK : e ∉ K) (hhe : ∀ k ∈ K, h k ≠ h e)
+    (xs : List Voc.𝕍) {P P' : (Voc.𝕍 → Voc.𝔻) → ℕ → Prop} (hP : ∀ v i, P v i ↔ P' v i) :
+    SInv h L (insert e K) (σa.extend (h e) xs P) (σb.extend e xs P') := by
   have hP' : P = P' := funext fun v => funext fun i => propext (hP v i)
   subst hP'
   refine ⟨H.τ, fun e' he' i args => ?_, fun e' he' hk i args => ?_, fun e' heL' he' i args => ?_,
     fun e' heL' hk i args => ?_⟩
   · rw [hasE_extend, hasE_extend]
     rcases he' with rfl | he'
-    · rw [hι]
-      exact or_congr (iff_of_false (H.newA _ heL hhe i args) (H.newB _ heL heK i args)) (by simp)
+    · exact or_congr (iff_of_false (H.newA _ heL hhe i args) (H.newB _ heL heK i args)) (by simp)
     · have h1 : h e' ≠ h e := hhe e' he'
       have h2 : e' ≠ e := fun hh => heK (hh ▸ he')
       simp only [h1, h2, false_and, or_false]; exact H.scope e' he' i args
@@ -96,15 +92,16 @@ theorem SInv.extend {h : Voc.ℰ → Voc.ℰ} {L K : Set Voc.ℰ} {σa σb : Str
     exact H.newA e' heL' (fun k hk' => hk k (.inr hk')) i args
 
 /-- **Mapping the lets' names keeps the meaning.** -/
-theorem mapU_sat {h : Voc.ℰ → Voc.ℰ} {L : Set Voc.ℰ} (φ : UFormula Voc) : ∀ {K : Set Voc.ℰ} {σa σb : Str Voc.toSignature},
+theorem mapU_sat {h : Voc.ℰ → Voc.ℰ} {L : Set Voc.ℰ} (φ : UFormula Voc) : ∀ {K : Set Voc.ℰ} {σa σb : Str Voc},
     Sc h L K φ → SInv h L K σa σb → ∀ v i, (mapU h φ).sat σa v i ↔ φ.sat σb v i := by
   induction φ with
   | top => intros; exact Iff.rfl
   | eq t c => intros; exact Iff.rfl
+  | note s φ ih => intro K σa σb hs H v i; exact ih hs H v i
   | pred e ts =>
     intro K σa σb hs H v i
-    simp only [mapU, UFormula.sat]
-    refine exists_congr fun ds => and_congr_right fun _ => ?_
+    simp only [mapU, Formula.sat]
+    generalize ts.map (Draft.Term.eval Voc v) = ds
     by_cases he : e ∈ K
     · exact H.scope e he i ds
     · rcases hs with hs | ⟨h1, h2⟩
@@ -113,26 +110,26 @@ theorem mapU_sat {h : Voc.ℰ → Voc.ℰ} {L : Set Voc.ℰ} (φ : UFormula Voc)
   | neg φ ih => intro K σa σb hs H v i; exact not_congr (ih hs H v i)
   | and φ ψ i1 i2 => intro K σa σb hs H v i; exact and_congr (i1 hs.1 H v i) (i2 hs.2 H v i)
   | ex x φ ih => intro K σa σb hs H v i; exact exists_congr fun d => ih hs H _ i
-  | next I φ ih => intro K σa σb hs H v i; simp only [mapU, UFormula.sat, H.τ, ih hs H]
-  | prev I φ ih => intro K σa σb hs H v i; simp only [mapU, UFormula.sat, H.τ, ih hs H]
-  | since I φ ψ i1 i2 => intro K σa σb hs H v i; simp only [mapU, UFormula.sat, H.τ, i1 hs.1 H, i2 hs.2 H]
-  | «until» I φ ψ i1 i2 => intro K σa σb hs H v i; simp only [mapU, UFormula.sat, H.τ, i1 hs.1 H, i2 hs.2 H]
+  | next I φ ih => intro K σa σb hs H v i; simp only [mapU, Formula.sat, H.τ, ih hs H]
+  | prev I φ ih => intro K σa σb hs H v i; simp only [mapU, Formula.sat, H.τ, ih hs H]
+  | since I φ ψ i1 i2 => intro K σa σb hs H v i; simp only [mapU, Formula.sat, H.τ, i1 hs.1 H, i2 hs.2 H]
+  | «until» I φ ψ i1 i2 => intro K σa σb hs H v i; simp only [mapU, Formula.sat, H.τ, i1 hs.1 H, i2 hs.2 H]
   | letin e xs φ ψ i1 i2 =>
     intro K σa σb hs H v i
-    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hs
-    simp only [mapU, UFormula.sat, mapU_fv]
-    exact i2 h6 (H.extend h1 h2 h3 h4 xs fun v i => i1 h5 H v i) v i
+    obtain ⟨h1, h2, h3, h5, h6⟩ := hs
+    simp only [mapU, Formula.sat]
+    exact i2 h6 (H.extend h1 h2 h3 xs fun v i => i1 h5 H v i) v i
   | agg ys ω ss gs φ ih =>
     intro K σa σb hs H v i
     have he : (fun v' => (mapU h φ).sat σa v' i) = fun v' => φ.sat σb v' i := funext fun v' => propext (ih hs H v' i)
     have he' : ∀ v', (mapU h φ).sat σa v' i = φ.sat σb v' i := fun v' => congrFun he v'
-    simp only [mapU, UFormula.sat, mapU_fv, he']
+    simp only [mapU, Formula.sat, mapU_fv, he']
 
 /-- Without events of the lets, a structure is related to itself. -/
-theorem sinv_self {h : Voc.ℰ → Voc.ℰ} {L : Set Voc.ℰ} (hL : ∀ e ∈ L, h e ∈ L) {σ : Str Voc.toSignature}
+theorem sinv_self {h : Voc.ℰ → Voc.ℰ} {L : Set Voc.ℰ} (hL : ∀ e ∈ L, h e ∈ L) {σ : Str Voc}
     (hno : NoEv σ L) : SInv h L ∅ σ σ :=
-  ⟨rfl, fun _ h => h.elim, fun _ _ _ _ _ => Iff.rfl, fun e he _ i _ ⟨ev, hev, h1, _⟩ => hno i ev hev (h1 ▸ he),
-    fun e he _ i _ ⟨ev, hev, h1, _⟩ => hno i ev hev (h1 ▸ hL e he)⟩
+  ⟨rfl, fun _ h => h.elim, fun _ _ _ _ _ => Iff.rfl, fun e he _ i args hev => hno i (e, args) hev he,
+    fun e he _ i args hev => hno i (h e, args) hev (hL e he)⟩
 
 end
 
@@ -229,7 +226,7 @@ structure ScCtx (N : Names ν V) (g : String → String) (h : S.voc.ℰ → S.vo
   gAll : ∀ p ∈ ls, g p.1 ∈ All
   KAll : ∀ k ∈ K, k ∈ All ∧ g k ∈ All
   ns : ∀ n ∈ ns, n ∈ All
-  ls : ∀ p ∈ ls, p.1 ∈ All ∧ N.ev p.1 ∈ L ∧ S.voc.ι (N.ev (g p.1)) = S.voc.ι (N.ev p.1)
+  ls : ∀ p ∈ ls, p.1 ∈ All ∧ N.ev p.1 ∈ L
 
 theorem ScCtx.sub {All : List String} {L : Set S.voc.ℰ} {K ns ns' : List String} {ls ls' : List (String × ℕ)}
     (c : ScCtx (S := S) N g h All L K ns ls) (h1 : ns' ⊆ ns) (h2 : ls' ⊆ ls) : ScCtx (S := S) N g h All L K ns' ls' :=
@@ -242,7 +239,7 @@ theorem evK_cons (N : Names ν V) (e : String) (K : List String) :
   ext x; simp [evK, eq_comm]
 
 theorem sc_pred {All : List String} {L : Set S.voc.ℰ} {K ns : List String} {ls : List (String × ℕ)}
-    (c : ScCtx (S := S) N g h All L K ns ls) {e : String} (he : e ∈ ns) (ts : List (Paper.Term S.voc))
+    (c : ScCtx (S := S) N g h All L K ns ls) {e : String} (he : e ∈ ns) (ts : List (Term S.voc.toNames))
     (hk : (K.contains e || (g e == e && K.all fun k => g k != e)) = true) :
     Sc h L (evK (S := S) N K) (.pred (N.ev e) ts) := by
   simp only [Bool.or_eq_true, List.contains_iff_mem, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, bne_iff_ne] at hk
@@ -256,14 +253,13 @@ theorem sc_pred {All : List String} {L : Set S.voc.ℰ} {K ns : List String} {ls
 theorem sc_let {All : List String} {L : Set S.voc.ℰ} {K ns : List String} {ls : List (String × ℕ)}
     (c : ScCtx (S := S) N g h All L K ns ls) {e : String} {n : ℕ} (he : (e, n) ∈ ls)
     (h1 : (!K.contains e) = true) (h2 : (K.all fun k => g k != g e) = true) :
-    (N.ev e ∈ L ∧ N.ev e ∉ evK (S := S) N K ∧ (∀ k ∈ evK (S := S) N K, h k ≠ h (N.ev e)) ∧
-      S.voc.ι (h (N.ev e)) = S.voc.ι (N.ev e)) ∧ ∀ {ns' ls'}, ns' ⊆ ns → ls' ⊆ ls →
+    (N.ev e ∈ L ∧ N.ev e ∉ evK (S := S) N K ∧ (∀ k ∈ evK (S := S) N K, h k ≠ h (N.ev e))) ∧ ∀ {ns' ls'}, ns' ⊆ ns → ls' ⊆ ls →
       ScCtx (S := S) N g h All L (e :: K) ns' ls' := by
-  obtain ⟨e1, e2, e3⟩ := c.ls _ he
+  obtain ⟨e1, e2⟩ := c.ls _ he
   have e4 := c.gAll _ he
   simp only [Bool.not_eq_true', List.all_eq_true, bne_iff_ne] at h1 h2
   have h1' : e ∉ K := fun hh => by rw [List.contains_iff_mem.2 hh] at h1; cases h1
-  refine ⟨⟨e2, ?_, ?_, by rw [c.h e e1]; exact e3⟩, fun hn hl => ⟨c.inj, c.h, fun p hp => c.gAll p (hl hp), ?_,
+  refine ⟨⟨e2, ?_, ?_⟩, fun hn hl => ⟨c.inj, c.h, fun p hp => c.gAll p (hl hp), ?_,
     fun n hn' => c.ns n (hn hn'), fun p hp => c.ls p (hl hp)⟩⟩
   · rintro ⟨k, hk, hh⟩
     have h5 : k = e := c.inj _ (c.KAll k hk).1 _ e1 hh
@@ -296,8 +292,8 @@ theorem form_sc {All : List String} {L : Set S.voc.ℰ} : ∀ (f : Form ν Unit)
     obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := hk
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hf
     obtain ⟨φa, ha, φb, hb, rfl⟩ := hf
-    obtain ⟨⟨r1, r2, r3, r4⟩, c'⟩ := sc_let c (e := e) (n := ps.length) (by simp [Form.letArs]) h1 h2
-    refine ⟨r1, r2, r3, r4, formula_sc a (c.sub (fun _ hx => by simp [formNames, hx]) fun _ hx => by simp [Form.letArs, hx]) h3 ha, ?_⟩
+    obtain ⟨⟨r1, r2, r3⟩, c'⟩ := sc_let c (e := e) (n := ps.length) (by simp [Form.letArs]) h1 h2
+    refine ⟨r1, r2, r3, formula_sc a (c.sub (fun _ hx => by simp [formNames, hx]) fun _ hx => by simp [Form.letArs, hx]) h3 ha, ?_⟩
     rw [← evK_cons]
     exact formula_sc b (c' (fun _ hx => by simp [formNames, hx]) fun _ hx => by simp [Form.letArs, hx]) h4 hb
   | .agg _ _ _ _ a, K, φ, c, hk, hf | .top _ _ _ _ a, K, φ, c, hk, hf | .neg a, K, φ, c, hk, hf
@@ -408,9 +404,8 @@ theorem ren_sem {V : Type} {S : EnfflashCore.Sem V} {N : Names String V} {X : Se
     (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b) {a b : Efc.TyFormula} (h : Efc.renOk a b = true)
     (haX : ∀ x ∈ F.allVars (F.spec (Efc.erase a)), x ∈ X) (hbX : ∀ x ∈ F.allVars (F.spec (Efc.erase b)), x ∈ X)
     (hinj : EvInj N {s | s ∈ fNames (F.spec (Efc.erase b))})
-    (harb : ∀ p ∈ F.letArs (F.spec (Efc.erase b)), S.voc.ι (N.ev p.1) = p.2)
     {φ : UFormula S.voc} (ha : formula (liftN N) a = some φ) :
-    ∃ ψ, formula (liftN N) b = some ψ ∧ ψ.fv = φ.fv ∧ ∀ σ0 : Str S.voc.toSignature,
+    ∃ ψ, formula (liftN N) b = some ψ ∧ ψ.fv = φ.fv ∧ ∀ σ0 : Str S.voc,
       NoEv σ0 (evs N ((F.letArs (F.spec (Efc.erase b))).map (·.1))) → ∀ v i, (ψ.sat σ0 v i ↔ φ.sat σ0 v i) := by
   classical
   unfold Efc.renOk at h
@@ -435,7 +430,7 @@ theorem ren_sem {V : Type} {S : EnfflashCore.Sem V} {N : Names String V} {X : Se
   have hg : ∀ p ∈ F.letArs b', g p.1 ∈ fNames b' := fun p hp => letArs_names b' _ (har p hp)
   have hS : Sc hh L (evK (S := S) N []) ψ := formula_sc b' (All := fNames b')
     ⟨hinj, hhe, hg, fun _ hk => (List.not_mem_nil hk).elim, fun _ hn => hn, fun p hp =>
-      ⟨letArs_names b' p hp, ⟨p.1, List.mem_map_of_mem hp, rfl⟩, by rw [harb p hp]; exact harb _ (har p hp)⟩⟩ hsc hψ
+      ⟨letArs_names b' p hp, ⟨p.1, List.mem_map_of_mem hp, rfl⟩⟩⟩ hsc hψ
   have he : evK (S := S) N [] = ∅ := by ext x; simp [evK]
   rw [he] at hS
   have hLL : ∀ e ∈ L, hh e ∈ L := by
@@ -451,14 +446,13 @@ theorem lets_sem {V : Type} {S : EnfflashCore.Sem V} {N : Names String V} {X : S
     (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b) {a b : Efc.TyFormula} (h : Efc.letsOk a b = true)
     (haX : ∀ x ∈ F.allVars (F.spec (Efc.erase a)), x ∈ X) (hbX : ∀ x ∈ F.allVars (F.spec (Efc.erase b)), x ∈ X)
     (hinj : EvInj N {s | s ∈ fNames (F.spec (Efc.erase b))})
-    (harb : ∀ p ∈ F.letArs (F.spec (Efc.erase b)), S.voc.ι (N.ev p.1) = p.2)
     {φ : UFormula S.voc} (ha : formula (liftN N) a = some φ) :
-    ∃ ψ, formula (liftN N) b = some ψ ∧ ψ.fv = φ.fv ∧ ∀ σ0 : Str S.voc.toSignature,
+    ∃ ψ, formula (liftN N) b = some ψ ∧ ψ.fv = φ.fv ∧ ∀ σ0 : Str S.voc,
       NoEv σ0 (evs N ((F.letArs (F.spec (Efc.erase b))).map (·.1))) → ∀ v i, (ψ.sat σ0 v i ↔ φ.sat σ0 v i) := by
   unfold Efc.letsOk at h
   rcases Bool.or_eq_true _ _ ▸ h with h | h
   · obtain ⟨ψ, e, q⟩ := pass_equiv hvar hfl haX hbX h ha
     exact ⟨ψ, e, q.1.symm, fun σ0 _ v i => (q.2 σ0 v i).symm⟩
-  · exact ren_sem hvar hfl h haX hbX hinj harb ha
+  · exact ren_sem hvar hfl h haX hbX hinj ha
 
 end EnfflashVerified.Front

@@ -55,23 +55,23 @@ theorem _root_.EnfflashVerified.Point.events_eq (p : Point) :
 variable {M : Meaning} {N : String → ℕ} {E : Finset (String × ℕ)}
 
 /-- The event `ev` of today, as an event `e` of the new specification. -/
-def IsEv (ev : Paper.Event (voc M N E).toSignature) (e : Event) : Prop := e.1.val = utf8 ev.e.1.1 ∧ e.2.val = ev.args
+def IsEv (ev : Draft.Event (voc M N E).toSignature) (e : Event) : Prop := e.1.val = utf8 ev.e.1.1 ∧ e.2.val = ev.args
 
-theorem IsEv.inj {ev ev' : Paper.Event (voc M N E).toSignature} {e} (h : IsEv ev e) (h' : IsEv ev' e) : ev = ev' := by
+theorem IsEv.inj {ev ev' : Draft.Event (voc M N E).toSignature} {e} (h : IsEv ev e) (h' : IsEv ev' e) : ev = ev' := by
   have ha : ev.args = ev'.args := h.2.symm.trans h'.2
-  exact Paper.Event.ext (Subtype.ext (Prod.ext (utf8_inj (h.1.symm.trans h'.1))
+  exact Draft.Event.ext (Subtype.ext (Prod.ext (utf8_inj (h.1.symm.trans h'.1))
     (ev.arity.symm.trans ((congrArg _ ha).trans ev'.arity)))) ha
 
-theorem IsEv.uniq {ev : Paper.Event (voc M N E).toSignature} {e e'} (h : IsEv ev e) (h' : IsEv ev e') : e = e' :=
+theorem IsEv.uniq {ev : Draft.Event (voc M N E).toSignature} {e e'} (h : IsEv ev e) (h' : IsEv ev e') : e = e' :=
   Prod.ext ((alloc.vec.Vec.eq_iff _ _).2 (h.1.trans h'.1.symm)) ((alloc.vec.Vec.eq_iff _ _).2 (h.2.trans h'.2.symm))
 
 /-- The events of today's database, in the new specification. -/
-def undb (D : Paper.DB (voc M N E).toSignature) : Set Event := {e | ∃ ev ∈ D, IsEv ev e}
+def undb (D : Draft.DB (voc M N E).toSignature) : Set Event := {e | ∃ ev ∈ D, IsEv ev e}
 
 /-- The event fits in memory. -/
-def FitsEv (ev : Paper.Event (voc M N E).toSignature) : Prop := ∃ e, IsEv ev e
+def FitsEv (ev : Draft.Event (voc M N E).toSignature) : Prop := ∃ e, IsEv ev e
 
-theorem dbs_undb {D : ℕ → Paper.DB (voc M N E).toSignature} (hD : ∀ i, ∀ ev ∈ D i, FitsEv ev) :
+theorem dbs_undb {D : ℕ → Draft.DB (voc M N E).toSignature} (hD : ∀ i, ∀ ev ∈ D i, FitsEv ev) :
     dbs E (fun i => undb (D i)) = D := by
   funext i; ext ev
   constructor
@@ -79,22 +79,23 @@ theorem dbs_undb {D : ℕ → Paper.DB (voc M N E).toSignature} (hD : ∀ i, ∀
   · intro h; obtain ⟨e, he⟩ := hD i ev h; exact ⟨e, ⟨ev, h, he⟩, he.1, he.2⟩
 
 /-- Today's infinite trace, in the new specification. -/
-noncomputable def ofTrace (σ : Paper.Trace (voc M N E).toSignature) (h : σ.length = ⊤) : Trace where
+noncomputable def ofTrace (σ : EfNew.Trace (voc M N E).toSignature) (h : σ.length = ⊤) : Trace where
   τ := σ.τ
   D i := undb (σ.D i)
   mono := monotone_nat_of_le_succ fun i => by
     obtain ⟨s | s, hf, hm, hp⟩ := σ
-    · exact absurd h (by simp [Paper.Trace.length, Paper.Seq.length])
+    · exact absurd h (by simp [EfNew.Trace.length, EfNew.Seq.length])
     · exact hm i _ _ rfl rfl
   progress t := by
     obtain ⟨i, p, h1, h2⟩ := σ.progress h t
-    exact ⟨i, by simpa [Paper.Trace.τ, h1] using h2⟩
+    exact ⟨i, by simpa [EfNew.Trace.τ, h1] using h2⟩
 
-/-- **A trace that satisfies today's formula satisfies the new one.** -/
-theorem sat_ofTrace {φ : MFOTL} {φ'} (h : Tr M N E φ φ') (hc : φ.fv = ∅) {σ : Paper.Trace (voc M N E).toSignature}
-    (hσ : σ.length = ⊤) (hD : ∀ i, ∀ ev ∈ σ.D i, FitsEv ev) (hs : ∀ i, φ'.satTr σ Paper.Val.empty i) (v : String → Value)
-    (i : ℕ) : φ.sat M (ofTrace σ hσ) v i :=
-  (closed_iff h hc (σ := ofTrace σ hσ) (σ' := σ.toStr) rfl (dbs_undb hD).symm v _ i).1 (hs i).2
+/-- **A trace that satisfies the translated formula satisfies the policy.** -/
+theorem sat_ofTrace {φ : MFOTL} {φ'} (h : Tr M N E φ φ') (hz : Efc.Pol.sized φ = true) {σ : EfNew.Trace (voc M N E).toSignature}
+    (hσ : σ.length = ⊤) (hD : ∀ i, ∀ ev ∈ σ.D i, FitsEv ev) (hs : ∀ v i, φ'.satTr σ v i) (v : String → Value)
+    (i : ℕ) : φ.sat M (ofTrace σ hσ) v i := by
+  refine (sat_iff h hz (shows_dbs (σ := ofTrace σ hσ) (σ' := σ.toStr) rfl fun j => ?_) v i).1 (hs v i).2
+  rw [show dbs E (ofTrace σ hσ).D = σ.D from dbs_undb hD]; rfl
 
 end Bridge
 end EnfflashVerified

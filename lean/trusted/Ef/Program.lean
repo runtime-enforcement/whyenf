@@ -2,15 +2,11 @@
   **What the compiler gives the tool** (`Core.Compiled`): the program as bytes, and what its numbers stand for.
   Relations, functions, tests and operators are numbers in the program.
 -/
-import trusted.Ef.Signature
+import trusted.Program.Compiler.EfSignature
 
 namespace Efc
 
 namespace EF
-
-/-- The values of the engine. -/
-inductive Val where
-  | int (i : Int) | str (s : String) | float (f : Float) | bool (b : Bool)
 
 /-- Comparisons. -/
 inductive Cmp | eq | neq | lt | le | gt | ge deriving BEq

@@ -9,7 +9,10 @@ import Proof.Compiler.HeldVars
 import Proof.Compiler.OblGuard
 
 namespace EnfflashVerified
-open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 
 variable {V : Type} [Vals V]
 
@@ -17,23 +20,22 @@ variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 /-- **The trigger condition of `Covered`** for the clause `c` and the loaded rule `cr` of its
     effect `e`. -/
-theorem covered_trig (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Str S.voc.toSignature}
+theorem covered_trig (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Draft.Str S.voc}
     (hσ : CmpOk M N σ)
     {ctx : Enf.Ctx} {m : Enf.LetMap}
     {c : LClause S.voc} {cl : Enf.Clause} {e : Enf.Effect} (hec : EffCorr N ctx m e c.eff)
     {τ : UFormula S.voc} (hτ : formula N (EF.triggerFormula cl.trigger) = some τ)
-    (Θ : ℕ → Val S.voc → Prop)
-    (htσ : ∀ w i, w.Covers c.vars → Θ i w → c.trig.sat S' w i → τ.sat σ w i)
+    (Θ : ℕ → (S.voc.𝕍 → S.voc.𝔻) → Prop)
+    (htσ : ∀ w i, Θ i w → c.trig.sat S' w i → τ.sat σ w i)
     {trig : EF.EClause} (ht : EF.triggerToClause cl.trigger = .ok trig)
     {labelOf : String → Option String} {r : EF.RuleDef} (hr : EF.effectRule labelOf trig e = some r)
     (known : List String) {r' : EF.RuleDef} (href : RuleRef M σ (EF.guardObligation known r) r')
     {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hA : Agree M sf)
     (hR : Reord M sf.orders σP σC) {exs : List (List Core.Clause)} {cr : Core.Rule}
     (hof : RuleOf s0 sf exs r' cr) {er : engine.Rule V} (hl : liftRule cr = some er)
-    (hS : ∀ i, SameAt M σ σP i (EF.clauseNames r'.trigger)) (dl : ℕ → ℕ) {Vs : Set U32}
-    (hcov : ∀ v i, (Mean.clauseF (clauseBack S er.trigger)).sat σC v i → v.Covers Vs)
+    (hS : ∀ i, SameAt M σ σP i (EF.clauseNames r'.trigger)) (dl : ℕ → ℕ)
     (hstart : ∀ i, (EF.Effect.held e).any (·.marker) = true →
-      ∃ d, ∀ w : Val S.voc, w (M.var "_start") = some d → GPHolds M σ w i (EF.outTp "_start"))
+      ∃ d, ∀ w : (S.voc.𝕍 → S.voc.𝔻), w (M.var "_start") = d → GPHolds M σ w i (EF.outTp "_start"))
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hsf : ∀ x ∈ Efc.fv (EF.triggerFormula cl.trigger), EF.san x.1 ≠ "_start")
     (hpar : ∀ x ∈ EF.tesVars r.params, x ≠ "_start")
@@ -41,13 +43,13 @@ theorem covered_trig (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Str S
       (r.delay.isSome || r.tpOffset.isSome) = false → known.contains (EF.dropPrefix r.event 4) = true →
       ¬ (feF M (.not (.lookup (EF.dropPrefix r.event 4) r.params))).sat σ w i → c.eff.Holds S' dl w i)
     (ξ' : UFormula S.voc)
-    (hξ : ∀ (w w' : Val S.voc) i, (∀ x ∈ ruleOut (EF.guardObligation known r), x ≠ "_start" →
+    (hξ : ∀ (w w' : (S.voc.𝕍 → S.voc.𝔻)) i, (∀ x ∈ ruleOut (EF.guardObligation known r), x ≠ "_start" →
         (M.var x).val < sf.fresh → w' (M.var x) = w (M.var x)) → ξ'.sat S' w' i → c.eff.xi.sat S' w i) :
-    ∀ w i, w.Covers c.vars → Θ i w → c.trig.sat S' w i →
-      c.eff.Holds S' dl w i ∨ ∃ w' : Val S.voc,
+    ∀ w i, Θ i w → c.trig.sat S' w i →
+      c.eff.Holds S' dl w i ∨ ∃ w' : (S.voc.𝕍 → S.voc.𝔻),
         ((ruleClause (signOf er.cause) er.event (Terms.abs S er.args) (whenBack er.when).1
           (whenBack er.when).2 (clauseBack S er.trigger) ξ').eff.Holds S' dl w' i → c.eff.Holds S' dl w i) ∧
-        w'.Covers Vs ∧ (Mean.clauseF (clauseBack S er.trigger)).sat σC w' i := by
+        (Mean.clauseF (clauseBack S er.trigger)).sat σC w' i := by
   have hL : Loaded M σP σC r'.trigger er.trigger sf.fresh := by
     obtain ⟨hin, -⟩ := hof
     have hlc : liftClause cr.trigger = some er.trigger := by
@@ -57,13 +59,16 @@ theorem covered_trig (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Str S
       exact hc
     exact loadedIn_Loaded hok0 hoksf hA hR hin hlc
   have hkeep := keep_eff hA hC hok0 hr href hof hl hec dl ξ' hpar hξ
-  exact clause_trigger_gen hC hid hσ hec hτ Θ htσ ht hr known href hL hS dl hcov hstart hsv hsf hobl _
+  exact clause_trigger_gen hC hid hσ hec hτ Θ htσ ht hr known href hL hS dl hstart hsv hsf hobl _
     (fun w w' i h hE => hkeep w w' i h hE)
 
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 
 variable {V : Type} [Vals V]
 
@@ -115,7 +120,7 @@ theorem hobl_main (hC : Compat M N) {tnf : Enf.TNFormula} (hchk : EF.oblEffectsO
     {cl : Enf.Clause} (hcl : cl ∈ tnf.clauses) {e : Enf.Effect} (he : e ∈ cl.effects)
     {ctx : Enf.Ctx} {m : Enf.LetMap} {c : LClause S.voc} (hcorr : EffCorr N ctx m e c.eff)
     {labelOf : String → Option String} {trig : EF.EClause} {r : EF.RuleDef}
-    (hr : EF.effectRule labelOf trig e = some r) {σ : Str S.voc.toSignature} {Γ : Set (Obl S.voc)}
+    (hr : EF.effectRule labelOf trig e = some r) {σ : Draft.Str S.voc} {Γ : Set (Obl S.voc)}
     (hΓ : ∀ x ∈ tnf.letNames, (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ)
     (har : ∀ x ∈ tnf.letNames, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x)) (known : List String) (dl : ℕ → ℕ) :
     ∀ w i, (r.action == .cause && EF.isPrefix r.event "Cau_") = true →
@@ -136,7 +141,7 @@ theorem hobl_main (hC : Compat M N) {tnf : Enf.TNFormula} (hchk : EF.oblEffectsO
   have hn : n = "Cau_" ++ EF.dropPrefix n 4 := isPrefix_eq hp
   rw [hev, hpar, hn] at hg
   rw [hn] at hev
-  have hcau := obl_guard hC (hΓ _ hx) (har _ hx) ts hg
+  have hcau := obl_guard hC (hΓ _ hx) ts hg
   simp only [EffCorr] at hcorr
   rw [hcorr, hn]
   exact hcau

@@ -13,12 +13,11 @@ cd ../trusted
 python3 - <<'PY'
 import re, glob
 PARTS = [('for policies (Enforces, KeepsRunning)', 'Spec/Policy Spec/Values Spec/Tool'),
-         ('for both', 'CollectionTypes Collections'),
-         ('for .ef programs, besides these (RunsEF)',
-          'Ef/Traces Ef/Terms Ef/Signature Ef/Meaning Ef/Source Ef/EF Ef/Algorithm1 Ef/Program Ef/Engine Ef/Runs Ef/RunsEF'),
+         ('for both', 'Spec/Mfotl Spec/Semantics CollectionTypes Collections'),
+         ('for .ef programs, besides these (RunsEF)', 'Spec/Enforcement Ef/Syntax Ef/Program Ef/Source Ef/Algorithm2 Ef/Enforcer Ef/RunsEF'),
          ('for .ef programs, in no statement', 'Ef/ReadEF'),
          ('program code of the compiler, in no statement', ' '.join('Program/Compiler/' + f for f in
-          'Syntax Lexer Parser Formula Signature Desugar Python Bytes Blocks Export EfInput FFI'.split()))]
+          'Syntax Lexer Parser Formula Signature EfSignature Desugar Python Bytes Blocks Export EfInput FFI'.split()))]
 files = [f for _, fs in PARTS for f in fs.split()]
 assert sorted(f + '.lean' for f in files) == sorted(glob.glob('**/*.lean', recursive=True)), 'a file of trusted/ is not counted'
 for name, fs in PARTS:

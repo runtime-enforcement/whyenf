@@ -8,7 +8,7 @@ import Proof.Front.AlphaTr
 import Spec.Env
 
 namespace EnfflashVerified.Front
-open Paper
+open Draft (Vocabulary Term Formula Str Interval)
 
 variable {V : Type} {S : EnfflashCore.Sem V}
 

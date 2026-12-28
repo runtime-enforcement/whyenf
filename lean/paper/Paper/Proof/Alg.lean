@@ -4,6 +4,9 @@
 import Paper.Proof.Run
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA proLoop iter proRange)
+open Draft (REv Tables Obligation DKind EState Program Saturate mu nu due caused suppressed InDB shown noTP)
 
 open Classical
 
@@ -39,30 +42,50 @@ theorem len_fin {Sig : Signature} {σ : Trace Sig} {l : List (ℕ × DB Sig)} (h
     Trace.len σ = l.length := by
   simp [Trace.len, Trace.length, hs, Seq.length]
 
-theorem raw_mem {D : DB Voc.toSignature} {ev : Event Voc.toSignature} :
-    (ev.e, ev.args) ∈ Event.raw '' D ↔ ev ∈ D := by
+/-- The events of a database as pairs, as the enforcer reads them. -/
+def raw (D : DB Voc.toSignature) : Set (REv Voc) := (fun ev => (ev.e, ev.args)) '' D
+
+/-- The history that the enforcer has read, from the output. -/
+def rawH (l : List (ℕ × DB Voc.toSignature)) : List (ℕ × Set (REv Voc)) := l.map fun p => (p.1, raw p.2)
+
+theorem rawH_length (l : List (ℕ × DB Voc.toSignature)) : (rawH l).length = l.length := by simp [rawH]
+
+theorem rawH_get (l : List (ℕ × DB Voc.toSignature)) {m : ℕ} (hm : m < (rawH l).length) :
+    (rawH l)[m] = ((l[m]'(rawH_length l ▸ hm)).1, raw (l[m]'(rawH_length l ▸ hm)).2) := by simp [rawH]
+
+theorem rawH_snoc (l : List (ℕ × DB Voc.toSignature)) (p : ℕ × DB Voc.toSignature) :
+    rawH (l ++ [p]) = rawH l ++ [(p.1, raw p.2)] := by simp [rawH]
+
+theorem raw_mem {D : DB Voc.toSignature} {ev : Event Voc.toSignature} : (ev.e, ev.args) ∈ raw D ↔ ev ∈ D := by
   constructor
   · rintro ⟨ev', h, he⟩
-    have : ev' = ev := by
-      simp only [Event.raw, Prod.mk.injEq] at he; exact Event.ext he.1 he.2
+    have : ev' = ev := Event.ext (congrArg Prod.fst he) (congrArg Prod.snd he)
     exact this ▸ h
   · intro h; exact ⟨ev, h, rfl⟩
 
-theorem toDB_raw (D : DB Voc.toSignature) (S C : Set (REv Voc)) :
-    REv.toDB ((Event.raw '' D \ S) ∪ C) = (D \ REv.toDB S) ∪ REv.toDB C := by
-  ext ev
-  simp only [REv.toDB, Set.mem_setOf_eq, Set.mem_union, Set.mem_sdiff, raw_mem]
+theorem mem_raw_iff {D : DB Voc.toSignature} {x : REv Voc} : x ∈ raw D ↔ ∃ ev ∈ D, (ev.e, ev.args) = x := Iff.rfl
 
-theorem toDB_empty (S C : Set (REv Voc)) : REv.toDB ((∅ \ S) ∪ C) = REv.toDB C := by
-  simp
+theorem raw_shown {E : Set Voc.ℰ} {C : Set (REv Voc)} (h : InDB ∅ E C) : raw (shown ∅ E C h).1 = C := by
+  ext x
+  constructor
+  · rintro ⟨ev, hev, rfl⟩; exact hev.2
+  · intro hx
+    exact ⟨⟨x.1, x.2, (h x hx (Set.notMem_empty _)).2⟩, ⟨Set.notMem_empty _, hx⟩, rfl⟩
 
-theorem toDB_finite {C : Set (REv Voc)} (h : C.Finite) : (REv.toDB C).Finite :=
-  h.preimage (f := Event.raw) fun a _ b _ hab => by
-    simp only [Event.raw, Prod.mk.injEq] at hab; exact Event.ext hab.1 hab.2
+/-- **The output of a call**, as pairs. -/
+theorem raw_out {Cau Sup : Set Voc.ℰ} (D : DB Voc.toSignature) {C S : Set (REv Voc)} (hC : InDB ∅ Cau C)
+    (hS : InDB ∅ Sup S) : raw ((D \ (shown ∅ Sup S hS).1) ∪ (shown ∅ Cau C hC).1) = (raw D \ S) ∪ C := by
+  ext x
+  constructor
+  · rintro ⟨ev, ⟨h1, h2⟩ | h, rfl⟩
+    · exact Or.inl ⟨⟨ev, h1, rfl⟩, fun hs => h2 ⟨Set.notMem_empty _, hs⟩⟩
+    · exact Or.inr h.2
+  · rintro (⟨⟨ev, h1, rfl⟩, h2⟩ | h)
+    · exact ⟨ev, Or.inl ⟨h1, fun hs => h2 hs.2⟩, rfl⟩
+    · exact ⟨⟨x.1, x.2, (hC x h (Set.notMem_empty _)).2⟩, Or.inr ⟨Set.notMem_empty _, h⟩, rfl⟩
 
-theorem mem_raw_toDB {C : Set (REv Voc)} {x : REv Voc} (hx : x ∈ C)
-    (hl : x.2.length = Voc.ι x.1) : x ∈ Event.raw '' REv.toDB C :=
-  ⟨⟨x.1, x.2, hl⟩, hx, rfl⟩
+theorem finite_of_raw {D : DB Voc.toSignature} (h : (raw D).Finite) : D.Finite :=
+  h.of_finite_image fun a _ b _ hab => Event.ext (congrArg Prod.fst hab) (congrArg Prod.snd hab)
 
 namespace Setup
 variable (U : Setup Voc)
@@ -74,74 +97,91 @@ open TIn
 def PtRec (H : List (ℕ × DB Voc.toSignature)) (p : ℕ × DB Voc.toSignature)
     (Ωc : Set (Obligation Voc)) : Prop :=
   ∃ (I : U.TIn) (Ω₀ : Set (Obligation Voc)) (C S : Set (REv Voc)) (Ω : Set (Obligation Voc)),
-    I.H = H ∧ I.τ = p.1 ∧ p.2 = REv.toDB ((I.D \ S) ∪ C) ∧ I.CallOut Ω₀ H.length C S Ω ∧ Ω ⊆ Ωc ∧
+    I.H = rawH H ∧ I.τ = p.1 ∧ raw p.2 = (I.D \ S) ∪ C ∧ I.CallOut Ω₀ H.length C S Ω ∧ Ω ⊆ Ωc ∧
       ∀ x ∈ I.D, x.1 ∉ Set.range U.Ξ.cauN ∪ Set.range U.Ξ.supN
+
+/-- The obligations that are due: `validate` always holds. -/
+theorem due_eq {st : EState Voc} (hok : ∀ o ∈ st.Ω, ObOK U o) (τ : ℕ) (k : DKind × ℕ) :
+    due U.P st τ k = {o ∈ st.Ω | o.due = k} := by
+  ext o
+  refine ⟨fun h => ⟨h.1, h.2.1⟩, fun h => ⟨h.1, h.2, fun u _ _ => ?_⟩⟩
+  rw [(hok o h.1).2.2.1]; trivial
+
+theorem suppressed_eq {O : Set (Obligation Voc)} (hok : ∀ o ∈ O, ObOK U o) : suppressed O = ∅ := by
+  refine Set.eq_empty_of_forall_notMem ?_
+  rintro e ⟨o, ho, hs, -⟩
+  rw [(hok o ho).2.1] at hs; cases hs
+
+theorem mem_caused {O : Set (Obligation Voc)} (hok : ∀ o ∈ O, ObOK U o) {e : REv Voc} :
+    e ∈ caused O ↔ ∃ o ∈ O, o.e = e :=
+  ⟨fun ⟨o, ho, _, he⟩ => ⟨o, ho, he⟩, fun ⟨o, ho, he⟩ => ⟨o, ho, (hok o ho).2.1, he⟩⟩
 
 /-- **The invariant of Algorithm 1**, with the output `σ = l` so far, the state
     `st`, and the next time `now` at which `μ` or `ν` is called. -/
 structure RInv (st : EState Voc) (σ : Trace Voc.toSignature) (l : List (ℕ × DB Voc.toSignature))
     (now : ℕ) : Prop where
   seq : σ.seq = .fin l
-  tab : st.T = TablesOf U.L.lets l
+  tab : st.T = TablesOf U.L.lets (rawH l)
   noLet : ∀ m (hm : m < l.length), ∀ ev ∈ l[m].2, ¬ IsLet U.L.lets ev.e
   le_now : ∀ m (hm : m < l.length), l[m].1 ≤ now
-  tf : (TVals U l).Finite
+  tf : (TVals U (rawH l)).Finite
   Ωf : st.Ω.Finite
   ok : ∀ o ∈ st.Ω, ObOK U o
-  tp : ∀ o ∈ st.Ω, ∀ j (hj : j < l.length), o.2 = (.tp, j) → o.1 ∈ Event.raw '' l[j].2
-  ts : ∀ o ∈ st.Ω, ∀ t, o.2 = (.ts, t) → t < now → ∃ j, ∃ hj : j < l.length, l[j].1 = t ∧
-    o.1 ∈ Event.raw '' l[j].2 ∧ ∀ j' (hj' : j' < l.length), j < j' → t < l[j'].1
-  gapNow : ∀ o ∈ st.Ω, o.2 = (.tp, l.length) →
+  tp : ∀ o ∈ st.Ω, ∀ j (hj : j < l.length), o.due = (.tp, j) → o.e ∈ raw l[j].2
+  ts : ∀ o ∈ st.Ω, ∀ t, o.due = (.ts, t) → t < now → ∃ j, ∃ hj : j < l.length, l[j].1 = t ∧
+    o.e ∈ raw l[j].2 ∧ ∀ j' (hj' : j' < l.length), j < j' → t < l[j'].1
+  gapNow : ∀ o ∈ st.Ω, o.due = (.tp, l.length) →
     ∃ h : 0 < l.length, now ≤ (l[l.length - 1]'(by omega)).1 + 1
-  gap : ∀ o ∈ st.Ω, ∀ j (hj : j + 1 < l.length), o.2 = (.tp, j + 1) →
+  gap : ∀ o ∈ st.Ω, ∀ j (hj : j + 1 < l.length), o.due = (.tp, j + 1) →
     l[j + 1].1 ≤ (l[j]'(by omega)).1 + 1
   recs : ∀ j (hj : j < l.length), U.PtRec (l.take j) l[j] st.Ω
 
-theorem RInv.init (now : ℕ) : U.RInv EState.init Trace.empty [] now := by
+theorem RInv.init (now : ℕ) : U.RInv ⟨fun _ => ∅, fun _ => ∅, ∅⟩ Trace.empty [] now := by
   refine ⟨rfl, (TablesOf_nil _).symm, fun m hm => absurd hm (Nat.not_lt_zero _),
     fun m hm => absurd hm (Nat.not_lt_zero _), ?_, Set.finite_empty, ?_, ?_, ?_, ?_, ?_,
     fun j hj => absurd hj (Nat.not_lt_zero _)⟩
   · refine Set.finite_empty.subset ?_
-    rintro x ⟨q, tr, h, -⟩; rw [TablesOf_nil] at h; exact h
+    rintro x ⟨q, tr, h, -⟩; rw [show rawH ([] : List (ℕ × DB Voc.toSignature)) = [] from rfl, TablesOf_nil] at h; exact h
   all_goals intro o ho; exact absurd ho (Set.notMem_empty _)
 
 variable {U}
 
 /-- **A call that produces a time-point** at `now`; the next call is at `now'`. -/
 theorem RInv.point {st : EState Voc} {σ : Trace Voc.toSignature} {l : List (ℕ × DB Voc.toSignature)}
-    {now : ℕ} (hI : U.RInv st σ l now) (I : U.TIn) (hH : I.H = l) (hτ : I.τ = now)
+    {now : ℕ} (hI : U.RInv st σ l now) (I : U.TIn) (hH : I.H = rawH l) (hτ : I.τ = now)
     (hDn : ∀ x ∈ I.D, x.1 ∉ Set.range U.Ξ.cauN ∪ Set.range U.Ξ.supN)
-    (hC₀ : ∀ e, (e, (DKind.tp, l.length)) ∈ st.Ω → e ∈ I.C₀)
+    (hC₀ : ∀ o ∈ st.Ω, o.due = (DKind.tp, l.length) → o.e ∈ I.C₀)
     {C S : Set (REv Voc)} {Ω : Set (Obligation Voc)} (hout : I.CallOut st.Ω l.length C S Ω)
+    {D' : DB Voc.toSignature} (hD' : raw D' = (I.D \ S) ∪ C)
     (now' : ℕ) (hnow : now ≤ now') (hnow' : now' ≤ now + 1)
-    (hts : now' = now + 1 → ∀ e, (e, (DKind.ts, now)) ∈ st.Ω → e ∈ I.C₀)
-    {σ' : Trace Voc.toSignature} (hσ' : σ'.seq = .fin (l ++ [(now, REv.toDB ((I.D \ S) ∪ C))])) :
-    U.RInv ⟨TablesOf U.L.lets (l ++ [(now, REv.toDB ((I.D \ S) ∪ C))]), st.TN, Ω⟩ σ'
-      (l ++ [(now, REv.toDB ((I.D \ S) ∪ C))]) now' := by
-  set p : ℕ × DB Voc.toSignature := (now, REv.toDB ((I.D \ S) ∪ C)) with hp
+    (hts : now' = now + 1 → ∀ o ∈ st.Ω, o.due = (DKind.ts, now) → o.e ∈ I.C₀)
+    {σ' : Trace Voc.toSignature} (hσ' : σ'.seq = .fin (l ++ [(now, D')])) :
+    U.RInv ⟨TablesOf U.L.lets (rawH (l ++ [(now, D')])), st.TN, Ω⟩ σ' (l ++ [(now, D')]) now' := by
+  set p : ℕ × DB Voc.toSignature := (now, D') with hp
   have hlen : (l ++ [p]).length = l.length + 1 := by simp
   -- the new obligations
   have hnew : ∀ o ∈ Ω, o ∉ st.Ω → ObOK U o ∧
-      ((∃ n, 1 ≤ n ∧ o.2 = (.ts, now + n)) ∨ (∃ n, 1 ≤ n ∧ o.2 = (.tp, l.length + n))) := by
+      ((∃ n, 1 ≤ n ∧ o.due = (.ts, now + n)) ∨ (∃ n, 1 ≤ n ∧ o.due = (.tp, l.length + n))) := by
     intro o ho hno
     obtain ⟨h1, h2⟩ := hout.newΩ o ho hno
     rw [hτ] at h2; exact ⟨h1, h2⟩
-  have hC : ∀ e ∈ C, e ∈ Event.raw '' p.2 := fun e he =>
-    mem_raw_toDB (Or.inr he) (hout.goodC e he).1
+  have hC : ∀ e ∈ C, e ∈ raw p.2 := fun e he => by
+    rw [show raw p.2 = (I.D \ S) ∪ C from hD']; exact Or.inr he
   refine ⟨hσ', rfl, ?_, ?_, ?_, hout.finΩ, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- no let events
     intro m hm ev hev
     rw [getElem_snoc] at hev
     split_ifs at hev with h
     · exact hI.noLet m h ev hev
-    · rcases hev with ⟨h1, -⟩ | h1
+    · have hev' : (ev.e, ev.args) ∈ (I.D \ S) ∪ C := hD' ▸ raw_mem.2 hev
+      rcases hev' with ⟨h1, -⟩ | h1
       · exact (I.hD _ h1).2
       · exact (hout.goodC _ h1).2
   · intro m hm
     rw [getElem_snoc]; split_ifs with h
     · exact le_trans (hI.le_now m h) hnow
     · exact hnow
-  · have := hout.tabs; rw [hH, hτ] at this; exact this
+  · have := hout.tabs; rw [hH, hτ, ← hD'] at this; rw [rawH_snoc]; exact this
   · intro o ho
     by_cases h : o ∈ st.Ω
     · exact hI.ok o h
@@ -158,7 +198,7 @@ theorem RInv.point {st : EState Voc} {σ : Trace Voc.toSignature} {l : List (ℕ
     · have hj' : j = l.length := by rw [hlen] at hj; omega
       subst hj'
       by_cases h' : o ∈ st.Ω
-      · exact hC _ (hout.C₀_sub (hC₀ o.1 (by rw [← hk]; exact h')))
+      · exact hC _ (hout.C₀_sub (hC₀ o h' hk))
       · rcases (hnew o ho h').2 with ⟨n, -, hn⟩ | ⟨n, hn1, hn⟩ <;> rw [hn] at hk <;>
           simp only [Prod.mk.injEq, reduceCtorEq, false_and] at hk
         omega
@@ -179,7 +219,7 @@ theorem RInv.point {st : EState Voc} {σ : Trace Voc.toSignature} {l : List (ℕ
         refine ⟨l.length, by rw [hlen]; omega, ?_, ?_, fun j' hj' hjj' => ?_⟩
         · rw [getElem_snoc, dif_neg (lt_irrefl _)]
         · rw [getElem_snoc, dif_neg (lt_irrefl _)]
-          exact hC _ (hout.C₀_sub (hts hnow1 o.1 (by rw [← hk]; exact h')))
+          exact hC _ (hout.C₀_sub (hts hnow1 o h' hk))
         · rw [hlen] at hj'; omega
     · rcases (hnew o ho h').2 with ⟨n, hn1, hn⟩ | ⟨n, -, hn⟩ <;> rw [hn] at hk <;>
         simp only [Prod.mk.injEq, reduceCtorEq, false_and] at hk
@@ -216,66 +256,89 @@ theorem RInv.point {st : EState Voc} {σ : Trace Voc.toSignature} {l : List (ℕ
     · have hj' : j = l.length := by rw [hlen] at hj; omega
       subst hj'
       rw [take_snoc le_rfl, List.take_length]
-      exact ⟨I, st.Ω, C, S, Ω, hH, hτ, rfl, hH ▸ hout, le_rfl, hDn⟩
+      exact ⟨I, st.Ω, C, S, Ω, hH, hτ, hD', hout, le_rfl, hDn⟩
+
+/-- The enforcer of `P`, for the paper's instance. -/
+noncomputable abbrev E (U : Setup Voc) : Enforcer Voc.toSignature U.Ξ.CauAll U.Ξ.Sup :=
+  U.P.enforcer noTP ∅ U.Ξ.CauAll U.Ξ.Sup
+
+/-- What the calls of `μ` and `ν` share: `Saturate` with the obligations `O` that are due. -/
+theorem RInv.call {st : EState Voc} {σ : Trace Voc.toSignature} {l : List (ℕ × DB Voc.toSignature)}
+    {τ : ℕ} (hI : U.RInv st σ l τ) {D : Set (REv Voc)} (hDf : D.Finite) (hDg : U.Good D)
+    {O : Set (Obligation Voc)} (hO : O ⊆ st.Ω) (last : Bool) :
+    ∃ (I : U.TIn) (C S : Set (REv Voc)) (Ω : Set (Obligation Voc)), I.H = rawH l ∧ I.τ = τ ∧ I.D = D ∧ I.C₀ = caused O ∧
+      Saturate U.P noTP last σ.len ⟨st.T, τ, D, caused O, suppressed O⟩ st.TN st.Ω =
+        some (TablesOf U.L.lets (rawH l ++ [(τ, (D \ S) ∪ C)]), C, S, Ω) ∧
+      I.CallOut st.Ω l.length C S Ω ∧ InDB ∅ U.Ξ.CauAll C ∧ InDB ∅ U.Ξ.Sup S := by
+  have hok : ∀ o ∈ O, ObOK U o := fun o ho => hI.ok o (hO ho)
+  have hOg : U.Good (caused O) := by
+    rintro e ⟨o, ho, -, rfl⟩; exact (hok o ho).1
+  have hOf : (caused O).Finite := (hI.Ωf.image fun o => o.e).subset <| by
+    rintro e ⟨o, ho, -, rfl⟩; exact ⟨o, hO ho, rfl⟩
+  let I : U.TIn := ⟨⟨rawH l, τ, D, fun m hm ev hev => by
+      rw [rawH_get] at hev
+      obtain ⟨ev', h, rfl⟩ := hev
+      exact hI.noLet m (rawH_length l ▸ hm) ev' h,
+    fun m hm => by rw [rawH_get]; exact hI.le_now m (rawH_length l ▸ hm), hDg⟩, caused O, hOg, hDf, hOf, hI.tf⟩
+  obtain ⟨C, S, Ω, hsat, hout⟩ := I.call_spec hI.Ωf
+    (by rintro e ⟨o, ho, -, rfl⟩; exact (hok o ho).2.2.2) st.TN last l.length
+  refine ⟨I, C, S, Ω, rfl, rfl, rfl, rfl, ?_, hout, fun x hx _ => ⟨hout.inC x hx, (hout.goodC x hx).1⟩,
+    fun x hx _ => ⟨hout.inS x hx, (hout.goodS x hx).1⟩⟩
+  rw [suppressed_eq U hok, hI.tab, len_fin hI.seq]; exact hsat
 
 /-- **The call of `μ`** at `τ` with the input `Din`. -/
 theorem RInv.muStep {st : EState Voc} {σ : Trace Voc.toSignature} {l : List (ℕ × DB Voc.toSignature)}
     {τ : ℕ} (hI : U.RInv st σ l τ) {Din : DB Voc.toSignature} (hDf : Din.Finite)
     (hDl : ∀ ev ∈ Din, ¬ IsLet U.L.lets ev.e)
     (hDn : ∀ ev ∈ Din, ev.e ∉ Set.range U.Ξ.cauN ∪ Set.range U.Ξ.supN) :
-    ∃ st' C' S', (U.P.enforcer U.Ξ.CauAll U.Ξ.Sup).μ (some st) σ τ Din = (some st', C', S') ∧
+    ∃ st' C' S', (E U).μ (some st) σ.len τ Din = (some st', C', S') ∧
       ∃ σ', σ.snoc? τ ((Din \ S'.1) ∪ C'.1) = some σ' ∧
         U.RInv st' σ' (l ++ [(τ, (Din \ S'.1) ∪ C'.1)]) τ ∧ st.Ω ⊆ st'.Ω := by
   have hlen := len_fin hI.seq
-  set O : Set (REv Voc) := {e | (e, (DKind.tp, Trace.len σ)) ∈ st.Ω} with hO
-  have hOk : ∀ e ∈ O, ObOK U (e, (DKind.tp, Trace.len σ)) := fun e he => hI.ok _ he
-  have hOg : U.Good O := fun e he => (hOk e he).1
-  have hOf : O.Finite := (hI.Ωf.image Prod.fst).subset fun e he => ⟨_, he, rfl⟩
-  have hDg : U.Good (Event.raw '' Din) := by
+  have hdue := U.due_eq hI.ok τ (.tp, σ.len)
+  have hDg : U.Good (raw Din) := by
     rintro _ ⟨ev, hev, rfl⟩; exact ⟨ev.arity, hDl ev hev⟩
-  let I : U.TIn := ⟨⟨l, τ, Event.raw '' Din, hI.noLet, hI.le_now, hDg⟩, O, hOg, hDf.image _, hOf,
-    hI.tf⟩
-  obtain ⟨C, S, Ω, hsat, hout⟩ := I.call_spec hI.Ωf (fun e he => (hOk e he).2) st.TN σ
-  rw [hlen] at hout
-  have hdb : REv.InDB C U.Ξ.CauAll ∧ REv.InDB S U.Ξ.Sup :=
-    ⟨fun x hx => ⟨hout.inC x hx, (hout.goodC x hx).1⟩, fun x hx => ⟨hout.inS x hx, (hout.goodS x hx).1⟩⟩
-  have hsat' : Saturate U.P ⟨st.T, τ, Event.raw '' Din, O, ∅⟩ st.TN st.Ω σ =
-      some (TablesOf U.L.lets (l ++ [(τ, REv.toDB ((Event.raw '' Din \ S) ∪ C))]), C, S, Ω) := by
-    rw [hI.tab]; exact hsat
-  have hmu : mu U.P st σ τ (Event.raw '' Din) = some
-      (⟨TablesOf U.L.lets (l ++ [(τ, REv.toDB ((Event.raw '' Din \ S) ∪ C))]), st.TN, Ω⟩, C, S) := by
-    unfold mu; simp only []; rw [hsat']; rfl
-  refine ⟨⟨TablesOf U.L.lets (l ++ [(τ, REv.toDB ((Event.raw '' Din \ S) ∪ C))]), st.TN, Ω⟩,
-    ⟨REv.toDB C, REv.toDB_mem hdb.1⟩, ⟨REv.toDB S, REv.toDB_mem hdb.2⟩, ?_, ?_⟩
-  · simp only [Program.enforcer, hmu, dif_pos hdb]
-  · dsimp only
-    rw [← toDB_raw]
-    obtain ⟨σ', h1, h2⟩ := snoc?_fin hI.seq (τ := τ)
-      (toDB_finite (((hDf.image _).sdiff).union hout.finC)) hI.le_now
-    refine ⟨σ', h1, hI.point I rfl rfl (by rintro _ ⟨ev, hev, rfl⟩; exact hDn ev hev) (fun e he => by show _ ∈ st.Ω; rw [hlen]; exact he) hout τ
+  obtain ⟨I, C, S, Ω, hH, hτ, hD, hC₀, hsat, hout, hC, hS⟩ := hI.call (hDf.image _) hDg
+    (O := due U.P st τ (.tp, σ.len)) (fun o ho => ho.1) false
+  have hD' := raw_out Din hC hS
+  have hmu : mu U.P noTP st σ.len τ ((fun ev => (ev.e, ev.args)) '' Din) = some
+      (⟨TablesOf U.L.lets (rawH (l ++ [(τ, (Din \ (shown ∅ U.Ξ.Sup S hS).1) ∪ (shown ∅ U.Ξ.CauAll C hC).1)])), st.TN, Ω⟩,
+        C, S) := by
+    unfold mu
+    rw [rawH_snoc, hD']
+    exact congrArg (Option.map _) hsat
+  refine ⟨⟨TablesOf U.L.lets (rawH (l ++ [(τ, (Din \ (shown ∅ U.Ξ.Sup S hS).1) ∪ (shown ∅ U.Ξ.CauAll C hC).1)])), st.TN, Ω⟩,
+    shown ∅ U.Ξ.CauAll C hC, shown ∅ U.Ξ.Sup S hS, ?_, ?_⟩
+  · simp only [E, Program.enforcer, Option.bind_some, hmu]
+    rw [dif_pos ⟨hC, hS⟩]
+  · have hfin : ((raw Din \ S) ∪ C).Finite := ((hDf.image _).sdiff).union hout.finC
+    obtain ⟨σ', h1, h2⟩ := snoc?_fin hI.seq (τ := τ) (finite_of_raw (hD' ▸ hfin)) hI.le_now
+    refine ⟨σ', h1, hI.point I hH hτ ?_ (fun o ho hk => ?_) hout (hD'.trans (by rw [hD]; rfl)) τ
       le_rfl (by omega) (fun h => by omega) h2, hout.Ω_sub⟩
+    · rw [hD]; rintro _ ⟨ev, hev, rfl⟩; exact hDn ev hev
+    · rw [hC₀, U.mem_caused fun o ho => hI.ok o ho.1]
+      exact ⟨o, by rw [hdue, hlen]; exact ⟨ho, hk⟩, rfl⟩
 
 /-- **The call of `ν`** at `t`. -/
 theorem RInv.nuStep {st : EState Voc} {σ : Trace Voc.toSignature} {l : List (ℕ × DB Voc.toSignature)}
     {t : ℕ} (hI : U.RInv st σ l t) :
-    (∃ st', (U.P.enforcer U.Ξ.CauAll U.Ξ.Sup).ν (some st) σ t = (some st', none) ∧
-        U.RInv st' σ l (t + 1) ∧ st.Ω ⊆ st'.Ω) ∨
-      (∃ st' C', (U.P.enforcer U.Ξ.CauAll U.Ξ.Sup).ν (some st) σ t = (some st', some C') ∧
-        ∃ σ', σ.snoc? t C'.1 = some σ' ∧ U.RInv st' σ' (l ++ [(t, C'.1)]) (t + 1) ∧
-          st.Ω ⊆ st'.Ω) := by
+    (∃ st', (E U).ν (some st) σ.len t = (some st', none) ∧ U.RInv st' σ l (t + 1) ∧ st.Ω ⊆ st'.Ω) ∨
+      (∃ st' C', (E U).ν (some st) σ.len t = (some st', some C') ∧
+        ∃ σ', σ.snoc? t C'.1 = some σ' ∧ U.RInv st' σ' (l ++ [(t, C'.1)]) (t + 1) ∧ st.Ω ⊆ st'.Ω) := by
   have hlen := len_fin hI.seq
-  set O : Set (REv Voc) :=
-    {e | (e, (DKind.tp, Trace.len σ)) ∈ st.Ω ∨ (e, (DKind.ts, t)) ∈ st.Ω} with hO
+  set O : Set (Obligation Voc) := due U.P st t (.tp, σ.len) ∪ due U.P st t (.ts, t) with hO
+  have hOe : O = {o ∈ st.Ω | o.due = (.tp, l.length) ∨ o.due = (.ts, t)} := by
+    rw [hO, U.due_eq hI.ok, U.due_eq hI.ok, hlen]; ext o; simp only [Set.mem_union, Set.mem_setOf_eq]; tauto
   by_cases hC : O = ∅
   · left
-    have hnu : nu U.P st σ t = some (st, none) := by
-      unfold nu; simp only []; rw [if_pos hC]
-    refine ⟨st, by simp only [Program.enforcer, hnu], ?_, le_rfl⟩
-    have hno : ∀ e, (e, (DKind.tp, l.length)) ∉ st.Ω ∧ (e, (DKind.ts, t)) ∉ st.Ω := by
-      intro e
-      have : e ∉ O := by rw [hC]; exact Set.notMem_empty _
-      simp only [hO, Set.mem_setOf_eq, not_or, hlen] at this
-      exact this
+    have hnu : nu U.P noTP st σ.len t = some (st, none) := by
+      unfold nu; exact if_pos hC
+    refine ⟨st, by simp only [E, Program.enforcer, Option.bind_some, hnu], ?_, le_rfl⟩
+    have hno : ∀ o ∈ st.Ω, o.due ≠ (.tp, l.length) ∧ o.due ≠ (.ts, t) := by
+      intro o ho
+      have : o ∉ O := by rw [hC]; exact Set.notMem_empty _
+      rw [hOe] at this
+      exact ⟨fun h => this ⟨ho, Or.inl h⟩, fun h => this ⟨ho, Or.inr h⟩⟩
     refine ⟨hI.seq, hI.tab, hI.noLet, fun m hm => le_trans (hI.le_now m hm) (by omega), hI.tf, hI.Ωf,
       hI.ok, hI.tp, ?_, ?_, hI.gap, hI.recs⟩
     · intro o ho t' hk ht'
@@ -283,54 +346,36 @@ theorem RInv.nuStep {st : EState Voc} {σ : Trace Voc.toSignature} {l : List (�
       · exact hI.ts o ho t' hk h
       · have : t' = t := by omega
         subst this
-        exact absurd (show (o.1, (DKind.ts, t')) ∈ st.Ω by rw [← hk]; exact ho) (hno o.1).2
+        exact absurd hk (hno o ho).2
     · intro o ho hk
-      exact absurd (show (o.1, (DKind.tp, l.length)) ∈ st.Ω by rw [← hk]; exact ho) (hno o.1).1
+      exact absurd hk (hno o ho).1
   · right
-    have hOk : ∀ e ∈ O, ∃ k, ObOK U (e, k) := by
-      rintro e (he | he)
-      · exact ⟨_, hI.ok _ he⟩
-      · exact ⟨_, hI.ok _ he⟩
-    have hOg : U.Good O := fun e he => (hOk e he).choose_spec.1
-    have hOf : O.Finite := (hI.Ωf.image Prod.fst).subset fun e he => by
-      rcases he with he | he
-      · exact ⟨_, he, rfl⟩
-      · exact ⟨_, he, rfl⟩
-    have hDg : U.Good (∅ : Set (REv Voc)) := fun e he => absurd he (Set.notMem_empty _)
-    let I : U.TIn := ⟨⟨l, t, ∅, hI.noLet, hI.le_now, hDg⟩, O, hOg, Set.finite_empty, hOf, hI.tf⟩
-    obtain ⟨C, S, Ω, hsat, hout⟩ := I.call_spec hI.Ωf (fun e he => (hOk e he).choose_spec.2) st.TN σ
-    rw [hlen] at hout
-    have hdb : REv.InDB C U.Ξ.CauAll := fun x hx => ⟨hout.inC x hx, (hout.goodC x hx).1⟩
-    have hsat' : Saturate U.P ⟨st.T, t, ∅, O, ∅⟩ st.TN st.Ω σ =
-        some (TablesOf U.L.lets (l ++ [(t, REv.toDB ((∅ \ S) ∪ C))]), C, S, Ω) := by
-      rw [hI.tab]; exact hsat
-    have hnu : nu U.P st σ t = some
-        (⟨TablesOf U.L.lets (l ++ [(t, REv.toDB ((∅ \ S) ∪ C))]), st.TN, Ω⟩, some C) := by
-      unfold nu; simp only []; rw [if_neg hC, hsat']; rfl
-    refine ⟨⟨TablesOf U.L.lets (l ++ [(t, REv.toDB ((∅ \ S) ∪ C))]), st.TN, Ω⟩,
-      ⟨REv.toDB C, REv.toDB_mem hdb⟩, ?_, ?_⟩
-    · simp only [Program.enforcer, hnu, dif_pos hdb]
-    · dsimp only
-      obtain ⟨σ', h1, h2⟩ := snoc?_fin hI.seq (τ := t) (toDB_finite hout.finC)
-        (fun m hm => hI.le_now m hm)
-      have h2' : σ'.seq = .fin (l ++ [(t, REv.toDB ((I.D \ S) ∪ C))]) := by
-        rw [h2]; show _ = Seq.fin (l ++ [(t, REv.toDB ((∅ \ S) ∪ C))]); rw [toDB_empty]
-      have hR := hI.point I rfl rfl (fun x hx => absurd hx (Set.notMem_empty _)) (fun e he => Or.inl (by rw [hlen]; exact he)) hout (t + 1)
-        (by omega) le_rfl (fun _ e he => Or.inr he) h2'
-      refine ⟨σ', h1, ?_, hout.Ω_sub⟩
-      have e1 : REv.toDB ((I.D \ S) ∪ C) = REv.toDB C := toDB_empty S C
-      rw [e1] at hR
-      convert hR using 2
-      rw [show (∅ : Set (REv Voc)) \ S ∪ C = C by simp]
-
-/-- The enforcer of `P`. -/
-noncomputable abbrev E (U : Setup Voc) : Enforcer Voc.toSignature U.Ξ.CauAll U.Ξ.Sup :=
-  U.P.enforcer U.Ξ.CauAll U.Ξ.Sup
+    obtain ⟨I, C, S, Ω, hH, hτ, hD, hC₀, hsat, hout, hCd, -⟩ := hI.call Set.finite_empty
+      (fun e he => absurd he (Set.notMem_empty _)) (O := O) (by rw [hOe]; exact fun o ho => ho.1) true
+    have hD' : raw (shown ∅ U.Ξ.CauAll C hCd).1 = (∅ \ S) ∪ C := by rw [raw_shown]; simp
+    have hnu : nu U.P noTP st σ.len t = some
+        (⟨TablesOf U.L.lets (rawH (l ++ [(t, (shown ∅ U.Ξ.CauAll C hCd).1)])), st.TN, Ω⟩, some C) := by
+      unfold nu
+      rw [rawH_snoc, hD']
+      exact (if_neg hC).trans (congrArg (Option.map _) hsat)
+    refine ⟨⟨TablesOf U.L.lets (rawH (l ++ [(t, (shown ∅ U.Ξ.CauAll C hCd).1)])), st.TN, Ω⟩,
+      shown ∅ U.Ξ.CauAll C hCd, ?_, ?_⟩
+    · simp only [E, Program.enforcer, Option.bind_some, hnu]
+      rw [dif_pos hCd]
+    · obtain ⟨σ', h1, h2⟩ := snoc?_fin hI.seq (τ := t)
+        (finite_of_raw (D := (shown ∅ U.Ξ.CauAll C hCd).1) (by rw [raw_shown]; exact hout.finC)) hI.le_now
+      have hmem : ∀ o ∈ st.Ω, (o.due = (.tp, l.length) ∨ o.due = (.ts, t)) → o.e ∈ I.C₀ := by
+        intro o ho hk
+        have hoO : o ∈ O := by rw [hOe]; exact ⟨ho, hk⟩
+        rw [hC₀]; exact ⟨o, hoO, (hI.ok o ho).2.1, rfl⟩
+      exact ⟨σ', h1, hI.point I hH hτ (by rw [hD]; exact fun x hx => absurd hx (Set.notMem_empty _))
+        (fun o ho hk => hmem o ho (Or.inl hk)) hout (hD'.trans (by rw [hD])) (t + 1) (by omega) le_rfl
+        (fun _ o ho hk => hmem o ho (Or.inr hk)) h2, hout.Ω_sub⟩
 
 /-- **The loop of line 4** over `t, …, t + m - 1`. -/
 theorem RInv.proLoop : ∀ (m t : ℕ) {st : EState Voc} {σ : Trace Voc.toSignature}
     {l : List (ℕ × DB Voc.toSignature)}, U.RInv st σ l t →
-    ∃ st' σ' l', (E U).proLoop (List.range' t m) (some st, σ) = some (some st', σ') ∧
+    ∃ st' σ' l', proLoop (E U) (List.range' t m) (some st, σ) = some (some st', σ') ∧
       U.RInv st' σ' l' (t + m) ∧ st.Ω ⊆ st'.Ω ∧ l <+: l' ∧
       ∀ j (hj : j < l'.length), l.length ≤ j → t ≤ l'[j].1
   | 0, t, st, σ, l, hI => ⟨st, σ, l, rfl, hI, le_rfl, List.prefix_refl _, fun j hj h => by omega⟩
@@ -340,11 +385,11 @@ theorem RInv.proLoop : ∀ (m t : ℕ) {st : EState Voc} {σ : Trace Voc.toSigna
     · obtain ⟨st', σ', l', h1, h2, h3, h4, h5⟩ := RInv.proLoop m (t + 1) hI1
       refine ⟨st', σ', l', ?_, by rw [show t + (m + 1) = t + 1 + m by omega]; exact h2,
         hΩ1.trans h3, h4, fun j hj h => le_trans (Nat.le_succ t) (h5 j hj h)⟩
-      simp only [Enforcer.proLoop, hν]; exact h1
+      simp only [EnfflashVerified.EfNew.proLoop, hν]; exact h1
     · obtain ⟨st', σ', l', h1, h2, h3, h4, h5⟩ := RInv.proLoop m (t + 1) hI1
       refine ⟨st', σ', l', ?_, by rw [show t + (m + 1) = t + 1 + m by omega]; exact h2,
         hΩ1.trans h3, (List.prefix_append l _).trans h4, fun j hj h => ?_⟩
-      · simp only [Enforcer.proLoop, hν, hs, Option.bind_some]; exact h1
+      · simp only [EnfflashVerified.EfNew.proLoop, hν, hs, Option.bind_some]; exact h1
       · by_cases hj' : j = l.length
         · subst hj'
           obtain ⟨u, hu⟩ := h4
@@ -383,14 +428,14 @@ theorem D_noLet (k : ℕ) (hadm : Admissible (NewNames U.Ξ U.L.lets) ρ) :
     ∀ ev ∈ ρ.D k, ¬ IsLet U.L.lets ev.e :=
   fun ev hev h => hadm k ev hev (Or.inl (Or.inl h))
 
-theorem proRange_eq (k : ℕ) : Enforcer.proRange ρ k = List.range' (ρ.τ k) (ρ.τ (k + 1) - ρ.τ k) := by
-  unfold Enforcer.proRange; rw [if_pos (by rw [hρ]; exact ENat.coe_lt_top _)]
+theorem proRange_eq (k : ℕ) : proRange ρ k = List.range' (ρ.τ k) (ρ.τ (k + 1) - ρ.τ k) := by
+  unfold proRange; rw [if_pos (by rw [hρ]; exact ENat.coe_lt_top _)]
 
 include hadm in
 /-- **One iteration** of the outer loop of Algorithm 1. -/
 theorem RInv.iter (k : ℕ) {st : EState Voc} {σ : Trace Voc.toSignature}
     {l : List (ℕ × DB Voc.toSignature)} (hI : U.RInv st σ l (ρ.τ k)) :
-    ∃ st' σ' l', (E U).iter ρ k (some st, σ) = some (some st', σ') ∧
+    ∃ st' σ' l', iter (E U) ρ k (some st, σ) = some (some st', σ') ∧
       U.RInv st' σ' l' (ρ.τ (k + 1)) ∧ st.Ω ⊆ st'.Ω ∧ l <+: l' ∧ l.length < l'.length ∧
       ∀ j (hj : j < l'.length), l.length ≤ j → ρ.τ k ≤ l'[j].1 := by
   obtain ⟨st1, C', S', hμ, σ1, hs, hI1, hΩ1⟩ := hI.muStep (D_finite ρ hρ k) (D_noLet ρ k hadm)
@@ -399,7 +444,7 @@ theorem RInv.iter (k : ℕ) {st : EState Voc} {σ : Trace Voc.toSignature}
   have hk := τ_mono ρ hρ k
   refine ⟨st', σ', l', ?_, by rw [show ρ.τ k + (ρ.τ (k + 1) - ρ.τ k) = ρ.τ (k + 1) by omega] at h2; exact h2,
     hΩ1.trans h3, (List.prefix_append l _).trans h4, ?_, fun j hj h => ?_⟩
-  · simp only [Enforcer.iter, hμ, hs, Option.bind_some, proRange_eq ρ hρ]; exact h1
+  · simp only [EnfflashVerified.EfNew.iter, hμ, hs, Option.bind_some, proRange_eq ρ hρ]; exact h1
   · have := h4.length_le; simp at this; omega
   · by_cases hj' : j = l.length
     · subst hj'
@@ -411,21 +456,21 @@ theorem RInv.iter (k : ℕ) {st : EState Voc} {σ : Trace Voc.toSignature}
 
 include hadm in
 /-- **The run of Algorithm 1** never fails. -/
-theorem run_inv : ∀ k, ∃ st σ l, (E U).run ρ k = some (some st, σ) ∧ U.RInv st σ l (ρ.τ k) ∧
+theorem run_inv : ∀ k, ∃ st σ l, runA (E U) ρ k = some (some st, σ) ∧ U.RInv st σ l (ρ.τ k) ∧
     k ≤ l.length
-  | 0 => ⟨EState.init, Trace.empty, [], rfl, RInv.init U _, le_rfl⟩
+  | 0 => ⟨⟨fun _ => ∅, fun _ => ∅, ∅⟩, Trace.empty, [], rfl, RInv.init U _, le_rfl⟩
   | k + 1 => by
     obtain ⟨st, σ, l, h1, h2, h3⟩ := run_inv k
     obtain ⟨st', σ', l', g1, g2, -, -, g5, -⟩ := RInv.iter ρ hρ hadm k h2
-    exact ⟨st', σ', l', by simp only [Enforcer.run, h1, Option.bind_some]; exact g1, g2, by omega⟩
+    exact ⟨st', σ', l', by simp only [runA, h1]; exact g1, g2, by omega⟩
 
 include hadm in
 /-- Later states extend earlier ones. -/
 theorem run_later {K : ℕ} {st : EState Voc} {σ : Trace Voc.toSignature}
-    {l : List (ℕ × DB Voc.toSignature)} (h : (E U).run ρ K = some (some st, σ))
+    {l : List (ℕ × DB Voc.toSignature)} (h : runA (E U) ρ K = some (some st, σ))
     (hI : U.RInv st σ l (ρ.τ K)) :
     ∀ d {st' : EState Voc} {σ' : Trace Voc.toSignature} {l' : List (ℕ × DB Voc.toSignature)},
-      (E U).run ρ (K + d) = some (some st', σ') → U.RInv st' σ' l' (ρ.τ (K + d)) →
+      runA (E U) ρ (K + d) = some (some st', σ') → U.RInv st' σ' l' (ρ.τ (K + d)) →
       st.Ω ⊆ st'.Ω ∧ l <+: l' ∧ ∀ j (hj : j < l'.length), l.length ≤ j → ρ.τ K ≤ l'[j].1
   | 0, st', σ', l', h', hI' => by
     rw [Nat.add_zero, h] at h'
@@ -441,8 +486,8 @@ theorem run_later {K : ℕ} {st : EState Voc} {σ : Trace Voc.toSignature}
     obtain ⟨st1, σ1, l1, h1, h2, -⟩ := run_inv ρ hρ hadm (K + d)
     obtain ⟨i1, i2, i3⟩ := run_later h hI d h1 h2
     obtain ⟨st2, σ2, l2, g1, g2, g3, g4, -, g6⟩ := RInv.iter ρ hρ hadm (K + d) h2
-    have : (E U).run ρ (K + (d + 1)) = some (some st2, σ2) := by
-      rw [← add_assoc]; simp only [Enforcer.run, h1, Option.bind_some]; exact g1
+    have : runA (E U) ρ (K + (d + 1)) = some (some st2, σ2) := by
+      rw [← add_assoc]; simp only [runA, h1]; exact g1
     rw [this] at h'
     injection h' with h''
     injection h'' with e1 e2

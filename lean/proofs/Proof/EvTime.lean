@@ -6,14 +6,17 @@
 import Spec.MFOTL
 
 namespace EnfflashVerified
-open Paper
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+
 
 variable {Voc : Vocabulary}
 
-theorem until_of_held {σ : Str Voc.toSignature} (hm : Monotone σ.τ) {I : Interval} {aa bb : ℕ}
+theorem until_of_held {σ : Str Voc} (hm : Monotone σ.τ) {I : Draft.Interval} {aa bb : ℕ}
     (hab : aa ≤ bb) (hI : ∀ d, aa ≤ d → d ≤ bb → d ∈ I) {j j' t : ℕ} (ht : t = σ.τ j + bb) (hle : σ.τ j' ≤ t)
-    (hlo : t - σ.τ j' ≤ bb - aa) (hjj : aa = 0 → j ≤ j') {φ : UFormula Voc} {v : Val Voc}
-    (hφ : φ.sat σ v j') : (UFormula.«until» I .top φ).sat σ v j := by
+    (hlo : t - σ.τ j' ≤ bb - aa) (hjj : aa = 0 → j ≤ j') {φ : UFormula Voc} {v : Voc.𝕍 → Voc.𝔻}
+    (hφ : φ.sat σ v j') : (Draft.Formula.«until» I .top φ : UFormula Voc).sat σ v j := by
   subst ht
   have hj : j ≤ j' := by
     rcases Nat.eq_zero_or_pos aa with h0 | hpos

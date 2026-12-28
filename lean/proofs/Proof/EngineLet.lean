@@ -7,6 +7,7 @@ import Proof.Bridge
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
+open EnfflashVerified.EfNew (Trace runA proLoop proRange iter)
 open Efc.Core (Loaded)
 open Trace
 
@@ -22,8 +23,8 @@ include hok hA hp hk
 theorem let_in_readback {p : ℕ} {cols : List ℕ} {body : Efc.Core.Clause}
     (hd : Efc.Core.Def.let_ p cols body ∈ l.prog.defs) :
     ∃ p' xs ec, u32 p = some p' ∧ liftList u32 cols = some xs ∧ liftClause body = some ec ∧
-      (p', Paper.Item.let_ none false p' (colsBack S xs.val) (clauseBack S ec)) ∈
-        (readback S l prog kinds ws tpv).prog.defs := by
+      (p', Draft.Item.let_ none false p' (colsBack S xs.val) (clauseBack S ec)) ∈
+        (defsOf (readback S l prog kinds ws tpv).prog) := by
   have P := passes hok
   have O := orderOk_of P.order
   obtain ⟨hdefs, _, _⟩ := liftProgram_some hp
@@ -45,17 +46,15 @@ theorem let_in_readback {p : ℕ} {cols : List ℕ} {body : Efc.Core.Clause}
 
 /-- **Every model of a let definition's formula is a row of it on the output trace.** -/
 theorem engine_let_row (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
-    (hm : Efc.Check.meaningOk l = true) {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature}
+    (hm : Efc.Check.meaningOk l = true) {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignature}
     (hρ : ρ.length = ⊤)
-    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
-    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
-      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ))
     {p : ℕ} {cols : List ℕ} {body : Efc.Core.Clause} (hd : Efc.Core.Def.let_ p cols body ∈ l.prog.defs) :
     ∃ p' xs ec, u32 p = some p' ∧ liftList u32 cols = some xs ∧ liftClause body = some ec ∧
       Mean.Binds (clauseBack S ec) xs.val ∧
-      ∀ i (v : Paper.Val S.voc) (r : List S.voc.𝔻), (xs.val.map v) = r.map some →
+      ∀ i (v : U32 → V) (r : List S.voc.𝔻), xs.val.map v = r →
         (Mean.letF (clauseBack S ec) xs.val).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v i →
-        ∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e = p' ∧ ev.args = r := by
+        ∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.1 = p' ∧ ev.2 = r := by
   obtain ⟨p', xs, ec, h1, h2, h3, hmem⟩ := let_in_readback S table hok hA hp hk (ws := ws) (tpv := tpv) hd
   have hdb := (meaningPasses hm).defs _ hd
   have hcj := (passes hok).conjDefs _ hd
@@ -63,12 +62,12 @@ theorem engine_let_row (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stabl
     (by simpa [Efc.Check.defBinds] using hdb)
   refine ⟨p', xs, ec, h1, h2, h3, hb, fun i v r hv hs => ?_⟩
   have hdm := readback_means S table hok hA hp hk stable hflow hm (τI _ Cau Sup hρ hall)
-    (τI_mono _ Cau Sup hρ hall) _ _ _ hAr _ hmem i
+    (τI_mono _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall) (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) _ hmem i
   simp only [Mean.DefMeans, colsBack, List.map_map] at hdm
   have hr : r ∈ Mean.RI (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) i p' := by
     rw [hdm]; exact ⟨v, by simpa [Function.comp_def] using hv, by simpa [Function.comp_def] using hs⟩
-  exact ⟨⟨p', r, hAr i p' r hr⟩, hr, rfl, rfl⟩
+  exact ⟨(p', r), hr, rfl, rfl⟩
 
 /-- Lifted variables are variables. -/
 theorem liftArgs_vars : ∀ {ks : List ℕ} {bs : List (eval.Arg V)},
@@ -85,8 +84,8 @@ theorem liftArgs_vars : ∀ {ks : List ℕ} {bs : List (eval.Arg V)},
 theorem test_in_readback (hm : Efc.Check.meaningOk l = true) {q : ℕ} {ks : List ℕ} {body : Efc.Core.Clause}
     (hq : l.rels[q]? = some (.test (ks.map Efc.Core.Arg.var) body)) :
     ∃ q' xs ec, u32 q = some q' ∧ liftList u32 ks = some xs ∧ liftClause body = some ec ∧
-      Mean.FBinds (clauseBack S ec) xs.val ∧ (q', Paper.Item.let_ none true q' (colsBack S xs.val) (clauseBack S ec)) ∈
-        (readback S l prog kinds ws tpv).prog.defs := by
+      Mean.FBinds (clauseBack S ec) xs.val ∧ (q', Draft.Item.let_ none true q' (colsBack S xs.val) (clauseBack S ec)) ∈
+        (defsOf (readback S l prog kinds ws tpv).prog) := by
   have P := passes hok
   have O := orderOk_of P.order
   rcases liftRels_get hk q with ⟨h1, _⟩ | ⟨r, k, h1, h2, h3⟩
@@ -130,45 +129,41 @@ theorem test_in_readback (hm : Efc.Check.meaningOk l = true) {q : ℕ} {ks : Lis
 
 /-- **Every model of a filter let's formula is a row of it on the output trace.** -/
 theorem engine_test_row (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
-    (hm : Efc.Check.meaningOk l = true) {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature}
+    (hm : Efc.Check.meaningOk l = true) {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignature}
     (hρ : ρ.length = ⊤)
-    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
-    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
-      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ))
     {q : ℕ} {ks : List ℕ} {body : Efc.Core.Clause}
     (hq : l.rels[q]? = some (.test (ks.map Efc.Core.Arg.var) body)) :
     ∃ q' xs ec, u32 q = some q' ∧ liftList u32 ks = some xs ∧ liftClause body = some ec ∧
-      Mean.FBinds (clauseBack S ec) xs.val ∧ ∀ i (v : Paper.Val S.voc) (r : List S.voc.𝔻), (xs.val.map v) = r.map some →
+      Mean.FBinds (clauseBack S ec) xs.val ∧ ∀ i (v : U32 → V) (r : List S.voc.𝔻), xs.val.map v = r →
         (Mean.letF (clauseBack S ec) xs.val).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v i →
-        ∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e = q' ∧ ev.args = r := by
+        ∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.1 = q' ∧ ev.2 = r := by
   obtain ⟨q', xs, ec, h1, h2, h3, hfb, hmem⟩ := test_in_readback S table hok hA hp hk (ws := ws) (tpv := tpv) hm hq
   refine ⟨q', xs, ec, h1, h2, h3, hfb, fun i v r hv hs => ?_⟩
   have hdm := readback_means S table hok hA hp hk stable hflow hm (τI _ Cau Sup hρ hall)
-    (τI_mono _ Cau Sup hρ hall) _ _ _ hAr _ hmem i
+    (τI_mono _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall) (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) _ hmem i
   simp only [Mean.DefMeans, colsBack, List.map_map] at hdm
   have hr : r ∈ Mean.RI (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) i q' := by
     rw [hdm]; exact ⟨v, by simpa [Function.comp_def] using hv, by simpa [Function.comp_def] using hs⟩
-  exact ⟨⟨q', r, hAr i q' r hr⟩, hr, rfl, rfl⟩
+  exact ⟨(q', r), hr, rfl, rfl⟩
 
 /-- **Every row of a let definition on the output trace is a model of its clause's formula.** -/
 theorem engine_let_row_rev (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
-    (hm : Efc.Check.meaningOk l = true) {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature}
+    (hm : Efc.Check.meaningOk l = true) {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignature}
     (hρ : ρ.length = ⊤)
-    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
-    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
-      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ))
     {p : ℕ} {cols : List ℕ} {body : Efc.Core.Clause} (hd : Efc.Core.Def.let_ p cols body ∈ l.prog.defs) :
     ∃ p' xs ec, u32 p = some p' ∧ liftList u32 cols = some xs ∧ liftClause body = some ec ∧
-      ∀ i (ev : Paper.Event S.voc.toSignature), ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i →
-        ev.e = p' → ∃ v : Paper.Val S.voc, xs.val.map v = ev.args.map some ∧
+      ∀ i (ev : Draft.REv S.voc), ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i →
+        ev.1 = p' → ∃ v : U32 → V, xs.val.map v = ev.2 ∧
           (Mean.letF (clauseBack S ec) xs.val).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v i := by
   obtain ⟨p', xs, ec, h1, h2, h3, hmem⟩ := let_in_readback S table hok hA hp hk (ws := ws) (tpv := tpv) hd
   refine ⟨p', xs, ec, h1, h2, h3, fun i ev hev he => ?_⟩
   have hdm := readback_means S table hok hA hp hk stable hflow hm (τI _ Cau Sup hρ hall)
-    (τI_mono _ Cau Sup hρ hall) _ _ _ hAr _ hmem i
+    (τI_mono _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall) (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) _ hmem i
   simp only [Mean.DefMeans, colsBack, List.map_map] at hdm
-  have hr : ev.args ∈ Mean.RI (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+  have hr : ev.2 ∈ Mean.RI (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) i p' := he ▸ hev
   rw [hdm] at hr
   obtain ⟨v, hv, hs⟩ := hr
@@ -176,23 +171,21 @@ theorem engine_let_row_rev (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l s
 
 /-- **Every row of a filter let on the output trace is a model of its clause's formula.** -/
 theorem engine_test_row_rev (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
-    (hm : Efc.Check.meaningOk l = true) {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature}
+    (hm : Efc.Check.meaningOk l = true) {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignature}
     (hρ : ρ.length = ⊤)
-    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
-    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
-      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ))
     {q : ℕ} {ks : List ℕ} {body : Efc.Core.Clause}
     (hq : l.rels[q]? = some (.test (ks.map Efc.Core.Arg.var) body)) :
     ∃ q' xs ec, u32 q = some q' ∧ liftList u32 ks = some xs ∧ liftClause body = some ec ∧
-      ∀ i (ev : Paper.Event S.voc.toSignature), ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i →
-        ev.e = q' → ∃ v : Paper.Val S.voc, xs.val.map v = ev.args.map some ∧
+      ∀ i (ev : Draft.REv S.voc), ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i →
+        ev.1 = q' → ∃ v : U32 → V, xs.val.map v = ev.2 ∧
           (Mean.letF (clauseBack S ec) xs.val).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v i := by
   obtain ⟨q', xs, ec, h1, h2, h3, -, hmem⟩ := test_in_readback S table hok hA hp hk (ws := ws) (tpv := tpv) hm hq
   refine ⟨q', xs, ec, h1, h2, h3, fun i ev hev he => ?_⟩
   have hdm := readback_means S table hok hA hp hk stable hflow hm (τI _ Cau Sup hρ hall)
-    (τI_mono _ Cau Sup hρ hall) _ _ _ hAr _ hmem i
+    (τI_mono _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall) (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) _ hmem i
   simp only [Mean.DefMeans, colsBack, List.map_map] at hdm
-  have hr : ev.args ∈ Mean.RI (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+  have hr : ev.2 ∈ Mean.RI (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
       (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) i q' := he ▸ hev
   rw [hdm] at hr
   obtain ⟨v, hv, hs⟩ := hr
@@ -214,8 +207,8 @@ theorem table_in_readback {p : ℕ} {cols : List ℕ} {add : Efc.Core.Clause} {r
     (hd : Efc.Core.Def.table p cols add rm ∈ l.prog.defs) :
     ∃ p' xs ea er, u32 p = some p' ∧ liftList u32 cols = some xs ∧ liftClause add = some ea ∧
       liftOpt liftClause rm = some er ∧
-      (p', Paper.Item.table none false p' (colsBack S xs.val) (some (winOf ws p')) (clauseBack S ea)
-        (er.map (clauseBack S))) ∈ (readback S l prog kinds ws tpv).prog.defs := by
+      (p', Draft.Item.table none false p' (colsBack S xs.val) (winOf ws p') (clauseBack S ea)
+        (er.map (clauseBack S))) ∈ (defsOf (readback S l prog kinds ws tpv).prog) := by
   have P := passes hok
   have O := orderOk_of P.order
   obtain ⟨hdefs, _, _⟩ := liftProgram_some hp
@@ -238,21 +231,18 @@ theorem table_in_readback {p : ℕ} {cols : List ℕ} {add : Efc.Core.Clause} {r
 /-- **The rows of a table on the output trace are the models of its formula**: `(¬ rm) S a` in its
     window. -/
 theorem engine_table_rows (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
-    (hm : Efc.Check.meaningOk l = true) {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature}
+    (hm : Efc.Check.meaningOk l = true) {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignature}
     (hρ : ρ.length = ⊤)
-    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
-    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
-      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ))
     {p : ℕ} {cols : List ℕ} {add : Efc.Core.Clause} {rm : Option Efc.Core.Clause}
     (hd : Efc.Core.Def.table p cols add rm ∈ l.prog.defs) :
     ∃ p' xs ea er, u32 p = some p' ∧ liftList u32 cols = some xs ∧ liftClause add = some ea ∧
       liftOpt liftClause rm = some er ∧ Mean.Binds (clauseBack S ea) xs.val ∧
       (∀ e ∈ er, Mean.Binds (clauseBack S e) xs.val) ∧
       ∀ i (r : List S.voc.𝔻),
-        (∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e = p' ∧ ev.args = r) ↔
-        ∃ v : Paper.Val S.voc, xs.val.map v = r.map some ∧
-          (Mean.winF (winOf ws p').1 (winOf ws p').2 fun I =>
-            UFormula.since I (.neg (Mean.rmF xs.val (er.map (clauseBack S))))
+        (∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.1 = p' ∧ ev.2 = r) ↔
+        ∃ v : U32 → V, xs.val.map v = r ∧
+          (Draft.Formula.since (Mean.winI (winOf ws p')) (.neg (Mean.rmF xs.val (er.map (clauseBack S))))
               (Mean.letF (clauseBack S ea) xs.val)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v i := by
   obtain ⟨p', xs, ea, er, h1, h2, h3, h4, hmem⟩ := table_in_readback S table hok hA hp hk (ws := ws) (tpv := tpv) hd
   have hdb := (meaningPasses hm).defs _ hd
@@ -272,11 +262,11 @@ theorem engine_table_rows (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l st
       simp only [Efc.Check.defBinds, Bool.and_eq_true] at hdb; exact hdb.2
   refine ⟨p', xs, ea, er, h1, h2, h3, h4, hb, hbr, fun i r => ?_⟩
   have hdm := readback_means S table hok hA hp hk stable hflow hm (τI _ Cau Sup hρ hall)
-    (τI_mono _ Cau Sup hρ hall) _ _ _ hAr _ hmem i
-  simp only [Mean.DefMeans, colsBack, List.map_map, Option.getD_some] at hdm
+    (τI_mono _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall) (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) _ hmem i
+  simp only [Mean.DefMeans, colsBack, List.map_map] at hdm
   constructor
   · rintro ⟨ev, hev, he, ha⟩
-    have hr : ev.args ∈ Mean.RI (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+    have hr : ev.2 ∈ Mean.RI (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
         (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) i p' := he ▸ hev
     rw [hdm] at hr
     obtain ⟨v, hv, hs⟩ := hr
@@ -285,7 +275,7 @@ theorem engine_table_rows (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l st
     have hr : r ∈ Mean.RI (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
         (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) i p' := by
       rw [hdm]; exact ⟨v, by simpa [Function.comp_def] using hv, by simpa [Function.comp_def] using hs⟩
-    exact ⟨⟨p', r, hAr i p' r hr⟩, hr, rfl, rfl⟩
+    exact ⟨(p', r), hr, rfl, rfl⟩
 
 /-- **An aggregation definition of the loaded program reads back as an aggregation of its
     engine definition.** -/
@@ -293,8 +283,9 @@ theorem agg_in_readback {p f : ℕ} {args : List Efc.Core.Term} {groups vars : L
     {body : Efc.Core.Clause} (hd : Efc.Core.Def.agg p f args groups vars body ∈ l.prog.defs) :
     ∃ p' f' args' groups' vars' ec, u32 p = some p' ∧ u32 f = some f' ∧ liftTerms args = some args' ∧
       liftList u32 groups = some groups' ∧ liftList u32 vars = some vars' ∧ liftClause body = some ec ∧
-      (p', Paper.Item.agg none p' [] f' (Terms.abs S args') groups'.val (clauseBack S ec)) ∈
-        (readback S l prog kinds ws tpv).prog.defs := by
+      (p', Draft.Item.agg none p' (colsBack S (groups'.val ++ freshVars groups'.val (S.ι' f').2)) f' (Terms.abs S args')
+        groups'.val (freshVars groups'.val (S.ι' f').2) (clauseBack S ec)) ∈
+        (defsOf (readback S l prog kinds ws tpv).prog) := by
   have P := passes hok
   have O := orderOk_of P.order
   obtain ⟨hdefs, _, _⟩ := liftProgram_some hp
@@ -317,20 +308,18 @@ theorem agg_in_readback {p f : ℕ} {args : List Efc.Core.Term} {groups vars : L
 /-- **The rows of an aggregation definition on the output trace are those of its formula**, with
     fresh variables `ys` for its results. -/
 theorem engine_agg_rows (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
-    (hm : Efc.Check.meaningOk l = true) {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature}
+    (hm : Efc.Check.meaningOk l = true) {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignature}
     (hρ : ρ.length = ⊤)
-    (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ))
-    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
-      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
+    (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ))
     {p f : ℕ} {args : List Efc.Core.Term} {groups vars : List ℕ} {body : Efc.Core.Clause}
     (hd : Efc.Core.Def.agg p f args groups vars body ∈ l.prog.defs) :
     ∃ p' f' args' groups' vars' ec, u32 p = some p' ∧ u32 f = some f' ∧ liftTerms args = some args' ∧
       liftList u32 groups = some groups' ∧ liftList u32 vars = some vars' ∧ liftClause body = some ec ∧
       Mean.ABinds (clauseBack S ec) {x | ∃ n ∈ vars, u32 n = some x} ∧
       ∀ ys : List U32, ys.Nodup → (∀ y ∈ ys, y ∉ groups'.val) → ys.length = (S.voc.ι' f').2 →
-      ∀ i (r : List V), (∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e = p' ∧ ev.args = r) ↔
-        ∃ v : Paper.Val S.voc, (groups'.val ++ ys).map v = r.map some ∧
-          (UFormula.agg ys f' (Terms.abs S args') groups'.val (Mean.clauseF (clauseBack S ec))).sat
+      ∀ i (r : List V), (∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.1 = p' ∧ ev.2 = r) ↔
+        ∃ v : U32 → V, (groups'.val ++ ys).map v = r ∧
+          (Draft.Formula.agg ys f' (Terms.abs S args') groups'.val (Mean.clauseF (clauseBack S ec))).sat
             (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v i := by
   obtain ⟨p', f', args', groups', vars', ec, h1, h2, h3, h4, h5, h6, hmem⟩ :=
     agg_in_readback S table hok hA hp hk (ws := ws) (tpv := tpv) hd
@@ -344,18 +333,18 @@ theorem engine_agg_rows (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stab
     (F.aggGuards _ _ _ _ _ _ hd) hdo.1.2 (by simpa [Efc.Check.defBinds] using hdb)
   refine ⟨p', f', args', groups', vars', ec, h1, h2, h3, h4, h5, h6, hb, fun ys hyn hdis hlen i r => ?_⟩
   have hdm := readback_means S table hok hA hp hk stable hflow hm (τI _ Cau Sup hρ hall)
-    (τI_mono _ Cau Sup hρ hall) _ _ _ hAr _ hmem i
+    (τI_mono _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall) (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) _ hmem i
   simp only [Mean.DefMeans] at hdm
   have hdm := hdm ys hyn hdis hlen
   constructor
   · rintro ⟨ev, hev, he, rfl⟩
-    have hr : ev.args ∈ Mean.RI (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
+    have hr : ev.2 ∈ Mean.RI (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
         (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) i p' := he ▸ hev
     rw [hdm] at hr
     exact hr
   · intro hs
     have hr : r ∈ Mean.RI (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
         (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall) i p' := by rw [hdm]; exact hs
-    exact ⟨⟨p', r, hAr i p' r hr⟩, hr, rfl, rfl⟩
+    exact ⟨(p', r), hr, rfl, rfl⟩
 
 end EnfflashVerified

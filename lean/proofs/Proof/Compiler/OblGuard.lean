@@ -8,7 +8,10 @@ import Proof.Logic.WithObl
 import Proof.Compiler.FormNames
 
 namespace EnfflashVerified
-open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic
 
 variable {V : Type} [Vals V]
 
@@ -58,20 +61,23 @@ theorem drop_cau (y : String) : EF.dropPrefix ("Cau_" ++ y) 4 = y := by
 variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 /-- **Where the guard of an obligation fails, the obligation holds on `withObl σ Γ`.** -/
-theorem obl_guard (hC : Compat M N) {σ : Str S.voc.toSignature} {Γ : Set (Obl S.voc)} {x : String}
-    (hΓ : (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ) (har : S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x))
-    (ts : List Enf.TT) {w : Val S.voc} {i : ℕ}
+theorem obl_guard (hC : Compat M N) {σ : Draft.Str S.voc} {Γ : Set (Obl S.voc)} {x : String}
+    (hΓ : (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ)
+    (ts : List Enf.TT) {w : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
     (h : ¬ (feF M (.not (.lookup (EF.dropPrefix (EF.san ("Cau_" ++ x)) 4) (ts.map EF.termToEf)))).sat σ w i) :
     Signed .plus (N.ev ("Cau_" ++ x)) (terms N ts) (withObl σ Γ) w i := by
   rw [san_cau, drop_cau] at h
-  simp only [feF, UFormula.sat, not_not] at h
+  simp only [feF, Draft.Formula.sat, not_not] at h
   rw [hC.rel, teTs_map hC] at h
-  exact withObl_plus hΓ har h
+  exact withObl_plus hΓ h
 
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Paper Efc Logic EnfflashCore
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Logic EnfflashCore
 
 theorem isPrefix_append (p y : String) : EF.isPrefix (p ++ y) p = true := by
   unfold EF.isPrefix
@@ -92,15 +98,18 @@ variable {V : Type} {S : Sem V} {N : Names Efc.TVar V}
 
 /-- **A trigger that reads no obligation holds alike on `withObl σ Γ` and on `σ`.** -/
 theorem trigger_withObl {f : Efc.F Efc.TVar Unit} {τ : UFormula S.voc} (hτ : formula N f = some τ)
-    {σ : Str S.voc.toSignature} {Γ : Set (Obl S.voc)} (hres : ∀ n ∈ Efc.fNames f, ∀ o ∈ Γ, N.ev n ≠ o.2.1)
-    (w : Val S.voc) (i : ℕ) : τ.sat (withObl σ Γ) w i ↔ τ.sat σ w i :=
+    {σ : Draft.Str S.voc} {Γ : Set (Obl S.voc)} (hres : ∀ n ∈ Efc.fNames f, ∀ o ∈ Γ, N.ev n ≠ o.2.1)
+    (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : τ.sat (withObl σ Γ) w i ↔ τ.sat σ w i :=
   sat_agree τ (withObl σ Γ) σ {e | ∀ o ∈ Γ, e ≠ o.2.1} rfl (fun _ _ he => withObl_agree he)
     (fun e he => by obtain ⟨n, hn, rfl⟩ := formula_names f hτ e he; exact hres n hn) w i
 
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Paper Efc Logic EnfflashCore
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Logic EnfflashCore
 
 variable {V : Type} {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
@@ -109,11 +118,11 @@ variable {V : Type} {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 theorem main_trigger_withObl (hC : Compat M N) {f : Efc.F Efc.TVar Unit} {τ : UFormula S.voc}
     (hτ : formula N f = some τ)
     (hres : ∀ n ∈ Efc.fNames f, !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true)
-    {σ : Str S.voc.toSignature} {Γ : Set (Obl S.voc)}
+    {σ : Draft.Str S.voc} {Γ : Set (Obl S.voc)}
     {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
     (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
     (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
-    (w : Val S.voc) (i : ℕ) : τ.sat (withObl σ Γ) w i ↔ τ.sat σ w i := by
+    (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : τ.sat (withObl σ Γ) w i ↔ τ.sat σ w i := by
   refine trigger_withObl hτ (fun n hn o ho e => ?_) w i
   obtain ⟨x, hxX, hx | hx⟩ := hΓ o ho <;> rw [hx, ← hC.rel, ← hC.rel] at e
   · exact hinj _ x hxX (reserved_ne (hres n hn) x).1 e

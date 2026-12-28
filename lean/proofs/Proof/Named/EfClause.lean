@@ -5,13 +5,13 @@
 import Proof.Named.EfNums
 
 namespace EnfflashVerified.Gen.Ef.EfProof
-open Paper Named Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
+open Named Efc.EF.Src Efc.EfLoad EfRead Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
 open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
 
 variable {V : Type} [Vals V]
 
-variable {M : Meaning V} {S : Sem V} {A : EFNames V} {sf : Load.St}
-variable {ord : Efc.AMap (List ℕ)} {Rd : String → Prop} {R : Rels V} {Re : Interpretation S.voc}
+variable {M : Meaning V} [NamesOf M] {S : Sem V} {A : EFNames V} {sf : Load.St}
+variable {ord : Efc.AMap (List ℕ)} {Rd : String → Prop} {R : Rels V} {Re : Draft.Interpretation S.voc}
 
 /-! ### Domains -/
 
@@ -27,7 +27,7 @@ theorem NumsOf.append {L L' : List String} {Y Y' : Set U32} (h : NumsOf sf L Y) 
 theorem numsOf_congr {L L' : List String} {Y : Set U32} (h : NumsOf sf L Y) (he : ∀ x, x ∈ L ↔ x ∈ L') : NumsOf sf L' Y :=
   ⟨fun x hx => h.1 x ((he x).2 hx), fun y => (h.2 y).trans (exists_congr fun x => and_congr_left fun _ => he x)⟩
 
-theorem dom_num (hN : Nums M S A sf) {L : List String} {Y : Set U32} (h : NumsOf sf L Y) (w : Paper.Val S.voc) :
+theorem dom_num (hN : Nums M S A sf) {L : List String} {Y : Set U32} (h : NumsOf sf L Y) (w : Draft.Val S.voc) :
     w.dom = Y ↔ Numd sf w ∧ {x | (back (M := M) A sf w x).isSome} = {x | x ∈ L} := by
   constructor
   · rintro rfl
@@ -61,10 +61,10 @@ theorem dom_num (hN : Nums M S A sf) {L : List String} {Y : Set U32} (h : NumsOf
 
 /-! ### Atoms -/
 
-theorem args_num (hN : Nums M S A sf) (w : Paper.Val S.voc) : ∀ {zs : List PA} {lo hi : ℕ} {cas : List Core.Arg} {las : List (eval.Arg V)},
+theorem args_num (hN : Nums M S A sf) (w : Draft.Val S.voc) : ∀ {zs : List PA} {lo hi : ℕ} {cas : List Core.Arg} {las : List (eval.Arg V)},
     ArgsIs sf lo hi (zs.map pa) cas → List.Forall₂ (fun a b => liftArg a = some b) cas las →
-    (las.map (Arg.abs S)).mapM (GArg.eval w) = zs.mapM (paVal (back (M := M) A sf w)) ∧
-      NumsOf sf (zs.flatMap paVars) {y | ∃ a ∈ las.map (Arg.abs S), y ∈ a.vars}
+    Draft.evalList? (V := S.voc) w ((las.map (Arg.abs S)).map Draft.GArg.term) = zs.mapM (paVal (back (M := M) A sf w)) ∧
+      NumsOf sf (zs.flatMap paVars) {y | ∃ a ∈ las.map (Arg.abs S), y ∈ (Draft.GArg.term (V := S.voc) a).vars S.voc}
   | [], lo, hi, [], las, _, hl => by
     cases hl; exact ⟨rfl, by simp, by simp⟩
   | z :: zs, lo, hi, a :: cas, las, ⟨mid, _, _, ha, has⟩, hl => by
@@ -72,21 +72,22 @@ theorem args_num (hN : Nums M S A sf) (w : Paper.Val S.voc) : ∀ {zs : List PA}
     | cons h1 h2 =>
       rename_i la las
       obtain ⟨ih1, ih2⟩ := args_num hN w has h2
-      have hz : GArg.eval w (Arg.abs S la) = paVal (back (M := M) A sf w) z ∧ NumsOf sf (paVars z) (Arg.abs S la).vars := by
+      have hz : Draft.Term.eval? (V := S.voc) w (Draft.GArg.term (V := S.voc) (Arg.abs S la)) = paVal (back (M := M) A sf w) z ∧
+          NumsOf sf (paVars z) ((Draft.GArg.term (V := S.voc) (Arg.abs S la)).vars S.voc) := by
         cases z <;> cases a <;> simp only [pa, ArgIs] at ha
         · rename_i x k
           obtain ⟨y, hy, rfl⟩ := liftArg_var h1
           have hv : NumV sf x y := ⟨k, ha, hy⟩
-          refine ⟨(back_num hN hv).symm, by simp [paVars, ha], fun y' => ?_⟩
-          simp only [Arg.abs, GArg.vars, Set.mem_singleton_iff, paVars, List.mem_singleton, exists_eq_left]
+          refine ⟨(eval?_var (Voc := S.voc) w y).trans (back_num hN hv).symm, by simp [paVars, ha], fun y' => ?_⟩
+          simp only [Arg.abs, Draft.GArg.term, Draft.Term.vars, Set.mem_singleton_iff, paVars, List.mem_singleton, exists_eq_left]
           constructor
           · rintro rfl; exact hv
           · rintro ⟨k', hk', hy'⟩
             rw [ha] at hk'; cases hk'; rw [hy] at hy'; exact (Option.some.inj hy').symm
         · subst ha
           simp only [liftArg, Option.some.injEq] at h1; subst h1
-          exact ⟨rfl, by simp [paVars], by simp [paVars, Arg.abs, GArg.vars]⟩
-      refine ⟨by simp only [List.map_cons, List.mapM_cons, hz.1, ih1], ?_⟩
+          exact ⟨eval?_const (Voc := S.voc) w _, by simp [paVars], by simp [paVars, Arg.abs, Draft.GArg.term, Draft.Term.vars]⟩
+      refine ⟨by rw [List.map_cons, List.map_cons, evalList?_cons, hz.1, ih1, List.mapM_cons]; cases paVal (back (M := M) A sf w) z <;> [rfl; (cases zs.mapM (paVal (back (M := M) A sf w)) <;> rfl)], ?_⟩
       have := hz.2.append ih2
       rw [List.flatMap_cons]
       refine ⟨this.1, fun y => ?_⟩
@@ -117,9 +118,9 @@ def GpRd (Rd : String → Prop) : GP → Prop
   | .event p _ => Rd p
   | .eqConst .. => True
 
-theorem atom_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) (w : Paper.Val S.voc) {γ : GP} {lo hi : ℕ}
+theorem atom_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) (w : Draft.Val S.voc) {γ : GP} {lo hi : ℕ}
     {ca : Core.Atom} {la : eval.Atom V} (hr : GpRd Rd γ) (h : AtomIs sf ord lo hi (gp γ) ca) (hl : liftAtom ca = some la) :
-    (AtomAt Re w (Atom.abs S la) ↔ atomHolds R (back (M := M) A sf w) γ) ∧ NumsOf sf (gpVars γ) (Atom.abs S la).vars := by
+    (Draft.Atom.holds (V := S.voc) Re w (Atom.abs S la) ↔ atomHolds R (back (M := M) A sf w) γ) ∧ NumsOf sf (gpVars γ) (Draft.Atom.vars (V := S.voc) (Atom.abs S la)) := by
   cases γ <;> cases ca <;> simp only [gp, AtomIs] at h
   · rename_i n zs p cas
     obtain ⟨hn, out, ho, hts⟩ := h
@@ -129,9 +130,9 @@ theorem atom_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) (w : Pap
     obtain ⟨out', ho', rfl⟩ := ordList_map pa ho
     obtain ⟨h1, h2⟩ := args_num hN w hts (liftList_some hlas)
     constructor
-    · simp only [Atom.abs, AtomAt, atomHolds, h1, value_args]
+    · simp only [Atom.abs, Draft.Atom.holds, atomHolds_event, h1, value_args]
       constructor
-      · rintro ⟨ds, h3, h4⟩
+      · rintro ⟨ds, h4, h3⟩
         obtain ⟨r, hr1, hr2⟩ := (ord_mapM ho' _ ds).1 h3
         exact ⟨r, (hR.rel n p hr hn r ds hr2).1 h4, hr1⟩
       · rintro ⟨r, h3, h4⟩
@@ -140,7 +141,7 @@ theorem atom_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) (w : Pap
           cases hn' : ord.find n with
           | none => exact ⟨r, rfl⟩
           | some o => rw [hn'] at ho'; exact ⟨_, by rw [hlen]; exact ho'.1, by rw [hlen]; exact ho'.2.1, rfl⟩
-        exact ⟨ds, (ord_mapM ho' _ ds).2 ⟨r, h4, hds⟩, (hR.rel n p hr hn r ds hds).2 h3⟩
+        exact ⟨ds, (hR.rel n p hr hn r ds hds).2 h3, (ord_mapM ho' _ ds).2 ⟨r, h4, hds⟩⟩
     · refine numsOf_congr h2 fun x => ?_
       simp only [gpVars, List.mem_flatMap, ord_mem ho']
   · rename_i x d k d'
@@ -149,20 +150,20 @@ theorem atom_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) (w : Pap
     obtain ⟨y, hy, rfl⟩ := hl
     have hv : NumV sf x y := ⟨k, hx, hy⟩
     refine ⟨?_, by simp [gpVars, hx], fun y' => ?_⟩
-    · simp only [Atom.abs, AtomAt, atomHolds, of_val, back_num hN hv]
-    · simp only [Atom.abs, Paper.Atom.vars, Set.mem_singleton_iff, gpVars, List.mem_singleton, exists_eq_left]
+    · rw [atomHolds_eq, back_num hN hv]; exact Iff.rfl
+    · simp only [Atom.abs, Draft.Atom.vars, Set.mem_singleton_iff, gpVars, List.mem_singleton, exists_eq_left]
       constructor
       · rintro rfl; exact hv
       · rintro ⟨k', hk', hy'⟩
         rw [hx] at hk'; cases hk'; rw [hy] at hy'; exact (Option.some.inj hy').symm
 
-theorem conj_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) (w : Paper.Val S.voc) : ∀ {κ : List GP} {lo hi : ℕ}
+theorem conj_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) (w : Draft.Val S.voc) : ∀ {κ : List GP} {lo hi : ℕ}
     {cas : List Core.Atom} {las : List (eval.Atom V)}, (∀ γ ∈ κ, GpRd Rd γ) → ConjIs sf ord lo hi (κ.map gp) cas →
     List.Forall₂ (fun a b => liftAtom a = some b) cas las →
-    ((∀ γ ∈ las.map (Atom.abs S), AtomAt Re w γ) ↔ ∀ γ ∈ κ, atomHolds R (back (M := M) A sf w) γ) ∧
-      NumsOf sf (κ.flatMap gpVars) (varsOf (las.map (Atom.abs S)))
+    ((∀ γ ∈ las.map (Atom.abs S), Draft.Atom.holds (V := S.voc) Re w γ) ↔ ∀ γ ∈ κ, atomHolds R (back (M := M) A sf w) γ) ∧
+      NumsOf sf (κ.flatMap gpVars) {y | ∃ γ ∈ las.map (Atom.abs S), y ∈ Draft.Atom.vars (V := S.voc) γ}
   | [], lo, hi, [], las, _, _, hl => by
-    cases hl; exact ⟨by simp, by simp, by simp [varsOf]⟩
+    cases hl; exact ⟨by simp, by simp, by simp⟩
   | γ :: κ, lo, hi, a :: cas, las, hr, ⟨mid, _, _, ha, has⟩, hl => by
     cases hl with
     | cons h1 h2 =>
@@ -174,7 +175,7 @@ theorem conj_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) (w : Pap
       rw [List.flatMap_cons]
       refine ⟨this.1, fun y => ?_⟩
       rw [← this.2]
-      simp [varsOf]
+      simp
   | [], _, _, _ :: _, _, _, h, _ | _ :: _, _, _, [], _, _, h, _ => h.elim
 
 /-! ### What the loader gives for a clause -/
@@ -372,116 +373,33 @@ theorem filterIs_feVars : ∀ (φ : FE) {cf : Core.Filter}, FilterIs sf ord (fe 
 
 /-! ### The clause -/
 
-/-- **A clause that starts from the valuation `E` of `params`.** -/
-theorem clause_from (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : EClause} {params : List String}
+/-- **What the clause of the engine says**, for the variables `P` that have values from outside. -/
+theorem clause_core (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : EClause} {params : List String}
     {cc : Core.Clause} {cl : eval.Clause V} (hr : ∀ n ∈ reads c, Rd n) (hc : ClauseIs' sf ord params c cc)
-    (hl : liftClause cc = some cl) {E : Paper.Val S.voc} (hE : NumsOf sf params E.dom) :
-    satFrom Re E (clauseBack S cl) ↔ ∃ v ∈ clause M R {x | x ∈ params} c, Ext (back (M := M) A sf E) v := by
+    (hl : liftClause cc = some cl) {P : List String} {Y : Set U32} (hY : NumsOf sf P Y)
+    (hb : ∀ κ ∈ (moveAll params c).1, ∀ x ∈ feVars (moveAll params c).2, x ∈ P ++ κ.flatMap gpVars) (w : Draft.Val S.voc) :
+    w ∈ (clauseBack S cl).sem (V := S.voc) Re Y ↔ Numd sf w ∧ ∃ κ ∈ (moveAll params c).1,
+      (∀ γ ∈ κ, atomHolds R (back (M := M) A sf w) γ) ∧ holds R (back (M := M) A sf w) (moveAll params c).2 ∧
+        {x | (back (M := M) A sf w x).isSome} = {x | x ∈ P ++ κ.flatMap gpVars} := by
   simp only [liftClause, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hl
   obtain ⟨G, hG, ef, hef, rfl⟩ := hl
   obtain ⟨hr1, hr2⟩ := moveAll_reads (params := params) hr
-  have hfil := fun w => filter_num hN hR w (moveAll params c).2 hr2 hc.filter hef
-  simp only [moveAll_meets hc.bound]
-  have hEd := (dom_num hN hE E).1 rfl
+  have hfil := filter_num hN hR w (moveAll params c).2 hr2 hc.filter hef
+  have hfv : ∀ κ ∈ (moveAll params c).1, ∀ y ∈ (Filter.abs S ef).fv (V := S.voc),
+      ∃ x ∈ P ++ κ.flatMap gpVars, NumV sf x y := fun κ hκ y hy => by
+    obtain ⟨n, hn, hx⟩ := filter_vars (S := S) hef y hy
+    obtain ⟨x, hx', h⟩ := filterIs_feVars _ hc.filter n hn
+    exact ⟨x, hb κ hκ x hx', n, h, hx⟩
   rcases hc.guards with ⟨h1, h2⟩ | ⟨h1, h2⟩
   · have hG' : G.val = [] := by
       have := liftList_some hG; rw [h2] at this; exact List.forall₂_nil_left_iff.1 this
-    unfold clauseBack
-    simp only [hG', List.map_nil, satFrom]
-    rw [hfil]
-    constructor
-    · intro h
-      obtain ⟨κ, hκ⟩ := List.exists_mem_of_ne_nil _ (moveAll_ne params c)
-      obtain rfl := h1 κ hκ
-      exact ⟨_, ⟨[], hκ, by simp, h, by simpa using hEd.2⟩, Ext.refl _⟩
-    · rintro ⟨v, ⟨κ, hκ, -, h, hd⟩, he⟩
-      obtain rfl := h1 κ hκ
-      have : back (M := M) A sf E = v := by
-        funext x
-        by_cases hx : (back (M := M) A sf E x).isSome
-        · exact he.eq hx
-        · have h3 : x ∉ params := fun hp => hx (by
-            have : x ∈ {x | (back (M := M) A sf E x).isSome} := by rw [hEd.2]; exact hp
-            exact this)
-          have h4 : ¬ (v x).isSome := fun hv => h3 (by
-            have : x ∈ {x | (v x).isSome} := hv
-            rw [hd] at this; simpa using this)
-          simp only [Bool.not_eq_true, Option.isSome_eq_false_iff, Option.isNone_iff_eq_none] at hx h4
-          rw [hx, h4]
-      rw [this]; exact h
-  · have hGf := liftList_some hG
-    have hco : ConjOk (⟨G, ef⟩ : eval.Clause V) := by
-      intro k hk hnil
-      obtain ⟨cas, hcas, hl⟩ := forall₂_mem_right hGf hk
-      obtain ⟨κ, hκ, lo, hi, hi'⟩ := forall₂_mem_right h2 hcas
-      have := liftList_some hl
-      rw [hnil] at this
-      obtain rfl := List.forall₂_nil_right_iff.1 this
-      exact conjIs_ne hi' (by simpa using h1 κ hκ) rfl
-    have hne : cc.guards ≠ [] := fun h => by
-      rw [h] at h2; exact moveAll_ne params c (List.forall₂_nil_right_iff.1 h2)
-    rcases clauseBack_eq S hco with ⟨hn, -⟩ | ⟨π, he, hπ⟩
-    · rw [show (⟨G, ef⟩ : eval.Clause V).guards.val = G.val from rfl] at hn
-      rw [hn] at hGf; exact absurd (List.forall₂_nil_right_iff.1 hGf) hne
-    rw [he]
-    simp only [satFrom, Option.mem_def, Option.some.injEq, forall_eq', join_from]
-    constructor
-    · rintro ⟨k, hk, u, ⟨hext, hdom, hat⟩, hf⟩
-      have hk' : k.toList ∈ π.toList.map NList.toList := List.mem_map.2 ⟨k, hk, rfl⟩
-      rw [hπ] at hk'
-      obtain ⟨las, hlas, hkl⟩ := List.mem_map.1 hk'
-      obtain ⟨cas, hcas, hl⟩ := forall₂_mem_right hGf hlas
-      obtain ⟨κ, hκ, lo, hi, hi'⟩ := forall₂_mem_right h2 hcas
-      obtain ⟨c1, c2⟩ := conj_num hN hR u (hr1 κ hκ) hi' (liftList_some hl)
-      rw [← hkl] at hdom hat
-      refine ⟨back A sf u, ⟨κ, hκ, c1.1 hat, (hfil u).1 hf, ((dom_num hN (hE.append c2) u).1 hdom).2⟩, fun x d hx => ?_⟩
-      have hn : (sf.vars.find x).isSome := by by_contra hn; simp [back, hn] at hx
-      rw [back_num hN (numV_ex hN hn)] at hx ⊢
-      exact hext _ d hx
-    · rintro ⟨v, ⟨κ, hκ, hat, hf, hd⟩, hext⟩
-      obtain ⟨cas, hcas, lo, hi, hi'⟩ := forall₂_mem_left h2 hκ
-      obtain ⟨las, hlas, hl⟩ := forall₂_mem_left hGf hcas
-      have hm : las.val.map (Atom.abs S) ∈ π.toList.map NList.toList := by rw [hπ]; exact List.mem_map.2 ⟨las, hlas, rfl⟩
-      obtain ⟨k, hk, hkl⟩ := List.mem_map.1 hm
-      have c2 := (conj_num hN hR (fun _ => none) (hr1 κ hκ) hi' (liftList_some hl)).2
-      have hnamed : ∀ x, (v x).isSome → (sf.vars.find x).isSome := fun x hx => by
-        have : x ∈ {x | (v x).isSome} := hx
-        rw [hd] at this; exact (hE.append c2).1 x this
-      obtain ⟨u, hu, rfl⟩ := back_surj hN v hnamed
-      have c1 := (conj_num hN hR u (hr1 κ hκ) hi' (liftList_some hl)).1
-      refine ⟨k, hk, u, ⟨fun y d hy => ?_, ?_, ?_⟩, (hfil u).2 hf⟩
-      · obtain ⟨x, hx⟩ := hEd.1 y (by rw [hy]; rfl)
-        exact (back_num hN hx).symm.trans (hext x d ((back_num hN hx).trans hy))
-      · rw [hkl]; exact (dom_num hN (hE.append c2) u).2 ⟨hu, hd⟩
-      · rw [hkl]; exact c1.2 hat
-
-/-- **A clause has the same valuations by names and by numbers.** -/
-theorem clause_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : EClause}
-    {cc : Core.Clause} {cl : eval.Clause V} (hr : ∀ n ∈ reads c, Rd n) (hc : ClauseIs' sf ord [] c cc)
-    (hl : liftClause cc = some cl) (w : Paper.Val S.voc) :
-    w ∈ (clauseBack S cl).sem Re ↔ Numd sf w ∧ back (M := M) A sf w ∈ clause M R ∅ c := by
-  have h0 : (∅ : Set String) = {x | x ∈ ([] : List String)} := by ext; simp
-  rw [h0, moveAll_meets hc.bound]
-  simp only [liftClause, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hl
-  obtain ⟨G, hG, ef, hef, rfl⟩ := hl
-  obtain ⟨hr1, hr2⟩ := moveAll_reads (params := []) hr
-  have hfil := filter_num hN hR w (moveAll [] c).2 hr2 hc.filter hef
-  have hnil : NumsOf sf [] (∅ : Set U32) := ⟨by simp, by simp⟩
-  rcases hc.guards with ⟨h1, h2⟩ | ⟨h1, h2⟩
-  · have hG' : G.val = [] := by
-      have := liftList_some hG; rw [h2] at this; exact List.forall₂_nil_left_iff.1 this
-    obtain ⟨κ, hκ⟩ := List.exists_mem_of_ne_nil _ (moveAll_ne [] c)
+    obtain ⟨κ, hκ⟩ := List.exists_mem_of_ne_nil _ (moveAll_ne params c)
     obtain rfl := h1 κ hκ
-    have hfv : (Filter.abs S ef).fv = ∅ := by
-      ext y
-      simp only [Set.mem_empty_iff_false, iff_false]
-      intro hy
-      obtain ⟨n, hn, hx⟩ := filter_vars (S := S) hef y hy
-      obtain ⟨x, hx, -⟩ := filterIs_feVars _ hc.filter n hn
-      simpa using hc.bound _ hκ x hx
+    have hfv : (Filter.abs S ef).fv (V := S.voc) ∪ Y = Y := Set.union_eq_right.2 fun y hy =>
+      (hY.2 y).2 (by simpa using hfv _ hκ y hy)
     unfold clauseBack
-    simp only [hG', List.map_nil, Paper.Clause.sem, Set.mem_setOf_eq]
-    rw [hfv, dom_num hN hnil, hfil]
+    simp only [hG', List.map_nil, Draft.Clause.sem, Set.mem_setOf_eq]
+    rw [hfv, dom_num hN hY, hfil]
     constructor
     · rintro ⟨⟨a, b⟩, c⟩; exact ⟨a, [], hκ, by simp, c, by simpa using b⟩
     · rintro ⟨a, κ, hκ, -, c, b⟩
@@ -497,29 +415,49 @@ theorem clause_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : E
       obtain rfl := List.forall₂_nil_right_iff.1 this
       exact conjIs_ne hi' (by simpa using h1 κ hκ) rfl
     have hne : cc.guards ≠ [] := fun h => by
-      rw [h] at h2; exact moveAll_ne [] c (List.forall₂_nil_right_iff.1 h2)
+      rw [h] at h2; exact moveAll_ne params c (List.forall₂_nil_right_iff.1 h2)
+    -- the domain that the clause by numbers gives, for a conjunction of the clause by names
+    have hdom : ∀ κ ∈ (moveAll params c).1, ∀ Z : Set U32, NumsOf sf (κ.flatMap gpVars) Z →
+        (w.dom = Z ∪ (Filter.abs S ef).fv (V := S.voc) ∪ Y ↔
+          Numd sf w ∧ {x | (back (M := M) A sf w x).isSome} = {x | x ∈ P ++ κ.flatMap gpVars}) := fun κ hκ Z hZ => by
+      have he : Z ∪ (Filter.abs S ef).fv (V := S.voc) ∪ Y = Y ∪ Z := by
+        ext y
+        constructor
+        · rintro ((h | h) | h)
+          · exact .inr h
+          · exact ((hY.append hZ).2 y).2 (hfv κ hκ y h)
+          · exact .inl h
+        · exact fun h => h.elim .inr fun h => .inl (.inl h)
+      rw [he]; exact dom_num hN (hY.append hZ) w
     rcases clauseBack_eq S hco with ⟨hn, -⟩ | ⟨π, he, hπ⟩
     · rw [show (⟨G, ef⟩ : eval.Clause V).guards.val = G.val from rfl] at hn
       rw [hn] at hGf; exact absurd (List.forall₂_nil_right_iff.1 hGf) hne
     rw [he]
-    simp only [Paper.Clause.sem, eguard_at, Set.mem_setOf_eq, Option.mem_def, Option.some.injEq, forall_eq', hfil]
+    simp only [Draft.Clause.sem, Set.mem_setOf_eq, Option.mem_def, Option.some.injEq, forall_eq', exists_eq_left', hfil]
     constructor
-    · rintro ⟨⟨k, hk, hdom, hat⟩, hf⟩
-      have hk' : k.toList ∈ π.toList.map NList.toList := List.mem_map.2 ⟨k, hk, rfl⟩
+    · rintro ⟨k, hk, hd, hat, hf⟩
+      have hk' : k.toList ∈ π.toList.map Draft.NList.toList := List.mem_map.2 ⟨k, hk, rfl⟩
       rw [hπ] at hk'
       obtain ⟨las, hlas, hkl⟩ := List.mem_map.1 hk'
       obtain ⟨cas, hcas, hl⟩ := forall₂_mem_right hGf hlas
       obtain ⟨κ, hκ, lo, hi, hi'⟩ := forall₂_mem_right h2 hcas
       obtain ⟨c1, c2⟩ := conj_num hN hR w (hr1 κ hκ) hi' (liftList_some hl)
-      rw [← hkl] at hdom hat
-      obtain ⟨d1, d2⟩ := (dom_num hN c2 w).1 hdom
-      exact ⟨d1, κ, hκ, c1.1 hat, hf, by simpa using d2⟩
+      rw [← hkl] at hd hat
+      obtain ⟨d1, d2⟩ := (hdom κ hκ _ c2).1 hd
+      exact ⟨d1, κ, hκ, c1.1 hat, hf, d2⟩
     · rintro ⟨hn, κ, hκ, hat, hf, hd⟩
       obtain ⟨cas, hcas, lo, hi, hi'⟩ := forall₂_mem_left h2 hκ
       obtain ⟨las, hlas, hl⟩ := forall₂_mem_left hGf hcas
-      have hm : las.val.map (Atom.abs S) ∈ π.toList.map NList.toList := by rw [hπ]; exact List.mem_map.2 ⟨las, hlas, rfl⟩
+      have hm : las.val.map (Atom.abs S) ∈ π.toList.map Draft.NList.toList := by rw [hπ]; exact List.mem_map.2 ⟨las, hlas, rfl⟩
       obtain ⟨k, hk, hkl⟩ := List.mem_map.1 hm
       obtain ⟨c1, c2⟩ := conj_num hN hR w (hr1 κ hκ) hi' (liftList_some hl)
-      exact ⟨⟨k, hk, by rw [hkl]; exact (dom_num hN c2 w).2 ⟨hn, by simpa using hd⟩, by rw [hkl]; exact c1.2 hat⟩, hf⟩
+      exact ⟨k, hk, by rw [hkl]; exact (hdom κ hκ _ c2).2 ⟨hn, hd⟩, by rw [hkl]; exact c1.2 hat, hf⟩
+
+/-- **A clause has the same valuations by names and by numbers**, with the parameters `params`. -/
+theorem clause_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : EClause} {params : List String}
+    {cc : Core.Clause} {cl : eval.Clause V} (hr : ∀ n ∈ reads c, Rd n) (hc : ClauseIs' sf ord params c cc)
+    (hl : liftClause cc = some cl) {Y : Set U32} (hY : NumsOf sf params Y) (w : Draft.Val S.voc) :
+    w ∈ (clauseBack S cl).sem (V := S.voc) Re Y ↔ Numd sf w ∧ back (M := M) A sf w ∈ clause M R {x | x ∈ params} c := by
+  rw [moveAll_meets hc.bound]; exact clause_core hN hR hr hc hl hY hc.bound w
 
 end EnfflashVerified.Gen.Ef.EfProof

@@ -41,7 +41,10 @@ def policy : MFOTL :=
 def sig : EnfflashVerified.Sig :=
   { events := [⟨"A", 1, false, false⟩, ⟨"B", 1, true, false⟩], text := sigText }
 
-/-- The compiler on the policy, with the extraction `pick`. -/
-def run : Except String (List UInt8 × List UInt8) := Pol.compileToWith (m := Id) (fun _ => pick) none false sig policy
+/-- The compiler's first attempt on the policy, with the extraction `pick`. -/
+def run : Except String (List UInt8 × List UInt8) :=
+  match Pol.compileOnceBy (m := Id) (compileWith (m := Id) pick none false) sig policy with
+  | .error e => .error e
+  | .ok (_, c) => .ok (c.program, c.tables)
 
 end EnfflashVerified.New.Example

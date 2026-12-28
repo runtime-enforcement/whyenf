@@ -2,9 +2,11 @@
   Levels of a finite graph w.r.t. a set of strict edges, and value bounds.
   (Adapted from the legacy formalization, `lean/Enfflash/Graph.lean`.)
 -/
-import Paper.Proof.Conflict
+import Paper.Proof.Lets
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 namespace Graph
 

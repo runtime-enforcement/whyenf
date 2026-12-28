@@ -63,7 +63,7 @@ and 4.3; see the section "Theorem 4.3 with the let-normal form of Theorem 4.1".
 
 ## Correspondence
 
-### §2.1 Traces — `../trusted/Ef/Traces.lean`, `Paper/Traces.lean`
+### §2.1 Traces — `../trusted/Ef/{Enforcer, Run}.lean`, `Paper/Traces.lean`
 
 | Paper | Lean |
 |---|---|
@@ -71,7 +71,7 @@ and 4.3; see the section "Theorem 4.3 with the let-normal form of Theorem 4.1".
 | traces, `|σ|`, `ε` | `Seq` (finite or infinite), `Trace`, `Seq.length`, `Trace.empty` |
 | `σ · (τ, D)` (Algorithm 1) | `Trace.snoc?` (N4) |
 
-### §2.2 MFOTL — `../trusted/Ef/Terms.lean`, `Paper/MFOTL.lean`
+### §2.2 MFOTL — `../trusted/Ef/{Syntax, Logic}.lean`, `Paper/MFOTL.lean`
 
 | Paper | Lean |
 |---|---|

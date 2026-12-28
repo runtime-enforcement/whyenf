@@ -4,13 +4,16 @@
 import Paper.Proof.Corr
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
+open Draft (Ty Item Program REv Tables Interpretation WorkingSet sections Eval Interp)
 
 open Classical
 
 variable {Voc : Vocabulary}
 
 theorem mem_withSections (rk : Voc.ℰ → ℕ) :
-    ∀ (cur : Option ℕ) (l : List (EClause Voc × Item Voc)) (it : Item Voc),
+    ∀ (cur : Option ℕ) (l : List (EClause Voc × Item Voc.toNames)) (it : Item Voc.toNames),
       it ∈ withSections rk cur l → it = .sec .fixpoint ∨ ∃ p ∈ l, it = p.2
   | _, [], it, h => by simp [withSections] at h
   | cur, (c, it') :: rest, it, h => by
@@ -30,7 +33,7 @@ theorem mem_withSections (rk : Voc.ℰ → ℕ) :
         · exact Or.inr ⟨p, by simp [hp], rfl⟩
 
 theorem defs_aux (Ξ : RwSetting Voc) (Γ : LetCtx Voc) (colTy : Voc.𝕍 → Ty) :
-    ∀ {ℒ : List (LetDef Voc)} {its : List (Item Voc)},
+    ∀ {ℒ : List (LetDef Voc)} {its : List (Item Voc.toNames)},
       List.Forall₂ (fun d it => LetItemSpec Ξ Γ colTy d it) ℒ its →
       List.Forall₂ (fun d p => p.1 = d.e ∧ LetItemSpec Ξ Γ colTy d p.2) ℒ
         (its.filterMap fun d => d.defName?.map (·, d))
@@ -39,13 +42,30 @@ theorem defs_aux (Ξ : RwSetting Voc) (Γ : LetCtx Voc) (colTy : Voc.𝕍 → Ty
     simp only [List.filterMap_cons, h.defName.1, Option.map_some]
     exact .cons ⟨rfl, h⟩ (defs_aux Ξ Γ colTy hs)
 
+/-- The definitions of a program, by name. -/
+def _root_.Draft.Program.defs (P : Program Voc.toNames) : List (Voc.ℰ × Item Voc.toNames) :=
+  P.items.filterMap fun d => d.defName?.map (·, d)
+
+theorem interp_defs (P : Program Voc.toNames) (W : WorkingSet Voc) :
+    Interp P W = P.defs.foldl (fun R d => Function.update R d.1 (Eval d.2 R W.T W.τ))
+      fun p => {r | (p, r) ∈ (W.D \ W.S) ∪ W.C} := by
+  unfold Interp Program.defs
+  generalize (fun p => {r | (p, r) ∈ (W.D \ W.S) ∪ W.C} : Interpretation Voc) = R
+  induction P.items generalizing R with
+  | nil => rfl
+  | cons d l ih =>
+    rw [List.foldl_cons, ih]
+    cases h : d.defName? with
+    | none => rw [List.filterMap_cons_none (by simp [h])]
+    | some p => rw [List.filterMap_cons_some (b := (p, d)) (by simp [h]), List.foldl_cons]
+
 namespace Setup
 variable (U : Setup Voc)
 
-theorem prog_spec : ∃ rules : List (EClause Voc × Item Voc),
+theorem prog_spec : ∃ rules : List (EClause Voc × Item Voc.toNames),
     List.Forall₂ (fun d p => p.1 = d.e ∧ LetItemSpec U.Ξ U.T.Γ U.colTy d p.2) U.L.lets U.P.defs ∧
     List.Forall₂ (fun c p => p.1 = c ∧ RuleSpec c p.2) U.sorted rules ∧
-    U.P.sections = (groupByRk U.rk rules).map toSec := by
+    sections U.P.items none = (groupByRk U.rk rules).map toSec := by
   obtain ⟨its, rules, hits, hrules, hP⟩ := U.compile_spec
   refine ⟨rules, ?_, hrules, ?_⟩
   · unfold Program.defs
@@ -60,8 +80,7 @@ theorem prog_spec : ∃ rules : List (EClause Voc × Item Voc),
         simp [hcp.2.defName]
     rw [hws, List.append_nil]
     exact defs_aux U.Ξ U.T.Γ U.colTy hits
-  · unfold Program.sections
-    rw [hP, sectionsAux_skip]
+  · rw [hP, sectionsAux_skip]
     · exact sections_withSections U.rk rules fun p hp => by
         obtain ⟨c, hc, hcp⟩ := forall₂_mem_right hrules p hp
         exact hcp.2.isRule
@@ -73,7 +92,7 @@ theorem prog_spec : ∃ rules : List (EClause Voc × Item Voc),
 def Good (X : Set (REv Voc)) : Prop :=
   ∀ x ∈ X, x.2.length = Voc.ι x.1 ∧ ¬ IsLet U.L.lets x.1
 
-theorem tablesOf_let (H : List (ℕ × DB Voc.toSignature)) {d : LetDef Voc} (hd : d ∈ U.L.lets) :
+theorem tablesOf_let (H : List (ℕ × Set (REv Voc))) {d : LetDef Voc} (hd : d ∈ U.L.lets) :
     TablesOf U.L.lets H d.e = TabFor U.L.lets H d := by
   ext tr; simp only [TablesOf, Set.mem_setOf_eq]
   constructor
@@ -81,18 +100,15 @@ theorem tablesOf_let (H : List (ℕ × DB Voc.toSignature)) {d : LetDef Voc} (hd
     rwa [List.inj_on_of_nodup_map U.wf.nodup hd' hd he] at h
   · intro h; exact ⟨d, hd, rfl, h⟩
 
-theorem tablesOf_base (H : List (ℕ × DB Voc.toSignature)) {q : Voc.ℰ} (hq : ¬ IsLet U.L.lets q) :
+theorem tablesOf_base (H : List (ℕ × Set (REv Voc))) {q : Voc.ℰ} (hq : ¬ IsLet U.L.lets q) :
     TablesOf U.L.lets H q = ∅ := by
   ext tr; simp only [TablesOf, Set.mem_setOf_eq, Set.mem_empty_iff_false, iff_false, not_exists,
     not_and]
   intro d hd he; exact absurd ⟨d, hd, he⟩ hq
 
-theorem toDB_mem {X : Set (REv Voc)} {ev : Event Voc.toSignature} :
-    ev ∈ REv.toDB X ↔ (ev.e, ev.args) ∈ X := Iff.rfl
-
-theorem good_noLet {X : Set (REv Voc)} (hX : U.Good X) (H : List (ℕ × DB Voc.toSignature))
-    (hH : ∀ m (hm : m < H.length), ∀ ev ∈ H[m].2, ¬ IsLet U.L.lets ev.e) (τ : ℕ) :
-    ∀ j, ∀ ev ∈ (strOf H τ (REv.toDB X)).D j, ¬ IsLet U.L.lets ev.e := by
+theorem good_noLet {X : Set (REv Voc)} (hX : U.Good X) (H : List (ℕ × Set (REv Voc)))
+    (hH : ∀ m (hm : m < H.length), ∀ ev ∈ H[m].2, ¬ IsLet U.L.lets ev.1) (τ : ℕ) :
+    ∀ j, ∀ ev ∈ (strOf H τ X).D j, ¬ IsLet U.L.lets ev.1 := by
   intro j ev hev
   simp only [strOf] at hev
   split_ifs at hev with h1 h2
@@ -102,19 +118,19 @@ theorem good_noLet {X : Set (REv Voc)} (hX : U.Good X) (H : List (ℕ × DB Voc.
 
 /-- **`Interp(𝒮)` is the let semantics** of the history extended by the
     events of `𝒮`. -/
-theorem interp_corr (H : List (ℕ × DB Voc.toSignature)) (W : WorkingSet Voc)
-    (hH : ∀ m (hm : m < H.length), ∀ ev ∈ H[m].2, ¬ IsLet U.L.lets ev.e)
+theorem interp_corr (H : List (ℕ × Set (REv Voc))) (W : WorkingSet Voc)
+    (hH : ∀ m (hm : m < H.length), ∀ ev ∈ H[m].2, ¬ IsLet U.L.lets ev.1)
     (hX : U.Good ((W.D \ W.S) ∪ W.C)) (hmono : ∀ m (hm : m < H.length), H[m].1 ≤ W.τ)
     (hT : ∀ q, W.T q = TablesOf U.L.lets H q ∨
       ((∀ d ∈ U.L.lets, d.e = q → ∀ I φ, d.φ ≠ .prev I φ) ∧
-        W.T q = TablesOf U.L.lets (H ++ [(W.τ, REv.toDB ((W.D \ W.S) ∪ W.C))]) q)) :
-    ∀ q, Interp U.P W q = RelOf (U.SA H W.τ (REv.toDB ((W.D \ W.S) ∪ W.C))) H.length q := by
+        W.T q = TablesOf U.L.lets (H ++ [(W.τ, (W.D \ W.S) ∪ W.C)]) q)) :
+    ∀ q, Interp U.P W q = RelOf (U.SA H W.τ ((W.D \ W.S) ∪ W.C)) H.length q := by
   set X := (W.D \ W.S) ∪ W.C
-  set S := U.SA H W.τ (REv.toDB X)
+  set S := U.SA H W.τ X
   set j := H.length
   set ℒ := U.L.lets
   have h₀ := U.good_noLet hX H hH W.τ
-  have hmono' : ∀ m ≤ H.length, (strOf H W.τ (REv.toDB X)).τ m ≤ W.τ := by
+  have hmono' : ∀ m ≤ H.length, (strOf H W.τ X).τ m ≤ W.τ := by
     intro m hm
     rcases Nat.lt_or_eq_of_le hm with hm | rfl
     · rw [strOf_τ_lt _ _ _ hm]; exact hmono m hm
@@ -128,20 +144,11 @@ theorem interp_corr (H : List (ℕ × DB Voc.toSignature)) (W : WorkingSet Voc)
     intro q hq
     ext r
     simp only [R₀, Set.mem_setOf_eq, RelOf]
-    constructor
-    · intro h
-      have hlen := (hX _ h).1
-      refine ⟨⟨q, r, hlen⟩, ?_, rfl, rfl⟩
-      rw [show S = applyLets ℒ (strOf H W.τ (REv.toDB X)) from rfl,
-        hbase j _ fun k hk _ he => hq ⟨ℒ[k], List.getElem_mem hk, he.symm⟩, strOf_D_len]
-      exact h
-    · rintro ⟨ev, hev, rfl, rfl⟩
-      rw [show S = applyLets ℒ (strOf H W.τ (REv.toDB X)) from rfl,
-        hbase j _ fun k hk _ he => hq ⟨ℒ[k], List.getElem_mem hk, he.symm⟩, strOf_D_len] at hev
-      exact hev
+    rw [show S = applyLets ℒ (strOf H W.τ X) from rfl,
+      hbase j (q, r) fun k hk _ he => hq ⟨ℒ[k], List.getElem_mem hk, he.symm⟩, strOf_D_len]
   obtain ⟨rules, hdefs, -, -⟩ := U.prog_spec
   have hlen : U.P.defs.length = ℒ.length := (List.Forall₂.length_eq hdefs).symm
-  let step : Interpretation Voc → Voc.ℰ × Item Voc → Interpretation Voc :=
+  let step : Interpretation Voc → Voc.ℰ × Item Voc.toNames → Interpretation Voc :=
     fun R d => Function.update R d.1 (Eval d.2 R W.T W.τ)
   -- induction over the definitions
   have key : ∀ n ≤ ℒ.length,
@@ -161,7 +168,7 @@ theorem interp_corr (H : List (ℕ × DB Voc.toSignature)) (W : WorkingSet Voc)
       set Rn := (U.P.defs.take n).foldl step R₀
       have hname : U.P.defs[n].1 = ℒ[n].e := hdn.1
       have hEval : Eval U.P.defs[n].2 Rn W.T W.τ = RelOf S j ℒ[n].e := by
-        refine U.eval_corr (List.getElem_mem hnl) hdn.2 H W.τ (REv.toDB X) h₀ hmono' Rn W.T ?_ ?_
+        refine U.eval_corr (List.getElem_mem hnl) hdn.2 H W.τ X h₀ hmono' Rn W.T ?_ ?_
         · intro q hq
           rcases U.scope_names n hnl q (by
             rw [Formula.names_eq_preds (IsLetBody.noLet (U.lets_body _ (List.getElem_mem hnl)))]
@@ -185,7 +192,7 @@ theorem interp_corr (H : List (ℕ × DB Voc.toSignature)) (W : WorkingSet Voc)
   have htake : U.P.defs.take ℒ.length = U.P.defs := by rw [← hlen, List.take_length]
   simp only [htake] at k1 k2
   intro q
-  have hI : Interp U.P W = U.P.defs.foldl step R₀ := rfl
+  have hI : Interp U.P W = U.P.defs.foldl step R₀ := interp_defs U.P W
   rw [hI]
   by_cases hq : IsLet ℒ q
   · obtain ⟨d, hd, rfl⟩ := hq

@@ -8,7 +8,8 @@ import Proof.Front.Quant
 import Proof.Front.QuantFv
 
 namespace EnfflashVerified.Front
-open Paper Efc
+open Draft (Vocabulary Term Formula Str Interval)
+open Efc
 
 set_option linter.unusedSectionVars false
 
@@ -338,16 +339,16 @@ theorem temp_case {V : Type} {S : EnfflashCore.Sem V} (N : Names ν V) (b : Bool
   obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hy
   exact List.mem_map.2 ⟨q, (List.mem_filter.1 (List.mem_filter.1 hq).1).1, rfl⟩
 
-theorem prev_blk {Voc : Vocabulary} (I : Paper.Interval) (B O : List Voc.𝕍) (φ : UFormula Voc)
+theorem prev_blk {Voc : Vocabulary} (I : Draft.Interval) (B O : List Voc.𝕍) (φ : UFormula Voc)
     (hO : ∀ y ∈ O, y ∈ B) : Equiv (blk false B (.prev I (blk false O φ))) (blk false B (.prev I φ)) :=
   (exB_congr B (exB_prev O I φ).symm).trans (exB_exB B O hO _)
 
-theorem once_blk {Voc : Vocabulary} (I : Paper.Interval) (B O : List Voc.𝕍) (φ : UFormula Voc)
+theorem once_blk {Voc : Vocabulary} (I : Draft.Interval) (B O : List Voc.𝕍) (φ : UFormula Voc)
     (hO : ∀ y ∈ O, y ∈ B) :
     Equiv (blk false B (.since I .top (blk false O φ))) (blk false B (.since I .top φ)) :=
   (exB_congr B (exB_once O I φ).symm).trans (exB_exB B O hO _)
 
-theorem hist_blk {Voc : Vocabulary} (I : Paper.Interval) (B O : List Voc.𝕍) (φ : UFormula Voc)
+theorem hist_blk {Voc : Vocabulary} (I : Draft.Interval) (B O : List Voc.𝕍) (φ : UFormula Voc)
     (hO : ∀ y ∈ O, y ∈ B) :
     Equiv (blk true B (.neg (.since I .top (.neg (blk true O φ)))))
       (blk true B (.neg (.since I .top (.neg φ)))) :=
@@ -564,7 +565,7 @@ theorem push_equiv [Nonempty S.voc.𝔻] (f : G ν) (qs : List (Bool × ν)) (φ
       (fun x hx => hV x (by simp [F.allVars, Form.allVars, hx]))
     simp only [hI, hψa, Option.bind_some, Option.map_some]
     refine ⟨_, rfl, ?_⟩
-    exact temp_case N false (UFormula.prev I) (fun B O φ hO => prev_blk I B O φ hO) (fun e => Equiv.prev I e) g qs _ _
+    exact temp_case N false (Formula.prev I) (fun B O φ hO => prev_blk I B O φ hO) (fun e => Equiv.prev I e) g qs _ _
       (sortQuants_spec _ qs [g]) a ψa ea
   | once i g =>
     rw [h0] at hf hV

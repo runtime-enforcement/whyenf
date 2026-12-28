@@ -1,7 +1,8 @@
 # What to read
 
 This folder holds the statements of the theorems about the tool, and every definition they need: `Spec/` for policies,
-`Ef/` for `.ef` programs, and the `Collections` files for both. `../Theorems.lean` states the theorems together, in full; start
+`Ef/` for `.ef` programs, and the `Collections` files for both; formulas and what they mean (`Spec/Mfotl.lean`,
+`Spec/Semantics.lean`) are for both too. `../Theorems.lean` states the theorems together, in full; start
 there. The proofs are in `../proofs` and need not be read: Lean checks them.
 
 `Program/` holds the code of the program that is trusted because no theorem covers it, such as the parsers. Nobody has to read
@@ -9,7 +10,9 @@ it to understand the theorems; see "The trusted program code" below.
 
 ## Policies
 
-Read `Policy.lean`, `Values.lean` and `Tool.lean` in `Spec/`, in this order.
+Read `Mfotl.lean`, `Semantics.lean`, `Policy.lean`, `Values.lean` and `Tool.lean` in `Spec/`, in this order
+(`Spec/Enforcement.lean` comes third in the folder's order, but only the text for `.ef` programs uses it). Formulas and what
+they mean (`Mfotl.lean`, `Semantics.lean`) are one definition, for policies, for `.ef` programs and for the paper.
 
 - **`Enforces`**: if the compiler accepts a policy, then what the tool puts out is at every moment a beginning of a
   trace that satisfies the policy at every time-point.
@@ -19,79 +22,76 @@ What the theorems leave to trust, and what they do not cover, stands at the begi
 
 ## `.ef` programs
 
-- **`RunsEF`** (`Ef/RunsEF.lean`): if the tool accepts a program, then what the tool puts out is at every moment a
-  beginning of what Algorithm 1 of the paper gives, with the `μ` and `ν` of Algorithm 2 for this program.
+- **`RunsEF`** (`Ef/RunsEF.lean`): if the tool loads the program that the reader gives from a file, then what the tool puts
+  out is at every moment a beginning of what Algorithm 1 (`Spec/Enforcement.lean`) gives with EF's enforcer of the program
+  (`Ef/Enforcer.lean`), on the log without the entries that are `tick()` alone; and the other properties of the runs in
+  `Enforces` hold.
+- **`KeepsRunningEF`** (same file): as `KeepsRunning`.
+
+**Proved.** `../Theorems.lean` states both word for word (`runs_ef`, `keeps_running_ef`) and proves them with the theorems
+of `Proof/New/RunsEF.lean`; `../check-trusted.sh` follows their definitions and checks these proofs and their axioms.
 
 The theorem says that the tool runs the program as written, not that the program enforces some policy.
 
-Start with `RunsEF` and follow the names back. If you know the paper, begin with `Ef/Algorithm1.lean` and
-`Ef/EF.lean`; the latter lists where it differs from the paper. The reader `Ef/ReadEF.lean` turns the text of a file
-into the program of the theorem. It is trusted: read it to judge whether it reads a file as its author means it.
+Start with `RunsEF` and follow the names back. The vocabulary of a file is `Meaning.voc` of `Spec/Tool.lean`. Enforcers in general,
+traces and Algorithm 1 are in `Spec/Enforcement.lean`; EF's syntax is in `Ef/Syntax.lean`, Algorithm 2 in `Ef/Algorithm2.lean`,
+the enforcer of a program and the paper's instance in `Ef/Enforcer.lean`. The text marks each place where it differs from
+the paper (`DEPARTURE`). The reader
+`Ef/ReadEF.lean` turns the text of a file into the program of the theorem. It is trusted: read it to judge whether it reads a
+file as its author means it.
 
-This theorem leaves more to trust than those for policies:
+What these statements leave to trust, besides the list "What the theorems leave to trust" in `Spec/Tool.lean`:
 
-1. **The run of the tool is written by hand** (`turn` in `Ef/Engine.lean`): the enforcer takes an entry and does its
-   steps one by one, and each output is given out at once. The program calls `Tool.feed`
-   (`enfflash/core/src/tool.rs`), which does the steps of an entry in one go; it prints the time-points of an entry
-   only when the whole entry has succeeded, so when the tool stops, the last ones may be missing. Two more theorems are
-   about `Tool.feed` itself; see below.
-2. **The functions** (`Behaves`, `Meaning.Ok` and `Reports` in `Ef/Runs.lean`) are called by number in this text, and
-   by name in the program. They must give the values of `M`, or report an error. Not covered are Python functions that
-   are not deterministic or do not end, or are declared `sfun` but not strict, table functions that depend on the
-   order of the rows, and NaNs with different bits: the tool tells them apart, Lean does not.
-3. **The way from the file to the tool**: the reader, and that the program runs the loader of the theorem (`efLoad`,
-   `../compiler/Efc/EfLoad.lean`) on what the reader gives, and hands its result on unchanged
-   (`Program/Compiler/EfInput.lean`, `FFI.lean`).
-4. The list "What the theorems leave to trust" in `Spec/Tool.lean` holds here too, from point 3 on, and point 2 for
-   the log. So does the list "What the theorems do not cover", except that `.ef` files are covered here.
+1. **The functions** (`EfSetting` in `Ef/RunsEF.lean`): as for policies (`Funs.Give`); `eq` is equality; the functions
+   declared `sfun`, and the built-in ones that count as such (`stable`), are strict: for some order of the values in which only
+   finitely many are below each one, the result is at most as large as one of the arguments.
+2. **The way from the file to the tool**: the reader, and that the program runs the loader of the theorem (`toSource` and
+   `efLoad`, `../compiler/Efc/`) on what the reader gives, and hands its result on unchanged (`Program/Compiler/EfInput.lean`,
+   `FFI.lean`).
+   The theorem is about the program that the reader gives, and holds for whatever `toSource` and the loader make of it, so
+   neither needs to be read; that the binary really goes from the file to the reader, `toSource` and the loader is the trusted
+   program code of `Program/Compiler/EfInput.lean`.
 
 ### Two theorems about `Tool.feed`, not part of the trusted text
 
 `ef_output` and `ef_keepsRunning` (`../proofs/Proof/New/EfFeed.lean`) are about `.ef` programs and the `run` of
-`Spec/Tool.lean`, which calls `Tool.feed`. `ef_output`: the output is at every moment a beginning of what Algorithm 1
-gives for the program. `ef_keepsRunning`: the tool starts, and it stops only for one of the reasons in `KeepsRunning`.
-
-Both are proved, and `../check-trusted.sh` checks their axioms. But their statements are not part of the text to read:
-they also use definitions in `../proofs`, among them copies of those in `Ef/` for the values of the program
-(`../proofs/Spec/EF.lean`). They assume (`EfSetting`):
-
-- The tool accepts the file, and runs the program that the compiler makes of it.
-- The function `eq` is equality.
-- The functions declared `sfun`, and the built-in ones that count as such (`stable` in `Ef/RunsEF.lean`), are strict:
-  for some order of the values in which only finitely many are below each one, the result is at most as large as one of
-  the arguments.
-- The functions always end, and give the values of `M` or an error (`Funs.Give` in `Spec/Tool.lean`). So they are
-  deterministic, and the result of an aggregation does not depend on the order of the rows.
-- Time in the log passes every bound, not counting the entries that are `tick()` alone.
+`Spec/Tool.lean`, which calls `Tool.feed`: the output is at every moment a beginning of what Algorithm 1 gives for the program,
+and the tool stops only for one of the reasons in `KeepsRunning`. Both are proved, and `../check-trusted.sh` checks their axioms.
+Their statements are not part of the text to read: they use definitions of the proofs. `RunsEF` and `KeepsRunningEF` are proved
+from them (`../proofs/Proof/New/RunsEF.lean`).
 
 ## The files
 
-Lines: of the whole file, and without blank lines, imports, namespaces and headers.
+Lines of the whole file (`../check-trusted.sh` prints the number of definitions of each; the net numbers are to be counted again
+after the changes of 27 December).
 
-| file | all | net | |
-|---|---|---|---|
-| **For policies** | **428** | **276** | |
-| `Spec/Policy.lean` | 92 | 69 | terms, formulas, the signature |
-| `Spec/Values.lean` | 37 | 20 | values, events, functions, as the Rust program has them |
-| `Spec/Tool.lean` | 299 | 187 | what a policy means, the run of the tool, the two theorems |
-| **For both** | **280** | **207** | |
-| `CollectionTypes.lean`, `Collections.lean` | 280 | 207 | what the Rust collections do, and shared memory (`Rc`) |
-| **For `.ef` programs, besides these** | **1078** | **715** | |
-| `Ef/Traces.lean`, `Ef/Terms.lean` | 146 | 91 | events, traces, terms |
-| `Ef/Signature.lean`, `Ef/Meaning.lean` | 121 | 78 | the signature; what functions mean |
-| `Ef/Source.lean`, `Ef/EF.lean` | 257 | 172 | the program, and what it does at a time-point (Algorithm 2) |
-| `Ef/Algorithm1.lean` | 81 | 47 | the loop over the log (Algorithm 1) |
-| `Ef/Program.lean`, `Ef/Engine.lean` | 243 | 165 | what the tool gets from the compiler, and its loop |
-| `Ef/Runs.lean`, `Ef/RunsEF.lean` | 230 | 162 | what is assumed of the functions, the log, what holds of all runs; the statement |
-| **For `.ef` programs, in no statement** | **276** | **233** | |
-| `Ef/ReadEF.lean` | 276 | 233 | the reader |
-| **Program code of the compiler, in no statement** | **1914** | **1485** | see below |
+| file | lines | |
+|---|---|---|
+| **For policies** | **388** | |
+| `Spec/Policy.lean` | 68 | the signature, as the parser gives it |
+| `Spec/Values.lean` | 37 | values, events, functions, as the Rust program has them |
+| `Spec/Tool.lean` | 283 | the vocabulary, what a policy means, the run of the tool, the two theorems |
+| **For both** | **493** | |
+| `Spec/Mfotl.lean` | 92 | names, terms, intervals, formulas (Figure 1) |
+| `Spec/Semantics.lean` | 121 | signatures, vocabularies, what formulas mean |
+| `CollectionTypes.lean`, `Collections.lean` | 280 | what the Rust collections do, and shared memory (`Rc`) |
+| **For `.ef` programs, besides these** | **777** | |
+| `Spec/Enforcement.lean` | 106 | events, databases, enforcers, traces, Algorithm 1 |
+| `Ef/Syntax.lean` | 107 | EF's syntax (Figure 3) |
+| `Ef/Program.lean` | 48 | what the compiler gives the tool (`Core.Compiled`) |
+| `Ef/Source.lean` | 50 | what an `.ef` file says, as the reader gives it (`Source`, the entry of `toSource` and the loader) |
+| `Ef/Algorithm2.lean` | 275 | what the program does at a time-point (Algorithm 2) |
+| `Ef/Enforcer.lean` | 56 | the enforcer of a program; the paper's instance |
+| `Ef/RunsEF.lean` | 135 | the vocabulary of a file, the setting, the two statements |
+| **For `.ef` programs, in no statement** | **308** | |
+| `Ef/ReadEF.lean` | 308 | the reader |
+| **Program code of the compiler, in no statement** | | see below |
 
-So 708 lines for policies (483 net), 1358 for `.ef` programs (922 net), 1786 for both (1198 net), and the reader. `RunsEF` also
-names types of the translated enforcer (`../engine/EnfflashCore/Extracted/Types.lean`, about 80 lines worth reading). The text
-for policies names only the tool (`tool.Tool` and its functions) and its rows; nobody has to look into them.
+Of the translated engine, the text for policies names only the tool (`tool.Tool` and its functions) and its rows; nobody has
+to look into them. `../check-trusted.sh` prints what the text for `.ef` programs names of it.
 
-`../check-trusted.sh` checks that nothing is missing here and nothing in the text to read is unused, and prints these numbers.
+`../check-trusted.sh` checks that nothing is missing here and nothing in the text to read is unused, and prints how many
+definitions each file has.
 `../check-example.sh` runs an example: a policy, a log and functions for which the assumptions of the theorems for policies
 hold, if the compiler computes certain values, and it does so in this run.
 
@@ -108,6 +108,7 @@ not excluded by any theorem.
 | `Lexer.lean`, `Parser.lean` | 468 | 399 | from the text of a policy to its syntax tree |
 | `Formula.lean` | 202 | 139 | from the syntax tree to the parser's formula (`Formula.init`) |
 | `Signature.lean` | 239 | 191 | the built-in functions; the parser of signatures |
+| `EfSignature.lean` | 84 | 52 | the types and values, events and functions of a compiled program |
 | `Desugar.lean` | 160 | 113 | from the parser's formula to the formula of the theorem, with the lengths of the units of time |
 | `Python.lean` | 182 | 147 | the events and functions of a signature, and the Python text of the functions |
 | `Bytes.lean`, `Blocks.lean` | 103 | 61 | the Python text and the types, as bytes |

@@ -13,7 +13,10 @@ import Proof.Front.Link
 import Spec.Env
 
 namespace EnfflashVerified
-open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
   Logic LoadProof Front
 open EnfflashCore.Ext
 
@@ -43,7 +46,7 @@ include hok hA hp hk hflow hstab hι hcs
     loader and of `compile` (`loadGo`, `compileStages`), and what is asked is that the names of
     what `compile` makes get distinct numbers (`hNI`) and, per run, that the rows of the lets
     compression drops come from their clause. -/
-theorem readback_sound_loaded {used : List String} (hr : Efc.Check.ruleOk l = true) (Adm : Paper.Trace S.voc.toSignature → Prop)
+theorem readback_sound_loaded {used : List String} (hr : Efc.Check.ruleOk l = true) (Adm : Trace S.voc.toSignature → Prop)
     {N : Names String V} {fs mo : Bool} {f0 : Efc.TyFormula} {tnf : Efc.Enf.TNFormula}
     (hvar : Front.VarInj N {x | x ∈ (Efc.frontNamesAt fs mo f0 used).1}) (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N.dom a = N.dom b)
     (hev : EvInj N {e | e ∈ (Efc.frontNamesAt fs mo f0 used).2 ∨ e ∈ (Efc.EF.letPols tnf).map (·.1)})
@@ -57,16 +60,10 @@ theorem readback_sound_loaded {used : List String} (hr : Efc.Check.ruleOk l = tr
     (hn : ∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs mo f0 used, N.ev p.1 ≠ e) → e ∈ plainEvents (readback S l prog kinds ws tpv))
     (hLN : ∀ d ∈ lf.lets, N.ev d.name ∉ Cau)
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ d ∈ lf.lets, ev.e ≠ N.ev d.name)
-    (hinl : ∀ p ∈ Efc.frontLetsAt fs mo f0 used, S.voc.ι (N.ev p.1) = p.2)
-    (hfun : ∀ p ∈ Efc.frontFunsAt fs mo f0 used, S.voc.ιF (N.fn p.1) = p.2)
     (hpi : ∀ p ∈ Efc.frontLetsAt fs mo f0 used, p.1 ∈ lf.lets.map (·.name) ∨ p.1 ∉ (Efc.EF.letPols tnf).map (·.1))
     (hLNi : ∀ p ∈ Efc.frontLetsAt fs mo f0 used, N.ev p.1 ∉ Cau)
     (hAdmi : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ∀ p ∈ Efc.frontLetsAt fs mo f0 used, ev.e ≠ N.ev p.1)
-    (hAr : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
-      (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
-      Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
-        (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
-    {M : EFNames V} (hF : FunTyped S l) (hN : DomOk (liftN N)) (hC : Compat M (liftN N))
+    {M : EFNames V} (hN : DomOk (liftN N)) (hC : Compat M (liftN N))
     (har : ∀ x ∈ tnf'.letNames, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x))
     (har' : ∀ x ∈ tnf'.letNames, S.voc.ι (N.ev ("Sup_" ++ x)) = S.voc.ι (N.ev x))
     (hextra : EF.extraOk lf tnf' = true)
@@ -82,9 +79,9 @@ theorem readback_sound_loaded {used : List String} (hr : Efc.Check.ruleOk l = tr
         (∀ r ∈ perClause.flatten.map (EF.guardObligation known),
           (∀ x ∈ ruleOut r, x ∈ N0) ∧ ∀ x ∈ hostVars r.trigger, x ∈ N0) ∧ NamesInj M N0)
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
-    (hrun : ∀ {ρ : Paper.Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
-      (hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)),
-      ∃ (σA σP : Str S.voc.toSignature) (Γ : Set (Obl S.voc)) (P : Str S.voc.toSignature → Prop),
+    (hrun : ∀ {ρ : Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
+      (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ)),
+      ∃ (σA σP : Draft.Str S.voc) (Γ : Set (Obl S.voc)) (P : Draft.Str S.voc → Prop),
         (∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
           ∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ pg.items.map EF.Item.defName →
             ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0) ∧ CmpOk M (liftN N) σA ∧ (∀ S', P S' ↔ NegP (S := S) (liftN N) (EF.negLets tnf') S') ∧
@@ -100,22 +97,23 @@ theorem readback_sound_loaded {used : List String} (hr : Efc.Check.ruleOk l = tr
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
       ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
       (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
-      ∀ N', (whenBack er.when).1 = some N' → ∀ j n v, v.Covers Vs →
-        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v j →
+      ∀ N', (whenBack er.when).1 = some N' → ∀ j n (v : Draft.Val S.voc), v.Covers Vs →
+        (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v.tot j →
         j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N') →
         (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
           (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N')) v →
-          lfe.xi.sat (withObl σA Γ) v j) ∧
+          lfe.xi.sat (withObl σA Γ) v.tot j) ∧
         (∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x)) ∧
         (∀ x ∈ tnf'.letNames, (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ) ∧
+        (∀ o ∈ Γ, ∀ i ds, (o.2.1, ds) ∈ σA.D i → ds.length = S.voc.ι o.2.1) ∧
         Reord M sf.orders σP (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) ∧
         (∀ r ∈ pg.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger)) ∧
-        (TpUsed tnf' → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpv (plI (readback S l prog kinds ws tpv) Cau Sup hρ hall i)]) ∧
+        (TpUsed tnf' → ∀ i, ∃ ev ∈ σA.D i, ev.1 = M.rel "_tp" ∧ ev.2 = [tpv (plI (readback S l prog kinds ws tpv) Cau Sup hρ hall i)]) ∧
         (∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
-          ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
+          ∀ i (ev : S.voc.ℰ × List S.voc.𝔻), ev.1 = M.rel n →
             (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i)) ∧
         Hyp P Γ (liftN N) m ∧ σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ ∧
-        (∀ i (ev : Paper.Event S.voc.toSignature), ev.e ∈ φ.names → (∀ d ∈ lf.lets, N.ev d.name ≠ ev.e) → (∀ p ∈ Efc.frontLetsAt fs mo f0 used, N.ev p.1 ≠ ev.e) →
+        (∀ i (ev : S.voc.ℰ × List S.voc.𝔻), ev.1 ∈ φ.names → (∀ d ∈ lf.lets, N.ev d.name ≠ ev.1) → (∀ p ∈ Efc.frontLetsAt fs mo f0 used, N.ev p.1 ≠ ev.1) →
           (ev ∈ σA.D i ↔ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i)) ∧
         (∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs mo f0 used, N.ev p.1 ≠ e) → ∀ o ∈ Γ, e ≠ o.2.1) ∧
         Γ = {o | o ∈ letObls (S := S) N tnf'.letNames} ∧
@@ -135,7 +133,7 @@ theorem readback_sound_loaded {used : List String} (hr : Efc.Check.ruleOk l = tr
             LetMeansFor (withObl σA Γ) .minus (N.ev d.name) (d.args.map ((liftN N).var ·.1)) B) ∧
           ((d.name, false) ∈ Efc.EF.letPols tnf →
             LetMeansFor (withObl σA Γ) .plus (N.ev d.name) (d.args.map ((liftN N).var ·.1)) B)) :
-    SoundEnforcer (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
+    SoundExt (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
   obtain ⟨-, -, -, hcc⟩ := compileFront_spec hcf
   obtain ⟨tnf2, hrv2, hcomp, -⟩ := checked_main hcc
   rw [hrv] at hrv2; cases hrv2
@@ -146,7 +144,7 @@ theorem readback_sound_loaded {used : List String} (hr : Efc.Check.ruleOk l = tr
   subst hsf'
   obtain ⟨N0, hN1, hN2, hNI0⟩ := hNI items perClause known hst
   refine readback_sound_run S table hok hA hp hk stable hflow O hstab hι hcs hr Adm hvar hfl hev hlf hcf hrv hmr hφ
-    harl hn hLN hAdm hinl hfun hpi hLNi hAdmi hAr hF hN hC har har' hextra hdisL hfunL hinj hinj' hXs hok0 hoksf hAg h0
+    harl hn hLN hAdm hpi hLNi hAdmi hN hC har har' hextra hdisL hfunL hinj hinj' hXs hok0 hoksf hAg h0
     (Q := fun σA => ∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ pg.items.map EF.Item.defName →
       ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0) (known := known)
     (fun σA hQ cl hcl e he _ _ _ hc => HR hN1 hN2 hNI0 (fun a0 ha hn i => (hQ a0 ha hn i).1)

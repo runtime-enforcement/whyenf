@@ -1,9 +1,11 @@
 /-
   The guard atoms of the clauses of `R` name base events or guarded lets.
 -/
-import Paper.Proof.Levels
+import Paper.Proof.Setup
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 open Classical
 

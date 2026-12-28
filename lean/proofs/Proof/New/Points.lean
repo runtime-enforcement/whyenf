@@ -3,15 +3,20 @@
   loop gives, the signature allows the commands, and the inserted time-points are in order. This is the same for policies and for
   `.ef` files; `Sees` is what is needed of the signature.
 -/
-import Proof.New.Cut
-import Proof.New.Bridge.Sig
+import Proof.New.Place
+import Proof.New.Bridge.Traces
 
 namespace EnfflashVerified.New
 open Aeneas Aeneas.Std Result enfflash_core EnfflashCore
+
 open Named (utf8 Same bytes IsEvent)
 open value (Value)
 open Bridge (IsEv undb pro utf8_inj)
 open Classical
+
+/-- A natural number below `2 ^ 63` is a machine number. -/
+theorem of_int {n : ℕ} (h : n < 2 ^ 63) : ∃ i : I64, (Vals.of (.int n) : Value) = .Int i ∧ i.val = n :=
+  ⟨New.i64 n, rfl, New.i64_val ⟨by omega, by exact_mod_cast h⟩⟩
 
 /-- The signature `sg` of the statement is the signature `s` of the loop, for the program `c` with the tables `T`. -/
 structure Sees (sg : EnfflashVerified.Sig) (s : Efc.Sig) (c : Efc.Core.Compiled) (T : load.Tables) (E : Finset (String × ℕ)) : Prop where
@@ -65,7 +70,7 @@ theorem Sees.undb_dbAt {log : ℕ → EnfflashVerified.Entry} {n : ℕ} (hn : n 
     undb (Gen.dbAt (Bridge.gen M ar) E s (inp log) n) = seen sg log n := by
   have hint : ∀ {k : ℕ}, k < 2 ^ 63 → ∀ x : I64, x.val = k → (Vals.of (.int k) : Value) = .Int x := by
     intro k hk x hx
-    obtain ⟨i, hi, hi'⟩ := Bridge.of_int hk
+    obtain ⟨i, hi, hi'⟩ := of_int hk
     rw [hi, IScalar.eq_of_val_eq (hi'.trans hx.symm)]
   have hstr : ∀ {m}, m = "tp" ∨ m = "ts" ∨ m = "tick" → (EnfflashVerified.str m).val = utf8 m := fun h => Bridge.str_val (Bridge.fits_builtin h)
   ext e
@@ -82,9 +87,9 @@ theorem Sees.undb_dbAt {log : ℕ → EnfflashVerified.Entry} {n : ℕ} (hn : n 
     · right
       simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at h1
       rcases h1 with ⟨h4, h5⟩ | ⟨h4, h5⟩
-      · obtain ⟨i, hi, hi'⟩ := Bridge.of_int hn
+      · obtain ⟨i, hi, hi'⟩ := of_int hn
         exact ⟨i, by rw [h3, h5, hi], .inl ⟨alloc.vec.Vec.ext _ _ (by rw [h2, h4, hstr (.inl rfl)]), hi'⟩⟩
-      · obtain ⟨i, hi, hi'⟩ := Bridge.of_int ht
+      · obtain ⟨i, hi, hi'⟩ := of_int ht
         exact ⟨i, by rw [h3, h5, ← hi]; rfl, .inr ⟨alloc.vec.Vec.ext _ _ (by rw [h2, h4, hstr (.inr (.inl rfl))]), hi'⟩⟩
   · have mk : ∀ {m : String}, e.1.val = utf8 m → IsEvent s m e.2.val.length →
         ((utf8 m, e.2.val) ∈ (inp log n).events ∨ (m, e.2.val) ∈ [("tp", [(Vals.of (.int n) : Value)]), ("ts", [Vals.of (.int (Gen.timeAt (inp log) n))])]) →
@@ -107,7 +112,7 @@ theorem Sees.point {log : ℕ → EnfflashVerified.Entry} {x : ℕ × enforcer.O
     (point sg T log x).time = x.2.time.val ∧ (point sg T log x).events =
       undb (((if x.2.proactive then ∅ else Gen.dbAt (Bridge.gen M ar) E s (inp log) x.1) \ Gen.named (Bridge.gen M ar) E c x.2.suppress) ∪
         Gen.named (Bridge.gen M ar) E c x.2.cause) := by
-  have hu : ∀ D S C : Paper.DB (Bridge.voc M ar E).toSignature, undb ((D \ S) ∪ C) = {e | (e ∈ undb D ∧ e ∉ undb S) ∨ e ∈ undb C} := by
+  have hu : ∀ D S C : Draft.DB (Bridge.voc M ar E).toSignature, undb ((D \ S) ∪ C) = {e | (e ∈ undb D ∧ e ∉ undb S) ∨ e ∈ undb C} := by
     intro D S C
     ext e
     constructor
@@ -122,7 +127,7 @@ theorem Sees.point {log : ℕ → EnfflashVerified.Entry} {x : ℕ × enforcer.O
   split
   · refine ⟨rfl, ?_⟩
     ext e
-    have : e ∉ undb (∅ : Paper.DB (Bridge.voc M ar E).toSignature) := fun ⟨_, h, _⟩ => h
+    have : e ∉ undb (∅ : Draft.DB (Bridge.voc M ar E).toSignature) := fun ⟨_, h, _⟩ => h
     simp [Point.events, this]
   · refine ⟨rfl, ?_⟩
     rw [K.undb_dbAt hn ht]; rfl
@@ -185,7 +190,7 @@ theorem inserted_times {log : ℕ → EnfflashVerified.Entry} {n : ℕ} {outs : 
 theorem outputs_ok {sg : EnfflashVerified.Sig} {s : Efc.Sig} {c : Efc.Core.Compiled} {T : load.Tables} {E : Finset (String × ℕ)}
     {M : EnfflashVerified.Meaning} {ar : String → ℕ} (K : Sees sg s c T E)
     {log : ℕ → EnfflashVerified.Entry} {n : ℕ} (hn : n ≤ 2 ^ 63) (htime : ∀ k < n, EnfflashVerified.timeAt log k < 2 ^ 63)
-    {σ' : Paper.Trace (Bridge.voc M ar E).toSignature} {d : Gen.Tool Value} (hbegun : d.begun = n)
+    {σ' : EfNew.Trace (Bridge.voc M ar E).toSignature} {d : Gen.Tool Value} (hbegun : d.begun = n)
     (hcor : Gen.Correct (Bridge.gen M ar) E s c (inp log) σ' d) (hst : d.outs.map Gen.stamp = (List.range n).flatMap (Gen.due (inp log))) :
     (∀ i p, (outOf sg T log d.outs)[i]? = some p → ∃ D, σ'.seq.get? i = some (p.time, D) ∧ undb D = p.events) ∧
     (∀ p ∈ outOf sg T log d.outs, (∀ e ∈ p.cause, ∃ d ∈ sg.events, EnfflashVerified.str d.event = e.1 ∧ d.arity = e.2.val.length ∧ d.causable) ∧

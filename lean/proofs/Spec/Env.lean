@@ -10,7 +10,7 @@ import Efc.Compile
 import Efc.Load
 
 namespace EnfflashVerified
-open Paper Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
+open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
 variable {V : Type} [Vals V]
 
@@ -101,7 +101,6 @@ def Dropped (kept : List String) (its : List EF.Item) (a : EF.LetDef) : Prop :=
 end EnfflashVerified
 
 namespace EnfflashVerified.Front
-open Paper
 
 variable {V : Type}
 

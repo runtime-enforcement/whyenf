@@ -16,25 +16,22 @@ import Proof.Front.Pass
 import Proof.EngineLet
 
 namespace EnfflashVerified
-open Paper Efc Aeneas.Std
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc Aeneas.Std
 
 variable {V : Type} [Vals V]
 
 /-! ### The operator of an aggregation -/
 
 /-- **Equal operators give the same aggregations.** -/
-theorem agg_sat_omega {S : EnfflashCore.Sem V} {ω ω' : U32} (h1 : S.ι' ω = S.ι' ω')
-    (h2 : HEq (S.ωhat ω) (S.ωhat ω')) (ys : List U32) (ss : List (Paper.Term S.voc)) (gs : List U32)
-    (φ : UFormula S.voc) (σ : Str S.voc.toSignature) (v : Val S.voc) (i : ℕ) :
-    (UFormula.agg ys ω ss gs φ).sat σ v i ↔ (UFormula.agg ys ω' ss gs φ).sat σ v i := by
-  have key : (⟨S.ι' ω, S.ωhat ω⟩ : Σ a : ℕ × ℕ, Multiset (Fin a.1 → V) → Finset (Fin a.2 → V)) =
-      ⟨S.ι' ω', S.ωhat ω'⟩ := Sigma.ext h1 h2
-  let P : (Σ a : ℕ × ℕ, Multiset (Fin a.1 → V) → Finset (Fin a.2 → V)) → Prop := fun x =>
-    let 𝒢 := {v' : Val S.voc | (∀ x, (v' x).isSome ↔ x ∈ φ.fv) ∧ gs.map v' = gs.map v ∧ φ.sat σ v' i}
-    𝒢.Nonempty ∧ ∃ h𝒢 : 𝒢.Finite, ∃ M : Multiset (Fin x.1.1 → V),
-      M.map some = h𝒢.toFinset.val.map (fun v' => (Term.evalList v' ss).bind (toVec _)) ∧
-      ∃ y, ((ys.map v).mapM id).bind (toVec _) = some y ∧ y ∈ x.2 M
-  show P ⟨_, _⟩ ↔ P ⟨_, _⟩
+theorem agg_sat_omega {S : EnfflashCore.Sem V} {ω ω' : U32}
+    (h2 : HEq (S.ωhat ω) (S.ωhat ω')) (ys : List U32) (ss : List (Draft.Term S.voc.toNames)) (gs : List U32)
+    (φ : UFormula S.voc) (σ : Draft.Str S.voc) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) :
+    (Draft.Formula.agg ys ω ss gs φ).sat σ v i ↔ (Draft.Formula.agg ys ω' ss gs φ).sat σ v i := by
+  have key : S.ωhat ω = S.ωhat ω' := eq_of_heq h2
+  simp only [Draft.Formula.sat]
   rw [key]
 
 /-! ### Triggers -/
@@ -54,20 +51,20 @@ theorem trig_formula_some {t : Enf.Trigger} (h : TOk (S := S) N t) :
       exact ⟨ψ, by simp only [Enf.mkF, formula, form]; exact hψ⟩
     obtain ⟨δ, hδ⟩ := disj_some (S := S) (N := N) (t.guards.map fun fs => Enf.mkF (.and .N fs))
       (fun f hf => by obtain ⟨l, hl, rfl⟩ := List.mem_map.1 hf; exact hc l hl)
-    refine ⟨UFormula.and δ φf, ?_⟩
+    refine ⟨Draft.Formula.and δ φf, ?_⟩
     simp only [guardF, Enf.mkF, formula, form, conj] at hδ ⊢
     simp only [hδ, hφf, Option.bind_eq_bind, Option.bind_some]
 
-theorem ts_tholds {t : Enf.Trigger} {σ : Str S.voc.toSignature} {w : Val S.voc} {i : ℕ} :
+theorem ts_tholds {t : Enf.Trigger} {σ : Draft.Str S.voc} {w : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} :
     TS (S := S) N t σ w i ↔ THolds N σ w i t := Iff.rfl
 
 /-- **A trigger holds where its formula does.** -/
 theorem ts_trig_iff {t : Enf.Trigger} {φ : UFormula S.voc} (hφ : formula N (EF.triggerFormula t) = some φ)
-    (σ : Str S.voc.toSignature) (w : Val S.voc) (i : ℕ) : TS (S := S) N t σ w i ↔ φ.sat σ w i :=
+    (σ : Draft.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : TS (S := S) N t σ w i ↔ φ.sat σ w i :=
   ts_tholds.trans ⟨fun h => triggerFormula_sat hφ h, fun h => trigger_of_formula (S := S) (N := N) (σ := σ) (v := w) (i := i) hφ h⟩
 
 theorem ts_make_iff {f : Enf.TF} {φ : UFormula S.voc} (hφ : formula N f = some φ)
-    (σ : Str S.voc.toSignature) (w : Val S.voc) (i : ℕ) : TS (S := S) N (Enf.Trigger.make f) σ w i ↔ φ.sat σ w i := by
+    (σ : Draft.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : TS (S := S) N (Enf.Trigger.make f) σ w i ↔ φ.sat σ w i := by
   simp only [TS, Enf.Trigger.make, true_or, true_and]
   exact T_of hφ
 
@@ -138,7 +135,7 @@ theorem revalidate_aggReplays {sg : Efc.Sig} {tnf tnf' : Enf.TNFormula}
     all_goals simp [throw, throwThe, MonadExceptOf.throw] at hv
 
 /-- An aggregation of the compiled items is one of the program. -/
-theorem kept_agg_ref {M : EFNames V} {σ : Str S.voc.toSignature} {items : List EF.Item} {prog : EF.Program}
+theorem kept_agg_ref {M : EFNames V} {σ : Draft.Str S.voc} {items : List EF.Item} {prog : EF.Program}
     (hnd : (items.map EF.Item.defName).Nodup)
     (href : ∀ it' ∈ prog.items, ∃ it ∈ items, ItemRef (S := S) M σ it it')
     (hkeep : ∀ it ∈ items, (∀ d, it ≠ .let_ d) → it.defName ∈ prog.items.map EF.Item.defName)
@@ -159,16 +156,14 @@ section
 open LoadProof enfflash_core enfflash_core.eval EnfflashCore Trace Front
 variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names String V} {l : Efc.Core.Loaded}
   {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
-  {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
-  {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
+  {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
+  {hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ)}
 
 /-- **An aggregation let of the formula means its body**, from the compiler's facts about it. -/
 theorem agg_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
     (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
     (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
-    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
-      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
-    (hN : DomOk (liftN N)) (hC : Compat M (liftN N)) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M (liftN N) σA)
+    (hN : DomOk (liftN N)) (hC : Compat M (liftN N)) {σA σP : Draft.Str S.voc} (hσ : CmpOk M (liftN N) σA)
     (hNagg : ∀ op, N.agg op = toU32 (l.operators.idxOf (.builtin (EF.aggOpOf op))))
     (hops : ∀ k k' : U32, l.operators[k.val]? = l.operators[k'.val]? → (l.operators[k.val]?).isSome →
       S.ι' k = S.ι' k' ∧ HEq (S.ωhat k) (S.ωhat k'))
@@ -198,9 +193,8 @@ theorem agg_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
     (hAO : AggOf s0 sf l.operators d' df)
     (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause))
     (hagE : ∀ o, sf.orders.find d'.name = some o → ∀ i (ds : List V),
-      (∃ ev ∈ σA.D i, ev.e = M.rel d'.name ∧ ev.args = ds) ↔
-        ∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.e = M.rel d'.name ∧
-          ev.args = ordFn (some o) ds)
+      (M.rel d'.name, ds) ∈ σA.D i ↔
+        (M.rel d'.name, ordFn (some o) ds) ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i)
     {Γ : Set (Logic.Obl S.voc)}
     {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
     (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
@@ -239,7 +233,7 @@ theorem agg_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
   simp only [F.aggPlain] at hrp
   simp only [formula, form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hrB
   obtain ⟨φ0, hφ0, hB0⟩ := hrB
-  have hφeq : φ0 = φ := by simp only [UFormula.agg.injEq] at hB0; exact hB0.2.2.2.2
+  have hφeq : φ0 = φ := by simp only [Draft.Formula.agg.injEq] at hB0; exact hB0.2.2.2.2
   have hφ' : formula (liftN N) f0 = some φ := hφeq ▸ hφ0
   -- the trigger
   have hmk : TOk (S := S) (liftN N) (Enf.Trigger.make f0) := ⟨by simp [Enf.Trigger.make, GOk], hrp, φ, hφ'⟩
@@ -278,7 +272,7 @@ theorem agg_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
   | _ => exact hAO.elim
   obtain ⟨hnum, hopf, hin, ⟨bv, hset, hcolsb⟩, hterms, hcolsg, ⟨o, hord, hof⟩, hrelp⟩ := hAO
   obtain ⟨p', fe, args', groups'', vars', ec, hp', hfe, hargs', hgroups', -, hec, hAB, hrows⟩ :=
-    engine_agg_rows S table hok hA hp hk stable hflow hm hρ hall hAr hdf
+    engine_agg_rows S table hok hA hp hk stable hflow hm hρ hall hdf
   obtain rfl : p' = M.rel d'.name := Option.some.inj (hp'.symm.trans (hAg.rel d'.name p hnum))
   have hgv : groups''.val = d'.groups.map M.var := cols_vals hAg hcolsg (liftList_some hgroups')
   have hgv' : groups''.val = ai.groups.map (liftN N).var := by
@@ -325,46 +319,48 @@ theorem agg_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
   obtain ⟨φf, hφf⟩ := htok.2.2
   have hset' : (bv.all a.bodyVars.contains && a.bodyVars.all bv.contains) = true := by rw [← hd'b]; exact hset
   obtain ⟨hfvc, hlt⟩ := agg_fv_eq hC hoksf hAg hbv0 hφt hset' hcolsb (Mean.fv_clauseF _ _ hAB)
-  have hagg : ∀ v i, (UFormula.agg ys fe (Terms.abs S args') groups''.val
+  have hagg : ∀ v i, (Draft.Formula.agg ys fe (Terms.abs S args') groups''.val
       (Mean.clauseF (clauseBack S ec))).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v i ↔
-      (UFormula.agg [(liftN N).var y] ((liftN N).agg ai.op) [term (liftN N) t]
+      (Draft.Formula.agg [(liftN N).var y] ((liftN N).agg ai.op) [term (liftN N) t]
         (ai.groups.map (liftN N).var) φ).sat σA v i := by
     intro v i
     rw [agg_def_means hC hσ htc hwf hex hφf hφt href hok0 hoksf hAg hR hin hec hS hfvc hlt ys fe _ _ v i,
       agg_congr hfveq (fun w => hsem σA w i) ys fe _ _ v, hss, hgv', hωN]
-    exact agg_sat_omega hω1.symm hω2.symm _ _ _ _ _ v i
+    exact agg_sat_omega hω2.symm _ _ _ _ _ v i
   -- the obligations do not change the let or its body
   have hNe : N.ev d.name = M.rel d'.name := by rw [hd'n, han]; exact (hC.rel d.name).symm
   have hresf : ∀ n ∈ fNames f, !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true :=
     fun n hn => by simpa using List.all_eq_true.1 hres n (by simpa [fNames, formNames] using hn)
-  have hbody : ∀ v i, (UFormula.agg [(liftN N).var y] ((liftN N).agg ai.op) [term (liftN N) t]
+  have hbody : ∀ v i, (Draft.Formula.agg [(liftN N).var y] ((liftN N).agg ai.op) [term (liftN N) t]
       (ai.groups.map (liftN N).var) φ).sat (Logic.withObl σA Γ) v i ↔
-      (UFormula.agg [(liftN N).var y] ((liftN N).agg ai.op) [term (liftN N) t]
+      (Draft.Formula.agg [(liftN N).var y] ((liftN N).agg ai.op) [term (liftN N) t]
         (ai.groups.map (liftN N).var) φ).sat σA v i := fun v i =>
     agg_congr rfl (fun w => main_trigger_withObl hC hφ hresf hΓ hinj hinj' w i) _ _ _ _ v
   -- the columns
   have hres1 : d'.result.1 = EF.san y.1 := by rw [hd'r, hares, hry]
-  have hcolv : ∀ (v : Val S.voc) (ds : List V), ds.length = d.args.length →
-      ((groups''.val ++ ys).map v = (ordFn (some o) ds).map some ↔
-        (d.args.map fun a => (liftN N).var a.1).map v = ds.map some) := by
+  have hcolv : ∀ (v : (S.voc.𝕍 → S.voc.𝔻)) (ds : List V), ds.length = d.args.length →
+      ((groups''.val ++ ys).map v = ordFn (some o) ds ↔
+        (d.args.map fun a => (liftN N).var a.1).map v = ds) := by
     intro v ds hds
-    have hc := agg_cols hord (by rw [hlenc, hleng, hlen]; rfl) (fun c => v (M.var c)) ds (by rw [hds, hlenc])
-    have e1 : d'.columns.map (fun c => v (M.var c.1)) = (d.args.map fun a => (liftN N).var a.1).map v := by
-      rw [hd'c, hacols, List.map_map, List.map_map]
+    have hc := agg_cols hord (by rw [hlenc, hleng, hlen]; rfl) (fun c => some (v (M.var c))) ds (by rw [hds, hlenc])
+    have e1 : d'.columns.map (fun c => some (v (M.var c.1))) =
+        ((d.args.map fun a => (liftN N).var a.1).map v).map some := by
+      rw [hd'c, hacols, List.map_map, List.map_map, List.map_map]
       exact List.map_congr_left fun x _ => by simp only [Function.comp_apply]; rw [hC.var x.1]
-    have e2 : (d'.groups ++ [d'.result].map (·.1)).map (fun c => v (M.var c)) = (groups''.val ++ ys).map v := by
+    have e2 : (d'.groups ++ [d'.result].map (·.1)).map (fun c => some (v (M.var c))) = ((groups''.val ++ ys).map v).map some := by
       rw [hgv, hys]
       simp only [List.map_append, List.map_map, List.map_cons, List.map_nil, Function.comp_def, hres1,
         hC.var y]
-    rw [← e1, ← e2]
-    exact hc.symm
+    rw [e1, e2] at hc
+    have hinjs := (Option.some_injective V).list_map
+    exact (hinjs.eq_iff.symm.trans hc.symm).trans hinjs.eq_iff
   refine Logic.LetMeans.for (fun i ds => ?_) sgn
   constructor
-  · rintro ⟨ev, hev, he, rfl⟩
-    have hev' : ev ∈ σA.D i := (Logic.withObl_agree (fun o ho => by rw [he]; exact hxo o ho)).1 hev
-    obtain ⟨ev', hev'', he', ha'⟩ := (hagE o hof i ev.args).1 ⟨ev, hev', he.trans hNe, rfl⟩
-    obtain ⟨v, hv, hs⟩ := (hrows ys hys1 hys2 hys3 i _).1 ⟨ev', hev'', he', ha'⟩
-    have hlen' : ev.args.length = d.args.length := by
+  · intro hev
+    have hev' : (N.ev d.name, ds) ∈ σA.D i := (Logic.withObl_agree (fun o ho => hxo o ho)).1 hev
+    rw [hNe] at hev'
+    obtain ⟨v, hv, hs⟩ := (hrows ys hys1 hys2 hys3 i _).1 ⟨_, (hagE o hof i ds).1 hev', rfl, rfl⟩
+    have hlen' : ds.length = d.args.length := by
       have := congrArg List.length hv
       simp only [List.length_map, List.length_append, ordFn, List.length_range] at this
       rw [← this, hgv, List.length_map, hleng, hlen]; rfl
@@ -376,9 +372,9 @@ theorem agg_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
       exact this.symm
     obtain ⟨ev', hev'', he', ha'⟩ := (hrows ys hys1 hys2 hys3 i _).2
       ⟨v, (hcolv v ds hlen').2 hv, (hagg v i).2 ((hbody v i).1 hs)⟩
-    obtain ⟨ev, hev, he, rfl⟩ := (hagE o hof i ds).2 ⟨ev', hev'', he', ha'⟩
-    exact ⟨ev, (Logic.withObl_agree (fun o ho => by rw [he, ← hNe]; exact hxo o ho)).2 hev,
-      he.trans hNe.symm, rfl⟩
+    have hev := (hagE o hof i ds).2 (by rw [← he', ← ha']; exact hev'')
+    rw [← hNe] at hev
+    exact (Logic.withObl_agree (fun o ho => hxo o ho)).2 hev
 
 end
 

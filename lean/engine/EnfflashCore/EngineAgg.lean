@@ -121,12 +121,12 @@ noncomputable def keyOf (cells : R → List V) (vars groups : List U32) (r : R) 
   groups.mapM (m := Option) (rowVal vars (cells r))
 noncomputable def argsOf (S : Sem V) (cells : R → List V) (vars : List U32) (args : eval.Terms V)
     (r : R) : Option (List V) :=
-  Paper.Term.evalList (Voc := S.voc) (rowVal vars (cells r)) (Terms.abs S args)
+  Draft.evalList? (V := S.voc) (rowVal vars (cells r)) (Terms.abs S args)
 
 /-- Where the variables of the body have values, the groups and the arguments of the aggregation have. -/
 def AggOk (S : Sem V) (vars groups : List U32) (args : eval.Terms V) : Prop :=
   (∀ v : Val V, (∀ x ∈ vars, v x ≠ none) → (∀ x ∈ groups, v x ≠ none) ∧
-    Paper.Term.evalList (Voc := S.voc) v (Terms.abs S args) ≠ none) ∧ TermsOk S args
+    Draft.evalList? (V := S.voc) v (Terms.abs S args) ≠ none) ∧ TermsOk S args
 
 /-- The operator takes as many values as there are arguments, and the program may use it. -/
 def OpOk (S : Sem V) (f : U32) (args : eval.Terms V) : Prop :=
@@ -346,30 +346,30 @@ end
 
 /-! ### The value of an aggregation -/
 
-/-- The rows of an aggregation (as in `Paper.Eval`). -/
-def aggC (RI : Paper.Interpretation S.voc) (f : U32) (args : eval.Terms V) (groups : List U32)
+/-- The rows of an aggregation (as in `Draft.Eval`, the groups first). -/
+def aggC (RI : Draft.Interpretation S.voc) (f : U32) (args : eval.Terms V) (groups : List U32)
     (body : eval.Clause V) : Set (List V) :=
-  {row | ∃ vb ∈ clauseSem RI body, ∃ gv, Paper.Val.proj (Voc := S.voc) vb groups = some gv ∧
+  {row | ∃ vb ∈ clauseSem RI body, ∃ gv, groups.mapM (m := Option) vb = some gv ∧
     let grp := {v | v ∈ clauseSem RI body ∧ groups.map v = groups.map vb}
-    ∃ hfin : grp.Finite, ∃ M : Multiset (Fin (S.ι' f).1 → V),
+    ∃ hfin : grp.Finite, ∃ M : Multiset (List V),
       M.map some = hfin.toFinset.val.map (fun v =>
-        (Paper.Term.evalList (Voc := S.voc) v (Terms.abs S args)).bind (Paper.toVec _)) ∧
-      ∃ w ∈ S.ωhat f M, row = gv ++ List.ofFn w}
+        (Draft.evalList? (V := S.voc) v (Terms.abs S args))) ∧
+      ∃ w ∈ S.ωhat f (S.ι' f).2 M, row = gv ++ w}
 
 /-- The variables of the body of an aggregation are `vars`. -/
 def BodyOk (S : Sem V) (vars : List U32) (body : eval.Clause V) : Prop :=
-  vars.Nodup ∧ ∀ (RI : Paper.Interpretation S.voc), ∀ v ∈ clauseSem RI body, ∀ x,
+  vars.Nodup ∧ ∀ (RI : Draft.Interpretation S.voc), ∀ v ∈ clauseSem RI body, ∀ x,
     (v x ≠ none ↔ x ∈ vars)
 
 theorem map_some_inj {α : Type} {M M' : Multiset α} (h : M.map some = M'.map some) : M = M' :=
   Multiset.map_injective (Option.some_injective α) h
 
 /-- The groups of the valuations are the groups of their rows. -/
-theorem group_vals {cells : R → List V} {RI : Paper.Interpretation S.voc} {vars groups : List U32}
+theorem group_vals {cells : R → List V} {RI : Draft.Interpretation S.voc} {vars groups : List U32}
     {body : eval.Clause V} (hi : Function.Injective cells) (hb : BodyOk S vars body)
     {L : List R} (hL : L.Nodup) (hrows : rowSet cells L = rowsC RI body vars)
     {vb : Val V} {gv : List V}
-    (hg : Paper.Val.proj (Voc := S.voc) vb groups = some gv) :
+    (hg : groups.mapM (m := Option) vb = some gv) :
     ∃ hfin : {v | v ∈ clauseSem RI body ∧ groups.map v = groups.map vb}.Finite,
       hfin.toFinset.val = ↑((L.filter fun r => decide (keyOf cells vars groups r = some gv)).map
         fun r => rowVal vars (cells r)) := by
@@ -411,28 +411,13 @@ theorem group_vals {cells : R → List V} {RI : Paper.Interpretation S.voc} {var
     exact (hi (Option.some.inj h₁)).symm
   · rw [Finset.mem_val, Set.Finite.mem_toFinset, Multiset.mem_coe, hset]; rfl
 
-theorem evalList_length (v : Paper.Val S.voc) : ∀ (ts : List (Paper.Term S.voc)) (l : List V),
-    Paper.Term.evalList (Voc := S.voc) v ts = some l → l.length = ts.length
-  | [], l, h => by cases h; rfl
-  | t :: ts, l, h => by
-    rw [Paper.Term.evalList] at h
-    cases ht : Paper.Term.eval (Voc := S.voc) v t with
-    | none => rw [ht] at h; cases h
-    | some d =>
-      cases hl : Paper.Term.evalList (Voc := S.voc) v ts with
-      | none => rw [ht, hl] at h; cases h
-      | some m =>
-        rw [ht, hl] at h
-        cases h
-        rw [List.length_cons, List.length_cons, evalList_length v ts m hl]
-
 section
 variable (K : coll.Key V) (I : coll.Tuple R V) (J : coll.Functions F V) {cells : R → List V}
   (hR : Rowlike I cells) {funs : F}
 include hR
 
 theorem aggregate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R)}
-    {RI : Paper.Interpretation S.voc} (hrels : RelsOk cells rels.val RI) (f : U32)
+    {RI : Draft.Interpretation S.voc} (hrels : RelsOk cells rels.val RI) (f : U32)
     (args : eval.Terms V) (hargs : OpOk S f args)
     (groups vars : alloc.vec.Vec U32) (body : eval.Clause V)
     (hc : body.guards.val = [] → (Filter.abs S body.filter).fv = ∅)
@@ -508,7 +493,7 @@ theorem aggregate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V 
     have hrows : rowSet cells L = rowsC RI body vars.val := hL.trans hall
     -- the results of a group
     have hgroup : ∀ p ∈ g, ∃ vb ∈ clauseSem RI body,
-        Paper.Val.proj (Voc := S.voc) vb groups.val = some (cells p.1) := by
+        groups.val.mapM (m := Option) vb = some (cells p.1) := by
       intro p hp
       obtain ⟨r, hr, hk⟩ := hg.from_ p hp
       have : cells r ∈ rowsC RI body vars.val := by rw [← hrows]; exact ⟨r, hr, rfl⟩
@@ -518,44 +503,33 @@ theorem aggregate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V 
       unfold keyOf at hk
       rw [rowVal_proj (fun x => (hb.2 RI v hv x).1) hp'] at hk
       exact hk
-    have hvals : ∀ p ∈ g, ∃ M : Multiset (Fin (S.ι' f).1 → V),
-        M.map some = ((p.2.map fun x => Paper.toVec (S.ι' f).1 x.val : List _) : Multiset _) := by
-      intro p hp
-      have hlen : ∀ x ∈ p.2, x.val.length = (S.ι' f).1 := by
-        intro x hx
-        have : some x.val ∈ p.2.map (fun x => some x.val) := List.mem_map.2 ⟨x, hx, rfl⟩
-        rw [hg.vals p hp] at this
-        obtain ⟨r, _, e⟩ := List.mem_map.1 this
-        exact (evalList_length _ _ _ e).trans hargs.1
-      refine ⟨((p.2.attach.map fun x => fun i : Fin (S.ι' f).1 =>
-        x.1.val[i.1]'(by rw [hlen x.1 x.2]; exact i.2) : List _) : Multiset _), ?_⟩
-      rw [Multiset.map_coe, List.map_map]
-      congr 1
-      conv_rhs => rw [← List.attach_map_subtype_val p.2]
-      rw [List.map_map]
-      refine List.map_congr_left fun x _ => ?_
-      simp only [Function.comp, Paper.toVec]
-      rw [dif_pos (hlen x.1 x.2)]
-    have hspec : ∀ p ∈ g, ∀ M : Multiset (Fin (S.ι' f).1 → V),
-        M.map some = ((p.2.map fun x => Paper.toVec (S.ι' f).1 x.val : List _) : Multiset _) →
-        ∀ vb, Paper.Val.proj (Voc := S.voc) vb groups.val = some (cells p.1) →
+    have hlen : ∀ p ∈ g, ∀ x ∈ p.2, x.val.length = (S.ι' f).1 := by
+      intro p hp x hx
+      have : some x.val ∈ p.2.map (fun x => some x.val) := List.mem_map.2 ⟨x, hx, rfl⟩
+      rw [hg.vals p hp] at this
+      obtain ⟨r, _, e⟩ := List.mem_map.1 this
+      exact (evalList?_length (Voc := S.voc) e).trans hargs.1
+    have hvals : ∀ p ∈ g, ∃ M : Multiset (List V),
+        M.map some = ((p.2.map fun x => some x.val : List _) : Multiset _) := fun p _ =>
+      ⟨((p.2.map fun x => x.val : List _) : Multiset _), by rw [Multiset.map_coe, List.map_map]; rfl⟩
+    have hspec : ∀ p ∈ g, ∀ M : Multiset (List V),
+        M.map some = ((p.2.map fun x => some x.val : List _) : Multiset _) →
+        ∀ vb, groups.val.mapM (m := Option) vb = some (cells p.1) →
         ∃ hfin : {v | v ∈ clauseSem RI body ∧ groups.val.map v = groups.val.map vb}.Finite,
           M.map some = hfin.toFinset.val.map (fun v =>
-            (Paper.Term.evalList (Voc := S.voc) v (Terms.abs S args)).bind (Paper.toVec _)) := by
+            (Draft.evalList? (V := S.voc) v (Terms.abs S args))) := by
       intro p hp M hM vb hvb
       obtain ⟨hfin, he⟩ := group_vals hR.inj hb hn hrows hvb
       refine ⟨hfin, ?_⟩
       rw [he, hM, Multiset.map_coe, List.map_map]
       congr 1
-      have := congrArg (List.map fun o : Option (List V) => o.bind (Paper.toVec (S.ι' f).1)) (hg.vals p hp)
-      rw [List.map_map, List.map_map] at this
-      exact this
+      exact hg.vals p hp
     unfold engine.aggregate_loop1
     refine Ret.loop (fun x : coll.Groups R (alloc.vec.Vec V) × alloc.vec.Vec R =>
       (∀ p ∈ x.1, p ∈ g) ∧ ∀ row, row ∈ aggC RI f args groups.val body ↔
-        row ∈ rowSet cells x.2.val ∨ ∃ p ∈ x.1, ∃ M : Multiset (Fin (S.ι' f).1 → V),
-          M.map some = ((p.2.map fun x => Paper.toVec (S.ι' f).1 x.val : List _) : Multiset _) ∧
-          ∃ w ∈ S.ωhat f M, row = cells p.1 ++ List.ofFn w) (fun x => x.1.length) _ ?_ ?_
+        row ∈ rowSet cells x.2.val ∨ ∃ p ∈ x.1, ∃ M : Multiset (List V),
+          M.map some = ((p.2.map fun x => some x.val : List _) : Multiset _) ∧
+          ∃ w ∈ S.ωhat f (S.ι' f).2 M, row = cells p.1 ++ w) (fun x => x.1.length) _ ?_ ?_
     · rintro ⟨g', out⟩ ⟨hsub, hI⟩
       dsimp only at hsub hI
       unfold engine.aggregate_loop1.body
@@ -566,12 +540,15 @@ theorem aggregate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V 
         rw [hI]; simp
       | cons p g' =>
         obtain ⟨k, xs⟩ := p
-        by_cases hlen : xs.length ≤ Usize.max
-        · refine rgo (x := (some (k, alloc.vec.Vec.from xs hlen), g')) (by
-            unfold coll.Groups.next; exact dif_pos hlen) ?_
+        by_cases hmax : xs.length ≤ Usize.max
+        · refine rgo (x := (some (k, alloc.vec.Vec.from xs hmax), g')) (by
+            unfold coll.Groups.next; exact dif_pos hmax) ?_
           obtain ⟨M, hM⟩ := hvals (k, xs) (hsub _ List.mem_cons_self)
-          have hval : (alloc.vec.Vec.from xs hlen).val = xs := by simp
-          refine (hf.aggregate f _ M hargs.2 (by rw [hval]; exact hM)).bind fun res hres => ?_
+          have hval : (alloc.vec.Vec.from xs hmax).val = xs := by simp
+          have hMe : M = ((xs.map (·.val) : List (List V)) : Multiset (List V)) := map_some_inj (by
+            rw [hM, Multiset.map_coe, List.map_map]; rfl)
+          refine (hf.aggregate f _ hargs.2 (by rw [hval]; exact hlen _ (hsub _ List.mem_cons_self))).bind fun res hres => ?_
+          rw [hval, ← hMe] at hres
           refine (append_results_spec K I hR out k res).bind fun out' ho' => ret_ok.2
             ⟨⟨fun p hp => hsub p (by simp [hp]), fun row => ?_⟩, by simp⟩
           rw [hI, ho', or_assoc]
@@ -581,15 +558,15 @@ theorem aggregate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V 
             rcases List.mem_cons.1 hp with rfl | hp
             · have : M' = M := map_some_inj (hM'.trans hM.symm)
               subst this
-              obtain ⟨r, hr, hrv⟩ := (hres (List.ofFn w)).2 ⟨w, hw, rfl⟩
+              obtain ⟨r, hr, hrv⟩ := (hres w).2 hw
               exact Or.inl ⟨r, hr, by rw [hrv]; exact e⟩
             · exact Or.inr ⟨p, hp, M', hM', w, hw, e⟩
           · rintro (⟨r, hr, e⟩ | ⟨p, hp, h⟩)
-            · obtain ⟨w, hw, hrw⟩ := (hres r.val).1 ⟨r, hr, rfl⟩
-              exact ⟨_, List.mem_cons_self, M, hM, w, hw, by rw [← hrw]; exact e⟩
+            · have hw := (hres r.val).1 ⟨r, hr, rfl⟩
+              exact ⟨_, List.mem_cons_self, M, hM, r.val, hw, e⟩
             · exact ⟨p, List.mem_cons_of_mem _ hp, h⟩
         · have : coll.Groups.next I.KeyInst ((k, xs) :: g') = fail .maximumSizeExceeded := by
-            unfold coll.Groups.next; exact dif_neg hlen
+            unfold coll.Groups.next; exact dif_neg hmax
           exact (show Ret (coll.Groups.next I.KeyInst ((k, xs) :: g')) fun _ => False by
             rw [this]; exact ret_fail).bind fun _ h => h.elim
     · refine ⟨fun _ h => h, fun row => ?_⟩

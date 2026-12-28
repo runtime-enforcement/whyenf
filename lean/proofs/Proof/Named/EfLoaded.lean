@@ -4,14 +4,11 @@
   operators and tests the meaning that `M` gives to their names (`efSem`).
 -/
 import Proof.Named.EfMu
-import Proof.Named.Old
-import Proof.Named.Interp
 import Proof.Compiler.LoadRules
-import Proof.Compiler.NamesM
-import Proof.Cover
+import Proof.Compiler.MkNames
 
 namespace EnfflashVerified.Gen.Ef.EfProof
-open Paper Named Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore LoadProof
+open Named Efc.EF.Src Efc.EfLoad EfRead Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore LoadProof
 open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
 
 variable {V : Type} [Vals V]
@@ -61,6 +58,7 @@ structure Facts (s : Source) (l : Efc.Core.Loaded) : Prop where
   sigAr : Efc.Sizes.sigArity (sig s) l = true
   inputs : Efc.Sizes.inputsOk (sig s) l = true
   fns : fnsOk s l = true
+  callAr : Efc.RunCheck.callArOk (sig s) l = true
   effects : Efc.Arity.effectsOk (sig s) l = true
   tp : Efc.Sizes.builtinOk (sig s) l l.builtins.1 "tp" = true
   ts : Efc.Sizes.builtinOk (sig s) l l.builtins.2.1 "ts" = true
@@ -80,16 +78,16 @@ theorem Checked.facts {s : Source} {l : Efc.Core.Loaded} (h : Checked s l) : Fac
   simp only [loadedConds, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, decide_eq_true_eq,
     Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at b
   obtain ⟨a1, a2, -, -, -, a5, a6, a7, -⟩ := a
-  obtain ⟨b1, -, ⟨⟨⟨b3, b4⟩, b5⟩, -⟩, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, ⟨b18, b19⟩, b20⟩ := b
+  obtain ⟨b1, -, ⟨⟨⟨b3, b4⟩, b5⟩, -⟩, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b17', ⟨b18, b19⟩, b20⟩ := b
   have hr : ∀ (n : String) (u : Bool), ((allReads s).contains n = false ∨ u = true) → n ∈ allReads s → u = true := by
     intro n u h hn
     rcases h with h | h
     · rw [List.contains_iff_mem.2 hn] at h; cases h
     · exact h
   refine ⟨a1, fun n hn => ?_, List.all_eq_true.1 a5, a6, List.all_eq_true.1 a7, b1, b3, b4, b5, b7, b8, b9, b10, b11, b12, b13,
-    b14, b15, List.all_eq_true.1 b16, fun op => ?_, hr _ _ b18, hr _ _ b19, hr _ _ b20⟩
+    b14, b15, b16, List.all_eq_true.1 b17, fun op => ?_, hr _ _ b18, hr _ _ b19, hr _ _ b20⟩
   · simpa using List.all_eq_true.1 a2 n hn
-  · exact List.all_eq_true.1 b17 op (by cases op <;> simp)
+  · exact List.all_eq_true.1 b17' op (by cases op <;> simp)
 
 /-! ### The loader -/
 
@@ -196,13 +194,23 @@ theorem defOf_num {s0 sf : Load.St} {it : Efc.EF.Item} {df : Efc.Core.Def} (h : 
 
 /-! ### Meanings -/
 
+/-- The arguments and results of the operator number `k` in `l`. -/
+def opAr (l : Efc.Core.Loaded) (k : ℕ) : ℕ × ℕ := ((l.operators[k]?).map (Efc.Arity.opOf l)).getD (0, 0)
+
+/-- The rows that the operator number `k` gives, for `m` results: those of `m` values. -/
+def opVal (M : Meaning V) (l : Efc.Core.Loaded) (k m : ℕ) (X : Multiset (List V)) : Finset (List V) :=
+  match l.operators[k]? with
+  | some op => (M.agg op (opAr l k).1 m X).filter (·.length = m)
+  | none => ∅
+
 /-- The meaning of the numbers of `l`. -/
 noncomputable def efSem (M : Meaning V) (sg : Efc.Sig) (l : Efc.Core.Loaded) : Sem V where
+  ne := ⟨Vals.of (.int 0)⟩
   ι p := (Efc.Check.width l.rels p.val).getD 0
   ιF f := ((l.calls[f.val]?).bind (Efc.Arity.sigArity sg)).getD 0
-  fhat f a := M.fn (l.calls.getD f.val "") (List.ofFn a)
-  ι' k := opArity l l.operators[k.val]?
-  ωhat k := opMeaning l (Gen.OnLoaded.interpOf M l) l.operators[k.val]?
+  fhat f := M.fn (l.calls.getD f.val "")
+  ι' k := opAr l k.val
+  ωhat k m X := opVal M l k.val m X
   test f := {ds | ∃ op, l.tests[f.val]? = some op ∧ ∃ x y, ds = [x, y] ∧ M.fn (opFn op) [x, y] = Vals.of (.int 1)}
   fdom f := f.val < l.calls.length
   tdom f := f.val < l.tests.length
@@ -277,21 +285,33 @@ theorem fns_parts (h : fnsOk s l = true) : Efc.Sizes.callsOk (sig s) l = true �
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, beq_iff_eq] at this
   exact this
 
-theorem efAgg (h : fnsOk s l = true) (hN : Efc.RunCheck.callNumsOk l = true ∧ Efc.RunCheck.checksOk l = true) : AggArity (efSem M (sig s) l) l := by
+theorem efAgg (h : fnsOk s l = true) (hB : BindsOk l) (hA : Efc.RunCheck.callArOk (sig s) l = true)
+    (hN : Efc.RunCheck.callNumsOk l = true ∧ Efc.RunCheck.checksOk l = true) : AggArity (efSem M (sig s) l) l := by
   obtain ⟨-, h1, h2⟩ := fns_parts h
-  refine ⟨?_, ?_, ⟨fun t ht q hq f hf => ?_, fun p k hk f hf => ?_, fun p k args groups vars c hd f hf => ?_⟩⟩
+  refine ⟨?_, ?_, ⟨fun t ht q hq f hf => ⟨?_, ?_⟩, fun p k hk f hf => ?_, fun p k args groups vars c hd f hf => ?_, hB,
+    fun f hf X w hw => ?_⟩⟩
   rotate_left 2
   · have := decide_eq_true_iff.1 (List.all_eq_true.1 (List.all_eq_true.1 hN.1 t ht) q hq)
     rw [← (u32_some hf).1] at this; exact this
+  · have := beq_iff_eq.1 (List.all_eq_true.1 (List.all_eq_true.1 hA t ht) q hq)
+    show q.2 = ((l.calls[f.val]?).bind _).getD 0
+    rw [(u32_some hf).1, this]; rfl
   · have := decide_eq_true_iff.1 (List.all_eq_true.1 hN.2 _ (List.mem_of_getElem? hk))
     rw [← (u32_some hf).1] at this; exact this
   · have := (h1 p k args groups vars c hd).1
     rw [← (u32_some hf).1] at this; exact this
+  · have hw : w ∈ opVal M l f.val (opAr l f.val).2 X := hw
+    unfold opVal at hw
+    split at hw
+    · exact (Finset.mem_filter.1 hw).2
+    · simp at hw
   · intro p f args groups vars c hd f' hf'
     obtain ⟨hlt, -⟩ := h1 p f args groups vars c hd
-    show opArity l l.operators[f'.val]? = _
-    rw [(u32_some hf').1, List.getElem?_eq_getElem hlt]
-    simp only [opArity, Efc.Arity.opOf]
+    show opAr l f'.val = _
+    rw [(u32_some hf').1]
+    unfold opAr
+    rw [List.getElem?_eq_getElem hlt]
+    simp only [Option.map_some, Option.getD_some, Efc.Arity.opOf]
     rw [lookup_fun h2 (b := (args.length, (Efc.Check.width l.rels p).getD 0 - groups.length))]
     · rfl
     · exact List.mem_filterMap.2 ⟨_, hd, by simp [List.getElem?_eq_getElem hlt]⟩

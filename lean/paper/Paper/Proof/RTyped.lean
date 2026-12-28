@@ -1,9 +1,11 @@
 /-
   The clauses of `R` have well-typed effects on non-let events, and are guarded.
 -/
-import Paper.Proof.Loop
+import Paper.Proof.Guarded
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 open Classical
 
@@ -111,7 +113,7 @@ theorem typed_rw {Ξ : RwSetting Voc} {Γ : LetCtx Voc} {ℒ : List (LetDef Voc)
     obtain ⟨C₀, ⟨hC₀, -, hun⟩, rfl⟩ := hC
     obtain ⟨c, hc, rfl⟩ := hc'
     obtain ⟨⟨p, ts, hε⟩, -, -⟩ := hun c hc
-    have := ih hw C₀ hC₀ c hc
+    have := ih (WellArity.mono hw Set.subset_union_right) C₀ hC₀ c hc
     rw [EClause.EffTyped, hε] at this
     simpa [EClause.EffTyped, hε, deferEffect, Effect.args, Effect.name] using this
   case futNext =>

@@ -1,18 +1,22 @@
 /-
-  **The tool runs `.ef` programs as Algorithms 1 and 2 say, for any type of values** (`runsEF_gen`, `runsEF_more`; the statement of
-  `trusted/Ef/RunsEF.lean` follows in `EfFinal.lean`, that for the Rust library in `Proof/New/EfFeed.lean`): the tool runs Algorithm 1
-  with the program by numbers (`runs_of`, as for policies), which never fails (`readback_never_fails`) and gives the same trace as
-  the program by names (`run_ef`).
+  **The tool runs `.ef` programs as Algorithms 1 and 2 say, for any type of values** (`runsEF_more`; the statement for the Rust
+  library follows in `Proof/New/EfFeed.lean`): the tool runs Algorithm 1 with the program by numbers (`runs_of`, as for
+  policies), which never fails (`readback_never_fails`) and gives the same trace as the program by names (`run_ef`).
 -/
 import Proof.Named.EfRun
+import Proof.Named.EfHost
+import Proof.Named.Inputs
 import Proof.Named.Tool.More
 import Proof.Named.Tool.Size
-import Proof.Named.Bytes.Final
-import Proof.Named.Old
+import Proof.Named.Bytes.Tables
 import Proof.Final
+import Proof.Named.RealHost
+import Proof.NeverFails
 
 namespace EnfflashVerified.Gen.Ef.EfProof
-open Paper Named Paper.Enforcer Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core EnfflashCore Gen.OnLoaded
+open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Named Draft.Enforcer Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core EnfflashCore Gen.OnLoaded
 open Efc Gen
 open Gen.Bytes (load_encode load_tables)
 
@@ -32,35 +36,36 @@ theorem Checked.flow {s : Source} {l : Core.Loaded} (h : Checked s l) : Check.fl
   simp only [loadedConds, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at b
   exact b.2.1
 
-/-- `RunsEF`, and what `More` says. -/
+/-- What the tool does with a file, for any type of values. Every guard of the file names a variable or an event (`Full`), which
+    the reader's programs satisfy. -/
 def RunsMore (V : Type) [Vals V] : Prop :=
-  ∀ (s : Efc.EF.Src.Source) (c : Efc.Core.Compiled), Efc.EfLoad.Loads s c →
-  ∀ M : Meaning V, M.Ok (sigOf s) → ConstsOk V →
-  ∃ E : Finset (String × ℕ), (∀ n k, IsEvent (sigOf s) n k → (n, k) ∈ E) ∧
+  ∀ (s : Efc.EF.Src.Source) (c : Efc.Core.Compiled), Efc.EfLoad.Loads s c → (∀ d ∈ s.items, ∀ c ∈ clausesOf d, Full c) →
+  ∀ (M : Meaning V) [NamesOf M], M.Ok (sigOf s) → ConstsOk V →
+  ∃ E : Finset (String × ℕ), E = evT (sig s) [] ∧ (∀ n k, IsEvent (sigOf s) n k → (n, k) ∈ E) ∧
   ∃ num : Named.Numbers, num.Of c ∧
   ∀ H : Host V, Behaves M H c num → H.Ok →
   ∀ inp : ℕ → Entry V, (∀ t, ∃ n, ¬ (inp n).isTick ∧ t < timeAt inp n) →
   ∃ ρ : Trace (voc M E).toSignature, (∃ f : ℕ → ℕ, StrictMono f ∧ (∀ n, (∃ j, f j = n) ↔ ¬ (inp n).isTick) ∧
     ∀ j, ρ.seq.get? j = some (timeAt inp (f j), dbAt M E (sigOf s) inp (f j))) ∧
-  ∃ σ' : Trace (voc M E).toSignature, (∀ k, ∃ st l σ, (efEnforcer M E s).run ρ k = some (some st, σ) ∧ σ.seq = .fin l ∧
+  ∃ σ' : Trace (voc M E).toSignature, (∀ k, ∃ st l σ, runA (fileEnforcer M E s) ρ k = some (some st, σ) ∧ σ.seq = .fin l ∧
     k ≤ l.length ∧ ∀ i x, l[i]? = some x → σ'.seq.get? i = some x) ∧
   Runs M E H (sigOf s) c (Dom.ofC c) inp σ' ∧ More H c inp
 
 /-- **The tool runs `.ef` programs as Algorithms 1 and 2 say.** -/
 theorem runsEF_more : RunsMore V := by
-  rintro s c ⟨l, hload, hchk⟩
+  rintro s c ⟨l, hload, hchk⟩ hFull
   have hC := checked hload
   have F := hC.facts
   obtain ⟨rfl, hfits, hck1, hck2, hck3, hck4, hck5⟩ := checked_ok hchk
   obtain ⟨v, t, hv, ht, hsame⟩ := load_tables hck1 hck2 hck3 rfl hck5
-  intro M hM0 hfloat
+  intro M _ hM0 hfloat
   have hM := ok_sig hM0
   let sg := sig s
   let E := evT sg []
-  refine ⟨E, fun n k h => evT_event ((isEvent_sig s n k).2 h), ⟨(efNum sg l).fn, (efNum sg l).op⟩, efNum_of sg l, ?_⟩
+  refine ⟨E, rfl, fun n k h => evT_event ((isEvent_sig s n k).2 h), ⟨(efNum sg l).fn, (efNum sg l).op⟩, efNum_of sg l, ?_⟩
   intro H hB hHok inp hinp
-  have hB' : OnLoaded.Behaves M H l (efNum sg l) := ⟨hB.call, hB.check, fun f rows X hX out ho r => by
-    rw [hB.aggregate f rows X hX out ho r]
+  have hB' : OnLoaded.Behaves M H l (efNum sg l) := ⟨hB.call, hB.check, fun f rows X out ho r => by
+    rw [hB.aggregate f rows X out ho r]
     refine exists_congr fun op => and_congr_left fun _ => ?_
     simp only [Encode.compiled, List.getElem?_map, Option.map_eq_some_iff, Prod.mk.injEq]
     constructor
@@ -69,7 +74,9 @@ theorem runsEF_more : RunsMore V := by
   let H' : Gen.Host V := idealHost M H l (efNum sg l)
   have hBI : Ideal.Behaves M H' l (efNum sg l) := idealHost_behaves M H l hB'
   let S : Sem V := efSem M sg l
-  have hAg : AggArity S l := efAgg F.fns (by obtain ⟨_, -, hld⟩ := hC.load; exact LoadNums.nums_load hld)
+  have hAg : AggArity S l := by
+    obtain ⟨_, -, hld⟩ := hC.load
+    exact efAgg F.fns (LoadProof.binds_load hld) F.callAr (LoadNums.nums_load hld)
   have hTy : Typed S l := efTyped M sg l
   have hnd := F.apart
   have hbE := F.builtins
@@ -100,14 +107,14 @@ theorem runsEF_more : RunsMore V := by
     obtain ⟨q, hq, hokq⟩ := sigEvWith_iff.1 h
     have hty : S.voc.ι x.1 = q.arity := hTy x.1 q.arity (sigArity_of F.sigAr hn hq)
     exact ⟨⟨⟨(n, q.arity), Finset.mem_union_left _ (evE_sig hq)⟩, x.2, hl.trans hty⟩, ⟨hn, rfl⟩, q, hq, hokq⟩
-  have hCau : ∀ C, REv.InDB (Voc := S.voc) C Cau → OnLoaded.Legal M E l (Gen.Causable M E sg) C := by
+  have hCau : ∀ C, InDB (V := S.voc) ∅ Cau C → OnLoaded.Legal M E l (Gen.Causable M E sg) C := by
     intro C hC x hx
-    obtain ⟨⟨n, hn, h | h⟩, hl⟩ := hC x hx
+    obtain ⟨⟨n, hn, h | h⟩, hl⟩ := hC x hx (Set.notMem_empty _)
     · exact .inr (hLeg _ x n hn h hl)
     · exact .inl ⟨n, hn, h⟩
-  have hSup : ∀ C, REv.InDB (Voc := S.voc) C Sup → OnLoaded.Legal M E l (Gen.Suppressable M E sg) C := by
+  have hSup : ∀ C, InDB (V := S.voc) ∅ Sup C → OnLoaded.Legal M E l (Gen.Suppressable M E sg) C := by
     intro C hC x hx
-    obtain ⟨⟨n, hn, h⟩, hl⟩ := hC x hx
+    obtain ⟨⟨n, hn, h⟩, hl⟩ := hC x hx (Set.notMem_empty _)
     exact .inr (hLeg _ x n hn h hl)
   -- the names
   have h32 : l.names.length ≤ U32.max := by have := F.names32; scalar_tac
@@ -134,7 +141,7 @@ theorem runsEF_more : RunsMore V := by
   obtain ⟨hrun, σ', -, hpre, -⟩ := Loop.ideal_out (readback S l prog kinds ws tpv) Cau Sup hCau hSup hnd
     (Gen.log_length M E sg (inp := inp) hinp) hN (fun k st h => by obtain ⟨st', σ, h'⟩ := hall k; rw [h'] at h; cases h; rfl) hout
   -- and by names
-  obtain ⟨s0, sf, pg, hMade, hConv, hStep, hSecs, hex, -, hnames⟩ := made_of hM hC hE.prog hE.rels hE.windows
+  obtain ⟨s0, sf, pg, hMade, hConv, hStep, hSecs, hex, -, hnames⟩ := made_of (M := M) hFull hC hE.prog hE.rels hE.windows
   have hSec := secs_in (tpv := tpv) F hMade hStep hConv hSecs hex
   have hef := hMade.run_ef F hnames (E := E) (Cau := Cau) (Sup := Sup) (ρ := Gen.logTrace M E sg (inp) hinp)
     (inN := fun j => Gen.inSet M E sg l (inp) (Gen.place (inp) j)) hSec (fun i ev h => h.1)
@@ -145,7 +152,7 @@ theorem runsEF_more : RunsMore V := by
   · rw [← dbAt_sig]; rfl
   · obtain ⟨xs, σ, h⟩ := hrun k
     obtain ⟨a, h1, -⟩ := hef k xs σ h
-    obtain ⟨hk, L, hL⟩ := Enforcer.run_spec _ _ k _ h1
+    obtain ⟨hk, L, hL⟩ := run_spec _ _ k _ h1
     have hp := hpre k _ σ h
     refine ⟨a, L, σ, h1, hL, by rw [← flen_of_fin hL]; exact hk, fun i x hx => hp i x (by rw [hL]; exact hx)⟩
   -- the tool
@@ -194,13 +201,5 @@ theorem runsEF_more : RunsMore V := by
   have hD : (efNum sg l).dom = Dom.ofC (Encode.compiled sg l) := by simp [efNum, Dom.ofC, Encode.compiled]
   exact ⟨runs_sig (hD ▸ Gen.runs_of (inp := inp) hB' hS (fun _ => trivial) hstart hinp hrun hpre), more_of (inp := inp) hB' hS (fun _ => trivial) hstart
     (fun log => (Size.returns (hstart log) (Size.start_fits H' hHok.const F.hok F.sizes hfits hck4 (of_decide_eq_true hck5) hv ht hsame log)).imp fun _ h => h.1) hinp hrun⟩
-
-/-- The same without `More`. -/
-theorem runsEF_gen : RunsEF V := by
-  intro s c hl M hM hf
-  obtain ⟨E, hE, num, hnum, h⟩ := runsEF_more s c hl M hM hf
-  refine ⟨E, hE, num, hnum, fun H hB hH inp hinp => ?_⟩
-  obtain ⟨ρ, h1, σ', h2, h3, -⟩ := h H hB hH inp hinp
-  exact ⟨ρ, h1, σ', h2, h3⟩
 
 end EnfflashVerified.Gen.Ef.EfProof

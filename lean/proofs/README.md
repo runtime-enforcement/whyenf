@@ -1537,12 +1537,9 @@ with a fresh variable equal to the term).
   (`Tool/Upto.lean`), for the first entries of a log, where the numbers below 2^63 suffice. `Named/Old.lean` shows that
   for the compiler's values these definitions are those of `../trusted/Ef`; so `runsEF` (`EfFinal.lean`) follows. `Named/FromTexts.lean`, which proved the
   statement of 25 Dec 2026 from the present one, is gone; nothing used it.
-- **`.ef` files, with the values of the Rust library** (Hector). `Spec/EF.lean` has the definitions of `../trusted/Ef/EF.lean` and
-  `../trusted/Ef/RunsEF.lean` for any type of values (namespace `Gen.Ef`), and the files `Named/Ef*.lean` prove `RunsEF V`
-  (`Named/EfGen.lean`). `Named/EfFinal.lean` shows that for the compiler's values these are the definitions of `../trusted`, which
-  gives `runsEF`. For the values of the Rust library, `New/EfFeed.lean` gives what holds of `Tool.start`, `restart` and `Tool.feed`,
-  which the driver calls: `ef_output` (the output is that of Algorithm 1) and `ef_keepsRunning` (the tool does not stop without a
-  reason). `Named/EfCalls.lean`: the loader gives numbers only to functions and comparisons that it puts into its tables.
+- **`.ef` files** (Hector). `runsEF` and `keepsRunningEF` (`Proof/New/RunsEF.lean`) prove `RunsEF` and `KeepsRunningEF` of
+  `../trusted/Ef/RunsEF.lean`. On the way: the files `Named/Ef*.lean` go from the program to the engine's numbers, and
+  `New/EfFeed.lean` gives what holds of `Tool.start`, `restart` and `Tool.feed`, which the driver calls. `Named/EfCalls.lean`: the loader gives numbers only to functions and comparisons that it puts into its tables.
 - **The new text for policies replaces the old one.** The statements to read are `Enforces` and `KeepsRunning`
   (`../trusted/Spec/Tool.lean`), about `Tool.feed` of `enfflash/core/src/tool.rs`; proved in `Proof/New/Final.lean` from
   `Gen.enforces_upto`. Gone are the old `Enforces`, `enforces_texts` and `EnforcesTraces` for the compiler's values,

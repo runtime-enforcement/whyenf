@@ -5,7 +5,10 @@
 import Proof.Compiler.Guard
 
 namespace EnfflashVerified
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
@@ -18,7 +21,7 @@ theorem normalize_fold (hN : DomOk N) (ctx : Enf.Ctx) (m : Enf.LetMap) {t : Enf.
           | none => .impossible (.rule "not guarded")
           | some t => .possible [t]
         | other => other) (Enf.Verdict.possible [t]) = .possible [t'] →
-      TOk (S := S) N t' ∧ ∀ (σ : Str S.voc.toSignature) w i, TS (S := S) N t' σ w i ↔ TS N t σ w i
+      TOk (S := S) N t' ∧ ∀ (σ : Draft.Str S.voc) w i, TS (S := S) N t' σ w i ↔ TS N t σ w i
   | [], t', hf => by
     simp only [List.foldr_nil, Enf.Verdict.possible.injEq, List.cons.injEq, and_true] at hf
     subst hf; exact ⟨h, fun _ _ _ => Iff.rfl⟩
@@ -50,7 +53,7 @@ theorem normalize_fold (hN : DomOk N) (ctx : Enf.Ctx) (m : Enf.LetMap) {t : Enf.
 /-- **`normalizeTrigger` keeps the meaning of the trigger** (with `p = true`). -/
 theorem normalize_iff (hN : DomOk N) {ctx : Enf.Ctx} {m : Enf.LetMap} {vars : Option (List Efc.TVar)}
     {t t' : Enf.Trigger} (h : TOk (S := S) N t) (hn : Enf.normalizeTrigger ctx m vars t true = .possible [t']) :
-    TOk (S := S) N t' ∧ ∀ (σ : Str S.voc.toSignature) w i, TS (S := S) N t' σ w i ↔ TS N t σ w i :=
+    TOk (S := S) N t' ∧ ∀ (σ : Draft.Str S.voc) w i, TS (S := S) N t' σ w i ↔ TS N t σ w i :=
   normalize_fold hN ctx m h _ hn
 
 end EnfflashVerified

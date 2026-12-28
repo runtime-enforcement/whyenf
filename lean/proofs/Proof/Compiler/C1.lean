@@ -9,32 +9,35 @@
 import Proof.Compiler.Order
 
 namespace EnfflashVerified
-open Paper Efc LoadProof Aeneas.Std
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc LoadProof Aeneas.Std
 
 variable {V : Type} [Vals V]
 
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 /-- **An `.ef` clause implies the clause the engine runs for it.** -/
-theorem eholds_loaded {σP σC : Str S.voc.toSignature} {c : EF.EClause}
+theorem eholds_loaded {σP σC : Draft.Str S.voc} {c : EF.EClause}
     {params : List String} {reads rs : List Nat} {s t' sf : Load.St} {cc : Core.Clause}
     (hrun : Runs (Load.clause c params reads) s (cc, rs) t') (hok : Ok s) (hle : Le t' sf)
     (hoksf : Ok sf) (hA : Agree M sf) (hR : Reord M s.orders σP σC)
     {ec : enfflash_core.eval.Clause V} (hl : liftClause cc = some ec)
-    {v : Val S.voc} {i : ℕ} (hs : EHolds M σP v i c) :
+    {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} (hs : EHolds M σP v i c) :
     ∃ v', (∀ y : U32, y.val < sf.fresh → v' y = v y) ∧ (Mean.clauseF (clauseBack S ec)).sat σC v' i := by
   have h2 := guardFilterVariables_weaker M params hs
   obtain ⟨hks, hg, hf⟩ := clause_is hrun hok hle
   have h3 := eholds_reord hR hg hf h2
   exact clause_sem hA hoksf hks hg hf hl h3
 
-theorem trigger_loaded (hC : Compat M N) {σP σC : Str S.voc.toSignature} (hσ : CmpOk M N σP)
+theorem trigger_loaded (hC : Compat M N) {σP σC : Draft.Str S.voc} (hσ : CmpOk M N σP)
     {t : Efc.Enf.Trigger} {c : EF.EClause} (ht : EF.triggerToClause t = .ok c)
     {params : List String} {reads rs : List Nat} {s t' sf : Load.St} {cc : Core.Clause}
     (hrun : Runs (Load.clause c params reads) s (cc, rs) t') (hok : Ok s) (hle : Le t' sf)
     (hoksf : Ok sf) (hA : Agree M sf) (hR : Reord M s.orders σP σC)
     {ec : enfflash_core.eval.Clause V} (hl : liftClause cc = some ec)
-    {v : Val S.voc} {i : ℕ} (hs : THolds N σP v i t) :
+    {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} (hs : THolds N σP v i t) :
     ∃ v', (∀ y : U32, y.val < sf.fresh → v' y = v y) ∧ (Mean.clauseF (clauseBack S ec)).sat σC v' i := by
   exact eholds_loaded hrun hok hle hoksf hA hR hl (triggerToClause_weaker hC hσ ht v i hs)
 

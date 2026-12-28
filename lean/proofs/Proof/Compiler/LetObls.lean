@@ -204,23 +204,24 @@ theorem letsB_mem {V : Type} {S : EnfflashCore.Sem V} {N : Names TVar V} :
 
 
 section raised
-open Paper Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 open EnfflashCore.Ext
 
 variable {V : Type} [Vals V] {R : Type} (S : Sem V) {M : EFNames V} {N : Names Efc.TVar V} {l : Efc.Core.Loaded}
   {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
-  {Cau Sup : Set S.voc.ℰ} {ρ : Paper.Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
-  {hall : ∀ k, ∃ st σ, (enforcer (readback S l prog kinds ws tpv) Cau Sup).run ρ k = some (some st, σ)}
+  {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
+  {hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ)}
 
 /-- **The obligation of a let that an effect raises**, from its one-part recipe, whose body is
     the let's or under `once [0, b]` of it (`recipeBodiesOk`). -/
 theorem let_obl_raised (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
-    (hr : Efc.Check.ruleOk l = true) (hAg : AggArity S l) (hF : FunTyped S l) (hp : liftProgram l.prog = some prog)
+    (hr : Efc.Check.ruleOk l = true) (hAg : AggArity S l) (hp : liftProgram l.prog = some prog)
     (hk : liftRels table l.rels = some kinds)
-    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
-      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
-    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
-    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} {Fs : List (Future.FLet S.voc)}
+    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Draft.Str S.voc} (hσ : CmpOk M N σA)
+    {Γ : Set (Obl S.voc)} {P : Draft.Str S.voc → Prop} {Fs : List (Future.FLet S.voc)}
     (hP : P (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ))
     (hRel : RelP (Future.futPol Γ Fs) (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) (withObl σA Γ))
     (hobF : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1)
@@ -242,10 +243,10 @@ theorem let_obl_raised (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
         ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
           (cr.when = .now → rd.validate = none))
     (hS : ∀ r ∈ pg.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger))
-    {tpw : ℕ → V} (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpw i])
+    {tpw : ℕ → V} (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.1 = M.rel "_tp" ∧ ev.2 = [tpw i])
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
-      ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
+      ∀ i (ev : Draft.REv S.voc), ev.1 = M.rel n →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hlhf : Future.HeldAll S M N hρ hall σA Γ Fs s0 sf known pg tnf (EF.mainHeld tnf))
     (hτ : σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)
@@ -263,7 +264,7 @@ theorem let_obl_raised (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     (hn : ob.2.1 = N.ev (if Enftype.isCausable p.t then s!"Cau_{r.name}" else s!"Sup_{r.name}"))
     (hsg : ob.2.2 = if Enftype.isCausable p.t then .plus else .minus)
     (hL : ∀ ld, AMap.find m0 r.name = some ld → ∃ body : UFormula S.voc, formula N ld.body = some body ∧
-      (ld.args.map fun a => N.var a.1).Nodup ∧ S.voc.ι ob.2.1 = (ld.args.map fun a => N.var a.1).length ∧
+      (ld.args.map fun a => N.var a.1).Nodup ∧ (∀ i ds, (ob.2.1, ds) ∈ σA.D i → ds.length = (ld.args.map fun a => N.var a.1).length) ∧
       body.fv ⊆ {x | x ∈ ld.args.map fun a => N.var a.1} ∧ Clean body {x | x ∈ ld.args.map fun a => N.var a.1} ∧
       LetMeansFor (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob.2.2 ob.1 (ld.args.map fun a => N.var a.1) body) :
     LetObl (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) σA (dlI _ Cau Sup hρ hall) Γ₀ P ob := by
@@ -276,7 +277,7 @@ theorem let_obl_raised (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
   · have hφ : formula N p.body = some body := (formula_beq hN _ _ hb hpl).trans hbody
     have hmo : modeOf p.t = Mode.ofSign ob.2.2 := by
       rw [hsg]; unfold modeOf; split <;> rfl
-    exact let_obl_recipe S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hRel hobF (hsigT := hsigT) (hoccL := hoccL) hlr hobk hsfr hha hsup hΓ hΓl har
+    exact let_obl_recipe S table hok hr hAg hp hk hN hC hid hσ hP hRel hobF (hsigT := hsigT) (hoccL := hoccL) hlr hobk hsfr hha hsup hΓ hΓl har
       hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hpp hx hreb hcs hctx hm H hpl hφ
       hinjV hob hn (fun 𝒞 h => hmo ▸ h) hnd hlen hfv hcl hmean
   · have hfb : formula (S := S) N ld.body = form (S := S) N ld.body.form := by
@@ -294,28 +295,26 @@ theorem let_obl_raised (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
         obtain ⟨a', ha, b'', hb', hI⟩ := hI
         simp at ha; subst ha
         split at hI
-        · cases hI; exact ⟨le_rfl, bot_le⟩
+        · cases hI; exact ⟨le_rfl, fun _ _ => Nat.zero_le _⟩
         · cases hI
       | U a =>
         simp only [Enf.Interval.left] at hi; subst hi
         simp only [interval, seconds, Option.bind_eq_bind, Option.bind_eq_some_iff] at hI
         obtain ⟨a', ha, hI⟩ := hI
         simp at ha; subst ha
-        cases hI; exact ⟨le_rfl, bot_le⟩
+        cases hI; exact ⟨le_rfl, fun _ _ => Nat.zero_le _⟩
     have hsp : ob.2.2 = .plus := by rw [hsg, hcz]; rfl
-    exact let_obl_recipe S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hRel hobF (hsigT := hsigT) (hoccL := hoccL) hlr hobk hsfr hha hsup hΓ hΓl har
+    exact let_obl_recipe S table hok hr hAg hp hk hN hC hid hσ hP hRel hobF (hsigT := hsigT) (hoccL := hoccL) hlr hobk hsfr hha hsup hΓ hΓl har
       hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hpp hx hreb hcs hctx hm H hpl hφ
       hinjV hob hn (fun 𝒞 h => by
         rw [hsp]; unfold modeOf at h; rw [hcz] at h; exact once_lift S hI0 h) hnd hlen hfv hcl hmean
 /-- **The lets' obligations**: those an effect raises from their recipes (`let_obl_raised`), the
     others never asked (`let_obl_never`), in the order of the lets (`letObls_list`). -/
 theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
-    (hr : Efc.Check.ruleOk l = true) (hAg : AggArity S l) (hF : FunTyped S l) (hp : liftProgram l.prog = some prog)
+    (hr : Efc.Check.ruleOk l = true) (hAg : AggArity S l) (hp : liftProgram l.prog = some prog)
     (hk : liftRels table l.rels = some kinds)
-    (hAr : Mean.Arity (readback S l prog kinds ws tpv) (τI _ Cau Sup hρ hall) (DI _ Cau Sup hρ hall)
-      (CI _ Cau Sup hρ hall) (NI _ Cau Sup hρ hall))
-    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Str S.voc.toSignature} (hσ : CmpOk M N σA)
-    {Γ : Set (Obl S.voc)} {P : Str S.voc.toSignature → Prop} {Fs : List (Future.FLet S.voc)}
+    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Draft.Str S.voc} (hσ : CmpOk M N σA)
+    {Γ : Set (Obl S.voc)} {P : Draft.Str S.voc → Prop} {Fs : List (Future.FLet S.voc)}
     (hP : P (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ))
     (hRel : RelP (Future.futPol Γ Fs) (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) (withObl σA Γ))
     (hobF : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1)
@@ -338,10 +337,10 @@ theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
         ∃ sec ∈ l.prog.sections, ∃ cr ∈ sec.rules, RuleOf s0 sf l.prog.excuses rd cr ∧
           (cr.when = .now → rd.validate = none))
     (hS : ∀ r ∈ pg.rules, ∀ i, SameAt M σA σP i (EF.clauseNames r.trigger))
-    {tpw : ℕ → V} (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.e = M.rel "_tp" ∧ ev.args = [tpw i])
+    {tpw : ℕ → V} (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.1 = M.rel "_tp" ∧ ev.2 = [tpw i])
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
-      ∀ i (ev : Paper.Event S.voc.toSignature), ev.e = M.rel n →
+      ∀ i (ev : Draft.REv S.voc), ev.1 = M.rel n →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hlhf : Future.HeldAll S M N hρ hall σA Γ Fs s0 sf known pg tnf (EF.mainHeld tnf))
     (hτ : σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)
@@ -360,7 +359,7 @@ theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
       r.name ∈ tnf.letNames → ∀ b : Bool, Raised tnf r.name b →
       let ob : Obl S.voc := if b then cauObl N0 r.name else supObl N0 r.name
       ∃ body : UFormula S.voc, formula N ld.body = some body ∧
-      (ld.args.map fun a => N.var a.1).Nodup ∧ S.voc.ι ob.2.1 = (ld.args.map fun a => N.var a.1).length ∧
+      (ld.args.map fun a => N.var a.1).Nodup ∧ (∀ i ds, (ob.2.1, ds) ∈ σA.D i → ds.length = (ld.args.map fun a => N.var a.1).length) ∧
       body.fv ⊆ {x | x ∈ ld.args.map fun a => N.var a.1} ∧ Clean body {x | x ∈ ld.args.map fun a => N.var a.1} ∧
       LetMeansFor (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) ob.2.2 ob.1 (ld.args.map fun a => N.var a.1) body)
     (hna : ∀ x ∈ tnf.letNames, ∀ b : Bool, ¬ Raised tnf x b →
@@ -400,7 +399,7 @@ theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
         rw [← hname] at hob; exact hob
       rcases hcase with ⟨p, hpp, hx, hcz⟩ | ⟨c1, m1, f1, d1, hmr1, hsr⟩
       · have hpm : p ∈ r.parts := by rw [hpp]; exact List.mem_cons_self
-        have key := let_obl_raised S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hRel hobF hsigT hoccL hlr hobk hsfr hha hsup hΓ hΓl har
+        have key := let_obl_raised S table hok hr hAg hp hk hN hC hid hσ hP hRel hobF hsigT hoccL hlr hobk hsfr hha hsup hΓ hΓl har
           hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hlcs hdrop hmr hrbd hrd hpp hx
           rfl rfl (Hof p hpm) (hinjR r dr p hrd hpm) (ob := if b then cauObl (S := S) N0 r.name else supObl N0 r.name)
           hob'
@@ -428,7 +427,7 @@ theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
         | true =>
           obtain ⟨hz, hxb, p, hpp, ht, hpl, hgb⟩ := hcau rfl
           have hpm : p ∈ r.parts := by rw [hpp]; exact List.mem_cons_self
-          exact let_obl_since_cau S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hRel hobF (hsigT := hsigT) (hoccL := hoccL) hlr hobk hsfr hha hsup hΓ hΓl har
+          exact let_obl_since_cau S table hok hr hAg hp hk hN hC hid hσ hP hRel hobF (hsigT := hsigT) (hoccL := hoccL) hlr hobk hsfr hha hsup hΓ hΓl har
             hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hpp hx hxp hxb hreb hcs rfl rfl ht
             (Hof p hpm) hpl ((formula_beq hN _ _ hgb hpl).trans hg') (hinjR r dr p hrd hpm) (zero_mem hI hz)
             hob' (by simp [cauObl, Front.liftN]) (by simp [cauObl, Front.liftN]; rfl) rfl hnd' hlen hfv hcl hmean
@@ -436,13 +435,13 @@ theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
           obtain ⟨hxb, hparts⟩ := hsup' rfl
           rcases hparts with ⟨p, k, hpp, hkk, hk0, ht, hpl, hfb'⟩ | ⟨p1, p2, hpp, hz, ht1, ht2, hpl1, hpl2, hf1, hg2⟩
           · have hpm : p ∈ r.parts := by rw [hpp]; exact List.mem_cons_self
-            exact let_obl_since_sup S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hRel hobF (hsigT := hsigT) (hoccL := hoccL) hlr hobk hsfr hha hsup hΓ hΓl har
+            exact let_obl_since_sup S table hok hr hAg hp hk hN hC hid hσ hP hRel hobF (hsigT := hsigT) (hoccL := hoccL) hlr hobk hsfr hha hsup hΓ hΓl har
               hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hpp hx hxp hxb hreb hcs rfl rfl ht
               (Hof p hpm) hpl ((formula_beq hN _ _ hfb' hpl).trans hf') (hinjR r dr p hrd hpm) (pos_not_mem hI hkk hk0)
               hob' (by simp [supObl, Front.liftN]) (by simp [supObl, Front.liftN]; rfl) rfl hnd' hlen hfv hcl hmean
           · have hpm1 : p1 ∈ r.parts := by rw [hpp]; exact List.mem_cons_self
             have hpm2 : p2 ∈ r.parts := by rw [hpp]; simp
-            exact let_obl_since_sup0 S table hok hr hAg hF hp hk hAr hN hC hid hσ hP hRel hobF (hsigT := hsigT) (hoccL := hoccL) hlr hobk hsfr hha hsup hΓ hΓl har
+            exact let_obl_since_sup0 S table hok hr hAg hp hk hN hC hid hσ hP hRel hobF (hsigT := hsigT) (hoccL := hoccL) hlr hobk hsfr hha hsup hΓ hΓl har
               hinj hinj' hok0 hoksf hA hR h0 hrule hS htpIn hsv hev hlhf hτ hdis hfun hpp hx hxp hxb hreb hcs ht1 ht2
               (Hof p1 hpm1) (Hof p2 hpm2) hpl1 hpl2 ((formula_beq hN _ _ hf1 hpl1).trans hf')
               ((formula_beq hN _ _ hg2 hpl2).trans hg') (hinjR r dr p1 hrd hpm1) (hinjR r dr p2 hrd hpm2)

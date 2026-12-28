@@ -2,24 +2,30 @@
   `Saturate` on one time-point: sections, fixpoint, provenance.
 -/
 import Paper.Proof.Point
+import Paper.Proof.REff
 
 namespace Paper
+open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val Program Clause Item Obligation
+  REv Tables WorkingSet Interp Update Saturate)
+open EnfflashVerified.EfNew (Seq Trace runA)
 
 open Classical
 
 variable {Voc : Vocabulary}
 
-theorem evalList_length {v : Val Voc} : ∀ {ts : List (Term Voc)} {a : List Voc.𝔻},
-    Term.evalList v ts = some a → a.length = ts.length
-  | [], a, h => by simp [Term.evalList] at h; subst h; rfl
-  | t :: ts, a, h => by
-    simp only [Term.evalList, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h
-    obtain ⟨d, -, ds, hds, rfl⟩ := h
-    simp [evalList_length hds]
+theorem evalList_length {v : Val Voc} {ts : List (Term Voc)} {a : List Voc.𝔻}
+    (h : Draft.evalList? v ts = some a) : a.length = ts.length := by
+  rw [← (evalList?_some h).2, List.length_map]
 
-theorem pairwise_of_forall₂ {R : EClause Voc → EClause Voc → Prop} {Q : EClause Voc → Item Voc → Prop}
-    {l : List (EClause Voc)} {rules : List (EClause Voc × Item Voc)}
+/-- No delay is 0. -/
+theorem Effect.OK.delay_ne {Ξ : RwSetting Voc} {ε : Effect Voc} (h : ε.OK Ξ) :
+    ∀ J e ts, ε = .ev J e ts → J.lo ≠ 0 := by
+  rintro J e ts rfl
+  obtain ⟨⟨n, hn, rfl⟩, -⟩ := h
+  simp only [Interval.icc]; omega
+
+theorem pairwise_of_forall₂ {R : EClause Voc → EClause Voc → Prop} {Q : EClause Voc → Item Voc.toNames → Prop}
+    {l : List (EClause Voc)} {rules : List (EClause Voc × Item Voc.toNames)}
     (h : List.Forall₂ (fun c p => p.1 = c ∧ Q c p.2) l rules) (hp : l.Pairwise R) :
     rules.Pairwise (fun p q => R p.1 q.1) := by
   induction h with
@@ -31,7 +37,7 @@ theorem pairwise_of_forall₂ {R : EClause Voc → EClause Voc → Prop} {Q : EC
     obtain ⟨c', hc', hq1⟩ := forall₂_mem_right hs q hq
     rw [h.1, hq1.1]; exact h1 c' hc'
 
-theorem RuleSpec.toClause {c : EClause Voc} {it : Item Voc} (h : RuleSpec c it) :
+theorem RuleSpec.toClause {c : EClause Voc} {it : Item Voc.toNames} (h : RuleSpec c it) :
     ∃ trig, toClause c.π c.ψ = some trig := by
   cases h <;> exact ⟨_, by assumption⟩
 
@@ -51,18 +57,18 @@ def NewGE (r : ℕ) (x z : Trip Voc) : Prop :=
   ∀ e : REv Voc, (e ∈ z.2.1 ∧ e ∉ x.2.1) ∨ (e ∈ z.2.2 ∧ e ∉ x.2.2) → r ≤ U.rk e.1
 
 /-- A rule of a section of rank `r`. -/
-structure SecRule (r : ℕ) (p : EClause Voc × Item Voc) : Prop where
+structure SecRule (r : ℕ) (p : EClause Voc × Item Voc.toNames) : Prop where
   mem : p.1 ∈ U.R
   spec : RuleSpec p.1 p.2
   rank : U.rk p.1.ε.name = r
 
 namespace PtIn
-variable {U} (I : U.PtIn) (σ : Trace Voc.toSignature)
+variable {U} (I : U.PtIn) (last : Bool) (len : ℕ)
 
 theorem Δ_good {c : EClause Voc} (hc : c ∈ U.R) (x : Trip Voc) :
-    U.Good (I.Δ (Trace.len σ) c x).2.1 ∧ U.Good (I.Δ (Trace.len σ) c x).2.2 ∧
-      (∀ e ∈ (I.Δ (Trace.len σ) c x).2.1, e.1 = c.ε.name) ∧
-      (∀ e ∈ (I.Δ (Trace.len σ) c x).2.2, e.1 = c.ε.name) := by
+    U.Good (I.Δ len c x).2.1 ∧ U.Good (I.Δ len c x).2.2 ∧
+      (∀ e ∈ (I.Δ len c x).2.1, e.1 = c.ε.name) ∧
+      (∀ e ∈ (I.Δ len c x).2.2, e.1 = c.ε.name) := by
   obtain ⟨⟨hlen, hnl⟩, -⟩ := U.R_props c hc
   have hA : ∀ a ∈ I.A c x, a.length = Voc.ι c.ε.name := by
     rintro a ⟨v, -, hv⟩; rw [evalList_length hv, hlen]
@@ -79,8 +85,8 @@ theorem Δ_good {c : EClause Voc} (hc : c ∈ U.R) (x : Trip Voc) :
     fun y hy => absurd hy (Set.notMem_empty _)⟩
 
 /-- **Reachable states of a section.** -/
-theorem reach_section {r : ℕ} {g : List (EClause Voc × Item Voc)} (hg : ∀ p ∈ g, U.SecRule r p)
-    {x y : Trip Voc} (h : ReachS U.P (TablesOf U.L.lets I.H) I.τ I.D σ (g.map Prod.snd) x y)
+theorem reach_section {r : ℕ} {g : List (EClause Voc × Item Voc.toNames)} (hg : ∀ p ∈ g, U.SecRule r p)
+    {x y : Trip Voc} (h : ReachS U.P (TablesOf U.L.lets I.H) I.τ I.D last len (g.map Prod.snd) x y)
     (hx : U.Good x.2.1) :
     U.Good y.2.1 ∧ x.le y ∧ U.NewGE r x y ∧
       (∀ e : REv Voc, (e ∈ y.2.1 ∧ e ∉ x.2.1) ∨ (e ∈ y.2.2 ∧ e ∉ x.2.2) → U.rk e.1 = r) ∧
@@ -89,12 +95,12 @@ theorem reach_section {r : ℕ} {g : List (EClause Voc × Item Voc)} (hg : ∀ p
          | .inl o => o ∈ y.1 ∧ o ∉ x.1
          | .inr (.inl e) => e ∈ y.2.1 ∧ e ∉ x.2.1
          | .inr (.inr e) => e ∈ y.2.2 ∧ e ∉ x.2.2) →
-        ∃ p ∈ g, ∃ x', ReachS U.P (TablesOf U.L.lets I.H) I.τ I.D σ (g.map Prod.snd) x x' ∧
+        ∃ p ∈ g, ∃ x', ReachS U.P (TablesOf U.L.lets I.H) I.τ I.D last len (g.map Prod.snd) x x' ∧
           x'.le y ∧ U.Good x'.2.1 ∧
           (match o with
-           | .inl o => o ∈ (I.Δ (Trace.len σ) p.1 x').1
-           | .inr (.inl e) => e ∈ (I.Δ (Trace.len σ) p.1 x').2.1
-           | .inr (.inr e) => e ∈ (I.Δ (Trace.len σ) p.1 x').2.2) := by
+           | .inl o => o ∈ (I.Δ len p.1 x').1
+           | .inr (.inl e) => e ∈ (I.Δ len p.1 x').2.1
+           | .inr (.inr e) => e ∈ (I.Δ len p.1 x').2.2) := by
   induction h with
   | refl =>
     refine ⟨hx, Trip.le_refl _, fun e he => ?_, fun e he => ?_, fun o ho => ?_⟩
@@ -105,14 +111,14 @@ theorem reach_section {r : ℕ} {g : List (EClause Voc × Item Voc)} (hg : ∀ p
     obtain ⟨i1, i2, i3, i4, i5⟩ := ih
     obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hit
     have hsr := hg p hp
-    rw [I.upd_rule hsr.spec σ i1]
-    obtain ⟨d1, d2, d3, d4⟩ := I.Δ_good σ hsr.mem y
-    have hgood : U.Good (y.union (I.Δ (Trace.len σ) p.1 y)).2.1 := by
+    rw [I.upd_rule hsr.spec (U.R_ok _ hsr.mem).delay_ne last len i1]
+    obtain ⟨d1, d2, d3, d4⟩ := I.Δ_good len hsr.mem y
+    have hgood : U.Good (y.union (I.Δ len p.1 y)).2.1 := by
       rintro e (he | he)
       · exact i1 e he
       · exact d1 e he
-    have hrank : ∀ e : REv Voc, (e ∈ (y.union (I.Δ (Trace.len σ) p.1 y)).2.1 ∧ e ∉ x.2.1) ∨
-        (e ∈ (y.union (I.Δ (Trace.len σ) p.1 y)).2.2 ∧ e ∉ x.2.2) → U.rk e.1 = r := by
+    have hrank : ∀ e : REv Voc, (e ∈ (y.union (I.Δ len p.1 y)).2.1 ∧ e ∉ x.2.1) ∨
+        (e ∈ (y.union (I.Δ len p.1 y)).2.2 ∧ e ∉ x.2.2) → U.rk e.1 = r := by
       rintro e (⟨he | he, hn⟩ | ⟨he | he, hn⟩)
       · exact i4 e (Or.inl ⟨he, hn⟩)
       · rw [d3 e he, hsr.rank]
@@ -145,9 +151,9 @@ def NewIn (x z : Trip Voc) : Obligation Voc ⊕ (REv Voc ⊕ REv Voc) → Prop
 
 /-- Membership in the additions of a clause. -/
 def InΔ (c : EClause Voc) (x : Trip Voc) : Obligation Voc ⊕ (REv Voc ⊕ REv Voc) → Prop
-  | .inl o => o ∈ (I.Δ (Trace.len σ) c x).1
-  | .inr (.inl e) => e ∈ (I.Δ (Trace.len σ) c x).2.1
-  | .inr (.inr e) => e ∈ (I.Δ (Trace.len σ) c x).2.2
+  | .inl o => o ∈ (I.Δ len c x).1
+  | .inr (.inl e) => e ∈ (I.Δ len c x).2.1
+  | .inr (.inr e) => e ∈ (I.Δ len c x).2.2
 
 theorem NewIn.split {x y z : Trip Voc} (hxy : x.le y) {o : Obligation Voc ⊕ (REv Voc ⊕ REv Voc)}
     (h : NewIn x z o) : NewIn x y o ∨ NewIn y z o := by
@@ -163,14 +169,14 @@ theorem NewIn.split {x y z : Trip Voc} (hxy : x.le y) {o : Obligation Voc ⊕ (R
     · exact Or.inr ⟨h.1, hy⟩
 
 /-- **Running the sections in order of rank.** -/
-theorem run_groups : ∀ (gs : List (ℕ × List (EClause Voc × Item Voc))),
+theorem run_groups : ∀ (gs : List (ℕ × List (EClause Voc × Item Voc.toNames))),
     (gs.map Prod.fst).Pairwise (· < ·) → (∀ g ∈ gs, ∀ p ∈ g.2, U.SecRule g.1 p) →
-    ∀ x z, RunSecs U.P (TablesOf U.L.lets I.H) I.τ I.D σ (gs.map toSec) x z → U.Good x.2.1 →
+    ∀ x z, RunSecs U.P (TablesOf U.L.lets I.H) I.τ I.D last len (gs.map toSec) x z → U.Good x.2.1 →
       U.Good z.2.1 ∧ x.le z ∧ (∀ r, (∀ g ∈ gs, r ≤ g.1) → U.NewGE r x z) ∧
       (∀ g ∈ gs, ∀ p ∈ g.2, ∃ y, y.le z ∧ U.Good y.2.1 ∧
-        upd U.P (TablesOf U.L.lets I.H) I.τ I.D σ p.2 y = y ∧ U.AgreeLE g.1 y z) ∧
+        upd U.P (TablesOf U.L.lets I.H) I.τ I.D last len p.2 y = y ∧ U.AgreeLE g.1 y z) ∧
       (∀ o, NewIn x z o → ∃ g ∈ gs, ∃ p ∈ g.2, ∃ x', x'.le z ∧ U.Good x'.2.1 ∧
-        U.AgreeLT g.1 x' z ∧ I.InΔ σ p.1 x' o)
+        U.AgreeLT g.1 x' z ∧ I.InΔ len p.1 x' o)
   | [], _, _, x, z, h, hx => by
     cases h
     refine ⟨hx, Trip.le_refl _, fun r _ e he => ?_, by simp, fun o ho => ?_⟩
@@ -182,7 +188,7 @@ theorem run_groups : ∀ (gs : List (ℕ × List (EClause Voc × Item Voc))),
     | @cons s ss _ y _ hreach hfix hrest =>
       have hrs : (toSec g).2 = g.2.map Prod.snd := rfl
       rw [hrs] at hreach hfix
-      obtain ⟨y1, y2, y3, y4, y5⟩ := I.reach_section σ (hg g (by simp)) hreach hx
+      obtain ⟨y1, y2, y3, y4, y5⟩ := I.reach_section last len (hg g (by simp)) hreach hx
       obtain ⟨z1, z2, z3, z4, z5⟩ := run_groups gs hsort' (fun g' hg' => hg g' (by simp [hg'])) y z
         hrest y1
       have hnew : ∀ r, (∀ g' ∈ g :: gs, r ≤ g'.1) → U.NewGE r x z := by
@@ -201,7 +207,7 @@ theorem run_groups : ∀ (gs : List (ℕ × List (EClause Voc × Item Voc))),
         · exact (hlt g'.1 (List.mem_map_of_mem hg')).le
       refine ⟨z1, Trip.le_trans y2 z2, hnew, fun g' hg' p hp => ?_, fun o ho => ?_⟩
       · rcases List.mem_cons.1 hg' with rfl | hg'
-        · refine ⟨y, z2, y1, pass_fix _ _ _ _ _ _ y hfix p.2 (List.mem_map_of_mem hp), fun e he => ?_⟩
+        · refine ⟨y, z2, y1, pass_fix _ _ _ _ _ _ _ y hfix p.2 (List.mem_map_of_mem hp), fun e he => ?_⟩
           constructor
           · constructor
             · intro h; exact z2.2.1 h
@@ -229,41 +235,65 @@ theorem run_groups : ∀ (gs : List (ℕ × List (EClause Voc × Item Voc))),
           exact ⟨g', by simp [hg'], p, hp, x', h2, h3, h4, h5⟩
 
 theorem strOf_agree {y z : Trip Voc} {r : ℕ} (h : U.AgreeLE r y z) :
-    (strOf I.H I.τ (REv.toDB (I.Xof y))).Agree (strOf I.H I.τ (REv.toDB (I.Xof z)))
-      {e | ¬ IsLet U.L.lets e ∧ U.rk e ≤ r} := by
+    (strOf I.H I.τ (I.Xof y)).Agree (strOf I.H I.τ (I.Xof z)) {e | ¬ IsLet U.L.lets e ∧ U.rk e ≤ r} := by
   refine ⟨rfl, fun j ev hev => ?_⟩
   simp only [strOf]
   split_ifs
   · exact Iff.rfl
-  · simp only [REv.toDB, Set.mem_setOf_eq, Xof, Set.mem_union, Set.mem_diff]
-    have := h (ev.e, ev.args) hev.2
+  · simp only [Xof, Set.mem_union, Set.mem_diff]
+    have := h ev hev.2
     rw [this.1, this.2]
   · exact Iff.rfl
+
+theorem trig_agree {y z : Trip Voc} {c : EClause Voc} (hc : c ∈ U.R) (hψ : c.ψ.Basic)
+    (hy : U.Good y.2.1) (hz : U.Good z.2.1) (h : U.AgreeLE (U.rk c.ε.name) y z) :
+    TrigSem (I.St y) I.H.length c.π c.ψ = TrigSem (I.St z) I.H.length c.π c.ψ := by
+  have hA := U.applyLets_agree (I.strOf_agree h) (U.good_noLet (I.good_X hy) I.H I.hH I.τ)
+    (U.good_noLet (I.good_X hz) I.H I.hH I.τ)
+  exact trigSem_congr hA _ hψ fun q hq e he => ⟨he.base_end, U.trig_rank hc hq he⟩
 
 theorem A_agree {y z : Trip Voc} {c : EClause Voc} (hc : c ∈ U.R) (hψ : c.ψ.Basic)
     (hy : U.Good y.2.1) (hz : U.Good z.2.1) (h : U.AgreeLE (U.rk c.ε.name) y z) :
     I.A c y = I.A c z := by
-  have hA := U.applyLets_agree (I.strOf_agree h) (U.good_noLet (I.good_X hy) I.H I.hH I.τ)
-    (U.good_noLet (I.good_X hz) I.H I.hH I.τ)
-  have heq : TrigSem (I.St y) I.H.length c.π c.ψ = TrigSem (I.St z) I.H.length c.π c.ψ := by
-    refine trigSem_congr hA _ hψ fun q hq e he => ⟨he.base_end, U.trig_rank hc hq he⟩
-  simp only [A, heq]
+  simp only [A, I.trig_agree hc hψ hy hz h]
+
+/-- What a clause adds only depends on the events of its rank and below. -/
+theorem Δ_agree {y z : Trip Voc} {c : EClause Voc} (hc : c ∈ U.R) (hψ : c.ψ.Basic)
+    (hy : U.Good y.2.1) (hz : U.Good z.2.1) (h : U.AgreeLE (U.rk c.ε.name) y z) :
+    I.Δ len c y = I.Δ len c z := by
+  simp only [Δ, I.A_agree hc hψ hy hz h, I.trig_agree hc hψ hy hz h]
+
+/-- A run of `Saturate` is a run of the sections, one per rank; then the tables are those of the longer history. -/
+theorem saturate_run (C₀ : Set (REv Voc)) (Ω₀ : Set (Obligation Voc)) (TN : Tables Voc) {T' : Tables Voc}
+    {C S : Set (REv Voc)} {Ω : Set (Obligation Voc)}
+    (h : Saturate U.P Draft.noTP last len ⟨TablesOf U.L.lets I.H, I.τ, I.D, C₀, ∅⟩ TN Ω₀ = some (T', C, S, Ω)) :
+    (∃ rules : List (EClause Voc × Item Voc.toNames), List.Forall₂ (fun c p => p.1 = c ∧ RuleSpec c p.2) U.sorted rules ∧
+      RunSecs U.P (TablesOf U.L.lets I.H) I.τ I.D last len ((groupByRk U.rk rules).map toSec) (Ω₀, C₀, ∅) (Ω, C, S)) ∧
+    (U.Good C → T' = TablesOf U.L.lets (I.H ++ [(I.τ, I.Xof (Ω, C, S))])) := by
+  have hD : I.D ∪ Draft.noTP len = I.D := Set.union_empty _
+  rw [saturate_eq] at h
+  simp only [hD, Option.map_eq_some_iff] at h
+  obtain ⟨⟨Ω₁, C₁, S₁⟩, hrun, hres⟩ := h
+  simp only [Prod.mk.injEq] at hres
+  obtain ⟨hT', rfl, rfl, rfl⟩ := hres
+  obtain ⟨rules, -, hrules, hsec⟩ := U.prog_spec
+  refine ⟨⟨rules, hrules, ?_⟩, fun hg => ?_⟩
+  · rw [← hsec]
+    refine runSections_spec U.P _ _ _ _ _ _ ?_ _ _ hrun
+    rw [hsec]; intro s hs; obtain ⟨g, -, rfl⟩ := List.mem_map.1 hs; rfl
+  · rw [← hT']
+    exact U.tables_final (I.toCtx (Ω₁, C₁, S₁) hg) TN
 
 /-- **One time-point of `Saturate`.** -/
 theorem saturate_sem (C₀ : Set (REv Voc)) (hC₀ : U.Good C₀) (Ω₀ : Set (Obligation Voc))
     (TN : Tables Voc) {T' : Tables Voc} {C S : Set (REv Voc)} {Ω : Set (Obligation Voc)}
-    (h : Saturate U.P ⟨TablesOf U.L.lets I.H, I.τ, I.D, C₀, ∅⟩ TN Ω₀ σ = some (T', C, S, Ω)) :
+    (h : Saturate U.P Draft.noTP last len ⟨TablesOf U.L.lets I.H, I.τ, I.D, C₀, ∅⟩ TN Ω₀ = some (T', C, S, Ω)) :
     U.Good C ∧ Trip.le (Ω₀, C₀, ∅) (Ω, C, S) ∧
-      T' = TablesOf U.L.lets (I.H ++ [(I.τ, REv.toDB (I.Xof (Ω, C, S)))]) ∧
-      (∀ c ∈ U.R, (I.Δ (Trace.len σ) c (Ω, C, S)).le (Ω, C, S)) ∧
+      T' = TablesOf U.L.lets (I.H ++ [(I.τ, I.Xof (Ω, C, S))]) ∧
+      (∀ c ∈ U.R, (I.Δ len c (Ω, C, S)).le (Ω, C, S)) ∧
       (∀ o, NewIn (Ω₀, C₀, ∅) (Ω, C, S) o → ∃ c ∈ U.R, ∃ x', x'.le (Ω, C, S) ∧ U.Good x'.2.1 ∧
-        U.AgreeLT (U.rk c.ε.name) x' (Ω, C, S) ∧ I.InΔ σ c x' o) := by
-  obtain ⟨rules, -, hrules, hsec⟩ := U.prog_spec
-  unfold Saturate at h
-  simp only [Option.map_eq_some_iff] at h
-  obtain ⟨⟨Ω', C', S'⟩, hrun, hres⟩ := h
-  simp only [Prod.mk.injEq] at hres
-  obtain ⟨hT', rfl, rfl, rfl⟩ := hres
+        U.AgreeLT (U.rk c.ε.name) x' (Ω, C, S) ∧ I.InΔ len c x' o) := by
+  obtain ⟨⟨rules, hrules, hrs⟩, hT'⟩ := I.saturate_run last len C₀ Ω₀ TN h
   set gs := groupByRk U.rk rules
   have hmem : ∀ p ∈ rules, U.SecRule (U.rk p.1.ε.name) p := by
     intro p hp
@@ -282,14 +312,9 @@ theorem saturate_sem (C₀ : Set (REv Voc)) (hC₀ : U.Good C₀) (Ω₀ : Set (
     have : U.sorted.Pairwise (fun c c' => U.rk c.ε.name ≤ U.rk c'.ε.name) := by
       simpa [sorted] using hs
     exact pairwise_of_forall₂ hrules this
-  have hss : ∀ s ∈ U.P.sections, s.1 = .fixpoint := by
-    rw [hsec]; intro s hs; obtain ⟨g, -, rfl⟩ := List.mem_map.1 hs; rfl
-  have hrs := runSections_spec U.P _ _ _ _ _ hss _ _ hrun
-  rw [hsec] at hrs
-  obtain ⟨g1, g2, -, g4, g5⟩ := I.run_groups σ gs (groupByRk_sorted U.rk rules hsorted) hgs _ _ hrs hC₀
+  obtain ⟨g1, g2, -, g4, g5⟩ := I.run_groups last len gs (groupByRk_sorted U.rk rules hsorted) hgs _ _ hrs hC₀
   refine ⟨g1, g2, ?_, fun c hc => ?_, fun o ho => ?_⟩
-  · rw [← hT']
-    exact U.tables_final (I.toCtx (Ω', C', S') g1) TN
+  · exact hT' g1
   · -- the fixpoint
     obtain ⟨p, hp, hpc⟩ := forall₂_mem_left hrules c ((U.hrs c).2 hc |> List.mem_mergeSort.2)
     obtain ⟨rfl, hspec⟩ := hpc
@@ -303,16 +328,14 @@ theorem saturate_sem (C₀ : Set (REv Voc)) (hC₀ : U.Good C₀) (Ω₀ : Set (
     rw [hrank] at hagree
     obtain ⟨trig, ht⟩ := hspec.toClause
     obtain ⟨f, hf⟩ := toClause_filter ht
-    have hA := I.A_agree hc (toFilter_basic hf) hyg g1 hagree
-    rw [I.upd_rule hspec σ hyg] at hyfix
-    have hle : (I.Δ (Trace.len σ) p.1 y).le y := by
-      have := Trip.le_union y (I.Δ (Trace.len σ) p.1 y)
+    have hΔ := I.Δ_agree len hc (toFilter_basic hf) hyg g1 hagree
+    rw [I.upd_rule hspec (U.R_ok _ hc).delay_ne last len hyg] at hyfix
+    have hle : (I.Δ len p.1 y).le y := by
+      have := Trip.le_union y (I.Δ len p.1 y)
       rw [hyfix] at this
-      have h2 : (I.Δ (Trace.len σ) p.1 y).le (y.union (I.Δ (Trace.len σ) p.1 y)) :=
+      have h2 : (I.Δ len p.1 y).le (y.union (I.Δ len p.1 y)) :=
         ⟨Set.subset_union_right, Set.subset_union_right, Set.subset_union_right⟩
       rwa [hyfix] at h2
-    have hΔ : I.Δ (Trace.len σ) p.1 y = I.Δ (Trace.len σ) p.1 (Ω', C', S') := by
-      simp only [Δ, hA]
     rw [← hΔ]; exact Trip.le_trans hle hyz
   · obtain ⟨g, hg, p, hp, x', h1, h2, h3, h4⟩ := g5 o ho
     have hpr : p ∈ rules := by

@@ -9,7 +9,8 @@ import Proof.Front.QuantFv
 import Proof.Logic.Rw
 
 namespace EnfflashVerified.Front
-open Paper Efc
+open Draft (Vocabulary Term Formula Str Interval)
+open Efc
 
 set_option linter.unusedSectionVars false
 
@@ -19,7 +20,7 @@ variable {Voc : Vocabulary}
 /-- The variables bound by `∃` in `φ`, outside aggregations and lets. -/
 def bvU : UFormula Voc → Set Voc.𝕍
   | .ex x φ => {x} ∪ bvU φ
-  | .neg φ | .next _ φ | .prev _ φ => bvU φ
+  | .neg φ | .next _ φ | .prev _ φ | .note _ φ => bvU φ
   | .and φ ψ | .since _ φ ψ | .«until» _ φ ψ => bvU φ ∪ bvU ψ
   | _ => ∅
 
@@ -29,22 +30,22 @@ def Sep (φ ψ : UFormula Voc) : Prop := ∀ y ∈ bvU φ, y ∉ ψ.fv ∧ y ∉
 /-- Every bound variable is bound once and occurs only where it is bound. -/
 def UniqU : UFormula Voc → Prop
   | .ex x φ => x ∉ bvU φ ∧ UniqU φ
-  | .neg φ | .next _ φ | .prev _ φ => UniqU φ
+  | .neg φ | .next _ φ | .prev _ φ | .note _ φ => UniqU φ
   | .and φ ψ | .since _ φ ψ | .«until» _ φ ψ => UniqU φ ∧ UniqU ψ ∧ Sep φ ψ ∧ Sep ψ φ
   | _ => True
 
 theorem uniq_fv : ∀ (φ : UFormula Voc), UniqU φ → ∀ y ∈ bvU φ, y ∉ φ.fv
   | .ex x φ, ⟨hx, hu⟩, y, hy, hf => by
     simp only [bvU, Set.mem_union, Set.mem_singleton_iff] at hy
-    simp only [UFormula.fv, Set.mem_diff, Set.mem_singleton_iff] at hf
+    simp only [Formula.fv, Set.mem_sdiff, Set.mem_singleton_iff] at hf
     rcases hy with rfl | hy
     · exact hf.2 rfl
     · exact uniq_fv φ hu y hy hf.1
-  | .neg φ, hu, y, hy, hf | .next _ φ, hu, y, hy, hf | .prev _ φ, hu, y, hy, hf =>
+  | .neg φ, hu, y, hy, hf | .next _ φ, hu, y, hy, hf | .prev _ φ, hu, y, hy, hf | .note _ φ, hu, y, hy, hf =>
     uniq_fv φ hu y hy hf
   | .and φ ψ, ⟨h1, h2, s1, s2⟩, y, hy, hf | .since _ φ ψ, ⟨h1, h2, s1, s2⟩, y, hy, hf
   | .«until» _ φ ψ, ⟨h1, h2, s1, s2⟩, y, hy, hf => by
-    simp only [UFormula.fv, Set.mem_union] at hf
+    simp only [Formula.fv, Set.mem_union] at hf
     rcases hy with hy | hy <;> rcases hf with hf | hf
     · exact uniq_fv φ h1 y hy hf
     · exact (s1 y hy).1 hf
@@ -80,6 +81,7 @@ theorem uniq_clean : ∀ (φ : UFormula Voc) {G : Set Voc.𝕍}, UniqU φ → (�
       · exact uniq_fv ψ h2 y hy hm
   | .top, _, _, _ | .pred _ _, _, _, _ | .letin _ _ _ _, _, _, _ | .agg _ _ _ _ _, _, _, _
   | .eq _ _, _, _, _ => trivial
+  | .note _ φ, _, hu, hG => uniq_clean φ hu hG
 
 end logic
 
@@ -240,8 +242,8 @@ theorem form_uniq : ∀ (f : Form ν Unit) {φ : UFormula S.voc}, (∀ x ∈ For
     obtain ⟨u2, b2⟩ := formula_uniq b (fun x hx => hX x (List.mem_append_right _ hx)) ub hz
     obtain ⟨s1, s2⟩ := sepF_sep hdi hid (fun x hx => hX x (List.mem_append_left _ hx)) (fun x hx => hX x (List.mem_append_right _ hx)) hs hx hz b1 b2
     refine ⟨⟨u1, u2, fun y hy => ?_, fun y hy => ?_⟩, fun y hy => ?_⟩
-    · simpa [UFormula.fv, bvU] using s1 y hy
-    · simpa [UFormula.fv, bvU] using s2 y hy
+    · simpa [Formula.fv, bvU] using s1 y hy
+    · simpa [Formula.fv, bvU] using s2 y hy
     · rw [bvForm]
       rcases hy with hy | hy
       · exact inV_mono (fun x hx => List.mem_append_left _ hx) (b1 y hy)
@@ -288,7 +290,7 @@ theorem form_uniq : ∀ (f : Form ν Unit) {φ : UFormula S.voc}, (∀ x ∈ For
     obtain ⟨u, b⟩ := formula_uniq a hX hu hx
     refine ⟨?_, fun y hy => b y ?_⟩
     · simp [UFormula.once, UFormula.historically, UFormula.alwaysI, UFormula.eventually, UniqU, Sep,
-        bvU, UFormula.fv, u]
+        bvU, Formula.fv, u]
     · simpa [UFormula.once, UFormula.historically, UFormula.alwaysI, UFormula.eventually, bvU] using hy
   | .type a _, φ, hX, hu, h | .label _ a, φ, hX, hu, h => by
     simp only [form] at h
@@ -348,8 +350,8 @@ theorem disj_uniq : ∀ (fs : List (F ν Unit)) {φ : UFormula S.voc}, (∀ x �
     obtain ⟨ur, br⟩ := disj_uniq (g :: fs) (fun x hx => hX x (List.mem_append_right _ hx)) hr hz
     obtain ⟨s1, s2⟩ := sep_list hdi hid (fun x hx => hX x (List.mem_append_left _ hx)) (fun x hx => hX x (List.mem_append_right _ hx)) hall hx b (disj_efv hid (g :: fs) hz) br
     refine ⟨⟨u, ur, fun y hy => ?_, fun y hy => ?_⟩, fun y hy => ?_⟩
-    · simpa [UFormula.fv, bvU] using s1 y hy
-    · simpa [UFormula.fv, bvU] using s2 y hy
+    · simpa [Formula.fv, bvU] using s1 y hy
+    · simpa [Formula.fv, bvU] using s2 y hy
     · rcases hy with hy | hy
       · exact inV_mono (fun x hx => by rw [bvFs]; exact List.mem_append_left _ hx) (b y hy)
       · exact inV_mono (fun x hx => by rw [bvFs]; exact List.mem_append_right _ hx) (br y hy)

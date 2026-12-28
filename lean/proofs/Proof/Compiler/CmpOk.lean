@@ -8,7 +8,10 @@ import Proof.Compiler.NamesM
 import Spec.Env
 
 namespace EnfflashVerified
-open Paper Efc
+open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+  WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
+open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V}
 
@@ -26,46 +29,33 @@ theorem tryRelop_some {t : Efc.Enf.TT} {c : Efc.Dom} {l : EF.TE} {op : EF.Cmp} {
     split at hop <;> (try cases hop) <;> rfl
   · cases h
 
-theorem eval_app2 (v : Val S.voc) (f : S.voc.𝔽) (a b : Term S.voc) :
-    Term.eval v (.app f [a, b]) =
-      (do let x ← Term.eval v a; let y ← Term.eval v b
-          Term.eval v (.app f [.const x, .const y])) := by
-  simp only [Term.eval, Term.evalList]
-  cases Term.eval v a <;> cases Term.eval v b <;> rfl
-
-theorem cmpOk_of (M : EFNames V) {N : Names Efc.TVar V} (hC : Compat M N) {σ : Str S.voc.toSignature}
+theorem cmpOk_of (M : EFNames V) {N : Names Efc.TVar V} (hC : Compat M N) {σ : Draft.Str S.voc}
     (T : EF.Cmp → V → V → Prop)
-    (hrel : ∀ op i ds, (∃ ev ∈ σ.D i, ev.e = M.cmp op ∧ ev.args = ds) ↔ ∃ x y, ds = [x, y] ∧ T op x y)
-    (hfn : ∀ op x y (v : Val S.voc), T op x y ↔
-      Term.eval v (.app (M.fn (opFn op)) [.const x, .const y]) = some (M.val (EF.domToEf (.int 1))))
+    (hrel : ∀ op i ds, (M.cmp op, ds) ∈ σ.D i ↔ ∃ x y, ds = [x, y] ∧ T op x y)
+    (hfn : ∀ op x y (v : S.voc.𝕍 → S.voc.𝔻), T op x y ↔
+      Term.eval S.voc v (.app (M.fn (opFn op)) [.const x, .const y]) = M.val (EF.domToEf (.int 1)))
     (heq : ∀ x y, T .eq x y ↔ x = y) : CmpOk M N σ where
   relop t c l op r h v i := by
     obtain ⟨a, b, rfl, rfl, rfl, rfl⟩ := tryRelop_some h
-    simp only [UFormula.sat, teT_term hC, term, terms, ← hC.fn, ← hC.val]
-    rw [eval_app2]
-    simp only [Term.evalList, hrel]
-    constructor
-    · rintro ⟨ds, hds, x, y, rfl, hT⟩
-      cases ha : Term.eval v (term N a) <;> cases hb : Term.eval v (term N b) <;>
-        simp only [ha, hb, Option.bind_eq_bind, Option.bind_none, Option.bind_some, reduceCtorEq,
-          Option.some.injEq, List.cons.injEq, and_true] at hds
+    simp only [Draft.Formula.sat, teT_term hC, term, terms, ← hC.fn, ← hC.val]
+    refine (hrel op i _).trans ⟨?_, fun he => ⟨_, _, rfl, (hfn op _ _ v).2 ?_⟩⟩
+    · rintro ⟨x, y, hds, hT⟩
+      simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true] at hds
       obtain ⟨rfl, rfl⟩ := hds
-      simpa only [Option.bind_eq_bind, Option.bind_some] using (hfn op _ _ v).1 hT
-    · intro he
-      cases ha : Term.eval v (term N a) <;> cases hb : Term.eval v (term N b) <;>
-        simp only [ha, hb, Option.bind_eq_bind, Option.bind_none, Option.bind_some, reduceCtorEq] at he
-      exact ⟨_, rfl, _, _, rfl, (hfn op _ _ v).2 he⟩
+      simpa [Term.eval] using (hfn op _ _ v).1 hT
+    · simpa [Term.eval] using he
   eq a c v i := by
-    simp only [UFormula.sat, Term.evalList, Term.eval, hrel, heq]
-    constructor
-    · rintro ⟨ds, hds, x, y, rfl, rfl⟩
-      cases ha : Term.eval v a <;> simp_all
-    · intro h; exact ⟨[c, c], by simp [h], c, c, rfl, rfl⟩
+    refine (hrel .eq i _).trans ⟨?_, fun h => ⟨_, _, rfl, (heq _ _).2 (by simpa [Draft.Formula.sat, Term.eval] using h)⟩⟩
+    rintro ⟨x, y, hds, hT⟩
+    simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true] at hds
+    obtain ⟨rfl, rfl⟩ := hds
+    have := (heq _ _).1 hT
+    simpa [Draft.Formula.sat, Term.eval] using this
   eqT a b v i := by
-    simp only [UFormula.sat, Term.evalList, hrel, heq]
-    constructor
-    · rintro ⟨ds, hds, x, y, rfl, rfl⟩
-      cases ha : Term.eval v a <;> cases hb : Term.eval v b <;> simp_all
-    · rintro ⟨d, ha, hb⟩; exact ⟨[d, d], by simp [ha, hb], d, d, rfl, rfl⟩
+    refine (hrel .eq i _).trans ⟨?_, fun h => ⟨_, _, rfl, (heq _ _).2 h⟩⟩
+    rintro ⟨x, y, hds, hT⟩
+    simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true] at hds
+    obtain ⟨rfl, rfl⟩ := hds
+    exact (heq _ _).1 hT
 
 end EnfflashVerified

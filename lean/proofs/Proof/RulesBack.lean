@@ -103,7 +103,7 @@ theorem optPN_back {r₀ : Option Efc.Core.Clause} {r' : Option (eval.Clause V)}
     exact clausePN_back S hr'' (hconj r'' rfl)
 
 /-- The polarities of a definition read back are within those of the check. -/
-theorem defPN_back {d₀ : Efc.Core.Def} {d' : engine.Def V} (win : U32 → ℕ × ℕ∞) (h : DefLift d₀ d')
+theorem defPN_back {d₀ : Efc.Core.Def} {d' : engine.Def V} (win : U32 → Option (ℕ × Option ℕ)) (h : DefLift d₀ d')
     (hconj : ∀ c ∈ Efc.Check.defClauses d₀, Efc.Check.conjOk c = true) :
     (itemPN (defBack S win d')).1 ⊆ up (Efc.Check.defPN d₀).1 ∧
       (itemPN (defBack S win d')).2 ⊆ up (Efc.Check.defPN d₀).2 := by
@@ -144,7 +144,7 @@ variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {pro
 
 include hok hA hp hk in
 /-- Each definition read back has an item of the check, with its name and wider polarities. -/
-theorem itemsPN_back : ∀ x ∈ (readback S l prog kinds ws tpv).prog.defs, ∃ e ∈ Efc.Check.itemsPN l,
+theorem itemsPN_back : ∀ x ∈ (defsOf (readback S l prog kinds ws tpv).prog), ∃ e ∈ Efc.Check.itemsPN l,
     x.1.val = e.1 ∧ (itemPN x.2).1 ⊆ up e.2.1 ∧ (itemPN x.2).2 ⊆ up e.2.2 := by
   have P := passes hok
   rintro ⟨q, it⟩ hx
@@ -155,7 +155,7 @@ theorem itemsPN_back : ∀ x ∈ (readback S l prog kinds ws tpv).prog.defs, ∃
     have hL := defLift hl
     have hn := hL.name
     have hq' : q = defName d' := by
-      cases d' <;> simp only [defBack, Paper.Item.defName?, Option.some.injEq] at hq <;>
+      cases d' <;> simp only [defBack, Draft.Item.defName?, Option.some.injEq] at hq <;>
         exact hq.symm
     subst hq'
     refine ⟨(Efc.Check.defName d₀, Efc.Check.defPN d₀), ?_, (u32_some hn).1, ?_⟩
@@ -165,7 +165,7 @@ theorem itemsPN_back : ∀ x ∈ (readback S l prog kinds ws tpv).prog.defs, ∃
   · simp only at he
     subst he
     obtain ⟨args, c₀, a', h1, hc, ha, hta⟩ := test_core hk ht
-    simp only [testBack, Paper.Item.defName?, Option.some.injEq] at hq
+    simp only [testBack, Draft.Item.defName?, Option.some.injEq] at hq
     subst hq
     refine ⟨(t.1.val, Efc.Check.clausePN c₀), ?_, rfl, ?_⟩
     · simp only [Efc.Check.itemsPN, List.mem_append, List.mem_filterMap, List.mem_range]
@@ -187,7 +187,7 @@ theorem closedPN_spec {its : List (ℕ × List ℕ × List ℕ)} {E : List ℕ �
 include hok hA hp hk in
 /-- Closed polarities of the check are closed for the definitions read back. -/
 theorem pclosed_back {E : List ℕ × List ℕ} (h : Efc.Check.closedPN (Efc.Check.itemsPN l) E = true) :
-    PClosed (readback S l prog kinds ws tpv).prog.defs (up E.1) (up E.2) := by
+    PClosed (defsOf (readback S l prog kinds ws tpv).prog) (up E.1) (up E.2) := by
   intro x hx
   obtain ⟨e, he, hn, h1, h2⟩ := itemsPN_back S table hok hA hp hk x hx
   have hc := closedPN_spec h e he
@@ -271,7 +271,7 @@ theorem not_touches_back {r₀ r₁ : Efc.Core.Rule} {r' : engine.Rule V} (hl : 
 open Classical in
 /-- The polarities of an item of the program read back: those of its rule in the compiler's
     program, for a rule read back; everything, otherwise. -/
-noncomputable def Erule (l : Efc.Core.Loaded) (it : Paper.Item S.voc) : Set U32 × Set U32 :=
+noncomputable def Erule (l : Efc.Core.Loaded) (it : Draft.Item S.voc.toNames) : Set U32 × Set U32 :=
   match it with
   | .rule (some lb) .. => match (Efc.Check.rules l.prog)[lb.id.length]? with
     | some r₀ => if ∃ r', liftRule r₀ = some r' ∧ it = ruleBack S lb.id.length r' then Epn l r₀
@@ -286,7 +286,7 @@ theorem erule_eq {r₀ : Efc.Core.Rule} {r' : engine.Rule V} {k : ℕ}
   rw [if_pos]
   exact ⟨r', hl, by simp [ruleBack, label_length]⟩
 
-theorem erule_cases (it : Paper.Item S.voc) : Erule S l it = (Set.univ, Set.univ) ∨
+theorem erule_cases (it : Draft.Item S.voc.toNames) : Erule S l it = (Set.univ, Set.univ) ∨
     ∃ k r₀ r', (Efc.Check.rules l.prog)[k]? = some r₀ ∧ liftRule r₀ = some r' ∧
       it = ruleBack S k r' ∧ Erule S l it = Epn l r₀ := by
   unfold Erule
@@ -313,7 +313,7 @@ theorem readsOk_of_ordered : ∀ {ss : List Efc.Core.Section}, Efc.Check.section
     · exact readsOk_of_ordered h.2 r hr
 
 include hok hA hp hk in
-theorem depPN_all (ho : Efc.Check.sectionsOrdered l l.prog.sections = true) (it : Paper.Item S.voc) :
+theorem depPN_all (ho : Efc.Check.sectionsOrdered l l.prog.sections = true) (it : Draft.Item S.voc.toNames) :
     Keep.DepPN (readback S l prog kinds ws tpv) (Erule S l it) it := by
   rcases erule_cases S it with h | ⟨k, r₀, r', hk', hl, rfl, h⟩
   · rw [h]
@@ -325,15 +325,15 @@ theorem depPN_all (ho : Efc.Check.sectionsOrdered l l.prog.sections = true) (it 
     exact depPN_back S table hok hA hp hk hl hr (readsOk_of_ordered ho r₀ hr) k
 
 /-- A rule of the compiler's program and the rule read back from it. -/
-def RuleCorr (l : Efc.Core.Loaded) (r₀ : Efc.Core.Rule) (it : Paper.Item S.voc) : Prop :=
+def RuleCorr (l : Efc.Core.Loaded) (r₀ : Efc.Core.Rule) (it : Draft.Item S.voc.toNames) : Prop :=
   ∃ k r', liftRule r₀ = some r' ∧ it = ruleBack S k r' ∧ Erule S l it = Epn l r₀ ∧
     (Efc.Check.rules l.prog)[k]? = some r₀
 
-def SecCorr (l : Efc.Core.Loaded) (s₀ : Efc.Core.Section) (s' : Paper.SecKind × List (Paper.Item S.voc)) :
+def SecCorr (l : Efc.Core.Loaded) (s₀ : Efc.Core.Section) (s' : Draft.SecKind × List (Draft.Item S.voc.toNames)) :
     Prop :=
   s'.1 = (if s₀.fixpoint then .fixpoint else .once) ∧ List.Forall₂ (RuleCorr S l) s₀.rules s'.2
 
-theorem not_touches_corr {r₀ r₁ : Efc.Core.Rule} {it it' : Paper.Item S.voc} (hc : RuleCorr S l r₀ it)
+theorem not_touches_corr {r₀ r₁ : Efc.Core.Rule} {it it' : Draft.Item S.voc.toNames} (hc : RuleCorr S l r₀ it)
     (hc' : RuleCorr S l r₁ it') (h : Efc.Check.ruleAllowed l r₀ r₁ = true) (last : Bool) :
     ¬ Keep.TouchesPN last (Erule S l it) it' := by
   obtain ⟨_, _, _, _, he, -⟩ := hc
@@ -341,7 +341,7 @@ theorem not_touches_corr {r₀ r₁ : Efc.Core.Rule} {it it' : Paper.Item S.voc}
   rw [he]
   exact not_touches_back S hl h last k
 
-theorem once_back {last : Bool} {rs₀ : List Efc.Core.Rule} {its : List (Paper.Item S.voc)}
+theorem once_back {last : Bool} {rs₀ : List Efc.Core.Rule} {its : List (Draft.Item S.voc.toNames)}
     (hcs : List.Forall₂ (RuleCorr S l) rs₀ its) : Efc.Check.onceRules l rs₀ = true →
       Keep.OnceOkPN last (Erule S l) its := by
   induction hcs with
@@ -354,7 +354,7 @@ theorem once_back {last : Bool} {rs₀ : List Efc.Core.Rule} {its : List (Paper.
     exact not_touches_corr S hc hc' (h.1 r₁ hr₁) last
 
 theorem order_back {last : Bool} {ss₀ : List Efc.Core.Section}
-    {ss : List (Paper.SecKind × List (Paper.Item S.voc))}
+    {ss : List (Draft.SecKind × List (Draft.Item S.voc.toNames))}
     (hcs : List.Forall₂ (SecCorr S l) ss₀ ss) : Efc.Check.sectionsOrdered l ss₀ = true →
       Keep.OrderOkPN last (Erule S l) ss := by
   induction hcs with
@@ -391,7 +391,7 @@ theorem rules_corr : ∀ {rs₀ : List Efc.Core.Rule} {rs : List (engine.Rule V)
 theorem secs_corr : ∀ {ss₀ : List Efc.Core.Section} {ss : List (engine.Section V)} (k : ℕ),
     List.Forall₂ (fun s₀ s => liftSection s₀ = some s) ss₀ ss →
     (∀ j r₀, (ss₀.flatMap (·.rules))[j]? = some r₀ → (Efc.Check.rules l.prog)[k + j]? = some r₀) →
-    List.Forall₂ (SecCorr S l) ss₀ (Paper.sectionsAux (secItems S k ss) none)
+    List.Forall₂ (SecCorr S l) ss₀ (Draft.sections (secItems S k ss) none)
   | [], [], _, .nil, _ => by cases (rfl : ([] : List (engine.Section V)) = []); exact .nil
   | s₀ :: ss₀, s :: ss, k, .cons h hs, hidx => by
     rw [sectionsAux_secItems]
@@ -409,11 +409,11 @@ theorem secs_corr : ∀ {ss₀ : List Efc.Core.Section} {ss : List (engine.Secti
 
 include hp in
 theorem sections_corr :
-    List.Forall₂ (SecCorr S l) l.prog.sections (readback S l prog kinds ws tpv).prog.sections := by
+    List.Forall₂ (SecCorr S l) l.prog.sections (Draft.sections (readback S l prog kinds ws tpv).prog.items none) := by
   obtain ⟨_, hsecs, _⟩ := liftProgram_some hp
-  have hsec : (readback S l prog kinds ws tpv).prog.sections =
-      Paper.sectionsAux (secItems S 0 prog.sections.val) none := by
-    show Paper.sectionsAux (_ ++ _) none = _
+  have hsec : (Draft.sections (readback S l prog kinds ws tpv).prog.items none) =
+      Draft.sections (secItems S 0 prog.sections.val) none := by
+    show Draft.sections (_ ++ _) none = _
     refine sectionsAux_nonsec _ _ fun it hit => ?_
     obtain ⟨p, _, hi⟩ := List.mem_filterMap.1 hit
     rcases itemOf_cases S hi with ⟨d, _, _, rfl⟩ | ⟨t, _, _, rfl⟩
@@ -447,7 +447,7 @@ theorem rulePasses (h : Efc.Check.ruleOk l = true) : RulePasses l := by
   · rename_i w sp hrel; exact ⟨w, sp, hrel⟩
   · cases this
 
-theorem secItems_writes : ∀ (k : ℕ) (ss : List (engine.Section V)) (it : Paper.Item S.voc),
+theorem secItems_writes : ∀ (k : ℕ) (ss : List (engine.Section V)) (it : Draft.Item S.voc.toNames),
     it ∈ secItems S k ss → Keep.writes it ≠ none →
       ∃ s ∈ ss, ∃ r ∈ s.rules.val, ∃ i, it = ruleBack S i r
   | _, [], _, h, _ => by cases h
@@ -462,7 +462,7 @@ theorem secItems_writes : ∀ (k : ℕ) (ss : List (engine.Section V)) (it : Pap
 
 include hp in
 /-- An item of the program read back that writes is a rule read back. -/
-theorem writes_back {it : Paper.Item S.voc} (hit : it ∈ (readback S l prog kinds ws tpv).prog.items)
+theorem writes_back {it : Draft.Item S.voc.toNames} (hit : it ∈ (readback S l prog kinds ws tpv).prog.items)
     (hw : Keep.writes it ≠ none) :
     ∃ r₀ ∈ Efc.Check.rules l.prog, ∃ r', liftRule r₀ = some r' ∧ ∃ i, it = ruleBack S i r' := by
   obtain ⟨_, hsecs, _⟩ := liftProgram_some hp
@@ -482,7 +482,7 @@ theorem writes_back {it : Paper.Item S.voc} (hit : it ∈ (readback S l prog kin
     obtain ⟨r₀, hr₀, hl⟩ := forall₂_mem_right (liftList_some hrs) hr
     exact ⟨r₀, List.mem_flatMap.2 ⟨s₀, hs₀, hr₀⟩, r, hl, i, rfl⟩
 
-theorem effect_cval {r₀ : Efc.Core.Rule} {r' : engine.Rule V} (hl : liftRule r₀ = some r') {k : ℕ} {e : Paper.REv S.voc}
+theorem effect_cval {r₀ : Efc.Core.Rule} {r' : engine.Rule V} (hl : liftRule r₀ = some r') {k : ℕ} {e : Draft.REv S.voc}
     (h : Keep.Effect (ruleBack S k r') e) : u32 r₀.event = some e.1 ∧ ∃ v, r₀.args.mapM (Excl.cval S v) = some e.2 := by
   simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hl
   obtain ⟨p, hp, ts, hts, _, _, _, _, rfl⟩ := hl
@@ -573,18 +573,19 @@ theorem apart_back {r₀ r₁ : Efc.Core.Rule} {r r' : engine.Rule V} {k k' : �
     simp only [up, Set.mem_setOf_eq, (u32_some hp').1]; exact ⟨h5.1.1.2, h5.1.2⟩
   have e1 := interp_mono T τ _ hcl _ _ m p
   have e2 := interp_mono T τ _ hcl _ _ m' p
-  have hR : XInterp (readback S l prog kinds ws tpv).prog (Keep.ws T τ D x) p =
-      XInterp (readback S l prog kinds ws tpv).prog (Keep.ws T τ D x') p :=
-    Set.Subset.antisymm ((e1.2 hin.2).trans (e2.1 hin.1)) ((e2.2 hin.2).trans (e1.1 hin.1))
+  have hR : Draft.Interp (readback S l prog kinds ws tpv).prog (Keep.ws T τ D x) p =
+      Draft.Interp (readback S l prog kinds ws tpv).prog (Keep.ws T τ D x') p := by
+    unfold Keep.ws; rw [Ord.interp_fold, Ord.interp_fold]
+    exact Set.Subset.antisymm ((e1.2 hin.2).trans (e2.1 hin.1)) ((e2.2 hin.2).trans (e1.1 hin.1))
   rw [hargs, hR, h7] at h6
   exact h2 (Bool.eq_iff_iff.2 h6).symm
 
 include hok hA hp hk in
 theorem noConflict_back (hr : RulePasses l) : Keep.NoConflict (readback S l prog kinds ws tpv) := by
   intro it hit it' hit' hs hs'
-  have wr : ∀ {α} (it : Paper.Item S.voc), Keep.sign it = α → (∃ ℓ β p ts d n c, it = .rule ℓ β p ts d n c) ∨ Keep.writes it = none := by
-    intro α it _; cases it <;> first | exact .inr rfl | exact .inl ⟨_, _, _, _, _, _, _, rfl⟩
-  have none_apart : ∀ {it it' : Paper.Item S.voc}, Keep.writes it = none ∨ Keep.writes it' = none →
+  have wr : ∀ {α} (it : Draft.Item S.voc.toNames), Keep.sign it = α → (∃ ℓ β p ts d n c f, it = .rule ℓ β p ts d n c f) ∨ Keep.writes it = none := by
+    intro α it _; cases it <;> first | exact .inr rfl | exact .inl ⟨_, _, _, _, _, _, _, _, rfl⟩
+  have none_apart : ∀ {it it' : Draft.Item S.voc.toNames}, Keep.writes it = none ∨ Keep.writes it' = none →
       Keep.Apart (readback S l prog kinds ws tpv) it it' := by
     intro it it' h
     refine .inl fun e he he' => ?_
@@ -608,16 +609,16 @@ theorem noConflict_back (hr : RulePasses l) : Keep.NoConflict (readback S l prog
 
 include hp in
 /-- The rules read back defer by `next N` only with `N ≥ 1`. -/
-theorem nextPos_back (hr : RulePasses l) {it : Paper.Item S.voc}
+theorem nextPos_back (hr : RulePasses l) {it : Draft.Item S.voc.toNames}
     (hit : it ∈ (readback S l prog kinds ws tpv).prog.items) :
-    ∀ ℓ α p ts dl N c, it = .rule ℓ α p ts dl (some N) c → 1 ≤ N := by
-  intro ℓ α p ts dl N c he
+    ∀ ℓ α p ts dl N c f, it = .rule ℓ α p ts dl (some N) c f → 1 ≤ N := by
+  intro ℓ α p ts dl N c f he
   obtain ⟨r₀, hr₀, r', hl, i, he'⟩ := writes_back S hp hit (by rw [he]; simp [Keep.writes])
   rw [he'] at he
   simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
     Option.some.injEq] at hl
   obtain ⟨_, _, _, _, w, hw, _, _, rfl⟩ := hl
-  simp only [ruleBack, Paper.Item.rule.injEq] at he
+  simp only [ruleBack, Draft.Item.rule.injEq] at he
   obtain ⟨_, _, _, _, _, hN, _⟩ := he
   cases hw0 : r₀.when with
   | now => rw [hw0] at hw; simp [liftWhen] at hw; subst hw; simp [whenBack] at hN
@@ -642,13 +643,13 @@ include hok hA hp hk in
     has done its effects, no suppressed event is caused, and the duties of the new state
     come from rules of the right sign. -/
 theorem readback_keeps (hr : Efc.Check.ruleOk l = true) (last : Bool) (len : ℕ)
-    (T : Paper.Tables S.voc) (Ω : Ext.Duties S.voc) (τ : ℕ) (D : Set (Paper.REv S.voc))
+    (T : Draft.Tables S.voc) (Ω : Ext.Duties S.voc) (τ : ℕ) (D : Set (Draft.REv S.voc))
     (O : Set (Ext.Duty S.voc)) (hO : O ⊆ {o | ∃ k, (o, k) ∈ Ω})
     (hΩ : ∀ o ∈ Ω, Keep.Due (readback S l prog kinds ws tpv) o.1.sign o.1.event)
-    {s' : Ext.XState S.voc} {C N : Set (Paper.REv S.voc)}
+    {s' : Ext.XState S.voc} {C N : Set (Draft.REv S.voc)}
     (h : Ext.Saturate (readback S l prog kinds ws tpv) last len T Ω τ D O = some (s', C, N)) :
     (∀ r ∈ (readback S l prog kinds ws tpv).prog.items,
-      (∃ sec ∈ (readback S l prog kinds ws tpv).prog.sections, r ∈ sec.2) →
+      (∃ sec ∈ (Draft.sections (readback S l prog kinds ws tpv).prog.items none), r ∈ sec.2) →
         Keep.Holds (readback S l prog kinds ws tpv) last T τ D (s'.Ω, C, N) r) ∧
       (∀ e ∈ N, e ∉ C) ∧ Keep.StateOk (readback S l prog kinds ws tpv) s' := by
   have R := rulePasses hr
