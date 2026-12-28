@@ -8,6 +8,12 @@ name = "mathlib"
 git = "https://github.com/leanprover-community/mathlib4"
 rev = "v4.31.0"
 
+# The compiler's package, for the trusted definitions of the logic and of EF's syntax (../trusted/Spec/Mfotl.lean,
+# ../trusted/Ef/Syntax.lean), which the paper's definitions import. It has no packages of its own.
+[[require]]
+name = "efc"
+path = "../compiler"
+
 [[lean_lib]]
 name = "Paper"
 
