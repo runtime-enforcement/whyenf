@@ -1,6 +1,11 @@
 import Efc.Export
+import Efc.Sizes
 import trusted.Program.Compiler.Desugar
-import Efc.Choose
+import Efc.Cover
+import Efc.Flat
+import Efc.Hoist
+import Efc.Firm
+import Efc.Reads
 import Efc.LetNames
 
 /-!
@@ -225,27 +230,37 @@ def arities (sg : Efc.Sig) (f : String) : Option Nat :=
   | some (.func fn) => some fn.arity
   | _ => none
 
-/-- What `parseSig` gives (its functions are `partial`, so it is checked). -/
-def sigOk (sg : Efc.Sig) : Bool := sg.all fun (k, e) => match e with
+/-- What `parseSig` gives (its functions are `partial`, so it is checked); `tp`, `ts` and `tick` are as they are built in. -/
+def sigOk (sg : Efc.Sig) : Bool := Sizes.builtinEvents sg && sg.all fun (k, e) => match e with
   | .pred p => p.arity == p.argTtts.length &&
-      (!(p.enftype.isCausable || p.enftype.isSuppressable) || (p.kind == .Trace && k != "tick"))
+      (!(p.enftype.isCausable || p.enftype.isSuppressable) || (p.kind == .Trace && k != "tick" && k != "~tp"))
   | _ => true
 
 /-! ## The compiler, on the theorem's policies -/
 
+/-- The signature without the events that no log has (`ext`, and `~tp` of the initial table): a policy cannot use them, and a
+    `LET` may have their names. -/
+def readable (sg : Efc.Sig) : Efc.Sig := sg.filter fun (n, e) => match e with
+  | .pred p => (p.kind == .Trace && n != "~tp") || builtins.contains n
+  | _ => true
+
 /-- The signature and the policy for the compiler, if they pass the checks. -/
 def front (sg : PSig) (φ : MFOTL) : Except String (Efc.Sig × Efc.Formula) := do
-  let s ← parseSig sg.text
+  let s := readable (← parseSig sg.text)
   if !sigOk s then
     throw "the signature is not as its parser should make it"
   if sigEvents s != sg.events then
     throw "the signature's text does not declare the events of the signature"
   let evs := builtins ++ sg.events.map (·.event)
-  if let some e := evs.find? EF.reservedName then
+  if let some e := (evs ++ s.eventNames).find? EF.reservedName then
     throw s!"the event {e} of the signature: names that begin with Cau_ or Sup_ are those of the compiler's own \
       events; rename it"
+  if let some e := (evs ++ s.eventNames.filter (· != "~tp")).find? ownNames.contains then
+    throw s!"the event {e} of the signature has the name of a relation of the program itself; rename it"
   if let some e := (lets φ).find? evs.contains then
     throw s!"the LET {e} has the name of an event; rename it"
+  if (names φ).contains "tick" then
+    throw "tick is a kind of log entry, not an event: a policy cannot name it"
   let some φ := renameLets evs φ | throw "no new names for the LETs"
   if !(sg.events.all (small ·.event) && sized φ) then
     throw "a name or a string of 2³² bytes or more"
@@ -274,14 +289,41 @@ def compileOnceWith {m : Type → Type} [Monad m] (extract : Enf.NFormula → m 
     (py : Option String) (fs : Bool) (sg : PSig) (φ : MFOTL) : m (Except String (Fragment.Out × Core.Compiled)) :=
   compileOnceBy (compileAny extract py fs) sg φ
 
+/-- `ψ` without the future, with its quantifiers pulled out, and itself. -/
+def ofOne (can : List (String × Bool × Bool)) (n : Nat) (ψ : MFOTL) : List MFOTL :=
+  (sharpen can n ψ).toList ++ (pull ψ).toList ++ [ψ]
+
+/-- `ofOne` for `ψ`, and for `ψ` with values for the quantifiers that need them. -/
+def withChoose (can : List (String × Bool × Bool)) (T : Types) (n : Nat) (ψ : MFOTL) : List MFOTL :=
+  ofOne can n ψ ++ ((choose zero can T ψ).map (ofOne can n)).getD []
+
+/-- `withChoose` for `ψ`, and for `ψ` with its quantifiers covered. -/
+def withCover (can : List (String × Bool × Bool)) (T : Types) (n : Nat) (ψ : MFOTL) : List MFOTL :=
+  withChoose can T n ψ ++ ((cover (builtins ++ can.map (·.1)) ψ).map (withChoose can T n)).getD []
+
 /-- The policies for the further attempts, in this order. First `ψ`, the policy without useless constants and quantifiers and
     with its LETs apart (`prepare`): one that does not read the future (`sharpen`), one with its quantifiers pulled out
-    (`pull`), and `ψ` itself; then the same for `ω`, that is `ψ` with values for the quantifiers that need them (`choose`).
-    `T`: the types of the events and functions. -/
-def candidates (can : List (String × Bool × Bool)) (T : Types) (n : Nat) (φ : MFOTL) : List MFOTL :=
+    (`pull`), and `ψ` itself; then the same for `ω`, that is `ψ` with values for the quantifiers that need them (`choose`);
+    then all these for `ψ` with its quantifiers covered (`cover`). Then the same for `ν`, `ψ` with its LETs in the normal
+    form of `LetMore.lean` (`norm`), if that changes it; then for `ψ` and `ν` with plain arguments in their conditions
+    (`flattens`); then all these for `φ` with firm constants in its LETs (`firm`); then `φ` and all these with `reads`. `T`: the types of the events and
+    functions. -/
+def candidatesOf (can : List (String × Bool × Bool)) (T : Types) (n : Nat) (φ : MFOTL) : List MFOTL :=
   let ψ := (prepare φ).getD φ
-  let of := fun ψ => (sharpen can n ψ).toList ++ (pull ψ).toList ++ [ψ]
-  ((of ψ ++ ((choose zero can T ψ).map of).getD []).filter (· != φ)).eraseDups
+  let ν := if (fvL φ).isEmpty then norm (builtins ++ can.map (·.1)) ψ else ψ
+  let ψs := if ν == ψ then [ψ] else [ψ, ν]
+  ψs.flatMap (withCover can T n) ++ (ψs.flatMap (flattens can)).flatMap (withCover can T n)
+
+/-- The policies made of `ν` with the terms in the uses of its LETs before them (`spread`). -/
+def spreads (can : List (String × Bool × Bool)) (T : Types) (n : Nat) (φ : MFOTL) : List MFOTL :=
+  if (fvL φ).isEmpty then ((spread (norm (builtins ++ can.map (·.1)) ((prepare φ).getD φ))).map (withCover can T n)).getD [] else []
+
+/-- `candidatesOf` for `φ`, then for `φ` with `TRUE` and `FALSE` in its LETs firm (`firm`; on `φ` as given, since `prepare`
+    removes the constants); then `φ` and each of these without the parts that name `tp` or `ts` and simplify away
+    (`reads`); last `spreads`. -/
+def candidates (can : List (String × Bool × Bool)) (T : Types) (n : Nat) (φ : MFOTL) : List MFOTL :=
+  let φs := candidatesOf can T n φ ++ ((firm φ).map (candidatesOf can T n)).getD []
+  ((φs ++ (φ :: φs).filterMap reads ++ spreads can T n φ).filter (· != φ)).eraseDups
 
 /-- The first of the policies that compiles. The extraction is told the number of the attempt. -/
 def tryAll {m : Type → Type} [Monad m] (extract : Nat → Enf.NFormula → m (Except String Enf.TNFormula))
@@ -292,7 +334,67 @@ def tryAll {m : Type → Type} [Monad m] (extract : Nat → Enf.NFormula → m (
     | .ok r => pure (some r)
     | .error _ => tryAll (fun k => extract (k + 1)) py fs sg φs
 
-/-- **What the binary runs**: the policy as it is; if that is refused, the first of `candidates` that is not. `extract` is told
+/-- The LETs that `plain` is under: name, new name, and which parameters their bodies have. -/
+abbrev Seen := List (String × String × List Bool)
+
+mutual
+/-- `f` for the test `fits`: every LET with its own name (`"0 e"`, `"1 e"`, …), with `d` without the parameters that its body
+    (after this change) does not have; a use with another number of arguments, and a body with other variables, become the event `""`, which no signature has. -/
+def plain (d : Bool) (S : Seen) : Efc.Formula → Efc.Formula
+  | .mk f i => .mk (plainForm d S f) i
+def plainForm (d : Bool) (S : Seen) : Form String Unit → Form String Unit
+  | .TT => .TT
+  | .FF => .FF
+  | .eqConst t d => .eqConst t d
+  | .pred e ts => match S.find? (·.1 == e) with
+    | some (_, r, ks) => .pred (if ts.length == ks.length then r else "") (((ts.zip ks).filter (·.2)).map (·.1))
+    | none => .pred e ts
+  | .pred' e ts g => .pred' e ts (plain d S g)
+  | .flet r e xs g h =>
+    let n := s!"{S.length} {r}"
+    let g' := if (fv g).all (xs.map (·.1)).contains then plain d S g else mk (.pred "" [])
+    let vs := if d then fv g' else xs.map (·.1)
+    .flet n e (xs.filter (vs.contains ·.1)) g' (plain d ((r, n, xs.map (vs.contains ·.1)) :: S) h)
+  | .flet' r e xs g h => .flet' r e xs (plain d S g) (plain d S h)
+  | .agg s op x y g => .agg s op x y (plain d S g)
+  | .top s op x y g => .top s op x y (plain d S g)
+  | .neg g => .neg (plain d S g)
+  | .and s fs => .and s (plains d S fs)
+  | .or s fs => .or s (plains d S fs)
+  | .imp s g h => .imp s (plain d S g) (plain d S h)
+  | .exists x g => .exists x (plain d S g)
+  | .forall x g => .forall x (plain d S g)
+  | .prev i g => .prev i (plain d S g)
+  | .next i g => .next i (plain d S g)
+  | .once i g => .once i (plain d S g)
+  | .eventually i g => .eventually i (plain d S g)
+  | .historically i g => .historically i (plain d S g)
+  | .always i g => .always i (plain d S g)
+  | .since s i g h => .since s i (plain d S g) (plain d S h)
+  | .until s i g h => .until s i (plain d S g) (plain d S h)
+  | .type g t => .type (plain d S g) t
+  | .label s g => .label s (plain d S g)
+def plains (d : Bool) (S : Seen) : List Efc.Formula → List Efc.Formula
+  | [] => []
+  | f :: fs => plain d S f :: plains d S fs
+end
+
+/-- `φ` has declared names with the right numbers and types of arguments, and the variables in the body of a LET are its
+    parameters (with `d` only: are parameters). A variable without a type is no mistake (`lenient`), nor are two LETs with one name. -/
+def wellFormed (d : Bool) (s : Efc.Sig) (φ : MFOTL) : Bool :=
+  match resugar φ with
+  | .ok f => let g := plain d [] f
+    [convertVars g, convertVarsOwn g].any fun r => (r >>= Typing.ofFormula (readable s) [] { lenient := true }).toBool
+  | .error _ => true
+
+/-- The policy as given fits the signature. If not, it is refused; a candidate could hide the mistake. A parameter that the body
+    does not have is allowed only in a LET that nothing reads, or that goes with a constant (`prepare`). -/
+def fits (sg : PSig) (φ : MFOTL) : Bool :=
+  match parseSig sg.text with
+  | .ok s => wellFormed true s φ && (wellFormed false s φ || ((prepare φ).map (wellFormed false s)).getD false)
+  | .error _ => true
+
+/-- **What the binary runs**: the policy as it is; if that is refused and `fits`, the first of `candidates` that is not. `extract` is told
     the number of the attempt. The binary calls this once; the theorem is about its program and tables (`compileToWith`). -/
 def compileFullWith {m : Type → Type} [Monad m] (extract : Nat → Enf.NFormula → m (Except String Enf.TNFormula))
     (py : Option String) (fs : Bool) (sg : PSig) (φ : MFOTL) : m (Except String (Fragment.Out × Core.Compiled)) := do
@@ -300,10 +402,10 @@ def compileFullWith {m : Type → Type} [Monad m] (extract : Nat → Enf.NFormul
   | .ok r => pure (.ok r)
   | .error e =>
     let can := sg.events.map fun d => (d.event, d.causable, d.suppressable)
-    let φs := candidates can (types sg.text) (EF.startAt (sg.events.map (·.event) ++ names φ)) φ
+    let φs := if fits sg φ then candidates can (types sg.text) (EF.startAt (sg.events.map (·.event) ++ names φ)) φ else []
     match ← tryAll (fun k => extract (k + 1)) py fs sg φs with
     | some r => pure (.ok r)
-    | none => pure (.error (if φs.isEmpty then e ++ whyNot can φ else e))
+    | none => pure (.error ((if φs.isEmpty then e ++ whyNot can φ else e) ++ whyAll (builtins ++ can.map (·.1)) φ))
 
 /-- **The program and the tables** that `compileFullWith` gives, in the order of the theorem's `Program`. -/
 def compileToWith {m : Type → Type} [Monad m] (extract : Nat → Enf.NFormula → m (Except String Enf.TNFormula))

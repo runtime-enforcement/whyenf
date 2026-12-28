@@ -23,19 +23,7 @@ theorem lets_map (g : String → String) : ∀ φ : MFOTL, lets (mapNames g φ) 
   | .neg φ | .ex _ φ | .prev _ φ | .next _ φ | .agg _ _ _ _ φ | .note _ φ => lets_map g φ
   | .and φ ψ | .since _ φ ψ | .«until» _ φ ψ => by simp only [mapNames, lets, lets_map g φ, lets_map g ψ, List.map_append]
 
-theorem san_let (k : ℕ) : san ("Let" ++ toString k) = "Let" ++ toString k := by
-  unfold san
-  refine if_pos (List.all_eq_true.2 fun c hc => ?_)
-  rw [String.toList_append, show toString k = k.repr from rfl, Nat.toList_repr, List.mem_append] at hc
-  rcases hc with hc | hc
-  · rw [show "Let".toList = ['L', 'e', 't'] by simp] at hc
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
-    rcases hc with rfl | rfl | rfl <;> decide
-  · have h := Nat.isDigit_of_mem_toDigits (by decide) (by decide) hc
-    have h2 : c.toNat < 128 := by
-      simp only [Char.isDigit, Bool.and_eq_true, decide_eq_true_eq] at h
-      exact lt_of_le_of_lt (show c.toNat ≤ 57 from h.2) (by decide)
-    simp only [Efc.EF.plainChar, Efc.EF.isAlnum, Char.isAlphanum, h, h2, decide_true, Bool.or_true, Bool.and_true, Bool.true_or]
+theorem san_let (k : ℕ) : san ("Let" ++ toString k) = "Let" ++ toString k := rfl
 
 /-- A made name has no ending. -/
 theorem let_ne (k : ℕ) (x : String) {e : String} (he : isEnding e.toList = true) : "Let" ++ toString k ≠ x ++ e := fun h => by
@@ -119,7 +107,7 @@ theorem renameLets_apart {evs : List String} {φ φ' : MFOTL} (h : renameLets ev
   · rw [san_let]; exact startAt_new (by simp [stems]) hk (.inr he) hs'
   · intro hc
     simp only [Efc.Pol.rename, clash, Bool.or_eq_false_iff] at hn
-    refine Bool.eq_false_iff.1 hn.2 (List.any_eq_true.2 ⟨_, List.mem_map_of_mem hs', ?_⟩)
+    refine Bool.eq_false_iff.1 hn.1.2 (List.any_eq_true.2 ⟨_, List.mem_map_of_mem hs', ?_⟩)
     rw [hc, String.toList_append, List.drop_left, he, Bool.and_true]
     exact List.isPrefixOf_iff_prefix.2 ⟨_, rfl⟩
 
@@ -142,7 +130,7 @@ theorem held_let {evs : List String} {φ φ' : MFOTL} (h : renameLets evs φ = s
     simp [String.toList_append] at this
   · intro hc
     simp only [Efc.Pol.rename, Efc.Pol.heldName, Bool.or_eq_false_iff, Bool.and_eq_false_iff] at hn
-    rcases hn.1.2 with h1 | h1
+    rcases hn.1.1.2 with h1 | h1
     · rw [hc, String.append_assoc] at h1
       simp [Efc.EF.isPrefix, String.toList_append] at h1
     · rw [madeNum_made (by simp [stems]) (ended he) hc] at h1; cases h1

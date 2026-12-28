@@ -13,12 +13,12 @@ What enfflash calls is in `trusted/Program/Compiler` (`Export.lean`, `FFI.lean`)
 namespace Efc
 
 /-- The verified mode's front: the formula `f` given (parsed, `Formula.init`), simplified
-    (`simpFirst`) and typed into `f0` (`convertVars`, `typeFormula`), and its enforcement, for
+    (`simpFirst`) and typed into `f0` (`typedCopy`), and its enforcement, for
     `Enf.extract`. The front end's checks (`lformulaChecked`) come first, as the extraction needs what they say of the
     lets (`NoCircle`). If `f` cannot be enforced, its merged form is tried (`mergeImps`). -/
 def verifiedFront (fs : Bool) (sg : Sig) (f : Formula) : Except String (TyFormula × Enf.NFormula) :=
   let go (merge : Bool) := do
-    let f0 ← typeFormula sg (← convertVars (firstPass merge f))
+    let f0 ← typedCopy sg (firstPass merge f)
     let nf ← Enf.enforce sg Span.zero true (← lformulaChecked fs false f0 (sg.usedNames f0))
     pure (f0, nf)
   match go false with
@@ -64,7 +64,21 @@ def stages (py : Option String) (fs : Bool) (sg : Sig) (f : Formula) (f0 : TyFor
     | .error e => .error e
     | .ok c => if c.names.contains "~tp" then .error "the program has a relation named ~tp" else .ok (o, c)
 
-/-- `compileWith`, and if the extraction's result is refused, the first solution that is not (`Enf.firstGood`). So
+/-- The enforcement once more, now with the tables of temporal LETs and aggregations as guards (`allowTable`): `Enf.enforce`
+    allows them only if it finds no solution without them. Nothing if `nf` is of such a run already. -/
+def secondRun (fs : Bool) (sg : Sig) (f0 : TyFormula) (nf : Enf.NFormula) : Option Enf.NFormula :=
+  if nf.mainReplay.any (·.1.2.1) then none else
+  match lformulaChecked fs false f0 (sg.usedNames f0) >>= Enf.types { sg, b := Span.zero, allowTable := true } with
+  | .ok (.possible [nf']) => some nf'
+  | _ => none
+
+/-- The first solution that passes `stages`: of `nf`, then of `secondRun`. -/
+def firstStage (py : Option String) (fs : Bool) (sg : Sig) (f : Formula) (f0 : TyFormula) (nf : Enf.NFormula) :
+    Option (Fragment.Out × Core.Compiled) :=
+  (Enf.firstGood (stages py fs sg f f0) sg nf).or
+    ((secondRun fs sg f0 nf).bind (Enf.firstGood (stages py fs sg f f0) sg))
+
+/-- `compileWith`, and if the extraction's result is refused, the first solution that is not (`firstStage`). So
     whether the policy is accepted does not depend on z3's answers. -/
 def compileAny {m : Type → Type} [Monad m] (extract : Enf.NFormula → m (Except String Enf.TNFormula))
     (py : Option String) (fs : Bool) (sg : Sig) (f : Formula) : m (Except String (Fragment.Out × Core.Compiled)) :=
@@ -73,7 +87,7 @@ def compileAny {m : Type → Type} [Monad m] (extract : Enf.NFormula → m (Exce
   | .ok (f0, nf) => do
     match (← extract nf) >>= stages py fs sg f f0 with
     | .ok r => pure (.ok r)
-    | .error e => pure (match Enf.firstGood (stages py fs sg f f0) sg nf with
+    | .error e => pure (match firstStage py fs sg f f0 nf with
       | some r => .ok r
       | none => .error e)
 
@@ -106,6 +120,21 @@ theorem compileWith_of {t : Enf.TNFormula} {py : Option String} {fs : Bool} {sg 
   rw [hc]
   rfl
 
+theorem firstGood_ok {α} {build : Enf.TNFormula → Except String α} {sg nf r} (h : Enf.firstGood build sg nf = some r) :
+    ∃ t, build t = .ok r := by
+  unfold Enf.firstGood at h
+  split at h
+  · cases h
+  obtain ⟨⟨cs, c, d⟩, -, h⟩ := List.exists_of_findSome?_eq_some h
+  dsimp only at h
+  split at h
+  · rename_i t _ _
+    refine ⟨t, ?_⟩
+    cases hb : build t with
+    | error e => rw [hb] at h; cases h
+    | ok b => rw [hb] at h; cases h; rfl
+  · cases h
+
 /-- What `compileAny` gives, `compileWith` gives for some result of the extraction. -/
 theorem compileAny_ok {t : Except String Enf.TNFormula} {py : Option String} {fs : Bool} {sg : Sig} {f : Formula}
     {r : Fragment.Out × Core.Compiled} (h : compileAny (m := Id) (fun _ => t) py fs sg f = .ok r) :
@@ -124,18 +153,12 @@ theorem compileAny_ok {t : Except String Enf.TNFormula} {py : Option String} {fs
   · split at h
     · rename_i r' hg
       cases h
-      unfold Enf.firstGood at hg
-      split at hg
-      · cases hg
-      obtain ⟨⟨cs, c, d⟩, -, hg⟩ := List.exists_of_findSome?_eq_some hg
-      dsimp only at hg
-      split at hg
-      · rename_i t' _ _
-        refine ⟨.ok t', compileWith_of hv ?_⟩
-        cases hb : stages py fs sg f f0 t' with
-        | error e => rw [hb] at hg; cases hg
-        | ok b => rw [hb] at hg; cases hg; rfl
-      · cases hg
+      obtain ⟨t', ht'⟩ : ∃ t, stages py fs sg f f0 t = .ok r := by
+        rcases Option.or_eq_some_iff.1 hg with hg | ⟨-, hg⟩
+        · exact firstGood_ok hg
+        · obtain ⟨nf', -, hg⟩ := Option.bind_eq_some_iff.1 hg
+          exact firstGood_ok hg
+      exact ⟨.ok t', compileWith_of hv ht'⟩
     · cases h
 
 /-- **If some solution passes all checks, `compileAny` gives a program**, whatever the extraction (and z3) says. -/
@@ -151,6 +174,7 @@ theorem compileAny_of {ex : Enf.NFormula → Except String Enf.TNFormula} {py : 
   · split
     · exact ⟨_, rfl⟩
     · rename_i hn
+      have hn := (Option.or_eq_none_iff.1 hn).1
       unfold Enf.firstGood at hn
       rw [hs] at hn
       have := List.findSome?_eq_none_iff.1 hn _ hm

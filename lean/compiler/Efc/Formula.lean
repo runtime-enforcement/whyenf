@@ -83,8 +83,6 @@ instance : ToSexp AggOp where
     | .sum => "ASum" | .avg => "AAvg" | .med => "AMed" | .cnt => "ACnt"
     | .min => "AMin" | .max => "AMax" | .std => "AStd" | .assign => "AAssign"
 
-instance : BEq Sup := ⟨fun a b => reprStr a == reprStr b⟩
-instance : BEq Cau := ⟨fun a b => reprStr a == reprStr b⟩
 
 namespace F
 variable {ν ι : Type}
@@ -365,6 +363,11 @@ def finishOr (s : Side) (fs : List (F ν ι)) : Form ν ι :=
 def keepVars (f f' : F ν ι) : F ν ι :=
   if (fv f).all (fv f').contains && (F.allVars f').all (F.allVars f).eraseDups.contains then f' else f
 
+/-- The simplified body `f'` of a LET with the parameters `xs`, if no parameter that is free in `f` has gone (a parameter that is
+    not free in the body has no value there). Another free variable may go. Otherwise `f`. -/
+def keepPars (xs : List String) (f f' : F ν ι) : F ν ι :=
+  if (fv f).all fun x => !xs.contains (VarLike.ident x) || (fv f').contains x then f' else f
+
 mutual
 def acSimplifyCore : Form ν ι → Form ν ι
   | .TT => .TT
@@ -372,8 +375,8 @@ def acSimplifyCore : Form ν ι → Form ν ι
   | .eqConst x v => .eqConst x v
   | .pred e t => .pred e t
   | .pred' e t f => .pred' e t (acSimplify f)
-  | .flet r e vs f g => .flet r e vs (acSimplify f) (acSimplify g)
-  | .flet' r e vs f g => .flet' r e vs (acSimplify f) (acSimplify g)
+  | .flet r e vs f g => .flet r e vs (keepPars (vs.map fun p => VarLike.ident p.1) f (acSimplify f)) (acSimplify g)
+  | .flet' r e vs f g => .flet' r e vs (keepPars (vs.map fun p => VarLike.ident p.1) f (acSimplify f)) (acSimplify g)
   | .agg s op x y f => .agg s op x y (keepVars f (acSimplify f))
   | .top s op x y f => .top s op x y (keepVars f (acSimplify f))
   | .neg (.mk (.neg f) _) => (acSimplify f).form

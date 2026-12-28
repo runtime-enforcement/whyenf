@@ -21,20 +21,7 @@ theorem own_held {s : String} (h : s ∈ own) : s ≠ "Held" := by simpa using (
 /-- A name that `pullLets` makes with its counter from `n` on and before `n'`. -/
 def Made (n n' : ℕ) (s : String) : Prop := ∃ stem ∈ own, ∃ k, n ≤ k ∧ k < n' ∧ s = stem ++ toString k
 
-theorem san_made {stem : String} (hs : stem ∈ stems) (k : ℕ) : san (stem ++ toString k) = stem ++ toString k := by
-  unfold san
-  rw [if_pos]
-  rw [String.toList_append, List.all_append, Bool.and_eq_true]
-  constructor
-  · simp only [stems, List.mem_cons, List.not_mem_nil, or_false] at hs
-    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
-  · rw [show toString k = k.repr from rfl, Nat.toList_repr]
-    refine List.all_eq_true.2 fun c hc => ?_
-    have h : c.isDigit = true := Nat.isDigit_of_mem_toDigits (by decide) (by decide) hc
-    have h1 : c.toNat ≤ 57 := by
-      simp only [Char.isDigit, Bool.and_eq_true, decide_eq_true_eq] at h; exact h.2
-    simp only [EF.plainChar, EF.isAlnum, Char.isAlphanum, h, Bool.or_true, Bool.and_true, Bool.or_eq_true, decide_eq_true_eq]
-    exact .inl (by omega)
+theorem san_made {stem : String} (hs : stem ∈ stems) (k : ℕ) : san (stem ++ toString k) = stem ++ toString k := rfl
 
 theorem made_inj {a b : String} (ha : a ∈ stems) (hb : b ∈ stems) {j k : ℕ} (h : a ++ toString j = b ++ toString k) : j = k := by
   have h1 := madeNum_made (s := a ++ toString j) (e := "") ha (by simp [ends]) (by rw [san_made ha, String.append_empty])

@@ -1214,21 +1214,27 @@ theorem tryPull_ok {m : Enf.LetMap} {x : Efc.TVar} {aT : Bool} {t t1 : Enf.Trigg
       obtain ⟨hG, hF⟩ := tsem σ w i trivial hB (by simpa using hts.2)
       exact ⟨.inr hG, by simpa using hF⟩
 
-theorem pullGuard_ok {ctx : Enf.Ctx} {m : Enf.LetMap} {x : Efc.TVar} {t t' : Enf.Trigger} (h : TOk (S := S) N t)
-    (hq : Enf.hasQuant t.filter = false) (hp : Enf.pullGuard ctx m x true t = some t') :
-    Keeps (S := S) N t t' := by
+omit hN in
+/-- What a step of the pulling does. -/
+theorem pullGuard_cases {ctx : Enf.Ctx} {m : Enf.LetMap} {x : Efc.TVar} {p : Bool} {t t' : Enf.Trigger}
+    (hp : Enf.pullGuard ctx m x p t = some t') : ∃ t1, t' = t1.dedup ∧
+      (t1 = t ∨ Enf.tryPullingGuard m x p t false = some t1 ∨ Enf.tryPullingGuard m x p t true = some t1) := by
   rw [Enf.pullGuard] at hp
   simp only [Option.map_eq_some_iff] at hp
   obtain ⟨t1, h1, rfl⟩ := hp
+  refine ⟨t1, rfl, ?_⟩
+  repeat' split at h1
+  all_goals first | exact .inl (by simpa using h1.symm) | exact .inr (.inl h1) | exact .inr (.inr h1) | cases h1 | simp_all
+
+theorem pullGuard_ok {ctx : Enf.Ctx} {m : Enf.LetMap} {x : Efc.TVar} {t t' : Enf.Trigger} (h : TOk (S := S) N t)
+    (hq : Enf.hasQuant t.filter = false) (hp : Enf.pullGuard ctx m x true t = some t') :
+    Keeps (S := S) N t t' := by
+  obtain ⟨t1, rfl, h1⟩ := pullGuard_cases hp
   have k1 : Keeps (S := S) N t t1 := by
-    cases hr : Enf.tryPullingGuard m x true t false with
-    | none =>
-      rw [hr] at h1
-      by_cases ha : ctx.allowTable = true
-      · simp only [ha, if_true] at h1; exact tryPull_ok hN h hq h1
-      · simp [ha] at h1
-    | some r =>
-      rw [hr] at h1; cases h1; exact tryPull_ok hN h hq hr
+    rcases h1 with rfl | h1 | h1
+    · exact Keeps.refl h
+    · exact tryPull_ok hN h hq h1
+    · exact tryPull_ok hN h hq h1
   obtain ⟨d1, d2, d3⟩ := dedup_ok hN k1.1
   exact k1.trans ⟨d1, d2, d3⟩
 
@@ -1342,26 +1348,11 @@ theorem tryPull_rev {m : Enf.LetMap} {x : Efc.TVar} {aT : Bool} {t t1 : Enf.Trig
 theorem pullGuard_rev {ctx : Enf.Ctx} {m : Enf.LetMap} {x : Efc.TVar} {t t' : Enf.Trigger} (h : TOk (S := S) N t)
     (hq : Enf.hasQuant t.filter = false) (hp : Enf.pullGuard ctx m x true t = some t')
     (σ : Draft.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (hs : TS (S := S) N t' σ w i) : TS N t σ w i := by
-  rw [Enf.pullGuard] at hp
-  simp only [Option.map_eq_some_iff] at hp
-  obtain ⟨t1, h1, rfl⟩ := hp
-  have hr1 : Enf.tryPullingGuard m x true t false = some t1 ∨
-      Enf.tryPullingGuard m x true t true = some t1 := by
-    cases hr : Enf.tryPullingGuard m x true t false with
-    | none =>
-      rw [hr] at h1
-      by_cases ha : ctx.allowTable = true
-      · simp only [ha, if_true] at h1; exact .inr h1
-      · simp [ha] at h1
-    | some r => rw [hr] at h1; cases h1; exact .inl rfl
-  have hk : TOk (S := S) N t1 := by
-    rcases hr1 with hr | hr
-    · exact (tryPull_ok hN h hq hr).1
-    · exact (tryPull_ok hN h hq hr).1
-  have hs1 := dedup_rev hN hk σ w i hs
-  rcases hr1 with hr | hr
-  · exact tryPull_rev hN h hq hr σ w i hs1
-  · exact tryPull_rev hN h hq hr σ w i hs1
+  obtain ⟨t1, rfl, h1⟩ := pullGuard_cases hp
+  rcases h1 with rfl | h1 | h1
+  · exact dedup_rev hN h σ w i hs
+  · exact tryPull_rev hN h hq h1 σ w i (dedup_rev hN (tryPull_ok hN h hq h1).1 σ w i hs)
+  · exact tryPull_rev hN h hq h1 σ w i (dedup_rev hN (tryPull_ok hN h hq h1).1 σ w i hs)
 
 /-- Where the trigger of a fold of `quantStep` holds, so does the first one. -/
 theorem quantFold_rev {ctx : Enf.Ctx} {m : Enf.LetMap} : ∀ (vars : List Efc.TVar) {t0 t' : Enf.Trigger},

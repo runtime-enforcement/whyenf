@@ -15,8 +15,8 @@ def ArgsIn (s0 sf : St) (es : List EF.TE) (as : List Core.Term) : Prop :=
   ∃ s1 t1, Runs (es.mapM term) s1 as t1 ∧ Step s0 s1 ∧ Step t1 sf
 
 /-- The excuse clauses `cs` of the validation filter `f`, loaded between `s0` and `sf`. -/
-def ExcusesIn (s0 sf : St) (env : List String) (f : EF.FE) (cs : List Core.Clause) : Prop :=
-  ∃ s1 t1, Runs (excuses env f) s1 cs t1 ∧ Step s0 s1 ∧ Step t1 sf
+def ExcusesIn (s0 sf : St) (env used : List String) (f : EF.FE) (cs : List Core.Clause) : Prop :=
+  ∃ s1 t1, Runs (excuses env used f) s1 cs t1 ∧ Step s0 s1 ∧ Step t1 sf
 
 /-- The time of the rule `rd`, with the excuse number `e`. -/
 def WhenIs (rd : EF.RuleDef) (e : Nat) : Core.When → Prop
@@ -29,7 +29,7 @@ def WhenIs (rd : EF.RuleDef) (e : Nat) : Core.When → Prop
 def ExcuseIs (s0 sf : St) (exs : List (List Core.Clause)) (rd : EF.RuleDef) (trig : Core.Clause) (e : Nat) : Prop :=
   match rd.validate with
   | none => e = 0
-  | some f => 0 < e ∧ ∃ cs, exs[e]? = some cs ∧ ExcusesIn s0 sf (rd.trigger.patterns.flatMap guardVars) f cs ∧
+  | some f => 0 < e ∧ ∃ cs, exs[e]? = some cs ∧ ExcusesIn s0 sf (rd.trigger.patterns.flatMap guardVars) (feVars rd.trigger.filter) f cs ∧
       (∀ x ∈ feVars f, x = "_held" ∨ x ∈ rd.trigger.patterns.flatMap guardVars) ∧
       (∀ x ∈ feVars f, ∃ k, sf.vars.find x = some k) ∧
       ∀ x ∈ feVars f, x = "_held" ∨ ∃ k, sf.vars.find x = some k ∧ k ∈ firstNums trig

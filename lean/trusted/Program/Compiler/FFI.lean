@@ -20,6 +20,8 @@ def polVerified : Verified := fun ex pyo fs sg text f => do
   match Pol.desugar f with
   | .error e => pure (.error e)
   | .ok φ =>
+    -- The compiler's own float constant (`Enf.dummyForVar`), tested as `Pol.dom` tests those of the policy.
+    if (Float.ofBits 0).toBits != 0 then pure (.error "the float 0.0 does not keep its bits in Lean") else
     -- One compilation: the program and the tables that the tool runs are `compileToWith`'s result by definition
     -- (`compileToWith` is `compileFullWith` without the rest), so there is nothing to compare; the declarations, the labels
     -- and the Python come from the same run.

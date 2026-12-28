@@ -387,7 +387,7 @@ theorem rule_in (F : Facts s l) (H : Made M S A (EvOf s l) s.items s0 sf l table
         exact ((usize_some hx').trans hw.1).trans he
     simp only [ruleBack, hwh, ← hrel, hsign] at hxe ⊢
     refine .mk ⟨mem_eventNames.2 (.inl hpe), ev, hn⟩ hts hets hd (loaded_isN H.ok0 htr) hcl
-      (fun n hn' => F.reads hds (by simpa [clausesOf] using hn')) (fun x hx' => ?_) (fun Rs Re w hR hw' hdom => ?_) (fun h1 h2 => ?_)
+      (fun n hn' => F.reads hds (by simpa [clausesOf] using hn')) (fun x hx' => ?_) (fun Rs Re w hR hw' hdom hnames => ?_) (fun h1 h2 => ?_)
     · rcases hv2 x hx' with h | h
       · exact .inl h
       · exact .inr fun κ hκ hm => by have := h κ hκ; rw [List.contains_iff_mem.2 hm] at this; cases this
@@ -418,8 +418,9 @@ theorem rule_in (F : Facts s l) (H : Made M S A (EvOf s l) s.items s0 sf l table
           rw [hy] at hy'; cases hy'
           simpa [Option.isSome_iff_ne_none] using this
         rw [he, happ Re w hbd]
-        refine excuses_num H.nums hR hw' φ hr hok1 (by rw [hof, hot]) hle hcls hφ fun x hx1 hx2 => hdom x hx1 ?_
-        rw [← envVars_ec]; exact hx2
+        refine excuses_num H.nums hR hw' (fun x hx => ?_) φ hr hok1 (by rw [hof, hot]) hle hcls hφ fun x hx1 hx2 => hdom x hx1 ?_
+        · rw [envVars_ec, show (ec _).filter = fe _ from rfl, feVars_fe]; exact hnames x hx
+        · rw [← envVars_ec]; exact hx2
     · by_contra hne
       split at hv1
       · exact hne rfl

@@ -77,18 +77,12 @@ theorem tryPull_false {m : Enf.LetMap} {x : Efc.TVar} {aT : Bool} {t t1 : Enf.Tr
 theorem pullGuard_false {ctx : Enf.Ctx} {m : Enf.LetMap} {x : Efc.TVar} {t t' : Enf.Trigger} (h : TOk (S := S) N t)
     (hq : Enf.hasQuant t.filter = false) (hp : Enf.pullGuard ctx m x false t = some t') :
     TOk (S := S) N t' ∧ ∀ σ w i, NF (S := S) N t' σ w i ↔ NF N t σ w i := by
-  rw [Enf.pullGuard] at hp
-  simp only [Option.map_eq_some_iff] at hp
-  obtain ⟨t1, h1, rfl⟩ := hp
+  obtain ⟨t1, rfl, h1⟩ := pullGuard_cases hp
   have k1 : TOk (S := S) N t1 ∧ ∀ σ w i, NF (S := S) N t1 σ w i ↔ NF N t σ w i := by
-    cases hr : Enf.tryPullingGuard m x false t false with
-    | none =>
-      rw [hr] at h1
-      by_cases ha : ctx.allowTable = true
-      · simp only [ha, if_true] at h1; exact tryPull_false hN h hq h1
-      · simp [ha] at h1
-    | some r =>
-      rw [hr] at h1; cases h1; exact tryPull_false hN h hq hr
+    rcases h1 with rfl | h1 | h1
+    · exact ⟨h, fun _ _ _ => Iff.rfl⟩
+    · exact tryPull_false hN h hq h1
+    · exact tryPull_false hN h hq h1
   obtain ⟨d1, -, -⟩ := dedup_ok hN k1.1
   refine ⟨d1, fun σ w i => Iff.trans ?_ (k1.2 σ w i)⟩
   unfold NF

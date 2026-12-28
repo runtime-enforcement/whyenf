@@ -1,5 +1,6 @@
 import Efc.Sig
 import Efc.Names
+import Efc.Convert
 
 /-! Typing (`MFOTL/ctxt.ml`, the checks of `src/sig.ml` and `src/formula.ml`, and
 `src/tyformula.ml`). The context, its union-find included, is threaded as in OCaml. -/
@@ -239,6 +240,8 @@ structure Ctxt where
   tvs : UF := default
   nextVar : Nat := 0
   nextTv : Nat := 0
+  /-- A type that is not known yet is no error (`Typing.convertVar`). -/
+  lenient : Bool := false
   deriving Inhabited
 
 abbrev TM := Except String
@@ -389,9 +392,12 @@ def checkTermsTtts (s : Sig) (c : Ctxt) (p : String) (ttts : List TTT) (trms : L
 
 def ttOfTermExn (s : Sig) (c : Ctxt) (trm : Term String) : TM Ty := do
   let (c, t) := freshTtt c
-  let (_, t) ← checkTerm s c t trm
+  let (c, t) ← checkTerm s c t trm
   match t with
   | .const tt => return tt
+  | .tvar tv => match (UF.findT c.tvs tv).2 with
+    | .const tt => return tt
+    | _ => throw "cannot determine concrete type"
   | _ => throw "cannot determine concrete type"
 
 def AggOp.retTt : AggOp → Ty → Option Ty
@@ -459,7 +465,10 @@ def Sig.usedNames (sg : Sig) (f0 : TyFormula) : List String := sg.eventNames ++ 
 namespace Typing
 open Ctxt Check
 
-def convertVar (c : Ctxt) (x : String) : TM TVar := do return (x, ← getTtExn x c)
+def convertVar (c : Ctxt) (x : String) : TM TVar :=
+  match getTtExn x c with
+  | .ok t => .ok (x, t)
+  | .error e => if c.lenient then .ok (x, .int) else .error e
 
 mutual
 def convert (c : Ctxt) : Term String → TM (Term TVar)
@@ -542,8 +551,8 @@ def ofForm (sg : Sig) (lt : LetTypes) (c : Ctxt) : Form String Unit → TM (Ctxt
     let (c, mfs) ← ofFormulas sg lt c fs
     pure (c, .or s mfs)
   | .imp s g h => do let (c, mg) ← ofFormula sg lt c g; let (c, mh) ← ofFormula sg lt c h; pure (c, .imp s mg mh)
-  | .exists x g => do let (c, mg) ← ofFormula sg lt c g; pure (c, .exists (x, ← getTtExn x c) mg)
-  | .forall x g => do let (c, mg) ← ofFormula sg lt c g; pure (c, .forall (x, ← getTtExn x c) mg)
+  | .exists x g => do let (c, mg) ← ofFormula sg lt c g; pure (c, .exists (← convertVar c x) mg)
+  | .forall x g => do let (c, mg) ← ofFormula sg lt c g; pure (c, .forall (← convertVar c x) mg)
   | .prev i g => do let (c, mg) ← ofFormula sg lt c g; pure (c, .prev i mg)
   | .next i g => do let (c, mg) ← ofFormula sg lt c g; pure (c, .next i mg)
   | .once i g => do let (c, mg) ← ofFormula sg lt c g; pure (c, .once i mg)
@@ -566,8 +575,25 @@ end
 
 end Typing
 
-/-- `Tyformula.of_formula'`. -/
+/-- `Tyformula.of_formula'`. In `x < y AND h(x) AND h(y)` the types of `x` and `y` are not known yet at `x < y`. So if the
+    typing fails, it runs a second time, with the types that all atoms together give (from a `lenient` run). -/
 def typeFormula (sg : Sig) (f : Formula) : Except String TyFormula :=
-  (·.2) <$> Typing.ofFormula sg [] {} f
+  match Typing.ofFormula sg [] {} f with
+  | .ok r => .ok r.2
+  | .error e =>
+    match Typing.ofFormula sg [] { lenient := true } f with
+    | .error _ => .error e
+    | .ok (c, _) => match Typing.ofFormula sg [] { c with lenient := false } f with
+      | .ok r => .ok r.2
+      | .error _ => .error e
+
+/-- The formula with its variables renamed, and typed. If that fails, the aggregations' own variables get new names too:
+    in `(n <- SUM(y; ; h(y))) AND (EXISTS y. w(y))` the two `y` may have two types. -/
+def typedCopy (sg : Sig) (f : Formula) : Except String TyFormula :=
+  match convertVars f >>= typeFormula sg with
+  | .ok f0 => .ok f0
+  | .error e => match convertVarsOwn f >>= typeFormula sg with
+    | .ok f0 => .ok f0
+    | .error _ => .error e
 
 end Efc

@@ -47,7 +47,14 @@ theorem sub_sat : ∀ {φ φ' : MFOTL}, sub x s φ = some φ' → ∀ {σ v i},
     intro φ' h; unfold sub at h; split at h
     · exact same_sat ‹_› h
     · cases t with
-      | var _ => cases h
+      | var z =>
+        cases s with
+        | var y =>
+          simp only at h
+          split at h
+          · rename_i hz; cases h; subst hz; intro σ v i; simp only [ops, Function.update_self]
+          · cases h
+        | _ => cases h
       | const _ => cases h
       | app f ts => cases h; intro σ v i; simp only [ops, evals_sub]
   | neg φ ih =>
@@ -256,8 +263,9 @@ theorem put_all {t x φ' φ₀ φ} (h : Dir M false φ' φ) (h0 : Dir M false φ
 
 theorem Dir.note {p h φ' φ} (g : Dir M p φ' φ) : Dir M p (.note h φ') (.note h φ) := g
 
-/-- `values` goes the way that `p` says, for every choice of the terms. -/
-theorem values_dir {pick : Pick} : ∀ {φ : MFOTL} {C T s need p}, Dir M p (values pick C T s need p φ) φ
+/-- `values` goes the way that `p` says, for every choice of the terms, if `weak` gives what an `EXISTS` implies. -/
+theorem values_dir {pick : Pick} {weak : Weak} (hw : ∀ {x φ χ}, weak x φ = some χ → Dir M false χ (.ex x φ)) :
+    ∀ {φ : MFOTL} {C T s need p}, Dir M p (values pick weak C T s need p φ) φ
   | .note h φ, C, T, s, need, p => by
       unfold values
       split
@@ -268,52 +276,73 @@ theorem values_dir {pick : Pick} : ∀ {φ : MFOTL} {C T s need p}, Dir M p (val
         · rename_i hc
           have hp : p = true := by simp only [Bool.and_eq_true] at hc; exact hc.1
           subst hp
-          exact put_ex values_dir (Dir.ex values_dir)
-        · exact Dir.ex values_dir
+          exact put_ex (values_dir hw) (Dir.ex (values_dir hw))
+        · split
+          · rename_i hc
+            have hp : p = false := by simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc; exact hc.1
+            subst hp
+            rcases h1 : weak x (values pick weak C T none need false φ) with _ | χ
+            · exact Dir.ex (values_dir hw)
+            · exact (hw h1).trans (Dir.ex (values_dir hw))
+          · exact Dir.ex (values_dir hw)
       · rename_i heq; cases heq
         rename_i x φ
-        have all : Dir M p (.neg (.ex x (.neg (values pick C T none need p φ)))) (.neg (.ex x (.neg φ))) :=
-          Dir.neg (Dir.ex (Dir.neg (by rw [Bool.not_not]; exact values_dir)))
+        have all : Dir M p (.neg (.ex x (.neg (values pick weak C T none need p φ)))) (.neg (.ex x (.neg φ))) :=
+          Dir.neg (Dir.ex (Dir.neg (by rw [Bool.not_not]; exact (values_dir hw))))
         dsimp only
         split
         · rename_i hc
           have hp : p = false := by simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc; exact hc.1
           subst hp
-          exact put_all values_dir all
-        · exact all
-      · rename_i heq; cases heq; exact values_dir (φ := φ)
+          exact put_all (values_dir hw) all
+        · split
+          · rename_i hc
+            have hp : p = true := by simp only [Bool.and_eq_true] at hc; exact hc.1
+            subst hp
+            rcases h1 : weak x (nt (values pick weak C T none need true φ)) with _ | χ
+            · exact all
+            · exact Dir.neg ((hw h1).trans (Dir.ex (Dir.neg (values_dir hw))))
+          · exact all
+      · rename_i heq; cases heq; exact values_dir hw (φ := φ)
       all_goals first | exact Dir.refl | (rename_i heq; cases heq)
-  | .neg φ, _, _, _, _, _ => Dir.neg (values_dir (φ := φ))
-  | .ex x φ, _, _, _, _, _ => Dir.ex (values_dir (φ := φ))
-  | .prev i φ, _, _, _, _, _ => Dir.prev (values_dir (φ := φ))
-  | .next i φ, _, _, _, _, _ => Dir.next (values_dir (φ := φ))
+  | .neg φ, _, _, _, _, _ => Dir.neg (values_dir hw (φ := φ))
+  | .ex x φ, _, _, _, _, _ => Dir.ex (values_dir hw (φ := φ))
+  | .prev i φ, _, _, _, _, _ => Dir.prev (values_dir hw (φ := φ))
+  | .next i φ, _, _, _, _, _ => Dir.next (values_dir hw (φ := φ))
   | .and φ ψ, _, _, _, _, _ => by
       unfold values; dsimp only
       split
-      · exact Dir.and values_dir values_dir
-      · split <;> exact Dir.and values_dir values_dir
-  | .since i φ ψ, _, _, _, _, _ => Dir.since values_dir values_dir
-  | .«until» i φ ψ, _, _, _, _, _ => Dir.until values_dir values_dir
+      · exact Dir.and (values_dir hw) (values_dir hw)
+      · split <;> exact Dir.and (values_dir hw) (values_dir hw)
+  | .since i φ ψ, _, _, _, _, _ => Dir.since (values_dir hw) (values_dir hw)
+  | .«until» i φ ψ, _, _, _, _, _ => Dir.until (values_dir hw) (values_dir hw)
   | .letin e xs φ ψ, C, T, s, need, p => by
       unfold values; dsimp only
       split
-      · exact Dir.rest values_dir
+      · exact Dir.rest (values_dir hw)
       · rename_i q hq
         have he : okName e = true := by
-          by_contra h; rw [Bool.not_eq_true] at h; simp [h] at hq
+          by_contra h; rw [Bool.not_eq_true] at h; simp [way, h] at hq
         have hm : if q then mono [e] [] p ψ = true else mono [] [e] p ψ = true := by
-          rw [he] at hq
+          rw [way, he] at hq
           simp only [Bool.not_true, Bool.false_eq_true, if_false] at hq
           split at hq
           · cases hq; assumption
           · split at hq
             · cases hq; assumption
             · cases hq
-        split <;> exact (Dir.rest values_dir).trans (Dir.body values_dir hm)
+        split <;> exact (Dir.rest (values_dir hw)).trans (Dir.body (values_dir hw) hm)
   | .top, _, _, _, _, _ => Dir.refl
   | .pred _ _, _, _, _, _, _ => Dir.refl
   | .eq _ _, _, _, _, _, _ => Dir.refl
   | .agg _ _ _ _ _, _, _, _, _, _ => Dir.refl
+
+theorem chosen_dir {pick : Pick} {weak : Weak} (hw : ∀ {x φ χ}, weak x φ = some χ → Dir M false χ (.ex x φ)) {C T φ} :
+    Dir M true (chosen pick weak C T φ) φ := by
+  unfold chosen
+  split
+  · exact Dir.note (Dir.neg (Dir.until Dir.refl (Dir.neg (values_dir hw))))
+  · exact values_dir hw
 
 /-- **The policy with values implies the old one**, on every trace and whatever `pick` gives; and it is only made for a policy
     without free variables. -/
@@ -327,11 +356,6 @@ theorem choose_holds {pick C T φ φ'} (h : choose pick C T φ = some φ') : φ.
   simp only [Bool.or_eq_true, not_or, Bool.not_eq_true', Bool.not_eq_false] at hc
   have h1 : fvL φ = [] := by simpa using hc.1
   refine ⟨Set.eq_empty_iff_forall_notMem.2 fun x hx => by simpa [h1] using mem_fvL.2 hx, fun {σ v i} => ?_⟩
-  have : Dir M true (chosen pick C T φ) φ := by
-    unfold chosen
-    split
-    · exact Dir.note (Dir.neg (Dir.until Dir.refl (Dir.neg values_dir)))
-    · exact values_dir
-  exact this σ.toRead v i
+  exact chosen_dir (fun h => by cases h) σ.toRead v i
 end EnfflashVerified.Choose
 #print axioms EnfflashVerified.Choose.choose_holds

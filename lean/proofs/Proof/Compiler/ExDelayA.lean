@@ -29,8 +29,8 @@ theorem excuse_row {M : EFNames V} {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.t
     {n t : ℕ}
     {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf) (hAg : Agree M sf) (hso : sf.orders = s0.orders)
     (hrel : ∀ n, ordE sf (M.rel n) = sf.orders.find n) (hcmp : ∀ op, ordE sf (M.cmp op) = none)
-    {e : ℕ} {env : List String} {h : Enf.Held}
-    (hexc : ∀ cs, l.prog.excuses[e]? = some cs → ExcusesIn s0 sf env (.not (if h.marker then
+    {e : ℕ} {env used : List String} {h : Enf.Held}
+    (hexc : ∀ cs, l.prog.excuses[e]? = some cs → ExcusesIn s0 sf env used (.not (if h.marker then
       .and (.lookup (EF.san h.name) (h.args.map EF.termToEf ++ [.var "_held"])) (.cmp (.var "_held") .ge (.var "_start"))
       else .lookup (EF.san h.name) (h.args.map EF.termToEf))) cs)
     (hord : sf.orders.find (EF.san h.name) = none)

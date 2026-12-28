@@ -117,6 +117,8 @@ inductive RuleIn (M : Meaning V) [NamesOf M] (S : Sem V) (A : EFNames V) (Ev : S
       (hx : ∀ Rs Re w, RelsN M S A sf sf.orders (Known Ev items) Rs Re → Numd sf w →
         (∀ x ∈ feVars φ, x ∈ (expand lets [] (tesVars ts ++ feVars φ) c).patterns.flatMap (·.flatMap gpVars) →
           (EfProof.back (M := M) A sf w x).isSome) →
+        (∀ x, (EfProof.back (M := M) A sf w x).isSome → x ∈ (expand lets [] (tesVars ts ++ feVars φ) c).patterns.flatMap (·.flatMap gpVars) ∨
+          x ∈ feVars (expand lets [] (tesVars ts ++ feVars φ) c).filter) →
         (X.applies (X.excuse (.rule lb (signOf cause) (A.rel p) (Terms.abs S ets) delay next (clauseBack S cl) .tt)) Re w ↔
           ¬ HoldsFrom Rs (EfProof.back (M := M) A sf w) φ))
       (hnext : delay = none → next ≠ none → φ = .bool true) :
@@ -215,6 +217,19 @@ theorem Made.trigger_rel {R : Rels V} {Re : Draft.Interpretation S.voc} (hR : Re
     rw [← empty_params] at hv
     exact ⟨hn, hu, v, hv, fun x hx => ha x (by simp [hx])⟩
 
+omit H in
+/-- The variables of a valuation of a clause are those of its guards and its filter. -/
+theorem clause_names {R : Rels V} {c : EClause} {v : Vl M} (h : v ∈ clause M R ∅ c) :
+    ∀ x, (v x).isSome → x ∈ c.patterns.flatMap (·.flatMap gpVars) ∨ x ∈ feVars c.filter := by
+  intro x hx
+  obtain ⟨κ, hκ, -, hdom⟩ := h.1
+  rcases (Set.ext_iff.1 hdom x).1 hx with (h1 | h1) | ⟨γ, hγ, h1⟩
+  · exact h1.elim
+  · exact .inr h1
+  · split at hκ
+    · rw [List.mem_singleton.1 hκ] at hγ; cases hγ
+    · exact .inl (List.mem_flatMap.2 ⟨κ, hκ, List.mem_flatMap.2 ⟨γ, hγ, h1⟩⟩)
+
 /-- **A rule does the same by names and by numbers.** -/
 theorem Made.update_rel {Ts : Draft.Tables (VE M)} {Te : Draft.Tables S.voc} {τ n : ℕ} {last : Bool} {D : Set (Fact V)} {De : Set (Draft.REv S.voc)}
     {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv)
@@ -267,7 +282,7 @@ theorem Made.update_rel {Ts : Draft.Tables (VE M)} {Te : Draft.Tables S.voc} {τ
       intro k hk v w a hw hn hb ha
       refine ⟨hp, rfl, by cases cause <;> rfl, rfl, φ, rfl, fun Rs Re' hRR => ?_, hk⟩
       rw [holdsFrom_congr (w := EfProof.back A sf w) fun x hx => ha x (by simp [hx])]
-      refine hx Rs Re' w hRR hn fun x hx1 hx2 => ?_
+      refine hx Rs Re' w hRR hn (fun x hx1 hx2 => ?_) (clause_names hb)
       obtain ⟨κ, hκ, -, hdom⟩ := hb.1
       obtain ⟨κ0, hκ0, hx0⟩ := List.mem_flatMap.1 hx2
       have hne : (expand lets [] (tesVars ts ++ feVars φ) c).patterns ≠ [] := List.ne_nil_of_mem hκ0

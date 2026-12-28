@@ -83,6 +83,14 @@ def functional (L : List (Nat × Nat)) : Bool :=
     arities. -/
 def ok : Bool := okD sg f0 sf l pg tnf' lf (StaticCheck.relD sf sg tnf' pg f0)
 
+/-- All numbers that `evNumD` gives are below `2³²`: those of the loader's names and those after them (of lets that were
+    inlined or dropped). -/
+def fewNames : Bool := decide (sf.names.size + (StaticCheck.relD sf sg tnf' pg f0).length < 4294967296)
+
+/-- The message of a check that fails: `why`, or that the numbers do not fit, if they are not `few`. -/
+@[macro_inline] def orSize (good few : Bool) (why : String) : String :=
+  if good || few then why else "the program's lists and numbers fit the engine's types"
+
 /-! ### The names of the input -/
 
 /-- `n` is an event of the signature. -/

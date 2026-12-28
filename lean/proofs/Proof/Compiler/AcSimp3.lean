@@ -266,6 +266,16 @@ theorem keepVars_good (hB : AcBodyOk S P N) {f f' : Enf.TF} {φ φ' : UFormula S
     | some p => exact List.all_eq_true.2 fun x hx => List.all_eq_true.1 hb x (hs x hx)
   · exact ⟨φ, h, Eqv.refl _, le_rfl, by rw [hb, hf]; rfl⟩
 
+omit hN in
+/-- The body of a LET: `keepPars` gives the simplified one or the one it had. -/
+theorem keepPars_let {xs : List String} {f f' : Enf.TF} {φ φ' : UFormula S.voc} (hf : acOkF P f = true) (h : formula N f = some φ)
+    (h' : formula N f' = some φ') (he : Eqv φ φ') (hf' : acOkF P f' = true) :
+    ∃ ψ, formula N (keepPars xs f f') = some ψ ∧ Eqv φ ψ ∧ acOkF P (keepPars xs f f') = true := by
+  unfold keepPars
+  split
+  · exact ⟨φ', h', he, hf'⟩
+  · exact ⟨φ, h, Eqv.refl _, hf⟩
+
 variable (hB : AcBodyOk S P N)
 include hB
 
@@ -303,9 +313,11 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
     simp only [acOkForm, Bool.and_eq_true] at hp
     simp only [form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨φf, hφf, φg, hφg, rfl⟩ := h
-    obtain ⟨φ', h', he, hp'⟩ := acs_soundP f φf hp.1.2 hφf
+    obtain ⟨φ0, h0, he0, hp0⟩ := acs_soundP f φf hp.1.2 hφf
     obtain ⟨ψ', hg', heg, hpg'⟩ := acs_soundP g φg hp.2 hφg
     rw [acSimplifyCore]
+    generalize (vs.map fun p => VarLike.ident p.1) = xs
+    obtain ⟨φ', h', he, hp'⟩ := keepPars_let (xs := xs) hp.1.2 hφf h0 he0 hp0
     exact good_of (by simp [form, h', hg']) (Eqv.letin _ _ he heg) (by simp [acOkForm, hp.1.1, hp', hpg'])
   | .neg f, φ, hp, h => by
     simp only [acOkForm] at hp

@@ -36,7 +36,7 @@ name('fEx','TF','F.mk (Form.exists ("x", Ty.int) (F.mk (Form.neg (F.mk (Form.imp
 name('fS0','Efc.Formula','F.mk (Form.always (Interval.U (Span.second 0)) (F.mk (Form.forall "x" (F.mk (Form.imp Side.N (F.mk (Form.pred "A" [Term.var "x"]) ()) (F.mk (Form.pred "B" [Term.var "x"]) ())) ())) ())) ()')
 sub[-1]=('tree','',sub[-1][2],None)
 name('replays','List NowReplay','[("Exists0", (Span.second 0, false, []), [], some [("x", Ty.int)], fEx)]')
-name('cons','List Constr','[Constr.leq "B" (Sup.Obs, Cau.Cau), Constr.geq "B" (Sup.Obs, Cau.Cau), Constr.geq "Exists0" (Sup.Sup, Cau.NonCau), Constr.leq "Exists0" (Sup.Sup, Cau.NonCau)]')
+name('cons','List Constr','[Constr.leq "B" (Sup.Obs, Cau.Cau), Constr.geq "B" (Sup.NonObs, Cau.Cau), Constr.geq "Exists0" (Sup.Sup, Cau.NonCau), Constr.leq "Exists0" (Sup.Sup, Cau.NonCau)]')
 name('supRecipe','LetRecipe','LetRecipe.mk "Exists0" [] [LetPart.mk (Span.second 0) false [] [] (Sup.Sup, Cau.NonCau) fEx] none')
 name('cauRecipe','LetRecipe','LetRecipe.mk "Exists0" [] [LetPart.mk (Span.second 0) false [] [] (Sup.Obs, Cau.Cau) fEx] none')
 name('noCau','Err','Err.disj [Err.cast "A" (Sup.Obs, Cau.Cau) (Sup.Obs, Cau.NonCau), Err.cast "B" (Sup.Obs, Cau.Cau) (Sup.Sup, Cau.NonCau)]')
@@ -65,6 +65,9 @@ def tokens : Array SigParse.Tok := #[.STR "A", .LPA, .STR "x", .COL, .STR "int",
 /-- The signature: the built-ins, `A` and `B`. -/
 def sg : Efc.Sig := Sig.initial ++
   [("A", .pred ⟨1, [("x", .const .int)], (.Obs, .NonCau), 0, .Trace⟩), ("B", .pred ⟨1, [("x", .const .int)], (.Obs, .Cau), 0, .Trace⟩)]
+
+/-- What the compiler takes of it. -/
+def rsg : Efc.Sig := Pol.readable sg
 
 '''
 def wrap(s,ind='  '):
@@ -100,7 +103,7 @@ words=['"6:always1:U1:s1:0"','"3:all"','"3:imp1:N"','"4:pred"']
 for k,(a,r) in enumerate(c['unwords']): F.append((f'unwords{k+1}',f'Pol.unwords.go {words[k]}.toList [] = {r.replace("Except.ok",".ok")}'))
 one=lambda op: c[op][0]
 F.append(('convertVars',f'Convert.aux tree {P(one("convS")[0][1])} = {one("convS")[1]}'))
-F.append(('ofFormula',f'Typing.ofFormula sg [] (Ctxt.mk [] default 0 0) tree = {one("ofFormula")[1]}'))
+F.append(('ofFormula',f'Typing.ofFormula rsg [] (Ctxt.mk [] default 0 0 false) tree = {one("ofFormula")[1]}'))
 F.append(('convertVars2',f'Convert.aux fAll {P(one("conv")[0][1])} = {one("conv")[1]}'))
 F.append(('convertLets','convertLets [] fAll [] = (fAll, [])'))
 F.append(('dropDead','dropDeadRen [] fAll = fAll'))
@@ -109,7 +112,7 @@ F.append(('height','height fAll = 4'))
 F.append(('notMonitorable','notMonitorable fAll = false'))
 doc={'aux1':'No way to cause `Exists0`.','aux2':'`Exists0` is suppressed by causing `B(x)`.','aux3':'The policy is `¬ Exists0()`: suppress it.'}
 for k,(a,r) in enumerate(c['aux']):
-    F.append((f'aux{k+1}','aux ⟨sg, Span.second 0, false, []⟩ '+' '.join(P(x) for x in a[1:])+' = '+r))
+    F.append((f'aux{k+1}','aux ⟨rsg, Span.second 0, false, []⟩ '+' '.join(P(x) for x in a[1:])+' = '+r))
 F.append(('acSimplify','Constr.acSimplify '+P(one('acConstr')[0][0])+' = Constr.conj cons'))
 nm=['sA','sT','sE']
 S={}

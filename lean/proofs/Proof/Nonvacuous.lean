@@ -213,7 +213,8 @@ theorem strictArgs_of {fs : Bool} {sg : Sig} {f : Efc.Formula} {f0 : TyFormula} 
   simp only [List.all_eq_true] at hin
   have hS := hin ("no strict function of the signature is without arguments", _) (by
     unfold Fragment.checks; repeat (first | exact List.mem_cons_self | apply List.mem_cons_of_mem))
-  have hA := hin ("each name of the program has one arity", _) (by
+  have hA := hin (Arity.orSize (Arity.ok sg f0 o.sf o.l o.pg o.tnf' o.lf) (Arity.fewNames sg f0 o.sf o.pg o.tnf')
+    "each name of the program has one arity", _) (by
     unfold Fragment.checks; repeat (first | exact List.mem_cons_self | apply List.mem_cons_of_mem))
   have hC := hin ("the engine's checks", _) (by
     unfold Fragment.checks; repeat (first | exact List.mem_cons_self | apply List.mem_cons_of_mem))

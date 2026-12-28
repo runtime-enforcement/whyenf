@@ -1,4 +1,5 @@
 import Efc.Sharpen
+import Efc.LetNames
 
 /-!
   **Quantifiers pulled out of the parts with the future** (`pull`): `a(x) IMPLIES (FORALL y. (r(x,y) IMPLIES NEXT g(x,y)))`
@@ -51,7 +52,10 @@ def varsAll : MFOTL → List String
 
 /-- `x` with a number, not in `vs`. -/
 def newVar (vs : List String) (x : String) : String :=
-  (((List.range (vs.length + 1)).map fun k => x ++ toString (k + 1)).find? (!vs.contains ·)).getD x
+  (((List.range (vs.length + 1)).find? fun k => !vs.contains (x ++ toString (k + 1))).map fun k => x ++ toString (k + 1)).getD x
+
+/-- `vs` with those of `xs` that it does not have. -/
+def also (xs vs : List String) : List String := xs.foldl (fun vs x => if vs.contains x then vs else x :: vs) vs
 
 /-- The quantifiers bind different variables, none of `vs`; with the variables used. -/
 def uniq (vs : List String) : MFOTL → MFOTL × List String
@@ -67,8 +71,8 @@ def uniq (vs : List String) : MFOTL → MFOTL × List String
   | .and φ ψ => let (φ, us) := uniq vs φ; let (ψ, us) := uniq us ψ; (.and φ ψ, us)
   | .since i φ ψ => let (φ, us) := uniq vs φ; let (ψ, us) := uniq us ψ; (.since i φ ψ, us)
   | .«until» i φ ψ => let (φ, us) := uniq vs φ; let (ψ, us) := uniq us ψ; (.«until» i φ ψ, us)
-  | .letin e xs φ ψ => let (ψ, us) := uniq (xs ++ varsAll φ ++ vs) ψ; (.letin e xs φ ψ, us)
-  | φ => (φ, varsAll φ ++ vs)
+  | .letin e xs φ ψ => let (ψ, us) := uniq (also (xs ++ varsAll φ) vs) ψ; (.letin e xs φ ψ, us)
+  | φ => (φ, also (varsAll φ) vs)
 
 /-! ## The parts -/
 
@@ -77,9 +81,13 @@ def nt (φ : MFOTL) : MFOTL := .note (words ["neg"]) (.neg φ)
 /-- `∃xs. ⋀φs` -/
 abbrev Case := List String × List MFOTL
 
-/-- All pairs of cases; nothing if an `EXISTS` variable of the one is free in the other. -/
+/-- No part of the cases has a LET. -/
+def noLets (cs : List Case) : Bool := cs.all fun c => c.2.all fun φ => (lets φ).isEmpty
+
+/-- All pairs of cases; nothing if an `EXISTS` variable of the one is free in the other, or a LET would be copied. -/
 def pairs (as bs : List Case) : Option (List Case) :=
-  if as.length * bs.length ≤ 64 && as.all fun a => bs.all fun b => (a.2 ++ b.2).all aggOk &&
+  if as.length * bs.length ≤ 64 && (bs.length ≤ 1 || noLets as) && (as.length ≤ 1 || noLets bs) &&
+      as.all fun a => bs.all fun b => (a.2 ++ b.2).all aggOk &&
       !(b.2.flatMap fvL).any a.1.contains && !(a.2.flatMap fvL).any b.1.contains then
     some (as.flatMap fun a => bs.map fun b => (a.1 ++ b.1, a.2 ++ b.2))
   else none

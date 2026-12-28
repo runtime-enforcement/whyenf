@@ -39,7 +39,7 @@ theorem front_link' {S : Sem V} (N0 : Names String V) {f : Efc.Formula} {f0 : Ef
     (hlen : (Efc.F.allVars f).length + (Efc.F.allVars f0).length < 4294967296) :
     ∃ r : String → U32, (∀ x ∈ Efc.F.allVars f0, r x.1 = N0.var x.1) ∧
       (∀ x ∈ Efc.F.allVars f, ∀ y ∈ Efc.F.allVars f, r x = r y → x = y) ∧
-      ((∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N0.dom a = N0.dom b) → ∀ (φ ψ : UFormula S.voc),
+      ((∀ a b : Efc.Dom, Efc.Dom.beq a b = true → N0.dom a = N0.dom b) → Front.EqOk S N0 (Efc.items f) → ∀ (φ ψ : UFormula S.voc),
         formula { N0 with var := r } f = some φ → formula (Front.liftN N0) f0 = some ψ →
         ∀ σ v i, φ.sat σ v i ↔ ψ.sat σ v i) := by
   obtain ⟨merge, hfront⟩ := hfront
@@ -50,9 +50,9 @@ theorem front_link' {S : Sem V} (N0 : Names String V) {f : Efc.Formula} {f0 : Ef
       obtain ⟨y, hy, rfl⟩ := hy
       exact hinj0 x hx y hy e) (by rw [hvars, List.length_map]; norm_num; exact hlen)
   refine ⟨r, fun x hx => hrA x.1 (by rw [hvars]; exact List.mem_map_of_mem hx),
-    fun x hx y hy e => hrI x (.inr hx) y (.inr hy) e, fun hfl φ ψ hφ hψ => ?_⟩
+    fun x hx y hy e => hrI x (.inr hx) y (.inr hy) e, fun hfl hq φ ψ hφ hψ => ?_⟩
   obtain ⟨φ1, hφ1, -, h1⟩ := Front.firstPass_sem (N := { N0 with var := r }) merge
-    (fun x hx y hy e => hrI x (.inr hx) y (.inr hy) e) hfl hφ
+    (fun x hx y hy e => hrI x (.inr hx) y (.inr hy) e) hfl hq hφ
   obtain ⟨ψ', hψ', he⟩ := Front.front_equiv (N := { N0 with var := r })
     (X := {x | x ∈ Efc.F.allVars (Efc.erase f0) ∨ x ∈ Efc.F.allVars f}) (fun x hx y hy e => hrI x hx y hy e) hfl
     (fun x hx => .inr (Front.firstPass_vars merge f hx)) (fun x hx => .inl hx) hfront hφ1

@@ -36,17 +36,9 @@ theorem isEnding_num (k : ℕ) {u : List Char}
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
   rcases hu with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
-theorem san_num (k : ℕ) : san (toString k) = toString k := by
-  unfold san
-  refine if_pos (List.all_eq_true.2 fun c hc => ?_)
-  have h : c.isDigit = true := digits k c hc
-  have h1 : c.toNat ≤ 57 := by simp only [Char.isDigit, Bool.and_eq_true, decide_eq_true_eq] at h; exact h.2
-  simp only [EF.plainChar, EF.isAlnum, Char.isAlphanum, h, Bool.or_true, Bool.and_true, Bool.or_eq_true, decide_eq_true_eq]
-  exact .inl (by omega)
+theorem san_num (k : ℕ) : san (toString k) = toString k := rfl
 
-theorem san_dot (r : String) (k : ℕ) : san s!"{r}.{k}" = san r ++ "_" ++ toString k := by
-  rw [show s!"{r}.{k}" = r ++ "." ++ toString k from rfl, san_append, san_append, san_num,
-    show san "." = "_" by simp [san, EF.sanSlow, EF.plainChar, EF.isAlnum]; decide]
+theorem san_dot (r : String) (k : ℕ) : san s!"{r}_{k}" = san r ++ "_" ++ toString k := rfl
 
 /-- What the passes make of a let `r`: `r` with an ending, also if `_pos` or `_neg` follows. -/
 theorem of_ending {r x : String} (h : Of r x) (e : String) (he : e ∈ ends) :
@@ -75,13 +67,13 @@ theorem num_last (k : ℕ) (a : String) : ∃ c, (a ++ toString k).toList.getLas
   refine ⟨(toString k).toList.getLast hne, ?_, digits k _ (List.getLast_mem hne)⟩
   rw [String.toList_append, List.getLast?_append_of_ne_nil _ hne, List.getLast?_eq_some_getLast hne]
 
-/-- The last character of such a name, other than `r`: a digit after a dot, or `d`. -/
+/-- The last character of such a name, other than `r`: a digit after a `_`, or `d`. -/
 theorem of_last {r x : String} (h : Of r x) :
-    x = r ∨ x.toList.getLast? = some 'd' ∨ '.' ∈ x.toList ∧ ∃ c, x.toList.getLast? = some c ∧ c.isDigit = true := by
+    x = r ∨ x.toList.getLast? = some 'd' ∨ '_' ∈ x.toList ∧ ∃ c, x.toList.getLast? = some c ∧ c.isDigit = true := by
   obtain ⟨y, hy, rfl | rfl⟩ := h
   · rcases hy with rfl | ⟨k, rfl⟩
     · exact .inl rfl
-    · exact .inr (.inr ⟨by rw [show s!"{r}.{k}" = r ++ "." ++ toString k from rfl]; simp [String.toList_append], num_last k (r ++ ".")⟩)
+    · exact .inr (.inr ⟨by rw [show s!"{r}_{k}" = r ++ "_" ++ toString k from rfl]; simp [String.toList_append], num_last k (r ++ "_")⟩)
   · exact .inr (.inl (by simp [ddName, String.toList_append]))
 
 theorem part_last {a e : String} (he : e = "_pos" ∨ e = "_neg") :
@@ -127,13 +119,7 @@ theorem NamesApart.table {n0 : ℕ} {f g : TyFormula} (hA : NamesApart n0 f)
   intro h
   rcases h1 _ h with h | ⟨r, hr, ho⟩
   · exact no h
-  · have hd : '.' ∉ (heldName i ++ e).toList := by
-      rw [show heldName i = "Held" ++ toString i from rfl, String.toList_append, String.toList_append]
-      simp only [List.mem_append, not_or]
-      refine ⟨⟨by decide, fun h => absurd (digits i _ h) (by decide)⟩, ?_⟩
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at he
-      rcases he with rfl | rfl | rfl <;> decide
-    rcases of_last ho with h | h | ⟨h, -⟩
+  · rcases of_last ho with h | h | ⟨h, c, hl, hc⟩
     · exact no (h ▸ lNames_sub f _ hr)
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at he
       rcases he with rfl | he
@@ -141,7 +127,14 @@ theorem NamesApart.table {n0 : ℕ} {f g : TyFormula} (hA : NamesApart n0 f)
         rw [String.append_empty, show heldName i = "Held" ++ toString i from rfl, hc] at h
         cases h; revert hc'; decide
       · rcases part_last (a := heldName i) he with h' | h' <;> · rw [h] at h'; simp at h'
-    · exact hd h
+    · -- a digit is last, so `e = ""`, but there is no `_` in `Held k`
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+      rcases he with rfl | he
+      · rw [String.append_empty, show heldName i = "Held" ++ toString i from rfl, String.toList_append, List.mem_append] at h
+        rcases h with h | h
+        · revert h; decide
+        · exact absurd (digits i _ h) (by decide)
+      · rcases part_last (a := heldName i) he with h' | h' <;> · rw [hl] at h'; cases h'; revert hc; decide
 
 /-- **What `maps_total` asks of the front end's lets holds**, if the typed formula's names are `NamesApart`. -/
 theorem front_ok {n0 : ℕ} {fs : Bool} {f0 : TyFormula} {evs : List String} {lf : LFormula TVar}
@@ -161,27 +154,26 @@ theorem front_ok {n0 : ℕ} {fs : Bool} {f0 : TyFormula} {evs : List String} {lf
 /-! ### From the policy -/
 
 /-- **After `renameLets`, the names of the typed formula are apart from those that the compiler makes.** -/
-theorem policy_apart {evs : List String} {sg : Efc.Sig} {φ φ' : MFOTL} {f f' : Formula} {f0 : TyFormula} {m : Bool}
-    (hr : renameLets evs φ = some φ') (hs : resugar φ' = .ok f) (h1 : convertVars (firstPass m f) = .ok f')
-    (h2 : typeFormula sg f' = .ok f0) : NamesApart (startAt sg.eventNames) f0 := by
-  obtain ⟨n1, n2⟩ := TypeNames.front0_names hs h1 h2
+theorem policy_apart {evs : List String} {sg : Efc.Sig} {φ φ' : MFOTL} {f : Formula} {f0 : TyFormula} {m : Bool}
+    (hr : renameLets evs φ = some φ') (hs : resugar φ' = .ok f) (h1 : typedCopy sg (firstPass m f) = .ok f0) : NamesApart (startAt sg.eventNames) f0 := by
+  obtain ⟨n1, n2⟩ := TypeNames.front0_names hs h1
   refine ⟨fun r hr' s hs' e he => renameLets_apart hr (n2 r hr') (List.mem_append_right _ (n1 s hs').1) he, fun i hi e he s hs' => ?_⟩
   rcases (n1 s hs').2 with h | h
   · exact held_let hr h i he
   · exact held_event hi he h
 
 theorem front_of {fs : Bool} {sg : Efc.Sig} {f : Formula} {f0 : TyFormula} {nf : Enf.NFormula} (h : verifiedFront fs sg f = .ok (f0, nf)) :
-    ∃ m f' lf, convertVars (firstPass m f) = .ok f' ∧ typeFormula sg f' = .ok f0 ∧
+    ∃ m lf, typedCopy sg (firstPass m f) = .ok f0 ∧
       lformulaChecked fs false f0 (sg.usedNames f0) = .ok lf ∧ Enf.enforce sg Span.zero true lf = .ok nf := by
   have go : ∀ m, (do
-      let f0 ← typeFormula sg (← convertVars (firstPass m f))
+      let f0 ← typedCopy sg (firstPass m f)
       let nf ← Enf.enforce sg Span.zero true (← lformulaChecked fs false f0 (sg.usedNames f0))
-      pure (f0, nf) : Except String _) = .ok (f0, nf) → ∃ m f' lf, convertVars (firstPass m f) = .ok f' ∧ typeFormula sg f' = .ok f0 ∧
+      pure (f0, nf) : Except String _) = .ok (f0, nf) → ∃ m lf, typedCopy sg (firstPass m f) = .ok f0 ∧
       lformulaChecked fs false f0 (sg.usedNames f0) = .ok lf ∧ Enf.enforce sg Span.zero true lf = .ok nf := fun m h => by
     simp only [Bridge.ok_bind] at h
-    obtain ⟨f', h1, g0, h2, lf, h3, nf', h4, h⟩ := h
+    obtain ⟨g0, h1, lf, h3, nf', h4, h⟩ := h
     cases h
-    exact ⟨m, f', lf, h1, h2, h3, h4⟩
+    exact ⟨m, lf, h1, h3, h4⟩
   unfold verifiedFront at h
   dsimp only at h
   split at h
@@ -225,9 +217,9 @@ theorem no_circle {evs : List String} {sg : Efc.Sig} {φ φ' : MFOTL} {f : Formu
     (∃ x, Enf.predMap (lm.filter keep) = .ok x) ∧ (∃ x, Enf.predMap m = .ok x) ∧ (∃ x, EF.monMaps m = .ok x) ∧
       ∀ {sg tnf tnf' strict}, tnf.letMap = m → EF.revalidate sg tnf strict = .ok tnf' →
         (∃ x, Enf.predMap tnf'.letMap = .ok x) ∧ ∃ x, EF.monMaps tnf'.letMap = .ok x := by
-  obtain ⟨m, f', lf, h1, h2, h3, h4⟩ := front_of hf
+  obtain ⟨m, lf, h1, h3, h4⟩ := front_of hf
   obtain ⟨hk, h3, -, -⟩ := Front.lformulaChecked_eq h3
-  obtain ⟨sc, nk⟩ := front_ok hk h3 (policy_apart hr hs h1 h2)
+  obtain ⟨sc, nk⟩ := front_ok hk h3 (policy_apart hr hs h1)
   obtain ⟨ctx, rfl, ht⟩ := types_of h4
   exact ⟨LetMapOrder.predMap_total sc nk ht List.mem_cons_self hc keep, LetMapOrder.maps_total sc nk ht List.mem_cons_self hc keep cs⟩
 
@@ -259,7 +251,8 @@ theorem can_throw {α} {e : String} {b : α} (h : Can (throw e) b) : False := by
 /-- A result of `solution`. -/
 def Result (nf : Enf.NFormula) (t : Enf.TNFormula) : Prop :=
   ∃ sol lm, ∃ keep : String × Enf.TLet → Bool, ∃ cs, Enf.compileLets nf.letMap sol nf.recipes = .ok (some lm) ∧
-    t.letMap = Enf.downgradeFilterLets (lm.filter keep) cs
+    t.letMap = Enf.downgradeFilterLets (lm.filter keep) cs ∧
+    (∃ d, t.mainReplay = nf.mainReplay.map fun (c, m, f) => (c, m, f, d)) ∧ ∀ x ∈ t.letNames, x ∈ nf.letNames
 
 theorem can_lift {α} {x : Except String α} {a : α} (h : Can (liftM x) a) : x = .ok a := by
   obtain ⟨w, w', h⟩ := h
@@ -284,11 +277,10 @@ theorem solution_result {sg nf clauses constr d t q} (h : Enf.solution sg nf cla
     · cases h
     · dsimp only at h
       obtain ⟨_, -, h⟩ := ok_bind h
-      obtain ⟨_, -, h⟩ := ok_bind h
       split at h
       · cases h
       · cases h
-        exact ⟨sol, lm, _, _, h1, rfl⟩
+        exact ⟨sol, lm, _, _, h1, rfl, ⟨_, rfl⟩, fun _ hx => List.mem_of_mem_filter hx⟩
 
 theorem try_result {sg nf clauses constr d t} (h : Can (Enf.trySolution sg nf clauses constr d) (some t)) : Result nf t := by
   unfold Enf.trySolution at h
@@ -374,7 +366,7 @@ theorem result_no_circle {evs : List String} {sg : Efc.Sig} {φ φ' : MFOTL} {f 
     (∃ x, Enf.predMap t.letMap = .ok x) ∧ (∃ x, EF.monMaps t.letMap = .ok x) ∧
       ∀ {sg' t' strict}, EF.revalidate sg' t strict = .ok t' →
         (∃ x, Enf.predMap t'.letMap = .ok x) ∧ ∃ x, EF.monMaps t'.letMap = .ok x := by
-  obtain ⟨sol, lm, keep, cs, hc, e⟩ := ht
+  obtain ⟨sol, lm, keep, cs, hc, e, -⟩ := ht
   obtain ⟨-, h1, h2, h3⟩ := no_circle hr hs hf hc keep cs
   exact ⟨e ▸ h1, e ▸ h2, fun h => h3 e h⟩
 

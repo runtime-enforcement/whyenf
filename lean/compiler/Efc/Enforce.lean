@@ -552,8 +552,9 @@ def destructNexts : TF → List Interval × List TF
 def Interval.isZero : Interval → Bool | .B a b => a.isZero && b.isZero | .U _ => false
 def Interval.isBounded : Interval → Bool | .B .. => true | .U _ => false
 
+/-- A value for `x`. The float is `0.0`, written by its bits, so that `(Float.ofBits 0).toBits == 0` tests that they are kept. -/
 def dummyForVar (x : TVar) : TT :=
-  .const (match x.2 with | .int => .int 0 | .str => .str "" | .float => .float 0.0)
+  .const (match x.2 with | .int => .int 0 | .str => .str "" | .float => .float (Float.ofBits 0))
 
 def dummyVar (x : TVar) : TT := .var x
 
@@ -661,10 +662,20 @@ def tryPullingGuard (m : LetMap) (x : TVar) (p : Bool) (trigger : Trigger) (allo
     let base := if trigger.guards.isEmpty then [[]] else trigger.guards
     pullGuardAux m x allowTable trigger base p trigger.filter
 
+/-- Each guard of the trigger has `x = d` for some `d`. -/
+def eqGuarded (x : TVar) (trigger : Trigger) : Bool :=
+  !trigger.guards.isEmpty && trigger.guards.all fun fs => fs.any fun g =>
+    match g.form with
+    | .eqConst trm _ => trm == dummyVar x
+    | _ => false
+
 def pullGuard (ctx : Ctx) (m : LetMap) (x : TVar) (p : Bool) (trigger : Trigger) : Option Trigger :=
   let r := tryPullingGuard m x p trigger false
   let r := match r with
     | none => if ctx.allowTable then tryPullingGuard m x p trigger true else none
+    | _ => r
+  let r := match r with
+    | none => if eqGuarded x trigger then some trigger else none
     | _ => r
   r.map Trigger.dedup
 
@@ -851,26 +862,32 @@ def sigEnftype (sg : Sig) (e : String) : Except String Enftype := do
   | .func _ => throw "unpred is undefined for Funs"
 
 mutual
-/-- Some conjunct is an atom with the argument `x`: the loader makes a guard of it. -/
-def hasAtom (x : TVar) : TF → Bool
-  | .mk (.pred _ ts) _ => ts.contains (dummyVar x)
-  | .mk (.and _ fs) _ => hasAtomL x fs
-  | _ => false
+/-- The relation of the first conjunct that is an atom without functions and with the argument `x`: the loader makes a
+    guard of it. -/
+def firstAtom (x : TVar) : TF → Option String
+  | .mk (.pred r ts) _ => if ts.all (·.isAtom) && ts.contains (dummyVar x) then some r else none
+  | .mk (.and _ fs) _ => firstAtomL x fs
+  | _ => none
 
-def hasAtomL (x : TVar) : List TF → Bool
-  | [] => false
-  | f :: fs => hasAtom x f || hasAtomL x fs
+def firstAtomL (x : TVar) : List TF → Option String
+  | [] => none
+  | f :: fs => match firstAtom x f with
+    | some r => some r
+    | none => firstAtomL x fs
 end
 
-/-- The loader cannot give `x` a value: neither the guards nor an atom among the conjuncts have it. -/
-def lostGuard (x : TVar) (t : Trigger) : Bool :=
+/-- The loader cannot give `x` a value: the guards do not have it, and no atom among the conjuncts does, or the first
+    one that does is of a let without rows. -/
+def lostGuard (m : LetMap) (x : TVar) (t : Trigger) : Bool :=
   (fv t.filter).contains x && (t.guards.isEmpty || !t.guards.all (·.any fun g => (fv g).contains x)) &&
-    !hasAtom x t.filter
+    match firstAtom x t.filter with
+    | some r => (guardQuality m r).1
+    | none => true
 
 /-- The trigger with a guard for `x`, the variable of the quantifier, if it has none (the effects do not
     have it) and can be guarded. -/
 def guardOwn (ctx : Ctx) (m : LetMap) (p : Bool) (x : TVar) (t : Trigger) : Trigger :=
-  if lostGuard x t then (quantStep ctx m p x (some t)).getD t else t
+  if lostGuard m x t then (quantStep ctx m p x (some t)).getD t else t
 
 /-- Normalise the triggers of a quantifier's clauses (`Forall` when causing,
 `Exists` when suppressing). -/
@@ -1003,7 +1020,7 @@ def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
           let et ← liftE (sigEnftype ctx.sg e)
           if Enftype.isCausable et then
             ok [([{ trigger := Trigger.make (mkF .TT), effects := [.cau e terms], labels := [] }],
-              .conj [.leq e et, .geq e Enftype.cau], .leaf)]
+              .conj [.leq e et, .geq e Enftype.caubot], .leaf)]
           else pure (.impossible (.cast e Enftype.cau et))
         else pure (.impossible (.cast e Enftype.obs Enftype.cau))
     | .neg g => pure (wrapS .one (← aux ctx m (Enftype.neg t) g))

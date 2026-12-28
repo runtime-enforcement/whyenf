@@ -583,7 +583,7 @@ theorem go_sharp {M : Meaning} {T nm} (φ : MFOTL) {Γ : Sc} {c lo φ'} (hok : �
         split at h3
         · rename_i hc
           simp only [Bool.and_eq_true, List.contains_iff_mem, List.all_eq_true, decide_eq_true_eq] at hc
-          obtain ⟨⟨hr, hf⟩, hd⟩ := hc
+          obtain ⟨⟨⟨hr, hf⟩, hd⟩, -⟩ := hc
           cases h3
           obtain ⟨vs, hW, hb, hvs⟩ := versions_of (h := hint) (xs := xs) h2 (fun x b hx => by
             split at hx <;> simp only [Option.bind_eq_some_iff] at hx <;> obtain ⟨y, -, hx⟩ := hx <;> split at hx <;> cases hx <;> rfl)

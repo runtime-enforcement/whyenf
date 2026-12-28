@@ -434,10 +434,13 @@ theorem foldl_held {P : String → Prop} : ∀ (hl : List LetD) (L : List Made) 
     have := foldl_held hl _ _ h1 fun d' h' => hd d' (.tail _ h')
     simpa using this
 
-/-- **The lets that the typing gives**: those of the front end, then the held ones. -/
-theorem types_inv {lf : LFormula TVar} {nfs : List NFormula} (h : types ctx lf = .ok (.possible nfs)) :
+/-- **What the typing gives**: the lets of the front end, then the held ones; what the main clauses are replayed from has the front end's
+    lets and formula; and the names of all these lets. -/
+theorem types_main {lf : LFormula TVar} {nfs : List NFormula} (h : types ctx lf = .ok (.possible nfs)) :
     ∀ nf ∈ nfs, ∃ st : St, HeldOk (start ctx) (allRead lf) st ∧
-      Inv (frontMade lf ++ st.held.map fun d => (d.name, allRead lf)) nf.letMap := by
+      Inv (frontMade lf ++ st.held.map fun d => (d.name, allRead lf)) nf.letMap ∧
+      (∃ c m, nf.mainReplay = some (c, m, lf.formula) ∧ Inv (frontMade lf) m) ∧
+      nf.letNames = lf.lets.map (·.name) ++ st.held.map (·.name) := by
   unfold types at h
   dsimp only at h
   have key : ∀ (ls : List (LetDef TVar)) (L : List Made) (m : LetMap) (errs : List Err), (∀ d ∈ ls, d ∈ lf.lets) → Inv L m →
@@ -474,7 +477,9 @@ theorem types_inv {lf : LFormula TVar} {nfs : List NFormula} (h : types ctx lf =
   obtain ⟨⟨v, s1⟩, h1, h2⟩ := except_map_ok h
   cases h2
   refine ((?_ : Post (HeldOk (start ctx) (allRead lf)) (fun v => ∀ nfs, v = .possible nfs → ∀ nf ∈ nfs, ∃ st : St, HeldOk (start ctx) (allRead lf) st ∧
-      Inv (frontMade lf ++ st.held.map fun d => (d.name, allRead lf)) nf.letMap) _) _ _ _
+      Inv (frontMade lf ++ st.held.map fun d => (d.name, allRead lf)) nf.letMap ∧
+      (∃ c m, nf.mainReplay = some (c, m, lf.formula) ∧ Inv (frontMade lf) m) ∧
+      nf.letNames = lf.lets.map (·.name) ++ st.held.map (·.name)) _) _ _ _
       ⟨fun i d h => by simp at h, fun d h => by cases h⟩ h1).2 _ rfl
   · refine post_bind (key lf.lets [] [] [] (fun _ h => h) inv_nil) fun r hr => ?_
     split
@@ -487,8 +492,14 @@ theorem types_inv {lf : LFormula TVar} {nfs : List NFormula} (h : types ctx lf =
       · exact post_pure fun _ e => by cases e
       · refine post_pure fun _ e nf hnf => ?_
         cases e; rw [List.mem_singleton.1 hnf]
-        exact ⟨st, hst, by simpa [frontMade] using foldl_held st.held _ _ hr hst.ln⟩
+        exact ⟨st, hst, by simpa [frontMade] using foldl_held st.held _ _ hr hst.ln, ⟨_, _, rfl, by simpa [frontMade] using hr⟩, by simp [Function.comp_def]⟩
     · exact post_pure fun _ e => by cases e
+
+/-- **The lets that the typing gives**: those of the front end, then the held ones. -/
+theorem types_inv {lf : LFormula TVar} {nfs : List NFormula} (h : types ctx lf = .ok (.possible nfs)) :
+    ∀ nf ∈ nfs, ∃ st : St, HeldOk (start ctx) (allRead lf) st ∧
+      Inv (frontMade lf ++ st.held.map fun d => (d.name, allRead lf)) nf.letMap := fun nf hnf =>
+  let ⟨st, h1, h2, _⟩ := types_main h nf hnf; ⟨st, h1, h2⟩
 end
 
 /-! ### `compileLets` -/

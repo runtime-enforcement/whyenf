@@ -39,7 +39,8 @@ def checks (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (tnf : Enf.TNFormula) (
     ("the formula's names are not those of obligations nor _pos versions", EF.evsApart f0 tnf && EF.posApart f0 o.tnf'),
     ("the enforcement has a main replay", tnf.mainReplay.isSome),
     ("the raised lets have no type and no free variable", EF.extraOk o.lf o.tnf'),
-    ("the static checks of the loaded program", StaticCheck.staticOk o.sf o.l o.pg sg o.tnf' o.lf f0 fixSince),
+    -- fails only on sizes: `Checks.front_check5`
+    ("the program has too many functions, names or variables, or too large intervals, for the engine", StaticCheck.staticOk o.sf o.l o.pg sg o.tnf' o.lf f0 fixSince),
     ("the names of the formula are numbered apart and plain",
       NameCheck.nameOk o.sf o.l sg o.pg o.lf f0 tnf o.tnf' (frontNames false f0 (sg.usedNames f0)) fixSince),
     ("an obligation never raised has no rule and no number in use", Never.neverOk o.sf o.l sg o.tnf'),
@@ -48,8 +49,10 @@ def checks (fixSince : Bool) (sg : Sig) (f0 : TyFormula) (tnf : Enf.TNFormula) (
     ("every check has its test", RunCheck.checksOk o.l),
     ("the comparisons have their relations", RunCheck.cmpsOk o.sf o.l),
     ("_tp is the engine's", RunCheck.tpOk o.sf o.l o.tnf'),
-    ("each name of the program has one arity", Arity.ok sg f0 o.sf o.l o.pg o.tnf' o.lf),
-    ("no name of the program is an event of the signature", Arity.ownOk sg f0 o.sf o.l o.pg o.tnf' o.lf),
+    (Arity.orSize (Arity.ok sg f0 o.sf o.l o.pg o.tnf' o.lf) (Arity.fewNames sg f0 o.sf o.pg o.tnf')
+        "each name of the program has one arity", Arity.ok sg f0 o.sf o.l o.pg o.tnf' o.lf),
+    (Arity.orSize (Arity.ownOk sg f0 o.sf o.l o.pg o.tnf' o.lf) (Arity.fewNames sg f0 o.sf o.pg o.tnf')
+        "no name of the program is an event of the signature", Arity.ownOk sg f0 o.sf o.l o.pg o.tnf' o.lf),
     ("no strict function of the signature is without arguments",
       sg.all fun (_, e) => match e with | .func fn => !(fn.strict && fn.arity == 0) | _ => true),
     ("the program's names are distinct", Arity.namesApart o.sf),

@@ -249,10 +249,46 @@ def clause (c : EClause) (params : List String) (reads : List Nat) : LM (Core.Cl
   let (f, rs') ← filter rs c.filter
   pure ({ guards, filter := f }, rs')
 
+def isApp : TE → Bool
+  | .app .. => true
+  | _ => false
+
+/-- The variables that an atom without functions gives a value to. -/
+def plainVars : FE → List String
+  | .lookup _ args => if args.any isApp then [] else tesVars args
+  | _ => []
+
+/-- A name that is not in `used` (it is longer); another for each `j`. -/
+def newName (used : List String) (j : Nat) : String :=
+  String.ofList (used.flatMap (·.toList) ++ List.replicate (j + 1) '_')
+
+/-- The arguments as a guard has them: a new variable for each function, by its position. -/
+def guardArgs (used : List String) : Nat → List TE → List PA
+  | _, [] => []
+  | j, .var x :: ts => .var x :: guardArgs used (j + 1) ts
+  | j, .lit v :: ts => .lit v :: guardArgs used (j + 1) ts
+  | j, .app .. :: ts => .var (newName used j) :: guardArgs used (j + 1) ts
+
+/-- The guard of an atom with functions that has a variable as an argument that is not in `bound`. -/
+def atomGuard (used bound : List String) : FE → Option GP
+  | .lookup name args =>
+    if args.any isApp && args.any (fun | .var x => !bound.contains x | _ => false) then
+      some (.event ⟨name, guardArgs used 0 args⟩)
+    else none
+  | _ => none
+
+/-- The guard that an excuse with the filter `f` needs if only an atom with functions gives a value to one of its
+    variables, as to `_held` in `ob(f(x), _held)`. The filter keeps the atom. `env`: the variables that have a value;
+    `used`: other names not to use. -/
+def excuseGuards (env used : List String) (f : FE) : List (List GP) :=
+  match (split f).findSome? (atomGuard (env ++ used ++ feVars f) (env ++ (split f).flatMap plainVars)) with
+  | some g => [[g]]
+  | none => []
+
 /-- The clauses that make the validation filter `f` false. -/
-def excuses (env : List String) : FE → LM (List Core.Clause)
-  | .and f g => do pure ((← excuses env f) ++ (← excuses env g))
-  | .not f => do pure [(← clause { patterns := [], filter := f } env []).1]
+def excuses (env used : List String) : FE → LM (List Core.Clause)
+  | .and f g => do pure ((← excuses env used f) ++ (← excuses env used g))
+  | .not f => do pure [(← clause { patterns := excuseGuards env used f, filter := f } env []).1]
   | _ => throw "unsupported validation filter"
 
 /-- A remove clause without guards applies to all rows of the table. -/
@@ -388,7 +424,7 @@ def ruleExcuse (r : RuleDef) (trig : Core.Clause) (excuseList : Array (List Core
     -- the excuse speaks of the trigger's variables (and of `_held`, the time of a held row)
     if !(feVars f).all (fun x => x == "_held" || (r.trigger.patterns.flatMap guardVars).contains x) then
       throw "an excuse has a variable that its trigger does not bind"
-    let cs ← excuses (r.trigger.patterns.flatMap guardVars) f
+    let cs ← excuses (r.trigger.patterns.flatMap guardVars) (feVars r.trigger.filter) f
     -- the variables of the excuse have numbers (they have already: this does not renumber)
     let ks ← (feVars f).mapM var
     -- ... which the first conjunction of the loaded trigger binds

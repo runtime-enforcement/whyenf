@@ -201,7 +201,8 @@ def go (T : List Part) (nm : String → Pos → Bool → String) (Γ : Sc) (c : 
         let bs ← vs.mapM fun (c, lo, n) => do
           let χ ← if us.contains n then go T nm Γ c lo φ else some (bound lo)
           if (c != .late false || (fvL χ).all xs.contains && aggOk χ) && (names χ).all (!ns.contains ·) then some (n, χ) else none
-        if Γ.free.contains r && ns.all Γ.free.contains && decide ns.Nodup then
+        -- at most one version has LETs: their names stay distinct
+        if Γ.free.contains r && ns.all Γ.free.contains && decide ns.Nodup && (bs.filter fun b => !(lets b.2).isEmpty).length ≤ 1 then
           some (bs.foldr (fun (n, χ) ω => .note h (.letin n xs χ ω)) ψ')
         else none
     | _ => rest

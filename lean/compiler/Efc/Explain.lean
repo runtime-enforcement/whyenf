@@ -64,7 +64,7 @@ def enforcing (free : List String) (e : String) : String :=
   else s!"EnfFlash cannot enforce the policy: {e}"
 
 /-- The first front stage that fails on the policy, if one does: its own message, and in words. -/
-def stage (formula sig : String) (fixSince : Bool) : Option (String × String) :=
+def stage (formula sig : String) (fixSince unverified : Bool) : Option (String × String) :=
   match parseSig sig with
   | .error x => some (x, s!"the signature cannot be read: {x}")
   | .ok sg =>
@@ -74,16 +74,16 @@ def stage (formula sig : String) (fixSince : Bool) : Option (String × String) :
       match Formula.init sf with
       | .error x => some (x, s!"the formula cannot be read: {x}")
       | .ok f =>
-        match convertVars (acSimplify f) >>= typeFormula sg with
+        match typedCopy sg (if unverified then acSimplify f else firstPass false f) with
         | .error x => some (x, s!"the formula does not fit the signature: {typing x}")
         | .ok tf =>
           match lformula fixSince true tf >>= Enf.enforce sg Span.zero true with
           | .error x => some (x, enforcing (fv f) x)
           | .ok _ => none
 
-/-- What `Pol.whyNot` said of the future. -/
+/-- What `Pol.whyNot` said of the future, or `Pol.whyAll` of a variable. -/
 def future (e : String) : String :=
-  match ["; the policy reads ", "; an aggregation reads "].findSome? fun k =>
+  match ["; the policy reads ", "; an aggregation reads ", "; the policy asks "].findSome? fun k =>
       match e.splitOn k with | _ :: r :: _ => some (k ++ (r.splitOn "); refused").headD "") | _ => none with
   | some s => s
   | none => ""
@@ -94,7 +94,7 @@ def future (e : String) : String :=
     reason the fragment's checks give; or another refusal, such as a missing function). With
     `unverified`, `e` is replaced only if it is that stage's own message. -/
 def explain (formula sig : String) (fixSince unverified : Bool) (e : String) : String :=
-  match stage formula sig fixSince with
+  match stage formula sig fixSince unverified with
   | some (x, words) =>
     if e.startsWith "the policy is not in the verified fragment (" || (unverified && x == e) then words ++ future e else e
   | none => e

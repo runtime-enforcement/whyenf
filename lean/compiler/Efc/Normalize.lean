@@ -139,7 +139,7 @@ def convertLets (v : AMap String) : G ν → StateM (AMap Nat) (G ν)
   | .mk form0 info => do
   let fresh (r : String) : StateM (AMap Nat) (String × AMap String) := do
     let i ← get
-    let (rk, k) := match i.find r with | some k => (s!"{r}.{k + 1}", k + 1) | none => (r, 0)
+    let (rk, k) := match i.find r with | some k => (s!"{r}_{k + 1}", k + 1) | none => (r, 0)
     set (i.set r k)
     return (rk, v.set r rk)
   let form : Form ν Unit ← match form0 with
@@ -1504,6 +1504,12 @@ end
 /-- The check of the drop of dead parameters: a pass (`dropDeadParams`), or the renaming drop. -/
 def dropCheck (drop : Bool) (a b : TyFormula) : Bool := if drop then passOk a b else dropOk a b
 
+/-- Why the lets could not be renamed apart, given their names and numbers of parameters. -/
+def letsError (ls : List (String × Nat)) : String :=
+  match ls.find? fun p => ls.any fun q => p.1 == q.1 && p.2 != q.2 with
+  | some p => s!"the name {p.1} is used for two LETs with different numbers of parameters; rename one"
+  | none => "convertLets changed the formula"
+
 /-- **The checks of the verified fragment on `lformula`'s passes**: each pass but `pushNegs` and
     `pushQuants` (proved) keeps the meaning as `passOk` checks it (`letsOk` for the renaming of lets,
     `dropOk` for the renaming drop). -/
@@ -1513,7 +1519,7 @@ def frontChecks (fixSince drop : Bool) (f : TyFormula) (evs : List String) : Exc
   let f2 ← convertVars f1
   if !passOk f1 f2 then throw "convertVars changed the meaning"
   let f3 := (convertLets [] f2).run' []
-  if !letsOk f2 f3 then throw "convertLets changed the formula"
+  if !letsOk f2 f3 then throw (letsError (F.letArs f2))
   let f4 := dropDead drop f3
   if !dropCheck drop f3 f4 then throw "dropDeadParams changed the formula"
   vsimpChecks drop f4

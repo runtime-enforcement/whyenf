@@ -67,7 +67,7 @@ theorem sup_nob (hC : Compat M N) {tnf : Enf.TNFormula} (hsup : EF.supEffectsOk 
     cases e <;> simp only [EF.effectRule, Option.bind_eq_bind, Option.bind_some, Option.pure_def,
       Option.some.injEq, Option.bind_none, reduceCtorEq] at hre <;> subst hre
     all_goals first
-      | (exact ⟨_, rfl, by simpa using hs⟩)
+      | (exact ⟨_, rfl, by simpa [EF.san] using hs⟩)
       | (exact absurd hact (by rfl))
       | (cases hact)
       | (revert hact; decide)

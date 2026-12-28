@@ -1,5 +1,6 @@
 import Efc.Enforce
 import Efc.FloatFmt
+import Efc.Levels
 import Std.Data.HashMap
 
 /-! Extraction (`src/extraction.ml`): solve the constraints of a solution, choose the
@@ -658,27 +659,11 @@ def termStableL (sg : Sig) : List TT → Bool
   | t :: ts => termStable sg t && termStableL sg ts
 end
 
-mutual
-/-- The atoms of `f`, the last one first, before those of `acc`. -/
-def collectAtoms : TF → List (String × List TT) → Except String (List (String × List TT))
-  | .mk form _, acc => collectAtomsF form acc
-
-def collectAtomsF : Form TVar Unit → List (String × List TT) → Except String (List (String × List TT))
-  | .pred name args, acc | .pred' name args _, acc => pure ((name, args) :: acc)
-  | .neg g, acc | .exists _ g, acc | .forall _ g, acc | .prev _ g, acc | .next _ g, acc | .once _ g, acc
-  | .eventually _ g, acc | .historically _ g, acc | .always _ g, acc | .type g _, acc | .label _ g, acc
-  | .agg _ _ _ _ g, acc => collectAtoms g acc
-  | .and _ gs, acc | .or _ gs, acc => collectAtomsL gs acc
-  | .imp _ g h, acc | .since _ _ g h, acc | .until _ _ g h, acc | .flet _ _ _ g h, acc
-  | .flet' _ _ _ g h, acc => do
-    collectAtoms h (← collectAtoms g acc)
-  | .TT, acc | .FF, acc | .eqConst .., acc => pure acc
-  | .top .., _ => throw "Match_failure: Dataflow.collect_atoms"
-
-def collectAtomsL : List TF → List (String × List TT) → Except String (List (String × List TT))
-  | [], acc => pure acc
-  | g :: gs, acc => do collectAtomsL gs (← collectAtoms g acc)
-end
+/-- The atoms of the guards of `t`. Only these give values to variables (as in `Check.guardPos`); the filter tests them. -/
+def guardAtoms (t : Trigger) : List (String × List TT) :=
+  t.guards.flatten.filterMap fun g => match g.form with
+    | .pred name args | .pred' name args _ => some (name, args)
+    | _ => none
 
 def effectTargets (c : Clause) : List (String × List TT) :=
   c.effects.filterMap fun
@@ -692,38 +677,41 @@ def letSource (ld : LetD) : Option (Trigger × List String) :=
   | some (.top ti t) => some (t, ti.results.map (·.1.1))
   | _ => none
 
-/-- Does a non-stable data flow lie on a cycle? -/
-def dataflowViolation (sg : Sig) (lets : LetMap) (clauses : List Clause) : Except String Bool := do
-  let mut edges : List ((String × Nat) × (String × Nat) × Bool) := []
-  for c in clauses do
-    let atoms ← collectAtoms (c.trigger.toFormula true) []
-    let occ (v : String) : List (String × Nat) :=
-      atoms.flatMap fun (e, args) => (args.zip (List.range args.length)).filterMap fun
-        | (.var (x, _), i) => if x == v then some (e, i) else none
+/-- A flow of values between two arguments of events or lets, and whether it can make new values. -/
+abbrev Edge := (String × Nat) × (String × Nat) × Bool
+
+/-- The arguments of `atoms` that are the variable `v`. -/
+def occurs (atoms : List (String × List TT)) (v : String) : List (String × Nat) :=
+  atoms.flatMap fun (e, args) => args.zipIdx.filterMap fun
+    | (.var (x, _), i) => if x == v then some (e, i) else none
+    | _ => none
+
+def clauseEdges (sg : Sig) (c : Clause) : List Edge :=
+  (effectTargets c).flatMap fun (fe, targs) => targs.zipIdx.flatMap fun (t, j) =>
+    (Term.fvList [t]).flatMap fun (v, _) => (occurs (guardAtoms c.trigger) v).map fun s => (s, (fe, j), !termStable sg t)
+
+def letEdges (p : String) (ld : LetD) : List Edge :=
+  match letSource ld with
+  | none => []
+  | some (trig, results) => ld.args.zipIdx.flatMap fun (((x, _), _), j) =>
+    if results.contains x then
+      (guardAtoms trig).flatMap fun (e, args) => args.zipIdx.filterMap fun
+        | (.var _, i) => some ((e, i), (p, j), true)
         | _ => none
-    for (fe, targs) in effectTargets c do
-      for (t, j) in targs.zip (List.range targs.length) do
-        let st := termStable sg t
-        for (v, _) in Term.fvList [t] do
-          for (e, i) in occ v do
-            edges := ((e, i), (fe, j), st) :: edges
-  for (p, ld) in lets do
-    match letSource ld with
-    | none => pure ()
-    | some (trig, results) =>
-      let atoms ← collectAtoms (trig.toFormula true) []
-      for (((x, _), _), j) in ld.args.zip (List.range ld.args.length) do
-        let isRes := results.contains x
-        for (e, args) in atoms do
-          for (a, i) in args.zip (List.range args.length) do
-            match a with
-            | .var (v, _) => if isRes || v == x then edges := ((e, i), (p, j), !isRes) :: edges
-            | _ => pure ()
-  let nodes := (edges.flatMap fun (u, v, _) => [u, v]).eraseDups.toArray
+    else (occurs (guardAtoms trig) x).map fun s => (s, (p, j), false)
+
+def flowEdges (sg : Sig) (lets : LetMap) (clauses : List Clause) : List Edge :=
+  clauses.flatMap (clauseEdges sg) ++ lets.flatMap fun (p, ld) => letEdges p ld
+
+/-- Does a data flow that makes new values lie on a cycle? Tarjan's algorithm looks for one; if it finds one, there must be
+    no levels either (`Check.levels`): the proofs need only that a program with levels is not refused. -/
+def dataflowViolation (sg : Sig) (lets : LetMap) (clauses : List Clause) : Bool :=
+  let edges := flowEdges sg lets clauses
+  let nodes := (edges.flatMap fun (u, v, _) => [u, v]).eraseDups
   let id (n : String × Nat) : Nat := (nodes.findIdx? (· == n)).getD 0
-  let g := Graph.ofEdges nodes.size (edges.map fun (u, v, _) => (id u, id v))
-  let (_, sccOf) := tarjan g
-  return edges.any fun (u, v, st) => !st && sccOf[id u]! == sccOf[id v]!
+  let flows : List Check.Flow := edges.map fun (u, v, fresh) => { src := (id u, 0), dst := (id v, 0), fresh }
+  let (_, sccOf) := tarjan (Graph.ofEdges nodes.length (flows.map fun f => (f.src.1, f.dst.1)))
+  flows.any (fun f => f.fresh && sccOf[f.src.1]! == sccOf[f.dst.1]!) && !Check.levelsOk flows (Check.levels flows)
 
 /-! ### `extract` -/
 
@@ -777,7 +765,7 @@ def solution (sg : Sig) (nf : NFormula) (clauses : List Clause) (constr : Constr
       let nfLetMap := nf.letMap.filter (keep ·.1)
       let letMap := letMap.filter (keep ·.1)
       let edg := Edg.build (← predMap letMap) clauses
-      if ← dataflowViolation sg nfLetMap clauses then return none
+      if dataflowViolation sg nfLetMap clauses then return none
       let questions := fun () => Smt.queries edg clauses
       let letMap := downgradeFilterLets letMap clauses
       let r : TNFormula :=

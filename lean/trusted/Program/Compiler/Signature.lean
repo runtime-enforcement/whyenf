@@ -209,6 +209,8 @@ partial def predSigs (s : Sig) (rank : Nat) : P Sig := do
     let f ← str
     let args ← argTts
     let ret ← ty (← retTt)
+    if strict && args.isEmpty then
+      throw s!"the function {f} has no arguments: it cannot be strict (sfun); declare it with fun"
     predSigs (← lift (s.addFunc f args ret .External strict)) rank
   | .TFUN =>
     next

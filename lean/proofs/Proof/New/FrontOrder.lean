@@ -70,19 +70,7 @@ theorem digit_end {a r e : String} {k : ℕ} (he : e = "_pos" ∨ e = "_neg") : 
   rcases he with rfl | rfl <;> simp [String.toList_append] at h <;> subst h <;> revert hd <;> decide
 
 theorem san_part {stem e : String} (hs : stem ∈ stems) (k : ℕ) (he : e = "_pos" ∨ e = "_neg") :
-    san (stem ++ toString k ++ e) = stem ++ toString k ++ e := by
-  unfold san
-  rw [if_pos]
-  rw [String.toList_append, String.toList_append, List.all_append, List.all_append, Bool.and_eq_true, Bool.and_eq_true]
-  refine ⟨⟨?_, List.all_eq_true.2 fun c hc => ?_⟩, ?_⟩
-  · simp only [stems, List.mem_cons, List.not_mem_nil, or_false] at hs
-    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
-  · have h : c.isDigit = true := digits k c hc
-    have h1 : c.toNat ≤ 57 := by
-      simp only [Char.isDigit, Bool.and_eq_true, decide_eq_true_eq] at h; exact h.2
-    simp only [EF.plainChar, EF.isAlnum, Char.isAlphanum, h, Bool.or_true, Bool.and_true, Bool.or_eq_true, decide_eq_true_eq]
-    exact .inl (by omega)
-  · rcases he with rfl | rfl <;> decide
+    san (stem ++ toString k ++ e) = stem ++ toString k ++ e := rfl
 
 theorem held_ne_made {n n' i : ℕ} {e : String} : ¬Made n n' (heldName i ++ e) := by
   rintro ⟨stem, hs, k, -, -, h⟩

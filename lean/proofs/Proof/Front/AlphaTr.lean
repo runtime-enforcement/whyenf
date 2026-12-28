@@ -88,13 +88,19 @@ theorem nodupB_nodup : ∀ (xs : List ν), Efc.nodupB xs = true → xs.Nodup
     simp_all
 
 omit [LawfulBEq ν] in
-theorem mem_uniqB : ∀ {xs : List ν} {x : ν}, x ∈ Efc.uniqB xs → x ∈ xs
+theorem mem_uniqB {α : Type} [BEq α] : ∀ {xs : List α} {x : α}, x ∈ Efc.uniqB xs → x ∈ xs
   | [], x, h => by simp [Efc.uniqB] at h
   | a :: xs, x, h => by
     simp only [Efc.uniqB, List.mem_cons, List.mem_filter] at h
     rcases h with rfl | ⟨h, -⟩
     · exact List.mem_cons_self
     · exact List.mem_cons_of_mem _ (mem_uniqB h)
+
+omit [LawfulBEq ν] in
+/-- The scopes' variables are the aggregations'. -/
+theorem mem_aggScope {ts ts' : List (Efc.Term ν)} {gs gs' : List ν} {f f' : Efc.F ν Unit} {p : ν × ν} (h : p ∈ Efc.aggScope ts gs f ts' gs' f') :
+    p.1 ∈ gs ++ Efc.Term.allVarsL ts ++ Efc.F.allVars f ∧ p.2 ∈ gs' ++ Efc.Term.allVarsL ts' ++ Efc.F.allVars f' :=
+  List.of_mem_zip (List.mem_filter.1 (mem_uniqB h)).1
 
 include hinj in
 theorem pairs_rel (env : List (ν × ν)) (he : EnvIn X env) : ∀ (l1 l2 : List ν), (∀ x ∈ l1, x ∈ X) →
@@ -169,18 +175,20 @@ theorem form_alpha (env : List (ν × ν)) (he : EnvIn X env) : ∀ (f g : Efc.F
     simp only [form, Option.bind_eq_bind] at hf
     obtain ⟨x, hx, hf⟩ := bind_some hf
     simp only [Option.some.injEq] at hf; subst hf
-    have hS : ∀ z ∈ Efc.aggScope [t] gs a, z ∈ X := fun z hz => hX z (by
-      have := mem_uniqB hz; simp only [Efc.Term.allVarsL, List.mem_append, List.append_nil] at this
+    have hS : ∀ z ∈ (Efc.aggScope [t] gs a [t'] gs' a').map (·.1), z ∈ X := fun z hz => hX z (by
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hz
+      have := (mem_aggScope hp).1; simp only [Efc.Term.allVarsL, List.mem_append, List.append_nil] at this
       simp only [Efc.Form.allVars, List.mem_cons, List.mem_append]; tauto)
-    have hS' : ∀ z ∈ Efc.aggScope [t'] gs' a', z ∈ X := fun z hz => hX' z (by
-      have := mem_uniqB hz; simp only [Efc.Term.allVarsL, List.mem_append, List.append_nil] at this
+    have hS' : ∀ z ∈ (Efc.aggScope [t] gs a [t'] gs' a').map (·.2), z ∈ X := fun z hz => hX' z (by
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hz
+      have := (mem_aggScope hp).2; simp only [Efc.Term.allVarsL, List.mem_append, List.append_nil] at this
       simp only [Efc.Form.allVars, List.mem_cons, List.mem_append]; tauto)
-    have heS : EnvIn X ((Efc.aggScope [t] gs a).zip (Efc.aggScope [t'] gs' a')) := fun p hp =>
+    have heS : EnvIn X (((Efc.aggScope [t] gs a [t'] gs' a').map (·.1)).zip ((Efc.aggScope [t] gs a [t'] gs' a').map (·.2))) := fun p hp =>
       ⟨hS _ (List.of_mem_zip hp).1, hS' _ (List.of_mem_zip hp).2⟩
     obtain ⟨x', hx', ex⟩ := formula_alpha _ heS a a' (fun z hz => hX z (by simp [Efc.Form.allVars, hz]))
       (fun z hz => hX' z (by simp [Efc.Form.allVars, hz])) ha hx
     refine ⟨_, by simp only [form, hx']; rfl, ?_⟩
-    refine .agg _ ((Efc.aggScope [t] gs a).map N.var) ((Efc.aggScope [t'] gs' a').map N.var)
+    refine .agg _ (((Efc.aggScope [t] gs a [t'] gs' a').map (·.1)).map N.var) (((Efc.aggScope [t] gs a [t'] gs' a').map (·.2)).map N.var)
       (List.Nodup.map_on (fun z hz w hw e => hinj z (hS z hz) w (hS w hw) e) (nodupB_nodup _ hn))
       (List.Nodup.map_on (fun z hz w hw e => hinj z (hS' z hz) w (hS' w hw) e) (nodupB_nodup _ hn'))
       (by simpa using hl)
@@ -201,18 +209,20 @@ theorem form_alpha (env : List (ν × ν)) (he : EnvIn X env) : ∀ (f g : Efc.F
     simp only [form, Option.bind_eq_bind] at hf
     obtain ⟨x, hx, hf⟩ := bind_some hf
     simp only [Option.some.injEq] at hf; subst hf
-    have hS : ∀ z ∈ Efc.aggScope ts gs a, z ∈ X := fun z hz => hX z (by
-      have := mem_uniqB hz; simp only [List.mem_append] at this
+    have hS : ∀ z ∈ (Efc.aggScope ts gs a ts' gs' a').map (·.1), z ∈ X := fun z hz => hX z (by
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hz
+      have := (mem_aggScope hp).1; simp only [List.mem_append] at this
       simp only [Efc.Form.allVars, List.mem_append]; tauto)
-    have hS' : ∀ z ∈ Efc.aggScope ts' gs' a', z ∈ X := fun z hz => hX' z (by
-      have := mem_uniqB hz; simp only [List.mem_append] at this
+    have hS' : ∀ z ∈ (Efc.aggScope ts gs a ts' gs' a').map (·.2), z ∈ X := fun z hz => hX' z (by
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hz
+      have := (mem_aggScope hp).2; simp only [List.mem_append] at this
       simp only [Efc.Form.allVars, List.mem_append]; tauto)
-    have heS : EnvIn X ((Efc.aggScope ts gs a).zip (Efc.aggScope ts' gs' a')) := fun p hp =>
+    have heS : EnvIn X (((Efc.aggScope ts gs a ts' gs' a').map (·.1)).zip ((Efc.aggScope ts gs a ts' gs' a').map (·.2))) := fun p hp =>
       ⟨hS _ (List.of_mem_zip hp).1, hS' _ (List.of_mem_zip hp).2⟩
     obtain ⟨x', hx', ex⟩ := formula_alpha _ heS a a' (fun z hz => hX z (by simp [Efc.Form.allVars, hz]))
       (fun z hz => hX' z (by simp [Efc.Form.allVars, hz])) ha hx
     refine ⟨_, by simp only [form, hx']; rfl, ?_⟩
-    refine .agg _ ((Efc.aggScope ts gs a).map N.var) ((Efc.aggScope ts' gs' a').map N.var)
+    refine .agg _ (((Efc.aggScope ts gs a ts' gs' a').map (·.1)).map N.var) (((Efc.aggScope ts gs a ts' gs' a').map (·.2)).map N.var)
       (List.Nodup.map_on (fun z hz w hw e => hinj z (hS z hz) w (hS w hw) e) (nodupB_nodup _ hn))
       (List.Nodup.map_on (fun z hz w hw e => hinj z (hS' z hz) w (hS' w hw) e) (nodupB_nodup _ hn'))
       (by simpa using hl)

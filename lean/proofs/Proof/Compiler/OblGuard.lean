@@ -36,19 +36,7 @@ theorem join_toString : ∀ cs : List Char, String.join (cs.map Char.toString) =
     rw [List.map_cons, join_cons, join_toString cs, show c :: cs = [c] ++ cs from rfl, String.ofList_append]
     rfl
 
-theorem san_eq_slow (s : String) : EF.san s = EF.sanSlow s := by
-  unfold EF.san
-  split
-  · rename_i h
-    unfold EF.sanSlow
-    rw [List.map_congr_left (g := Char.toString) (fun c hc => if_pos (List.all_eq_true.1 h c hc)),
-      join_toString, String.ofList_toList]
-  · rfl
-
-theorem san_append (a b : String) : EF.san (a ++ b) = EF.san a ++ EF.san b := by
-  rw [san_eq_slow, san_eq_slow, san_eq_slow]
-  unfold EF.sanSlow
-  rw [String.toList_append, List.map_append, join_append]
+theorem san_append (a b : String) : EF.san (a ++ b) = EF.san a ++ EF.san b := rfl
 
 theorem san_cau (x : String) : EF.san ("Cau_" ++ x) = "Cau_" ++ EF.san x := by
   rw [san_append]; rfl

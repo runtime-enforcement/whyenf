@@ -235,10 +235,10 @@ theorem loadedIn_binds {s0 : St} {c : EF.EClause} {cc : Core.Clause} (h : Loaded
     fun k hk => ((hb n hn).2 k hk).imp (fun ⟨_, hx, _⟩ => absurd hx List.not_mem_nil) id⟩
 
 /-- **The clauses of an excuse read variables that they or the trigger bind.** -/
-theorem excuses_binds {env : List String} : ∀ {f : EF.FE} {s t : St} {cs : List Core.Clause},
-    Runs (excuses env f) s cs t → Ok s → Le t sf → ∀ c ∈ cs,
+theorem excuses_binds {env used : List String} : ∀ {f : EF.FE} {s t : St} {cs : List Core.Clause},
+    Runs (excuses env used f) s cs t → Ok s → Le t sf → ∀ c ∈ cs,
       Check.bindsFilter ((env.filter fun x => decide (x ∈ feVars f)).filterMap sf.vars.find) c = true := by
-  have key : ∀ {f : EF.FE} {s t : St} {cs : List Core.Clause}, Runs (excuses env f) s cs t → Ok s → Le t sf →
+  have key : ∀ {f : EF.FE} {s t : St} {cs : List Core.Clause}, Runs (excuses env used f) s cs t → Ok s → Le t sf →
       ∀ c ∈ cs, ∀ n ∈ Check.filterVars c.filter, (c.guards = [] → ∃ x ∈ env, x ∈ feVars f ∧ sf.vars.find x = some n) ∧
         ∀ k ∈ c.guards, (∃ x ∈ env, x ∈ feVars f ∧ sf.vars.find x = some n) ∨ n ∈ k.flatMap Check.atomVars := by
     intro f

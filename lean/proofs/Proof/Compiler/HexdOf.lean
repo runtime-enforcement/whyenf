@@ -88,7 +88,7 @@ theorem held_rule_when {ctx : Enf.Ctx} {m : Enf.LetMap} {e : Enf.Effect} {hh : E
     {er : engine.Rule V} (hl : liftRule cr = some er) {N' : ℕ} (hw : (whenBack er.when).1 = some N') :
     ∃ i ξ, lf.xi = ξ ∧ EvOk N ctx m i (some hh) N' ξ ∧
       ∃ cs, exs[whenExcuse er.when]? = some cs ∧
-        ExcusesIn s0 sf (r'.trigger.patterns.flatMap Load.guardVars) (EF.validateOfHeld hh) cs := by
+        ExcusesIn s0 sf (r'.trigger.patterns.flatMap Load.guardVars) (Load.feVars r'.trigger.filter) (EF.validateOfHeld hh) cs := by
   obtain ⟨i, b, ξ, hxi, hev, hdel⟩ := held_eff hhe hcorr hr
   have hshape : r' = { EF.guardObligation known r with trigger := r'.trigger } := href.1
   have hd' : r'.delay = some (b : Int) := by
@@ -252,7 +252,7 @@ theorem hexd_of {M : EFNames V} {N : Names Efc.TVar V} (hN : DomOk N) (hid : Ide
     have okt1 : LoadProof.Ok t1 := (LoadProof.clause_step htr ok1).2.1
     have ok2 := (h02 hok0).2.1
     have okt2 : LoadProof.Ok t2 := (excuses_step hex ok2).2.1
-    refine bound_lift S hec (excuses_binds hex ok2 (h2f okt2).1 c hc) fun n hn x hx => ?_
+    refine bound_lift S hec (excuses_binds (used := Load.feVars r'.trigger.filter) hex ok2 (h2f okt2).1 c hc) fun n hn x hx => ?_
     obtain ⟨x', hx', hn'⟩ := List.mem_filterMap.1 hn
     obtain ⟨k', hk', hkn⟩ := trigger_vars htr ok1 (h1f okt1).1 (List.mem_filter.1 hx').1 hn'
     exact Option.isSome_iff_ne_none.1 (hv x (guard_bound hlc hb hk' hkn hx))

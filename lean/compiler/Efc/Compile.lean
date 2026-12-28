@@ -1097,10 +1097,10 @@ def refsKept (orig : List String) (p : Program) : Bool :=
   (p.items.all fun it => it.clauses.all (ok ∘ clauseNames)) &&
     p.rules.all fun r => ok (clauseNames r.trigger) && r.validate.all (ok ∘ feNames)
 
-/-- A name of letters, digits and `_` (never that of a comparison, such as `==`). -/
-def isIdent (s : String) : Bool := s.toList.all fun c => c.isAlphanum || c == '_'
+/-- Not the name of a comparison, such as `==`. -/
+def isIdent (s : String) : Bool := !cmpNames.contains s
 
-/-- The names of the items, and those their clauses mention, are identifiers. -/
+/-- The names of the items, and those their clauses mention, are not those of comparisons. -/
 def namesIdent (its : List Item) : Bool :=
   its.all fun it => isIdent it.defName && it.clauses.all fun cl => (clauseNames cl).all isIdent
 
@@ -1222,7 +1222,7 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
   if !itemsOrdered items then throw "the lets are not in the order of their dependencies"
   if !(items.map Item.defName).Nodup || (items.map Item.defName).contains "" then
     throw "two lets have the same name, or one has none"
-  if !namesIdent items then throw "a name is not an identifier"
+  if !namesIdent items then throw "a let or an event has the name of a comparison"
   let letDefs := items.filterMap Item.letDef?
   let tables := items.filterMap Item.table?
   let aggLets := items.filterMap fun | .agg d => some d | _ => none
@@ -1246,7 +1246,7 @@ def compile (sg : Sig) (py : Option String) (tnf : TNFormula) : Except String Pr
   let prog := reorderProgram prog
   -- the lets that compression drops are no longer used
   if !refsKept (items.map Item.defName) prog then throw "a clause uses a let that was inlined"
-  if !namesIdent prog.items then throw "a name is not an identifier"
+  if !namesIdent prog.items then throw "a let or an event has the name of a comparison"
   let (secs, edges) := computeSections tnf ruleIdx (← cdgEdges false tnf)
   let (secsDrop, edgesDrop) := computeSections tnf ruleIdx (← cdgEdges true tnf)
   -- the proof of the compiler needs every rule in a section
@@ -1446,8 +1446,44 @@ def programComplexity (pg : Program) : Cx :=
 def tyStr : Ty → String | .int => "int" | .str => "str" | .float => "float"
 
 /-- What the `.ef` format cannot write, marked in the text with the reason between two NUL characters;
-    `Program.toString` refuses a text with a mark. The reader (`trusted/Ef/ReadEF.lean`) has no escapes. -/
+    `writeNames` refuses a text with such a mark. The reader (`trusted/Ef/ReadEF.lean`) has no escapes. -/
 def unprintable (why : String) : String := s!"\u0000{why}\u0000"
+
+/-- The reader takes `s` as a name wherever a name can stand: `isId` of `trusted/Ef/ReadEF.lean`, and no word that it reads as
+    something else there (`_` in a guard, `true` and `false` in a term, `if` at the start of a clause). -/
+def plainName (s : String) : Bool :=
+  s.toList.head?.any (fun c => c.isAlpha || c == '_') && s.toList.all (fun c => c.isAlphanum || c == '_' || c == '.') &&
+    !["_", "true", "false", "if"].contains s
+
+/-- The name of a variable, a let or an event in the text; one that is not plain is marked with a quote between two NUL
+    characters, and `writeNames` replaces it. -/
+def nameStr (s : String) : String := if plainName s then s else s!"\u0000'{s}\u0000"
+
+/-- The first of `base.k`, `base.(k+1)`, … that is not in `text` and not in `used`. -/
+partial def nameNotIn (text : String) (used : List String) (base : String) (k : Nat) : String :=
+  let n := s!"{base}.{k}"
+  if used.contains n || (text.splitOn n).length > 1 then nameNotIn text used base (k + 1) else n
+
+/-- The text with a plain name for each name that `nameStr` marked: one name for one, and new in the text. (Variables and lets
+    are bound in the program, so their names don't matter.) Any other mark is an error (`unprintable`). -/
+def writeNames (out : String) : Except String String := do
+  let parts := out.splitOn "\u0000"
+  if parts.length == 1 then return out
+  let mut names : List (String × String) := []
+  let mut res := ""
+  let mut mark := false
+  for p in parts do
+    if !mark then res := res ++ p
+    else if !p.startsWith "'" then throw p
+    else match names.lookup p with
+      | some n => res := res ++ n
+      | none =>
+        let b := String.ofList ((p.toList.drop 1).map fun c => if c.isAlphanum || c == '_' || c == '.' then c else '_')
+        let n := nameNotIn out (names.map (·.2)) (if b.toList.head?.any Char.isDigit then "_" ++ b else b) 1
+        names := (p, n) :: names
+        res := res ++ n
+    mark := !mark
+  return res
 
 /-- Whether a line of `s` would open a Python body for the reader (`Src.Read.cut`), or `s` has a NUL. -/
 def cutsBadly (s : String) : Bool :=
@@ -1486,15 +1522,15 @@ def valStr : Val → String
   | .bool b => if b then "true" else "false"
 
 partial def teStr : TE → String
-  | .var x => x
+  | .var x => nameStr x
   | .lit v => valStr v
   | .app f args => s!"{f}({", ".intercalate (args.map teStr)})"
 
-def paStr : PA → String | .var x => x | .lit v => valStr v | .wild => "_"
+def paStr : PA → String | .var x => nameStr x | .lit v => valStr v | .wild => "_"
 
 def gpStr : GP → String
-  | .event ep => s!"{ep.name}({", ".intercalate (ep.args.map paStr)})"
-  | .eqConst x v => s!"{x} == {valStr v}"
+  | .event ep => s!"{nameStr ep.name}({", ".intercalate (ep.args.map paStr)})"
+  | .eqConst x v => s!"{nameStr x} == {valStr v}"
 
 def cmpStr : Cmp → String
   | .eq => "==" | .neq => "!=" | .lt => "<" | .le => "<=" | .gt => ">" | .ge => ">="
@@ -1503,7 +1539,7 @@ mutual
 partial def feStr : FE → String
   | .bool true => "true"
   | .bool false => "false"
-  | .lookup n args => s!"{n}({", ".intercalate (args.map teStr)})"
+  | .lookup n args => s!"{nameStr n}({", ".intercalate (args.map teStr)})"
   | .cmp l op r => s!"{teStr l} {cmpStr op} {teStr r}"
   | .and l r => s!"{feParens l} & {feParens r}"
   | .or l r => s!"({feStr l} | {feStr r})"
@@ -1528,13 +1564,13 @@ def labelPrefix : Option String → String
     if l.contains '>' || cutsBadly l then
       unprintable s!"the label {repr l} cannot be written in a .ef file (it has a `>`, a NUL, or a line that would \
         begin a Python body)"
-    else if l.any (fun c => !((c.toNat < 128 && isAlnum c) || c == '_' || c == '.')) then s!"@<{l}> "
+    else if l.any (fun c => !((c.toNat < 128 && c.isAlphanum) || c == '_' || c == '.')) then s!"@<{l}> "
     else s!"@{l} "
 
-def paramsStr (ps : List (String × Ty)) : String := ", ".intercalate (ps.map fun (n, t) => s!"{n}:{tyStr t}")
+def paramsStr (ps : List (String × Ty)) : String := ", ".intercalate (ps.map fun (n, t) => s!"{nameStr n}:{tyStr t}")
 
 def letStr (d : LetDef) : String :=
-  s!"{labelPrefix d.label}{if d.isFilter then "filter let" else "let"} {d.name}({paramsStr d.params}) := \{\n{clauseStr "  " d.clause}\n}"
+  s!"{labelPrefix d.label}{if d.isFilter then "filter let" else "let"} {nameStr d.name}({paramsStr d.params}) := \{\n{clauseStr "  " d.clause}\n}"
 
 def tableStr (d : TableDef) : String :=
   let w := match d.window with
@@ -1542,28 +1578,33 @@ def tableStr (d : TableDef) : String :=
     | some (a, b) => s!" [window {a} {match b with | some b => toString b | none => "*"}]"
   let add := s!"  add \{\n{clauseStr "    " d.add}\n  }"
   let rm := match d.remove with | none => "" | some cl => s!"\n  remove \{\n{clauseStr "    " cl}\n  }"
-  s!"{labelPrefix d.label}{if d.lagged then "lagged " else ""}table {d.name}({paramsStr d.columns}){w} :=\n{add}{rm};"
+  s!"{labelPrefix d.label}{if d.lagged then "lagged " else ""}table {nameStr d.name}({paramsStr d.columns}){w} :=\n{add}{rm};"
 
 def AggOp.str : AggOp → String
   | .sum => "SUM" | .avg => "AVG" | .med => "MED" | .cnt => "CNT" | .min => "MIN" | .max => "MAX" | .std => "STD"
 
 def aggStr (d : AggLet) : String :=
   let incr := match d.incremental with | none => "" | some t => s!" incremental {t}"
-  s!"{labelPrefix d.label}agg let {d.name}({paramsStr d.columns}) := {d.op.str}({teStr d.term}) group_by [{", ".intercalate d.groups}]{incr} over \{\n{clauseStr "  " d.clause}\n};"
+  s!"{labelPrefix d.label}agg let {nameStr d.name}({paramsStr d.columns}) := {d.op.str}({teStr d.term}) group_by [{", ".intercalate (d.groups.map nameStr)}]{incr} over \{\n{clauseStr "  " d.clause}\n};"
 
 def topStr (d : TopLet) : String :=
-  s!"{labelPrefix d.label}tableop let {d.name}({paramsStr d.columns}) := {d.fn}({", ".intercalate (d.args.map teStr)}) group_by [{", ".intercalate d.groups}] returns [{", ".intercalate (d.results.map (·.1))}] over \{\n{clauseStr "  " d.clause}\n};"
+  s!"{labelPrefix d.label}tableop let {nameStr d.name}({paramsStr d.columns}) := {d.fn}({", ".intercalate (d.args.map teStr)}) group_by [{", ".intercalate (d.groups.map nameStr)}] returns [{", ".intercalate (d.results.map (nameStr ·.1))}] over \{\n{clauseStr "  " d.clause}\n};"
 
 def ruleStr (r : RuleDef) : String :=
   let act := if r.action == .cause then "+" else "-"
   let delay := match r.delay with | none => "" | some d => s!" [delay {d}]"
   let next := match r.tpOffset with | none => "" | some n => s!" [next {n}]"
   let val := match r.validate with | none => "" | some f => s!"\n  validate \{\n    {feStr f}\n  }"
-  s!"{labelPrefix r.label}rule {act}{r.event}({", ".intercalate (r.params.map teStr)}){delay}{next} :=\n  trigger \{\n{clauseStr "    " r.trigger}\n  }{val};"
+  s!"{labelPrefix r.label}rule {act}{nameStr r.event}({", ".intercalate (r.params.map teStr)}){delay}{next} :=\n  trigger \{\n{clauseStr "    " r.trigger}\n  }{val};"
 
 def Program.toString (pg : Program) : Except String String := do
   let mut out := s!"// complexity (per time-point, O(1) events/stamp): {(programComplexity pg).toStr 0}\n\n"
-  for e in pg.eventDecls do out := out ++ s!"event {e.name}({", ".intercalate (e.types.map tyStr)});\n"
+  for e in pg.eventDecls do
+    -- the log and the output have the names of the policy's events
+    if !plainName e.name && !reservedName e.name then
+      throw s!"the event {e.name} cannot be written in a .ef file: a name there begins with a letter or `_`, goes on with \
+        letters, digits, `_` and `.`, and is not `_`, `true`, `false` or `if`"
+    out := out ++ s!"event {nameStr e.name}({", ".intercalate (e.types.map tyStr)});\n"
   if !pg.eventDecls.isEmpty then out := out ++ "\n"
   -- indented, as the other bodies: a line `}` alone in it would end it for the reader
   if !pg.pyPreamble.isEmpty then out := out ++ s!"pyinit \{\n{indentBody pg.pyPreamble}\n}\n\n"
@@ -1583,9 +1624,7 @@ def Program.toString (pg : Program) : Except String String := do
     for (rec, idxs) in wave do
       out := out ++ s!"section {if rec then "fixpoint" else "once"};\n\n"
       for i in idxs do out := out ++ ruleStr rules[i]! ++ "\n\n"
-  match out.splitOn "\u0000" with
-  | _ :: why :: _ => throw why
-  | _ => return out
+  writeNames out
 
 /-- The name of the event an effect causes. -/
 def Effect.caused : Effect → Option String

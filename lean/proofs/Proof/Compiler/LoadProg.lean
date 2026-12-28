@@ -150,8 +150,8 @@ theorem items_step : ∀ {its : List EF.Item} {acc acc' : ItemsAcc} {s t : St},
     obtain ⟨a, t1, h1, h2⟩ := runs_bind h
     exact (item_step h1).trans (items_step h2)
 
-theorem excuses_step {env : List String} : ∀ {f : EF.FE} {s t : St} {cs : List Core.Clause},
-    Runs (excuses env f) s cs t → Step s t
+theorem excuses_step {env used : List String} : ∀ {f : EF.FE} {s t : St} {cs : List Core.Clause},
+    Runs (excuses env used f) s cs t → Step s t
   | .and f g, s, t, cs, h => by
     simp only [excuses] at h
     obtain ⟨a, t1, h1, h2⟩ := runs_bind h

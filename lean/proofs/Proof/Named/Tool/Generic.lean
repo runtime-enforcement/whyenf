@@ -286,11 +286,11 @@ theorem tool_ready {py : Option String} {fs : Bool} {sg : Efc.Sig} {f : Efc.Form
         have he : ev.e = N0.ev n := (congrArg Prod.fst he').symm
         rcases hprovN i ev hev with ⟨m, hm, h⟩ | ⟨m, hm, h⟩
         · rw [he] at hm
-          obtain rfl := hN0.evName n hn0 m hm
+          rw [hN0.evName n hn0 m hm] at h
           have := List.all_eq_true.1 hsanA n hn0
           rw [h, hie] at this; cases this
         · rw [he] at hm
-          obtain rfl := hN0.evName n hn0 m hm
+          rw [hN0.evName n hn0 m hm] at h
           rw [hplain] at h; cases h
   refine ⟨σ', fun v i => ⟨hσ', ?_⟩, fun i ev hev => ?_, hrun, hpre⟩
   swap
@@ -301,7 +301,8 @@ theorem tool_ready {py : Option String} {fs : Bool} {sg : Efc.Sig} {f : Efc.Form
       exact ev.arity.symm.trans ((congrArg List.length he.2).trans (hC x hx (Set.notMem_empty _)).2)
   let w := toB Q Q.X (fun _ => Vals.of (.int 0)) v
   refine (rf_sat hRF hSR v w (vr_toB _ v) i).2 ?_
-  exact (hlink (fun a b h => by rw [hN0.dom, hN0.dom]; exact hfloat a b h) φ' φ0 hφ' hφ0 σo.toStr w i).2 (hsat0 w i).2
+  exact (hlink (fun a b h => by rw [hN0.dom, hN0.dom]; exact hfloat a b h)
+    (fun hm a b => by rw [((hNum0.sub hit).fn _ hm).2, hN0.dom]; exact hM.eq a b) φ' φ0 hφ' hφ0 σo.toStr w i).2 (hsat0 w i).2
 
 /-- **The compiler and the tool enforce the policy**, for values with a different one for each natural number. -/
 theorem enforces {py : Option String} {fs : Bool} {sg : Efc.Sig} {f : Efc.Formula} {c : Core.Compiled} (hcompc : Compiles py fs sg f c)

@@ -18,6 +18,9 @@ def tokens : Array SigParse.Tok := #[.STR "A", .LPA, .STR "x", .COL, .STR "int",
 def sg : Efc.Sig := Efc.Sig.initial ++
   [("A", .pred ⟨1, [("x", .const .int)], (.Obs, .NonCau), 0, .Trace⟩), ("B", .pred ⟨1, [("x", .const .int)], (.Obs, .Cau), 0, .Trace⟩)]
 
+/-- What the compiler takes of it. -/
+def rsg : Efc.Sig := Pol.readable sg
+
 /-- `A(x)`, with the type of `x` -/
 def fA : TF := F.mk (Form.pred "A" [Efc.Term.var ("x", Ty.int)]) ()
 def fB : TF := F.mk (Form.pred "B" [Efc.Term.var ("x", Ty.int)]) ()
@@ -31,7 +34,7 @@ def fAll : TF := F.mk (Form.always (Efc.Interval.U (Span.second 0)) (F.mk (Form.
 /-- `∃ x. ¬ (A(x) → B(x))` -/
 def fEx : TF := F.mk (Form.exists ("x", Ty.int) (F.mk (Form.neg (F.mk (Form.imp Side.N fA fB) ())) ())) ()
 def replays : List NowReplay := [("Exists0", (Span.second 0, false, []), [], some [("x", Ty.int)], fEx)]
-def cons : List Constr := [Constr.leq "B" (Sup.Obs, Cau.Cau), Constr.geq "B" (Sup.Obs, Cau.Cau), Constr.geq "Exists0"
+def cons : List Constr := [Constr.leq "B" (Sup.Obs, Cau.Cau), Constr.geq "B" (Sup.NonObs, Cau.Cau), Constr.geq "Exists0"
   (Sup.Sup, Cau.NonCau), Constr.leq "Exists0" (Sup.Sup, Cau.NonCau)]
 def supRecipe : LetRecipe := LetRecipe.mk "Exists0" [] [LetPart.mk (Span.second 0) false [] [] (Sup.Sup, Cau.NonCau)
   fEx] none
@@ -81,31 +84,31 @@ structure Computed : Prop where
   unwords2_eq : Pol.unwords.go "3:all".toList [] = .ok ["all"]
   unwords3_eq : Pol.unwords.go "3:imp1:N".toList [] = .ok ["imp", "N"]
   unwords4_eq : Pol.unwords.go "4:pred".toList [] = .ok ["pred"]
-  convertVars_eq : Convert.aux tree (Convert.St.mk ["x", "x", "x"] [] []) = Except.ok (tree, Convert.St.mk ["x", "x", "x"]
-    [("x", 0)] [("x", Efc.Term.var "x")])
-  ofFormula_eq : Typing.ofFormula sg [] (Ctxt.mk [] default 0 0) tree = Except.ok (Ctxt.mk [("x", TTT.const Ty.int)]
-    default 0 0, fAll)
-  convertVars2_eq : Convert.aux fAll (Convert.St.mk ["x", "x", "x"] [] []) = Except.ok (fAll, Convert.St.mk ["x", "x", "x"]
-    [(("x", Ty.int), 0)] [(("x", Ty.int), Efc.Term.var ("x", Ty.int))])
+  convertVars_eq : Convert.aux tree (Convert.St.mk ["x", "x", "x"] [] [] false) = Except.ok (tree, Convert.St.mk ["x", "x", "x"]
+    [("x", 0)] [] false)
+  ofFormula_eq : Typing.ofFormula rsg [] (Ctxt.mk [] default 0 0 false) tree = Except.ok (Ctxt.mk [("x", TTT.const Ty.int)]
+    default 0 0 false, fAll)
+  convertVars2_eq : Convert.aux fAll (Convert.St.mk ["x", "x", "x"] [] [] false) = Except.ok (fAll, Convert.St.mk ["x", "x", "x"]
+    [(("x", Ty.int), 0)] [] false)
   convertLets_eq : convertLets [] fAll [] = (fAll, [])
   dropDead_eq : dropDeadRen [] fAll = fAll
   unrollLet_eq : unrollLet true [] fAll false = .ok fAll
   height_eq : height fAll = 4
   notMonitorable_eq : notMonitorable fAll = false
   /-- No way to cause `Exists0`. -/
-  aux1_eq : aux ⟨sg, Span.second 0, false, []⟩ [] (Sup.Obs, Cau.Cau) fEx (St.mk [] [] [] replays [] []) = Except.ok
+  aux1_eq : aux ⟨rsg, Span.second 0, false, []⟩ [] (Sup.Obs, Cau.Cau) fEx (St.mk [] [] [] replays [] []) = Except.ok
     (Verdict.impossible noCau, St.mk [] [] [] replays [] [])
   /-- `Exists0` is suppressed by causing `B(x)`. -/
-  aux2_eq : aux ⟨sg, Span.second 0, false, []⟩ [] (Sup.Sup, Cau.NonCau) fEx (St.mk [] [] [] replays [] []) = Except.ok
+  aux2_eq : aux ⟨rsg, Span.second 0, false, []⟩ [] (Sup.Sup, Cau.NonCau) fEx (St.mk [] [] [] replays [] []) = Except.ok
     (Verdict.possible [([Clause.mk (Trigger.mk [[fA]] fT) [Effect.cau "B" [Efc.Term.var ("x", Ty.int)]] []], Constr.conj
-    [Constr.leq "B" (Sup.Obs, Cau.Cau), Constr.geq "B" (Sup.Obs, Cau.Cau)], deriv)], St.mk [] [] [] replays [] [])
+    [Constr.leq "B" (Sup.Obs, Cau.Cau), Constr.geq "B" (Sup.NonObs, Cau.Cau)], deriv)], St.mk [] [] [] replays [] [])
   /-- The policy is `¬ Exists0()`: suppress it. -/
-  aux3_eq : aux ⟨sg, Span.second 0, false, []⟩ [("Exists0", letD)] (Sup.Obs, Cau.Cau) (F.mk (Form.neg fE) ()) (St.mk []
+  aux3_eq : aux ⟨rsg, Span.second 0, false, []⟩ [("Exists0", letD)] (Sup.Obs, Cau.Cau) (F.mk (Form.neg fE) ()) (St.mk []
     [] [("Exists0#sup", supRecipe), ("Exists0#cau", cauRecipe)] replays [] []) = Except.ok (Verdict.possible [([supE],
     Constr.conj cons, Deriv.one Deriv.leaf)], St.mk [] [] [("Exists0#sup", supRecipe), ("Exists0#cau", cauRecipe)] replays
     [] [])
   acSimplify_eq : Constr.acSimplify (Constr.conj [Constr.conj [Constr.leq "B" (Sup.Obs, Cau.Cau), Constr.geq "B"
-    (Sup.Obs, Cau.Cau)], Constr.geq "Exists0" (Sup.Sup, Cau.NonCau), Constr.leq "Exists0" (Sup.Sup, Cau.NonCau)]) =
+    (Sup.NonObs, Cau.Cau)], Constr.geq "Exists0" (Sup.Sup, Cau.NonCau), Constr.leq "Exists0" (Sup.Sup, Cau.NonCau)]) =
     Constr.conj cons
   toSexpX_eq : Efc.Term.toSexp (Efc.Term.var ("x", Ty.int)) = sX
   toSexpA_eq : F.toSexp fA = sA

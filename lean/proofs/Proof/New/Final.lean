@@ -88,7 +88,7 @@ theorem enforces : Enforces := by
     intro i e he
     obtain ⟨ev, hev, he⟩ := he
     exact Bridge.Accepted.named K.acc (hdecl i ev hev) he
-  obtain ⟨hcl, hφ⟩ : φ.fv = ∅ ∧ ∀ v i, φ.sat M (ofTrace σ' hlen) v i := ⟨(hw (M := M) hn).1 hcl, (hw (M := M) hn).2 hφ⟩
+  obtain ⟨hcl, hφ⟩ : φ.fv = ∅ ∧ ∀ v i, φ.sat M (ofTrace σ' hlen) v i := ⟨(hw (M := M) hM hn).1 hcl, (hw (M := M) hM hn).2 hφ⟩
   refine ⟨hcl, ofTrace σ' hlen, hφ, fun label stops n t out h => ?_⟩
   obtain ⟨hnC, hn, htime, d, hbegun, hcor, rfl, hst⟩ := hrun label stops n t out h
   have hu : ∀ {m}, m < n → upto log C m = log m := fun hm => upto_lt log (hm.trans_le hnC)

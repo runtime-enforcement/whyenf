@@ -308,16 +308,17 @@ theorem enforces_of (h4 : EngineIdeal V) : Ideal.Enforces V := by
         have he : ev.e = N0.ev n := (congrArg Prod.fst he').symm
         rcases hprovN i ev hev with ⟨m, hm, h⟩ | ⟨m, hm, h⟩
         · rw [he] at hm
-          obtain rfl := hN0.evName n hn0 m hm
+          rw [hN0.evName n hn0 m hm] at h
           have := List.all_eq_true.1 hsanA n hn0
           rw [h, hie] at this; cases this
         · rw [he] at hm
-          obtain rfl := hN0.evName n hn0 m hm
+          rw [hN0.evName n hn0 m hm] at h
           rw [hplain] at h; cases h
   refine ⟨σ', fun v i => ⟨hσ', ?_⟩, fun k => ?_⟩
   · let w : U32 → V := toB Q Q.X (fun _ => Vals.of (.int 0)) v
     refine (rf_sat hRF hSR v w (vr_toB _ v) i).2 ?_
-    exact (hlink (fun a b h => by rw [hN0.dom, hN0.dom]; exact hfloat a b h) φ' φ0 hφ' hφ0 σo.toStr w i).2 (hsat0 w i).2
+    exact (hlink (fun a b h => by rw [hN0.dom, hN0.dom]; exact hfloat a b h)
+    (fun hm a b => by rw [((hNum0.sub hit).fn _ hm).2, hN0.dom]; exact hM.eq a b) φ' φ0 hφ' hφ0 σo.toStr w i).2 (hsat0 w i).2
   · have hsz : o.l.names.length < 2 ^ 32 := by
       obtain ⟨-, -, h3, h4', -⟩ := StaticFacts.static_facts hstatic
       rw [hU.names, Array.length_toList]

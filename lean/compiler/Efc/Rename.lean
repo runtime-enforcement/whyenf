@@ -42,7 +42,7 @@ def Term.alphaList (env : List (ν × ν)) : List (Term ν) → List (Term ν) �
 end
 
 /-- The list without repetitions (first occurrences kept). -/
-def uniqB : List ν → List ν
+def uniqB {α : Type} [BEq α] : List α → List α
   | [] => []
   | x :: xs => x :: (uniqB xs).filter (fun y => !(y == x))
 
@@ -50,10 +50,14 @@ def uniqB : List ν → List ν
 def pairsRel (env : List (ν × ν)) (as bs : List ν) : Bool :=
   as.length == bs.length && (as.zip bs).all (fun p => vrel env p.1 p.2)
 
-/-- The scope of an aggregation's body: its group variables, then the variables of its terms
-    and body (without repeats). -/
-def aggScope (ts : List (Term ν)) (gs : List ν) (f : F ν Unit) : List ν :=
-  uniqB (gs ++ Term.allVarsL ts ++ F.allVars f)
+/-- **How the scopes of two aggregations correspond**, for the terms, groups and bodies `ts`, `gs`, `f` and `ts'`, `gs'`, `f'`: the pairs of
+    variables at the same places, without repeats and without those that are bound in the bodies. (With the bound ones, the body
+    `(EXISTS z. r(y,z)) AND (EXISTS z. h(z))`, where `convertVars` renames one `z`, had one variable more than before.) -/
+def aggScope (ts : List (Term ν)) (gs : List ν) (f : F ν Unit) (ts' : List (Term ν)) (gs' : List ν) (f' : F ν Unit) : List (ν × ν) :=
+  let xs := gs ++ Term.fvList ts ++ fv f
+  let ys := gs' ++ Term.fvList ts' ++ fv f'
+  uniqB (((gs ++ Term.allVarsL ts ++ F.allVars f).zip (gs' ++ Term.allVarsL ts' ++ F.allVars f')).filter
+    fun p => xs.contains p.1 && ys.contains p.2)
 
 mutual
 /-- **α-equivalence** (`f` and `g` differ by the names of their bound variables). An
@@ -84,14 +88,16 @@ def Form.alpha (env : List (ν × ν)) : Form ν Unit → Form ν Unit → Bool
   | .type f _, .type f' _ => F.alpha env f f'
   | .label _ f, .label _ f' => F.alpha env f f'
   | .agg y op t gs f, .agg y' op' t' gs' f' =>
-    let xs := aggScope [t] gs f
-    let xs' := aggScope [t'] gs' f'
+    let ps := aggScope [t] gs f [t'] gs' f'
+    let xs := ps.map (·.1)
+    let xs' := ps.map (·.2)
     op == op' && vrel env y y' && pairsRel env gs gs' && xs.length == xs'.length &&
       nodupB xs && nodupB xs' && pairsRel (xs.zip xs') gs gs' &&
       Term.alpha (xs.zip xs') t t' && F.alpha (xs.zip xs') f f'
   | .top ys op ts gs f, .top ys' op' ts' gs' f' =>
-    let xs := aggScope ts gs f
-    let xs' := aggScope ts' gs' f'
+    let ps := aggScope ts gs f ts' gs' f'
+    let xs := ps.map (·.1)
+    let xs' := ps.map (·.2)
     op == op' && pairsRel env ys ys' && pairsRel env gs gs' && xs.length == xs'.length &&
       nodupB xs && nodupB xs' && pairsRel (xs.zip xs') gs gs' &&
       Term.alphaList (xs.zip xs') ts ts' && F.alpha (xs.zip xs') f f'

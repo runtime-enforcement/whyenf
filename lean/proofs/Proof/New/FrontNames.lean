@@ -1,6 +1,6 @@
 /-
   **The names that the front end's passes give** (`front_names`): each pass before `pullLets` keeps the names of its input, but
-  for `convertLets`, which may add `.k` to the name of a let, and `dropDeadRen`, which may add `_dd`. `E` is what holds of the
+  for `convertLets`, which may add `_k` to the name of a let, and `dropDeadRen`, which may add `_dd`. `E` is what holds of the
   names of events and lets, `L` of those of the lets; so nothing here depends on how other steps make names.
 -/
 import Proof.New.EnfNames
@@ -15,7 +15,7 @@ open Efc EnfflashVerified.EnfNames
 open EnfflashVerified.Front (amap_find_set)
 open Efc.Enf (except_map_ok)
 
-variable {ν : Type} [VarLike ν] {E L : String → Prop}
+variable {ν : Type} [VarLike ν] {E L : String → Prop} {A : String → Option ℕ → Prop}
 
 mutual
 theorem lNames_sub : ∀ f : F ν Unit, ∀ x ∈ lNames f, x ∈ fNames f
@@ -103,8 +103,8 @@ theorem cvF : ∀ (f : Form ν Unit), PartsN E L f → Res (PartsN E L) (Convert
     · exact res_bind res_true fun _ _ => res_bind (cv k h.2.2) fun _ h' => res_pure ⟨h.1, hp, h'⟩
   | .agg _ _ _ _ g, h | .top _ _ _ _ g, h => by
     rw [Convert.auxF]
-    exact res_bind res_true fun _ _ => res_bind res_true fun _ _ => res_bind (cv g h) fun _ h' => res_bind res_true fun _ _ =>
-      res_bind res_true fun _ _ => res_pure h'
+    exact res_bind res_true fun _ _ => res_bind res_true fun _ _ => res_bind res_true fun _ _ => res_bind (cv g h) fun _ h' =>
+      res_bind res_true fun _ _ => res_bind res_true fun _ _ => res_bind res_true fun _ _ => res_pure h'
   | .neg g, h | .prev _ g, h | .next _ g, h | .once _ g, h | .eventually _ g, h | .historically _ g, h | .always _ g, h
   | .type g _, h | .label _ g, h => by rw [Convert.auxF]; exact res_map (cv g h) fun _ h => h
   | .and _ fs, h | .or _ fs, h => by rw [Convert.auxF]; exact res_map (cvL fs h) fun _ h => h
@@ -112,7 +112,7 @@ theorem cvF : ∀ (f : Form ν Unit), PartsN E L f → Res (PartsN E L) (Convert
     rw [Convert.auxF]; exact res_bind (cv g h.1) fun _ h1 => res_bind (cv k h.2) fun _ h2 => res_pure ⟨h1, h2⟩
   | .exists _ g, h | .forall _ g, h => by
     rw [Convert.auxF]
-    exact res_bind res_true fun _ _ => res_bind res_true fun _ _ => res_bind (cv g h) fun _ h' => res_pure h'
+    exact res_bind res_true fun _ _ => res_bind res_true fun _ _ => res_bind (cv g h) fun _ h' => res_bind res_true fun _ _ => res_pure h'
 theorem cvL : ∀ (fs : List (G ν)), AllN E L fs → Res (AllN E L) (Convert.auxL fs)
   | [], _ => by rw [Convert.auxL]; exact res_pure gl_nil
   | f :: fs, h => by
@@ -122,6 +122,11 @@ end
 
 theorem convertVars_names {f g : G ν} (h : HasN E L f) (e : convertVars f = .ok g) : HasN E L g := by
   unfold convertVars at e
+  obtain ⟨⟨a, s⟩, h1, h2⟩ := except_map_ok (show Except.map Prod.fst _ = _ from e)
+  cases h2; exact cv f h _ _ _ h1
+
+theorem convertVarsOwn_names {f g : G ν} (h : HasN E L f) (e : convertVarsOwn f = .ok g) : HasN E L g := by
+  unfold convertVarsOwn at e
   obtain ⟨⟨a, s⟩, h1, h2⟩ := except_map_ok (show Except.map Prod.fst _ = _ from e)
   cases h2; exact cv f h _ _ _ h1
 
@@ -141,8 +146,8 @@ theorem env_set {v : AMap String} (h : Env E' v) {r x : String} (hx : E' x) : En
   · exact h _ _ e
 
 mutual
-/-- **`convertLets` keeps the names, but for `.k` after the name of a let.** -/
-theorem cl (hE : ∀ x, E x → E' x) (hL : ∀ r, E r → L r → (E' r ∧ L' r) ∧ ∀ k : ℕ, E' s!"{r}.{k}" ∧ L' s!"{r}.{k}") :
+/-- **`convertLets` keeps the names, but for `_k` after the name of a let.** -/
+theorem cl (hE : ∀ x, E x → E' x) (hL : ∀ r, E r → L r → (E' r ∧ L' r) ∧ ∀ k : ℕ, E' s!"{r}_{k}" ∧ L' s!"{r}_{k}") :
     ∀ (f : G ν) (v : AMap String) (s : AMap Nat), HasN E L f → Env (fun x => E' x ∧ L' x) v → HasN E' L' ((convertLets v f) s).1
   | .mk f u, v, s, h, hv => by
     have h := un h
@@ -150,8 +155,8 @@ theorem cl (hE : ∀ x, E x → E' x) (hL : ∀ r, E r → L r → (E' r ∧ L' 
       cases e : v.find r with
       | none => exact hE r hr
       | some x => exact (hv r x e).1
-    have fr : ∀ r, E r → L r → ∀ s : AMap Nat, (E' (match s.find r with | some k => (s!"{r}.{k + 1}", k + 1) | none => (r, 0)).1 ∧
-        L' (match s.find r with | some k => (s!"{r}.{k + 1}", k + 1) | none => (r, 0)).1) := fun r h1 h2 s => by
+    have fr : ∀ r, E r → L r → ∀ s : AMap Nat, (E' (match s.find r with | some k => (s!"{r}_{k + 1}", k + 1) | none => (r, 0)).1 ∧
+        L' (match s.find r with | some k => (s!"{r}_{k + 1}", k + 1) | none => (r, 0)).1) := fun r h1 h2 s => by
       split
       · exact (hL r h1 h2).2 _
       · exact (hL r h1 h2).1
@@ -171,7 +176,7 @@ theorem cl (hE : ∀ x, E x → E' x) (hL : ∀ r, E r → L r → (E' r ∧ L' 
     | historically _ g | always _ g | type g _ | label _ g => exact mk' (cl hE hL g v s h hv)
     | and _ fs | or _ fs => exact mk' (clL hE hL fs v s h hv)
     | imp _ g k | since _ _ g k | «until» _ _ g k => exact mk' ⟨cl hE hL g v s h.1 hv, cl hE hL k v _ h.2 hv⟩
-theorem clL (hE : ∀ x, E x → E' x) (hL : ∀ r, E r → L r → (E' r ∧ L' r) ∧ ∀ k : ℕ, E' s!"{r}.{k}" ∧ L' s!"{r}.{k}") :
+theorem clL (hE : ∀ x, E x → E' x) (hL : ∀ r, E r → L r → (E' r ∧ L' r) ∧ ∀ k : ℕ, E' s!"{r}_{k}" ∧ L' s!"{r}_{k}") :
     ∀ (fs : List (G ν)) (v : AMap String) (s : AMap Nat), AllN E L fs → Env (fun x => E' x ∧ L' x) v → AllN E' L' ((convertLetsL v fs) s).1
   | [], v, s, _, _ => by unfold convertLetsL; exact gl_nil
   | f :: fs, v, s, h, hv => by
@@ -232,258 +237,271 @@ end
 
 /-! ### The passes that keep the names -/
 
-theorem ofConst_names {b : Bool} : PartsN E L (ofConst b : Form ν Unit) := by cases b <;> trivial
+theorem ofConst_namesA {b : Bool} : PartsA E A (ofConst b : Form ν Unit) := by cases b <;> trivial
 
 mutual
 /-- `cfold` adds no names. -/
-theorem cf (env : AMap Bool) : ∀ (f : G ν), HasN E L f → HasN E L (cfold env f)
-  | .mk f u, h => by unfold cfold; exact mk' (cfF env f (un h))
-theorem cfF (env : AMap Bool) : ∀ (f : Form ν Unit), PartsN E L f → PartsN E L (cfoldForm env f)
+theorem cfA (env : AMap Bool) : ∀ (f : G ν), HasA E A f → HasA E A (cfold env f)
+  | .mk f u, h => by unfold cfold; exact mkA (cfFA env f (unA h))
+theorem cfFA (env : AMap Bool) : ∀ (f : Form ν Unit), PartsA E A f → PartsA E A (cfoldForm env f)
   | .TT, _ | .FF, _ | .eqConst .., _ => by simp only [cfoldForm]; trivial
   | .pred' .., h | .flet' .., h | .agg .., h | .top .., h => by simpa only [cfoldForm] using h
   | .pred r ts, h => by
     simp only [cfoldForm]
     repeat' split
     all_goals first | exact h | trivial
-  | .flet r e vs g k, h => by simp only [cfoldForm]; exact ⟨h.1, cf env g h.2.1, cf _ k h.2.2⟩
+  | .flet r e vs g k, h => by simp only [cfoldForm]; exact ⟨h.1, cfA env g h.2.1, cfA _ k h.2.2⟩
   | .neg g, h => by
-    have h1 := cf env g h
+    have h1 := cfA env g h
     simp only [cfoldForm]
     split
-    · exact ofConst_names
+    · exact ofConst_namesA
     · exact h1
   | .and _ fs, h | .or _ fs, h => by
-    have h1 := cfL env fs h
+    have h1 := cfLA env fs h
     simp only [cfoldForm]
     split
     · trivial
     · split
       · trivial
       · rename_i g e
-        exact ofForm ((h1.sub fun g hg => List.mem_of_mem_filter hg) g (by rw [e]; exact .head _))
+        exact ofFormA ((h1.sub fun g hg => List.mem_of_mem_filter hg) g (by rw [e]; exact .head _))
       · exact h1.sub fun g hg => List.mem_of_mem_filter hg
   | .exists _ g, h | .forall _ g, h | .once _ g, h | .eventually _ g, h => by
-    have h1 := cf env g h
+    have h1 := cfA env g h
     simp only [cfoldForm]
     split
     · trivial
     · exact h1
-  | .imp _ g k, h => by simp only [cfoldForm]; exact ⟨cf env g h.1, cf env k h.2⟩
+  | .imp _ g k, h => by simp only [cfoldForm]; exact ⟨cfA env g h.1, cfA env k h.2⟩
   | .since _ _ g k, h | .until _ _ g k, h => by
-    have h1 := cf env g h.1; have h2 := cf env k h.2
+    have h1 := cfA env g h.1; have h2 := cfA env k h.2
     simp only [cfoldForm]
     split
     · trivial
     · exact ⟨h1, h2⟩
   | .prev _ g, h | .next _ g, h | .historically _ g, h | .always _ g, h | .type g _, h | .label _ g, h => by
-    simp only [cfoldForm]; exact cf env g h
-theorem cfL (env : AMap Bool) : ∀ (fs : List (G ν)), AllN E L fs → AllN E L (cfoldList env fs)
-  | [], _ => by simp only [cfoldList]; exact gl_nil
-  | f :: fs, h => by simp only [cfoldList]; rw [gl_cons] at h ⊢; exact ⟨cf env f h.1, cfL env fs h.2⟩
+    simp only [cfoldForm]; exact cfA env g h
+theorem cfLA (env : AMap Bool) : ∀ (fs : List (G ν)), AllA E A fs → AllA E A (cfoldList env fs)
+  | [], _ => by simp only [cfoldList]; exact la_nil
+  | f :: fs, h => by simp only [cfoldList]; rw [la_cons] at h ⊢; exact ⟨cfA env f h.1, cfLA env fs h.2⟩
 end
 
 mutual
 /-- `acPlain` adds no names. -/
-theorem ap : ∀ (f : G ν), HasN E L f → HasN E L (acPlain f)
+theorem apA : ∀ (f : G ν), HasA E A f → HasA E A (acPlain f)
   | .mk f u, h => by
     unfold acPlain
     split
-    · exact gac _ h
-    · exact mk' (apF f (un h))
-theorem apF : ∀ (f : Form ν Unit), PartsN E L f → PartsN E L (acPlainForm f)
+    · exact gacA _ h
+    · exact mkA (apFA f (unA h))
+theorem apFA : ∀ (f : Form ν Unit), PartsA E A f → PartsA E A (acPlainForm f)
   | .TT, h | .FF, h | .eqConst .., h | .pred .., h | .pred' .., h | .flet' .., h | .agg .., h | .top .., h => by
     simpa only [acPlainForm] using h
-  | .flet _ _ _ g k, h => by simp only [acPlainForm]; exact ⟨h.1, ap g h.2.1, ap k h.2.2⟩
-  | .and _ fs, h | .or _ fs, h => by simp only [acPlainForm]; exact apL fs h
-  | .imp _ g k, h | .since _ _ g k, h | .until _ _ g k, h => by simp only [acPlainForm]; exact ⟨ap g h.1, ap k h.2⟩
+  | .flet _ _ _ g k, h => by simp only [acPlainForm]; exact ⟨h.1, apA g h.2.1, apA k h.2.2⟩
+  | .and _ fs, h | .or _ fs, h => by simp only [acPlainForm]; exact apLA fs h
+  | .imp _ g k, h | .since _ _ g k, h | .until _ _ g k, h => by simp only [acPlainForm]; exact ⟨apA g h.1, apA k h.2⟩
   | .neg g, h | .exists _ g, h | .forall _ g, h | .prev _ g, h | .next _ g, h | .once _ g, h | .eventually _ g, h
-  | .historically _ g, h | .always _ g, h | .type g _, h | .label _ g, h => by simp only [acPlainForm]; exact ap g h
-theorem apL : ∀ (fs : List (G ν)), AllN E L fs → AllN E L (acPlainList fs)
-  | [], _ => by simp only [acPlainList]; exact gl_nil
-  | f :: fs, h => by simp only [acPlainList]; rw [gl_cons] at h ⊢; exact ⟨ap f h.1, apL fs h.2⟩
+  | .historically _ g, h | .always _ g, h | .type g _, h | .label _ g, h => by simp only [acPlainForm]; exact apA g h
+theorem apLA : ∀ (fs : List (G ν)), AllA E A fs → AllA E A (acPlainList fs)
+  | [], _ => by simp only [acPlainList]; exact la_nil
+  | f :: fs, h => by simp only [acPlainList]; rw [la_cons] at h ⊢; exact ⟨apA f h.1, apLA fs h.2⟩
 end
 
 mutual
 /-- `unrollLet` adds no names. -/
-theorem ul (mo ac : Bool) : ∀ (f : G ν) (v : AMap (Bool × List ν × G ν)), HasN E L f → (∀ r x, v.find r = some x → L r ∧ HasN E L x.2.2) →
-    ∀ g, unrollLet mo v f ac = .ok g → HasN E L g
+theorem ulA (hA : ∀ r n, A r (some n) → A r none) (mo ac : Bool) : ∀ (f : G ν) (v : AMap (Bool × List ν × G ν)), HasA E A f → (∀ r x, v.find r = some x → A r none ∧ HasA E A x.2.2) →
+    ∀ g, unrollLet mo v f ac = .ok g → HasA E A g
   | .mk f u, v, h, hv, g, e => by
-    have h := un h
+    have h := unA h
     unfold unrollLet at e
     cases f with
-    | TT | FF | eqConst => obtain ⟨_, e', e⟩ := except_bind_ok e; cases e'; cases e; exact mk' h
+    | TT | FF | eqConst => obtain ⟨_, e', e⟩ := except_bind_ok e; cases e'; cases e; exact mkA h
     | pred r ts =>
       have I : ∀ x : Bool × List ν × G ν, v.find r = some x → ∀ g, (do
           let t ← substOf x.2.1 ts
           let b ← subst t x.2.2
           let y ← pure (Form.pred' r ts b)
-          pure (F.mk y u) : Except String (G ν)) = .ok g → HasN E L g := by
+          pure (F.mk y u) : Except String (G ν)) = .ok g → HasA E A g := by
         intro x hx g e
         obtain ⟨_, -, e⟩ := except_bind_ok e; obtain ⟨_, e1, e⟩ := except_bind_ok e; obtain ⟨_, e', e⟩ := except_bind_ok e
-        cases e'; cases e; exact mk' ⟨⟨h, (hv _ _ hx).1⟩, sb _ _ (hv _ _ hx).2 _ e1⟩
+        cases e'; cases e; exact mkA ⟨⟨h, (hv _ _ hx).1⟩, sbA _ _ (hv _ _ hx).2 _ e1⟩
       dsimp only at e
       split at e
-      · cases e; exact mk' h
+      · cases e; exact mkA h
       · exact I _ ‹_› _ e
       · split at e
-        · cases e; exact mk' h
+        · cases e; exact mkA h
         · exact I _ ‹_› _ e
     | pred' | flet' => obtain ⟨_, e', e⟩ := except_bind_ok e; cases e'
     | flet r en vs g k =>
       obtain ⟨g1, e1, e'⟩ := except_bind_ok e
-      have h1 := ul mo ac g v h.2.1 hv _ e1
-      have h2 : HasN E L (if ac = true then acSimplify g1 else g1) := by split; exacts [gac _ h1, h1]
+      have h1 := ulA hA mo ac g v h.2.1 hv _ e1
+      have h2 : HasA E A (if ac = true then acSimplify g1 else g1) := by split; exacts [gacA _ h1, h1]
       dsimp only at e'
       generalize (if ac = true then acSimplify g1 else g1) = g2 at e' h2
-      have hs : ∀ b r' x, (v.set r (b, vs.map (·.1), g2)).find r' = some x → L r' ∧ HasN E L x.2.2 := by
+      have hs : ∀ b r' x, (v.set r (b, vs.map (·.1), g2)).find r' = some x → A r' none ∧ HasA E A x.2.2 := by
         intro b r' x e
         rw [amap_find_set] at e
         split at e
-        · rename_i hr; cases e; exact ⟨(show r = r' by first | simpa using hr | simpa using hr.symm) ▸ h.1.2, h2⟩
+        · rename_i hr; cases e; exact ⟨(show r = r' by first | simpa using hr | simpa using hr.symm) ▸ hA _ _ h.1.2, h2⟩
         · exact hv _ _ e
       split at e' <;>
       · obtain ⟨_, e2, e'⟩ := except_bind_ok e'; obtain ⟨_, e3, e'⟩ := except_bind_ok e'; cases e3; cases e'
-        exact mk' ⟨h.1, h2, ul mo ac k _ h.2.2 (hs _) _ e2⟩
+        exact mkA ⟨h.1, h2, ulA hA mo ac k _ h.2.2 (hs _) _ e2⟩
     | agg _ _ _ _ f | top _ _ _ _ f | neg f | «exists» _ f | «forall» _ f | prev _ f | next _ f | once _ f | eventually _ f
     | historically _ f | always _ f | type f _ | label _ f =>
       obtain ⟨_, e', e⟩ := except_bind_ok e; obtain ⟨_, e1, rfl⟩ := except_map_ok e'; cases e
-      exact mk' (ul mo ac f v h hv _ e1)
+      exact mkA (ulA hA mo ac f v h hv _ e1)
     | and _ fs | or _ fs =>
       obtain ⟨_, e', e⟩ := except_bind_ok e; obtain ⟨_, e1, rfl⟩ := except_map_ok e'; cases e
-      exact mk' (ulL mo ac fs v h hv _ e1)
+      exact mkA (ulLA hA mo ac fs v h hv _ e1)
     | imp _ f k | since _ _ f k | «until» _ _ f k =>
       obtain ⟨_, e1, e⟩ := except_bind_ok e; obtain ⟨_, e2, e⟩ := except_bind_ok e; obtain ⟨_, e', e⟩ := except_bind_ok e
       cases e'; cases e
-      exact mk' ⟨ul mo ac f v h.1 hv _ e1, ul mo ac k v h.2 hv _ e2⟩
-theorem ulL (mo ac : Bool) : ∀ (fs : List (G ν)) (v : AMap (Bool × List ν × G ν)), AllN E L fs →
-    (∀ r x, v.find r = some x → L r ∧ HasN E L x.2.2) → ∀ gs, unrollLetL mo v fs ac = .ok gs → AllN E L gs
-  | [], _, _, _, gs, e => by unfold unrollLetL at e; cases e; exact gl_nil
+      exact mkA ⟨ulA hA mo ac f v h.1 hv _ e1, ulA hA mo ac k v h.2 hv _ e2⟩
+theorem ulLA (hA : ∀ r n, A r (some n) → A r none) (mo ac : Bool) : ∀ (fs : List (G ν)) (v : AMap (Bool × List ν × G ν)), AllA E A fs →
+    (∀ r x, v.find r = some x → A r none ∧ HasA E A x.2.2) → ∀ gs, unrollLetL mo v fs ac = .ok gs → AllA E A gs
+  | [], _, _, _, gs, e => by unfold unrollLetL at e; cases e; exact la_nil
   | f :: fs, v, h, hv, gs, e => by
     unfold unrollLetL at e
     obtain ⟨g1, e1, e⟩ := except_bind_ok e; obtain ⟨g2, e2, e⟩ := except_bind_ok e; cases e
-    rw [gl_cons] at h ⊢; exact ⟨ul mo ac f v h.1 hv _ e1, ulL mo ac fs v h.2 hv _ e2⟩
+    rw [la_cons] at h ⊢; exact ⟨ulA hA mo ac f v h.1 hv _ e1, ulLA hA mo ac fs v h.2 hv _ e2⟩
 end
 
-theorem addQ {f : Form ν Unit} (h : PartsN E L f) : ∀ qs : List (Bool × ν), PartsN E L (addQuants f qs)
+theorem addQA {f : Form ν Unit} (h : PartsA E A f) : ∀ qs : List (Bool × ν), PartsA E A (addQuants f qs)
   | [] => h
-  | (true, _) :: qs | (false, _) :: qs => by unfold addQuants; exact mk' (addQ h qs)
+  | (true, _) :: qs | (false, _) :: qs => by unfold addQuants; exact mkA (addQA h qs)
 
 /-- `pushQuants` adds no names. -/
-theorem pq : ∀ (k : ℕ) (f : G ν) (qs : List (Bool × ν)), sizeOf f ≤ k → HasN E L f → HasN E L (pushQuants qs f)
+theorem pqA : ∀ (k : ℕ) (f : G ν) (qs : List (Bool × ν)), sizeOf f ≤ k → HasA E A f → HasA E A (pushQuants qs f)
   | 0, .mk f u, qs, hk, _ => by simp at hk
   | k + 1, .mk f u, qs, hk, h => by
-    have h := un h
-    have rl : ∀ (g : G ν) qs, sizeOf g ≤ k → HasN E L g → HasN E L (addRelevantQuants qs g) := fun g qs hs hg => by
-      unfold addRelevantQuants; exact pq k g _ hs hg
-    have rs : ∀ (fs : List (G ν)) qs, sizeOf fs ≤ k → AllN E L fs → AllN E L (fs.attach.map fun ⟨g, _⟩ => addRelevantQuants qs g) := by
+    have h := unA h
+    have rl : ∀ (g : G ν) qs, sizeOf g ≤ k → HasA E A g → HasA E A (addRelevantQuants qs g) := fun g qs hs hg => by
+      unfold addRelevantQuants; exact pqA k g _ hs hg
+    have rs : ∀ (fs : List (G ν)) qs, sizeOf fs ≤ k → AllA E A fs → AllA E A (fs.attach.map fun ⟨g, _⟩ => addRelevantQuants qs g) := by
       intro fs qs hs hf g hg
       obtain ⟨⟨g0, h0⟩, -, rfl⟩ := List.mem_map.1 hg
       exact rl g0 qs (by have := List.sizeOf_lt_of_mem h0; omega) (hf g0 h0)
     unfold pushQuants
     cases f with
-    | TT | FF | eqConst | pred | pred' => exact mk' (addQ h _)
+    | TT | FF | eqConst | pred | pred' => exact mkA (addQA h _)
     | flet _ _ _ g l | flet' _ _ _ g l =>
       simp only [F.mk.sizeOf_spec, Form.flet.sizeOf_spec, Form.flet'.sizeOf_spec] at hk
-      exact mk' ⟨h.1, pq k g _ (by omega) h.2.1, pq k l _ (by omega) h.2.2⟩
+      exact mkA ⟨h.1, pqA k g _ (by omega) h.2.1, pqA k l _ (by omega) h.2.2⟩
     | agg _ _ _ _ g | top _ _ _ _ g | next _ g | eventually _ g | always _ g =>
       simp only [F.mk.sizeOf_spec, Form.agg.sizeOf_spec, Form.top.sizeOf_spec, Form.next.sizeOf_spec, Form.eventually.sizeOf_spec,
         Form.always.sizeOf_spec] at hk
-      refine mk' (addQ ?_ _); exact pq k g _ (by omega) h
+      refine mkA (addQA ?_ _); exact pqA k g _ (by omega) h
     | neg g | type g _ | label _ g =>
       simp only [F.mk.sizeOf_spec, Form.neg.sizeOf_spec, Form.type.sizeOf_spec, Form.label.sizeOf_spec] at hk
-      exact mk' (pq k g _ (by omega) h)
+      exact mkA (pqA k g _ (by omega) h)
     | «exists» _ g | «forall» _ g =>
       simp only [F.mk.sizeOf_spec, Form.exists.sizeOf_spec, Form.forall.sizeOf_spec] at hk
-      exact mk' (ofForm (pq k g _ (by omega) h))
+      exact mkA (ofFormA (pqA k g _ (by omega) h))
     | prev _ g | once _ g | historically _ g =>
       simp only [F.mk.sizeOf_spec, Form.prev.sizeOf_spec, Form.once.sizeOf_spec, Form.historically.sizeOf_spec] at hk
-      refine mk' (addQ ?_ _); exact rl g _ (by omega) h
+      refine mkA (addQA ?_ _); exact rl g _ (by omega) h
     | and _ fs | or _ fs =>
       simp only [F.mk.sizeOf_spec, Form.and.sizeOf_spec, Form.or.sizeOf_spec] at hk
-      refine mk' (addQ ?_ _); exact rs fs _ (by omega) h
+      refine mkA (addQA ?_ _); exact rs fs _ (by omega) h
     | imp _ g l =>
       simp only [F.mk.sizeOf_spec, Form.imp.sizeOf_spec] at hk
-      refine mk' (addQ ?_ _); exact ⟨rl g _ (by omega) h.1, rl l _ (by omega) h.2⟩
+      refine mkA (addQA ?_ _); exact ⟨rl g _ (by omega) h.1, rl l _ (by omega) h.2⟩
     | since _ _ g l | «until» _ _ g l =>
       simp only [F.mk.sizeOf_spec, Form.since.sizeOf_spec, Form.until.sizeOf_spec] at hk
-      refine mk' (addQ ?_ _); exact ⟨pq k g _ (by omega) h.1, pq k l _ (by omega) h.2⟩
+      refine mkA (addQA ?_ _); exact ⟨pqA k g _ (by omega) h.1, pqA k l _ (by omega) h.2⟩
 
 mutual
 /-- `pushInst` adds no names. -/
-theorem pi : ∀ (f : G ν), HasN E L f → HasN E L (pushInst f)
-  | .mk f u, h => by unfold pushInst; exact mk' (piF f (un h))
-theorem piF : ∀ (f : Form ν Unit), PartsN E L f → PartsN E L (pushInstForm f)
+theorem piA : ∀ (f : G ν), HasA E A f → HasA E A (pushInst f)
+  | .mk f u, h => by unfold pushInst; exact mkA (piFA f (unA h))
+theorem piFA : ∀ (f : Form ν Unit), PartsA E A f → PartsA E A (pushInstForm f)
   | .TT, h | .FF, h | .eqConst .., h | .pred .., h => by simpa only [pushInstForm] using h
-  | .pred' _ _ g, h => by simp only [pushInstForm]; exact ⟨h.1, pq _ _ _ le_rfl (pi g h.2)⟩
-  | .flet _ _ _ g k, h | .flet' _ _ _ g k, h => by simp only [pushInstForm]; exact ⟨h.1, pi g h.2.1, pi k h.2.2⟩
-  | .and _ fs, h | .or _ fs, h => by simp only [pushInstForm]; exact piL fs h
-  | .imp _ g k, h | .since _ _ g k, h | .until _ _ g k, h => by simp only [pushInstForm]; exact ⟨pi g h.1, pi k h.2⟩
+  | .pred' _ _ g, h => by simp only [pushInstForm]; exact ⟨h.1, pqA _ _ _ le_rfl (piA g h.2)⟩
+  | .flet _ _ _ g k, h | .flet' _ _ _ g k, h => by simp only [pushInstForm]; exact ⟨h.1, piA g h.2.1, piA k h.2.2⟩
+  | .and _ fs, h | .or _ fs, h => by simp only [pushInstForm]; exact piLA fs h
+  | .imp _ g k, h | .since _ _ g k, h | .until _ _ g k, h => by simp only [pushInstForm]; exact ⟨piA g h.1, piA k h.2⟩
   | .agg _ _ _ _ g, h | .top _ _ _ _ g, h | .neg g, h | .exists _ g, h | .forall _ g, h | .prev _ g, h | .next _ g, h
   | .once _ g, h | .eventually _ g, h | .historically _ g, h | .always _ g, h | .type g _, h | .label _ g, h => by
-    simp only [pushInstForm]; exact pi g h
-theorem piL : ∀ (fs : List (G ν)), AllN E L fs → AllN E L (pushInstList fs)
-  | [], _ => by simp only [pushInstList]; exact gl_nil
-  | f :: fs, h => by simp only [pushInstList]; rw [gl_cons] at h ⊢; exact ⟨pi f h.1, piL fs h.2⟩
+    simp only [pushInstForm]; exact piA g h
+theorem piLA : ∀ (fs : List (G ν)), AllA E A fs → AllA E A (pushInstList fs)
+  | [], _ => by simp only [pushInstList]; exact la_nil
+  | f :: fs, h => by simp only [pushInstList]; rw [la_cons] at h ⊢; exact ⟨piA f h.1, piLA fs h.2⟩
 end
 
-theorem fsA {f g : G ν} (hf : HasN E L f) (hg : HasN E L g) : HasN E L (fixSA f g) := by
-  have O : HasN E L (dummy (.once Interval.full g)) := mk' hg
-  have X : HasN E L (dummy (.and .N [dummy (.neg f), dummy (.neg g), dummy (.prev Interval.full (dummy (.once Interval.full g)))])) :=
-    mk' (gl_cons.2 ⟨mk' hf, gl_cons.2 ⟨mk' hg, gl_cons.2 ⟨mk' O, gl_nil⟩⟩⟩)
+theorem fsa {f g : G ν} (hf : HasA E A f) (hg : HasA E A g) : HasA E A (fixSA f g) := by
+  have O : HasA E A (dummy (.once Interval.full g)) := mkA hg
+  have X : HasA E A (dummy (.and .N [dummy (.neg f), dummy (.neg g), dummy (.prev Interval.full (dummy (.once Interval.full g)))])) :=
+    mkA (la_cons.2 ⟨mkA hf, la_cons.2 ⟨mkA hg, la_cons.2 ⟨mkA O, la_nil⟩⟩⟩)
   unfold fixSA
-  exact mk' (gl_cons.2 ⟨O, gl_cons.2 ⟨mk' (show HasN E L (dummy (.since ..)) from mk' ⟨mk' (gl_cons.2 ⟨mk' hg, gl_cons.2 ⟨mk' (show HasN E L _ from mk' X), gl_nil⟩⟩), X⟩), gl_nil⟩⟩)
+  exact mkA (la_cons.2 ⟨O, la_cons.2 ⟨mkA (show HasA E A (dummy (.since ..)) from mkA ⟨mkA (la_cons.2 ⟨mkA hg, la_cons.2 ⟨mkA (show HasA E A _ from mkA X), la_nil⟩⟩), X⟩), la_nil⟩⟩)
 
 mutual
 /-- `fixS` adds no names. -/
-theorem fs : ∀ (f : G ν), HasN E L f → HasN E L (fixS f)
+theorem fsPA : ∀ (f : G ν), HasA E A f → HasA E A (fixS f)
   | .mk f u, h => by
-    have h := un h
+    have h := unA h
     unfold fixS
     cases f with
-    | TT | FF | eqConst | pred => exact mk' h
-    | pred' _ _ g => exact mk' ⟨h.1, fs g h.2⟩
-    | flet _ _ _ g k | flet' _ _ _ g k => exact mk' ⟨h.1, fs g h.2.1, fs k h.2.2⟩
+    | TT | FF | eqConst | pred => exact mkA h
+    | pred' _ _ g => exact mkA ⟨h.1, fsPA g h.2⟩
+    | flet _ _ _ g k | flet' _ _ _ g k => exact mkA ⟨h.1, fsPA g h.2.1, fsPA k h.2.2⟩
     | since _ _ g k =>
-      have h1 := fs g h.1; have h2 := fs k h.2
+      have h1 := fsPA g h.1; have h2 := fsPA k h.2
       dsimp only
       split
-      · exact fsA h1 h2
+      · exact fsa h1 h2
       · split
-        · exact mk' ⟨mk' (gl_cons.2 ⟨h1, gl_cons.2 ⟨mk' (show HasN E L _ from mk' h2), gl_nil⟩⟩), h2⟩
-        · exact mk' ⟨h1, h2⟩
-    | and _ gs | or _ gs => exact mk' (fsL gs h)
-    | imp _ g k | «until» _ _ g k => exact mk' ⟨fs g h.1, fs k h.2⟩
+        · exact mkA ⟨mkA (la_cons.2 ⟨h1, la_cons.2 ⟨mkA (show HasA E A _ from mkA h2), la_nil⟩⟩), h2⟩
+        · exact mkA ⟨h1, h2⟩
+    | and _ gs | or _ gs => exact mkA (fsLA gs h)
+    | imp _ g k | «until» _ _ g k => exact mkA ⟨fsPA g h.1, fsPA k h.2⟩
     | agg _ _ _ _ g | top _ _ _ _ g | neg g | «exists» _ g | «forall» _ g | prev _ g | next _ g | once _ g | eventually _ g
-    | historically _ g | always _ g | type g _ | label _ g => exact mk' (fs g h)
-theorem fsL : ∀ (gs : List (G ν)), AllN E L gs → AllN E L (fixSL gs)
-  | [], _ => by unfold fixSL; exact gl_nil
-  | f :: gs, h => by unfold fixSL; rw [gl_cons] at h ⊢; exact ⟨fs f h.1, fsL gs h.2⟩
+    | historically _ g | always _ g | type g _ | label _ g => exact mkA (fsPA g h)
+theorem fsLA : ∀ (gs : List (G ν)), AllA E A gs → AllA E A (fixSL gs)
+  | [], _ => by unfold fixSL; exact la_nil
+  | f :: gs, h => by unfold fixSL; rw [la_cons] at h ⊢; exact ⟨fsPA f h.1, fsLA gs h.2⟩
 end
 
 mutual
 /-- `inl` adds no names. -/
-theorem il : ∀ (f : G ν), HasN E L f → HasN E L (F.inl f)
-  | .mk f u, h => by unfold F.inl; exact mk' (ilF f (un h))
-theorem ilF : ∀ (f : Form ν Unit), PartsN E L f → PartsN E L (Form.inl f)
+theorem ilA : ∀ (f : G ν), HasA E A f → HasA E A (F.inl f)
+  | .mk f u, h => by unfold F.inl; exact mkA (ilFA f (unA h))
+theorem ilFA : ∀ (f : Form ν Unit), PartsA E A f → PartsA E A (Form.inl f)
   | .TT, h | .FF, h | .eqConst .., h | .pred .., h => by simpa only [Form.inl] using h
-  | .pred' _ _ g, h => by simp only [Form.inl]; exact ofForm (il g h.2)
-  | .flet' _ _ _ _ k, h => by simp only [Form.inl]; exact ofForm (il k h.2.2)
-  | .flet _ _ _ g k, h => by simp only [Form.inl]; exact ⟨h.1, il g h.2.1, il k h.2.2⟩
-  | .and _ fs, h | .or _ fs, h => by simp only [Form.inl]; exact ilL fs h
-  | .imp _ g k, h | .since _ _ g k, h | .until _ _ g k, h => by simp only [Form.inl]; exact ⟨il g h.1, il k h.2⟩
+  | .pred' _ _ g, h => by simp only [Form.inl]; exact ofFormA (ilA g h.2)
+  | .flet' _ _ _ _ k, h => by simp only [Form.inl]; exact ofFormA (ilA k h.2.2)
+  | .flet _ _ _ g k, h => by simp only [Form.inl]; exact ⟨h.1, ilA g h.2.1, ilA k h.2.2⟩
+  | .and _ fs, h | .or _ fs, h => by simp only [Form.inl]; exact ilLA fs h
+  | .imp _ g k, h | .since _ _ g k, h | .until _ _ g k, h => by simp only [Form.inl]; exact ⟨ilA g h.1, ilA k h.2⟩
   | .agg _ _ _ _ g, h | .top _ _ _ _ g, h | .neg g, h | .exists _ g, h | .forall _ g, h | .prev _ g, h | .next _ g, h
   | .once _ g, h | .eventually _ g, h | .historically _ g, h | .always _ g, h | .type g _, h | .label _ g, h => by
-    simp only [Form.inl]; exact il g h
-theorem ilL : ∀ (fs : List (G ν)), AllN E L fs → AllN E L (F.inlList fs)
-  | [], _ => by unfold F.inlList; exact gl_nil
-  | f :: fs, h => by unfold F.inlList; rw [gl_cons] at h ⊢; exact ⟨il f h.1, ilL fs h.2⟩
+    simp only [Form.inl]; exact ilA g h
+theorem ilLA : ∀ (fs : List (G ν)), AllA E A fs → AllA E A (F.inlList fs)
+  | [], _ => by unfold F.inlList; exact la_nil
+  | f :: fs, h => by unfold F.inlList; rw [la_cons] at h ⊢; exact ⟨ilA f h.1, ilLA fs h.2⟩
 end
+
+/-! The same for the names alone -/
+
+theorem cf (env : AMap Bool) (f : G ν) (h : HasN E L f) : HasN E L (cfold env f) := hasN_iff.2 (cfA env f (hasN_iff.1 h))
+theorem ap (f : G ν) (h : HasN E L f) : HasN E L (acPlain f) := hasN_iff.2 (apA f (hasN_iff.1 h))
+theorem ul (mo ac : Bool) (f : G ν) (v : AMap (Bool × List ν × G ν)) (h : HasN E L f) (hv : ∀ r x, v.find r = some x → L r ∧ HasN E L x.2.2)
+    (g : G ν) (e : unrollLet mo v f ac = .ok g) : HasN E L g :=
+  hasN_iff.2 (ulA (fun _ _ h => h) mo ac f v (hasN_iff.1 h) (fun r x h => (hv r x h).imp_right hasN_iff.1) g e)
+theorem pq (k : ℕ) (f : G ν) (qs : List (Bool × ν)) (hk : sizeOf f ≤ k) (h : HasN E L f) : HasN E L (pushQuants qs f) :=
+  hasN_iff.2 (pqA k f qs hk (hasN_iff.1 h))
+theorem pi (f : G ν) (h : HasN E L f) : HasN E L (pushInst f) := hasN_iff.2 (piA f (hasN_iff.1 h))
+theorem fs (f : G ν) (h : HasN E L f) : HasN E L (fixS f) := hasN_iff.2 (fsPA f (hasN_iff.1 h))
+theorem il (f : G ν) (h : HasN E L f) : HasN E L (F.inl f) := hasN_iff.2 (ilA f (hasN_iff.1 h))
 
 /-! ### All of them -/
 
-/-- `r`, or `r` with `.k`: what `convertLets` makes of the let `r`. -/
-def Dot (r x : String) : Prop := x = r ∨ ∃ k : ℕ, x = s!"{r}.{k}"
-/-- What the front end's passes make of the let `r`: `r`, or `r` with `.k`, with `_dd` or with both. -/
+/-- `r`, or `r` with `_k`: what `convertLets` makes of the let `r`. -/
+def Dot (r x : String) : Prop := x = r ∨ ∃ k : ℕ, x = s!"{r}_{k}"
+/-- What the front end's passes make of the let `r`: `r`, or `r` with `_k`, with `_dd` or with both. -/
 def Of (r x : String) : Prop := ∃ y, Dot r y ∧ (x = y ∨ x = ddName y)
 
 /-- **The names in the formula that `pullLets` reads**, in the verified mode (`drop = false`): those of the formula, and `Of r` for

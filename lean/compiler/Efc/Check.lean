@@ -1,4 +1,5 @@
 import Efc.Load
+import Efc.Levels
 
 /-! # The assumptions of the engine's proof, checked on the program
 
@@ -236,17 +237,11 @@ def readbackConds (l : Loaded) : List (String × Bool) :=
 A `fixpoint` section ends if the values it can produce lie in a finite set. Values flow from
 the positions (relation, column) of the guards that bind a variable to the positions where
 the variable is used: the arguments of the effects of the rules of the section, and the
-columns of the lets, aggregations and tables (the rows a table adds at this time-point). A flow through a function application or an
-aggregation may make new values (`fresh`). It suffices that the positions have levels that do
+columns of the lets, aggregations and tables (the rows a table adds at this time-point). A flow through a function application or into
+the results of an aggregation may make new values (`fresh`). It suffices that the positions have levels that do
 not decrease along a flow and increase along a fresh one: no cycle makes new values. Guards
 read relations of rows only (not comparisons, which have infinitely many), and a clause
 without guards gives its effects and columns no variable. -/
-
-/-- A flow of values from `src` to `dst`. -/
-structure Flow where
-  src : Nat × Nat
-  dst : Nat × Nat
-  fresh : Bool
 
 def isVarTerm : Core.Term → Bool | .var _ => true | _ => false
 
@@ -258,10 +253,12 @@ def guardPos (c : Clause) (x : Nat) : List (Nat × Nat) :=
         | .val _ => none
     | .eq _ _ => []
 
-/-- All the positions of the guards of `c`. -/
+/-- The positions of the guards of `c` where a variable is an argument (as in the paper: a constant gives no value to a result). -/
 def allGuardPos (c : Clause) : List (Nat × Nat) :=
   c.guards.flatten.flatMap fun
-    | .pred q args => (List.range args.length).map (q, ·)
+    | .pred q args => args.zipIdx.filterMap fun (a, i) => match a with
+        | .var _ => some (q, i)
+        | .val _ => none
     | .eq _ _ => []
 
 mutual
@@ -285,8 +282,11 @@ def termFlows (stable : Nat → Bool) (c : Clause) (dst : Nat × Nat) (t : Core.
 
 def defFlows (rels : List Rel) : Def → List Flow
   | .let_ p cols body => cols.zipIdx.flatMap fun (x, j) => termFlows (fun _ => false) body (p, j) (.var x)
-  | .agg p _ _ _ _ body => (List.range ((width rels p).getD 0)).flatMap fun j =>
-      (allGuardPos body).map fun s => ⟨s, (p, j), true⟩
+  -- the columns of an aggregation: first the variables that it groups by, which make no new values, then its results
+  | .agg p _ _ groups _ body =>
+      groups.zipIdx.flatMap (fun (x, j) => termFlows (fun _ => false) body (p, j) (.var x)) ++
+      ((List.range ((width rels p).getD 0)).drop groups.length).flatMap fun j =>
+        (allGuardPos body).map fun s => ⟨s, (p, j), true⟩
   -- the rows added at this time-point (a lagged table has only past rows)
   | .table p cols add _ => cols.zipIdx.flatMap fun (x, j) => termFlows (fun _ => false) add (p, j) (.var x)
   | .lagged .. => []
@@ -296,19 +296,6 @@ def ruleFlows (stable : Nat → Bool) (r : Rule) : List Flow :=
 
 def sectionFlows (stable : Nat → Bool) (l : Loaded) (s : Section) : List Flow :=
   s.rules.flatMap (ruleFlows stable) ++ l.prog.defs.flatMap (defFlows l.rels)
-
-def levelOf (lv : List ((Nat × Nat) × Nat)) (q : Nat × Nat) : Nat :=
-  ((lv.find? (·.1 == q)).map (·.2)).getD 0
-
-/-- Levels by relaxation: as many rounds as flows, plus one. -/
-def levels (fs : List Flow) : List ((Nat × Nat) × Nat) :=
-  (List.range (fs.length + 1)).foldl (fun lv _ => fs.foldl (fun lv f =>
-    let n := levelOf lv f.src + (if f.fresh then 1 else 0)
-    if levelOf lv f.dst < n then (f.dst, n) :: lv else lv) lv) []
-
-/-- The levels `lv` do not decrease along a flow, and increase along a fresh one. -/
-def levelsOk (fs : List Flow) (lv : List ((Nat × Nat) × Nat)) : Bool :=
-  fs.all fun f => levelOf lv f.src + (if f.fresh then 1 else 0) ≤ levelOf lv f.dst
 
 def guardsRows (rels : List Rel) (c : Clause) : Bool :=
   c.guards.flatten.all fun

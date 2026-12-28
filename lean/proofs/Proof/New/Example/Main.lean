@@ -29,20 +29,20 @@ noncomputable def tables (e : List (Nat × Nat)) : Ops where
   unwords := tab2 "6:always1:U1:s1:0".toList [] (.ok ["always", "U", "s", "0"]) <|
     tab2 "3:all".toList [] (.ok ["all"]) <| tab2 "3:imp1:N".toList [] (.ok ["imp", "N"]) <|
     tab2 "4:pred".toList [] (.ok ["pred"]) real.unwords
-  convS := tab2 tree ⟨["x", "x", "x"], [], []⟩ (.ok (tree, ⟨["x", "x", "x"], [("x", 0)], [("x", .var "x")]⟩)) real.convS
-  ofFormula := tab4 sg [] ⟨[], default, 0, 0⟩ tree (.ok (⟨[("x", .const .int)], default, 0, 0⟩, fAll)) real.ofFormula
-  conv := tab2 fAll ⟨["x", "x", "x"], [], []⟩ (.ok (fAll, ⟨["x", "x", "x"], [(("x", .int), 0)], [(("x", .int), .var ("x", .int))]⟩)) real.conv
+  convS := tab2 tree ⟨["x", "x", "x"], [], [], false⟩ (.ok (tree, ⟨["x", "x", "x"], [("x", 0)], [], false⟩)) real.convS
+  ofFormula := tab4 rsg [] ⟨[], default, 0, 0, false⟩ tree (.ok (⟨[("x", .const .int)], default, 0, 0, false⟩, fAll)) real.ofFormula
+  conv := tab2 fAll ⟨["x", "x", "x"], [], [], false⟩ (.ok (fAll, ⟨["x", "x", "x"], [(("x", .int), 0)], [], false⟩)) real.conv
   convertLets := tab3 [] fAll [] (fAll, []) real.convertLets
   dropParams := real.dropParams
   dropRen := tab2 [] fAll fAll real.dropRen
   unrollLet := tab4 (δ := Bool) true [] fAll false (.ok fAll) (@real.unrollLet)
   simplify := real.simplify
   height := tab1 fAll 4 real.height
-  aux := tab5 ⟨sg, Span.second 0, false, []⟩ [] (Sup.Obs, Cau.Cau) fEx (St.mk [] [] [] replays [] []) (Except.ok
-    (Verdict.impossible noCau, St.mk [] [] [] replays [] [])) <| tab5 ⟨sg, Span.second 0, false, []⟩ [] (Sup.Sup,
+  aux := tab5 ⟨rsg, Span.second 0, false, []⟩ [] (Sup.Obs, Cau.Cau) fEx (St.mk [] [] [] replays [] []) (Except.ok
+    (Verdict.impossible noCau, St.mk [] [] [] replays [] [])) <| tab5 ⟨rsg, Span.second 0, false, []⟩ [] (Sup.Sup,
     Cau.NonCau) fEx (St.mk [] [] [] replays [] []) (Except.ok (Verdict.possible [([Clause.mk (Trigger.mk [[fA]] fT)
     [Effect.cau "B" [Efc.Term.var ("x", Ty.int)]] []], Constr.conj [Constr.leq "B" (Sup.Obs, Cau.Cau), Constr.geq "B"
-    (Sup.Obs, Cau.Cau)], deriv)], St.mk [] [] [] replays [] [])) <| tab5 ⟨sg, Span.second 0, false, []⟩ [("Exists0",
+    (Sup.NonObs, Cau.Cau)], deriv)], St.mk [] [] [] replays [] [])) <| tab5 ⟨rsg, Span.second 0, false, []⟩ [("Exists0",
     letD)] (Sup.Obs, Cau.Cau) (F.mk (Form.neg fE) ()) (St.mk [] [] [("Exists0#sup", supRecipe), ("Exists0#cau",
     cauRecipe)] replays [] []) (Except.ok (Verdict.possible [([supE], Constr.conj cons, Deriv.one Deriv.leaf)], St.mk []
     [] [("Exists0#sup", supRecipe), ("Exists0#cau", cauRecipe)] replays [] [])) real.aux
@@ -55,7 +55,7 @@ noncomputable def tables (e : List (Nat × Nat)) : Ops where
     real.render
   fSexp := tab1 fA sA <| tab1 fT sT <| tab1 fE sE real.fSexp
   tSexp := tab1 (.var ("x", .int)) sX real.tSexp
-  acConstr := tab1 (Constr.conj [Constr.conj [Constr.leq "B" (Sup.Obs, Cau.Cau), Constr.geq "B" (Sup.Obs, Cau.Cau)], Constr.geq
+  acConstr := tab1 (Constr.conj [Constr.conj [Constr.leq "B" (Sup.Obs, Cau.Cau), Constr.geq "B" (Sup.NonObs, Cau.Cau)], Constr.geq
     "Exists0" (Sup.Sup, Cau.NonCau), Constr.leq "Exists0" (Sup.Sup, Cau.NonCau)]) (Constr.conj cons) real.acConstr
   acErr := real.acErr
   notMon := tab1 fAll false real.notMon
@@ -76,8 +76,8 @@ theorem tables_eq (h : Computed) {e : List (Nat × Nat)} (he : EF.cdgEdges true 
   rw [tab3_eq (f := real.tokens) h.tokens_eq, tab3_eq (f := real.predSigs) h.predSigs_eq,
     tab2_eq (f := real.unwords) h.unwords4_eq, tab2_eq (f := real.unwords) h.unwords3_eq,
     tab2_eq (f := real.unwords) h.unwords2_eq, tab2_eq (f := real.unwords) h.unwords1_eq,
-    tab2_eq (show real.convS tree ⟨["x", "x", "x"], [], []⟩ = _ from h.convertVars_eq), tab4_eq (show real.ofFormula sg [] ⟨[], default, 0, 0⟩ tree = _ from h.ofFormula_eq),
-    tab2_eq (show real.conv fAll ⟨["x", "x", "x"], [], []⟩ = _ from h.convertVars2_eq), tab3_eq (show real.convertLets [] fAll [] = _ from h.convertLets_eq),
+    tab2_eq (show real.convS tree ⟨["x", "x", "x"], [], [], false⟩ = _ from h.convertVars_eq), tab4_eq (show real.ofFormula rsg [] ⟨[], default, 0, 0, false⟩ tree = _ from h.ofFormula_eq),
+    tab2_eq (show real.conv fAll ⟨["x", "x", "x"], [], [], false⟩ = _ from h.convertVars2_eq), tab3_eq (show real.convertLets [] fAll [] = _ from h.convertLets_eq),
     tab2_eq (show real.dropRen [] fAll = _ from h.dropDead_eq), tab4_eq (δ := Bool) (show real.unrollLet true [] fAll false = _ from h.unrollLet_eq),
     tab1_eq (show real.height fAll = _ from h.height_eq),
     tab5_eq (f := real.aux) h.aux3_eq, tab5_eq (f := real.aux) h.aux2_eq, tab5_eq (f := real.aux) h.aux1_eq,
@@ -122,8 +122,8 @@ theorem const_extract (ex : NFormula → Except String TNFormula) (py : Option S
     (φ : MFOTL) : ∃ t : ℕ → Except String TNFormula, Efc.Pol.compileToWith (m := Id) (fun _ => ex) py fs sg φ =
       Efc.Pol.compileToWith (m := Id) (fun k _ => t k) py fs sg φ := by
   obtain ⟨t, h⟩ := const_once ex py fs sg φ
-  obtain ⟨t', h'⟩ := const_all py fs sg ex (Efc.Pol.candidates (sg.events.map fun d => (d.event, d.causable, d.suppressable))
-    (Efc.Pol.types sg.text) (Efc.EF.startAt (sg.events.map (·.event) ++ Efc.Pol.names φ)) φ)
+  obtain ⟨t', h'⟩ := const_all py fs sg ex (if Efc.Pol.fits sg φ then Efc.Pol.candidates (sg.events.map fun d => (d.event,
+    d.causable, d.suppressable)) (Efc.Pol.types sg.text) (Efc.EF.startAt (sg.events.map (·.event) ++ Efc.Pol.names φ)) φ else [])
   refine ⟨fun k => k.casesOn t t', ?_⟩
   unfold Efc.Pol.compileToWith Efc.Pol.compileFullWith
   simp only [h, h']

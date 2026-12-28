@@ -23,9 +23,9 @@ theorem sigOk_pred {s : Efc.Sig} (h : sigOk s = true) {n p} (hp : s.find? n = so
   have hn : k = n := by simpa using List.find?_some hk
   dsimp only at he
   subst hn he
-  have h1 := List.all_eq_true.1 h _ (List.mem_of_find?_eq_some hk)
-  simp only [Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true, Bool.not_eq_true', Bool.or_eq_false_iff, kind_eq, bne_iff_ne] at h1
-  refine ⟨h1.1, fun hc => h1.2.resolve_left fun h2 => ?_⟩
+  have h1 := List.all_eq_true.1 (Bool.and_eq_true_iff.1 h).2 _ (List.mem_of_find?_eq_some hk)
+  simp only [Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true, Bool.not_eq_true', Bool.or_eq_false_iff, kind_eq, bne_iff_ne, and_assoc] at h1
+  refine ⟨h1.1, fun hc => (fun h => ⟨h.1, h.2.1⟩) (h1.2.resolve_left fun h2 => ?_)⟩
   rcases hc with hc | hc
   · rw [h2.1] at hc; cases hc
   · rw [h2.2] at hc; cases hc
@@ -90,8 +90,8 @@ structure Accepted (py : Option String) (fs : Bool) (sg : Sig) (φ : MFOTL) (s :
   sig : sigOk s = true
   noTp : "~tp" ∉ c.names
 
-/-- On traces with events of the signature, `φ` holds if `χ` does. -/
-def Stronger (sg : Sig) (φ χ : MFOTL) : Prop := ∀ {M : Meaning} {σ : Trace}, Sharpen.Named (Efc.Pol.builtins ++ sg.events.map (·.event)) σ →
+/-- On traces with events of the signature, `φ` holds if `χ` does (if `eq` is equality). -/
+def Stronger (sg : Sig) (φ χ : MFOTL) : Prop := ∀ {M : Meaning} {σ : Trace}, M.Ok → Sharpen.Named (Efc.Pol.builtins ++ sg.events.map (·.event)) σ →
   (χ.fv = ∅ → φ.fv = ∅) ∧ ((∀ v i, χ.sat M σ v i) → ∀ v i, φ.sat M σ v i)
 
 /-- One attempt. The compiler's work is on `χ`: `φ` with new names for some lets. -/
@@ -104,13 +104,18 @@ theorem accepted_once {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {
   rename_i s f hs
   unfold Efc.Pol.front at hs
   simp only [ok_bind] at hs
-  obtain ⟨s', -, hs⟩ := hs
+  obtain ⟨s0, -, hs⟩ := hs
+  generalize Efc.Pol.readable s0 = s' at hs
   split at hs
   · cases hs
   rename_i h0
   split at hs
   · cases hs
   rename_i h1
+  split at hs
+  · cases hs
+  split at hs
+  · cases hs
   split at hs
   · cases hs
   split at hs
@@ -126,7 +131,7 @@ theorem accepted_once {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {
   · cases hs
   rename_i h3
   simp only [ok_bind] at hs
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, f', hf, hs⟩ := hs
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, f', hf, hs⟩ := hs
   obtain ⟨rfl, rfl⟩ : s = s' ∧ f = f' := by cases hs; exact ⟨rfl, rfl⟩
   simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, List.all_eq_true] at h0 h2 h3
   have h : (match Efc.compileAny (m := Id) (fun _ => t) py fs s f with
@@ -142,7 +147,7 @@ theorem accepted_once {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {
   rename_i hn
   cases h
   exact ⟨χ, s, f, ⟨⟨t, o, hc⟩, decls_eq (by simpa [bne] using h1), fun d hd => Bridge.fits (h2.1 d hd), h2.2, h3, hf, h0,
-    by simpa using hn⟩, fun hσ => ⟨fun h => (Sharpen.renameLets_fv hχ) ▸ h, fun h v i => (Sharpen.renameLets_sat hχ hσ).1 (h v i)⟩⟩
+    by simpa using hn⟩, fun _ hσ => ⟨fun h => (Sharpen.renameLets_fv hχ) ▸ h, fun h v i => (Sharpen.renameLets_sat hχ hσ).1 (h v i)⟩⟩
 
 /-- One of the policies gave the result. -/
 theorem tryAll_some {py : Option String} {fs : Bool} {sg : Sig} : ∀ {φs : List MFOTL} {t : ℕ → Except String Efc.Enf.TNFormula} {r},
@@ -166,8 +171,8 @@ theorem accepted {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {P : L
   have key : ∀ {ψ u o c}, Efc.Pol.compileOnceWith (m := Id) (fun _ => u) py fs sg ψ = .ok (o, c) → Stronger sg φ ψ →
       ∃ χ s f c', Accepted py fs sg χ s f c' ∧ Stronger sg φ χ ∧ (c.program, c.tables) = (c'.program, c'.tables) := fun h hw => by
     obtain ⟨χ, s, f, ha, hw'⟩ := accepted_once h
-    exact ⟨χ, s, f, _, ha, fun {M _} hσ =>
-      ⟨fun h => (hw (M := M) hσ).1 ((hw' (M := M) hσ).1 h), fun h => (hw (M := M) hσ).2 ((hw' (M := M) hσ).2 h)⟩, rfl⟩
+    exact ⟨χ, s, f, _, ha, fun {M _} hM hσ =>
+      ⟨fun h => (hw (M := M) hM hσ).1 ((hw' (M := M) hM hσ).1 h), fun h => (hw (M := M) hM hσ).2 ((hw' (M := M) hM hσ).2 h)⟩, rfl⟩
   rcases h1 : Efc.Pol.compileOnceWith (m := Id) (fun _ => t 0) py fs sg φ with e | ⟨o, c⟩
   · simp only [h1, Bind.bind, Pure.pure] at h0
     split at h0
@@ -177,13 +182,14 @@ theorem accepted {py : Option String} {fs : Bool} {sg : Sig} {φ : MFOTL} {P : L
       · rename_i r' h2
         cases hr; cases h0
         obtain ⟨ψ, hψ, k, h3⟩ := tryAll_some h2
-        refine key h3 fun {M σ} hσ => ?_
-        have := Sharpen.candidates_hold (M := M) hψ (σ := σ) (by simpa [List.map_map, Function.comp_def] using hσ)
+        split at hψ <;> [skip; cases hψ]
+        refine key h3 fun {M σ} hM hσ => ?_
+        have := Sharpen.candidates_hold (M := M) hM hψ (σ := σ) (by simpa [List.map_map, Function.comp_def] using hσ)
         exact ⟨fun _ => this.1, this.2⟩
       · cases hr
   · simp [h1, Bind.bind, Pure.pure] at h0
     cases h0
-    exact key h1 fun _ => ⟨id, id⟩
+    exact key h1 fun _ _ => ⟨id, id⟩
 
 /-! ## The events -/
 

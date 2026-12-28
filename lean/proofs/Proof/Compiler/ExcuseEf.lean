@@ -15,9 +15,9 @@ open Efc LoadProof Aeneas.Std
 
 variable {V : Type} [Vals V]
 
-theorem excusesIn_not {s0 sf : Load.St} {env : List String} {g : EF.FE} {cs : List Core.Clause}
-    (h : ExcusesIn s0 sf env (.not g) cs) :
-    ∃ cc, cs = [cc] ∧ LoadedIn s0 sf { patterns := [], filter := g } env cc := by
+theorem excusesIn_not {s0 sf : Load.St} {env used : List String} {g : EF.FE} {cs : List Core.Clause}
+    (h : ExcusesIn s0 sf env used (.not g) cs) :
+    ∃ cc, cs = [cc] ∧ LoadedIn s0 sf { patterns := Load.excuseGuards env used g, filter := g } env cc := by
   obtain ⟨s1, t1, hr, h01, h1f⟩ := h
   simp only [Load.excuses] at hr
   obtain ⟨⟨cc, rs⟩, t2, h1, h2⟩ := runs_bind hr
@@ -28,8 +28,8 @@ variable {S : EnfflashCore.Sem V} {M : EFNames V}
 
 /-- **Where the loaded clause of an excuse `¬ g` holds, `g` holds.** -/
 theorem excuse_eholds {σP σC : Draft.Str S.voc} {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf)
-    (hAg : Agree M sf) (hR : Reord M s0.orders σP σC) {env : List String} {g : EF.FE}
-    {cs : List Core.Clause} (hin : ExcusesIn s0 sf env (.not g) cs) {c : Core.Clause} (hc : c ∈ cs)
+    (hAg : Agree M sf) (hR : Reord M s0.orders σP σC) {env used : List String} {g : EF.FE}
+    {cs : List Core.Clause} (hin : ExcusesIn s0 sf env used (.not g) cs) {c : Core.Clause} (hc : c ∈ cs)
     {ec : enfflash_core.eval.Clause V} (hl : liftClause c = some ec) {u : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
     (hs : (Mean.clauseF (clauseBack S ec)).sat σC u i) : (feF M g).sat σP u i := by
   obtain ⟨cc, rfl, hin'⟩ := excusesIn_not hin

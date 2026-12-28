@@ -360,12 +360,15 @@ theorem lookup_mem {α β : Type} [BEq α] [LawfulBEq α] : ∀ {l : List (α ×
     · rename_i hxy; cases h; rw [beq_iff_eq.1 hxy]; exact List.mem_cons_self
     · exact List.mem_cons_of_mem _ (lookup_mem h)
 
-/-- An aggregation over `c` gives the columns of `p` new values from those of its guards: the
-    guards read `N`, every position of a guard has a smaller level than every column, and the filter reads only variables
-    of the guards. -/
-def AggFlows (N : Set Voc.ℰ) (lvl : Voc.ℰ × ℕ → ℕ) (c : Clause Voc.toNames) (p : Voc.ℰ) (n : ℕ) : Prop :=
+/-- An aggregation over `c` gives the columns of `p` the values of the variables `gs` that it groups by, then new values from
+    those of its guards: the guards read `N`, every position of a guard has a smaller level than every column of results, the
+    positions of a variable of `gs` have no greater level than its column, and the filter reads only variables of the
+    guards. -/
+def AggFlows (N : Set Voc.ℰ) (lvl : Voc.ℰ × ℕ → ℕ) (c : Clause Voc.toNames) (p : Voc.ℰ) (gs : List Voc.𝕍) (n : ℕ) : Prop :=
   match c with
-  | .guarded π φ => ∀ κ ∈ π.toList, GuardIn N κ ∧ (∀ x q i, At κ x q i → ∀ j < n, lvl (q, i) + 1 ≤ lvl (p, j)) ∧
+  | .guarded π φ => ∀ κ ∈ π.toList, GuardIn N κ ∧
+      (∀ x q i, At κ x q i → ∀ j < n, gs.length ≤ j → lvl (q, i) + 1 ≤ lvl (p, j)) ∧
+      (∀ x q i, At κ x q i → ∀ j, gs[j]? = some x → lvl (q, i) ≤ lvl (p, j)) ∧
       ∀ f ∈ φ, f.fv ⊆ guardVars κ
   | .filter _ => False
 
@@ -376,7 +379,7 @@ variable (O : StabOrder Voc) (tms : List (Term Voc.toNames)) (ags : List (Voc.Ω
 theorem agg_vals {N : Set Voc.ℰ} {lvl : Voc.ℰ × ℕ → ℕ} {R : Interpretation Voc}
     (hR : RBound N (W O tms ags doms B₀) lvl R) (ℓ : Option Draft.Label) (p : Voc.ℰ) (cols : List (Col Voc.toNames))
     (g : Voc.Ω) (ss : List (Term Voc.toNames)) (gs ys : List Voc.𝕍) (c : Clause Voc.toNames) (T : Tables Voc) (τ : ℕ)
-    (hc : AggFlows N lvl c p cols.length) (hcc : ConstsIn B₀ c) (hag : (g, ys.length, ss) ∈ ags)
+    (hc : AggFlows N lvl c p gs cols.length) (hcols : cols.map Col.var = gs ++ ys) (hcc : ConstsIn B₀ c) (hag : (g, ys.length, ss) ∈ ags)
     (hdoms : ∀ π φs, c = .guarded π φs → ∀ κ ∈ π.toList, guardVars κ ∈ doms) :
     ∀ row ∈ Eval (.agg ℓ p cols g ss gs ys c) R T τ, ∀ j d, row[j]? = some d →
       d ∈ W O tms ags doms B₀ (lvl (p, j)) := by
@@ -391,15 +394,25 @@ theorem agg_vals {N : Set Voc.ℰ} {lvl : Voc.ℰ × ℕ → ℕ} {R : Interpret
   have hjn : j < cols.length := by
     obtain ⟨c, hc, _⟩ := Option.map_eq_some_iff.1 hx
     exact (List.getElem?_eq_some_iff.1 hc).1
-  -- every value of a valuation of the clause is one level below every column
+  by_cases hjg : j < gs.length
+  · -- a variable that it groups by
+    have hgx : gs[j]? = some x := by
+      rw [← hx, ← List.getElem?_map, hcols, List.getElem?_append_left hjg]
+    rw [if_pos (List.mem_of_getElem? hgx)] at hxd
+    obtain ⟨κ, hκ, hdom, hvκ⟩ := sem_dom hu fun κ hκ => (hc κ hκ).2.2.2
+    obtain ⟨hN, -, hlv, _⟩ := hc κ hκ
+    rcases guard_prop hR κ hN u hvκ x (hdom ▸ show (u x).isSome by rw [hxd]; rfl) d hxd with ⟨q, i, hat, ha⟩ | hca
+    · exact Wb_mono O _ _ (hlv x q i hat j hgx) ha
+    · exact base_W O tms ags doms B₀ _ (hcc κ hκ hca)
+  -- every value of a valuation of the clause is one level below every column of results
   have hval : ∀ v ∈ Clause.sem R ∅ (.guarded π φs), ∃ κ ∈ π.toList, v.dom = guardVars κ ∧ ∀ x a, v x = some a →
       a ∈ below O tms ags doms B₀ (lvl (p, j)) := by
     intro v hv
-    obtain ⟨κ, hκ, hdom, hvκ⟩ := sem_dom hv fun κ hκ => (hc κ hκ).2.2
+    obtain ⟨κ, hκ, hdom, hvκ⟩ := sem_dom hv fun κ hκ => (hc κ hκ).2.2.2
     refine ⟨κ, hκ, hdom, fun x a hxa => ?_⟩
     obtain ⟨hN, hlv, _⟩ := hc κ hκ
     rcases guard_prop hR κ hN v hvκ x (hdom ▸ show (v x).isSome by rw [hxa]; rfl) a hxa with ⟨q, i, hat, ha⟩ | hca
-    · exact W_below O tms ags doms B₀ (hlv x q i hat j hjn) ha
+    · exact W_below O tms ags doms B₀ (hlv x q i hat j hjn (not_lt.1 hjg)) ha
     · exact base_below O tms ags doms B₀ _ (hcc κ hκ hca)
   split at hxd
   · -- a group column
@@ -445,7 +458,7 @@ def DefFlows (N : Set Voc.ℰ) (stab : Set Voc.𝔽) (lvl : Voc.ℰ × ℕ → �
   | .let_ _ true p _ _ => p ∉ N
   | .table _ false p cols _ a _ =>
     ClauseFlows N stab lvl a p (colTerms cols) ∧ ConstsIn B₀ a ∧ ∀ t ∈ colTerms cols, t ∈ tms
-  | .agg _ p cols g ss _ ys c => AggFlows N lvl c p cols.length ∧ ConstsIn B₀ c ∧ (g, ys.length, ss) ∈ ags ∧
+  | .agg _ p cols g ss gs ys c => (AggFlows N lvl c p gs cols.length ∧ cols.map Col.var = gs ++ ys) ∧ ConstsIn B₀ c ∧ (g, ys.length, ss) ∈ ags ∧
       ∀ π φs, c = .guarded π φs → ∀ κ ∈ π.toList, guardVars κ ∈ doms
   | _ => True
 
@@ -536,7 +549,7 @@ theorem interp_bound {N : Set Voc.ℰ} {lvl : Voc.ℰ × ℕ → ℕ} (T : Table
         | agg ℓ p cols g ss gs ys c =>
           simp only [Item.defName?, Option.some.injEq] at hname
           subst p
-          exact agg_vals O tms ags doms B₀ hR ℓ q' cols g ss gs ys c T τ hfl.1 hfl.2.1 hfl.2.2.1 hfl.2.2.2
+          exact agg_vals O tms ags doms B₀ hR ℓ q' cols g ss gs ys c T τ hfl.1.1 hfl.1.2 hfl.2.1 hfl.2.2.1 hfl.2.2.2
             row hrow i a hia
         | _ => simp [Item.defName?] at hname
       · rw [Function.update_of_ne hqq] at hrow

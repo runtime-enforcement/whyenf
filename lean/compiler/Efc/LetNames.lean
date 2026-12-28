@@ -52,18 +52,23 @@ def apart (evs ls ns : List String) (φ : MFOTL) : Option MFOTL :=
     some (mapNames (fun e => if ls.contains e then ns.getD (ls.idxOf e) e else e) φ)
   else none
 
-/-- Is `r` with an ending in `used` (sanitized)? The compiler may make this name itself. -/
+/-- Is `r` with an ending in `used`? The compiler may make this name itself. -/
 def clash (used : List String) (r : String) : Bool :=
   used.any fun u => (EF.san r).toList.isPrefixOf u.toList && EF.isEnding (u.toList.drop (EF.san r).toList.length)
 
-/-- Is this (sanitized) the name of a deadline table, `Held0`, `Held1`, …, alone or with an ending? -/
+/-- Is this the name of a deadline table, `Held0`, `Held1`, …, alone or with an ending? -/
 def heldName (r : String) : Bool := EF.isPrefix (EF.san r) "Held" && (EF.madeNum r).isSome
 
-/-- Does the let `r` need a new name? -/
-def rename (used : List String) (r : String) : Bool := EF.reservedName r || heldName r || clash used r
+/-- The names of the program's own relations. -/
+def ownNames : List String := ["_tp", "~tp"] ++ EF.cmpNames
 
-/-- **The policy with new names for some lets**: for those called `Cau_…` or `Sup_…`, the names of obligations, or like a
-    deadline table, and for a let `r` if `r` with an ending is the name of an event or a let. -/
+/-- Does the let `r` need a new name? (`Cau` and `Sup` do: the compiler may make `Cau_dd` of a let `Cau`. A name with `#` does:
+    `types` calls the solutions of a let `e` `e#cau0`, `e#sup0`, …; the parser gives no such name.) -/
+def rename (used : List String) (r : String) : Bool :=
+  ownNames.contains r || EF.reservedName (r ++ "_") || heldName r || clash used r || r.toList.contains '#'
+
+/-- **The policy with new names for some lets**: for those called like a relation of the program itself (`_tp`, `==`), `Cau_…` or
+    `Sup_…`, the names of obligations, like a deadline table, or with a `#`, and for a let `r` if `r` with an ending is the name of an event or a let. -/
 def renameLets (evs : List String) (φ : MFOTL) : Option MFOTL :=
   let used := (evs ++ names φ).map EF.san
   match ((lets φ).filter (rename used)).eraseDups with

@@ -12,6 +12,8 @@
    The printer: a float is written exactly (it reads back as the same float); a string with a quote and a label with
    `>` are refused by `efc dump-ef`, since the reader has no escapes; `pyinit` is indented, so a line `}` alone in
    the Python file does not end it, and an unindented `pyinit` (written before) is read as it is.
+   Names that the reader does not take (`x'`, `x!`, `_`, `true`): a variable or a let is renamed in the text, the
+   same everywhere and to a new name; a policy with such an event is refused by `efc dump-ef`.
 3. The examples at tag before-cleanup that the reader reads and the loader accepts run without an error.
 `-v` shows the differences."""
 import json, os, re, subprocess, sys, tempfile
@@ -188,6 +190,37 @@ with tempfile.TemporaryDirectory() as d:
     open(d + '/pf.ef', 'w').write(r.stdout[:i] + old + r.stdout[j:])
     b = run(['--program', d + '/pf.ef'], inp='@1 A(1);\n@2 A(5);\n')
     check('pyinit not indented (written before): read as it is', b.stdout == want.stdout, b.stdout[:300] + b.stderr[:300])
+
+    # names: a variable or a let with a name that the reader does not take, or takes for something else (`_`, `true`),
+    # gets another one in the text; an event keeps its name or is refused
+    AB = 'A(x:int)\nB(x:int)+\nE(x:int, y:int)\n'
+    def same(name, formula, sig=AB, log='@1 A(1) E(1, 2);\n@2 A(2) E(1, 1) E(2, 1);\n', cond=lambda t: True):
+        r = dump(formula, sig)
+        open(d + '/pf.ef', 'w').write(r.stdout)
+        want = run(['--formula', d + '/pf.mfotl', '--sig', d + '/pf.sig'], inp=log)
+        b = run(['--program', d + '/pf.ef'], inp=log)
+        check('names: ' + name, r.returncode == 0 and want.returncode == 0 and 'Cause:' in want.stdout and
+              want.stdout == b.stdout and cond(r.stdout), r.stderr[:300] + b.stderr[:300] + b.stdout[:300])
+    for v in ("x'", "x''", 'x!', '1x', '_', 'true', 'false', 'if', 'or', 'let', 'rule', 'int'):
+        same(f'variable {v}', f'ALWAYS (FORALL {v}. (((ONCE A({v})) AND A({v})) IMPLIES B({v})))')
+    for v in ("e'", 'e!', 'true'):
+        same(f'let {v}', f'LET {v}(x) = (ONCE A(x)) IN ALWAYS (FORALL x. (({v}(x) AND A(x)) IMPLIES B(x)))')
+    same('group and result of an aggregation',
+         "ALWAYS (FORALL n', g!. ((n' <- CNT(true; g!; (ONCE E(g!, true))) AND A(g!)) IMPLIES B(n')))")
+    same("x' and x! are two variables", "ALWAYS (FORALL x', x!. ((E(x', x!) AND (ONCE A(x'))) IMPLIES B(x!)))",
+         cond=lambda t: 'x_.1' in t and 'x_.2' in t)
+    # the compiler numbers the second `x_` itself: x_.1 is taken
+    same("x' where x_.1 is taken",
+         "ALWAYS (FORALL x_. (A(x_) IMPLIES B(x_))) AND ALWAYS (FORALL x_, x'. ((E(x_, x') AND (ONCE A(x_))) IMPLIES B(x')))",
+         cond=lambda t: 'x_.1' in t and 'x_.2' in t)
+    same('a dot in an unused event', 'ALWAYS (FORALL x. (A(x) IMPLIES B(x)))', AB + 'a.b(x:int)\n', cond=lambda t: 'event a.b(int);' in t)
+    for e, f in (("B'", "ALWAYS (FORALL x. (A(x) IMPLIES B'(x)))"), ('C!', 'ALWAYS (FORALL x. (A(x) IMPLIES C!(x)))'),
+                 ('if', 'ALWAYS (FORALL x. (A(x) IMPLIES if(x)))'), ('a-b', 'ALWAYS (FORALL x. (A(x) IMPLIES B(x)))')):
+        r = dump(f, AB + e + '(x:int)+\n')
+        check(f'names: event {e}: not written', r.returncode == 1 and r.stdout == '' and
+              f'the event {e} cannot be written in a .ef file' in r.stderr, r.stdout[:200] + r.stderr)
+    r = dump('ALWAYS (FORALL x. (A(x) IMPLIES B(x)))', AB + 'a#b(x:int)\n')
+    check('names: # in an event: the signature is refused', r.returncode == 1 and r.stdout == '', r.stdout[:200] + r.stderr)
 
     # 3. old examples
     old = {'examples/case_study/edg-gdpr/policy.ef': None, 'examples/paper_gdpr/paper.ef': None}

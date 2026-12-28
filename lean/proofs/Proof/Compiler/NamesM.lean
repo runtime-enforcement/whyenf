@@ -82,7 +82,7 @@ theorem namesOf_compat (M : EFNames V) {ops : List Core.Operator} : Compat M (na
 /-- **An identifier is not the name of a comparison.** -/
 theorem ident_ne_cmp {s : String} (h : EF.isIdent s = true) (op : EF.Cmp) : s ≠ Load.cmpName op := by
   rintro rfl
-  cases op <;> simp [EF.isIdent, Load.cmpName] at h
+  cases op <;> exact absurd h (by decide)
 
 end EnfflashVerified
 

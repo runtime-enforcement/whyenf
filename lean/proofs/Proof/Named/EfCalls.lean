@@ -334,10 +334,10 @@ def CBelow (n : ℕ) (cs : List Core.Clause) : Prop := ∀ c ∈ cs, Below n (fi
 
 theorem CBelow.mono {n m : ℕ} {cs : List Core.Clause} (h : CBelow n cs) (hm : n ≤ m) : CBelow m cs := fun c hc => (h c hc).mono hm
 
-theorem tr_excuses (env : List String) : ∀ (f : EF.FE) (n : ℕ), Tr n (excuses env f) CBelow
+theorem tr_excuses (env used : List String) : ∀ (f : EF.FE) (n : ℕ), Tr n (excuses env used f) CBelow
   | .and f g, n => by
     unfold excuses
-    exact tr_bind (tr_excuses env f n) fun a n1 _ ha => tr_bind (tr_excuses env g n1) fun b n2 h2 hb => tr_pure fun m hm c hc =>
+    exact tr_bind (tr_excuses env used f n) fun a n1 _ ha => tr_bind (tr_excuses env used g n1) fun b n2 h2 hb => tr_pure fun m hm c hc =>
       (List.mem_append.1 hc).elim (ha.mono (h2.trans hm) c) (hb.mono hm c)
   | .not f, n => by
     unfold excuses
@@ -437,13 +437,13 @@ theorem tr_ruleExcuse (r : EF.RuleDef) (tr : Core.Clause) (ex : Array (List Core
   split
   · rename_i f _
     have hb : ∀ n, EBelow n ex → Tr n (do
-        let cs ← excuses (r.trigger.patterns.flatMap guardVars) f
+        let cs ← excuses (r.trigger.patterns.flatMap guardVars) (feVars r.trigger.filter) f
         let ks ← (feVars f).mapM var
         if !((feVars f).zip ks).all (fun (x, k) => x == "_held" || (firstNums tr).contains k) then
           throw "an excuse has a variable that its trigger does not bind"
         let excuseList := ex.push cs
         pure (excuseList.size - 1, excuseList)) fun k r => EBelow k r.2 := fun n h => by
-      refine tr_bind (tr_excuses _ f n) fun cs n1 h1 hcs => tr_bind (tr_vars _ n1) fun ks n2 h2 _ => ?_
+      refine tr_bind (tr_excuses _ _ f n) fun cs n1 h1 hcs => tr_bind (tr_vars _ n1) fun ks n2 h2 _ => ?_
       have hp : ∀ m, n2 ≤ m → EBelow m (ex.push cs) := fun m hm cs' hc =>
         (Array.mem_push.1 hc).elim (fun h' => (h cs' h').mono (by omega)) fun h' => h' ▸ hcs.mono (by omega)
       split

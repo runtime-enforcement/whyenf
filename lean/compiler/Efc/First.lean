@@ -79,6 +79,16 @@ def mergeNeg {ν : Type} (g : G ν) : Form ν Unit :=
   | .mk (.and .N gs) _ => if gs.any isNeg then .or .N (gs.flatMap negAlts) else .neg g
   | g => .neg g
 
+/-- `eq(x, d) = 1` as `x = d ∧ eq(x, d) = 1`, for an integer or a string `d`: the enforcement takes `x = d`
+    as a guard of `x`. -/
+def addEq {ν : Type} (t : Term ν) (c : Dom) : Form ν Unit :=
+  match t, c with
+  | .app "eq" [.var x, .const (.int d)], .int 1 | .app "eq" [.const (.int d), .var x], .int 1 =>
+    .and .N [.mk (.eqConst (.var x) (.int d)) (), .mk (.eqConst t c) ()]
+  | .app "eq" [.var x, .const (.str d)], .int 1 | .app "eq" [.const (.str d), .var x], .int 1 =>
+    .and .N [.mk (.eqConst (.var x) (.str d)) (), .mk (.eqConst t c) ()]
+  | _, _ => .eqConst t c
+
 mutual
 /-- Nested implications merged: `a → (b → c)`, `a → (¬b ∨ c)`, `¬a ∨ (b → c)` and `¬(a ∧ ¬(b → c))` become
     `¬a ∨ ¬b ∨ c`. So `pushQuants` does not
@@ -86,6 +96,7 @@ mutual
 def mergeImps {ν : Type} : G ν → G ν
   | .mk f u => .mk (mergeImpsF f) u
 def mergeImpsF {ν : Type} : Form ν Unit → Form ν Unit
+  | .eqConst t d => addEq t d
   | .imp .N g h => mergeImp (mergeImps g) (mergeImps h)
   | .imp s g h => .imp s (mergeImps g) (mergeImps h)
   | .flet r e vs g h => .flet r e vs (mergeImps g) (mergeImps h)

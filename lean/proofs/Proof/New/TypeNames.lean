@@ -193,7 +193,10 @@ mutual
 theorem mi : ∀ f : G ν, HasN E L f → HasN E L (mergeImps f)
   | .mk f u, h => by rw [mergeImps]; exact mk' (miF f (un h))
 theorem miF : ∀ f : Form ν Unit, PartsN E L f → PartsN E L (mergeImpsF f)
-  | .TT, h | .FF, h | .eqConst .., h | .pred .., h | .pred' .., h | .flet' .., h => by simpa only [mergeImpsF] using h
+  | .TT, h | .FF, h | .pred .., h | .pred' .., h | .flet' .., h => by simpa only [mergeImpsF] using h
+  | .eqConst t d, _ => by
+    simp only [mergeImpsF, addEq]
+    split <;> simp [PartsN, AllN, HasN, fNames, formNames, lNames, lForm]
   | .imp .N g k, h => by simp only [mergeImpsF]; exact mergeImp_names (mi g h.1) (mi k h.2)
   | .imp .L g k, h | .imp .R g k, h | .imp .LR g k, h | .since _ _ g k, h | .until _ _ g k, h => by
     simp only [mergeImpsF]; exact ⟨mi g h.1, mi k h.2⟩
@@ -332,15 +335,32 @@ end
 
 theorem typeFormula_names {sg : Efc.Sig} {f : Formula} {g : TyFormula} (h : HasN E L f) (e : typeFormula sg f = .ok g) :
     HasN (Known E L sg) L g := by
+  have key : ∀ {c r}, Typing.ofFormula sg [] c f = .ok r → HasN (Known E L sg) L r.2 := fun {c r} e1 =>
+    ty sg f [] c h (fun _ _ h => by cases h) r e1
   unfold typeFormula at e
-  obtain ⟨r, e1, rfl⟩ := Efc.Enf.except_map_ok (show Except.map _ _ = _ from e)
-  exact ty sg f [] {} h (fun _ _ h => by cases h) r e1
+  split at e
+  · rename_i e1; cases e; exact key e1
+  · split at e
+    · cases e
+    · split at e
+      · rename_i e1; cases e; exact key e1
+      · cases e
 
 /-- **From the policy to the typed formula**: each name is one of the policy, and an event of the signature or a let of the
     policy; each let is one of the policy. -/
-theorem front0_names {sg : Efc.Sig} {φ : MFOTL} {f f' : Formula} {f0 : TyFormula} {m : Bool} (h : resugar φ = .ok f)
-    (h1 : convertVars (firstPass m f) = .ok f') (h2 : typeFormula sg f' = .ok f0) :
-    (∀ x ∈ fNames f0, x ∈ names φ ∧ (x ∈ lets φ ∨ x ∈ sg.eventNames)) ∧ ∀ r ∈ lNames f0, r ∈ lets φ :=
-  typeFormula_names (convertVars_names (firstPass_names m (resugar_names φ ⟨fun _ h => h, fun _ h => h⟩ h)) h1) h2
+theorem front0_names {sg : Efc.Sig} {φ : MFOTL} {f : Formula} {f0 : TyFormula} {m : Bool} (h : resugar φ = .ok f)
+    (h1 : typedCopy sg (firstPass m f) = .ok f0) :
+    (∀ x ∈ fNames f0, x ∈ names φ ∧ (x ∈ lets φ ∨ x ∈ sg.eventNames)) ∧ ∀ r ∈ lNames f0, r ∈ lets φ := by
+  have hf := firstPass_names m (resugar_names φ ⟨fun _ h => h, fun _ h => h⟩ h)
+  unfold typedCopy at h1
+  split at h1
+  · rename_i e; cases h1
+    obtain ⟨f', e1, e2⟩ := except_bind_ok e
+    exact typeFormula_names (convertVars_names hf e1) e2
+  · split at h1
+    · rename_i e; cases h1
+      obtain ⟨f', e1, e2⟩ := except_bind_ok e
+      exact typeFormula_names (convertVarsOwn_names hf e1) e2
+    · cases h1
 end EnfflashVerified.TypeNames
 #print axioms EnfflashVerified.TypeNames.front0_names
