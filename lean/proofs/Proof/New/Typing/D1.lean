@@ -14,12 +14,11 @@ theorem plain_of {A} : ∀ f : TF, Shape.Sh A f → f.plain = true
     rw [F.plain]
     cases f with
     | TT | FF | eqConst | pred => rfl
-    | neg f | label _ f | once _ f | prev _ f | historically _ f | next _ f | always _ f => rw [Form.plain]; exact plain_of f h
+    | neg f | label _ f | once _ f | prev _ f | historically _ f | next _ f | always _ f | eventually _ f => rw [Form.plain]; exact plain_of f h
     | «exists» x f => rw [Form.plain]; exact plain_of f h.2
-    | eventually _ f => rw [Form.plain]; exact plain_of f h.2
     | and _ fs | or _ fs => rw [Form.plain]; exact plain_ofL fs h.2
     | imp _ f g => rw [Form.plain, plain_of f h.2.1, plain_of g h.2.2]; rfl
-    | «until» _ _ f g => rw [Form.plain, plain_of f h.2.1, plain_of g h.2.2.1]; rfl
+    | «until» _ _ f g => rw [Form.plain, plain_of f h.2.1, plain_of g h.2.2]; rfl
     | since _ _ f g => rw [Form.plain, plain_of f h.1, plain_of g h.2]; rfl
     | _ => exact h.elim
 theorem plain_ofL {A} : ∀ fs : List TF, Shape.ShL A fs → F.plainList fs = true

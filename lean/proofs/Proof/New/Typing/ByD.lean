@@ -272,7 +272,7 @@ theorem by_ofD (h21 : quantStep ctx m true = quantStepC ctx m true) (hK : Names 
   | @ev I g u D W i Δ _ hk ih =>
     obtain ⟨d, h1, h2⟩ := ih
     refine ⟨_, .evC h1 fun t ht hl cs d' he hr held => ?_, fun t ht hl cs d' he hr => ?_⟩
-    · obtain ⟨cls, h3, -⟩ := inv_ev (i := I) (j := setB ctx.b I) false held (h2 t ht hl cs d' he hr).1 hk
+    · obtain ⟨cls, h3, -⟩ := inv_ev (i := I) (j := setB ctx.b I) true held (h2 t ht hl cs d' he hr).1 hk
       exact ⟨cls, h3⟩
     · cases d' <;> simp only [er, reduceCtorEq, Deriv.ev.injEq, true_and] at he
       rename_i held d0
@@ -281,8 +281,8 @@ theorem by_ofD (h21 : quantStep ctx m true = quantStepC ctx m true) (hK : Names 
       split at h0
       · cases h0
       · obtain ⟨c1, h0, h5⟩ := Option.bind_eq_some_iff.1 h0
-        obtain ⟨cls, h3, h4⟩ := inv_ev (i := I) (j := setB ctx.b I) false held (h2 _ ht _ _ _ he h0).1 hk
-        change evPart I (setB ctx.b I) held false c1 = some c0 at h5
+        obtain ⟨cls, h3, h4⟩ := inv_ev (i := I) (j := setB ctx.b I) true held (h2 _ ht _ _ _ he h0).1 hk
+        change evPart I (setB ctx.b I) held true c1 = some c0 at h5
         have h6 := (h2 _ ht _ _ _ he h0).2.ev (h2 _ ht _ _ _ he h0).1 hk h5
         rw [h3] at h5; cases h5
         exact fx ⟨h4, h6⟩

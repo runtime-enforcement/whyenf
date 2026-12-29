@@ -60,7 +60,7 @@ inductive By [CC] (ctx : Ctx) (m : LetMap) : Bool → TF → Deriv → Prop
       By ctx m false (.mk (.exists x g) i) (.one d)
   /-- EVENTUALLY caused: its clauses have no condition. -/
   | evC {i g inf d} : By ctx m true g d →
-      Clauses ctx m true g d (fun cs => ∀ held, ∃ cls, evPart i (setB ctx.b i) held false cs = some cls) →
+      Clauses ctx m true g d (fun cs => ∀ held, ∃ cls, evPart i (setB ctx.b i) held true cs = some cls) →
       By ctx m true (.mk (.eventually i g) inf) (.ev none d)
   | alwS {i g inf d} : By ctx m false g d →
       Clauses ctx m false g d (fun cs => ∀ held, ∃ cls, evPart i (setB ctx.b i) held true cs = some cls) →
@@ -89,9 +89,7 @@ inductive Total (ctx : Ctx) (m : LetMap) (Q : Interval → TF → Prop) : TF →
   | imp {f g i} : Total ctx m Q f → Total ctx m Q g → Total ctx m Q (.mk (.imp .N f g) i)
   | label {s f i} : Total ctx m Q f → Total ctx m Q (.mk (.label s f) i)
   | ex {x g g' i} : Total ctx m Q g → subst [(x, dummyForVar x)] g = .ok g' → Total ctx m Q g' → Total ctx m Q (.mk (.exists x g) i)
-  | ev {i g inf} : Total ctx m Q g → Q (setB ctx.b i) g →
-      (∀ t, Pol true t → ∀ hl cs d, replay (At ctx hl) m t g d = some cs → ∀ held cls, evPart i (setB ctx.b i) held false cs = some cls → Quiet cls) →
-      Total ctx m Q (.mk (.eventually i g) inf)
+  | ev {i g inf} : Total ctx m Q g → Q (setB ctx.b i) g → Total ctx m Q (.mk (.eventually i g) inf)
   | alw {i g inf} : Total ctx m Q g → Q (setB ctx.b i) (acSimplify (negF g)) → Total ctx m Q (.mk (.always i g) inf)
   | next {i g inf} : Total ctx m Q (lastNext g) → Total ctx m Q (.mk (.next i g) inf)
   | until {i g h inf} : Total ctx m Q g → Total ctx m Q h → (g.form = .TT → Total ctx m Q (.mk (.eventually i h) inf)) →
@@ -342,7 +340,7 @@ theorem exM_mem {α β : Type} {f : α → Except String β} : ∀ {l : List α}
         · obtain ⟨y, hy, e⟩ := exM_mem h2 b hb
           exact ⟨y, List.mem_cons_of_mem _ hy, e⟩
 
-/-- An ALWAYS that is suppressed only causes. -/
+/-- What EVENTUALLY and ALWAYS defer only causes. -/
 theorem quiet_evS {i j held cs cls} (hq : evPart i j held true cs = some cls) : Quiet cls := by
   unfold evPart at hq
   obtain ⟨cls', h1, h2⟩ := Option.bind_eq_some_iff.1 hq

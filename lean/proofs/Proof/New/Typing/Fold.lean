@@ -18,9 +18,9 @@ theorem shF_names {A : String → Prop} : ∀ (f : Form TVar Unit), Shape.ShF A 
   | .TT, _ | .FF, _ | .eqConst .., _ => trivial
   | .pred .., h => h.1
   | .neg f, h | .label _ f, h | .once _ f, h | .prev _ f, h | .historically _ f, h | .next _ f, h => sh_names f h
-  | .exists _ f, h | .eventually _ f, h => sh_names f h.2
-  | .always _ f, h => sh_names f h
-  | .until _ _ f g, h => ⟨sh_names f h.2.1, sh_names g h.2.2.1⟩
+  | .exists _ f, h => sh_names f h.2
+  | .always _ f, h | .eventually _ f, h => sh_names f h
+  | .until _ _ f g, h => ⟨sh_names f h.2.1, sh_names g h.2.2⟩
   | .and _ fs, h | .or _ fs, h => shL_names fs h.2
   | .imp _ f g, h => ⟨sh_names f h.2.1, sh_names g h.2.2⟩
   | .since _ _ f g, h => ⟨sh_names f h.1, sh_names g h.2⟩

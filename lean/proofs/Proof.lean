@@ -40,3 +40,4 @@ import Proof.New.Checks.ProgArs
 import Proof.New.Typing.Search
 import Proof.New.Typing.Solution
 import Proof.New.Typing.FirstOfFits
+import Proof.New.Typing.SideOf

@@ -1063,7 +1063,8 @@ def aux (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) : EM Sols := do
         let sols ← liftE (sols.filterMapM fun (clauses, constr) => do
           let cls ← clauses.mapM fun cl => do
             let trivial := cl.trigger.guards.isEmpty && match cl.trigger.filter.form with | .TT => true | _ => false
-            if trivial && cl.effects.all Effect.isSimple then
+            -- only clauses that cause, as for ALWAYS
+            if trivial && cl.effects.all (fun | .cau .. => true | _ => false) then
               pure (some { cl with effects := ← cl.effects.mapM (Effect.eventualize (setB ctx.b i) held) })
             else pure none
           pure (match optAll cls with
@@ -1292,7 +1293,7 @@ def replay (ctx : Ctx) (m : LetMap) (t : Enftype) (f : TF) (d : Deriv) : Option 
   | true, false, .forall _ g, .one d => none
   | true, false, .eventually i g, .ev held d =>
     if !heldOk ctx m ctx.held (setB ctx.b i) g held then none else
-    (replay ctx m t g d).bind fun cs => (evCls (setB ctx.b i) held false cs).bind fun cls =>
+    (replay ctx m t g d).bind fun cs => (evCls (setB ctx.b i) held true cs).bind fun cls =>
       if i.hasZero || cls.any (!·.effects.isEmpty) then some cls else none
   | true, false, .until _ i g h, .one d =>
     match g.form with

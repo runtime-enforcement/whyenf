@@ -42,8 +42,7 @@ theorem in_evList {i j held c sols cs d} : In (.possible (evList i j held c sols
 theorem imp_none {b t f H e} (h : ∀ d, ¬ By ctx m b f d) : Res ctx m b t f H (.impossible e) :=
   ⟨fun _ _ hi => (not_in_imp hi).elim, fun d hb => (h d hb).elim⟩
 
-theorem exact_ev {g i inf} (hF : HeldFine ctx m Inv Q) (ih : Exact ctx m Inv g) (hQ : Q (setB ctx.b i) g)
-    (hq : ∀ t, Pol true t → ∀ hl cs d, replay (At ctx hl) m t g d = some cs → ∀ held cls, evPart i (setB ctx.b i) held false cs = some cls → Quiet cls) :
+theorem exact_ev {g i inf} (hF : HeldFine ctx m Inv Q) (ih : Exact ctx m Inv g) (hQ : Q (setB ctx.b i) g) :
     Exact ctx m Inv (.mk (.eventually i g) inf) := by
   intro b t ht st hI
   cases b
@@ -56,20 +55,20 @@ theorem exact_ev {g i inf} (hF : HeldFine ctx m Inv Q) (ih : Exact ctx m Inv g) 
     | evC h _ => obtain ⟨_, _, h, _⟩ := r1' _ h; exact not_in_imp h
   | possible sols =>
     obtain ⟨held, s2, h2, i2, e2, ok⟩ := hF.made hQ i1
-    refine ⟨(orErr (.formula (some "eventually") g t) (evList i (setB ctx.b i) held false sols)).map (fixSols m), s2, ?_, i2, e1.trans e2, fun cs d h => ?_, fun d h => ?_⟩
+    refine ⟨(orErr (.formula (some "eventually") g t) (evList i (setB ctx.b i) held true sols)).map (fixSols m), s2, ?_, i2, e1.trans e2, fun cs d h => ?_, fun d h => ?_⟩
     · stepC ht
       refine (sbind h1).trans ?_
       refine (sbind h2).trans ?_
-      refine (sbind (liftE_ok (evSols_eq (i := i) (j := setB ctx.b i) (held := held) (c := false)
+      refine (sbind (liftE_ok (evSols_eq (i := i) (j := setB ctx.b i) (held := held) (c := true)
         (sols := sols.map fun (cs, c, d) => (cs, c, Deriv.ev held d))) s2)).trans ?_
-      change (match evList i (setB ctx.b i) held false sols with | [] => _ | sols => _ : EM Sols) s2 = _
-      cases evList i (setB ctx.b i) held false sols <;> rfl
+      change (match evList i (setB ctx.b i) held true sols with | [] => _ | sols => _ : EM Sols) s2 = _
+      cases evList i (setB ctx.b i) held true sols <;> rfl
     · peel h in_fix
       obtain ⟨cs', d', k, rfl, hp⟩ := in_evList.1 (in_orErr.1 h)
-      refine ⟨fun hl hh => ?_, (hq t ht _ _ _ ((r1 _ _ k).1 _ (List.Subset.refl _)) _ _ hp).fix⟩
+      refine ⟨fun hl hh => ?_, (quiet_evS hp).fix⟩
       backC ht
       rw [if_neg (by simp [show heldOk (At ctx hl) m hl (setB ctx.b i) g held = true from ok hl hh]), (r1 _ _ k).1 hl (e2.sub.trans hh)]
-      change (evPart i (setB ctx.b i) held false cs').map _ = _
+      change (evPart i (setB ctx.b i) held true cs').map _ = _
       rw [hp]; rfl
     · cases h with
       | evC h hc =>
@@ -322,7 +321,7 @@ theorem exact (hF : HeldFine ctx m Inv Q) {f : TF} (h : Total ctx m Q f) :
     Exact ctx m Inv f := by
   induction h with
   | pred h => exact exact_pred h
-  | ev _ hQ hq ih => exact exact_ev hF ih hQ hq
+  | ev _ hQ ih => exact exact_ev hF ih hQ
   | alw _ hQ ih => exact exact_alw hF ih hQ
   | next _ ih => exact exact_next ih
   | ex hg hs _ ih ih' => exact exact_ex hs ih ih'
