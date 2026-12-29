@@ -4,6 +4,7 @@
   Each step of `replay` keeps this.
 -/
 import Proof.New.Typing.KeepFold
+import Proof.New.Typing.Canon
 import Proof.New.Typing.AllMain
 import Proof.Compiler.FvVars
 set_option linter.unusedVariables false
@@ -106,11 +107,35 @@ structure Cl (G : String → Prop) (D W : TVar → Prop) (cl : Clause) : Prop wh
   q : ∀ y, D y → Q G y true cl.trigger
   ev : ∀ e ∈ cl.effects, evS e = false ∧ ∀ v ∈ evv e, W v
 
+/-- No condition, and only causing. -/
+def Fr (cl : Clause) : Prop := triv cl = true ∧ ∀ e ∈ cl.effects, ∃ r ts, e = .cau r ts
+/-- … and there is an effect. -/
 def Un (cl : Clause) : Prop := triv cl = true ∧ cl.effects ≠ [] ∧ ∀ e ∈ cl.effects, ∃ r ts, e = .cau r ts
+/-- Fit for NEXT: `Un`, or an event is suppressed on no condition but that it is there. -/
+def Nx (m : LetMap) (cl : Clause) : Prop := Un cl ∨ ∃ e ts i ls, m.find e = none ∧ cl = { trigger := Trigger.make (.mk (.pred e ts) i), effects := [.sup e ts], labels := ls }
 
-/-- The clauses of a formula: each is as one of the pairs `D i`, `W i` says. `u`: without condition, and there is one. -/
-def InvC (G : String → Prop) (u : Bool) (D W : Nat → TVar → Prop) (cs : List Clause) : Prop :=
-  (∀ cl ∈ cs, ∃ i, Cl G (D i) (W i) cl) ∧ (u = true → cs ≠ [] ∧ ∀ cl ∈ cs, Un cl)
+/-- What the clauses of a formula are like, all of them: anything; `Fr`; `Un`, and there is one; `Nx`, and there is one. -/
+inductive Kind | any | free | act | nxt
+def Kind.Holds (m : LetMap) (cs : List Clause) : Kind → Prop
+  | .any => True
+  | .free => ∀ cl ∈ cs, Fr cl
+  | .act => cs ≠ [] ∧ ∀ cl ∈ cs, Un cl
+  | .nxt => cs ≠ [] ∧ ∀ cl ∈ cs, Nx m cl
+/-- `k.Le k'`: `k'` says at least what `k` says. -/
+inductive Kind.Le : Kind → Kind → Prop
+  | any {k} : Kind.Le .any k
+  | free : Kind.Le .free .act
+  | nxt : Kind.Le .nxt .act
+theorem Un.fr {cl : Clause} (h : Un cl) : Fr cl := ⟨h.1, h.2.2⟩
+theorem Kind.Holds.le {m : LetMap} {cs : List Clause} {k k' : Kind} (h : k'.Holds m cs) (hl : k.Le k') : k.Holds m cs := by
+  cases hl with
+  | any => trivial
+  | free => exact fun cl hc => (h.2 cl hc).fr
+  | nxt => exact ⟨h.1, fun cl hc => .inl (h.2 cl hc)⟩
+
+/-- The clauses of a formula: each is as one of the pairs `D i`, `W i` says, and all are of the kind `u`. -/
+def InvC (m : LetMap) (G : String → Prop) (u : Kind) (D W : Nat → TVar → Prop) (cs : List Clause) : Prop :=
+  (∀ cl ∈ cs, ∃ i, Cl G (D i) (W i) cl) ∧ u.Holds m cs
 
 def fvOne : Effect → Except String (List TVar)
   | .cau _ ts | .sup _ ts | .evCau _ _ ts _ | .nextCau _ _ ts | .nextSup _ _ ts => pure (Efc.Term.fvList ts)
@@ -131,10 +156,10 @@ theorem fvs_of {W : TVar → Prop} {es : List Effect} (h : ∀ e ∈ es, evS e =
     cases e <;> first | (cases h1; exact h2 v (by simpa [evv] using hm)) | cases h1
 
 /-- `replay` gives the clauses with the names of the switches. -/
-theorem inv_ren {G u D W cs} (hG : ∀ pol r, G r → G (fixPredicateNames m pol r)) (h : InvC G u D W cs) : InvC G u D W (fixC m cs) := by
+theorem inv_ren {G u D W cs} (hG : ∀ pol r, G r → G (fixPredicateNames m pol r)) (h : InvC m G u D W cs) : InvC m G u D W (fixC m cs) := by
   have e : fixC m cs = cs.map (EnfflashVerified.renCl m) := EnfflashVerified.fixSols_one m cs _ _
   rw [e]
-  refine ⟨fun cl hc => ?_, fun hu => ?_⟩
+  refine ⟨fun cl hc => ?_, ?_⟩
   · obtain ⟨c, hc0, rfl⟩ := List.mem_map.1 hc
     obtain ⟨ix, h⟩ := h.1 c hc0
     have back : ∀ κ ∈ (EnfflashVerified.renCl m c).trigger.guards, ∃ κ0 ∈ c.trigger.guards, κ = κ0.map (mapPredicate (fixPredicateNames m) false) := by
@@ -153,23 +178,35 @@ theorem inv_ren {G u D W cs} (hG : ∀ pol r, G r → G (fixPredicateNames m pol
     · obtain ⟨e0, he0, rfl⟩ := List.mem_map.1 he
       have := h.ev e0 he0
       cases e0 <;> simpa [Effect.mapPredicate, evS, evv] using this
-  · obtain ⟨h1, h2⟩ := h.2 hu
-    refine ⟨fun h0 => h1 (List.map_eq_nil_iff.1 h0), fun cl hc => ?_⟩
-    obtain ⟨c, hc0, rfl⟩ := List.mem_map.1 hc
-    obtain ⟨a, b, d⟩ := h2 c hc0
-    refine ⟨?_, fun h0 => b (List.map_eq_nil_iff.1 h0), fun e he => ?_⟩
-    · obtain ⟨⟨gs, ⟨fl, i⟩⟩, es, ls⟩ := c
+  · have htr : ∀ c : Clause, triv c = true → triv (EnfflashVerified.renCl m c) = true := by
+      rintro ⟨⟨gs, ⟨fl, i⟩⟩, es, ls⟩ a
       simp only [triv, Bool.and_eq_true, List.isEmpty_iff, F.form] at a
       obtain ⟨rfl, a⟩ := a
       cases fl <;> simp_all [triv, EnfflashVerified.renCl, mapPredicate, F.form]
-    · obtain ⟨e0, he0, rfl⟩ := List.mem_map.1 he
+    have hca : ∀ c : Clause, (∀ e ∈ c.effects, ∃ r ts, e = Effect.cau r ts) → ∀ e ∈ (EnfflashVerified.renCl m c).effects, ∃ r ts, e = Effect.cau r ts := by
+      intro c d e he
+      obtain ⟨e0, he0, rfl⟩ := List.mem_map.1 he
       obtain ⟨r, ts, rfl⟩ := d e0 he0
       exact ⟨_, _, rfl⟩
+    have hun : ∀ c : Clause, Un c → Un (EnfflashVerified.renCl m c) := fun c ⟨a, b, d⟩ => ⟨htr c a, fun h0 => b (List.map_eq_nil_iff.1 h0), hca c d⟩
+    have hk := h.2
+    cases u with
+    | any => trivial
+    | free => intro cl hc; obtain ⟨c, hc0, rfl⟩ := List.mem_map.1 hc; exact ⟨htr c (hk c hc0).1, hca c (hk c hc0).2⟩
+    | act => exact ⟨fun h0 => hk.1 (List.map_eq_nil_iff.1 h0), fun cl hc => by obtain ⟨c, hc0, rfl⟩ := List.mem_map.1 hc; exact hun c (hk.2 c hc0)⟩
+    | nxt =>
+      refine ⟨fun h0 => hk.1 (List.map_eq_nil_iff.1 h0), fun cl hc => ?_⟩
+      obtain ⟨c, hc0, rfl⟩ := List.mem_map.1 hc
+      rcases hk.2 c hc0 with h | ⟨e, ts, i, ls, hm, rfl⟩
+      · exact .inl (hun c h)
+      · refine .inr ⟨e, ts, i, ls, hm, ?_⟩
+        have hf : ∀ pol, fixPredicateNames m pol e = e := fun pol => by unfold fixPredicateNames; rw [hm]
+        simp [EnfflashVerified.renCl, Trigger.make, mapPredicate, Effect.mapPredicate, hf]
 
 /-- Conditions joined to the filters. -/
-theorem inv_filter {G u D D' W cs} {l : List TF} (h : InvC G u D W cs) (hn : ∀ o ∈ l, N true o)
-    (hD : ∀ i y, D' i y → D i y ∨ ∃ o ∈ l, V G y true o) : InvC G false D' W (filterCls (fun flt => andN (flt :: l)) cs) := by
-  refine ⟨fun cl hc => ?_, fun h => absurd h (by decide)⟩
+theorem inv_filter {G u D D' W cs} {l : List TF} (h : InvC m G u D W cs) (hn : ∀ o ∈ l, N true o)
+    (hD : ∀ i y, D' i y → D i y ∨ ∃ o ∈ l, V G y true o) : InvC m G .any D' W (filterCls (fun flt => andN (flt :: l)) cs) := by
+  refine ⟨fun cl hc => ?_, trivial⟩
   obtain ⟨c, hc0, rfl⟩ := List.mem_map.1 hc
   obtain ⟨ix, h⟩ := h.1 c hc0
   refine ⟨ix, ⟨acN _ _ (n_mk.2 ?_), h.tok.leaf⟩, fun y hy => ?_, h.ev⟩
@@ -208,66 +245,84 @@ theorem exM_ne {α β : Type} {f : α → Except String β} {l : List α} {l'} (
 
 theorem tok_tt {gs : List (List TF)} {i} (h : gs = []) : Tok true ⟨gs, .mk .TT i⟩ := ⟨n_mk.2 (by simp only [NF]), by rw [h]; exact fun _ h => nomatch h⟩
 
-/-- **EVENTUALLY defers clauses without condition.** -/
-theorem inv_ev {G D W cs i j} (held : Option Held) (h : InvC G true D W cs) :
-    ∃ cls, evPart i j held false cs = some cls ∧ InvC G false (fun _ _ => False) W cls := by
-  obtain ⟨hne, hu⟩ := h.2 rfl
-  have one : ∀ cl ∈ cs, ∃ c', evOne j held false cl = some c' ∧ (∃ ix, Cl G (fun _ => False) (W ix) c') ∧ c'.effects ≠ [] := by
+/-- **EVENTUALLY and ALWAYS (`c`) defer clauses without condition**; if none has an effect, 0 is in the interval. -/
+theorem inv_ev {G u D W cs i j} (c : Bool) (held : Option Held) (h : InvC m G u D W cs) (hu : u = .act ∨ u = .free ∧ i.hasZero = true) :
+    ∃ cls, evPart i j held c cs = some cls ∧ InvC m G .any (fun _ _ => False) W cls := by
+  have hf : ∀ cl ∈ cs, Fr cl := by
+    rcases hu with rfl | ⟨rfl, -⟩
+    · exact fun cl hc => (h.2.2 cl hc).fr
+    · exact h.2
+  have one : ∀ cl ∈ cs, ∃ c', evOne j held c cl = some c' ∧ (∃ ix, Cl G (fun _ => False) (W ix) c') ∧ (cl.effects ≠ [] → c'.effects ≠ []) := by
     intro cl hc
-    obtain ⟨h1, h2, h3⟩ := hu cl hc
+    obtain ⟨h1, h3⟩ := hf cl hc
     obtain ⟨ix, hh⟩ := h.1 cl hc
     have hs : cl.effects.all Effect.isSimple = true := List.all_eq_true.2 fun e he => by obtain ⟨r, ts, rfl⟩ := h3 e he; rfl
+    have hq : evQ c cl.effects = true := by
+      cases c with
+      | false => exact hs
+      | true => exact List.all_eq_true.2 fun e he => by obtain ⟨r, ts, rfl⟩ := h3 e he; rfl
     obtain ⟨es, he⟩ := simple_ev (j := j) (held := held) hs
-    refine ⟨{ cl with effects := es }, ?_, ⟨ix, hh.tok, fun _ h => h.elim, fun e hm => ?_⟩, exM_ne h2 he⟩
-    · unfold evOne; rw [h1, show evQ false cl.effects = true from hs]; simp only [Bool.and_self, if_true, he]
+    refine ⟨{ cl with effects := es }, ?_, ⟨ix, hh.tok, fun _ h => h.elim, fun e hm => ?_⟩, fun h2 => exM_ne h2 he⟩
+    · unfold evOne; rw [h1, hq]; simp only [Bool.and_self, if_true, he]
     · obtain ⟨e0, h0, e1⟩ := exM_mem he e hm
       have hw := hh.ev e0 h0
       obtain ⟨r, ts, rfl⟩ := h3 e0 h0
       cases e1; exact ⟨rfl, hw.2⟩
   obtain ⟨cls, hs⟩ := optM_ok fun cl hc => (one cl hc).imp fun _ h => h.1
-  have hall : ∀ c ∈ cls, (∃ ix, Cl G (fun _ => False) (W ix) c) ∧ c.effects ≠ [] := by
-    intro c hc
-    obtain ⟨cl, hcl, e⟩ := optM_mem hs c hc
-    obtain ⟨c', e', h⟩ := one cl hcl
-    rw [e] at e'; cases e'; exact h
-  refine ⟨cls, ?_, fun c hc => (hall c hc).1, fun h => absurd h (by decide)⟩
+  have hall : ∀ c' ∈ cls, ∃ cl ∈ cs, (∃ ix, Cl G (fun _ => False) (W ix) c') ∧ (cl.effects ≠ [] → c'.effects ≠ []) := by
+    intro c' hc
+    obtain ⟨cl, hcl, e⟩ := optM_mem hs c' hc
+    obtain ⟨c'', e', h⟩ := one cl hcl
+    rw [e] at e'; cases e'; exact ⟨cl, hcl, h⟩
+  refine ⟨cls, ?_, fun c' hc => let ⟨_, _, h, _⟩ := hall c' hc; h, trivial⟩
   unfold evPart
   rw [evCls_one, hs]
   simp only [Option.bind_some]
   rw [if_pos]
-  obtain ⟨c, hc⟩ := List.exists_mem_of_ne_nil _ (optM_ne hne hs)
   rw [Bool.or_eq_true]
-  refine .inr (List.any_eq_true.2 ⟨c, hc, ?_⟩)
-  have := (hall c hc).2
-  cases he : c.effects <;> simp_all
+  rcases hu with rfl | ⟨rfl, hz⟩
+  · obtain ⟨c', hc⟩ := List.exists_mem_of_ne_nil _ (optM_ne h.2.1 hs)
+    refine .inr (List.any_eq_true.2 ⟨c', hc, ?_⟩)
+    obtain ⟨cl, hcl, -, hn⟩ := hall c' hc
+    have := hn (h.2.2 cl hcl).2.1
+    cases he : c'.effects <;> simp_all
+  · exact .inl hz
 
-/-- **NEXT too.** -/
-theorem inv_next {G D W cs is} (h : InvC G true D W cs) :
-    ∃ cls, nextCls is cs = some cls ∧ cls.isEmpty = false ∧ InvC G false (fun _ _ => False) W cls := by
-  obtain ⟨hne, hu⟩ := h.2 rfl
+/-- **NEXT defers clauses that are fit for it.** -/
+theorem inv_next {G D W cs is} (h : InvC m G .nxt D W cs) :
+    ∃ cls, nextCls is cs = some cls ∧ cls.isEmpty = false ∧ InvC m G .any (fun _ _ => False) W cls := by
+  obtain ⟨hne, hu⟩ := h.2
   have one : ∀ cl ∈ cs, ∃ c', nextC is cl = .ok (some c') ∧ ∃ ix, Cl G (fun _ => False) (W ix) c' := by
     intro cl hc
-    obtain ⟨h1, h2, h3⟩ := hu cl hc
     obtain ⟨ix, hh⟩ := h.1 cl hc
-    have hs : cl.effects.all Effect.isSimple = true := List.all_eq_true.2 fun e he => by obtain ⟨r, ts, rfl⟩ := h3 e he; rfl
-    obtain ⟨es, he⟩ : ∃ es, cl.effects.mapM (Effect.nextize is) = .ok es := mapM_ok fun e he => by
-      obtain ⟨r, ts, rfl⟩ := h3 e he; exact ⟨_, rfl⟩
-    refine ⟨{ trigger := Trigger.make (mkF .TT), effects := es, labels := cl.labels }, ?_, ⟨ix, tok_tt rfl, fun _ h => h.elim, fun e hm => ?_⟩⟩
-    · unfold nextC
-      rw [if_pos]
-      · rw [he]; rfl
-      · have h4 : cl.effects.isEmpty = false := by cases hh : cl.effects <;> simp_all
-        simp only [triv, Bool.and_eq_true] at h1
-        unfold nextB
-        simp only [hs, h4, Bool.and_false, Bool.not_false, Bool.and_true]
-        have h5 := h1.2
-        split at h5
-        · first | rfl | (rename_i e; rw [e])
-        · cases h5
-    · obtain ⟨e0, h0, e1⟩ := exM_mem he e hm
-      have hw := hh.ev e0 h0
-      obtain ⟨r, ts, rfl⟩ := h3 e0 h0
-      cases e1; exact ⟨rfl, hw.2⟩
+    rcases hu cl hc with ⟨h1, h2, h3⟩ | ⟨e, ts, i, ls, -, rfl⟩
+    · have hs : cl.effects.all Effect.isSimple = true := List.all_eq_true.2 fun e he => by obtain ⟨r, ts, rfl⟩ := h3 e he; rfl
+      obtain ⟨es, he⟩ : ∃ es, cl.effects.mapM (Effect.nextize is) = .ok es := mapM_ok fun e he => by
+        obtain ⟨r, ts, rfl⟩ := h3 e he; exact ⟨_, rfl⟩
+      refine ⟨{ trigger := Trigger.make (mkF .TT), effects := es, labels := cl.labels }, ?_, ⟨ix, tok_tt rfl, fun _ h => h.elim, fun e hm => ?_⟩⟩
+      · unfold nextC
+        rw [if_pos]
+        · rw [he]; rfl
+        · have h4 : cl.effects.isEmpty = false := by cases hh : cl.effects <;> simp_all
+          simp only [triv, Bool.and_eq_true] at h1
+          unfold nextB
+          simp only [hs, h4, Bool.and_false, Bool.not_false, Bool.and_true]
+          have h5 := h1.2
+          split at h5
+          · first | rfl | (rename_i e; rw [e])
+          · cases h5
+      · obtain ⟨e0, h0, e1⟩ := exM_mem he e hm
+        have hw := hh.ev e0 h0
+        obtain ⟨r, ts, rfl⟩ := h3 e0 h0
+        cases e1; exact ⟨rfl, hw.2⟩
+    · refine ⟨{ trigger := Trigger.make (mkF .TT), effects := [.nextSup is e ts], labels := ls }, ?_, ⟨ix, tok_tt rfl, fun _ h => h.elim, fun e' hm => ?_⟩⟩
+      · unfold nextC
+        rw [if_pos]
+        · rfl
+        · have : ((.mk (.pred e ts) i : TF) == mkF (.pred e ts)) = true := Canon.fbeq_refl _
+          simp [nextB, Trigger.make, F.form, Effect.isSimple, this]
+      · rw [List.mem_singleton.1 hm]
+        exact ⟨rfl, (hh.ev _ (.head _)).2⟩
   obtain ⟨os, hos⟩ := mapM_ok (l := cs) (f := nextC is) fun cl hc => (one cl hc).elim fun _ h => ⟨_, h.1⟩
   have hsome : ∀ o ∈ os, ∃ c, o = some c ∧ ∃ ix, Cl G (fun _ => False) (W ix) c := by
     intro o ho
@@ -284,7 +339,7 @@ theorem inv_next {G D W cs is} (h : InvC G true D W cs) :
     rw [e]
     cases optAll os <;> rfl
   obtain ⟨cls, hc⟩ : ∃ cls, optAll os = some cls := optM_ok (f := id) fun o ho => (hsome o ho).imp fun _ h => h.1
-  refine ⟨cls, hn.trans hc, ?_, fun c hm => ?_, fun h => absurd h (by decide)⟩
+  refine ⟨cls, hn.trans hc, ?_, fun c hm => ?_, trivial⟩
   · have := optM_ne (f := id) (exM_ne hne hos) hc
     cases cls <;> simp_all
   · obtain ⟨o, ho, e⟩ := optM_mem (f := id) hc c hm
@@ -320,8 +375,8 @@ theorem step_le {ctx : Ctx} {m x p t t'} (h : Tok p t) (e : quantStepC ctx m p x
 
 /-- **EXISTS, suppressed**: all clauses get their guards. `h21`: `p21` of Trig.lean. -/
 theorem inv_quant {ctx : Ctx} {m x G u D W cs} (h21 : quantStep ctx m true = quantStepC ctx m true)
-    (hG : ∀ r, G r → Gq m ctx.allowTable r) (h : InvC G u D W cs) (hW : ∀ i y, W i y → D i y) :
-    ∃ cls, quantCls ctx m true x cs = some cls ∧ InvC G false D W cls := by
+    (hG : ∀ r, G r → Gq m ctx.allowTable r) (h : InvC m G u D W cs) (hW : ∀ i y, W i y → D i y) :
+    ∃ cls, quantCls ctx m true x cs = some cls ∧ InvC m G .any D W cls := by
   have one : ∀ cl ∈ cs, ∃ c', (match Effect.fvs cl.effects with
       | .ok vars => (vars.foldr (quantStep ctx m true) (some cl.trigger)).map fun t => { cl with trigger := guardOwn ctx m true x t }
       | .error _ => none) = some c' ∧ ∃ ix, Cl G (D ix) (W ix) c' := by
@@ -341,7 +396,7 @@ theorem inv_quant {ctx : Ctx} {m x G u D W cs} (h21 : quantStep ctx m true = qua
       · exact ⟨hl.1, fun _ _ h => h⟩
     exact ⟨_, rfl, ix, h2.1, fun y hy => h2.2 G y (hl.2 G y (hh.q y hy)), hh.ev⟩
   obtain ⟨cls, hs⟩ := optM_ok fun cl hc => (one cl hc).imp fun _ h => h.1
-  refine ⟨cls, hs, fun c hc => ?_, fun h => absurd h (by decide)⟩
+  refine ⟨cls, hs, fun c hc => ?_, trivial⟩
   obtain ⟨cl, hcl, e⟩ := optM_mem hs c hc
   obtain ⟨c', e', h⟩ := one cl hcl
   rw [e] at e'; cases e'; exact h

@@ -19,6 +19,8 @@ theorem shF_names {A : String → Prop} : ∀ (f : Form TVar Unit), Shape.ShF A 
   | .pred .., h => h.1
   | .neg f, h | .label _ f, h | .once _ f, h | .prev _ f, h | .historically _ f, h | .next _ f, h => sh_names f h
   | .exists _ f, h | .eventually _ f, h => sh_names f h.2
+  | .always _ f, h => sh_names f h
+  | .until _ _ f g, h => ⟨sh_names f h.2.1, sh_names g h.2.2.1⟩
   | .and _ fs, h | .or _ fs, h => shL_names fs h.2
   | .imp _ f g, h => ⟨sh_names f h.2.1, sh_names g h.2.2⟩
   | .since _ _ f g, h => ⟨sh_names f h.1, sh_names g h.2⟩
@@ -65,9 +67,9 @@ theorem LetOkD.on {A : String → Prop} {K K' : Caps} (hK : Caps.Le A K K') {cG 
   · rename_i n1 n2 n3 n4 n5
     have hn := sh_names _ sh
     have key : ((∀ x ∈ fv (stripExists body), x ∉ args → V K.G x true (stripExists body)) ∧ N true (stripExists body) ∧
-        (cG ∨ cC ∨ cS → ∀ a ∈ args, V K.G a true (stripExists body)) ∧ (cC → ∃ u D W, TyD K true u body D W ΔC) ∧ (cS → ∃ D W, TyD K false false body D W ΔS)) →
+        (cG ∨ cC ∨ cS → ∀ a ∈ args, V K.G a true (stripExists body)) ∧ (cC → ∃ u D W, TyD K true u body D W ΔC) ∧ (cS → ∃ D W, TyD K false .any body D W ΔS)) →
         ((∀ x ∈ fv (stripExists body), x ∉ args → V K'.G x true (stripExists body)) ∧ N true (stripExists body) ∧
-        (cG ∨ cC ∨ cS → ∀ a ∈ args, V K'.G a true (stripExists body)) ∧ (cC → ∃ u D W, TyD K' true u body D W ΔC) ∧ (cS → ∃ D W, TyD K' false false body D W ΔS)) :=
+        (cG ∨ cC ∨ cS → ∀ a ∈ args, V K'.G a true (stripExists body)) ∧ (cC → ∃ u D W, TyD K' true u body D W ΔC) ∧ (cS → ∃ D W, TyD K' false .any body D W ΔS)) :=
       fun ⟨h1, h2, h3, h4, h5⟩ => ⟨fun x hx ha => v_on hK.g _ _ (strip_in hn) (h1 x hx ha), h2, fun c a ha => v_on hK.g _ _ (strip_in hn) (h3 c a ha),
         fun c => let ⟨u, D, W, ty⟩ := h4 c; ⟨u, D, W, ty.on hK hn⟩, fun c => let ⟨D, W, ty⟩ := h5 c; ⟨D, W, ty.on hK hn⟩⟩
     cases hf : (stripExists body).form <;> rw [hf] at h <;>

@@ -78,7 +78,7 @@ theorem em_tgt {m : LetMap} (hm : ∀ n, m.find n ≠ none → n ∈ nms lets) {
     cases he
     obtain ⟨-, h1, h2, n, h3, h4⟩ := h
     exact ⟨h1, base h3 h2 ▸ h4⟩
-  | sup =>
+  | sup | nextSup =>
     cases he
     obtain ⟨-, h1, h2, h3, h4⟩ := h
     refine ⟨h1, ?_⟩

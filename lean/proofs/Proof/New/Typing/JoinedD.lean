@@ -1,5 +1,6 @@
 /-
-  **C10, D1 and D2 joined, with the clauses `Δ`** (for D4 and check 32): as `compiled` (Joined.lean), and the clauses of that solution are those of `Δ`.
+  **C10, D1 and D2 joined** (`compiledD`): for what has a `TyD` and a `Sh`, `aux` gives solutions, `replaySols` gives them back, the constraint of the one of the rules
+  has exactly one answer, `compileLets` gives clauses for every LET of the final map `M` with it, and the clauses of that solution are those of `Δ`.
 -/
 import Proof.New.Typing.Joined
 import Proof.New.Typing.ByD
@@ -15,7 +16,7 @@ theorem compiledD {v : String → Enftype} {ctx : Ctx} {m M : LetMap} {K : Caps}
     ∃ sols st, aux ctx m .cau f {} = .ok (.possible sols, st) ∧
       replaySols { ctx with held := st.held } m .cau f (.possible sols) = .ok (.possible sols) ∧
       ∃ cs c d s out, (cs, c, d) ∈ sols ∧ Constr.solve (Constr.acSimplify c) = [s] ∧ Sat.Fits v s ∧ compileLets M s rec = .ok (some out) ∧
-        InvC K.G u D W cs ∧ Mat m Δ cs := by
+        InvC m K.G u D W cs ∧ Mat m Δ cs := by
   letI := Sat.ccD M v
   obtain ⟨d, h1, h2⟩ := by_ofD h21 hK ty
   obtain ⟨sols, st, h3, cs, c, d', h4, hC, h5, h6⟩ := solution (Shape.total (P := P) hz hP hs _ f (Nat.lt_succ_self _) sh) h1

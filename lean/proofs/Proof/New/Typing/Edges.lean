@@ -17,7 +17,7 @@ theorem andN_in {A : String → Prop} {c : TF} {gs : List TF} (h : NamesIn A c) 
 theorem neg_in {A : String → Prop} {c : TF} (h : NamesIn A c) : NamesIn A (negF c) := gf_mk.2 (gparts.2 h)
 
 /-- The names in the clauses `Δ` are names of the formula. -/
-theorem tyD_names {A : String → Prop} {K : Caps} {b u f D W Δ} (h : TyD K b u f D W Δ) :
+theorem tyD_names {A : String → Prop} {K : Caps} {b} {u : Kind} {f D W Δ} (h : TyD K b u f D W Δ) :
     NamesIn A f → ∀ d ∈ Δ, A d.eff.e ∧ NamesIn A d.cond := by
   have tt : NamesIn A (mkF .TT) := gf_mk.2 (gparts.2 trivial)
   have hw : ∀ {fs : List TF} {k}, AllA (fun e _ => A e) fs → ∀ g ∈ without fs k, NamesIn A g := fun h g hg => h g (List.mem_of_mem_eraseIdx hg)
@@ -29,9 +29,9 @@ theorem tyD_names {A : String → Prop} {K : Caps} {b u f D W Δ} (h : TyD K b u
   induction h with
   | tt | ff => exact fun _ _ h => nomatch h
   | cau _ => intro hn d hd; rw [List.mem_singleton.1 hd]; exact ⟨gparts.1 (gf_mk.1 hn), tt⟩
-  | sup _ => intro hn d hd; rw [List.mem_singleton.1 hd]; exact ⟨gparts.1 (gf_mk.1 hn), gf_mk.2 (gparts.2 (gparts.1 (gf_mk.1 hn)))⟩
+  | sup _ | supE _ _ => intro hn d hd; rw [List.mem_singleton.1 hd]; exact ⟨gparts.1 (gf_mk.1 hn), gf_mk.2 (gparts.2 (gparts.1 (gf_mk.1 hn)))⟩
   | neg _ ih | label _ ih => exact fun hn => ih (gparts.1 (gf_mk.1 hn))
-  | weaken _ _ ih | cond _ ih => exact ih
+  | weaken _ _ ih | cond _ _ ih => exact ih
   | andAll Δ _ _ ih | orAll Δ _ _ ih =>
     intro hn d hd
     obtain ⟨f, hf, h⟩ := List.mem_flatMap.1 hd
@@ -58,7 +58,11 @@ theorem tyD_names {A : String → Prop} {K : Caps} {b u f D W Δ} (h : TyD K b u
     exact (List.mem_append.1 hd).elim (ih hn.1 d) (ih' hn.2 d)
   | exC a _ ih => exact fun hn => ih (sb _ _ (gparts.1 (gf_mk.1 hn)) _ a)
   | exS _ _ ih => exact fun hn => ih (gparts.1 (gf_mk.1 hn))
-  | ev _ ih => exact fun hn => hput (ih (gparts.1 (gf_mk.1 hn)))
+  | ev _ _ ih | alw _ _ ih => exact fun hn => hput (ih (gparts.1 (gf_mk.1 hn)))
+  | untilEv _ _ ih => exact fun hn => ih (gf_mk.2 (gparts.2 (gparts.1 (gf_mk.1 hn)).2))
+  | untilNow _ _ _ ih => exact fun hn => ih (gparts.1 (gf_mk.1 hn)).2
+  | untilBoth _ _ ih => exact fun hn => ih (gf_mk.2 (gparts.2 (gl_cons.2 ⟨(gparts.1 (gf_mk.1 hn)).1, gl_cons.2 ⟨(gparts.1 (gf_mk.1 hn)).2, fun _ h => nomatch h⟩⟩)))
+  | untilLeft _ _ ih => exact fun hn => ih (gparts.1 (gf_mk.1 hn)).1
   | next _ _ _ ih => exact fun hn => hput (ih (last_in _ (gparts.1 (gf_mk.1 hn))))
 
 /-- The same for the clauses of a LET. -/

@@ -14,7 +14,7 @@ private theorem okb {α β : Type} (a : α) (f : α → Except String β) : ((Ex
 
 /-- **`solution` accepts** the solution of the rules. -/
 theorem solution_ok {ctx : Ctx} {lf : LFormula TVar} {K : Caps} {dC dS : String → List DC} (hal : ctx.allowTable = true)
-    (hz : ((Float.ofBits 0).toBits == 0) = true) (N : NameSide ctx lf) (T : TypeSide ctx lf K dC dS) {u : Bool} {D W : Nat → TVar → Prop} {Δ : List DC}
+    (hz : ((Float.ofBits 0).toBits == 0) = true) (N : NameSide ctx lf) (T : TypeSide ctx lf K dC dS) {u : Kind} {D W : Nat → TVar → Prop} {Δ : List DC}
     (ty : TyD K true u lf.formula D W Δ) (sh : Shape.Sh (Allow (Rd lf) lf.lets) lf.formula) {L : String × Nat → Nat} (hL : Levels ctx.sg lf.lets K dC dS Δ L) :
     ∃ nf sols cs c d r, types ctx lf = .ok (.possible [nf]) ∧ nf.sols = .possible sols ∧ (cs, c, d) ∈ sols ∧ solution ctx.sg nf cs c d = .ok (some r) := by
   have E := env_of hal hz N T

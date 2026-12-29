@@ -62,6 +62,7 @@ def EM (m : LetMap) : Effect → Eff → Prop
   | .cau r ts, d => d.later = false ∧ ts = d.ts ∧ (d.sup = true → (m.find d.e).isSome = true) ∧ ∃ n, Base m d n ∧ RN m n r
   | .sup r ts, d => d.later = false ∧ ts = d.ts ∧ d.sup = true ∧ m.find d.e = none ∧ RN m d.e r
   | .evCau _ r ts _, d | .nextCau _ r ts, d => d.later = true ∧ ts = d.ts ∧ (d.sup = true → (m.find d.e).isSome = true) ∧ ∃ n, Base m d n ∧ RN m n r
+  | .nextSup _ r ts, d => d.later = true ∧ ts = d.ts ∧ d.sup = true ∧ m.find d.e = none ∧ RN m d.e r
   | _, _ => False
 
 /-- **Each effect of the clauses is one of `Δ`, and its trigger has no atoms beyond the condition there.** -/
@@ -100,7 +101,7 @@ theorem Mat.fix {Δ cs} (h : Mat m Δ cs) : Mat m Δ (fixC m cs) := by
   refine ⟨d, h1, ?_, ren (hr _) _ _ h3.1, fun g hg => ?_⟩
   · cases e0 with
     | cau | evCau | nextCau => obtain ⟨a, b, c, n, k, l⟩ := h2; exact ⟨a, b, c, n, k, .step _ l⟩
-    | sup => obtain ⟨a, b, c, k, l⟩ := h2; exact ⟨a, b, c, k, .step _ l⟩
+    | sup | nextSup => obtain ⟨a, b, c, k, l⟩ := h2; exact ⟨a, b, c, k, .step _ l⟩
     | _ => exact h2.elim
   · obtain ⟨g0, hg0, rfl⟩ := List.mem_map.1 hg
     intro f hf
@@ -125,7 +126,7 @@ theorem Mat.filter {Δ cs} {l gs : List TF} (h : Mat m Δ cs) (hl : ∀ o ∈ l,
   refine ⟨_, List.mem_map.2 ⟨d, h1, rfl⟩, h2, gac _ (gf_mk.2 (gparts.2 (gl_cons.2 ⟨k.1, fun o ho => ?_⟩))), k.2⟩
   exact ha_mono (ac_sub fun a ha => ats_and.2 (.inr ⟨o, hl o ho, ha⟩)) _ ac_self
 
-theorem Mat.ev {G D W Δ cs cls i j} {held : Option Held} (hi : InvC G true D W cs) (h : Mat m Δ cs) (e : evPart i j held false cs = some cls) :
+theorem Mat.ev {G u D W Δ cs cls i j} {c : Bool} {held : Option Held} (hi : InvC m G u D W cs) (hk : u = .act ∨ u = .free ∧ i.hasZero = true) (h : Mat m Δ cs) (e : evPart i j held c cs = some cls) :
     Mat m (Δ.map DC.put) cls := by
   unfold evPart at e
   rw [evCls_one] at e
@@ -135,7 +136,10 @@ theorem Mat.ev {G D W Δ cs cls i j} {held : Option Held} (hi : InvC G true D W 
   cases e
   intro c hc e he
   obtain ⟨cl, hcl, e1⟩ := optM_mem hs c hc
-  obtain ⟨-, -, hu⟩ := (hi.2 rfl).2 cl hcl
+  have hu : ∀ e ∈ cl.effects, ∃ r ts, e = Effect.cau r ts := by
+    rcases hk with rfl | ⟨rfl, -⟩
+    · exact (hi.2.2 cl hcl).2.2
+    · exact (hi.2 cl hcl).2
   unfold evOne at e1
   split at e1
   swap; · cases e1
@@ -167,10 +171,10 @@ theorem next_inv {is : List Interval} {cs cls : List Clause} (h : nextCls is cs 
   obtain ⟨cl, hcl, e2⟩ := exM_mem hos o ho
   cases e1; exact ⟨cl, hcl, e2⟩
 
-theorem Mat.next {G D W Δ cs cls is} (hi : InvC G true D W cs) (h : Mat m Δ cs) (e : nextCls is cs = some cls) : Mat m (Δ.map DC.put) cls := by
+theorem Mat.next {G D W Δ cs cls is} (hi : InvC m G .nxt D W cs) (h : Mat m Δ cs) (e : nextCls is cs = some cls) : Mat m (Δ.map DC.put) cls := by
   intro c hc e he
   obtain ⟨cl, hcl, e1⟩ := next_inv ‹_› c hc
-  obtain ⟨-, -, hu⟩ := (hi.2 rfl).2 cl hcl
+  have hu := hi.2.2 cl hcl
   unfold nextC at e1
   split at e1
   swap; · cases e1
@@ -178,9 +182,13 @@ theorem Mat.next {G D W Δ cs cls is} (hi : InvC G true D W cs) (h : Mat m Δ cs
   cases e1
   obtain ⟨e0, h0, e2⟩ := exM_mem hes e he
   obtain ⟨d, h1, h2, h3⟩ := h cl hcl e0 h0
-  obtain ⟨r, ts, rfl⟩ := hu e0 h0
-  cases e2
-  exact ⟨_, List.mem_map.2 ⟨d, h1, rfl⟩, ⟨rfl, h2.2⟩, ta_tt rfl⟩
+  rcases hu with ⟨-, -, hu⟩ | ⟨a, ts, i, ls, -, rfl⟩
+  · obtain ⟨r, ts, rfl⟩ := hu e0 h0
+    cases e2
+    exact ⟨_, List.mem_map.2 ⟨d, h1, rfl⟩, ⟨rfl, h2.2⟩, ta_tt rfl⟩
+  · obtain rfl := List.mem_singleton.1 h0
+    cases e2
+    exact ⟨_, List.mem_map.2 ⟨d, h1, rfl⟩, ⟨rfl, h2.2⟩, ta_tt rfl⟩
 
 theorem Mat.quant {Δ cs cls x} (h21 : quantStep ctx m true = quantStepC ctx m true) (h : Mat m Δ cs) (e : quantCls ctx m true x cs = some cls) : Mat m Δ cls := by
   intro c hc e he

@@ -142,6 +142,7 @@ theorem front_side {ps : Efc.Pol.PSig} {ψ : MFOTL} {f : Formula} {ctx : Ctx} (h
 structure TypeSide (ctx : Ctx) (lf : LFormula TVar) (K : Caps) (dC dS : String → List DC) : Prop where
   capC : ∀ e, K.C e → (∃ p, ctx.sg.find? e = some (.pred p) ∧ p.enftype.isCausable = true) ∨ e ∈ nms lf.lets
   capS : ∀ e, K.S e → (∃ p, ctx.sg.find? e = some (.pred p) ∧ p.enftype.isSuppressable = true) ∨ e ∈ nms lf.lets
+  capE : ∀ e, K.E e → e ∉ nms lf.lets
   one : ∀ r ∈ lf.lets, ¬(K.C r.name ∧ K.S r.name)
   ok : ∀ pre le post, lf.lets = pre ++ le :: post →
     LetOkD K (K.G le.name) (K.C le.name) (K.S le.name) (le.args.map (·.1)) le.body (dC le.name) (dS le.name) ∧ ShB (Allow (Rd lf) pre) le.body
@@ -157,7 +158,7 @@ theorem env_of {ctx : Ctx} {lf : LFormula TVar} {K : Caps} {dC dS : String → L
     (hz : ((Float.ofBits 0).toBits == 0) = true) (N : NameSide ctx lf) (T : TypeSide ctx lf K dC dS) :
     Env ctx lf.lets K (tyOf ctx lf K) (Rd lf) dC dS := by
   refine ⟨hal, hz, N.nodup, N.parts, N.notres, N.held, fun e he => ?_, 
-    fun r hr h => ?_, fun r hr h => ?_, N.hash, fun e he => (N.ev e he).2.2.2, T.ok⟩
+    fun r hr h => ?_, fun r hr h => ?_, T.capE, N.hash, fun e he => (N.ev e he).2.2.2, T.ok⟩
   · obtain ⟨⟨p, hp⟩, h1, h2, -⟩ := N.ev e he
     refine ⟨⟨p, hp, by simp only [tyOf, if_neg he.2, hp], fun h => ?_, fun h => ?_⟩, he.2, h1, h2⟩
     · obtain ⟨q, hq, h3⟩ := (T.capC e h).resolve_right he.2

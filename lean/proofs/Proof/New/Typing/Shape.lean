@@ -4,6 +4,7 @@
   only what is caused without condition (`Cj`). `total`: then `aux` cannot fail (`AuxAll.Total`), and each formula that is delayed is `HeldAll.Good`.
 -/
 import Proof.New.Typing.AuxFine
+import Proof.New.Typing.ShapeSimp
 import Proof.Front.QuantFv
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
@@ -50,6 +51,8 @@ def ShF (A : String → Prop) : Form TVar Unit → Prop
   | .and s fs | .or s fs => s = .N ∧ ShL A fs
   | .imp s f g => s = .N ∧ Sh A f ∧ Sh A g
   | .since _ _ f g => Sh A f ∧ Sh A g
+  | .always _ f => Sh A f
+  | .until s _ f g => s = .N ∧ Sh A f ∧ Sh A g ∧ (f.form = .TT → Cj true g)
   | _ => False
 def ShL (A : String → Prop) : List TF → Prop
   | [] => True
@@ -87,6 +90,33 @@ theorem toks_subst {v} (hv : VOk v) : ∀ ts : List TT, TsOk ts → TsOk (ts.map
   | t :: ts, h => by simp only [TsOk, List.map_cons] at h ⊢; exact ⟨tok_subst hv t h.1, toks_subst hv ts h.2⟩
 end
 
+/-- `subst` makes no `⊤`. -/
+theorem tt_subst {v : VMap TVar TT} : ∀ {f g : TF}, subst v f = .ok g → g.form = .TT → f.form = .TT
+  | .mk f u, g, h, hg => by
+    unfold subst at h
+    cases f with
+    | TT => rfl
+    | FF | eqConst | pred => cases h; cases hg
+    | neg | prev | once | historically | eventually | always | next | type | label | and | or =>
+      obtain ⟨_, e, h⟩ := EnfflashVerified.except_bind_ok h
+      obtain ⟨_, _, rfl⟩ := except_map_ok e
+      cases h; cases hg
+    | pred' | «exists» | «forall» | flet | flet' =>
+      obtain ⟨_, _, h⟩ := EnfflashVerified.except_bind_ok h
+      obtain ⟨_, e, h⟩ := EnfflashVerified.except_bind_ok h
+      cases e; cases h; cases hg
+    | imp | since | «until» =>
+      obtain ⟨_, _, h⟩ := EnfflashVerified.except_bind_ok h
+      obtain ⟨_, _, h⟩ := EnfflashVerified.except_bind_ok h
+      obtain ⟨_, e, h⟩ := EnfflashVerified.except_bind_ok h
+      cases e; cases h; cases hg
+    | agg | top =>
+      obtain ⟨_, _, h⟩ := EnfflashVerified.except_bind_ok h
+      obtain ⟨_, _, h⟩ := EnfflashVerified.except_bind_ok h
+      obtain ⟨_, _, h⟩ := EnfflashVerified.except_bind_ok h
+      obtain ⟨_, e, h⟩ := EnfflashVerified.except_bind_ok h
+      cases e; cases h; cases hg
+
 mutual
 theorem sh_subst {A} : ∀ (f : TF) {v}, VOk v → Sh A f → ∃ g, subst v f = .ok g ∧ Sh A g ∧ ∀ b, Cj b f → Cj b g
   | .mk f u, v, hv, h => by
@@ -114,6 +144,13 @@ theorem sh_subst {A} : ∀ (f : TF) {v}, VOk v → Sh A f → ∃ g, subst v f =
     | historically i f =>
       obtain ⟨g, h1, h2, -⟩ := sh_subst f hv h
       exact ⟨.mk (.historically i g) u, by dsimp only; rw [h1]; rfl, sh_mk.2 h2, fun b hb => (cj_mk.1 hb).elim⟩
+    | always i f =>
+      obtain ⟨g, h1, h2, -⟩ := sh_subst f hv h
+      exact ⟨.mk (.always i g) u, by dsimp only; rw [h1]; rfl, sh_mk.2 h2, fun b hb => (cj_mk.1 hb).elim⟩
+    | «until» s i f f' =>
+      obtain ⟨g, h1, h2, -⟩ := sh_subst f hv h.2.1
+      obtain ⟨g', h1', h2', h3'⟩ := sh_subst f' hv h.2.2.1
+      refine ⟨.mk (.until s i g g') u, by dsimp only; rw [h1, h1']; rfl, sh_mk.2 ⟨h.1, h2, h2', fun hg => h3' _ (h.2.2.2 (tt_subst h1 hg))⟩, fun b hb => (cj_mk.1 hb).elim⟩
     | next i f =>
       obtain ⟨g, h1, h2, -⟩ := sh_subst f hv h
       exact ⟨.mk (.next i g) u, by dsimp only; rw [h1]; rfl, sh_mk.2 h2, fun b hb => (cj_mk.1 hb).elim⟩
@@ -181,10 +218,34 @@ def GdL (A : String → Prop) (fs : List TF) : Prop := CoreKeep.CoreL fs ∧ Can
 
 theorem un {x : TVar} {l : List TVar} : x ∈ setOfList l ↔ x ∈ l := by simp [setOfList, List.mem_eraseDups, List.mem_mergeSort]
 
+/-- `Sh` without what it says of sides and of EVENTUALLY. -/
+def Ws (A : String → Prop) : TF → Prop := ShapeSimp.W (fun e ts => A e ∧ TsOk ts) (fun t d => TOk t ∧ Canon.dom d) fun x => x.1 ≠ "_h0"
+def WsL (A : String → Prop) : List TF → Prop := ShapeSimp.WL (fun e ts => A e ∧ TsOk ts) (fun t d => TOk t ∧ Canon.dom d) fun x => x.1 ≠ "_h0"
 mutual
-theorem good_of {A} : ∀ f : TF, Sh A f → Gd A f
+theorem ws_of {A} : ∀ f : TF, Sh A f → Ws A f
   | .mk f u, h => by
     rw [sh_mk] at h
+    refine ShapeSimp.gf_mk.2 ?_
+    cases f with
+    | TT | FF => trivial
+    | eqConst | pred => exact h
+    | neg f | label _ f | once _ f | prev _ f | historically _ f | next _ f | always _ f => exact ws_of f h
+    | eventually _ f => exact ws_of f h.2
+    | «exists» x f => exact ⟨h.1, ws_of f h.2⟩
+    | and _ fs | or _ fs => exact wsL_of fs h.2
+    | imp _ f g => exact ⟨ws_of f h.2.1, ws_of g h.2.2⟩
+    | since _ _ f g => exact ⟨ws_of f h.1, ws_of g h.2⟩
+    | «until» _ _ f g => exact ⟨ws_of f h.2.1, ws_of g h.2.2.1⟩
+    | _ => exact h.elim
+theorem wsL_of {A} : ∀ fs : List TF, ShL A fs → WsL A fs
+  | [], _ => ShapeSimp.gl_nil
+  | f :: fs, h => ShapeSimp.gl_cons.2 ⟨ws_of f h.1, wsL_of fs h.2⟩
+end
+
+mutual
+theorem good_of' {A} : ∀ f : TF, Ws A f → Gd A f
+  | .mk f u, h => by
+    replace h := ShapeSimp.gf_mk.1 h
     cases f with
     | TT | FF => exact ⟨by simp only [CoreKeep.Core, CoreKeep.CoreF], by simp only [Canon.form, Canon.frm], by simp [fNames, formNames], by simp [fv, fvForm]⟩
     | eqConst t d =>
@@ -195,45 +256,59 @@ theorem good_of {A} : ∀ f : TF, Sh A f → Gd A f
       refine ⟨by simp only [CoreKeep.Core, CoreKeep.CoreF], by simp only [Canon.form, Canon.frm]; exact toks_canon ts h.2, fun n hn => ?_, fun x hx => ?_⟩
       · rw [fNames, formNames] at hn; rw [List.mem_singleton.1 hn]; exact h.1
       · rw [fv, fvForm, un] at hx; exact toks_vars ts h.2 x hx
-    | neg f | label _ f | once _ f | prev _ f | historically _ f | next _ f =>
-      obtain ⟨h1, h2, h3, h4⟩ := good_of f h
+    | neg f | label _ f | once _ f | prev _ f | historically _ f | next _ f | always _ f =>
+      obtain ⟨h1, h2, h3, h4⟩ := good_of' f h
       exact ⟨by simp only [CoreKeep.Core, CoreKeep.CoreF]; exact h1, by simp only [Canon.form, Canon.frm]; exact h2, by rw [fNames, formNames]; exact h3,
         by rw [fv, fvForm]; exact h4⟩
     | eventually _ f =>
-      obtain ⟨h1, h2, h3, h4⟩ := good_of f h.2
+      obtain ⟨h1, h2, h3, h4⟩ := good_of' f h
       exact ⟨by simp only [CoreKeep.Core, CoreKeep.CoreF]; exact h1, by simp only [Canon.form, Canon.frm]; exact h2, by rw [fNames, formNames]; exact h3,
         by rw [fv, fvForm]; exact h4⟩
     | «exists» _ f =>
-      obtain ⟨h1, h2, h3, h4⟩ := good_of f h.2
+      obtain ⟨h1, h2, h3, h4⟩ := good_of' f h.2
       exact ⟨by simp only [CoreKeep.Core, CoreKeep.CoreF]; exact h1, by simp only [Canon.form, Canon.frm]; exact h2, by rw [fNames, formNames]; exact h3,
         fun x hx => by rw [fv, fvForm] at hx; exact h4 x (List.mem_filter.1 hx).1⟩
     | and _ fs | or _ fs =>
-      obtain ⟨h1, h2, h3, h4⟩ := goodL_of fs h.2
+      obtain ⟨h1, h2, h3, h4⟩ := goodL_of fs h
       exact ⟨by simp only [CoreKeep.Core, CoreKeep.CoreF]; exact h1, by simp only [Canon.form, Canon.frm]; exact h2, by rw [fNames, formNames]; exact h3,
         fun x hx => by rw [fv, fvForm, un] at hx; exact h4 x hx⟩
     | imp _ f g =>
-      obtain ⟨h1, h2, h3, h4⟩ := good_of f h.2.1
-      obtain ⟨k1, k2, k3, k4⟩ := good_of g h.2.2
+      obtain ⟨h1, h2, h3, h4⟩ := good_of' f h.1
+      obtain ⟨k1, k2, k3, k4⟩ := good_of' g h.2
       exact ⟨by simp only [CoreKeep.Core, CoreKeep.CoreF]; exact ⟨h1, k1⟩, by simp only [Canon.form, Canon.frm]; exact ⟨h2, k2⟩,
         fun n hn => by rw [fNames, formNames] at hn; exact (List.mem_append.1 hn).elim (h3 n) (k3 n),
         fun x hx => by rw [fv, fvForm, setUnion, un] at hx; exact (List.mem_append.1 hx).elim (h4 x) (k4 x)⟩
     | since _ _ f g =>
-      obtain ⟨h1, h2, h3, h4⟩ := good_of f h.1
-      obtain ⟨k1, k2, k3, k4⟩ := good_of g h.2
+      obtain ⟨h1, h2, h3, h4⟩ := good_of' f h.1
+      obtain ⟨k1, k2, k3, k4⟩ := good_of' g h.2
       exact ⟨by simp only [CoreKeep.Core, CoreKeep.CoreF]; exact ⟨h1, k1⟩, by simp only [Canon.form, Canon.frm]; exact ⟨h2, k2⟩,
         fun n hn => by rw [fNames, formNames] at hn; exact (List.mem_append.1 hn).elim (h3 n) (k3 n),
         fun x hx => by rw [fv, fvForm, setUnion, un] at hx; exact (List.mem_append.1 hx).elim (h4 x) (k4 x)⟩
-    | _ => simp only [ShF] at h
-theorem goodL_of {A} : ∀ fs : List TF, ShL A fs → GdL A fs
+    | «until» _ _ f g =>
+      obtain ⟨h1, h2, h3, h4⟩ := good_of' f h.1
+      obtain ⟨k1, k2, k3, k4⟩ := good_of' g h.2
+      exact ⟨by simp only [CoreKeep.Core, CoreKeep.CoreF]; exact ⟨h1, k1⟩, by simp only [Canon.form, Canon.frm]; exact ⟨h2, k2⟩,
+        fun n hn => by rw [fNames, formNames] at hn; exact (List.mem_append.1 hn).elim (h3 n) (k3 n),
+        fun x hx => by rw [fv, fvForm, setUnion, un] at hx; exact (List.mem_append.1 hx).elim (h4 x) (k4 x)⟩
+    | «forall» x f =>
+      obtain ⟨h1, h2, h3, h4⟩ := good_of' f h.2
+      exact ⟨by simp only [CoreKeep.Core, CoreKeep.CoreF]; exact h1, by simp only [Canon.form, Canon.frm]; exact h2, by rw [fNames, formNames]; exact h3,
+        fun y hy => by rw [fv, fvForm] at hy; exact h4 y (List.mem_filter.1 hy).1⟩
+    | _ => exact h.elim
+theorem goodL_of {A} : ∀ fs : List TF, WsL A fs → GdL A fs
   | [], _ => ⟨by simp only [CoreKeep.CoreL], by simp only [Canon.forms], by simp [fNamesL], by simp [fvs]⟩
   | f :: fs, h => by
-    simp only [ShL] at h
-    obtain ⟨h1, h2, h3, h4⟩ := good_of f h.1
+    replace h := ShapeSimp.gl_cons.1 h
+    obtain ⟨h1, h2, h3, h4⟩ := good_of' f h.1
     obtain ⟨k1, k2, k3, k4⟩ := goodL_of fs h.2
     exact ⟨by simp only [CoreKeep.CoreL]; exact ⟨h1, k1⟩, by simp only [Canon.forms]; exact ⟨h2, k2⟩,
       fun n hn => by rw [fNamesL] at hn; exact (List.mem_append.1 hn).elim (h3 n) (k3 n),
       fun x hx => by rw [fvs] at hx; exact (List.mem_append.1 hx).elim (h4 x) (k4 x)⟩
 end
+
+theorem good_of {A} (f : TF) (h : Sh A f) : Gd A f := good_of' f (ws_of f h)
+/-- … and of the simplified negation (for ALWAYS made false). -/
+theorem good_neg {A} (f : TF) (h : Sh A f) : Gd A (acSimplify (negF f)) := good_of' _ (ShapeSimp.gac _ (ShapeSimp.gf_mk.2 (ws_of f h)))
 
 /-! ## Below an EVENTUALLY: only causing -/
 
@@ -491,6 +566,20 @@ theorem total {A P : String → Prop} (hz : ∀ x : TVar, TOk (dummyForVar x)) (
       obtain ⟨h1, h2, h3, h4⟩ := good_of f h.2
       exact .ev (ih f (by omega) h.2) ⟨h1, h2, fun k hk => (hP k (h3 k hk)).1, fun k hk => (hP k (h3 k hk)).2, h4⟩
         fun t ht hl cs d hr held cls hc => cu_ev (cj_cu _ f (Nat.lt_succ_self _) true h.1 t ht hl d cs hr) hc
+    | always i f =>
+      rw [Form.size] at hn
+      obtain ⟨h1, h2, h3, h4⟩ := good_neg f h
+      exact .alw (ih f (by omega) h) ⟨h1, h2, fun k hk => (hP k (h3 k hk)).1, fun k hk => (hP k (h3 k hk)).2, h4⟩
+    | «until» s i f g =>
+      rw [Form.size] at hn
+      obtain ⟨rfl, h1, h2, h3⟩ := h
+      have a1 := ih f (by omega) h1
+      have a2 := ih g (by omega) h2
+      exact .until a1 a2 (fun e => ih _ (by simp only [F.size, Form.size]; have : 0 < F.size f := by { cases f; simp [F.size] }; omega) (sh_mk.2 ⟨h3 e, h2⟩))
+        (.or fun k hk => by
+          rcases List.mem_cons.1 hk with rfl | hk
+          · exact a1
+          · rw [List.mem_singleton.1 hk]; exact a2)
     | «exists» x f =>
       rw [Form.size] at hn
       have hv : VOk [(x, dummyForVar x)] := by

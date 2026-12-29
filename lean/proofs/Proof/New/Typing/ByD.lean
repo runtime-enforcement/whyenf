@@ -1,6 +1,5 @@
 /-
-  **C10 with the clauses** (D4): a formula with a `TyD` has a derivation whose clauses are as in `by_of` and are those of `Δ` (`Mat`). Text of
-  `by_of` (ByOf.lean), with `Mat` carried along.
+  **What `TyD` types, `aux` has a derivation for** (`by_ofD`): its clauses are as `TyD` says (`InvC`), and are those of `Δ` (`Mat`).
 -/
 import Proof.New.Typing.Mat
 set_option linter.unusedVariables false
@@ -9,8 +8,8 @@ open Efc Efc.Enf AuxAll AuxRules AtomsOf
 namespace GuardKeep
 variable [AuxRules.CC]
 
-def HasD (ctx : Ctx) (m : LetMap) (G : String → Prop) (b u : Bool) (f : TF) (D W : Nat → TVar → Prop) (Δ : List DC) : Prop :=
-  ∃ d, By ctx m b f d ∧ Clauses ctx m b f d fun cs => InvC G u D W cs ∧ Mat m Δ cs
+def HasD (ctx : Ctx) (m : LetMap) (G : String → Prop) (b : Bool) (u : Kind) (f : TF) (D W : Nat → TVar → Prop) (Δ : List DC) : Prop :=
+  ∃ d, By ctx m b f d ∧ Clauses ctx m b f d fun cs => InvC m G u D W cs ∧ Mat m Δ cs
 
 local macro "backC" ht:term " at " h:ident : tactic => `(tactic| (unfold replay at $h:ident; simp only [($ht).cau.1, ($ht).cau.2, F.form] at $h:ident))
 local macro "backS" ht:term " at " h:ident : tactic => `(tactic| (unfold replay at $h:ident; simp only [($ht).sup.1, ($ht).sup.2, F.form] at $h:ident))
@@ -28,8 +27,8 @@ theorem mem_without {fs : List TF} {k : Nat} {g : TF} (h : g ∈ (fs.take k).rev
   rw [List.eraseIdx_eq_take_drop_succ]
   simpa using h
 
-theorem has_listD {G b u D W} {Δ : TF → List DC} : ∀ {fs : List TF}, (∀ f ∈ fs, HasD ctx m G b u f D W (Δ f)) →
-    ∃ ds, List.Forall₂ (By ctx m b) fs ds ∧ List.Forall₂ (fun f d => Clauses ctx m b f d fun cs => InvC G u D W cs ∧ Mat m (Δ f) cs) fs ds
+theorem has_listD {G b} {u : Kind} {D W} {Δ : TF → List DC} : ∀ {fs : List TF}, (∀ f ∈ fs, HasD ctx m G b u f D W (Δ f)) →
+    ∃ ds, List.Forall₂ (By ctx m b) fs ds ∧ List.Forall₂ (fun f d => Clauses ctx m b f d fun cs => InvC m G u D W cs ∧ Mat m (Δ f) cs) fs ds
   | [], _ => ⟨[], .nil, .nil⟩
   | f :: fs, h => by
     obtain ⟨d, h1, h2⟩ := h f (.head _)
@@ -60,10 +59,10 @@ theorem mat_list {b t hl} {Δ : TF → List DC} {fs : List TF} {ds' : List Deriv
   obtain ⟨x, hx, e⟩ := optM_mem hr c h1
   exact (key x hx t ht hl c x.2 rfl e).sub (fun d hd => List.mem_flatMap.2 ⟨x.1, (List.of_mem_zip hx).1, hd⟩) cl h2
 
-/-- **C10 with the clauses**: as `by_of`, and the clauses are those of `Δ`. -/
-theorem by_ofD (h21 : quantStep ctx m true = quantStepC ctx m true) (hK : Names ctx m K) {b u f D W Δ} (h : TyD K b u f D W Δ) :
+/-- **C10 with the clauses**: the clauses are as `TyD` says, and are those of `Δ`. -/
+theorem by_ofD (h21 : quantStep ctx m true = quantStepC ctx m true) (hK : Names ctx m K) {b} {u : Kind} {f D W Δ} (h : TyD K b u f D W Δ) :
     HasD ctx m K.G b u f D W Δ := by
-  have fx : ∀ {u D W cs Δ}, InvC K.G u D W cs ∧ Mat m Δ cs → InvC K.G u D W (fixC m cs) ∧ Mat m Δ (fixC m cs) := fun h => ⟨inv_ren hK.ren h.1, h.2.fix⟩
+  have fx : ∀ {u D W cs Δ}, InvC m K.G u D W cs ∧ Mat m Δ cs → InvC m K.G u D W (fixC m cs) ∧ Mat m Δ (fixC m cs) := fun h => ⟨inv_ren hK.ren h.1, h.2.fix⟩
   induction h with
   | tt =>
     refine ⟨_, .tt, fun t ht hl cs d' he hr => ?_⟩
@@ -73,9 +72,10 @@ theorem by_ofD (h21 : quantStep ctx m true = quantStepC ctx m true) (hK : Names 
     refine ⟨_, .ff, fun t ht hl cs d' he hr => ?_⟩
     cases d' <;> simp only [er, reduceCtorEq] at he
     backS ht at hr; cases hr; exact fx ⟨inv_nil, mat_nil⟩
-  | @cau e ts u i hc =>
-    have one : ∀ r, InvC K.G u (fun _ _ => False) (fun _ x => x ∈ Efc.Term.fvList ts) [{ trigger := Trigger.make (mkF .TT), effects := [.cau r ts], labels := [] }] :=
-      fun r => inv_one (tok_tt rfl) (fun _ h => h.elim) ⟨rfl, fun v hv => hv⟩ fun _ => ⟨rfl, by simp, fun e he => ⟨_, _, List.mem_singleton.1 he⟩⟩
+  | @cau e ts i hc =>
+    have one : ∀ r, InvC m K.G .act (fun _ _ => False) (fun _ x => x ∈ Efc.Term.fvList ts) [{ trigger := Trigger.make (mkF .TT), effects := [.cau r ts], labels := [] }] :=
+      fun r => inv_one (tok_tt rfl) (fun _ h => h.elim) ⟨rfl, fun v hv => hv⟩ ⟨by simp, fun cl hc => by
+        rw [List.mem_singleton.1 hc]; exact ⟨rfl, by simp, fun e he => ⟨_, _, List.mem_singleton.1 he⟩⟩⟩
     rcases hK.c e hc with ⟨d, h1, h2⟩ | ⟨h1, p, h2, h3, h4⟩
     · have hm : (m.find e).isSome = true := by rw [h1]; rfl
       refine ⟨_, .letCau h1 h2, fun t ht hl cs d' he hr => ?_⟩
@@ -89,10 +89,10 @@ theorem by_ofD (h21 : quantStep ctx m true = quantStepC ctx m true) (hK : Names 
       subst hr; exact fx ⟨one _, mat_one ⟨rfl, rfl, fun h => (nomatch (h : false = true)), _, .inl ⟨h1, rfl⟩, .refl⟩ (ta_tt rfl)⟩
   | @sup e ts i hs =>
     obtain ⟨hg, hs⟩ := hK.s e hs
-    have one : ∀ ef, ef = Effect.sup e ts ∨ (∃ r, ef = Effect.cau r ts) → InvC K.G false (fun _ x => (ts.any (· == dummyVar x)) = true) (fun _ x => x ∈ Efc.Term.fvList ts)
+    have one : ∀ ef, ef = Effect.sup e ts ∨ (∃ r, ef = Effect.cau r ts) → InvC m K.G .any (fun _ x => (ts.any (· == dummyVar x)) = true) (fun _ x => x ∈ Efc.Term.fvList ts)
         [{ trigger := Trigger.make (.mk (.pred e ts) i), effects := [ef], labels := [] }] := by
       intro ef hef
-      refine inv_one ⟨n_mk.2 (by simp only [NF]), fun _ h => nomatch h⟩ (fun y hy => .inl (v_mk.2 ?_)) ?_ fun h => absurd h (by decide)
+      refine inv_one ⟨n_mk.2 (by simp only [NF]), fun _ h => nomatch h⟩ (fun y hy => .inl (v_mk.2 ?_)) ?_ trivial
       · simp only [VF]; exact ⟨trivial, hg, hy⟩
       · rcases hef with rfl | ⟨r, rfl⟩ <;> exact ⟨rfl, fun v hv => hv⟩
     have at1 : TA (AC m (mkF (.pred e ts))) (Trigger.make (.mk (.pred e ts) i)) := ⟨ac_self (c := mkF (.pred e ts)), fun _ h => nomatch h⟩
@@ -106,6 +106,22 @@ theorem by_ofD (h21 : quantStep ctx m true = quantStepC ctx m true) (hK : Names 
       backS ht at hr
       simp only [h1, sig_ok h2, h2, h3, Option.isSome_some, Bool.and_self, if_true, Option.map_some, Option.some.injEq] at hr
       subst hr; exact fx ⟨one _ (.inl rfl), mat_one ⟨rfl, rfl, rfl, h1, .refl⟩ at1⟩
+  | @supE e ts i hs he =>
+    obtain ⟨hg, hs⟩ := hK.s e hs
+    have h1 := hK.e e he
+    have one : InvC m K.G .nxt (fun _ x => (ts.any (· == dummyVar x)) = true) (fun _ x => x ∈ Efc.Term.fvList ts)
+        [{ trigger := Trigger.make (.mk (.pred e ts) i), effects := [.sup e ts], labels := [] }] := by
+      refine inv_one ⟨n_mk.2 (by simp only [NF]), fun _ h => nomatch h⟩ (fun y hy => .inl (v_mk.2 ?_)) ⟨rfl, fun v hv => hv⟩
+        ⟨by simp, fun cl hc => by rw [List.mem_singleton.1 hc]; exact .inr ⟨e, ts, i, [], h1, rfl⟩⟩
+      simp only [VF]; exact ⟨trivial, hg, hy⟩
+    have at1 : TA (AC m (mkF (.pred e ts))) (Trigger.make (.mk (.pred e ts) i)) := ⟨ac_self (c := mkF (.pred e ts)), fun _ h => nomatch h⟩
+    rcases hs with ⟨d, h1', -⟩ | ⟨-, p, h2, h3, h4⟩
+    · rw [h1] at h1'; cases h1'
+    · refine ⟨_, .sup h1 h2 h3 h4, fun t ht hl cs d' he hr => ?_⟩
+      cases d' <;> simp only [er, reduceCtorEq] at he
+      backS ht at hr
+      simp only [h1, sig_ok h2, h2, h3, Option.isSome_some, Bool.and_self, if_true, Option.map_some, Option.some.injEq] at hr
+      subst hr; exact fx ⟨one, mat_one ⟨rfl, rfl, rfl, h1, .refl⟩ at1⟩
   | @neg b u f D W i Δ _ ih =>
     obtain ⟨d, h1, h2⟩ := ih
     refine ⟨_, .neg h1, fun t ht hl cs d' he hr => ?_⟩
@@ -136,9 +152,9 @@ theorem by_ofD (h21 : quantStep ctx m true = quantStepC ctx m true) (hK : Names 
     have := h2 t ht hl cs d' he hr
     exact ⟨⟨fun cl hc => let ⟨i, c⟩ := this.1.1 cl hc; let ⟨j, hD, hW⟩ := hDW i; ⟨j, c.tok, fun y hy => c.q y (hD y hy), fun e he => ⟨(c.ev e he).1,
       fun v hv => hW v ((c.ev e he).2 v hv)⟩⟩, this.1.2⟩, this.2⟩
-  | cond _ ih =>
+  | cond _ hl' ih =>
     obtain ⟨d, h1, h2⟩ := ih
-    exact ⟨d, h1, fun t ht hl cs d' he hr => ⟨⟨(h2 t ht hl cs d' he hr).1.1, fun h => absurd h (by decide)⟩, (h2 t ht hl cs d' he hr).2⟩⟩
+    exact ⟨d, h1, fun t ht hl cs d' he hr => ⟨⟨(h2 t ht hl cs d' he hr).1.1, (h2 t ht hl cs d' he hr).1.2.le hl'⟩, (h2 t ht hl cs d' he hr).2⟩⟩
   | andAll Δ hne _ ih =>
     obtain ⟨ds, h1, h2⟩ := has_listD ih
     refine ⟨_, .andAll h1, fun t ht hl cs d' he hr => ?_⟩
@@ -253,10 +269,10 @@ theorem by_ofD (h21 : quantStep ctx m true = quantStepC ctx m true) (hK : Names 
       have h6 := (h2 _ ht _ _ _ he h0).2.quant h21 h5
       rw [h3] at h5; cases h5
       exact fx ⟨h4, h6⟩
-  | @ev I g D W i Δ _ ih =>
+  | @ev I g u D W i Δ _ hk ih =>
     obtain ⟨d, h1, h2⟩ := ih
     refine ⟨_, .evC h1 fun t ht hl cs d' he hr held => ?_, fun t ht hl cs d' he hr => ?_⟩
-    · obtain ⟨cls, h3, -⟩ := inv_ev (i := I) (j := setB ctx.b I) held (h2 t ht hl cs d' he hr).1
+    · obtain ⟨cls, h3, -⟩ := inv_ev (i := I) (j := setB ctx.b I) false held (h2 t ht hl cs d' he hr).1 hk
       exact ⟨cls, h3⟩
     · cases d' <;> simp only [er, reduceCtorEq, Deriv.ev.injEq, true_and] at he
       rename_i held d0
@@ -265,9 +281,26 @@ theorem by_ofD (h21 : quantStep ctx m true = quantStepC ctx m true) (hK : Names 
       split at h0
       · cases h0
       · obtain ⟨c1, h0, h5⟩ := Option.bind_eq_some_iff.1 h0
-        obtain ⟨cls, h3, h4⟩ := inv_ev (i := I) (j := setB ctx.b I) held (h2 _ ht _ _ _ he h0).1
+        obtain ⟨cls, h3, h4⟩ := inv_ev (i := I) (j := setB ctx.b I) false held (h2 _ ht _ _ _ he h0).1 hk
         change evPart I (setB ctx.b I) held false c1 = some c0 at h5
-        have h6 := (h2 _ ht _ _ _ he h0).2.ev (h2 _ ht _ _ _ he h0).1 h5
+        have h6 := (h2 _ ht _ _ _ he h0).2.ev (h2 _ ht _ _ _ he h0).1 hk h5
+        rw [h3] at h5; cases h5
+        exact fx ⟨h4, h6⟩
+  | @alw I g u D W i Δ _ hk ih =>
+    obtain ⟨d, h1, h2⟩ := ih
+    refine ⟨_, .alwS h1 fun t ht hl cs d' he hr held => ?_, fun t ht hl cs d' he hr => ?_⟩
+    · obtain ⟨cls, h3, -⟩ := inv_ev (i := I) (j := setB ctx.b I) true held (h2 t ht hl cs d' he hr).1 hk
+      exact ⟨cls, h3⟩
+    · cases d' <;> simp only [er, reduceCtorEq, Deriv.ev.injEq, true_and] at he
+      rename_i held d0
+      backS ht at hr
+      obtain ⟨c0, h0, rfl⟩ := Option.map_eq_some_iff.1 hr
+      split at h0
+      · cases h0
+      · obtain ⟨c1, h0, h5⟩ := Option.bind_eq_some_iff.1 h0
+        obtain ⟨cls, h3, h4⟩ := inv_ev (i := I) (j := setB ctx.b I) true held (h2 _ ht _ _ _ he h0).1 hk
+        change evPart I (setB ctx.b I) held true c1 = some c0 at h5
+        have h6 := (h2 _ ht _ _ _ he h0).2.ev (h2 _ ht _ _ _ he h0).1 hk h5
         rw [h3] at h5; cases h5
         exact fx ⟨h4, h6⟩
   | @next I g D W i Δ hz hc _ ih =>
@@ -290,4 +323,42 @@ theorem by_ofD (h21 : quantStep ctx m true = quantStepC ctx m true) (hK : Names 
       rw [h3] at h6; cases h6
       rw [h7] at h5; cases h5
       exact fx ⟨h4, h8⟩
+  | @untilEv I g h u D W i Δ hg _ ih =>
+    obtain ⟨d, h1, h2⟩ := ih
+    refine ⟨_, .untilEv hg h1, fun t ht hl cs d' he hr => ?_⟩
+    cases d' <;> simp only [er, reduceCtorEq, Deriv.one.injEq] at he
+    backC ht at hr
+    obtain ⟨gf, gi⟩ := g
+    simp only [F.form] at hg
+    subst hg
+    obtain ⟨c0, h0, rfl⟩ := Option.map_eq_some_iff.1 hr
+    exact fx (h2 _ ht _ _ _ he h0)
+  | @untilNow I g h u D W i Δ hg hz _ ih =>
+    obtain ⟨d, h1, h2⟩ := ih
+    refine ⟨_, .untilNow hg hz h1, fun t ht hl cs d' he hr => ?_⟩
+    cases d' <;> simp only [er, reduceCtorEq, Deriv.one.injEq] at he
+    backC ht at hr
+    obtain ⟨c0, h0, rfl⟩ := Option.map_eq_some_iff.1 hr
+    obtain ⟨gf, gi⟩ := g
+    simp only [F.form] at hg
+    dsimp only at h0
+    split at h0
+    · exact absurd rfl hg
+    · rw [if_pos hz] at h0; exact fx (h2 _ ht _ _ _ he h0)
+  | @untilBoth I g h u D W i Δ hz _ ih =>
+    obtain ⟨d, h1, h2⟩ := ih
+    refine ⟨_, .untilBoth hz h1, fun t ht hl cs d' he hr => ?_⟩
+    cases d' <;> simp only [er, reduceCtorEq, Deriv.one.injEq] at he
+    backS ht at hr
+    rw [if_pos hz] at hr
+    obtain ⟨c0, h0, rfl⟩ := Option.map_eq_some_iff.1 hr
+    exact fx (h2 _ ht _ _ _ he h0)
+  | @untilLeft I g h u D W i Δ hz _ ih =>
+    obtain ⟨d, h1, h2⟩ := ih
+    refine ⟨_, .untilLeft hz h1, fun t ht hl cs d' he hr => ?_⟩
+    cases d' <;> simp only [er, reduceCtorEq, Deriv.one.injEq] at he
+    backS ht at hr
+    rw [if_neg (by rw [hz]; decide)] at hr
+    obtain ⟨c0, h0, rfl⟩ := Option.map_eq_some_iff.1 hr
+    exact fx (h2 _ ht _ _ _ he h0)
 end GuardKeep

@@ -27,13 +27,13 @@ def LetOkD (K : Caps) (cG cC cS : Prop) (args : List TVar) (body : TF) (ΔC ΔS 
   match (stripExists body).form with
   | .since _ i f g => (∀ x, x ∈ fv f ∨ x ∈ fv g → V K.G x false f ∧ V K.G x true g) ∧ N false f ∧ N true g ∧
       (cC → i.hasZero = true ∧ ∃ u D W, TyD K true u g D W ΔC) ∧
-      (cS → ∃ Δ1 Δ2, ΔS = Δ1 ++ Δ2 ∧ (∃ D W, TyD K false false f D W Δ1) ∧ (i.hasZero = true → ∃ D W, TyD K false false g D W Δ2) ∧ (i.hasZero = false → Δ2 = []))
+      (cS → ∃ Δ1 Δ2, ΔS = Δ1 ++ Δ2 ∧ (∃ D W, TyD K false .any f D W Δ1) ∧ (i.hasZero = true → ∃ D W, TyD K false .any g D W Δ2) ∧ (i.hasZero = false → Δ2 = []))
   | .once i f => Guards K true f ∧ (cC → i.hasZero = true ∧ ∃ u D W, TyD K true u f D W ΔC) ∧ ¬ cS
   | .prev _ f | .agg _ _ _ _ f | .top _ _ _ _ f => Guards K true f ∧ ¬ cC ∧ ¬ cS
   | _ =>
     let g := stripExists body
     (∀ x ∈ fv g, x ∉ args → V K.G x true g) ∧ N true g ∧ (cG ∨ cC ∨ cS → ∀ a ∈ args, V K.G a true g) ∧
-    (cC → ∃ u D W, TyD K true u body D W ΔC) ∧ (cS → ∃ D W, TyD K false false body D W ΔS)
+    (cC → ∃ u D W, TyD K true u body D W ΔC) ∧ (cS → ∃ D W, TyD K false .any body D W ΔS)
 
 /-- The constraints of a LET's solutions before their tags. -/
 inductive Cst [CC] (e : String) (t : Enftype) : Constr → Prop

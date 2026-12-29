@@ -12,9 +12,9 @@ namespace GuardKeep
 variable [AuxRules.CC]
 
 /-- Among `v` there is a solution for causing (`t = cau`) or suppressing the LET `e(args)`, made from clauses `cs` of `Δ`. -/
-def LetSol (m : LetMap) (G : String → Prop) (e : String) (args : List TT) (t : Enftype) (u : Bool) (D W : Nat → TVar → Prop) (Δ : List DC) (v : Sols) : Prop :=
+def LetSol (m : LetMap) (G : String → Prop) (e : String) (args : List TT) (t : Enftype) (u : Kind) (D W : Nat → TVar → Prop) (Δ : List DC) (v : Sols) : Prop :=
   ∃ sols cs c d, v = .possible sols ∧ (cs.map (guardLetClause e args t), Constr.acSimplify (.conj [c, .geq e t, .leq e t]), d) ∈ sols ∧
-    CC.C c ∧ InvC G u D W cs ∧ Mat m Δ cs
+    CC.C c ∧ InvC m G u D W cs ∧ Mat m Δ cs
 
 theorem let_aux {ctx : Ctx} {m : LetMap} {K : Caps} {A P : String → Prop} {ld : LetD}
     (h21 : quantStep ctx m true = quantStepC ctx m true) (hK : Names ctx m K)

@@ -27,6 +27,7 @@ structure Env (ctx : Ctx) (lets : List (LetDef TVar)) (K : Caps) (v : String →
     e ∉ nms lets ∧ (∀ j, start ctx ≤ j → e ≠ heldName j) ∧ EF.reservedName e = false
   vC : ∀ r ∈ lets, K.C r.name → v r.name = Enftype.cau
   vS : ∀ r ∈ lets, K.S r.name → v r.name = Enftype.sup
+  capE : ∀ e, K.E e → e ∉ nms lets
   hash : ∀ r ∈ lets, '#' ∉ r.name.toList
   hashE : ∀ e, Ev e → '#' ∉ e.toList
   ok : ∀ pre le post, lets = pre ++ le :: post →
@@ -113,10 +114,10 @@ structure Done (ctx : Ctx) (lets : List (LetDef TVar)) (K : Caps) (v : String �
     (K.S le.name → TSol (ccA (start ctx) lets K v Ev I pre m).C m0 le false (I le.name false) (dS le.name) D.supSols)
 
 /-- The capabilities for the names in `A`. -/
-def Caps.cut (A : String → Prop) (K : Caps) : Caps := ⟨fun e => K.G e ∧ A e, fun e => K.C e ∧ A e, fun e => K.S e ∧ A e⟩
-theorem Caps.le_cut (A : String → Prop) (K : Caps) : Caps.Le A K (K.cut A) := ⟨fun _ a h => ⟨h, a⟩, fun _ a h => ⟨h, a⟩, fun _ a h => ⟨h, a⟩⟩
+def Caps.cut (A : String → Prop) (K : Caps) : Caps := ⟨fun e => K.G e ∧ A e, fun e => K.C e ∧ A e, fun e => K.S e ∧ A e, fun e => K.E e ∧ A e⟩
+theorem Caps.le_cut (A : String → Prop) (K : Caps) : Caps.Le A K (K.cut A) := ⟨fun _ a h => ⟨h, a⟩, fun _ a h => ⟨h, a⟩, fun _ a h => ⟨h, a⟩, fun _ a h => ⟨h, a⟩⟩
 theorem Caps.Le.trans {A : String → Prop} {K K' K'' : Caps} (h : Caps.Le A K K') (h' : Caps.Le A K' K'') : Caps.Le A K K'' :=
-  ⟨fun e a x => h'.g e a (h.g e a x), fun e a x => h'.c e a (h.c e a x), fun e a x => h'.s e a (h.s e a x)⟩
+  ⟨fun e a x => h'.g e a (h.g e a x), fun e a x => h'.c e a (h.c e a x), fun e a x => h'.s e a (h.s e a x), fun e a x => h'.e e a (h.e e a x)⟩
 
 theorem cst_pre (hb : Sat.EtEq) {C : CC} {M : LetMap} {v : String → Enftype} {e : String} {t : Enftype} {c : Constr} (hv : v e = t)
     (hC : ∀ c, C.C c → (Sat.ccD M v).C c) (h : @Cst C e t c) : Sat.Pre M v e t c := by
@@ -160,7 +161,7 @@ theorem names_ok (E : Env ctx lets K v Ev dC dS) {pre post : List (LetDef TVar)}
     obtain ⟨le, h1, rfl⟩ := List.mem_map.1 he
     obtain ⟨p, q, rfl⟩ := List.append_of_mem h1
     exact ⟨p, le, q, rfl, rfl, by rw [hl]; simp⟩
-  refine names_up (fun a r ha hr => ?_) (fun e he => ?_) fun e he => ?_
+  refine names_up (fun a r ha hr => ?_) (fun e he => hD.out e fun h => E.capE e he.1 (by rw [hl]; simpa [nms] using .inl (by simpa [nms] using h))) (fun e he => ?_) fun e he => ?_
   · have h1 : Allow Ev pre a ∧ (K.G a ∨ K.C a ∨ K.S a) := ha.elim (fun h => ⟨h.2, .inl h.1⟩) fun h => ⟨h.2, .inr (.inr h.1)⟩
     rcases h1.1 with h | h
     · rw [hr.event (hev a h).1]; exact gq_none (hev a h).1
@@ -582,11 +583,11 @@ theorem let_back {sg : Sig} {lets K dC dS m p} {st : St} (h : LetGot lets K dC d
 
 /-- **C11: the typing accepts**, and one of its solutions, made from the clauses `Δ`, has a constraint with one answer, for which `compileLets` gives a result:
     for each LET no clauses, or those made from its own `Δ`. -/
-theorem types_ok {lf : LFormula TVar} (E : Env ctx lf.lets K v Ev dC dS) {u : Bool} {D W : Nat → TVar → Prop} {Δ : List DC}
+theorem types_ok {lf : LFormula TVar} (E : Env ctx lf.lets K v Ev dC dS) {u : Kind} {D W : Nat → TVar → Prop} {Δ : List DC}
     (ty : TyD K true u lf.formula D W Δ) (sh : Shape.Sh (Allow Ev lf.lets) lf.formula) :
     ∃ nf m I, types ctx lf = .ok (.possible [nf]) ∧ Done ctx lf.lets K v Ev dC dS I lf.lets m ∧ Agr (start ctx) lf.lets lf.lets m nf.letMap ∧
       ∃ sols cs c d s out, nf.sols = .possible sols ∧ (cs, c, d) ∈ sols ∧ Constr.solve (Constr.acSimplify c) = [s] ∧ Sat.Fits (vI lf.lets K v Ev I) s ∧
-        compileLets nf.letMap s nf.recipes = .ok (some out) ∧ InvC ((K.cut (Allow Ev lf.lets)).up m).G u D W cs ∧ Mat m Δ cs ∧
+        compileLets nf.letMap s nf.recipes = .ok (some out) ∧ InvC m ((K.cut (Allow Ev lf.lets)).up m).G u D W cs ∧ Mat m Δ cs ∧
         (∀ p ∈ out, LetGot lf.lets K dC dS m nf.recipes p) ∧
         ∃ H, nf.mainReplay = some ((ctx.b, ctx.allowTable, H), m, lf.formula) ∧ replay { ctx with held := H } m .cau lf.formula d = some cs ∧ (∀ p ∈ out, LetBack ctx.sg H p) ∧
         ∀ q ∈ nf.letMap, (∃ r ∈ lf.lets, q.1 = r.name ∧ m.find r.name = some q.2) ∨ ∃ j, start ctx ≤ j ∧ q.1 = heldName j ∧ HeldAll.Fit ctx m (Allow Ev lf.lets) q.2 := by
