@@ -35,3 +35,6 @@ import Proof.New.Checks.FrontArs
 import Proof.New.Checks.ItemArs
 import Proof.New.Checks.AllArs
 import Proof.New.Checks.ProgArs
+import Proof.New.Typing.Search
+import Proof.New.Typing.Solution
+import Proof.New.Typing.FirstOfFits
