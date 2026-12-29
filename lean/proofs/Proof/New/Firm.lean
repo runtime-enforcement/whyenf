@@ -4,7 +4,7 @@ import Efc.Firm
 
 /-! # Equations for the constants in the LETs keep the meaning (`firm_holds`) -/
 namespace EnfflashVerified.Firm
-open Draft.Formula Efc.Pol EnfflashVerified.Sharpen
+open Lang.Formula Efc.Pol EnfflashVerified.Sharpen
 variable {M : Meaning}
 
 theorem firms_frees : ∀ (b : Bool) (φ : MFOTL), (firms b φ).frees = φ.frees := by

@@ -5,16 +5,16 @@ import Paper.Proof.Point
 import Paper.Proof.REff
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val Program Clause Item Obligation
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val Program Clause Item Obligation
   REv Tables WorkingSet Interp Update Saturate)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open EnfflashVerified.EfRun (Seq Trace runA)
 
 open Classical
 
 variable {Voc : Vocabulary}
 
 theorem evalList_length {v : Val Voc} {ts : List (Term Voc)} {a : List Voc.𝔻}
-    (h : Draft.evalList? v ts = some a) : a.length = ts.length := by
+    (h : Lang.evalList? v ts = some a) : a.length = ts.length := by
   rw [← (evalList?_some h).2, List.length_map]
 
 /-- No delay is 0. -/
@@ -266,11 +266,11 @@ theorem Δ_agree {y z : Trip Voc} {c : EClause Voc} (hc : c ∈ U.R) (hψ : c.ψ
 /-- A run of `Saturate` is a run of the sections, one per rank; then the tables are those of the longer history. -/
 theorem saturate_run (C₀ : Set (REv Voc)) (Ω₀ : Set (Obligation Voc)) (TN : Tables Voc) {T' : Tables Voc}
     {C S : Set (REv Voc)} {Ω : Set (Obligation Voc)}
-    (h : Saturate U.P Draft.noTP last len ⟨TablesOf U.L.lets I.H, I.τ, I.D, C₀, ∅⟩ TN Ω₀ = some (T', C, S, Ω)) :
+    (h : Saturate U.P Lang.noTP last len ⟨TablesOf U.L.lets I.H, I.τ, I.D, C₀, ∅⟩ TN Ω₀ = some (T', C, S, Ω)) :
     (∃ rules : List (EClause Voc × Item Voc.toNames), List.Forall₂ (fun c p => p.1 = c ∧ RuleSpec c p.2) U.sorted rules ∧
       RunSecs U.P (TablesOf U.L.lets I.H) I.τ I.D last len ((groupByRk U.rk rules).map toSec) (Ω₀, C₀, ∅) (Ω, C, S)) ∧
     (U.Good C → T' = TablesOf U.L.lets (I.H ++ [(I.τ, I.Xof (Ω, C, S))])) := by
-  have hD : I.D ∪ Draft.noTP len = I.D := Set.union_empty _
+  have hD : I.D ∪ Lang.noTP len = I.D := Set.union_empty _
   rw [saturate_eq] at h
   simp only [hD, Option.map_eq_some_iff] at h
   obtain ⟨⟨Ω₁, C₁, S₁⟩, hrun, hres⟩ := h
@@ -287,7 +287,7 @@ theorem saturate_run (C₀ : Set (REv Voc)) (Ω₀ : Set (Obligation Voc)) (TN :
 /-- **One time-point of `Saturate`.** -/
 theorem saturate_sem (C₀ : Set (REv Voc)) (hC₀ : U.Good C₀) (Ω₀ : Set (Obligation Voc))
     (TN : Tables Voc) {T' : Tables Voc} {C S : Set (REv Voc)} {Ω : Set (Obligation Voc)}
-    (h : Saturate U.P Draft.noTP last len ⟨TablesOf U.L.lets I.H, I.τ, I.D, C₀, ∅⟩ TN Ω₀ = some (T', C, S, Ω)) :
+    (h : Saturate U.P Lang.noTP last len ⟨TablesOf U.L.lets I.H, I.τ, I.D, C₀, ∅⟩ TN Ω₀ = some (T', C, S, Ω)) :
     U.Good C ∧ Trip.le (Ω₀, C₀, ∅) (Ω, C, S) ∧
       T' = TablesOf U.L.lets (I.H ++ [(I.τ, I.Xof (Ω, C, S))]) ∧
       (∀ c ∈ U.R, (I.Δ len c (Ω, C, S)).le (Ω, C, S)) ∧

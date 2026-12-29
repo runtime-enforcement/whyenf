@@ -16,7 +16,7 @@ import Proof.EnfLimit
 import Efc.Fragment
 
 namespace EnfflashVerified
-open EfNew (Trace runA)
+open EfRun (Trace runA)
 open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
 variable {V : Type} [Vals V]
@@ -114,7 +114,7 @@ structure NamesOk (sg : Sig) (f0 : TyFormula) (o : Fragment.Out) (I : Interp V) 
 
 /-- **What the end theorem asks of the numbers `tpv` of the time-points**: on each run on an input of `Adm`, `≥` (`ge`)
     orders the numbers of time-points with the same time. -/
-def TpOrd {Voc : Draft.Vocabulary} (X : EnfflashCore.Ext.XProgram Voc) (Cau Sup : Set Voc.ℰ) (tpv : Ext.Place → V) (ge : V → V → Prop)
+def TpOrd {Voc : Lang.Vocabulary} (X : EnfflashCore.Ext.XProgram Voc) (Cau Sup : Set Voc.ℰ) (tpv : Ext.Place → V) (ge : V → V → Prop)
     (Adm : Trace Voc.toSignature → Prop) : Prop :=
   ∀ {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤), Adm ρ →
     ∀ (hall : ∀ k, ∃ st σ, runA (enforcer X Cau Sup) ρ k = some (some st, σ)) a b,

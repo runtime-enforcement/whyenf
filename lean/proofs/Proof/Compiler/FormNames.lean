@@ -6,7 +6,7 @@ import Proof.Compiler.FormVars
 import Proof.Logic.Agree
 
 namespace EnfflashVerified
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 
 variable {V : Type} {S : EnfflashCore.Sem V} {ν : Type} {N : Names ν V}
 

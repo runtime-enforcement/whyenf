@@ -4,9 +4,9 @@
 import Paper.Proof.Interp
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
-open Draft (Ty Col Clause Item Program REv Tables Interpretation rows Interp)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
+open Lang (Ty Col Clause Item Program REv Tables Interpretation rows Interp)
 
 open Classical
 

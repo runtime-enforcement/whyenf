@@ -6,7 +6,7 @@ import Proof.EngineLet
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
-open EnfflashVerified.EfNew (Trace runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace runA proLoop proRange iter)
 open Efc.Core (Loaded)
 open Trace
 
@@ -27,7 +27,7 @@ theorem lagged_in_readback {p : ℕ} {cols : List ℕ} {a : ℕ} {b : Option ℕ
     (hd : Efc.Core.Def.lagged p cols a b add ∈ l.prog.defs) :
     ∃ p' xs a' b' ea, u32 p = some p' ∧ liftList u32 cols = some xs ∧ u64? a = some a' ∧
       liftOpt u64? b = some b' ∧ liftClause add = some ea ∧
-      (p', Draft.Item.table none true p' (colsBack S xs.val) (lagWin a' b') (clauseBack S ea) none) ∈
+      (p', Lang.Item.table none true p' (colsBack S xs.val) (lagWin a' b') (clauseBack S ea) none) ∈
         (defsOf (readback S l prog kinds ws tpv).prog) := by
   have P := passes hok
   have O := orderOk_of P.order
@@ -61,7 +61,7 @@ theorem engine_lagged_rows (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l s
       ∀ i (r : List S.voc.𝔻),
         (∃ ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i, ev.1 = p' ∧ ev.2 = r) ↔
         ∃ v : U32 → V, xs.val.map v = r ∧
-          (Draft.Formula.prev (Mean.winI (lagWin a' b')) (Mean.letF (clauseBack S ea) xs.val)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v i := by
+          (Lang.Formula.prev (Mean.winI (lagWin a' b')) (Mean.letF (clauseBack S ea) xs.val)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v i := by
   obtain ⟨p', xs, a', b', ea, h1, h2, h3, h4, h5, hmem⟩ :=
     lagged_in_readback S table hok hA hp hk (ws := ws) (tpv := tpv) hd
   have hdb := (meaningPasses hm).defs _ hd

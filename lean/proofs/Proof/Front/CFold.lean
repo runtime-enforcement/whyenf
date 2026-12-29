@@ -9,7 +9,7 @@
 import Proof.Front.Unroll
 
 namespace EnfflashVerified.Front
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V}
@@ -42,20 +42,20 @@ theorem cr_ex (x : Voc.𝕍) {φ φ' : UFormula Voc} (h : CR C φ φ') : CR C (.
   ⟨Set.diff_subset_diff_left h.1, fun σ hσ v i => by
     simp only [Formula.sat]; exact exists_congr fun d => h.2 σ hσ _ i⟩
 
-theorem cr_next (I : Draft.Interval) {φ φ' : UFormula Voc} (h : CR C φ φ') : CR C (.next I φ) (.next I φ') :=
+theorem cr_next (I : Lang.Interval) {φ φ' : UFormula Voc} (h : CR C φ φ') : CR C (.next I φ) (.next I φ') :=
   ⟨h.1, fun σ hσ v i => by simp only [Formula.sat]; rw [h.2 σ hσ v]⟩
 
-theorem cr_prev (I : Draft.Interval) {φ φ' : UFormula Voc} (h : CR C φ φ') : CR C (.prev I φ) (.prev I φ') :=
+theorem cr_prev (I : Lang.Interval) {φ φ' : UFormula Voc} (h : CR C φ φ') : CR C (.prev I φ) (.prev I φ') :=
   ⟨h.1, fun σ hσ v i => by simp only [Formula.sat]; rw [h.2 σ hσ v]⟩
 
-theorem cr_since (I : Draft.Interval) {φ φ' ψ ψ' : UFormula Voc} (h : CR C φ φ') (h' : CR C ψ ψ') :
+theorem cr_since (I : Lang.Interval) {φ φ' ψ ψ' : UFormula Voc} (h : CR C φ φ') (h' : CR C ψ ψ') :
     CR C (.since I φ ψ) (.since I φ' ψ') :=
   ⟨Set.union_subset_union h.1 h'.1, fun σ hσ v i => by
     simp only [Formula.sat]
     exact exists_congr fun j => and_congr Iff.rfl (and_congr Iff.rfl (and_congr (h'.2 σ hσ v j)
       (forall_congr' fun k => imp_congr_right fun _ => imp_congr_right fun _ => h.2 σ hσ v k)))⟩
 
-theorem cr_until (I : Draft.Interval) {φ φ' ψ ψ' : UFormula Voc} (h : CR C φ φ') (h' : CR C ψ ψ') :
+theorem cr_until (I : Lang.Interval) {φ φ' ψ ψ' : UFormula Voc} (h : CR C φ φ') (h' : CR C ψ ψ') :
     CR C (.«until» I φ ψ) (.«until» I φ' ψ') :=
   ⟨Set.union_subset_union h.1 h'.1, fun σ hσ v i => by
     simp only [Formula.sat]

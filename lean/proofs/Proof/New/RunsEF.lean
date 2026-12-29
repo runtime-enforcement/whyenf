@@ -11,7 +11,7 @@ noncomputable section
 /-! ## The reader gives no empty conjunction of guards -/
 
 namespace EfRead
-open Draft Efc.EF.Src
+open Lang Efc.EF.Src
 
 theorem mapM_mem {α β : Type} {f : α → Option β} : ∀ {l : List α} {l' : List β}, l.mapM f = some l' →
     ∀ y ∈ l', ∃ x ∈ l, f x = some y
@@ -83,7 +83,7 @@ theorem tIt_noEmpty {it : Item N} {d : SrcItem} (h : tIt it = some d) :
     intro c hc; cases hc
 
 /-- **The reader's programs have no empty conjunction of guards.** -/
-theorem toSource_noEmpty {P : Draft.Program N} {s : Source} (h : toSource P = some s) :
+theorem toSource_noEmpty {P : Lang.Program N} {s : Source} (h : toSource P = some s) :
     ∀ d ∈ s.items, ∀ c ∈ Efc.EfLoad.clausesOf d, EnfflashVerified.Gen.Ef.EfProof.Full c := by
   simp only [toSource, Option.bind_eq_some_iff, bind, pure,
     Option.some.injEq] at h
@@ -95,14 +95,14 @@ theorem toSource_noEmpty {P : Draft.Program N} {s : Source} (h : toSource P = so
 end EfRead
 
 namespace EnfflashVerified.New.EfText
-open Draft Efc.EF.Src EfRead Aeneas Aeneas.Std
+open Lang Efc.EF.Src EfRead Aeneas Aeneas.Std
 open Named (hidden)
 open Gen.Ef (VE)
 open Gen.Ef.EfProof (prg Facts arS lookup_of_mem lookup_none one_arity find_of sig_eq img hid evs tpF draftEnforcer)
 
 /-! ## The program that the reader gives -/
 
-theorem toSource_full {P : Draft.Program N} {s : Source} (h : toSource P = some s) :
+theorem toSource_full {P : Lang.Program N} {s : Source} (h : toSource P = some s) :
     ∀ d ∈ s.items, ∀ c ∈ Efc.EfLoad.clausesOf d, Gen.Ef.EfProof.Full c := toSource_noEmpty h
 
 theorem lookup_map {α β : Type} (g : α → β) : ∀ (L : List (String × α)) (n : String),
@@ -122,10 +122,10 @@ theorem find_eq_lookup {α : Type} : ∀ (L : List (String × α)) (n : String),
       simp [List.find?, List.lookup, h, this, find_eq_lookup L n]
 
 /-- The statement's numbers of arguments are those of the loaded `Source`. -/
-theorem evArity_eq {P : EfNew.Prog} {s : Source} (h : toSource P = some s) : EfNew.evArity P = arS s := by
+theorem evArity_eq {P : EfRun.Prog} {s : Source} (h : toSource P = some s) : EfRun.evArity P = arS s := by
   funext n
   have he := (toSource_di h).2.1
-  unfold EfNew.evArity arS
+  unfold EfRun.evArity arS
   rw [find_eq_lookup, ← he, lookup_map (List.map dty)]
   cases s.events.lookup n <;> simp
 
@@ -135,14 +135,14 @@ theorem filter_map_fst {α β : Type} (p : String → Bool) (g : α → β) (l :
   | nil => rfl
   | cons a l ih => by_cases h : p a.1 = true <;> simp [List.filter_cons, h, ih]
 
-theorem sigOf_eq {P : EfNew.Prog} {s : Source} (h : EfRead.toSource P = some s) :
-    EfNew.sigOf P = New.efSig s := by
+theorem sigOf_eq {P : EfRun.Prog} {s : Source} (h : EfRead.toSource P = some s) :
+    EfRun.sigOf P = New.efSig s := by
   have he := (EfRead.toSource_di h).2.1
-  unfold EfNew.sigOf New.efSig
+  unfold EfRun.sigOf New.efSig
   rw [← he]
-  have key := filter_map_fst (fun n => !EfNew.hidden n) (List.map EfRead.dty) s.events
+  have key := filter_map_fst (fun n => !EfRun.hidden n) (List.map EfRead.dty) s.events
   erw [key, List.map_map]
-  rw [show EfNew.hidden = Named.hidden from rfl]
+  rw [show EfRun.hidden = Named.hidden from rfl]
   congr 1
   apply List.map_congr_left
   intro x _
@@ -154,16 +154,16 @@ theorem filterMap_ite {α β : Type} (p : α → Bool) (g : α → β) (l : List
   | nil => rfl
   | cons a l ih => by_cases h : p a = true <;> simp [List.filterMap_cons, List.filter_cons, h, ih]
 
-theorem stable_eq {P : EfNew.Prog} {s : Source} (h : EfRead.toSource P = some s) (f : String) :
-    EfNew.stable P f = Named.stable s f := by
-  unfold EfNew.stable Named.stable
+theorem stable_eq {P : EfRun.Prog} {s : Source} (h : EfRead.toSource P = some s) (f : String) :
+    EfRun.stable P f = Named.stable s f := by
+  unfold EfRun.stable Named.stable
   rw [(EfRead.toSource_di h).2.2.2]
   congr 2
   exact filterMap_ite (fun x => x.2.2.2) (fun x => x.1) P.funs
 
-theorem setting_of {F : Type} {P : EfNew.Prog} {B : EnfflashVerified.Program}
+theorem setting_of {F : Type} {P : EfRun.Prog} {B : EnfflashVerified.Program}
     {M : EnfflashVerified.Meaning} {I : EnfflashVerified.Funs F} {funs : F} {log : ℕ → EnfflashVerified.Entry}
-    (S : EfNew.EfSetting P B M I funs log) {s : Source} {c : Efc.Core.Compiled}
+    (S : EfRun.EfSetting P B M I funs log) {s : Source} {c : Efc.Core.Compiled}
     (hts : EfRead.toSource P = some s) (hL : Efc.EfLoad.Loads s c)
     (hb1 : B.1.val = c.program.map (fun b => (Aeneas.Std.UScalar.ofNatCore b.toNat b.toNat_lt : Aeneas.Std.U8)))
     (hb2 : B.2.val = c.tables.map (fun b => (Aeneas.Std.UScalar.ofNatCore b.toNat b.toNat_lt : Aeneas.Std.U8))) :
@@ -237,13 +237,13 @@ theorem events_nodup {s : Source} {l : Efc.Core.Loaded} (F : Facts s l) : (s.eve
   ι' := ι'
 
 /-- **`_tp(n)`** of the statement is that of the proofs. -/
-theorem tp_eq (n : ℕ) : EfNew.intOf n = (Vals.of (.int n) : Value) := by
+theorem tp_eq (n : ℕ) : EfRun.intOf n = (Vals.of (.int n) : Value) := by
   rw [← const_eq, ofVal_nat']; rfl
 
 /-- The events that the output may show. -/
-theorem allowed_eq {P : EfNew.Prog} {s : Source} (hts : toSource P = some s) {l : Efc.Core.Loaded} (F : Facts s l) (M : Meaning)
+theorem allowed_eq {P : EfRun.Prog} {s : Source} (hts : toSource P = some s) {l : Efc.Core.Loaded} (F : Facts s l) (M : Meaning)
     {ok : Efc.Enftype → Bool} (hok : ok (.Sup, .Cau) = true) (n : String) :
-    (∃ d ∈ (EfNew.sigOf P).events, d.event = n) ↔
+    (∃ d ∈ (EfRun.sigOf P).events, d.event = n) ↔
       n ∈ img (Bridge.gen M (efArity s)) (Gen.evT (Efc.EfLoad.sig s) [])
         (Gen.allowed (Bridge.gen M (efArity s)) (Gen.evT (Efc.EfLoad.sig s) []) (Named.sigOf s) ok) := by
   rw [sigOf_eq hts]
@@ -258,21 +258,21 @@ theorem allowed_eq {P : EfNew.Prog} {s : Source} (hts : toSource P = some s) {l 
     obtain ⟨ts, h1, h2, rfl⟩ := (find_event F).1 hp
     exact ⟨⟨e.1.1, ts.length, true, true⟩, mem_efSig.2 ⟨ts, h1, h2, rfl⟩, he⟩
 
-theorem all_ok {P : EfNew.Prog} {s : Source} (hts : toSource P = some s) {d : EventDecl} (hd : d ∈ (EfNew.sigOf P).events) :
+theorem all_ok {P : EfRun.Prog} {s : Source} (hts : toSource P = some s) {d : EventDecl} (hd : d ∈ (EfRun.sigOf P).events) :
     d.causable = true ∧ d.suppressable = true := by
   rw [sigOf_eq hts] at hd
   obtain ⟨ts, -, -, h⟩ := mem_efSig.1 hd
   rw [h]; exact ⟨rfl, rfl⟩
 
-theorem cau_eq {P : EfNew.Prog} {s : Source} (hts : toSource P = some s) {l : Efc.Core.Loaded} (F : Facts s l) (M : Meaning) :
-    EfNew.cau P = img (Bridge.gen M (efArity s)) (Gen.evT (Efc.EfLoad.sig s) [])
+theorem cau_eq {P : EfRun.Prog} {s : Source} (hts : toSource P = some s) {l : Efc.Core.Loaded} (F : Facts s l) (M : Meaning) :
+    EfRun.cau P = img (Bridge.gen M (efArity s)) (Gen.evT (Efc.EfLoad.sig s) [])
       (Gen.Causable (Bridge.gen M (efArity s)) (Gen.evT (Efc.EfLoad.sig s) []) (Named.sigOf s)) := by
   ext n
   exact Iff.trans ⟨fun ⟨d, h1, h2, _⟩ => ⟨d, h1, h2⟩, fun ⟨d, h1, h2⟩ => ⟨d, h1, h2, (all_ok hts h1).1⟩⟩
     (allowed_eq hts F M (ok := Efc.Enftype.isCausable) rfl n)
 
-theorem sup_eq {P : EfNew.Prog} {s : Source} (hts : toSource P = some s) {l : Efc.Core.Loaded} (F : Facts s l) (M : Meaning) :
-    EfNew.sup P = img (Bridge.gen M (efArity s)) (Gen.evT (Efc.EfLoad.sig s) [])
+theorem sup_eq {P : EfRun.Prog} {s : Source} (hts : toSource P = some s) {l : Efc.Core.Loaded} (F : Facts s l) (M : Meaning) :
+    EfRun.sup P = img (Bridge.gen M (efArity s)) (Gen.evT (Efc.EfLoad.sig s) [])
       (Gen.Suppressable (Bridge.gen M (efArity s)) (Gen.evT (Efc.EfLoad.sig s) []) (Named.sigOf s)) := by
   ext n
   exact Iff.trans ⟨fun ⟨d, h1, h2, _⟩ => ⟨d, h1, h2⟩, fun ⟨d, h1, h2⟩ => ⟨d, h1, h2, (all_ok hts h1).2⟩⟩
@@ -310,10 +310,10 @@ theorem undb_g {M : Meaning} {ar : String → ℕ} [Gen.Ef.NamesOf (Bridge.gen M
     exact ⟨_, ⟨ev, hev, rfl⟩, alloc.vec.Vec.ext _ _ (h1.trans (Bridge.str_val (hfit _ ev.e.2)).symm), h2⟩
 
 /-- The runs of EF's enforcer depend on the items, `_tp`, and the names that may be caused and suppressed. -/
-theorem runA_eq {V : Vocabulary} {P Q : Draft.Program V.toNames} (h : P.items = Q.items) {TP TP' : ℕ → Set (REv V)} (hT : TP = TP')
-    (H : Set V.ℰ) {C S C' S' : Set V.ℰ} (hC : C = C') (hS : S = S') (ρ : EfNew.Trace V.toSignature) (k : ℕ) :
-    (EfNew.runA (Draft.Program.enforcer P TP H C S) ρ k : Option (Option (EState V) × EfNew.Trace V.toSignature)) =
-      EfNew.runA (Draft.Program.enforcer Q TP' H C' S') ρ k := by
+theorem runA_eq {V : Vocabulary} {P Q : Lang.Program V.toNames} (h : P.items = Q.items) {TP TP' : ℕ → Set (REv V)} (hT : TP = TP')
+    (H : Set V.ℰ) {C S C' S' : Set V.ℰ} (hC : C = C') (hS : S = S') (ρ : EfRun.Trace V.toSignature) (k : ℕ) :
+    (EfRun.runA (Lang.Program.enforcer P TP H C S) ρ k : Option (Option (EState V) × EfRun.Trace V.toSignature)) =
+      EfRun.runA (Lang.Program.enforcer Q TP' H C' S') ρ k := by
   subst hT hC hS
   obtain ⟨e1, p1, f1, t1, I1⟩ := P
   obtain ⟨e2, p2, f2, t2, I2⟩ := Q
@@ -323,29 +323,29 @@ theorem runA_eq {V : Vocabulary} {P Q : Draft.Program V.toNames} (h : P.items = 
 /-! ## The theorems -/
 
 /-- **2. The tool does not stop without a reason**, for exactly the text. -/
-theorem keepsRunningEF : EfNew.KeepsRunningEF := by
+theorem keepsRunningEF : EfRun.KeepsRunningEF := by
   intro P B M F I funs log S label stops
   obtain ⟨s, c, hts, hL, hb1, hb2⟩ := S.loads
-  letI := names M (efArity s) (EfNew.evArity P) (fun _ => 0) (fun _ => (0, 0))
+  letI := names M (efArity s) (EfRun.evArity P) (fun _ => 0) (fun _ => (0, 0))
   have K := ef_keepsRunning (setting_of S hts hL hb1 hb2) label stops
   rw [sigOf_eq hts]
   exact K
 
-open Gen.Ef.EfProof EfNew.RunSim in
+open Gen.Ef.EfProof EfRun.RunSim in
 /-- **1. The output is that of Algorithm 1 with EF's enforcer of the file**, for exactly the text. -/
-theorem runsEF : EfNew.RunsEF := by
+theorem runsEF : EfRun.RunsEF := by
   intro P B M F I funs log ιF ι' S
   obtain ⟨s, c, hts, hL, hb1, hb2⟩ := S.loads
-  letI inst := names M (efArity s) (EfNew.evArity P) ιF ι'
+  letI inst := names M (efArity s) (EfRun.evArity P) ιF ι'
   obtain ⟨E, hEv, ρ, ⟨f, hf1, hf2, hf3⟩, σ', hrun, hout⟩ := ef_output_at (setting_of S hts hL hb1 hb2)
   subst hEv
   obtain ⟨l, hload, -⟩ := id hL
   have Fa := (checked hload).facts
   have hfit := fits_names hL hb1 hb2
   have hE : ∀ x ∈ Gen.evT (Efc.EfLoad.sig s) [], Gen.Ef.NamesOf.ι (Bridge.gen M (efArity s)) x.1 = x.2 := fun x hx => by
-    show EfNew.evArity P x.1 = x.2
+    show EfRun.evArity P x.1 = x.2
     rw [evArity_eq hts]; exact one_arity Fa x hx
-  have hin : ∀ p ∈ evs s, p ∉ hid → p ∈ EfNew.cau P ∧ p ∈ EfNew.sup P := by
+  have hin : ∀ p ∈ evs s, p ∉ hid → p ∈ EfRun.cau P ∧ p ∈ EfRun.sup P := by
     intro p hm hp
     obtain ⟨⟨q, ts⟩, hq, rfl⟩ := List.mem_map.1 hm
     have h2 : Named.hidden q = false := by simpa [hid] using hp
@@ -360,14 +360,14 @@ theorem runsEF : EfNew.RunsEF := by
     (by rw [← hcau, ← hsup]; exact hin)
   let g' := g (Bridge.gen M (efArity s)) (Gen.evT (Efc.EfLoad.sig s) []) hE
   -- the enforcer of the text is `draftEnforcer`
-  have hTP : EfNew.tpOf M P ιF ι' = tpF (Bridge.gen M (efArity s)) := funext fun n => by
-    show ({("_tp", [EfNew.intOf n])} : Set (String × List Value)) = {("_tp", [Vals.of (.int n)])}
+  have hTP : EfRun.tpOf M P ιF ι' = tpF (Bridge.gen M (efArity s)) := funext fun n => by
+    show ({("_tp", [EfRun.intOf n])} : Set (String × List Value)) = {("_tp", [Vals.of (.int n)])}
     rw [tp_eq]
-  have henf : ∀ k, EfNew.runA (EfNew.enforcerOf M P ιF ι') (mapT g' ρ) k =
-      EfNew.runA (draftEnforcer (Bridge.gen M (efArity s)) (Gen.evT (Efc.EfLoad.sig s) []) s) (mapT g' ρ) k := by
+  have henf : ∀ k, EfRun.runA (EfRun.enforcerOf M P ιF ι') (mapT g' ρ) k =
+      EfRun.runA (draftEnforcer (Bridge.gen M (efArity s)) (Gen.evT (Efc.EfLoad.sig s) []) s) (mapT g' ρ) k := by
     intro k
     exact runA_eq (V := VE (Bridge.gen M (efArity s))) (P := P) (Q := prg _ s.items) (toSource_di hts).1.symm hTP hid hcau hsup _ k
-  have hget : ∀ (σ : EfNew.Trace (Gen.voc (Bridge.gen M (efArity s)) (Gen.evT (Efc.EfLoad.sig s) [])).toSignature) i,
+  have hget : ∀ (σ : EfRun.Trace (Gen.voc (Bridge.gen M (efArity s)) (Gen.evT (Efc.EfLoad.sig s) [])).toSignature) i,
       (mapT g' σ).seq.get? i = (σ.seq.get? i).map (mp g') := fun σ i => get?_mapSeq _ σ.seq i
   rw [sigOf_eq hts]
   refine ⟨mapT g' ρ, ⟨f, hf1, hf2, fun j => ?_⟩, mapT g' σ', fun k => ?_, fun label stops n t out h => ?_⟩
@@ -377,7 +377,7 @@ theorem runsEF : EfNew.RunsEF := by
   · obtain ⟨st, l, σ, hr, hl, hk, hlσ⟩ := hrun k
     have hrel := run_draft (Bridge.gen M (efArity s)) (Gen.evT (Efc.EfLoad.sig s) []) hE s hRule ρ k
     rw [hr, ← henf k] at hrel
-    generalize EfNew.runA (EfNew.enforcerOf M P ιF ι') (mapT g' ρ) k = x at hrel ⊢
+    generalize EfRun.runA (EfRun.enforcerOf M P ιF ι') (mapT g' ρ) k = x at hrel ⊢
     cases hrel with
     | some h =>
       rename_i b

@@ -7,15 +7,15 @@ import Proof.Compiler.SnowRev
 import Proof.Compiler.Held
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 variable {V : Type} [Vals V]
 
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
-  {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
+  {σ : Lang.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
 
 /-- **An exact let clause made by `snowExactTriggerToClause` implies its trigger.** -/
 theorem snowExactTriggerToClause_exact (hC : Compat M N) (hσ : CmpOk M N σ)

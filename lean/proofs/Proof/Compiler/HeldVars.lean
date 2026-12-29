@@ -7,16 +7,16 @@ import Proof.Compiler.Trigger
 import Proof.Compiler.HeldSem
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 
 variable {V : Type} [Vals V]
 
 variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
-private theorem varsList_cons (u : Draft.Term S.voc.toNames) (us : List (Draft.Term S.voc.toNames)) :
+private theorem varsList_cons (u : Lang.Term S.voc.toNames) (us : List (Lang.Term S.voc.toNames)) :
     Term.varsList (u :: us) = Term.vars S.voc u ∪ Term.varsList us := by
   ext y; simp [Term.varsList]
 
@@ -73,7 +73,7 @@ theorem feVars_eq : ∀ f : EF.FE, Load.feVars f = EF.feVars f
 theorem held_shape (hN : DomOk N) (hid : IdentVar N) (hC : Compat M N) {ctx : Enf.Ctx} {m : Enf.LetMap}
     {e : Enf.Effect} {hh : Enf.Held} (hhe : EF.Effect.held e = some hh) {l : LEff S.voc}
     (hcorr : EffCorr N ctx m e l) :
-    ∃ (I : Draft.Interval) (ψ φg : UFormula S.voc), l.xi = .«until» I .top ψ ∧
+    ∃ (I : Lang.Interval) (ψ φg : UFormula S.voc), l.xi = .«until» I .top ψ ∧
       (∀ σ v j, φg.sat σ v j ↔ ψ.sat σ v j) ∧
       ∀ y ∈ φg.fv, ∃ z ∈ EF.tesVars (hh.args.map EF.termToEf), y = M.var z := by
   obtain ⟨i, n, ts, he⟩ : ∃ i n ts, e = .evCau i n ts (some hh) ∨ e = .evSup i n ts (some hh) := by
@@ -94,16 +94,16 @@ theorem held_shape (hN : DomOk N) (hid : IdentVar N) (hC : Compat M N) {ctx : En
 
 /-- `◇_I ψ` holds alike under valuations that agree on the free variables of a formula `φg`
     that `ψ` means. -/
-theorem until_keep {I : Draft.Interval} {ψ φg : UFormula S.voc} (hsem : ∀ σ v j, φg.sat σ v j ↔ ψ.sat σ v j)
-    {S' : Draft.Str S.voc} {w w' : (S.voc.𝕍 → S.voc.𝔻)} {j : ℕ} (hkeep : ∀ y ∈ φg.fv, w' y = w y)
-    (hx : (Draft.Formula.«until» I .top ψ).sat S' w' j) : (Draft.Formula.«until» I .top ψ).sat S' w j := by
+theorem until_keep {I : Lang.Interval} {ψ φg : UFormula S.voc} (hsem : ∀ σ v j, φg.sat σ v j ↔ ψ.sat σ v j)
+    {S' : Lang.Str S.voc} {w w' : (S.voc.𝕍 → S.voc.𝔻)} {j : ℕ} (hkeep : ∀ y ∈ φg.fv, w' y = w y)
+    (hx : (Lang.Formula.«until» I .top ψ).sat S' w' j) : (Lang.Formula.«until» I .top ψ).sat S' w j := by
   obtain ⟨k, hk, hI, hψ, -⟩ := hx
   exact ⟨k, hk, hI, (hsem S' w k).1 ((Mean.sat_congr φg S' w' w k hkeep).1 ((hsem S' w' k).2 hψ)),
     fun _ _ _ => trivial⟩
 
 theorem held_validate {e : Enf.Effect} {hh : Enf.Held} (hhe : EF.Effect.held e = some hh) {trig : EF.EClause}
     {labelOf : String → Option String} {r : EF.RuleDef} (hr : EF.effectRule labelOf trig e = some r)
-    {known : List String} {σ : Draft.Str S.voc} {r' : EF.RuleDef}
+    {known : List String} {σ : Lang.Str S.voc} {r' : EF.RuleDef}
     (href : RuleRef M σ (EF.guardObligation known r) r') :
     r.validate = some (EF.validateOfHeld hh) ∧ r'.validate = some (EF.validateOfHeld hh) := by
   have hval : r.validate = some (EF.validateOfHeld hh) := by rw [(effectRule_out hr).2, hhe]; rfl
@@ -117,11 +117,11 @@ theorem held_validate {e : Enf.Effect} {hh : Enf.Held} (hhe : EF.Effect.held e =
 theorem held_xi_keep (hN : DomOk N) (hid : IdentVar N) (hC : Compat M N) {ctx : Enf.Ctx} {m : Enf.LetMap}
     {e : Enf.Effect} {hh : Enf.Held} (hhe : EF.Effect.held e = some hh) {l : LEff S.voc}
     (hcorr : EffCorr N ctx m e l) {trig : EF.EClause} {labelOf : String → Option String} {r : EF.RuleDef}
-    (hr : EF.effectRule labelOf trig e = some r) {known : List String} {σ : Draft.Str S.voc}
+    (hr : EF.effectRule labelOf trig e = some r) {known : List String} {σ : Lang.Str S.voc}
     {r' : EF.RuleDef} (href : RuleRef M σ (EF.guardObligation known r) r') {s0 sf : Load.St}
     {exs : List (List Core.Clause)} {cr : Core.Rule} (hof : RuleOf s0 sf exs r' cr) (hA : Agree M sf)
     (hoksf : LoadProof.Ok sf) (hha : ∀ x ∈ EF.tesVars (hh.args.map EF.termToEf), x ≠ "_start")
-    (S' : Draft.Str S.voc) :
+    (S' : Lang.Str S.voc) :
     ∀ (w w' : (S.voc.𝕍 → S.voc.𝔻)) j, (∀ x ∈ ruleOut (EF.guardObligation known r), x ≠ "_start" →
         (M.var x).val < sf.fresh → w' (M.var x) = w (M.var x)) → l.xi.sat S' w' j → l.xi.sat S' w j := by
   intro w w' j hag hx
@@ -151,11 +151,11 @@ theorem held_xi_exfv (hN : DomOk N) (hid : IdentVar N) (hC : Compat M N) {ctx : 
     {e : Enf.Effect} {hh : Enf.Held} (hhe : EF.Effect.held e = some hh) {l : LEff S.voc}
     (hcorr : EffCorr N ctx m e l) (hha : ∀ x ∈ EF.tesVars (hh.args.map EF.termToEf), x ≠ "_held")
     {trig : EF.EClause} {labelOf : String → Option String} {r : EF.RuleDef}
-    (hr : EF.effectRule labelOf trig e = some r) {known : List String} {σ : Draft.Str S.voc}
+    (hr : EF.effectRule labelOf trig e = some r) {known : List String} {σ : Lang.Str S.voc}
     {r' : EF.RuleDef} (href : RuleRef M σ (EF.guardObligation known r) r') {s0 sf : Load.St}
     {exs : List (List Core.Clause)} {cr : Core.Rule} (hof : RuleOf s0 sf exs r' cr) (hA : Agree M sf)
     {Vs : Set U32} (hVs : ∀ n ∈ Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs)
-    (S' : Draft.Str S.voc) :
+    (S' : Lang.Str S.voc) :
     ∀ (v w : (S.voc.𝕍 → S.voc.𝔻)) j, (∀ y ∈ Vs, v y = w y) → l.xi.sat S' v j → l.xi.sat S' w j := by
   intro v w j hag hx
   obtain ⟨I, ψ, φg, hxi, hsem, hvars⟩ := held_shape hN hid hC hhe hcorr

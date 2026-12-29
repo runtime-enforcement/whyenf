@@ -7,8 +7,8 @@
 -/
 import Paper.Algorithm1
 
-namespace EnfflashVerified.EfNew.Trace
-open Draft (Signature DB)
+namespace EnfflashVerified.EfRun.Trace
+open Lang (Signature DB)
 
 variable {Sig : Signature}
 
@@ -65,11 +65,11 @@ noncomputable def snoc (σ : Trace Sig) (τ : ℕ) (D : DB Sig) (h : σ.CanSnoc 
     mono := hok.2
     progress := fun h => absurd h (by rw [Seq.length]; exact ENat.coe_ne_top _) }
 
-end EnfflashVerified.EfNew.Trace
+end EnfflashVerified.EfRun.Trace
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
 
 variable (Sig : Signature)
 

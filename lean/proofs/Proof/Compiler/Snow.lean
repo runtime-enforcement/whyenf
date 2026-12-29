@@ -9,15 +9,15 @@ import Proof.Compiler.Clause
 import Proof.Compiler.AllVars
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
 section
-variable {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
+variable {σ : Lang.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
 
 theorem conj_all : ∀ fs : List Efc.Enf.TF,
     (∀ g ∈ fs, ∃ ψ, formula (S := S) N g = some ψ ∧ ψ.sat σ v i) →
@@ -339,12 +339,12 @@ def GShape (lo hi : ℕ) : EF.GP → Prop
   | .eqConst .. => False
 
 /-- An event conjunct holds. -/
-def EvHolds (σ : Draft.Str S.voc) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (f : Efc.Enf.TF) : Prop :=
+def EvHolds (σ : Lang.Str S.voc) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (f : Efc.Enf.TF) : Prop :=
   ∀ nm args u, f = .mk (.pred nm args) u →
     (N.ev nm, (terms (S := S) N args).map (Term.eval S.voc v)) ∈ σ.D i
 
 /-- **The event conjuncts.** -/
-theorem eventPatterns_sem (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {σ : Draft.Str S.voc}
+theorem eventPatterns_sem (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {σ : Lang.Str S.voc}
     {i : ℕ} :
     ∀ (fs : List Efc.Enf.TF) {v : (S.voc.𝕍 → S.voc.𝔻)} (n n' : ℕ) (gps : List EF.GP) (efs : List EF.FE),
       (EF.eventPatterns fs).run n = .ok ((gps, efs), n') → (∀ f ∈ fs, EvHolds (N := N) σ v i f) →
@@ -436,7 +436,7 @@ theorem eventPatterns_sem (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {σ : D
         (fun f hf => hev f (.tail _ hf)) hAt hB
       exact ⟨hle, v', h1, h2, h3⟩
 
-theorem mergeFilters_sat {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} :
+theorem mergeFilters_sat {σ : Lang.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} :
     ∀ (rest : List EF.FE) (f : EF.FE), (feF M f).sat σ v i → (∀ e ∈ rest, (feF M e).sat σ v i) →
       (feF M (rest.foldl EF.FE.and f)).sat σ v i
   | [], f, hf, _ => hf
@@ -444,7 +444,7 @@ theorem mergeFilters_sat {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)
       (fun e' h => he e' (.tail _ h))
 
 /-- The guards of a trigger that hold give patterns that hold. -/
-theorem guards_hold (hC : Compat M N) {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
+theorem guards_hold (hC : Compat M N) {σ : Lang.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
     {gs : List (List Efc.Enf.TF)} {ps : List (List EF.GP)} (h : EF.decompose gs = .ok ps)
     (hg : gs = [] ∨ ∃ g ∈ gs, ∀ f ∈ g, ∃ φ, formula (S := S) N f = some φ ∧ φ.sat σ v i) :
     (gs = [] ↔ ps = []) ∧ (ps = [] ∨ ∃ p ∈ ps, ∀ q ∈ p, GPHolds M σ v i q) := by
@@ -469,7 +469,7 @@ def snowPatterns (base : List (List EF.GP)) (evps : List EF.GP) : List (List EF.
 /-- **The core of a let trigger**, for any choice of the event conjuncts `events ⊆ cs` and the
     others `rest ⊆ cs`: if all of `cs` hold, so does the clause, under a valuation that gives the
     fresh variables their values. -/
-theorem snow_core (hC : Compat M N) {σ : Draft.Str S.voc} (hσ : CmpOk M N σ) {B : ℕ}
+theorem snow_core (hC : Compat M N) {σ : Lang.Str S.voc} (hσ : CmpOk M N σ) {B : ℕ}
     (hF : FreshOk M B) {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {t : Efc.Enf.Trigger} {base : List (List EF.GP)}
     (hb : EF.decompose t.guards = .ok base)
     (hg : t.guards = [] ∨ ∃ g ∈ t.guards, ∀ f ∈ g, ∃ φ, formula (S := S) N f = some φ ∧ φ.sat σ v i)
@@ -532,7 +532,7 @@ theorem snow_core (hC : Compat M N) {σ : Draft.Str S.voc} (hσ : CmpOk M N σ) 
 
 /-- **A let trigger implies its clause**, under a valuation that is the trigger's but for the
     fresh variables of the clause. -/
-theorem snowTriggerToClause_weaker (hC : Compat M N) {σ : Draft.Str S.voc} (hσ : CmpOk M N σ)
+theorem snowTriggerToClause_weaker (hC : Compat M N) {σ : Lang.Str S.voc} (hσ : CmpOk M N σ)
     {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
     {n n' : ℕ} {c : EF.EClause} (h : (EF.snowTriggerToClause sg letMap t).run n = .ok (c, n'))
     (hB : n' ≤ B) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (hs : THolds N σ v i t) :

@@ -8,9 +8,9 @@ import Proof.FormMean
 import Proof.ReadProgram
 
 namespace EnfflashVerified.Mean
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open EnfflashCore EnfflashCore.Ext
 
 
@@ -89,7 +89,7 @@ include hok hA hp hk
 /-- **Each definition of the program read back means its formula, on the output trace.** -/
 theorem readback_means (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
     (hm : Efc.Check.meaningOk l = true) (τ : ℕ → ℕ) (hτ : Monotone τ)
-    (Ds Cs Ss : ℕ → Set (Draft.REv S.voc)) :
+    (Ds Cs Ss : ℕ → Set (Lang.REv S.voc)) :
     ∀ x ∈ (defsOf (readback S l prog kinds ws tpv).prog), ∀ i,
       Mean.DefMeans (Mean.outStr (readback S l prog kinds ws tpv) τ Ds Cs Ss) i
         (Mean.RI (readback S l prog kinds ws tpv) τ Ds Cs Ss i x.1) x.2 := by
@@ -117,7 +117,7 @@ theorem readback_means (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stabl
     have hcj := P.conjDefs d₀ hd₀
     cases hl with
     | @table p₀ cols a r p' cols' a' r' h1 h2 h3 h4 =>
-      simp only [defBack, Draft.Item.defName?, Option.some.injEq] at hq
+      simp only [defBack, Lang.Item.defName?, Option.some.injEq] at hq
       subst hq
       have ha := binds_back S h3 (conjOk_lift h3 (hcj a (by cases r <;> simp [Efc.Check.defClauses])))
         h2 (by cases r <;> simp_all [Efc.Check.defBinds])
@@ -134,21 +134,21 @@ theorem readback_means (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stabl
           h2 (by simp_all [Efc.Check.defBinds])
         rwa [← names_colsBack S cols'.val] at this
     | @lagged p₀ cols a b c p' cols' a' b' c' h1 h2 h3 h4 h5 =>
-      simp only [defBack, Draft.Item.defName?, Option.some.injEq] at hq
+      simp only [defBack, Lang.Item.defName?, Option.some.injEq] at hq
       subst hq
       have hc := binds_back S h5 (conjOk_lift h5 (hcj c (by simp [Efc.Check.defClauses]))) h2
         (by simpa [Efc.Check.defBinds] using hdb)
       rw [← names_colsBack S cols'.val] at hc
       exact Mean.lagged_meaning hO hτ hit hc i
     | @let_ p₀ cols c p' cols' c' h1 h2 h3 =>
-      simp only [defBack, Draft.Item.defName?, Option.some.injEq] at hq
+      simp only [defBack, Lang.Item.defName?, Option.some.injEq] at hq
       subst hq
       have hc := binds_back S h3 (conjOk_lift h3 (hcj c (by simp [Efc.Check.defClauses]))) h2
         (by simpa [Efc.Check.defBinds] using hdb)
       rw [← names_colsBack S cols'.val] at hc
       exact Mean.let_meaning hO hit hc i
     | @agg p₀ f args groups vars c p' f' args' groups' vars' c' h1 h2 h3 h4 h5 h6 =>
-      simp only [defBack, Draft.Item.defName?, Option.some.injEq] at hq
+      simp only [defBack, Lang.Item.defName?, Option.some.injEq] at hq
       subst hq
       have hdo := P.defOk _ hd₀
       simp only [Efc.Check.defOk, Bool.and_eq_true] at hdo
@@ -167,7 +167,7 @@ theorem readback_means (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stabl
       refine Mean.agg_meaning_vars hO hit _ hb (names_colsBack S _) f1 f2 ?_ hyn hdis (hlen.trans f3.symm) i
       rw [f3]; exact hwd
   · obtain ⟨args, c₀, a', h1, hc, ha, hta⟩ := test_core hk ht
-    simp only [testBack, Draft.Item.defName?, Option.some.injEq] at hq
+    simp only [testBack, Lang.Item.defName?, Option.some.injEq] at hq
     subst hq
     have hrb := M.rels _ (List.mem_of_getElem? h1)
     simp only [Efc.Check.relBinds] at hrb

@@ -1,6 +1,6 @@
 /-
   The evaluation of terms, and the matching of guards (`enfflash/core/src/eval.rs`),
-  with respect to the semantics of EF (`Draft.Term.eval?`).
+  with respect to the semantics of EF (`Lang.Term.eval?`).
 -/
 import EnfflashCore.Partial
 import trusted.Ef.Algorithm2
@@ -38,7 +38,7 @@ structure Sem (V : Type) where
   odom : U32 → Prop := fun _ => True
 
 /-- Names are numbers, the domain is that of the values, and a constant is its value. -/
-@[reducible] def Sem.voc (S : Sem V) : Draft.Vocabulary where
+@[reducible] def Sem.voc (S : Sem V) : Lang.Vocabulary where
   𝔻 := V
   ℰ := U32
   ι := S.ι
@@ -58,46 +58,46 @@ structure Sem (V : Type) where
 /-! ### The value of a term, by its parts -/
 
 section
-variable {Voc : Draft.Vocabulary} (v : Draft.Val Voc)
+variable {Voc : Lang.Vocabulary} (v : Lang.Val Voc)
 
-theorem eval?_var (x : Voc.𝕍) : Draft.Term.eval? v (.var x : Draft.Term Voc.toNames) = v x := by
-  unfold Draft.Term.eval?
-  simp only [Draft.Term.vars, Set.singleton_subset_iff, Draft.Val.dom, Set.mem_setOf_eq, Draft.Term.eval]
+theorem eval?_var (x : Voc.𝕍) : Lang.Term.eval? v (.var x : Lang.Term Voc.toNames) = v x := by
+  unfold Lang.Term.eval?
+  simp only [Lang.Term.vars, Set.singleton_subset_iff, Lang.Val.dom, Set.mem_setOf_eq, Lang.Term.eval]
   cases v x <;> simp
 
-theorem eval?_const (c : Voc.𝕂) : Draft.Term.eval? v (.const c : Draft.Term Voc.toNames) = some (Voc.val c) := by
-  unfold Draft.Term.eval?
-  simp only [Draft.Term.vars, Set.empty_subset, if_true, Draft.Term.eval]
+theorem eval?_const (c : Voc.𝕂) : Lang.Term.eval? v (.const c : Lang.Term Voc.toNames) = some (Voc.val c) := by
+  unfold Lang.Term.eval?
+  simp only [Lang.Term.vars, Set.empty_subset, if_true, Lang.Term.eval]
 
-theorem evalList?_nil : Draft.evalList? v [] = some [] := rfl
+theorem evalList?_nil : Lang.evalList? v [] = some [] := rfl
 
-theorem evalList?_cons (t : Draft.Term Voc.toNames) (ts : List (Draft.Term Voc.toNames)) :
-    Draft.evalList? v (t :: ts) =
-      (Draft.Term.eval? v t).bind fun a => (Draft.evalList? v ts).map fun ds => a :: ds := by
-  unfold Draft.evalList?
+theorem evalList?_cons (t : Lang.Term Voc.toNames) (ts : List (Lang.Term Voc.toNames)) :
+    Lang.evalList? v (t :: ts) =
+      (Lang.Term.eval? v t).bind fun a => (Lang.evalList? v ts).map fun ds => a :: ds := by
+  unfold Lang.evalList?
   rw [List.mapM_cons]
-  cases Draft.Term.eval? v t <;> [rfl; (cases ts.mapM (Draft.Term.eval? v) <;> rfl)]
+  cases Lang.Term.eval? v t <;> [rfl; (cases ts.mapM (Lang.Term.eval? v) <;> rfl)]
 
 /-- A list of terms has a value iff `v` has all their variables. -/
-theorem evalList?_eq (ts : List (Draft.Term Voc.toNames)) :
-    Draft.evalList? v ts = if (∀ t ∈ ts, t.vars Voc ⊆ v.dom)
-      then some (ts.map (Draft.Term.eval Voc fun x => (v x).getD (Classical.arbitrary _))) else none := by
+theorem evalList?_eq (ts : List (Lang.Term Voc.toNames)) :
+    Lang.evalList? v ts = if (∀ t ∈ ts, t.vars Voc ⊆ v.dom)
+      then some (ts.map (Lang.Term.eval Voc fun x => (v x).getD (Classical.arbitrary _))) else none := by
   induction ts with
   | nil => simp [evalList?_nil]
   | cons t ts ih =>
     rw [evalList?_cons, ih]
-    unfold Draft.Term.eval?
+    unfold Lang.Term.eval?
     by_cases h : t.vars Voc ⊆ v.dom <;> by_cases h' : ∀ t ∈ ts, t.vars Voc ⊆ v.dom <;> simp [h, h']
 
-theorem eval?_app (f : Voc.𝔽) (ts : List (Draft.Term Voc.toNames)) :
-    Draft.Term.eval? v (.app f ts) = (Draft.evalList? v ts).map (Voc.fhat f) := by
+theorem eval?_app (f : Voc.𝔽) (ts : List (Lang.Term Voc.toNames)) :
+    Lang.Term.eval? v (.app f ts) = (Lang.evalList? v ts).map (Voc.fhat f) := by
   rw [evalList?_eq]
-  unfold Draft.Term.eval?
-  have h : (Draft.Term.app f ts : Draft.Term Voc.toNames).vars Voc ⊆ v.dom ↔ ∀ t ∈ ts, t.vars Voc ⊆ v.dom := by
-    rw [Draft.Term.vars]
+  unfold Lang.Term.eval?
+  have h : (Lang.Term.app f ts : Lang.Term Voc.toNames).vars Voc ⊆ v.dom ↔ ∀ t ∈ ts, t.vars Voc ⊆ v.dom := by
+    rw [Lang.Term.vars]
     exact ⟨fun h t ht x hx => h ⟨t, ht, hx⟩, fun h x ⟨t, ht, hx⟩ => h t ht hx⟩
   by_cases h' : ∀ t ∈ ts, t.vars Voc ⊆ v.dom
-  · rw [if_pos (h.2 h'), if_pos h', Draft.Term.eval]; rfl
+  · rw [if_pos (h.2 h'), if_pos h', Lang.Term.eval]; rfl
   · rw [if_neg (fun k => h' (h.1 k)), if_neg h']; rfl
 end
 
@@ -250,11 +250,11 @@ structure Lawful (I : coll.Functions F V) (funs : F) (S : Sem V) : Prop where
   width : ∀ f M, S.odom f → ∀ w ∈ S.ωhat f (S.ι' f).2 M, w.length = (S.ι' f).2
 
 mutual
-def Term.abs (S : Sem V) : eval.Term V → Draft.Term S.voc.toNames
+def Term.abs (S : Sem V) : eval.Term V → Lang.Term S.voc.toNames
   | .Var x => .var x
   | .Const c => .const c
   | .App f ts => .app f (Terms.abs S ts)
-def Terms.abs (S : Sem V) : eval.Terms V → List (Draft.Term S.voc.toNames)
+def Terms.abs (S : Sem V) : eval.Terms V → List (Lang.Term S.voc.toNames)
   | .Nil => []
   | .Cons t ts => Term.abs S t :: Terms.abs S ts
 end
@@ -270,8 +270,8 @@ def TermsOk (S : Sem V) : eval.Terms V → Prop
   | .Cons t ts => TermOk S t ∧ TermsOk S ts
 end
 
-theorem evalList?_length {Voc : Draft.Vocabulary} {v : Draft.Val Voc} {ts : List (Draft.Term Voc.toNames)} {l : List Voc.𝔻}
-    (h : Draft.evalList? v ts = some l) : l.length = ts.length := by
+theorem evalList?_length {Voc : Lang.Vocabulary} {v : Lang.Val Voc} {ts : List (Lang.Term Voc.toNames)} {l : List Voc.𝔻}
+    (h : Lang.evalList? v ts = some l) : l.length = ts.length := by
   rw [evalList?_eq] at h
   split at h
   · cases h; simp
@@ -284,7 +284,7 @@ include hf
 
 mutual
 theorem term_spec (t : eval.Term V) (hd : TermOk S t) :
-    Ret (eval.term K I funs e t) fun o => o = Draft.Term.eval? (V := S.voc) (envVal e) (Term.abs S t) := by
+    Ret (eval.term K I funs e t) fun o => o = Lang.Term.eval? (V := S.voc) (envVal e) (Term.abs S t) := by
   cases t with
   | Var x =>
     rw [eval.term]
@@ -313,16 +313,16 @@ theorem term_spec (t : eval.Term V) (hd : TermOk S t) :
       rw [this, if_pos ((evalList?_length (Voc := S.voc) hl).trans (by rw [TermOk] at hd; exact hd.2.1))]; rfl
     · have hbf : b = false := by simpa using hbf
       subst hbf
-      have hb : Draft.evalList? (V := S.voc) (envVal e) (Terms.abs S ts) = none := hb
+      have hb : Lang.evalList? (V := S.voc) (envVal e) (Terms.abs S ts) = none := hb
       rw [hb]
       exact ret_ok.2 rfl
 termination_by structural t
 
 theorem terms_spec (ts : eval.Terms V) (hd : TermsOk S ts) (out : alloc.vec.Vec V) :
     Ret (eval.terms K I funs e ts out) fun x => match x.1 with
-      | true => ∃ l, Draft.evalList? (V := S.voc) (envVal e) (Terms.abs S ts) = some l ∧
+      | true => ∃ l, Lang.evalList? (V := S.voc) (envVal e) (Terms.abs S ts) = some l ∧
           x.2.val = out.val ++ l
-      | false => Draft.evalList? (V := S.voc) (envVal e) (Terms.abs S ts) = none := by
+      | false => Lang.evalList? (V := S.voc) (envVal e) (Terms.abs S ts) = none := by
   cases ts with
   | Nil =>
     rw [eval.terms]
@@ -333,7 +333,7 @@ theorem terms_spec (ts : eval.Terms V) (hd : TermsOk S ts) (out : alloc.vec.Vec 
     rintro o rfl
     simp only [Terms.abs]
     rw [evalList?_cons (Voc := S.voc)]
-    cases ht : Draft.Term.eval? (V := S.voc) (envVal e) (Term.abs S t) with
+    cases ht : Lang.Term.eval? (V := S.voc) (envVal e) (Term.abs S t) with
     | none => exact ret_ok.2 rfl
     | some v =>
       refine (ret_push out v).bind fun out' ho => ?_
@@ -346,7 +346,7 @@ theorem terms_spec (ts : eval.Terms V) (hd : TermsOk S ts) (out : alloc.vec.Vec 
         dsimp only at ha ⊢
         rw [ha, ho]; simp
       | false =>
-        have hb : Draft.evalList? (V := S.voc) (envVal e) (Terms.abs S ts) = none := hb
+        have hb : Lang.evalList? (V := S.voc) (envVal e) (Terms.abs S ts) = none := hb
         dsimp only
         rw [hb]; rfl
 termination_by structural ts

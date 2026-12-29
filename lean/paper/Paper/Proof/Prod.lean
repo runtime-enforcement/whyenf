@@ -5,9 +5,9 @@ import Paper.Proof.Sat
 import Paper.Proof.Bind
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
-open Draft (Clause Item REv Tables Interpretation window rows Eval)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
+open Lang (Clause Item REv Tables Interpretation window rows Eval)
 
 open Classical
 
@@ -411,7 +411,7 @@ theorem eq_consts {c : EClause Voc} (hc : c ∈ U.R) {κ : GConj Voc} (hκ : κ 
 /-- **The effects of a firing are bounded.** -/
 theorem rule_bound {y : Trip Voc} (hy : U.Good y.2.1) (hv : I.VB y) {c : EClause Voc} (hc : c ∈ U.R)
     {v : Val Voc} (hvt : v ∈ TrigSem (I.St y) I.H.length c.π c.ψ) {a : List Voc.𝔻}
-    (ha : Draft.evalList? v c.ε.args = some a) : ∀ k (hk : k < a.length), a[k] ∈ I.WB (c.ε.name, k) := by
+    (ha : Lang.evalList? v c.ε.args = some a) : ∀ k (hk : k < a.length), a[k] ∈ I.WB (c.ε.name, k) := by
   intro k hk
   have hlen : c.ε.args.length = a.length := by simpa using congrArg List.length (evalList?_some ha).2
   obtain ⟨t, htk⟩ : ∃ t, c.ε.args[k]? = some t := ⟨_, List.getElem?_eq_getElem (hlen ▸ hk)⟩

@@ -9,7 +9,7 @@ import Proof.Meaning
 import Proof.RunMean
 
 namespace EnfflashVerified.Mean
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
   EGuard EGuards GArg Label Formula Str Interval)
 open EnfflashCore EnfflashCore.Ext Ord
 

@@ -11,9 +11,9 @@ import Paper.Proof.Bound
 import Paper.Proof.Levels
 
 namespace EnfflashVerified.Fin
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace runA)
+open EnfflashVerified.EfRun (Trace runA)
 open Paper (StabOrder Stable ValsIn ValsIn_mono ValsIn_finite Wb Wb_base Wb_mono Wb_down Wb_Φ sub_Dn stable_eval Setup.AggOf)
 open EnfflashCore EnfflashCore.Ext
 
@@ -26,11 +26,11 @@ def RBound (N : Set Voc.ℰ) (W : ℕ → Set Voc.𝔻) (lvl : Voc.ℰ × ℕ �
 
 /-- `x` is the argument at `(q, i)` of an atom of `κ`. -/
 def At (κ : EGuard Voc.toNames) (x : Voc.𝕍) (q : Voc.ℰ) (i : ℕ) : Prop :=
-  ∃ args, Atom.pred q args ∈ κ.toList ∧ args[i]? = some (Draft.GArg.var x)
+  ∃ args, Atom.pred q args ∈ κ.toList ∧ args[i]? = some (Lang.GArg.var x)
 
 /-- The constants of a guard. -/
 def guardConsts (κ : EGuard Voc.toNames) : Set Voc.𝔻 :=
-  {a | ∃ γ ∈ κ.toList, (∃ q args c, γ = .pred q args ∧ Draft.GArg.val c ∈ args ∧ a = Voc.val c) ∨
+  {a | ∃ γ ∈ κ.toList, (∃ q args c, γ = .pred q args ∧ Lang.GArg.val c ∈ args ∧ a = Voc.val c) ∨
     ∃ x c, γ = .eq x c ∧ a = Voc.val c}
 
 /-- The variables of a guard. -/
@@ -41,12 +41,12 @@ def GuardIn (N : Set Voc.ℰ) (κ : EGuard Voc.toNames) : Prop :=
   ∀ γ ∈ κ.toList, ∀ q args, γ = Atom.pred q args → q ∈ N
 
 /-- The values of the arguments of an atom. -/
-theorem args_get {v : Val Voc} {args : List (Draft.GArg Voc.toNames)} {r : List Voc.𝔻}
-    (h : evalList? v (args.map Draft.GArg.term) = some r) {i : ℕ} {x : Voc.𝕍} (hi : args[i]? = some (.var x)) {a : Voc.𝔻}
+theorem args_get {v : Val Voc} {args : List (Lang.GArg Voc.toNames)} {r : List Voc.𝔻}
+    (h : evalList? v (args.map Lang.GArg.term) = some r) {i : ℕ} {x : Voc.𝕍} (hi : args[i]? = some (.var x)) {a : Voc.𝔻}
     (hx : v x = some a) : r[i]? = some a := by
   have h := (Paper.mapM_eq_some _ _ _).1 h
   have h1 := congrArg (fun l : List (Option Voc.𝔻) => l[i]?) h
-  simp only [List.map_map, List.getElem?_map, hi, Option.map_some, Function.comp_apply, Draft.GArg.term, eval?_var, hx] at h1
+  simp only [List.map_map, List.getElem?_map, hi, Option.map_some, Function.comp_apply, Lang.GArg.term, eval?_var, hx] at h1
   cases hr : r[i]? with
   | none => rw [hr] at h1; cases h1
   | some b => rw [hr] at h1; simp only [Option.map_some, Option.some.injEq] at h1; rw [h1]
@@ -63,9 +63,9 @@ theorem guard_prop {N : Set Voc.ℰ} {W : ℕ → Set Voc.𝔻} {lvl : Voc.ℰ �
     obtain ⟨r, hr, he⟩ := h
     obtain ⟨g, hg, hxg⟩ := hxγ
     cases g with
-    | val _ => simp [Draft.GArg.term, Term.vars] at hxg
+    | val _ => simp [Lang.GArg.term, Term.vars] at hxg
     | var y =>
-      simp only [Draft.GArg.term, Term.vars, Set.mem_singleton_iff] at hxg
+      simp only [Lang.GArg.term, Term.vars, Set.mem_singleton_iff] at hxg
       subst hxg
       obtain ⟨i, hi⟩ := List.getElem?_of_mem hg
       exact .inl ⟨q, i, ⟨args, hγ, hi⟩, hR q (hN _ hγ q args rfl) r hr i a (args_get he hi hx)⟩
@@ -77,7 +77,7 @@ theorem guard_prop {N : Set Voc.ℰ} {W : ℕ → Set Voc.𝔻} {lvl : Voc.ℰ �
     exact .inr ⟨_, hγ, .inr ⟨x, c, rfl, Option.some.inj h⟩⟩
 
 /-- The domain of the valuations of a clause whose filter has no other variables than its guards. -/
-theorem sem_dom {R : Interpretation Voc} {π : Draft.EGuards Voc.toNames} {φ : Option (Filter Voc.toNames)} {v : Val Voc}
+theorem sem_dom {R : Interpretation Voc} {π : Lang.EGuards Voc.toNames} {φ : Option (Filter Voc.toNames)} {v : Val Voc}
     (hv : v ∈ (Clause.guarded π φ).sem R ∅) (hb : ∀ κ ∈ π.toList, ∀ f ∈ φ, f.fv ⊆ guardVars κ) :
     ∃ κ ∈ π.toList, v.dom = guardVars κ ∧ ∀ γ ∈ κ.toList, γ.holds R v := by
   obtain ⟨κ, hκ, hd, hg, _⟩ := hv
@@ -92,9 +92,9 @@ end EnfflashVerified.Fin
 /-! ## New values: the paper's `Φ` for a program of the engine -/
 
 namespace EnfflashVerified.Fin
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace runA)
+open EnfflashVerified.EfRun (Trace runA)
 open Paper (StabOrder Stable ValsIn ValsIn_mono ValsIn_finite Wb Wb_base Wb_mono Wb_down Wb_Φ sub_Dn stable_eval Setup.AggOf)
 open EnfflashCore EnfflashCore.Ext
 
@@ -137,9 +137,9 @@ theorem Φ_finite (tms : List (Term Voc.toNames)) (ags : List (Voc.Ω × ℕ × 
 end EnfflashVerified.Fin
 
 namespace EnfflashVerified.Fin
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace runA)
+open EnfflashVerified.EfRun (Trace runA)
 open Paper (StabOrder Stable ValsIn ValsIn_mono ValsIn_finite Wb Wb_base Wb_mono Wb_down Wb_Φ sub_Dn stable_eval Setup.AggOf)
 open EnfflashCore EnfflashCore.Ext
 
@@ -228,9 +228,9 @@ end
 end EnfflashVerified.Fin
 
 namespace EnfflashVerified.Fin
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace runA)
+open EnfflashVerified.EfRun (Trace runA)
 open Paper (StabOrder Stable ValsIn ValsIn_mono ValsIn_finite Wb Wb_base Wb_mono Wb_down Wb_Φ sub_Dn stable_eval Setup.AggOf)
 open EnfflashCore EnfflashCore.Ext
 
@@ -274,9 +274,9 @@ end
 end EnfflashVerified.Fin
 
 namespace EnfflashVerified.Fin
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace runA)
+open EnfflashVerified.EfRun (Trace runA)
 open Paper (StabOrder Stable ValsIn ValsIn_mono ValsIn_finite Wb Wb_base Wb_mono Wb_down Wb_Φ sub_Dn stable_eval Setup.AggOf)
 open EnfflashCore EnfflashCore.Ext
 
@@ -344,9 +344,9 @@ end
 end EnfflashVerified.Fin
 
 namespace EnfflashVerified.Fin
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace runA)
+open EnfflashVerified.EfRun (Trace runA)
 open Paper (StabOrder Stable ValsIn ValsIn_mono ValsIn_finite Wb Wb_base Wb_mono Wb_down Wb_Φ sub_Dn stable_eval Setup.AggOf)
 open EnfflashCore EnfflashCore.Ext
 
@@ -377,7 +377,7 @@ variable (O : StabOrder Voc) (tms : List (Term Voc.toNames)) (ags : List (Voc.Ω
   (doms : List (Set Voc.𝕍)) (B₀ : Set Voc.𝔻)
 
 theorem agg_vals {N : Set Voc.ℰ} {lvl : Voc.ℰ × ℕ → ℕ} {R : Interpretation Voc}
-    (hR : RBound N (W O tms ags doms B₀) lvl R) (ℓ : Option Draft.Label) (p : Voc.ℰ) (cols : List (Col Voc.toNames))
+    (hR : RBound N (W O tms ags doms B₀) lvl R) (ℓ : Option Lang.Label) (p : Voc.ℰ) (cols : List (Col Voc.toNames))
     (g : Voc.Ω) (ss : List (Term Voc.toNames)) (gs ys : List Voc.𝕍) (c : Clause Voc.toNames) (T : Tables Voc) (τ : ℕ)
     (hc : AggFlows N lvl c p gs cols.length) (hcols : cols.map Col.var = gs ++ ys) (hcc : ConstsIn B₀ c) (hag : (g, ys.length, ss) ∈ ags)
     (hdoms : ∀ π φs, c = .guarded π φs → ∀ κ ∈ π.toList, guardVars κ ∈ doms) :
@@ -438,9 +438,9 @@ end
 end EnfflashVerified.Fin
 
 namespace EnfflashVerified.Fin
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace runA)
+open EnfflashVerified.EfRun (Trace runA)
 open Paper (StabOrder Stable ValsIn ValsIn_mono ValsIn_finite Wb Wb_base Wb_mono Wb_down Wb_Φ sub_Dn stable_eval Setup.AggOf)
 open EnfflashCore EnfflashCore.Ext
 

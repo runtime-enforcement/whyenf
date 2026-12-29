@@ -34,7 +34,7 @@ theorem effOk_arity (hι : Typed S l) :
     Keep.EffOk (readback S l prog kinds ws tpv) (fun e => e.2.length = S.ι e.1) := by
   intro ℓ α p ts delay next c f hit v a ha
   obtain ⟨r₀, hr₀, r', hl, i, he⟩ := writes_back S hp hit (by simp [Keep.writes])
-  simp only [ruleBack, Draft.Item.rule.injEq] at he
+  simp only [ruleBack, Lang.Item.rule.injEq] at he
   obtain ⟨_, _, rfl, rfl, _⟩ := he
   simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
     Option.some.injEq] at hl

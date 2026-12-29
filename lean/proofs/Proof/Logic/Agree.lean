@@ -1,12 +1,12 @@
 /-
-  Formulas hold alike on structures that agree on the names they read or bind (`Draft.Formula.names`,
-  `Draft.Formula.sat_agree`), with the names in any larger set.
+  Formulas hold alike on structures that agree on the names they read or bind (`Lang.Formula.names`,
+  `Lang.Formula.sat_agree`), with the names in any larger set.
 -/
 import Spec.MFOTL
 import Paper.Proof.LetNormal
 
 namespace EnfflashVerified
-open Draft (Vocabulary Str)
+open Lang (Vocabulary Str)
 
 variable {Voc : Vocabulary}
 

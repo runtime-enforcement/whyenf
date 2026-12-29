@@ -2,7 +2,7 @@
   What a sliding window contains, independently of how it is computed.
 
   The observations made are a multiset `T` of pairs `(time, row)`.  Its support is
-  the table `T(p)` of the semantics of EF (`Draft.Tables`).
+  the table `T(p)` of the semantics of EF (`Lang.Tables`).
 -/
 import Mathlib
 import trusted.Ef.Algorithm2
@@ -123,12 +123,12 @@ theorem mem_forget {T : Obs R} {r : R} {x : ℕ × R} : x ∈ forget T r ↔ x �
 
 /-! ### The semantics of EF -/
 
-/-- The active rows are those of `\overline{T(p)}^{[a,b]}` (OneEF, `Draft.window`). -/
-theorem active_eq_window {Voc : Draft.Vocabulary} (T : Obs (List Voc.𝔻)) (a : ℕ) (b : Option ℕ)
+/-- The active rows are those of `\overline{T(p)}^{[a,b]}` (OneEF, `Lang.window`). -/
+theorem active_eq_window {Voc : Lang.Vocabulary} (T : Obs (List Voc.𝔻)) (a : ℕ) (b : Option ℕ)
     (now : ℕ) :
-    {r | num T (InWin a b now) r ≠ 0} = Draft.window {x | x ∈ T} now (some (a, b)) := by
+    {r | num T (InWin a b now) r ≠ 0} = Lang.window {x | x ∈ T} now (some (a, b)) := by
   ext r
-  simp only [Set.mem_setOf_eq, num_pos, InWin, Draft.window, Option.mem_some_iff, forall_eq']
+  simp only [Set.mem_setOf_eq, num_pos, InWin, Lang.window, Option.mem_some_iff, forall_eq']
   constructor
   · rintro ⟨t, ht, h, hb⟩
     exact ⟨t, by omega, ht, by omega, fun b' h' => by have := hb b' h'; omega⟩

@@ -7,7 +7,7 @@ import Spec.Alg
 namespace EnfflashVerified.Gen.Ef.EfProof
 open Named Efc Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core
 
-open EnfflashVerified.EfNew (Trace)
+open EnfflashVerified.EfRun (Trace)
 
 variable {V : Type} [Vals V]
 

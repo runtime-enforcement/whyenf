@@ -7,7 +7,7 @@
 import Proof.Front.Inline
 
 namespace EnfflashVerified.Front
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 open Logic Efc
 
 set_option linter.unusedSectionVars false
@@ -91,17 +91,17 @@ theorem pw_neg {A B : UFormula Voc} (h : PW σ v v' A B) : PW σ v v' (.neg A) (
 theorem pw_and {A B C D : UFormula Voc} (h : PW σ v v' A B) (h' : PW σ v v' C D) :
     PW σ v v' (.and A C) (.and B D) := fun i => by simp only [Formula.sat, h i, h' i]
 
-theorem pw_next (I : Draft.Interval) {A B : UFormula Voc} (h : PW σ v v' A B) : PW σ v v' (.next I A) (.next I B) :=
+theorem pw_next (I : Lang.Interval) {A B : UFormula Voc} (h : PW σ v v' A B) : PW σ v v' (.next I A) (.next I B) :=
   fun i => by simp only [Formula.sat, h (i + 1)]
 
-theorem pw_prev (I : Draft.Interval) {A B : UFormula Voc} (h : PW σ v v' A B) : PW σ v v' (.prev I A) (.prev I B) :=
+theorem pw_prev (I : Lang.Interval) {A B : UFormula Voc} (h : PW σ v v' A B) : PW σ v v' (.prev I A) (.prev I B) :=
   fun i => by simp only [Formula.sat, h (i - 1)]
 
-theorem pw_since (I : Draft.Interval) {A B C D : UFormula Voc} (h : PW σ v v' A B) (h' : PW σ v v' C D) :
+theorem pw_since (I : Lang.Interval) {A B C D : UFormula Voc} (h : PW σ v v' A B) (h' : PW σ v v' C D) :
     PW σ v v' (.since I A C) (.since I B D) := fun i => by
   simp only [PW] at h h'; simp only [Formula.sat, h, h']
 
-theorem pw_until (I : Draft.Interval) {A B C D : UFormula Voc} (h : PW σ v v' A B) (h' : PW σ v v' C D) :
+theorem pw_until (I : Lang.Interval) {A B C D : UFormula Voc} (h : PW σ v v' A B) (h' : PW σ v v' C D) :
     PW σ v v' (.«until» I A C) (.«until» I B D) := fun i => by
   simp only [PW] at h h'; simp only [Formula.sat, h, h']
 
@@ -124,23 +124,23 @@ end PW
 
 /-- At each variable of `Y`, `v` gives what `m` puts for it the value `v'` gives the variable. -/
 def Ag (N : Names ν V) (m : VMap ν (Efc.Term ν)) (Y : Set ν) (v v' : S.voc.𝕍 → S.voc.𝔻) : Prop :=
-  ∀ y ∈ Y, Draft.Term.eval S.voc v (term (S := S) N ((Efc.Term.var y).subst m)) = v' (N.var y)
+  ∀ y ∈ Y, Lang.Term.eval S.voc v (term (S := S) N ((Efc.Term.var y).subst m)) = v' (N.var y)
 
 section
 variable {m : VMap ν (Efc.Term ν)} {Y : Set ν} {v v' : S.voc.𝕍 → S.voc.𝔻}
 
 mutual
 theorem term_sub (hag : Ag N m Y v v') : ∀ (u : Efc.Term ν), (∀ y ∈ Term.fvList [u], y ∈ Y) →
-    Draft.Term.eval S.voc v (term (S := S) N (u.subst m)) = Draft.Term.eval S.voc v' (term (S := S) N u)
+    Lang.Term.eval S.voc v (term (S := S) N (u.subst m)) = Lang.Term.eval S.voc v' (term (S := S) N u)
   | .var y, h => by
-    rw [hag y (h y (by simp [Term.fvList]))]; simp only [term, Draft.Term.eval]
-  | .const c, _ => by simp [Efc.Term.subst, term, Draft.Term.eval]
+    rw [hag y (h y (by simp [Term.fvList]))]; simp only [term, Lang.Term.eval]
+  | .const c, _ => by simp [Efc.Term.subst, term, Lang.Term.eval]
   | .app f us, h => by
-    simp only [Efc.Term.subst, term, Draft.Term.eval]
+    simp only [Efc.Term.subst, term, Lang.Term.eval]
     rw [terms_sub hag us (fun y hy => h y (by simpa [Term.fvList] using hy))]
 
 theorem terms_sub (hag : Ag N m Y v v') : ∀ (us : List (Efc.Term ν)), (∀ y ∈ Term.fvList us, y ∈ Y) →
-    (terms (S := S) N (us.map (·.subst m))).map (Draft.Term.eval S.voc v) = (terms (S := S) N us).map (Draft.Term.eval S.voc v')
+    (terms (S := S) N (us.map (·.subst m))).map (Lang.Term.eval S.voc v) = (terms (S := S) N us).map (Lang.Term.eval S.voc v')
   | [], _ => rfl
   | u :: us, h => by
     rw [List.map_cons, terms_cons, terms_cons]
@@ -158,20 +158,20 @@ include hinj hx
 mutual
 /-- A term without the variable `x`: its value does not depend on `x`. -/
 theorem eval_upd : ∀ (t : Efc.Term ν), (∀ z ∈ Term.fvList [t], z ∈ X) → x ∉ Term.fvList [t] →
-    Draft.Term.eval S.voc (Function.update v (N.var x) d) (term (S := S) N t) = Draft.Term.eval S.voc v (term N t)
+    Lang.Term.eval S.voc (Function.update v (N.var x) d) (term (S := S) N t) = Lang.Term.eval S.voc v (term N t)
   | .var z, htX, hxt => by
     have hz : z ∈ X := htX z (by simp [Term.fvList])
     have hne : z ≠ x := fun e => hxt (by simp [Term.fvList, e])
     have : N.var z ≠ N.var x := fun e => hne (hinj z hz x hx e)
-    simp only [term, Draft.Term.eval, Function.update_of_ne this]
-  | .const c, _, _ => by simp only [term, Draft.Term.eval]
+    simp only [term, Lang.Term.eval, Function.update_of_ne this]
+  | .const c, _, _ => by simp only [term, Lang.Term.eval]
   | .app f us, htX, hxt => by
-    simp only [term, Draft.Term.eval]
+    simp only [term, Lang.Term.eval]
     rw [evalList_upd us (fun z hz => htX z (by simpa [Term.fvList] using hz))
       (fun h => hxt (by simpa [Term.fvList] using h))]
 
 theorem evalList_upd : ∀ (us : List (Efc.Term ν)), (∀ z ∈ Term.fvList us, z ∈ X) → x ∉ Term.fvList us →
-    (terms (S := S) N us).map (Draft.Term.eval S.voc (Function.update v (N.var x) d)) = (terms (S := S) N us).map (Draft.Term.eval S.voc v)
+    (terms (S := S) N us).map (Lang.Term.eval S.voc (Function.update v (N.var x) d)) = (terms (S := S) N us).map (Lang.Term.eval S.voc v)
   | [], _, _ => rfl
   | u :: us, h1, h2 => by
     rw [terms_cons]
@@ -220,7 +220,7 @@ theorem ag_upd {m : VMap ν (Efc.Term ν)} {Y : Set ν} {v v' : S.voc.𝕍 → S
   intro y hy
   by_cases hyx : y = x
   · subst hyx
-    simp only [Efc.Term.subst, find_remove, beq_self_eq_true, if_true, Option.getD_none, term, Draft.Term.eval,
+    simp only [Efc.Term.subst, find_remove, beq_self_eq_true, if_true, Option.getD_none, term, Lang.Term.eval,
       Function.update_self]
   · have hyY : y ∈ Y := (hY' y hy).resolve_left hyx
     have hne : N.var y ≠ N.var x := fun e => hyx (hinj y (hYX y hyY) x hx e)
@@ -230,7 +230,7 @@ theorem ag_upd {m : VMap ν (Efc.Term ν)} {Y : Set ν} {v v' : S.voc.𝕍 → S
       Bool.false_eq_true, if_false]
     cases hf : m.find y with
     | none =>
-      simp only [Option.getD_none, term, Draft.Term.eval]
+      simp only [Option.getD_none, term, Lang.Term.eval]
       exact Function.update_of_ne hne _ _
     | some t =>
       simp only [Option.getD_some]

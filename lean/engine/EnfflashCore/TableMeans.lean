@@ -54,7 +54,7 @@ def Means (cells : R → List V) (w : Option (Window R)) (τ : ℕ) (s : State R
   | none => (∀ x ∈ X, x.1 ≤ τ) ∧ ∀ l, (∃ r ∈ s.rows, cells r = l) ↔ ∃ t, (t, l) ∈ X
   | some w => w.now.val = τ ∧ X = obsRows cells s.obs ∧ ∀ r ∈ s.latest, (τ, r) ∈ s.obs
 
-/-- The bounds of a window, as in OneEF (`Draft.window`). -/
+/-- The bounds of a window, as in OneEF (`Lang.window`). -/
 def bounds : Option (Window R) → Option (ℕ × Option ℕ)
   | none => none
   | some w => some (w.a.val, w.b.map fun x : U64 => x.val)
@@ -75,10 +75,10 @@ theorem means_same {cells : R → List V} {w w' : Option (Window R)} (h : SameWi
   · exact ⟨by rw [h.2.2]; exact hm.1, hm.2⟩
 
 /-- The rows are those that the semantics has in the window. -/
-theorem means_rows {Voc : Draft.Vocabulary} {cells : R → List Voc.𝔻} {t : Table Voc.𝔻 R}
+theorem means_rows {Voc : Lang.Vocabulary} {cells : R → List Voc.𝔻} {t : Table Voc.𝔻 R}
     {s : State R} {seen : List (Set R)}
     (h : Ok cells t s seen) {τ : ℕ} {X : Set (ℕ × List Voc.𝔻)} (hm : Means cells t.window τ s X) :
-    cells '' ↑s.rows = Draft.window (V := Voc) X τ (bounds t.window) := by
+    cells '' ↑s.rows = Lang.window (V := Voc) X τ (bounds t.window) := by
   cases hw : t.window with
   | none =>
     rw [hw] at hm

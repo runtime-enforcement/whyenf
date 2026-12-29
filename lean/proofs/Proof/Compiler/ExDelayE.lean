@@ -8,9 +8,9 @@ import Proof.Compiler.Assembly
 import Proof.Compiler.HeldSem
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc LoadProof
 
 variable {V : Type} [Vals V]
@@ -27,11 +27,11 @@ theorem cols_eq {sf : Load.St} (hAg : Agree M sf) :
     exact Option.some.inj (hy.symm.trans (hAg.var q k hq))
 
 theorem evalList_of_map {w : (S.voc.𝕍 → S.voc.𝔻)} {ys : List S.voc.𝕍} {ds : List S.voc.𝔻} (h : ys.map w = ds) :
-    (ys.map (fun y => (Draft.Term.var y : Draft.Term S.voc.toNames))).map (Draft.Term.eval S.voc w) = ds := by
+    (ys.map (fun y => (Lang.Term.var y : Lang.Term S.voc.toNames))).map (Lang.Term.eval S.voc w) = ds := by
   subst h; rw [List.map_map]
-  exact List.map_congr_left fun y _ => by simp [Draft.Term.eval]
+  exact List.map_congr_left fun y _ => by simp [Lang.Term.eval]
 
-theorem tholds_ts {σ : Draft.Str S.voc} {w : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {t : Enf.Trigger}
+theorem tholds_ts {σ : Lang.Str S.voc} {w : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {t : Enf.Trigger}
     (h : THolds N σ w i t) : TS (S := S) N t σ w i := by
   obtain ⟨hg, hf⟩ := h
   refine ⟨?_, hf⟩
@@ -40,7 +40,7 @@ theorem tholds_ts {σ : Draft.Str S.voc} {w : (S.voc.𝕍 → S.voc.𝔻)} {i : 
   · exact .inr ⟨g, hg, hall⟩
 
 /-- **A row of the loaded held table comes from the held let's trigger.** -/
-theorem held_tab_row (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : CmpOk M N σA)
+theorem held_tab_row (hC : Compat M N) {σA σP σC : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {tr : Enf.Trigger} {d0 d' : EF.TableDef} {n0 n0' : ℕ}
     (hex : (EF.exactTriggerToClause tr).run n0 = .ok (d0.add, n0'))
     (hwf : EF.filterWeaker false tr.filter = true) {φ : UFormula S.voc} (hφ : formula N tr.filter = some φ)
@@ -57,7 +57,7 @@ theorem held_tab_row (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : Cm
     {v' : (S.voc.𝕍 → S.voc.𝔻)} {j' : ℕ} {dsf : List S.voc.𝔻} (hv' : xs.map v' = dsf)
     (hs : (Mean.letF (clauseBack S ea) xs).sat σC v' j') :
     ∃ w, TS (S := S) N tr σA w j' ∧ ∃ ds, dsf = ds ++ (if mk then [tpv j'] else []) ∧
-      (terms N ((args.map (·.1)).map Enf.dummyVar)).map (Draft.Term.eval S.voc w) = ds := by
+      (terms N ((args.map (·.1)).map Enf.dummyVar)).map (Lang.Term.eval S.voc w) = ds := by
   have hxs' := cols_eq hAg hcols hxs
   rw [table_cols_eq href] at hxs'
   have hL := loaded_of_in hok0 hoksf hAg hR hin hla
@@ -66,12 +66,12 @@ theorem held_tab_row (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : Cm
       args.map fun a => N.var a.1 := by
     simp only [List.map_map, Function.comp_def, hC.var]
   have hdum : terms (S := S) N ((args.map (·.1)).map Enf.dummyVar) =
-      (args.map fun a => N.var a.1).map Draft.Term.var := by
+      (args.map fun a => N.var a.1).map Lang.Term.var := by
     rw [terms_dummy]; simp only [List.map_map, Function.comp_def]
   -- split the row into the parameters and the rest
   have split : ∀ (B : List Aeneas.Std.U32), xs = (args.map fun a => N.var a.1) ++ B → ∀ w : (S.voc.𝕍 → S.voc.𝔻),
       (∀ x ∈ xs, w x = v' x) → ∃ ds rest, dsf = ds ++ rest ∧ B.map v' = rest ∧
-        (terms N ((args.map (·.1)).map Enf.dummyVar)).map (Draft.Term.eval S.voc w) = ds := by
+        (terms N ((args.map (·.1)).map Enf.dummyVar)).map (Lang.Term.eval S.voc w) = ds := by
     intro B hB w hw
     rw [hB, List.map_append] at hv'
     refine ⟨_, _, hv'.symm, rfl, ?_⟩

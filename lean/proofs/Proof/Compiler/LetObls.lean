@@ -204,9 +204,9 @@ theorem letsB_mem {V : Type} {S : EnfflashCore.Sem V} {N : Names TVar V} :
 
 
 section raised
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 open EnfflashCore.Ext
 
@@ -220,8 +220,8 @@ variable {V : Type} [Vals V] {R : Type} (S : Sem V) {M : EFNames V} {N : Names E
 theorem let_obl_raised (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
     (hr : Efc.Check.ruleOk l = true) (hAg : AggArity S l) (hp : liftProgram l.prog = some prog)
     (hk : liftRels table l.rels = some kinds)
-    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Draft.Str S.voc} (hσ : CmpOk M N σA)
-    {Γ : Set (Obl S.voc)} {P : Draft.Str S.voc → Prop} {Fs : List (Future.FLet S.voc)}
+    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Lang.Str S.voc} (hσ : CmpOk M N σA)
+    {Γ : Set (Obl S.voc)} {P : Lang.Str S.voc → Prop} {Fs : List (Future.FLet S.voc)}
     (hP : P (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ))
     (hRel : RelP (Future.futPol Γ Fs) (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) (withObl σA Γ))
     (hobF : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1)
@@ -246,7 +246,7 @@ theorem let_obl_raised (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
     {tpw : ℕ → V} (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.1 = M.rel "_tp" ∧ ev.2 = [tpw i])
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
-      ∀ i (ev : Draft.REv S.voc), ev.1 = M.rel n →
+      ∀ i (ev : Lang.REv S.voc), ev.1 = M.rel n →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hlhf : Future.HeldAll S M N hρ hall σA Γ Fs s0 sf known pg tnf (EF.mainHeld tnf))
     (hτ : σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)
@@ -313,8 +313,8 @@ theorem let_obl_raised (table : ℕ → table.Table V R) (hok : Efc.Check.ok l =
 theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
     (hr : Efc.Check.ruleOk l = true) (hAg : AggArity S l) (hp : liftProgram l.prog = some prog)
     (hk : liftRels table l.rels = some kinds)
-    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Draft.Str S.voc} (hσ : CmpOk M N σA)
-    {Γ : Set (Obl S.voc)} {P : Draft.Str S.voc → Prop} {Fs : List (Future.FLet S.voc)}
+    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Lang.Str S.voc} (hσ : CmpOk M N σA)
+    {Γ : Set (Obl S.voc)} {P : Lang.Str S.voc → Prop} {Fs : List (Future.FLet S.voc)}
     (hP : P (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ))
     (hRel : RelP (Future.futPol Γ Fs) (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) (withObl σA Γ))
     (hobF : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1)
@@ -340,7 +340,7 @@ theorem lets_obl_all (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = t
     {tpw : ℕ → V} (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.1 = M.rel "_tp" ∧ ev.2 = [tpw i])
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
-      ∀ i (ev : Draft.REv S.voc), ev.1 = M.rel n →
+      ∀ i (ev : Lang.REv S.voc), ev.1 = M.rel n →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hlhf : Future.HeldAll S M N hρ hall σA Γ Fs s0 sf known pg tnf (EF.mainHeld tnf))
     (hτ : σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)

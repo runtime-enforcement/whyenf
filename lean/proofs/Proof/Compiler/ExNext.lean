@@ -45,7 +45,7 @@ theorem ex_next {R : Type} (S : Sem V) {l : Efc.Core.Loaded} {prog : engine.Prog
     (h : RuleOf s0 sf exs rd cr) (hv : rd.validate = none) {er : engine.Rule V} (hl : liftRule cr = some er)
     (hw : er.when ≠ .Now) {k : ℕ}
     (hx : (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when)
-    {RI : Draft.Interpretation S.voc} {E : Draft.Val S.voc} :
+    {RI : Lang.Interpretation S.voc} {E : Lang.Val S.voc} :
     ¬ (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er)) RI E := by
   have := excuse_index h hl hw
   unfold ExcuseIs at this

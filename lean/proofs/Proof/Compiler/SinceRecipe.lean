@@ -5,9 +5,9 @@
 import Proof.Compiler.Top
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 theorem isCauT_eq {t : Enftype} (h : EF.isCauT t = true) : t = Enftype.cau := by
@@ -80,7 +80,7 @@ theorem sinceRecipeOk_spec {m : Enf.LetMap} {r : Enf.LetRecipe} {b : Bool} (h : 
       · cases hp
   | _ => rw [hform] at h; simp at h
 
-theorem zero_mem {i : Efc.Interval} {I : Draft.Interval} (hI : interval i = some I)
+theorem zero_mem {i : Efc.Interval} {I : Lang.Interval} (hI : interval i = some I)
     (hi : Enf.Interval.left i = .second 0) : 0 ∈ I := by
   cases i with
   | B a b' =>
@@ -98,7 +98,7 @@ theorem zero_mem {i : Efc.Interval} {I : Draft.Interval} (hI : interval i = some
     simp at ha; subst ha
     cases hI; exact ⟨le_rfl, fun _ _ => Nat.zero_le _⟩
 
-theorem pos_not_mem {i : Efc.Interval} {I : Draft.Interval} (hI : interval i = some I) {n : Int}
+theorem pos_not_mem {i : Efc.Interval} {I : Lang.Interval} (hI : interval i = some I) {n : Int}
     (hi : Enf.Interval.left i = .second n) (hn : 0 < n) : 0 ∉ I := by
   cases i with
   | B a b' =>

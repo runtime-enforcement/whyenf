@@ -6,21 +6,21 @@
 import Proof.Compiler.Normalize
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 
 /-- The trigger read negatively: where its guards hold (or it has none), its filter holds. -/
-def NF (N : Names Efc.TVar V) (t : Enf.Trigger) (σ : Draft.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : Prop :=
+def NF (N : Names Efc.TVar V) (t : Enf.Trigger) (σ : Lang.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : Prop :=
   (t.guards = [] ∨ GS N t.guards σ w i) → T N t.filter σ w i
 
 variable (hN : DomOk N)
 include hN
 
-theorem guards_dedup {t : Enf.Trigger} (h : TOk (S := S) N t) (σ : Draft.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) :
+theorem guards_dedup {t : Enf.Trigger} (h : TOk (S := S) N t) (σ : Lang.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) :
     (t.guards = [] ∨ GS N t.guards σ w i) ↔ (t.dedup.guards = [] ∨ GS N t.dedup.guards σ w i) := by
   let t0 : Enf.Trigger := { t with filter := Enf.mkF .TT }
   have h0 : TOk (S := S) N t0 := ⟨h.1, ok_TT ()⟩
@@ -51,7 +51,7 @@ theorem tryPull_false {m : Enf.LetMap} {x : Efc.TVar} {aT : Bool} {t t1 : Enf.Tr
     obtain ⟨tok, -, tsem⟩ := pg_aux hN m x aT t h _ hb t.filter false t1 h.2 hq hp
     obtain ⟨gg, e, rv⟩ := pr_aux hN m x aT t h _ hb hbne t.filter false t1 h.2 hq hp
     -- the base guards hold where the trigger's do
-    have hB : ∀ (σ : Draft.Str S.voc) w i, (t.guards = [] ∨ GS N t.guards σ w i) →
+    have hB : ∀ (σ : Lang.Str S.voc) w i, (t.guards = [] ∨ GS N t.guards σ w i) →
         GS N (if t.guards.isEmpty then [[]] else t.guards) σ w i := by
       intro σ w i hg
       by_cases h0 : t.guards = []
@@ -91,7 +91,7 @@ theorem pullGuard_false {ctx : Enf.Ctx} {m : Enf.LetMap} {x : Efc.TVar} {t t' : 
 
 theorem normalize_iff_false {ctx : Enf.Ctx} {m : Enf.LetMap} {vars : Option (List Efc.TVar)}
     {t t' : Enf.Trigger} (h : TOk (S := S) N t) (hn : Enf.normalizeTrigger ctx m vars t false = .possible [t']) :
-    TOk (S := S) N t' ∧ ∀ (σ : Draft.Str S.voc) w i, NF (S := S) N t' σ w i ↔ NF N t σ w i := by
+    TOk (S := S) N t' ∧ ∀ (σ : Lang.Str S.voc) w i, NF (S := S) N t' σ w i ↔ NF N t σ w i := by
   unfold Enf.normalizeTrigger at hn
   generalize (vars.getD (Enf.triggerVars t)) = xs at hn
   induction xs generalizing t' with

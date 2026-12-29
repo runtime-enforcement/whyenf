@@ -7,7 +7,7 @@ The parts `E = EVENTUALLY[0,b] e` of `T` are only read. At the time-point `i`, e
 `Sharp` is the replacement: `lo = true` gives a lower bound (it implies the formula), `lo = false` an upper one.
 `Efc.Pol.go` follows these rules (`go_sharp`, in `SharpenGo`). -/
 namespace EnfflashVerified.Sharpen
-open Draft.Formula
+open Lang.Formula
 open Efc.Pol (Pos Part names)
 
 /-- `A` implies `B`, as far as it matters at the position. -/
@@ -71,7 +71,7 @@ inductive Sharp (M : Meaning) (T : List Part) : Scope → Pos → Bool → MFOTL
   | onceEv {Γ a a' l d φ φ'} (ha : d < a) : Sharp M T Γ .any false φ φ' →
       Sharp M T Γ .any false (once ⟨a, a'⟩ (eventually ⟨l, some d⟩ φ)) (once ⟨a - d, a'.map (· - l)⟩ φ')
   | prevNext {Γ c lo I J K φ φ'} (hK : ∀ n, n ∈ K ↔ n ∈ I ∧ n ∈ J) (hc : c = .now ∨ c = .any) : Sharp M T Γ c lo φ φ' →
-      Sharp M T Γ c lo (prev I (next J φ)) (and φ' (Draft.Formula.prev K top))
+      Sharp M T Γ c lo (prev I (next J φ)) (and φ' (Lang.Formula.prev K top))
   /-- Notes, and `NOT NOT` -/
   | means {Γ c lo φ φ' χ χ'} : Sharp M T Γ c lo χ χ' → (∀ σ v j, χ.On M σ v j ↔ φ.On M σ v j) →
       (∀ σ v j, χ'.On M σ v j ↔ φ'.On M σ v j) → Sharp M T Γ c lo φ φ'
@@ -421,7 +421,7 @@ theorem Sharp.bound {Γ c lo φ φ'} (h : Sharp M T Γ c lo φ φ') : ∀ {σ σ
       omega
   | @prevNext Γ c lo I J K φ φ' hK hc _ ih =>
     exact fun {σ σ'} H he ht v => by
-      have h1 : ∀ j, (Draft.Formula.prev I (next J φ)).On M σ v j ↔ φ.On M σ v j ∧ (Draft.Formula.prev K top).On M σ v j := fun j => by
+      have h1 : ∀ j, (Lang.Formula.prev I (next J φ)).On M σ v j ↔ φ.On M σ v j ∧ (Lang.Formula.prev K top).On M σ v j := fun j => by
         constructor
         · rintro ⟨h0, ⟨h1, h2⟩, h3⟩
           rw [Nat.sub_add_cancel h0] at h1 h2
@@ -429,13 +429,13 @@ theorem Sharp.bound {Γ c lo φ φ'} (h : Sharp M T Γ c lo φ φ') : ∀ {σ σ
         · rintro ⟨h1, h0, -, h3⟩
           have h4 : j - 1 + 1 = j := Nat.sub_add_cancel h0
           exact ⟨h0, ⟨by rw [h4]; exact h1, by rw [h4]; exact ((hK _).1 h3).2⟩, ((hK _).1 h3).1⟩
-      have h2 : Bound i c lo ((Draft.Formula.prev K top).On M σ v) ((Draft.Formula.prev K top).On M σ' v) :=
+      have h2 : Bound i c lo ((Lang.Formula.prev K top).On M σ v) ((Lang.Formula.prev K top).On M σ' v) :=
         Bound.of_iff fun j => by simp only [ops, H.time]
       exact ((ih H he ht v).and (by rcases hc with rfl | rfl <;> simp) h2).congr (fun j => (h1 j).symm) fun _ => Iff.rfl
   | means _ h h' ih => exact fun {σ σ'} H he ht v => (ih H he ht v).congr (fun _ => h _ _ _) fun _ => h' _ _ _
   | @pred Γ c lo r r' ts h =>
     exact fun {σ σ'} H _ _ v => by
-      exact H.lets r c lo r' h (ts.map (Draft.Term.value M v))
+      exact H.lets r c lo r' h (ts.map (Lang.Term.value M v))
   | neg _ ih =>
     exact fun {σ σ'} H he ht v => (ih H he ht v).neg
   | and hc _ _ ih1 ih2 =>

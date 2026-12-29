@@ -9,9 +9,9 @@ import Proof.Compiler.HeldVars
 import Proof.Compiler.OblGuard
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 
 variable {V : Type} [Vals V]
@@ -20,7 +20,7 @@ variable {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 /-- **The trigger condition of `Covered`** for the clause `c` and the loaded rule `cr` of its
     effect `e`. -/
-theorem covered_trig (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Draft.Str S.voc}
+theorem covered_trig (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Lang.Str S.voc}
     (hσ : CmpOk M N σ)
     {ctx : Enf.Ctx} {m : Enf.LetMap}
     {c : LClause S.voc} {cl : Enf.Clause} {e : Enf.Effect} (hec : EffCorr N ctx m e c.eff)
@@ -65,9 +65,9 @@ theorem covered_trig (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Draft
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 
 variable {V : Type} [Vals V]
@@ -120,7 +120,7 @@ theorem hobl_main (hC : Compat M N) {tnf : Enf.TNFormula} (hchk : EF.oblEffectsO
     {cl : Enf.Clause} (hcl : cl ∈ tnf.clauses) {e : Enf.Effect} (he : e ∈ cl.effects)
     {ctx : Enf.Ctx} {m : Enf.LetMap} {c : LClause S.voc} (hcorr : EffCorr N ctx m e c.eff)
     {labelOf : String → Option String} {trig : EF.EClause} {r : EF.RuleDef}
-    (hr : EF.effectRule labelOf trig e = some r) {σ : Draft.Str S.voc} {Γ : Set (Obl S.voc)}
+    (hr : EF.effectRule labelOf trig e = some r) {σ : Lang.Str S.voc} {Γ : Set (Obl S.voc)}
     (hΓ : ∀ x ∈ tnf.letNames, (N.ev x, N.ev ("Cau_" ++ x), Sign.plus) ∈ Γ)
     (har : ∀ x ∈ tnf.letNames, S.voc.ι (N.ev ("Cau_" ++ x)) = S.voc.ι (N.ev x)) (known : List String) (dl : ℕ → ℕ) :
     ∀ w i, (r.action == .cause && EF.isPrefix r.event "Cau_") = true →

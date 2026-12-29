@@ -12,7 +12,7 @@ import Proof.Compiler.TopLet
 import Proof.Compiler.PrevLet
 import Proof.Compiler.BestKept
 
-deriving instance DecidableEq for Draft.Sign
+deriving instance DecidableEq for Lang.Sign
 
 namespace EnfflashVerified
 open Efc
@@ -158,9 +158,9 @@ theorem order_none_of_item {pg : EF.Program} {sf : Load.St}
     subst this; rw [hna] at ha; cases ha
 
 section glue
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace Front
 
 variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names String V} {l : Efc.Core.Loaded}
@@ -174,7 +174,7 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
     (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
     (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
     (hN : DomOk (liftN N)) (hC : Compat M (liftN N)) (hNev : ∀ x, N.ev x = M.rel (EF.san x))
-    {σA σP : Draft.Str S.voc} (hσ : CmpOk M (liftN N) σA)
+    {σA σP : Lang.Str S.voc} (hσ : CmpOk M (liftN N) σA)
     -- the compiler
     {sg : Efc.Sig} {lf : LFormula TVar} {tnf tnf' : Enf.TNFormula} {pg : EF.Program}
     (hlk : EF.linkOk lf tnf = true) (hlv : EF.letVarsOk sg lf tnf = true)
@@ -209,7 +209,7 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
     (hrows : ∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ pg.items.map EF.Item.defName →
         ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0)
     (hnum : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
-        ∀ i (ev : Draft.REv S.voc), ev.1 = M.rel n →
+        ∀ i (ev : Lang.REv S.voc), ev.1 = M.rel n →
           (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hτ : (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ = σP.τ) (hτA : σA.τ = σP.τ)
     (hord : ∀ n o, sf.orders.find n = some o → ∃ it ∈ pg.items, LoadProof.aggName it = some n)
@@ -280,7 +280,7 @@ theorem let_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true
         EF.letVarsOne d.args r.2.2.2 tl = true := fun reps h r hr => hrep reps h r (by rw [← hn1]; exact hr)
   have hev : ∀ it' ∈ pg.items, LoadProof.aggName it' = none → it'.defName = EF.san d.name →
       (sf.numbers.find it'.defName).isSome →
-      ∀ i (ev : Draft.REv S.voc), ev.1 = N.ev d.name →
+      ∀ i (ev : Lang.REv S.voc), ev.1 = N.ev d.name →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i) := by
     intro it' hit' hna hn hs i ev he
     rw [hn] at hs

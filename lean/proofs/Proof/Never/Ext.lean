@@ -4,15 +4,15 @@
 -/
 import Proof.Compiler.Ext
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V}
 
 theorem extItems_src (kept : List String) : ∀ (its : List EF.Item) (σ : Str S.voc) {i : ℕ}
-    {ev : Draft.REv S.voc}, ev ∈ (extItems M kept σ its).D i →
+    {ev : Lang.REv S.voc}, ev ∈ (extItems M kept σ its).D i →
     ev ∈ σ.D i ∨ ∃ a, EF.Item.let_ a ∈ its ∧ ev.1 = M.rel a.name
   | [], σ, i, ev, h => .inl h
   | .let_ a :: its, σ, i, ev, h => by

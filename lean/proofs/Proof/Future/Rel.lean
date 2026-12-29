@@ -10,9 +10,9 @@ import Proof.Future.Sem
 import Proof.Logic.Polarity
 
 namespace EnfflashVerified.Future
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open EnfflashVerified.Logic Classical
 
 variable {Voc : Vocabulary}
@@ -24,7 +24,7 @@ noncomputable def futPol (Γ : Set (Obl Voc)) (Fs : List (FLet Voc)) (e : Voc.�
   else if ∃ o ∈ Γ, o.2.1 = e ∧ (∃ f ∈ Fs, o.1 = f.e) ∧ o.2.2 = .minus then .neg
   else .eq
 
-variable {σ : Draft.Str Voc} {Fs : List (FLet Voc)} {Γ : Set (Obl Voc)}
+variable {σ : Lang.Str Voc} {Fs : List (FLet Voc)} {Γ : Set (Obl Voc)}
 
 /-- **The logic's structure and the engine's**, given the plus direction of the engine's rows of
     the lets `Fs`, that no obligation's event is one of these lets, and that obligations are

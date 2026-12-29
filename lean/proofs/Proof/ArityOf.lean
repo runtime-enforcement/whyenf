@@ -8,9 +8,9 @@ import Proof.Compiler.MkNames
 import Spec.Final
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
 variable {V : Type} [Vals V]
@@ -47,7 +47,7 @@ structure CmpsOk (S : Sem V) (sg : Sig) (f0 : TyFormula) (o : Fragment.Out)
     (T : EF.Cmp → V → V → Prop) : Prop where
   eq : ∀ x y, T .eq x y ↔ x = y
   fn : ∀ op x y (v : U32 → V), T op x y ↔
-    Draft.Term.eval S.voc v (.app ((fragNames (V := V) sg f0 o).fn (opFn op)) [.const x, .const y]) =
+    Lang.Term.eval S.voc v (.app ((fragNames (V := V) sg f0 o).fn (opFn op)) [.const x, .const y]) =
       (fragNames (V := V) sg f0 o).val (EF.domToEf (.int 1))
   test : ∀ (f' : U32) op, o.l.tests[f'.val]? = some op → ∀ ds, ds ∈ S.test f' ↔ ∃ x y, ds = [x, y] ∧ T op x y
 
@@ -200,9 +200,9 @@ theorem vocFull_of {S0 : Sem V} {sg : Sig} {f0 : TyFormula} {o : Fragment.Out}
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
 variable {V : Type} [Vals V]

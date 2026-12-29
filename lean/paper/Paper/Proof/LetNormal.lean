@@ -7,15 +7,15 @@ import Paper.Generate
 import Paper.Proof.Guards
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
 
 variable {Voc : Vocabulary}
 
 /-! ## Coincidence: only the free variables matter -/
 
-theorem _root_.Draft.Term.vars_app (f : Voc.𝔽) (ts : List (Term Voc)) :
-    (Draft.Term.app f ts : Term Voc).vars Voc = Term.varsList ts := by
+theorem _root_.Lang.Term.vars_app (f : Voc.𝔽) (ts : List (Term Voc)) :
+    (Lang.Term.app f ts : Term Voc).vars Voc = Term.varsList ts := by
   ext x; simp [Term.vars, Term.varsList]
 
 theorem termEval_congr (v w : Voc.𝕍 → Voc.𝔻) :
@@ -28,46 +28,46 @@ theorem termEval_congr (v w : Voc.𝕍 → Voc.𝔻) :
     refine List.map_congr_left fun t ht => ?_
     exact termEval_congr v w t fun x hx => h x (by rw [Term.vars_app]; exact ⟨t, ht, hx⟩)
 
-theorem _root_.Draft.Term.eval_congr (v w : Voc.𝕍 → Voc.𝔻) (t : Term Voc) (h : ∀ x ∈ t.vars Voc, v x = w x) :
+theorem _root_.Lang.Term.eval_congr (v w : Voc.𝕍 → Voc.𝔻) (t : Term Voc) (h : ∀ x ∈ t.vars Voc, v x = w x) :
     t.eval Voc v = t.eval Voc w := termEval_congr v w t h
 
-theorem _root_.Draft.Term.map_eval_congr (v w : Voc.𝕍 → Voc.𝔻) (ts : List (Term Voc))
+theorem _root_.Lang.Term.map_eval_congr (v w : Voc.𝕍 → Voc.𝔻) (ts : List (Term Voc))
     (h : ∀ x ∈ Term.varsList ts, v x = w x) : ts.map (Term.eval Voc v) = ts.map (Term.eval Voc w) :=
   List.map_congr_left fun t ht => t.eval_congr v w fun x hx => h x ⟨t, ht, hx⟩
 
 /-! ### Partial valuations (Algorithm 2) -/
 
-theorem _root_.Draft.Term.eval?_congr (v w : Val Voc) (t : Term Voc) (h : ∀ x ∈ t.vars Voc, v x = w x) :
+theorem _root_.Lang.Term.eval?_congr (v w : Val Voc) (t : Term Voc) (h : ∀ x ∈ t.vars Voc, v x = w x) :
     Term.eval? v t = Term.eval? w t := by
-  have hd : t.vars Voc ⊆ Draft.Val.dom v ↔ t.vars Voc ⊆ Draft.Val.dom w :=
-    forall₂_congr fun x hx => by simp only [Draft.Val.dom, Set.mem_setOf_eq, h x hx]
+  have hd : t.vars Voc ⊆ Lang.Val.dom v ↔ t.vars Voc ⊆ Lang.Val.dom w :=
+    forall₂_congr fun x hx => by simp only [Lang.Val.dom, Set.mem_setOf_eq, h x hx]
   simp only [Term.eval?]
-  by_cases hc : t.vars Voc ⊆ Draft.Val.dom w
+  by_cases hc : t.vars Voc ⊆ Lang.Val.dom w
   · rw [if_pos (hd.2 hc), if_pos hc, Term.eval_congr _ _ t fun x hx => by rw [h x hx]]
   · rw [if_neg (mt hd.1 hc), if_neg hc]
 
-theorem _root_.Draft.evalList?_congr (v w : Val Voc) (ts : List (Term Voc)) (h : ∀ x ∈ Term.varsList ts, v x = w x) :
-    Draft.evalList? v ts = Draft.evalList? w ts := by
+theorem _root_.Lang.evalList?_congr (v w : Val Voc) (ts : List (Term Voc)) (h : ∀ x ∈ Term.varsList ts, v x = w x) :
+    Lang.evalList? v ts = Lang.evalList? w ts := by
   induction ts with
   | nil => rfl
   | cons t ts ih =>
-    simp only [Draft.evalList?, List.mapM_cons] at ih ⊢
+    simp only [Lang.evalList?, List.mapM_cons] at ih ⊢
     rw [Term.eval?_congr v w t fun x hx => h x ⟨t, List.mem_cons_self .., hx⟩,
       ih fun x ⟨t', ht', hx⟩ => h x ⟨t', List.mem_cons_of_mem _ ht', hx⟩]
 
 /-- If `w` gives the values of the partial `v` on `t`, and `v` is defined there, `⟦t⟧_v` is `⟦t⟧_w`. -/
-theorem _root_.Draft.Term.eval?_eq (v : Val Voc) (w : Voc.𝕍 → Voc.𝔻) (t : Term Voc) (h : ∀ x ∈ t.vars Voc, v x = some (w x)) :
+theorem _root_.Lang.Term.eval?_eq (v : Val Voc) (w : Voc.𝕍 → Voc.𝔻) (t : Term Voc) (h : ∀ x ∈ t.vars Voc, v x = some (w x)) :
     Term.eval? v t = some (t.eval Voc w) := by
-  have hd : t.vars Voc ⊆ Draft.Val.dom v := fun x hx => by simp [Draft.Val.dom, h x hx]
+  have hd : t.vars Voc ⊆ Lang.Val.dom v := fun x hx => by simp [Lang.Val.dom, h x hx]
   simp only [Term.eval?, if_pos hd]
   rw [Term.eval_congr _ w t fun x hx => by rw [h x hx]; rfl]
 
-theorem _root_.Draft.evalList?_eq (v : Val Voc) (w : Voc.𝕍 → Voc.𝔻) (ts : List (Term Voc))
-    (h : ∀ x ∈ Term.varsList ts, v x = some (w x)) : Draft.evalList? v ts = some (ts.map (Term.eval Voc w)) := by
+theorem _root_.Lang.evalList?_eq (v : Val Voc) (w : Voc.𝕍 → Voc.𝔻) (ts : List (Term Voc))
+    (h : ∀ x ∈ Term.varsList ts, v x = some (w x)) : Lang.evalList? v ts = some (ts.map (Term.eval Voc w)) := by
   induction ts with
   | nil => rfl
   | cons t ts ih =>
-    simp only [Draft.evalList?, List.mapM_cons] at ih ⊢
+    simp only [Lang.evalList?, List.mapM_cons] at ih ⊢
     rw [Term.eval?_eq v w t fun x hx => h x ⟨t, List.mem_cons_self .., hx⟩,
       ih fun x ⟨t', ht', hx⟩ => h x ⟨t', List.mem_cons_of_mem _ ht', hx⟩]
     rfl
@@ -76,9 +76,9 @@ theorem _root_.Draft.evalList?_eq (v : Val Voc) (w : Voc.𝕍 → Voc.𝔻) (ts 
 
 theorem sat_agg_mono {ys : List Voc.𝕍} {ω : Voc.Ω} {ss : List (Term Voc)} {gs : List Voc.𝕍} {φ : Formula Voc}
     {σ : Str Voc} {i : ℕ} (ih : ∀ v w : Voc.𝕍 → Voc.𝔻, (∀ x ∈ φ.fv, v x = w x) → (φ.sat σ v i ↔ φ.sat σ w i))
-    {v w : Voc.𝕍 → Voc.𝔻} (h : ∀ x ∈ (Draft.Formula.agg ys ω ss gs φ : Formula Voc).fv, v x = w x)
-    (hs : (Draft.Formula.agg ys ω ss gs φ : Formula Voc).sat σ v i) :
-    (Draft.Formula.agg ys ω ss gs φ : Formula Voc).sat σ w i := by
+    {v w : Voc.𝕍 → Voc.𝔻} (h : ∀ x ∈ (Lang.Formula.agg ys ω ss gs φ : Formula Voc).fv, v x = w x)
+    (hs : (Lang.Formula.agg ys ω ss gs φ : Formula Voc).sat σ v i) :
+    (Lang.Formula.agg ys ω ss gs φ : Formula Voc).sat σ w i := by
   classical
   simp only [Formula.sat] at hs ⊢
   obtain ⟨hg, ht, ⟨v₀, h₀⟩, fin, hmem⟩ := hs
@@ -116,7 +116,7 @@ theorem sat_agg_mono {ys : List Voc.𝕍} {ω : Voc.Ω} {ss : List (Term Voc)} {
   refine Multiset.map_congr rfl fun u _ => ?_
   exact Term.map_eval_congr _ _ ss fun x ⟨t, ht', hx⟩ => hr u x (ht t ht' hx)
 
-theorem _root_.Draft.Formula.sat_congr (φ : Formula Voc) :
+theorem _root_.Lang.Formula.sat_congr (φ : Formula Voc) :
     ∀ (σ : Str Voc) (v w : Voc.𝕍 → Voc.𝔻) (i : ℕ), (∀ x ∈ φ.fv, v x = w x) →
       (φ.sat σ v i ↔ φ.sat σ w i) := by
   induction φ with
@@ -150,7 +150,7 @@ theorem _root_.Draft.Formula.sat_congr (φ : Formula Voc) :
 /-! ## Locality: only the event names that occur matter -/
 
 /-- The event names occurring in a formula (predicates and let names). -/
-def _root_.Draft.Formula.names : Formula Voc → Set Voc.ℰ
+def _root_.Lang.Formula.names : Formula Voc → Set Voc.ℰ
   | .top => ∅
   | .pred e _ => {e}
   | .neg φ => φ.names
@@ -165,13 +165,13 @@ def _root_.Draft.Formula.names : Formula Voc → Set Voc.ℰ
   | .note _ φ => φ.names
 
 /-- Two structures agree on the names `N`. -/
-def _root_.Draft.Str.Agree (S S' : Str Voc) (N : Set Voc.ℰ) : Prop :=
+def _root_.Lang.Str.Agree (S S' : Str Voc) (N : Set Voc.ℰ) : Prop :=
   S.τ = S'.τ ∧ ∀ j (ev : Voc.ℰ × List Voc.𝔻), ev.1 ∈ N → (ev ∈ S.D j ↔ ev ∈ S'.D j)
 
-theorem _root_.Draft.Str.Agree.mono {S S' : Str Voc} {N N' : Set Voc.ℰ} (h : S.Agree S' N)
+theorem _root_.Lang.Str.Agree.mono {S S' : Str Voc} {N N' : Set Voc.ℰ} (h : S.Agree S' N)
     (hN : N' ⊆ N) : S.Agree S' N' := ⟨h.1, fun j ev he => h.2 j ev (hN he)⟩
 
-theorem _root_.Draft.Formula.sat_agree (φ : Formula Voc) :
+theorem _root_.Lang.Formula.sat_agree (φ : Formula Voc) :
     ∀ (S S' : Str Voc) (v : Voc.𝕍 → Voc.𝔻) (i : ℕ), S.Agree S' φ.names →
       (φ.sat S v i ↔ φ.sat S' v i) := by
   induction φ with
@@ -211,19 +211,19 @@ theorem _root_.Draft.Formula.sat_agree (φ : Formula Voc) :
 /-! ## Finiteness of free variables -/
 
 theorem termVars_finite : ∀ t : Term Voc, (t.vars Voc).Finite
-  | .var x => by rw [show (Draft.Term.var x : Term Voc).vars Voc = {x} by simp [Term.vars]]; exact Set.finite_singleton _
-  | .const c => by rw [show (Draft.Term.const c : Term Voc).vars Voc = ∅ by simp [Term.vars]]; exact Set.finite_empty
+  | .var x => by rw [show (Lang.Term.var x : Term Voc).vars Voc = {x} by simp [Term.vars]]; exact Set.finite_singleton _
+  | .const c => by rw [show (Lang.Term.const c : Term Voc).vars Voc = ∅ by simp [Term.vars]]; exact Set.finite_empty
   | .app f ts => by
     rw [Term.vars_app, show Term.varsList ts = ⋃ t ∈ {t | t ∈ ts}, t.vars Voc by ext; simp [Term.varsList]]
     exact (List.finite_toSet ts).biUnion fun t (ht : t ∈ ts) => termVars_finite t
 
-theorem _root_.Draft.Term.vars_finite (t : Term Voc) : (t.vars Voc).Finite := termVars_finite t
+theorem _root_.Lang.Term.vars_finite (t : Term Voc) : (t.vars Voc).Finite := termVars_finite t
 
-theorem _root_.Draft.Term.varsList_finite (ts : List (Term Voc)) : (Term.varsList ts).Finite := by
+theorem _root_.Lang.Term.varsList_finite (ts : List (Term Voc)) : (Term.varsList ts).Finite := by
   rw [show Term.varsList ts = ⋃ t ∈ {t | t ∈ ts}, t.vars Voc by ext; simp [Term.varsList]]
   exact (List.finite_toSet ts).biUnion fun t _ => Term.vars_finite t
 
-theorem _root_.Draft.Formula.fv_finite (φ : Formula Voc) : φ.fv.Finite := by
+theorem _root_.Lang.Formula.fv_finite (φ : Formula Voc) : φ.fv.Finite := by
   induction φ with
   | top => exact Set.finite_empty
   | pred _ ts => exact Term.varsList_finite ts
@@ -239,12 +239,12 @@ theorem _root_.Draft.Formula.fv_finite (φ : Formula Voc) : φ.fv.Finite := by
   | note _ _ ih => exact ih
 
 /-- The free variables as a list (without duplicates). -/
-noncomputable def _root_.Draft.Formula.fvList (φ : Formula Voc) : List Voc.𝕍 := φ.fv_finite.toFinset.toList
+noncomputable def _root_.Lang.Formula.fvList (φ : Formula Voc) : List Voc.𝕍 := φ.fv_finite.toFinset.toList
 
-theorem _root_.Draft.Formula.mem_fvList {φ : Formula Voc} {x : Voc.𝕍} : x ∈ φ.fvList ↔ x ∈ φ.fv := by
+theorem _root_.Lang.Formula.mem_fvList {φ : Formula Voc} {x : Voc.𝕍} : x ∈ φ.fvList ↔ x ∈ φ.fv := by
   simp [Formula.fvList]
 
-theorem _root_.Draft.Formula.length_fvList (φ : Formula Voc) : φ.fvList.length = φ.fv.ncard := by
+theorem _root_.Lang.Formula.length_fvList (φ : Formula Voc) : φ.fvList.length = φ.fv.ncard := by
   simp [Formula.fvList, Set.ncard_eq_toFinset_card _ φ.fv_finite]
 
 /-! ## Embedding into the extended signature -/
@@ -252,7 +252,7 @@ theorem _root_.Draft.Formula.length_fvList (φ : Formula Voc) : φ.fvList.length
 section ext
 variable {L : Type} [Finite L] {ιL : L → ℕ}
 
-theorem _root_.Draft.Term.embedList_eq (ts : List (Term Voc)) :
+theorem _root_.Lang.Term.embedList_eq (ts : List (Term Voc)) :
     Term.embedList (L := L) (ιL := ιL) ts = ts.map Term.embed := by
   induction ts with
   | nil => rfl
@@ -268,10 +268,10 @@ theorem termEval_embed (v : Voc.𝕍 → Voc.𝔻) :
     congr 1
     exact List.map_congr_left fun t ht => termEval_embed v t
 
-theorem _root_.Draft.Term.eval_embed (v : Voc.𝕍 → Voc.𝔻) (t : Term Voc) :
+theorem _root_.Lang.Term.eval_embed (v : Voc.𝕍 → Voc.𝔻) (t : Term Voc) :
     Term.eval (Voc.ext L ιL) v (Term.embed t) = t.eval Voc v := termEval_embed v t
 
-theorem _root_.Draft.Term.map_eval_embed (v : Voc.𝕍 → Voc.𝔻) (ts : List (Term Voc)) :
+theorem _root_.Lang.Term.map_eval_embed (v : Voc.𝕍 → Voc.𝔻) (ts : List (Term Voc)) :
     (Term.embedList (L := L) (ιL := ιL) ts).map (Term.eval (Voc.ext L ιL) v) = ts.map (Term.eval Voc v) := by
   rw [Term.embedList_eq, List.map_map]
   exact List.map_congr_left fun t _ => Term.eval_embed v t
@@ -286,10 +286,10 @@ theorem termVars_embed :
     simp only [Term.varsList, List.mem_map, Set.mem_setOf_eq, exists_exists_and_eq_and]
     exact exists_congr fun t => and_congr_right fun ht => iff_of_eq (congrArg (x ∈ ·) (termVars_embed t))
 
-theorem _root_.Draft.Term.vars_embed (t : Term Voc) :
+theorem _root_.Lang.Term.vars_embed (t : Term Voc) :
     (Term.embed (L := L) (ιL := ιL) t).vars (Voc.ext L ιL) = t.vars Voc := termVars_embed t
 
-theorem _root_.Draft.Term.varsList_embed (ts : List (Term Voc)) :
+theorem _root_.Lang.Term.varsList_embed (ts : List (Term Voc)) :
     Term.varsList (Term.embedList (L := L) (ιL := ιL) ts) = Term.varsList ts := by
   ext x
   simp only [Term.embedList_eq, Term.varsList, List.mem_map, Set.mem_setOf_eq, exists_exists_and_eq_and]
@@ -300,7 +300,7 @@ end ext
 /-! ## The normalization -/
 
 /-- Number of let-producing nodes (a bound on the number of lets). -/
-def _root_.Draft.Formula.count : Formula Voc → ℕ
+def _root_.Lang.Formula.count : Formula Voc → ℕ
   | .top | .pred _ _ | .eq _ _ => 0
   | .neg φ | .next _ φ | .note _ φ => φ.count
   | .and φ ψ | .«until» _ φ ψ => φ.count + ψ.count
@@ -308,7 +308,7 @@ def _root_.Draft.Formula.count : Formula Voc → ℕ
   | .since _ φ ψ | .letin _ _ φ ψ => φ.count + ψ.count + 1
 
 /-- All free variables of all subformulas. -/
-def _root_.Draft.Formula.allV : Formula Voc → Set Voc.𝕍
+def _root_.Lang.Formula.allV : Formula Voc → Set Voc.𝕍
   | .top => ∅
   | .pred _ ts => Term.varsList ts
   | .eq t _ => t.vars Voc
@@ -318,7 +318,7 @@ def _root_.Draft.Formula.allV : Formula Voc → Set Voc.𝕍
   | .agg ys _ _ gs φ => {x | x ∈ gs} ∪ {x | x ∈ ys} ∪ φ.allV
   | .letin _ _ φ ψ => φ.allV ∪ ψ.allV
 
-theorem _root_.Draft.Formula.fv_sub_allV (φ : Formula Voc) : φ.fv ⊆ φ.allV := by
+theorem _root_.Lang.Formula.fv_sub_allV (φ : Formula Voc) : φ.fv ⊆ φ.allV := by
   induction φ with
   | top | pred | eq => exact le_rfl
   | neg _ ih | next _ _ ih | prev _ _ ih | note _ _ ih => exact ih
@@ -327,7 +327,7 @@ theorem _root_.Draft.Formula.fv_sub_allV (φ : Formula Voc) : φ.fv ⊆ φ.allV 
   | agg => exact Set.subset_union_left
   | letin _ _ _ _ _ ih₂ => exact ih₂.trans Set.subset_union_right
 
-theorem _root_.Draft.Formula.allV_finite (φ : Formula Voc) : φ.allV.Finite := by
+theorem _root_.Lang.Formula.allV_finite (φ : Formula Voc) : φ.allV.Finite := by
   induction φ with
   | top => exact Set.finite_empty
   | pred _ ts => exact Term.varsList_finite ts
@@ -674,15 +674,15 @@ theorem mapM_isSome {α β : Type} (f : α → Option β) (xs : List α) (h : �
 
 theorem eval?_var {W : Vocabulary} (v : Val W) (x : W.𝕍) : Term.eval? v (.var x : Term W) = v x := by
   cases h : v x with
-  | none => simp [Term.eval?, Term.vars, Draft.Val.dom, h]
-  | some d => simp [Term.eval?, Term.vars, Draft.Val.dom, h, Term.eval]
+  | none => simp [Term.eval?, Term.vars, Lang.Val.dom, h]
+  | some d => simp [Term.eval?, Term.vars, Lang.Val.dom, h, Term.eval]
 
 theorem evalList_map_var {W : Vocabulary} (v : Val W) (xs : List W.𝕍) :
-    Draft.evalList? v (xs.map Term.var) = xs.mapM v := by
+    Lang.evalList? v (xs.map Term.var) = xs.mapM v := by
   induction xs with
   | nil => rfl
   | cons x xs ih =>
-    simp only [Draft.evalList?, List.map_cons, List.mapM_cons, eval?_var] at ih ⊢
+    simp only [Lang.evalList?, List.map_cons, List.mapM_cons, eval?_var] at ih ⊢
     rw [ih]
 
 /-- The same for a valuation of all variables. -/
@@ -966,7 +966,7 @@ theorem applyLets_spec (Ls : List (LetDef (Voc.ext L ιL))) (hL : LetsOK nm Ls)
 /-! ### Arities -/
 
 /-- The largest arity of a let of the formula. -/
-def _root_.Draft.Formula.letArity : Formula Voc → ℕ
+def _root_.Lang.Formula.letArity : Formula Voc → ℕ
   | .top | .pred _ _ | .eq _ _ => 0
   | .neg φ | .next _ φ | .note _ φ | .ex _ φ | .prev _ φ | .agg _ _ _ _ φ => φ.letArity
   | .and φ ψ | .«until» _ φ ψ | .since _ φ ψ => max φ.letArity ψ.letArity

@@ -469,7 +469,7 @@ theorem steps_down {R : Rels V} {lets : List (String × FLet)} {given avoid : Li
       exact ⟨v', hv'.trans hvw, hs, fun x hx => (ha' x (List.mem_append.2 (.inl hx))).trans (ha x hx)⟩
 
 /-- The valuations of the variables of some conjunction of `c`, of its filter and of `xs` that satisfy both; no guards count
-    as one conjunction that always holds. For the clauses of a file it is `Draft.Clause.sem` (`clause_dc`); the loader also
+    as one conjunction that always holds. For the clauses of a file it is `Lang.Clause.sem` (`clause_dc`); the loader also
     makes clauses with an empty conjunction, which a file cannot have. -/
 def clause (M : Meaning V) [NamesOf M] (R : Rels V) (xs : Set String) (c : EClause) : Set (Vl M) :=
   {v | Meets R (xs ∪ {x | x ∈ feVars c.filter}) (if c.patterns.isEmpty then [[]] else c.patterns) v ∧ holds R v c.filter}
@@ -485,24 +485,24 @@ theorem dk_list {κ : List GP} (h : κ ≠ []) : (dk κ).toList = κ.map dg := b
   | nil => exact absurd rfl h
   | cons γ γs => rfl
 
-/-- **A clause of a file means what `Draft` says.** -/
+/-- **A clause of a file means what `Lang` says.** -/
 theorem clause_dc (R : Rels V) (xs : Set String) {c : EClause} (hc : Full c) :
-    Draft.Clause.sem (V := VE M) R xs (dc c) = clause M R xs c := by
+    Lang.Clause.sem (V := VE M) R xs (dc c) = clause M R xs c := by
   ext v
   obtain ⟨ks, φ⟩ := c
   rw [clause_meets]
   cases ks with
   | nil =>
-    simp only [dc, Draft.Clause.sem, Set.mem_setOf_eq, List.isEmpty_nil, if_true, Meets, List.mem_singleton, exists_eq_left,
+    simp only [dc, Lang.Clause.sem, Set.mem_setOf_eq, List.isEmpty_nil, if_true, Meets, List.mem_singleton, exists_eq_left,
       List.not_mem_nil, false_implies, implies_true, true_and, false_and, exists_false, Set.setOf_false, Set.union_empty]
-    have h1 : (Draft.Filter.fv (V := VE M) (df φ) ∪ xs : Set String) = xs ∪ {x | x ∈ feVars φ} := by
+    have h1 : (Lang.Filter.fv (V := VE M) (df φ) ∪ xs : Set String) = xs ∪ {x | x ∈ feVars φ} := by
       ext x; simp only [Set.mem_union, mem_filterVars M, Set.mem_setOf_eq]; exact or_comm
     rw [h1]; exact Iff.rfl
   | cons κ κs =>
-    have hl : (⟨dk κ, κs.map dk⟩ : Draft.NList _).toList = (κ :: κs).map dk := rfl
-    simp only [dc, Draft.Clause.sem, Set.mem_setOf_eq, hl, List.isEmpty_cons, Bool.false_eq_true, if_false, Meets, Option.mem_def,
+    have hl : (⟨dk κ, κs.map dk⟩ : Lang.NList _).toList = (κ :: κs).map dk := rfl
+    simp only [dc, Lang.Clause.sem, Set.mem_setOf_eq, hl, List.isEmpty_cons, Bool.false_eq_true, if_false, Meets, Option.mem_def,
       Option.some.injEq, exists_eq_left', forall_eq']
-    have hs : ∀ κ' : List GP, ({x | ∃ γ ∈ κ'.map dg, x ∈ Draft.Atom.vars (V := VE M) γ} ∪ {x | x ∈ Draft.Filter.fv (V := VE M) (df φ)} ∪ xs : Set String) =
+    have hs : ∀ κ' : List GP, ({x | ∃ γ ∈ κ'.map dg, x ∈ Lang.Atom.vars (V := VE M) γ} ∪ {x | x ∈ Lang.Filter.fv (V := VE M) (df φ)} ∪ xs : Set String) =
         xs ∪ {x | x ∈ feVars φ} ∪ {x | ∃ γ ∈ κ', x ∈ gpVars γ} := fun κ' => by
       ext x
       simp only [Set.mem_union, Set.mem_setOf_eq, mem_filterVars M, List.mem_map, exists_exists_and_eq_and, mem_atomVars M]

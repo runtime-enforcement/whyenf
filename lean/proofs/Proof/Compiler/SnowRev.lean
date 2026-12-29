@@ -5,13 +5,13 @@
 import Proof.Compiler.Exact
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
-  (hC : Compat M N) {σ : Draft.Str S.voc} (hσ : CmpOk M N σ)
+  (hC : Compat M N) {σ : Lang.Str S.voc} (hσ : CmpOk M N σ)
 include hC hσ
 
 /-- **The arguments of an event pattern**: if they match the values `ds`, and the equalities of

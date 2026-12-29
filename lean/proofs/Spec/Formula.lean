@@ -37,12 +37,12 @@ structure Names (ν V : Type) where
 variable {ν V : Type} {S : EnfflashCore.Sem V} (N : Names ν V)
 
 mutual
-def term : Efc.Term ν → Draft.Term S.voc.toNames
+def term : Efc.Term ν → Lang.Term S.voc.toNames
   | .var x => .var (N.var x)
   | .const d => .const (N.dom d)
   | .app f ts => .app (N.fn f) (terms ts)
 
-def terms : List (Efc.Term ν) → List (Draft.Term S.voc.toNames)
+def terms : List (Efc.Term ν) → List (Lang.Term S.voc.toNames)
   | [] => []
   | t :: ts => term t :: terms ts
 end

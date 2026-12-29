@@ -52,24 +52,24 @@ def defClauses : engine.Def V → List (eval.Clause V)
   | .Agg _ _ _ _ _ c => [c]
 
 /-- What a table removes and adds. -/
-def removals (RI : Draft.Interpretation S.voc) : engine.Def V → Set (List V)
+def removals (RI : Lang.Interpretation S.voc) : engine.Def V → Set (List V)
   | .Table _ cols _ (some c) => rowsC RI c cols.val
   | _ => ∅
-def additions (RI : Draft.Interpretation S.voc) : engine.Def V → Set (List V)
+def additions (RI : Lang.Interpretation S.voc) : engine.Def V → Set (List V)
   | .Table _ cols a _ => rowsC RI a cols.val
   | _ => ∅
 
 /-- The value of a let or an aggregation. -/
-def letValue (RI : Draft.Interpretation S.voc) : engine.Def V → Set (List V)
+def letValue (RI : Lang.Interpretation S.voc) : engine.Def V → Set (List V)
   | .Let _ cols c => rowsC RI c cols.val
   | .Agg _ f args groups _ c => aggC RI f args groups.val c
   | _ => ∅
 
-theorem rowsC_local {RI RI' : Draft.Interpretation S.voc} {c : eval.Clause V} (xs : List U32)
+theorem rowsC_local {RI RI' : Lang.Interpretation S.voc} {c : eval.Clause V} (xs : List U32)
     (h : ∀ p ∈ creads c, RI p = RI' p) : rowsC RI c xs = rowsC RI' c xs := by
   unfold rowsC; rw [clauseSem_local c h]
 
-theorem removals_local {RI RI' : Draft.Interpretation S.voc} (d : engine.Def V)
+theorem removals_local {RI RI' : Lang.Interpretation S.voc} (d : engine.Def V)
     (h : ∀ p ∈ defReads d, RI p = RI' p) : removals RI d = removals RI' d := by
   cases d with
   | Table p cols a r =>
@@ -78,13 +78,13 @@ theorem removals_local {RI RI' : Draft.Interpretation S.voc} (d : engine.Def V)
     | some c => exact rowsC_local _ fun p hp => h p (Or.inr ⟨c, rfl, hp⟩)
   | _ => rfl
 
-theorem additions_local {RI RI' : Draft.Interpretation S.voc} (d : engine.Def V)
+theorem additions_local {RI RI' : Lang.Interpretation S.voc} (d : engine.Def V)
     (h : ∀ p ∈ defReads d, RI p = RI' p) : additions RI d = additions RI' d := by
   cases d with
   | Table p cols a r => exact rowsC_local _ fun p hp => h p (Or.inl hp)
   | _ => rfl
 
-theorem letValue_local {RI RI' : Draft.Interpretation S.voc} (d : engine.Def V)
+theorem letValue_local {RI RI' : Lang.Interpretation S.voc} (d : engine.Def V)
     (h : ∀ p ∈ defReads d, RI p = RI' p) : letValue RI d = letValue RI' d := by
   cases d with
   | Let p cols c => exact rowsC_local _ h
@@ -112,7 +112,7 @@ def Held (cells : R → List V) (win : Option (ℕ × Option ℕ)) (τ : ℕ) (X
 
 /-- And `t` is as `d` defines it when the relations are `RI`. -/
 def Fresh (cells : R → List V) (win : Option (ℕ × Option ℕ)) (τ : ℕ) (X : Set (ℕ × List V))
-    (RI : Draft.Interpretation S.voc) (active : Bool) (d : engine.Def V) (t : Table V R) : Prop :=
+    (RI : Lang.Interpretation S.voc) (active : Bool) (d : engine.Def V) (t : Table V R) : Prop :=
   match d with
   | .Table _ _ _ _ => t.journal ≠ none ∧ bounds t.window = win ∧
       (∃ s₀ s, Tab cells t s₀ s ∧ Means cells t.window τ s₀ X ∧
@@ -124,7 +124,7 @@ def Fresh (cells : R → List V) (win : Option (ℕ × Option ℕ)) (τ : ℕ) (
   | _ => Plain cells t (letValue RI d)
 
 theorem Fresh.held {cells : R → List V} {win : Option (ℕ × Option ℕ)} {τ : ℕ} {X : Set (ℕ × List V)}
-    {RI : Draft.Interpretation S.voc} {active : Bool} {d : engine.Def V} {t : Table V R}
+    {RI : Lang.Interpretation S.voc} {active : Bool} {d : engine.Def V} {t : Table V R}
     (h : Fresh cells win τ X RI active d t) : Held cells win τ X d t := by
   cases d with
   | Table => obtain ⟨h₁, h₂, ⟨s₀, s, h₃, h₄, _⟩, _⟩ := h; exact ⟨h₁, h₂, s₀, s, h₃, h₄⟩
@@ -133,7 +133,7 @@ theorem Fresh.held {cells : R → List V} {win : Option (ℕ × Option ℕ)} {τ
   | Agg => exact ⟨_, h⟩
 
 theorem Fresh.local {cells : R → List V} {win : Option (ℕ × Option ℕ)} {τ : ℕ} {X : Set (ℕ × List V)}
-    {RI RI' : Draft.Interpretation S.voc} {active : Bool} {d : engine.Def V} {t : Table V R}
+    {RI RI' : Lang.Interpretation S.voc} {active : Bool} {d : engine.Def V} {t : Table V R}
     (hr : ∀ p ∈ defReads d, RI p = RI' p)
     (h : Fresh cells win τ X RI active d t) : Fresh cells win τ X RI' active d t := by
   cases d with
@@ -152,7 +152,7 @@ theorem Plain.take {cells : R → List V} {t t' : Table V R} {A : Set (List V)} 
   exact ⟨hw.trans h₁, hj.trans h₂, s, hT _ _ h₃, h₄⟩
 
 theorem Fresh.take {cells : R → List V} {win : Option (ℕ × Option ℕ)} {τ : ℕ} {X : Set (ℕ × List V)}
-    {RI : Draft.Interpretation S.voc} {active : Bool} {d : engine.Def V} {t t' : Table V R}
+    {RI : Lang.Interpretation S.voc} {active : Bool} {d : engine.Def V} {t t' : Table V R}
     (h : Fresh cells win τ X RI active d t)
     (hT : ∀ s₀ s, Tab cells t s₀ s → Tab cells t' s₀ s) (hw : t'.window = t.window)
     (hj : t'.journal = t.journal) : Fresh cells win τ X RI active d t' := by
@@ -349,13 +349,13 @@ theorem plain_set {t : Table V R} {A : Set (List V)} (h : Plain cells t A)
       · exact absurd ⟨r, (hst r).2 ⟨hrv, hin⟩, rfl⟩ hn
     · exact hl
 
-theorem rowsC_length {RI : Draft.Interpretation S.voc} {c : eval.Clause V} {xs : List U32}
+theorem rowsC_length {RI : Lang.Interpretation S.voc} {c : eval.Clause V} {xs : List U32}
     {l : List V} (h : l ∈ rowsC RI c xs) : l.length = xs.length := by
   obtain ⟨v, _, h⟩ := h
   have := congrArg List.length ((mapM_some _ _ _).1 h)
   simpa using this.symm
 
-theorem aggC_length {RI : Draft.Interpretation S.voc} {f : U32} {args : eval.Terms V}
+theorem aggC_length {RI : Lang.Interpretation S.voc} {f : U32} {args : eval.Terms V}
     {groups : List U32} {c : eval.Clause V} {l : List V} (hw : ∀ M, ∀ w ∈ S.ωhat f (S.ι' f).2 M, w.length = (S.ι' f).2)
     (h : l ∈ aggC RI f args groups c) :
     l.length = groups.length + (S.ι' f).2 := by
@@ -365,7 +365,7 @@ theorem aggC_length {RI : Draft.Interpretation S.voc} {f : U32} {args : eval.Ter
   simp [this, hw M w hwm]
 
 theorem evaluate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R)}
-    {RI : Draft.Interpretation S.voc} (hrels : RelsOk cells rels.val RI) (d : engine.Def V)
+    {RI : Lang.Interpretation S.voc} (hrels : RelsOk cells rels.val RI) (d : engine.Def V)
     {t : Table V R} (ht : rels.val[(defName d).val]? = some (.Rows t))
     {win : Option (ℕ × Option ℕ)} {τ : ℕ} {X : Set (ℕ × List V)} (hd : DefOk S t.width.val d)
     (hrd : ∀ c ∈ defClauses d, ReadsOk S rels.val rels.val.length c)

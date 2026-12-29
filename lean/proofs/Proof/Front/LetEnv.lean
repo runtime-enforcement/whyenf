@@ -9,7 +9,7 @@ import Proof.Logic.Agree
 import Proof.Logic.LetChain
 
 namespace EnfflashVerified.Front
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 open Logic
 
 variable {Voc : Vocabulary}

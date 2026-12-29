@@ -7,9 +7,9 @@ import Proof.Compiler.Rewrites
 import Proof.FormMean
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V}
@@ -36,34 +36,34 @@ end
 
 theorem feF_vars : ∀ (f : EF.FE) (x : S.voc.𝕍), x ∈ (feF (S := S) M f).fv →
     ∃ y ∈ EF.feVars f, x = M.var y
-  | .bool true, x, h => by simp [feF, Draft.Formula.fv] at h
-  | .bool false, x, h => by simp [feF, UFormula.bot, Draft.Formula.fv] at h
+  | .bool true, x, h => by simp [feF, Lang.Formula.fv] at h
+  | .bool false, x, h => by simp [feF, UFormula.bot, Lang.Formula.fv] at h
   | .lookup _ ts, x, h => by
-    simp only [feF, Draft.Formula.fv, Set.mem_setOf_eq] at h
+    simp only [feF, Lang.Formula.fv, Set.mem_setOf_eq] at h
     obtain ⟨t', ht', h⟩ := h
     obtain ⟨y, hy, rfl⟩ := teTs_vars ts t' ht' x h
     exact ⟨y, by simpa [EF.feVars] using hy, rfl⟩
   | .cmp l _ r, x, h => by
-    simp only [feF, Draft.Formula.fv, Set.mem_setOf_eq, List.mem_cons, List.mem_nil_iff, or_false] at h
+    simp only [feF, Lang.Formula.fv, Set.mem_setOf_eq, List.mem_cons, List.mem_nil_iff, or_false] at h
     obtain ⟨t', ht', h⟩ := h
     rcases ht' with rfl | rfl
     · obtain ⟨y, hy, rfl⟩ := teT_vars l x h; exact ⟨y, by simp [EF.feVars, hy], rfl⟩
     · obtain ⟨y, hy, rfl⟩ := teT_vars r x h; exact ⟨y, by simp [EF.feVars, hy], rfl⟩
   | .and a b, x, h => by
-    simp only [feF, Draft.Formula.fv, Set.mem_union] at h
+    simp only [feF, Lang.Formula.fv, Set.mem_union] at h
     rcases h with h | h
     · obtain ⟨y, hy, rfl⟩ := feF_vars a x h; exact ⟨y, by simp [EF.feVars, hy], rfl⟩
     · obtain ⟨y, hy, rfl⟩ := feF_vars b x h; exact ⟨y, by simp [EF.feVars, hy], rfl⟩
   | .or a b, x, h => by
-    simp only [feF, UFormula.or, Draft.Formula.fv, Set.mem_union] at h
+    simp only [feF, UFormula.or, Lang.Formula.fv, Set.mem_union] at h
     rcases h with h | h
     · obtain ⟨y, hy, rfl⟩ := feF_vars a x h; exact ⟨y, by simp [EF.feVars, hy], rfl⟩
     · obtain ⟨y, hy, rfl⟩ := feF_vars b x h; exact ⟨y, by simp [EF.feVars, hy], rfl⟩
   | .not a, x, h => by
-    simp only [feF, Draft.Formula.fv] at h
+    simp only [feF, Lang.Formula.fv] at h
     obtain ⟨y, hy, rfl⟩ := feF_vars a x h; exact ⟨y, by simpa [EF.feVars] using hy, rfl⟩
 
-variable {σ : Draft.Str S.voc} {i : ℕ}
+variable {σ : Lang.Str S.voc} {i : ℕ}
 
 theorem feF_congr {f : EF.FE} {v w : (S.voc.𝕍 → S.voc.𝔻)} (h : ∀ y ∈ EF.feVars f, v (M.var y) = w (M.var y)) :
     (feF M f).sat σ v i ↔ (feF M f).sat σ w i :=
@@ -116,25 +116,25 @@ end
 theorem renameFilter_sat {m : List (String × String)} {v w : (S.voc.𝕍 → S.voc.𝔻)} :
     ∀ (f : EF.FE), (∀ y ∈ EF.feVars f, w (M.var y) = v (M.var (EF.renameVar m y))) →
       ((feF M (EF.renameFilter m f)).sat σ v i ↔ (feF M f).sat σ w i)
-  | .bool true, _ => by simp [EF.renameFilter, feF, Draft.Formula.sat]
-  | .bool false, _ => by simp [EF.renameFilter, feF, UFormula.bot, Draft.Formula.sat]
+  | .bool true, _ => by simp [EF.renameFilter, feF, Lang.Formula.sat]
+  | .bool false, _ => by simp [EF.renameFilter, feF, UFormula.bot, Lang.Formula.sat]
   | .lookup n ts, h => by
-    simp only [EF.renameFilter, feF, Draft.Formula.sat]
+    simp only [EF.renameFilter, feF, Lang.Formula.sat]
     rw [evalList_rename ts fun y hy => h y (by simpa [EF.feVars] using hy)]
   | .cmp l op r, h => by
-    simp only [EF.renameFilter, feF, Draft.Formula.sat, List.map_cons, List.map_nil]
+    simp only [EF.renameFilter, feF, Lang.Formula.sat, List.map_cons, List.map_nil]
     rw [eval_rename l fun y hy => h y (by simp [EF.feVars, hy]),
       eval_rename r fun y hy => h y (by simp [EF.feVars, hy])]
   | .and a b, h => by
-    simp only [EF.renameFilter, feF, Draft.Formula.sat]
+    simp only [EF.renameFilter, feF, Lang.Formula.sat]
     rw [renameFilter_sat a fun y hy => h y (by simp [EF.feVars, hy]),
       renameFilter_sat b fun y hy => h y (by simp [EF.feVars, hy])]
   | .or a b, h => by
-    simp only [EF.renameFilter, feF, UFormula.or, Draft.Formula.sat]
+    simp only [EF.renameFilter, feF, UFormula.or, Lang.Formula.sat]
     rw [renameFilter_sat a fun y hy => h y (by simp [EF.feVars, hy]),
       renameFilter_sat b fun y hy => h y (by simp [EF.feVars, hy])]
   | .not a, h => by
-    simp only [EF.renameFilter, feF, Draft.Formula.sat]
+    simp only [EF.renameFilter, feF, Lang.Formula.sat]
     rw [renameFilter_sat a fun y hy => h y (by simpa [EF.feVars] using hy)]
 
 theorem renameGuard_holds {m : List (String × String)} {v w : (S.voc.𝕍 → S.voc.𝔻)} (g : EF.GP)
@@ -215,7 +215,7 @@ theorem exists_forall₂ {α β : Type} (f : α → β) :
 theorem conjStep_sat {v : (S.voc.𝕍 → S.voc.𝔻)} (acc f : EF.FE) :
     (feF M (EF.conjStep acc f)).sat σ v i ↔ (feF M acc).sat σ v i ∧ (feF M f).sat σ v i := by
   unfold EF.conjStep
-  split <;> simp [feF, Draft.Formula.sat]
+  split <;> simp [feF, Lang.Formula.sat]
 
 theorem foldl_conjStep_sat {v : (S.voc.𝕍 → S.voc.𝔻)} : ∀ (fs : List EF.FE) (acc : EF.FE),
     (feF M (fs.foldl EF.conjStep acc)).sat σ v i ↔
@@ -228,16 +228,16 @@ theorem foldl_conjStep_sat {v : (S.voc.𝕍 → S.voc.𝔻)} : ∀ (fs : List EF
 theorem conjFilters_sat {v : (S.voc.𝕍 → S.voc.𝔻)} (fs : List EF.FE) :
     (feF M (EF.conjFilters fs)).sat σ v i ↔ ∀ f ∈ fs, (feF M f).sat σ v i := by
   unfold EF.conjFilters
-  rw [foldl_conjStep_sat]; simp [feF, Draft.Formula.sat]
+  rw [foldl_conjStep_sat]; simp [feF, Lang.Formula.sat]
 
 end EnfflashVerified
 
 /-! The inlined clause implies the clause. -/
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 
@@ -284,7 +284,7 @@ theorem inlineGuard_other {a : EF.LetDef} {aG : List EF.GP} {g : EF.GP} {o : Lis
     simp only [EF.inlineGuard, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
     exact ⟨h.1.symm, h.2.symm⟩
 
-variable {V : Type} {S : EnfflashCore.Sem V} (M : EFNames V) (σ : Draft.Str S.voc) (i : ℕ)
+variable {V : Type} {S : EnfflashCore.Sem V} (M : EFNames V) (σ : Lang.Str S.voc) (i : ℕ)
 
 /-- The variables of a let's guards and filter. -/
 def letVars (a : EF.LetDef) : List String :=
@@ -447,20 +447,20 @@ end EnfflashVerified
 /-! The clause implies the inlined clause. -/
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 
-variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Draft.Str S.voc} {i : ℕ}
+variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Lang.Str S.voc} {i : ℕ}
 
 /-- The variables of a clause. -/
 def hostVars (cl : EF.EClause) : List String :=
   cl.patterns.flatten.flatMap EF.gpVars ++ EF.feVars cl.filter
 
 /-- Every row of the let's relation comes from its clause. -/
-def RowsOut (M : EFNames V) (σ : Draft.Str S.voc) (i : ℕ) (a : EF.LetDef) : Prop :=
+def RowsOut (M : EFNames V) (σ : Lang.Str S.voc) (i : ℕ) (a : EF.LetDef) : Prop :=
   ∀ ev ∈ σ.D i, ev.1 = M.rel a.name → ∃ v', EHolds M σ v' i a.clause ∧
       List.Forall₂ (fun p d => v' (M.var p) = d) (a.params.map (·.1)) ev.2
 

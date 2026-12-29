@@ -6,9 +6,9 @@
 import Proof.Compiler.Replay2
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Logic
 
 theorem amap_find_mem {α : Type} {m : AMap α} {k : String} {a : α} (h : AMap.find m k = some a) :
@@ -36,7 +36,7 @@ theorem fix_id {m : Enf.LetMap} (h : m.all (fun x => x.2.switchNeg.isNone) = tru
 variable {V : Type} {S : EnfflashCore.Sem V}
 
 /-- **`Hyp` without negative switches**: the obligations of the lets of `m`, for any `P`. -/
-theorem hyp_noNeg {P : Draft.Str S.voc → Prop} {Γ : Set (Obl S.voc)} {N : Names Efc.TVar V}
+theorem hyp_noNeg {P : Lang.Str S.voc → Prop} {Γ : Set (Obl S.voc)} {N : Names Efc.TVar V}
     {m : Enf.LetMap} (hN : DomOk N) (h : m.all (fun x => x.2.switchNeg.isNone) = true)
     (hC : ∀ (e : String) df, AMap.find m e = some df → (N.ev e, N.ev s!"Cau_{e}", Sign.plus) ∈ Γ)
     (hS : ∀ (e : String) df, AMap.find m e = some df → (N.ev e, N.ev s!"Sup_{e}", Sign.minus) ∈ Γ) :

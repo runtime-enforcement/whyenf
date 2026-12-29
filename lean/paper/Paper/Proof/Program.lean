@@ -4,9 +4,9 @@
 import Paper.Proof.Trans
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
-open Draft (Item SecKind Clause Sign Filter Atom GArg EGuard EGuards NList Interpretation sections)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
+open Lang (Item SecKind Clause Sign Filter Atom GArg EGuard EGuards NList Interpretation sections)
 
 open Classical
 

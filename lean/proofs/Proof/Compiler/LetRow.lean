@@ -8,9 +8,9 @@ import Proof.Compiler.SnowExactW
 import Proof.Compiler.Defs
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc LoadProof Aeneas.Std
 
 variable {V : Type} [Vals V]
@@ -18,7 +18,7 @@ variable {V : Type} [Vals V]
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 /-- **A let's trigger gives its definition's formula.** -/
-theorem let_row (hC : Compat M N) {σP σC : Draft.Str S.voc} (hσ : CmpOk M N σP)
+theorem let_row (hC : Compat M N) {σP σC : Lang.Str S.voc} (hσ : CmpOk M N σP)
     {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
     {ex : Bool} {n n' : ℕ} {c : EF.EClause} (hsn : (snowC sg letMap ex t).run n = .ok (c, n'))
     (hB : n' ≤ B)

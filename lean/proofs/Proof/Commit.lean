@@ -6,9 +6,9 @@
 import Proof.Ends
 
 namespace EnfflashVerified.Fin
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace runA)
+open EnfflashVerified.EfRun (Trace runA)
 open Paper (StabOrder Stable ValsIn ValsIn_mono ValsIn_finite Wb Wb_base Wb_mono Wb_down Wb_Φ Wb_finite)
 open EnfflashCore EnfflashCore.Ext
 

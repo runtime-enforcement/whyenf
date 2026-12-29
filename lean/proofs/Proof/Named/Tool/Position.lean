@@ -5,10 +5,10 @@
 import Proof.AlgRun
 
 namespace EnfflashVerified
-open Draft (Signature Enforcer DB Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Signature Enforcer DB Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
-open Draft.Enforcer
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
+open Lang.Enforcer
 
 section
 variable {Sig : Signature} {Cau Sup : Set Sig.ℰ} (E : Enforcer Sig Cau Sup) (ρ : Trace Sig)

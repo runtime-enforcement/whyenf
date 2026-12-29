@@ -14,7 +14,7 @@ variable {V : Type} [Vals V]
 
 theorem rule_static (S : Sem V) {l : Efc.Core.Loaded} (hok : Efc.Check.ok l = true) (hr : Efc.Check.ruleOk l = true)
     {r₀ : Efc.Core.Rule} (hr₀ : r₀ ∈ Efc.Check.rules l.prog) {er : engine.Rule V} (hl : liftRule r₀ = some er) :
-    ∃ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs ∧ Draft.Term.varsList (Terms.abs S er.args) ⊆ Vs ∧
+    ∃ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs ∧ Lang.Term.varsList (Terms.abs S er.args) ⊆ Vs ∧
       ∀ n ∈ Efc.Load.firstNums r₀.trigger, ∀ x, u32 n = some x → x ∈ Vs := by
   simp only [liftRule, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
     Option.some.injEq] at hl

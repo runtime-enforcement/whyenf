@@ -23,58 +23,58 @@ variable {T : Type} {Ev : String → Prop} {items : List SrcItem} {s0 : Load.St}
 def EvN (Ev : String → Prop) (sf : Load.St) (n : String) : Prop := Ev n ∧ ∃ p, sf.numbers.find n = some p
 
 /-- The event `e` with its number. -/
-def num (S : Sem V) (A : EFNames V) (e : Fact V) : Draft.REv S.voc := (A.rel e.1, e.2)
+def num (S : Sem V) (A : EFNames V) (e : Fact V) : Lang.REv S.voc := (A.rel e.1, e.2)
 
 /-- `Ce` is `Cs` with numbers. -/
-structure FactsIs (S : Sem V) (A : EFNames V) (Ev : String → Prop) (sf : Load.St) (Cs : Set (Fact V)) (Ce : Set (Draft.REv S.voc)) : Prop where
+structure FactsIs (S : Sem V) (A : EFNames V) (Ev : String → Prop) (sf : Load.St) (Cs : Set (Fact V)) (Ce : Set (Lang.REv S.voc)) : Prop where
   ev : ∀ e ∈ Cs, EvN Ev sf e.1
   eq : Ce = num S A '' Cs
 
 /-- The events of the log: `D` with numbers, and the comparisons. -/
 structure EventsIs (M : Meaning V) (S : Sem V) (A : EFNames V) (Ev : String → Prop) (sf : Load.St) (D : Set (Fact V))
-    (De : Set (Draft.REv S.voc)) : Prop where
+    (De : Set (Lang.REv S.voc)) : Prop where
   ev : ∀ n, EvN Ev sf n → ∀ r, (A.rel n, r) ∈ De ↔ (n, r) ∈ D
   cmp : ∀ op p, CmpIs sf op p → ∀ a b, (A.cmp op, [a, b]) ∈ De ↔ M.fn (opFn op) [a, b] = Vals.of (.int 1)
 
 /-! ### Obligations -/
 
 /-- What a time-point has done so far, by names: the obligations, and the events caused and suppressed. -/
-abbrev ActsN (M : Meaning V) [NamesOf M] := Set (Draft.Obligation (VE M)) × Set (Draft.REv (VE M)) × Set (Draft.REv (VE M))
+abbrev ActsN (M : Meaning V) [NamesOf M] := Set (Lang.Obligation (VE M)) × Set (Lang.REv (VE M)) × Set (Lang.REv (VE M))
 
 section
-variable {Voc : Draft.Vocabulary}
+variable {Voc : Lang.Vocabulary}
 
-/-- `Draft.Update`, on what a time-point has done so far. -/
-def updN (P : Draft.Program Voc.toNames) (last : Bool) (n : ℕ) (T : Draft.Tables Voc) (τ : ℕ) (D : Set (Draft.REv Voc))
-    (x : Set (Draft.Obligation Voc) × Set (Draft.REv Voc) × Set (Draft.REv Voc)) (r : Draft.Item Voc.toNames) :
-    Set (Draft.Obligation Voc) × Set (Draft.REv Voc) × Set (Draft.REv Voc) :=
-  Draft.Update P last n r x.1 ⟨T, τ, D, x.2.1, x.2.2⟩
+/-- `Lang.Update`, on what a time-point has done so far. -/
+def updN (P : Lang.Program Voc.toNames) (last : Bool) (n : ℕ) (T : Lang.Tables Voc) (τ : ℕ) (D : Set (Lang.REv Voc))
+    (x : Set (Lang.Obligation Voc) × Set (Lang.REv Voc) × Set (Lang.REv Voc)) (r : Lang.Item Voc.toNames) :
+    Set (Lang.Obligation Voc) × Set (Lang.REv Voc) × Set (Lang.REv Voc) :=
+  Lang.Update P last n r x.1 ⟨T, τ, D, x.2.1, x.2.2⟩
 
 /-- A section, by names. -/
-noncomputable def secN (P : Draft.Program Voc.toNames) (last : Bool) (n : ℕ) (T : Draft.Tables Voc) (τ : ℕ) (D : Set (Draft.REv Voc))
-    (x : Set (Draft.Obligation Voc) × Set (Draft.REv Voc) × Set (Draft.REv Voc)) (s : Draft.SecKind × List (Draft.Item Voc.toNames)) :
-    Option (Set (Draft.Obligation Voc) × Set (Draft.REv Voc) × Set (Draft.REv Voc)) :=
+noncomputable def secN (P : Lang.Program Voc.toNames) (last : Bool) (n : ℕ) (T : Lang.Tables Voc) (τ : ℕ) (D : Set (Lang.REv Voc))
+    (x : Set (Lang.Obligation Voc) × Set (Lang.REv Voc) × Set (Lang.REv Voc)) (s : Lang.SecKind × List (Lang.Item Voc.toNames)) :
+    Option (Set (Lang.Obligation Voc) × Set (Lang.REv Voc) × Set (Lang.REv Voc)) :=
   match s.1 with
   | .once => some (s.2.foldl (updN P last n T τ D) x)
-  | .fixpoint => Draft.repeatUntilUnchanged (s.2.foldl (updN P last n T τ D)) x
+  | .fixpoint => Lang.repeatUntilUnchanged (s.2.foldl (updN P last n T τ D)) x
 
 /-- An effect takes place. -/
-def nowN (α : Draft.Sign) (E : Set (Draft.REv Voc)) (x : Set (Draft.Obligation Voc) × Set (Draft.REv Voc) × Set (Draft.REv Voc)) :
-    Set (Draft.Obligation Voc) × Set (Draft.REv Voc) × Set (Draft.REv Voc) :=
+def nowN (α : Lang.Sign) (E : Set (Lang.REv Voc)) (x : Set (Lang.Obligation Voc) × Set (Lang.REv Voc) × Set (Lang.REv Voc)) :
+    Set (Lang.Obligation Voc) × Set (Lang.REv Voc) × Set (Lang.REv Voc) :=
   match α with
   | .plus => (x.1, x.2.1 ∪ E, x.2.2)
   | .minus => (x.1, x.2.1, x.2.2 ∪ E)
 
-theorem updN_rule (P : Draft.Program Voc.toNames) (last : Bool) (n : ℕ) (T : Draft.Tables Voc) (τ : ℕ) (D : Set (Draft.REv Voc))
-    (x : Set (Draft.Obligation Voc) × Set (Draft.REv Voc) × Set (Draft.REv Voc)) (lb : Option Draft.Label) (α : Draft.Sign) (p : Voc.ℰ)
-    (ts : List (Draft.Term Voc.toNames)) (delay next : Option ℕ) (c : Draft.Clause Voc.toNames) (φ : Draft.Filter Voc.toNames)
-    {𝒱 : Set (Draft.Val Voc)} (h𝒱 : c.sem (Draft.Interp P ⟨T, τ, D, x.2.1, x.2.2⟩) ∅ = 𝒱) :
+theorem updN_rule (P : Lang.Program Voc.toNames) (last : Bool) (n : ℕ) (T : Lang.Tables Voc) (τ : ℕ) (D : Set (Lang.REv Voc))
+    (x : Set (Lang.Obligation Voc) × Set (Lang.REv Voc) × Set (Lang.REv Voc)) (lb : Option Lang.Label) (α : Lang.Sign) (p : Voc.ℰ)
+    (ts : List (Lang.Term Voc.toNames)) (delay next : Option ℕ) (c : Lang.Clause Voc.toNames) (φ : Lang.Filter Voc.toNames)
+    {𝒱 : Set (Lang.Val Voc)} (h𝒱 : c.sem (Lang.Interp P ⟨T, τ, D, x.2.1, x.2.2⟩) ∅ = 𝒱) :
     updN P last n T τ D x (.rule lb α p ts delay next c φ) =
       match delay, next with
-      | some N, _ => if last = true ∧ N = 0 then nowN α {e | ∃ v ∈ 𝒱, ∃ a, Draft.evalList? v ts = some a ∧ e = (p, a)} x
-          else (x.1 ∪ {o | ∃ v ∈ 𝒱, ∃ a, Draft.evalList? v ts = some a ∧ o = ⟨(p, a), α, φ, v, (.ts, τ + N)⟩}, x.2)
-      | none, some N => (x.1 ∪ {o | ∃ v ∈ 𝒱, ∃ a, Draft.evalList? v ts = some a ∧ o = ⟨(p, a), α, φ, v, (.tp, n + N)⟩}, x.2)
-      | none, none => nowN α {e | ∃ v ∈ 𝒱, ∃ a, Draft.evalList? v ts = some a ∧ e = (p, a)} x := by
+      | some N, _ => if last = true ∧ N = 0 then nowN α {e | ∃ v ∈ 𝒱, ∃ a, Lang.evalList? v ts = some a ∧ e = (p, a)} x
+          else (x.1 ∪ {o | ∃ v ∈ 𝒱, ∃ a, Lang.evalList? v ts = some a ∧ o = ⟨(p, a), α, φ, v, (.ts, τ + N)⟩}, x.2)
+      | none, some N => (x.1 ∪ {o | ∃ v ∈ 𝒱, ∃ a, Lang.evalList? v ts = some a ∧ o = ⟨(p, a), α, φ, v, (.tp, n + N)⟩}, x.2)
+      | none, none => nowN α {e | ∃ v ∈ 𝒱, ∃ a, Lang.evalList? v ts = some a ∧ e = (p, a)} x := by
   subst h𝒱
   cases delay <;> cases next <;> cases α <;> rfl
 
@@ -82,7 +82,7 @@ end
 
 /-- The obligation `o` by names and `e` by numbers are the same one. -/
 structure DutyIs (M : Meaning V) [NamesOf M] (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
-    (X : Ext.XProgram S.voc) (o : Draft.Obligation (VE M)) (e : Ext.Duty S.voc × (Draft.DKind × ℕ)) : Prop where
+    (X : Ext.XProgram S.voc) (o : Lang.Obligation (VE M)) (e : Ext.Duty S.voc × (Lang.DKind × ℕ)) : Prop where
   ev : EvN Ev sf o.e.1
   event : e.1.event = num S A o.e
   sign : e.1.sign = o.sign
@@ -91,7 +91,7 @@ structure DutyIs (M : Meaning V) [NamesOf M] (S : Sem V) (A : EFNames V) (Ev : S
     (X.applies e.1.excuse Re e.1.val ↔ ¬ HoldsFrom Rs o.val φ)) ∧ ∀ n, o.due = (.tp, n) → φ = .bool true
 
 structure DutiesIs (M : Meaning V) [NamesOf M] (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
-    (X : Ext.XProgram S.voc) (Ωs : Set (Draft.Obligation (VE M))) (Ωe : Ext.Duties S.voc) : Prop where
+    (X : Ext.XProgram S.voc) (Ωs : Set (Lang.Obligation (VE M))) (Ωe : Ext.Duties S.voc) : Prop where
   fwd : ∀ o ∈ Ωs, ∃ e ∈ Ωe, DutyIs M S A Ev items sf X o e
   bwd : ∀ e ∈ Ωe, ∃ o ∈ Ωs, DutyIs M S A Ev items sf X o e
 
@@ -105,8 +105,8 @@ structure ActsIs (M : Meaning V) [NamesOf M] (S : Sem V) (A : EFNames V) (Ev : S
 
 /-- The rule `it` of the engine is the rule `d` of the file. -/
 inductive RuleIn (M : Meaning V) [NamesOf M] (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
-    (X : Ext.XProgram S.voc) : SrcItem → Draft.Item S.voc.toNames → Prop
-  | mk {cause : Bool} {p : String} {ts : List TE} {delay next : Option ℕ} {c : EClause} {φ : FE} {lb : Option Draft.Label}
+    (X : Ext.XProgram S.voc) : SrcItem → Lang.Item S.voc.toNames → Prop
+  | mk {cause : Bool} {p : String} {ts : List TE} {delay next : Option ℕ} {c : EClause} {φ : FE} {lb : Option Lang.Label}
       {cts : List Efc.Core.Term} {ets : eval.Terms V} {lets : List (String × FLet)} {cc : Core.Clause} {cl : eval.Clause V}
       (hp : EvN Ev sf p) (hts : TermIs.TermsIs sf (tes ts) cts) (hl : liftTerms cts = some ets)
       (hlets : (lets, SrcItem.rule cause p ts delay next c φ) ∈ withLets [] items)
@@ -138,7 +138,7 @@ theorem Made.rel_inj {n n' : String} (h : EvN Ev sf n) (h' : EvN Ev sf n') (he :
   subst a
   exact H.num_inj hp hp'
 
-theorem Made.fact_mem {Cs : Set (Fact V)} {Ce : Set (Draft.REv S.voc)} (h : FactsIs S A Ev sf Cs Ce) {n : String} (hn : EvN Ev sf n)
+theorem Made.fact_mem {Cs : Set (Fact V)} {Ce : Set (Lang.REv S.voc)} (h : FactsIs S A Ev sf Cs Ce) {n : String} (hn : EvN Ev sf n)
     (r : List V) : (A.rel n, r) ∈ Ce ↔ (n, r) ∈ Cs := by
   rw [h.eq]
   constructor
@@ -158,14 +158,14 @@ theorem Made.cmp_ne {op : Efc.EF.Cmp} {p : ℕ} (h : CmpIs sf op p) {n : String}
   obtain ⟨f, h2⟩ := H.cmps op _ h
   rw [h1] at h2; cases h2
 
-theorem Made.fact_cmp {Cs : Set (Fact V)} {Ce : Set (Draft.REv S.voc)} (h : FactsIs S A Ev sf Cs Ce) {op : Efc.EF.Cmp} {p : ℕ}
+theorem Made.fact_cmp {Cs : Set (Fact V)} {Ce : Set (Lang.REv S.voc)} (h : FactsIs S A Ev sf Cs Ce) {op : Efc.EF.Cmp} {p : ℕ}
     (hc : CmpIs sf op p) (r : List V) : (A.cmp op, r) ∉ Ce := by
   rw [h.eq]
   rintro ⟨e, h1, h2⟩
   simp only [num, Prod.mk.injEq] at h2
   exact H.cmp_ne hc (h.ev _ h1) h2.1.symm
 
-theorem Made.fact_inj {Cs Cs' : Set (Fact V)} {Ce : Set (Draft.REv S.voc)} (h : FactsIs S A Ev sf Cs Ce) (h' : FactsIs S A Ev sf Cs' Ce) :
+theorem Made.fact_inj {Cs Cs' : Set (Fact V)} {Ce : Set (Lang.REv S.voc)} (h : FactsIs S A Ev sf Cs Ce) (h' : FactsIs S A Ev sf Cs' Ce) :
     Cs = Cs' := by
   ext ⟨n, r⟩
   constructor
@@ -173,18 +173,18 @@ theorem Made.fact_inj {Cs Cs' : Set (Fact V)} {Ce : Set (Draft.REv S.voc)} (h : 
   · intro h1; exact (H.fact_mem h (h'.ev _ h1) r).1 ((H.fact_mem h' (h'.ev _ h1) r).2 h1)
 
 omit H in
-theorem FactsIs.union {Cs Cs' : Set (Fact V)} {Ce Ce' : Set (Draft.REv S.voc)} (h : FactsIs S A Ev sf Cs Ce) (h' : FactsIs S A Ev sf Cs' Ce') :
+theorem FactsIs.union {Cs Cs' : Set (Fact V)} {Ce Ce' : Set (Lang.REv S.voc)} (h : FactsIs S A Ev sf Cs Ce) (h' : FactsIs S A Ev sf Cs' Ce') :
     FactsIs S A Ev sf (Cs ∪ Cs') (Ce ∪ Ce') :=
   ⟨fun e he => he.elim (h.ev e) (h'.ev e), by rw [h.eq, h'.eq, Set.image_union]⟩
 
 /-- The interpretations of a time-point are the same, for the same events. -/
-theorem Made.interp_same {Ts : Draft.Tables (VE M)} {Te : Draft.Tables S.voc} {τ : ℕ} {D : Set (Fact V)} {De : Set (Draft.REv S.voc)}
-    {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv) {Cs Ss : Set (Fact V)} {Ce Se : Set (Draft.REv S.voc)}
+theorem Made.interp_same {Ts : Lang.Tables (VE M)} {Te : Lang.Tables S.voc} {τ : ℕ} {D : Set (Fact V)} {De : Set (Lang.REv S.voc)}
+    {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv) {Cs Ss : Set (Fact V)} {Ce Se : Set (Lang.REv S.voc)}
     (hT : ∀ l p cols w a r, SrcItem.table l p cols w a r ∈ items → Te (A.rel p) = Ts p) (hD : EventsIs M S A Ev sf D De)
     (h1 : FactsIs S A Ev sf Cs Ce) (h2 : FactsIs S A Ev sf Ss Se) :
-    RelsN M S A sf sf.orders (Known Ev items) (Draft.Interp (V := VE M) (prg M items) ⟨Ts, τ, D, Cs, Ss⟩)
-        (Draft.Interp (V := S.voc) X.prog ⟨Te, τ, De, Ce, Se⟩) ∧
-      ∀ y ∈ withLets [] items, LetsOk M (Draft.Interp (V := VE M) (prg M items) ⟨Ts, τ, D, Cs, Ss⟩) y.1 ∧ LetsRd (Known Ev items) y.1 := by
+    RelsN M S A sf sf.orders (Known Ev items) (Lang.Interp (V := VE M) (prg M items) ⟨Ts, τ, D, Cs, Ss⟩)
+        (Lang.Interp (V := S.voc) X.prog ⟨Te, τ, De, Ce, Se⟩) ∧
+      ∀ y ∈ withLets [] items, LetsOk M (Lang.Interp (V := VE M) (prg M items) ⟨Ts, τ, D, Cs, Ss⟩) y.1 ∧ LetsRd (Known Ev items) y.1 := by
   subst hX
   refine H.interp_rel (𝒮n := ⟨Ts, τ, D, Cs, Ss⟩) (𝒮e := ⟨Te, τ, De, Ce, Se⟩) (tpv := tpv) rfl hT (fun n p hn hp r => ?_) fun op p hc a b => ?_
   · have hN : EvN Ev sf n := ⟨hn, p, hp⟩
@@ -193,7 +193,7 @@ theorem Made.interp_same {Ts : Draft.Tables (VE M)} {Te : Draft.Tables S.voc} {�
       hD.cmp op p hc a b]
 
 /-- The valuations of a trigger, by names and by numbers. -/
-theorem Made.trigger_rel {R : Rels V} {Re : Draft.Interpretation S.voc} (hR : RelsN M S A sf sf.orders (Known Ev items) R Re)
+theorem Made.trigger_rel {R : Rels V} {Re : Lang.Interpretation S.voc} (hR : RelsN M S A sf sf.orders (Known Ev items) R Re)
     {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr : LetsRd (Known Ev items) lets) {c : EClause} {others : List String}
     {cc : Core.Clause} {cl : eval.Clause V} (hrd : ∀ n ∈ reads c, Known Ev items n)
     (hc : ClauseIs' sf sf.orders [] (expand lets [] others c) cc) (hcl : liftClause cc = some cl) :
@@ -231,10 +231,10 @@ theorem clause_names {R : Rels V} {c : EClause} {v : Vl M} (h : v ∈ clause M R
     · exact .inl (List.mem_flatMap.2 ⟨κ, hκ, List.mem_flatMap.2 ⟨γ, hγ, h1⟩⟩)
 
 /-- **A rule does the same by names and by numbers.** -/
-theorem Made.update_rel {Ts : Draft.Tables (VE M)} {Te : Draft.Tables S.voc} {τ n : ℕ} {last : Bool} {D : Set (Fact V)} {De : Set (Draft.REv S.voc)}
+theorem Made.update_rel {Ts : Lang.Tables (VE M)} {Te : Lang.Tables S.voc} {τ n : ℕ} {last : Bool} {D : Set (Fact V)} {De : Set (Lang.REv S.voc)}
     {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv)
     (hT : ∀ l p cols w a r, SrcItem.table l p cols w a r ∈ items → Te (A.rel p) = Ts p) (hD : EventsIs M S A Ev sf D De)
-    {d : SrcItem} {it : Draft.Item S.voc.toNames} (hd : RuleIn M S A Ev items sf X d it) {x : ActsN M} {y : Ext.Acts S.voc}
+    {d : SrcItem} {it : Lang.Item S.voc.toNames} (hd : RuleIn M S A Ev items sf X d it) {x : ActsN M} {y : Ext.Acts S.voc}
     (h : ActsIs M S A Ev items sf X x y) :
     ActsIs M S A Ev items sf X (updN (prg M items) last n Ts τ D x (di d)) (Ext.Update X last n Te τ De it y) := by
   obtain ⟨hR, hLs⟩ := H.interp_same (τ := τ) hX hT hD h.caused h.suppressed
@@ -247,15 +247,15 @@ theorem Made.update_rel {Ts : Draft.Tables (VE M)} {Te : Draft.Tables S.voc} {τ
       have hm := List.mem_map_of_mem (f := (·.2)) hlets
       rw [withLets_items] at hm
       exact H.full _ hm c (.head _)
-    set R := Draft.Interp (V := VE M) (prg M items) ⟨Ts, τ, D, x.2.1, x.2.2⟩ with hRd
-    set Re := Draft.Interp (V := S.voc) X.prog ⟨Te, τ, De, y.2.1, y.2.2⟩
+    set R := Lang.Interp (V := VE M) (prg M items) ⟨Ts, τ, D, x.2.1, x.2.2⟩ with hRd
+    set Re := Lang.Interp (V := S.voc) X.prog ⟨Te, τ, De, y.2.1, y.2.2⟩
     -- the events
-    have hval : ∀ (w : Draft.Val S.voc) (v : Vl M), (∀ x ∈ tesVars ts ++ feVars φ, v x = EfProof.back A sf w x) →
-        Draft.evalList? (V := S.voc) w (Terms.abs S ets) = value v ts := fun w v ha => by
+    have hval : ∀ (w : Lang.Val S.voc) (v : Vl M), (∀ x ∈ tesVars ts ++ feVars φ, v x = EfProof.back A sf w x) →
+        Lang.evalList? (V := S.voc) w (Terms.abs S ets) = value v ts := fun w v ha => by
       rw [evals_num (M := M) H.nums w hts hl]
       exact (value_congr ts fun x hx => ha x (by simp [hx])).symm
     have hA : FactsIs S A Ev sf {e | ∃ v ∈ clause M R ∅ c, ∃ r, value v ts = some r ∧ e = (p, r)}
-        {e | ∃ v ∈ (clauseBack S cl).sem (V := S.voc) Re ∅, ∃ a, Draft.evalList? (V := S.voc) v (Terms.abs S ets) = some a ∧ e = (A.rel p, a)} := by
+        {e | ∃ v ∈ (clauseBack S cl).sem (V := S.voc) Re ∅, ∃ a, Lang.evalList? (V := S.voc) v (Terms.abs S ets) = some a ∧ e = (A.rel p, a)} := by
       refine ⟨?_, ?_⟩
       · rintro e ⟨v, -, r, -, rfl⟩; exact hp
       · ext e
@@ -268,13 +268,13 @@ theorem Made.update_rel {Ts : Draft.Tables (VE M)} {Te : Draft.Tables S.voc} {τ
           exact ⟨w, hw, r, by rw [hval w v hvw]; exact hr, rfl⟩
     have hnow : ActsIs M S A Ev items sf X
         (nowN (Voc := VE M) (if cause then .plus else .minus) {e | ∃ v ∈ clause M R ∅ c, ∃ r, value v ts = some r ∧ e = (p, r)} x)
-        (Ext.happen (signOf cause) {e | ∃ v ∈ (clauseBack S cl).sem (V := S.voc) Re ∅, ∃ a, Draft.evalList? (V := S.voc) v (Terms.abs S ets) = some a ∧
+        (Ext.happen (signOf cause) {e | ∃ v ∈ (clauseBack S cl).sem (V := S.voc) Re ∅, ∃ a, Lang.evalList? (V := S.voc) v (Terms.abs S ets) = some a ∧
           e = (A.rel p, a)} y) := by
       cases cause
       · exact ⟨h.duties, h.caused, h.suppressed.union hA⟩
       · exact ⟨h.duties, h.caused.union hA, h.suppressed⟩
     -- the obligations
-    have hduty : ∀ (k : Draft.DKind × ℕ), (∀ m, k = (.tp, m) → φ = .bool true) → ∀ v w a, w ∈ (clauseBack S cl).sem (V := S.voc) Re ∅ → Numd sf w →
+    have hduty : ∀ (k : Lang.DKind × ℕ), (∀ m, k = (.tp, m) → φ = .bool true) → ∀ v w a, w ∈ (clauseBack S cl).sem (V := S.voc) Re ∅ → Numd sf w →
         EfProof.back (M := M) A sf w ∈ clause M R ∅ (expand lets [] (tesVars ts ++ feVars φ) c) →
         (∀ x ∈ tesVars ts ++ feVars φ, v x = EfProof.back A sf w x) →
         DutyIs M S A Ev items sf X ⟨(p, a), if cause then .plus else .minus, df φ, v, k⟩ (⟨(A.rel p, a), signOf cause,
@@ -291,9 +291,9 @@ theorem Made.update_rel {Ts : Draft.Tables (VE M)} {Te : Draft.Tables S.voc} {τ
       · obtain ⟨γ, hγ, hxγ⟩ := List.mem_flatMap.1 (h1 κ hκ)
         exact (Set.ext_iff.1 hdom x).2 (.inr ⟨γ, hγ, hxγ⟩)
       · exact absurd hx0 (h1 κ0 hκ0)
-    have hlater : ∀ (k : Draft.DKind × ℕ), (∀ m, k = (.tp, m) → φ = .bool true) → ActsIs M S A Ev items sf X
+    have hlater : ∀ (k : Lang.DKind × ℕ), (∀ m, k = (.tp, m) → φ = .bool true) → ActsIs M S A Ev items sf X
         (x.1 ∪ {o | ∃ v ∈ clause M R ∅ c, ∃ r, value v ts = some r ∧ o = ⟨(p, r), if cause then .plus else .minus, df φ, v, k⟩}, x.2)
-        (y.1 ∪ {o | ∃ d ∈ {o : Ext.Duty S.voc | ∃ v ∈ (clauseBack S cl).sem (V := S.voc) Re ∅, ∃ a, Draft.evalList? (V := S.voc) v (Terms.abs S ets) = some a ∧
+        (y.1 ∪ {o | ∃ d ∈ {o : Ext.Duty S.voc | ∃ v ∈ (clauseBack S cl).sem (V := S.voc) Re ∅, ∃ a, Lang.evalList? (V := S.voc) v (Terms.abs S ets) = some a ∧
           o = ⟨(A.rel p, a), signOf cause, X.excuse (.rule lb (signOf cause) (A.rel p) (Terms.abs S ets) delay next (clauseBack S cl) .tt), v⟩},
             o = (d, k)}, y.2) := by
       intro k hk
@@ -324,12 +324,12 @@ end
 /-! ### Passes -/
 
 section
-variable {Voc : Draft.Vocabulary} (P : Draft.Program Voc.toNames)
+variable {Voc : Lang.Vocabulary} (P : Lang.Program Voc.toNames)
 
 /-- What a rule adds to the obligations, and what it does to the events, do not depend on the obligations. -/
-theorem updN_duties (last : Bool) (n : ℕ) (T : Draft.Tables Voc) (τ : ℕ) (D : Set (Draft.REv Voc)) (r : Draft.Item Voc.toNames)
-    (E : Set (Draft.REv Voc) × Set (Draft.REv Voc)) :
-    ∃ (N : Set (Draft.Obligation Voc)) (E' : _), ∀ Ω, updN P last n T τ D (Ω, E) r = (Ω ∪ N, E') := by
+theorem updN_duties (last : Bool) (n : ℕ) (T : Lang.Tables Voc) (τ : ℕ) (D : Set (Lang.REv Voc)) (r : Lang.Item Voc.toNames)
+    (E : Set (Lang.REv Voc) × Set (Lang.REv Voc)) :
+    ∃ (N : Set (Lang.Obligation Voc)) (E' : _), ∀ Ω, updN P last n T τ D (Ω, E) r = (Ω ∪ N, E') := by
   cases r with
   | rule lb α p ts delay next c φ =>
     simp only [updN_rule P last n T τ D _ lb α p ts delay next c φ rfl]
@@ -354,17 +354,17 @@ theorem updN_duties (last : Bool) (n : ℕ) (T : Draft.Tables Voc) (τ : ℕ) (D
   | agg => exact ⟨∅, E, fun Ω => by rw [Set.union_empty]; rfl⟩
   | sec => exact ⟨∅, E, fun Ω => by rw [Set.union_empty]; rfl⟩
 
-theorem passN_duties (last : Bool) (n : ℕ) (T : Draft.Tables Voc) (τ : ℕ) (D : Set (Draft.REv Voc)) : ∀ (rs : List (Draft.Item Voc.toNames))
-    (E : Set (Draft.REv Voc) × Set (Draft.REv Voc)),
-    ∃ (N : Set (Draft.Obligation Voc)) (E' : _), ∀ Ω, rs.foldl (updN P last n T τ D) (Ω, E) = (Ω ∪ N, E')
+theorem passN_duties (last : Bool) (n : ℕ) (T : Lang.Tables Voc) (τ : ℕ) (D : Set (Lang.REv Voc)) : ∀ (rs : List (Lang.Item Voc.toNames))
+    (E : Set (Lang.REv Voc) × Set (Lang.REv Voc)),
+    ∃ (N : Set (Lang.Obligation Voc)) (E' : _), ∀ Ω, rs.foldl (updN P last n T τ D) (Ω, E) = (Ω ∪ N, E')
   | [], E => ⟨∅, E, fun Ω => by simp⟩
   | r :: rs, E => by
     obtain ⟨N1, E1, h1⟩ := updN_duties P last n T τ D r E
     obtain ⟨N2, E2, h2⟩ := passN_duties last n T τ D rs E1
     exact ⟨N1 ∪ N2, E2, fun Ω => by rw [List.foldl_cons, h1, h2, Set.union_assoc]⟩
 
-theorem passN_stable (last : Bool) (n : ℕ) (T : Draft.Tables Voc) (τ : ℕ) (D : Set (Draft.REv Voc)) (rs : List (Draft.Item Voc.toNames))
-    (x : Set (Draft.Obligation Voc) × Set (Draft.REv Voc) × Set (Draft.REv Voc)) (h : (rs.foldl (updN P last n T τ D) x).2 = x.2) :
+theorem passN_stable (last : Bool) (n : ℕ) (T : Lang.Tables Voc) (τ : ℕ) (D : Set (Lang.REv Voc)) (rs : List (Lang.Item Voc.toNames))
+    (x : Set (Lang.Obligation Voc) × Set (Lang.REv Voc) × Set (Lang.REv Voc)) (h : (rs.foldl (updN P last n T τ D) x).2 = x.2) :
     rs.foldl (updN P last n T τ D) (rs.foldl (updN P last n T τ D) x) = rs.foldl (updN P last n T τ D) x := by
   obtain ⟨Ω, E⟩ := x
   obtain ⟨N, E', hN⟩ := passN_duties P last n T τ D rs E
@@ -388,7 +388,7 @@ theorem repeat_rel {α β γ δ : Type} (Rl : α → β → Prop) {f : α → α
     (hfg : ∀ x y, Rl x y → Rl (f x) (g y))
     (hst : ∀ x y x' y', Rl x y → Rl x' y' → (s x = s x' ↔ t y = t y'))
     (hf : ∀ x, s (f x) = s x → f (f x) = f x) (hg : ∀ y, t (g y) = t y → g (g y) = g y) {x : α} {y : β} (h : Rl x y) :
-    Option.Rel Rl (Draft.repeatUntilUnchanged f x) (Draft.repeatUntilUnchanged g y) := by
+    Option.Rel Rl (Lang.repeatUntilUnchanged f x) (Lang.repeatUntilUnchanged g y) := by
   classical
   have hk : ∀ k, Rl (f^[k] x) (g^[k] y) := by
     intro k
@@ -407,7 +407,7 @@ theorem repeat_rel {α β γ δ : Type} (Rl : α → β → Prop) {f : α → α
       rw [Function.iterate_succ_apply'] at h2
       refine ⟨k + 1, ?_⟩
       rw [Function.iterate_succ_apply', Function.iterate_succ_apply']; exact hf _ h2
-  unfold Draft.repeatUntilUnchanged
+  unfold Lang.repeatUntilUnchanged
   by_cases hs : ∃ k, f^[k + 1] x = f^[k] x
   · have he := hiff.1 hs
     rw [dif_pos hs, dif_pos he]
@@ -423,10 +423,10 @@ section
 variable (H : Made M S A Ev items s0 sf l table prog kinds ws)
 include H
 
-theorem Made.pass_rel {Ts : Draft.Tables (VE M)} {Te : Draft.Tables S.voc} {τ n : ℕ} {last : Bool} {D : Set (Fact V)} {De : Set (Draft.REv S.voc)}
+theorem Made.pass_rel {Ts : Lang.Tables (VE M)} {Te : Lang.Tables S.voc} {τ n : ℕ} {last : Bool} {D : Set (Fact V)} {De : Set (Lang.REv S.voc)}
     {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv)
     (hT : ∀ l p cols w a r, SrcItem.table l p cols w a r ∈ items → Te (A.rel p) = Ts p) (hD : EventsIs M S A Ev sf D De) :
-    ∀ {rs : List SrcItem} {rs' : List (Draft.Item S.voc.toNames)}, List.Forall₂ (RuleIn M S A Ev items sf X) rs rs' →
+    ∀ {rs : List SrcItem} {rs' : List (Lang.Item S.voc.toNames)}, List.Forall₂ (RuleIn M S A Ev items sf X) rs rs' →
       ∀ (x : ActsN M) (y : Ext.Acts S.voc), ActsIs M S A Ev items sf X x y →
       ActsIs M S A Ev items sf X ((rs.map di).foldl (updN (prg M items) last n Ts τ D) x) (Ext.pass X last n rs' Te τ De y) := by
   intro rs rs' hrs
@@ -450,7 +450,7 @@ theorem Made.acts_same {X : Ext.XProgram S.voc} {x x' : ActsN M} {y y' : Ext.Act
 
 /-- A section of the file and one of the engine. -/
 def SecIn (M : Meaning V) [NamesOf M] (S : Sem V) (A : EFNames V) (Ev : String → Prop) (items : List SrcItem) (sf : Load.St)
-    (X : Ext.XProgram S.voc) (s : Draft.SecKind × List (Draft.Item (VE M).toNames)) (s' : Draft.SecKind × List (Draft.Item S.voc.toNames)) : Prop :=
+    (X : Ext.XProgram S.voc) (s : Lang.SecKind × List (Lang.Item (VE M).toNames)) (s' : Lang.SecKind × List (Lang.Item S.voc.toNames)) : Prop :=
   s'.1 = s.1 ∧ ∃ rs, s.2 = rs.map di ∧ List.Forall₂ (RuleIn M S A Ev items sf X) rs s'.2
 
 omit H in
@@ -461,10 +461,10 @@ theorem rel_bind {α β γ δ : Type*} {Rl : α → β → Prop} {Rl' : γ → �
   | some h => exact hf _ _ h
 
 /-- **The sections do the same by names and by numbers.** -/
-theorem Made.sections_rel {Ts : Draft.Tables (VE M)} {Te : Draft.Tables S.voc} {τ n : ℕ} {last : Bool} {D : Set (Fact V)} {De : Set (Draft.REv S.voc)}
+theorem Made.sections_rel {Ts : Lang.Tables (VE M)} {Te : Lang.Tables S.voc} {τ n : ℕ} {last : Bool} {D : Set (Fact V)} {De : Set (Lang.REv S.voc)}
     {X : Ext.XProgram S.voc} (hX : X = readback S l prog kinds ws tpv)
     (hT : ∀ l p cols w a r, SrcItem.table l p cols w a r ∈ items → Te (A.rel p) = Ts p) (hD : EventsIs M S A Ev sf D De) :
-    ∀ {ss : List (Draft.SecKind × List (Draft.Item (VE M).toNames))} {ss' : List (Draft.SecKind × List (Draft.Item S.voc.toNames))},
+    ∀ {ss : List (Lang.SecKind × List (Lang.Item (VE M).toNames))} {ss' : List (Lang.SecKind × List (Lang.Item S.voc.toNames))},
       List.Forall₂ (SecIn M S A Ev items sf X) ss ss' →
       ∀ {x : ActsN M} {y : Ext.Acts S.voc}, ActsIs M S A Ev items sf X x y →
       Option.Rel (ActsIs M S A Ev items sf X)

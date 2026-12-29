@@ -13,9 +13,9 @@ import Proof.Front.Link
 import Spec.Env
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
   Logic LoadProof Front
 open EnfflashCore.Ext
@@ -81,7 +81,7 @@ theorem readback_sound_loaded {used : List String} (hr : Efc.Check.ruleOk l = tr
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hrun : ∀ {ρ : Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
       (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ)),
-      ∃ (σA σP : Draft.Str S.voc) (Γ : Set (Obl S.voc)) (P : Draft.Str S.voc → Prop),
+      ∃ (σA σP : Lang.Str S.voc) (Γ : Set (Obl S.voc)) (P : Lang.Str S.voc → Prop),
         (∀ items perClause known, EF.compileStages sg tnf' = .ok (items, perClause, known) →
           ∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ pg.items.map EF.Item.defName →
             ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0) ∧ CmpOk M (liftN N) σA ∧ (∀ S', P S' ↔ NegP (S := S) (liftN N) (EF.negLets tnf') S') ∧
@@ -97,7 +97,7 @@ theorem readback_sound_loaded {used : List String} (hr : Efc.Check.ruleOk l = tr
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
       ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
       (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
-      ∀ N', (whenBack er.when).1 = some N' → ∀ j n (v : Draft.Val S.voc), v.Covers Vs →
+      ∀ N', (whenBack er.when).1 = some N' → ∀ j n (v : Lang.Val S.voc), v.Covers Vs →
         (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v.tot j →
         j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N') →
         (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))

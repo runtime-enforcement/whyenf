@@ -89,7 +89,7 @@ end
 section
 variable {c : Efc.Core.Compiled} {T : load.Tables} {M : Gen.Meaning Value} {E : Finset (String × ℕ)} {sg₀ : Efc.Sig}
 
-theorem table_of (hS : Same T c) {σ' : EfNew.Trace (voc M E).toSignature} {inp : ℕ → Gen.Entry Value} {d : Gen.Tool Value}
+theorem table_of (hS : Same T c) {σ' : EfRun.Trace (voc M E).toSignature} {inp : ℕ → Gen.Entry Value} {d : Gen.Tool Value}
     (h : Correct M E sg₀ c inp σ' d) : ∀ x ∈ d.outs, InTable T x.2 := by
   have hl : T.names.val.length = c.names.length := by have := congrArg List.length hS.names; simpa using this
   intro x hx

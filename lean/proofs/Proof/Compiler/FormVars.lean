@@ -6,14 +6,14 @@ import Spec.Formula
 import Proof.FormMean
 
 namespace EnfflashVerified
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 
 variable {V : Type} {S : EnfflashCore.Sem V} {ν : Type} {N : Names ν V}
 
 /-- `y` is the number of a variable of the compiler. -/
 def IsVar (N : Names ν V) (y : Aeneas.Std.U32) : Prop := ∃ x, y = N.var x
 
-theorem mem_terms {t : Draft.Term S.voc.toNames} : ∀ {ts : List (Efc.Term ν)}, t ∈ terms N ts → ∃ u ∈ ts, t = term N u
+theorem mem_terms {t : Lang.Term S.voc.toNames} : ∀ {ts : List (Efc.Term ν)}, t ∈ terms N ts → ∃ u ∈ ts, t = term N u
   | [], h => by simp [terms] at h
   | u :: us, h => by
     simp only [terms, List.mem_cons] at h

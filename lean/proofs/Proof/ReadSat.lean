@@ -7,7 +7,7 @@ import Proof.RuleSat
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
-open EnfflashVerified.EfNew (Trace runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace runA proLoop proRange iter)
 
 variable {V : Type} [Vals V]
 
@@ -23,7 +23,7 @@ theorem readback_rule_sat (hr : Efc.Check.ruleOk l = true) (Cau Sup : Set U32)
     (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ))
     (j : ℕ) :
     ∀ r ∈ (readback S l prog kinds ws tpv).prog.items,
-      (∃ sec ∈ (Draft.sections (readback S l prog kinds ws tpv).prog.items none), r ∈ sec.2) →
+      (∃ sec ∈ (Lang.sections (readback S l prog kinds ws tpv).prog.items none), r ∈ sec.2) →
         RuleSat (readback S l prog kinds ws tpv) Cau Sup hρ hall j r := by
   intro r h1 h2
   have hK := (readback_enf_keeps S table hok hA hp hk hr Cau Sup hρ hall j).1 r h1 h2

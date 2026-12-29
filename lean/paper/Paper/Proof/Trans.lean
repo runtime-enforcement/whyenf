@@ -4,10 +4,10 @@
 import Paper.Proof.Final
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
 
-open Draft (GArg Atom Filter Clause EGuard EGuards Interpretation NList)
+open Lang (GArg Atom Filter Clause EGuard EGuards Interpretation NList)
 open Classical
 
 variable {Voc : Vocabulary}
@@ -17,14 +17,14 @@ def RelOf (S : Str Voc) (j : ℕ) (q : Voc.ℰ) : Set (List Voc.𝔻) :=
   {a | (q, a) ∈ S.D j}
 
 /-- Restriction of a valuation. -/
-noncomputable def _root_.Draft.Val.restrict (v : Val Voc) (X : Set Voc.𝕍) : Val Voc :=
+noncomputable def _root_.Lang.Val.restrict (v : Val Voc) (X : Set Voc.𝕍) : Val Voc :=
   fun y => if y ∈ X then v y else none
 
-theorem _root_.Draft.Val.restrict_dom {v : Val Voc} {X : Set Voc.𝕍} (h : v.Covers X) : (v.restrict X).dom = X := by
+theorem _root_.Lang.Val.restrict_dom {v : Val Voc} {X : Set Voc.𝕍} (h : v.Covers X) : (v.restrict X).dom = X := by
   ext y; simp only [Val.dom, Val.restrict, Set.mem_setOf_eq]
   by_cases hy : y ∈ X <;> simp [hy, h y]
 
-theorem _root_.Draft.Val.restrict_agree (v : Val Voc) (X : Set Voc.𝕍) : ∀ y ∈ X, v.restrict X y = v y := by
+theorem _root_.Lang.Val.restrict_agree (v : Val Voc) (X : Set Voc.𝕍) : ∀ y ∈ X, v.restrict X y = v y := by
   intro y hy; simp [Val.restrict, hy]
 
 /-! ## Atoms and guards
@@ -44,8 +44,8 @@ theorem toGArgs_term : ∀ {ts : List (Term Voc)} {gs : List (GArg Voc.toNames)}
 
 theorem pred_holds_iff {R : Interpretation Voc} {S : Str Voc} {j : ℕ} {p : Voc.ℰ} (hR : R p = RelOf S j p)
     {ts : List (Term Voc)} {v : Val Voc} (hv : (Formula.pred p ts).fv ⊆ v.dom) :
-    (∃ r ∈ R p, Draft.evalList? v ts = some r) ↔ (Formula.pred p ts).sat S v.tot j := by
-  rw [Draft.evalList?_tot (fun x hx => hv hx), hR]
+    (∃ r ∈ R p, Lang.evalList? v ts = some r) ↔ (Formula.pred p ts).sat S v.tot j := by
+  rw [Lang.evalList?_tot (fun x hx => hv hx), hR]
   simp [RelOf, Formula.sat]
 
 theorem atom_spec {R : Interpretation Voc} {S : Str Voc} {j : ℕ} {N : Set Voc.ℰ}
@@ -68,7 +68,7 @@ theorem atom_spec {R : Interpretation Voc} {S : Str Voc} {j : ℕ} {N : Set Voc.
     refine ⟨by simp [Atom.vars, GAtom.toFormula, Formula.fv, Term.vars], fun v hd => ?_⟩
     have hx : (v x).isSome := hd (by simp [GAtom.toFormula, Formula.fv, Term.vars])
     simp only [Atom.holds, GAtom.toFormula, Formula.sat, Term.eval]
-    rw [Draft.Val.some_tot hx]; simp
+    rw [Lang.Val.some_tot hx]; simp
 
 theorem forall₂_mem_left {α β : Type} {R : α → β → Prop} :
     ∀ {l : List α} {l' : List β}, List.Forall₂ R l l' → ∀ a ∈ l, ∃ b ∈ l', R a b

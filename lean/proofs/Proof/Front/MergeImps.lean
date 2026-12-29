@@ -6,7 +6,7 @@ import Proof.Front.FixSince
 import Proof.Front.First
 
 namespace EnfflashVerified.Front
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V}

@@ -7,15 +7,15 @@ import Proof.Compiler.Agg
 import Proof.Compiler.LoadProg
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc LoadProof
 
 variable {V : Type} [Vals V]
 
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
-  {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
+  {σ : Lang.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
 
 theorem mergeFilters_rev :
     ∀ (rest : List EF.FE) (f : EF.FE), (feF M (rest.foldl EF.FE.and f)).sat σ v i →
@@ -225,7 +225,7 @@ theorem exactTriggerToClause_exact (hC : Compat M N) (hσ : CmpOk M N σ) {t : E
       exact triggerToClause_exact hC hσ hl hwf he hφ v i hs
 
 /-- **A loaded clause that holds gives its `.ef` clause.** -/
-theorem loaded_eholds {σP σC : Draft.Str S.voc} {c : EF.EClause}
+theorem loaded_eholds {σP σC : Lang.Str S.voc} {c : EF.EClause}
     {ec : enfflash_core.eval.Clause V} {fr : Nat} (hL : Loaded M σP σC c ec fr) {w : (S.voc.𝕍 → S.voc.𝔻)} {j : ℕ}
     (hs : (Mean.clauseF (clauseBack S ec)).sat σC w j) : EHolds M σP w j c := by
   obtain ⟨params, reads, rs, s, t', sf, cc, hrun, hok, hle, _, hA, hR, hl, _⟩ := hL
@@ -248,7 +248,7 @@ theorem addGuard_rev {g : EF.GP} {c : EF.EClause} (h : EHolds M σ v i (EF.addGu
 /-- **A row of a held table comes from its trigger**: where the formula of the add clause
     (`letF`, the rows the table adds, `table_meaning`) holds, the trigger held under a
     valuation that agrees on the columns. -/
-theorem held_row (hC : Compat M N) {σP σC : Draft.Str S.voc} (hσ : CmpOk M N σP)
+theorem held_row (hC : Compat M N) {σP σC : Lang.Str S.voc} (hσ : CmpOk M N σP)
     {t : Efc.Enf.Trigger} {c : EF.EClause} {n n' : ℕ}
     (h : (EF.exactTriggerToClause t).run n = .ok (c, n'))
     (hwf : EF.filterWeaker false t.filter = true) {φ : UFormula S.voc}
@@ -266,7 +266,7 @@ theorem held_row (hC : Compat M N) {σP σC : Draft.Str S.voc} (hσ : CmpOk M N 
   exact ⟨w, hw, exactTriggerToClause_exact hC hσ h hwf hφ he'⟩
 
 /-- **A filter let compiled from its trigger** (a let without a switch) holds its rows. -/
-theorem trigger_filter_row (hC : Compat M N) {σP σC : Draft.Str S.voc} (hσ : CmpOk M N σP)
+theorem trigger_filter_row (hC : Compat M N) {σP σC : Lang.Str S.voc} (hσ : CmpOk M N σP)
     {t : Efc.Enf.Trigger} {c : EF.EClause} (ht : EF.triggerToClause t = .ok c)
     {ec : enfflash_core.eval.Clause V} {fr : Nat} (hL : Loaded M σP σC c ec fr)
     {xs : List Aeneas.Std.U32} (hb : Mean.FBinds (clauseBack S ec) xs) (hcols : ∀ y ∈ xs, y.val < fr)
@@ -278,7 +278,7 @@ theorem trigger_filter_row (hC : Compat M N) {σP σC : Draft.Str S.voc} (hσ : 
 
 /-- **A clause of the loaded program is `Loaded`** against the final state `sf` of the loader. -/
 theorem loadedIn_loaded {s0 sf : Load.St} (hs0 : Ok s0) (hsf : Ok sf) (hA : Agree M sf)
-    {σP σC : Draft.Str S.voc} (hR : Reord M sf.orders σP σC) {c : EF.EClause}
+    {σP σC : Lang.Str S.voc} (hR : Reord M sf.orders σP σC) {c : EF.EClause}
     {params : List String} {cc : Core.Clause} (h : LoadedIn s0 sf c params cc)
     {ec : enfflash_core.eval.Clause V} (hl : liftClause cc = some ec) :
     ∃ params' reads rs s t', Runs (Load.clause c params' reads) s (cc, rs) t' ∧ Ok s ∧ Le t' sf ∧
@@ -292,7 +292,7 @@ theorem loadedIn_loaded {s0 sf : Load.St} (hs0 : Ok s0) (hsf : Ok sf) (hA : Agre
   exact hR
 
 theorem loadedIn_Loaded {s0 sf : Load.St} (hs0 : Ok s0) (hsf : Ok sf) (hA : Agree M sf)
-    {σP σC : Draft.Str S.voc} (hR : Reord M sf.orders σP σC) {c : EF.EClause}
+    {σP σC : Lang.Str S.voc} (hR : Reord M sf.orders σP σC) {c : EF.EClause}
     {params : List String} {cc : Core.Clause} (h : LoadedIn s0 sf c params cc)
     {ec : enfflash_core.eval.Clause V} (hl : liftClause cc = some ec) : Loaded M σP σC c ec sf.fresh := by
   obtain ⟨params', reads, rs, s, t', hr, hok, hle, hsf', hA', hR', hl'⟩ :=

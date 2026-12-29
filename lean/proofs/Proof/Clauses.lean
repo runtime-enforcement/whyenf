@@ -36,14 +36,14 @@ theorem nlist_toList {α : Type} (d : α) {l : List α} (h : l ≠ []) : (nlist 
 theorem clauseBack_eq {c : eval.Clause V} (h : ConjOk c) :
     (c.guards.val = [] ∧ clauseBack S c = .filter (Filter.abs S c.filter)) ∨
     ∃ π, clauseBack S c = .guarded π (some (Filter.abs S c.filter)) ∧
-      π.toList.map Draft.NList.toList = c.guards.val.map fun κ => κ.val.map (Atom.abs S) := by
+      π.toList.map Lang.NList.toList = c.guards.val.map fun κ => κ.val.map (Atom.abs S) := by
   unfold clauseBack
   split
   · rename_i hm
     exact .inl ⟨by simpa using hm, rfl⟩
   · rename_i k ks hm
     refine .inr ⟨⟨k, ks⟩, rfl, ?_⟩
-    show (k :: ks).map Draft.NList.toList = _
+    show (k :: ks).map Lang.NList.toList = _
     rw [← hm, List.map_map]
     refine List.map_congr_left fun κ hκ => ?_
     exact nlist_toList _ (by simpa using h κ hκ)

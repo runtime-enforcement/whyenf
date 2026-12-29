@@ -2,14 +2,14 @@ import Spec.Tool
 import Efc.ToSource
 /-
   **From the program that the reader gives to the compiler's `Source` and back** (`toSource_di`): the loader works on `Source`,
-  the statements are about `Draft.Program`. `toSource` gives nothing for what the tool does not support (a filter `t == c` that
+  the statements are about `Lang.Program`. `toSource` gives nothing for what the tool does not support (a filter `t == c` that
   is no comparison, a `bool` column, a label, a float whose bits do not come back), and then the user gets a message. Whatever
   it gives, `di` gives back the program. (Alice's file.)
 -/
 
 namespace EfRead
 open EnfflashVerified (Const)
-open Draft Efc.EF.Src
+open Lang Efc.EF.Src
 open Efc.EF (Val Cmp)
 
 
@@ -53,7 +53,7 @@ def dc (c : EClause) : Clause N :=
   | [] => .filter (df c.filter)
   | κ :: κs => .guarded ⟨dk κ, κs.map dk⟩ (some (df c.filter))
 
-def dty : Efc.Ty → Draft.Ty
+def dty : Efc.Ty → Lang.Ty
   | .int => .int | .str => .str | .float => .float
 
 def dcol (c : String × Efc.Ty) : Col N := ⟨c.1, dty c.2⟩
@@ -254,10 +254,10 @@ theorem tIt_di {d : Item N} {e : SrcItem} (h : tIt d = some e) : di e = d := by
       cases sign <;> rfl
   | sec k => simp only [tIt, Option.some.injEq] at h; subst h; cases k <;> rfl
 
-theorem tTy_dty {t : Draft.Ty} {u : Efc.Ty} (h : tTy t = some u) : dty u = t := by
+theorem tTy_dty {t : Lang.Ty} {u : Efc.Ty} (h : tTy t = some u) : dty u = t := by
   cases t <;> simp only [tTy, Option.some.injEq, reduceCtorEq] at h <;> subst h <;> rfl
 
-theorem tys_dty {ts : List Draft.Ty} {us : List Efc.Ty} (h : ts.mapM tTy = some us) : us.map dty = ts :=
+theorem tys_dty {ts : List Lang.Ty} {us : List Efc.Ty} (h : ts.mapM tTy = some us) : us.map dty = ts :=
   forall₂_map (fun _ _ hab => tTy_dty hab) (mapM_some h)
 
 /-- **`toSource` loses nothing**: the items of the program are `di` of the items it gives, and the events (with the

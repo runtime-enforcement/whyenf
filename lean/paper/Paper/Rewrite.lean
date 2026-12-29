@@ -4,8 +4,8 @@
 import Paper.Guards
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
 
 variable {Voc : Vocabulary}
 
@@ -87,7 +87,7 @@ def RwSetting.m (Ξ : RwSetting Voc) (Γ : LetCtx Voc) : Set Voc.ℰ :=
   Ξ.base ∪ {p | ∃ c s, Γ p = some (true, c, s)}
 
 /-- A formula is *present* if it contains no future operator (`○`, `◇`). -/
-def _root_.Draft.Formula.Present : Formula Voc → Prop
+def _root_.Lang.Formula.Present : Formula Voc → Prop
   | .top => True
   | .pred _ _ => True
   | .eq _ _ => True

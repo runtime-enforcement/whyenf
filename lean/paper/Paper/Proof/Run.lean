@@ -5,9 +5,9 @@ import Paper.Proof.Term
 import Paper.Proof.Conflict
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
-open Draft (Clause REv Tables Obligation DKind Saturate rows noTP)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
+open Lang (Clause REv Tables Obligation DKind Saturate rows noTP)
 
 open Classical
 
@@ -22,7 +22,7 @@ variable (J : U.PtIn)
 /-- **A trigger that holds fires**: some valuation of the compiled trigger gives the values of the arguments. -/
 theorem sat_fire {c : EClause Voc} (hc : c ∈ U.R) (x : Trip Voc) {w : Voc.𝕍 → Voc.𝔻}
     (hs : c.trig.sat (J.St x) w J.H.length) : ∃ v ∈ TrigSem (J.St x) J.H.length c.π c.ψ,
-      Draft.evalList? v c.ε.args = some (c.ε.args.map (Term.eval Voc w)) := by
+      Lang.evalList? v c.ε.args = some (c.ε.args.map (Term.eval Voc w)) := by
   have hg := (U.R_props c hc).2
   simp only [EClause.trig, Formula.sat] at hs
   obtain ⟨hπ, hψ⟩ := hs
@@ -44,7 +44,7 @@ theorem sat_fire {c : EClause Voc} (hc : c ∈ U.R) (x : Trip Voc) {w : Voc.𝕍
         (Formula.sat_congr _ _ _ _ _ hag).2 hκs⟩, hψv⟩
   · have hcov : (Val.ofTot w κ.toFormula.fv).Covers (Term.varsList c.ε.args) := fun y hy => by
       rw [Val.ofTot_of_mem (hsub (Or.inr hy))]; rfl
-    rw [Draft.evalList?_tot hcov, Term.map_eval_congr _ w _ fun y hy => hag y (hsub (Or.inr hy))]
+    rw [Lang.evalList?_tot hcov, Term.map_eval_congr _ w _ fun y hy => hag y (hsub (Or.inr hy))]
 
 end PtIn
 
@@ -199,14 +199,14 @@ theorem call_spec {Ω₀ : Set (Obligation Voc)} (hΩf : Ω₀.Finite)
       obtain ⟨n, hJ, v, hv, a, hva, rfl⟩ := hΔ
       obtain ⟨⟨n', hn', hJ'⟩, -⟩ := hok
       obtain rfl : n = n' := (congrArg Interval.lo (hJ'.symm.trans hJ)).symm
-      have hva' : Draft.evalList? v c.ε.args = some a := by rw [hε]; exact hva
+      have hva' : Lang.evalList? v c.ε.args = some a := by rw [hε]; exact hva
       obtain ⟨w, hw1, hw2⟩ := I.toPtIn.fired_of_A ⟨v, hv, hva'⟩
       exact ⟨⟨⟨hlen, by rw [hε] at hnl; exact hnl⟩, rfl, rfl, c, hc, by rw [hε]; rfl, by rw [hε]; rfl,
         by rw [hε]; rfl, _, _, w, I.toPtIn.noLets_X hx'g, hw1, hw2⟩, Or.inl ⟨n, hn', rfl⟩⟩
     | nexts n e ts =>
       rw [hε] at hΔ hok
       obtain ⟨v, hv, a, hva, rfl⟩ := hΔ
-      have hva' : Draft.evalList? v c.ε.args = some a := by rw [hε]; exact hva
+      have hva' : Lang.evalList? v c.ε.args = some a := by rw [hε]; exact hva
       obtain ⟨w, hw1, hw2⟩ := I.toPtIn.fired_of_A ⟨v, hv, hva'⟩
       exact ⟨⟨⟨hlen, by rw [hε] at hnl; exact hnl⟩, rfl, rfl, c, hc, by rw [hε]; rfl, by rw [hε]; rfl,
         by rw [hε]; rfl, _, _, w, I.toPtIn.noLets_X hx'g, hw1, hw2⟩, Or.inr ⟨n, hok.1, rfl⟩⟩

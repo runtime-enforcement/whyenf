@@ -5,16 +5,16 @@
   rows of each let come from its clause (`RowsOut`) and that the names are distinct.
 -/
 import Proof.Compiler.InlineVars
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 namespace EnfflashVerified
 
-variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Draft.Str S.voc}
+variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Lang.Str S.voc}
 
 /-- `c'` refines `c` on `Y`: where `c` holds, `c'` holds for values that keep those of `Y`. -/
-def CRef (M : EFNames V) (σ : Draft.Str S.voc) (Y : Set S.voc.𝕍) (c c' : EF.EClause) : Prop :=
+def CRef (M : EFNames V) (σ : Lang.Str S.voc) (Y : Set S.voc.𝕍) (c c' : EF.EClause) : Prop :=
   ∀ v i, EHolds M σ v i c → ∃ w, (∀ y ∈ Y, w y = v y) ∧ EHolds M σ w i c'
 
 theorem CRef.refl (Y : Set S.voc.𝕍) (c : EF.EClause) : CRef M σ Y c c :=
@@ -33,7 +33,7 @@ theorem CRef.mono {Y Y' : Set S.voc.𝕍} {c c' : EF.EClause} (h : CRef M σ Y c
 
 /-- `c'` refines `c` both ways: forward on `Y` (`CRef`), and where `c'` holds, `c` holds at the
     same values. -/
-def Ref (M : EFNames V) (σ : Draft.Str S.voc) (Y : Set S.voc.𝕍) (c c' : EF.EClause) : Prop :=
+def Ref (M : EFNames V) (σ : Lang.Str S.voc) (Y : Set S.voc.𝕍) (c c' : EF.EClause) : Prop :=
   CRef M σ Y c c' ∧ ∀ v i, EHolds M σ v i c' → EHolds M σ v i c
 
 theorem Ref.refl (Y : Set S.voc.𝕍) (c : EF.EClause) : Ref M σ Y c c :=
@@ -85,14 +85,14 @@ def itemY (M : EFNames V) : EF.Item → Set S.voc.𝕍
   | .table d => {y | ∃ p ∈ d.columns.map (·.1), y = M.var p}
   | .agg _ | .top _ => Set.univ
 
-def OptRef (M : EFNames V) (σ : Draft.Str S.voc) (Y : Set S.voc.𝕍) :
+def OptRef (M : EFNames V) (σ : Lang.Str S.voc) (Y : Set S.voc.𝕍) :
     Option EF.EClause → Option EF.EClause → Prop
   | none, none => True
   | some c, some c' => Ref M σ Y c c'
   | _, _ => False
 
 /-- `it'` is `it` with refined clauses. -/
-def ItemRef (M : EFNames V) (σ : Draft.Str S.voc) : EF.Item → EF.Item → Prop
+def ItemRef (M : EFNames V) (σ : Lang.Str S.voc) : EF.Item → EF.Item → Prop
   | .let_ d, .let_ d' => (∀ c, { d' with clause := c } = { d with clause := c }) ∧
       Ref M σ (itemY (S := S) M (.let_ d)) d.clause d'.clause
   | .table d, .table d' => (∀ c r, { d' with add := c, remove := r } = { d with add := c, remove := r }) ∧
@@ -192,7 +192,7 @@ theorem namesAt_table {p : EF.Program} {n : String} {d : EF.TableDef} (hd : EF.I
   exact List.mem_append_left _ (List.mem_append_left _ hq)
 
 /-- The invariant of compression: each item refines an item of `p0`, with names in `N0`. -/
-def Inv (M : EFNames V) (σ : Draft.Str S.voc) (N0 : List String) (p0 pk : EF.Program) : Prop :=
+def Inv (M : EFNames V) (σ : Lang.Str S.voc) (N0 : List String) (p0 pk : EF.Program) : Prop :=
   ∀ it' ∈ pk.items, (∃ it ∈ p0.items, ItemRef M σ it it') ∧ ∀ x ∈ itemNames it', x ∈ N0
 
 theorem inv_step {N0 : List String} (hinj : NamesInj M N0) {p0 pk pk' : EF.Program} {a : EF.LetDef}

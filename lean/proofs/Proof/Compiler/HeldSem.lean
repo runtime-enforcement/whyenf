@@ -8,9 +8,9 @@ import Proof.Compiler.PastUnder
 import Proof.Compiler.FvVars
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Logic
 
 
@@ -88,7 +88,7 @@ theorem heldSpecMake_sound (hN : DomOk N) {ctx : Enf.Ctx} {m : Enf.LetMap} {wind
     {params : List Efc.TVar} {f : Enf.TF} {args : List Enf.TT} {hs : Enf.HeldSpec}
     (h : Enf.heldSpecMake ctx m window a params f args = .ok (some hs)) (hok : Ok (S := S) N f) :
     hs.inner = f ∧ hs.params = params ∧ hs.args = args ∧ hs.window = window ∧ hs.marker = (a == 0) ∧
-      TPlain hs.trigger ∧ ∀ (σ : Draft.Str S.voc) w i, TS (S := S) N hs.trigger σ w i → T N f σ w i := by
+      TPlain hs.trigger ∧ ∀ (σ : Lang.Str S.voc) w i, TS (S := S) N hs.trigger σ w i → T N f σ w i := by
   unfold Enf.heldSpecMake at h
   cases hqf : Enf.hasQuant f
   case true => simp [hqf] at h; cases h
@@ -115,14 +115,14 @@ theorem heldSpecMake_sound (hN : DomOk N) {ctx : Enf.Ctx} {m : Enf.LetMap} {wind
       exact (quantFold_rev hN params hm hfold σ w i ht).2
 
 theorem evalList_vars : ∀ (xs : List Aeneas.Std.U32) {v w : (S.voc.𝕍 → S.voc.𝔻)} {ds : List S.voc.𝔻},
-    (xs.map Draft.Term.var).map (Term.eval S.voc v) = ds → (xs.map Draft.Term.var).map (Term.eval S.voc w) = ds →
+    (xs.map Lang.Term.var).map (Term.eval S.voc v) = ds → (xs.map Lang.Term.var).map (Term.eval S.voc w) = ds →
       ∀ x ∈ xs, v x = w x
   | xs, v, w, ds, hv, hw, x, hx => by
     simp only [List.map_map, Function.comp_def, Term.eval] at hv hw
     exact List.map_inj_left.1 (hv.trans hw.symm) x hx
 
 theorem terms_dummy (ps : List Efc.TVar) :
-    terms (S := S) N (ps.map Enf.dummyVar) = (ps.map N.var).map Draft.Term.var := by
+    terms (S := S) N (ps.map Enf.dummyVar) = (ps.map N.var).map Lang.Term.var := by
   induction ps with
   | nil => rfl
   | cons p ps ih => simp only [List.map_cons, terms, term, Enf.dummyVar, ih, List.map_map]
@@ -134,7 +134,7 @@ theorem heldSpec_sound (hN : DomOk N) (hid : IdentVar N) {ctx : Enf.Ctx} {m : En
     (h : Enf.heldSpec ctx m i f = .ok (some hs)) (hok : Ok (S := S) N f) :
     (∃ a b, i = .B a b ∧ a.minSeconds ≤ b.minSeconds ∧
       hs.window = .B (.second 0) (.second (b.minSeconds - a.minSeconds)) ∧ hs.marker = (a.minSeconds == 0)) ∧
-    TPlain hs.trigger ∧ ∀ (σ : Draft.Str S.voc) (v w : (S.voc.𝕍 → S.voc.𝔻)) j (ds : List S.voc.𝔻),
+    TPlain hs.trigger ∧ ∀ (σ : Lang.Str S.voc) (v w : (S.voc.𝕍 → S.voc.𝔻)) j (ds : List S.voc.𝔻),
       (terms N hs.args).map (Term.eval S.voc v) = ds →
       (terms N (hs.params.map Enf.dummyVar)).map (Term.eval S.voc w) = ds →
       TS (S := S) N hs.trigger σ w j → T N f σ v j := by
@@ -245,7 +245,7 @@ include hN
 
 theorem all_beq : ∀ {l l' : List Enf.TF}, (∀ g ∈ l, g.plain = true) →
     List.Forall₂ (fun a b => Efc.F.beq a b = true) l l' →
-      ∀ (σ : Draft.Str S.voc) w i, (∀ g ∈ l, T N g σ w i) ↔ (∀ g ∈ l', T N g σ w i)
+      ∀ (σ : Lang.Str S.voc) w i, (∀ g ∈ l, T N g σ w i) ↔ (∀ g ∈ l', T N g σ w i)
   | _, _, _, .nil, _, _, _ => by simp
   | a :: l, b :: l', hok, .cons hab hr, σ, w, i => by
     have he := formula_beq (S := S) hN a b hab (hok a (.head _))
@@ -255,7 +255,7 @@ theorem all_beq : ∀ {l l' : List Enf.TF}, (∀ g ∈ l, g.plain = true) →
 
 theorem gs_beq : ∀ {gs gs' : List (List Enf.TF)}, (∀ l ∈ gs, ∀ g ∈ l, g.plain = true) →
     List.Forall₂ (fun x y => (x == y) = true) gs gs' →
-      ∀ (σ : Draft.Str S.voc) w i, GS N gs σ w i ↔ GS N gs' σ w i
+      ∀ (σ : Lang.Str S.voc) w i, GS N gs σ w i ↔ GS N gs' σ w i
   | _, _, _, .nil, _, _, _ => by simp [GS]
   | a :: gs, b :: gs', hok, .cons hab hr, σ, w, i => by
     have ih := gs_beq (fun l hl => hok l (.tail _ hl)) hr σ w i
@@ -272,14 +272,14 @@ theorem gs_beq : ∀ {gs gs' : List (List Enf.TF)}, (∀ l ∈ gs, ∀ g ∈ l, 
       · obtain ⟨l', hl', hs'⟩ := ih.2 ⟨l, hl, hs⟩; exact ⟨l', .tail _ hl', hs'⟩
 
 theorem guards_beq {gs gs' : List (List Enf.TF)} (hok : ∀ l ∈ gs, ∀ g ∈ l, g.plain = true) (h : Enf.listBeq gs gs' = true)
-    (σ : Draft.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : GS N gs σ w i ↔ GS N gs' σ w i := by
+    (σ : Lang.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : GS N gs σ w i ↔ GS N gs' σ w i := by
   unfold Enf.listBeq at h
   simp only [Bool.and_eq_true, beq_iff_eq] at h
   exact gs_beq hN hok (zip_all_forall₂ (r := fun x y => x == y) h.1 h.2) σ w i
 
 /-- Triggers equal for `==` mean the same. -/
 theorem trigger_beq {t t' : Enf.Trigger} (hok : TPlain t) (h : (t == t') = true)
-    (σ : Draft.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : TS N t σ w i ↔ TS N t' σ w i := by
+    (σ : Lang.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : TS N t σ w i ↔ TS N t' σ w i := by
   change (Enf.listBeq t.guards t'.guards && t.filter == t'.filter) = true at h
   simp only [Bool.and_eq_true] at h
   have hf := formula_beq (S := S) hN t.filter t'.filter h.2 hok.2
@@ -298,7 +298,7 @@ theorem heldOk_sound (hid : IdentVar N) {ctx : Enf.Ctx} {m : Enf.LetMap} {hl : L
     ∃ ld ∈ hl, ld.name = h.name ∧ ∃ (a b : Span) (t : Enf.Trigger), i = .B a b ∧ a.minSeconds ≤ b.minSeconds ∧
       ld.switchPos = some (.once (.B (.second 0) (.second (b.minSeconds - a.minSeconds))) t) ∧
       h.marker = (a.minSeconds == 0) ∧
-      ∀ (σ : Draft.Str S.voc) (v w : (S.voc.𝕍 → S.voc.𝔻)) j (ds : List S.voc.𝔻),
+      ∀ (σ : Lang.Str S.voc) (v w : (S.voc.𝕍 → S.voc.𝔻)) j (ds : List S.voc.𝔻),
         (terms N h.args).map (Term.eval S.voc v) = ds →
         (terms N ((ld.args.map (·.1)).map Enf.dummyVar)).map (Term.eval S.voc w) = ds →
         TS (S := S) N t σ w j → T N g σ v j := by

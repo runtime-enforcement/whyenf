@@ -4,9 +4,9 @@
 import Paper.Proof.Prod
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
-open Draft (Item REv Tables Obligation DKind Saturate repeatUntilUnchanged sections noTP)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
+open Lang (Item REv Tables Obligation DKind Saturate repeatUntilUnchanged sections noTP)
 
 open Classical
 
@@ -157,7 +157,7 @@ theorem Inv.step {Ω₀ : Set (Obligation Voc)} {len : ℕ} {y : Trip Voc}
         rw [hε] at ho
         obtain ⟨n, hJ, v, hv, a, hva, rfl⟩ := ho
         subst hJ
-        have hva' : Draft.evalList? v c.ε.args = some a := by rw [hε]; exact hva
+        have hva' : Lang.evalList? v c.ε.args = some a := by rw [hε]; exact hva
         refine ⟨⟨?_, fun x hx => ?_⟩, rfl, rfl, I.trig_UV h.goodC h.vb hc hv, ⟨c, hc, Or.inl ⟨n, e, ts, hε, rfl⟩⟩⟩
         · have h1 := congrArg List.length (evalList?_some hva').2
           rw [List.length_map, hlen, hε] at h1; exact h1.symm
@@ -166,7 +166,7 @@ theorem Inv.step {Ω₀ : Set (Obligation Voc)} {len : ℕ} {y : Trip Voc}
       | nexts n e ts =>
         rw [hε] at ho
         obtain ⟨v, hv, a, hva, rfl⟩ := ho
-        have hva' : Draft.evalList? v c.ε.args = some a := by rw [hε]; exact hva
+        have hva' : Lang.evalList? v c.ε.args = some a := by rw [hε]; exact hva
         refine ⟨⟨?_, fun x hx => ?_⟩, rfl, rfl, I.trig_UV h.goodC h.vb hc hv, ⟨c, hc, Or.inr ⟨n, e, ts, hε, rfl⟩⟩⟩
         · have h1 := congrArg List.length (evalList?_some hva').2
           rw [List.length_map, hlen, hε] at h1; exact h1.symm

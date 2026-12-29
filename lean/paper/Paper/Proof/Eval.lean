@@ -4,9 +4,9 @@
 import Paper.Proof.Hist
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
-open Draft (NList Ty Col Label GArg Atom Filter Clause Item REv Tables Interpretation window rows Eval)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
+open Lang (NList Ty Col Label GArg Atom Filter Clause Item REv Tables Interpretation window rows Eval)
 
 open Classical
 
@@ -93,16 +93,16 @@ theorem rows_guard {R : Interpretation Voc} {S : Str Voc} {j : ℕ}
 /-! ## Partial and total valuations -/
 
 /-- The values of `w` on `X`. -/
-noncomputable def _root_.Draft.Val.ofTot (w : Voc.𝕍 → Voc.𝔻) (X : Set Voc.𝕍) : Val Voc :=
+noncomputable def _root_.Lang.Val.ofTot (w : Voc.𝕍 → Voc.𝔻) (X : Set Voc.𝕍) : Val Voc :=
   fun x => if x ∈ X then some (w x) else none
 
-theorem _root_.Draft.Val.ofTot_dom (w : Voc.𝕍 → Voc.𝔻) (X : Set Voc.𝕍) : (Val.ofTot w X).dom = X := by
+theorem _root_.Lang.Val.ofTot_dom (w : Voc.𝕍 → Voc.𝔻) (X : Set Voc.𝕍) : (Val.ofTot w X).dom = X := by
   ext x; by_cases h : x ∈ X <;> simp [Val.dom, Val.ofTot, h]
 
-theorem _root_.Draft.Val.ofTot_of_mem {w : Voc.𝕍 → Voc.𝔻} {X : Set Voc.𝕍} {x : Voc.𝕍} (h : x ∈ X) :
+theorem _root_.Lang.Val.ofTot_of_mem {w : Voc.𝕍 → Voc.𝔻} {X : Set Voc.𝕍} {x : Voc.𝕍} (h : x ∈ X) :
     Val.ofTot w X x = some (w x) := by simp [Val.ofTot, h]
 
-theorem _root_.Draft.Val.ofTot_tot {w : Voc.𝕍 → Voc.𝔻} {X : Set Voc.𝕍} {x : Voc.𝕍} (h : x ∈ X) :
+theorem _root_.Lang.Val.ofTot_tot {w : Voc.𝕍 → Voc.𝔻} {X : Set Voc.𝕍} {x : Voc.𝕍} (h : x ∈ X) :
     (Val.ofTot w X).tot x = w x := by simp [Val.tot, Val.ofTot, h]
 
 /-- `v↾x̄ = r`, with the total valuation. -/
@@ -317,7 +317,7 @@ theorem prev_eval (S : Str Voc) (j : ℕ) (I : Interval) (φ : Formula Voc)
 
 /-! ## Aggregations -/
 
-theorem evalList?_some {v : Val Voc} : ∀ {ts : List (Term Voc)} {r : List Voc.𝔻}, Draft.evalList? v ts = some r →
+theorem evalList?_some {v : Val Voc} : ∀ {ts : List (Term Voc)} {r : List Voc.𝔻}, Lang.evalList? v ts = some r →
     (∀ t ∈ ts, t.vars Voc ⊆ v.dom) ∧ ts.map (Term.eval Voc v.tot) = r := by
   intro ts r h
   have h := (mapM_eq_some _ _ _).1 h
@@ -427,7 +427,7 @@ theorem agg_eval (S : Str Voc) (j : ℕ) (R : Interpretation Voc) (T : Tables Vo
     have hu : u ∈ fin.toFinset.val := by
       rw [Finset.mem_val, Set.Finite.mem_toFinset]; exact ⟨⟨hud, hus⟩, rfl⟩
     have hss : ∀ t ∈ ss, t.vars Voc ⊆ φ.fv := by
-      have : Draft.evalList? u ss ∈ M.map some := hM ▸ Multiset.mem_map_of_mem (fun v => Draft.evalList? v ss) hu
+      have : Lang.evalList? u ss ∈ M.map some := hM ▸ Multiset.mem_map_of_mem (fun v => Lang.evalList? v ss) hu
       obtain ⟨r, -, hr⟩ := Multiset.mem_map.1 this
       rw [← hud]; exact (evalList?_some hr.symm).1
     obtain ⟨himg, hinj⟩ := group_image (S := S) (j := j) hgs huv _ rfl
@@ -436,7 +436,7 @@ theorem agg_eval (S : Str Voc) (j : ℕ) (R : Interpretation Voc) (T : Tables Vo
       rw [hM, Multiset.map_map]
       refine Multiset.map_congr rfl fun v' hv' => ?_
       rw [Finset.mem_val, Set.Finite.mem_toFinset] at hv'
-      exact Draft.evalList?_tot fun x ⟨t, ht, hx⟩ => show x ∈ v'.dom from hv'.1.1 ▸ hss t ht hx
+      exact Lang.evalList?_tot fun x ⟨t, ht, hx⟩ => show x ∈ v'.dom from hv'.1.1 ▸ hss t ht hx
     refine ⟨v, ?_, ?_⟩
     · refine List.map_injective_iff.2 (Option.some_injective _) ?_
       rw [← hrow, List.map_map]
@@ -462,7 +462,7 @@ theorem agg_eval (S : Str Voc) (j : ℕ) (R : Interpretation Voc) (T : Tables Vo
     · rw [Multiset.map_map]
       refine Multiset.map_congr rfl fun v' hv' => ?_
       rw [Finset.mem_val, Set.Finite.mem_toFinset] at hv'
-      exact (Draft.evalList?_tot fun x ⟨t, ht, hx⟩ => show x ∈ v'.dom from hv'.1.1 ▸ hss t ht hx).symm
+      exact (Lang.evalList?_tot fun x ⟨t, ht, hx⟩ => show x ∈ v'.dom from hv'.1.1 ▸ hss t ht hx).symm
     · rw [mapM_eq_some, ← hv, List.map_map]
       refine List.map_congr_left fun x hx => ?_
       by_cases hg : x ∈ gs

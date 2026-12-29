@@ -23,7 +23,7 @@ theorem filterMap_getElem? {α β : Type} (f : α → Option β) : ∀ (l : List
     | succ i => simpa using filterMap_getElem? f l (fun x hx => h x (List.mem_cons_of_mem _ hx)) i
 
 /-- Definitions with distinct names, each reading no name at its place or later. -/
-theorem ordered_getElem {Voc : Draft.Vocabulary} : ∀ (ds : List (Defn Voc)),
+theorem ordered_getElem {Voc : Lang.Vocabulary} : ∀ (ds : List (Defn Voc)),
     (∀ (i j : ℕ) (d d' : Defn Voc), i < j → ds[i]? = some d → ds[j]? = some d' → d.name ≠ d'.name) →
     (∀ (i j : ℕ) (d d' : Defn Voc), i ≤ j → ds[i]? = some d → ds[j]? = some d' → d'.name ∉ d.reads) →
     Ordered ds
@@ -240,7 +240,7 @@ theorem testIs_back {t : TestDef V} (hv : ∀ a ∈ t.2.1, ∃ x, a = .Var x) (h
     obtain ⟨x, rfl⟩ := hv a ha
     rfl
   refine ⟨rfl, he, satIs_back S hc ?_⟩
-  have hs : {x | eval.Arg.Var x ∈ t.2.1} = {x | x ∈ (t.2.1.map (argCol S)).map Draft.Col.var} := by
+  have hs : {x | eval.Arg.Var x ∈ t.2.1} = {x | x ∈ (t.2.1.map (argCol S)).map Lang.Col.var} := by
     ext x
     constructor
     · intro hx

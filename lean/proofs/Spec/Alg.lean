@@ -17,8 +17,8 @@ open Aeneas Aeneas.Std enfflash_core EnfflashCore
 
 namespace Gen
 open Named
-open Draft (DB DBOf Enforcer)
-open EnfflashVerified.EfNew (Trace runA)
+open Lang (DB DBOf Enforcer)
+open EnfflashVerified.EfRun (Trace runA)
 
 variable {V : Type} [Vals V]
 
@@ -48,7 +48,7 @@ def visible (A : Set (voc M E).ℰ) (C : Set (U32 × List V)) : DBOf (voc M E).t
 
 /-- What the engine gets: the events of `evs` that the program knows and, if it reads `_tp`, the
     number `n` of time-points output so far. -/
-def input (n : ℕ) (evs : List (Draft.Event (voc M E).toSignature)) : Result (alloc.vec.Vec (U32 × (Row V))) := do
+def input (n : ℕ) (evs : List (Lang.Event (voc M E).toSignature)) : Result (alloc.vec.Vec (U32 × (Row V))) := do
   let xs := evs.filterMap fun ev => (number c ev.e.1.1).map (·, ev.args)
   let rows ← (xs ++ outTpEv c n).mapM fun x : U32 × List V => do
     let row ← vecOf x.2
@@ -60,7 +60,7 @@ def events (tables : List (Finset (Row V))) : Set (U32 × List V) :=
   {x | ∃ rows, tables[x.1.val]? = some rows ∧ ∃ r ∈ rows, r.val = x.2}
 
 /-- `react` and `act` of the engine, at time `τ`, after `n` time-points of the output. -/
-noncomputable def react (prog : engine.Program V) (e : engine.Engine V (Row V)) (n τ : ℕ) (evs : List (Draft.Event (voc M E).toSignature)) :
+noncomputable def react (prog : engine.Program V) (e : engine.Engine V (Row V)) (n τ : ℕ) (evs : List (Lang.Event (voc M E).toSignature)) :
     Result (engine.Engine V (Row V)) := do
   let now ← u64Of τ
   let D ← input M E c n evs
@@ -75,7 +75,7 @@ open Classical in
 /-- **The engine as an enforcer** `(𝒮, s₀, μ, ν)`: `μ` is `react`, `ν` is `act`. The events of a
     time-point reach the engine in any order (`ord`). If `act` inserts a time-point without visible
     events, it is in the trace here, but the tool prints the same as if it had inserted none. -/
-noncomputable def enforcer (ord : ℕ → DB (voc M E).toSignature → List (Draft.Event (voc M E).toSignature)) :
+noncomputable def enforcer (ord : ℕ → DB (voc M E).toSignature → List (Lang.Event (voc M E).toSignature)) :
     Enforcer (voc M E).toSignature (Causable M E sg) (Suppressable M E sg) where
   𝒮 := (State V)
   s₀ := match value? (create H c) with
@@ -120,7 +120,7 @@ def EnforcesTraces : Prop :=
   -- the numbers by which the engine calls the user's functions
   ∃ num : Numbers, num.Of c ∧
   ∀ H : (Host V), Behaves M H c num → H.Ok →
-  ∀ ord : ℕ → DB (voc M E).toSignature → List (Draft.Event (voc M E).toSignature),
+  ∀ ord : ℕ → DB (voc M E).toSignature → List (Lang.Event (voc M E).toSignature),
     (∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D) →
   -- every infinite input trace of events that the signature declares, with that number of arguments
   ∀ ρ : Trace (voc M E).toSignature, ρ.length = ⊤ →

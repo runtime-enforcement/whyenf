@@ -110,16 +110,16 @@ theorem term_vars : ∀ {t : Efc.Core.Term} {t' : eval.Term V}, liftTerm t = som
   | .var y, t', h, x, hx => by
     simp only [liftTerm, Option.map_eq_map, Option.map_eq_some_iff] at h
     obtain ⟨y', hy, rfl⟩ := h
-    simp only [Term.abs, Draft.Term.vars, Set.mem_singleton_iff] at hx; subst hx
+    simp only [Term.abs, Lang.Term.vars, Set.mem_singleton_iff] at hx; subst hx
     exact ⟨y, by simp [Efc.Check.termVars], hy⟩
   | .const v, t', h, x, hx => by
     simp only [liftTerm, Option.some.injEq] at h; subst h
-    simp [Term.abs, Draft.Term.vars] at hx
+    simp [Term.abs, Lang.Term.vars] at hx
   | .app f ts, t', h, x, hx => by
     simp only [liftTerm, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at h
     obtain ⟨f', _, ts', hts, rfl⟩ := h
-    simp only [Term.abs, Draft.Term.vars] at hx
+    simp only [Term.abs, Lang.Term.vars] at hx
     obtain ⟨n, hn, h⟩ := terms_vars hts x (by simpa using hx)
     exact ⟨n, by simpa [Efc.Check.termVars] using hn, h⟩
 theorem terms_vars : ∀ {ts : List Efc.Core.Term} {ts' : eval.Terms V}, liftTerms ts = some ts' →
@@ -152,20 +152,20 @@ theorem terms_length : ∀ {ts : List Efc.Core.Term} {ts' : eval.Terms V}, liftT
 theorem filter_vars : ∀ {f : Efc.Core.Filter} {f' : eval.Filter V}, liftFilter f = some f' →
     ∀ x ∈ (Filter.abs S f').fv, ∃ n ∈ Efc.Check.filterVars f, u32 n = some x
   | .tt, f', h, x, hx => by
-    simp only [liftFilter, Option.some.injEq] at h; subst h; simp [Filter.abs, Draft.Filter.fv] at hx
+    simp only [liftFilter, Option.some.injEq] at h; subst h; simp [Filter.abs, Lang.Filter.fv] at hx
   | .ff, f', h, x, hx => by
-    simp only [liftFilter, Option.some.injEq] at h; subst h; simp [Filter.abs, Draft.Filter.fv] at hx
+    simp only [liftFilter, Option.some.injEq] at h; subst h; simp [Filter.abs, Lang.Filter.fv] at hx
   | .pred p ts, f', h, x, hx => by
     simp only [liftFilter, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at h
     obtain ⟨p', _, ts', hts, rfl⟩ := h
-    simp only [Filter.abs, Draft.Filter.fv] at hx
+    simp only [Filter.abs, Lang.Filter.fv] at hx
     exact terms_vars S hts x (by simpa using hx)
   | .and a b, f', h, x, hx | .or a b, f', h, x, hx => by
     simp only [liftFilter, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at h
     obtain ⟨a', ha, b', hb, rfl⟩ := h
-    simp only [Filter.abs, Draft.Filter.fv, Set.mem_union] at hx
+    simp only [Filter.abs, Lang.Filter.fv, Set.mem_union] at hx
     rcases hx with hx | hx
     · obtain ⟨n, hn, h⟩ := filter_vars ha x hx; exact ⟨n, by simp [Efc.Check.filterVars, hn], h⟩
     · obtain ⟨n, hn, h⟩ := filter_vars hb x hx; exact ⟨n, by simp [Efc.Check.filterVars, hn], h⟩
@@ -173,7 +173,7 @@ theorem filter_vars : ∀ {f : Efc.Core.Filter} {f' : eval.Filter V}, liftFilter
     simp only [liftFilter, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at h
     obtain ⟨a', ha, rfl⟩ := h
-    simp only [Filter.abs, Draft.Filter.fv] at hx
+    simp only [Filter.abs, Lang.Filter.fv] at hx
     obtain ⟨n, hn, h⟩ := filter_vars ha x hx; exact ⟨n, by simpa [Efc.Check.filterVars] using hn, h⟩
 
 theorem filter_reads : ∀ {f : Efc.Core.Filter} {f' : eval.Filter V}, liftFilter f = some f' →

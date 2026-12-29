@@ -5,8 +5,8 @@
 import Paper.Proof.Main
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
 
 open Classical
 
@@ -28,9 +28,9 @@ theorem fv_embed' : ∀ φ : Formula Voc, (φ.embed (L := L) (ιL := ιL)).fv = 
   | .agg .. => rfl
   | .eq t _ => Term.vars_embed t
 
-theorem _root_.Draft.Formula.fv_embed (φ : Formula Voc) : (φ.embed (L := L) (ιL := ιL)).fv = φ.fv := fv_embed' φ
+theorem _root_.Lang.Formula.fv_embed (φ : Formula Voc) : (φ.embed (L := L) (ιL := ιL)).fv = φ.fv := fv_embed' φ
 
-theorem _root_.Draft.Formula.isMFOTL_embed {φ : Formula Voc} (h : φ.IsMFOTL) :
+theorem _root_.Lang.Formula.isMFOTL_embed {φ : Formula Voc} (h : φ.IsMFOTL) :
     (φ.embed (L := L) (ιL := ιL)).IsMFOTL := by
   induction φ with
   | top | pred => trivial
@@ -42,7 +42,7 @@ theorem _root_.Draft.Formula.isMFOTL_embed {φ : Formula Voc} (h : φ.IsMFOTL) :
   | eq t c => obtain ⟨x, rfl⟩ := h; exact ⟨x, rfl⟩
   | note _ _ _ => exact h.elim
 
-theorem _root_.Draft.Formula.atoms_embed (φ : Formula Voc) :
+theorem _root_.Lang.Formula.atoms_embed (φ : Formula Voc) :
     ∀ a ∈ (φ.embed (L := L) (ιL := ιL)).atoms, a.1 ∈ Set.range Sum.inl := by
   induction φ with
   | top | eq => intro a h; simp [Formula.embed, Formula.atoms] at h
@@ -56,11 +56,11 @@ theorem _root_.Draft.Formula.atoms_embed (φ : Formula Voc) :
     · exact ih₂ a h
 
 /-- The events of `S` with an original name, as a structure over `Voc`. -/
-def _root_.Draft.Str.restrict (S : Str (Voc.ext L ιL)) : Str Voc where
+def _root_.Lang.Str.restrict (S : Str (Voc.ext L ιL)) : Str Voc where
   τ := S.τ
   D := fun j => {ev | (Sum.inl ev.1, ev.2) ∈ S.D j}
 
-theorem _root_.Draft.Str.restrict_extend (S : Str (Voc.ext L ιL)) (e : Voc.ℰ) (xs : List Voc.𝕍)
+theorem _root_.Lang.Str.restrict_extend (S : Str (Voc.ext L ιL)) (e : Voc.ℰ) (xs : List Voc.𝕍)
     (P : (Voc.𝕍 → Voc.𝔻) → ℕ → Prop) :
     (S.extend (Sum.inl e) xs P).restrict = (S.restrict).extend e xs P := by
   simp only [Str.restrict, Str.extend]
@@ -111,7 +111,7 @@ theorem sat_embed' (φ : Formula Voc) : ∀ (S : Str (Voc.ext L ιL)) (v : Voc.�
     simp only [Formula.embed, Formula.sat, fv_embed', Term.map_eval_embed]
     exact and_congr Iff.rfl (and_congr hts (gen _ _ hset))
 
-theorem _root_.Draft.Formula.sat_embed (φ : Formula Voc) (S : Str (Voc.ext L ιL)) (v : Voc.𝕍 → Voc.𝔻) (i : ℕ) :
+theorem _root_.Lang.Formula.sat_embed (φ : Formula Voc) (S : Str (Voc.ext L ιL)) (v : Voc.𝕍 → Voc.𝔻) (i : ℕ) :
     (φ.embed (L := L) (ιL := ιL)).sat S v i ↔ φ.sat S.restrict v i := sat_embed' φ S v i
 
 end ext
@@ -123,7 +123,7 @@ end ext
     is clean w.r.t. its own free variables, a source `let e(x̄) = φ` has
     distinct `x̄ = fv(φ)` of arity `ι(e)`, and aggregations have the arity of
     their operator. -/
-def _root_.Draft.Formula.LnfOK : Formula Voc → Prop
+def _root_.Lang.Formula.LnfOK : Formula Voc → Prop
   | .top | .pred .. | .eq .. => True
   | .neg φ | .next _ φ | .note _ φ => φ.LnfOK
   | .«until» _ φ ψ => φ.LnfOK ∧ ψ.LnfOK
@@ -145,7 +145,7 @@ structure LetGood {W : Vocabulary} (d : LetDef W) : Prop where
   fun_ok : d.φ.FunOK
   agg : ∀ ys ω ss gs ψ, d.φ = .agg ys ω ss gs ψ → ys.length = (W.ι' ω).2
 
-theorem _root_.Draft.Formula.Clean.anti {W : Vocabulary} {φ : Formula W} :
+theorem _root_.Lang.Formula.Clean.anti {W : Vocabulary} {φ : Formula W} :
     ∀ {G G' : Set W.𝕍}, φ.Clean G → G' ⊆ G → φ.Clean G' := by
   induction φ with
   | top | pred | eq | agg => intros; trivial
@@ -470,7 +470,7 @@ theorem lnfN_sem (hφ : φ.IsMFOTL) (σ : Str Voc) (v : Voc.𝕍 → Voc.𝔻) (
 
 end construction
 
-theorem _root_.Draft.Formula.preds_sub_names {W : Vocabulary} (φ : Formula W) : φ.preds ⊆ φ.names := by
+theorem _root_.Lang.Formula.preds_sub_names {W : Vocabulary} (φ : Formula W) : φ.preds ⊆ φ.names := by
   induction φ with
   | top | eq => rintro _ ⟨_, h, _⟩; exact absurd h (Set.notMem_empty _)
   | pred e ts => rintro _ ⟨a, h, rfl⟩; simp only [Formula.atoms, Set.mem_singleton_iff] at h; subst h; rfl

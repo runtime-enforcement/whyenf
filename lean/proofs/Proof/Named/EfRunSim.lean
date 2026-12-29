@@ -4,9 +4,9 @@
 -/
 import trusted.Ef.Enforcer
 
-namespace EnfflashVerified.EfNew.RunSim
-open Draft (Signature Event DB Enforcer)
-open EnfflashVerified.EfNew
+namespace EnfflashVerified.EfRun.RunSim
+open Lang (Signature Event DB Enforcer)
+open EnfflashVerified.EfRun
 
 section New
 variable {Sig : Signature}
@@ -201,4 +201,4 @@ theorem run_sim (h0 : R E1.s₀ E2.s₀) (hμ : SimMu f E1 E2 R) (hν : SimNu f 
 
 end Runs
 
-end EnfflashVerified.EfNew.RunSim
+end EnfflashVerified.EfRun.RunSim

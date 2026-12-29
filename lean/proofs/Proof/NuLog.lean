@@ -9,13 +9,13 @@
 import Proof.EnfChain
 
 namespace EnfflashVerified.Trace
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary} (X : XProgram Voc)
-variable {In : Set (Draft.Event Voc.toSignature)}
+variable {In : Set (Lang.Event Voc.toSignature)}
 
 /-- The state before the time-point `n` of the chain `tps` that ends with `st`. -/
 def stateAt (tps : List (TP Voc × DB Voc.toSignature)) (st : XState Voc) (n : ℕ) : XState Voc :=

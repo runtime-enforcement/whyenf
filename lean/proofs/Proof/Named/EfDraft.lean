@@ -1,6 +1,6 @@
 /-
   **The enforcer of a file is EF's** (`run_draft`): `fileEnforcer`, whose events are those of the log, and the enforcer that EF gives
-  the program (`Draft.Program.enforcer`), whose events are all names, have the same runs, up to the map `g` of events that keeps the
+  the program (`Lang.Program.enforcer`), whose events are all names, have the same runs, up to the map `g` of events that keeps the
   name and the arguments. EF's enforcer fails if it causes or suppresses an event that it must not; the loader's checks
   exclude this (`rules_ok`).
 -/
@@ -11,7 +11,7 @@ import Proof.Named.EfRunSim
 noncomputable section
 namespace EnfflashVerified.Gen.Ef.EfProof
 open Named Efc.EF.Src Efc.EfLoad EfRead
-open EnfflashVerified.EfNew.RunSim
+open EnfflashVerified.EfRun.RunSim
 
 /-! ### The numbers of arguments -/
 
@@ -137,7 +137,7 @@ def RulesAr (s : Source) : Prop := ∀ cause p ts delay next c φ, SrcItem.rule 
 /-- **Each rule causes and suppresses only what EF's enforcer accepts.** -/
 theorem rules_ok {s : Source} {l : Efc.Core.Loaded} (F : Facts s l) (hAr : RulesAr s)
     (hι : ∀ p ∈ evs s, NamesOf.ι M p = arS s p) {Cau Sup : Set String} (hC : ∀ p ∈ evs s, p ∉ hid → p ∈ Cau ∧ p ∈ Sup) :
-    ∀ d ∈ (prg M s.items).items, Draft.Effects.RuleOK (V := VE M) hid Cau Sup d := by
+    ∀ d ∈ (prg M s.items).items, Lang.Effects.RuleOK (V := VE M) hid Cau Sup d := by
   intro d hd
   obtain ⟨d, hds, rfl⟩ := List.mem_map.1 hd
   cases d with
@@ -145,7 +145,7 @@ theorem rules_ok {s : Source} {l : Efc.Core.Loaded} (F : Facts s l) (hAr : Rules
     have hdec := F.declared _ hds
     simp only [declared, Bool.and_eq_true, List.contains_iff_mem] at hdec
     have hmem : p ∈ evs s := hdec.2.1
-    simp only [di, Draft.Effects.RuleOK, List.length_map]
+    simp only [di, Lang.Effects.RuleOK, List.length_map]
     intro hp
     have har : ts.length = arS s p := by
       have := hAr cause p ts delay next c φ hds (by simpa [hid, Named.hidden, Efc.Arity.isInternal] using hp)
@@ -163,25 +163,25 @@ theorem rules_ok {s : Source} {l : Efc.Core.Loaded} (F : Facts s l) (hAr : Rules
 variable (E : Finset (String × ℕ)) (hE : ∀ x ∈ E, NamesOf.ι M x.1 = x.2)
 
 /-- The events of the log as events of EF: the same name and arguments. -/
-def g (ev : Draft.Event (voc M E).toSignature) : Draft.Event (VE M).toSignature :=
+def g (ev : Lang.Event (voc M E).toSignature) : Lang.Event (VE M).toSignature :=
   ⟨ev.e.1.1, ev.args, ev.arity.trans (hE _ ev.e.2).symm⟩
 
 theorem g_inj : Function.Injective (g M E hE) := by
   intro a b h
-  have h1 : a.e.1.1 = b.e.1.1 := congrArg (fun ev : Draft.Event (VE M).toSignature => ev.e) h
-  have h2 : a.args = b.args := congrArg (fun ev : Draft.Event (VE M).toSignature => ev.args) h
+  have h1 : a.e.1.1 = b.e.1.1 := congrArg (fun ev : Lang.Event (VE M).toSignature => ev.e) h
+  have h2 : a.args = b.args := congrArg (fun ev : Lang.Event (VE M).toSignature => ev.args) h
   have he : a.e = b.e := by
     apply Subtype.ext
     apply Prod.ext h1
     rw [← hE _ a.e.2, ← hE _ b.e.2, h1]
-  exact Draft.Event.ext he h2
+  exact Lang.Event.ext he h2
 
 /-- The names of the events of `A`. -/
 def img (A : Set (voc M E).ℰ) : Set String := {n | ∃ e ∈ A, e.1.1 = n}
 
 theorem shown_g (A : Set (voc M E).ℰ) (hH : ∀ e ∈ A, e.1.1 ∉ hid) (C : Set (Fact V))
-    (h : Draft.InDB (V := VE M) hid (img M E A) C) :
-    (Draft.shown (V := VE M) hid _ C h).1 = g M E hE '' (shownF M E A C).1 := by
+    (h : Lang.InDB (V := VE M) hid (img M E A) C) :
+    (Lang.shown (V := VE M) hid _ C h).1 = g M E hE '' (shownF M E A C).1 := by
   ext ev
   constructor
   · rintro ⟨hH', hC⟩
@@ -193,29 +193,29 @@ theorem shown_g (A : Set (voc M E).ℰ) (hH : ∀ e ∈ A, e.1.1 ∉ hid) (C : S
       rw [← hn, hE _ e.2]
     · show (e.1.1, ev.args) ∈ C
       rw [hn]; exact hC
-    · exact Draft.Event.ext hn rfl
+    · exact Lang.Event.ext hn rfl
   · rintro ⟨ev0, ⟨he, hC⟩, rfl⟩
     exact ⟨hH _ he, hC⟩
 
 variable (s : Source)
 
 /-- EF's enforcer of the file. -/
-abbrev draftEnforcer : Draft.Enforcer (VE M).toSignature (img M E (Causable M E (sigOf s))) (img M E (Suppressable M E (sigOf s))) :=
-  Draft.Program.enforcer (V := VE M) (prg M s.items) (tpF M) hid _ _
+abbrev draftEnforcer : Lang.Enforcer (VE M).toSignature (img M E (Causable M E (sigOf s))) (img M E (Suppressable M E (sigOf s))) :=
+  Lang.Program.enforcer (V := VE M) (prg M s.items) (tpF M) hid _ _
 
 /-- The same state, whose obligations are for events that the enforcer accepts. -/
-def Rst : Option (Draft.EState (VE M)) → Option (Draft.EState (VE M)) → Prop
+def Rst : Option (Lang.EState (VE M)) → Option (Lang.EState (VE M)) → Prop
   | none, none => True
   | some a, some b => a = b ∧
-      Draft.Effects.OInv (V := VE M) hid (img M E (Causable M E (sigOf s))) (img M E (Suppressable M E (sigOf s))) a.Ω
+      Lang.Effects.OInv (V := VE M) hid (img M E (Causable M E (sigOf s))) (img M E (Suppressable M E (sigOf s))) a.Ω
   | _, _ => False
 
 variable (hRule : ∀ d ∈ (prg M s.items).items,
-  Draft.Effects.RuleOK (V := VE M) hid (img M E (Causable M E (sigOf s))) (img M E (Suppressable M E (sigOf s))) d)
+  Lang.Effects.RuleOK (V := VE M) hid (img M E (Causable M E (sigOf s))) (img M E (Suppressable M E (sigOf s))) d)
 
-theorem raw_g (D : Draft.DB (voc M E).toSignature) :
-    (fun ev : Draft.Event (VE M).toSignature => (ev.e, ev.args)) '' (g M E hE '' D) =
-      (fun ev : Draft.Event (voc M E).toSignature => (ev.e.1.1, ev.args)) '' D := by
+theorem raw_g (D : Lang.DB (voc M E).toSignature) :
+    (fun ev : Lang.Event (VE M).toSignature => (ev.e, ev.args)) '' (g M E hE '' D) =
+      (fun ev : Lang.Event (voc M E).toSignature => (ev.e.1.1, ev.args)) '' D := by
   rw [Set.image_image]; rfl
 
 theorem shownF_empty (A : Set (voc M E).ℰ) : (shownF M E A ∅).1 = ∅ :=
@@ -225,41 +225,41 @@ include hRule
 
 theorem sim_mu : SimMu (g M E hE) (fileEnforcer M E s) (draftEnforcer M E s) (Rst M E s) := by
   intro s1 s2 n τ D hR
-  simp only [fileEnforcer, draftEnforcer, Draft.Program.enforcer, raw_g M E hE]
+  simp only [fileEnforcer, draftEnforcer, Lang.Program.enforcer, raw_g M E hE]
   rcases s1 with _ | a <;> rcases s2 with _ | b <;> simp only [Rst] at hR
   · simp [Rst, shownF_empty]
   · obtain ⟨rfl, hO⟩ := hR
     simp only [Option.bind_some]
-    rcases hm : Draft.mu (V := VE M) (prg M s.items) (tpF M) a n τ ((fun ev => (ev.e.1.1, ev.args)) '' D) with _ | r
+    rcases hm : Lang.mu (V := VE M) (prg M s.items) (tpF M) a n τ ((fun ev => (ev.e.1.1, ev.args)) '' D) with _ | r
     · simp only [hm]
       simp [Rst, shownF_empty]
-    · obtain ⟨hC, hS, hO'⟩ := Draft.Effects.mu_inDB (V := VE M) hid (img M E (Causable M E (sigOf s))) (img M E (Suppressable M E (sigOf s))) (prg M s.items) hRule (tpF M) a hO n τ _ r hm
+    · obtain ⟨hC, hS, hO'⟩ := Lang.Effects.mu_inDB (V := VE M) hid (img M E (Causable M E (sigOf s))) (img M E (Suppressable M E (sigOf s))) (prg M s.items) hRule (tpF M) a hO n τ _ r hm
       simp only [hm, dif_pos (And.intro hC hS)]
       exact ⟨⟨rfl, hO'⟩, shown_g M E hE _ (allowed_not_hidden M E s _) _ hC, shown_g M E hE _ (allowed_not_hidden M E s _) _ hS⟩
 
 theorem sim_nu : SimNu (g M E hE) (fileEnforcer M E s) (draftEnforcer M E s) (Rst M E s) := by
   intro s1 s2 n τ hR
-  simp only [fileEnforcer, draftEnforcer, Draft.Program.enforcer]
+  simp only [fileEnforcer, draftEnforcer, Lang.Program.enforcer]
   rcases s1 with _ | a <;> rcases s2 with _ | b <;> simp only [Rst] at hR
   · simp [Rst]
   · obtain ⟨rfl, hO⟩ := hR
     simp only [Option.bind_some]
-    rcases hm : Draft.nu (V := VE M) (prg M s.items) (tpF M) a n τ with _ | ⟨r, _ | C⟩
+    rcases hm : Lang.nu (V := VE M) (prg M s.items) (tpF M) a n τ with _ | ⟨r, _ | C⟩
     · simp only [hm]
       simp [Rst]
-    · have hg := Draft.Effects.nu_inDB (V := VE M) hid (img M E (Causable M E (sigOf s))) (img M E (Suppressable M E (sigOf s))) (prg M s.items) hRule (tpF M) a hO n τ _ hm
+    · have hg := Lang.Effects.nu_inDB (V := VE M) hid (img M E (Causable M E (sigOf s))) (img M E (Suppressable M E (sigOf s))) (prg M s.items) hRule (tpF M) a hO n τ _ hm
       simp only [hm]
       exact ⟨⟨rfl, hg.2⟩, rfl⟩
-    · have hg := Draft.Effects.nu_inDB (V := VE M) hid (img M E (Causable M E (sigOf s))) (img M E (Suppressable M E (sigOf s))) (prg M s.items) hRule (tpF M) a hO n τ _ hm
-      have hC : Draft.InDB (V := VE M) hid (img M E (Causable M E (sigOf s))) C := hg.1 C rfl
+    · have hg := Lang.Effects.nu_inDB (V := VE M) hid (img M E (Causable M E (sigOf s))) (img M E (Suppressable M E (sigOf s))) (prg M s.items) hRule (tpF M) a hO n τ _ hm
+      have hC : Lang.InDB (V := VE M) hid (img M E (Causable M E (sigOf s))) C := hg.1 C rfl
       simp only [hm, dif_pos hC]
       exact ⟨⟨rfl, hg.2⟩, congrArg some (shown_g M E hE _ (allowed_not_hidden M E s _) _ hC)⟩
 
 /-- **EF's enforcer of the file has the runs of `fileEnforcer`**, mapped by `g`. -/
-theorem run_draft (ρ : EnfflashVerified.EfNew.Trace (voc M E).toSignature) :
+theorem run_draft (ρ : EnfflashVerified.EfRun.Trace (voc M E).toSignature) :
     ∀ k, Option.Rel (Same (g M E hE) (fileEnforcer M E s) (draftEnforcer M E s) (Rst M E s))
-      (EnfflashVerified.EfNew.runA (fileEnforcer M E s) ρ k)
-      (EnfflashVerified.EfNew.runA (draftEnforcer M E s) (mapT (g M E hE) ρ) k) :=
+      (EnfflashVerified.EfRun.runA (fileEnforcer M E s) ρ k)
+      (EnfflashVerified.EfRun.runA (draftEnforcer M E s) (mapT (g M E hE) ρ) k) :=
   run_sim (g M E hE) (g_inj M E hE) _ _ _ ⟨rfl, fun _ h => h.elim⟩ (sim_mu M E hE s hRule) (sim_nu M E hE s hRule) ρ
 
 end

@@ -9,9 +9,9 @@ import Proof.AlgRun
 import Proof.Basics
 
 namespace EnfflashVerified.Gen.OnLoaded
-open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
-open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+open Lang (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
+open Named Lang.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
 
 variable {V : Type} [Vals V]
@@ -119,7 +119,7 @@ theorem number_iff (hnd : l.names.Nodup) (p : U32) (n : String) :
     have hidx : l.names.idxOf n = p.val := by rw [← he]; exact hnd.idxOf_getElem _ hlt
     unfold EnfflashVerified.number; rw [if_pos hm, hidx, u32_val]
 
-theorem mem_known (hnd : l.names.Nodup) (evs : List (Draft.Event (voc M E).toSignature)) (x : U32 × List V) :
+theorem mem_known (hnd : l.names.Nodup) (evs : List (Lang.Event (voc M E).toSignature)) (x : U32 × List V) :
     x ∈ (evs.filterMap fun ev => (EnfflashVerified.number l ev.e.1.1).map (·, ev.args)) ↔ ∃ ev ∈ evs, Is M E l ev x := by
   simp only [List.mem_filterMap, Option.map_eq_some_iff]
   constructor
@@ -152,7 +152,7 @@ theorem len_empty {Sig : Signature} : (Trace.empty : Trace Sig).len = 0 := by
 
 section
 variable (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig) (l : Efc.Core.Loaded)
-  (ord : ℕ → DB (voc M E).toSignature → List (Draft.Event (voc M E).toSignature))
+  (ord : ℕ → DB (voc M E).toSignature → List (Lang.Event (voc M E).toSignature))
   {G : Setup (Row V) V} (hc : G.cells = fun r => r.val)
   (hf : Lawful H.calls H.funs G.S) (hG : Good G) {X : Ext.XProgram G.S.voc} (hX : ProgramIs G X)
   (Cau Sup : Set U32)
@@ -165,7 +165,7 @@ variable (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig
   (hord : ∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D)
 
 include H hin hnd in
-theorem input_ret (n : Ext.Place) (evs : List (Draft.Event (voc M E).toSignature))
+theorem input_ret (n : Ext.Place) (evs : List (Lang.Event (voc M E).toSignature))
     (hevs : ∀ ev ∈ evs, ∃ p, sg.find? ev.e.1.1 = some (.pred p) ∧ p.arity = ev.e.1.2) :
     Ret (input M E l n.2.1 evs) fun ev => InputIs G ({x | ∃ e ∈ evs, Is M E l e x} ∪ fixedEvents X n) ev := by
   unfold input
@@ -274,7 +274,7 @@ theorem nu_sim {t₀ τ t : ℕ} {e : engine.Engine V (Row V)} {xs : Ext.XState 
     unfold act
     refine (ret_u64Of t).bind fun nowU hnow => ?_
     refine (input_ret M E H sg l hin hnd (true, σ.len, t) [] (by simp)).bind fun evs hevs => ?_
-    have he : {x | ∃ e ∈ ([] : List (Draft.Event (voc M E).toSignature)), Is M E l e x} = (∅ : Set (U32 × List V)) := by
+    have he : {x | ∃ e ∈ ([] : List (Lang.Event (voc M E).toSignature)), Is M E l e x} = (∅ : Set (U32 × List V)) := by
       ext; simp
     rw [he, Set.empty_union] at hevs
     refine (act_spec H.key H.row H.calls hR hf hG hX hst nowU (by omega) (by omega) hevs).mono ?_

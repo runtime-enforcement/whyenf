@@ -5,9 +5,9 @@ import Paper.Proof.Local
 import Paper.Proof.Loop
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val Program Clause Item Obligation
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val Program Clause Item Obligation
   REv Tables WorkingSet Interp Update Saturate)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open EnfflashVerified.EfRun (Seq Trace runA)
 
 open Classical
 
@@ -103,7 +103,7 @@ def toCtx (x : Trip Voc) (hx : U.Good x.2.1) : U.PtCtx :=
 
 /-- The rows that fire the clause `c` in the state `x`. -/
 def A (c : EClause Voc) (x : Trip Voc) : Set (List Voc.𝔻) :=
-  {a | ∃ v ∈ TrigSem (I.St x) I.H.length c.π c.ψ, Draft.evalList? v c.ε.args = some a}
+  {a | ∃ v ∈ TrigSem (I.St x) I.H.length c.π c.ψ, Lang.evalList? v c.ε.args = some a}
 
 /-- What the clause `c` adds in the state `x`; `len` is `|σ|`. An obligation keeps the valuation of its trigger (OneEF, E4). -/
 def Δ (len : ℕ) (c : EClause Voc) (x : Trip Voc) : Trip Voc :=
@@ -111,9 +111,9 @@ def Δ (len : ℕ) (c : EClause Voc) (x : Trip Voc) : Trip Voc :=
   | .cau e _ => (∅, {y | y.1 = e ∧ y.2 ∈ I.A c x}, ∅)
   | .sup e _ => (∅, ∅, {y | y.1 = e ∧ y.2 ∈ I.A c x})
   | .ev J e _ => ({o | ∃ n, J = ⟨n, some n⟩ ∧ ∃ v ∈ TrigSem (I.St x) I.H.length c.π c.ψ, ∃ a,
-      Draft.evalList? v c.ε.args = some a ∧ o = ⟨(e, a), .plus, .tt, v, (.ts, I.τ + n)⟩}, ∅, ∅)
+      Lang.evalList? v c.ε.args = some a ∧ o = ⟨(e, a), .plus, .tt, v, (.ts, I.τ + n)⟩}, ∅, ∅)
   | .nexts n e _ => ({o | ∃ v ∈ TrigSem (I.St x) I.H.length c.π c.ψ, ∃ a,
-      Draft.evalList? v c.ε.args = some a ∧ o = ⟨(e, a), .plus, .tt, v, (.tp, len + n)⟩}, ∅, ∅)
+      Lang.evalList? v c.ε.args = some a ∧ o = ⟨(e, a), .plus, .tt, v, (.tp, len + n)⟩}, ∅, ∅)
 
 theorem trig_sem {c : EClause Voc} {trig : Clause Voc.toNames} (ht : toClause c.π c.ψ = some trig)
     {x : Trip Voc} (hx : U.Good x.2.1) :

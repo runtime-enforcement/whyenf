@@ -15,9 +15,9 @@ variable {R : Type} (S : Sem V) (cells : R → List V) (table : ℕ → table.Ta
 
 /-! ### Sections -/
 
-theorem sectionsAux_nonsec {Voc : Draft.Vocabulary} : ∀ (A rest : List (Draft.Item Voc.toNames)),
+theorem sectionsAux_nonsec {Voc : Lang.Vocabulary} : ∀ (A rest : List (Lang.Item Voc.toNames)),
     (∀ it ∈ A, it.isRule = false ∧ ∀ k, it ≠ .sec k) →
-    Draft.sections (A ++ rest) none = Draft.sections rest none
+    Lang.sections (A ++ rest) none = Lang.sections rest none
   | [], _, _ => rfl
   | it :: A, rest, h => by
     obtain ⟨hr, hs⟩ := h it (List.mem_cons_self ..)
@@ -25,11 +25,11 @@ theorem sectionsAux_nonsec {Voc : Draft.Vocabulary} : ∀ (A rest : List (Draft.
     cases it with
     | sec k => exact absurd rfl (hs k)
     | rule => cases hr
-    | _ => simpa [Draft.sections, Draft.Item.isRule] using ih
+    | _ => simpa [Lang.sections, Lang.Item.isRule] using ih
 
-theorem sectionsAux_rules {Voc : Draft.Vocabulary} : ∀ (Rs rest : List (Draft.Item Voc.toNames)) (k : Draft.SecKind)
-    (acc : List (Draft.Item Voc.toNames)), (∀ it ∈ Rs, it.isRule = true) →
-    Draft.sections (Rs ++ rest) (some (k, acc)) = Draft.sections rest (some (k, acc ++ Rs))
+theorem sectionsAux_rules {Voc : Lang.Vocabulary} : ∀ (Rs rest : List (Lang.Item Voc.toNames)) (k : Lang.SecKind)
+    (acc : List (Lang.Item Voc.toNames)), (∀ it ∈ Rs, it.isRule = true) →
+    Lang.sections (Rs ++ rest) (some (k, acc)) = Lang.sections rest (some (k, acc ++ Rs))
   | [], _, _, _, _ => by simp
   | it :: Rs, rest, k, acc, h => by
     have hr := h it (List.mem_cons_self ..)
@@ -37,31 +37,31 @@ theorem sectionsAux_rules {Voc : Draft.Vocabulary} : ∀ (Rs rest : List (Draft.
     | rule ℓ α p ts d n c φ =>
       have := sectionsAux_rules Rs rest k (acc ++ [.rule ℓ α p ts d n c φ])
         (fun it' h' => h it' (List.mem_cons_of_mem _ h'))
-      simp only [List.cons_append, Draft.sections, Draft.Item.isRule, if_true, Option.map_some]
+      simp only [List.cons_append, Lang.sections, Lang.Item.isRule, if_true, Option.map_some]
       rw [this]; simp
-    | _ => simp [Draft.Item.isRule] at hr
+    | _ => simp [Lang.Item.isRule] at hr
 
-theorem sectionsAux_sec_none {Voc : Draft.Vocabulary} (k : Draft.SecKind) (r : List (Draft.Item Voc.toNames)) :
-    Draft.sections (.sec k :: r) none = Draft.sections r (some (k, [])) := by
-  rw [Draft.sections]
+theorem sectionsAux_sec_none {Voc : Lang.Vocabulary} (k : Lang.SecKind) (r : List (Lang.Item Voc.toNames)) :
+    Lang.sections (.sec k :: r) none = Lang.sections r (some (k, [])) := by
+  rw [Lang.sections]
 
-theorem sectionsAux_sec_some {Voc : Draft.Vocabulary} (k : Draft.SecKind) (r : List (Draft.Item Voc.toNames))
-    (g : Draft.SecKind × List (Draft.Item Voc.toNames)) :
-    Draft.sections (.sec k :: r) (some g) = g :: Draft.sections r (some (k, [])) := by
-  rw [Draft.sections]
+theorem sectionsAux_sec_some {Voc : Lang.Vocabulary} (k : Lang.SecKind) (r : List (Lang.Item Voc.toNames))
+    (g : Lang.SecKind × List (Lang.Item Voc.toNames)) :
+    Lang.sections (.sec k :: r) (some g) = g :: Lang.sections r (some (k, [])) := by
+  rw [Lang.sections]
 
-theorem sectionsAux_secItems_some (g : Draft.SecKind × List (Draft.Item S.voc.toNames)) (k : ℕ)
+theorem sectionsAux_secItems_some (g : Lang.SecKind × List (Lang.Item S.voc.toNames)) (k : ℕ)
     (ss : List (engine.Section V)) :
-    Draft.sections (secItems S k ss) (some g) = g :: Draft.sections (secItems S k ss) none := by
+    Lang.sections (secItems S k ss) (some g) = g :: Lang.sections (secItems S k ss) none := by
   cases ss with
   | nil => rfl
   | cons s ss => simp only [secItems, List.cons_append]; rw [sectionsAux_sec_some, sectionsAux_sec_none]
 
 /-- The sections, the first of whose rules has the number `k`. -/
 theorem sectionsAux_secItems (k : ℕ) (s : engine.Section V) (ss : List (engine.Section V)) :
-    Draft.sections (secItems S k (s :: ss)) none =
+    Lang.sections (secItems S k (s :: ss)) none =
       ((if s.fixpoint then .fixpoint else .once), (s.rules.val.zipIdx k).map fun (r, i) => ruleBack S i r) ::
-        Draft.sections (secItems S (k + s.rules.val.length) ss) none := by
+        Lang.sections (secItems S (k + s.rules.val.length) ss) none := by
   simp only [secItems, List.cons_append]
   rw [sectionsAux_sec_none, sectionsAux_rules _ _ _ _ (by
     intro it hit
@@ -130,7 +130,7 @@ theorem excusesAre : ExcusesAre (setupOf S cells l prog kinds ws) (readback S l 
 include hA in
 theorem sectionsIs :
     List.Forall₂ (SectionIs S (readback S l prog kinds ws tpv)) prog.sections.val
-      (Draft.sections (readback S l prog kinds ws tpv).prog.items none) := by
+      (Lang.sections (readback S l prog kinds ws tpv).prog.items none) := by
   have P := passes hok
   obtain ⟨_, hsecs, _⟩ := liftProgram_some hp
   -- the triggers of the rules have no empty conjunction
@@ -147,9 +147,9 @@ theorem sectionsIs :
     have hrm : r₀ ∈ Efc.Check.rules l.prog := by
       simp only [Efc.Check.rules, List.mem_flatMap]; exact ⟨s₀, hs₀, hr₀⟩
     exact ⟨conjOk_lift hc (P.conjRules r₀ hrm), bound_filter S hc (hA.2.2.binds.rules r₀ hrm)⟩
-  have hsec : (Draft.sections (readback S l prog kinds ws tpv).prog.items none) =
-      Draft.sections (secItems S 0 prog.sections.val) none := by
-    show Draft.sections (_ ++ _) none = _
+  have hsec : (Lang.sections (readback S l prog kinds ws tpv).prog.items none) =
+      Lang.sections (secItems S 0 prog.sections.val) none := by
+    show Lang.sections (_ ++ _) none = _
     refine sectionsAux_nonsec _ _ fun it hit => ?_
     obtain ⟨p, _, hi⟩ := List.mem_filterMap.1 hit
     rcases itemOf_cases S hi with ⟨d, _, _, rfl⟩ | ⟨t, _, _, rfl⟩
@@ -160,7 +160,7 @@ theorem sectionsIs :
   have key : ∀ (ss : List (engine.Section V)) (k : ℕ), (∀ s ∈ ss, s ∈ prog.sections.val) →
       (∀ (j : ℕ) r, (ss.flatMap (·.rules.val))[j]? = some r → (allRules prog)[k + j]? = some r) →
       List.Forall₂ (SectionIs S (readback S l prog kinds ws tpv)) ss
-        (Draft.sections (secItems S k ss) none) := by
+        (Lang.sections (secItems S k ss) none) := by
     intro ss
     induction ss with
     | nil => intro _ _ _; exact .nil

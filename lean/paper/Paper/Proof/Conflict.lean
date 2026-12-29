@@ -4,9 +4,9 @@
 import Paper.Proof.Sat
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val Program Clause Item Obligation
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val Program Clause Item Obligation
   REv Tables WorkingSet Interp Update Saturate)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open EnfflashVerified.EfRun (Seq Trace runA)
 
 open Classical
 
@@ -75,7 +75,7 @@ theorem conflict_free (C₀ : Set (REv Voc)) (hC₀ : U.Good C₀)
       Fired U.L.lets c e.2)
     (Ω₀ : Set (Obligation Voc)) (TN : Tables Voc) {T' : Tables Voc} {C S : Set (REv Voc)}
     {Ω : Set (Obligation Voc)}
-    (h : Saturate U.P Draft.noTP last len ⟨TablesOf U.L.lets I.H, I.τ, I.D, C₀, ∅⟩ TN Ω₀ = some (T', C, S, Ω)) :
+    (h : Saturate U.P Lang.noTP last len ⟨TablesOf U.L.lets I.H, I.τ, I.D, C₀, ∅⟩ TN Ω₀ = some (T', C, S, Ω)) :
     ∀ e ∈ S, e ∉ C := by
   obtain ⟨-, -, -, -, hprov⟩ := I.saturate_sem last len C₀ hC₀ Ω₀ TN h
   intro e heS heC

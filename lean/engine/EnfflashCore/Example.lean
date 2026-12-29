@@ -37,12 +37,12 @@ def prog : engine.Program V where
 variable (S : Sem V)
 
 /-- The same in the syntax of the semantics. -/
-def clause' (p : U32) : Draft.Clause S.voc.toNames :=
+def clause' (p : U32) : Lang.Clause S.voc.toNames :=
   .guarded ⟨⟨.pred p [.var 0#u32], []⟩, []⟩ (some .tt)
 
-def rule' : Draft.Item S.voc.toNames := .rule none .plus 1#u32 [.var 0#u32] none none (clause' S 2#u32) .tt
+def rule' : Lang.Item S.voc.toNames := .rule none .plus 1#u32 [.var 0#u32] none none (clause' S 2#u32) .tt
 
-def prog' (ty : Draft.Ty) : Ext.XProgram S.voc where
+def prog' (ty : Lang.Ty) : Ext.XProgram S.voc where
   prog := ⟨[], none, [], [],
     [.table none false 2#u32 [⟨0#u32, ty⟩] (some (0, some 5)) (clause' S 0#u32) none, .sec .fixpoint, rule' S]⟩
   excuse := fun _ => 0
@@ -62,7 +62,7 @@ theorem clauseIs (p : U32) : ClauseIs S (clause p) (clause' S p) := by
   intro RI
   symm
   exact clauseSem_guarded RI (clause p) ⟨⟨.pred p [.var 0#u32], []⟩, []⟩ (by
-    simp [clause, Draft.NList.toList, Atom.abs, Arg.abs])
+    simp [clause, Lang.NList.toList, Atom.abs, Arg.abs])
     ⟨fun _ _ h => h.elim, fun _ _ _ h => h.elim⟩
 
 theorem creads_clause (p q : U32) (h : q ∈ creads (clause (V := V) p)) : q = p := by
@@ -147,10 +147,10 @@ theorem good (cells : R → List V) (t : Table V R) : Good (setup S cells t) := 
     rw [← hq] at h
     rcases q with _ | _ | _ | q <;> simp [setup] at h
 
-theorem defs_eq (ty : Draft.Ty) : defsOf (prog' S ty).prog =
+theorem defs_eq (ty : Lang.Ty) : defsOf (prog' S ty).prog =
     [(2#u32, .table none false 2#u32 [⟨0#u32, ty⟩] (some (0, some 5)) (clause' S 0#u32) none)] := rfl
 
-theorem ordered (ty : Draft.Ty) (T : Draft.Tables S.voc) (τ : ℕ) :
+theorem ordered (ty : Lang.Ty) (T : Lang.Tables S.voc) (τ : ℕ) :
     Ordered ((defsOf (prog' S ty).prog).map fun d => itemDefn T τ d.1 d.2) := by
   rw [defs_eq]
   refine ⟨?_, by simp, trivial⟩
@@ -163,7 +163,7 @@ theorem ordered (ty : Draft.Ty) (T : Draft.Tables S.voc) (τ : ℕ) :
     · cases hf; exact h.elim
   · cases hc
 
-theorem programIs (cells : R → List V) (t : Table V R) (ty : Draft.Ty) :
+theorem programIs (cells : R → List V) (t : Table V R) (ty : Lang.Ty) :
     ProgramIs (setup S cells t) (prog' S ty) := by
   have hitem : ItemIs S (some (0, some 5)) (.Table 2#u32 (vec [0#u32]) (clause 0#u32) none)
       (.table none false 2#u32 [⟨0#u32, ty⟩] (some (0, some 5)) (clause' S 0#u32) none) :=
@@ -196,7 +196,7 @@ theorem programIs (cells : R → List V) (t : Table V R) (ty : Draft.Ty) :
       have := List.mem_of_getElem? h
       simp [setup] at this
     · rfl
-  · show List.Forall₂ _ (vec [_]).val [(Draft.SecKind.fixpoint, [rule' S])]
+  · show List.Forall₂ _ (vec [_]).val [(Lang.SecKind.fixpoint, [rule' S])]
     rw [vec_val]
     refine .cons ⟨rfl, ?_⟩ .nil
     show List.Forall₂ _ (vec [rule]).val _

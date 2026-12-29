@@ -8,12 +8,12 @@ import Paper.Proof.Basic
 import Proof.FormMean
 
 namespace EnfflashVerified
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 
 variable {Voc : Vocabulary}
 
 /-- `φ[d/x]`, on the free occurrences of `x`; none in an aggregation that has `x` free. -/
-def _root_.Draft.Formula.substC (x : Voc.𝕍) (d : Voc.𝕂) : UFormula Voc → Option (UFormula Voc)
+def _root_.Lang.Formula.substC (x : Voc.𝕍) (d : Voc.𝕂) : UFormula Voc → Option (UFormula Voc)
   | .top => some .top
   | .pred e ts => some (.pred e (Term.substList d x ts))
   | .neg φ => (φ.substC x d).map .neg

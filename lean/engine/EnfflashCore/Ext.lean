@@ -2,14 +2,14 @@
   The semantics of the engine (`enfflash/core/src/engine.rs`) as its proofs use it: Algorithm 2 of OneEF
   (`../../trusted/Ef/Algorithm2.lean`), with the obligations kept as duties whose `validate` is given by a number
   (`excuse`) and a condition (`applies`).
-  TRANSITIONAL: evaluation (`Interp`, `Eval`, `rows`, the updates of the tables) is `Draft`'s; `mu` and `nu` are still
-  written here. This file goes when the engine's proofs are about `Draft.mu` and `Draft.nu`. One difference is known: if a
-  `next` obligation is excused, `nu` here inserts a time-point, `Draft.nu` does not.
+  TRANSITIONAL: evaluation (`Interp`, `Eval`, `rows`, the updates of the tables) is `Lang`'s; `mu` and `nu` are still
+  written here. This file goes when the engine's proofs are about `Lang.mu` and `Lang.nu`. One difference is known: if a
+  `next` obligation is excused, `nu` here inserts a time-point, `Lang.nu` does not.
 -/
 import EnfflashCore.Eager
 
 namespace EnfflashCore.Ext
-open Draft (Vocabulary Program Item Sign SecKind DKind Interpretation Val Tables REv Interp evalList? rows window
+open Lang (Vocabulary Program Item Sign SecKind DKind Interpretation Val Tables REv Interp evalList? rows window
   repeatUntilUnchanged)
 
 variable {Voc : Vocabulary}
@@ -93,7 +93,7 @@ noncomputable def runSections (last : Bool) (len : ℕ) (T : Tables Voc) (τ : �
   | [], x => some x
   | s :: ss, x => (runSection P last len s T τ D x).bind (runSections last len T τ D ss)
 
-/-- The tables after a time-point, as in `Draft.Saturate` (what `T^○` was does not matter). -/
+/-- The tables after a time-point, as in `Lang.Saturate` (what `T^○` was does not matter). -/
 def commit (T : Tables Voc) (τ : ℕ) (D C S : Set (REv Voc)) : Tables Voc :=
   let T := P.prog.items.foldl (updTable P.prog τ D C S) T
   P.prog.items.foldl (putLagged (P.prog.items.foldl (updNext P.prog τ D C S T) fun _ => ∅)) T
@@ -102,7 +102,7 @@ def commit (T : Tables Voc) (τ : ℕ) (D C S : Set (REv Voc)) : Tables Voc :=
 noncomputable def Saturate (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Duties Voc) (τ : ℕ)
     (D : Set (REv Voc)) (O : Set (Duty Voc)) :
     Option (XState Voc × Set (REv Voc) × Set (REv Voc)) :=
-  (runSections P last len T τ D (Draft.sections P.prog.items none)
+  (runSections P last len T τ D (Lang.sections P.prog.items none)
     (Ω, {e | ∃ o ∈ O, o.sign = .plus ∧ o.event = e}, {e | ∃ o ∈ O, o.sign = .minus ∧ o.event = e})).map
     fun x => (⟨commit P T τ D x.2.1 x.2.2, x.1⟩, x.2)
 
@@ -234,15 +234,15 @@ theorem repeat_inv {α : Type} {f : α → α} (inv : α → Prop) (hf : ∀ x, 
   rw [← Option.some.inj h]; exact hi _
 
 theorem sectionsAux_mem : ∀ (its : List (Item Voc.toNames)) (g : Option (SecKind × List (Item Voc.toNames))),
-    ∀ s ∈ Draft.sections its g, ∀ r ∈ s.2, r ∈ its ∨ ∃ g' ∈ g, r ∈ g'.2
-  | [], none => by simp [Draft.sections]
+    ∀ s ∈ Lang.sections its g, ∀ r ∈ s.2, r ∈ its ∨ ∃ g' ∈ g, r ∈ g'.2
+  | [], none => by simp [Lang.sections]
   | [], some g => by
     intro s hs r hr
-    simp only [Draft.sections, List.mem_singleton] at hs
+    simp only [Lang.sections, List.mem_singleton] at hs
     subst hs; exact Or.inr ⟨s, rfl, hr⟩
   | it :: its, g => by
     intro s hs r hr
-    have step : ∀ g', s ∈ Draft.sections its g' → (∀ g₀ ∈ g', ∀ r ∈ g₀.2, r ∈ it :: its ∨ ∃ g' ∈ g, r ∈ g'.2) →
+    have step : ∀ g', s ∈ Lang.sections its g' → (∀ g₀ ∈ g', ∀ r ∈ g₀.2, r ∈ it :: its ∨ ∃ g' ∈ g, r ∈ g'.2) →
         r ∈ it :: its ∨ ∃ g' ∈ g, r ∈ g'.2 := by
       intro g' hs' hg'
       rcases sectionsAux_mem its g' s hs' r hr with h | ⟨g₀, hg₀, h⟩
@@ -254,23 +254,23 @@ theorem sectionsAux_mem : ∀ (its : List (Item Voc.toNames)) (g : Option (SecKi
     | sec k =>
       cases g with
       | none =>
-        refine step (some (k, [])) (by simpa [Draft.sections] using hs) ?_
+        refine step (some (k, [])) (by simpa [Lang.sections] using hs) ?_
         rintro g₀ h₀ r hr; cases h₀; cases hr
       | some g =>
-        simp only [Draft.sections, List.mem_cons] at hs
+        simp only [Lang.sections, List.mem_cons] at hs
         rcases hs with rfl | hs
         · exact Or.inr ⟨s, rfl, hr⟩
         · refine step (some (k, [])) hs ?_
           rintro g₀ h₀ r hr; cases h₀; cases hr
     | rule ℓ α p ts d n c φ =>
-      refine step (g.map fun g => (g.1, g.2 ++ [.rule ℓ α p ts d n c φ])) (by simpa [Draft.sections, Draft.Item.isRule] using hs) ?_
+      refine step (g.map fun g => (g.1, g.2 ++ [.rule ℓ α p ts d n c φ])) (by simpa [Lang.sections, Lang.Item.isRule] using hs) ?_
       rintro g₀ h₀ r hr
       obtain ⟨g₁, h₁, rfl⟩ := Option.mem_map.1 h₀
       rcases List.mem_append.1 hr with h | h
       · exact Or.inr ⟨g₁, h₁, h⟩
       · rw [List.mem_singleton] at h; subst h; exact Or.inl (by simp)
-    | table => exact step g (by simpa [Draft.sections, Draft.Item.isRule] using hs) same
-    | let_ => exact step g (by simpa [Draft.sections, Draft.Item.isRule] using hs) same
-    | agg => exact step g (by simpa [Draft.sections, Draft.Item.isRule] using hs) same
+    | table => exact step g (by simpa [Lang.sections, Lang.Item.isRule] using hs) same
+    | let_ => exact step g (by simpa [Lang.sections, Lang.Item.isRule] using hs) same
+    | agg => exact step g (by simpa [Lang.sections, Lang.Item.isRule] using hs) same
 
 end EnfflashCore.Ext

@@ -8,9 +8,9 @@
 import Proof.Compiler.Filter
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
   WorkingSet evalList? DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace runA)
+open EnfflashVerified.EfRun (Trace runA)
 open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} (M : EFNames V)
@@ -22,18 +22,18 @@ def PAMatch (v : S.voc.𝕍 → S.voc.𝔻) : EF.PA → V → Prop
   | .wild, _ => True
 
 /-- A pattern holds. -/
-def GPHolds (σ : Draft.Str S.voc) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ) : EF.GP → Prop
+def GPHolds (σ : Lang.Str S.voc) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ) : EF.GP → Prop
   | .event ep => ∃ ev ∈ σ.D i, ev.1 = M.rel ep.name ∧ List.Forall₂ (PAMatch M v) ep.args ev.2
   | .eqConst x c => v (M.var x) = M.val c
 
 /-- An `.ef` clause holds. -/
-def EHolds (σ : Draft.Str S.voc) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ) (c : EF.EClause) : Prop :=
+def EHolds (σ : Lang.Str S.voc) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ) (c : EF.EClause) : Prop :=
   (c.patterns = [] ∨ ∃ g ∈ c.patterns, ∀ p ∈ g, GPHolds M σ v i p) ∧ (feF M c.filter).sat σ v i
 
 variable {N : Names Efc.TVar V}
 
 /-- A trigger holds. -/
-def THolds (N : Names Efc.TVar V) (σ : Draft.Str S.voc) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ)
+def THolds (N : Names Efc.TVar V) (σ : Lang.Str S.voc) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ)
     (t : Efc.Enf.Trigger) : Prop :=
   (t.guards = [] ∨ ∃ g ∈ t.guards, ∀ f ∈ g, ∃ φ, formula (S := S) N f = some φ ∧ φ.sat σ v i) ∧
     ∃ φ, formula (S := S) N t.filter = some φ ∧ φ.sat σ v i
@@ -52,7 +52,7 @@ theorem evalList_match (v : S.voc.𝕍 → S.voc.𝔻) :
     | const c => simp [EF.termToPA, PAMatch, term, Term.eval, hC.val]
     | app f us => simp [EF.termToPA, PAMatch]
 
-theorem guard_pattern {σ : Draft.Str S.voc} {v : S.voc.𝕍 → S.voc.𝔻} {i : ℕ} {f : Efc.Enf.TF} {p : EF.GP}
+theorem guard_pattern {σ : Lang.Str S.voc} {v : S.voc.𝕍 → S.voc.𝔻} {i : ℕ} {f : Efc.Enf.TF} {p : EF.GP}
     (h : EF.guardToPattern f = .ok p) {φ : UFormula S.voc} (hφ : formula N f = some φ)
     (hs : φ.sat σ v i) : GPHolds M σ v i p := by
   obtain ⟨g, u⟩ := f
@@ -68,7 +68,7 @@ theorem guard_pattern {σ : Draft.Str S.voc} {v : S.voc.𝕍 → S.voc.𝔻} {i 
     change g = _ at hg; subst hg
     simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
     simp only [form, term, Option.some.injEq] at hφ; subst hφ
-    simpa [GPHolds, Draft.Formula.sat, Term.eval, hC.var, hC.val] using hs
+    simpa [GPHolds, Lang.Formula.sat, Term.eval, hC.var, hC.val] using hs
   · cases h
 
 omit hC in
@@ -113,7 +113,7 @@ theorem decompose_ok {gs : List (List Efc.Enf.TF)} {ps : List (List EF.GP)} (h :
   (mapM_forall2 _ h).imp fun _ _ h' => mapM_forall2 _ h'
 
 /-- **A trigger implies its `.ef` clause.** -/
-theorem triggerToClause_weaker {σ : Draft.Str S.voc} (hσ : CmpOk M N σ) {t : Efc.Enf.Trigger}
+theorem triggerToClause_weaker {σ : Lang.Str S.voc} (hσ : CmpOk M N σ) {t : Efc.Enf.Trigger}
     {c : EF.EClause} (h : EF.triggerToClause t = .ok c) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ)
     (hs : THolds N σ v i t) : EHolds M σ v i c := by
   cases hw : EF.filterWeaker true t.filter with

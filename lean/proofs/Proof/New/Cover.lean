@@ -4,7 +4,7 @@ import Efc.Cover
 
 /-! # A policy where no condition needs all values of a variable implies the old one (`cover_holds`) -/
 namespace EnfflashVerified.Cover
-open Draft.Formula Efc.Pol EnfflashVerified.Sharpen EnfflashVerified.Choose
+open Lang.Formula Efc.Pol EnfflashVerified.Sharpen EnfflashVerified.Choose
 variable {M : Meaning} {y : String}
 
 /-! ## `EXISTS y. φ` -/
@@ -122,7 +122,7 @@ theorem far_sat : ∀ {φ φ₀ : MFOTL} {gs}, far y φ = some (φ₀, gs) → �
       intro g hgs j hj hI k hk hki hn
       refine hg _ (List.mem_map_of_mem hgs) ?_
       have := σ.mono hk
-      simp only [Efc.Pol.once, Draft.Formula.once, ops]
+      simp only [Efc.Pol.once, Lang.Formula.once, ops]
       exact ⟨k, hki, ⟨Nat.zero_le _, fun b hb => (Nat.sub_le_sub_left this _).trans (hI.2 b hb)⟩, hn, fun _ _ _ => trivial⟩
     simp only [ops]
     refine exists_congr fun j => and_congr_right fun hj => and_congr_right fun hI => ?_
@@ -169,7 +169,7 @@ theorem weak_dir {φ χ : MFOTL} (h : weak y φ = some χ) : Dir M false χ (.ex
 
 /-- **When the two mean the same**: some value `d` of `y` is in no guard at this time-point. -/
 theorem weak_iff {φ φ₀ χ : MFOTL} {gs} (h1 : far y φ = some (φ₀, gs)) (h : weak y φ = some χ) {σ v i}
-    (hd : ∃ d, ∀ g ∈ gs, ¬ g.On M σ (Function.update v y d) i) : χ.On M σ v i ↔ (Draft.Formula.ex y φ : MFOTL).On M σ v i := by
+    (hd : ∃ d, ∀ g ∈ gs, ¬ g.On M σ (Function.update v y d) i) : χ.On M σ v i ↔ (Lang.Formula.ex y φ : MFOTL).On M σ v i := by
   refine ⟨fun g => ?_, weak_dir h σ v i⟩
   rcases (weak_cases h1 h).1 g with g | ⟨d, -, g⟩
   · obtain ⟨d, hd⟩ := hd
@@ -201,7 +201,7 @@ theorem upd_map {v} : ∀ {xs : List String} {ds : List Value}, xs.Nodup → xs.
       rw [List.map_cons, this, upd_map h.2 (by simpa using hl), upd, Function.update_self]
 
 theorem args_sat : ∀ {xs : List String} {ts : List Term} {φ χ : MFOTL}, args xs ts φ = some χ → (∀ x ∈ xs, x ∉ Term.varsLs ts) → xs.length = ts.length ∧
-    ∀ {σ v i}, χ.On M σ v i ↔ φ.On M σ (upd v xs (ts.map (Draft.Term.value M v))) i
+    ∀ {σ v i}, χ.On M σ v i ↔ φ.On M σ (upd v xs (ts.map (Lang.Term.value M v))) i
   | [], [], _, _, h, _ => by cases h; exact ⟨rfl, Iff.rfl⟩
   | [], _ :: _, _, _, h, _ => by cases h
   | _ :: _, [], _, _, h, _ => by cases h
@@ -212,7 +212,7 @@ theorem args_sat : ∀ {xs : List String} {ts : List Term} {φ χ : MFOTL}, args
         rwa [Term.varsLs, List.mem_append, not_or] at this
       obtain ⟨hl, h3⟩ := args_sat h2 fun z hz => (hv' z hz).2
       refine ⟨by simp [hl], fun {σ v i} => h3.trans ((sub_sat h1).trans ?_)⟩
-      have : t.value M (upd v xs (ts.map (Draft.Term.value M v))) = t.value M v :=
+      have : t.value M (upd v xs (ts.map (Lang.Term.value M v))) = t.value M v :=
         eval_fv t fun z hz => upd_other fun h => (hv' z h).1 hz
       rw [this, List.map_cons, upd]
 
@@ -228,7 +228,7 @@ structure Closed (b : Body) : Prop where
   agg : aggOk b.φ = true
 
 theorem at_sat {b : Body} {ts : List Term} {χ : MFOTL} (hb : Closed b) (h : b.at ts = some χ) {σ v i} :
-    χ.On M σ v i ↔ ∃ v', ts.map (Draft.Term.value M v) = b.xs.map v' ∧ b.φ.On M σ v' i := by
+    χ.On M σ v i ↔ ∃ v', ts.map (Lang.Term.value M v) = b.xs.map v' ∧ b.φ.On M σ v' i := by
   unfold Body.at at h
   dsimp only at h
   split at h
@@ -242,13 +242,13 @@ theorem at_sat {b : Body} {ts : List Term} {χ : MFOTL} (hb : Closed b) (h : b.a
   obtain ⟨l2, s2⟩ := args_sat (M := M) h2 fun y hz => (hy y hz).2
   rw [List.length_map] at l1
   rw [s2, s1, Pull.uniq_sat]
-  generalize hw : upd v _ (ts.map (Draft.Term.value M v)) = w
-  have e1 : (newVars (b.xs ++ varsAll (uniq (b.xs ++ Term.varsLs ts) b.φ).1 ++ Term.varsLs ts) b.xs).map w = ts.map (Draft.Term.value M v) := by
+  generalize hw : upd v _ (ts.map (Lang.Term.value M v)) = w
+  have e1 : (newVars (b.xs ++ varsAll (uniq (b.xs ++ Term.varsLs ts) b.φ).1 ++ Term.varsLs ts) b.xs).map w = ts.map (Lang.Term.value M v) := by
     rw [← hw]; exact upd_map hn (by rw [List.length_map]; exact l2)
   rw [List.map_map]
-  have e2 : (Draft.Term.value M w ∘ Draft.Term.var) = w := funext fun _ => by simp [ops]
+  have e2 : (Lang.Term.value M w ∘ Lang.Term.var) = w := funext fun _ => by simp [ops]
   rw [e2, e1]
-  have e3 : b.xs.map (upd w b.xs (ts.map (Draft.Term.value M v))) = ts.map (Draft.Term.value M v) :=
+  have e3 : b.xs.map (upd w b.xs (ts.map (Lang.Term.value M v))) = ts.map (Lang.Term.value M v) :=
     upd_map hb.nodup (by rw [List.length_map, l1, l2])
   refine ⟨fun g => ⟨_, e3.symm, g⟩, fun ⟨v', h1, h2⟩ => sat_fvL hb.agg (fun z hz => ?_) h2⟩
   exact (List.map_inj_left.1 (h1.symm.trans e3.symm) z (hb.frees z hz))
@@ -260,7 +260,7 @@ structure Scope (M : Meaning) (Γ : List String) (Δ : List Body) (σ : Read) : 
   lets : ∀ b ∈ Δ, ∀ a j, (b.nm, a) ∈ σ.D j ↔ ∃ v', a = b.xs.map v' ∧ b.φ.On M σ v' j
 
 theorem use_sat {Γ Δ σ e ts χ} (hs : Scope M Γ Δ σ) (h : use Δ e ts = some χ) {v i} :
-    χ.On M σ v i ↔ (Draft.Formula.pred e ts : MFOTL).On M σ v i := by
+    χ.On M σ v i ↔ (Lang.Formula.pred e ts : MFOTL).On M σ v i := by
   obtain ⟨b, hb, h1⟩ := Option.bind_eq_some_iff.1 h
   have he : b.nm = e := by simpa using List.find?_some hb
   have hm := List.mem_of_find?_eq_some hb

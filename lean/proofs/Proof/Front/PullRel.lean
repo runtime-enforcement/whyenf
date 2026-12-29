@@ -7,7 +7,7 @@ import Proof.Front.LetEnv
 import Proof.Front.Quant
 
 namespace EnfflashVerified.Front
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 open Logic
 
 variable {Voc : Vocabulary}

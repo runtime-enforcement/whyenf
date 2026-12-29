@@ -3,7 +3,7 @@ import Efc.Simple
 
 /-! # `simple` keeps the meaning (`simple_sat`) -/
 namespace EnfflashVerified.Simple
-open Draft.Formula Efc.Pol EnfflashVerified.Sharpen
+open Lang.Formula Efc.Pol EnfflashVerified.Sharpen
 variable {M : Meaning} {σ : Read} {v : String → Value} {i : ℕ}
 
 theorem con_sat : ∀ {φ : MFOTL} {b}, con φ = some b → ∀ {σ v i}, φ.On M σ v i ↔ b = true := by
@@ -61,7 +61,7 @@ theorem disj_sat : ∀ {φs : List MFOTL}, (disj φs).On M σ v i ↔ ∃ φ ∈
   | [φ] => by simp [disj]
   | φ :: ψ :: φs => by
       rw [List.exists_mem_cons_iff, ← disj_sat (φs := ψ :: φs)]
-      simp only [disj, Draft.Formula.or, ops]; tauto
+      simp only [disj, Lang.Formula.or, ops]; tauto
 
 theorem join_sat {p φs} : (join p φs).On M σ v i ↔ Junct M σ v i p φs := by
   unfold join

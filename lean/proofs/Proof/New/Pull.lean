@@ -3,7 +3,7 @@ import Efc.Pull
 
 /-! # `pull` keeps the meaning (`pull_sat`) -/
 namespace EnfflashVerified.Pull
-open Draft.Formula Efc.Pol EnfflashVerified.Sharpen
+open Lang.Formula Efc.Pol EnfflashVerified.Sharpen
 variable {M : Meaning}
 
 /-! ## Another name for a variable -/
@@ -19,7 +19,7 @@ theorem eval_ren {v : String → Value} : ∀ t : Term, (Term.ren x y t).value M
       · simp [Term.ren, ops, h]
   | .const _ => by simp only [Term.ren, ops]
   | .app f ts => by simp only [Term.ren, ops, evals_ren ts]
-theorem evals_ren {v : String → Value} : ∀ ts : List Term, (Term.rens x y ts).map (Draft.Term.value M v) = ts.map (Draft.Term.value M (Function.update v x (v y)))
+theorem evals_ren {v : String → Value} : ∀ ts : List Term, (Term.rens x y ts).map (Lang.Term.value M v) = ts.map (Lang.Term.value M (Function.update v x (v y)))
   | [] => rfl
   | t :: ts => by rw [Term.rens, List.map_cons, List.map_cons, eval_ren t, evals_ren ts]
 end
@@ -324,10 +324,10 @@ theorem ren_sat (hxy : y ≠ x) : ∀ {φ : MFOTL}, y ∉ varsAll φ → ∀ {σ
         refine on_agg.trans (Iff.trans ?_ on_agg.symm)
         refine and_congr ((swap_list hxy hg).sub hxy sf) (and_congr (terms_sub.trans (((swap_terms hxy ht).sub hxy sf).trans terms_sub.symm)) ?_)
         show (G'.Nonempty ∧ ∃ fin : G'.Finite, (ys.map _).map v ∈ M.agg (str op) (ys.map _).length
-          (fin.toFinset.val.map fun w => (Term.rens x y ts).map (Draft.Term.value M w))) ↔
-          (G.Nonempty ∧ ∃ fin : G.Finite, ys.map u ∈ M.agg (str op) ys.length (fin.toFinset.val.map fun w => ts.map (Draft.Term.value M w)))
-        have hm : ∀ (f' : G'.Finite) (f : G.Finite), (f'.toFinset.val.map fun w => (Term.rens x y ts).map (Draft.Term.value M w)) =
-            f.toFinset.val.map fun w => ts.map (Draft.Term.value M w) := by
+          (fin.toFinset.val.map fun w => (Term.rens x y ts).map (Lang.Term.value M w))) ↔
+          (G.Nonempty ∧ ∃ fin : G.Finite, ys.map u ∈ M.agg (str op) ys.length (fin.toFinset.val.map fun w => ts.map (Lang.Term.value M w)))
+        have hm : ∀ (f' : G'.Finite) (f : G.Finite), (f'.toFinset.val.map fun w => (Term.rens x y ts).map (Lang.Term.value M w)) =
+            f.toFinset.val.map fun w => ts.map (Lang.Term.value M w) := by
           intro f' f
           have h3 : f'.toFinset = f.toFinset.image (fun w => Function.update w x (v x)) := by ext w; simp [hG]
           rw [h3, Finset.image_val_of_injOn (by simpa using hi), Multiset.map_map]

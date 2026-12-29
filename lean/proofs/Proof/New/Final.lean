@@ -96,8 +96,8 @@ theorem enforces : Enforces := by
   refine ⟨fun i p hp => ?_, h2, h3, fun m hm e he => h4 m hm e (by rw [hu hm]; exact he)⟩
   obtain ⟨D, h5, h6⟩ := h1 i p hp
   constructor
-  · show σ'.τ i = _; unfold EfNew.Trace.τ; rw [h5]; rfl
-  · show undb (σ'.D i) = _; unfold EfNew.Trace.D; rw [h5]; exact h6
+  · show σ'.τ i = _; unfold EfRun.Trace.τ; rw [h5]; rfl
+  · show undb (σ'.D i) = _; unfold EfRun.Trace.D; rw [h5]; exact h6
 
 /-- **2. The tool does not stop without a reason.** -/
 theorem keepsRunning : KeepsRunning := by

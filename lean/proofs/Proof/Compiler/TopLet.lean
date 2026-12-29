@@ -131,7 +131,7 @@ theorem compileLet_top {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {nm : Str
   · exact (cm_throw_bind h).elim
 
 /-- A table operator of the compiled items is one of the program. -/
-theorem kept_top_ref {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Draft.Str S.voc} {items : List EF.Item}
+theorem kept_top_ref {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Lang.Str S.voc} {items : List EF.Item}
     {prog : EF.Program} (hnd : (items.map EF.Item.defName).Nodup)
     (href : ∀ it' ∈ prog.items, ∃ it ∈ items, ItemRef (S := S) M σ it it')
     (hkeep : ∀ it ∈ items, (∀ d, it ≠ .let_ d) → it.defName ∈ prog.items.map EF.Item.defName)
@@ -149,9 +149,9 @@ theorem kept_top_ref {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Draft.Str S.
 /-! ### The theorem -/
 
 section
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Aeneas.Std LoadProof enfflash_core enfflash_core.eval EnfflashCore Trace Front
 variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names String V} {l : Efc.Core.Loaded}
   {prog : engine.Program V} {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
@@ -162,7 +162,7 @@ variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names String V} {l : Efc.Co
 theorem top_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
     (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
     (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
-    (hN : DomOk (liftN N)) (hC : Compat M (liftN N)) {σA σP : Draft.Str S.voc} (hσ : CmpOk M (liftN N) σA)
+    (hN : DomOk (liftN N)) (hC : Compat M (liftN N)) {σA σP : Lang.Str S.voc} (hσ : CmpOk M (liftN N) σA)
     (hNtop : ∀ fn, N.op fn = toU32 (l.operators.idxOf (.python fn)))
     (hops : ∀ k k' : U32, l.operators[k.val]? = l.operators[k'.val]? → (l.operators[k.val]?).isSome →
       S.ι' k = S.ι' k' ∧ HEq (S.ωhat k) (S.ωhat k'))
@@ -232,7 +232,7 @@ theorem top_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
   simp only [F.aggPlain] at hrp
   simp only [formula, form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hrB
   obtain ⟨φ0, hφ0, hB0⟩ := hrB
-  have hφeq : φ0 = φ := by simp only [Draft.Formula.agg.injEq] at hB0; exact hB0.2.2.2.2
+  have hφeq : φ0 = φ := by simp only [Lang.Formula.agg.injEq] at hB0; exact hB0.2.2.2.2
   have hφ' : formula (liftN N) f0 = some φ := hφeq ▸ hφ0
   -- the trigger
   have hmk : TOk (S := S) (liftN N) (Enf.Trigger.make f0) := ⟨by simp [Enf.Trigger.make, GOk], hrp, φ, hφ'⟩
@@ -322,9 +322,9 @@ theorem top_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
   obtain ⟨φf, hφf⟩ := htok.2.2
   have hset' : (bv.all a.bodyVars.contains && a.bodyVars.all bv.contains) = true := by rw [← hd'b]; exact hset
   obtain ⟨hfvc, hlt⟩ := agg_fv_eq hC hoksf hAg hbv0 hφt hset' hcolsb (Mean.fv_clauseF _ _ hAB)
-  have hagg : ∀ v i, (Draft.Formula.agg yv fe (Terms.abs S args') groups''.val
+  have hagg : ∀ v i, (Lang.Formula.agg yv fe (Terms.abs S args') groups''.val
       (Mean.clauseF (clauseBack S ec))).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v i ↔
-      (Draft.Formula.agg (ys.map (liftN N).var) ((liftN N).op fn) (terms (liftN N) ts)
+      (Lang.Formula.agg (ys.map (liftN N).var) ((liftN N).op fn) (terms (liftN N) ts)
         (gs.map (liftN N).var) φ).sat σA v i := by
     intro v i
     rw [top_def_means hC hσ htc hwf hex hφf hφt href hok0 hoksf hAg hR hin hec hS hfvc hlt yv fe _ _ v i,
@@ -334,9 +334,9 @@ theorem top_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
   have hNe : N.ev d.name = M.rel d'.name := by rw [hd'n, han]; exact (hC.rel d.name).symm
   have hresf : ∀ n ∈ fNames f, !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true :=
     fun n hn => by simpa using List.all_eq_true.1 hres n (by simpa [fNames, formNames] using hn)
-  have hbody : ∀ v i, (Draft.Formula.agg (ys.map (liftN N).var) ((liftN N).op fn) (terms (liftN N) ts)
+  have hbody : ∀ v i, (Lang.Formula.agg (ys.map (liftN N).var) ((liftN N).op fn) (terms (liftN N) ts)
       (gs.map (liftN N).var) φ).sat (Logic.withObl σA Γ) v i ↔
-      (Draft.Formula.agg (ys.map (liftN N).var) ((liftN N).op fn) (terms (liftN N) ts)
+      (Lang.Formula.agg (ys.map (liftN N).var) ((liftN N).op fn) (terms (liftN N) ts)
         (gs.map (liftN N).var) φ).sat σA v i := fun v i =>
     agg_congr rfl (fun w => main_trigger_withObl hC hφ hresf hΓ hinj hinj' w i) _ _ _ _ v
   -- the columns

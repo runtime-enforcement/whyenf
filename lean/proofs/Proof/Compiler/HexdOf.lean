@@ -10,9 +10,9 @@ import Proof.ExcuseBinds
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc LoadProof Logic Trace
 open EnfflashCore.Ext
 
@@ -82,7 +82,7 @@ theorem held_fv (hN : DomOk N) (hid : IdentVar N) (hC : Compat M N) {ctx : Enf.C
 theorem held_rule_when {ctx : Enf.Ctx} {m : Enf.LetMap} {e : Enf.Effect} {hh : Enf.Held}
     (hhe : EF.Effect.held e = some hh) {lf : LEff S.voc} (hcorr : EffCorr N ctx m e lf)
     {labelOf : String → Option String} {trig : EF.EClause} {r : EF.RuleDef}
-    (hr : EF.effectRule labelOf trig e = some r) {known : List String} {σ : Draft.Str S.voc}
+    (hr : EF.effectRule labelOf trig e = some r) {known : List String} {σ : Lang.Str S.voc}
     {r' : EF.RuleDef} (href : RuleRef M σ (EF.guardObligation known r) r') {s0 sf : Load.St}
     {exs : List (List Core.Clause)} {cr : Core.Rule} (hof : RuleOf s0 sf exs r' cr)
     {er : engine.Rule V} (hl : liftRule cr = some er) {N' : ℕ} (hw : (whenBack er.when).1 = some N') :
@@ -132,7 +132,7 @@ set_option maxHeartbeats 1000000 in
 theorem hexd_of {M : EFNames V} {N : Names Efc.TVar V} (hN : DomOk N) (hid : IdentVar N) (hC : Compat M N)
     {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
     {hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ)}
-    {σA σP : Draft.Str S.voc} (hσ : CmpOk M N σA)
+    {σA σP : Lang.Str S.voc} (hσ : CmpOk M N σA)
     (hτA : σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)
     {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf) (hso : sf.orders = s0.orders)
     (hrel : ∀ n, ordE sf (M.rel n) = sf.orders.find n) (hcmp : ∀ op, ordE sf (M.cmp op) = none)
@@ -174,7 +174,7 @@ theorem hexd_of {M : EFNames V} {N : Names Efc.TVar V} (hN : DomOk N) (hid : Ide
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
       ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
       (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
-      ∀ N', (whenBack er.when).1 = some N' → ∀ j n (v : Draft.Val S.voc), v.Covers Vs →
+      ∀ N', (whenBack er.when).1 = some N' → ∀ j n (v : Lang.Val S.voc), v.Covers Vs →
         (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v.tot j →
         j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N') →
         (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
@@ -236,7 +236,7 @@ theorem hexd_of {M : EFNames V} {N : Names Efc.TVar V} (hN : DomOk N) (hid : Ide
     have h2 := htp j _ (htpP j _ h1)
     simp only [List.cons.injEq, and_true] at h2
     obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.1 hstb
-    rw [Draft.Val.tot, hc, Option.getD_some] at hst
+    rw [Lang.Val.tot, hc, Option.getD_some] at hst
     rw [hc, hst, h2]
   · -- the variables of the excuse's filters
     intro cs' hcs' c hc ec hec

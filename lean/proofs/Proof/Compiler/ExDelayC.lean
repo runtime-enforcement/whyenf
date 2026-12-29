@@ -6,9 +6,9 @@ import Spec.Formula
 import Efc.Enforce
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 theorem seconds_min : ∀ {s : Efc.Span} {n : ℕ}, seconds s = some n → s.minSeconds = (n : Int)
@@ -20,7 +20,7 @@ theorem seconds_min : ∀ {s : Efc.Span} {n : ℕ}, seconds s = some n → s.min
     simp only [Efc.Span.minSeconds]
     omega
 
-theorem setB_mem {i0 : Efc.Interval} {I : Draft.Interval} (hI : interval i0 = some I) {cb a b : Efc.Span}
+theorem setB_mem {i0 : Efc.Interval} {I : Lang.Interval} (hI : interval i0 = some I) {cb a b : Efc.Span}
     (hs : Enf.setB cb i0 = .B a b) (d : ℕ) (ha : a.minSeconds ≤ d) (hb : (d : Int) ≤ b.minSeconds) : d ∈ I := by
   cases i0 with
   | B a' b' =>
@@ -45,7 +45,7 @@ theorem setB_mem {i0 : Efc.Interval} {I : Draft.Interval} (hI : interval i0 = so
     show an ≤ d ∧ ∀ h ∈ (none : Option ℕ), d ≤ h
     exact ⟨by omega, fun h hh => by cases hh⟩
 
-theorem setB_left {i0 : Efc.Interval} {I : Draft.Interval} (hI : interval i0 = some I) {cb a b : Efc.Span}
+theorem setB_left {i0 : Efc.Interval} {I : Lang.Interval} (hI : interval i0 = some I) {cb a b : Efc.Span}
     (hs : Enf.setB cb i0 = .B a b) : ∃ an : ℕ, a.minSeconds = (an : Int) := by
   cases i0 with
   | B a' b' =>

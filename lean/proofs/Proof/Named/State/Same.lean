@@ -88,7 +88,7 @@ theorem LikeTable.rested (h : LikeTable x x₀ x') (hw : x₀.width = x.width) (
   | Agg => obtain ⟨A, hp⟩ := hr; exact ⟨A, h.plain hw hj hp⟩
 
 theorem LikeTable.fresh (h : LikeTable x x₀ x') (hw : x₀.width = x.width) (hj : x₀.journal = none) {S : Sem V} {X : Set (ℕ × List V)}
-    {RI : Draft.Interpretation S.voc} {b : Bool} {d : engine.Def V} (hr : RestFresh cl X RI b d x) : RestFresh cl X RI b d x' := by
+    {RI : Lang.Interpretation S.voc} {b : Bool} {d : engine.Def V} (hr : RestFresh cl X RI b d x) : RestFresh cl X RI b d x' := by
   cases d with
   | Table => exact hr
   | Lagged => exact h.plain hw hj hr

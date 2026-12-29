@@ -13,7 +13,7 @@ open value (Value)
 open Bridge (undb)
 open Classical
 open Gen.Ef.EfProof (fileEnforcer Full)
-open EnfflashVerified.EfNew (runA)
+open EnfflashVerified.EfRun (runA)
 
 /-! ## The signature -/
 
@@ -196,9 +196,9 @@ theorem ef_meaning {s : Efc.EF.Src.Source} {M : EnfflashVerified.Meaning}
 theorem ef_loop {F : Type} {s : Efc.EF.Src.Source} {P : EnfflashVerified.Program} {M : EnfflashVerified.Meaning} {I : EnfflashVerified.Funs F}
     {funs : F} {log : ℕ → EnfflashVerified.Entry} [Gen.Ef.NamesOf (Bridge.gen M (efArity s))] (S : EfSetting s P M I funs log) :
     ∃ c T N E, E = Gen.evT (Efc.EfLoad.sig s) [] ∧ Reads P c T N ∧ Same T c ∧ NamesOf T N ∧ Sees (efSig s) (sigOf s) c T E ∧
-      ∃ ρ : EnfflashVerified.EfNew.Trace (Bridge.voc M (efArity s) E).toSignature, (∃ f : ℕ → ℕ, StrictMono f ∧ (∀ n, (∃ j, f j = n) ↔ ¬ (log n).isTick) ∧
+      ∃ ρ : EnfflashVerified.EfRun.Trace (Bridge.voc M (efArity s) E).toSignature, (∃ f : ℕ → ℕ, StrictMono f ∧ (∀ n, (∃ j, f j = n) ↔ ¬ (log n).isTick) ∧
         ∀ j, ρ.seq.get? j = some (EnfflashVerified.timeAt log (f j), Gen.dbAt (Bridge.gen M (efArity s)) E (sigOf s) (inp log) (f j))) ∧
-      ∃ σ' : EnfflashVerified.EfNew.Trace (Bridge.voc M (efArity s) E).toSignature,
+      ∃ σ' : EnfflashVerified.EfRun.Trace (Bridge.voc M (efArity s) E).toSignature,
         (∀ k, ∃ st l σ, runA (fileEnforcer (Bridge.gen M (efArity s)) E s) ρ k = some (some st, σ) ∧ σ.seq = .fin l ∧
           k ≤ l.length ∧ ∀ i x, l[i]? = some x → σ'.seq.get? i = some x) ∧
         Gen.Runs (Bridge.gen M (efArity s)) E (host I funs T N) (sigOf s) c (Gen.Dom.ofC c) (inp log) σ' ∧ Gen.More (host I funs T N) c (inp log) := by
@@ -223,11 +223,11 @@ theorem ef_output_at {F : Type} {s : Efc.EF.Src.Source} {P : EnfflashVerified.Pr
     {funs : F} {log : ℕ → EnfflashVerified.Entry} [Gen.Ef.NamesOf (Bridge.gen M (efArity s))] (S : EfSetting s P M I funs log) :
     ∃ E : Finset (String × ℕ), E = Gen.evT (Efc.EfLoad.sig s) [] ∧
     -- `ρ` is the log without the entries that are `tick()` alone, with the events that `seen` gives
-    ∃ ρ : EnfflashVerified.EfNew.Trace (Bridge.voc M (efArity s) E).toSignature, (∃ f : ℕ → ℕ, StrictMono f ∧ (∀ n, (∃ j, f j = n) ↔ ¬ (log n).isTick) ∧
+    ∃ ρ : EnfflashVerified.EfRun.Trace (Bridge.voc M (efArity s) E).toSignature, (∃ f : ℕ → ℕ, StrictMono f ∧ (∀ n, (∃ j, f j = n) ↔ ¬ (log n).isTick) ∧
       ∀ j, ∃ D, ρ.seq.get? j = some (EnfflashVerified.timeAt log (f j), D) ∧
         (f j < 2 ^ 63 → EnfflashVerified.timeAt log (f j) < 2 ^ 63 → undb D = seen (efSig s) log (f j))) ∧
     -- `σ'` is the output of Algorithm 1 on `ρ`: it goes on from what each number `k` of iterations gives. None fails.
-    ∃ σ' : EnfflashVerified.EfNew.Trace (Bridge.voc M (efArity s) E).toSignature,
+    ∃ σ' : EnfflashVerified.EfRun.Trace (Bridge.voc M (efArity s) E).toSignature,
       (∀ k, ∃ st l σ, runA (fileEnforcer (Bridge.gen M (efArity s)) E s) ρ k = some (some st, σ) ∧ σ.seq = .fin l ∧
         k ≤ l.length ∧ ∀ i x, l[i]? = some x → σ'.seq.get? i = some x) ∧
     ∀ label stops n t out, run I funs (efSig s) P label stops log n = .ok (some (t, out)) →
@@ -254,11 +254,11 @@ theorem ef_output {F : Type} {s : Efc.EF.Src.Source} {P : EnfflashVerified.Progr
     {funs : F} {log : ℕ → EnfflashVerified.Entry} [Gen.Ef.NamesOf (Bridge.gen M (efArity s))] (S : EfSetting s P M I funs log) :
     ∃ E : Finset (String × ℕ),
     -- `ρ` is the log without the entries that are `tick()` alone, with the events that `seen` gives
-    ∃ ρ : EnfflashVerified.EfNew.Trace (Bridge.voc M (efArity s) E).toSignature, (∃ f : ℕ → ℕ, StrictMono f ∧ (∀ n, (∃ j, f j = n) ↔ ¬ (log n).isTick) ∧
+    ∃ ρ : EnfflashVerified.EfRun.Trace (Bridge.voc M (efArity s) E).toSignature, (∃ f : ℕ → ℕ, StrictMono f ∧ (∀ n, (∃ j, f j = n) ↔ ¬ (log n).isTick) ∧
       ∀ j, ∃ D, ρ.seq.get? j = some (EnfflashVerified.timeAt log (f j), D) ∧
         (f j < 2 ^ 63 → EnfflashVerified.timeAt log (f j) < 2 ^ 63 → undb D = seen (efSig s) log (f j))) ∧
     -- `σ'` is the output of Algorithm 1 on `ρ`: it goes on from what each number `k` of iterations gives. None fails.
-    ∃ σ' : EnfflashVerified.EfNew.Trace (Bridge.voc M (efArity s) E).toSignature,
+    ∃ σ' : EnfflashVerified.EfRun.Trace (Bridge.voc M (efArity s) E).toSignature,
       (∀ k, ∃ st l σ, runA (fileEnforcer (Bridge.gen M (efArity s)) E s) ρ k = some (some st, σ) ∧ σ.seq = .fin l ∧
         k ≤ l.length ∧ ∀ i x, l[i]? = some x → σ'.seq.get? i = some x) ∧
     ∀ label stops n t out, run I funs (efSig s) P label stops log n = .ok (some (t, out)) →

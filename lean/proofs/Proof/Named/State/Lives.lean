@@ -48,7 +48,7 @@ variable {S : Sem V} {w : U32 → Option V} {cols : alloc.vec.Vec U32} (hw : ∀
 include hw
 
 mutual
-theorem term_in_ret (x : eval.Term V) (h : Draft.Term.eval? (V := S.voc) w (Term.abs S x) ≠ none) : Ret (restore.term_in x cols) (· = true) := by
+theorem term_in_ret (x : eval.Term V) (h : Lang.Term.eval? (V := S.voc) w (Term.abs S x) ≠ none) : Ret (restore.term_in x cols) (· = true) := by
   cases x with
   | Var x =>
     rw [restore.term_in]
@@ -60,7 +60,7 @@ theorem term_in_ret (x : eval.Term V) (h : Draft.Term.eval? (V := S.voc) w (Term
     simp only [Term.abs]; rw [eval?_app, hn]; rfl
 termination_by structural x
 
-theorem terms_in_ret (xs : eval.Terms V) (h : Draft.evalList? (V := S.voc) w (Terms.abs S xs) ≠ none) : Ret (restore.terms_in xs cols) (· = true) := by
+theorem terms_in_ret (xs : eval.Terms V) (h : Lang.evalList? (V := S.voc) w (Terms.abs S xs) ≠ none) : Ret (restore.terms_in xs cols) (· = true) := by
   cases xs with
   | Nil => rw [restore.terms_in]; exact ret_ok.2 rfl
   | Cons x xs =>
@@ -69,7 +69,7 @@ theorem terms_in_ret (xs : eval.Terms V) (h : Draft.evalList? (V := S.voc) w (Te
     refine (term_in_ret x fun hn => h (by rw [hn]; rfl)).bind ?_
     rintro _ rfl
     refine terms_in_ret xs fun hn => h ?_
-    rw [hn]; cases Draft.Term.eval? (V := S.voc) w (Term.abs S x) <;> rfl
+    rw [hn]; cases Lang.Term.eval? (V := S.voc) w (Term.abs S x) <;> rfl
 termination_by structural xs
 end
 end

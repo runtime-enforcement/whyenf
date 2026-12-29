@@ -1,12 +1,12 @@
 /-
   The engine updates a table when it evaluates it, and reads the updated table.
-  The semantics of EF (`Draft.Eval`) computes the value from the table of the previous
-  time-point, and updates it at the end (`Draft.Saturate`).  Both give the same rows.
+  The semantics of EF (`Lang.Eval`) computes the value from the table of the previous
+  time-point, and updates it at the end (`Lang.Saturate`).  Both give the same rows.
 -/
 import EnfflashCore.XSem
 
 namespace EnfflashCore
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window)
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window)
 
 variable {Voc : Vocabulary}
 
@@ -27,14 +27,14 @@ theorem window_updated (s : Set (ℕ × List Voc.𝔻)) (τ : ℕ) (w : Option (
     · exact ⟨t, h₁, Or.inl ⟨h, hr⟩, h₂⟩
     · exact ⟨τ, le_rfl, Or.inr ⟨rfl, hr⟩, fun nb hn => ⟨by rw [h₀ nb hn]; exact Nat.zero_le _, fun b _ => by omega⟩⟩
 
-/-! ### The steps of `Draft.Saturate` that update the tables -/
+/-! ### The steps of `Lang.Saturate` that update the tables -/
 
 /-- One step of the update of the tables. -/
 def updTable (P : Program Voc.toNames) (τ : ℕ) (D C S : Set (REv Voc)) (T : Tables Voc) (d : Item Voc.toNames) : Tables Voc :=
   match d with
   | .table _ false p cols _ a r =>
     let R := Interp P ⟨T, τ, D, C, S⟩
-    let xs := cols.map Draft.Col.var
+    let xs := cols.map Lang.Col.var
     Function.update T p ((T p \ {e | ∃ c ∈ r, e.2 ∈ rows R c xs}) ∪ {e | e.1 = τ ∧ e.2 ∈ rows R a xs})
   | _ => T
 
@@ -42,7 +42,7 @@ def updTable (P : Program Voc.toNames) (τ : ℕ) (D C S : Set (REv Voc)) (T : T
 def updNext (P : Program Voc.toNames) (τ : ℕ) (D C S : Set (REv Voc)) (T TN : Tables Voc) (d : Item Voc.toNames) : Tables Voc :=
   match d with
   | .table _ true p cols _ c _ =>
-    Function.update TN p {e : ℕ × List Voc.𝔻 | e.1 = τ ∧ e.2 ∈ rows (Interp P ⟨T, τ, D, C, S⟩) c (cols.map Draft.Col.var)}
+    Function.update TN p {e : ℕ × List Voc.𝔻 | e.1 = τ ∧ e.2 ∈ rows (Interp P ⟨T, τ, D, C, S⟩) c (cols.map Lang.Col.var)}
   | _ => TN
 
 /-- One step of `T(pᵢ) ← T^○(pᵢ)`. -/
@@ -57,6 +57,6 @@ theorem eval_table (P : Program Voc.toNames) (D C S : Set (REv Voc)) (T : Tables
     Eval (.table i false p cols w a r) (Interp P ⟨T, τ, D, C, S⟩) T τ =
       window (updTable P τ D C S T (.table i false p cols w a r) p) τ w := by
   simp only [updTable, Function.update_self]
-  exact (window_updated (T p) τ w {x | ∃ c ∈ r, x ∈ rows (Interp P ⟨T, τ, D, C, S⟩) c (cols.map Draft.Col.var)} _).symm
+  exact (window_updated (T p) τ w {x | ∃ c ∈ r, x ∈ rows (Interp P ⟨T, τ, D, C, S⟩) c (cols.map Lang.Col.var)} _).symm
 
 end EnfflashCore

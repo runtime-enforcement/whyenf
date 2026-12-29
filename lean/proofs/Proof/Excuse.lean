@@ -15,10 +15,10 @@ open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine Enf
 variable {V : Type} [Vals V]
 
 /-- The structure with one time-point, at time `0`, whose events are the rows of `R`. -/
-def ptStr {Voc : Draft.Vocabulary} (R : Draft.Interpretation Voc) : Draft.Str Voc :=
+def ptStr {Voc : Lang.Vocabulary} (R : Lang.Interpretation Voc) : Lang.Str Voc :=
   ⟨fun _ => 0, fun _ => {ev | ev.2 ∈ R ev.1}⟩
 
-theorem rowsAt_ptStr {Voc : Draft.Vocabulary} {R : Draft.Interpretation Voc} (i : ℕ) (p : Voc.ℰ) : R p = Mean.rowsAt (ptStr R) i p := by
+theorem rowsAt_ptStr {Voc : Lang.Vocabulary} {R : Lang.Interpretation Voc} (i : ℕ) (p : Voc.ℰ) : R p = Mean.rowsAt (ptStr R) i p := by
   rfl
 
 theorem f2_getElem_right {α β : Type} {Rl : α → β → Prop} :
@@ -36,7 +36,7 @@ include hok hp
 
 /-- **Where an excuse applies, one of its clauses holds** on the one-point structure of the
     interpretation, under a valuation that extends the duty's. -/
-theorem applies_sat {e : ℕ} {RI : Draft.Interpretation S.voc} {E : Draft.Val S.voc}
+theorem applies_sat {e : ℕ} {RI : Lang.Interpretation S.voc} {E : Lang.Val S.voc}
     (hb : ∀ cs, l.prog.excuses[e]? = some cs → ∀ c ∈ cs, ∀ ec, liftClause c = some ec → Bound S {x | E x ≠ none} ec)
     (h : (readback S l prog kinds ws tpv).applies e RI E) :
     ∃ cs, l.prog.excuses[e]? = some cs ∧ ∃ c ∈ cs, ∃ ec, liftClause c = some ec ∧
@@ -68,7 +68,7 @@ end
 theorem applies_zero {R : Type} (S : Sem V) {l : Efc.Core.Loaded} {prog : engine.Program V}
     {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
     (hp : liftProgram l.prog = some prog) (h0 : l.prog.excuses[0]? = some [])
-    {RI : Draft.Interpretation S.voc} {E : Draft.Val S.voc} :
+    {RI : Lang.Interpretation S.voc} {E : Lang.Val S.voc} :
     ¬ (readback S l prog kinds ws tpv).applies 0 RI E := by
   rintro ⟨c, hc, -⟩
   rcases forall₂_getElem? (liftProgram_excuses hp) 0 with ⟨h1, -⟩ | ⟨cs, cs', h1, h2, h3⟩

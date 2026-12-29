@@ -8,9 +8,9 @@ import Proof.ReadMean
 import Proof.RulesBack
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
 variable {V : Type} [Vals V]
@@ -274,8 +274,8 @@ theorem cmpsOk_semOf (hP : FnParts sg f0 o) (hI : InterpOk sg I) :
     have hq := sig_claim (f0 := f0) (o := o) hg ha
     have hk := hP.lt _ hq
     rw [hI.cmp]
-    show _ ↔ Draft.Term.eval (withArities sg f0 o (semOf sg f0 o I)).voc v (.app (toU32 (Arity.fnNum sg o.sf (opFn op))) [.const x, .const y]) = Vals.of (EF.domToEf (.int 1))
-    simp only [Draft.Term.eval, List.map_cons, List.map_nil]
+    show _ ↔ Lang.Term.eval (withArities sg f0 o (semOf sg f0 o I)).voc v (.app (toU32 (Arity.fnNum sg o.sf (opFn op))) [.const x, .const y]) = Vals.of (EF.domToEf (.int 1))
+    simp only [Lang.Term.eval, List.map_cons, List.map_nil]
     show _ ↔ I.fn (Arity.fnName sg o.sf (toU32 (Arity.fnNum sg o.sf (opFn op))).val) [x, y] = _
     rw [toU32_val hk, fnName_fnNum hg]
   test f' op h ds := by

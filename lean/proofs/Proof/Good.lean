@@ -401,9 +401,9 @@ theorem DefLift.clauses {d : Efc.Core.Def} {d' : engine.Def V} (h : DefLift d d'
       simpa [Efc.Check.defReads] using hp, fun t ht => by simp [Efc.RunCheck.defTerms, ht]⟩
 
 /-- Terms whose variables have values have values. -/
-theorem evalList_def {S : Sem V} (v : Val V) (ts : List (Draft.Term S.voc.toNames)) (h : ∀ t ∈ ts, ∀ x ∈ t.vars S.voc, v x ≠ none) :
-    Draft.evalList? (V := S.voc) v ts ≠ none := by
-  have h' : ∀ t ∈ ts, t.vars S.voc ⊆ Draft.Val.dom (V := S.voc) v :=
+theorem evalList_def {S : Sem V} (v : Val V) (ts : List (Lang.Term S.voc.toNames)) (h : ∀ t ∈ ts, ∀ x ∈ t.vars S.voc, v x ≠ none) :
+    Lang.evalList? (V := S.voc) v ts ≠ none := by
+  have h' : ∀ t ∈ ts, t.vars S.voc ⊆ Lang.Val.dom (V := S.voc) v :=
     fun t ht x hx => Option.isSome_iff_ne_none.2 (h t ht x hx)
   rw [evalList?_eq, if_pos h']
   exact Option.some_ne_none _

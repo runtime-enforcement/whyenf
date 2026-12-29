@@ -10,7 +10,7 @@ import Proof.Front.LetEnv
 import Proof.Front.PullSem
 
 namespace EnfflashVerified.Front
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 open Logic Efc
 
 /-! ### Formulas of the paper -/
@@ -101,7 +101,7 @@ theorem mapU_sat {h : Voc.ℰ → Voc.ℰ} {L : Set Voc.ℰ} (φ : UFormula Voc)
   | pred e ts =>
     intro K σa σb hs H v i
     simp only [mapU, Formula.sat]
-    generalize ts.map (Draft.Term.eval Voc v) = ds
+    generalize ts.map (Lang.Term.eval Voc v) = ds
     by_cases he : e ∈ K
     · exact H.scope e he i ds
     · rcases hs with hs | ⟨h1, h2⟩

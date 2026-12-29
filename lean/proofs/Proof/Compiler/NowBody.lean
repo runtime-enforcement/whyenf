@@ -10,9 +10,9 @@ import Proof.Compiler.Normalize
 import Proof.Compiler.FvVars
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc EnfflashCore
 
 variable {V : Type} [Vals V]
@@ -21,7 +21,7 @@ variable {S : Sem V} {N : Names Efc.TVar V}
 
 /-- **The existentials of a formula put back**: a model of the formula without them is one of the formula. -/
 theorem strip_intro : ∀ (f : Enf.TF) {φ : UFormula S.voc}, formula N f = some φ →
-    ∃ φ0, formula N (Enf.stripExists f) = some φ0 ∧ ∀ (σ : Draft.Str S.voc) v i,
+    ∃ φ0, formula N (Enf.stripExists f) = some φ0 ∧ ∀ (σ : Lang.Str S.voc) v i,
       φ0.sat σ v i → φ.sat σ v i
   | .mk (.exists x g) u, φ, h => by
     simp only [formula, form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
@@ -55,7 +55,7 @@ theorem now_switch_body_minus {f : Enf.TF} {body : UFormula S.voc} (hf : formula
       (fun x f => Efc.Enf.mkF (.exists x f)) (tr.toFormula true)) = some bsw)
     (hdisj : ∀ y ∈ args.map (fun a => N.var a.1),
       y ∉ ((Efc.fv (tr.toFormula true)).filter (fun x => !(args.map (·.1)).contains x)).map N.var)
-    {σ : Draft.Str S.voc}
+    {σ : Lang.Str S.voc}
     {e : S.voc.ℰ} (hsw : Logic.LetMeansFor σ .minus e (args.map fun a => N.var a.1) bsw) :
     Logic.LetMeansFor σ .minus e (args.map fun a => N.var a.1) body := by
   have hok0 : TOk (S := S) N (Enf.Trigger.make (Enf.stripExists f)) :=
@@ -87,7 +87,7 @@ theorem now_switch_body_plus {f : Enf.TF} {body : UFormula S.voc} (hf : formula 
     (hb : formula N (((Efc.fv (tr.toFormula true)).filter (fun x => !(args.map (·.1)).contains x)).foldr
       (fun x f => Efc.Enf.mkF (.exists x f)) (tr.toFormula true)) = some bsw)
     (hdisjb : ∀ y ∈ args.map (fun a => N.var a.1), y ∉ (Efc.allExists f).1.map N.var)
-    {σ : Draft.Str S.voc} {e : S.voc.ℰ}
+    {σ : Lang.Str S.voc} {e : S.voc.ℰ}
     (hsw : Logic.LetMeansFor σ .plus e (args.map fun a => N.var a.1) bsw) :
     Logic.LetMeansFor σ .plus e (args.map fun a => N.var a.1) body := by
   have hok0 : TOk (S := S) N (Enf.Trigger.make (Enf.stripExists f)) :=
@@ -107,14 +107,14 @@ theorem now_switch_body_plus {f : Enf.TF} {body : UFormula S.voc} (hf : formula 
 
 /-- `now_switch_body_minus` for any trigger with the models of the body (`hni`). -/
 theorem now_switch_body_minus_of {f : Enf.TF} {body : UFormula S.voc} (hf : formula N f = some body)
-    {tr : Enf.Trigger} (hni : TOk (S := S) N tr ∧ ∀ (σ : Draft.Str S.voc) w i,
+    {tr : Enf.Trigger} (hni : TOk (S := S) N tr ∧ ∀ (σ : Lang.Str S.voc) w i,
       TS (S := S) N tr σ w i ↔ TS N (Enf.Trigger.make (Enf.stripExists f)) σ w i)
     {args : List (Efc.TVar × Option Efc.Ty)} {bsw : UFormula S.voc}
     (hb : formula N (((Efc.fv (tr.toFormula true)).filter (fun x => !(args.map (·.1)).contains x)).foldr
       (fun x f => Efc.Enf.mkF (.exists x f)) (tr.toFormula true)) = some bsw)
     (hdisj : ∀ y ∈ args.map (fun a => N.var a.1),
       y ∉ ((Efc.fv (tr.toFormula true)).filter (fun x => !(args.map (·.1)).contains x)).map N.var)
-    {σ : Draft.Str S.voc}
+    {σ : Lang.Str S.voc}
     {e : S.voc.ℰ} (hsw : Logic.LetMeansFor σ .minus e (args.map fun a => N.var a.1) bsw) :
     Logic.LetMeansFor σ .minus e (args.map fun a => N.var a.1) body := by
   obtain ⟨htok, hiff⟩ := hni
@@ -137,13 +137,13 @@ theorem now_switch_body_minus_of {f : Enf.TF} {body : UFormula S.voc} (hf : form
 
 /-- `now_switch_body_plus` for any trigger with the models of the body (`hni`). -/
 theorem now_switch_body_plus_of {f : Enf.TF} {body : UFormula S.voc} (hf : formula N f = some body)
-    {tr : Enf.Trigger} (hni : TOk (S := S) N tr ∧ ∀ (σ : Draft.Str S.voc) w i,
+    {tr : Enf.Trigger} (hni : TOk (S := S) N tr ∧ ∀ (σ : Lang.Str S.voc) w i,
       TS (S := S) N tr σ w i ↔ TS N (Enf.Trigger.make (Enf.stripExists f)) σ w i)
     {args : List (Efc.TVar × Option Efc.Ty)} {bsw : UFormula S.voc}
     (hb : formula N (((Efc.fv (tr.toFormula true)).filter (fun x => !(args.map (·.1)).contains x)).foldr
       (fun x f => Efc.Enf.mkF (.exists x f)) (tr.toFormula true)) = some bsw)
     (hdisjb : ∀ y ∈ args.map (fun a => N.var a.1), y ∉ (Efc.allExists f).1.map N.var)
-    {σ : Draft.Str S.voc} {e : S.voc.ℰ}
+    {σ : Lang.Str S.voc} {e : S.voc.ℰ}
     (hsw : Logic.LetMeansFor σ .plus e (args.map fun a => N.var a.1) bsw) :
     Logic.LetMeansFor σ .plus e (args.map fun a => N.var a.1) body := by
   obtain ⟨htok, hiff⟩ := hni

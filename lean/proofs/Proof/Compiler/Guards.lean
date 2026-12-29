@@ -7,9 +7,9 @@ import Proof.Compiler.Clause
 import Efc.Load
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} (M : EFNames V)
@@ -25,7 +25,7 @@ theorem teTs_match (v : (S.voc.𝕍 → S.voc.𝔻)) :
     | lit c => simp [PAMatch, teT, Term.eval]
     | app f us => simp [PAMatch]
 
-theorem movedOf_holds {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {pats : List (List EF.GP)}
+theorem movedOf_holds {σ : Lang.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {pats : List (List EF.GP)}
     {params : List String} {part : EF.FE} {gp : EF.GP} (h : Load.movedOf pats params part = some gp)
     (hs : (feF M part).sat σ v i) : GPHolds M σ v i gp := by
   cases part with
@@ -37,7 +37,7 @@ theorem movedOf_holds {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {
     · cases h
   | _ => simp [Load.movedOf] at h
 
-theorem split_sat {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} :
+theorem split_sat {σ : Lang.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} :
     ∀ f : EF.FE, (feF M f).sat σ v i → ∀ g ∈ Load.split f, (feF M g).sat σ v i
   | .and a b, h, g, hg => by
     simp only [Load.split, List.mem_append] at hg
@@ -49,11 +49,11 @@ theorem split_sat {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : 
     simp only [Load.split, List.mem_singleton] at hg; subst hg; exact h
 
 /-- What holds while the conjuncts of the filter are moved. -/
-def MoveInv (σ : Draft.Str S.voc) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (acc : List (List EF.GP) × EF.FE) :
+def MoveInv (σ : Lang.Str S.voc) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (acc : List (List EF.GP) × EF.FE) :
     Prop :=
   (∃ g ∈ acc.1, ∀ p ∈ g, GPHolds M σ v i p) ∧ (feF M acc.2).sat σ v i
 
-theorem moveStep_inv {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {params : List String} :
+theorem moveStep_inv {σ : Lang.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {params : List String} :
     ∀ (parts : List EF.FE) (acc : List (List EF.GP) × EF.FE), (∀ g ∈ parts, (feF M g).sat σ v i) →
       MoveInv M σ v i acc → MoveInv M σ v i (parts.foldl (Load.moveStep params) acc)
   | [], acc, _, h => h
@@ -75,7 +75,7 @@ theorem moveStep_inv {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i
       · exact ⟨hf, hpart⟩
 
 /-- **An `.ef` clause implies the clause with its binding lookups as guards.** -/
-theorem guardFilterVariables_weaker {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
+theorem guardFilterVariables_weaker {σ : Lang.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
     {c : EF.EClause} (params : List String) (h : EHolds M σ v i c) :
     EHolds M σ v i (Load.guardFilterVariables c params) := by
   obtain ⟨hg, hf⟩ := h
@@ -100,7 +100,7 @@ theorem guardFilterVariables_weaker {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → 
 
 /-! ### The converse: the moved guards give back the lookups -/
 
-theorem split_sat_rev {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} :
+theorem split_sat_rev {σ : Lang.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} :
     ∀ f : EF.FE, (∀ g ∈ Load.split f, (feF M g).sat σ v i) → (feF M f).sat σ v i
   | .and a b, h => ⟨split_sat_rev a fun g hg => h g (by simp [Load.split, hg]),
       split_sat_rev b fun g hg => h g (by simp [Load.split, hg])⟩
@@ -119,7 +119,7 @@ theorem match_teTs (v : (S.voc.𝕍 → S.voc.𝔻)) :
     | lit c => simp only [PAMatch] at h; simp [teT, Term.eval, h]
     | app _ _ => simp at hex
 
-theorem movedOf_rev {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {pats : List (List EF.GP)}
+theorem movedOf_rev {σ : Lang.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {pats : List (List EF.GP)}
     {params : List String} {part : EF.FE} {gp : EF.GP} (h : Load.movedOf pats params part = some gp)
     (hs : GPHolds M σ v i gp) : (feF M part).sat σ v i := by
   cases part with
@@ -135,7 +135,7 @@ theorem movedOf_rev {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i 
     · cases h
   | _ => simp [Load.movedOf] at h
 
-theorem moveStep_rev {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {params : List String} :
+theorem moveStep_rev {σ : Lang.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {params : List String} :
     ∀ (parts : List EF.FE) (acc : List (List EF.GP) × EF.FE),
       MoveInv M σ v i (parts.foldl (Load.moveStep params) acc) →
       MoveInv M σ v i acc ∧ ∀ g ∈ parts, (feF M g).sat σ v i
@@ -166,7 +166,7 @@ theorem moveStep_rev {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i
       · exact hparts q hq
 
 /-- **The clause with the binding lookups as guards implies the `.ef` clause.** -/
-theorem guardFilterVariables_stronger {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
+theorem guardFilterVariables_stronger {σ : Lang.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
     {c : EF.EClause} (params : List String) (h : EHolds M σ v i (Load.guardFilterVariables c params)) :
     EHolds M σ v i c := by
   unfold Load.guardFilterVariables at h

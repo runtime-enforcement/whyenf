@@ -45,9 +45,9 @@ theorem rebuildTable_prev {sg : Efc.Sig} {reps : List Enf.NowReplay} {obl : Bool
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc EnfflashCore
 
 variable {V : Type} [Vals V]
@@ -57,7 +57,7 @@ variable {S : Sem V} {N : Names Efc.TVar V}
 /-- The translation of a body whose stripped form is `PREV[i] f`. -/
 theorem strip_prev {fb : Enf.TF} {i : Efc.Interval} {f : Enf.TF} (hst : (Enf.stripExists fb).form = .prev i f)
     {φ0 : UFormula S.voc} (h : formula N (Enf.stripExists fb) = some φ0) :
-    ∃ I φf, interval i = some I ∧ formula N f = some φf ∧ φ0 = Draft.Formula.prev I φf := by
+    ∃ I φf, interval i = some I ∧ formula N f = some φf ∧ φ0 = Lang.Formula.prev I φf := by
   cases hs : Enf.stripExists fb with
   | mk g u =>
     rw [hs] at hst h
@@ -79,7 +79,7 @@ theorem prev_switch_body_plus {fb : Enf.TF} {body : UFormula S.voc} (hf : formul
     {args : List (Efc.TVar × Option Efc.Ty)} {zs : List Efc.TVar} {bsw : UFormula S.voc}
     (hb : formula N (zs.foldr (fun x f => Efc.Enf.mkF (.exists x f)) ((Enf.Switch.prev i tr).toFormula true)) = some bsw)
     (hdisjb : ∀ y ∈ args.map (fun a => N.var a.1), y ∉ (Efc.allExists fb).1.map N.var)
-    {σ : Draft.Str S.voc} {e : S.voc.ℰ}
+    {σ : Lang.Str S.voc} {e : S.voc.ℰ}
     (hsw : Logic.LetMeansFor σ .plus e (args.map fun a => N.var a.1) bsw) :
     Logic.LetMeansFor σ .plus e (args.map fun a => N.var a.1) body := by
   have hok0 : TOk (S := S) N (Enf.Trigger.make f) :=
@@ -92,7 +92,7 @@ theorem prev_switch_body_plus {fb : Enf.TF} {body : UFormula S.voc} (hf : formul
   obtain ⟨hk0, hj, hτ⟩ := hs0
   have hT0 : TS N (Enf.Trigger.make f) σ v' (k - 1) := ⟨.inl rfl, φf, hφf, hj⟩
   obtain ⟨β, hβ, hβs⟩ := (toF_true_iff hN htok σ v' (k - 1)).2 ((hiff σ v' (k - 1)).2 hT0)
-  have hsw' : formula (S := S) N ((Enf.Switch.prev i tr).toFormula true) = some (Draft.Formula.prev I β) := by
+  have hsw' : formula (S := S) N ((Enf.Switch.prev i tr).toFormula true) = some (Lang.Formula.prev I β) := by
     simp [Enf.Switch.toFormula, Efc.Enf.mkF, formula, form, hI, hβ]
   obtain ⟨ψ, hψ, hsem⟩ := existsFold_sat (S := S) (N := N) zs _ hsw'
   rw [hb, Option.some.injEq] at hψ; subst hψ
@@ -109,7 +109,7 @@ theorem prev_switch_body_minus {fb : Enf.TF} {body : UFormula S.voc} (hf : formu
     {args : List (Efc.TVar × Option Efc.Ty)} {zs : List Efc.TVar} {bsw : UFormula S.voc}
     (hb : formula N (zs.foldr (fun x f => Efc.Enf.mkF (.exists x f)) ((Enf.Switch.prev i tr).toFormula true)) = some bsw)
     (hdisj : ∀ y ∈ args.map (fun a => N.var a.1), y ∉ zs.map N.var)
-    {σ : Draft.Str S.voc}
+    {σ : Lang.Str S.voc}
     {e : S.voc.ℰ} (hsw : Logic.LetMeansFor σ .minus e (args.map fun a => N.var a.1) bsw) :
     Logic.LetMeansFor σ .minus e (args.map fun a => N.var a.1) body := by
   have hok0 : TOk (S := S) N (Enf.Trigger.make f) :=
@@ -120,7 +120,7 @@ theorem prev_switch_body_minus {fb : Enf.TF} {body : UFormula S.voc} (hf : formu
   obtain ⟨β, hβ⟩ := (toF_ok (S := S) hN htok true).1.2
   obtain ⟨φ0', hφ0', -⟩ := strip_intro (S := S) (N := N) fb hf
   obtain ⟨I, -, hI, -⟩ := strip_prev hst hφ0'
-  have hsw' : formula (S := S) N ((Enf.Switch.prev i tr).toFormula true) = some (Draft.Formula.prev I β) := by
+  have hsw' : formula (S := S) N ((Enf.Switch.prev i tr).toFormula true) = some (Lang.Formula.prev I β) := by
     simp [Enf.Switch.toFormula, Efc.Enf.mkF, formula, form, hI, hβ]
   obtain ⟨ψ, hψ, hsem⟩ := existsFold_sat (S := S) (N := N) zs _ hsw'
   rw [hb, Option.some.injEq] at hψ; subst hψ

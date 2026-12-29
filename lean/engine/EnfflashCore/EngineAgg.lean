@@ -121,12 +121,12 @@ noncomputable def keyOf (cells : R → List V) (vars groups : List U32) (r : R) 
   groups.mapM (m := Option) (rowVal vars (cells r))
 noncomputable def argsOf (S : Sem V) (cells : R → List V) (vars : List U32) (args : eval.Terms V)
     (r : R) : Option (List V) :=
-  Draft.evalList? (V := S.voc) (rowVal vars (cells r)) (Terms.abs S args)
+  Lang.evalList? (V := S.voc) (rowVal vars (cells r)) (Terms.abs S args)
 
 /-- Where the variables of the body have values, the groups and the arguments of the aggregation have. -/
 def AggOk (S : Sem V) (vars groups : List U32) (args : eval.Terms V) : Prop :=
   (∀ v : Val V, (∀ x ∈ vars, v x ≠ none) → (∀ x ∈ groups, v x ≠ none) ∧
-    Draft.evalList? (V := S.voc) v (Terms.abs S args) ≠ none) ∧ TermsOk S args
+    Lang.evalList? (V := S.voc) v (Terms.abs S args) ≠ none) ∧ TermsOk S args
 
 /-- The operator takes as many values as there are arguments, and the program may use it. -/
 def OpOk (S : Sem V) (f : U32) (args : eval.Terms V) : Prop :=
@@ -346,26 +346,26 @@ end
 
 /-! ### The value of an aggregation -/
 
-/-- The rows of an aggregation (as in `Draft.Eval`, the groups first). -/
-def aggC (RI : Draft.Interpretation S.voc) (f : U32) (args : eval.Terms V) (groups : List U32)
+/-- The rows of an aggregation (as in `Lang.Eval`, the groups first). -/
+def aggC (RI : Lang.Interpretation S.voc) (f : U32) (args : eval.Terms V) (groups : List U32)
     (body : eval.Clause V) : Set (List V) :=
   {row | ∃ vb ∈ clauseSem RI body, ∃ gv, groups.mapM (m := Option) vb = some gv ∧
     let grp := {v | v ∈ clauseSem RI body ∧ groups.map v = groups.map vb}
     ∃ hfin : grp.Finite, ∃ M : Multiset (List V),
       M.map some = hfin.toFinset.val.map (fun v =>
-        (Draft.evalList? (V := S.voc) v (Terms.abs S args))) ∧
+        (Lang.evalList? (V := S.voc) v (Terms.abs S args))) ∧
       ∃ w ∈ S.ωhat f (S.ι' f).2 M, row = gv ++ w}
 
 /-- The variables of the body of an aggregation are `vars`. -/
 def BodyOk (S : Sem V) (vars : List U32) (body : eval.Clause V) : Prop :=
-  vars.Nodup ∧ ∀ (RI : Draft.Interpretation S.voc), ∀ v ∈ clauseSem RI body, ∀ x,
+  vars.Nodup ∧ ∀ (RI : Lang.Interpretation S.voc), ∀ v ∈ clauseSem RI body, ∀ x,
     (v x ≠ none ↔ x ∈ vars)
 
 theorem map_some_inj {α : Type} {M M' : Multiset α} (h : M.map some = M'.map some) : M = M' :=
   Multiset.map_injective (Option.some_injective α) h
 
 /-- The groups of the valuations are the groups of their rows. -/
-theorem group_vals {cells : R → List V} {RI : Draft.Interpretation S.voc} {vars groups : List U32}
+theorem group_vals {cells : R → List V} {RI : Lang.Interpretation S.voc} {vars groups : List U32}
     {body : eval.Clause V} (hi : Function.Injective cells) (hb : BodyOk S vars body)
     {L : List R} (hL : L.Nodup) (hrows : rowSet cells L = rowsC RI body vars)
     {vb : Val V} {gv : List V}
@@ -417,7 +417,7 @@ variable (K : coll.Key V) (I : coll.Tuple R V) (J : coll.Functions F V) {cells :
 include hR
 
 theorem aggregate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R)}
-    {RI : Draft.Interpretation S.voc} (hrels : RelsOk cells rels.val RI) (f : U32)
+    {RI : Lang.Interpretation S.voc} (hrels : RelsOk cells rels.val RI) (f : U32)
     (args : eval.Terms V) (hargs : OpOk S f args)
     (groups vars : alloc.vec.Vec U32) (body : eval.Clause V)
     (hc : body.guards.val = [] → (Filter.abs S body.filter).fv = ∅)
@@ -517,7 +517,7 @@ theorem aggregate_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V 
         ∀ vb, groups.val.mapM (m := Option) vb = some (cells p.1) →
         ∃ hfin : {v | v ∈ clauseSem RI body ∧ groups.val.map v = groups.val.map vb}.Finite,
           M.map some = hfin.toFinset.val.map (fun v =>
-            (Draft.evalList? (V := S.voc) v (Terms.abs S args))) := by
+            (Lang.evalList? (V := S.voc) v (Terms.abs S args))) := by
       intro p hp M hM vb hvb
       obtain ⟨hfin, he⟩ := group_vals hR.inj hb hn hrows hvb
       refine ⟨hfin, ?_⟩

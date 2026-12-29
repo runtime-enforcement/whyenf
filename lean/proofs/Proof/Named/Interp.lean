@@ -9,10 +9,10 @@ import Proof.Named.IdealHost
 import Proof.NamesOf
 
 namespace EnfflashVerified.Gen.OnLoaded
-open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Lang (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Named Aeneas Aeneas.Std EnfflashCore Efc
-open EnfflashVerified.EfNew (Trace runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace runA proLoop proRange iter)
 
 variable {V : Type} [Vals V]
 

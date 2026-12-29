@@ -7,7 +7,7 @@ import EnfflashCore.Support
 import EnfflashCore.Ext
 
 namespace EnfflashCore
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col)
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col)
 
 variable {Voc : Vocabulary}
 
@@ -84,7 +84,7 @@ theorem eval_newTable {T T' : Tables Voc} {τ : ℕ} {R : Interpretation Voc} {p
     Eval it R T' τ = Eval it R T τ := by
   cases it with
   | table ℓ lag p' cols w a r =>
-    have hn : p' = p := by simpa [Draft.Item.defName?] using hn
+    have hn : p' = p := by simpa [Lang.Item.defName?] using hn
     subst hn
     cases lag with
     | true =>
@@ -146,7 +146,7 @@ theorem updTables_spec (τ : ℕ) (D C S : Set (REv Voc)) (T : Tables Voc) :
       have hn := (mem_defs'.1 hx).2
       cases it with
       | table ℓ lag p' cols w a r =>
-        have hn : p' = p := by simpa [Draft.Item.defName?] using hn
+        have hn : p' = p := by simpa [Lang.Item.defName?] using hn
         subst hn
         cases lag with
         | true => exact hTp
@@ -226,7 +226,7 @@ theorem commit_spec (X : Ext.XProgram Voc) (hX : X.prog = P) (T : Tables Voc) (�
     | _ => rfl
   by_cases hl : ∃ ℓ p cols w c r, x.2 = .table ℓ true p cols w c r
   · obtain ⟨ℓ, p, cols, w, c, r, e⟩ := hl
-    have hp : p = x.1 := by have := hx'.2; rw [e] at this; simpa [Draft.Item.defName?] using this
+    have hp : p = x.1 := by have := hx'.2; rw [e] at this; simpa [Lang.Item.defName?] using this
     rw [fold_set (v := {z | z.1 = τ ∧ z.2 ∈ rows (Interp X.prog ⟨T, τ, D, C, S⟩) c (cols.map Col.var)}) hx'.1 ?_ (ho₂ _), e]
     · rfl
     · intro N

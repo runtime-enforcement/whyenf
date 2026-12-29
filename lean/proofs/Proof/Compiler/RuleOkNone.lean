@@ -11,7 +11,7 @@ import Proof.Compiler.HeldVars
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open EnfflashCore.Ext Trace Efc LoadProof
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 
 variable {V : Type} [Vals V]
 
@@ -25,15 +25,15 @@ variable {R : Type} (S : Sem V) {l : Efc.Core.Loaded}
 theorem ruleok_of (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hr : Efc.Check.ruleOk l = true)
     (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
     {r₀ : Efc.Core.Rule} (hr₀ : r₀ ∈ Efc.Check.rules l.prog) {er : engine.Rule V} (hl : liftRule r₀ = some er)
-    (k : ℕ) (ξ : EnfflashVerified.UFormula S.voc) (SX : Draft.Str S.voc)
+    (k : ℕ) (ξ : EnfflashVerified.UFormula S.voc) (SX : Lang.Str S.voc)
     (hx : ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
       (∀ n ∈ Efc.Load.firstNums r₀.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
       (∀ (v w : S.voc.𝕍 → S.voc.𝔻) j, (∀ y ∈ Vs, v y = w y) → ξ.sat SX v j → ξ.sat SX w j) ∧
-      (∀ N, (whenBack er.when).1 = none → (whenBack er.when).2 = some N → ∀ j (v : Draft.Val S.voc), v.Covers Vs →
+      (∀ N, (whenBack er.when).1 = none → (whenBack er.when).2 = some N → ∀ j (v : Lang.Val S.voc), v.Covers Vs →
         (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v.tot j →
         (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
           (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall (j + N)) (τI _ Cau Sup hρ hall (j + N))) v → ξ.sat SX v.tot j) ∧
-      (∀ N, (whenBack er.when).1 = some N → ∀ j n (v : Draft.Val S.voc), v.Covers Vs →
+      (∀ N, (whenBack er.when).1 = some N → ∀ j n (v : Lang.Val S.voc), v.Covers Vs →
         (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v.tot j →
         j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N) →
         (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
@@ -51,20 +51,20 @@ theorem excuse_none (hp : liftProgram l.prog = some prog) (h0 : l.prog.excuses[0
     {s0 sf : Load.St} {exs : List (List Core.Clause)} {rd : EF.RuleDef} {r₀ : Core.Rule}
     (hof : RuleOf s0 sf exs rd r₀) (hv : rd.validate = none) {er : engine.Rule V} (hl : liftRule r₀ = some er)
     {k : ℕ} (hxk : (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when)
-    (SX : Draft.Str S.voc) (Vs : Set U32) :
-    (∀ (v w : S.voc.𝕍 → S.voc.𝔻) j, (∀ y ∈ Vs, v y = w y) → (Draft.Formula.neg .top).sat SX v j →
-      (Draft.Formula.neg .top).sat SX w j) ∧
-    (∀ N, (whenBack er.when).1 = none → (whenBack er.when).2 = some N → ∀ j (v : Draft.Val S.voc), v.Covers Vs →
+    (SX : Lang.Str S.voc) (Vs : Set U32) :
+    (∀ (v w : S.voc.𝕍 → S.voc.𝔻) j, (∀ y ∈ Vs, v y = w y) → (Lang.Formula.neg .top).sat SX v j →
+      (Lang.Formula.neg .top).sat SX w j) ∧
+    (∀ N, (whenBack er.when).1 = none → (whenBack er.when).2 = some N → ∀ j (v : Lang.Val S.voc), v.Covers Vs →
       (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v.tot j →
       (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
         (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall (j + N)) (τI _ Cau Sup hρ hall (j + N))) v →
-        (Draft.Formula.neg .top).sat SX v.tot j) ∧
-    (∀ N, (whenBack er.when).1 = some N → ∀ j n (v : Draft.Val S.voc), v.Covers Vs →
+        (Lang.Formula.neg .top).sat SX v.tot j) ∧
+    (∀ N, (whenBack er.when).1 = some N → ∀ j n (v : Lang.Val S.voc), v.Covers Vs →
       (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v.tot j →
       j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N) →
       (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
         (tablesAt (readback S l prog kinds ws tpv) (TI _ Cau Sup hρ hall n) (τI _ Cau Sup hρ hall j + N)) v →
-        (Draft.Formula.neg .top).sat SX v.tot j) := by
+        (Lang.Formula.neg .top).sat SX v.tot j) := by
   have hnow : ∀ {a b : Option ℕ}, whenBack er.when = (a, b) → (a.isSome ∨ b.isSome) → er.when ≠ .Now := by
     intro a b h hab hn; rw [hn] at h; simp only [whenBack, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h; simp at hab
@@ -78,9 +78,9 @@ end
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 
 variable {V : Type} [Vals V]
@@ -98,7 +98,7 @@ theorem held_tpOffset {labelOf : String → Option String} {trig : EF.EClause} {
     validation filter) nor at a later time-point. -/
 theorem held_when {labelOf : String → Option String} {trig : EF.EClause} {e : Enf.Effect}
     {hh : Enf.Held} (hhe : EF.Effect.held e = some hh) {r : EF.RuleDef} (hr : EF.effectRule labelOf trig e = some r)
-    {known : List String} {S : Sem V} {M : EFNames V} {σ : Draft.Str S.voc} {r' : EF.RuleDef}
+    {known : List String} {S : Sem V} {M : EFNames V} {σ : Lang.Str S.voc} {r' : EF.RuleDef}
     (href : RuleRef M σ (EF.guardObligation known r) r') {s0 sf : Load.St} {exs : List (List Core.Clause)}
     {cr : Core.Rule} (hof : RuleOf s0 sf exs r' cr) (hnow : cr.when = .now → r'.validate = none)
     {er : engine.Rule V} (hl : liftRule cr = some er) :

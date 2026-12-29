@@ -25,7 +25,7 @@ def Term.sames : List PTerm → List PTerm → Bool
 end
 instance : BEq PTerm := ⟨Term.same⟩
 
-deriving instance BEq for Draft.Interval
+deriving instance BEq for Lang.Interval
 
 /-- The same formula, written the same. -/
 def sameF : MFOTL → MFOTL → Bool
@@ -112,7 +112,7 @@ def canBe (C : List (String × Bool × Bool)) : Bool → MFOTL → Bool
   | _, .top | _, .eq .. | _, .agg .. => false
 
 def tt : MFOTL := .note (words ["TT"]) .top
-def ff : MFOTL := .note (words ["FF"]) Draft.Formula.bot
+def ff : MFOTL := .note (words ["FF"]) Lang.Formula.bot
 def bound (lo : Bool) : MFOTL := if lo then ff else tt
 
 /-- The formula means the same in both scopes and does not read the future. -/
@@ -138,7 +138,7 @@ def part (T : List Part) (I : PInterval) (ψ : MFOTL) : Option Part :=
 def secs (I : PInterval) : List String := match I.hi with
   | some b => ["B", "s", toString I.lo, "s", toString b]
   | none => ["U", "s", toString I.lo]
-def once (I : PInterval) (φ : MFOTL) : MFOTL := .note (words ("once" :: secs I)) (Draft.Formula.once I φ)
+def once (I : PInterval) (φ : MFOTL) : MFOTL := .note (words ("once" :: secs I)) (Lang.Formula.once I φ)
 def prev (I : PInterval) (φ : MFOTL) : MFOTL := .note (words ("prev" :: secs I)) (.prev I φ)
 /-- What is in both intervals. -/
 def meet (I J : PInterval) : PInterval :=

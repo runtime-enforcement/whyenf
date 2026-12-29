@@ -7,9 +7,9 @@ import Proof.Compiler.Agg
 import Proof.Compiler.FilterLet
 import Proof.Compiler.Held
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc LoadProof Aeneas.Std
 
 variable {V : Type} [Vals V]
@@ -18,7 +18,7 @@ variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 /-- **The clause of an aggregation holds where its trigger's formula does, and only there**,
     after the rewrites (which keep all values: `Ref` on all variables). -/
-theorem agg_clause_iff_ref (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : CmpOk M N σA)
+theorem agg_clause_iff_ref (hC : Compat M N) {σA σP σC : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {t : Efc.Enf.Trigger} {c : EF.EClause} (ht : EF.triggerToClause t = .ok c)
     (hwf : EF.filterWeaker false t.filter = true) (hex : t.guards.all (·.all EF.exactGuard) = true)
     {φf : UFormula S.voc} (hφf : formula N t.filter = some φf)
@@ -40,7 +40,7 @@ theorem agg_clause_iff_ref (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (h�
     rw [hfv] at hy
     exact (hw' y trivial (hlt y hy)).symm
 
-theorem agg_row_ref (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : CmpOk M N σA)
+theorem agg_row_ref (hC : Compat M N) {σA σP σC : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {t : Efc.Enf.Trigger} {c : EF.EClause} (ht : EF.triggerToClause t = .ok c)
     (hwf : EF.filterWeaker false t.filter = true) (hex : t.guards.all (·.all EF.exactGuard) = true)
     {φf : UFormula S.voc} (hφf : formula N t.filter = some φf)
@@ -50,12 +50,12 @@ theorem agg_row_ref (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : Cmp
     (hS : ∀ i, SameAt M σA σP i (EF.clauseNames c'))
     (hfv : (Mean.clauseF (clauseBack S ec)).fv = φ.fv) (hlt : ∀ y ∈ φ.fv, y.val < fr)
     (ys : List U32) (g : S.voc.Ω) (ss : List (Term S.voc.toNames)) (gs : List U32) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) :
-    (Draft.Formula.agg ys g ss gs (Mean.clauseF (clauseBack S ec))).sat σC v i ↔
-      (Draft.Formula.agg ys g ss gs φ).sat σA v i :=
+    (Lang.Formula.agg ys g ss gs (Mean.clauseF (clauseBack S ec))).sat σC v i ↔
+      (Lang.Formula.agg ys g ss gs φ).sat σA v i :=
   agg_congr hfv (agg_clause_iff_ref hC hσ ht hwf hex hφf hφ href hL hS hfv hlt · i) ys g ss gs v
 
 /-- A filter let holds its rows, with a refined clause. -/
-theorem filter_let_row_ref (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : CmpOk M N σA)
+theorem filter_let_row_ref (hC : Compat M N) {σA σP σC : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {t : Efc.Enf.Trigger} (hw : EF.filterWeaker true (EF.triggerFormula t) = true)
     {φ : UFormula S.voc} (hφ : formula N (EF.triggerFormula t) = some φ)
     {Y : Set S.voc.𝕍} {c' : EF.EClause}
@@ -71,7 +71,7 @@ theorem filter_let_row_ref (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (h�
   exact Mean.clauseF_letF_fbinds hb hc fun y hy => hv' y (hcols y hy).2 (hcols y hy).1
 
 /-- **A row of a held table comes from its trigger**, with a refined add clause. -/
-theorem held_row_ref (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : CmpOk M N σA)
+theorem held_row_ref (hC : Compat M N) {σA σP σC : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {t : Efc.Enf.Trigger} {c : EF.EClause} {n n' : ℕ}
     (h : (EF.exactTriggerToClause t).run n = .ok (c, n'))
     (hwf : EF.filterWeaker false t.filter = true) {φ : UFormula S.voc}

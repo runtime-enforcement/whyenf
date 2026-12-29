@@ -6,9 +6,9 @@
 import Proof.Mono
 
 namespace EnfflashVerified.Keep
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open EnfflashCore EnfflashCore.Ext Mono
 
 variable {Voc : Vocabulary} (P : XProgram Voc)
@@ -193,9 +193,9 @@ theorem keep_pn (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (
 end EnfflashVerified.Keep
 
 namespace EnfflashVerified.Keep
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open EnfflashCore EnfflashCore.Ext Mono
 
 variable {Voc : Vocabulary} (P : XProgram Voc)
@@ -284,7 +284,7 @@ theorem sections_from (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D :
 
 /-- From the first section with a rule for `p` on, no rule that takes effect at once touches `E`. -/
 def Settled (last : Bool) (E : Set Voc.ℰ × Set Voc.ℰ) (p : Voc.ℰ) : Prop :=
-  ∀ pre s post, (Draft.sections P.prog.items none) = pre ++ s :: post → (∃ r ∈ s.2, writes r = some p) →
+  ∀ pre s post, (Lang.sections P.prog.items none) = pre ++ s :: post → (∃ r ∈ s.2, writes r = some p) →
     ∀ s' ∈ s :: post, ∀ r ∈ s'.2, ¬ TouchesPN last E r
 
 /-- `r` and `r'` never do the same event: their arguments differ, or both take effect at once and their triggers exclude
@@ -298,7 +298,7 @@ def NoConflict : Prop :=
   ∀ r ∈ P.prog.items, ∀ r' ∈ P.prog.items, sign r = .plus → sign r' = .minus → Apart P r r'
 
 theorem not_caused (hP : NoConflict P) (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv Voc))
-    {x y : Acts Voc} (h : runSections P last len T τ D (Draft.sections P.prog.items none) x = some y)
+    {x y : Acts Voc} (h : runSections P last len T τ D (Lang.sections P.prog.items none) x = some y)
     (hx : ∀ α, ∀ e ∈ done α x, Due P α e) {e : REv Voc} (hS : e ∈ y.2.2) : e ∉ y.2.1 := by
   intro hC
   have src : ∀ α, e ∈ done α y → ∃ r ∈ P.prog.items, sign r = α ∧ Effect r e ∧ (Now r →
@@ -322,10 +322,10 @@ theorem saturate_keeps_pn (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Dutie
     (D : Set (REv Voc)) (O : Set (Duty Voc)) (hO : O ⊆ {o | ∃ k, (o, k) ∈ Ω})
     (hΩ : ∀ o ∈ Ω, Due P o.1.sign o.1.event) (hP : NoConflict P)
     (E : Item Voc.toNames → Set Voc.ℰ × Set Voc.ℰ) (hE : ∀ r, DepPN P (E r) r)
-    (hord : OrderOkPN last E (Draft.sections P.prog.items none))
+    (hord : OrderOkPN last E (Lang.sections P.prog.items none))
     {s' : XState Voc} {C S : Set (REv Voc)}
     (h : Ext.Saturate P last len T Ω τ D O = some (s', C, S)) :
-    (∀ r ∈ P.prog.items, (∃ sec ∈ (Draft.sections P.prog.items none), r ∈ sec.2) →
+    (∀ r ∈ P.prog.items, (∃ sec ∈ (Lang.sections P.prog.items none), r ∈ sec.2) →
       Holds P last T τ D (s'.Ω, C, S) r) ∧ (∀ e ∈ S, e ∉ C) ∧ StateOk P s' := by
   unfold Ext.Saturate at h
   simp only [Option.map_eq_some_iff] at h
@@ -340,8 +340,8 @@ theorem saturate_keeps_pn (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Dutie
   have hx : Consistent P (Ω, {e | ∃ o ∈ O, o.sign = .plus ∧ o.event = e},
       {e | ∃ o ∈ O, o.sign = .minus ∧ o.event = e}) :=
     ⟨fun o ho => hΩ o ho, fun e he => (hdue .plus e he).signed, fun e he => (hdue .minus e he).signed⟩
-  have hc := sections_consistent P last len T τ D (Draft.sections P.prog.items none) (sections_items P) _ y hx hy
-  have hk := keep_pn P last len T τ D E hE (Draft.sections P.prog.items none) _ y hord hy
+  have hc := sections_consistent P last len T τ D (Lang.sections P.prog.items none) (sections_items P) _ y hx hy
+  have hk := keep_pn P last len T τ D E hE (Lang.sections P.prog.items none) _ y hord hy
   have hyeq : y = (s'.Ω, C, S) := by rw [← hs', ← hCS]
   subst hyeq
   refine ⟨fun r _ ⟨sec, hsec, hr⟩ => hk sec hsec r hr, fun e he => not_caused P hP last len T τ D hy hdue he, ?_⟩
@@ -351,9 +351,9 @@ theorem saturate_keeps_pn (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Dutie
 end EnfflashVerified.Keep
 
 namespace EnfflashVerified.Keep
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open EnfflashCore EnfflashCore.Ext Mono
 
 variable {Voc : Vocabulary} (P : XProgram Voc)
@@ -458,14 +458,14 @@ theorem keep_dholds (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : S
 /-- **One saturation records the duties of the rules.** -/
 theorem saturate_dholds (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Duties Voc) (τ : ℕ)
     (D : Set (REv Voc)) (O : Set (Duty Voc)) (E : Item Voc.toNames → Set Voc.ℰ × Set Voc.ℰ)
-    (hE : ∀ r, DepPN P (E r) r) (hord : OrderOkPN last E (Draft.sections P.prog.items none))
+    (hE : ∀ r, DepPN P (E r) r) (hord : OrderOkPN last E (Lang.sections P.prog.items none))
     {s' : XState Voc} {C N : Set (REv Voc)}
     (h : Ext.Saturate P last len T Ω τ D O = some (s', C, N)) :
-    ∀ r ∈ P.prog.items, (∃ sec ∈ (Draft.sections P.prog.items none), r ∈ sec.2) → DHolds P last len T τ D (s'.Ω, C, N) r := by
+    ∀ r ∈ P.prog.items, (∃ sec ∈ (Lang.sections P.prog.items none), r ∈ sec.2) → DHolds P last len T τ D (s'.Ω, C, N) r := by
   unfold Ext.Saturate at h
   simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
   obtain ⟨y, hy, hs', hCN⟩ := h
-  have hk := keep_dholds P last len T τ D E hE (Draft.sections P.prog.items none) _ y hord hy
+  have hk := keep_dholds P last len T τ D E hE (Lang.sections P.prog.items none) _ y hord hy
   have hyeq : y = (s'.Ω, C, N) := by rw [← hs', ← hCN]
   subst hyeq
   exact fun r _ ⟨sec, hsec, hr⟩ => hk sec hsec r hr

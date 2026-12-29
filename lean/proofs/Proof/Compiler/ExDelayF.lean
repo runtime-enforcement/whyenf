@@ -10,9 +10,9 @@ import Proof.Compiler.ExDelayE
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc LoadProof
 
 variable {V : Type} [Vals V]
@@ -34,7 +34,7 @@ include hok hA hp hk hm
 theorem ex_delay {M : EFNames V} {N : Names Efc.TVar V} (hC : Compat M N) (hN : DomOk N) (hid : IdentVar N)
     {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignature} {hρ : ρ.length = ⊤}
     {hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ)}
-    {σA σP : Draft.Str S.voc} (hσ : CmpOk M N σA)
+    {σA σP : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {n t j b : ℕ} (ht : t = Trace.τI _ Cau Sup hρ hall j + b)
     {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hoksf : LoadProof.Ok sf) (hAg : Agree M sf) (hso : sf.orders = s0.orders)
     (hrel : ∀ n, ordE sf (M.rel n) = sf.orders.find n) (hcmp : ∀ op, ordE sf (M.cmp op) = none)
@@ -64,17 +64,17 @@ theorem ex_delay {M : EFNames V} {N : Names Efc.TVar V} (hC : Compat M N) (hN : 
     (hge : ∀ a' b', Trace.τI _ Cau Sup hρ hall a' = Trace.τI _ Cau Sup hρ hall b' →
       [tpv (Trace.plI _ Cau Sup hρ hall a'), tpv (Trace.plI _ Cau Sup hρ hall b')] ∈ Ext.tablesAt (readback S l prog kinds ws tpv) (Trace.TI _ Cau Sup hρ hall n) t
       (M.cmp .ge) → b' ≤ a')
-    {E : Draft.Val S.voc} (hstart : h.marker = true → E (M.var "_start") = some (tpv (Trace.plI _ Cau Sup hρ hall j)))
+    {E : Lang.Val S.voc} (hstart : h.marker = true → E (M.var "_start") = some (tpv (Trace.plI _ Cau Sup hρ hall j)))
     (hb : ∀ cs, l.prog.excuses[e]? = some cs → ∀ c ∈ cs, ∀ ec, liftClause c = some ec → Bound S {x | E x ≠ none} ec)
-    {cb : Efc.Span} {i0 i : Efc.Interval} (hi : i = Enf.setB cb i0) {I : Draft.Interval} (hI : interval i0 = some I)
+    {cb : Efc.Span} {i0 i : Efc.Interval} (hi : i = Enf.setB cb i0) {I : Lang.Interval} (hI : interval i0 = some I)
     (hdl : delayOf i = some (b : Int)) {g : Enf.TF}
     (hokh : Enf.heldOk ctx m ctx.held i g (some h) = true) (hgok : Ok (S := S) N g)
     {φg ψ : UFormula S.voc} (hg : formula N g = some φg) (hψ : ∀ σ v j, φg.sat σ v j ↔ ψ.sat σ v j)
-    {SX : Draft.Str S.voc} (hSXτ : SX.τ = (Trace.OS _ Cau Sup hρ hall).τ)
+    {SX : Lang.Str S.voc} (hSXτ : SX.τ = (Trace.OS _ Cau Sup hρ hall).τ)
     (hSX : ∀ v k, ψ.sat σA v k → ψ.sat SX v k) (hfv : ∀ x ∈ φg.fv, (E x).isSome)
     (happ : (readback S l prog kinds ws tpv).applies e
       (Ext.tablesAt (readback S l prog kinds ws tpv) (Trace.TI _ Cau Sup hρ hall n) t) E) :
-    (Draft.Formula.«until» I .top ψ).sat SX E.tot j := by
+    (Lang.Formula.«until» I .top ψ).sat SX E.tot j := by
   obtain ⟨u, hu, hge', j', -, hle, hhi, v', hv', hs⟩ :=
     excuse_row S table hok hA hp hk hm hok0 hoksf hAg hso hrel hcmp hexc hord hd hb happ
   rw [teTs_append, List.map_append, teTs_map hC] at hv'
@@ -104,7 +104,7 @@ theorem ex_delay {M : EFNames V} {N : Names Efc.TVar V} (hC : Compat M N) (hN : 
   refine ⟨k, hk, hIk, (hψ SX E.tot k).1 ((Mean.sat_congr φg SX u E.tot k fun x hx => ?_).1 ((hψ SX u k).2 hψk)),
     fun _ _ _ => trivial⟩
   obtain ⟨d, hd⟩ := Option.isSome_iff_exists.1 (hfv x hx)
-  simp only [Draft.Val.tot, hd, hu x d hd, Option.getD_some]
+  simp only [Lang.Val.tot, hd, hu x d hd, Option.getD_some]
 
 end
 

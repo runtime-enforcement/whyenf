@@ -8,9 +8,9 @@ import Proof.Named.Bytes.Tables
 import Proof.NeverFails
 
 namespace EnfflashVerified.Gen
-open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
-open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc
+open Lang (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
+open Named Lang.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc
 open Classical
 
 variable {V : Type} [Vals V]
@@ -102,7 +102,7 @@ theorem numLog (hnd : l.names.Nodup)
       OnLoaded.Loop.IsNum (rd l) l (fun j => inSet M E sg l inp (place inp j)) (logTrace M E sg inp hinp) ρN := by
   have hinj : Function.Injective (raw (Voc := S.voc)) := by
     intro a b h
-    exact Draft.Event.ext (congrArg Prod.fst h) (congrArg Prod.snd h)
+    exact Lang.Event.ext (congrArg Prod.fst h) (congrArg Prod.snd h)
   have hfin : ∀ n, (inSet M E sg l inp n).Finite := fun n => by
     refine ((dbAt_finite M E sg inp n).image fun ev => (toU32 (l.names.idxOf ev.e.1.1), ev.args)).subset ?_
     rintro x ⟨ev, hev, ⟨h1, h2⟩, -⟩

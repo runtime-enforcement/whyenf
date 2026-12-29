@@ -6,15 +6,15 @@
 import Proof.Future.Cover
 
 namespace EnfflashVerified.Future
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 open EnfflashCore.Ext
 
 variable {V : Type} [Vals V]
 
-variable {Voc : Vocabulary} {σ B : Draft.Str Voc} {Γ : Set (Obl Voc)}
+variable {Voc : Vocabulary} {σ B : Lang.Str Voc} {Γ : Set (Obl Voc)}
 
 /-- Without lets that read the future, nothing changes. -/
 theorem withFut_nil : withFut σ B [] = σ := by
@@ -22,7 +22,7 @@ theorem withFut_nil : withFut σ B [] = σ := by
   | mk τ D => simp only [withFut, futRows, List.not_mem_nil, false_and, exists_false, Set.setOf_false,
       Set.union_empty, IsEmpty.forall_iff, implies_true, and_true, Set.setOf_mem_eq]
 
-theorem nil_agree {i : ℕ} {ev : Draft.REv Voc} :
+theorem nil_agree {i : ℕ} {ev : Lang.REv Voc} :
     ev ∈ (withObl (withFut σ B []) Γ).D i ↔ ev ∈ (withObl σ Γ).D i :=
   withObl_fut_off (by
     rintro (⟨f, hf, -⟩ | ⟨o, -, -, f, hf, -⟩) <;> simp at hf)
@@ -57,7 +57,7 @@ theorem holds_nil {dl : ℕ → ℕ} {lf : LEff Voc} {w : (Voc.𝕍 → Voc.𝔻
     · exact .inl ((nil_sat ξ w i).2 h2)
     · exact .inr (signed_nil h2)
 
-variable {R : Type} (S : Sem V) {l : Efc.Core.Loaded} {N : Names Efc.TVar V} {σA : Draft.Str S.voc}
+variable {R : Type} (S : Sem V) {l : Efc.Core.Loaded} {N : Names Efc.TVar V} {σA : Lang.Str S.voc}
   {Γ : Set (Obl S.voc)}
 
 theorem sigE_nil (tnf : Enf.TNFormula) : SigE S N σA Γ [] tnf := fun _ _ _ _ _ _ _ _ _ _ h => signed_nil h

@@ -4,16 +4,16 @@
 import Paper.Proof.Setup
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
-open Draft (Item SecKind Clause Sign Filter Atom GArg EGuard EGuards NList Interpretation sections Col Ty)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
+open Lang (Item SecKind Clause Sign Filter Atom GArg EGuard EGuards NList Interpretation sections Col Ty)
 
 open Classical
 
 variable {Voc : Vocabulary}
 
 /-- Built from `⊤`, atoms, equations, `¬` and `∧`. -/
-def _root_.Draft.Formula.Basic : Formula Voc → Prop
+def _root_.Lang.Formula.Basic : Formula Voc → Prop
   | .top | .pred _ _ | .eq _ _ => True
   | .neg φ => φ.Basic
   | .and φ ψ => φ.Basic ∧ ψ.Basic
@@ -95,7 +95,7 @@ theorem GuardClause.basic {m : Set Voc.ℰ} {X : Set Voc.𝕍} {Φ : Formula Voc
 
 /-! ## Basic formulas only look at the current time-point -/
 
-theorem _root_.Draft.Formula.Basic.sat_congr {φ : Formula Voc} (h : φ.Basic) {S S' : Str Voc}
+theorem _root_.Lang.Formula.Basic.sat_congr {φ : Formula Voc} (h : φ.Basic) {S S' : Str Voc}
     {i i' : ℕ} (hD : S.D i = S'.D i') (v : Voc.𝕍 → Voc.𝔻) : φ.sat S v i ↔ φ.sat S' v i' := by
   induction φ with
   | top => rfl
@@ -108,13 +108,13 @@ theorem _root_.Draft.Formula.Basic.sat_congr {φ : Formula Voc} (h : φ.Basic) {
 /-! ## Past formulas only look at the past -/
 
 /-- No future operator and no `let`. -/
-def _root_.Draft.Formula.PastF : Formula Voc → Prop
+def _root_.Lang.Formula.PastF : Formula Voc → Prop
   | .top | .pred _ _ | .eq _ _ => True
   | .neg φ | .ex _ φ | .prev _ φ | .agg _ _ _ _ φ => φ.PastF
   | .and φ ψ | .since _ φ ψ => φ.PastF ∧ ψ.PastF
   | _ => False
 
-theorem _root_.Draft.Formula.Basic.pastF {φ : Formula Voc} (h : φ.Basic) : φ.PastF := by
+theorem _root_.Lang.Formula.Basic.pastF {φ : Formula Voc} (h : φ.Basic) : φ.PastF := by
   induction φ with
   | top | pred | eq => trivial
   | neg φ ih => exact ih h
@@ -154,7 +154,7 @@ theorem letBody_agg {ψ φ : Formula Voc} {ys : List Voc.𝕍} {ω : Voc.Ω} {ss
 def PastAgree (S₁ S₂ : Str Voc) (m : ℕ) : Prop :=
   ∀ k ≤ m, S₁.τ k = S₂.τ k ∧ S₁.D k = S₂.D k
 
-theorem _root_.Draft.Formula.PastF.sat_congr {φ : Formula Voc} (h : φ.PastF) {S₁ S₂ : Str Voc} {m : ℕ}
+theorem _root_.Lang.Formula.PastF.sat_congr {φ : Formula Voc} (h : φ.PastF) {S₁ S₂ : Str Voc} {m : ℕ}
     (hA : PastAgree S₁ S₂ m) : ∀ i ≤ m, ∀ v, φ.sat S₁ v i ↔ φ.sat S₂ v i := by
   induction φ with
   | top => intros; rfl

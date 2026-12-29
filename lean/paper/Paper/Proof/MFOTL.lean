@@ -5,14 +5,14 @@ import Paper.MFOTL
 import Paper.Proof.Traces
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
 
 end Paper
 
-namespace Draft.Interval
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
+namespace Lang.Interval
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
 variable {Voc : Vocabulary}
 
 theorem mem_def {I : Interval} {n : ℕ} : n ∈ I ↔ I.lo ≤ n ∧ ∀ h ∈ I.hi, n ≤ h := Iff.rfl
@@ -30,11 +30,11 @@ theorem eq_icc (I : Interval) (hI : ∀ h ∈ I.hi, I.lo ≤ h) : ∃ a b h, I =
   · exact ⟨lo, ⊤, le_top, by simp [icc]⟩
   · exact ⟨lo, hi, by exact_mod_cast hI hi rfl, by simp [icc]⟩
 
-end Draft.Interval
+end Lang.Interval
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
 variable {Voc : Vocabulary}
 
 end Paper

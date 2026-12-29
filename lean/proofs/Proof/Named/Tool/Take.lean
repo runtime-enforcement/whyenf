@@ -7,8 +7,8 @@ import Proof.Named.Engine
 import Proof.Named.Bytes.Reads
 
 namespace EnfflashVerified.Gen
-open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Lang (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Named Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
 

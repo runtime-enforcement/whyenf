@@ -9,9 +9,9 @@ import Proof.Dl
 import Proof.Logic.Main
 
 namespace EnfflashVerified.Trace
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp Col Sign DKind Term Val Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp Col Sign DKind Term Val Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open EnfflashCore EnfflashCore.Ext Logic
 
 variable {Voc : Vocabulary} (X : XProgram Voc) (Cau Sup : Set Voc.ℰ) {ρ : Trace Voc.toSignature}
@@ -93,16 +93,16 @@ theorem bridge_rule
   intro w _ htr
   have hfv := Mean.fv_clauseF c V hok.binds
   let w' : Val Voc := fun y => if y ∈ V then some (w y) else none
-  have hagree : ∀ y ∈ V, w'.tot y = w y := fun y hy => Draft.Val.tot_eq (by simp [w', hy])
+  have hagree : ∀ y ∈ V, w'.tot y = w y := fun y hy => Lang.Val.tot_eq (by simp [w', hy])
   have hdom : w'.dom = V := by
-    ext y; simp only [Draft.Val.dom, Set.mem_setOf_eq, w']
+    ext y; simp only [Lang.Val.dom, Set.mem_setOf_eq, w']
     split_ifs with hy <;> simp [hy]
   have hcov' : w'.Covers V := fun y hy => by simp [w', hy]
   have hsat' : (Mean.clauseF c).sat (OS X Cau Sup hρ hall) w'.tot j :=
     (Mean.sat_congr _ _ w'.tot w j fun y hy => hagree y (by rw [hfv] at hy; exact hy)).2 htr
   have hmem := (Mean.clause_sem_iff (Mean.rowsAt_out j) c V hok.binds w').2 ⟨hdom, hsat'⟩
   have ha : evalList? w' ts = some (ts.map (Term.eval Voc w)) := by
-    rw [Draft.evalList?_eq w' w ts fun y hy => by simp [w', hok.args hy]]
+    rw [Lang.evalList?_eq w' w ts fun y hy => by simp [w', hok.args hy]]
   have hξ : ∀ i, ξ.sat SX w'.tot i → ξ.sat SX w i := fun i h => hok.exfv w'.tot w i hagree h
   have hRS' := hRS j w' hmem _ ha
   cases dl with

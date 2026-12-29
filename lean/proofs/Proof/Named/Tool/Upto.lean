@@ -10,9 +10,9 @@ import Proof.Named.Tool.Cut
 import Proof.Named.Tool.Generic
 
 namespace EnfflashVerified.Gen
-open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
-open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc
+open Lang (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
+open Named Lang.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc
 open Classical
 
 variable {V : Type} [Vals V]

@@ -7,9 +7,9 @@ import Proof.FormMean
 import Efc.Compile
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 
 
 /-- The window of a table as the engine reads it: `[a, b]`, none if there is none. -/
@@ -19,7 +19,7 @@ theorem seconds_minW {s : Efc.Span} {k : ℕ} (h : seconds s = some k) : s.minSe
   cases s <;> simp only [seconds] at h <;> split_ifs at h <;> cases h <;> simp only [Efc.Span.minSeconds] <;> omega
 
 /-- **The window of a table is the interval of its formula.** -/
-theorem interval_window {iv : Efc.Interval} {I : Draft.Interval} (h : interval iv = some I) :
+theorem interval_window {iv : Efc.Interval} {I : Lang.Interval} (h : interval iv = some I) :
     I = Mean.winI (winNat (Efc.EF.intervalToWindow iv)) := by
   cases iv with
   | B a b =>

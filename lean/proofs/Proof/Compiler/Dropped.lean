@@ -5,9 +5,9 @@
 import Proof.Compiler.Same
 import Proof.Compiler.CompileRef
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 /-- The names of the items of a program. -/
@@ -106,7 +106,7 @@ theorem chain_names : ∀ {p q : EF.Program}, Compressed p q → (pnames p).Nodu
     have h1 := (step_drops ha hnd hm).1
     exact (chain_names hq (h1.nodup hnd)).trans h1
 
-variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Draft.Str S.voc}
+variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Lang.Str S.voc}
 
 theorem inv_chain_dropped {N0 : List String} (hinj : NamesInj M N0) {p0 q : EF.Program}
     (hrows0 : ∀ a0, EF.Item.let_ a0 ∈ p0.items → a0.name ∉ pnames q → ∀ i, RowsOut M σ i a0)
@@ -239,7 +239,7 @@ theorem compile_ref_dropped {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.T
       (∃ pc known, EF.compileStages sg tnf = .ok (items, pc, known)) ∧
       (∀ it ∈ items, (∀ d, it ≠ .let_ d) → it.defName ∈ prog.items.map EF.Item.defName) ∧
       (prog.items.map EF.Item.defName).Nodup ∧
-      ∀ {M : EFNames V} {σ : Draft.Str S.voc} {N0 : List String}, (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) → NamesInj M N0 →
+      ∀ {M : EFNames V} {σ : Lang.Str S.voc} {N0 : List String}, (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) → NamesInj M N0 →
       (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName → ∀ i, RowsOut M σ i a0) →
       (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName → ∀ i, RowsIn M σ i a0) →
       ∀ it' ∈ prog.items, ∃ it ∈ items, ItemRef M σ it it' := by

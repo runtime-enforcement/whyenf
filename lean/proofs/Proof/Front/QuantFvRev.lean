@@ -7,7 +7,7 @@ import Proof.Front.QuantFv
 import Efc.Normalize
 
 namespace EnfflashVerified.Front
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 open Efc
 
 set_option linter.unusedSectionVars false

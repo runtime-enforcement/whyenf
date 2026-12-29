@@ -5,13 +5,13 @@ import Paper.MFOTL
 import Paper.Algorithm1
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
 
 end Paper
 
-namespace Draft.Enforcer
-open EnfflashVerified.EfNew (Trace runA)
+namespace Lang.Enforcer
+open EnfflashVerified.EfRun (Trace runA)
 
 variable {Sig : Signature}
 
@@ -50,4 +50,4 @@ def Sound {Voc : Vocabulary} {Cau Sup : Set Voc.ℰ} (φ : Formula Voc) (E : Enf
   φ.fv = ∅ → ∀ σ : Trace Voc.toSignature, σ.length = ⊤ →
     ∃ σ', E.out σ = some σ' ∧ ∀ v, φ.satTr σ' v 0
 
-end Draft.Enforcer
+end Lang.Enforcer

@@ -3,7 +3,7 @@ import Efc.Flat
 
 /-! # Plain arguments in the conditions keep the meaning (`flatten_holds`) -/
 namespace EnfflashVerified.Flat
-open Draft.Formula Efc.Pol EnfflashVerified.Sharpen EnfflashVerified.LetMore
+open Lang.Formula Efc.Pol EnfflashVerified.Sharpen EnfflashVerified.LetMore
 variable {M : Meaning}
 
 theorem atom {ys : List String} {ts : List Term} (h : (ys.all (!(Efc.Pol.Term.varsLs ts).contains ·)) = true) :

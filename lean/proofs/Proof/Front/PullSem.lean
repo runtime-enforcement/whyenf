@@ -9,7 +9,7 @@ import Proof.Front.QuantFvRev
 import Proof.Front.PushQuants
 
 namespace EnfflashVerified.Front
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 open Logic Efc
 
 set_option linter.unusedSectionVars false
@@ -186,18 +186,18 @@ theorem good_binary {mk : G ν → G ν → Form ν Unit} (op : UFormula S.voc �
   exact hrel _ _ _ _ _ _ (extL_τ _ σ) r1 r2
 
 theorem vars_vars {Voc : Vocabulary} (xs : List Voc.𝕍) :
-    {x | ∃ t ∈ xs.map (@Draft.Term.var Voc.toNames), x ∈ Draft.Term.vars Voc t} = {x | x ∈ xs} := by
-  ext y; simp [Draft.Term.vars]
+    {x | ∃ t ∈ xs.map (@Lang.Term.var Voc.toNames), x ∈ Lang.Term.vars Voc t} = {x | x ∈ xs} := by
+  ext y; simp [Lang.Term.vars]
 
 /-- **A lifted let**, from its body: the event at the body's free variables. -/
 theorem lift_step {Voc : Vocabulary} {La : List (LetB Voc)} {F : Set Voc.ℰ} {φ B : UFormula Voc} (E : Voc.ℰ)
     (xs : List Voc.𝕍) (hw : WfL F La) (hnB : B.names ⊆ F ∪ lnames La) {X X' : Set Voc.ℰ} (hX : X ⊆ X')
     (hr : ∀ σ, NoEv σ (lnames La ∪ X) → Rel (extL La σ) σ φ B) (hB : B.fv = {x | x ∈ xs}) (hφ : φ.fv = B.fv)
     (hE : E ∉ lnames La) :
-    WfL F (La ++ [(E, xs, B)]) ∧ (Formula.pred E (xs.map Draft.Term.var) : UFormula Voc).names ⊆ F ∪ lnames (La ++ [(E, xs, B)]) ∧
-    (Formula.pred E (xs.map Draft.Term.var) : UFormula Voc).fv = φ.fv ∧
+    WfL F (La ++ [(E, xs, B)]) ∧ (Formula.pred E (xs.map Lang.Term.var) : UFormula Voc).names ⊆ F ∪ lnames (La ++ [(E, xs, B)]) ∧
+    (Formula.pred E (xs.map Lang.Term.var) : UFormula Voc).fv = φ.fv ∧
     ∀ σ, NoEv σ (lnames (La ++ [(E, xs, B)]) ∪ X') →
-      Rel (extL (La ++ [(E, xs, B)]) σ) σ φ (Formula.pred E (xs.map Draft.Term.var) : UFormula Voc) := by
+      Rel (extL (La ++ [(E, xs, B)]) σ) σ φ (Formula.pred E (xs.map Lang.Term.var) : UFormula Voc) := by
   refine ⟨WfL.append hw ⟨hnB, trivial⟩, ?_, ?_, fun σ hno v i => ?_⟩
   · intro e he
     simp only [Formula.names, Set.mem_singleton_iff] at he; subst he
@@ -209,12 +209,12 @@ theorem lift_step {Voc : Vocabulary} {La : List (LetB Voc)} {F : Set Voc.ℰ} {�
     rw [lift_sat La E xs B σ v i hE hσE (by rw [hB])]
     exact hr σ hσ v i
 
-theorem terms_vars : ∀ (xs : List ν), terms (S := S) N (xs.map Efc.Term.var) = (xs.map N.var).map Draft.Term.var
+theorem terms_vars : ∀ (xs : List ν), terms (S := S) N (xs.map Efc.Term.var) = (xs.map N.var).map Lang.Term.var
   | [] => rfl
   | x :: xs => by simp only [List.map_cons, terms, term, terms_vars xs]
 
 theorem formula_liftPred (p : String) (i : Nat) (xs : List ν) :
-    formula (S := S) N (liftPred p i xs) = some (.pred (N.ev (p ++ toString i)) ((xs.map N.var).map Draft.Term.var)) := by
+    formula (S := S) N (liftPred p i xs) = some (.pred (N.ev (p ++ toString i)) ((xs.map N.var).map Lang.Term.var)) := by
   simp only [liftPred, dummy, formula, form, terms_vars]
 
 theorem letB_lift (p : String) (i : Nat) (xs : List ν) (body : Form ν Unit) (o : G ν) {B : UFormula S.voc}
@@ -333,7 +333,7 @@ theorem formula_since {s : Side} {itv : Efc.Interval} {a b : G ν} {i : Unit} {�
     exact ⟨I, ψ, ψ', h1, h2, h3, (Option.some.inj h).symm⟩
   · rintro ⟨I, ψ, ψ', h1, h2, h3, rfl⟩; simp only [h1, h2, h3, Option.bind_some]
 
-theorem fv_since (I : Draft.Interval) (ψ ψ' : UFormula S.voc) : (Formula.since I ψ ψ').fv = ψ.fv ∪ ψ'.fv := rfl
+theorem fv_since (I : Lang.Interval) (ψ ψ' : UFormula S.voc) : (Formula.since I ψ ψ').fv = ψ.fv ∪ ψ'.fv := rfl
 
 /-- **`since`**: both sides pulled, then the `since` lifted. -/
 theorem good_since {E : Set String} (hinj : EvInj N E) {s : Side} {itv : Efc.Interval} {f f2 g1 g2 : G ν}

@@ -4,9 +4,9 @@
 import Paper.Proof.Run
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA proLoop iter proRange)
-open Draft (REv Tables Obligation DKind EState Program Saturate mu nu due caused suppressed InDB shown noTP)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA proLoop iter proRange)
+open Lang (REv Tables Obligation DKind EState Program Saturate mu nu due caused suppressed InDB shown noTP)
 
 open Classical
 
@@ -385,11 +385,11 @@ theorem RInv.proLoop : ∀ (m t : ℕ) {st : EState Voc} {σ : Trace Voc.toSigna
     · obtain ⟨st', σ', l', h1, h2, h3, h4, h5⟩ := RInv.proLoop m (t + 1) hI1
       refine ⟨st', σ', l', ?_, by rw [show t + (m + 1) = t + 1 + m by omega]; exact h2,
         hΩ1.trans h3, h4, fun j hj h => le_trans (Nat.le_succ t) (h5 j hj h)⟩
-      simp only [EnfflashVerified.EfNew.proLoop, hν]; exact h1
+      simp only [EnfflashVerified.EfRun.proLoop, hν]; exact h1
     · obtain ⟨st', σ', l', h1, h2, h3, h4, h5⟩ := RInv.proLoop m (t + 1) hI1
       refine ⟨st', σ', l', ?_, by rw [show t + (m + 1) = t + 1 + m by omega]; exact h2,
         hΩ1.trans h3, (List.prefix_append l _).trans h4, fun j hj h => ?_⟩
-      · simp only [EnfflashVerified.EfNew.proLoop, hν, hs, Option.bind_some]; exact h1
+      · simp only [EnfflashVerified.EfRun.proLoop, hν, hs, Option.bind_some]; exact h1
       · by_cases hj' : j = l.length
         · subst hj'
           obtain ⟨u, hu⟩ := h4
@@ -444,7 +444,7 @@ theorem RInv.iter (k : ℕ) {st : EState Voc} {σ : Trace Voc.toSignature}
   have hk := τ_mono ρ hρ k
   refine ⟨st', σ', l', ?_, by rw [show ρ.τ k + (ρ.τ (k + 1) - ρ.τ k) = ρ.τ (k + 1) by omega] at h2; exact h2,
     hΩ1.trans h3, (List.prefix_append l _).trans h4, ?_, fun j hj h => ?_⟩
-  · simp only [EnfflashVerified.EfNew.iter, hμ, hs, Option.bind_some, proRange_eq ρ hρ]; exact h1
+  · simp only [EnfflashVerified.EfRun.iter, hμ, hs, Option.bind_some, proRange_eq ρ hρ]; exact h1
   · have := h4.length_le; simp at this; omega
   · by_cases hj' : j = l.length
     · subst hj'

@@ -6,7 +6,7 @@ import Proof.Front.Chain
 import Proof.Front.CleanF
 
 namespace EnfflashVerified.Front
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 open Efc Logic
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names String V}

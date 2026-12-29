@@ -100,9 +100,9 @@ def conj : List MFOTL → MFOTL
   | φ :: φs => .and φ (conj φs)
 
 def disj : List MFOTL → MFOTL
-  | [] => Draft.Formula.bot
+  | [] => Lang.Formula.bot
   | [φ] => φ
-  | φ :: φs => Draft.Formula.or φ (disj φs)
+  | φ :: φs => Lang.Formula.or φ (disj φs)
 
 mutual
 /-- **The formula `f` in the words of the theorem**, each part with a note of how it was written. -/
@@ -111,7 +111,7 @@ def desugar : Efc.F String Unit → Except String MFOTL
 
 def form : Efc.Form String Unit → Except String MFOTL
   | .TT => .ok (.note (words ["TT"]) .top)
-  | .FF => .ok (.note (words ["FF"]) Draft.Formula.bot)
+  | .FF => .ok (.note (words ["FF"]) Lang.Formula.bot)
   | .eqConst t d => do .ok (.note (words ["eq"]) (.eq (← term t) (← val d)))
   | .pred e ts => do .ok (.note (words ["pred"]) (.pred e (← terms ts)))
   | .flet e (s, c) ps φ ψ => do
@@ -123,16 +123,16 @@ def form : Efc.Form String Unit → Except String MFOTL
   | .neg φ => do .ok (.note (words ["neg"]) (.neg (← desugar φ)))
   | .and s φs => do .ok (.note (words ["and", sideWord s, toString φs.length]) (conj (← desugars φs)))
   | .or s φs => do .ok (.note (words ["or", sideWord s, toString φs.length]) (disj (← desugars φs)))
-  | .imp s φ ψ => do .ok (.note (words ["imp", sideWord s]) (Draft.Formula.imp (← desugar φ) (← desugar ψ)))
+  | .imp s φ ψ => do .ok (.note (words ["imp", sideWord s]) (Lang.Formula.imp (← desugar φ) (← desugar ψ)))
   | .exists x φ => do .ok (.note (words ["ex"]) (.ex x (← desugar φ)))
-  | .forall x φ => do .ok (.note (words ["all"]) (Draft.Formula.all x (← desugar φ)))
+  | .forall x φ => do .ok (.note (words ["all"]) (Lang.Formula.all x (← desugar φ)))
   | .prev i φ => do .ok (.note (words ("prev" :: intervalWords i)) (.prev (← ival i) (← desugar φ)))
   | .next i φ => do .ok (.note (words ("next" :: intervalWords i)) (.next (← ival i) (← desugar φ)))
-  | .once i φ => do .ok (.note (words ("once" :: intervalWords i)) (Draft.Formula.once (← ival i) (← desugar φ)))
-  | .eventually i φ => do .ok (.note (words ("eventually" :: intervalWords i)) (Draft.Formula.eventually (← ival i) (← desugar φ)))
+  | .once i φ => do .ok (.note (words ("once" :: intervalWords i)) (Lang.Formula.once (← ival i) (← desugar φ)))
+  | .eventually i φ => do .ok (.note (words ("eventually" :: intervalWords i)) (Lang.Formula.eventually (← ival i) (← desugar φ)))
   | .historically i φ => do
     .ok (.note (words ("historically" :: intervalWords i)) (MFOTL.historically (← ival i) (← desugar φ)))
-  | .always i φ => do .ok (.note (words ("always" :: intervalWords i)) (Draft.Formula.always (← ival i) (← desugar φ)))
+  | .always i φ => do .ok (.note (words ("always" :: intervalWords i)) (Lang.Formula.always (← ival i) (← desugar φ)))
   | .since s i φ ψ => do
     .ok (.note (words (["since", sideWord s] ++ intervalWords i)) (.since (← ival i) (← desugar φ) (← desugar ψ)))
   | .until s i φ ψ => do

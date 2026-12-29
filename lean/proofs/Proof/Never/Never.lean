@@ -13,15 +13,15 @@ import Proof.Compiler.Unord
 import Efc.Never
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open EnfflashCore.Ext Trace Logic LoadProof
 
 variable {V : Type} [Vals V]
 
-theorem mem_defs_name {Voc : Vocabulary} {P : Draft.Program Voc.toNames} {d : Voc.ℰ × Draft.Item Voc.toNames}
+theorem mem_defs_name {Voc : Vocabulary} {P : Lang.Program Voc.toNames} {d : Voc.ℰ × Lang.Item Voc.toNames}
     (h : d ∈ defsOf P) : d.2.defName? = some d.1 := by
   simp only [defsOf, List.mem_filterMap, Option.map_eq_some_iff] at h
   obtain ⟨it, -, q, hq, rfl⟩ := h
@@ -115,12 +115,12 @@ theorem never_os {Cau Sup : Set U32} {ρ : Trace S.voc.toSignature} (hρ : ρ.le
       · have hn : l.builtins.2.2 = true ∧ l.names[p.val]? = some "_tp" ∧ ev.2 = [tpv _] := hfx
         rw [hpk] at hn
         exact htp hn.2.1
-  · have hH' : ∃ s ∈ (Draft.sections (readback S l prog kinds ws tpv).prog.items none), ∃ ℓ α ts dl nx c vf,
-        Draft.Item.rule ℓ α p ts dl nx c vf ∈ s.2 := hH
+  · have hH' : ∃ s ∈ (Lang.sections (readback S l prog kinds ws tpv).prog.items none), ∃ ℓ α ts dl nx c vf,
+        Lang.Item.rule ℓ α p ts dl nx c vf ∈ s.2 := hH
     obtain ⟨s', hs', ℓ, α, ts, dl, nx, c, vf, hit⟩ := hH'
     obtain ⟨s, hs, -, hits⟩ := sections_back S table hok hA hp hk s' hs'
     obtain ⟨r, hr, k', hrk⟩ := hits _ hit
-    simp only [ruleBack, Draft.Item.rule.injEq] at hrk
+    simp only [ruleBack, Lang.Item.rule.injEq] at hrk
     obtain ⟨s₀, hs₀, hls⟩ := forall₂_mem_right hsecs hs
     simp only [liftSection, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hls

@@ -7,10 +7,10 @@ import Proof.Duties
 import Proof.AlgRun
 
 namespace EnfflashVerified.Trace
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Signature Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Signature Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
-open Draft.Enforcer (flen flen_of_fin snoc?_spec)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
+open Lang.Enforcer (flen flen_of_fin snoc?_spec)
 open EnfflashCore EnfflashCore.Ext
 
 section

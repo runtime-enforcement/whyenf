@@ -12,7 +12,7 @@ open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
 variable {V : Type} [Vals V]
 
 variable {M : Meaning V} [NamesOf M] {S : Sem V} {A : EFNames V} {sf : Load.St}
-variable {ord : Efc.AMap (List ℕ)} {Rd : String → Prop} {R : Rels V} {Re : Draft.Interpretation S.voc}
+variable {ord : Efc.AMap (List ℕ)} {Rd : String → Prop} {R : Rels V} {Re : Lang.Interpretation S.voc}
 
 theorem loaded_isN {s0 : Load.St} (h0 : Ok s0) {c : EClause} {params : List String} {cc : Core.Clause}
     (h : LoadedIn s0 sf (ec c) params cc) : ClauseIs' sf sf.orders params c cc := by
@@ -70,13 +70,13 @@ theorem cols_numV {names : List String} {ks : List ℕ} {us : List U32} (h : Col
   | cons h1 _ ih => cases h' with | cons h2 h3 => exact .cons ⟨_, h1, h2⟩ (ih h3)
 
 theorem cols_mapM (hN : Nums M S A sf) {names : List String} {us : List U32} (h : List.Forall₂ (NumV sf) names us)
-    (w : Draft.Val S.voc) : us.mapM w = names.mapM (back (M := M) A sf w) := by
+    (w : Lang.Val S.voc) : us.mapM w = names.mapM (back (M := M) A sf w) := by
   induction h with
   | nil => rfl
   | cons h1 _ ih => rw [List.mapM_cons, List.mapM_cons, ih, back_num hN h1]
 
 theorem cols_map (hN : Nums M S A sf) {names : List String} {us : List U32} (h : List.Forall₂ (NumV sf) names us)
-    (w : Draft.Val S.voc) : us.map w = names.map (back (M := M) A sf w) := by
+    (w : Lang.Val S.voc) : us.map w = names.map (back (M := M) A sf w) := by
   induction h with
   | nil => rfl
   | cons h1 _ ih => rw [List.map_cons, List.map_cons, ih, back_num hN h1]
@@ -87,24 +87,24 @@ theorem cols_map (hN : Nums M S A sf) {names : List String} {us : List U32} (h :
 def rowsE (M : Meaning V) [NamesOf M] (R : Rels V) (cols : List (String × Efc.Ty)) (c : EClause) (filter : Bool := false) : Set (List V) :=
   {r | ∃ v ∈ clause M R (if filter then {x | x ∈ cols.map (·.1)} else ∅) c, (cols.map (·.1)).mapM v = some r}
 
-theorem dcol_vars (cols : List (String × Efc.Ty)) : (cols.map dcol).map Draft.Col.var = cols.map (·.1) := by
+theorem dcol_vars (cols : List (String × Efc.Ty)) : (cols.map dcol).map Lang.Col.var = cols.map (·.1) := by
   rw [List.map_map]; rfl
 
 theorem rows_dc {c : EClause} (hF : Full c) (R : Rels V) (cols : List (String × Efc.Ty)) :
-    Draft.rows (V := VE M) R (dc c) ((cols.map dcol).map Draft.Col.var) = rowsE M R cols c := by
-  rw [dcol_vars]; unfold Draft.rows rowsE; rw [clause_dc R ∅ hF]; rfl
+    Lang.rows (V := VE M) R (dc c) ((cols.map dcol).map Lang.Col.var) = rowsE M R cols c := by
+  rw [dcol_vars]; unfold Lang.rows rowsE; rw [clause_dc R ∅ hF]; rfl
 
 theorem filterRows_dc {c : EClause} (hF : Full c) (R : Rels V) (cols : List (String × Efc.Ty)) :
-    Draft.rows (V := VE M) R (dc c) ((cols.map dcol).map Draft.Col.var) {x | x ∈ (cols.map dcol).map Draft.Col.var} = rowsE M R cols c true := by
-  rw [dcol_vars]; unfold Draft.rows rowsE; rw [clause_dc R _ hF]; rfl
+    Lang.rows (V := VE M) R (dc c) ((cols.map dcol).map Lang.Col.var) {x | x ∈ (cols.map dcol).map Lang.Col.var} = rowsE M R cols c true := by
+  rw [dcol_vars]; unfold Lang.rows rowsE; rw [clause_dc R _ hF]; rfl
 
 theorem rows_numX (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : EClause} {params : List String}
     {cc : Core.Clause} {cl : eval.Clause V} (hr : ∀ n ∈ reads c, Rd n) (hc : ClauseIs' sf ord params c cc)
     (hl : liftClause cc = some cl) {Y : Set U32} (hY : NumsOf sf params Y) {xs : List String} {us : List U32}
     (hu : List.Forall₂ (NumV sf) xs us) :
-    Draft.rows (V := S.voc) Re (clauseBack S cl) us Y = {r | ∃ v ∈ clause M R {x | x ∈ params} c, xs.mapM v = some r} := by
+    Lang.rows (V := S.voc) Re (clauseBack S cl) us Y = {r | ∃ v ∈ clause M R {x | x ∈ params} c, xs.mapM v = some r} := by
   ext r
-  simp only [Draft.rows, Set.mem_setOf_eq]
+  simp only [Lang.rows, Set.mem_setOf_eq]
   constructor
   · rintro ⟨w, hw, h⟩
     exact ⟨_, ((clause_num hN hR hr hc hl hY w).1 hw).2, (cols_mapM hN hu w).symm.trans h⟩
@@ -116,7 +116,7 @@ theorem rows_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : ECl
     {cc : Core.Clause} {cl : eval.Clause V} (hr : ∀ n ∈ reads c, Rd n) (hc : ClauseIs' sf ord [] c cc)
     (hl : liftClause cc = some cl) {cols : List (String × Efc.Ty)} {us : List U32}
     (hu : List.Forall₂ (NumV sf) (cols.map (·.1)) us) :
-    Draft.rows (V := S.voc) Re (clauseBack S cl) us = rowsE M R cols c := by
+    Lang.rows (V := S.voc) Re (clauseBack S cl) us = rowsE M R cols c := by
   rw [rows_numX (M := M) hN hR hr hc hl numsOf_nil hu, ← empty_params]; rfl
 
 theorem numsOf_cols (hN : Nums M S A sf) {xs : List String} {us : List U32} (hu : List.Forall₂ (NumV sf) xs us) :
@@ -131,7 +131,7 @@ theorem filterRows_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c
     {cc : Core.Clause} {cl : eval.Clause V} (hr : ∀ n ∈ reads c, Rd n) {cols : List (String × Efc.Ty)}
     (hc : ClauseIs' sf ord (cols.map (·.1)) c cc) (hl : liftClause cc = some cl) {us : List U32}
     (hu : List.Forall₂ (NumV sf) (cols.map (·.1)) us) :
-    Draft.rows (V := S.voc) Re (clauseBack S cl) us {y | y ∈ us} = rowsE M R cols c true := by
+    Lang.rows (V := S.voc) Re (clauseBack S cl) us {y | y ∈ us} = rowsE M R cols c true := by
   rw [rows_numX (M := M) hN hR hr hc hl (numsOf_cols hN hu) hu]; rfl
 
 /-- The guards of filter lets that a clause gets do not change the rows. -/
@@ -257,8 +257,8 @@ theorem aggOrder_names {nm : String} {columns : List (String × Efc.Ty)} {groups
   rw [← this, ← b2] at b1
   omega
 
-theorem evalList?_length {Voc : Draft.Vocabulary} {v : Draft.Val Voc} {ts : List (Draft.Term Voc.toNames)} {r : List Voc.𝔻}
-    (h : Draft.evalList? v ts = some r) : r.length = ts.length := (mapM_get.1 h).1.symm
+theorem evalList?_length {Voc : Lang.Vocabulary} {v : Lang.Val Voc} {ts : List (Lang.Term Voc.toNames)} {r : List Voc.𝔻}
+    (h : Lang.evalList? v ts = some r) : r.length = ts.length := (mapM_get.1 h).1.symm
 
 theorem agg_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : EClause} (hF : Full c)
     {cc : Core.Clause} {cl : eval.Clause V} (hr : ∀ n ∈ reads c, Rd n) (hc : ClauseIs' sf ord [] c cc)
@@ -270,11 +270,11 @@ theorem agg_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : ECla
     (hι : S.ι' g = (ts.length, cols.length - gs.length)) {nm : String} {results : List (String × Efc.Ty)}
     {rs : List String} (hrs : results.map (·.1) = rs) {o : List ℕ}
     (ho : Efc.Load.aggOrder nm cols gs results = .ok o) {r out : List V} (hrow : OrdList (some o) r out)
-    (q : U32) {cs : List (Draft.Col S.voc.toNames)} {ys : List U32} (hcs : cs.map Draft.Col.var = us ++ ys) (hyn : ys.Nodup)
+    (q : U32) {cs : List (Lang.Col S.voc.toNames)} {ys : List U32} (hcs : cs.map Lang.Col.var = us ++ ys) (hyn : ys.Nodup)
     (hyd : ∀ x ∈ ys, x ∉ us) (hyl : ys.length = (S.ι' g).2)
-    (Te : Draft.Tables S.voc) (Ts : Tables V) (τ : ℕ) :
-    out ∈ Draft.Eval (V := S.voc) (.agg none q cs g (Terms.abs S ets) us ys (clauseBack S cl)) Re Te τ ↔
-      r ∈ Draft.Eval (V := VE M) (di (.agg nm cols op ts gs rs c)) R Ts τ := by
+    (Te : Lang.Tables S.voc) (Ts : Tables V) (τ : ℕ) :
+    out ∈ Lang.Eval (V := S.voc) (.agg none q cs g (Terms.abs S ets) us ys (clauseBack S cl)) Re Te τ ↔
+      r ∈ Lang.Eval (V := VE M) (di (.agg nm cols op ts gs rs c)) R Ts τ := by
   obtain ⟨hs, hd⟩ := aggOrder_spec ho
   have hrl : results.length = rs.length := by rw [← hrs, List.length_map]
   have hol : o.length = r.length := hrow.1
@@ -300,7 +300,7 @@ theorem agg_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : ECla
   have hout := OrdList.eq (o := some o) hrow
   -- the row by names
   have hW : ∀ (u : Vl M) (w : List V), w.length = rs.length →
-      (((cols.map dcol).map Draft.Col.var).mapM (fun x => if x ∈ gs then u x else (rs.zip w).lookup x) = some r ↔
+      (((cols.map dcol).map Lang.Col.var).mapM (fun x => if x ∈ gs then u x else (rs.zip w).lookup x) = some r ↔
         ∃ gv, gs.mapM u = some gv ∧ out = gv ++ w) := by
     intro u w hw
     rw [dcol_vars, ← map_some, List.map_map]
@@ -327,11 +327,11 @@ theorem agg_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : ECla
     · rintro ⟨w, ⟨h1, h2⟩, rfl⟩
       exact ⟨empty_params ▸ ((clause_num hN hR hr hc hl hY w).1 h1).2, by
         rw [← cols_map (M := M) hN hu, ← cols_map (M := M) hN hu]; exact h2⟩
-  have hval : ∀ v : Draft.Val S.voc, Draft.evalList? (V := S.voc) v (Terms.abs S ets) =
-      Draft.evalList? (V := VE M) (back (M := M) A sf v) (ts.map dt) := fun v => evals_num hN v ht hlt
+  have hval : ∀ v : Lang.Val S.voc, Lang.evalList? (V := S.voc) v (Terms.abs S ets) =
+      Lang.evalList? (V := VE M) (back (M := M) A sf v) (ts.map dt) := fun v => evals_num hN v ht hlt
   -- the multisets are not empty, and their rows have the right length
   have hX : ∀ (u : Vl M) (_ : u ∈ clause M R ∅ c) (fin : {v | v ∈ clause M R ∅ c ∧ gs.map v = gs.map u}.Finite)
-      (X : Multiset (List V)), X.map some = fin.toFinset.val.map (Draft.evalList? (V := VE M) · (ts.map dt)) →
+      (X : Multiset (List V)), X.map some = fin.toFinset.val.map (Lang.evalList? (V := VE M) · (ts.map dt)) →
       X ≠ 0 ∧ ∀ r ∈ X, r.length = ts.length := by
     intro u hu' fin X h
     constructor
@@ -346,7 +346,7 @@ theorem agg_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : ECla
       obtain ⟨v, -, hv⟩ := Multiset.mem_map.1 this
       have := evalList?_length hv
       rwa [List.length_map] at this
-  simp only [di, Draft.Eval, Set.mem_setOf_eq]
+  simp only [di, Lang.Eval, Set.mem_setOf_eq]
   rw [clause_dc R ∅ hF]
   constructor
   · rintro ⟨vb, h1, hfin, X, h3, w, h4, h5⟩
@@ -356,7 +356,7 @@ theorem agg_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : ECla
     have hfin' : {v | v ∈ clause M R ∅ c ∧ gs.map v = gs.map (back (M := M) A sf vb)}.Finite := by
       rw [himg]; exact hfin.image _
     have hm : back (M := M) A sf vb ∈ clause M R ∅ c := empty_params ▸ ((clause_num hN hR hr hc hl hY vb).1 h1).2
-    have h3' : X.map some = hfin'.toFinset.val.map (Draft.evalList? (V := VE M) · (ts.map dt)) := by
+    have h3' : X.map some = hfin'.toFinset.val.map (Lang.evalList? (V := VE M) · (ts.map dt)) := by
       rw [h3]; exact (fin_map (hinj vb) (himg vb) hfin hfin' fun v _ => hval v).symm
     obtain ⟨x1, x2⟩ := hX _ hm hfin' X h3'
     exact ⟨back A sf vb, hm, hfin', X, h3', w, (hA X x1 x2 w).1 h4,

@@ -8,9 +8,9 @@ import Proof.Compiler.CoverMain
 import Proof.Future.Rel
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 open EnfflashCore.Ext
 
@@ -26,21 +26,21 @@ namespace Future
 
 /-- The main triggers carry over from the logic's structure to the engine's (they read the lets
     that read the future positively, and not their obligations). -/
-def OccMain (N : Names Efc.TVar V) (σA : Draft.Str S.voc) (Γ : Set (Obl S.voc)) (Fs : List (FLet S.voc))
+def OccMain (N : Names Efc.TVar V) (σA : Lang.Str S.voc) (Γ : Set (Obl S.voc)) (Fs : List (FLet S.voc))
     (tnf : Enf.TNFormula) : Prop :=
   ∀ cl ∈ tnf.clauses.take tnf.mainCount, ∀ τ, formula N (EF.triggerFormula cl.trigger) = some τ →
     ∀ w i, τ.sat (withObl (withFut σA (withObl σA Γ) Fs) Γ) w i → τ.sat (withObl σA Γ) w i
 
 /-- The let clauses' triggers, without the request, carry over from the logic's structure to the
     engine's. -/
-def OccLet (N : Names Efc.TVar V) (σA : Draft.Str S.voc) (Γ : Set (Obl S.voc)) (Fs : List (FLet S.voc))
+def OccLet (N : Names Efc.TVar V) (σA : Lang.Str S.voc) (Γ : Set (Obl S.voc)) (Fs : List (FLet S.voc))
     (tnf : Enf.TNFormula) : Prop :=
   ∀ cl ∈ tnf.clauses.drop tnf.mainCount, ∀ g t0, cl.trigger = addG g t0 → ∀ τ,
     formula N (EF.triggerFormula t0) = some τ → ∀ w i, τ.sat (withObl (withFut σA (withObl σA Γ) Fs) Γ) w i → τ.sat (withObl σA Γ) w i
 
 /-- The held excuses of the clauses' effects in the context `ctx` carry over from the engine's
     structure to the logic's. -/
-def EffAll (N : Names Efc.TVar V) (σA : Draft.Str S.voc) (Γ : Set (Obl S.voc)) (Fs : List (FLet S.voc))
+def EffAll (N : Names Efc.TVar V) (σA : Lang.Str S.voc) (Γ : Set (Obl S.voc)) (Fs : List (FLet S.voc))
     (tnf : Enf.TNFormula) (ctx : Enf.Ctx) : Prop :=
   ∀ cl ∈ tnf.clauses, ∀ e ∈ cl.effects, (EF.Effect.held e).isSome → ∀ m (lf : LEff S.voc), EffCorr N ctx m e lf →
     ∀ v j, lf.xi.sat (withObl σA Γ) v j → lf.xi.sat (withObl (withFut σA (withObl σA Γ) Fs) Γ) v j
@@ -52,7 +52,7 @@ abbrev HexdOn (M : EFNames V) (N : Names Efc.TVar V) {l : Efc.Core.Loaded} {prog
     {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
     {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
     (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ))
-    (σA : Draft.Str S.voc) (Γ : Set (Obl S.voc)) (s0 sf : Load.St) (known : List String)
+    (σA : Lang.Str S.voc) (Γ : Set (Obl S.voc)) (s0 sf : Load.St) (known : List String)
     (pg : EF.Program) (tnf : Enf.TNFormula) (ctx : Enf.Ctx) (m : Enf.LetMap) : Prop :=
   ∀ {e : Enf.Effect} {hh : Enf.Held} {lf : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
     EF.Effect.held e = some hh → EffCorr N ctx m e lf → RuleOf s0 sf l.prog.excuses rd cr →
@@ -61,7 +61,7 @@ abbrev HexdOn (M : EFNames V) (N : Names Efc.TVar V) {l : Efc.Core.Loaded} {prog
     (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
     ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
     (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
-    ∀ N', (whenBack er.when).1 = some N' → ∀ j n (v : Draft.Val S.voc), v.Covers Vs →
+    ∀ N', (whenBack er.when).1 = some N' → ∀ j n (v : Lang.Val S.voc), v.Covers Vs →
       (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v.tot j →
       j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N') →
       (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
@@ -74,7 +74,7 @@ abbrev HeldAll (M : EFNames V) (N : Names Efc.TVar V) {l : Efc.Core.Loaded} {pro
     {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
     {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignature} (hρ : ρ.length = ⊤)
     (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ))
-    (σA : Draft.Str S.voc) (Γ : Set (Obl S.voc)) (Fs : List (FLet S.voc)) (s0 sf : Load.St)
+    (σA : Lang.Str S.voc) (Γ : Set (Obl S.voc)) (Fs : List (FLet S.voc)) (s0 sf : Load.St)
     (known : List String) (pg : EF.Program) (tnf : Enf.TNFormula) (Hd : List Enf.LetD) : Prop :=
   ∀ ctx m, ctx.held = Hd → HexdOn S M N hρ hall σA Γ s0 sf known pg tnf ctx m ∧ EffAll S N σA Γ Fs tnf ctx
 
@@ -84,7 +84,7 @@ end Future
 theorem effect_rule_target {M : EFNames V} {N : Names Efc.TVar V} (hC : Compat M N) {e : Enf.Effect}
     {labelOf : String → Option String} {trig : EF.EClause} {r : EF.RuleDef}
     (hre : EF.effectRule labelOf trig e = some r) {known : List String} {rd : EF.RuleDef}
-    {σ : Draft.Str S.voc} (href : RuleRef M σ (EF.guardObligation known r) rd)
+    {σ : Lang.Str S.voc} (href : RuleRef M σ (EF.guardObligation known r) rd)
     {s0 sf : Load.St} {exs : List (List Core.Clause)} {cr : Core.Rule} (hof : RuleOf s0 sf exs rd cr)
     (hA : Agree M sf) {er : engine.Rule V} (hl : liftRule cr = some er) :
     ∃ n c, EF.effTarget e = some (n, c) ∧ er.event = N.ev n ∧ signOf er.cause = signOf c := by
@@ -108,7 +108,7 @@ theorem effect_rule_target {M : EFNames V} {N : Names Efc.TVar V} (hC : Compat M
 namespace Future
 
 /-- The effects' events carry over from the engine's structure to the logic's, with their signs. -/
-def SigE (N : Names Efc.TVar V) (σA : Draft.Str S.voc) (Γ : Set (Obl S.voc)) (Fs : List (FLet S.voc))
+def SigE (N : Names Efc.TVar V) (σA : Lang.Str S.voc) (Γ : Set (Obl S.voc)) (Fs : List (FLet S.voc))
     (tnf : Enf.TNFormula) : Prop :=
   ∀ cl ∈ tnf.clauses, ∀ e ∈ cl.effects, ∀ n c, EF.effTarget e = some (n, c) → ∀ ts w k,
     Signed (signOf c) (N.ev n) ts (withObl σA Γ) w k →
@@ -120,7 +120,7 @@ end Future
 theorem eff_now_transfer {N : Names Efc.TVar V} {ctx : Enf.Ctx} {m : Enf.LetMap} {e : Enf.Effect}
     {lf : LEff S.voc} (hec : EffCorr N ctx m e lf) {labelOf : String → Option String} {trig : EF.EClause}
     {r : EF.RuleDef} (hre : EF.effectRule labelOf trig e = some r) (ha : (r.action == .cause) = true)
-    (hd : (r.delay.isSome || r.tpOffset.isSome) = false) {S1 S2 : Draft.Str S.voc} {dl : ℕ → ℕ}
+    (hd : (r.delay.isSome || r.tpOffset.isSome) = false) {S1 S2 : Lang.Str S.voc} {dl : ℕ → ℕ}
     (hsig : ∀ n c, EF.effTarget e = some (n, c) → ∀ ts w k,
       Signed (signOf c) (N.ev n) ts S1 w k → Signed (signOf c) (N.ev n) ts S2 w k)
     (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (h : lf.Holds S1 dl w i) : lf.Holds S2 dl w i := by
@@ -133,8 +133,8 @@ theorem eff_now_transfer {N : Names Efc.TVar V} {ctx : Enf.Ctx} {m : Enf.LetMap}
 theorem covered_one_gen (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
     (hr : Efc.Check.ruleOk l = true) (hp : liftProgram l.prog = some prog)
     (hk : liftRels table l.rels = some kinds)
-    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Draft.Str S.voc} (hσ : CmpOk M N σA)
-    {Γ : Set (Obl S.voc)} {S' : Draft.Str S.voc}
+    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Lang.Str S.voc} (hσ : CmpOk M N σA)
+    {Γ : Set (Obl S.voc)} {S' : Lang.Str S.voc}
     {ctx : Enf.Ctx} {m : Enf.LetMap} {tnf : Enf.TNFormula} {pg : EF.Program} {known : List String}
     (hobk : EF.oblEffectsOk tnf = true)
     (hsfr : EF.startFree tnf = true) (hha : EF.heldArgsOk tnf = true) (hsup : EF.supEffectsOk tnf = true)
@@ -155,7 +155,7 @@ theorem covered_one_gen (table : ℕ → table.Table V R) (hok : Efc.Check.ok l 
     {tpw : ℕ → V} (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.1 = M.rel "_tp" ∧ ev.2 = [tpw i])
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
-      ∀ i (ev : Draft.REv S.voc), ev.1 = M.rel n →
+      ∀ i (ev : Lang.REv S.voc), ev.1 = M.rel n →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     {c : LClause S.voc} {cl : Enf.Clause} (hcl' : cl ∈ tnf.clauses) {e : Enf.Effect} (he : e ∈ cl.effects)
     (hec : EffCorr N ctx m e c.eff) {τ : UFormula S.voc} (hτ : formula N (EF.triggerFormula cl.trigger) = some τ)
@@ -168,7 +168,7 @@ theorem covered_one_gen (table : ℕ → table.Table V R) (hok : Efc.Check.ok l 
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
       ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
       (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
-      ∀ N, (whenBack er.when).1 = some N → ∀ j n (v : Draft.Val S.voc), v.Covers Vs →
+      ∀ N, (whenBack er.when).1 = some N → ∀ j n (v : Lang.Val S.voc), v.Covers Vs →
         (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v.tot j →
         j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N) →
         (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
@@ -177,11 +177,11 @@ theorem covered_one_gen (table : ℕ → table.Table V R) (hok : Efc.Check.ok l 
     (hsigT : ∀ n c, EF.effTarget e = some (n, c) → ∀ ts w k,
       Signed (signOf c) (N.ev n) ts (withObl σA Γ) w k → Signed (signOf c) (N.ev n) ts S' w k)
     (hxiT : (EF.Effect.held e).isSome → ∀ v j, c.eff.xi.sat (withObl σA Γ) v j → c.eff.xi.sat S' v j) :
-    ∃ (ℓ : Option Draft.Label) (α : Draft.Sign) (p : S.voc.ℰ) (ts : List (Draft.Term S.voc.toNames))
-      (dl nx : Option ℕ) (cl' : Draft.Clause S.voc.toNames) (vf : Draft.Filter S.voc.toNames) (V' : Set S.voc.𝕍)
+    ∃ (ℓ : Option Lang.Label) (α : Lang.Sign) (p : S.voc.ℰ) (ts : List (Lang.Term S.voc.toNames))
+      (dl nx : Option ℕ) (cl' : Lang.Clause S.voc.toNames) (vf : Lang.Filter S.voc.toNames) (V' : Set S.voc.𝕍)
         (ξ : UFormula S.voc),
-      Draft.Item.rule ℓ α p ts dl nx cl' vf ∈ (readback S l prog kinds ws tpv).prog.items ∧
-      (∃ sec ∈ (Draft.sections (readback S l prog kinds ws tpv).prog.items none), Draft.Item.rule ℓ α p ts dl nx cl' vf ∈ sec.2) ∧
+      Lang.Item.rule ℓ α p ts dl nx cl' vf ∈ (readback S l prog kinds ws tpv).prog.items ∧
+      (∃ sec ∈ (Lang.sections (readback S l prog kinds ws tpv).prog.items none), Lang.Item.rule ℓ α p ts dl nx cl' vf ∈ sec.2) ∧
       p ∈ plainEvents (readback S l prog kinds ws tpv) ∧
       RuleOk (readback S l prog kinds ws tpv) Cau Sup hρ hall (.rule ℓ α p ts dl nx cl' vf) α p ts dl nx cl' V' ξ
         S' ∧
@@ -214,7 +214,7 @@ theorem covered_one_gen (table : ℕ → table.Table V R) (hok : Efc.Check.ok l 
       hA hR hsec hcr hof (hS rd hrd) (fun i hm => hstart i hm) hsv (startFree_trig hsfr hcl')
       (startFree_params hsfr hcl' he hre) (fun w i h1 h2 h3 h4 => eff_now_transfer S hec hre (Bool.and_eq_true_iff.1 h1).1 h2 hsigT w i
         (hobl w i h1 h2 h3 h4)) hsig (.neg .top)
-      (fun _ _ _ _ h => absurd h (by simp [Draft.Formula.sat]))
+      (fun _ _ _ _ h => absurd h (by simp [Lang.Formula.sat]))
       (xi_none S hp h0 hof (validate_none S href hre hh) _)
   | some hh' =>
     exact covered_clause S table hok hr hp hk hC hid hσ hec hτ _ htσ ht hre known href hok0 hoksf
@@ -232,8 +232,8 @@ theorem covered_one_gen (table : ℕ → table.Table V R) (hok : Efc.Check.ok l 
 theorem covered_main_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
     (hr : Efc.Check.ruleOk l = true) (hp : liftProgram l.prog = some prog)
     (hk : liftRels table l.rels = some kinds)
-    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Draft.Str S.voc} (hσ : CmpOk M N σA)
-    {Γ : Set (Obl S.voc)} {P : Draft.Str S.voc → Prop} {Fs : List (Future.FLet S.voc)}
+    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Lang.Str S.voc} (hσ : CmpOk M N σA)
+    {Γ : Set (Obl S.voc)} {P : Lang.Str S.voc → Prop} {Fs : List (Future.FLet S.voc)}
     (hP : P (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ))
     (hRel : RelP (Future.futPol Γ Fs) (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) (withObl σA Γ))
     {ctx : Enf.Ctx} {m : Enf.LetMap} {tnf : Enf.TNFormula} {pg : EF.Program} {known : List String}
@@ -256,7 +256,7 @@ theorem covered_main_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
     {tpw : ℕ → V} (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.1 = M.rel "_tp" ∧ ev.2 = [tpw i])
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
-      ∀ i (ev : Draft.REv S.voc), ev.1 = M.rel n →
+      ∀ i (ev : Lang.REv S.voc), ev.1 = M.rel n →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hexd : ∀ {e : Enf.Effect} {hh : Enf.Held} {lf : LEff S.voc} {rd : EF.RuleDef} {cr : Core.Rule},
       EF.Effect.held e = some hh → EffCorr N ctx m e lf → RuleOf s0 sf l.prog.excuses rd cr →
@@ -265,7 +265,7 @@ theorem covered_main_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
       (readback S l prog kinds ws tpv).excuse (ruleBack S k er) = whenExcuse er.when →
       ∀ Vs : Set U32, Mean.ABinds (clauseBack S er.trigger) Vs →
       (∀ n ∈ Efc.Load.firstNums cr.trigger, ∀ x, u32 n = some x → x ∈ Vs) →
-      ∀ N, (whenBack er.when).1 = some N → ∀ j n (v : Draft.Val S.voc), v.Covers Vs →
+      ∀ N, (whenBack er.when).1 = some N → ∀ j n (v : Lang.Val S.voc), v.Covers Vs →
         (Mean.clauseF (clauseBack S er.trigger)).sat (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v.tot j →
         j < n → AtTime (readback S l prog kinds ws tpv) Cau Sup hρ hall n (τI _ Cau Sup hρ hall j + N) →
         (readback S l prog kinds ws tpv).applies ((readback S l prog kinds ws tpv).excuse (ruleBack S k er))
@@ -292,8 +292,8 @@ theorem covered_main_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l
 theorem covered_let_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
     (hr : Efc.Check.ruleOk l = true) (hp : liftProgram l.prog = some prog)
     (hk : liftRels table l.rels = some kinds)
-    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Draft.Str S.voc} (hσ : CmpOk M N σA)
-    {Γ : Set (Obl S.voc)} {P : Draft.Str S.voc → Prop} {Fs : List (Future.FLet S.voc)}
+    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Lang.Str S.voc} (hσ : CmpOk M N σA)
+    {Γ : Set (Obl S.voc)} {P : Lang.Str S.voc → Prop} {Fs : List (Future.FLet S.voc)}
     (hP : P (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ))
     (hRel : RelP (Future.futPol Γ Fs) (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) (withObl σA Γ))
     {ctx : Enf.Ctx} {m : Enf.LetMap} {tnf : Enf.TNFormula} {pg : EF.Program} {known : List String}
@@ -316,7 +316,7 @@ theorem covered_let_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l 
     {tpw : ℕ → V} (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.1 = M.rel "_tp" ∧ ev.2 = [tpw i])
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
-      ∀ i (ev : Draft.REv S.voc), ev.1 = M.rel n →
+      ∀ i (ev : Lang.REv S.voc), ev.1 = M.rel n →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     {Hd : List Enf.LetD} (hlhf : Future.HeldAll S M N hρ hall σA Γ Fs s0 sf known pg tnf Hd) (hctxH : ctx.held = Hd)
     {n : String} {args : List (Efc.TVar × Option Efc.Ty)} {cs0 : List Enf.Clause}
@@ -346,8 +346,8 @@ theorem covered_let_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l 
 theorem let_obl_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true)
     (hr : Efc.Check.ruleOk l = true) (hAg : AggArity S l) (hp : liftProgram l.prog = some prog)
     (hk : liftRels table l.rels = some kinds)
-    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Draft.Str S.voc} (hσ : CmpOk M N σA)
-    {Γ : Set (Obl S.voc)} {P : Draft.Str S.voc → Prop} {Fs : List (Future.FLet S.voc)}
+    (hN : DomOk N) (hC : Compat M N) (hid : IdentVar N) {σA σP : Lang.Str S.voc} (hσ : CmpOk M N σA)
+    {Γ : Set (Obl S.voc)} {P : Lang.Str S.voc → Prop} {Fs : List (Future.FLet S.voc)}
     (hP : P (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ))
     (hRel : RelP (Future.futPol Γ Fs) (withObl (Future.withFut σA (withObl σA Γ) Fs) Γ) (withObl σA Γ))
     (hobF : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1)
@@ -371,7 +371,7 @@ theorem let_obl_fut (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = tr
     {tpw : ℕ → V} (htpIn : TpUsed tnf → ∀ i, ∃ ev ∈ σA.D i, ev.1 = M.rel "_tp" ∧ ev.2 = [tpw i])
     (hsv : ∀ x, x ≠ "_start" → M.var x ≠ M.var "_start")
     (hev : ∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
-      ∀ i (ev : Draft.REv S.voc), ev.1 = M.rel n →
+      ∀ i (ev : Lang.REv S.voc), ev.1 = M.rel n →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     {Hd : List Enf.LetD} (hlhf : Future.HeldAll S M N hρ hall σA Γ Fs s0 sf known pg tnf Hd) (hctxH : ctx.held = Hd)
     (hτ : σA.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)

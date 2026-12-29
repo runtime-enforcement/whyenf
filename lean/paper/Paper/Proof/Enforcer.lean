@@ -6,16 +6,16 @@ import Paper.Enforcer
 import Paper.Proof.MFOTL
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
 
 variable {Sig : Signature}
 
 end Paper
 
-namespace Draft.Enforcer
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA proLoop iter proRange)
+namespace Lang.Enforcer
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA proLoop iter proRange)
 variable {Voc : Vocabulary} {Sig : Signature}
 
 variable {Cau Sup : Set Sig.ℰ} (E : Enforcer Sig Cau Sup)
@@ -176,11 +176,11 @@ noncomputable def limit (ρ : Trace Sig) (hρ : ρ.length = ⊤) (hall : ∀ k, 
 theorem limit_seq (ρ : Trace Sig) (hρ : ρ.length = ⊤) (hall : ∀ k, (runA E ρ k).isSome) :
     (E.limit ρ hρ hall).seq = .inf (E.limitElem ρ hall) := rfl
 
-end Draft.Enforcer
+end Lang.Enforcer
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
 variable {Voc : Vocabulary}
 
 end Paper

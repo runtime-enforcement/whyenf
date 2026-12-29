@@ -11,7 +11,7 @@ import Proof.Bridge
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
-open EnfflashVerified.EfNew (Trace runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace runA proLoop proRange iter)
 
 variable {V : Type} [Vals V]
 
@@ -48,7 +48,7 @@ theorem readback_table_row {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignatu
     h2 (by have := Mp.defs _ hd₀; cases r₀ <;> simp_all [Efc.Check.defBinds])
   rw [← names_colsBack S xs.val] at hb
   simp only [defBack] at hit
-  have huniq : ∀ ℓ' cols' w' a' r', Draft.Item.table ℓ' false p cols' w' a' r' ∈
+  have huniq : ∀ ℓ' cols' w' a' r', Lang.Item.table ℓ' false p cols' w' a' r' ∈
       (readback S l prog kinds ws tpv).prog.items → w' = winOf ws p := by
     intro ℓ' cols' w' a' r' h'
     have e := Ord.ordered_unique hO (Fin.defs_mem h' rfl) (Fin.defs_mem hit rfl)

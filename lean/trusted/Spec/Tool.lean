@@ -77,11 +77,11 @@ structure Meaning where
   fn : Name → List Value → Value
   agg : Name → (m : ℕ) → Multiset (List Value) → Finset (List Value)
 
-/-- **The vocabulary** (`Draft.Vocabulary`): constants, functions and aggregations mean what `M` says. The numbers of
+/-- **The vocabulary** (`Lang.Vocabulary`): constants, functions and aggregations mean what `M` says. The numbers of
     arguments (`ι`, `ιF`, `ι'`; `0` unless given) are not read by the meaning of formulas; the traces of Algorithm 1 for
     `.ef` files read `ι`. -/
 def Meaning.voc (M : Meaning) (ι : String → ℕ := fun _ => 0) (ιF : String → ℕ := fun _ => 0)
-    (ι' : String → ℕ × ℕ := fun _ => (0, 0)) : Draft.Vocabulary where
+    (ι' : String → ℕ × ℕ := fun _ => (0, 0)) : Lang.Vocabulary where
   toNames := ToolNames
   𝔻 := Value
   ι := ι
@@ -97,18 +97,18 @@ def Meaning.voc (M : Meaning) (ι : String → ℕ := fun _ => 0) (ιF : String 
 /-! # 2. MFOTL: Figure 1 of the paper, as `Semantics.lean` has it -/
 
 /-- The trace as formulas read it: `e(args)` holds at `i` if `D i` has the event with the name `e` and these arguments. -/
-def Trace.read (M : Meaning) (σ : Trace) : Draft.Str M.voc where
+def Trace.read (M : Meaning) (σ : Trace) : Lang.Str M.voc where
   τ := σ.τ
   D i := {x | ∃ ev ∈ σ.D i, ev.1 = str x.1 ∧ ev.2.val = x.2}
 
 namespace MFOTL
 
-/-- The free variables (`Draft.Formula.fv`). They do not depend on what functions mean (`fv_voc`). -/
-def fv (φ : MFOTL) : Set String := Draft.Formula.fv (V := Meaning.voc ⟨fun _ _ => .Bool false, fun _ _ _ => ∅⟩) φ
+/-- The free variables (`Lang.Formula.fv`). They do not depend on what functions mean (`fv_voc`). -/
+def fv (φ : MFOTL) : Set String := Lang.Formula.fv (V := Meaning.voc ⟨fun _ _ => .Bool false, fun _ _ _ => ∅⟩) φ
 
-/-- `v, i ⊨_σ φ` (`Draft.Formula.sat`). -/
+/-- `v, i ⊨_σ φ` (`Lang.Formula.sat`). -/
 def sat (M : Meaning) (φ : MFOTL) (σ : Trace) (v : String → Value) (i : ℕ) : Prop :=
-  Draft.Formula.sat (V := M.voc) φ (σ.read M) v i
+  Lang.Formula.sat (V := M.voc) φ (σ.read M) v i
 
 end MFOTL
 

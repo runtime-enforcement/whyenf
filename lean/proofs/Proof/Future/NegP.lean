@@ -9,14 +9,14 @@ import Proof.Compiler.NegHyp
 import Proof.Future.Names
 
 namespace EnfflashVerified.Future
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc EnfflashVerified.Logic
 
 variable {V : Type} {S : EnfflashCore.Sem V}
 
-theorem negP_fut {N : Names Efc.TVar V} {G : List String} {σ : Draft.Str S.voc}
+theorem negP_fut {N : Names Efc.TVar V} {G : List String} {σ : Lang.Str S.voc}
     {Γ : Set (Obl S.voc)} {Fs : List (FLet S.voc)}
     (hnd : ∀ f ∈ Fs, ∀ g ∈ Fs, f.e = g.e → f = g) (hob : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1)
     (hnames : ∀ f ∈ Fs, ∀ e ∈ f.body.names, e ∉ futNames Γ Fs)
@@ -27,12 +27,12 @@ theorem negP_fut {N : Names Efc.TVar V} {G : List String} {σ : Draft.Str S.voc}
   intro x hxG ts w i
   constructor
   · intro hev
-    simp only [Draft.Formula.sat] at hev ⊢
+    simp only [Lang.Formula.sat] at hev ⊢
     obtain ⟨f, hf, hfe, hp⟩ := hx x hxG
     rw [← hfe] at hev
     exact hp i _ ((withFut_means hnd hob hnames hf i _).1 hev)
   · intro hev
-    simp only [Draft.Formula.sat] at hev
+    simp only [Lang.Formula.sat] at hev
     obtain ⟨f, hf, hfe, hb⟩ := hd x hxG
     rw [← hfe] at hev
     obtain ⟨v, -, hs⟩ := (withFut_means hnd hob hnames hf i _).1 hev

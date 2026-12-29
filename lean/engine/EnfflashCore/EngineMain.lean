@@ -18,7 +18,7 @@ variable {R V F : Type}
 structure ProgramIs (G : Setup R V) (X : Ext.XProgram G.S.voc) : Prop where
   defs : DefsAre G X.prog
   excuses : ExcusesAre G X
-  sections : List.Forall₂ (SectionIs G.S X) G.prog.sections.val (Draft.sections X.prog.items none)
+  sections : List.Forall₂ (SectionIs G.S X) G.prog.sections.val (Lang.sections X.prog.items none)
   rules : ∀ s ∈ G.prog.sections.val, ∀ r ∈ s.rules.val, RuleOk G r
 
 /-- The state `s` of the semantics after `len` time-points, the last one at or before `τ`,
@@ -53,18 +53,18 @@ variable (K : coll.Key V) (I : coll.Tuple R V) (J : coll.Functions F V) {G : Set
   {X : Ext.XProgram G.S.voc} (hX : ProgramIs G X)
 include hR hf hG hX
 
-theorem sections_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Draft.Tables G.S.voc}
+theorem sections_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Lang.Tables G.S.voc}
     {D : Set (U32 × List V)} (hD : InputOk G D) {e : engine.Engine V R} {x : Ext.Acts G.S.voc}
     (now : U64) (h : Full G t₀ now.val last len T D e x) (hc : Clean G e) :
     Ret (engine.Engine.saturate_loop K I J e G.prog funs now 0#usize) fun y => ∃ e' x',
       y = (e', G.prog.defs, G.prog.sections, G.prog.readers, G.prog.excuses) ∧
-      Ext.runSections X last len T now.val D (Draft.sections X.prog.items none) x = some x' ∧ SameInput e e' ∧
+      Ext.runSections X last len T now.val D (Lang.sections X.prog.items none) x = some x' ∧ SameInput e e' ∧
       Full G t₀ now.val last len T D e' x' ∧ Clean G e' := by
   have hlen := hX.sections.length_eq
   unfold engine.Engine.saturate_loop
   refine Ret.vec_loop G.prog.sections (fun n (e' : engine.Engine V R) => ∃ x',
-    Ext.runSections X last len T now.val D (Draft.sections X.prog.items none) x =
-      Ext.runSections X last len T now.val D ((Draft.sections X.prog.items none).drop n) x' ∧ SameInput e e' ∧
+    Ext.runSections X last len T now.val D (Lang.sections X.prog.items none) x =
+      Ext.runSections X last len T now.val D ((Lang.sections X.prog.items none).drop n) x' ∧ SameInput e e' ∧
     Full G t₀ now.val last len T D e' x' ∧ Clean G e') _ ?_ ?_ ⟨x, rfl, .refl e, h, hc⟩
   · rintro e₁ i hi ⟨x₁, hx₁, hS, hF, hc₁⟩
     unfold engine.Engine.saturate_loop.body
@@ -73,14 +73,14 @@ theorem sections_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Draft.Tables G
     refine rgo (index_eq _ i hi) ?_
     have hF := hF.noted ns
     have hc₁ : Clean G { e₁ with notes := ns } := hc₁
-    have hi' : i.val < (Draft.sections X.prog.items none).length := by rw [← hlen]; exact hi
+    have hi' : i.val < (Lang.sections X.prog.items none).length := by rw [← hlen]; exact hi
     refine (run_spec K I J hR hf hG hX.defs hD now hF hc₁ _ (hX.rules _ (List.getElem_mem hi))
       (hX.sections.get hi hi')).bind ?_
     rintro e₂ ⟨x₂, hx₂, hS₂, hF₂, hc₂⟩
     refine (ret_succ i).bind fun j hj => ret_ok.2 ⟨hj, x₂, ?_, hS.trans hS₂, hF₂, hc₂⟩
     rw [hx₁, List.drop_eq_getElem_cons hi']
-    show (Ext.runSection X last len (Draft.sections X.prog.items none)[i.val] T now.val D x₁).bind _ = _
-    have hx₂ : Ext.runSection X last len (Draft.sections X.prog.items none)[i.val] T now.val D x₁ = some x₂ := hx₂
+    show (Ext.runSection X last len (Lang.sections X.prog.items none)[i.val] T now.val D x₁).bind _ = _
+    have hx₂ : Ext.runSection X last len (Lang.sections X.prog.items none)[i.val] T now.val D x₁ = some x₂ := hx₂
     rw [hx₂]; rfl
   · rintro e₁ i ⟨x₁, hx₁, hS, hF, hc₁⟩ hi
     unfold engine.Engine.saturate_loop.body
@@ -89,7 +89,7 @@ theorem sections_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Draft.Tables G
     rw [hx₁, hlen, List.drop_length]; rfl
 
 /-- `saturate` is `Saturate`. -/
-theorem saturate_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Draft.Tables G.S.voc}
+theorem saturate_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Lang.Tables G.S.voc}
     {Ω : Ext.Duties G.S.voc} {E : U32 → Set (List V)} {e : engine.Engine V R} (now : U64)
     (hI : Idle G now.val T E e) (hΩ : DutiesAre G t₀ (len + 1) Ω e.timed e.counted)
     (hlast : e.last = last) (hlen : e.len.val = len)
@@ -141,7 +141,7 @@ theorem saturate_spec {t₀ : ℕ} {last : Bool} {len : ℕ} {T : Draft.Tables G
   refine ⟨⟨Ext.commit X T now.val D x.2.1 x.2.2, x.1⟩, x.2.1, x.2.2, ?_, ⟨⟨evRows D x.2.2 x.2.1, ?_⟩, ?_, ?_⟩,
     hF.run.caused, hF.run.suppressed, by dsimp only; rw [hS₆.1.trans hS₄.1]; exact hin₃⟩
   · unfold Ext.Saturate
-    have hx : Ext.runSections X last len T now.val D (Draft.sections X.prog.items none)
+    have hx : Ext.runSections X last len T now.val D (Lang.sections X.prog.items none)
         (Ω, {e | ∃ o ∈ dutiesOf G due.val, o.sign = .plus ∧ o.event = e},
           {e | ∃ o ∈ dutiesOf G due.val, o.sign = .minus ∧ o.event = e}) = some x := hx
     rw [hx]; rfl
@@ -203,14 +203,14 @@ theorem DutiesAre.later {t₀ t₁ n₀ n₁ : ℕ} {Ω : Ext.Duties G.S.voc}
   ⟨fun w o hw => h.timed w o (ht.trans hw), fun w o hw => h.counted w o (hn.trans hw), h.timedOk, h.countedOk⟩
 
 omit hR hf hG hX in
-theorem needed_required {s : Ext.XState G.S.voc} {τ : ℕ} {k : Draft.DKind × ℕ}
+theorem needed_required {s : Ext.XState G.S.voc} {τ : ℕ} {k : Lang.DKind × ℕ}
     {l : List (engine.Obligation V R)} (h : ∀ o, (o, k) ∈ s.Ω ↔ o ∈ dutiesOf G l) :
     needed X s.T τ (dutiesOf G l) = Ext.required X s τ k := by
   ext o
   show (_ ∧ _) ↔ (_ ∧ _)
   rw [h]
 
-theorem advance_idle {τ : ℕ} {T : Draft.Tables G.S.voc} {E : U32 → Set (List V)}
+theorem advance_idle {τ : ℕ} {T : Lang.Tables G.S.voc} {E : U32 → Set (List V)}
     {e : engine.Engine V R} (h : Idle G τ T E e) {now : U64} (hτ : τ ≤ now.val) :
     Ret (engine.Engine.advance K I e G.prog now) fun e' =>
       (∃ v w, e' = { e with rels := v, dirty := w }) ∧ Idle G now.val T E e' := by
@@ -259,10 +259,10 @@ theorem act_go_spec {t₀ : ℕ} {s : Ext.XState G.S.voc} {E : U32 → Set (List
     (required next : alloc.vec.Vec (engine.Obligation V R))
     (hreq : dutiesOf G required.val = Ext.required X s now.val (.ts, now.val))
     (hreq' : ∀ q ∈ required.val, ObligationOk G q)
-    (hnext : ∀ o, (o, (Draft.DKind.tp, e.len.val)) ∈ s.Ω ↔ o ∈ dutiesOf G next.val)
+    (hnext : ∀ o, (o, (Lang.DKind.tp, e.len.val)) ∈ s.Ω ↔ o ∈ dutiesOf G next.val)
     (hnext' : ∀ q ∈ next.val, ObligationOk G q)
     (hne : ¬ (Ext.required X s now.val (.ts, now.val) = ∅ ∧
-      {o | (o, (Draft.DKind.tp, e.len.val)) ∈ s.Ω} = ∅)) :
+      {o | (o, (Lang.DKind.tp, e.len.val)) ∈ s.Ω} = ∅)) :
     Ret (do
       let next1 ← engine.Engine.required K I J e G.prog funs next
       let (required1, _) ← engine.append K I.KeyInst required next1
@@ -331,11 +331,11 @@ theorem act_spec {t₀ τ len : ℕ} {s : Ext.XState G.S.voc} {e : engine.Engine
   subst ha ha₁
   have hdok : ∀ q ∈ due.val, ObligationOk G q := by rw [hdue]; exact hΩ.timedOk now
   have hnok : ∀ q ∈ next.val, ObligationOk G q := by rw [hnext]; exact hΩ.countedOk e.len
-  have hdΩ : ∀ o, (o, (Draft.DKind.ts, now.val)) ∈ s.Ω ↔ o ∈ dutiesOf G due.val := by
+  have hdΩ : ∀ o, (o, (Lang.DKind.ts, now.val)) ∈ s.Ω ↔ o ∈ dutiesOf G due.val := by
     intro o; rw [hΩ.timed now o ht, hdue]; rfl
-  have hnΩ : ∀ o, (o, (Draft.DKind.tp, e.len.val)) ∈ s.Ω ↔ o ∈ dutiesOf G next.val := by
+  have hnΩ : ∀ o, (o, (Lang.DKind.tp, e.len.val)) ∈ s.Ω ↔ o ∈ dutiesOf G next.val := by
     intro o; rw [hΩ.counted e.len o (le_refl _), hnext]; rfl
-  have hnset : {o | (o, (Draft.DKind.tp, e.len.val)) ∈ s.Ω} = dutiesOf G next.val := Set.ext hnΩ
+  have hnset : {o | (o, (Lang.DKind.tp, e.len.val)) ∈ s.Ω} = dutiesOf G next.val := Set.ext hnΩ
   have hΩ₁ := hΩ.takeCounted.takeTimed ht
   -- nothing due at the next time-point
   have hΩ₀ : next.val = [] → DutiesAre G (now.val + 1) e.len.val s.Ω (Function.update e.timed now [])
@@ -382,7 +382,7 @@ theorem act_spec {t₀ τ len : ℕ} {s : Ext.XState G.S.voc} {e : engine.Engine
         evSet G.cells y.2.input.val = evsOf G.cells events.val) := by
     intro e₁ required hI₁ hl₁ ht₁ hc₁ hreq hrok
     have hcond : (Ext.required X s now.val (.ts, now.val) = ∅ ∧
-        {o | (o, (Draft.DKind.tp, e.len.val)) ∈ s.Ω} = ∅) ↔ required.val = [] ∧ next.val = [] := by
+        {o | (o, (Lang.DKind.tp, e.len.val)) ∈ s.Ω} = ∅) ↔ required.val = [] ∧ next.val = [] := by
       rw [← hreq, hnset, dutiesOf_empty, dutiesOf_empty]
     constructor
     · intro hnil

@@ -16,19 +16,19 @@ open Classical
 variable {R V : Type}
 
 /-- `c'` is the clause `c` in the semantics; see `clauseSem_guarded`, `clauseSem_filter`. -/
-def ClauseIs (S : Sem V) (c : eval.Clause V) (c' : Draft.Clause S.voc.toNames) : Prop :=
-  ∀ RI : Draft.Interpretation S.voc, c'.sem (V := S.voc) RI ∅ = clauseSem RI c
+def ClauseIs (S : Sem V) (c : eval.Clause V) (c' : Lang.Clause S.voc.toNames) : Prop :=
+  ∀ RI : Lang.Interpretation S.voc, c'.sem (V := S.voc) RI ∅ = clauseSem RI c
 
 /-- `c'` holds for an extension of a valuation of the variables `xs` if and only if `c` does. -/
-def SatIs (S : Sem V) (xs : List U32) (c : eval.Clause V) (c' : Draft.Clause S.voc.toNames) : Prop :=
-  ∀ (RI : Draft.Interpretation S.voc) (E : Val V), (∀ x, E x ≠ none ↔ x ∈ xs) → (satFrom (Voc := S.voc) RI E c' ↔ Sat RI E c)
+def SatIs (S : Sem V) (xs : List U32) (c : eval.Clause V) (c' : Lang.Clause S.voc.toNames) : Prop :=
+  ∀ (RI : Lang.Interpretation S.voc) (E : Val V), (∀ x, E x ≠ none ↔ x ∈ xs) → (satFrom (Voc := S.voc) RI E c' ↔ Sat RI E c)
 
 /-- The columns `cols'` have the names `cols`. -/
-def ColsAre (S : Sem V) (cols : List U32) (cols' : List (Draft.Col S.voc.toNames)) : Prop :=
-  cols'.map Draft.Col.var = cols
+def ColsAre (S : Sem V) (cols : List U32) (cols' : List (Lang.Col S.voc.toNames)) : Prop :=
+  cols'.map Lang.Col.var = cols
 
 /-- `it` is the definition `d` in the semantics, where `win` is the window of its table. -/
-def ItemIs (S : Sem V) (win : Option (ℕ × Option ℕ)) : engine.Def V → Draft.Item S.voc.toNames → Prop
+def ItemIs (S : Sem V) (win : Option (ℕ × Option ℕ)) : engine.Def V → Lang.Item S.voc.toNames → Prop
   | .Table p cols a r, .table _ false p' cols' w a' r' => p' = p ∧ ColsAre S cols.val cols' ∧
       ClauseIs S a a' ∧ w = win ∧ (match r, r' with
         | none, none => True
@@ -45,13 +45,13 @@ def ItemIs (S : Sem V) (win : Option (ℕ × Option ℕ)) : engine.Def V → Dra
   | _, _ => False
 
 /-- `it` is the filter let `t` in the semantics. -/
-def TestIs (S : Sem V) (t : TestDef V) : Draft.Item S.voc.toNames → Prop
+def TestIs (S : Sem V) (t : TestDef V) : Lang.Item S.voc.toNames → Prop
   | .let_ _ true p' cols' c' => p' = t.1 ∧ t.2.1 = cols'.map (fun c => eval.Arg.Var c.var) ∧
-      SatIs S (cols'.map Draft.Col.var) t.2.2 c'
+      SatIs S (cols'.map Lang.Col.var) t.2.2 c'
   | _ => False
 
 /-- `P` has the definitions of `G`. -/
-structure DefsAre (G : Setup R V) (P : Draft.Program G.S.voc.toNames) : Prop where
+structure DefsAre (G : Setup R V) (P : Lang.Program G.S.voc.toNames) : Prop where
   sound : ∀ x ∈ (defsOf P), (∃ d ∈ G.prog.defs.val, defName d = x.1 ∧ ItemIs G.S (G.win (defName d)) d x.2) ∨
     ∃ t ∈ G.ts, t.1 = x.1 ∧ TestIs G.S t x.2
   defs : ∀ d ∈ G.prog.defs.val, ∃ it, (defName d, it) ∈ (defsOf P) ∧ ItemIs G.S (G.win (defName d)) d it
@@ -61,10 +61,10 @@ structure DefsAre (G : Setup R V) (P : Draft.Program G.S.voc.toNames) : Prop whe
 
 /-! ### Values -/
 
-theorem rowsC_rows {S : Sem V} {RI : Draft.Interpretation S.voc} {c : eval.Clause V}
-    {c' : Draft.Clause S.voc.toNames} (h : ClauseIs S c c') {xs : List U32} {cols : List (Draft.Col S.voc.toNames)}
-    (hc : ColsAre S xs cols) : rowsC RI c xs = Draft.rows (V := S.voc) RI c' (cols.map Draft.Col.var) := by
-  unfold rowsC Draft.rows
+theorem rowsC_rows {S : Sem V} {RI : Lang.Interpretation S.voc} {c : eval.Clause V}
+    {c' : Lang.Clause S.voc.toNames} (h : ClauseIs S c c') {xs : List U32} {cols : List (Lang.Col S.voc.toNames)}
+    (hc : ColsAre S xs cols) : rowsC RI c xs = Lang.rows (V := S.voc) RI c' (cols.map Lang.Col.var) := by
+  unfold rowsC Lang.rows
   rw [h RI, hc]
 
 theorem lookup_zip [BEq U32] [LawfulBEq U32] {ys : List U32} (hn : ys.Nodup) : ∀ {w : List V}, w.length = ys.length →
@@ -102,10 +102,10 @@ theorem agg_row (bi : BEq U32) [LawfulBEq U32] {gs ys : List U32} (di : ∀ x, D
   · rintro ⟨gv, h, rfl⟩
     rw [(mapM_some _ _ _).1 h, List.map_append]
 
-theorem eval_letValue {S : Sem V} {RI : Draft.Interpretation S.voc} {win : Option (ℕ × Option ℕ)}
-    {d : engine.Def V} {it : Draft.Item S.voc.toNames} (h : ItemIs S win d it)
-    (T : Draft.Tables S.voc) (τ : ℕ) (hd : (∃ p xs c, d = .Let p xs c) ∨ ∃ p f a g v c, d = .Agg p f a g v c) :
-    letValue RI d = Draft.Eval (V := S.voc) it RI T τ := by
+theorem eval_letValue {S : Sem V} {RI : Lang.Interpretation S.voc} {win : Option (ℕ × Option ℕ)}
+    {d : engine.Def V} {it : Lang.Item S.voc.toNames} (h : ItemIs S win d it)
+    (T : Lang.Tables S.voc) (τ : ℕ) (hd : (∃ p xs c, d = .Let p xs c) ∨ ∃ p f a g v c, d = .Agg p f a g v c) :
+    letValue RI d = Lang.Eval (V := S.voc) it RI T τ := by
   rcases hd with ⟨p, xs, c, rfl⟩ | ⟨p, f, a, g, v, c, rfl⟩
   · cases it with
     | let_ ℓ fl p' cols' c' =>
@@ -120,8 +120,8 @@ theorem eval_letValue {S : Sem V} {RI : Draft.Interpretation S.voc} {win : Optio
       obtain ⟨_, rfl, rfl, rfl, hcl, hco, hn, hdj, hl, hw⟩ := h
       show aggC RI _ _ _ _ = _
       unfold aggC
-      simp only [Draft.Eval]
-      rw [hcl RI, show cols'.map Draft.Col.var = _ from hco]
+      simp only [Lang.Eval]
+      rw [hcl RI, show cols'.map Lang.Col.var = _ from hco]
       ext row
       constructor
       · rintro ⟨vb, hvb, gv, hg, hfin, M, hM, w, hwm, rfl⟩
@@ -133,12 +133,12 @@ theorem eval_letValue {S : Sem V} {RI : Draft.Interpretation S.voc} {win : Optio
     | _ => exact h.elim
 
 /-- The rows that a table of the engine has are the value of its definition. -/
-theorem fresh_rows {S : Sem V} {cells : R → List V} {RI : Draft.Interpretation S.voc} {win : Option (ℕ × Option ℕ)}
-    {d : engine.Def V} {it : Draft.Item S.voc.toNames} (h : ItemIs S win d it)
-    (T : Draft.Tables S.voc) (τ : ℕ) {b : Bool} {t : Table V R}
+theorem fresh_rows {S : Sem V} {cells : R → List V} {RI : Lang.Interpretation S.voc} {win : Option (ℕ × Option ℕ)}
+    {d : engine.Def V} {it : Lang.Item S.voc.toNames} (h : ItemIs S win d it)
+    (T : Lang.Tables S.voc) (τ : ℕ) {b : Bool} {t : Table V R}
     (hH : Held cells win τ (T (defName d)) d t)
     (hF : ¬ isLagged d → Fresh cells win τ (T (defName d)) RI b d t) :
-    cells '' ↑t.rows = Draft.Eval (V := S.voc) it RI T τ := by
+    cells '' ↑t.rows = Lang.Eval (V := S.voc) it RI T τ := by
   cases d with
   | Table p cols a r =>
     cases it with
@@ -150,15 +150,15 @@ theorem fresh_rows {S : Sem V} {cells : R → List V} {RI : Draft.Interpretation
         obtain ⟨_, hb, ⟨s₀, s, hT, _, hM⟩, _⟩ := hF id
         obtain ⟨seen, hok⟩ := hT.ok
         rw [hok.rows, means_rows (Voc := S.voc) hok hM, window_updated, hb]
-        have had : additions RI (.Table p' cols a r) = Draft.rows (V := S.voc) RI a' (cols'.map Draft.Col.var) :=
+        have had : additions RI (.Table p' cols a r) = Lang.rows (V := S.voc) RI a' (cols'.map Lang.Col.var) :=
           rowsC_rows ha hc
         rw [had, ← hw]
         cases r with
         | none =>
           cases r' with
           | none =>
-            have : removals RI (.Table p' cols a none) = {x | ∃ c ∈ (none : Option (Draft.Clause S.voc.toNames)),
-                x ∈ Draft.rows (V := S.voc) RI c (cols'.map Draft.Col.var)} := by
+            have : removals RI (.Table p' cols a none) = {x | ∃ c ∈ (none : Option (Lang.Clause S.voc.toNames)),
+                x ∈ Lang.rows (V := S.voc) RI c (cols'.map Lang.Col.var)} := by
               ext x; simp [removals]
             rw [this]; rfl
           | some => exact hr.elim
@@ -167,7 +167,7 @@ theorem fresh_rows {S : Sem V} {cells : R → List V} {RI : Draft.Interpretation
           | none => exact hr.elim
           | some c' =>
             have : removals RI (.Table p' cols a (some c)) = {x | ∃ d ∈ some c',
-                x ∈ Draft.rows (V := S.voc) RI d (cols'.map Draft.Col.var)} :=
+                x ∈ Lang.rows (V := S.voc) RI d (cols'.map Lang.Col.var)} :=
               (rowsC_rows hr hc).trans (by ext x; simp)
             rw [this]; rfl
     | _ => exact h.elim
@@ -179,7 +179,7 @@ theorem fresh_rows {S : Sem V} {cells : R → List V} {RI : Draft.Interpretation
       | true =>
         obtain ⟨rfl, hc, ha, hw⟩ := h
         rw [← (Plain.rows hH).2]
-        show _ = Draft.window (V := S.voc) (T p') τ w
+        show _ = Lang.window (V := S.voc) (T p') τ w
         rw [hw]
         ext l
         constructor
@@ -211,9 +211,9 @@ theorem binds_gives {S : Sem V} {xs : List U32} {row : List V} {E : Val V} :
     exact ⟨by simpa [List.map_map, Function.comp_def, argVal] using hv, (fun x v h => by cases h),
       (fun x hx => Or.inr (by simpa using hd x hx))⟩
 
-theorem test_rows {S : Sem V} {RI : Draft.Interpretation S.voc} {t : TestDef V}
-    {it : Draft.Item S.voc.toNames} (h : TestIs S t it) (T : Draft.Tables S.voc) (τ : ℕ) :
-    testRows RI t.2.1 t.2.2 = Draft.Eval (V := S.voc) it RI T τ := by
+theorem test_rows {S : Sem V} {RI : Lang.Interpretation S.voc} {t : TestDef V}
+    {it : Lang.Item S.voc.toNames} (h : TestIs S t it) (T : Lang.Tables S.voc) (τ : ℕ) :
+    testRows RI t.2.1 t.2.2 = Lang.Eval (V := S.voc) it RI T τ := by
   cases it with
   | let_ ℓ fl p' cols' c' =>
     cases fl with
@@ -226,13 +226,13 @@ theorem test_rows {S : Sem V} {RI : Draft.Interpretation S.voc} {t : TestDef V}
       simp only [Set.mem_setOf_eq]
       rw [hp]
       have e : cols'.map (fun c => eval.Arg.Var (V := V) c.var) =
-          (cols'.map Draft.Col.var).map (eval.Arg.Var (V := V)) := by
+          (cols'.map Lang.Col.var).map (eval.Arg.Var (V := V)) := by
         simp [List.map_map, Function.comp_def]
       rw [e]
       refine exists_congr fun E => ?_
       rw [binds_gives (S := S)]
       refine and_congr_right fun hg => (hc RI E fun x => ⟨hg.2 x, fun hx => ?_⟩).symm
-      have hm : E x ∈ (cols'.map Draft.Col.var).map E := List.mem_map_of_mem hx
+      have hm : E x ∈ (cols'.map Lang.Col.var).map E := List.mem_map_of_mem hx
       rw [hg.1] at hm
       obtain ⟨d, _, hd⟩ := List.mem_map.1 hm
       rw [← hd]; exact Option.some_ne_none d
@@ -249,13 +249,13 @@ def EventsAre (G : Setup R V) (E : U32 → Set (List V)) (A : U32 → Set (List 
     | some (.Test _ _) => True
     | none => A p = ∅
 
-theorem interp_eq {G : Setup R V} (hG : Good G) {P : Draft.Program G.S.voc.toNames} (hP : DefsAre G P)
-    {τ : ℕ} {T : Draft.Tables G.S.voc} {E : U32 → Set (List V)} {rels : List (Relation V R)}
+theorem interp_eq {G : Setup R V} (hG : Good G) {P : Lang.Program G.S.voc.toNames} (hP : DefsAre G P)
+    {τ : ℕ} {T : Lang.Tables G.S.voc} {E : U32 → Set (List V)} {rels : List (Relation V R)}
     {live : List (Option (engine.Live R))} {dirty active : List Bool}
     (M : Mid G τ T E live rels dirty active)
-    (hclean : ∀ (j : ℕ) d, G.prog.defs.val[j]? = some d → ¬ isLagged d → dirty[j]? ≠ some true) {D C N : Set (Draft.REv G.S.voc)}
+    (hclean : ∀ (j : ℕ) d, G.prog.defs.val[j]? = some d → ¬ isLagged d → dirty[j]? ≠ some true) {D C N : Set (Lang.REv G.S.voc)}
     (hE : EventsAre G E fun p => {r | (p, r) ∈ (D \ N) ∪ C}) :
-    interp G rels = Draft.Interp (V := G.S.voc) P ⟨T, τ, D, C, N⟩ := by
+    interp G rels = Lang.Interp (V := G.S.voc) P ⟨T, τ, D, C, N⟩ := by
   rw [interp_evalDefs]
   have htests : ∀ {p : U32} {t}, rels[p.val]? = some (Relation.Rows t) → ∀ x ∈ G.ts, x.1 ≠ p := by
     rintro p t ht ⟨q, a, c⟩ hx rfl
@@ -327,12 +327,12 @@ theorem interp_eq {G : Setup R V} (hG : Good G) {P : Draft.Program G.S.voc.toNam
         | false => rfl
         | true => rw [h] at this; exact absurd rfl this
       have hF := fun hnl => (M.defs i d t hi' ht).2 _ (hdf hnl) (List.getElem?_eq_getElem haa)
-      show denote G.S G.ts _ (defName d) = Draft.Eval (V := G.S.voc) it _ T τ
+      show denote G.S G.ts _ (defName d) = Lang.Eval (V := G.S.voc) it _ T τ
       rw [denote_other hG.ordered _ (htests ht), ← fresh_rows hi T τ (M.defs i d t hi' ht).1.1 hF]
       unfold nowRows; rw [ht]
     · have he : t.1 = q := he
       subst he
-      show denote G.S G.ts _ t.1 = Draft.Eval (V := G.S.voc) it _ T τ
+      show denote G.S G.ts _ t.1 = Lang.Eval (V := G.S.voc) it _ T τ
       rw [denote_test hG.ordered _ ht]
       exact test_rows hi T τ
 

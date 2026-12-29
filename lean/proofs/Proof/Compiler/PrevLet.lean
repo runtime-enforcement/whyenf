@@ -7,9 +7,9 @@ import Proof.Compiler.LetAssembly
 import Proof.Compiler.KeptPrev
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace Front
 
 variable {V : Type} [Vals V]
@@ -38,7 +38,7 @@ variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names Efc.TVar V} {l : Efc.
 theorem kept_prev_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
     (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
     (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
-    (hN : DomOk N) (hC : Compat M N) {σA σP : Draft.Str S.voc} (hσ : CmpOk M N σA)
+    (hN : DomOk N) (hC : Compat M N) {σA σP : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet}
     {x : String} {iv : Efc.Interval} {t : Efc.Enf.Trigger} (htok : TOk (S := S) N t)
     (hres : ∀ n ∈ Efc.fNames (t.toFormula true), !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true)
@@ -61,7 +61,7 @@ theorem kept_prev_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l 
     {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
     (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
     (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
-    (hev : ∀ i (ev : Draft.REv S.voc), ev.1 = N.ev x →
+    (hev : ∀ i (ev : Lang.REv S.voc), ev.1 = N.ev x →
       (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hxo : ∀ o ∈ Γ, N.ev x ≠ o.2.1) :
     Logic.LetMeansFor (Logic.withObl σA Γ) sgn (N.ev x) (args.map fun a => N.var a.1) body := by
@@ -82,7 +82,7 @@ theorem kept_prev_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l 
 theorem prev_let_body_means (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
     (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
     (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
-    (hN : DomOk N) (hid : IdentVar N) (hC : Compat M N) {σA σP : Draft.Str S.voc} (hσ : CmpOk M N σA)
+    (hN : DomOk N) (hid : IdentVar N) (hC : Compat M N) {σA σP : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {x : String} {iv : Efc.Interval}
     {args : List (Efc.TVar × Option Efc.Ty)}
     {fb : Enf.TF} {Bd : UFormula S.voc} (hf : formula N fb = some Bd)
@@ -109,7 +109,7 @@ theorem prev_let_body_means (table : ℕ → table.Table V R) (hok : Efc.Check.o
     {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
     (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
     (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
-    (hev : ∀ i (ev : Draft.REv S.voc), ev.1 = N.ev x →
+    (hev : ∀ i (ev : Lang.REv S.voc), ev.1 = N.ev x →
       (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hxo : ∀ o ∈ Γ, N.ev x ≠ o.2.1) :
     Logic.LetMeansFor (Logic.withObl σA Γ) sgn (N.ev x) (args.map fun a => N.var a.1) Bd := by
@@ -121,7 +121,7 @@ theorem prev_let_body_means (table : ℕ → table.Table V R) (hok : Efc.Check.o
   obtain ⟨β, hβ⟩ := (toF_ok (S := S) hN htok true).1.2
   obtain ⟨φ0, hφ0, -⟩ := strip_sat (S := S) (N := N) fb hf
   obtain ⟨I, -, hI, -, -⟩ := strip_prev hst hφ0
-  have hβ2 : formula (S := S) N ((Enf.Switch.prev iv t).toFormula true) = some (Draft.Formula.prev I β) := by
+  have hβ2 : formula (S := S) N ((Enf.Switch.prev iv t).toFormula true) = some (Lang.Formula.prev I β) := by
     simp [Enf.Switch.toFormula, Efc.Enf.mkF, formula, form, hI, hβ]
   obtain ⟨bsw, hb, -⟩ := existsFold_sat (S := S) (N := N)
     ((Efc.fv (t.toFormula true)).filter (fun x => !(args.map (·.1)).contains x)) _ hβ2
@@ -180,7 +180,7 @@ variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names String V} {l : Efc.Co
 theorem prev_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
     (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
     (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
-    (hN : DomOk (liftN N)) (hC : Compat M (liftN N)) {σA σP : Draft.Str S.voc} (hσ : CmpOk M (liftN N) σA)
+    (hN : DomOk (liftN N)) (hC : Compat M (liftN N)) {σA σP : Lang.Str S.voc} (hσ : CmpOk M (liftN N) σA)
     {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet}
     {d : Efc.LetDef TVar} {B : UFormula S.voc} (hBd : formula (liftN N) d.body = some B) (hdp : d.body.plain = true ∨ d.body.aggPlain = true)
     (hun : ∀ a ∈ d.args, ∀ y : String, EF.san y ≠ EF.san a.1.1 → N.var y ≠ N.var a.1.1)
@@ -207,7 +207,7 @@ theorem prev_let_compiled (table : ℕ → table.Table V R) (hok : Efc.Check.ok 
     {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
     (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
     (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
-    (hev : ∀ i (ev : Draft.REv S.voc), ev.1 = N.ev d.name →
+    (hev : ∀ i (ev : Lang.REv S.voc), ev.1 = N.ev d.name →
       (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hxo : ∀ o ∈ Γ, N.ev d.name ≠ o.2.1) :
     Logic.LetMeansFor (Logic.withObl σA Γ) sgn (N.ev d.name) (d.args.map fun a => (liftN N).var a.1) B := by

@@ -42,14 +42,14 @@ def setupOf {R : Type} (S : Sem V) (cells : R → List V) (l : Efc.Core.Loaded) 
   win := winOf ws
 
 section
-variable {Voc : Draft.Vocabulary}
+variable {Voc : Lang.Vocabulary}
 
 mutual
 /-- Every application in a term has the arity of its function. -/
-def TermArity : Draft.Term Voc.toNames → Prop
+def TermArity : Lang.Term Voc.toNames → Prop
   | .var _ | .const _ => True
   | .app f ts => ts.length = Voc.ιF f ∧ TermsArity ts
-def TermsArity : List (Draft.Term Voc.toNames) → Prop
+def TermsArity : List (Lang.Term Voc.toNames) → Prop
   | [] => True
   | t :: ts => TermArity t ∧ TermsArity ts
 end

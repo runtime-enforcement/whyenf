@@ -4,8 +4,8 @@
 import Paper.Proof.DFG
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
 
 open Classical
 
@@ -13,13 +13,13 @@ variable {Voc : Vocabulary}
 
 mutual
 /-- The constants of a term. -/
-def _root_.Draft.Term.consts : Term Voc → Set Voc.𝔻
+def _root_.Lang.Term.consts : Term Voc → Set Voc.𝔻
   | .var _ => ∅
   | .const c => {Voc.val c}
-  | .app _ ts => Draft.Term.constsList ts
-def _root_.Draft.Term.constsList : List (Term Voc) → Set Voc.𝔻
+  | .app _ ts => Lang.Term.constsList ts
+def _root_.Lang.Term.constsList : List (Term Voc) → Set Voc.𝔻
   | [] => ∅
-  | t :: ts => Draft.Term.consts t ∪ Draft.Term.constsList ts
+  | t :: ts => Lang.Term.consts t ∪ Lang.Term.constsList ts
 end
 
 mutual
@@ -32,10 +32,10 @@ theorem termConstsList_finite : ∀ ts : List (Term Voc), (Term.constsList ts).F
   | t :: ts => (termConsts_finite t).union (termConstsList_finite ts)
 end
 
-theorem _root_.Draft.Term.consts_finite (t : Term Voc) : t.consts.Finite := termConsts_finite t
+theorem _root_.Lang.Term.consts_finite (t : Term Voc) : t.consts.Finite := termConsts_finite t
 
 /-- The constants of the equations of a formula. -/
-def _root_.Draft.Formula.eqConsts : Formula Voc → Set Voc.𝔻
+def _root_.Lang.Formula.eqConsts : Formula Voc → Set Voc.𝔻
   | .eq _ c => {Voc.val c}
   | .neg φ | .ex _ φ | .next _ φ | .prev _ φ | .note _ φ | .agg _ _ _ _ φ => φ.eqConsts
   | .and φ ψ | .since _ φ ψ | .«until» _ φ ψ | .letin _ _ φ ψ => φ.eqConsts ∪ ψ.eqConsts
@@ -113,7 +113,7 @@ theorem stable_eval (O : StabOrder Voc) (v : Val Voc) (t : Term Voc) (har : t.Ar
   rw [Term.eval?_tot fun x hx => hdom hx] at h
   obtain rfl := Option.some.inj h
   rcases stable_eval_tot O v.tot t har hst with ⟨x, hx, h⟩ | h
-  · exact Or.inl ⟨x, hx, v.tot x, Draft.Val.some_tot (hdom hx), h⟩
+  · exact Or.inl ⟨x, hx, v.tot x, Lang.Val.some_tot (hdom hx), h⟩
   · exact Or.inr h
 
 namespace Setup
@@ -125,7 +125,7 @@ def TermΦ (X : Set Voc.𝔻) : Set Voc.𝔻 :=
 
 /-- The aggregation of a valuation set, with `m` results per row. -/
 def AggOf (ω : Voc.Ω) (m : ℕ) (ss : List (Term Voc)) (G : Finset (Val Voc)) : Set Voc.𝔻 :=
-  {d | ∃ M : Multiset (List Voc.𝔻), M.map some = G.val.map (fun v => Draft.evalList? v ss) ∧
+  {d | ∃ M : Multiset (List Voc.𝔻), M.map some = G.val.map (fun v => Lang.evalList? v ss) ∧
     ∃ w ∈ Voc.ωhat ω m M, d ∈ w}
 
 /-- Aggregation results over inputs in `X`. -/
@@ -143,7 +143,7 @@ theorem Φ_mono {X Y : Set Voc.𝔻} (h : X ⊆ Y) : U.Φ X ⊆ U.Φ Y := by
 
 theorem AggOf_finite (ω : Voc.Ω) (m : ℕ) (ss : List (Term Voc)) (G : Finset (Val Voc)) :
     (AggOf ω m ss G).Finite := by
-  by_cases hM : ∃ M : Multiset (List Voc.𝔻), M.map some = G.val.map (fun v => Draft.evalList? v ss)
+  by_cases hM : ∃ M : Multiset (List Voc.𝔻), M.map some = G.val.map (fun v => Lang.evalList? v ss)
   · obtain ⟨M, hM⟩ := hM
     refine ((Voc.ωhat ω m M).finite_toSet.biUnion fun w _ => List.finite_toSet w).subset ?_
     rintro d ⟨M', hM', w, hw, hd⟩

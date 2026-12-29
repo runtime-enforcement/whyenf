@@ -6,9 +6,9 @@
 import Proof.Final
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Logic Trace
 open EnfflashCore.Ext
 
@@ -21,11 +21,11 @@ variable {R : Type} (S : Sem V) {l : Efc.Core.Loaded}
 /-- `Covered`, where the clauses' triggers need only hold where `Θ` does. -/
 def CoveredUnder (X : Ext.XProgram S.voc) (Cau Sup : Set S.voc.ℰ) {ρ : Trace S.voc.toSignature}
     (hρ : ρ.length = ⊤) (hall : ∀ k, ∃ st σ, runA (enforcer X Cau Sup) ρ k = some (some st, σ))
-    (S' : Draft.Str S.voc) (C : Set (LClause S.voc)) (Θ : ℕ → (S.voc.𝕍 → S.voc.𝔻) → Prop) : Prop :=
-  ∀ c ∈ C, ∃ (ℓ : Option Draft.Label) (α : Draft.Sign) (p : S.voc.ℰ) (ts : List (Draft.Term S.voc.toNames))
-    (dl nx : Option ℕ) (cl : Draft.Clause S.voc.toNames) (vf : Draft.Filter S.voc.toNames) (V' : Set S.voc.𝕍) (ξ : UFormula S.voc),
-    Draft.Item.rule ℓ α p ts dl nx cl vf ∈ X.prog.items ∧
-    (∃ sec ∈ (Draft.sections X.prog.items none), Draft.Item.rule ℓ α p ts dl nx cl vf ∈ sec.2) ∧ p ∈ plainEvents X ∧
+    (S' : Lang.Str S.voc) (C : Set (LClause S.voc)) (Θ : ℕ → (S.voc.𝕍 → S.voc.𝔻) → Prop) : Prop :=
+  ∀ c ∈ C, ∃ (ℓ : Option Lang.Label) (α : Lang.Sign) (p : S.voc.ℰ) (ts : List (Lang.Term S.voc.toNames))
+    (dl nx : Option ℕ) (cl : Lang.Clause S.voc.toNames) (vf : Lang.Filter S.voc.toNames) (V' : Set S.voc.𝕍) (ξ : UFormula S.voc),
+    Lang.Item.rule ℓ α p ts dl nx cl vf ∈ X.prog.items ∧
+    (∃ sec ∈ (Lang.sections X.prog.items none), Lang.Item.rule ℓ α p ts dl nx cl vf ∈ sec.2) ∧ p ∈ plainEvents X ∧
     RuleOk X Cau Sup hρ hall (.rule ℓ α p ts dl nx cl vf) α p ts dl nx cl V' ξ S' ∧
     (∀ m w, Signed α p ts (OS X Cau Sup hρ hall) w m → Signed α p ts S' w m) ∧
     ∀ w i, Θ i w → c.trig.sat S' w i →
@@ -36,7 +36,7 @@ def CoveredUnder (X : Ext.XProgram S.voc) (Cau Sup : Set S.voc.ℰ) {ρ : Trace 
 
 theorem covered_under {X : Ext.XProgram S.voc} {Cau Sup : Set S.voc.ℰ} {ρ : Trace S.voc.toSignature}
     {hρ : ρ.length = ⊤} {hall : ∀ k, ∃ st σ, runA (enforcer X Cau Sup) ρ k = some (some st, σ)}
-    {S' : Draft.Str S.voc} {C : Set (LClause S.voc)} (h : Covered S X Cau Sup hρ hall S' C)
+    {S' : Lang.Str S.voc} {C : Set (LClause S.voc)} (h : Covered S X Cau Sup hρ hall S' C)
     (Θ : ℕ → (S.voc.𝕍 → S.voc.𝔻) → Prop) : CoveredUnder S X Cau Sup hρ hall S' C Θ := by
   intro c hc
   obtain ⟨ℓ, α, p, ts, dl, nx, cl, vf, V', ξ, h1, h2, h3, h4, h5, h6⟩ := h c hc
@@ -50,7 +50,7 @@ include hok hA hp hk
 theorem satrel_under (hr : Efc.Check.ruleOk l = true) {Cau Sup : Set U32} {ρ : Trace S.voc.toSignature}
     (hρ : ρ.length = ⊤)
     (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ))
-    {S' : Draft.Str S.voc} (hτ : S'.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)
+    {S' : Lang.Str S.voc} (hτ : S'.τ = (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ)
     {C : Set (LClause S.voc)} {Θ : ℕ → (S.voc.𝕍 → S.voc.𝔻) → Prop}
     (hcov : CoveredUnder S (readback S l prog kinds ws tpv) Cau Sup hρ hall S' C Θ) :
     ∀ i, ∀ c ∈ C, SatRel S' (dlI _ Cau Sup hρ hall) (Θ i) c i := by

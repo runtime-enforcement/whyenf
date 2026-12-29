@@ -4,19 +4,19 @@
   the variables of its arguments and its validation filter.
 -/
 import Proof.Compiler.CompileRef
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 namespace EnfflashVerified
 
-variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Draft.Str S.voc}
+variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Lang.Str S.voc}
 
 /-- The names of the variables a rule reads outside its trigger. -/
 def ruleOut (r : EF.RuleDef) : List String := EF.tesVars r.params ++ (r.validate.map EF.feVars).getD []
 
 /-- `r'` is `r` with a trigger that refines its trigger on the variables of `ruleOut r`. -/
-def RuleRef (M : EFNames V) (σ : Draft.Str S.voc) (r r' : EF.RuleDef) : Prop :=
+def RuleRef (M : EFNames V) (σ : Lang.Str S.voc) (r r' : EF.RuleDef) : Prop :=
   r' = { r with trigger := r'.trigger } ∧
     Ref M σ {y | ∃ x ∈ ruleOut r, y = M.var x} r.trigger r'.trigger
 
@@ -63,7 +63,7 @@ theorem mapClauses_rules {p q : EF.Program} {f : EF.EClause → Except String EF
   exact mapRules_f2 hr
 
 /-- The invariant of compression on rules: each refines a rule of `p0`, with names in `N0`. -/
-def InvR (M : EFNames V) (σ : Draft.Str S.voc) (N0 : List String) (p0 pk : EF.Program) : Prop :=
+def InvR (M : EFNames V) (σ : Lang.Str S.voc) (N0 : List String) (p0 pk : EF.Program) : Prop :=
   List.Forall₂ (fun r r' => RuleRef M σ r r' ∧
     (∀ x ∈ ruleOut r', x ∈ N0) ∧ ∀ x ∈ hostVars r'.trigger, x ∈ N0) p0.rules pk.rules
 

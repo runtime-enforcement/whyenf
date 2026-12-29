@@ -7,7 +7,7 @@
 import trusted.Ef.Algorithm2
 
 namespace EnfflashCore
-open Draft (Vocabulary Interpretation Val Clause Col)
+open Lang (Vocabulary Interpretation Val Clause Col)
 
 variable {Voc : Vocabulary}
 
@@ -41,7 +41,7 @@ theorem Gives.dom {xs : List Voc.𝕍} {r : List Voc.𝔻} {E : Val Voc} (h : Gi
 open Classical in
 /-- **The rows of a filter let** with the parameters `xs` and the clause `c`, for any `c`. -/
 theorem rows_params (R : Interpretation Voc) (c : Clause Voc.toNames) (xs : List Voc.𝕍) :
-    Draft.rows R c xs {x | x ∈ xs} = {r | ∃ E, Gives xs r E ∧ satFrom R E c} := by
+    Lang.rows R c xs {x | x ∈ xs} = {r | ∃ E, Gives xs r E ∧ satFrom R E c} := by
   ext r
   constructor
   · rintro ⟨v, hv, hr⟩
@@ -64,9 +64,9 @@ theorem rows_params (R : Interpretation Voc) (c : Clause Voc.toNames) (xs : List
     rw [hd, he x d hd]
 
 /-- What `Eval` gives for a filter let. -/
-theorem eval_filter_let (ℓ : Option Draft.Label) (p : Voc.ℰ) (cols : List (Col Voc.toNames)) (c : Clause Voc.toNames)
-    (R : Interpretation Voc) (T : Draft.Tables Voc) (τ : ℕ) :
-    Draft.Eval (.let_ ℓ true p cols c) R T τ = {r | ∃ E, Gives (cols.map Col.var) r E ∧ satFrom R E c} := by
+theorem eval_filter_let (ℓ : Option Lang.Label) (p : Voc.ℰ) (cols : List (Col Voc.toNames)) (c : Clause Voc.toNames)
+    (R : Interpretation Voc) (T : Lang.Tables Voc) (τ : ℕ) :
+    Lang.Eval (.let_ ℓ true p cols c) R T τ = {r | ∃ E, Gives (cols.map Col.var) r E ∧ satFrom R E c} := by
   rw [← rows_params]; rfl
 
 end EnfflashCore

@@ -7,10 +7,10 @@ import Spec.OnLoaded
 import EnfflashCore.Partial
 
 namespace EnfflashVerified.Gen.OnLoaded.Ideal
-open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open Lang (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Named Aeneas Aeneas.Std enfflash_core
-open EnfflashVerified.EfNew (Trace runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace runA proLoop proRange iter)
 
 variable {V : Type} [Vals V]
 
@@ -47,7 +47,7 @@ def Enforces : Prop :=
   -- the numbers by which the engine calls the user's functions
   ∃ num : Numbers, num.Of M l ∧
   ∀ H : (Host V), Behaves M H l num →
-  ∀ ord : ℕ → DB (voc M E).toSignature → List (Draft.Event (voc M E).toSignature),
+  ∀ ord : ℕ → DB (voc M E).toSignature → List (Lang.Event (voc M E).toSignature),
     (∀ n D, D.Finite → ∀ ev, ev ∈ ord n D ↔ ev ∈ D) →
   -- every infinite input trace of events of the signature
   ∀ ρ : Trace (voc M E).toSignature, ρ.length = ⊤ →

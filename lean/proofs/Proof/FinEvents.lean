@@ -9,26 +9,26 @@ import Proof.Trace
 
 namespace EnfflashVerified
 
-variable {Voc : Draft.Vocabulary}
+variable {Voc : Lang.Vocabulary}
 
 /-- An event as a name and its arguments. -/
-def raw (ev : Draft.Event Voc.toSignature) : Draft.REv Voc := (ev.e, ev.args)
+def raw (ev : Lang.Event Voc.toSignature) : Lang.REv Voc := (ev.e, ev.args)
 
-theorem raw_eq : (fun ev : Draft.Event Voc.toSignature => (ev.e, ev.args)) = raw := rfl
+theorem raw_eq : (fun ev : Lang.Event Voc.toSignature => (ev.e, ev.args)) = raw := rfl
 
 /-- The events of `A` of the arity of their name. -/
-def toDB (A : Set (Draft.REv Voc)) : Draft.DB Voc.toSignature := {ev | (ev.e, ev.args) ∈ A}
+def toDB (A : Set (Lang.REv Voc)) : Lang.DB Voc.toSignature := {ev | (ev.e, ev.args) ∈ A}
 
 /-- With no hidden name, the output shows all events. -/
-theorem shown_empty {E : Set Voc.ℰ} {C : Set (Draft.REv Voc)} (h : Draft.InDB ∅ E C) : (Draft.shown ∅ E C h).1 = toDB C := by
-  ext ev; simp [Draft.shown, toDB]
+theorem shown_empty {E : Set Voc.ℰ} {C : Set (Lang.REv Voc)} (h : Lang.InDB ∅ E C) : (Lang.shown ∅ E C h).1 = toDB C := by
+  ext ev; simp [Lang.shown, toDB]
 
 end EnfflashVerified
 
 namespace EnfflashVerified.Keep
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary} (P : XProgram Voc)
@@ -50,7 +50,7 @@ theorem saturate_consistent (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Dut
     · rintro e ⟨o, ho, hs, rfl⟩
       obtain ⟨k, hk⟩ := hO ho
       have := (hΩ _ hk).signed; rw [hs] at this; exact this
-  have hc := sections_consistent P last len T τ D (Draft.sections P.prog.items none) (sections_items P) _ y hx hy
+  have hc := sections_consistent P last len T τ D (Lang.sections P.prog.items none) (sections_items P) _ y hx hy
   rw [← hs']
   obtain ⟨Ωy, Cy, Ny⟩ := y
   simp only [Prod.mk.injEq] at hCN
@@ -79,7 +79,7 @@ theorem events_fin (E : Set Voc.ℰ) (hE : E.Finite) (B : Set Voc.𝔻) (hB : B.
   exact Set.mem_biUnion hp ⟨rfl, hl, ha⟩
 
 theorem toDB_fin {A : Set (REv Voc)} (hA : A.Finite) : (toDB A).Finite := by
-  refine hA.preimage (f := fun ev : Draft.Event Voc.toSignature => (ev.e, ev.args)) ?_
+  refine hA.preimage (f := fun ev : Lang.Event Voc.toSignature => (ev.e, ev.args)) ?_
   rintro ⟨e, a, h⟩ _ ⟨e', a', h'⟩ _ he
   simp only [Prod.mk.injEq] at he
   obtain ⟨rfl, rfl⟩ := he
@@ -88,9 +88,9 @@ theorem toDB_fin {A : Set (REv Voc)} (hA : A.Finite) : (toDB A).Finite := by
 end EnfflashVerified.Keep
 
 namespace EnfflashVerified.Trace
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary} (X : XProgram Voc)

@@ -10,9 +10,9 @@ import Proof.Named.Bytes.Final
 import Proof.Named.Tool.Size
 
 namespace EnfflashVerified.Gen
-open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
-open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc OnLoaded
+open Lang (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
+open Named Lang.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc OnLoaded
 open Bytes (load_encode load_tables small)
 open Classical
 

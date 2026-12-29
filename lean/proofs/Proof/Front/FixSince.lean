@@ -9,7 +9,7 @@ import Proof.Compiler.PastUnder
 import Efc.Normalize
 
 namespace EnfflashVerified.Front
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 
 variable {V : Type} {S : EnfflashCore.Sem V}
 

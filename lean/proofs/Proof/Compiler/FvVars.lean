@@ -6,9 +6,9 @@
 import Proof.Compiler.AllVars
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 
 
 theorem loop_acc {α : Type} (r : α → α → Bool) :
@@ -127,12 +127,12 @@ end
 mutual
 theorem form_fvc : ∀ (f : Efc.Form Efc.TVar Unit) {φ : UFormula S.voc}, form N f = some φ →
     ∀ y ∈ φ.fv, VarIn N (Efc.fvForm f) y
-  | .TT, φ, h, y, hy => by simp only [form, Option.some.injEq] at h; subst h; simp [Draft.Formula.fv] at hy
+  | .TT, φ, h, y, hy => by simp only [form, Option.some.injEq] at h; subst h; simp [Lang.Formula.fv] at hy
   | .FF, φ, h, y, hy => by
-    simp only [form, Option.some.injEq] at h; subst h; simp [UFormula.bot, Draft.Formula.fv] at hy
+    simp only [form, Option.some.injEq] at h; subst h; simp [UFormula.bot, Lang.Formula.fv] at hy
   | .eqConst t d, φ, h, y, hy => by
     simp only [form, Option.some.injEq] at h; subst h
-    simp only [Draft.Formula.fv, Term.vars, Set.union_empty] at hy
+    simp only [Lang.Formula.fv, Term.vars, Set.union_empty] at hy
     simpa [Efc.fvForm] using varIn_set hid (term_fvl t y hy)
   | .pred e ts, φ, h, y, hy => by
     simp only [form, Option.some.injEq] at h; subst h
@@ -150,7 +150,7 @@ theorem form_fvc : ∀ (f : Efc.Form Efc.TVar Unit) {φ : UFormula S.voc}, form 
     simp only [form, Option.bind_eq_bind] at h
     obtain ⟨x, hx, h⟩ := bind_some h
     simp only [Option.some.injEq] at h; subst h
-    simp only [Draft.Formula.fv, Set.mem_union, Set.mem_setOf_eq, List.mem_map, List.mem_singleton] at hy
+    simp only [Lang.Formula.fv, Set.mem_union, Set.mem_setOf_eq, List.mem_map, List.mem_singleton] at hy
     simp only [Efc.fvForm]
     apply varIn_set hid
     rcases hy with ⟨g, hg, rfl⟩ | rfl
@@ -160,7 +160,7 @@ theorem form_fvc : ∀ (f : Efc.Form Efc.TVar Unit) {φ : UFormula S.voc}, form 
     simp only [form, Option.bind_eq_bind] at h
     obtain ⟨x, hx, h⟩ := bind_some h
     simp only [Option.some.injEq] at h; subst h
-    simp only [Draft.Formula.fv, Set.mem_union, Set.mem_setOf_eq, List.mem_map] at hy
+    simp only [Lang.Formula.fv, Set.mem_union, Set.mem_setOf_eq, List.mem_map] at hy
     simp only [Efc.fvForm]
     apply varIn_set hid
     rcases hy with ⟨g, hg, rfl⟩ | ⟨g, hg, rfl⟩
@@ -178,7 +178,7 @@ theorem form_fvc : ∀ (f : Efc.Form Efc.TVar Unit) {φ : UFormula S.voc}, form 
     obtain ⟨x, hx, h⟩ := bind_some h
     obtain ⟨z, hz, h⟩ := bind_some h
     simp only [Option.some.injEq] at h; subst h
-    simp only [UFormula.imp, Draft.Formula.fv, Set.mem_union] at hy
+    simp only [UFormula.imp, Lang.Formula.fv, Set.mem_union] at hy
     simp only [Efc.fvForm]
     rcases hy with hy | hy
     · exact varIn_union hid (.inl (formula_fvc a hx y hy))
@@ -187,7 +187,7 @@ theorem form_fvc : ∀ (f : Efc.Form Efc.TVar Unit) {φ : UFormula S.voc}, form 
     simp only [form, Option.bind_eq_bind] at h
     obtain ⟨x, hx, h⟩ := bind_some h
     simp only [Option.some.injEq] at h; subst h
-    simp only [UFormula.all, Draft.Formula.fv, Set.mem_sdiff, Set.mem_singleton_iff] at hy
+    simp only [UFormula.all, Lang.Formula.fv, Set.mem_sdiff, Set.mem_singleton_iff] at hy
     obtain ⟨z, hz, rfl⟩ := formula_fvc a hx _ hy.1
     refine ⟨z, ?_, rfl⟩
     simp only [Efc.fvForm, List.mem_filter, bne_iff_ne, ne_eq]
@@ -199,7 +199,7 @@ theorem form_fvc : ∀ (f : Efc.Form Efc.TVar Unit) {φ : UFormula S.voc}, form 
     obtain ⟨x, hx, h⟩ := bind_some h
     simp only [Option.some.injEq] at h; subst h
     simp only [UFormula.once, UFormula.historically, UFormula.alwaysI, UFormula.eventually,
-      Draft.Formula.fv, Set.mem_union, Set.mem_empty_iff_false, false_or] at hy
+      Lang.Formula.fv, Set.mem_union, Set.mem_empty_iff_false, false_or] at hy
     simpa [Efc.fvForm] using formula_fvc a hx y hy
   | .since _ i a b, φ, h, y, hy | .until _ i a b, φ, h, y, hy => by
     simp only [form, Option.bind_eq_bind] at h
@@ -207,7 +207,7 @@ theorem form_fvc : ∀ (f : Efc.Form Efc.TVar Unit) {φ : UFormula S.voc}, form 
     obtain ⟨x, hx, h⟩ := bind_some h
     obtain ⟨z, hz, h⟩ := bind_some h
     simp only [Option.some.injEq] at h; subst h
-    simp only [Draft.Formula.fv, Set.mem_union] at hy
+    simp only [Lang.Formula.fv, Set.mem_union] at hy
     simp only [Efc.fvForm]
     rcases hy with hy | hy
     · exact varIn_union hid (.inl (formula_fvc a hx y hy))
@@ -221,14 +221,14 @@ theorem formula_fvc : ∀ (f : Efc.F Efc.TVar Unit) {φ : UFormula S.voc}, formu
 
 theorem conjv_fvc : ∀ (fs : List (Efc.F Efc.TVar Unit)) {φ : UFormula S.voc}, conj N fs = some φ →
     ∀ y ∈ φ.fv, VarIn N (Efc.fvs fs) y
-  | [], φ, h, y, hy => by simp only [conj, Option.some.injEq] at h; subst h; simp [Draft.Formula.fv] at hy
+  | [], φ, h, y, hy => by simp only [conj, Option.some.injEq] at h; subst h; simp [Lang.Formula.fv] at hy
   | [f], φ, h, y, hy => (formula_fvc f h y hy).mono fun x hx => by simp [Efc.fvs, hx]
   | f :: g :: fs, φ, h, y, hy => by
     simp only [conj, Option.bind_eq_bind] at h
     obtain ⟨x, hx, h⟩ := bind_some h
     obtain ⟨z, hz, h⟩ := bind_some h
     simp only [Option.some.injEq] at h; subst h
-    simp only [Draft.Formula.fv, Set.mem_union] at hy
+    simp only [Lang.Formula.fv, Set.mem_union] at hy
     rcases hy with hy | hy
     · exact (formula_fvc f hx y hy).mono fun x hx => by simp [Efc.fvs, hx]
     · exact (conjv_fvc (g :: fs) hz y hy).mono fun x hx => by
@@ -237,14 +237,14 @@ theorem conjv_fvc : ∀ (fs : List (Efc.F Efc.TVar Unit)) {φ : UFormula S.voc},
 theorem disjv_fvc : ∀ (fs : List (Efc.F Efc.TVar Unit)) {φ : UFormula S.voc}, disj N fs = some φ →
     ∀ y ∈ φ.fv, VarIn N (Efc.fvs fs) y
   | [], φ, h, y, hy => by
-    simp only [disj, Option.some.injEq] at h; subst h; simp [UFormula.bot, Draft.Formula.fv] at hy
+    simp only [disj, Option.some.injEq] at h; subst h; simp [UFormula.bot, Lang.Formula.fv] at hy
   | [f], φ, h, y, hy => (formula_fvc f h y hy).mono fun x hx => by simp [Efc.fvs, hx]
   | f :: g :: fs, φ, h, y, hy => by
     simp only [disj, Option.bind_eq_bind] at h
     obtain ⟨x, hx, h⟩ := bind_some h
     obtain ⟨z, hz, h⟩ := bind_some h
     simp only [Option.some.injEq] at h; subst h
-    simp only [UFormula.or, Draft.Formula.fv, Set.mem_union] at hy
+    simp only [UFormula.or, Lang.Formula.fv, Set.mem_union] at hy
     rcases hy with hy | hy
     · exact (formula_fvc f hx y hy).mono fun x hx => by simp [Efc.fvs, hx]
     · exact (disjv_fvc (g :: fs) hz y hy).mono fun x hx => by

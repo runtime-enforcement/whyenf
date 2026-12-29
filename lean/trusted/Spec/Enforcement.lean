@@ -6,7 +6,7 @@
 import trusted.Spec.Semantics
 
 noncomputable section
-namespace Draft
+namespace Lang
 
 section Enf
 variable (Sig : Signature)
@@ -28,14 +28,14 @@ structure Enforcer (Cau Sup : Set Sig.ℰ) where
   ν : 𝒮 → ℕ → ℕ → 𝒮 × Option (DBOf Sig Cau)
 end Enf
 
-end Draft
+end Lang
 
-namespace EnfflashVerified.EfNew
+namespace EnfflashVerified.EfRun
 
 /-! ## 1. Algorithm 1 (§2.1 and §2.3 of the paper; names need not be finitely many) -/
 
 section Alg
-variable {Sig : Draft.Signature}
+variable {Sig : Lang.Signature}
 
 /-- Finite or infinite sequences. -/
 inductive Seq (α : Type) where
@@ -55,7 +55,7 @@ end Seq
 variable (Sig) in
 /-- A trace: timestamps that grow and progress if it is infinite, with finite databases. -/
 structure Trace where
-  seq : Seq (ℕ × Draft.DB Sig)
+  seq : Seq (ℕ × Lang.DB Sig)
   finite : ∀ i p, seq.get? i = some p → p.2.Finite
   mono : ∀ i p q, seq.get? i = some p → seq.get? (i + 1) = some q → p.1 ≤ q.1
   progress : seq.length = ⊤ → ∀ τ : ℕ, ∃ i p, seq.get? i = some p ∧ τ < p.1
@@ -63,7 +63,7 @@ structure Trace where
 namespace Trace
 def length (σ : Trace Sig) : ℕ∞ := σ.seq.length
 def τ (σ : Trace Sig) (i : ℕ) : ℕ := ((σ.seq.get? i).map Prod.fst).getD 0
-def D (σ : Trace Sig) (i : ℕ) : Draft.DB Sig := ((σ.seq.get? i).map Prod.snd).getD ∅
+def D (σ : Trace Sig) (i : ℕ) : Lang.DB Sig := ((σ.seq.get? i).map Prod.snd).getD ∅
 def empty : Trace Sig where
   seq := .fin []
   finite := by simp [Seq.get?]
@@ -71,11 +71,11 @@ def empty : Trace Sig where
   progress := by simp [Seq.length]
 def len (σ : Trace Sig) : ℕ := σ.length.toNat
 open Classical in
-def snoc? (σ : Trace Sig) (τ : ℕ) (D : Draft.DB Sig) : Option (Trace Sig) :=
+def snoc? (σ : Trace Sig) (τ : ℕ) (D : Lang.DB Sig) : Option (Trace Sig) :=
   if h : ∃ σ' : Trace Sig, ∃ l, σ.seq = .fin l ∧ σ'.seq = .fin (l ++ [(τ, D)]) then some h.choose else none
 end Trace
 
-variable {Cau Sup : Set Sig.ℰ} (E : Draft.Enforcer Sig Cau Sup)
+variable {Cau Sup : Set Sig.ℰ} (E : Lang.Enforcer Sig Cau Sup)
 
 /-- Lines 5 and 6. -/
 def proLoop : List ℕ → E.𝒮 × Trace Sig → Option (E.𝒮 × Trace Sig)
@@ -101,6 +101,6 @@ def runA (ρ : Trace Sig) : ℕ → Option (E.𝒮 × Trace Sig)
 
 end Alg
 
-end EnfflashVerified.EfNew
+end EnfflashVerified.EfRun
 
 end

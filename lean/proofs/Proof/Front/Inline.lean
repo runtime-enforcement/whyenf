@@ -7,7 +7,7 @@
 import Proof.Front.PullSem
 
 namespace EnfflashVerified.Front
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 open Logic Efc
 
 set_option linter.unusedSectionVars false
@@ -113,12 +113,12 @@ theorem arOkL_all {FA : List (String × Nat)} : ∀ {us : List (Efc.Term ν)}, u
 
 /-- `v'` gives each parameter the value under `v` of its argument. -/
 def ArgsAt (N : Names ν V) (xs : List ν) (ts : List (Efc.Term ν)) (v v' : S.voc.𝕍 → S.voc.𝔻) : Prop :=
-  ∀ p ∈ xs.zip ts, v' (N.var p.1) = Draft.Term.eval S.voc v (term (S := S) N p.2)
+  ∀ p ∈ xs.zip ts, v' (N.var p.1) = Lang.Term.eval S.voc v (term (S := S) N p.2)
 
 theorem subst_atom {xs : List ν} {ts : List (Efc.Term ν)} {m : VMap ν (Efc.Term ν)} (hm : substOf xs ts = .ok m)
     {v v' : S.voc.𝕍 → S.voc.𝔻} (hR : ArgsAt N xs ts v v') {u : Efc.Term ν} (hu : Term.isAtom u = true)
     (hux : ∀ x ∈ Term.fvList [u], x ∈ xs) :
-    Draft.Term.eval S.voc v (term (S := S) N (u.subst m)) = Draft.Term.eval S.voc v' (term (S := S) N u) := by
+    Lang.Term.eval S.voc v (term (S := S) N (u.subst m)) = Lang.Term.eval S.voc v' (term (S := S) N u) := by
   obtain ⟨hl, -, hf⟩ := substOf_spec hm
   cases u with
   | var x =>
@@ -128,16 +128,16 @@ theorem subst_atom {xs : List ν} {ts : List (Efc.Term ν)} {m : VMap ν (Efc.Te
       have := List.getElem_mem (l := xs.zip ts) (n := j) (by simp [hl ▸ hj, hl])
       simpa using this
     have h1 := hf _ hp
-    simp only [Efc.Term.subst, h1, Option.getD_some, term, Draft.Term.eval]
+    simp only [Efc.Term.subst, h1, Option.getD_some, term, Lang.Term.eval]
     exact (hR _ hp).symm
-  | const c => simp [Efc.Term.subst, term, Draft.Term.eval]
+  | const c => simp [Efc.Term.subst, term, Lang.Term.eval]
   | app => simp [Term.isAtom] at hu
 
 theorem subst_atoms {xs : List ν} {ts : List (Efc.Term ν)} {m : VMap ν (Efc.Term ν)} (hm : substOf xs ts = .ok m)
     {v v' : S.voc.𝕍 → S.voc.𝔻} (hR : ArgsAt N xs ts v v') : ∀ {us : List (Efc.Term ν)}, us.all Term.isAtom = true →
     (∀ x ∈ Term.fvList us, x ∈ xs) →
-    (terms (S := S) N (us.map (·.subst m))).map (Draft.Term.eval S.voc v) =
-      (terms (S := S) N us).map (Draft.Term.eval S.voc v')
+    (terms (S := S) N (us.map (·.subst m))).map (Lang.Term.eval S.voc v) =
+      (terms (S := S) N us).map (Lang.Term.eval S.voc v')
   | [], _, _ => rfl
   | u :: us, h, hux => by
     simp only [List.all_cons, Bool.and_eq_true] at h
@@ -147,7 +147,7 @@ theorem subst_atoms {xs : List ν} {ts : List (Efc.Term ν)} {m : VMap ν (Efc.T
 
 /-- `v'` has the arguments' values at the parameters. -/
 theorem argsAt_iff : ∀ {xs : List ν} {ts : List (Efc.Term ν)} {v v' : S.voc.𝕍 → S.voc.𝔻}, xs.length = ts.length →
-    (ArgsAt N xs ts v v' ↔ (xs.map N.var).map v' = (terms (S := S) N ts).map (Draft.Term.eval S.voc v))
+    (ArgsAt N xs ts v v' ↔ (xs.map N.var).map v' = (terms (S := S) N ts).map (Lang.Term.eval S.voc v))
   | [], [], _, _, _ => by simp [ArgsAt, terms]
   | x :: xs, t :: ts, v, v', hl => by
     have ih := argsAt_iff (xs := xs) (ts := ts) (v := v) (v' := v') (by simpa using hl)
@@ -162,7 +162,7 @@ theorem argsAt_exists {xs : List ν} {ts : List (Efc.Term ν)} (hl : xs.length =
     ∃ v', ArgsAt (S := S) N xs ts v v' := by
   haveI : Nonempty S.voc.𝔻 := ⟨v (default : Aeneas.Std.U32)⟩
   obtain ⟨v', h⟩ := exists_map_eq (β := S.voc.𝔻) (xs := xs.map N.var)
-    (ds := (terms (S := S) N ts).map (Draft.Term.eval S.voc v)) (List.Nodup.map_on hinj hnd) (by simp [terms_map, hl])
+    (ds := (terms (S := S) N ts).map (Lang.Term.eval S.voc v)) (List.Nodup.map_on hinj hnd) (by simp [terms_map, hl])
   exact ⟨v', (argsAt_iff hl).2 h⟩
 
 theorem mem_zip_left {α β : Type} : ∀ {xs : List α} {ts : List β} {x : α}, x ∈ xs → xs.length = ts.length →
@@ -223,7 +223,7 @@ theorem fv_atom {xs : List ν} {us ts : List (Efc.Term ν)} {m : VMap ν (Efc.Te
       have := hf _ ht
       simp only [Efc.Term.subst, this, Option.getD_some] at hy
       exact ⟨t, (List.of_mem_zip ht).2, hy⟩
-    | const c => simp [Efc.Term.subst, term, Draft.Term.vars] at hy
+    | const c => simp [Efc.Term.subst, term, Lang.Term.vars] at hy
     | app => simp [Term.isAtom] at hua
   · rintro ⟨t, ht, hy⟩
     obtain ⟨x, hx⟩ := mem_zip_right ht hl
@@ -284,19 +284,19 @@ theorem inl_and {B B1 C C1 : UFormula Voc} (h : InlR E xs A G B B1) (h' : InlR E
 theorem inl_ex (x : Voc.𝕍) {B B1 : UFormula Voc} (h : InlR E xs A G B B1) : InlR E xs A G (.ex x B) (.ex x B1) :=
   ⟨by simp only [Formula.fv, h.1], fun σ₁ σ₂ hI => rel_ex x (h.2 σ₁ σ₂ hI)⟩
 
-theorem inl_next (I : Draft.Interval) {B B1 : UFormula Voc} (h : InlR E xs A G B B1) :
+theorem inl_next (I : Lang.Interval) {B B1 : UFormula Voc} (h : InlR E xs A G B B1) :
     InlR E xs A G (.next I B) (.next I B1) :=
   ⟨by simp only [Formula.fv, h.1], fun σ₁ σ₂ hI => rel_next hI.1.symm (h.2 σ₁ σ₂ hI)⟩
 
-theorem inl_prev (I : Draft.Interval) {B B1 : UFormula Voc} (h : InlR E xs A G B B1) :
+theorem inl_prev (I : Lang.Interval) {B B1 : UFormula Voc} (h : InlR E xs A G B B1) :
     InlR E xs A G (.prev I B) (.prev I B1) :=
   ⟨by simp only [Formula.fv, h.1], fun σ₁ σ₂ hI => rel_prev hI.1.symm (h.2 σ₁ σ₂ hI)⟩
 
-theorem inl_since (I : Draft.Interval) {B B1 C C1 : UFormula Voc} (h : InlR E xs A G B B1) (h' : InlR E xs A G C C1) :
+theorem inl_since (I : Lang.Interval) {B B1 C C1 : UFormula Voc} (h : InlR E xs A G B B1) (h' : InlR E xs A G C C1) :
     InlR E xs A G (.since I B C) (.since I B1 C1) :=
   ⟨by simp only [Formula.fv, h.1, h'.1], fun σ₁ σ₂ hI => rel_since hI.1.symm (h.2 σ₁ σ₂ hI) (h'.2 σ₁ σ₂ hI)⟩
 
-theorem inl_until (I : Draft.Interval) {B B1 C C1 : UFormula Voc} (h : InlR E xs A G B B1) (h' : InlR E xs A G C C1) :
+theorem inl_until (I : Lang.Interval) {B B1 C C1 : UFormula Voc} (h : InlR E xs A G B B1) (h' : InlR E xs A G C C1) :
     InlR E xs A G (.«until» I B C) (.«until» I B1 C1) :=
   ⟨by simp only [Formula.fv, h.1, h'.1], fun σ₁ σ₂ hI => rel_until hI.1.symm (h.2 σ₁ σ₂ hI) (h'.2 σ₁ σ₂ hI)⟩
 

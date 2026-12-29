@@ -13,37 +13,37 @@ import Spec.Env
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
-open EnfflashVerified.EfNew (Trace runA proLoop iter proRange)
+open EnfflashVerified.EfRun (Trace runA proLoop iter proRange)
 
 section
-variable {Voc : Draft.Vocabulary} (X : Ext.XProgram Voc) (Cau Sup : Set Voc.ℰ)
+variable {Voc : Lang.Vocabulary} (X : Ext.XProgram Voc) (Cau Sup : Set Voc.ℰ)
 
 /-- An iteration of the inner loop at which `ν` acts. -/
-theorem proLoop_act {ts : List ℕ} {t : ℕ} {σ σ₁ : Trace Voc.toSignature} {st st' : Ext.XState Voc} {C N : Set (Draft.REv Voc)}
-    (hnu : Ext.nu X st σ.len t (fixedEvents X (true, σ.len, t)) = some (st', some (C, N))) (hC : Draft.InDB ∅ Cau C)
+theorem proLoop_act {ts : List ℕ} {t : ℕ} {σ σ₁ : Trace Voc.toSignature} {st st' : Ext.XState Voc} {C N : Set (Lang.REv Voc)}
+    (hnu : Ext.nu X st σ.len t (fixedEvents X (true, σ.len, t)) = some (st', some (C, N))) (hC : Lang.InDB ∅ Cau C)
     (hσ : σ.snoc? t (toDB C) = some σ₁) :
     proLoop (enforcer X Cau Sup) (t :: ts) (some st, σ) = proLoop (enforcer X Cau Sup) ts (some st', σ₁) := by
-  have h1 : (enforcer X Cau Sup).ν (some st) σ.len t = (some st', some (Draft.shown ∅ Cau C hC)) := by
+  have h1 : (enforcer X Cau Sup).ν (some st) σ.len t = (some st', some (Lang.shown ∅ Cau C hC)) := by
     simp only [enforcer, hnu, dif_pos hC]
-  simp only [EfNew.proLoop, h1, shown_empty, hσ, Option.bind_some]
+  simp only [EfRun.proLoop, h1, shown_empty, hσ, Option.bind_some]
 
 /-- An iteration of the inner loop at which `ν` does nothing. -/
 theorem proLoop_skip {ts : List ℕ} {t : ℕ} {σ : Trace Voc.toSignature} {st st' : Ext.XState Voc}
     (hnu : Ext.nu X st σ.len t (fixedEvents X (true, σ.len, t)) = some (st', none)) :
     proLoop (enforcer X Cau Sup) (t :: ts) (some st, σ) = proLoop (enforcer X Cau Sup) ts (some st', σ) := by
   have h1 : (enforcer X Cau Sup).ν (some st) σ.len t = (some st', none) := by simp only [enforcer, hnu]
-  simp only [EfNew.proLoop, h1]
+  simp only [EfRun.proLoop, h1]
 
 /-- An iteration of the outer loop at which `μ` succeeds. -/
 theorem iter_act {ρ : Trace Voc.toSignature} {k : ℕ} {σ σ₁ : Trace Voc.toSignature} {st st' : Ext.XState Voc}
-    {C N : Set (Draft.REv Voc)}
+    {C N : Set (Lang.REv Voc)}
     (hmu : Ext.mu X st σ.len (ρ.τ k) (raw '' ρ.D k ∪ fixedEvents X (false, σ.len, ρ.τ k)) = some (st', C, N))
-    (hC : Draft.InDB ∅ Cau C) (hN : Draft.InDB ∅ Sup N) (hσ : σ.snoc? (ρ.τ k) ((ρ.D k \ toDB N) ∪ toDB C) = some σ₁) :
+    (hC : Lang.InDB ∅ Cau C) (hN : Lang.InDB ∅ Sup N) (hσ : σ.snoc? (ρ.τ k) ((ρ.D k \ toDB N) ∪ toDB C) = some σ₁) :
     iter (enforcer X Cau Sup) ρ k (some st, σ) = proLoop (enforcer X Cau Sup) (proRange ρ k) (some st', σ₁) := by
   have h1 : (enforcer X Cau Sup).μ (some st) σ.len (ρ.τ k) (ρ.D k) =
-      (some st', Draft.shown ∅ Cau C hC, Draft.shown ∅ Sup N hN) := by
+      (some st', Lang.shown ∅ Cau C hC, Lang.shown ∅ Sup N hN) := by
     simp only [enforcer, raw_eq, hmu, dif_pos (And.intro hC hN)]
-  simp only [EfNew.iter, h1, shown_empty, hσ, Option.bind_some]
+  simp only [EfRun.iter, h1, shown_empty, hσ, Option.bind_some]
 
 end
 
@@ -53,7 +53,7 @@ variable (S : Sem V)
 
 section
 variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {prog : engine.Program V}
-variable {In : Set (Draft.Event S.voc.toSignature)}
+variable {In : Set (Lang.Event S.voc.toSignature)}
   {kinds : List (eval.Relation V R)} {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
   (hok : Efc.Check.ok l = true) (hA : AggArity S l) (hp : liftProgram l.prog = some prog)
   (hk : liftRels table l.rels = some kinds)
@@ -65,7 +65,7 @@ def Aux (st : Ext.XState S.voc) : Prop :=
     ∀ o ∈ st.Ω, o.1.event.2.length = S.ι o.1.event.1
 
 include hp in
-theorem signed_cauSup {Cau Sup : Set U32} (hcs : CauSup l Cau Sup) {α : Draft.Sign} {p : U32}
+theorem signed_cauSup {Cau Sup : Set U32} (hcs : CauSup l Cau Sup) {α : Lang.Sign} {p : U32}
     (h : Keep.Signed (readback S l prog kinds ws tpv) α p) : (α = .plus → p ∈ Cau) ∧ (α = .minus → p ∈ Sup) := by
   obtain ⟨it, hit, hs, hw⟩ := h
   obtain ⟨r₀, hr₀, r', hl, i, rfl⟩ := writes_back S hp hit (by rw [hw]; simp)
@@ -84,11 +84,11 @@ theorem sat_ok (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true
     (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
     (hι : Typed S l) {Cau Sup : Set U32} (hcs : CauSup l Cau Sup)
     (last : Bool) (len : ℕ) (st : Ext.XState S.voc) (hst : Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) (tpv := tpv) st)
-    (τ : ℕ) (D : Set (Draft.REv S.voc))
+    (τ : ℕ) (D : Set (Lang.REv S.voc))
     (hD : ∃ B : Set V, B.Finite ∧ ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B)
     (O' : Set (Ext.Duty S.voc)) (hO' : O' ⊆ {o | ∃ k, (o, k) ∈ st.Ω}) :
     ∃ st' C N, Ext.Saturate (readback S l prog kinds ws tpv) last len st.T st.Ω τ D O' = some (st', C, N) ∧
-      Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) (tpv := tpv) st' ∧ Draft.InDB ∅ Cau C ∧ Draft.InDB ∅ Sup N ∧
+      Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) (tpv := tpv) st' ∧ Lang.InDB ∅ Cau C ∧ Lang.InDB ∅ Sup N ∧
         C.Finite ∧ N.Finite := by
   obtain ⟨⟨hT, hΩf⟩, hsig, har⟩ := hst
   obtain ⟨BD, hBD, hD⟩ := hD
@@ -112,7 +112,7 @@ theorem sat_ok (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true
 
 include hk in
 /-- The relations that never change are not relations of rows. -/
-theorem fixed_not_row {e : Draft.REv S.voc} (he : e.2 ∈ (readback S l prog kinds ws tpv).fixed e.1) :
+theorem fixed_not_row {e : Lang.REv S.voc} (he : e.2 ∈ (readback S l prog kinds ws tpv).fixed e.1) :
     e.1 ∉ rowNames l := by
   intro hn
   simp only [readback] at he
@@ -130,7 +130,7 @@ theorem fixed_not_row {e : Draft.REv S.voc} (he : e.2 ∈ (readback S l prog kin
 include hk in
 /-- The events of an iteration, with those of the relations that never change and `_tp`,
     have finitely many values in relations of rows. -/
-theorem input_vals (Din : Draft.DB S.voc.toSignature) (hDin : Din.Finite) (n : Ext.Place) :
+theorem input_vals (Din : Lang.DB S.voc.toSignature) (hDin : Din.Finite) (n : Ext.Place) :
     ∃ B : Set V, B.Finite ∧ ∀ e ∈ raw '' Din ∪ fixedEvents (readback S l prog kinds ws tpv) n,
       e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B := by
   have hfin : {d | ∃ ev ∈ Din, d ∈ ev.args}.Finite :=
@@ -152,7 +152,7 @@ open EnfflashVerified.Trace
 
 include hok hA hp hk hflow hstab hι hcs in
 theorem proLoop_ok : ∀ (ts : List ℕ), ts.Pairwise (· ≤ ·) → ∀ (σ : Trace S.voc.toSignature)
-    (st : Ext.XState S.voc) (t₁ : ℕ) (tps : List (TP S.voc × Draft.DB S.voc.toSignature)),
+    (st : Ext.XState S.voc) (t₁ : ℕ) (tps : List (TP S.voc × Lang.DB S.voc.toSignature)),
     InvW (readback S l prog kinds ws tpv) Cau In σ st t₁ tps → Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) (tpv := tpv) st →
     (∀ t ∈ ts, t₁ ≤ t) →
     ∃ st' σ', proLoop (enforcer (readback S l prog kinds ws tpv) Cau Sup) ts (some st, σ) = some (some st', σ') ∧
@@ -161,7 +161,7 @@ theorem proLoop_ok : ∀ (ts : List ℕ), ts.Pairwise (· ≤ ·) → ∀ (σ : 
   | t :: ts, hpw, σ, st, t₁, tps, hI, ha, hle => by
     have hp' := List.pairwise_cons.1 hpw
     set X := readback S l prog kinds ws tpv
-    by_cases hc : Ext.required X st t (.ts, t) = ∅ ∧ {o | (o, (Draft.DKind.tp, σ.len)) ∈ st.Ω} = ∅
+    by_cases hc : Ext.required X st t (.ts, t) = ∅ ∧ {o | (o, (Lang.DKind.tp, σ.len)) ∈ st.Ω} = ∅
     · have hnu : Ext.nu X st σ.len t (fixedEvents X (true, σ.len, t)) = some (st, none) := by
         unfold Ext.nu; rw [if_pos hc]
       obtain ⟨st', σ', h, ha'⟩ := proLoop_ok ts hp'.2 σ st t₁ tps hI ha
@@ -183,7 +183,7 @@ theorem proLoop_ok : ∀ (ts : List ℕ), ts.Pairwise (· ≤ ·) → ∀ (σ : 
 include hok hA hp hk hflow hstab hι hcs in
 theorem iter_ok {ρ : Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (k : ℕ)
     (σ0 : Trace S.voc.toSignature) (st0 : Ext.XState S.voc) (t₁ : ℕ)
-    (tps : List (TP S.voc × Draft.DB S.voc.toSignature)) (hI : InvW (readback S l prog kinds ws tpv) Cau In σ0 st0 t₁ tps)
+    (tps : List (TP S.voc × Lang.DB S.voc.toSignature)) (hI : InvW (readback S l prog kinds ws tpv) Cau In σ0 st0 t₁ tps)
     (ha : Aux S (l := l) (prog := prog) (kinds := kinds) (ws := ws) (tpv := tpv) st0) (ht : t₁ ≤ ρ.τ k)
     (hIn : ∀ k, ρ.D k ⊆ In) :
     ∃ st σ, iter (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k (some st0, σ0) = some (some st, σ) ∧
@@ -221,7 +221,7 @@ theorem readback_never_fails {ρ : Trace S.voc.toSignature} (hρ : ρ.length = �
       obtain ⟨st, σ, h, ha'⟩ := iter_ok S table hok hA hp hk stable hflow O hstab hι hcs hρ k σ0 st0 t₁ tps hI ha ht (fun k _ h => ⟨k, h⟩)
       obtain ⟨t₁', x, ext, hI', ht'⟩ := iter_inv (readback S l prog kinds ws tpv) Cau Sup hρ k hI ht (fun k _ h => ⟨k, h⟩) h
       refine ⟨st, σ, t₁', _, ?_, hI', ha', ht'⟩
-      simp only [EfNew.runA, hr, Option.bind_some]
+      simp only [EfRun.runA, hr, Option.bind_some]
       exact h
   intro k
   obtain ⟨st, σ, _, _, h, _⟩ := key k

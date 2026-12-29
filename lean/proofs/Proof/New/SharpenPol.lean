@@ -3,7 +3,7 @@ import Proof.New.SharpenGo
 /-! # The new policy is stronger (`sharpen_holds`) -/
 
 namespace EnfflashVerified.Sharpen
-open Draft.Formula Aeneas Aeneas.Std
+open Lang.Formula Aeneas Aeneas.Std
 open Efc.Pol (Pos Part Sc go okName names fvL prune mapNames)
 
 variable {M : Meaning}

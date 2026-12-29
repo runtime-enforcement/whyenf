@@ -11,9 +11,9 @@ import Proof.Compiler.Counter
 import Proof.Compiler.Normalize
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 section norm
@@ -25,7 +25,7 @@ theorem bestChecked_fold (hN : DomOk N) (ctx : Enf.Ctx) (m : Enf.LetMap) {t : En
       xs.foldr (fun x o => o.bind fun t =>
         if Enf.hasQuant t.filter || t.guards.any (·.any Enf.hasQuant) then none
         else some ((Enf.pullGuard ctx m x true t).getD t)) (some t) = some t' →
-      TOk (S := S) N t' ∧ ∀ (σ : Draft.Str S.voc) w i, TS (S := S) N t' σ w i ↔ TS N t σ w i
+      TOk (S := S) N t' ∧ ∀ (σ : Lang.Str S.voc) w i, TS (S := S) N t' σ w i ↔ TS N t σ w i
   | [], t', hf => by
     simp only [List.foldr_nil, Option.some.injEq] at hf
     subst hf; exact ⟨h, fun _ _ _ => Iff.rfl⟩
@@ -52,7 +52,7 @@ theorem bestChecked_fold (hN : DomOk N) (ctx : Enf.Ctx) (m : Enf.LetMap) {t : En
 
 theorem bestChecked_iff (hN : DomOk N) {ctx : Enf.Ctx} {m : Enf.LetMap} {vars : Option (List Efc.TVar)}
     {t t' : Enf.Trigger} (h : TOk (S := S) N t) (hn : Enf.normalizeTriggerBestChecked ctx m vars t = some t') :
-    TOk (S := S) N t' ∧ ∀ (σ : Draft.Str S.voc) w i, TS (S := S) N t' σ w i ↔ TS N t σ w i :=
+    TOk (S := S) N t' ∧ ∀ (σ : Lang.Str S.voc) w i, TS (S := S) N t' σ w i ↔ TS N t σ w i :=
   bestChecked_fold hN ctx m h _ hn
 
 end norm

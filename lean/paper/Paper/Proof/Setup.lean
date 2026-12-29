@@ -4,9 +4,9 @@
 import Paper.Proof.Items
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
-open Draft (Item SecKind Clause Sign Filter Atom GArg EGuard EGuards NList Interpretation sections Col Ty)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
+open Lang (Item SecKind Clause Sign Filter Atom GArg EGuard EGuards NList Interpretation sections Col Ty)
 
 open Classical
 
@@ -61,7 +61,7 @@ structure Setup (Voc : Vocabulary) extends FinalSetting Voc where
   hrs : ∀ c, c ∈ rs ↔ c ∈ R
   evTys : Voc.ℰ → List Ty
   colTy : Voc.𝕍 → Ty
-  P : Draft.Program Voc.toNames
+  P : Lang.Program Voc.toNames
   /-- `Compile` lists the events it declares, so it needs finitely many names. -/
   fin : Finite Voc.ℰ
   hP : haveI := fin; Compile Ξ L.lets T.Γ rs rk evTys colTy = some P

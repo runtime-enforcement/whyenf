@@ -4,8 +4,8 @@
 import Paper.Proof.Guarded
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
 
 variable {Voc : Vocabulary}
 
@@ -14,7 +14,7 @@ def LetDef.Defined (S : Str Voc) (d : LetDef Voc) : Prop :=
   ∀ j a, (d.e, a) ∈ S.D j ↔ ∃ v' : Voc.𝕍 → Voc.𝔻, a = d.xs.map v' ∧ d.φ.sat S v' j
 
 /-- No `let` inside. -/
-def _root_.Draft.Formula.NoLet : Formula Voc → Prop
+def _root_.Lang.Formula.NoLet : Formula Voc → Prop
   | .letin .. => False
   | .neg φ | .ex _ φ | .next _ φ | .prev _ φ | .note _ φ | .agg _ _ _ _ φ => φ.NoLet
   | .and φ ψ | .since _ φ ψ | .«until» _ φ ψ => φ.NoLet ∧ ψ.NoLet
@@ -32,7 +32,7 @@ theorem namesEqPreds : ∀ {φ : Formula Voc}, φ.NoLet → φ.names = φ.preds
     rw [namesEqPreds h.1, namesEqPreds h.2]; rfl
   | .letin .., h => h.elim
 
-theorem _root_.Draft.Formula.names_eq_preds {φ : Formula Voc} (h : φ.NoLet) : φ.names = φ.preds := namesEqPreds h
+theorem _root_.Lang.Formula.names_eq_preds {φ : Formula Voc} (h : φ.NoLet) : φ.names = φ.preds := namesEqPreds h
 
 theorem IsChi.noLet : ∀ {χ : Formula Voc}, χ.IsChi → χ.NoLet
   | .top, _ | .pred .., _ | .eq .., _ => trivial

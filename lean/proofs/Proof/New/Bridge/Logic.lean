@@ -26,17 +26,17 @@ noncomputable def gen (M : Meaning) (ar : String → ℕ) : Gen.Meaning Value wh
 variable (M : Meaning) (N : String → ℕ) (E : Finset (String × ℕ))
 
 /-- The vocabulary with the events `E`, on the tool's values and with the meaning `M`. -/
-noncomputable abbrev voc : Draft.Vocabulary := Gen.voc (gen M N) E
+noncomputable abbrev voc : Lang.Vocabulary := Gen.voc (gen M N) E
 
 /-! ## The translation -/
 
 mutual
 /-- `t` is written as `t'`: constants as their values. -/
-inductive TrT : Term → Draft.Term (voc M N E).toNames → Prop
+inductive TrT : Term → Lang.Term (voc M N E).toNames → Prop
   | var (x : String) : TrT (.var x) (.var x)
   | const (c : Const) : TrT (.const c) (.const c.value)
   | app {f : String} {ts ts'} (h : TrTs ts ts') : TrT (.app f ts) (.app f ts')
-inductive TrTs : List Term → List (Draft.Term (voc M N E).toNames) → Prop
+inductive TrTs : List Term → List (Lang.Term (voc M N E).toNames) → Prop
   | nil : TrTs [] []
   | cons {t t' ts ts'} (h : TrT t t') (hs : TrTs ts ts') : TrTs (t :: ts) (t' :: ts')
 end
@@ -99,7 +99,7 @@ theorem TrT.eval {v : String → Value} : ∀ {t : Term} {t'}, TrT M N E t t' �
   | _, _, .const c => (eval_const (V := voc M N E)).trans value_const.symm
   | _, _, .app h => (eval_app (V := voc M N E)).trans ((congrArg _ h.eval).trans value_app.symm)
 theorem TrTs.eval {v : String → Value} : ∀ {ts : List Term} {ts'}, TrTs M N E ts ts' →
-    ts'.map (Draft.Term.eval (voc M N E) v) = ts.map (Draft.Term.value M v)
+    ts'.map (Lang.Term.eval (voc M N E) v) = ts.map (Lang.Term.value M v)
   | _, _, .nil => rfl
   | _, _, .cons h hs => by rw [List.map_cons, List.map_cons, h.eval, hs.eval]
 end
@@ -124,13 +124,13 @@ theorem Tr.fv {φ : MFOTL} {φ'} (h : Tr M N E φ φ') : φ'.fv = φ.frees := by
   | eq h => exact h.vars
 
 /-- `σ'` has the events of `σ` that are in `E`, with their numbers of arguments. -/
-def Shows (E : Finset (String × ℕ)) (σ' : Draft.Str (voc M N E)) (σ : Read) : Prop :=
+def Shows (E : Finset (String × ℕ)) (σ' : Lang.Str (voc M N E)) (σ : Read) : Prop :=
   σ'.τ = σ.τ ∧ ∀ j (e : {e // e ∈ E}) (args : List Value), Fits e.1.1 →
     ((e, args) ∈ σ'.D j ↔ (e.1.1, args) ∈ σ.D j ∧ args.length = e.1.2)
 
 /-- **The two formulas mean the same.** -/
 theorem sat_iff {φ : MFOTL} {φ'} (h : Tr M N E φ φ') (hz : Efc.Pol.sized φ = true) :
-    ∀ {σ : Read} {σ' : Draft.Str (voc M N E)}, Shows E σ' σ → ∀ (v : String → Value) (i : ℕ), φ'.sat σ' v i ↔ φ.On M σ v i := by
+    ∀ {σ : Read} {σ' : Lang.Str (voc M N E)}, Shows E σ' σ → ∀ (v : String → Value) (i : ℕ), φ'.sat σ' v i ↔ φ.On M σ v i := by
   induction h with
   | top => intros; exact Iff.rfl
   | @pred e ts ts' hn h =>
@@ -145,16 +145,16 @@ theorem sat_iff {φ : MFOTL} {φ'} (h : Tr M N E φ φ') (hz : Efc.Pol.sized φ 
     simp only [Efc.Pol.sized, Bool.and_eq_true] at hz
     exact and_congr (ih hz.1 hσ v i) (ih' hz.2 hσ v i)
   | ex _ ih => intro σ σ' hσ v i; exact exists_congr fun d => ih hz hσ _ i
-  | next _ ih => intro σ σ' hσ v i; simp only [Draft.Formula.sat, on_next, ih hz hσ, hσ.1]
-  | prev _ ih => intro σ σ' hσ v i; simp only [Draft.Formula.sat, on_prev, ih hz hσ, hσ.1]
+  | next _ ih => intro σ σ' hσ v i; simp only [Lang.Formula.sat, on_next, ih hz hσ, hσ.1]
+  | prev _ ih => intro σ σ' hσ v i; simp only [Lang.Formula.sat, on_prev, ih hz hσ, hσ.1]
   | since _ _ ih ih' =>
     intro σ σ' hσ v i
     simp only [Efc.Pol.sized, Bool.and_eq_true] at hz
-    simp only [Draft.Formula.sat, on_since, ih hz.1 hσ, ih' hz.2 hσ, hσ.1]
+    simp only [Lang.Formula.sat, on_since, ih hz.1 hσ, ih' hz.2 hσ, hσ.1]
   | «until» _ _ ih ih' =>
     intro σ σ' hσ v i
     simp only [Efc.Pol.sized, Bool.and_eq_true] at hz
-    simp only [Draft.Formula.sat, on_until, ih hz.1 hσ, ih' hz.2 hσ, hσ.1]
+    simp only [Lang.Formula.sat, on_until, ih hz.1 hσ, ih' hz.2 hσ, hσ.1]
   | @letin e xs φ φ' ψ ψ' hn _ _ ih ih' =>
     intro σ σ' hσ v i
     simp only [Efc.Pol.sized, Bool.and_eq_true] at hz
@@ -180,9 +180,9 @@ theorem sat_iff {φ : MFOTL} {φ'} (h : Tr M N E φ φ') (hz : Efc.Pol.sized φ 
       ext v'; exact and_congr (ih hz.2 hσ v' i) (and_congr Iff.rfl (by rw [h.fv]))
     have key : ∀ G G' : Set (String → Value), G = G' →
         ((G.Nonempty ∧ ∃ fin : G.Finite, ys.map v ∈ (voc M N E).ωhat (op, ts.length, ys.length) ys.length
-            (fin.toFinset.val.map fun v' => ts'.map (Draft.Term.eval (voc M N E) v'))) ↔
+            (fin.toFinset.val.map fun v' => ts'.map (Lang.Term.eval (voc M N E) v'))) ↔
           G'.Nonempty ∧ ∃ fin : G'.Finite, ys.map v ∈ M.agg (str (opName op)) ys.length
-            (fin.toFinset.val.map fun v' => ts.map (Draft.Term.value M v'))) := by
+            (fin.toFinset.val.map fun v' => ts.map (Lang.Term.value M v'))) := by
       rintro G _ rfl
       refine and_congr Iff.rfl (exists_congr fun fin => ?_)
       simp only [hs.eval]
@@ -202,10 +202,10 @@ theorem utf8_inj {s s' : String} (h : utf8 s = utf8 s') : s = s' := by
   exact String.toByteArray_inj.1 <| ByteArray.ext (Array.ext' h1)
 
 /-- The events of the trace `D` that are in `E`, with their numbers of arguments. -/
-def dbs (E : Finset (String × ℕ)) (D : ℕ → Set Event) (i : ℕ) : Draft.DB (voc M N E).toSignature :=
+def dbs (E : Finset (String × ℕ)) (D : ℕ → Set Event) (i : ℕ) : Lang.DB (voc M N E).toSignature :=
   {ev | ∃ ev' ∈ D i, ev'.1.val = utf8 ev.e.1.1 ∧ ev'.2.val = ev.args}
 
-theorem shows_dbs {σ : Trace} {σ' : Draft.Str (voc M N E)} (hτ : σ'.τ = σ.τ)
+theorem shows_dbs {σ : Trace} {σ' : Lang.Str (voc M N E)} (hτ : σ'.τ = σ.τ)
     (hD : ∀ j, σ'.D j = {x | ∃ ev ∈ dbs (M := M) (N := N) E σ.D j, x = (ev.e, ev.args)}) : Shows E σ' σ.toRead := by
   refine ⟨hτ, fun j e args he => ?_⟩
   rw [hD]

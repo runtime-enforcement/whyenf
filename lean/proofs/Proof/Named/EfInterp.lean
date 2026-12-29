@@ -22,10 +22,10 @@ theorem mem_reads_guard {c : EClause} {κ : List GP} (hκ : κ ∈ c.patterns) {
 /-! ### The program by names -/
 
 /-- The program by names of the items of a file. -/
-abbrev prg (M : Meaning V) [NamesOf M] (items : List SrcItem) : Draft.Program (VE M).toNames := ⟨[], none, [], [], items.map di⟩
+abbrev prg (M : Meaning V) [NamesOf M] (items : List SrcItem) : Lang.Program (VE M).toNames := ⟨[], none, [], [], items.map di⟩
 
 variable (M) in
-theorem defName_di (d : SrcItem) : Draft.Item.defName? (V := VE M) (di d) = nameOf d := by cases d <;> rfl
+theorem defName_di (d : SrcItem) : Lang.Item.defName? (V := VE M) (di d) = nameOf d := by cases d <;> rfl
 
 variable (M) in
 theorem filterReads_df : ∀ φ : FE, ∀ n ∈ filterReads (Voc := VE M) (df φ), n ∈ reads.go φ
@@ -95,7 +95,7 @@ theorem inOrder_cons {d : SrcItem} {ds : List SrcItem} (h : inOrder ((d :: ds).f
     exact ⟨fun h1 => this (h1 ▸ .head _), fun h1 => this (.tail _ h1)⟩
 
 /-- The program by names defines each name once, before it is read. -/
-theorem prg_ordered (Ts : Draft.Tables (VE M)) (τ : ℕ) : ∀ ds : List SrcItem, (∀ d ∈ ds, ∀ c ∈ clausesOf d, Full c) →
+theorem prg_ordered (Ts : Lang.Tables (VE M)) (τ : ℕ) : ∀ ds : List SrcItem, (∀ d ∈ ds, ∀ c ∈ clausesOf d, Full c) →
     inOrder (ds.filterMap nameOf) ds = true → (ds.filterMap nameOf).Nodup →
     Ordered ((defsOf (prg M ds)).map fun d => itemDefn Ts τ d.1 d.2)
   | [], _, _, _ => trivial
@@ -130,22 +130,22 @@ theorem prg_ordered (Ts : Draft.Tables (VE M)) (τ : ℕ) : ∀ ds : List SrcIte
       exact (h1 p hd q (itemReads_di M (hF d (.head _)) q h)).2 hm
 
 /-- A definition has its value in the interpretation. -/
-theorem interp_def {Voc : Draft.Vocabulary} {P : Draft.Program Voc.toNames}
-    (ho : ∀ T τ, Ordered ((defsOf P).map fun d => itemDefn T τ d.1 d.2)) (𝒮 : Draft.WorkingSet Voc) {q : Voc.ℰ}
-    {it : Draft.Item Voc.toNames} (hx : (q, it) ∈ defsOf P) :
-    Draft.Interp P 𝒮 q = Draft.Eval it (Draft.Interp P 𝒮) 𝒮.T 𝒮.τ := by
+theorem interp_def {Voc : Lang.Vocabulary} {P : Lang.Program Voc.toNames}
+    (ho : ∀ T τ, Ordered ((defsOf P).map fun d => itemDefn T τ d.1 d.2)) (𝒮 : Lang.WorkingSet Voc) {q : Voc.ℰ}
+    {it : Lang.Item Voc.toNames} (hx : (q, it) ∈ defsOf P) :
+    Lang.Interp P 𝒮 q = Lang.Eval it (Lang.Interp P 𝒮) 𝒮.T 𝒮.τ := by
   rw [interp_evalDefs]
   exact evalDefs_eq _ _ (ho 𝒮.T 𝒮.τ) (itemDefn 𝒮.T 𝒮.τ q it) (List.mem_map.2 ⟨(q, it), hx, rfl⟩)
 
 /-- What is no definition has the rows of the events. -/
-theorem interp_base {Voc : Draft.Vocabulary} {P : Draft.Program Voc.toNames} (𝒮 : Draft.WorkingSet Voc) {q : Voc.ℰ}
-    (h : ∀ x ∈ defsOf P, x.1 ≠ q) : Draft.Interp P 𝒮 q = {r | (q, r) ∈ (𝒮.D \ 𝒮.S) ∪ 𝒮.C} := by
+theorem interp_base {Voc : Lang.Vocabulary} {P : Lang.Program Voc.toNames} (𝒮 : Lang.WorkingSet Voc) {q : Voc.ℰ}
+    (h : ∀ x ∈ defsOf P, x.1 ≠ q) : Lang.Interp P 𝒮 q = {r | (q, r) ∈ (𝒮.D \ 𝒮.S) ∪ 𝒮.C} := by
   rw [interp_evalDefs]
   refine evalDefs_other _ _ q fun d hd => ?_
   obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hd
   exact h x hx
 
-theorem defsOf_prg {items : List SrcItem} {q : String} {it : Draft.Item (VE M).toNames} :
+theorem defsOf_prg {items : List SrcItem} {q : String} {it : Lang.Item (VE M).toNames} :
     (q, it) ∈ defsOf (prg M items) ↔ ∃ d ∈ items, nameOf d = some q ∧ it = di d := by
   constructor
   · intro h
@@ -164,10 +164,10 @@ def winE : Option (ℕ × Option ℕ) → ℕ × ℕ∞
   | none => (0, ⊤)
   | some (a, b) => (a, match b with | none => ⊤ | some b => (b : ℕ∞))
 
-theorem window_winE {Voc : Draft.Vocabulary} (s : Set (ℕ × List Voc.𝔻)) (τ : ℕ) (w : Option (ℕ × Option ℕ)) :
-    Draft.window s τ w = {r | ∃ t ≤ τ, (t, r) ∈ s ∧ (winE w).1 ≤ τ - t ∧ ((τ - t : ℕ) : ℕ∞) ≤ (winE w).2} := by
+theorem window_winE {Voc : Lang.Vocabulary} (s : Set (ℕ × List Voc.𝔻)) (τ : ℕ) (w : Option (ℕ × Option ℕ)) :
+    Lang.window s τ w = {r | ∃ t ≤ τ, (t, r) ∈ s ∧ (winE w).1 ≤ τ - t ∧ ((τ - t : ℕ) : ℕ∞) ≤ (winE w).2} := by
   ext r
-  simp only [Draft.window, Set.mem_setOf_eq]
+  simp only [Lang.window, Set.mem_setOf_eq]
   refine exists_congr fun t => and_congr_right fun _ => and_congr_right fun _ => ?_
   rcases w with _ | ⟨a, _ | b⟩
   · simp [winE]
@@ -248,10 +248,10 @@ include H
 theorem Made.defsAre : DefsAre (setupOf S (fun _ => []) l prog kinds ws) (readback S l prog kinds ws tpv).prog :=
   EnfflashVerified.defsAre S (fun _ => []) table H.hok H.arity H.prog H.kinds
 
-theorem Made.ordered (Te : Draft.Tables S.voc) (τ : ℕ) :
+theorem Made.ordered (Te : Lang.Tables S.voc) (τ : ℕ) :
     Ordered ((defsOf (readback S l prog kinds ws tpv).prog).map fun d => itemDefn Te τ d.1 d.2) := H.defsAre.ordered Te τ
 
-theorem Made.orderedN (Ts : Draft.Tables (VE M)) (τ : ℕ) : Ordered ((defsOf (prg M items)).map fun d => itemDefn Ts τ d.1 d.2) :=
+theorem Made.orderedN (Ts : Lang.Tables (VE M)) (τ : ℕ) : Ordered ((defsOf (prg M items)).map fun d => itemDefn Ts τ d.1 d.2) :=
   prg_ordered Ts τ items H.full H.order H.nodup
 
 theorem Made.def_mem {df : Efc.Core.Def} (h : df ∈ l.prog.defs) :
@@ -259,15 +259,15 @@ theorem Made.def_mem {df : Efc.Core.Def} (h : df ∈ l.prog.defs) :
   obtain ⟨dd, h1, -, h3⟩ := def_in_readback S table H.hok H.arity H.prog H.kinds (ws := ws) (tpv := tpv) h
   exact ⟨dd, h1, List.mem_filterMap.2 ⟨_, h3, by rw [defName_back]; rfl⟩⟩
 
-theorem Made.def_eqn (𝒮 : Draft.WorkingSet S.voc) {df : Efc.Core.Def} (h : df ∈ l.prog.defs) :
-    ∃ dd, liftDef df = some dd ∧ Draft.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮 (defName dd) =
-      Draft.Eval (V := S.voc) (defBack S (winOf ws) dd) (Draft.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮) 𝒮.T 𝒮.τ := by
+theorem Made.def_eqn (𝒮 : Lang.WorkingSet S.voc) {df : Efc.Core.Def} (h : df ∈ l.prog.defs) :
+    ∃ dd, liftDef df = some dd ∧ Lang.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮 (defName dd) =
+      Lang.Eval (V := S.voc) (defBack S (winOf ws) dd) (Lang.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮) 𝒮.T 𝒮.τ := by
   obtain ⟨dd, h1, h2⟩ := H.def_mem (tpv := tpv) h
   exact ⟨dd, h1, interp_def (Voc := S.voc) H.ordered 𝒮 h2⟩
 
-theorem Made.test_eqn (𝒮 : Draft.WorkingSet S.voc) {t : TestDef V} (h : t ∈ testsOf kinds) :
-    Draft.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮 t.1 =
-      Draft.Eval (V := S.voc) (testBack S t) (Draft.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮) 𝒮.T 𝒮.τ := by
+theorem Made.test_eqn (𝒮 : Lang.WorkingSet S.voc) {t : TestDef V} (h : t ∈ testsOf kinds) :
+    Lang.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮 t.1 =
+      Lang.Eval (V := S.voc) (testBack S t) (Lang.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮) 𝒮.T 𝒮.τ := by
   obtain ⟨args, c₀, a', h1, -, -, -⟩ := test_core H.kinds h
   have hi : testBack S t ∈ (readback S l prog kinds ws tpv).prog.items := by
     show _ ∈ (Efc.Check.evalOrder l).filterMap (itemOf S prog kinds (winOf ws)) ++ secItems S 0 prog.sections.val
@@ -278,7 +278,7 @@ theorem Made.test_eqn (𝒮 : Draft.WorkingSet S.voc) {t : TestDef V} (h : t ∈
 /-- What `Made.defsAre` says of an aggregation: the columns are the groups and new variables for the results. -/
 theorem Made.agg_cols {p f : U32} {ets : eval.Terms V} {us vs : alloc.vec.Vec U32} {cl : eval.Clause V}
     (h : (p, defBack S (winOf ws) (.Agg p f ets us vs cl)) ∈ defsOf (readback S l prog kinds ws tpv).prog) :
-    (colsBack S (us.val ++ freshVars us.val (S.ι' f).2)).map Draft.Col.var = us.val ++ freshVars us.val (S.ι' f).2 ∧
+    (colsBack S (us.val ++ freshVars us.val (S.ι' f).2)).map Lang.Col.var = us.val ++ freshVars us.val (S.ι' f).2 ∧
       (freshVars us.val (S.ι' f).2).Nodup ∧ (∀ x ∈ freshVars us.val (S.ι' f).2, x ∉ us.val) ∧
       (freshVars us.val (S.ι' f).2).length = (S.ι' f).2 := by
   rcases H.defsAre.sound _ h with ⟨d, -, -, h1⟩ | ⟨t, -, -, h1⟩
@@ -290,9 +290,9 @@ theorem Made.agg_cols {p f : U32} {ets : eval.Terms V} {us vs : alloc.vec.Vec U3
   · exact h1.elim
 
 /-- A relation that is no definition has the rows of the events. -/
-theorem Made.base_eqn (𝒮 : Draft.WorkingSet S.voc) {p : ℕ} {q : U32} (hq : u32 p = some q)
+theorem Made.base_eqn (𝒮 : Lang.WorkingSet S.voc) {p : ℕ} {q : U32} (hq : u32 p = some q)
     (h1 : ∀ df ∈ l.prog.defs, Efc.Check.defName df ≠ p) (h2 : ∀ a c, l.rels[p]? ≠ some (.test a c)) :
-    Draft.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮 q = {r | (q, r) ∈ (𝒮.D \ 𝒮.S) ∪ 𝒮.C} := by
+    Lang.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮 q = {r | (q, r) ∈ (𝒮.D \ 𝒮.S) ∪ 𝒮.C} := by
   refine interp_base (Voc := S.voc) 𝒮 ?_
   rintro ⟨q', it⟩ he rfl
   rcases H.defsAre.sound _ he with ⟨d, hd, hn, -⟩ | ⟨t, ht, hn, -⟩
@@ -311,9 +311,9 @@ theorem Made.num_inj {n n' : String} {p : ℕ} (h : sf.numbers.find n = some p) 
   have b := H.nums.ok.numName n' p h'
   rw [a] at b; exact Option.some.inj b
 
-theorem Made.ev_eqn (𝒮 : Draft.WorkingSet S.voc) {n : String} {p : ℕ} (he : Ev n)
+theorem Made.ev_eqn (𝒮 : Lang.WorkingSet S.voc) {n : String} {p : ℕ} (he : Ev n)
     (hn : sf.numbers.find n = some p) :
-    Draft.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮 (A.rel n) = {r | (A.rel n, r) ∈ (𝒮.D \ 𝒮.S) ∪ 𝒮.C} := by
+    Lang.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮 (A.rel n) = {r | (A.rel n, r) ∈ (𝒮.D \ 𝒮.S) ∪ 𝒮.C} := by
   refine H.base_eqn 𝒮 (H.nums.agree.rel n p hn) (fun df hdf hp => ?_) (fun a c h => ?_)
   · obtain ⟨n', hn', hf⟩ := H.back df hdf
     rw [hp] at hf
@@ -321,8 +321,8 @@ theorem Made.ev_eqn (𝒮 : Draft.WorkingSet S.voc) {n : String} {p : ℕ} (he :
   · obtain ⟨w, b, h'⟩ := H.evRows n p he hn
     rw [h'] at h; cases h
 
-theorem Made.cmp_eqn (𝒮 : Draft.WorkingSet S.voc) {op : Efc.EF.Cmp} {p : ℕ}
-    (h : CmpIs sf op p) : Draft.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮 (A.cmp op) =
+theorem Made.cmp_eqn (𝒮 : Lang.WorkingSet S.voc) {op : Efc.EF.Cmp} {p : ℕ}
+    (h : CmpIs sf op p) : Lang.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮 (A.cmp op) =
       {r | (A.cmp op, r) ∈ (𝒮.D \ 𝒮.S) ∪ 𝒮.C} := by
   obtain ⟨f, hf⟩ := H.cmps op p h
   refine H.base_eqn 𝒮 (H.nums.agree.cmp op p h) (fun df hdf hp => ?_) (fun a c h => ?_)

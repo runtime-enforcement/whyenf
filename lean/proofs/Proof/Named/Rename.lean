@@ -8,7 +8,7 @@ import Spec.MFOTL
 
 namespace EnfflashVerified.Gen
 open Named Aeneas Aeneas.Std EnfflashCore
-open Draft (Vocabulary Term Formula Str)
+open Lang (Vocabulary Term Formula Str)
 open Classical
 
 variable {V : Type} [Vals V]
@@ -131,7 +131,7 @@ theorem rf_fv {φ : UFormula (voc M E)} {φ' : UFormula S.voc} (h : RF Q φ φ')
     · exact hgs x hx
     · exact hys x hx
 
-/-- The solutions of the body of an aggregation (`𝒢` in `Draft.Formula.sat`). -/
+/-- The solutions of the body of an aggregation (`𝒢` in `Lang.Formula.sat`). -/
 def Sols {Voc : Vocabulary} (s : (Voc.𝕍 → Voc.𝔻) → Prop) (gs : List Voc.𝕍) (F : Set Voc.𝕍) (v : Voc.𝕍 → Voc.𝔻) :
     Set (Voc.𝕍 → Voc.𝔻) := {v' | s v' ∧ (∀ x ∈ gs, v' x = v x) ∧ ∀ x ∉ F, v' x = v x}
 

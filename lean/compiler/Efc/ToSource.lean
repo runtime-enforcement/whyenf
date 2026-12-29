@@ -8,7 +8,7 @@ import trusted.Ef.Source
 
 namespace EfRead
 open EnfflashVerified (Const ToolNames)
-open Draft Efc.EF.Src
+open Lang Efc.EF.Src
 open Efc.EF (Val Cmp)
 
 abbrev N := ToolNames
@@ -65,7 +65,7 @@ def tCl : Clause N → Option EClause
   | .guarded π (some φ) => do return ⟨← (π.head :: π.tail).mapM tK, ← tFe φ⟩
   | .guarded _ none => none
 
-def tTy : Draft.Ty → Option Efc.Ty
+def tTy : Lang.Ty → Option Efc.Ty
   | .int => some .int | .str => some .str | .float => some .float | .bool => none
 
 def tCol (c : Col N) : Option (String × Efc.Ty) := (tTy c.ty).map (c.var, ·)

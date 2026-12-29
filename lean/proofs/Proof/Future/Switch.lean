@@ -9,9 +9,9 @@ import Proof.Compiler.NowBody
 import Proof.Compiler.PastUnderTr
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc EnfflashCore
 
 variable {V : Type} [Vals V]
@@ -45,7 +45,7 @@ theorem now_switch_body_plus_over (hN : DomOk N) {f : Enf.TF} {body : UFormula S
       (fun x f => Efc.Enf.mkF (.exists x f)) (tr'.toFormula true)) = some bsw)
     (hfvb : body.fv ⊆ {x | x ∈ args.map fun a => N.var a.1})
     (hdisjb : ∀ y ∈ args.map (fun a => N.var a.1), y ∉ (Efc.allExists f).1.map N.var)
-    {σ : Draft.Str S.voc} {e : S.voc.ℰ}
+    {σ : Lang.Str S.voc} {e : S.voc.ℰ}
     (hsw : Logic.LetMeansFor σ .plus e (args.map fun a => N.var a.1) bsw) :
     Logic.LetMeansFor σ .plus e (args.map fun a => N.var a.1) body := by
   have hok0 : TOk (S := S) N (Enf.Trigger.make (Enf.stripExists f)) :=

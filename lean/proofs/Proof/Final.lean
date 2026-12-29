@@ -15,12 +15,12 @@ import Proof.Logic.Transfer
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace Logic
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 
 variable {V : Type} [Vals V]
 
 section out
-variable {Voc : Draft.Vocabulary} (X : Ext.XProgram Voc) (Cau Sup : Set Voc.ℰ)
+variable {Voc : Lang.Vocabulary} (X : Ext.XProgram Voc) (Cau Sup : Set Voc.ℰ)
 
 /-- **The output of a run that never fails exists.** -/
 theorem out_some {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤)
@@ -37,22 +37,22 @@ theorem out_some {ρ : Trace Voc.toSignature} (hρ : ρ.length = ⊤)
       σ.seq = .inf ((enforcer X Cau Sup).limitElem ρ hall') :=
     ⟨(enforcer X Cau Sup).limit ρ hρ hall', (enforcer X Cau Sup).limit_seq ρ hρ hall'⟩
   refine ⟨hex.choose, ?_, ?_⟩
-  · unfold Draft.Enforcer.out
+  · unfold Lang.Enforcer.out
     rw [hs]
     simp only [dif_pos hall', dif_pos hex]
   · unfold Trace.length; rw [hex.choose_spec]; rfl
 end out
 
 /-- The free variables of the excuse of an effect. -/
-def Logic.LEff.xfv {Voc : Draft.Vocabulary} : LEff Voc → Set Voc.𝕍
+def Logic.LEff.xfv {Voc : Lang.Vocabulary} : LEff Voc → Set Voc.𝕍
   | .now .. => ∅
   | .ev _ _ _ _ ξ | .nexts _ _ _ _ ξ => ξ.fv
 
 /-- An effect holds alike under valuations that agree on its arguments and its excuse. -/
-theorem holds_congr {Voc : Draft.Vocabulary} (S : Draft.Str Voc) (dl : ℕ → ℕ) {w w' : Voc.𝕍 → Voc.𝔻}
-    (i : ℕ) (e : LEff Voc) (h : ∀ y, y ∈ Draft.Term.varsList e.args ∨ y ∈ e.xfv → w y = w' y) :
+theorem holds_congr {Voc : Lang.Vocabulary} (S : Lang.Str Voc) (dl : ℕ → ℕ) {w w' : Voc.𝕍 → Voc.𝔻}
+    (i : ℕ) (e : LEff Voc) (h : ∀ y, y ∈ Lang.Term.varsList e.args ∨ y ∈ e.xfv → w y = w' y) :
     e.Holds S dl w i ↔ e.Holds S dl w' i := by
-  have hp : ∀ α p ts j, Draft.Term.varsList ts = Draft.Term.varsList e.args →
+  have hp : ∀ α p ts j, Lang.Term.varsList ts = Lang.Term.varsList e.args →
       (Signed α p ts S w j ↔ Signed α p ts S w' j) := by
     intro α p ts j hts
     have := Mean.sat_congr (.pred p ts) S w w' j fun y hy => h y (.inl (by
@@ -78,9 +78,9 @@ variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.
 /-- The structure `S'` agrees with the structure of the run on its times and on the events `E`. -/
 def AgreesOS (X : Ext.XProgram S.voc) (Cau Sup : Set S.voc.ℰ) {ρ : Trace S.voc.toSignature}
     (hρ : ρ.length = ⊤) (hall : ∀ k, ∃ st σ, runA (enforcer X Cau Sup) ρ k = some (some st, σ))
-    (S' : Draft.Str S.voc) (E : Set S.voc.ℰ) : Prop :=
+    (S' : Lang.Str S.voc) (E : Set S.voc.ℰ) : Prop :=
   S'.τ = (OS X Cau Sup hρ hall).τ ∧
-    ∀ i (ev : Draft.REv S.voc), ev.1 ∈ E → (ev ∈ S'.D i ↔ ev ∈ (OS X Cau Sup hρ hall).D i)
+    ∀ i (ev : Lang.REv S.voc), ev.1 ∈ E → (ev ∈ S'.D i ↔ ev ∈ (OS X Cau Sup hρ hall).D i)
 
 /-- The rules of the sections of `X` cover the clauses `C` on a run, read on `S'`: for each
     clause, a rule of a section on a plain event, whose clause the clause's trigger on `S'`
@@ -90,11 +90,11 @@ def AgreesOS (X : Ext.XProgram S.voc) (Cau Sup : Set S.voc.ℰ) {ρ : Trace S.vo
     on `S'`. -/
 def Covered (X : Ext.XProgram S.voc) (Cau Sup : Set S.voc.ℰ) {ρ : Trace S.voc.toSignature}
     (hρ : ρ.length = ⊤) (hall : ∀ k, ∃ st σ, runA (enforcer X Cau Sup) ρ k = some (some st, σ))
-    (S' : Draft.Str S.voc) (C : Set (LClause S.voc)) : Prop :=
-  ∀ c ∈ C, ∃ (ℓ : Option Draft.Label) (α : Draft.Sign) (p : S.voc.ℰ) (ts : List (Draft.Term S.voc.toNames))
-    (dl nx : Option ℕ) (cl : Draft.Clause S.voc.toNames) (vf : Draft.Filter S.voc.toNames) (V' : Set S.voc.𝕍) (ξ : UFormula S.voc),
-    Draft.Item.rule ℓ α p ts dl nx cl vf ∈ X.prog.items ∧
-    (∃ sec ∈ (Draft.sections X.prog.items none), Draft.Item.rule ℓ α p ts dl nx cl vf ∈ sec.2) ∧ p ∈ plainEvents X ∧
+    (S' : Lang.Str S.voc) (C : Set (LClause S.voc)) : Prop :=
+  ∀ c ∈ C, ∃ (ℓ : Option Lang.Label) (α : Lang.Sign) (p : S.voc.ℰ) (ts : List (Lang.Term S.voc.toNames))
+    (dl nx : Option ℕ) (cl : Lang.Clause S.voc.toNames) (vf : Lang.Filter S.voc.toNames) (V' : Set S.voc.𝕍) (ξ : UFormula S.voc),
+    Lang.Item.rule ℓ α p ts dl nx cl vf ∈ X.prog.items ∧
+    (∃ sec ∈ (Lang.sections X.prog.items none), Lang.Item.rule ℓ α p ts dl nx cl vf ∈ sec.2) ∧ p ∈ plainEvents X ∧
     RuleOk X Cau Sup hρ hall (.rule ℓ α p ts dl nx cl vf) α p ts dl nx cl V' ξ S' ∧
     (∀ m w, Signed α p ts (OS X Cau Sup hρ hall) w m → Signed α p ts S' w m) ∧
     ∀ w i, c.trig.sat S' w i →
@@ -117,8 +117,8 @@ theorem readback_sound (hr : Efc.Check.ruleOk l = true) (Adm : Trace S.voc.toSig
     (hn : φ.names ⊆ plainEvents (readback S l prog kinds ws tpv))
     (hder : ∀ {ρ : Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
       (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ)),
-      ∃ (S' : Draft.Str S.voc) (E : Set S.voc.ℰ) (Γ : Set (Obl S.voc))
-        (P : Draft.Str S.voc → Prop) (𝒞 : CSet S.voc) (C : Set (LClause S.voc)),
+      ∃ (S' : Lang.Str S.voc) (E : Set S.voc.ℰ) (Γ : Set (Obl S.voc))
+        (P : Lang.Str S.voc → Prop) (𝒞 : CSet S.voc) (C : Set (LClause S.voc)),
         AgreesOS S _ Cau Sup hρ hall S' E ∧ φ.names ⊆ E ∧ OblSem S' Γ ∧ P S' ∧ Rw Γ P .C φ 𝒞 ∧ C ∈ 𝒞 ∧
         Covered S _ Cau Sup hρ hall S' C) :
     SoundExt (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
@@ -153,8 +153,8 @@ theorem readback_sound_lets (hr : Efc.Check.ruleOk l = true) (Adm : Trace S.voc.
     (hn : φ.names ⊆ plainEvents (readback S l prog kinds ws tpv))
     (hder : ∀ {ρ : Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
       (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ)),
-      ∃ (φ' : UFormula S.voc) (S' : Draft.Str S.voc) (E : Set S.voc.ℰ) (Γ : Set (Obl S.voc))
-        (P : Draft.Str S.voc → Prop) (𝒞 : CSet S.voc) (C : Set (LClause S.voc)),
+      ∃ (φ' : UFormula S.voc) (S' : Lang.Str S.voc) (E : Set S.voc.ℰ) (Γ : Set (Obl S.voc))
+        (P : Lang.Str S.voc → Prop) (𝒞 : CSet S.voc) (C : Set (LClause S.voc)),
         Clean φ' ∅ ∧ φ'.fv = ∅ ∧ (∀ v, (∀ i, φ'.sat S' v i) → ∀ i, φ.sat S' v i) ∧
         AgreesOS S _ Cau Sup hρ hall S' E ∧ φ.names ⊆ E ∧ OblSem S' Γ ∧ P S' ∧ Rw Γ P .C φ' 𝒞 ∧ C ∈ 𝒞 ∧
         Covered S _ Cau Sup hρ hall S' C) :
@@ -194,15 +194,15 @@ theorem readback_sound_chain (hr : Efc.Check.ruleOk l = true) (Adm : Trace S.voc
     (hAdm : ∀ ρ, Adm ρ → ∀ k, ∀ ev ∈ ρ.D k, ev.e ∉ LN)
     (hder : ∀ {ρ : Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
       (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ)),
-      ∃ (φ' : UFormula S.voc) (S' : Draft.Str S.voc) (E : Set S.voc.ℰ) (Γ : Set (Obl S.voc))
-        (P : Draft.Str S.voc → Prop) (𝒞 : CSet S.voc) (C : Set (LClause S.voc))
+      ∃ (φ' : UFormula S.voc) (S' : Lang.Str S.voc) (E : Set S.voc.ℰ) (Γ : Set (Obl S.voc))
+        (P : Lang.Str S.voc → Prop) (𝒞 : CSet S.voc) (C : Set (LClause S.voc))
         (Pl : S.voc.ℰ → Pol) (L : List (LetB S.voc)),
         Clean φ' ∅ ∧ φ'.fv = ∅ ∧
         AgreesOS S _ Cau Sup hρ hall S' E ∧ (∀ e ∈ φ.names, e ∉ LN → e ∈ E) ∧ OblSem S' Γ ∧ P S' ∧
         Rw Γ P .C φ' 𝒞 ∧ C ∈ 𝒞 ∧ Covered S _ Cau Sup hρ hall S' C ∧
         ChainOk S' Pl L ∧ OccP Pl true φ' ∧ (∀ x ∈ L.map (·.1), x ∈ LN) ∧
         (∀ e ∈ LN, e ∉ L.map (·.1) → Pl e = .absent) ∧
-        ∀ σ0 : Draft.Str S.voc, (∀ j, ∀ ev ∈ σ0.D j, ev.1 ∉ LN) →
+        ∀ σ0 : Lang.Str S.voc, (∀ j, ∀ ev ∈ σ0.D j, ev.1 ∉ LN) →
           ∀ v, (∀ i, (letins L φ').sat σ0 v i) → ∀ i, φ.sat σ0 v i) :
     SoundExt (readback S l prog kinds ws tpv) Cau Sup Adm φ := by
   intro hfv ρ hρ hadm
@@ -234,7 +234,7 @@ theorem readback_sound_chain (hr : Efc.Check.ruleOk l = true) (Adm : Trace S.voc
   have hτ0 : (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).τ = σ'.toStr.τ :=
     funext fun j => (out_τ (readback S l prog kinds ws tpv) Cau Sup hρ hall hout j).symm
   have hτ' : (Logic.Str.strip S' LN).τ = σ'.toStr.τ := hτ.trans hτ0
-  have hagree : ∀ i (ev : Draft.REv S.voc), ev.1 ∈ φ.names →
+  have hagree : ∀ i (ev : Lang.REv S.voc), ev.1 ∈ φ.names →
       (ev ∈ (Logic.Str.strip S' LN).D i ↔ ev ∈ σ'.toStr.D i) := by
     intro i ev he
     by_cases hN : ev.1 ∈ LN

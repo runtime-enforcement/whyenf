@@ -4,7 +4,7 @@ import Proof.New.Sharpen
 
 attribute [-instance] Efc.instVarLikeString in
 deriving instance ReflBEq, LawfulBEq for EnfflashVerified.Const
-deriving instance ReflBEq, LawfulBEq for Draft.Interval
+deriving instance ReflBEq, LawfulBEq for Lang.Interval
 
 namespace Efc.Pol
 open EnfflashVerified (MFOTL)
@@ -106,7 +106,7 @@ instance : LawfulBEq MFOTL := ⟨fun {_ _} h => sameF_eq h⟩
 end Efc.Pol
 
 namespace EnfflashVerified.Sharpen
-open Draft.Formula Aeneas Aeneas.Std
+open Lang.Formula Aeneas Aeneas.Std
 open Efc.Pol (Pos Part Sc go okName names fvL)
 
 /-! ## Names -/
@@ -121,7 +121,7 @@ theorem Sharp.noteL {h φ φ'} (s : Sharp M T Γ c lo φ φ') : Sharp M T Γ c l
   s.means (fun _ _ _ => Iff.rfl) fun _ _ _ => Iff.rfl
 theorem Sharp.noteR {h φ φ'} (s : Sharp M T Γ c lo φ φ') : Sharp M T Γ c lo φ (note h φ') :=
   s.means (fun _ _ _ => Iff.rfl) fun _ _ _ => Iff.rfl
-theorem Sharp.not2 {φ φ' : MFOTL} (s : Sharp M T Γ c lo φ (Draft.Formula.neg (Draft.Formula.neg φ'))) : Sharp M T Γ c lo φ φ' :=
+theorem Sharp.not2 {φ φ' : MFOTL} (s : Sharp M T Γ c lo φ (Lang.Formula.neg (Lang.Formula.neg φ'))) : Sharp M T Γ c lo φ φ' :=
   s.means (fun _ _ _ => Iff.rfl) fun _ _ _ => not_not
 theorem Sharp.tt {φ} : Sharp M T Γ c false φ Efc.Pol.tt := .any (.noteR .upper)
 theorem Sharp.ff {φ} : Sharp M T Γ c true φ Efc.Pol.ff := .any (.noteR .bot)
@@ -253,7 +253,7 @@ theorem eval_fv {M : Meaning} {v v' : String → Value} : ∀ t : Term, (∀ x �
   | .const _, _ => by simp only [ops]
   | .app f ts, h => by simp only [ops]; rw [evals_fv ts h]
 theorem evals_fv {M : Meaning} {v v' : String → Value} : ∀ ts : List Term, (∀ x ∈ Efc.Pol.Term.varsLs ts, v x = v' x) →
-    ts.map (Draft.Term.value M v) = ts.map (Draft.Term.value M v')
+    ts.map (Lang.Term.value M v) = ts.map (Lang.Term.value M v')
   | [], _ => rfl
   | t :: ts, h => by
       rw [List.map_cons, List.map_cons, eval_fv t fun x hx => h x (by simp [Efc.Pol.Term.varsLs, hx]),
@@ -329,13 +329,13 @@ theorem sat_fvL {M : Meaning} : ∀ {φ : MFOTL}, Efc.Pol.aggOk φ = true → �
       change (G v).Finite at fin
       have fin' : (G v').Finite := hG ▸ fin.image _
       refine on_agg.2 ⟨g1, g2, ⟨_, hr v v' hg w hw⟩, fin', ?_⟩
-      show ys.map v' ∈ M.agg (str op) ys.length ((Set.Finite.toFinset (s := G v') fin').val.map fun v' => ts.map (Draft.Term.value M v'))
+      show ys.map v' ∈ M.agg (str op) ys.length ((Set.Finite.toFinset (s := G v') fin').val.map fun v' => ts.map (Lang.Term.value M v'))
       have h3 : fin'.toFinset = fin.toFinset.image (r v') := by ext w; simp [hG]
       have h4 : Set.InjOn (r v') fin.toFinset := fun a ha b hb' e => by
         have := congrArg (r v) e
         rwa [hb v v' a (by simpa using ha), hb v v' b (by simpa using hb')] at this
       rw [h3, Finset.image_val_of_injOn h4, Multiset.map_map, ← List.map_inj_left.2 fun x hx => h x (.inr hx)]
-      have hc : (fun w => ts.map (Draft.Term.value M w)) ∘ r v' = fun w => ts.map (Draft.Term.value M w) :=
+      have hc : (fun w => ts.map (Lang.Term.value M w)) ∘ r v' = fun w => ts.map (Lang.Term.value M w) :=
         funext fun w => evals_fv ts fun x hx => by simp [r, mem_fvL.1 (ho.1 x hx)]
       rw [hc]; exact h2
 

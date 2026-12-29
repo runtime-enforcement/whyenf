@@ -283,7 +283,7 @@ theorem Accepted.meaning {M : Meaning} (hM : M.Ok) : (meaning M s).Ok s ∧ (Bri
 
 /-- **The trace that today's theorem gives satisfies the policy.** -/
 theorem Accepted.trace {M : Meaning} {E : Finset (String × ℕ)} {φ' : UFormula (voc M (arityOf s) E)}
-    (hf : Gen.formula (Bridge.meaning M s) E f = some φ') (hc : φ'.fv = ∅) {σ : EfNew.Trace (voc M (arityOf s) E).toSignature}
+    (hf : Gen.formula (Bridge.meaning M s) E f = some φ') (hc : φ'.fv = ∅) {σ : EfRun.Trace (voc M (arityOf s) E).toSignature}
     (hσ : σ.length = ⊤) (hD : ∀ i, ∀ ev ∈ σ.D i, FitsEv ev) (hs : ∀ v i, φ'.satTr σ v i) :
     φ.fv = ∅ ∧ ∀ v i, φ.sat M (ofTrace σ hσ) v i :=
   accepted_trace h.resugar h.sized hf hc hσ hD hs

@@ -8,13 +8,13 @@
 import Proof.Compiler.Snow
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
-  (hC : Compat M N) {σ : Draft.Str S.voc} (hσ : CmpOk M N σ)
+  (hC : Compat M N) {σ : Lang.Str S.voc} (hσ : CmpOk M N σ)
 include hC hσ
 
 theorem filterOf_stronger {f : Efc.Enf.TF} (hw : EF.filterWeaker false f = true) {φ : UFormula S.voc}
@@ -59,7 +59,7 @@ theorem pattern_guard {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {f : Efc.Enf.T
     simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
     refine ⟨_, rfl, ?_⟩
     simp only [GPHolds, hC.var, hC.val] at hp
-    simpa [Draft.Formula.sat, term, Term.eval] using hp
+    simpa [Lang.Formula.sat, term, Term.eval] using hp
   · cases h
 
 /-- **An exact clause implies its trigger.** -/

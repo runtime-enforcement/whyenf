@@ -12,9 +12,9 @@ import Proof.Compiler.Ren
 import Proof.Logic.Main
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Logic
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
@@ -30,7 +30,7 @@ def delayOf : Efc.Interval → Option Int
 def EvOk (N : Names Efc.TVar V) (ctx : Enf.Ctx) (m : Enf.LetMap) (i : Efc.Interval) (h : Option Enf.Held)
     (b : ℕ) (ξ : UFormula S.voc) : Prop :=
   delayOf i = some (b : Int) ∧
-  ∃ (i0 : Efc.Interval) (I : Draft.Interval) (g : Enf.TF) (ψ φg : UFormula S.voc),
+  ∃ (i0 : Efc.Interval) (I : Lang.Interval) (g : Enf.TF) (ψ φg : UFormula S.voc),
     i = Enf.setB ctx.b i0 ∧ interval i0 = some I ∧ b ∈ I ∧ ξ = .«until» I .top ψ ∧
     g.plain = true ∧ formula N g = some φg ∧ (∀ σ v j, φg.sat σ v j ↔ ψ.sat σ v j) ∧
     Enf.heldOk ctx m ctx.held i g h = true
@@ -47,28 +47,28 @@ def EffCorr (N : Names Efc.TVar V) (ctx : Enf.Ctx) (m : Enf.LetMap) : Enf.Effect
   | .nextTT _, _ => False
 
 /-- The clause `c` of the logic and the effect `e` of the compiler clause `cl`. -/
-def Corr (P : Draft.Str S.voc → Prop) (N : Names Efc.TVar V) (ctx : Enf.Ctx) (m : Enf.LetMap) (c : LClause S.voc)
+def Corr (P : Lang.Str S.voc → Prop) (N : Names Efc.TVar V) (ctx : Enf.Ctx) (m : Enf.LetMap) (c : LClause S.voc)
     (cl : Enf.Clause) (e : Enf.Effect) : Prop :=
   (EF.triggerFormula cl.trigger).plain = true ∧ EffCorr N ctx m e c.eff ∧
     Enf.Effect.mapPredicate (Enf.fixPredicateNames m) e = e ∧
     ∃ τ, formula N (EF.triggerFormula cl.trigger) = some τ ∧ τ.fv ⊆ c.vars ∧ ∀ σ, P σ → Mon σ c.trig τ
 
 /-- Every clause of `C` corresponds to a clause of `cs` and one of its effects. -/
-def Covers (P : Draft.Str S.voc → Prop) (N : Names Efc.TVar V) (ctx : Enf.Ctx) (m : Enf.LetMap) (C : Set (LClause S.voc))
+def Covers (P : Lang.Str S.voc → Prop) (N : Names Efc.TVar V) (ctx : Enf.Ctx) (m : Enf.LetMap) (C : Set (LClause S.voc))
     (cs : List Enf.Clause) : Prop :=
   ∀ c ∈ C, ∃ cl ∈ cs, ∃ e ∈ cl.effects, Corr P N ctx m c cl e
 
-theorem covers_empty {P : Draft.Str S.voc → Prop} {m : Enf.LetMap} (cs : List Enf.Clause) :
+theorem covers_empty {P : Lang.Str S.voc → Prop} {m : Enf.LetMap} (cs : List Enf.Clause) :
     Covers P N ctx m ∅ cs := fun _ h => h.elim
 
-theorem covers_union {P : Draft.Str S.voc → Prop} {m : Enf.LetMap} {C₁ C₂ : Set (LClause S.voc)}
+theorem covers_union {P : Lang.Str S.voc → Prop} {m : Enf.LetMap} {C₁ C₂ : Set (LClause S.voc)}
     {cs₁ cs₂ : List Enf.Clause} (h1 : Covers P N ctx m C₁ cs₁) (h2 : Covers P N ctx m C₂ cs₂) :
     Covers P N ctx m (C₁ ∪ C₂) (cs₁ ++ cs₂) := by
   rintro c (hc | hc)
   · obtain ⟨cl, hcl, e, he, h⟩ := h1 c hc; exact ⟨cl, List.mem_append_left _ hcl, e, he, h⟩
   · obtain ⟨cl, hcl, e, he, h⟩ := h2 c hc; exact ⟨cl, List.mem_append_right _ hcl, e, he, h⟩
 
-theorem covers_mono_cs {P : Draft.Str S.voc → Prop} {m : Enf.LetMap} {C : Set (LClause S.voc)}
+theorem covers_mono_cs {P : Lang.Str S.voc → Prop} {m : Enf.LetMap} {C : Set (LClause S.voc)}
     {cs cs' : List Enf.Clause} (h : Covers P N ctx m C cs) (hs : cs ⊆ cs') : Covers P N ctx m C cs' := by
   intro c hc; obtain ⟨cl, hcl, e, he, h⟩ := h c hc; exact ⟨cl, hs hcl, e, he, h⟩
 
@@ -89,7 +89,7 @@ theorem triggerFormula_cons {t : Enf.Trigger} (h : t.guards ≠ []) :
 
 /-- The trigger with the filter `F'`, where `F'` holds where the filter and `χ` do. -/
 theorem refilter {t : Enf.Trigger} {τ : UFormula S.voc} (hτ : formula N (EF.triggerFormula t) = some τ)
-    (hp : (EF.triggerFormula t).plain = true) {F' : Enf.TF} {Q : Draft.Str S.voc → (S.voc.𝕍 → S.voc.𝔻) → ℕ → Prop}
+    (hp : (EF.triggerFormula t).plain = true) {F' : Enf.TF} {Q : Lang.Str S.voc → (S.voc.𝕍 → S.voc.𝔻) → ℕ → Prop}
     {X : Set S.voc.𝕍}
     (hF : ∀ φf, formula N t.filter = some φf → t.filter.plain = true → ∃ φ', formula N F' = some φ' ∧
       F'.plain = true ∧ φ'.fv ⊆ φf.fv ∪ X ∧ ∀ σ w i, φf.sat σ w i → Q σ w i → φ'.sat σ w i) :
@@ -111,7 +111,7 @@ theorem refilter {t : Enf.Trigger} {τ : UFormula S.voc} (hτ : formula N (EF.tr
     · simp [Enf.mkF, formula, form, conj, hγ, h']
     · simp only [Enf.mkF, Efc.F.plain, Efc.Form.plain, Efc.F.plainList, Bool.and_eq_true, Bool.and_true]
       exact ⟨hp.1, hp'⟩
-    · simp only [Draft.Formula.fv]
+    · simp only [Lang.Formula.fv]
       intro y hy
       rcases hy with hy | hy
       · exact .inl (.inl hy)
@@ -121,23 +121,23 @@ theorem refilter {t : Enf.Trigger} {τ : UFormula S.voc} (hτ : formula N (EF.tr
 
 /-- Every clause of `C'` has a clause of `C` with the same effect, whose trigger, with `Q`, it
     implies (on the structures where `P` holds), and at least its variables and `X`. -/
-def RelQ (P : Draft.Str S.voc → Prop) (C' C : Set (LClause S.voc))
-    (Q : Draft.Str S.voc → (S.voc.𝕍 → S.voc.𝔻) → ℕ → Prop) (X : Set S.voc.𝕍) : Prop :=
+def RelQ (P : Lang.Str S.voc → Prop) (C' C : Set (LClause S.voc))
+    (Q : Lang.Str S.voc → (S.voc.𝕍 → S.voc.𝔻) → ℕ → Prop) (X : Set S.voc.𝕍) : Prop :=
   ∀ c' ∈ C', ∃ c ∈ C, c'.eff = c.eff ∧ c.vars ∪ X ⊆ c'.vars ∧
       ∀ σ, P σ → ∀ w i, c'.trig.sat σ w i → c.trig.sat σ w i ∧ Q σ w i
 
 /-- The filter `acSimplify (f flt)` holds where `flt` and `Q` do, and has no variables but
     those of `flt` and `X`. -/
-def FiltQ (N : Names Efc.TVar V) (f : Enf.TF → Enf.TF) (Q : Draft.Str S.voc → (S.voc.𝕍 → S.voc.𝔻) → ℕ → Prop)
+def FiltQ (N : Names Efc.TVar V) (f : Enf.TF → Enf.TF) (Q : Lang.Str S.voc → (S.voc.𝕍 → S.voc.𝔻) → ℕ → Prop)
     (X : Set S.voc.𝕍) : Prop :=
   ∀ flt φf, formula N flt = some φf → flt.plain = true → ∃ φ', formula N (acSimplify (f flt)) = some φ' ∧
       (acSimplify (f flt)).plain = true ∧ φ'.fv ⊆ φf.fv ∪ X ∧
       ∀ σ w i, φf.sat σ w i → Q σ w i → φ'.sat σ w i
 
 /-- The filters of the clauses become `acSimplify (f flt)`. -/
-theorem covers_filterCls {P : Draft.Str S.voc → Prop} {m : Enf.LetMap} {C C' : Set (LClause S.voc)}
+theorem covers_filterCls {P : Lang.Str S.voc → Prop} {m : Enf.LetMap} {C C' : Set (LClause S.voc)}
     {cs : List Enf.Clause} (hcov : Covers P N ctx m C cs) (f : Enf.TF → Enf.TF)
-    {Q : Draft.Str S.voc → (S.voc.𝕍 → S.voc.𝔻) → ℕ → Prop} {X : Set S.voc.𝕍}
+    {Q : Lang.Str S.voc → (S.voc.𝕍 → S.voc.𝔻) → ℕ → Prop} {X : Set S.voc.𝕍}
     (hrel : RelQ P C' C Q X) (hf : FiltQ N f Q X) :
     Covers P N ctx m C' (Enf.filterCls f cs) := by
   intro c' hc'
@@ -152,7 +152,7 @@ theorem covers_filterCls {P : Draft.Str S.voc → Prop} {m : Enf.LetMap} {C C' :
 
 /-- The filter `f flt = andN (flt :: extras)`, where `Q` implies every formula of `extras`. -/
 theorem andN_filter (hN : DomOk N) (extras : List Enf.TF) (hx : ∀ e ∈ extras, e.plain = true ∧ Tr (S := S) N e)
-    {Q : Draft.Str S.voc → (S.voc.𝕍 → S.voc.𝔻) → ℕ → Prop} {X : Set S.voc.𝕍}
+    {Q : Lang.Str S.voc → (S.voc.𝕍 → S.voc.𝔻) → ℕ → Prop} {X : Set S.voc.𝕍}
     (hχ : ∀ σ w i, Q σ w i → ∀ e ∈ extras, T N e σ w i)
     (hχfv : ∀ e ∈ extras, TV (S := S) N e ⊆ X) :
     FiltQ N (fun flt => Enf.andN (flt :: extras)) Q X := by
@@ -187,12 +187,12 @@ theorem andN_filter (hN : DomOk N) (extras : List Enf.TF) (hx : ∀ e ∈ extras
     exact (T_of h').1 ((hsem σ w i).2 this)
 
 /-- `filt χ 𝒞`'s clauses imply those of `𝒞` with `χ`. -/
-theorem filt_rel {χ : UFormula S.voc} {C : Set (LClause S.voc)} (P : Draft.Str S.voc → Prop) :
+theorem filt_rel {χ : UFormula S.voc} {C : Set (LClause S.voc)} (P : Lang.Str S.voc → Prop) :
     RelQ P ((fun c => (⟨.and c.trig χ, c.eff⟩ : LClause S.voc)) '' C) C (fun σ w i => χ.sat σ w i) χ.fv := by
   rintro _ ⟨c, hc, rfl⟩
   refine ⟨c, hc, rfl, ?_, fun σ _ w i h => h⟩
   intro y hy
-  simp only [LClause.vars, Draft.Formula.fv] at hy ⊢
+  simp only [LClause.vars, Lang.Formula.fv] at hy ⊢
   rcases hy with (hy | hy) | hy
   · exact .inl (.inl hy)
   · exact .inr hy
@@ -229,12 +229,12 @@ theorem triggerFormula_ren (rn : Bool → String → String) (t : Enf.Trigger) :
     intro fs _
     simp [Enf.mapPredicate, mapPredicateList_eq]
 
-theorem RelQ.refl (P : Draft.Str S.voc → Prop) (C : Set (LClause S.voc)) :
+theorem RelQ.refl (P : Lang.Str S.voc → Prop) (C : Set (LClause S.voc)) :
     RelQ P C C (fun _ _ _ => True) ∅ :=
   fun c hc => ⟨c, hc, rfl, by simp, fun _ _ _ _ h => ⟨h, trivial⟩⟩
 
-theorem RelQ.trans {P : Draft.Str S.voc → Prop} {C'' C' C : Set (LClause S.voc)}
-    {Q Q' : Draft.Str S.voc → (S.voc.𝕍 → S.voc.𝔻) → ℕ → Prop} {X X' : Set S.voc.𝕍}
+theorem RelQ.trans {P : Lang.Str S.voc → Prop} {C'' C' C : Set (LClause S.voc)}
+    {Q Q' : Lang.Str S.voc → (S.voc.𝕍 → S.voc.𝔻) → ℕ → Prop} {X X' : Set S.voc.𝕍}
     (h2 : RelQ P C'' C' Q' X') (h1 : RelQ P C' C Q X) :
     RelQ P C'' C (fun σ w i => Q σ w i ∧ Q' σ w i) (X ∪ X') := by
   intro c'' hc''
@@ -251,15 +251,15 @@ theorem RelQ.trans {P : Draft.Str S.voc → Prop} {C'' C' C : Set (LClause S.voc
     exact ⟨c1, d, b⟩
 
 /-- Weakening the condition. -/
-theorem RelQ.mono {P : Draft.Str S.voc → Prop} {C' C : Set (LClause S.voc)}
-    {Q Q' : Draft.Str S.voc → (S.voc.𝕍 → S.voc.𝔻) → ℕ → Prop} {X X' : Set S.voc.𝕍}
+theorem RelQ.mono {P : Lang.Str S.voc → Prop} {C' C : Set (LClause S.voc)}
+    {Q Q' : Lang.Str S.voc → (S.voc.𝕍 → S.voc.𝔻) → ℕ → Prop} {X X' : Set S.voc.𝕍}
     (h : RelQ P C' C Q X) (hQ : ∀ σ w i, Q σ w i → Q' σ w i) (hX : X' ⊆ X) : RelQ P C' C Q' X' := by
   intro c' hc'
   obtain ⟨c, hc, he, hv, ht⟩ := h c' hc'
   exact ⟨c, hc, he, (Set.union_subset_union_right _ hX).trans hv,
     fun σ hP w i h => ⟨(ht σ hP w i h).1, hQ σ w i (ht σ hP w i h).2⟩⟩
 
-theorem covers_fix {P : Draft.Str S.voc → Prop} {m : Enf.LetMap} {C : Set (LClause S.voc)}
+theorem covers_fix {P : Lang.Str S.voc → Prop} {m : Enf.LetMap} {C : Set (LClause S.voc)}
     {cs : List Enf.Clause} (hcov : Covers P N ctx m C cs)
     (hren : ∀ σ, P σ → RenOk (S := S) N (Enf.fixPredicateNames m) σ) :
     Covers P N ctx m C (cs.map (renCl m)) := by

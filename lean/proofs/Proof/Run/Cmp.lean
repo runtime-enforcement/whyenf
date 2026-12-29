@@ -6,9 +6,9 @@
 import Proof.Run.Tp
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open EnfflashCore.Ext Trace Logic LoadProof
 
@@ -59,12 +59,12 @@ theorem norows_free {p : U32} (hw : Efc.Check.width l.rels p.val = none)
         simp only [liftRel, Option.map_eq_map, Option.map_eq_some_iff] at h3
         obtain ⟨_, _, h3⟩ := h3; cases h3
   · intro hH
-    have hH' : ∃ s ∈ (Draft.sections (readback S l prog kinds ws tpv).prog.items none), ∃ ℓ α ts dl nx c vf,
-        Draft.Item.rule ℓ α p ts dl nx c vf ∈ s.2 := hH
+    have hH' : ∃ s ∈ (Lang.sections (readback S l prog kinds ws tpv).prog.items none), ∃ ℓ α ts dl nx c vf,
+        Lang.Item.rule ℓ α p ts dl nx c vf ∈ s.2 := hH
     obtain ⟨s', hs', ℓ, α, ts, dl, nx, c, vf, hit⟩ := hH'
     obtain ⟨s, hs, -, hits⟩ := sections_back S table hok hA hp hk s' hs'
     obtain ⟨r, hr, k', hrk⟩ := hits _ hit
-    simp only [ruleBack, Draft.Item.rule.injEq] at hrk
+    simp only [ruleBack, Lang.Item.rule.injEq] at hrk
     obtain ⟨s₀, hs₀, hls⟩ := forall₂_mem_right hsecs hs
     simp only [liftSection, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hls
@@ -143,7 +143,7 @@ theorem cmp_tables {p : U32} {f : ℕ} (hpf : l.rels[p.val]? = some (.check f)) 
   obtain ⟨hdp, -⟩ := norows_free (ws := ws) (tpv := tpv) S table hok hA hp hk hw
     (fun a c h => by rw [hpf] at h; cases h)
   rcases hr with ⟨ℓ, cols, w, a, r', hit, -⟩ | hfx
-  · have hmem : (p, Draft.Item.table ℓ false p cols w a r') ∈ (defsOf (readback S l prog kinds ws tpv).prog) := by
+  · have hmem : (p, Lang.Item.table ℓ false p cols w a r') ∈ (defsOf (readback S l prog kinds ws tpv).prog) := by
       simp only [defsOf, List.mem_filterMap, Option.map_eq_some_iff]
       exact ⟨_, hit, p, rfl, rfl⟩
     exact absurd rfl (hdp _ hmem)

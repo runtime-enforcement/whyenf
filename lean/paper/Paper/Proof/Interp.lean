@@ -4,9 +4,9 @@
 import Paper.Proof.Corr
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
-open Draft (Ty Item Program REv Tables Interpretation WorkingSet sections Eval Interp)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
+open Lang (Ty Item Program REv Tables Interpretation WorkingSet sections Eval Interp)
 
 open Classical
 
@@ -43,7 +43,7 @@ theorem defs_aux (Ξ : RwSetting Voc) (Γ : LetCtx Voc) (colTy : Voc.𝕍 → Ty
     exact .cons ⟨rfl, h⟩ (defs_aux Ξ Γ colTy hs)
 
 /-- The definitions of a program, by name. -/
-def _root_.Draft.Program.defs (P : Program Voc.toNames) : List (Voc.ℰ × Item Voc.toNames) :=
+def _root_.Lang.Program.defs (P : Program Voc.toNames) : List (Voc.ℰ × Item Voc.toNames) :=
   P.items.filterMap fun d => d.defName?.map (·, d)
 
 theorem interp_defs (P : Program Voc.toNames) (W : WorkingSet Voc) :

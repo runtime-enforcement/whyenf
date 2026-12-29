@@ -10,9 +10,9 @@ import Spec.MFOTL
 import Paper.Proof.Loop
 
 namespace EnfflashVerified.Keep
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
   WorkingSet evalList? DB DBOf InDB shown Event)
-open EnfflashVerified.EfNew (Trace runA)
+open EnfflashVerified.EfRun (Trace runA)
 open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary} (P : XProgram Voc)
@@ -340,9 +340,9 @@ theorem keep (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ) (D : Set (REv
 end EnfflashVerified.Keep
 
 namespace EnfflashVerified.Keep
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
   WorkingSet evalList? DB DBOf InDB shown Event)
-open EnfflashVerified.EfNew (Trace runA)
+open EnfflashVerified.EfRun (Trace runA)
 open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary} (P : XProgram Voc)
@@ -454,14 +454,14 @@ theorem sections_consistent (last : Bool) (len : ℕ) (T : Tables Voc) (τ : ℕ
 end EnfflashVerified.Keep
 
 namespace EnfflashVerified.Keep
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
   WorkingSet evalList? DB DBOf InDB shown Event)
-open EnfflashVerified.EfNew (Trace runA)
+open EnfflashVerified.EfRun (Trace runA)
 open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary} (P : XProgram Voc)
 
-theorem sections_items : ∀ s ∈ (Draft.sections P.prog.items none), ∀ r ∈ s.2, r ∈ P.prog.items := by
+theorem sections_items : ∀ s ∈ (Lang.sections P.prog.items none), ∀ r ∈ s.2, r ∈ P.prog.items := by
   intro s hs r hr
   rcases sectionsAux_mem P.prog.items none s hs r hr with h | ⟨_, h, _⟩
   · exact h
@@ -473,9 +473,9 @@ def StateOk (s : XState Voc) : Prop := ∀ o ∈ s.Ω, Due P o.1.sign o.1.event
 end EnfflashVerified.Keep
 
 namespace EnfflashVerified.Keep
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
   WorkingSet evalList? DB DBOf InDB shown Event)
-open EnfflashVerified.EfNew (Trace runA)
+open EnfflashVerified.EfRun (Trace runA)
 open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary} (P : XProgram Voc)
@@ -496,7 +496,7 @@ theorem saturate_duties (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Duties 
   obtain ⟨y, hy, hys⟩ := h
   simp only [Prod.mk.injEq] at hys
   obtain ⟨hs', hCS⟩ := hys
-  have hg := runSections_grows P last len T τ D (Draft.sections P.prog.items none) _ y hy
+  have hg := runSections_grows P last len T τ D (Lang.sections P.prog.items none) _ y hy
   have hyeq : y = (s'.Ω, C, S) := by rw [← hs', ← hCS]
   subst hyeq
   intro o ho
@@ -507,9 +507,9 @@ theorem saturate_duties (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Duties 
 end EnfflashVerified.Keep
 
 namespace EnfflashVerified.Keep
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
   WorkingSet evalList? DB DBOf InDB shown Event)
-open EnfflashVerified.EfNew (Trace runA)
+open EnfflashVerified.EfRun (Trace runA)
 open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary}

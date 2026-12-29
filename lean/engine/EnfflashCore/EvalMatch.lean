@@ -19,26 +19,26 @@ abbrev Val (V : Type) := U32 → Option V
 
 /-! ### Guards in the semantics
 
-OneEF writes the join of guards out (`Draft.Clause.sem`); the engine computes it atom by atom. -/
+OneEF writes the join of guards out (`Lang.Clause.sem`); the engine computes it atom by atom. -/
 
 section
-variable {Voc : Draft.Vocabulary}
+variable {Voc : Lang.Vocabulary}
 /-- `v` and `w` agree where both have a value. -/
-def vcompat (v w : Draft.Val Voc) : Prop := ∀ x a b, v x = some a → w x = some b → a = b
-def vunion (v w : Draft.Val Voc) : Draft.Val Voc := fun x => (v x).or (w x)
+def vcompat (v w : Lang.Val Voc) : Prop := ∀ x a b, v x = some a → w x = some b → a = b
+def vunion (v w : Lang.Val Voc) : Lang.Val Voc := fun x => (v x).or (w x)
 /-- `A ⋈ B` -/
-def vjoin (A B : Set (Draft.Val Voc)) : Set (Draft.Val Voc) := {u | ∃ v ∈ A, ∃ w ∈ B, vcompat v w ∧ u = vunion v w}
+def vjoin (A B : Set (Lang.Val Voc)) : Set (Lang.Val Voc) := {u | ∃ v ∈ A, ∃ w ∈ B, vcompat v w ∧ u = vunion v w}
 /-- `⟦γ⟧_R` -/
-def atomSem (R : Draft.Interpretation Voc) (γ : Draft.Atom Voc.toNames) : Set (Draft.Val Voc) :=
+def atomSem (R : Lang.Interpretation Voc) (γ : Lang.Atom Voc.toNames) : Set (Lang.Val Voc) :=
   {v | v.dom = γ.vars ∧ γ.holds R v}
 end
 
 
-def Arg.abs (S : Sem V) : eval.Arg V → Draft.GArg S.voc.toNames
+def Arg.abs (S : Sem V) : eval.Arg V → Lang.GArg S.voc.toNames
   | .Var x => .var x
   | .Val v => .val v
 
-def Atom.abs (S : Sem V) : eval.Atom V → Draft.Atom S.voc.toNames
+def Atom.abs (S : Sem V) : eval.Atom V → Lang.Atom S.voc.toNames
   | .Pred p args => .pred p (args.val.map (Arg.abs S))
   | .Eq x v => .eq x v
 
@@ -179,12 +179,12 @@ theorem binds_one {E E' : Val V} {a : eval.Arg V} {d : V} (h : Binds E [a] [d] E
 
 /-! ### `⋈` -/
 
-theorem mapM_eval (w : Draft.Val S.voc) (args : List (eval.Arg V)) (ds : List V) :
-    Draft.evalList? w ((args.map (Arg.abs S)).map Draft.GArg.term) = some ds ↔ args.map (argVal w) = ds.map some := by
+theorem mapM_eval (w : Lang.Val S.voc) (args : List (eval.Arg V)) (ds : List V) :
+    Lang.evalList? w ((args.map (Arg.abs S)).map Lang.GArg.term) = some ds ↔ args.map (argVal w) = ds.map some := by
   induction args generalizing ds with
   | nil => rw [List.map_nil, List.map_nil, evalList?_nil]; cases ds <;> simp
   | cons a args ih =>
-    have ha : Draft.Term.eval? w (Draft.GArg.term (Arg.abs S a)) = argVal w a := by
+    have ha : Lang.Term.eval? w (Lang.GArg.term (Arg.abs S a)) = argVal w a := by
       cases a with
       | Var x => exact eval?_var w x
       | Val v => exact eval?_const w v
@@ -195,36 +195,36 @@ theorem mapM_eval (w : Draft.Val S.voc) (args : List (eval.Arg V)) (ds : List V)
       cases ds with
       | nil =>
         simp only [List.map_cons, List.map_nil, reduceCtorEq, iff_false]
-        cases h : Draft.evalList? w ((args.map (Arg.abs S)).map Draft.GArg.term) <;> simp
+        cases h : Lang.evalList? w ((args.map (Arg.abs S)).map Lang.GArg.term) <;> simp
       | cons d' ds =>
         simp only [List.map_cons, hv, List.cons.injEq, Option.some.injEq]
         rw [← ih ds]
-        cases h : Draft.evalList? w ((args.map (Arg.abs S)).map Draft.GArg.term) <;> simp
+        cases h : Lang.evalList? w ((args.map (Arg.abs S)).map Lang.GArg.term) <;> simp
 
 theorem vars_abs (args : List (eval.Arg V)) (p : U32) (x : U32) :
-    x ∈ (Draft.Atom.pred p (args.map (Arg.abs S)) : Draft.Atom S.voc.toNames).vars (V := S.voc) ↔ eval.Arg.Var x ∈ args := by
-  simp only [Draft.Atom.vars, Set.mem_setOf_eq, List.mem_map]
+    x ∈ (Lang.Atom.pred p (args.map (Arg.abs S)) : Lang.Atom S.voc.toNames).vars (V := S.voc) ↔ eval.Arg.Var x ∈ args := by
+  simp only [Lang.Atom.vars, Set.mem_setOf_eq, List.mem_map]
   constructor
   · rintro ⟨_, ⟨a, ha, rfl⟩, hx⟩
     cases a with
     | Var y =>
-      have hx : x ∈ (Draft.Term.var y : Draft.Term S.voc.toNames).vars S.voc := hx
-      rw [Draft.Term.vars] at hx
+      have hx : x ∈ (Lang.Term.var y : Lang.Term S.voc.toNames).vars S.voc := hx
+      rw [Lang.Term.vars] at hx
       have : x = y := hx
       subst this; exact ha
     | Val v =>
-      have hx : x ∈ (Draft.Term.const v : Draft.Term S.voc.toNames).vars S.voc := hx
-      rw [Draft.Term.vars] at hx; exact hx.elim
+      have hx : x ∈ (Lang.Term.const v : Lang.Term S.voc.toNames).vars S.voc := hx
+      rw [Lang.Term.vars] at hx; exact hx.elim
   · intro h
     refine ⟨_, ⟨_, h, rfl⟩, ?_⟩
-    show x ∈ (Draft.Term.var x : Draft.Term S.voc.toNames).vars S.voc
-    rw [Draft.Term.vars]; rfl
+    show x ∈ (Lang.Term.var x : Lang.Term S.voc.toNames).vars S.voc
+    rw [Lang.Term.vars]; rfl
 
 /-- The extensions of `E` by a valuation of `A`. -/
-def extensions (S : Sem V) (E : Val V) (A : Set (Draft.Val S.voc)) : Set (Val V) :=
+def extensions (S : Sem V) (E : Val V) (A : Set (Lang.Val S.voc)) : Set (Val V) :=
   {u | ∃ w ∈ A, vcompat (Voc := S.voc) E w ∧ u = vunion (Voc := S.voc) E w}
 
-theorem extensions_pred (RI : Draft.Interpretation S.voc) (E : Val V) (p : U32)
+theorem extensions_pred (RI : Lang.Interpretation S.voc) (E : Val V) (p : U32)
     (args : List (eval.Arg V)) (E' : Val V) :
     E' ∈ extensions S E (atomSem (Voc := S.voc) RI (.pred p (args.map (Arg.abs S)))) ↔
       ∃ ds ∈ RI p, Binds E args ds E' := by
@@ -237,7 +237,7 @@ theorem extensions_pred (RI : Draft.Interpretation S.voc) (E : Val V) (p : U32)
       | Val v => rfl
       | Var x =>
         have hx : (w x).isSome := by
-          have : x ∈ Draft.Val.dom (V := S.voc) w := by rw [hdom, vars_abs]; exact ha
+          have : x ∈ Lang.Val.dom (V := S.voc) w := by rw [hdom, vars_abs]; exact ha
           exact this
         obtain ⟨v, hv⟩ := Option.isSome_iff_exists.1 hx
         show (E x).or (w x) = w x
@@ -252,7 +252,7 @@ theorem extensions_pred (RI : Draft.Interpretation S.voc) (E : Val V) (p : U32)
       · right
         have hx : (E x).or (w x) ≠ none := hx
         rw [hE] at hx
-        have : x ∈ Draft.Val.dom (V := S.voc) w := Option.isSome_iff_ne_none.2 hx
+        have : x ∈ Lang.Val.dom (V := S.voc) w := Option.isSome_iff_ne_none.2 hx
         rwa [hdom, vars_abs] at this
       · exact Or.inl hE
   · rintro ⟨ds, hR, hb⟩
@@ -293,7 +293,7 @@ theorem extensions_pred (RI : Draft.Interpretation S.voc) (E : Val V) (p : U32)
           · exact h hE
           · exact hx h
 
-theorem atomSem_eq (RI : Draft.Interpretation S.voc) (x : U32) (d : V) (w : Draft.Val S.voc) :
+theorem atomSem_eq (RI : Lang.Interpretation S.voc) (x : U32) (d : V) (w : Lang.Val S.voc) :
     w ∈ atomSem (Voc := S.voc) RI (.eq x d) ↔ w = Function.update (fun _ => none) x (some d) := by
   constructor
   · rintro ⟨hd, hx⟩
@@ -303,7 +303,7 @@ theorem atomSem_eq (RI : Draft.Interpretation S.voc) (x : U32) (d : V) (w : Draf
     · subst e; rw [hx]; simp
     · rw [Function.update_of_ne e]
       by_contra hne
-      have : y ∈ Draft.Val.dom (V := S.voc) w := Option.isSome_iff_ne_none.2 hne
+      have : y ∈ Lang.Val.dom (V := S.voc) w := Option.isSome_iff_ne_none.2 hne
       rw [hd] at this; exact e this
   · rintro rfl
     refine ⟨?_, by show Function.update _ x _ x = _; simp⟩
@@ -313,7 +313,7 @@ theorem atomSem_eq (RI : Draft.Interpretation S.voc) (x : U32) (d : V) (w : Draf
     · subst e; simp
     · rw [Function.update_of_ne e]; simp [e]
 
-theorem extensions_eq (RI : Draft.Interpretation S.voc) (E : Val V) (x : U32) (d : V) (E' : Val V) :
+theorem extensions_eq (RI : Lang.Interpretation S.voc) (E : Val V) (x : U32) (d : V) (E' : Val V) :
     E' ∈ extensions S E (atomSem (Voc := S.voc) RI (.eq x d)) ↔
       (E x = none ∨ E x = some d) ∧ E' = Function.update E x (some d) := by
   constructor

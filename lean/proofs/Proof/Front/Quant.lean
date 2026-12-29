@@ -9,7 +9,7 @@ import Proof.Front.Equiv
 import Proof.FormMean
 
 namespace EnfflashVerified.Front
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 open Classical
 
 variable {Voc : Vocabulary}

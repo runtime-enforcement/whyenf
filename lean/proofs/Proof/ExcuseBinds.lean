@@ -144,7 +144,7 @@ variable {V : Type} [Vals V]
     variables that the trigger binds. -/
 theorem excuse_bound (S : Sem V) {pg : Efc.EF.Program} {l : Efc.Core.Loaded} (hl : Efc.Load.load pg = .ok l)
     (hr : Efc.Check.ruleOk l = true) {r : Efc.Core.Rule} (hrm : r ∈ Efc.Check.rules l.prog) {e : ℕ}
-    (he : LoadProof.excuseOf r.when = some e) {E : Draft.Val S.voc}
+    (he : LoadProof.excuseOf r.when = some e) {E : Lang.Val S.voc}
     (hE : ∀ n ∈ Efc.Load.firstNums r.trigger, ∀ x, u32 n = some x → E x ≠ none) :
     ∀ cs, l.prog.excuses[e]? = some cs → ∀ c ∈ cs, ∀ ec, liftClause c = some ec → Bound S {x | E x ≠ none} ec :=
   fun cs hcs c hc _ hec => bound_lift S hec (LoadProof.excuse_binds hl (rulePasses hr).binds r hrm e he cs hcs c hc) hE

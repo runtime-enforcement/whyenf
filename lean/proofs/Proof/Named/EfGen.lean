@@ -14,9 +14,9 @@ import Proof.Named.RealHost
 import Proof.NeverFails
 
 namespace EnfflashVerified.Gen.Ef.EfProof
-open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
-open Named Draft.Enforcer Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core EnfflashCore Gen.OnLoaded
+open Lang (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
+open Named Lang.Enforcer Efc.EF.Src Efc.EfLoad Aeneas Aeneas.Std enfflash_core EnfflashCore Gen.OnLoaded
 open Efc Gen
 open Gen.Bytes (load_encode load_tables)
 

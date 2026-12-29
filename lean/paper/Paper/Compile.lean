@@ -5,9 +5,9 @@ import Paper.Dependency
 import Paper.EFSemantics
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
-open Draft (NList Ty Col Label GArg Atom EGuard EGuards Filter Clause Sign SecKind Item Program)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
+open Lang (NList Ty Col Label GArg Atom EGuard EGuards Filter Clause Sign SecKind Item Program)
 
 variable {Voc : Vocabulary}
 
@@ -27,7 +27,7 @@ fails if a trigger or filter has no EF counterpart.  The translations below
 are therefore partial. -/
 
 /-- A guard argument `id ∣ v`. -/
-def _root_.Draft.Term.toGArg : Term Voc → Option (GArg Voc.toNames)
+def _root_.Lang.Term.toGArg : Term Voc → Option (GArg Voc.toNames)
   | .var x => some (.var x)
   | .const c => some (.val c)
   | .app .. => none
@@ -47,7 +47,7 @@ def GDisj.toEGuards (π : GDisj Voc) : Option (EGuards Voc.toNames) := do
   toNList κs
 
 /-- EF filters `true ∣ id(t̄) ∣ φ & φ ∣ !φ` (`⊥`, `∨`, `→` are abbreviations). -/
-def _root_.Draft.Formula.toFilter : Formula Voc → Option (Filter Voc.toNames)
+def _root_.Lang.Formula.toFilter : Formula Voc → Option (Filter Voc.toNames)
   | .top => some .tt
   | .pred p ts => some (.pred p ts)
   | .neg φ => .not <$> φ.toFilter
@@ -159,25 +159,25 @@ OneEF's `Program.enforcer` (§5) for the paper's instance (§6): no time-point e
     admissible input traces: on every admissible infinite input, `P` defines
     `μ` and `ν` at every call of Algorithm 1 (the failure state is never
     entered; NOTES.md, F5) and the output satisfies `φ`. -/
-def _root_.Draft.Program.SoundEnforcer (P : Program Voc.toNames) (Cau Sup : Set Voc.ℰ)
+def _root_.Lang.Program.SoundEnforcer (P : Program Voc.toNames) (Cau Sup : Set Voc.ℰ)
     (Adm : Trace Voc.toSignature → Prop) (φ : Formula Voc) : Prop :=
   φ.fv = ∅ → ∀ σ : Trace Voc.toSignature, σ.length = ⊤ → Adm σ →
-    (∀ k st, runA (P.enforcer Draft.noTP ∅ Cau Sup) σ k = some st → st.1.isSome) ∧
-    ∃ σ', (P.enforcer Draft.noTP ∅ Cau Sup).out σ = some σ' ∧ ∀ v, φ.satTr σ' v 0
+    (∀ k st, runA (P.enforcer Lang.noTP ∅ Cau Sup) σ k = some st → st.1.isSome) ∧
+    ∃ σ', (P.enforcer Lang.noTP ∅ Cau Sup).out σ = some σ' ∧ ∀ v, φ.satTr σ' v 0
 
 /-- The atoms of `φ` have the arity of their event. -/
-def _root_.Draft.Formula.WellArity (φ : Formula Voc) : Prop := ∀ a ∈ φ.atoms, a.2.length = Voc.ι a.1
+def _root_.Lang.Formula.WellArity (φ : Formula Voc) : Prop := ∀ a ∈ φ.atoms, a.2.length = Voc.ι a.1
 
 /-- The function symbols in the atoms of `φ` are applied with their arity `ι_F` (OneEF's `Term.ArityOK`, V5;
     implicit in the paper, which only writes well-formed terms; NOTES.md, N1). -/
-def _root_.Draft.Formula.FunOK (φ : Formula Voc) : Prop :=
+def _root_.Lang.Formula.FunOK (φ : Formula Voc) : Prop :=
   ∀ a ∈ φ.atoms, ∀ t ∈ a.2, t.ArityOK Voc
 
 /-- `φ` is *clean* in the context `G`: no bound variable of `φ` is free in `G`,
     in a sibling subformula, or bound twice on a path.  Figure 5 is unsound
     for formulas that are not clean: suppressing `B(x) ∧ ∃x. A(x)` yields the
     clause `(A(x), B(x)) ⇒ ¬A(x)`, which confuses the two `x` (NOTES.md, N6). -/
-def _root_.Draft.Formula.Clean : Formula Voc → Set Voc.𝕍 → Prop
+def _root_.Lang.Formula.Clean : Formula Voc → Set Voc.𝕍 → Prop
   | .top, _ | .pred _ _, _ | .eq _ _, _ | .agg .., _ => True
   | .neg φ, G => φ.Clean G
   | .and φ ψ, G => φ.Clean (G ∪ ψ.fv) ∧ ψ.Clean (G ∪ φ.fv)

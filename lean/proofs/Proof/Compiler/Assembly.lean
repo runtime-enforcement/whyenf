@@ -7,9 +7,9 @@ import Proof.Compiler.CmpOk
 import Proof.Compiler.LoadProg
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc LoadProof Aeneas.Std
 
 variable {V : Type} [Vals V]
@@ -31,7 +31,7 @@ theorem snow_params_apart {args : List (Efc.TVar × Option Efc.Ty)} {d : EF.LetD
     are kept where they come from the original items (`refsKept`), and no dropped let shares a
     number with them or with a comparison. -/
 theorem sameAt_ext {S : EnfflashCore.Sem V} {M : EFNames V} {kept orig Nm : List String}
-    {its : List EF.Item} {σP σA : Draft.Str S.voc} (hspec : ExtSpec (M := M) kept σP σA its)
+    {its : List EF.Item} {σP σA : Lang.Str S.voc} (hspec : ExtSpec (M := M) kept σP σA its)
     (hinj : ∀ n ∈ Nm, ∀ m ∈ Nm, M.rel n = M.rel m → n = m) (hcmp : ∀ n ∈ Nm, ∀ op, M.rel n ≠ M.cmp op)
     (hdrop : ∀ a, Dropped kept its a → a.name ∈ Nm ∧ a.name ∈ orig)
     {ns : List String} (hns : ∀ n ∈ ns, n ∈ Nm ∧ (n ∈ orig → n ∈ kept)) (i : ℕ) :
@@ -48,7 +48,7 @@ theorem sameAt_ext {S : EnfflashCore.Sem V} {M : EFNames V} {kept orig Nm : List
 
 /-- `sameAt_ext` for names that only have to differ from those of the dropped lets. -/
 theorem sameAt_ext' {S : EnfflashCore.Sem V} {M : EFNames V} {kept : List String}
-    {its : List EF.Item} {σP σA : Draft.Str S.voc} (hspec : ExtSpec (M := M) kept σP σA its)
+    {its : List EF.Item} {σP σA : Lang.Str S.voc} (hspec : ExtSpec (M := M) kept σP σA its)
     (hcmp : ∀ a, Dropped kept its a → ∀ op, M.rel a.name ≠ M.cmp op)
     {ns : List String} (hns : ∀ n ∈ ns, ∀ a, Dropped kept its a → M.rel n ≠ M.rel a.name) (i : ℕ) :
     SameAt M σA σP i ns := by
@@ -84,7 +84,7 @@ section
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
 /-- A clause loaded between two states of the whole load is `Loaded`. -/
-theorem loaded_of_in {σP σC : Draft.Str S.voc} {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf)
+theorem loaded_of_in {σP σC : Lang.Str S.voc} {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf)
     (hAg : Agree M sf) (hR : Reord M s0.orders σP σC) {c : EF.EClause} {params : List String}
     {cc : Core.Clause} (hin : LoadedIn s0 sf c params cc) {ec : enfflash_core.eval.Clause V}
     (hl : liftClause cc = some ec) : Loaded M σP σC c ec sf.fresh := by
@@ -95,7 +95,7 @@ theorem loaded_of_in {σP σC : Draft.Str S.voc} {s0 sf : Load.St} (hok0 : Ok s0
 
 /-- **A plain let of the program holds its rows where its trigger holds**, from what the
     compiler and the loader give for it. -/
-theorem let_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : CmpOk M N σA)
+theorem let_def_means (hC : Compat M N) {σA σP σC : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
     {ex : Bool} {n n' : ℕ} {d0 : EF.LetDef} (hsn : (snowC sg letMap ex t).run n = .ok (d0.clause, n'))
     (hB : n' ≤ B) {args : List (Efc.TVar × Option Efc.Ty)}
@@ -136,12 +136,12 @@ theorem cols_of {sf : Load.St} (hoksf : Ok sf) (hAg : Agree M sf) {names : List 
   have := hoksf.vars _ k hqk; have := hoksf.apart
   exact ⟨q, hq, Option.some.inj (hky.symm.trans (hAg.var q k hqk)), by omega⟩
 
-theorem table_cols_eq {σ : Draft.Str S.voc} {d0 d' : EF.TableDef}
+theorem table_cols_eq {σ : Lang.Str S.voc} {d0 d' : EF.TableDef}
     (h : ItemRef M σ (.table d0) (.table d')) : d'.columns = d0.columns := by
   have := congrArg EF.TableDef.columns (h.1 d0.add d0.remove); simpa using this
 
 /-- The columns of a table are among the values that the refinement of its clauses keeps. -/
-theorem table_hcols {sf : Load.St} (hoksf : Ok sf) (hAg : Agree M sf) {σ : Draft.Str S.voc}
+theorem table_hcols {sf : Load.St} (hoksf : Ok sf) (hAg : Agree M sf) {σ : Lang.Str S.voc}
     {d0 d' : EF.TableDef} (href : ItemRef M σ (.table d0) (.table d'))
     {cols : List Nat} (hcols : ColsIs sf (d'.columns.map (·.1)) cols) {xs : List U32}
     (hxs : List.Forall₂ (fun k y => u32 k = some y) cols xs) :
@@ -152,7 +152,7 @@ theorem table_hcols {sf : Load.St} (hoksf : Ok sf) (hAg : Agree M sf) {σ : Draf
   exact ⟨hlt, q, hq, rfl⟩
 
 /-- **A `once` table (not held) holds its rows in its window after its trigger.** -/
-theorem once_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : CmpOk M N σA)
+theorem once_def_means (hC : Compat M N) {σA σP σC : Lang.Str S.voc} (hσ : CmpOk M N σA)
     (hτ : σC.τ = σP.τ) {t : Efc.Enf.Trigger} {d0 d' : EF.TableDef}
     (hta : EF.triggerToClause t = .ok d0.add) (href : ItemRef M σA (.table d0) (.table d'))
     {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf) (hAg : Agree M sf) (hR : Reord M s0.orders σP σC)
@@ -160,14 +160,14 @@ theorem once_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : 
     (hin : LoadedIn s0 sf d'.add [] add) {ea : enfflash_core.eval.Clause V}
     (hl : liftClause add = some ea) {xs : List U32} (hxs : List.Forall₂ (fun k y => u32 k = some y) cols xs)
     (hb : Mean.Binds (clauseBack S ea) xs) (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.add))
-    {I : Draft.Interval} {v : (S.voc.𝕍 → S.voc.𝔻)} {i j : ℕ} (hji : j ≤ i) (hI : σP.τ i - σP.τ j ∈ I)
+    {I : Lang.Interval} {v : (S.voc.𝕍 → S.voc.𝔻)} {i j : ℕ} (hji : j ≤ i) (hI : σP.τ i - σP.τ j ∈ I)
     (hr : THolds N σA v j t) :
-    (Draft.Formula.since I (.neg (Mean.rmF xs none)) (Mean.letF (clauseBack S ea) xs)).sat σC v i :=
+    (Lang.Formula.since I (.neg (Mean.rmF xs none)) (Mean.letF (clauseBack S ea) xs)).sat σC v i :=
   once_table_ref hC hσ hτ hta href.2.1.1 (loaded_of_in hok0 hoksf hAg hR hin hl) hS hb
     (table_hcols hoksf hAg href hcols hxs) hji hI hr
 
 /-- **A `prev` table holds its rows one time-point after its trigger.** -/
-theorem prev_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : CmpOk M N σA)
+theorem prev_def_means (hC : Compat M N) {σA σP σC : Lang.Str S.voc} (hσ : CmpOk M N σA)
     (hτ : σC.τ = σP.τ) {t : Efc.Enf.Trigger} {d0 d' : EF.TableDef}
     (hta : EF.triggerToClause t = .ok d0.add) (href : ItemRef M σA (.table d0) (.table d'))
     {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf) (hAg : Agree M sf) (hR : Reord M s0.orders σP σC)
@@ -175,9 +175,9 @@ theorem prev_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : 
     (hin : LoadedIn s0 sf d'.add [] add) {ea : enfflash_core.eval.Clause V}
     (hl : liftClause add = some ea) {xs : List U32} (hxs : List.Forall₂ (fun k y => u32 k = some y) cols xs)
     (hb : Mean.Binds (clauseBack S ea) xs) (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.add))
-    {I : Draft.Interval} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} (hi : i > 0) (hI : σP.τ i - σP.τ (i - 1) ∈ I)
+    {I : Lang.Interval} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} (hi : i > 0) (hI : σP.τ i - σP.τ (i - 1) ∈ I)
     (hr : THolds N σA v (i - 1) t) :
-    (Draft.Formula.prev I (Mean.letF (clauseBack S ea) xs)).sat σC v i :=
+    (Lang.Formula.prev I (Mean.letF (clauseBack S ea) xs)).sat σC v i :=
   prev_table_ref hC hσ hτ hta href.2.1.1 (loaded_of_in hok0 hoksf hAg hR hin hl) hS hb
     (table_hcols hoksf hAg href hcols hxs) hi hI hr
 
@@ -192,7 +192,7 @@ theorem col_of_name {sf : Load.St} (hAg : Agree M sf) {names : List String}
   exact hy
 
 /-- **A `since` table holds its rows from its right trigger as long as its left one holds.** -/
-theorem since_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : CmpOk M N σA)
+theorem since_def_means (hC : Compat M N) {σA σP σC : Lang.Str S.voc} (hσ : CmpOk M N σA)
     (hτ : σC.τ = σP.τ) {l r : Efc.Enf.Trigger} {args : List (Efc.TVar × Option Efc.Ty)}
     {d0 d' : EF.TableDef} {rm0 : EF.EClause}
     (hvars : ((Efc.F.allVars l.filter).all fun x => args.any (·.1.1 == x.1)) = true)
@@ -212,9 +212,9 @@ theorem since_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ :
     {xs : List U32} (hxs : List.Forall₂ (fun k y => u32 k = some y) cols xs)
     (hb : Mean.Binds (clauseBack S ea) xs) (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.add))
     (hSr : ∀ i, SameAt M σA σP i (EF.clauseNames rm'))
-    {I : Draft.Interval} {v : (S.voc.𝕍 → S.voc.𝔻)} {i j : ℕ} (hji : j ≤ i) (hI : σP.τ i - σP.τ j ∈ I)
+    {I : Lang.Interval} {v : (S.voc.𝕍 → S.voc.𝔻)} {i j : ℕ} (hji : j ≤ i) (hI : σP.τ i - σP.τ j ∈ I)
     (hr : THolds N σA v j r) (hlk : ∀ k, j < k → k ≤ i → THolds N σA v k l) :
-    (Draft.Formula.since I (.neg (Mean.letF (clauseBack S el) xs)) (Mean.letF (clauseBack S ea) xs)).sat
+    (Lang.Formula.since I (.neg (Mean.letF (clauseBack S el) xs)) (Mean.letF (clauseBack S ea) xs)).sat
       σC v i := by
   have hrr : Ref M σA (itemY (S := S) M (.table d0)) rm0 rm' := by
     have h3 := href.2.2; rw [hrm0, hrm'] at h3; exact h3
@@ -234,7 +234,7 @@ theorem since_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ :
     (table_hcols hoksf hAg href hcols hxs) hji hI hr hlk
 
 /-- **An aggregation over the engine's clause is the aggregation over its trigger's formula.** -/
-theorem agg_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : CmpOk M N σA)
+theorem agg_def_means (hC : Compat M N) {σA σP σC : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {t : Efc.Enf.Trigger} {d0 d' : EF.AggLet}
     (ht : EF.triggerToClause t = .ok d0.clause)
     (hwf : EF.filterWeaker false t.filter = true) (hex : t.guards.all (·.all EF.exactGuard) = true)
@@ -246,13 +246,13 @@ theorem agg_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : C
     (hl : liftClause body = some ec) (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause))
     (hfv : (Mean.clauseF (clauseBack S ec)).fv = φ.fv) (hlt : ∀ y ∈ φ.fv, y.val < sf.fresh)
     (ys : List U32) (g : S.voc.Ω) (ss : List (Term S.voc.toNames)) (gs : List U32) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) :
-    (Draft.Formula.agg ys g ss gs (Mean.clauseF (clauseBack S ec))).sat σC v i ↔
-      (Draft.Formula.agg ys g ss gs φ).sat σA v i :=
+    (Lang.Formula.agg ys g ss gs (Mean.clauseF (clauseBack S ec))).sat σC v i ↔
+      (Lang.Formula.agg ys g ss gs φ).sat σA v i :=
   agg_row_ref hC hσ ht hwf hex hφf hφ href.2 (loaded_of_in hok0 hoksf hAg hR hin hl) hS hfv hlt
     ys g ss gs v i
 
 /-- **The same for a top-k aggregation.** -/
-theorem top_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : CmpOk M N σA)
+theorem top_def_means (hC : Compat M N) {σA σP σC : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {t : Efc.Enf.Trigger} {d0 d' : EF.TopLet}
     (ht : EF.triggerToClause t = .ok d0.clause)
     (hwf : EF.filterWeaker false t.filter = true) (hex : t.guards.all (·.all EF.exactGuard) = true)
@@ -264,13 +264,13 @@ theorem top_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : C
     (hl : liftClause body = some ec) (hS : ∀ i, SameAt M σA σP i (EF.clauseNames d'.clause))
     (hfv : (Mean.clauseF (clauseBack S ec)).fv = φ.fv) (hlt : ∀ y ∈ φ.fv, y.val < sf.fresh)
     (ys : List U32) (g : S.voc.Ω) (ss : List (Term S.voc.toNames)) (gs : List U32) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) :
-    (Draft.Formula.agg ys g ss gs (Mean.clauseF (clauseBack S ec))).sat σC v i ↔
-      (Draft.Formula.agg ys g ss gs φ).sat σA v i :=
+    (Lang.Formula.agg ys g ss gs (Mean.clauseF (clauseBack S ec))).sat σC v i ↔
+      (Lang.Formula.agg ys g ss gs φ).sat σA v i :=
   agg_row_ref hC hσ ht hwf hex hφf hφ href.2 (loaded_of_in hok0 hoksf hAg hR hin hl) hS hfv hlt
     ys g ss gs v i
 
 /-- **A row of a held table comes from its trigger at that time-point.** -/
-theorem held_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : CmpOk M N σA)
+theorem held_def_means (hC : Compat M N) {σA σP σC : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {t : Efc.Enf.Trigger} {c : EF.EClause} {n n' : ℕ}
     (h : (EF.exactTriggerToClause t).run n = .ok (c, n'))
     (hwf : EF.filterWeaker false t.filter = true) {φ : UFormula S.voc}
@@ -287,7 +287,7 @@ theorem held_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : 
   exact held_row_ref hC hσ h hwf hφ marked hr (loaded_of_in hok0 hoksf hAg hR hin hl) hS hs
 
 /-- **A filter let holds its rows where its trigger holds.** -/
-theorem filter_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : CmpOk M N σA)
+theorem filter_def_means (hC : Compat M N) {σA σP σC : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {t : Efc.Enf.Trigger} (hw : EF.filterWeaker true (EF.triggerFormula t) = true)
     {φ : UFormula S.voc} (hφ : formula N (EF.triggerFormula t) = some φ)
     {d0 d' : EF.LetDef} (hc0 : d0.clause = { patterns := [], filter := EF.filterOf (EF.triggerFormula t) })
@@ -309,7 +309,7 @@ theorem filter_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ 
   exact ⟨hlt, q, hpar ▸ hq, rfl⟩
 
 /-- **A filter let made from a trigger (`filterTrigger`) holds its rows where the trigger holds.** -/
-theorem ftrigger_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : CmpOk M N σA)
+theorem ftrigger_def_means (hC : Compat M N) {σA σP σC : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {t : Efc.Enf.Trigger} {d0 d' : EF.LetDef} (hta : EF.triggerToClause t = .ok d0.clause)
     (href : ItemRef M σA (.let_ d0) (.let_ d'))
     {s0 sf : Load.St} (hok0 : Ok s0) (hoksf : Ok sf) (hAg : Agree M sf) (hR : Reord M s0.orders σP σC)
@@ -330,7 +330,7 @@ theorem ftrigger_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (h�
 
 /-- **The comparisons of the engine's structure are those of the extended one.** -/
 theorem cmp_events_ext {oE : S.voc.ℰ → Option (List Nat)} (hcmp : ∀ op, oE (M.cmp op) = none)
-    {σC σA : Draft.Str S.voc} {kept : List String} {its : List EF.Item}
+    {σC σA : Lang.Str S.voc} {kept : List String} {its : List EF.Item}
     (hspec : ExtSpec (M := M) kept (unord oE σC) σA its)
     (hdrop : ∀ a, Dropped kept its a → ∀ op, M.rel a.name ≠ M.cmp op)
     (op : EF.Cmp) (i : ℕ) (ds : List V) :
@@ -341,7 +341,7 @@ theorem cmp_events_ext {oE : S.voc.ℰ → Option (List Nat)} (hcmp : ∀ op, oE
 
 /-- **A filter let with a snow clause** (a probe filter let, or one without patterns) **holds its
     rows where its trigger holds.** -/
-theorem snow_filter_def_means (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : CmpOk M N σA)
+theorem snow_filter_def_means (hC : Compat M N) {σA σP σC : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
     {ex : Bool} {n n' : ℕ} {d0 : EF.LetDef} (hsn : (snowC sg letMap ex t).run n = .ok (d0.clause, n'))
     (hB : n' ≤ B) {args : List (Efc.TVar × Option Efc.Ty)}

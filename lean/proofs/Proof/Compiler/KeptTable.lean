@@ -10,9 +10,9 @@ import Proof.Compiler.Window
 import Proof.Compiler.NegComplete
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc LoadProof Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore Trace
 
 variable {V : Type} [Vals V]
@@ -30,7 +30,7 @@ theorem foldr_ex_some {N : Names Efc.TVar V} {S : Sem V} :
 /-- **The left side of a `since` switch** (`l.toFormula false`, `g → f`): where it and the guards
     hold, so does the filter. -/
 theorem toF_false_imp {S : Sem V} {N : Names Efc.TVar V} (hN : DomOk N) {t : Enf.Trigger}
-    (h : TOk (S := S) N t) {σ : Draft.Str S.voc} {w : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
+    (h : TOk (S := S) N t) {σ : Lang.Str S.voc} {w : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
     (hs : T (S := S) N (t.toFormula false) σ w i) (hg : t.guards = [] ∨ GS N t.guards σ w i) :
     T N t.filter σ w i := by
   rcases hg with hg | hg
@@ -45,7 +45,7 @@ theorem toF_false_imp {S : Sem V} {N : Names Efc.TVar V} (hN : DomOk N) {t : Enf
 /-- **A row that the left side of a `since` switch keeps is not removed**: where `g → f` holds (and
     the guards' variables are columns), the exact remove clause does not hold. -/
 theorem since_rm_ref' {S : Sem V} {M : EFNames V} {N : Names Efc.TVar V} (hC : Compat M N)
-    {σA σP σC : Draft.Str S.voc} (hσ : CmpOk M N σA)
+    {σA σP σC : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {l : Efc.Enf.Trigger} {c : EF.EClause}
     (ht : EF.triggerToClause { l with filter := EF.simplifyNeg l.filter } = .ok c)
     (hwf : EF.filterWeaker false (EF.simplifyNeg l.filter) = true)
@@ -83,7 +83,7 @@ variable {R : Type} (S : Sem V) {M : EFNames V} {N : Names Efc.TVar V} {l : Efc.
 theorem kept_once_switch_plus (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
     (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
     (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
-    (hN : DomOk N) (hC : Compat M N) {σA σP : Draft.Str S.voc} (hσ : CmpOk M N σA)
+    (hN : DomOk N) (hC : Compat M N) {σA σP : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {x : String} {iv : Efc.Interval} {t : Efc.Enf.Trigger} (htok : TOk (S := S) N t)
     (hres : ∀ n ∈ Efc.fNames (t.toFormula true), !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true)
     {args : List (Efc.TVar × Option Efc.Ty)} {zs : List Efc.TVar} {body : UFormula S.voc}
@@ -104,7 +104,7 @@ theorem kept_once_switch_plus (table : ℕ → table.Table V R) (hok : Efc.Check
     {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
     (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
     (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
-    (hev : ∀ i (ev : Draft.REv S.voc), ev.1 = N.ev x →
+    (hev : ∀ i (ev : Lang.REv S.voc), ev.1 = N.ev x →
       (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i)) :
     Logic.LetMeansFor (Logic.withObl σA Γ) .plus (N.ev x) (args.map fun a => N.var a.1) body := by
   -- the formula: `∃z̄. ◆_I β`
@@ -169,7 +169,7 @@ theorem kept_once_switch_plus (table : ℕ → table.Table V R) (hok : Efc.Check
 theorem kept_since_switch_plus (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
     (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
     (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
-    (hN : DomOk N) (hC : Compat M N) {σA σP : Draft.Str S.voc} (hσ : CmpOk M N σA)
+    (hN : DomOk N) (hC : Compat M N) {σA σP : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {x : String} {iv : Efc.Interval} {lt rt : Efc.Enf.Trigger}
     (hltok : TOk (S := S) N lt) (hrtok : TOk (S := S) N rt)
     (hresl : ∀ n ∈ Efc.fNames (lt.toFormula false), !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true)
@@ -201,7 +201,7 @@ theorem kept_since_switch_plus (table : ℕ → table.Table V R) (hok : Efc.Chec
     {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
     (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
     (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
-    (hev : ∀ i (ev : Draft.REv S.voc), ev.1 = N.ev x →
+    (hev : ∀ i (ev : Lang.REv S.voc), ev.1 = N.ev x →
       (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i)) :
     Logic.LetMeansFor (Logic.withObl σA Γ) .plus (N.ev x) (args.map fun a => N.var a.1) body := by
   -- the formula: `∃z̄. βl S_I βr`
@@ -279,7 +279,7 @@ theorem kept_since_switch_plus (table : ℕ → table.Table V R) (hok : Efc.Chec
   have hadd := trigger_letF_ref hC hσ hta href.2.1.1 (loaded_of_in hok0 hoksf hAg hR hin h3) hS hbd
     (table_hcols hoksf hAg href hcols hxs2) hT
   have hrmk : ∀ k, j < k → k ≤ i →
-      (Draft.Formula.neg (Mean.rmF xs.val (some (clauseBack S el)))).sat
+      (Lang.Formula.neg (Mean.rmF xs.val (some (clauseBack S el)))).sat
         (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall) v' k := by
     intro k h1k h2k
     have hL : T (S := S) N (lt.toFormula false) σA v' k :=
@@ -300,7 +300,7 @@ theorem kept_since_switch_plus (table : ℕ → table.Table V R) (hok : Efc.Chec
 theorem kept_since_switch_minus (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
     (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
     (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
-    (hN : DomOk N) (hC : Compat M N) {σA σP : Draft.Str S.voc} (hσ : CmpOk M N σA)
+    (hN : DomOk N) (hC : Compat M N) {σA σP : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {x : String} {iv : Efc.Interval} {lt rt : Efc.Enf.Trigger}
     (hltok : TOk (S := S) N lt) (hrtok : TOk (S := S) N rt)
     (hresl : ∀ n ∈ Efc.fNames (lt.toFormula false), !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true)
@@ -333,7 +333,7 @@ theorem kept_since_switch_minus (table : ℕ → table.Table V R) (hok : Efc.Che
     {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
     (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
     (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
-    (hev : ∀ i (ev : Draft.REv S.voc), ev.1 = N.ev x →
+    (hev : ∀ i (ev : Lang.REv S.voc), ev.1 = N.ev x →
       (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hxo : ∀ o ∈ Γ, N.ev x ≠ o.2.1) :
     Logic.LetMeansFor (Logic.withObl σA Γ) .minus (N.ev x) (args.map fun a => N.var a.1) body := by
@@ -383,7 +383,7 @@ theorem kept_since_switch_minus (table : ℕ → table.Table V R) (hok : Efc.Che
   have hW : winOf ws p' = winNat (EF.intervalToWindow iv) := by rw [hwin p' h1, hwin', hw0]
   subst hp'
   intro i ds hevD
-  have hevO : ((N.ev x, ds) : Draft.REv S.voc) ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i :=
+  have hevO : ((N.ev x, ds) : Lang.REv S.voc) ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i :=
     (hev i _ rfl).2 ((Logic.withObl_agree (fun o ho => hxo o ho)).1 hevD)
   obtain ⟨v, hv, hwsat⟩ := (hrows i ds).1 ⟨_, hevO, rfl, rfl⟩
   rw [hW, ← hIeq] at hwsat
@@ -417,7 +417,7 @@ theorem kept_since_switch_minus (table : ℕ → table.Table V R) (hok : Efc.Che
 theorem kept_once_switch_minus (table : ℕ → table.Table V R) (hok : Efc.Check.ok l = true) (hA : AggArity S l)
     (hp : liftProgram l.prog = some prog) (hk : liftRels table l.rels = some kinds)
     (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (hm : Efc.Check.meaningOk l = true)
-    (hN : DomOk N) (hC : Compat M N) {σA σP : Draft.Str S.voc} (hσ : CmpOk M N σA)
+    (hN : DomOk N) (hC : Compat M N) {σA σP : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {x : String} {iv : Efc.Interval} {t : Efc.Enf.Trigger} (htok : TOk (S := S) N t)
     (hres : ∀ n ∈ Efc.fNames (t.toFormula true), !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true)
     {args : List (Efc.TVar × Option Efc.Ty)} {zs : List Efc.TVar} {body : UFormula S.voc}
@@ -440,7 +440,7 @@ theorem kept_once_switch_minus (table : ℕ → table.Table V R) (hok : Efc.Chec
     {Xs : Set String} (hΓ : ∀ o ∈ Γ, ∃ x ∈ Xs, o.2.1 = N.ev ("Cau_" ++ x) ∨ o.2.1 = N.ev ("Sup_" ++ x))
     (hinj : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Cau_" ++ x) → M.rel a ≠ M.rel (EF.san ("Cau_" ++ x)))
     (hinj' : ∀ a, ∀ x ∈ Xs, a ≠ EF.san ("Sup_" ++ x) → M.rel a ≠ M.rel (EF.san ("Sup_" ++ x)))
-    (hev : ∀ i (ev : Draft.REv S.voc), ev.1 = N.ev x →
+    (hev : ∀ i (ev : Lang.REv S.voc), ev.1 = N.ev x →
       (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔ ev ∈ σA.D i))
     (hxo : ∀ o ∈ Γ, N.ev x ≠ o.2.1) :
     Logic.LetMeansFor (Logic.withObl σA Γ) .minus (N.ev x) (args.map fun a => N.var a.1) body := by
@@ -469,7 +469,7 @@ theorem kept_once_switch_minus (table : ℕ → table.Table V R) (hok : Efc.Chec
   have hW : winOf ws p' = winNat (EF.intervalToWindow iv) := by rw [hwin p' h1, hwin', hw0]
   subst hp'
   intro i ds hevD
-  have hevO : ((N.ev x, ds) : Draft.REv S.voc) ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i :=
+  have hevO : ((N.ev x, ds) : Lang.REv S.voc) ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i :=
     (hev i _ rfl).2 ((Logic.withObl_agree (fun o ho => hxo o ho)).1 hevD)
   obtain ⟨v, hv, hwsat⟩ := (hrows i ds).1 ⟨_, hevO, rfl, rfl⟩
   rw [hW, ← hIeq] at hwsat

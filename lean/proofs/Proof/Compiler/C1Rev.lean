@@ -6,16 +6,16 @@ import Proof.Compiler.Rev
 import Proof.Compiler.Exact
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc LoadProof Aeneas.Std
 
 variable {V : Type} [Vals V]
 
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
-theorem loaded_trigger_exact (hC : Compat M N) {σP σC : Draft.Str S.voc} (hσ : CmpOk M N σP)
+theorem loaded_trigger_exact (hC : Compat M N) {σP σC : Lang.Str S.voc} (hσ : CmpOk M N σP)
     {t : Efc.Enf.Trigger} {c : EF.EClause} (ht : EF.triggerToClause t = .ok c)
     (hwf : EF.filterWeaker false t.filter = true) (hex : t.guards.all (·.all EF.exactGuard) = true)
     {φ : UFormula S.voc} (hφ : formula N t.filter = some φ)

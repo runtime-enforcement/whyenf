@@ -11,9 +11,9 @@ import Proof.Compiler.PastUnder
 import Spec.Env
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
   WorkingSet evalList? DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace runA)
+open EnfflashVerified.EfRun (Trace runA)
 open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V}
@@ -49,16 +49,16 @@ structure Compat (N : Names Efc.TVar V) : Prop where
   val : ∀ d, M.val (EF.domToEf d) = N.dom d
 
 /-- The comparisons hold in the structure `σ` as the functions say. -/
-structure CmpOk (N : Names Efc.TVar V) (σ : Draft.Str S.voc) : Prop where
+structure CmpOk (N : Names Efc.TVar V) (σ : Lang.Str S.voc) : Prop where
   relop : ∀ (t : Efc.Enf.TT) (c : Efc.Dom) (l : EF.TE) (op : EF.Cmp) (r : EF.TE),
     EF.tryRelop t c = some (l, op, r) → ∀ v i,
-      (Draft.Formula.pred (M.cmp op) [teT (S := S) M l, teT M r]).sat σ v i ↔
-        (Draft.Formula.eq (term (S := S) N t) (N.dom c)).sat σ v i
+      (Lang.Formula.pred (M.cmp op) [teT (S := S) M l, teT M r]).sat σ v i ↔
+        (Lang.Formula.eq (term (S := S) N t) (N.dom c)).sat σ v i
   eq : ∀ (a : Term S.voc.toNames) (c : V) v i,
-    (Draft.Formula.pred (M.cmp .eq) [a, .const c]).sat σ v i ↔ (Draft.Formula.eq a c).sat σ v i
+    (Lang.Formula.pred (M.cmp .eq) [a, .const c]).sat σ v i ↔ (Lang.Formula.eq a c).sat σ v i
   /-- Equality of two terms. -/
   eqT : ∀ (a b : Term S.voc.toNames) v i,
-    (Draft.Formula.pred (M.cmp .eq) [a, b]).sat σ v i ↔ Term.eval S.voc v a = Term.eval S.voc v b
+    (Lang.Formula.pred (M.cmp .eq) [a, b]).sat σ v i ↔ Term.eval S.voc v a = Term.eval S.voc v b
 
 variable {M} {N : Names Efc.TVar V} (hC : Compat M N)
 include hC
@@ -79,57 +79,57 @@ theorem teTs_map (ts : List Efc.Enf.TT) : teTs (S := S) M (ts.map EF.termToEf) =
 
 omit hC in
 /-- The trigger's formula `φ` implies the filter's (`pos`), or the converse (`¬pos`), on `σ`. -/
-def FRel (σ : Draft.Str S.voc) (pos : Bool) (φ : UFormula S.voc) (e : EF.FE) : Prop :=
+def FRel (σ : Lang.Str S.voc) (pos : Bool) (φ : UFormula S.voc) (e : EF.FE) : Prop :=
   ∀ v i, (pos = true → φ.sat σ v i → (feF M e).sat σ v i) ∧ (pos = false → (feF M e).sat σ v i → φ.sat σ v i)
 
 omit hC in
-theorem foldAnd_sat (σ : Draft.Str S.voc) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ) :
+theorem foldAnd_sat (σ : Lang.Str S.voc) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ) :
     ∀ (es : List EF.FE) (acc : EF.FE), (feF M (es.foldl EF.FE.and acc)).sat σ v i ↔
       (feF M acc).sat σ v i ∧ ∀ e ∈ es, (feF M e).sat σ v i
   | [], acc => by simp
   | e :: es, acc => by
     rw [List.foldl_cons, foldAnd_sat σ v i es]
-    simp only [feF, Draft.Formula.sat, List.mem_cons, forall_eq_or_imp]
+    simp only [feF, Lang.Formula.sat, List.mem_cons, forall_eq_or_imp]
     tauto
 
 omit hC in
-theorem foldOr_sat (σ : Draft.Str S.voc) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ) :
+theorem foldOr_sat (σ : Lang.Str S.voc) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ) :
     ∀ (es : List EF.FE) (acc : EF.FE), (feF M (es.foldl EF.FE.or acc)).sat σ v i ↔
       (feF M acc).sat σ v i ∨ ∃ e ∈ es, (feF M e).sat σ v i
   | [], acc => by simp
   | e :: es, acc => by
     rw [List.foldl_cons, foldOr_sat σ v i es]
-    simp only [feF, UFormula.or, Draft.Formula.sat, List.mem_cons, exists_eq_or_imp]
+    simp only [feF, UFormula.or, Lang.Formula.sat, List.mem_cons, exists_eq_or_imp]
     tauto
 
 omit hC in
-theorem conjF_cons (σ : Draft.Str S.voc) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ) (e : EF.FE) (es : List EF.FE) :
+theorem conjF_cons (σ : Lang.Str S.voc) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ) (e : EF.FE) (es : List EF.FE) :
     (feF M (EF.foldConj (e :: es) true EF.FE.and)).sat σ v i ↔
       (feF M e).sat σ v i ∧ (feF M (EF.foldConj es true EF.FE.and)).sat σ v i := by
   simp only [EF.foldConj]
   rw [foldAnd_sat]
   cases es with
-  | nil => simp [feF, Draft.Formula.sat]
+  | nil => simp [feF, Lang.Formula.sat]
   | cons e' es => rw [foldAnd_sat]; simp only [List.mem_cons, forall_eq_or_imp]; try tauto
 
 omit hC in
-theorem disjF_cons (σ : Draft.Str S.voc) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ) (e : EF.FE) (es : List EF.FE) :
+theorem disjF_cons (σ : Lang.Str S.voc) (v : S.voc.𝕍 → S.voc.𝔻) (i : ℕ) (e : EF.FE) (es : List EF.FE) :
     (feF M (EF.foldConj (e :: es) false EF.FE.or)).sat σ v i ↔
       (feF M e).sat σ v i ∨ (feF M (EF.foldConj es false EF.FE.or)).sat σ v i := by
   simp only [EF.foldConj]
   rw [foldOr_sat]
   cases es with
-  | nil => simp [feF, UFormula.bot, Draft.Formula.sat]
+  | nil => simp [feF, UFormula.bot, Lang.Formula.sat]
   | cons e' es => rw [foldOr_sat]; simp only [List.mem_cons, exists_eq_or_imp]; try tauto
 
 omit hC in
-theorem frel_conj {σ : Draft.Str S.voc} {pos : Bool} :
+theorem frel_conj {σ : Lang.Str S.voc} {pos : Bool} :
     ∀ {fs : List Efc.Enf.TF},
     List.Forall (fun f => ∀ φ, formula (S := S) N f = some φ → FRel (M := M) σ pos φ (EF.filterOf f)) fs →
     ∀ φ, conj (S := S) N fs = some φ → FRel (M := M) σ pos φ (EF.foldConj (EF.filterOfList fs) true EF.FE.and)
   | [], _, φ, h => by
     simp only [conj, Option.some.injEq] at h; subst h
-    intro v i; simp [EF.filterOfList, EF.foldConj, feF, Draft.Formula.sat]
+    intro v i; simp [EF.filterOfList, EF.foldConj, feF, Lang.Formula.sat]
   | [f], hf, φ, h => by
     simp only [conj] at h
     intro v i
@@ -144,18 +144,18 @@ theorem frel_conj {σ : Draft.Str S.voc} {pos : Bool} :
     intro v i
     simp only [EF.filterOfList] at h2 ⊢
     rw [conjF_cons]
-    simp only [Draft.Formula.sat]
+    simp only [Lang.Formula.sat]
     exact ⟨fun hp hs => ⟨(h1 v i).1 hp hs.1, (h2 v i).1 hp hs.2⟩,
       fun hp hs => ⟨(h1 v i).2 hp hs.1, (h2 v i).2 hp hs.2⟩⟩
 
 omit hC in
-theorem frel_disj {σ : Draft.Str S.voc} {pos : Bool} :
+theorem frel_disj {σ : Lang.Str S.voc} {pos : Bool} :
     ∀ {fs : List Efc.Enf.TF},
     List.Forall (fun f => ∀ φ, formula (S := S) N f = some φ → FRel (M := M) σ pos φ (EF.filterOf f)) fs →
     ∀ φ, disj (S := S) N fs = some φ → FRel (M := M) σ pos φ (EF.foldConj (EF.filterOfList fs) false EF.FE.or)
   | [], _, φ, h => by
     simp only [disj, Option.some.injEq] at h; subst h
-    intro v i; simp [EF.filterOfList, EF.foldConj, feF, Draft.Formula.sat]
+    intro v i; simp [EF.filterOfList, EF.foldConj, feF, Lang.Formula.sat]
   | [f], hf, φ, h => by
     simp only [disj] at h
     intro v i
@@ -170,7 +170,7 @@ theorem frel_disj {σ : Draft.Str S.voc} {pos : Bool} :
     intro v i
     simp only [EF.filterOfList] at h2 ⊢
     rw [disjF_cons]
-    simp only [UFormula.or, Draft.Formula.sat]
+    simp only [UFormula.or, Lang.Formula.sat]
     constructor
     · intro hp hs
       by_contra hn
@@ -182,7 +182,7 @@ theorem frel_disj {σ : Draft.Str S.voc} {pos : Bool} :
       · exact nb ((h2 v i).2 hp hs)
 
 section main
-variable {σ : Draft.Str S.voc} (hσ : CmpOk M N σ)
+variable {σ : Lang.Str S.voc} (hσ : CmpOk M N σ)
 include hσ
 
 theorem frel_top (pos : Bool) : FRel (M := M) σ pos .top (.bool true) := fun _ _ =>
@@ -235,7 +235,7 @@ theorem filterOfForm_good : ∀ (pos : Bool) (g : Form TVar Unit), EF.filterWeak
     obtain ⟨a, ha, rfl⟩ := hφ
     have h := filterOf_good (!pos) f hw a ha
     intro v i
-    simp only [EF.filterOfForm, feF, Draft.Formula.sat]
+    simp only [EF.filterOfForm, feF, Lang.Formula.sat]
     cases pos
     · exact ⟨(fun h' => by cases h'), fun _ h1 h2 => h1 ((h v i).1 rfl h2)⟩
     · exact ⟨fun _ h1 h2 => h1 ((h v i).2 rfl h2), (fun h' => by cases h')⟩
@@ -254,7 +254,7 @@ theorem filterOfForm_good : ∀ (pos : Bool) (g : Form TVar Unit), EF.filterWeak
     have h1 := filterOf_good (!pos) f hw.1 a ha
     have h2 := filterOf_good pos g hw.2 b hb
     intro v i
-    simp only [EF.filterOfForm, feF, UFormula.imp, UFormula.or, Draft.Formula.sat]
+    simp only [EF.filterOfForm, feF, UFormula.imp, UFormula.or, Lang.Formula.sat]
     cases pos
     · refine ⟨(fun h' => by cases h'), fun _ hs ⟨ha', hnb⟩ => hs ⟨fun hna => hna ((h1 v i).1 rfl ha'), ?_⟩⟩
       intro hb'; exact hnb ((h2 v i).2 rfl hb')

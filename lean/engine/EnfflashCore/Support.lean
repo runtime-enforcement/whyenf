@@ -5,7 +5,7 @@
 import EnfflashCore.XSem
 
 namespace EnfflashCore
-open Draft (Vocabulary Program Item Clause Filter Atom EGuard Interpretation Val Tables WorkingSet REv Eval Interp rows)
+open Lang (Vocabulary Program Item Clause Filter Atom EGuard Interpretation Val Tables WorkingSet REv Eval Interp rows)
 
 variable {Voc : Vocabulary}
 
@@ -162,7 +162,7 @@ theorem eval_local (d : Item Voc.toNames) {R R' : Interpretation Voc} (T : Table
     | false =>
       simp only [Eval]
       rw [rows_local a _ _ fun p hp => h p (Or.inl hp)]
-      have : ∀ x, (∃ c ∈ r, x ∈ rows R c (cols.map Draft.Col.var)) ↔ ∃ c ∈ r, x ∈ rows R' c (cols.map Draft.Col.var) :=
+      have : ∀ x, (∃ c ∈ r, x ∈ rows R c (cols.map Lang.Col.var)) ↔ ∃ c ∈ r, x ∈ rows R' c (cols.map Lang.Col.var) :=
         fun x => exists_congr fun c => and_congr_right fun hc => by
           rw [rows_local c _ _ fun p hp => h p (Or.inr ⟨c, hc, hp⟩)]
       simp only [this]

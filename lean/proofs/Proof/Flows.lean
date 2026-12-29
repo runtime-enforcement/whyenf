@@ -25,38 +25,38 @@ theorem stable_funs (stable : ℕ → Bool) : ∀ {t : Efc.Core.Term} {t' : eval
   | .var y, t', h, _, f, hf => by
     simp only [liftTerm, Option.map_eq_map, Option.map_eq_some_iff] at h
     obtain ⟨y', _, rfl⟩ := h
-    simp [Term.abs, Draft.Term.funs] at hf
+    simp [Term.abs, Lang.Term.funs] at hf
   | .const v, t', h, _, f, hf => by
     simp only [liftTerm, Option.some.injEq] at h; subst h
-    simp [Term.abs, Draft.Term.funs] at hf
+    simp [Term.abs, Lang.Term.funs] at hf
   | .app g ts, t', h, hs, f, hf => by
     simp only [liftTerm, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at h
     obtain ⟨g', hg, ts', hts, rfl⟩ := h
     simp only [Efc.Check.stableTerm, Bool.and_eq_true] at hs
-    simp only [Term.abs, Draft.Term.funs, Set.mem_union, Set.mem_singleton_iff] at hf
+    simp only [Term.abs, Lang.Term.funs, Set.mem_union, Set.mem_singleton_iff] at hf
     rcases hf with rfl | hf
     · rw [(u32_some hg).1]; exact hs.1
     · exact stables_funs stable hts hs.2 f hf
 theorem stables_funs (stable : ℕ → Bool) : ∀ {ts : List Efc.Core.Term} {ts' : eval.Terms V},
     liftTerms ts = some ts' → Efc.Check.stableTerms stable ts = true →
-      ∀ f ∈ Draft.Term.funsList (Terms.abs S ts'), stable f.val = true
+      ∀ f ∈ Lang.Term.funsList (Terms.abs S ts'), stable f.val = true
   | [], ts', h, _, f, hf => by
     simp only [liftTerms, Option.some.injEq] at h; subst h
-    simp [Terms.abs, Draft.Term.funsList] at hf
+    simp [Terms.abs, Lang.Term.funsList] at hf
   | t :: ts, ts', h, hs, f, hf => by
     simp only [liftTerms, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at h
     obtain ⟨t', ht, ts', hts, rfl⟩ := h
     simp only [Efc.Check.stableTerms, Bool.and_eq_true] at hs
-    simp only [Terms.abs, Draft.Term.funsList, Set.mem_union] at hf
+    simp only [Terms.abs, Lang.Term.funsList, Set.mem_union] at hf
     rcases hf with hf | hf
     · exact stable_funs stable ht hs.1 f hf
     · exact stables_funs stable hts hs.2 f hf
 end
 
 theorem terms_get : ∀ {ts : List Efc.Core.Term} {ts' : eval.Terms V}, liftTerms ts = some ts' →
-    ∀ (j : ℕ) (t : Draft.Term S.voc.toNames), (Terms.abs S ts')[j]? = some t →
+    ∀ (j : ℕ) (t : Lang.Term S.voc.toNames), (Terms.abs S ts')[j]? = some t →
       ∃ t₀ t', ts[j]? = some t₀ ∧ liftTerm t₀ = some t' ∧ t = Term.abs S t'
   | [], ts', h, j, t, ht => by
     simp only [liftTerms, Option.some.injEq] at h; subst h
@@ -75,7 +75,7 @@ theorem terms_get : ∀ {ts : List Efc.Core.Term} {ts' : eval.Terms V}, liftTerm
       exact ⟨a, b, by simpa using h1, h2, h3⟩
 
 theorem terms_mem {ts : List Efc.Core.Term} {ts' : eval.Terms V} (h : liftTerms ts = some ts')
-    {t : Draft.Term S.voc.toNames} (ht : t ∈ Terms.abs S ts') :
+    {t : Lang.Term S.voc.toNames} (ht : t ∈ Terms.abs S ts') :
     ∃ t₀ t', t₀ ∈ ts ∧ liftTerm t₀ = some t' ∧ t = Term.abs S t' := by
   obtain ⟨j, hj⟩ := List.getElem?_of_mem ht
   obtain ⟨t₀, t', h1, h2, h3⟩ := terms_get S h j t hj
@@ -86,7 +86,7 @@ theorem terms_mem {ts : List Efc.Core.Term} {ts' : eval.Terms V} (h : liftTerms 
 /-- `x` at `(q, i)` of a guard read back from `k₀` is at a position of `guardPos`. -/
 theorem at_guardPos {c₀ : Efc.Core.Clause} {k₀ : List Efc.Core.Atom} (hk₀ : k₀ ∈ c₀.guards)
     {k' : alloc.vec.Vec (eval.Atom V)} (hk : liftList liftAtom k₀ = some k')
-    {κ : Draft.EGuard S.voc.toNames} (hκ : κ.toList = k'.val.map (Atom.abs S)) {x q : U32} {i : ℕ}
+    {κ : Lang.EGuard S.voc.toNames} (hκ : κ.toList = k'.val.map (Atom.abs S)) {x q : U32} {i : ℕ}
     (hat : Fin.At κ x q i) : ∃ n, u32 n = some x ∧ (q.val, i) ∈ Efc.Check.guardPos c₀ n := by
   obtain ⟨args, hmem, hai⟩ := hat
   rw [hκ, List.mem_map] at hmem
@@ -102,7 +102,7 @@ theorem at_guardPos {c₀ : Efc.Core.Clause} {k₀ : List Efc.Core.Atom} (hk₀ 
     simp only [liftAtom, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hl
     obtain ⟨q', hq, args', hargs, rfl⟩ := hl
-    simp only [Atom.abs, Draft.Atom.pred.injEq] at hab
+    simp only [Atom.abs, Lang.Atom.pred.injEq] at hab
     obtain ⟨rfl, rfl⟩ := hab
     rw [List.getElem?_map] at hai
     obtain ⟨g, hg, hgx⟩ := Option.map_eq_some_iff.1 hai
@@ -116,7 +116,7 @@ theorem at_guardPos {c₀ : Efc.Core.Clause} {k₀ : List Efc.Core.Atom} (hk₀ 
     | var n =>
       simp only [liftArg, Option.map_eq_map, Option.map_eq_some_iff] at h3
       obtain ⟨n', hn, rfl⟩ := h3
-      simp only [Arg.abs, Draft.GArg.var.injEq] at hgx
+      simp only [Arg.abs, Lang.GArg.var.injEq] at hgx
       subst hgx
       refine ⟨n, hn, ?_⟩
       simp only [Efc.Check.guardPos, List.mem_flatMap, List.mem_flatten]
@@ -127,8 +127,8 @@ theorem at_guardPos {c₀ : Efc.Core.Clause} {k₀ : List Efc.Core.Atom} (hk₀ 
 
 /-- The guards of a clause read back come from those of the compiler's clause. -/
 theorem guard_src {c₀ : Efc.Core.Clause} {c' : eval.Clause V} (hc : liftClause c₀ = some c')
-    (hconj : ConjOk c') {π : Draft.EGuards S.voc.toNames} {φ : Option (Draft.Filter S.voc.toNames)}
-    (he : clauseBack S c' = .guarded π φ) {κ : Draft.EGuard S.voc.toNames} (hκ : κ ∈ π.toList) :
+    (hconj : ConjOk c') {π : Lang.EGuards S.voc.toNames} {φ : Option (Lang.Filter S.voc.toNames)}
+    (he : clauseBack S c' = .guarded π φ) {κ : Lang.EGuard S.voc.toNames} (hκ : κ ∈ π.toList) :
     ∃ k₀ ∈ c₀.guards, ∃ k', liftList liftAtom k₀ = some k' ∧ κ.toList = k'.val.map (Atom.abs S) := by
   rcases clauseBack_eq S hconj with ⟨_, he'⟩ | ⟨π', he', hπ⟩
   · rw [he'] at he; cases he
@@ -141,8 +141,8 @@ theorem guard_src {c₀ : Efc.Core.Clause} {c' : eval.Clause V} (hc : liftClause
   exact ⟨k₀, hk₀, k', hl, hkk.symm⟩
 
 /-- The filter of a clause read back reads only variables of each conjunction of guards, if it is bound. -/
-theorem filter_bound {c' : eval.Clause V} (hconj : ConjOk c') (hb : Bound S ∅ c') {π : Draft.EGuards S.voc.toNames}
-    {φ : Option (Draft.Filter S.voc.toNames)} (he : clauseBack S c' = .guarded π φ) {κ : Draft.EGuard S.voc.toNames}
+theorem filter_bound {c' : eval.Clause V} (hconj : ConjOk c') (hb : Bound S ∅ c') {π : Lang.EGuards S.voc.toNames}
+    {φ : Option (Lang.Filter S.voc.toNames)} (he : clauseBack S c' = .guarded π φ) {κ : Lang.EGuard S.voc.toNames}
     (hκ : κ ∈ π.toList) : ∀ f ∈ φ, f.fv ⊆ Fin.guardVars κ := by
   rcases clauseBack_eq S hconj with ⟨_, he'⟩ | ⟨π', he', hπ⟩
   · rw [he'] at he; cases he
@@ -157,17 +157,17 @@ theorem filter_bound {c' : eval.Clause V} (hconj : ConjOk c') (hb : Bound S ∅ 
   · cases h
   refine ⟨Atom.abs S γ, by rw [← hkk]; exact List.mem_map_of_mem hγ, ?_⟩
   cases γ with
-  | Pred q args => exact ⟨.var x, List.mem_map.2 ⟨_, h, rfl⟩, by simp [Draft.GArg.term, Draft.Term.vars]⟩
+  | Pred q args => exact ⟨.var x, List.mem_map.2 ⟨_, h, rfl⟩, by simp [Lang.GArg.term, Lang.Term.vars]⟩
   | Eq y v => exact h
 
 mutual
 /-- A term that the engine may evaluate gives its functions their numbers of arguments. -/
 theorem termOk_arity : ∀ (t : eval.Term V), TermOk S t → (Term.abs S t).ArityOK S.voc
-  | .Var _, _ => by simp [Term.abs, Draft.Term.ArityOK]
-  | .Const _, _ => by simp [Term.abs, Draft.Term.ArityOK]
+  | .Var _, _ => by simp [Term.abs, Lang.Term.ArityOK]
+  | .Const _, _ => by simp [Term.abs, Lang.Term.ArityOK]
   | .App f ts, h => by
     rw [TermOk] at h
-    simp only [Term.abs, Draft.Term.ArityOK]
+    simp only [Term.abs, Lang.Term.ArityOK]
     exact ⟨h.2.1, fun t ht => termsOk_arity ts h.2.2 t ht⟩
 theorem termsOk_arity : ∀ (ts : eval.Terms V), TermsOk S ts → ∀ t ∈ Terms.abs S ts, t.ArityOK S.voc
   | .Nil, _, t, ht => by simp [Terms.abs] at ht
@@ -199,7 +199,7 @@ theorem levelsOk_mem {fs : List Efc.Check.Flow} {lv : List ((ℕ × ℕ) × ℕ)
 theorem flowOk_term (stable : ℕ → Bool) {fs : List Efc.Check.Flow} {lv : List ((ℕ × ℕ) × ℕ)}
     (hlv : Efc.Check.levelsOk fs lv = true) {c₀ : Efc.Core.Clause} {k₀ : List Efc.Core.Atom}
     (hk₀ : k₀ ∈ c₀.guards) {k' : alloc.vec.Vec (eval.Atom V)} (hk : liftList liftAtom k₀ = some k')
-    {κ : Draft.EGuard S.voc.toNames} (hκ : κ.toList = k'.val.map (Atom.abs S)) {t₀ : Efc.Core.Term}
+    {κ : Lang.EGuard S.voc.toNames} (hκ : κ.toList = k'.val.map (Atom.abs S)) {t₀ : Efc.Core.Term}
     {t' : eval.Term V} (ht : liftTerm t₀ = some t') (p : U32) (j : ℕ)
     (hfs : Efc.Check.termFlows stable c₀ (p.val, j) t₀ ⊆ fs) :
     Fin.FlowOk (stabOf stable) (lvlOf lv) κ (Term.abs S t') p j := by
@@ -268,7 +268,7 @@ def rowNames (l : Efc.Core.Loaded) : Set U32 := {q | (Efc.Check.width l.rels q.v
 theorem guardIn_back {l : Efc.Core.Loaded} {c₀ : Efc.Core.Clause}
     (hrows : Efc.Check.guardsRows l.rels c₀ = true) {k₀ : List Efc.Core.Atom} (hk₀ : k₀ ∈ c₀.guards)
     {k' : alloc.vec.Vec (eval.Atom V)} (hk : liftList liftAtom k₀ = some k')
-    {κ : Draft.EGuard S.voc.toNames} (hκ : κ.toList = k'.val.map (Atom.abs S)) : Fin.GuardIn (rowNames l) κ := by
+    {κ : Lang.EGuard S.voc.toNames} (hκ : κ.toList = k'.val.map (Atom.abs S)) : Fin.GuardIn (rowNames l) κ := by
   intro γ hγ q args hq
   subst hq
   rw [hκ, List.mem_map] at hγ
@@ -284,7 +284,7 @@ theorem guardIn_back {l : Efc.Core.Loaded} {c₀ : Efc.Core.Clause}
     simp only [liftAtom, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hl
     obtain ⟨q', hq, args', _, rfl⟩ := hl
-    simp only [Atom.abs, Draft.Atom.pred.injEq] at hab
+    simp only [Atom.abs, Lang.Atom.pred.injEq] at hab
     obtain ⟨rfl, -⟩ := hab
     simp only [Efc.Check.guardsRows, List.all_eq_true, List.mem_flatten] at hrows
     have := hrows _ ⟨k₀, hk₀, ha₀⟩
@@ -328,7 +328,7 @@ def secLevels (l : Efc.Core.Loaded) (s₀ : Efc.Core.Section) : List ((ℕ × �
 include hF hP hA hs₀ in
 /-- **A rule of a section, read back, flows with the levels of its section.** -/
 theorem ruleFlows_back {r₀ : Efc.Core.Rule} (hr₀ : r₀ ∈ s₀.rules) {r' : engine.Rule V}
-    (hl : liftRule r₀ = some r') (k : ℕ) (B₀ : Set V) (tms : List (Draft.Term S.voc.toNames))
+    (hl : liftRule r₀ = some r') (k : ℕ) (B₀ : Set V) (tms : List (Lang.Term S.voc.toNames))
     (htms : ∀ t ∈ Terms.abs S r'.args, t ∈ tms ∧ t.consts ⊆ B₀)
     (hcc : Fin.ConstsIn B₀ (clauseBack S r'.trigger)) :
     Fin.RuleFlows (rowNames l) (stabOf stable) (lvlOf (secLevels stable l s₀)) B₀ tms (ruleBack S k r') := by
@@ -388,7 +388,7 @@ theorem termFlows_var (s s' : ℕ → Bool) (c : Efc.Core.Clause) (dst : ℕ × 
     Efc.Check.termFlows s c dst (.var n) = Efc.Check.termFlows s' c dst (.var n) := by
   simp [Efc.Check.termFlows, Efc.Check.stableTerm]
 
-theorem colTerms_get {xs : List U32} {j : ℕ} {t : Draft.Term S.voc.toNames}
+theorem colTerms_get {xs : List U32} {j : ℕ} {t : Lang.Term S.voc.toNames}
     (h : (Fin.colTerms (colsBack S xs))[j]? = some t) : ∃ x, xs[j]? = some x ∧ t = .var x := by
   simp only [Fin.colTerms, colsBack, List.map_map, List.getElem?_map, Option.map_eq_some_iff,
     Function.comp] at h
@@ -495,8 +495,8 @@ theorem aggFlows_back {l : Efc.Core.Loaded} {fs : List Efc.Check.Flow}
     · rw [he'] at hφ; cases hφ
 
 /-- The parts of `DefFlows` that are not about flows: constants, terms, aggregations. -/
-def DefExtras (B₀ : Set V) (tms : List (Draft.Term S.voc.toNames)) (ags : List (U32 × ℕ × List (Draft.Term S.voc.toNames)))
-    (doms : List (Set U32)) : Draft.Item S.voc.toNames → Prop
+def DefExtras (B₀ : Set V) (tms : List (Lang.Term S.voc.toNames)) (ags : List (U32 × ℕ × List (Lang.Term S.voc.toNames)))
+    (doms : List (Set U32)) : Lang.Item S.voc.toNames → Prop
   | .let_ _ false _ cols c => Fin.ConstsIn B₀ c ∧ ∀ t ∈ Fin.colTerms cols, t ∈ tms
   | .table _ false _ cols _ a _ => Fin.ConstsIn B₀ a ∧ ∀ t ∈ Fin.colTerms cols, t ∈ tms
   | .agg _ _ _ g ss _ ys c => Fin.ConstsIn B₀ c ∧ (g, ys.length, ss) ∈ ags ∧
@@ -521,8 +521,8 @@ include hF hP hA in
 theorem defFlows_back
     (hlv : Efc.Check.levelsOk (Efc.Check.sectionFlows stable l s₀) (secLevels stable l s₀) = true)
     {d₀ : Efc.Core.Def} (hd₀ : d₀ ∈ l.prog.defs) {d' : engine.Def V}
-    (hl : liftDef d₀ = some d') (win : U32 → Option (ℕ × Option ℕ)) (B₀ : Set V) (tms : List (Draft.Term S.voc.toNames))
-    (ags : List (U32 × ℕ × List (Draft.Term S.voc.toNames))) (doms : List (Set U32))
+    (hl : liftDef d₀ = some d') (win : U32 → Option (ℕ × Option ℕ)) (B₀ : Set V) (tms : List (Lang.Term S.voc.toNames))
+    (ags : List (U32 × ℕ × List (Lang.Term S.voc.toNames))) (doms : List (Set U32))
     (hx : DefExtras S B₀ tms ags doms (defBack S win d')) :
     Fin.DefFlows (rowNames l) (stabOf stable) (lvlOf (secLevels stable l s₀)) B₀ tms ags doms
       (defBack S win d') := by
@@ -580,23 +580,23 @@ variable {R : Type} (table : ℕ → table.Table V R) {l : Efc.Core.Loaded} {pro
 
 include hok hA hp hk in
 /-- The sections of the program read back are those of the engine, rule by rule. -/
-theorem sections_back : ∀ s' ∈ (Draft.sections (readback S l prog kinds ws tpv).prog.items none), ∃ s ∈ prog.sections.val,
+theorem sections_back : ∀ s' ∈ (Lang.sections (readback S l prog kinds ws tpv).prog.items none), ∃ s ∈ prog.sections.val,
     s'.1 = (if s.fixpoint then .fixpoint else .once) ∧ ∀ it ∈ s'.2, ∃ r ∈ s.rules.val, ∃ k, it = ruleBack S k r := by
-  have hsec : (Draft.sections (readback S l prog kinds ws tpv).prog.items none) =
-      Draft.sections (secItems S 0 prog.sections.val) none := by
-    show Draft.sections (_ ++ _) none = _
+  have hsec : (Lang.sections (readback S l prog kinds ws tpv).prog.items none) =
+      Lang.sections (secItems S 0 prog.sections.val) none := by
+    show Lang.sections (_ ++ _) none = _
     refine sectionsAux_nonsec _ _ fun it hit => ?_
     obtain ⟨p, _, hi⟩ := List.mem_filterMap.1 hit
     rcases itemOf_cases S hi with ⟨d, _, _, rfl⟩ | ⟨t, _, _, rfl⟩
     · cases d <;> exact ⟨rfl, fun _ h => by cases h⟩
     · exact ⟨rfl, fun _ h => by cases h⟩
   rw [hsec]
-  have key : ∀ (ss : List (engine.Section V)) (k : ℕ), ∀ s' ∈ Draft.sections (secItems S k ss) none,
+  have key : ∀ (ss : List (engine.Section V)) (k : ℕ), ∀ s' ∈ Lang.sections (secItems S k ss) none,
       ∃ s ∈ ss, s'.1 = (if s.fixpoint then .fixpoint else .once) ∧
         ∀ it ∈ s'.2, ∃ r ∈ s.rules.val, ∃ k, it = ruleBack S k r := by
     intro ss
     induction ss with
-    | nil => intro k s' hs'; simp [secItems, Draft.sections] at hs'
+    | nil => intro k s' hs'; simp [secItems, Lang.sections] at hs'
     | cons s ss ih =>
       intro k s' hs'
       rw [sectionsAux_secItems] at hs'
@@ -639,7 +639,7 @@ theorem test_notRow {t : TestDef V} (ht : t ∈ testsOf kinds) : t.1 ∉ rowName
 end
 
 /-- The parts of `RuleFlows` that are not about flows. -/
-def RuleExtras (B₀ : Set V) (tms : List (Draft.Term S.voc.toNames)) : Draft.Item S.voc.toNames → Prop
+def RuleExtras (B₀ : Set V) (tms : List (Lang.Term S.voc.toNames)) : Lang.Item S.voc.toNames → Prop
   | .rule _ _ _ ts _ _ c _ => Fin.ConstsIn B₀ c ∧ ∀ t ∈ ts, t ∈ tms ∧ t.consts ⊆ B₀
   | _ => True
 
@@ -665,16 +665,16 @@ include hok hA hp hk in
     (of relations of rows), of the tables and of what was caused or suppressed before. -/
 theorem readback_sections_end (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
     (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
-    (B₀ : Set V) (hB : B₀.Finite) (tms : List (Draft.Term S.voc.toNames))
-    (ags : List (U32 × ℕ × List (Draft.Term S.voc.toNames))) (doms : List (Set U32)) (hdoms : ∀ F ∈ doms, F.Finite)
+    (B₀ : Set V) (hB : B₀.Finite) (tms : List (Lang.Term S.voc.toNames))
+    (ags : List (U32 × ℕ × List (Lang.Term S.voc.toNames))) (doms : List (Set U32)) (hdoms : ∀ F ∈ doms, F.Finite)
     (hx : ∀ d ∈ (defsOf (readback S l prog kinds ws tpv).prog), DefExtras S B₀ tms ags doms d.2)
-    (hrx : ∀ s' ∈ (Draft.sections (readback S l prog kinds ws tpv).prog.items none), ∀ it ∈ s'.2, RuleExtras S B₀ tms it)
-    {s' : Draft.SecKind × List (Draft.Item S.voc.toNames)} (hs' : s' ∈ (Draft.sections (readback S l prog kinds ws tpv).prog.items none))
-    (hfix : s'.1 = .fixpoint) (last : Bool) (len : ℕ) (T : Draft.Tables S.voc) (τ : ℕ)
-    (D : Set (Draft.REv S.voc)) (hD : ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B₀)
+    (hrx : ∀ s' ∈ (Lang.sections (readback S l prog kinds ws tpv).prog.items none), ∀ it ∈ s'.2, RuleExtras S B₀ tms it)
+    {s' : Lang.SecKind × List (Lang.Item S.voc.toNames)} (hs' : s' ∈ (Lang.sections (readback S l prog kinds ws tpv).prog.items none))
+    (hfix : s'.1 = .fixpoint) (last : Bool) (len : ℕ) (T : Lang.Tables S.voc) (τ : ℕ)
+    (D : Set (Lang.REv S.voc)) (hD : ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B₀)
     (hT : ∀ q t row, (t, row) ∈ T q → ∀ d ∈ row, d ∈ B₀) (x : Ext.Acts S.voc)
     (hx0 : ∀ e ∈ x.2.1 ∪ x.2.2, ∀ d ∈ e.2, d ∈ B₀) :
-    (Draft.repeatUntilUnchanged (Ext.pass (readback S l prog kinds ws tpv) last len s'.2 T τ D) x).isSome := by
+    (Lang.repeatUntilUnchanged (Ext.pass (readback S l prog kinds ws tpv) last len s'.2 T τ D) x).isSome := by
   have hF := flowPasses hflow
   obtain ⟨_, hsecs, _⟩ := liftProgram_some hp
   obtain ⟨s, hs, hkind, hits⟩ := sections_back S table hok hA hp hk s' hs'
@@ -712,43 +712,43 @@ end
 
 /-! ### Terms, aggregations and constants of a program -/
 
-def itemTerms : Draft.Item S.voc.toNames → List (Draft.Term S.voc.toNames)
+def itemTerms : Lang.Item S.voc.toNames → List (Lang.Term S.voc.toNames)
   | .rule _ _ _ ts _ _ _ _ => ts
   | .let_ _ false _ cols _ => Fin.colTerms cols
   | .table _ false _ cols _ _ _ => Fin.colTerms cols
   | _ => []
 
-def itemClauses : Draft.Item S.voc.toNames → List (Draft.Clause S.voc.toNames)
+def itemClauses : Lang.Item S.voc.toNames → List (Lang.Clause S.voc.toNames)
   | .rule _ _ _ _ _ _ c _ | .let_ _ _ _ _ c | .table _ _ _ _ _ c _ | .agg _ _ _ _ _ _ _ c => [c]
   | _ => []
 
-def clauseConsts : Draft.Clause S.voc.toNames → Set V
+def clauseConsts : Lang.Clause S.voc.toNames → Set V
   | .guarded π _ => {d | ∃ κ ∈ π.toList, d ∈ Fin.guardConsts κ}
   | .filter _ => ∅
 
-def itemAgs : Draft.Item S.voc.toNames → List (U32 × ℕ × List (Draft.Term S.voc.toNames))
+def itemAgs : Lang.Item S.voc.toNames → List (U32 × ℕ × List (Lang.Term S.voc.toNames))
   | .agg _ _ _ g ss _ ys _ => [(g, ys.length, ss)]
   | _ => []
 
-def itemDoms : Draft.Item S.voc.toNames → List (Set U32)
+def itemDoms : Lang.Item S.voc.toNames → List (Set U32)
   | .agg _ _ _ _ _ _ _ (.guarded π _) => π.toList.map Fin.guardVars
   | _ => []
 
-def tmsOf (P : Ext.XProgram S.voc) : List (Draft.Term S.voc.toNames) := P.prog.items.flatMap (itemTerms S)
-def agsOf (P : Ext.XProgram S.voc) : List (U32 × ℕ × List (Draft.Term S.voc.toNames)) := P.prog.items.flatMap (itemAgs S)
+def tmsOf (P : Ext.XProgram S.voc) : List (Lang.Term S.voc.toNames) := P.prog.items.flatMap (itemTerms S)
+def agsOf (P : Ext.XProgram S.voc) : List (U32 × ℕ × List (Lang.Term S.voc.toNames)) := P.prog.items.flatMap (itemAgs S)
 def domsOf (P : Ext.XProgram S.voc) : List (Set U32) := P.prog.items.flatMap (itemDoms S)
 
 /-- The constants of a program: of its guards and of the terms of its effects. -/
 def constsOf (P : Ext.XProgram S.voc) : Set V :=
   {d | ∃ it ∈ P.prog.items, (∃ c ∈ itemClauses S it, d ∈ clauseConsts S c) ∨ ∃ t ∈ itemTerms S it, d ∈ t.consts}
 
-theorem guardConsts_finite (κ : Draft.EGuard S.voc.toNames) : (Fin.guardConsts κ).Finite := by
-  have h1 : ∀ γ : Draft.Atom S.voc.toNames, ({a | (∃ q args, ∃ c : V, γ = .pred q args ∧ Draft.GArg.val c ∈ args ∧ a = S.voc.val c) ∨
+theorem guardConsts_finite (κ : Lang.EGuard S.voc.toNames) : (Fin.guardConsts κ).Finite := by
+  have h1 : ∀ γ : Lang.Atom S.voc.toNames, ({a | (∃ q args, ∃ c : V, γ = .pred q args ∧ Lang.GArg.val c ∈ args ∧ a = S.voc.val c) ∨
       ∃ x, ∃ c : V, γ = .eq x c ∧ a = S.voc.val c} : Set S.voc.𝔻).Finite := by
     intro γ
     cases γ with
     | pred q args =>
-      refine ((List.finite_toSet args).biUnion (t := fun g => {a | ∃ c, g = Draft.GArg.val c ∧ a = S.voc.val c}) fun g _ =>
+      refine ((List.finite_toSet args).biUnion (t := fun g => {a | ∃ c, g = Lang.GArg.val c ∧ a = S.voc.val c}) fun g _ =>
         Set.Subsingleton.finite ?_).subset ?_
       · rintro a ⟨c, h, rfl⟩ b ⟨c', h', rfl⟩
         rw [h] at h'; cases h'; rfl
@@ -764,7 +764,7 @@ theorem guardConsts_finite (κ : Draft.EGuard S.voc.toNames) : (Fin.guardConsts 
   rintro a ⟨γ, hγ, h⟩
   exact Set.mem_biUnion hγ h
 
-theorem clauseConsts_finite (c : Draft.Clause S.voc.toNames) : (clauseConsts S c).Finite := by
+theorem clauseConsts_finite (c : Lang.Clause S.voc.toNames) : (clauseConsts S c).Finite := by
   cases c with
   | guarded π φ =>
     exact ((List.finite_toSet π.toList).biUnion fun κ _ => guardConsts_finite S κ).subset
@@ -775,7 +775,7 @@ theorem constsOf_finite (P : Ext.XProgram S.voc) : (constsOf S P).Finite := by
   refine ((List.finite_toSet P.prog.items).biUnion (t := fun it =>
       (⋃ c ∈ {c | c ∈ itemClauses S it}, clauseConsts S c) ∪ ⋃ t ∈ {t | t ∈ itemTerms S it}, t.consts)
     fun it _ => (((List.finite_toSet (itemClauses S it)).biUnion fun c _ => clauseConsts_finite S c).union
-      ((List.finite_toSet (itemTerms S it)).biUnion fun t _ => Draft.Term.consts_finite t))).subset ?_
+      ((List.finite_toSet (itemTerms S it)).biUnion fun t _ => Lang.Term.consts_finite t))).subset ?_
   rintro d ⟨it, hit, (⟨c, hc, hd⟩ | ⟨t, ht, hd⟩)⟩
   · exact Set.mem_biUnion hit (Or.inl (Set.mem_biUnion hc hd))
   · exact Set.mem_biUnion hit (Or.inr (Set.mem_biUnion ht hd))
@@ -790,8 +790,8 @@ theorem domsOf_finite (P : Ext.XProgram S.voc) : ∀ F ∈ domsOf S P, F.Finite 
     exact Fin.guardVars_finite κ
   · cases hF
 
-theorem constsIn_of {P : Ext.XProgram S.voc} {B₀ : Set V} (hB : constsOf S P ⊆ B₀) {it : Draft.Item S.voc.toNames}
-    (hit : it ∈ P.prog.items) {c : Draft.Clause S.voc.toNames} (hc : c ∈ itemClauses S it) : Fin.ConstsIn B₀ c := by
+theorem constsIn_of {P : Ext.XProgram S.voc} {B₀ : Set V} (hB : constsOf S P ⊆ B₀) {it : Lang.Item S.voc.toNames}
+    (hit : it ∈ P.prog.items) {c : Lang.Clause S.voc.toNames} (hc : c ∈ itemClauses S it) : Fin.ConstsIn B₀ c := by
   cases c with
   | guarded π φ => exact fun κ hκ d hd => hB ⟨it, hit, .inl ⟨_, hc, κ, hκ, hd⟩⟩
   | filter φ => trivial
@@ -819,7 +819,7 @@ theorem defExtras_of {P : Ext.XProgram S.voc} {B₀ : Set V} (hB : constsOf S P 
   | _ => trivial
 
 theorem ruleExtras_of {P : Ext.XProgram S.voc} {B₀ : Set V} (hB : constsOf S P ⊆ B₀) :
-    ∀ s' ∈ (Draft.sections P.prog.items none), ∀ it ∈ s'.2, RuleExtras S B₀ (tmsOf S P) it := by
+    ∀ s' ∈ (Lang.sections P.prog.items none), ∀ it ∈ s'.2, RuleExtras S B₀ (tmsOf S P) it := by
   intro s' hs' it hit
   have hit' : it ∈ P.prog.items := by
     rcases Ext.sectionsAux_mem _ none s' hs' it hit with h | ⟨_, h, _⟩
@@ -843,12 +843,12 @@ include hok hA hp hk in
 theorem readback_fixpoints_end (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
     (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
     (B₀ : Set V) (hB : B₀.Finite) (hc : constsOf S (readback S l prog kinds ws tpv) ⊆ B₀)
-    {s' : Draft.SecKind × List (Draft.Item S.voc.toNames)} (hs' : s' ∈ (Draft.sections (readback S l prog kinds ws tpv).prog.items none))
-    (hfix : s'.1 = .fixpoint) (last : Bool) (len : ℕ) (T : Draft.Tables S.voc) (τ : ℕ)
-    (D : Set (Draft.REv S.voc)) (hD : ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B₀)
+    {s' : Lang.SecKind × List (Lang.Item S.voc.toNames)} (hs' : s' ∈ (Lang.sections (readback S l prog kinds ws tpv).prog.items none))
+    (hfix : s'.1 = .fixpoint) (last : Bool) (len : ℕ) (T : Lang.Tables S.voc) (τ : ℕ)
+    (D : Set (Lang.REv S.voc)) (hD : ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B₀)
     (hT : ∀ q t row, (t, row) ∈ T q → ∀ d ∈ row, d ∈ B₀) (x : Ext.Acts S.voc)
     (hx0 : ∀ e ∈ x.2.1 ∪ x.2.2, ∀ d ∈ e.2, d ∈ B₀) :
-    (Draft.repeatUntilUnchanged (Ext.pass (readback S l prog kinds ws tpv) last len s'.2 T τ D) x).isSome :=
+    (Lang.repeatUntilUnchanged (Ext.pass (readback S l prog kinds ws tpv) last len s'.2 T τ D) x).isSome :=
   readback_sections_end S table hok hA hp hk stable hflow O hstab B₀ hB _ _ _
     (domsOf_finite S _) (defExtras_of S hc) (ruleExtras_of S hc) hs' hfix last len T τ D hD hT x hx0
 
@@ -866,7 +866,7 @@ include hok hA hp hk in
 /-- The flow conditions of a section of the program read back, with the levels of the check. -/
 theorem section_flows (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true) (B₀ : Set V)
     (hc : constsOf S (readback S l prog kinds ws tpv) ⊆ B₀)
-    {s' : Draft.SecKind × List (Draft.Item S.voc.toNames)} (hs' : s' ∈ (Draft.sections (readback S l prog kinds ws tpv).prog.items none)) :
+    {s' : Lang.SecKind × List (Lang.Item S.voc.toNames)} (hs' : s' ∈ (Lang.sections (readback S l prog kinds ws tpv).prog.items none)) :
     ∃ lv : List ((ℕ × ℕ) × ℕ),
       (∀ d ∈ (defsOf (readback S l prog kinds ws tpv).prog), Fin.DefFlows (rowNames l) (stabOf stable) (lvlOf lv)
         B₀ (tmsOf S (readback S l prog kinds ws tpv)) (agsOf S (readback S l prog kinds ws tpv))
@@ -903,9 +903,9 @@ include hok hA hp hk in
 theorem section_step (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
     (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
     (B₀ : Set V) (hB : B₀.Finite) (hc : constsOf S (readback S l prog kinds ws tpv) ⊆ B₀)
-    {s' : Draft.SecKind × List (Draft.Item S.voc.toNames)} (hs' : s' ∈ (Draft.sections (readback S l prog kinds ws tpv).prog.items none))
-    (last : Bool) (len : ℕ) (T : Draft.Tables S.voc) (τ : ℕ)
-    (D : Set (Draft.REv S.voc)) (hD : ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B₀)
+    {s' : Lang.SecKind × List (Lang.Item S.voc.toNames)} (hs' : s' ∈ (Lang.sections (readback S l prog kinds ws tpv).prog.items none))
+    (last : Bool) (len : ℕ) (T : Lang.Tables S.voc) (τ : ℕ)
+    (D : Set (Lang.REv S.voc)) (hD : ∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B₀)
     (hT : ∀ q t row, (t, row) ∈ T q → ∀ d ∈ row, d ∈ B₀) (x : Ext.Acts S.voc)
     (hx0 : ∀ e ∈ x.2.1 ∪ x.2.2, ∀ d ∈ e.2, d ∈ B₀) :
     ∃ y, Ext.runSection (readback S l prog kinds ws tpv) last len s' T τ D x = some y ∧
@@ -965,9 +965,9 @@ include hok hA hp hk in
 /-- **The sections run to their end, from finitely many values, and make finitely many.** -/
 theorem sections_step (stable : ℕ → Bool) (hflow : Efc.Check.flowOk l stable = true)
     (O : Paper.StabOrder S.voc) (hstab : ∀ f ∈ stabOf stable, Paper.Stable O f)
-    (last : Bool) (len : ℕ) (T : Draft.Tables S.voc) (τ : ℕ) (D : Set (Draft.REv S.voc)) :
-    ∀ (ss : List (Draft.SecKind × List (Draft.Item S.voc.toNames))),
-      (∀ s' ∈ ss, s' ∈ (Draft.sections (readback S l prog kinds ws tpv).prog.items none)) →
+    (last : Bool) (len : ℕ) (T : Lang.Tables S.voc) (τ : ℕ) (D : Set (Lang.REv S.voc)) :
+    ∀ (ss : List (Lang.SecKind × List (Lang.Item S.voc.toNames))),
+      (∀ s' ∈ ss, s' ∈ (Lang.sections (readback S l prog kinds ws tpv).prog.items none)) →
     ∀ (B₀ : Set V), B₀.Finite → constsOf S (readback S l prog kinds ws tpv) ⊆ B₀ →
       (∀ e ∈ D, e.1 ∈ rowNames l → ∀ d ∈ e.2, d ∈ B₀) →
       (∀ q t row, (t, row) ∈ T q → ∀ d ∈ row, d ∈ B₀) →

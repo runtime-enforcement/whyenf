@@ -8,7 +8,7 @@ set_option autoImplicit false
 /-- `ℕ` as in Mathlib (this file does not import it). -/
 local notation "ℕ" => Nat
 
-namespace Draft
+namespace Lang
 
 /-! # §3 EF: syntax (Figure 3) -/
 
@@ -104,4 +104,4 @@ structure Program where
 
 end Syntax
 
-end Draft
+end Lang

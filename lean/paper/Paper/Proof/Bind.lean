@@ -4,19 +4,19 @@
 import Paper.Proof.Bound
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
 
 open Classical
 
 variable {Voc : Vocabulary}
 
 theorem evalList_get {v : Val Voc} : ∀ {ts : List (Term Voc)} {ds : List Voc.𝔻},
-    Draft.evalList? v ts = some ds → ∀ {k : ℕ} {t : Term Voc}, ts[k]? = some t →
+    Lang.evalList? v ts = some ds → ∀ {k : ℕ} {t : Term Voc}, ts[k]? = some t →
       ∃ d, ds[k]? = some d ∧ Term.eval? v t = some d
   | [], ds, h, k, t, ht => by simp at ht
   | t₀ :: ts, ds, h, k, t, ht => by
-    simp only [Draft.evalList?, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+    simp only [Lang.evalList?, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at h
     obtain ⟨d, hd, ds', hds', rfl⟩ := h
     rcases k with _ | k

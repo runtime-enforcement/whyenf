@@ -9,9 +9,9 @@ namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 
 namespace Excl
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 
 
 /-! ### Terms of the compiler's program -/
@@ -19,7 +19,7 @@ open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
 variable {V : Type} [Vals V] (S : Sem V)
 
 /-- The value of a term of the compiler's program. -/
-noncomputable def cval (v : Val S.voc) (t : Efc.Core.Term) : Option V := (liftTerm t).bind fun t' => Draft.Term.eval? v (Term.abs S t')
+noncomputable def cval (v : Val S.voc) (t : Efc.Core.Term) : Option V := (liftTerm t).bind fun t' => Lang.Term.eval? v (Term.abs S t')
 
 theorem evalList_cval {v : Val S.voc} : ∀ {ts : List Efc.Core.Term} {ts' : eval.Terms V}, liftTerms ts = some ts' →
     evalList? v (Terms.abs S ts') = ts.mapM (cval S v)
@@ -29,7 +29,7 @@ theorem evalList_cval {v : Val S.voc} : ∀ {ts : List Efc.Core.Term} {ts' : eva
     obtain ⟨a, ha, bs, has, rfl⟩ := h
     rw [Terms.abs, evalList?_cons, evalList_cval has, List.mapM_cons]
     simp only [cval, ha, Option.bind_some, Option.bind_eq_bind, Option.pure_def]
-    cases Draft.Term.eval? v (Term.abs S a) <;> simp only [Option.bind_none, Option.bind_some]
+    cases Lang.Term.eval? v (Term.abs S a) <;> simp only [Option.bind_none, Option.bind_some]
     cases ts.mapM (cval S v) <;> rfl
 
 theorem valSame_eq {a b : Efc.EF.Val} (h : Efc.Check.valSame a b = true) : a = b := by
@@ -125,7 +125,7 @@ theorem arg_cval {v : Val S.voc} : ∀ {bs : List Efc.Core.Arg} {bs' : List (eva
       evalList? v ((bs'.map (Arg.abs S)).map GArg.term) = (bs.map Efc.Check.argTerm).mapM (cval S v)
   | [], [], .nil => rfl
   | a :: bs, a' :: bs', .cons h hs => by
-    have h1 : Draft.Term.eval? v (Arg.abs S a').term = cval S v (Efc.Check.argTerm a) := ?_
+    have h1 : Lang.Term.eval? v (Arg.abs S a').term = cval S v (Efc.Check.argTerm a) := ?_
     · rw [List.map_cons, List.map_cons, evalList?_cons, arg_cval hs, List.map_cons, List.mapM_cons, h1]
       cases cval S v (Efc.Check.argTerm a) <;> simp only [Option.bind_eq_bind, Option.bind_none, Option.bind_some]
       cases (bs.map Efc.Check.argTerm).mapM (cval S v) <;> rfl

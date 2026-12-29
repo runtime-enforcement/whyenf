@@ -6,9 +6,9 @@ import Proof.Compiler.Assembly
 import Proof.Compiler.AggVars
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc LoadProof Aeneas.Std
 
 variable {V : Type} [Vals V]
@@ -74,7 +74,7 @@ theorem c2_global {S : EnfflashCore.Sem V} {prog : EF.Program} {items : List EF.
     (hord : EF.itemsOrdered items = true) (hnd : (items.map EF.Item.defName).Nodup)
     (hk : EF.refsKept (items.map EF.Item.defName) prog = true)
     (hid : EF.namesIdent items = true) (hid2 : EF.namesIdent prog.items = true)
-    (hcore : ∀ {M : EFNames V} {σ : Draft.Str S.voc} {N0 : List String},
+    (hcore : ∀ {M : EFNames V} {σ : Lang.Str S.voc} {N0 : List String},
       (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) → NamesInj M N0 →
       (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName → ∀ i, RowsOut M σ i a0) →
       (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName → ∀ i, RowsIn M σ i a0) →
@@ -89,7 +89,7 @@ theorem c2_global {S : EnfflashCore.Sem V} {prog : EF.Program} {items : List EF.
     {Xs : List String} {fnOff : String → ℕ} (hvs : sf.nvars + Xs.length < sf.fresh)
     (hXs : ∀ it ∈ items, ∀ x ∈ itemNames it, (sf.vars.find x).isSome ∨ x ∈ Xs)
     {B : ℕ} (hB : ∀ k < B, (sf.vars.find (fname k)).isSome ∨ fname k ∈ Xs)
-    {σC : Draft.Str S.voc} (hσC : ∀ i, ∀ ev ∈ σC.D i, ev.1.val < sf.names.size)
+    {σC : Lang.Str S.voc} (hσC : ∀ i, ∀ ev ∈ σC.D i, ev.1.val < sf.names.size)
     (T : EF.Cmp → V → V → Prop)
     (hTC : ∀ op i ds, ((mkNames (V := V) sf off Xs fnOff).cmp op, ds) ∈ σC.D i ↔
       ∃ x y, ds = [x, y] ∧ T op x y)
@@ -109,7 +109,7 @@ theorem c2_global {S : EnfflashCore.Sem V} {prog : EF.Program} {items : List EF.
       (∀ a0, EF.Item.let_ a0 ∈ items → a0.name ∉ prog.items.map EF.Item.defName →
         ∀ i, RowsOut M σA i a0 ∧ RowsIn M σA i a0) ∧
       (∀ n, (sf.numbers.find n).isSome → sf.orders.find n = none →
-        ∀ i (ev : Draft.REv S.voc), ev.1 = M.rel n → (ev ∈ σC.D i ↔ ev ∈ σA.D i)) ∧
+        ∀ i (ev : Lang.REv S.voc), ev.1 = M.rel n → (ev ∈ σC.D i ↔ ev ∈ σA.D i)) ∧
       (∀ n o, (sf.numbers.find n).isSome → sf.orders.find n = some o → ∀ i (ds : List V),
         (M.rel n, ds) ∈ σA.D i ↔ (M.rel n, ordFn (some o) ds) ∈ σC.D i) := by
   intro M kept σP σA

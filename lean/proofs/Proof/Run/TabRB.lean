@@ -6,9 +6,9 @@ import Proof.Run.Tables
 import Proof.Run.Cmp
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore
 open EnfflashCore.Ext Trace Logic LoadProof
 
@@ -23,7 +23,7 @@ variable {R : Type} (S : Sem V) (table : ℕ → table.Table V R) {l : Efc.Core.
 include hok hA hp hk in
 theorem readback_cols (hι : Typed S l) : ColsAr (readback S l prog kinds ws tpv) := by
   intro ℓ lag p cols w a r hit
-  have hd : (p, Draft.Item.table ℓ lag p cols w a r) ∈ defsOf (readback S l prog kinds ws tpv).prog := by
+  have hd : (p, Lang.Item.table ℓ lag p cols w a r) ∈ defsOf (readback S l prog kinds ws tpv).prog := by
     simp only [defsOf, List.mem_filterMap, Option.map_eq_some_iff]
     exact ⟨_, hit, p, rfl, rfl⟩
   have hP := passes hok
@@ -35,7 +35,7 @@ theorem readback_cols (hι : Typed S l) : ColsAr (readback S l prog kinds ws tpv
       simp only [liftDef, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
         Option.some.injEq] at hl
       obtain ⟨pp, hpp, xs, hxs, _, _, _, _, rfl⟩ := hl
-      simp only [defBack, Draft.Item.table.injEq] at h2
+      simp only [defBack, Lang.Item.table.injEq] at h2
       obtain ⟨-, -, rfl, rfl, -⟩ := h2
       have hw : Efc.Check.width l.rels p₀ = some cols₀.length := by
         cases r₀ <;> simp only [Efc.Check.defOk, Bool.and_eq_true, beq_iff_eq] at hdo <;>
@@ -46,7 +46,7 @@ theorem readback_cols (hι : Typed S l) : ColsAr (readback S l prog kinds ws tpv
       simp only [liftDef, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
         Option.some.injEq] at hl
       obtain ⟨pp, hpp, xs, hxs, _, _, _, _, _, _, rfl⟩ := hl
-      simp only [defBack, Draft.Item.table.injEq] at h2
+      simp only [defBack, Lang.Item.table.injEq] at h2
       obtain ⟨-, -, rfl, rfl, -⟩ := h2
       have hw : Efc.Check.width l.rels p₀ = some cols₀.length := by
         simp only [Efc.Check.defOk, Bool.and_eq_true, beq_iff_eq] at hdo; exact hdo.1

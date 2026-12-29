@@ -1,6 +1,6 @@
 /-
   **The reader of `.ef` files** (`parse`): the text of a program, as `efc dump-ef` prints it, to the program of
-  Figure 3 that it says (`Draft.Program` with names as strings and the parser's constants, `ToolNames`). DRAFT for the
+  Figure 3 that it says (`Lang.Program` with names as strings and the parser's constants, `ToolNames`). DRAFT for the
   merge (scratch): it replaces `ReadEF.lean`, whose `Source` becomes a type of the compiler. Labels and the Python
   bodies are given next to the program, as before (each item's label is `none`, each body `""`). The Python bodies
   are cut out first, line by line (`cut`): a line that begins with `pyinit`, `fun `,
@@ -12,7 +12,7 @@ import trusted.Spec.Policy
 
 namespace EfRead
 open EnfflashVerified (Const ToolNames)
-open Draft
+open Lang
 
 namespace Read
 
@@ -120,9 +120,9 @@ def lit? : K → Option Const
   | .num s => number s | .str s => some (.Str s) | .id "true" => some (.Bool true) | .id "false" => some (.Bool false)
   | _ => none
 
-def ty : P Draft.Ty := do
+def ty : P Lang.Ty := do
   let t ← ident
-  match [("int", Draft.Ty.int), ("str", .str), ("float", .float)].lookup t with
+  match [("int", Lang.Ty.int), ("str", .str), ("float", .float)].lookup t with
   | some t => return t
   | none => fail s!"{t} is not a type (int, str, float)"
 
@@ -262,7 +262,7 @@ def afterBody : P Unit := do
   | _ => fail "a line `}` alone ends the Python body above, and what follows it is not EF"
 
 /-- A function, after `fun` or `sfun`. -/
-def func (stable : Bool) : P (String × List (Col ToolNames) × Draft.Ty × Bool) := do
+def func (stable : Bool) : P (String × List (Col ToolNames) × Lang.Ty × Bool) := do
   let f ← ident; let cs ← cols; sym ":"; let r ← ty; sym "{"; sym "}"; afterBody
   return (f, cs, r, stable)
 

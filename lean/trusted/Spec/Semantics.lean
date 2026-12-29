@@ -7,7 +7,7 @@ import Mathlib
 import trusted.Spec.Mfotl
 
 noncomputable section
-namespace Draft
+namespace Lang
 
 /-- A signature `Σ = (𝔻, ℰ, ι)`.
     DEPARTURE (V0): `ℰ` need not be finite. The tool names events by strings; a theorem that needs finitely many names
@@ -116,6 +116,6 @@ def Formula.sat : Formula V.toNames → Str V → (V.𝕍 → V.𝔻) → ℕ �
 
 end Sem
 
-end Draft
+end Lang
 
 end

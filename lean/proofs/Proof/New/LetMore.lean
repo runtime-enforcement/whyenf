@@ -6,7 +6,7 @@ import Efc.LetMore
 
 /-! # The normal form of the LETs keeps the meaning (`norm_sat`) -/
 namespace EnfflashVerified.LetMore
-open Draft.Formula Efc.Pol EnfflashVerified.Sharpen EnfflashVerified.Lift
+open Lang.Formula Efc.Pol EnfflashVerified.Sharpen EnfflashVerified.Lift
 variable {M : Meaning}
 
 /-! ## `top` -/
@@ -40,14 +40,14 @@ theorem ext_congr {σ : Read} {r : String} {xs : List String} {φ φ' : MFOTL} (
 
 /-- The free variables stay, if those of each replacement are those of the use. -/
 theorem frees_replE {e A} : ∀ φ : MFOTL,
-    (∀ ts ∈ usesOf e φ, (A ts).frees = Draft.Formula.frees (.pred (L := ToolNames) e ts)) → (replE e A φ).frees = φ.frees := by
+    (∀ ts ∈ usesOf e φ, (A ts).frees = Lang.Formula.frees (.pred (L := ToolNames) e ts)) → (replE e A φ).frees = φ.frees := by
   intro φ
   fun_induction replE e A φ <;> simp_all [ops, usesOf]
 
 /-- A replacement that means the same as the use, on every trace. -/
 theorem replE_pt {e A} : ∀ φ : MFOTL,
-    (∀ ts ∈ usesOf e φ, (A ts).frees = Draft.Formula.frees (.pred (L := ToolNames) e ts) ∧
-      ∀ σ v j, (A ts).On M σ v j ↔ (e, ts.map (Draft.Term.value M v)) ∈ σ.D j) →
+    (∀ ts ∈ usesOf e φ, (A ts).frees = Lang.Formula.frees (.pred (L := ToolNames) e ts) ∧
+      ∀ σ v j, (A ts).On M σ v j ↔ (e, ts.map (Lang.Term.value M v)) ∈ σ.D j) →
     ∀ σ v j, (replE e A φ).On M σ v j ↔ φ.On M σ v j := by
   intro φ
   fun_induction replE e A φ with
@@ -83,7 +83,7 @@ theorem replE_pt {e A} : ∀ φ : MFOTL,
 /-! ## `flat` -/
 
 theorem eq_sat (hM : M.Ok) {t u : Term} {σ : Read} {v j} :
-    (Draft.Formula.eq (.app "eq" [t, u]) (.Int 1) : MFOTL).On M σ v j ↔ t.value M v = u.value M v := by
+    (Lang.Formula.eq (.app "eq" [t, u]) (.Int 1) : MFOTL).On M σ v j ↔ t.value M v = u.value M v := by
   simp only [ops, List.map_cons, List.map_nil]; exact hM.eq _ _
 
 theorem value_upd {t : Term} {y : String} (h : y ∉ t.frees) (v : String → Value) (d) :
@@ -107,7 +107,7 @@ theorem FlOk.tail {p : Term × String × Bool} {ps pre} (h : FlOk (p :: ps) pre)
 
 theorem fold_sat (hM : M.Ok) {e : String} : ∀ (ps : List (Term × String × Bool)) (pre : List Term), FlOk ps pre →
     ∀ σ v j, (ps.foldr flStep (.note (words ["pred"]) (.pred e (pre ++ ps.map flSel)))).On M σ v j ↔
-      (e, (pre ++ ps.map Prod.fst).map (Draft.Term.value M v)) ∈ σ.D j
+      (e, (pre ++ ps.map Prod.fst).map (Lang.Term.value M v)) ∈ σ.D j
   | [], pre, _, σ, v, j => by simp [ops]
   | p :: ps, pre, hok, σ, v, j => by
     have h' := fold_sat hM (e := e) ps (pre ++ [flSel p]) hok.tail
@@ -119,8 +119,8 @@ theorem fold_sat (hM : M.Ok) {e : String} : ∀ (ps : List (Term × String × Bo
     · rename_i hp
       simp only [on_note, on_ex, on_and, eq_sat hM, value_var, Function.update_self, value_upd (hy0.2 p List.mem_cons_self)]
       have hs : flSel p = .var p.2.1 := by simp [flSel, hp]
-      have hl : ∀ v', (pre ++ [flSel p] ++ ps.map Prod.fst).map (Draft.Term.value M (Function.update v' p.2.1 (p.1.value M v'))) =
-          (pre ++ (p :: ps).map Prod.fst).map (Draft.Term.value M v') := fun v' => by
+      have hl : ∀ v', (pre ++ [flSel p] ++ ps.map Prod.fst).map (Lang.Term.value M (Function.update v' p.2.1 (p.1.value M v'))) =
+          (pre ++ (p :: ps).map Prod.fst).map (Lang.Term.value M v') := fun v' => by
         rw [hs]
         simp only [List.map_append, List.map_cons, List.map_nil, List.append_assoc, List.singleton_append, value_var,
           Function.update_self]
@@ -135,7 +135,7 @@ theorem fold_sat (hM : M.Ok) {e : String} : ∀ (ps : List (Term × String × Bo
 
 theorem fold_frees {e : String} : ∀ (ps : List (Term × String × Bool)) (pre : List Term), FlOk ps pre →
     (ps.foldr flStep (.note (words ["pred"]) (.pred e (pre ++ ps.map flSel)))).frees =
-      Draft.Formula.frees (.pred (L := ToolNames) e (pre ++ ps.map Prod.fst))
+      Lang.Formula.frees (.pred (L := ToolNames) e (pre ++ ps.map Prod.fst))
   | [], pre, _ => by simp [ops]
   | p :: ps, pre, hok => by
     have h' := fold_frees (e := e) ps (pre ++ [flSel p]) hok.tail
@@ -184,7 +184,7 @@ theorem flOk_zip {ts : List Term} {ys : List String} {bs : List Bool} (hn : ys.N
     hd y ((zip_mid_sub ts ys bs).subset hy) p.1 (List.of_mem_zip hp).1⟩⟩
 
 theorem flatBy_sat (hM : M.Ok) {ys bs e ts} (hn : ys.Nodup) (hd : ∀ y ∈ ys, ∀ t ∈ ts, y ∉ t.frees) (σ : Read) (v j) :
-    (flatBy ys bs e ts).On M σ v j ↔ (e, ts.map (Draft.Term.value M v)) ∈ σ.D j := by
+    (flatBy ys bs e ts).On M σ v j ↔ (e, ts.map (Lang.Term.value M v)) ∈ σ.D j := by
   unfold flatBy; split
   · simp [ops]
   · rename_i hl
@@ -193,7 +193,7 @@ theorem flatBy_sat (hM : M.Ok) {ys bs e ts} (hn : ys.Nodup) (hd : ∀ y ∈ ys, 
     rw [List.nil_append, List.nil_append, List.map_fst_zip (by simp; omega)] at this; exact this
 
 theorem flatBy_frees {ys bs e ts} (hn : ys.Nodup) (hd : ∀ y ∈ ys, ∀ t ∈ ts, y ∉ t.frees) :
-    (flatBy ys bs e ts).frees = Draft.Formula.frees (.pred (L := ToolNames) e ts) := by
+    (flatBy ys bs e ts).frees = Lang.Formula.frees (.pred (L := ToolNames) e ts) := by
   unfold flatBy; split
   · simp [ops]
   · rename_i hl
@@ -202,10 +202,10 @@ theorem flatBy_frees {ys bs e ts} (hn : ys.Nodup) (hd : ∀ y ∈ ys, ∀ t ∈ 
     rw [List.nil_append, List.nil_append, List.map_fst_zip (by simp; omega)] at this; exact this
 
 theorem flatA_sat (hM : M.Ok) {ys e ts} (hn : ys.Nodup) (hd : ∀ y ∈ ys, ∀ t ∈ ts, y ∉ t.frees) (σ : Read) (v j) :
-    (flatA ys e ts).On M σ v j ↔ (e, ts.map (Draft.Term.value M v)) ∈ σ.D j := flatBy_sat hM hn hd σ v j
+    (flatA ys e ts).On M σ v j ↔ (e, ts.map (Lang.Term.value M v)) ∈ σ.D j := flatBy_sat hM hn hd σ v j
 
 theorem flatA_frees {ys e ts} (hn : ys.Nodup) (hd : ∀ y ∈ ys, ∀ t ∈ ts, y ∉ t.frees) :
-    (flatA ys e ts).frees = Draft.Formula.frees (.pred (L := ToolNames) e ts) := flatBy_frees hn hd
+    (flatA ys e ts).frees = Lang.Formula.frees (.pred (L := ToolNames) e ts) := flatBy_frees hn hd
 
 /-! ## Uses through the steps -/
 
@@ -304,13 +304,13 @@ variable (e : String) (A : List PTerm → MFOTL)
     variables. -/
 def Fit (φ : MFOTL) : Prop :=
   e ∉ Efc.Pol.lets φ ∧ (∀ ts ∈ usesOf e φ, ∀ f ∈ Efc.Pol.lets φ, f ∉ names (A ts)) ∧
-    ∀ ts ∈ usesAgg e φ, (A ts).frees = Draft.Formula.frees (.pred (L := ToolNames) e ts)
+    ∀ ts ∈ usesAgg e φ, (A ts).frees = Lang.Formula.frees (.pred (L := ToolNames) e ts)
 
 /-- What `replE_sat` asks of the two reads: the same times, the same rows of the other names, and the rows of `e` are
     the solutions of the replacements. -/
 def Agr (M : Meaning) (σ σ' : Read) (φ : MFOTL) : Prop :=
   σ.τ = σ'.τ ∧ (∀ r ∈ names φ, r ≠ e → ∀ a j, (r, a) ∈ σ.D j ↔ (r, a) ∈ σ'.D j) ∧
-    ∀ ts ∈ usesOf e φ, ∀ v j, (e, ts.map (Draft.Term.value M v)) ∈ σ.D j ↔ (A ts).On M σ' v j
+    ∀ ts ∈ usesOf e φ, ∀ v j, (e, ts.map (Lang.Term.value M v)) ∈ σ.D j ↔ (A ts).On M σ' v j
 
 /-- `φ'` is part of `φ`. -/
 def Sub (φ' φ : MFOTL) : Prop :=
@@ -413,7 +413,7 @@ theorem wrap_append : ∀ (ls ks : List Let) (β : MFOTL), wrap (ls ++ ks) β = 
 /-- The rows of the lets of `linLets`: each new name stands for one use of `e`. -/
 theorem mem_linLets {h e : String} {q a j} : ∀ (tab : List (List PTerm × String)) (σ : Read), (∀ p ∈ tab, p.2 ≠ e) →
     ((q, a) ∈ (extL M (linLets h e tab) σ).D j ↔ (q, a) ∈ σ.D j ∨
-      ∃ p ∈ tab, p.2 = q ∧ ∃ v', a = (varsOf p.1).map v' ∧ (e, p.1.map (Draft.Term.value M v')) ∈ σ.D j)
+      ∃ p ∈ tab, p.2 = q ∧ ∃ v', a = (varsOf p.1).map v' ∧ (e, p.1.map (Lang.Term.value M v')) ∈ σ.D j)
   | [], σ, _ => by simp [linLets, extL]
   | p :: tab, σ, hne => by
     have ih := mem_linLets (h := h) (e := e) (q := q) (a := a) (j := j) tab
@@ -428,10 +428,10 @@ theorem mem_linLets {h e : String} {q a j} : ∀ (tab : List (List PTerm × Stri
 
 /-- The free variables of the use of a new name are those of the use it stands for. -/
 theorem frees_varsOf {n e : String} {ts : List PTerm} :
-    Draft.Formula.frees (.pred (L := ToolNames) n ((varsOf ts).map .var)) = Draft.Formula.frees (.pred (L := ToolNames) e ts) := by
+    Lang.Formula.frees (.pred (L := ToolNames) n ((varsOf ts).map .var)) = Lang.Formula.frees (.pred (L := ToolNames) e ts) := by
   ext x; simp [ops, varsOf, List.mem_eraseDups, ← mem_varsLs]
 
-theorem linA_frees {e tab ts} : (linA e tab ts).frees = Draft.Formula.frees (.pred (L := ToolNames) e ts) := by
+theorem linA_frees {e tab ts} : (linA e tab ts).frees = Lang.Formula.frees (.pred (L := ToolNames) e ts) := by
   unfold linA; split
   · rename_i us n hf
     have := sames_eq us ts (List.find?_some (p := fun p : List PTerm × String => Term.sames p.1 ts) hf); subst this
@@ -475,7 +475,7 @@ theorem linStep_sat {h e : String} {av : List String} {tab : List (List PTerm ×
       have huniq : ∀ p ∈ tab, p.2 = n → p = (us, n) := fun p hp hpn =>
         List.inj_on_of_nodup_map hnd hp hmem hpn
       have hagree : ∀ v' : String → Value, (varsOf us).map w = (varsOf us).map v' →
-          us.map (Draft.Term.value M w) = us.map (Draft.Term.value M v') := fun v' hv =>
+          us.map (Lang.Term.value M w) = us.map (Lang.Term.value M v') := fun v' hv =>
         evals_fv us fun x hx => (List.map_inj_left.1 hv) x (by simpa [varsOf, List.mem_eraseDups] using hx)
       constructor
       · intro h'; exact .inr ⟨(us, n), hmem, rfl, w, rfl, h'⟩
@@ -687,7 +687,7 @@ theorem linear_eq : ∀ {ts : List PTerm}, linear ts = true → ts = (varsOf ts)
 theorem inA_sat {l : Let} {ts : List PTerm} (hlin : linear ts = true) (hlen : ts.length == l.xs.length)
     (hnd : l.xs.Nodup) (hfv : ∀ x ∈ fvL l.body, x ∈ l.xs) (hagg : aggOk l.body = true)
     (hs : (substVars l.xs (varsOf ts) l.body).isSome) (σ : Read) (v j) :
-    (inA l ts).On M σ v j ↔ ∃ v', ts.map (Draft.Term.value M v) = l.xs.map v' ∧ l.body.On M σ v' j := by
+    (inA l ts).On M σ v j ↔ ∃ v', ts.map (Lang.Term.value M v) = l.xs.map v' ∧ l.body.On M σ v' j := by
   have hts := linear_eq hlin
   set ys := varsOf ts
   have hys : ys.Nodup := by
@@ -713,7 +713,7 @@ theorem inA_sat {l : Let} {ts : List PTerm} (hlin : linear ts = true) (hlen : ts
     rw [fold_ren _ _ (by rw [hsn]; exact hys) (fun p hpm => (hp' p hpm).imp id (·.1)) σ v j]
     have hval := upd_val (l.xs.zip ys) v (by rw [hf]; exact hnd)
       (fun p hpm => (hp' p hpm).imp id fun h => by rw [hf]; exact h.2)
-    have hmap : ts.map (Draft.Term.value M v) = ys.map v := by
+    have hmap : ts.map (Lang.Term.value M v) = ys.map v := by
       conv_lhs => rw [hts]
       simp [List.map_map, Function.comp_def, value_var]
     rw [hmap]

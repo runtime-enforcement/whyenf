@@ -10,10 +10,10 @@ import Proof.Named.IdealOut
 import Proof.Named.Create
 
 namespace EnfflashVerified.Gen.OnLoaded
-open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
-open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
-open EnfflashVerified.EfNew (Trace runA proLoop proRange iter)
+open Lang (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
+open Named Lang.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+open EnfflashVerified.EfRun (Trace runA proLoop proRange iter)
 
 variable {V : Type} [Vals V]
 
@@ -21,7 +21,7 @@ variable (V) in
 /-- Lemma 4: as long as the engine's calls return, the engine runs as `ideal`. -/
 def EngineIdeal : Prop :=
   ∀ (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig) (l : Efc.Core.Loaded)
-    (ord : ℕ → DB (voc M E).toSignature → List (Draft.Event (voc M E).toSignature))
+    (ord : ℕ → DB (voc M E).toSignature → List (Lang.Event (voc M E).toSignature))
     {G : Setup (Row V) V} (_ : G.cells = fun r => r.val)
     (_ : Lawful H.calls H.funs G.S) (_ : EnfflashCore.Good G) {X : Ext.XProgram G.S.voc} (_ : ProgramIs G X)
     (_ : Ret (create H l) fun r => r.1 = G.prog ∧ StateIs G 0 0 0 ⟨fun _ => ∅, ∅⟩ r.2)
@@ -42,10 +42,10 @@ def EngineIdeal : Prop :=
 /-! ### The output of Algorithm 1 has events of the input and causable ones -/
 
 section
-variable {Sig : Signature} {Cau Sup : Set Sig.ℰ} (E : Enforcer Sig Cau Sup) {P : Draft.Event Sig → Prop}
+variable {Sig : Signature} {Cau Sup : Set Sig.ℰ} (E : Enforcer Sig Cau Sup) {P : Lang.Event Sig → Prop}
 
 /-- All events of a finite trace satisfy `P`. -/
-def AllP (P : Draft.Event Sig → Prop) (σ : Trace Sig) : Prop :=
+def AllP (P : Lang.Event Sig → Prop) (σ : Trace Sig) : Prop :=
   ∃ L, σ.seq = .fin L ∧ ∀ a ∈ L, ∀ ev ∈ a.2, P ev
 
 theorem AllP.snoc {σ σ' : Trace Sig} (h : AllP P σ) {t : ℕ} {D : DB Sig} (hs : σ.snoc? t D = some σ')
@@ -56,7 +56,7 @@ theorem AllP.snoc {σ σ' : Trace Sig} (h : AllP P σ) {t : ℕ} {D : DB Sig} (h
   · exact h a ha
   · rw [List.mem_singleton.1 ha]; exact hD
 
-theorem proLoop_all (hC : ∀ ev : Draft.Event Sig, ev.e ∈ Cau → P ev) : ∀ (ts : List ℕ) st st', AllP P st.2 →
+theorem proLoop_all (hC : ∀ ev : Lang.Event Sig, ev.e ∈ Cau → P ev) : ∀ (ts : List ℕ) st st', AllP P st.2 →
     proLoop E ts st = some st' → AllP P st'.2
   | [], st, st', h, hr => by cases hr; exact h
   | t :: ts, (s, σ), st', h, hr => by
@@ -68,7 +68,7 @@ theorem proLoop_all (hC : ∀ ev : Draft.Event Sig, ev.e ∈ Cau → P ev) : ∀
       obtain ⟨σ', h1, h2⟩ := Option.bind_eq_some_iff.1 hr
       exact proLoop_all hC ts _ st' (h.snoc h1 fun ev hev => hC ev (C'.2 ev hev)) h2
 
-theorem run_all (hC : ∀ ev : Draft.Event Sig, ev.e ∈ Cau → P ev) {ρ : Trace Sig} (hρ : ∀ i, ∀ ev ∈ ρ.D i, P ev) :
+theorem run_all (hC : ∀ ev : Lang.Event Sig, ev.e ∈ Cau → P ev) {ρ : Trace Sig} (hρ : ∀ i, ∀ ev ∈ ρ.D i, P ev) :
     ∀ k st, runA E ρ k = some st → AllP P st.2
   | 0, st, h => by cases h; exact ⟨[], rfl, by simp⟩
   | k + 1, st, h => by
@@ -81,7 +81,7 @@ theorem run_all (hC : ∀ ev : Draft.Event Sig, ev.e ∈ Cau → P ev) {ρ : Tra
     · exact hρ k ev hev.1
     · exact hC ev ((E.μ s σ.len (ρ.τ k) (ρ.D k)).2.1.2 ev hev)
 
-theorem out_all (hC : ∀ ev : Draft.Event Sig, ev.e ∈ Cau → P ev) {ρ σo : Trace Sig} (hl : ρ.length = ⊤)
+theorem out_all (hC : ∀ ev : Lang.Event Sig, ev.e ∈ Cau → P ev) {ρ σo : Trace Sig} (hl : ρ.length = ⊤)
     (hρ : ∀ i, ∀ ev ∈ ρ.D i, P ev) (hout : E.out ρ = some σo) : ∀ i, ∀ ev ∈ σo.D i, P ev := by
   obtain ⟨f, hseq⟩ : ∃ f, ρ.seq = .inf f := by
     cases hs : ρ.seq with
@@ -115,9 +115,9 @@ theorem numTrace {M : Meaning V} {E : Finset (String × ℕ)} {S : Sem V} {l : E
     | inf f => exact ⟨f, rfl⟩
   have hD : ∀ i, ρ.D i = (f i).2 := fun i => by unfold Trace.D; rw [hseq]; rfl
   have hτ : ∀ i, ρ.τ i = (f i).1 := fun i => by unfold Trace.τ; rw [hseq]; rfl
-  have hinj : Function.Injective ((raw : Draft.Event S.voc.toSignature → _)) := by
+  have hinj : Function.Injective ((raw : Lang.Event S.voc.toSignature → _)) := by
     intro a b h
-    exact Draft.Event.ext (congrArg Prod.fst h) (congrArg Prod.snd h)
+    exact Lang.Event.ext (congrArg Prod.fst h) (congrArg Prod.snd h)
   have hfin : ∀ i, (numD M E l (ρ.D i)).Finite := fun i => by
     have hf : (ρ.D i).Finite := ρ.finite i (f i) (by rw [hseq]; rfl) |> fun h => by rw [hD]; exact h
     refine (hf.image fun ev => (toU32 (l.names.idxOf ev.e.1.1), ev.args)).subset ?_

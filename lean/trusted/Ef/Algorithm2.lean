@@ -6,7 +6,7 @@ import trusted.Spec.Semantics
 import trusted.Ef.Syntax
 
 noncomputable section
-namespace Draft
+namespace Lang
 
 /-! # §4 EF: Algorithm 2 -/
 
@@ -270,6 +270,6 @@ def Program.Plain (P : Program V.toNames) : Prop := ∀ d ∈ P.items, d.Plain
 end Alg2
 
 
-end Draft
+end Lang
 
 end

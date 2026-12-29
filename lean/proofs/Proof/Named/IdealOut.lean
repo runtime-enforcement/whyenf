@@ -5,17 +5,17 @@
 import Proof.Named.Ideal
 
 namespace EnfflashVerified.Gen.OnLoaded
-open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
-open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+open Lang (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
+open Named Lang.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 
 variable {V : Type} [Vals V]
 
 section
 variable {M : Meaning V} {E : Finset (String × ℕ)} {sg : Efc.Sig} {l : Efc.Core.Loaded} {S : Sem V}
 
-theorem event_ext {ev ev' : Draft.Event (voc M E).toSignature} (h : ev.e.1.1 = ev'.e.1.1) (ha : ev.args = ev'.args) : ev = ev' := by
-  refine Draft.Event.ext (Subtype.ext (Prod.ext h ?_)) ha
+theorem event_ext {ev ev' : Lang.Event (voc M E).toSignature} (h : ev.e.1.1 = ev'.e.1.1) (ha : ev.args = ev'.args) : ev = ev' := by
+  refine Lang.Event.ext (Subtype.ext (Prod.ext h ?_)) ha
   have h1 : ev.args.length = ev.e.1.2 := ev.arity
   have h2 : ev'.args.length = ev'.e.1.2 := ev'.arity
   rw [← h1, ← h2, ha]
@@ -45,7 +45,7 @@ theorem names_inj (hnd : l.names.Nodup) {p q : U32} {n : String} (hp : l.names[p
 variable {A : Set (voc M E).ℰ} {C : Set (U32 × List V)}
 
 theorem mem_visible (hnd : l.names.Nodup) (hL : Legal M E l A C) {n : String} {p : U32}
-    (hp : l.names[p.val]? = some n) (hh : hidden n = false) {ev : Draft.Event (voc M E).toSignature} (hn : ev.e.1.1 = n) :
+    (hp : l.names[p.val]? = some n) (hh : hidden n = false) {ev : Lang.Event (voc M E).toSignature} (hn : ev.e.1.1 = n) :
     ev ∈ (visible M E l A C).1 ↔ (p, ev.args) ∈ C := by
   constructor
   · rintro ⟨-, -, ⟨q, args⟩, hx, hq, ha⟩
@@ -121,12 +121,12 @@ theorem dr_mu (hnd : l.names.Nodup) {A' : Set (voc M E).ℰ} {N : Set (U32 × Li
 /-! ### Traces -/
 
 /-- The finite traces have the same times and events (`DR`), and the first one satisfies `P`. -/
-def TR (l : Efc.Core.Loaded) (P : Draft.Event (voc M E).toSignature → Prop) (σ : Trace (voc M E).toSignature)
+def TR (l : Efc.Core.Loaded) (P : Lang.Event (voc M E).toSignature → Prop) (σ : Trace (voc M E).toSignature)
     (σN : Trace S.voc.toSignature) : Prop :=
   ∃ L LN, σ.seq = .fin L ∧ σN.seq = .fin LN ∧ L.length = LN.length ∧
     ∀ (i : ℕ) (a : ℕ × DB (voc M E).toSignature) (b : ℕ × DB S.voc.toSignature), L[i]? = some a → LN[i]? = some b → a.1 = b.1 ∧ DR (S := S) l a.2 b.2 ∧ ∀ ev ∈ a.2, P ev
 
-variable {P : Draft.Event (voc M E).toSignature → Prop}
+variable {P : Lang.Event (voc M E).toSignature → Prop}
 
 theorem TR.len {σ : Trace (voc M E).toSignature} {σN : Trace S.voc.toSignature} (h : TR (S := S) l P σ σN) :
     σ.len = σN.len := by
@@ -181,7 +181,7 @@ theorem num_none : ∀ (ts : List ℕ) (σ : Trace S.voc.toSignature) st,
 
 variable (hCau : ∀ C, InDB (V := S.voc) ∅ Cau C → Legal M E l (Causable M E sg) C)
   (hSup : ∀ C, InDB (V := S.voc) ∅ Sup C → Legal M E l (Suppressable M E sg) C) (hnd : l.names.Nodup)
-  (hP : ∀ ev : Draft.Event (voc M E).toSignature, ev.e ∈ Causable M E sg → P ev)
+  (hP : ∀ ev : Lang.Event (voc M E).toSignature, ev.e ∈ Causable M E sg → P ev)
 include hCau hnd hP
 
 theorem proLoop_ideal : ∀ (ts : List ℕ) (xs : Ext.XState S.voc) (σ : Trace (voc M E).toSignature) (σN : Trace S.voc.toSignature) stN,
@@ -257,7 +257,7 @@ theorem iter_ideal {ρ : Trace (voc M E).toSignature} {ρN : Trace S.voc.toSigna
       obtain ⟨σ', h3, h4⟩ := proLoop_ideal X Cau Sup hCau hnd hP _ xs' σ1 σN1 stN h2 hr hs
       refine ⟨σ', ?_, h4⟩
       have hm' : mu1 (ideal M E sg l X Cau Sup) (ρ.τ i) (ρ.D i) (some xs, σ) = some (some xs', σ1) := by
-        rw [show (fun ev : Draft.Event S.voc.toSignature => (ev.e, ev.args)) '' ρN.D i = _ from hND i] at hmu
+        rw [show (fun ev : Lang.Event S.voc.toSignature => (ev.e, ev.args)) '' ρN.D i = _ from hND i] at hmu
         simp only [mu1, ideal, hlen, hmu, if_pos hin]
         rw [h1]; rfl
       rw [hm']; exact h3

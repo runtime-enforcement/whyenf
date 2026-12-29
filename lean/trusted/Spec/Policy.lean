@@ -16,24 +16,24 @@ inductive Const where
   | Str (s : String)
 
 /-- What policies are written with: events, variables, functions and aggregations are strings. -/
-abbrev ToolNames : Draft.Names := ⟨String, String, String, String, Const⟩
+abbrev ToolNames : Lang.Names := ⟨String, String, String, String, Const⟩
 
-/-- Terms (`Draft.Term`): variables, constants, and functions by name. -/
-abbrev Term := Draft.Term ToolNames
+/-- Terms (`Lang.Term`): variables, constants, and functions by name. -/
+abbrev Term := Lang.Term ToolNames
 
 /-- `[lo, hi]`, in seconds; `[lo, ∞)` if `hi` is `none`. -/
-abbrev Interval := Draft.Interval
+abbrev Interval := Lang.Interval
 
-/-- **Formulas**: those of the paper's definition (`Draft.Formula`). All other operators are definitions, there (`bot`, `or`,
+/-- **Formulas**: those of the paper's definition (`Lang.Formula`). All other operators are definitions, there (`bot`, `or`,
     `imp`, `iff`, `all`, `once`, `eventually`, `always`) and below. -/
-abbrev MFOTL := Draft.Formula ToolNames
+abbrev MFOTL := Lang.Formula ToolNames
 
 /-! ## The other operators
 
 The parser makes each operator of a policy with these definitions. -/
 
 namespace MFOTL
-open Draft.Formula
+open Lang.Formula
 
 def historically (I : Interval) (φ : MFOTL) : MFOTL := neg (once I (neg φ))
 def release (I : Interval) (φ ψ : MFOTL) : MFOTL := neg («until» I (neg φ) (neg ψ))

@@ -5,9 +5,9 @@ import Proof.Compiler.AcSimp2
 import Proof.FormMean
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V} {P : Allowed}
@@ -31,25 +31,25 @@ theorem trans {χ : UFormula S.voc} (h1 : Eqv φ ψ) (h2 : Eqv ψ χ) : Eqv φ �
   ⟨fun σ v i => (h2.1 σ v i).trans (h1.1 σ v i), h2.2.trans h1.2⟩
 
 theorem neg (h : Eqv φ φ') : Eqv (.neg φ) (.neg φ') :=
-  ⟨fun σ v i => by simp only [Draft.Formula.sat, h.1], h.2⟩
+  ⟨fun σ v i => by simp only [Lang.Formula.sat, h.1], h.2⟩
 
 theorem and (h : Eqv φ φ') (h' : Eqv ψ ψ') : Eqv (.and φ ψ) (.and φ' ψ') :=
-  ⟨fun σ v i => by simp only [Draft.Formula.sat, h.1, h'.1], Set.union_subset_union h.2 h'.2⟩
+  ⟨fun σ v i => by simp only [Lang.Formula.sat, h.1, h'.1], Set.union_subset_union h.2 h'.2⟩
 
 theorem ex (x) (h : Eqv φ φ') : Eqv (.ex x φ) (.ex x φ') :=
-  ⟨fun σ v i => by simp only [Draft.Formula.sat, h.1], Set.diff_subset_diff_left h.2⟩
+  ⟨fun σ v i => by simp only [Lang.Formula.sat, h.1], Set.diff_subset_diff_left h.2⟩
 
 theorem next (I) (h : Eqv φ φ') : Eqv (.next I φ) (.next I φ') :=
-  ⟨fun σ v i => by simp only [Draft.Formula.sat, h.1], h.2⟩
+  ⟨fun σ v i => by simp only [Lang.Formula.sat, h.1], h.2⟩
 
 theorem prev (I) (h : Eqv φ φ') : Eqv (.prev I φ) (.prev I φ') :=
-  ⟨fun σ v i => by simp only [Draft.Formula.sat, h.1], h.2⟩
+  ⟨fun σ v i => by simp only [Lang.Formula.sat, h.1], h.2⟩
 
 theorem since (I) (h : Eqv φ φ') (h' : Eqv ψ ψ') : Eqv (.since I φ ψ) (.since I φ' ψ') :=
-  ⟨fun σ v i => by simp only [Draft.Formula.sat, h.1, h'.1], Set.union_subset_union h.2 h'.2⟩
+  ⟨fun σ v i => by simp only [Lang.Formula.sat, h.1, h'.1], Set.union_subset_union h.2 h'.2⟩
 
 theorem «until» (I) (h : Eqv φ φ') (h' : Eqv ψ ψ') : Eqv (.«until» I φ ψ) (.«until» I φ' ψ') :=
-  ⟨fun σ v i => by simp only [Draft.Formula.sat, h.1, h'.1], Set.union_subset_union h.2 h'.2⟩
+  ⟨fun σ v i => by simp only [Lang.Formula.sat, h.1, h'.1], Set.union_subset_union h.2 h'.2⟩
 
 theorem or (h : Eqv φ φ') (h' : Eqv ψ ψ') : Eqv (UFormula.or φ ψ) (UFormula.or φ' ψ') :=
   ((h.neg).and h'.neg).neg
@@ -72,11 +72,11 @@ theorem alwaysI (I) (h : Eqv φ φ') : Eqv (UFormula.alwaysI I φ) (UFormula.alw
 
 /-- A formula that always holds. -/
 theorem to_top (h : ∀ σ v i, φ.sat σ v i) : Eqv φ .top :=
-  ⟨fun σ v i => by simp only [Draft.Formula.sat, h], fun _ h => h.elim⟩
+  ⟨fun σ v i => by simp only [Lang.Formula.sat, h], fun _ h => h.elim⟩
 
 /-- A formula that never holds. -/
 theorem to_bot (h : ∀ σ v i, ¬ φ.sat σ v i) : Eqv φ UFormula.bot :=
-  ⟨fun σ v i => by simp only [UFormula.bot, Draft.Formula.sat, h, not_true, false_iff, not_false_eq_true],
+  ⟨fun σ v i => by simp only [UFormula.bot, Lang.Formula.sat, h, not_true, false_iff, not_false_eq_true],
     fun _ h => h.elim⟩
 
 theorem top_sat (h : Eqv φ .top) σ v i : φ.sat σ v i := (h.1 σ v i).1 trivial
@@ -88,7 +88,7 @@ theorem bot_sat (h : Eqv φ UFormula.bot) σ v i : ¬ φ.sat σ v i := fun hs =>
 theorem letin (E : S.voc.ℰ) (xs : List S.voc.𝕍) (h : Eqv φ φ') (h' : Eqv ψ ψ') :
     Eqv (.letin E xs φ ψ) (.letin E xs φ' ψ') := by
   refine ⟨fun σ v i => ?_, h'.2⟩
-  simp only [Draft.Formula.sat]
+  simp only [Lang.Formula.sat]
   have heq : (fun j => σ.D j ∪ {ev | ∃ v', ev = (E, xs.map v') ∧ φ'.sat σ v' j}) =
       (fun j => σ.D j ∪ {ev | ∃ v', ev = (E, xs.map v') ∧ φ.sat σ v' j}) := by
     funext j; ext ev
@@ -101,7 +101,7 @@ theorem letin (E : S.voc.ℰ) (xs : List S.voc.𝕍) (h : Eqv φ φ') (h' : Eqv 
 theorem agg (ys : List S.voc.𝕍) (ω : S.voc.Ω) (ss : List (Term S.voc.toNames)) (gs : List S.voc.𝕍) (hx : φ.fv ⊆ φ'.fv)
     (h : Eqv φ φ') : Eqv (.agg ys ω ss gs φ) (.agg ys ω ss gs φ') := by
   have hf : φ'.fv = φ.fv := h.2.antisymm hx
-  exact ⟨fun σ v i => by simp only [Draft.Formula.sat, hf, h.1], le_rfl⟩
+  exact ⟨fun σ v i => by simp only [Lang.Formula.sat, hf, h.1], le_rfl⟩
 
 end Eqv
 
@@ -138,7 +138,7 @@ theorem arg_FF {g : Enf.TF} {φ' : UFormula S.voc} (h : formula N g = some φ') 
 /-! ## Temporal and quantifier facts -/
 
 section facts
-variable {φ ψ : UFormula S.voc} {I : Draft.Interval}
+variable {φ ψ : UFormula S.voc} {I : Lang.Interval}
 
 theorem once_true (h0 : 0 ∈ I) (h : ∀ σ v i, φ.sat σ v i) σ v i : (UFormula.once I φ).sat σ v i :=
   ⟨i, le_rfl, by simpa using h0, h σ v i, fun k hk hk' => absurd hk' (not_le.2 hk)⟩
@@ -153,7 +153,7 @@ theorem ev_false (h : ∀ σ v i, ¬ φ.sat σ v i) σ v i : ¬ (UFormula.eventu
   fun ⟨j, _, _, hj, _⟩ => h σ v j hj
 
 theorem since_now (h : ∀ σ v i, ¬ φ.sat σ v i) σ v i :
-    (Draft.Formula.since I φ ψ).sat σ v i ↔ 0 ∈ I ∧ ψ.sat σ v i := by
+    (Lang.Formula.since I φ ψ).sat σ v i ↔ 0 ∈ I ∧ ψ.sat σ v i := by
   constructor
   · rintro ⟨j, hj, hI, hψ, hφ⟩
     rcases lt_or_eq_of_le hj with hj | rfl
@@ -163,7 +163,7 @@ theorem since_now (h : ∀ σ v i, ¬ φ.sat σ v i) σ v i :
     exact ⟨i, le_rfl, by simpa using h0, hψ, fun k hk hk' => absurd hk' (not_le.2 hk)⟩
 
 theorem until_now (h : ∀ σ v i, ¬ φ.sat σ v i) σ v i :
-    (Draft.Formula.«until» I φ ψ).sat σ v i ↔ 0 ∈ I ∧ ψ.sat σ v i := by
+    (Lang.Formula.«until» I φ ψ).sat σ v i ↔ 0 ∈ I ∧ ψ.sat σ v i := by
   constructor
   · rintro ⟨j, hj, hI, hψ, hφ⟩
     rcases lt_or_eq_of_le hj with hj | rfl
@@ -172,10 +172,10 @@ theorem until_now (h : ∀ σ v i, ¬ φ.sat σ v i) σ v i :
   · rintro ⟨h0, hψ⟩
     exact ⟨i, le_rfl, by simpa using h0, hψ, fun k hk hk' => absurd hk' (not_lt.2 hk)⟩
 
-theorem since_false (h : ∀ σ v i, ¬ ψ.sat σ v i) σ v i : ¬ (Draft.Formula.since I φ ψ).sat σ v i :=
+theorem since_false (h : ∀ σ v i, ¬ ψ.sat σ v i) σ v i : ¬ (Lang.Formula.since I φ ψ).sat σ v i :=
   fun ⟨j, _, _, hj, _⟩ => h σ v j hj
 
-theorem until_false (h : ∀ σ v i, ¬ ψ.sat σ v i) σ v i : ¬ (Draft.Formula.«until» I φ ψ).sat σ v i :=
+theorem until_false (h : ∀ σ v i, ¬ ψ.sat σ v i) σ v i : ¬ (Lang.Formula.«until» I φ ψ).sat σ v i :=
   fun ⟨j, _, _, hj, _⟩ => h σ v j hj
 
 end facts
@@ -332,7 +332,7 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
       obtain ⟨φ2, hφ2, rfl⟩ := hφf
       obtain ⟨φ'', h'', he'', hp''⟩ := acs_soundP f2 φ2 hp hφ2
       rw [acSimplifyCore]
-      exact good_iff (formula_of_form h'') (fun σ v i => by simp only [Draft.Formula.sat, not_not]; exact he''.1 σ v i)
+      exact good_iff (formula_of_form h'') (fun σ v i => by simp only [Lang.Formula.sat, not_not]; exact he''.1 σ v i)
         he''.2 (acOk_of_form hp'')
     all_goals
       rw [acSimplifyCore]
@@ -374,13 +374,13 @@ theorem acsCore_sound : ∀ (f : Efc.Form Efc.TVar Unit) (φ : UFormula S.voc), 
     · have heq : f'.form = .TT := by assumption
       cases arg_TT h' heq
       refine good_iff (formula_of_form hg') (fun σ v i => ?_) ?_ (acOk_of_form hpg')
-      · simp only [UFormula.imp, Draft.Formula.sat, not_and, not_not]
+      · simp only [UFormula.imp, Lang.Formula.sat, not_and, not_not]
         rw [heg.1 σ v i]; exact ⟨fun h _ => h, fun h => h (he.top_sat σ v i)⟩
       · exact heg.2.trans Set.subset_union_right
     · have heq : g'.form = .FF := by assumption
       cases arg_FF hg' heq
       refine good_iff (φ' := .neg φ') (by simp [form, h']) (fun σ v i => ?_) ?_ (by simpa [acOkForm] using hp')
-      · simp only [UFormula.imp, Draft.Formula.sat, not_and, not_not]
+      · simp only [UFormula.imp, Lang.Formula.sat, not_and, not_not]
         rw [he.1 σ v i]; exact ⟨fun h h' => (h h').elim, fun h h' => (heg.bot_sat σ v i (h h')).elim⟩
       · exact he.2.trans Set.subset_union_left
     · exact good_of (by simp [form, h', hg']) (he.imp heg) (by simp [acOkForm, hp', hpg'])

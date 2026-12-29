@@ -11,9 +11,9 @@ import Spec.Engine
 import Paper.Proof.Enforcer
 
 namespace EnfflashVerified
-open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
-open Draft.Enforcer (flen flen_of_fin snoc?_spec)
+open Lang (Vocabulary Signature DB DBOf REv InDB shown Enforcer)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
+open Lang.Enforcer (flen flen_of_fin snoc?_spec)
 open Aeneas Aeneas.Std enfflash_core enfflash_core.engine EnfflashCore
 
 variable {V : Type} [Vals V]

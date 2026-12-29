@@ -9,9 +9,9 @@ import Proof.Compiler.Replay1
 import Proof.Bridge
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Trace
 
 variable {V : Type} [Vals V]
@@ -46,12 +46,12 @@ theorem argsIn_abs {s0 sf : Load.St} (hA : Agree M sf) (hok0 : Ok s0) {es : List
 
 /-- **The effect of a compiled rule, read back, is the logic's effect for it.** -/
 theorem rule_eff (hA : Agree M sf) (hC : Compat M N) {s0 : Load.St} (hok0 : Ok s0)
-    {σ : Draft.Str S.voc} {e : Enf.Effect} {trig : EF.EClause} {labelOf : String → Option String}
+    {σ : Lang.Str S.voc} {e : Enf.Effect} {trig : EF.EClause} {labelOf : String → Option String}
     {r : EF.RuleDef} (hr : EF.effectRule labelOf trig e = some r) {known : List String} {r' : EF.RuleDef}
     (href : RuleRef M σ (EF.guardObligation known r) r') {exs : List (List Core.Clause)} {cr : Core.Rule}
     (hof : RuleOf s0 sf exs r' cr) {er : engine.Rule V} (hl : liftRule cr = some er)
     {ctx : Enf.Ctx} {m : Enf.LetMap} {l : Logic.LEff S.voc} (hcorr : EffCorr N ctx m e l)
-    (cl : Draft.Clause S.voc.toNames) :
+    (cl : Lang.Clause S.voc.toNames) :
     ∃ ξ, (ruleClause (signOf er.cause) er.event (Terms.abs S er.args) (whenBack er.when).1
       (whenBack er.when).2 cl ξ).eff = l := by
   -- the fields of `r'` are those of `r`

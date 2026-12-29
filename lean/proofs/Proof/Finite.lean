@@ -5,9 +5,9 @@
 import Proof.Keep
 
 namespace EnfflashVerified.Fin
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
   WorkingSet evalList? DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace runA)
+open EnfflashVerified.EfRun (Trace runA)
 open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary}

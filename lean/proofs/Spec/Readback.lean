@@ -20,25 +20,25 @@ variable {V : Type} [Vals V]
 variable {R : Type} (S : Sem V)
 
 /-- A non-empty list (conjunctions of guards are not empty in programs that pass the check). -/
-def nlist {α : Type} (d : α) : List α → Draft.NList α
+def nlist {α : Type} (d : α) : List α → Lang.NList α
   | [] => ⟨d, []⟩
   | a :: l => ⟨a, l⟩
 
 /-- A clause of the engine, as one of OneEF. -/
-def clauseBack (c : eval.Clause V) : Draft.Clause S.voc.toNames :=
+def clauseBack (c : eval.Clause V) : Lang.Clause S.voc.toNames :=
   match c.guards.val.map (fun κ => nlist (.pred 0#u32 []) (κ.val.map (Atom.abs S))) with
   | [] => .filter (Filter.abs S c.filter)
   | k :: ks => .guarded ⟨k, ks⟩ (some (Filter.abs S c.filter))
 
 /-- Columns (their types do not matter to the semantics). -/
-def colsBack (xs : List U32) : List (Draft.Col S.voc.toNames) := xs.map (⟨·, .int⟩)
+def colsBack (xs : List U32) : List (Lang.Col S.voc.toNames) := xs.map (⟨·, .int⟩)
 
 /-- `k` variables not in `gs`, all different: the names of the results of an aggregation, which the engine does not name. -/
 def freshVars (gs : List U32) (k : ℕ) : List U32 :=
   (((List.finRange (2 ^ 32)).map fun i => (UScalar.ofNatCore i.val i.isLt : U32)).filter fun x => decide (x ∉ gs)).take k
 
 /-- A definition of the engine, as an item; `win` gives the windows of the tables. -/
-def defBack (win : U32 → Option (ℕ × Option ℕ)) : engine.Def V → Draft.Item S.voc.toNames
+def defBack (win : U32 → Option (ℕ × Option ℕ)) : engine.Def V → Lang.Item S.voc.toNames
   | .Table p xs a r => .table none false p (colsBack S xs.val) (win p) (clauseBack S a)
       (r.map (clauseBack S))
   | .Lagged p xs a b c => .table none true p (colsBack S xs.val)
@@ -48,16 +48,16 @@ def defBack (win : U32 → Option (ℕ × Option ℕ)) : engine.Def V → Draft.
       (colsBack S (groups.val ++ freshVars groups.val (S.ι' f).2)) f (Terms.abs S args) groups.val
       (freshVars groups.val (S.ι' f).2) (clauseBack S c)
 
-def argCol : eval.Arg V → Draft.Col S.voc.toNames
+def argCol : eval.Arg V → Lang.Col S.voc.toNames
   | .Var x => ⟨x, .int⟩
   | .Val _ => ⟨0#u32, .int⟩
 
 /-- A filter let of the engine, as a filter let of OneEF. -/
-def testBack (t : TestDef V) : Draft.Item S.voc.toNames :=
+def testBack (t : TestDef V) : Lang.Item S.voc.toNames :=
   .let_ none true t.1 (t.2.1.map (argCol S)) (clauseBack S t.2.2)
 
 /-- The label of the rule number `k`. -/
-def label (k : ℕ) : Draft.Label := ⟨String.ofList (List.replicate k 'r')⟩
+def label (k : ℕ) : Lang.Label := ⟨String.ofList (List.replicate k 'r')⟩
 
 def whenBack : engine.When → Option ℕ × Option ℕ
   | .Now => (none, none)
@@ -69,12 +69,12 @@ def whenExcuse : engine.When → ℕ
   | .Delay _ x | .Next _ x => x.val
 
 /-- The rule number `k`. -/
-def ruleBack (k : ℕ) (r : engine.Rule V) : Draft.Item S.voc.toNames :=
+def ruleBack (k : ℕ) (r : engine.Rule V) : Lang.Item S.voc.toNames :=
   .rule (some (label k)) (signOf r.cause) r.event (Terms.abs S r.args) (whenBack r.when).1
     (whenBack r.when).2 (clauseBack S r.trigger) .tt
 
 /-- The sections, the first of whose rules has the number `k`. -/
-def secItems : ℕ → List (engine.Section V) → List (Draft.Item S.voc.toNames)
+def secItems : ℕ → List (engine.Section V) → List (Lang.Item S.voc.toNames)
   | _, [] => []
   | k, s :: ss => .sec (if s.fixpoint then .fixpoint else .once) ::
       ((s.rules.val.zipIdx k).map fun (r, i) => ruleBack S i r) ++ secItems (k + s.rules.val.length) ss
@@ -83,7 +83,7 @@ def allRules (prog : engine.Program V) : List (engine.Rule V) := prog.sections.v
 
 /-- The definition or filter let named `p`. -/
 def itemOf (prog : engine.Program V) (kinds : List (eval.Relation V R)) (win : U32 → Option (ℕ × Option ℕ))
-    (p : ℕ) : Option (Draft.Item S.voc.toNames) :=
+    (p : ℕ) : Option (Lang.Item S.voc.toNames) :=
   match prog.defs.val.find? (fun d => (defName d).val == p) with
   | some d => some (defBack S win d)
   | none => ((testsOf kinds).find? (·.1.val == p)).map (testBack S)

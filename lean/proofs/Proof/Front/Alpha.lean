@@ -9,7 +9,7 @@ import Proof.Logic.LetChain
 import Proof.Front.Equiv
 
 namespace EnfflashVerified.Front
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 open Classical
 
 variable {Voc : Vocabulary}
@@ -381,7 +381,7 @@ theorem alpha_sat : ∀ {env : List (Voc.𝕍 × Voc.𝕍)} {φ ψ : UFormula Vo
     · rintro v' -
       rw [trels_eval (hW v') hs]
       refine List.map_congr_left fun t ht => ?_
-      exact Draft.Term.eval_congr _ _ t fun y hy' => hFin v' y (hts' t ht hy')
+      exact Lang.Term.eval_congr _ _ t fun y hy' => hFin v' y (hts' t ht hy')
 
 /-- **Closed-scope α-equivalence is equivalence.** -/
 theorem alpha_equiv {φ ψ : UFormula Voc} (h : Alpha [] φ ψ) : Equiv φ ψ := by

@@ -10,7 +10,7 @@ import Paper.Proof.Eval
 import Spec.MFOTL
 
 namespace EnfflashVerified.Mean
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
   EGuard EGuards GArg Label Formula Str NList evalList?)
 open EnfflashCore
 
@@ -483,7 +483,7 @@ theorem agg_eval (S : Str Voc) (j : ℕ) (R : Interpretation Voc) (T : Tables Vo
       rw [hM, Multiset.map_map]
       refine Multiset.map_congr rfl fun v' hv' => ?_
       rw [Finset.mem_val, Set.Finite.mem_toFinset] at hv'
-      exact Draft.evalList?_tot fun x ⟨t, ht, hx⟩ => show x ∈ v'.dom from hv'.1.1 ▸ hss t ht hx
+      exact Lang.evalList?_tot fun x ⟨t, ht, hx⟩ => show x ∈ v'.dom from hv'.1.1 ▸ hss t ht hx
     refine ⟨v, ?_, ?_⟩
     · refine List.map_injective_iff.2 (Option.some_injective _) ?_
       rw [← hrow, List.map_map]
@@ -509,7 +509,7 @@ theorem agg_eval (S : Str Voc) (j : ℕ) (R : Interpretation Voc) (T : Tables Vo
     · rw [Multiset.map_map]
       refine Multiset.map_congr rfl fun v' hv' => ?_
       rw [Finset.mem_val, Set.Finite.mem_toFinset] at hv'
-      exact (Draft.evalList?_tot fun x ⟨t, ht, hx⟩ => show x ∈ v'.dom from hv'.1.1 ▸ hss t ht hx).symm
+      exact (Lang.evalList?_tot fun x ⟨t, ht, hx⟩ => show x ∈ v'.dom from hv'.1.1 ▸ hss t ht hx).symm
     · rw [Paper.mapM_eq_some, ← hv, List.map_map]
       refine List.map_congr_left fun x hx => ?_
       by_cases hg : x ∈ gs

@@ -25,7 +25,7 @@ theorem atomNums_eq (k : List Efc.Core.Atom) : k.flatMap Efc.Load.atomNums = k.f
 theorem rule_binds_back {r₀ : Efc.Core.Rule} {c' : eval.Clause V} (hc : liftClause r₀.trigger = some c')
     (hconj : Efc.Check.conjOk r₀.trigger = true) (hb : Efc.Check.ruleBinds r₀ = true)
     {ets : eval.Terms V} (hts : liftTerms r₀.args = some ets) :
-    ∃ Vs : Set U32, Mean.ABinds (clauseBack S c') Vs ∧ Draft.Term.varsList (Terms.abs S ets) ⊆ Vs ∧
+    ∃ Vs : Set U32, Mean.ABinds (clauseBack S c') Vs ∧ Lang.Term.varsList (Terms.abs S ets) ⊆ Vs ∧
       ∀ n ∈ Efc.Load.firstNums r₀.trigger, ∀ x, u32 n = some x → x ∈ Vs := by
   have hconj' := conjOk_lift hc hconj
   unfold Efc.Check.ruleBinds at hb
@@ -44,7 +44,7 @@ theorem rule_binds_back {r₀ : Efc.Core.Rule} {c' : eval.Clause V} (hc : liftCl
       have hnil : c'.guards.val = [] := List.forall₂_nil_left_iff.1 hgv
       rw [hnil] at hπ
       have := congrArg List.length hπ
-      simp [Draft.NList.toList] at this
+      simp [Lang.NList.toList] at this
   · rename_i k ks hg
     simp only [Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at hb
     obtain ⟨⟨hx, hbc⟩, ha⟩ := hb
@@ -55,8 +55,8 @@ theorem rule_binds_back {r₀ : Efc.Core.Rule} {c' : eval.Clause V} (hc : liftCl
       exact ⟨n, by rwa [atomNums_eq] at hn, hx⟩
 
 /-- Terms whose variables all have values have values. -/
-theorem evalList_isSome {Voc : Draft.Vocabulary} {v : Draft.Val Voc} {ts : List (Draft.Term Voc.toNames)}
-    (h : ∀ x ∈ Draft.Term.varsList ts, (v x).isSome) : (Draft.evalList? v ts).isSome := by
+theorem evalList_isSome {Voc : Lang.Vocabulary} {v : Lang.Val Voc} {ts : List (Lang.Term Voc.toNames)}
+    (h : ∀ x ∈ Lang.Term.varsList ts, (v x).isSome) : (Lang.evalList? v ts).isSome := by
   have h' : ∀ t ∈ ts, t.vars Voc ⊆ v.dom := fun t ht x hx => h x ⟨t, ht, hx⟩
   rw [evalList?_eq, if_pos h']; rfl
 

@@ -6,15 +6,15 @@
 import Proof.Compiler.Since
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc LoadProof Aeneas.Std
 
 variable {V : Type} [Vals V]
 
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
-  {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
+  {σ : Lang.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ}
 
 theorem conj_sat_all : ∀ (fs : List Efc.Enf.TF) {φ : UFormula S.voc}, conj N fs = some φ →
     (∀ f ∈ fs, ∃ ψ, formula N f = some ψ ∧ ψ.sat σ v i) → φ.sat σ v i
@@ -38,7 +38,7 @@ theorem disj_sat_mem : ∀ (fs : List Efc.Enf.TF) {φ : UFormula S.voc}, disj N 
   | g :: g' :: fs, φ, h, f, hf, ψ, hψ, hs => by
     simp only [disj, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨a, ha, b, hb, rfl⟩ := h
-    simp only [UFormula.or, Draft.Formula.sat, not_and, not_not]
+    simp only [UFormula.or, Lang.Formula.sat, not_and, not_not]
     intro hna
     rcases List.mem_cons.1 hf with rfl | hf
     · rw [ha] at hψ; cases hψ; exact absurd hs hna
@@ -84,7 +84,7 @@ theorem triggerFormula_sat {t : Efc.Enf.Trigger} {φ : UFormula S.voc}
 
 /-- **A filter let holds its rows**: where its trigger holds, the definition's formula
     (`Mean.filter_meaning`) holds on the engine's structure. -/
-theorem filter_let_row (hC : Compat M N) {σP σC : Draft.Str S.voc} (hσ : CmpOk M N σP)
+theorem filter_let_row (hC : Compat M N) {σP σC : Lang.Str S.voc} (hσ : CmpOk M N σP)
     {t : Efc.Enf.Trigger} (hw : EF.filterWeaker true (EF.triggerFormula t) = true)
     {φ : UFormula S.voc} (hφ : formula N (EF.triggerFormula t) = some φ)
     {ec : enfflash_core.eval.Clause V} {fr : Nat}

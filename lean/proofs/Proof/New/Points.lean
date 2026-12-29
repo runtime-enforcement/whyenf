@@ -112,7 +112,7 @@ theorem Sees.point {log : ℕ → EnfflashVerified.Entry} {x : ℕ × enforcer.O
     (point sg T log x).time = x.2.time.val ∧ (point sg T log x).events =
       undb (((if x.2.proactive then ∅ else Gen.dbAt (Bridge.gen M ar) E s (inp log) x.1) \ Gen.named (Bridge.gen M ar) E c x.2.suppress) ∪
         Gen.named (Bridge.gen M ar) E c x.2.cause) := by
-  have hu : ∀ D S C : Draft.DB (Bridge.voc M ar E).toSignature, undb ((D \ S) ∪ C) = {e | (e ∈ undb D ∧ e ∉ undb S) ∨ e ∈ undb C} := by
+  have hu : ∀ D S C : Lang.DB (Bridge.voc M ar E).toSignature, undb ((D \ S) ∪ C) = {e | (e ∈ undb D ∧ e ∉ undb S) ∨ e ∈ undb C} := by
     intro D S C
     ext e
     constructor
@@ -127,7 +127,7 @@ theorem Sees.point {log : ℕ → EnfflashVerified.Entry} {x : ℕ × enforcer.O
   split
   · refine ⟨rfl, ?_⟩
     ext e
-    have : e ∉ undb (∅ : Draft.DB (Bridge.voc M ar E).toSignature) := fun ⟨_, h, _⟩ => h
+    have : e ∉ undb (∅ : Lang.DB (Bridge.voc M ar E).toSignature) := fun ⟨_, h, _⟩ => h
     simp [Point.events, this]
   · refine ⟨rfl, ?_⟩
     rw [K.undb_dbAt hn ht]; rfl
@@ -190,7 +190,7 @@ theorem inserted_times {log : ℕ → EnfflashVerified.Entry} {n : ℕ} {outs : 
 theorem outputs_ok {sg : EnfflashVerified.Sig} {s : Efc.Sig} {c : Efc.Core.Compiled} {T : load.Tables} {E : Finset (String × ℕ)}
     {M : EnfflashVerified.Meaning} {ar : String → ℕ} (K : Sees sg s c T E)
     {log : ℕ → EnfflashVerified.Entry} {n : ℕ} (hn : n ≤ 2 ^ 63) (htime : ∀ k < n, EnfflashVerified.timeAt log k < 2 ^ 63)
-    {σ' : EfNew.Trace (Bridge.voc M ar E).toSignature} {d : Gen.Tool Value} (hbegun : d.begun = n)
+    {σ' : EfRun.Trace (Bridge.voc M ar E).toSignature} {d : Gen.Tool Value} (hbegun : d.begun = n)
     (hcor : Gen.Correct (Bridge.gen M ar) E s c (inp log) σ' d) (hst : d.outs.map Gen.stamp = (List.range n).flatMap (Gen.due (inp log))) :
     (∀ i p, (outOf sg T log d.outs)[i]? = some p → ∃ D, σ'.seq.get? i = some (p.time, D) ∧ undb D = p.events) ∧
     (∀ p ∈ outOf sg T log d.outs, (∀ e ∈ p.cause, ∃ d ∈ sg.events, EnfflashVerified.str d.event = e.1 ∧ d.arity = e.2.val.length ∧ d.causable) ∧

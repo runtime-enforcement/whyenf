@@ -7,9 +7,9 @@
 import Proof.Compiler.LoadSem
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc LoadProof
 
 variable {V : Type} [Vals V]
@@ -124,11 +124,11 @@ variable {S : EnfflashCore.Sem V}
 
 /-- Only to state `ordFn` on values: a valid order never takes the default. -/
 instance : Inhabited V := ⟨Vals.of (.bool false)⟩
-instance : Inhabited (Draft.Term S.voc.toNames) := ⟨.const (default : V)⟩
+instance : Inhabited (Lang.Term S.voc.toNames) := ⟨.const (default : V)⟩
 
 /-- The structure `σC` is `σP` with the arguments of each relation in the order of its
     columns `ord` (where that order is valid), and the same comparisons. -/
-structure Reord (M : EFNames V) (ord : AMap (List Nat)) (σP σC : Draft.Str S.voc) : Prop where
+structure Reord (M : EFNames V) (ord : AMap (List Nat)) (σP σC : Lang.Str S.voc) : Prop where
   ev : ∀ i n (ds : List V), (∀ o, ord.find n = some o → ValidOrd o ds.length) →
     ((M.rel n, ds) ∈ σP.D i ↔ (M.rel n, ordFn (ord.find n) ds) ∈ σC.D i)
   cmp : ∀ i op (ds : List V), (M.cmp op, ds) ∈ σP.D i ↔ (M.cmp op, ds) ∈ σC.D i
@@ -140,7 +140,7 @@ theorem teTs_eq_map (M : EFNames V) : ∀ ts : List EF.TE, teTs (S := S) M ts = 
 variable {M : EFNames V} {sf : Load.St}
 
 /-- **A filter means the same in program order on `σP` and in column order on `σC`.** -/
-theorem feF_feC {σP σC : Draft.Str S.voc} {ord : AMap (List Nat)} (hR : Reord M ord σP σC)
+theorem feF_feC {σP σC : Lang.Str S.voc} {ord : AMap (List Nat)} (hR : Reord M ord σP σC)
     (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) :
     ∀ (e : EF.FE) {cf : Core.Filter}, FilterIs sf ord e cf →
       ((feF M e).sat σP v i ↔ (feC (S := S) M ord e).sat σC v i)
@@ -148,7 +148,7 @@ theorem feF_feC {σP σC : Draft.Str S.voc} {ord : AMap (List Nat)} (hR : Reord 
   | .lookup n args, cf, h => by
     cases cf <;> first | exact h.elim | skip
     obtain ⟨_, out, ho, _⟩ := h
-    simp only [feF, feC, Draft.Formula.sat]
+    simp only [feF, feC, Lang.Formula.sat]
     cases hn : ord.find n with
     | none =>
       have := hR.ev i n ((teTs (S := S) M args).map (Term.eval S.voc v)) (fun o h => by rw [hn] at h; cases h)
@@ -164,17 +164,17 @@ theorem feF_feC {σP σC : Draft.Str S.voc} {ord : AMap (List Nat)} (hR : Reord 
       rw [this, teTs_eq_map, teTs_eq_map, List.map_map, ordFn_map _ hv]
       simp only [ordFn_map _ hv, List.map_map]
   | .cmp l op r, cf, h => by
-    simp only [feF, feC, Draft.Formula.sat]
+    simp only [feF, feC, Lang.Formula.sat]
     exact hR.cmp i op _
   | .and a b, cf, h => by
     cases cf <;> first | exact h.elim | skip
-    simp only [feF, feC, Draft.Formula.sat, feF_feC hR v i a h.1, feF_feC hR v i b h.2]
+    simp only [feF, feC, Lang.Formula.sat, feF_feC hR v i a h.1, feF_feC hR v i b h.2]
   | .or a b, cf, h => by
     cases cf <;> first | exact h.elim | skip
-    simp only [feF, feC, UFormula.or, Draft.Formula.sat, feF_feC hR v i a h.1, feF_feC hR v i b h.2]
+    simp only [feF, feC, UFormula.or, Lang.Formula.sat, feF_feC hR v i a h.1, feF_feC hR v i b h.2]
   | .not a, cf, h => by
     cases cf <;> first | exact h.elim | skip
-    simp only [feF, feC, Draft.Formula.sat, feF_feC hR v i a h]
+    simp only [feF, feC, Lang.Formula.sat, feF_feC hR v i a h]
 
 theorem conjIs_atoms {ord : AMap (List Nat)} : ∀ {lo hi : Nat} {g : List EF.GP} {cas : List Core.Atom},
     ConjIs sf ord lo hi g cas → ∀ p ∈ g, ∃ lo' hi' ca, AtomIs sf ord lo' hi' p ca
@@ -186,7 +186,7 @@ theorem conjIs_atoms {ord : AMap (List Nat)} : ∀ {lo hi : Nat} {g : List EF.GP
   | _, _, [], _ :: _, h, _, _ | _, _, _ :: _, [], h, _, _ => h.elim
 
 /-- **A pattern in program order on `σP` holds in column order on `σC`.** -/
-theorem gp_reord {σP σC : Draft.Str S.voc} {ord : AMap (List Nat)} (hR : Reord M ord σP σC)
+theorem gp_reord {σP σC : Lang.Str S.voc} {ord : AMap (List Nat)} (hR : Reord M ord σP σC)
     {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {lo hi : Nat} {p : EF.GP} {ca : Core.Atom} (ha : AtomIs sf ord lo hi p ca)
     (hp : GPHolds M σP v i p) : GPHoldsC (M := M) ord σC v i p := by
   cases p <;> cases ca <;> simp only [AtomIs] at ha
@@ -211,7 +211,7 @@ theorem gp_reord {σP σC : Draft.Str S.voc} {ord : AMap (List Nat)} (hR : Reord
 
 /-- **An `.ef` clause in program order on `σP` holds in column order on `σC`** (for what the
     loader gives of it, `clause_is`). -/
-theorem eholds_reord {σP σC : Draft.Str S.voc} {ord : AMap (List Nat)} (hR : Reord M ord σP σC)
+theorem eholds_reord {σP σC : Lang.Str S.voc} {ord : AMap (List Nat)} (hR : Reord M ord σP σC)
     {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {c' : EF.EClause} {cc : Core.Clause}
     (hg : ConjsIs sf ord (c'.patterns.filter (!·.isEmpty)) cc.guards)
     (hf : FilterIs sf ord c'.filter cc.filter) (hs : EHolds M σP v i c') :

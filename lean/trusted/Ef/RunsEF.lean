@@ -11,13 +11,13 @@ import Efc.ToSource
 import Efc.EfLoad
 
 noncomputable section
-namespace EnfflashVerified.EfNew
+namespace EnfflashVerified.EfRun
 open Aeneas Aeneas.Std
 
 /-! ## 2. The vocabulary of a file -/
 
 /-- The program that the reader gives (OneEF §3): names are strings, constants are those of policies. -/
-abbrev Prog := Draft.Program ToolNames
+abbrev Prog := Lang.Program ToolNames
 
 /-- The program's own events, which the log may not contain and the output leaves out. -/
 def hidden (n : String) : Bool := n.startsWith "Cau_" || n.startsWith "Sup_"
@@ -34,7 +34,7 @@ def rowsOf (M : Meaning) : Meaning :=
 
 /-- The vocabulary of the file: the tool's (`Meaning.voc`), with the numbers of arguments of the file's events, and the
     given ones of functions and aggregations. -/
-abbrev vocOf (M : Meaning) (P : Prog) (ιF : String → ℕ) (ι' : String → ℕ × ℕ) : Draft.Vocabulary :=
+abbrev vocOf (M : Meaning) (P : Prog) (ιF : String → ℕ) (ι' : String → ℕ × ℕ) : Lang.Vocabulary :=
   (rowsOf M).voc (evArity P) ιF ι'
 
 /-- `n` as a 64-bit integer, `0` from `2^63` on. -/
@@ -44,7 +44,7 @@ def intOf (n : ℕ) : Value := Const.value (.Int (if n < 2 ^ 63 then Int64.ofNat
     DEPARTURE (V4): from `2^63` time-points on, `_tp` has the value `0`, not `n`. No output of the tool depends on it: the
     tool refuses with Overflow before it has `2^63` time-points (`KeepsRunningEF`), so a run that gets that far stops with
     an error. -/
-def tpOf (M : Meaning) (P : Prog) (ιF : String → ℕ) (ι' : String → ℕ × ℕ) : ℕ → Set (Draft.REv (vocOf M P ιF ι')) :=
+def tpOf (M : Meaning) (P : Prog) (ιF : String → ℕ) (ι' : String → ℕ × ℕ) : ℕ → Set (Lang.REv (vocOf M P ιF ι')) :=
   fun n => {("_tp", [intOf n])}
 
 /-- The signature of the file, for the log and the output: its events that are not its own. -/
@@ -56,17 +56,17 @@ def sup (P : Prog) : Set String := {n | ∃ d ∈ (sigOf P).events, d.event = n 
 
 /-- **The enforcer of the file**: EF's (OneEF §5), hiding the program's own events. -/
 def enforcerOf (M : Meaning) (P : Prog) (ιF : String → ℕ) (ι' : String → ℕ × ℕ) :
-    Draft.Enforcer (vocOf M P ιF ι').toSignature (cau P) (sup P) :=
-  Draft.Program.enforcer (V := vocOf M P ιF ι') P (tpOf M P ιF ι')
+    Lang.Enforcer (vocOf M P ιF ι').toSignature (cau P) (sup P) :=
+  Lang.Program.enforcer (V := vocOf M P ιF ι') P (tpOf M P ιF ι')
     {n | hidden n = true} (cau P) (sup P)
 
 /-- The events of a database of the trace, as events of the log. -/
-def undb {M : Meaning} {P : Prog} {ιF : String → ℕ} {ι' : String → ℕ × ℕ} (D : Draft.DB (vocOf M P ιF ι').toSignature) : Set Event :=
+def undb {M : Meaning} {P : Prog} {ιF : String → ℕ} {ι' : String → ℕ × ℕ} (D : Lang.DB (vocOf M P ιF ι').toSignature) : Set Event :=
   {e | ∃ ev ∈ D, e.1 = str ev.e ∧ e.2.val = ev.args}
 
 /-- A function is stable: declared with `sfun`, or one of these built-in ones. -/
 def stable (P : Prog) (f : String) : Bool :=
-  (P.funs.filterMap (fun (x : String × List (Draft.Col ToolNames) × Draft.Ty × Bool) =>
+  (P.funs.filterMap (fun (x : String × List (Lang.Col ToolNames) × Lang.Ty × Bool) =>
     if x.2.2.2 then some x.1 else none) ++ ["eq", "neq", "lt", "leq", "gt", "geq", "usub", "ufsub", "not"]).any (· = f)
 
 /-! ## 3. The setting -/
@@ -132,4 +132,4 @@ def KeepsRunningEF : Prop :=
     -- or a number or a size is too large for the machine
     run (n + 1) = .fail .integerOverflow ∨ run (n + 1) = .fail .maximumSizeExceeded
 
-end EnfflashVerified.EfNew
+end EnfflashVerified.EfRun

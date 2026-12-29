@@ -10,7 +10,7 @@ import Proof.Front.Pols
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace Logic Front
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 
 variable {V : Type} [Vals V]
 
@@ -43,8 +43,8 @@ theorem readback_sound_front {used : List String} (hr : Efc.Check.ruleOk l = tru
       formula (liftN N) lf.formula = some φ' →
       ∀ {ρ : Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
       (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ)),
-      ∃ (S' : Draft.Str S.voc) (E : Set S.voc.ℰ) (Γ : Set (Obl S.voc))
-        (P : Draft.Str S.voc → Prop) (𝒞 : CSet S.voc) (C : Set (LClause S.voc))
+      ∃ (S' : Lang.Str S.voc) (E : Set S.voc.ℰ) (Γ : Set (Obl S.voc))
+        (P : Lang.Str S.voc → Prop) (𝒞 : CSet S.voc) (C : Set (LClause S.voc))
         (Pl : S.voc.ℰ → Pol),
         AgreesOS S _ Cau Sup hρ hall S' E ∧ (∀ e ∈ φ.names, e ∉ LN → e ∈ E) ∧ OblSem S' Γ ∧ P S' ∧
         Rw Γ P .C φ' 𝒞 ∧ C ∈ 𝒞 ∧ Covered S _ Cau Sup hρ hall S' C ∧
@@ -85,8 +85,8 @@ theorem readback_sound_compiled {used : List String} (hr : Efc.Check.ruleOk l = 
     (hder : ∀ (φ' : UFormula S.voc), formula (liftN N) lf.formula = some φ' →
       ∀ {ρ : Trace S.voc.toSignature} (hρ : ρ.length = ⊤) (hadm : Adm ρ)
       (hall : ∀ k, ∃ st σ, runA (enforcer (readback S l prog kinds ws tpv) Cau Sup) ρ k = some (some st, σ)),
-      ∃ (S' : Draft.Str S.voc) (E : Set S.voc.ℰ) (Γ : Set (Obl S.voc))
-        (P : Draft.Str S.voc → Prop) (𝒞 : CSet S.voc) (C : Set (LClause S.voc)),
+      ∃ (S' : Lang.Str S.voc) (E : Set S.voc.ℰ) (Γ : Set (Obl S.voc))
+        (P : Lang.Str S.voc → Prop) (𝒞 : CSet S.voc) (C : Set (LClause S.voc)),
         AgreesOS S _ Cau Sup hρ hall S' E ∧ (∀ e ∈ φ.names, (∀ d ∈ lf.lets, N.ev d.name ≠ e) → (∀ p ∈ Efc.frontLetsAt fs m f used, N.ev p.1 ≠ e) → e ∈ E) ∧
         OblSem S' Γ ∧ P S' ∧ Rw Γ P .C φ' 𝒞 ∧ C ∈ 𝒞 ∧ Covered S _ Cau Sup hρ hall S' C ∧
         ∀ d ∈ lf.lets, ∀ B, formula (liftN N) d.body = some B →

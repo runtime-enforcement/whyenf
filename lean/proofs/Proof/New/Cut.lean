@@ -91,12 +91,12 @@ variable {F : Type} {I : tool.Funs F} {funs : F} {sg : EnfflashVerified.Sig} {P 
 def Enforced (M : Gen.Meaning Value) (E : Finset (String × ℕ)) (H : Host Value) (sg₀ : Efc.Sig) (c : Efc.Core.Compiled) (φ : EnfflashVerified.UFormula (voc M E)) : Prop :=
   ∀ inp : ℕ → Gen.Entry Value, (∀ t, ∃ n, ¬ (inp n).isTick ∧ t < Gen.timeAt inp n) → ∀ C T, Tail inp C T →
     (T + C < 2 ^ 63 ∨ (0 < C ∧ ∃ log stops n d, turns H c log stops inp n = .ok d ∧ d.begun = C ∧ Quiet d.enf)) →
-    ∃ σ' : EfNew.Trace (voc M E).toSignature, (∀ v i, φ.satTr σ' v i) ∧ RunsUpto M E H sg₀ c inp C σ'
+    ∃ σ' : EfRun.Trace (voc M E).toSignature, (∀ v i, φ.satTr σ' v i) ∧ RunsUpto M E H sg₀ c inp C σ'
 
 /-- **1.** One trace for all runs. -/
 theorem core_enforces (hR : Reads P c T N) (hE : Enforced M E (host I funs T N) sg₀ c φ)
     (hprog : ∀ t, ∃ n, ¬ (log n).isTick ∧ t < EnfflashVerified.timeAt log n) :
-    ∃ C, ∃ σ' : EfNew.Trace (voc M E).toSignature, (∀ v i, φ.satTr σ' v i) ∧ Known M E sg₀ c (inp (upto log C)) σ' ∧
+    ∃ C, ∃ σ' : EfRun.Trace (voc M E).toSignature, (∀ v i, φ.satTr σ' v i) ∧ Known M E sg₀ c (inp (upto log C)) σ' ∧
       ∀ label stops n t out, run I funs sg P label stops log n = ok (some (t, out)) → n ≤ C ∧ n < 2 ^ 63 ∧
         (∀ k < n, EnfflashVerified.timeAt (upto log C) k < 2 ^ 63) ∧ ∃ d : Gen.Tool Value, d.begun = n ∧ Correct M E sg₀ c (inp (upto log C)) σ' d ∧ out = outOf sg T (upto log C) d.outs ∧
           d.outs.map stamp = (List.range n).flatMap (due (inp (upto log C))) := by

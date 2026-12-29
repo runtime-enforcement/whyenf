@@ -13,7 +13,7 @@ variable {M : Meaning V} [NamesOf M] {S : Sem V} {A : EFNames V} {sf : Load.St}
 variable {T : Type} {Ev : String → Prop} {items : List SrcItem} {s0 : Load.St} {l : Efc.Core.Loaded}
   {table : ℕ → table.Table V T} {prog : engine.Program V} {kinds : List (eval.Relation V T)}
   {ws : List (U32 × U64 × Option U64)} {tpv : Ext.Place → V}
-variable {R : Rels V} {Re : Draft.Interpretation S.voc} {Rd : String → Prop}
+variable {R : Rels V} {Re : Lang.Interpretation S.voc} {Rd : String → Prop}
 
 theorem names_inj : ∀ {ds : List SrcItem}, (ds.filterMap nameOf).Nodup → ∀ {d d' : SrcItem} {p : String}, d ∈ ds → d' ∈ ds →
     nameOf d = some p → nameOf d' = some p → d = d'
@@ -31,7 +31,7 @@ theorem names_inj : ∀ {ds : List SrcItem}, (ds.filterMap nameOf).Nodup → ∀
     · rw [List.filterMap_cons_some (e2 ▸ hp')] at hn; exact absurd (hm k hp) (List.nodup_cons.1 hn).1
     · exact names_inj hn2 k k' hp hp'
 
-theorem cols_name (S : Sem V) (xs : List U32) : (colsBack S xs).map Draft.Col.var = xs := by
+theorem cols_name (S : Sem V) (xs : List U32) : (colsBack S xs).map Lang.Col.var = xs := by
   unfold colsBack; rw [List.map_map]; exact List.map_id _
 
 def boundE : Option U64 → ℕ∞
@@ -48,8 +48,8 @@ theorem terms_len : ∀ {ts : List TE} {cts : List Efc.Core.Term}, TermIs.TermsI
 
 /-- The filter lets after a definition whose rows are those of its clause. -/
 theorem lets_next {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr : LetsRd Rd lets) {d : SrcItem}
-    (hrd : ∀ n ∈ (clausesOf d).flatMap reads, Rd n) {Ts : Draft.Tables (VE M)} {τ : ℕ}
-    (hF : ∀ c ∈ clausesOf d, Full c) (hX : ∀ p, nameOf d = some p → R p = Draft.Eval (V := VE M) (di d) R Ts τ) :
+    (hrd : ∀ n ∈ (clausesOf d).flatMap reads, Rd n) {Ts : Lang.Tables (VE M)} {τ : ℕ}
+    (hF : ∀ c ∈ clausesOf d, Full c) (hX : ∀ p, nameOf d = some p → R p = Lang.Eval (V := VE M) (di d) R Ts τ) :
     LetsOk M R (nextLets lets d) ∧ LetsRd Rd (nextLets lets d) := by
   unfold nextLets
   cases d with
@@ -104,19 +104,19 @@ theorem Made.rows_eq {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr 
     {cc : Core.Clause} {cl : eval.Clause V} (hin : LoadedIn s0 sf (ec (expand lets [] (cols.map (·.1)) c)) [] cc)
     (hl : liftClause cc = some cl) {ks : List ℕ} (hu : ColsIs sf (cols.map (·.1)) ks) {us : alloc.vec.Vec U32}
     (hus : liftList u32 ks = some us) :
-    Draft.rows (V := S.voc) Re (clauseBack S cl) ((colsBack S us.val).map Draft.Col.var) = Draft.rows (V := VE M) R (dc c) ((cols.map dcol).map Draft.Col.var) := by
+    Lang.rows (V := S.voc) Re (clauseBack S cl) ((colsBack S us.val).map Lang.Col.var) = Lang.rows (V := VE M) R (dc c) ((cols.map dcol).map Lang.Col.var) := by
   rw [rows_dc hF, cols_name, rows_num H.nums hR (expand_reads hLr hc).2 (loaded_isN H.ok0 hin) hl (cols_numV hu (liftList_some hus)),
     rows_expand hL]
 
 /-- **A definition has the same rows by names and by numbers**, if this holds of what it reads. -/
 theorem Made.item_rel {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr : LetsRd Rd lets)
     (hR : RelsN M S A sf sf.orders Rd R Re) {d : SrcItem} (hd : d ∈ items) (he : expandItem lets d ∈ expandItems [] items)
-    (hrd : ∀ n ∈ (clausesOf d).flatMap reads, Rd n) {Ts : Draft.Tables (VE M)} {𝒮 : Draft.WorkingSet S.voc}
-    (hRe : Re = Draft.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮)
+    (hrd : ∀ n ∈ (clausesOf d).flatMap reads, Rd n) {Ts : Lang.Tables (VE M)} {𝒮 : Lang.WorkingSet S.voc}
+    (hRe : Re = Lang.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮)
     (hT : ∀ l p cols w a r, SrcItem.table l p cols w a r ∈ items → 𝒮.T (A.rel p) = Ts p)
     {p : String} (hname : nameOf d = some p) :
     ∀ q, sf.numbers.find p = some q → ∀ r out, OrdList (sf.orders.find p) r out →
-      (out ∈ Re (A.rel p) ↔ r ∈ Draft.Eval (V := VE M) (di d) R Ts 𝒮.τ) := by
+      (out ∈ Re (A.rel p) ↔ r ∈ Lang.Eval (V := VE M) (di d) R Ts 𝒮.τ) := by
   have hrc : ∀ c ∈ clausesOf d, ∀ n ∈ reads c, Rd n := fun c hc n hn => hrd n (List.mem_flatMap.2 ⟨c, hc, hn⟩)
   have hF := H.full d hd
   cases d with
@@ -132,7 +132,7 @@ theorem Made.item_rel {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr
     intro q hq r1 out hrow
     rw [hno] at hrow
     obtain rfl : out = r1 := hrow
-    have hset : Re (A.rel p') = Draft.Eval (V := VE M) (di (.table lag p' cols w a r)) R Ts 𝒮.τ := by
+    have hset : Re (A.rel p') = Lang.Eval (V := VE M) (di (.table lag p' cols w a r)) R Ts 𝒮.τ := by
       cases df with
       | let_ => exact hof.elim
       | agg => exact hof.elim
@@ -144,8 +144,8 @@ theorem Made.item_rel {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr
           rw [H.nums.agree.rel _ _ hn] at h1; cases h1
           simp only [defName] at heq
           rw [heq]
-          show Draft.window (V := S.voc) (𝒮.T (A.rel p')) 𝒮.τ (some (x1.val, y1.map fun x : U64 => x.val)) =
-            Draft.window (V := VE M) (Ts p') 𝒮.τ w
+          show Lang.window (V := S.voc) (𝒮.T (A.rel p')) 𝒮.τ (some (x1.val, y1.map fun x : U64 => x.val)) =
+            Lang.window (V := VE M) (Ts p') 𝒮.τ w
           rw [window_winE, window_winE, winE_lagged, hT _ _ _ _ _ _ hd]
           have e1 : x1.val = (winE w).1 := by
             rw [u64_some h3, hx]
@@ -170,8 +170,8 @@ theorem Made.item_rel {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr
           simp only [defName] at heq
           rw [heq]
           have ha := H.rows_eq hL hLr hR (hF a (.head _)) (hrc a (.head _)) hin h3 hcs h2
-          have e1 : {x | ∃ c ∈ r2.map (clauseBack S), x ∈ Draft.rows (V := S.voc) Re c ((colsBack S us.val).map Draft.Col.var)} =
-              {x | ∃ c ∈ r.map dc, x ∈ Draft.rows (V := VE M) R c ((cols.map dcol).map Draft.Col.var)} := by
+          have e1 : {x | ∃ c ∈ r2.map (clauseBack S), x ∈ Lang.rows (V := S.voc) Re c ((colsBack S us.val).map Lang.Col.var)} =
+              {x | ∃ c ∈ r.map dc, x ∈ Lang.rows (V := VE M) R c ((cols.map dcol).map Lang.Col.var)} := by
             cases r with
             | none =>
               cases rm with
@@ -188,10 +188,10 @@ theorem Made.item_rel {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr
                 have hm : rc ∈ clausesOf (.table false p' cols w a (some rc)) := .tail _ (Option.mem_toList.2 rfl)
                 have := H.rows_eq hL hLr hR (hF rc hm) (hrc rc hm) hrm h5 hcs h2
                 simp only [Option.map_some, this, Option.mem_def, Option.some.injEq, exists_eq_left']
-          show (Draft.window (V := S.voc) (𝒮.T (A.rel p')) 𝒮.τ (winOf ws (A.rel p')) \ {x | ∃ c ∈ r2.map (clauseBack S), x ∈ Draft.rows (V := S.voc) Re c ((colsBack S us.val).map Draft.Col.var)}) ∪
-              {x | (∀ nb ∈ winOf ws (A.rel p'), nb.1 = 0) ∧ x ∈ Draft.rows (V := S.voc) Re (clauseBack S cl) ((colsBack S us.val).map Draft.Col.var)} =
-            (Draft.window (V := VE M) (Ts p') 𝒮.τ w \ {x | ∃ c ∈ r.map dc, x ∈ Draft.rows (V := VE M) R c ((cols.map dcol).map Draft.Col.var)}) ∪
-              {x | (∀ nb ∈ w, nb.1 = 0) ∧ x ∈ Draft.rows (V := VE M) R (dc a) ((cols.map dcol).map Draft.Col.var)}
+          show (Lang.window (V := S.voc) (𝒮.T (A.rel p')) 𝒮.τ (winOf ws (A.rel p')) \ {x | ∃ c ∈ r2.map (clauseBack S), x ∈ Lang.rows (V := S.voc) Re c ((colsBack S us.val).map Lang.Col.var)}) ∪
+              {x | (∀ nb ∈ winOf ws (A.rel p'), nb.1 = 0) ∧ x ∈ Lang.rows (V := S.voc) Re (clauseBack S cl) ((colsBack S us.val).map Lang.Col.var)} =
+            (Lang.window (V := VE M) (Ts p') 𝒮.τ w \ {x | ∃ c ∈ r.map dc, x ∈ Lang.rows (V := VE M) R c ((cols.map dcol).map Lang.Col.var)}) ∪
+              {x | (∀ nb ∈ w, nb.1 = 0) ∧ x ∈ Lang.rows (V := VE M) R (dc a) ((cols.map dcol).map Lang.Col.var)}
           rw [e1, ha, window_winE, window_winE, hT _ _ _ _ _ _ hd, H.wins _ _ _ _ _ hd]
           simp only [winE_zero, H.wins _ _ _ _ _ hd]
     rw [hset]
@@ -219,8 +219,8 @@ theorem Made.item_rel {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr
           rw [H.nums.agree.rel _ _ hn] at h1; cases h1
           simp only [defName] at heq
           rw [heq]
-          show out ∈ Draft.rows (V := S.voc) Re (clauseBack S cl) ((colsBack S us.val).map Draft.Col.var) ↔
-            out ∈ Draft.rows (V := VE M) R (dc c) ((cols.map dcol).map Draft.Col.var)
+          show out ∈ Lang.rows (V := S.voc) Re (clauseBack S cl) ((colsBack S us.val).map Lang.Col.var) ↔
+            out ∈ Lang.rows (V := VE M) R (dc c) ((cols.map dcol).map Lang.Col.var)
           rw [H.rows_eq hL hLr hR (hF c (.head _)) (hrc c (.head _)) hin h3 hcs h2]
     | true =>
       rcases H.load _ he _ rfl with ⟨df, hdf, hof⟩ | h
@@ -242,7 +242,7 @@ theorem Made.item_rel {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr
         simp only at heq
         rw [heq]
         obtain ⟨us, hus, hus'⟩ : ∃ us : List U32, List.Forall₂ (fun k u => u32 k = some u) ks us ∧
-            (bs.val.map (argCol S)).map Draft.Col.var = us := by
+            (bs.val.map (argCol S)).map Lang.Col.var = us := by
           have := liftList_some has
           clear has hcs hm heq h2 hrel h1 hin
           generalize bs.val = L at this
@@ -255,9 +255,9 @@ theorem Made.item_rel {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr
               simp only [liftArg, Option.map_eq_map, Option.map_eq_some_iff] at h5
               obtain ⟨u, hu, rfl⟩ := h5
               exact ⟨u :: us, .cons hu i1, by simp only [List.map_cons, i2]; rfl⟩
-        show out ∈ Draft.rows (V := S.voc) Re (clauseBack S cl) ((bs.val.map (argCol S)).map Draft.Col.var)
-            {x | x ∈ (bs.val.map (argCol S)).map Draft.Col.var} ↔
-          out ∈ Draft.rows (V := VE M) R (dc c) ((cols.map dcol).map Draft.Col.var) {x | x ∈ (cols.map dcol).map Draft.Col.var}
+        show out ∈ Lang.rows (V := S.voc) Re (clauseBack S cl) ((bs.val.map (argCol S)).map Lang.Col.var)
+            {x | x ∈ (bs.val.map (argCol S)).map Lang.Col.var} ↔
+          out ∈ Lang.rows (V := VE M) R (dc c) ((cols.map dcol).map Lang.Col.var) {x | x ∈ (cols.map dcol).map Lang.Col.var}
         rw [filterRows_dc (hF c (.head _)), hus', filterRows_num H.nums hR (expand_reads hLr (hrc c (.head _))).2 (loaded_isN H.ok0 hin) hcl (cols_numV hcs hus),
           filterRows_expand hL]
   | agg p' cols op ts gs rs c =>
@@ -316,10 +316,10 @@ theorem Made.item_rel {lets : List (String × FLet)} (hL : LetsOk M R lets) (hLr
 
 /-! ### All definitions -/
 
-theorem Made.rels_go {Ts : Draft.Tables (VE M)} {𝒮 : Draft.WorkingSet S.voc}
-    (hRe : Re = Draft.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮)
+theorem Made.rels_go {Ts : Lang.Tables (VE M)} {𝒮 : Lang.WorkingSet S.voc}
+    (hRe : Re = Lang.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮)
     (hT : ∀ l p cols w a r, SrcItem.table l p cols w a r ∈ items → 𝒮.T (A.rel p) = Ts p)
-    (hX : ∀ d ∈ items, ∀ p, nameOf d = some p → R p = Draft.Eval (V := VE M) (di d) R Ts 𝒮.τ) :
+    (hX : ∀ d ∈ items, ∀ p, nameOf d = some p → R p = Lang.Eval (V := VE M) (di d) R Ts 𝒮.τ) :
     ∀ (ds : List SrcItem) (lets : List (String × FLet)), (∀ d ∈ ds, d ∈ items) →
     (∀ d ∈ expandItems lets ds, d ∈ expandItems [] items) → inOrder (ds.filterMap nameOf) ds = true →
     RelsN M S A sf sf.orders (fun n => Known Ev items n ∧ n ∉ ds.filterMap nameOf) R Re → LetsOk M R lets →
@@ -372,13 +372,13 @@ theorem Made.rels_go {Ts : Draft.Tables (VE M)} {𝒮 : Draft.WorkingSet S.voc}
     · exact r2 x hx
 
 /-- **The interpretations are the same**, if the events are; and what stands in the filter lets holds. -/
-theorem Made.interp_rel {𝒮n : Draft.WorkingSet (VE M)} {𝒮e : Draft.WorkingSet S.voc} (hτ : 𝒮e.τ = 𝒮n.τ)
+theorem Made.interp_rel {𝒮n : Lang.WorkingSet (VE M)} {𝒮e : Lang.WorkingSet S.voc} (hτ : 𝒮e.τ = 𝒮n.τ)
     (hT : ∀ l p cols w a r, SrcItem.table l p cols w a r ∈ items → 𝒮e.T (A.rel p) = 𝒮n.T p)
     (hD : ∀ n p, Ev n → sf.numbers.find n = some p → ∀ r, (A.rel n, r) ∈ (𝒮e.D \ 𝒮e.S) ∪ 𝒮e.C ↔ (n, r) ∈ (𝒮n.D \ 𝒮n.S) ∪ 𝒮n.C)
     (hc : ∀ op p, CmpIs sf op p → ∀ a b, (A.cmp op, [a, b]) ∈ (𝒮e.D \ 𝒮e.S) ∪ 𝒮e.C ↔ M.fn (opFn op) [a, b] = Vals.of (.int 1)) :
-    RelsN M S A sf sf.orders (Known Ev items) (Draft.Interp (V := VE M) (prg M items) 𝒮n)
-        (Draft.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮e) ∧
-      ∀ y ∈ withLets [] items, LetsOk M (Draft.Interp (V := VE M) (prg M items) 𝒮n) y.1 ∧ LetsRd (Known Ev items) y.1 := by
+    RelsN M S A sf sf.orders (Known Ev items) (Lang.Interp (V := VE M) (prg M items) 𝒮n)
+        (Lang.Interp (V := S.voc) (readback S l prog kinds ws tpv).prog 𝒮e) ∧
+      ∀ y ∈ withLets [] items, LetsOk M (Lang.Interp (V := VE M) (prg M items) 𝒮n) y.1 ∧ LetsRd (Known Ev items) y.1 := by
   refine H.rels_go (tpv := tpv) (Ts := 𝒮n.T) rfl hT (fun d hd p hp => ?_) items []
     (fun _ h => h) (fun _ h => h) H.order ⟨fun n p hn hp r out hrow => ?_, fun op p h a b => ?_⟩ ?_ ?_
   · rw [hτ]; exact interp_def (Voc := VE M) H.orderedN 𝒮n (defsOf_prg.2 ⟨d, hd, hp, rfl⟩)

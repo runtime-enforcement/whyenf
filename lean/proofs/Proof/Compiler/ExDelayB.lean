@@ -7,16 +7,16 @@ import Proof.Compiler.Refined2
 import Proof.Compiler.Unord
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc LoadProof
 
 variable {V : Type} [Vals V]
 
 variable {S : EnfflashCore.Sem V} {M : EFNames V} {N : Names Efc.TVar V}
 
-theorem addGuard_g {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {g : EF.GP} {c : EF.EClause}
+theorem addGuard_g {σ : Lang.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {g : EF.GP} {c : EF.EClause}
     (h : EHolds M σ v i (EF.addGuard g c)) : GPHolds M σ v i g := by
   obtain ⟨hp, -⟩ := h
   cases hc : c.patterns with
@@ -33,7 +33,7 @@ theorem addGuard_g {σ : Draft.Str S.voc} {v : (S.voc.𝕍 → S.voc.𝔻)} {i :
       exact hall g (List.mem_append.2 (.inr (List.mem_singleton_self g)))
 
 /-- **A row of a marked held table comes from its trigger, where `_tp(_held)` held.** -/
-theorem held_row_tp (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : CmpOk M N σA)
+theorem held_row_tp (hC : Compat M N) {σA σP σC : Lang.Str S.voc} (hσ : CmpOk M N σA)
     {t : Efc.Enf.Trigger} {c : EF.EClause} {n n' : ℕ}
     (h : (EF.exactTriggerToClause t).run n = .ok (c, n'))
     (hwf : EF.filterWeaker false t.filter = true) {φ : UFormula S.voc}
@@ -49,7 +49,7 @@ theorem held_row_tp (hC : Compat M N) {σA σP σC : Draft.Str S.voc} (hσ : Cmp
 
 /-- **`_tp(x)` gives `x` the value of the time-point**, where `σA` has the `_tp` events of the
     engine's structure and these are the values of the time-points. -/
-theorem tp_value {σA σC : Draft.Str S.voc} {oE : S.voc.ℰ → Option (List Nat)}
+theorem tp_value {σA σC : Lang.Str S.voc} {oE : S.voc.ℰ → Option (List Nat)}
     (htpA : ∀ i ev, ev.1 = M.rel "_tp" → (ev ∈ σA.D i ↔ ev ∈ (unord (S := S) oE σC).D i))
     (ho : oE (M.rel "_tp") = none) {tpv : ℕ → V} {j : ℕ}
     (htp : ∀ r ∈ Mean.rowsAt σC j (M.rel "_tp"), r = [tpv j]) {w : (S.voc.𝕍 → S.voc.𝔻)} {x : String}

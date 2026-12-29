@@ -3,7 +3,7 @@ import Efc.LetNames
 
 /-! # The names of the lets of a policy: other names mean the same (`apart_sat`) -/
 namespace EnfflashVerified.Sharpen
-open Draft.Formula Aeneas Aeneas.Std
+open Lang.Formula Aeneas Aeneas.Std
 open Efc.Pol (names okName mapNames)
 
 variable {M : Meaning}

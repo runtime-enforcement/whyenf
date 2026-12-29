@@ -7,7 +7,7 @@
 import Proof.Logic.Future
 
 namespace EnfflashVerified.Logic
-open Draft (Vocabulary Term Formula Str Interval Sign)
+open Lang (Vocabulary Term Formula Str Interval Sign)
 
 variable {Voc : Vocabulary}
 

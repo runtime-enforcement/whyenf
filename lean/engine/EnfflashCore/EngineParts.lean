@@ -41,7 +41,7 @@ theorem table_mut_ret (rels : alloc.vec.Vec (Relation V R)) (p : U32) (h : IsRow
 def rowSet (cells : R → List V) (l : List R) : Set (List V) := {x | ∃ r ∈ l, cells r = x}
 
 /-- The values of `xs` in the valuations that satisfy `c`. -/
-def rowsC (RI : Draft.Interpretation S.voc) (c : eval.Clause V) (xs : List U32) : Set (List V) :=
+def rowsC (RI : Lang.Interpretation S.voc) (c : eval.Clause V) (xs : List U32) : Set (List V) :=
   {r | ∃ v ∈ clauseSem RI c, xs.mapM (m := Option) v = some r}
 
 theorem project_spec (K : coll.Key V) (e : Env V) (xs : alloc.vec.Vec U32) :
@@ -97,7 +97,7 @@ theorem push_row_spec (out : alloc.vec.Vec R) (o : Option (alloc.vec.Vec V)) :
       exists_eq_left, hc, Option.map_some, Option.some.injEq]
 
 theorem rows_of_spec (hf : Lawful J funs S) {rels : alloc.vec.Vec (Relation V R)}
-    {RI : Draft.Interpretation S.voc} (hrels : RelsOk cells rels.val RI) (c : eval.Clause V)
+    {RI : Lang.Interpretation S.voc} (hrels : RelsOk cells rels.val RI) (c : eval.Clause V)
     (hc : c.guards.val = [] → (Filter.abs S c.filter).fv = ∅) (hr : ReadsOk S rels.val rels.val.length c) (xs : alloc.vec.Vec U32) :
     Ret (engine.rows_of K I J rels funs c xs) fun out =>
       rowSet cells out.val = rowsC RI c xs.val := by

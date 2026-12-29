@@ -24,7 +24,7 @@ theorem secItems_defName : ∀ (k : ℕ) (ss : List (engine.Section V)), ∀ it 
     · rfl
     · exact secItems_defName _ ss it hit
 
-theorem itemOf_cases {win : U32 → Option (ℕ × Option ℕ)} {p : ℕ} {it : Draft.Item S.voc.toNames}
+theorem itemOf_cases {win : U32 → Option (ℕ × Option ℕ)} {p : ℕ} {it : Lang.Item S.voc.toNames}
     (h : itemOf S prog kinds win p = some it) :
     (∃ d ∈ prog.defs.val, (defName d).val = p ∧ it = defBack S win d) ∨
     (∃ t ∈ testsOf kinds, t.1.val = p ∧ it = testBack S t) := by
@@ -83,7 +83,7 @@ theorem itemOf_test (win : U32 → Option (ℕ × Option ℕ)) {t : TestDef V} (
       exact absurd (by simp) (List.find?_eq_none.1 ht'' t ht)
 
 /-- The item named `p` comes from the item of the check with that name, and reads no more. -/
-theorem itemOf_entry (win : U32 → Option (ℕ × Option ℕ)) {p : ℕ} {it : Draft.Item S.voc.toNames}
+theorem itemOf_entry (win : U32 → Option (ℕ × Option ℕ)) {p : ℕ} {it : Lang.Item S.voc.toNames}
     (h : itemOf S prog kinds win p = some it) :
     (∃ q : U32, q.val = p ∧ it.defName? = some q) ∧
     ∃ e ∈ Efc.Check.items l, e.1 = p ∧ ∀ q ∈ itemReads it, ∃ n ∈ e.2, u32 n = some q := by

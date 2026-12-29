@@ -3,7 +3,7 @@ import Efc.Reads
 
 /-! # A condition that is never true changes nothing (`reads_holds`) -/
 namespace EnfflashVerified.Reads
-open Draft.Formula Efc.Pol EnfflashVerified.Sharpen
+open Lang.Formula Efc.Pol EnfflashVerified.Sharpen
 variable {M : Meaning}
 
 theorem twice_sat {es : List String} {t : String} {g : MFOTL} {σ : Read} {v j} : (twice es t g).On M σ v j ↔ g.On M σ v j := by

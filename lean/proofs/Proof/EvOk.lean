@@ -7,9 +7,9 @@
 import Proof.Keep
 
 namespace EnfflashVerified.Keep
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary} (P : XProgram Voc) (Q : REv Voc → Prop)
@@ -105,7 +105,7 @@ theorem saturate_evOk (last : Bool) (len : ℕ) (T : Tables Voc) (Ω : Duties Vo
     · rintro e ⟨o, ho, _, rfl⟩
       obtain ⟨k, hk⟩ := hO ho
       exact hΩ _ hk
-  have hc := sections_evOk hQ last len T τ D (Draft.sections P.prog.items none) (sections_items P) _ y hx hy
+  have hc := sections_evOk hQ last len T τ D (Lang.sections P.prog.items none) (sections_items P) _ y hx hy
   rw [← hs']
   obtain ⟨Ωy, Cy, Ny⟩ := y
   simp only [Prod.mk.injEq] at hCN

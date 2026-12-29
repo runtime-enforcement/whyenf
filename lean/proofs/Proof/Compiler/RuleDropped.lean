@@ -8,9 +8,9 @@ import Proof.Compiler.RuleRef
 import Proof.Compiler.RuleChain
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc LoadProof
 
 variable {V : Type} {S : EnfflashCore.Sem V}
@@ -59,7 +59,7 @@ theorem compile_rules_dropped {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf
     ∃ mh en lets items, EF.compileLets sg tnf.letMap mh en lets 0 = .ok items ∧
       ∃ perClause, tnf.clauses.mapM EF.clauseRules = .ok perClause ∧ ∃ known,
       EF.compileStages sg tnf = .ok (items, perClause, known) ∧
-      ∀ {M : EFNames V} {σ : Draft.Str S.voc} {N0 : List String},
+      ∀ {M : EFNames V} {σ : Lang.Str S.voc} {N0 : List String},
       (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) →
       (∀ r ∈ perClause.flatten.map (EF.guardObligation known),
         (∀ x ∈ ruleOut r, x ∈ N0) ∧ ∀ x ∈ hostVars r.trigger, x ∈ N0) → NamesInj M N0 →
@@ -122,9 +122,9 @@ theorem compile_rules_dropped {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc LoadProof
 
 variable {V : Type} [Vals V]
@@ -141,7 +141,7 @@ theorem clause_rule {sg : Efc.Sig} {py : Option String} {tnf : Efc.Enf.TNFormula
     ∃ mh en lets items, EF.compileLets sg tnf.letMap mh en lets 0 = .ok items ∧
       ∃ perClause, tnf.clauses.mapM EF.clauseRules = .ok perClause ∧ ∃ known,
       EF.compileStages sg tnf = .ok (items, perClause, known) ∧
-      ∀ {M : EFNames V} {σ : Draft.Str S.voc} {N0 : List String},
+      ∀ {M : EFNames V} {σ : Lang.Str S.voc} {N0 : List String},
       (∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0) →
       (∀ r ∈ perClause.flatten.map (EF.guardObligation known),
         (∀ x ∈ ruleOut r, x ∈ N0) ∧ ∀ x ∈ hostVars r.trigger, x ∈ N0) → NamesInj M N0 →

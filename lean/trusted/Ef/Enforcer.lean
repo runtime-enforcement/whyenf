@@ -7,7 +7,7 @@ import trusted.Ef.Algorithm2
 import trusted.Spec.Enforcement
 
 noncomputable section
-namespace Draft
+namespace Lang
 
 /-! # §5 The enforcer of a program (§2.3 of the paper) -/
 section Enf
@@ -51,6 +51,6 @@ def noTP {V : Vocabulary} : ℕ → Set (REv V) := fun _ => ∅
 /- **The tool**: `Meaning.voc` of `Spec/Tool.lean` (names are strings, values are the engine's); its `_tp` events are
     in the statement for `.ef` files. -/
 
-end Draft
+end Lang
 
 end

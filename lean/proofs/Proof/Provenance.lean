@@ -7,16 +7,16 @@
 import Proof.Bridge
 
 namespace EnfflashVerified.Trace
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary} (X : XProgram Voc)
 
 /-- The names of the heads of the rules of the program. -/
 def Heads : Set Voc.ℰ :=
-  {p | ∃ s ∈ (Draft.sections X.prog.items none), ∃ ℓ α ts dl nx c vf, Item.rule ℓ α p ts dl nx c vf ∈ s.2}
+  {p | ∃ s ∈ (Lang.sections X.prog.items none), ∃ ℓ α ts dl nx c vf, Item.rule ℓ α p ts dl nx c vf ∈ s.2}
 
 /-- The duties and caused events so far are on heads of rules. -/
 def HInv (x : Acts Voc) : Prop :=
@@ -70,7 +70,7 @@ theorem iterate_inv {f : Acts Voc → Acts Voc} (hf : ∀ x, HInv X x → HInv X
   | k + 1, x, h => by rw [Function.iterate_succ_apply]; exact iterate_inv hf k (hf x h)
 
 theorem runSections_inv {last : Bool} {len : ℕ} {T : Tables Voc} {τ : ℕ} {D : Set (REv Voc)} :
-    ∀ {ss : List (SecKind × List (Item Voc.toNames))}, (∀ s ∈ ss, s ∈ (Draft.sections X.prog.items none)) →
+    ∀ {ss : List (SecKind × List (Item Voc.toNames))}, (∀ s ∈ ss, s ∈ (Lang.sections X.prog.items none)) →
       ∀ {x y : Acts Voc}, HInv X x → Ext.runSections X last len T τ D ss x = some y → HInv X y
   | [], _, x, y, h, hr => by cases hr; exact h
   | s :: ss, hs, x, y, h, hr => by
@@ -85,7 +85,7 @@ theorem runSections_inv {last : Bool} {len : ℕ} {T : Tables Voc} {τ : ℕ} {D
       unfold Ext.runSection at h1
       split at h1
       · cases h1; exact pass_inv hrs h
-      · unfold Draft.repeatUntilUnchanged at h1
+      · unfold Lang.repeatUntilUnchanged at h1
         split at h1
         · cases h1; exact iterate_inv (fun _ h => pass_inv hrs h) _ h
         · cases h1
@@ -97,7 +97,7 @@ theorem saturate_inv {last : Bool} {len : ℕ} {T : Tables Voc} {Ω : Duties Voc
     (h : Ext.Saturate X last len T Ω τ D O = some (s, C, S)) :
     (∀ d ∈ s.Ω, d.1.event.1 ∈ Heads X) ∧ (∀ e ∈ C, e.1 ∈ Heads X) ∧ ∀ e ∈ S, e.1 ∈ Heads X := by
   unfold Ext.Saturate at h
-  cases h1 : Ext.runSections X last len T τ D (Draft.sections X.prog.items none)
+  cases h1 : Ext.runSections X last len T τ D (Lang.sections X.prog.items none)
     (Ω, {e | ∃ o ∈ O, o.sign = .plus ∧ o.event = e}, {e | ∃ o ∈ O, o.sign = .minus ∧ o.event = e}) with
   | none => simp [h1] at h
   | some y =>
@@ -137,7 +137,7 @@ theorem run_heads : ∀ j, (∀ d ∈ (tpAt X Cau Sup hρ hall j).1.Ω, d.1.even
 /-- **An event of the run's structure** on a name that is no definition is an event of its
     time-point or on the head of a rule. -/
 theorem os_event_src {p : Voc.ℰ} (hp : ∀ d ∈ (defsOf X.prog), d.1 ≠ p) {i : ℕ}
-    {ev : Draft.REv Voc} (h : ev ∈ (OS X Cau Sup hρ hall).D i) (he : ev.1 = p) :
+    {ev : Lang.REv Voc} (h : ev ∈ (OS X Cau Sup hρ hall).D i) (he : ev.1 = p) :
     (p, ev.2) ∈ DI X Cau Sup hρ hall i ∨ p ∈ Heads X := by
   have h' : ev.2 ∈ Mean.RI X (τI X Cau Sup hρ hall) (DI X Cau Sup hρ hall) (CI X Cau Sup hρ hall)
       (NI X Cau Sup hρ hall) i ev.1 := h

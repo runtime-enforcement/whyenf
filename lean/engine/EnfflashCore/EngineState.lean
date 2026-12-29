@@ -63,7 +63,7 @@ def nowRows (S : Sem V) (cells : R → List V) (rels : List (Relation V R)) (p :
   | _ => ∅
 
 /-- The interpretation that the relations represent. -/
-def interp (G : Setup R V) (rels : List (Relation V R)) : Draft.Interpretation G.S.voc :=
+def interp (G : Setup R V) (rels : List (Relation V R)) : Lang.Interpretation G.S.voc :=
   denote G.S G.ts (nowRows G.S G.cells rels)
 
 /-- The invariant of the relations.  `H i d t` is about the table `t` of the definition `d`,
@@ -71,7 +71,7 @@ def interp (G : Setup R V) (rels : List (Relation V R)) : Draft.Interpretation G
     `RI` are the relations, and `b` whether its clauses were satisfied.  `E` are the
     rows of the events. -/
 structure Inv (G : Setup R V) (H : ℕ → engine.Def V → Table V R → Prop)
-    (Fr : Draft.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop)
+    (Fr : Lang.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop)
     (E : U32 → Set (List V))
     (rels : List (Relation V R)) (dirty active : List Bool) : Prop where
   kinds : SameKinds G.kinds rels
@@ -88,7 +88,7 @@ structure Inv (G : Setup R V) (H : ℕ → engine.Def V → Table V R → Prop)
 
 /-- `Fr` only depends on the relations that definitions read. -/
 def IsLocal {S : Sem V}
-    (Fr : Draft.Interpretation S.voc → Bool → ℕ → engine.Def V → Table V R → Prop) : Prop :=
+    (Fr : Lang.Interpretation S.voc → Bool → ℕ → engine.Def V → Table V R → Prop) : Prop :=
   ∀ RI RI' b i d t, (∀ p ∈ defReads d, RI p = RI' p) → Fr RI b i d t → Fr RI' b i d t
 
 /-- If the definition `i` is a live aggregation, its state `live[i]` is right for its table.
@@ -173,7 +173,7 @@ theorem Plain.rows {cells : R → List V} {t : Table V R} {A : Set (List V)} (h 
   exact ⟨⟨s.rows, seen, hok.toRowsOk, by rw [hok.rows]⟩, by rw [hA, hok.rows]⟩
 
 theorem Inv.relsOk (hG : Good G) {H : ℕ → engine.Def V → Table V R → Prop}
-    {Fr : Draft.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    {Fr : Lang.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
     {E : U32 → Set (List V)} {rels : List (Relation V R)} {dirty active : List Bool}
     (M : Inv G H Fr E rels dirty active) :
     RelsOk G.cells rels (interp G rels) := by
@@ -189,7 +189,7 @@ theorem Inv.relsOk (hG : Good G) {H : ℕ → engine.Def V → Table V R → Pro
   | Check f => show nowRows G.S G.cells rels p = _; unfold nowRows; rw [hp]
 
 theorem Inv.table (hG : Good G) {H : ℕ → engine.Def V → Table V R → Prop}
-    {Fr : Draft.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    {Fr : Lang.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
     {E : U32 → Set (List V)} {rels : List (Relation V R)} {dirty active : List Bool}
     (M : Inv G H Fr E rels dirty active)
     {d : engine.Def V} (hd : d ∈ G.prog.defs.val) :
@@ -204,7 +204,7 @@ theorem Inv.table (hG : Good G) {H : ℕ → engine.Def V → Table V R → Prop
   | Check f => rw [h] at this; exact this.elim
 
 theorem Inv.hasReaders (hG : Good G) {H : ℕ → engine.Def V → Table V R → Prop}
-    {Fr : Draft.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    {Fr : Lang.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
     {E : U32 → Set (List V)} {rels : List (Relation V R)} {dirty active : List Bool}
     (M : Inv G H Fr E rels dirty active)
     {p : U32} {r : Relation V R} (h : rels[p.val]? = some r) :
@@ -239,7 +239,7 @@ theorem getElem?_set_u32 {α : Type} (l : List α) (p q : U32) (x : α) (h : p.v
 /-- Replacing the table `t` of `p` by `t'` keeps the invariant, if the definitions that
     read `p` are to be evaluated again unless `t'` has the same rows. -/
 theorem Inv.step (hG : Good G) {H H' : ℕ → engine.Def V → Table V R → Prop}
-    {Fr Fr' : Draft.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    {Fr Fr' : Lang.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
     (hloc : IsLocal Fr') {E E' : U32 → Set (List V)}
     {rels : List (Relation V R)} {dirty active dirty' active' : List Bool}
     (M : Inv G H Fr E rels dirty active) {p : U32} {t t' : Table V R}
@@ -370,7 +370,7 @@ theorem LiveOk.take {d : engine.Def V} {l : engine.Live R} {t t' : Table V R}
 
 omit hR hf hG in
 theorem Inv.rows_of_kind {H : ℕ → engine.Def V → Table V R → Prop}
-    {Fr : Draft.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
+    {Fr : Lang.Interpretation G.S.voc → Bool → ℕ → engine.Def V → Table V R → Prop}
     {E : U32 → Set (List V)} {rels : List (Relation V R)} {dirty active : List Bool}
     (M : Inv G H Fr E rels dirty active) {q : U32} {t₀ : Table V R}
     (h : G.kinds[q.val]? = some (.Rows t₀)) : ∃ t, rels[q.val]? = some (.Rows t) := by

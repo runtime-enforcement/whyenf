@@ -6,9 +6,9 @@
 import Proof.Compiler.Order
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof
 
 variable {V : Type} [Vals V]
@@ -42,7 +42,7 @@ theorem argVal_of_map {v : (S.voc.𝕍 → S.voc.𝔻)} : ∀ las : List (enffla
   | [] => .nil
   | la :: las => .cons (by cases la <;> simp [Arg.abs, GArg.term, Term.eval, argVal]) (argVal_of_map las)
 
-theorem atom_rev {σ : Draft.Str S.voc} {i : ℕ} {v : (S.voc.𝕍 → S.voc.𝔻)} {ord : AMap (List Nat)}
+theorem atom_rev {σ : Lang.Str S.voc} {i : ℕ} {v : (S.voc.𝕍 → S.voc.𝔻)} {ord : AMap (List Nat)}
     {lo hi : Nat} {g : EF.GP} {ca : Core.Atom} (ha : AtomIs sf ord lo hi g ca)
     {la : enfflash_core.eval.Atom V} (hla : liftAtom ca = some la)
     (hs : (Mean.atomF (Atom.abs S la)).sat σ v i) : GPHoldsC (M := M) ord σ v i g := by
@@ -53,7 +53,7 @@ theorem atom_rev {σ : Draft.Str S.voc} {i : ℕ} {v : (S.voc.𝕍 → S.voc.�
       Option.some.injEq] at hla
     obtain ⟨q, hq, las, hlas, rfl⟩ := hla
     rw [hA.rel _ _ hnum] at hq; cases hq
-    simp only [Atom.abs, Mean.atomF, Draft.Formula.sat] at hs
+    simp only [Atom.abs, Mean.atomF, Lang.Formula.sat] at hs
     refine ⟨_, hs, rfl, ?_⟩
     rw [← OrdList.eq ho]
     exact args_rev hA hargs (liftList_some hlas) (argVal_of_map _)
@@ -63,10 +63,10 @@ theorem atom_rev {σ : Draft.Str S.voc} {i : ℕ} {v : (S.voc.𝕍 → S.voc.�
       Option.some.injEq] at hla
     obtain ⟨y, hy, rfl⟩ := hla
     rw [hA.var x k hx] at hy; cases hy
-    simp only [Atom.abs, Mean.atomF, Draft.Formula.sat, Term.eval] at hs
+    simp only [Atom.abs, Mean.atomF, Lang.Formula.sat, Term.eval] at hs
     simp only [GPHoldsC, hs, hA.val]; rfl
 
-theorem conj_rev {σ : Draft.Str S.voc} {i : ℕ} {v : (S.voc.𝕍 → S.voc.𝔻)} {ord : AMap (List Nat)} :
+theorem conj_rev {σ : Lang.Str S.voc} {i : ℕ} {v : (S.voc.𝕍 → S.voc.𝔻)} {ord : AMap (List Nat)} :
     ∀ {lo hi : Nat} {gs : List EF.GP} {cas : List Core.Atom} {las : List (enfflash_core.eval.Atom V)},
       ConjIs sf ord lo hi gs cas → List.Forall₂ (fun a b => liftAtom a = some b) cas las →
       (∀ la ∈ las, (Mean.atomF (Atom.abs S la)).sat σ v i) → ∀ g ∈ gs, GPHoldsC (M := M) ord σ v i g
@@ -87,7 +87,7 @@ theorem conjsIs_mem_rev {ord : AMap (List Nat)} : ∀ {ks : List (List EF.GP)} {
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
 /-- **A clause of the engine implies its `.ef` clause** (in the order of the columns). -/
-theorem clause_sem_rev {σ : Draft.Str S.voc} {i : ℕ} {v : (S.voc.𝕍 → S.voc.𝔻)}
+theorem clause_sem_rev {σ : Lang.Str S.voc} {i : ℕ} {v : (S.voc.𝕍 → S.voc.𝔻)}
     {ord : AMap (List Nat)} {c' : EF.EClause} {cc : Core.Clause} {ec : eval.Clause V}
     (hg : ConjsIs sf ord (c'.patterns.filter (!·.isEmpty)) cc.guards)
     (hf : FilterIs sf ord c'.filter cc.filter) (hl : liftClause cc = some ec)
@@ -122,7 +122,7 @@ theorem clause_sem_rev {σ : Draft.Str S.voc} {i : ℕ} {v : (S.voc.𝕍 → S.v
         rw [hks] at this; cases this
       rw [List.isEmpty_iff] at this; subst this; cases hp'
   · rename_i k ks heq
-    simp only [Mean.clauseF, Draft.Formula.sat, Mean.optF] at hs
+    simp only [Mean.clauseF, Lang.Formula.sat, Mean.optF] at hs
     obtain ⟨hd, hfs⟩ := hs
     refine ⟨?_, by rw [← hfeq]; exact hfs⟩
     rw [Mean.disjF_sat] at hd
@@ -141,7 +141,7 @@ theorem clause_sem_rev {σ : Draft.Str S.voc} {i : ℕ} {v : (S.voc.𝕍 → S.v
     rcases hv : G'.val with _ | ⟨a, l⟩
     · intro h; cases h
     · intro hla
-      simp only [List.map_cons, nlist, Draft.NList.toList]
+      simp only [List.map_cons, nlist, Lang.NList.toList]
       rcases List.mem_cons.1 hla with rfl | hla
       · exact .head _
       · exact .tail _ (List.mem_map.2 ⟨la, hla, rfl⟩)
@@ -184,7 +184,7 @@ end
 
 omit hA in
 /-- **A pattern in column order on `σC` holds in program order on `σP`.** -/
-theorem gp_reord_rev {σP σC : Draft.Str S.voc} {ord : AMap (List Nat)} (hR : Reord M ord σP σC)
+theorem gp_reord_rev {σP σC : Lang.Str S.voc} {ord : AMap (List Nat)} (hR : Reord M ord σP σC)
     {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {lo hi : Nat} {p : EF.GP} {ca : Core.Atom} (ha : AtomIs sf ord lo hi p ca)
     (hp : GPHoldsC (M := M) ord σC v i p) : GPHolds M σP v i p := by
   cases p <;> cases ca <;> simp only [AtomIs] at ha
@@ -212,7 +212,7 @@ theorem gp_reord_rev {σP σC : Draft.Str S.voc} {ord : AMap (List Nat)} (hR : R
 
 omit hA in
 /-- **An `.ef` clause in column order on `σC` holds in program order on `σP`.** -/
-theorem eholds_reord_rev {σP σC : Draft.Str S.voc} {ord : AMap (List Nat)} (hR : Reord M ord σP σC)
+theorem eholds_reord_rev {σP σC : Lang.Str S.voc} {ord : AMap (List Nat)} (hR : Reord M ord σP σC)
     {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} {c' : EF.EClause} {cc : Core.Clause}
     (hg : ConjsIs sf ord (c'.patterns.filter (!·.isEmpty)) cc.guards)
     (hf : FilterIs sf ord c'.filter cc.filter) (hs : EHoldsC (M := M) ord σC v i c') :

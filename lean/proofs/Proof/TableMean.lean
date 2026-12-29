@@ -8,7 +8,7 @@
 import trusted.Ef.Algorithm2
 
 namespace EnfflashVerified.Mean
-open Draft (Vocabulary window)
+open Lang (Vocabulary window)
 
 variable {Voc : Vocabulary}
 local notation "α" => List Voc.𝔻
@@ -37,7 +37,7 @@ theorem table_inv (τ : ℕ → ℕ) (A Rm : ℕ → Set α) :
       · exact .inl ⟨⟨j, hj, ht, ha, fun k h1 h2 => hk k h1 (by omega)⟩, hk i hj (by omega)⟩
       · exact .inr ⟨ht, ha⟩
 
-/-- **What a table reads at `i`** (`Draft.Eval`): `(window T τ w \ Rm) ∪ (A if n = 0)`, for the window `w = [n, b]`, is
+/-- **What a table reads at `i`** (`Lang.Eval`): `(window T τ w \ Rm) ∪ (A if n = 0)`, for the window `w = [n, b]`, is
     the rows added at some `j ≤ i` with `τ i - τ j ∈ [n, b]`, not removed after `j` up to `i`. No window is `[0, *]`. -/
 theorem table_read (τ : ℕ → ℕ) (hτ : Monotone τ) (A Rm : ℕ → Set α) (w : Option (ℕ × Option ℕ)) (i : ℕ) :
     (window (tabAt τ A Rm i) (τ i) w \ Rm i) ∪ {r | (∀ nb ∈ w, nb.1 = 0) ∧ r ∈ A i} =

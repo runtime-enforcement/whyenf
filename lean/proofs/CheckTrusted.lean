@@ -43,12 +43,12 @@ def engine : List Name := [`EnfflashCore.Extracted.Types, `EnfflashCore.Extracte
 def goals : List (Name × Option Name × List Name) :=
   [(``EnfflashVerified.Enforces, some ``EnfflashVerified.New.enforces, [``Efc.Pol.CompilesTo]),
    (``EnfflashVerified.KeepsRunning, some ``EnfflashVerified.New.keepsRunning, [``Efc.Pol.CompilesTo]),
-   (``EnfflashVerified.EfNew.RunsEF, some ``EnfflashVerified.New.EfText.runsEF, [``EfRead.toSource, ``Efc.EfLoad.Loads, ``Efc.EF.Src.Source]),
-   (``EnfflashVerified.EfNew.KeepsRunningEF, some ``EnfflashVerified.New.EfText.keepsRunningEF,
+   (``EnfflashVerified.EfRun.RunsEF, some ``EnfflashVerified.New.EfText.runsEF, [``EfRead.toSource, ``Efc.EfLoad.Loads, ``Efc.EF.Src.Source]),
+   (``EnfflashVerified.EfRun.KeepsRunningEF, some ``EnfflashVerified.New.EfText.keepsRunningEF,
      [``EfRead.toSource, ``Efc.EfLoad.Loads, ``Efc.EF.Src.Source])]
 
 /-- The statements for `.ef` programs. -/
-def efGoals : List Name := [``EnfflashVerified.EfNew.RunsEF, ``EnfflashVerified.EfNew.KeepsRunningEF]
+def efGoals : List Name := [``EnfflashVerified.EfRun.RunsEF, ``EnfflashVerified.EfRun.KeepsRunningEF]
 
 
 /-- What is proved of `Tool.feed` on `.ef` programs: not in `trusted/`, so only the axioms are checked. -/
@@ -63,9 +63,9 @@ def imported : List Name :=
 
 /-- Abbreviations for writing a policy (`Spec/Mfotl.lean`, `Spec/Policy.lean`): in no statement. -/
 def forWriting : List Name :=
-  [``Draft.Formula.bot, ``Draft.Formula.or, ``Draft.Formula.imp, ``Draft.Formula.iff,
-   ``Draft.Formula.all, ``Draft.Formula.once, ``EnfflashVerified.MFOTL.historically,
-   ``Draft.Formula.eventually, ``Draft.Formula.always, ``EnfflashVerified.MFOTL.release,
+  [``Lang.Formula.bot, ``Lang.Formula.or, ``Lang.Formula.imp, ``Lang.Formula.iff,
+   ``Lang.Formula.all, ``Lang.Formula.once, ``EnfflashVerified.MFOTL.historically,
+   ``Lang.Formula.eventually, ``Lang.Formula.always, ``EnfflashVerified.MFOTL.release,
    ``EnfflashVerified.MFOTL.trigger, ``EnfflashVerified.MFOTL.holds, ``EnfflashVerified.MFOTL.assign,
    ``EnfflashVerified.minutes, ``EnfflashVerified.hours, ``EnfflashVerified.days, ``EnfflashVerified.months, ``EnfflashVerified.years,
    ``EnfflashVerified.Term, ``EnfflashVerified.Interval]
@@ -73,8 +73,8 @@ def forWriting : List Name :=
 /-- Definitions of `trusted/` that only the paper's statements in `Theorems.lean` use (no goal of this check): exempt from
     rule 3, and printed when the check runs. -/
 def forPaper : List Name :=
-  [``Draft.noTP, ``Draft.Formula.IsMFOTL, ``Draft.Formula.Always, ``Draft.Term.ArityOK, ``Draft.Formula.ArityOK,
-   ``Draft.Atom.varsOf, ``Draft.Filter.Plain, ``Draft.Clause.Plain, ``Draft.Item.Plain, ``Draft.Program.Plain]
+  [``Lang.noTP, ``Lang.Formula.IsMFOTL, ``Lang.Formula.Always, ``Lang.Term.ArityOK, ``Lang.Formula.ArityOK,
+   ``Lang.Atom.varsOf, ``Lang.Filter.Plain, ``Lang.Clause.Plain, ``Lang.Item.Plain, ``Lang.Program.Plain]
 
 /-- The parts of `Source`, the type between `toSource` and the loader that the `.ef` statements name; the theorems hold for
     whatever value of it `toSource` gives. Exempt from rule 3, and printed when the check runs. -/

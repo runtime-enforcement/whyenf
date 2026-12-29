@@ -3,7 +3,7 @@ import Efc.Hoist
 
 /-! # `spread` keeps the meaning (`spread_sat`) -/
 namespace EnfflashVerified.Hoist
-open Draft.Formula Efc.Pol EnfflashVerified.Sharpen EnfflashVerified.Pull EnfflashVerified.LetMore
+open Lang.Formula Efc.Pol EnfflashVerified.Sharpen EnfflashVerified.Pull EnfflashVerified.LetMore
 variable {M : Meaning}
 
 theorem isOne_eq {c : EnfflashVerified.Const} (h : isOne c = true) : c = .Int 1 := by
@@ -52,7 +52,7 @@ theorem up_sat (b : Bool) (φ : MFOTL) : ∀ {σ v j}, (exAll (up b φ)).On M σ
     have := Case.pair (M := M) (σ := σ) (v := v) (i := j) (a := (p.1, [p.2])) (b := (q.1, [q.2])) (by simpa using ho)
       (fun x hx φ hφ hf => by rw [List.mem_singleton.1 hφ] at hf; exact h1 x hf hx)
       (fun x hx φ hφ hf => by rw [List.mem_singleton.1 hφ] at hf; exact h2 x hf hx)
-    have h2 : (Draft.Formula.and φ ψ).On M σ v j ↔ (exAll p).On M σ v j ∧ (exAll q).On M σ v j :=
+    have h2 : (Lang.Formula.and φ ψ).On M σ v j ↔ (exAll p).On M σ v j ∧ (exAll q).On M σ v j :=
       and_congr ih2.symm ih1.symm
     rw [h2, ← Prod.mk.eta (p := p), ← Prod.mk.eta (p := q)]
     simp only [exAll_sat]

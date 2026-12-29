@@ -6,9 +6,9 @@
 import Proof.RuleSat
 
 namespace EnfflashVerified.Trace
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp Col Sign DKind Term Val Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp Col Sign DKind Term Val Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary} (X : XProgram Voc) (Cau Sup : Set Voc.ℰ) {ρ : Trace Voc.toSignature}

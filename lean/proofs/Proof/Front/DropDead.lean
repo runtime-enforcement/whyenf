@@ -15,7 +15,7 @@ import Proof.Front.QuantFvRev
 import Proof.FormMean
 
 namespace EnfflashVerified.Front
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 open Logic Efc
 
 set_option linter.unusedSectionVars false
@@ -240,18 +240,18 @@ theorem dr_and {φ ψ φ' ψ' : UFormula S.voc} (h : DR N L W env φ ψ) (h' : D
 theorem dr_ex (x : Aeneas.Std.U32) {φ ψ : UFormula S.voc} (h : DR N L W env φ ψ) : DR N L W env (.ex x φ) (.ex x ψ) :=
   ⟨by simp only [Formula.fv]; exact Set.sdiff_subset_sdiff_left h.1, fun σ₁ σ₂ hI => rel_ex x (h.2 σ₁ σ₂ hI)⟩
 
-theorem dr_next (I : Draft.Interval) {φ ψ : UFormula S.voc} (h : DR N L W env φ ψ) : DR N L W env (.next I φ) (.next I ψ) :=
+theorem dr_next (I : Lang.Interval) {φ ψ : UFormula S.voc} (h : DR N L W env φ ψ) : DR N L W env (.next I φ) (.next I ψ) :=
   ⟨by simpa [Formula.fv] using h.1, fun σ₁ σ₂ hI => rel_next hI.τ.symm (h.2 σ₁ σ₂ hI)⟩
 
-theorem dr_prev (I : Draft.Interval) {φ ψ : UFormula S.voc} (h : DR N L W env φ ψ) : DR N L W env (.prev I φ) (.prev I ψ) :=
+theorem dr_prev (I : Lang.Interval) {φ ψ : UFormula S.voc} (h : DR N L W env φ ψ) : DR N L W env (.prev I φ) (.prev I ψ) :=
   ⟨by simpa [Formula.fv] using h.1, fun σ₁ σ₂ hI => rel_prev hI.τ.symm (h.2 σ₁ σ₂ hI)⟩
 
-theorem dr_since (I : Draft.Interval) {φ ψ φ' ψ' : UFormula S.voc} (h : DR N L W env φ ψ) (h' : DR N L W env φ' ψ') :
+theorem dr_since (I : Lang.Interval) {φ ψ φ' ψ' : UFormula S.voc} (h : DR N L W env φ ψ) (h' : DR N L W env φ' ψ') :
     DR N L W env (.since I φ φ') (.since I ψ ψ') :=
   ⟨by simp only [Formula.fv]; exact Set.union_subset_union h.1 h'.1,
     fun σ₁ σ₂ hI => rel_since hI.τ.symm (h.2 σ₁ σ₂ hI) (h'.2 σ₁ σ₂ hI)⟩
 
-theorem dr_until (I : Draft.Interval) {φ ψ φ' ψ' : UFormula S.voc} (h : DR N L W env φ ψ) (h' : DR N L W env φ' ψ') :
+theorem dr_until (I : Lang.Interval) {φ ψ φ' ψ' : UFormula S.voc} (h : DR N L W env φ ψ) (h' : DR N L W env φ' ψ') :
     DR N L W env (.«until» I φ φ') (.«until» I ψ ψ') :=
   ⟨by simp only [Formula.fv]; exact Set.union_subset_union h.1 h'.1,
     fun σ₁ σ₂ hI => rel_until hI.τ.symm (h.2 σ₁ σ₂ hI) (h'.2 σ₁ σ₂ hI)⟩

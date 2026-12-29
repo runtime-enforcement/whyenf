@@ -10,34 +10,34 @@ import Proof.Trace
 import Proof.FinEvents
 
 namespace EnfflashVerified.Trace
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open EnfflashCore EnfflashCore.Ext
 
 variable {Voc : Vocabulary} (X : XProgram Voc) (Cau Sup : Set Voc.ℰ)
 
-variable {In : Set (Draft.Event Voc.toSignature)}
+variable {In : Set (Lang.Event Voc.toSignature)}
 
 /-- The events of the input trace. -/
-def inputs (ρ : Trace Voc.toSignature) : Set (Draft.Event Voc.toSignature) := {ev | ∃ k, ev ∈ ρ.D k}
+def inputs (ρ : Trace Voc.toSignature) : Set (Lang.Event Voc.toSignature) := {ev | ∃ k, ev ∈ ρ.D k}
 
 /-- A committed time-point and its element of the output trace: its events are some input
     events with the fixed events, and the output has the input events not suppressed and
     those caused. -/
-def Out (Cau : Set Voc.ℰ) (In : Set (Draft.Event Voc.toSignature)) (p : TP Voc × DB Voc.toSignature) : Prop :=
+def Out (Cau : Set Voc.ℰ) (In : Set (Lang.Event Voc.toSignature)) (p : TP Voc × DB Voc.toSignature) : Prop :=
   (∃ Din : DB Voc.toSignature, Din ⊆ In ∧ p.1.D = raw '' Din ∪ fixedEvents X p.1.at ∧
     p.2 = (Din \ toDB p.1.N) ∪ toDB p.1.C ∧ InDB ∅ Cau p.1.C) ∧
   required X ⟨p.1.T, p.1.Ω⟩ p.1.τ (.tp, p.1.len) ⊆ p.1.O ∧
   (p.1.last = true → required X ⟨p.1.T, p.1.Ω⟩ p.1.τ (.ts, p.1.τ) ⊆ p.1.O)
 
 /-- The output trace `σ` and the state `st` after the chain `tps` that ends at `t₁`. -/
-def InvW (Cau : Set Voc.ℰ) (In : Set (Draft.Event Voc.toSignature)) (σ : Trace Voc.toSignature) (st : XState Voc) (t₁ : ℕ) (tps : List (TP Voc × DB Voc.toSignature)) :
+def InvW (Cau : Set Voc.ℰ) (In : Set (Lang.Event Voc.toSignature)) (σ : Trace Voc.toSignature) (st : XState Voc) (t₁ : ℕ) (tps : List (TP Voc × DB Voc.toSignature)) :
     Prop :=
   Ends X (fun _ => ∅) ∅ 0 0 (tps.map (·.1)) st.T st.Ω t₁ ∧
     σ.seq = .fin (tps.map fun p => (p.1.τ, p.2)) ∧ ∀ p ∈ tps, Out X Cau In p
 
-def Inv (Cau : Set Voc.ℰ) (In : Set (Draft.Event Voc.toSignature)) (σ : Trace Voc.toSignature) (st : XState Voc) (t₁ : ℕ) : Prop := ∃ tps, InvW X Cau In σ st t₁ tps
+def Inv (Cau : Set Voc.ℰ) (In : Set (Lang.Event Voc.toSignature)) (σ : Trace Voc.toSignature) (st : XState Voc) (t₁ : ℕ) : Prop := ∃ tps, InvW X Cau In σ st t₁ tps
 
 theorem snoc?_seq {σ σ' : Trace Voc.toSignature} {l : List (ℕ × DB Voc.toSignature)} {τ : ℕ}
     {D : DB Voc.toSignature} (hl : σ.seq = .fin l) (h : σ.snoc? τ D = some σ') :

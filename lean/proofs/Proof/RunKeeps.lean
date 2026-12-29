@@ -9,7 +9,7 @@ import Proof.EnfLimit
 
 namespace EnfflashVerified
 open Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
-open EnfflashVerified.EfNew (Trace runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace runA proLoop proRange iter)
 
 variable {V : Type} [Vals V]
 
@@ -27,7 +27,7 @@ theorem readback_run_keeps (hr : Efc.Check.ruleOk l = true) (steps : List (Step 
     ∃ tps : List (TP S.voc), out.filterMap id = tps.map (fun t => (t.C, t.N)) ∧ Monotone (τs tps) ∧
       ∀ i t, tps[i]? = some t →
         (∀ r ∈ (readback S l prog kinds ws tpv).prog.items,
-          (∃ sec ∈ (Draft.sections (readback S l prog kinds ws tpv).prog.items none), r ∈ sec.2) →
+          (∃ sec ∈ (Lang.sections (readback S l prog kinds ws tpv).prog.items none), r ∈ sec.2) →
             Keep.Holds (readback S l prog kinds ws tpv) t.last
               (Mean.tabs (readback S l prog kinds ws tpv) (τs tps) (Ds tps) (Cs tps) (Ns tps) i)
               (τs tps i) (Ds tps i) (t.Ω', Cs tps i, Ns tps i) r) ∧
@@ -36,7 +36,7 @@ theorem readback_run_keeps (hr : Efc.Check.ruleOk l = true) (steps : List (Step 
   refine ⟨tps, ho, τs_mono _ hc, fun i t ht => ?_⟩
   have hk' := chain_keeps (readback S l prog kinds ws tpv)
     (fun last _ T τ D x => (∀ r ∈ (readback S l prog kinds ws tpv).prog.items,
-      (∃ sec ∈ (Draft.sections (readback S l prog kinds ws tpv).prog.items none), r ∈ sec.2) →
+      (∃ sec ∈ (Lang.sections (readback S l prog kinds ws tpv).prog.items none), r ∈ sec.2) →
         Keep.Holds (readback S l prog kinds ws tpv) last T τ D x r) ∧ ∀ e ∈ x.2.2, e ∉ x.2.1)
     (fun last len T Ω τ D O s' C N hO hΩ h =>
       let k := readback_keeps S table hok hA hp hk hr last len T Ω τ D O hO hΩ h
@@ -54,14 +54,14 @@ theorem readback_enf_keeps (hr : Efc.Check.ruleOk l = true) (Cau Sup : Set U32)
     (j : ℕ) :
     let X := readback S l prog kinds ws tpv
     let t := (tpAt X Cau Sup hρ hall j).1
-    (∀ r ∈ X.prog.items, (∃ sec ∈ (Draft.sections X.prog.items none), r ∈ sec.2) →
+    (∀ r ∈ X.prog.items, (∃ sec ∈ (Lang.sections X.prog.items none), r ∈ sec.2) →
       Keep.Holds X t.last
         (Mean.tabs X (τI X Cau Sup hρ hall) (DI X Cau Sup hρ hall) (CI X Cau Sup hρ hall) (NI X Cau Sup hρ hall) j)
         (τI X Cau Sup hρ hall j) (DI X Cau Sup hρ hall j) (t.Ω', CI X Cau Sup hρ hall j, NI X Cau Sup hρ hall j) r) ∧
       (∀ e ∈ NI X Cau Sup hρ hall j, e ∉ CI X Cau Sup hρ hall j) := by
   intro X t
   have hk' := chain_keeps X
-    (fun last _ T τ D x => (∀ r ∈ X.prog.items, (∃ sec ∈ (Draft.sections X.prog.items none), r ∈ sec.2) →
+    (fun last _ T τ D x => (∀ r ∈ X.prog.items, (∃ sec ∈ (Lang.sections X.prog.items none), r ∈ sec.2) →
         Keep.Holds X last T τ D x r) ∧ ∀ e ∈ x.2.2, e ∉ x.2.1)
     (fun last len T Ω τ D O s' C N hO hΩ h =>
       let k := readback_keeps S table hok hA hp hk hr last len T Ω τ D O hO hΩ h
@@ -79,14 +79,14 @@ theorem readback_enf_dholds (hr : Efc.Check.ruleOk l = true) (Cau Sup : Set U32)
     (j : ℕ) :
     let X := readback S l prog kinds ws tpv
     let t := (tpAt X Cau Sup hρ hall j).1
-    ∀ r ∈ X.prog.items, (∃ sec ∈ (Draft.sections X.prog.items none), r ∈ sec.2) →
+    ∀ r ∈ X.prog.items, (∃ sec ∈ (Lang.sections X.prog.items none), r ∈ sec.2) →
       Keep.DHolds X t.last j
         (Mean.tabs X (τI X Cau Sup hρ hall) (DI X Cau Sup hρ hall) (CI X Cau Sup hρ hall) (NI X Cau Sup hρ hall) j)
         (τI X Cau Sup hρ hall j) (DI X Cau Sup hρ hall j) (t.Ω', CI X Cau Sup hρ hall j, NI X Cau Sup hρ hall j) r := by
   intro X t
   have R := rulePasses hr
   have hk' := chain_keeps X
-    (fun last len T τ D x => ∀ r ∈ X.prog.items, (∃ sec ∈ (Draft.sections X.prog.items none), r ∈ sec.2) →
+    (fun last len T τ D x => ∀ r ∈ X.prog.items, (∃ sec ∈ (Lang.sections X.prog.items none), r ∈ sec.2) →
         Keep.DHolds X last len T τ D x r)
     (fun last len T Ω τ D O s' C N hO hΩ h =>
       ⟨Keep.saturate_dholds X last len T Ω τ D O (Erule S l) (depPN_all S table hok hA hp hk R.ordered)

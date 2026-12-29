@@ -9,15 +9,15 @@
 import Paper.Generate
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
 
 variable {Voc : Vocabulary}
 
 /-! ## Atoms occurring in triggers -/
 
 /-- The atoms `e(t̄)` occurring in a formula. -/
-def _root_.Draft.Formula.atoms : Formula Voc → Set (Voc.ℰ × List (Term Voc))
+def _root_.Lang.Formula.atoms : Formula Voc → Set (Voc.ℰ × List (Term Voc))
   | .top => ∅
   | .pred e ts => {(e, ts)}
   | .neg φ => φ.atoms
@@ -33,7 +33,7 @@ def _root_.Draft.Formula.atoms : Formula Voc → Set (Voc.ℰ × List (Term Voc)
   | .note _ φ => φ.atoms
 
 /-- The event names occurring in a formula. -/
-def _root_.Draft.Formula.preds (φ : Formula Voc) : Set Voc.ℰ := Prod.fst '' φ.atoms
+def _root_.Lang.Formula.preds (φ : Formula Voc) : Set Voc.ℰ := Prod.fst '' φ.atoms
 
 /-- The trigger `θ = (π, ψ)` of a clause as a formula `⋁π ∧ ψ`. -/
 def EClause.trig (c : EClause Voc) : Formula Voc := .and c.π.toFormula c.ψ
@@ -88,11 +88,11 @@ end EDG
 
 /-- `σ₁` and `σ₂` have the same timestamps and agree on the events with a name
     in `N`. -/
-def _root_.Draft.Str.AgreeOn (σ₁ σ₂ : Str Voc) (N : Set Voc.ℰ) : Prop :=
+def _root_.Lang.Str.AgreeOn (σ₁ σ₂ : Str Voc) (N : Set Voc.ℰ) : Prop :=
   σ₁.τ = σ₂.τ ∧ ∀ j (ev : Voc.ℰ × List Voc.𝔻), ev.1 ∈ N → (ev ∈ σ₁.D j ↔ ev ∈ σ₂.D j)
 
 /-- No event of `σ` has the name of a let of `ℒ`, as in the traces of Theorem 4.3 (`Admissible`). -/
-def _root_.Draft.Str.NoLets (σ : Str Voc) (ℒ : List (LetDef Voc)) : Prop := ∀ j, ∀ ev ∈ σ.D j, ¬ IsLet ℒ ev.1
+def _root_.Lang.Str.NoLets (σ : Str Voc) (ℒ : List (LetDef Voc)) : Prop := ∀ j, ∀ ev ∈ σ.D j, ¬ IsLet ℒ ev.1
 
 /-- `let e₁(x̄₁) = φ₁ in … let e_m(x̄_m) = φ_m in φ`: a trigger evaluated with
     its let atoms interpreted by the lets of `ℒ`. -/
@@ -134,13 +134,13 @@ abbrev Pos (Voc : Vocabulary) := Voc.ℰ × ℕ
 
 mutual
 /-- The function symbols of a term. -/
-def _root_.Draft.Term.funs : Term Voc → Set Voc.𝔽
+def _root_.Lang.Term.funs : Term Voc → Set Voc.𝔽
   | .var _ => ∅
   | .const _ => ∅
-  | .app f ts => {f} ∪ Draft.Term.funsList ts
-def _root_.Draft.Term.funsList : List (Term Voc) → Set Voc.𝔽
+  | .app f ts => {f} ∪ Lang.Term.funsList ts
+def _root_.Lang.Term.funsList : List (Term Voc) → Set Voc.𝔽
   | [] => ∅
-  | t :: ts => Draft.Term.funs t ∪ Draft.Term.funsList ts
+  | t :: ts => Lang.Term.funs t ∪ Lang.Term.funsList ts
 end
 
 /-- The edge `e.i → e'.j` of the DFG contributed by the clause `c` with

@@ -7,31 +7,31 @@
 import Proof.Compiler.Dropped
 import Spec.Env
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} (M : EFNames V)
 
 /-- The rows of the let `a`, given by its clause on `σ`. -/
-def letRows (σ : Draft.Str S.voc) (i : ℕ) (a : EF.LetDef) : Set (S.voc.ℰ × List S.voc.𝔻) :=
+def letRows (σ : Lang.Str S.voc) (i : ℕ) (a : EF.LetDef) : Set (S.voc.ℰ × List S.voc.𝔻) :=
   {ev | ev.1 = M.rel a.name ∧ ∃ v', EHolds M σ v' i a.clause ∧
     List.Forall₂ (fun p d => v' (M.var p) = d) (a.params.map (·.1)) ev.2}
 
 /-- `σ` with the rows of the let `a`. -/
-def extLet (σ : Draft.Str S.voc) (a : EF.LetDef) : Draft.Str S.voc :=
+def extLet (σ : Lang.Str S.voc) (a : EF.LetDef) : Lang.Str S.voc :=
   ⟨σ.τ, fun i => σ.D i ∪ letRows M σ i a⟩
 
 /-- `σ` with the rows of the lets among `its` whose names are not in `kept`, in order. -/
-def extItems (kept : List String) : Draft.Str S.voc → List EF.Item → Draft.Str S.voc
+def extItems (kept : List String) : Lang.Str S.voc → List EF.Item → Lang.Str S.voc
   | σ, [] => σ
   | σ, .let_ a :: its => if a.name ∈ kept then extItems kept σ its else extItems kept (extLet M σ a) its
   | σ, _ :: its => extItems kept σ its
 
 variable {M}
 
-theorem extItems_τ (kept : List String) : ∀ (σ : Draft.Str S.voc) (its : List EF.Item),
+theorem extItems_τ (kept : List String) : ∀ (σ : Lang.Str S.voc) (its : List EF.Item),
     (extItems M kept σ its).τ = σ.τ
   | σ, [] => rfl
   | σ, .let_ a :: its => by
@@ -43,14 +43,14 @@ theorem extItems_τ (kept : List String) : ∀ (σ : Draft.Str S.voc) (its : Lis
 
 /-- What adding the rows of the dropped lets gives: the other events are unchanged, and the
     dropped lets have the rows of their clauses. -/
-def ExtSpec (kept : List String) (σ σA : Draft.Str S.voc) (its : List EF.Item) : Prop :=
+def ExtSpec (kept : List String) (σ σA : Lang.Str S.voc) (its : List EF.Item) : Prop :=
   (∀ i ev, (∀ a, Dropped kept its a → ev.1 ≠ M.rel a.name) → (ev ∈ σA.D i ↔ ev ∈ σ.D i)) ∧
     (∀ a, Dropped kept its a → ∀ i, RowsOut M σA i a ∧ RowsIn M σA i a) ∧ σA.τ = σ.τ
 
 theorem extItems_spec (kept : List String) (all Nm : List String)
     (hinj : ∀ n ∈ Nm, ∀ m ∈ Nm, M.rel n = M.rel m → n = m) (hcmp : ∀ n ∈ Nm, ∀ op, M.rel n ≠ M.cmp op)
     (hall : ∀ n ∈ all, n ∈ Nm) :
-    ∀ (its : List EF.Item) (seen : List String) (σ : Draft.Str S.voc),
+    ∀ (its : List EF.Item) (seen : List String) (σ : Lang.Str S.voc),
     EF.itemsOrderedAux all seen its = true → (its.map EF.Item.defName).Nodup →
     (∀ it ∈ its, it.defName ∈ all ∧ it.defName ∉ seen) →
     (∀ it ∈ its, ∀ c ∈ it.clauses, ∀ n ∈ EF.clauseNames c, n ∈ Nm) →

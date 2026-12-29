@@ -6,8 +6,8 @@
 import Paper.Proof.Basic
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
 
 variable {Voc : Vocabulary}
 
@@ -60,7 +60,7 @@ theorem fv_single (e : Voc.ℰ) (ts : List (Term Voc)) :
     (GDisj.toFormula ([[GAtom.pred e ts]] : GDisj Voc)).fv = Term.varsList ts := by
   simp [fv_gdisj, fv_gconj, GAtom.toFormula, Formula.fv, Term.varsList]
 
-theorem _root_.Draft.Formula.Clean.mono {φ : Formula Voc} : ∀ {G G' : Set Voc.𝕍}, φ.Clean G → G' ⊆ G → φ.Clean G' := by
+theorem _root_.Lang.Formula.Clean.mono {φ : Formula Voc} : ∀ {G G' : Set Voc.𝕍}, φ.Clean G → G' ⊆ G → φ.Clean G' := by
   induction φ with
   | top | pred | eq | agg => intros; trivial
   | neg φ ih => exact fun h hG => ih h hG

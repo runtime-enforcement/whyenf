@@ -10,18 +10,18 @@ import Proof.Compiler.NoNeg
 import Proof.Compiler.OblGuard
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Logic
 
 variable {V : Type} {S : EnfflashCore.Sem V}
 
 /-- `x_neg` holds where `x` does and `x` where `x_pos` does, for the lets `x ∈ G`. -/
-def NegP (N : Names Efc.TVar V) (G : List String) (σ : Draft.Str S.voc) : Prop :=
+def NegP (N : Names Efc.TVar V) (G : List String) (σ : Lang.Str S.voc) : Prop :=
   ∀ x ∈ G, ∀ ts w i,
-    ((Draft.Formula.pred (N.ev x) ts).sat σ w i → (Draft.Formula.pred (N.ev (x ++ "_neg")) ts).sat σ w i) ∧
-    ((Draft.Formula.pred (N.ev (x ++ "_pos")) ts).sat σ w i → (Draft.Formula.pred (N.ev x) ts).sat σ w i)
+    ((Lang.Formula.pred (N.ev x) ts).sat σ w i → (Lang.Formula.pred (N.ev (x ++ "_neg")) ts).sat σ w i) ∧
+    ((Lang.Formula.pred (N.ev (x ++ "_pos")) ts).sat σ w i → (Lang.Formula.pred (N.ev x) ts).sat σ w i)
 
 /-- The negative switches of `m` are those of lets of `G`. -/
 def NegIn (m : Enf.LetMap) (G : List String) : Prop :=
@@ -64,7 +64,7 @@ theorem sup_notIn {G : List String} (hc : NegClean G) (e : String) : s!"Sup_{e}"
 
 /-- **`Hyp` with negative switches**: the obligations of the lets of `m`, for a `P` under which
     the renaming of the lets `G` is sound. -/
-theorem hyp_neg {P : Draft.Str S.voc → Prop} {Γ : Set (Obl S.voc)} {N : Names Efc.TVar V}
+theorem hyp_neg {P : Lang.Str S.voc → Prop} {Γ : Set (Obl S.voc)} {N : Names Efc.TVar V}
     {m : Enf.LetMap} {G : List String} (hN : DomOk N) (hP : ∀ σ, P σ → NegP (S := S) N G σ)
     (hG : NegIn m G) (hc : NegClean G)
     (hC : ∀ (e : String) df, AMap.find m e = some df → (N.ev e, N.ev s!"Cau_{e}", Sign.plus) ∈ Γ)

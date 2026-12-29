@@ -16,9 +16,9 @@ import Efc.Export
 import trusted.Program.Compiler.Parser
 
 namespace EnfflashVerified.Gen.PastOnly
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 /-- The text parses to the tree `f`. -/
@@ -40,11 +40,11 @@ theorem τ_mono (σ : Trace (voc M E).toSignature) (h : σ.length = ⊤) : Monot
 
 /-! ### The formulas of the trees -/
 
-theorem i_full : interval (.U (.second 0)) = some (Draft.Interval.icc 0 ⊤ le_top) := rfl
-theorem i_zero : ∃ h, interval (.B (.second 0) (.second 0)) = some (Draft.Interval.icc 0 (0 : ℕ) h) := ⟨by norm_num, rfl⟩
-theorem i_ten : ∃ h, interval (.B (.second 0) (.minute 10 (-1))) = some (Draft.Interval.icc 0 (599 : ℕ) h) :=
+theorem i_full : interval (.U (.second 0)) = some (Lang.Interval.icc 0 ⊤ le_top) := rfl
+theorem i_zero : ∃ h, interval (.B (.second 0) (.second 0)) = some (Lang.Interval.icc 0 (0 : ℕ) h) := ⟨by norm_num, rfl⟩
+theorem i_ten : ∃ h, interval (.B (.second 0) (.minute 10 (-1))) = some (Lang.Interval.icc 0 (599 : ℕ) h) :=
   ⟨by norm_num, rfl⟩
-theorem mem_icc0 {n m : ℕ} {h} : n ∈ Draft.Interval.icc 0 (m : ℕ) h ↔ n ≤ m := by
+theorem mem_icc0 {n m : ℕ} {h} : n ∈ Lang.Interval.icc 0 (m : ℕ) h ↔ n ≤ m := by
   show (0 ≤ n ∧ ∀ k ∈ (if ((m : ℕ∞) = ⊤) then none else some (m : ℕ∞).toNat), n ≤ k) ↔ _
   simp
 
@@ -83,21 +83,21 @@ theorem f_all {x : String} {a : Formula} {φ : UFormula (voc M E)} (h : formula 
     ∃ φa, formula M E a = some φa ∧ ∀ σ v i, φ.sat σ v i ↔ ∀ d, φa.sat σ (Function.update v x d) i := by
   simp only [Efc.mk, formula, form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
   obtain ⟨φa, ha, rfl⟩ := h
-  exact ⟨φa, ha, fun σ v i => by simp only [Draft.Formula.sat, not_exists, not_not]⟩
+  exact ⟨φa, ha, fun σ v i => by simp only [Lang.Formula.sat, not_exists, not_not]⟩
 
 theorem f_imp {s} {a b : Formula} {φ : UFormula (voc M E)} (h : formula M E (mk (.imp s a b)) = some φ) :
     ∃ φa φb, formula M E a = some φa ∧ formula M E b = some φb ∧
       ∀ σ v i, φ.sat σ v i ↔ (φa.sat σ v i → φb.sat σ v i) := by
   simp only [Efc.mk, formula, form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
   obtain ⟨φa, ha, φb, hb, rfl⟩ := h
-  exact ⟨φa, φb, ha, hb, fun σ v i => by simp only [Draft.Formula.sat, not_and, not_not]⟩
+  exact ⟨φa, φb, ha, hb, fun σ v i => by simp only [Lang.Formula.sat, not_and, not_not]⟩
 
 theorem f_or {s} {a b : Formula} {φ : UFormula (voc M E)} (h : formula M E (mk (.or s [a, b])) = some φ) :
     ∃ φa φb, formula M E a = some φa ∧ formula M E b = some φb ∧ φ = Gen.or φa φb ∧
       ∀ σ v i, φ.sat σ v i ↔ (φa.sat σ v i ∨ φb.sat σ v i) := by
   simp only [Efc.mk, formula, form, disj, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
   obtain ⟨φa, ha, φb, hb, rfl⟩ := h
-  exact ⟨φa, φb, ha, hb, rfl, fun σ v i => by simp only [Gen.or, Draft.Formula.sat, not_and_or, not_not]⟩
+  exact ⟨φa, φb, ha, hb, rfl, fun σ v i => by simp only [Gen.or, Lang.Formula.sat, not_and_or, not_not]⟩
 
 theorem f_and {s} {a b : Formula} {fs : List Formula} {φ : UFormula (voc M E)}
     (h : formula M E (mk (.and s (a :: b :: fs))) = some φ) :
@@ -112,12 +112,12 @@ theorem f_and3 {s} {e a b c : Formula} {φ : UFormula (voc M E)}
     ∃ φe φr, formula M E e = some φe ∧
       (∃ φ1 φ2 φ3, formula M E a = some φ1 ∧ formula M E b = some φ2 ∧ formula M E c = some φ3 ∧
         φr = .and (.and φ1 φ2) φ3) ∧
-      φ.fv = (Draft.Formula.and φe φr).fv ∧ ∀ σ v i, φ.sat σ v i ↔ (Draft.Formula.and φe φr).sat σ v i := by
+      φ.fv = (Lang.Formula.and φe φr).fv ∧ ∀ σ v i, φ.sat σ v i ↔ (Lang.Formula.and φe φr).sat σ v i := by
   simp only [Efc.mk, formula, form, conj, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
   obtain ⟨_, ⟨_, ⟨φe, he, φ1, h1, rfl⟩, φ2, h2, rfl⟩, φ3, h3, rfl⟩ := h
   refine ⟨φe, _, he, ⟨φ1, φ2, φ3, h1, h2, h3, rfl⟩, ?_, fun σ v i => ?_⟩
-  · simp only [Draft.Formula.fv, Set.union_assoc]
-  · simp only [Draft.Formula.sat, and_assoc]
+  · simp only [Lang.Formula.fv, Set.union_assoc]
+  · simp only [Lang.Formula.sat, and_assoc]
 
 theorem f_always {a : Formula} {φ : UFormula (voc M E)} (h : formula M E (mk (.always (.U (.second 0)) a)) = some φ) :
     ∃ φa, formula M E a = some φa ∧ ∀ σ v i, φ.sat σ v i ↔ ∀ j ≥ i, φa.sat σ v j := by
@@ -125,8 +125,8 @@ theorem f_always {a : Formula} {φ : UFormula (voc M E)} (h : formula M E (mk (.
     Option.some.injEq] at h
   obtain ⟨φa, ha, rfl⟩ := h
   refine ⟨φa, ha, fun σ v i => ?_⟩
-  have hm : ∀ n : ℕ, n ∈ Draft.Interval.icc 0 ⊤ le_top := fun n => ⟨Nat.zero_le _, fun _ hk => by simp [Draft.Interval.icc] at hk⟩
-  simp only [Draft.Formula.sat, not_exists, not_and, implies_true, and_true, not_not, hm, true_implies]
+  have hm : ∀ n : ℕ, n ∈ Lang.Interval.icc 0 ⊤ le_top := fun n => ⟨Nat.zero_le _, fun _ hk => by simp [Lang.Interval.icc] at hk⟩
+  simp only [Lang.Formula.sat, not_exists, not_and, implies_true, and_true, not_not, hm, true_implies]
 
 theorem f_since {s} {a b : Formula} {φ : UFormula (voc M E)}
     (h : formula M E (mk (.since s (.U (.second 0)) a b)) = some φ) :
@@ -135,8 +135,8 @@ theorem f_since {s} {a b : Formula} {φ : UFormula (voc M E)}
   simp only [Efc.mk, formula, form, i_full, Option.bind_eq_bind, Option.bind_some, Option.bind_eq_some_iff,
     Option.some.injEq] at h
   obtain ⟨φa, ha, φb, hb, rfl⟩ := h
-  have hm : ∀ n : ℕ, n ∈ Draft.Interval.icc 0 ⊤ le_top := fun n => ⟨Nat.zero_le _, fun _ hk => by simp [Draft.Interval.icc] at hk⟩
-  exact ⟨φa, φb, ha, hb, fun σ v i => by simp only [Draft.Formula.sat, hm, true_and]⟩
+  have hm : ∀ n : ℕ, n ∈ Lang.Interval.icc 0 ⊤ le_top := fun n => ⟨Nat.zero_le _, fun _ hk => by simp [Lang.Interval.icc] at hk⟩
+  exact ⟨φa, φb, ha, hb, fun σ v i => by simp only [Lang.Formula.sat, hm, true_and]⟩
 
 /-! ### Script -/
 
@@ -164,7 +164,7 @@ theorem f_once {a : Formula} {φ : UFormula (voc M E)} (h : formula M E (mk (.on
     Option.some.injEq] at h
   obtain ⟨φa, ha, rfl⟩ := h
   refine ⟨φa, ha, fun σ v i hm => ?_⟩
-  simp only [Draft.Formula.sat, implies_true, and_true, mem_icc0]
+  simp only [Lang.Formula.sat, implies_true, and_true, mem_icc0]
   exact exists_congr fun j => and_congr_right fun hj => and_congr_left fun _ =>
     ⟨fun h => by have := hm hj; omega, fun h => by omega⟩
 
@@ -176,7 +176,7 @@ theorem f_ev {a : Formula} {φ : UFormula (voc M E)} (h : formula M E (mk (.even
     Option.some.injEq] at h
   obtain ⟨φa, ha, rfl⟩ := h
   refine ⟨φa, ha, fun σ v i hm => ?_⟩
-  simp only [Draft.Formula.sat, implies_true, and_true, mem_icc0]
+  simp only [Lang.Formula.sat, implies_true, and_true, mem_icc0]
   exact exists_congr fun j => and_congr_right fun hj => and_congr_left fun _ =>
     ⟨fun h => by have := hm hj; omega, fun h => by omega⟩
 
@@ -256,8 +256,8 @@ theorem script_past {φ ψ : UFormula (voc M E)} (hφ : formula M E scriptOrig =
   cases Option.some.inj (hs.symm.trans gs)
   rw [d5, d7] at h4'
   rw [e5, e7]
-  simp only [Draft.Formula.sat, d6 _ _ _ hm, d8 _ _ _ hm] at h4'
-  simp only [Draft.Formula.sat, e6 _ _ _ hm, e8 _ _ _ hm, ee _ _ _ hm, es _ _ _ hm]
+  simp only [Lang.Formula.sat, d6 _ _ _ hm, d8 _ _ _ hm] at h4'
+  simp only [Lang.Formula.sat, e6 _ _ _ hm, e8 _ _ _ hm, ee _ _ _ hm, es _ _ _ hm]
   exact script_core hm (fun j => φs.sat σ v j) (fun j => φe.sat σ v j) j h4'
 
 /-! ### Logging behavior -/
@@ -340,15 +340,15 @@ def logText : String := include_str "../../../../tests/benchmarks/ic/enfguard/fo
 #guard parses (logText.replace "(NOT EVENTUALLY[0,10m) end_test())" "(NOT end_test())") logPast
 
 /-- No event of `σ` has the name of the let `compute` or `exceeds`. -/
-def NoLet (σ : Draft.Str (voc M E)) : Prop :=
+def NoLet (σ : Lang.Str (voc M E)) : Prop :=
   ∀ i, ∀ e ∈ σ.D i, e.1.1.1 ≠ "compute" ∧ e.1.1.1 ≠ "exceeds"
 
 /-- The lets before `compute` are the same in both versions. -/
 theorem peel {e : String} {ps : List String} {a b b' : Formula} (he : e ≠ "compute" ∧ e ≠ "exceeds")
     (H : ∀ {φ ψ : UFormula (voc M E)}, formula M E b = some φ → formula M E b' = some ψ →
-      ∀ σ : Draft.Str (voc M E), Monotone σ.τ → NoLet σ → ∀ v i, ψ.sat σ v i → φ.sat σ v i)
+      ∀ σ : Lang.Str (voc M E), Monotone σ.τ → NoLet σ → ∀ v i, ψ.sat σ v i → φ.sat σ v i)
     {φ ψ : UFormula (voc M E)} (hφ : formula M E (lt' e ps a b) = some φ) (hψ : formula M E (lt' e ps a b') = some ψ)
-    (σ : Draft.Str (voc M E)) (hm : Monotone σ.τ) (hn : NoLet σ) (v i) (h : ψ.sat σ v i) : φ.sat σ v i := by
+    (σ : Lang.Str (voc M E)) (hm : Monotone σ.τ) (hn : NoLet σ) (v i) (h : ψ.sat σ v i) : φ.sat σ v i := by
   obtain ⟨e1, φa, φb, h1, h2, h3, rfl⟩ := f_let hφ
   obtain ⟨e2, ψa, ψb, g1, g2, g3, rfl⟩ := f_let hψ
   cases Option.some.inj (h2.symm.trans g2)
@@ -359,11 +359,11 @@ theorem peel {e : String} {ps : List String} {a b b' : Formula} (he : e ≠ "com
   · subst hev; rw [h1]; exact he
 
 /-- `e(ts)` in a structure with the let `e`, when no other event has the name `e`. -/
-theorem sat_let {σ : Draft.Str (voc M E)} {e : (voc M E).ℰ} {xs : List String}
+theorem sat_let {σ : Lang.Str (voc M E)} {e : (voc M E).ℰ} {xs : List String}
     {P : ((voc M E).𝕍 → (voc M E).𝔻) → ℕ → Prop} (hno : ∀ i, ∀ ev ∈ σ.D i, ev.1 ≠ e) (ts v i) :
-    (Draft.Formula.pred e ts).sat (σ.extend e xs P) v i ↔
-      ∃ v' : (voc M E).𝕍 → (voc M E).𝔻, xs.map v' = ts.map (Draft.Term.eval (voc M E) v) ∧ P v' i := by
-  simp only [Draft.Formula.sat, Draft.Str.extend, Set.mem_union, Set.mem_setOf_eq]
+    (Lang.Formula.pred e ts).sat (σ.extend e xs P) v i ↔
+      ∃ v' : (voc M E).𝕍 → (voc M E).𝔻, xs.map v' = ts.map (Lang.Term.eval (voc M E) v) ∧ P v' i := by
+  simp only [Lang.Formula.sat, Lang.Str.extend, Set.mem_union, Set.mem_setOf_eq]
   constructor
   · rintro (hev | ⟨v', h1, h2⟩)
     · exact absurd rfl (hno i _ hev)
@@ -372,10 +372,10 @@ theorem sat_let {σ : Draft.Str (voc M E)} {e : (voc M E).ℰ} {xs : List String
     exact .inr ⟨v', by rw [h1], h2⟩
 
 /-- `e(ts)` where the structure is extended with another let. -/
-theorem sat_other {σ : Draft.Str (voc M E)} {e e' : (voc M E).ℰ} {xs : List String}
+theorem sat_other {σ : Lang.Str (voc M E)} {e e' : (voc M E).ℰ} {xs : List String}
     {P : ((voc M E).𝕍 → (voc M E).𝔻) → ℕ → Prop} (he : e ≠ e') (ts v i) :
-    (Draft.Formula.pred e ts).sat (σ.extend e' xs P) v i ↔ (Draft.Formula.pred e ts).sat σ v i := by
-  simp only [Draft.Formula.sat, Draft.Str.extend, Set.mem_union, Set.mem_setOf_eq]
+    (Lang.Formula.pred e ts).sat (σ.extend e' xs P) v i ↔ (Lang.Formula.pred e ts).sat σ v i := by
+  simp only [Lang.Formula.sat, Lang.Str.extend, Set.mem_union, Set.mem_setOf_eq]
   constructor
   · rintro (hev | ⟨v', h1, -⟩)
     · exact hev
@@ -414,8 +414,8 @@ theorem f_ev9 {a : Formula} {φ : UFormula (voc M E)} (h : formula M E (mk (.eve
   simp only [Efc.mk, formula, form, hi, Option.bind_eq_bind, Option.bind_some, Option.bind_eq_some_iff,
     Option.some.injEq] at h
   obtain ⟨φa, ha, rfl⟩ := h
-  refine ⟨φa, ha, by simp [Draft.Formula.fv], fun σ v i => ?_⟩
-  simp only [Draft.Formula.sat, implies_true, and_true, mem_icc0]
+  refine ⟨φa, ha, by simp [Lang.Formula.fv], fun σ v i => ?_⟩
+  simp only [Lang.Formula.sat, implies_true, and_true, mem_icc0]
 
 theorem f_prev9 {a : Formula} {φ : UFormula (voc M E)} (h : formula M E (mk (.prev I9 a)) = some φ) :
     ∃ φa, formula M E a = some φa ∧ ∀ σ v i,
@@ -424,7 +424,7 @@ theorem f_prev9 {a : Formula} {φ : UFormula (voc M E)} (h : formula M E (mk (.p
   simp only [Efc.mk, formula, form, hi, Option.bind_eq_bind, Option.bind_some, Option.bind_eq_some_iff,
     Option.some.injEq] at h
   obtain ⟨φa, ha, rfl⟩ := h
-  exact ⟨φa, ha, fun σ v i => by simp only [Draft.Formula.sat, mem_icc0]⟩
+  exact ⟨φa, ha, fun σ v i => by simp only [Lang.Formula.sat, mem_icc0]⟩
 
 theorem f_eq {a : Efc.Term String} {d : Efc.Dom} {φ : UFormula (voc M E)} (h : formula M E (mk (.eqConst a d)) = some φ) :
     ∃ t d, φ = .eq t d := by
@@ -433,17 +433,17 @@ theorem f_eq {a : Efc.Term String} {d : Efc.Dom} {φ : UFormula (voc M E)} (h : 
 
 theorem f_end {φ ψ : UFormula (voc M E)} (hφ : formula M E (mk (.neg (mk (.eventually I9 (ev "end_test" []))))) = some φ)
     (hψ : formula M E (mk (.neg (ev "end_test" []))) = some ψ) :
-    φ.fv = ∅ ∧ ψ.fv = ∅ ∧ ∀ σ : Draft.Str (voc M E), ∃ e : ℕ → Prop, ∀ v i,
+    φ.fv = ∅ ∧ ψ.fv = ∅ ∧ ∀ σ : Lang.Str (voc M E), ∃ e : ℕ → Prop, ∀ v i,
       (ψ.sat σ v i ↔ ¬ e i) ∧ (φ.sat σ v i ↔ ¬ ∃ m ≥ i, σ.τ m - σ.τ i ≤ 599 ∧ e m) := by
   obtain ⟨φ1, h1, rfl⟩ := f_neg hφ
   obtain ⟨ψ1, g1, rfl⟩ := f_neg hψ
   obtain ⟨φ2, h2, hfv, hs⟩ := f_ev9 h1
   cases Option.some.inj (h2.symm.trans g1)
   obtain ⟨e', -, rfl⟩ := f_pred g1
-  have hf : (Draft.Formula.pred (L := (voc M E).toNames) e' (terms M E ([].map .var))).fv = ∅ := by
-    ext x; simp [Draft.Formula.fv, terms]
+  have hf : (Lang.Formula.pred (L := (voc M E).toNames) e' (terms M E ([].map .var))).fv = ∅ := by
+    ext x; simp [Lang.Formula.fv, terms]
   refine ⟨hfv.trans hf, hf, fun σ => ⟨fun j => (e', []) ∈ σ.D j, fun v i => ?_⟩⟩
-  have hp : ∀ j, (Draft.Formula.pred e' (terms M E ([].map .var))).sat σ v j ↔ (e', []) ∈ σ.D j := fun j => Iff.rfl
+  have hp : ∀ j, (Lang.Formula.pred e' (terms M E ([].map .var))).sat σ v j ↔ (e', []) ∈ σ.D j := fun j => Iff.rfl
   constructor
   · exact not_congr (hp i)
   · show ¬ _ ↔ _
@@ -451,16 +451,16 @@ theorem f_end {φ ψ : UFormula (voc M E)} (hφ : formula M E (mk (.neg (mk (.ev
     exact not_congr (exists_congr fun m => and_congr_right fun _ => and_congr_right fun _ => hp m)
 
 /-- The structure `σ` with a let `ec` whose body is `Z ∧ Q`: so are the instances of `ec`. -/
-def Gated (e : (voc M E).ℰ) (σ : Draft.Str (voc M E)) (Z : ℕ → Prop)
+def Gated (e : (voc M E).ℰ) (σ : Lang.Str (voc M E)) (Z : ℕ → Prop)
     (R : List (Term (voc M E).toNames) → ((voc M E).𝕍 → (voc M E).𝔻) → ℕ → Prop) : Prop :=
-  ∀ ts v i, (Draft.Formula.pred e ts).sat σ v i ↔ Z i ∧ R ts v i
+  ∀ ts v i, (Lang.Formula.pred e ts).sat σ v i ↔ Z i ∧ R ts v i
 
 /-- What the instances of a let with the body `Q` say. -/
 def Inst (xs : List String) (Q : ((voc M E).𝕍 → (voc M E).𝔻) → ℕ → Prop)
     (ts : List (Term (voc M E).toNames)) (v : (voc M E).𝕍 → (voc M E).𝔻) (i : ℕ) : Prop :=
-  ∃ v' : (voc M E).𝕍 → (voc M E).𝔻, xs.map v' = ts.map (Draft.Term.eval (voc M E) v) ∧ Q v' i
+  ∃ v' : (voc M E).𝕍 → (voc M E).𝔻, xs.map v' = ts.map (Lang.Term.eval (voc M E) v) ∧ Q v' i
 
-theorem gated {σ : Draft.Str (voc M E)} {e : (voc M E).ℰ} {xs : List String}
+theorem gated {σ : Lang.Str (voc M E)} {e : (voc M E).ℰ} {xs : List String}
     {P : ((voc M E).𝕍 → (voc M E).𝔻) → ℕ → Prop} {Z : ℕ → Prop} {Q : ((voc M E).𝕍 → (voc M E).𝔻) → ℕ → Prop}
     (hno : ∀ i, ∀ ev ∈ σ.D i, ev.1 ≠ e) (hP : ∀ v i, P v i ↔ Z i ∧ Q v i) :
     Gated e (σ.extend e xs P) Z (Inst xs Q) := fun ts v i =>
@@ -469,7 +469,7 @@ theorem gated {σ : Draft.Str (voc M E)} {e : (voc M E).ℰ} {xs : List String}
 /-- The body of `exceeds`, on structures where `compute` is `Z ∧ R`. -/
 theorem exceeds_gated {φx : UFormula (voc M E)} (h : formula M E exceedsBody = some φx) {ec : {e // e ∈ E}}
     (hc : ec.1 = ("compute", 5)) (R : List (Term (voc M E).toNames) → ((voc M E).𝕍 → (voc M E).𝔻) → ℕ → Prop) :
-    ∃ Q : ((voc M E).𝕍 → (voc M E).𝔻) → ℕ → Prop, ∀ (σ : Draft.Str (voc M E)) (Z : ℕ → Prop),
+    ∃ Q : ((voc M E).𝕍 → (voc M E).𝔻) → ℕ → Prop, ∀ (σ : Lang.Str (voc M E)) (Z : ℕ → Prop),
       Gated ec σ Z R → ∀ v i, φx.sat σ v i ↔ Z i ∧ Q v i := by
   obtain ⟨φ1, φ2, a1, a2, -, a3⟩ := f_or h
   obtain ⟨φ3, φ4, b1, b2, rfl⟩ := f_and a1
@@ -481,22 +481,22 @@ theorem exceeds_gated {φx : UFormula (voc M E)} (h : formula M E exceedsBody = 
   obtain ⟨t4, d4, rfl⟩ := f_eq (a := .app "gt" _) (by simpa only [conj, tooMany] using b2)
   obtain ⟨t6, d6, rfl⟩ := f_eq (a := .app "lt" _) (by simpa only [conj, tooFew] using b4)
   refine ⟨fun v i => R (terms M E (five.map .var)) v i ∧
-    (Draft.Term.eval (voc M E) v t4 = (voc M E).val d4 ∨ Draft.Term.eval (voc M E) v t6 = (voc M E).val d6),
+    (Lang.Term.eval (voc M E) v t4 = (voc M E).val d4 ∨ Lang.Term.eval (voc M E) v t6 = (voc M E).val d6),
     fun σ Z hg v i => ?_⟩
   rw [a3]
-  show ((Draft.Formula.pred ec1 _).sat σ v i ∧ Draft.Term.eval (voc M E) v t4 = (voc M E).val d4 ∨
-    (Draft.Formula.pred ec1 _).sat σ v i ∧ Draft.Term.eval (voc M E) v t6 = (voc M E).val d6) ↔ _
+  show ((Lang.Formula.pred ec1 _).sat σ v i ∧ Lang.Term.eval (voc M E) v t4 = (voc M E).val d4 ∨
+    (Lang.Formula.pred ec1 _).sat σ v i ∧ Lang.Term.eval (voc M E) v t6 = (voc M E).val d6) ↔ _
   rw [hg]
   tauto
 
 /-- The alert, on structures where `exceeds` is `Zo ∧ R` and `Zp ∧ R`. -/
 theorem alert_step {χ : UFormula (voc M E)} (h : formula M E alertBody = some χ) {ee : {e // e ∈ E}}
     (hx : ee.1 = ("exceeds", 5)) {R : List (Term (voc M E).toNames) → ((voc M E).𝕍 → (voc M E).𝔻) → ℕ → Prop}
-    {σo σp : Draft.Str (voc M E)} {τ : ℕ → ℕ} (hm : Monotone τ) {e : ℕ → Prop}
+    {σo σp : Lang.Str (voc M E)} {τ : ℕ → ℕ} (hm : Monotone τ) {e : ℕ → Prop}
     (ho : Gated ee σo (fun j => ¬ ∃ m ≥ j, τ m - τ j ≤ 599 ∧ e m) R) (hp : Gated ee σp (fun j => ¬ e j) R)
     (hτo : σo.τ = τ) (hτp : σp.τ = τ)
     (hoth : ∀ ea : (voc M E).ℰ, ea.1 = ("alert_continuous_violations", 5) →
-      ∀ ts v i, (Draft.Formula.pred ea ts).sat σo v i ↔ (Draft.Formula.pred ea ts).sat σp v i)
+      ∀ ts v i, (Lang.Formula.pred ea ts).sat σo v i ↔ (Lang.Formula.pred ea ts).sat σp v i)
     (w i) (H : χ.sat σp w i) : χ.sat σo w i := by
   obtain ⟨χ6, χ7, k6, k7, l6⟩ := f_imp h
   rw [l6] at H ⊢
@@ -512,14 +512,14 @@ theorem alert_step {χ : UFormula (voc M E)} (h : formula M E alertBody = some �
   obtain ⟨χ14, k14, rfl⟩ := f_ex k13
   obtain ⟨ee2, m3, rfl⟩ := f_pred k14
   obtain rfl : ee1 = ee2 := Subtype.ext (hx.trans m3.symm)
-  generalize (Draft.Formula.pred ea _).sat σp w = A at H ⊢
-  have key : ∀ (σ : Draft.Str (voc M E)) (Z : ℕ → Prop), Gated ee1 σ Z R → ∀ ts ts' j,
-      ((Draft.Formula.and (.pred ee1 ts) (.neg χ10)).sat σ w j ↔ (Draft.Formula.pred ee1 ts).sat σ w j ∧ ¬ χ10.sat σ w j) ∧
-      ((Draft.Formula.ex (L := (voc M E).toNames) "a" (.ex "b" (.ex "c" (.pred ee1 ts')))).sat σ w j ↔
+  generalize (Lang.Formula.pred ea _).sat σp w = A at H ⊢
+  have key : ∀ (σ : Lang.Str (voc M E)) (Z : ℕ → Prop), Gated ee1 σ Z R → ∀ ts ts' j,
+      ((Lang.Formula.and (.pred ee1 ts) (.neg χ10)).sat σ w j ↔ (Lang.Formula.pred ee1 ts).sat σ w j ∧ ¬ χ10.sat σ w j) ∧
+      ((Lang.Formula.ex (L := (voc M E).toNames) "a" (.ex "b" (.ex "c" (.pred ee1 ts')))).sat σ w j ↔
         Z j ∧ ∃ a b c, R ts' (Function.update (Function.update (Function.update w "a" a) "b" b) "c" c) j) := by
     intro σ Z hg ts ts' j
     refine ⟨Iff.rfl, ?_⟩
-    show (∃ a b c, (Draft.Formula.pred ee1 ts').sat σ (Function.update (Function.update (Function.update w "a" a) "b" b) "c" c) j) ↔ _
+    show (∃ a b c, (Lang.Formula.pred ee1 ts').sat σ (Function.update (Function.update (Function.update w "a" a) "b" b) "c" c) j) ↔ _
     simp only [hg ts', exists_and_left]
   have eo := fun j => (key σo _ ho (terms M E (five.map .var))
     (terms M E (["subnet", "node_id", "a", "b", "c"].map .var)) j)
@@ -534,7 +534,7 @@ theorem alert_step {χ : UFormula (voc M E)} (h : formula M E alertBody = some �
 theorem last {φ ψ : UFormula (voc M E)}
     (hφ : formula M E (lastLets (mk (.neg (mk (.eventually I9 (ev "end_test" [])))))) = some φ)
     (hψ : formula M E (lastLets (mk (.neg (ev "end_test" [])))) = some ψ)
-    (σ : Draft.Str (voc M E)) (hm : Monotone σ.τ) (hn : NoLet σ) (v i) (h : ψ.sat σ v i) : φ.sat σ v i := by
+    (σ : Lang.Str (voc M E)) (hm : Monotone σ.τ) (hn : NoLet σ) (v i) (h : ψ.sat σ v i) : φ.sat σ v i := by
   obtain ⟨ec, φa, φb, h1, h2, h3, rfl⟩ := f_let hφ
   obtain ⟨ec', ψa, ψb, g1, g2, g3, rfl⟩ := f_let hψ
   obtain rfl : ec = ec' := Subtype.ext (h1.trans g1.symm)
@@ -543,7 +543,7 @@ theorem last {φ ψ : UFormula (voc M E)}
   cases Option.some.inj (r1.symm.trans s1)
   cases Option.some.inj (r2.symm.trans s2)
   cases Option.some.inj (r3.symm.trans s3)
-  generalize hr : Draft.Formula.and (.and φ1 φ2) φ3 = φr at hfa hsa hfb hsb
+  generalize hr : Lang.Formula.and (.and φ1 φ2) φ3 = φr at hfa hsa hfb hsb
   obtain ⟨fv1, fv2, hend⟩ := f_end he ge
   obtain ⟨e, hend⟩ := hend σ
   obtain ⟨ee, φx, φc, h4, h5, h6, rfl⟩ := f_let h3
@@ -554,7 +554,7 @@ theorem last {φ ψ : UFormula (voc M E)}
   have hnc : ∀ i, ∀ ev ∈ σ.D i, ev.1 ≠ ec := fun i ev hev hh => (hn i ev hev).1 (by rw [hh, h1])
   have hne : ∀ i, ∀ ev ∈ σ.D i, ev.1 ≠ ee := fun i ev hev hh => (hn i ev hev).2 (by rw [hh, h4])
   have hce : ec ≠ ee := fun hh => by have := h1.symm.trans (hh ▸ h4); simp at this
-  rw [Draft.Formula.sat, Draft.Formula.sat] at h ⊢
+  rw [Lang.Formula.sat, Lang.Formula.sat] at h ⊢
   -- `compute`, then `exceeds`, on both sides
   have Co := gated (xs := (five.map fun p => (p, (none : Option Efc.Ty))).map (·.1)) hnc
     (P := fun v' j => φa.sat σ v' j) (Q := fun v' j => φr.sat σ v' j)

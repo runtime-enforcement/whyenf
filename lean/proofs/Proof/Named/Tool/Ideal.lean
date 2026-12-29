@@ -6,9 +6,9 @@
 import Proof.Named.IdealOut
 
 namespace EnfflashVerified.Gen.OnLoaded.Loop
-open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
-open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+open Lang (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
+open Named Lang.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
 
 variable {V : Type} [Vals V]
@@ -86,12 +86,12 @@ theorem dr_mu (hnd : l.names.Nodup) {A' : Set (voc M E).ℰ} {N : Set (U32 × Li
 /-! ### Traces -/
 
 /-- The finite traces have the same times and events (`DR`), and the first one satisfies `P`. -/
-def TR (rd : String → Prop) (l : Efc.Core.Loaded) (P : Draft.Event (voc M E).toSignature → Prop) (σ : Trace (voc M E).toSignature)
+def TR (rd : String → Prop) (l : Efc.Core.Loaded) (P : Lang.Event (voc M E).toSignature → Prop) (σ : Trace (voc M E).toSignature)
     (σN : Trace S.voc.toSignature) : Prop :=
   ∃ L LN, σ.seq = .fin L ∧ σN.seq = .fin LN ∧ L.length = LN.length ∧
     ∀ (i : ℕ) (a : ℕ × DB (voc M E).toSignature) (b : ℕ × DB S.voc.toSignature), L[i]? = some a → LN[i]? = some b → a.1 = b.1 ∧ DR (S := S) rd l a.2 b.2 ∧ ∀ ev ∈ a.2, P ev
 
-variable {P : Draft.Event (voc M E).toSignature → Prop}
+variable {P : Lang.Event (voc M E).toSignature → Prop}
 
 theorem TR.len {σ : Trace (voc M E).toSignature} {σN : Trace S.voc.toSignature} (h : TR (S := S) rd l P σ σN) :
     σ.len = σN.len := by
@@ -209,7 +209,7 @@ theorem iter_ideal {ρ : Trace (voc M E).toSignature} {ρN : Trace S.voc.toSigna
       obtain ⟨σ', h3, h4⟩ := proLoop_ideal (inN := inN) X Cau Sup hCau hnd hP (i + 1) _ xs' σ1 σN1 stN h2 hr hs
       refine ⟨σ', ?_, h4⟩
       have hm' : mu1 (ideal M E sg l inN X Cau Sup) (ρ.τ i) (ρ.D i) (some (xs, i), σ) = some (some (xs', i + 1), σ1) := by
-        rw [show (fun ev : Draft.Event S.voc.toSignature => (ev.e, ev.args)) '' ρN.D i = _ from hNi i] at hmu
+        rw [show (fun ev : Lang.Event S.voc.toSignature => (ev.e, ev.args)) '' ρN.D i = _ from hNi i] at hmu
         simp only [mu1, ideal, hlen, hmu, if_pos hin]
         rw [h1]; rfl
       rw [hm']; exact h3

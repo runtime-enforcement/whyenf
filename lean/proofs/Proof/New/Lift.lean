@@ -3,7 +3,7 @@ import Efc.Lift
 
 /-! # `lift` keeps the meaning (`prepare_sat`) -/
 namespace EnfflashVerified.Lift
-open Draft.Formula Efc.Pol EnfflashVerified.Sharpen
+open Lang.Formula Efc.Pol EnfflashVerified.Sharpen
 variable {M : Meaning}
 
 /-- The trace with the events of the lets, one after the other. -/

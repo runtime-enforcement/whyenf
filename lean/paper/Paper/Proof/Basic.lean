@@ -4,8 +4,8 @@
 import Paper.Proof.Claims
 
 namespace Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
 
 variable {Voc : Vocabulary}
 
@@ -20,49 +20,49 @@ theorem mapM_forall₂ {α β : Type} {f : α → Option β} :
 
 /-! ## Valuations -/
 
-@[simp] theorem _root_.Draft.Val.upd_same (v : Val Voc) (x : Voc.𝕍) (d : Voc.𝔻) : v.upd x d x = some d := by
+@[simp] theorem _root_.Lang.Val.upd_same (v : Val Voc) (x : Voc.𝕍) (d : Voc.𝔻) : v.upd x d x = some d := by
   simp [Val.upd]
 
-theorem _root_.Draft.Val.upd_ne (v : Val Voc) {x y : Voc.𝕍} (d : Voc.𝔻) (h : y ≠ x) : v.upd x d y = v y := by
+theorem _root_.Lang.Val.upd_ne (v : Val Voc) {x y : Voc.𝕍} (d : Voc.𝔻) (h : y ≠ x) : v.upd x d y = v y := by
   simp [Val.upd, Function.update_of_ne h]
 
-theorem _root_.Draft.Val.upd_upd (v : Val Voc) (x : Voc.𝕍) (d e : Voc.𝔻) : (v.upd x d).upd x e = v.upd x e := by
+theorem _root_.Lang.Val.upd_upd (v : Val Voc) (x : Voc.𝕍) (d e : Voc.𝔻) : (v.upd x d).upd x e = v.upd x e := by
   simp [Val.upd]
 
-theorem _root_.Draft.Val.upd_comm (v : Val Voc) {x y : Voc.𝕍} (d e : Voc.𝔻) (h : x ≠ y) :
+theorem _root_.Lang.Val.upd_comm (v : Val Voc) {x y : Voc.𝕍} (d e : Voc.𝔻) (h : x ≠ y) :
     (v.upd x d).upd y e = (v.upd y e).upd x d := by
   simp [Val.upd, Function.update_comm h]
 
-theorem _root_.Draft.Val.upd_eq_self (v : Val Voc) {x : Voc.𝕍} {d : Voc.𝔻} (h : v x = some d) : v.upd x d = v := by
+theorem _root_.Lang.Val.upd_eq_self (v : Val Voc) {x : Voc.𝕍} {d : Voc.𝔻} (h : v x = some d) : v.upd x d = v := by
   simp [Val.upd, ← h]
 
 /-- The total valuation that `Term.eval?` reads `v` with (OneEF §4): some fixed value where `v` has none. -/
-noncomputable def _root_.Draft.Val.tot (v : Val Voc) : Voc.𝕍 → Voc.𝔻 := fun x => (v x).getD (Classical.arbitrary _)
+noncomputable def _root_.Lang.Val.tot (v : Val Voc) : Voc.𝕍 → Voc.𝔻 := fun x => (v x).getD (Classical.arbitrary _)
 
-theorem _root_.Draft.Val.tot_eq {v : Val Voc} {x : Voc.𝕍} {d : Voc.𝔻} (h : v x = some d) : v.tot x = d := by
-  simp [Draft.Val.tot, h]
+theorem _root_.Lang.Val.tot_eq {v : Val Voc} {x : Voc.𝕍} {d : Voc.𝔻} (h : v x = some d) : v.tot x = d := by
+  simp [Lang.Val.tot, h]
 
-theorem _root_.Draft.Val.some_tot {v : Val Voc} {x : Voc.𝕍} (h : (v x).isSome) : v x = some (v.tot x) := by
+theorem _root_.Lang.Val.some_tot {v : Val Voc} {x : Voc.𝕍} (h : (v x).isSome) : v x = some (v.tot x) := by
   obtain ⟨d, hd⟩ := Option.isSome_iff_exists.1 h
-  rw [hd, Draft.Val.tot_eq hd]
+  rw [hd, Lang.Val.tot_eq hd]
 
-theorem _root_.Draft.Val.tot_upd (v : Val Voc) (x : Voc.𝕍) (d : Voc.𝔻) :
+theorem _root_.Lang.Val.tot_upd (v : Val Voc) (x : Voc.𝕍) (d : Voc.𝔻) :
     (v.upd x d).tot = Function.update v.tot x d := by
   funext y
   by_cases h : y = x
-  · subst h; simp [Draft.Val.tot, Val.upd]
-  · simp [Draft.Val.tot, Val.upd, Function.update_of_ne h]
+  · subst h; simp [Lang.Val.tot, Val.upd]
+  · simp [Lang.Val.tot, Val.upd, Function.update_of_ne h]
 
-theorem _root_.Draft.Val.tot_congr {v w : Val Voc} {x : Voc.𝕍} (h : v x = w x) : v.tot x = w.tot x := by
-  simp [Draft.Val.tot, h]
+theorem _root_.Lang.Val.tot_congr {v w : Val Voc} {x : Voc.𝕍} (h : v x = w x) : v.tot x = w.tot x := by
+  simp [Lang.Val.tot, h]
 
 /-- `⟦t⟧_v` for a partial `v` defined on the variables of `t`. -/
-theorem _root_.Draft.Term.eval?_tot {v : Val Voc} {t : Term Voc} (h : v.Covers (t.vars Voc)) :
-    Term.eval? v t = some (t.eval Voc v.tot) := Term.eval?_eq v v.tot t fun x hx => Draft.Val.some_tot (h x hx)
+theorem _root_.Lang.Term.eval?_tot {v : Val Voc} {t : Term Voc} (h : v.Covers (t.vars Voc)) :
+    Term.eval? v t = some (t.eval Voc v.tot) := Term.eval?_eq v v.tot t fun x hx => Lang.Val.some_tot (h x hx)
 
-theorem _root_.Draft.evalList?_tot {v : Val Voc} {ts : List (Term Voc)} (h : v.Covers (Term.varsList ts)) :
-    Draft.evalList? v ts = some (ts.map (Term.eval Voc v.tot)) :=
-  Draft.evalList?_eq v v.tot ts fun x hx => Draft.Val.some_tot (h x hx)
+theorem _root_.Lang.evalList?_tot {v : Val Voc} {ts : List (Term Voc)} (h : v.Covers (Term.varsList ts)) :
+    Lang.evalList? v ts = some (ts.map (Term.eval Voc v.tot)) :=
+  Lang.evalList?_eq v v.tot ts fun x hx => Lang.Val.some_tot (h x hx)
 
 /-- The valuations that fire the compiled trigger `(π, ψ)`: `⟦π if ψ⟧`, with the variables of the filter in the domain
     (OneEF, E1). -/
@@ -73,7 +73,7 @@ def TrigSem (S : Str Voc) (j : ℕ) (π : GDisj Voc) (ψ : Formula Voc) : Set (V
 
 /-! ## Substitution -/
 
-theorem _root_.Draft.Term.substList_eq (c : Voc.𝕂) (x : Voc.𝕍) (ts : List (Term Voc)) :
+theorem _root_.Lang.Term.substList_eq (c : Voc.𝕂) (x : Voc.𝕍) (ts : List (Term Voc)) :
     Term.substList c x ts = ts.map (Term.subst c x) := by
   induction ts with
   | nil => rfl
@@ -91,10 +91,10 @@ theorem termEval_subst (c : Voc.𝕂) (x : Voc.𝕍) (w : Voc.𝕍 → Voc.𝔻)
     congr 1
     exact List.map_congr_left fun t ht => termEval_subst c x w t
 
-theorem _root_.Draft.Term.eval_subst (c : Voc.𝕂) (x : Voc.𝕍) (w : Voc.𝕍 → Voc.𝔻) (t : Term Voc) :
+theorem _root_.Lang.Term.eval_subst (c : Voc.𝕂) (x : Voc.𝕍) (w : Voc.𝕍 → Voc.𝔻) (t : Term Voc) :
     (t.subst c x).eval Voc w = t.eval Voc (Function.update w x (Voc.val c)) := termEval_subst c x w t
 
-theorem _root_.Draft.Term.map_eval_subst (c : Voc.𝕂) (x : Voc.𝕍) (w : Voc.𝕍 → Voc.𝔻) (ts : List (Term Voc)) :
+theorem _root_.Lang.Term.map_eval_subst (c : Voc.𝕂) (x : Voc.𝕍) (w : Voc.𝕍 → Voc.𝔻) (ts : List (Term Voc)) :
     (Term.substList c x ts).map (Term.eval Voc w) = ts.map (Term.eval Voc (Function.update w x (Voc.val c))) := by
   rw [Term.substList_eq, List.map_map]
   exact List.map_congr_left fun t _ => termEval_subst c x w t
@@ -118,10 +118,10 @@ theorem termVars_subst (c : Voc.𝕂) (x : Voc.𝕍) : ∀ t : Term Voc, (t.subs
       refine ⟨_, List.mem_map_of_mem ht, ?_⟩
       rw [termVars_subst c x t]; exact ⟨hy, hx⟩
 
-theorem _root_.Draft.Term.vars_subst (c : Voc.𝕂) (x : Voc.𝕍) (t : Term Voc) :
+theorem _root_.Lang.Term.vars_subst (c : Voc.𝕂) (x : Voc.𝕍) (t : Term Voc) :
     (t.subst c x).vars Voc = t.vars Voc \ {x} := termVars_subst c x t
 
-theorem _root_.Draft.Term.varsList_subst (c : Voc.𝕂) (x : Voc.𝕍) (ts : List (Term Voc)) :
+theorem _root_.Lang.Term.varsList_subst (c : Voc.𝕂) (x : Voc.𝕍) (ts : List (Term Voc)) :
     Term.varsList (Term.substList c x ts) = Term.varsList ts \ {x} := by
   rw [Term.substList_eq]
   ext y
@@ -134,7 +134,7 @@ theorem _root_.Draft.Term.varsList_subst (c : Voc.𝕂) (x : Voc.𝕍) (ts : Lis
     refine ⟨_, List.mem_map_of_mem ht, ?_⟩
     rw [termVars_subst c x t]; exact ⟨hy, hx⟩
 
-theorem _root_.Draft.Formula.subst_spec (c : Voc.𝕂) (x : Voc.𝕍) :
+theorem _root_.Lang.Formula.subst_spec (c : Voc.𝕂) (x : Voc.𝕍) :
     ∀ (φ φ' : Formula Voc), φ.subst c x = some φ' →
       φ'.fv = φ.fv \ {x} ∧ ∀ S w i, φ'.sat S w i ↔ φ.sat S (Function.update w x (Voc.val c)) i := by
   intro φ
@@ -227,7 +227,7 @@ theorem _root_.Draft.Formula.subst_spec (c : Voc.𝕂) (x : Voc.𝕍) :
       split_ifs at h with hy
       cases h
       have := key (.var y)
-      rwa [show (Draft.Term.var y : Term Voc).subst c x = .var y by simp [Term.subst, hy]] at this
+      rwa [show (Lang.Term.var y : Term Voc).subst c x = .var y by simp [Term.subst, hy]] at this
     | const k => simp only [Formula.subst, Option.some.injEq] at h; subst h; exact key _
     | app f ts => simp only [Formula.subst, Option.some.injEq] at h; subst h; exact key _
 

@@ -11,9 +11,9 @@ import Proof.Compiler.Agg
 import Proof.Final
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval EnfflashCore LoadProof Logic Trace
 
 variable {V : Type} [Vals V]
@@ -36,7 +36,7 @@ theorem held_delay {ctx : Enf.Ctx} {m : Enf.LetMap} {e : Enf.Effect} {l : LEff S
     | U a => simp [delayOf] at hdl
   | _ => simp [EF.Effect.held] at hhe
 
-theorem clause_trigger_gen (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Draft.Str S.voc}
+theorem clause_trigger_gen (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Lang.Str S.voc}
     (hσ : CmpOk M N σ)
     {ctx : Enf.Ctx} {m : Enf.LetMap}
     {c : LClause S.voc} {cl : Enf.Clause} {e : Enf.Effect} (hec : EffCorr N ctx m e c.eff)
@@ -100,9 +100,9 @@ theorem clause_trigger_gen (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC :
     refine .inr ⟨v', hkeep w v' i (fun x hx hne hlt => ?_), hsat⟩
     rw [hv' x hx hlt]; exact hw₀ _ (hsv x hne)
 
-theorem clause_trigger (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Draft.Str S.voc}
+theorem clause_trigger (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Lang.Str S.voc}
     (hσ : CmpOk M N σ)
-    {P : Draft.Str S.voc → Prop} (hP : P S') {ctx : Enf.Ctx} {m : Enf.LetMap}
+    {P : Lang.Str S.voc → Prop} (hP : P S') {ctx : Enf.Ctx} {m : Enf.LetMap}
     {c : LClause S.voc} {cl : Enf.Clause} {e : Enf.Effect} (hcorr : Corr P N ctx m c cl e)
     (htrans : ∀ τ : UFormula S.voc, formula N (EF.triggerFormula cl.trigger) = some τ →
       ∀ w i, τ.sat S' w i → τ.sat σ w i)
@@ -131,7 +131,7 @@ theorem clause_trigger (hC : Compat M N) (hid : IdentVar N) {σ S' σP σC : Dra
     hobl E' hkeep w i trivial htr
 
 theorem ruleClause_args {Voc : Vocabulary} (α : Sign) (p : Voc.ℰ) (ts : List (Term Voc.toNames)) (dl nx : Option ℕ)
-    (c : Draft.Clause Voc.toNames) (ξ : UFormula Voc) : (ruleClause α p ts dl nx c ξ).eff.args = ts := by
+    (c : Lang.Clause Voc.toNames) (ξ : UFormula Voc) : (ruleClause α p ts dl nx c ξ).eff.args = ts := by
   unfold ruleClause; split <;> rfl
 
 /-- The effect `l` with the excuse `ξ`. -/
@@ -146,21 +146,21 @@ def Logic.LEff.xi {Voc : Vocabulary} : LEff Voc → UFormula Voc
   | .ev _ _ _ _ ξ | .nexts _ _ _ _ ξ => ξ
 
 theorem ruleClause_withX {Voc : Vocabulary} (α : Sign) (p : Voc.ℰ) (ts : List (Term Voc.toNames)) (dl nx : Option ℕ)
-    (c : Draft.Clause Voc.toNames) (ξ ξ' : UFormula Voc) :
+    (c : Lang.Clause Voc.toNames) (ξ ξ' : UFormula Voc) :
     (ruleClause α p ts dl nx c ξ').eff = (ruleClause α p ts dl nx c ξ).eff.withX ξ' := by
   unfold ruleClause; split <;> rfl
 
-theorem signed_congr {Voc : Vocabulary} {S : Draft.Str Voc} {α : Sign} {e : Voc.ℰ} {ts : List (Term Voc.toNames)}
+theorem signed_congr {Voc : Vocabulary} {S : Lang.Str Voc} {α : Sign} {e : Voc.ℰ} {ts : List (Term Voc.toNames)}
     {w w' : Voc.𝕍 → Voc.𝔻} {j : ℕ} (h : ∀ y ∈ Term.varsList ts, w y = w' y) :
     Signed α e ts S w j ↔ Signed α e ts S w' j := by
-  have hp := Mean.sat_congr (.pred e ts) S w w' j fun y hy => h y (by simpa [Draft.Formula.fv, Term.varsList] using hy)
+  have hp := Mean.sat_congr (.pred e ts) S w w' j fun y hy => h y (by simpa [Lang.Formula.fv, Term.varsList] using hy)
   cases α with
   | plus => exact hp
   | minus => exact not_congr hp
 
 /-- **An effect with another excuse gives the effect** under valuations that agree on its
     arguments, if the other excuse gives its excuse. -/
-theorem holds_withX {Voc : Vocabulary} {S : Draft.Str Voc} {dl : ℕ → ℕ} {l : LEff Voc} {ξ' : UFormula Voc}
+theorem holds_withX {Voc : Vocabulary} {S : Lang.Str Voc} {dl : ℕ → ℕ} {l : LEff Voc} {ξ' : UFormula Voc}
     {w w' : Voc.𝕍 → Voc.𝔻} {i : ℕ} (hag : ∀ y ∈ Term.varsList l.args, w y = w' y)
     (hξ : ξ'.sat S w' i → l.xi.sat S w i) (h : (l.withX ξ').Holds S dl w' i) : l.Holds S dl w i := by
   cases l with
@@ -187,7 +187,7 @@ theorem keep_args {s0 sf : Load.St} (hok0 : LoadProof.Ok s0) (hA : Agree M sf) {
 /-- **The effect of a rule, with an excuse `ξ'`, gives the clause's effect** under the engine's
     valuation, which agrees on the rule's parameters, if `ξ'` gives the clause's excuse there. -/
 theorem keep_eff {sf : Load.St} (hA : Agree M sf) (hC : Compat M N) {s0 : Load.St} (hok0 : LoadProof.Ok s0)
-    {σ S' : Draft.Str S.voc} {e : Enf.Effect} {trig : EF.EClause} {labelOf : String → Option String}
+    {σ S' : Lang.Str S.voc} {e : Enf.Effect} {trig : EF.EClause} {labelOf : String → Option String}
     {r : EF.RuleDef} (hr : EF.effectRule labelOf trig e = some r) {known : List String} {r' : EF.RuleDef}
     (href : RuleRef M σ (EF.guardObligation known r) r') {exs : List (List Core.Clause)} {cr : Core.Rule}
     (hof : RuleOf s0 sf exs r' cr) {er : engine.Rule V} (hl : liftRule cr = some er)

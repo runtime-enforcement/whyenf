@@ -11,9 +11,9 @@ import Proof.Logic.WithObl
 import Proof.OutAgree
 
 namespace EnfflashVerified.Future
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open EnfflashVerified.Logic
 
 variable {Voc : Vocabulary}
@@ -25,14 +25,14 @@ structure FLet (Voc : Vocabulary) where
   body : UFormula Voc
 
 /-- The rows of the lets `Fs` at `i`: their bodies' models on `B`. -/
-def futRows (B : Draft.Str Voc) (Fs : List (FLet Voc)) (i : ℕ) : Set (Voc.ℰ × List Voc.𝔻) :=
+def futRows (B : Lang.Str Voc) (Fs : List (FLet Voc)) (i : ℕ) : Set (Voc.ℰ × List Voc.𝔻) :=
   {ev | ∃ f ∈ Fs, ev.1 = f.e ∧ ∃ v : Voc.𝕍 → Voc.𝔻, f.xs.map v = ev.2 ∧ f.body.sat B v i}
 
 /-- `σ` with the rows of the lets `Fs` replaced by their bodies' models on `B`. -/
-def withFut (σ B : Draft.Str Voc) (Fs : List (FLet Voc)) : Draft.Str Voc :=
+def withFut (σ B : Lang.Str Voc) (Fs : List (FLet Voc)) : Lang.Str Voc :=
   ⟨σ.τ, fun i => {ev | ev ∈ σ.D i ∧ ∀ f ∈ Fs, ev.1 ≠ f.e} ∪ futRows B Fs i⟩
 
-variable {σ B : Draft.Str Voc} {Fs : List (FLet Voc)}
+variable {σ B : Lang.Str Voc} {Fs : List (FLet Voc)}
 
 theorem withFut_τ : (withFut σ B Fs).τ = σ.τ := rfl
 
@@ -118,7 +118,7 @@ theorem withFut_means {Γ : Set (Obl Voc)} (hnd : ∀ f ∈ Fs, ∀ g ∈ Fs, f.
 /-- A request on `withObl (withFut σ B Fs) Γ` is one of `σ` where it is one of `withFut σ B Fs`:
     obligations are not the lets `Fs`. -/
 theorem askedIn_fut {Γ : Set (Obl Voc)} (hob : ∀ f ∈ Fs, ∀ o ∈ Γ, f.e ≠ o.2.1) {ob : Obl Voc} (hobΓ : ob ∈ Γ)
-    {S' : Draft.Str Voc} (h : AskedIn S' (withFut σ B Fs) ob) : AskedIn S' σ ob := by
+    {S' : Lang.Str Voc} (h : AskedIn S' (withFut σ B Fs) ob) : AskedIn S' σ ob := by
   intro i ds hev
   rcases h i ds hev with h1 | h2 | h3
   · exact .inl ((withFut_off (fun f hf e => hob f hf ob hobΓ e.symm)).1 h1)

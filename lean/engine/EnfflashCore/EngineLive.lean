@@ -64,7 +64,7 @@ structure LiveClause (c : eval.Clause V) (q : U32) (cols : List U32) : Prop wher
   filter : c.filter = .True
   nodup : cols.Nodup
 
-theorem live_clauseSem (RI : Draft.Interpretation S.voc) {c : eval.Clause V} {q : U32}
+theorem live_clauseSem (RI : Lang.Interpretation S.voc) {c : eval.Clause V} {q : U32}
     {cols : List U32} (h : LiveClause c q cols) :
     clauseSem RI c = {v | ∃ ds ∈ RI q, ds.length = cols.length ∧ v = rowVal cols ds} := by
   obtain ⟨⟨κ, a, hg, hκ, ha⟩, hf, hn⟩ := h
@@ -72,14 +72,14 @@ theorem live_clauseSem (RI : Draft.Interpretation S.voc) {c : eval.Clause V} {q 
   rw [if_neg (by rw [hg]; simp)]
   ext v
   simp only [Set.mem_setOf_eq, hg, List.mem_singleton, exists_eq_left, hf, Filter.abs,
-    Draft.Filter.holds, and_true]
+    Lang.Filter.holds, and_true]
   rw [hκ, show [eval.Atom.Pred q a] = [] ++ [eval.Atom.Pred q a] from rfl, joinAll_snoc]
   simp only [Set.mem_setOf_eq, joinAll, List.foldl_nil, Set.mem_singleton_iff, exists_eq_left]
   rw [Atom.abs, ha, extensions_pred]
   simp only [binds_vars hn]
 
 /-- The rows of an aggregation over `p(x̄)`, group by group, if `Sf` are the rows of `p`. -/
-theorem live_aggC (RI : Draft.Interpretation S.voc) {cells : R → List V} (hi : Function.Injective cells)
+theorem live_aggC (RI : Lang.Interpretation S.voc) {cells : R → List V} (hi : Function.Injective cells)
     {c : eval.Clause V} {q : U32} {cols : List U32} (h : LiveClause c q cols) {Sf : Finset R}
     (hS : RI q = cells '' ↑Sf) (hw : ∀ r ∈ Sf, (cells r).length = cols.length)
     (f : U32) (args : eval.Terms V) (groups : List U32) :
@@ -115,7 +115,7 @@ theorem live_aggC (RI : Draft.Interpretation S.voc) {cells : R → List V} (hi :
   have hval : ∀ gv vb (hvb : groups.mapM (m := Option) vb = some gv)
       (hfin : {v | v ∈ clauseSem RI c ∧ groups.map v = groups.map vb}.Finite),
       hfin.toFinset.val.map (fun v =>
-        (Draft.evalList? (V := S.voc) v (Terms.abs S args))) =
+        (Lang.evalList? (V := S.voc) v (Terms.abs S args))) =
       (Sf.filter fun r' => keyOf cells cols groups r' = some gv).val.map
         (fun r' => (argsOf S cells cols args r')) := by
     intro gv vb hvb hfin
@@ -305,7 +305,7 @@ theorem MembersOk.group {cells : R → List V} (hi : Function.Injective cells) {
     rw [keys_unique h.nodup hk hk']; exact hr'
 
 /-- With all results fresh, they are the aggregation. -/
-theorem resRows_eq (RI : Draft.Interpretation S.voc) {cells : R → List V} (hi : Function.Injective cells)
+theorem resRows_eq (RI : Lang.Interpretation S.voc) {cells : R → List V} (hi : Function.Injective cells)
     {c : eval.Clause V} {q : U32} {cols : List U32} (hc : LiveClause c q cols) {Sf : Finset R}
     (hS : RI q = cells '' ↑Sf) (hw : ∀ r ∈ Sf, (cells r).length = cols.length)
     {f : U32} {args : eval.Terms V} {groups : List U32} {members : List (R × Finset R)}

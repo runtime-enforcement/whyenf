@@ -9,9 +9,9 @@ import Proof.Compiler.PushNegs
 import Proof.Compiler.Replay1
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
@@ -61,8 +61,8 @@ theorem T_imp {s : Side} {g h : Enf.TF} {u : Unit} (hg : Ok (S := S) N g) (hh : 
   obtain ⟨hp', ψ, hψ⟩ := hh
   have h' : formula (S := S) N (.mk (.imp s g h) u) = some (UFormula.imp φ ψ) := by simp [formula, form, hφ, hψ]
   refine ⟨⟨by simp [Efc.F.plain, Efc.Form.plain, hp, hp'], _, h'⟩, fun σ w i => ?_, ?_⟩
-  · rw [T_of h', T_of hφ, T_of hψ]; simp only [UFormula.imp, Draft.Formula.sat]; tauto
-  · rw [TV_of h', TV_of hφ, TV_of hψ]; simp [UFormula.imp, Draft.Formula.fv]
+  · rw [T_of h', T_of hφ, T_of hψ]; simp only [UFormula.imp, Lang.Formula.sat]; tauto
+  · rw [TV_of h', TV_of hφ, TV_of hψ]; simp [UFormula.imp, Lang.Formula.fv]
 
 theorem T_label {l : String} {g : Enf.TF} {u : Unit} (h : Ok (S := S) N g) :
     Ok (S := S) N (.mk (.label l g) u) ∧ (∀ σ w i, T (S := S) N (.mk (.label l g) u) σ w i ↔ T N g σ w i) ∧
@@ -94,7 +94,7 @@ theorem T_pushNegs {f : Enf.TF} (h : Ok (S := S) N f) :
 /-! ### Guards and triggers -/
 
 /-- Some list of the guards holds entirely. -/
-def GS (N : Names Efc.TVar V) (gs : List (List Enf.TF)) (σ : Draft.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : Prop :=
+def GS (N : Names Efc.TVar V) (gs : List (List Enf.TF)) (σ : Lang.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : Prop :=
   ∃ l ∈ gs, ∀ g ∈ l, T N g σ w i
 
 /-- The variables of the guards. -/
@@ -108,7 +108,7 @@ def GOk (N : Names Efc.TVar V) (gs : List (List Enf.TF)) : Prop := ∀ l ∈ gs,
 def TOk (N : Names Efc.TVar V) (t : Enf.Trigger) : Prop := GOk (S := S) N t.guards ∧ Ok (S := S) N t.filter
 
 /-- What the trigger means: no guards, or some list of them, and the filter. -/
-def TS (N : Names Efc.TVar V) (t : Enf.Trigger) (σ : Draft.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : Prop :=
+def TS (N : Names Efc.TVar V) (t : Enf.Trigger) (σ : Lang.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) : Prop :=
   (t.guards = [] ∨ GS N t.guards σ w i) ∧ T N t.filter σ w i
 
 /-- Its variables. -/
@@ -271,7 +271,7 @@ end pull
 def PGI (N : Names Efc.TVar V) (tr : Enf.Trigger) (base : List (List Enf.TF)) (p : Bool) (f : Enf.TF)
     (t : Enf.Trigger) : Prop :=
   TOk (S := S) N t ∧ TrV (S := S) N t ⊆ TrV N tr ∪ GV N base ∪ TV N f ∧
-    ∀ (σ : Draft.Str S.voc) w i, True → GS N base σ w i → (T N f σ w i ↔ p = true) →
+    ∀ (σ : Lang.Str S.voc) w i, True → GS N base σ w i → (T N f σ w i ↔ p = true) →
       GS N t.guards σ w i ∧ (T N t.filter σ w i ↔ p = true)
 
 theorem forall₂_left {α β : Type} {R : α → β → Prop} : ∀ {xs : List α} {ys : List β}, List.Forall₂ R xs ys →
@@ -353,7 +353,7 @@ variable (hN : DomOk N) (m : Enf.LetMap) (x : Efc.TVar) (aT : Bool) (tr : Enf.Tr
 include hN htr hb
 
 omit hN in
-theorem pgi_tr (p : Bool) (f : Enf.TF) (hf : ∀ (σ : Draft.Str S.voc) w i, ¬ (T N f σ w i ↔ p = true)) :
+theorem pgi_tr (p : Bool) (f : Enf.TF) (hf : ∀ (σ : Lang.Str S.voc) w i, ¬ (T N f σ w i ↔ p = true)) :
     PGI (S := S) N tr base p f tr :=
   ⟨htr, fun _ hy => .inl (.inl hy), fun σ w i _ _ hp => absurd hp (hf σ w i)⟩
 
@@ -698,7 +698,7 @@ variable (hN : DomOk N)
 include hN
 
 /-- `toFormula`, with or without guards that hold. -/
-theorem toF_sem {t : Enf.Trigger} (h : TOk (S := S) N t) (σ : Draft.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) :
+theorem toF_sem {t : Enf.Trigger} (h : TOk (S := S) N t) (σ : Lang.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) :
     (T (S := S) N (t.toFormula false) σ w i ↔ ((t.guards = [] ∨ GS N t.guards σ w i) → T N t.filter σ w i)) ∧
     (T (S := S) N (t.toFormula true) σ w i ↔ ((t.guards = [] ∨ GS N t.guards σ w i) ∧ T N t.filter σ w i)) := by
   obtain ⟨o1, s1, -⟩ := T_pushNegs (S := S) (N := N) h.2
@@ -739,8 +739,8 @@ end toFs
     polarity `p`, so has `f`. -/
 def RV (N : Names Efc.TVar V) (base : List (List Enf.TF)) (p : Bool) (f : Enf.TF) (t : Enf.Trigger) : Prop :=
   (∀ l ∈ t.guards, ∃ b ∈ base, ∀ g ∈ b, g ∈ l) ∧
-  (t.guards = [] → ∀ (σ : Draft.Str S.voc) w i, ¬ (T N f σ w i ↔ p = true)) ∧
-  ∀ (σ : Draft.Str S.voc) w i, (t.guards = [] ∨ GS N t.guards σ w i) →
+  (t.guards = [] → ∀ (σ : Lang.Str S.voc) w i, ¬ (T N f σ w i ↔ p = true)) ∧
+  ∀ (σ : Lang.Str S.voc) w i, (t.guards = [] ∨ GS N t.guards σ w i) →
     (T N t.filter σ w i ↔ p = true) → (T N f σ w i ↔ p = true)
 
 theorem all_of_splice {fs : List Enf.TF} {j : ℕ} (hj : j < fs.length) {F : Enf.TF}
@@ -1081,7 +1081,7 @@ include hN
 
 /-- Every list of the guards holds where one list does that it is `listBeq` to, element by element. -/
 theorem listBeq_holds {a b : List Enf.TF} (ha : ∀ g ∈ a, g.plain = true) (h : Enf.listBeq a b = true)
-    {σ : Draft.Str S.voc} {w i} (hb : ∀ g ∈ b, T N g σ w i) : ∀ g ∈ a, T N g σ w i := by
+    {σ : Lang.Str S.voc} {w i} (hb : ∀ g ∈ b, T N g σ w i) : ∀ g ∈ a, T N g σ w i := by
   simp only [Enf.listBeq, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
   obtain ⟨hl, hz⟩ := h
   intro g hg
@@ -1174,7 +1174,7 @@ include hN
 
 /-- What a step of guard pulling keeps: where the trigger held, the new one holds. -/
 def Keeps (N : Names Efc.TVar V) (t t' : Enf.Trigger) : Prop :=
-  TOk (S := S) N t' ∧ TrV (S := S) N t' ⊆ TrV N t ∧ ∀ (σ : Draft.Str S.voc) w i, TS N t σ w i → TS N t' σ w i
+  TOk (S := S) N t' ∧ TrV (S := S) N t' ⊆ TrV N t ∧ ∀ (σ : Lang.Str S.voc) w i, TS N t σ w i → TS N t' σ w i
 
 omit hN in
 theorem Keeps.refl {t : Enf.Trigger} (h : TOk (S := S) N t) : Keeps (S := S) N t t :=
@@ -1292,7 +1292,7 @@ variable (hN : DomOk N)
 include hN
 
 /-- Where the deduplicated trigger holds, so does the trigger. -/
-theorem dedup_rev {t : Enf.Trigger} (h : TOk (S := S) N t) (σ : Draft.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ)
+theorem dedup_rev {t : Enf.Trigger} (h : TOk (S := S) N t) (σ : Lang.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ)
     (hs : TS (S := S) N t.dedup σ w i) : TS N t σ w i := by
   refine ⟨?_, hs.2⟩
   rcases hs.1 with h0 | ⟨l, hl, hall⟩
@@ -1319,7 +1319,7 @@ theorem dedup_rev {t : Enf.Trigger} (h : TOk (S := S) N t) (σ : Draft.Str S.voc
 
 theorem tryPull_rev {m : Enf.LetMap} {x : Efc.TVar} {aT : Bool} {t t1 : Enf.Trigger} (h : TOk (S := S) N t)
     (hq : Enf.hasQuant t.filter = false) (hp : Enf.tryPullingGuard m x true t aT = some t1)
-    (σ : Draft.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (hs : TS (S := S) N t1 σ w i) : TS N t σ w i := by
+    (σ : Lang.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (hs : TS (S := S) N t1 σ w i) : TS N t σ w i := by
   rw [Enf.tryPullingGuard] at hp
   dsimp only at hp
   split at hp
@@ -1347,7 +1347,7 @@ theorem tryPull_rev {m : Enf.LetMap} {x : Efc.TVar} {aT : Bool} {t t1 : Enf.Trig
 
 theorem pullGuard_rev {ctx : Enf.Ctx} {m : Enf.LetMap} {x : Efc.TVar} {t t' : Enf.Trigger} (h : TOk (S := S) N t)
     (hq : Enf.hasQuant t.filter = false) (hp : Enf.pullGuard ctx m x true t = some t')
-    (σ : Draft.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (hs : TS (S := S) N t' σ w i) : TS N t σ w i := by
+    (σ : Lang.Str S.voc) (w : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (hs : TS (S := S) N t' σ w i) : TS N t σ w i := by
   obtain ⟨t1, rfl, h1⟩ := pullGuard_cases hp
   rcases h1 with rfl | h1 | h1
   · exact dedup_rev hN h σ w i hs
@@ -1357,7 +1357,7 @@ theorem pullGuard_rev {ctx : Enf.Ctx} {m : Enf.LetMap} {x : Efc.TVar} {t t' : En
 /-- Where the trigger of a fold of `quantStep` holds, so does the first one. -/
 theorem quantFold_rev {ctx : Enf.Ctx} {m : Enf.LetMap} : ∀ (vars : List Efc.TVar) {t0 t' : Enf.Trigger},
     TOk (S := S) N t0 → vars.foldr (Enf.quantStep ctx m true) (some t0) = some t' →
-      ∀ (σ : Draft.Str S.voc) w i, TS N t' σ w i → TS N t0 σ w i
+      ∀ (σ : Lang.Str S.voc) w i, TS N t' σ w i → TS N t0 σ w i
   | [], t0, t', h, hf, σ, w, i, hs => by cases hf; exact hs
   | x :: xs, t0, t', h, hf, σ, w, i, hs => by
     simp only [List.foldr_cons, Enf.quantStep, Option.bind_eq_some_iff] at hf
@@ -1385,7 +1385,7 @@ theorem tok_of_trig {t : Enf.Trigger} (hp : (EF.triggerFormula t).plain = true)
     exact ok_and_inv (S := S) (N := N) (s := .N) (u := ()) (hor _ (List.mem_map.2 ⟨l, hl', rfl⟩)) g hg'
 
 /-- A trigger that keeps the old one's meaning keeps the correspondence. -/
-theorem corr_keeps {P : Draft.Str S.voc → Prop} {m : Enf.LetMap} {c : Logic.LClause S.voc} {cl : Enf.Clause}
+theorem corr_keeps {P : Lang.Str S.voc → Prop} {m : Enf.LetMap} {c : Logic.LClause S.voc} {cl : Enf.Clause}
     {e : Enf.Effect} {t' : Enf.Trigger} (hc : Corr P N ctx m c cl e)
     (hk : TOk (S := S) N cl.trigger → Keeps (S := S) N cl.trigger t') :
     Corr P N ctx m c { cl with trigger := t' } e := by
@@ -1418,7 +1418,7 @@ theorem guardOwn_ok (hN : DomOk N) {ctx : Enf.Ctx} {m : Enf.LetMap} (x : Efc.TVa
   · exact Keeps.refl h
 
 /-- Pulling the guards of the variables of the effects, and of the quantifier's, keeps the clauses covered. -/
-theorem covers_quantCls (hN : DomOk N) {P : Draft.Str S.voc → Prop} {ctx : Enf.Ctx} {m : Enf.LetMap} {x : Efc.TVar}
+theorem covers_quantCls (hN : DomOk N) {P : Lang.Str S.voc → Prop} {ctx : Enf.Ctx} {m : Enf.LetMap} {x : Efc.TVar}
     {C : Set (Logic.LClause S.voc)} {cs cs' : List Enf.Clause} (hcov : Covers P N ctx m C cs)
     (hq : Enf.quantCls ctx m true x cs = some cs') : Covers P N ctx m C cs' := by
   have R := mapM_forall₂ hq

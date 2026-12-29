@@ -9,7 +9,7 @@ import Proof.Compiler.OccTr
 import Proof.Front.CleanLets
 
 namespace EnfflashVerified.Front
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 open Efc Logic Classical
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names String V}

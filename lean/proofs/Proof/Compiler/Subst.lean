@@ -7,9 +7,9 @@
 import Proof.Compiler.Replay1
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
@@ -245,7 +245,7 @@ theorem since (I) (h : SR N x o φ φ') (h' : SR N x o ψ ψ') : SR N x o (.sinc
     fun ho hm => hm.elim (h.2.2.1 ho) (h'.2.2.1 ho),
     fun G G' hG hc => ⟨h.2.2.2 _ _ (Set.union_subset_union (Set.union_subset_union hG h.2.1) h'.2.1) hc.1,
       h'.2.2.2 _ _ (Set.union_subset_union (Set.union_subset_union hG h.2.1) h'.2.1) hc.2⟩⟩
-  simp only [Draft.Formula.sat, h.1, h'.1]
+  simp only [Lang.Formula.sat, h.1, h'.1]
 
 theorem «until» (I) (h : SR N x o φ φ') (h' : SR N x o ψ ψ') :
     SR N x o (.«until» I φ ψ) (.«until» I φ' ψ') := by
@@ -253,14 +253,14 @@ theorem «until» (I) (h : SR N x o φ φ') (h' : SR N x o ψ ψ') :
     fun ho hm => hm.elim (h.2.2.1 ho) (h'.2.2.1 ho),
     fun G G' hG hc => ⟨h.2.2.2 _ _ (Set.union_subset_union (Set.union_subset_union hG h.2.1) h'.2.1) hc.1,
       h'.2.2.2 _ _ (Set.union_subset_union (Set.union_subset_union hG h.2.1) h'.2.1) hc.2⟩⟩
-  simp only [Draft.Formula.sat, h.1, h'.1]
+  simp only [Lang.Formula.sat, h.1, h'.1]
 
 /-- A binder of another number than `x`. -/
 theorem exNe (y : Efc.TVar) (hy : N.var y ≠ N.var x) (h : SR N x o φ φ') :
     SR N x o (.ex (N.var y) φ) (.ex (N.var y) φ') := by
   refine ⟨fun σ w i => ?_, Set.diff_subset_diff_left h.2.1, fun ho hm => h.2.2.1 ho hm.1,
     fun G G' hG hc => ⟨fun hm => hc.1 (hG hm), h.2.2.2 _ _ ?_ hc.2⟩⟩
-  · simp only [Draft.Formula.sat, h.1]
+  · simp only [Lang.Formula.sat, h.1]
     have : ∀ d, wo N x o (Function.update w (N.var y) d) = Function.update (wo N x o w) (N.var y) d := by
       intro d; cases o <;> simp [wo, Function.update_comm hy]
     simp only [this]
@@ -270,7 +270,7 @@ theorem exNe (y : Efc.TVar) (hy : N.var y ≠ N.var x) (h : SR N x o φ φ') :
 theorem exEq (h : SR N x none φ φ') : SR N x o (.ex (N.var x) φ) (.ex (N.var x) φ') := by
   refine ⟨fun σ w i => ?_, Set.diff_subset_diff_left h.2.1, fun _ hm => hm.2 rfl,
     fun G G' hG hc => ⟨fun hm => hc.1 (hG hm), h.2.2.2 _ _ ?_ hc.2⟩⟩
-  · simp only [Draft.Formula.sat, h.1]
+  · simp only [Lang.Formula.sat, h.1]
     have : ∀ d, wo N x none (Function.update w (N.var x) d) = Function.update (wo N x o w) (N.var x) d := by
       intro d; cases o <;> simp [wo]
     simp only [this]
@@ -305,13 +305,13 @@ theorem pred (e : S.voc.ℰ) (ts : List (Efc.Term Efc.TVar)) (h : ncTs N x ts) :
     SR (S := S) N x o (.pred e (terms N ts)) (.pred e (terms N (ts.map (·.subst (mapOf x o))))) := by
   refine ⟨fun σ w i => ?_, (terms_subst x o (fun _ => Classical.choice S.voc.ne𝔻) ts h).2.1, (terms_subst x o (fun _ => Classical.choice S.voc.ne𝔻) ts h).2.2,
     fun _ _ _ _ => trivial⟩
-  simp only [Draft.Formula.sat, (terms_subst x o w ts h).1]
+  simp only [Lang.Formula.sat, (terms_subst x o w ts h).1]
 
 theorem eq (t : Efc.Term Efc.TVar) (d) (h : ncT N x t) :
     SR (S := S) N x o (.eq (term N t) d) (.eq (term N (t.subst (mapOf x o))) d) := by
   refine ⟨fun σ w i => ?_, (term_subst x o (fun _ => Classical.choice S.voc.ne𝔻) t h).2.1, (term_subst x o (fun _ => Classical.choice S.voc.ne𝔻) t h).2.2,
     fun _ _ _ _ => trivial⟩
-  simp only [Draft.Formula.sat, (term_subst x o w t h).1]
+  simp only [Lang.Formula.sat, (term_subst x o w t h).1]
 end SR
 
 theorem ebind_ok {ε α β : Type} {e : Except ε α} {k : α → Except ε β} {b : β} :

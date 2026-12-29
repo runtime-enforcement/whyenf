@@ -6,9 +6,9 @@ import Proof.Compiler.NamesM
 import Proof.Compiler.AllVars
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 variable {V : Type} [Vals V]
@@ -70,7 +70,7 @@ theorem guard_fv {g : Efc.Enf.TF} {l : List String} (hg : EF.guardVarNames g = s
       have : EF.guardVarNames ⟨.eqConst (.var x) c, u⟩ = some [EF.san x.1] := rfl
       rw [this, Option.some.injEq] at hg; subst hg
       simp only [form, Option.some.injEq] at h; subst h
-      intro y; simp [Draft.Formula.fv, term, Term.vars, hC.var]
+      intro y; simp [Lang.Formula.fv, term, Term.vars, hC.var]
     | const d =>
       have : EF.guardVarNames ⟨.eqConst (.const d) c, u⟩ = none := rfl
       rw [this] at hg; cases hg
@@ -84,7 +84,7 @@ theorem aconj_fv : ∀ (c : List Efc.Enf.TF) {ls : List (List String)}, c.mapM E
   | [], ls, hm, φ, h => by
     simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at hm; subst hm
     simp only [conj, Option.some.injEq] at h; subst h
-    intro y; simp [Draft.Formula.fv]
+    intro y; simp [Lang.Formula.fv]
   | [g], ls, hm, φ, h => by
     simp only [List.mapM_cons, List.mapM_nil, Option.bind_eq_bind, Option.pure_def] at hm
     obtain ⟨l, hl, hm⟩ := Option.bind_eq_some_iff.1 hm
@@ -102,7 +102,7 @@ theorem aconj_fv : ∀ (c : List Efc.Enf.TF) {ls : List (List String)}, c.mapM E
     obtain ⟨φ2, h2, h⟩ := Option.bind_eq_some_iff.1 h
     simp only [Option.some.injEq] at h; subst h
     intro y
-    simp only [Draft.Formula.fv, Set.mem_union, guard_fv hC hl h1 y, aconj_fv (g' :: gs) hls' h2 y,
+    simp only [Lang.Formula.fv, Set.mem_union, guard_fv hC hl h1 y, aconj_fv (g' :: gs) hls' h2 y,
       List.flatten_cons, List.mem_append]
     constructor
     · rintro (⟨s, hs, rfl⟩ | ⟨s, hs, rfl⟩)
@@ -138,7 +138,7 @@ theorem adisj_fv {vs : List String} : ∀ (cs : List (List Efc.Enf.TF)), cs ≠ 
     have e2 := adisj_fv (c' :: cs) (List.cons_ne_nil _ _) (fun c'' h'' => hc c'' (List.mem_cons_of_mem _ h''))
       (by simpa using h2)
     intro y
-    simp only [UFormula.or, Draft.Formula.fv, Set.mem_union, e1 y, e2 y, or_self]
+    simp only [UFormula.or, Lang.Formula.fv, Set.mem_union, e1 y, e2 y, or_self]
 
 /-- **The free variables of an aggregation's trigger are the variables its guards bind.** -/
 theorem aggVars_fv {t : Efc.Enf.Trigger} {vs : List String} (ht : EF.aggBodyVars t = some vs)
@@ -168,7 +168,7 @@ theorem aggVars_fv {t : Efc.Enf.Trigger} {vs : List String} (ht : EF.aggBodyVars
   simp only [Option.some.injEq] at h; subst h
   have e1 := adisj_fv hC (c :: cs) (List.cons_ne_nil _ _) hcs (φ := φ1) (by simpa [Enf.mkF] using h1)
   intro y
-  simp only [Draft.Formula.fv, Set.mem_union, e1 y]
+  simp only [Lang.Formula.fv, Set.mem_union, e1 y]
   constructor
   · rintro (h | h)
     · exact h

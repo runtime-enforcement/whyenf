@@ -14,9 +14,9 @@ import Proof.Compiler.LetGlobal
 import Proof.Future.LetMeans
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Aeneas Aeneas.Std enfflash_core enfflash_core.eval enfflash_core.engine EnfflashCore Trace
   Logic LoadProof Front
 open EnfflashCore.Ext
@@ -24,8 +24,8 @@ open EnfflashCore.Ext
 variable {V : Type} [Vals V]
 
 /-- An event of a relation without an order is in `unord` iff it is in the structure. -/
-theorem unord_mem_none {S : Sem V} {oE : S.voc.ℰ → Option (List Nat)} {σ : Draft.Str S.voc}
-    {ev : Draft.REv S.voc} (ho : oE ev.1 = none) (i : ℕ) :
+theorem unord_mem_none {S : Sem V} {oE : S.voc.ℰ → Option (List Nat)} {σ : Lang.Str S.voc}
+    {ev : Lang.REv S.voc} (ho : oE ev.1 = none) (i : ℕ) :
     ev ∈ (unord (S := S) oE σ).D i ↔ ev ∈ σ.D i := by
   show (ev.1, ordFn (oE ev.1) ev.2) ∈ σ.D i ↔ _
   rw [ho]; rfl
@@ -33,7 +33,7 @@ theorem unord_mem_none {S : Sem V} {oE : S.voc.ℰ → Option (List Nat)} {σ : 
 /-- The structure `c2_global` gives for a run: the engine's structure `σC` unordered and extended
     with the rows of the lets that compression drops. -/
 def runStr {S : Sem V} (M : EFNames V) (sf : Load.St) (kept : List String) (items : List EF.Item)
-    (σC : Draft.Str S.voc) : Draft.Str S.voc :=
+    (σC : Lang.Str S.voc) : Lang.Str S.voc :=
   extItems M kept (unord (ordE sf) σC) items
 
 /-- The obligation names of two lets are equal only for the same let and kind. -/
@@ -72,7 +72,7 @@ theorem mem_letObls {S : Sem V} {N : Names String V} {xs : List String} {o : Obl
 theorem raised_num {S : Sem V} {l : Efc.Core.Loaded} {sg : Efc.Sig} {py : Option String} {tnf : Enf.TNFormula}
     {pg : EF.Program} (hcomp : EF.compile sg py tnf = .ok pg) (hL : Load.load pg = .ok l) {sf : Load.St}
     (hsf : (Load.loadGo pg).run {} = .ok (l, sf)) {items : List EF.Item} {pc : List (List EF.RuleDef)}
-    {known : List String} (hst : EF.compileStages sg tnf = .ok (items, pc, known)) {M : EFNames V} {σ : Draft.Str S.voc}
+    {known : List String} (hst : EF.compileStages sg tnf = .ok (items, pc, known)) {M : EFNames V} {σ : Lang.Str S.voc}
     {N0 : List String} (h1 : ∀ it ∈ items, ∀ x ∈ itemNames it, x ∈ N0)
     (h2 : ∀ r ∈ pc.flatten.map (EF.guardObligation known), (∀ x ∈ ruleOut r, x ∈ N0) ∧ ∀ x ∈ hostVars r.trigger, x ∈ N0)
     (h3 : NamesInj M N0)
@@ -404,7 +404,7 @@ theorem readback_sound_c2 {used : List String} (hr : Efc.Check.ruleOk l = true) 
       cases h : sf'.orders.find (Load.cmpName op) with
       | none => rfl
       | some o => exact absurd (horders _ _ h).2 (by cases op <;> decide)
-    have htpE : ∀ i (ev : Draft.REv S.voc), ev.1 = (mkNames (V := V) sf' off Ys fnOff).rel "_tp" →
+    have htpE : ∀ i (ev : Lang.REv S.voc), ev.1 = (mkNames (V := V) sf' off Ys fnOff).rel "_tp" →
         (ev ∈ (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall).D i ↔
           ev ∈ (unord (ordE sf') (OS (readback S l prog kinds ws tpv) Cau Sup hρ hall)).D i) :=
       fun i ev he => (unord_mem_none (by rw [he, hrel, htpo]) i).symm

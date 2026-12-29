@@ -16,7 +16,7 @@ def neverRead (t e : String) : MFOTL :=
 
 /-- `g`, and for each event of `es` once more `g` under a condition that reads it. -/
 def twice (es : List String) (t : String) (g : MFOTL) : MFOTL :=
-  es.foldr (fun e φ => .note (words ["and", "N", "2"]) (.and (.note (words ["imp", "N"]) (Draft.Formula.imp (neverRead t e) g)) φ)) g
+  es.foldr (fun e φ => .note (words ["and", "N", "2"]) (.and (.note (words ["imp", "N"]) (Lang.Formula.imp (neverRead t e) g)) φ)) g
 
 /-- `twice` for the parts of a conjunction, below `ALWAYS` and `LET … IN`. A part with a `LET` inside stays. -/
 def readIn (es : List String) (t : String) : MFOTL → MFOTL

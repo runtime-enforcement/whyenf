@@ -7,9 +7,9 @@
 import Proof.Compiler.KeptLet
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc LoadProof EnfflashCore
 
 variable {V : Type} [Vals V]
@@ -32,7 +32,7 @@ theorem map_of_f2 {α : Type} {f : α → S.voc.𝕍} {v : (S.voc.𝕍 → S.voc
   | [], [], .nil => rfl
   | _ :: _, _ :: _, .cons h hs => by simp only [List.map_cons, h, map_of_f2 hs]
 
-theorem dropped_now_switch_means (hN : DomOk N) (hC : Compat M N) {σA : Draft.Str S.voc}
+theorem dropped_now_switch_means (hN : DomOk N) (hC : Compat M N) {σA : Lang.Str S.voc}
     (hσ : CmpOk M N σA) {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet}
     {x : String} {t : Efc.Enf.Trigger} (htok : TOk (S := S) N t)
     (hres : ∀ n ∈ Efc.fNames (t.toFormula true), !(EF.isPrefix (EF.san n) "Cau_" || EF.isPrefix (EF.san n) "Sup_") = true)
@@ -77,7 +77,7 @@ theorem dropped_now_switch_means (hN : DomOk N) (hC : Compat M N) {σA : Draft.S
   | minus =>
     obtain ⟨hwf, hex, hbinds⟩ := hexact rfl
     intro i ds hevD
-    have hevσ : ((N.ev x, ds) : Draft.REv S.voc) ∈ σA.D i := (Logic.withObl_agree (fun o ho => hxo o ho)).1 hevD
+    have hevσ : ((N.ev x, ds) : Lang.REv S.voc) ∈ σA.D i := (Logic.withObl_agree (fun o ho => hxo o ho)).1 hevD
     obtain ⟨w, hE, hf2⟩ := hout i _ hevσ hrel.symm
     have hT := snowC_exact hC hσ hsn hwf hex hφf w i hE
     refine ⟨w, ?_, switch_trigger_body hN hC hΓ hinj hinj' htok hres hb w i hT⟩

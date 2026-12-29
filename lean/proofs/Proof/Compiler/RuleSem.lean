@@ -5,15 +5,15 @@
 -/
 import Proof.Compiler.RuleRef
 import Proof.Compiler.Refined
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 namespace EnfflashVerified
 
 variable {V : Type} [Vals V]
 
-variable {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Draft.Str S.voc}
+variable {S : EnfflashCore.Sem V} {M : EFNames V} {σ : Lang.Str S.voc}
 
 theorem addGuard_fwd {g : EF.GP} {c : EF.EClause} {v : (S.voc.𝕍 → S.voc.𝔻)} {i : ℕ} (h : EHolds M σ v i c)
     (hg : GPHolds M σ v i g) : EHolds M σ v i (EF.addGuard g c) := by
@@ -85,7 +85,7 @@ variable {N : Names Efc.TVar V}
     marked, and the obligation's let false if the rule guards it), the engine's clause for the
     rule holds under a valuation that keeps the variables of the rule's arguments and
     validation filter. -/
-theorem rule_trigger_loaded (hC : Compat M N) (hσ : CmpOk M N σ) {σP σC : Draft.Str S.voc}
+theorem rule_trigger_loaded (hC : Compat M N) (hσ : CmpOk M N σ) {σP σC : Lang.Str S.voc}
     {cl : Enf.Clause} {trig : EF.EClause} (ht : EF.triggerToClause cl.trigger = .ok trig)
     {labelOf : String → Option String} {e : Enf.Effect} {r : EF.RuleDef}
     (hr : EF.effectRule labelOf trig e = some r) {r1 : EF.RuleDef} (h1 : r1.trigger = r.trigger)

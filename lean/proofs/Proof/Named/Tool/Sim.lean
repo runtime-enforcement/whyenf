@@ -8,9 +8,9 @@ import Proof.Named.Tool.Steps
 import Proof.Named.Tool.Position
 
 namespace EnfflashVerified.Gen
-open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
-open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+open Lang (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
+open Named Lang.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
 
 variable {V : Type} [Vals V]
@@ -64,8 +64,8 @@ structure Setting (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg 
   h32 : l.names.length ≤ U32.max
   names : c.names = l.names
   sig : ∀ n k, IsEvent sg n k → n ∈ l.names → ∃ p, sg.find? n = some (.pred p) ∧ p.arity = k
-  noTp : ∀ ev : Draft.Event (voc M E).toSignature, ev.e ∈ Causable M E sg → ev.e.1.1 ∈ l.names → ev.e.1.1 ≠ "_tp"
-  noBuiltin : ∀ ev : Draft.Event (voc M E).toSignature, ev.e ∈ Suppressable M E sg → ev.e.1.1 ≠ "tp" ∧ ev.e.1.1 ≠ "ts"
+  noTp : ∀ ev : Lang.Event (voc M E).toSignature, ev.e ∈ Causable M E sg → ev.e.1.1 ∈ l.names → ev.e.1.1 ≠ "_tp"
+  noBuiltin : ∀ ev : Lang.Event (voc M E).toSignature, ev.e ∈ Suppressable M E sg → ev.e.1.1 ≠ "tp" ∧ ev.e.1.1 ≠ "ts"
   events : ∀ n k, IsEvent sg n k → (n, k) ∈ E
   decls : ds.map (fun d => (d.1, d.2.val)) = (Efc.EF.eventDecls sg).map fun e => (utf8 e.name, e.types.length)
   tp : IsBuiltin (l.names.map utf8) l.builtins.1 tpBytes tp

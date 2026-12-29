@@ -6,16 +6,16 @@ import Proof.Named.Bytes.Tables
 import Proof.Named.Final
 
 namespace EnfflashVerified.Gen
-open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
-open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc
+open Lang (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
+open Named Lang.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore Efc
 open Bytes (load_encode load_tables)
 
 variable {V : Type} [Vals V]
 
 /-- The engine started in the state `s`. -/
 noncomputable def startIn (M : Meaning V) (E : Finset (String × ℕ)) (H : Host V) (sg : Efc.Sig) (l : Core.Loaded)
-    (ord : ℕ → DB (voc M E).toSignature → List (Draft.Event (voc M E).toSignature)) (s : State V) :
+    (ord : ℕ → DB (voc M E).toSignature → List (Lang.Event (voc M E).toSignature)) (s : State V) :
     Enforcer (voc M E).toSignature (Causable M E sg) (Suppressable M E sg) :=
   ⟨(State V), s, (OnLoaded.enforcer M E H sg l ord).μ, (OnLoaded.enforcer M E H sg l ord).ν⟩
 

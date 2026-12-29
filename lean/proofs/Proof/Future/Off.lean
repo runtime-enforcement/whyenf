@@ -10,9 +10,9 @@ import Proof.Compiler.LetGlobal
 import Proof.Future.HeldNames
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc Logic Front EnfflashCore
 
 variable {V : Type} [Vals V]
@@ -22,7 +22,7 @@ namespace Future
 variable {Voc : Vocabulary}
 
 /-- A let whose event and body avoid the lets `Fs` and their obligations means alike. -/
-theorem letMeansFor_off {σ B : Draft.Str Voc} {Γ : Set (Obl Voc)} {Fs : List (FLet Voc)} {sg : Sign}
+theorem letMeansFor_off {σ B : Lang.Str Voc} {Γ : Set (Obl Voc)} {Fs : List (FLet Voc)} {sg : Sign}
     {e : Voc.ℰ} {xs : List Voc.𝕍} {body : UFormula Voc} (he : e ∉ futNames Γ Fs)
     (hb : ∀ e ∈ body.names, e ∉ futNames Γ Fs) (h : LetMeansFor (withObl σ Γ) sg e xs body) :
     LetMeansFor (withObl (withFut σ B Fs) Γ) sg e xs body := by
@@ -154,7 +154,7 @@ theorem free_off {n : String} (hn : EF.futFree (tnf.letNames.filter (EF.letFutur
 
 /-- **The held excuses carry over**: their formulas name only what the held lets' bodies name,
     which `futureOk` checked avoid the lets that read the future and their obligations. -/
-theorem effAll_fut {σA : Draft.Str S.voc} {ctx : Enf.Ctx} {b : Span} {at' : Bool} {hl : List Enf.LetD}
+theorem effAll_fut {σA : Lang.Str S.voc} {ctx : Enf.Ctx} {b : Span} {at' : Bool} {hl : List Enf.LetD}
     {m0 : Enf.LetMap} {f0 : Enf.TF} {d0 : Enf.Deriv}
     (hmr : tnf.mainReplay = some ((b, at', hl), m0, f0, d0)) (hctx : ctx.held = hl) :
     EffAll S (liftN N) σA {o | o ∈ letObls (S := S) N tnf.letNames} (futLets (S := S) N lf tnf) tnf ctx := by

@@ -1,6 +1,6 @@
 /-
   INTERNAL, like `Ext` (`../../engine/EnfflashCore/Ext.lean`), and to be removed with it: the enforcer of the program
-  that the engine runs. It is Algorithm 1 (`runA`) with the `μ` and `ν` of `Ext`, as `Draft.Program.enforcer`
+  that the engine runs. It is Algorithm 1 (`runA`) with the `μ` and `ν` of `Ext`, as `Lang.Program.enforcer`
   (`../../trusted/Ef/Enforcer.lean`) is with those of OneEF. The end theorems are not about it.
 
   The engine adds to every time-point the rows of the relations that never change, such as comparisons (`inputOf` in
@@ -12,8 +12,8 @@ import Spec.MFOTL
 import Spec.Enforce
 
 namespace EnfflashVerified
-open Draft (Vocabulary REv InDB shown DBOf)
-open EnfflashVerified.EfNew (Trace runA)
+open Lang (Vocabulary REv InDB shown DBOf)
+open EnfflashVerified.EfRun (Trace runA)
 open EnfflashCore
 
 variable {Voc : Vocabulary}
@@ -28,7 +28,7 @@ def fixedEvents (P : Ext.XProgram Voc) (n : Ext.Place) : Set (REv Voc) := {x | x
     suppressable events `Sup`. It fails (`none`) if `P` does, or causes or suppresses other
     events. -/
 noncomputable def enforcer (P : Ext.XProgram Voc) (Cau Sup : Set Voc.ℰ) :
-    Draft.Enforcer Voc.toSignature Cau Sup where
+    Lang.Enforcer Voc.toSignature Cau Sup where
   𝒮 := Option (Ext.XState Voc)
   s₀ := some ⟨fun _ => ∅, ∅⟩
   μ s n τ D :=

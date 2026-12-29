@@ -9,10 +9,10 @@ import Proof.Named.IdealHost
 import Proof.Named.Monotone
 
 namespace EnfflashVerified.Gen.OnLoaded
-open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
-open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
-open EnfflashVerified.EfNew (Trace runA proLoop proRange iter)
+open Lang (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
+open Named Lang.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+open EnfflashVerified.EfRun (Trace runA proLoop proRange iter)
 open Classical
 
 variable {V : Type} [Vals V]
@@ -103,7 +103,7 @@ theorem keyLemma : KeyLemma := by
 
 /-! ### The two enforcers run alike until the real one stops -/
 section
-variable (E : Finset (String × ℕ)) (ord : ℕ → DB (voc M E).toSignature → List (Draft.Event (voc M E).toSignature))
+variable (E : Finset (String × ℕ)) (ord : ℕ → DB (voc M E).toSignature → List (Lang.Event (voc M E).toSignature))
   {num : Numbers} (hb : Behaves M H l num)
 include hb
 

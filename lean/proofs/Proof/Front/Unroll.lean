@@ -11,7 +11,7 @@ import Proof.Front.Pass
 import Proof.Compiler.FormNames
 
 namespace EnfflashVerified.Front
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 open Logic Efc
 
 set_option linter.unusedSectionVars false
@@ -26,12 +26,12 @@ variable {N : Names String V} {X : Set String}
 /-- The arguments' values at the parameters, `v` elsewhere. -/
 def instVal (N : Names String V) (xs : List String) (ts : List (Efc.Term String)) (v : S.voc.𝕍 → S.voc.𝔻) : S.voc.𝕍 → S.voc.𝔻 :=
   fun z => match (xs.zip ts).find? (fun p => N.var p.1 == z) with
-    | some p => Draft.Term.eval S.voc v (term (S := S) N p.2)
+    | some p => Lang.Term.eval S.voc v (term (S := S) N p.2)
     | none => v z
 
 theorem instVal_at (hinj : VarInj N X) {xs : List String} {ts : List (Efc.Term String)} (hl : xs.length = ts.length)
     (hnd : xs.Nodup) (hxX : ∀ x ∈ xs, x ∈ X) (v : S.voc.𝕍 → S.voc.𝔻) {p : String × Efc.Term String} (hp : p ∈ xs.zip ts) :
-    instVal N xs ts v (N.var p.1) = Draft.Term.eval S.voc v (term (S := S) N p.2) := by
+    instVal N xs ts v (N.var p.1) = Lang.Term.eval S.voc v (term (S := S) N p.2) := by
   simp only [instVal]
   have hfind : ((xs.zip ts).find? (fun q => N.var q.1 == N.var p.1)).isSome := by
     rw [List.find?_isSome]; exact ⟨p, hp, by simp⟩
@@ -79,7 +79,7 @@ theorem inst_sem (hinj : VarInj N X) (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b =
     (hpB : F.hasPrime B = false) {A : UFormula S.voc} (hA : formula N G = some A) :
     ∃ ψ, formula N B = some ψ ∧ ψ.fv ⊆ {x | ∃ t ∈ terms (S := S) N ts, x ∈ t.vars S.voc} ∧
       ∀ σ v i, ψ.sat σ v i ↔ ∃ v' : S.voc.𝕍 → S.voc.𝔻,
-        (xs.map N.var).map v' = (terms (S := S) N ts).map (Draft.Term.eval S.voc v) ∧ A.sat σ v' i := by
+        (xs.map N.var).map v' = (terms (S := S) N ts).map (Lang.Term.eval S.voc v) ∧ A.sat σ v' i := by
   obtain ⟨hl, hnd, hf⟩ := substOf_spec hm
   have hok : MapOk X m := fun y t hyt => by
     obtain ⟨-, ht⟩ := substOf_val hm hyt
@@ -104,7 +104,7 @@ theorem inst_sem (hinj : VarInj N X) (hfl : ∀ a b : Efc.Dom, Efc.Dom.beq a b =
       · obtain ⟨t, ht⟩ := mem_zip_left hyx hl
         simp only [Efc.Term.subst, hf _ ht, Option.getD_some]
         exact (instVal_at hinj hl hnd hxX v ht).symm
-      · simp only [Efc.Term.subst, substOf_none hm hyx, Option.getD_none, term, Draft.Term.eval]
+      · simp only [Efc.Term.subst, substOf_none hm hyx, Option.getD_none, term, Lang.Term.eval]
         exact (instVal_off hinj hxX v (hGX y hy) hyx).symm
     have hR : ArgsAt N xs ts v (instVal N xs ts v) := fun p hp => instVal_at hinj hl hnd hxX v hp
     have hmap := (argsAt_iff hl).1 hR
@@ -267,17 +267,17 @@ theorem ur_and {B B1 C C1 : UFormula Voc} (h : UR L P B B1) (h' : UR L P C C1) :
 theorem ur_ex (x : Voc.𝕍) {B B1 : UFormula Voc} (h : UR L P B B1) : UR L P (.ex x B) (.ex x B1) :=
   ⟨by simp only [Formula.fv]; exact Set.sdiff_subset_sdiff_left h.1, fun σ₁ σ₂ hI => rel_ex x (h.2 σ₁ σ₂ hI)⟩
 
-theorem ur_next (I : Draft.Interval) {B B1 : UFormula Voc} (h : UR L P B B1) : UR L P (.next I B) (.next I B1) :=
+theorem ur_next (I : Lang.Interval) {B B1 : UFormula Voc} (h : UR L P B B1) : UR L P (.next I B) (.next I B1) :=
   ⟨by simp only [Formula.fv]; exact h.1, fun σ₁ σ₂ hI => rel_next hI.τ.symm (h.2 σ₁ σ₂ hI)⟩
 
-theorem ur_prev (I : Draft.Interval) {B B1 : UFormula Voc} (h : UR L P B B1) : UR L P (.prev I B) (.prev I B1) :=
+theorem ur_prev (I : Lang.Interval) {B B1 : UFormula Voc} (h : UR L P B B1) : UR L P (.prev I B) (.prev I B1) :=
   ⟨by simp only [Formula.fv]; exact h.1, fun σ₁ σ₂ hI => rel_prev hI.τ.symm (h.2 σ₁ σ₂ hI)⟩
 
-theorem ur_since (I : Draft.Interval) {B B1 C C1 : UFormula Voc} (h : UR L P B B1) (h' : UR L P C C1) :
+theorem ur_since (I : Lang.Interval) {B B1 C C1 : UFormula Voc} (h : UR L P B B1) (h' : UR L P C C1) :
     UR L P (.since I B C) (.since I B1 C1) :=
   ⟨by simp only [Formula.fv]; exact Set.union_subset_union h.1 h'.1, fun σ₁ σ₂ hI => rel_since hI.τ.symm (h.2 σ₁ σ₂ hI) (h'.2 σ₁ σ₂ hI)⟩
 
-theorem ur_until (I : Draft.Interval) {B B1 C C1 : UFormula Voc} (h : UR L P B B1) (h' : UR L P C C1) :
+theorem ur_until (I : Lang.Interval) {B B1 C C1 : UFormula Voc} (h : UR L P B B1) (h' : UR L P C C1) :
     UR L P (.«until» I B C) (.«until» I B1 C1) :=
   ⟨by simp only [Formula.fv]; exact Set.union_subset_union h.1 h'.1, fun σ₁ σ₂ hI => rel_until hI.τ.symm (h.2 σ₁ σ₂ hI) (h'.2 σ₁ σ₂ hI)⟩
 

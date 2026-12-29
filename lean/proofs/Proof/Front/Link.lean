@@ -9,7 +9,7 @@ import Proof.Compiler.AcSimp
 import Proof.Front.Pass
 
 namespace EnfflashVerified.Front
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 open Efc
 
 mutual

@@ -8,9 +8,9 @@ import Proof.PlaceOrd
 import Proof.Few
 
 namespace EnfflashVerified.Gen
-open Draft (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
-open Named Draft.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
+open Lang (Vocabulary Signature DB DBOf REv InDB shown Enforcer Str)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
+open Named Lang.Enforcer Aeneas Aeneas.Std enfflash_core EnfflashCore
 open Classical
 
 variable {V : Type} [Vals V]
@@ -68,7 +68,7 @@ theorem part_ideal {ρ : Trace (voc M E).toSignature} {ρN : Trace S.voc.toSigna
       obtain ⟨σ', h3, h4⟩ := proLoop_ideal (inN := inN) X Cau Sup hCau hnd (fun _ _ _ _ => trivial) (j + 1) _ xs' σ1 σN1 stN h2 hr hs
       refine ⟨(stN.1.map (·, j + 1), σ'), ?_, h4.len⟩
       have hm' : mu1 (ideal M E sg l inN X Cau Sup) (ρ.τ j) (ρ.D j) (some (xs, j), σ) = some (some (xs', j + 1), σ1) := by
-        rw [show (fun ev : Draft.Event S.voc.toSignature => (ev.e, ev.args)) '' ρN.D j = _ from hNi j] at hmu
+        rw [show (fun ev : Lang.Event S.voc.toSignature => (ev.e, ev.args)) '' ρN.D j = _ from hNi j] at hmu
         simp only [mu1, ideal, hlen, hmu, if_pos hin]
         rw [h1]; rfl
       have he : mid (ideal M E sg l inN X Cau Sup) ρ j = some (some (xs', j + 1), σ1) := by

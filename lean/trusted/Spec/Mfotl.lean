@@ -8,7 +8,7 @@ set_option autoImplicit false
 /-- `ℕ` as in Mathlib (this file does not import it). -/
 local notation "ℕ" => Nat
 
-namespace Draft
+namespace Lang
 
 /-! # §1 The vocabulary -/
 
@@ -89,4 +89,4 @@ def IsMFOTL : Formula L → Prop
 
 end Formula
 
-end Draft
+end Lang

@@ -1427,7 +1427,7 @@ with a fresh variable equal to the term).
     `examples/paper_gdpr/minitwit_gdpr` and the identical `eval/vendor/pel/miniTwitter_gdpr/policies`
     (now `tests/benchmarks/vendor/pel/…`) version; the third (`…/baseline/minitwitter_bl/policies`) is a different formula that the
     compiler rejects as not enforceable.
-- **Draft of the end-to-end statement** (`Spec/Verified.lean` `Verified`, not yet proved), from
+- **Lang of the end-to-end statement** (`Spec/Verified.lean` `Verified`, not yet proved), from
   the policy text to the driver's output: parse (`parseSig`, `parseFormula`, `Formula.init`), the
   verified mode of `compileExport` (now the pure `Efc.verifiedFront` and `Efc.verifiedBuild` of
   `Efc/Export.lean`, which `compileExport` and `efc in-fragment` both run; the fallback to the

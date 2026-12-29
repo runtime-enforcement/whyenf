@@ -9,9 +9,9 @@ import Proof.Compiler.SnowExact
 import Proof.Compiler.Snow
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 variable {V : Type} [Vals V]
@@ -37,7 +37,7 @@ theorem gshapeX_mono {lo hi lo' hi' : ℕ} (h1 : lo' ≤ lo) (h2 : hi ≤ hi') :
     | wild => exact this.elim
   | .eqConst _ _, h => h
 
-theorem gp_agree (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {σ : Draft.Str S.voc} {i : ℕ}
+theorem gp_agree (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {σ : Lang.Str S.voc} {i : ℕ}
     {v w : (S.voc.𝕍 → S.voc.𝔻)} {lo hi lo' hi' : ℕ} (hhi : hi ≤ B) (hhi' : hi' ≤ B)
     (hw : ∀ y, (∀ k, lo' ≤ k → k < hi' → y ≠ M.var (fname k)) → w y = v y) {g : EF.GP}
     (hs : GShapeX lo hi g) (hdis : hi ≤ lo' ∨ hi' ≤ lo) (h : GPHolds M σ v i g) :
@@ -69,7 +69,7 @@ theorem guardToPattern_shape {f : Efc.Enf.TF} {q : EF.GP} (h : EF.guardToPattern
 
 /-- **The patterns of exact guards**: where the guards hold, so do their patterns, under a
     valuation that is `v` but for the fresh variables of `[n, n')`. -/
-theorem exactPatterns_sem (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {σ : Draft.Str S.voc}
+theorem exactPatterns_sem (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {σ : Lang.Str S.voc}
     {i : ℕ} :
     ∀ (gs : List Efc.Enf.TF) {v : (S.voc.𝕍 → S.voc.𝔻)} (n n' : ℕ) (gps : List EF.GP) (efs : List EF.FE),
       (EF.exactPatterns gs).run n = .ok ((gps, efs), n') →
@@ -153,7 +153,7 @@ theorem exactPatterns_sem (hC : Compat M N) {B : ℕ} (hF : FreshOk M B) {σ : D
 
 /-- **The snow clause of a trigger without guards**, with the valuation's agreement and the
     patterns' shapes. -/
-theorem snow_nil_weaker (hC : Compat M N) {σ : Draft.Str S.voc} (hσ : CmpOk M N σ)
+theorem snow_nil_weaker (hC : Compat M N) {σ : Lang.Str S.voc} (hσ : CmpOk M N σ)
     {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {t : Efc.Enf.Trigger}
     (hg0 : t.guards = [])
     {n n' : ℕ} {c : EF.EClause} (h : (EF.snowTriggerToClause sg letMap t).run n = .ok (c, n'))
@@ -227,7 +227,7 @@ theorem snow_nil_weaker (hC : Compat M N) {σ : Draft.Str S.voc} (hσ : CmpOk M 
 
 /-- **A let trigger implies its exact clause**, under a valuation that is the trigger's but for
     the fresh variables of the clause. -/
-theorem snowExactTriggerToClause_weaker (hC : Compat M N) {σ : Draft.Str S.voc}
+theorem snowExactTriggerToClause_weaker (hC : Compat M N) {σ : Lang.Str S.voc}
     (hσ : CmpOk M N σ) {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet}
     {t : Efc.Enf.Trigger} {n n' : ℕ} {c : EF.EClause}
     (h : (EF.snowExactTriggerToClause sg letMap t).run n = .ok (c, n'))
@@ -292,7 +292,7 @@ def snowC (sg : Efc.Sig) (letMap : Efc.AMap Efc.Enf.TLet) (ex : Bool) (t : Efc.E
   if ex then EF.snowExactTriggerToClause sg letMap t else EF.snowTriggerToClause sg letMap t
 
 /-- **A let trigger implies its clause.** -/
-theorem snowC_weaker (hC : Compat M N) {σ : Draft.Str S.voc} (hσ : CmpOk M N σ)
+theorem snowC_weaker (hC : Compat M N) {σ : Lang.Str S.voc} (hσ : CmpOk M N σ)
     {B : ℕ} (hF : FreshOk M B) {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {ex : Bool}
     {t : Efc.Enf.Trigger} {n n' : ℕ} {c : EF.EClause} (h : (snowC sg letMap ex t).run n = .ok (c, n'))
     (hB : n' ≤ B) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (hs : THolds N σ v i t) :
@@ -303,7 +303,7 @@ theorem snowC_weaker (hC : Compat M N) {σ : Draft.Str S.voc} (hσ : CmpOk M N �
 
 /-- **A let clause implies its trigger**, if its filter is exact and its guards are or the
     clause is exact. -/
-theorem snowC_exact (hC : Compat M N) {σ : Draft.Str S.voc} (hσ : CmpOk M N σ)
+theorem snowC_exact (hC : Compat M N) {σ : Lang.Str S.voc} (hσ : CmpOk M N σ)
     {sg : Efc.Sig} {letMap : Efc.AMap Efc.Enf.TLet} {ex : Bool}
     {t : Efc.Enf.Trigger} {n n' : ℕ} {c : EF.EClause} (h : (snowC sg letMap ex t).run n = .ok (c, n'))
     (hwf : EF.filterWeaker false t.filter = true)

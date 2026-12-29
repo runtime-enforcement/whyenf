@@ -77,9 +77,9 @@ end
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
@@ -91,7 +91,7 @@ theorem now_trigger (hN : DomOk N) {ctx : Enf.Ctx} {m : Enf.LetMap} {vars : Opti
     {g0 : Enf.TF} {tr : Enf.Trigger} (hok : Ok (S := S) N g0)
     (hn : Enf.normalizeTrigger ctx m vars (Enf.Trigger.make g0) true = .possible [tr])
     (hpast : Past tr.filter = true) {f' : Enf.TF} (hmp : Enf.makePastOnly true tr.filter = .ok f')
-    (σ : Draft.Str S.voc) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (hs : T (S := S) N g0 σ v i) :
+    (σ : Lang.Str S.voc) (v : (S.voc.𝕍 → S.voc.𝔻)) (i : ℕ) (hs : T (S := S) N g0 σ v i) :
     THolds N σ v i { tr with filter := f' } := by
   rw [makePastOnly_past _ hpast true] at hmp
   cases hmp
@@ -102,9 +102,9 @@ theorem now_trigger (hN : DomOk N) {ctx : Enf.Ctx} {m : Enf.LetMap} {vars : Opti
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
@@ -123,7 +123,7 @@ theorem stripExists_other (f : Efc.Form Efc.TVar Unit) (u : Unit) (h : ∀ x g, 
 /-- **A model of a formula extends to one of the formula without its leading existentials**,
     changing only the variables they bind. -/
 theorem strip_sat : ∀ (f : Enf.TF) {φ : UFormula S.voc}, formula N f = some φ →
-    ∃ φ0, formula N (Enf.stripExists f) = some φ0 ∧ ∀ (σ : Draft.Str S.voc) v i, φ.sat σ v i →
+    ∃ φ0, formula N (Enf.stripExists f) = some φ0 ∧ ∀ (σ : Lang.Str S.voc) v i, φ.sat σ v i →
       ∃ v', (∀ y, y ∉ (Efc.allExists f).1.map N.var → v' y = v y) ∧ φ0.sat σ v' i
   | .mk (.exists x g) u, φ, h => by
     simp only [formula, form, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
@@ -149,9 +149,9 @@ theorem strip_sat : ∀ (f : Enf.TF) {φ : UFormula S.voc}, formula N f = some �
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc
 
 variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
@@ -159,7 +159,7 @@ variable {V : Type} {S : EnfflashCore.Sem V} {N : Names Efc.TVar V}
 /-- **The existential closure of a formula** (`compileLets`' `lift`): a model of it is one of the
     formula changed on the closed variables, and conversely where they have values. -/
 theorem existsFold_sat : ∀ (zs : List Efc.TVar) (f : Enf.TF) {φ : UFormula S.voc}, formula N f = some φ →
-    ∃ ψ, formula N (zs.foldr (fun x f => Enf.mkF (.exists x f)) f) = some ψ ∧ ∀ (σ : Draft.Str S.voc) i,
+    ∃ ψ, formula N (zs.foldr (fun x f => Enf.mkF (.exists x f)) f) = some ψ ∧ ∀ (σ : Lang.Str S.voc) i,
       (∀ v, ψ.sat σ v i → ∃ v', (∀ y, y ∉ zs.map N.var → v' y = v y) ∧ φ.sat σ v' i) ∧
       (∀ v, φ.sat σ v i → ψ.sat σ v i)
   | [], f, φ, h => ⟨φ, h, fun σ i => ⟨fun v hs => ⟨v, fun _ _ => rfl, hs⟩, fun v hs => hs⟩⟩

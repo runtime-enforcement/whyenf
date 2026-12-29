@@ -10,7 +10,7 @@ import Proof.Compiler.FormVars
 import Efc.Rename
 
 namespace EnfflashVerified.Front
-open Draft (Vocabulary Term Formula Str Interval)
+open Lang (Vocabulary Term Formula Str Interval)
 
 variable {V : Type} {S : EnfflashCore.Sem V} {ν : Type} [Efc.VarLike ν] [LawfulBEq ν] {N : Names ν V}
   {X : Set ν} (hinj : ∀ x ∈ X, ∀ y ∈ X, N.var x = N.var y → x = y)

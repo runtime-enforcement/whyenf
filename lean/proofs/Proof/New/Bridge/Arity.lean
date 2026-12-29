@@ -63,7 +63,7 @@ theorem isEvent_small {n : String} {k : ℕ} (he : IsEvent s n k) : k < 2 ^ 32 :
 
 /-- **An event of the log fits, and so does one that the program names and the signature lets the tool cause**, if it has
     the declared number of arguments. -/
-theorem Accepted.fitsEv {M : Meaning} {N : String → ℕ} {E : Finset (String × ℕ)} {ev : Draft.Event (voc M N E).toSignature}
+theorem Accepted.fitsEv {M : Meaning} {N : String → ℕ} {E : Finset (String × ℕ)} {ev : Lang.Event (voc M N E).toSignature}
     (he : IsEvent s ev.e.1.1 ev.e.1.2 ∨ (ev.e.1.1 ∈ c.names ∧
       (∃ p, s.find? ev.e.1.1 = some (.pred p) ∧ p.enftype.isCausable = true) ∧
       ∀ p, s.find? ev.e.1.1 = some (.pred p) → ev.e.1.2 = p.arity)) : FitsEv ev := by
@@ -82,7 +82,7 @@ theorem Accepted.fitsEv {M : Meaning} {N : String → ℕ} {E : Finset (String �
   exact ⟨(.from _ key.1, .from _ ha), alloc.vec.Vec.from_val _ _, alloc.vec.Vec.from_val _ _⟩
 
 /-- The events of the output have names of the signature, or `tp`, `ts`, `tick`. -/
-theorem Accepted.named {M : Meaning} {N : String → ℕ} {E : Finset (String × ℕ)} {ev : Draft.Event (voc M N E).toSignature}
+theorem Accepted.named {M : Meaning} {N : String → ℕ} {E : Finset (String × ℕ)} {ev : Lang.Event (voc M N E).toSignature}
     (he : IsEvent s ev.e.1.1 ev.e.1.2 ∨ (ev.e.1.1 ∈ c.names ∧
       (∃ p, s.find? ev.e.1.1 = some (.pred p) ∧ p.enftype.isCausable = true) ∧
       ∀ p, s.find? ev.e.1.1 = some (.pred p) → ev.e.1.2 = p.arity)) {e : Event} (hev : IsEv ev e) :

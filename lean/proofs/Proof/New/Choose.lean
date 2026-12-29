@@ -3,7 +3,7 @@ import Efc.Choose
 
 /-! # A policy with values for quantifiers implies the old one (`choose_holds`) -/
 namespace EnfflashVerified.Choose
-open Draft.Formula Efc.Pol EnfflashVerified.Sharpen
+open Lang.Formula Efc.Pol EnfflashVerified.Sharpen
 variable {M : Meaning}
 
 /-! ## A term for a variable -/
@@ -20,7 +20,7 @@ theorem eval_sub {v : String → Value} : ∀ t : Term, (Term.sub x s t).value M
   | .const _ => by simp only [Term.sub, ops]
   | .app f ts => by simp only [Term.sub, ops, evals_sub ts]
 theorem evals_sub {v : String → Value} : ∀ ts : List Term,
-    (Term.subs x s ts).map (Draft.Term.value M v) = ts.map (Draft.Term.value M (Function.update v x (s.value M v)))
+    (Term.subs x s ts).map (Lang.Term.value M v) = ts.map (Lang.Term.value M (Function.update v x (s.value M v)))
   | [] => rfl
   | t :: ts => by rw [Term.subs, List.map_cons, List.map_cons, eval_sub t, evals_sub ts]
 end
@@ -130,7 +130,7 @@ theorem mono_sat : ∀ {φ : MFOTL} {G H p σ σ'}, mono G H p φ = true → Mor
   | next _ φ, _, _, p, _, _, h, hm, v, j => by
       have := mono_sat (φ := φ) h hm (v := v) (j := j + 1)
       cases p <;> simp only [To, ops, hm.1] <;> exact fun g => ⟨this g.1, g.2⟩
-  | Draft.Formula.prev _ φ, _, _, p, _, _, h, hm, v, j => by
+  | Lang.Formula.prev _ φ, _, _, p, _, _, h, hm, v, j => by
       have := mono_sat (φ := φ) h hm (v := v) (j := j - 1)
       cases p <;> simp only [To, ops, hm.1] <;> exact fun g => ⟨g.1, this g.2.1, g.2.2⟩
   | .and φ ψ, _, _, p, _, _, h, hm, v, j => by

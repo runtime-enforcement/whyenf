@@ -7,16 +7,16 @@ import Spec.Formula
 import Efc.Enforce
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val
   WorkingSet evalList? DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace runA)
+open EnfflashVerified.EfRun (Trace runA)
 open Efc
 
 variable {Voc : Vocabulary}
 
 /-- `φ'` implies `φ` (`p`), or `φ` implies `φ'` (`¬p`), on every structure. -/
 def PRel (p : Bool) (φ φ' : UFormula Voc) : Prop :=
-  ∀ (σ : Draft.Str Voc) v i, (p = true → φ'.sat σ v i → φ.sat σ v i) ∧
+  ∀ (σ : Lang.Str Voc) v i, (p = true → φ'.sat σ v i → φ.sat σ v i) ∧
     (p = false → φ.sat σ v i → φ'.sat σ v i)
 
 namespace PRel
@@ -37,11 +37,11 @@ theorem and {p : Bool} {a a' b b' : UFormula Voc} (ha : PRel p a a') (hb : PRel 
 theorem ex {p : Bool} {φ φ' : UFormula Voc} (x : Voc.𝕍) (h : PRel p φ φ') : PRel p (.ex x φ) (.ex x φ') :=
   fun σ v i => ⟨fun hp ⟨d, hd⟩ => ⟨d, (h σ _ i).1 hp hd⟩, fun hp ⟨d, hd⟩ => ⟨d, (h σ _ i).2 hp hd⟩⟩
 
-theorem prev {p : Bool} {φ φ' : UFormula Voc} (I : Draft.Interval) (h : PRel p φ φ') :
+theorem prev {p : Bool} {φ φ' : UFormula Voc} (I : Lang.Interval) (h : PRel p φ φ') :
     PRel p (.prev I φ) (.prev I φ') := fun σ v i =>
   ⟨fun hp ⟨h0, h1, h2⟩ => ⟨h0, (h σ v _).1 hp h1, h2⟩, fun hp ⟨h0, h1, h2⟩ => ⟨h0, (h σ v _).2 hp h1, h2⟩⟩
 
-theorem since {p : Bool} {a a' b b' : UFormula Voc} (I : Draft.Interval) (ha : PRel p a a') (hb : PRel p b b') :
+theorem since {p : Bool} {a a' b b' : UFormula Voc} (I : Lang.Interval) (ha : PRel p a a') (hb : PRel p b b') :
     PRel p (.since I a b) (.since I a' b') := fun σ v i =>
   ⟨fun hp ⟨j, hj, hI, hb', hk⟩ => ⟨j, hj, hI, (hb σ v j).1 hp hb', fun k h1 h2 => (ha σ v k).1 hp (hk k h1 h2)⟩,
    fun hp ⟨j, hj, hI, hb', hk⟩ => ⟨j, hj, hI, (hb σ v j).2 hp hb', fun k h1 h2 => (ha σ v k).2 hp (hk k h1 h2)⟩⟩
@@ -53,7 +53,7 @@ theorem toTop (φ : UFormula Voc) : PRel false φ .top :=
   fun _ _ _ => ⟨(fun h => by cases h), fun _ _ => trivial⟩
 
 /-- `ψ'` implies `ψ`, hence `φ U_I ψ` if `0 ∈ I`. -/
-theorem untilNow {a b b' : UFormula Voc} {I : Draft.Interval} (h0 : 0 ∈ I) (hb : PRel true b b') :
+theorem untilNow {a b b' : UFormula Voc} {I : Lang.Interval} (h0 : 0 ∈ I) (hb : PRel true b b') :
     PRel true (.«until» I a b) b' := fun σ v i =>
   ⟨fun _ h => ⟨i, le_rfl, by rw [Nat.sub_self]; exact h0, (hb σ v i).1 rfl h, fun k h1 h2 => absurd h2 (by omega)⟩,
    (fun h => by cases h)⟩
@@ -62,7 +62,7 @@ end PRel
 
 variable {ν V : Type} {S : EnfflashCore.Sem V} (N : Names ν V)
 
-theorem interval_zero {i : Efc.Interval} {I : Draft.Interval} (hz : i.hasZero = true) (h : interval i = some I) :
+theorem interval_zero {i : Efc.Interval} {I : Lang.Interval} (hz : i.hasZero = true) (h : interval i = some I) :
     0 ∈ I := by
   have hs : ∀ a : Span, a.isZero = true → ∀ x, seconds a = some x → x = 0 := by
     intro a ha x hx
@@ -293,7 +293,7 @@ end
 
 /-- **The held formula implies the formula it stands for.** -/
 theorem pastUnder_sound {f f' : Efc.Enf.TF} (h : Efc.Enf.pastUnder true f = .ok f') {φ φ' : UFormula S.voc}
-    (hφ : formula N f = some φ) (hφ' : formula N f' = some φ') (σ : Draft.Str S.voc) v i
+    (hφ : formula N f = some φ) (hφ' : formula N f' = some φ') (σ : Lang.Str S.voc) v i
     (hs : φ'.sat σ v i) : φ.sat σ v i :=
   (pastUnder_good N true f f' h φ φ' hφ hφ' σ v i).1 rfl hs
 

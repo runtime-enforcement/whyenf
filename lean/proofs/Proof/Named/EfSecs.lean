@@ -36,38 +36,38 @@ section
 variable {M : Meaning V} [NamesOf M]
 
 /-- `once` or `fixpoint`. -/
-def kindOf (fix : Bool) : Draft.SecKind := if fix then .fixpoint else .once
+def kindOf (fix : Bool) : Lang.SecKind := if fix then .fixpoint else .once
 
-theorem sections_some (ds : List SrcItem) : ∀ (k : Draft.SecKind) (acc : List (Draft.Item (VE M).toNames)),
-    Draft.sections (V := VE M) (ds.map di) (some (k, acc)) =
-      (k, acc ++ ((ds.takeWhile (!isSec ·)).filter isRuleS).map di) :: Draft.sections (V := VE M) (ds.map di) none := by
+theorem sections_some (ds : List SrcItem) : ∀ (k : Lang.SecKind) (acc : List (Lang.Item (VE M).toNames)),
+    Lang.sections (V := VE M) (ds.map di) (some (k, acc)) =
+      (k, acc ++ ((ds.takeWhile (!isSec ·)).filter isRuleS).map di) :: Lang.sections (V := VE M) (ds.map di) none := by
   induction ds with
-  | nil => intro k acc; simp [Draft.sections]
+  | nil => intro k acc; simp [Lang.sections]
   | cons d ds ih =>
     intro k acc
     cases d with
-    | sec fix => simp [di, Draft.sections, isSec]
+    | sec fix => simp [di, Lang.sections, isSec]
     | rule cause p ts delay next c φ =>
-      simp only [List.map_cons, di, Draft.sections, Draft.Item.isRule, if_true, Option.map_some, Option.map_none]
+      simp only [List.map_cons, di, Lang.sections, Lang.Item.isRule, if_true, Option.map_some, Option.map_none]
       rw [ih]
       simp [isSec, isRuleS, di]
     | _ =>
-      simp only [List.map_cons, di, Draft.sections, Draft.Item.isRule, Bool.false_eq_true, if_false]
+      simp only [List.map_cons, di, Lang.sections, Lang.Item.isRule, Bool.false_eq_true, if_false]
       rw [ih]
       simp [isSec, isRuleS]
 
 /-- The sections of the program by names: the rules of those of the file. -/
-theorem sections_di : ∀ ds : List SrcItem, Draft.sections (V := VE M) (ds.map di) none =
+theorem sections_di : ∀ ds : List SrcItem, Lang.sections (V := VE M) (ds.map di) none =
     (secsS ds).map fun s => (kindOf s.1, (s.2.filter isRuleS).map di)
   | [] => rfl
   | d :: ds => by
     have ih := sections_di ds
     cases d with
     | sec fix =>
-      simp only [List.map_cons, di, Draft.sections, secsS, takeWhile_sec]
+      simp only [List.map_cons, di, Lang.sections, secsS, takeWhile_sec]
       rw [sections_some, ih]; rfl
-    | rule => simpa [di, Draft.sections, Draft.Item.isRule, secsS] using ih
-    | _ => simpa [di, Draft.sections, Draft.Item.isRule, secsS] using ih
+    | rule => simpa [di, Lang.sections, Lang.Item.isRule, secsS] using ih
+    | _ => simpa [di, Lang.sections, Lang.Item.isRule, secsS] using ih
 
 end
 
@@ -197,7 +197,7 @@ theorem excuse_eq (hp : liftProgram l.prog = some prog) {k : ℕ} {cr : Efc.Core
   rw [label_length, ha]; rfl
 
 /-- A clause holds from `E` in the engine and read back, if `E` or the guards bind the filter. -/
-theorem satFrom_back {c : eval.Clause V} (h : ConjOk c) (RI : Draft.Interpretation S.voc) (E : Draft.Val S.voc)
+theorem satFrom_back {c : eval.Clause V} (h : ConjOk c) (RI : Lang.Interpretation S.voc) (E : Lang.Val S.voc)
     (hb : Bound S {x | E x ≠ none} c) : Sat RI E c ↔ satFrom (Voc := S.voc) RI E (clauseBack S c) := by
   rcases clauseBack_eq S h with ⟨hn, he⟩ | ⟨π, he, hπ⟩
   · rw [he]; exact sat_filter RI E c hn hb
@@ -206,7 +206,7 @@ theorem satFrom_back {c : eval.Clause V} (h : ConjOk c) (RI : Draft.Interpretati
 /-- When an excuse applies, in the clauses read back. -/
 theorem applies_iff (hok : Efc.Check.ok l = true) (hp : liftProgram l.prog = some prog) {e : ℕ} {cs : List Core.Clause}
     (he : l.prog.excuses[e]? = some cs) : ∃ cls, List.Forall₂ (fun a b => liftClause a = some b) cs cls ∧
-      ∀ (RI : Draft.Interpretation S.voc) (E : Draft.Val S.voc), (∀ cl ∈ cls, Bound S {x | E x ≠ none} cl) →
+      ∀ (RI : Lang.Interpretation S.voc) (E : Lang.Val S.voc), (∀ cl ∈ cls, Bound S {x | E x ≠ none} cl) →
         ((readback S l prog kinds ws tpv).applies e RI E ↔ ∃ cl ∈ cls, satFrom (Voc := S.voc) RI E (clauseBack S cl)) := by
   rcases forall₂_getElem? (liftProgram_excuses hp) e with ⟨h1, -⟩ | ⟨cs1, cs', h1, h2, h3⟩
   · rw [he] at h1; cases h1
@@ -221,8 +221,8 @@ theorem applies_iff (hok : Efc.Check.ok l = true) (hp : liftProgram l.prog = som
   exact satFrom_back S (conjOk_lift hlc ((passes hok).conjExcuses cs (List.mem_of_getElem? he) c hc)) RI E (hb cl hcl)
 
 /-- **The excuse `0` (of rules without one) never applies.** -/
-theorem no_excuse (hp : liftProgram l.prog = some prog) (h0 : l.prog.excuses[0]? = some []) {RI : Draft.Interpretation S.voc}
-    {E : Draft.Val S.voc} : ¬ (readback S l prog kinds ws tpv).applies 0 RI E := by
+theorem no_excuse (hp : liftProgram l.prog = some prog) (h0 : l.prog.excuses[0]? = some []) {RI : Lang.Interpretation S.voc}
+    {E : Lang.Val S.voc} : ¬ (readback S l prog kinds ws tpv).applies 0 RI E := by
   rintro ⟨c, hc, -⟩
   rcases forall₂_getElem? (liftProgram_excuses hp) 0 with ⟨h1, -⟩ | ⟨cs, cs', h1, h2, h3⟩
   · rw [h0] at h1; cases h1
@@ -235,10 +235,10 @@ theorem no_excuse (hp : liftProgram l.prog = some prog) (h0 : l.prog.excuses[0]?
 /-! ### The rules of the engine's program, in its sections -/
 
 /-- A rule of the compiler's program and the rule read back from it. -/
-def RuleFrom (l : Efc.Core.Loaded) (r₀ : Efc.Core.Rule) (it : Draft.Item S.voc.toNames) : Prop :=
+def RuleFrom (l : Efc.Core.Loaded) (r₀ : Efc.Core.Rule) (it : Lang.Item S.voc.toNames) : Prop :=
   ∃ k r', liftRule r₀ = some r' ∧ it = ruleBack S k r' ∧ (Efc.Check.rules l.prog)[k]? = some r₀
 
-def SecFrom (l : Efc.Core.Loaded) (s₀ : Efc.Core.Section) (s' : Draft.SecKind × List (Draft.Item S.voc.toNames)) : Prop :=
+def SecFrom (l : Efc.Core.Loaded) (s₀ : Efc.Core.Section) (s' : Lang.SecKind × List (Lang.Item S.voc.toNames)) : Prop :=
   s'.1 = kindOf s₀.fixpoint ∧ List.Forall₂ (RuleFrom S l) s₀.rules s'.2
 
 theorem rules_from : ∀ {rs₀ : List Efc.Core.Rule} {rs : List (engine.Rule V)} (k : ℕ),
@@ -255,7 +255,7 @@ theorem rules_from : ∀ {rs₀ : List Efc.Core.Rule} {rs : List (engine.Rule V)
 theorem secs_from : ∀ {ss₀ : List Efc.Core.Section} {ss : List (engine.Section V)} (k : ℕ),
     List.Forall₂ (fun s₀ s => liftSection s₀ = some s) ss₀ ss →
     (∀ j r₀, (ss₀.flatMap (·.rules))[j]? = some r₀ → (Efc.Check.rules l.prog)[k + j]? = some r₀) →
-    List.Forall₂ (SecFrom S l) ss₀ (Draft.sections (secItems S k ss) none)
+    List.Forall₂ (SecFrom S l) ss₀ (Lang.sections (secItems S k ss) none)
   | [], [], _, .nil, _ => .nil
   | s₀ :: ss₀, s :: ss, k, .cons h hs, hidx => by
     rw [sectionsAux_secItems]
@@ -272,11 +272,11 @@ theorem secs_from : ∀ {ss₀ : List Efc.Core.Section} {ss : List (engine.Secti
       rwa [hlen, show k + (rs.val.length + j) = k + rs.val.length + j by omega] at this
 
 theorem sections_from (hp : liftProgram l.prog = some prog) :
-    List.Forall₂ (SecFrom S l) l.prog.sections (Draft.sections (readback S l prog kinds ws tpv).prog.items none) := by
+    List.Forall₂ (SecFrom S l) l.prog.sections (Lang.sections (readback S l prog kinds ws tpv).prog.items none) := by
   obtain ⟨_, hsecs, _⟩ := liftProgram_some hp
-  have hsec : Draft.sections (readback S l prog kinds ws tpv).prog.items none =
-      Draft.sections (secItems S 0 prog.sections.val) none := by
-    show Draft.sections (_ ++ _) none = _
+  have hsec : Lang.sections (readback S l prog kinds ws tpv).prog.items none =
+      Lang.sections (secItems S 0 prog.sections.val) none := by
+    show Lang.sections (_ ++ _) none = _
     refine sectionsAux_nonsec _ _ fun it hit => ?_
     obtain ⟨p, _, hi⟩ := List.mem_filterMap.1 hit
     rcases itemOf_cases S hi with ⟨d, _, _, rfl⟩ | ⟨t, _, _, rfl⟩
@@ -290,7 +290,7 @@ end
 theorem envVars_ec (c : EClause) : (ec c).patterns.flatMap Efc.Load.guardVars = c.patterns.flatMap (·.flatMap gpVars) := by
   simp only [ec, List.flatMap_map, guardVars_gp]
 
-theorem holdsFrom_true {M : Meaning V} [NamesOf M] (R : Rels V) (v : Vl M) : HoldsFrom R v (.bool true) := fun _ _ _ => by simp [holds, df, Draft.Filter.holds]
+theorem holdsFrom_true {M : Meaning V} [NamesOf M] (R : Rels V) (v : Vl M) : HoldsFrom R v (.bool true) := fun _ _ _ => by simp [holds, df, Lang.Filter.holds]
 
 section
 variable {M : Meaning V} [NamesOf M] {s : Source} {l : Efc.Core.Loaded} {T : Type} {table : ℕ → table.Table V T} {prog : engine.Program V}
@@ -301,7 +301,7 @@ variable {M : Meaning V} [NamesOf M] {s : Source} {l : Efc.Core.Loaded} {T : Typ
 theorem rule_in (F : Facts s l) (H : Made M S A (EvOf s l) s.items s0 sf l table prog kinds ws) (hst : Step s0 sf)
     (h0 : l.prog.excuses[0]? = some []) {lets : List (String × FLet)} {d : SrcItem} (hd : (lets, d) ∈ withLets [] s.items)
     {rd : Efc.EF.RuleDef} (hrd : ruleOf (expandItem lets d) = some rd) {cr : Efc.Core.Rule}
-    (h : RuleOf s0 sf l.prog.excuses rd cr) (hnow : cr.when = .now → rd.validate = none) {it : Draft.Item S.voc.toNames}
+    (h : RuleOf s0 sf l.prog.excuses rd cr) (hnow : cr.when = .now → rd.validate = none) {it : Lang.Item S.voc.toNames}
     (hc : RuleFrom S l cr it) : RuleIn M S A (EvOf s l) s.items sf (readback S l prog kinds ws tpv) d it := by
   have hds : d ∈ s.items := by rw [← withLets_items [] s.items]; exact List.mem_map.2 ⟨_, hd, rfl⟩
   have hex : expandItem lets d ∈ expandItems [] s.items := by rw [expandItems_eq]; exact List.mem_map.2 ⟨_, hd, rfl⟩
@@ -432,9 +432,9 @@ theorem rule_in (F : Facts s l) (H : Made M S A (EvOf s l) s.items s0 sf l table
 theorem secs_in (F : Facts s l) (H : Made M S A (EvOf s l) s.items s0 sf l table prog kinds ws) (hst : Step s0 sf)
     {pg : Efc.EF.Program} (hC : Converted s pg)
     (hs : SecsOf s0 sf l.prog.excuses pg.rules.toArray pg.sections.flatten l.prog.sections) (h0 : l.prog.excuses[0]? = some []) :
-    List.Forall₂ (SecIn M S A (EvOf s l) s.items sf (readback S l prog kinds ws tpv)) (Draft.sections (prg M s.items).items none)
-      (Draft.sections (readback S l prog kinds ws tpv).prog.items none) := by
-  rw [show Draft.sections (prg M s.items).items none = _ from sections_di s.items, List.forall₂_map_left_iff]
+    List.Forall₂ (SecIn M S A (EvOf s l) s.items sf (readback S l prog kinds ws tpv)) (Lang.sections (prg M s.items).items none)
+      (Lang.sections (readback S l prog kinds ws tpv).prog.items none) := by
+  rw [show Lang.sections (prg M s.items).items none = _ from sections_di s.items, List.forall₂_map_left_iff]
   rw [hC.secs, expandItems_eq] at hs
   have h1 := secs_aux (rules := pg.rules.toArray) (withLets [] s.items) 0 (fun i rd h => by
       rw [Nat.zero_add, hC.rules, expandItems_eq]; simpa using h)

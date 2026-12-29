@@ -8,17 +8,17 @@ import Spec.UFormula
 
 namespace EnfflashVerified
 
-variable {Voc : Draft.Vocabulary}
+variable {Voc : Lang.Vocabulary}
 
 namespace UFormula
 def bot : UFormula Voc := .neg .top
 def or (φ ψ : UFormula Voc) : UFormula Voc := .neg (.and (.neg φ) (.neg ψ))
 def imp (φ ψ : UFormula Voc) : UFormula Voc := .neg (.and φ (.neg ψ))
 def all (x : Voc.𝕍) (φ : UFormula Voc) : UFormula Voc := .neg (.ex x (.neg φ))
-def once (I : Draft.Interval) (φ : UFormula Voc) : UFormula Voc := .since I .top φ
-def historically (I : Draft.Interval) (φ : UFormula Voc) : UFormula Voc := .neg (once I (.neg φ))
-def eventually (I : Draft.Interval) (φ : UFormula Voc) : UFormula Voc := .«until» I .top φ
-def alwaysI (I : Draft.Interval) (φ : UFormula Voc) : UFormula Voc := .neg (eventually I (.neg φ))
+def once (I : Lang.Interval) (φ : UFormula Voc) : UFormula Voc := .since I .top φ
+def historically (I : Lang.Interval) (φ : UFormula Voc) : UFormula Voc := .neg (once I (.neg φ))
+def eventually (I : Lang.Interval) (φ : UFormula Voc) : UFormula Voc := .«until» I .top φ
+def alwaysI (I : Lang.Interval) (φ : UFormula Voc) : UFormula Voc := .neg (eventually I (.neg φ))
 def always (φ : UFormula Voc) : UFormula Voc := alwaysI ⟨0, none⟩ φ
 end UFormula
 

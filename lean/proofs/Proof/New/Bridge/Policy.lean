@@ -24,7 +24,7 @@ variable {M : Meaning} {sg : Efc.Sig} {E : Finset (String × ℕ)} {φ : MFOTL} 
 
 /-- **A trace that satisfies the compiler's formula satisfies the policy.** -/
 theorem accepted_trace (hr : resugar φ = .ok f) (hz : sized φ = true) (hf : Gen.formula (meaning M sg) E f = some φ')
-    (hc : φ'.fv = ∅) {σ : EfNew.Trace (voc M (arityOf sg) E).toSignature} (hσ : σ.length = ⊤)
+    (hc : φ'.fv = ∅) {σ : EfRun.Trace (voc M (arityOf sg) E).toSignature} (hσ : σ.length = ⊤)
     (hD : ∀ i, ∀ ev ∈ σ.D i, FitsEv ev) (hs : ∀ v i, φ'.satTr σ v i) : φ.fv = ∅ ∧ ∀ v i, φ.sat M (ofTrace σ hσ) v i :=
   have h := resugar_sh φ hr hf
   ⟨h.fv.symm.trans hc, sat_ofTrace h hz hσ hD hs⟩

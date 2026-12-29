@@ -45,9 +45,9 @@ theorem rebuildTable_once {sg : Efc.Sig} {reps : List Enf.NowReplay} {obl : Bool
 end EnfflashVerified
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc EnfflashCore
 
 variable {V : Type} [Vals V]
@@ -79,7 +79,7 @@ theorem once_switch_body_plus {fb : Enf.TF} {body : UFormula S.voc} (hf : formul
     {args : List (Efc.TVar × Option Efc.Ty)} {zs : List Efc.TVar} {bsw : UFormula S.voc}
     (hb : formula N (zs.foldr (fun x f => Efc.Enf.mkF (.exists x f)) ((Enf.Switch.once i tr).toFormula true)) = some bsw)
     (hdisjb : ∀ y ∈ args.map (fun a => N.var a.1), y ∉ (Efc.allExists fb).1.map N.var)
-    {σ : Draft.Str S.voc} {e : S.voc.ℰ}
+    {σ : Lang.Str S.voc} {e : S.voc.ℰ}
     (hsw : Logic.LetMeansFor σ .plus e (args.map fun a => N.var a.1) bsw) :
     Logic.LetMeansFor σ .plus e (args.map fun a => N.var a.1) body := by
   have hok0 : TOk (S := S) N (Enf.Trigger.make f) :=
@@ -109,7 +109,7 @@ theorem once_switch_body_minus {fb : Enf.TF} {body : UFormula S.voc} (hf : formu
     {args : List (Efc.TVar × Option Efc.Ty)} {zs : List Efc.TVar} {bsw : UFormula S.voc}
     (hb : formula N (zs.foldr (fun x f => Efc.Enf.mkF (.exists x f)) ((Enf.Switch.once i tr).toFormula true)) = some bsw)
     (hdisj : ∀ y ∈ args.map (fun a => N.var a.1), y ∉ zs.map N.var)
-    {σ : Draft.Str S.voc}
+    {σ : Lang.Str S.voc}
     {e : S.voc.ℰ} (hsw : Logic.LetMeansFor σ .minus e (args.map fun a => N.var a.1) bsw) :
     Logic.LetMeansFor σ .minus e (args.map fun a => N.var a.1) body := by
   have hok0 : TOk (S := S) N (Enf.Trigger.make f) :=

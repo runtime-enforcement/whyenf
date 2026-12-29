@@ -14,7 +14,7 @@ open Efc (Load.St Core.Arg Core.Atom Core.Filter Core.Clause)
 variable {V : Type} [Vals V]
 
 variable {M : Meaning V} [NamesOf M] {S : Sem V} {A : EFNames V} {sf : Load.St}
-variable {ord : Efc.AMap (List ℕ)} {Rd : String → Prop} {R : Rels V} {Re : Draft.Interpretation S.voc}
+variable {ord : Efc.AMap (List ℕ)} {Rd : String → Prop} {R : Rels V} {Re : Lang.Interpretation S.voc}
 
 /-- Each name of a guard has a number. -/
 theorem guard_named (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : EClause} {params : List String}
@@ -31,7 +31,7 @@ theorem guard_named (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {c : 
     exact (conj_num (M := M) hN hR (fun _ => none) ((moveAll_reads (params := params) hr).1 κ hκ) hi' (liftList_some hl)).2.1 x hx
 
 /-- The names of the variables that have a value. -/
-theorem names_of (hN : Nums M S A sf) {E : Draft.Val S.voc} (hE : Numd sf E) : ∃ P, NumsOf sf P E.dom := by
+theorem names_of (hN : Nums M S A sf) {E : Lang.Val S.voc} (hE : Numd sf E) : ∃ P, NumsOf sf P E.dom := by
   have hf : {x | ∃ y ∈ E.dom, NumV sf x y}.Finite :=
     Set.Finite.of_finite_image (f := A.var) (Set.toFinite _) fun x ⟨y, _, k, hk, _⟩ x' ⟨y', _, k', hk', _⟩ h =>
       numV_inj hN (numV_ex hN (by simp [hk])) (h ▸ numV_ex hN (by simp [hk']))
@@ -44,7 +44,7 @@ theorem names_of (hN : Nums M S A sf) {E : Draft.Val S.voc} (hE : Numd sf E) : �
     · rintro ⟨x, ⟨y', hy', k', hk', h1⟩, k, hk, h2⟩
       rw [hk] at hk'; cases hk'; rw [h2] at h1; cases h1; exact hy'
 
-theorem ext_num (hN : Nums M S A sf) {E u : Draft.Val S.voc} (hE : Numd sf E) :
+theorem ext_num (hN : Nums M S A sf) {E u : Lang.Val S.voc} (hE : Numd sf E) :
     (∀ y d, E y = some d → u y = some d) ↔ Ext (back (M := M) A sf E) (back A sf u) := by
   constructor
   · intro h x d hx
@@ -321,7 +321,7 @@ theorem excuseGuards_same (env used : List String) (f : FE) {e : Vl M} (he : ∀
 /-- A clause from the valuation `E`, if `E` has those of its variables that are in `env`. -/
 theorem clause_from (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {ps : List (List GP)} {f : FE} {env : List String}
     {cc : Core.Clause} {cl : eval.Clause V} (hrc : ∀ n ∈ reads (⟨ps, f⟩ : EClause), Rd n) (hc : ClauseIs' sf ord env ⟨ps, f⟩ cc)
-    (hl : liftClause cc = some cl) {E : Draft.Val S.voc} (hEn : Numd sf E)
+    (hl : liftClause cc = some cl) {E : Lang.Val S.voc} (hEn : Numd sf E)
     (hE : ∀ x ∈ feVars f, x ∈ env → (back (M := M) A sf E x).isSome) :
     satFrom (Voc := S.voc) Re E (clauseBack S cl) ↔ ∃ v : Vl M, Ext (back (M := M) A sf E) v ∧
       Meets R ({x | (back (M := M) A sf E x).isSome} ∪ {x | x ∈ feVars f}) (if ps.isEmpty then [[]] else ps) v ∧ holds R v f := by
@@ -392,7 +392,7 @@ theorem clause_from (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {ps :
     variables of `env` and `used`. -/
 theorem filter_from (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {f : FE} {env used : List String}
     {cc : Core.Clause} {cl : eval.Clause V} (hr : ∀ n ∈ reads.go f, Rd n) (hc : ClauseIs' sf ord env ⟨excuseGuardsS env used f, f⟩ cc)
-    (hl : liftClause cc = some cl) {E : Draft.Val S.voc} (hEn : Numd sf E)
+    (hl : liftClause cc = some cl) {E : Lang.Val S.voc} (hEn : Numd sf E)
     (hE : ∀ x ∈ feVars f, x ∈ env → (back (M := M) A sf E x).isSome)
     (hU : ∀ x, (back (M := M) A sf E x).isSome → x ∈ env ∨ x ∈ used) :
     satFrom (Voc := S.voc) Re E (clauseBack S cl) ↔ ∃ v : Vl M, Ext (back (M := M) A sf E) v ∧
@@ -476,7 +476,7 @@ theorem f2_append {α β : Type} {Q : α → β → Prop} : ∀ {l l' : List α}
     obtain ⟨m1, m2, a, b, rfl⟩ := f2_append h2; exact ⟨_ :: m1, m2, .cons h1 a, b, rfl⟩
 
 /-- **The excuses hold from a valuation if `validate` does not.** -/
-theorem excuses_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {env used : List String} {E : Draft.Val S.voc}
+theorem excuses_num (hN : Nums M S A sf) (hR : RelsN M S A sf ord Rd R Re) {env used : List String} {E : Lang.Val S.voc}
     (hEn : Numd sf E) (hU : ∀ x, (back (M := M) A sf E x).isSome → x ∈ env ∨ x ∈ used) : ∀ (φ : FE) {s t : Load.St} {cs : List Core.Clause} {cls : List (eval.Clause V)},
     LoadProof.Runs (Efc.Load.excuses env used (fe φ)) s cs t → Ok s → s.orders = ord → Le t sf →
     List.Forall₂ (fun a b => liftClause a = some b) cs cls → (∀ n ∈ reads.go φ, Rd n) →

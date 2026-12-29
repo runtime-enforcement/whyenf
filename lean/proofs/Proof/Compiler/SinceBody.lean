@@ -8,9 +8,9 @@ import Proof.Compiler.TableReplay
 import Proof.Compiler.NormNeg
 
 namespace EnfflashVerified
-open Draft (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
+open Lang (Vocabulary Program Item Clause Interpretation Tables REv Eval Interp rows window Col Sign SecKind DKind Term Atom Filter Val EGuard EGuards GArg Label Formula Str
   WorkingSet evalList? Enforcer DB DBOf InDB shown Event repeatUntilUnchanged)
-open EnfflashVerified.EfNew (Trace Seq runA proLoop proRange iter)
+open EnfflashVerified.EfRun (Trace Seq runA proLoop proRange iter)
 open Efc EnfflashCore
 
 variable {V : Type} [Vals V]
@@ -73,7 +73,7 @@ variable (hN : DomOk N)
 include hN
 
 omit hN in
-theorem since_switch_formula {i : Efc.Interval} {I : Draft.Interval} (hI : interval i = some I)
+theorem since_switch_formula {i : Efc.Interval} {I : Lang.Interval} (hI : interval i = some I)
     {lt rt : Enf.Trigger} {α β : UFormula S.voc} (hα : formula N (lt.toFormula false) = some α)
     (hβ : formula N (rt.toFormula true) = some β) :
     formula (S := S) N ((Enf.Switch.since i lt rt).toFormula true) = some (.since I α β) := by
@@ -88,7 +88,7 @@ theorem since_switch_body_plus {fb : Enf.TF} {body : UFormula S.voc} (hf : formu
     {args : List (Efc.TVar × Option Efc.Ty)} {zs : List Efc.TVar} {bsw : UFormula S.voc}
     (hb : formula N (zs.foldr (fun x f => Efc.Enf.mkF (.exists x f)) ((Enf.Switch.since i lt rt).toFormula true)) = some bsw)
     (hdisjb : ∀ y ∈ args.map (fun a => N.var a.1), y ∉ (Efc.allExists fb).1.map N.var)
-    {σ : Draft.Str S.voc} {e : S.voc.ℰ}
+    {σ : Lang.Str S.voc} {e : S.voc.ℰ}
     (hsw : Logic.LetMeansFor σ .plus e (args.map fun a => N.var a.1) bsw) :
     Logic.LetMeansFor σ .plus e (args.map fun a => N.var a.1) body := by
   have hokf0 : TOk (S := S) N (Enf.Trigger.make f) := ⟨fun l hl => by simp [Enf.Trigger.make] at hl, hokf⟩
@@ -125,7 +125,7 @@ theorem since_switch_body_minus {fb : Enf.TF} {body : UFormula S.voc} (hf : form
     {args : List (Efc.TVar × Option Efc.Ty)} {zs : List Efc.TVar} {bsw : UFormula S.voc}
     (hb : formula N (zs.foldr (fun x f => Efc.Enf.mkF (.exists x f)) ((Enf.Switch.since i lt rt).toFormula true)) = some bsw)
     (hdisj : ∀ y ∈ args.map (fun a => N.var a.1), y ∉ zs.map N.var)
-    {σ : Draft.Str S.voc}
+    {σ : Lang.Str S.voc}
     {e : S.voc.ℰ} (hsw : Logic.LetMeansFor σ .minus e (args.map fun a => N.var a.1) bsw) :
     Logic.LetMeansFor σ .minus e (args.map fun a => N.var a.1) body := by
   have hokf0 : TOk (S := S) N (Enf.Trigger.make f) := ⟨fun l hl => by simp [Enf.Trigger.make] at hl, hokf⟩

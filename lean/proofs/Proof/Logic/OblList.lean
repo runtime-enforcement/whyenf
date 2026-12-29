@@ -7,7 +7,7 @@ import Proof.Logic.Lets
 import Spec.Formula
 
 namespace EnfflashVerified
-open Draft (Vocabulary Term Formula Str Interval Sign)
+open Lang (Vocabulary Term Formula Str Interval Sign)
 open Logic
 
 variable {Voc : Vocabulary}

@@ -20,7 +20,7 @@ import Proof.New.FreshNames
     for `cover`'s `weak`) are to exclude this.
 -/
 namespace EnfflashVerified.LetKeeps
-open Draft.Formula Efc.Pol EnfflashVerified.Sharpen
+open Lang.Formula Efc.Pol EnfflashVerified.Sharpen
 
 /-- Each LET's formula has no free variables besides its parameters, and its parameters are distinct. -/
 def LetsOk : MFOTL → Prop
@@ -498,13 +498,13 @@ theorem conj_parts : ∀ L : List MFOTL, Efc.Pol.lets (conj L) = L.flatMap Efc.P
 
 theorem disj_parts : ∀ L : List MFOTL, Efc.Pol.lets (disj L) = L.flatMap Efc.Pol.lets ∧
     ((∀ x ∈ L, LetsOk x) → LetsOk (disj L)) ∧ ∀ y ∈ (disj L).frees, ∃ x ∈ L, y ∈ x.frees
-  | [] => by simp [disj, Draft.Formula.bot, Efc.Pol.lets, LetsOk, ops]
+  | [] => by simp [disj, Lang.Formula.bot, Efc.Pol.lets, LetsOk, ops]
   | [a] => by simp [disj]
   | a :: b :: L => by
     obtain ⟨h1, h2, h3⟩ := disj_parts (b :: L)
-    refine ⟨by simp only [disj, Draft.Formula.or, Efc.Pol.lets, h1, List.flatMap_cons],
+    refine ⟨by simp only [disj, Lang.Formula.or, Efc.Pol.lets, h1, List.flatMap_cons],
       fun h => ⟨h a (by simp), h2 fun x hx => h x (by simp [hx])⟩, ?_⟩
-    intro y hy; simp only [disj, Draft.Formula.or, ops] at hy
+    intro y hy; simp only [disj, Lang.Formula.or, ops] at hy
     rcases hy with hy | hy
     · exact ⟨a, by simp, hy⟩
     · obtain ⟨x, hx, hy⟩ := h3 y hy; exact ⟨x, List.mem_cons_of_mem _ hx, hy⟩
@@ -1248,7 +1248,7 @@ theorem Hyp.of {ls} {ψ φ : MFOTL} (h : Hyp ls φ) (p : Part ψ φ) : Hyp ls ψ
 
 local macro "prt" : tactic => `(tactic| first
   | exact Part.refl | exact part_letin
-  | (refine ⟨?_, ?_, ?_, ?_⟩ <;> simp [Efc.Pol.lets, LetsOk, NoInner, ops, Draft.Formula.once] <;> tauto))
+  | (refine ⟨?_, ?_, ?_, ?_⟩ <;> simp [Efc.Pol.lets, LetsOk, NoInner, ops, Lang.Formula.once] <;> tauto))
 
 section Go
 variable {nm : String → Pos → Bool → String} {ls : List String}
@@ -1266,7 +1266,7 @@ theorem GK.ex {x} {ψ χ : MFOTL} (g : GK nm ψ χ) : GK nm (.ex x ψ) (.ex x χ
   ⟨g.1, g.2.1, g.2.2.1, by simp only [ops]; exact Set.diff_subset_diff_left g.2.2.2⟩
 
 theorem gk_tt {φ : MFOTL} : GK nm φ Efc.Pol.tt := GK.closed rfl trivial (by simp [Efc.Pol.tt, ops])
-theorem gk_ff {φ : MFOTL} : GK nm φ Efc.Pol.ff := GK.closed rfl trivial (by simp [Efc.Pol.ff, Draft.Formula.bot, ops])
+theorem gk_ff {φ : MFOTL} : GK nm φ Efc.Pol.ff := GK.closed rfl trivial (by simp [Efc.Pol.ff, Lang.Formula.bot, ops])
 theorem gk_bound {φ : MFOTL} {lo} : GK nm φ (bound lo) := by unfold bound; split; exacts [gk_ff, gk_tt]
 
 theorem GK.future {φ : MFOTL} {x c lo dual zero ψ ψ' φ'} (h : Efc.Pol.future x c lo dual zero ψ ψ' = some φ')
@@ -1482,17 +1482,17 @@ theorem go_keeps {T} : ∀ (Γ : Sc) (c : Pos) (lo : Bool) (φ : MFOTL) (φ' : M
     | (rename_i ih2 ih1
        obtain ⟨χ, hχ, rfl⟩ := Option.map_eq_some_iff.1 h
        first
-       | exact ((ih1 χ hχ (hH.of (by prt))).up (by prt)).wrap (by simp [Efc.Pol.lets, Efc.Pol.tt, both, Efc.Pol.prev, Efc.Pol.once, Draft.Formula.once])
-           (by simp [LetsOk, Efc.Pol.tt, both, Efc.Pol.prev, Efc.Pol.once, Draft.Formula.once])
-           (by simp [ops, Efc.Pol.tt, both, Efc.Pol.prev, Efc.Pol.once, Draft.Formula.once])
-       | exact ((ih2 χ hχ (hH.of (by prt))).up (by prt)).wrap (by simp [Efc.Pol.lets, Efc.Pol.tt, both, Efc.Pol.prev, Efc.Pol.once, Draft.Formula.once])
-           (by simp [LetsOk, Efc.Pol.tt, both, Efc.Pol.prev, Efc.Pol.once, Draft.Formula.once])
-           (by simp [ops, Efc.Pol.tt, both, Efc.Pol.prev, Efc.Pol.once, Draft.Formula.once]))
+       | exact ((ih1 χ hχ (hH.of (by prt))).up (by prt)).wrap (by simp [Efc.Pol.lets, Efc.Pol.tt, both, Efc.Pol.prev, Efc.Pol.once, Lang.Formula.once])
+           (by simp [LetsOk, Efc.Pol.tt, both, Efc.Pol.prev, Efc.Pol.once, Lang.Formula.once])
+           (by simp [ops, Efc.Pol.tt, both, Efc.Pol.prev, Efc.Pol.once, Lang.Formula.once])
+       | exact ((ih2 χ hχ (hH.of (by prt))).up (by prt)).wrap (by simp [Efc.Pol.lets, Efc.Pol.tt, both, Efc.Pol.prev, Efc.Pol.once, Lang.Formula.once])
+           (by simp [LetsOk, Efc.Pol.tt, both, Efc.Pol.prev, Efc.Pol.once, Lang.Formula.once])
+           (by simp [ops, Efc.Pol.tt, both, Efc.Pol.prev, Efc.Pol.once, Lang.Formula.once]))
     | (rename_i ih1
        obtain ⟨χ, hχ, rfl⟩ := Option.map_eq_some_iff.1 h
-       exact ((ih1 χ hχ (hH.of (by prt))).up (by prt)).wrap (by simp [Efc.Pol.lets, Efc.Pol.tt, both, Efc.Pol.prev, Efc.Pol.once, Draft.Formula.once])
-           (by simp [LetsOk, Efc.Pol.tt, both, Efc.Pol.prev, Efc.Pol.once, Draft.Formula.once])
-           (by simp [ops, Efc.Pol.tt, both, Efc.Pol.prev, Efc.Pol.once, Draft.Formula.once]))
+       exact ((ih1 χ hχ (hH.of (by prt))).up (by prt)).wrap (by simp [Efc.Pol.lets, Efc.Pol.tt, both, Efc.Pol.prev, Efc.Pol.once, Lang.Formula.once])
+           (by simp [LetsOk, Efc.Pol.tt, both, Efc.Pol.prev, Efc.Pol.once, Lang.Formula.once])
+           (by simp [ops, Efc.Pol.tt, both, Efc.Pol.prev, Efc.Pol.once, Lang.Formula.once]))
 
 end Go
 

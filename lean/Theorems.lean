@@ -71,7 +71,7 @@ end
 /-! ## `.ef` programs (`--program`) -/
 
 section
-open EnfflashVerified EnfflashVerified.EfNew Aeneas Aeneas.Std
+open EnfflashVerified EnfflashVerified.EfRun Aeneas Aeneas.Std
 
 /-- **3. The output is that of Algorithm 1 with EF's enforcer of the file** (`RunsEF`, `lean/trusted/Ef/RunsEF.lean`), on
     the log without the entries that are `tick()` alone: with or without `--label`, however often the tool is stopped and
@@ -121,8 +121,8 @@ end
 /-! ## The paper's results, about the paper's algorithms (statements: `Paper/Claims.lean`) -/
 
 open Paper
-open Draft (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
-open EnfflashVerified.EfNew (Seq Trace runA)
+open Lang (Signature Vocabulary Names Term Formula Interval Str Event DB DBOf Enforcer Val)
+open EnfflashVerified.EfRun (Seq Trace runA)
 
 /-- **Theorem 4.1** (l.1142–1145): for any formula `□φ` in MFOTL, there exists an equivalent `ψ` in let-normal form.
     The lets of `ψ` bind fresh names, each with as many parameters as its arity: `ψ` is over `ℰ ⊎ L` for a finite set `L` of let names, and the equivalence is

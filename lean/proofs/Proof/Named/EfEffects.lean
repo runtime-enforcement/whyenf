@@ -6,8 +6,8 @@
 import trusted.Ef.Enforcer
 
 noncomputable section
-namespace Draft.Effects
-open Draft
+namespace Lang.Effects
+open Lang
 
 variable {V : Vocabulary} (H Cau Sup : Set V.ℰ)
 
@@ -191,5 +191,5 @@ theorem nu_inDB (P : Program V.toNames) (hP : ∀ d ∈ P.items, RuleOK H Cau Su
     obtain ⟨T, C, S, Ω⟩ := y
     exact ⟨fun C' hC' => by simp only [Option.mem_def, Option.some.injEq] at hC'; rw [← hC']; exact this.1, this.2.2⟩
 
-end Draft.Effects
+end Lang.Effects
 end
