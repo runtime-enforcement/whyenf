@@ -484,8 +484,8 @@ theorem start_own {f : F String Unit} (own : Bool) (hf : fv f = []) (hl : LetsCl
     have hn : EF.ownVar x = true := by simpa [G, VarLike.ident] using hn
     have : ((F.allVars f).map fun x => EF.san (VarLike.ident x)).any EF.ownVar = true :=
       List.any_eq_true.2 ⟨x, List.mem_map.2 ⟨x, hx, rfl⟩, hn⟩
-    show (own || _) = true
-    rw [this, Bool.or_true]
+    show (own || _ || _) = true
+    rw [this, Bool.or_true, Bool.true_or]
 
 theorem start_r (own : Bool) (f : F ν Unit) : R (Convert.start own f) := fun x t e => by cases e
 

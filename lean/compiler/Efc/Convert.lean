@@ -152,10 +152,49 @@ end
 
 end Convert
 
-/-- An aggregation's own variables get new names if `own`, or if one of the variables has a name of the compiler. -/
+namespace Convert
+/-! The names of the quantifiers in the LETs' definitions (`letBinds`; `b`: in a definition) and of the aggregations' own variables (`aggOwn`). -/
+mutual
+def letBinds (b : Bool) : F ν Unit → List String
+  | .mk f _ => letBindsF b f
+def letBindsF (b : Bool) : Form ν Unit → List String
+  | .TT | .FF | .eqConst .. | .pred .. => []
+  | .flet _ _ _ g h | .flet' _ _ _ g h => letBinds true g ++ letBinds b h
+  | .and _ fs | .or _ fs => letBindsL b fs
+  | .imp _ g h | .since _ _ g h | .until _ _ g h => letBinds b g ++ letBinds b h
+  | .exists x g | .forall x g => (if b then [VarLike.ident x] else []) ++ letBinds b g
+  | .pred' _ _ g | .agg _ _ _ _ g | .top _ _ _ _ g | .neg g | .prev _ g | .next _ g | .once _ g | .eventually _ g | .historically _ g
+  | .always _ g | .type g _ | .label _ g => letBinds b g
+def letBindsL (b : Bool) : List (F ν Unit) → List String
+  | [] => []
+  | f :: fs => letBinds b f ++ letBindsL b fs
+end
+
+mutual
+def aggOwn : F ν Unit → List String
+  | .mk f _ => aggOwnF f
+def aggOwnF : Form ν Unit → List String
+  | .TT | .FF | .eqConst .. | .pred .. => []
+  | .agg _ _ x y g => ((fv g ++ Term.fvList [x]).filter (!y.contains ·)).map VarLike.ident ++ aggOwn g
+  | .top _ _ x y g => ((fv g ++ Term.fvList x).filter (!y.contains ·)).map VarLike.ident ++ aggOwn g
+  | .flet _ _ _ g h | .flet' _ _ _ g h | .imp _ g h | .since _ _ g h | .until _ _ g h => aggOwn g ++ aggOwn h
+  | .and _ fs | .or _ fs => aggOwnL fs
+  | .pred' _ _ g | .exists _ g | .forall _ g | .neg g | .prev _ g | .next _ g | .once _ g | .eventually _ g | .historically _ g
+  | .always _ g | .type g _ | .label _ g => aggOwn g
+def aggOwnL : List (F ν Unit) → List String
+  | [] => []
+  | f :: fs => aggOwn f ++ aggOwnL fs
+end
+
+/-- An aggregation's own variable has the name of a quantifier in a LET's definition: a use of the LET in the aggregation would then put the
+    variable under that quantifier. -/
+def clash (f : F ν Unit) : Bool := let xs := letBinds false f; !xs.isEmpty && (aggOwn f).any xs.contains
+end Convert
+
+/-- An aggregation's own variables get new names if `own`, if one of the variables has a name of the compiler, or if there is a `clash`. -/
 def Convert.start (own : Bool) (f : F ν Unit) : Convert.St ν :=
   let used := (F.allVars f).map fun x => EF.san (VarLike.ident x)
-  { used, i := [], v := [], own := own || used.any EF.ownVar }
+  { used, i := [], v := [], own := own || used.any EF.ownVar || Convert.clash f }
 
 /-- `convert_vars`. -/
 def convertVars (f : F ν Unit) : Except String (F ν Unit) := (Convert.aux f).run' (Convert.start false f)

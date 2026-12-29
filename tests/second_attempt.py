@@ -17,10 +17,10 @@ CASES = [
 # In this order: a name bound twice or a type that comes late (front), grouping columns in the termination check, a deadline from 0
 # with a function, a LET without rows, names, a function in a condition (flat), all values of a variable (cover), conditions that
 # exclude each other, events declared `+?`, a run with tables as guards, `tp` and `ts` where they do not matter (reads), constants
-# in a LET (firm), aggregations in a LET (agg-lets, spread), names inside an aggregation (alike), flows of filters and of constants
+# in a LET (firm), aggregations in a LET (agg-lets, spread), names inside an aggregation (alike, let-names), flows of filters and of constants
 # in the check for cycles (flow, guard-vars), variables that simplifying drops (let-vars), mistakes in the text (declared).
 FAMILIES = ('front', 'grouping', 'deadline', 'guard', 'names', 'flat', 'cover', 'exclude', 'caubot', 'second-run', 'reads', 'firm',
-           'agg-lets', 'spread', 'alike', 'flow', 'guard-vars', 'let-vars', 'declared')
+           'agg-lets', 'spread', 'alike', 'let-names', 'flow', 'guard-vars', 'let-vars', 'declared')
 for f in ('13-simple-cases.jsonl', 'convert-agg-cases.jsonl', '14-let-in-let-cases.jsonl', 'cause-and-suppress-cases.jsonl',
           '17-choose-cases.jsonl', *(f'{x}-cases.jsonl' for x in FAMILIES)):
     for r in map(json.loads, open(os.path.join(HERE, 'second_attempt', f))):
