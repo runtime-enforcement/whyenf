@@ -7,6 +7,7 @@ import Efc.Hoist
 import Efc.Firm
 import Efc.Reads
 import Efc.LetNames
+import Efc.Trim
 
 /-!
   **The way from the compiler's formulas to the theorem's (`MFOTL`), and back.**
@@ -44,24 +45,6 @@ def unterms : List PTerm → Except String (List (Efc.Term String))
   | [] => .ok []
   | t :: ts => do .ok ((← unterm t) :: (← unterms ts))
 end
-
-/-- The words of `s`, if it is written as `words` writes them. -/
-def unwords (s : String) : Except String (List String) :=
-  go s.toList []
-where
-  go : List Char → List String → Except String (List String)
-  | [], acc => .ok acc.reverse
-  | cs, acc =>
-    let ds := cs.takeWhile Char.isDigit
-    match (String.ofList ds).toNat?, h : cs.drop ds.length with
-    | some n, ':' :: rest => if rest.length < n then .error "a note is cut short" else
-        go (rest.drop n) (String.ofList (rest.take n) :: acc)
-    | _, _ => .error "a note is not one of the compiler's"
-  termination_by cs => cs.length
-  decreasing_by
-    have := congrArg List.length h
-    simp only [List.length_drop, List.length_cons] at this ⊢
-    omega
 
 def int (s : String) : Except String Int := match s.toInt? with
   | some i => .ok i
@@ -320,10 +303,10 @@ def spreads (can : List (String × Bool × Bool)) (T : Types) (n : Nat) (φ : MF
 
 /-- `candidatesOf` for `φ`, then for `φ` with `TRUE` and `FALSE` in its LETs firm (`firm`; on `φ` as given, since `prepare`
     removes the constants); then `φ` and each of these without the parts that name `tp` or `ts` and simplify away
-    (`reads`); last `spreads`. -/
+    (`reads`); last `spreads`; each without the parameters of its LETs that their formulas do not use (`trim`). -/
 def candidates (can : List (String × Bool × Bool)) (T : Types) (n : Nat) (φ : MFOTL) : List MFOTL :=
   let φs := candidatesOf can T n φ ++ ((firm φ).map (candidatesOf can T n)).getD []
-  ((φs ++ (φ :: φs).filterMap reads ++ spreads can T n φ).filter (· != φ)).eraseDups
+  (((φs ++ (φ :: φs).filterMap reads ++ spreads can T n φ).map (trim (builtins ++ can.map (·.1)))).filter (· != φ)).eraseDups
 
 /-- The first of the policies that compiles. The extraction is told the number of the attempt. -/
 def tryAll {m : Type → Type} [Monad m] (extract : Nat → Enf.NFormula → m (Except String Enf.TNFormula))
@@ -388,7 +371,9 @@ def wellFormed (d : Bool) (s : Efc.Sig) (φ : MFOTL) : Bool :=
   | .error _ => true
 
 /-- The policy as given fits the signature. If not, it is refused; a candidate could hide the mistake. A parameter that the body
-    does not have is allowed only in a LET that nothing reads, or that goes with a constant (`prepare`). -/
+    of its LET does not have is a mistake too, unless `prepare` removes the LET. It removes the LETs that nothing reads, but only from a
+    policy in which it also finds a constant or a quantifier without use. So `ALWAYS (FORALL z, x. (((LET e(x, y) = a(x) IN p()) AND h(x)) IMPLIES b(x)))`
+    fits, for its `z`, and `LET e(x, y) = h(x) IN ALWAYS (FORALL x. (h(x) IMPLIES b(x)))` does not. -/
 def fits (sg : PSig) (φ : MFOTL) : Bool :=
   match parseSig sg.text with
   | .ok s => wellFormed true s φ && (wellFormed false s φ || ((prepare φ).map (wellFormed false s)).getD false)

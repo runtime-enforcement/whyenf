@@ -1,3 +1,4 @@
+import Proof.New.Trim
 import Proof.New.Checks.OblArs
 import Proof.New.Checks.TpRead
 import Proof.New.LetKeeps

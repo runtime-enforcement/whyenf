@@ -5,6 +5,7 @@ import Proof.New.Flat
 import Proof.New.Hoist
 import Proof.New.Firm
 import Proof.New.Reads
+import Proof.New.Trim
 import Efc.Pol
 
 /-! # The policies of the further attempts (`candidates_hold`) -/
@@ -125,8 +126,8 @@ theorem For.spreads (hM : M.Ok) {can T n φ φ'} (h : φ' ∈ Efc.Pol.spreads ca
 theorem candidates_hold (hM : M.Ok) {can T n φ φ'} (h : φ' ∈ Efc.Pol.candidates can T n φ) {σ : Trace}
     (hσ : Named (Efc.Pol.builtins ++ can.map (·.1)) σ) : φ.fv = ∅ ∧ ((∀ v i, φ'.sat M σ v i) → ∀ v i, φ.sat M σ v i) := by
   unfold Efc.Pol.candidates at h
-  simp only [List.mem_eraseDups, List.mem_filter, bne_iff_ne, ne_eq] at h
-  obtain ⟨h, hne⟩ := h
+  simp only [List.mem_eraseDups, List.mem_filter, bne_iff_ne, ne_eq, List.mem_map] at h
+  obtain ⟨⟨ψ, h, rfl⟩, hne⟩ := h
   have hs : ∀ χ ∈ Efc.Pol.candidatesOf can T n φ ++ ((Efc.Pol.firm φ).map (Efc.Pol.candidatesOf can T n)).getD [],
       For M σ φ χ := by
     intro χ h
@@ -137,7 +138,7 @@ theorem candidates_hold (hM : M.Ok) {can T n φ φ'} (h : φ' ∈ Efc.Pol.candid
       · rw [h2, Option.map_some, Option.getD_some] at h
         obtain ⟨hf, h3⟩ := Firm.firm_holds (M := M) h2
         exact For.trans ⟨.inr hf, fun g v i => (h3 (σ := σ)).1 (g v i)⟩ (.candidatesOf hM h hσ)
-  have h2 : For M σ φ φ' := by
+  have h2 : For M σ φ ψ := by
     rcases List.mem_append.1 h with h | h
     swap
     · exact .spreads hM h hσ
@@ -145,10 +146,19 @@ theorem candidates_hold (hM : M.Ok) {can T n φ φ'} (h : φ' ∈ Efc.Pol.candid
     · exact hs _ h
     · obtain ⟨χ, hχ, hr⟩ := List.mem_filterMap.1 h
       obtain ⟨hf, h3⟩ := Reads.reads_holds (M := M) hr
-      have h4 : For M σ χ φ' := ⟨.inr hf, fun g v i => (h3 (σ := σ)).1 (g v i)⟩
+      have h4 : For M σ χ ψ := ⟨.inr hf, fun g v i => (h3 (σ := σ)).1 (g v i)⟩
       rcases List.mem_cons.1 hχ with rfl | hχ
       · exact h4
       · exact (hs χ hχ).trans h4
-  exact ⟨h2.1.resolve_left hne, h2.2⟩
+  have h5 : For M σ φ (Efc.Pol.trim (Efc.Pol.builtins ++ can.map (·.1)) ψ) := by
+    refine h2.trans ⟨?_, fun g v i => (Trim.trim_sat (M := M) hσ).1 (g v i)⟩
+    unfold Efc.Pol.trim; split
+    · rename_i hc
+      refine .inr ?_
+      rw [fv_frees]; ext x
+      simp only [Set.mem_empty_iff_false, iff_false]
+      intro hx; have := mem_fvL.2 hx; rw [List.isEmpty_iff.1 hc] at this; simp at this
+    · exact .inl rfl
+  exact ⟨h5.1.resolve_left hne, h5.2⟩
 end EnfflashVerified.Sharpen
 #print axioms EnfflashVerified.Sharpen.candidates_hold

@@ -3,6 +3,7 @@ import Proof.New.Reads
 import Proof.New.LetMore
 import Efc.Hoist
 import Proof.New.FreshNames
+import Proof.New.Trim
 
 /-!
   # The candidates keep what the front end needs of the LETs (`candidates_keep`)
@@ -12,7 +13,7 @@ import Proof.New.FreshNames
   `convert_first` and Emil's `first_of_fits` need it for the candidate that the compiler accepts.
 
   Proved for every step of `candidates`: `prepare` (`simple`, `lift`), `norm` (`prune`, `groups`, `letsUp`, `flat`,
-  `linearize`, `inline`), `flattens`, `choose`, `firm`, `reads`, `spread`. `candidates_keep` takes the three other steps as
+  `linearize`, `inline`), `flattens`, `choose`, `firm`, `reads`, `spread`, `trim`. `candidates_keep` takes the three other steps as
   hypotheses, each "keeps `Keeps`":
   * `sharpen`: proved here (`keeps_sharpen`) for a policy in which no LET's formula has a LET (`NoInner`) and whose made LET
     names `Let…` have numbers below `n` (`Below`); without the first, two versions of a LET can have a LET of the same name.
@@ -1687,6 +1688,39 @@ theorem keeps_sharpen {can n} {ψ ψ' : MFOTL} (h : sharpen can n ψ = some ψ')
       by simpa [Efc.Pol.lets] using this.names⟩
   · exact forms_keeps h hk hni hb
 
+/-! ## `trim` -/
+
+theorem lets_trimIn (K : List (String × Option (List Bool))) (seen : List String) (φ : MFOTL) :
+    Efc.Pol.lets (trimIn K seen φ) = Efc.Pol.lets φ := by
+  fun_induction trimIn K seen φ <;> simp_all (config := {zetaDelta := true}) [Efc.Pol.lets]
+
+theorem letsOk_trimIn (K : List (String × Option (List Bool))) (seen : List String) (φ : MFOTL) :
+    LetsOk φ → LetsOk (trimIn K seen φ) := by
+  have key : ∀ {K seen e xs φ ψ}, (∀ x ∈ φ.frees, x ∈ xs) → xs.Nodup →
+      (∀ x ∈ (trimIn K seen φ).frees, x ∈ ((keepOf seen e xs (trimIn K seen φ) ψ).map (pick · xs)).getD xs) ∧
+      (((keepOf seen e xs (trimIn K seen φ) ψ).map (pick · xs)).getD xs).Nodup := by
+    intro K seen e xs φ ψ h1 h2
+    rcases hm : keepOf seen e xs (trimIn K seen φ) ψ with _ | bs
+    · exact ⟨fun x hx => h1 x (Trim.trimIn_frees K seen φ x hx), h2⟩
+    · obtain ⟨rfl, -⟩ := Trim.keepOf_some hm
+      exact ⟨fun x hx => Trim.mem_pick_map.2 ⟨h1 x (Trim.trimIn_frees K seen φ x hx), by simpa [List.elem_iff] using mem_fvL.2 hx⟩,
+        (Trim.pick_sublist _ xs).nodup h2⟩
+  fun_induction trimIn K seen φ <;> intro h <;> simp only [LetsOk] at h ⊢
+  all_goals first
+    | trivial
+    | exact ⟨(key h.1 h.2.1).1, (key h.1 h.2.1).2, ‹LetsOk _ → LetsOk _› h.2.2.1, ‹LetsOk _ → LetsOk _› h.2.2.2⟩
+    | exact ⟨‹LetsOk _ → LetsOk (trimIn _ _ _)› h.1, ‹LetsOk _ → LetsOk (trimIn _ _ _)› h.2⟩
+    | exact ‹LetsOk _ → LetsOk _› h
+    | skip
+
+theorem keeps_trim {evs : List String} {φ : MFOTL} (hk : Keeps φ) : Keeps (trim evs φ) := by
+  refine ⟨Trim.trim_closed hk.closed, ?_, ?_⟩
+  all_goals unfold trim; split
+  · exact letsOk_trimIn [] evs φ hk.ok
+  · exact hk.ok
+  · rw [lets_trimIn]; exact hk.names
+  · exact hk.names
+
 /-! ## `spread` -/
 
 theorem VK.keeps {a b : MFOTL} (h : VK a b) (hk : Keeps b) : Keeps a := by
@@ -1879,12 +1913,13 @@ theorem candidates_keep {φ χ : MFOTL} (hk : Keeps φ) (h : χ ∈ candidates c
       · simp [e] at hψ
       · simp only [e, Option.map_some, Option.getD_some] at hψ
         exact keeps_candidatesOf hS hP hC (keeps_firm e hk) hψ
-  have h1 := (List.mem_filter.1 (List.mem_eraseDups.1 h)).1
+  obtain ⟨ψ, h1, rfl⟩ := List.mem_map.1 (List.mem_filter.1 (List.mem_eraseDups.1 h)).1
+  refine keeps_trim ?_
   rcases List.mem_append.1 h1 with h1 | h1
   swap
   · exact keeps_spreads hS hP hC hk h1
   rcases List.mem_append.1 h1 with h1 | h1
-  · exact hφs χ h1
+  · exact hφs ψ h1
   · obtain ⟨ψ, hψ, hr⟩ := List.mem_filterMap.1 h1
     rcases List.mem_cons.1 hψ with rfl | hψ
     · exact keeps_reads hr hk
