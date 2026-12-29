@@ -137,8 +137,12 @@ end
 section
 variable (val : String → EnfflashVerified.Const) (A : String → Prop) (X : TVar → Prop)
 
+/-- `φ` (`p = true`), or its negation, can be a condition. -/
+def test : Bool → MFOTL → Prop
+  | true => Testable
+  | false => TestableNot
 /-- If `f` can be a condition, it is one that the compiler reads: `N p f`. -/
-def CondOk (p : Bool) (f : TF) : Prop := (∃ φ, Tr f φ ∧ Present φ) → N p f ∧ ∀ y ∈ F.allVars f, X y
+def CondOk (p : Bool) (f : TF) : Prop := (∃ φ, Tr f φ ∧ test p φ) → N p f ∧ ∀ y ∈ F.allVars f, X y
 
 /-- **The normal form**, as far as a type goes through it; `b`: made true or false. -/
 inductive Ok : Bool → TF → Prop
@@ -166,7 +170,7 @@ inductive Ok : Bool → TF → Prop
   | always_C {I g i} : Ok true (.mk (.always I g) i)
   | always_S {I g i} : Ok false g → Nc I.hasZero false g ∨ I.hasZero = false ∧ IsC g → Ok false (.mk (.always I g) i)
   | next_C {I g i} : Ok true (lastNext g) → Nc false true (lastNext g) ∨ IsC (lastNext g) → (∀ φ, Tr (lastNext g) φ → ∀ J ψ, φ ≠ Lang.Formula.next J ψ) → Ok true (.mk (.next I g) i)
-  | next_S {I g i} : Ok false (.mk (.next I g) i)
+  | next_S {I g i} : Ok false (lastNext g) → Nc false false (lastNext g) ∨ IsC (lastNext g) → (∀ φ, Tr (lastNext g) φ → ∀ J ψ, φ ≠ Lang.Formula.next J ψ) → Ok false (.mk (.next I g) i)
   | until_C {I g h i} : Ok true h → (g.form = .TT → Nc I.hasZero true h ∨ I.hasZero = false ∧ IsC h) → (Tr g .top → g.form = .TT) → Ok true (.mk (.until .N I g h) i)
   | until_S {I g h i} : Ok false g → Ok false h → Ok false (.mk (.until .N I g h) i)
 end
@@ -511,19 +515,20 @@ theorem until_C {J a b Δ} (h : Typ sg val Γ .C (.«until» J a b) Δ) (ha : a 
 
 /-! ### NEXT -/
 
-/-- A NEXT is only made true, and later. -/
-theorem next_later {α J a Δ} (h : Typ sg val Γ α (.next J a) Δ) : α = .C ∧ Δ ≠ [] ∧ ∀ c ∈ Δ, c.time = .later := by
+/-- What a NEXT needs is done later. -/
+theorem next_later {α J a Δ} (h : Typ sg val Γ α (.next J a) Δ) : Δ ≠ [] ∧ ∀ c ∈ Δ, c.time = .later := by
   have put : ∀ {Δ₀ : List SC}, Δ₀ ≠ [] → putOff .later Δ₀ ≠ [] ∧ ∀ c ∈ putOff .later Δ₀, c.time = .later := fun h =>
     ⟨fun e => h (List.map_eq_nil_iff.1 e), fun c hc => by obtain ⟨c₀, -, rfl⟩ := List.mem_map.1 hc; rfl⟩
   generalize e : (.next J a : MFOTL) = φ at h
   cases h with
-  | Fut_next _ _ h0 => exact ⟨rfl, put h0⟩
-  | Fut_nextN _ _ h0 => exact ⟨rfl, put h0⟩
+  | Fut_next _ _ h0 => exact put h0
+  | Fut_nextN _ _ h0 => exact put h0
+  | Next_S _ _ h0 => exact put h0
   | And_S hne => obtain ⟨_, _, h⟩ := bigAnd_two hne; rw [h] at e; cases e
   | _ => cases e
-theorem not_next {φ : MFOTL} {Δ} (h : Typ sg val Γ .C φ Δ) (hu : ∀ c ∈ Δ, UncondNext c) : ∀ J ψ, φ ≠ Lang.Formula.next J ψ := by
+theorem not_next {α} {φ : MFOTL} {Δ} (h : Typ sg val Γ α φ Δ) (hu : ∀ c ∈ Δ, UncondNext c) : ∀ J ψ, φ ≠ Lang.Formula.next J ψ := by
   rintro J ψ rfl
-  obtain ⟨-, hne, ht⟩ := next_later h
+  obtain ⟨hne, ht⟩ := next_later h
   obtain ⟨c, hc⟩ := List.exists_mem_of_ne_nil _ hne
   have := unc_now (hu c hc); rw [ht c hc] at this; cases this
 
@@ -565,6 +570,74 @@ theorem chain : ∀ (k : ℕ) {g : TF} {φ : MFOTL}, Tr g (nextN k φ) → (∀ 
     · push_neg at hg
       rw [last_ne hg] at hl
       exact absurd rfl (hl _ h' _ _)
+
+/-- The same for any intervals. -/
+theorem chainI : ∀ (Is : List Lang.Interval) {g : TF} {φ : MFOTL}, Tr g (nexts Is φ) → (∀ J ψ, φ ≠ Lang.Formula.next J ψ) → (∀ φ, Tr (lastNext g) φ → ∀ J ψ, φ ≠ Lang.Formula.next J ψ) →
+    Tr (lastNext g) φ ∧ List.Forall₂ (fun I J => Pol.ival I = .ok J) (destructNexts g).1 Is
+  | [], g, φ, h, hn, _ => by
+    have h' : Tr g φ := h
+    have : ∀ I g', g.form ≠ .next I g' := by
+      obtain ⟨f, i⟩ := g
+      rintro I g' e; simp only [F.form] at e; subst e
+      cases h'; exact hn _ _ rfl
+    rw [last_ne this, dest_ne this]; exact ⟨h', .nil⟩
+  | J :: Is, g, φ, h, hn, hl => by
+    have h' : Tr g (.next J (nexts Is φ)) := h
+    by_cases hg : ∃ I g', g.form = .next I g'
+    · obtain ⟨I, g', e⟩ := hg
+      obtain ⟨f, i⟩ := g
+      simp only [F.form] at e; subst e
+      rw [last_next] at hl ⊢
+      cases h' with
+      | next hi h' =>
+        obtain ⟨a, b⟩ := chainI Is h' hn hl
+        rw [dest_next]; exact ⟨a, .cons hi b⟩
+    · push_neg at hg
+      rw [last_ne hg] at hl
+      exact absurd rfl (hl _ h' _ _)
+
+theorem ival_open {I : Efc.Interval} {J} (h : Pol.ival I = .ok J) (h0 : J.hi = none) : Enf.Interval.isBounded I = false := by
+  cases I with
+  | U a => rfl
+  | B a b =>
+    simp only [Pol.ival] at h
+    split at h
+    · split at h
+      · cases h; cases h0
+      · cases h
+    · cases h
+
+/-- What a type of a NEXT made false is. -/
+theorem nextS_inv {I J} {g : TF} {a : MFOTL} {Δ} (hI : Pol.ival I = .ok J) (ht : Tr g a) (h : Typ sg val Γ .S (.next J a) Δ)
+    (hl : ∀ φ, Tr (lastNext g) φ → ∀ J ψ, φ ≠ Lang.Formula.next J ψ) :
+    ∃ φ Δ₀, Tr (lastNext g) φ ∧ Typ sg val Γ .S φ Δ₀ ∧ (∀ c ∈ Δ₀, UncondNext c) ∧ Δ₀ ≠ [] ∧ Δ = putOff .later Δ₀ ∧ 0 ∈ J ∧ J.hi ≠ some 0 ∧ AuxAll.chainS I g = true := by
+  generalize e : (.next J a : MFOTL) = φ at h
+  cases h with
+  | @Next_S I' Is φ₀ Δ₀ h hu h0 h1 h2 h3 =>
+    cases e
+    obtain ⟨t, d⟩ := chainI Is ht (not_next h hu) hl
+    refine ⟨_, _, t, h, hu, h0, rfl, h1, h2, ?_⟩
+    unfold AuxAll.chainS
+    rcases h3 with rfl | h3
+    · dsimp only; rw [List.forall₂_nil_right_iff.1 d]; rfl
+    · refine Bool.or_eq_true_iff.2 (.inr ?_)
+      rw [Bool.not_eq_true', List.any_eq_false]
+      intro x hx
+      rw [Bool.not_eq_true]
+      rcases List.mem_cons.1 hx with rfl | hx
+      · exact ival_open hI (h3 _ (.head _))
+      · have : ∀ {l : List Efc.Interval} {Js : List Lang.Interval}, List.Forall₂ (fun I J => Pol.ival I = .ok J) l Js → (∀ J ∈ Js, J.hi = none) → ∀ x ∈ l, Enf.Interval.isBounded x = false := by
+          intro l Js hd
+          induction hd with
+          | nil => exact fun _ _ h => nomatch h
+          | cons h _ ih =>
+            intro hj x hx
+            rcases List.mem_cons.1 hx with rfl | hx
+            · exact ival_open h (hj _ (.head _))
+            · exact ih (fun J hJ => hj J (.tail _ hJ)) x hx
+        exact this d (fun J hJ => h3 J (.tail _ hJ)) x hx
+  | And_S hne => obtain ⟨_, _, h⟩ := bigAnd_two hne; rw [h] at e; cases e
+  | _ => cases e
 
 /-- What a type of a NEXT is. -/
 theorem nextT_inv {I J} {g : TF} {a : MFOTL} {Δ} (hI : Pol.ival I = .ok J) (ht : Tr g a) (h : Typ sg val Γ .C (.next J a) Δ)
@@ -729,7 +802,7 @@ theorem no_clause {b f} (hn : ¬ Nc false b f) (ty : TyD K b .free f (fun _ _ =>
 theorem tyD_of (hG : ∀ e, e ∈ rows sg Γ → K.G e) (hC : ∀ e, e ∈ Cau sg ∨ .C ∈ Γ e → K.C e) (hS : ∀ e, e ∈ Sup sg ∨ .S ∈ Γ e → K.S e) (hE : ∀ e, e ∈ Sup sg → K.E e)
     (huq : ∀ x y, X x → X y → x.1 = y.1 → x = y) {b : Bool} {f : TF} (hok : Ok val A X b f) :
     ∀ {φ Δ}, Tr f φ → Typ sg val Γ (md b) φ Δ → Has' K sg Γ X b f Δ := by
-  have hV : ∀ {p : Bool} {f : TF} {φ} {x : TVar}, CondOk X p f → Tr f φ → Present φ → Grd (rows sg Γ) x.1 (pol p) φ → X x → V K.G x p f :=
+  have hV : ∀ {p : Bool} {f : TF} {φ} {x : TVar}, CondOk X p f → Tr f φ → test p φ → Grd (rows sg Γ) x.1 (pol p) φ → X x → V K.G x p f :=
     fun {p f φ x} hc ht hp hg hx => v_of_grd (G := K.G) p ht (fun y hy e => huq y x ((hc ⟨φ, ht, hp⟩).2 y hy) hx e) (grd_sub hG hg)
   induction hok with
   | @TT b i =>
@@ -947,10 +1020,13 @@ theorem tyD_of (hG : ∀ e, e ∈ rows sg Γ → K.G e) (hC : ∀ e, e ∈ Cau s
       obtain ⟨φ, Δ₀, ht', h', hu, hne, rfl, z1, z2, hch⟩ := nextT_inv hI ht h hl
       obtain ⟨Δd, ty, e⟩ := (ih ht' h').2 .nxt hu (.inr (hn.resolve_right fun hc => hne (const_nil (b := true) hc ht' h')))
       exact put_off (by simp) hu (fun _ _ => hne) ⟨Δd, .next (by rw [ival_pos hI z2, ival_zero hI z1]; rfl) hch ty, e⟩
-  | next_S =>
+  | @next_S I g i _ hn hl ih =>
     intro φ Δ ht h
     cases ht with
-    | next hI ht => cases (next_later h).1
+    | next hI ht =>
+      obtain ⟨φ, Δ₀, ht', h', hu, hne, rfl, z1, z2, hch⟩ := nextS_inv hI ht h hl
+      obtain ⟨Δd, ty, e⟩ := (ih ht' h').2 .nxt hu (.inr (hn.resolve_right fun hc => hne (const_nil (b := false) hc ht' h')))
+      exact put_off (by simp) hu (fun _ _ => hne) ⟨Δd, .nextS (by rw [ival_pos hI z2, ival_zero hI z1]; rfl) hch ty, e⟩
   | @until_C I g h i _ hn hg ih =>
     intro φ Δ ht hty
     cases ht with

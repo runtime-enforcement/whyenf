@@ -323,6 +323,23 @@ theorem by_ofD (h21 : quantStep ctx m true = quantStepC ctx m true) (hK : Names 
       rw [h3] at h6; cases h6
       rw [h7] at h5; cases h5
       exact fx ⟨h4, h8⟩
+  | @nextS I g D W i Δ hz hc _ ih =>
+    obtain ⟨d, h1, h2⟩ := ih
+    refine ⟨_, .nextS hz hc h1 fun t ht hl cs d' he hr => ?_, fun t ht hl cs d' he hr => ?_⟩
+    · obtain ⟨cls, h3, h4, -⟩ := inv_next (is := nextIs ctx I g) (h2 t ht hl cs d' he hr).1
+      exact ⟨cls, h3⟩
+    · cases d' <;> simp only [er, reduceCtorEq, Deriv.one.injEq] at he
+      rename_i d0
+      backS ht at hr
+      rw [if_pos hz] at hr
+      change Option.map _ (if (!chainS I g) = true then none else (replay (At ctx hl) m t (lastNext g) d0).bind (nextCls (nextIs ctx I g))) = _ at hr
+      rw [hc, if_neg (by decide)] at hr
+      obtain ⟨c0, h0, rfl⟩ := Option.map_eq_some_iff.1 hr
+      obtain ⟨c2, h0, h6⟩ := Option.bind_eq_some_iff.1 h0
+      obtain ⟨cls, h3, h7, h4⟩ := inv_next (is := nextIs ctx I g) (h2 _ ht _ _ _ he h0).1
+      have h8 := (h2 _ ht _ _ _ he h0).2.next (h2 _ ht _ _ _ he h0).1 h6
+      rw [h3] at h6; cases h6
+      exact fx ⟨h4, h8⟩
   | @untilEv I g h u D W i Δ hg _ ih =>
     obtain ⟨d, h1, h2⟩ := ih
     refine ⟨_, .untilEv hg h1, fun t ht hl cs d' he hr => ?_⟩

@@ -63,7 +63,7 @@ theorem tyD_names {A : String → Prop} {K : Caps} {b} {u : Kind} {f D W Δ} (h 
   | untilNow _ _ _ ih => exact fun hn => ih (gparts.1 (gf_mk.1 hn)).2
   | untilBoth _ _ ih => exact fun hn => ih (gf_mk.2 (gparts.2 (gl_cons.2 ⟨(gparts.1 (gf_mk.1 hn)).1, gl_cons.2 ⟨(gparts.1 (gf_mk.1 hn)).2, fun _ h => nomatch h⟩⟩)))
   | untilLeft _ _ ih => exact fun hn => ih (gparts.1 (gf_mk.1 hn)).1
-  | next _ _ _ ih => exact fun hn => hput (ih (last_in _ (gparts.1 (gf_mk.1 hn))))
+  | next _ _ _ ih | nextS _ _ _ ih => exact fun hn => hput (ih (last_in _ (gparts.1 (gf_mk.1 hn))))
 
 /-- The same for the clauses of a LET. -/
 theorem letOk_names {A : String → Prop} {K : Caps} {cG cC cS : Prop} {args : List TVar} {body : TF} {ΔC ΔS : List DC}

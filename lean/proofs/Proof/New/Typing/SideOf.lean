@@ -55,6 +55,7 @@ theorem typ_used (hg : ∀ e, Cap.G ∈ Γ e ↔ Cap.G ∈ Γ' e) {α φ Δ} (h 
     exact fun hu => .Ex_S (ih fun c₀ hc e β he => by obtain ⟨c, h1, h2⟩ := pulled_all hp c₀ hc; exact hu c h1 e β (h2.trans he)) (hr ▸ hp)
   | Fut_ev _ hu' hi h0 ih => exact fun hu => .Fut_ev (ih (put hu)) hu' hi h0
   | Fut_next _ hu' h0 h1 h2 ih => exact fun hu => .Fut_next (ih (put hu)) hu' h0 h1 h2
+  | Next_S _ hu' h0 h1 h2 h3 ih => exact fun hu => .Next_S (ih (put hu)) hu' h0 h1 h2 h3
   | Fut_nextN _ hu' h0 h1 ih => exact fun hu => .Fut_nextN (ih (put hu)) hu' h0 h1
   | Until_C ha h0 _ ih => exact fun hu => .Until_C ha h0 (ih hu)
   | Until_S h0 _ _ ih ih' => exact fun hu => .Until_S h0 (ih fun c hc => hu c (List.mem_append_left _ hc)) (ih' fun c hc => hu c (List.mem_append_right _ hc))

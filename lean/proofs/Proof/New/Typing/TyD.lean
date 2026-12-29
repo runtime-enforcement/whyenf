@@ -61,6 +61,8 @@ inductive TyD (K : Caps) : Bool → Kind → TF → (Nat → TVar → Prop) → 
       TyD K false .any (.mk (.always I g) i) (fun _ _ => False) W (Δ.map DC.put)
   | next {I g D W i Δ} : (!Interval.isZero I && I.hasZero) = true → AuxAll.chainC I g = true → TyD K true .nxt (Enf.lastNext g) D W Δ →
       TyD K true .any (.mk (.next I g) i) (fun _ _ => False) W (Δ.map DC.put)
+  | nextS {I g D W i Δ} : (!Interval.isZero I && I.hasZero) = true → AuxAll.chainS I g = true → TyD K false .nxt (Enf.lastNext g) D W Δ →
+      TyD K false .any (.mk (.next I g) i) (fun _ _ => False) W (Δ.map DC.put)
   /-- `TRUE UNTIL h` is `EVENTUALLY h`. -/
   | untilEv {I g h u D W i Δ} : g.form = .TT → TyD K true u (.mk (.eventually I h) i) D W Δ → TyD K true u (.mk (.until .N I g h) i) D W Δ
   | untilNow {I g h u D W i Δ} : g.form ≠ .TT → I.hasZero = true → TyD K true u h D W Δ → TyD K true u (.mk (.until .N I g h) i) D W Δ

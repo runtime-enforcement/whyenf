@@ -152,6 +152,7 @@ theorem TyD.on {A : String → Prop} {K K' : Caps} (hK : Caps.Le A K K') {b} {u 
       AtomsOf.gl_cons.2 ⟨(AtomsOf.gparts.1 (AtomsOf.gf_mk.1 hn)).2, fun _ h => nomatch h⟩⟩))))
   | untilLeft hz _ ih => exact fun hn => .untilLeft hz (ih (AtomsOf.gparts.1 (AtomsOf.gf_mk.1 hn)).1)
   | next a b _ ih => exact fun hn => .next a b (ih (last_in _ (AtomsOf.gparts.1 (AtomsOf.gf_mk.1 hn))))
+  | nextS a b _ ih => exact fun hn => .nextS a b (ih (last_in _ (AtomsOf.gparts.1 (AtomsOf.gf_mk.1 hn))))
 
 /-- `K`, with rows also for what may be suppressed and for the names with the endings `_pos`, `_neg`. -/
 def Caps.up (m : LetMap) (K : Caps) : Caps := { K with G := fun r => ∃ a, (K.G a ∨ K.S a) ∧ RN m a r }

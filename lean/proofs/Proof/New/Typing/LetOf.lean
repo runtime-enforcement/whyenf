@@ -343,6 +343,7 @@ theorem letD_of (hG : ∀ e, e ∈ rows sg Γ → K.G e) (hC : ∀ e, e ∈ Cau 
     have tg : ∀ {α φ}, target d.φ α = some φ → φ = d.φ := fun {α φ} h => by
       cases α <;> simp only [target] at h <;> split at h
       all_goals first
+        | (cases h; rfl)
         | (split at h <;> cases h; rfl)
         | (rename_i e; rw [e] at tm; exact absurd trivial tm)
     have fin : N true (.mk form i) → Ok val A X true body → Ok val A X false body → ∃ ΔC ΔS,

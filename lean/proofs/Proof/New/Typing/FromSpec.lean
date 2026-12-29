@@ -154,14 +154,14 @@ theorem Under.refl {m Δ} : Under m (fun _ => False) Δ Δ :=
 
 variable {sg : EnfflashVerified.Sig} {val : String → EnfflashVerified.Const} {Γ : EnfflashVerified.Accept.Ctx}
 
-theorem present_bigAnd : ∀ {φs : List MFOTL}, (∀ φ ∈ φs, Present φ) → Present (bigAnd φs)
+theorem testable_bigAnd : ∀ {φs : List MFOTL}, (∀ φ ∈ φs, Testable φ) → Testable (bigAnd φs)
   | [], _ => trivial
   | [φ], h => h φ (by simp)
-  | φ :: ψ :: φs, h => ⟨h φ (by simp), present_bigAnd fun χ hχ => h χ (List.mem_cons_of_mem _ hχ)⟩
-theorem present_of_bigAnd : ∀ {φs : List MFOTL}, Present (bigAnd φs) → ∀ φ ∈ φs, Present φ
+  | φ :: ψ :: φs, h => ⟨h φ (by simp), testable_bigAnd fun χ hχ => h χ (List.mem_cons_of_mem _ hχ)⟩
+theorem of_testable_bigAnd : ∀ {φs : List MFOTL}, Testable (bigAnd φs) → ∀ φ ∈ φs, Testable φ
   | [], _ => by simp
   | [φ], h => fun χ hm => by rw [List.mem_singleton.1 hm]; exact h
-  | φ :: ψ :: φs, h => fun χ hm => (List.mem_cons.1 hm).elim (fun e => e ▸ h.1) (present_of_bigAnd h.2 χ)
+  | φ :: ψ :: φs, h => fun χ hm => (List.mem_cons.1 hm).elim (fun e => e ▸ h.1) (of_testable_bigAnd h.2 χ)
 
 theorem bigAnd_two {l r : List MFOTL} {φ} (h : l ++ r ≠ []) : ∃ a b, bigAnd (l ++ φ :: r) = Lang.Formula.and a b := by
   match l, r with
@@ -188,8 +188,8 @@ theorem grd_neg_pos {m y} {a : MFOTL} (h : Grd m y .pos (Lang.Formula.neg a)) : 
 
 /-- `a ∧ b` made false: one of the two is, under the other. -/
 theorem and_S {m a b Δ} (h : Typ sg val Γ .S (.and a b) Δ) :
-    (∃ Δ₀, Typ sg val Γ .S a Δ₀ ∧ Present b ∧ Under m (fun y => Grd m y .pos b) Δ Δ₀) ∨
-      ∃ Δ₀, Typ sg val Γ .S b Δ₀ ∧ Present a ∧ Under m (fun y => Grd m y .pos a) Δ Δ₀ := by
+    (∃ Δ₀, Typ sg val Γ .S a Δ₀ ∧ Testable b ∧ Under m (fun y => Grd m y .pos b) Δ Δ₀) ∨
+      ∃ Δ₀, Typ sg val Γ .S b Δ₀ ∧ Testable a ∧ Under m (fun y => Grd m y .pos a) Δ Δ₀ := by
   generalize e : Lang.Formula.and a b = φ at h
   cases h with
   | @And_S l r φ Δ₀ hne h hp =>
@@ -201,7 +201,7 @@ theorem and_S {m a b Δ} (h : Typ sg val Γ .S (.and a b) Δ) :
         simp only [List.nil_append, bigAnd] at e
         injection e with e1 e2
         subst e1 e2
-        exact .inl ⟨Δ₀, h, present_bigAnd hp, under_also⟩
+        exact .inl ⟨Δ₀, h, testable_bigAnd hp, under_also⟩
     | cons χ l =>
       have e' : bigAnd (χ :: l ++ φ :: r) = Lang.Formula.and χ (bigAnd (l ++ φ :: r)) := by cases l <;> rfl
       rw [e'] at e
@@ -257,12 +257,12 @@ theorem others_inv_succ {φ φs k ψ} (h : Others (φ :: φs) (k + 1) ψ) : ψ =
 
 /-- `⋀ φs` made false: one is, under the others. -/
 theorem bigAnd_S {m} : ∀ {φs : List MFOTL} {Δ}, φs ≠ [] → Typ sg val Γ .S (bigAnd φs) Δ →
-    ∃ k φ Δ₀, φs[k]? = some φ ∧ Typ sg val Γ .S φ Δ₀ ∧ (∀ ψ, Others φs k ψ → Present ψ) ∧ Under m (fun y => ∃ ψ, Others φs k ψ ∧ Grd m y .pos ψ) Δ Δ₀
+    ∃ k φ Δ₀, φs[k]? = some φ ∧ Typ sg val Γ .S φ Δ₀ ∧ (∀ ψ, Others φs k ψ → Testable ψ) ∧ Under m (fun y => ∃ ψ, Others φs k ψ ∧ Grd m y .pos ψ) Δ Δ₀
   | [], _, h, _ => absurd rfl h
   | [φ], Δ, _, h => ⟨0, φ, Δ, rfl, h, fun ψ h => (by have := others_inv_zero h; cases this), Under.refl.mono fun _ h => h.elim⟩
   | φ :: φ' :: φs, Δ, _, h => by
     rcases and_S (m := m) h with ⟨Δ₀, h1, h2, h3⟩ | ⟨Δ₀, h1, h2, h3⟩
-    · refine ⟨0, φ, Δ₀, rfl, h1, fun ψ hψ => present_of_bigAnd h2 ψ (others_inv_zero hψ), h3.mono fun y hy => ?_⟩
+    · refine ⟨0, φ, Δ₀, rfl, h1, fun ψ hψ => of_testable_bigAnd h2 ψ (others_inv_zero hψ), h3.mono fun y hy => ?_⟩
       obtain ⟨ψ, hm, h⟩ := grd_bigAnd hy
       exact ⟨ψ, others_zero hm, h⟩
     · obtain ⟨k, ψ, Δ₁, a, b, d, e⟩ := bigAnd_S (φs := φ' :: φs) (by simp) h1
@@ -272,25 +272,25 @@ theorem bigAnd_S {m} : ∀ {φs : List MFOTL} {Δ}, φs ≠ [] → Typ sg val Γ
       · exact ⟨χ, others_succ h, h'⟩
 
 theorem or_C {m a b Δ} (h : Typ sg val Γ .C (.neg (.and (.neg a) (.neg b))) Δ) :
-    (∃ Δ₀, Typ sg val Γ .C a Δ₀ ∧ Present b ∧ Under m (fun y => Grd m y .neg b) Δ Δ₀) ∨
-      ∃ Δ₀, Typ sg val Γ .C b Δ₀ ∧ Present a ∧ Under m (fun y => Grd m y .neg a) Δ Δ₀ := by
+    (∃ Δ₀, Typ sg val Γ .C a Δ₀ ∧ TestableNot b ∧ Under m (fun y => Grd m y .neg b) Δ Δ₀) ∨
+      ∃ Δ₀, Typ sg val Γ .C b Δ₀ ∧ TestableNot a ∧ Under m (fun y => Grd m y .neg a) Δ Δ₀ := by
   rcases and_S (m := m) (neg_C h) with ⟨Δ₀, h1, h2, h3⟩ | ⟨Δ₀, h1, h2, h3⟩
   · exact .inl ⟨Δ₀, neg_S h1, h2, h3.mono fun y hy => grd_neg_pos hy⟩
   · exact .inr ⟨Δ₀, neg_S h1, h2, h3.mono fun y hy => grd_neg_pos hy⟩
 
-theorem present_of_disj : ∀ {φs : List MFOTL}, Present (Pol.disj φs) → ∀ φ ∈ φs, Present φ
+theorem of_testable_disj : ∀ {φs : List MFOTL}, TestableNot (Pol.disj φs) → ∀ φ ∈ φs, TestableNot φ
   | [], _ => by simp
   | [φ], h => fun χ hm => by rw [List.mem_singleton.1 hm]; exact h
-  | φ :: ψ :: φs, h => fun χ hm => (List.mem_cons.1 hm).elim (fun e => e ▸ h.1) (present_of_disj h.2 χ)
+  | φ :: ψ :: φs, h => fun χ hm => (List.mem_cons.1 hm).elim (fun e => e ▸ h.1) (of_testable_disj h.2 χ)
 
 /-- `⋁ φs` made true: one is, if the others are false. -/
 theorem disj_C {m} : ∀ {φs : List MFOTL} {Δ}, φs ≠ [] → Typ sg val Γ .C (Pol.disj φs) Δ →
-    ∃ k φ Δ₀, φs[k]? = some φ ∧ Typ sg val Γ .C φ Δ₀ ∧ (∀ ψ, Others φs k ψ → Present ψ) ∧ Under m (fun y => ∃ ψ, Others φs k ψ ∧ Grd m y .neg ψ) Δ Δ₀
+    ∃ k φ Δ₀, φs[k]? = some φ ∧ Typ sg val Γ .C φ Δ₀ ∧ (∀ ψ, Others φs k ψ → TestableNot ψ) ∧ Under m (fun y => ∃ ψ, Others φs k ψ ∧ Grd m y .neg ψ) Δ Δ₀
   | [], _, h, _ => absurd rfl h
   | [φ], Δ, _, h => ⟨0, φ, Δ, rfl, h, fun ψ h => (by have := others_inv_zero h; cases this), Under.refl.mono fun _ h => h.elim⟩
   | φ :: φ' :: φs, Δ, _, h => by
     rcases or_C (m := m) h with ⟨Δ₀, h1, h2, h3⟩ | ⟨Δ₀, h1, h2, h3⟩
-    · refine ⟨0, φ, Δ₀, rfl, h1, fun ψ hψ => present_of_disj h2 ψ (others_inv_zero hψ), h3.mono fun y hy => ?_⟩
+    · refine ⟨0, φ, Δ₀, rfl, h1, fun ψ hψ => of_testable_disj h2 ψ (others_inv_zero hψ), h3.mono fun y hy => ?_⟩
       obtain ⟨ψ, hm, h⟩ := grd_disj_neg hy
       exact ⟨ψ, others_zero hm, h⟩
     · obtain ⟨k, ψ, Δ₁, a, b, d, e⟩ := disj_C (φs := φ' :: φs) (by simp) h1

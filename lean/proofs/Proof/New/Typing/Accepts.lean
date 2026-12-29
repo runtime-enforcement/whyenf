@@ -18,6 +18,8 @@
   * a label inside a chain of `NEXT` must not matter. Today `ALWAYS (FORALL x. (h(x) IMPLIES (NEXT ({"l"} {NEXT b(x)}))))` is refused, and accepted without the label;
   * an unused parameter of a LET must be dropped. Today `LET e(x,y) = h(x) IN ALWAYS (FORALL x. (h(x) IMPLIES b(x)))` is refused;
   * the limit on the size (`Small`) must be the one written here. Today the limits are on the finished program.
+  * an aggregation over a formula without free variables. Today `ALWAYS (FORALL x. (h(x) IMPLIES ((EXISTS n. ((n <- CNT(1; ; FALSE)) AND n > 0)) IMPLIES b(x))))` is refused,
+    and the same with `p()` in place of `FALSE`;
   Not needed, but it would bring the tool closer to the paper:
   * rule Ex_S asks for a guard for every variable of the effects, the paper's only for the variable of the quantifier. So the form
     `FORALL y. (h(y) IMPLIES (FORALL x. (w(x) IMPLIES NEXT v(x,y,1))))` has no type here, since `h(y)` stands outside `FORALL x`; the tool also tries the form with both
@@ -59,6 +61,26 @@ def Present : MFOTL → Prop
   | .next _ _ | .«until» _ _ _ => False
   | .neg φ | .ex _ φ | .prev _ φ | .note _ φ | .agg _ _ _ _ φ => Present φ
   | .and φ ψ | .since _ φ ψ | .letin _ _ φ ψ => Present φ ∧ Present ψ
+
+mutual
+/-- NEW: `φ` can be a condition: the tool leaves out what looks into the future, and the rest follows from `φ`. So `NEXT` and `EVENTUALLY` can only stand where they
+    make `φ` false, as in `h(x) AND NOT NEXT b(x)`. -/
+def Testable : MFOTL → Prop
+  | .top | .pred _ _ | .eq _ _ => True
+  | .next _ _ | .«until» _ .top _ => False
+  | .«until» _ _ _ => True
+  | .neg φ => TestableNot φ
+  | .ex _ φ | .prev _ φ | .note _ φ | .agg _ _ _ _ φ => Testable φ
+  | .and φ ψ | .since _ φ ψ | .letin _ _ φ ψ => Testable φ ∧ Testable ψ
+/-- … and so can `¬φ`. -/
+def TestableNot : MFOTL → Prop
+  | .top | .pred _ _ | .eq _ _ | .next _ _ => True
+  | .«until» _ .top ψ => TestableNot ψ
+  | .«until» _ _ _ => False
+  | .neg φ => Testable φ
+  | .ex _ φ | .prev _ φ | .note _ φ | .agg _ _ _ _ φ => TestableNot φ
+  | .and φ ψ | .since _ φ ψ | .letin _ _ φ ψ => TestableNot φ ∧ TestableNot ψ
+end
 
 /-- `φ₁ ∧ (φ₂ ∧ …)` -/
 def bigAnd : List MFOTL → MFOTL
@@ -219,6 +241,8 @@ def putOff (t : Time) (Δ : List Clause) : List Clause := Δ.map fun c => { c wi
 
 /-- `○…○φ` -/
 def nextN (n : ℕ) (φ : MFOTL) : MFOTL := (.next ⟨0, none⟩)^[n] φ
+/-- `○_{I₁} … ○_{Iₙ} φ` -/
+def nexts (Is : List Interval) (φ : MFOTL) : MFOTL := Is.foldr .next φ
 
 /-- **Figure 7**, `Γ ⊢ φ : α ▷ Δ`: the clauses `Δ` make `φ` true (`α = C`) or false (`α = S`).
     `val x`: the value that rule Ex_C takes for `x`. CHANGED: 0, 0.0 or "", as the type of `x` says; the paper takes 0. -/
@@ -232,8 +256,8 @@ inductive Typ (sg : Sig) (val : String → Const) (Γ : Ctx) : Mode → MFOTL �
   | Neg_C {φ Δ} : Typ sg val Γ .S φ Δ → Typ sg val Γ .C (.neg φ) Δ
   | Neg_S {φ Δ} : Typ sg val Γ .C φ Δ → Typ sg val Γ .S (.neg φ) Δ
   | And_C {φ ψ Δ₁ Δ₂} : Typ sg val Γ .C φ Δ₁ → Typ sg val Γ .C ψ Δ₂ → Typ sg val Γ .C (.and φ ψ) (Δ₁ ++ Δ₂)
-  /-- One part is made false, if the others hold: these do not look into the future. -/
-  | And_S {l r : List MFOTL} {φ Δ} : l ++ r ≠ [] → Typ sg val Γ .S φ Δ → (∀ ψ ∈ l ++ r, Present ψ) →
+  /-- One part is made false, if the others hold. CHANGED: `Testable`; the paper asks for others that do not look into the future. -/
+  | And_S {l r : List MFOTL} {φ Δ} : l ++ r ≠ [] → Typ sg val Γ .S φ Δ → (∀ ψ ∈ l ++ r, Testable ψ) →
       Typ sg val Γ .S (bigAnd (l ++ φ :: r)) (also Δ (bigAnd (l ++ r)))
   /-- CHANGED: the value is put into the formula; the paper types the formula with `x` and puts the value into the clauses. -/
   | Ex_C {x φ φ' Δ} : subst (val x) x φ = some φ' → Typ sg val Γ .C φ' Δ → Typ sg val Γ .C (.ex x φ) Δ
@@ -246,6 +270,9 @@ inductive Typ (sg : Sig) (val : String → Const) (Γ : Ctx) : Mode → MFOTL �
       Typ sg val Γ .C (.next I φ) (putOff .later Δ)
   /-- CHANGED: `UncondNext`, and `Δ` is not empty. -/
   | Fut_nextN {n φ Δ} : Typ sg val Γ .C φ Δ → (∀ c ∈ Δ, UncondNext c) → Δ ≠ [] → 1 ≤ n → Typ sg val Γ .C (nextN n φ) (putOff .later Δ)
+  /-- NEW: `NEXT` made false: `φ` is, at the next time-point. In a chain no interval has an end. -/
+  | Next_S {I : Interval} {Is φ Δ} : Typ sg val Γ .S φ Δ → (∀ c ∈ Δ, UncondNext c) → Δ ≠ [] → 0 ∈ I → I.hi ≠ some 0 → (Is = [] ∨ ∀ J ∈ I :: Is, J.hi = none) →
+      Typ sg val Γ .S (.next I (nexts Is φ)) (putOff .later Δ)
   /-- NEW: `φ UNTIL ψ` holds if `ψ` holds now. The paper has no `UNTIL` but `EVENTUALLY`. -/
   | Until_C {I : Interval} {φ ψ Δ} : φ ≠ .top → 0 ∈ I → Typ sg val Γ .C ψ Δ → Typ sg val Γ .C (.«until» I φ ψ) Δ
   /-- NEW: it does not hold if neither `φ` nor `ψ` holds now … -/
@@ -272,7 +299,8 @@ def needed (d : Let) : Set String := match stripExists d.φ with
 /-- The guards `π` give the rows of the LET `d`. -/
 def LetGuards (sg : Sig) (Γ : Ctx) (d : Let) (π : List Guard) : Prop := ∃ ψ, Extract (rows sg Γ) .pos (needed d) (hat (stripExists d.φ)) π ψ
 
-/-- `cau(φ)` and `sup(φ)`: what to make true (`C`) or false (`S`) now, so that the LET has the row or not. -/
+/-- `cau(φ)` and `sup(φ)`: what to make true (`C`) or false (`S`) now, so that the LET has the row or not.
+    CHANGED: a LET without a table can be suppressed if it looks into the future; what holds for it then is in `Typable.present`. -/
 def target (φ : MFOTL) : Mode → Option MFOTL
   | .C => match stripExists φ with
     | .since I _ ψ => if 0 ∈ I then some ψ else none
@@ -281,7 +309,7 @@ def target (φ : MFOTL) : Mode → Option MFOTL
   | .S => match stripExists φ with
     | .since I φl φr => if 0 ∈ I then some (.neg (.and (.neg φl) (.neg φr))) else some φl
     | .prev _ _ | .agg _ _ _ _ _ => none
-    | χ => if Present χ then some φ else none
+    | _ => some φ
 
 /-- The clauses that do it, each with the obligation as a further guard. -/
 def LetClauses (sg : Sig) (val : String → Const) (Γ : Ctx) (d : Let) (α : Mode) (Δ : List Clause) : Prop :=
@@ -316,6 +344,28 @@ inductive Read (lets : List Let) (cs : List Clause) : Let → Prop
   /-- NEW: a LET that is caused or suppressed is read as well: the tool looks whether the row is already there. -/
   | raised {c d α} : c ∈ cs → d ∈ lets → c.e = oblig d.e α → Read lets cs d
 
+mutual
+/-- `φ` asks for an event or LET `e`: that it is there (`Asks`), or that it is not (`AsksNot`). -/
+def Asks (e : String) : MFOTL → Prop
+  | .top | .eq _ _ => False
+  | .pred e' _ => e' = e
+  | .neg φ => AsksNot e φ
+  | .ex _ φ | .next _ φ | .prev _ φ | .note _ φ => Asks e φ
+  | .and φ ψ | .since _ φ ψ | .«until» _ φ ψ => Asks e φ ∨ Asks e ψ
+  | .letin _ _ φ ψ | .agg _ _ _ _ φ => Asks e φ
+def AsksNot (e : String) : MFOTL → Prop
+  | .top | .eq _ _ | .pred _ _ => False
+  | .neg φ => Asks e φ
+  | .ex _ φ | .next _ φ | .prev _ φ | .note _ φ => AsksNot e φ
+  | .and φ ψ | .since _ φ ψ | .«until» _ φ ψ => AsksNot e φ ∨ AsksNot e ψ
+  | .letin _ _ φ ψ | .agg _ _ _ _ φ => AsksNot e φ
+end
+
+/-- NEW: the LET `d` may look into the future. It has no table, no other LET names it, and it is suppressed and never caused; the clauses ask only that it has a row, never that it
+    has none. The tool then acts as soon as the row is possible, as for `h(x) AND NOT NEXT b(x)`, which `ALWAYS (FORALL x. (h(x) IMPLIES NEXT b(x)))` suppresses. -/
+def MayHold (lets : List Let) (cs : List Clause) (d : Let) : Prop :=
+  ¬ Temporal (stripExists d.φ) ∧ (∀ d' ∈ lets, d.e ∉ names d'.φ) ∧ (∃ c ∈ cs, c.e = oblig d.e .S) ∧ (∀ c ∈ cs, c.e ≠ oblig d.e .C) ∧ ∀ c ∈ cs, ¬ AsksNot d.e c.ψ
+
 /-- **How the tool enforces the form `L`**: the choices that the paper's algorithm makes. -/
 structure Plan where
   /-- the capabilities of the LETs -/
@@ -335,8 +385,8 @@ structure Typable (sg : Sig) (val : String → Const) (L : Form) (p : Plan) : Pr
   obligations : ∀ ls d rs α, L.lets = ls ++ d :: rs → (∃ c ∈ p.cs, c.e = oblig d.e α) → LetClauses sg val (p.Γ.only ls) d α (p.f d.e α)
   guards : ∀ ls d rs, L.lets = ls ++ d :: rs → if .G ∈ p.Γ d.e then LetGuards sg (p.Γ.only ls) d (p.g d.e) else p.g d.e = []
   used : ∀ c, c ∈ p.cs ↔ Used p.Δ p.f L.lets c
-  /-- NEW: no LET that the clauses read looks into the future. -/
-  present : ∀ d, Read L.lets p.cs d → Present d.φ
+  /-- NEW: no LET that the clauses read looks into the future, but for those of `MayHold`. -/
+  present : ∀ d, Read L.lets p.cs d → Present d.φ ∨ MayHold L.lets p.cs d
 
 /-! ## 5. The conflict test (§4.5) -/
 
@@ -362,10 +412,11 @@ def Clause.Needs (c : Clause) (κ : Guard) (b : Bool) (e : String) (ts : List Te
 def SameIf (ts ts' : List Term) (s s' : Term) : Prop :=
   (∃ a, s = .const a ∧ s' = .const a) ∨ ((s, s') ∈ ts.zip ts' ∧ ∀ t ∈ [s, s'], (∃ x, t = .var x) ∨ ∃ a, t = .const a)
 
-/-- The two clauses never cause and suppress the same event. (a) An argument is a different constant in both; or (b) both act at once, and one needs
+/-- The two clauses never cause and suppress the same event. (a) An argument is a different constant in both (CHANGED: no float, as the proofs about the tool cannot decide whether
+    two floats are equal); or (b) both act at once, and one needs
     an atom that the other excludes, and that the event of the effects cannot change. -/
 def Apart (lets : List Let) (cs : List Clause) (c c' : Clause) : Prop :=
-  (∃ a b, (.const a, .const b) ∈ c.ts.zip c'.ts ∧ a ≠ b) ∨
+  (∃ a b, (.const a, .const b) ∈ c.ts.zip c'.ts ∧ a ≠ b ∧ ∀ x, a ≠ .Float x) ∨
   (c.time = .now ∧ c'.time = .now ∧ ∀ κ ∈ c.π, ∀ κ' ∈ c'.π, ∃ b e ts ts', c.Needs κ b e ts ∧ c'.Needs κ' (!b) e ts' ∧
     List.Forall₂ (SameIf c.ts c'.ts) ts ts' ∧ ¬ Relation.ReflTransGen (Changes lets cs) c.e e)
 
@@ -428,20 +479,24 @@ def size : MFOTL → ℕ
 def Clause.size (c : Clause) : ℕ :=
   1 + (c.π.map fun κ => 1 + (κ.map fun γ => Accept.size γ.toFormula).sum).sum + Accept.size c.ψ + sizeTs c.ts
 
-/-- The bounds of all intervals of `φ`. -/
-def bounds : MFOTL → List ℕ
-  | .top | .pred _ _ | .eq _ _ => []
-  | .neg φ | .ex _ φ | .note _ φ | .agg _ _ _ _ φ => bounds φ
-  | .and φ ψ | .letin _ _ φ ψ => bounds φ ++ bounds ψ
-  | .next I φ | .prev I φ => I.lo :: I.hi.toList ++ bounds φ
-  | .since I φ ψ | .«until» I φ ψ => I.lo :: I.hi.toList ++ bounds φ ++ bounds ψ
+/-- The intervals of `φ` fit the engine. CHANGED: the paper has no such limits.
+    * `ONCE`, `SINCE`, `PREVIOUS`: 64 bits, as the engine keeps the window of the table so.
+    * `EVENTUALLY`: the deadline is below `2⁶³` seconds, as it is added to a time. It is the end of the interval, or its begin if it has no end.
+    * `NEXT` and the other `UNTIL`: no limit, as no clause has their interval. -/
+def Fits : MFOTL → Prop
+  | .top | .pred _ _ | .eq _ _ => True
+  | .since I φ ψ => I.lo < 2 ^ 64 ∧ (∀ b ∈ I.hi, b < 2 ^ 64) ∧ Fits φ ∧ Fits ψ
+  | .prev I φ => I.lo < 2 ^ 64 ∧ (∀ b ∈ I.hi, b < 2 ^ 64) ∧ Fits φ
+  | .«until» I .top ψ => I.hi.getD I.lo < 2 ^ 63 ∧ Fits ψ
+  | .neg φ | .ex _ φ | .note _ φ | .next _ φ | .agg _ _ _ _ φ => Fits φ
+  | .and φ ψ | .letin _ _ φ ψ | .«until» _ φ ψ => Fits φ ∧ Fits ψ
 
 /-- The number of symbols that a form and its clauses may have. OPEN: the value must be such that the finished program always fits the engine. -/
 def limit : ℕ := 2 ^ 24
 
-/-- **The form is small**: the bounds of its intervals are below `2⁶³` seconds, and the form with its clauses has fewer than `limit` symbols. -/
+/-- **The form is small**: its intervals fit, and the form with its clauses has fewer than `limit` symbols. -/
 structure Small (L : Form) (p : Plan) : Prop where
-  intervals : ∀ φ ∈ L.χ :: L.lets.map (·.φ), ∀ n ∈ bounds φ, n < 2 ^ 63
+  intervals : ∀ φ ∈ L.χ :: L.lets.map (·.φ), Fits φ
   symbols : size L.χ + (L.lets.map fun d => 1 + d.xs.length + size d.φ).sum + (p.cs.map Clause.size).sum < limit
 
 /-! ## 8. The forms of a policy that the tool tries: the only part that names functions of the compiler -/
