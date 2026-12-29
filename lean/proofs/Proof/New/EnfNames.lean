@@ -64,50 +64,66 @@ theorem gparts {f : Form ν ι} : FormN E L f ↔ PartsN E L f := by
   cases f <;> simp only [FormN, formNames, lForm, PartsN, gl_iff, HasN, List.mem_cons, List.mem_append, List.not_mem_nil, or_imp,
     forall_and, forall_eq, false_implies, implies_true, and_true, or_false] <;> tauto
 
-/-! The same with the lets' numbers of parameters. The passes are proved in this form. -/
+/-! The same with the numbers of parameters and arguments. The passes are proved in this form. -/
+
+/-- How a name occurs: bound by a let of `n` parameters, applied to `n` arguments, or applied by `pred'`. -/
+inductive Occ where
+  | binds (n : ℕ)
+  | use (n : ℕ)
+  | prime (n : ℕ)
+
+/-- The name is a let's. -/
+def Occ.isLet : Occ → Bool
+  | .use _ => false
+  | .binds _ | .prime _ => true
+
+@[simp] theorem Occ.isLet_use (n : ℕ) : (Occ.use n).isLet = false := rfl
+@[simp] theorem Occ.isLet_binds (n : ℕ) : (Occ.binds n).isLet = true := rfl
+@[simp] theorem Occ.isLet_prime (n : ℕ) : (Occ.prime n).isLet = true := rfl
 
 mutual
-/-- The lets of the formula with their numbers of parameters; `none` for a let that `pred'` applies. -/
-def lArs {ν ι : Type} : F ν ι → List (String × Option ℕ)
+/-- The occurrences of names in the formula. -/
+def lArs {ν ι : Type} : F ν ι → List (String × Occ)
   | .mk f _ => aForm f
-def aForm {ν ι : Type} : Form ν ι → List (String × Option ℕ)
-  | .TT | .FF | .eqConst .. | .pred .. => []
-  | .pred' e _ f => (e, none) :: lArs f
-  | .flet e _ vs f g | .flet' e _ vs f g => (e, some vs.length) :: (lArs f ++ lArs g)
+def aForm {ν ι : Type} : Form ν ι → List (String × Occ)
+  | .TT | .FF | .eqConst .. => []
+  | .pred e ts => [(e, .use ts.length)]
+  | .pred' e ts f => (e, .prime ts.length) :: lArs f
+  | .flet e _ vs f g | .flet' e _ vs f g => (e, .binds vs.length) :: (lArs f ++ lArs g)
   | .agg _ _ _ _ f | .top _ _ _ _ f | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f
   | .once _ f | .eventually _ f | .historically _ f | .always _ f | .type f _ | .label _ f => lArs f
   | .and _ fs | .or _ fs => lArsL fs
   | .imp _ f g | .since _ _ f g | .until _ _ f g => lArs f ++ lArs g
-def lArsL {ν ι : Type} : List (F ν ι) → List (String × Option ℕ)
+def lArsL {ν ι : Type} : List (F ν ι) → List (String × Occ)
   | [] => []
   | f :: fs => lArs f ++ lArsL fs
 end
 
 mutual
-theorem lArs_names : ∀ f : F ν ι, (lArs f).map (·.1) = lNames f
+theorem lArs_names : ∀ f : F ν ι, ((lArs f).filter (·.2.isLet)).map (·.1) = lNames f
   | .mk f _ => by rw [lArs, lNames]; exact aForm_names f
-theorem aForm_names : ∀ f : Form ν ι, (aForm f).map (·.1) = lForm f
-  | .TT | .FF | .eqConst .. | .pred .. => by simp only [aForm, lForm, List.map_nil]
-  | .pred' _ _ f => by simp only [aForm, lForm, List.map_cons, lArs_names f]
-  | .flet _ _ _ f g | .flet' _ _ _ f g => by simp only [aForm, lForm, List.map_cons, List.map_append, lArs_names f, lArs_names g]
+theorem aForm_names : ∀ f : Form ν ι, ((aForm f).filter (·.2.isLet)).map (·.1) = lForm f
+  | .TT | .FF | .eqConst .. | .pred .. => by simp [aForm, lForm]
+  | .pred' _ _ f => by simp [aForm, lForm, lArs_names f]
+  | .flet _ _ _ f g | .flet' _ _ _ f g => by simp [aForm, lForm, lArs_names f, lArs_names g]
   | .agg _ _ _ _ f | .top _ _ _ _ f | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f
   | .once _ f | .eventually _ f | .historically _ f | .always _ f | .type f _ | .label _ f => by simp only [aForm, lForm, lArs_names f]
   | .and _ fs | .or _ fs => by simp only [aForm, lForm, lArsL_names fs]
-  | .imp _ f g | .since _ _ f g | .until _ _ f g => by simp only [aForm, lForm, List.map_append, lArs_names f, lArs_names g]
-theorem lArsL_names : ∀ fs : List (F ν ι), (lArsL fs).map (·.1) = lNamesL fs
-  | [] => by simp only [lArsL, lNamesL, List.map_nil]
-  | f :: fs => by simp only [lArsL, lNamesL, List.map_append, lArs_names f, lArsL_names fs]
+  | .imp _ f g | .since _ _ f g | .until _ _ f g => by simp only [aForm, lForm, List.filter_append, List.map_append, lArs_names f, lArs_names g]
+theorem lArsL_names : ∀ fs : List (F ν ι), ((lArsL fs).filter (·.2.isLet)).map (·.1) = lNamesL fs
+  | [] => by simp [lArsL, lNamesL]
+  | f :: fs => by simp only [lArsL, lNamesL, List.filter_append, List.map_append, lArs_names f, lArsL_names fs]
 end
 
-variable {A : String → Option ℕ → Prop}
+variable {A : String → Occ → Prop}
 
-/-- `E` holds of all the names of the formula, and `A` of its lets with their numbers of parameters. -/
-def HasA (E : String → Prop) (A : String → Option ℕ → Prop) (f : F ν ι) : Prop := (∀ n ∈ fNames f, E n) ∧ ∀ p ∈ lArs f, A p.1 p.2
-def FormA (E : String → Prop) (A : String → Option ℕ → Prop) (f : Form ν ι) : Prop := (∀ n ∈ formNames f, E n) ∧ ∀ p ∈ aForm f, A p.1 p.2
-def AllA (E : String → Prop) (A : String → Option ℕ → Prop) (fs : List (F ν ι)) : Prop := ∀ f ∈ fs, HasA E A f
+/-- `E` holds of all the names of the formula, and `A` of its occurrences of names. -/
+def HasA (E : String → Prop) (A : String → Occ → Prop) (f : F ν ι) : Prop := (∀ n ∈ fNames f, E n) ∧ ∀ p ∈ lArs f, A p.1 p.2
+def FormA (E : String → Prop) (A : String → Occ → Prop) (f : Form ν ι) : Prop := (∀ n ∈ formNames f, E n) ∧ ∀ p ∈ aForm f, A p.1 p.2
+def AllA (E : String → Prop) (A : String → Occ → Prop) (fs : List (F ν ι)) : Prop := ∀ f ∈ fs, HasA E A f
 
-theorem hasN_iff {f : F ν ι} : HasN E L f ↔ HasA E (fun r _ => L r) f := by
-  simp only [HasN, HasA, ← lArs_names, List.forall_mem_map]
+theorem hasN_iff {f : F ν ι} : HasN E L f ↔ HasA E (fun r o => o.isLet = true → L r) f := by
+  simp only [HasN, HasA, ← lArs_names, List.forall_mem_map, List.mem_filter, and_imp]
 
 theorem ga_mk {f : Form ν ι} {i : ι} : HasA E A (.mk f i) ↔ FormA E A f := by simp only [HasA, FormA, fNames, lArs]
 theorem ga_form {f : F ν ι} : FormA E A f.form ↔ HasA E A f := by cases f; exact ga_mk.symm
@@ -122,11 +138,11 @@ theorem la_iff : ∀ {fs : List (F ν ι)}, AllA E A fs ↔ (∀ n ∈ fNamesL f
     rw [la_cons, la_iff]; simp only [HasA, fNamesL, lArsL, List.mem_append, or_imp, forall_and]; tauto
 
 /-- What `E` and `A` say of the parts, by the kind of the formula. -/
-def PartsA (E : String → Prop) (A : String → Option ℕ → Prop) : Form ν ι → Prop
+def PartsA (E : String → Prop) (A : String → Occ → Prop) : Form ν ι → Prop
   | .TT | .FF | .eqConst .. => True
-  | .pred e _ => E e
-  | .pred' e _ f => (E e ∧ A e none) ∧ HasA E A f
-  | .flet e _ vs f g | .flet' e _ vs f g => (E e ∧ A e (some vs.length)) ∧ HasA E A f ∧ HasA E A g
+  | .pred e ts => E e ∧ A e (.use ts.length)
+  | .pred' e ts f => (E e ∧ A e (.prime ts.length)) ∧ HasA E A f
+  | .flet e _ vs f g | .flet' e _ vs f g => (E e ∧ A e (.binds vs.length)) ∧ HasA E A f ∧ HasA E A g
   | .agg _ _ _ _ f | .top _ _ _ _ f | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f
   | .once _ f | .eventually _ f | .historically _ f | .always _ f | .type f _ | .label _ f => HasA E A f
   | .and _ fs | .or _ fs => AllA E A fs
@@ -145,7 +161,7 @@ theorem unprA {f : F ν ι} (h : HasA E A f) : FormA E A (unpr' f) := by
 end
 
 section
-variable {ν ι : Type} [VarLike ν] [BEq ι] {E L : String → Prop} {A : String → Option ℕ → Prop}
+variable {ν ι : Type} [VarLike ν] [BEq ι] {E L : String → Prop} {A : String → Occ → Prop}
 
 theorem dedupA {fs : List (F ν ι)} (h : AllA E A fs) : AllA E A (stableDedup fs) := by
   unfold stableDedup
@@ -276,35 +292,141 @@ theorem acLA : ∀ (fs : List (F ν ι)), AllA E A fs → AllA E A (acSimplifyLi
 termination_by fs => sizeOf fs
 end
 
+end
+
+/-! ### The same with the lets in scope -/
+
+/-- The lets in scope, with their numbers of parameters. -/
+abbrev Scope := String → Option ℕ
+/-- `s` with the let `r` of `n` parameters. -/
+def Scope.on (s : Scope) (r : String) (n : ℕ) : Scope := fun x => if x = r then some n else s x
+
+section
+variable {ν ι : Type}
+
 mutual
-/-- `pushNegs` adds no names. -/
-theorem gpnA (p : Bool) : ∀ (f : G ν), HasA E A f → HasA E A (pushNegs p f)
-  | .mk f i, h => by
-    rw [ga_mk, aparts] at h
+/-- `I` holds of the occurrences of names in the formula, each with the lets in whose scope it is. -/
+def Sc (I : Scope → String → Occ → Prop) (s : Scope) : F ν ι → Prop
+  | .mk f _ => ScF I s f
+def ScF (I : Scope → String → Occ → Prop) (s : Scope) : Form ν ι → Prop
+  | .TT | .FF | .eqConst .. => True
+  | .pred e ts => I s e (.use ts.length)
+  | .pred' e ts f => I s e (.prime ts.length) ∧ Sc I s f
+  | .flet e _ vs f g => I s e (.binds vs.length) ∧ Sc I s f ∧ Sc I (s.on e vs.length) g
+  | .flet' e _ vs f g => I s e (.binds vs.length) ∧ Sc I s f ∧ Sc I s g
+  | .agg _ _ _ _ f | .top _ _ _ _ f | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f
+  | .once _ f | .eventually _ f | .historically _ f | .always _ f | .type f _ | .label _ f => Sc I s f
+  | .and _ fs | .or _ fs => ScL I s fs
+  | .imp _ f g | .since _ _ f g | .until _ _ f g => Sc I s f ∧ Sc I s g
+def ScL (I : Scope → String → Occ → Prop) (s : Scope) : List (F ν ι) → Prop
+  | [] => True
+  | f :: fs => Sc I s f ∧ ScL I s fs
+end
+
+variable {E : String → Prop} {A : String → Occ → Prop} {I J : Scope → String → Occ → Prop} {s : Scope}
+
+theorem sc_mk {f : Form ν ι} {i : ι} : Sc I s (.mk f i) ↔ ScF I s f := by rw [Sc]
+theorem sc_form {f : F ν ι} : ScF I s f.form ↔ Sc I s f := by cases f; exact sc_mk.symm
+
+mutual
+theorem lArs_fst : ∀ f : F ν ι, (lArs f).map (·.1) = fNames f
+  | .mk f _ => by rw [lArs, fNames]; exact aForm_fst f
+theorem aForm_fst : ∀ f : Form ν ι, (aForm f).map (·.1) = formNames f
+  | .TT | .FF | .eqConst .. | .pred .. => by simp [aForm, formNames]
+  | .pred' _ _ f => by simp [aForm, formNames, lArs_fst f]
+  | .flet _ _ _ f g | .flet' _ _ _ f g => by simp [aForm, formNames, lArs_fst f, lArs_fst g]
+  | .agg _ _ _ _ f | .top _ _ _ _ f | .neg f | .exists _ f | .forall _ f | .prev _ f | .next _ f
+  | .once _ f | .eventually _ f | .historically _ f | .always _ f | .type f _ | .label _ f => by simp only [aForm, formNames, lArs_fst f]
+  | .and _ fs | .or _ fs => by simp only [aForm, formNames, lArsL_fst fs]
+  | .imp _ f g | .since _ _ f g | .until _ _ f g => by simp only [aForm, formNames, List.map_append, lArs_fst f, lArs_fst g]
+theorem lArsL_fst : ∀ fs : List (F ν ι), (lArsL fs).map (·.1) = fNamesL fs
+  | [] => by simp [lArsL, fNamesL]
+  | f :: fs => by simp only [lArsL, fNamesL, List.map_append, lArs_fst f, lArsL_fst fs]
+end
+
+/-- What holds of the names is one with what holds of their occurrences. -/
+theorem hasA_occ {f : F ν ι} : HasA E A f ↔ HasA (fun _ => True) (fun r o => E r ∧ A r o) f := by
+  simp only [HasA, ← lArs_fst, List.forall_mem_map, implies_true, true_and, forall_and]
+
+theorem HasA.mono {A' : String → Occ → Prop} {f : F ν ι} (h : HasA E A f) (hA : ∀ r o, E r → A r o → A' r o) : HasA (fun _ => True) A' f :=
+  ⟨fun _ _ => trivial, fun p hp => let h := (hasA_occ.1 h).2 p hp; hA _ _ h.1 h.2⟩
+
+mutual
+/-- What holds of an occurrence whatever the scope, holds of all of them. -/
+theorem sc_mono (h : ∀ s r o, I s r o → A r o) : ∀ (f : F ν ι) (s : Scope), Sc I s f → HasA (fun _ => True) A f
+  | .mk f _, s, hf => ga_mk.2 (aparts.2 (scF_mono h f s (sc_mk.1 hf)))
+theorem scF_mono (h : ∀ s r o, I s r o → A r o) : ∀ (f : Form ν ι) (s : Scope), ScF I s f → PartsA (fun _ => True) A f
+  | .TT, _, _ | .FF, _, _ | .eqConst .., _, _ => trivial
+  | .pred .., _, hf => ⟨trivial, h _ _ _ hf⟩
+  | .pred' _ _ f, s, hf => ⟨⟨trivial, h _ _ _ hf.1⟩, sc_mono h f s hf.2⟩
+  | .flet _ _ _ f g, s, hf | .flet' _ _ _ f g, s, hf => ⟨⟨trivial, h _ _ _ hf.1⟩, sc_mono h f s hf.2.1, sc_mono h g _ hf.2.2⟩
+  | .agg _ _ _ _ f, s, hf | .top _ _ _ _ f, s, hf | .neg f, s, hf | .exists _ f, s, hf | .forall _ f, s, hf | .prev _ f, s, hf | .next _ f, s, hf
+  | .once _ f, s, hf | .eventually _ f, s, hf | .historically _ f, s, hf | .always _ f, s, hf | .type f _, s, hf | .label _ f, s, hf => sc_mono h f s hf
+  | .and _ fs, s, hf | .or _ fs, s, hf => scL_mono h fs s hf
+  | .imp _ f g, s, hf | .since _ _ f g, s, hf | .until _ _ f g, s, hf => ⟨sc_mono h f s hf.1, sc_mono h g s hf.2⟩
+theorem scL_mono (h : ∀ s r o, I s r o → A r o) : ∀ (fs : List (F ν ι)) (s : Scope), ScL I s fs → AllA (fun _ => True) A fs
+  | [], _, _ => la_nil
+  | f :: fs, s, hf => la_cons.2 ⟨sc_mono h f s hf.1, scL_mono h fs s hf.2⟩
+end
+
+mutual
+theorem sc_of : ∀ (f : F ν ι) (s : Scope), HasA E A f → Sc (fun _ r o => E r ∧ A r o) s f
+  | .mk f _, s, hf => sc_mk.2 (scF_of f s (aparts.1 (ga_mk.1 hf)))
+theorem scF_of : ∀ (f : Form ν ι) (s : Scope), PartsA E A f → ScF (fun _ r o => E r ∧ A r o) s f
+  | .TT, _, _ | .FF, _, _ | .eqConst .., _, _ => trivial
+  | .pred .., _, hf => hf
+  | .pred' _ _ f, s, hf => ⟨hf.1, sc_of f s hf.2⟩
+  | .flet _ _ _ f g, s, hf | .flet' _ _ _ f g, s, hf => ⟨hf.1, sc_of f s hf.2.1, sc_of g _ hf.2.2⟩
+  | .agg _ _ _ _ f, s, hf | .top _ _ _ _ f, s, hf | .neg f, s, hf | .exists _ f, s, hf | .forall _ f, s, hf | .prev _ f, s, hf | .next _ f, s, hf
+  | .once _ f, s, hf | .eventually _ f, s, hf | .historically _ f, s, hf | .always _ f, s, hf | .type f _, s, hf | .label _ f, s, hf => sc_of f s hf
+  | .and _ fs, s, hf | .or _ fs, s, hf => scL_of fs s hf
+  | .imp _ f g, s, hf | .since _ _ f g, s, hf | .until _ _ f g, s, hf => ⟨sc_of f s hf.1, sc_of g s hf.2⟩
+theorem scL_of : ∀ (fs : List (F ν ι)) (s : Scope), AllA E A fs → ScL (fun _ r o => E r ∧ A r o) s fs
+  | [], _, _ => trivial
+  | f :: fs, s, hf => ⟨sc_of f s (la_cons.1 hf).1, scL_of fs s (la_cons.1 hf).2⟩
+end
+
+/-- `HasA` is `Sc` where the scope does not matter. -/
+theorem sc_iff {f : F ν ι} (s : Scope) : HasA E A f ↔ Sc (fun _ r o => E r ∧ A r o) s f :=
+  ⟨sc_of f s, fun h => hasA_occ.2 (sc_mono (A := fun r o => E r ∧ A r o) (fun _ _ _ h => h) f s h)⟩
+
+theorem hasN_sc {L : String → Prop} {f : F ν ι} (s : Scope) : HasN E L f ↔ Sc (fun _ r o => E r ∧ (o.isLet = true → L r)) s f :=
+  hasN_iff.trans (sc_iff s)
+
+variable [VarLike ν]
+
+mutual
+/-- **`pushNegs` keeps the names and their scopes.** -/
+theorem gpnS (p : Bool) : ∀ (f : G ν) (s : Scope), Sc I s f → Sc I s (pushNegs p f)
+  | .mk f i, s, h => by
+    have h := sc_mk.1 h
     unfold pushNegs
-    rw [ga_mk, aparts]
+    refine sc_mk.2 ?_
     cases f with
     | TT | FF => cases p <;> trivial
-    | eqConst | pred | pred' => cases p <;> first | exact h | exact ga_mk.2 (aparts.2 h)
-    | flet _ _ _ g k | flet' _ _ _ g k => exact ⟨h.1, gpnA true g h.2.1, gpnA p k h.2.2⟩
+    | eqConst | pred | pred' => cases p <;> exact h
+    | flet _ _ _ g k | flet' _ _ _ g k => exact ⟨h.1, gpnS true g _ h.2.1, gpnS p k _ h.2.2⟩
     | agg _ _ _ _ g | top _ _ _ _ g | «exists» _ g | «forall» _ g | prev _ g | next _ g | once _ g =>
-      cases p <;> exact gpnA true g h
-    | neg g => exact aparts.1 (ga_form.2 (gpnA (!p) g h))
-    | eventually _ g | always _ g | type g _ => cases p <;> exact gpnA _ g h
-    | historically _ g => cases p <;> exact gpnA false g h
-    | label _ g => exact gpnA p g h
-    | and _ gs | or _ gs => cases p <;> exact gpnLA _ gs h
-    | imp _ g k => cases p <;> first | exact ⟨gpnA true g h.1, gpnA true k h.2⟩ | exact la_cons.2 ⟨gpnA true g h.1, la_cons.2 ⟨gpnA false k h.2, la_nil⟩⟩
+      cases p <;> exact gpnS true g s h
+    | neg g => exact sc_form.2 (gpnS (!p) g s h)
+    | eventually _ g | always _ g | type g _ => cases p <;> exact gpnS _ g s h
+    | historically _ g => cases p <;> exact gpnS false g s h
+    | label _ g => exact gpnS p g s h
+    | and _ gs | or _ gs => cases p <;> exact gpnSL _ gs s h
+    | imp _ g k => cases p <;> first | exact ⟨gpnS true g s h.1, gpnS true k s h.2⟩ | exact ⟨gpnS true g s h.1, gpnS false k s h.2, trivial⟩
     | since _ _ g k | «until» _ _ g k =>
-      cases p <;> first | exact ⟨gpnA true g h.1, gpnA true k h.2⟩ | exact ga_mk.2 (aparts.2 ⟨gpnA true g h.1, gpnA true k h.2⟩)
-theorem gpnLA (p : Bool) : ∀ (fs : List (G ν)), AllA E A fs → AllA E A (pushNegsList p fs)
-  | [], _ => by simp only [pushNegsList]; exact la_nil
-  | f :: fs, h => by simp only [pushNegsList]; rw [la_cons] at h ⊢; exact ⟨gpnA p f h.1, gpnLA p fs h.2⟩
+      cases p <;> exact ⟨gpnS true g s h.1, gpnS true k s h.2⟩
+theorem gpnSL (p : Bool) : ∀ (fs : List (G ν)) (s : Scope), ScL I s fs → ScL I s (pushNegsList p fs)
+  | [], _, _ => by simp only [pushNegsList]; trivial
+  | f :: fs, s, h => by simp only [pushNegsList]; exact ⟨gpnS p f s h.1, gpnSL p fs s h.2⟩
 end
+
+/-- `pushNegs` adds no names. -/
+theorem gpnA (p : Bool) (f : G ν) (h : HasA E A f) : HasA E A (pushNegs p f) := (sc_iff fun _ => none).2 (gpnS p f _ ((sc_iff _).1 h))
 end
 
 section
-variable {ν : Type} [VarLike ν] {E L : String → Prop} {A : String → Option ℕ → Prop}
+variable {ν : Type} [VarLike ν] {E L : String → Prop} {A : String → Occ → Prop}
 
 theorem mk' {f : Form ν Unit} {u : Unit} (h : PartsN E L f) : HasN E L (F.mk f u) := gf_mk.2 (gparts.2 h)
 theorem un {f : Form ν Unit} {u : Unit} (h : HasN E L (F.mk f u)) : PartsN E L f := gparts.1 (gf_mk.1 h)
@@ -320,11 +442,13 @@ theorem sbA (v : VMap ν (Term ν)) : ∀ (f : G ν), HasA E A f → ∀ g, subs
     have h := unA h
     unfold subst at e
     cases f with
-    | TT | FF | eqConst | pred =>
+    | TT | FF | eqConst =>
       obtain ⟨_, e', e⟩ := except_bind_ok e; cases e'; cases e; exact mkA h
+    | pred =>
+      obtain ⟨_, e', e⟩ := except_bind_ok e; cases e'; cases e; exact mkA (by simpa only [PartsA, List.length_map] using h)
     | pred' _ _ f =>
       obtain ⟨_, e1, e⟩ := except_bind_ok e; obtain ⟨_, e', e⟩ := except_bind_ok e; cases e'; cases e
-      exact mkA ⟨h.1, sbA _ f h.2 _ e1⟩
+      exact mkA ⟨by simpa only [List.length_map] using h.1, sbA _ f h.2 _ e1⟩
     | «exists» _ f | «forall» _ f =>
       obtain ⟨_, e1, e⟩ := except_bind_ok e; obtain ⟨_, e', e⟩ := except_bind_ok e; cases e'; cases e
       exact mkA (sbA _ f h _ e1)

@@ -217,15 +217,7 @@ theorem firstPass_free {P : Prop} {B : String → Prop} (m : Bool) {f : Formula}
 def IsEv (sg : Efc.Sig) (x : String) : Prop := ∃ p, sg.find? x = some (.pred p)
 
 theorem isEv_of {sg : Efc.Sig} {e : String} {x : Efc.SigEntry} {p : Efc.Pred} (h : sg.findExn e = .ok x) (hx : Efc.Sig.unpred x = .ok p) :
-    IsEv sg e := by
-  unfold Efc.Sig.findExn at h
-  split at h
-  swap; · cases h
-  rename_i y hy
-  cases h
-  cases x with
-  | func _ => cases hx
-  | pred q => exact ⟨q, hy⟩
+    IsEv sg e := TypeNames.found_of h hx
 
 /-- A let in scope or an event of the signature. -/
 def Kn (B : String → Prop) (sg : Efc.Sig) (x : String) : Prop := B x ∨ IsEv sg x

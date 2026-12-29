@@ -168,31 +168,34 @@ def effName : Enf.Effect → Option String
   | .nextTT _ => none
 
 section
-variable {P : String → Prop} {reg : List (String × List Ty) → String → List Enf.TT → List (String × List Ty)}
+open EnfNames
+variable {A : String → Occ → Prop} {I : List (String × List Ty) → Prop} {reg : List (String × List Ty) → String → List Enf.TT → List (String × List Ty)}
 
 mutual
-theorem scan_inv (hr : ∀ s n ts, reservedName n = true → (∀ x ∈ s, P x.1) → ∀ x ∈ reg s n ts, P x.1) :
-    ∀ (f : Enf.TF) (s : List (String × List Ty)), (∀ x ∈ s, P x.1) → ∀ x ∈ EF.scanSynth reg s f, P x.1
-  | .mk form _, s, h => by unfold EF.scanSynth; exact scanF_inv hr form s h
-theorem scanF_inv (hr : ∀ s n ts, reservedName n = true → (∀ x ∈ s, P x.1) → ∀ x ∈ reg s n ts, P x.1) :
-    ∀ (f : Form TVar Unit) (s : List (String × List Ty)), (∀ x ∈ s, P x.1) → ∀ x ∈ EF.scanSynthF reg s f, P x.1
-  | .pred n args, s, h => by
+/-- `scanSynth` keeps what the registration of the reserved names in the formula keeps. -/
+theorem scan_inv (hr : ∀ s n ts, reservedName n = true → A n (.use ts.length) → I s → I (reg s n ts)) :
+    ∀ (f : Enf.TF) (s : List (String × List Ty)), HasA (fun _ => True) A f → I s → I (EF.scanSynth reg s f)
+  | .mk form _, s, hf, h => by unfold EF.scanSynth; exact scanF_inv hr form s (unA hf) h
+theorem scanF_inv (hr : ∀ s n ts, reservedName n = true → A n (.use ts.length) → I s → I (reg s n ts)) :
+    ∀ (f : Form TVar Unit) (s : List (String × List Ty)), PartsA (fun _ => True) A f → I s → I (EF.scanSynthF reg s f)
+  | .pred n args, s, hf, h => by
     unfold EF.scanSynthF
     dsimp only
     split
-    · rename_i hn; exact hr s n args hn h
+    · rename_i hn; exact hr s n args hn hf.2 h
     · exact h
-  | .neg g, s, h | .exists _ g, s, h | .forall _ g, s, h | .eventually _ g, s, h | .always _ g, s, h | .next _ g, s, h => by
-    unfold EF.scanSynthF; exact scan_inv hr g s h
-  | .and _ gs, s, h | .or _ gs, s, h => by unfold EF.scanSynthF; exact scanL_inv hr gs s h
-  | .imp _ g k, s, h => by unfold EF.scanSynthF; exact scan_inv hr k _ (scan_inv hr g s h)
-  | .TT, s, h | .FF, s, h | .eqConst .., s, h | .pred' .., s, h | .flet .., s, h | .flet' .., s, h | .agg .., s, h | .top .., s, h
-  | .prev .., s, h | .once .., s, h | .historically .., s, h | .since .., s, h | .until .., s, h | .type .., s, h | .label .., s, h => by
+  | .neg g, s, hf, h | .exists _ g, s, hf, h | .forall _ g, s, hf, h | .eventually _ g, s, hf, h | .always _ g, s, hf, h | .next _ g, s, hf, h => by
+    unfold EF.scanSynthF; exact scan_inv hr g s hf h
+  | .and _ gs, s, hf, h | .or _ gs, s, hf, h => by unfold EF.scanSynthF; exact scanL_inv hr gs s hf h
+  | .imp _ g k, s, hf, h => by unfold EF.scanSynthF; exact scan_inv hr k _ hf.2 (scan_inv hr g s hf.1 h)
+  | .TT, s, _, h | .FF, s, _, h | .eqConst .., s, _, h | .pred' .., s, _, h | .flet .., s, _, h | .flet' .., s, _, h | .agg .., s, _, h
+  | .top .., s, _, h | .prev .., s, _, h | .once .., s, _, h | .historically .., s, _, h | .since .., s, _, h | .until .., s, _, h
+  | .type .., s, _, h | .label .., s, _, h => by
     simpa only [EF.scanSynthF] using h
-theorem scanL_inv (hr : ∀ s n ts, reservedName n = true → (∀ x ∈ s, P x.1) → ∀ x ∈ reg s n ts, P x.1) :
-    ∀ (fs : List Enf.TF) (s : List (String × List Ty)), (∀ x ∈ s, P x.1) → ∀ x ∈ EF.scanSynthL reg s fs, P x.1
-  | [], s, h => by unfold EF.scanSynthL; exact h
-  | f :: fs, s, h => by unfold EF.scanSynthL; exact scanL_inv hr fs _ (scan_inv hr f s h)
+theorem scanL_inv (hr : ∀ s n ts, reservedName n = true → A n (.use ts.length) → I s → I (reg s n ts)) :
+    ∀ (fs : List Enf.TF) (s : List (String × List Ty)), AllA (fun _ => True) A fs → I s → I (EF.scanSynthL reg s fs)
+  | [], s, _, h => by unfold EF.scanSynthL; exact h
+  | f :: fs, s, hf, h => by unfold EF.scanSynthL; exact scanL_inv hr fs _ (la_cons.1 hf).2 (scan_inv hr f s (la_cons.1 hf).1 h)
 end
 end
 
@@ -206,15 +209,17 @@ theorem forIn_id {α β : Type} {f : α → β → Id (ForInStep β)} {I : β �
     | done b' => rw [hs] at h1; simpa [hs] using h1
     | yield b' => rw [hs] at h1; simpa [hs] using forIn_id (fun y hy => hf y (.tail _ hy)) h1
 
-/-- A declared event that is not `existing` is an obligation or the event of an effect. -/
-theorem synth_names {ex : List EF.EventDecl} {cs : List Enf.Clause} :
-    ∀ d ∈ EF.syntheticDecls ex cs, ex.any (·.name == d.name) = false ∧
-      (reservedName d.name = true ∨ ∃ c ∈ cs, ∃ e ∈ c.effects, effName e = some d.name) := by
-  let P : String → Prop := fun n => ex.any (·.name == n) = false ∧
-    (reservedName n = true ∨ ∃ c ∈ cs, ∃ e ∈ c.effects, effName e = some n)
+/-- **What holds of the synthetic declarations**, their names and numbers of arguments: what holds of the effects' events and of the reserved names in
+    the triggers. -/
+theorem synth_inv {P : String → ℕ → Prop} {ex : List EF.EventDecl} {cs : List Enf.Clause}
+    (h1 : ∀ c ∈ cs, ∀ e ∈ c.effects, ∀ n, effName e = some n → P n (EF.effectTerms e).length)
+    (h2 : ∀ c ∈ cs, ∀ f ∈ c.trigger.guards.flatten ++ [c.trigger.filter],
+      EnfNames.HasA (fun _ => True) (fun n o => reservedName n = true → ∀ k, o = .use k → P n k) f) :
+    ∀ d ∈ EF.syntheticDecls ex cs, ex.any (·.name == d.name) = false ∧ P d.name d.types.length := by
+  let I : List (String × List Ty) → Prop := fun s => ∀ x ∈ s, ex.any (·.name == x.1) = false ∧ P x.1 x.2.length
   let reg : List (String × List Ty) → String → List Enf.TT → List (String × List Ty) := fun seen n ts =>
     if !(ex.any (·.name == EF.san n)) && !seen.any (·.1 == EF.san n) then seen ++ [(EF.san n, ts.map EF.termTy)] else seen
-  have hreg : ∀ s n ts, (reservedName n = true ∨ ∃ c ∈ cs, ∃ e ∈ c.effects, effName e = some n) → (∀ x ∈ s, P x.1) → ∀ x ∈ reg s n ts, P x.1 := by
+  have hreg : ∀ s n ts, P n ts.length → I s → I (reg s n ts) := by
     intro s n ts hn hs x hx
     dsimp only [reg] at hx
     split at hx
@@ -223,21 +228,28 @@ theorem synth_names {ex : List EF.EventDecl} {cs : List Enf.Clause} :
       · exact hs x hx
       · rw [List.mem_singleton.1 hx]
         simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc
-        exact ⟨hc.1, hn⟩
+        exact ⟨hc.1, by dsimp only; rw [List.length_map]; exact hn⟩
     · exact hs x hx
   intro d hd
   unfold EF.syntheticDecls at hd
   simp only [Id.run_pure, Id.run_bind, List.mem_mergeSort, List.mem_map] at hd
   obtain ⟨x, hx, rfl⟩ := hd
   dsimp only
-  refine forIn_id (I := fun s : List (String × List Ty) => ∀ x ∈ s, P x.1) (fun c hc s hs => ?_) (by simp) x hx
+  refine forIn_id (I := I) (fun c hc s hs => ?_) (by simp [I]) x hx
   simp only [Id.run_bind, Id.run_pure, ForInStep.value]
-  refine forIn_id (I := fun s : List (String × List Ty) => ∀ x ∈ s, P x.1) (fun f _ s hs => ?_) ?_
+  refine forIn_id (I := I) (fun f hf s hs => ?_) ?_
   · simp only [Id.run_pure, ForInStep.value]
-    exact scan_inv (reg := reg) (fun s n ts hn hs => hreg s n ts (.inl hn) hs) f s hs
-  · refine forIn_id (I := fun s : List (String × List Ty) => ∀ x ∈ s, P x.1) (fun e he s hs => ?_) hs
+    exact scan_inv (reg := reg) (fun s n ts hn hA hs => hreg s n ts (hA hn _ rfl) hs) f s (h2 c hc f hf) hs
+  · refine forIn_id (I := I) (fun e he s hs => ?_) hs
     cases e <;> simp only [Id.run_pure, Id.run_bind, ForInStep.value] <;>
-      first | exact hs | exact hreg _ _ _ (.inr ⟨c, hc, _, he, rfl⟩) hs
+      first | exact hs | exact hreg _ _ _ (h1 c hc _ he _ rfl) hs
+
+/-- A declared event that is not `existing` is an obligation or the event of an effect. -/
+theorem synth_names {ex : List EF.EventDecl} {cs : List Enf.Clause} :
+    ∀ d ∈ EF.syntheticDecls ex cs, ex.any (·.name == d.name) = false ∧
+      (reservedName d.name = true ∨ ∃ c ∈ cs, ∃ e ∈ c.effects, effName e = some d.name) :=
+  synth_inv (P := fun n _ => reservedName n = true ∨ ∃ c ∈ cs, ∃ e ∈ c.effects, effName e = some n)
+    (fun c hc e he _ hn => .inr ⟨c, hc, e, he, hn⟩) fun _ _ _ _ => ⟨fun _ _ => trivial, fun _ _ h _ _ => .inl h⟩
 
 /-! ### All the names -/
 

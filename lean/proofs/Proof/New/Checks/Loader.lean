@@ -87,9 +87,9 @@ def News (N : String → ℕ → Prop) (s t : St) : Prop :=
   s.names.size = s.rels.size → t.names.size = t.rels.size ∧ ∀ (p : ℕ) (n : String) (r : Core.Rel),
     t.names[p]? = some n → t.rels[p]? = some r → (s.names[p]? = some n ∧ s.rels[p]? = some r) ∨ N n (relAr r)
 
-/-- From `s` to `t`, the tests stay, every new relation satisfies `N`, and the names stay `Placed`. -/
+/-- From `s` to `t`, the tests and the relations read stay, every new relation satisfies `N`, and the names stay `Placed`. -/
 def Keep (N : String → ℕ → Prop) (s t : St) : Prop :=
-  (∀ (i : ℕ) (f : EF.Cmp), s.tests[i]? = some f → t.tests[i]? = some f) ∧ News N s t ∧ (Placed s → Placed t)
+  ((∀ (i : ℕ) (f : EF.Cmp), s.tests[i]? = some f → t.tests[i]? = some f) ∧ ∀ p ∈ s.used, p ∈ t.used) ∧ News N s t ∧ (Placed s → Placed t)
 
 theorem News.refl {N : String → ℕ → Prop} {s t : St} (h1 : t.names = s.names) (h2 : t.rels = s.rels) : News N s t := fun h =>
   ⟨by rw [h1, h2]; exact h, fun p n r hn hr => .inl ⟨h1 ▸ hn, h2 ▸ hr⟩⟩
@@ -98,10 +98,10 @@ def K (N : String → ℕ → Prop) {α : Type} (m : LM α) : Prop := ∀ s a t,
 
 variable {N : String → ℕ → Prop} {α β : Type}
 
-theorem Keep.refl (s : St) : Keep N s s := ⟨fun _ _ h => h, .refl rfl rfl, id⟩
+theorem Keep.refl (s : St) : Keep N s s := ⟨⟨fun _ _ h => h, fun _ h => h⟩, .refl rfl rfl, id⟩
 
 theorem Keep.trans {s t u : St} (h1 : Keep N s t) (h2 : Keep N t u) : Keep N s u :=
-  ⟨fun i f h => h2.1 i f (h1.1 i f h), fun h =>
+  ⟨⟨fun i f h => h2.1.1 i f (h1.1.1 i f h), fun p h => h2.1.2 p (h1.1.2 p h)⟩, fun h =>
     let ⟨a, b⟩ := h1.2.1 h; let ⟨c, d⟩ := h2.2.1 a
     ⟨c, fun p n r hn hr => (d p n r hn hr).elim (fun h => b p n r h.1 h.2) .inr⟩, fun h => h2.2.2 (h1.2.2 h)⟩
 
@@ -123,10 +123,11 @@ theorem k_lift {e : Except String α} : K N (StateT.lift e : LM α) := fun s _ _
 theorem k_map {m : LM α} {f : α → β} (h : K N m) : K N (f <$> m) := fun _ _ _ hr =>
   let ⟨_, ha, _⟩ := runs_map hr; h _ _ _ ha
 
-theorem k_modify {f : St → St} (h : ∀ s, (f s).tests = s.tests ∧ (f s).names = s.names ∧ (f s).rels = s.rels ∧ (f s).numbers = s.numbers) : K N (modify f : LM PUnit) :=
+theorem k_modify {f : St → St} (h : ∀ s, (f s).tests = s.tests ∧ (f s).names = s.names ∧ (f s).rels = s.rels ∧ (f s).numbers = s.numbers)
+    (hu : ∀ s, ∀ p ∈ s.used, p ∈ (f s).used) : K N (modify f : LM PUnit) :=
   fun s _ _ hr => by
     obtain rfl := runs_modify hr
-    exact ⟨fun i g hg => by rw [(h s).1]; exact hg, .refl (h s).2.1 (h s).2.2.1,
+    exact ⟨⟨fun i g hg => by rw [(h s).1]; exact hg, hu s⟩, .refl (h s).2.1 (h s).2.2.1,
       fun hp => by unfold Placed; rw [(h s).2.1, (h s).2.2.2]; exact hp⟩
 
 theorem k_mapM {f : α → LM β} (h : ∀ a, K N (f a)) : ∀ es : List α, K N (es.mapM f)
@@ -143,7 +144,7 @@ theorem k_var {x : String} : K N (Load.var x) := fun s a t hr => by
     · obtain ⟨_, t2, h3, h4⟩ := runs_bind h2
       obtain rfl := runs_set h3
       obtain ⟨-, rfl⟩ := runs_pure h4
-      exact ⟨fun _ _ h => h, .refl rfl rfl, id⟩
+      exact ⟨⟨fun _ _ h => h, fun _ h => h⟩, .refl rfl rfl, id⟩
     · exact (runs_throw h2).elim
 
 theorem k_fresh : K N Load.fresh := fun s a t hr => by
@@ -154,7 +155,7 @@ theorem k_fresh : K N Load.fresh := fun s a t hr => by
   · obtain ⟨_, t2, h3, h4⟩ := runs_bind h2
     obtain rfl := runs_set h3
     obtain ⟨-, rfl⟩ := runs_pure h4
-    exact ⟨fun _ _ h => h, .refl rfl rfl, id⟩
+    exact ⟨⟨fun _ _ h => h, fun _ h => h⟩, .refl rfl rfl, id⟩
   · exact (runs_throw h2).elim
 
 theorem k_call {f : String} : K N (Load.call f) := fun s a t hr => by
@@ -166,7 +167,7 @@ theorem k_call {f : String} : K N (Load.call f) := fun s a t hr => by
   · obtain ⟨_, t2, h3, h4⟩ := runs_bind h2
     obtain rfl := runs_set h3
     obtain ⟨-, rfl⟩ := runs_pure h4
-    exact ⟨fun _ _ h => h, .refl rfl rfl, id⟩
+    exact ⟨⟨fun _ _ h => h, fun _ h => h⟩, .refl rfl rfl, id⟩
 
 theorem k_relation {n : String} {r : Core.Rel} (hn : N n (relAr r)) : K N (Load.relation n r) := fun s a t hr => by
   unfold Load.relation at hr
@@ -182,7 +183,7 @@ theorem k_relation {n : String} {r : Core.Rel} (hn : N n (relAr r)) : K N (Load.
     Except.pure, Except.ok.injEq, Prod.mk.injEq] at h4
   obtain ⟨rfl, rfl⟩ := h4
   simp only [Option.isSome_iff_ne_none, ne_eq, Decidable.not_not] at hnew
-  refine ⟨fun _ _ h => h, fun hsz => ⟨by simp [hsz], fun p m q hm hq => ?_⟩, fun hp p m hm => ?_⟩
+  refine ⟨⟨fun _ _ h => h, fun _ h => h⟩, fun hsz => ⟨by simp [hsz], fun p m q hm hq => ?_⟩, fun hp p m hm => ?_⟩
   rotate_left
   · simp only [Array.getElem?_push] at hm ⊢
     split at hm
@@ -203,7 +204,7 @@ theorem k_ordered [Inhabited α] {n : String} {args : List α} : K N (ordered n 
 theorem k_pushTest {op : EF.Cmp} : K N (modify fun s : St => { s with tests := s.tests.push op } : LM PUnit) :=
   fun s _ _ hr => by
     obtain rfl := runs_modify hr
-    refine ⟨fun i g hg => ?_, .refl rfl rfl, id⟩
+    refine ⟨⟨fun i g hg => ?_, fun _ h => h⟩, .refl rfl rfl, id⟩
     obtain ⟨hlt, h⟩ := Array.getElem?_eq_some_iff.1 hg
     simp only [Array.getElem?_push, if_neg (Nat.ne_of_lt hlt)]
     rw [Array.getElem?_eq_getElem hlt, h]
@@ -219,7 +220,7 @@ macro "walk" : tactic => `(tactic| repeat' first
   | with_reducible refine k_mapM (fun _ => ?_) _
   | with_reducible refine k_bind ?_ fun _ => ?_
   | with_reducible refine k_map ?_
-  | exact k_modify fun _ => ⟨rfl, rfl, rfl, rfl⟩
+  | exact k_modify (fun _ => ⟨rfl, rfl, rfl, rfl⟩) fun _ _ h => h
   | split)
 
 section
@@ -233,10 +234,16 @@ theorem k_test (op : EF.Cmp) : K N (Load.test op) := by
   split
   · exact k_pure
   · exact k_bind k_get fun _ => k_bind k_pushTest fun _ => k_bind (k_relation (hC op)) fun _ =>
-      k_bind (k_modify fun _ => ⟨rfl, rfl, rfl, rfl⟩) fun _ => k_pure
+      k_bind (k_modify (fun _ => ⟨rfl, rfl, rfl, rfl⟩) fun _ _ h => h) fun _ => k_pure
 
 omit hC in
-theorem k_read {p : ℕ} {rs : List ℕ} : K N (Load.read p rs) := by unfold Load.read; walk
+theorem k_read {p : ℕ} {rs : List ℕ} : K N (Load.read p rs) := by
+  unfold Load.read
+  refine k_bind (k_modify (fun _ => ⟨rfl, rfl, rfl, rfl⟩) fun s q h => ?_) fun _ => k_pure
+  dsimp only
+  split
+  · exact h
+  · exact .tail _ h
 
 omit hC in
 mutual
@@ -617,7 +624,7 @@ theorem cmpsOk_load {sf : St} (h : Load.load pg = .ok l) (hgo : (loadGo pg).run 
   obtain ⟨f, e1, e2⟩ := r4 _ (mem_find hq)
   unfold RunCheck.cmpOk
   rw [hn]
-  simp only [(loadGo_out hgo).1, (loadGo_out hgo).2.2, hrels, Array.getElem?_toList, hle.rels _ _ e1, k.1 _ _ e2, hokf.numName _ _ hn]
+  simp only [(loadGo_out hgo).1, (loadGo_out hgo).2.2, hrels, Array.getElem?_toList, hle.rels _ _ e1, k.1.1 _ _ e2, hokf.numName _ _ hn]
   cases op <;> rfl
 
 #print axioms namesOk_load

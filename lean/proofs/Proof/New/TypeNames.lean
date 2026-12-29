@@ -225,6 +225,16 @@ theorem firstPass_names (m : Bool) {f : Formula} (h : HasN E L f) : HasN E L (fi
 
 /-! ### The typing -/
 
+theorem found_of {sg : Efc.Sig} {e : String} {x : Efc.SigEntry} {p : Efc.Pred} (h : sg.findExn e = .ok x) (hx : Efc.Sig.unpred x = .ok p) :
+    ∃ p, sg.find? e = some (.pred p) := by
+  unfold Efc.Sig.findExn at h
+  split at h
+  · rename_i y hy; cases h
+    cases x with
+    | func _ => cases hx
+    | pred q => exact ⟨q, hy⟩
+  · cases h
+
 theorem event_of {sg : Efc.Sig} {e : String} {x : Efc.SigEntry} {p : Efc.Pred} (h : sg.findExn e = .ok x) (hx : Efc.Sig.unpred x = .ok p) :
     e ∈ sg.eventNames := by
   unfold Efc.Sig.findExn at h
@@ -246,97 +256,137 @@ theorem event_of {sg : Efc.Sig} {e : String} {x : Efc.SigEntry} {p : Efc.Pred} (
 /-- What the typing gives: every name is a let or an event of the signature. -/
 abbrev Known (E L : String → Prop) (sg : Efc.Sig) (x : String) : Prop := E x ∧ (L x ∨ x ∈ sg.eventNames)
 
+/-- What the typing gives for an occurrence: a use of a let has as many arguments as the let has parameters, a name that is not
+    a let in scope is an event of the signature, and a let has not the name of one in whose scope it is, but for inlined ones (`P`). -/
+def Typed (P : Prop) (E L : String → Prop) (sg : Efc.Sig) (s : Scope) (r : String) (o : Occ) : Prop :=
+  (Known E L sg r ∧ (o.isLet = true → L r)) ∧ (∀ n, o = .use n → (∀ k, s r = some k → n = k) ∧ (s r = none → ∃ p, sg.find? r = some (.pred p))) ∧
+    (∀ n, o = .binds n → s r = none ∨ P) ∧ ∀ n, o = .prime n → P
+
+/-- The lets in scope are those that the typing knows. -/
+def Knows (L : String → Prop) (lt : Typing.LetTypes) (s : Scope) : Prop := ∀ r, s r = (lt.find r).map (·.length) ∧ ((lt.find r).isSome → L r)
+
+theorem convertL_len {c : Ctxt} : ∀ {ts : List (Efc.Term String)} {us}, Typing.convertL c ts = .ok us → us.length = ts.length
+  | [], us, h => by unfold Typing.convertL at h; cases h; rfl
+  | t :: ts, us, h => by
+    unfold Typing.convertL at h
+    obtain ⟨_, -, h⟩ := ok_bind.1 h; obtain ⟨_, h1, h⟩ := ok_bind.1 h; cases h
+    simp [convertL_len h1]
+
+theorem let_len {sg : Efc.Sig} {c : Ctxt} {p : String} {tts : List TTT} {ts : List (Efc.Term String)} {r} (h : Check.checkTermsTtts sg c p tts ts = .ok r) :
+    ts.length = tts.length := by
+  unfold Check.checkTermsTtts at h
+  split at h
+  · rename_i e; simpa using e
+  · cases h
+
+theorem typed_let {P : Prop} {sg : Efc.Sig} {s : Scope} {r : String} {o : Occ} (hE : E r) (hL : L r) (ho : o.isLet = true) (hs : s r = none ∨ P)
+    (hp : ∀ n, o = .prime n → P) : Typed P E L sg s r o := ⟨⟨⟨hE, .inl hL⟩, fun _ => hL⟩, fun n e => (by rw [e] at ho; cases ho), fun _ _ => hs, hp⟩
+
 open Typing in
 mutual
-theorem ty (sg : Efc.Sig) : ∀ (f : Formula) (lt : LetTypes) (c : Ctxt), HasN E L f → (∀ r x, lt.find r = some x → L r) →
-    ∀ r, ofFormula sg lt c f = .ok r → HasN (Known E L sg) L r.2
-  | .mk f u, lt, c, h, hl, r, e => by
+theorem ty {P : Prop} (sg : Efc.Sig) : ∀ (f : Formula) (lt : LetTypes) (c : Ctxt) (s : Scope), (F.hasPrime f = true → P) → HasN E L f → Knows L lt s →
+    ∀ r, ofFormula sg lt c f = .ok r → Sc (Typed P E L sg) s r.2
+  | .mk f u, lt, c, s, hp, h, hl, r, e => by
     unfold ofFormula at e
     obtain ⟨a, e1, e⟩ := ok_bind.1 e; cases e
-    exact mk' (tyF sg f lt c (un h) hl a e1)
-theorem tyF (sg : Efc.Sig) : ∀ (f : Form String Unit) (lt : LetTypes) (c : Ctxt), PartsN E L f → (∀ r x, lt.find r = some x → L r) →
-    ∀ r, ofForm sg lt c f = .ok r → PartsN (Known E L sg) L r.2
-  | .TT, lt, c, h, hl, r, e | .FF, lt, c, h, hl, r, e => by unfold ofForm at e; cases e; trivial
-  | .eqConst .., lt, c, h, hl, r, e => by
+    exact sc_mk.2 (tyF sg f lt c s (by simpa only [F.hasPrime] using hp) (un h) hl a e1)
+theorem tyF {P : Prop} (sg : Efc.Sig) : ∀ (f : Form String Unit) (lt : LetTypes) (c : Ctxt) (s : Scope), (Form.hasPrime f = true → P) → PartsN E L f → Knows L lt s →
+    ∀ r, ofForm sg lt c f = .ok r → ScF (Typed P E L sg) s r.2
+  | .TT, lt, c, s, hp, h, hl, r, e | .FF, lt, c, s, hp, h, hl, r, e => by unfold ofForm at e; cases e; trivial
+  | .eqConst .., lt, c, s, hp, h, hl, r, e => by
     unfold ofForm at e
     obtain ⟨_, -, e⟩ := ok_bind.1 e; obtain ⟨_, -, e⟩ := ok_bind.1 e; cases e; trivial
-  | .pred p ts, lt, c, h, hl, r, e => by
+  | .pred p ts, lt, c, s, hp, h, hl, r, e => by
     unfold ofForm at e
     split at e
-    · obtain ⟨_, -, e⟩ := ok_bind.1 e; obtain ⟨_, -, e⟩ := ok_bind.1 e; cases e
-      exact ⟨h, .inl (hl _ _ ‹_›)⟩
-    · obtain ⟨x, e1, e⟩ := ok_bind.1 e; obtain ⟨q, e2, e⟩ := ok_bind.1 e
+    · rename_i tts hf
+      obtain ⟨_, e1, e⟩ := ok_bind.1 e; obtain ⟨_, e2, e⟩ := ok_bind.1 e; cases e
+      refine ⟨⟨⟨h, .inl ((hl p).2 (by rw [hf]; rfl))⟩, fun h => by cases h⟩, fun n hn => ?_, fun n h => (by cases h), fun n h => by cases h⟩
+      cases hn
+      rw [(hl p).1, hf]
+      exact ⟨fun k hk => (by cases hk; rw [convertL_len e2, let_len e1]), fun h => by cases h⟩
+    · rename_i hf
+      obtain ⟨x, e1, e⟩ := ok_bind.1 e; obtain ⟨q, e2, e⟩ := ok_bind.1 e
       dsimp only at e
       split at e
       · obtain ⟨_, -, e⟩ := ok_bind.1 e; obtain ⟨_, -, e⟩ := ok_bind.1 e; cases e
-        exact ⟨h, .inr (event_of e1 e2)⟩
+        refine ⟨⟨⟨h, .inr (event_of e1 e2)⟩, fun h => by cases h⟩, fun n _ => ?_, fun n h => (by cases h), fun n h => by cases h⟩
+        rw [(hl p).1, hf]
+        exact ⟨fun k hk => (by cases hk), fun _ => found_of e1 e2⟩
       · obtain ⟨_, -, e⟩ := ok_bind.1 e; obtain ⟨_, -, e⟩ := ok_bind.1 e; cases e
         trivial
-  | .pred' p ts g, lt, c, h, hl, r, e => by
+  | .pred' p ts g, lt, c, s, hp, h, hl, r, e => by
     unfold ofForm at e
     obtain ⟨a, e1, e⟩ := ok_bind.1 e; obtain ⟨_, -, e⟩ := ok_bind.1 e; cases e
-    exact ⟨⟨⟨h.1.1, .inl h.1.2⟩, h.1.2⟩, ty sg g lt c h.2 hl a e1⟩
-  | .flet n en vs g k, lt, c, h, hl, r, e => by
+    exact ⟨typed_let h.1.1 h.1.2 rfl (.inr (hp (by simp [Form.hasPrime]))) (fun _ _ => hp (by simp [Form.hasPrime])), ty sg g lt c s (fun h => hp (by simp [Form.hasPrime, h])) h.2 hl a e1⟩
+  | .flet n en vs g k, lt, c, s, hp, h, hl, r, e => by
     unfold ofForm at e
     obtain ⟨a, e1, e⟩ := ok_bind.1 e
-    obtain ⟨_, -, e⟩ := ok_bind.1 e; obtain ⟨vt, -, e⟩ := ok_bind.1 e
+    obtain ⟨_, -, e⟩ := ok_bind.1 e; obtain ⟨vt, e3, e⟩ := ok_bind.1 e
     dsimp only at e
     split at e
     · obtain ⟨_, e2, -⟩ := ok_bind.1 e; cases e2
-    obtain ⟨_, -, e⟩ := ok_bind.1 e; obtain ⟨b, e2, e⟩ := ok_bind.1 e; obtain ⟨_, -, e⟩ := ok_bind.1 e; cases e
-    refine ⟨⟨⟨h.1.1, .inl h.1.2⟩, h.1.2⟩, ty sg g lt c h.2.1 hl a e1, ty sg k _ _ h.2.2 (fun r x hr => ?_) b e2⟩
-    rw [EnfflashVerified.Front.amap_find_set] at hr
-    split at hr
-    · rename_i hq; exact (show n = r by first | simpa using hq | simpa using hq.symm) ▸ h.1.2
-    · exact hl _ _ hr
-  | .flet' n en vs g k, lt, c, h, hl, r, e => by
+    rename_i hn
+    obtain ⟨_, -, e⟩ := ok_bind.1 e; obtain ⟨b, e2, e⟩ := ok_bind.1 e; obtain ⟨_, e4, e⟩ := ok_bind.1 e; cases e
+    refine ⟨typed_let h.1.1 h.1.2 rfl (.inl (by rw [(hl n).1, Option.not_isSome_iff_eq_none.1 hn]; rfl)) (fun _ h => by cases h), ty sg g lt c s (fun h => hp (by simp [Form.hasPrime, h])) h.2.1 hl a e1, ty sg k _ _ _ (fun h => hp (by simp [Form.hasPrime, h])) h.2.2 (fun r => ?_) b e2⟩
+    rw [Bridge.mapM_length e4, ← Bridge.mapM_length e3]
+    unfold Scope.on
+    rw [EnfflashVerified.Front.amap_find_set]
+    by_cases hq : r = n
+    · subst hq; simpa using h.1.2
+    · have hq' : ¬ n = r := fun h => hq h.symm
+      simpa only [if_neg hq, if_neg hq', beq_iff_eq] using hl r
+  | .flet' n en vs g k, lt, c, s, hp, h, hl, r, e => by
     unfold ofForm at e
     obtain ⟨a, e1, e⟩ := ok_bind.1 e; obtain ⟨b, e2, e⟩ := ok_bind.1 e; obtain ⟨_, -, e⟩ := ok_bind.1 e; cases e
-    exact ⟨⟨⟨h.1.1, .inl h.1.2⟩, h.1.2⟩, ty sg g lt c h.2.1 hl a e1, ty sg k lt _ h.2.2 hl b e2⟩
-  | .agg _ _ _ _ g, lt, c, h, hl, r, e => by
+    exact ⟨typed_let h.1.1 h.1.2 rfl (.inr (hp (by simp [Form.hasPrime]))) (fun _ _ => hp (by simp [Form.hasPrime])), ty sg g lt c s (fun h => hp (by simp [Form.hasPrime, h])) h.2.1 hl a e1, ty sg k lt _ s (fun h => hp (by simp [Form.hasPrime, h])) h.2.2 hl b e2⟩
+  | .agg _ _ _ _ g, lt, c, s, hp, h, hl, r, e => by
     unfold ofForm at e
     obtain ⟨a, e1, e⟩ := ok_bind.1 e; obtain ⟨_, -, e⟩ := ok_bind.1 e; obtain ⟨_, -, e⟩ := ok_bind.1 e
     obtain ⟨_, -, e⟩ := ok_bind.1 e; cases e
-    exact ty sg g lt c h hl a e1
-  | .top _ _ _ _ g, lt, c, h, hl, r, e => by
+    exact ty sg g lt c s (by simpa only [Form.hasPrime] using hp) h hl a e1
+  | .top _ _ _ _ g, lt, c, s, hp, h, hl, r, e => by
     unfold ofForm at e
     obtain ⟨a, e1, e⟩ := ok_bind.1 e; obtain ⟨_, -, e⟩ := ok_bind.1 e
     dsimp only at e
     split at e
     · obtain ⟨_, e2, -⟩ := ok_bind.1 e; cases e2
     obtain ⟨_, -, e⟩ := ok_bind.1 e; obtain ⟨_, -, e⟩ := ok_bind.1 e; obtain ⟨_, -, e⟩ := ok_bind.1 e; cases e
-    exact ty sg g lt c h hl a e1
-  | .exists _ g, lt, c, h, hl, r, e | .forall _ g, lt, c, h, hl, r, e => by
+    exact ty sg g lt c s (by simpa only [Form.hasPrime] using hp) h hl a e1
+  | .exists _ g, lt, c, s, hp, h, hl, r, e | .forall _ g, lt, c, s, hp, h, hl, r, e => by
     unfold ofForm at e
     obtain ⟨a, e1, e⟩ := ok_bind.1 e; obtain ⟨_, -, e⟩ := ok_bind.1 e; cases e
-    exact ty sg g lt c h hl a e1
-  | .neg g, lt, c, h, hl, r, e | .prev _ g, lt, c, h, hl, r, e | .next _ g, lt, c, h, hl, r, e | .once _ g, lt, c, h, hl, r, e
-  | .eventually _ g, lt, c, h, hl, r, e | .historically _ g, lt, c, h, hl, r, e | .always _ g, lt, c, h, hl, r, e
-  | .type g _, lt, c, h, hl, r, e | .label _ g, lt, c, h, hl, r, e => by
+    exact ty sg g lt c s (by simpa only [Form.hasPrime] using hp) h hl a e1
+  | .neg g, lt, c, s, hp, h, hl, r, e | .prev _ g, lt, c, s, hp, h, hl, r, e | .next _ g, lt, c, s, hp, h, hl, r, e | .once _ g, lt, c, s, hp, h, hl, r, e
+  | .eventually _ g, lt, c, s, hp, h, hl, r, e | .historically _ g, lt, c, s, hp, h, hl, r, e | .always _ g, lt, c, s, hp, h, hl, r, e
+  | .type g _, lt, c, s, hp, h, hl, r, e | .label _ g, lt, c, s, hp, h, hl, r, e => by
     unfold ofForm at e
     obtain ⟨a, e1, e⟩ := ok_bind.1 e; cases e
-    exact ty sg g lt c h hl a e1
-  | .and _ fs, lt, c, h, hl, r, e | .or _ fs, lt, c, h, hl, r, e => by
+    exact ty sg g lt c s (by simpa only [Form.hasPrime] using hp) h hl a e1
+  | .and _ fs, lt, c, s, hp, h, hl, r, e | .or _ fs, lt, c, s, hp, h, hl, r, e => by
     unfold ofForm at e
     obtain ⟨a, e1, e⟩ := ok_bind.1 e; cases e
-    exact tyL sg fs lt c h hl a e1
-  | .imp _ g k, lt, c, h, hl, r, e | .since _ _ g k, lt, c, h, hl, r, e | .until _ _ g k, lt, c, h, hl, r, e => by
+    exact tyL sg fs lt c s (by simpa only [Form.hasPrime] using hp) h hl a e1
+  | .imp _ g k, lt, c, s, hp, h, hl, r, e | .since _ _ g k, lt, c, s, hp, h, hl, r, e | .until _ _ g k, lt, c, s, hp, h, hl, r, e => by
     unfold ofForm at e
     obtain ⟨a, e1, e⟩ := ok_bind.1 e; obtain ⟨b, e2, e⟩ := ok_bind.1 e; cases e
-    exact ⟨ty sg g lt c h.1 hl a e1, ty sg k lt _ h.2 hl b e2⟩
-theorem tyL (sg : Efc.Sig) : ∀ (fs : List Formula) (lt : LetTypes) (c : Ctxt), AllN E L fs → (∀ r x, lt.find r = some x → L r) →
-    ∀ r, ofFormulas sg lt c fs = .ok r → AllN (Known E L sg) L r.2
-  | [], lt, c, h, hl, r, e => by unfold ofFormulas at e; cases e; exact gl_nil
-  | f :: fs, lt, c, h, hl, r, e => by
+    exact ⟨ty sg g lt c s (fun h => hp (by simp [Form.hasPrime, h])) h.1 hl a e1, ty sg k lt _ s (fun h => hp (by simp [Form.hasPrime, h])) h.2 hl b e2⟩
+theorem tyL {P : Prop} (sg : Efc.Sig) : ∀ (fs : List Formula) (lt : LetTypes) (c : Ctxt) (s : Scope), (F.hasPrimeL fs = true → P) → AllN E L fs → Knows L lt s →
+    ∀ r, ofFormulas sg lt c fs = .ok r → ScL (Typed P E L sg) s r.2
+  | [], lt, c, s, hp, h, hl, r, e => by unfold ofFormulas at e; cases e; trivial
+  | f :: fs, lt, c, s, hp, h, hl, r, e => by
     unfold ofFormulas at e; rw [gl_cons] at h
     obtain ⟨a, e1, e⟩ := ok_bind.1 e; obtain ⟨b, e2, e⟩ := ok_bind.1 e; cases e
-    exact gl_cons.2 ⟨ty sg f lt c h.1 hl a e1, tyL sg fs lt _ h.2 hl b e2⟩
+    exact ⟨ty sg f lt c s (fun h => hp (by simp [F.hasPrimeL, h])) h.1 hl a e1, tyL sg fs lt _ s (fun h => hp (by simp [F.hasPrimeL, h])) h.2 hl b e2⟩
 end
 
-theorem typeFormula_names {sg : Efc.Sig} {f : Formula} {g : TyFormula} (h : HasN E L f) (e : typeFormula sg f = .ok g) :
-    HasN (Known E L sg) L g := by
-  have key : ∀ {c r}, Typing.ofFormula sg [] c f = .ok r → HasN (Known E L sg) L r.2 := fun {c r} e1 =>
-    ty sg f [] c h (fun _ _ h => by cases h) r e1
+/-- The scope at the top: no let. -/
+def Scope.none : Scope := fun _ => Option.none
+
+theorem typeFormula_sc {P : Prop} {sg : Efc.Sig} {f : Formula} {g : TyFormula} (hp : F.hasPrime f = true → P) (h : HasN E L f) (e : typeFormula sg f = .ok g) :
+    Sc (Typed P E L sg) Scope.none g := by
+  have key : ∀ {c r}, Typing.ofFormula sg [] c f = .ok r → Sc (Typed P E L sg) Scope.none r.2 := fun {c r} e1 =>
+    ty sg f [] c _ hp h (fun _ => ⟨rfl, fun h => by cases h⟩) r e1
   unfold typeFormula at e
   split at e
   · rename_i e1; cases e; exact key e1
@@ -346,21 +396,26 @@ theorem typeFormula_names {sg : Efc.Sig} {f : Formula} {g : TyFormula} (h : HasN
       · rename_i e1; cases e; exact key e1
       · cases e
 
-/-- **From the policy to the typed formula**: each name is one of the policy, and an event of the signature or a let of the
-    policy; each let is one of the policy. -/
-theorem front0_names {sg : Efc.Sig} {φ : MFOTL} {f : Formula} {f0 : TyFormula} {m : Bool} (h : resugar φ = .ok f)
-    (h1 : typedCopy sg (firstPass m f) = .ok f0) :
-    (∀ x ∈ fNames f0, x ∈ names φ ∧ (x ∈ lets φ ∨ x ∈ sg.eventNames)) ∧ ∀ r ∈ lNames f0, r ∈ lets φ := by
-  have hf := firstPass_names m (resugar_names φ ⟨fun _ h => h, fun _ h => h⟩ h)
+/-- **What the typing gives**, for a typed copy of the policy. -/
+theorem typedCopy_sc {P : Prop} {sg : Efc.Sig} {f : Formula} {f0 : TyFormula} (h : HasN E L f) (h1 : typedCopy sg f = .ok f0)
+    (hp : ∀ f', convertVars f = .ok f' ∨ convertVarsOwn f = .ok f' → F.hasPrime f' = true → P) : Sc (Typed P E L sg) Scope.none f0 := by
   unfold typedCopy at h1
   split at h1
   · rename_i e; cases h1
     obtain ⟨f', e1, e2⟩ := except_bind_ok e
-    exact typeFormula_names (convertVars_names hf e1) e2
+    exact typeFormula_sc (hp _ (.inl e1)) (convertVars_names h e1) e2
   · split at h1
     · rename_i e; cases h1
       obtain ⟨f', e1, e2⟩ := except_bind_ok e
-      exact typeFormula_names (convertVarsOwn_names hf e1) e2
+      exact typeFormula_sc (hp _ (.inr e1)) (convertVarsOwn_names h e1) e2
     · cases h1
+
+/-- **From the policy to the typed formula**: each name is one of the policy, and an event of the signature or a let of the
+    policy; each let is one of the policy. -/
+theorem front0_names {sg : Efc.Sig} {φ : MFOTL} {f : Formula} {f0 : TyFormula} {m : Bool} (h : resugar φ = .ok f)
+    (h1 : typedCopy sg (firstPass m f) = .ok f0) :
+    (∀ x ∈ fNames f0, x ∈ names φ ∧ (x ∈ lets φ ∨ x ∈ sg.eventNames)) ∧ ∀ r ∈ lNames f0, r ∈ lets φ :=
+  hasN_iff.2 (hasA_occ.2 (sc_mono (A := fun r o => Known (· ∈ names φ) (· ∈ lets φ) sg r ∧ (o.isLet = true → r ∈ lets φ)) (fun _ _ _ h => h.1) f0 _
+    (typedCopy_sc (P := True) (firstPass_names m (resugar_names φ ⟨fun _ h => h, fun _ h => h⟩ h)) h1 fun _ _ _ => trivial)))
 end EnfflashVerified.TypeNames
 #print axioms EnfflashVerified.TypeNames.front0_names

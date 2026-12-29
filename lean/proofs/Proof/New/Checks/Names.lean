@@ -136,12 +136,11 @@ theorem frontLetsAt_of {fs : Bool} {f : TyFormula} {evs : List String} : ∀ p �
   have a0 : HasN (· ∈ fNames f) (· ∈ lNames f) f := ⟨fun _ h => h, fun _ h => h⟩
   have a2 := FrontNames.convertVars_names (gpn true f a0) h2
   have a3 : HasN E1 L1 ((convertLets [] f2).run' []) :=
-    FrontNames.cl (fun x h => .inl h) (fun r _ hr => ⟨⟨.inr ⟨r, hr, .inl rfl⟩, r, hr, .inl rfl⟩, fun k => ⟨.inr ⟨r, hr, .inr ⟨k, rfl⟩⟩, r, hr, .inr ⟨k, rfl⟩⟩⟩)
-      f2 [] [] a2 fun _ _ e => by cases e
+    FrontNames.convertLets_names (fun x h => .inl h) (fun r _ hr x hx => ⟨.inr ⟨r, hr, hx⟩, r, hr, hx⟩) a2
   have a4 : HasN E2 L2 (dropDead false ((convertLets [] f2).run' [])) :=
-    FrontNames.dd (fun x h => h.imp_right fun ⟨r, hr, h⟩ => ⟨r, hr, x, h, .inl rfl⟩)
+    FrontNames.dropDead_names (fun x h => h.imp_right fun ⟨r, hr, h⟩ => ⟨r, hr, x, h, .inl rfl⟩)
       (fun x _ ⟨r, hr, h⟩ => ⟨⟨.inr ⟨r, hr, x, h, .inl rfl⟩, r, hr, x, h, .inl rfl⟩, .inr ⟨r, hr, x, h, .inr rfl⟩, r, hr, x, h, .inr rfl⟩)
-      _ [] a3 fun _ _ e => by cases e
+      a3
   have a5 := FrontNames.ul true false _ [] (FrontNames.ap _ (FrontNames.cf [] _ a4)) (fun _ _ e => by cases e) _ h5
   have a6 : HasN E2 L2 (fixIf fs (simpIf false (pushQ false f5))) := by
     have : HasN E2 L2 (simpIf false (pushQ false f5)) := FrontNames.pi _ (FrontNames.pq _ _ _ le_rfl a5)

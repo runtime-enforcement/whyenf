@@ -166,8 +166,8 @@ theorem last_names {g : TF} (h : NF P g) : NF P (lastNext g) := by
   | some x => exact nl_cons.2 ⟨h, nexts_names g h⟩ x (List.mem_of_getLast? e)
 
 attribute [local irreducible] heldOf in
-/-- **The typing makes only held lets whose names are the formula's.** -/
-theorem post_aux : ∀ (k : Nat) (f : TF) (t : Enftype), F.size f ≤ k → NF P f → Post (HeldOk (start ctx) P) (fun _ => True) (aux ctx m t f) := by
+/-- `aux` keeps what `heldOf` keeps, for the formulas with names in `P`. -/
+theorem post_aux_of {I : St → Prop} (hh : ∀ i f, NF P f → Post I (fun _ => True) (heldOf ctx m i f)) : ∀ (k : Nat) (f : TF) (t : Enftype), F.size f ≤ k → NF P f → Post I (fun _ => True) (aux ctx m t f) := by
   intro k
   induction k with
   | zero => intro f t hk; rw [F.size_form] at hk; omega
@@ -175,21 +175,21 @@ theorem post_aux : ∀ (k : Nat) (f : TF) (t : Enftype), F.size f ≤ k → NF P
     intro f t hk hf
     have hs := F.size_form f
     have hp := nf_form.2 hf
-    have L : ∀ (fs : List TF) t, F.sizeL fs ≤ k → NL P fs → Post (HeldOk (start ctx) P) (fun _ => True) (auxL ctx m t fs) := by
+    have L : ∀ (fs : List TF) t, F.sizeL fs ≤ k → NL P fs → Post I (fun _ => True) (auxL ctx m t fs) := by
       intro fs
       induction fs with
       | nil => intro t _ _; rw [auxL]; exact pure_true
       | cons f fs il =>
         intro t hk h; rw [F.sizeL] at hk; rw [nl_cons] at h; rw [auxL]
         exact post_bind (ih f t (by omega) h.1) fun _ _ => post_bind (il t (by omega) h.2) fun _ _ => pure_true
-    have O : ∀ (fs l : List TF) t, F.sizeL fs ≤ k → NL P fs → Post (HeldOk (start ctx) P) (fun _ => True) (runOr ctx m t l fs) := by
+    have O : ∀ (fs l : List TF) t, F.sizeL fs ≤ k → NL P fs → Post I (fun _ => True) (runOr ctx m t l fs) := by
       intro fs
       induction fs with
       | nil => intro l t _ _; rw [runOr]; exact pure_true
       | cons f fs il =>
         intro l t hk h; rw [F.sizeL] at hk; rw [nl_cons] at h; rw [runOr]
         exact post_bind (il _ t (by omega) h.2) fun _ _ => post_bind (ih f t (by omega) h.1) fun _ _ => pure_true
-    have A : ∀ (fs l : List TF) t, F.sizeL fs ≤ k → NL P fs → Post (HeldOk (start ctx) P) (fun _ => True) (runAnd ctx m t l fs) := by
+    have A : ∀ (fs l : List TF) t, F.sizeL fs ≤ k → NL P fs → Post I (fun _ => True) (runAnd ctx m t l fs) := by
       intro fs
       induction fs with
       | nil => intro l t _ _; rw [runAnd]; exact pure_true
@@ -217,8 +217,8 @@ theorem post_aux : ∀ (k : Nat) (f : TF) (t : Enftype), F.size f ≤ k → NF P
       | exact L _ _ (by omega) hp
       | exact O _ _ _ (by omega) hp
       | exact A _ _ _ (by omega) hp
-      | exact post_held hp
-      | exact post_held (ac _ (mk_iff.2 hp))
+      | exact hh _ _ hp
+      | exact hh _ _ (ac _ (mk_iff.2 hp))
       | exact ih _ _ (by have := size_lastNext ‹TF›; omega) (last_names hp)
       | exact ih _ _ (by have := F.size_lt_sizeL (List.mem_of_getLast? ‹List.getLast? _ = _›); omega)
           (hp _ (List.mem_of_getLast? ‹List.getLast? _ = _›))
@@ -227,17 +227,25 @@ theorem post_aux : ∀ (k : Nat) (f : TF) (t : Enftype), F.size f ≤ k → NF P
       | exact ih _ _ (by simp only [F.size, Form.size, F.sizeL]; omega)
           (nf_mk.2 (parts.2 (nl_cons.2 ⟨hp.1, nl_cons.2 ⟨hp.2, nl_nil⟩⟩)))
 
+/-- **The typing makes only held lets whose names are the formula's.** -/
+theorem post_aux (k : Nat) (f : TF) (t : Enftype) : F.size f ≤ k → NF P f → Post (HeldOk (start ctx) P) (fun _ => True) (aux ctx m t f) :=
+  post_aux_of (fun _ _ h => post_held h) k f t
+
 theorem HeldOk.upd {n : Nat} {s s' : St} (h : HeldOk n P s) (e : s'.held = s.held) : HeldOk n P s' := ⟨e ▸ h.num, e ▸ h.ln⟩
 
-theorem post_auxSols {ld : LetD} (hf : NF P ld.body) : Post (HeldOk (start ctx) P) (fun _ => True) (typeLetAuxSols ctx m ld) := by
+theorem post_auxSols_of {I : St → Prop} (hh : ∀ i f, NF P f → Post I (fun _ => True) (heldOf ctx m i f)) {ld : LetD} (hf : NF P ld.body) :
+    Post I (fun r => r.2.2.1.body = ld.body ∧ r.2.2.2.body = ld.body) (typeLetAuxSols ctx m ld) := by
   unfold typeLetAuxSols
-  refine post_bind (post_aux _ _ _ (Nat.le_refl _) hf) fun _ _ => ?_
+  refine post_bind (post_aux_of hh _ _ _ (Nat.le_refl _) hf) fun _ _ => ?_
   refine post_bind (post_get.weak) fun _ _ => ?_
   refine post_bind lift_true fun _ _ => ?_
-  refine post_bind (post_aux _ _ _ (Nat.le_refl _) hf) fun _ _ => ?_
+  refine post_bind (post_aux_of hh _ _ _ (Nat.le_refl _) hf) fun _ _ => ?_
   refine post_bind (post_get.weak) fun _ _ => ?_
   refine post_bind lift_true fun _ _ => ?_
-  exact pure_true
+  exact post_pure ⟨rfl, rfl⟩
+
+theorem post_auxSols {ld : LetD} (hf : NF P ld.body) : Post (HeldOk (start ctx) P) (fun _ => True) (typeLetAuxSols ctx m ld) :=
+  (post_auxSols_of (fun _ _ h => post_held h) hf).weak
 
 /-- The two triggers of a switch have the names of the let's body. -/
 theorem post_letAux {P' : String → Prop} {ld : LetD} {t : Trigger} (hf : NF P ld.body) (ht : NT P' t) :
@@ -256,29 +264,19 @@ theorem ns_now {t : Option Trigger} (h : ∀ t', t = some t' → NT P t') : NS P
   | none => exact ns_none
   | some t => exact ns_one fun u hu => by rw [List.mem_singleton.1 hu]; exact h t rfl
 
-theorem strip_names {f : TF} (h : NF P f) : NF P (stripExists f) := by
-  have key : ∀ f : TF, NF P f → NL P (allExists f).2 := by
-    intro f
-    match f with
-    | .mk form i =>
-      intro h
-      cases form with
-      | «exists» x g =>
-        have h : NF P g := parts.1 (nf_mk.1 h)
-        simp only [allExists]; exact nl_cons.2 ⟨h, strip_all g h⟩
-      | _ => simp only [allExists]; exact nl_nil
+theorem strip_all {E : String → Prop} {A : String → Occ → Prop} : ∀ f : TF, HasA E A f → AllA E A (allExists f).2
+  | .mk form i, h => by
+    cases form with
+    | «exists» x g => simp only [allExists]; exact la_cons.2 ⟨unA h, strip_all g (unA h)⟩
+    | _ => simp only [allExists]; exact la_nil
+
+theorem stripA {E : String → Prop} {A : String → Occ → Prop} {f : TF} (h : HasA E A f) : HasA E A (stripExists f) := by
   unfold stripExists
   cases e : (allExists f).2.getLast? with
   | none => exact h
-  | some g => exact key f h g (List.mem_of_getLast? e)
-where
-  strip_all : ∀ f : TF, NF P f → NL P (allExists f).2
-    | .mk form i, h => by
-      cases form with
-      | «exists» x g =>
-        have h : NF P g := parts.1 (nf_mk.1 h)
-        simp only [allExists]; exact nl_cons.2 ⟨h, strip_all g h⟩
-      | _ => simp only [allExists]; exact nl_nil
+  | some g => exact strip_all f h g (List.mem_of_getLast? e)
+
+theorem strip_names {f : TF} (h : NF P f) : NF P (stripExists f) := nf_iff.2 (hasN_iff.2 (stripA (hasN_iff.1 (nf_iff.1 h))))
 
 /-- **`typeLet` changes the map only at its let, whose switches have names of its body only.** `G` is any property of the map that
     such changes keep. -/

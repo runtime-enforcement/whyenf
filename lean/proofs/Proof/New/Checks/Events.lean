@@ -271,10 +271,29 @@ theorem sigArity_of (E : Events sg t') (hc : EF.compile sg py t' = .ok pg) (hl :
     simp [Check.width, h1, h2]
   · rfl
 
+/-- No definition of the program writes an event of the signature or `_tp`. -/
+theorem defs_apart (E : Events sg t') (hc : EF.compile sg py t' = .ok pg) (hl : Load.load pg = .ok l) {sf : St}
+    (hgo : (loadGo pg).run {} = .ok (l, sf)) {n : String} {k : ℕ} (hn : Arity.isEvent sg n = true ∨ n = "_tp")
+    (hk : sf.numbers.find n = some k) : ∀ d ∈ l.prog.defs, Check.defName d ≠ k := by
+  obtain ⟨s0, sf', -, -, hok, -, hdefs, -, -, -, -, -, -, -, -, hgo'⟩ := load_full hl
+  rw [hgo] at hgo'; cases hgo'
+  rintro d hd rfl
+  obtain ⟨it, hit, h⟩ := hdefs d hd
+  obtain ⟨q, hq, e, he, hname⟩ := item_lets hc it hit
+  have h3 : sf.numbers.find it.defName = some (Check.defName d) := by
+    cases it <;> cases d <;> simp only [DefOf] at h <;> first | exact h.elim | exact h.2.1 | exact h.1
+  have h4 : n = it.defName := by
+    have a := hok.numName _ _ hk
+    rw [hok.numName _ _ h3] at a; exact (Option.some.inj a).symm
+  rw [hname] at h4
+  rcases hn with hn | rfl
+  · exact E.lets q hq e he n hn h4
+  · exact E.tp q hq e he h4
+
 /-- **Check 25**: the events that the tool gives the engine are relations with rows that no definition writes. -/
 theorem inputsOk_of (E : Events sg t') (hc : EF.compile sg py t' = .ok pg) (hl : Load.load pg = .ok l) {sf : St}
     (hgo : (loadGo pg).run {} = .ok (l, sf)) : Sizes.inputsOk sg l = true := by
-  obtain ⟨s0, sf', -, -, hok, hrels, hdefs, -, -, -, -, -, -, -, -, hgo'⟩ := load_full hl
+  obtain ⟨s0, sf', -, -, -, hrels, -, -, -, -, -, -, -, -, -, hgo'⟩ := load_full hl
   rw [hgo] at hgo'; cases hgo'
   have hpl : Placed sf := (keep_load hgo).2.2 (fun p n h => by simp at h)
   refine List.all_eq_true.2 fun ⟨n, k⟩ hx => ?_
@@ -296,19 +315,7 @@ theorem inputsOk_of (E : Events sg t') (hc : EF.compile sg py t' = .ok pg) (hl :
       obtain ⟨q, h1, h2⟩ := (event_rel hgo).2 (by simp) hd
       rw [hk] at h1; cases h1
       exact ⟨1, false, by rw [hrels, Array.getElem?_toList]; exact h2⟩
-  have h2 : ∀ d ∈ l.prog.defs, Check.defName d ≠ k := by
-    rintro d hd rfl
-    obtain ⟨it, hit, h⟩ := hdefs d hd
-    obtain ⟨q, hq, e, he, hname⟩ := item_lets hc it hit
-    have h3 : sf.numbers.find it.defName = some (Check.defName d) := by
-      cases it <;> cases d <;> simp only [DefOf] at h <;> first | exact h.elim | exact h.2.1 | exact h.1
-    have h4 : n = it.defName := by
-      have a := hok.numName _ _ hk
-      rw [hok.numName _ _ h3] at a; exact (Option.some.inj a).symm
-    rw [hname] at h4
-    rcases hn with hn | rfl
-    · exact E.lets q hq e he n hn h4
-    · exact E.tp q hq e he h4
+  have h2 := defs_apart E hc hl hgo hn hk
   obtain ⟨a, w, h1⟩ := h1
   simp only [h1, Bool.true_and, Bool.or_eq_true]
   exact .inr (List.all_eq_true.2 fun d hd => by simpa using h2 d hd)
@@ -399,25 +406,33 @@ theorem front_names' {ps : Efc.Pol.PSig} (h : Efc.Pol.front ps φ = .ok (sg, f))
   · have := List.find?_eq_none.1 (Option.eq_none_iff_forall_not_mem.2 fun a ha => hle a ha) r hr
     exact this (List.contains_iff_mem.2 he)
 
+/-- What `front` gives makes the program of every build `Events`. -/
+theorem events_of {ps : Efc.Pol.PSig} {o : Fragment.Out} (h : Efc.Pol.front ps φ = .ok (sg, f)) (hf : verifiedFront fs sg f = .ok (f0, nf))
+    (ht : Result nf t) (hb : Fragment.build fs sg f0 py t = .ok o) : Events sg o.tnf' := by
+  obtain ⟨hL, hsub, hlet, -⟩ := front_names' h
+  obtain ⟨hev, hown, φ', hr, hs⟩ := front_events h
+  have hok := front_sigOk h
+  obtain ⟨-, h2, h3, -, -⟩ := build_parts hb
+  exact {
+  logged := hL, ok := hok, plain := hev
+  own := fun n hn => hown n (isEvent_mem hn) (by
+    obtain ⟨p, hp⟩ := isEvent_iff.1 hn
+    rcases hL n p hp with h | h
+    · exact h.2
+    · rintro rfl; simp at h)
+  lets := fun q hq e he n hn => prog_event hr hs hf hsub (lets_apart hr hlet) ht h3 hq he hn
+  tp := fun q hq e he => prog_lets hr hs hf ht h3 hq he (.inl rfl)
+  effects := effectsNamed (enforceable_of hok) h2 h3 }
+
 /-- **Checks 23, 25 and 29** of a program that is built. -/
 theorem checks_events {ps : Efc.Pol.PSig} {o : Fragment.Out} (h : Efc.Pol.front ps φ = .ok (sg, f)) (hf : verifiedFront fs sg f = .ok (f0, nf))
     (ht : Result nf t) (hb : Fragment.build fs sg f0 py t = .ok o) :
     Sizes.sigArity sg o.l = true ∧ Sizes.inputsOk sg o.l = true ∧ Sizes.sigNamed sg f0 o.l = true := by
-  obtain ⟨hL, hsub, hlet, htick⟩ := front_names' h
-  obtain ⟨hev, hown, φ', hr, hs⟩ := front_events h
-  have hok := front_sigOk h
+  obtain ⟨hL, -, -, htick⟩ := front_names' h
+  obtain ⟨-, -, φ', hr, hs⟩ := front_events h
   obtain ⟨-, h2, h3, h4, h5⟩ := build_parts hb
   have hc := compile_of h2 h3
-  have E : Events sg o.tnf' := {
-    logged := hL, ok := hok, plain := hev
-    own := fun n hn => hown n (isEvent_mem hn) (by
-      obtain ⟨p, hp⟩ := isEvent_iff.1 hn
-      rcases hL n p hp with h | h
-      · exact h.2
-      · rintro rfl; simp at h)
-    lets := fun q hq e he n hn => prog_event hr hs hf hsub (lets_apart hr hlet) ht h3 hq he hn
-    tp := fun q hq e he => prog_lets hr hs hf ht h3 hq he (.inl rfl)
-    effects := effectsNamed (enforceable_of hok) h2 h3 }
+  have E := events_of h hf ht hb
   refine ⟨sigArity_of E hc h5 h4, inputsOk_of E hc h5 h4, sigNamed_of hL hc h4 h5 fun hn => ?_⟩
   obtain ⟨m, lf, h1, -, -⟩ := front_of hf
   rcases names_renamed hr ((TypeNames.front0_names hs h1).1 _ hn).1 with ⟨k, h⟩ | h

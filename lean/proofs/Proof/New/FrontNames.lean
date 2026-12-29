@@ -15,7 +15,7 @@ open Efc EnfflashVerified.EnfNames
 open EnfflashVerified.Front (amap_find_set)
 open Efc.Enf (except_map_ok)
 
-variable {ν : Type} [VarLike ν] {E L : String → Prop} {A : String → Option ℕ → Prop}
+variable {ν : Type} [VarLike ν] {E L : String → Prop} {A : String → Occ → Prop} {I : Scope → String → Occ → Prop}
 
 mutual
 theorem lNames_sub : ∀ f : F ν Unit, ∀ x ∈ lNames f, x ∈ fNames f
@@ -85,50 +85,70 @@ theorem res_map {x : StateT σ (Except String) α} {k : α → β} (hx : Res Q x
 theorem res_true {x : StateT σ (Except String) α} : Res (fun _ => True) x := fun _ _ _ _ => trivial
 end
 
+theorem fold_len {σ α β γ : Type} (k : σ → α → σ × β) (g : β → γ) : ∀ (l : List α) (s : σ) (acc : List γ),
+    (l.foldl (fun p x => ((k p.1 x).1, p.2 ++ [g (k p.1 x).2])) (s, acc)).2.length = acc.length + l.length
+  | [], _, _ => rfl
+  | x :: l, s, acc => by rw [List.foldl_cons, fold_len k g l]; simp; omega
+
 mutual
-/-- `convertVars` keeps the names. -/
-theorem cv : ∀ (f : G ν), HasN E L f → Res (HasN E L) (Convert.aux f)
-  | .mk f u, h => by rw [Convert.aux]; exact res_bind (cvF f (un h)) fun _ h => res_pure (mk' h)
-theorem cvF : ∀ (f : Form ν Unit), PartsN E L f → Res (PartsN E L) (Convert.auxF f)
-  | .TT, h | .FF, h => by rw [Convert.auxF]; exact res_pure h
-  | .eqConst .., h | .pred .., h => by rw [Convert.auxF]; exact res_bind res_true fun _ _ => res_pure h
-  | .pred' _ _ g, h => by rw [Convert.auxF]; exact res_bind res_true fun _ _ => res_bind (cv g h.2) fun _ h' => res_pure ⟨h.1, h'⟩
-  | .flet _ _ _ g k, h | .flet' _ _ _ g k, h => by
+/-- `convertVars` keeps the names and their scopes. -/
+theorem cv : ∀ (f : G ν) (s : Scope), Sc I s f → Res (Sc I s) (Convert.aux f)
+  | .mk f u, s, h => by rw [Convert.aux]; exact res_bind (cvF f s (sc_mk.1 h)) fun _ h => res_pure (sc_mk.2 h)
+theorem cvF : ∀ (f : Form ν Unit) (s : Scope), ScF I s f → Res (ScF I s) (Convert.auxF f)
+  | .TT, s, h | .FF, s, h => by rw [Convert.auxF]; exact res_pure h
+  | .eqConst .., s, h => by rw [Convert.auxF]; exact res_bind res_true fun _ _ => res_pure h
+  | .pred .., s, h => by
+    rw [Convert.auxF]; exact res_bind res_true fun _ _ => res_pure (by simpa only [ScF, List.length_map] using h)
+  | .pred' _ _ g, s, h => by
+    rw [Convert.auxF]
+    exact res_bind res_true fun _ _ => res_bind (cv g s h.2) fun _ h' => res_pure ⟨by simpa only [List.length_map] using h.1, h'⟩
+  | .flet _ _ vs g k, s, h | .flet' _ _ vs g k, s, h => by
     rw [Convert.auxF]
     refine res_bind res_true fun st _ => ?_
-    refine res_bind (Q := fun p => HasN E L p.1) ?_ fun p hp => ?_
-    · intro s a s' e
+    have e := fold_len (fun (a : Convert.St ν) (p : ν × Option Ty) => let r := Convert.fresh a p.1; (r.1, (r.2, p.2))) id vs st []
+    rw [List.length_nil, Nat.zero_add] at e
+    have h := h
+    unfold ScF at h
+    rw [← e] at h
+    refine res_bind (Q := fun p => Sc I s p.1) ?_ fun p hp => ?_
+    · intro s1 a s' e
       obtain ⟨⟨g', s1⟩, h1, h2⟩ := except_bind_ok e
-      cases h2; exact cv g h.2.1 _ _ _ h1
-    · exact res_bind res_true fun _ _ => res_bind (cv k h.2.2) fun _ h' => res_pure ⟨h.1, hp, h'⟩
-  | .agg _ _ _ _ g, h | .top _ _ _ _ g, h => by
+      cases h2; exact cv g s h.2.1 _ _ _ h1
+    · exact res_bind res_true fun _ _ => res_bind (cv k _ h.2.2) fun _ h' => res_pure ⟨h.1, hp, h'⟩
+  | .agg _ _ _ _ g, s, h | .top _ _ _ _ g, s, h => by
     rw [Convert.auxF]
-    exact res_bind res_true fun _ _ => res_bind res_true fun _ _ => res_bind res_true fun _ _ => res_bind (cv g h) fun _ h' =>
+    exact res_bind res_true fun _ _ => res_bind res_true fun _ _ => res_bind res_true fun _ _ => res_bind (cv g s h) fun _ h' =>
       res_bind res_true fun _ _ => res_bind res_true fun _ _ => res_bind res_true fun _ _ => res_pure h'
-  | .neg g, h | .prev _ g, h | .next _ g, h | .once _ g, h | .eventually _ g, h | .historically _ g, h | .always _ g, h
-  | .type g _, h | .label _ g, h => by rw [Convert.auxF]; exact res_map (cv g h) fun _ h => h
-  | .and _ fs, h | .or _ fs, h => by rw [Convert.auxF]; exact res_map (cvL fs h) fun _ h => h
-  | .imp _ g k, h | .since _ _ g k, h | .until _ _ g k, h => by
-    rw [Convert.auxF]; exact res_bind (cv g h.1) fun _ h1 => res_bind (cv k h.2) fun _ h2 => res_pure ⟨h1, h2⟩
-  | .exists _ g, h | .forall _ g, h => by
+  | .neg g, s, h | .prev _ g, s, h | .next _ g, s, h | .once _ g, s, h | .eventually _ g, s, h | .historically _ g, s, h | .always _ g, s, h
+  | .type g _, s, h | .label _ g, s, h => by rw [Convert.auxF]; exact res_map (cv g s h) fun _ h => h
+  | .and _ fs, s, h | .or _ fs, s, h => by rw [Convert.auxF]; exact res_map (cvL fs s h) fun _ h => h
+  | .imp _ g k, s, h | .since _ _ g k, s, h | .until _ _ g k, s, h => by
+    rw [Convert.auxF]; exact res_bind (cv g s h.1) fun _ h1 => res_bind (cv k s h.2) fun _ h2 => res_pure ⟨h1, h2⟩
+  | .exists _ g, s, h | .forall _ g, s, h => by
     rw [Convert.auxF]
-    exact res_bind res_true fun _ _ => res_bind res_true fun _ _ => res_bind (cv g h) fun _ h' => res_bind res_true fun _ _ => res_pure h'
-theorem cvL : ∀ (fs : List (G ν)), AllN E L fs → Res (AllN E L) (Convert.auxL fs)
-  | [], _ => by rw [Convert.auxL]; exact res_pure gl_nil
-  | f :: fs, h => by
-    rw [Convert.auxL]; rw [gl_cons] at h
-    exact res_bind (cvL fs h.2) fun _ h1 => res_bind (cv f h.1) fun _ h2 => res_pure (gl_cons.2 ⟨h2, h1⟩)
+    exact res_bind res_true fun _ _ => res_bind res_true fun _ _ => res_bind (cv g s h) fun _ h' => res_bind res_true fun _ _ => res_pure h'
+theorem cvL : ∀ (fs : List (G ν)) (s : Scope), ScL I s fs → Res (ScL I s) (Convert.auxL fs)
+  | [], _, _ => by rw [Convert.auxL]; exact res_pure trivial
+  | f :: fs, s, h => by
+    rw [Convert.auxL]
+    exact res_bind (cvL fs s h.2) fun _ h1 => res_bind (cv f s h.1) fun _ h2 => res_pure ⟨h2, h1⟩
 end
 
-theorem convertVars_names {f g : G ν} (h : HasN E L f) (e : convertVars f = .ok g) : HasN E L g := by
+theorem convertVars_sc {f g : G ν} {s : Scope} (h : Sc I s f) (e : convertVars f = .ok g) : Sc I s g := by
   unfold convertVars at e
   obtain ⟨⟨a, s⟩, h1, h2⟩ := except_map_ok (show Except.map Prod.fst _ = _ from e)
-  cases h2; exact cv f h _ _ _ h1
+  cases h2; exact cv f _ h _ _ _ h1
 
-theorem convertVarsOwn_names {f g : G ν} (h : HasN E L f) (e : convertVarsOwn f = .ok g) : HasN E L g := by
+theorem convertVarsOwn_sc {f g : G ν} {s : Scope} (h : Sc I s f) (e : convertVarsOwn f = .ok g) : Sc I s g := by
   unfold convertVarsOwn at e
   obtain ⟨⟨a, s⟩, h1, h2⟩ := except_map_ok (show Except.map Prod.fst _ = _ from e)
-  cases h2; exact cv f h _ _ _ h1
+  cases h2; exact cv f _ h _ _ _ h1
+
+theorem convertVars_names {f g : G ν} (h : HasN E L f) (e : convertVars f = .ok g) : HasN E L g :=
+  (hasN_sc fun _ => none).2 (convertVars_sc ((hasN_sc _).1 h) e)
+
+theorem convertVarsOwn_names {f g : G ν} (h : HasN E L f) (e : convertVarsOwn f = .ok g) : HasN E L g :=
+  (hasN_sc fun _ => none).2 (convertVarsOwn_sc ((hasN_sc _).1 h) e)
 
 /-! ### `convertLets` -/
 
@@ -145,94 +165,165 @@ theorem env_set {v : AMap String} (h : Env E' v) {r x : String} (hx : E' x) : En
   · cases e; exact hx
   · exact h _ _ e
 
+/-- `r`, or `r` with `_k`: what `convertLets` makes of the let `r`. -/
+def Dot (r x : String) : Prop := x = r ∨ ∃ k : ℕ, x = s!"{r}_{k}"
+
+section
+/-- What `convertLets` needs of a relation between the lets in scope and the names it gives them, so that `J` holds of the result, if `B` does. -/
+structure Renames (I : Scope → String → Occ → Prop) (Rel : Scope → AMap String → Prop) (B J : String → Occ → Prop) : Prop where
+  use : ∀ {s v r n}, Rel s v → I s r (.use n) → J ((v.find r).getD r) (.use n)
+  prime : ∀ {s v r n}, Rel s v → I s r (.prime n) → J ((v.find r).getD r) (.prime n)
+  binds : ∀ {s v r n x}, Rel s v → I s r (.binds n) → Dot r x → B x (.binds n) → J x (.binds n) ∧ Rel s (v.set r x) ∧ Rel (s.on r n) (v.set r x)
+
+variable {Rel : Scope → AMap String → Prop} {B J : String → Occ → Prop}
+
 mutual
 /-- **`convertLets` keeps the names, but for `_k` after the name of a let.** -/
-theorem cl (hE : ∀ x, E x → E' x) (hL : ∀ r, E r → L r → (E' r ∧ L' r) ∧ ∀ k : ℕ, E' s!"{r}_{k}" ∧ L' s!"{r}_{k}") :
-    ∀ (f : G ν) (v : AMap String) (s : AMap Nat), HasN E L f → Env (fun x => E' x ∧ L' x) v → HasN E' L' ((convertLets v f) s).1
-  | .mk f u, v, s, h, hv => by
-    have h := un h
-    have R : ∀ r, E r → E' ((v.find r).getD r) := fun r hr => by
-      cases e : v.find r with
-      | none => exact hE r hr
-      | some x => exact (hv r x e).1
-    have fr : ∀ r, E r → L r → ∀ s : AMap Nat, (E' (match s.find r with | some k => (s!"{r}_{k + 1}", k + 1) | none => (r, 0)).1 ∧
-        L' (match s.find r with | some k => (s!"{r}_{k + 1}", k + 1) | none => (r, 0)).1) := fun r h1 h2 s => by
+theorem cl (H : Renames I Rel B J) : ∀ (f : G ν) (v : AMap String) (c : AMap Nat) (s : Scope), Sc I s f → Rel s v →
+    HasA (fun _ => True) B ((convertLets v f) c).1 → HasA (fun _ => True) J ((convertLets v f) c).1
+  | .mk f u, v, c, s, h, hv, hb => by
+    have h := sc_mk.1 h
+    have fr : ∀ r (c : AMap Nat), Dot r (match c.find r with | some k => (s!"{r}_{k + 1}", k + 1) | none => (r, 0)).1 := fun r c => by
       split
-      · exact (hL r h1 h2).2 _
-      · exact (hL r h1 h2).1
-    unfold convertLets
+      · exact .inr ⟨_, rfl⟩
+      · exact .inl rfl
+    unfold convertLets at hb ⊢
     cases f with
-    | TT | FF | eqConst => exact mk' trivial
-    | pred r ts => exact mk' (R r h)
-    | pred' r ts g =>
-      refine mk' ⟨?_, cl hE hL g v s h.2 hv⟩
-      cases e : v.find r with
-      | none => exact (hL r h.1.1 h.1.2).1
-      | some x => exact hv r x e
+    | TT | FF | eqConst => exact mkA trivial
+    | pred r ts => exact mkA ⟨trivial, H.use hv h⟩
+    | pred' r ts g => exact mkA ⟨⟨trivial, H.prime hv h.1⟩, cl H g v c s h.2 hv (unA hb).2⟩
     | flet r e vs g k | flet' r e vs g k =>
-      have h1 := fr r h.1.1 h.1.2 s
-      exact mk' ⟨h1, cl hE hL g _ _ h.2.1 (env_set hv h1), cl hE hL k _ _ h.2.2 (env_set hv h1)⟩
+      have hb := unA hb
+      have h1 := H.binds hv h.1 (fr r c) hb.1.2
+      first
+        | exact mkA ⟨⟨trivial, h1.1⟩, cl H g _ _ s h.2.1 h1.2.1 hb.2.1, cl H k _ _ _ h.2.2 h1.2.2 hb.2.2⟩
+        | exact mkA ⟨⟨trivial, h1.1⟩, cl H g _ _ s h.2.1 h1.2.1 hb.2.1, cl H k _ _ s h.2.2 h1.2.1 hb.2.2⟩
     | agg _ _ _ _ g | top _ _ _ _ g | neg g | «exists» _ g | «forall» _ g | prev _ g | next _ g | once _ g | eventually _ g
-    | historically _ g | always _ g | type g _ | label _ g => exact mk' (cl hE hL g v s h hv)
-    | and _ fs | or _ fs => exact mk' (clL hE hL fs v s h hv)
-    | imp _ g k | since _ _ g k | «until» _ _ g k => exact mk' ⟨cl hE hL g v s h.1 hv, cl hE hL k v _ h.2 hv⟩
-theorem clL (hE : ∀ x, E x → E' x) (hL : ∀ r, E r → L r → (E' r ∧ L' r) ∧ ∀ k : ℕ, E' s!"{r}_{k}" ∧ L' s!"{r}_{k}") :
-    ∀ (fs : List (G ν)) (v : AMap String) (s : AMap Nat), AllN E L fs → Env (fun x => E' x ∧ L' x) v → AllN E' L' ((convertLetsL v fs) s).1
-  | [], v, s, _, _ => by unfold convertLetsL; exact gl_nil
-  | f :: fs, v, s, h, hv => by
-    unfold convertLetsL; rw [gl_cons] at h
-    exact gl_cons.2 ⟨cl hE hL f v _ h.1 hv, clL hE hL fs v s h.2 hv⟩
+    | historically _ g | always _ g | type g _ | label _ g => exact mkA (cl H g v c s h hv (unA hb))
+    | and _ fs | or _ fs => exact mkA (clL H fs v c s h hv (unA hb))
+    | imp _ g k | since _ _ g k | «until» _ _ g k => exact mkA ⟨cl H g v c s h.1 hv (unA hb).1, cl H k v _ s h.2 hv (unA hb).2⟩
+theorem clL (H : Renames I Rel B J) : ∀ (fs : List (G ν)) (v : AMap String) (c : AMap Nat) (s : Scope), ScL I s fs → Rel s v →
+    AllA (fun _ => True) B ((convertLetsL v fs) c).1 → AllA (fun _ => True) J ((convertLetsL v fs) c).1
+  | [], v, c, s, _, _, _ => by unfold convertLetsL; exact la_nil
+  | f :: fs, v, c, s, h, hv, hb => by
+    unfold convertLetsL at hb ⊢
+    have hb := la_cons.1 hb
+    exact la_cons.2 ⟨cl H f v _ s h.1 hv hb.1, clL H fs v c s h.2 hv hb.2⟩
 end
+end
+
+/-- The names alone. -/
+theorem convertLets_names {f : G ν} (hE : ∀ x, E x → E' x) (hL : ∀ r, E r → L r → ∀ x, Dot r x → E' x ∧ L' x) (h : HasN E L f) :
+    HasN E' L' ((convertLets [] f).run' []) := by
+  refine (hasN_iff.trans hasA_occ).2 (cl (I := fun _ r o => E r ∧ (o.isLet = true → L r)) (Rel := fun _ v => Env (fun x => E' x ∧ L' x) v)
+    (B := fun _ _ => True) { use := ?_, prime := ?_, binds := ?_ } f [] [] (fun _ => none) ((hasN_sc _).1 h) (fun _ _ h => by cases h)
+    ⟨fun _ _ => trivial, fun _ _ => trivial⟩)
+  · intro s v r n hv h
+    refine ⟨?_, fun h => by cases h⟩
+    cases e : v.find r with
+    | none => exact hE r h.1
+    | some x => exact (hv r x e).1
+  · intro s v r n hv h
+    cases e : v.find r with
+    | none => exact ⟨(hL r h.1 (h.2 rfl) r (.inl rfl)).1, fun _ => (hL r h.1 (h.2 rfl) r (.inl rfl)).2⟩
+    | some x => exact ⟨(hv r x e).1, fun _ => (hv r x e).2⟩
+  · intro s v r n x hv h hx _
+    have h1 := hL r h.1 (h.2 rfl) x hx
+    exact ⟨⟨h1.1, fun _ => h1.2⟩, env_set hv h1, env_set hv h1⟩
 
 /-! ### `dropDeadRen` -/
 
+theorem keepOnly_len {α β : Type} : ∀ (k : List Bool) (xs : List α) (ys : List β), xs.length = ys.length → (keepOnly k xs).length = (keepOnly k ys).length
+  | [], _, _, _ => by simp [keepOnly]
+  | _ :: _, [], [], _ => rfl
+  | b :: k, x :: xs, y :: ys, h => by
+    have := keepOnly_len k xs ys (by simpa using h)
+    cases b <;> simp [keepOnly, this]
+  | _ :: _, [], _ :: _, h | _ :: _, _ :: _, [], h => by simp at h
+
+/-- The number of the parameters that are kept, of `n`. -/
+def left (k : List Bool) (n : ℕ) : ℕ := (keepOnly k (List.replicate n ())).length
+
+theorem left_len {α : Type} (k : List Bool) (xs : List α) : (keepOnly k xs).length = left k xs.length := keepOnly_len _ _ _ (by simp)
+
+section
+/-- What `dropDeadRen` needs of a relation on the lets in scope, so that `J` holds of the result, if `B` does. -/
+structure Drops (A : String → Occ → Prop) (Rel : AMap (String × List Bool) → Prop) (B J : String → Occ → Prop) : Prop where
+  keeps : ∀ {r o}, A r o → J r o
+  use : ∀ {al r n p}, Rel al → A r (.use n) → al.find r = some p → J p.1 (.use (left p.2 n))
+  same : ∀ {al r n k}, Rel al → A r (.binds n) → k.length = n → k.all id = true → B r (.binds n) → Rel (al.set r (r, k))
+  drop : ∀ {al r n k}, Rel al → A r (.binds n) → k.length = n → B (ddName r) (.binds (left k n)) →
+    J (ddName r) (.binds (left k n)) ∧ Rel (al.set r (ddName r, k))
+
+variable {Rel : AMap (String × List Bool) → Prop} {B J : String → Occ → Prop}
+
 mutual
 /-- **`dropDeadRen` keeps the names, but for `_dd` after the name of a let.** -/
-theorem dd (hE : ∀ x, E x → E' x) (hL : ∀ r, E r → L r → (E' r ∧ L' r) ∧ E' (ddName r) ∧ L' (ddName r)) :
-    ∀ (f : G ν) (al : AMap (String × List Bool)), HasN E L f → (∀ r x, al.find r = some x → E' x.1) →
-      HasN E' L' (dropDeadRen al f)
-  | .mk f u, al, h, hv => by
-    have h := un h
-    have S : ∀ r (x : String × List Bool), E' x.1 → ∀ r' y, (al.set r x).find r' = some y → E' y.1 := by
-      intro r x hx r' y e
-      rw [amap_find_set] at e
-      split at e
-      · cases e; exact hx
-      · exact hv _ _ e
-    unfold dropDeadRen
+theorem dd (H : Drops A Rel B J) : ∀ (f : G ν) (al : AMap (String × List Bool)), HasA E A f → Rel al →
+    HasA (fun _ => True) B (dropDeadRen al f) → HasA (fun _ => True) J (dropDeadRen al f)
+  | .mk f u, al, h, hv, hb => by
+    have h := unA h
+    unfold dropDeadRen at hb ⊢
+    have hb := unA hb
     cases f with
-    | TT | FF | eqConst => exact mk' trivial
+    | TT | FF | eqConst => exact mkA trivial
     | pred r ts =>
-      refine mk' ?_
+      refine mkA ?_
       dsimp only
       split
-      · exact hv _ _ ‹_›
-      · exact hE r h
-    | pred' | flet' => exact HasN.mono (mk' h) hE fun r h1 h2 => (hL r h1 h2).1.2
+      · rename_i r' keep e
+        refine ⟨trivial, ?_⟩
+        have := H.use hv h.2 e
+        rwa [← left_len] at this
+      · exact ⟨trivial, H.keeps h.2⟩
+    | pred' | flet' => exact HasA.mono (mkA h) fun _ _ _ h => H.keeps h
     | flet r e vs g k =>
-      have h1 := hL r h.1.1 h.1.2
-      have K : ∀ keep : List Bool, PartsN E' L' (if keep.all id = true
+      have K : ∀ keep : List Bool, keep.length = vs.length → PartsA (fun _ => True) B (if keep.all id = true
+          then Form.flet r e vs (dropDeadRen al g) (dropDeadRen (al.set r (r, keep)) k)
+          else Form.flet (ddName r) e (keepOnly keep vs) (dropDeadRen al g) (dropDeadRen (al.set r (ddName r, keep)) k)) →
+          PartsA (fun _ => True) J (if keep.all id = true
           then Form.flet r e vs (dropDeadRen al g) (dropDeadRen (al.set r (r, keep)) k)
           else Form.flet (ddName r) e (keepOnly keep vs) (dropDeadRen al g) (dropDeadRen (al.set r (ddName r, keep)) k)) := by
-        intro keep
-        split
-        · exact ⟨h1.1, dd hE hL g al h.2.1 hv, dd hE hL k _ h.2.2 (S r _ h1.1.1)⟩
-        · exact ⟨h1.2, dd hE hL g al h.2.1 hv, dd hE hL k _ h.2.2 (S r _ h1.2.1)⟩
-      exact mk' (K _)
+        intro keep hk hb
+        by_cases ha : keep.all id = true
+        · rw [if_pos ha] at hb ⊢
+          exact ⟨⟨trivial, H.keeps h.1.2⟩, dd H g al h.2.1 hv hb.2.1, dd H k _ h.2.2 (H.same hv h.1.2 hk ha hb.1.2) hb.2.2⟩
+        · rw [if_neg ha] at hb ⊢
+          have hb1 := hb.1.2
+          rw [left_len] at hb1
+          have h1 := H.drop hv h.1.2 hk hb1
+          exact ⟨⟨trivial, by rw [left_len]; exact h1.1⟩, dd H g al h.2.1 hv hb.2.1, dd H k _ h.2.2 h1.2 hb.2.2⟩
+      exact mkA (K _ (by split <;> simp) hb)
     | agg _ _ _ _ g | top _ _ _ _ g | neg g | «exists» _ g | «forall» _ g | prev _ g | next _ g | once _ g | eventually _ g
-    | historically _ g | always _ g | type g _ | label _ g =>
-      exact mk' (dd hE hL g al h hv)
-    | and _ fs | or _ fs => exact mk' (ddL hE hL fs al h hv)
-    | imp _ g k | since _ _ g k | «until» _ _ g k =>
-      exact mk' ⟨dd hE hL g al h.1 hv, dd hE hL k al h.2 hv⟩
-theorem ddL (hE : ∀ x, E x → E' x) (hL : ∀ r, E r → L r → (E' r ∧ L' r) ∧ E' (ddName r) ∧ L' (ddName r)) :
-    ∀ (fs : List (G ν)) (al : AMap (String × List Bool)), AllN E L fs → (∀ r x, al.find r = some x → E' x.1) →
-      AllN E' L' (dropDeadRenL al fs)
-  | [], _, _, _ => by unfold dropDeadRenL; exact gl_nil
-  | f :: fs, al, h, hv => by
-    unfold dropDeadRenL; rw [gl_cons] at h ⊢
-    exact ⟨dd hE hL f al h.1 hv, ddL hE hL fs al h.2 hv⟩
+    | historically _ g | always _ g | type g _ | label _ g => exact mkA (dd H g al h hv hb)
+    | and _ fs | or _ fs => exact mkA (ddL H fs al h hv hb)
+    | imp _ g k | since _ _ g k | «until» _ _ g k => exact mkA ⟨dd H g al h.1 hv hb.1, dd H k al h.2 hv hb.2⟩
+theorem ddL (H : Drops A Rel B J) : ∀ (fs : List (G ν)) (al : AMap (String × List Bool)), AllA E A fs → Rel al →
+    AllA (fun _ => True) B (dropDeadRenL al fs) → AllA (fun _ => True) J (dropDeadRenL al fs)
+  | [], _, _, _, _ => by unfold dropDeadRenL; exact la_nil
+  | f :: fs, al, h, hv, hb => by
+    unfold dropDeadRenL at hb ⊢
+    have h := la_cons.1 h; have hb := la_cons.1 hb
+    exact la_cons.2 ⟨dd H f al h.1 hv hb.1, ddL H fs al h.2 hv hb.2⟩
 end
+end
+
+/-- The names alone. -/
+theorem dropDead_names {f : G ν} (hE : ∀ x, E x → E' x) (hL : ∀ r, E r → L r → (E' r ∧ L' r) ∧ E' (ddName r) ∧ L' (ddName r)) (h : HasN E L f) :
+    HasN E' L' (dropDeadRen [] f) := by
+  have S : ∀ {al : AMap (String × List Bool)} {r : String} {x : String × List Bool}, (∀ r x, al.find r = some x → E' x.1) → E' x.1 →
+      ∀ r' y, (al.set r x).find r' = some y → E' y.1 := by
+    intro al r x hv hx r' y e
+    rw [amap_find_set] at e
+    split at e
+    · cases e; exact hx
+    · exact hv _ _ e
+  exact (hasN_iff.trans hasA_occ).2 (dd (A := fun r o => E r ∧ (o.isLet = true → L r)) (Rel := fun al => ∀ r x, al.find r = some x → E' x.1) (B := fun _ _ => True)
+    { keeps := fun h => ⟨hE _ h.1, fun e => (hL _ h.1 (h.2 e)).1.2⟩
+      use := fun hv _ e => ⟨hv _ _ e, fun h => by cases h⟩
+      same := fun hv h _ _ _ => S hv (hE _ h.1)
+      drop := fun hv h _ _ => ⟨⟨(hL _ h.1 (h.2 rfl)).2.1, fun _ => (hL _ h.1 (h.2 rfl)).2.2⟩, S hv (hL _ h.1 (h.2 rfl)).2.1⟩ }
+    f [] (hasA_occ.1 (hasN_iff.1 h)) (fun _ _ h => by cases h) ⟨fun _ _ => trivial, fun _ _ => trivial⟩)
 end
 
 /-! ### The passes that keep the names -/
@@ -310,7 +401,7 @@ end
 
 mutual
 /-- `unrollLet` adds no names. -/
-theorem ulA (hA : ∀ r n, A r (some n) → A r none) (mo ac : Bool) : ∀ (f : G ν) (v : AMap (Bool × List ν × G ν)), HasA E A f → (∀ r x, v.find r = some x → A r none ∧ HasA E A x.2.2) →
+theorem ulA (hA : ∀ r n k, A r (.binds n) → A r (.use k) → A r (.prime k)) (mo ac : Bool) : ∀ (f : G ν) (v : AMap (Bool × List ν × G ν)), HasA E A f → (∀ r x, v.find r = some x → (∃ n, A r (.binds n)) ∧ HasA E A x.2.2) →
     ∀ g, unrollLet mo v f ac = .ok g → HasA E A g
   | .mk f u, v, h, hv, g, e => by
     have h := unA h
@@ -325,7 +416,7 @@ theorem ulA (hA : ∀ r n, A r (some n) → A r none) (mo ac : Bool) : ∀ (f : 
           pure (F.mk y u) : Except String (G ν)) = .ok g → HasA E A g := by
         intro x hx g e
         obtain ⟨_, -, e⟩ := except_bind_ok e; obtain ⟨_, e1, e⟩ := except_bind_ok e; obtain ⟨_, e', e⟩ := except_bind_ok e
-        cases e'; cases e; exact mkA ⟨⟨h, (hv _ _ hx).1⟩, sbA _ _ (hv _ _ hx).2 _ e1⟩
+        cases e'; cases e; exact mkA ⟨⟨h.1, (hv _ _ hx).1.elim fun n hn => hA _ n _ hn h.2⟩, sbA _ _ (hv _ _ hx).2 _ e1⟩
       dsimp only at e
       split at e
       · cases e; exact mkA h
@@ -340,11 +431,11 @@ theorem ulA (hA : ∀ r n, A r (some n) → A r none) (mo ac : Bool) : ∀ (f : 
       have h2 : HasA E A (if ac = true then acSimplify g1 else g1) := by split; exacts [gacA _ h1, h1]
       dsimp only at e'
       generalize (if ac = true then acSimplify g1 else g1) = g2 at e' h2
-      have hs : ∀ b r' x, (v.set r (b, vs.map (·.1), g2)).find r' = some x → A r' none ∧ HasA E A x.2.2 := by
+      have hs : ∀ b r' x, (v.set r (b, vs.map (·.1), g2)).find r' = some x → (∃ n, A r' (.binds n)) ∧ HasA E A x.2.2 := by
         intro b r' x e
         rw [amap_find_set] at e
         split at e
-        · rename_i hr; cases e; exact ⟨(show r = r' by first | simpa using hr | simpa using hr.symm) ▸ hA _ _ h.1.2, h2⟩
+        · rename_i hr; cases e; exact ⟨(show r = r' by first | simpa using hr | simpa using hr.symm) ▸ ⟨_, h.1.2⟩, h2⟩
         · exact hv _ _ e
       split at e' <;>
       · obtain ⟨_, e2, e'⟩ := except_bind_ok e'; obtain ⟨_, e3, e'⟩ := except_bind_ok e'; cases e3; cases e'
@@ -360,8 +451,8 @@ theorem ulA (hA : ∀ r n, A r (some n) → A r none) (mo ac : Bool) : ∀ (f : 
       obtain ⟨_, e1, e⟩ := except_bind_ok e; obtain ⟨_, e2, e⟩ := except_bind_ok e; obtain ⟨_, e', e⟩ := except_bind_ok e
       cases e'; cases e
       exact mkA ⟨ulA hA mo ac f v h.1 hv _ e1, ulA hA mo ac k v h.2 hv _ e2⟩
-theorem ulLA (hA : ∀ r n, A r (some n) → A r none) (mo ac : Bool) : ∀ (fs : List (G ν)) (v : AMap (Bool × List ν × G ν)), AllA E A fs →
-    (∀ r x, v.find r = some x → A r none ∧ HasA E A x.2.2) → ∀ gs, unrollLetL mo v fs ac = .ok gs → AllA E A gs
+theorem ulLA (hA : ∀ r n k, A r (.binds n) → A r (.use k) → A r (.prime k)) (mo ac : Bool) : ∀ (fs : List (G ν)) (v : AMap (Bool × List ν × G ν)), AllA E A fs →
+    (∀ r x, v.find r = some x → (∃ n, A r (.binds n)) ∧ HasA E A x.2.2) → ∀ gs, unrollLetL mo v fs ac = .ok gs → AllA E A gs
   | [], _, _, _, gs, e => by unfold unrollLetL at e; cases e; exact la_nil
   | f :: fs, v, h, hv, gs, e => by
     unfold unrollLetL at e
@@ -490,7 +581,7 @@ theorem cf (env : AMap Bool) (f : G ν) (h : HasN E L f) : HasN E L (cfold env f
 theorem ap (f : G ν) (h : HasN E L f) : HasN E L (acPlain f) := hasN_iff.2 (apA f (hasN_iff.1 h))
 theorem ul (mo ac : Bool) (f : G ν) (v : AMap (Bool × List ν × G ν)) (h : HasN E L f) (hv : ∀ r x, v.find r = some x → L r ∧ HasN E L x.2.2)
     (g : G ν) (e : unrollLet mo v f ac = .ok g) : HasN E L g :=
-  hasN_iff.2 (ulA (fun _ _ h => h) mo ac f v (hasN_iff.1 h) (fun r x h => (hv r x h).imp_right hasN_iff.1) g e)
+  hasN_iff.2 (ulA (fun _ _ _ h _ _ => h rfl) mo ac f v (hasN_iff.1 h) (fun r x h => ⟨⟨0, fun _ => (hv r x h).1⟩, hasN_iff.1 (hv r x h).2⟩) g e)
 theorem pq (k : ℕ) (f : G ν) (qs : List (Bool × ν)) (hk : sizeOf f ≤ k) (h : HasN E L f) : HasN E L (pushQuants qs f) :=
   hasN_iff.2 (pqA k f qs hk (hasN_iff.1 h))
 theorem pi (f : G ν) (h : HasN E L f) : HasN E L (pushInst f) := hasN_iff.2 (piA f (hasN_iff.1 h))
@@ -499,8 +590,6 @@ theorem il (f : G ν) (h : HasN E L f) : HasN E L (F.inl f) := hasN_iff.2 (ilA f
 
 /-! ### All of them -/
 
-/-- `r`, or `r` with `_k`: what `convertLets` makes of the let `r`. -/
-def Dot (r x : String) : Prop := x = r ∨ ∃ k : ℕ, x = s!"{r}_{k}"
 /-- What the front end's passes make of the let `r`: `r`, or `r` with `_k`, with `_dd` or with both. -/
 def Of (r x : String) : Prop := ∃ y, Dot r y ∧ (x = y ∨ x = ddName y)
 
@@ -518,12 +607,10 @@ theorem front_names {fs : Bool} {f f2 f5 : G ν} (h2 : convertVars (pushNegs tru
   have a0 : HasN (· ∈ fNames f) (· ∈ lNames f) f := ⟨fun _ h => h, fun _ h => h⟩
   have a2 := convertVars_names (gpn true f a0) h2
   have a3 : HasN E1 L1 ((convertLets [] f2).run' []) :=
-    cl (fun x h => .inl h) (fun r _ hr => ⟨⟨.inr ⟨r, hr, .inl rfl⟩, r, hr, .inl rfl⟩, fun k => ⟨.inr ⟨r, hr, .inr ⟨k, rfl⟩⟩, r, hr, .inr ⟨k, rfl⟩⟩⟩)
-      f2 [] [] a2 fun _ _ e => by cases e
+    convertLets_names (fun x h => .inl h) (fun r _ hr x h => ⟨.inr ⟨r, hr, h⟩, r, hr, h⟩) a2
   have a4 : HasN E2 L2 (dropDead false ((convertLets [] f2).run' [])) :=
-    dd (fun x h => h.imp_right fun ⟨r, hr, h⟩ => ⟨r, hr, x, h, .inl rfl⟩)
-      (fun x _ ⟨r, hr, h⟩ => ⟨⟨.inr ⟨r, hr, x, h, .inl rfl⟩, r, hr, x, h, .inl rfl⟩, .inr ⟨r, hr, x, h, .inr rfl⟩, r, hr, x, h, .inr rfl⟩)
-      _ [] a3 fun _ _ e => by cases e
+    dropDead_names (fun x h => h.imp_right fun ⟨r, hr, h⟩ => ⟨r, hr, x, h, .inl rfl⟩)
+      (fun x _ ⟨r, hr, h⟩ => ⟨⟨.inr ⟨r, hr, x, h, .inl rfl⟩, r, hr, x, h, .inl rfl⟩, .inr ⟨r, hr, x, h, .inr rfl⟩, r, hr, x, h, .inr rfl⟩) a3
   have a5 := ul true false _ [] (ap _ (cf [] _ a4)) (fun _ _ e => by cases e) _ h5
   have a6 : HasN E2 L2 (fixIf fs (simpIf false (pushQ false f5))) := by
     have : HasN E2 L2 (simpIf false (pushQ false f5)) := pi _ (pq _ _ _ le_rfl a5)

@@ -1,3 +1,5 @@
+import Proof.New.Checks.OblArs
+import Proof.New.Checks.TpRead
 import Proof.New.LetKeeps
 import Proof.New.Hoist
 import Proof.New.Checks.Unroll

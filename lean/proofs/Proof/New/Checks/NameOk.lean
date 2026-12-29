@@ -368,7 +368,7 @@ theorem check6 (hr : renameLets evs φ = some φ') (hs : resugar φ' = .ok f) (h
   -- the names of the solution
   obtain ⟨st, hst, hI, ⟨c, mp, hmain, hIm⟩, hln⟩ := types_main hty nf (.head _)
   have ht0 := ht
-  obtain ⟨-, -, -, -, -, -, ⟨d, htm⟩, htl⟩ := ht
+  obtain ⟨-, -, -, -, -, -, ⟨d, htm⟩, htl, -⟩ := ht
   rw [hmain] at htm
   have hln' : ∀ x ∈ t.letNames, (∃ d ∈ o.lf.lets, d.name = x) ∨ ∃ i, startAt ctx.sg.eventNames ≤ i ∧ x = heldName i := fun x hx => by
     have := htl x hx

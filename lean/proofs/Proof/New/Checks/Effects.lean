@@ -3,6 +3,7 @@ import Proof.Compiler.RuleChain
 import Proof.Compiler.Checked
 import Proof.Front.Pols
 import Proof.New.Checks.ProgramNames
+import Proof.New.EnfNames
 import Efc.Fragment
 
 /-! **Check 18 of `Fragment.checks`**: every rule causes a causable event of the signature or an
@@ -10,52 +11,53 @@ obligation, or suppresses a suppressable event. `replay` makes only such effects
 and the loader keep the event and the action of a rule. -/
 
 namespace EnfflashVerified.Checks
-open Efc Efc.Enf
+open Efc Efc.Enf EnfflashVerified.EnfNames
+
+/-- `T` holds of the name, the action (`true`: to cause) and the arguments of the effect. -/
+def EffOf (T : String → Bool → List TT → Prop) (e : Effect) : Prop := ∀ n c, EF.effTarget e = some (n, c) → T n c (EF.effectTerms e)
+def ClsOf (T : String → Bool → List TT → Prop) (cs : List Clause) : Prop := ∀ cl ∈ cs, ∀ e ∈ cl.effects, EffOf T e
+def OptOf (T : String → Bool → List TT → Prop) (o : Option (List Clause)) : Prop := ∀ cs, o = some cs → ClsOf T cs
 
 /-- The effect causes an obligation or a causable event of the signature, or suppresses a
     suppressable one; an event of the signature is no name of the map `m`. -/
-def EffOk (sg : Efc.Sig) (m : LetMap) (e : Effect) : Prop :=
-  ∀ n c, EF.effTarget e = some (n, c) →
-    (c = true ∧ Arity.isInternal n = true) ∨
-      (m.find n = none ∧ Arity.sigEvWith sg n (if c then Enftype.isCausable else Enftype.isSuppressable) = true)
+def Allowed (sg : Efc.Sig) (m : LetMap) (n : String) (c : Bool) (_ : List TT) : Prop :=
+  (c = true ∧ Arity.isInternal n = true) ∨
+    (m.find n = none ∧ Arity.sigEvWith sg n (if c then Enftype.isCausable else Enftype.isSuppressable) = true)
+def EffOk (sg : Efc.Sig) (m : LetMap) (e : Effect) : Prop := EffOf (Allowed sg m) e
 
-def ClsOk (sg : Efc.Sig) (m : LetMap) (cs : List Clause) : Prop := ∀ cl ∈ cs, ∀ e ∈ cl.effects, EffOk sg m e
+variable {sg : Efc.Sig} {m : LetMap} {T : String → Bool → List TT → Prop}
 
-def OptOk (sg : Efc.Sig) (m : LetMap) (o : Option (List Clause)) : Prop := ∀ cs, o = some cs → ClsOk sg m cs
+theorem optOf_none : OptOf T none := fun _ h => by cases h
 
-variable {sg : Efc.Sig} {m : LetMap}
+theorem optOf_some {cs : List Clause} (h : ClsOf T cs) : OptOf T (some cs) := fun _ h' => by cases h'; exact h
 
-theorem optOk_none : OptOk sg m none := fun _ h => by cases h
-
-theorem optOk_some {cs : List Clause} (h : ClsOk sg m cs) : OptOk sg m (some cs) := fun _ h' => by cases h'; exact h
-
-theorem optOk_map {o : Option (List Clause)} {g : List Clause → List Clause} (h : OptOk sg m o)
-    (hg : ∀ cs, ClsOk sg m cs → ClsOk sg m (g cs)) : OptOk sg m (o.map g) := fun cs hcs => by
+theorem optOf_map {o : Option (List Clause)} {g : List Clause → List Clause} (h : OptOf T o)
+    (hg : ∀ cs, ClsOf T cs → ClsOf T (g cs)) : OptOf T (o.map g) := fun cs hcs => by
   obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.1 hcs
   exact hg _ (h _ ha)
 
-theorem optOk_bind {o : Option (List Clause)} {g : List Clause → Option (List Clause)} (h : OptOk sg m o)
-    (hg : ∀ cs, ClsOk sg m cs → OptOk sg m (g cs)) : OptOk sg m (o.bind g) := fun cs hcs => by
+theorem optOf_bind {o : Option (List Clause)} {g : List Clause → Option (List Clause)} (h : OptOf T o)
+    (hg : ∀ cs, ClsOf T cs → OptOf T (g cs)) : OptOf T (o.bind g) := fun cs hcs => by
   obtain ⟨a, ha, hb⟩ := Option.bind_eq_some_iff.1 hcs
   exact hg _ (h _ ha) _ hb
 
-theorem clsOk_filter (f : TF → TF) {cs : List Clause} (h : ClsOk sg m cs) : ClsOk sg m (filterCls f cs) := by
+theorem clsOf_filter (f : TF → TF) {cs : List Clause} (h : ClsOf T cs) : ClsOf T (filterCls f cs) := by
   intro cl hcl
   obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hcl
   exact h c hc
 
-theorem clsOk_label (s : String) {cs : List Clause} (h : ClsOk sg m cs) :
-    ClsOk sg m (cs.map fun cl => { cl with labels := s :: cl.labels }) := by
+theorem clsOf_label (s : String) {cs : List Clause} (h : ClsOf T cs) :
+    ClsOf T (cs.map fun cl => { cl with labels := s :: cl.labels }) := by
   intro cl hcl
   obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hcl
   exact h c hc
 
-theorem clsOk_empty (t : Trigger) (ls : List String) : ClsOk sg m [{ trigger := t, effects := [], labels := ls }] := by
+theorem clsOf_empty (t : Trigger) (ls : List String) : ClsOf T [{ trigger := t, effects := [], labels := ls }] := by
   intro cl hcl e he
   rw [List.mem_singleton] at hcl; subst hcl; cases he
 
-theorem clsOk_one {t : Trigger} {e : Effect} {ls : List String} (h : EffOk sg m e) :
-    ClsOk sg m [{ trigger := t, effects := [e], labels := ls }] := by
+theorem clsOf_one {t : Trigger} {e : Effect} {ls : List String} (h : EffOf T e) :
+    ClsOf T [{ trigger := t, effects := [e], labels := ls }] := by
   intro cl hcl e' he
   rw [List.mem_singleton] at hcl; subst hcl; rw [List.mem_singleton] at he; subst he; exact h
 
@@ -71,21 +73,26 @@ theorem fix_internal (pol : Bool) {n : String} (h : Arity.isInternal n = true) :
 theorem fix_plain (pol : Bool) {n : String} (h : m.find n = none) : fixPredicateNames m pol n = n := by
   unfold fixPredicateNames; rw [h]
 
-theorem effOk_fix {e : Effect} (h : EffOk sg m e) : EffOk sg m (Effect.mapPredicate (fixPredicateNames m) e) := by
+/-- `T` holds of a name with `_pos` or `_neg` if it does of the name. -/
+def FixOf (m : LetMap) (T : String → Bool → List TT → Prop) : Prop := ∀ pol n c ts, T n c ts → T (fixPredicateNames m pol n) c ts
+
+theorem allowed_fix : FixOf m (Allowed sg m) := fun pol n c ts h => by
+  rcases h with ⟨hc, hi⟩ | ⟨hm, hs⟩
+  · exact .inl ⟨hc, fix_internal _ hi⟩
+  · rw [fix_plain _ hm]; exact .inr ⟨hm, hs⟩
+
+theorem effOf_fix (hT : FixOf m T) {e : Effect} (h : EffOf T e) : EffOf T (Effect.mapPredicate (fixPredicateNames m) e) := by
   intro n c hn
   cases e <;> simp only [Effect.mapPredicate, EF.effTarget, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at hn <;>
-    (obtain ⟨rfl, rfl⟩ := hn
-     rcases h _ _ rfl with ⟨hc, hi⟩ | ⟨hm, hs⟩
-     · exact .inl ⟨hc, fix_internal _ hi⟩
-     · rw [fix_plain _ hm]; exact .inr ⟨hm, hs⟩)
+    (obtain ⟨rfl, rfl⟩ := hn; exact hT _ _ _ _ (h _ _ rfl))
 
-theorem clsOk_fix {cs : List Clause} {c : Constr} {d : Deriv} (h : ClsOk sg m cs) :
-    ClsOk sg m ((fixSols m [(cs, c, d)]).flatMap (·.1)) := by
+theorem clsOf_fix (hT : FixOf m T) {cs : List Clause} {c : Constr} {d : Deriv} (h : ClsOf T cs) :
+    ClsOf T ((fixSols m [(cs, c, d)]).flatMap (·.1)) := by
   intro cl hcl e he
   simp only [fixSols, List.map_cons, List.map_nil, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.mem_map] at hcl
   obtain ⟨c0, hc0, rfl⟩ := hcl
   obtain ⟨e0, he0, rfl⟩ := List.mem_map.1 he
-  exact effOk_fix (h c0 hc0 e0 he0)
+  exact effOf_fix hT (h c0 hc0 e0 he0)
 
 theorem option_mapM_mem {α β : Type} {f : α → Option β} : ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys →
     ∀ y ∈ ys, ∃ x ∈ xs, f x = some y
@@ -112,8 +119,8 @@ theorem except_mapM_mem {α β ε : Type} {f : α → Except ε β} {xs : List �
     · obtain ⟨z, hz, h⟩ := ih hy
       exact ⟨z, .tail _ hz, h⟩
 
-theorem optOk_quant (ctx : Ctx) (p : Bool) (x : TVar) {cs : List Clause} (h : ClsOk sg m cs) :
-    OptOk sg m (quantCls ctx m p x cs) := by
+theorem optOf_quant (ctx : Ctx) (p : Bool) (x : TVar) {cs : List Clause} (h : ClsOf T cs) :
+    OptOf T (quantCls ctx m p x cs) := by
   intro cs' h' cl' hcl'
   obtain ⟨cl, hcl, hf⟩ := option_mapM_mem h' cl' hcl'
   split at hf
@@ -121,16 +128,16 @@ theorem optOk_quant (ctx : Ctx) (p : Bool) (x : TVar) {cs : List Clause} (h : Cl
     exact h cl hcl
   · cases hf
 
-theorem effOk_event {i : Efc.Interval} {hd : Option Held} {e e' : Effect} (h : EffOk sg m e)
-    (he : Effect.eventualize i hd e = .ok e') : EffOk sg m e' := by
+theorem effOf_event {i : Efc.Interval} {hd : Option Held} {e e' : Effect} (h : EffOf T e)
+    (he : Effect.eventualize i hd e = .ok e') : EffOf T e' := by
   cases e <;> simp only [Effect.eventualize, Except.ok.injEq, reduceCtorEq] at he <;> (subst he; exact h)
 
-theorem effOk_next {is : List Efc.Interval} {e e' : Effect} (h : EffOk sg m e)
-    (he : Effect.nextize is e = .ok e') : EffOk sg m e' := by
+theorem effOf_next {is : List Efc.Interval} {e e' : Effect} (h : EffOf T e)
+    (he : Effect.nextize is e = .ok e') : EffOf T e' := by
   cases e <;> simp only [Effect.nextize, Except.ok.injEq, reduceCtorEq] at he <;> (subst he; exact h)
 
-theorem optOk_ev (i : Efc.Interval) (hd : Option Held) (co : Bool) {cs : List Clause} (h : ClsOk sg m cs) :
-    OptOk sg m (evCls i hd co cs) := by
+theorem optOf_ev (i : Efc.Interval) (hd : Option Held) (co : Bool) {cs : List Clause} (h : ClsOf T cs) :
+    OptOf T (evCls i hd co cs) := by
   intro cs' h' cl' hcl' e' he'
   obtain ⟨cl, hcl, hf⟩ := option_mapM_mem h' cl' hcl'
   simp only [] at hf
@@ -140,7 +147,7 @@ theorem optOk_ev (i : Efc.Interval) (hd : Option Held) (co : Bool) {cs : List Cl
     | (rename_i effects heq
        cases hf
        obtain ⟨e, he, h1⟩ := except_mapM_mem heq he'
-       exact effOk_event (h cl hcl e he) h1)
+       exact effOf_event (h cl hcl e he) h1)
 
 theorem optAll_mem {α : Type} : ∀ {xs : List (Option α)} {ys : List α}, optAll xs = some ys → ∀ y ∈ ys, some y ∈ xs := by
   intro xs
@@ -160,7 +167,7 @@ theorem optAll_mem {α : Type} : ∀ {xs : List (Option α)} {ys : List α}, opt
       · exact .head _
       · exact .tail _ (ih hz y hy)
 
-theorem optOk_next (is : List Efc.Interval) {cs : List Clause} (h : ClsOk sg m cs) : OptOk sg m (nextCls is cs) := by
+theorem optOf_next (is : List Efc.Interval) {cs : List Clause} (h : ClsOf T cs) : OptOf T (nextCls is cs) := by
   intro cs' h'
   unfold nextCls at h'
   split at h'
@@ -184,7 +191,7 @@ theorem optOk_next (is : List Efc.Interval) {cs : List Clause} (h : ClsOk sg m c
       | (obtain ⟨es, h5, h6⟩ := except_bind_ok hf
          cases h6
          obtain ⟨e, he, h7⟩ := except_mapM_mem h5 he'
-         exact effOk_next (h cl hcl e he) h7)
+         exact effOf_next (h cl hcl e he) h7)
   · cases h'
 
 theorem internal_app {p : String} (hp : p = "Cau_" ∨ p = "Sup_") (x : String) : Arity.isInternal (p ++ x) = true := by
@@ -192,12 +199,6 @@ theorem internal_app {p : String} (hp : p = "Cau_" ∨ p = "Sup_") (x : String) 
   rcases hp with rfl | rfl
   · exact .inl (List.prefix_append _ _)
   · exact .inr (List.prefix_append _ _)
-
-theorem effOk_obl {p : String} (hp : p = "Cau_" ∨ p = "Sup_") (x : String) (ts : List TT) :
-    EffOk sg m (.cau (p ++ x) ts) := by
-  intro n c hn
-  cases hn
-  exact .inl ⟨rfl, internal_app hp x⟩
 
 theorem sigEv_of {e : String} {et : Enftype} {ok : Enftype → Bool} (h : sigEnftype sg e = .ok et) (hk : ok et = true) :
     Arity.sigEvWith sg e ok = true := by
@@ -214,86 +215,135 @@ theorem sigEv_of {e : String} {et : Enftype} {ok : Enftype → Bool} (h : sigEnf
     · cases h2
   · cases h1
 
-/-- **`replay` makes only such effects.** -/
-theorem replay_ok (ctx : Ctx) (m : LetMap) : ∀ (d : Deriv) (t : Enftype) (f : TF), OptOk ctx.sg m (replay ctx m t f d) := by
+theorem effOf_mk {n : String} {ts : List TT} : (T n true ts → EffOf T (.cau n ts)) ∧ (T n false ts → EffOf T (.sup n ts)) :=
+  ⟨fun h _ _ hn => by cases hn; exact h, fun h _ _ hn => by cases hn; exact h⟩
+
+/-- What `T` must hold of: the obligations of a let that occurs in the formula, and its events of the signature. -/
+structure Makes (sg : Efc.Sig) (m : LetMap) (E : String → Prop) (A : String → Occ → Prop) (T : String → Bool → List TT → Prop) : Prop where
+  fix : FixOf m T
+  obl : ∀ p e ts, p = "Cau_" ∨ p = "Sup_" → (m.find e).isSome = true → E e → A e (.use ts.length) → T (p ++ e) true ts
+  ev : ∀ c e ts et, m.find e = none → sigEnftype sg e = .ok et → (if c then Enftype.isCausable et else Enftype.isSuppressable et) = true →
+    E e → A e (.use ts.length) → T e c ts
+
+theorem mem_nexts {E : String → Prop} {A : String → Occ → Prop} : ∀ (g : TF), HasA E A g → ∀ x ∈ (destructNexts g).2, HasA E A x
+  | .mk form info, h, x, hx => by
+    cases form with
+    | next i g =>
+      rw [destructNexts] at hx
+      rcases List.mem_cons.1 hx with rfl | hx
+      · exact unA h
+      · exact mem_nexts g (unA h) x hx
+    | _ => simp [destructNexts] at hx
+
+/-- **The effects of `replay`**: what holds of the obligations and events that the occurrences in the formula give holds of them all. -/
+theorem replay_of {ctx : Ctx} {m : LetMap} {E : String → Prop} {A : String → Occ → Prop} (H : Makes ctx.sg m E A T) :
+    ∀ (d : Deriv) (t : Enftype) (f : TF), HasA E A f → OptOf T (replay ctx m t f d) := by
   intro d
   induction d using (measure (sizeOf : Deriv → ℕ)).wf.induction with
   | h d ih =>
-  intro t f
+  intro t f hf
   rw [replay.eq_def]
-  refine optOk_map ?_ fun cs h => ?_
+  refine optOf_map ?_ fun cs h => ?_
   swap
-  · have := clsOk_fix (c := .TT) (d := .leaf) h
+  · have := clsOf_fix H.fix (c := .TT) (d := .leaf) h
     simpa [fixSols] using this
-  have all : ∀ (t : Enftype) (fs : List TF) (ds : List Deriv), sizeOf ds < sizeOf d →
-      OptOk ctx.sg m (((fs.zip ds).attach.mapM fun (x : {x // x ∈ fs.zip ds}) => replay ctx m t x.1.1 x.1.2).map List.flatten) := by
-    intro t fs ds hlt cs hcs cl hcl
+  have hp := ofFormA hf
+  have last : ∀ g : TF, HasA E A g → HasA E A ((g :: (destructNexts g).2).getLast?.getD g) := fun g hg => by
+    cases e : (g :: (destructNexts g).2).getLast? with
+    | none => exact hg
+    | some x =>
+      rcases List.mem_cons.1 (List.mem_of_getLast? e) with rfl | h
+      · exact hg
+      · exact mem_nexts g hg x h
+  have all : ∀ (t : Enftype) (fs : List TF) (ds : List Deriv), AllA E A fs → sizeOf ds < sizeOf d →
+      OptOf T (((fs.zip ds).attach.mapM fun (x : {x // x ∈ fs.zip ds}) => replay ctx m t x.1.1 x.1.2).map List.flatten) := by
+    intro t fs ds hfs hlt cs hcs cl hcl
     obtain ⟨css, h1, rfl⟩ := Option.map_eq_some_iff.1 hcs
     obtain ⟨c1, hc1, hcl⟩ := List.mem_flatten.1 hcl
     obtain ⟨x, -, h2⟩ := option_mapM_mem h1 c1 hc1
-    exact ih _ (Nat.lt_trans (List.sizeOf_lt_of_mem (List.of_mem_zip x.2).2) hlt) _ _ _ h2 cl hcl
+    exact ih _ (Nat.lt_trans (List.sizeOf_lt_of_mem (List.of_mem_zip x.2).2) hlt) _ _ (hfs _ (List.of_mem_zip x.2).1) _ h2 cl hcl
   split
+  all_goals (first | exact optOf_none | skip)
+  all_goals (rename_i heq; rw [heq] at hp)
   all_goals try dsimp only
-  all_goals try exact optOk_none
+  all_goals simp only [PartsA] at hp
   all_goals repeat' first
-    | exact optOk_none
-    | (exact all _ _ _ (by simp_wf))
-    | exact ih _ (by simp_wf; try omega) _ _
-    | exact optOk_some (clsOk_empty _ _)
-    | exact optOk_some (clsOk_one (effOk_obl (p := "Cau_") (.inl rfl) _ _))
-    | exact optOk_some (clsOk_one (effOk_obl (p := "Sup_") (.inr rfl) _ _))
-    | assumption
-    | exact optOk_quant _ _ _ (by assumption)
-    | exact optOk_ev _ _ _ (by assumption)
-    | exact optOk_next _ (by assumption)
-    | exact clsOk_filter _ (by assumption)
-    | exact clsOk_label _ (by assumption)
-    | exact optOk_some (by assumption)
-    | refine optOk_map ?_ fun _ _ => ?_
-    | refine optOk_bind ?_ fun _ _ => ?_
+    | exact optOf_none
+    | (refine all _ _ _ ?_ (by simp_wf); assumption)
+    | exact optOf_some (clsOf_empty _ _)
+    | exact optOf_quant _ _ _ (by assumption)
+    | exact optOf_ev _ _ _ (by assumption)
+    | exact optOf_next _ (by assumption)
+    | exact clsOf_filter _ (by assumption)
+    | exact clsOf_label _ (by assumption)
+    | exact optOf_some (by assumption)
+    | refine optOf_map ?_ fun _ _ => ?_
+    | refine optOf_bind ?_ fun _ _ => ?_
+    | refine ih _ (by simp_wf; try omega) _ _ ?_
     | split
-  · rename_i hm _ _ hs hb
-    refine optOk_some (clsOk_one ?_)
-    intro n c hn
-    cases hn
-    exact .inr ⟨hm, sigEv_of hs (Bool.and_eq_true_iff.1 hb).2⟩
-  · rename_i hm _ _ hs hb
-    refine optOk_some (clsOk_one ?_)
-    intro n c hn
-    cases hn
-    exact .inr ⟨hm, sigEv_of hs (Bool.and_eq_true_iff.1 hb).2⟩
-  · rename_i h1 h2
-    refine optOk_some fun cl hcl => ?_
+  all_goals try first | assumption | exact hp.1 | exact hp.2 | exact (la_cons.1 hp).1 | exact hp _ (List.mem_of_getElem? (by assumption)) | exact hp _ (List.mem_of_getLast? (by assumption)) | exact sbA _ _ hp _ (by assumption)
+  all_goals try first
+    | (rename_i hm
+       have h1 := H.obl "Cau_" _ _ (.inl rfl) (Option.isSome_iff_exists.2 ⟨_, hm⟩) hp.1 hp.2
+       exact optOf_some (clsOf_one (effOf_mk.1 h1)))
+    | (rename_i hm
+       have h1 := H.obl "Sup_" _ _ (.inr rfl) (Option.isSome_iff_exists.2 ⟨_, hm⟩) hp.1 hp.2
+       exact optOf_some (clsOf_one (effOf_mk.1 h1)))
+    | (rename_i hm _ _ hs hb; exact optOf_some (clsOf_one (effOf_mk.1 (H.ev true _ _ _ hm hs (Bool.and_eq_true_iff.1 hb).2 hp.1 hp.2))))
+    | (rename_i hm _ _ hs hb; exact optOf_some (clsOf_one (effOf_mk.2 (H.ev false _ _ _ hm hs (Bool.and_eq_true_iff.1 hb).2 hp.1 hp.2))))
+    | exact last _ hp
+    | exact mkA hp.2
+    | exact mkA (la_cons.2 ⟨hp.1, la_cons.2 ⟨hp.2, la_nil⟩⟩)
+  all_goals
+    rename_i h1 h2
+    refine optOf_some fun cl hcl => ?_
     rcases List.mem_append.1 hcl with hcl | hcl
-    · exact ih _ (by simp_wf; omega) _ _ _ h1 cl hcl
-    · exact ih _ (by simp_wf; omega) _ _ _ h2 cl hcl
+    · exact ih _ (by simp_wf; omega) _ _ hp.1 _ h1 cl hcl
+    · exact ih _ (by simp_wf; omega) _ _ hp.2 _ h2 cl hcl
 
-/-- The clauses that `rebuildLet` makes have only such effects, for the maps of the recipe. -/
-theorem rebuildLet_ok {held : List LetD} {r : LetRecipe} {d : Deriv} {cs : List Clause}
-    (h : rebuildLet sg held r d = some cs) : ∀ cl ∈ cs, ∀ e ∈ cl.effects, ∃ m, EffOk sg m e := by
+theorem allowed_makes : Makes sg m (fun _ => True) (fun _ _ => True) (Allowed sg m) where
+  fix := allowed_fix
+  obl _ x _ hp _ _ _ := .inl ⟨rfl, internal_app hp x⟩
+  ev c e ts et hm hs hk _ _ := .inr ⟨hm, sigEv_of hs (by cases c <;> exact hk)⟩
+
+theorem hasA_true {f : TF} : HasA (fun _ => True) (fun _ _ => True) f := ⟨fun _ _ => trivial, fun _ _ => trivial⟩
+
+/-- **`replay` makes only allowed effects.** -/
+theorem replay_ok (ctx : Ctx) (m : LetMap) (d : Deriv) (t : Enftype) (f : TF) : OptOf (Allowed ctx.sg m) (replay ctx m t f d) :=
+  replay_of allowed_makes d t f hasA_true
+
+/-- **A clause that `rebuildLet` makes** is one of `replay` for a part of the recipe, with the let's request before its guards and maybe another filter. -/
+theorem rebuildLet_from {held : List LetD} {r : LetRecipe} {d : Deriv} {cs : List Clause} (h : rebuildLet sg held r d = some cs) :
+    ∀ cl ∈ cs, ∃ p ∈ r.parts, ∃ d' cs0, replay { sg, b := p.b, allowTable := p.allowTable, held } p.m p.t p.body d' = some cs0 ∧
+      ∃ c0 ∈ (fixSols p.m [(cs0, Constr.conj [], Deriv.leaf)]).flatMap (·.1), cl.effects = c0.effects ∧
+        cl.trigger.guards = (guardLetClause r.name (r.args.map fun (v, _) => dummyVar v) p.t c0).trigger.guards := by
+  let From (cl : Clause) : Prop := ∃ p ∈ r.parts, ∃ d' cs0, replay { sg, b := p.b, allowTable := p.allowTable, held } p.m p.t p.body d' = some cs0 ∧
+      ∃ c0 ∈ (fixSols p.m [(cs0, Constr.conj [], Deriv.leaf)]).flatMap (·.1), cl.effects = c0.effects ∧
+        cl.trigger.guards = (guardLetClause r.name (r.args.map fun (v, _) => dummyVar v) p.t c0).trigger.guards
+  show ∀ cl ∈ cs, From cl
   have main : ∀ {ds : List Deriv} {css : List (List Clause)}, (r.parts.zip ds).mapM (fun ((p, d) : LetPart × Deriv) =>
       (replay { sg, b := p.b, allowTable := p.allowTable, held } p.m p.t p.body d).map fun cs =>
         ((fixSols p.m [(cs, Constr.conj [], Deriv.leaf)]).flatMap (·.1)).map
           (guardLetClause r.name (r.args.map fun (v, _) => dummyVar v) p.t)) = some css →
-      ∀ cl ∈ css.flatten, ∀ e ∈ cl.effects, ∃ m, EffOk sg m e := by
-    intro ds css h1 cl hcl e he
+      ∀ cl ∈ css.flatten, From cl := by
+    intro ds css h1 cl hcl
     obtain ⟨c1, hc1, hcl⟩ := List.mem_flatten.1 hcl
-    obtain ⟨⟨p, d'⟩, -, h2⟩ := option_mapM_mem h1 c1 hc1
+    obtain ⟨⟨p, d'⟩, hp, h2⟩ := option_mapM_mem h1 c1 hc1
     obtain ⟨c0, h3, rfl⟩ := Option.map_eq_some_iff.1 h2
     obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hcl
-    exact ⟨p.m, clsOk_fix (replay_ok _ p.m d' p.t p.body c0 h3) c hc e he⟩
-  have last : ∀ {css : List (List Clause)}, (∀ cl ∈ css.flatten, ∀ e ∈ cl.effects, ∃ m, EffOk sg m e) →
+    exact ⟨p, (List.of_mem_zip hp).1, d', c0, h3, c, hc, rfl, rfl⟩
+  have last : ∀ {css : List (List Clause)}, (∀ cl ∈ css.flatten, From cl) →
       (match r.extra with
         | some x => some ((withFilter (fun flt => andN [flt, x]) [(css.flatten, Constr.conj [], Deriv.leaf)]).flatMap (·.1))
-        | none => some css.flatten) = some cs → ∀ cl ∈ cs, ∀ e ∈ cl.effects, ∃ m, EffOk sg m e := by
+        | none => some css.flatten) = some cs → ∀ cl ∈ cs, From cl := by
     intro css hcss h
     split at h
     · cases h
-      intro cl hcl e he
+      intro cl hcl
       simp only [withFilter, List.map_cons, List.map_nil, List.flatMap_cons, List.flatMap_nil, List.append_nil,
         List.mem_map] at hcl
       obtain ⟨c, hc, rfl⟩ := hcl
-      exact hcss c hc e he
+      exact hcss c hc
     · cases h; exact hcss
   unfold rebuildLet at h
   dsimp only at h
@@ -307,6 +357,20 @@ theorem rebuildLet_ok {held : List LetD} {r : LetRecipe} {d : Deriv} {cs : List 
       exact last (main h1) h
     · cases h
   · cases h
+
+/-- The effects of the clauses that `rebuildLet` makes, for each part of the recipe. -/
+theorem rebuildLet_of {S : LetPart → String → Bool → List TT → Prop} {held : List LetD} {r : LetRecipe} {d : Deriv} {cs : List Clause}
+    (hS : ∀ p ∈ r.parts, FixOf p.m (S p) ∧ ∀ d, OptOf (S p) (replay { sg, b := p.b, allowTable := p.allowTable, held } p.m p.t p.body d))
+    (h : rebuildLet sg held r d = some cs) : ∀ cl ∈ cs, ∀ e ∈ cl.effects, ∃ p ∈ r.parts, EffOf (S p) e := by
+  intro cl hcl e he
+  obtain ⟨p, hp, d', cs0, h3, c, hc, e1, -⟩ := rebuildLet_from h cl hcl
+  exact ⟨p, hp, clsOf_fix (hS p hp).1 ((hS p hp).2 d' cs0 h3) c hc e (e1 ▸ he)⟩
+
+/-- The clauses that `rebuildLet` makes have only allowed effects, for the maps of the recipe. -/
+theorem rebuildLet_ok {held : List LetD} {r : LetRecipe} {d : Deriv} {cs : List Clause}
+    (h : rebuildLet sg held r d = some cs) : ∀ cl ∈ cs, ∀ e ∈ cl.effects, ∃ m, EffOk sg m e := fun cl hcl e he =>
+  let ⟨p, _, hp⟩ := rebuildLet_of (S := fun p => Allowed sg p.m) (fun p _ => ⟨allowed_fix, fun d => replay_ok _ p.m d p.t p.body⟩) h cl hcl e he
+  ⟨p.m, hp⟩
 
 /-- An event that a rule of the program may have with the action `c`. -/
 def HeadOk (sg : Efc.Sig) (r : EF.RuleDef) : Prop :=

@@ -248,11 +248,73 @@ theorem can_throw {α} {e : String} {b : α} (h : Can (throw e) b) : False := by
   obtain ⟨w, w', h⟩ := h
   cases h
 
+/-- The recipes that `compileLets` gives with the lets' clauses are among those it reads. -/
+theorem checks_from {m : Enf.LetMap} {sol : Enf.BMap} {recipes : List (String × Enf.LetRecipe)} {lm : AMap Enf.TLet}
+    (h : Enf.compileLets m sol recipes = .ok (some lm)) :
+    ∀ q ∈ ((lm.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)).flatMap (·.checks), ∃ k, (k, q.1) ∈ recipes := by
+  have look : ∀ {l : List (String × Enf.LetRecipe)} {k r}, l.lookup k = some r → (k, r) ∈ l := by
+    intro l
+    induction l with
+    | nil => intro k r h; cases h
+    | cons p l ih =>
+      intro k r h
+      rw [List.lookup_cons] at h
+      split at h
+      · rename_i e; cases h; rw [eq_of_beq e]; exact .head _
+      · exact .tail _ (ih h)
+  have right : ∀ {α β : Type} {R : β → Prop} {l : List α} {l' : List β}, List.Forall₂ (fun _ => R) l l' → ∀ p ∈ l', R p := by
+    intro α β R l l' h
+    induction h with
+    | nil => simp
+    | cons h1 _ ih => exact List.forall_mem_cons.2 ⟨h1, ih⟩
+  have chk : ∀ key cau d, ∀ q ∈ Enf.letCheck recipes key cau d, ∃ k, (k, q.1) ∈ recipes := by
+    intro key cau d q hq
+    unfold Enf.letCheck at hq
+    split at hq
+    · split at hq
+      · rename_i r e; rw [List.mem_singleton.1 hq]; exact ⟨_, look e⟩
+      · cases hq
+    · cases hq
+  unfold Enf.compileLets at h
+  obtain ⟨out, h1, h2⟩ := Enf.except_bind_ok h
+  have h2 : out.mapM id = some lm := Except.ok.inj h2
+  have hall := LetMapOrder.mapM_kept (R := fun _ (p : String × Enf.TLet) => ∀ q ∈ p.2.checks, ∃ k, (k, q.1) ∈ recipes) (fun p q h0 => ?_) h1 h2
+  · intro q hq
+    obtain ⟨tl, htl, hq⟩ := List.mem_flatMap.1 hq
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 htl
+    rw [List.mem_mergeSort] at hp
+    exact right hall p hp q hq
+  · obtain ⟨k, le⟩ := p
+    dsimp only at h0
+    split at h0 <;>
+    · obtain ⟨e, -, h0⟩ := Enf.except_bind_ok h0
+      have h0 := Except.ok.inj h0
+      simp only [Option.map_eq_some_iff] at h0
+      obtain ⟨⟨cs, ch⟩, hch, rfl⟩ := h0
+      dsimp only
+      have one : ∀ (cau : Bool) cs ch, (Enf.findLetClauses m sol le.name cau).map (fun (cs, d) => (cs, Enf.letCheck recipes le.name cau d)) = some (cs, ch) →
+          ∀ q ∈ ch, ∃ k, (k, q.1) ∈ recipes := by
+        intro cau cs ch h
+        obtain ⟨⟨a, b⟩, -, h⟩ := Option.map_eq_some_iff.1 h
+        cases h; exact chk _ _ _
+      revert hch
+      repeat' split
+      all_goals first
+        | exact one _ _ _
+        | intro h; cases h; exact fun _ h => by cases h
+        | intro h
+          simp only [Seq.seq, Functor.map, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+          obtain ⟨g, ⟨⟨a, x⟩, ha, rfl⟩, ⟨b, y⟩, hb, h⟩ := h
+          cases h
+          intro q hq
+          exact (List.mem_append.1 hq).elim (one _ _ _ (Option.map_eq_some_iff.2 ha) q) (one _ _ _ (Option.map_eq_some_iff.2 hb) q)
+
 /-- A result of `solution`. -/
 def Result (nf : Enf.NFormula) (t : Enf.TNFormula) : Prop :=
   ∃ sol lm, ∃ keep : String × Enf.TLet → Bool, ∃ cs, Enf.compileLets nf.letMap sol nf.recipes = .ok (some lm) ∧
     t.letMap = Enf.downgradeFilterLets (lm.filter keep) cs ∧
-    (∃ d, t.mainReplay = nf.mainReplay.map fun (c, m, f) => (c, m, f, d)) ∧ ∀ x ∈ t.letNames, x ∈ nf.letNames
+    (∃ d, t.mainReplay = nf.mainReplay.map fun (c, m, f) => (c, m, f, d)) ∧ (∀ x ∈ t.letNames, x ∈ nf.letNames) ∧
+    ∀ q ∈ t.letChecks, ∃ k, (k, q.1) ∈ nf.recipes
 
 theorem can_lift {α} {x : Except String α} {a : α} (h : Can (liftM x) a) : x = .ok a := by
   obtain ⟨w, w', h⟩ := h
@@ -280,7 +342,7 @@ theorem solution_result {sg nf clauses constr d t q} (h : Enf.solution sg nf cla
       split at h
       · cases h
       · cases h
-        exact ⟨sol, lm, _, _, h1, rfl, ⟨_, rfl⟩, fun _ hx => List.mem_of_mem_filter hx⟩
+        exact ⟨sol, lm, _, _, h1, rfl, ⟨_, rfl⟩, fun _ hx => List.mem_of_mem_filter hx, checks_from h1⟩
 
 theorem try_result {sg nf clauses constr d t} (h : Can (Enf.trySolution sg nf clauses constr d) (some t)) : Result nf t := by
   unfold Enf.trySolution at h

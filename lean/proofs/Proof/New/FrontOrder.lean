@@ -14,21 +14,23 @@ open Efc.EF (startAt stems san)
 
 mutual
 /-- `stripAlways` adds no names. -/
-theorem strip_one {P : String → Prop} : ∀ (f : G TVar), NF P f → NF P (stripAlways f)
+theorem stA {E : String → Prop} {A : String → Occ → Prop} : ∀ (f : G TVar), HasA E A f → HasA E A (stripAlways f)
   | .mk f u, h => by
-    have h0 := parts.1 (nf_mk.1 h)
     cases f with
-    | and s fs => simp only [stripAlways]; exact nf_mk.2 (parts.2 (strip_list fs h0))
+    | and s fs => simp only [stripAlways]; exact mkA (stLA fs (unA h))
     | always i g =>
       simp only [stripAlways, stripOne, F.form]
       split
-      · exact h0
+      · exact unA h
       · exact h
     | _ => simpa only [stripAlways, stripOne, F.form] using h
-theorem strip_list {P : String → Prop} : ∀ (fs : List (G TVar)), NL P fs → NL P (stripAlwaysL fs)
-  | [], _ => by simp only [stripAlwaysL]; exact nl_nil
-  | f :: fs, h => by simp only [stripAlwaysL]; rw [nl_cons] at h ⊢; exact ⟨strip_one f h.1, strip_list fs h.2⟩
+theorem stLA {E : String → Prop} {A : String → Occ → Prop} : ∀ (fs : List (G TVar)), AllA E A fs → AllA E A (stripAlwaysL fs)
+  | [], _ => by simp only [stripAlwaysL]; exact la_nil
+  | f :: fs, h => by simp only [stripAlwaysL]; rw [la_cons] at h ⊢; exact ⟨stA f h.1, stLA fs h.2⟩
 end
+
+theorem strip_one {P : String → Prop} (f : G TVar) (h : NF P f) : NF P (stripAlways f) :=
+  nf_iff.2 (hasN_iff.2 (stA f (hasN_iff.1 (nf_iff.1 h))))
 
 /-- `pull_inv` for `pullLets`. -/
 theorem pullLets_inv {f g : G TVar} {lets : List (LetDef TVar)} {used : List String}

@@ -9,9 +9,9 @@ open Efc EnfflashVerified.EnfNames FrontNames
 variable {ν : Type} [VarLike ν]
 
 mutual
-theorem mem_lArs {ι : Type} : ∀ (f : F ν ι) (p : String × ℕ), (p.1, some p.2) ∈ lArs f ↔ p ∈ F.letArs f
+theorem mem_lArs {ι : Type} : ∀ (f : F ν ι) (p : String × ℕ), (p.1, Occ.binds p.2) ∈ lArs f ↔ p ∈ F.letArs f
   | .mk f _, p => by rw [lArs, F.letArs]; exact mem_aForm f p
-theorem mem_aForm {ι : Type} : ∀ (f : Form ν ι) (p : String × ℕ), (p.1, some p.2) ∈ aForm f ↔ p ∈ Form.letArs f
+theorem mem_aForm {ι : Type} : ∀ (f : Form ν ι) (p : String × ℕ), (p.1, Occ.binds p.2) ∈ aForm f ↔ p ∈ Form.letArs f
   | .TT, p | .FF, p | .eqConst .., p | .pred .., p => by simp [aForm, Form.letArs]
   | .pred' _ _ f, p => by simp [aForm, Form.letArs, mem_lArs f p]
   | .flet _ _ _ f g, p | .flet' _ _ _ f g, p => by simp [aForm, Form.letArs, mem_lArs f p, mem_lArs g p, Prod.ext_iff]
@@ -20,36 +20,42 @@ theorem mem_aForm {ι : Type} : ∀ (f : Form ν ι) (p : String × ℕ), (p.1, 
     simp only [aForm, Form.letArs]; exact mem_lArs f p
   | .and _ fs, p | .or _ fs, p => by simp only [aForm, Form.letArs]; exact mem_lArsL fs p
   | .imp _ f g, p | .since _ _ f g, p | .until _ _ f g, p => by simp [aForm, Form.letArs, mem_lArs f p, mem_lArs g p]
-theorem mem_lArsL {ι : Type} : ∀ (fs : List (F ν ι)) (p : String × ℕ), (p.1, some p.2) ∈ lArsL fs ↔ p ∈ F.letArsL fs
+theorem mem_lArsL {ι : Type} : ∀ (fs : List (F ν ι)) (p : String × ℕ), (p.1, Occ.binds p.2) ∈ lArsL fs ↔ p ∈ F.letArsL fs
   | [], p => by simp [lArsL, F.letArsL]
   | f :: fs, p => by simp [lArsL, F.letArsL, mem_lArs f p, mem_lArsL fs p]
 end
 
 /-- The lets are, with their numbers of parameters, among `L`. -/
-def InL (L : List (String × ℕ)) (r : String) : Option ℕ → Prop
-  | some n => (r, n) ∈ L
-  | none => True
+def InL (L : List (String × ℕ)) (r : String) : Occ → Prop
+  | .binds n => (r, n) ∈ L
+  | .use _ | .prime _ => True
 
 theorem inL_iff {L : List (String × ℕ)} {f : G ν} : (∀ p ∈ F.letArs f, p ∈ L) ↔ HasA (fun _ => True) (InL L) f := by
   constructor
   · refine fun h => ⟨fun _ _ => trivial, fun ⟨r, o⟩ hp => ?_⟩
     cases o with
-    | none => trivial
-    | some n => exact h _ ((mem_lArs f (r, n)).1 hp)
+    | use _ | prime _ => trivial
+    | binds n => exact h _ ((mem_lArs f (r, n)).1 hp)
   · exact fun h p hp => h.2 _ ((mem_lArs f p).2 hp)
+
+/-- **From the drop of dead parameters on, no pass adds an occurrence of a name** (`drop = false`), but instances of the uses. -/
+theorem later_names {A : String → Occ → Prop} (hA : ∀ r n k, A r (.binds n) → A r (.use k) → A r (.prime k)) {fs : Bool} {f4 f5 : G ν}
+    (h5 : unrollLet true [] (vsimp false f4) false = .ok f5) (h : HasA (fun _ => True) A f4) :
+    HasA (fun _ => True) A (fixIf fs (simpIf false (pushQ false f5))) ∧ HasA (fun _ => True) A (F.inl (fixIf fs (simpIf false (pushQ false f5)))) := by
+  have a5 := ulA hA true false _ [] (apA _ (cfA [] _ h)) (fun _ _ e => by cases e) _ h5
+  have a6 : HasA (fun _ => True) A (fixIf fs (simpIf false (pushQ false f5))) := by
+    have : HasA (fun _ => True) A (simpIf false (pushQ false f5)) := piA _ (pqA _ _ _ le_rfl a5)
+    unfold fixIf; split
+    · exact fsPA _ this
+    · exact this
+  exact ⟨a6, ilA _ a6⟩
 
 /-- **From the drop of dead parameters on, no pass changes a let's number of parameters** (`drop = false`). -/
 theorem later_ars {fs : Bool} {f4 f5 : G ν} (h5 : unrollLet true [] (vsimp false f4) false = .ok f5) :
     (∀ p ∈ F.letArs (fixIf fs (simpIf false (pushQ false f5))), p ∈ F.letArs f4) ∧
       ∀ p ∈ F.letArs (F.inl (fixIf fs (simpIf false (pushQ false f5)))), p ∈ F.letArs f4 := by
-  have a4 : HasA (fun _ => True) (InL (F.letArs f4)) f4 := inL_iff.1 fun _ h => h
-  have a5 := ulA (fun _ _ _ => trivial) true false _ [] (apA _ (cfA [] _ a4)) (fun _ _ e => by cases e) _ h5
-  have a6 : HasA (fun _ => True) (InL (F.letArs f4)) (fixIf fs (simpIf false (pushQ false f5))) := by
-    have : HasA (fun _ => True) (InL (F.letArs f4)) (simpIf false (pushQ false f5)) := piA _ (pqA _ _ _ le_rfl a5)
-    unfold fixIf; split
-    · exact fsPA _ this
-    · exact this
-  exact ⟨inL_iff.2 a6, inL_iff.2 (ilA _ a6)⟩
+  have h := later_names (fun _ _ _ _ _ => trivial) (fs := fs) h5 (inL_iff.1 fun _ h => h)
+  exact ⟨inL_iff.2 h.1, inL_iff.2 h.2⟩
 
 mutual
 /-- `dropDeadRen` keeps a let as it is, or gives it a name with `_dd` and fewer parameters. -/
@@ -220,12 +226,15 @@ theorem nm_of (r : String) (j : ℕ) : Dot r (nm r j) := by
   | zero => exact .inl rfl
   | succ k => exact .inr ⟨k + 1, rfl⟩
 
-/-- A let of the policy is not another one, nor itself, with an ending. -/
-theorem of_let {n0 : ℕ} {f0 : TyFormula} (hA : NamesApart n0 f0) {r r' : String} (hr : r ∈ lNames f0) (hr' : r' ∈ lNames f0) (h : Of r r') :
-    r' = r := by
+/-- A name that is not that of the let `r` with an ending, is not made of `r`. -/
+theorem of_apart {r r' : String} (hs : ∀ e, isEnding e.toList = true → san r' ≠ san r ++ e) (h : Of r r') : r' = r := by
   rcases of_ending h "" (by simp [FreshNames.ends]) with h | ⟨t, h1, h2⟩
   · exact h
-  · exact absurd (by rwa [String.append_empty] at h1) (hA.lets r hr r' (lNames_sub f0 _ hr') t h2)
+  · exact absurd (by rwa [String.append_empty] at h1) (hs t h2)
+
+/-- A let of the policy is not another one, nor itself, with an ending. -/
+theorem of_let {n0 : ℕ} {f0 : TyFormula} (hA : NamesApart n0 f0) {r r' : String} (hr : r ∈ lNames f0) (hr' : r' ∈ lNames f0) (h : Of r r') :
+    r' = r := of_apart (hA.lets r hr r' (lNames_sub f0 _ hr')) h
 
 theorem dot_inj {a b : String} {j k : ℕ} (h : s!"{a}_{j}" = s!"{b}_{k}") : a = b ∧ j = k := by
   have nd : ∀ k : ℕ, '_' ∉ (toString k).toList := fun k h => absurd (LetMapOrder.digits k _ h) (by decide)
@@ -268,19 +277,27 @@ theorem inj_of {n0 : ℕ} {f0 : TyFormula} (hA : NamesApart n0 f0) {L : List Str
       subst this; exact absurd e.symm (len _ _)
     | succ k => exact dot_inj e
 
+theorem dd_apart {r r' : String} (hs : ∀ e, isEnding e.toList = true → san r' ≠ san r ++ e) (j : ℕ) : ddName (nm r j) ≠ r' := fun e => by
+  have := of_apart hs ⟨_, nm_of r j, .inr e.symm⟩
+  subst this
+  have h := congrArg (·.toList.length) e
+  cases j <;> simp [ddName, nm, String.toList_append, str_id] at h
+
 theorem dd_new {n0 : ℕ} {f0 : TyFormula} (hA : NamesApart n0 f0) {r r' : String} (hr : r ∈ lNames f0) (hr' : r' ∈ lNames f0) (j j' : ℕ) :
-    ddName (nm r j) ≠ nm r' j' := fun e => by
+    ddName (nm r j) ≠ nm r' j' := by
   cases j' with
-  | zero =>
-    have := of_let hA hr hr' ⟨_, nm_of r j, .inr e.symm⟩
-    subst this
-    have h := congrArg (·.toList.length) e
-    cases j <;> simp [ddName, nm, String.toList_append, str_id] at h
+  | zero => exact dd_apart (hA.lets r hr r' (lNames_sub f0 _ hr')) j
   | succ k =>
+    intro e
     obtain ⟨c, h1, h2⟩ := num_last (k + 1) (r' ++ "_")
     rw [show r' ++ "_" ++ toString (k + 1) = nm r' (k + 1) from rfl, ← e] at h1
     simp [ddName, String.toList_append] at h1
     subst h1; revert h2; decide
+
+/-- Lets with different names have one number of parameters each. -/
+theorem one_ar {f : TyFormula} (hf : (F.letNames f).Nodup) {c d : String × ℕ} (hc : c ∈ F.letArs f) (hd : d ∈ F.letArs f) (e : c.1 = d.1) : c.2 = d.2 := by
+  rw [Front.letNames_eq] at hf
+  rw [List.inj_on_of_nodup_map hf hc hd e]
 
 /-- The formula after `convertLets`. -/
 def third (f2 : TyFormula) : TyFormula := (convertLets [] f2).run' []
@@ -298,22 +315,18 @@ theorem third_one {n0 : ℕ} {f0 f2 : TyFormula} (hA : NamesApart n0 f0) (h2 : c
     (hc : c ∈ F.letArs (third f2) ∨ c ∈ F.letArs (dropDead false (third f2))) (hd : d ∈ F.letArs (third f2) ∨ d ∈ F.letArs (dropDead false (third f2)))
     (e : c.1 = d.1) : c.2 = d.2 := by
   obtain ⟨n3, m3⟩ := third_names hA h2
-  have one : ∀ {f : TyFormula}, (F.letNames f).Nodup → ∀ {c d : String × ℕ}, c ∈ F.letArs f → d ∈ F.letArs f → c.1 = d.1 → c.2 = d.2 := by
-    intro f hf c d hc hd e
-    rw [Front.letNames_eq] at hf
-    rw [List.inj_on_of_nodup_map hf hc hd e]
   have mix : ∀ {c d : String × ℕ}, c ∈ F.letArs (third f2) → d ∈ F.letArs (dropDead false (third f2)) → c.1 = d.1 → c.2 = d.2 := by
     intro c d hc hd e
     rcases dd_ars _ _ d hd with h | ⟨x, hx, h⟩
-    · exact one n3 hc h e
+    · exact one_ar n3 hc h e
     · obtain ⟨r, hr, j, rfl⟩ := m3 x hx
       obtain ⟨r', hr', j', e'⟩ := m3 c.1 (by rw [Front.letNames_eq]; exact List.mem_map_of_mem hc)
       exact absurd (h.symm.trans (e.symm.trans e')) (dd_new hA hr hr' j j')
   rcases hc with hc | hc <;> rcases hd with hd | hd
-  · exact one n3 hc hd e
+  · exact one_ar n3 hc hd e
   · exact mix hc hd e
   · exact (mix hd hc e.symm).symm
-  · exact one hn hc hd e
+  · exact one_ar hn hc hd e
 
 /-- The lets that `frontLets` lists are those before and after the drop. -/
 theorem frontLets_sub {f0 f2 : TyFormula} (h2 : convertVars (pushNegs true f0) = .ok f2) {used : List String} {c : String × ℕ}
@@ -393,7 +406,7 @@ theorem front_one {n0 : ℕ} {fs : Bool} {f0 : TyFormula} {sg : Efc.Sig} {lf : L
   rw [hmap]
   -- a let of the result is one of the front end's or a made one
   have L : ∀ d ∈ ls, (d.name, d.args.length) ∈ F.letArs (dropDead false (third f2)) ∨ ∃ n', LetOrder.Made (EF.startAt (sg.usedNames f0 ++ fNames (F.inl (fixIf fs (simpIf false (pushQ false f5)))))) n' d.name :=
-    fun d hd => (pullRun_ars hrun hpr d hd).imp_left ((later_ars (fs := fs) h5).2 _)
+    fun d hd => ((pullRun_ars hrun hpr).1 d hd).imp_left ((later_ars (fs := fs) h5).2 _)
   have apart : ∀ {c : String × ℕ} {d}, d ∈ ls → c ∈ F.letArs (third f2) ∨ c ∈ F.letArs (dropDead false (third f2)) → c.1 = d.name → c.2 = d.args.length := by
     intro c d hd hc e
     rcases L d hd with h | ⟨n', h⟩
