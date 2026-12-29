@@ -1,8 +1,9 @@
 /-
   **The invariant of the triggers.** `N p f`: no `⊥` where `f` is wanted and no `⊤` where it is not (with polarity `p`), no empty
-  conjunction that means `⊤` there, and no quantifier, aggregation, LET or type annotation. The compiler's steps keep it.
+  conjunction that means `⊤` there, and no quantifier, aggregation, LET or type annotation. Below PREVIOUS and NEXT only the latter (`QF`, KeepQ.lean): `acSimplify`
+  leaves these operators where they are. The compiler's steps keep `N`.
 -/
-import Proof.New.Typing.Keep
+import Proof.New.Typing.KeepQ
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
 open Efc Efc.Enf
@@ -19,7 +20,8 @@ def NF : Bool → Form TVar Unit → Prop
   | p, .and _ fs => (p = false → fs ≠ []) ∧ NL p fs
   | p, .or _ fs => (p = true → fs ≠ []) ∧ NL p fs
   | p, .imp _ f g => N (!p) f ∧ N p g
-  | p, .label _ f | p, .prev _ f | p, .next _ f | p, .once _ f | p, .eventually _ f | p, .historically _ f | p, .always _ f => N p f
+  | _, .prev _ f | _, .next _ f => QF f
+  | p, .label _ f | p, .once _ f | p, .eventually _ f | p, .historically _ f | p, .always _ f => N p f
   | p, .since _ _ f g | p, .until _ _ f g => N p f ∧ N p g
   | _, .pred' .. | _, .exists .. | _, .forall .. | _, .agg .. | _, .top .. | _, .flet .. | _, .flet' .. | _, .type .. => False
 def NL : Bool → List TF → Prop
@@ -47,7 +49,8 @@ theorem noQuant : ∀ (f : TF) (p : Bool), N p f → hasQuant f = false
 theorem noQuantF : ∀ (f : Form TVar Unit) (p : Bool), NF p f → hasQuantF f = false
   | .TT, p, h | .FF, p, h | .eqConst .., p, h | .pred .., p, h => by simp [hasQuantF]
   | .neg f, p, h => by simp only [hasQuantF]; exact noQuant f _ (by simpa only [NF] using h)
-  | .label _ f, p, h | .prev _ f, p, h | .next _ f, p, h | .once _ f, p, h | .eventually _ f, p, h | .historically _ f, p, h
+  | .prev _ f, p, h | .next _ f, p, h => by simp only [hasQuantF]; exact q_noQuant f (by simpa only [NF] using h)
+  | .label _ f, p, h | .once _ f, p, h | .eventually _ f, p, h | .historically _ f, p, h
   | .always _ f, p, h => by simp only [hasQuantF]; exact noQuant f _ (by simpa only [NF] using h)
   | .and _ fs, p, h | .or _ fs, p, h => by simp only [hasQuantF]; simp only [NF] at h; exact noQuantL fs p h.2
   | .imp _ f g, p, h | .since _ _ f g, p, h | .until _ _ f g, p, h => by
@@ -167,7 +170,7 @@ theorem acNF : ∀ (f : Form TVar Unit) (p : Bool), NF p f → NF p (acSimplifyC
     simp only [acSimplifyCore]
     repeat' split
     all_goals first | (simp only [NF]; exact h1) | (rename_i e; rw [e] at h2; exact h2) | (rename_i e _; rw [e] at h2; exact h2)
-  | .prev _ f, p, h | .next _ f, p, h => by simp only [NF] at h; simp only [acSimplifyCore, NF]; exact acN f p h
+  | .prev _ f, p, h | .next _ f, p, h => by simp only [NF] at h; simp only [acSimplifyCore, NF]; exact q_ac f h
   | .imp s f g, p, h => by
     simp only [NF] at h
     have h1 := acN f _ h.1; have h2 := acN g _ h.2
@@ -230,7 +233,8 @@ theorem pnN : ∀ (f : TF) (q p : Bool), N (if q then p else !p) f → N p (push
     | eqConst | pred => cases q <;> cases p <;> simp [NF, N, F.form]
     | neg g => simp only [NF] at h; exact n_form.2 (pnN g (!q) p (by cases q <;> simpa using h))
     | label _ g => simp only [NF] at h ⊢; exact pnN g q p h
-    | prev _ g | next _ g | once _ g | eventually _ g | historically _ g | always _ g =>
+    | prev _ g | next _ g => simp only [NF] at h; cases q <;> simp only [NF, N, Bool.false_eq_true, if_false, if_true] <;> exact q_pn true g h
+    | once _ g | eventually _ g | historically _ g | always _ g =>
       have a := pnN g true p; have b := pnN g true (!p); have c := pnN g false p; have d := pnN g false (!p)
       cases q <;> cases p <;> simp [NF, N] at h a b c d ⊢ <;> tauto
     | and _ gs | or _ gs =>

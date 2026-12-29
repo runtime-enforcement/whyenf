@@ -48,7 +48,9 @@ theorem past_okF : ∀ (f : Form TVar Unit) (p q : Bool), NF p f → ∃ g, make
   | .next .., _, q, _ => by cases q <;> exact ⟨_, by simp only [makePastOnlyF]; rfl⟩
   | .neg f, p, q, h => by
     simp only [NF] at h; obtain ⟨g, e⟩ := past_ok f _ (!q) h; exact ⟨_, by simp only [makePastOnlyF, e]; rfl⟩
-  | .label _ f, p, q, h | .prev _ f, p, q, h | .once _ f, p, q, h | .historically _ f, p, q, h => by
+  | .prev _ f, p, q, h => by
+    simp only [NF] at h; obtain ⟨g, e⟩ := q_past f q h; exact ⟨_, by simp only [makePastOnlyF, e]; rfl⟩
+  | .label _ f, p, q, h | .once _ f, p, q, h | .historically _ f, p, q, h => by
     simp only [NF] at h; obtain ⟨g, e⟩ := past_ok f _ q h; exact ⟨_, by simp only [makePastOnlyF, e]; rfl⟩
   | .and _ fs, p, q, h | .or _ fs, p, q, h => by
     simp only [NF] at h; obtain ⟨g, e⟩ := past_okL fs _ q h.2; exact ⟨_, by simp only [makePastOnlyF, e]; rfl⟩

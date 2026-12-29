@@ -313,6 +313,8 @@ inductive Read (lets : List Let) (cs : List Clause) : Let → Prop
   | guard {c κ d ts} : c ∈ cs → d ∈ lets → κ ∈ c.π → .pred d.e ts ∈ κ → Read lets cs d
   | cond {c d} : c ∈ cs → d ∈ lets → d.e ∈ names c.ψ → Read lets cs d
   | step {d d'} : Read lets cs d → d' ∈ lets → d'.e ∈ names d.φ → Read lets cs d'
+  /-- NEW: a LET that is caused or suppressed is read as well: the tool looks whether the row is already there. -/
+  | raised {c d α} : c ∈ cs → d ∈ lets → c.e = oblig d.e α → Read lets cs d
 
 /-- **How the tool enforces the form `L`**: the choices that the paper's algorithm makes. -/
 structure Plan where

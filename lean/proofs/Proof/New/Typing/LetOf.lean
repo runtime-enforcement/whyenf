@@ -161,34 +161,10 @@ theorem ext_all {m p X φ π ψ} (h : Extract m p X φ π ψ) : ∀ x ∈ X, Grd
 
 /-! ## The quantifiers on top -/
 
-/-- No label, and no conjunction or disjunction of one formula. -/
-def NoWrap (g : TF) : Prop := (∀ l h, g.form ≠ .label l h) ∧ ∀ s fs, g.form = .and s fs ∨ g.form = .or s fs → 2 ≤ fs.length
-
-theorem two_and {φs : List MFOTL} (h : 2 ≤ φs.length) : ∃ a b, bigAnd φs = Lang.Formula.and a b := by
-  match φs, h with | φ :: ψ :: φs, _ => exact ⟨_, _, rfl⟩
-theorem two_or {φs : List MFOTL} (h : 2 ≤ φs.length) : ∃ a, Pol.disj φs = Lang.Formula.neg a := by
-  match φs, h with | φ :: ψ :: φs, _ => exact ⟨_, rfl⟩
-
-/-- What the formula is in the words of the spec, as far as LETs go by it. -/
-theorem kind_tr {g : TF} {χ : MFOTL} (h : Tr g χ) (hw : NoWrap g) (he : ∀ x h, g.form ≠ .exists x h) : (∀ x ψ, χ ≠ Lang.Formula.ex x ψ) ∧
+/-- What the compiler sees at the top of `g` is what the spec sees: no quantifier, and no table, stands under a label. (The spec knows no labels.) -/
+def NoWrap (g : TF) : Prop := ∀ χ, Tr g χ → (∀ x ψ, χ ≠ Lang.Formula.ex x ψ) ∧
     (Temporal χ → (∃ s I f g', g.form = .since s I f g') ∨ (∃ I f, g.form = .once I f) ∨ (∃ I f, g.form = .prev I f) ∨ (∃ y op t gs f, g.form = .agg y op t gs f) ∨
-      ∃ ys op ts gs f, g.form = .top ys op ts gs f) := by
-  obtain ⟨f, i⟩ := g
-  cases h with
-  | and h =>
-    obtain ⟨a, b, e⟩ := two_and (by rw [trL_len h]; exact hw.2 _ _ (.inl rfl)); rw [e]
-    exact ⟨fun _ _ h => (nomatch h), fun h => h.elim⟩
-  | or h =>
-    obtain ⟨a, e⟩ := two_or (by rw [trL_len h]; exact hw.2 _ _ (.inr rfl)); rw [e]
-    exact ⟨fun _ _ h => (nomatch h), fun h => h.elim⟩
-  | label => exact absurd rfl (hw.1 _ _)
-  | «exists» => exact absurd rfl (he _ _)
-  | since => exact ⟨fun _ _ h => (nomatch h), fun _ => .inl ⟨_, _, _, _, rfl⟩⟩
-  | once => exact ⟨fun _ _ h => (nomatch h), fun _ => .inr (.inl ⟨_, _, rfl⟩)⟩
-  | prev => exact ⟨fun _ _ h => (nomatch h), fun _ => .inr (.inr (.inl ⟨_, _, rfl⟩))⟩
-  | agg => exact ⟨fun _ _ h => (nomatch h), fun _ => .inr (.inr (.inr (.inl ⟨_, _, _, _, _, rfl⟩)))⟩
-  | top => exact ⟨fun _ _ h => (nomatch h), fun _ => .inr (.inr (.inr (.inr ⟨_, _, _, _, _, rfl⟩)))⟩
-  | _ => exact ⟨fun _ _ h => (nomatch h), fun h => h.elim⟩
+      ∃ ys op ts gs f, g.form = .top ys op ts gs f)
 
 theorem tmp {f : Form TVar Unit} {i} {χ : MFOTL} (h : Tr (.mk f i) χ) (hf : (∃ s I a b, f = .since s I a b) ∨ (∃ I a, f = .once I a) ∨ (∃ I a, f = .prev I a) ∨
     (∃ y op t gs a, f = .agg y op t gs a) ∨ ∃ ys op ts gs a, f = .top ys op ts gs a) : Temporal χ := by
@@ -219,7 +195,7 @@ theorem strip_tr : ∀ (f : TF) {φ : MFOTL}, Tr f φ → NoWrap (Enf.stripExist
           · exact .inr (.tail _ h)
     · push_neg at he
       rw [(EnfflashVerified.stripExists_other f i he).1] at hw ⊢
-      have := kind_tr h hw fun x h => he x h
+      have := hw _ h
       rw [strip_ne this.1]
       exact ⟨h, fun x h => he x h, fun _ h => h, fun _ h => .inl h⟩
 
@@ -257,7 +233,7 @@ theorem letD_of (hG : ∀ e, e ∈ rows sg Γ → K.G e) (hC : ∀ e, e ∈ Cau 
     · exact ⟨[], fun h => absurd h hc⟩
   obtain ⟨nw, nb⟩ := nb
   obtain ⟨t1, t2, t3, t4⟩ := strip_tr body ht nw
-  have k := kind_tr t1 nw t2
+  have k := nw _ t1
   have hXs : ∀ y ∈ F.allVars (Enf.stripExists body), X y := fun y hy => hX y (t3 y hy)
   have V' : ∀ {p : Bool} {f : TF} {φ} {x : TVar}, (∀ y ∈ F.allVars f, X y) → X x → Tr f φ → Grd (rows sg Γ) x.1 (pol p) φ → V K.G x p f := fun {p f φ x} h hx ht hg =>
     v_of_grd (G := K.G) p ht (fun y hy e => huq y x (h y hy) hx e) (grd_sub hG hg)

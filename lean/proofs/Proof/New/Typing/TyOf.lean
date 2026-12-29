@@ -2,7 +2,8 @@
   **From the spec's type to the compiler's** (`tyD_of`): a formula of a normal form (`Ok`) with a type by the spec's rules (`Typ`) has a type `TyD`.
   `Ok` is what is still to be shown of the front end's result. Beyond `Sh` it asks:
   * a part that can be a condition is one that the compiler reads (`CondOk`);
-  * below EVENTUALLY, ALWAYS, NEXT no part is `⊤` or `⊥` where it would be the action to take (`Nc`), but `EVENTUALLY ⊤` is fine if 0 is in the interval;
+  * below EVENTUALLY, ALWAYS, NEXT no part is `⊤` or `⊥` where it would be the action to take (`Nc`). The whole can be (`IsC`): `EVENTUALLY ⊤` is fine if 0 is in the
+    interval, and has no type if not; `NEXT ⊤` has none;
   * no label inside a chain of NEXT, and none on the `⊤` of `⊤ UNTIL g`.
 -/
 import Proof.New.Typing.FromSpec
@@ -17,6 +18,9 @@ def md : Bool → Mode
   | true => .C
   | false => .S
 
+/-- `⊤` or `⊥` -/
+def IsC (f : TF) : Prop := f.form = .TT ∨ f.form = .FF
+
 mutual
 /-- To make `f` true (`b = true`) or false, each part that is used needs an action. `z`: but `f` itself, or a part that is used in any case, can be `⊤` (`⊥`). -/
 def Nc (z b : Bool) : TF → Prop | .mk f _ => NcF z b f
@@ -29,9 +33,9 @@ def NcF (z b : Bool) : Form TVar Unit → Prop
   | .or _ fs => NcL (z && !b) b fs
   | .imp _ f g => Nc (z && !b) (!b) f ∧ Nc (z && !b) b g
   | .exists _ f => Nc (z && b) b f
-  | .eventually _ f => b = true → Nc false true f
-  | .always _ f => b = false → Nc false false f
-  | .until _ i f g => (b = true → (f.form = .TT → Nc false true g) ∧ (f.form ≠ .TT → Nc z true g)) ∧
+  | .eventually i f => b = true → Nc false true f ∨ i.hasZero = false ∧ IsC f
+  | .always i f => b = false → Nc false false f ∨ i.hasZero = false ∧ IsC f
+  | .until _ i f g => (b = true → (f.form = .TT → Nc false true g ∨ i.hasZero = false ∧ IsC g) ∧ (f.form ≠ .TT → Nc z true g)) ∧
       (b = false → Nc z false f ∧ (i.hasZero = true → Nc z false g))
   | _ => True
 def NcL (z b : Bool) : List TF → Prop
@@ -75,6 +79,13 @@ theorem tt_subst {v : VMap TVar TT} : ∀ {f g : TF}, Efc.subst v f = .ok g → 
 theorem tt_subst' {v : VMap TVar TT} : ∀ {f g : TF}, Efc.subst v f = .ok g → f.form = .TT → g.form = .TT
   | .mk f u, g, h, hg => by simp only [F.form] at hg; subst hg; unfold Efc.subst at h; cases h; rfl
 
+theorem isC_subst {v : VMap TVar TT} : ∀ {f g : TF}, Efc.subst v f = .ok g → IsC f → IsC g
+  | .mk f u, g, h, hg => by
+    simp only [IsC, F.form] at hg
+    rcases hg with rfl | rfl <;> (unfold Efc.subst at h; cases h)
+    · exact .inl rfl
+    · exact .inr rfl
+
 mutual
 /-- `subst` keeps `Nc`. -/
 theorem nc_subst (v) : ∀ (f : TF) {g z b}, Efc.subst v f = .ok g → Nc z b f → Nc z b g
@@ -89,7 +100,7 @@ theorem nc_subst (v) : ∀ (f : TF) {g z b}, Efc.subst v f = .ok g → Nc z b f 
       exact nc_mk.2 (nc_subst v f e1 h)
     | eventually _ f | always _ f =>
       obtain ⟨_, e', e⟩ := Enf.except_bind_ok e; obtain ⟨_, e1, rfl⟩ := Enf.except_map_ok e'; cases e
-      exact nc_mk.2 fun hb => nc_subst v f e1 (h hb)
+      exact nc_mk.2 fun hb => (h hb).imp (nc_subst v f e1) fun h => ⟨h.1, isC_subst e1 h.2⟩
     | «exists» x f =>
       obtain ⟨_, e1, e⟩ := Enf.except_bind_ok e; obtain ⟨_, e', e⟩ := Enf.except_bind_ok e; cases e'; cases e
       exact nc_mk.2 (nc_subst _ f e1 h)
@@ -103,7 +114,7 @@ theorem nc_subst (v) : ∀ (f : TF) {g z b}, Efc.subst v f = .ok g → Nc z b f 
     | «until» _ _ f k =>
       obtain ⟨_, e1, e⟩ := Enf.except_bind_ok e; obtain ⟨_, e2, e⟩ := Enf.except_bind_ok e
       obtain ⟨_, e', e⟩ := Enf.except_bind_ok e; cases e'; cases e
-      exact nc_mk.2 ⟨fun hb => ⟨fun ht => nc_subst v k e2 ((h.1 hb).1 (tt_subst e1 ht)), fun ht => nc_subst v k e2 ((h.1 hb).2 fun h => ht (tt_subst' e1 h))⟩,
+      exact nc_mk.2 ⟨fun hb => ⟨fun ht => ((h.1 hb).1 (tt_subst e1 ht)).imp (nc_subst v k e2) fun h => ⟨h.1, isC_subst e2 h.2⟩, fun ht => nc_subst v k e2 ((h.1 hb).2 fun h => ht (tt_subst' e1 h))⟩,
         fun hb => ⟨nc_subst v f e1 (h.2 hb).1, fun hz => nc_subst v k e2 ((h.2 hb).2 hz)⟩⟩
     | prev | once | historically | next | type =>
       obtain ⟨_, e', e⟩ := Enf.except_bind_ok e; obtain ⟨_, e1, rfl⟩ := Enf.except_map_ok e'; cases e; exact nc_mk.2 trivial
@@ -150,13 +161,13 @@ inductive Ok : Bool → TF → Prop
   | ex_C {x g g' i} : Shape.Sh A g → (∀ y ∈ F.allVars g, y.1 = x.1 → y = x) → Efc.subst [(x, dummyForVar x)] g = .ok g' → TmTr (dummyForVar x) (.const (val x.1)) →
       Ok true g' → Ok true (.mk (.exists x g) i)
   | ex_S {x g i} : Ok false g → Ok false (.mk (.exists x g) i)
-  | eventually_C {I g i} : Ok true g → Nc I.hasZero true g → Ok true (.mk (.eventually I g) i)
+  | eventually_C {I g i} : Ok true g → Nc I.hasZero true g ∨ I.hasZero = false ∧ IsC g → Ok true (.mk (.eventually I g) i)
   | eventually_S {I g i} : Ok false (.mk (.eventually I g) i)
   | always_C {I g i} : Ok true (.mk (.always I g) i)
-  | always_S {I g i} : Ok false g → Nc I.hasZero false g → Ok false (.mk (.always I g) i)
-  | next_C {I g i} : Ok true (lastNext g) → Nc false true (lastNext g) → (∀ φ, Tr (lastNext g) φ → ∀ J ψ, φ ≠ Lang.Formula.next J ψ) → Ok true (.mk (.next I g) i)
+  | always_S {I g i} : Ok false g → Nc I.hasZero false g ∨ I.hasZero = false ∧ IsC g → Ok false (.mk (.always I g) i)
+  | next_C {I g i} : Ok true (lastNext g) → Nc false true (lastNext g) ∨ IsC (lastNext g) → (∀ φ, Tr (lastNext g) φ → ∀ J ψ, φ ≠ Lang.Formula.next J ψ) → Ok true (.mk (.next I g) i)
   | next_S {I g i} : Ok false (.mk (.next I g) i)
-  | until_C {I g h i} : Ok true h → (g.form = .TT → Nc I.hasZero true h) → (Tr g .top → g.form = .TT) → Ok true (.mk (.until .N I g h) i)
+  | until_C {I g h i} : Ok true h → (g.form = .TT → Nc I.hasZero true h ∨ I.hasZero = false ∧ IsC h) → (Tr g .top → g.form = .TT) → Ok true (.mk (.until .N I g h) i)
   | until_S {I g h i} : Ok false g → Ok false h → Ok false (.mk (.until .N I g h) i)
 end
 
@@ -472,10 +483,10 @@ theorem ex_inv {α x a Δ} (h : Typ sg val Γ α (.ex x a) Δ) :
   | And_S hne => obtain ⟨_, _, h⟩ := bigAnd_two hne; rw [h] at e; cases e
   | Fut_nextN _ _ _ hn => obtain ⟨_, _, h⟩ := nextN_next hn; rw [h] at e; cases e
   | _ => cases e
-theorem ev_inv {α J a Δ} (h : Typ sg val Γ α (.«until» J .top a) Δ) : α = .C ∧ ∃ Δ₀ t, t ≠ Time.now ∧ Typ sg val Γ .C a Δ₀ ∧ (∀ c ∈ Δ₀, Uncond c) ∧ Δ = putOff t Δ₀ := by
+theorem ev_inv {α J a Δ} (h : Typ sg val Γ α (.«until» J .top a) Δ) : α = .C ∧ ∃ Δ₀ t, t ≠ Time.now ∧ Typ sg val Γ .C a Δ₀ ∧ (∀ c ∈ Δ₀, Uncond c) ∧ (Δ₀ ≠ [] ∨ 0 ∈ J) ∧ Δ = putOff t Δ₀ := by
   generalize e : (.«until» J .top a : MFOTL) = φ at h
   cases h with
-  | Fut_ev h hu _ _ => cases e; exact ⟨rfl, _, _, by split <;> simp, h, hu, rfl⟩
+  | Fut_ev h hu _ h0 => cases e; exact ⟨rfl, _, _, by split <;> simp, h, hu, h0, rfl⟩
   | Until_C hn => cases e; exact absurd rfl hn
   | Until_S _ h => cases e; cases (top_inv h).1
   | Until_S_later _ h => cases e; cases (top_inv h).1
@@ -677,12 +688,23 @@ theorem put_off {b : Bool} {f' : TF} {Δ₀ : List SC} {t : Time} (hn : t ≠ .n
     obtain ⟨c, hc, h1, h2, h3⟩ := e d₀ h0
     exact ⟨_, List.mem_map.2 ⟨c, hc, rfl⟩, h1, ⟨fun _ => hn, fun _ => rfl⟩, h3⟩
 
+/-- A type of `⊤` or `⊥` has no clause. -/
+theorem const_nil {b : Bool} {g : TF} {φ Δ} (hc : IsC g) (ht : Tr g φ) (h : Typ sg val Γ (md b) φ Δ) : Δ = [] := by
+  obtain ⟨f, i⟩ := g
+  simp only [IsC, F.form] at hc
+  rcases hc with rfl | rfl <;> cases ht
+  · exact (top_inv h).2
+  · rcases neg_inv h with ⟨-, h⟩ | ⟨-, h⟩ <;> exact (top_inv h).2
+theorem no_zero {I : Efc.Interval} {J} {Δ₀ : List SC} (hI : Pol.ival I = .ok J) (h : Δ₀ ≠ [] ∨ 0 ∈ J) (hz : I.hasZero = false) : Δ₀ ≠ [] :=
+  h.resolve_right fun h => by rw [ival_zero hI h] at hz; cases hz
+
 /-- EVENTUALLY, ALWAYS and `⊤ UNTIL`. -/
 theorem ev_case {b b' : Bool} {g f' : TF} {Δ₀ : List SC} {t : Time} {I : Efc.Interval} (hn : t ≠ .now) (hf : ∀ c ∈ Δ₀, Uncond c) (h : Has' K sg Γ X b g Δ₀)
-    (hz : Nc I.hasZero b g) (hnc : ∀ z, Nc z b' f' → Nc false b g)
+    (hz : Nc I.hasZero b g ∨ I.hasZero = false ∧ IsC g) (hnc : ∀ z, Nc z b' f' → Nc false b g ∨ I.hasZero = false ∧ IsC g) (hne : I.hasZero = false → Δ₀ ≠ []) (hcn : IsC g → Δ₀ = [])
     (mk : ∀ {u D W Δd}, TyD K b u g D W Δd → (u = .act ∨ u = .free ∧ I.hasZero = true) → TyD K b' .any f' (fun _ _ => False) W (Δd.map DC.put)) :
     Has' K sg Γ X b' f' (putOff t Δ₀) := by
-  refine put_off hn (fun c hc => .inl (hf c hc)) (fun z h' => h.1 (hnc z h')) ?_
+  replace hz := hz.resolve_right fun h => hne h.1 (hcn h.2)
+  refine put_off hn (fun c hc => .inl (hf c hc)) (fun z h' => h.1 ((hnc z h').resolve_right fun h => hne h.1 (hcn h.2))) ?_
   cases e : I.hasZero with
   | true =>
     obtain ⟨Δd, ty, e'⟩ := h.2 .free hf (.inr (by rw [e] at hz; exact hz))
@@ -902,8 +924,8 @@ theorem tyD_of (hG : ∀ e, e ∈ rows sg Γ → K.G e) (hC : ∀ e, e ∈ Cau s
     intro φ Δ ht h
     cases ht with
     | eventually hI ht =>
-      obtain ⟨-, Δ₀, t, htn, h', hf, rfl⟩ := ev_inv h
-      exact ev_case (I := I) htn hf (ih ht h') hn (fun z h => nc_mk.1 h rfl) fun ty hk => .ev ty hk
+      obtain ⟨-, Δ₀, t, htn, h', hf, h0, rfl⟩ := ev_inv h
+      exact ev_case (I := I) htn hf (ih ht h') hn (fun z h => nc_mk.1 h rfl) (no_zero hI h0) (fun hc => const_nil (b := true) hc ht h') fun ty hk => .ev ty hk
   | eventually_S =>
     intro φ Δ ht h
     cases ht with
@@ -916,14 +938,14 @@ theorem tyD_of (hG : ∀ e, e ∈ rows sg Γ → K.G e) (hC : ∀ e, e ∈ Cau s
     intro φ Δ ht h
     cases ht with
     | always hI ht =>
-      obtain ⟨-, Δ₀, t, htn, h', hf, rfl⟩ := ev_inv (neg_S h)
-      exact ev_case (I := I) htn hf (ih ht (neg_C h')) hn (fun z h => nc_mk.1 h rfl) fun ty hk => .alw ty hk
+      obtain ⟨-, Δ₀, t, htn, h', hf, h0, rfl⟩ := ev_inv (neg_S h)
+      exact ev_case (I := I) htn hf (ih ht (neg_C h')) hn (fun z h => nc_mk.1 h rfl) (no_zero hI h0) (fun hc => const_nil (b := false) hc ht (neg_C h')) fun ty hk => .alw ty hk
   | @next_C I g i _ hn hl ih =>
     intro φ Δ ht h
     cases ht with
     | next hI ht =>
       obtain ⟨φ, Δ₀, ht', h', hu, hne, rfl, z1, z2, hch⟩ := nextT_inv hI ht h hl
-      obtain ⟨Δd, ty, e⟩ := (ih ht' h').2 .nxt hu (.inr hn)
+      obtain ⟨Δd, ty, e⟩ := (ih ht' h').2 .nxt hu (.inr (hn.resolve_right fun hc => hne (const_nil (b := true) hc ht' h')))
       exact put_off (by simp) hu (fun _ _ => hne) ⟨Δd, .next (by rw [ival_pos hI z2, ival_zero hI z1]; rfl) hch ty, e⟩
   | next_S =>
     intro φ Δ ht h
@@ -936,8 +958,8 @@ theorem tyD_of (hG : ∀ e, e ∈ rows sg Γ → K.G e) (hC : ∀ e, e ∈ Cau s
       by_cases ha : a = .top
       · subst ha
         have hg := hg ht1
-        obtain ⟨-, Δ₀, t, htn, hty', hf, rfl⟩ := ev_inv hty
-        exact ev_case (I := I) htn hf (ih ht2 hty') (hn hg) (fun z h => ((nc_mk.1 h).1 rfl).1 hg) fun ty hk => .untilEv hg (.ev ty hk)
+        obtain ⟨-, Δ₀, t, htn, hty', hf, h0, rfl⟩ := ev_inv hty
+        exact ev_case (I := I) htn hf (ih ht2 hty') (hn hg) (fun z h => ((nc_mk.1 h).1 rfl).1 hg) (no_zero hI h0) (fun hc => const_nil (b := true) hc ht2 hty') fun ty hk => .untilEv hg (.ev ty hk)
       · obtain ⟨h0, hty⟩ := until_C hty ha
         have hg' : g.form ≠ .TT := by
           obtain ⟨f, j⟩ := g

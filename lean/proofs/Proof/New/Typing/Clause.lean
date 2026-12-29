@@ -75,7 +75,8 @@ theorem n_ren : ∀ (f : TF) (p pol : Bool), N p f → N p (mapPredicate rn pol 
     rw [n_mk]
     cases f with
     | neg g => simp only [NF] at h ⊢; exact n_ren g _ _ h
-    | label _ g | prev _ g | next _ g | once _ g | eventually _ g | historically _ g | always _ g => simp only [NF] at h ⊢; exact n_ren g _ _ h
+    | prev _ g | next _ g => simp only [NF] at h ⊢; exact q_ren g _ h
+    | label _ g | once _ g | eventually _ g | historically _ g | always _ g => simp only [NF] at h ⊢; exact n_ren g _ _ h
     | and s fs | or s fs => simp only [NF] at h ⊢; exact ⟨fun hp => ren_ne (h.1 hp), n_renL fs _ _ h.2⟩
     | imp s f g | since _ _ f g | «until» _ _ f g => simp only [NF] at h ⊢; exact ⟨n_ren f _ _ h.1, n_ren g _ _ h.2⟩
     | _ => simp only [NF] at h ⊢ <;> exact h
